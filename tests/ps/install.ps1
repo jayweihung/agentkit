@@ -1,9 +1,10 @@
 ﻿. (Join-Path $PSScriptRoot "../lib.ps1")
 # install.ps1 adds its folder to the real user PATH (HKCU\Environment): put it back as it was, or every run leaves a
 # Temp\kit-test.*\inst behind there (win-build had 18 of them, 11/29)
-$pathKey = $null; $pathWas = $null
+$pathKey = $null; $pathWas = $null; $pathKind = $null
 if ($OnWindows) { $pathKey = [Microsoft.Win32.Registry]::CurrentUser.OpenSubKey('Environment', $true)
-    if ($pathKey) { $pathWas = $pathKey.GetValue('Path', $null, [Microsoft.Win32.RegistryValueOptions]::DoNotExpandEnvironmentNames) } }
+    if ($pathKey) { $pathWas = $pathKey.GetValue('Path', $null, [Microsoft.Win32.RegistryValueOptions]::DoNotExpandEnvironmentNames)
+        if ($null -ne $pathWas) { $pathKind = $pathKey.GetValueKind('Path') } } }
 try {
 # what this section needs that the old one-file run.ps1 had done before it
 $realKit = $Kit
@@ -28,5 +29,5 @@ if ($pathKey) { $now = [string]$pathKey.GetValue('Path', '', [Microsoft.Win32.Re
     Check 'install.ps1 adds its folder to the user PATH' { $now -like "*$(Join-Path $T 'inst')*" } }
 
 } finally {
-    if ($pathKey) { if ($null -eq $pathWas) { $pathKey.DeleteValue('Path', $false) } else { $pathKey.SetValue('Path', $pathWas, [Microsoft.Win32.RegistryValueKind]::ExpandString) }; $pathKey.Close() }
+    if ($pathKey) { if ($null -eq $pathWas) { $pathKey.DeleteValue('Path', $false) } else { $pathKey.SetValue('Path', $pathWas, $pathKind) }; $pathKey.Close() }
     Done }
