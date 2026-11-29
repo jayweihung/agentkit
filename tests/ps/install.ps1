@@ -1,4 +1,9 @@
 ﻿. (Join-Path $PSScriptRoot "../lib.ps1")
+# install.ps1 adds its folder to the real user PATH (HKCU\Environment): put it back as it was, or every run leaves a
+# Temp\kit-test.*\inst behind there (win-build had 18 of them, 11/29)
+$pathKey = $null; $pathWas = $null
+if ($OnWindows) { $pathKey = [Microsoft.Win32.Registry]::CurrentUser.OpenSubKey('Environment', $true)
+    if ($pathKey) { $pathWas = $pathKey.GetValue('Path', $null, [Microsoft.Win32.RegistryValueOptions]::DoNotExpandEnvironmentNames) } }
 try {
 # what this section needs that the old one-file run.ps1 had done before it
 $realKit = $Kit
@@ -19,5 +24,9 @@ Remove-Item env:AGENTKIT_HOME, env:HERDR_APP_HOME
 Check "reinstall removes the panel files kit 0.2 left in its own folder" { -not (Test-Path (Join-Path $T 'inst/lib/herdr')) -and (Test-Path (Join-Path $T 'inst/lib/kit.ps1')) }
 Check 'reinstall leaves a panel installed in a screen program alone' { (ReadT "$HA/mods/kit/main.js") -eq 'old' -and (Test-Path "$HA/mods/kit/.kit-panel") }
 $Kit = $realKit
+if ($pathKey) { $now = [string]$pathKey.GetValue('Path', '', [Microsoft.Win32.RegistryValueOptions]::DoNotExpandEnvironmentNames)
+    Check 'install.ps1 adds its folder to the user PATH' { $now -like "*$(Join-Path $T 'inst')*" } }
 
-} finally { Done }
+} finally {
+    if ($pathKey) { if ($null -eq $pathWas) { $pathKey.DeleteValue('Path', $false) } else { $pathKey.SetValue('Path', $pathWas, [Microsoft.Win32.RegistryValueKind]::ExpandString) }; $pathKey.Close() }
+    Done }
