@@ -54,6 +54,21 @@ assert d[\"folder\"][\"items\"]==[{\"kind\":\"skill\",\"name\":\"tc\"}] and {\"k
     check "$tag: refused: a tab id with / or .., another tool, a tab that is not there" '[ $r1 -ne 0 ] && [ $r2 -ne 0 ] && [ $r3 -ne 0 ] && echo "$b3" | grep -q "沒有分頁 nope" && [ ! -e "$H/.config/agentkit/x" ]'
     $k tab rm t2 >/dev/null 2>&1; $k tab keep t1 >/dev/null 2>&1
     check "$tag: tab rm: that one; tab keep: the others not running go" '[ ! -e "$TB/t2" ] && [ ! -e "$TB/t3" ] && [ ! -e "$TB/t9" ] && [ -f "$TB/t1/tab.tsv" ]'
+    # an agent with plugins (kit 0.19.0): kit open --tab and kit run bring them; agents --json, kit agent, kit check know the key
+    printf -- '---\nname: pl\ndescription: p\nplugins: [pa]\n---\nYou are pl.\n' > "$S/agents/pl.md"
+    out=$(KIT_DRY_RUN=1 $k open claude --agent pl --tab t4 2>&1)
+    check "$tag: open --agent --tab: the agent's plugin, the tab's copy, --plugin-dir" '[ -f "$TB/t4/plugins/pa/.claude-plugin/plugin.json" ] && grep -qx "item	plugin	pa	agent" "$TB/t4/tab.tsv" && echo "$out" | grep -qx -- --plugin-dir && echo "$out" | grep -qxF "$TB/t4/plugins/pa"'
+    out=$(KIT_DRY_RUN=1 $k run pl 2>&1)
+    check "$tag: kit run: the agent's plugin from its source, --plugin-dir" 'echo "$out" | grep -qx -- --plugin-dir && echo "$out" | grep -qxF "$S/plugins/pa"'
+    $k agents --json > "$T/$tag-agents.json" 2>/dev/null
+    check "$tag: agents --json: the agent's plugins, the plugins there are" 'pj "$T/$tag-agents.json" "a={x[\"name\"]:x for x in d[\"agents\"]}; assert a[\"pl\"][\"plugins\"]==[\"pa\"] and a[\"hello\"][\"plugins\"]==[] and d[\"available\"][\"plugin\"]==[\"pa\"]"'
+    $k agent pl rm plugin pa >/dev/null 2>&1; g1=$(grep "^plugins:" "$S/agents/pl.md"); $k agent pl add plugin pa >/dev/null 2>&1; g2=$(grep "^plugins:" "$S/agents/pl.md")
+    b1=$($k agent pl add plugin nope 2>&1); r1=$?
+    check "$tag: kit agent add|rm plugin: the plugins list; only a plugin a source has" '[ "$g1" = "plugins: []" ] && [ "$g2" = "plugins: [pa]" ] && [ $r1 -ne 0 ] && echo "$b1" | grep -q "找不到 plugin:nope"'
+    printf -- '---\nname: pl\ndescription: p\nplugins: [nope]\n---\nYou are pl.\n' > "$S/agents/pl.md"
+    b1=$($k check "$S" 2>&1)
+    check "$tag: kit check: an agent's plugin no source has" 'echo "$b1" | grep -q "agents/pl.md: 找不到 plugin:nope"'
+    rm -f "$S/agents/pl.md"; $k tab rm t4 >/dev/null 2>&1
     echo "$pass $fail" > "$T/sub"
     )
     read pass fail < "$T/sub"

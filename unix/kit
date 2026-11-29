@@ -11,7 +11,7 @@ KIT_LIB=$(cd "$(dirname "$0")" && pwd)
 KIT_VERSION=$(cat "$KIT_LIB/VERSION" 2>/dev/null || cat "$KIT_LIB/../VERSION" 2>/dev/null || echo dev)
 # what programs read (kit api): MAJOR.MINOR; MAJOR +1 when something changes incompatibly, MINOR +1 when fields or
 # commands are added. kit.ps1 has the same.
-KIT_API=1.23
+KIT_API=1.24
 KIT_CONF=${AGENTKIT_CONFIG:-$HOME/.config/agentkit}
 KIT_SRC=${AGENTKIT_SOURCES:-$HOME/agentkit}
 MACHINE="$KIT_CONF/machine.yaml"
@@ -1702,9 +1702,9 @@ placed_file() { # placed_file DIR : the agent file of a placed folder; return 2:
     c=$(placed_copy "$1"); [ -f "$c" ] || return 1
     printf '%s\n' "$c"; return 2
 }
-agent_items() { # agent_items FILE : the agent's rules, skills and MCP that a source has, kind:name
+agent_items() { # agent_items FILE : the agent's rules, skills, MCP and plugins that a source has, kind:name
     local fm a n; fm=$(fm_of "$1")
-    for a in rule:rules skill:skills mcp:mcp; do
+    for a in rule:rules skill:skills mcp:mcp plugin:plugins; do
         for n in $(fm_val "$fm" "${a#*:}"); do find_item "${a%%:*}" "$n" >/dev/null && printf '%s:%s\n' "${a%%:*}" "$n"; done
     done
     return 0
@@ -4782,11 +4782,11 @@ run_agent() { # run_agent PID : the agent that kit run started at or under PID (
     [ -z "$found" ] || head -n 1 "$found"
     return 0
 }
-agent_json() { # agent_json NAME : {"name", "source", "rules", "skills", "mcp"} of a kit agent
+agent_json() { # agent_json NAME : {"name", "source", "rules", "skills", "mcp", "plugins"} of a kit agent
     local f fm="" src=""
     f=$(find_item agent "$1") && { fm=$(fm_of "$f"); src=$(basename "${f%/agents/*}"); }
-    printf '{"name": %s, "source": %s, "rules": %s, "skills": %s, "mcp": %s}' "$(json_s "$1")" "$(json_s "$src")" \
-        "$(fm_val "$fm" rules | json_arr)" "$(fm_val "$fm" skills | json_arr)" "$(fm_val "$fm" mcp | json_arr)"
+    printf '{"name": %s, "source": %s, "rules": %s, "skills": %s, "mcp": %s, "plugins": %s}' "$(json_s "$1")" "$(json_s "$src")" \
+        "$(fm_val "$fm" rules | json_arr)" "$(fm_val "$fm" skills | json_arr)" "$(fm_val "$fm" mcp | json_arr)" "$(fm_val "$fm" plugins | json_arr)"
 }
 here_json() { # here_json DIR PID : the "here" part of kit list --json --dir
     local dir=$1 user="" agent="" first=1 sc k n f t d
@@ -5457,6 +5457,9 @@ open_temp() { # open_temp TOOL AGENT [ARGS...] : the tool in a folder of its own
     for n in $(fm_val "$fm" mcp); do
         if p=$(find_item mcp "$n"); then L_MCP="$L_MCP$n$TAB$p$LF"; else warn "mcp $n not found"; fi
     done
+    for n in $(fm_val "$fm" plugins); do
+        if p=$(find_item plugin "$n"); then L_PLUGINS="$L_PLUGINS${p%/.claude-plugin/plugin.json}$LF"; else warn "plugin $n not found"; fi
+    done
     L_ONLY=$(fm_val "$fm" tools.only | paste -sd, -); L_DENY=$(fm_val "$fm" tools.deny)
     launch_args "$tool" "$tmp" "$skdir"
     set -- "${LA[@]}" "$@"
@@ -5571,7 +5574,7 @@ cmd_open() { # kit open claude|codex|omp [--agent NAME] [--tab ID | --tab-env VA
         rm -rf "${t:?}"; mkdir -p "$t" || die "沒辦法建立 $t"
         if [ -n "$agent" ]; then
             cp "$f" "$t/agent.md"; fm=$(fm_of "$f")
-            for a in rule:rules skill:skills mcp:mcp; do
+            for a in rule:rules skill:skills mcp:mcp plugin:plugins; do
                 k=${a%%:*}
                 for n in $(fm_val "$fm" "${a#*:}"); do
                     if tab_copy "$t" "$k" "$n"; then items="$items${LF}item$TAB$k$TAB$n${TAB}agent"
@@ -5842,7 +5845,7 @@ skeleton() { # skeleton KIND NAME FILE
     rule)  printf '# %s\n\n（在這裡寫規則，一條一行。）\n' "$2";;
     skill) printf -- '---\nname: %s\ndescription: （什麼時候用這個 skill，一句話）\n---\n\n（在這裡寫步驟。）\n' "$2";;
     mcp)   printf '%s\n' "$MCP_SKELETON";;
-    agent) printf -- '---\nname: %s\ndescription: （這個 agent 做什麼）\nrules: []\nskills: []\nmcp: []\n# tools:\n#   only: [Read, Grep, Glob]\n#   deny: []\n---\n（在這裡寫 agent 的角色和做法。）\n' "$2";;
+    agent) printf -- '---\nname: %s\ndescription: （這個 agent 做什麼）\nrules: []\nskills: []\nmcp: []\nplugins: []\n# tools:\n#   only: [Read, Grep, Glob]\n#   deny: []\n---\n（在這裡寫 agent 的角色和做法。）\n' "$2";;
     esac > "$3"
 }
 parse_item_args() { # sets KIND NAME FROM TO FORCE_IT from: [KIND] NAME [--from P] [--to T] [--force]
@@ -6062,7 +6065,7 @@ check_dirs() { # check_dirs DIR... : print problems, return 1 if any
             [ "$(fm_val "$fm" name)" = "$n" ] || problem "$rel: name 要寫 $n"
             [ -n "$(fm_val "$fm" description)" ] || problem "$rel: 少了 description"
             case $f in */agents/*)
-                for k in rule skill mcp; do      # the keys: rules, skills, mcp
+                for k in rule skill mcp plugin; do      # the keys: rules, skills, mcp, plugins
                     v=${k}s; [ $k = mcp ] && v=mcp
                     for ref in $(fm_val "$fm" "$v"); do grep -q "^$k:$ref$TAB" "$names" || problem "$rel: 找不到 $k:$ref"; done
                 done;;
@@ -7191,17 +7194,18 @@ cmd_agents() {
 agents_json() {
     local i n f d fm first=1 st items
     items=$(available)
-    printf '{\n  "kit": %s,\n  "tools": [%s],\n  "available": {"rule": %s, "skill": %s, "mcp": %s},\n  "agents": [' "$(json_s "$KIT_VERSION")" \
+    printf '{\n  "kit": %s,\n  "tools": [%s],\n  "available": {"rule": %s, "skill": %s, "mcp": %s, "plugin": %s},\n  "agents": [' "$(json_s "$KIT_VERSION")" \
         "$(t='"claude"'; has_codex && t="$t, \"codex\""; has_omp && t="$t, \"omp\""; printf '%s' "$t")" \
-        "$(printf '%s\n' "$items" | sed -n 's/^rule://p' | json_arr)" "$(printf '%s\n' "$items" | sed -n 's/^skill://p' | json_arr)" "$(printf '%s\n' "$items" | sed -n 's/^mcp://p' | json_arr)"
+        "$(printf '%s\n' "$items" | sed -n 's/^rule://p' | json_arr)" "$(printf '%s\n' "$items" | sed -n 's/^skill://p' | json_arr)" "$(printf '%s\n' "$items" | sed -n 's/^mcp://p' | json_arr)" \
+        "$(printf '%s\n' "$items" | sed -n 's/^plugin://p' | json_arr)"
     for i in $(printf '%s\n' "$items" | grep '^agent:'); do
         n=${i#agent:}; f=$(find_item agent "$n") || continue
         d=${f%/agents/*}; fm=$(fm_of "$f")
         st=$(git_state "$d" "agents/$n.md")
         [ $first = 1 ] || printf ','; first=0
-        printf '\n    {"name": %s, "description": %s, "source": %s, "path": %s, "git": %s,\n     "rules": %s, "skills": %s, "mcp": %s, "tools_only": %s, "tools_deny": %s,\n     "prompt": %s}' \
+        printf '\n    {"name": %s, "description": %s, "source": %s, "path": %s, "git": %s,\n     "rules": %s, "skills": %s, "mcp": %s, "plugins": %s, "tools_only": %s, "tools_deny": %s,\n     "prompt": %s}' \
             "$(json_s "$n")" "$(json_s "$(fm_val "$fm" description | head -n 1)")" "$(json_s "$(basename "$d")")" "$(json_s "$f")" "$(json_s "$st")" \
-            "$(fm_val "$fm" rules | json_arr)" "$(fm_val "$fm" skills | json_arr)" "$(fm_val "$fm" mcp | json_arr)" \
+            "$(fm_val "$fm" rules | json_arr)" "$(fm_val "$fm" skills | json_arr)" "$(fm_val "$fm" mcp | json_arr)" "$(fm_val "$fm" plugins | json_arr)" \
             "$(fm_val "$fm" tools.only | json_arr)" "$(fm_val "$fm" tools.deny | json_arr)" \
             "$(json_s "$(fm_body "$f")")"
     done
@@ -7444,12 +7448,12 @@ open_asks() { S=$1 LC_ALL=C awk "$OPEN_AWK"' BEGIN { exit !asks(ENVIRON["S"]) }'
 open_line() { S=$1 LC_ALL=C awk "$OPEN_AWK"' BEGIN { print uhead(squash(ENVIRON["S"]), 200) }' </dev/null; }   # agents.js oneLine
 mtime_s() { local m; m=$(mtimes "$1"); m=${m##*"$TAB"}; printf '%s' "${m:-0}"; }   # mtime_s FILE : its last change (seconds since 1970)
 
-cmd_agent() { # kit agent <name> add|rm rule|skill|mcp <item>
-    [ $# -eq 4 ] || die "用法：kit agent <名字> add|rm rule|skill|mcp <東西>"
+cmd_agent() { # kit agent <name> add|rm rule|skill|mcp|plugin <item>
+    [ $# -eq 4 ] || die "用法：kit agent <名字> add|rm rule|skill|mcp|plugin <東西>"
     need_init
     local n=$1 verb=$2 k=$3 item=$4 f fm key cur new d
-    case $verb in add|rm) ;; *) die "用法：kit agent <名字> add|rm rule|skill|mcp <東西>";; esac
-    case $k in rule) key=rules;; skill) key=skills;; mcp) key=mcp;; *) die "種類只能是 rule、skill、mcp";; esac
+    case $verb in add|rm) ;; *) die "用法：kit agent <名字> add|rm rule|skill|mcp|plugin <東西>";; esac
+    case $k in rule) key=rules;; skill) key=skills;; mcp) key=mcp;; plugin) key=plugins;; *) die "種類只能是 rule、skill、mcp、plugin";; esac
     f=$(find_item agent "$n") || die "找不到 agent ${n}（打 kit list 看有哪些）"
     fm_starts "$f" || die "$f 沒有開頭的 --- 區塊"
     fm=$(fm_of "$f") || die "$f 開頭的 --- 區塊讀不懂，沒改（打 kit check 看哪裡錯）"
@@ -7479,7 +7483,7 @@ kit - 管理 AI 寫程式工具的 rule、skill、MCP 和 agent
                                     再列出在那個資料夾開的 agent 另外會讀到的（不是 kit 管的）
   kit agents --json                 每個 agent 用了哪些 rule、skill、MCP（JSON，給畫面程式用）
   kit agents --open --json          這台開著的 agent：哪個在等你、做完了還有什麼在跑（Herdr；給手機這種沒有 Kit 面板的畫面）
-  kit agent <名字> add|rm rule|skill|mcp <東西>   改 agent 用的東西（改來源裡的檔案，再用 kit push 送出）
+  kit agent <名字> add|rm rule|skill|mcp|plugin <東西>   改 agent 用的東西（改來源裡的檔案，再用 kit push 送出）
   kit add rule|skill|mcp <名字>     開始用（整個帳號：每個資料夾、每個 agent 都有）
   kit rm  rule|skill|mcp <名字>     不用了（之後 sync 也不會加回來）
   kit add|rm plugin <名字>          外掛（skill、hook、MCP 一起）：照 Claude、Codex、omp 自己裝外掛的方式裝，

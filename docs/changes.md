@@ -4,6 +4,14 @@
 更新：`kit self-update`，再 `kit sync`；終端機程式整個關掉重開。
 **每台跑 agent 的電腦或主機都要更新**（例如連到的 Linux），不然那台的 agent 用不到新功能。
 
+## 0.19.0（2026-11-30）
+
+更新後要做：每台 `kit self-update`。kit api 1.24。
+
+- **agent 可以帶外掛**：agent 檔開頭加 `plugins: [名字, …]`（kit 來源裡的外掛，例如 `unslop`、`ponytail`）。`kit open --agent … --tab` 開的新分頁會複製一份，`kit run` 直接用來源那份，Claude 和 omp 用 `--plugin-dir` 帶進去；Codex 只能整個帳號裝外掛（`kit add plugin`），會說一聲。整個帳號或資料夾已經有的照舊不重複帶。
+- `kit agent <名字> add|rm plugin <外掛>`、`kit check`（agent 寫的外掛要是來源裡有的）、`kit new agent` 的範本多一行 `plugins: []`。
+- `kit agents --json`：`available` 多了 `plugin`，每個 agent 多了 `plugins`；`kit list --json --pid` 的 `here.agent` 也多了 `plugins`。
+
 ## 0.18.1（2026-11-28）
 
 更新後要做：Windows 的電腦 `kit self-update`。

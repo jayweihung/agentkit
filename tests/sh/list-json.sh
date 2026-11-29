@@ -129,7 +129,7 @@ check "list --json --pid: numbers only" '[ $rc -ne 0 ] && echo "$out" | grep -q 
 RUND="$HOME/.config/agentkit/run"; mkdir -p "$RUND"; echo gerrit > "$RUND/$$"
 ( : ) & dp=$!; wait $dp; echo gone > "$RUND/$dp"
 kit list --json --dir "$T/proj/sub" --pid $$ > "$T/here2.json" 2>&1
-check "list --json --pid: the agent kit run started there" 'grep -qF "\"user\": null, \"agent\": {\"name\": \"gerrit\", \"source\": \"team\", \"rules\": [\"gerrit-flow\"], \"skills\": [\"gerrit-review\"], \"mcp\": [\"gerrit\"]}, \"folder\": {\"dir\": \"$PP\", \"why\": \"\", \"items\": [], \"agent\": null, \"plugins\": []}, \"items\": [" "$T/here2.json"'
+check "list --json --pid: the agent kit run started there" 'grep -qF "\"user\": null, \"agent\": {\"name\": \"gerrit\", \"source\": \"team\", \"rules\": [\"gerrit-flow\"], \"skills\": [\"gerrit-review\"], \"mcp\": [\"gerrit\"], \"plugins\": []}, \"folder\": {\"dir\": \"$PP\", \"why\": \"\", \"items\": [], \"agent\": null, \"plugins\": []}, \"items\": [" "$T/here2.json"'
 check "list --json --pid: the marker of a kit run that ended is dropped" '[ ! -e "$RUND/$dp" ] && [ -e "$RUND/$$" ]'
 if [ -n "$PWSH" ]; then
     echo gone > "$RUND/$dp"

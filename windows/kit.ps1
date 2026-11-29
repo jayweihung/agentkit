@@ -21,7 +21,7 @@ foreach ($v in @((Join-Path $KitLib 'VERSION'), (Join-Path (Split-Path -Parent $
 }
 # what programs read (kit api): MAJOR.MINOR; MAJOR +1 when something changes incompatibly, MINOR +1 when fields or
 # commands are added. unix/kit has the same.
-$script:KitApi = '1.23'
+$script:KitApi = '1.24'
 function Env-Or($name, $default) { $v = [Environment]::GetEnvironmentVariable($name); if ($v) { $v } else { $default } }
 $script:KitConf = Env-Or 'AGENTKIT_CONFIG' (Join-Path $UserHome '.config/agentkit')
 $script:KitSrc = Env-Or 'AGENTKIT_SOURCES' (Join-Path $UserHome 'agentkit')
@@ -2670,9 +2670,9 @@ function Placed-File([string]$d) { # @(FILE, 0): the agent file of a placed fold
     $c = Placed-Copy $d; if (Test-Path -LiteralPath $c -PathType Leaf) { return , @($c, 2) }
     $null
 }
-function Agent-Items([string]$f) { # the agent's rules, skills and MCP that a source has, kind:name
+function Agent-Items([string]$f) { # the agent's rules, skills, MCP and plugins that a source has, kind:name
     $fm = @(); try { $fm = @(Yaml-Lines $f -Frontmatter) } catch { }
-    @(foreach ($kk in @(@('rule', 'rules'), @('skill', 'skills'), @('mcp', 'mcp'))) { foreach ($n in @(YGet-From $fm $kk[1])) { if ($n -and (Find-Item $kk[0] $n)) { "$($kk[0]):$n" } } })
+    @(foreach ($kk in @(@('rule', 'rules'), @('skill', 'skills'), @('mcp', 'mcp'), @('plugin', 'plugins'))) { foreach ($n in @(YGet-From $fm $kk[1])) { if ($n -and (Find-Item $kk[0] $n)) { "$($kk[0]):$n" } } })
 }
 function Dir-AgentItems([string]$d) { $p = Placed-File $d; if ($null -eq $p) { @() } else { @(Agent-Items $p[0]) } }
 function Dir-Items([string]$d) { # what the folder has: the placed agent's (less the ones you took out), then what you added
@@ -6386,10 +6386,10 @@ function Run-Agent([string]$top) { # the agent that kit run started at or under 
     if ($found) { return @((Read-Text $found) -split "`n")[0].TrimEnd("`r") }
     ''
 }
-function Agent-Json([string]$n) { # {"name", "source", "rules", "skills", "mcp"} of a kit agent
+function Agent-Json([string]$n) { # {"name", "source", "rules", "skills", "mcp", "plugins"} of a kit agent
     $f = Find-Item 'agent' $n; $src = ''; $fm = @()
     if ($f) { $src = Split-Path -Leaf (Split-Path -Parent (Split-Path -Parent $f)); try { $fm = Yaml-Lines $f -Frontmatter } catch { $fm = @() } }
-    "{`"name`": $(Json-S $n), `"source`": $(Json-S $src), `"rules`": $(Json-Arr (YGet-From $fm 'rules')), `"skills`": $(Json-Arr (YGet-From $fm 'skills')), `"mcp`": $(Json-Arr (YGet-From $fm 'mcp'))}"
+    "{`"name`": $(Json-S $n), `"source`": $(Json-S $src), `"rules`": $(Json-Arr (YGet-From $fm 'rules')), `"skills`": $(Json-Arr (YGet-From $fm 'skills')), `"mcp`": $(Json-Arr (YGet-From $fm 'mcp')), `"plugins`": $(Json-Arr (YGet-From $fm 'plugins'))}"
 }
 function Here-Json([string]$dir, [string]$hpid) { # the "here" part of kit list --json --dir
     $user = ''; $agent = ''
@@ -7055,6 +7055,7 @@ function Open-Temp([string]$tool, [string]$name, $extra) { # the tool in a folde
         }
         foreach ($n in YGet-From $fm 'rules') { $p = Find-Item 'rule' $n; if ($p) { $script:L.Rules += $p } else { Warn "rule $n not found" } }
         foreach ($n in YGet-From $fm 'mcp') { $p = Find-Item 'mcp' $n; if ($p) { $script:L.Mcp += , @($n, $p) } else { Warn "mcp $n not found" } }
+        foreach ($n in YGet-From $fm 'plugins') { $p = Find-Item 'plugin' $n; if ($p) { $script:L.Plugins += (Split-Path -Parent (Split-Path -Parent $p)) } else { Warn "plugin $n not found" } }
         $script:L.Only = @(YGet-From $fm 'tools.only'); $script:L.Deny = @(YGet-From $fm 'tools.deny')
         $a = Launch-Args $tool $tmp $skdir
         foreach ($x in @($extra)) { if ($null -ne $x) { $a.Add($x) } }
@@ -7182,7 +7183,7 @@ function Cmd-Open($rest) { # kit open claude|codex|omp [--agent NAME] [--tab ID 
         if ($f) {
             Copy-Item -LiteralPath $f -Destination (Join-Path $t 'agent.md')
             $fm = @(); try { $fm = @(Yaml-Lines $f -Frontmatter) } catch { }
-            foreach ($kk in @(@('rule', 'rules'), @('skill', 'skills'), @('mcp', 'mcp'))) {
+            foreach ($kk in @(@('rule', 'rules'), @('skill', 'skills'), @('mcp', 'mcp'), @('plugin', 'plugins'))) {
                 foreach ($n in @(YGet-From $fm $kk[1])) {
                     if (Tab-Copy $t $kk[0] $n) { $ls += "item`t$($kk[0])`t$n`tagent" } else { Warn "$($kk[0]) $n 不在任何來源裡：沒有放進來" }
                 }
@@ -7463,7 +7464,7 @@ function Skeleton([string]$kind, [string]$name) {
         'rule' { "# $name`n`n（在這裡寫規則，一條一行。）`n" }
         'skill' { "---`nname: $name`ndescription: （什麼時候用這個 skill，一句話）`n---`n`n（在這裡寫步驟。）`n" }
         'mcp' { $McpSkeleton + "`n" }
-        'agent' { "---`nname: $name`ndescription: （這個 agent 做什麼）`nrules: []`nskills: []`nmcp: []`n# tools:`n#   only: [Read, Grep, Glob]`n#   deny: []`n---`n（在這裡寫 agent 的角色和做法。）`n" }
+        'agent' { "---`nname: $name`ndescription: （這個 agent 做什麼）`nrules: []`nskills: []`nmcp: []`nplugins: []`n# tools:`n#   only: [Read, Grep, Glob]`n#   deny: []`n---`n（在這裡寫 agent 的角色和做法。）`n" }
     }
 }
 function Parse-ItemArgs($rest) {
@@ -7602,7 +7603,7 @@ function Check-Dirs($dirs, [bool]$loud = $true) { # print problems; $true when t
             if (@(YGet-From $fm 'name')[0] -ne $n) { Problem "${rel}: name 要寫 $n" }
             if (-not @(YGet-From $fm 'description')[0]) { Problem "${rel}: 少了 description" }
             if ($rel.StartsWith('agents/')) {
-                foreach ($k in 'rule', 'skill', 'mcp') {      # the keys: rules, skills, mcp
+                foreach ($k in 'rule', 'skill', 'mcp', 'plugin') {      # the keys: rules, skills, mcp, plugins
                     $key = if ($k -eq 'mcp') { 'mcp' } else { "${k}s" }
                     foreach ($r in @(YGet-From $fm $key)) { if ($r -and -not $where.Contains("${k}:$r")) { Problem "${rel}: 找不到 ${k}:$r" } }
                 }
@@ -8899,7 +8900,7 @@ function Cmd-Agents($rest) {
     $pick = { param($k) @($items | Where-Object { $_.StartsWith("${k}:") } | ForEach-Object { $_.Substring($k.Length + 1) }) }
     $tools = '"claude"'; if (Has-Codex) { $tools += ', "codex"' }; if (Has-Omp) { $tools += ', "omp"' }
     $sb = New-Object System.Text.StringBuilder
-    [void]$sb.Append("{`n  `"kit`": $(Json-S $KitVersion),`n  `"tools`": [$tools],`n  `"available`": {`"rule`": $(Json-Arr (& $pick 'rule')), `"skill`": $(Json-Arr (& $pick 'skill')), `"mcp`": $(Json-Arr (& $pick 'mcp'))},`n  `"agents`": [")
+    [void]$sb.Append("{`n  `"kit`": $(Json-S $KitVersion),`n  `"tools`": [$tools],`n  `"available`": {`"rule`": $(Json-Arr (& $pick 'rule')), `"skill`": $(Json-Arr (& $pick 'skill')), `"mcp`": $(Json-Arr (& $pick 'mcp')), `"plugin`": $(Json-Arr (& $pick 'plugin'))},`n  `"agents`": [")
     $first = $true
     foreach ($n in (& $pick 'agent')) {
         $f = Find-Item 'agent' $n; if (-not $f) { continue }
@@ -8908,7 +8909,7 @@ function Cmd-Agents($rest) {
         $desc = @(YGet-From $fm 'description'); $desc = if ($desc.Count) { [string]$desc[0] } else { '' }
         if (-not $first) { [void]$sb.Append(',') }; $first = $false
         [void]$sb.Append("`n    {`"name`": $(Json-S $n), `"description`": $(Json-S $desc), `"source`": $(Json-S (Split-Path -Leaf $d)), `"path`": $(Json-S $f), `"git`": $(Json-S (Git-State $d "agents/$n.md")),")
-        [void]$sb.Append("`n     `"rules`": $(Json-Arr (YGet-From $fm 'rules')), `"skills`": $(Json-Arr (YGet-From $fm 'skills')), `"mcp`": $(Json-Arr (YGet-From $fm 'mcp')), `"tools_only`": $(Json-Arr (YGet-From $fm 'tools.only')), `"tools_deny`": $(Json-Arr (YGet-From $fm 'tools.deny')),")
+        [void]$sb.Append("`n     `"rules`": $(Json-Arr (YGet-From $fm 'rules')), `"skills`": $(Json-Arr (YGet-From $fm 'skills')), `"mcp`": $(Json-Arr (YGet-From $fm 'mcp')), `"plugins`": $(Json-Arr (YGet-From $fm 'plugins')), `"tools_only`": $(Json-Arr (YGet-From $fm 'tools.only')), `"tools_deny`": $(Json-Arr (YGet-From $fm 'tools.deny')),")
         [void]$sb.Append("`n     `"prompt`": $(Json-S (Agent-Body $f))}")
     }
     [void]$sb.Append("`n  ]`n}")
@@ -8939,13 +8940,13 @@ function Fm-SetList([string]$f, [string]$key, [string]$val) { # KEY: [val] in th
 }
 function Cmd-Agent($rest) { # kit agent <name> add|rm rule|skill|mcp <item>
     $r = @($rest | Where-Object { $null -ne $_ })
-    $use = '用法：kit agent <名字> add|rm rule|skill|mcp <東西>'
+    $use = '用法：kit agent <名字> add|rm rule|skill|mcp|plugin <東西>'
     if ($r.Count -ne 4) { Die $use }
     Need-Init
     $n = $r[0]; $verb = $r[1]; $k = $r[2]; $item = $r[3]
     if (@('add', 'rm') -notcontains $verb) { Die $use }
-    $key = switch -CaseSensitive ($k) { 'rule' { 'rules' } 'skill' { 'skills' } 'mcp' { 'mcp' } default { $null } }
-    if (-not $key) { Die '種類只能是 rule、skill、mcp' }
+    $key = switch -CaseSensitive ($k) { 'rule' { 'rules' } 'skill' { 'skills' } 'mcp' { 'mcp' } 'plugin' { 'plugins' } default { $null } }
+    if (-not $key) { Die '種類只能是 rule、skill、mcp、plugin' }
     $f = Find-Item 'agent' $n; if (-not $f) { Die "找不到 agent ${n}（打 kit list 看有哪些）" }
     if (((Read-Text $f) -split "`n")[0].TrimEnd("`r") -ne '---') { Die "$f 沒有開頭的 --- 區塊" }
     $fm = $null; try { $fm = Yaml-Lines $f -Frontmatter } catch { Die "$f 開頭的 --- 區塊讀不懂，沒改（打 kit check 看哪裡錯）" }
@@ -9050,7 +9051,7 @@ kit - 管理 AI 寫程式工具的 rule、skill、MCP 和 agent
                                     再列出在那個資料夾開的 agent 另外會讀到的（不是 kit 管的）
   kit agents --json                 每個 agent 用了哪些 rule、skill、MCP（JSON，給畫面程式用）
   kit agents --open --json          這台開著的 agent：哪個在等你、做完了還有什麼在跑（Herdr；給手機這種沒有 Kit 面板的畫面）
-  kit agent <名字> add|rm rule|skill|mcp <東西>   改 agent 用的東西（改來源裡的檔案，再用 kit push 送出）
+  kit agent <名字> add|rm rule|skill|mcp|plugin <東西>   改 agent 用的東西（改來源裡的檔案，再用 kit push 送出）
   kit add rule|skill|mcp <名字>     開始用（整個帳號：每個資料夾、每個 agent 都有）
   kit rm  rule|skill|mcp <名字>     不用了（之後 sync 也不會加回來）
   kit add|rm plugin <名字>          外掛（skill、hook、MCP 一起）：照 Claude、Codex、omp 自己裝外掛的方式裝，

@@ -80,11 +80,13 @@ Claude 本身啟動時的環境（不是 hook 自己的，Claude 給每個 hook 
 
 `kit run <agent>` 只在這次啟動時帶入 agent 的東西，不改設定檔：
 
-| | rule + 提示 | skill | MCP | tools.only | tools.deny |
-|---|---|---|---|---|---|
-| Claude | ✅ | ✅ | ✅ | ✅ | ✅ |
-| Codex | ✅ | ✅（列在提示裡，用到時才讀） | ✅ | ✗ | 只限 MCP 工具 |
-| omp | ✅ | ✅ | ✅（一個暫時的 plugin 資料夾，`--plugin-dir`；工具名字前面多 `kit:`） | ✅（換成 omp 的工具名字） | ✅（一個暫時的 omp 擴充，`--extension`） |
+| | rule + 提示 | skill | MCP | 外掛（`plugins:`，0.19.0 起） | tools.only | tools.deny |
+|---|---|---|---|---|---|---|
+| Claude | ✅ | ✅ | ✅ | ✅（`--plugin-dir`） | ✅ | ✅ |
+| Codex | ✅ | ✅（列在提示裡，用到時才讀） | ✅ | ✗（Codex 只能整個帳號裝外掛：`kit add plugin`） | ✗ | 只限 MCP 工具 |
+| omp | ✅ | ✅ | ✅（一個暫時的 plugin 資料夾，`--plugin-dir`；工具名字前面多 `kit:`） | ✅（`--plugin-dir`） | ✅（換成 omp 的工具名字） | ✅（一個暫時的 omp 擴充，`--extension`） |
+
+agent 檔的開頭可以寫 `rules:`、`skills:`、`mcp:`、`plugins:`（0.19.0 起）、`tools:`，每一項都要是來源裡有的（`kit check` 會查）。
 
 ### 每個分頁自己一份：`kit open --tab`（0.17.0 起）
 
@@ -101,7 +103,7 @@ Claude 本身啟動時的環境（不是 hook 自己的，Claude 給每個 hook 
 - 一個分頁讀到三層：分頁自己的（`~/.config/agentkit/tabs/<分頁>/`，kit 用參數帶進去）、資料夾的（`kit add --dir`）、整個帳號的（`kit add`）。
   下面兩層工具本來就讀；分頁裡的哪一項下面已經有，開的時候就不帶（技能先放在分頁的 `hidden/`，下面拿掉了再拿回來），
   `kit add --tab` 也不讓你加（錯誤代碼 `below`）。
-- `--agent` 只決定新分頁一開始有什麼：agent 檔複製一份到分頁（`agent.md`），它的規則、技能、MCP 各複製一份。之後改 agent 檔，已經開過的分頁不變；
+- `--agent` 只決定新分頁一開始有什麼：agent 檔複製一份到分頁（`agent.md`），它的規則、技能、MCP、外掛（0.19.0 起）各複製一份。之後改 agent 檔，已經開過的分頁不變；
   在分頁加的、拿掉的也不會改到 agent。分頁名稱已經有了就照它原本的，`--agent` 不看。
 - 每個分頁各自的東西都是加的那時候這台的那一版，`kit sync` 不換；要新的就開一個新分頁。
 - Claude 的記憶也放在分頁裡（`--settings` 的 `autoMemoryDirectory`），分頁清掉就沒了。Codex、omp 的記憶照它們自己的設定。
@@ -468,7 +470,7 @@ kit 不附任何畫面程式，那些程式的裝法看它們自己的說明。
     kit api        →  1.22
 
 印一行 `major.minor`。major 加一＝不相容的改變（欄位拿掉或改意思、錯誤 code 改意思）；minor 加一＝新增欄位或指令（舊程式照樣讀得懂）。
-畫面程式先跑它：major 不是自己認得的（或指令不存在＝很舊的 kit），就請使用者更新 kit 或畫面程式。這一節寫的就是 1.23（1.1：1.0 加上 `kit files`，要用它的程式先確認 minor 至少是 1；1.2：`kit files` 加上 `turns`，要用它的程式先確認 minor 至少是 2；1.3：`kit new mcp --config … --look`、`kit place … --json`、`kit list --json` 的 mcp 多了 `type`、`vars`、`needs`、`packages`，`here.folder` 多了 `agent`，要用的程式先確認 minor 至少是 3；1.4：`kit note`，要用它的程式先確認 minor 至少是 4；1.5：`kit note` 的 JSON 多了 `session`，`pid` 可能是 `null`；1.6：`kit status --json` 多了 `pending`，`kit pending`；1.7：`kit usage`，`kit context` 撞到用量上限時多了 `limit`；1.8：`kit list --json` 的 `sign`、`kit pending` 的 `up`、`kit add|rm skill` 一次多個、`kit outdated --json`；1.9：`kit list --json` 的 `kind` 多了 `plugin`、多了 `description_zh`，`kit describe`；1.10：`kit used`；1.11：`kit list --json` 的外掛多了 `parts`；1.12：`kit list --json` 多了 `blocked`；1.13：`kit add|rm --dir … plugin`，`kit list --json --dir` 的 `here.folder.plugins`；1.14：`kit list --json` 每一項的 `version`、`upstream`、`installed`、`held`，`--pid` 時的 `loaded` 和 `--tool`，`kit collect --dates`；1.15：Claude 的 MCP 改放在 kit 的外掛 `kit-mcp`，改了打 `/reload-plugins` 就生效，不用重開；`kit list --json` 多了 `claude_mcp`；1.16：`kit outdated --diff`；1.17：`kit hold`、`kit sync --only`，`kit list --json` 的 `held` 是 `true`（固定了）或 `null`；1.18：自動的同步不換已經在用的，`kit sync --only` 四種都可以，Claude 的規則的 `installed` 是 kit 存的那份；1.19：`kit add|rm|sync` 告訴開著的 agent，`--json` 印出告訴了誰，`--no-tell`；1.20：`kit list --json` 的 `sources[].dirty_since`，有改動 30 分鐘還沒送出時在 Herdr 提醒；1.21：`kit agents --open --json`；1.22：`kit open`、`kit add|rm --tab`、`kit tab list|show --json`；1.23：`kit place` 拿掉了，`here.folder.agent` 一律是 `null`）。
+畫面程式先跑它：major 不是自己認得的（或指令不存在＝很舊的 kit），就請使用者更新 kit 或畫面程式。這一節寫的就是 1.24（1.1：1.0 加上 `kit files`，要用它的程式先確認 minor 至少是 1；1.2：`kit files` 加上 `turns`，要用它的程式先確認 minor 至少是 2；1.3：`kit new mcp --config … --look`、`kit place … --json`、`kit list --json` 的 mcp 多了 `type`、`vars`、`needs`、`packages`，`here.folder` 多了 `agent`，要用的程式先確認 minor 至少是 3；1.4：`kit note`，要用它的程式先確認 minor 至少是 4；1.5：`kit note` 的 JSON 多了 `session`，`pid` 可能是 `null`；1.6：`kit status --json` 多了 `pending`，`kit pending`；1.7：`kit usage`，`kit context` 撞到用量上限時多了 `limit`；1.8：`kit list --json` 的 `sign`、`kit pending` 的 `up`、`kit add|rm skill` 一次多個、`kit outdated --json`；1.9：`kit list --json` 的 `kind` 多了 `plugin`、多了 `description_zh`，`kit describe`；1.10：`kit used`；1.11：`kit list --json` 的外掛多了 `parts`；1.12：`kit list --json` 多了 `blocked`；1.13：`kit add|rm --dir … plugin`，`kit list --json --dir` 的 `here.folder.plugins`；1.14：`kit list --json` 每一項的 `version`、`upstream`、`installed`、`held`，`--pid` 時的 `loaded` 和 `--tool`，`kit collect --dates`；1.15：Claude 的 MCP 改放在 kit 的外掛 `kit-mcp`，改了打 `/reload-plugins` 就生效，不用重開；`kit list --json` 多了 `claude_mcp`；1.16：`kit outdated --diff`；1.17：`kit hold`、`kit sync --only`，`kit list --json` 的 `held` 是 `true`（固定了）或 `null`；1.18：自動的同步不換已經在用的，`kit sync --only` 四種都可以，Claude 的規則的 `installed` 是 kit 存的那份；1.19：`kit add|rm|sync` 告訴開著的 agent，`--json` 印出告訴了誰，`--no-tell`；1.20：`kit list --json` 的 `sources[].dirty_since`，有改動 30 分鐘還沒送出時在 Herdr 提醒；1.21：`kit agents --open --json`；1.22：`kit open`、`kit add|rm --tab`、`kit tab list|show --json`；1.23：`kit place` 拿掉了，`here.folder.agent` 一律是 `null`；1.24：agent 檔的 `plugins:`，`kit agents --json` 的 `available.plugin`、每個 agent 的 `plugins`，`here.agent` 的 `plugins`，`kit agent … add|rm plugin`）。
 `kit status --json`（1.3 起）：要用它的程式先確認 minor 至少是 3。
 
 ### 共同規則
@@ -537,7 +539,7 @@ kit 不附任何畫面程式，那些程式的裝法看它們自己的說明。
 - mcp（1.3 起）一定有：`"type"`（`stdio`、`http`、`sse`）、`"vars": [{"name": "GITHUB_TOKEN", "set": false}]`（它要的環境變數，這台電腦有沒有設）、`"needs"`（同 skill）、`"packages"`：沒有套件是 `[]`，有的話一個
   `{"kind": "npm", "package": "@scope/server", "version": "1.2.3", "ok": false, "had": false, "install": "<要跑的指令>", "bad": ""}`（`kind` 是 `npm` 或 `pip`；`ok`：裝好了，設定會直接跑裝好的；`bad` 不是空的就是 kit 不幫它裝的原因，它照樣在啟動時下載）。按「安裝」跑 `kit install-deps mcp <名字>`。
 - `sign`（1.8 起）：這台電腦簽過核准（`kit approve` 記下的核准紀錄還在）才有：`{"approvals": "<核准紀錄的 clone>", "serial": 19, "approved": [{"name": "team", "commit": "<40 字的 commit>"}]}`，畫面程式拿它說「已經簽了，等那台同步」、給簽章的指令。
-- `--dir`：多一個 `"here": {"dir", "user", "agent", "folder": {"dir", "why", "items", "agent", "plugins"}, "items": [{"scope", "kind", "name", "path", "tools", "description"}]}`，在那個資料夾開的 agent 另外會讀到的；資料夾不在時有 `"error"`。`--pid`：`here.agent` 是 `kit run` 在那裡開的 agent（`{"name", "source", "rules", "skills", "mcp"}`），不是就 `null`。`here.folder.agent`：1.23 起一律 `null`（`kit place` 拿掉了；1.3–1.22 是它放的 agent 的名字）。
+- `--dir`：多一個 `"here": {"dir", "user", "agent", "folder": {"dir", "why", "items", "agent", "plugins"}, "items": [{"scope", "kind", "name", "path", "tools", "description"}]}`，在那個資料夾開的 agent 另外會讀到的；資料夾不在時有 `"error"`。`--pid`：`here.agent` 是 `kit run` 在那裡開的 agent（`{"name", "source", "rules", "skills", "mcp", "plugins"}`；`plugins` 1.24 起），不是就 `null`。`here.folder.agent`：1.23 起一律 `null`（`kit place` 拿掉了；1.3–1.22 是它放的 agent 的名字）。
 - 版本（1.14 起）：每一項一定有 `version`、`upstream`、`installed`、`held`（在每一項的最後面，`--pid` 時再多 `loaded`）：
 
       "version": {"id": "a1b2c3d4", "date": "2026-11-21", "n": 1, "commit": "<40 字>", "message": "rules: shorter", "dirty": false},
@@ -554,8 +556,10 @@ kit 不附任何畫面程式，那些程式的裝法看它們自己的說明。
 
 ### `kit agents --json`
 
-    {"kit": "0.4.0", "tools": ["claude"], "available": {"rule": [...], "skill": [...], "mcp": [...]},
-     "agents": [{"name", "description", "source", "path", "git", "rules", "skills", "mcp", "tools_only", "tools_deny", "prompt"}]}
+    {"kit": "0.4.0", "tools": ["claude"], "available": {"rule": [...], "skill": [...], "mcp": [...], "plugin": [...]},
+     "agents": [{"name", "description", "source", "path", "git", "rules", "skills", "mcp", "plugins", "tools_only", "tools_deny", "prompt"}]}
+
+`available.plugin` 和每個 agent 的 `plugins`：1.24 起。
 
 `git`：`new`（還沒 commit）、`changed`（改過）、`""`（沒改）、`no-git`。
 
@@ -777,7 +781,7 @@ kit 不附任何畫面程式，那些程式的裝法看它們自己的說明。
 這些印給人看的字（不要解析），程式只看 exit code（0＝成功），失敗時把 stdout、stderr 顯示給人看：
 
     kit add|rm [--dir 資料夾] rule|skill|mcp|plugin <名字>   （要知道告訴了哪些 agent 的話加 --json，見上面）
-    kit agent <名字> add|rm rule|skill|mcp <東西>
+    kit agent <名字> add|rm rule|skill|mcp|plugin <東西>   （plugin：1.24 起）
     kit new rule|skill|mcp|agent <名字> [--to 來源]
     kit new mcp [名字] --config <檔案|-> [--to 來源]
     kit sync [--force] [--dry-run | --expect <雜湊>]   （--expect 清單變了：exit 1，錯誤代碼 plan-changed）
