@@ -4,6 +4,12 @@
 更新：`kit self-update`，再 `kit sync`；終端機程式整個關掉重開。
 **每台跑 agent 的電腦或主機都要更新**（例如連到的 Linux），不然那台的 agent 用不到新功能。
 
+## 0.19.4（2026-12-03）
+
+更新後要做：Windows 的電腦 `kit self-update`。
+
+- 改（Windows）：0.19.3 讀不到開始時間就算分頁沒在跑，用系統管理員開的分頁從一般權限看也可能讀不到，`kit tab keep` 會把它清掉。現在讀不到時看那個程式：是 PowerShell（kit open 本身跑在裡面）就算還在跑，其他（例如系統服務拿到同一個編號）才算沒在跑。
+
 ## 0.19.3（2026-12-03）
 
 更新後要做：Windows 的電腦 `kit self-update`。

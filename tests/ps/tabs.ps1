@@ -31,7 +31,9 @@ try {
     Check 'tabs: add --tab: not one the account has; one it already has: said' { $r1 -ne 0 -and $o1 -match '整個帳號已經有' -and $rc -eq 0 -and $out -match '已經有' }
     KitJ tab show t1 --json
     $d = $out | ConvertFrom-Json
-    Check 'tabs: tab show --json: the agent''s items, the account''s; not running' { $rc -eq 0 -and $d.agent -ceq 'hello' -and -not $d.live -and @($d.items).Count -eq 3 -and @($d.account | Where-Object { $_.name -ceq 'tb' }).Count -eq 1 }
+    $show = { $rc -eq 0 -and $d.agent -ceq 'hello' -and -not $d.live -and @($d.items).Count -eq 3 -and @($d.account | Where-Object { $_.name -ceq 'tb' }).Count -eq 1 }
+    Check 'tabs: tab show --json: the agent''s items, the account''s; not running' $show
+    if (-not (& $show)) { [Console]::WriteLine("  tab show t1 --json: rc=$rc $out") }   # it failed once on a busy CI: which part
     # a pid Windows gave to another process since (here: this test's own) is not the tab's tool: its start time differs
     $tf = Join-Path $TB 't1/tab.tsv'; $own = $(if ($OnWindows) { (Get-Process -Id $PID).StartTime.ToUniversalTime().ToString('yyyy-MM-ddTHH:mm:ss.fffZ') } else { ("$(& ps -o lstart= -p $PID)" -replace '\s+', ' ').Trim() })   # kit's Proc-Start
     $base = ((ReadT $tf) -split "`n" | Where-Object { $_ -and $_ -notmatch '^(pid|start)\t' }) -join "`n"
