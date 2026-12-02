@@ -4021,6 +4021,20 @@ function Cmd-Usage($rest) { # kit usage : the account's plan usage, Claude, Code
     }
     [Console]::Out.Write('{"claude": ' + $c + ', "codex": ' + $(if ($x) { $x } else { 'null' }) + ', "omp": ' + $o + "}`n")
 }
+function Claude-Parked([string]$cpid) { # the Claude process whose conversation CPID shows: a front end attached to a
+    # background job (claude --bg; its sessions\<pid>.json has parkedJobId) shows that job's worker (the sessions file
+    # with the same jobId, still running); else CPID
+    $d = Join-Path $ClaudeDir 'sessions'; $f = Join-Path $d "$cpid.json"
+    if (-not (Test-Path -LiteralPath $f -PathType Leaf)) { return $cpid }
+    $j = Str-Of 'parkedJobId' (Read-Text $f)
+    if ($j -cnotmatch '^[A-Za-z0-9_-]+\z') { return $cpid }
+    foreach ($w in @(Get-ChildItem -LiteralPath $d -File -Filter '*.json' -ErrorAction SilentlyContinue)) {
+        $p = $w.Name.Substring(0, $w.Name.Length - 5)
+        if ($p -cnotmatch '^[0-9]{1,9}\z' -or (Read-Text $w.FullName) -cnotmatch ('"jobId"\s*:\s*"' + $j + '"')) { continue }
+        if (Get-Process -Id ([int]$p) -ErrorAction SilentlyContinue) { return $p }
+    }
+    $cpid
+}
 function Cmd-Context($rest) { # kit context --pid PID [--tool claude|codex|omp] [--dir DIR] [--detail [--fresh]] : how full that agent's context is (JSON)
     $use = '用法：kit context --pid <pid> [--tool claude|codex|omp] [--dir 資料夾] [--detail [--fresh]]'
     $rest = @($rest); $cpid = ''; $tool = ''; $dir = ''; $detail = $false; $fresh = $false
@@ -4056,6 +4070,7 @@ function Cmd-Context($rest) { # kit context --pid PID [--tool claude|codex|omp] 
             if ($p -cne $cpid -and $p -cmatch '^[0-9]{1,9}\z' -and -not (Get-Process -Id ([int]$p) -ErrorAction SilentlyContinue)) { Remove-Item -LiteralPath $f.FullName -Force -ErrorAction SilentlyContinue }
         }
     }
+    if ($tool -ceq 'claude') { $cpid = Claude-Parked $cpid }
     if ($detail) { Ctx-Detail $cpid $tool $dir $fresh; return }
     $out = switch ($tool) { 'claude' { Claude-Ctx $cpid $dir } 'codex' { Codex-Ctx $dir $cpid } 'omp' { Omp-Ctx $cpid $dir } default { Ctx-Json '' '' '' '' '' } }
     [Console]::Out.Write($out + "`n")

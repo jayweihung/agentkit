@@ -4,6 +4,12 @@
 更新：`kit self-update`，再 `kit sync`；終端機程式整個關掉重開。
 **每台跑 agent 的電腦或主機都要更新**（例如連到的 Linux），不然那台的 agent 用不到新功能。
 
+## 0.19.1（2026-12-03）
+
+更新後要做：每台 `kit self-update`。
+
+- 修：用 Claude Code 背景工作（`claude --bg`，或在前端接上一個背景 session）的 agent，`kit context` 以前拿前端自己停掉的舊紀錄算（例如 27%、或 0），不是真正在跑的那個對話。現在前端的 `~/.claude/sessions/<pid>.json` 有 `parkedJobId` 時，改讀同一個 `jobId`、還在跑的 worker 的數字（`--detail` 也是）；worker 不在了就照舊。
+
 ## 0.19.0（2026-11-30）
 
 更新後要做：每台 `kit self-update`。kit api 1.24。

@@ -306,7 +306,7 @@ Claude 撞到方案的用量上限停下來（「You've hit your 5-hour limit ·
 
 | agent | 從哪裡讀 | % 怎麼算 |
 |---|---|---|
-| Claude | kit 放的 statusLine 每次更新都把 Claude 自己的數字存在 `~/.config/agentkit/ctx/claude-<pid>.json`；沒有的話讀那個資料夾最新的對話紀錄 | Claude 自己的（`/context` 一樣的上限，`autoCompactWindow` 有設就用它） |
+| Claude | kit 放的 statusLine 每次更新都把 Claude 自己的數字存在 `~/.config/agentkit/ctx/claude-<pid>.json`；沒有的話讀那個資料夾最新的對話紀錄。接上背景工作的前端（`sessions/<pid>.json` 有 `parkedJobId`）讀那個工作的 worker 的數字 | Claude 自己的（`/context` 一樣的上限，`autoCompactWindow` 有設就用它） |
 | Codex | 那個 Codex 程式開著的 rollout（用 `--no-daemon` 開的 Codex 會一直開著自己的對話檔，Herdr 就是這樣開；kit 用 `lsof` 或 `/proc` 看，Windows 看不到），否則那個資料夾最新的 `~/.codex/sessions/**/rollout-*.jsonl`；最後一次的 `last_token_usage` | 跟 Codex 畫面的「% context left」一樣：先扣掉它固定的 12000 |
 | omp | 它的終端機指向的 session（`~/.omp/agent/terminal-sessions/<tty>`）；沒有終端機可對的（Windows：omp 用 tty 或終端機程式的變數認終端機，Herdr 裡兩個都沒有），找那個程式啟動前 1 分鐘到啟動後 5 分鐘建立、之後還在寫的那份；都沒有才用那個資料夾最新的 session；最後一個完成的回覆 | 跟 omp 頁尾一樣：再加上那之後的訊息（工具結果、你的下一句）：文字約 4 bytes 一個 token，一張圖約 1600 個 token（omp 自己畫面用的 `details` 不算，那不會送給模型）；上限用 omp 自己的模型清單 |
 

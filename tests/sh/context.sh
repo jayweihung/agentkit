@@ -84,6 +84,19 @@ SID=0a1b2c3d-1111-2222-3333-444455556666; PD7="$H7/.claude/projects/$(printf '%s
 printf '{"pid": %s, "session": "%s", "used": 130000, "window": 1000000, "pct": 13, "model": "claude-opus-5-5", "transcript": "%s", "cwd": "%s"}\n' "$$" "$SID" "$TS7" "$P7" > "$H7/.config/agentkit/ctx/claude-$$.json"
 out=$(CX --pid $$ --tool claude --dir "$P7")
 check "context (claude): the window set in settings.json (autoCompactWindow) wins over the status line's" '[ "$out" = "{\"tool\": \"claude\", \"used\": 130000, \"window\": 400000, \"pct\": 33, \"source\": \"statusline\", \"model\": \"claude-opus-5-5\"}" ]'
+# a front end attached to a background job (claude --bg): its sessions file has parkedJobId and its own numbers stop;
+# the job's worker (same jobId, running) has the conversation
+mkdir -p "$H7/.claude/sessions"; printf '{"pid":4243,"sessionId":"front","parkedJobId":"c0cb6e97"}\n' > "$H7/.claude/sessions/4243.json"
+printf '{"pid": 4243, "used": 0, "window": 1000000, "pct": 0, "model": "claude-opus-5-5"}\n' > "$H7/.config/agentkit/ctx/claude-4243.json"
+printf '{"pid":%s,"sessionId":"%s","jobId":"c0cb6e97","kind":"bg"}\n' "$$" "$SID" > "$H7/.claude/sessions/$$.json"
+out=$(CX --pid 4243 --tool claude --dir "$P7")
+check "context (claude): a front end parked on a background job -> that job's worker's numbers" '[ "$out" = "{\"tool\": \"claude\", \"used\": 130000, \"window\": 400000, \"pct\": 33, \"source\": \"statusline\", \"model\": \"claude-opus-5-5\"}" ]'
+[ -z "$PWSH" ] || { out=$(kps context --pid 4243 --tool claude --dir "$P7" 2>&1)
+    check "context (kit.ps1): a front end parked on a background job -> the same" '[ "$out" = "{\"tool\": \"claude\", \"used\": 130000, \"window\": 400000, \"pct\": 33, \"source\": \"statusline\", \"model\": \"claude-opus-5-5\"}" ]'; }
+rm -f "$H7/.claude/sessions/$$.json"
+out=$(CX --pid 4243 --tool claude --dir "$P7")
+check "context (claude): its job's worker gone -> its own numbers, as before" 'echo "$out" | grep -qF "\"used\": 0,"'
+rm -f "$H7/.claude/sessions/4243.json" "$H7/.config/agentkit/ctx/claude-4243.json"
 # compacted since the status line's numbers (they change only with Claude's next reply): what is left after it
 printf '%s\n' '{"type":"assistant","message":{"model":"claude-opus-5-5","usage":{"input_tokens":1,"cache_read_input_tokens":360000}}}' '{"type":"system","subtype":"compact_boundary","compactMetadata":{"preTokens":366588,"postTokens":63134}}' > "$T/cut.jsonl"
 printf '{"pid": 4242, "used": 364000, "window": 400000, "pct": 91, "model": "claude-opus-5-5", "transcript": "%s"}\n' "$T/cut.jsonl" > "$H7/.config/agentkit/ctx/claude-4242.json"

@@ -2815,6 +2815,7 @@ cmd_context() { # kit context --pid PID [--tool claude|codex|omp] [--dir DIR] [-
         case $p in ""|*[!0-9]*) continue;; esac
         [ "$p" = "$pid" ] || kill -0 "$p" 2>/dev/null || rm -f "$f"
     done
+    [ "$tool" != claude ] || pid=$(claude_parked "$pid")
     [ -z "$detail" ] || { ctx_detail "$pid" "$tool" "$dir" "$fresh"; return 0; }
     case $tool in
         claude) claude_ctx "$pid" "$dir";;
@@ -3039,6 +3040,15 @@ ctx_assemble() { # ctx_assemble NOW : rows (stdin) -> the JSON line
 }
 
 # ---------- Claude ----------
+claude_parked() { # claude_parked PID -> the Claude process whose conversation PID shows: a front end attached to a
+    # background job (claude --bg; its ~/.claude/sessions/<pid>.json has parkedJobId, and its own numbers stop) shows
+    # that job's worker (the sessions file with the same jobId, still running); else PID
+    local f="$CLAUDE_DIR/sessions/$1.json" j w
+    [ -f "$f" ] && j=$(str_of parkedJobId "$(cat "$f")") && case $j in ""|*[!A-Za-z0-9_-]*) false;; esac &&
+        w=$(grep -lE "\"jobId\"[[:space:]]*:[[:space:]]*\"$j\"" "$CLAUDE_DIR"/sessions/*.json 2>/dev/null | head -n 1) &&
+        w=${w##*/} && w=${w%.json} && case $w in ""|*[!0-9]*) false;; esac && ps -p "$w" >/dev/null 2>&1 && { echo "$w"; return; }
+    echo "$1"
+}
 claude_session() { # claude_session PID DIR -> "id TAB folder TAB transcript" of the Claude Code in PID (the id checked)
     # what the status line kept; else ~/.claude/sessions/<pid>.json (older Claude Code); else the daemon's roster
     # (only pid / replPid / sessionId / cwd are read: it holds tokens too); else the newest transcript of its folder
