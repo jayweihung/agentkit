@@ -606,7 +606,7 @@ function Fetch-Source([string]$s) { # clone or fast-forward one source
 # ---------- approvals (kit init --approvals): only signed, approved versions of the sources (the same as unix/kit) ----------
 # approved.txt (in the approvals repo) lists "<repo name> <commit>" lines and "serial: N";
 # approved.txt.sig is an ssh signature (namespace agentkit) checked against the signers file.
-$script:ApprovedRead = $false; $script:Approved = @()
+$script:ApprovedRead = $false; $script:Approved = @(); $script:ApprovalsStale = $false   # Stale: the approvals repo could not be updated
 function Approvals-Dir { Join-Path $KitSrc '.approvals' }
 function Ssh-Keygen($a, [string]$in) { # ssh-keygen ARGS with file IN on its stdin byte for byte: @(exit code, what it said); exit -1 when it can't run
     $c = @(Get-Command ssh-keygen -CommandType Application -ErrorAction SilentlyContinue); if ($c.Count -eq 0) { return @(-1, '') }
@@ -668,7 +668,7 @@ function Read-Approvals { # sets $script:Approved ("name sha" lines); $false whe
     $a = M-Approvals; $d = Approvals-Dir
     if (Is-Url $a) {
         Check-Host $a
-        if (Test-Path -LiteralPath (Join-Path $d '.git')) { [void](Git-Safe -C $d pull --ff-only -q --no-recurse-submodules); if ($LASTEXITCODE -ne 0) { Warn '沒辦法更新核准紀錄（沒網路？）' } }
+        if (Test-Path -LiteralPath (Join-Path $d '.git')) { [void](Git-Safe -C $d pull --ff-only -q --no-recurse-submodules); if ($LASTEXITCODE -ne 0) { $script:ApprovalsStale = $true; Warn '沒辦法更新核准紀錄（沒網路？）' } }
         else { Ensure-Dir $KitSrc; [void](Git-Safe clone -q --no-recurse-submodules $a $d); if ($LASTEXITCODE -ne 0) { Warn "沒辦法 clone 核准紀錄 $a"; return $false } }
     } else { $d = $a }
     $f = Join-Path $d 'approved.txt'
@@ -7370,6 +7370,8 @@ function Cmd-SelfUpdate { # pull the clone kit was installed from, then reinstal
     if (M-Approvals) {
         if (-not $url) { Die "$repo 沒有 origin" }
         $sha = Approved-Sha (Src-Name $url); if (-not $sha) { Die "kit 本身（$(Src-Name $url)）沒有有效的核准，不更新" }
+        # an old list says nothing about newer approvals: a failure, not "already the latest" (a schedule reads the code)
+        if ($script:ApprovalsStale) { Die "沒辦法更新核准紀錄，不知道有沒有新核准的版本；kit 維持 $((Read-Text (Join-Path $KitLib 'VERSION')).Trim())" }
         [void](Git-Safe -C $repo fetch -q --no-recurse-submodules origin); if ($LASTEXITCODE -ne 0) { Die "沒辦法 fetch $repo" }
         [void](Git-Q -C $repo -c advice.detachedHead=false checkout -q -f --detach $sha); if ($LASTEXITCODE -ne 0) { Die "找不到核准的版本 $sha" }
     } else {

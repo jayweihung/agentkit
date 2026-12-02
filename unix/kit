@@ -275,7 +275,7 @@ git_err() { # git_err FILE : the last lines git wrote there, for the message (no
 # ---------- signed approvals (for accounts, like root, that must not follow sources blindly) ----------
 # approved.txt (in the approvals repo) lists "<repo name> <commit>" lines and "serial: N";
 # approved.txt.sig is an ssh signature (namespace agentkit) checked against the signers file.
-APPROVED=""; APPROVED_READ=""
+APPROVED=""; APPROVED_READ=""; APPROVALS_STALE=""   # STALE: the approvals repo could not be updated (the list read is the last one)
 approvals_dir() { printf '%s/.approvals\n' "$KIT_SRC"; }
 read_approvals() { # sets APPROVED ("name sha" lines); returns 1 when there is no valid signed list
     [ -n "$APPROVED_READ" ] && { [ -n "$APPROVED" ]; return; }
@@ -284,7 +284,7 @@ read_approvals() { # sets APPROVED ("name sha" lines); returns 1 when there is n
     d=$(approvals_dir)
     if is_url "$M_APPROVALS"; then
         check_host "$M_APPROVALS"
-        if [ -d "$d/.git" ]; then git_safe -C "$d" pull --ff-only -q --no-recurse-submodules || warn "沒辦法更新核准紀錄（沒網路？）"
+        if [ -d "$d/.git" ]; then git_safe -C "$d" pull --ff-only -q --no-recurse-submodules || { APPROVALS_STALE=1; warn "沒辦法更新核准紀錄（沒網路？）"; }
         else mkdir -p "$KIT_SRC"; git_safe clone -q --no-recurse-submodules "$M_APPROVALS" "$d" || { warn "沒辦法 clone 核准紀錄 $M_APPROVALS"; return 1; }; fi
     else d=$M_APPROVALS; fi
     f="$d/approved.txt"
@@ -5763,7 +5763,10 @@ cmd_self_update() { # pull the clone kit was installed from, then reinstall
     local before; before=$(git -C "$repo" rev-parse --short=12 HEAD 2>/dev/null)
     if [ -n "$M_APPROVALS" ]; then
         [ -n "$url" ] || die "$repo 沒有 origin"
-        local sha; sha=$(approved_sha "$(src_name "$url")") || die "kit 本身（$(src_name "$url")）沒有有效的核准，不更新"
+        local sha; read_approvals   # here, not in the $( ) below: APPROVALS_STALE must reach this shell
+        sha=$(approved_sha "$(src_name "$url")") || die "kit 本身（$(src_name "$url")）沒有有效的核准，不更新"
+        # an old list says nothing about newer approvals: a failure, not "already the latest" (a schedule reads the code)
+        [ -z "$APPROVALS_STALE" ] || die "沒辦法更新核准紀錄，不知道有沒有新核准的版本；kit 維持 $(cat "$KIT_LIB/VERSION" 2>/dev/null)"
         git_safe -C "$repo" fetch -q --no-recurse-submodules origin || die "沒辦法 fetch $repo"
         git -C "$repo" -c advice.detachedHead=false checkout -q -f --detach "$sha" || die "找不到核准的版本 $sha"
     else
