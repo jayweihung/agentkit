@@ -7240,7 +7240,9 @@ function Tab-AddRm([string]$verb, [string]$id, [string]$k, [string]$n) { # only 
     }
 }
 # its tool still runs: that pid, started when kit open ran (Windows soon gives an ended process's pid to a new one); a tab before 0.18.1 has no start
-function Tab-Alive([string]$t) { $p = Tab-Get $t 'pid'; $s = Tab-Get $t 'start'; if ($p -notmatch '^[0-9]+$' -or -not (Proc-Alive $p)) { return $false }; $n = Proc-Start $p; -not $s -or -not $n -or $n -ceq $s }
+# a start written but unreadable now is another account's process (Get-Process can't read a service's StartTime) on
+# a reused pid, not the tab's own: kit open's process is the user's, always readable (a flaky [tabs] check on a busy Windows CI)
+function Tab-Alive([string]$t) { $p = Tab-Get $t 'pid'; $s = Tab-Get $t 'start'; if ($p -notmatch '^[0-9]+$' -or -not (Proc-Alive $p)) { return $false }; -not $s -or (Proc-Start $p) -ceq $s }
 function Tab-Null([string]$s) { if ($s) { Json-S $s } else { 'null' } }
 function Tab-Kinds($items) { (@($items | Where-Object { $_ -match '^[^:]+:[^:]+$' } | ForEach-Object { $c = $_.Split(':'); "{`"kind`": $(Json-S $c[0]), `"name`": $(Json-S $c[1])}" }) -join ', ') }
 function Cmd-Tab($rest) { # kit tab list [--json] | show ID [--json] | rm ID... | keep [ID...]

@@ -4,6 +4,12 @@
 更新：`kit self-update`，再 `kit sync`；終端機程式整個關掉重開。
 **每台跑 agent 的電腦或主機都要更新**（例如連到的 Linux），不然那台的 agent 用不到新功能。
 
+## 0.19.3（2026-12-03）
+
+更新後要做：Windows 的電腦 `kit self-update`。
+
+- 修（Windows）：`kit tab list`／`kit tab show` 有時把已經關掉的分頁說成還在跑。Windows 會把結束的程序編號給新程式，如果拿到的是系統服務，kit 讀不到它的開始時間，以前就當成同一個；現在讀不到就算沒在跑。
+
 ## 0.19.2（2026-12-03）
 
 更新後要做：每台 `kit self-update`。
