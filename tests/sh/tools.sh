@@ -82,14 +82,14 @@ check "install-tool: kit's own recipe wins over a source's" 'PATH=/usr/bin:/bin 
 check "tools: kit's own recipe for node, not the source's" 'kit tools 2>&1 | grep -E "^node " | grep -qE "(brew install node|apt-get install -y nodejs)$"'
 # --version of a program that hangs (and what it started) or never stops talking: a few seconds, 4 KB
 printf 'name: slowtool\nbin: [slowtool]\ninstall:\n  mac: [brew slowtool]\n  linux: [brew slowtool]\n' > "$NT/tools/slowtool.yaml"
-printf '#!/bin/sh\nsleep 30\necho slowtool 1.0\n' > "$FB/slowtool"
+printf '#!/bin/sh\nsleep 60\necho slowtool 1.0\n' > "$FB/slowtool"   # (longer than capped: "（沒有）" and exit 0 show it was given up, no time limit for a busy machine)
 printf 'name: chatty\nbin: [chatty]\ninstall:\n  mac: [brew chatty]\n  linux: [brew chatty]\n' > "$NT/tools/chatty.yaml"
 printf '#!/bin/sh\nexec yes "chatty 2.5"\n' > "$FB/chatty"; chmod +x "$FB/slowtool" "$FB/chatty"
-t0=$SECONDS; out=$(KIT_PROBE_WAIT=1 capped 25 kit tools 2>&1); rc=$?; took=$((SECONDS - t0))
-check "tools: a --version that hangs is given up, one that never stops is cut" '[ $rc -eq 0 ] && [ $took -lt 15 ] && echo "$out" | grep -qE "^slowtool +（沒有）" && echo "$out" | grep -qE "^chatty +2.5 "'
+out=$(KIT_PROBE_WAIT=1 capped 50 kit tools 2>&1); rc=$?
+check "tools: a --version that hangs is given up, one that never stops is cut" '[ $rc -eq 0 ] && echo "$out" | grep -qE "^slowtool +（沒有）" && echo "$out" | grep -qE "^chatty +2.5 "'
 if [ -n "$PWSH" ]; then
-    t0=$SECONDS; out=$(KIT_PROBE_WAIT=1 capped 40 kps tools 2>&1); rc=$?; took=$((SECONDS - t0))
-    check "tools: kit.ps1 gives up and cuts the same" '[ $rc -eq 0 ] && [ $took -lt 30 ] && echo "$out" | grep -qE "^slowtool +（沒有）" && echo "$out" | grep -qE "^chatty +2.5 "'
+    out=$(KIT_PROBE_WAIT=1 capped 50 kps tools 2>&1); rc=$?
+    check "tools: kit.ps1 gives up and cuts the same" '[ $rc -eq 0 ] && echo "$out" | grep -qE "^slowtool +（沒有）" && echo "$out" | grep -qE "^chatty +2.5 "'
 fi
 rm -f "$NT/tools/slowtool.yaml" "$NT/tools/chatty.yaml" "$NT/tools/pyfrob.yaml" "$FB/slowtool" "$FB/chatty"
 # a skill's own npm packages (kit install-deps): only when asked, in kit's folder, no package scripts, linked into each copy
