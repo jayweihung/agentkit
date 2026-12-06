@@ -216,6 +216,16 @@ KitJ event on core done --json; $j3 = J; KitJ event on deploy done --json; $j4 =
 $n0 = (ReadT "$TD/$h.tsv").Length; $n1 = (ReadT "$TD/events.tsv").Length; $bad = 0
 foreach ($a in @(@('event', 'on', 'Core', 'done'), @('event', 'on', 'a_b', 'done'), @('event', 'on', ('0' * 41), 'done'), @('task', 'act', "$h", 'x', '--wait', 'on:'), @('task', 'act', "$h", 'x', '--wait', 'on:a.b'))) { Kit @a; if ($rc -ne 0) { $bad++ } }
 Check '--wait on:<name>: no eta by default; kit event on <name>: the whole name meets it (met, woken), a part does not; bad names refused' { $o1 -ceq "任務 #$h 記下行動 #3：部署完再測（等 on:deploy-web，預計 5 分鐘內）" -and ($wl -join ',') -ceq 'on:core-upgrade 2:none,on:deploy-web 3:300' -and @($j2.matched).Count -eq 1 -and $j2.matched[0].k -eq 2 -and $j2.matched[0].sent -eq $true -and (@(Log) -join "`n").Contains("t6 [#my-repo #$h] 等的事到了：on core-upgrade done（升好了） → 行動 #2：升級完就驗") -and @($j3.matched).Count -eq 0 -and $null -eq $j3.posted -and @($j4.matched).Count -eq 0 -and $bad -eq 5 -and (ReadT "$TD/$h.tsv").Length -eq $n0 -and (ReadT "$TD/events.tsv").Length -eq $n1 }
+# an action given to this tab on a task another tab took: in its stopcheck too (kit 0.31.3)
+W "$TK/conf/tabs/t11/tab.tsv" "agent`taa`n"; W "$TK/conf/tabs/t12/tab.tsv" "agent`tbe`n"
+KitJ task new 'A 接的' --json; $x = (J).id; $env:HC_TERMINAL_ID = 't11'; Kit task take $x; Remove-Item env:HC_TERMINAL_ID
+Kit task act $x '給 B 的' --agent be; Kit task act $x '先做'; Kit task act $x 'B 接著做' --agent t12 --after 2; Kit task act $x 'B 等 CI' --agent be --wait ci:abcdef1234
+$env:HC_TERMINAL_ID = 't12'; Kit task act $x 'B 記的沒 --agent'
+Kit task stopcheck; $o1 = $out; KitJ task stopcheck --json; $j = J
+Remove-Item env:HC_TERMINAL_ID; Kit task act $x 1 done; $env:HC_TERMINAL_ID = 't12'; Kit task stopcheck; $o3 = $out
+Remove-Item env:HC_TERMINAL_ID; $env:PATH = $withHc; Kit task act $x 2 done; $env:PATH = $noHc; $env:HC_TERMINAL_ID = 't12'; Kit task stopcheck; $o4 = $out
+Remove-Item env:HC_TERMINAL_ID; Kit task act $x 3 done; $env:HC_TERMINAL_ID = 't12'; Kit task stopcheck; $o5 = $out; Remove-Item env:HC_TERMINAL_ID
+Check 'task stopcheck: an action given to this tab (its agent, or its tab id) on a task another tab took; not when done, its after not done, waiting, or written by it with no --agent' { $o1 -ceq "任務 #$x 還有：行動 #1 給 B 的" -and @($j.left).Count -eq 1 -and $j.left[0].id -eq $x -and $j.left[0].k -eq 1 -and -not $o3 -and $o4 -ceq "任務 #$x 還有：行動 #3 B 接著做" -and -not $o5 }
 Kit help
 Check 'help: kit event, task act --wait' { $out -match '(?m)^  kit event ci\|pr\|review\|ask\|on ' -and $out -match '(?m)^  kit task act <編號> <行動編號> --wait ' }
 Pop-Location

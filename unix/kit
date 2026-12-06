@@ -3988,10 +3988,10 @@ TASK_STATUS_MAX=30     # kit status --json: the newest not-done tasks
 # waits for action ENVIRON TASK_WAKE and for nothing else not done; tab: its own when no --agent, else the one its agent
 # took it in, else empty), patrol (lines "id US why US since US text US why for people US patrolled within idle US ago US
 # extra"; extra, why meet: "M|the agents not replied", why act: its --agent, else the tab that wrote it), left (kit task stopcheck: for the tab ENVIRON TASK_TAB, its agent
-# TASK_AGENT, the task its tab.tsv has TASK_HAVE; a task it took or has: "id US act US k US text" of each action of its
-# own (its agent's or its tab's by --agent, or recorded by the tab with no --agent) not done whose after are all done and that does
-# not wait for an event still to come (its wait not met and not past its eta): "... US why for people", "id US meet US m US topic"
-# of each open meeting its agent has not replied to), chan (kit channel list: "channel TAB state", done ones too), event (kit
+# TASK_AGENT, the task its tab.tsv has TASK_HAVE; any task not done: "id US act US k US text" of each action of its
+# own (its agent's or its tab's by --agent; on a task it took or has, also one recorded by the tab with no --agent) not done whose
+# after are all done and that does not wait for an event still to come (its wait not met and not past its eta): "... US why for
+# people"; a task it took or has: "id US meet US m US topic" of each open meeting its agent has not replied to), chan (kit channel list: "channel TAB state", done ones too), event (kit
 # event: ENVIRON TASK_EVK, TASK_EVKEY: "id US k US agent US tab US text US channel" of each action not done whose wait has that
 # kind and key (a sha: either one a prefix of the other) and is not met). patrol also prints "id US timeup US k US agent US tab
 # US text US channel US key" of a time wait whose time came, "id US overdue ..." (as pz, extra "owner US k US kind:key US
@@ -4068,12 +4068,11 @@ function flush(   i, j, k, st, ti, ch, go, ve, pv, ls, last, since, hit, na, nt,
     if (mode == "tabs") return
     if (mode == "left") { ok = htab != "" && id == hhave
         for (x = 1; x <= no; x++) { k = ord[x]; if ((k in on) && htab != "" && B[on[k]] == htab) ok = 1 }
-        if (!ok) return
-        for (j = 1; j <= nc; j++) { i = ci[j]; ag = ax(E[i]); if (dn[j] || (ag != "" ? ag != hagent && ag != htab : B[i] != htab)) continue
+        for (j = 1; j <= nc; j++) { i = ci[j]; ag = ax(E[i]); if (dn[j] || (ag != "" ? ag != hagent && ag != htab : !ok || B[i] != htab)) continue   # (a card another tab took: its --agent only)
             a2 = af(E[i]); t = 1; nw = a2 != "" ? split(a2, W, ",") : 0; for (x = 1; x <= nw; x++) if (!dn[W[x] + 0]) t = 0
             if (!t || (y = wst(j)) == "wait") continue                 # (waiting for an event still to come: the event wakes it)
             print id "\037act\037" j "\037" X[i] "\037" (y == "met" ? "（等的 " wk[j] " 到了：" wr[j] (wn[j] != "" ? "，" wn[j] : "") "）" : y == "over" ? (wkd(j) == "time" ? "（等的時間到了）" : "（等的 " wk[j] " 過了預計時間還沒到）") : (index(X[i], "等") || tolower(X[i]) ~ /wait/) ? "（要等什麼就用 kit task act " id " " j " --wait 種類:鍵 記下來，到了會叫醒你）" : "") }
-        if (hagent != "") for (j = 1; j <= nm; j++) if (!(j in me) && index("," mw[j] ",", "," hagent ",")) print id "\037meet\037" j "\037" X[mi[j]]
+        if (ok && hagent != "") for (j = 1; j <= nm; j++) if (!(j in me) && index("," mw[j] ",", "," hagent ",")) print id "\037meet\037" j "\037" X[mi[j]]
         return }
     if (mode == "wake") { print ch
         for (j = 1; j <= nc; j++) { i = ci[j]; a2 = af(E[i]); if (dn[j] || !index("," a2 ",", "," wake ",")) continue
@@ -8544,7 +8543,7 @@ kit - 管理 AI 寫程式工具的 rule、skill、MCP 和 agent
                                     開會：把題目送給那幾個 agent，請它們用 kit task say 回看法（1 到 6 個）
   kit task meet <編號> --close "結論" [--json]
                                     最近一個開著的會議做結論
-  kit task stopcheck [--json]       這一格接的任務上還有什麼要做（輪到它的行動、等它回的會議；在等事件還沒到的不算）
+  kit task stopcheck [--json]       這一格還有什麼要做（輪到它的行動，別人接的卡上派給它的也算；等它回的會議；在等事件還沒到的不算）
   kit event ci|pr|review|ask|on <鍵> <結果> [--note "說明"] [--task 編號] [--channel 頻道] [--json]
                                     事件進來（CI、PR、審查、回答、on:<名字> 別的事）：記下，等它的行動標成到了、叫醒那一格；沒人等：記在相關的任務或頻道
                                     ci 的 queued、running、merged 是進度：只記在等它的行動上，不叫醒

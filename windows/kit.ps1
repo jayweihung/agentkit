@@ -5818,17 +5818,16 @@ function Task-Cards([string]$mode, $ids, [bool]$all = $false, [int]$max = 0, [st
         if ($mode -ceq 'left') {                                         # "id US act US k US text", "id US meet US m US topic" (as unix/kit's)
             $ok = $left[0] -and "$id" -ceq $left[2]
             foreach ($key in $ord) { if ($on.ContainsKey($key) -and $left[0] -and $ev[$on[$key]][3] -ceq $left[0]) { $ok = $true } }
-            if (-not $ok) { continue }
             for ($j = 1; $j -le $ci.Count; $j++) {
                 $e = $ev[$ci[$j - 1]]; $ag = Task-Ax $e[5]
-                if ($dn.ContainsKey("$j") -or $(if ($ag) { $ag -cne $left[1] -and $ag -cne $left[0] } else { $e[3] -cne $left[0] })) { continue }
+                if ($dn.ContainsKey("$j") -or $(if ($ag) { $ag -cne $left[1] -and $ag -cne $left[0] } else { -not $ok -or $e[3] -cne $left[0] })) { continue }   # (a card another tab took: its --agent only)
                 $a2 = Task-Af $e[5]
                 if ($a2 -and @($a2.Split(',') | Where-Object { -not $dn.ContainsKey([string][long]$_) }).Count -gt 0) { continue }
                 $y = & $wst $j; if ($y -ceq 'wait') { continue }             # (waiting for an event still to come: the event wakes it)
                 $x = [string]$e[4]
                 "$id" + $US + 'act' + $US + $j + $US + $x + $US + $(if ($y -ceq 'met') { "（等的 $($wk["$j"]) 到了：$($wr["$j"])" + $(if ($wn["$j"]) { "，$($wn["$j"])" }) + '）' } elseif ($y -ceq 'over') { if ((& $wkd $j) -ceq 'time') { '（等的時間到了）' } else { "（等的 $($wk["$j"]) 過了預計時間還沒到）" } } elseif ($x.Contains('等') -or $x.ToLowerInvariant().Contains('wait')) { "（要等什麼就用 kit task act $id $j --wait 種類:鍵 記下來，到了會叫醒你）" })
             }
-            if ($left[1]) { for ($j = 1; $j -le $mi.Count; $j++) { if (-not $me.ContainsKey("$j") -and (",$($mw[$j]),").Contains(",$($left[1]),")) { "$id" + $US + 'meet' + $US + $j + $US + $ev[$mi[$j - 1]][4] } } }
+            if ($ok -and $left[1]) { for ($j = 1; $j -le $mi.Count; $j++) { if (-not $me.ContainsKey("$j") -and (",$($mw[$j]),").Contains(",$($left[1]),")) { "$id" + $US + 'meet' + $US + $j + $US + $ev[$mi[$j - 1]][4] } } }
             continue
         }
         if ($mode -ceq 'wake') {
@@ -10182,7 +10181,7 @@ kit - 管理 AI 寫程式工具的 rule、skill、MCP 和 agent
                                     開會：把題目送給那幾個 agent，請它們用 kit task say 回看法（1 到 6 個）
   kit task meet <編號> --close "結論" [--json]
                                     最近一個開著的會議做結論
-  kit task stopcheck [--json]       這一格接的任務上還有什麼要做（輪到它的行動、等它回的會議；在等事件還沒到的不算）
+  kit task stopcheck [--json]       這一格還有什麼要做（輪到它的行動，別人接的卡上派給它的也算；等它回的會議；在等事件還沒到的不算）
   kit event ci|pr|review|ask|on <鍵> <結果> [--note "說明"] [--task 編號] [--channel 頻道] [--json]
                                     事件進來（CI、PR、審查、回答、on:<名字> 別的事）：記下，等它的行動標成到了、叫醒那一格；沒人等：記在相關的任務或頻道
                                     ci 的 queued、running、merged 是進度：只記在等它的行動上，不叫醒

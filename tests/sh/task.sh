@@ -191,7 +191,7 @@ fi
 mkdir -p "$TK/conf/tabs/t9"; printf 'agent\tops\n' > "$TK/conf/tabs/t9/tab.tsv"
 n=$(tk new "收尾的" --json 2>/dev/null | mj /dev/stdin "print(d[\"id\"])"); m=$(tk new "沒接的" --json 2>/dev/null | mj /dev/stdin "print(d[\"id\"])")
 tk act "$m" "沒接的行動" --agent ops >/dev/null 2>&1; printf 'task\t%s\n' "$m" >> "$TK/conf/tabs/t9/tab.tsv"
-o1=$(HC_TERMINAL_ID=t9 tk stopcheck 2>&1)
+o1=$(HC_TERMINAL_ID=t9 tk stopcheck 2>&1); tk act "$m" 1 done >/dev/null 2>&1   # (its --agent ops: listed on any card)
 HC_TERMINAL_ID=t9 tk take "$n" >/dev/null 2>&1
 tk act "$n" "給 ops" --agent ops >/dev/null 2>&1; HC_TERMINAL_ID=t9 tk act "$n" "自己記的" >/dev/null 2>&1; tk act "$n" "給別人" --agent qa >/dev/null 2>&1; tk act "$n" "還在等" --agent ops --after 1 >/dev/null 2>&1
 tk meet "$n" --with ops,qa "選哪個？" >/dev/null 2>&1
@@ -208,12 +208,23 @@ tk act "$n" 1 done >/dev/null 2>&1
 if [ -n "$PWSH" ]; then h3=$(hk "$PWSH" -NoProfile -File "$HERE/../windows/kit.ps1" 2>/dev/null); else h3=$(hk "$KIT" 2>/dev/null); fi
 h4=$(hk "$KIT" 2>/dev/null)
 check "task stopcheck --hook: what is left changed (an action woken): blocks again, once" 'printf "%s" "$h3" | mj /dev/stdin "assert d[\"decision\"]==\"block\" and \"行動 #4 還在等\" in d[\"reason\"] and \"行動 #1 \" not in d[\"reason\"]" && [ -z "$h4" ]'
-HC_TERMINAL_ID=t9 tk say "$n" "選 A" >/dev/null 2>&1; tk act "$n" 2 done >/dev/null 2>&1; tk act "$n" 4 done >/dev/null 2>&1; tk act "$m" 1 done >/dev/null 2>&1
+HC_TERMINAL_ID=t9 tk say "$n" "選 A" >/dev/null 2>&1; tk act "$n" 2 done >/dev/null 2>&1; tk act "$n" 4 done >/dev/null 2>&1
 h5=$(hk "$KIT" 2>/dev/null); r5=$?
 check "task stopcheck --hook: nothing left: no block, the key cleared" '[ $r5 -eq 0 ] && [ -z "$h5" ] && grep -qx "stopcheck	" "$TK/conf/tabs/t9/tab.tsv" && [ -z "$(HC_TERMINAL_ID=t9 tk stopcheck 2>&1)" ]'
 g=$(tk new "給格子的" --json 2>/dev/null | mj /dev/stdin "print(d[\"id\"])"); HC_TERMINAL_ID=t9 tk take "$g" >/dev/null 2>&1; tk act "$g" "給這格的" --agent t9 >/dev/null 2>&1; o6=$(HC_TERMINAL_ID=t9 tk stopcheck 2>&1)
 check "task stopcheck: an action given to the tab by its id (--agent t9) is the tab's too" 'printf "%s\n" "$o6" | grep -qx "任務 #$g 還有：行動 #1 給這格的"'
 check "help: kit task stopcheck" 'kit help 2>&1 | grep -q "^  kit task stopcheck "'
+# ---------- an action given to this tab on a task another tab took: in its stopcheck too (kit 0.31.3) ----------
+mkdir -p "$TK/conf/tabs/t11" "$TK/conf/tabs/t12"; printf 'agent\taa\n' > "$TK/conf/tabs/t11/tab.tsv"; printf 'agent\tbe\n' > "$TK/conf/tabs/t12/tab.tsv"
+x=$(tk new "A 接的" --json 2>/dev/null | mj /dev/stdin "print(d[\"id\"])"); HC_TERMINAL_ID=t11 tk take "$x" >/dev/null 2>&1
+tk act "$x" "給 B 的" --agent be >/dev/null 2>&1; tk act "$x" "先做" >/dev/null 2>&1; tk act "$x" "B 接著做" --agent t12 --after 2 >/dev/null 2>&1
+tk act "$x" "B 等 CI" --agent be --wait ci:abcdef1234 >/dev/null 2>&1; HC_TERMINAL_ID=t12 tk act "$x" "B 記的沒 --agent" >/dev/null 2>&1
+sc() { HC_TERMINAL_ID=t12 tk stopcheck "$@"; }
+o1=$(sc 2>&1); o2=$(sc --json 2>/dev/null); h1=$(echo '{}' | sc --hook 2>/dev/null)
+check "task stopcheck: an action given to this tab (its agent, or its tab id) on a task another tab took; not one with its after not done, one waiting, one it wrote with no --agent; --hook blocks" '[ "$o1" = "任務 #$x 還有：行動 #1 給 B 的" ] && printf "%s" "$o2" | mj /dev/stdin "assert d==dict(left=[dict(id=$x,kind=\"act\",k=1,text=\"給 B 的\")]), d" && printf "%s" "$h1" | mj /dev/stdin "assert d[\"decision\"]==\"block\" and d[\"reason\"].startswith(\"這格還有任務上的事沒做完：任務 #$x 還有：行動 #1 給 B 的。做完用\"), d"'
+if [ -n "$PWSH" ]; then a=$(HC_TERMINAL_ID=t12 tp stopcheck 2>&1); check "kit.ps1 task stopcheck: the same (another tab's task)" '[ "$a" = "$o1" ]'; fi
+tk act "$x" 1 done >/dev/null 2>&1; o3=$(sc 2>&1); PATH="$FHC:$PATH" tk act "$x" 2 done >/dev/null 2>&1; o4=$(sc 2>&1); tk act "$x" 3 done >/dev/null 2>&1; o5=$(sc 2>&1)
+check "task stopcheck (another tab's task): done: not listed; its after done: listed; nothing left but a wait: none" '[ -z "$o3" ] && [ "$o4" = "任務 #$x 還有：行動 #3 B 接著做" ] && [ -z "$o5" ]'
 # ---------- an action given to a tab by its id: woken, patrol nudges go to that tab (kit 0.29.0, kit api 1.36) ----------
 : > "$FHC/log"; g=$(tk new "等格子的" --json 2>/dev/null | mj /dev/stdin "print(d[\"id\"])")
 tk act "$g" "先做" >/dev/null 2>&1; tk act "$g" "給 t9 的" --agent t9 --after 1 >/dev/null 2>&1; tk act "$g" "給遠端的" --agent far1/t5 --after 1 >/dev/null 2>&1
@@ -227,6 +238,7 @@ if [ -n "$PWSH" ]; then
     : > "$FHC/log"; ( cd "$W" && PATH="$FHC:$PATH" AGENTKIT_CONFIG="$TK/conf" kps office patrol --nudge --idle 0 ) >/dev/null 2>&1
     check "kit.ps1 office patrol --nudge: the same, to far1/t5" 'grep -qF " far1/t5 [#my-repo #$h] 巡邏：等的行動都做完了還沒開始，現在卡在哪？" "$FHC/log"'
 fi
+tk act "$g" 3 done >/dev/null 2>&1; tk act "$h" 2 done >/dev/null 2>&1   # (far1/t5's: would be in its stopcheck below too)
 # ---------- the cards on another machine: office.conf tasks=, machine=; kit task there over hc exec (kit 0.29.0, kit api 1.36) ----------
 FAR="$TK/far"; F2="$TK/fhc2"; mkdir -p "$FAR/tabs/t5" "$F2"; printf 'agent\tdev5\n' > "$FAR/tabs/t5/tab.tsv"; printf 'tasks=store\nmachine=far1\n' > "$FAR/office.conf"
 {   # a fake hc: exec --on store runs kit with the card machine's config, its --env only (as a real one there would)
