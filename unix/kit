@@ -3807,6 +3807,7 @@ cmd_pending() { # kit pending | kit pending add "<what>" [--id ID] [--pid PID | 
             case $id in ""|.*|*[!A-Za-z0-9._-]*) die_c usage "$use";; esac
             text=$(printf '%s' "$text" | tr '\t\r\n' '   ' | sed 's/^ *//; s/ *$//')
             [ -n "$text" ] || die_c usage "$use"
+            [ "$(printf '%s' "$text" | wc -c | tr -d ' ')" -le $PEND_MAX ] || die_c too-long "回答太長（最多 ${PEND_MAX} bytes）"
             pend_read "$id" || die_c not_found "沒有 ${id} 這一項（打 kit pending 看有哪些）"
             mkdir -p "$KIT_CONF" 2>/dev/null
             printf '%s\t%s\t%s\t%s\t%s\t%s\t%s\n' "$(date +%s)" "$id" "$P_WHAT" "$text" "$(hostname -s 2>/dev/null || uname -n)" "$P_TAB" "$P_AGENT" \

@@ -5534,6 +5534,7 @@ function Cmd-Pending($rest) { # kit pending | kit pending add "<what>" [--id ID]
         if ($id -cnotmatch '^[A-Za-z0-9_-][A-Za-z0-9._-]*\z') { Die-C usage $use }
         $text = (($words.ToArray() -join ' ') -replace "[`t`r`n]", ' ').Trim(' ')
         if (-not $text) { Die-C usage $use }
+        if ($Utf8.GetByteCount($text) -gt $PendMax) { Die-C too-long "回答太長（最多 $PendMax bytes）" }
         $r = Pend-Read $id; if (-not $r) { Die-C not_found "沒有 ${id} 這一項（打 kit pending 看有哪些）" }
         $log = Join-Path $KitConf 'decisions.log'
         try { Ensure-Dir $KitConf; [IO.File]::AppendAllText($log, "$([DateTimeOffset]::UtcNow.ToUnixTimeSeconds())`t$id`t$($r[3])`t$text`t$(Host-Short)`t$($r[5])`t$($r[6])`n", $Utf8) }

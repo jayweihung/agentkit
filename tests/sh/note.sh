@@ -154,6 +154,15 @@ out=$(note_sh "$KIT" pending answer q3 --json -- -先不要 --json 2>/dev/null);
 check "pending answer ID -- TEXT (the phone app): the answer may start with -, sent false without a tab" '[ $rc -eq 0 ] && printf "%s" "$out" | mj /dev/stdin "assert d=={\"id\":\"q3\",\"answer\":\"-先不要 --json\",\"sent\":False}, d" && [ "$(tail -n 1 "$NT/conf/decisions.log" | cut -f 2-4)" = "$(printf "q3\t要你同意：刪掉舊的\t-先不要 --json")" ] && [ ! -e "$PD/q3" ]'
 out=$(note_sh "$KIT" pending answer q1 again --json 2>/dev/null); rc=$?
 check "pending answer: an id not there: not_found" '[ $rc -ne 0 ] && printf "%s" "$out" | mj /dev/stdin "assert d[\"error\"][\"code\"]==\"not_found\""'
+note_sh "$KIT" pending add --keep --id q5 "要你同意：長的" >/dev/null 2>&1
+long=$(printf 'x%.0s' $(seq 301))
+out=$(note_sh "$KIT" pending answer q5 "$long" --json 2>/dev/null); rc=$?
+check "pending answer: longer than 300 bytes: too-long, the item kept" '[ $rc -ne 0 ] && printf "%s" "$out" | mj /dev/stdin "assert d[\"error\"][\"code\"]==\"too-long\"" && [ -e "$PD/q5" ]'
+if [ -n "$PWSH" ]; then
+    out=$(note_sh "$PWSH" -NoProfile -File "$HERE/../windows/kit.ps1" pending answer q5 "$long" --json 2>/dev/null); rc=$?
+    check "kit.ps1 pending answer: longer than 300 bytes: too-long" '[ $rc -ne 0 ] && printf "%s" "$out" | mj /dev/stdin "assert d[\"error\"][\"code\"]==\"too-long\"" && [ -e "$PD/q5" ]'
+fi
+note_sh "$KIT" pending done q5 >/dev/null 2>&1
 if [ -n "$PWSH" ]; then
     note_sh env HC_TERMINAL_ID=t7 "$NT/bin/claude" "$PWSH" -NoProfile -File "$HERE/../windows/kit.ps1" pending add "要你同意：哪一個" --id q2 --choice 甲 --choice 乙 >/dev/null 2>&1
     a=$(AGENTKIT_CONFIG="$NT/conf" "$KIT" status --json 2>/dev/null | at0); b=$(AGENTKIT_CONFIG="$NT/conf" kps status --json 2>/dev/null | at0)

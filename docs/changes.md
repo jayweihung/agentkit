@@ -11,6 +11,7 @@
 - 新：`kit pending add … --choice A --choice B`：agent 等你時順便給選項（最多 6 個，每個最多 80 bytes）。`kit pending` 列出來，`kit status --json` 的等你項目多了 `choices`（沒有就是 `[]`）。
 - 新：`kit pending answer <名字> [--] <你的回答> [--json]`：一鍵回答。回答記在 `~/.config/agentkit/decisions.log`（只加不改），有格子就用 `hc send` 告訴那個 agent「[你的回答] 問題：回答」，再拿掉這一筆。沒有這一筆：錯誤代碼 `not_found`。
 
+- `kit pending answer` 的回答跟題目一樣最多 300 bytes，太長回 `too-long`，那一筆留著。
 ## 0.21.0（2026-12-06）
 
 更新後要做：每台 `kit self-update`。畫面程式讀 `role` 的改讀 `agent`（`kit api` 1.26）。
