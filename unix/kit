@@ -4515,7 +4515,7 @@ cmd_event() { # kit event ci|pr|review|ask <key> <result> [--note "…"] [--json
         [ -n "$id" ] || continue
         TN=$id; TF="$TASK_DIR/$id.tsv"
         task_add met "$note" "$j|$rs"
-        task_wake1 "$ag" "$t" "事件：$kd $dk $w → 叫醒 ${ag:-${t:-你}}（行動 ${j}）" "[#${ch:+$ch #}$TN] 等的事到了：$kd $dk ${w}${note:+（$note）} → 行動 #${j}：${x}"
+        task_wake1 "$ag" "$t" "事件：$kd $dk $w → 叫醒 ${ag:-${t:-你}}（行動 ${j}）" "[#${ch:+$ch #}$TN] 等的事到了：$kd $dk ${w}${note:+（${note}）} → 行動 #${j}：${x}"
         js="$js${js:+, }{\"id\": $id, \"k\": $j, \"agent\": $(json_or_null "$ag"), \"tab\": $(json_or_null "$WT"), \"sent\": $WOK}"
         [ -n "$json" ] || say "  任務 #${TN} 行動 #${j}（${ag:-${WT:-你}}）：${x}$( [ $WOK = true ] && printf '（送給 %s）' "$WT" || echo '（沒送到）')"
     done <<EOF2
