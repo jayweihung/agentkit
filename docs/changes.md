@@ -4,6 +4,12 @@
 更新：`kit self-update`，再 `kit sync`；終端機程式整個關掉重開。
 **每台跑 agent 的電腦或主機都要更新**（例如連到的 Linux），不然那台的 agent 用不到新功能。
 
+## 0.28.1（2026-12-06）
+
+更新後要做：每台 `kit self-update`。畫面程式要用 `sign-message` 先確認 `kit api` 至少 1.35。
+
+- 新：`kit pending sign-message <名字> <回答> [--at 時間] [--host 主機] [--json]`：印出這個回答要給 `herdr-sign` 簽的訊息（跟 `kit pending answer --sig` 驗的一字不差），不記任何東西。Herdr 的 Kit 面板用它：先在問的那台拿訊息，在 Mac 按指紋簽，再用同一個 `--at`、`--host` 回答。
+
 ## 0.28.0（2026-12-06）
 
 更新後要做：每台 `kit self-update`。畫面程式要讀 `sign` 先確認 `kit api` 至少 1.34。

@@ -192,7 +192,10 @@ if command -v openssl >/dev/null; then
     out=$(note_sh env PATH="$FHC:$PATH" "$KIT" pending answer s1 買 --json 2>/dev/null); rc=$?
     o2=$(note_sh "$KIT" pending answer s1 買 --at 1765000000 --json 2>/dev/null); r2=$?
     check "pending answer of a --sign item without --sig: need-sig, the item kept, nothing sent; --at without --sig: usage" '[ $rc -ne 0 ] && printf "%s" "$out" | mj /dev/stdin "assert d[\"error\"][\"code\"]==\"need-sig\" and \"指紋\" in d[\"error\"][\"message\"]" && [ -e "$PD/s1" ] && ! grep -q "買" "$FHC/log" && [ $r2 -ne 0 ] && printf "%s" "$o2" | mj /dev/stdin "assert d[\"error\"][\"code\"]==\"usage\""'
-    sig=$(sgn s1 - "要你同意：買 100 股" 買 1765000000 mac1)
+    note_sh "$KIT" pending sign-message s1 買 --at 1765000000 --host mac1 > "$T/sm" 2>/dev/null; r1=$?
+    out=$(note_sh "$KIT" pending sign-message s1 " 買 " --at 1765000000 --host mac1 --json 2>/dev/null); rc=$?
+    check "pending sign-message (kit api 1.35): the exact message to sign (no newline at the end); --json: message, at, host; the item kept" '[ $r1 -eq 0 ] && printf "herdr-decision-v1\ns1\n-\n要你同意：買 100 股\n買\n1765000000\nmac1" | cmp -s - "$T/sm" && [ $rc -eq 0 ] && printf "%s" "$out" | mj /dev/stdin "assert d=={\"message\":open(\"$T/sm\",encoding=\"utf-8\").read(),\"at\":1765000000,\"host\":\"mac1\"}, d" && [ -e "$PD/s1" ]'
+    sig=$(openssl dgst -sha256 -sign "$T/sk.pem" < "$T/sm" | openssl base64 -A)        # what herdr-sign signs: sign-message's output
     mkdir -p "${SPUB%/*}"; echo "$pub" > "$SPUB"
     out=$(note_sh env PATH="$NOHS" "$KIT" pending answer s1 不買 --sig "$sig" --at 1765000000 --host mac1 --json 2>/dev/null); rc=$?
     check "pending answer --sig where pub.txt is: a signature of another answer refused (bad-sig, openssl), the item kept" '[ $rc -ne 0 ] && printf "%s" "$out" | mj /dev/stdin "assert d[\"error\"][\"code\"]==\"bad-sig\"" && [ -e "$PD/s1" ]'
@@ -225,6 +228,8 @@ if command -v openssl >/dev/null; then
         a=$(AGENTKIT_CONFIG="$NT/conf" "$KIT" status --json 2>/dev/null | at0); b=$(AGENTKIT_CONFIG="$NT/conf" kps status --json 2>/dev/null | at0)
         o1=$(note_sh "$KIT" pending 2>&1); o2=$(note_sh "$PWSH" -NoProfile -File "$HERE/../windows/kit.ps1" pending 2>&1)
         out=$(note_sh "$PWSH" -NoProfile -File "$HERE/../windows/kit.ps1" pending answer s1 買 --json 2>/dev/null); rc=$?
+        note_sh "$PWSH" -NoProfile -File "$HERE/../windows/kit.ps1" pending sign-message s1 買 --at 1765000000 --host mac1 > "$T/sm2" 2>/dev/null
+        check "kit.ps1 pending sign-message: the same bytes" 'cmp -s "$T/sm" "$T/sm2"'
         check "kit.ps1 pending add --sign: the same file, status --json, list; no --sig: need-sig" '[ "$(sed -n 9,11p "$PD/s1")" = "$(printf "買\n不買\n\tsign")" ] && [ -n "$a" ] && [ "$a" = "$b" ] && [ "$o1" = "$o2" ] && [ $rc -ne 0 ] && printf "%s" "$out" | mj /dev/stdin "assert d[\"error\"][\"code\"]==\"need-sig\""'
         mkdir -p "${SPUB%/*}"; echo "$pub" > "$SPUB"
         o1=$(note_sh "$PWSH" -NoProfile -File "$HERE/../windows/kit.ps1" pending answer s1 不買 --sig "$sig" --at 1765000000 --host mac1 --json 2>/dev/null); r1=$?

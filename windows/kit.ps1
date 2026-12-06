@@ -21,7 +21,7 @@ foreach ($v in @((Join-Path $KitLib 'VERSION'), (Join-Path (Split-Path -Parent $
 }
 # what programs read (kit api): MAJOR.MINOR; MAJOR +1 when something changes incompatibly, MINOR +1 when fields or
 # commands are added. unix/kit has the same.
-$script:KitApi = '1.34'
+$script:KitApi = '1.35'
 function Env-Or($name, $default) { $v = [Environment]::GetEnvironmentVariable($name); if ($v) { $v } else { $default } }
 $script:KitConf = Env-Or 'AGENTKIT_CONFIG' (Join-Path $UserHome '.config/agentkit')
 $script:KitSrc = Env-Or 'AGENTKIT_SOURCES' (Join-Path $UserHome 'agentkit')
@@ -5545,8 +5545,9 @@ function Dec-Check([string]$msg, [string]$sig, [string]$pub) { # 0 the signature
     if ($ec.VerifyData($Utf8.GetBytes($msg), $rs, [System.Security.Cryptography.HashAlgorithmName]::SHA256)) { 0 } else { 1 }
 }
 function Cmd-Pending($rest) { # kit pending | kit pending add "<what>" [--id ID] [--pid PID | --keep] [--choice C]... [--task N] [--sign] | kit
-    # pending done ID | kit pending answer ID <answer> [--sig SIG [--at EPOCH] [--host HOST]] [--json]
-    $use = '用法：kit pending | kit pending add "在等你什麼" [--id 名字] [--pid 程式編號 | --keep] [--choice 選項]... [--task 編號] [--sign] | kit pending done <名字> | kit pending answer <名字> <你的回答> [--sig 簽章 [--at 時間] [--host 主機]] [--json]'
+    # pending done ID | kit pending answer ID <answer> [--sig SIG [--at EPOCH] [--host HOST]] [--json] | kit pending sign-message ID
+    # <answer> [--at EPOCH] [--host HOST] [--json]
+    $use = '用法：kit pending | kit pending add "在等你什麼" [--id 名字] [--pid 程式編號 | --keep] [--choice 選項]... [--task 編號] [--sign] | kit pending done <名字> | kit pending answer <名字> <你的回答> [--sig 簽章 [--at 時間] [--host 主機]] [--json] | kit pending sign-message <名字> <你的回答> [--at 時間] [--host 主機] [--json]'
     $rest = @($rest | Where-Object { $null -ne $_ }); $sub = if ($rest.Count -gt 0) { [string]$rest[0] } else { '' }
     $rest = @(if ($rest.Count -gt 1) { $rest[1..($rest.Count - 1)] })
     if ($sub -ceq '') {
@@ -5568,7 +5569,7 @@ function Cmd-Pending($rest) { # kit pending | kit pending add "<what>" [--id ID]
         else { Say "（沒有 $id 這一項）" }
         return
     }
-    if ($sub -ceq 'answer') {
+    if ($sub -ceq 'answer' -or $sub -ceq 'sign-message') {            # sign-message: what herdr-sign is to sign for that answer
         $json = $false; foreach ($a in $rest) { if ([string]$a -ceq '--') { break }; if ([string]$a -ceq '--json') { $json = $true } }   # after --: all the answer (it may start with -)
         if ($json) { $script:JsonOut = $true }
         $id = ''; $words = New-List; $sig = ''; $at = ''; $hn = ''
@@ -5584,15 +5585,20 @@ function Cmd-Pending($rest) { # kit pending | kit pending add "<what>" [--id ID]
         }
         if ($id -cnotmatch '^[A-Za-z0-9_-][A-Za-z0-9._-]*\z') { Die-C usage $use }
         if ($sig -cnotmatch '^[A-Za-z0-9+/=]{0,200}\z' -or $at -cnotmatch '^[0-9]*\z' -or $hn -cnotmatch '^([A-Za-z0-9_-][A-Za-z0-9._-]{0,63})?\z') { Die-C usage $use }
-        if (-not $sig -and ($at -or $hn)) { Die-C usage $use }
+        if (-not $sig -and $sub -ceq 'answer' -and ($at -or $hn)) { Die-C usage $use }
         $text = (($words.ToArray() -join ' ') -replace "[`t`r`n]", ' ').Trim(' ')
         if (-not $text) { Die-C usage $use }
         if ($Utf8.GetByteCount($text) -gt $PendMax) { Die-C too-long "回答太長（最多 $PendMax bytes）" }
         $r = Pend-Read $id; if (-not $r) { Die-C not_found "沒有 ${id} 這一項（打 kit pending 看有哪些）" }
-        if ($r[8] -and -not $sig) { Die-C need-sig '這題要在 Mac 按指紋簽（Herdr 的 Kit 面板），不能直接回答' }
+        if ($r[8] -and -not $sig -and $sub -ceq 'answer') { Die-C need-sig '這題要在 Mac 按指紋簽（Herdr 的 Kit 面板），不能直接回答' }
         $tn = Pend-Task $id $r[2] $null                                  # asked in a task: the answer goes there too
         if (-not $at) { $at = [string][DateTimeOffset]::UtcNow.ToUnixTimeSeconds() }; if (-not $hn) { $hn = Host-Short }
         $tk = if ($tn) { $tn } else { '-' }
+        if ($sub -ceq 'sign-message') {                                  # the answer with --sig --at --host takes the same
+            $msg = Dec-Msg $id $tk $r[3] $text $at $hn
+            if ($json) { Out-Json ('{"message": ' + (Json-S $msg) + ', "at": ' + $at + ', "host": ' + (Json-S $hn) + '}') } else { [Console]::Out.Write($msg) }
+            return
+        }
         if ($sig -and (Test-Path -LiteralPath $SignPubHere -PathType Leaf)) {   # the Mac that signs: a wrong one is refused before anything is kept
             if ((Dec-Check (Dec-Msg $id $tk $r[3] $text $at $hn) $sig (([IO.File]::ReadAllText($SignPubHere, $Utf8)) -replace '[ \r\n]', '')) -eq 1) { Die-C bad-sig "簽章不對（簽的訊息要跟 kit 組的一字不差：herdr-decision-v1、${id}、${tk}、問題、回答、${at}、${hn}）" }
         }
@@ -9791,6 +9797,8 @@ kit - 管理 AI 寫程式工具的 rule、skill、MCP 和 agent
                                     --sign：錢、金鑰、下單這種，要你在 Mac 按指紋簽才算數
   kit pending answer <名字> <你的回答> [--sig 簽章 --at 時間 --host 主機]
                                     回答它：記在 decisions.log、告訴那一格的 agent、拿掉這一筆
+  kit pending sign-message <名字> <你的回答> [--at 時間] [--host 主機]
+                                    印出這個回答要給 herdr-sign 簽的訊息（Herdr 的 Kit 面板用）
   kit pending                       列出這個帳號在等你的事
   kit decisions verify [--pub 公鑰] [--json]
                                     驗 decisions.log 裡要簽的決定（在伺服器上用 root 釘住的公鑰）；有不對或沒簽的就列出來

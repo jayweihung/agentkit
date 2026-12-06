@@ -123,6 +123,8 @@ KitJ status --json; $j = J; $p = @($j.pending | Where-Object { $_.id -ceq 's1' }
 Kit pending; $o1 = $out
 KitJ pending answer s1 買 --json; $r2 = $rc; $j2 = J
 Check 'pending add --sign: a TAB sign line, sign true in status --json (last), said in the list; no --sig: need-sig, kept' { (ReadT $PF).EndsWith("`n`tsign`n") -and $p[0].sign -eq $true -and (Keys $p[0]).EndsWith(',task,sign') -and $o1.Contains('  要在 Mac 按指紋簽') -and $r2 -ne 0 -and $j2.error.code -ceq 'need-sig' -and (Test-Path -LiteralPath $PF) }
+KitJ pending sign-message s1 ' 買 ' --at 1765000000 --host mac1 --json; $r1 = $rc; $j1 = J
+Check 'pending sign-message (kit api 1.35): the message herdr-sign signs, the time and host it was built with; the item kept' { $r1 -eq 0 -and $j1.message -ceq "herdr-decision-v1`ns1`n-`n要你同意：買 100 股`n買`n1765000000`nmac1" -and $j1.at -eq 1765000000 -and $j1.host -ceq 'mac1' -and (Test-Path -LiteralPath $PF) }
 W "$H/.config/herdr-app/sign/pub.txt" "$spub`n"
 KitJ pending answer s1 不買 --sig $ssig --at 1765000000 --host mac1 --json; $r1 = $rc; $j1 = J
 KitJ pending answer s1 買 --at 1765000000 --json; $r3 = $rc; $j3 = J

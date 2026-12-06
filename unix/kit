@@ -11,7 +11,7 @@ KIT_LIB=$(cd "$(dirname "$0")" && pwd)
 KIT_VERSION=$(cat "$KIT_LIB/VERSION" 2>/dev/null || cat "$KIT_LIB/../VERSION" 2>/dev/null || echo dev)
 # what programs read (kit api): MAJOR.MINOR; MAJOR +1 when something changes incompatibly, MINOR +1 when fields or
 # commands are added. kit.ps1 has the same.
-KIT_API=1.34
+KIT_API=1.35
 KIT_CONF=${AGENTKIT_CONFIG:-$HOME/.config/agentkit}
 KIT_SRC=${AGENTKIT_SOURCES:-$HOME/agentkit}
 MACHINE="$KIT_CONF/machine.yaml"
@@ -3811,8 +3811,9 @@ dec_check() { # dec_check MSG SIG PUB (base64; X9.63, 65 bytes) : 0 the signatur
     rm -rf "$d"; [ $r = 0 ]
 }
 cmd_pending() { # kit pending | kit pending add "<what>" [--id ID] [--pid PID | --keep] [--choice C]... [--task N] [--sign] | kit
-    # pending done ID | kit pending answer ID <answer> [--sig SIG [--at EPOCH] [--host HOST]] [--json]
-    local use="用法：kit pending | kit pending add \"在等你什麼\" [--id 名字] [--pid 程式編號 | --keep] [--choice 選項]... [--task 編號] [--sign] | kit pending done <名字> | kit pending answer <名字> <你的回答> [--sig 簽章 [--at 時間] [--host 主機]] [--json]"
+    # pending done ID | kit pending answer ID <answer> [--sig SIG [--at EPOCH] [--host HOST]] [--json] | kit pending sign-message ID
+    # <answer> [--at EPOCH] [--host HOST] [--json]
+    local use="用法：kit pending | kit pending add \"在等你什麼\" [--id 名字] [--pid 程式編號 | --keep] [--choice 選項]... [--task 編號] [--sign] | kit pending done <名字> | kit pending answer <名字> <你的回答> [--sig 簽章 [--at 時間] [--host 主機]] [--json] | kit pending sign-message <名字> <你的回答> [--at 時間] [--host 主機] [--json]"
     local sub=${1:-} id="" pid="" keep="" text="" a since n=0 c ch="" json="" sent=false tk="" sign="" sig="" at="" host="" msg
     [ $# -eq 0 ] || shift
     case $sub in
@@ -3832,7 +3833,7 @@ cmd_pending() { # kit pending | kit pending add "<what>" [--id ID] [--pid PID | 
             if [ -f "$PEND_DIR/$1" ]; then rm -f "$PEND_DIR/$1" || die_c no-write "寫不進 $PEND_DIR"; say "拿掉了：$1"
             else say "（沒有 $1 這一項）"; fi
             return 0;;
-        answer)
+        answer|sign-message)                                            # sign-message: what herdr-sign is to sign for that answer
             for a in "$@"; do [ "$a" = -- ] && break; [ "$a" = --json ] && { json=1; json_mode; break; }; done   # after --: all the answer (it may start with -)
             while [ $# -gt 0 ]; do
                 case $1 in
@@ -3847,15 +3848,20 @@ cmd_pending() { # kit pending | kit pending add "<what>" [--id ID] [--pid PID | 
             case $sig in *[!A-Za-z0-9+/=]*) die_c usage "$use";; esac
             case $at in *[!0-9]*) die_c usage "$use";; esac
             case $host in .*|*[!A-Za-z0-9._-]*) die_c usage "$use";; esac
-            [ -n "$sig" ] || [ -z "$at$host" ] || die_c usage "$use"
+            [ -n "$sig" ] || [ "$sub" = sign-message ] || [ -z "$at$host" ] || die_c usage "$use"
             [ "${#sig}" -le 200 ] && [ "${#host}" -le 64 ] || die_c usage "$use"
             text=$(printf '%s' "$text" | tr '\t\r\n' '   ' | sed 's/^ *//; s/ *$//')
             [ -n "$text" ] || die_c usage "$use"
             [ "$(printf '%s' "$text" | wc -c | tr -d ' ')" -le $PEND_MAX ] || die_c too-long "回答太長（最多 ${PEND_MAX} bytes）"
             pend_read "$id" || die_c not_found "沒有 ${id} 這一項（打 kit pending 看有哪些）"
-            [ -z "$P_SIGN" ] || [ -n "$sig" ] || die_c need-sig "這題要在 Mac 按指紋簽（Herdr 的 Kit 面板），不能直接回答"
+            [ -z "$P_SIGN" ] || [ -n "$sig" ] || [ "$sub" = sign-message ] || die_c need-sig "這題要在 Mac 按指紋簽（Herdr 的 Kit 面板），不能直接回答"
             TN=$(pend_task "$id" "$P_AT"); TF="$TASK_DIR/$TN.tsv"                 # asked in a task: the answer goes there too
             at=${at:-$(date +%s)}; host=${host:-$(hostname -s 2>/dev/null || uname -n)}
+            if [ "$sub" = sign-message ]; then                                 # the answer with --sig --at --host takes the same
+                msg=$(dec_msg "$id" "${TN:--}" "$P_WHAT" "$text" "$at" "$host")
+                if [ -n "$json" ]; then printf '{"message": %s, "at": %s, "host": %s}\n' "$(json_s "$msg")" "$at" "$(json_s "$host")" >&3; else printf '%s' "$msg"; fi
+                return 0
+            fi
             if [ -n "$sig" ] && [ -f "$SIGN_PUB_HERE" ]; then                 # the Mac that signs: a wrong one is refused before anything is kept
                 msg=$(dec_msg "$id" "${TN:--}" "$P_WHAT" "$text" "$at" "$host")
                 dec_check "$msg" "$sig" "$(tr -d ' \r\n' < "$SIGN_PUB_HERE")" || [ $? = 2 ] || die_c bad-sig "簽章不對（簽的訊息要跟 kit 組的一字不差：herdr-decision-v1、${id}、${TN:--}、問題、回答、${at}、${host}）"
@@ -8177,6 +8183,8 @@ kit - 管理 AI 寫程式工具的 rule、skill、MCP 和 agent
                                     --sign：錢、金鑰、下單這種，要你在 Mac 按指紋簽才算數
   kit pending answer <名字> <你的回答> [--sig 簽章 --at 時間 --host 主機]
                                     回答它：記在 decisions.log、告訴那一格的 agent、拿掉這一筆
+  kit pending sign-message <名字> <你的回答> [--at 時間] [--host 主機]
+                                    印出這個回答要給 herdr-sign 簽的訊息（Herdr 的 Kit 面板用）
   kit pending                       列出這個帳號在等你的事
   kit decisions verify [--pub 公鑰] [--json]
                                     驗 decisions.log 裡要簽的決定（在伺服器上用 root 釘住的公鑰）；有不對或沒簽的就列出來
