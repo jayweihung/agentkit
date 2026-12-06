@@ -47,6 +47,7 @@ note context : unix/kit:note_read unix/kit:codex_thread_of unix/kit:note_find un
     windows/kit.ps1:Agent-Pid windows/kit.ps1:Note-Read windows/kit.ps1:Codex-ThreadOf windows/kit.ps1:Note-Find
     windows/kit.ps1:Note-Json windows/kit.ps1:Note-Ago windows/kit.ps1:Cmd-Note windows/kit.ps1:Pend-Prune
     windows/kit.ps1:Cmd-Pending
+note task : unix/kit:dec_* unix/kit:cmd_decisions windows/kit.ps1:Dec-* windows/kit.ps1:Cmd-Decisions
 collect plugins : unix/kit:commit_day unix/kit:collect_dates unix/kit:url_id unix/kit:collect_allowed
     unix/kit:is_maintainer unix/kit:check_maintainer unix/kit:license_kind unix/kit:lock_get unix/kit:lock_set
     unix/kit:skill_dirs unix/kit:collect_license unix/kit:collect_scan unix/kit:remote_sha unix/kit:collect_cache

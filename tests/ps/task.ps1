@@ -71,7 +71,7 @@ Remove-Item env:HC_TERMINAL_ID
 Kit pending add --keep --id a3 '沒有任務的'
 KitJ status --json; $j = J
 $p = @{}; foreach ($x in @($j.pending)) { $p[$x.id] = $x }; $t = @{}; foreach ($x in @($j.tasks)) { $t[[string]$x.id] = $x }
-Check 'pending add: the tab''s task, or --task: an ask line; status --json: pending task at the end, the cards'' asks' { (ReadT "$TD/1.tsv").Contains("`task`tdev`tt7`t要你同意：上線`ta1`n") -and (Keys $p['a1']).EndsWith(',choices,task') -and $p['a1'].task -eq 1 -and $p['a2'].task -eq 3 -and $null -eq $p['a3'].task -and (@($t['1'].asks) -join ',') -ceq 'a1' -and (@($t['3'].asks) -join ',') -ceq 'a2' }
+Check 'pending add: the tab''s task, or --task: an ask line; status --json: pending task at the end, the cards'' asks' { (ReadT "$TD/1.tsv").Contains("`task`tdev`tt7`t要你同意：上線`ta1`n") -and (Keys $p['a1']).EndsWith(',choices,task,sign') -and $p['a1'].task -eq 1 -and $p['a2'].task -eq 3 -and $null -eq $p['a3'].task -and (@($t['1'].asks) -join ',') -ceq 'a1' -and (@($t['3'].asks) -join ',') -ceq 'a2' }
 $env:PATH = $withHc; Kit pending answer a1 '好，上吧'; $r1 = $rc; $env:PATH = $noHc
 Kit pending done a2
 KitJ task show 1 --json; $j1 = J; KitJ task show 3 --json; $j3 = J
@@ -111,5 +111,30 @@ Kit task meet 1 --with 'a,b,c,d,e,f,g' x; $r2 = $rc; $o2 = $out
 KitJ task meet 1 --with a ('0' * 301) --json; $r3 = $rc; $j3 = J
 Kit task meet 1 x; $r4 = $rc
 Check 'task meet: a bad agent, 7 agents, too long, no --with: refused' { $r1 -ne 0 -and $j1.error.code -ceq 'usage' -and $r2 -ne 0 -and $o2.Contains('1 到 6 個') -and $r3 -ne 0 -and $j3.error.code -ceq 'too-long' -and $r4 -ne 0 }
+# ---------- signed decisions (kit 0.28.0, kit api 1.34): pending add --sign, answer --sig, kit decisions verify ----------
+# tests/sh/note.sh has the rest (keys made with openssl, herdr-sign --test-key); here a fixed P-256 public key and its
+# signature (DER, made with openssl; r and s both 33 bytes) of s1's message: herdr-decision-v1, s1, -, the question, 買, 1765000000, mac1
+Remove-Item env:HC_TERMINAL_ID, env:KIT_TAB, env:CODEX_THREAD_ID -ErrorAction SilentlyContinue
+$spub = 'BCr68IH9reNoM5LoYHqp0riE0WxIOBhgmKMsQCS53RJpUCsCI9f01kNL86AtzYZBnT3rdcNN2mkJGDHUB9G7uA4='
+$ssig = 'MEYCIQCbit6UHyiup6VWWseZbB4d1wNW8oFiqYqHGruGuROMHAIhAOMvNO2zz3uGoMv85uyVpGfdWLK20a4tFBFHGzVysvIK'
+$PF = Join-Path $TK 'conf/notes/pending/s1'; $DL = Join-Path $TK 'conf/decisions.log'
+Kit pending add --keep --id s1 --sign '要你同意：買 100 股'
+KitJ status --json; $j = J; $p = @($j.pending | Where-Object { $_.id -ceq 's1' })
+Kit pending; $o1 = $out
+KitJ pending answer s1 買 --json; $r2 = $rc; $j2 = J
+Check 'pending add --sign: a TAB sign line, sign true in status --json (last), said in the list; no --sig: need-sig, kept' { (ReadT $PF).EndsWith("`n`tsign`n") -and $p[0].sign -eq $true -and (Keys $p[0]).EndsWith(',task,sign') -and $o1.Contains('  要在 Mac 按指紋簽') -and $r2 -ne 0 -and $j2.error.code -ceq 'need-sig' -and (Test-Path -LiteralPath $PF) }
+W "$H/.config/herdr-app/sign/pub.txt" "$spub`n"
+KitJ pending answer s1 不買 --sig $ssig --at 1765000000 --host mac1 --json; $r1 = $rc; $j1 = J
+KitJ pending answer s1 買 --at 1765000000 --json; $r3 = $rc; $j3 = J
+KitJ pending answer s1 買 --sig $ssig --at 1765000000 --host mac1 --json; $r2 = $rc
+$last = @((ReadT $DL).TrimEnd("`n").Split("`n"))[-1]
+Check 'pending answer --sig: a wrong one refused where pub.txt is (bad-sig), --at without --sig: usage; the right one kept with its time, host, task, signature' { $r1 -ne 0 -and $j1.error.code -ceq 'bad-sig' -and $r3 -ne 0 -and $j3.error.code -ceq 'usage' -and $r2 -eq 0 -and $last.StartsWith("1765000000`ts1`t要你同意：買 100 股`t買`tmac1`t") -and $last.EndsWith("`t-`t$ssig") -and -not (Test-Path -LiteralPath $PF) }
+KitJ decisions verify --pub $spub --json; $r1 = $rc; $j1 = J
+Kit decisions verify; $r3 = $rc; $o3 = $out
+[IO.File]::AppendAllText($DL, $last.Replace("`t買`t", "`t不買`t") + "`n1765000001`ts2`t要你同意：換金鑰`t好`tmac1`t`t`t-`t`n", $U8)
+KitJ decisions verify --pub "@$H/.config/herdr-app/sign/pub.txt" --json; $r2 = $rc; $j2 = J
+Kit decisions verify --pub $spub; $o4 = $out
+KitJ decisions verify --pub 'xyz' --json; $r5 = $rc; $j5 = J
+Check 'decisions verify: good: exit 0 (no --pub: pub.txt, said not pinned); an answer changed: bad, no signature: missing, exit 1; a bad key: usage' { $r1 -eq 0 -and $j1.checked -eq 1 -and $j1.ok -eq 1 -and @($j1.bad).Count -eq 0 -and $j1.pinned -eq $false -and (($r3 -eq 0 -and $o3.Contains('沒有釘住') -and $o3.Contains('簽過的決定 1 筆：對 1 筆')) -or (-not $OnWindows -and (Test-Path -LiteralPath '/etc/herdr/decision-sign.pub'))) -and $r2 -eq 1 -and $j2.checked -eq 3 -and $j2.ok -eq 1 -and (@($j2.bad | ForEach-Object { "$($_.id):$($_.why):$($_.answer)" }) -join ',') -ceq 's1:bad:不買,s2:missing:好' -and $j2.bad[0].at -eq 1765000000000 -and $o4.Contains('簽章不對：s1（') -and $o4.Contains('沒有簽章：s2（') -and $o4.Contains('簽過的決定 3 筆：對 1 筆，不對或沒簽 2 筆') -and $r5 -ne 0 -and $j5.error.code -ceq 'usage' }
 Pop-Location
 } finally { Done }

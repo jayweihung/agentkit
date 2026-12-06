@@ -4,6 +4,14 @@
 更新：`kit self-update`，再 `kit sync`；終端機程式整個關掉重開。
 **每台跑 agent 的電腦或主機都要更新**（例如連到的 Linux），不然那台的 agent 用不到新功能。
 
+## 0.28.0（2026-12-06）
+
+更新後要做：每台 `kit self-update`。畫面程式要讀 `sign` 先確認 `kit api` 至少 1.34。
+
+- 新：`kit pending add … --sign`：錢、金鑰、下單這種題目，要你在 Mac 按指紋簽才算數。`kit status --json` 的 `sign` 是 `true`，`kit pending` 多一行「要在 Mac 按指紋簽」。
+- 新：`kit pending answer <名字> <回答> --sig <簽章> --at <時間> --host <主機>`：連同 `herdr-sign` 的簽章記下（`decisions.log` 多兩欄：任務編號、簽章）。要簽的題目沒有 `--sig` 不收（`need-sig`）；簽的那台 Mac 上簽章不對也不收（`bad-sig`）。
+- 新：`kit decisions verify [--pub …] [--json]`：重組每筆要簽的決定的訊息，用釘住的公鑰（伺服器上的 `/etc/herdr/decision-sign.pub`）驗；簽章不對或沒簽的列出來，exit 1。驗的工具：`herdr-sign`，不然 `openssl`；Windows 用 .NET 內建的。
+
 ## 0.27.1（2026-12-06）
 
 更新後要做：每台 `kit self-update`，再 `kit sync`（加上 Claude 的 Stop hook），Claude 要重開才會用到新的 hook。

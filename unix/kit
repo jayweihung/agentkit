@@ -11,7 +11,7 @@ KIT_LIB=$(cd "$(dirname "$0")" && pwd)
 KIT_VERSION=$(cat "$KIT_LIB/VERSION" 2>/dev/null || cat "$KIT_LIB/../VERSION" 2>/dev/null || echo dev)
 # what programs read (kit api): MAJOR.MINOR; MAJOR +1 when something changes incompatibly, MINOR +1 when fields or
 # commands are added. kit.ps1 has the same.
-KIT_API=1.33
+KIT_API=1.34
 KIT_CONF=${AGENTKIT_CONFIG:-$HOME/.config/agentkit}
 KIT_SRC=${AGENTKIT_SOURCES:-$HOME/agentkit}
 MACHINE="$KIT_CONF/machine.yaml"
@@ -3749,7 +3749,9 @@ cmd_note() { # kit note [text...] [--task N] | --clear | --pid PID [--json] [tex
 # writes. Read only by status: a gone agent's file is removed by kit pending / kit pending add, never by status.
 # --choice (at most 6, 80 bytes each): one line each after those (old readers stop at line 8). kit pending answer ID TEXT
 # appends to $KIT_CONF/decisions.log (time, id, question, answer, machine, tab, agent; tab separated), tells the item's
-# tab with hc send, and removes the item.
+# tab with hc send, and removes the item. --sign (money, keys, orders): a line "<TAB>sign" after the choices (a choice
+# never has a tab); its answer needs --sig (herdr-sign's signature of dec_msg), and its decisions.log line has two more
+# fields, the task (or -) and the signature, with the time and machine the message was signed with (kit decisions verify).
 PEND_DIR="$NOTE_DIR/pending"
 PEND_MAX=300           # bytes; one line
 PEND_CHOICE_MAX=80     # bytes; each --choice
@@ -3761,12 +3763,13 @@ proc_up() { # proc_up PID : that process and the ones above it (at most 12, spac
     done
     printf '%s' "$out"
 }
-pend_read() { # pend_read ID : P_PID P_DIR P_AT P_WHAT P_UP P_TAB P_AGENT P_CHOICES (one a line) of that item; 1 when there is none or its agent is gone
+pend_read() { # pend_read ID : P_PID P_DIR P_AT P_WHAT P_UP P_TAB P_AGENT P_CHOICES (one a line) P_SIGN (1 or empty) of that item; 1 when there is none or its agent is gone
     local f="$PEND_DIR/$1" st
-    P_PID=; P_DIR=; P_AT=; P_WHAT=; P_UP=; P_TAB=; P_AGENT=; P_CHOICES=
+    P_PID=; P_DIR=; P_AT=; P_WHAT=; P_UP=; P_TAB=; P_AGENT=; P_CHOICES=; P_SIGN=
     [ -f "$f" ] || return 1
     P_PID=$(sed -n 2p "$f"); P_DIR=$(sed -n 3p "$f"); P_AT=$(sed -n 4p "$f"); P_WHAT=$(sed -n 5p "$f"); P_UP=$(sed -n 6p "$f" | tr -cd '0-9 ')
-    P_TAB=$(sed -n 7p "$f"); P_AGENT=$(sed -n 8p "$f"); P_CHOICES=$(sed -n '9,$p' "$f" | grep -v '^$')
+    P_TAB=$(sed -n 7p "$f"); P_AGENT=$(sed -n 8p "$f"); P_CHOICES=$(sed -n '9,$p' "$f" | grep -v -e '^$' -e "^$TAB")
+    ! sed -n '9,$p' "$f" | grep -qx "${TAB}sign" || P_SIGN=1
     if [ -n "$P_PID" ] && [ -z "$P_AGENT" ]; then              # an agent's waits on until done: a new tab of it takes it on                                 # gone: no such process, or another process has that pid
         kill -0 "$P_PID" 2>/dev/null || [ -n "$(proc_start "$P_PID")" ] || return 1
         st=$(proc_start "$P_PID"); [ -z "$st" ] || [ "$(sed -n 1p "$f")" = "$st" ] || return 1
@@ -3782,17 +3785,35 @@ pend_json() { # one {"kind": "owner", ...} line per item that still waits
     m=$(hostname -s 2>/dev/null || uname -n); asks=$(task_asks)
     pend_ids | while IFS= read -r id; do
         pend_read "$id" || continue
-        printf '{"kind": "owner", "id": %s, "what": %s, "since": %s000, "machine": %s, "dir": %s, "pid": %s, "up": [%s], "tab": %s, "agent": %s, "choices": [%s], "task": %s}\n' "$(json_s "$id")" "$(json_s "$P_WHAT")" \
+        printf '{"kind": "owner", "id": %s, "what": %s, "since": %s000, "machine": %s, "dir": %s, "pid": %s, "up": [%s], "tab": %s, "agent": %s, "choices": [%s], "task": %s, "sign": %s}\n' "$(json_s "$id")" "$(json_s "$P_WHAT")" \
             "${P_AT:-0}" "$(json_s "$m")" "$(json_or_null "$P_DIR")" "$(json_uint "$P_PID")" "$(printf '%s' "$P_UP" | awk '{ for (i = 1; i <= NF; i++) printf "%s%d", (i > 1 ? ", " : ""), $i }')" "$(json_or_null "$P_TAB")" "$(json_or_null "$P_AGENT")" \
             "$(printf '%s\n' "$P_CHOICES" | while IFS= read -r c; do [ -z "$c" ] || printf '%s\n' "$(json_s "$c")"; done | awk '{ printf "%s%s", (NR > 1 ? ", " : ""), $0 }')" \
-            "$(json_uint "$(pend_task "$id" "$P_AT" "$asks")")"
+            "$(json_uint "$(pend_task "$id" "$P_AT" "$asks")")" "$( [ -n "$P_SIGN" ] && echo true || echo false)"
     done
 }
 pend_prune() { local id; pend_ids | while IFS= read -r id; do pend_read "$id" || rm -f "$PEND_DIR/$id"; done; }
-cmd_pending() { # kit pending | kit pending add "<what>" [--id ID] [--pid PID | --keep] [--choice C]... [--task N] | kit pending
-    # done ID | kit pending answer ID <answer> [--json]
-    local use="用法：kit pending | kit pending add \"在等你什麼\" [--id 名字] [--pid 程式編號 | --keep] [--choice 選項]... [--task 編號] | kit pending done <名字> | kit pending answer <名字> <你的回答> [--json]"
-    local sub=${1:-} id="" pid="" keep="" text="" a since n=0 c ch="" json="" sent=false tk=""
+SIGN_PUB_HERE="$HOME/.config/herdr-app/sign/pub.txt"   # herdr-sign's public key on the Mac that signs (not pinned: any agent can change it)
+SIGN_PUB_PINNED=/etc/herdr/decision-sign.pub          # the one root installed on the server: kit decisions verify trusts this one
+dec_msg() { # dec_msg ID TASK QUESTION ANSWER EPOCH HOST : the message herdr-sign signs (seven lines, no newline at the end)
+    printf 'herdr-decision-v1\n%s\n%s\n%s\n%s\n%s\n%s' "$1" "$2" "$3" "$4" "$5" "$6"
+}
+dec_check() { # dec_check MSG SIG PUB (base64; X9.63, 65 bytes) : 0 the signature is good, 1 it is not, 2 nothing here to check it with
+    local d r
+    if command -v herdr-sign >/dev/null 2>&1; then printf %s "$1" | herdr-sign verify --pub "$3" --sig "$2" >/dev/null 2>&1 && return 0; return 1; fi
+    command -v openssl >/dev/null 2>&1 || return 2
+    d=$(mktemp -d "${TMPDIR:-/tmp}/kit-sig.XXXXXX") || return 2
+    # the public key as openssl reads it: P-256's SubjectPublicKeyInfo header (26 bytes of DER) and the 65-byte point
+    { printf '\060\131\060\023\006\007\052\206\110\316\075\002\001\006\010\052\206\110\316\075\003\001\007\003\102\000'
+      printf '%s\n' "$3" | openssl base64 -d -A; } > "$d/der" 2>/dev/null
+    { echo '-----BEGIN PUBLIC KEY-----'; openssl base64 < "$d/der"; echo '-----END PUBLIC KEY-----'; } > "$d/pem" 2>/dev/null
+    printf '%s\n' "$2" | openssl base64 -d -A > "$d/sig" 2>/dev/null; printf %s "$1" > "$d/msg"
+    openssl dgst -sha256 -verify "$d/pem" -signature "$d/sig" "$d/msg" >/dev/null 2>&1; r=$?
+    rm -rf "$d"; [ $r = 0 ]
+}
+cmd_pending() { # kit pending | kit pending add "<what>" [--id ID] [--pid PID | --keep] [--choice C]... [--task N] [--sign] | kit
+    # pending done ID | kit pending answer ID <answer> [--sig SIG [--at EPOCH] [--host HOST]] [--json]
+    local use="用法：kit pending | kit pending add \"在等你什麼\" [--id 名字] [--pid 程式編號 | --keep] [--choice 選項]... [--task 編號] [--sign] | kit pending done <名字> | kit pending answer <名字> <你的回答> [--sig 簽章 [--at 時間] [--host 主機]] [--json]"
+    local sub=${1:-} id="" pid="" keep="" text="" a since n=0 c ch="" json="" sent=false tk="" sign="" sig="" at="" host="" msg
     [ $# -eq 0 ] || shift
     case $sub in
         "")
@@ -3801,6 +3822,7 @@ cmd_pending() { # kit pending | kit pending add "<what>" [--id ID] [--pid PID | 
                 pend_read "$id" || continue
                 printf '%s：%s（%s%s%s）\n' "$id" "$P_WHAT" "$(note_ago "$P_AT")" "${P_AGENT:+，$P_AGENT}" "${P_DIR:+，$P_DIR}"
                 [ -z "$P_CHOICES" ] || printf '  選項：%s\n' "$(printf '%s\n' "$P_CHOICES" | awk '{ printf "%s%s", (NR > 1 ? "｜" : ""), $0 }')"
+                [ -z "$P_SIGN" ] || echo "  要在 Mac 按指紋簽"
             done
             [ -n "$(pend_ids)" ] || echo "（沒有在等你的事）"
             return 0;;
@@ -3815,19 +3837,32 @@ cmd_pending() { # kit pending | kit pending add "<what>" [--id ID] [--pid PID | 
             while [ $# -gt 0 ]; do
                 case $1 in
                     --json) shift;;
+                    --sig|--at|--host) [ $# -ge 2 ] || die_c usage "$use"
+                        case $1 in --sig) sig=$2;; --at) at=$2;; *) host=$2;; esac; shift 2;;
                     --) shift; text="$text${text:+ }$*"; break;;
                     *) if [ -z "$id" ]; then id=$1; else text="$text${text:+ }$1"; fi; shift;;
                 esac
             done
             case $id in ""|.*|*[!A-Za-z0-9._-]*) die_c usage "$use";; esac
+            case $sig in *[!A-Za-z0-9+/=]*) die_c usage "$use";; esac
+            case $at in *[!0-9]*) die_c usage "$use";; esac
+            case $host in .*|*[!A-Za-z0-9._-]*) die_c usage "$use";; esac
+            [ -n "$sig" ] || [ -z "$at$host" ] || die_c usage "$use"
+            [ "${#sig}" -le 200 ] && [ "${#host}" -le 64 ] || die_c usage "$use"
             text=$(printf '%s' "$text" | tr '\t\r\n' '   ' | sed 's/^ *//; s/ *$//')
             [ -n "$text" ] || die_c usage "$use"
             [ "$(printf '%s' "$text" | wc -c | tr -d ' ')" -le $PEND_MAX ] || die_c too-long "回答太長（最多 ${PEND_MAX} bytes）"
             pend_read "$id" || die_c not_found "沒有 ${id} 這一項（打 kit pending 看有哪些）"
+            [ -z "$P_SIGN" ] || [ -n "$sig" ] || die_c need-sig "這題要在 Mac 按指紋簽（Herdr 的 Kit 面板），不能直接回答"
             TN=$(pend_task "$id" "$P_AT"); TF="$TASK_DIR/$TN.tsv"                 # asked in a task: the answer goes there too
+            at=${at:-$(date +%s)}; host=${host:-$(hostname -s 2>/dev/null || uname -n)}
+            if [ -n "$sig" ] && [ -f "$SIGN_PUB_HERE" ]; then                 # the Mac that signs: a wrong one is refused before anything is kept
+                msg=$(dec_msg "$id" "${TN:--}" "$P_WHAT" "$text" "$at" "$host")
+                dec_check "$msg" "$sig" "$(tr -d ' \r\n' < "$SIGN_PUB_HERE")" || [ $? = 2 ] || die_c bad-sig "簽章不對（簽的訊息要跟 kit 組的一字不差：herdr-decision-v1、${id}、${TN:--}、問題、回答、${at}、${host}）"
+            fi
             [ -z "$TN" ] || [ ! -s "$TF" ] || { here_tab; task_add answer "$text" "$id"; }
             mkdir -p "$KIT_CONF" 2>/dev/null
-            printf '%s\t%s\t%s\t%s\t%s\t%s\t%s\n' "$(date +%s)" "$id" "$P_WHAT" "$text" "$(hostname -s 2>/dev/null || uname -n)" "$P_TAB" "$P_AGENT" \
+            { printf '%s\t%s\t%s\t%s\t%s\t%s\t%s' "$at" "$id" "$P_WHAT" "$text" "$host" "$P_TAB" "$P_AGENT"; [ -z "$sig" ] || printf '\t%s\t%s' "${TN:--}" "$sig"; echo; } \
                 >> "$KIT_CONF/decisions.log" || die_c no-write "寫不進 $KIT_CONF/decisions.log"
             if [ -n "$P_TAB" ] && command -v hc >/dev/null 2>&1; then
                 if a=$(hc send "$P_TAB" "[你的回答] ${P_WHAT}：${text}" 2>&1 </dev/null); then sent=true
@@ -3845,6 +3880,7 @@ cmd_pending() { # kit pending | kit pending add "<what>" [--id ID] [--pid PID | 
             --id|--pid|--task) [ $# -ge 2 ] || die_c usage "$use"
                 case $1 in --id) id=$2;; --task) tk=$2;; *) pid=$2;; esac; shift 2;;
             --keep) keep=1; shift;;
+            --sign) sign=1; shift;;
             --choice) [ $# -ge 2 ] || die_c usage "$use"
                 c=$(printf '%s' "$2" | tr '\t\r\n' '   ' | sed 's/^ *//; s/ *$//'); shift 2
                 [ -n "$c" ] || die_c usage "$use"
@@ -3872,10 +3908,51 @@ cmd_pending() { # kit pending | kit pending add "<what>" [--id ID] [--pid PID | 
     mkdir -p "$PEND_DIR" 2>/dev/null; [ -w "$PEND_DIR" ] || die_c no-write "寫不進 $PEND_DIR"
     pend_prune
     since=$(date +%s); pend_read "$id" && since=$P_AT              # the same item again: it has waited since then
-    { printf '%s\n' "$( [ -z "$pid" ] || proc_start "$pid")"; printf '%s\n%s\n%s\n%s\n%s\n' "$pid" "$( [ -z "$pid" ] && printf '%s' "$PWD" || proc_cwd "$pid")" "$since" "$text" "$(proc_up "${pid:-$PPID}")"; printf '%s\n%s\n%s' "$H_TAB" "$H_AGENT" "$ch"; } \
+    { printf '%s\n' "$( [ -z "$pid" ] || proc_start "$pid")"; printf '%s\n%s\n%s\n%s\n%s\n' "$pid" "$( [ -z "$pid" ] && printf '%s' "$PWD" || proc_cwd "$pid")" "$since" "$text" "$(proc_up "${pid:-$PPID}")"; printf '%s\n%s\n%s' "$H_TAB" "$H_AGENT" "$ch"; [ -z "$sign" ] || printf '\tsign\n'; } \
         > "$PEND_DIR/$id.tmp" && mv "$PEND_DIR/$id.tmp" "$PEND_DIR/$id" || die_c no-write "寫不進 $PEND_DIR"
     task_here "$tk"; [ -z "$TN" ] || task_add ask "$text" "$id"          # the task (--task, else the tab's): an ask line
     say "記下了：${id}（等到了跑 kit pending done ${id}）"
+}
+
+# ---------- kit decisions verify: the signed answers in decisions.log, checked against the pinned public key ----------
+cmd_decisions() { # kit decisions verify [--pub B64|@FILE] [--json] : exit 1 when one is signed wrong or not signed
+    local use="用法：kit decisions verify [--pub <公鑰 base64|@檔案>] [--json]" json="" pub="" pinned=false f a t id q an h tb ag tk sg n=0 ok=0 bad="" js="" why r
+    [ "${1:-}" = verify ] || die_c usage "$use"; shift
+    for a in "$@"; do [ "$a" = --json ] && { json=1; json_mode; break; }; done
+    while [ $# -gt 0 ]; do
+        case $1 in --json) shift;; --pub) [ $# -ge 2 ] || die_c usage "$use"; pub=$2; shift 2;; *) die_c usage "$use";; esac
+    done
+    if [ -z "$pub" ]; then
+        if [ -f "$SIGN_PUB_PINNED" ]; then pub="@$SIGN_PUB_PINNED"; pinned=true
+        elif [ -f "$SIGN_PUB_HERE" ]; then pub="@$SIGN_PUB_HERE"; warn "用的是這台的 ${SIGN_PUB_HERE}：沒有釘住（agent 改得到），只能當參考；要算數用伺服器上 root 釘住的 $SIGN_PUB_PINNED 驗"
+        else die_c no-pub "沒有公鑰：給 --pub，或在釘了公鑰的伺服器上驗（${SIGN_PUB_PINNED}）"; fi
+    fi
+    case $pub in @*) f=${pub#@}; [ -r "$f" ] || die_c not_found "讀不到 $f"; pub=$(tr -d ' \r\n' < "$f");; esac
+    case $pub in B*) ;; *) pub=x;; esac                                  # X9.63: 65 bytes from 04, 88 base64 characters
+    case $pub in *[!A-Za-z0-9+/=]*) pub=x;; esac; [ ${#pub} = 88 ] || die_c usage "公鑰的格式不對（要 herdr-sign pub 印的 base64）"
+    command -v herdr-sign >/dev/null 2>&1 || command -v openssl >/dev/null 2>&1 || die_c no-verifier "這台不能驗（沒有 herdr-sign，也沒有 openssl）"
+    if [ -f "$KIT_CONF/decisions.log" ]; then
+        while IFS="$US" read -r t id q an h tb ag tk sg; do                # only the lines of signed answers have the 8th field
+            [ -n "$t" ] || continue
+            n=$((n + 1)); why=""
+            if [ -z "$sg" ]; then why=missing
+            else dec_check "$(dec_msg "$id" "$tk" "$q" "$an" "$t" "$h")" "$sg" "$pub"; r=$?
+                [ $r = 2 ] && die_c no-verifier "這台不能驗（沒有 herdr-sign，也沒有 openssl）"; [ $r = 0 ] && ok=$((ok + 1)) || why=bad
+            fi
+            [ -n "$why" ] || continue
+            bad="$bad$( [ $why = bad ] && printf 簽章不對 || printf 沒有簽章)：${id}（$(note_ago "$t")，${h}）${q} → ${an}$LF"
+            js="$js${js:+, }{\"id\": $(json_s "$id"), \"at\": $(json_uint "$t")000, \"host\": $(json_s "$h"), \"question\": $(json_s "$q"), \"answer\": $(json_s "$an"), \"why\": \"$why\"}"
+        done <<EOF2
+$(awk -F'\t' 'NF >= 8' "$KIT_CONF/decisions.log" | tr '\t' "$US")
+EOF2
+    fi
+    if [ -n "$json" ]; then printf '{"pinned": %s, "checked": %s, "ok": %s, "bad": [%s]}\n' "$pinned" "$n" "$ok" "$js" >&3
+    else
+        printf '%s' "$bad"
+        if [ $n = 0 ]; then echo "（decisions.log 裡沒有要簽的決定）"
+        else echo "簽過的決定 $n 筆：對 $ok 筆$( [ $ok = $n ] || printf '，不對或沒簽 %s 筆' $((n - ok)))"; fi
+    fi
+    [ $ok = $n ]
 }
 
 # ---------- kit task: a task card the agents (and you) work on together ----------
@@ -8095,10 +8172,14 @@ kit - 管理 AI 寫程式工具的 rule、skill、MCP 和 agent
   kit note --history [--dir 資料夾]   這個資料夾最近的進度（包括已經關掉的 agent），交接時先看
   kit note --history --agent <名字>   用這個 agent 的格子最近寫的進度（換過格子也在）
   kit note --pid <pid> [--json]     某個 agent 的進度（--json 給程式讀）；--clear 清掉自己的
-  kit pending add "要你同意：…" [--id 名字] [--choice 選項]... [--task 編號]
+  kit pending add "要你同意：…" [--id 名字] [--choice 選項]... [--task 編號] [--sign]
                                     agent 或服務在等你同意時記一筆（畫面程式會提醒你）；kit pending done <名字> 拿掉
-  kit pending answer <名字> <你的回答>  回答它：記在 decisions.log、告訴那一格的 agent、拿掉這一筆
+                                    --sign：錢、金鑰、下單這種，要你在 Mac 按指紋簽才算數
+  kit pending answer <名字> <你的回答> [--sig 簽章 --at 時間 --host 主機]
+                                    回答它：記在 decisions.log、告訴那一格的 agent、拿掉這一筆
   kit pending                       列出這個帳號在等你的事
+  kit decisions verify [--pub 公鑰] [--json]
+                                    驗 decisions.log 裡要簽的決定（在伺服器上用 root 釘住的公鑰）；有不對或沒簽的就列出來
   kit task new "一句話" [--channel 頻道] [--to agent] [--private] [--json]
                                     開一張任務卡（頻道預設是這個資料夾的 git repo 名；--to：交給那個 agent）
   kit task list [--all] [--find 字] [--json] | kit task show <編號> [--json]
@@ -8234,6 +8315,7 @@ case ${1:-} in
     note)      shift; cmd_note "$@";;
     describe)  shift; cmd_describe "$@";;
     pending)   shift; cmd_pending "$@";;
+    decisions) shift; cmd_decisions "$@";;
     task)      shift; cmd_task "$@";;
     office)    shift; cmd_office "$@";;
     statusline) shift; cmd_statusline "$@";;

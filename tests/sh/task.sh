@@ -137,7 +137,7 @@ check "task meet: a bad or empty agent name, 7 agents, no --with, too long, no t
 tk meet 3 --with qa "私下開會" >/dev/null 2>&1
 check "status --json: a private one's meets: []; show: there" 'AGENTKIT_CONFIG="$TK/conf" "$KIT" status --json 2>/dev/null | mj /dev/stdin "t={x[\"id\"]: x for x in d[\"tasks\"]}; assert t[3][\"meets\"]==[] and [x[\"m\"] for x in t[1][\"meets\"]]==[1,2]" && tk show 3 --json 2>/dev/null | mj /dev/stdin "assert [x[\"topic\"] for x in d[\"meets\"]]==[\"私下開會\"]"'
 check "help: kit task meet" 'kit help 2>&1 | grep -q "^  kit task meet <編號> --with " && kit help 2>&1 | grep -q "^  kit task meet <編號> --close "'
-check "api: 1.33" '[ "$(kit api)" = 1.33 ]'
+check "api: 1.34" '[ "$(kit api)" = 1.34 ]'
 if [ -n "$PWSH" ]; then
     for c in "list" "list --all" "list --json" "list --all --find parser --json" "show 1" "show 1 --json" "show 2" "show 3 --json" "act 1 2 done --json" "act 1 7 done --json" "act 1 x --after 6 --json" "act 1 x --after 9" "meet 1 --close x --json" "meet 1 --with Bad x" "meet 1 --with a,b,c,d,e,f,g x --json" "meet 1 --with a,,b x" "meet 1 x"; do
         # shellcheck disable=SC2086
@@ -187,7 +187,7 @@ if [ -n "$PWSH" ]; then
     a=$(tk show 4 2>&1); b=$(tp show 4 2>&1)
     check "kit.ps1 task done, show: the same" '[ "$a" = "$b" ] && echo "$a" | grep -qx "下次怎麼改：PS 做完"'
 fi
-# ---------- what is left for this tab before it stops; Claude's Stop hook (kit 0.27.1, kit api 1.33) ----------
+# ---------- what is left for this tab before it stops; Claude's Stop hook (kit 0.27.1, kit api 1.34) ----------
 mkdir -p "$TK/conf/tabs/t9"; printf 'agent\tops\n' > "$TK/conf/tabs/t9/tab.tsv"
 n=$(tk new "收尾的" --json 2>/dev/null | mj /dev/stdin "print(d[\"id\"])"); m=$(tk new "沒接的" --json 2>/dev/null | mj /dev/stdin "print(d[\"id\"])")
 tk act "$m" "沒接的行動" --agent ops >/dev/null 2>&1; printf 'task\t%s\n' "$m" >> "$TK/conf/tabs/t9/tab.tsv"

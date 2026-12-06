@@ -21,7 +21,7 @@ foreach ($v in @((Join-Path $KitLib 'VERSION'), (Join-Path (Split-Path -Parent $
 }
 # what programs read (kit api): MAJOR.MINOR; MAJOR +1 when something changes incompatibly, MINOR +1 when fields or
 # commands are added. unix/kit has the same.
-$script:KitApi = '1.33'
+$script:KitApi = '1.34'
 function Env-Or($name, $default) { $v = [Environment]::GetEnvironmentVariable($name); if ($v) { $v } else { $default } }
 $script:KitConf = Env-Or 'AGENTKIT_CONFIG' (Join-Path $UserHome '.config/agentkit')
 $script:KitSrc = Env-Or 'AGENTKIT_SOURCES' (Join-Path $UserHome 'agentkit')
@@ -5482,7 +5482,7 @@ function Proc-Up([string]$p) { # that process and the ones above it (at most 12,
     while ($i -lt 12 -and $p -match '^[0-9]+$' -and [int]$p -gt 1) { $out.Add($p); $p = [string](Proc-Parent ([int]$p)); $i++ }
     $out.ToArray() -join ' '
 }
-function Pend-Read([string]$id) { # @(pid, dir, at, what, up, tab, agent, choices (one a line)) of that item, or $null (none, or its agent is gone)
+function Pend-Read([string]$id) { # @(pid, dir, at, what, up, tab, agent, choices (one a line), sign) of that item, or $null (none, or its agent is gone)
     $f = Join-Path $PendDir $id
     if (-not (Test-Path -LiteralPath $f -PathType Leaf)) { return $null }
     $l = @([IO.File]::ReadAllText($f, $Utf8) -split "`n")
@@ -5493,8 +5493,9 @@ function Pend-Read([string]$id) { # @(pid, dir, at, what, up, tab, agent, choice
         $st = Proc-Start $p; if ($st -and $l[0] -cne $st) { return $null }
     }
     if (-not $l[4]) { return $null }
-    $ch = @(if ($l.Count -gt 8) { $l[8..($l.Count - 1)] | Where-Object { $_ } }) -join "`n"
-    , @($p, $l[2], $l[3], $l[4], ($l[5] -replace '[^0-9 ]', ''), $l[6], $l[7], $ch)
+    $rest = @(if ($l.Count -gt 8) { $l[8..($l.Count - 1)] })       # the choices; --sign: a line "<TAB>sign" (a choice never has a tab)
+    $ch = @($rest | Where-Object { $_ -and -not $_.StartsWith("`t") }) -join "`n"
+    , @($p, $l[2], $l[3], $l[4], ($l[5] -replace '[^0-9 ]', ''), $l[6], $l[7], $ch, ($rest -ccontains "`tsign"))
 }
 function Pend-Ids { # the items' names, in byte order (as unix/kit lists them)
     if (-not (Test-Path -LiteralPath $PendDir -PathType Container)) { return }
@@ -5512,13 +5513,40 @@ function Pend-Json { # one {"kind": "owner", ...} per item that still waits
     $m = Host-Short; $asks = @(Task-Asks)
     foreach ($id in @(Pend-Ids)) {
         $r = Pend-Read $id; if (-not $r) { continue }
-        '{"kind": "owner", "id": ' + (Json-S $id) + ', "what": ' + (Json-S $r[3]) + ', "since": ' + $(if ($r[2]) { $r[2] } else { '0' }) + '000, "machine": ' + (Json-S $m) + ', "dir": ' + (Json-OrNull $r[1]) + ', "pid": ' + $(if ($r[0]) { $r[0] } else { 'null' }) + ', "up": [' + ((@($r[4] -split ' ' | Where-Object { $_ }) | ForEach-Object { [string][long]$_ }) -join ', ') + '], "tab": ' + (Json-OrNull $r[5]) + ', "agent": ' + (Json-OrNull $r[6]) + ', "choices": [' + ((@($r[7] -split "`n" | Where-Object { $_ }) | ForEach-Object { Json-S $_ }) -join ', ') + '], "task": ' + (Json-Uint (Pend-Task $id $r[2] $asks)) + '}'
+        '{"kind": "owner", "id": ' + (Json-S $id) + ', "what": ' + (Json-S $r[3]) + ', "since": ' + $(if ($r[2]) { $r[2] } else { '0' }) + '000, "machine": ' + (Json-S $m) + ', "dir": ' + (Json-OrNull $r[1]) + ', "pid": ' + $(if ($r[0]) { $r[0] } else { 'null' }) + ', "up": [' + ((@($r[4] -split ' ' | Where-Object { $_ }) | ForEach-Object { [string][long]$_ }) -join ', ') + '], "tab": ' + (Json-OrNull $r[5]) + ', "agent": ' + (Json-OrNull $r[6]) + ', "choices": [' + ((@($r[7] -split "`n" | Where-Object { $_ }) | ForEach-Object { Json-S $_ }) -join ', ') + '], "task": ' + (Json-Uint (Pend-Task $id $r[2] $asks)) + ', "sign": ' + $(if ($r[8]) { 'true' } else { 'false' }) + '}'
     }
 }
 function Pend-Prune { foreach ($id in @(Pend-Ids)) { if (-not (Pend-Read $id)) { Remove-Item -LiteralPath (Join-Path $PendDir $id) -Force -ErrorAction SilentlyContinue } } }
-function Cmd-Pending($rest) { # kit pending | kit pending add "<what>" [--id ID] [--pid PID | --keep] [--choice C]... [--task N] | kit pending
-    # done ID | kit pending answer ID <answer> [--json]
-    $use = '用法：kit pending | kit pending add "在等你什麼" [--id 名字] [--pid 程式編號 | --keep] [--choice 選項]... [--task 編號] | kit pending done <名字> | kit pending answer <名字> <你的回答> [--json]'
+$script:SignPubHere = Join-Path $UserHome '.config/herdr-app/sign/pub.txt'   # herdr-sign's public key on the Mac that signs (not pinned)
+$script:SignPubPinned = '/etc/herdr/decision-sign.pub'                       # the one root installed on the server: kit decisions verify trusts it
+function Dec-Msg([string]$id, [string]$task, [string]$q, [string]$a, [string]$at, [string]$h) { # the message herdr-sign signs (as unix/kit's dec_msg)
+    "herdr-decision-v1`n$id`n$task`n$q`n$a`n$at`n$h"
+}
+function Dec-Check([string]$msg, [string]$sig, [string]$pub) { # 0 the signature is good, 1 it is not, 2 nothing here to check it with
+    # .NET's ECDsa, not herdr-sign or openssl as unix/kit: PowerShell 5.1 adds a newline to what it pipes to a program
+    try { $p = [Convert]::FromBase64String($pub); $d = [Convert]::FromBase64String($sig) } catch { return 1 }
+    if ($p.Length -ne 65 -or $p[0] -ne 4) { return 1 }
+    $rs = New-Object byte[] 64; $i = 2                                # DER SEQUENCE { INTEGER r, INTEGER s } -> r and s, 32 bytes each
+    if ($d.Length -lt 8 -or $d[0] -ne 0x30 -or $d[1] -ne $d.Length - 2) { return 1 }
+    foreach ($k in 0, 1) {
+        if ($i + 2 -gt $d.Length -or $d[$i] -ne 2) { return 1 }
+        $n = [int]$d[$i + 1]; $s = $i + 2; $i = $s + $n
+        if ($n -lt 1 -or $i -gt $d.Length) { return 1 }
+        while ($n -gt 32 -and $d[$s] -eq 0) { $s++; $n-- }
+        if ($n -gt 32) { return 1 }
+        [Array]::Copy($d, $s, $rs, $k * 32 + 32 - $n, $n)
+    }
+    if ($i -ne $d.Length) { return 1 }
+    try {
+        $pt = New-Object System.Security.Cryptography.ECPoint; $pt.X = [byte[]]$p[1..32]; $pt.Y = [byte[]]$p[33..64]
+        $par = New-Object System.Security.Cryptography.ECParameters; $par.Curve = [System.Security.Cryptography.ECCurve+NamedCurves]::nistP256; $par.Q = $pt
+        $ec = [System.Security.Cryptography.ECDsa]::Create($par)
+    } catch { return 2 }
+    if ($ec.VerifyData($Utf8.GetBytes($msg), $rs, [System.Security.Cryptography.HashAlgorithmName]::SHA256)) { 0 } else { 1 }
+}
+function Cmd-Pending($rest) { # kit pending | kit pending add "<what>" [--id ID] [--pid PID | --keep] [--choice C]... [--task N] [--sign] | kit
+    # pending done ID | kit pending answer ID <answer> [--sig SIG [--at EPOCH] [--host HOST]] [--json]
+    $use = '用法：kit pending | kit pending add "在等你什麼" [--id 名字] [--pid 程式編號 | --keep] [--choice 選項]... [--task 編號] [--sign] | kit pending done <名字> | kit pending answer <名字> <你的回答> [--sig 簽章 [--at 時間] [--host 主機]] [--json]'
     $rest = @($rest | Where-Object { $null -ne $_ }); $sub = if ($rest.Count -gt 0) { [string]$rest[0] } else { '' }
     $rest = @(if ($rest.Count -gt 1) { $rest[1..($rest.Count - 1)] })
     if ($sub -ceq '') {
@@ -5527,6 +5555,7 @@ function Cmd-Pending($rest) { # kit pending | kit pending add "<what>" [--id ID]
             $r = Pend-Read $id; if (-not $r) { continue }; $any = $true
             Say "${id}：$($r[3])（$(Note-Ago $r[2])$(if ($r[6]) { "，$($r[6])" })$(if ($r[1]) { "，$($r[1])" })）"
             if ($r[7]) { Say "  選項：$(($r[7] -split "`n") -join '｜')" }
+            if ($r[8]) { Say '  要在 Mac 按指紋簽' }
         }
         if (-not $any) { Say '（沒有在等你的事）' }
         return
@@ -5542,22 +5571,34 @@ function Cmd-Pending($rest) { # kit pending | kit pending add "<what>" [--id ID]
     if ($sub -ceq 'answer') {
         $json = $false; foreach ($a in $rest) { if ([string]$a -ceq '--') { break }; if ([string]$a -ceq '--json') { $json = $true } }   # after --: all the answer (it may start with -)
         if ($json) { $script:JsonOut = $true }
-        $id = ''; $words = New-List
+        $id = ''; $words = New-List; $sig = ''; $at = ''; $hn = ''
         for ($i = 0; $i -lt $rest.Count; $i++) {
             $a = [string]$rest[$i]
             if ($a -ceq '--json') { continue }
+            if ($a -ceq '--sig' -or $a -ceq '--at' -or $a -ceq '--host') {
+                if ($i + 1 -ge $rest.Count) { Die-C usage $use }
+                $v = [string]$rest[++$i]; if ($a -ceq '--sig') { $sig = $v } elseif ($a -ceq '--at') { $at = $v } else { $hn = $v }; continue
+            }
             if ($a -ceq '--') { for ($j = $i + 1; $j -lt $rest.Count; $j++) { $words.Add([string]$rest[$j]) }; break }
             if (-not $id) { $id = $a } else { $words.Add($a) }
         }
         if ($id -cnotmatch '^[A-Za-z0-9_-][A-Za-z0-9._-]*\z') { Die-C usage $use }
+        if ($sig -cnotmatch '^[A-Za-z0-9+/=]{0,200}\z' -or $at -cnotmatch '^[0-9]*\z' -or $hn -cnotmatch '^([A-Za-z0-9_-][A-Za-z0-9._-]{0,63})?\z') { Die-C usage $use }
+        if (-not $sig -and ($at -or $hn)) { Die-C usage $use }
         $text = (($words.ToArray() -join ' ') -replace "[`t`r`n]", ' ').Trim(' ')
         if (-not $text) { Die-C usage $use }
         if ($Utf8.GetByteCount($text) -gt $PendMax) { Die-C too-long "回答太長（最多 $PendMax bytes）" }
         $r = Pend-Read $id; if (-not $r) { Die-C not_found "沒有 ${id} 這一項（打 kit pending 看有哪些）" }
+        if ($r[8] -and -not $sig) { Die-C need-sig '這題要在 Mac 按指紋簽（Herdr 的 Kit 面板），不能直接回答' }
         $tn = Pend-Task $id $r[2] $null                                  # asked in a task: the answer goes there too
+        if (-not $at) { $at = [string][DateTimeOffset]::UtcNow.ToUnixTimeSeconds() }; if (-not $hn) { $hn = Host-Short }
+        $tk = if ($tn) { $tn } else { '-' }
+        if ($sig -and (Test-Path -LiteralPath $SignPubHere -PathType Leaf)) {   # the Mac that signs: a wrong one is refused before anything is kept
+            if ((Dec-Check (Dec-Msg $id $tk $r[3] $text $at $hn) $sig ((ReadT $SignPubHere) -replace '[ \r\n]', '')) -eq 1) { Die-C bad-sig "簽章不對（簽的訊息要跟 kit 組的一字不差：herdr-decision-v1、${id}、${tk}、問題、回答、${at}、${hn}）" }
+        }
         if ($tn) { $tf = Join-Path $TaskDir "$tn.tsv"; if ((Test-Path -LiteralPath $tf -PathType Leaf) -and (Get-Item -LiteralPath $tf).Length -gt 0) { $ht = Here-Tab; Task-Add $tf 'answer' $text $id $ht[1] $ht[0] } }
         $log = Join-Path $KitConf 'decisions.log'
-        try { Ensure-Dir $KitConf; [IO.File]::AppendAllText($log, "$([DateTimeOffset]::UtcNow.ToUnixTimeSeconds())`t$id`t$($r[3])`t$text`t$(Host-Short)`t$($r[5])`t$($r[6])`n", $Utf8) }
+        try { Ensure-Dir $KitConf; [IO.File]::AppendAllText($log, "$at`t$id`t$($r[3])`t$text`t$hn`t$($r[5])`t$($r[6])$(if ($sig) { "`t$tk`t$sig" })`n", $Utf8) }
         catch { Die-C no-write "寫不進 $log" }
         $sent = $false
         if ($r[5] -and (Has-Command 'hc')) {
@@ -5570,10 +5611,11 @@ function Cmd-Pending($rest) { # kit pending | kit pending add "<what>" [--id ID]
         return
     }
     if ($sub -cne 'add') { Die-C usage $use }
-    $id = ''; $cpid = ''; $tk = ''; $keep = $false; $words = New-List; $ch = New-List
+    $id = ''; $cpid = ''; $tk = ''; $keep = $false; $sign = $false; $words = New-List; $ch = New-List
     for ($i = 0; $i -lt $rest.Count; $i++) {
         $a = [string]$rest[$i]
         if ($a -ceq '--keep') { $keep = $true; continue }
+        if ($a -ceq '--sign') { $sign = $true; continue }
         if ($a -ceq '--') { for ($j = $i + 1; $j -lt $rest.Count; $j++) { $words.Add([string]$rest[$j]) }; break }
         if ($a -ceq '--id' -or $a -ceq '--pid' -or $a -ceq '--task') {
             if ($i + 1 -ge $rest.Count) { Die-C usage $use }
@@ -5609,10 +5651,54 @@ function Cmd-Pending($rest) { # kit pending | kit pending add "<what>" [--id ID]
     $dir = if ($cpid) { Proc-Cwd ([int]$cpid) } else { (Get-Location).ProviderPath }
     $f = Join-Path $PendDir $id
     $up = Proc-Up $(if ($cpid) { $cpid } else { [string](Proc-Parent $PID) })
-    try { Write-Text "$f.tmp" ($(if ($cpid) { Proc-Start $cpid } else { '' }) + "`n$cpid`n$dir`n$since`n$text`n$up`n$($ht[0])`n$($ht[1])`n" + (@($ch.ToArray() | ForEach-Object { "$_`n" }) -join '')); Move-Over "$f.tmp" $f }
+    try { Write-Text "$f.tmp" ($(if ($cpid) { Proc-Start $cpid } else { '' }) + "`n$cpid`n$dir`n$since`n$text`n$up`n$($ht[0])`n$($ht[1])`n" + (@($ch.ToArray() | ForEach-Object { "$_`n" }) -join '') + $(if ($sign) { "`tsign`n" })); Move-Over "$f.tmp" $f }
     catch { Die-C no-write "寫不進 $PendDir" }
     $th = Task-Here $tk $ht[0]; if ($th) { Task-Add $th[1] 'ask' $text $id $ht[1] $ht[0] }   # the task (--task, else the tab's): an ask line
     Say "記下了：${id}（等到了跑 kit pending done ${id}）"
+}
+# ---------- kit decisions verify: the signed answers in decisions.log, checked against the pinned public key (as unix/kit) ----------
+function Cmd-Decisions($rest) { # kit decisions verify [--pub B64|@FILE] [--json] : exit 1 when one is signed wrong or not signed
+    $use = '用法：kit decisions verify [--pub <公鑰 base64|@檔案>] [--json]'
+    $rest = @($rest | Where-Object { $null -ne $_ })
+    if ($rest.Count -lt 1 -or [string]$rest[0] -cne 'verify') { Die-C usage $use }
+    $json = $false; $pub = ''; $pinned = $false
+    foreach ($a in $rest) { if ([string]$a -ceq '--json') { $json = $true; $script:JsonOut = $true } }
+    for ($i = 1; $i -lt $rest.Count; $i++) {
+        $a = [string]$rest[$i]
+        if ($a -ceq '--json') { continue }
+        if ($a -ceq '--pub' -and $i + 1 -lt $rest.Count) { $pub = [string]$rest[++$i]; continue }
+        Die-C usage $use
+    }
+    if (-not $pub) {
+        if (-not $OnWindows -and (Test-Path -LiteralPath $SignPubPinned -PathType Leaf)) { $pub = "@$SignPubPinned"; $pinned = $true }
+        elseif (Test-Path -LiteralPath $SignPubHere -PathType Leaf) { $pub = "@$SignPubHere"; Warn "用的是這台的 ${SignPubHere}：沒有釘住（agent 改得到），只能當參考；要算數用伺服器上 root 釘住的 $SignPubPinned 驗" }
+        else { Die-C no-pub "沒有公鑰：給 --pub，或在釘了公鑰的伺服器上驗（$SignPubPinned）" }
+    }
+    if ($pub.StartsWith('@')) { $f = $pub.Substring(1); try { $pub = ([IO.File]::ReadAllText($f, $Utf8)) -replace '[ \r\n]', '' } catch { Die-C not_found "讀不到 $f" } }
+    if ($pub -cnotmatch '^B[A-Za-z0-9+/=]{87}\z') { Die-C usage '公鑰的格式不對（要 herdr-sign pub 印的 base64）' }   # X9.63: 65 bytes from 04
+    $n = 0; $ok = 0; $bad = New-List; $js = New-List
+    $log = Join-Path $KitConf 'decisions.log'
+    $lines = @(if (Test-Path -LiteralPath $log -PathType Leaf) { [IO.File]::ReadAllText($log, $Utf8) -split "`n" | Where-Object { $_.Split("`t").Count -ge 8 } })
+    foreach ($l in $lines) {                                             # only the lines of signed answers have the 8th field
+        $c = @($l.Split("`t")); while ($c.Count -lt 9) { $c += '' }
+        $n++; $why = ''
+        if (-not $c[8]) { $why = 'missing' }
+        else {
+            $r = Dec-Check (Dec-Msg $c[1] $c[7] $c[2] $c[3] $c[0] $c[4]) $c[8] $pub
+            if ($r -eq 2) { Die-C no-verifier '這台不能驗（這個 PowerShell 沒有 ECDsa）' }
+            if ($r -eq 0) { $ok++ } else { $why = 'bad' }
+        }
+        if (-not $why) { continue }
+        $bad.Add("$(if ($why -ceq 'bad') { '簽章不對' } else { '沒有簽章' })：$($c[1])（$(Note-Ago $c[0])，$($c[4])）$($c[2]) → $($c[3])")
+        $js.Add('{"id": ' + (Json-S $c[1]) + ', "at": ' + (Json-Uint $c[0]) + '000, "host": ' + (Json-S $c[4]) + ', "question": ' + (Json-S $c[2]) + ', "answer": ' + (Json-S $c[3]) + ', "why": "' + $why + '"}')
+    }
+    if ($json) { Out-Json ('{"pinned": ' + $(if ($pinned) { 'true' } else { 'false' }) + ', "checked": ' + $n + ', "ok": ' + $ok + ', "bad": [' + ($js.ToArray() -join ', ') + ']}') }
+    else {
+        foreach ($b in $bad) { Say $b }
+        if ($n -eq 0) { Say '（decisions.log 裡沒有要簽的決定）' }
+        else { Say "簽過的決定 $n 筆：對 $ok 筆$(if ($ok -ne $n) { "，不對或沒簽 $($n - $ok) 筆" })" }
+    }
+    if ($ok -ne $n) { exit 1 }
 }
 # ---------- kit task: a task card the agents (and you) work on together (the same files and output as unix/kit) ----------
 # $NoteDir/tasks/<N>.tsv, only appended to: time TAB kind TAB agent TAB tab TAB text TAB extra (see unix/kit's kit task;
@@ -9700,10 +9786,14 @@ kit - 管理 AI 寫程式工具的 rule、skill、MCP 和 agent
   kit note --history [--dir 資料夾]   這個資料夾最近的進度（包括已經關掉的 agent），交接時先看
   kit note --history --agent <名字>   用這個 agent 的格子最近寫的進度（換過格子也在）
   kit note --pid <pid> [--json]     某個 agent 的進度（--json 給程式讀）；--clear 清掉自己的
-  kit pending add "要你同意：…" [--id 名字] [--choice 選項]... [--task 編號]
+  kit pending add "要你同意：…" [--id 名字] [--choice 選項]... [--task 編號] [--sign]
                                     agent 或服務在等你同意時記一筆（畫面程式會提醒你）；kit pending done <名字> 拿掉
-  kit pending answer <名字> <你的回答>  回答它：記在 decisions.log、告訴那一格的 agent、拿掉這一筆
+                                    --sign：錢、金鑰、下單這種，要你在 Mac 按指紋簽才算數
+  kit pending answer <名字> <你的回答> [--sig 簽章 --at 時間 --host 主機]
+                                    回答它：記在 decisions.log、告訴那一格的 agent、拿掉這一筆
   kit pending                       列出這個帳號在等你的事
+  kit decisions verify [--pub 公鑰] [--json]
+                                    驗 decisions.log 裡要簽的決定（在伺服器上用 root 釘住的公鑰）；有不對或沒簽的就列出來
   kit task new "一句話" [--channel 頻道] [--to agent] [--private] [--json]
                                     開一張任務卡（頻道預設是這個資料夾的 git repo 名；--to：交給那個 agent）
   kit task list [--all] [--find 字] [--json] | kit task show <編號> [--json]
@@ -9826,6 +9916,7 @@ try {
         'note' { Cmd-Note $rest }
         'describe' { Cmd-Describe $rest }
         'pending' { Cmd-Pending $rest }
+        'decisions' { Cmd-Decisions $rest }
         'task' { Cmd-Task $rest }
         'office' { Cmd-Office $rest }
         'statusline' { Cmd-Statusline }
