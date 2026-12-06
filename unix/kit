@@ -11,7 +11,7 @@ KIT_LIB=$(cd "$(dirname "$0")" && pwd)
 KIT_VERSION=$(cat "$KIT_LIB/VERSION" 2>/dev/null || cat "$KIT_LIB/../VERSION" 2>/dev/null || echo dev)
 # what programs read (kit api): MAJOR.MINOR; MAJOR +1 when something changes incompatibly, MINOR +1 when fields or
 # commands are added. kit.ps1 has the same.
-KIT_API=1.39
+KIT_API=1.40
 KIT_CONF=${AGENTKIT_CONFIG:-$HOME/.config/agentkit}
 KIT_SRC=${AGENTKIT_SOURCES:-$HOME/agentkit}
 MACHINE="$KIT_CONF/machine.yaml"
@@ -4006,8 +4006,10 @@ function af(e,   p) { p = index(e, "|"); return p && substr(e, 1, p - 1) ~ /^[0-
 function ax(e,   p) { p = index(e, "|"); return p ? substr(e, p + 1) : "" }                                                # act: --agent
 function wkd(j) { return substr(wk[j], 1, index(wk[j], ":") - 1) }   # the wait of an action: its kind, its key, its state
 function wky(j) { return substr(wk[j], index(wk[j], ":") + 1) }
-function wst(j) { return !(j in wk) ? "" : (j in wm) ? "met" : (we[j] != "" && now >= we[j] + 0) ? "over" : "wait" }
-function wj(j) { return !(j in wk) ? "null" : "{\"kind\": " q(wkd(j)) ", \"key\": " q(wky(j)) ", \"since\": " ws[j] "000, \"eta\": " (we[j] != "" ? we[j] "000" : "null") ", \"met\": " ((j in wm) ? "{\"at\": " wm[j] "000, \"result\": " q(wr[j]) ", \"note\": " qn(wn[j]) "}" : "null") "}" }
+function wdue(j,   d) { if (we[j] == "") return ""; d = we[j] + 0   # when it is overdue: its eta; running (kit event progress): the eta window again from then, if later
+    if ((j in wp) && wpr[j] == "running" && wp[j] + d - ws[j] > d) d = wp[j] + d - ws[j]; return d }
+function wst(j) { return !(j in wk) ? "" : (j in wm) ? "met" : (we[j] != "" && now >= wdue(j)) ? "over" : "wait" }
+function wj(j) { return !(j in wk) ? "null" : "{\"kind\": " q(wkd(j)) ", \"key\": " q(wky(j)) ", \"since\": " ws[j] "000, \"eta\": " (we[j] != "" ? we[j] "000" : "null") ", \"met\": " ((j in wm) ? "{\"at\": " wm[j] "000, \"result\": " q(wr[j]) ", \"note\": " qn(wn[j]) "}" : "null") ", \"progress\": " ((j in wp) ? "{\"at\": " wp[j] "000, \"result\": " q(wpr[j]) ", \"note\": " qn(wpn[j]) "}" : "null") "}" }
 function wto(i, on, ord, no,   ag, t, x, k) { ag = ax(E[i]); t = ag != "" ? "" : B[i]; if (ag == "") ag = A[i]   # whom an action wakes: "agent US tab" (tab: its own when no --agent, else the one its agent took it in, else empty)
     if (t == "" && ag != "") for (x = 1; x <= no; x++) { k = ord[x]; if ((k in on) && A[on[k]] == ag && B[on[k]] != "") { t = B[on[k]]; break } }
     return ag "\037" t }
@@ -4016,7 +4018,7 @@ function pz(w, s, x, z, y,   k) { k = "巡邏：" z "，現在卡在哪？"   # 
     print id "\037" w "\037" s "\037" x "\037" z "\037" ((k in pt) && now - pt[k] < idle ? 1 : 0) "\037" ago(s) "\037" y }
 function flush(   i, j, k, st, ti, ch, go, ve, pv, ls, last, since, hit, na, nt, ags, agt, tbs, sa, sb, sn, on, seen, ord, no, hide, o, ak, sk, nk, nc, ci, dn, dt, a2, ag, nw, W, x, ok, t, lt, a1, x1, b, bx) {   # (meetings: nm, mi, me, mg, rp, mw, G, ee, mb, mx, my global: awk takes 50 arguments at most)
     if (!n) return
-    st = "new"; hit = find == ""; split("", pt); nm = 0; split("", mi); split("", me); mb = ""; split("", wk); split("", ws); split("", we); split("", wm); split("", wr); split("", wn)
+    st = "new"; hit = find == ""; split("", pt); nm = 0; split("", mi); split("", me); mb = ""; split("", wk); split("", ws); split("", we); split("", wm); split("", wr); split("", wn); split("", wp); split("", wpr); split("", wpn)
     for (i = 1; i <= n; i++) {
         if (find != "" && index(X[i], find)) hit = 1
         if ((K[i] == "reply" || K[i] == "notice") && index(X[i], "巡邏：") == 1) pt[X[i]] = T[i] + 0; else lt = T[i] + 0   # (a patrol is not a sign of life)
@@ -4030,8 +4032,9 @@ function flush(   i, j, k, st, ti, ch, go, ve, pv, ls, last, since, hit, na, nt,
         else if (K[i] == "act") ci[++nc] = i
         else if (K[i] == "actdone") { dn[E[i] + 0] = 1; dt[E[i] + 0] = T[i] + 0 }
         else if (K[i] == "meet") mi[++nm] = i
-        else if (K[i] == "wait" && (gp = index(E[i], "|"))) { k = substr(E[i], 1, gp - 1) + 0; wk[k] = X[i]; ws[k] = T[i] + 0; we[k] = substr(E[i], gp + 1); delete wm[k] }
+        else if (K[i] == "wait" && (gp = index(E[i], "|"))) { k = substr(E[i], 1, gp - 1) + 0; wk[k] = X[i]; ws[k] = T[i] + 0; we[k] = substr(E[i], gp + 1); delete wm[k]; delete wp[k] }
         else if (K[i] == "met" && (gp = index(E[i], "|"))) { k = substr(E[i], 1, gp - 1) + 0; if ((k in wk) && !(k in wm)) { wm[k] = T[i] + 0; wr[k] = substr(E[i], gp + 1); wn[k] = X[i] } }
+        else if (K[i] == "prog" && (gp = index(E[i], "|"))) { k = substr(E[i], 1, gp - 1) + 0; if ((k in wk) && !(k in wm)) { wp[k] = T[i] + 0; wpr[k] = substr(E[i], gp + 1); wpn[k] = X[i] } }
         else if (K[i] == "meetend") { if (!((E[i] + 0) in me)) me[E[i] + 0] = i }
         else if (K[i] == "ask" && (E[i] in live) && live[E[i]] <= T[i] + 0 && !(E[i] in sk)) { sk[E[i]] = 1; ak = ak (nk++ ? ", " : "") q(E[i]); if (nk == 1) { a1 = T[i] + 0; x1 = X[i] } }
     }
@@ -4053,8 +4056,8 @@ function flush(   i, j, k, st, ti, ch, go, ve, pv, ls, last, since, hit, na, nt,
             x = wkd(j)
             if (x == "time") { if (now >= we[j] + 0) print id "\037timeup\037" j "\037" wto(i, on, ord, no) "\037" X[i] "\037" ch "\037" wky(j); continue }
             if (!index(evs, "," x ",")) print id "\037unwired\037" x
-            if (we[j] != "" && now >= we[j] + 0) { k = "巡邏：等 " wk[j] " 過了預計時間（行動 #" j "），現在卡在哪？"
-                print id "\037overdue\037" we[j] "\037" X[i] "\037等 " wk[j] " 過了預計時間（行動 #" j "）\037" ((k in pt) && pt[k] >= ws[j] ? 1 : 0) "\037" ago(we[j]) "\037" (ax(E[i]) != "" ? ax(E[i]) : B[i]) "\037" j "\037" wk[j] "\037" int((now - we[j]) / 60) } }
+            if ((t = wdue(j)) != "" && now >= t) { k = "巡邏：等 " wk[j] " 過了預計時間（行動 #" j "），現在卡在哪？"
+                print id "\037overdue\037" t "\037" X[i] "\037等 " wk[j] " 過了預計時間（行動 #" j "）\037" ((k in pt) && pt[k] >= ws[j] ? 1 : 0) "\037" ago(t) "\037" (ax(E[i]) != "" ? ax(E[i]) : B[i]) "\037" j "\037" wk[j] "\037" int((now - t) / 60) } }
         return }
     if (mode == "tabs") print ch
     for (i = 1; i <= no; i++) { k = ord[i]; if (!(k in on)) continue; j = on[k]
@@ -4088,7 +4091,7 @@ function flush(   i, j, k, st, ti, ch, go, ve, pv, ls, last, since, hit, na, nt,
         if (ve != "") print "驗證：" ve
         if (ls != "") print "下次怎麼改：" ls
         for (j = 1; j <= nc; j++) { i = ci[j]; a2 = af(E[i]); ag = ax(E[i]) != "" ? ax(E[i]) : A[i] != "" ? A[i] : B[i] != "" ? B[i] : "你"; gsub(/,/, "、#", a2)
-            print "行動 #" j "：" X[i] "（" ag (a2 != "" ? "，等 #" a2 : "") ((j in wk) ? "，等 " wk[j] ((j in wm) ? "（到了：" wr[j] "）" : "") : "") (dn[j] ? "，做完了" : "") "）" }
+            print "行動 #" j "：" X[i] "（" ag (a2 != "" ? "，等 #" a2 : "") ((j in wk) ? "，等 " wk[j] ((j in wm) ? "（到了：" wr[j] "）" : (j in wp) ? "（" (wpn[j] != "" ? wpn[j] : wpr[j]) "；" ago(wp[j]) "）" : "") : "") (dn[j] ? "，做完了" : "") "）" }
         for (j = 1; j <= nm; j++) { i = mi[j]; a2 = E[i]; gsub(/,/, "、", a2); print "會議 #" j "：" X[i] "（" a2 "；回了 " rp[j] "/" mg[j] ((j in me) ? "；已結論" : "") "）" }
         for (i = 1; i <= n; i++) if (K[i] == "reply" || K[i] == "fyi" || K[i] == "notice")
             print "  " ago(T[i]) " " (A[i] != "" ? A[i] : B[i] != "" ? B[i] : "你") (K[i] == "reply" ? "" : "（" K[i] "）") "：" X[i]
@@ -4102,7 +4105,7 @@ function flush(   i, j, k, st, ti, ch, go, ve, pv, ls, last, since, hit, na, nt,
     if (!hide) for (j = 1; j <= nm; j++) { i = mi[j]; x = split(E[i], G, ","); a2 = ""; for (t = 1; t <= x; t++) a2 = a2 (t > 1 ? ", " : "") q(G[t])
         o = o (j > 1 ? ", " : "") "{\"m\": " j ", \"topic\": " q(X[i]) ", \"with\": [" a2 "], \"open\": " ((j in me) ? "false" : "true") ", \"at\": " T[i] "000, \"replies\": " rp[j] "}" }
     o = o "]"
-    if (mode == "show") { o = o ", \"goal\": " qn(go) ", \"verify\": " qn(ve) ", \"thread\": ["; for (i = 1; i <= n; i++) o = o (i > 1 ? ", " : "") ev(i); o = o "]" }
+    if (mode == "show") { o = o ", \"goal\": " qn(go) ", \"verify\": " qn(ve) ", \"thread\": ["; x = 0; for (i = 1; i <= n; i++) if (K[i] != "prog") o = o (x++ ? ", " : "") ev(i); o = o "]" }   # (progress: on its wait only)
     print o "}"
 }
 BEGIN { FS = "\t"; find = ENVIRON["TASK_FIND"]; evk = ENVIRON["TASK_EVK"]; evkey = ENVIRON["TASK_EVKEY"]; evs = ENVIRON["TASK_EVS"]; htab = ENVIRON["TASK_TAB"]; hagent = ENVIRON["TASK_AGENT"]; hhave = ENVIRON["TASK_HAVE"]; n = split(ENVIRON["TASK_PEND"], L, "\n"); for (i = 1; i <= n; i++) if (split(L[i], P, "\t") == 2) live[P[1]] = P[2] + 0; n = 0 }
@@ -4230,24 +4233,25 @@ task_meet_send() { # task_meet_send TOPIC AGENTS : a meeting's question (AGENTS:
 }
 wait_key() { # wait_key KIND KEY : WKEY, the key as kept (a sha in lowercase; time: unix seconds, HH:MM the next one today or
     # tomorrow), else usage (what a sender or an agent hands kit: checked here, not trusted)
-    local re1='^[0-9]{9,11}$' re2='^([01][0-9]|2[0-3]):([0-5][0-9])$' n h m sec bad="不對的鍵：$1:$2（ci、review：7 到 40 位的 sha；pr：號碼；ask：kit pending 的名字；time：Unix 秒或 HH:MM）"
+    local re1='^[0-9]{9,11}$' re2='^([01][0-9]|2[0-3]):([0-5][0-9])$' n h m sec bad="不對的鍵：$1:$2（ci、review：7 到 40 位的 sha；pr：號碼；ask：kit pending 的名字；on：小寫英文字母、數字、-，最多 40 個字；time：Unix 秒或 HH:MM）"
     WKEY=$2
     case $1 in
         ci|review) case $2 in ""|*[!0-9a-fA-F]*) die_c usage "$bad";; esac; [ ${#2} -ge 7 ] && [ ${#2} -le 40 ] || die_c usage "$bad"
             WKEY=$(printf '%s' "$2" | tr 'A-F' 'a-f');;
         pr) case $2 in ""|0*|*[!0-9]*) die_c usage "$bad";; esac; [ ${#2} -le 9 ] || die_c usage "$bad";;
         ask) case $2 in ""|.*|*[!A-Za-z0-9._-]*) die_c usage "$bad";; esac; [ ${#2} -le 64 ] || die_c usage "$bad";;
+        on) case $2 in ""|*[!a-z0-9-]*) die_c usage "$bad";; esac; [ ${#2} -le 40 ] || die_c usage "$bad";;   # anything else, by its name (the whole name)
         time) if [[ $2 =~ $re1 ]]; then WKEY=$((10#$2))
             elif [[ $2 =~ $re2 ]]; then                                  # shortcut: the day DST changes it is an hour off
                 set -- $(date '+%s %H %M %S'); n=$1; h=$((10#$2)); m=$((10#$3)); sec=$((10#$4))
                 WKEY=$(( n - h * 3600 - m * 60 - sec + 10#${BASH_REMATCH[1]} * 3600 + 10#${BASH_REMATCH[2]} * 60 ))
                 [ "$WKEY" -gt "$n" ] || WKEY=$((WKEY + 86400))
             else die_c usage "$bad"; fi;;
-        *) die_c usage "等的種類只能是 ci、pr、review、ask、time：$1";;
+        *) die_c usage "等的種類只能是 ci、pr、review、ask、on、time：$1";;
     esac
 }
 wait_spec() { # wait_spec KIND:KEY [ETA] : WKIND WKEY WETA (minutes; empty: none, ask's default), else usage
-    case $1 in *:*) ;; *) die_c usage "--wait 要寫成 種類:鍵（ci:<sha>、pr:<號碼>、review:<sha>、ask:<名字>、time:<Unix 秒或 HH:MM>）：$1";; esac
+    case $1 in *:*) ;; *) die_c usage "--wait 要寫成 種類:鍵（ci:<sha>、pr:<號碼>、review:<sha>、ask:<名字>、on:<名字>、time:<Unix 秒或 HH:MM>）：$1";; esac
     WKIND=${1%%:*}; wait_key "$WKIND" "${1#*:}"
     case ${2-} in
         "") case $WKIND in ci) WETA=40;; pr) WETA=60;; review) WETA=180;; *) WETA="";; esac;;
@@ -4494,9 +4498,9 @@ event_card() { # event_card KIND KEY TASK NOTE : the card an event no action wai
     done
     return 1
 }
-cmd_event() { # kit event ci|pr|review|ask <key> <result> [--note "…"] [--task N] [--channel C] [--json] (README: kit event)
-    local use="用法：kit event ci|pr|review|ask <鍵> <結果> [--note \"說明\"] [--task 編號] [--channel 頻道] [--json]"
-    local json="" a np=0 kd="" ky="" rs="" note="" tk="" ec="" tt="" nx="" po=null out js="" id j ag t x ch dk w n
+cmd_event() { # kit event ci|pr|review|ask|on <key> <result> [--note "…"] [--task N] [--channel C] [--json] (README: kit event)
+    local use="用法：kit event ci|pr|review|ask|on <鍵> <結果> [--note \"說明\"] [--task 編號] [--channel 頻道] [--json]"
+    local json="" a np=0 kd="" ky="" rs="" note="" tk="" ec="" tt="" nx="" po=null out js="" id j ag t x ch dk w n pg=""
     for a in "$@"; do [ "$a" = --json ] && { json=1; json_mode; break; }; done
     for a in "$@"; do                                              # (checked here: "$@" kept for the cards' machine)
         case $nx in note) note=$a; nx=; continue;; task) tk=$a; nx=; continue;; channel) ec=$a; nx=; continue;; esac
@@ -4508,7 +4512,7 @@ cmd_event() { # kit event ci|pr|review|ask <key> <result> [--note "…"] [--task
         esac
     done
     [ -z "$nx" ] && [ $np = 3 ] || die_c usage "$use"
-    case $kd in ci|pr|review|ask) ;; *) die_c usage "事件的種類只能是 ci、pr、review、ask：$kd";; esac
+    case $kd in ci|pr|review|ask|on) ;; *) die_c usage "事件的種類只能是 ci、pr、review、ask、on：$kd";; esac
     wait_key "$kd" "$ky"
     case $rs in [a-z]*) case $rs in *[!a-z0-9_-]*) rs=;; esac;; *) rs=;; esac
     [ -n "$rs" ] && [ ${#rs} -le 20 ] || die_c usage "結果只能有小寫英文字母、數字、_、-，最多 20 個字（例如 ok、fail、merged、answered）"
@@ -4523,6 +4527,7 @@ cmd_event() { # kit event ci|pr|review|ask <key> <result> [--note "…"] [--task
         return 0
     fi
     tk=${tk:-$tt}
+    case $kd:$rs in ci:queued|ci:running|ci:merged) pg=1;; esac     # CI's progress (queued, running, merged into another run): not the end
     here_tab
     mkdir -p "$TASK_DIR" 2>/dev/null; [ -w "$TASK_DIR" ] || die_c no-write "寫不進 $TASK_DIR"
     printf '%s\t%s\t%s\t%s\t%s\t%s\t%s\n' "$(date +%s)" "$kd" "$WKEY" "$rs" "$note" "$H_AGENT" "$H_TAB" >> "$TASK_DIR/events.tsv" || die_c no-write "寫不進 $TASK_DIR/events.tsv"
@@ -4534,6 +4539,12 @@ cmd_event() { # kit event ci|pr|review|ask <key> <result> [--note "…"] [--task
     while IFS=$US read -r id j ag t x ch; do
         [ -n "$id" ] || continue
         TN=$id; TF="$TASK_DIR/$id.tsv"
+        if [ -n "$pg" ]; then                                      # progress: kept on the wait (a prog line), no thread line, no one woken
+            task_add prog "$note" "$j|$rs"
+            js="$js${js:+, }{\"id\": $id, \"k\": $j, \"agent\": $(json_or_null "$ag"), \"tab\": $(json_or_null "$t"), \"sent\": false}"
+            [ -n "$json" ] || say "  任務 #${TN} 行動 #${j}（${ag:-${t:-你}}）：${x}（記下進度）"
+            continue
+        fi
         task_add met "$note" "$j|$rs"
         task_wake1 "$ag" "$t" "事件：$kd $dk $w → 叫醒 ${ag:-${t:-你}}（行動 ${j}）" "[#${ch:+$ch #}$TN] 等的事到了：$kd $dk ${w}${note:+（${note}）} → 行動 #${j}：${x}"
         js="$js${js:+, }{\"id\": $id, \"k\": $j, \"agent\": $(json_or_null "$ag"), \"tab\": $(json_or_null "$WT"), \"sent\": $WOK}"
@@ -4541,7 +4552,8 @@ cmd_event() { # kit event ci|pr|review|ask <key> <result> [--note "…"] [--task
     done <<EOF2
 $out
 EOF2
-    if [ -z "$js" ]; then                                          # none waited: said where it belongs, not only kept
+    if [ -z "$js" ] && [ -n "$pg" ]; then [ -n "$json" ] || say "  沒有行動在等：只記下來"   # (progress: no card, no channel)
+    elif [ -z "$js" ]; then                                        # none waited: said where it belongs, not only kept
         x="事件：$kd $dk $w"; if [ -n "$note" ]; then x="${x}（${note}）"; else x="$x "; fi; x="${x}— 沒有行動在等"
         [ -z "$tk" ] || [ -s "$TASK_DIR/$((10#$tk)).tsv" ] || warn "沒有任務 #$((10#$tk))，改找別的"
         if id=$(event_card "$kd" "$WKEY" "$tk" "$note"); then
@@ -4614,6 +4626,7 @@ cmd_office() { # kit office say "一句話" [--channel C] [--json] | kit office 
                 if [ -n "$t" ]; then say "交給主管 ${OB}（${t}）$( [ $ok = true ] && echo '，送到了' || echo '，沒送到')"; else say "還沒有主管格（office.conf 的 boss=）"; fi
             fi;;
         patrol)
+            [ -z "$json" ] || QUIET=1                                     # --json: only the JSON, not what the wakes and nudges say (warnings still on stderr)
             out=$(TASK_IDLE=$((idle * 60)) TASK_EVS=",$(event_kinds)" task_list patrol)
             uw=$(printf '%s\n' "$out" | awk -F"$US" '$2 == "unwired" && !s[$3]++ { print $3 }' | LC_ALL=C sort)
             printf '%s\n' "$out" | awk -F"$US" '$2 == "timeup"' | while IFS=$US read -r id why j ag t x ch k; do   # a time waited for came: met, woken
@@ -8524,7 +8537,7 @@ kit - 管理 AI 寫程式工具的 rule、skill、MCP 和 agent
   kit task act <編號> "行動" [--agent agent] [--after 行動編號]... [--wait 種類:鍵 [--eta 分鐘]] [--json]
                                     記一個行動（--after：等那個行動做完；--wait：等一個事件，到了叫醒）；印出行動編號
   kit task act <編號> <行動編號> --wait 種類:鍵 [--eta 分鐘] [--json]
-                                    這個行動在等什麼：ci:<sha>、pr:<號碼>、review:<sha>、ask:<名字>、time:<Unix 秒或 HH:MM>
+                                    這個行動在等什麼：ci:<sha>、pr:<號碼>、review:<sha>、ask:<名字>、on:<名字>、time:<Unix 秒或 HH:MM>
   kit task act <編號> <行動編號> done [--json]
                                     行動做完了：等它的行動（沒有別的要等了）會被叫醒
   kit task meet <編號> --with agent,agent... "題目" [--json]
@@ -8532,8 +8545,9 @@ kit - 管理 AI 寫程式工具的 rule、skill、MCP 和 agent
   kit task meet <編號> --close "結論" [--json]
                                     最近一個開著的會議做結論
   kit task stopcheck [--json]       這一格接的任務上還有什麼要做（輪到它的行動、等它回的會議；在等事件還沒到的不算）
-  kit event ci|pr|review|ask <鍵> <結果> [--note "說明"] [--task 編號] [--channel 頻道] [--json]
-                                    事件進來（CI、PR、審查、回答）：記下，等它的行動標成到了、叫醒那一格；沒人等：記在相關的任務或頻道
+  kit event ci|pr|review|ask|on <鍵> <結果> [--note "說明"] [--task 編號] [--channel 頻道] [--json]
+                                    事件進來（CI、PR、審查、回答、on:<名字> 別的事）：記下，等它的行動標成到了、叫醒那一格；沒人等：記在相關的任務或頻道
+                                    ci 的 queued、running、merged 是進度：只記在等它的行動上，不叫醒
   kit office say "一句話" [--channel 頻道] [--json]
                                     丟一句話給主管：開一張任務卡，送給主管的格子（office.conf 的 boss=，預設 boss）
   kit office patrol [--nudge] [--idle 分鐘] [--json]

@@ -152,7 +152,7 @@ Kit task stopcheck; $o3 = $out; Remove-Item env:HC_TERMINAL_ID
 $wl = @((ReadT "$TD/$e.tsv").Split("`n") | Where-Object { $_.Split("`t").Count -ge 6 -and $_.Split("`t")[1] -ceq 'wait' } | ForEach-Object { $c = $_.Split("`t"); $x = $c[5].Split('|'); "$($c[4]) $($x[0]):" + $(if ($x[1]) { [long]$x[1] - [long]$c[0] } else { 'none' }) })
 Check 'task act --wait: a wait line (a sha in lowercase; eta: ci 40 minutes, --eta, ask none); K --wait on one there; stopcheck: a wait still to come does not block, 等 without --wait: told' { $j1.k -eq 1 -and $o2 -ceq "任務 #$e 的行動 #2 等 pr:5550，預計 5 分鐘內" -and ($wl -join ',') -ceq 'ci:34f3ac7deadbeef 1:2400,pr:5550 2:300,ask:q9 3:none,review:abcdef1234567 5:1800' -and $o3 -ceq "任務 #$e 還有：行動 #4 等 qa 看完（要等什麼就用 kit task act $e 4 --wait 種類:鍵 記下來，到了會叫醒你）" }
 KitJ task show $e --json; $j = J; $w = $j.acts[0].wait
-Check 'task show --json: an act''s wait: kind, key, since, eta, met; none: null' { (Keys $j.acts[0]) -ceq 'k,text,agent,after,done,at,wait' -and (Keys $w) -ceq 'kind,key,since,eta,met' -and $w.kind -ceq 'ci' -and $w.key -ceq '34f3ac7deadbeef' -and ($w.eta - $w.since) -eq 2400000 -and $null -eq $w.met -and $null -eq $j.acts[2].wait.eta -and $null -eq $j.acts[3].wait }
+Check 'task show --json: an act''s wait: kind, key, since, eta, met, progress; none: null' { (Keys $j.acts[0]) -ceq 'k,text,agent,after,done,at,wait' -and (Keys $w) -ceq 'kind,key,since,eta,met,progress' -and $null -eq $w.progress -and $w.kind -ceq 'ci' -and $w.key -ceq '34f3ac7deadbeef' -and ($w.eta - $w.since) -eq 2400000 -and $null -eq $w.met -and $null -eq $j.acts[2].wait.eta -and $null -eq $j.acts[3].wait }
 # patrol: overdue, a time come, unwired (ask: kit pending answer above sent one)
 $x = [long](@(Get-ChildItem -LiteralPath $TD -File | Where-Object { $_.Name -cmatch '^[0-9]+\.tsv\z' } | ForEach-Object { [long]$_.BaseName } | Sort-Object)[-1]) + 1
 $p = [DateTimeOffset]::UtcNow.ToUnixTimeSeconds() - 3600; $q = $p + 600
@@ -195,7 +195,28 @@ KitJ event pr 79 closed --channel web --json; $j5 = J; $c5 = @(Get-ChildItem -Li
 KitJ event pr 80 ok --json; $j7 = J
 $el = @((ReadT "$TD/$e.tsv").TrimEnd("`n").Split("`n")); $gl = ReadT "$TD/$g.tsv"; $cl = ReadT "$TD/$c5.tsv"
 Check 'event none waiting: posted on the card it is about (a card that once waited, --task, Task: N in the note, the commit''s trailer), else --channel, else null' { @($j1.matched).Count -eq 0 -and $j1.posted -ceq "card:$e" -and $el.Count -eq $n0 + 1 -and $el[-1].Split("`t")[4] -ceq '事件：ci 34f3ac7 紅（又紅了）— 沒有行動在等' -and $j2.posted -ceq "card:$g" -and $o3 -ceq "記下事件：pr 78 merged`n  沒有行動在等：記在任務 #$g" -and $j4.posted -ceq "card:$g" -and ([regex]::Matches($gl, "`tnotice`t")).Count -eq 3 -and $gl.Contains("`tnotice`t`t`t事件：pr 77 綠 — 沒有行動在等`t`n") -and $j5.posted -ceq 'channel:web' -and $cl.Contains("`treply`t`t`t事件：pr 79 closed — 沒有行動在等`t`n") -and $null -eq $j7.posted }
+# ci progress (queued, running, merged): kept on the wait, not met, no one woken; on:<name> (kit 0.31.2, kit api 1.40)
+KitJ task new '進度' --channel my-repo --json; $h = (J).id
+$env:HC_TERMINAL_ID = 't6'; Kit task take $h; Kit task act $h 'CI 綠了就合併' --wait ci:7777AAA0; Kit task act $h '升級完就驗' --wait on:core-upgrade; Remove-Item env:HC_TERMINAL_ID
+$n0 = @((ReadT "$TD/$h.tsv").TrimEnd("`n").Split("`n")).Count; Set-Content -LiteralPath (Join-Path $FH 'log') -Value $null
+$env:PATH = $withHc; KitJ event ci 7777aaa0ff queued --note '排第 2，約 03:40' --json; $j1 = J; Kit event ci 7777aaa running --note '跑到 task 段'; $o2 = $out; $env:PATH = $noHc
+KitJ event ci 8888bbb merged --note "Task: $h" --json; $j3 = J; Kit event ci 8888bbb queued; $o4 = $out
+KitJ task show $h --json; $j = J; Kit task show $h; $o5 = $out; $hl = @((ReadT "$TD/$h.tsv").TrimEnd("`n").Split("`n"))
+Check 'event ci queued|running|merged: progress on the wait (a prog line; not met, no notice, no one woken), the newest in show, not in the thread; none waiting: posted null' { @($j1.matched).Count -eq 1 -and $j1.matched[0].id -eq $h -and $j1.matched[0].k -eq 1 -and $j1.matched[0].tab -ceq 't6' -and $j1.matched[0].sent -eq $false -and $null -eq $j1.posted -and $o2 -ceq "記下事件：ci 7777aaa running`n  任務 #$h 行動 #1（ci6）：CI 綠了就合併（記下進度）" -and @(Log).Count -eq 0 -and $hl.Count -eq $n0 + 2 -and $hl[-1].Split("`t")[1] -ceq 'prog' -and $hl[-1].Split("`t")[5] -ceq '1|running' -and @($j3.matched).Count -eq 0 -and $null -eq $j3.posted -and $o4 -ceq "記下事件：ci 8888bbb queued`n  沒有行動在等：只記下來" -and $null -eq $j.acts[0].wait.met -and (Keys $j.acts[0].wait.progress) -ceq 'at,result,note' -and $j.acts[0].wait.progress.result -ceq 'running' -and $j.acts[0].wait.progress.note -ceq '跑到 task 段' -and $null -eq $j.acts[1].wait.progress -and @($j.thread | Where-Object { $_.kind -ceq 'prog' }).Count -eq 0 -and $o5.Contains("行動 #1：CI 綠了就合併（ci6，等 ci:7777aaa0（跑到 task 段；剛剛））") }
+$x = [long](@(Get-ChildItem -LiteralPath $TD -File | Where-Object { $_.Name -cmatch '^[0-9]+\.tsv\z' } | ForEach-Object { [long]$_.BaseName } | Sort-Object)[-1]) + 1
+$p = [DateTimeOffset]::UtcNow.ToUnixTimeSeconds() - 3600; $q = $p + 600; $r = $p + 3540
+W "$TD/$x.tsv" "$p`tnew`t`t`t進度逾時`tweb`n$p`ttake`tci6`tt6`t`t`n$p`tact`tci6`tt6`t等 CI 一`t|`n$p`twait`tci6`tt6`tci:abcdef0`t1|$q`n$p`tact`tci6`tt6`t等 CI 二`t|`n$p`twait`tci6`tt6`tci:abcdef9`t2|$q`n$r`tprog`t`t`t`t1|running`n$r`tprog`t`t`t`t2|queued`n"
+KitJ office patrol --json; $od = @((J).stuck | Where-Object { $_.why -ceq 'overdue' -and $_.id -eq $x })
+Check 'patrol: running starts the eta window again (not overdue yet); queued does not move it' { $od.Count -eq 1 -and $od[0].k -eq 2 -and $od[0].since -eq ($q * 1000) -and $od[0].over -eq 50 }
+$env:HC_TERMINAL_ID = 't6'; Kit task act $h '部署完再測' --wait on:deploy-web --eta 5; $o1 = $out; Remove-Item env:HC_TERMINAL_ID
+$wl = @((ReadT "$TD/$h.tsv").Split("`n") | Where-Object { $_.Split("`t").Count -ge 6 -and $_.Split("`t")[1] -ceq 'wait' } | Select-Object -Last 2 | ForEach-Object { $c = $_.Split("`t"); $y = $c[5].Split('|'); "$($c[4]) $($y[0]):" + $(if ($y[1]) { [long]$y[1] - [long]$c[0] } else { 'none' }) })
+Set-Content -LiteralPath (Join-Path $FH 'log') -Value $null
+$env:PATH = $withHc; KitJ event on core-upgrade done --note '升好了' --json; $j2 = J; $env:PATH = $noHc
+KitJ event on core done --json; $j3 = J; KitJ event on deploy done --json; $j4 = J
+$n0 = (ReadT "$TD/$h.tsv").Length; $n1 = (ReadT "$TD/events.tsv").Length; $bad = 0
+foreach ($a in @(@('event', 'on', 'Core', 'done'), @('event', 'on', 'a_b', 'done'), @('event', 'on', ('0' * 41), 'done'), @('task', 'act', "$h", 'x', '--wait', 'on:'), @('task', 'act', "$h", 'x', '--wait', 'on:a.b'))) { Kit @a; if ($rc -ne 0) { $bad++ } }
+Check '--wait on:<name>: no eta by default; kit event on <name>: the whole name meets it (met, woken), a part does not; bad names refused' { $o1 -ceq "任務 #$h 記下行動 #3：部署完再測（等 on:deploy-web，預計 5 分鐘內）" -and ($wl -join ',') -ceq 'on:core-upgrade 2:none,on:deploy-web 3:300' -and @($j2.matched).Count -eq 1 -and $j2.matched[0].k -eq 2 -and $j2.matched[0].sent -eq $true -and (@(Log) -join "`n").Contains("t6 [#my-repo #$h] 等的事到了：on core-upgrade done（升好了） → 行動 #2：升級完就驗") -and @($j3.matched).Count -eq 0 -and $null -eq $j3.posted -and @($j4.matched).Count -eq 0 -and $bad -eq 5 -and (ReadT "$TD/$h.tsv").Length -eq $n0 -and (ReadT "$TD/events.tsv").Length -eq $n1 }
 Kit help
-Check 'help: kit event, task act --wait' { $out -match '(?m)^  kit event ci\|pr\|review\|ask ' -and $out -match '(?m)^  kit task act <編號> <行動編號> --wait ' }
+Check 'help: kit event, task act --wait' { $out -match '(?m)^  kit event ci\|pr\|review\|ask\|on ' -and $out -match '(?m)^  kit task act <編號> <行動編號> --wait ' }
 Pop-Location
 } finally { Done }

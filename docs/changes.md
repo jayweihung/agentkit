@@ -4,6 +4,14 @@
 更新：`kit self-update`，再 `kit sync`；終端機程式整個關掉重開。
 **每台跑 agent 的電腦或主機都要更新**（例如連到的 Linux），不然那台的 agent 用不到新功能。
 
+## 0.31.2（2026-12-07）
+
+更新後要做：每台 `kit self-update`。畫面程式要讀 `progress` 先確認 `kit api` 至少 1.40。
+
+- 新：`kit event ci <sha> queued|running|merged --note "排第 2，約 03:40"`：CI 的進度。對上的等不算到了、不叫醒、不寫討論串，只記最新的進度；`kit task show` 在等的後面寫「等 ci:34be41c（排第 2，約 03:40；3 分鐘前）」，`--json` 的 `wait` 多了 `progress`。對不到等的進度只記在 `events.tsv`。收到 `running` 時從那時起重算一次 eta 的長度，排隊久的不會被當成過了預計時間。
+- 新：`--wait on:<名字>`、`kit event on <名字> <結果>`：沒有專門種類的事（例如 `on:home-core-upgrade`），名字完全一樣才對上，預設不限時間（可給 `--eta`）。
+- 修：`kit office patrol --nudge --json` 有提醒時，stdout 和 stderr 合起來讀會多出「記在任務 #N 了」這種話；`--json` 現在只印 JSON。
+
 ## 0.31.1（2026-12-07）
 
 更新後要做：每台 `kit self-update`。畫面程式要讀 `posted` 先確認 `kit api` 至少 1.39。
