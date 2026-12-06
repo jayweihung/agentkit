@@ -69,7 +69,7 @@ if (-not $OnWindows) {
 }
 $env:AGENTKIT_CONFIG = Join-Path $T 'noconf'
 KitJ status --json
-Check 'status --json before kit init: exit 0, sources [], approvals null, nothing pending' { $rc -eq 0 -and $out.EndsWith("`n  `"approvals`": null,`n  `"pending`": [],`n  `"sources`": []`n}") -and -not (Test-Path (Join-Path $T 'noconf')) }
+Check 'status --json before kit init: exit 0, sources [], approvals null, nothing pending' { $rc -eq 0 -and $out.EndsWith("`n  `"approvals`": null,`n  `"pending`": [],`n  `"tasks`": [],`n  `"sources`": []`n}") -and -not (Test-Path (Join-Path $T 'noconf')) }
 $AC = Join-Path $T 'apconf'; W "$AC/machine.yaml" ((ReadT "$H/.config/agentkit/machine.yaml") + "approvals: https://gitea.example/acme/approvals.git`nsigners: $T/allowed_signers`n")
 $env:AGENTKIT_CONFIG = $AC
 Kit status --json
