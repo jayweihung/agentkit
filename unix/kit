@@ -11,7 +11,7 @@ KIT_LIB=$(cd "$(dirname "$0")" && pwd)
 KIT_VERSION=$(cat "$KIT_LIB/VERSION" 2>/dev/null || cat "$KIT_LIB/../VERSION" 2>/dev/null || echo dev)
 # what programs read (kit api): MAJOR.MINOR; MAJOR +1 when something changes incompatibly, MINOR +1 when fields or
 # commands are added. kit.ps1 has the same.
-KIT_API=1.36
+KIT_API=1.37
 KIT_CONF=${AGENTKIT_CONFIG:-$HOME/.config/agentkit}
 KIT_SRC=${AGENTKIT_SOURCES:-$HOME/agentkit}
 MACHINE="$KIT_CONF/machine.yaml"
@@ -3986,7 +3986,7 @@ TASK_STATUS_MAX=30     # kit status --json: the newest not-done tasks
 # extra"; extra, why meet: "M|the agents not replied", why act: its --agent, else the tab that wrote it), left (kit task stopcheck: for the tab ENVIRON TASK_TAB, its agent
 # TASK_AGENT, the task its tab.tsv has TASK_HAVE; a task it took or has: "id US act US k US text" of each action of its
 # own (its agent's or its tab's by --agent, or recorded by the tab with no --agent) not done whose after are all done, "id US meet US m US topic"
-# of each open meeting its agent has not replied to). all: done ones too; find (ENVIRON TASK_FIND): a line's text has it; the items that still wait
+# of each open meeting its agent has not replied to), chan (kit channel list: "channel TAB state", done ones too). all: done ones too; find (ENVIRON TASK_FIND): a line's text has it; the items that still wait
 # (ENVIRON TASK_PEND: "id TAB since" lines).
 TASK_AWK='
 function q(s,   i) { gsub(/\\/, "\\\\", s); gsub(/"/, "\\\"", s); while ((i = index(s, "\037"))) s = substr(s, 1, i - 1) "\\n" substr(s, i + 1)
@@ -4018,6 +4018,7 @@ function flush(   i, j, k, st, ti, ch, go, ve, pv, ls, last, since, hit, na, nt,
         else if (K[i] == "ask" && (E[i] in live) && live[E[i]] <= T[i] + 0 && !(E[i] in sk)) { sk[E[i]] = 1; ak = ak (nk++ ? ", " : "") q(E[i]); if (nk == 1) { a1 = T[i] + 0; x1 = X[i] } }
     }
     if (since == "" || !hit || (mode ~ /^(json|line|status|patrol|left)$/ && !all && st == "done") || (max && ++cnt > max)) return
+    if (mode == "chan") { print ch "\t" st; return }   # kit channel list: "channel TAB state" of every task, done ones too
     for (j = 1; j <= nm; j++) { i = mi[j]; ee = (j in me) ? me[j] : n + 1; mg[j] = split(E[i], G, ","); rp[j] = 0; mw[j] = ""   # meetings: who replied (a reply line of theirs before its end; not a patrol)
         for (x = 1; x <= mg[j]; x++) { ok = 0; for (t = i + 1; t < ee; t++) if (K[t] == "reply" && A[t] == G[x] && index(X[t], "巡邏：") != 1) { ok = 1; break }
             if (ok) rp[j]++; else mw[j] = mw[j] (mw[j] != "" ? "," : "") G[x] } }
@@ -4131,25 +4132,32 @@ far_tab() { # far_tab NAME : 0 when NAME is <machine>/<tab>, a tab on another ma
     [ ${#1} -le 128 ]
 }
 task_who() { valid_name "$1" || far_tab "$1"; }   # task_who NAME : an agent's name, or a tab on another machine (--to, --agent)
-task_chan() { # task_chan : this folder's git repo's name, as a channel name (none: empty)
+task_repo() { # task_repo : this folder's git repo's name, as a channel name (none: 1)
     local c; c=$(git rev-parse --show-toplevel 2>/dev/null) && basename "$c" | tr 'A-Z' 'a-z' | tr -cs 'a-z0-9\n-' '-' | sed 's/^-*//; s/-*$//'
+}
+task_chan() { # task_chan : this folder's channel: the first (by name) whose repos= has its git repo (KIT_REPO: that repo, from
+    # task_far on another machine), else the repo's name (none: 1)
+    local r c
+    r=${KIT_REPO:-}; valid_name "$r" || r=$(task_repo) || return 1
+    c=$(chan_conf | awk -F'\t' -v r="$r" 'index("," $2 ",", "," r ",") { print $1; exit }')
+    printf '%s\n' "${c:-$r}"
 }
 office_get() { awk -v k="$1=" '{ sub(/\r$/, "") } index($0, k) == 1 { print substr($0, length(k) + 1); exit }' "$KIT_CONF/office.conf" 2>/dev/null; }   # office_get KEY : office.conf's KEY= value
 # The cards live on one machine (the supervisor's). On another one, office.conf says where: tasks=<that machine, as hc here
 # names it> and machine=<this machine, as hc there names it>; kit task there runs it over hc exec (task_far).
-task_far() { # task_far ARGS... : kit ARGS (task ..., office say ...) on office.conf's tasks= machine, as this tab (KIT_TAB <machine=>/<tab>, KIT_AGENT, KIT_TAB_TASK
-    # its tab.tsv's task; KIT_TASKS_HERE: not forwarded again); TFO what it printed, what it said on stderr passed on. Its own
+task_far() { # task_far ARGS... : kit ARGS (task ..., office say ..., channel ...) on office.conf's tasks= machine, as this tab (KIT_TAB <machine=>/<tab>, KIT_AGENT, KIT_TAB_TASK
+    # its tab.tsv's task; KIT_REPO this folder's git repo, its channel worked out there; KIT_TASKS_HERE: not forwarded again); TFO what it printed, what it said on stderr passed on. Its own
     # error: its output, exit 1; hc could not run it there: unreachable (nothing written, here either)
-    local m me tk e r x
+    local m me tk e r x rp
     m=$(office_get tasks); me=$(office_get machine)
     case $m in [.-]*|*[!A-Za-z0-9._-]*) die_c usage "office.conf 的 tasks= 只能是 hc 的機器名稱：$m";; esac
     [ -n "$me" ] || die_c usage "office.conf 有 tasks=${m}，還要寫 machine=<${m} 的 hc 叫這台什麼>"
     case $me in [.-]*|*[!A-Za-z0-9._-]*) die_c usage "office.conf 的 machine= 只能是 hc 的機器名稱：$me";; esac
     command -v hc >/dev/null 2>&1 || die_c unreachable "任務卡在 ${m}，這台沒有 hc：沒寫到"
-    here_tab; tk=""; [ -z "$H_TAB" ] || tk=$(tab_get "$(tab_dir "$H_TAB")" task)
+    here_tab; tk=""; [ -z "$H_TAB" ] || tk=$(tab_get "$(tab_dir "$H_TAB")" task); rp=$(task_repo) || rp=""
     e=$(mktemp "${TMPDIR:-/tmp}/kit-far.XXXXXX") || die_c no-write "寫不進暫存檔"
     TFO=$(hc exec --on "$m" --timeout 60 --env KIT_TASKS_HERE=1 ${H_TAB:+--env "KIT_TAB=$me/$H_TAB"} ${H_AGENT:+--env "KIT_AGENT=$H_AGENT"} \
-        ${tk:+--env "KIT_TAB_TASK=$tk"} -- kit "$@" </dev/null 2>"$e"); r=$?
+        ${tk:+--env "KIT_TAB_TASK=$tk"} ${rp:+--env "KIT_REPO=$rp"} -- kit "$@" </dev/null 2>"$e"); r=$?
     if [ $r = 0 ] || { [ $r = 1 ] && grep -q '^kit: ' "$e"; }; then              # it ran there (kit's own error: kit: ...)
         cat "$e" >&2; rm -f "$e"; [ $r = 0 ] && return 0
         [ -z "$TFO" ] || if [ -n "$JSON_OUT" ]; then printf '%s\n' "$TFO" >&3; else printf '%s\n' "$TFO"; fi
@@ -4221,8 +4229,7 @@ cmd_task() { # kit task new|list|show|say|set|take|done|act|meet|stopcheck ... (
     done
     [ -n "${KIT_TASKS_HERE:-}" ] || [ -z "$(office_get tasks)" ] || far=1   # the cards are on another machine: kit task there
     if [ -n "$far" ] && [ "$sub" != stopcheck ]; then
-        if [ "$sub" = new ] && [ -z "$ch" ] && ch=$(task_chan) && [ -n "$ch" ]; then task_far task new --channel "$ch" ${args[@]+"${args[@]}"}   # this folder's channel
-        else task_far task "$sub" ${args[@]+"${args[@]}"}; fi
+        task_far task "$sub" ${args[@]+"${args[@]}"}                   # (new: this folder's channel worked out there, KIT_REPO)
         [ -z "$TFO" ] || if [ -n "$json" ]; then printf '%s\n' "$TFO" >&3; else printf '%s\n' "$TFO"; fi
         case $sub in take|done) [ -n "$H_TAB" ] && [ -n "$p1" ] || return 0   # this tab's tab.tsv here: its task (kit note, stopcheck)
             k=$((10#$p1)); if [ $sub = take ] && [ -z "$off" ]; then task_take_tab "$H_TAB" "$k"
@@ -4409,8 +4416,7 @@ cmd_office() { # kit office say "一句話" [--channel C] [--json] | kit office 
     [ $# -eq 0 ] || shift
     for a in "$@"; do [ "$a" = -- ] && break; [ "$a" = --json ] && { json=1; json_mode; break; }; done
     if [ "$sub" = say ] && [ -z "${KIT_TASKS_HERE:-}" ] && [ -n "$(office_get tasks)" ]; then   # the cards (and the supervisor) are on another machine
-        a=""; case " $* " in *" --channel "*) ;; *) a=$(task_chan) || a="";; esac
-        if [ -n "$a" ]; then task_far office say --channel "$a" "$@"; else task_far office say "$@"; fi
+        task_far office say "$@"                                          # (this folder's channel worked out there, KIT_REPO)
         [ -z "$TFO" ] || if [ -n "$json" ]; then printf '%s\n' "$TFO" >&3; else printf '%s\n' "$TFO"; fi
         return 0
     fi
@@ -4467,6 +4473,85 @@ EOF2
                 elif [ "$why" = act ] && [ -n "$my" ]; then ( cmd_task say "$id" --to "$my" "巡邏：${z}，現在卡在哪？" )   # an action: to whose it is
                 else ( cmd_task say "$id" "巡邏：${z}，現在卡在哪？" ); fi
             done;;
+        *) die_c usage "$use";;
+    esac
+}
+
+# ---------- kit channel: a channel is a project, the repos it covers and its members (README: kit channel) ----------
+# office.conf lines channel.<name>.repos=a,b and channel.<name>.agents=x,t3,box/t2 (an agent's name, a tab id here or
+# <machine>/<tab>). A task's channel: kit task new's --channel, else the first channel whose repos= has this folder's git
+# repo, else the repo's name (task_chan). On a machine with tasks= in office.conf, kit channel runs on that one (task_far).
+chan_conf() { # "name TAB repos TAB agents" of each channel office.conf names, by name (a key twice: the first)
+    awk '{ sub(/\r$/, "") } match($0, /^channel\.[a-z0-9][a-z0-9-]*\.(repos|agents)=/) { k = substr($0, 9, RLENGTH - 9); p = index(k, ".")
+        n = substr(k, 1, p - 1); f = substr(k, p + 1); if ((n, f) in V) next; V[n, f] = substr($0, RLENGTH + 1); S[n] = 1 }
+        END { for (n in S) print n "\t" V[n, "repos"] "\t" V[n, "agents"] }' "$KIT_CONF/office.conf" 2>/dev/null | LC_ALL=C sort
+}
+chan_put() { # chan_put NAME REPOS AGENTS : office.conf's channel.NAME lines (the other lines kept as they are)
+    local f="$KIT_CONF/office.conf"
+    # shortcut: two kits changing channels at the same moment may lose one change; a lock if that ever matters
+    mkdir -p "$KIT_CONF" 2>/dev/null
+    { [ ! -f "$f" ] || awk -v p="channel.$1." '{ l = $0; sub(/\r$/, "", l) } index(l, p "repos=") != 1 && index(l, p "agents=") != 1' "$f"
+      printf 'channel.%s.repos=%s\nchannel.%s.agents=%s\n' "$1" "$2" "$1" "$3"; } > "$f.$$" && mv "$f.$$" "$f" || { rm -f "$f.$$"; die_c no-write "寫不進 $f"; }
+}
+chan_add() { printf '%s\n%s\n' "$1" "$2" | tr ',' '\n' | awk 'NF && !s[$0]++ { printf "%s%s", (n++ ? "," : ""), $0 }'; }   # chan_add LIST LIST : a,b + b,c = a,b,c
+chan_del() { printf '%s\n' "$1" | tr ',' '\n' | awk -v x=",$2," 'NF && !index(x, "," $0 ",") { printf "%s%s", (n++ ? "," : ""), $0 }'; }   # chan_del LIST LIST : a,b,c - b = a,c
+chan_list() { # chan_list json|line [AGENT] : each channel office.conf names or a task has (done ones too), by name; tasks: how many
+    # in each state; AGENT: only the channels it is a member of (an agent may be in several)
+    { chan_conf | sed 's/^/c	/'; task_list chan | sed 's/^/t	/'; } | LC_ALL=C awk -F'\t' -v m="$1" -v who="${2:-}" '
+    function q(s) { gsub(/\\/, "\\\\", s); gsub(/"/, "\\\"", s); gsub(/[\001-\037]/, "", s); return "\"" s "\"" }
+    function arr(s, w,   n, i, A, o) { n = split(s, A, ","); o = ""; for (i = 1; i <= n; i++) if (A[i] != "") o = o (o != "" ? (w ? "、" : ", ") : "") (w ? A[i] : q(A[i]))
+        return w ? (o != "" ? o : "（沒有）") : "[" o "]" }
+    $1 == "c" { C[$2] = 1; R[$2] = $3; G[$2] = $4; S[$2] = 1; next }
+    $1 == "t" && $2 != "" { S[$2] = 1; N[$2, $3]++ }
+    END { split("new doing review verify done", st, " ")
+        for (c in S) { t = ""; if (who != "" && !index("," G[c] ",", "," who ",")) continue
+            if (m == "json") { for (i = 1; i <= 5; i++) t = t (i > 1 ? ", " : "") "\"" st[i] "\": " (N[c, st[i]] + 0)
+                o = "{\"name\": " q(c) ", \"repos\": " arr(R[c]) ", \"agents\": " arr(G[c]) ", \"configured\": " ((c in C) ? "true" : "false") ", \"tasks\": {" t "}}" }
+            else { for (i = 1; i <= 5; i++) if (N[c, st[i]]) t = t (t != "" ? "、" : "") st[i] " " N[c, st[i]]
+                o = "#" c ((c in C) ? "　repo：" arr(R[c], 1) "　成員：" arr(G[c], 1) : "（還沒設定）") "　任務：" (t != "" ? t : "沒有") }
+            print c "\t" o } }' | LC_ALL=C sort | cut -f2-
+}
+cmd_channel() { # kit channel list [--agent A] [--json] | set NAME [--repo R]... [--agent A]... | join|leave NAME --agent A... [--json] (README: kit channel)
+    local use="用法：kit channel list [--agent agent] [--json] | kit channel set <頻道> [--repo repo]... [--agent agent]... [--json] | kit channel join|leave <頻道> --agent agent... [--json]"
+    local sub=${1:-} json="" a nm="" np=0 rp="" ag="" x cur
+    [ $# -eq 0 ] || shift
+    for a in "$@"; do [ "$a" = --json ] && { json=1; json_mode; break; }; done
+    if [ -z "${KIT_TASKS_HERE:-}" ] && [ -n "$(office_get tasks)" ]; then   # the channels live with the cards: kit channel there
+        task_far channel "$sub" "$@"
+        [ -z "$TFO" ] || if [ -n "$json" ]; then printf '%s\n' "$TFO" >&3; else printf '%s\n' "$TFO"; fi
+        return 0
+    fi
+    while [ $# -gt 0 ]; do
+        a=$1; shift
+        case $sub:$a in
+            *:--json) ;;
+            set:--repo) [ $# -ge 1 ] && valid_name "$1" || die_c usage "repo 名稱只能有小寫英文字母、數字、-（git repo 資料夾的名字）：${1:-}"; rp=$(chan_add "$rp" "$1"); shift;;
+            list:--agent|set:--agent|join:--agent|leave:--agent) [ $# -ge 1 ] && task_who "$1" || die_c usage "agent 只能是 agent 名稱、格子或 機器/格子：${1:-}"
+                if [ "$sub" = list ]; then ag=$1; else ag=$(chan_add "$ag" "$1"); fi; shift;;   # (list: the last one)
+            *:-*) die_c usage "$use";;
+            *) nm=$a; np=$((np + 1));;
+        esac
+    done
+    case $sub in
+        list)
+            [ $np = 0 ] || die_c usage "$use"
+            x=$(chan_list "$( [ -n "$json" ] && echo json || echo line)" "$ag")
+            if [ -n "$json" ]; then printf '{"channels": [%s]}\n' "$(printf '%s\n' "$x" | awk 'NF { printf "%s%s", (n++ ? ", " : ""), $0 }')" >&3
+            elif [ -n "$x" ]; then printf '%s\n' "$x"; else echo "（沒有頻道）"; fi;;
+        set|join|leave)
+            [ $np = 1 ] || die_c usage "$use"
+            valid_name "$nm" || die_c usage "頻道名稱只能有小寫英文字母、數字、-：$nm"
+            [ "$sub" = set ] || [ -n "$ag" ] || die_c usage "$use"
+            x=$(chan_conf | awk -F'\t' -v n="$nm" '$1 == n')            # "name TAB repos TAB agents"; empty: not set yet
+            cur=$(printf '%s\n' "$x" | cut -f3)
+            case $sub in
+                set) cur=$ag;;
+                join) rp=$(printf '%s\n' "$x" | cut -f2); cur=$(chan_add "$cur" "$ag");;
+                leave) [ -n "$x" ] || die_c not_found "沒有頻道 #${nm}（打 kit channel list 看有哪些）"; rp=$(printf '%s\n' "$x" | cut -f2); cur=$(chan_del "$cur" "$ag");;
+            esac
+            chan_put "$nm" "$rp" "$cur"
+            if [ -n "$json" ]; then chan_list json | grep -F "{\"name\": \"$nm\"," >&3; return 0; fi   # (as kit channel list --json has it)
+            say "頻道 #${nm}：repo $(printf '%s' "${rp:-（沒有）}" | sed 's/,/、/g')；成員 $(printf '%s' "${cur:-（沒有）}" | sed 's/,/、/g')";;
         *) die_c usage "$use";;
     esac
 }
@@ -8247,7 +8332,7 @@ kit - 管理 AI 寫程式工具的 rule、skill、MCP 和 agent
   kit decisions verify [--pub 公鑰] [--json]
                                     驗 decisions.log 裡要簽的決定（在伺服器上用 root 釘住的公鑰）；有不對或沒簽的就列出來
   kit task new "一句話" [--channel 頻道] [--to agent] [--private] [--json]
-                                    開一張任務卡（頻道預設是這個資料夾的 git repo 名；--to：交給那個 agent）
+                                    開一張任務卡（頻道預設：repos= 有這個資料夾的 git repo 的頻道，不然是 repo 名；--to：交給那個 agent）
   kit task list [--all] [--find 字] [--json] | kit task show <編號> [--json]
                                     還沒做完的任務（--all：做完的也列）、看一張和它的討論
   kit task say <編號> "話" [--kind reply|fyi|notice] [--to agent] [--json]
@@ -8268,6 +8353,12 @@ kit - 管理 AI 寫程式工具的 rule、skill、MCP 和 agent
                                     丟一句話給主管：開一張任務卡，送給主管的格子（office.conf 的 boss=，預設 boss）
   kit office patrol [--nudge] [--idle 分鐘] [--json]
                                     巡邏：列出看起來卡住的任務（--nudge：問接的格子卡在哪；會議：再問一次還沒回的）
+  kit channel list [--agent agent] [--json]
+                                    頻道（專案）：各管哪些 repo、有哪些成員、各狀態幾張任務（只在任務上出現的也列；--agent：它在的頻道）
+  kit channel set <頻道> [--repo repo]... [--agent agent]... [--json]
+                                    設定一個頻道（整個換掉）：它管的 repo、成員（agent、格子或 機器/格子）
+  kit channel join|leave <頻道> --agent agent... [--json]
+                                    加入、離開頻道
   kit run <agent> [--tool codex|omp] [參數]   開一個做好的 agent（預設用 Claude）
   kit open claude|codex|omp [--agent <名字>] [--tab <分頁> | --tab-env <變數>] [-- 參數]
                                     開工具，這個分頁自己一份規則、技能、MCP、外掛、記憶（--agent：一開始放那個 agent 的）
@@ -8384,6 +8475,7 @@ case ${1:-} in
     decisions) shift; cmd_decisions "$@";;
     task)      shift; cmd_task "$@";;
     office)    shift; cmd_office "$@";;
+    channel)   shift; cmd_channel "$@";;
     statusline) shift; cmd_statusline "$@";;
     handoff-hook) shift; cmd_handoff_hook "$@";;
     codex-guard) shift; cmd_codex_guard "$@";;

@@ -58,7 +58,7 @@ KitJ office patrol --idle x --json; $r1 = $rc; $j1 = J
 Kit office patrol extra; $r2 = $rc
 Check 'office patrol: --idle not digits, a word: refused' { $r1 -ne 0 -and $j1.error.code -ceq 'usage' -and $r2 -ne 0 }
 Kit api
-Check 'api: 1.36' { $out -ceq '1.36' }
+Check 'api: 1.37' { $out -ceq '1.37' }
 $env:PATH = $withHc; Kit office say '登入頁改好了。'; $env:PATH = $noHc
 Check 'office say: a sentence already ending in 。: no second 。' { (@(Log) -join "`n").Contains('] 新的一句話：登入頁改好了。照辦公室流程：') }
 # patrol: a meeting waiting for replies (kit 0.27.0, kit api 1.32)
@@ -68,5 +68,22 @@ Check 'office patrol: a meeting open the idle window with an agent not replied (
 Set-Content -LiteralPath (Join-Path $FH 'log') -Value $null
 $env:PATH = $withHc; Kit office patrol --nudge; $env:PATH = $noHc
 Check 'office patrol --nudge: a meeting: a notice line, its question again to the agent not replied' { @(Log | Where-Object { $_.EndsWith('t7 [#office #20] 開會：用哪個？請用 kit task say 20 --kind reply 回你的看法（一兩句，有選項就列選項和你建議哪個）。') }).Count -eq 1 -and @(Log | Where-Object { $_.Contains(' t3 ') }).Count -eq 0 -and (ReadT "$TD/20.tsv").EndsWith("`tnotice`t`t`t巡邏：會議等回覆，現在卡在哪？`tdev`n") -and $out.Contains('任務 #20 會議 #1 再問一次：用哪個？') }
+Pop-Location
+# kit channel: a channel is a project, the repos it covers and its members (kit 0.30.0, kit api 1.37)
+$CH = Join-Path $OF 'chan'; $CW = Join-Path $CH 'Quark.Tech'; [void](New-Item -ItemType Directory -Force -Path $CW); & git -C $CW init -q 2>$null
+W "$CH/conf/office.conf" "boss=boss`r`n"; $env:AGENTKIT_CONFIG = Join-Path $CH 'conf'; Push-Location $CW
+Kit channel set qt-app --repo qt-app --repo quark-tech --agent t7f --agent home/t1p; $o1 = $out; $r1 = $rc
+KitJ channel join qt-app --agent dev --json; $j = J
+Kit channel leave qt-app --agent home/t1p; Kit channel set herdr --repo herdr-jay --agent dev
+Check 'channel set, join, leave: office.conf lines (the other lines kept, CRLF too), each member once' { $r1 -eq 0 -and $o1 -ceq '頻道 #qt-app：repo qt-app、quark-tech；成員 t7f、home/t1p' -and (@($j.agents) -join ',') -ceq 't7f,home/t1p,dev' -and (ReadT "$CH/conf/office.conf") -ceq "boss=boss`r`nchannel.qt-app.repos=qt-app,quark-tech`nchannel.qt-app.agents=t7f,dev`nchannel.herdr.repos=herdr-jay`nchannel.herdr.agents=dev`n" }
+KitJ task new '在 quark-tech 開的' --json; $j = J
+Check 'task new in a git repo a channel''s repos= has: that channel' { $j.channel -ceq 'qt-app' }
+Kit task new '別的' --channel other
+KitJ channel list --json; $c = @((J).channels)
+Check 'channel list --json: by name, the ones only on tasks too, tasks by state' { (@($c | ForEach-Object { $_.name }) -join ',') -ceq 'herdr,other,qt-app' -and (@($c[2].PSObject.Properties.Name) -join ',') -ceq 'name,repos,agents,configured,tasks' -and (@($c[2].repos) -join ',') -ceq 'qt-app,quark-tech' -and (@($c[2].agents) -join ',') -ceq 't7f,dev' -and $c[2].configured -eq $true -and $c[2].tasks.new -eq 1 -and $c[2].tasks.done -eq 0 -and $c[1].configured -eq $false -and $c[1].tasks.new -eq 1 }
+KitJ channel list --agent dev --json; $c = @((J).channels)
+Check 'channel list --agent: the channels it is a member of (several)' { (@($c | ForEach-Object { $_.name }) -join ',') -ceq 'herdr,qt-app' }
+KitJ channel leave nope --agent dev --json; $j = J; $r1 = $rc; Kit channel set Bad; $r2 = $rc
+Check 'channel: leave a channel not set (not_found), a bad name: refused' { $r1 -ne 0 -and $j.error.code -ceq 'not_found' -and $r2 -ne 0 }
 Pop-Location
 } finally { Done }

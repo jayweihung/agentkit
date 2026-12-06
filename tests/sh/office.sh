@@ -55,7 +55,7 @@ check "office patrol --nudge: said to the takers through kit task say (a reply l
 check "office patrol --nudge again within the idle window: still listed (a patrol is no sign of life), not said again" '[ "$(printf "%s\n" "$out" | grep -c "^#7 ")" = 3 ] && [ ! -s "$FHC/log" ] && [ "$(grep -c "	巡邏：" "$TD/7.tsv")" = 2 ]'
 e1=$(ok patrol --idle x --json 2>/dev/null); r1=$?; e2=$(ok patrol extra 2>&1); r2=$?; e3=$(ok patrol --idle 2>&1); r3=$?; e4=$(ok patrol --idle 1234567 2>&1); r4=$?
 check "office patrol: --idle not digits, too big, missing; a word: refused" '[ $r1 -ne 0 ] && printf "%s" "$e1" | mj /dev/stdin "assert d[\"error\"][\"code\"]==\"usage\"" && [ $r2 -ne 0 ] && [ $r3 -ne 0 ] && [ $r4 -ne 0 ]'
-check "api: 1.36; help has kit office" '[ "$(kit api)" = 1.36 ] && kit help 2>&1 | grep -q "^  kit office say " && kit help 2>&1 | grep -q "^  kit office patrol "'
+check "api: 1.37; help has kit office" '[ "$(kit api)" = 1.37 ] && kit help 2>&1 | grep -q "^  kit office say " && kit help 2>&1 | grep -q "^  kit office patrol "'
 if [ -n "$PWSH" ]; then
     for c in "patrol" "patrol --json" "patrol --idle 1 --json" "patrol --idle 600" "patrol --idle x --json" "patrol extra" "say --json" "say x --channel Bad --json"; do
         # shellcheck disable=SC2086
@@ -100,4 +100,31 @@ if [ -n "$PWSH" ]; then
 fi
 printf '%s\tmeetend\t\t\t用 A\t1\n' $o >> "$TD/20.tsv"
 check "office patrol: a closed meeting: not listed" 'ok patrol --json 2>/dev/null | mj /dev/stdin "assert all(x[\"id\"]!=20 for x in d[\"stuck\"])"'
+# ---------- kit channel: a channel is a project, the repos it covers and its members (kit 0.30.0, kit api 1.37) ----------
+CH="$OF/chan"; CW="$CH/Quark.Tech"; mkdir -p "$CW" "$CH/conf"; git -C "$CW" init -q; printf 'boss=boss\r\n' > "$CH/conf/office.conf"
+kc() { ( cd "$CW" && AGENTKIT_CONFIG="$CH/conf" "$@" ); }
+o1=$(kc "$KIT" channel set qt-app --repo qt-app --repo quark-tech --agent t7f --agent home/t1p 2>&1); r1=$?
+o2=$(kc "$KIT" channel join qt-app --agent dev --json 2>/dev/null); kc "$KIT" channel join qt-app --agent t7f >/dev/null 2>&1
+kc "$KIT" channel leave qt-app --agent home/t1p >/dev/null 2>&1; kc "$KIT" channel set herdr --repo herdr-jay --agent dev >/dev/null 2>&1
+check "channel set, join, leave: office.conf lines (the other lines kept, CRLF too), each member once" '[ $r1 -eq 0 ] && [ "$o1" = "頻道 #qt-app：repo qt-app、quark-tech；成員 t7f、home/t1p" ] && printf "%s" "$o2" | mj /dev/stdin "assert d[\"name\"]==\"qt-app\" and d[\"agents\"]==[\"t7f\",\"home/t1p\",\"dev\"], d" && [ "$(cat "$CH/conf/office.conf")" = "$(printf "boss=boss\r\nchannel.qt-app.repos=qt-app,quark-tech\nchannel.qt-app.agents=t7f,dev\nchannel.herdr.repos=herdr-jay\nchannel.herdr.agents=dev")" ]'
+out=$(kc "$KIT" task new "在 quark-tech 開的" --json 2>/dev/null); kc "$KIT" task new "別的" --channel other >/dev/null 2>&1
+check "task new in a git repo a channel's repos= has: that channel" 'printf "%s" "$out" | mj /dev/stdin "assert d[\"channel\"]==\"qt-app\", d"'
+out=$(kc "$KIT" channel list --json 2>/dev/null); o2=$(kc "$KIT" channel list 2>&1)
+check "channel list: by name, the ones only on tasks too, tasks by state" 'printf "%s" "$out" | mj /dev/stdin "c=d[\"channels\"]; assert [x[\"name\"] for x in c]==[\"herdr\",\"other\",\"qt-app\"] and all(list(x)==[\"name\",\"repos\",\"agents\",\"configured\",\"tasks\"] for x in c) and c[2]==dict(name=\"qt-app\",repos=[\"qt-app\",\"quark-tech\"],agents=[\"t7f\",\"dev\"],configured=True,tasks=dict(new=1,doing=0,review=0,verify=0,done=0)) and c[1][\"configured\"] is False and c[1][\"agents\"]==[] and c[1][\"tasks\"][\"new\"]==1, c" && [ "$o2" = "$(printf "#herdr　repo：herdr-jay　成員：dev　任務：沒有\n#other（還沒設定）　任務：new 1\n#qt-app　repo：qt-app、quark-tech　成員：t7f、dev　任務：new 1")" ]'
+out=$(kc "$KIT" channel list --agent dev --json 2>/dev/null); o2=$(kc "$KIT" channel list --agent nobody --json 2>/dev/null)
+check "channel list --agent: the channels it is a member of (several)" 'printf "%s" "$out" | mj /dev/stdin "assert [x[\"name\"] for x in d[\"channels\"]]==[\"herdr\",\"qt-app\"]" && [ "$o2" = "{\"channels\": []}" ]'
+e1=$(kc "$KIT" channel set Bad --json 2>/dev/null); r1=$?; e2=$(kc "$KIT" channel leave nope --agent dev --json 2>/dev/null); r2=$?
+kc "$KIT" channel join qt-app >/dev/null 2>&1; r3=$?; kc "$KIT" channel set x --agent a,b >/dev/null 2>&1; r4=$?; kc "$KIT" channel set x --repo My.Repo >/dev/null 2>&1; r5=$?
+check "channel: a bad name (usage), leave a channel not set (not_found), join without --agent, a,b, a repo not lowercase: refused" 'printf "%s" "$e1" | mj /dev/stdin "assert d[\"error\"][\"code\"]==\"usage\"" && [ $r1 -ne 0 ] && printf "%s" "$e2" | mj /dev/stdin "assert d[\"error\"][\"code\"]==\"not_found\"" && [ $r2 -ne 0 ] && [ $r3 -ne 0 ] && [ $r4 -ne 0 ] && [ $r5 -ne 0 ] && ! grep -q "channel.x" "$CH/conf/office.conf"'
+check "help has kit channel" 'kit help 2>&1 | grep -q "^  kit channel list " && kit help 2>&1 | grep -q "^  kit channel join|leave "'
+if [ -n "$PWSH" ]; then
+    PK=("$PWSH" -NoProfile -File "$HERE/../windows/kit.ps1")
+    for c in "list" "list --json" "list --agent dev --json" "list --agent t7f" "set Bad --json" "leave nope --agent dev --json"; do
+        # shellcheck disable=SC2086
+        a=$(kc "$KIT" channel $c 2>&1; echo "rc=$?"); b=$(kc "${PK[@]}" channel $c 2>&1; echo "rc=$?")
+        check "kit.ps1 channel $c: the same as kit" '[ "$a" = "$b" ]'
+    done
+    o1=$(kc "${PK[@]}" channel join herdr --agent t16q --json 2>/dev/null); kc "${PK[@]}" channel leave herdr --agent dev >/dev/null 2>&1; o2=$(kc "${PK[@]}" task new "PS 開的" --json 2>/dev/null)
+    check "kit.ps1 channel join, leave: the same lines; task new: the channel of its repo" 'printf "%s" "$o1" | mj /dev/stdin "assert d[\"agents\"]==[\"dev\",\"t16q\"]" && grep -qx "channel.herdr.agents=t16q" "$CH/conf/office.conf" && [ "$(grep -c "^channel\." "$CH/conf/office.conf")" = 4 ] && printf "%s" "$o2" | mj /dev/stdin "assert d[\"channel\"]==\"qt-app\""'
+fi
 finish

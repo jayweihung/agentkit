@@ -137,7 +137,7 @@ check "task meet: a bad or empty agent name, 7 agents, no --with, too long, no t
 tk meet 3 --with qa "私下開會" >/dev/null 2>&1
 check "status --json: a private one's meets: []; show: there" 'AGENTKIT_CONFIG="$TK/conf" "$KIT" status --json 2>/dev/null | mj /dev/stdin "t={x[\"id\"]: x for x in d[\"tasks\"]}; assert t[3][\"meets\"]==[] and [x[\"m\"] for x in t[1][\"meets\"]]==[1,2]" && tk show 3 --json 2>/dev/null | mj /dev/stdin "assert [x[\"topic\"] for x in d[\"meets\"]]==[\"私下開會\"]"'
 check "help: kit task meet" 'kit help 2>&1 | grep -q "^  kit task meet <編號> --with " && kit help 2>&1 | grep -q "^  kit task meet <編號> --close "'
-check "api: 1.36" '[ "$(kit api)" = 1.36 ]'
+check "api: 1.37" '[ "$(kit api)" = 1.37 ]'
 if [ -n "$PWSH" ]; then
     for c in "list" "list --all" "list --json" "list --all --find parser --json" "show 1" "show 1 --json" "show 2" "show 3 --json" "act 1 2 done --json" "act 1 7 done --json" "act 1 x --after 6 --json" "act 1 x --after 9" "meet 1 --close x --json" "meet 1 --with Bad x" "meet 1 --with a,b,c,d,e,f,g x --json" "meet 1 --with a,,b x" "meet 1 x"; do
         # shellcheck disable=SC2086
@@ -240,7 +240,7 @@ FAR="$TK/far"; F2="$TK/fhc2"; mkdir -p "$FAR/tabs/t5" "$F2"; printf 'agent\tdev5
 fk() { ( cd "$W" && PATH="$F2:$PATH" HC_TERMINAL_ID=t5 AGENTKIT_CONFIG="$FAR" "$@" ); }
 out=$(fk "$KIT" task new "遠端開的" --json 2>/dev/null); rc=$?
 n=$(printf "%s" "$out" | mj /dev/stdin "print(d[\"id\"])" 2>/dev/null)
-check "far task new: run on the tasks= machine with hc exec, as <machine>/<tab> and its agent; this folder's channel; nothing written here" '[ $rc -eq 0 ] && printf "%s" "$out" | mj /dev/stdin "assert d[\"title\"]==\"遠端開的\" and d[\"channel\"]==\"my-repo\" and d[\"thread\"][0][\"agent\"]==\"dev5\" and d[\"thread\"][0][\"tab\"]==\"far1/t5\", d" && grep -qx "exec --on store --timeout 60 --env KIT_TASKS_HERE=1 --env KIT_TAB=far1/t5 --env KIT_AGENT=dev5 -- kit task new --channel my-repo 遠端開的 --json" "$F2/log" && [ ! -d "$FAR/notes/tasks" ]'
+check "far task new: run on the tasks= machine with hc exec, as <machine>/<tab> and its agent; this folder's channel; nothing written here" '[ $rc -eq 0 ] && printf "%s" "$out" | mj /dev/stdin "assert d[\"title\"]==\"遠端開的\" and d[\"channel\"]==\"my-repo\" and d[\"thread\"][0][\"agent\"]==\"dev5\" and d[\"thread\"][0][\"tab\"]==\"far1/t5\", d" && grep -qx "exec --on store --timeout 60 --env KIT_TASKS_HERE=1 --env KIT_TAB=far1/t5 --env KIT_AGENT=dev5 --env KIT_REPO=my-repo -- kit task new 遠端開的 --json" "$F2/log" && [ ! -d "$FAR/notes/tasks" ]'
 o1=$(fk "$KIT" task take "$n" 2>&1); r1=$?
 check "far task take: the card says far1/t5 (dev5) took it, this tab.tsv here says task N, no tab made on the card machine" '[ $r1 -eq 0 ] && [ "$o1" = "接下任務 #$n（這格的 task 是 $n）" ] && grep -qx "task	$n" "$FAR/tabs/t5/tab.tsv" && tk show "$n" --json 2>/dev/null | mj /dev/stdin "assert d[\"agents\"]==[\"dev5\"] and d[\"tabs\"]==[\"far1/t5\"] and d[\"state\"]==\"doing\"" && [ ! -d "$TK/conf/tabs/far1" ]'
 tk act "$n" "給 dev5" --agent dev5 >/dev/null 2>&1; tk act "$n" "給這格" --agent far1/t5 >/dev/null 2>&1; tk act "$n" "給別人" --agent qa >/dev/null 2>&1
@@ -264,10 +264,18 @@ if [ -n "$PWSH" ]; then
     out=$(fk "${PK[@]}" task new "PS 遠端開的" --json 2>/dev/null); m=$(printf "%s" "$out" | mj /dev/stdin "print(d[\"id\"])" 2>/dev/null)
     o1=$(fk "${PK[@]}" task take "$m" 2>&1); tk act "$m" "給 PS 這格" --agent far1/t5 >/dev/null 2>&1
     o2=$(fk "${PK[@]}" task stopcheck 2>&1); fk "${PK[@]}" task say "$m" "PS 的進度" >/dev/null 2>&1
-    check "kit.ps1 far task new, take, stopcheck, say: the same hc exec, lines on the card, this tab.tsv here" 'grep -qx "exec --on store --timeout 60 --env KIT_TASKS_HERE=1 --env KIT_TAB=far1/t5 --env KIT_AGENT=dev5 -- kit task new --channel my-repo PS 遠端開的 --json" "$F2/log" && [ "$o1" = "接下任務 #$m（這格的 task 是 $m）" ] && grep -qx "task	$m" "$FAR/tabs/t5/tab.tsv" && [ "$o2" = "任務 #$m 還有：行動 #1 給 PS 這格" ] && tail -n 1 "$TD/$m.tsv" | grep -q "	reply	dev5	far1/t5	PS 的進度	$" && [ ! -d "$FAR/notes/tasks" ]'
+    check "kit.ps1 far task new, take, stopcheck, say: the same hc exec, lines on the card, this tab.tsv here" 'grep -qx "exec --on store --timeout 60 --env KIT_TASKS_HERE=1 --env KIT_TAB=far1/t5 --env KIT_AGENT=dev5 --env KIT_REPO=my-repo -- kit task new PS 遠端開的 --json" "$F2/log" && [ "$o1" = "接下任務 #$m（這格的 task 是 $m）" ] && grep -qx "task	$m" "$FAR/tabs/t5/tab.tsv" && [ "$o2" = "任務 #$m 還有：行動 #1 給 PS 這格" ] && tail -n 1 "$TD/$m.tsv" | grep -q "	reply	dev5	far1/t5	PS 的進度	$" && [ ! -d "$FAR/notes/tasks" ]'
     out=$(fk "${PK[@]}" office say "PS 遠端想到的" --json 2>/dev/null)
     printf 'tasks=nosuch\nmachine=far1\n' > "$FAR/office.conf"; o1=$(fk "${PK[@]}" task list --json 2>/dev/null); r1=$?
     printf 'tasks=store\nmachine=far1\n' > "$FAR/office.conf"; o3=$(fk "${PK[@]}" task show 999 --json 2>/dev/null); r3=$?
     check "kit.ps1 far office say; unreachable (exit non-zero, JSON unreachable); its error comes back (not_found, exit 1)" 'printf "%s" "$out" | mj /dev/stdin "assert d[\"tab\"]==\"t3\"" && [ $r1 -ne 0 ] && printf "%s" "$o1" | mj /dev/stdin "assert d[\"error\"][\"code\"]==\"unreachable\"" && [ $r3 -eq 1 ] && printf "%s" "$o3" | mj /dev/stdin "assert d[\"error\"][\"code\"]==\"not_found\""'
+fi
+# ---------- kit channel on another machine: run where the cards are; this folder's repo mapped to its channel there (kit 0.30.0, kit api 1.37) ----------
+printf 'tasks=store\nmachine=far1\n' > "$FAR/office.conf"; : > "$F2/log"; printf 'agent\tdev5\n' > "$FAR/tabs/t5/tab.tsv"
+o1=$(fk "$KIT" channel set mine --repo my-repo --agent far1/t5 2>&1); r1=$?; out=$(fk "$KIT" task new "遠端對到頻道" --json 2>/dev/null); o2=$(fk "$KIT" channel list --agent far1/t5 --json 2>/dev/null)
+check "far channel set, list: run on the tasks= machine (its office.conf); far task new: this folder's repo (KIT_REPO) mapped to its channel there" '[ $r1 -eq 0 ] && grep -qx "channel.mine.repos=my-repo" "$TK/conf/office.conf" && ! grep -q "^channel" "$FAR/office.conf" && printf "%s" "$out" | mj /dev/stdin "assert d[\"channel\"]==\"mine\", d" && printf "%s" "$o2" | mj /dev/stdin "assert [c[\"name\"] for c in d[\"channels\"]]==[\"mine\"], d" && grep -q "^exec --on store .* --env KIT_REPO=my-repo -- kit channel set mine " "$F2/log"'
+if [ -n "$PWSH" ]; then
+    o1=$(fk "${PK[@]}" channel list --agent far1/t5 --json 2>/dev/null); o2=$(fk "${PK[@]}" task new "PS 遠端對到頻道" --json 2>/dev/null)
+    check "kit.ps1 far channel list, task new: the same" 'printf "%s" "$o1" | mj /dev/stdin "assert [c[\"name\"] for c in d[\"channels\"]]==[\"mine\"], d" && printf "%s" "$o2" | mj /dev/stdin "assert d[\"channel\"]==\"mine\", d"'
 fi
 finish
