@@ -410,6 +410,28 @@ agent 停下來等你點頭（例如要你同意才能裝、才能上線）時�
 - `kit pending answer <名字> <你的回答>`（0.22.0 起）：回答可以是其中一個選項，也可以是一句話。kit 在 `~/.config/agentkit/decisions.log` 加一行（只加不改；用 tab 隔開：時間（Unix 秒）、名字、問題、回答、主機名稱、格子、agent），這一筆有格子而且有 `hc` 時用 `hc send <格子> "[你的回答] <問題>：<回答>"` 告訴那個 agent（沒送到會說，但回答照樣記下），再像 `done` 一樣拿掉。回答是 `-` 開頭時寫在 `--` 後面（`--` 後面全部都是回答）。沒有這一筆：錯誤代碼 `not_found`。`--json` 印 `{"id": "<名字>", "answer": "<回答>", "sent": true}`（`sent`：有沒有送到那一格）。
 - 畫面程式問不到的帳號（例如伺服器上的 root）把 `kit status --json` 寫到你讀得到的檔案時，裡面就有它的 `pending`。
 
+## 任務卡：`kit task`（0.23.0 起）
+
+    kit task new "一句話" [--channel 頻道] [--to agent] [--private] [--json]   開一張任務卡
+    kit task list [--all] [--find 字] [--json]                                還沒做完的任務（--all：做完的也列）
+    kit task show <編號> [--json]                                             看一張和它的討論
+    kit task say <編號> "話" [--kind reply|fyi|notice] [--to agent] [--json]   在任務上說一句
+    kit task set <編號> state|channel|title|goal|verify <值>                   改狀態、頻道、標題、目標、怎麼驗證
+    kit task take <編號> [--off]                                              這一格接下（--off：放下）
+    kit task done <編號> "下次怎麼改"                                          做完了，記一句下次怎麼做更好
+
+好幾個 agent（和你）一起做的一件事，記成一張卡：誰接了、做到哪、說過什麼都在上面，畫面程式從 `kit status --json` 的 `tasks` 讀。
+
+- 一件一個檔：`~/.config/agentkit/notes/tasks/<編號>.tsv`（在 notes 裡，Codex 的沙箱也寫得進去），只往後加，一行一件事（用 tab 隔開：時間（Unix 秒）、種類、agent、格子、文字、補充）。卡片現在的樣子由這些行算出來。種類：`new`（文字是標題，補充是頻道）、`set`（文字是新的值，補充是改哪一欄）、`reply`／`fyi`／`notice`（說的話，補充是 `--to` 的 agent）、`take`／`off`（那一格接下、放下）、`done`（文字是下次怎麼改）。agent 和格子是跑指令的那一格（`KIT_TAB`，沒有就 Herdr 的 `HC_TERMINAL_ID`，和它綁的 agent）；兩個都空的是你。
+- 編號：現在最大的加一；兩個同時開，後面那個拿下一號。
+- 頻道：沒給 `--channel` 就用這個資料夾的 git repo 名字（小寫，英數字以外換成 `-`）；不在 git repo 裡就沒有頻道。頻道、agent 名字只能有小寫英文字母、數字、`-`。
+- 狀態：`new`、`doing`、`review`、`verify`、`done`。開的時候是 `new`，有人接就變 `doing`，`kit task done` 變 `done`，其他用 `kit task set <編號> state <狀態>` 改。
+- `--to <agent>`（`new`）：交給那個 agent：記成它接了，格子用綁那個 agent 的（`kit tab bind`、`kit open --agent`，有好幾格就照名字排第一個）。
+- `take`：要在格子裡跑（不然錯誤代碼 `no_tab`）；那一格的 `tab.tsv` 記 `task <編號>`，`--off` 放下時清掉。
+- `say`：先寫進任務檔，再用 `hc send --queue` 送給接了它的格子（不送給說話的那一格自己），前面加 `[#頻道 #編號] `（沒有頻道就是 `[#編號] `）。`--to <agent>`：只送給那個 agent（它接這張的那一格，不然它綁的格子）。`--kind notice` 只記不送；`fyi` 跟 `reply` 一樣會送，畫面程式可以顯示得不一樣。沒有 `hc` 或沒送到會說，但話已經記下了。`--json` 印 `{"id": 3, "kind": "reply", "sent": true, "to": ["t7"]}`（`sent`：每一格都送到了；`to`：送到的格子）。
+- 文字一行（換行、tab 換成空白），最多 300 bytes，太長錯誤代碼 `too-long`。編號只能是數字（不然 `usage`），沒有這一張：`not_found`。
+- `--private`：`kit status --json` 裡標題換成「（私人）」、不給 `last`（`kit task list`、`show` 照樣看得到）。
+
 ## 中文說明：`kit describe`
 
 skill 的說明常常是英文。中文說明只給面板看，agent 還是讀原本的說明：說明是 agent 判斷什麼時候叫這個 skill 用的，每次開對話都會讀，改成中文不會省 token，還可能讓它比較不會被叫到。
@@ -474,7 +496,7 @@ kit 不附任何畫面程式，那些程式的裝法看它們自己的說明。
     kit api        →  1.22
 
 印一行 `major.minor`。major 加一＝不相容的改變（欄位拿掉或改意思、錯誤 code 改意思）；minor 加一＝新增欄位或指令（舊程式照樣讀得懂）。
-畫面程式先跑它：major 不是自己認得的（或指令不存在＝很舊的 kit），就請使用者更新 kit 或畫面程式。這一節寫的就是 1.27（1.1：1.0 加上 `kit files`，要用它的程式先確認 minor 至少是 1；1.2：`kit files` 加上 `turns`，要用它的程式先確認 minor 至少是 2；1.3：`kit new mcp --config … --look`、`kit place … --json`、`kit list --json` 的 mcp 多了 `type`、`vars`、`needs`、`packages`，`here.folder` 多了 `agent`，要用的程式先確認 minor 至少是 3；1.4：`kit note`，要用它的程式先確認 minor 至少是 4；1.5：`kit note` 的 JSON 多了 `session`，`pid` 可能是 `null`；1.6：`kit status --json` 多了 `pending`，`kit pending`；1.7：`kit usage`，`kit context` 撞到用量上限時多了 `limit`；1.8：`kit list --json` 的 `sign`、`kit pending` 的 `up`、`kit add|rm skill` 一次多個、`kit outdated --json`；1.9：`kit list --json` 的 `kind` 多了 `plugin`、多了 `description_zh`，`kit describe`；1.10：`kit used`；1.11：`kit list --json` 的外掛多了 `parts`；1.12：`kit list --json` 多了 `blocked`；1.13：`kit add|rm --dir … plugin`，`kit list --json --dir` 的 `here.folder.plugins`；1.14：`kit list --json` 每一項的 `version`、`upstream`、`installed`、`held`，`--pid` 時的 `loaded` 和 `--tool`，`kit collect --dates`；1.15：Claude 的 MCP 改放在 kit 的外掛 `kit-mcp`，改了打 `/reload-plugins` 就生效，不用重開；`kit list --json` 多了 `claude_mcp`；1.16：`kit outdated --diff`；1.17：`kit hold`、`kit sync --only`，`kit list --json` 的 `held` 是 `true`（固定了）或 `null`；1.18：自動的同步不換已經在用的，`kit sync --only` 四種都可以，Claude 的規則的 `installed` 是 kit 存的那份；1.19：`kit add|rm|sync` 告訴開著的 agent，`--json` 印出告訴了誰，`--no-tell`；1.20：`kit list --json` 的 `sources[].dirty_since`，有改動 30 分鐘還沒送出時在 Herdr 提醒；1.21：`kit agents --open --json`；1.22：`kit open`、`kit add|rm --tab`、`kit tab list|show --json`；1.23：`kit place` 拿掉了，`here.folder.agent` 一律是 `null`；1.24：agent 檔的 `plugins:`，`kit agents --json` 的 `available.plugin`、每個 agent 的 `plugins`，`here.agent` 的 `plugins`，`kit agent … add|rm plugin`；1.25：`kit tab bind`，`kit tab list|show --json` 的 `role`，`kit note --json` 和 `--history` 的 `tab`、`role`，`kit note --history --role`，`kit status --json` 的 owner 項目多了 `tab`、`role`；1.26：`role` 併回 agent：`kit note`、`kit status --json` 裡的 `role` 改叫 `agent`，`kit note --history --role` 改成 `--agent`，`kit tab list|show --json` 拿掉 `role`（`agent` 本來就有），`kit tab bind` 寫的是 `agent`；`kit agent <名字> delete`；1.27：`kit pending add --choice`、`kit status --json` 的 owner 項目多了 `choices`，`kit pending answer`）。
+畫面程式先跑它：major 不是自己認得的（或指令不存在＝很舊的 kit），就請使用者更新 kit 或畫面程式。這一節寫的就是 1.28（1.1：1.0 加上 `kit files`，要用它的程式先確認 minor 至少是 1；1.2：`kit files` 加上 `turns`，要用它的程式先確認 minor 至少是 2；1.3：`kit new mcp --config … --look`、`kit place … --json`、`kit list --json` 的 mcp 多了 `type`、`vars`、`needs`、`packages`，`here.folder` 多了 `agent`，要用的程式先確認 minor 至少是 3；1.4：`kit note`，要用它的程式先確認 minor 至少是 4；1.5：`kit note` 的 JSON 多了 `session`，`pid` 可能是 `null`；1.6：`kit status --json` 多了 `pending`，`kit pending`；1.7：`kit usage`，`kit context` 撞到用量上限時多了 `limit`；1.8：`kit list --json` 的 `sign`、`kit pending` 的 `up`、`kit add|rm skill` 一次多個、`kit outdated --json`；1.9：`kit list --json` 的 `kind` 多了 `plugin`、多了 `description_zh`，`kit describe`；1.10：`kit used`；1.11：`kit list --json` 的外掛多了 `parts`；1.12：`kit list --json` 多了 `blocked`；1.13：`kit add|rm --dir … plugin`，`kit list --json --dir` 的 `here.folder.plugins`；1.14：`kit list --json` 每一項的 `version`、`upstream`、`installed`、`held`，`--pid` 時的 `loaded` 和 `--tool`，`kit collect --dates`；1.15：Claude 的 MCP 改放在 kit 的外掛 `kit-mcp`，改了打 `/reload-plugins` 就生效，不用重開；`kit list --json` 多了 `claude_mcp`；1.16：`kit outdated --diff`；1.17：`kit hold`、`kit sync --only`，`kit list --json` 的 `held` 是 `true`（固定了）或 `null`；1.18：自動的同步不換已經在用的，`kit sync --only` 四種都可以，Claude 的規則的 `installed` 是 kit 存的那份；1.19：`kit add|rm|sync` 告訴開著的 agent，`--json` 印出告訴了誰，`--no-tell`；1.20：`kit list --json` 的 `sources[].dirty_since`，有改動 30 分鐘還沒送出時在 Herdr 提醒；1.21：`kit agents --open --json`；1.22：`kit open`、`kit add|rm --tab`、`kit tab list|show --json`；1.23：`kit place` 拿掉了，`here.folder.agent` 一律是 `null`；1.24：agent 檔的 `plugins:`，`kit agents --json` 的 `available.plugin`、每個 agent 的 `plugins`，`here.agent` 的 `plugins`，`kit agent … add|rm plugin`；1.25：`kit tab bind`，`kit tab list|show --json` 的 `role`，`kit note --json` 和 `--history` 的 `tab`、`role`，`kit note --history --role`，`kit status --json` 的 owner 項目多了 `tab`、`role`；1.26：`role` 併回 agent：`kit note`、`kit status --json` 裡的 `role` 改叫 `agent`，`kit note --history --role` 改成 `--agent`，`kit tab list|show --json` 拿掉 `role`（`agent` 本來就有），`kit tab bind` 寫的是 `agent`；`kit agent <名字> delete`；1.27：`kit pending add --choice`、`kit status --json` 的 owner 項目多了 `choices`，`kit pending answer`；1.28：`kit task`，`kit status --json` 多了 `tasks`）。
 `kit status --json`（1.3 起）：要用它的程式先確認 minor 至少是 3。
 
 ### 共同規則
@@ -746,6 +768,9 @@ kit 不附任何畫面程式，那些程式的裝法看它們自己的說明。
         {"kind": "sign", "name": "team", "what": "team 有 3 個新 commit 等核准", "commits": 3, "head": "<40 字的 commit>", "since": 1763000000000, "machine": "server"},
         {"kind": "owner", "id": "core-0001", "what": "要你同意：裝伺服器的 core 0001", "since": 1763000300000, "machine": "server", "dir": "/srv/app", "pid": 4242, "up": [4242, 4100, 3988], "tab": "t12", "agent": "root", "choices": ["裝", "先不要"]}
       ],
+      "tasks": [
+        {"id": 3, "title": "修 parser 的 bug", "channel": "agentkit", "state": "doing", "agents": ["dev"], "tabs": ["t7"], "since": 1763000000000, "at": 1763000600000, "last": {"at": 1763000600000, "kind": "reply", "agent": "dev", "tab": "t7", "text": "改好了，在跑測試", "extra": null}, "private": false}
+      ],
       "sources": [
         {"name": "team", "source": "<網址或資料夾>", "dir": "<clone 的資料夾>", "commit": "<40 字的 commit>", "approved": "<40 字的 commit>"}
       ]
@@ -763,6 +788,7 @@ kit 不附任何畫面程式，那些程式的裝法看它們自己的說明。
   - 沒用核准紀錄的帳號、Windows 版：沒有 `"sign"`。
   - `kind` 是 `"owner"`：agent 或服務用 `kit pending add` 記的、在等你同意的事（上面「在等你同意的事」）。`id`：`kit pending done` 用的名字；`what`：那句話；`since`：第一次記的時間（Unix 毫秒）；`machine`：這台的主機名稱；`dir`：記的 agent 所在的資料夾（`--keep` 時是跑指令的資料夾）；`pid`：記在哪個程式名下，`--keep` 時 `null`；`up`（1.8 起）：那個程式和它上面的程式（最多 12 個，`--keep` 時從跑指令的程式算起），畫面程式拿它找 agent 在哪個終端機（中間隔著 `sudo`、`ssh` 也找得到）；`choices`（1.27 起）：`--choice` 給的選項，沒有就是 `[]`，你選了就跑 `kit pending answer <id> -- <選項>`。記的 agent 已經結束的不列。Windows 版也有。
   - 之後可能多別的 `kind`，畫面程式看不懂的 `kind` 照 `what` 顯示就好。
+- `tasks`（1.28 起）：還沒做完的任務卡（上面「任務卡」），新的在前，最多 30 張，沒有就是 `[]`。`id`：編號；`title`：標題；`channel`：頻道（沒有是 `null`）；`state`：`new`、`doing`、`review`、`verify`；`agents`、`tabs`：現在接著它的 agent、格子；`since`：開的時間、`at`：最後一次有動靜的時間（Unix 毫秒）；`last`：最後說的一句（`kit task say`，沒有是 `null`），欄位跟 `kit task show --json` 的 `thread` 每一項一樣：`at`、`kind`（`reply`、`fyi`、`notice`）、`agent`、`tab`（你說的兩個都是 `null`）、`text`、`extra`（`--to` 的 agent）；`private`：`--private` 開的，`title` 是「（私人）」、`last` 是 `null`。`kit task list --json` 印 `{"tasks": [...]}`，每張一樣的欄位（私人的照樣給）；`kit task show --json`、`kit task new --json` 印一張，再多 `goal`、`verify`（沒有是 `null`）和 `thread`（每一行都在，`kind` 還有 `new`、`set`（`text` 是值、`extra` 是哪一欄）、`take`、`off`、`done`（`text` 是下次怎麼改））。Windows 版也有。
 - `sources`：跟 `kit list --json` 的 `sources` 同樣順序，同樣的 `name`、`source`、`dir`；沒有來源時是 `[]`。`commit`：那個資料夾現在的 commit，不是 git repo（或還沒 clone）就是 `null`。
 - `approved`（`self` 和每個來源都有）：`approved.txt` 裡那個名字的 commit。只有 `valid` 是 `true` 才有；沒用核准紀錄、簽章不對、清單裡沒有這個名字都是 `null`。`commit` 和 `approved` 一樣＝在用核准的那一版。
 - 只讀這台已經有的：**不連網**（不 clone、不 pull、不 fetch；核准紀錄也只看上次 `kit sync` 拿到的那份，所以不一定是遠端最新的），**什麼都不寫**，也不等別的 kit 跑完（不拿鎖）。

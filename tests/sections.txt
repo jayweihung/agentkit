@@ -96,3 +96,4 @@ tell : unix/kit:tell_ver unix/kit:tell_send unix/kit:tell_after unix/kit:tool_ti
     windows/kit.ps1:Tell-Norm windows/kit.ps1:Tell-Need windows/kit.ps1:Tell-After windows/kit.ps1:Tool-TitleOf
 unsent : unix/kit:unsent_step windows/kit.ps1:Unsent-Step
 open : unix/kit:open_* windows/kit.ps1:Open-* windows/kit.ps1:Cmd-AgentsOpen
+task : unix/kit:task_* unix/kit:cmd_task windows/kit.ps1:Task-* windows/kit.ps1:Cmd-Task

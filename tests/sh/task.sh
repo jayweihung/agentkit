@@ -1,0 +1,86 @@
+#!/usr/bin/env bash
+. "$(dirname "$0")/../lib.sh"
+cd "$T"
+mj() { python3 -c "import json,sys;d=json.load(open(sys.argv[1]));exec(sys.argv[2])" "$@"; }
+at0() { sed -E 's/^  "at": [0-9]+,$/  "at": 0,/'; }
+# ---------- kit task: a task card the agents (and you) work on together (kit 0.23.0, kit api 1.28) ----------
+unset HC_TERMINAL_ID KIT_TAB
+TK="$T/task"; W="$TK/My.Repo"; mkdir -p "$W" "$TK/fakehc" "$TK/conf/tabs/t7" "$TK/conf/tabs/t8"
+git -C "$W" init -q
+printf 'agent\tdev\n' > "$TK/conf/tabs/t7/tab.tsv"; printf 'agent\tqa\n' > "$TK/conf/tabs/t8/tab.tsv"
+FHC="$TK/fakehc"; printf '#!/bin/sh\nprintf "%%s\\n" "$*" >> "%s/log"\necho "{\\"queued\\":true}"\n' "$FHC" > "$FHC/hc"; chmod +x "$FHC/hc"; : > "$FHC/log"
+tk() { ( cd "$W" && AGENTKIT_CONFIG="$TK/conf" "$KIT" task "$@" ); }
+tp() { ( cd "$W" && AGENTKIT_CONFIG="$TK/conf" "$PWSH" -NoProfile -File "$HERE/../windows/kit.ps1" task "$@" ); }
+TD="$TK/conf/notes/tasks"
+CARD='["id","title","channel","state","agents","tabs","since","at","last","private"]'
+EV='["at","kind","agent","tab","text","extra"]'
+
+out=$(tk new "修 parser 的 bug" 2>&1); rc=$?
+o2=$(tk new --json "寫 README" 2>/dev/null)
+check "task new: numbered 1 then 2, a line in its file, the channel from the git repo's name" '[ $rc -eq 0 ] && [ "$out" = "開了任務 #1：修 parser 的 bug" ] && [ "$(cut -f2,5,6 "$TD/1.tsv")" = "$(printf "new\t修 parser 的 bug\tmy-repo")" ] && printf "%s" "$o2" | mj /dev/stdin "assert d[\"id\"]==2 and d[\"title\"]==\"寫 README\" and d[\"channel\"]==\"my-repo\" and d[\"state\"]==\"new\" and d[\"since\"]>1e12 and d[\"last\"] is None and d[\"private\"] is False and [e[\"kind\"] for e in d[\"thread\"]]==[\"new\"]"'
+out=$(tk list --json 2>/dev/null)
+check "task list --json: newest first, the card fields" 'printf "%s" "$out" | mj /dev/stdin "t=d[\"tasks\"]; assert [x[\"id\"] for x in t]==[2,1] and all(list(x)==$CARD for x in t), t"'
+out=$(tk show 1 --json 2>/dev/null)
+check "task show --json: the card, goal, verify, thread" 'printf "%s" "$out" | mj /dev/stdin "assert list(d)==$CARD+[\"goal\",\"verify\",\"thread\"] and d[\"goal\"] is None and list(d[\"thread\"][0])==$EV"'
+o1=$(tk set 1 state review 2>&1); r1=$?
+o2=$(tk set 1 state bogus 2>&1); r2=$?
+o3=$(tk set 1 channel Bad.Name 2>&1); r3=$?
+o4=$(tk set 1 goal "$(printf "%0301d" 0)" --json 2>&1); r4=$?
+o5=$(tk set 1 color red 2>&1); r5=$?
+check "task set: a state, a wrong state, channel name, too long, other fields refused" '[ $r1 -eq 0 ] && [ "$o1" = "任務 #1 的 state 改成：review" ] && [ $r2 -ne 0 ] && echo "$o2" | grep -q "狀態只能是" && [ $r3 -ne 0 ] && echo "$o3" | grep -q 頻道名稱 && [ $r4 -ne 0 ] && echo "$o4" | grep -q 用法 && [ $r5 -ne 0 ] && echo "$o5" | grep -q 用法'
+o4=$(tk set 1 goal "$(printf "%0301d" 0)" 2>&1); r4=$?
+tk set 1 goal "測試 都過" >/dev/null 2>&1; tk set 1 verify "跑 api.sh" >/dev/null 2>&1
+o1=$(tk show x --json 2>/dev/null); r1=$?; o2=$(tk show 99 --json 2>/dev/null); r2=$?; o3=$(tk show 1 2 2>&1); r3=$?
+check "task: too long (too-long), a bad number (usage), one not there (not_found)" '[ $r4 -ne 0 ] && echo "$o4" | grep -q 太長 && [ $r1 -ne 0 ] && printf "%s" "$o1" | mj /dev/stdin "assert d[\"error\"][\"code\"]==\"usage\"" && [ $r2 -ne 0 ] && printf "%s" "$o2" | mj /dev/stdin "assert d[\"error\"][\"code\"]==\"not_found\"" && [ $r3 -ne 0 ]'
+o1=$(HC_TERMINAL_ID=t7 tk take 1 2>&1); r1=$?; o2=$(tk take 1 2>&1); r2=$?
+out=$(tk show 1 --json 2>/dev/null)
+check "task take: the tab and its agent have it, tab.tsv says task 1; outside a tab: no_tab" '[ $r1 -eq 0 ] && [ "$(awk -F"\t" "\$1 == \"task\" { print \$2 }" "$TK/conf/tabs/t7/tab.tsv")" = 1 ] && [ $r2 -ne 0 ] && echo "$o2" | grep -q 不知道是哪一格 && printf "%s" "$out" | mj /dev/stdin "assert d[\"agents\"]==[\"dev\"] and d[\"tabs\"]==[\"t7\"] and d[\"state\"]==\"review\" and d[\"goal\"]==\"測試 都過\""'
+HC_TERMINAL_ID=t7 tk take 2 >/dev/null 2>&1
+check "task take: a new one becomes doing" 'tk show 2 --json 2>/dev/null | mj /dev/stdin "assert d[\"state\"]==\"doing\""'
+out=$(PATH="$FHC:$PATH" tk say 1 "看一下 #12" --json 2>/dev/null); rc=$?
+check "task say: written first, then sent to the tab that took it with hc, [#channel #N] in front" '[ $rc -eq 0 ] && printf "%s" "$out" | mj /dev/stdin "assert d=={\"id\":1,\"kind\":\"reply\",\"sent\":True,\"to\":[\"t7\"]}, d" && [ "$(tail -n 1 "$TD/1.tsv" | cut -f2,5)" = "$(printf "reply\t看一下 #12")" ] && grep -qxF "send --json --queue --key reload:[#my-repo #1] 看一下 #12 t7 [#my-repo #1] 看一下 #12" "$FHC/log"'
+: > "$FHC/log"
+out=$(PATH="$FHC:$PATH" HC_TERMINAL_ID=t7 tk say 1 "我改好了" --kind fyi --json 2>/dev/null)
+o2=$(PATH="$FHC:$PATH" tk say 1 "只記下來" --kind notice --json 2>/dev/null)
+check "task say: not to the tab that said it; notice: only kept" 'printf "%s" "$out" | mj /dev/stdin "assert d[\"sent\"] is False and d[\"to\"]==[]" && printf "%s" "$o2" | mj /dev/stdin "assert d[\"kind\"]==\"notice\" and d[\"sent\"] is False" && [ ! -s "$FHC/log" ] && [ "$(tail -n 1 "$TD/1.tsv" | cut -f2,5)" = "$(printf "notice\t只記下來")" ]'
+out=$(tk say 1 "hc 不在" --json 2>"$TK/err"); rc=$?
+check "task say: a send that fails: sent false, the line kept" '[ $rc -eq 0 ] && printf "%s" "$out" | mj /dev/stdin "assert d[\"sent\"] is False and d[\"to\"]==[]" && grep -q 沒送到 "$TK/err" && [ "$(tail -n 1 "$TD/1.tsv" | cut -f5)" = "hc 不在" ]'
+out=$(PATH="$FHC:$PATH" tk say 1 "qa 看一下" --to qa --json 2>/dev/null)
+o2=$(tk say 1 x --kind bad 2>&1); r2=$?; o3=$(tk say 1 2>&1); r3=$?
+check "task say --to: only that agent's bound tab; a wrong kind or nothing to say: refused" 'printf "%s" "$out" | mj /dev/stdin "assert d[\"to\"]==[\"t8\"] and d[\"sent\"] is True" && grep -qF " t8 [#my-repo #1] qa 看一下" "$FHC/log" && [ "$(wc -l < "$FHC/log" | tr -d " ")" = 1 ] && [ $r2 -ne 0 ] && [ $r3 -ne 0 ]'
+out=$(tk new "私事" --private --to qa --channel home 2>&1)
+tk say 3 "秘密" >/dev/null 2>&1
+AGENTKIT_CONFIG="$TK/conf" "$KIT" status --json > "$TK/st.json" 2>/dev/null
+check "task new --to: that agent and its bound tab; status --json: a private one's title hidden, no last" '[ "$out" = "開了任務 #3：私事" ] && [ "$(awk -F"\t" "\$1 == \"task\" { print \$2 }" "$TK/conf/tabs/t8/tab.tsv")" = 3 ] && mj "$TK/st.json" "t=d[\"tasks\"]; assert [x[\"id\"] for x in t]==[3,2,1] and all(list(x)==$CARD for x in t); p=t[0]; assert p[\"title\"]==\"（私人）\" and p[\"last\"] is None and p[\"private\"] is True and p[\"agents\"]==[\"qa\"] and p[\"tabs\"]==[\"t8\"] and p[\"channel\"]==\"home\"; assert t[2][\"last\"][\"text\"]==\"qa 看一下\" and t[2][\"last\"][\"extra\"]==\"qa\""'
+check "task list --json: a private one in full (only status hides it)" 'tk list --json 2>/dev/null | mj /dev/stdin "assert d[\"tasks\"][0][\"title\"]==\"私事\""'
+out=$(tk list --find parser --json 2>/dev/null); o2=$(tk list --find "看一下 #12" 2>&1)
+check "task list --find: the title or anything said" 'printf "%s" "$out" | mj /dev/stdin "assert [x[\"id\"] for x in d[\"tasks\"]]==[1]" && echo "$o2" | grep -q "^#1 \[review\] 修 parser 的 bug（#my-repo，dev，剛剛）$"'
+o1=$(tk done 2 "早點寫測試" 2>&1); r1=$?
+o2=$(tk list 2>&1); o3=$(tk list --all --json 2>/dev/null)
+check "task done: kept with what to do better, gone from list and status, in list --all" '[ $r1 -eq 0 ] && [ "$(tail -n 1 "$TD/2.tsv" | cut -f2,5)" = "$(printf "done\t早點寫測試")" ] && ! echo "$o2" | grep -q "^#2 " && echo "$o2" | grep -q "^#3 " && printf "%s" "$o3" | mj /dev/stdin "assert [x[\"state\"] for x in d[\"tasks\"]]==[\"doing\",\"done\",\"review\"]" && AGENTKIT_CONFIG="$TK/conf" "$KIT" status --json 2>/dev/null | mj /dev/stdin "assert [x[\"id\"] for x in d[\"tasks\"]]==[3,1]"'
+out=$(tk show 2 2>&1)
+check "task show: for people" '[ "$out" = "$(printf "#2 寫 README\n狀態：done　頻道：#my-repo　接的：dev\n下次怎麼改：早點寫測試")" ]'
+HC_TERMINAL_ID=t7 tk take 1 >/dev/null 2>&1; HC_TERMINAL_ID=t7 tk take 1 --off >/dev/null 2>&1
+check "task take --off: the tab let it go, tab.tsv no longer says it" 'tk show 1 --json 2>/dev/null | mj /dev/stdin "assert d[\"tabs\"]==[] and d[\"agents\"]==[]" && [ -z "$(awk -F"\t" "\$1 == \"task\" { print \$2 }" "$TK/conf/tabs/t7/tab.tsv")" ]'
+check "task new --to: a take line for qa in its bound tab" '[ "$(grep -c "	take	qa	t8	" "$TD/3.tsv")" = 1 ]'
+check "api: 1.28" '[ "$(kit api)" = 1.28 ]'
+if [ -n "$PWSH" ]; then
+    for c in "list" "list --all" "list --json" "list --all --find parser --json" "show 1" "show 1 --json" "show 2" "show 3 --json"; do
+        # shellcheck disable=SC2086
+        a=$(tk $c 2>&1); b=$(tp $c 2>&1)
+        check "kit.ps1 task $c: the same as kit" '[ -n "$a" ] && [ "$a" = "$b" ]'
+    done
+    a=$(AGENTKIT_CONFIG="$TK/conf" "$KIT" status --json 2>/dev/null | at0); b=$(AGENTKIT_CONFIG="$TK/conf" kps status --json 2>/dev/null | at0)
+    check "kit.ps1 status --json: the same tasks" '[ -n "$a" ] && [ "$a" = "$b" ]'
+    out=$(tp new "PS 開的" --json 2>/dev/null)
+    check "kit.ps1 task new: the next number, the channel from the repo" 'printf "%s" "$out" | mj /dev/stdin "assert d[\"id\"]==4 and d[\"channel\"]==\"my-repo\" and d[\"title\"]==\"PS 開的\""'
+    HC_TERMINAL_ID=t7 tp take 4 >/dev/null 2>&1
+    out=$(PATH="$FHC:$PATH" tp say 4 "PS 說的" --json 2>/dev/null)
+    check "kit.ps1 task take, say: sent to the tab with hc, the same file kit reads" 'printf "%s" "$out" | mj /dev/stdin "assert d=={\"id\":4,\"kind\":\"reply\",\"sent\":True,\"to\":[\"t7\"]}, d" && grep -qF " t7 [#my-repo #4] PS 說的" "$FHC/log" && tk show 4 --json 2>/dev/null | mj /dev/stdin "assert d[\"last\"][\"text\"]==\"PS 說的\" and d[\"tabs\"]==[\"t7\"] and d[\"state\"]==\"doing\""'
+    o1=$(tp say 4 x --json 2>/dev/null); o2=$(tp set 4 state bogus 2>&1); r2=$?; o3=$(tp show 99 --json 2>/dev/null); r3=$?
+    check "kit.ps1 task: no hc: sent false; a wrong state, one not there: refused" 'printf "%s" "$o1" | mj /dev/stdin "assert d[\"sent\"] is False" && [ $r2 -ne 0 ] && echo "$o2" | grep -q 狀態只能是 && [ $r3 -ne 0 ] && printf "%s" "$o3" | mj /dev/stdin "assert d[\"error\"][\"code\"]==\"not_found\""'
+    tp done 4 "PS 做完" >/dev/null 2>&1
+    a=$(tk show 4 2>&1); b=$(tp show 4 2>&1)
+    check "kit.ps1 task done, show: the same" '[ "$a" = "$b" ] && echo "$a" | grep -qx "下次怎麼改：PS 做完"'
+fi
+finish

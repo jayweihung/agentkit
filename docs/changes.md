@@ -4,6 +4,13 @@
 更新：`kit self-update`，再 `kit sync`；終端機程式整個關掉重開。
 **每台跑 agent 的電腦或主機都要更新**（例如連到的 Linux），不然那台的 agent 用不到新功能。
 
+## 0.23.0（2026-12-06）
+
+更新後要做：每台 `kit self-update`。畫面程式要讀任務先確認 `kit api` 至少 1.28。
+
+- 新：`kit task`：好幾個 agent（和你）一起做的一件事記成一張任務卡。`new` 開一張（頻道預設是資料夾的 git repo 名，`--to` 交給一個 agent，`--private`）、`list`／`show` 看、`say` 在上面說一句（先記下來，再用 `hc send` 送給接了它的格子，前面加 `[#頻道 #編號]`；`--kind notice` 只記不送）、`set` 改狀態（new、doing、review、verify、done）、頻道、標題、目標、怎麼驗證，`take` 這一格接下（`--off` 放下），`done` 做完並記一句下次怎麼改。存在 `~/.config/agentkit/notes/tasks/`，只往後加。
+- 新：`kit status --json` 多了 `tasks`：還沒做完的任務，最多 30 張；私人的只給「（私人）」，不給最後一句。
+
 ## 0.22.0（2026-12-06）
 
 更新後要做：每台 `kit self-update`。畫面程式要用新的先確認 `kit api` 至少 1.27。
