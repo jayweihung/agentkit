@@ -79,7 +79,7 @@ fi
 
 # ---------- kit pending: what an agent or a service waits on its owner for (kind owner in status --json) ----------
 PD="$NT/conf/notes/pending"
-(cd "$NT/w" && exec "$NT/bin/claude" sleep 30) & CP=$!
+(cd "$NT/w" && exec "$NT/bin/claude" sleep 600) & CP=$!   # (stopped below: a busy machine can take more than 30 s to get there)
 sleep 0.5
 out=$(note_sh "$KIT" pending add --pid $CP --id core-0001 "要你同意：裝伺服器的 core 0001" 2>&1); rc=$?
 check "pending add --pid: kept under its id, tied to that agent" '[ $rc -eq 0 ] && echo "$out" | grep -qF "記下了：core-0001（等到了跑 kit pending done core-0001）" && [ "$(sed -n 2p "$PD/core-0001")" = "$CP" ]'
@@ -107,13 +107,13 @@ if [ -n "$PWSH" ]; then
     check "kit.ps1 pending add: a bad id refused" '[ $rc -ne 0 ] && echo "$out" | grep -q 用法'
 fi
 out=$(note_sh "$KIT" pending 2>&1)
-check "pending: lists what waits; the gone agent's item removed" 'echo "$out" | grep -F "core-0001：要你同意：裝伺服器的 core 0001（剛剛，" | grep -qF "/note/w）" && echo "$out" | grep -qF "svc：服務在等你：換金鑰（第二次）" && [ ! -e "$PD/auto" ]'
+check "pending: lists what waits; the gone agent's item removed" 'echo "$out" | grep -E "core-0001：要你同意：裝伺服器的 core 0001（(剛剛|[0-9]+ 分鐘前)，" | grep -qF "/note/w）" && echo "$out" | grep -qF "svc：服務在等你：換金鑰（第二次）" && [ ! -e "$PD/auto" ]'
 out=$(note_sh "$KIT" pending done svc 2>&1); o2=$(note_sh "$KIT" pending done svc 2>&1); rc=$?
 check "pending done: removed; again: says there is none (not an error)" 'echo "$out" | grep -qF "拿掉了：svc" && [ ! -e "$PD/svc" ] && [ $rc -eq 0 ] && echo "$o2" | grep -qF "沒有 svc 這一項"'
 out=$(note_sh "$KIT" pending add --id ../x y 2>&1); rc=$?; o2=$(note_sh "$KIT" pending add --keep --pid 1 y 2>&1); r2=$?
 o3=$(note_sh "$KIT" pending add --keep "$(printf "%0301d" 0)" 2>&1); r3=$?
 check "pending add: a bad id, --keep with --pid, too long: refused" '[ $rc -ne 0 ] && echo "$out" | grep -q 用法 && [ $r2 -ne 0 ] && echo "$o2" | grep -q 用法 && [ $r3 -ne 0 ] && echo "$o3" | grep -q 太長'
-kill $CP 2>/dev/null; wait $CP 2>/dev/null
+pkill -P $CP 2>/dev/null; kill $CP 2>/dev/null; wait $CP 2>/dev/null
 out=$(AGENTKIT_CONFIG="$NT/conf" "$KIT" status --json 2>/dev/null)
 check "status --json: the agent gone, its item not listed" 'echo "$out" | grep -qxF "  \"pending\": [],"'
 out=$(note_sh "$KIT" pending 2>&1)
