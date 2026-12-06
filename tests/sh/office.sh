@@ -55,7 +55,7 @@ check "office patrol --nudge: said to the takers through kit task say (a reply l
 check "office patrol --nudge again within the idle window: still listed (a patrol is no sign of life), not said again" '[ "$(printf "%s\n" "$out" | grep -c "^#7 ")" = 3 ] && [ ! -s "$FHC/log" ] && [ "$(grep -c "	巡邏：" "$TD/7.tsv")" = 3 ]'
 e1=$(ok patrol --idle x --json 2>/dev/null); r1=$?; e2=$(ok patrol extra 2>&1); r2=$?; e3=$(ok patrol --idle 2>&1); r3=$?; e4=$(ok patrol --idle 1234567 2>&1); r4=$?
 check "office patrol: --idle not digits, too big, missing; a word: refused" '[ $r1 -ne 0 ] && printf "%s" "$e1" | mj /dev/stdin "assert d[\"error\"][\"code\"]==\"usage\"" && [ $r2 -ne 0 ] && [ $r3 -ne 0 ] && [ $r4 -ne 0 ]'
-check "api: 1.31; help has kit office" '[ "$(kit api)" = 1.31 ] && kit help 2>&1 | grep -q "^  kit office say " && kit help 2>&1 | grep -q "^  kit office patrol "'
+check "api: 1.32; help has kit office" '[ "$(kit api)" = 1.32 ] && kit help 2>&1 | grep -q "^  kit office say " && kit help 2>&1 | grep -q "^  kit office patrol "'
 if [ -n "$PWSH" ]; then
     for c in "patrol" "patrol --json" "patrol --idle 1 --json" "patrol --idle 600" "patrol --idle x --json" "patrol extra" "say --json" "say x --channel Bad --json"; do
         # shellcheck disable=SC2086
@@ -78,4 +78,26 @@ if [ -n "$PWSH" ]; then
 fi
 : > "$FHC/log"; PATH="$FHC:$PATH" ok say "登入頁改好了。" >/dev/null 2>&1
 check "office say: a sentence already ending in 。: no second 。" 'grep -qE " t3 \[#office #[0-9]+\] 新的一句話：登入頁改好了。照辦公室流程：" "$FHC/log"'
+# ---------- patrol: a meeting waiting for replies (kit 0.27.0, kit api 1.32) ----------
+printf '%s\tnew\t\t\t開會的\toffice\n%s\tmeet\t\t\t用哪個？\tdev,boss\n%s\treply\tboss\tt3\t用 A\t\n' $o $o $o > "$TD/20.tsv"
+out=$(ok patrol --json 2>/dev/null); o2=$(ok patrol 2>&1); o3=$(ok patrol --idle 600 --json 2>/dev/null)
+check "office patrol: a meeting open the idle window with an agent not replied (meet, since: when it began)" 'printf "%s" "$out" | mj /dev/stdin "assert [x for x in d[\"stuck\"] if x[\"id\"]==20]==[{\"id\":20,\"why\":\"meet\",\"since\":${o}000,\"text\":\"用哪個？\"}], d" && echo "$o2" | grep -qx "#20 會議等回覆（3 小時前起）：用哪個？" && printf "%s" "$o3" | mj /dev/stdin "assert all(x[\"id\"]!=20 for x in d[\"stuck\"])"'
+if [ -n "$PWSH" ]; then
+    for c in "patrol" "patrol --json"; do
+        # shellcheck disable=SC2086
+        a=$(ok $c 2>&1); b=$(op $c 2>&1)
+        check "kit.ps1 office $c with a meeting: the same as kit" '[ -n "$a" ] && [ "$a" = "$b" ]'
+    done
+fi
+: > "$FHC/log"; out=$(PATH="$FHC:$PATH" ok patrol --nudge 2>&1)
+check "office patrol --nudge: a meeting: a notice line, its question again to the agents not replied only" 'grep -qxE "send --json --queue --key task:20:[0-9]+:4 t7 \[#office #20\] 開會：用哪個？請用 kit task say 20 --kind reply 回你的看法（一兩句，有選項就列選項和你建議哪個）。" "$FHC/log" && ! grep -q " t3 " "$FHC/log" && [ "$(tail -n 1 "$TD/20.tsv" | cut -f2,5,6)" = "$(printf "notice\t巡邏：會議等回覆，現在卡在哪？\tdev")" ] && echo "$out" | grep -qx "任務 #20 會議 #1 再問一次：用哪個？" && echo "$out" | grep -qx "  問 dev（送給 t7）"'
+: > "$FHC/log"; PATH="$FHC:$PATH" ok patrol --nudge >/dev/null 2>&1
+check "office patrol --nudge again within the window: the meeting not asked again" '! grep -q "#20\]" "$FHC/log" && [ "$(grep -c "	巡邏：" "$TD/20.tsv")" = 1 ]'
+if [ -n "$PWSH" ]; then
+    awk -F'\t' -v o=$o 'BEGIN { OFS = "\t" } { $1 = o } 1' "$TD/20.tsv" > "$OF/x" && mv "$OF/x" "$TD/20.tsv"
+    : > "$FHC/log"; out=$(PATH="$FHC:$PATH" op patrol --nudge 2>&1)
+    check "kit.ps1 office patrol --nudge: a meeting out of the window: asked again, the same lines" 'grep -qxE "send --json --queue --key task:20:[0-9]+:5 t7 \[#office #20\] 開會：用哪個？請用 kit task say 20 --kind reply 回你的看法（一兩句，有選項就列選項和你建議哪個）。" "$FHC/log" && [ "$(grep -c "	notice			巡邏：會議等回覆，現在卡在哪？	dev$" "$TD/20.tsv")" = 2 ] && echo "$out" | grep -qx "任務 #20 會議 #1 再問一次：用哪個？"'
+fi
+printf '%s\tmeetend\t\t\t用 A\t1\n' $o >> "$TD/20.tsv"
+check "office patrol: a closed meeting: not listed" 'ok patrol --json 2>/dev/null | mj /dev/stdin "assert all(x[\"id\"]!=20 for x in d[\"stuck\"])"'
 finish

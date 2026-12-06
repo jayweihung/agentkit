@@ -1,6 +1,6 @@
 ﻿. (Join-Path $PSScriptRoot "../lib.ps1")
 try {
-# ---------- kit task: a task card the agents (and you) work on together (kit 0.23.0, kit api 1.28; 0.24.0, 1.29; 0.25.0, 1.30) ----------
+# ---------- kit task: a task card the agents (and you) work on together (kit 0.23.0, kit api 1.28; 0.24.0, 1.29; 0.25.0, 1.30; 0.27.0, 1.32) ----------
 # tests/sh/task.sh has the rest, with both kits (the same output)
 Remove-Item env:HC_TERMINAL_ID, env:KIT_TAB -ErrorAction SilentlyContinue
 $TK = Join-Path $T 'task'; $Wd = Join-Path $TK 'My.Repo'; $TD = Join-Path $TK 'conf/notes/tasks'
@@ -15,7 +15,7 @@ function J { $j = $null; try { $j = $script:out | ConvertFrom-Json } catch { }; 
 function Keys($o) { @($o.PSObject.Properties | ForEach-Object { $_.Name }) -join ',' }
 function Log { $f = Join-Path $FH 'log'; if (Test-Path -LiteralPath $f) { @((ReadT $f) -split "`n" | Where-Object { $_ }) } else { @() } }
 function TabTask([string]$t) { foreach ($l in (ReadT "$TK/conf/tabs/$t/tab.tsv") -split "`n") { $c = $l.Split("`t"); if ($c[0] -ceq 'task') { return $c[1] } }; '' }
-$card = 'id,title,channel,state,agents,tabs,since,at,last,private,asks,acts'
+$card = 'id,title,channel,state,agents,tabs,since,at,last,private,asks,acts,meets'
 Push-Location $Wd
 
 Kit task new '修 parser 的 bug'; $o1 = $out; $r1 = $rc
@@ -95,5 +95,21 @@ KitJ task act 1 1 done --json; $r2 = $rc; $j2 = J
 Check 'task act K done: wakes the one that waited, in its own tab over hc; a notice line; twice: exists' { $j.k -eq 1 -and @($j.woken).Count -eq 1 -and $j.woken[0].k -eq 2 -and $j.woken[0].tab -ceq 't7' -and $j.woken[0].agent -ceq 'dev' -and $j.woken[0].sent -eq $true -and (@(Log) -join "`n").Contains('t7 [#my-repo #1] 輪到你了：上線（等的 #1 做完了）') -and (ReadT "$TD/1.tsv").Contains("`t叫醒 dev 做行動 #2：上線`tdev`n") -and $r2 -ne 0 -and $j2.error.code -ceq 'exists' }
 KitJ task show 1 --json; $j = J
 Check 'task show --json: acts after asks' { (Keys $j) -ceq "$card,goal,verify,thread" -and (Keys $j.acts[0]) -ceq 'k,text,agent,after,done,at' -and (@($j.acts | ForEach-Object { $_.done }) -join ',') -ceq 'True,False' -and (@($j.acts[1].after) -join ',') -ceq '1' -and $j.acts[0].agent -ceq 'qa' }
+# ---------- meetings on a task (kit 0.27.0, kit api 1.32) ----------
+Set-Content -LiteralPath (Join-Path $FH 'log') -Value $null
+$env:PATH = $withHc; KitJ task meet 1 --with 'qa,dev,nobody,qa' '用 A 還是 B？' --json; $j = J; $env:PATH = $noHc
+Check 'task meet: a meet line (the agents each once), the question to each agent tab over hc; no tab: not sent' { $j.id -eq 1 -and $j.meet -eq 1 -and (@($j.sent | ForEach-Object { "$($_.agent):$($_.tab):$($_.sent)" }) -join ',') -ceq 'qa:t8:True,dev:t7:True,nobody::False' -and (ReadT "$TD/1.tsv").Contains("`tmeet`t`t`t用 A 還是 B？`tqa,dev,nobody`n") -and @(Log | Where-Object { $_.EndsWith('t8 [#my-repo #1] 開會：用 A 還是 B？請用 kit task say 1 --kind reply 回你的看法（一兩句，有選項就列選項和你建議哪個）。') }).Count -eq 1 -and @(Log).Count -eq 2 }
+$env:HC_TERMINAL_ID = 't8'; Kit task say 1 '選 A'; Kit task say 1 '真的選 A'; Remove-Item env:HC_TERMINAL_ID
+KitJ task show 1 --json; $j = J
+Check 'task show --json: meets after acts, replies' { (Keys $j) -ceq "$card,goal,verify,thread" -and (Keys $j.meets[0]) -ceq 'm,topic,with,open,at,replies' -and $j.meets[0].replies -eq 1 -and $j.meets[0].open -eq $true -and (@($j.meets[0].with) -join ',') -ceq 'qa,dev,nobody' }
+Kit task meet 1 --close '選 A'; $o1 = $out
+KitJ task meet 1 --close '再一次' --json; $r2 = $rc; $j2 = J
+Kit task show 1; $o3 = $out
+Check 'task meet --close: a meetend line, then none open: not_found; show for people' { $o1 -ceq '任務 #1 會議 #1 的結論：選 A' -and (ReadT "$TD/1.tsv").Contains("`tmeetend`t`t`t選 A`t1`n") -and $r2 -ne 0 -and $j2.error.code -ceq 'not_found' -and $o3.Contains('會議 #1：用 A 還是 B？（qa、dev、nobody；回了 1/3；已結論）') }
+KitJ task meet 1 --with Bad x --json; $r1 = $rc; $j1 = J
+Kit task meet 1 --with 'a,b,c,d,e,f,g' x; $r2 = $rc; $o2 = $out
+KitJ task meet 1 --with a ('0' * 301) --json; $r3 = $rc; $j3 = J
+Kit task meet 1 x; $r4 = $rc
+Check 'task meet: a bad agent, 7 agents, too long, no --with: refused' { $r1 -ne 0 -and $j1.error.code -ceq 'usage' -and $r2 -ne 0 -and $o2.Contains('1 到 6 個') -and $r3 -ne 0 -and $j3.error.code -ceq 'too-long' -and $r4 -ne 0 }
 Pop-Location
 } finally { Done }

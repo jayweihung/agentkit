@@ -58,8 +58,15 @@ KitJ office patrol --idle x --json; $r1 = $rc; $j1 = J
 Kit office patrol extra; $r2 = $rc
 Check 'office patrol: --idle not digits, a word: refused' { $r1 -ne 0 -and $j1.error.code -ceq 'usage' -and $r2 -ne 0 }
 Kit api
-Check 'api: 1.31' { $out -ceq '1.31' }
+Check 'api: 1.32' { $out -ceq '1.32' }
 $env:PATH = $withHc; Kit office say '登入頁改好了。'; $env:PATH = $noHc
 Check 'office say: a sentence already ending in 。: no second 。' { (@(Log) -join "`n").Contains('] 新的一句話：登入頁改好了。照辦公室流程：') }
+# patrol: a meeting waiting for replies (kit 0.27.0, kit api 1.32)
+W "$TD/20.tsv" "$o`tnew`t`t`t開會的`toffice`n$o`tmeet`t`t`t用哪個？`tdev,boss`n$o`treply`tboss`tt3`t用 A`t`n"
+KitJ office patrol --json; $j = J
+Check 'office patrol: a meeting open the idle window with an agent not replied (meet)' { (@($j.stuck | Where-Object { $_.id -eq 20 } | ForEach-Object { "$($_.why):$($_.text):$($_.since)" }) -join ',') -ceq "meet:用哪個？:$($o * 1000)" }
+Set-Content -LiteralPath (Join-Path $FH 'log') -Value $null
+$env:PATH = $withHc; Kit office patrol --nudge; $env:PATH = $noHc
+Check 'office patrol --nudge: a meeting: a notice line, its question again to the agent not replied' { @(Log | Where-Object { $_.EndsWith('t7 [#office #20] 開會：用哪個？請用 kit task say 20 --kind reply 回你的看法（一兩句，有選項就列選項和你建議哪個）。') }).Count -eq 1 -and @(Log | Where-Object { $_.Contains(' t3 ') }).Count -eq 0 -and (ReadT "$TD/20.tsv").EndsWith("`tnotice`t`t`t巡邏：會議等回覆，現在卡在哪？`tdev`n") -and $out.Contains('任務 #20 會議 #1 再問一次：用哪個？') }
 Pop-Location
 } finally { Done }

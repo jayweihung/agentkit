@@ -3,7 +3,7 @@
 cd "$T"
 mj() { python3 -c "import json,sys;d=json.load(open(sys.argv[1]));exec(sys.argv[2])" "$@"; }
 at0() { sed -E 's/^  "at": [0-9]+,$/  "at": 0,/'; }
-# ---------- kit task: a task card the agents (and you) work on together (kit 0.23.0, kit api 1.28; 0.24.0, 1.29; 0.25.0, 1.30) ----------
+# ---------- kit task: a task card the agents (and you) work on together (kit 0.23.0, kit api 1.28; 0.24.0, 1.29; 0.25.0, 1.30; 0.27.0, 1.32) ----------
 unset HC_TERMINAL_ID KIT_TAB
 TK="$T/task"; W="$TK/My.Repo"; mkdir -p "$W" "$TK/fakehc" "$TK/conf/tabs/t7" "$TK/conf/tabs/t8"
 git -C "$W" init -q
@@ -12,7 +12,8 @@ FHC="$TK/fakehc"; printf '#!/bin/sh\nprintf "%%s\\n" "$*" >> "%s/log"\necho "{\\
 tk() { ( cd "$W" && AGENTKIT_CONFIG="$TK/conf" "$KIT" task "$@" ); }
 tp() { ( cd "$W" && AGENTKIT_CONFIG="$TK/conf" "$PWSH" -NoProfile -File "$HERE/../windows/kit.ps1" task "$@" ); }
 TD="$TK/conf/notes/tasks"
-CARD='["id","title","channel","state","agents","tabs","since","at","last","private","asks","acts"]'
+CARD='["id","title","channel","state","agents","tabs","since","at","last","private","asks","acts","meets"]'
+MEET='["m","topic","with","open","at","replies"]'
 ACT='["k","text","agent","after","done","at"]'
 EV='["at","kind","agent","tab","text","extra"]'
 
@@ -113,9 +114,32 @@ tk act 3 "私下做" >/dev/null 2>&1
 check "task show --json, status --json: acts after asks (status: none for a private one)" 'tk show 1 --json 2>/dev/null | mj /dev/stdin "a=d[\"acts\"]; assert list(d)[10:12]==[\"asks\",\"acts\"] and all(list(x)==$ACT for x in a) and [x[\"done\"] for x in a]==[True,True,True,False,False] and a[2][\"after\"]==[1,2] and a[0][\"after\"]==[] and [x[\"agent\"] for x in a]==[\"qa\",\"dev\",\"dev\",\"qa\",\"nobody\"] and a[0][\"at\"]>1e12 and d[\"thread\"][-1][\"kind\"]==\"notice\"" && AGENTKIT_CONFIG="$TK/conf" "$KIT" status --json 2>/dev/null | mj /dev/stdin "t={x[\"id\"]: x for x in d[\"tasks\"]}; assert len(t[1][\"acts\"])==5 and t[3][\"acts\"]==[]" && tk show 3 --json 2>/dev/null | mj /dev/stdin "assert [x[\"text\"] for x in d[\"acts\"]]==[\"私下做\"] and d[\"acts\"][0][\"agent\"] is None"'
 out=$(tk show 1 2>&1)
 check "task show: the actions for people" 'echo "$out" | grep -qx "行動 #1：寫測試（qa，做完了）" && echo "$out" | grep -qx "行動 #3：上線（dev，等 #1、#2，做完了）" && echo "$out" | grep -qx "行動 #5：收尾（nobody，等 #3）"'
-check "api: 1.31" '[ "$(kit api)" = 1.31 ]'
+# ---------- meetings on a task (kit 0.27.0, kit api 1.32) ----------
+: > "$FHC/log"
+out=$(PATH="$FHC:$PATH" tk meet 1 --with qa,dev,nobody,qa "用 A 還是 B？" --json 2>/dev/null)
+check "task meet: a meet line (extra: the agents, each once), the question to each agent's tab over hc with one key; no tab: not sent" 'printf "%s" "$out" | mj /dev/stdin "assert d=={\"id\":1,\"meet\":1,\"sent\":[{\"agent\":\"qa\",\"tab\":\"t8\",\"sent\":True},{\"agent\":\"dev\",\"tab\":\"t7\",\"sent\":True},{\"agent\":\"nobody\",\"tab\":None,\"sent\":False}]}, d" && [ "$(grep "	meet	" "$TD/1.tsv" | cut -f2,5,6)" = "$(printf "meet\t用 A 還是 B？\tqa,dev,nobody")" ] && [ "$(wc -l < "$FHC/log" | tr -d " ")" = 2 ] && grep -qxE "send --json --queue --key task:1:[0-9]+:[0-9]+ t8 \[#my-repo #1\] 開會：用 A 還是 B？請用 kit task say 1 --kind reply 回你的看法（一兩句，有選項就列選項和你建議哪個）。" "$FHC/log" && grep -q " t7 \[#my-repo #1\] 開會：" "$FHC/log" && [ "$(cut -d" " -f5 "$FHC/log" | sort -u | wc -l | tr -d " ")" = 1 ]'
+: > "$FHC/log"; out=$(PATH="$FHC:$PATH" HC_TERMINAL_ID=t7 tk meet 1 --with dev -- "-x 要不要" 2>&1)
+check "task meet: not to the tab that runs it; after --: a topic starting with -; 。 added after the topic" '[ "$out" = "$(printf "任務 #1 開了會議 #2：-x 要不要\n  問 dev（沒送到）")" ] && [ ! -s "$FHC/log" ]'
+HC_TERMINAL_ID=t8 tk say 1 "選 A" >/dev/null 2>&1; HC_TERMINAL_ID=t8 tk say 1 "真的選 A" >/dev/null 2>&1; HC_TERMINAL_ID=t7 tk say 1 "巡邏：不算" >/dev/null 2>&1
+out=$(tk show 1 --json 2>/dev/null)
+check "task show --json: meets after acts; replies: the agents asked that said a reply after it (each once; a patrol line not)" 'printf "%s" "$out" | mj /dev/stdin "m=d[\"meets\"]; assert list(d)[11:13]==[\"acts\",\"meets\"] and all(list(x)==$MEET for x in m) and m[0][\"at\"]>1e12 and [(x[\"m\"],x[\"topic\"],x[\"with\"],x[\"open\"],x[\"replies\"]) for x in m]==[(1,\"用 A 還是 B？\",[\"qa\",\"dev\",\"nobody\"],True,1),(2,\"-x 要不要\",[\"dev\"],True,0)], m"'
+o1=$(tk meet 1 --close "選 A" 2>&1); o2=$(tk meet 1 --close --json -- "-第一個也結" 2>/dev/null); o3=$(tk meet 1 --close "沒有了" --json 2>/dev/null); r3=$?
+check "task meet --close: the latest open meeting, a meetend line (extra: its number); none open: not_found" '[ "$o1" = "任務 #1 會議 #2 的結論：選 A" ] && printf "%s" "$o2" | mj /dev/stdin "assert d=={\"id\":1,\"meet\":1}, d" && [ $r3 -ne 0 ] && printf "%s" "$o3" | mj /dev/stdin "assert d[\"error\"][\"code\"]==\"not_found\"" && [ "$(grep "	meetend	" "$TD/1.tsv" | cut -f2,5,6)" = "$(printf "meetend\t選 A\t2\nmeetend\t-第一個也結\t1")" ]'
+HC_TERMINAL_ID=t7 tk say 1 "晚到的看法" >/dev/null 2>&1
+out=$(tk show 1 2>&1)
+check "task show: the meetings for people (a reply after the conclusion: not counted)" 'echo "$out" | grep -qx "會議 #1：用 A 還是 B？（qa、dev、nobody；回了 1/3；已結論）" && echo "$out" | grep -qx "會議 #2：-x 要不要（dev；回了 0/1；已結論）"'
+n0=$(wc -l < "$TD/1.tsv")
+e1=$(tk meet 1 --with Bad x --json 2>/dev/null); r1=$?; e2=$(tk meet 1 --with "a,,b" x 2>&1); r2=$?; e3=$(tk meet 1 --with a,b,c,d,e,f,g x 2>&1); r3=$?
+e4=$(tk meet 1 x 2>&1); r4=$?; e5=$(tk meet 1 --with a "$(printf "%0301d" 0)" --json 2>/dev/null); r5=$?; e6=$(tk meet 1 --with a 2>&1); r6=$?
+e7=$(tk meet 1 --close --with a x 2>&1); r7=$?; e8=$(tk meet x --with a y --json 2>/dev/null); r8=$?; e9=$(tk meet 1 --close "$(printf "%0301d" 0)" --json 2>/dev/null); r9=$?
+e10=$(tk meet 1 --with "a b" x 2>&1); r10=$?
+check "task meet: a bad or empty agent name, 7 agents, no --with, too long, no topic, --close with --with, a bad number, a long conclusion: refused, nothing written" 'printf "%s" "$e1" | mj /dev/stdin "assert d[\"error\"][\"code\"]==\"usage\" and \"Bad\" in d[\"error\"][\"message\"]" && [ $r1 -ne 0 ] && [ $r2 -ne 0 ] && echo "$e2" | grep -q "agent 名稱" && [ $r3 -ne 0 ] && echo "$e3" | grep -q "1 到 6 個" && [ $r4 -ne 0 ] && echo "$e4" | grep -q 用法 && [ $r5 -ne 0 ] && printf "%s" "$e5" | mj /dev/stdin "assert d[\"error\"][\"code\"]==\"too-long\"" && [ $r6 -ne 0 ] && [ $r7 -ne 0 ] && [ $r8 -ne 0 ] && printf "%s" "$e8" | mj /dev/stdin "assert d[\"error\"][\"code\"]==\"usage\"" && [ $r9 -ne 0 ] && printf "%s" "$e9" | mj /dev/stdin "assert d[\"error\"][\"code\"]==\"too-long\"" && [ $r10 -ne 0 ] && [ "$(wc -l < "$TD/1.tsv")" = "$n0" ]'
+tk meet 3 --with qa "私下開會" >/dev/null 2>&1
+check "status --json: a private one's meets: []; show: there" 'AGENTKIT_CONFIG="$TK/conf" "$KIT" status --json 2>/dev/null | mj /dev/stdin "t={x[\"id\"]: x for x in d[\"tasks\"]}; assert t[3][\"meets\"]==[] and [x[\"m\"] for x in t[1][\"meets\"]]==[1,2]" && tk show 3 --json 2>/dev/null | mj /dev/stdin "assert [x[\"topic\"] for x in d[\"meets\"]]==[\"私下開會\"]"'
+check "help: kit task meet" 'kit help 2>&1 | grep -q "^  kit task meet <編號> --with " && kit help 2>&1 | grep -q "^  kit task meet <編號> --close "'
+check "api: 1.32" '[ "$(kit api)" = 1.32 ]'
 if [ -n "$PWSH" ]; then
-    for c in "list" "list --all" "list --json" "list --all --find parser --json" "show 1" "show 1 --json" "show 2" "show 3 --json" "act 1 2 done --json" "act 1 7 done --json" "act 1 x --after 6 --json" "act 1 x --after 9"; do
+    for c in "list" "list --all" "list --json" "list --all --find parser --json" "show 1" "show 1 --json" "show 2" "show 3 --json" "act 1 2 done --json" "act 1 7 done --json" "act 1 x --after 6 --json" "act 1 x --after 9" "meet 1 --close x --json" "meet 1 --with Bad x" "meet 1 --with a,b,c,d,e,f,g x --json" "meet 1 --with a,,b x" "meet 1 x"; do
         # shellcheck disable=SC2086
         a=$(tk $c 2>&1); b=$(tp $c 2>&1)
         check "kit.ps1 task $c: the same as kit" '[ -n "$a" ] && [ "$a" = "$b" ]'
@@ -150,6 +174,15 @@ if [ -n "$PWSH" ]; then
     check "kit.ps1 task act K done: the same output as kit" '[ "$a" = "$(printf "任務 #4 的行動 #3 做完了：同一句\n  輪到行動 #5（nobody）：等三（沒送到）")" ] && [ "$b" = "$(printf "%s" "$a" | sed "s/#3/#4/; s/#5/#6/; s/等三/等四/")" ]'
     a=$(tk show 4 --json 2>/dev/null); b=$(tp show 4 --json 2>/dev/null); a2=$(tk show 4 2>&1); b2=$(tp show 4 2>&1)
     check "kit.ps1 task show: the same acts" '[ -n "$a" ] && [ "$a" = "$b" ] && [ "$a2" = "$b2" ] && printf "%s" "$a" | mj /dev/stdin "assert [x[\"done\"] for x in d[\"acts\"]]==[True,False,True,True,False,False]"'
+    : > "$FHC/log"; out=$(PATH="$FHC:$PATH" tp meet 4 --with qa,dev,nobody "PS 開會？" --json 2>/dev/null)
+    o2=$(HC_TERMINAL_ID=t7 tp meet 4 --with dev "PS 自己" 2>&1); HC_TERMINAL_ID=t8 tk say 4 "PS 的看法" >/dev/null 2>&1
+    check "kit.ps1 task meet: the same lines and hc message kit writes" 'printf "%s" "$out" | mj /dev/stdin "assert d=={\"id\":4,\"meet\":1,\"sent\":[{\"agent\":\"qa\",\"tab\":\"t8\",\"sent\":True},{\"agent\":\"dev\",\"tab\":\"t7\",\"sent\":True},{\"agent\":\"nobody\",\"tab\":None,\"sent\":False}]}, d" && grep -qxE "send --json --queue --key task:4:[0-9]+:[0-9]+ t8 \[#my-repo #4\] 開會：PS 開會？請用 kit task say 4 --kind reply 回你的看法（一兩句，有選項就列選項和你建議哪個）。" "$FHC/log" && [ "$(wc -l < "$FHC/log" | tr -d " ")" = 2 ] && [ "$o2" = "$(printf "任務 #4 開了會議 #2：PS 自己\n  問 dev（沒送到）")" ] && [ "$(grep "	meet	" "$TD/4.tsv" | cut -f2,5,6)" = "$(printf "meet\tPS 開會？\tqa,dev,nobody\nmeet\tPS 自己\tdev")" ]'
+    a=$(tk show 4 --json 2>/dev/null); b=$(tp show 4 --json 2>/dev/null); a2=$(tk show 4 2>&1); b2=$(tp show 4 2>&1)
+    check "kit.ps1 task show: the same meets" '[ -n "$a" ] && [ "$a" = "$b" ] && [ "$a2" = "$b2" ] && printf "%s" "$a" | mj /dev/stdin "assert [(x[\"open\"],x[\"replies\"]) for x in d[\"meets\"]]==[(True,1),(True,0)]"'
+    a=$(tp meet 4 --close "PS 結論" --json 2>/dev/null); b=$(tp meet 4 --close "PS 先結" 2>&1); c=$(tp meet 4 --close x --json 2>/dev/null)
+    check "kit.ps1 task meet --close: the latest open one, then the one before; none: not_found" 'printf "%s" "$a" | mj /dev/stdin "assert d=={\"id\":4,\"meet\":2}" && [ "$b" = "任務 #4 會議 #1 的結論：PS 先結" ] && printf "%s" "$c" | mj /dev/stdin "assert d[\"error\"][\"code\"]==\"not_found\"" && tk show 4 2>&1 | grep -qx "會議 #1：PS 開會？（qa、dev、nobody；回了 1/3；已結論）"'
+    a=$(AGENTKIT_CONFIG="$TK/conf" "$KIT" status --json 2>/dev/null | at0); b=$(AGENTKIT_CONFIG="$TK/conf" kps status --json 2>/dev/null | at0)
+    check "kit.ps1 status --json: the same meets (a private one: [])" '[ -n "$a" ] && [ "$a" = "$b" ]'
     tp done 4 "PS 做完" >/dev/null 2>&1
     a=$(tk show 4 2>&1); b=$(tp show 4 2>&1)
     check "kit.ps1 task done, show: the same" '[ "$a" = "$b" ] && echo "$a" | grep -qx "下次怎麼改：PS 做完"'

@@ -4,6 +4,14 @@
 更新：`kit self-update`，再 `kit sync`；終端機程式整個關掉重開。
 **每台跑 agent 的電腦或主機都要更新**（例如連到的 Linux），不然那台的 agent 用不到新功能。
 
+## 0.27.0（2026-12-06）
+
+更新後要做：每台 `kit self-update`。畫面程式要讀 `meets` 先確認 `kit api` 至少 1.32。
+
+- 新：任務上開會。`kit task meet <編號> --with a,b "題目"` 把題目送給那幾個 agent（1 到 6 個），請它們用 `kit task say <編號> --kind reply` 回看法（有選項就列出來、說建議哪個）；`kit task meet <編號> --close "結論"` 給最近一個開著的會議記下結論。`--json` 印會議編號和每個 agent 有沒有送到。
+- 新：任務卡（`kit task list|show --json`、`kit status --json` 的 `tasks`）在 `acts` 後面多了 `meets`：`m`、`topic`、`with`、`open`、`at`、`replies`（已經回的 agent 數）；私人的在 `kit status --json` 裡是 `[]`。`kit task show` 列出「會議 #1：題目（a、b；回了 1/2；已結論）」。
+- 新：`kit office patrol` 多了 `meet`：會議開了 2 小時（`--idle`）還有 agent 沒回。`--nudge` 把會議的問題再送給還沒回的 agent，同一段時間內只問一次。
+
 ## 0.26.0（2026-12-06）
 
 更新後要做：每台 `kit self-update`。畫面程式要讀 `office` 先確認 `kit api` 至少 1.31。主管格：開一格 agent，`kit tab bind boss`（或在 `~/.config/agentkit/office.conf` 寫 `boss=<agent>` 換名字）。
