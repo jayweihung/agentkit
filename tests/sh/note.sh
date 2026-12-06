@@ -226,8 +226,11 @@ if command -v openssl >/dev/null; then
         o1=$(note_sh "$KIT" pending 2>&1); o2=$(note_sh "$PWSH" -NoProfile -File "$HERE/../windows/kit.ps1" pending 2>&1)
         out=$(note_sh "$PWSH" -NoProfile -File "$HERE/../windows/kit.ps1" pending answer s1 買 --json 2>/dev/null); rc=$?
         check "kit.ps1 pending add --sign: the same file, status --json, list; no --sig: need-sig" '[ "$(sed -n 9,11p "$PD/s1")" = "$(printf "買\n不買\n\tsign")" ] && [ -n "$a" ] && [ "$a" = "$b" ] && [ "$o1" = "$o2" ] && [ $rc -ne 0 ] && printf "%s" "$out" | mj /dev/stdin "assert d[\"error\"][\"code\"]==\"need-sig\""'
+        mkdir -p "${SPUB%/*}"; echo "$pub" > "$SPUB"
+        o1=$(note_sh "$PWSH" -NoProfile -File "$HERE/../windows/kit.ps1" pending answer s1 不買 --sig "$sig" --at 1765000000 --host mac1 --json 2>/dev/null); r1=$?
         out=$(note_sh "$PWSH" -NoProfile -File "$HERE/../windows/kit.ps1" pending answer s1 買 --sig "$sig" --at 1765000000 --host mac1 --json 2>/dev/null); rc=$?
-        check "kit.ps1 pending answer --sig: the same decisions.log line" '[ $rc -eq 0 ] && [ "$(tail -n 1 "$DL")" = "$(printf "1765000000\ts1\t要你同意：買 100 股\t買\tmac1\tt7\tqa\t-\t%s" "$sig")" ] && [ ! -e "$PD/s1" ]'
+        rm -f "$SPUB"
+        check "kit.ps1 pending answer --sig where pub.txt is: another answer refused (bad-sig); the right one: the same decisions.log line" '[ $r1 -ne 0 ] && printf "%s" "$o1" | mj /dev/stdin "assert d[\"error\"][\"code\"]==\"bad-sig\"" && [ $rc -eq 0 ] && [ "$(tail -n 1 "$DL")" = "$(printf "1765000000\ts1\t要你同意：買 100 股\t買\tmac1\tt7\tqa\t-\t%s" "$sig")" ] && [ ! -e "$PD/s1" ]'
     fi
     if command -v herdr-sign >/dev/null 2>&1; then                     # the Mac: herdr-sign's software key, never the Secure Enclave
         herdr-sign --test-key "$T/hk" init >/dev/null 2>&1; mkdir -p "${SPUB%/*}"; cp "$T/hk.pub" "$SPUB"

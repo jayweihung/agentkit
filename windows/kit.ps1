@@ -5594,7 +5594,7 @@ function Cmd-Pending($rest) { # kit pending | kit pending add "<what>" [--id ID]
         if (-not $at) { $at = [string][DateTimeOffset]::UtcNow.ToUnixTimeSeconds() }; if (-not $hn) { $hn = Host-Short }
         $tk = if ($tn) { $tn } else { '-' }
         if ($sig -and (Test-Path -LiteralPath $SignPubHere -PathType Leaf)) {   # the Mac that signs: a wrong one is refused before anything is kept
-            if ((Dec-Check (Dec-Msg $id $tk $r[3] $text $at $hn) $sig ((ReadT $SignPubHere) -replace '[ \r\n]', '')) -eq 1) { Die-C bad-sig "簽章不對（簽的訊息要跟 kit 組的一字不差：herdr-decision-v1、${id}、${tk}、問題、回答、${at}、${hn}）" }
+            if ((Dec-Check (Dec-Msg $id $tk $r[3] $text $at $hn) $sig (([IO.File]::ReadAllText($SignPubHere, $Utf8)) -replace '[ \r\n]', '')) -eq 1) { Die-C bad-sig "簽章不對（簽的訊息要跟 kit 組的一字不差：herdr-decision-v1、${id}、${tk}、問題、回答、${at}、${hn}）" }
         }
         if ($tn) { $tf = Join-Path $TaskDir "$tn.tsv"; if ((Test-Path -LiteralPath $tf -PathType Leaf) -and (Get-Item -LiteralPath $tf).Length -gt 0) { $ht = Here-Tab; Task-Add $tf 'answer' $text $id $ht[1] $ht[0] } }
         $log = Join-Path $KitConf 'decisions.log'
