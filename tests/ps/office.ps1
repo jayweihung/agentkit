@@ -58,7 +58,7 @@ KitJ office patrol --idle x --json; $r1 = $rc; $j1 = J
 Kit office patrol extra; $r2 = $rc
 Check 'office patrol: --idle not digits, a word: refused' { $r1 -ne 0 -and $j1.error.code -ceq 'usage' -and $r2 -ne 0 }
 Kit api
-Check 'api: 1.37' { $out -ceq '1.37' }
+Check 'api: 1.38' { $out -ceq '1.38' }
 $env:PATH = $withHc; Kit office say '登入頁改好了。'; $env:PATH = $noHc
 Check 'office say: a sentence already ending in 。: no second 。' { (@(Log) -join "`n").Contains('] 新的一句話：登入頁改好了。照辦公室流程：') }
 # patrol: a meeting waiting for replies (kit 0.27.0, kit api 1.32)
@@ -85,5 +85,7 @@ KitJ channel list --agent dev --json; $c = @((J).channels)
 Check 'channel list --agent: the channels it is a member of (several)' { (@($c | ForEach-Object { $_.name }) -join ',') -ceq 'herdr,qt-app' }
 KitJ channel leave nope --agent dev --json; $j = J; $r1 = $rc; Kit channel set Bad; $r2 = $rc
 Check 'channel: leave a channel not set (not_found), a bad name: refused' { $r1 -ne 0 -and $j.error.code -ceq 'not_found' -and $r2 -ne 0 }
+KitJ channel list --json; $cl = $out; KitJ status --json; $j = J
+Check 'status --json: channels after office, each as kit channel list --json has it (kit 0.31.0, kit api 1.38)' { (',' + (@($j.PSObject.Properties.Name) -join ',') + ',').Contains(',office,channels,') -and (ConvertTo-Json -Compress -Depth 5 @($j.channels)) -ceq (ConvertTo-Json -Compress -Depth 5 @(($cl | ConvertFrom-Json).channels)) -and @($j.channels).Count -eq 3 }
 Pop-Location
 } finally { Done }

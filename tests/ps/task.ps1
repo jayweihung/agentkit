@@ -94,7 +94,7 @@ $env:PATH = $withHc; KitJ task act 1 1 done --json; $j = J; $env:PATH = $noHc
 KitJ task act 1 1 done --json; $r2 = $rc; $j2 = J
 Check 'task act K done: wakes the one that waited, in its own tab over hc; a notice line; twice: exists' { $j.k -eq 1 -and @($j.woken).Count -eq 1 -and $j.woken[0].k -eq 2 -and $j.woken[0].tab -ceq 't7' -and $j.woken[0].agent -ceq 'dev' -and $j.woken[0].sent -eq $true -and (@(Log) -join "`n").Contains('t7 [#my-repo #1] 輪到你了：上線（等的 #1 做完了）') -and (ReadT "$TD/1.tsv").Contains("`t叫醒 dev 做行動 #2：上線`tdev`n") -and $r2 -ne 0 -and $j2.error.code -ceq 'exists' }
 KitJ task show 1 --json; $j = J
-Check 'task show --json: acts after asks' { (Keys $j) -ceq "$card,goal,verify,thread" -and (Keys $j.acts[0]) -ceq 'k,text,agent,after,done,at' -and (@($j.acts | ForEach-Object { $_.done }) -join ',') -ceq 'True,False' -and (@($j.acts[1].after) -join ',') -ceq '1' -and $j.acts[0].agent -ceq 'qa' }
+Check 'task show --json: acts after asks' { (Keys $j) -ceq "$card,goal,verify,thread" -and (Keys $j.acts[0]) -ceq 'k,text,agent,after,done,at,wait' -and (@($j.acts | ForEach-Object { $_.done }) -join ',') -ceq 'True,False' -and (@($j.acts[1].after) -join ',') -ceq '1' -and $j.acts[0].agent -ceq 'qa' }
 # ---------- meetings on a task (kit 0.27.0, kit api 1.32) ----------
 Set-Content -LiteralPath (Join-Path $FH 'log') -Value $null
 $env:PATH = $withHc; KitJ task meet 1 --with 'qa,dev,nobody,qa' '用 A 還是 B？' --json; $j = J; $env:PATH = $noHc
@@ -138,5 +138,54 @@ KitJ decisions verify --pub "@$H/.config/herdr-app/sign/pub.txt" --json; $r2 = $
 Kit decisions verify --pub $spub; $o4 = $out
 KitJ decisions verify --pub 'xyz' --json; $r5 = $rc; $j5 = J
 Check 'decisions verify: good: exit 0 (no --pub: pub.txt, said not pinned); an answer changed: bad, no signature: missing, exit 1; a bad key: usage' { $r1 -eq 0 -and $j1.checked -eq 1 -and $j1.ok -eq 1 -and @($j1.bad).Count -eq 0 -and $j1.pinned -eq $false -and (($r3 -eq 0 -and $o3.Contains('沒有釘住') -and $o3.Contains('簽過的決定 1 筆：對 1 筆')) -or (-not $OnWindows -and (Test-Path -LiteralPath '/etc/herdr/decision-sign.pub'))) -and $r2 -eq 1 -and $j2.checked -eq 3 -and $j2.ok -eq 1 -and (@($j2.bad | ForEach-Object { "$($_.id):$($_.why):$($_.answer)" }) -join ',') -ceq 's1:bad:不買,s2:missing:好' -and $j2.bad[0].at -eq 1765000000000 -and $o4.Contains('簽章不對：s1（') -and $o4.Contains('沒有簽章：s2（') -and $o4.Contains('簽過的決定 3 筆：對 1 筆，不對或沒簽 2 筆') -and $r5 -ne 0 -and $j5.error.code -ceq 'usage' }
+# ---------- structured waits and one event inlet: kit task act --wait, kit event, patrol (kit 0.31.0, kit api 1.38) ----------
+# tests/sh/task.sh has the rest, with both kits (the same output)
+Remove-Item env:HC_TERMINAL_ID, env:KIT_TAB -ErrorAction SilentlyContinue
+W "$TK/conf/tabs/t6/tab.tsv" "agent`tci6`n"
+KitJ task new '等事件' --json; $e = (J).id
+$env:HC_TERMINAL_ID = 't6'; Kit task take $e
+KitJ task act $e 'CI 綠了就合併' --wait ci:34F3AC7DEADBEEF --json; $j1 = J
+Kit task act $e 'PR 合併後部署'; Kit task act $e 2 --wait pr:5550 --eta 5; $o2 = $out
+Kit task act $e '等回答' --wait ask:q9; Kit task act $e '等 qa 看完'
+Kit task act $e '審查過了就發' --wait review:ABCDEF1234567 --eta 30
+Kit task stopcheck; $o3 = $out; Remove-Item env:HC_TERMINAL_ID
+$wl = @((ReadT "$TD/$e.tsv").Split("`n") | Where-Object { $_.Split("`t").Count -ge 6 -and $_.Split("`t")[1] -ceq 'wait' } | ForEach-Object { $c = $_.Split("`t"); $x = $c[5].Split('|'); "$($c[4]) $($x[0]):" + $(if ($x[1]) { [long]$x[1] - [long]$c[0] } else { 'none' }) })
+Check 'task act --wait: a wait line (a sha in lowercase; eta: ci 40 minutes, --eta, ask none); K --wait on one there; stopcheck: a wait still to come does not block, 等 without --wait: told' { $j1.k -eq 1 -and $o2 -ceq "任務 #$e 的行動 #2 等 pr:5550，預計 5 分鐘內" -and ($wl -join ',') -ceq 'ci:34f3ac7deadbeef 1:2400,pr:5550 2:300,ask:q9 3:none,review:abcdef1234567 5:1800' -and $o3 -ceq "任務 #$e 還有：行動 #4 等 qa 看完（要等什麼就用 kit task act $e 4 --wait 種類:鍵 記下來，到了會叫醒你）" }
+KitJ task show $e --json; $j = J; $w = $j.acts[0].wait
+Check 'task show --json: an act''s wait: kind, key, since, eta, met; none: null' { (Keys $j.acts[0]) -ceq 'k,text,agent,after,done,at,wait' -and (Keys $w) -ceq 'kind,key,since,eta,met' -and $w.kind -ceq 'ci' -and $w.key -ceq '34f3ac7deadbeef' -and ($w.eta - $w.since) -eq 2400000 -and $null -eq $w.met -and $null -eq $j.acts[2].wait.eta -and $null -eq $j.acts[3].wait }
+# patrol: overdue, a time come, unwired
+$x = [long](@(Get-ChildItem -LiteralPath $TD -File | Where-Object { $_.Name -cmatch '^[0-9]+\.tsv\z' } | ForEach-Object { [long]$_.BaseName } | Sort-Object)[-1]) + 1
+$p = [DateTimeOffset]::UtcNow.ToUnixTimeSeconds() - 3600; $q = $p + 600
+W "$TD/$x.tsv" "$p`tnew`t`t`t巡邏等待`tweb`n$p`ttake`tci6`tt6`t`t`n$p`tact`tci6`tt6`t等 review`t|`n$p`twait`tci6`tt6`treview:1234567`t1|$q`n$p`tact`tci6`tt6`t到點`t|`n$p`twait`tci6`tt6`ttime:$q`t2|$q`n"
+Set-Content -LiteralPath (Join-Path $FH 'log') -Value $null
+$env:PATH = $withHc; KitJ office patrol --json; $j = J; $env:PATH = $noHc
+$od = @($j.stuck | Where-Object { $_.why -ceq 'overdue' })
+Check 'office patrol --json: overdue (k, kind:key, minutes over), unwired; a time come: met, a notice, woken' { $od.Count -eq 1 -and $od[0].id -eq $x -and $od[0].since -eq ($q * 1000) -and $od[0].k -eq 1 -and $od[0].wait -ceq 'review:1234567' -and $od[0].over -eq 50 -and (@($j.unwired) -join ',') -ceq 'ask,ci,pr,review' -and (ReadT "$TD/$x.tsv").Contains("`tmet`t`t`t`t2|time`n") -and (@(Log) -join "`n") -cmatch "t6 \[#web #$x\] 等的時間到了（[0-9]{2}:[0-9]{2}）→ 行動 #2：到點" }
+Set-Content -LiteralPath (Join-Path $FH 'log') -Value $null
+$env:PATH = $withHc; Kit office patrol --nudge; Kit office patrol --nudge --idle 0; $env:PATH = $noHc
+Check 'office patrol --nudge: an overdue wait said to whose it is, once a wait' { @(Log | Where-Object { $_.Contains('巡邏：等 review:1234567') }).Count -eq 1 -and @(Log | Where-Object { $_.EndsWith("t6 [#web #$x] 巡邏：等 review:1234567 過了預計時間（行動 #1），現在卡在哪？") }).Count -eq 1 }
+# kit event
+Set-Content -LiteralPath (Join-Path $FH 'log') -Value $null
+$env:PATH = $withHc; KitJ event ci 34F3AC7DEADBEEF0011 ok --note '全綠' --json; $j = J; Kit event review abcdef1 ok; $o2 = $out; $env:PATH = $noHc
+KitJ event pr 9999 merged --json; $j3 = J
+$el = @((ReadT "$TD/events.tsv").TrimEnd("`n").Split("`n"))
+Check 'event: kept, the wait met (a met line, a notice), woken; a shorter sha meets a longer wait; no match: matched []' { $j.key -ceq '34f3ac7deadbeef0011' -and @($j.matched).Count -eq 1 -and $j.matched[0].id -eq $e -and $j.matched[0].k -eq 1 -and $j.matched[0].agent -ceq 'ci6' -and $j.matched[0].tab -ceq 't6' -and $j.matched[0].sent -eq $true -and (ReadT "$TD/$e.tsv").Contains("`tmet`t`t`t全綠`t1|ok`n") -and (ReadT "$TD/$e.tsv").Contains("`tnotice`t`t`t事件：ci 34f3ac7 綠 → 叫醒 ci6（行動 1）`tci6`n") -and (@(Log) -join "`n").Contains("t6 [#my-repo #$e] 等的事到了：ci 34f3ac7 綠（全綠） → 行動 #1：CI 綠了就合併") -and $o2 -ceq "記下事件：review abcdef1 綠`n  任務 #$e 行動 #5（ci6）：審查過了就發（送給 t6）" -and @($j3.matched).Count -eq 0 -and $el[-1].Split("`t")[1] -ceq 'pr' -and $el[0].Split("`t")[2] -ceq '34f3ac7deadbeef0011' }
+KitJ task show $e --json; $j = J; $env:HC_TERMINAL_ID = 't6'; Kit task stopcheck; $o2 = $out; Remove-Item env:HC_TERMINAL_ID
+Check 'task show --json: met at, result, note; stopcheck: a met wait blocks' { (Keys $j.acts[0].wait.met) -ceq 'at,result,note' -and $j.acts[0].wait.met.result -ceq 'ok' -and $j.acts[0].wait.met.note -ceq '全綠' -and $j.acts[0].done -eq $false -and $o2.Contains("任務 #$e 還有：行動 #1 CI 綠了就合併（等的 ci:34f3ac7deadbeef 到了：ok，全綠）") }
+$env:KIT_TAB = 't6'; Kit pending add --keep --id q9 '要不要上線'; Remove-Item env:KIT_TAB
+$env:PATH = $withHc; Kit pending answer q9 '上線'; $env:PATH = $noHc
+Check 'pending answer: the action waiting on it (--wait ask:ID): met, woken' { (ReadT "$TD/$e.tsv").Contains("`tmet`t`t`t上線`t3|answered`n") -and (@(Log) -join "`n").Contains("t6 [#my-repo #$e] 等的事到了：ask q9 answered（上線） → 行動 #3：等回答") }
+$n0 = (ReadT "$TD/$e.tsv").Length; $n1 = (ReadT "$TD/events.tsv").Length; $bad = 0
+foreach ($a in @(@('event', 'ci', '123abc', 'ok'), @('event', 'ci', 'zzzzzzz', 'ok'), @('event', 'time', '1700000000', 'ok'), @('event', 'ci', 'abcdef1', 'OK'), @('event', 'ci', 'abcdef1'), @('event', 'pr', '012', 'ok'), @('event', 'ask', '.x', 'answered'), @('event', 'ci', 'abcdef1', 'ok', 'extra'),
+        @('task', 'act', "$e", 'x', '--wait', 'ci'), @('task', 'act', "$e", 'x', '--wait', 'foo:1'), @('task', 'act', "$e", 'x', '--wait', 'time:25:00'), @('task', 'act', "$e", 'x', '--wait', 'time:10:00', '--eta', '3'), @('task', 'act', "$e", 'x', '--eta', '3'), @('task', 'act', "$e", '1', 'done', '--wait', 'pr:1'), @('task', 'act', "$e", '9', '--wait', 'pr:1'))) {
+    Kit @a; if ($rc -ne 0) { $bad++ }
+}
+KitJ event ci 12 ok --json; $j = J
+Check 'event, --wait: bad keys, kinds, results, words, --eta: refused (usage), nothing written' { $bad -eq 15 -and $j.error.code -ceq 'usage' -and (ReadT "$TD/$e.tsv").Length -eq $n0 -and (ReadT "$TD/events.tsv").Length -eq $n1 }
+$env:HC_TERMINAL_ID = 't6'; Kit task act $e '定時' --wait time:23:59; Remove-Item env:HC_TERMINAL_ID
+$c = @((ReadT "$TD/$e.tsv").TrimEnd("`n").Split("`n"))[-1].Split("`t"); $k = [long]$c[4].Substring(5); $now = [DateTimeOffset]::UtcNow.ToUnixTimeSeconds()
+Check 'task act --wait time:HH:MM: the next one in unix seconds, its eta the time itself' { $c[1] -ceq 'wait' -and $k -gt $now -and $k -le $now + 86400 -and $c[5] -ceq "6|$k" }
+Kit help
+Check 'help: kit event, task act --wait' { $out -match '(?m)^  kit event ci\|pr\|review\|ask ' -and $out -match '(?m)^  kit task act <編號> <行動編號> --wait ' }
 Pop-Location
 } finally { Done }

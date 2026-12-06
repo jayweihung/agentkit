@@ -44,7 +44,7 @@ printf '%s\tnew\t\t\t做完了\t\n%s\ttake\tdev\tt7\t\t\n%s\tdone\t\t\t下次\t\
 awk -F'\t' -v o=$o 'BEGIN { OFS = "\t" } $2 == "ask" { $1 = o } 1' "$TD/7.tsv" > "$OF/x" && mv "$OF/x" "$TD/7.tsv"
 awk -v o=$o 'NR == 4 { $0 = o } 1' "$OF/conf/notes/pending/q1" > "$OF/x" && mv "$OF/x" "$OF/conf/notes/pending/q1"
 out=$(ok patrol --json 2>/dev/null); rc=$?
-check "office patrol --json: taken and quiet 2h (idle), asked 1h ago (ask), an action whose after are done 2h (act); not new, done or lively ones" '[ $rc -eq 0 ] && printf "%s" "$out" | mj /dev/stdin "assert d=={\"stuck\":[{\"id\":7,\"why\":\"idle\",\"since\":${o}000,\"text\":\"卡住的\"},{\"id\":7,\"why\":\"ask\",\"since\":${o}000,\"text\":\"要你決定\"},{\"id\":7,\"why\":\"act\",\"since\":${o}000,\"text\":\"二\"}]}, d"'
+check "office patrol --json: taken and quiet 2h (idle), asked 1h ago (ask), an action whose after are done 2h (act); not new, done or lively ones" '[ $rc -eq 0 ] && printf "%s" "$out" | mj /dev/stdin "assert d=={\"stuck\":[{\"id\":7,\"why\":\"idle\",\"since\":${o}000,\"text\":\"卡住的\"},{\"id\":7,\"why\":\"ask\",\"since\":${o}000,\"text\":\"要你決定\"},{\"id\":7,\"why\":\"act\",\"since\":${o}000,\"text\":\"二\"}],\"unwired\":[]}, d"'
 out=$(ok patrol 2>&1)
 check "office patrol: one line each" '[ "$out" = "$(printf "#7 很久沒有動靜（3 小時前起）：卡住的\n#7 問的事還沒有回（3 小時前起）：要你決定\n#7 等的行動都做完了還沒開始（3 小時前起）：二")" ]'
 out=$(ok patrol --idle 600 --json 2>/dev/null); o2=$(ok patrol --idle 1 --json 2>/dev/null)
@@ -55,7 +55,7 @@ check "office patrol --nudge: said to the takers through kit task say (a reply l
 check "office patrol --nudge again within the idle window: still listed (a patrol is no sign of life), not said again" '[ "$(printf "%s\n" "$out" | grep -c "^#7 ")" = 3 ] && [ ! -s "$FHC/log" ] && [ "$(grep -c "	巡邏：" "$TD/7.tsv")" = 2 ]'
 e1=$(ok patrol --idle x --json 2>/dev/null); r1=$?; e2=$(ok patrol extra 2>&1); r2=$?; e3=$(ok patrol --idle 2>&1); r3=$?; e4=$(ok patrol --idle 1234567 2>&1); r4=$?
 check "office patrol: --idle not digits, too big, missing; a word: refused" '[ $r1 -ne 0 ] && printf "%s" "$e1" | mj /dev/stdin "assert d[\"error\"][\"code\"]==\"usage\"" && [ $r2 -ne 0 ] && [ $r3 -ne 0 ] && [ $r4 -ne 0 ]'
-check "api: 1.37; help has kit office" '[ "$(kit api)" = 1.37 ] && kit help 2>&1 | grep -q "^  kit office say " && kit help 2>&1 | grep -q "^  kit office patrol "'
+check "api: 1.38; help has kit office" '[ "$(kit api)" = 1.38 ] && kit help 2>&1 | grep -q "^  kit office say " && kit help 2>&1 | grep -q "^  kit office patrol "'
 if [ -n "$PWSH" ]; then
     for c in "patrol" "patrol --json" "patrol --idle 1 --json" "patrol --idle 600" "patrol --idle x --json" "patrol extra" "say --json" "say x --channel Bad --json"; do
         # shellcheck disable=SC2086
@@ -117,6 +117,8 @@ e1=$(kc "$KIT" channel set Bad --json 2>/dev/null); r1=$?; e2=$(kc "$KIT" channe
 kc "$KIT" channel join qt-app >/dev/null 2>&1; r3=$?; kc "$KIT" channel set x --agent a,b >/dev/null 2>&1; r4=$?; kc "$KIT" channel set x --repo My.Repo >/dev/null 2>&1; r5=$?
 check "channel: a bad name (usage), leave a channel not set (not_found), join without --agent, a,b, a repo not lowercase: refused" 'printf "%s" "$e1" | mj /dev/stdin "assert d[\"error\"][\"code\"]==\"usage\"" && [ $r1 -ne 0 ] && printf "%s" "$e2" | mj /dev/stdin "assert d[\"error\"][\"code\"]==\"not_found\"" && [ $r2 -ne 0 ] && [ $r3 -ne 0 ] && [ $r4 -ne 0 ] && [ $r5 -ne 0 ] && ! grep -q "channel.x" "$CH/conf/office.conf"'
 check "help has kit channel" 'kit help 2>&1 | grep -q "^  kit channel list " && kit help 2>&1 | grep -q "^  kit channel join|leave "'
+a=$(kc "$KIT" channel list --json 2>/dev/null); b=$(kc "$KIT" status --json 2>/dev/null)
+check "status --json: channels after office, each as kit channel list --json has it (kit 0.31.0, kit api 1.38)" 'printf "%s" "$b" | mj /dev/stdin "k=list(d); assert k[k.index(\"office\") + 1]==\"channels\" and d[\"channels\"]==json.loads(sys.argv[3])[\"channels\"] and len(d[\"channels\"])==3, d[\"channels\"]" "$a"'
 if [ -n "$PWSH" ]; then
     PK=("$PWSH" -NoProfile -File "$HERE/../windows/kit.ps1")
     for c in "list" "list --json" "list --agent dev --json" "list --agent t7f" "set Bad --json" "leave nope --agent dev --json"; do
