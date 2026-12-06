@@ -59,5 +59,7 @@ Kit office patrol extra; $r2 = $rc
 Check 'office patrol: --idle not digits, a word: refused' { $r1 -ne 0 -and $j1.error.code -ceq 'usage' -and $r2 -ne 0 }
 Kit api
 Check 'api: 1.31' { $out -ceq '1.31' }
+$env:PATH = $withHc; Kit office say '登入頁改好了。'; $env:PATH = $noHc
+Check 'office say: a sentence already ending in 。: no second 。' { (@(Log) -join "`n").Contains('] 新的一句話：登入頁改好了。照辦公室流程：') }
 Pop-Location
 } finally { Done }

@@ -4167,7 +4167,7 @@ office_cut() { # office_cut TEXT : its first 80 bytes, not cutting a character i
 }
 cmd_office() { # kit office say "一句話" [--channel C] [--json] | kit office patrol [--nudge] [--idle MIN] [--json] (README: kit office)
     local use="用法：kit office say \"一句話\" [--channel 頻道] [--json] | kit office patrol [--nudge] [--idle 分鐘] [--json]"
-    local sub=${1:-} json="" ch="" nudge="" idle=120 w="" a t ok=false out ti id why s x z r ag js=""
+    local sub=${1:-} json="" ch="" nudge="" idle=120 w="" a t ok=false out ti id why s x z r ag js="" xe
     [ $# -eq 0 ] || shift
     for a in "$@"; do [ "$a" = -- ] && break; [ "$a" = --json ] && { json=1; json_mode; break; }; done
     while [ $# -gt 0 ]; do
@@ -4194,7 +4194,8 @@ cmd_office() { # kit office say "一句話" [--channel C] [--json] | kit office 
             task_add reply "$x" ""                                    # the whole sentence: the first thing said on it
             if t=$(task_agent_tab "$OB"); then
                 task_add notice "交給主管 ${OB}（${t}）" "$OB"
-                if command -v hc >/dev/null 2>&1 && tell_send "$t" "[#${TC:+$TC #}$TN] 新的一句話：${x}。照辦公室流程：問清楚（kit pending add --task ${TN} --choice …）、寫目標和怎麼驗（kit task set ${TN} goal|verify …）、拆行動派工（kit task act ${TN} … --agent …；kit task say ${TN} --to …）。" "task:${TN}:${TT}:$(wc -l < "$TF" | tr -d ' ')"; then ok=true
+                case $x in *。|*！|*？) xe="";; *) xe="。";; esac        # no 。。 after a sentence that already ends
+                if command -v hc >/dev/null 2>&1 && tell_send "$t" "[#${TC:+$TC #}$TN] 新的一句話：${x}${xe}照辦公室流程：問清楚（kit pending add --task ${TN} --choice …）、寫目標和怎麼驗（kit task set ${TN} goal|verify …）、拆行動派工（kit task act ${TN} … --agent …；kit task say ${TN} --to …）。" "task:${TN}:${TT}:$(wc -l < "$TF" | tr -d ' ')"; then ok=true
                 else warn "沒送到 ${t}（已經記在任務 #${TN} 了）"; fi
             else t=""; task_add notice "還沒有主管格（office.conf 的 boss=）" ""; fi
             if [ -n "$json" ]; then printf '{"id": %s, "boss": %s, "tab": %s, "sent": %s}\n' "$TN" "$(json_s "$OB")" "$(json_or_null "$t")" "$ok" >&3

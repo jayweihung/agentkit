@@ -76,4 +76,6 @@ if [ -n "$PWSH" ]; then
     out=$(PATH="$FHC:$PATH" op patrol --nudge --json 2>/dev/null)
     check "kit.ps1 office patrol --nudge: the last patrol out of the window: said again, through task say" 'printf "%s" "$out" | mj /dev/stdin "assert len(d[\"stuck\"])==3" && [ "$(wc -l < "$FHC/log" | tr -d " ")" = 3 ] && grep -qxE "send --json --queue --key task:7:[0-9]+:[0-9]+ t7 \[#office #7\] 巡邏：很久沒有動靜，現在卡在哪？" "$FHC/log" && [ "$(grep -c "	巡邏：" "$TD/7.tsv")" = 6 ]'
 fi
+: > "$FHC/log"; PATH="$FHC:$PATH" ok say "登入頁改好了。" >/dev/null 2>&1
+check "office say: a sentence already ending in 。: no second 。" 'grep -qE " t3 \[#office #[0-9]+\] 新的一句話：登入頁改好了。照辦公室流程：" "$FHC/log"'
 finish

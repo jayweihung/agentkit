@@ -5798,7 +5798,7 @@ function Cmd-Office($rest) { # kit office say "一句話" [--channel C] [--json]
             if ($t) {
                 Task-Add $tn[1] 'notice' "交給主管 $($ob[0])（${t}）" $ob[0] $ht[1] $ht[0]
                 $key = "task:${n}:$($script:TaskAt):$(@([IO.File]::ReadAllLines($tn[1], $Utf8)).Count)"
-                if ((Has-Command 'hc') -and (Tell-Send $t ('[#' + $(if ($tn[2]) { "$($tn[2]) #" }) + $n + '] 新的一句話：' + $tx + "。照辦公室流程：問清楚（kit pending add --task $n --choice …）、寫目標和怎麼驗（kit task set $n goal|verify …）、拆行動派工（kit task act $n … --agent …；kit task say $n --to …）。") $key)) { $ok = $true }
+                if ((Has-Command 'hc') -and (Tell-Send $t ('[#' + $(if ($tn[2]) { "$($tn[2]) #" }) + $n + '] 新的一句話：' + $tx + $(if ($tx -match '[。！？]$') { '' } else { '。' }) + "照辦公室流程：問清楚（kit pending add --task $n --choice …）、寫目標和怎麼驗（kit task set $n goal|verify …）、拆行動派工（kit task act $n … --agent …；kit task say $n --to …）。") $key)) { $ok = $true }
                 else { Warn "沒送到 ${t}（已經記在任務 #${n} 了）" }
             } else { Task-Add $tn[1] 'notice' '還沒有主管格（office.conf 的 boss=）' '' $ht[1] $ht[0] }
             if ($json) { Out-Json ('{"id": ' + $n + ', "boss": ' + (Json-S $ob[0]) + ', "tab": ' + (Json-OrNull $t) + ', "sent": ' + $(if ($ok) { 'true' } else { 'false' }) + '}') }
