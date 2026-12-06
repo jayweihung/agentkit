@@ -5781,7 +5781,8 @@ function Task-Cards([string]$mode, $ids, [bool]$all = $false, [int]$max = 0, [st
         if ($mode -ceq 'patrol') {   # "id US why US since US text US why for people US patrolled within idle US ago" (as unix/kit's)
             $now = [DateTimeOffset]::UtcNow.ToUnixTimeSeconds()
             $pz = { param($w, $s, $x, $z, $y) $kk = "巡邏：$z，現在卡在哪？"; "$id" + $US + $w + $US + $s + $US + $x + $US + $z + $US + $(if ($pt.ContainsKey($kk) -and $now - $pt[$kk] -lt $idle) { '1' } else { '0' }) + $US + (Note-Ago "$s") + $US + $y }
-            if ($st -cne 'new' -and $now - $lt -ge $idle) { & $pz 'idle' $lt $ti '很久沒有動靜' }
+            $aw = $false; for ($j = 1; $j -le $ci.Count; $j++) { if ($dn.ContainsKey("$j")) { continue }; if ((& $wst $j) -cne 'wait') { $aw = $false; break }; $aw = $true }   # every action not done waits for its event (not met nor overdue): not idle
+            if ($st -cne 'new' -and $now - $lt -ge $idle -and -not $aw) { & $pz 'idle' $lt $ti '很久沒有動靜' }
             if ($a1 -ge 0 -and $now - $a1 -ge 3600) { & $pz 'ask' $a1 $x1 '問的事還沒有回' }
             $b = [long]-1; $bx = ''
             for ($j = 1; $j -le $ci.Count; $j++) {

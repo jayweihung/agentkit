@@ -164,6 +164,14 @@ Check 'office patrol --json: overdue (k, kind:key, minutes over), unwired; a tim
 Set-Content -LiteralPath (Join-Path $FH 'log') -Value $null
 $env:PATH = $withHc; Kit office patrol --nudge; Kit office patrol --nudge --idle 0; $env:PATH = $noHc
 Check 'office patrol --nudge: an overdue wait said to whose it is, once a wait' { @(Log | Where-Object { $_.Contains('巡邏：等 review:1234567') }).Count -eq 1 -and @(Log | Where-Object { $_.EndsWith("t6 [#web #$x] 巡邏：等 review:1234567 過了預計時間（行動 #1），現在卡在哪？") }).Count -eq 1 }
+# idle (kit 0.31.4): not when every action not done waits for its event (not met, not past its eta; ask:/on: with no eta too)
+$y = $x + 1; $p = [DateTimeOffset]::UtcNow.ToUnixTimeSeconds() - 10800; $q = $p + 600; $r = $p + 14400
+W "$TD/$y.tsv" "$p`tnew`t`t`t全在等`tweb`n$p`ttake`tci9`tt9`t`t`n$p`tact`tci9`tt9`t等簽`t|`n$p`twait`tci9`tt9`task:sign-accept`t1|`n$p`tact`tci9`tt9`t等部署`t|`n$p`twait`tci9`tt9`ton:y-deploy`t2|$r`n"
+W "$TD/$($y + 1).tsv" "$p`tnew`t`t`t一個沒在等`tweb`n$p`ttake`tci9`tt9`t`t`n$p`tact`tci9`tt9`t等簽`t|`n$p`twait`tci9`tt9`task:sign-two`t1|`n$p`tact`tci9`tt9`t寫說明`t|`n"
+W "$TD/$($y + 2).tsv" "$p`tnew`t`t`t等過頭`tweb`n$p`ttake`tci9`tt9`t`t`n$p`tact`tci9`tt9`t等升級`t|`n$p`twait`tci9`tt9`ton:y-late`t1|$q`n"
+KitJ office patrol --json; $j = J
+$wy = { param($k) (@($j.stuck | Where-Object { $_.why -ceq $k -and $_.id -ge $y -and $_.id -le $y + 2 } | ForEach-Object { [long]$_.id } | Sort-Object) -join ',') }
+Check 'office patrol: idle not when every action not done waits (ask: no eta, on: before its eta); one not waiting: idle; past its eta: idle and overdue' { (& $wy 'idle') -ceq "$($y + 1),$($y + 2)" -and (& $wy 'overdue') -ceq "$($y + 2)" }
 # kit event
 Set-Content -LiteralPath (Join-Path $FH 'log') -Value $null
 $env:PATH = $withHc; KitJ event ci 34F3AC7DEADBEEF0011 ok --note '全綠' --json; $j = J; Kit event review abcdef1 ok; $o2 = $out; $env:PATH = $noHc
