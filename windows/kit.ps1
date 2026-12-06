@@ -21,7 +21,7 @@ foreach ($v in @((Join-Path $KitLib 'VERSION'), (Join-Path (Split-Path -Parent $
 }
 # what programs read (kit api): MAJOR.MINOR; MAJOR +1 when something changes incompatibly, MINOR +1 when fields or
 # commands are added. unix/kit has the same.
-$script:KitApi = '1.30'
+$script:KitApi = '1.31'
 function Env-Or($name, $default) { $v = [Environment]::GetEnvironmentVariable($name); if ($v) { $v } else { $default } }
 $script:KitConf = Env-Or 'AGENTKIT_CONFIG' (Join-Path $UserHome '.config/agentkit')
 $script:KitSrc = Env-Or 'AGENTKIT_SOURCES' (Join-Path $UserHome 'agentkit')
@@ -5621,19 +5621,20 @@ function Task-Qn([string]$s) { if ($s) { Task-Q $s } else { 'null' } }
 function Task-Af([string]$e) { $p = $e.IndexOf('|'); if ($p -ge 0 -and $e.Substring(0, $p) -cmatch '^[0-9]+(,[0-9]+)*\z') { $e.Substring(0, $p) } else { '' } }   # act: after
 function Task-Ax([string]$e) { $p = $e.IndexOf('|'); if ($p -ge 0) { $e.Substring($p + 1) } else { '' } }   # act: --agent
 function Task-Ev($e) { '{"at": ' + $e[0] + '000, "kind": ' + (Task-Q $e[1]) + ', "agent": ' + (Task-Qn $e[2]) + ', "tab": ' + (Task-Qn $e[3]) + ', "text": ' + (Task-Q $e[4]) + ', "extra": ' + (Task-Qn $e[5]) + '}' }
-function Task-Cards([string]$mode, $ids, [bool]$all = $false, [int]$max = 0, [string]$find = '', [string]$wake = '') { # as unix/kit's TASK_AWK (the same modes)
+function Task-Cards([string]$mode, $ids, [bool]$all = $false, [int]$max = 0, [string]$find = '', [string]$wake = '', [long]$idle = 7200) { # as unix/kit's TASK_AWK (the same modes)
     $cnt = 0; $live = New-Dict 'long'                                  # the cards: the items that still wait (id: since)
-    if ($mode -cin 'json', 'show', 'status') { foreach ($x in @(Pend-Ids)) { $r = Pend-Read $x; if ($r) { $live[$x] = [long]$(if ($r[2] -match '^[0-9]+\z') { $r[2] } else { 0 }) } } }
+    if ($mode -cin 'json', 'show', 'status', 'patrol') { foreach ($x in @(Pend-Ids)) { $r = Pend-Read $x; if ($r) { $live[$x] = [long]$(if ($r[2] -match '^[0-9]+\z') { $r[2] } else { 0 }) } } }
     foreach ($id in @($ids)) {
         $f = Join-Path $TaskDir "$id.tsv"
         if (-not (Test-Path -LiteralPath $f -PathType Leaf)) { continue }
         $ev = @(foreach ($l in [IO.File]::ReadAllText($f, $Utf8).Split("`n")) { $c = @($l.Split("`t")); if ($c.Count -ge 5 -and $c[0] -cmatch '^[0-9]+\z') { while ($c.Count -lt 6) { $c += '' }; , $c } })
         $n = $ev.Count; if ($n -eq 0) { continue }
         $st = 'new'; $hit = -not $find; $ti = ''; $ch = ''; $go = ''; $ve = ''; $pv = $false; $ls = ''; $last = -1; $since = ''
-        $on = New-Dict 'int'; $ord = New-List; $ak = New-List; $ci = New-List 'int'; $dn = New-Dict 'bool'
+        $on = New-Dict 'int'; $ord = New-List; $ak = New-List; $ci = New-List 'int'; $dn = New-Dict 'bool'; $dt = New-Dict 'long'; $pt = New-Dict 'long'; $lt = [long]0; $a1 = [long]-1; $x1 = ''
         for ($i = 0; $i -lt $n; $i++) {
             $e = $ev[$i]; $k = [string]$e[1]
             if ($find -and ([string]$e[4]).Contains($find)) { $hit = $true }
+            if ($k -ceq 'reply' -and ([string]$e[4]).StartsWith('巡邏：', [StringComparison]::Ordinal)) { $pt[[string]$e[4]] = [long]$e[0] } else { $lt = [long]$e[0] }   # (a patrol is not a sign of life)
             if ($k -ceq 'new') { $since = $e[0]; $ti = $e[4]; $ch = $e[5] }
             elseif ($k -ceq 'set') { switch -CaseSensitive ([string]$e[5]) { 'state' { $st = $e[4] } 'title' { $ti = $e[4] } 'channel' { $ch = $e[4] } 'goal' { $go = $e[4] } 'verify' { $ve = $e[4] } 'private' { $pv = $e[4] -ceq '1' } } }
             elseif ($k -ceq 'take' -or $k -ceq 'off') {
@@ -5643,11 +5644,25 @@ function Task-Cards([string]$mode, $ids, [bool]$all = $false, [int]$max = 0, [st
             elseif ($k -ceq 'reply' -or $k -ceq 'fyi' -or $k -ceq 'notice') { $last = $i }
             elseif ($k -ceq 'done') { $st = 'done'; $ls = $e[4] }
             elseif ($k -ceq 'act') { $ci.Add($i) }
-            elseif ($k -ceq 'actdone') { $dn[$(if ([string]$e[5] -cmatch '^[0-9]+\z') { [string][long]$e[5] } else { '0' })] = $true }
-            elseif ($k -ceq 'ask' -and $live.ContainsKey([string]$e[5]) -and $live[[string]$e[5]] -le [long]$e[0] -and -not $ak.Contains([string]$e[5])) { $ak.Add([string]$e[5]) }
+            elseif ($k -ceq 'actdone') { $kk = $(if ([string]$e[5] -cmatch '^[0-9]+\z') { [string][long]$e[5] } else { '0' }); $dn[$kk] = $true; $dt[$kk] = [long]$e[0] }
+            elseif ($k -ceq 'ask' -and $live.ContainsKey([string]$e[5]) -and $live[[string]$e[5]] -le [long]$e[0] -and -not $ak.Contains([string]$e[5])) { $ak.Add([string]$e[5]); if ($ak.Count -eq 1) { $a1 = [long]$e[0]; $x1 = [string]$e[4] } }
         }
-        if (-not $since -or -not $hit -or (($mode -ceq 'json' -or $mode -ceq 'line' -or $mode -ceq 'status') -and -not $all -and $st -ceq 'done')) { continue }
+        if (-not $since -or -not $hit -or (($mode -ceq 'json' -or $mode -ceq 'line' -or $mode -ceq 'status' -or $mode -ceq 'patrol') -and -not $all -and $st -ceq 'done')) { continue }
         if ($max -and ++$cnt -gt $max) { continue }
+        if ($mode -ceq 'patrol') {   # "id US why US since US text US why for people US patrolled within idle US ago" (as unix/kit's)
+            $now = [DateTimeOffset]::UtcNow.ToUnixTimeSeconds()
+            $pz = { param($w, $s, $x, $z) $kk = "巡邏：$z，現在卡在哪？"; "$id" + $US + $w + $US + $s + $US + $x + $US + $z + $US + $(if ($pt.ContainsKey($kk) -and $now - $pt[$kk] -lt $idle) { '1' } else { '0' }) + $US + (Note-Ago "$s") }
+            if ($st -cne 'new' -and $now - $lt -ge $idle) { & $pz 'idle' $lt $ti '很久沒有動靜' }
+            if ($a1 -ge 0 -and $now - $a1 -ge 3600) { & $pz 'ask' $a1 $x1 '問的事還沒有回' }
+            $b = [long]-1; $bx = ''
+            for ($j = 1; $j -le $ci.Count; $j++) {
+                $e = $ev[$ci[$j - 1]]; $a2 = Task-Af $e[5]; if ($dn.ContainsKey("$j") -or -not $a2) { continue }
+                $t = [long]0; foreach ($x in $a2.Split(',')) { $kk = [string][long]$x; if (-not $dn.ContainsKey($kk)) { $t = -1; break }; if ($dt[$kk] -gt $t) { $t = $dt[$kk] } }
+                if ($t -gt 0 -and $now - $t -ge $idle -and ($b -lt 0 -or $t -lt $b)) { $b = $t; $bx = [string]$e[4] }
+            }
+            if ($b -ge 0) { & $pz 'act' $b $bx '等的行動都做完了還沒開始' }
+            continue
+        }
         $sa = New-List; $sb = New-List; $sn = New-List; $take = New-List
         foreach ($key in $ord) {
             if (-not $on.ContainsKey($key)) { continue }; $e = $ev[$on[$key]]
@@ -5720,6 +5735,88 @@ function Task-AgentTab([string]$ag) { # the first tab (by name) bound to that ag
     foreach ($x in $n) { if ((Tab-Get (Tab-Dir $x) 'agent') -ceq $ag) { return $x } }
     ''
 }
+function Task-Make([string]$tx, [string]$ch) { # @(number, file, channel): a new task with its new line (CHANNEL: a valid name, else this folder's
+    # git repo's, else none) (as unix/kit's task_make)
+    if (-not $ch) {                                                   # the git repo of this folder, as a channel name
+        $top = "$(@(Git-Q rev-parse --show-toplevel) -join '')".Trim()
+        if ($LASTEXITCODE -eq 0 -and $top) { $ch = ((([IO.Path]::GetFileName($top.TrimEnd('/', '\'))).ToLowerInvariant() -creplace '[^a-z0-9-]', '-') -creplace '-+', '-').Trim('-') }
+    }
+    try { Ensure-Dir $TaskDir } catch { }
+    if (-not (Test-Path -LiteralPath $TaskDir -PathType Container)) { Die-C no-write "寫不進 $TaskDir" }
+    $ids = @(Task-Ids); $n = if ($ids.Count -gt 0) { [long]$ids[0] + 1 } else { 1 }; $f = ''
+    for ($k = 0; $k -lt 100; $k++, $n++) {                           # taken at the same time: the next one
+        $f = Join-Path $TaskDir "$n.tsv"
+        try { (New-Object IO.FileStream $f, ([IO.FileMode]::CreateNew), ([IO.FileAccess]::Write)).Dispose(); break } catch { $f = '' }
+    }
+    if (-not $f) { Die-C no-write "寫不進 $TaskDir" }
+    $ht = Here-Tab
+    Task-Add $f 'new' $tx $ch $ht[1] $ht[0]
+    , @("$n", $f, $ch)
+}
+function Office-Boss { # @(name, valid): the supervisor's agent name, office.conf's boss= (default boss) (as unix/kit's office_boss)
+    $b = ''; $f = Join-Path $KitConf 'office.conf'
+    if (Test-Path -LiteralPath $f -PathType Leaf) {
+        foreach ($l in [IO.File]::ReadAllText($f, $Utf8).Split("`n")) { if ($l.EndsWith("`r")) { $l = $l.Substring(0, $l.Length - 1) }; if ($l.StartsWith('boss=', [StringComparison]::Ordinal)) { $b = $l.Substring(5); break } }
+    }
+    if (-not $b) { $b = 'boss' }
+    , @($b, (Valid-Name $b))
+}
+function Office-Cut([string]$s) { # its first 80 bytes, not cutting a character in two (as unix/kit's office_cut)
+    $b = $Utf8.GetBytes($s); if ($b.Length -le 80) { return $s }
+    $p = 80; while ($p -gt 0 -and ($b[$p] -band 0xC0) -eq 0x80) { $p-- }
+    $Utf8.GetString($b, 0, $p)
+}
+function Cmd-Office($rest) { # kit office say "一句話" [--channel C] [--json] | kit office patrol [--nudge] [--idle MIN] [--json] (as unix/kit's cmd_office)
+    $use = '用法：kit office say "一句話" [--channel 頻道] [--json] | kit office patrol [--nudge] [--idle 分鐘] [--json]'
+    $rest = @($rest | Where-Object { $null -ne $_ }); $sub = if ($rest.Count -gt 0) { [string]$rest[0] } else { '' }
+    $rest = @(if ($rest.Count -gt 1) { $rest[1..($rest.Count - 1)] })
+    $json = $false; foreach ($a in $rest) { if ([string]$a -ceq '--') { break }; if ([string]$a -ceq '--json') { $json = $true; $script:JsonOut = $true; break } }
+    $ch = ''; $nudge = $false; $idle = [long]120; $w = New-List
+    for ($i = 0; $i -lt $rest.Count; $i++) {
+        $a = [string]$rest[$i]; $sa = "${sub}:$a"
+        if ($sa -cin 'say:--json', 'patrol:--json') { continue }
+        if ($sa -ceq 'patrol:--nudge') { $nudge = $true; continue }
+        if ($sa -cin 'say:--channel', 'patrol:--idle') {
+            if ($i + 1 -ge $rest.Count) { Die-C usage $use }
+            $v = [string]$rest[++$i]
+            if ($a -ceq '--idle') { if ($v -cnotmatch '^[0-9]+\z') { Die-C usage "--idle 只能是數字（分鐘）：$v" }; if ($v.Length -gt 6) { Die-C usage "--idle 太大：$v" }; $idle = [long]$v } else { $ch = $v }
+            continue
+        }
+        if ($sa -ceq 'say:--') { for ($i++; $i -lt $rest.Count; $i++) { $w.Add([string]$rest[$i]) }; break }   # after --: words (they may start with -)
+        if ($a.StartsWith('-')) { Die-C usage $use }
+        if ($sub -cne 'say') { Die-C usage $use }
+        $w.Add($a)
+    }
+    switch -CaseSensitive ($sub) {
+        'say' {
+            $tx = Task-Text ($w.ToArray() -join ' ') $use
+            if ($ch -and -not (Valid-Name $ch)) { Die-C usage "頻道名稱只能有小寫英文字母、數字、-：$ch" }
+            $ob = Office-Boss; if (-not $ob[1]) { Die-C usage "office.conf 的 boss= 只能有小寫英文字母、數字、-：$($ob[0])" }
+            $ti = Office-Cut $tx; $tn = Task-Make $ti $ch; $n = $tn[0]; $ht = Here-Tab
+            Task-Add $tn[1] 'reply' $tx '' $ht[1] $ht[0]                 # the whole sentence: the first thing said on it
+            $t = Task-AgentTab $ob[0]; $ok = $false
+            if ($t) {
+                Task-Add $tn[1] 'notice' "交給主管 $($ob[0])（${t}）" $ob[0] $ht[1] $ht[0]
+                $key = "task:${n}:$($script:TaskAt):$(@([IO.File]::ReadAllLines($tn[1], $Utf8)).Count)"
+                if ((Has-Command 'hc') -and (Tell-Send $t ('[#' + $(if ($tn[2]) { "$($tn[2]) #" }) + $n + '] 新的一句話：' + $tx + "。照辦公室流程：問清楚（kit pending add --task $n --choice …）、寫目標和怎麼驗（kit task set $n goal|verify …）、拆行動派工（kit task act $n … --agent …；kit task say $n --to …）。") $key)) { $ok = $true }
+                else { Warn "沒送到 ${t}（已經記在任務 #${n} 了）" }
+            } else { Task-Add $tn[1] 'notice' '還沒有主管格（office.conf 的 boss=）' '' $ht[1] $ht[0] }
+            if ($json) { Out-Json ('{"id": ' + $n + ', "boss": ' + (Json-S $ob[0]) + ', "tab": ' + (Json-OrNull $t) + ', "sent": ' + $(if ($ok) { 'true' } else { 'false' }) + '}') }
+            else {
+                Say "開了任務 #${n}：$ti"
+                if ($t) { Say ("交給主管 $($ob[0])（${t}）" + $(if ($ok) { '，送到了' } else { '，沒送到' })) } else { Say '還沒有主管格（office.conf 的 boss=）' }
+            }
+        }
+        'patrol' {
+            $out = @(Task-Cards 'patrol' @(Task-Ids) $false 0 '' '' ($idle * 60))
+            if ($json) { Out-Json ('{"stuck": [' + (@($out | ForEach-Object { $c = ([string]$_).Split([char]31); '{"id": ' + $c[0] + ', "why": "' + $c[1] + '", "since": ' + $c[2] + '000, "text": ' + (Json-S $c[3]) + '}' }) -join ', ') + ']}') }
+            elseif ($out.Count -eq 0) { Say '（沒有卡住的任務）' }
+            else { foreach ($x in $out) { $c = ([string]$x).Split([char]31); Say ('#' + $c[0] + ' ' + $c[4] + '（' + $c[6] + '起）：' + $c[3]) } }
+            if ($nudge) { foreach ($x in $out) { $c = ([string]$x).Split([char]31); if ($c[5] -ceq '0') { Cmd-Task @('say', $c[0], "巡邏：$($c[4])，現在卡在哪？") } } }   # the takers, through kit task say
+        }
+        default { Die-C usage $use }
+    }
+}
 function Task-TakeTab([string]$id, [string]$n) { # the tab's tab.tsv says task N (N empty: none)
     $t = Tab-Dir $id
     try { Ensure-Dir $t; if (-not (Test-Path -LiteralPath (Join-Path $t 'tab.tsv') -PathType Leaf)) { Tab-Write $t @("agent`t", "made`t$([DateTimeOffset]::UtcNow.ToUnixTimeSeconds())") }; Tab-Set $t 'task' $n }
@@ -5761,21 +5858,9 @@ function Cmd-Task($rest) { # kit task new|list|show|say|set|take|done|act ... (a
     switch -CaseSensitive ($sub) {
         'new' {
             $tx = Task-Text ($p -join ' ') $use
-            if (-not $ch) {                                               # the git repo of this folder, as a channel name
-                $top = "$(@(Git-Q rev-parse --show-toplevel) -join '')".Trim()
-                if ($LASTEXITCODE -eq 0 -and $top) { $ch = ((([IO.Path]::GetFileName($top.TrimEnd('/', '\'))).ToLowerInvariant() -creplace '[^a-z0-9-]', '-') -creplace '-+', '-').Trim('-') }
-            } elseif (-not (Valid-Name $ch)) { Die-C usage "頻道名稱只能有小寫英文字母、數字、-：$ch" }
+            if ($ch -and -not (Valid-Name $ch)) { Die-C usage "頻道名稱只能有小寫英文字母、數字、-：$ch" }
             if ($to -and -not (Valid-Name $to)) { Die-C usage "agent 名稱只能有小寫英文字母、數字、-：$to" }
-            try { Ensure-Dir $TaskDir } catch { }
-            if (-not (Test-Path -LiteralPath $TaskDir -PathType Container)) { Die-C no-write "寫不進 $TaskDir" }
-            $ids = @(Task-Ids); $n = if ($ids.Count -gt 0) { [long]$ids[0] + 1 } else { 1 }; $f = ''
-            for ($k = 0; $k -lt 100; $k++, $n++) {                           # taken at the same time: the next one
-                $f = Join-Path $TaskDir "$n.tsv"
-                try { (New-Object IO.FileStream $f, ([IO.FileMode]::CreateNew), ([IO.FileAccess]::Write)).Dispose(); break } catch { $f = '' }
-            }
-            if (-not $f) { Die-C no-write "寫不進 $TaskDir" }
-            $ht = Here-Tab
-            Task-Add $f 'new' $tx $ch $ht[1] $ht[0]
+            $tm = Task-Make $tx $ch; $n = $tm[0]; $f = $tm[1]; $ht = Here-Tab
             if ($priv) { Task-Add $f 'set' '1' 'private' $ht[1] $ht[0] }
             if ($to) { $t = Task-AgentTab $to; Task-Add $f 'take' '' '' $to $t; if ($t) { Task-TakeTab $t "$n" } }
             if ($json) { Out-Json (Task-Cards 'show' @($n)) } else { Say "開了任務 #${n}：$tx" }
@@ -9445,8 +9530,9 @@ function Cmd-Status($rest) {
     $pend = if ($pl.Count -gt 0) { "`n    " + ($pl.ToArray() -join ",`n    ") + "`n  " } else { '' }
     $tl = @(Task-Cards 'status' @(Task-Ids) $false $TaskStatusMax)    # the tasks not done yet, newest first
     $tasks = if ($tl.Count -gt 0) { "`n    " + ($tl -join ",`n    ") + "`n  " } else { '' }
+    $ob = Office-Boss; $otab = if ($ob[1]) { Task-AgentTab $ob[0] } else { '' }   # the supervisor (kit office) and its tab
     $sb = New-Object System.Text.StringBuilder
-    [void]$sb.Append("{`n  `"kit`": $(Json-S $KitVersion),`n  `"api`": $(Json-S $KitApi),`n  `"user`": $(Json-S ([Environment]::UserName)),`n  `"at`": $([DateTimeOffset]::UtcNow.ToUnixTimeSeconds()),`n  `"self`": $self,`n  `"approvals`": $approvals,`n  `"pending`": [$pend],`n  `"tasks`": [$tasks],`n  `"sources`": [")
+    [void]$sb.Append("{`n  `"kit`": $(Json-S $KitVersion),`n  `"api`": $(Json-S $KitApi),`n  `"user`": $(Json-S ([Environment]::UserName)),`n  `"at`": $([DateTimeOffset]::UtcNow.ToUnixTimeSeconds()),`n  `"self`": $self,`n  `"approvals`": $approvals,`n  `"pending`": [$pend],`n  `"tasks`": [$tasks],`n  `"office`": {`"boss`": $(Json-S $ob[0]), `"tab`": $(Json-OrNull $otab)},`n  `"sources`": [")
     $first = $true
     foreach ($s in @(M-Sources)) {
         if (-not $s) { continue }
@@ -9513,6 +9599,10 @@ kit - 管理 AI 寫程式工具的 rule、skill、MCP 和 agent
                                     記一個行動（--after：等那個行動做完）；印出行動編號
   kit task act <編號> <行動編號> done [--json]
                                     行動做完了：等它的行動（沒有別的要等了）會被叫醒
+  kit office say "一句話" [--channel 頻道] [--json]
+                                    丟一句話給主管：開一張任務卡，送給主管的格子（office.conf 的 boss=，預設 boss）
+  kit office patrol [--nudge] [--idle 分鐘] [--json]
+                                    巡邏：列出看起來卡住的任務（--nudge：問接的格子卡在哪）
   kit run <agent> [--tool codex|omp] [參數]   開一個做好的 agent（預設用 Claude）
   kit open claude|codex|omp [--agent <名字>] [--tab <分頁> | --tab-env <變數>] [-- 參數]
                                     開工具，這個分頁自己一份規則、技能、MCP、外掛、記憶（--agent：一開始放那個 agent 的）
@@ -9614,6 +9704,7 @@ try {
         'describe' { Cmd-Describe $rest }
         'pending' { Cmd-Pending $rest }
         'task' { Cmd-Task $rest }
+        'office' { Cmd-Office $rest }
         'statusline' { Cmd-Statusline }
         'handoff-hook' { Cmd-HandoffHook }
         'codex-guard' { Cmd-CodexGuard }

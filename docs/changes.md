@@ -4,6 +4,14 @@
 更新：`kit self-update`，再 `kit sync`；終端機程式整個關掉重開。
 **每台跑 agent 的電腦或主機都要更新**（例如連到的 Linux），不然那台的 agent 用不到新功能。
 
+## 0.26.0（2026-12-06）
+
+更新後要做：每台 `kit self-update`。畫面程式要讀 `office` 先確認 `kit api` 至少 1.31。主管格：開一格 agent，`kit tab bind boss`（或在 `~/.config/agentkit/office.conf` 寫 `boss=<agent>` 換名字）。
+
+- 新：`kit office say "一句話"`：丟一句話給主管。像 `kit task new` 一樣開一張任務卡（標題是那句話，最多 80 bytes；整句記成第一句話），再用 `hc send` 送給主管的格子（綁 `boss` 的那格），請它照辦公室流程：問清楚、寫目標和怎麼驗、拆行動派工。沒有主管格也會開卡，記一行「還沒有主管格」。
+- 新：`kit office patrol [--nudge] [--idle 分鐘]`：巡邏，列出看起來卡住的任務：接了但 2 小時沒動靜、問你的事等了 1 小時、行動等的都做完 2 小時還沒開始。`--nudge` 用 `kit task say` 問接的格子「現在卡在哪？」，同一件事在這段時間內不會問第二次。
+- 新：`kit status --json` 在 `tasks` 後面多了 `office`：`{"boss": "<agent>", "tab": "<格子>|null"}`。
+
 ## 0.25.0（2026-12-06）
 
 更新後要做：每台 `kit self-update`。畫面程式要讀行動先確認 `kit api` 至少 1.30。

@@ -1,0 +1,63 @@
+﻿. (Join-Path $PSScriptRoot "../lib.ps1")
+try {
+# ---------- kit office: one sentence for the supervisor, a patrol of the stuck tasks (kit 0.26.0, kit api 1.31) ----------
+# tests/sh/office.sh has the rest, with both kits (the same output)
+Remove-Item env:HC_TERMINAL_ID, env:KIT_TAB -ErrorAction SilentlyContinue
+$OF = Join-Path $T 'office'; $Wd = Join-Path $OF 'Office'; $TD = Join-Path $OF 'conf/notes/tasks'
+[void](New-Item -ItemType Directory -Force -Path $Wd); & git -C $Wd init -q 2>$null
+W "$OF/conf/tabs/t3/tab.tsv" "agent`tboss`n"; W "$OF/conf/tabs/t7/tab.tsv" "agent`tdev`n"
+$FH = Join-Path $OF 'fakehc'
+W "$FH/fake.ps1" "[IO.File]::AppendAllText((Join-Path `$env:FH 'log'), (`$args -join ' ') + `"``n`"); [Console]::Out.WriteLine('{`"queued`":true}'); exit 0`n"
+if ($OnWindows) { W "$FH/bin/hc.cmd" "@`"$Exe`" -NoProfile -ExecutionPolicy Bypass -File `"$FH\fake.ps1`" %*`r`n" }
+else { W "$FH/bin/hc" "#!/bin/sh`nexec '$Exe' -NoProfile -File '$FH/fake.ps1' `"`$@`"`n"; & chmod +x "$FH/bin/hc" }
+$env:FH = $FH; $env:AGENTKIT_CONFIG = Join-Path $OF 'conf'; $noHc = $env:PATH; $withHc = (Join-Path $FH 'bin') + $sep + $env:PATH
+function J { $j = $null; try { $j = $script:out | ConvertFrom-Json } catch { }; $j }
+function Log { $f = Join-Path $FH 'log'; if (Test-Path -LiteralPath $f) { @((ReadT $f) -split "`n" | Where-Object { $_ }) } else { @() } }
+function Lines([string]$n) { @((ReadT "$TD/$n.tsv").TrimEnd("`n").Split("`n") | ForEach-Object { , $_.Split("`t") }) }
+$U = New-Object System.Text.UTF8Encoding $false
+$S = '幫我把手機 App 的登入頁改成用指紋，然後順便檢查一下設定頁在小螢幕上的排版有沒有跑掉'
+Push-Location $Wd
+
+$env:PATH = $withHc; KitJ office say $S --json; $j = J; $env:PATH = $noHc
+$l = Lines 1
+Check 'office say: a task (title cut to 80 bytes, whole characters), the sentence its first reply, a notice; sent to the boss tab' { $rc -eq 0 -and $j.id -eq 1 -and $j.boss -ceq 'boss' -and $j.tab -ceq 't3' -and $j.sent -eq $true -and $l.Count -eq 3 -and $l[0][1] -ceq 'new' -and $l[0][5] -ceq 'office' -and $U.GetByteCount($l[0][4]) -le 80 -and $U.GetByteCount($l[0][4]) -gt 76 -and $S.StartsWith($l[0][4], [StringComparison]::Ordinal) -and $l[1][1] -ceq 'reply' -and $l[1][4] -ceq $S -and $l[2][1] -ceq 'notice' -and $l[2][4] -ceq '交給主管 boss（t3）' -and $l[2][5] -ceq 'boss' }
+Check 'office say: hc gets [#channel #N] 新的一句話 and the office steps, keyed by the notice line' { @(Log).Count -eq 1 -and (@(Log)[0]) -cmatch '^send --json --queue --key task:1:[0-9]+:3 t3 ' -and (@(Log)[0]).EndsWith("t3 [#office #1] 新的一句話：$S。照辦公室流程：問清楚（kit pending add --task 1 --choice …）、寫目標和怎麼驗（kit task set 1 goal|verify …）、拆行動派工（kit task act 1 … --agent …；kit task say 1 --to …）。") }
+Kit office say '短的' --channel home
+Check 'office say: the boss tab not reached: said, kept, exit 0' { $rc -eq 0 -and $out.Contains("開了任務 #2：短的`n") -and $out.Contains('交給主管 boss（t3），沒送到') -and (Lines 2)[0][5] -ceq 'home' }
+W "$OF/conf/office.conf" "# who is the boss`nboss=lead`r`n"
+KitJ office say '沒有主管格' --json; $j = J
+KitJ status --json; $st = J
+Check 'office say: no tab bound to office.conf''s boss: a notice, not sent, exit 0; status --json: office' { $rc -eq 0 -and $j.id -eq 3 -and $j.boss -ceq 'lead' -and $null -eq $j.tab -and $j.sent -eq $false -and (Lines 3)[2][4] -ceq '還沒有主管格（office.conf 的 boss=）' -and $st.office.boss -ceq 'lead' -and $null -eq $st.office.tab -and $out.Contains("`"tasks`": [") -and $out.IndexOf('"office": {"boss": "lead", "tab": null},') -gt $out.IndexOf('"tasks": [') }
+W "$OF/conf/office.conf" "boss=Lead`n"
+KitJ office say x --json; $r1 = $rc; $j1 = J
+KitJ office say ('0' * 301) --json; $r2 = $rc; $j2 = J
+Kit office say x --channel Bad.Name; $r3 = $rc; $o3 = $out
+Kit office say; $r4 = $rc
+Check 'office say: a bad boss name, too long, a bad channel, nothing to say: refused, no task made' { $r1 -ne 0 -and $j1.error.code -ceq 'usage' -and $r2 -ne 0 -and $j2.error.code -ceq 'too-long' -and $r3 -ne 0 -and $o3.Contains('頻道名稱') -and $r4 -ne 0 -and -not (Test-Path -LiteralPath "$TD/4.tsv") }
+Remove-Item -LiteralPath "$OF/conf/office.conf"
+KitJ status --json; $st = J
+Check 'status --json: no office.conf: boss and its bound tab' { $st.office.boss -ceq 'boss' -and $st.office.tab -ceq 't3' }
+
+# patrol, on a fake clock: lines written 3 hours back
+$now = [DateTimeOffset]::UtcNow.ToUnixTimeSeconds(); $o = $now - 10800
+W "$TD/7.tsv" "$o`tnew`t`t`t卡住的`toffice`n$o`ttake`tdev`tt7`t`t`n$o`tact`t`t`t一`t|`n$o`tact`tdev`tt7`t二`t1|`n$o`tactdone`t`t`t一`t1`n$o`task`tdev`tt7`t要你決定`tq1`n"
+W "$TD/8.tsv" "$o`tnew`t`t`t沒人接`t`n"
+Kit pending add --keep --id q1 '要你決定'   # (its ask line: in 7.tsv above)
+$pf = Join-Path $OF 'conf/notes/pending/q1'; $pl = (ReadT $pf).Split("`n"); $pl[3] = "$o"; W $pf ($pl -join "`n")
+KitJ office patrol --json; $j = J
+Check 'office patrol --json: taken and quiet 2h (idle), asked 1h ago (ask), an action whose after are done 2h (act); not a new one' { $rc -eq 0 -and (@($j.stuck | ForEach-Object { "$($_.id):$($_.why):$($_.text)" }) -join ',') -ceq '7:idle:卡住的,7:ask:要你決定,7:act:二' -and $j.stuck[0].since -eq $o * 1000 }
+Kit office patrol
+Check 'office patrol: one line each' { $out -ceq "#7 很久沒有動靜（3 小時前起）：卡住的`n#7 問的事還沒有回（3 小時前起）：要你決定`n#7 等的行動都做完了還沒開始（3 小時前起）：二" }
+KitJ office patrol --idle 600 --json; $j = J
+Check 'office patrol --idle MIN: the idle window (an ask: one hour still)' { (@($j.stuck | ForEach-Object { $_.why }) -join ',') -ceq 'ask' }
+$env:PATH = $withHc; KitJ office patrol --nudge --json; $j = J; $env:PATH = $noHc
+Check 'office patrol --nudge: said to the takers through kit task say, a reply line each' { @($j.stuck).Count -eq 3 -and @(Log).Count -eq 4 -and (@(Log) -join "`n").Contains('t7 [#office #7] 巡邏：很久沒有動靜，現在卡在哪？') -and (@(Log) -join "`n").Contains('t7 [#office #7] 巡邏：等的行動都做完了還沒開始，現在卡在哪？') -and @(Lines 7 | Where-Object { $_[1] -ceq 'reply' -and $_[4].StartsWith('巡邏：', [StringComparison]::Ordinal) }).Count -eq 3 }
+$env:PATH = $withHc; Kit office patrol --nudge; $env:PATH = $noHc
+Check 'office patrol --nudge again within the idle window: still listed, not said again' { @($out.Split("`n") | Where-Object { $_.StartsWith('#7 ') }).Count -eq 3 -and @(Log).Count -eq 4 }
+KitJ office patrol --idle x --json; $r1 = $rc; $j1 = J
+Kit office patrol extra; $r2 = $rc
+Check 'office patrol: --idle not digits, a word: refused' { $r1 -ne 0 -and $j1.error.code -ceq 'usage' -and $r2 -ne 0 }
+Kit api
+Check 'api: 1.31' { $out -ceq '1.31' }
+Pop-Location
+} finally { Done }

@@ -113,7 +113,7 @@ tk act 3 "私下做" >/dev/null 2>&1
 check "task show --json, status --json: acts after asks (status: none for a private one)" 'tk show 1 --json 2>/dev/null | mj /dev/stdin "a=d[\"acts\"]; assert list(d)[10:12]==[\"asks\",\"acts\"] and all(list(x)==$ACT for x in a) and [x[\"done\"] for x in a]==[True,True,True,False,False] and a[2][\"after\"]==[1,2] and a[0][\"after\"]==[] and [x[\"agent\"] for x in a]==[\"qa\",\"dev\",\"dev\",\"qa\",\"nobody\"] and a[0][\"at\"]>1e12 and d[\"thread\"][-1][\"kind\"]==\"notice\"" && AGENTKIT_CONFIG="$TK/conf" "$KIT" status --json 2>/dev/null | mj /dev/stdin "t={x[\"id\"]: x for x in d[\"tasks\"]}; assert len(t[1][\"acts\"])==5 and t[3][\"acts\"]==[]" && tk show 3 --json 2>/dev/null | mj /dev/stdin "assert [x[\"text\"] for x in d[\"acts\"]]==[\"私下做\"] and d[\"acts\"][0][\"agent\"] is None"'
 out=$(tk show 1 2>&1)
 check "task show: the actions for people" 'echo "$out" | grep -qx "行動 #1：寫測試（qa，做完了）" && echo "$out" | grep -qx "行動 #3：上線（dev，等 #1、#2，做完了）" && echo "$out" | grep -qx "行動 #5：收尾（nobody，等 #3）"'
-check "api: 1.30" '[ "$(kit api)" = 1.30 ]'
+check "api: 1.31" '[ "$(kit api)" = 1.31 ]'
 if [ -n "$PWSH" ]; then
     for c in "list" "list --all" "list --json" "list --all --find parser --json" "show 1" "show 1 --json" "show 2" "show 3 --json" "act 1 2 done --json" "act 1 7 done --json" "act 1 x --after 6 --json" "act 1 x --after 9"; do
         # shellcheck disable=SC2086
