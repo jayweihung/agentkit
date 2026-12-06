@@ -87,6 +87,8 @@ check "pending add: the tab's task, or --task: an ask line; status --json: pendi
 ask	dev	t7	等一下就拿掉	a4")" ] && grep -q "	ask	dev	t7	要你看：私事	a2$" "$TD/3.tsv" && [ ! -f "$TK/conf/notes/pending/a5" ] && [ $r4 -ne 0 ] && mj "$TK/st2.json" "p={x[\"id\"]: x for x in d[\"pending\"]}; assert list(p[\"a1\"])[-2:]==[\"task\",\"sign\"] and p[\"a1\"][\"task\"]==1 and p[\"a2\"][\"task\"]==3 and p[\"a3\"][\"task\"] is None; t={x[\"id\"]: x for x in d[\"tasks\"]}; assert t[1][\"asks\"]==[\"a1\",\"a4\"] and t[3][\"asks\"]==[\"a2\"]"'
 o1=$(PATH="$FHC:$PATH" pk answer a1 "好，上吧" 2>&1); r1=$?
 pk done a4 >/dev/null 2>&1
+# "later": kit keeps whole seconds, so a1 again in the second of its old ask line would still be that task's; wait past it
+at=$(awk -F"\t" '$2 == "ask" && $6 == "a1" { t = $1 } END { print t + 0 }' "$TD/1.tsv"); while [ "$(date +%s)" -le "$at" ]; do sleep 0.2; done
 pk add --keep --id a1 "同一個名字，沒有任務" >/dev/null 2>&1
 check "pending answer: an answer line in the task; answered, done: not in asks; the same id again later: not that task" '[ $r1 -eq 0 ] && grep -q "	answer	.*	好，上吧	a1$" "$TD/1.tsv" && tk show 1 --json 2>/dev/null | mj /dev/stdin "assert d[\"asks\"]==[]" && tk show 3 --json 2>/dev/null | mj /dev/stdin "assert d[\"asks\"]==[\"a2\"]" && AGENTKIT_CONFIG="$TK/conf" "$KIT" status --json 2>/dev/null | mj /dev/stdin "assert [x[\"task\"] for x in d[\"pending\"] if x[\"id\"]==\"a1\"]==[None]"'
 : > "$FHC/log"; PATH="$FHC:$PATH" tk say 1 "再一次" >/dev/null 2>&1; PATH="$FHC:$PATH" tk say 1 "再一次" >/dev/null 2>&1

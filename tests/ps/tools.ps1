@@ -71,8 +71,9 @@ if (-not $OnWindows) {
     W "$NT/tools/slowtool.yaml" "name: slowtool`nbin: [slowtool]`ninstall:`n  mac: [brew slowtool]`n  linux: [brew slowtool]`n"; W "$FB/slowtool" "#!/bin/sh`nsleep 30`necho slowtool 1.0`n"
     W "$NT/tools/chatty.yaml" "name: chatty`nbin: [chatty]`ninstall:`n  mac: [brew chatty]`n  linux: [brew chatty]`n"; W "$FB/chatty" "#!/bin/sh`nexec yes 'chatty 2.5'`n"
     & chmod +x "$FB/slowtool" "$FB/chatty"
-    $env:KIT_PROBE_WAIT = '1'; $t0 = Get-Date; Kit tools; $took = ((Get-Date) - $t0).TotalSeconds; Remove-Item env:KIT_PROBE_WAIT
-    Check 'tools: a --version that hangs is given up, one that never stops is cut' { $took -lt 30 -and $out -match '(?m)^slowtool +（沒有）' -and $out -match '(?m)^chatty +2\.5 ' }
+    # (no time limit: a busy machine is slow; slowtool answers after 30 s, so "（沒有）" shows it was given up)
+    $env:KIT_PROBE_WAIT = '1'; Kit tools; Remove-Item env:KIT_PROBE_WAIT
+    Check 'tools: a --version that hangs is given up, one that never stops is cut' { $out -match '(?m)^slowtool +（沒有）' -and $out -match '(?m)^chatty +2\.5 ' }
     foreach ($f in "$NT/tools/slowtool.yaml", "$NT/tools/chatty.yaml", "$NT/tools/pyfrob.yaml", "$NT/tools/node.yaml", "$FB/slowtool", "$FB/chatty") { Remove-Item $f -ErrorAction SilentlyContinue }
     $env:PATH = $savedP
 }

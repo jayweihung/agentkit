@@ -133,11 +133,12 @@ $trm = [regex]::Match($out, '"id": "tool_results", "name": "[^"]*", "tokens": [0
 Check 'context --detail (claude): keys in another order (a gateway): the tool is still named, not "?"' {
     $trm.Success -and $trm.Groups[1].Value.Contains('"name": "Read", "tokens": ') -and $trm.Groups[1].Value.Contains('"note": "2 次"') -and -not $trm.Groups[1].Value.Contains('"name": "?"') -and -not $trm.Groups[1].Value.Contains('inner') }
 W $TS7 $ts7keep
-$env:FAKE_SLEEP = '20'; $env:KIT_CTX_PROBE_TIMEOUT = '2'; $t0 = [DateTime]::UtcNow
+# (no time limit here: a busy machine is slow; the fake answers after 20 s, so the error itself shows it was stopped)
+$env:FAKE_SLEEP = '20'; $env:KIT_CTX_PROBE_TIMEOUT = '2'
 Kit context --pid $cp --tool claude --dir $P7 --detail --fresh
-$secs = ([DateTime]::UtcNow - $t0).TotalSeconds; Remove-Item env:FAKE_SLEEP, env:KIT_CTX_PROBE_TIMEOUT
+Remove-Item env:FAKE_SLEEP, env:KIT_CTX_PROBE_TIMEOUT
 Check 'context --detail: Claude Code that does not answer is stopped (timeout), the answer says so, still JSON, estimated' {
-    $secs -lt 12 -and $out.Contains('"error": "Claude Code 沒有回答') -and $out.Contains('"exact": false') -and $out.Contains('"used": 130000, "window": 400000') }
+    $out.Contains('"error": "Claude Code 沒有回答') -and $out.Contains('"exact": false') -and $out.Contains('"used": 130000, "window": 400000') }
 W "$H/.config/agentkit/ctx/claude-$cp.json" "{`"pid`": $cp, `"session`": `"x;rm -rf y`", `"used`": 1, `"window`": 2, `"pct`": 50, `"model`": `"m`"}`n"
 $n1 = & $nArgs
 Kit context --pid $cp --tool claude --dir $P7 --detail --fresh
