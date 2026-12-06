@@ -138,5 +138,34 @@ if [ -n "$PWSH" ]; then
     out=$(note_sh env HC_TERMINAL_ID=t7 "$NT/bin/claude" "$PWSH" -NoProfile -File "$HERE/../windows/kit.ps1" note --json "PS 角色" 2>/dev/null)
     check "kit.ps1 note: Herdr's terminal and its agent" 'printf "%s" "$out" | mj /dev/stdin "assert d[\"tab\"]==\"t7\" and d[\"agent\"]==\"qa\""'
 fi
+# choices and the owner's answer (kit 0.22.0, kit api 1.27): kept in decisions.log, told to the tab with hc send, removed
+FHC="$NT/fakehc"; mkdir -p "$FHC"
+printf '#!/bin/sh\nprintf "%%s\\n" "$*" >> "%s/log"\n' "$FHC" > "$FHC/hc"; chmod +x "$FHC/hc"
+note_sh env HC_TERMINAL_ID=t7 "$NT/bin/claude" "$KIT" pending add "要你同意：上線哪一台" --id q1 --choice "正式站" --choice " 測試站 " >/dev/null 2>&1
+out=$(note_sh "$KIT" pending 2>&1); AGENTKIT_CONFIG="$NT/conf" "$KIT" status --json > "$T/note-q.json" 2>/dev/null
+check "pending add --choice: listed, and choices in status --json ([] without)" 'echo "$out" | grep -qxF "  選項：正式站｜測試站" && [ "$(sed -n 9,10p "$PD/q1")" = "$(printf "正式站\n測試站")" ] && mj "$T/note-q.json" "p={x[\"id\"]: x for x in d[\"pending\"]}; assert p[\"q1\"][\"choices\"]==[\"正式站\",\"測試站\"] and p[\"r1\"][\"choices\"]==[], p"'
+o1=$(note_sh "$KIT" pending add --keep x --choice 1 --choice 2 --choice 3 --choice 4 --choice 5 --choice 6 --choice 7 2>&1); r1=$?
+o2=$(note_sh "$KIT" pending add --keep x --choice "$(printf "%081d" 0)" 2>&1); r2=$?
+check "pending add --choice: more than 6, or one too long: refused" '[ $r1 -ne 0 ] && echo "$o1" | grep -q "最多 6 個" && [ $r2 -ne 0 ] && echo "$o2" | grep -q 太長'
+out=$(note_sh env PATH="$FHC:$PATH" "$KIT" pending answer q1 正式站 --json 2>/dev/null); rc=$?
+check "pending answer: decisions.log, hc send to its tab, the item removed, --json" '[ $rc -eq 0 ] && printf "%s" "$out" | mj /dev/stdin "assert d=={\"id\":\"q1\",\"answer\":\"正式站\",\"sent\":True}, d" && [ "$(cat "$FHC/log")" = "send t7 [你的回答] 要你同意：上線哪一台：正式站" ] && [ "$(tail -n 1 "$NT/conf/decisions.log" | cut -f 2-4,6,7)" = "$(printf "q1\t要你同意：上線哪一台\t正式站\tt7\tqa")" ] && [ ! -e "$PD/q1" ]'
+note_sh "$KIT" pending add --keep --id q3 "要你同意：刪掉舊的" >/dev/null 2>&1
+out=$(note_sh "$KIT" pending answer q3 --json -- -先不要 --json 2>/dev/null); rc=$?
+check "pending answer ID -- TEXT (the phone app): the answer may start with -, sent false without a tab" '[ $rc -eq 0 ] && printf "%s" "$out" | mj /dev/stdin "assert d=={\"id\":\"q3\",\"answer\":\"-先不要 --json\",\"sent\":False}, d" && [ "$(tail -n 1 "$NT/conf/decisions.log" | cut -f 2-4)" = "$(printf "q3\t要你同意：刪掉舊的\t-先不要 --json")" ] && [ ! -e "$PD/q3" ]'
+out=$(note_sh "$KIT" pending answer q1 again --json 2>/dev/null); rc=$?
+check "pending answer: an id not there: not_found" '[ $rc -ne 0 ] && printf "%s" "$out" | mj /dev/stdin "assert d[\"error\"][\"code\"]==\"not_found\""'
+if [ -n "$PWSH" ]; then
+    note_sh env HC_TERMINAL_ID=t7 "$NT/bin/claude" "$PWSH" -NoProfile -File "$HERE/../windows/kit.ps1" pending add "要你同意：哪一個" --id q2 --choice 甲 --choice 乙 >/dev/null 2>&1
+    a=$(AGENTKIT_CONFIG="$NT/conf" "$KIT" status --json 2>/dev/null | at0); b=$(AGENTKIT_CONFIG="$NT/conf" kps status --json 2>/dev/null | at0)
+    o1=$(note_sh "$KIT" pending 2>&1); o2=$(note_sh "$PWSH" -NoProfile -File "$HERE/../windows/kit.ps1" pending 2>&1)
+    check "kit.ps1 pending add --choice: the same file, status --json and list" '[ "$(sed -n 9,10p "$PD/q2")" = "$(printf "甲\n乙")" ] && [ -n "$a" ] && [ "$a" = "$b" ] && [ "$o1" = "$o2" ] && echo "$o2" | grep -qxF "  選項：甲｜乙"'
+    out=$(note_sh "$PWSH" -NoProfile -File "$HERE/../windows/kit.ps1" pending answer q2 都不要，先等等 --json 2>/dev/null); rc=$?
+    check "kit.ps1 pending answer: hc fails: still kept in decisions.log and removed, sent false" '[ $rc -eq 0 ] && printf "%s" "$out" | mj /dev/stdin "assert d=={\"id\":\"q2\",\"answer\":\"都不要，先等等\",\"sent\":False}, d" && [ "$(tail -n 1 "$NT/conf/decisions.log" | cut -f 2-4,6,7)" = "$(printf "q2\t要你同意：哪一個\t都不要，先等等\tt7\tqa")" ] && [ ! -e "$PD/q2" ]'
+    note_sh "$KIT" pending add --keep --id q4 "要你同意：刪掉" >/dev/null 2>&1
+    out=$(note_sh "$PWSH" -NoProfile -File "$HERE/../windows/kit.ps1" pending answer q4 --json -- -先不要 --json 2>/dev/null); rc=$?
+    check "kit.ps1 pending answer ID -- TEXT: the answer may start with -" '[ $rc -eq 0 ] && printf "%s" "$out" | mj /dev/stdin "assert d=={\"id\":\"q4\",\"answer\":\"-先不要 --json\",\"sent\":False}, d" && [ ! -e "$PD/q4" ]'
+    out=$(note_sh "$PWSH" -NoProfile -File "$HERE/../windows/kit.ps1" pending answer q2 x --json 2>/dev/null); rc=$?
+    check "kit.ps1 pending answer: an id not there: not_found" '[ $rc -ne 0 ] && printf "%s" "$out" | mj /dev/stdin "assert d[\"error\"][\"code\"]==\"not_found\""'
+fi
 note_sh "$KIT" pending done r1 >/dev/null 2>&1
 finish

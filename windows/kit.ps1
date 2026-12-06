@@ -21,7 +21,7 @@ foreach ($v in @((Join-Path $KitLib 'VERSION'), (Join-Path (Split-Path -Parent $
 }
 # what programs read (kit api): MAJOR.MINOR; MAJOR +1 when something changes incompatibly, MINOR +1 when fields or
 # commands are added. unix/kit has the same.
-$script:KitApi = '1.26'
+$script:KitApi = '1.27'
 function Env-Or($name, $default) { $v = [Environment]::GetEnvironmentVariable($name); if ($v) { $v } else { $default } }
 $script:KitConf = Env-Or 'AGENTKIT_CONFIG' (Join-Path $UserHome '.config/agentkit')
 $script:KitSrc = Env-Or 'AGENTKIT_SOURCES' (Join-Path $UserHome 'agentkit')
@@ -5464,12 +5464,13 @@ function Cmd-Note($rest) { # kit note [text...] | --clear | --pid PID [--json] [
 # ---------- kit pending: what an agent (or a service) waits on its owner for (the same files as unix/kit) ----------
 $script:PendDir = Join-Path $NoteDir 'pending'
 $script:PendMax = 300
+$script:PendChoiceMax = 80   # bytes; each --choice (one line each after the 8 lines; kit pending answer: decisions.log, as unix/kit)
 function Proc-Up([string]$p) { # that process and the ones above it (at most 12, space separated), as unix/kit's proc_up
     $out = New-List; $i = 0
     while ($i -lt 12 -and $p -match '^[0-9]+$' -and [int]$p -gt 1) { $out.Add($p); $p = [string](Proc-Parent ([int]$p)); $i++ }
     $out.ToArray() -join ' '
 }
-function Pend-Read([string]$id) { # @(pid, dir, at, what, up) of that item, or $null (none, or its agent is gone)
+function Pend-Read([string]$id) { # @(pid, dir, at, what, up, tab, agent, choices (one a line)) of that item, or $null (none, or its agent is gone)
     $f = Join-Path $PendDir $id
     if (-not (Test-Path -LiteralPath $f -PathType Leaf)) { return $null }
     $l = @([IO.File]::ReadAllText($f, $Utf8) -split "`n")
@@ -5480,7 +5481,8 @@ function Pend-Read([string]$id) { # @(pid, dir, at, what, up) of that item, or $
         $st = Proc-Start $p; if ($st -and $l[0] -cne $st) { return $null }
     }
     if (-not $l[4]) { return $null }
-    , @($p, $l[2], $l[3], $l[4], ($l[5] -replace '[^0-9 ]', ''), $l[6], $l[7])
+    $ch = @(if ($l.Count -gt 8) { $l[8..($l.Count - 1)] | Where-Object { $_ } }) -join "`n"
+    , @($p, $l[2], $l[3], $l[4], ($l[5] -replace '[^0-9 ]', ''), $l[6], $l[7], $ch)
 }
 function Pend-Ids { # the items' names, in byte order (as unix/kit lists them)
     if (-not (Test-Path -LiteralPath $PendDir -PathType Container)) { return }
@@ -5492,12 +5494,13 @@ function Pend-Json { # one {"kind": "owner", ...} per item that still waits
     $m = Host-Short
     foreach ($id in @(Pend-Ids)) {
         $r = Pend-Read $id; if (-not $r) { continue }
-        '{"kind": "owner", "id": ' + (Json-S $id) + ', "what": ' + (Json-S $r[3]) + ', "since": ' + $(if ($r[2]) { $r[2] } else { '0' }) + '000, "machine": ' + (Json-S $m) + ', "dir": ' + (Json-OrNull $r[1]) + ', "pid": ' + $(if ($r[0]) { $r[0] } else { 'null' }) + ', "up": [' + ((@($r[4] -split ' ' | Where-Object { $_ }) | ForEach-Object { [string][long]$_ }) -join ', ') + '], "tab": ' + (Json-OrNull $r[5]) + ', "agent": ' + (Json-OrNull $r[6]) + '}'
+        '{"kind": "owner", "id": ' + (Json-S $id) + ', "what": ' + (Json-S $r[3]) + ', "since": ' + $(if ($r[2]) { $r[2] } else { '0' }) + '000, "machine": ' + (Json-S $m) + ', "dir": ' + (Json-OrNull $r[1]) + ', "pid": ' + $(if ($r[0]) { $r[0] } else { 'null' }) + ', "up": [' + ((@($r[4] -split ' ' | Where-Object { $_ }) | ForEach-Object { [string][long]$_ }) -join ', ') + '], "tab": ' + (Json-OrNull $r[5]) + ', "agent": ' + (Json-OrNull $r[6]) + ', "choices": [' + ((@($r[7] -split "`n" | Where-Object { $_ }) | ForEach-Object { Json-S $_ }) -join ', ') + ']}'
     }
 }
 function Pend-Prune { foreach ($id in @(Pend-Ids)) { if (-not (Pend-Read $id)) { Remove-Item -LiteralPath (Join-Path $PendDir $id) -Force -ErrorAction SilentlyContinue } } }
-function Cmd-Pending($rest) { # kit pending | kit pending add "<what>" [--id ID] [--pid PID | --keep] | kit pending done ID
-    $use = '用法：kit pending | kit pending add "在等你什麼" [--id 名字] [--pid 程式編號 | --keep] | kit pending done <名字>'
+function Cmd-Pending($rest) { # kit pending | kit pending add "<what>" [--id ID] [--pid PID | --keep] [--choice C]... | kit pending done ID
+    # | kit pending answer ID <answer> [--json]
+    $use = '用法：kit pending | kit pending add "在等你什麼" [--id 名字] [--pid 程式編號 | --keep] [--choice 選項]... | kit pending done <名字> | kit pending answer <名字> <你的回答> [--json]'
     $rest = @($rest | Where-Object { $null -ne $_ }); $sub = if ($rest.Count -gt 0) { [string]$rest[0] } else { '' }
     $rest = @(if ($rest.Count -gt 1) { $rest[1..($rest.Count - 1)] })
     if ($sub -ceq '') {
@@ -5505,6 +5508,7 @@ function Cmd-Pending($rest) { # kit pending | kit pending add "<what>" [--id ID]
         foreach ($id in @(Pend-Ids)) {
             $r = Pend-Read $id; if (-not $r) { continue }; $any = $true
             Say "${id}：$($r[3])（$(Note-Ago $r[2])$(if ($r[6]) { "，$($r[6])" })$(if ($r[1]) { "，$($r[1])" })）"
+            if ($r[7]) { Say "  選項：$(($r[7] -split "`n") -join '｜')" }
         }
         if (-not $any) { Say '（沒有在等你的事）' }
         return
@@ -5517,8 +5521,35 @@ function Cmd-Pending($rest) { # kit pending | kit pending add "<what>" [--id ID]
         else { Say "（沒有 $id 這一項）" }
         return
     }
+    if ($sub -ceq 'answer') {
+        $json = $false; foreach ($a in $rest) { if ([string]$a -ceq '--') { break }; if ([string]$a -ceq '--json') { $json = $true } }   # after --: all the answer (it may start with -)
+        if ($json) { $script:JsonOut = $true }
+        $id = ''; $words = New-List
+        for ($i = 0; $i -lt $rest.Count; $i++) {
+            $a = [string]$rest[$i]
+            if ($a -ceq '--json') { continue }
+            if ($a -ceq '--') { for ($j = $i + 1; $j -lt $rest.Count; $j++) { $words.Add([string]$rest[$j]) }; break }
+            if (-not $id) { $id = $a } else { $words.Add($a) }
+        }
+        if ($id -cnotmatch '^[A-Za-z0-9_-][A-Za-z0-9._-]*\z') { Die-C usage $use }
+        $text = (($words.ToArray() -join ' ') -replace "[`t`r`n]", ' ').Trim(' ')
+        if (-not $text) { Die-C usage $use }
+        $r = Pend-Read $id; if (-not $r) { Die-C not_found "沒有 ${id} 這一項（打 kit pending 看有哪些）" }
+        $log = Join-Path $KitConf 'decisions.log'
+        try { Ensure-Dir $KitConf; [IO.File]::AppendAllText($log, "$([DateTimeOffset]::UtcNow.ToUnixTimeSeconds())`t$id`t$($r[3])`t$text`t$(Host-Short)`t$($r[5])`t$($r[6])`n", $Utf8) }
+        catch { Die-C no-write "寫不進 $log" }
+        $sent = $false
+        if ($r[5] -and (Has-Command 'hc')) {
+            $o = Hc-Out @('send', $r[5], "[你的回答] $($r[3])：$text") -Err
+            if ($script:HcRc -eq 0) { $sent = $true } else { Warn "沒送到 $($r[5])（回答已經記下了）：$o" }
+        }
+        try { Remove-Item -LiteralPath (Join-Path $PendDir $id) -Force -ErrorAction Stop } catch { Die-C no-write "寫不進 $PendDir" }
+        Say "記下了你的回答：${id}$(if ($sent) { "（已告訴 $($r[5])）" })"
+        if ($json) { Out-Json ('{"id": ' + (Json-S $id) + ', "answer": ' + (Json-S $text) + ', "sent": ' + $(if ($sent) { 'true' } else { 'false' }) + '}') }
+        return
+    }
     if ($sub -cne 'add') { Die-C usage $use }
-    $id = ''; $cpid = ''; $keep = $false; $words = New-List
+    $id = ''; $cpid = ''; $keep = $false; $words = New-List; $ch = New-List
     for ($i = 0; $i -lt $rest.Count; $i++) {
         $a = [string]$rest[$i]
         if ($a -ceq '--keep') { $keep = $true; continue }
@@ -5526,6 +5557,14 @@ function Cmd-Pending($rest) { # kit pending | kit pending add "<what>" [--id ID]
         if ($a -ceq '--id' -or $a -ceq '--pid') {
             if ($i + 1 -ge $rest.Count) { Die-C usage $use }
             $v = [string]$rest[++$i]; if ($a -ceq '--id') { $id = $v } else { $cpid = $v }; continue
+        }
+        if ($a -ceq '--choice') {
+            if ($i + 1 -ge $rest.Count) { Die-C usage $use }
+            $c = ([string]$rest[++$i] -replace "[`t`r`n]", ' ').Trim(' ')
+            if (-not $c) { Die-C usage $use }
+            if ($Utf8.GetByteCount($c) -gt $PendChoiceMax) { Die-C too-long "選項太長（最多 $PendChoiceMax bytes）：$c" }
+            $ch.Add($c); if ($ch.Count -gt 6) { Die-C usage '最多 6 個選項' }
+            continue
         }
         if ($a.StartsWith('-')) { Die-C usage $use }
         $words.Add($a)
@@ -5548,7 +5587,7 @@ function Cmd-Pending($rest) { # kit pending | kit pending add "<what>" [--id ID]
     $dir = if ($cpid) { Proc-Cwd ([int]$cpid) } else { (Get-Location).ProviderPath }
     $f = Join-Path $PendDir $id
     $up = Proc-Up $(if ($cpid) { $cpid } else { [string](Proc-Parent $PID) })
-    try { Write-Text "$f.tmp" ($(if ($cpid) { Proc-Start $cpid } else { '' }) + "`n$cpid`n$dir`n$since`n$text`n$up`n$($ht[0])`n$($ht[1])`n"); Move-Over "$f.tmp" $f }
+    try { Write-Text "$f.tmp" ($(if ($cpid) { Proc-Start $cpid } else { '' }) + "`n$cpid`n$dir`n$since`n$text`n$up`n$($ht[0])`n$($ht[1])`n" + (@($ch.ToArray() | ForEach-Object { "$_`n" }) -join '')); Move-Over "$f.tmp" $f }
     catch { Die-C no-write "寫不進 $PendDir" }
     Say "記下了：${id}（等到了跑 kit pending done ${id}）"
 }
@@ -9162,8 +9201,9 @@ kit - 管理 AI 寫程式工具的 rule、skill、MCP 和 agent
   kit note --history [--dir 資料夾]   這個資料夾最近的進度（包括已經關掉的 agent），交接時先看
   kit note --history --agent <名字>   用這個 agent 的格子最近寫的進度（換過格子也在）
   kit note --pid <pid> [--json]     某個 agent 的進度（--json 給程式讀）；--clear 清掉自己的
-  kit pending add "要你同意：…" [--id 名字]
+  kit pending add "要你同意：…" [--id 名字] [--choice 選項]...
                                     agent 或服務在等你同意時記一筆（畫面程式會提醒你）；kit pending done <名字> 拿掉
+  kit pending answer <名字> <你的回答>  回答它：記在 decisions.log、告訴那一格的 agent、拿掉這一筆
   kit pending                       列出這個帳號在等你的事
   kit run <agent> [--tool codex|omp] [參數]   開一個做好的 agent（預設用 Claude）
   kit open claude|codex|omp [--agent <名字>] [--tab <分頁> | --tab-env <變數>] [-- 參數]

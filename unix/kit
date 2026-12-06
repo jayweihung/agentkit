@@ -11,7 +11,7 @@ KIT_LIB=$(cd "$(dirname "$0")" && pwd)
 KIT_VERSION=$(cat "$KIT_LIB/VERSION" 2>/dev/null || cat "$KIT_LIB/../VERSION" 2>/dev/null || echo dev)
 # what programs read (kit api): MAJOR.MINOR; MAJOR +1 when something changes incompatibly, MINOR +1 when fields or
 # commands are added. kit.ps1 has the same.
-KIT_API=1.26
+KIT_API=1.27
 KIT_CONF=${AGENTKIT_CONFIG:-$HOME/.config/agentkit}
 KIT_SRC=${AGENTKIT_SOURCES:-$HOME/agentkit}
 MACHINE="$KIT_CONF/machine.yaml"
@@ -3736,8 +3736,12 @@ cmd_note() { # kit note [text...] | --clear | --pid PID [--json] [text...] | --h
 # an agent (the one above kit, or --pid) is gone when that agent is; --keep (or no agent found): until kit pending done.
 # kit status --json lists them in pending (kind owner); an account a panel cannot ask (root) shows them in the file it
 # writes. Read only by status: a gone agent's file is removed by kit pending / kit pending add, never by status.
+# --choice (at most 6, 80 bytes each): one line each after those (old readers stop at line 8). kit pending answer ID TEXT
+# appends to $KIT_CONF/decisions.log (time, id, question, answer, machine, tab, agent; tab separated), tells the item's
+# tab with hc send, and removes the item.
 PEND_DIR="$NOTE_DIR/pending"
 PEND_MAX=300           # bytes; one line
+PEND_CHOICE_MAX=80     # bytes; each --choice
 proc_up() { # proc_up PID : that process and the ones above it (at most 12, space separated): a screen program finds
     # the terminal it runs in by the terminal's own process among them (sudo, ssh in between included)
     local p=$1 i=0 out=""
@@ -3746,12 +3750,12 @@ proc_up() { # proc_up PID : that process and the ones above it (at most 12, spac
     done
     printf '%s' "$out"
 }
-pend_read() { # pend_read ID : P_PID P_DIR P_AT P_WHAT P_UP of that item; 1 when there is none or its agent is gone
+pend_read() { # pend_read ID : P_PID P_DIR P_AT P_WHAT P_UP P_TAB P_AGENT P_CHOICES (one a line) of that item; 1 when there is none or its agent is gone
     local f="$PEND_DIR/$1" st
-    P_PID=; P_DIR=; P_AT=; P_WHAT=; P_UP=; P_TAB=; P_AGENT=
+    P_PID=; P_DIR=; P_AT=; P_WHAT=; P_UP=; P_TAB=; P_AGENT=; P_CHOICES=
     [ -f "$f" ] || return 1
     P_PID=$(sed -n 2p "$f"); P_DIR=$(sed -n 3p "$f"); P_AT=$(sed -n 4p "$f"); P_WHAT=$(sed -n 5p "$f"); P_UP=$(sed -n 6p "$f" | tr -cd '0-9 ')
-    P_TAB=$(sed -n 7p "$f"); P_AGENT=$(sed -n 8p "$f")
+    P_TAB=$(sed -n 7p "$f"); P_AGENT=$(sed -n 8p "$f"); P_CHOICES=$(sed -n '9,$p' "$f" | grep -v '^$')
     if [ -n "$P_PID" ] && [ -z "$P_AGENT" ]; then              # an agent's waits on until done: a new tab of it takes it on                                 # gone: no such process, or another process has that pid
         kill -0 "$P_PID" 2>/dev/null || [ -n "$(proc_start "$P_PID")" ] || return 1
         st=$(proc_start "$P_PID"); [ -z "$st" ] || [ "$(sed -n 1p "$f")" = "$st" ] || return 1
@@ -3764,14 +3768,16 @@ pend_json() { # one {"kind": "owner", ...} line per item that still waits
     m=$(hostname -s 2>/dev/null || uname -n)
     pend_ids | while IFS= read -r id; do
         pend_read "$id" || continue
-        printf '{"kind": "owner", "id": %s, "what": %s, "since": %s000, "machine": %s, "dir": %s, "pid": %s, "up": [%s], "tab": %s, "agent": %s}\n' "$(json_s "$id")" "$(json_s "$P_WHAT")" \
-            "${P_AT:-0}" "$(json_s "$m")" "$(json_or_null "$P_DIR")" "$(json_uint "$P_PID")" "$(printf '%s' "$P_UP" | awk '{ for (i = 1; i <= NF; i++) printf "%s%d", (i > 1 ? ", " : ""), $i }')" "$(json_or_null "$P_TAB")" "$(json_or_null "$P_AGENT")"
+        printf '{"kind": "owner", "id": %s, "what": %s, "since": %s000, "machine": %s, "dir": %s, "pid": %s, "up": [%s], "tab": %s, "agent": %s, "choices": [%s]}\n' "$(json_s "$id")" "$(json_s "$P_WHAT")" \
+            "${P_AT:-0}" "$(json_s "$m")" "$(json_or_null "$P_DIR")" "$(json_uint "$P_PID")" "$(printf '%s' "$P_UP" | awk '{ for (i = 1; i <= NF; i++) printf "%s%d", (i > 1 ? ", " : ""), $i }')" "$(json_or_null "$P_TAB")" "$(json_or_null "$P_AGENT")" \
+            "$(printf '%s\n' "$P_CHOICES" | while IFS= read -r c; do [ -z "$c" ] || printf '%s\n' "$(json_s "$c")"; done | awk '{ printf "%s%s", (NR > 1 ? ", " : ""), $0 }')"
     done
 }
 pend_prune() { local id; pend_ids | while IFS= read -r id; do pend_read "$id" || rm -f "$PEND_DIR/$id"; done; }
-cmd_pending() { # kit pending | kit pending add "<what>" [--id ID] [--pid PID | --keep] | kit pending done ID
-    local use="用法：kit pending | kit pending add \"在等你什麼\" [--id 名字] [--pid 程式編號 | --keep] | kit pending done <名字>"
-    local sub=${1:-} id="" pid="" keep="" text="" a since n=0
+cmd_pending() { # kit pending | kit pending add "<what>" [--id ID] [--pid PID | --keep] [--choice C]... | kit pending done ID
+    # | kit pending answer ID <answer> [--json]
+    local use="用法：kit pending | kit pending add \"在等你什麼\" [--id 名字] [--pid 程式編號 | --keep] [--choice 選項]... | kit pending done <名字> | kit pending answer <名字> <你的回答> [--json]"
+    local sub=${1:-} id="" pid="" keep="" text="" a since n=0 c ch="" json="" sent=false
     [ $# -eq 0 ] || shift
     case $sub in
         "")
@@ -3779,6 +3785,7 @@ cmd_pending() { # kit pending | kit pending add "<what>" [--id ID] [--pid PID | 
             pend_ids | while IFS= read -r id; do
                 pend_read "$id" || continue
                 printf '%s：%s（%s%s%s）\n' "$id" "$P_WHAT" "$(note_ago "$P_AT")" "${P_AGENT:+，$P_AGENT}" "${P_DIR:+，$P_DIR}"
+                [ -z "$P_CHOICES" ] || printf '  選項：%s\n' "$(printf '%s\n' "$P_CHOICES" | awk '{ printf "%s%s", (NR > 1 ? "｜" : ""), $0 }')"
             done
             [ -n "$(pend_ids)" ] || echo "（沒有在等你的事）"
             return 0;;
@@ -3788,6 +3795,30 @@ cmd_pending() { # kit pending | kit pending add "<what>" [--id ID] [--pid PID | 
             if [ -f "$PEND_DIR/$1" ]; then rm -f "$PEND_DIR/$1" || die_c no-write "寫不進 $PEND_DIR"; say "拿掉了：$1"
             else say "（沒有 $1 這一項）"; fi
             return 0;;
+        answer)
+            for a in "$@"; do [ "$a" = -- ] && break; [ "$a" = --json ] && { json=1; json_mode; break; }; done   # after --: all the answer (it may start with -)
+            while [ $# -gt 0 ]; do
+                case $1 in
+                    --json) shift;;
+                    --) shift; text="$text${text:+ }$*"; break;;
+                    *) if [ -z "$id" ]; then id=$1; else text="$text${text:+ }$1"; fi; shift;;
+                esac
+            done
+            case $id in ""|.*|*[!A-Za-z0-9._-]*) die_c usage "$use";; esac
+            text=$(printf '%s' "$text" | tr '\t\r\n' '   ' | sed 's/^ *//; s/ *$//')
+            [ -n "$text" ] || die_c usage "$use"
+            pend_read "$id" || die_c not_found "沒有 ${id} 這一項（打 kit pending 看有哪些）"
+            mkdir -p "$KIT_CONF" 2>/dev/null
+            printf '%s\t%s\t%s\t%s\t%s\t%s\t%s\n' "$(date +%s)" "$id" "$P_WHAT" "$text" "$(hostname -s 2>/dev/null || uname -n)" "$P_TAB" "$P_AGENT" \
+                >> "$KIT_CONF/decisions.log" || die_c no-write "寫不進 $KIT_CONF/decisions.log"
+            if [ -n "$P_TAB" ] && command -v hc >/dev/null 2>&1; then
+                if a=$(hc send "$P_TAB" "[你的回答] ${P_WHAT}：${text}" 2>&1 </dev/null); then sent=true
+                else warn "沒送到 ${P_TAB}（回答已經記下了）：${a}"; fi
+            fi
+            rm -f "$PEND_DIR/$id" || die_c no-write "寫不進 $PEND_DIR"
+            say "記下了你的回答：${id}$( [ $sent = true ] && printf '（已告訴 %s）' "$P_TAB")"
+            [ -z "$json" ] || printf '{"id": %s, "answer": %s, "sent": %s}\n' "$(json_s "$id")" "$(json_s "$text")" "$sent" >&3
+            return 0;;
         add) ;;
         *) die_c usage "$use";;
     esac
@@ -3796,6 +3827,12 @@ cmd_pending() { # kit pending | kit pending add "<what>" [--id ID] [--pid PID | 
             --id|--pid) [ $# -ge 2 ] || die_c usage "$use"
                 case $1 in --id) id=$2;; *) pid=$2;; esac; shift 2;;
             --keep) keep=1; shift;;
+            --choice) [ $# -ge 2 ] || die_c usage "$use"
+                c=$(printf '%s' "$2" | tr '\t\r\n' '   ' | sed 's/^ *//; s/ *$//'); shift 2
+                [ -n "$c" ] || die_c usage "$use"
+                [ "$(printf '%s' "$c" | wc -c | tr -d ' ')" -le $PEND_CHOICE_MAX ] || die_c too-long "選項太長（最多 $PEND_CHOICE_MAX bytes）：${c}"
+                n=$((n + 1)); [ $n -le 6 ] || die_c usage "最多 6 個選項"
+                ch="$ch$c$LF";;
             --) shift; text="$text${text:+ }$*"; break;;
             -*) die_c usage "$use";;
             *) text="$text${text:+ }$1"; shift;;
@@ -3816,7 +3853,7 @@ cmd_pending() { # kit pending | kit pending add "<what>" [--id ID] [--pid PID | 
     mkdir -p "$PEND_DIR" 2>/dev/null; [ -w "$PEND_DIR" ] || die_c no-write "寫不進 $PEND_DIR"
     pend_prune
     since=$(date +%s); pend_read "$id" && since=$P_AT              # the same item again: it has waited since then
-    { printf '%s\n' "$( [ -z "$pid" ] || proc_start "$pid")"; printf '%s\n%s\n%s\n%s\n%s\n' "$pid" "$( [ -z "$pid" ] && printf '%s' "$PWD" || proc_cwd "$pid")" "$since" "$text" "$(proc_up "${pid:-$PPID}")"; printf '%s\n%s\n' "$H_TAB" "$H_AGENT"; } \
+    { printf '%s\n' "$( [ -z "$pid" ] || proc_start "$pid")"; printf '%s\n%s\n%s\n%s\n%s\n' "$pid" "$( [ -z "$pid" ] && printf '%s' "$PWD" || proc_cwd "$pid")" "$since" "$text" "$(proc_up "${pid:-$PPID}")"; printf '%s\n%s\n%s' "$H_TAB" "$H_AGENT" "$ch"; } \
         > "$PEND_DIR/$id.tmp" && mv "$PEND_DIR/$id.tmp" "$PEND_DIR/$id" || die_c no-write "寫不進 $PEND_DIR"
     say "記下了：${id}（等到了跑 kit pending done ${id}）"
 }
@@ -7582,8 +7619,9 @@ kit - 管理 AI 寫程式工具的 rule、skill、MCP 和 agent
   kit note --history [--dir 資料夾]   這個資料夾最近的進度（包括已經關掉的 agent），交接時先看
   kit note --history --agent <名字>   用這個 agent 的格子最近寫的進度（換過格子也在）
   kit note --pid <pid> [--json]     某個 agent 的進度（--json 給程式讀）；--clear 清掉自己的
-  kit pending add "要你同意：…" [--id 名字]
+  kit pending add "要你同意：…" [--id 名字] [--choice 選項]...
                                     agent 或服務在等你同意時記一筆（畫面程式會提醒你）；kit pending done <名字> 拿掉
+  kit pending answer <名字> <你的回答>  回答它：記在 decisions.log、告訴那一格的 agent、拿掉這一筆
   kit pending                       列出這個帳號在等你的事
   kit run <agent> [--tool codex|omp] [參數]   開一個做好的 agent（預設用 Claude）
   kit open claude|codex|omp [--agent <名字>] [--tab <分頁> | --tab-env <變數>] [-- 參數]
