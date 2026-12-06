@@ -25,6 +25,16 @@ Remove-Item env:AGENTKIT_HOME, env:HERDR_APP_HOME
 Check "reinstall removes the panel files kit 0.2 left in its own folder" { -not (Test-Path (Join-Path $T 'inst/lib/herdr')) -and (Test-Path (Join-Path $T 'inst/lib/kit.ps1')) }
 Check 'reinstall leaves a panel installed in a screen program alone' { (ReadT "$HA/mods/kit/main.js") -eq 'old' -and (Test-Path "$HA/mods/kit/.kit-panel") }
 $Kit = $realKit
+# a clone with uncommitted edits (an agent working in it): install.ps1 installs what is committed
+$D = Join-Path $T 'dirty'
+git clone -q $Repo $D 2>$null
+if ($LASTEXITCODE -eq 0) {
+    [IO.File]::AppendAllText((Join-Path $D 'windows/kit.ps1'), "`r`n# half-done edit`r`n")
+    $env:AGENTKIT_HOME = Join-Path $T 'inst2'
+    & $Exe -NoProfile -ExecutionPolicy Bypass -File (Join-Path $D 'windows/install.ps1') -Quiet
+    Remove-Item env:AGENTKIT_HOME
+    Check 'install.ps1 in a clone with uncommitted edits installs what is committed' { -not ((ReadT (Join-Path $T 'inst2/lib/kit.ps1')) -like '*half-done edit*') -and ((ReadT (Join-Path $D 'windows/kit.ps1')) -like '*half-done edit*') }
+} else { Write-Host 'skip: the repo is not a git clone here' }
 if ($pathKey) { $now = [string]$pathKey.GetValue('Path', '', [Microsoft.Win32.RegistryValueOptions]::DoNotExpandEnvironmentNames)
     Check 'install.ps1 adds its folder to the user PATH' { $now -like "*$(Join-Path $T 'inst')*" } }
 

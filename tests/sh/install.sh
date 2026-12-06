@@ -24,6 +24,10 @@ check "installed kit has the ci template" '"$HOME/.local/bin/kit" ci-template | 
 out=$("$HOME/.local/bin/kit" self-update 2>&1)
 check "self-update pulls new version" '"$HOME/.local/bin/kit" --version | grep -q "kit 0.1.1"'
 check "self-update shows the commit" 'echo "$out" | grep -qF "已更新到 0.1.1（$(git -C "$R" rev-parse --short=12 HEAD)）"'
+echo '# half-done edit' >> "$U/unix/kit"; echo 9.9.9 > "$U/VERSION"
+out=$("$HOME/.local/bin/kit" self-update 2>&1)
+check "self-update in a clone with uncommitted edits installs what is committed" '"$HOME/.local/bin/kit" --version | grep -q "kit 0.1.1" && ! grep -q "half-done edit" "$HOME/.local/share/agentkit/kit" && grep -q "half-done edit" "$U/unix/kit"'
+( cd "$U" && git checkout -q -- unix/kit VERSION )
 out=$("$HOME/.local/bin/kit" self-update 2>&1)
 check "self-update with nothing new says so" 'echo "$out" | grep -q "已經是最新"'
 out=$("$HOME/.local/bin/kit" status --json 2>/dev/null)

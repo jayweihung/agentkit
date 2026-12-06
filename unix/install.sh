@@ -20,11 +20,18 @@ if [ "$(uname)" = Darwin ] && ! xcode-select -p >/dev/null 2>&1 && [ "$(command 
 fi
 
 mkdir -p "$DEST" "$BIN"
-for f in kit json.awk yaml.awk mcp.awk; do cp "$REPO/unix/$f" "$DEST/$f.new" && mv "$DEST/$f.new" "$DEST/$f"; done
-cp "$REPO/VERSION" "$DEST/VERSION"
+# a clone with uncommitted edits (an agent is working in it, and kit self-update runs here too): install what is committed
+SRC=$REPO
+if [ -n "$(git -C "$REPO" status --porcelain --untracked-files=no 2>/dev/null | head -n 1)" ]; then
+    SRC=$(mktemp -d); trap 'rm -rf "$SRC"' EXIT
+    git -C "$REPO" archive HEAD unix VERSION templates tools | tar -x -C "$SRC"
+    say "install: $REPO 有還沒 commit 的改動，裝的是 commit 過的 $(git -C "$REPO" rev-parse --short=12 HEAD)"
+fi
+for f in kit json.awk yaml.awk mcp.awk; do cp "$SRC/unix/$f" "$DEST/$f.new" && mv "$DEST/$f.new" "$DEST/$f"; done
+cp "$SRC/VERSION" "$DEST/VERSION"
 mkdir -p "$DEST/templates"
-for f in "$REPO"/templates/*; do cp "$f" "$DEST/templates/"; done
-rm -rf "$DEST/tools"; mkdir -p "$DEST/tools"; cp "$REPO"/tools/*.yaml "$DEST/tools/"   # how kit installs node, python, git
+for f in "$SRC"/templates/*; do cp "$f" "$DEST/templates/"; done
+rm -rf "$DEST/tools"; mkdir -p "$DEST/tools"; cp "$SRC"/tools/*.yaml "$DEST/tools/"   # how kit installs node, python, git
 rm -rf "$DEST/herdr"     # panel files kit 0.2 kept in its own folder (nothing outside it is touched); can go after 0.4.0
 printf '%s\n' "$REPO" > "$DEST/.repo"      # where kit self-update pulls from
 chmod 755 "$DEST/kit"
