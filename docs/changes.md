@@ -4,6 +4,14 @@
 更新：`kit self-update`，再 `kit sync`；終端機程式整個關掉重開。
 **每台跑 agent 的電腦或主機都要更新**（例如連到的 Linux），不然那台的 agent 用不到新功能。
 
+## 0.20.0（2026-12-06）
+
+更新後要做：每台 `kit self-update`。畫面程式要讀新欄位先確認 `kit api` 至少 1.25。
+
+- 新：`kit tab bind <角色> [--tab <分頁>]`：一格認領一個角色（角色就是 kit 的 agent）。這格的 Claude 下次開起來用角色的記憶（`~/.config/agentkit/roles/<角色>/memory/`，分頁原本的記憶複製過去，同名的以角色的為準），換一格認領同一個角色，記憶跟著走。也記下上面的 agent、資料夾和對話。
+- 新：`kit note`、`kit pending` 記下寫的時候在哪一格（`KIT_TAB`，沒有就 Herdr 的 `HC_TERMINAL_ID`）和角色；`kit note --json`、`--history`、`kit status --json` 的等你項目多了 `tab`、`role`。`kit note --history --role <角色>` 看那個角色在任何格子寫過的。
+- 改：有角色的格子記的 `kit pending`，agent 結束、格子重開都還在，留到 `kit pending done`（以前 agent 一結束就不算了）。沒有角色的照舊。
+
 ## 0.19.4（2026-12-03）
 
 更新後要做：Windows 的電腦 `kit self-update`。

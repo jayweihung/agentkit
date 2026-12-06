@@ -69,6 +69,12 @@ assert d[\"folder\"][\"items\"]==[{\"kind\":\"skill\",\"name\":\"tc\"}] and {\"k
     b1=$($k check "$S" 2>&1)
     check "$tag: kit check: an agent's plugin no source has" 'echo "$b1" | grep -q "agents/pl.md: 找不到 plugin:nope"'
     rm -f "$S/agents/pl.md"; $k tab rm t4 >/dev/null 2>&1
+    # kit tab bind (kit 0.20.0, kit api 1.25): a tab takes a role; Claude's memory is the role's, the tab's joins it
+    mkdir -p "$TB/t1/memory" "$H/.config/agentkit/roles/hello/memory"; echo tab > "$TB/t1/memory/a.md"; echo tab > "$TB/t1/memory/b.md"; echo role > "$H/.config/agentkit/roles/hello/memory/b.md"
+    o1=$($k tab bind hello --tab t1 2>&1); r1=$?; o2=$($k tab bind nope --tab t1 2>&1); r2=$?; o3=$(unset HC_TERMINAL_ID KIT_TAB; $k tab bind hello 2>&1); r3=$?
+    out=$(KIT_DRY_RUN=1 $k open claude --tab t1 2>&1); $k tab show t1 --json > "$T/$tag-bind.json" 2>/dev/null
+    check "$tag: tab bind: the role in tab.tsv and show --json; its memory the role's, the tab's added (the role's own kept)" '[ $r1 -eq 0 ] && grep -qx "role	hello" "$TB/t1/tab.tsv" && pj "$T/$tag-bind.json" "assert d[\"role\"]==\"hello\"" && echo "$out" | grep -qF "$H/.config/agentkit/roles/hello/memory" && grep -qx tab "$H/.config/agentkit/roles/hello/memory/a.md" && grep -qx role "$H/.config/agentkit/roles/hello/memory/b.md" && [ -f "$TB/t1/memory/a.md" ]'
+    check "$tag: tab bind: refused for a role kit does not have, or no tab known" '[ $r2 -ne 0 ] && echo "$o2" | grep -q "找不到角色 nope" && [ $r3 -ne 0 ] && echo "$o3" | grep -q "不知道是哪一格"'
     echo "$pass $fail" > "$T/sub"
     )
     read pass fail < "$T/sub"
