@@ -137,7 +137,7 @@ check "task meet: a bad or empty agent name, 7 agents, no --with, too long, no t
 tk meet 3 --with qa "私下開會" >/dev/null 2>&1
 check "status --json: a private one's meets: []; show: there" 'AGENTKIT_CONFIG="$TK/conf" "$KIT" status --json 2>/dev/null | mj /dev/stdin "t={x[\"id\"]: x for x in d[\"tasks\"]}; assert t[3][\"meets\"]==[] and [x[\"m\"] for x in t[1][\"meets\"]]==[1,2]" && tk show 3 --json 2>/dev/null | mj /dev/stdin "assert [x[\"topic\"] for x in d[\"meets\"]]==[\"私下開會\"]"'
 check "help: kit task meet" 'kit help 2>&1 | grep -q "^  kit task meet <編號> --with " && kit help 2>&1 | grep -q "^  kit task meet <編號> --close "'
-check "api: 1.35" '[ "$(kit api)" = 1.35 ]'
+check "api: 1.36" '[ "$(kit api)" = 1.36 ]'
 if [ -n "$PWSH" ]; then
     for c in "list" "list --all" "list --json" "list --all --find parser --json" "show 1" "show 1 --json" "show 2" "show 3 --json" "act 1 2 done --json" "act 1 7 done --json" "act 1 x --after 6 --json" "act 1 x --after 9" "meet 1 --close x --json" "meet 1 --with Bad x" "meet 1 --with a,b,c,d,e,f,g x --json" "meet 1 --with a,,b x" "meet 1 x"; do
         # shellcheck disable=SC2086
@@ -214,4 +214,60 @@ check "task stopcheck --hook: nothing left: no block, the key cleared" '[ $r5 -e
 g=$(tk new "給格子的" --json 2>/dev/null | mj /dev/stdin "print(d[\"id\"])"); HC_TERMINAL_ID=t9 tk take "$g" >/dev/null 2>&1; tk act "$g" "給這格的" --agent t9 >/dev/null 2>&1; o6=$(HC_TERMINAL_ID=t9 tk stopcheck 2>&1)
 check "task stopcheck: an action given to the tab by its id (--agent t9) is the tab's too" 'printf "%s\n" "$o6" | grep -qx "任務 #$g 還有：行動 #1 給這格的"'
 check "help: kit task stopcheck" 'kit help 2>&1 | grep -q "^  kit task stopcheck "'
+# ---------- an action given to a tab by its id: woken, patrol nudges go to that tab (kit 0.29.0, kit api 1.36) ----------
+: > "$FHC/log"; g=$(tk new "等格子的" --json 2>/dev/null | mj /dev/stdin "print(d[\"id\"])")
+tk act "$g" "先做" >/dev/null 2>&1; tk act "$g" "給 t9 的" --agent t9 --after 1 >/dev/null 2>&1; tk act "$g" "給遠端的" --agent far1/t5 --after 1 >/dev/null 2>&1
+o1=$(tk act "$g" "壞的" --agent "far1/../x" 2>&1); r1=$?
+out=$(PATH="$FHC:$PATH" tk act "$g" 1 done --json 2>/dev/null)
+check "task act --agent <tab id> or <machine>/<tab>: K done wakes that tab over hc; a bad one refused" '[ $r1 -ne 0 ] && printf "%s" "$out" | mj /dev/stdin "assert d[\"woken\"]==[{\"k\":2,\"agent\":\"t9\",\"tab\":\"t9\",\"sent\":True},{\"k\":3,\"agent\":\"far1/t5\",\"tab\":\"far1/t5\",\"sent\":True}], d" && grep -qF " t9 [#my-repo #$g] 輪到你了：給 t9 的" "$FHC/log" && grep -qF " far1/t5 [#my-repo #$g] 輪到你了：給遠端的" "$FHC/log"'
+h=$(tk new "巡邏遠端" --json 2>/dev/null | mj /dev/stdin "print(d[\"id\"])"); tk act "$h" "前一步" >/dev/null 2>&1; tk act "$h" "卡住的" --agent far1/t5 --after 1 >/dev/null 2>&1; tk act "$h" 1 done >/dev/null 2>&1
+: > "$FHC/log"; ( cd "$W" && PATH="$FHC:$PATH" AGENTKIT_CONFIG="$TK/conf" "$KIT" office patrol --nudge --idle 0 ) >/dev/null 2>&1
+check "office patrol --nudge: an action waiting to start: said to whose it is (--agent far1/t5)" 'grep -qF " far1/t5 [#my-repo #$h] 巡邏：等的行動都做完了還沒開始，現在卡在哪？" "$FHC/log" && tail -n 1 "$TD/$h.tsv" | grep -q "	reply	.*	巡邏：等的行動都做完了還沒開始，現在卡在哪？	far1/t5$"'
+if [ -n "$PWSH" ]; then
+    : > "$FHC/log"; ( cd "$W" && PATH="$FHC:$PATH" AGENTKIT_CONFIG="$TK/conf" kps office patrol --nudge --idle 0 ) >/dev/null 2>&1
+    check "kit.ps1 office patrol --nudge: the same, to far1/t5" 'grep -qF " far1/t5 [#my-repo #$h] 巡邏：等的行動都做完了還沒開始，現在卡在哪？" "$FHC/log"'
+fi
+# ---------- the cards on another machine: office.conf tasks=, machine=; kit task there over hc exec (kit 0.29.0, kit api 1.36) ----------
+FAR="$TK/far"; F2="$TK/fhc2"; mkdir -p "$FAR/tabs/t5" "$F2"; printf 'agent\tdev5\n' > "$FAR/tabs/t5/tab.tsv"; printf 'tasks=store\nmachine=far1\n' > "$FAR/office.conf"
+{   # a fake hc: exec --on store runs kit with the card machine's config, its --env only (as a real one there would)
+    printf '#!/bin/sh\nprintf "%%s\\n" "$*" >> "%s/log"\n' "$F2"
+    printf '[ "$1" = exec ] || { echo "{\\"queued\\":true}"; exit 0; }\n'
+    printf '[ "$3" = store ] || { echo "{\\"error\\":{\\"kind\\":\\"machine_unknown\\"}}" >&2; exit 4; }\n'
+    printf 'shift 3; unset HC_TERMINAL_ID KIT_TAB KIT_AGENT KIT_TAB_TASK\n'
+    printf 'while [ "$1" != -- ]; do [ "$1" = --env ] && export "$2"; shift 2; done\n'
+    printf 'shift 2; cd / && PATH="%s:$PATH" AGENTKIT_CONFIG="%s" exec "%s" "$@"\n' "$FHC" "$TK/conf" "$KIT"
+} > "$F2/hc"; chmod +x "$F2/hc"; : > "$F2/log"
+fk() { ( cd "$W" && PATH="$F2:$PATH" HC_TERMINAL_ID=t5 AGENTKIT_CONFIG="$FAR" "$@" ); }
+out=$(fk "$KIT" task new "遠端開的" --json 2>/dev/null); rc=$?
+n=$(printf "%s" "$out" | mj /dev/stdin "print(d[\"id\"])" 2>/dev/null)
+check "far task new: run on the tasks= machine with hc exec, as <machine>/<tab> and its agent; this folder's channel; nothing written here" '[ $rc -eq 0 ] && printf "%s" "$out" | mj /dev/stdin "assert d[\"title\"]==\"遠端開的\" and d[\"channel\"]==\"my-repo\" and d[\"thread\"][0][\"agent\"]==\"dev5\" and d[\"thread\"][0][\"tab\"]==\"far1/t5\", d" && grep -qx "exec --on store --timeout 60 --env KIT_TASKS_HERE=1 --env KIT_TAB=far1/t5 --env KIT_AGENT=dev5 -- kit task new --channel my-repo 遠端開的 --json" "$F2/log" && [ ! -d "$FAR/notes/tasks" ]'
+o1=$(fk "$KIT" task take "$n" 2>&1); r1=$?
+check "far task take: the card says far1/t5 (dev5) took it, this tab.tsv here says task N, no tab made on the card machine" '[ $r1 -eq 0 ] && [ "$o1" = "接下任務 #$n（這格的 task 是 $n）" ] && grep -qx "task	$n" "$FAR/tabs/t5/tab.tsv" && tk show "$n" --json 2>/dev/null | mj /dev/stdin "assert d[\"agents\"]==[\"dev5\"] and d[\"tabs\"]==[\"far1/t5\"] and d[\"state\"]==\"doing\"" && [ ! -d "$TK/conf/tabs/far1" ]'
+tk act "$n" "給 dev5" --agent dev5 >/dev/null 2>&1; tk act "$n" "給這格" --agent far1/t5 >/dev/null 2>&1; tk act "$n" "給別人" --agent qa >/dev/null 2>&1
+o2=$(fk "$KIT" task stopcheck 2>&1); o3=$(fk "$KIT" task stopcheck --json 2>/dev/null)
+h1=$(echo '{}' | fk "$KIT" task stopcheck --hook 2>/dev/null); h2=$(echo '{}' | fk "$KIT" task stopcheck --hook 2>/dev/null)
+check "far task stopcheck: the actions given to its agent or to <machine>/<tab>; --hook blocks once (the key in this tab.tsv here)" '[ "$o2" = "$(printf "任務 #%s 還有：行動 #1 給 dev5\n任務 #%s 還有：行動 #2 給這格" $n $n)" ] && printf "%s" "$o3" | mj /dev/stdin "assert d==dict(left=[dict(id=$n,kind=\"act\",k=1,text=\"給 dev5\"),dict(id=$n,kind=\"act\",k=2,text=\"給這格\")]), d" && printf "%s" "$h1" | mj /dev/stdin "assert d[\"decision\"]==\"block\" and \"行動 #2 給這格\" in d[\"reason\"]" && [ -z "$h2" ] && grep -qx "stopcheck	$n:act:1,$n:act:2" "$FAR/tabs/t5/tab.tsv"'
+out=$(fk "$KIT" task say "$n" "遠端的進度" --json 2>/dev/null); o4=$(fk "$KIT" task show 999 --json 2>/dev/null); r4=$?
+check "far task say: the reply line as far1/t5 on the card; its error (not_found) comes back, exit 1" 'printf "%s" "$out" | mj /dev/stdin "assert d[\"id\"]==$n and d[\"kind\"]==\"reply\"" && tail -n 1 "$TD/$n.tsv" | grep -q "	reply	dev5	far1/t5	遠端的進度	$" && [ $r4 -eq 1 ] && printf "%s" "$o4" | mj /dev/stdin "assert d[\"error\"][\"code\"]==\"not_found\""'
+fk "$KIT" task done "$n" "下次早點說" >/dev/null 2>&1
+check "far task done: the card is done, this tab.tsv here has no task" 'tk show "$n" --json 2>/dev/null | mj /dev/stdin "assert d[\"state\"]==\"done\"" && grep -qx "task	" "$FAR/tabs/t5/tab.tsv"'
+mkdir -p "$TK/conf/tabs/t3"; printf 'agent\tboss\n' > "$TK/conf/tabs/t3/tab.tsv"; : > "$FHC/log"
+out=$(fk "$KIT" office say "遠端想到的" --json 2>/dev/null)
+check "far office say: the card and the supervisor's tab on the tasks= machine (sent there)" 'printf "%s" "$out" | mj /dev/stdin "assert d[\"boss\"]==\"boss\" and d[\"tab\"]==\"t3\" and d[\"sent\"] is True, d" && grep -qF " t3 [#my-repo #" "$FHC/log" && [ ! -d "$FAR/notes/tasks" ]'
+printf 'tasks=nosuch\nmachine=far1\n' > "$FAR/office.conf"; a=$(ls "$TD" | wc -l)
+o1=$(fk "$KIT" task say "$n" "到不了" 2>&1); r1=$?; o2=$(fk "$KIT" task list --json 2>/dev/null); r2=$?
+printf 'tasks=store\n' > "$FAR/office.conf"; o3=$(fk "$KIT" task list 2>&1); r3=$?
+check "far task: the machine unreachable: says so, exit non-zero (--json: unreachable), nothing written; no machine=: usage" '[ $r1 -ne 0 ] && echo "$o1" | grep -q "連不到放任務卡的 nosuch" && [ $r2 -ne 0 ] && printf "%s" "$o2" | mj /dev/stdin "assert d[\"error\"][\"code\"]==\"unreachable\"" && [ "$(ls "$TD" | wc -l)" = "$a" ] && [ ! -d "$FAR/notes/tasks" ] && [ $r3 -ne 0 ] && echo "$o3" | grep -q "machine="'
+if [ -n "$PWSH" ]; then
+    printf 'tasks=store\nmachine=far1\n' > "$FAR/office.conf"; : > "$F2/log"; printf 'agent\tdev5\n' > "$FAR/tabs/t5/tab.tsv"
+    PK=("$PWSH" -NoProfile -File "$HERE/../windows/kit.ps1")
+    out=$(fk "${PK[@]}" task new "PS 遠端開的" --json 2>/dev/null); m=$(printf "%s" "$out" | mj /dev/stdin "print(d[\"id\"])" 2>/dev/null)
+    o1=$(fk "${PK[@]}" task take "$m" 2>&1); tk act "$m" "給 PS 這格" --agent far1/t5 >/dev/null 2>&1
+    o2=$(fk "${PK[@]}" task stopcheck 2>&1); fk "${PK[@]}" task say "$m" "PS 的進度" >/dev/null 2>&1
+    check "kit.ps1 far task new, take, stopcheck, say: the same hc exec, lines on the card, this tab.tsv here" 'grep -qx "exec --on store --timeout 60 --env KIT_TASKS_HERE=1 --env KIT_TAB=far1/t5 --env KIT_AGENT=dev5 -- kit task new --channel my-repo PS 遠端開的 --json" "$F2/log" && [ "$o1" = "接下任務 #$m（這格的 task 是 $m）" ] && grep -qx "task	$m" "$FAR/tabs/t5/tab.tsv" && [ "$o2" = "任務 #$m 還有：行動 #1 給 PS 這格" ] && tail -n 1 "$TD/$m.tsv" | grep -q "	reply	dev5	far1/t5	PS 的進度	$" && [ ! -d "$FAR/notes/tasks" ]'
+    out=$(fk "${PK[@]}" office say "PS 遠端想到的" --json 2>/dev/null)
+    printf 'tasks=nosuch\nmachine=far1\n' > "$FAR/office.conf"; o1=$(fk "${PK[@]}" task list --json 2>/dev/null); r1=$?
+    printf 'tasks=store\nmachine=far1\n' > "$FAR/office.conf"; o3=$(fk "${PK[@]}" task show 999 --json 2>/dev/null); r3=$?
+    check "kit.ps1 far office say; unreachable (exit non-zero, JSON unreachable); its error comes back (not_found, exit 1)" 'printf "%s" "$out" | mj /dev/stdin "assert d[\"tab\"]==\"t3\"" && [ $r1 -ne 0 ] && printf "%s" "$o1" | mj /dev/stdin "assert d[\"error\"][\"code\"]==\"unreachable\"" && [ $r3 -eq 1 ] && printf "%s" "$o3" | mj /dev/stdin "assert d[\"error\"][\"code\"]==\"not_found\""'
+fi
 finish

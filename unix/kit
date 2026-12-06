@@ -11,7 +11,7 @@ KIT_LIB=$(cd "$(dirname "$0")" && pwd)
 KIT_VERSION=$(cat "$KIT_LIB/VERSION" 2>/dev/null || cat "$KIT_LIB/../VERSION" 2>/dev/null || echo dev)
 # what programs read (kit api): MAJOR.MINOR; MAJOR +1 when something changes incompatibly, MINOR +1 when fields or
 # commands are added. kit.ps1 has the same.
-KIT_API=1.35
+KIT_API=1.36
 KIT_CONF=${AGENTKIT_CONFIG:-$HOME/.config/agentkit}
 KIT_SRC=${AGENTKIT_SOURCES:-$HOME/agentkit}
 MACHINE="$KIT_CONF/machine.yaml"
@@ -3647,11 +3647,13 @@ note_ago() { # note_ago EPOCH : 剛剛 / N 分鐘前 / N 小時前 / N 天前
     elif [ "$d" -lt 86400 ]; then echo "$((d / 3600)) 小時前"; else echo "$((d / 86400)) 天前"; fi
 }
 here_tab() { # here_tab [PID] : H_TAB H_AGENT: the tab this runs in (kit open's KIT_TAB, else Herdr's HC_TERMINAL_ID; of
-    # PID's start environment when given) and its agent (kit open --agent, kit tab bind)
+    # PID's start environment when given) and its agent (kit open --agent, kit tab bind). KIT_TAB <machine>/<tab>: a tab on
+    # another machine (kit task forwarded here, task_far), its agent KIT_AGENT
     local e t
     H_TAB=${KIT_TAB:-${HC_TERMINAL_ID:-}}; H_AGENT=
     if [ -n "${1:-}" ]; then e=$(proc_env "$1"); H_TAB=$(printf '%s\n' "$e" | sed -n 's/^KIT_TAB=//p' | head -1)
-        [ -n "$H_TAB" ] || H_TAB=$(printf '%s\n' "$e" | sed -n 's/^HC_TERMINAL_ID=//p' | head -1); fi
+        [ -n "$H_TAB" ] || H_TAB=$(printf '%s\n' "$e" | sed -n 's/^HC_TERMINAL_ID=//p' | head -1)
+    elif far_tab "$H_TAB"; then H_AGENT=${KIT_AGENT:-}; valid_name "$H_AGENT" || H_AGENT=; return 0; fi
     case $H_TAB in ""|[.-]*|*[!A-Za-z0-9._-]*) H_TAB=; return 0;; esac
     t=$(tab_dir "$H_TAB"); H_AGENT=$(tab_get "$t" agent)
     return 0
@@ -3981,7 +3983,7 @@ TASK_STATUS_MAX=30     # kit status --json: the newest not-done tasks
 # "tab US agent" of each tab that has it), wake (the channel, then "k US agent US tab US text" of each action not done that
 # waits for action ENVIRON TASK_WAKE and for nothing else not done; tab: its own when no --agent, else the one its agent
 # took it in, else empty), patrol (lines "id US why US since US text US why for people US patrolled within idle US ago US
-# extra"; extra, why meet: "M|the agents not replied"), left (kit task stopcheck: for the tab ENVIRON TASK_TAB, its agent
+# extra"; extra, why meet: "M|the agents not replied", why act: its --agent, else the tab that wrote it), left (kit task stopcheck: for the tab ENVIRON TASK_TAB, its agent
 # TASK_AGENT, the task its tab.tsv has TASK_HAVE; a task it took or has: "id US act US k US text" of each action of its
 # own (its agent's or its tab's by --agent, or recorded by the tab with no --agent) not done whose after are all done, "id US meet US m US topic"
 # of each open meeting its agent has not replied to). all: done ones too; find (ENVIRON TASK_FIND): a line's text has it; the items that still wait
@@ -4024,8 +4026,8 @@ function flush(   i, j, k, st, ti, ch, go, ve, pv, ls, last, since, hit, na, nt,
         if (a1 != "" && now - a1 >= 3600) pz("ask", a1, x1, "問的事還沒有回")
         for (j = 1; j <= nc; j++) { i = ci[j]; a2 = af(E[i]); if (dn[j] || a2 == "") continue
             nw = split(a2, W, ","); t = 0; for (x = 1; x <= nw; x++) { if (!dn[W[x] + 0]) { t = -1; break }; if (dt[W[x] + 0] > t) t = dt[W[x] + 0] }
-            if (t > 0 && now - t >= idle && (b == "" || t < b)) { b = t; bx = X[i] } }
-        if (b != "") pz("act", b, bx, "等的行動都做完了還沒開始")
+            if (t > 0 && now - t >= idle && (b == "" || t < b)) { b = t; bx = X[i]; bo = ax(E[i]) != "" ? ax(E[i]) : B[i] } }
+        if (b != "") pz("act", b, bx, "等的行動都做完了還沒開始", bo)   # extra: whose it is (its --agent, else the tab that wrote it)
         for (j = 1; j <= nm; j++) { i = mi[j]; if (!(j in me) && mw[j] != "" && now - T[i] >= idle && (mb == "" || T[i] + 0 < mb)) { mb = T[i] + 0; mx = X[i]; my = j "|" mw[j] } }
         if (mb != "") pz("meet", mb, mx, "會議等回覆", my)   # meet: the oldest open one still waiting for a reply, IDLE since it began
         return }
@@ -4114,18 +4116,52 @@ task_add() { # task_add KIND TEXT EXTRA [AGENT TAB] : one line at the end of $TF
     TT=$(date +%s)
     printf '%s\t%s\t%s\t%s\t%s\t%s\n' "$TT" "$1" "${4-$H_AGENT}" "${5-$H_TAB}" "$2" "$3" >> "$TF" || die_c no-write "寫不進 $TF"
 }
-task_agent_tab() { # task_agent_tab AGENT : the first tab (by name) bound to that agent (kit tab bind, kit open --agent)
+task_agent_tab() { # task_agent_tab AGENT : the first tab (by name) bound to that agent (kit tab bind, kit open --agent); none: AGENT
+    # itself when it is a tab (--agent t3: a tab's id here, or <machine>/<tab>)
     local d
     [ -n "$1" ] || return 1
     for d in $(ls "$KIT_CONF/tabs" 2>/dev/null | LC_ALL=C sort); do [ "$(tab_get "$(tab_dir "$d")" agent)" = "$1" ] && { printf '%s\n' "$d"; return 0; }; done
+    if far_tab "$1" || { case $1 in [.-]*|*[!A-Za-z0-9._-]*) false;; esac && [ -f "$(tab_dir "$1")/tab.tsv" ]; }; then printf '%s\n' "$1"; return 0; fi
     return 1
+}
+far_tab() { # far_tab NAME : 0 when NAME is <machine>/<tab>, a tab on another machine (hc's address of it)
+    case $1 in [!./-]*/[!./-]*) ;; *) return 1;; esac
+    case ${1%%/*} in *[!A-Za-z0-9._-]*) return 1;; esac
+    case ${1#*/} in *[!A-Za-z0-9._-]*) return 1;; esac
+    [ ${#1} -le 128 ]
+}
+task_who() { valid_name "$1" || far_tab "$1"; }   # task_who NAME : an agent's name, or a tab on another machine (--to, --agent)
+task_chan() { # task_chan : this folder's git repo's name, as a channel name (none: empty)
+    local c; c=$(git rev-parse --show-toplevel 2>/dev/null) && basename "$c" | tr 'A-Z' 'a-z' | tr -cs 'a-z0-9\n-' '-' | sed 's/^-*//; s/-*$//'
+}
+office_get() { awk -v k="$1=" '{ sub(/\r$/, "") } index($0, k) == 1 { print substr($0, length(k) + 1); exit }' "$KIT_CONF/office.conf" 2>/dev/null; }   # office_get KEY : office.conf's KEY= value
+# The cards live on one machine (the supervisor's). On another one, office.conf says where: tasks=<that machine, as hc here
+# names it> and machine=<this machine, as hc there names it>; kit task there runs it over hc exec (task_far).
+task_far() { # task_far ARGS... : kit ARGS (task ..., office say ...) on office.conf's tasks= machine, as this tab (KIT_TAB <machine=>/<tab>, KIT_AGENT, KIT_TAB_TASK
+    # its tab.tsv's task; KIT_TASKS_HERE: not forwarded again); TFO what it printed, what it said on stderr passed on. Its own
+    # error: its output, exit 1; hc could not run it there: unreachable (nothing written, here either)
+    local m me tk e r x
+    m=$(office_get tasks); me=$(office_get machine)
+    case $m in [.-]*|*[!A-Za-z0-9._-]*) die_c usage "office.conf 的 tasks= 只能是 hc 的機器名稱：$m";; esac
+    [ -n "$me" ] || die_c usage "office.conf 有 tasks=${m}，還要寫 machine=<${m} 的 hc 叫這台什麼>"
+    case $me in [.-]*|*[!A-Za-z0-9._-]*) die_c usage "office.conf 的 machine= 只能是 hc 的機器名稱：$me";; esac
+    command -v hc >/dev/null 2>&1 || die_c unreachable "任務卡在 ${m}，這台沒有 hc：沒寫到"
+    here_tab; tk=""; [ -z "$H_TAB" ] || tk=$(tab_get "$(tab_dir "$H_TAB")" task)
+    e=$(mktemp "${TMPDIR:-/tmp}/kit-far.XXXXXX") || die_c no-write "寫不進暫存檔"
+    TFO=$(hc exec --on "$m" --timeout 60 --env KIT_TASKS_HERE=1 ${H_TAB:+--env "KIT_TAB=$me/$H_TAB"} ${H_AGENT:+--env "KIT_AGENT=$H_AGENT"} \
+        ${tk:+--env "KIT_TAB_TASK=$tk"} -- kit "$@" </dev/null 2>"$e"); r=$?
+    if [ $r = 0 ] || { [ $r = 1 ] && grep -q '^kit: ' "$e"; }; then              # it ran there (kit's own error: kit: ...)
+        cat "$e" >&2; rm -f "$e"; [ $r = 0 ] && return 0
+        [ -z "$TFO" ] || if [ -n "$JSON_OUT" ]; then printf '%s\n' "$TFO" >&3; else printf '%s\n' "$TFO"; fi
+        exit 1
+    fi
+    x=$(head -c 300 "$e" | tr '\n' ' '); rm -f "$e"
+    die_c unreachable "連不到放任務卡的 ${m}（hc exec 結束碼 ${r}${x:+：$x}）：這次沒寫到，這台也沒記"
 }
 task_make() { # task_make TITLE CHANNEL : TN TF TC (the channel), a new task with its new line (CHANNEL: a valid name, else this
     # folder's git repo's, else none)
     local a; TC=$2
-    if [ -z "$TC" ]; then                                       # the git repo of this folder, as a channel name
-        TC=$(git rev-parse --show-toplevel 2>/dev/null) && TC=$(basename "$TC" | tr 'A-Z' 'a-z' | tr -cs 'a-z0-9\n-' '-' | sed 's/^-*//; s/-*$//') || TC=""
-    fi
+    [ -n "$TC" ] || TC=$(task_chan) || TC=""
     mkdir -p "$TASK_DIR" 2>/dev/null; [ -w "$TASK_DIR" ] || die_c no-write "寫不進 $TASK_DIR"
     a=$(task_ids | head -n 1); TN=$(( ${a:-0} + 1 )); a=0
     until ( set -C; : > "$TASK_DIR/$TN.tsv" ) 2>/dev/null; do           # taken at the same time: the next one
@@ -4134,8 +4170,8 @@ task_make() { # task_make TITLE CHANNEL : TN TF TC (the channel), a new task wit
     TF="$TASK_DIR/$TN.tsv"; here_tab
     task_add new "$1" "$TC"
 }
-task_take_tab() { # task_take_tab TABID N : the tab's tab.tsv says task N (N empty: none)
-    local t; t=$(tab_dir "$1")
+task_take_tab() { # task_take_tab TABID N : the tab's tab.tsv says task N (N empty: none; a tab on another machine: its kit does that)
+    local t; ! far_tab "$1" || return 0; t=$(tab_dir "$1")
     mkdir -p "$t" 2>/dev/null && { [ -f "$t/tab.tsv" ] || printf 'agent\t\nmade\t%s\n' "$(date +%s)" > "$t/tab.tsv"; } && tab_set "$t" task "$2" || warn "寫不進 $t/tab.tsv"
 }
 task_meet_send() { # task_meet_send TOPIC AGENTS : a meeting's question (AGENTS: a,b) over hc to each agent's tab (the one it
@@ -4160,8 +4196,9 @@ task_meet_send() { # task_meet_send TOPIC AGENTS : a meeting's question (AGENTS:
 }
 cmd_task() { # kit task new|list|show|say|set|take|done|act|meet|stopcheck ... (README: kit task)
     local use="用法：kit task new \"一句話\" [--channel 頻道] [--to agent] [--private] [--json] | kit task list [--all] [--find 字] [--json] | kit task show <編號> [--json] | kit task say <編號> \"話\" [--kind reply|fyi|notice] [--to agent] [--json] | kit task set <編號> state|channel|title|goal|verify <值> | kit task take <編號> [--off] | kit task done <編號> \"下次怎麼改\" | kit task act <編號> \"行動\" [--agent agent] [--after 行動編號]... [--json] | kit task act <編號> <行動編號> done [--json] | kit task meet <編號> --with agent,agent... \"題目\" [--json] | kit task meet <編號> --close \"結論\" [--json] | kit task stopcheck [--hook] [--json]"
-    local sub=${1:-} json="" hook="" all="" find="" ch="" to="" priv="" kind=reply off="" dd="" np=0 p1="" p2="" p3="" w0="" w1="" w2="" a t out w tabs="" sent="" fail="" aft="" nk k j x ag ok wi="" cl=""
+    local sub=${1:-} json="" hook="" all="" find="" ch="" to="" priv="" kind=reply off="" dd="" np=0 p1="" p2="" p3="" w0="" w1="" w2="" a t out w tabs="" sent="" fail="" aft="" nk k j x ag ok wi="" cl="" far="" args
     [ $# -eq 0 ] || shift
+    args=("$@")
     for a in "$@"; do [ "$a" = -- ] && break; [ "$a" = --json ] && { json=1; json_mode; break; }; done
     while [ $# -gt 0 ]; do
         a=$1; shift
@@ -4182,11 +4219,21 @@ cmd_task() { # kit task new|list|show|say|set|take|done|act|meet|stopcheck ... (
         w0="$w0${w0:+ }$a"; [ $np -lt 1 ] || w1="$w1${w1:+ }$a"; [ $np -lt 2 ] || w2="$w2${w2:+ }$a"
         np=$((np + 1))
     done
+    [ -n "${KIT_TASKS_HERE:-}" ] || [ -z "$(office_get tasks)" ] || far=1   # the cards are on another machine: kit task there
+    if [ -n "$far" ] && [ "$sub" != stopcheck ]; then
+        if [ "$sub" = new ] && [ -z "$ch" ] && ch=$(task_chan) && [ -n "$ch" ]; then task_far task new --channel "$ch" ${args[@]+"${args[@]}"}   # this folder's channel
+        else task_far task "$sub" ${args[@]+"${args[@]}"}; fi
+        [ -z "$TFO" ] || if [ -n "$json" ]; then printf '%s\n' "$TFO" >&3; else printf '%s\n' "$TFO"; fi
+        case $sub in take|done) [ -n "$H_TAB" ] && [ -n "$p1" ] || return 0   # this tab's tab.tsv here: its task (kit note, stopcheck)
+            k=$((10#$p1)); if [ $sub = take ] && [ -z "$off" ]; then task_take_tab "$H_TAB" "$k"
+            elif [ "$(tab_get "$(tab_dir "$H_TAB")" task)" = "$k" ]; then task_take_tab "$H_TAB" ""; fi;; esac
+        return 0
+    fi
     case $sub in
         new)
             task_text "$w0"
             [ -z "$ch" ] || valid_name "$ch" || die_c usage "頻道名稱只能有小寫英文字母、數字、-：$ch"
-            [ -z "$to" ] || valid_name "$to" || die_c usage "agent 名稱只能有小寫英文字母、數字、-：$to"
+            [ -z "$to" ] || task_who "$to" || die_c usage "agent 名稱只能有小寫英文字母、數字、-（別台的格子：機器/格子）：$to"
             task_make "$TX" "$ch"
             [ -z "$priv" ] || task_add set 1 private
             if [ -n "$to" ]; then t=$(task_agent_tab "$to") || t=""; task_add take "" "" "$to" "$t"; [ -z "$t" ] || task_take_tab "$t" "$TN"; fi
@@ -4202,7 +4249,7 @@ cmd_task() { # kit task new|list|show|say|set|take|done|act|meet|stopcheck ... (
         say)
             task_n "$p1"; task_text "$w1"
             case $kind in reply|fyi|notice) ;; *) die_c usage "--kind 只能是 reply、fyi、notice：$kind";; esac
-            [ -z "$to" ] || valid_name "$to" || die_c usage "agent 名稱只能有小寫英文字母、數字、-：$to"
+            [ -z "$to" ] || task_who "$to" || die_c usage "agent 名稱只能有小寫英文字母、數字、-（別台的格子：機器/格子）：$to"
             here_tab; task_add "$kind" "$TX" "$to"                         # kept first: a send that fails keeps it
             a="task:${TN}:${TT}:$(wc -l < "$TF" | tr -d ' ')"                 # hc's key: this line (the same words again are sent again)
             if [ "$kind" != notice ]; then
@@ -4273,7 +4320,7 @@ EOF2
                 [ -z "$json" ] || printf '{"id": %s, "k": %s, "woken": [%s]}\n' "$TN" "$k" "$a" >&3
             else
                 task_text "$w1"
-                [ -z "$to" ] || valid_name "$to" || die_c usage "agent 名稱只能有小寫英文字母、數字、-：$to"
+                [ -z "$to" ] || task_who "$to" || die_c usage "agent 名稱只能有小寫英文字母、數字、-（別台的格子：機器/格子）：$to"
                 k=""
                 for x in $aft; do                                       # earlier actions only, each once (digits: checked above)
                     [ ${#x} -le 9 ] || die_c not_found "任務 #${TN} 沒有行動 #${x}"
@@ -4316,7 +4363,10 @@ EOF2
             [ $np = 0 ] || die_c usage "$use"
             [ -z "$hook" ] || cat > /dev/null                            # (what Claude hands over: not needed)
             here_tab; out=""
-            [ -z "$H_TAB" ] || out=$(TASK_TAB=$H_TAB TASK_AGENT=$H_AGENT TASK_HAVE=$(tab_get "$(tab_dir "$H_TAB")" task) task_list left)
+            if [ -z "$H_TAB" ]; then :
+            elif [ -n "$far" ]; then task_far task stopcheck                    # its lines there, back to "id US kind US k US text"
+                out=$(printf '%s\n' "$TFO" | sed -n "s/^任務 #\([0-9]*\) 還有：行動 #\([0-9]*\) /\1${US}act${US}\2${US}/p; s/^任務 #\([0-9]*\) 會議 #\([0-9]*\) 等你回覆：/\1${US}meet${US}\2${US}/p")
+            else out=$(TASK_TAB=$H_TAB TASK_AGENT=$H_AGENT TASK_HAVE=$(if far_tab "$H_TAB"; then printf '%s' "${KIT_TAB_TASK:-}"; else tab_get "$(tab_dir "$H_TAB")" task; fi) task_list left); fi
             a=""; k=""; x=""
             while IFS=$US read -r j t ag w; do
                 [ -n "$j" ] || continue
@@ -4344,7 +4394,8 @@ EOF2
 # to it (task_agent_tab). say: a task as kit task new does (the title cut to 80 bytes), the whole sentence its first reply
 # line, then a notice and hc to that tab (nothing taken for it). patrol: TASK_AWK's patrol mode; --nudge says to the
 # takers through kit task say, a reply 巡邏：<why>，現在卡在哪？ (not again for the same why within the idle window); a
-# meeting: a notice line of that, then its question again to the agents not replied (task_meet_send).
+# meeting: a notice line of that, then its question again to the agents not replied (task_meet_send); an action: to whose it
+# is (kit task say --to its --agent, else the tab that wrote it).
 office_boss() { # OB: the supervisor's agent name; 1 when office.conf names one that is not a valid name
     OB=$(awk '{ sub(/\r$/, "") } /^boss=/ { print substr($0, 6); exit }' "$KIT_CONF/office.conf" 2>/dev/null)
     OB=${OB:-boss}; valid_name "$OB"
@@ -4357,6 +4408,12 @@ cmd_office() { # kit office say "一句話" [--channel C] [--json] | kit office 
     local sub=${1:-} json="" ch="" nudge="" idle=120 w="" a t ok=false out ti id why s x z r ag my js="" xe
     [ $# -eq 0 ] || shift
     for a in "$@"; do [ "$a" = -- ] && break; [ "$a" = --json ] && { json=1; json_mode; break; }; done
+    if [ "$sub" = say ] && [ -z "${KIT_TASKS_HERE:-}" ] && [ -n "$(office_get tasks)" ]; then   # the cards (and the supervisor) are on another machine
+        a=""; case " $* " in *" --channel "*) ;; *) a=$(task_chan) || a="";; esac
+        if [ -n "$a" ]; then task_far office say --channel "$a" "$@"; else task_far office say "$@"; fi
+        [ -z "$TFO" ] || if [ -n "$json" ]; then printf '%s\n' "$TFO" >&3; else printf '%s\n' "$TFO"; fi
+        return 0
+    fi
     while [ $# -gt 0 ]; do
         a=$1; shift
         case $sub:$a in
@@ -4407,6 +4464,7 @@ EOF2
                 if [ "$why" = meet ]; then                               # a meeting: its question again, to the ones not replied
                     ( task_n "$id"; here_tab; task_add notice "巡邏：${z}，現在卡在哪？" "${my#*|}"; task_meet_send "$x" "${my#*|}"
                       say "任務 #${TN} 會議 #${my%%|*} 再問一次：$x"; say "$ML" )
+                elif [ "$why" = act ] && [ -n "$my" ]; then ( cmd_task say "$id" --to "$my" "巡邏：${z}，現在卡在哪？" )   # an action: to whose it is
                 else ( cmd_task say "$id" "巡邏：${z}，現在卡在哪？" ); fi
             done;;
         *) die_c usage "$use";;

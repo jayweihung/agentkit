@@ -21,7 +21,7 @@ foreach ($v in @((Join-Path $KitLib 'VERSION'), (Join-Path (Split-Path -Parent $
 }
 # what programs read (kit api): MAJOR.MINOR; MAJOR +1 when something changes incompatibly, MINOR +1 when fields or
 # commands are added. unix/kit has the same.
-$script:KitApi = '1.35'
+$script:KitApi = '1.36'
 function Env-Or($name, $default) { $v = [Environment]::GetEnvironmentVariable($name); if ($v) { $v } else { $default } }
 $script:KitConf = Env-Or 'AGENTKIT_CONFIG' (Join-Path $UserHome '.config/agentkit')
 $script:KitSrc = Env-Or 'AGENTKIT_SOURCES' (Join-Path $UserHome 'agentkit')
@@ -5373,9 +5373,10 @@ function Note-Json([string]$p, [string]$sess = '', $task = $null) { # task: TASK
     '{"pid": ' + $pj + ', "session": null, "tool": null, "dir": null, "at": null, "text": null, "tab": null, "agent": null, "task": null}'
 }
 function Here-Tab([string]$p = '') { # @(tab, agent): the tab this runs in (kit open's KIT_TAB, else Herdr's HC_TERMINAL_ID; of process
-    # P's start environment when given) and its agent (kit open --agent, kit tab bind) (as unix/kit's here_tab)
+    # P's start environment when given) and its agent (kit open --agent, kit tab bind) (as unix/kit's here_tab; KIT_TAB <machine>/<tab>: KIT_AGENT)
     $tb = if ($env:KIT_TAB) { [string]$env:KIT_TAB } else { [string]$env:HC_TERMINAL_ID }
     if ($p) { $e = @(Proc-Env ([int]$p)); $tb = ''; foreach ($k in 'KIT_TAB=', 'HC_TERMINAL_ID=') { if (-not $tb) { foreach ($l in $e) { if ([string]$l -and ([string]$l).StartsWith($k)) { $tb = ([string]$l).Substring($k.Length); break } } } } }
+    elseif (Far-Tab $tb) { $ag = [string]$env:KIT_AGENT; if (-not (Valid-Name $ag)) { $ag = '' }; return , @($tb, $ag) }
     if ($tb -cnotmatch '^[A-Za-z0-9_][A-Za-z0-9._-]{0,63}\z') { return , @('', '') }
     $t = Tab-Dir $tb; $r = Tab-Get $t 'agent'
     , @($tb, $r)
@@ -5767,9 +5768,9 @@ function Task-Cards([string]$mode, $ids, [bool]$all = $false, [int]$max = 0, [st
             for ($j = 1; $j -le $ci.Count; $j++) {
                 $e = $ev[$ci[$j - 1]]; $a2 = Task-Af $e[5]; if ($dn.ContainsKey("$j") -or -not $a2) { continue }
                 $t = [long]0; foreach ($x in $a2.Split(',')) { $kk = [string][long]$x; if (-not $dn.ContainsKey($kk)) { $t = -1; break }; if ($dt[$kk] -gt $t) { $t = $dt[$kk] } }
-                if ($t -gt 0 -and $now - $t -ge $idle -and ($b -lt 0 -or $t -lt $b)) { $b = $t; $bx = [string]$e[4] }
+                if ($t -gt 0 -and $now - $t -ge $idle -and ($b -lt 0 -or $t -lt $b)) { $b = $t; $bx = [string]$e[4]; $bo = Task-Ax $e[5]; if (-not $bo) { $bo = [string]$e[3] } }
             }
-            if ($b -ge 0) { & $pz 'act' $b $bx '等的行動都做完了還沒開始' }
+            if ($b -ge 0) { & $pz 'act' $b $bx '等的行動都做完了還沒開始' $bo }   # extra: whose it is (its --agent, else the tab that wrote it)
             $b = [long]-1; $bx = ''; $by = ''                              # meet: the oldest open one still waiting for a reply, IDLE since it began
             for ($j = 1; $j -le $mi.Count; $j++) { $e = $ev[$mi[$j - 1]]; if (-not $me.ContainsKey("$j") -and $mw[$j] -and $now - [long]$e[0] -ge $idle -and ($b -lt 0 -or [long]$e[0] -lt $b)) { $b = [long]$e[0]; $bx = [string]$e[4]; $by = "$j|" + $mw[$j] } }
             if ($b -ge 0) { & $pz 'meet' $b $bx '會議等回覆' $by }
@@ -5856,19 +5857,59 @@ function Task-Here([string]$n, [string]$tab) { # @(number, file) of task N (one 
     if (-not (Test-Path -LiteralPath $f -PathType Leaf) -or (Get-Item -LiteralPath $f).Length -eq 0) { return $null }
     , @($n, $f)
 }
-function Task-AgentTab([string]$ag) { # the first tab (by name) bound to that agent (kit tab bind, kit open --agent), or ''
+function Task-AgentTab([string]$ag) { # the first tab (by name) bound to that agent (kit tab bind, kit open --agent); none: AG itself when
+    # it is a tab (a tab's id here, or <machine>/<tab>), else '' (as unix/kit's task_agent_tab)
     $d = Join-Path $KitConf 'tabs'
-    if (-not $ag -or -not (Test-Path -LiteralPath $d -PathType Container)) { return '' }
-    $n = [string[]]@(Get-ChildItem -LiteralPath $d -Directory | ForEach-Object { $_.Name }); [Array]::Sort($n, [StringComparer]::Ordinal)
-    foreach ($x in $n) { if ((Tab-Get (Tab-Dir $x) 'agent') -ceq $ag) { return $x } }
+    if (-not $ag) { return '' }
+    if (Test-Path -LiteralPath $d -PathType Container) {
+        $n = [string[]]@(Get-ChildItem -LiteralPath $d -Directory | ForEach-Object { $_.Name }); [Array]::Sort($n, [StringComparer]::Ordinal)
+        foreach ($x in $n) { if ((Tab-Get (Tab-Dir $x) 'agent') -ceq $ag) { return $x } }
+    }
+    if ((Far-Tab $ag) -or ($ag -cmatch '^[A-Za-z0-9_][A-Za-z0-9._-]*\z' -and (Test-Path -LiteralPath (Join-Path (Tab-Dir $ag) 'tab.tsv') -PathType Leaf))) { return $ag }
     ''
+}
+function Far-Tab([string]$n) { $n.Length -le 128 -and $n -cmatch '^[A-Za-z0-9_][A-Za-z0-9._-]*/[A-Za-z0-9_][A-Za-z0-9._-]*\z' }   # <machine>/<tab>: a tab on another machine (as unix/kit's far_tab)
+function Task-Who([string]$n) { (Valid-Name $n) -or (Far-Tab $n) }   # an agent's name, or a tab on another machine (--to, --agent)
+function Task-Chan { # this folder's git repo's name, as a channel name (none: '') (as unix/kit's task_chan)
+    $top = "$(@(Git-Q rev-parse --show-toplevel) -join '')".Trim()
+    if ($LASTEXITCODE -eq 0 -and $top) { ((([IO.Path]::GetFileName($top.TrimEnd('/', '\'))).ToLowerInvariant() -creplace '[^a-z0-9-]', '-') -creplace '-+', '-').Trim('-') } else { '' }
+}
+function Office-Get([string]$k) { # office.conf's KEY= value (as unix/kit's office_get)
+    $f = Join-Path $KitConf 'office.conf'
+    if (Test-Path -LiteralPath $f -PathType Leaf) { foreach ($l in [IO.File]::ReadAllText($f, $Utf8).Split("`n")) { if ($l.EndsWith("`r")) { $l = $l.Substring(0, $l.Length - 1) }; if ($l.StartsWith("$k=", [StringComparison]::Ordinal)) { return $l.Substring($k.Length + 1) } } }
+    ''
+}
+function Task-Far($a) { # @(what it printed, tab, agent): kit A (task ..., office say ...) on office.conf's tasks= machine over hc exec, as this tab (as unix/kit's task_far)
+    $m = Office-Get 'tasks'; $me = Office-Get 'machine'
+    if ($m -cnotmatch '^[A-Za-z0-9_][A-Za-z0-9._-]*\z') { Die-C usage "office.conf 的 tasks= 只能是 hc 的機器名稱：$m" }
+    if (-not $me) { Die-C usage "office.conf 有 tasks=${m}，還要寫 machine=<${m} 的 hc 叫這台什麼>" }
+    if ($me -cnotmatch '^[A-Za-z0-9_][A-Za-z0-9._-]*\z') { Die-C usage "office.conf 的 machine= 只能是 hc 的機器名稱：$me" }
+    $hc = @(Get-Command hc -CommandType Application -ErrorAction SilentlyContinue)
+    if ($hc.Count -eq 0) { Die-C unreachable "任務卡在 ${m}，這台沒有 hc：沒寫到" }
+    $ht = Here-Tab; $tk = if ($ht[0]) { Tab-Get (Tab-Dir $ht[0]) 'task' } else { '' }
+    $v = New-List; foreach ($x in @('exec', '--on', $m, '--timeout', '60', '--env', 'KIT_TASKS_HERE=1')) { $v.Add($x) }
+    if ($ht[0]) { $v.Add('--env'); $v.Add("KIT_TAB=$me/$($ht[0])") }
+    if ($ht[1]) { $v.Add('--env'); $v.Add("KIT_AGENT=$($ht[1])") }
+    if ($tk) { $v.Add('--env'); $v.Add("KIT_TAB_TASK=$tk") }
+    $v.Add('--'); $v.Add('kit'); foreach ($x in @($a)) { $v.Add([string]$x) }
+    $psi = New-Object Diagnostics.ProcessStartInfo; $psi.FileName = $hc[0].Source; $psi.Arguments = (@($v.ToArray() | ForEach-Object { Ctx-Arg $_ }) -join ' ')
+    $psi.UseShellExecute = $false; $psi.CreateNoWindow = $true; $psi.RedirectStandardInput = $true; $psi.RedirectStandardOutput = $true; $psi.RedirectStandardError = $true
+    $psi.StandardOutputEncoding = $Utf8; $psi.StandardErrorEncoding = $Utf8
+    $o = ''; $e = ''; $r = -1
+    try { $p = [Diagnostics.Process]::Start($psi); $p.StandardInput.Close(); $er = $p.StandardError.ReadToEndAsync(); $o = $p.StandardOutput.ReadToEnd(); $p.WaitForExit(); $e = $er.Result; $r = $p.ExitCode } catch { $e = "$_" }
+    $o = $o.TrimEnd("`r", "`n")
+    if ($r -eq 0 -or ($r -eq 1 -and $e -cmatch '(?m)^kit: ')) {        # it ran there (kit's own error: kit: ...)
+        if ($e) { [Console]::Error.Write($e) }
+        if ($r -eq 0) { return , @($o, $ht[0], $ht[1]) }
+        if ($o) { [Console]::Out.WriteLine($o) }
+        exit 1
+    }
+    $x = ($e -replace "`r?`n", ' '); if ($x.Length -gt 300) { $x = $x.Substring(0, 300) }
+    Die-C unreachable ("連不到放任務卡的 ${m}（hc exec 結束碼 ${r}" + $(if ($x) { "：$x" }) + '）：這次沒寫到，這台也沒記')
 }
 function Task-Make([string]$tx, [string]$ch) { # @(number, file, channel): a new task with its new line (CHANNEL: a valid name, else this folder's
     # git repo's, else none) (as unix/kit's task_make)
-    if (-not $ch) {                                                   # the git repo of this folder, as a channel name
-        $top = "$(@(Git-Q rev-parse --show-toplevel) -join '')".Trim()
-        if ($LASTEXITCODE -eq 0 -and $top) { $ch = ((([IO.Path]::GetFileName($top.TrimEnd('/', '\'))).ToLowerInvariant() -creplace '[^a-z0-9-]', '-') -creplace '-+', '-').Trim('-') }
-    }
+    if (-not $ch) { $ch = Task-Chan }                                 # the git repo of this folder, as a channel name
     try { Ensure-Dir $TaskDir } catch { }
     if (-not (Test-Path -LiteralPath $TaskDir -PathType Container)) { Die-C no-write "寫不進 $TaskDir" }
     $ids = @(Task-Ids); $n = if ($ids.Count -gt 0) { [long]$ids[0] + 1 } else { 1 }; $f = ''
@@ -5899,6 +5940,11 @@ function Cmd-Office($rest) { # kit office say "一句話" [--channel C] [--json]
     $rest = @($rest | Where-Object { $null -ne $_ }); $sub = if ($rest.Count -gt 0) { [string]$rest[0] } else { '' }
     $rest = @(if ($rest.Count -gt 1) { $rest[1..($rest.Count - 1)] })
     $json = $false; foreach ($a in $rest) { if ([string]$a -ceq '--') { break }; if ([string]$a -ceq '--json') { $json = $true; $script:JsonOut = $true; break } }
+    if ($sub -ceq 'say' -and -not $env:KIT_TASKS_HERE -and (Office-Get 'tasks')) {   # the cards (and the supervisor) are on another machine
+        $fa = @('office', 'say') + @(if ($rest -cnotcontains '--channel' -and ($c = Task-Chan)) { '--channel', $c }) + $rest
+        $r = Task-Far $fa; if ($r[0]) { [Console]::Out.WriteLine($r[0]) }
+        return
+    }
     $ch = ''; $nudge = $false; $idle = [long]120; $w = New-List
     for ($i = 0; $i -lt $rest.Count; $i++) {
         $a = [string]$rest[$i]; $sa = "${sub}:$a"
@@ -5947,14 +5993,16 @@ function Cmd-Office($rest) { # kit office say "一句話" [--channel C] [--json]
                         $tn = Task-N $c[0]; $ht = Here-Tab; $ag = $c[7].Substring($c[7].IndexOf('|') + 1)
                         Task-Add $tn[1] 'notice' "巡邏：$($c[4])，現在卡在哪？" $ag $ht[1] $ht[0]; $ms = Task-MeetSend $tn[0] $tn[1] $c[3] $ag $ht
                         Say "任務 #$($tn[0]) 會議 #$($c[7].Split('|')[0]) 再問一次：$($c[3])"; foreach ($l in $ms[1]) { Say $l }
-                    } else { Cmd-Task @('say', $c[0], "巡邏：$($c[4])，現在卡在哪？") }   # the takers, through kit task say
+                    } elseif ($c[1] -ceq 'act' -and $c[7]) { Cmd-Task @('say', $c[0], '--to', $c[7], "巡邏：$($c[4])，現在卡在哪？") }   # an action: to whose it is
+                    else { Cmd-Task @('say', $c[0], "巡邏：$($c[4])，現在卡在哪？") }   # the takers, through kit task say
                 }
             }
         }
         default { Die-C usage $use }
     }
 }
-function Task-TakeTab([string]$id, [string]$n) { # the tab's tab.tsv says task N (N empty: none)
+function Task-TakeTab([string]$id, [string]$n) { # the tab's tab.tsv says task N (N empty: none; a tab on another machine: its kit does that)
+    if (Far-Tab $id) { return }
     $t = Tab-Dir $id
     try { Ensure-Dir $t; if (-not (Test-Path -LiteralPath (Join-Path $t 'tab.tsv') -PathType Leaf)) { Tab-Write $t @("agent`t", "made`t$([DateTimeOffset]::UtcNow.ToUnixTimeSeconds())") }; Tab-Set $t 'task' $n }
     catch { Warn "寫不進 $t/tab.tsv" }
@@ -6014,11 +6062,21 @@ function Cmd-Task($rest) { # kit task new|list|show|say|set|take|done|act|meet|s
     }
     $p = $pos.ToArray(); $np = $p.Count
     $w1 = if ($np -gt 1) { $p[1..($np - 1)] -join ' ' } else { '' }; $w2 = if ($np -gt 2) { $p[2..($np - 1)] -join ' ' } else { '' }
+    $far = -not $env:KIT_TASKS_HERE -and (Office-Get 'tasks')         # the cards are on another machine: kit task there
+    if ($far -and $sub -cne 'stopcheck') {
+        $fa = @('task') + @(if ($sub -ceq 'new' -and -not $ch -and ($c = Task-Chan)) { 'new', '--channel', $c } else { $sub }) + $rest   # new: this folder's channel
+        $r = Task-Far $fa; if ($r[0]) { [Console]::Out.WriteLine($r[0]) }
+        if ($sub -cin 'take', 'done' -and $r[1] -and $np -gt 0) {      # this tab's tab.tsv here: its task (kit note, stopcheck)
+            $k = [string][long]$p[0]
+            if ($sub -ceq 'take' -and -not $off) { Task-TakeTab $r[1] $k } elseif ((Tab-Get (Tab-Dir $r[1]) 'task') -ceq $k) { Task-TakeTab $r[1] '' }
+        }
+        return
+    }
     switch -CaseSensitive ($sub) {
         'new' {
             $tx = Task-Text ($p -join ' ') $use
             if ($ch -and -not (Valid-Name $ch)) { Die-C usage "頻道名稱只能有小寫英文字母、數字、-：$ch" }
-            if ($to -and -not (Valid-Name $to)) { Die-C usage "agent 名稱只能有小寫英文字母、數字、-：$to" }
+            if ($to -and -not (Task-Who $to)) { Die-C usage "agent 名稱只能有小寫英文字母、數字、-（別台的格子：機器/格子）：$to" }
             $tm = Task-Make $tx $ch; $n = $tm[0]; $f = $tm[1]; $ht = Here-Tab
             if ($priv) { Task-Add $f 'set' '1' 'private' $ht[1] $ht[0] }
             if ($to) { $t = Task-AgentTab $to; Task-Add $f 'take' '' '' $to $t; if ($t) { Task-TakeTab $t "$n" } }
@@ -6036,7 +6094,7 @@ function Cmd-Task($rest) { # kit task new|list|show|say|set|take|done|act|meet|s
         'say' {
             $tn = Task-N $(if ($np -gt 0) { $p[0] } else { '' }); $tx = Task-Text $w1 $use
             if ($kind -cnotin 'reply', 'fyi', 'notice') { Die-C usage "--kind 只能是 reply、fyi、notice：$kind" }
-            if ($to -and -not (Valid-Name $to)) { Die-C usage "agent 名稱只能有小寫英文字母、數字、-：$to" }
+            if ($to -and -not (Task-Who $to)) { Die-C usage "agent 名稱只能有小寫英文字母、數字、-（別台的格子：機器/格子）：$to" }
             $ht = Here-Tab; Task-Add $tn[1] $kind $tx $to $ht[1] $ht[0]   # kept first: a send that fails keeps it
             $key = "task:$($tn[0]):$($script:TaskAt):$(@([IO.File]::ReadAllLines($tn[1], $Utf8)).Count)"   # hc's key: this line (the same words again are sent again)
             $sent = New-List; $fail = $false
@@ -6111,7 +6169,7 @@ function Cmd-Task($rest) { # kit task new|list|show|say|set|take|done|act|meet|s
                 if ($json) { Out-Json ('{"id": ' + $tn[0] + ', "k": ' + $k + ', "woken": [' + ($woke.ToArray() -join ', ') + ']}') }
             } else {
                 $tx = Task-Text $w1 $use
-                if ($to -and -not (Valid-Name $to)) { Die-C usage "agent 名稱只能有小寫英文字母、數字、-：$to" }
+                if ($to -and -not (Task-Who $to)) { Die-C usage "agent 名稱只能有小寫英文字母、數字、-（別台的格子：機器/格子）：$to" }
                 $af = New-List
                 foreach ($x in $aft) {                                    # earlier actions only, each once (digits: checked above)
                     if ($x.Length -gt 9) { Die-C not_found "任務 #$($tn[0]) 沒有行動 #$x" }
@@ -6156,7 +6214,12 @@ function Cmd-Task($rest) { # kit task new|list|show|say|set|take|done|act|meet|s
             if ($np -ne 0) { Die-C usage $use }
             if ($hook) { [void](Read-Stdin) }   # (what Claude hands over: not needed)
             $ht = Here-Tab; $out = @()
-            if ($ht[0]) { $out = @(Task-Cards 'left' @(Task-Ids) $false 0 '' '' 7200 @($ht[0], $ht[1], (Tab-Get (Tab-Dir $ht[0]) 'task'))) }
+            if (-not $ht[0]) { }
+            elseif ($far) {                                              # its lines there, back to "id US kind US k US text"
+                $out = @(foreach ($l in ([string](Task-Far @('task', 'stopcheck'))[0]).Split("`n")) { $l = $l.TrimEnd("`r")
+                    if ($l -cmatch '^任務 #([0-9]+) 還有：行動 #([0-9]+) (.*)\z') { $Matches[1] + $US + 'act' + $US + $Matches[2] + $US + $Matches[3] }
+                    elseif ($l -cmatch '^任務 #([0-9]+) 會議 #([0-9]+) 等你回覆：(.*)\z') { $Matches[1] + $US + 'meet' + $US + $Matches[2] + $US + $Matches[3] } })
+            } else { $out = @(Task-Cards 'left' @(Task-Ids) $false 0 '' '' 7200 @($ht[0], $ht[1], $(if (Far-Tab $ht[0]) { [string]$env:KIT_TAB_TASK } else { Tab-Get (Tab-Dir $ht[0]) 'task' }))) }
             $js = New-List; $ks = New-List; $ls = New-List
             foreach ($x in $out) {
                 $c = ([string]$x).Split([char]31)
