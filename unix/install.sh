@@ -1,9 +1,17 @@
 #!/bin/sh
 # Install kit for the current user only (no root needed).
 #   sh unix/install.sh            run from inside the git clone
+#   sh unix/install.sh --rev <commit>   that commit's files instead (kit self-update: what upstream has, not this clone's HEAD)
 # Files go to ~/.local/share/agentkit, the command to ~/.local/bin/kit.
 set -eu
-QUIET=; [ "${1:-}" = --quiet ] && QUIET=1
+QUIET=; REV=
+while [ $# -gt 0 ]; do
+    case $1 in
+        --quiet) QUIET=1; shift;;
+        --rev) [ $# -ge 2 ] || { echo "install: --rev 後面要接 commit" >&2; exit 1; }; REV=$2; shift 2;;
+        *) shift;;
+    esac
+done
 say() { [ -n "$QUIET" ] || printf '%s\n' "$*"; }
 
 REPO=$(cd "$(dirname "$0")/.." && pwd)
@@ -22,7 +30,11 @@ fi
 mkdir -p "$DEST" "$BIN"
 # a clone with uncommitted edits (an agent is working in it, and kit self-update runs here too): install what is committed
 SRC=$REPO
-if [ -n "$(git -C "$REPO" status --porcelain --untracked-files=no 2>/dev/null | head -n 1)" ]; then
+if [ -n "$REV" ]; then                     # that commit's files; the clone's folder and branch stay as they are
+    REV=$(git -C "$REPO" rev-parse -q --verify "$REV^{commit}") || { echo "install: $REPO 裡找不到 commit $REV" >&2; exit 1; }
+    SRC=$(mktemp -d); trap 'rm -rf "$SRC"' EXIT
+    git -C "$REPO" archive "$REV" unix VERSION templates tools | tar -x -C "$SRC"
+elif [ -n "$(git -C "$REPO" status --porcelain --untracked-files=no 2>/dev/null | head -n 1)" ]; then
     SRC=$(mktemp -d); trap 'rm -rf "$SRC"' EXIT
     git -C "$REPO" archive HEAD unix VERSION templates tools | tar -x -C "$SRC"
     say "install: $REPO 有還沒 commit 的改動，裝的是 commit 過的 $(git -C "$REPO" rev-parse --short=12 HEAD)"
@@ -34,6 +46,8 @@ for f in "$SRC"/templates/*; do cp "$f" "$DEST/templates/"; done
 rm -rf "$DEST/tools"; mkdir -p "$DEST/tools"; cp "$SRC"/tools/*.yaml "$DEST/tools/"   # how kit installs node, python, git
 rm -rf "$DEST/herdr"     # panel files kit 0.2 kept in its own folder (nothing outside it is touched); can go after 0.4.0
 printf '%s\n' "$REPO" > "$DEST/.repo"      # where kit self-update pulls from
+REV=${REV:-$(git -C "$REPO" rev-parse -q --verify HEAD 2>/dev/null || true)}
+if [ -n "$REV" ]; then printf '%s\n' "$REV" > "$DEST/.rev"; else rm -f "$DEST/.rev"; fi   # the commit installed (kit self-update)
 chmod 755 "$DEST/kit"
 ln -sf "$DEST/kit" "$BIN/kit"
 

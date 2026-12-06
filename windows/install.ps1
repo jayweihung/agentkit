@@ -1,9 +1,10 @@
 ﻿# Install kit for the current user only (no admin needed).
 #   powershell -NoProfile -ExecutionPolicy Bypass -File windows\install.ps1
+#   ... install.ps1 -Rev <commit>   that commit's files instead (kit self-update: what upstream has, not this clone's HEAD)
 # Files go to %LOCALAPPDATA%\Programs\agentkit; that folder is added to the
 # user's PATH so "kit" works in cmd and PowerShell (new windows).
 # This file must stay UTF-8 with BOM (Windows PowerShell 5.1 reads it as ANSI otherwise).
-param([switch]$Quiet)
+param([switch]$Quiet, [string]$Rev)
 $ErrorActionPreference = 'Stop'
 function Say([string]$m) { if (-not $Quiet) { [Console]::Out.WriteLine($m) } }
 try { [Console]::OutputEncoding = [Text.Encoding]::UTF8 } catch { }
@@ -22,15 +23,20 @@ if (-not (Get-Command git -ErrorAction SilentlyContinue)) {
 New-Item -ItemType Directory -Force -Path $lib | Out-Null
 # a clone with uncommitted edits (an agent is working in it, and kit self-update runs here too): install what is committed
 $src = $repo
-if (git -C $repo status --porcelain --untracked-files=no 2>$null | Select-Object -First 1) {
+if ($Rev) {                                # that commit's files; the clone's folder and branch stay as they are
+    $c = "$(git -C $repo rev-parse -q --verify "$Rev^{commit}" 2>$null)".Trim()
+    if ($LASTEXITCODE -ne 0 -or -not $c) { [Console]::Error.WriteLine("install: $repo 裡找不到 commit $Rev"); exit 1 }
+    $Rev = $c
+}
+if ($Rev -or (git -C $repo status --porcelain --untracked-files=no 2>$null | Select-Object -First 1)) {
     $src = Join-Path ([IO.Path]::GetTempPath()) ('kit-install-' + [guid]::NewGuid().ToString('N'))
     New-Item -ItemType Directory -Force -Path $src | Out-Null
     $tar = Join-Path $src 'head.tar'
-    git -C $repo archive -o $tar HEAD windows VERSION templates tools
+    git -C $repo archive -o $tar $(if ($Rev) { $Rev } else { 'HEAD' }) windows VERSION templates tools
     if ($LASTEXITCODE -ne 0) { [Console]::Error.WriteLine('install: git archive 失敗'); exit 1 }
     tar -x -f $tar -C $src
     if ($LASTEXITCODE -ne 0) { [Console]::Error.WriteLine('install: tar 解不開'); exit 1 }
-    Say ("install: $repo 有還沒 commit 的改動，裝的是 commit 過的 " + (git -C $repo rev-parse --short=12 HEAD))
+    if (-not $Rev) { Say ("install: $repo 有還沒 commit 的改動，裝的是 commit 過的 " + (git -C $repo rev-parse --short=12 HEAD)) }
 }
 Copy-Item -LiteralPath (Join-Path $src 'windows\kit.ps1') -Destination (Join-Path $lib 'kit.ps1') -Force
 Copy-Item -LiteralPath (Join-Path $src 'VERSION') -Destination (Join-Path $lib 'VERSION') -Force
@@ -43,6 +49,9 @@ $old = Join-Path $lib 'herdr'   # panel files kit 0.2 kept in its own folder (no
 if (Test-Path -LiteralPath $old) { Remove-Item -LiteralPath $old -Recurse -Force }
 Copy-Item -LiteralPath (Join-Path $src 'windows\kit.cmd') -Destination (Join-Path $dest 'kit.cmd') -Force
 [IO.File]::WriteAllText((Join-Path $lib '.repo'), $repo, (New-Object Text.UTF8Encoding $false))   # where kit self-update pulls from
+if (-not $Rev) { $Rev = "$(git -C $repo rev-parse -q --verify HEAD 2>$null)".Trim() }
+$rf = Join-Path $lib '.rev'                # the commit installed (kit self-update)
+if ($Rev) { [IO.File]::WriteAllText($rf, "$Rev`n", (New-Object Text.UTF8Encoding $false)) } elseif (Test-Path -LiteralPath $rf) { Remove-Item -LiteralPath $rf -Force }
 
 if ($onWindows) {
     # the raw value, so entries like %USERPROFILE%\bin stay as they are; written back as REG_EXPAND_SZ

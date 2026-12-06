@@ -185,6 +185,16 @@ Check 'event, --wait: bad keys, kinds, results, words, --eta: refused (usage), n
 $env:HC_TERMINAL_ID = 't6'; Kit task act $e '定時' --wait time:23:59; Remove-Item env:HC_TERMINAL_ID
 $c = @((ReadT "$TD/$e.tsv").TrimEnd("`n").Split("`n"))[-1].Split("`t"); $k = [long]$c[4].Substring(5); $now = [DateTimeOffset]::UtcNow.ToUnixTimeSeconds()
 Check 'task act --wait time:HH:MM: the next one in unix seconds, its eta the time itself' { $c[1] -ceq 'wait' -and $k -gt $now -and $k -le $now + 86400 -and $c[5] -ceq "6|$k" }
+# kit event, none waiting (kit 0.31.1): posted on the card it is about, else --channel's channel, else only kept
+KitJ task new '事件沒人等' --json; $g = (J).id; $n0 = @((ReadT "$TD/$e.tsv").TrimEnd("`n").Split("`n")).Count
+KitJ event ci 34f3ac7 fail --note '又紅了' --json; $j1 = J
+KitJ event pr 77 ok --task $g --json; $j2 = J; Kit event pr 78 merged --note "合併了 Task: $g"; $o3 = $out
+$TR = Join-Path $T 'trailer'; & git init -q $TR 2>$null; & git -C $TR -c user.name=t -c user.email=t@t commit -q --allow-empty -m "fix`n`nTask: $g" 2>$null
+Push-Location $TR; KitJ event review (& git rev-parse HEAD) ok --json; $j4 = J; Pop-Location
+KitJ event pr 79 closed --channel web --json; $j5 = J; $c5 = @(Get-ChildItem -LiteralPath $TD -File | Where-Object { $_.Name -cmatch '^[0-9]+\.tsv\z' } | ForEach-Object { [long]$_.BaseName } | Sort-Object)[-1]
+KitJ event pr 80 ok --json; $j7 = J
+$el = @((ReadT "$TD/$e.tsv").TrimEnd("`n").Split("`n")); $gl = ReadT "$TD/$g.tsv"; $cl = ReadT "$TD/$c5.tsv"
+Check 'event none waiting: posted on the card it is about (a card that once waited, --task, Task: N in the note, the commit''s trailer), else --channel, else null' { @($j1.matched).Count -eq 0 -and $j1.posted -ceq "card:$e" -and $el.Count -eq $n0 + 1 -and $el[-1].Split("`t")[4] -ceq '事件：ci 34f3ac7 紅（又紅了）— 沒有行動在等' -and $j2.posted -ceq "card:$g" -and $o3 -ceq "記下事件：pr 78 merged`n  沒有行動在等：記在任務 #$g" -and $j4.posted -ceq "card:$g" -and ([regex]::Matches($gl, "`tnotice`t")).Count -eq 3 -and $gl.Contains("`tnotice`t`t`t事件：pr 77 綠 — 沒有行動在等`t`n") -and $j5.posted -ceq 'channel:web' -and $cl.Contains("`treply`t`t`t事件：pr 79 closed — 沒有行動在等`t`n") -and $null -eq $j7.posted }
 Kit help
 Check 'help: kit event, task act --wait' { $out -match '(?m)^  kit event ci\|pr\|review\|ask ' -and $out -match '(?m)^  kit task act <編號> <行動編號> --wait ' }
 Pop-Location

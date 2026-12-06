@@ -21,17 +21,22 @@ rm -rf "$HOME/.config/herdr-app"
 check "installed kit works" '"$HOME/.local/bin/kit" init "$TEAM" >/dev/null 2>&1 && grep -q agentkit:begin "$HOME/.claude/CLAUDE.md"'
 check "installed kit has the ci template" '"$HOME/.local/bin/kit" ci-template | cmp -s - "$R/templates/gitea-kit-check.yaml"'
 ( cd "$R" && echo 0.1.1 > VERSION && git -c user.name=t -c user.email=t@t commit -qam v2 )
+v1=$(git -C "$U" rev-parse HEAD); UP=$(git -C "$U" rev-parse --abbrev-ref '@{u}')
 out=$("$HOME/.local/bin/kit" self-update 2>&1)
 check "self-update pulls new version" '"$HOME/.local/bin/kit" --version | grep -q "kit 0.1.1"'
 check "self-update shows the commit" 'echo "$out" | grep -qF "已更新到 0.1.1（$(git -C "$R" rev-parse --short=12 HEAD)）"'
+check "self-update installs upstream's commit (kit 0.31.1); the clone's branch and folder untouched" '[ "$(git -C "$U" rev-parse HEAD)" = "$v1" ] && [ -z "$(git -C "$U" status --porcelain)" ] && [ "$(cat "$HOME/.local/share/agentkit/.rev")" = "$(git -C "$R" rev-parse HEAD)" ] && echo "$out" | grep -qxF "     裝的是 $UP 那一版；本機 clone 比它多 0 個 commit 沒裝"'
 echo '# half-done edit' >> "$U/unix/kit"; echo 9.9.9 > "$U/VERSION"
 out=$("$HOME/.local/bin/kit" self-update 2>&1)
 check "self-update in a clone with uncommitted edits installs what is committed" '"$HOME/.local/bin/kit" --version | grep -q "kit 0.1.1" && ! grep -q "half-done edit" "$HOME/.local/share/agentkit/kit" && grep -q "half-done edit" "$U/unix/kit"'
-( cd "$U" && git checkout -q -- unix/kit VERSION )
+( cd "$U" && git checkout -q -- unix/kit VERSION && echo 9.9.9 > VERSION && git -c user.name=t -c user.email=t@t commit -qam "not pushed yet" )
 out=$("$HOME/.local/bin/kit" self-update 2>&1)
-check "self-update with nothing new says so" 'echo "$out" | grep -q "已經是最新"'
+check "self-update with nothing new says so; a commit only in the clone (not pushed, CI has not passed it) is not installed, only counted" 'echo "$out" | grep -q "已經是最新" && "$HOME/.local/bin/kit" --version | grep -q "kit 0.1.1" && echo "$out" | grep -qxF "     裝的是 $UP 那一版；本機 clone 比它多 1 個 commit 沒裝"'
 out=$("$HOME/.local/bin/kit" status --json 2>/dev/null)
-check "status --json: self is the clone kit was installed from (name from its origin) and its commit" 'echo "$out" | grep -qxF "  \"self\": {\"name\": \"clone\", \"commit\": \"$(git -C "$U" rev-parse HEAD)\", \"approved\": null},"'
+check "status --json: self is the clone kit was installed from (name from its origin) and the commit installed" 'echo "$out" | grep -qxF "  \"self\": {\"name\": \"clone\", \"commit\": \"$(git -C "$R" rev-parse HEAD)\", \"approved\": null},"'
+sh "$U/unix/install.sh" --quiet --rev nosuch >/dev/null 2>&1; r1=$?; v=$("$HOME/.local/bin/kit" --version)
+git -C "$U" branch -q --unset-upstream; out=$("$HOME/.local/bin/kit" self-update 2>&1)
+check "install.sh --rev not a commit: refused, kit as it was; self-update without an upstream: the clone's HEAD, said so" '[ $r1 -ne 0 ] && [ "$v" = "kit 0.1.1" ] && echo "$out" | grep -qF "現在的分支沒有 upstream，裝的是本機的 HEAD" && "$HOME/.local/bin/kit" --version | grep -q "kit 9.9.9" && [ "$(cat "$HOME/.local/share/agentkit/.rev")" = "$(git -C "$U" rev-parse HEAD)" ]'
 "$HOME/.local/bin/kit" uninstall --self >/dev/null 2>&1
 # a new Mac: zsh, no startup files at all
 H2="$T/home2"; mkdir -p "$H2"

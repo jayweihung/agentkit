@@ -35,6 +35,19 @@ if ($LASTEXITCODE -eq 0) {
     Remove-Item env:AGENTKIT_HOME
     Check 'install.ps1 in a clone with uncommitted edits installs what is committed' { -not ((ReadT (Join-Path $T 'inst2/lib/kit.ps1')) -like '*half-done edit*') -and ((ReadT (Join-Path $D 'windows/kit.ps1')) -like '*half-done edit*') }
 } else { Write-Host 'skip: the repo is not a git clone here' }
+# kit self-update (kit 0.31.1): what the clone's upstream has, not its HEAD (commits CI has not passed); the clone untouched
+$R = Join-Path $T 'up'; $U = Join-Path $T 'dev'; [void](New-Item -ItemType Directory -Force -Path $R)
+foreach ($d in 'windows', 'templates', 'tools', 'VERSION') { Copy-Item -Recurse -LiteralPath (Join-Path $Repo $d) -Destination $R }
+function G { & git -c user.name=t -c user.email=t@t @args 2>$null }
+G -C $R init -q; G -C $R add -A; G -C $R commit -qm v1; G clone -q $R $U
+$env:AGENTKIT_HOME = Join-Path $T 'inst3'
+& $Exe -NoProfile -ExecutionPolicy Bypass -File (Join-Path $U 'windows/install.ps1') -Quiet
+W (Join-Path $R 'VERSION') "0.1.1`n"; G -C $R commit -qam v2
+W (Join-Path $U 'VERSION') "9.9.9`n"; G -C $U commit -qam 'not pushed yet'
+$v1 = "$(G -C $U rev-parse HEAD)"; $up = "$(G -C $U rev-parse --abbrev-ref '@{u}')"
+$o = (& $Exe -NoProfile -ExecutionPolicy Bypass -File (Join-Path $T 'inst3/lib/kit.ps1') self-update 2>&1 | ForEach-Object { "$_" }) -join "`n"
+Remove-Item env:AGENTKIT_HOME
+Check 'self-update installs upstream''s commit, counts the clone''s own, leaves the clone alone' { (ReadT (Join-Path $T 'inst3/lib/VERSION')).Trim() -ceq '0.1.1' -and $o.Contains("已更新到 0.1.1（$(G -C $R rev-parse --short=12 HEAD)）") -and $o.Contains("     裝的是 $up 那一版；本機 clone 比它多 1 個 commit 沒裝") -and "$(G -C $U rev-parse HEAD)" -ceq $v1 -and (ReadT (Join-Path $T 'inst3/lib/.rev')).Trim() -ceq "$(G -C $R rev-parse HEAD)" }
 if ($pathKey) { $now = [string]$pathKey.GetValue('Path', '', [Microsoft.Win32.RegistryValueOptions]::DoNotExpandEnvironmentNames)
     Check 'install.ps1 adds its folder to the user PATH' { $now -like "*$(Join-Path $T 'inst')*" } }
 

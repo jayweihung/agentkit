@@ -4,6 +4,13 @@
 更新：`kit self-update`，再 `kit sync`；終端機程式整個關掉重開。
 **每台跑 agent 的電腦或主機都要更新**（例如連到的 Linux），不然那台的 agent 用不到新功能。
 
+## 0.31.1（2026-12-07）
+
+更新後要做：每台 `kit self-update`。畫面程式要讀 `posted` 先確認 `kit api` 至少 1.39。
+
+- 改：`kit self-update` 沒有核准紀錄時（例如開發用的電腦），裝的是 clone 的 upstream（例如 `github/master`）那個 commit，不是 clone 的 HEAD：還沒推上去、還沒過 CI 的 commit 不會被裝上來，clone 的分支和檔案也不動。印出裝了哪個 commit、本機 clone 多幾個 commit 沒裝。`install.sh --rev <commit>`、`install.ps1 -Rev <commit>` 裝指定的 commit。`kit status --json` 的 `self.commit` 是裝的那個 commit。
+- 改：`kit event` 沒有行動在等時，不只記檔：記一行在相關的任務卡上（`--task`、說明裡的 `Task: N`、commit 的 `Task: N` trailer、曾經等過它的卡），找不到而有 `--channel` 就在那個頻道跟主管說一句。`--json` 多了 `posted`。
+
 ## 0.28.1（2026-12-06）
 
 更新後要做：每台 `kit self-update`。畫面程式要用 `sign-message` 先確認 `kit api` 至少 1.35。

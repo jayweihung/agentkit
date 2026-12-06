@@ -11,7 +11,7 @@ KIT_LIB=$(cd "$(dirname "$0")" && pwd)
 KIT_VERSION=$(cat "$KIT_LIB/VERSION" 2>/dev/null || cat "$KIT_LIB/../VERSION" 2>/dev/null || echo dev)
 # what programs read (kit api): MAJOR.MINOR; MAJOR +1 when something changes incompatibly, MINOR +1 when fields or
 # commands are added. kit.ps1 has the same.
-KIT_API=1.38
+KIT_API=1.39
 KIT_CONF=${AGENTKIT_CONFIG:-$HOME/.config/agentkit}
 KIT_SRC=${AGENTKIT_SOURCES:-$HOME/agentkit}
 MACHINE="$KIT_CONF/machine.yaml"
@@ -4477,32 +4477,52 @@ EOF2
 # A line in $TASK_DIR/events.tsv, then each open action whose wait has that kind and key (a sha: either one a prefix of the
 # other) gets a met line (text the note, extra "k|result"), a notice on the card and is woken as an act done wakes the ones
 # after it (task_wake1). The action stays open: its agent decides. On a machine with tasks= in office.conf: on that one.
+# None met: a notice on the card it is about (event_card), else a sentence in --channel's channel (kit office say), else
+# only the line in events.tsv.
 event_word() { case $1 in ok) echo 綠;; fail) echo 紅;; *) echo "$1";; esac; }   # event_word RESULT : for people
 event_kinds() { [ -f "$TASK_DIR/events.tsv" ] && cut -f2 "$TASK_DIR/events.tsv" | LC_ALL=C sort -u | tr '\n' ','; }   # the kinds ever sent, a,b,
-cmd_event() { # kit event ci|pr|review|ask <key> <result> [--note "…"] [--json] (README: kit event)
-    local use="用法：kit event ci|pr|review|ask <鍵> <結果> [--note \"說明\"] [--json]"
-    local json="" a np=0 kd="" ky="" rs="" note="" out js="" id j ag t x ch dk w n
+event_card() { # event_card KIND KEY TASK NOTE : the card an event no action waited for is about: TASK, else the "Task: N" in
+    # NOTE, else the newest card that ever waited for KIND:KEY (a sha: either one a prefix of the other); none: 1
+    local c
+    for c in "$3" "$(printf '%s\n' "$4" | sed -n 's/.*[Tt]ask: *\([0-9][0-9]*\).*/\1/p' | head -n 1)"; do
+        case $c in ""|*[!0-9]*) continue;; esac; [ ${#c} -le 9 ] || continue
+        c=$((10#$c)); [ -s "$TASK_DIR/$c.tsv" ] && { printf '%s\n' "$c"; return 0; }
+    done
+    for c in $(task_ids); do
+        awk -F'\t' -v k="$1" -v y="$2" '$2 == "wait" && index($5, k ":") == 1 { x = substr($5, length(k) + 2)
+            if (k ~ /^(ci|review)$/ ? index(x, y) == 1 || index(y, x) == 1 : x == y) { f = 1; exit } } END { exit !f }' "$TASK_DIR/$c.tsv" && { printf '%s\n' "$c"; return 0; }
+    done
+    return 1
+}
+cmd_event() { # kit event ci|pr|review|ask <key> <result> [--note "…"] [--task N] [--channel C] [--json] (README: kit event)
+    local use="用法：kit event ci|pr|review|ask <鍵> <結果> [--note \"說明\"] [--task 編號] [--channel 頻道] [--json]"
+    local json="" a np=0 kd="" ky="" rs="" note="" tk="" ec="" tt="" nx="" po=null out js="" id j ag t x ch dk w n
     for a in "$@"; do [ "$a" = --json ] && { json=1; json_mode; break; }; done
-    if [ -z "${KIT_TASKS_HERE:-}" ] && [ -n "$(office_get tasks)" ]; then   # the cards are on another machine: kit event there
-        task_far event "$@"
-        [ -z "$TFO" ] || if [ -n "$json" ]; then printf '%s\n' "$TFO" >&3; else printf '%s\n' "$TFO"; fi
-        return 0
-    fi
-    while [ $# -gt 0 ]; do
-        a=$1; shift
+    for a in "$@"; do                                              # (checked here: "$@" kept for the cards' machine)
+        case $nx in note) note=$a; nx=; continue;; task) tk=$a; nx=; continue;; channel) ec=$a; nx=; continue;; esac
         case $a in
             --json) ;;
-            --note) [ $# -ge 1 ] || die_c usage "$use"; note=$1; shift;;
+            --note) nx=note;; --task) nx=task;; --channel) nx=channel;;
             -*) die_c usage "$use";;
             *) case $np in 0) kd=$a;; 1) ky=$a;; 2) rs=$a;; *) die_c usage "$use";; esac; np=$((np + 1));;
         esac
     done
-    [ $np = 3 ] || die_c usage "$use"
+    [ -z "$nx" ] && [ $np = 3 ] || die_c usage "$use"
     case $kd in ci|pr|review|ask) ;; *) die_c usage "事件的種類只能是 ci、pr、review、ask：$kd";; esac
     wait_key "$kd" "$ky"
     case $rs in [a-z]*) case $rs in *[!a-z0-9_-]*) rs=;; esac;; *) rs=;; esac
     [ -n "$rs" ] && [ ${#rs} -le 20 ] || die_c usage "結果只能有小寫英文字母、數字、_、-，最多 20 個字（例如 ok、fail、merged、answered）"
     [ -z "$note" ] || { task_text "$note"; note=$TX; }
+    case $tk in "") ;; *[!0-9]*) die_c usage "任務編號只能是數字：$tk";; *) [ ${#tk} -le 9 ] || die_c usage "任務編號太長：$tk";; esac
+    [ -z "$ec" ] || valid_name "$ec" || die_c usage "頻道名稱只能有小寫英文字母、數字、-：$ec"
+    case $kd:$tk in ci:|review:)                                   # the commit's Task: N, when this folder's repo has it (here: the repo is here)
+        tt=$(git log -1 --format='%(trailers:key=Task,valueonly)' "$WKEY" -- 2>/dev/null | awk '{ gsub(/[ \r]/, "") } /^[0-9]+$/ && length($0) <= 9 { print; exit }');; esac
+    if [ -z "${KIT_TASKS_HERE:-}" ] && [ -n "$(office_get tasks)" ]; then   # the cards are on another machine: kit event there
+        task_far event "$@" ${tt:+--task "$tt"}
+        [ -z "$TFO" ] || if [ -n "$json" ]; then printf '%s\n' "$TFO" >&3; else printf '%s\n' "$TFO"; fi
+        return 0
+    fi
+    tk=${tk:-$tt}
     here_tab
     mkdir -p "$TASK_DIR" 2>/dev/null; [ -w "$TASK_DIR" ] || die_c no-write "寫不進 $TASK_DIR"
     printf '%s\t%s\t%s\t%s\t%s\t%s\t%s\n' "$(date +%s)" "$kd" "$WKEY" "$rs" "$note" "$H_AGENT" "$H_TAB" >> "$TASK_DIR/events.tsv" || die_c no-write "寫不進 $TASK_DIR/events.tsv"
@@ -4521,7 +4541,19 @@ cmd_event() { # kit event ci|pr|review|ask <key> <result> [--note "…"] [--json
     done <<EOF2
 $out
 EOF2
-    [ -z "$json" ] || printf '{"kind": %s, "key": %s, "result": %s, "matched": [%s]}\n' "$(json_s "$kd")" "$(json_s "$WKEY")" "$(json_s "$rs")" "$js" >&3
+    if [ -z "$js" ]; then                                          # none waited: said where it belongs, not only kept
+        x="事件：$kd $dk $w"; if [ -n "$note" ]; then x="${x}（${note}）"; else x="$x "; fi; x="${x}— 沒有行動在等"
+        [ -z "$tk" ] || [ -s "$TASK_DIR/$((10#$tk)).tsv" ] || warn "沒有任務 #$((10#$tk))，改找別的"
+        if id=$(event_card "$kd" "$WKEY" "$tk" "$note"); then
+            TN=$id; TF="$TASK_DIR/$id.tsv"; task_add notice "$x" ""; po="\"card:$id\""
+            [ -n "$json" ] || say "  沒有行動在等：記在任務 #${id}"
+        elif [ -n "$ec" ]; then
+            [ "$(printf '%s' "$x" | wc -c | tr -d ' ')" -le $PEND_MAX ] || x="事件：$kd $dk $w — 沒有行動在等"
+            QUIET=1 cmd_office say --channel "$ec" -- "$x"; po="\"channel:$ec\""
+            [ -n "$json" ] || say "  沒有行動在等：在頻道 #${ec} 跟主管說了"
+        else [ -n "$json" ] || say "  沒有行動在等，也找不到相關的任務：只記下來"; fi
+    fi
+    [ -z "$json" ] || printf '{"kind": %s, "key": %s, "result": %s, "matched": [%s], "posted": %s}\n' "$(json_s "$kd")" "$(json_s "$WKEY")" "$(json_s "$rs")" "$js" "$po" >&3
 }
 
 # ---------- kit office: one sentence for the supervisor (主管), and a patrol of the tasks that look stuck ----------
@@ -6673,11 +6705,12 @@ EOF
     fi
 }
 
-cmd_self_update() { # pull the clone kit was installed from, then reinstall
+cmd_self_update() { # reinstall kit: the approved commit (approvals), else what the clone's upstream has (published, not the clone's HEAD)
     local repo; repo=$(cat "$KIT_LIB/.repo" 2>/dev/null) || die "不知道 kit 是從哪個 clone 裝的；請到 clone 裡 git pull 後重跑 unix/install.sh"
     [ -d "$repo/.git" ] || die "找不到 clone：$repo"
     local url; url=$(git -C "$repo" remote get-url origin 2>/dev/null) && check_host "$url"
-    local before; before=$(git -C "$repo" rev-parse --short=12 HEAD 2>/dev/null)
+    local before rev="" up="" ahead=0 now
+    before=$(cat "$KIT_LIB/.rev" 2>/dev/null) || before=$(git -C "$repo" rev-parse HEAD 2>/dev/null)
     if [ -n "$M_APPROVALS" ]; then
         [ -n "$url" ] || die "$repo 沒有 origin"
         local sha; read_approvals   # here, not in the $( ) below: APPROVALS_STALE must reach this shell
@@ -6686,13 +6719,20 @@ cmd_self_update() { # pull the clone kit was installed from, then reinstall
         [ -z "$APPROVALS_STALE" ] || die "沒辦法更新核准紀錄，不知道有沒有新核准的版本；kit 維持 $(cat "$KIT_LIB/VERSION" 2>/dev/null)"
         git_safe -C "$repo" fetch -q --no-recurse-submodules origin || die "沒辦法 fetch $repo"
         git -C "$repo" -c advice.detachedHead=false checkout -q -f --detach "$sha" || die "找不到核准的版本 $sha"
+    elif up=$(git -C "$repo" rev-parse -q --abbrev-ref --symbolic-full-name '@{u}' 2>/dev/null) && [ -n "$up" ]; then
+        # a dev clone runs ahead of upstream with commits CI has not passed yet: install upstream's commit, the clone untouched
+        git_safe -C "$repo" fetch -q --no-recurse-submodules || die "沒辦法 fetch ${repo}（沒網路？）"
+        rev=$(git -C "$repo" rev-parse '@{u}') || die "找不到 $up"
+        ahead=$(git -C "$repo" rev-list --count '@{u}..HEAD' 2>/dev/null) || ahead=0
     else
-        git_safe -C "$repo" pull --ff-only -q || die "沒辦法更新 ${repo}（沒網路，或 clone 裡有自己的改動？）"
+        say "kit：$repo 現在的分支沒有 upstream，裝的是本機的 HEAD（可能有還沒過 CI 的 commit）"
     fi
-    sh "$repo/unix/install.sh" --quiet || die "重新安裝失敗"
-    local now; now=$(git -C "$repo" rev-parse --short=12 HEAD 2>/dev/null)
-    if [ -n "$before" ] && [ "$before" = "$now" ]; then say "kit：已經是最新（$(cat "$KIT_LIB/VERSION" 2>/dev/null)，${now}）"
-    else say "kit：已更新到 $(cat "$KIT_LIB/VERSION" 2>/dev/null)（${now}）"; fi
+    sh "$repo/unix/install.sh" --quiet ${rev:+--rev "$rev"} || die "重新安裝失敗"
+    now=$(cat "$KIT_LIB/.rev" 2>/dev/null)
+    [ -z "$rev" ] || [ "$now" = "$rev" ] || die "$repo 的 unix/install.sh 太舊，不認得 --rev（裝的不是 ${up}）；請到 clone 裡 git pull 後重跑 unix/install.sh"
+    if [ -n "$before" ] && [ "$before" = "$now" ]; then say "kit：已經是最新（$(cat "$KIT_LIB/VERSION" 2>/dev/null)，${now:0:12}）"
+    else say "kit：已更新到 $(cat "$KIT_LIB/VERSION" 2>/dev/null)（${now:0:12}）"; fi
+    [ -z "$rev" ] || say "     裝的是 $up 那一版；本機 clone 比它多 $ahead 個 commit 沒裝"
 }
 
 # ---------- authoring: new / diff / update (local folders only, never the network) ----------
@@ -8071,11 +8111,11 @@ cmd_status() {
         approvals="{\"serial\": $(json_uint "$(awk '{ sub(/\r$/, "") } $1 == "serial:" { print $2; exit }' "$f" 2>/dev/null)"), \"used\": $(json_uint "$(state_get approvals serial)"), \"valid\": $valid}"
     fi
     local pend="" one
-    repo=$(cat "$KIT_LIB/.repo" 2>/dev/null)                  # kit's own clone (the one kit self-update pulls)
+    repo=$(cat "$KIT_LIB/.repo" 2>/dev/null)                  # kit's own clone (the one kit self-update pulls); its commit: the one installed (.rev)
     if [ -n "$repo" ]; then
         name=$(basename "$repo")
         [ -e "$repo/.git" ] && url=$(git -C "$repo" remote get-url origin 2>/dev/null) && [ -n "$url" ] && name=$(src_name "$url")
-        self="{\"name\": $(json_s "$name"), \"commit\": $(json_or_null "$(head_sha "$repo")"), \"approved\": $(json_or_null "$(printf '%s\n' "$appr" | awk -v n="$name" '$1 == n { print $2; exit }')")}"
+        self="{\"name\": $(json_s "$name"), \"commit\": $(json_or_null "$(cat "$KIT_LIB/.rev" 2>/dev/null || head_sha "$repo")"), \"approved\": $(json_or_null "$(printf '%s\n' "$appr" | awk -v n="$name" '$1 == n { print $2; exit }')")}"
         [ $valid = true ] && one=$(sign_pending "$name" "$repo" "$(printf '%s\n' "$appr" | awk -v n="$name" '$1 == n { print $2; exit }')") && [ -n "$one" ] && pend="$pend$one$LF"
     fi
     if [ $valid = true ]; then                               # what waits for the signer (a valid list only: else nothing is known)
@@ -8492,8 +8532,8 @@ kit - 管理 AI 寫程式工具的 rule、skill、MCP 和 agent
   kit task meet <編號> --close "結論" [--json]
                                     最近一個開著的會議做結論
   kit task stopcheck [--json]       這一格接的任務上還有什麼要做（輪到它的行動、等它回的會議；在等事件還沒到的不算）
-  kit event ci|pr|review|ask <鍵> <結果> [--note "說明"] [--json]
-                                    事件進來（CI、PR、審查、回答）：記下，等它的行動標成到了、叫醒那一格
+  kit event ci|pr|review|ask <鍵> <結果> [--note "說明"] [--task 編號] [--channel 頻道] [--json]
+                                    事件進來（CI、PR、審查、回答）：記下，等它的行動標成到了、叫醒那一格；沒人等：記在相關的任務或頻道
   kit office say "一句話" [--channel 頻道] [--json]
                                     丟一句話給主管：開一張任務卡，送給主管的格子（office.conf 的 boss=，預設 boss）
   kit office patrol [--nudge] [--idle 分鐘] [--json]

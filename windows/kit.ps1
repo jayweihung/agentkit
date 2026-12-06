@@ -21,7 +21,7 @@ foreach ($v in @((Join-Path $KitLib 'VERSION'), (Join-Path (Split-Path -Parent $
 }
 # what programs read (kit api): MAJOR.MINOR; MAJOR +1 when something changes incompatibly, MINOR +1 when fields or
 # commands are added. unix/kit has the same.
-$script:KitApi = '1.38'
+$script:KitApi = '1.39'
 function Env-Or($name, $default) { $v = [Environment]::GetEnvironmentVariable($name); if ($v) { $v } else { $default } }
 $script:KitConf = Env-Or 'AGENTKIT_CONFIG' (Join-Path $UserHome '.config/agentkit')
 $script:KitSrc = Env-Or 'AGENTKIT_SOURCES' (Join-Path $UserHome 'agentkit')
@@ -6216,20 +6216,36 @@ function Event-Kinds { # the kinds ever sent, a,b, (as unix/kit's event_kinds)
     if (Test-Path -LiteralPath $f -PathType Leaf) { foreach ($l in [IO.File]::ReadAllLines($f, $Utf8)) { $c = $l.Split("`t"); if ($c.Count -ge 2 -and $c[1] -and -not $k.Contains($c[1])) { $k.Add($c[1]) } } }
     @($k.ToArray() | ForEach-Object { "$_," }) -join ''
 }
-function Cmd-Event($rest) { # kit event ci|pr|review|ask <key> <result> [--note "…"] [--json] (as unix/kit's cmd_event)
-    $use = '用法：kit event ci|pr|review|ask <鍵> <結果> [--note "說明"] [--json]'
+function Event-Card([string]$kd, [string]$ky, [string]$tk, [string]$note) { # the card an event no action waited for is about (as unix/kit's event_card); none: ''
+    $m = [regex]::Match($note, '(?s).*[Tt]ask: *([0-9]+)'); $fromNote = if ($m.Success) { $m.Groups[1].Value } else { '' }
+    foreach ($c in @($tk, $fromNote)) {
+        if ($c -cnotmatch '^[0-9]{1,9}\z') { continue }
+        $c = [string][long]$c; $f = Join-Path $TaskDir "$c.tsv"
+        if ((Test-Path -LiteralPath $f -PathType Leaf) -and (Get-Item -LiteralPath $f).Length -gt 0) { return $c }
+    }
+    foreach ($c in @(Task-Ids)) {
+        foreach ($l in [IO.File]::ReadAllLines((Join-Path $TaskDir "$c.tsv"), $Utf8)) {
+            $e = $l.Split("`t"); if ($e.Count -lt 5 -or $e[1] -cne 'wait' -or -not $e[4].StartsWith("${kd}:", [StringComparison]::Ordinal)) { continue }
+            $x = $e[4].Substring($kd.Length + 1)
+            if ($(if ($kd -cin 'ci', 'review') { $x.StartsWith($ky, [StringComparison]::Ordinal) -or $ky.StartsWith($x, [StringComparison]::Ordinal) } else { $x -ceq $ky })) { return [string]$c }
+        }
+    }
+    ''
+}
+function Cmd-Event($rest) { # kit event ci|pr|review|ask <key> <result> [--note "…"] [--task N] [--channel C] [--json] (as unix/kit's cmd_event)
+    $use = '用法：kit event ci|pr|review|ask <鍵> <結果> [--note "說明"] [--task 編號] [--channel 頻道] [--json]'
     $rest = @($rest | Where-Object { $null -ne $_ })
     $json = $false; foreach ($a in $rest) { if ([string]$a -ceq '--json') { $json = $true; $script:JsonOut = $true; break } }
-    if (-not $env:KIT_TASKS_HERE -and (Office-Get 'tasks')) {          # the cards are on another machine: kit event there
-        $r = Task-Far (@('event') + $rest); if ($r[0]) { [Console]::Out.WriteLine($r[0]) }
-        return
-    }
-    $pos = New-List; $note = ''
+    $pos = New-List; $note = ''; $tk = ''; $ec = ''                    # (checked here: $rest kept for the cards' machine)
     for ($i = 0; $i -lt $rest.Count; $i++) {
         $a = [string]$rest[$i]
         if ($a -ceq '--json') { continue }
-        if ($a -ceq '--note') { if ($i + 1 -ge $rest.Count) { Die-C usage $use }; $note = [string]$rest[++$i]; continue }
+        if ($a -cin '--note', '--task', '--channel') {
+            if ($i + 1 -ge $rest.Count) { Die-C usage $use }; $v = [string]$rest[++$i]
+            switch -CaseSensitive ($a) { '--note' { $note = $v } '--task' { $tk = $v } default { $ec = $v } }; continue
+        }
         if ($a.StartsWith('-')) { Die-C usage $use }
+        if ($pos.Count -ge 3) { Die-C usage $use }
         $pos.Add($a)
     }
     if ($pos.Count -ne 3) { Die-C usage $use }
@@ -6237,6 +6253,17 @@ function Cmd-Event($rest) { # kit event ci|pr|review|ask <key> <result> [--note 
     $ky = Wait-Key $kd ([string]$pos[1]); $rs = [string]$pos[2]
     if ($rs -cnotmatch '^[a-z][a-z0-9_-]{0,19}\z') { Die-C usage '結果只能有小寫英文字母、數字、_、-，最多 20 個字（例如 ok、fail、merged、answered）' }
     if ($note) { $note = Task-Text $note $use }
+    if ($tk) { if ($tk -cnotmatch '^[0-9]+\z') { Die-C usage "任務編號只能是數字：$tk" }; if ($tk.Length -gt 9) { Die-C usage "任務編號太長：$tk" } }
+    if ($ec -and -not (Valid-Name $ec)) { Die-C usage "頻道名稱只能有小寫英文字母、數字、-：$ec" }
+    $tt = ''
+    if (-not $tk -and $kd -cin 'ci', 'review' -and (Has-Command 'git')) {   # the commit's Task: N, when this folder's repo has it (here: the repo is here)
+        $tt = [string](@(Git-Q log -1 '--format=%(trailers:key=Task,valueonly)' $ky -- | ForEach-Object { $_ -replace '[ \r]', '' } | Where-Object { $_ -cmatch '^[0-9]{1,9}\z' }) | Select-Object -First 1)
+    }
+    if (-not $env:KIT_TASKS_HERE -and (Office-Get 'tasks')) {          # the cards are on another machine: kit event there
+        $r = Task-Far (@('event') + $rest + $(if ($tt) { @('--task', $tt) })); if ($r[0]) { [Console]::Out.WriteLine($r[0]) }
+        return
+    }
+    if (-not $tk) { $tk = $tt }
     $ht = Here-Tab
     try { Ensure-Dir $TaskDir } catch { }
     $lf = Join-Path $TaskDir 'events.tsv'
@@ -6256,7 +6283,23 @@ function Cmd-Event($rest) { # kit event ci|pr|review|ask <key> <result> [--note 
         $js.Add('{"id": ' + $n + ', "k": ' + $j + ', "agent": ' + (Json-OrNull $ag) + ', "tab": ' + (Json-OrNull $wk[0]) + ', "sent": ' + $(if ($wk[1]) { 'true' } else { 'false' }) + '}')
         if (-not $json) { Say ("  任務 #$n 行動 #${j}（" + $(if ($ag) { $ag } elseif ($wk[0]) { $wk[0] } else { '你' }) + "）：$xt" + $(if ($wk[1]) { "（送給 $($wk[0])）" } else { '（沒送到）' })) }
     }
-    if ($json) { Out-Json ('{"kind": ' + (Json-S $kd) + ', "key": ' + (Json-S $ky) + ', "result": ' + (Json-S $rs) + ', "matched": [' + ($js.ToArray() -join ', ') + ']}') }
+    $po = 'null'
+    if ($js.Count -eq 0) {                                             # none waited: said where it belongs, not only kept
+        $x = "事件：$kd $dk $w" + $(if ($note) { "（$note）" } else { ' ' }) + '— 沒有行動在等'
+        if ($tk -and -not (Test-Path -LiteralPath (Join-Path $TaskDir "$([long]$tk).tsv") -PathType Leaf)) { Warn "沒有任務 #$([long]$tk)，改找別的" }
+        $id = Event-Card $kd $ky $tk $note
+        if ($id) {
+            Task-Add (Join-Path $TaskDir "$id.tsv") 'notice' $x '' $ht[1] $ht[0]; $po = """card:$id"""
+            if (-not $json) { Say "  沒有行動在等：記在任務 #$id" }
+        } elseif ($ec) {
+            if ($Utf8.GetByteCount($x) -gt $PendMax) { $x = "事件：$kd $dk $w — 沒有行動在等" }
+            $q = $script:Quiet; $script:Quiet = $true
+            try { Cmd-Office @('say', '--channel', $ec, '--', $x) } finally { $script:Quiet = $q }
+            $po = """channel:$ec"""
+            if (-not $json) { Say "  沒有行動在等：在頻道 #$ec 跟主管說了" }
+        } elseif (-not $json) { Say '  沒有行動在等，也找不到相關的任務：只記下來' }
+    }
+    if ($json) { Out-Json ('{"kind": ' + (Json-S $kd) + ', "key": ' + (Json-S $ky) + ', "result": ' + (Json-S $rs) + ', "matched": [' + ($js.ToArray() -join ', ') + '], "posted": ' + $po + '}') }
 }
 function Cmd-Task($rest) { # kit task new|list|show|say|set|take|done|act|meet|stopcheck ... (as unix/kit's cmd_task)
     $use = '用法：kit task new "一句話" [--channel 頻道] [--to agent] [--private] [--json] | kit task list [--all] [--find 字] [--json] | kit task show <編號> [--json] | kit task say <編號> "話" [--kind reply|fyi|notice] [--to agent] [--json] | kit task set <編號> state|channel|title|goal|verify <值> | kit task take <編號> [--off] | kit task done <編號> "下次怎麼改" | kit task act <編號> "行動" [--agent agent] [--after 行動編號]... [--wait 種類:鍵 [--eta 分鐘]] [--json] | kit task act <編號> <行動編號> --wait 種類:鍵 [--eta 分鐘] [--json] | kit task act <編號> <行動編號> done [--json] | kit task meet <編號> --with agent,agent... "題目" [--json] | kit task meet <編號> --close "結論" [--json] | kit task stopcheck [--hook] [--json]'
@@ -8326,14 +8369,16 @@ function Cmd-Uninstall($rest) {
         Say 'kit：kit 本身也移除了'
     }
 }
-function Cmd-SelfUpdate { # pull the clone kit was installed from, then reinstall
+function Cmd-SelfUpdate { # reinstall kit: the approved commit (approvals), else what the clone's upstream has (as unix/kit's cmd_self_update)
     $rp = Join-Path $KitLib '.repo'
     if (-not (Test-Path -LiteralPath $rp)) { Die '不知道 kit 是從哪個 clone 裝的；請到 clone 裡 git pull 後重跑 windows\install.ps1' }
     $repo = (Read-Text $rp).Trim()
     if (-not (Test-Path -LiteralPath (Join-Path $repo '.git'))) { Die "找不到 clone：$repo" }
     $url = (Git-Safe -C $repo remote get-url origin | Select-Object -First 1)
     if ($LASTEXITCODE -eq 0 -and $url) { Check-Host $url } else { $url = '' }
-    $before = "$(Git-Q -C $repo rev-parse --short=12 HEAD)".Trim()
+    $rf = Join-Path $KitLib '.rev'
+    $before = if (Test-Path -LiteralPath $rf -PathType Leaf) { (Read-Text $rf).Trim() } else { "$(Git-Q -C $repo rev-parse HEAD)".Trim() }
+    $rev = ''; $up = ''; $ahead = '0'
     if (M-Approvals) {
         if (-not $url) { Die "$repo 沒有 origin" }
         $sha = Approved-Sha (Src-Name $url); if (-not $sha) { Die "kit 本身（$(Src-Name $url)）沒有有效的核准，不更新" }
@@ -8342,14 +8387,23 @@ function Cmd-SelfUpdate { # pull the clone kit was installed from, then reinstal
         [void](Git-Safe -C $repo fetch -q --no-recurse-submodules origin); if ($LASTEXITCODE -ne 0) { Die "沒辦法 fetch $repo" }
         [void](Git-Q -C $repo -c advice.detachedHead=false checkout -q -f --detach $sha); if ($LASTEXITCODE -ne 0) { Die "找不到核准的版本 $sha" }
     } else {
-        [void](Git-Safe -C $repo pull --ff-only -q)
-        if ($LASTEXITCODE -ne 0) { Die "沒辦法更新 ${repo}（沒網路，或 clone 裡有自己的改動？）" }
+        $up = "$(Git-Q -C $repo rev-parse -q --abbrev-ref --symbolic-full-name '@{u}')".Trim(); if ($LASTEXITCODE -ne 0) { $up = '' }
+        if ($up) {
+            # a dev clone runs ahead of upstream with commits CI has not passed yet: install upstream's commit, the clone untouched
+            [void](Git-Safe -C $repo fetch -q --no-recurse-submodules); if ($LASTEXITCODE -ne 0) { Die "沒辦法 fetch ${repo}（沒網路？）" }
+            $rev = "$(Git-Q -C $repo rev-parse '@{u}')".Trim(); if ($LASTEXITCODE -ne 0 -or -not $rev) { Die "找不到 $up" }
+            $ahead = "$(Git-Q -C $repo rev-list --count '@{u}..HEAD')".Trim(); if ($LASTEXITCODE -ne 0 -or -not $ahead) { $ahead = '0' }
+        } else { Say "kit：$repo 現在的分支沒有 upstream，裝的是本機的 HEAD（可能有還沒過 CI 的 commit）" }
     }
     $exe = (Get-Process -Id $PID).Path
-    & $exe -NoProfile -ExecutionPolicy Bypass -File (Join-Path $repo 'windows/install.ps1') -Quiet
+    $ia = @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', (Join-Path $repo 'windows/install.ps1'), '-Quiet'); if ($rev) { $ia += @('-Rev', $rev) }
+    & $exe @ia
     if ($LASTEXITCODE -ne 0) { Die '重新安裝失敗' }
-    $ver = (Read-Text (Join-Path $KitLib 'VERSION')).Trim(); $now = "$(Git-Q -C $repo rev-parse --short=12 HEAD)".Trim()
-    if ($before -and $before -eq $now) { Say "kit：已經是最新（$ver，$now）" } else { Say "kit：已更新到 $ver（$now）" }
+    $ver = (Read-Text (Join-Path $KitLib 'VERSION')).Trim(); $now = if (Test-Path -LiteralPath $rf -PathType Leaf) { (Read-Text $rf).Trim() } else { '' }
+    if ($rev -and $now -cne $rev) { Die "$repo 的 windows\install.ps1 太舊，不認得 -Rev（裝的不是 ${up}）；請到 clone 裡 git pull 後重跑 windows\install.ps1" }
+    $n12 = if ($now.Length -gt 12) { $now.Substring(0, 12) } else { $now }
+    if ($before -and $before -ceq $now) { Say "kit：已經是最新（$ver，$n12）" } else { Say "kit：已更新到 $ver（$n12）" }
+    if ($rev) { Say "     裝的是 $up 那一版；本機 clone 比它多 $ahead 個 commit 沒裝" }
 }
 # ---------- authoring: new / diff / update (local folders only, never the network) ----------
 $script:Kinds = @('rule', 'skill', 'mcp', 'agent')
@@ -10011,7 +10065,7 @@ function Cmd-Status($rest) {
         }
         $approvals = "{`"serial`": $(Json-Uint $serial), `"used`": $(Json-Uint (State-Get 'approvals' 'serial')), `"valid`": $(if ($valid) { 'true' } else { 'false' })}"
     }
-    $rp = Join-Path $KitLib '.repo'                          # kit's own clone (the one kit self-update pulls)
+    $rp = Join-Path $KitLib '.repo'                          # kit's own clone (the one kit self-update pulls); its commit: the one installed (.rev)
     $repo = if (Test-Path -LiteralPath $rp -PathType Leaf) { (Read-Text $rp).Trim() } else { '' }
     if ($repo) {
         $name = [IO.Path]::GetFileName($repo.TrimEnd('/', '\'))
@@ -10019,7 +10073,7 @@ function Cmd-Status($rest) {
             $url = "$(@(Git-Q -C $repo remote get-url origin) -join '')".Trim()
             if ($LASTEXITCODE -eq 0 -and $url) { $name = Src-Name $url }
         }
-        $self = "{`"name`": $(Json-S $name), `"commit`": $(Json-OrNull (Head-Sha $repo)), `"approved`": $(Json-OrNull (Appr-Sha $appr $name))}"
+        $self = "{`"name`": $(Json-S $name), `"commit`": $(Json-OrNull $(if (Test-Path -LiteralPath (Join-Path $KitLib '.rev') -PathType Leaf) { (Read-Text (Join-Path $KitLib '.rev')).Trim() } else { Head-Sha $repo })), `"approved`": $(Json-OrNull (Appr-Sha $appr $name))}"
         if ($valid) { $one = Sign-Pending $name $repo (Appr-Sha $appr $name); if ($one) { $pl.Add($one) } }
     }
     if ($valid) {                                            # what waits for the signer (a valid list only: else nothing is known)
@@ -10114,8 +10168,8 @@ kit - 管理 AI 寫程式工具的 rule、skill、MCP 和 agent
   kit task meet <編號> --close "結論" [--json]
                                     最近一個開著的會議做結論
   kit task stopcheck [--json]       這一格接的任務上還有什麼要做（輪到它的行動、等它回的會議；在等事件還沒到的不算）
-  kit event ci|pr|review|ask <鍵> <結果> [--note "說明"] [--json]
-                                    事件進來（CI、PR、審查、回答）：記下，等它的行動標成到了、叫醒那一格
+  kit event ci|pr|review|ask <鍵> <結果> [--note "說明"] [--task 編號] [--channel 頻道] [--json]
+                                    事件進來（CI、PR、審查、回答）：記下，等它的行動標成到了、叫醒那一格；沒人等：記在相關的任務或頻道
   kit office say "一句話" [--channel 頻道] [--json]
                                     丟一句話給主管：開一張任務卡，送給主管的格子（office.conf 的 boss=，預設 boss）
   kit office patrol [--nudge] [--idle 分鐘] [--json]
