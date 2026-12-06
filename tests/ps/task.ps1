@@ -1,6 +1,6 @@
 ﻿. (Join-Path $PSScriptRoot "../lib.ps1")
 try {
-# ---------- kit task: a task card the agents (and you) work on together (kit 0.23.0, kit api 1.28) ----------
+# ---------- kit task: a task card the agents (and you) work on together (kit 0.23.0, kit api 1.28; 0.24.0, 1.29) ----------
 # tests/sh/task.sh has the rest, with both kits (the same output)
 Remove-Item env:HC_TERMINAL_ID, env:KIT_TAB -ErrorAction SilentlyContinue
 $TK = Join-Path $T 'task'; $Wd = Join-Path $TK 'My.Repo'; $TD = Join-Path $TK 'conf/notes/tasks'
@@ -15,7 +15,7 @@ function J { $j = $null; try { $j = $script:out | ConvertFrom-Json } catch { }; 
 function Keys($o) { @($o.PSObject.Properties | ForEach-Object { $_.Name }) -join ',' }
 function Log { $f = Join-Path $FH 'log'; if (Test-Path -LiteralPath $f) { @((ReadT $f) -split "`n" | Where-Object { $_ }) } else { @() } }
 function TabTask([string]$t) { foreach ($l in (ReadT "$TK/conf/tabs/$t/tab.tsv") -split "`n") { $c = $l.Split("`t"); if ($c[0] -ceq 'task') { return $c[1] } }; '' }
-$card = 'id,title,channel,state,agents,tabs,since,at,last,private'
+$card = 'id,title,channel,state,agents,tabs,since,at,last,private,asks'
 Push-Location $Wd
 
 Kit task new '修 parser 的 bug'; $o1 = $out; $r1 = $rc
@@ -36,7 +36,7 @@ Kit task take 1; $r2 = $rc; $o2 = $out
 KitJ task show 1 --json; $j = J
 Check 'task take: the tab and its agent have it, tab.tsv says task 1; outside a tab: refused' { $r1 -eq 0 -and (TabTask 't7') -ceq '1' -and $r2 -ne 0 -and $o2.Contains('不知道是哪一格') -and (@($j.agents) -join ',') -ceq 'dev' -and (@($j.tabs) -join ',') -ceq 't7' }
 $env:PATH = $withHc; KitJ task say 1 '看一下 #12' --json; $j = J; $env:PATH = $noHc
-Check 'task say: written first, then sent to the tab that took it, [#channel #N] in front' { $j.sent -eq $true -and (@($j.to) -join ',') -ceq 't7' -and (@(Log) -join "`n").Contains('t7 [#my-repo #1] 看一下 #12') -and ((ReadT "$TD/1.tsv").TrimEnd("`n").Split("`n")[-1]).Contains("`treply`t`t`t看一下 #12`t") }
+Check 'task say: written first, then sent to the tab that took it, [#channel #N] in front, this line as hc''s key' { $j.sent -eq $true -and (@($j.to) -join ',') -ceq 't7' -and (@(Log) -join "`n").Contains('t7 [#my-repo #1] 看一下 #12') -and (@(Log) -join "`n") -cmatch '--key task:1:[0-9]+:[0-9]+ t7 \[' -and ((ReadT "$TD/1.tsv").TrimEnd("`n").Split("`n")[-1]).Contains("`treply`t`t`t看一下 #12`t") }
 $n = @(Log).Count
 $env:PATH = $withHc; KitJ task say 1 '只記下來' --kind notice --json; $j1 = J; $env:PATH = $noHc
 KitJ task say 1 'hc 不在' --json; $j2 = J
@@ -55,5 +55,31 @@ KitJ status --json; $j = J
 Check 'task done: gone from list and status, what to do better kept' { $r1 -eq 0 -and -not ($o2 -match '(?m)^#2 ') -and $o2 -match '(?m)^#1 \[review\] 修 parser 的 bug（#my-repo，dev，' -and (@($j.tasks | ForEach-Object { $_.id }) -join ',') -ceq '3,1' -and (ReadT "$TD/2.tsv").Contains("`tdone`t`t`t早點寫測試`t") }
 Kit task show 2
 Check 'task show: for people' { $out -ceq "#2 寫 README`n狀態：done　頻道：#my-repo　接的：還沒有人`n下次怎麼改：早點寫測試" }
+# ---------- things attached to a task (kit 0.24.0, kit api 1.29): kit note, kit pending; done lets the tabs go ----------
+$env:CODEX_THREAD_ID = 'th1'; $env:HC_TERMINAL_ID = 't7'
+KitJ note --json '改好了'; $j1 = J
+KitJ note --json --task 3 '第二件'; $j2 = J
+Remove-Item env:HC_TERMINAL_ID
+KitJ note --json '沒有格子'; $j3 = J
+Kit note --task 99 x; $r4 = $rc; $o4 = $out
+Remove-Item env:CODEX_THREAD_ID
+Check 'note: the tab''s task, or --task: a note line there; --json: task at the end; a task not there: refused' { (Keys $j1).EndsWith(',tab,agent,task') -and $j1.task -eq 1 -and $j2.task -eq 3 -and $null -eq $j3.task -and (ReadT "$TD/1.tsv").Contains("`tnote`tdev`tt7`t改好了`t") -and (ReadT "$TD/3.tsv").Contains("`tnote`tdev`tt7`t第二件`t") -and $r4 -ne 0 -and $o4.Contains('沒有任務 #99') }
+$env:HC_TERMINAL_ID = 't7'
+Kit pending add --keep --id a1 '要你同意：上線'
+Kit pending add --keep --id a2 --task 3 '要你看：私事'
+Remove-Item env:HC_TERMINAL_ID
+Kit pending add --keep --id a3 '沒有任務的'
+KitJ status --json; $j = J
+$p = @{}; foreach ($x in @($j.pending)) { $p[$x.id] = $x }; $t = @{}; foreach ($x in @($j.tasks)) { $t[[string]$x.id] = $x }
+Check 'pending add: the tab''s task, or --task: an ask line; status --json: pending task at the end, the cards'' asks' { (ReadT "$TD/1.tsv").Contains("`task`tdev`tt7`t要你同意：上線`ta1`n") -and (Keys $p['a1']).EndsWith(',choices,task') -and $p['a1'].task -eq 1 -and $p['a2'].task -eq 3 -and $null -eq $p['a3'].task -and (@($t['1'].asks) -join ',') -ceq 'a1' -and (@($t['3'].asks) -join ',') -ceq 'a2' }
+$env:PATH = $withHc; Kit pending answer a1 '好，上吧'; $r1 = $rc; $env:PATH = $noHc
+Kit pending done a2
+KitJ task show 1 --json; $j1 = J; KitJ task show 3 --json; $j3 = J
+Check 'pending answer: an answer line in the task; answered, done: not in asks' { $r1 -eq 0 -and (ReadT "$TD/1.tsv").Contains("`t好，上吧`ta1`n") -and @($j1.asks).Count -eq 0 -and @($j3.asks).Count -eq 0 }
+Set-Content -LiteralPath (Join-Path $FH 'log') -Value $null
+$env:PATH = $withHc; Kit task say 1 '再一次'; Kit task say 1 '再一次'; $env:PATH = $noHc
+Check 'task say: the same words twice: two keys, both sent' { $l = @(Log | Where-Object { $_.EndsWith('t7 [#my-repo #1] 再一次') }); $l.Count -eq 2 -and $l[0].Split(' ')[4] -cne $l[1].Split(' ')[4] }
+Kit task done 3 '先寫測試'
+Check 'task done: the tabs that took it no longer say it in tab.tsv' { (TabTask 't8') -ceq '' -and (TabTask 't7') -ceq '1' }
 Pop-Location
 } finally { Done }

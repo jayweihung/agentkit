@@ -4,6 +4,15 @@
 更新：`kit self-update`，再 `kit sync`；終端機程式整個關掉重開。
 **每台跑 agent 的電腦或主機都要更新**（例如連到的 Linux），不然那台的 agent 用不到新功能。
 
+## 0.24.0（2026-12-06）
+
+更新後要做：每台 `kit self-update`。畫面程式要讀新欄位先確認 `kit api` 至少 1.29。
+
+- 新：進度、等你的事掛到任務上。這一格接了任務（`kit task take`），或給了 `--task <編號>`：`kit note` 也寫一行 `note` 進那張任務卡；`kit pending add` 寫一行 `ask`（補充是那一筆的名字）；`kit pending answer` 回答時寫一行 `answer`。`history.tsv`、等你的事的檔案格式都不變。
+- 新：JSON 多的欄位都放在最後：`kit note --json` 的 `task`（沒有是 `null`）；`kit status --json` 等你項目的 `task`；任務卡（`kit task list|show --json`、`kit status --json` 的 `tasks`）的 `asks`：還在等你回答的那幾筆名字。
+- 改：`kit task done` 也把接了它的格子的 `tab.tsv` 裡的 `task` 清掉。
+- 修：`kit task say` 同一句話連說兩次，第二次之前會被 `hc` 當成同一則不送；現在每一行用自己的 key，兩次都送。
+
 ## 0.23.0（2026-12-06）
 
 更新後要做：每台 `kit self-update`。畫面程式要讀任務先確認 `kit api` 至少 1.28。

@@ -3,7 +3,7 @@
 cd "$T"
 mj() { python3 -c "import json,sys;d=json.load(open(sys.argv[1]));exec(sys.argv[2])" "$@"; }
 at0() { sed -E 's/^  "at": [0-9]+,$/  "at": 0,/'; }
-# ---------- kit task: a task card the agents (and you) work on together (kit 0.23.0, kit api 1.28) ----------
+# ---------- kit task: a task card the agents (and you) work on together (kit 0.23.0, kit api 1.28; 0.24.0, 1.29) ----------
 unset HC_TERMINAL_ID KIT_TAB
 TK="$T/task"; W="$TK/My.Repo"; mkdir -p "$W" "$TK/fakehc" "$TK/conf/tabs/t7" "$TK/conf/tabs/t8"
 git -C "$W" init -q
@@ -12,7 +12,7 @@ FHC="$TK/fakehc"; printf '#!/bin/sh\nprintf "%%s\\n" "$*" >> "%s/log"\necho "{\\
 tk() { ( cd "$W" && AGENTKIT_CONFIG="$TK/conf" "$KIT" task "$@" ); }
 tp() { ( cd "$W" && AGENTKIT_CONFIG="$TK/conf" "$PWSH" -NoProfile -File "$HERE/../windows/kit.ps1" task "$@" ); }
 TD="$TK/conf/notes/tasks"
-CARD='["id","title","channel","state","agents","tabs","since","at","last","private"]'
+CARD='["id","title","channel","state","agents","tabs","since","at","last","private","asks"]'
 EV='["at","kind","agent","tab","text","extra"]'
 
 out=$(tk new "修 parser 的 bug" 2>&1); rc=$?
@@ -38,7 +38,7 @@ check "task take: the tab and its agent have it, tab.tsv says task 1; outside a 
 HC_TERMINAL_ID=t7 tk take 2 >/dev/null 2>&1
 check "task take: a new one becomes doing" 'tk show 2 --json 2>/dev/null | mj /dev/stdin "assert d[\"state\"]==\"doing\""'
 out=$(PATH="$FHC:$PATH" tk say 1 "看一下 #12" --json 2>/dev/null); rc=$?
-check "task say: written first, then sent to the tab that took it with hc, [#channel #N] in front" '[ $rc -eq 0 ] && printf "%s" "$out" | mj /dev/stdin "assert d=={\"id\":1,\"kind\":\"reply\",\"sent\":True,\"to\":[\"t7\"]}, d" && [ "$(tail -n 1 "$TD/1.tsv" | cut -f2,5)" = "$(printf "reply\t看一下 #12")" ] && grep -qxF "send --json --queue --key reload:[#my-repo #1] 看一下 #12 t7 [#my-repo #1] 看一下 #12" "$FHC/log"'
+check "task say: written first, then sent to the tab that took it with hc, [#channel #N] in front" '[ $rc -eq 0 ] && printf "%s" "$out" | mj /dev/stdin "assert d=={\"id\":1,\"kind\":\"reply\",\"sent\":True,\"to\":[\"t7\"]}, d" && [ "$(tail -n 1 "$TD/1.tsv" | cut -f2,5)" = "$(printf "reply\t看一下 #12")" ] && grep -qxE "send --json --queue --key task:1:[0-9]+:[0-9]+ t7 \[#my-repo #1\] 看一下 #12" "$FHC/log"'
 : > "$FHC/log"
 out=$(PATH="$FHC:$PATH" HC_TERMINAL_ID=t7 tk say 1 "我改好了" --kind fyi --json 2>/dev/null)
 o2=$(PATH="$FHC:$PATH" tk say 1 "只記下來" --kind notice --json 2>/dev/null)
@@ -58,12 +58,38 @@ check "task list --find: the title or anything said" 'printf "%s" "$out" | mj /d
 o1=$(tk done 2 "早點寫測試" 2>&1); r1=$?
 o2=$(tk list 2>&1); o3=$(tk list --all --json 2>/dev/null)
 check "task done: kept with what to do better, gone from list and status, in list --all" '[ $r1 -eq 0 ] && [ "$(tail -n 1 "$TD/2.tsv" | cut -f2,5)" = "$(printf "done\t早點寫測試")" ] && ! echo "$o2" | grep -q "^#2 " && echo "$o2" | grep -q "^#3 " && printf "%s" "$o3" | mj /dev/stdin "assert [x[\"state\"] for x in d[\"tasks\"]]==[\"doing\",\"done\",\"review\"]" && AGENTKIT_CONFIG="$TK/conf" "$KIT" status --json 2>/dev/null | mj /dev/stdin "assert [x[\"id\"] for x in d[\"tasks\"]]==[3,1]"'
+check "task done: the tabs that took it no longer say it in tab.tsv" '[ -z "$(awk -F"\t" "\$1 == \"task\" { print \$2 }" "$TK/conf/tabs/t7/tab.tsv")" ]'
 out=$(tk show 2 2>&1)
 check "task show: for people" '[ "$out" = "$(printf "#2 寫 README\n狀態：done　頻道：#my-repo　接的：dev\n下次怎麼改：早點寫測試")" ]'
 HC_TERMINAL_ID=t7 tk take 1 >/dev/null 2>&1; HC_TERMINAL_ID=t7 tk take 1 --off >/dev/null 2>&1
 check "task take --off: the tab let it go, tab.tsv no longer says it" 'tk show 1 --json 2>/dev/null | mj /dev/stdin "assert d[\"tabs\"]==[] and d[\"agents\"]==[]" && [ -z "$(awk -F"\t" "\$1 == \"task\" { print \$2 }" "$TK/conf/tabs/t7/tab.tsv")" ]'
 check "task new --to: a take line for qa in its bound tab" '[ "$(grep -c "	take	qa	t8	" "$TD/3.tsv")" = 1 ]'
-check "api: 1.28" '[ "$(kit api)" = 1.28 ]'
+# ---------- things attached to a task (kit 0.24.0, kit api 1.29): kit note, kit pending; say: the same words twice ----------
+HC_TERMINAL_ID=t7 tk take 1 >/dev/null 2>&1
+ck() { ( cd "$W" && CODEX_THREAD_ID=th1 AGENTKIT_CONFIG="$TK/conf" "$KIT" "$@" ); }
+out=$(HC_TERMINAL_ID=t7 ck note --json "改好了；下一步跑測試" 2>/dev/null)
+o2=$(HC_TERMINAL_ID=t8 ck note --json --task 1 "第二件
+目標：測試" 2>/dev/null)
+o3=$(ck note --json "沒有格子" 2>/dev/null)
+o4=$(ck note --task 99 x 2>&1); r4=$?; o5=$(ck note --task 1 2>&1); r5=$?
+check "note: the tab's task, or --task: a note line there (two lines kept); --json: task at the end" 'printf "%s" "$out" | mj /dev/stdin "assert list(d)[-1]==\"task\" and d[\"task\"]==1" && printf "%s" "$o2" | mj /dev/stdin "assert d[\"task\"]==1 and d[\"tab\"]==\"t8\"" && printf "%s" "$o3" | mj /dev/stdin "assert d[\"task\"] is None" && [ "$(grep -c "	note	" "$TD/1.tsv")" = 2 ] && ! grep -q "	note	" "$TD/3.tsv" && grep -q "	note	dev	t7	改好了；下一步跑測試	$" "$TD/1.tsv" && tk show 1 --json 2>/dev/null | mj /dev/stdin "assert d[\"thread\"][-1][\"text\"]==\"第二件\\n目標：測試\" and d[\"thread\"][-1][\"kind\"]==\"note\"" && [ $r4 -ne 0 ] && echo "$o4" | grep -q "沒有任務 #99" && [ $r5 -ne 0 ]'
+check "note: history.tsv as before (7 fields)" '[ -z "$(awk -F"\t" "NF != 7" "$TK/conf/notes/history.tsv")" ]'
+pk() { ( cd "$W" && AGENTKIT_CONFIG="$TK/conf" "$KIT" pending "$@" ); }
+HC_TERMINAL_ID=t7 pk add --keep --id a1 "要你同意：上線" >/dev/null 2>&1
+HC_TERMINAL_ID=t7 pk add --keep --id a2 --task 3 "要你看：私事" >/dev/null 2>&1
+pk add --keep --id a3 "沒有任務的" >/dev/null 2>&1
+HC_TERMINAL_ID=t7 pk add --keep --id a4 "等一下就拿掉" >/dev/null 2>&1
+o4=$(pk add --keep --id a5 --task 99 x 2>&1); r4=$?
+AGENTKIT_CONFIG="$TK/conf" "$KIT" status --json > "$TK/st2.json" 2>/dev/null
+check "pending add: the tab's task, or --task: an ask line; status --json: pending task at the end, the cards' asks" '[ "$(grep "	ask	" "$TD/1.tsv" | cut -f2-6)" = "$(printf "ask	dev	t7	要你同意：上線	a1
+ask	dev	t7	等一下就拿掉	a4")" ] && grep -q "	ask	dev	t7	要你看：私事	a2$" "$TD/3.tsv" && [ ! -f "$TK/conf/notes/pending/a5" ] && [ $r4 -ne 0 ] && mj "$TK/st2.json" "p={x[\"id\"]: x for x in d[\"pending\"]}; assert list(p[\"a1\"])[-1]==\"task\" and p[\"a1\"][\"task\"]==1 and p[\"a2\"][\"task\"]==3 and p[\"a3\"][\"task\"] is None; t={x[\"id\"]: x for x in d[\"tasks\"]}; assert t[1][\"asks\"]==[\"a1\",\"a4\"] and t[3][\"asks\"]==[\"a2\"]"'
+o1=$(PATH="$FHC:$PATH" pk answer a1 "好，上吧" 2>&1); r1=$?
+pk done a4 >/dev/null 2>&1
+pk add --keep --id a1 "同一個名字，沒有任務" >/dev/null 2>&1
+check "pending answer: an answer line in the task; answered, done: not in asks; the same id again later: not that task" '[ $r1 -eq 0 ] && grep -q "	answer	.*	好，上吧	a1$" "$TD/1.tsv" && tk show 1 --json 2>/dev/null | mj /dev/stdin "assert d[\"asks\"]==[]" && tk show 3 --json 2>/dev/null | mj /dev/stdin "assert d[\"asks\"]==[\"a2\"]" && AGENTKIT_CONFIG="$TK/conf" "$KIT" status --json 2>/dev/null | mj /dev/stdin "assert [x[\"task\"] for x in d[\"pending\"] if x[\"id\"]==\"a1\"]==[None]"'
+: > "$FHC/log"; PATH="$FHC:$PATH" tk say 1 "再一次" >/dev/null 2>&1; PATH="$FHC:$PATH" tk say 1 "再一次" >/dev/null 2>&1
+check "task say: the same words twice: two keys, both sent" '[ "$(grep -c " t7 \[#my-repo #1\] 再一次$" "$FHC/log")" = 2 ] && [ "$(cut -d" " -f5 "$FHC/log" | sort -u | wc -l | tr -d " ")" = 2 ]'
+check "api: 1.29" '[ "$(kit api)" = 1.29 ]'
 if [ -n "$PWSH" ]; then
     for c in "list" "list --all" "list --json" "list --all --find parser --json" "show 1" "show 1 --json" "show 2" "show 3 --json"; do
         # shellcheck disable=SC2086
@@ -72,6 +98,18 @@ if [ -n "$PWSH" ]; then
     done
     a=$(AGENTKIT_CONFIG="$TK/conf" "$KIT" status --json 2>/dev/null | at0); b=$(AGENTKIT_CONFIG="$TK/conf" kps status --json 2>/dev/null | at0)
     check "kit.ps1 status --json: the same tasks" '[ -n "$a" ] && [ "$a" = "$b" ]'
+    a=$( ( cd "$W" && CODEX_THREAD_ID=th1 AGENTKIT_CONFIG="$TK/conf" "$KIT" note --json ) 2>/dev/null); b=$( ( cd "$W" && CODEX_THREAD_ID=th1 AGENTKIT_CONFIG="$TK/conf" kps note --json ) 2>/dev/null)
+    check "kit.ps1 note --json: the same task (the tab's now)" '[ -n "$a" ] && [ "$a" = "$b" ]'
+    out=$( ( cd "$W" && CODEX_THREAD_ID=th2 HC_TERMINAL_ID=t8 AGENTKIT_CONFIG="$TK/conf" kps note --json --task 1 "PS 的進度" ) 2>/dev/null)
+    ( cd "$W" && HC_TERMINAL_ID=t8 AGENTKIT_CONFIG="$TK/conf" kps pending add --keep --id p1 "PS 問的" ) >/dev/null 2>&1
+    o2=$(tk show 3 --json 2>/dev/null)
+    check "kit.ps1 note --task, pending add: a note line, an ask line (the tab's task), the same files kit reads" 'printf "%s" "$out" | mj /dev/stdin "assert list(d)[-1]==\"task\" and d[\"task\"]==1" && grep -q "	note	qa	t8	PS 的進度	$" "$TD/1.tsv" && printf "%s" "$o2" | mj /dev/stdin "assert d[\"asks\"]==[\"a2\",\"p1\"]" && AGENTKIT_CONFIG="$TK/conf" "$KIT" status --json 2>/dev/null | mj /dev/stdin "assert [x[\"task\"] for x in d[\"pending\"] if x[\"id\"]==\"p1\"]==[3]"'
+    ( cd "$W" && PATH="$FHC:$PATH" AGENTKIT_CONFIG="$TK/conf" kps pending answer p1 "PS 答的" ) >/dev/null 2>&1
+    check "kit.ps1 pending answer: an answer line, not in asks" 'grep -q "	answer	.*	PS 答的	p1$" "$TD/3.tsv" && tk show 3 --json 2>/dev/null | mj /dev/stdin "assert d[\"asks\"]==[\"a2\"]"'
+    a=$(AGENTKIT_CONFIG="$TK/conf" "$KIT" status --json 2>/dev/null | at0); b=$(AGENTKIT_CONFIG="$TK/conf" kps status --json 2>/dev/null | at0)
+    check "kit.ps1 status --json: the same pending task and asks" '[ -n "$a" ] && [ "$a" = "$b" ]'
+    : > "$FHC/log"; PATH="$FHC:$PATH" tp say 1 "PS 再一次" >/dev/null 2>&1; PATH="$FHC:$PATH" tp say 1 "PS 再一次" >/dev/null 2>&1
+    check "kit.ps1 task say: the same words twice: two keys" '[ "$(grep -c " t7 \[#my-repo #1\] PS 再一次$" "$FHC/log")" = 2 ] && [ "$(cut -d" " -f5 "$FHC/log" | sort -u | wc -l | tr -d " ")" = 2 ] && grep -q "^send --json --queue --key task:1:[0-9]*:[0-9]* t7 " "$FHC/log"'
     out=$(tp new "PS 開的" --json 2>/dev/null)
     check "kit.ps1 task new: the next number, the channel from the repo" 'printf "%s" "$out" | mj /dev/stdin "assert d[\"id\"]==4 and d[\"channel\"]==\"my-repo\" and d[\"title\"]==\"PS 開的\""'
     HC_TERMINAL_ID=t7 tp take 4 >/dev/null 2>&1
