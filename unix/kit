@@ -3712,7 +3712,7 @@ cmd_note() { # kit note [text...] | --clear | --pid PID [--json] [text...] | --h
         dir=$(proc_cwd "$pid")
     fi
     [ -n "$dir" ] || dir=$PWD
-    if [ -n "$a" ] || [ -n "$sess" ]; then here_tab; else here_tab "$pid"; fi      # --pid: that agent's tab
+    if [ -n "${a:-}" ] || [ -n "$sess" ]; then here_tab; else here_tab "$pid"; fi  # --pid: that agent's tab
     mkdir -p "$NOTE_DIR" 2>/dev/null; [ -w "$NOTE_DIR" ] || die_c no-write "寫不進 ${NOTE_DIR}（Codex 的沙箱：kit sync 會把它加到 config.toml 的 writable_roots，Codex 要重開）"
     if [ -z "$sess" ]; then                                      # (in a sandbox kill -0 may fail for live ones: not there)
         for f in "$NOTE_DIR"/*; do                               # notes of processes that are gone (history keeps them)
@@ -3812,7 +3812,7 @@ cmd_pending() { # kit pending | kit pending add "<what>" [--id ID] [--pid PID | 
     else id="$(date +%s)-$$"; fi
     if [ -n "$pid" ]; then kill -0 "$pid" 2>/dev/null || die_c no-agent "沒有這個程序：$pid"
     elif [ -z "$keep" ]; then a=$(agent_pid); pid=${a%% *}; fi    # none found (a service, Codex's sandbox): kept until done
-    if [ -n "$a" ] || [ -z "$pid" ]; then here_tab; else here_tab "$pid"; fi
+    if [ -n "${a:-}" ] || [ -z "$pid" ]; then here_tab; else here_tab "$pid"; fi
     mkdir -p "$PEND_DIR" 2>/dev/null; [ -w "$PEND_DIR" ] || die_c no-write "寫不進 $PEND_DIR"
     pend_prune
     since=$(date +%s); pend_read "$id" && since=$P_AT              # the same item again: it has waited since then
@@ -5579,7 +5579,7 @@ role_dir() { printf '%s/roles/%s\n' "$KIT_CONF" "$1"; }   # a role's own (Claude
 tab_bind() { # kit tab bind ROLE [--tab ID] : this tab (Herdr's terminal, or ID) takes that role (a kit agent): its notes and
     # waits carry the role, its Claude's memory is the role's from its next start; the agent above, its folder and
     # conversation are noted in tab.tsv
-    local use="用法：kit tab bind <角色> [--tab <分頁>]" role=${1:-} id t m a sid
+    local use="用法：kit tab bind <角色> [--tab <分頁>]" role=${1:-} id t m a sid=""
     [ $# -ge 1 ] || die_c usage "$use"; shift
     id=${KIT_TAB:-${HC_TERMINAL_ID:-}}
     case ${1:-} in --tab) [ $# -eq 2 ] || die_c usage "$use"; id=$2;; "") ;; *) die_c usage "$use";; esac
