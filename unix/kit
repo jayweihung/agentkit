@@ -7534,7 +7534,7 @@ agent_delete() { # kit agent NAME delete : its file out of its source (git rm wh
     f=$(find_item agent "$n") || die_c not_found "找不到 agent ${n}（打 kit agents 看有哪些）"
     d=${f%/agents/*}
     if git -C "$d" ls-files --error-unmatch "agents/$n.md" > /dev/null 2>&1; then
-        git -C "$d" rm -q -- "agents/$n.md" || die "沒刪掉 $f（git rm 失敗）"
+        git -C "$d" rm -q -- "agents/$n.md" || die "沒刪掉 ${f}（git rm 失敗）"
         say "agent ${n}：刪掉了 ${f}（還沒送出：打  kit push --to $(basename "$d")；送出前要拿回來：git -C $d checkout HEAD -- agents/$n.md）"
     else
         rm -f -- "$f" || die "沒刪掉 $f"
