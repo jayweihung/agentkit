@@ -15,6 +15,7 @@ Check 'deny added, user deny kept' { (Flat (JGet $settings 'permissions.deny')) 
 Check 'settings other keys kept' { (JGet $settings 'model') -eq '"opus"' }
 Check 'claude.json untouched (no mcp yet)' { SameBytes "$H/.claude.json" "$T/claude.json.orig" }
 Check 'SessionStart hook added once' { $v = JGet $settings 'hooks.SessionStart'; $v.Contains('sync --hook') -and ([regex]::Matches($v, 'sync --hook')).Count -eq 1 }
+Check 'Stop hook (task stopcheck --hook) added once' { $v = JGet $settings 'hooks.Stop'; ([regex]::Matches($v, 'task stopcheck --hook')).Count -eq 1 }
 
 # ---------- add ----------
 Kit add skill gerrit-review

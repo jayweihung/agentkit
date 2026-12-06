@@ -11,7 +11,7 @@ KIT_LIB=$(cd "$(dirname "$0")" && pwd)
 KIT_VERSION=$(cat "$KIT_LIB/VERSION" 2>/dev/null || cat "$KIT_LIB/../VERSION" 2>/dev/null || echo dev)
 # what programs read (kit api): MAJOR.MINOR; MAJOR +1 when something changes incompatibly, MINOR +1 when fields or
 # commands are added. kit.ps1 has the same.
-KIT_API=1.32
+KIT_API=1.33
 KIT_CONF=${AGENTKIT_CONFIG:-$HOME/.config/agentkit}
 KIT_SRC=${AGENTKIT_SOURCES:-$HOME/agentkit}
 MACHINE="$KIT_CONF/machine.yaml"
@@ -122,7 +122,7 @@ prune_empty() { # prune_empty FILE PATH... : delete each PATH whose value is [] 
     done
     rm -f "$ops"
 }
-prune_deny() { prune_empty "$CLAUDE_DIR/settings.json" permissions.deny permissions hooks.SessionStart hooks.UserPromptSubmit hooks; }
+prune_deny() { prune_empty "$CLAUDE_DIR/settings.json" permissions.deny permissions hooks.SessionStart hooks.UserPromptSubmit hooks.Stop hooks; }
 
 json_get() { LC_ALL=C awk -f "$KIT_LIB/json.awk" -v get="$2" -v sep="${3:-}" "$1" 2>/dev/null; }   # json_get FILE PATH [SEP]
 json_strs() { # json_strs FILE A.B : the strings in the array at A.B, as JSON text ("..."), one per line (json_str NAME is one)
@@ -1374,8 +1374,9 @@ EOF
 "; say "  removed deny $n"
     done
     # update automatically when Claude starts -> settings.json hooks.SessionStart; the context nearly full -> tell the
-    # agent to write HANDOFF.md first (hooks.UserPromptSubmit). Each is replaced when its command changes.
-    local hj old hj2 old2; hj=$(hook_json); old=$(state_get hook SessionStart)
+    # agent to write HANDOFF.md first (hooks.UserPromptSubmit); about to stop with work left on a task it took -> say so,
+    # once for each set of what is left (hooks.Stop: kit task stopcheck --hook). Each is replaced when its command changes.
+    local hj old hj2 old2 hj3 old3; hj=$(hook_json); old=$(state_get hook SessionStart)
     if [ "$hj" != "$old" ]; then
         [ -n "$old" ] && printf 'rmjson\thooks.SessionStart\t%s\n' "$old" >> "$ops"
         printf 'addjson\thooks.SessionStart\t%s\n' "$hj" >> "$ops"
@@ -1384,6 +1385,11 @@ EOF
     if [ "$hj2" != "$old2" ]; then
         [ -n "$old2" ] && printf 'rmjson\thooks.UserPromptSubmit\t%s\n' "$old2" >> "$ops"
         printf 'addjson\thooks.UserPromptSubmit\t%s\n' "$hj2" >> "$ops"
+    fi
+    hj3=$(hook_json "task stopcheck --hook" 10); old3=$(state_get hook Stop)
+    if [ "$hj3" != "$old3" ]; then
+        [ -n "$old3" ] && printf 'rmjson\thooks.Stop\t%s\n' "$old3" >> "$ops"
+        printf 'addjson\thooks.Stop\t%s\n' "$hj3" >> "$ops"
     fi
     # Claude's status line: kit statusline keeps the numbers kit context shows (only when there is no status line of
     # your own; kit's is replaced when its command changes). Taken out by you: kit leaves it out (kit sync --force
@@ -1411,6 +1417,7 @@ $del
 EOF
         [ "$hj" = "$old" ] || state_set hook SessionStart "$hj"
         [ "$hj2" = "$old2" ] || state_set hook UserPromptSubmit "$hj2"
+        [ "$hj3" = "$old3" ] || state_set hook Stop "$hj3"
     fi
     rm -f "$ops"
     ver_record                                               # (the folders' too: kit writes them before this)
@@ -3891,7 +3898,10 @@ TASK_STATUS_MAX=30     # kit status --json: the newest not-done tasks
 # "tab US agent" of each tab that has it), wake (the channel, then "k US agent US tab US text" of each action not done that
 # waits for action ENVIRON TASK_WAKE and for nothing else not done; tab: its own when no --agent, else the one its agent
 # took it in, else empty), patrol (lines "id US why US since US text US why for people US patrolled within idle US ago US
-# extra"; extra, why meet: "M|the agents not replied"). all: done ones too; find (ENVIRON TASK_FIND): a line's text has it; the items that still wait
+# extra"; extra, why meet: "M|the agents not replied"), left (kit task stopcheck: for the tab ENVIRON TASK_TAB, its agent
+# TASK_AGENT, the task its tab.tsv has TASK_HAVE; a task it took or has: "id US act US k US text" of each action of its
+# own (its agent's, or recorded by the tab with no --agent) not done whose after are all done, "id US meet US m US topic"
+# of each open meeting its agent has not replied to). all: done ones too; find (ENVIRON TASK_FIND): a line's text has it; the items that still wait
 # (ENVIRON TASK_PEND: "id TAB since" lines).
 TASK_AWK='
 function q(s,   i) { gsub(/\\/, "\\\\", s); gsub(/"/, "\\\"", s); while ((i = index(s, "\037"))) s = substr(s, 1, i - 1) "\\n" substr(s, i + 1)
@@ -3922,7 +3932,7 @@ function flush(   i, j, k, st, ti, ch, go, ve, pv, ls, last, since, hit, na, nt,
         else if (K[i] == "meetend") { if (!((E[i] + 0) in me)) me[E[i] + 0] = i }
         else if (K[i] == "ask" && (E[i] in live) && live[E[i]] <= T[i] + 0 && !(E[i] in sk)) { sk[E[i]] = 1; ak = ak (nk++ ? ", " : "") q(E[i]); if (nk == 1) { a1 = T[i] + 0; x1 = X[i] } }
     }
-    if (since == "" || !hit || (mode ~ /^(json|line|status|patrol)$/ && !all && st == "done") || (max && ++cnt > max)) return
+    if (since == "" || !hit || (mode ~ /^(json|line|status|patrol|left)$/ && !all && st == "done") || (max && ++cnt > max)) return
     for (j = 1; j <= nm; j++) { i = mi[j]; ee = (j in me) ? me[j] : n + 1; mg[j] = split(E[i], G, ","); rp[j] = 0; mw[j] = ""   # meetings: who replied (a reply line of theirs before its end; not a patrol)
         for (x = 1; x <= mg[j]; x++) { ok = 0; for (t = i + 1; t < ee; t++) if (K[t] == "reply" && A[t] == G[x] && index(X[t], "巡邏：") != 1) { ok = 1; break }
             if (ok) rp[j]++; else mw[j] = mw[j] (mw[j] != "" ? "," : "") G[x] } }
@@ -3943,6 +3953,14 @@ function flush(   i, j, k, st, ti, ch, go, ve, pv, ls, last, since, hit, na, nt,
         if (A[j] != "" && !(A[j] in sa)) { sa[A[j]] = 1; ags = ags (na++ ? ", " : "") q(A[j]) }
         if (B[j] != "" && !(B[j] in sb)) { sb[B[j]] = 1; tbs = tbs (nt++ ? ", " : "") q(B[j]) } }
     if (mode == "tabs") return
+    if (mode == "left") { ok = htab != "" && id == hhave
+        for (x = 1; x <= no; x++) { k = ord[x]; if ((k in on) && htab != "" && B[on[k]] == htab) ok = 1 }
+        if (!ok) return
+        for (j = 1; j <= nc; j++) { i = ci[j]; ag = ax(E[i]); if (dn[j] || (ag != "" ? ag != hagent : B[i] != htab)) continue
+            a2 = af(E[i]); t = 1; nw = a2 != "" ? split(a2, W, ",") : 0; for (x = 1; x <= nw; x++) if (!dn[W[x] + 0]) t = 0
+            if (t) print id "\037act\037" j "\037" X[i] }
+        if (hagent != "") for (j = 1; j <= nm; j++) if (!(j in me) && index("," mw[j] ",", "," hagent ",")) print id "\037meet\037" j "\037" X[mi[j]]
+        return }
     if (mode == "wake") { print ch
         for (j = 1; j <= nc; j++) { i = ci[j]; a2 = af(E[i]); if (dn[j] || !index("," a2 ",", "," wake ",")) continue
             nw = split(a2, W, ","); ok = 1; for (x = 1; x <= nw; x++) if (!dn[W[x] + 0]) ok = 0
@@ -3975,7 +3993,7 @@ function flush(   i, j, k, st, ti, ch, go, ve, pv, ls, last, since, hit, na, nt,
     if (mode == "show") { o = o ", \"goal\": " qn(go) ", \"verify\": " qn(ve) ", \"thread\": ["; for (i = 1; i <= n; i++) o = o (i > 1 ? ", " : "") ev(i); o = o "]" }
     print o "}"
 }
-BEGIN { FS = "\t"; find = ENVIRON["TASK_FIND"]; n = split(ENVIRON["TASK_PEND"], L, "\n"); for (i = 1; i <= n; i++) if (split(L[i], P, "\t") == 2) live[P[1]] = P[2] + 0; n = 0 }
+BEGIN { FS = "\t"; find = ENVIRON["TASK_FIND"]; htab = ENVIRON["TASK_TAB"]; hagent = ENVIRON["TASK_AGENT"]; hhave = ENVIRON["TASK_HAVE"]; n = split(ENVIRON["TASK_PEND"], L, "\n"); for (i = 1; i <= n; i++) if (split(L[i], P, "\t") == 2) live[P[1]] = P[2] + 0; n = 0 }
 FNR == 1 { flush(); n = 0; id = FILENAME; sub(/.*\//, "", id); sub(/\.tsv$/, "", id) }
 $1 ~ /^[0-9]+$/ && NF >= 5 { n++; T[n] = $1; K[n] = $2; A[n] = $3; B[n] = $4; X[n] = $5; E[n] = $6 }
 END { flush() }'
@@ -4057,9 +4075,9 @@ task_meet_send() { # task_meet_send TOPIC AGENTS : a meeting's question (AGENTS:
         ML="$ML${ML:+$LF}  問 ${g}$( [ $ok = true ] && printf '（送給 %s）' "$t" || echo '（沒送到）')"
     done
 }
-cmd_task() { # kit task new|list|show|say|set|take|done|act|meet ... (README: kit task)
-    local use="用法：kit task new \"一句話\" [--channel 頻道] [--to agent] [--private] [--json] | kit task list [--all] [--find 字] [--json] | kit task show <編號> [--json] | kit task say <編號> \"話\" [--kind reply|fyi|notice] [--to agent] [--json] | kit task set <編號> state|channel|title|goal|verify <值> | kit task take <編號> [--off] | kit task done <編號> \"下次怎麼改\" | kit task act <編號> \"行動\" [--agent agent] [--after 行動編號]... [--json] | kit task act <編號> <行動編號> done [--json] | kit task meet <編號> --with agent,agent... \"題目\" [--json] | kit task meet <編號> --close \"結論\" [--json]"
-    local sub=${1:-} json="" all="" find="" ch="" to="" priv="" kind=reply off="" dd="" np=0 p1="" p2="" p3="" w0="" w1="" w2="" a t out tabs="" sent="" fail="" aft="" nk k j x ag ok wi="" cl=""
+cmd_task() { # kit task new|list|show|say|set|take|done|act|meet|stopcheck ... (README: kit task)
+    local use="用法：kit task new \"一句話\" [--channel 頻道] [--to agent] [--private] [--json] | kit task list [--all] [--find 字] [--json] | kit task show <編號> [--json] | kit task say <編號> \"話\" [--kind reply|fyi|notice] [--to agent] [--json] | kit task set <編號> state|channel|title|goal|verify <值> | kit task take <編號> [--off] | kit task done <編號> \"下次怎麼改\" | kit task act <編號> \"行動\" [--agent agent] [--after 行動編號]... [--json] | kit task act <編號> <行動編號> done [--json] | kit task meet <編號> --with agent,agent... \"題目\" [--json] | kit task meet <編號> --close \"結論\" [--json] | kit task stopcheck [--hook] [--json]"
+    local sub=${1:-} json="" hook="" all="" find="" ch="" to="" priv="" kind=reply off="" dd="" np=0 p1="" p2="" p3="" w0="" w1="" w2="" a t out w tabs="" sent="" fail="" aft="" nk k j x ag ok wi="" cl=""
     [ $# -eq 0 ] || shift
     for a in "$@"; do [ "$a" = -- ] && break; [ "$a" = --json ] && { json=1; json_mode; break; }; done
     while [ $# -gt 0 ]; do
@@ -4067,6 +4085,8 @@ cmd_task() { # kit task new|list|show|say|set|take|done|act|meet ... (README: ki
         [ -n "$dd" ] || case $sub:$a in
             new:--json|list:--json|show:--json|say:--json|act:--json|meet:--json) continue;;
             meet:--close) cl=1; continue;;
+            stopcheck:--json) continue;;
+            stopcheck:--hook) hook=1; continue;;
             list:--all) all=1; continue;;
             new:--private) priv=1; continue;;
             take:--off) off=1; continue;;
@@ -4209,6 +4229,29 @@ EOF2
                 if [ -n "$json" ]; then printf '{"id": %s, "meet": %s, "sent": [%s]}\n' "$TN" "$k" "$MS" >&3
                 else say "任務 #${TN} 開了會議 #${k}：$TX"; say "$ML"; fi
             fi;;
+        stopcheck)                                                      # what is left for this tab; --hook: Claude's Stop hook
+            [ $np = 0 ] || die_c usage "$use"
+            [ -z "$hook" ] || cat > /dev/null                            # (what Claude hands over: not needed)
+            here_tab; out=""
+            [ -z "$H_TAB" ] || out=$(TASK_TAB=$H_TAB TASK_AGENT=$H_AGENT TASK_HAVE=$(tab_get "$(tab_dir "$H_TAB")" task) task_list left)
+            a=""; k=""; x=""
+            while IFS=$US read -r j t ag w; do
+                [ -n "$j" ] || continue
+                if [ "$t" = act ]; then w2="任務 #${j} 還有：行動 #${ag} ${w}"; a="$a${a:+, }{\"id\": $j, \"kind\": \"act\", \"k\": $ag, \"text\": $(json_s "$w")}"
+                else w2="任務 #${j} 會議 #${ag} 等你回覆：${w}"; a="$a${a:+, }{\"id\": $j, \"kind\": \"meet\", \"m\": $ag, \"text\": $(json_s "$w")}"; fi
+                k="$k${k:+,}$j:$t:$ag"; x="$x${x:+$LF}$w2"
+            done <<EOF2
+$out
+EOF2
+            if [ -n "$hook" ]; then                                     # block once for each set of what is left (tab.tsv's stopcheck)
+                [ -n "$H_TAB" ] || return 0
+                t=$(tab_dir "$H_TAB"); [ "$(tab_get "$t" stopcheck)" != "$k" ] || return 0
+                [ -f "$t/tab.tsv" ] && tab_set "$t" stopcheck "$k" 2>/dev/null && [ "$(tab_get "$t" stopcheck)" = "$k" ] || return 0   # (not kept: no block, or it would block every time)
+                [ -n "$k" ] || return 0
+                x=$(printf '%s\n' "$x" | awk '{ printf "%s%s", (NR > 1 ? "；" : ""), $0 }'); case $x in *。|*！|*？) w="";; *) w="。";; esac
+                printf '{"decision": "block", "reason": %s}\n' "$(json_s "這格還有任務上的事沒做完：${x}${w}做完用 kit task act N k done 標掉；真的要等別人，用 kit task say N 說等誰，再停。")"
+            elif [ -n "$json" ]; then printf '{"left": [%s]}\n' "$a" >&3
+            elif [ -n "$x" ]; then printf '%s\n' "$x"; fi;;
         *) die_c usage "$use";;
     esac
 }
@@ -4277,7 +4320,7 @@ EOF2
             else printf '%s\n' "$out" | while IFS=$US read -r id why s x z r ag my; do say "#${id} ${z}（${ag}起）：$x"; done; fi
             [ -n "$nudge" ] && [ -n "$out" ] || return 0
             printf '%s\n' "$out" | while IFS=$US read -r id why s x z r ag my; do   # the takers, through kit task say (kept, then sent)
-                [ "$r" = 0 ] || continue
+                [ "$r" = 0 ] && [ "$why" != ask ] || continue                 # ask: it waits on you, not on the taker: listed, not nudged
                 if [ "$why" = meet ]; then                               # a meeting: its question again, to the ones not replied
                     ( task_n "$id"; here_tab; task_add notice "巡邏：${z}，現在卡在哪？" "${my#*|}"; task_meet_send "$x" "${my#*|}"
                       say "任務 #${TN} 會議 #${my%%|*} 再問一次：$x"; say "$ML" )
@@ -8073,6 +8116,7 @@ kit - 管理 AI 寫程式工具的 rule、skill、MCP 和 agent
                                     開會：把題目送給那幾個 agent，請它們用 kit task say 回看法（1 到 6 個）
   kit task meet <編號> --close "結論" [--json]
                                     最近一個開著的會議做結論
+  kit task stopcheck [--json]       這一格接的任務上還有什麼要做（輪到它的行動、等它回的會議）
   kit office say "一句話" [--channel 頻道] [--json]
                                     丟一句話給主管：開一張任務卡，送給主管的格子（office.conf 的 boss=，預設 boss）
   kit office patrol [--nudge] [--idle 分鐘] [--json]

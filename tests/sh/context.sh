@@ -367,7 +367,7 @@ mkdir -p "$T/src7/skills/a"; printf -- '---\nname: a\ndescription: a\n---\nx\n' 
 kit init "$T/src7" >/dev/null 2>&1
 check "sync: kit's statusLine in settings.json" 'jget "$H7/.claude/settings.json" statusLine.command | grep -q "statusline" && jget "$H7/.claude/settings.json" modelSettings.claude-opus-5-5.autoCompactWindow | grep -q 400000'
 # the context nearly full: kit's UserPromptSubmit hook tells Claude (once at 80 %, once at 90 %) to write HANDOFF.md first
-check "sync: kit's UserPromptSubmit hook (handoff-hook) in settings.json, next to SessionStart's" 'jget "$H7/.claude/settings.json" hooks.UserPromptSubmit | grep -q "handoff-hook" && jget "$H7/.claude/settings.json" hooks.SessionStart | grep -q "sync --hook"'
+check "sync: kit's UserPromptSubmit hook (handoff-hook) and Stop hook (task stopcheck --hook) in settings.json, next to SessionStart's" 'jget "$H7/.claude/settings.json" hooks.UserPromptSubmit | grep -q "handoff-hook" && jget "$H7/.claude/settings.json" hooks.Stop | grep -q "task stopcheck --hook" && jget "$H7/.claude/settings.json" hooks.SessionStart | grep -q "sync --hook"'
 mkdir -p "$T/fbh"; cat > "$T/fbh/claude" <<'FAKE'
 #!/bin/sh
 echo "{\"pid\": $$, \"session\": \"s-7\", \"used\": $USED, \"window\": 1000000, \"model\": \"claude-opus-5-5\"}" > "$HOME/.config/agentkit/ctx/claude-$$.json"

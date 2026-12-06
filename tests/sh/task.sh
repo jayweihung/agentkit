@@ -137,7 +137,7 @@ check "task meet: a bad or empty agent name, 7 agents, no --with, too long, no t
 tk meet 3 --with qa "私下開會" >/dev/null 2>&1
 check "status --json: a private one's meets: []; show: there" 'AGENTKIT_CONFIG="$TK/conf" "$KIT" status --json 2>/dev/null | mj /dev/stdin "t={x[\"id\"]: x for x in d[\"tasks\"]}; assert t[3][\"meets\"]==[] and [x[\"m\"] for x in t[1][\"meets\"]]==[1,2]" && tk show 3 --json 2>/dev/null | mj /dev/stdin "assert [x[\"topic\"] for x in d[\"meets\"]]==[\"私下開會\"]"'
 check "help: kit task meet" 'kit help 2>&1 | grep -q "^  kit task meet <編號> --with " && kit help 2>&1 | grep -q "^  kit task meet <編號> --close "'
-check "api: 1.32" '[ "$(kit api)" = 1.32 ]'
+check "api: 1.33" '[ "$(kit api)" = 1.33 ]'
 if [ -n "$PWSH" ]; then
     for c in "list" "list --all" "list --json" "list --all --find parser --json" "show 1" "show 1 --json" "show 2" "show 3 --json" "act 1 2 done --json" "act 1 7 done --json" "act 1 x --after 6 --json" "act 1 x --after 9" "meet 1 --close x --json" "meet 1 --with Bad x" "meet 1 --with a,b,c,d,e,f,g x --json" "meet 1 --with a,,b x" "meet 1 x"; do
         # shellcheck disable=SC2086
@@ -187,4 +187,29 @@ if [ -n "$PWSH" ]; then
     a=$(tk show 4 2>&1); b=$(tp show 4 2>&1)
     check "kit.ps1 task done, show: the same" '[ "$a" = "$b" ] && echo "$a" | grep -qx "下次怎麼改：PS 做完"'
 fi
+# ---------- what is left for this tab before it stops; Claude's Stop hook (kit 0.27.1, kit api 1.33) ----------
+mkdir -p "$TK/conf/tabs/t9"; printf 'agent\tops\n' > "$TK/conf/tabs/t9/tab.tsv"
+n=$(tk new "收尾的" --json 2>/dev/null | mj /dev/stdin "print(d[\"id\"])"); m=$(tk new "沒接的" --json 2>/dev/null | mj /dev/stdin "print(d[\"id\"])")
+tk act "$m" "沒接的行動" --agent ops >/dev/null 2>&1; printf 'task\t%s\n' "$m" >> "$TK/conf/tabs/t9/tab.tsv"
+o1=$(HC_TERMINAL_ID=t9 tk stopcheck 2>&1)
+HC_TERMINAL_ID=t9 tk take "$n" >/dev/null 2>&1
+tk act "$n" "給 ops" --agent ops >/dev/null 2>&1; HC_TERMINAL_ID=t9 tk act "$n" "自己記的" >/dev/null 2>&1; tk act "$n" "給別人" --agent qa >/dev/null 2>&1; tk act "$n" "還在等" --agent ops --after 1 >/dev/null 2>&1
+tk meet "$n" --with ops,qa "選哪個？" >/dev/null 2>&1
+o2=$(HC_TERMINAL_ID=t9 tk stopcheck 2>&1); r2=$?; o3=$(HC_TERMINAL_ID=t9 tk stopcheck --json 2>/dev/null); o4=$(tk stopcheck --json 2>/dev/null); r4=$?; o5=$(HC_TERMINAL_ID=t9 tk stopcheck x 2>&1); r5=$?
+check "task stopcheck: the tab's tasks (taken, or tab.tsv's task): its agent's actions and its own with no --agent that can start, open meetings its agent has not replied to" '[ "$o1" = "任務 #$m 還有：行動 #1 沒接的行動" ] && [ $r2 -eq 0 ] && [ "$o2" = "$(printf "任務 #%s 還有：行動 #1 給 ops\n任務 #%s 還有：行動 #2 自己記的\n任務 #%s 會議 #1 等你回覆：選哪個？" $n $n $n)" ] && printf "%s" "$o3" | mj /dev/stdin "assert d=={\"left\":[{\"id\":$n,\"kind\":\"act\",\"k\":1,\"text\":\"給 ops\"},{\"id\":$n,\"kind\":\"act\",\"k\":2,\"text\":\"自己記的\"},{\"id\":$n,\"kind\":\"meet\",\"m\":1,\"text\":\"選哪個？\"}]}, d" && [ $r4 -eq 0 ] && [ "$o4" = "{\"left\": []}" ] && [ $r5 -ne 0 ]'
+hk() { echo '{"session_id":"s","stop_hook_active":false}' | ( cd "$W" && HC_TERMINAL_ID=t9 AGENTKIT_CONFIG="$TK/conf" "$@" task stopcheck --hook ); }
+h1=$(hk "$KIT" 2>/dev/null); r1=$?; h2=$(hk "$KIT" 2>/dev/null)
+check "task stopcheck --hook: blocks the stop once (JSON decision block, the lines and what to do), not again for the same things left" '[ $r1 -eq 0 ] && printf "%s" "$h1" | mj /dev/stdin "assert d[\"decision\"]==\"block\" and d[\"reason\"]==\"這格還有任務上的事沒做完：任務 #$n 還有：行動 #1 給 ops；任務 #$n 還有：行動 #2 自己記的；任務 #$n 會議 #1 等你回覆：選哪個？做完用 kit task act N k done 標掉；真的要等別人，用 kit task say N 說等誰，再停。\", d" && [ -z "$h2" ] && grep -qx "stopcheck	$n:act:1,$n:act:2,$n:meet:1" "$TK/conf/tabs/t9/tab.tsv"'
+if [ -n "$PWSH" ]; then
+    a=$(HC_TERMINAL_ID=t9 tp stopcheck 2>&1); b=$(HC_TERMINAL_ID=t9 tp stopcheck --json 2>/dev/null); c=$(hk "$PWSH" -NoProfile -File "$HERE/../windows/kit.ps1" 2>/dev/null)
+    check "kit.ps1 task stopcheck: the same; --hook: the same things left: not again (the same tab.tsv key)" '[ "$a" = "$o2" ] && [ "$b" = "$o3" ] && [ -z "$c" ]'
+fi
+tk act "$n" 1 done >/dev/null 2>&1
+if [ -n "$PWSH" ]; then h3=$(hk "$PWSH" -NoProfile -File "$HERE/../windows/kit.ps1" 2>/dev/null); else h3=$(hk "$KIT" 2>/dev/null); fi
+h4=$(hk "$KIT" 2>/dev/null)
+check "task stopcheck --hook: what is left changed (an action woken): blocks again, once" 'printf "%s" "$h3" | mj /dev/stdin "assert d[\"decision\"]==\"block\" and \"行動 #4 還在等\" in d[\"reason\"] and \"行動 #1 \" not in d[\"reason\"]" && [ -z "$h4" ]'
+HC_TERMINAL_ID=t9 tk say "$n" "選 A" >/dev/null 2>&1; tk act "$n" 2 done >/dev/null 2>&1; tk act "$n" 4 done >/dev/null 2>&1; tk act "$m" 1 done >/dev/null 2>&1
+h5=$(hk "$KIT" 2>/dev/null); r5=$?
+check "task stopcheck --hook: nothing left: no block, the key cleared" '[ $r5 -eq 0 ] && [ -z "$h5" ] && grep -qx "stopcheck	" "$TK/conf/tabs/t9/tab.tsv" && [ -z "$(HC_TERMINAL_ID=t9 tk stopcheck 2>&1)" ]'
+check "help: kit task stopcheck" 'kit help 2>&1 | grep -q "^  kit task stopcheck "'
 finish

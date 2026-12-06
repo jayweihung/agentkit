@@ -4,6 +4,14 @@
 更新：`kit self-update`，再 `kit sync`；終端機程式整個關掉重開。
 **每台跑 agent 的電腦或主機都要更新**（例如連到的 Linux），不然那台的 agent 用不到新功能。
 
+## 0.27.1（2026-12-06）
+
+更新後要做：每台 `kit self-update`，再 `kit sync`（加上 Claude 的 Stop hook），Claude 要重開才會用到新的 hook。
+
+- 新：`kit task stopcheck [--json]`：這一格接的任務上還有什麼要做：輪到它的行動（等的都做完了）、等它回的會議。
+- 新：Claude 的 Stop hook（`kit task stopcheck --hook`）：agent 要停的時候，這一格的任務上還有事，就擋下來一次，請它做完用 `kit task act N k done` 標掉，或用 `kit task say N` 說在等誰再停。同一批事只擋一次，不會一直擋。Codex、omp 還沒有。
+- 改：`kit office patrol --nudge` 不再問 `ask`（問你的事等了 1 小時）：那是在等你，不是等接的格子，問了只會一直吵主管。照樣列出來。
+
 ## 0.27.0（2026-12-06）
 
 更新後要做：每台 `kit self-update`。畫面程式要讀 `meets` 先確認 `kit api` 至少 1.32。

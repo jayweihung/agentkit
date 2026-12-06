@@ -51,14 +51,14 @@ Check 'office patrol: one line each' { $out -ceq "#7 很久沒有動靜（3 小�
 KitJ office patrol --idle 600 --json; $j = J
 Check 'office patrol --idle MIN: the idle window (an ask: one hour still)' { (@($j.stuck | ForEach-Object { $_.why }) -join ',') -ceq 'ask' }
 $env:PATH = $withHc; KitJ office patrol --nudge --json; $j = J; $env:PATH = $noHc
-Check 'office patrol --nudge: said to the takers through kit task say, a reply line each' { @($j.stuck).Count -eq 3 -and @(Log).Count -eq 4 -and (@(Log) -join "`n").Contains('t7 [#office #7] 巡邏：很久沒有動靜，現在卡在哪？') -and (@(Log) -join "`n").Contains('t7 [#office #7] 巡邏：等的行動都做完了還沒開始，現在卡在哪？') -and @(Lines 7 | Where-Object { $_[1] -ceq 'reply' -and $_[4].StartsWith('巡邏：', [StringComparison]::Ordinal) }).Count -eq 3 }
+Check 'office patrol --nudge: said to the takers through kit task say, a reply line each; ask (waits on you): listed, not said' { @($j.stuck).Count -eq 3 -and @(Log).Count -eq 3 -and -not (@(Log) -join "`n").Contains('問的事還沒有回') -and (@(Log) -join "`n").Contains('t7 [#office #7] 巡邏：很久沒有動靜，現在卡在哪？') -and (@(Log) -join "`n").Contains('t7 [#office #7] 巡邏：等的行動都做完了還沒開始，現在卡在哪？') -and @(Lines 7 | Where-Object { $_[1] -ceq 'reply' -and $_[4].StartsWith('巡邏：', [StringComparison]::Ordinal) }).Count -eq 2 }
 $env:PATH = $withHc; Kit office patrol --nudge; $env:PATH = $noHc
-Check 'office patrol --nudge again within the idle window: still listed, not said again' { @($out.Split("`n") | Where-Object { $_.StartsWith('#7 ') }).Count -eq 3 -and @(Log).Count -eq 4 }
+Check 'office patrol --nudge again within the idle window: still listed, not said again' { @($out.Split("`n") | Where-Object { $_.StartsWith('#7 ') }).Count -eq 3 -and @(Log).Count -eq 3 }
 KitJ office patrol --idle x --json; $r1 = $rc; $j1 = J
 Kit office patrol extra; $r2 = $rc
 Check 'office patrol: --idle not digits, a word: refused' { $r1 -ne 0 -and $j1.error.code -ceq 'usage' -and $r2 -ne 0 }
 Kit api
-Check 'api: 1.32' { $out -ceq '1.32' }
+Check 'api: 1.33' { $out -ceq '1.33' }
 $env:PATH = $withHc; Kit office say '登入頁改好了。'; $env:PATH = $noHc
 Check 'office say: a sentence already ending in 。: no second 。' { (@(Log) -join "`n").Contains('] 新的一句話：登入頁改好了。照辦公室流程：') }
 # patrol: a meeting waiting for replies (kit 0.27.0, kit api 1.32)
