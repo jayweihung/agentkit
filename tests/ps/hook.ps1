@@ -74,7 +74,8 @@ Check 'run rejects unknown tool' { $rc -ne 0 }
 [IO.File]::AppendAllText("$TEAM/skills/gerrit-review/SKILL.md", "hook change`n")
 $sw = [Diagnostics.Stopwatch]::StartNew(); Kit sync --hook; $sw.Stop()
 Check 'hook returns quickly, exit 0' { $rc -eq 0 -and $sw.Elapsed.TotalSeconds -lt 8 }
-for ($i = 0; $i -lt 30; $i++) { if (-not (Test-Path "$H/.config/agentkit/sync.lock")) { break }; Start-Sleep -Milliseconds 500 }
+# the background sync may not have taken the lock yet, and a busy machine takes a while: wait for it done and logged (60 s at most)
+for ($i = 0; $i -lt 120; $i++) { if (-not (Test-Path "$H/.config/agentkit/sync.lock") -and (Test-Path "$H/.config/agentkit/sync.log") -and (ReadT "$H/.config/agentkit/sync.log") -match '(?m)^== ') { break }; Start-Sleep -Milliseconds 500 }
 Start-Sleep -Milliseconds 300
 Check 'hook synced in the background: what this machine has stays (kit 0.13.0: kit sync typed brings it)' { -not (Test-Path "$H/.config/agentkit/sync.lock") -and (ReadT "$H/.config/agentkit/sync.log") -match '(?m)^== ' -and -not (ReadT "$H/.claude/skills/gerrit-review/SKILL.md").Contains('hook change') }
 Check 'hook logs' { (ReadT "$H/.config/agentkit/sync.log") -match '(?m)^== ' }

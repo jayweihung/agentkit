@@ -76,7 +76,8 @@ check "hook added once" '[ "$(jget "$HOME/.claude/settings.json" hooks.SessionSt
 echo "hook change" >> "$TEAM/skills/gerrit-review/SKILL.md"
 start=$(date +%s); kit sync --hook; rc=$?; took=$(( $(date +%s) - start ))
 check "hook returns at once, exit 0" '[ $rc -eq 0 ] && [ $took -le 1 ]'
-for i in 1 2 3 4 5 6 7 8 9 10; do [ -d "$HOME/.config/agentkit/sync.lock" ] || break; sleep 1; done
+# the background sync may not have taken the lock yet, and a busy machine takes a while: wait for it done and logged (60 s at most)
+for i in $(seq 120); do [ ! -d "$HOME/.config/agentkit/sync.lock" ] && grep -q "^== " "$HOME/.config/agentkit/sync.log" 2>/dev/null && break; sleep 0.5; done
 check "hook synced in the background: what this machine has stays (kit 0.13.0: kit sync typed brings it)" '[ ! -d "$HOME/.config/agentkit/sync.lock" ] && grep -q "^== " "$HOME/.config/agentkit/sync.log" && ! grep -q "hook change" "$HOME/.claude/skills/gerrit-review/SKILL.md"'
 check "hook logs" 'grep -q "^== " "$HOME/.config/agentkit/sync.log"'
 check "hook: kit_version not told in the background" '! grep -q 團隊要 "$HOME/.config/agentkit/sync.log" && [ -z "$(state_nag)" ]'
