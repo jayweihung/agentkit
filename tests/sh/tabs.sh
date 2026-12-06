@@ -69,12 +69,18 @@ assert d[\"folder\"][\"items\"]==[{\"kind\":\"skill\",\"name\":\"tc\"}] and {\"k
     b1=$($k check "$S" 2>&1)
     check "$tag: kit check: an agent's plugin no source has" 'echo "$b1" | grep -q "agents/pl.md: 找不到 plugin:nope"'
     rm -f "$S/agents/pl.md"; $k tab rm t4 >/dev/null 2>&1
-    # kit tab bind (kit 0.20.0, kit api 1.25): a tab takes a role; Claude's memory is the role's, the tab's joins it
-    mkdir -p "$TB/t1/memory" "$H/.config/agentkit/roles/hello/memory"; echo tab > "$TB/t1/memory/a.md"; echo tab > "$TB/t1/memory/b.md"; echo role > "$H/.config/agentkit/roles/hello/memory/b.md"
+    # kit tab bind (kit 0.21.0, kit api 1.26): a tab is an agent from now on; Claude's memory is the agent's, the tab's joins it
+    mkdir -p "$TB/t1/memory" "$H/.config/agentkit/memory/hello"; echo tab > "$TB/t1/memory/a.md"; echo tab > "$TB/t1/memory/b.md"; echo agent > "$H/.config/agentkit/memory/hello/b.md"
     o1=$($k tab bind hello --tab t1 2>&1); r1=$?; o2=$($k tab bind nope --tab t1 2>&1); r2=$?; o3=$(unset HC_TERMINAL_ID KIT_TAB; $k tab bind hello 2>&1); r3=$?
     out=$(KIT_DRY_RUN=1 $k open claude --tab t1 2>&1); $k tab show t1 --json > "$T/$tag-bind.json" 2>/dev/null
-    check "$tag: tab bind: the role in tab.tsv and show --json; its memory the role's, the tab's added (the role's own kept)" '[ $r1 -eq 0 ] && grep -qx "role	hello" "$TB/t1/tab.tsv" && pj "$T/$tag-bind.json" "assert d[\"role\"]==\"hello\"" && echo "$out" | grep -qF "$H/.config/agentkit/roles/hello/memory" && grep -qx tab "$H/.config/agentkit/roles/hello/memory/a.md" && grep -qx role "$H/.config/agentkit/roles/hello/memory/b.md" && [ -f "$TB/t1/memory/a.md" ]'
-    check "$tag: tab bind: refused for a role kit does not have, or no tab known" '[ $r2 -ne 0 ] && echo "$o2" | grep -q "找不到角色 nope" && [ $r3 -ne 0 ] && echo "$o3" | grep -q "不知道是哪一格"'
+    check "$tag: tab bind: the agent in tab.tsv and show --json (no role); its memory the agent's, the tab's added (the agent's own kept)" '[ $r1 -eq 0 ] && grep -qx "agent	hello" "$TB/t1/tab.tsv" && pj "$T/$tag-bind.json" "assert d[\"agent\"]==\"hello\" and \"role\" not in d" && echo "$out" | grep -qF "$H/.config/agentkit/memory/hello" && grep -qx tab "$H/.config/agentkit/memory/hello/a.md" && grep -qx agent "$H/.config/agentkit/memory/hello/b.md" && [ -f "$TB/t1/memory/a.md" ]'
+    check "$tag: tab bind: refused for an agent kit does not have, or no tab known" '[ $r2 -ne 0 ] && echo "$o2" | grep -q "找不到 agent nope" && [ $r3 -ne 0 ] && echo "$o3" | grep -q "不知道是哪一格"'
+    # kit agent NAME delete (kit 0.21.0): the file out of its source; git rm when git has it
+    printf -- '---\nname: gone\ndescription: g\n---\nx\n' > "$S/agents/gone.md"; printf -- '---\nname: kept\ndescription: k\n---\nx\n' > "$S/agents/kept.md"
+    o1=$($k agent gone delete 2>&1); r1=$?; o2=$($k agent nope delete 2>&1); r2=$?; o3=$($k agent ../hello delete 2>&1); r3=$?
+    git -C "$S" init -q && git -C "$S" add agents/kept.md && git -C "$S" -c user.email=t@t -c user.name=t commit -qm k
+    o4=$($k agent kept delete 2>&1); r4=$?
+    check "$tag: agent delete: an untracked file goes; git rm when tracked; refused for none or a bad name" '[ $r1 -eq 0 ] && [ ! -e "$S/agents/gone.md" ] && [ $r2 -ne 0 ] && echo "$o2" | grep -q "找不到 agent nope" && [ $r3 -ne 0 ] && [ -f "$S/agents/hello.md" ] && [ $r4 -eq 0 ] && [ ! -e "$S/agents/kept.md" ] && git -C "$S" status --porcelain | grep -q "^D  agents/kept.md" && echo "$o4" | grep -q "kit push"'
     echo "$pass $fail" > "$T/sub"
     )
     read pass fail < "$T/sub"

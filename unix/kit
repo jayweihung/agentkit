@@ -11,7 +11,7 @@ KIT_LIB=$(cd "$(dirname "$0")" && pwd)
 KIT_VERSION=$(cat "$KIT_LIB/VERSION" 2>/dev/null || cat "$KIT_LIB/../VERSION" 2>/dev/null || echo dev)
 # what programs read (kit api): MAJOR.MINOR; MAJOR +1 when something changes incompatibly, MINOR +1 when fields or
 # commands are added. kit.ps1 has the same.
-KIT_API=1.25
+KIT_API=1.26
 KIT_CONF=${AGENTKIT_CONFIG:-$HOME/.config/agentkit}
 KIT_SRC=${AGENTKIT_SOURCES:-$HOME/agentkit}
 MACHINE="$KIT_CONF/machine.yaml"
@@ -3603,11 +3603,11 @@ proc_start() { ps -o lstart= -p "$1" 2>/dev/null | tr -s ' ' | sed 's/^ //; s/ $
 note_read() { # note_read KEY : N_TOOL N_DIR N_AT N_TEXT of that note (KEY: a pid or codex-<thread>; 1 when there is none
     # or the pid was reused)
     local f="$NOTE_DIR/$1" st
-    N_TOOL=; N_DIR=; N_AT=; N_TEXT=; N_TAB=; N_ROLE=
+    N_TOOL=; N_DIR=; N_AT=; N_TEXT=; N_TAB=; N_AGENT=
     [ -f "$f" ] || return 1
     case $1 in *[!0-9]*) ;; *) st=$(proc_start "$1")
         [ -z "$st" ] || [ "$(sed -n 1p "$f")" = "$st" ] || return 1;; esac     # another process now has that pid
-    N_TOOL=$(sed -n 2p "$f" | cut -f1); N_TAB=$(sed -n 2p "$f" | cut -s -f2); N_ROLE=$(sed -n 2p "$f" | cut -s -f3); N_DIR=$(sed -n 3p "$f"); N_AT=$(sed -n 4p "$f"); N_TEXT=$(sed -n '5,$p' "$f")
+    N_TOOL=$(sed -n 2p "$f" | cut -f1); N_TAB=$(sed -n 2p "$f" | cut -s -f2); N_AGENT=$(sed -n 2p "$f" | cut -s -f3); N_DIR=$(sed -n 3p "$f"); N_AT=$(sed -n 4p "$f"); N_TEXT=$(sed -n '5,$p' "$f")
     [ -n "$N_TEXT" ]
 }
 codex_thread_of() { # codex_thread_of PID : the thread id of the Codex in PID (the rollout it has open, else its folder's newest)
@@ -3629,31 +3629,31 @@ note_json() { # note_json PID [SESSION] : that process's note as JSON (text null
     local pid=${1:-null}
     if [ -n "${2:-}" ]; then note_read "codex-$2" && N_SESSION=$2; else note_find "$1"; fi
     if [ -n "$N_TEXT" ]; then
-        printf '{"pid": %s, "session": %s, "tool": %s, "dir": %s, "at": %s, "text": %s, "tab": %s, "role": %s}' "$pid" "$( [ -n "$N_SESSION" ] && json_s "$N_SESSION" || echo null)" "$(json_s "$N_TOOL")" "$(json_s "$N_DIR")" "${N_AT:-null}" "$(json_s "$N_TEXT")" "$(tab_null "$N_TAB")" "$(tab_null "$N_ROLE")"
-    else printf '{"pid": %s, "session": null, "tool": null, "dir": null, "at": null, "text": null, "tab": null, "role": null}' "$pid"; fi
+        printf '{"pid": %s, "session": %s, "tool": %s, "dir": %s, "at": %s, "text": %s, "tab": %s, "agent": %s}' "$pid" "$( [ -n "$N_SESSION" ] && json_s "$N_SESSION" || echo null)" "$(json_s "$N_TOOL")" "$(json_s "$N_DIR")" "${N_AT:-null}" "$(json_s "$N_TEXT")" "$(tab_null "$N_TAB")" "$(tab_null "$N_AGENT")"
+    else printf '{"pid": %s, "session": null, "tool": null, "dir": null, "at": null, "text": null, "tab": null, "agent": null}' "$pid"; fi
 }
 note_ago() { # note_ago EPOCH : 剛剛 / N 分鐘前 / N 小時前 / N 天前
     local d=$(( $(date +%s) - ${1:-0} ))
     if [ "$d" -lt 60 ]; then echo 剛剛; elif [ "$d" -lt 3600 ]; then echo "$((d / 60)) 分鐘前"
     elif [ "$d" -lt 86400 ]; then echo "$((d / 3600)) 小時前"; else echo "$((d / 86400)) 天前"; fi
 }
-here_tab() { # here_tab [PID] : H_TAB H_ROLE: the tab this runs in (kit open's KIT_TAB, else Herdr's HC_TERMINAL_ID; of
-    # PID's start environment when given) and the role it took (kit tab bind), else the agent it was opened with
+here_tab() { # here_tab [PID] : H_TAB H_AGENT: the tab this runs in (kit open's KIT_TAB, else Herdr's HC_TERMINAL_ID; of
+    # PID's start environment when given) and its agent (kit open --agent, kit tab bind)
     local e t
-    H_TAB=${KIT_TAB:-${HC_TERMINAL_ID:-}}; H_ROLE=
+    H_TAB=${KIT_TAB:-${HC_TERMINAL_ID:-}}; H_AGENT=
     if [ -n "${1:-}" ]; then e=$(proc_env "$1"); H_TAB=$(printf '%s\n' "$e" | sed -n 's/^KIT_TAB=//p' | head -1)
         [ -n "$H_TAB" ] || H_TAB=$(printf '%s\n' "$e" | sed -n 's/^HC_TERMINAL_ID=//p' | head -1); fi
     case $H_TAB in ""|[.-]*|*[!A-Za-z0-9._-]*) H_TAB=; return 0;; esac
-    t=$(tab_dir "$H_TAB"); H_ROLE=$(tab_get "$t" role); [ -n "$H_ROLE" ] || H_ROLE=$(tab_get "$t" agent)
+    t=$(tab_dir "$H_TAB"); H_AGENT=$(tab_get "$t" agent)
     return 0
 }
-cmd_note() { # kit note [text...] | --clear | --pid PID [--json] [text...] | --history [--dir DIR | --role ROLE] [--json]
-    local role="" pid="" tool="" dir="" json="" clear="" hist="" text="" a f p n=0 out="" sess="" key
-    local use="用法：kit note [\"做了什麼；下一步\"] | kit note --clear | kit note --pid <pid> [--json] | kit note --history [--dir 資料夾 | --role 角色] [--json]"
+cmd_note() { # kit note [text...] | --clear | --pid PID [--json] [text...] | --history [--dir DIR | --agent NAME] [--json]
+    local ag="" pid="" tool="" dir="" json="" clear="" hist="" text="" a f p n=0 out="" sess="" key
+    local use="用法：kit note [\"做了什麼；下一步\"] | kit note --clear | kit note --pid <pid> [--json] | kit note --history [--dir 資料夾 | --agent 名字] [--json]"
     while [ $# -gt 0 ]; do
         case $1 in
-            --pid|--dir|--role) [ $# -ge 2 ] || die_c usage "$use"
-                case $1 in --pid) pid=$2;; --dir) dir=$2;; *) role=$2;; esac; shift 2;;
+            --pid|--dir|--agent) [ $# -ge 2 ] || die_c usage "$use"
+                case $1 in --pid) pid=$2;; --dir) dir=$2;; *) ag=$2;; esac; shift 2;;
             --json) json=1; shift;;
             --clear) clear=1; shift;;
             --history) hist=1; shift;;
@@ -3664,8 +3664,8 @@ cmd_note() { # kit note [text...] | --clear | --pid PID [--json] [text...] | --h
     done
     [ -z "$json" ] || json_mode
     case $pid in *[!0-9]*) die_c usage "$use";; esac
-    [ -z "$role" ] || { [ -n "$hist" ] && [ -z "$dir" ] || die_c usage "$use"; }
-    if [ -z "$pid" ] && [ -z "$dir" ] && [ -z "$role" ]; then                 # the agent above (history: only for its folder)
+    [ -z "$ag" ] || { [ -n "$hist" ] && [ -z "$dir" ] || die_c usage "$use"; }
+    if [ -z "$pid" ] && [ -z "$dir" ] && [ -z "$ag" ]; then                 # the agent above (history: only for its folder)
         a=$(agent_pid)
         if [ -n "$a" ]; then pid=${a%% *}; tool=${a#* }
         elif [ -n "${CODEX_THREAD_ID:-}" ]; then                 # in Codex's sandbox: no ps, its thread instead
@@ -3674,20 +3674,20 @@ cmd_note() { # kit note [text...] | --clear | --pid PID [--json] [text...] | --h
         elif [ -z "$hist" ]; then die_c no-agent "找不到上面的 agent（claude、codex、omp）：kit note 要在 agent 自己的 shell 裡跑，或用 --pid 指定"; fi
     fi
     if [ -n "$hist" ]; then
-        if [ -z "$role" ]; then                             # by folder; by role: what any tab that role had wrote
+        if [ -z "$ag" ]; then                             # by folder; by agent: what any tab with that agent wrote
             if [ -z "$dir" ] && [ -n "$pid" ]; then dir=$(proc_cwd "$pid"); fi
             [ -n "$dir" ] || dir=$PWD
         fi
-        out=$( [ -f "$NOTE_DIR/history.tsv" ] && awk -F '\t' -v d="$dir" -v r="$role" 'r != "" ? $7 == r : $4 == d' "$NOTE_DIR/history.tsv" | tail -n 20 | awk '{ l[NR] = $0 } END { for (i = NR; i >= 1; i--) print l[i] }' )
+        out=$( [ -f "$NOTE_DIR/history.tsv" ] && awk -F '\t' -v d="$dir" -v r="$ag" 'r != "" ? $7 == r : $4 == d' "$NOTE_DIR/history.tsv" | tail -n 20 | awk '{ l[NR] = $0 } END { for (i = NR; i >= 1; i--) print l[i] }' )
         if [ -n "$json" ]; then
-            if [ -n "$role" ]; then printf '{"role": %s, "notes": [' "$(json_s "$role")" >&3; else printf '{"dir": %s, "notes": [' "$(json_s "$dir")" >&3; fi
+            if [ -n "$ag" ]; then printf '{"agent": %s, "notes": [' "$(json_s "$ag")" >&3; else printf '{"dir": %s, "notes": [' "$(json_s "$dir")" >&3; fi
             [ -z "$out" ] || printf '%s\n' "$out" | while IFS="$TAB" read -r at p t d x tb rl; do
                 [ $n = 0 ] || printf ', ' >&3; n=1
                 case $p in codex-*) a="null, \"session\": $(json_s "${p#codex-}")";; *) a="$p, \"session\": null";; esac
-                printf '{"pid": %s, "tool": %s, "dir": %s, "at": %s, "text": %s, "tab": %s, "role": %s}' "$a" "$(json_s "$t")" "$(json_s "$d")" "$at" "$(json_s "$(printf '%s' "$x" | tr "$US" '\n')")" "$(tab_null "$tb")" "$(tab_null "$rl")" >&3
+                printf '{"pid": %s, "tool": %s, "dir": %s, "at": %s, "text": %s, "tab": %s, "agent": %s}' "$a" "$(json_s "$t")" "$(json_s "$d")" "$at" "$(json_s "$(printf '%s' "$x" | tr "$US" '\n')")" "$(tab_null "$tb")" "$(tab_null "$rl")" >&3
             done
             printf ']}\n' >&3
-        elif [ -z "$out" ]; then echo "（${role:-$dir} 還沒有人寫過進度）"
+        elif [ -z "$out" ]; then echo "（${ag:-$dir} 還沒有人寫過進度）"
         else printf '%s\n' "$out" | while IFS="$TAB" read -r at p t d x tb rl; do
                 printf '%s（%s %s%s）\n' "$(note_ago "$at")" "$t" "${p#codex-}" "${tb:+，格子 $tb}${rl:+，$rl}"; printf '%s\n' "$x" | tr "$US" '\n' | sed 's/^/  /'; done
         fi
@@ -3722,9 +3722,9 @@ cmd_note() { # kit note [text...] | --clear | --pid PID [--json] [text...] | --h
     fi
     find "$NOTE_DIR" -maxdepth 1 -name 'codex-*' -type f -mtime +7 -exec rm -f {} + 2>/dev/null   # Codex threads: a week
     a=$(date +%s)
-    { printf '%s\n' "$( [ -n "$sess" ] || proc_start "$pid")"; printf '%s\t%s\t%s\n%s\n%s\n%s\n' "$tool" "$H_TAB" "$H_ROLE" "$dir" "$a" "$text"; } > "$NOTE_DIR/$key.tmp" && mv "$NOTE_DIR/$key.tmp" "$NOTE_DIR/$key" ||
+    { printf '%s\n' "$( [ -n "$sess" ] || proc_start "$pid")"; printf '%s\t%s\t%s\n%s\n%s\n%s\n' "$tool" "$H_TAB" "$H_AGENT" "$dir" "$a" "$text"; } > "$NOTE_DIR/$key.tmp" && mv "$NOTE_DIR/$key.tmp" "$NOTE_DIR/$key" ||
         die_c no-write "寫不進 $NOTE_DIR"
-    printf '%s\t%s\t%s\t%s\t%s\t%s\t%s\n' "$a" "$key" "$tool" "$dir" "$(printf '%s' "$text" | tr '\n' "$US")" "$H_TAB" "$H_ROLE" >> "$NOTE_DIR/history.tsv"
+    printf '%s\t%s\t%s\t%s\t%s\t%s\t%s\n' "$a" "$key" "$tool" "$dir" "$(printf '%s' "$text" | tr '\n' "$US")" "$H_TAB" "$H_AGENT" >> "$NOTE_DIR/history.tsv"
     [ "$(wc -l < "$NOTE_DIR/history.tsv" | tr -d ' ')" -le $((NOTE_KEEP + 100)) ] ||
         { tail -n $NOTE_KEEP "$NOTE_DIR/history.tsv" > "$NOTE_DIR/history.tmp" && mv "$NOTE_DIR/history.tmp" "$NOTE_DIR/history.tsv"; }
     if [ -n "$json" ]; then note_json "$pid" "$sess" >&3; echo >&3; else say "進度記下了"; fi
@@ -3748,11 +3748,11 @@ proc_up() { # proc_up PID : that process and the ones above it (at most 12, spac
 }
 pend_read() { # pend_read ID : P_PID P_DIR P_AT P_WHAT P_UP of that item; 1 when there is none or its agent is gone
     local f="$PEND_DIR/$1" st
-    P_PID=; P_DIR=; P_AT=; P_WHAT=; P_UP=; P_TAB=; P_ROLE=
+    P_PID=; P_DIR=; P_AT=; P_WHAT=; P_UP=; P_TAB=; P_AGENT=
     [ -f "$f" ] || return 1
     P_PID=$(sed -n 2p "$f"); P_DIR=$(sed -n 3p "$f"); P_AT=$(sed -n 4p "$f"); P_WHAT=$(sed -n 5p "$f"); P_UP=$(sed -n 6p "$f" | tr -cd '0-9 ')
-    P_TAB=$(sed -n 7p "$f"); P_ROLE=$(sed -n 8p "$f")
-    if [ -n "$P_PID" ] && [ -z "$P_ROLE" ]; then              # a role's waits on until done: a new tab of it takes it on                                 # gone: no such process, or another process has that pid
+    P_TAB=$(sed -n 7p "$f"); P_AGENT=$(sed -n 8p "$f")
+    if [ -n "$P_PID" ] && [ -z "$P_AGENT" ]; then              # an agent's waits on until done: a new tab of it takes it on                                 # gone: no such process, or another process has that pid
         kill -0 "$P_PID" 2>/dev/null || [ -n "$(proc_start "$P_PID")" ] || return 1
         st=$(proc_start "$P_PID"); [ -z "$st" ] || [ "$(sed -n 1p "$f")" = "$st" ] || return 1
     fi
@@ -3764,8 +3764,8 @@ pend_json() { # one {"kind": "owner", ...} line per item that still waits
     m=$(hostname -s 2>/dev/null || uname -n)
     pend_ids | while IFS= read -r id; do
         pend_read "$id" || continue
-        printf '{"kind": "owner", "id": %s, "what": %s, "since": %s000, "machine": %s, "dir": %s, "pid": %s, "up": [%s], "tab": %s, "role": %s}\n' "$(json_s "$id")" "$(json_s "$P_WHAT")" \
-            "${P_AT:-0}" "$(json_s "$m")" "$(json_or_null "$P_DIR")" "$(json_uint "$P_PID")" "$(printf '%s' "$P_UP" | awk '{ for (i = 1; i <= NF; i++) printf "%s%d", (i > 1 ? ", " : ""), $i }')" "$(json_or_null "$P_TAB")" "$(json_or_null "$P_ROLE")"
+        printf '{"kind": "owner", "id": %s, "what": %s, "since": %s000, "machine": %s, "dir": %s, "pid": %s, "up": [%s], "tab": %s, "agent": %s}\n' "$(json_s "$id")" "$(json_s "$P_WHAT")" \
+            "${P_AT:-0}" "$(json_s "$m")" "$(json_or_null "$P_DIR")" "$(json_uint "$P_PID")" "$(printf '%s' "$P_UP" | awk '{ for (i = 1; i <= NF; i++) printf "%s%d", (i > 1 ? ", " : ""), $i }')" "$(json_or_null "$P_TAB")" "$(json_or_null "$P_AGENT")"
     done
 }
 pend_prune() { local id; pend_ids | while IFS= read -r id; do pend_read "$id" || rm -f "$PEND_DIR/$id"; done; }
@@ -3778,7 +3778,7 @@ cmd_pending() { # kit pending | kit pending add "<what>" [--id ID] [--pid PID | 
             pend_prune
             pend_ids | while IFS= read -r id; do
                 pend_read "$id" || continue
-                printf '%s：%s（%s%s%s）\n' "$id" "$P_WHAT" "$(note_ago "$P_AT")" "${P_ROLE:+，$P_ROLE}" "${P_DIR:+，$P_DIR}"
+                printf '%s：%s（%s%s%s）\n' "$id" "$P_WHAT" "$(note_ago "$P_AT")" "${P_AGENT:+，$P_AGENT}" "${P_DIR:+，$P_DIR}"
             done
             [ -n "$(pend_ids)" ] || echo "（沒有在等你的事）"
             return 0;;
@@ -3816,7 +3816,7 @@ cmd_pending() { # kit pending | kit pending add "<what>" [--id ID] [--pid PID | 
     mkdir -p "$PEND_DIR" 2>/dev/null; [ -w "$PEND_DIR" ] || die_c no-write "寫不進 $PEND_DIR"
     pend_prune
     since=$(date +%s); pend_read "$id" && since=$P_AT              # the same item again: it has waited since then
-    { printf '%s\n' "$( [ -z "$pid" ] || proc_start "$pid")"; printf '%s\n%s\n%s\n%s\n%s\n' "$pid" "$( [ -z "$pid" ] && printf '%s' "$PWD" || proc_cwd "$pid")" "$since" "$text" "$(proc_up "${pid:-$PPID}")"; printf '%s\n%s\n' "$H_TAB" "$H_ROLE"; } \
+    { printf '%s\n' "$( [ -z "$pid" ] || proc_start "$pid")"; printf '%s\n%s\n%s\n%s\n%s\n' "$pid" "$( [ -z "$pid" ] && printf '%s' "$PWD" || proc_cwd "$pid")" "$since" "$text" "$(proc_up "${pid:-$PPID}")"; printf '%s\n%s\n' "$H_TAB" "$H_AGENT"; } \
         > "$PEND_DIR/$id.tmp" && mv "$PEND_DIR/$id.tmp" "$PEND_DIR/$id" || die_c no-write "寫不進 $PEND_DIR"
     say "記下了：${id}（等到了跑 kit pending done ${id}）"
 }
@@ -5573,31 +5573,31 @@ tab_load() { # tab_load TOOL TABDIR : L_* for what the tab has and no layer belo
         L_BODY=$t/agent.md; fm=$(fm_of "$t/agent.md")
         L_ONLY=$(fm_val "$fm" tools.only | paste -sd, -); L_DENY=$(fm_val "$fm" tools.deny)
     fi
-    [ "$tool" != claude ] || { fm=$(tab_get "$t" role); L_MEM=$t/memory; [ -z "$fm" ] || L_MEM=$(role_dir "$fm")/memory; mkdir -p "$L_MEM"; }
+    [ "$tool" != claude ] || { L_MEM=$(tab_get "$t" memory); [ -n "$L_MEM" ] || L_MEM=$t/memory; mkdir -p "$L_MEM"; }
 }
-role_dir() { printf '%s/roles/%s\n' "$KIT_CONF" "$1"; }   # a role's own (Claude's memory): whichever tab takes it
-tab_bind() { # kit tab bind ROLE [--tab ID] : this tab (Herdr's terminal, or ID) takes that role (a kit agent): its notes and
-    # waits carry the role, its Claude's memory is the role's from its next start; the agent above, its folder and
-    # conversation are noted in tab.tsv
-    local use="用法：kit tab bind <角色> [--tab <分頁>]" role=${1:-} id t m a sid=""
+tab_bind() { # kit tab bind AGENT [--tab ID] : this tab (Herdr's terminal, or ID) is that kit agent from now on: its notes
+    # and waits carry the agent (waits stay until done), its Claude's memory is the agent's ($KIT_CONF/memory/AGENT, shared by
+    # every tab bound to it) from its next start; the agent above, its folder and conversation are noted in tab.tsv
+    local use="用法：kit tab bind <agent> [--tab <分頁>]" ag=${1:-} id t m a sid=""
     [ $# -ge 1 ] || die_c usage "$use"; shift
     id=${KIT_TAB:-${HC_TERMINAL_ID:-}}
     case ${1:-} in --tab) [ $# -eq 2 ] || die_c usage "$use"; id=$2;; "") ;; *) die_c usage "$use";; esac
     [ -n "$id" ] || die_c no_tab "不知道是哪一格：在 Herdr 的格子裡跑，或用 --tab 指定"
     tab_ok "$id"; need_init
-    find_item agent "$role" > /dev/null || die_c no_agent "找不到角色 ${role}（角色就是 kit 的 agent：打 kit agents 看有哪些）"
+    valid_name "$ag" && find_item agent "$ag" > /dev/null || die_c no_agent "找不到 agent ${ag}（打 kit agents 看有哪些）"
     t=$(tab_dir "$id"); mkdir -p "$t" || die "沒辦法建立 $t"
     [ -f "$t/tab.tsv" ] || printf 'agent\t\nmade\t%s\n' "$(date +%s)" > "$t/tab.tsv"
-    tab_set "$t" role "$role"
+    tab_set "$t" agent "$ag"
     a=$(agent_pid)
     if [ -n "$a" ]; then
         tab_set "$t" tool "${a#* }"; tab_set "$t" pid "${a%% *}"; tab_set "$t" dir "$(proc_cwd "${a%% *}")"
         [ "${a#* }" != claude ] || sid=$(claude_session "${a%% *}" "$(proc_cwd "${a%% *}")" | cut -f1)
         [ -z "$sid" ] || tab_set "$t" session "$sid"
     fi
-    m=$(role_dir "$role")/memory; mkdir -p "$m" || die "沒辦法建立 $m"
-    [ ! -d "$t/memory" ] || cp -Rn "$t/memory/." "$m/" 2>/dev/null   # the tab's memory joins the role's: the role's own files win, the tab keeps its copy
-    say "kit：分頁 $id 現在是 ${role}：進度和要你同意的事記在角色下，重開也還在；這格的 Claude 下次開起來用角色的記憶"
+    m=$KIT_CONF/memory/$ag; mkdir -p "$m" || die "沒辦法建立 $m"
+    [ ! -d "$t/memory" ] || cp -Rn "$t/memory/." "$m/" 2>/dev/null   # the tab's memory joins the agent's: the agent's own files win, the tab keeps its copy
+    tab_set "$t" memory "$m"
+    say "kit：分頁 $id 現在是 ${ag}：進度和要你同意的事記在 $ag 下，重開也還在；這格的 Claude 下次開起來用 $ag 的記憶"
 }
 
 cmd_open() { # kit open claude|codex|omp [--agent NAME] [--tab ID | --tab-env VAR] [-- ARGS...]
@@ -5672,7 +5672,7 @@ tab_add_rm() { # tab_add_rm add|rm ID KIND NAME : only that tab has it, or no lo
 tab_alive() { local p; p=$(tab_get "$1" pid); [ -n "$p" ] && kill -0 "$p" 2>/dev/null; }   # its tool still runs
 tab_null() { if [ -n "$1" ]; then json_s "$1"; else echo null; fi; }    # a JSON string, null when empty
 cmd_tab() { # kit tab list [--json] | show ID [--json] | rm ID... | keep [ID...]
-    local use="用法：kit tab list [--json] | kit tab show <分頁> [--json] | kit tab bind <角色> [--tab <分頁>] | kit tab rm <分頁>... | kit tab keep [<分頁>...]"
+    local use="用法：kit tab list [--json] | kit tab show <分頁> [--json] | kit tab bind <agent> [--tab <分頁>] | kit tab rm <分頁>... | kit tab keep [<分頁>...]"
     local sub=${1:-} json="" a t id ids="" n=0 first k nm from b acct fo fi out tool
     [ $# -gt 0 ] && shift
     [ "$sub" != bind ] || { tab_bind "$@"; return; }
@@ -5687,7 +5687,7 @@ cmd_tab() { # kit tab list [--json] | show ID [--json] | rm ID... | keep [ID...]
             t=${t%/}; [ -f "$t/tab.tsv" ] || continue; id=${t##*/}
             if [ -n "$json" ]; then
                 [ $first = 1 ] || out="$out,"; first=0
-                out="$out$LF  {\"tab\": $(json_s "$id"), \"tool\": $(tab_null "$(tab_get "$t" tool)"), \"agent\": $(tab_null "$(tab_get "$t" agent)"), \"role\": $(tab_null "$(tab_get "$t" role)"), \"dir\": $(tab_null "$(tab_get "$t" dir)"), \"made\": $(a=$(tab_get "$t" made); echo "${a:-0}"), \"live\": $(tab_alive "$t" && echo true || echo false), \"items\": $(tab_items "$t" | grep -c .)}"
+                out="$out$LF  {\"tab\": $(json_s "$id"), \"tool\": $(tab_null "$(tab_get "$t" tool)"), \"agent\": $(tab_null "$(tab_get "$t" agent)"), \"dir\": $(tab_null "$(tab_get "$t" dir)"), \"made\": $(a=$(tab_get "$t" made); echo "${a:-0}"), \"live\": $(tab_alive "$t" && echo true || echo false), \"items\": $(tab_items "$t" | grep -c .)}"
             else
                 a=$(tab_get "$t" agent)
                 printf '%s\t%s\t%s\t%s\t%s 項%s\n' "$id" "$(tab_get "$t" tool)" "${a:--}" "$(tab_get "$t" dir)" "$(tab_items "$t" | grep -c .)" "$(tab_alive "$t" || echo '（沒在跑）')"
@@ -5720,8 +5720,8 @@ cmd_tab() { # kit tab list [--json] | show ID [--json] | rm ID... | keep [ID...]
             [ $first = 1 ] || out="$out,"; first=0
             out="$out$LF  {\"kind\": $(json_s "$k"), \"name\": $(json_s "$nm"), \"from\": $(json_s "$from"), \"below\": $(tab_null "$b"), \"restart\": $(tab_restart "$tool" "$k" && echo true || echo false)}"
         done <<< "$(tab_items "$t")"
-        printf '{"kit": %s, "api": %s, "tab": %s, "tool": %s, "agent": %s, "role": %s, "dir": %s, "made": %s, "live": %s,\n "items": [%s%s],\n "folder": {"dir": %s, "items": [%s]},\n "account": [%s]}\n' \
-            "$(json_s "$KIT_VERSION")" "$(json_s "$KIT_API")" "$(json_s "$id")" "$(tab_null "$tool")" "$(tab_null "$a")" "$(tab_null "$(tab_get "$t" role)")" \
+        printf '{"kit": %s, "api": %s, "tab": %s, "tool": %s, "agent": %s, "dir": %s, "made": %s, "live": %s,\n "items": [%s%s],\n "folder": {"dir": %s, "items": [%s]},\n "account": [%s]}\n' \
+            "$(json_s "$KIT_VERSION")" "$(json_s "$KIT_API")" "$(json_s "$id")" "$(tab_null "$tool")" "$(tab_null "$a")" \
             "$(tab_null "$(tab_get "$t" dir)")" "$(b=$(tab_get "$t" made); echo "${b:-0}")" "$(tab_alive "$t" && echo true || echo false)" \
             "$out" "${out:+$LF }" "$(tab_null "$fo")" "$(tab_kinds "$fi")" "$(tab_kinds "$acct")" >&3
         ;;
@@ -7502,8 +7502,9 @@ open_asks() { S=$1 LC_ALL=C awk "$OPEN_AWK"' BEGIN { exit !asks(ENVIRON["S"]) }'
 open_line() { S=$1 LC_ALL=C awk "$OPEN_AWK"' BEGIN { print uhead(squash(ENVIRON["S"]), 200) }' </dev/null; }   # agents.js oneLine
 mtime_s() { local m; m=$(mtimes "$1"); m=${m##*"$TAB"}; printf '%s' "${m:-0}"; }   # mtime_s FILE : its last change (seconds since 1970)
 
-cmd_agent() { # kit agent <name> add|rm rule|skill|mcp|plugin <item>
-    [ $# -eq 4 ] || die "用法：kit agent <名字> add|rm rule|skill|mcp|plugin <東西>"
+cmd_agent() { # kit agent <name> add|rm rule|skill|mcp|plugin <item> | kit agent <name> delete
+    [ $# -eq 2 ] && [ "$2" = delete ] && { agent_delete "$1"; return; }
+    [ $# -eq 4 ] || die "用法：kit agent <名字> add|rm rule|skill|mcp|plugin <東西> | kit agent <名字> delete"
     need_init
     local n=$1 verb=$2 k=$3 item=$4 f fm key cur new d
     case $verb in add|rm) ;; *) die "用法：kit agent <名字> add|rm rule|skill|mcp|plugin <東西>";; esac
@@ -7526,6 +7527,22 @@ cmd_agent() { # kit agent <name> add|rm rule|skill|mcp|plugin <item>
     case $d/ in "$KIT_SRC"/*|"$(real_dir "$KIT_SRC" || printf '%s' "$KIT_SRC")"/*) warn "這個檔案在 kit 自己同步用的資料夾（${KIT_SRC}）裡：沒送出前，kit sync 可能沒辦法更新它；最好在你自己 clone 的來源改";; esac
     [ -z "$M_APPROVALS" ] || warn "這台只用簽過的版本（approvals）：改的要送出、合併、再簽過，這台才會用到"
 }
+agent_delete() { # kit agent NAME delete : its file out of its source (git rm when git has it); kit push sends that
+    need_init
+    local n=$1 f d
+    valid_name "$n" || die_c usage "名字只能用小寫英文、數字和 -：$n"
+    f=$(find_item agent "$n") || die_c not_found "找不到 agent ${n}（打 kit agents 看有哪些）"
+    d=${f%/agents/*}
+    if git -C "$d" ls-files --error-unmatch "agents/$n.md" > /dev/null 2>&1; then
+        git -C "$d" rm -q -- "agents/$n.md" || die "沒刪掉 $f（git rm 失敗）"
+        say "agent ${n}：刪掉了 ${f}（還沒送出：打  kit push --to $(basename "$d")；送出前要拿回來：git -C $d checkout HEAD -- agents/$n.md）"
+    else
+        rm -f -- "$f" || die "沒刪掉 $f"
+        say "agent ${n}：刪掉了 ${f}（還沒送出過，git 裡沒有）"
+    fi
+    case $d/ in "$KIT_SRC"/*|"$(real_dir "$KIT_SRC" || printf '%s' "$KIT_SRC")"/*) warn "這個檔案在 kit 自己同步用的資料夾（${KIT_SRC}）裡：沒送出前，kit sync 可能沒辦法更新它；最好在你自己 clone 的來源改";; esac
+    [ -z "$M_APPROVALS" ] || warn "這台只用簽過的版本（approvals）：刪的要送出、合併、再簽過，這台才會用到"
+}
 
 usage() {
     cat <<'EOF'
@@ -7538,6 +7555,7 @@ kit - 管理 AI 寫程式工具的 rule、skill、MCP 和 agent
   kit agents --json                 每個 agent 用了哪些 rule、skill、MCP（JSON，給畫面程式用）
   kit agents --open --json          這台開著的 agent：哪個在等你、做完了還有什麼在跑（Herdr；給手機這種沒有 Kit 面板的畫面）
   kit agent <名字> add|rm rule|skill|mcp|plugin <東西>   改 agent 用的東西（改來源裡的檔案，再用 kit push 送出）
+  kit agent <名字> delete           刪掉這個 agent（從來源拿掉，再用 kit push 送出）
   kit add rule|skill|mcp <名字>     開始用（整個帳號：每個資料夾、每個 agent 都有）
   kit rm  rule|skill|mcp <名字>     不用了（之後 sync 也不會加回來）
   kit add|rm plugin <名字>          外掛（skill、hook、MCP 一起）：照 Claude、Codex、omp 自己裝外掛的方式裝，
@@ -7562,6 +7580,7 @@ kit - 管理 AI 寫程式工具的 rule、skill、MCP 和 agent
                                   那個 agent 這次對話用了哪些 skill、MCP，幾次、第幾輪（--json 給程式讀）
   kit note ["做了什麼；下一步"]      agent 寫自己做到哪（一兩行，畫面上看得到）；不帶文字：印出現在寫的
   kit note --history [--dir 資料夾]   這個資料夾最近的進度（包括已經關掉的 agent），交接時先看
+  kit note --history --agent <名字>   用這個 agent 的格子最近寫的進度（換過格子也在）
   kit note --pid <pid> [--json]     某個 agent 的進度（--json 給程式讀）；--clear 清掉自己的
   kit pending add "要你同意：…" [--id 名字]
                                     agent 或服務在等你同意時記一筆（畫面程式會提醒你）；kit pending done <名字> 拿掉
@@ -7571,6 +7590,7 @@ kit - 管理 AI 寫程式工具的 rule、skill、MCP 和 agent
                                     開工具，這個分頁自己一份規則、技能、MCP、外掛、記憶（--agent：一開始放那個 agent 的）
   kit add|rm --tab <分頁> <種類> <名字>   只改這個分頁（下面的資料夾或帳號已經有的不加）
   kit tab list|show <分頁> [--json]   有哪些分頁、一個分頁三層各有什麼
+  kit tab bind <agent> [--tab <分頁>]  這格從現在起是這個 agent：進度、要你同意的事、Claude 的記憶跟著 agent，換格子還在
   kit tab rm <分頁>... | kit tab keep [<分頁>...]   分頁關掉了：清掉它那一份（keep：留這些和還在跑的，別的清掉）
   kit sync [--force]                全部換成來源最新的（自動的同步只裝新加的、拿掉不要的，已經在用的不換）
   kit sync --dry-run                先看 skill 會怎麼改，給一個雜湊；kit sync --expect 雜湊：清單一樣才改

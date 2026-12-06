@@ -21,7 +21,7 @@ foreach ($v in @((Join-Path $KitLib 'VERSION'), (Join-Path (Split-Path -Parent $
 }
 # what programs read (kit api): MAJOR.MINOR; MAJOR +1 when something changes incompatibly, MINOR +1 when fields or
 # commands are added. unix/kit has the same.
-$script:KitApi = '1.25'
+$script:KitApi = '1.26'
 function Env-Or($name, $default) { $v = [Environment]::GetEnvironmentVariable($name); if ($v) { $v } else { $default } }
 $script:KitConf = Env-Or 'AGENTKIT_CONFIG' (Join-Path $UserHome '.config/agentkit')
 $script:KitSrc = Env-Or 'AGENTKIT_SOURCES' (Join-Path $UserHome 'agentkit')
@@ -5340,7 +5340,7 @@ function Note-Read([string]$p) { # @(tool, dir, at, text) of that note (P: a pid
     if ($p -cmatch '^[0-9]+\z') { $st = Proc-Start $p; if ($st -and $l[0] -cne $st) { return $null } }   # another process now has that pid
     $t = ($l[4..($l.Count - 1)] -join "`n")
     if (-not $t) { return $null }
-    $c = @($l[1].Split("`t")); while ($c.Count -lt 3) { $c += '' }                 # the tool, then the tab and its role
+    $c = @($l[1].Split("`t")); while ($c.Count -lt 3) { $c += '' }                 # the tool, then the tab and its agent
     , @($c[0], $l[2], $l[3], $t, $c[1], $c[2])
 }
 function Codex-ThreadOf([string]$p) { # the thread id of the Codex in process P (the rollout it has open, else its folder's newest), or ''
@@ -5359,15 +5359,15 @@ function Note-Json([string]$p, [string]$sess = '') {
     $pj = if ($p) { $p } else { 'null' }
     $r = $null
     if ($sess) { $x = Note-Read "codex-$sess"; if ($x) { $r = @($x[0], $x[1], $x[2], $x[3], $sess, $x[4], $x[5]) } } else { $r = Note-Find $p }
-    if ($r) { return '{"pid": ' + $pj + ', "session": ' + $(if ($r[4]) { Json-S $r[4] } else { 'null' }) + ', "tool": ' + (Json-S $r[0]) + ', "dir": ' + (Json-S $r[1]) + ', "at": ' + $(if ($r[2]) { $r[2] } else { 'null' }) + ', "text": ' + (Json-S $r[3]) + ', "tab": ' + (Json-OrNull $r[5]) + ', "role": ' + (Json-OrNull $r[6]) + '}' }
-    '{"pid": ' + $pj + ', "session": null, "tool": null, "dir": null, "at": null, "text": null, "tab": null, "role": null}'
+    if ($r) { return '{"pid": ' + $pj + ', "session": ' + $(if ($r[4]) { Json-S $r[4] } else { 'null' }) + ', "tool": ' + (Json-S $r[0]) + ', "dir": ' + (Json-S $r[1]) + ', "at": ' + $(if ($r[2]) { $r[2] } else { 'null' }) + ', "text": ' + (Json-S $r[3]) + ', "tab": ' + (Json-OrNull $r[5]) + ', "agent": ' + (Json-OrNull $r[6]) + '}' }
+    '{"pid": ' + $pj + ', "session": null, "tool": null, "dir": null, "at": null, "text": null, "tab": null, "agent": null}'
 }
-function Here-Tab([string]$p = '') { # @(tab, role): the tab this runs in (kit open's KIT_TAB, else Herdr's HC_TERMINAL_ID; of process
-    # P's start environment when given) and the role it took (kit tab bind), else the agent it was opened with (as unix/kit's here_tab)
+function Here-Tab([string]$p = '') { # @(tab, agent): the tab this runs in (kit open's KIT_TAB, else Herdr's HC_TERMINAL_ID; of process
+    # P's start environment when given) and its agent (kit open --agent, kit tab bind) (as unix/kit's here_tab)
     $tb = if ($env:KIT_TAB) { [string]$env:KIT_TAB } else { [string]$env:HC_TERMINAL_ID }
     if ($p) { $e = @(Proc-Env ([int]$p)); $tb = ''; foreach ($k in 'KIT_TAB=', 'HC_TERMINAL_ID=') { if (-not $tb) { foreach ($l in $e) { if ([string]$l -and ([string]$l).StartsWith($k)) { $tb = ([string]$l).Substring($k.Length); break } } } } }
     if ($tb -cnotmatch '^[A-Za-z0-9_][A-Za-z0-9._-]{0,63}\z') { return , @('', '') }
-    $t = Tab-Dir $tb; $r = Tab-Get $t 'role'; if (-not $r) { $r = Tab-Get $t 'agent' }
+    $t = Tab-Dir $tb; $r = Tab-Get $t 'agent'
     , @($tb, $r)
 }
 function Note-Ago([string]$at) {
@@ -5375,25 +5375,25 @@ function Note-Ago([string]$at) {
     if ($d -lt 60) { '剛剛' } elseif ($d -lt 3600) { "$([math]::Floor($d / 60)) 分鐘前" } elseif ($d -lt 86400) { "$([math]::Floor($d / 3600)) 小時前" } else { "$([math]::Floor($d / 86400)) 天前" }
 }
 function Cmd-Note($rest) { # kit note [text...] | --clear | --pid PID [--json] [text...] | --history [--dir DIR] [--json]
-    $use = '用法：kit note ["做了什麼；下一步"] | kit note --clear | kit note --pid <pid> [--json] | kit note --history [--dir 資料夾 | --role 角色] [--json]'
-    $rest = @($rest); $role = ''; $own = $false; $cpid = ''; $tool = ''; $dir = ''; $json = $false; $clear = $false; $hist = $false; $words = New-List; $sess = 
+    $use = '用法：kit note ["做了什麼；下一步"] | kit note --clear | kit note --pid <pid> [--json] | kit note --history [--dir 資料夾 | --agent 名字] [--json]'
+    $rest = @($rest); $ag = ''; $own = $false; $cpid = ''; $tool = ''; $dir = ''; $json = $false; $clear = $false; $hist = $false; $words = New-List; $sess = 
     for ($i = 0; $i -lt $rest.Count; $i++) {
         $a = [string]$rest[$i]
         if ($a -ceq '--json') { $json = $true; continue }
         if ($a -ceq '--clear') { $clear = $true; continue }
         if ($a -ceq '--history') { $hist = $true; continue }
         if ($a -ceq '--') { for ($j = $i + 1; $j -lt $rest.Count; $j++) { $words.Add([string]$rest[$j]) }; break }
-        if ($a -ceq '--pid' -or $a -ceq '--dir' -or $a -ceq '--role') {
+        if ($a -ceq '--pid' -or $a -ceq '--dir' -or $a -ceq '--agent') {
             if ($i + 1 -ge $rest.Count) { Die-C usage $use }
-            $v = [string]$rest[++$i]; if ($a -ceq '--pid') { $cpid = $v } elseif ($a -ceq '--dir') { $dir = $v } else { $role = $v }; continue
+            $v = [string]$rest[++$i]; if ($a -ceq '--pid') { $cpid = $v } elseif ($a -ceq '--dir') { $dir = $v } else { $ag = $v }; continue
         }
         if ($a.StartsWith('-')) { Die-C usage $use }
         $words.Add($a)
     }
     if ($json) { $script:JsonOut = $true }
     if ($cpid -and $cpid -cnotmatch '^[0-9]+\z') { Die-C usage $use }
-    if ($role -and (-not $hist -or $dir)) { Die-C usage $use }
-    if (-not $cpid -and -not $dir -and -not $role) {              # the agent above (history: only for its folder)
+    if ($ag -and (-not $hist -or $dir)) { Die-C usage $use }
+    if (-not $cpid -and -not $dir -and -not $ag) {              # the agent above (history: only for its folder)
         $ap = Agent-Pid
         if ($ap) { $cpid = [string]$ap[0]; $tool = [string]$ap[1]; $own = $true }
         elseif ($env:CODEX_THREAD_ID) {                           # in Codex's sandbox: no process list, its thread instead
@@ -5404,19 +5404,19 @@ function Cmd-Note($rest) { # kit note [text...] | --clear | --pid PID [--json] [
     }
     $hf = Join-Path $NoteDir 'history.tsv'
     if ($hist) {
-        if (-not $role) {                                          # by folder; by role: what any tab that role had wrote
+        if (-not $ag) {                                          # by folder; by agent: what any tab with that agent wrote
             if (-not $dir -and $cpid) { $dir = Proc-Cwd ([int]$cpid) }
             if (-not $dir) { $dir = (Get-Location).ProviderPath }
         }
         $rows = New-List
-        if (Test-Path -LiteralPath $hf) { foreach ($l in [IO.File]::ReadAllLines($hf, $Utf8)) { $f = @($l -split "`t"); if ($f.Count -ge 5 -and $(if ($role) { $f.Count -ge 7 -and $f[6] -ceq $role } else { $f[3] -ceq $dir })) { $rows.Add($l) } } }
+        if (Test-Path -LiteralPath $hf) { foreach ($l in [IO.File]::ReadAllLines($hf, $Utf8)) { $f = @($l -split "`t"); if ($f.Count -ge 5 -and $(if ($ag) { $f.Count -ge 7 -and $f[6] -ceq $ag } else { $f[3] -ceq $dir })) { $rows.Add($l) } } }
         $sel = [string[]]$rows.ToArray(); if ($sel.Count -gt 20) { $sel = [string[]]$sel[($sel.Count - 20)..($sel.Count - 1)] }
         [array]::Reverse($sel)
         $sel = @(foreach ($l in $sel) { $f = @($l -split "`t"); while ($f.Count -lt 7) { $f += '' }; , $f })
         if ($json) {
-            $items = @(foreach ($f in $sel) { '{"pid": ' + $(if ($f[1].StartsWith('codex-')) { 'null, "session": ' + (Json-S $f[1].Substring(6)) } else { $f[1] + ', "session": null' }) + ', "tool": ' + (Json-S $f[2]) + ', "dir": ' + (Json-S $f[3]) + ', "at": ' + $f[0] + ', "text": ' + (Json-S ($f[4].Replace($US, "`n"))) + ', "tab": ' + (Json-OrNull $f[5]) + ', "role": ' + (Json-OrNull $f[6]) + '}' })
-            Out-Json ($(if ($role) { '{"role": ' + (Json-S $role) } else { '{"dir": ' + (Json-S $dir) }) + ', "notes": [' + ($items -join ', ') + ']}')
-        } elseif ($sel.Count -eq 0) { Say "（$(if ($role) { $role } else { $dir }) 還沒有人寫過進度）" }
+            $items = @(foreach ($f in $sel) { '{"pid": ' + $(if ($f[1].StartsWith('codex-')) { 'null, "session": ' + (Json-S $f[1].Substring(6)) } else { $f[1] + ', "session": null' }) + ', "tool": ' + (Json-S $f[2]) + ', "dir": ' + (Json-S $f[3]) + ', "at": ' + $f[0] + ', "text": ' + (Json-S ($f[4].Replace($US, "`n"))) + ', "tab": ' + (Json-OrNull $f[5]) + ', "agent": ' + (Json-OrNull $f[6]) + '}' })
+            Out-Json ($(if ($ag) { '{"agent": ' + (Json-S $ag) } else { '{"dir": ' + (Json-S $dir) }) + ', "notes": [' + ($items -join ', ') + ']}')
+        } elseif ($sel.Count -eq 0) { Say "（$(if ($ag) { $ag } else { $dir }) 還沒有人寫過進度）" }
         else { foreach ($f in $sel) { Say "$(Note-Ago $f[0])（$($f[2]) $($f[1] -replace '^codex-', '')$(if ($f[5]) { "，格子 $($f[5])" })$(if ($f[6]) { "，$($f[6])" })）"; foreach ($x in $f[4].Split([char]31)) { Say "  $x" } } }
         return
     }
@@ -5475,7 +5475,7 @@ function Pend-Read([string]$id) { # @(pid, dir, at, what, up) of that item, or $
     $l = @([IO.File]::ReadAllText($f, $Utf8) -split "`n")
     while ($l.Count -lt 8) { $l += '' }
     $p = $l[1]
-    if ($p -and -not $l[7]) {                                    # gone: no such process, or another process has that pid (a role's waits on until done)
+    if ($p -and -not $l[7]) {                                    # gone: no such process, or another process has that pid (an agent's waits on until done)
         if (-not (Proc-Alive $p)) { return $null }
         $st = Proc-Start $p; if ($st -and $l[0] -cne $st) { return $null }
     }
@@ -5492,7 +5492,7 @@ function Pend-Json { # one {"kind": "owner", ...} per item that still waits
     $m = Host-Short
     foreach ($id in @(Pend-Ids)) {
         $r = Pend-Read $id; if (-not $r) { continue }
-        '{"kind": "owner", "id": ' + (Json-S $id) + ', "what": ' + (Json-S $r[3]) + ', "since": ' + $(if ($r[2]) { $r[2] } else { '0' }) + '000, "machine": ' + (Json-S $m) + ', "dir": ' + (Json-OrNull $r[1]) + ', "pid": ' + $(if ($r[0]) { $r[0] } else { 'null' }) + ', "up": [' + ((@($r[4] -split ' ' | Where-Object { $_ }) | ForEach-Object { [string][long]$_ }) -join ', ') + '], "tab": ' + (Json-OrNull $r[5]) + ', "role": ' + (Json-OrNull $r[6]) + '}'
+        '{"kind": "owner", "id": ' + (Json-S $id) + ', "what": ' + (Json-S $r[3]) + ', "since": ' + $(if ($r[2]) { $r[2] } else { '0' }) + '000, "machine": ' + (Json-S $m) + ', "dir": ' + (Json-OrNull $r[1]) + ', "pid": ' + $(if ($r[0]) { $r[0] } else { 'null' }) + ', "up": [' + ((@($r[4] -split ' ' | Where-Object { $_ }) | ForEach-Object { [string][long]$_ }) -join ', ') + '], "tab": ' + (Json-OrNull $r[5]) + ', "agent": ' + (Json-OrNull $r[6]) + '}'
     }
 }
 function Pend-Prune { foreach ($id in @(Pend-Ids)) { if (-not (Pend-Read $id)) { Remove-Item -LiteralPath (Join-Path $PendDir $id) -Force -ErrorAction SilentlyContinue } } }
@@ -7182,7 +7182,7 @@ function Tab-Load([string]$tool, [string]$t) { # $script:L for what the tab has 
         $script:L.Body = $af; $fm = @(); try { $fm = @(Yaml-Lines $af -Frontmatter) } catch { }
         $script:L.Only = @(YGet-From $fm 'tools.only'); $script:L.Deny = @(YGet-From $fm 'tools.deny')
     }
-    if ($tool -eq 'claude') { $r = Tab-Get $t 'role'; $script:L.Mem = if ($r) { Join-Path (Role-Dir $r) 'memory' } else { Join-Path $t 'memory' }; Ensure-Dir $script:L.Mem }
+    if ($tool -eq 'claude') { $r = Tab-Get $t 'memory'; $script:L.Mem = if ($r) { $r } else { Join-Path $t 'memory' }; Ensure-Dir $script:L.Mem }
 }
 function Cmd-Open($rest) { # kit open claude|codex|omp [--agent NAME] [--tab ID | --tab-env VAR] [-- ARGS...]
     $rest = @($rest | Where-Object { $null -ne $_ })
@@ -7263,36 +7263,36 @@ function Tab-Alive([string]$t) { $p = Tab-Get $t 'pid'; $s = Tab-Get $t 'start';
     (Get-Process -Id ([int]$p) -ErrorAction SilentlyContinue).ProcessName -in @('powershell', 'pwsh') }
 function Tab-Null([string]$s) { if ($s) { Json-S $s } else { 'null' } }
 function Tab-Kinds($items) { (@($items | Where-Object { $_ -match '^[^:]+:[^:]+$' } | ForEach-Object { $c = $_.Split(':'); "{`"kind`": $(Json-S $c[0]), `"name`": $(Json-S $c[1])}" }) -join ', ') }
-function Role-Dir([string]$r) { Join-Path (Join-Path $KitConf 'roles') $r }   # a role's own (Claude's memory): whichever tab takes it
-function Tab-Bind($rest) { # kit tab bind ROLE [--tab ID] (as unix/kit's tab_bind)
-    $use = '用法：kit tab bind <角色> [--tab <分頁>]'
+function Tab-Bind($rest) { # kit tab bind AGENT [--tab ID] (as unix/kit's tab_bind)
+    $use = '用法：kit tab bind <agent> [--tab <分頁>]'
     $rest = @($rest); if ($rest.Count -lt 1) { Die-C usage $use }
-    $role = [string]$rest[0]; $id = if ($env:KIT_TAB) { [string]$env:KIT_TAB } else { [string]$env:HC_TERMINAL_ID }
+    $ag = [string]$rest[0]; $id = if ($env:KIT_TAB) { [string]$env:KIT_TAB } else { [string]$env:HC_TERMINAL_ID }
     if ($rest.Count -eq 3 -and [string]$rest[1] -ceq '--tab') { $id = [string]$rest[2] } elseif ($rest.Count -ne 1) { Die-C usage $use }
     if (-not $id) { Die-C no_tab '不知道是哪一格：在 Herdr 的格子裡跑，或用 --tab 指定' }
     Tab-Ok $id; Need-Init
-    if (-not (Find-Item 'agent' $role)) { Die-C no_agent "找不到角色 ${role}（角色就是 kit 的 agent：打 kit agents 看有哪些）" }
+    if (-not (Valid-Name $ag) -or -not (Find-Item 'agent' $ag)) { Die-C no_agent "找不到 agent ${ag}（打 kit agents 看有哪些）" }
     $t = Tab-Dir $id; Ensure-Dir $t
     if (-not (Test-Path -LiteralPath (Join-Path $t 'tab.tsv') -PathType Leaf)) { Tab-Write $t @("agent`t", "made`t$([DateTimeOffset]::UtcNow.ToUnixTimeSeconds())") }
-    Tab-Set $t 'role' $role
+    Tab-Set $t 'agent' $ag
     $ap = Agent-Pid
     if ($ap) {
         $d = Proc-Cwd ([int]$ap[0]); Tab-Set $t 'tool' ([string]$ap[1]); Tab-Set $t 'pid' ([string]$ap[0]); Tab-Set $t 'dir' $d
         if ([string]$ap[1] -eq 'claude') { $cs = Claude-Session ([string]$ap[0]) $d; if ($cs -and $cs[0]) { Tab-Set $t 'session' ([string]$cs[0]) } }
     }
-    $m = Join-Path (Role-Dir $role) 'memory'; Ensure-Dir $m
+    $m = Join-Path (Join-Path $KitConf 'memory') $ag; Ensure-Dir $m
     $tm = Join-Path $t 'memory'
-    if (Test-Path -LiteralPath $tm -PathType Container) {      # the tab's memory joins the role's: the role's own files win, the tab keeps its copy
+    if (Test-Path -LiteralPath $tm -PathType Container) {      # the tab's memory joins the agent's: the agent's own files win, the tab keeps its copy
         foreach ($e in @(Get-ChildItem -LiteralPath $tm -Recurse -File -ErrorAction SilentlyContinue)) {
             $to = Join-Path $m $e.FullName.Substring($tm.Length).TrimStart('\', '/')
             if (-not (Test-Path -LiteralPath $to)) { Ensure-Dir (Split-Path -Parent $to); Copy-Item -LiteralPath $e.FullName -Destination $to }
         }
     }
-    Say "kit：分頁 $id 現在是 ${role}：進度和要你同意的事記在角色下，重開也還在；這格的 Claude 下次開起來用角色的記憶"
+    Tab-Set $t 'memory' $m
+    Say "kit：分頁 $id 現在是 ${ag}：進度和要你同意的事記在 $ag 下，重開也還在；這格的 Claude 下次開起來用 $ag 的記憶"
 }
-function Cmd-Tab($rest) { # kit tab list [--json] | show ID [--json] | bind ROLE [--tab ID] | rm ID... | keep [ID...]
+function Cmd-Tab($rest) { # kit tab list [--json] | show ID [--json] | bind AGENT [--tab ID] | rm ID... | keep [ID...]
     $rest = @($rest | Where-Object { $null -ne $_ })
-    $use = '用法：kit tab list [--json] | kit tab show <分頁> [--json] | kit tab bind <角色> [--tab <分頁>] | kit tab rm <分頁>... | kit tab keep [<分頁>...]'
+    $use = '用法：kit tab list [--json] | kit tab show <分頁> [--json] | kit tab bind <agent> [--tab <分頁>] | kit tab rm <分頁>... | kit tab keep [<分頁>...]'
     $sub = if ($rest.Count) { [string]$rest[0] } else { '' }; $json = $false; $ids = @()
     if ($sub -ceq 'bind') { Tab-Bind @(if ($rest.Count -gt 1) { $rest[1..($rest.Count - 1)] }); return }
     foreach ($a in @(if ($rest.Count -gt 1) { $rest[1..($rest.Count - 1)] })) { if ($a -ceq '--json') { $json = $true } elseif ($a.StartsWith('-')) { Die-C usage $use } else { Tab-Ok $a; $ids += $a } }
@@ -7306,7 +7306,7 @@ function Cmd-Tab($rest) { # kit tab list [--json] | show ID [--json] | bind ROLE
             foreach ($d in $all) {
                 $t = $d.FullName; if (-not (Test-Path -LiteralPath (Join-Path $t 'tab.tsv'))) { continue }
                 $mk = Tab-Get $t 'made'; if (-not $mk) { $mk = '0' }
-                if ($json) { $rows += "`n  {`"tab`": $(Json-S $d.Name), `"tool`": $(Tab-Null (Tab-Get $t 'tool')), `"agent`": $(Tab-Null (Tab-Get $t 'agent')), `"role`": $(Tab-Null (Tab-Get $t 'role')), `"dir`": $(Tab-Null (Tab-Get $t 'dir')), `"made`": $mk, `"live`": $(if (Tab-Alive $t) { 'true' } else { 'false' }), `"items`": $(@(Tab-Items $t).Count)}" }
+                if ($json) { $rows += "`n  {`"tab`": $(Json-S $d.Name), `"tool`": $(Tab-Null (Tab-Get $t 'tool')), `"agent`": $(Tab-Null (Tab-Get $t 'agent')), `"dir`": $(Tab-Null (Tab-Get $t 'dir')), `"made`": $mk, `"live`": $(if (Tab-Alive $t) { 'true' } else { 'false' }), `"items`": $(@(Tab-Items $t).Count)}" }
                 else { $ag = Tab-Get $t 'agent'; Say ("{0}`t{1}`t{2}`t{3}`t{4} 項{5}" -f $d.Name, (Tab-Get $t 'tool'), $(if ($ag) { $ag } else { '-' }), (Tab-Get $t 'dir'), @(Tab-Items $t).Count, $(if (Tab-Alive $t) { '' } else { '（沒在跑）' })) }
             }
             if ($json) { Out-Json ("{`"kit`": $(Json-S $KitVersion), `"api`": $(Json-S $KitApi), `"tabs`": [" + ($rows -join ',') + $(if ($rows.Count) { "`n" } else { '' }) + ']}') }
@@ -7330,7 +7330,7 @@ function Cmd-Tab($rest) { # kit tab list [--json] | show ID [--json] | bind ROLE
                 "`n  {`"kind`": $(Json-S $i[0]), `"name`": $(Json-S $i[1]), `"from`": $(Json-S $i[2]), `"below`": $(Tab-Null $b), `"restart`": $(if (Tab-Restart $tool $i[0]) { 'true' } else { 'false' })}"
             })
             $mk = Tab-Get $t 'made'; if (-not $mk) { $mk = '0' }
-            Out-Json ("{`"kit`": $(Json-S $KitVersion), `"api`": $(Json-S $KitApi), `"tab`": $(Json-S $id), `"tool`": $(Tab-Null $tool), `"agent`": $(Tab-Null $ag), `"role`": $(Tab-Null (Tab-Get $t 'role')), `"dir`": $(Tab-Null (Tab-Get $t 'dir')), `"made`": $mk, `"live`": $(if (Tab-Alive $t) { 'true' } else { 'false' }),`n `"items`": [" + ($items -join ',') + $(if ($items.Count) { "`n " } else { '' }) + "],`n `"folder`": {`"dir`": $(Tab-Null $fo), `"items`": [$(Tab-Kinds $fi)]},`n `"account`": [$(Tab-Kinds $acct)]}")
+            Out-Json ("{`"kit`": $(Json-S $KitVersion), `"api`": $(Json-S $KitApi), `"tab`": $(Json-S $id), `"tool`": $(Tab-Null $tool), `"agent`": $(Tab-Null $ag), `"dir`": $(Tab-Null (Tab-Get $t 'dir')), `"made`": $mk, `"live`": $(if (Tab-Alive $t) { 'true' } else { 'false' }),`n `"items`": [" + ($items -join ',') + $(if ($items.Count) { "`n " } else { '' }) + "],`n `"folder`": {`"dir`": $(Tab-Null $fo), `"items`": [$(Tab-Kinds $fi)]},`n `"account`": [$(Tab-Kinds $acct)]}")
         }
         'rm' {
             if (-not $ids.Count) { Die-C usage $use }
@@ -9003,9 +9003,10 @@ function Fm-SetList([string]$f, [string]$key, [string]$val) { # KEY: [val] in th
     }
     Write-Text $f (($out -join "`n") + $(if ($nl) { "`n" } else { '' }))
 }
-function Cmd-Agent($rest) { # kit agent <name> add|rm rule|skill|mcp <item>
+function Cmd-Agent($rest) { # kit agent <name> add|rm rule|skill|mcp <item> | kit agent <name> delete
     $r = @($rest | Where-Object { $null -ne $_ })
-    $use = '用法：kit agent <名字> add|rm rule|skill|mcp|plugin <東西>'
+    if ($r.Count -eq 2 -and [string]$r[1] -ceq 'delete') { Agent-Delete ([string]$r[0]); return }
+    $use = '用法：kit agent <名字> add|rm rule|skill|mcp|plugin <東西> | kit agent <名字> delete'
     if ($r.Count -ne 4) { Die $use }
     Need-Init
     $n = $r[0]; $verb = $r[1]; $k = $r[2]; $item = $r[3]
@@ -9030,6 +9031,23 @@ function Cmd-Agent($rest) { # kit agent <name> add|rm rule|skill|mcp <item>
     $sep = [IO.Path]::DirectorySeparatorChar
     if (($d + $sep).StartsWith($KitSrc.TrimEnd('/', '\') + $sep) -or ($d + $sep).StartsWith((Canon-Dir $KitSrc).TrimEnd('/', '\') + $sep)) { Warn "這個檔案在 kit 自己同步用的資料夾（${KitSrc}）裡：沒送出前，kit sync 可能沒辦法更新它；最好在你自己 clone 的來源改" }
     if (@(YGet $Machine 'approvals' | Where-Object { $_ }).Count -gt 0) { Warn '這台只用簽過的版本（approvals）：改的要送出、合併、再簽過，這台才會用到' }
+}
+function Agent-Delete([string]$n) { # kit agent NAME delete (as unix/kit's agent_delete)
+    Need-Init
+    if (-not (Valid-Name $n)) { Die-C usage "名字只能用小寫英文、數字和 -：$n" }
+    $f = Find-Item 'agent' $n; if (-not $f) { Die-C not_found "找不到 agent ${n}（打 kit agents 看有哪些）" }
+    $d = Split-Path -Parent (Split-Path -Parent $f)
+    $null = Git-Q -C $d ls-files --error-unmatch "agents/$n.md"
+    if ($LASTEXITCODE -eq 0) {
+        $null = Git-Q -C $d rm -q -- "agents/$n.md"; if ($LASTEXITCODE -ne 0) { Die "沒刪掉 $f（git rm 失敗）" }
+        Say "agent ${n}：刪掉了 ${f}（還沒送出：打  kit push --to $(Split-Path -Leaf $d)；送出前要拿回來：git -C $d checkout HEAD -- agents/$n.md）"
+    } else {
+        try { Remove-Item -LiteralPath $f -Force -ErrorAction Stop } catch { Die "沒刪掉 $f" }
+        Say "agent ${n}：刪掉了 ${f}（還沒送出過，git 裡沒有）"
+    }
+    $sep = [IO.Path]::DirectorySeparatorChar
+    if (($d + $sep).StartsWith($KitSrc.TrimEnd('/', '\') + $sep) -or ($d + $sep).StartsWith((Canon-Dir $KitSrc).TrimEnd('/', '\') + $sep)) { Warn "這個檔案在 kit 自己同步用的資料夾（${KitSrc}）裡：沒送出前，kit sync 可能沒辦法更新它；最好在你自己 clone 的來源改" }
+    if (@(YGet $Machine 'approvals' | Where-Object { $_ }).Count -gt 0) { Warn '這台只用簽過的版本（approvals）：刪的要送出、合併、再簽過，這台才會用到' }
 }
 
 # ---------- status --json: the kit, api and commits this account uses, for a panel (unix/kit prints the same) ----------
@@ -9117,6 +9135,7 @@ kit - 管理 AI 寫程式工具的 rule、skill、MCP 和 agent
   kit agents --json                 每個 agent 用了哪些 rule、skill、MCP（JSON，給畫面程式用）
   kit agents --open --json          這台開著的 agent：哪個在等你、做完了還有什麼在跑（Herdr；給手機這種沒有 Kit 面板的畫面）
   kit agent <名字> add|rm rule|skill|mcp|plugin <東西>   改 agent 用的東西（改來源裡的檔案，再用 kit push 送出）
+  kit agent <名字> delete           刪掉這個 agent（從來源拿掉，再用 kit push 送出）
   kit add rule|skill|mcp <名字>     開始用（整個帳號：每個資料夾、每個 agent 都有）
   kit rm  rule|skill|mcp <名字>     不用了（之後 sync 也不會加回來）
   kit add|rm plugin <名字>          外掛（skill、hook、MCP 一起）：照 Claude、Codex、omp 自己裝外掛的方式裝，
@@ -9141,6 +9160,7 @@ kit - 管理 AI 寫程式工具的 rule、skill、MCP 和 agent
                                   那個 agent 這次對話用了哪些 skill、MCP，幾次、第幾輪（--json 給程式讀）
   kit note ["做了什麼；下一步"]      agent 寫自己做到哪（一兩行，畫面上看得到）；不帶文字：印出現在寫的
   kit note --history [--dir 資料夾]   這個資料夾最近的進度（包括已經關掉的 agent），交接時先看
+  kit note --history --agent <名字>   用這個 agent 的格子最近寫的進度（換過格子也在）
   kit note --pid <pid> [--json]     某個 agent 的進度（--json 給程式讀）；--clear 清掉自己的
   kit pending add "要你同意：…" [--id 名字]
                                     agent 或服務在等你同意時記一筆（畫面程式會提醒你）；kit pending done <名字> 拿掉
@@ -9150,6 +9170,7 @@ kit - 管理 AI 寫程式工具的 rule、skill、MCP 和 agent
                                     開工具，這個分頁自己一份規則、技能、MCP、外掛、記憶（--agent：一開始放那個 agent 的）
   kit add|rm --tab <分頁> <種類> <名字>   只改這個分頁（下面的資料夾或帳號已經有的不加）
   kit tab list|show <分頁> [--json]   有哪些分頁、一個分頁三層各有什麼
+  kit tab bind <agent> [--tab <分頁>]  這格從現在起是這個 agent：進度、要你同意的事、Claude 的記憶跟著 agent，換格子還在
   kit tab rm <分頁>... | kit tab keep [<分頁>...]   分頁關掉了：清掉它那一份（keep：留這些和還在跑的，別的清掉）
   kit sync [--force]                全部換成來源最新的（自動的同步只裝新加的、拿掉不要的，已經在用的不換）
   kit sync --dry-run                先看 skill 會怎麼改，給一個雜湊；kit sync --expect 雜湊：清單一樣才改

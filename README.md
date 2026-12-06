@@ -95,7 +95,7 @@ agent 檔的開頭可以寫 `rules:`、`skills:`、`mcp:`、`plugins:`（0.19.0 
     kit open codex --tab-env HC_TERMINAL_ID -- resume <id>   分頁名稱從這個環境變數拿；-- 後面是工具自己的參數
     kit add --tab t12 skill zh-docs               只有這個分頁有（kit rm --tab 拿掉）
     kit tab show t12 [--json]                     這個分頁、它的資料夾、整個帳號各有什麼
-    kit tab bind <角色> [--tab t12]               這一格認領一個角色（kit 的 agent）：進度、要你同意的事、Claude 的記憶跟著角色
+    kit tab bind <agent> [--tab t12]              這一格從現在起是這個 agent：進度、要你同意的事、Claude 的記憶跟著 agent
     kit tab rm t12                                分頁關掉了：清掉它那一份；kit tab keep t1 t3：留這些和還在跑的，別的清掉
 
 同一個資料夾開好幾個分頁，每個分頁還是各自一份。給 Herdr 這種一個分頁一個終端機的畫面程式用：它每開一個分頁就用
@@ -402,7 +402,7 @@ Claude 撞到方案的用量上限停下來（「You've hit your 5-hour limit ·
 
 agent 停下來等你點頭（例如要你同意才能裝、才能上線）時，自己記一筆；畫面程式從 `kit status --json` 的 `pending`（`kind` 是 `"owner"`）讀到，提醒你去那個 agent 回答。你不用在每個窗格之間找誰在等你。
 
-- 記在 kit 往上找到的 agent（`claude`、`codex`、`omp`）名下：那個 agent 結束，這一筆就不算了（下一次 `kit pending`、`kit pending add` 時清掉）。格子有角色（`kit tab bind`，或用 `kit open --agent` 開的）時例外：記在角色名下，agent 結束、格子重開都還在，留到 `kit pending done`（0.20.0 起）。`--pid` 指定別的程式；`--keep`（或上面沒有 agent，例如服務、排程）留到 `kit pending done`。
+- 記在 kit 往上找到的 agent（`claude`、`codex`、`omp`）名下：那個 agent 結束，這一筆就不算了（下一次 `kit pending`、`kit pending add` 時清掉）。格子有 agent（`kit tab bind`，或用 `kit open --agent` 開的）時例外：記在那個 agent 名下，程式結束、格子重開都還在，留到 `kit pending done`（0.20.0 起）。`--pid` 指定別的程式；`--keep`（或上面沒有 agent，例如服務、排程）留到 `kit pending done`。
 - `--id`：自己取名字（英數字、`.`、`_`、`-`，最多 64 個字），之後用它拿掉；同一個名字再記一次是更新那句話，等的時間從第一次算。沒給就自動取一個，`kit pending add` 會印出來。
 - 一句話，最多 300 bytes。存在 `~/.config/agentkit/notes/pending/`（在 notes 裡，Codex 的沙箱也寫得進去）。
 - 畫面程式問不到的帳號（例如伺服器上的 root）把 `kit status --json` 寫到你讀得到的檔案時，裡面就有它的 `pending`。
@@ -471,7 +471,7 @@ kit 不附任何畫面程式，那些程式的裝法看它們自己的說明。
     kit api        →  1.22
 
 印一行 `major.minor`。major 加一＝不相容的改變（欄位拿掉或改意思、錯誤 code 改意思）；minor 加一＝新增欄位或指令（舊程式照樣讀得懂）。
-畫面程式先跑它：major 不是自己認得的（或指令不存在＝很舊的 kit），就請使用者更新 kit 或畫面程式。這一節寫的就是 1.25（1.1：1.0 加上 `kit files`，要用它的程式先確認 minor 至少是 1；1.2：`kit files` 加上 `turns`，要用它的程式先確認 minor 至少是 2；1.3：`kit new mcp --config … --look`、`kit place … --json`、`kit list --json` 的 mcp 多了 `type`、`vars`、`needs`、`packages`，`here.folder` 多了 `agent`，要用的程式先確認 minor 至少是 3；1.4：`kit note`，要用它的程式先確認 minor 至少是 4；1.5：`kit note` 的 JSON 多了 `session`，`pid` 可能是 `null`；1.6：`kit status --json` 多了 `pending`，`kit pending`；1.7：`kit usage`，`kit context` 撞到用量上限時多了 `limit`；1.8：`kit list --json` 的 `sign`、`kit pending` 的 `up`、`kit add|rm skill` 一次多個、`kit outdated --json`；1.9：`kit list --json` 的 `kind` 多了 `plugin`、多了 `description_zh`，`kit describe`；1.10：`kit used`；1.11：`kit list --json` 的外掛多了 `parts`；1.12：`kit list --json` 多了 `blocked`；1.13：`kit add|rm --dir … plugin`，`kit list --json --dir` 的 `here.folder.plugins`；1.14：`kit list --json` 每一項的 `version`、`upstream`、`installed`、`held`，`--pid` 時的 `loaded` 和 `--tool`，`kit collect --dates`；1.15：Claude 的 MCP 改放在 kit 的外掛 `kit-mcp`，改了打 `/reload-plugins` 就生效，不用重開；`kit list --json` 多了 `claude_mcp`；1.16：`kit outdated --diff`；1.17：`kit hold`、`kit sync --only`，`kit list --json` 的 `held` 是 `true`（固定了）或 `null`；1.18：自動的同步不換已經在用的，`kit sync --only` 四種都可以，Claude 的規則的 `installed` 是 kit 存的那份；1.19：`kit add|rm|sync` 告訴開著的 agent，`--json` 印出告訴了誰，`--no-tell`；1.20：`kit list --json` 的 `sources[].dirty_since`，有改動 30 分鐘還沒送出時在 Herdr 提醒；1.21：`kit agents --open --json`；1.22：`kit open`、`kit add|rm --tab`、`kit tab list|show --json`；1.23：`kit place` 拿掉了，`here.folder.agent` 一律是 `null`；1.24：agent 檔的 `plugins:`，`kit agents --json` 的 `available.plugin`、每個 agent 的 `plugins`，`here.agent` 的 `plugins`，`kit agent … add|rm plugin`；1.25：`kit tab bind`，`kit tab list|show --json` 的 `role`，`kit note --json` 和 `--history` 的 `tab`、`role`，`kit note --history --role`，`kit status --json` 的 owner 項目多了 `tab`、`role`）。
+畫面程式先跑它：major 不是自己認得的（或指令不存在＝很舊的 kit），就請使用者更新 kit 或畫面程式。這一節寫的就是 1.26（1.1：1.0 加上 `kit files`，要用它的程式先確認 minor 至少是 1；1.2：`kit files` 加上 `turns`，要用它的程式先確認 minor 至少是 2；1.3：`kit new mcp --config … --look`、`kit place … --json`、`kit list --json` 的 mcp 多了 `type`、`vars`、`needs`、`packages`，`here.folder` 多了 `agent`，要用的程式先確認 minor 至少是 3；1.4：`kit note`，要用它的程式先確認 minor 至少是 4；1.5：`kit note` 的 JSON 多了 `session`，`pid` 可能是 `null`；1.6：`kit status --json` 多了 `pending`，`kit pending`；1.7：`kit usage`，`kit context` 撞到用量上限時多了 `limit`；1.8：`kit list --json` 的 `sign`、`kit pending` 的 `up`、`kit add|rm skill` 一次多個、`kit outdated --json`；1.9：`kit list --json` 的 `kind` 多了 `plugin`、多了 `description_zh`，`kit describe`；1.10：`kit used`；1.11：`kit list --json` 的外掛多了 `parts`；1.12：`kit list --json` 多了 `blocked`；1.13：`kit add|rm --dir … plugin`，`kit list --json --dir` 的 `here.folder.plugins`；1.14：`kit list --json` 每一項的 `version`、`upstream`、`installed`、`held`，`--pid` 時的 `loaded` 和 `--tool`，`kit collect --dates`；1.15：Claude 的 MCP 改放在 kit 的外掛 `kit-mcp`，改了打 `/reload-plugins` 就生效，不用重開；`kit list --json` 多了 `claude_mcp`；1.16：`kit outdated --diff`；1.17：`kit hold`、`kit sync --only`，`kit list --json` 的 `held` 是 `true`（固定了）或 `null`；1.18：自動的同步不換已經在用的，`kit sync --only` 四種都可以，Claude 的規則的 `installed` 是 kit 存的那份；1.19：`kit add|rm|sync` 告訴開著的 agent，`--json` 印出告訴了誰，`--no-tell`；1.20：`kit list --json` 的 `sources[].dirty_since`，有改動 30 分鐘還沒送出時在 Herdr 提醒；1.21：`kit agents --open --json`；1.22：`kit open`、`kit add|rm --tab`、`kit tab list|show --json`；1.23：`kit place` 拿掉了，`here.folder.agent` 一律是 `null`；1.24：agent 檔的 `plugins:`，`kit agents --json` 的 `available.plugin`、每個 agent 的 `plugins`，`here.agent` 的 `plugins`，`kit agent … add|rm plugin`；1.25：`kit tab bind`，`kit tab list|show --json` 的 `role`，`kit note --json` 和 `--history` 的 `tab`、`role`，`kit note --history --role`，`kit status --json` 的 owner 項目多了 `tab`、`role`；1.26：`role` 併回 agent：`kit note`、`kit status --json` 裡的 `role` 改叫 `agent`，`kit note --history --role` 改成 `--agent`，`kit tab list|show --json` 拿掉 `role`（`agent` 本來就有），`kit tab bind` 寫的是 `agent`；`kit agent <名字> delete`）。
 `kit status --json`（1.3 起）：要用它的程式先確認 minor 至少是 3。
 
 ### 共同規則
@@ -597,7 +597,7 @@ kit 不附任何畫面程式，那些程式的裝法看它們自己的說明。
   `restart`：開著時改了它，要重開那個 agent 才讀得到（Claude 的技能是 `false`）。
 - `folder`：分頁開在的資料夾自己加的（`kit add --dir`；沒有是 `{"dir": null, "items": []}`）。`account`：整個帳號的（`kit add`、團隊必備的）。
 - 錯誤代碼：`no_tab`（沒有這個分頁）、`below`（`kit add --tab` 下面已經有）、`usage`（分頁名稱只能有英文字母、數字、`. _ -`，最多 64 個字）。
-- `role`（1.25 起）：這一格認領的角色（`kit tab bind <角色> [--tab <分頁>]`；角色就是 kit 的 agent），沒有是 `null`。認領後這格的 Claude 下次開起來用角色的記憶（`~/.config/agentkit/roles/<角色>/memory/`；分頁原本的記憶複製過去，角色已有的同名檔不蓋，分頁那份留著），`kit note`、`kit pending` 記下這個角色；也記下上面的 agent、它的資料夾和對話（`session`）。`kit tab bind` 沒給 `--tab` 用 `KIT_TAB`，沒有再用 Herdr 的 `HC_TERMINAL_ID`；錯誤代碼 `no_agent`（沒有這個角色）、`no_tab`（不知道是哪一格）。
+- `kit tab bind <agent> [--tab <分頁>]`（1.25 起；1.26 起寫在 `agent`，沒有另外的 `role`）：這一格從現在起是這個 agent。這格的 Claude 下次開起來用這個 agent 的記憶（`~/.config/agentkit/memory/<agent>/`，綁到同一個 agent 的格子共用；分頁原本的記憶複製過去，已有的同名檔不蓋，分頁那份留著），`kit note`、`kit pending` 記下這個 agent；也記下上面的程式、它的資料夾和對話（`session`）。用 `kit open --agent` 開的格子記憶照舊是分頁自己的，綁了才換。`kit tab bind` 沒給 `--tab` 用 `KIT_TAB`，沒有再用 Herdr 的 `HC_TERMINAL_ID`；錯誤代碼 `no_agent`（沒有這個 agent）、`no_tab`（不知道是哪一格）。
 
 ### `kit push [--to 來源] [--dry-run] --json`
 
@@ -724,7 +724,7 @@ kit 不附任何畫面程式，那些程式的裝法看它們自己的說明。
 - `session`（1.5 起）：Codex 在沙箱裡寫的（記在對話名下）是那個對話的編號，其他是 `null`。`--history` 裡這種的 `pid` 是 `null`。
 - `at`：寫的時間（Unix 秒）。`dir`：寫的時候那個程式的資料夾（Windows 是 kit 跑的資料夾）。
 - `kit note --history --json [--dir 資料夾]`：`{"dir": "...", "notes": [上面那種，新的在前，最多 20 則]}`。
-- `tab`、`role`（1.25 起）：寫的時候在哪一格（`KIT_TAB`，沒有就 Herdr 的 `HC_TERMINAL_ID`）、那格的角色（`kit tab bind` 的，沒有就 `kit open --agent` 的 agent），沒有是 `null`；`--history` 每則也有。`kit note --history --role <角色> [--json]`：那個角色在任何格子、資料夾寫的（JSON 開頭是 `"role"` 不是 `"dir"`）。
+- `tab`、`agent`（1.25 起；1.25 叫 `role`）：寫的時候在哪一格（`KIT_TAB`，沒有就 Herdr 的 `HC_TERMINAL_ID`）、那格的 agent（`kit tab bind` 或 `kit open --agent` 的），沒有是 `null`；`--history` 每則也有。`kit note --history --agent <名字> [--json]`：那個 agent 在任何格子、資料夾寫的（JSON 開頭是 `"agent"` 不是 `"dir"`）。
 - 參數不對：`usage`；寫的時候：找不到 agent `no-agent`、太長或超過兩行 `too-long`、寫不進去（Codex 的沙箱還沒開放）`no-write`。
 
 ### `kit status --json`（1.3 起）
@@ -741,7 +741,7 @@ kit 不附任何畫面程式，那些程式的裝法看它們自己的說明。
       "approvals": {"serial": 7, "used": 7, "valid": true},
       "pending": [
         {"kind": "sign", "name": "team", "what": "team 有 3 個新 commit 等核准", "commits": 3, "head": "<40 字的 commit>", "since": 1763000000000, "machine": "server"},
-        {"kind": "owner", "id": "core-0001", "what": "要你同意：裝伺服器的 core 0001", "since": 1763000300000, "machine": "server", "dir": "/srv/app", "pid": 4242, "up": [4242, 4100, 3988], "tab": "t12", "role": "root"}
+        {"kind": "owner", "id": "core-0001", "what": "要你同意：裝伺服器的 core 0001", "since": 1763000300000, "machine": "server", "dir": "/srv/app", "pid": 4242, "up": [4242, 4100, 3988], "tab": "t12", "agent": "root"}
       ],
       "sources": [
         {"name": "team", "source": "<網址或資料夾>", "dir": "<clone 的資料夾>", "commit": "<40 字的 commit>", "approved": "<40 字的 commit>"}
@@ -785,6 +785,7 @@ kit 不附任何畫面程式，那些程式的裝法看它們自己的說明。
 
     kit add|rm [--dir 資料夾] rule|skill|mcp|plugin <名字>   （要知道告訴了哪些 agent 的話加 --json，見上面）
     kit agent <名字> add|rm rule|skill|mcp|plugin <東西>   （plugin：1.24 起）
+    kit agent <名字> delete   （1.26 起：從它的來源拿掉，git 有的用 git rm；之後 kit push 送出。錯誤代碼 not_found、usage）
     kit new rule|skill|mcp|agent <名字> [--to 來源]
     kit new mcp [名字] --config <檔案|-> [--to 來源]
     kit sync [--force] [--dry-run | --expect <雜湊>]   （--expect 清單變了：exit 1，錯誤代碼 plan-changed）

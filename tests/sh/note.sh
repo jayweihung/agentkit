@@ -119,24 +119,24 @@ check "status --json: the agent gone, its item not listed" 'echo "$out" | grep -
 out=$(note_sh "$KIT" pending 2>&1)
 check "pending: nothing waits, said so" 'echo "$out" | grep -qF "沒有在等你的事" && [ -z "$(ls "$PD")" ]'
 
-# a tab and its role (kit 0.20.0, kit api 1.25): notes and waits carry them; a role's wait outlives its agent
-mkdir -p "$NT/conf/tabs/t7" "$NT/conf/tabs/t8"; printf 'agent\t\nrole\tqa\n' > "$NT/conf/tabs/t7/tab.tsv"; printf 'agent\tdev\n' > "$NT/conf/tabs/t8/tab.tsv"
+# a tab and its agent (kit 0.21.0, kit api 1.26): notes and waits carry them; a wait with an agent outlives the process
+mkdir -p "$NT/conf/tabs/t7" "$NT/conf/tabs/t8"; printf 'agent\tqa\n' > "$NT/conf/tabs/t7/tab.tsv"; printf 'agent\tdev\n' > "$NT/conf/tabs/t8/tab.tsv"
 out=$(note_sh env HC_TERMINAL_ID=t7 "$NT/bin/claude" "$KIT" note --json "角色的進度" 2>/dev/null)
-check "note: Herdr's terminal and the role it took, in the note" 'printf "%s" "$out" | mj /dev/stdin "assert d[\"tab\"]==\"t7\" and d[\"role\"]==\"qa\""'
+check "note: Herdr's terminal and its agent, in the note" 'printf "%s" "$out" | mj /dev/stdin "assert d[\"tab\"]==\"t7\" and d[\"agent\"]==\"qa\""'
 out=$(note_sh env KIT_TAB=t8 HC_TERMINAL_ID=t7 "$NT/bin/claude" "$KIT" note --json "x" 2>/dev/null)
-check "note: kit open's tab first; no role taken: the agent it was opened with" 'printf "%s" "$out" | mj /dev/stdin "assert d[\"tab\"]==\"t8\" and d[\"role\"]==\"dev\""'
-out=$(note_sh "$KIT" note --history --role qa --json 2>/dev/null); o2=$(note_sh "$KIT" note --history --role qa 2>&1)
-check "note --history --role: what that role wrote, in any tab or folder" 'printf "%s" "$out" | mj /dev/stdin "n=d[\"notes\"]; assert d[\"role\"]==\"qa\" and [x[\"text\"] for x in n]==[\"角色的進度\"] and n[0][\"tab\"]==\"t7\"" && echo "$o2" | grep -q "格子 t7，qa"'
+check "note: kit open's tab first, and that tab's agent" 'printf "%s" "$out" | mj /dev/stdin "assert d[\"tab\"]==\"t8\" and d[\"agent\"]==\"dev\""'
+out=$(note_sh "$KIT" note --history --agent qa --json 2>/dev/null); o2=$(note_sh "$KIT" note --history --agent qa 2>&1)
+check "note --history --agent: what that agent wrote, in any tab or folder" 'printf "%s" "$out" | mj /dev/stdin "n=d[\"notes\"]; assert d[\"agent\"]==\"qa\" and [x[\"text\"] for x in n]==[\"角色的進度\"] and n[0][\"tab\"]==\"t7\"" && echo "$o2" | grep -q "格子 t7，qa"'
 note_sh env HC_TERMINAL_ID=t7 "$NT/bin/claude" "$KIT" pending add "要你同意：上線" --id r1 >/dev/null 2>&1
 note_sh env HC_TERMINAL_ID=t9 "$NT/bin/claude" "$KIT" pending add "要你同意：別的" --id r2 >/dev/null 2>&1
 out=$(note_sh "$KIT" pending 2>&1); AGENTKIT_CONFIG="$NT/conf" "$KIT" status --json > "$T/note-status.json" 2>/dev/null
-check "pending: a role's wait stays when its agent is gone, with the role; one without a role goes" 'echo "$out" | grep -q "^r1：要你同意：上線（.*，qa" && ! echo "$out" | grep -q "^r2" && mj "$T/note-status.json" "p=[x for x in d[\"pending\"] if x[\"id\"]==\"r1\"][0]; assert p[\"tab\"]==\"t7\" and p[\"role\"]==\"qa\""'
+check "pending: a wait with an agent stays when its process is gone; one without goes" 'echo "$out" | grep -q "^r1：要你同意：上線（.*，qa" && ! echo "$out" | grep -q "^r2" && mj "$T/note-status.json" "p=[x for x in d[\"pending\"] if x[\"id\"]==\"r1\"][0]; assert p[\"tab\"]==\"t7\" and p[\"agent\"]==\"qa\""'
 if [ -n "$PWSH" ]; then
-    a=$(note_sh "$KIT" note --history --role qa --json 2>/dev/null); b=$(note_sh "$PWSH" -NoProfile -File "$HERE/../windows/kit.ps1" note --history --role qa --json 2>/dev/null)
+    a=$(note_sh "$KIT" note --history --agent qa --json 2>/dev/null); b=$(note_sh "$PWSH" -NoProfile -File "$HERE/../windows/kit.ps1" note --history --agent qa --json 2>/dev/null)
     AGENTKIT_CONFIG="$NT/conf" "$PWSH" -NoProfile -File "$HERE/../windows/kit.ps1" status --json > "$T/note-status-ps.json" 2>/dev/null
-    check "kit.ps1 note --history --role, status --json: the same tab and role" '[ -n "$a" ] && [ "$a" = "$b" ] && mj "$T/note-status-ps.json" "p=[x for x in d[\"pending\"] if x[\"id\"]==\"r1\"][0]; assert p[\"tab\"]==\"t7\" and p[\"role\"]==\"qa\""'
+    check "kit.ps1 note --history --agent, status --json: the same tab and agent" '[ -n "$a" ] && [ "$a" = "$b" ] && mj "$T/note-status-ps.json" "p=[x for x in d[\"pending\"] if x[\"id\"]==\"r1\"][0]; assert p[\"tab\"]==\"t7\" and p[\"agent\"]==\"qa\""'
     out=$(note_sh env HC_TERMINAL_ID=t7 "$NT/bin/claude" "$PWSH" -NoProfile -File "$HERE/../windows/kit.ps1" note --json "PS 角色" 2>/dev/null)
-    check "kit.ps1 note: Herdr's terminal and its role" 'printf "%s" "$out" | mj /dev/stdin "assert d[\"tab\"]==\"t7\" and d[\"role\"]==\"qa\""'
+    check "kit.ps1 note: Herdr's terminal and its agent" 'printf "%s" "$out" | mj /dev/stdin "assert d[\"tab\"]==\"t7\" and d[\"agent\"]==\"qa\""'
 fi
 note_sh "$KIT" pending done r1 >/dev/null 2>&1
 finish

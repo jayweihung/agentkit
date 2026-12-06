@@ -4,6 +4,14 @@
 更新：`kit self-update`，再 `kit sync`；終端機程式整個關掉重開。
 **每台跑 agent 的電腦或主機都要更新**（例如連到的 Linux），不然那台的 agent 用不到新功能。
 
+## 0.21.0（2026-12-06）
+
+更新後要做：每台 `kit self-update`。畫面程式讀 `role` 的改讀 `agent`（`kit api` 1.26）。
+
+- 改：0.20.0 新加的「角色」併回本來就有的 agent，不再是兩樣東西。`kit note --json`、`--history`、`kit status --json` 的等你項目裡的 `role` 改叫 `agent`；`kit note --history --role` 改成 `--agent <名字>`；`kit tab list|show --json` 拿掉 `role`（`agent` 本來就有）。
+- 改：`kit tab bind <agent>` 寫在格子的 `agent`。記憶改放 `~/.config/agentkit/memory/<agent>/`，只有綁過的格子用它（`kit open --agent` 開的照舊用分頁自己的）。0.20.0 的 `roles/` 沒有人用過，不用搬。
+- 新：`kit agent <名字> delete`：把這個 agent 從它的來源拿掉（git 有的用 git rm），再用 `kit push` 送出。給 Agents 面板的「刪除」用。
+
 ## 0.20.0（2026-12-06）
 
 更新後要做：每台 `kit self-update`。畫面程式要讀新欄位先確認 `kit api` 至少 1.25。
