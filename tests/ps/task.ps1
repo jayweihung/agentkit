@@ -1,6 +1,6 @@
 ﻿. (Join-Path $PSScriptRoot "../lib.ps1")
 try {
-# ---------- kit task: a task card the agents (and you) work on together (kit 0.23.0, kit api 1.28; 0.24.0, 1.29) ----------
+# ---------- kit task: a task card the agents (and you) work on together (kit 0.23.0, kit api 1.28; 0.24.0, 1.29; 0.25.0, 1.30) ----------
 # tests/sh/task.sh has the rest, with both kits (the same output)
 Remove-Item env:HC_TERMINAL_ID, env:KIT_TAB -ErrorAction SilentlyContinue
 $TK = Join-Path $T 'task'; $Wd = Join-Path $TK 'My.Repo'; $TD = Join-Path $TK 'conf/notes/tasks'
@@ -15,7 +15,7 @@ function J { $j = $null; try { $j = $script:out | ConvertFrom-Json } catch { }; 
 function Keys($o) { @($o.PSObject.Properties | ForEach-Object { $_.Name }) -join ',' }
 function Log { $f = Join-Path $FH 'log'; if (Test-Path -LiteralPath $f) { @((ReadT $f) -split "`n" | Where-Object { $_ }) } else { @() } }
 function TabTask([string]$t) { foreach ($l in (ReadT "$TK/conf/tabs/$t/tab.tsv") -split "`n") { $c = $l.Split("`t"); if ($c[0] -ceq 'task') { return $c[1] } }; '' }
-$card = 'id,title,channel,state,agents,tabs,since,at,last,private,asks'
+$card = 'id,title,channel,state,agents,tabs,since,at,last,private,asks,acts'
 Push-Location $Wd
 
 Kit task new '修 parser 的 bug'; $o1 = $out; $r1 = $rc
@@ -81,5 +81,19 @@ $env:PATH = $withHc; Kit task say 1 '再一次'; Kit task say 1 '再一次'; $en
 Check 'task say: the same words twice: two keys, both sent' { $l = @(Log | Where-Object { $_.EndsWith('t7 [#my-repo #1] 再一次') }); $l.Count -eq 2 -and $l[0].Split(' ')[4] -cne $l[1].Split(' ')[4] }
 Kit task done 3 '先寫測試'
 Check 'task done: the tabs that took it no longer say it in tab.tsv' { (TabTask 't8') -ceq '' -and (TabTask 't7') -ceq '1' }
+# ---------- actions on a task, woken when what they wait for is done (kit 0.25.0, kit api 1.30) ----------
+KitJ task act 1 '寫測試' --agent qa --json; $j1 = J
+$env:HC_TERMINAL_ID = 't7'; Kit task act 1 '上線' --after 1; $o2 = $out; Remove-Item env:HC_TERMINAL_ID
+KitJ task act 1 x --after 3 --json; $r3 = $rc; $j3 = J
+KitJ task act 1 x --after 9 --json; $r4 = $rc; $j4 = J
+Kit task act 1 x --agent Bad; $r5 = $rc
+KitJ task act 1 5 done --json; $r6 = $rc; $j6 = J
+Check 'task act: numbered in the task, an act line; waiting on itself, on one not there, a bad agent, a K not there: refused' { $j1.id -eq 1 -and $j1.k -eq 1 -and $o2 -ceq '任務 #1 記下行動 #2：上線（等 #1 做完）' -and (ReadT "$TD/1.tsv").Contains("`tact`tdev`tt7`t上線`t1|`n") -and (ReadT "$TD/1.tsv").Contains("`tact`t`t`t寫測試`t|qa`n") -and $r3 -ne 0 -and $j3.error.code -ceq 'usage' -and $r4 -ne 0 -and $j4.error.code -ceq 'not_found' -and $r5 -ne 0 -and $r6 -ne 0 -and $j6.error.code -ceq 'not_found' }
+Set-Content -LiteralPath (Join-Path $FH 'log') -Value $null
+$env:PATH = $withHc; KitJ task act 1 1 done --json; $j = J; $env:PATH = $noHc
+KitJ task act 1 1 done --json; $r2 = $rc; $j2 = J
+Check 'task act K done: wakes the one that waited, in its own tab over hc; a notice line; twice: exists' { $j.k -eq 1 -and @($j.woken).Count -eq 1 -and $j.woken[0].k -eq 2 -and $j.woken[0].tab -ceq 't7' -and $j.woken[0].agent -ceq 'dev' -and $j.woken[0].sent -eq $true -and (@(Log) -join "`n").Contains('t7 [#my-repo #1] 輪到你了：上線（等的 #1 做完了）') -and (ReadT "$TD/1.tsv").Contains("`t叫醒 dev 做行動 #2：上線`tdev`n") -and $r2 -ne 0 -and $j2.error.code -ceq 'exists' }
+KitJ task show 1 --json; $j = J
+Check 'task show --json: acts after asks' { (Keys $j) -ceq "$card,goal,verify,thread" -and (Keys $j.acts[0]) -ceq 'k,text,agent,after,done,at' -and (@($j.acts | ForEach-Object { $_.done }) -join ',') -ceq 'True,False' -and (@($j.acts[1].after) -join ',') -ceq '1' -and $j.acts[0].agent -ceq 'qa' }
 Pop-Location
 } finally { Done }

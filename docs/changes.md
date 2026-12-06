@@ -4,6 +4,13 @@
 更新：`kit self-update`，再 `kit sync`；終端機程式整個關掉重開。
 **每台跑 agent 的電腦或主機都要更新**（例如連到的 Linux），不然那台的 agent 用不到新功能。
 
+## 0.25.0（2026-12-06）
+
+更新後要做：每台 `kit self-update`。畫面程式要讀行動先確認 `kit api` 至少 1.30。
+
+- 新：任務上的行動，A 的行動等 B 的行動，B 做完自動叫醒 A。`kit task act <編號> "行動" [--agent agent] [--after K]...` 記一個行動，印出編號（每張從 1 開始）；`kit task act <編號> <K> done` 記下 #K 做完了，等它（而且沒有別的要等了）的行動，記一行 `notice` 再用 `hc send` 叫醒那一格：`[#頻道 #編號] 輪到你了：<行動>（等的 #K 做完了）`。`--json` 印每個叫醒的有沒有送到。
+- 新：任務卡（`kit task list|show --json`、`kit status --json` 的 `tasks`）在 `asks` 後面多了 `acts`：`k`、`text`、`agent`、`after`、`done`、`at`；私人的在 `kit status --json` 裡是 `[]`。`kit task show` 也列出行動。
+
 ## 0.24.0（2026-12-06）
 
 更新後要做：每台 `kit self-update`。畫面程式要讀新欄位先確認 `kit api` 至少 1.29。

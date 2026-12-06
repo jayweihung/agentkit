@@ -11,7 +11,7 @@ KIT_LIB=$(cd "$(dirname "$0")" && pwd)
 KIT_VERSION=$(cat "$KIT_LIB/VERSION" 2>/dev/null || cat "$KIT_LIB/../VERSION" 2>/dev/null || echo dev)
 # what programs read (kit api): MAJOR.MINOR; MAJOR +1 when something changes incompatibly, MINOR +1 when fields or
 # commands are added. kit.ps1 has the same.
-KIT_API=1.29
+KIT_API=1.30
 KIT_CONF=${AGENTKIT_CONFIG:-$HOME/.config/agentkit}
 KIT_SRC=${AGENTKIT_SOURCES:-$HOME/agentkit}
 MACHINE="$KIT_CONF/machine.yaml"
@@ -3877,7 +3877,9 @@ cmd_pending() { # kit pending | kit pending add "<what>" [--id ID] [--pid PID | 
 #   new (text: the title, extra: the channel), set (text: the value, extra: state|channel|title|goal|verify|private),
 #   reply|fyi|notice (what was said, extra: --to agent), take|off (that tab took it, let it go; tab.tsv's task is N),
 #   done (text: 下次怎麼改), note (kit note in a tab that took it, or --task; a new line in the text is \037),
-#   ask (kit pending add: text the question, extra the item's id), answer (kit pending answer: text the answer, extra the id).
+#   ask (kit pending add: text the question, extra the item's id), answer (kit pending answer: text the answer, extra the id),
+#   act (kit task act: text the action, extra "after|agent": the actions it waits for (1,2), the --agent; numbered 1, 2, ...
+#   in the file's order), actdone (text the action, extra its number).
 # The card is worked out from these lines (TASK_AWK; kit.ps1's Task-Cards the same); asks: its ask lines whose item still
 # waits (the item's since at or before the line).
 # A new number: the largest + 1, its file made only when it is not there yet (set -C), else the next one.
@@ -3885,15 +3887,19 @@ TASK_DIR="$NOTE_DIR/tasks"
 TASK_STATUS_MAX=30     # kit status --json: the newest not-done tasks
 # TASK_AWK over task files (newest first), MODE: json (list --json), status (not done, at most max, a private one's
 # title hidden and no last), show (json + goal, verify, thread), line (list), text (show), tabs (the channel, then
-# "tab US agent" of each tab that has it). all: done ones too; find (ENVIRON TASK_FIND): a line's text has it; the items
-# that still wait (ENVIRON TASK_PEND: "id TAB since" lines).
+# "tab US agent" of each tab that has it), wake (the channel, then "k US agent US tab US text" of each action not done that
+# waits for action ENVIRON TASK_WAKE and for nothing else not done; tab: its own when no --agent, else the one its agent
+# took it in, else empty). all: done ones too; find (ENVIRON TASK_FIND): a line's text has it; the items that still wait
+# (ENVIRON TASK_PEND: "id TAB since" lines).
 TASK_AWK='
 function q(s,   i) { gsub(/\\/, "\\\\", s); gsub(/"/, "\\\"", s); while ((i = index(s, "\037"))) s = substr(s, 1, i - 1) "\\n" substr(s, i + 1)
     gsub(/[\001-\037]/, "", s); return "\"" s "\"" }
 function qn(s) { return s == "" ? "null" : q(s) }
 function ago(t,   d) { d = now - t; return d < 60 ? "剛剛" : d < 3600 ? int(d / 60) " 分鐘前" : d < 86400 ? int(d / 3600) " 小時前" : int(d / 86400) " 天前" }
+function af(e,   p) { p = index(e, "|"); return p && substr(e, 1, p - 1) ~ /^[0-9]+(,[0-9]+)*$/ ? substr(e, 1, p - 1) : "" }   # act: after
+function ax(e,   p) { p = index(e, "|"); return p ? substr(e, p + 1) : "" }                                                # act: --agent
 function ev(i) { return "{\"at\": " T[i] "000, \"kind\": " q(K[i]) ", \"agent\": " qn(A[i]) ", \"tab\": " qn(B[i]) ", \"text\": " q(X[i]) ", \"extra\": " qn(E[i]) "}" }
-function flush(   i, j, k, st, ti, ch, go, ve, pv, ls, last, since, hit, na, nt, ags, agt, tbs, sa, sb, sn, on, seen, ord, no, hide, o, ak, sk, nk) {
+function flush(   i, j, k, st, ti, ch, go, ve, pv, ls, last, since, hit, na, nt, ags, agt, tbs, sa, sb, sn, on, seen, ord, no, hide, o, ak, sk, nk, nc, ci, dn, a2, ag, nw, W, x, ok, t) {
     if (!n) return
     st = "new"; hit = find == ""
     for (i = 1; i <= n; i++) {
@@ -3905,6 +3911,8 @@ function flush(   i, j, k, st, ti, ch, go, ve, pv, ls, last, since, hit, na, nt,
             if (K[i] == "off") delete on[k]; else { if (!(k in seen)) { seen[k] = 1; ord[++no] = k }; on[k] = i; if (st == "new") st = "doing" } }
         else if (K[i] == "reply" || K[i] == "fyi" || K[i] == "notice") last = i
         else if (K[i] == "done") { st = "done"; ls = X[i] }
+        else if (K[i] == "act") ci[++nc] = i
+        else if (K[i] == "actdone") dn[E[i] + 0] = 1
         else if (K[i] == "ask" && (E[i] in live) && live[E[i]] <= T[i] + 0 && !(E[i] in sk)) { sk[E[i]] = 1; ak = ak (nk++ ? ", " : "") q(E[i]) }
     }
     if (since == "" || !hit || (mode ~ /^(json|line|status)$/ && !all && st == "done") || (max && ++cnt > max)) return
@@ -3915,18 +3923,31 @@ function flush(   i, j, k, st, ti, ch, go, ve, pv, ls, last, since, hit, na, nt,
         if (A[j] != "" && !(A[j] in sa)) { sa[A[j]] = 1; ags = ags (na++ ? ", " : "") q(A[j]) }
         if (B[j] != "" && !(B[j] in sb)) { sb[B[j]] = 1; tbs = tbs (nt++ ? ", " : "") q(B[j]) } }
     if (mode == "tabs") return
+    if (mode == "wake") { print ch
+        for (j = 1; j <= nc; j++) { i = ci[j]; a2 = af(E[i]); if (dn[j] || !index("," a2 ",", "," wake ",")) continue
+            nw = split(a2, W, ","); ok = 1; for (x = 1; x <= nw; x++) if (!dn[W[x] + 0]) ok = 0
+            if (!ok) continue
+            ag = ax(E[i]); t = ag != "" ? "" : B[i]; if (ag == "") ag = A[i]
+            if (t == "" && ag != "") for (x = 1; x <= no; x++) { k = ord[x]; if ((k in on) && A[on[k]] == ag && B[on[k]] != "") { t = B[on[k]]; break } }
+            print j "\037" ag "\037" t "\037" X[i] }
+        return }
     if (mode == "line") { print "#" id " [" st "] " ti "（" (ch != "" ? "#" ch "，" : "") (agt != "" ? agt "，" : "") ago(T[n]) "）"; return }
     if (mode == "text") {
         print "#" id " " ti; print "狀態：" st (ch != "" ? "　頻道：#" ch : "") "　接的：" (agt != "" ? agt : "還沒有人")
         if (go != "") print "目標：" go
         if (ve != "") print "驗證：" ve
         if (ls != "") print "下次怎麼改：" ls
+        for (j = 1; j <= nc; j++) { i = ci[j]; a2 = af(E[i]); ag = ax(E[i]) != "" ? ax(E[i]) : A[i] != "" ? A[i] : B[i] != "" ? B[i] : "你"; gsub(/,/, "、#", a2)
+            print "行動 #" j "：" X[i] "（" ag (a2 != "" ? "，等 #" a2 : "") (dn[j] ? "，做完了" : "") "）" }
         for (i = 1; i <= n; i++) if (K[i] == "reply" || K[i] == "fyi" || K[i] == "notice")
             print "  " ago(T[i]) " " (A[i] != "" ? A[i] : B[i] != "" ? B[i] : "你") (K[i] == "reply" ? "" : "（" K[i] "）") "：" X[i]
         return
     }
     hide = mode == "status" && pv
-    o = "{\"id\": " id ", \"title\": " q(hide ? "（私人）" : ti) ", \"channel\": " qn(ch) ", \"state\": " q(st) ", \"agents\": [" ags "], \"tabs\": [" tbs "], \"since\": " since "000, \"at\": " T[n] "000, \"last\": " (last && !hide ? ev(last) : "null") ", \"private\": " (pv ? "true" : "false") ", \"asks\": [" ak "]"
+    o = "{\"id\": " id ", \"title\": " q(hide ? "（私人）" : ti) ", \"channel\": " qn(ch) ", \"state\": " q(st) ", \"agents\": [" ags "], \"tabs\": [" tbs "], \"since\": " since "000, \"at\": " T[n] "000, \"last\": " (last && !hide ? ev(last) : "null") ", \"private\": " (pv ? "true" : "false") ", \"asks\": [" ak "], \"acts\": ["
+    if (!hide) for (j = 1; j <= nc; j++) { i = ci[j]; a2 = af(E[i]); gsub(/,/, ", ", a2); ag = ax(E[i])
+        o = o (j > 1 ? ", " : "") "{\"k\": " j ", \"text\": " q(X[i]) ", \"agent\": " qn(ag != "" ? ag : A[i]) ", \"after\": [" a2 "], \"done\": " (dn[j] ? "true" : "false") ", \"at\": " T[i] "000}" }
+    o = o "]"
     if (mode == "show") { o = o ", \"goal\": " qn(go) ", \"verify\": " qn(ve) ", \"thread\": ["; for (i = 1; i <= n; i++) o = o (i > 1 ? ", " : "") ev(i); o = o "]" }
     print o "}"
 }
@@ -3938,7 +3959,7 @@ task_ids() { ls "$TASK_DIR" 2>/dev/null | sed -n 's/^\([1-9][0-9]*\)\.tsv$/\1/p'
 task_cards() { # task_cards MODE FILE... : TASK_AWK over them (TASK_ALL, TASK_MAX, TASK_FIND; the cards: the items that still wait)
     local m=$1 id p=""; shift
     case $m in json|show|status) p=$(pend_ids | while IFS= read -r id; do pend_read "$id" && printf '%s\t%s\n' "$id" "${P_AT:-0}"; done);; esac
-    TASK_PEND=$p LC_ALL=C awk -v mode="$m" -v now="$(date +%s)" -v all="${TASK_ALL:-}" -v max="${TASK_MAX:-0}" "$TASK_AWK" "$@"
+    TASK_PEND=$p LC_ALL=C awk -v mode="$m" -v now="$(date +%s)" -v all="${TASK_ALL:-}" -v max="${TASK_MAX:-0}" -v wake="${TASK_WAKE:-}" "$TASK_AWK" "$@"
 }
 task_asks() { # "id TAB time TAB N" of every ask line in the task files
     local n; for n in $(task_ids); do LC_ALL=C awk -F'\t' -v n="$n" '$2 == "ask" && $1 ~ /^[0-9]+$/ { print $6 "\t" $1 "\t" n }' "$TASK_DIR/$n.tsv"; done
@@ -3978,24 +3999,24 @@ task_take_tab() { # task_take_tab TABID N : the tab's tab.tsv says task N (N emp
     local t; t=$(tab_dir "$1")
     mkdir -p "$t" 2>/dev/null && { [ -f "$t/tab.tsv" ] || printf 'agent\t\nmade\t%s\n' "$(date +%s)" > "$t/tab.tsv"; } && tab_set "$t" task "$2" || warn "寫不進 $t/tab.tsv"
 }
-cmd_task() { # kit task new|list|show|say|set|take|done ... (README: kit task)
-    local use="用法：kit task new \"一句話\" [--channel 頻道] [--to agent] [--private] [--json] | kit task list [--all] [--find 字] [--json] | kit task show <編號> [--json] | kit task say <編號> \"話\" [--kind reply|fyi|notice] [--to agent] [--json] | kit task set <編號> state|channel|title|goal|verify <值> | kit task take <編號> [--off] | kit task done <編號> \"下次怎麼改\""
-    local sub=${1:-} json="" all="" find="" ch="" to="" priv="" kind=reply off="" dd="" np=0 p1="" p2="" w0="" w1="" w2="" a t out tabs="" sent="" fail=""
+cmd_task() { # kit task new|list|show|say|set|take|done|act ... (README: kit task)
+    local use="用法：kit task new \"一句話\" [--channel 頻道] [--to agent] [--private] [--json] | kit task list [--all] [--find 字] [--json] | kit task show <編號> [--json] | kit task say <編號> \"話\" [--kind reply|fyi|notice] [--to agent] [--json] | kit task set <編號> state|channel|title|goal|verify <值> | kit task take <編號> [--off] | kit task done <編號> \"下次怎麼改\" | kit task act <編號> \"行動\" [--agent agent] [--after 行動編號]... [--json] | kit task act <編號> <行動編號> done [--json]"
+    local sub=${1:-} json="" all="" find="" ch="" to="" priv="" kind=reply off="" dd="" np=0 p1="" p2="" p3="" w0="" w1="" w2="" a t out tabs="" sent="" fail="" aft="" nk k j x ag ok
     [ $# -eq 0 ] || shift
     for a in "$@"; do [ "$a" = -- ] && break; [ "$a" = --json ] && { json=1; json_mode; break; }; done
     while [ $# -gt 0 ]; do
         a=$1; shift
         [ -n "$dd" ] || case $sub:$a in
-            new:--json|list:--json|show:--json|say:--json) continue;;
+            new:--json|list:--json|show:--json|say:--json|act:--json) continue;;
             list:--all) all=1; continue;;
             new:--private) priv=1; continue;;
             take:--off) off=1; continue;;
-            list:--find|new:--channel|new:--to|say:--to|say:--kind) [ $# -ge 1 ] || die_c usage "$use"
-                case $a in --find) find=$1;; --channel) ch=$1;; --to) to=$1;; *) kind=$1;; esac; shift; continue;;
+            list:--find|new:--channel|new:--to|say:--to|say:--kind|act:--agent|act:--after) [ $# -ge 1 ] || die_c usage "$use"
+                case $a in --find) find=$1;; --channel) ch=$1;; --to|--agent) to=$1;; --after) case $1 in ""|*[!0-9]*) die_c usage "行動編號只能是數字：$1";; esac; aft="$aft $1";; *) kind=$1;; esac; shift; continue;;
             *:--) dd=1; continue;;                                       # after --: words (they may start with -)
             *:-*) die_c usage "$use";;
         esac
-        [ $np != 0 ] || p1=$a; [ $np != 1 ] || p2=$a
+        [ $np != 0 ] || p1=$a; [ $np != 1 ] || p2=$a; [ $np != 2 ] || p3=$a
         w0="$w0${w0:+ }$a"; [ $np -lt 1 ] || w1="$w1${w1:+ }$a"; [ $np -lt 2 ] || w2="$w2${w2:+ }$a"
         np=$((np + 1))
     done
@@ -4065,6 +4086,52 @@ cmd_task() { # kit task new|list|show|say|set|take|done ... (README: kit task)
             task_cards tabs "$TF" | sed 1d | while IFS=$US read -r t a; do                 # the tabs that took it: tab.tsv's task off
                 [ -z "$t" ] || [ "$(tab_get "$(tab_dir "$t")" task)" != "$TN" ] || task_take_tab "$t" ""; done
             say "任務 #${TN} 做完了，記下了下次怎麼改";;
+        act)                                                            # an action; K done: wake the ones that waited for it
+            task_n "$p1"
+            nk=$(LC_ALL=C awk -F'\t' '$1 ~ /^[0-9]+$/ && NF >= 5 && $2 == "act" { n++ } END { print n + 0 }' "$TF")
+            if [ $np = 3 ] && [ "$p3" = done ] && [ -z "$dd" ]; then
+                [ -z "$aft$to" ] || die_c usage "$use"
+                case $p2 in ""|*[!0-9]*) die_c usage "行動編號只能是數字：$p2";; esac
+                [ ${#p2} -le 9 ] && [ $((10#$p2)) -ge 1 ] && [ $((10#$p2)) -le "$nk" ] || die_c not_found "任務 #${TN} 沒有行動 #${p2}"
+                k=$((10#$p2))
+                ! LC_ALL=C awk -F'\t' -v k="$k" '$1 ~ /^[0-9]+$/ && NF >= 5 && $2 == "actdone" && $6 + 0 == k { f = 1 } END { exit !f }' "$TF" ||
+                    die_c exists "任務 #${TN} 的行動 #${k} 已經做完了"
+                TX=$(LC_ALL=C awk -F'\t' -v k="$k" '$1 ~ /^[0-9]+$/ && NF >= 5 && $2 == "act" && ++n == k { print $5; exit }' "$TF")
+                here_tab; task_add actdone "$TX" "$k"
+                out=$(TASK_WAKE=$k task_cards wake "$TF"); ch=${out%%"$LF"*}
+                case $out in *"$LF"*) out=${out#*"$LF"};; *) out="";; esac
+                [ -n "$json" ] || say "任務 #${TN} 的行動 #${k} 做完了：$TX"
+                a=""
+                while IFS=$US read -r j ag t x; do                      # each action woken: a notice line, then hc
+                    [ -n "$j" ] || continue
+                    [ -n "$t" ] || [ -z "$ag" ] || t=$(task_agent_tab "$ag") || t=""
+                    task_add notice "叫醒 ${ag:-${t:-你}} 做行動 #${j}：${x}" "$ag"
+                    ok=false
+                    if [ -n "$t" ]; then
+                        if command -v hc >/dev/null 2>&1 && tell_send "$t" "[#${ch:+$ch #}$TN] 輪到你了：${x}（等的 #${k} 做完了）" "task:${TN}:${TT}:$(wc -l < "$TF" | tr -d ' ')"; then ok=true
+                        else warn "沒送到 ${t}（已經記在任務 #${TN} 了）"; fi
+                    fi
+                    a="$a${a:+, }{\"k\": $j, \"agent\": $( [ -n "$ag" ] && json_s "$ag" || echo null), \"tab\": $( [ -n "$t" ] && json_s "$t" || echo null), \"sent\": $ok}"
+                    [ -n "$json" ] || say "  輪到行動 #${j}（${ag:-${t:-你}}）：${x}$( [ $ok = true ] && printf '（送給 %s）' "$t" || echo '（沒送到）')"
+                done <<EOF2
+$out
+EOF2
+                [ -z "$json" ] || printf '{"id": %s, "k": %s, "woken": [%s]}\n' "$TN" "$k" "$a" >&3
+            else
+                task_text "$w1"
+                [ -z "$to" ] || valid_name "$to" || die_c usage "agent 名稱只能有小寫英文字母、數字、-：$to"
+                k=""
+                for x in $aft; do                                       # earlier actions only, each once (digits: checked above)
+                    [ ${#x} -le 9 ] || die_c not_found "任務 #${TN} 沒有行動 #${x}"
+                    x=$((10#$x)); [ $x != $((nk + 1)) ] || die_c usage "行動不能等自己（它是 #${x}）"
+                    [ $x -ge 1 ] && [ $x -le "$nk" ] || die_c not_found "任務 #${TN} 沒有行動 #${x}"
+                    case ",$k," in *",$x,"*) ;; *) k="$k${k:+,}$x";; esac
+                done
+                here_tab; task_add act "$TX" "$k|$to"
+                # shortcut: the number is the count before this line; two added at the same moment may print the same one
+                if [ -n "$json" ]; then printf '{"id": %s, "k": %s}\n' "$TN" $((nk + 1)) >&3
+                else say "任務 #${TN} 記下行動 #$((nk + 1))：${TX}$( [ -z "$k" ] || printf '（等 #%s 做完）' "$(printf '%s' "$k" | sed 's/,/、#/g')")"; fi
+            fi;;
         *) die_c usage "$use";;
     esac
 }
@@ -7846,6 +7913,10 @@ kit - 管理 AI 寫程式工具的 rule、skill、MCP 和 agent
   kit task set <編號> state|channel|title|goal|verify <值>   改狀態（new、doing、review、verify、done）、頻道、標題、目標、怎麼驗證
   kit task take <編號> [--off]       這一格接下這個任務（--off：放下）
   kit task done <編號> "下次怎麼改"   做完了，記一句下次怎麼做更好
+  kit task act <編號> "行動" [--agent agent] [--after 行動編號]... [--json]
+                                    記一個行動（--after：等那個行動做完）；印出行動編號
+  kit task act <編號> <行動編號> done [--json]
+                                    行動做完了：等它的行動（沒有別的要等了）會被叫醒
   kit run <agent> [--tool codex|omp] [參數]   開一個做好的 agent（預設用 Claude）
   kit open claude|codex|omp [--agent <名字>] [--tab <分頁> | --tab-env <變數>] [-- 參數]
                                     開工具，這個分頁自己一份規則、技能、MCP、外掛、記憶（--agent：一開始放那個 agent 的）
