@@ -6111,12 +6111,12 @@ function Cmd-Office($rest) { # kit office say "一句話" [--channel C] [--json]
                 Say ("任務 #$($c[0]) 行動 #$($c[2]) 等的時間到了：叫醒 " + $(if ($c[3]) { $c[3] } elseif ($wk[0]) { $wk[0] } else { '你' }) + $(if (-not $wk[1]) { '（沒送到）' }))
             }
             $out = @($out | Where-Object { ([string]$_).Split([char]31)[1] -cnotin 'timeup', 'unwired' })
-            $us = [string[]]$uw.ToArray(); [Array]::Sort($us, [StringComparer]::Ordinal)
-            if ($json) { Out-Json ('{"stuck": [' + (@($out | ForEach-Object { $c = ([string]$_).Split([char]31); '{"id": ' + $c[0] + ', "why": "' + $c[1] + '", "since": ' + $c[2] + '000, "text": ' + (Json-S $c[3]) + $(if ($c[1] -ceq 'overdue') { ', "k": ' + $c[8] + ', "wait": ' + (Json-S $c[9]) + ', "over": ' + $c[10] }) + '}' }) -join ', ') + '], "unwired": ' + (Json-Arr $us) + '}') }
+            $uk = [string[]]$uw.ToArray(); [Array]::Sort($uk, [StringComparer]::Ordinal)   # (not $us: names ignore case, $US is the separator Task-Cards reads)
+            if ($json) { Out-Json ('{"stuck": [' + (@($out | ForEach-Object { $c = ([string]$_).Split([char]31); '{"id": ' + $c[0] + ', "why": "' + $c[1] + '", "since": ' + $c[2] + '000, "text": ' + (Json-S $c[3]) + $(if ($c[1] -ceq 'overdue') { ', "k": ' + $c[8] + ', "wait": ' + (Json-S $c[9]) + ', "over": ' + $c[10] }) + '}' }) -join ', ') + '], "unwired": ' + (Json-Arr $uk) + '}') }
             else {
                 if ($out.Count -eq 0) { Say '（沒有卡住的任務）' }
                 else { foreach ($x in $out) { $c = ([string]$x).Split([char]31); Say ('#' + $c[0] + ' ' + $c[4] + '（' + $c[6] + '起）：' + $c[3]) } }
-                if ($us.Count -gt 0) { Say ('還沒接上的事件：' + ($us -join '、') + '（有行動在等，kit event 卻從沒收過這種）') }
+                if ($uk.Count -gt 0) { Say ('還沒接上的事件：' + ($uk -join '、') + '（有行動在等，kit event 卻從沒收過這種）') }
             }
             if ($nudge) {
                 foreach ($x in $out) {
