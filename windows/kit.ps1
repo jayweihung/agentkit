@@ -5698,7 +5698,7 @@ function Task-Cards([string]$mode, $ids, [bool]$all = $false, [int]$max = 0, [st
             if (-not $ok) { continue }
             for ($j = 1; $j -le $ci.Count; $j++) {
                 $e = $ev[$ci[$j - 1]]; $ag = Task-Ax $e[5]
-                if ($dn.ContainsKey("$j") -or $(if ($ag) { $ag -cne $left[1] } else { $e[3] -cne $left[0] })) { continue }
+                if ($dn.ContainsKey("$j") -or $(if ($ag) { $ag -cne $left[1] -and $ag -cne $left[0] } else { $e[3] -cne $left[0] })) { continue }
                 $a2 = Task-Af $e[5]
                 if (-not $a2 -or @($a2.Split(',') | Where-Object { -not $dn.ContainsKey([string][long]$_) }).Count -eq 0) { "$id" + $US + 'act' + $US + $j + $US + $e[4] }
             }

@@ -211,5 +211,7 @@ check "task stopcheck --hook: what is left changed (an action woken): blocks aga
 HC_TERMINAL_ID=t9 tk say "$n" "選 A" >/dev/null 2>&1; tk act "$n" 2 done >/dev/null 2>&1; tk act "$n" 4 done >/dev/null 2>&1; tk act "$m" 1 done >/dev/null 2>&1
 h5=$(hk "$KIT" 2>/dev/null); r5=$?
 check "task stopcheck --hook: nothing left: no block, the key cleared" '[ $r5 -eq 0 ] && [ -z "$h5" ] && grep -qx "stopcheck	" "$TK/conf/tabs/t9/tab.tsv" && [ -z "$(HC_TERMINAL_ID=t9 tk stopcheck 2>&1)" ]'
+g=$(tk new "給格子的" --json 2>/dev/null | mj /dev/stdin "print(d[\"id\"])"); HC_TERMINAL_ID=t9 tk take "$g" >/dev/null 2>&1; tk act "$g" "給這格的" --agent t9 >/dev/null 2>&1; o6=$(HC_TERMINAL_ID=t9 tk stopcheck 2>&1)
+check "task stopcheck: an action given to the tab by its id (--agent t9) is the tab's too" 'printf "%s\n" "$o6" | grep -qx "任務 #$g 還有：行動 #1 給這格的"'
 check "help: kit task stopcheck" 'kit help 2>&1 | grep -q "^  kit task stopcheck "'
 finish

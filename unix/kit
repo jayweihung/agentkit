@@ -3900,7 +3900,7 @@ TASK_STATUS_MAX=30     # kit status --json: the newest not-done tasks
 # took it in, else empty), patrol (lines "id US why US since US text US why for people US patrolled within idle US ago US
 # extra"; extra, why meet: "M|the agents not replied"), left (kit task stopcheck: for the tab ENVIRON TASK_TAB, its agent
 # TASK_AGENT, the task its tab.tsv has TASK_HAVE; a task it took or has: "id US act US k US text" of each action of its
-# own (its agent's, or recorded by the tab with no --agent) not done whose after are all done, "id US meet US m US topic"
+# own (its agent's or its tab's by --agent, or recorded by the tab with no --agent) not done whose after are all done, "id US meet US m US topic"
 # of each open meeting its agent has not replied to). all: done ones too; find (ENVIRON TASK_FIND): a line's text has it; the items that still wait
 # (ENVIRON TASK_PEND: "id TAB since" lines).
 TASK_AWK='
@@ -3956,7 +3956,7 @@ function flush(   i, j, k, st, ti, ch, go, ve, pv, ls, last, since, hit, na, nt,
     if (mode == "left") { ok = htab != "" && id == hhave
         for (x = 1; x <= no; x++) { k = ord[x]; if ((k in on) && htab != "" && B[on[k]] == htab) ok = 1 }
         if (!ok) return
-        for (j = 1; j <= nc; j++) { i = ci[j]; ag = ax(E[i]); if (dn[j] || (ag != "" ? ag != hagent : B[i] != htab)) continue
+        for (j = 1; j <= nc; j++) { i = ci[j]; ag = ax(E[i]); if (dn[j] || (ag != "" ? ag != hagent && ag != htab : B[i] != htab)) continue
             a2 = af(E[i]); t = 1; nw = a2 != "" ? split(a2, W, ",") : 0; for (x = 1; x <= nw; x++) if (!dn[W[x] + 0]) t = 0
             if (t) print id "\037act\037" j "\037" X[i] }
         if (hagent != "") for (j = 1; j <= nm; j++) if (!(j in me) && index("," mw[j] ",", "," hagent ",")) print id "\037meet\037" j "\037" X[mi[j]]
