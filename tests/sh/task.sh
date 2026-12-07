@@ -141,6 +141,8 @@ tk meet 2 --close "看完" >/dev/null 2>&1
 fr=$(tk new "別台標做完" --json 2>/dev/null | mj /dev/stdin "print(d[\"id\"])"); tk act "$fr" "給別台" --agent mach/t9 >/dev/null 2>&1; tk act "$fr" "給 qa" --agent qa >/dev/null 2>&1
 fo1=$(KIT_TAB=mach/t9 tk act "$fr" 2 done --proof 看過 --json 2>/dev/null); fr1=$?; fo2=$(KIT_TAB=mach/t9 tk act "$fr" 1 done --proof 看過 2>&1); fr2=$?
 check "task act K done from another machine's tab: only an action given to it (else usage, nothing written)" '[ $fr1 -ne 0 ] && printf "%s" "$fo1" | mj /dev/stdin "assert d[\"error\"][\"code\"]==\"usage\" and \"只能標派給自己\" in d[\"error\"][\"message\"]" && [ $fr2 -eq 0 ] && [ "$(grep -c "	actdone	" "$TD/$fr.tsv")" = 1 ]'
+tk act "$fr" "等別台回" --wait ask:mach/t9 >/dev/null 2>&1; fa=$?; ( cd "$W" && KIT_TAB=mach/t9 AGENTKIT_CONFIG="$TK/conf" "$KIT" task say "$fr" --kind reply "好了" ) >/dev/null 2>&1
+check "--wait ask:<machine>/<tab>: taken; that tab's reply on the card meets it (answered)" '[ $fa -eq 0 ] && tk show "$fr" --json 2>/dev/null | mj /dev/stdin "w=d[\"acts\"][2][\"wait\"]; assert w[\"kind\"]==\"ask\" and w[\"key\"]==\"mach/t9\" and w[\"met\"][\"result\"]==\"answered\", w"'
 n0=$(wc -l < "$TD/1.tsv")
 e1=$(tk meet 1 --with Bad x --json 2>/dev/null); r1=$?; e2=$(tk meet 1 --with "a,,b" x 2>&1); r2=$?; e3=$(tk meet 1 --with a,b,c,d,e,f,g x 2>&1); r3=$?
 e4=$(tk meet 1 x 2>&1); r4=$?; e5=$(tk meet 1 --with a "$(printf "%01501d" 0)" --json 2>/dev/null); r5=$?; e6=$(tk meet 1 --with a 2>&1); r6=$?

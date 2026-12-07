@@ -6863,10 +6863,10 @@ function Task-MeetSend([string]$n, [string]$f, [string]$tx, [string]$ags, $ht) {
 }
 function Wait-Key([string]$kd, [string]$ky) { # the key as kept (a sha in lowercase; time: unix seconds, HH:MM the next one today or
     # tomorrow), else usage (what a sender or an agent hands kit: checked here, not trusted) (as unix/kit's wait_key)
-    $bad = "不對的鍵：${kd}:${ky}（ci、review：7 到 40 位的 sha；pr：號碼；ask：kit pending 的名字；on：小寫英文字母、數字、-，最多 40 個字；time：Unix 秒或 HH:MM）"
+    $bad = "不對的鍵：${kd}:${ky}（ci、review：7 到 40 位的 sha；pr：號碼；ask：kit pending 的名字、agent、格子或 <機器>/<格>；on：小寫英文字母、數字、-，最多 40 個字；time：Unix 秒或 HH:MM）"
     if ($kd -cin 'ci', 'review') { if ($ky -cnotmatch '^[0-9a-fA-F]{7,40}\z') { Die-C usage $bad }; return $ky.ToLowerInvariant() }
     if ($kd -ceq 'pr') { if ($ky -cnotmatch '^[1-9][0-9]{0,8}\z') { Die-C usage $bad }; return $ky }
-    if ($kd -ceq 'ask') { if ($ky -cnotmatch '^[A-Za-z0-9_-][A-Za-z0-9._-]{0,63}\z') { Die-C usage $bad }; return $ky }
+    if ($kd -ceq 'ask') { if ($ky -cnotmatch '^[A-Za-z0-9_-][A-Za-z0-9._-]{0,63}\z' -and -not ((Far-Tab $ky) -and $ky.Length -le 64)) { Die-C usage $bad }; return $ky }   # (<machine>/<tab>: a tab there)
     if ($kd -ceq 'on') { if ($ky -cnotmatch '^[a-z0-9-]{1,40}\z') { Die-C usage $bad }; return $ky }   # anything else, by its name (the whole name)
     if ($kd -cne 'time') { Die-C usage "等的種類只能是 ci、pr、review、ask、on、time：$kd" }
     if ($ky -cmatch '^[0-9]{9,11}\z') { return [string][long]$ky }

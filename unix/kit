@@ -4556,13 +4556,13 @@ split_close() { # split_close : each "id US splitx US m US channel" line on stdi
 }
 wait_key() { # wait_key KIND KEY : WKEY, the key as kept (a sha in lowercase; time: unix seconds, HH:MM the next one today or
     # tomorrow), else usage (what a sender or an agent hands kit: checked here, not trusted)
-    local re1='^[0-9]{9,11}$' re2='^([01][0-9]|2[0-3]):([0-5][0-9])$' n h m sec bad="不對的鍵：$1:$2（ci、review：7 到 40 位的 sha；pr：號碼；ask：kit pending 的名字；on：小寫英文字母、數字、-，最多 40 個字；time：Unix 秒或 HH:MM）"
+    local re1='^[0-9]{9,11}$' re2='^([01][0-9]|2[0-3]):([0-5][0-9])$' n h m sec bad="不對的鍵：$1:$2（ci、review：7 到 40 位的 sha；pr：號碼；ask：kit pending 的名字、agent、格子或 <機器>/<格>；on：小寫英文字母、數字、-，最多 40 個字；time：Unix 秒或 HH:MM）"
     WKEY=$2
     case $1 in
         ci|review) case $2 in ""|*[!0-9a-fA-F]*) die_c usage "$bad";; esac; [ ${#2} -ge 7 ] && [ ${#2} -le 40 ] || die_c usage "$bad"
             WKEY=$(printf '%s' "$2" | tr 'A-F' 'a-f');;
         pr) case $2 in ""|0*|*[!0-9]*) die_c usage "$bad";; esac; [ ${#2} -le 9 ] || die_c usage "$bad";;
-        ask) case $2 in ""|.*|*[!A-Za-z0-9._-]*) die_c usage "$bad";; esac; [ ${#2} -le 64 ] || die_c usage "$bad";;
+        ask) far_tab "$2" || case $2 in ""|.*|*[!A-Za-z0-9._-]*) die_c usage "$bad";; esac; [ ${#2} -le 64 ] || die_c usage "$bad";;   # (<machine>/<tab>: a tab there)
         on) case $2 in ""|*[!a-z0-9-]*) die_c usage "$bad";; esac; [ ${#2} -le 40 ] || die_c usage "$bad";;   # anything else, by its name (the whole name)
         time) if [[ $2 =~ $re1 ]]; then WKEY=$((10#$2))
             elif [[ $2 =~ $re2 ]]; then                                  # shortcut: the day DST changes it is an hour off
