@@ -3677,7 +3677,7 @@ note_page() { # note_page FORCE TEXT DIR : this tab's agent-page status.json mad
         case $st in
             done) dn="$t$US{\"text\": $(json_s "$x"), \"project\": $(json_s "${ch:-任務 #$id}"), \"date\": $(json_s "$(note_day "$t")")}$LF$dn";;
             todo) td="$td${td:+, }{\"text\": $(json_s "$x"), \"project\": $(json_s "${ch:-任務 #$id}")}";;
-            *) dg="$dg${dg:+, }{\"text\": $(json_s "$x${wk:+（等 $wk）}"), \"project\": $(json_s "${ch:-任務 #$id}")}";;
+            *) dg="$dg${dg:+, }{\"text\": $(json_s "$x${wk:+（等 ${wk}）}"), \"project\": $(json_s "${ch:-任務 #$id}")}";;
         esac
     done <<EOF2
 $( (QUIET=1 cmd_task page) 2>/dev/null)
@@ -4194,6 +4194,7 @@ function flush(   i, j, k, st, ti, ch, go, ve, wy, bd, pv, ls, last, since, hit,
             if (!t || (y = wst(j)) == "wait") continue                 # (waiting for an event still to come: the event wakes it)
             print id "\037act\037" j "\037" X[i] "\037" (y == "met" ? "（等的 " wk[j] " 到了：" wr[j] (wn[j] != "" ? "，" wn[j] : "") "）" : y == "over" ? (wkd(j) == "time" ? "（等的時間到了）" : "（等的 " wk[j] " 過了預計時間還沒到）") : (index(X[i], "等") || tolower(X[i]) ~ /wait/) ? "（要等什麼就用 kit task act " id " " j " --wait 種類:鍵 記下來，到了會叫醒你）" : "") }
         if (ok && hagent != "" && mode == "left") for (j = 1; j <= nm; j++) if (!(j in me) && index("," mw[j] ",", "," hagent ",")) print id "\037meet\037" j "\037" X[mi[j]]
+        if (mode == "left") for (i = la + 1; i <= n; i++) if ((i in uq) && (E[i] == hagent && hagent != "" || E[i] == htab && htab != "")) { print id "\037user\037" 0 "\037" X[i]; break }   # your words sent to it, not answered yet
         return }
     if (mode == "wake") { print ch
         for (j = 1; j <= nc; j++) { i = ci[j]; a2 = af(E[i]); if (dn[j] || !index("," a2 ",", "," wake ",")) continue
@@ -4418,7 +4419,7 @@ task_sha() { # task_sha [SHA] : TSHA, a commit (7 to 40 hex; none: this folder's
 }
 cmd_task() { # kit task new|list|show|say|set|take|done|act|meet|stopcheck ... (README: kit task)
     local use="用法：kit task new \"一句話\" [--channel 頻道 [--from-msg 訊息編號]] [--to agent] [--private] [--json] | kit task list [--all] [--find 字] [--json] | kit task show <編號> [--json] | kit task say <編號> \"話\" [--kind reply|fyi|notice] [--to agent] [--on 機器] [--json] | kit task set <編號> state|channel|title|goal|verify|why|bounds <值> | kit task set <編號> sent|reviewed|live [sha] | kit task take <編號> [--off] | kit task done <編號> \"下次怎麼改\" | kit task act <編號> \"行動\" [--agent agent] [--after 行動編號]... [--wait 種類:鍵 [--eta 分鐘]] [--json] | kit task act <編號> <行動編號> --wait 種類:鍵 [--eta 分鐘] [--json] | kit task act <編號> <行動編號> done [--json] | kit task meet <編號> --with agent,agent... \"題目\" [--json] | kit task meet <編號> --close \"結論\" [--json] | kit task meet <編號> [--step 1-4] [--option \"做法\"]... [--recommend 第幾個] [--json] | kit task stopcheck [--hook] [--json]"
-    local sub=${1:-} json="" hook="" all="" find="" ch="" to="" priv="" kind=reply off="" dd="" np=0 mst="" mop="" mrc="" p1="" p2="" p3="" w0="" w1="" w2="" a t out w tabs="" sent="" fail="" aft="" nk k j x ag ok wi="" cl="" far="" args wt="" eta="" sfx fm="" uq="" on="" pre=()
+    local sub=${1:-} json="" hook="" all="" find="" ch="" to="" priv="" kind=reply off="" dd="" np=0 mst="" mop="" mrc="" p1="" p2="" p3="" w0="" w1="" w2="" a t out w tabs="" sent="" fail="" aft="" nk k j x ag ok wi="" cl="" far="" args wt="" eta="" sfx fm="" uq="" on="" f fb="" pre=()
     [ $# -eq 0 ] || shift
     while [ $# -gt 0 ]; do case $1 in --) pre+=("$@"); break;; --on) [ $# -ge 2 ] || die_c usage "$use"; on=$2; shift 2;; *) pre+=("$1"); shift;; esac; done   # --on M: the cards are on M (a tab there asked you)
     set -- ${pre[@]+"${pre[@]}"}
@@ -4502,10 +4503,14 @@ cmd_task() { # kit task new|list|show|say|set|take|done|act|meet|stopcheck ... (
                     if command -v hc >/dev/null 2>&1 && tell_send "$t" "[#${ch:+$ch #}$TN] $x" "$a"; then sent="$sent${sent:+$LF}$t"
                     else fail=1; warn "沒送到 ${t}（話已經記在任務 #${TN} 了）"; fi
                 done
+                if [ -n "$uq" ] && [ -z "$sent" ] && office_boss && [ "$OB" != "$to" ] && t=$(task_agent_tab "$OB") && [ "$t" != "$H_TAB" ] &&   # yours not delivered: the supervisor now, not at the patrol
+                    command -v hc >/dev/null 2>&1 && tell_send "$t" "[#${ch:+$ch #}$TN] 站長問：${TX}（${to} 沒收到，請你回或轉給人；回：kit task say ${TN}$(task_on "$t") --kind reply '…'）" "$a:boss"; then
+                    task_add notice "沒送到 ${to}，改送主管 ${OB}（${t}）" "$OB"; fb=$OB
+                fi
             fi
             if [ -n "$json" ]; then printf '{"id": %s, "kind": %s, "sent": %s, "to": %s, "asked": %s}\n' "$TN" "$(json_s "$kind")" \
                 "$( [ -n "$sent" ] && [ -z "$fail" ] && echo true || echo false)" "$(printf '%s\n' "$sent" | json_arr)" "$( [ -n "$uq" ] && json_s "$to" || echo null)" >&3
-            elif [ -n "$uq" ]; then say "記在任務 #${TN} 了，$( [ -n "$sent" ] && printf '送給 %s 了，等 %s 回' "$to" "$to" || printf '沒送到 %s（%s）' "$to" "$( [ -n "$tabs" ] && echo 'hc 沒收' || echo '它沒有格子')")"
+            elif [ -n "$uq" ]; then say "記在任務 #${TN} 了，$( [ -n "$sent" ] && printf '送給 %s 了，等 %s 回' "$to" "$to" || printf '沒送到 %s（%s）' "$to" "$( [ -n "$tabs" ] && echo 'hc 沒收' || echo '它沒有格子')")$( [ -z "$fb" ] || printf '，改送主管 %s' "$fb")"
             else say "記在任務 #${TN} 了$( [ -z "$sent" ] || printf '（送給 %s）' "$(printf '%s\n' "$sent" | awk '{ printf "%s%s", (NR > 1 ? "、" : ""), $0 }')")"; fi;;
         set)
             task_n "$p1"
@@ -4629,13 +4634,20 @@ EOF2
             here_tab; out=""
             if [ -z "$H_TAB" ]; then :
             elif [ -n "$far" ]; then task_far task stopcheck                    # its lines there, back to "id US kind US k US text"
-                out=$(printf '%s\n' "$TFO" | sed -n "s/^任務 #\([0-9]*\) 還有：行動 #\([0-9]*\) /\1${US}act${US}\2${US}/p; s/^任務 #\([0-9]*\) 會議 #\([0-9]*\) 等你回覆：/\1${US}meet${US}\2${US}/p")
-            else out=$(TASK_TAB=$H_TAB TASK_AGENT=$H_AGENT TASK_HAVE=$(if far_tab "$H_TAB"; then printf '%s' "${KIT_TAB_TASK:-}"; else tab_get "$(tab_dir "$H_TAB")" task; fi) task_list left); fi
+                out=$(printf '%s\n' "$TFO" | sed -n "s/^任務 #\([0-9]*\) 還有：行動 #\([0-9]*\) /\1${US}act${US}\2${US}/p; s/^任務 #\([0-9]*\) 會議 #\([0-9]*\) 等你回覆：/\1${US}meet${US}\2${US}/p
+                    s/^任務 #\([0-9]*\) 站長問的話還沒回：\(.*\)（回：kit task say .*$/\1${US}user${US}0${US}\2/p; s/^頻道 #\([a-z0-9-]*\) 站長問的還沒回（訊息 #\([0-9]*\)）：\(.*\)（回：kit channel reply .*$/\1${US}chan${US}\2${US}\3/p")
+            else out=$(TASK_TAB=$H_TAB TASK_AGENT=$H_AGENT TASK_HAVE=$(if far_tab "$H_TAB"; then printf '%s' "${KIT_TAB_TASK:-}"; else tab_get "$(tab_dir "$H_TAB")" task; fi) task_list left
+                for f in "$CHAN_DIR"/*.tsv; do x=${f##*/}; x=${x%.tsv}; [ -f "$f" ] && valid_name "$x" && chan_cards left "$x" -v htab="$H_TAB" -v hagent="$H_AGENT"; done); fi   # your channel questions sent to it
             a=""; k=""; x=""
             while IFS=$US read -r j t ag w sfx; do
                 [ -n "$j" ] || continue
-                if [ "$t" = act ]; then w2="任務 #${j} 還有：行動 #${ag} ${w}${sfx}"; a="$a${a:+, }{\"id\": $j, \"kind\": \"act\", \"k\": $ag, \"text\": $(json_s "$w")}"
-                else w2="任務 #${j} 會議 #${ag} 等你回覆：${w}"; a="$a${a:+, }{\"id\": $j, \"kind\": \"meet\", \"m\": $ag, \"text\": $(json_s "$w")}"; fi
+                case $t in
+                    act) w2="任務 #${j} 還有：行動 #${ag} ${w}${sfx}"; a="$a${a:+, }{\"id\": $j, \"kind\": \"act\", \"k\": $ag, \"text\": $(json_s "$w")}";;
+                    meet) w2="任務 #${j} 會議 #${ag} 等你回覆：${w}"; a="$a${a:+, }{\"id\": $j, \"kind\": \"meet\", \"m\": $ag, \"text\": $(json_s "$w")}";;
+                    user) w2="任務 #${j} 站長問的話還沒回：${w}（回：kit task say ${j} --kind reply '…'）"; a="$a${a:+, }{\"id\": $j, \"kind\": \"user\", \"text\": $(json_s "$w")}";;
+                    chan) w2="頻道 #${j} 站長問的還沒回（訊息 #${ag}）：${w}（回：kit channel reply ${j} ${ag} '…'）"; a="$a${a:+, }{\"id\": null, \"kind\": \"chan\", \"channel\": $(json_s "$j"), \"msg\": $ag, \"text\": $(json_s "$w")}";;
+                    *) continue;;
+                esac
                 k="$k${k:+,}$j:$t:$ag"; x="$x${x:+$LF}$w2"
             done <<EOF2
 $out
@@ -4646,7 +4658,7 @@ EOF2
                 [ -f "$t/tab.tsv" ] && tab_set "$t" stopcheck "$k" 2>/dev/null && [ "$(tab_get "$t" stopcheck)" = "$k" ] || return 0   # (not kept: no block, or it would block every time)
                 [ -n "$k" ] || return 0
                 x=$(printf '%s\n' "$x" | awk '{ printf "%s%s", (NR > 1 ? "；" : ""), $0 }'); case $x in *。|*！|*？) w="";; *) w="。";; esac
-                printf '{"decision": "block", "reason": %s}\n' "$(json_s "這格還有任務上的事沒做完：${x}${w}做完用 kit task act N k done 標掉；真的要等，用 kit task act N k --wait 種類:鍵 記下等什麼（ci:<sha>、pr:<號碼>、review:<sha>、ask:<名字>、time:<HH:MM>；到了 kit 叫醒你），等別人就用 kit task say N 說等誰，再停。")"
+                printf '{"decision": "block", "reason": %s}\n' "$(json_s "這格還有任務上的事沒做完：${x}${w}做完用 kit task act N k done 標掉；站長問的先回（kit task say N --kind reply、kit channel reply 頻道 編號）；真的要等，用 kit task act N k --wait 種類:鍵 記下等什麼（ci:<sha>、pr:<號碼>、review:<sha>、ask:<名字>、time:<HH:MM>；到了 kit 叫醒你），等別人就用 kit task say N 說等誰，再停。")"
             elif [ -n "$json" ]; then printf '{"left": [%s]}\n' "$a" >&3
             elif [ -n "$x" ]; then printf '%s\n' "$x"; fi;;
         *) die_c usage "$use";;
@@ -4931,17 +4943,21 @@ chan_del() { printf '%s\n' "$1" | tr ',' '\n' | awk -v x=",$2," 'NF && !index(x,
 chan_list() { # chan_list json|line [AGENT] : each channel office.conf names or a task has (done ones too), by name; tasks: how many
     # in each state; AGENT: only the channels it is a member of (an agent may be in several); lead: who answers in it (chan_lead)
     office_boss || :
-    { chan_conf | sed 's/^/c	/'; task_list chan | sed 's/^/t	/'; } | LC_ALL=C awk -F'\t' -v m="$1" -v who="${2:-}" -v boss="$OB" '
+    { chan_conf | sed 's/^/c	/'; task_list chan | sed 's/^/t	/'
+      [ "$1" != json ] || chan_conf | awk -F'\t' -v b="$OB" '{ x = $4 != "" ? $4 : $3; sub(/,.*/, "", x); print (x != "" ? x : b) } END { print b }' | awk 'NF && !s[$0]++' |
+          while IFS= read -r x; do t=$(task_agent_tab "$x") && printf 'l\t%s\t%s\n' "$x" "$t"; done; } |   # lead_tab: each lead's tab, as kit finds it
+    LC_ALL=C awk -F'\t' -v m="$1" -v who="${2:-}" -v boss="$OB" '
     function q(s) { gsub(/\\/, "\\\\", s); gsub(/"/, "\\\"", s); gsub(/[\001-\037]/, "", s); return "\"" s "\"" }
     function arr(s, w,   n, i, A, o) { n = split(s, A, ","); o = ""; for (i = 1; i <= n; i++) if (A[i] != "") o = o (o != "" ? (w ? "、" : ", ") : "") (w ? A[i] : q(A[i]))
         return w ? (o != "" ? o : "（沒有）") : "[" o "]" }
     $1 == "c" { C[$2] = 1; R[$2] = $3; G[$2] = $4; L[$2] = $5; S[$2] = 1; next }
     $1 == "t" && $2 != "" { S[$2] = 1; N[$2, $3]++ }
+    $1 == "l" { LT[$2] = $3; next }
     END { split("new doing review verify done", st, " ")
         for (c in S) { t = ""; if (who != "" && !index("," G[c] ",", "," who ",")) continue
             ld = L[c] != "" ? L[c] : G[c]; sub(/,.*/, "", ld); if (ld == "") ld = boss   # (as chan_lead)
             if (m == "json") { for (i = 1; i <= 5; i++) t = t (i > 1 ? ", " : "") "\"" st[i] "\": " (N[c, st[i]] + 0)
-                o = "{\"name\": " q(c) ", \"repos\": " arr(R[c]) ", \"agents\": " arr(G[c]) ", \"configured\": " ((c in C) ? "true" : "false") ", \"tasks\": {" t "}, \"lead\": " q(ld) "}" }
+                o = "{\"name\": " q(c) ", \"repos\": " arr(R[c]) ", \"agents\": " arr(G[c]) ", \"configured\": " ((c in C) ? "true" : "false") ", \"tasks\": {" t "}, \"lead\": " q(ld) ", \"lead_tab\": " (ld in LT ? q(LT[ld]) : "null") "}" }
             else { for (i = 1; i <= 5; i++) if (N[c, st[i]]) t = t (t != "" ? "、" : "") st[i] " " N[c, st[i]]
                 o = "#" c ((c in C) ? "　repo：" arr(R[c], 1) "　成員：" arr(G[c], 1) : "（還沒設定）") "　負責：" ld "　任務：" (t != "" ? t : "沒有") }
             print c "\t" o } }' | LC_ALL=C sort | cut -f2-
@@ -4950,26 +4966,42 @@ chan_list() { # chan_list json|line [AGENT] : each channel office.conf names or 
 # (time TAB kind TAB agent TAB tab TAB text TAB extra; agent, tab both empty: you): say (kit channel say; extra: its --file
 # paths, US between), reply (kit channel
 # reply, or kit task new --from-msg's 開成任務 #N; extra: the message's id), nudge (kit office patrol --nudge; extra: the
-# message's id; not a message). A message's id: its say and reply lines numbered 1, 2, ... in the file's order; answered:
-# a reply line has its id. Who answers: chan_lead.
+# message's id; not a message), deliver (kit channel say: where the say went, agent and tab its to, text sent|queued|failed,
+# extra the message's id; the newest one counts; not a message). A message's id: its say and reply lines numbered 1, 2, ...
+# in the file's order; answered: a reply line has its id. Who answers: chan_lead; yours not delivered: the supervisor.
 CHAN_DIR="$NOTE_DIR/channels"
 CHAN_AWK='
 function q(s) { gsub(/\\/, "\\\\", s); gsub(/"/, "\\\"", s); gsub(/[\001-\037]/, "", s); return "\"" s "\"" }
 function by(i) { return A[i] != "" ? A[i] : B[i] }
+function qn(s) { return s == "" ? "null" : q(s) }
+function dl(i) { return !(i in dst) ? "null" : "{\"to\": " qn(dto[i]) ", \"tab\": " qn(dtb[i]) ", \"state\": " q((i in an) ? "answered" : dst[i]) "}" }   # where a say went
 function fs(i, j,   n, F, k, o, b) { if (K[i] != "say" || E[i] == "") return ""; n = split(E[i], F, "\037")   # a say line: its files (its extra: their paths, US between), JSON items, else the names
     for (k = 1; k <= n; k++) { b = F[k]; sub(/.*[\/\\]/, "", b); o = o (k > 1 ? (j ? ", " : "、") : "") (j ? "{\"name\": " q(b) ", \"path\": " q(F[k]) "}" : b) }; return o }
 function ago(t,   d) { d = now - t; return d < 60 ? "剛剛" : d < 3600 ? int(d / 60) " 分鐘前" : d < 86400 ? int(d / 3600) " 小時前" : int(d / 86400) " 天前" }
 BEGIN { FS = "\t" }
 $1 ~ /^[0-9]+$/ && NF >= 5 { if ($2 == "nudge") { nn[$6 + 0]++; nl[$6 + 0] = $1 + 0; next }
+    if ($2 == "deliver") { dto[$6 + 0] = $3; dtb[$6 + 0] = $4; dst[$6 + 0] = $5; next }
     if ($2 != "say" && $2 != "reply") next
-    n++; T[n] = $1; K[n] = $2; A[n] = $3; B[n] = $4; X[n] = $5; E[n] = $6; if ($2 == "reply") an[$6 + 0] = 1 }
+    n++; T[n] = $1; K[n] = $2; A[n] = $3; B[n] = $4; X[n] = $5; E[n] = $6; FO[n] = $7; if ($2 == "reply") an[$6 + 0] = 1 }
 END { if (mode == "msg") { if (m < 1 || m > n) exit 1; print K[m] "\037" A[m] "\037" B[m] "\037" X[m]; exit }
     if (mode == "count") { print n + 0; exit }
-    if (mode == "patrol") { for (i = 1; i <= n; i++) if (K[i] == "say" && !(i in an) && now - T[i] >= idle)   # "channel US id US since US text US nudged within idle US nudges US ago US who asked"
-            print ch "\037" i "\037" T[i] "\037" X[i] "\037" ((i in nl) && now - nl[i] < idle ? 1 : 0) "\037" (nn[i] + 0) "\037" ago(T[i]) "\037" by(i); exit }
+    if (mode == "left") { for (i = 1; i <= n; i++) if (K[i] == "say" && by(i) == "" && !(i in an) && (i in dst) && (dto[i] != "" && dto[i] == hagent || dtb[i] != "" && dtb[i] == htab))   # yours, sent to this tab or its agent, not answered: "channel US chan US id US text"
+            print ch "\037chan\037" i "\037" X[i]; exit }
+    if (mode == "patrol") { for (i = 1; i <= n; i++) { w = by(i) == "" ? 600 : idle   # you asked (no agent, no tab): ten minutes, as on a card; an agent: idle
+            if (K[i] == "say" && !(i in an) && now - T[i] >= w)   # "channel US id US since US text US nudged within the window US nudges US ago US who asked"
+                print ch "\037" i "\037" T[i] "\037" X[i] "\037" ((i in nl) && now - nl[i] < w ? 1 : 0) "\037" (nn[i] + 0) "\037" ago(T[i]) "\037" by(i) }; exit }
     for (i = (n > lim ? n - lim + 1 : 1); i <= n; i++)
-        if (mode == "json") print "{\"id\": " i ", \"from\": " (by(i) != "" ? q(by(i)) : "null") ", \"at\": " T[i] "000, \"text\": " q(X[i]) ", \"reply_to\": " (K[i] == "reply" ? E[i] + 0 : "null") ", \"answered\": " ((i in an) ? "true" : "false") ", \"files\": [" fs(i, 1) "]}"
-        else print "#" i " " (by(i) != "" ? by(i) : "你") "（" ago(T[i]) (K[i] == "reply" ? "，回 #" E[i] : (i in an) ? "" : "，還沒回") "）：" X[i] (fs(i) != "" ? "（附檔：" fs(i) "）" : "") }'
+        if (mode == "json") print "{\"id\": " i ", \"from\": " (by(i) != "" ? q(by(i)) : "null") ", \"at\": " T[i] "000, \"text\": " q(X[i]) ", \"reply_to\": " (K[i] == "reply" ? E[i] + 0 : "null") ", \"answered\": " ((i in an) ? "true" : "false") ", \"files\": [" fs(i, 1) "], \"delivered\": " dl(i) ", \"for\": " qn(FO[i]) "}"
+        else print "#" i " " (by(i) != "" ? by(i) : "你") (FO[i] != "" ? "（代 " FO[i] "）" : "") "（" ago(T[i]) (K[i] == "reply" ? "，回 #" E[i] : (i in an) ? "" : "，還沒回") "）：" X[i] (fs(i) != "" ? "（附檔：" fs(i) "）" : "") }'
+chan_send() { # chan_send TAB TEXT KEY : CS, sent (it was idle: typed now), queued (busy: typed when its turn ends), failed (no such
+    # tab, hc not there or did not take it)
+    local st
+    CS=failed; command -v hc >/dev/null 2>&1 || return 1
+    st=$(hc_get "$1" | cut -d"$US" -f1,4)                           # (pid, status: no pid, the tab is gone)
+    [ -n "${st%%"$US"*}" ] || return 1
+    tell_send "$1" "$2" "$3" || return 1
+    case ${st#*"$US"} in working|busy) CS=queued;; *) CS=sent;; esac
+}
 chan_cards() { # chan_cards MODE NAME [AWK ARGS] : CHAN_AWK over that channel's log (none: as an empty one)
     local f="$CHAN_DIR/$2.tsv" m=$1 c=$2; shift 2; [ -f "$f" ] || f=/dev/null
     LC_ALL=C awk -v mode="$m" -v ch="$c" -v now="$(date +%s)" "$@" "$CHAN_AWK" "$f"
@@ -4997,8 +5029,8 @@ chan_reply() { # chan_reply NAME ID TEXT : a reply line to message ID (chan_msg'
     else warn "沒送到 ${CR_TAB}（回答已經記在 #$1 了）"; fi
 }
 cmd_channel() { # kit channel list [--agent A] [--json] | set NAME [--repo R]... [--agent A]... [--lead A] | join|leave NAME --agent A... [--json] | say NAME "話" | reply NAME ID "話" | show NAME [--limit N] [--json] (README: kit channel)
-    local use="用法：kit channel list [--agent agent] [--json] | kit channel set <頻道> [--repo repo]... [--agent agent]... [--lead agent] [--json] | kit channel join|leave <頻道> --agent agent... [--json] | kit channel say <頻道> \"一句話\" [--file 路徑]... [--json] | kit channel reply <頻道> <訊息編號> \"回答\" [--json] | kit channel show <頻道> [--limit 則數] [--json]"
-    local sub=${1:-} json="" a nm="" np=0 rp="" ag="" x cur ld="" lg="" ra="" dd="" p2="" w2="" w3="" lim=50 t ok=false id fl="" lt="" f p
+    local use="用法：kit channel list [--agent agent] [--json] | kit channel set <頻道> [--repo repo]... [--agent agent]... [--lead agent] [--json] | kit channel join|leave <頻道> --agent agent... [--json] | kit channel say <頻道> \"一句話\" [--file 路徑]... [--for 格子] [--json] | kit channel reply <頻道> <訊息編號> \"回答\" [--json] | kit channel show <頻道> [--limit 則數] [--json]"
+    local sub=${1:-} json="" a nm="" np=0 rp="" ag="" x cur ld="" lg="" ra="" dd="" p2="" w2="" w3="" lim=50 t ok=false id fl="" lt="" f p w fo=""
     [ $# -eq 0 ] || shift
     for a in "$@"; do [ "$a" = -- ] && break; [ "$a" = --json ] && { json=1; json_mode; break; }; done
     if [ -z "${KIT_TASKS_HERE:-}" ] && [ -n "$(office_get tasks)" ]; then   # the channels live with the cards: kit channel there
@@ -5015,6 +5047,7 @@ cmd_channel() { # kit channel list [--agent A] [--json] | set NAME [--repo R]...
                 case $1 in *"$US"*|*"	"*|*"$LF"*) die_c usage "檔名不能有 tab、換行：$1";; /*) x=$1;; *) x=$PWD/$1;; esac
                 fl="$fl${fl:+$US}$x"; shift; continue;;
             set:--repo) [ $# -ge 1 ] && valid_name "$1" || die_c usage "repo 名稱只能有小寫英文字母、數字、-（git repo 資料夾的名字）：${1:-}"; rp=$(chan_add "$rp" "$1"); ra=1; shift; continue;;
+            say:--for) [ $# -ge 1 ] && { task_who "$1" || { case $1 in [.-]*|*[!A-Za-z0-9._-]*) false;; esac && [ ${#1} -le 64 ]; }; } || die_c usage "--for 只能是格子、機器/格子或 agent 名稱：${1:-}"; fo=$1; shift; continue;;   # passed on for another tab: who said it
             set:--lead) [ $# -ge 1 ] && task_who "$1" || die_c usage "agent 只能是 agent 名稱、格子或 機器/格子：${1:-}"; ld=$1; lg=1; shift; continue;;
             show:--limit) case ${1:-} in ""|*[!0-9]*) die_c usage "--limit 只能是數字：${1:-}";; esac; [ ${#1} -le 6 ] || die_c usage "--limit 太大：$1"; lim=$((10#$1)); shift; continue;;
             list:--agent|set:--agent|join:--agent|leave:--agent) [ $# -ge 1 ] && task_who "$1" || die_c usage "agent 只能是 agent 名稱、格子或 機器/格子：${1:-}"
@@ -5048,27 +5081,34 @@ cmd_channel() { # kit channel list [--agent A] [--json] | set NAME [--repo R]...
             [ $np -ge 2 ] || die_c usage "$use"
             valid_name "$nm" || die_c usage "頻道名稱只能有小寫英文字母、數字、-：$nm"
             task_text "$w2"; chan_lead "$nm"
-            mkdir -p "$CHAN_DIR" 2>/dev/null; TF="$CHAN_DIR/$nm.tsv"; here_tab; task_add say "$TX" "$fl"
-            id=$(chan_cards count "$nm"); lt=""
+            mkdir -p "$CHAN_DIR" 2>/dev/null; TF="$CHAN_DIR/$nm.tsv"; here_tab; task_add say "$TX" "$fl${fo:+$TAB$fo}"   # (--for: a 7th field)
+            id=$(chan_cards count "$nm"); lt=""; x=failed               # x: the lead's delivery
             for a in $( { echo "$CL"; [ -z "$fl" ] || chan_conf | awk -F'\t' -v n="$nm" '$1 == n { print $3 }' | tr ',' '\n'; } | awk 'NF && !s[$0]++'); do   # the lead; with --file the members too
                 if ! t=$(task_agent_tab "$a"); then
                     if [ "$a" = "$CL" ]; then warn "負責 #${nm} 的 ${CL} 沒有格子：記下了，沒送（kit tab bind，或 kit channel set ${nm} --lead …）"; else warn "#${nm} 的 ${a} 沒有格子：沒送"; fi; continue
                 fi
                 [ "$a" != "$CL" ] || lt=$t
                 [ "$t" != "$H_TAB" ] || continue                         # not to itself
-                x=""
+                w=""
                 while IFS= read -r f; do                                 # each file over hc put; the sentence says where it landed there
                     [ -n "$f" ] || continue
                     p=$(command -v hc >/dev/null 2>&1 && hc put "$t" "$f" 2>/dev/null </dev/null | sed -n 's/.*"path": *"\([^"]*\)".*/\1/p' | head -n 1)
-                    if [ -n "$p" ]; then x="$x${x:+、}$p"; else warn "沒把 ${f##*/} 送到 ${t}（hc put）"; fi
+                    if [ -n "$p" ]; then w="$w${w:+、}$p"; else warn "沒把 ${f##*/} 送到 ${t}（hc put）"; fi
                 done <<EOF2
 $(printf '%s' "$fl" | tr "$US" '\n')
 EOF2
-                if command -v hc >/dev/null 2>&1 && tell_send "$t" "[#${nm}] ${H_AGENT:-${H_TAB:-使用者}} 問：${TX}${x:+（附檔：${x}）}（回：kit channel reply ${nm} ${id} '…'）" "chan:$nm:$id"; then [ "$a" != "$CL" ] || ok=true
+                if chan_send "$t" "[#${nm}] ${H_AGENT:-${H_TAB:-使用者}}${fo:+（代 ${fo}）} 問：${TX}${w:+（附檔：${w}）}（回：kit channel reply ${nm} ${id} '…'）" "chan:$nm:$id"; then [ "$a" != "$CL" ] || ok=true
                 else warn "沒送到 ${t}（已經記在 #${nm} 了）"; fi
+                [ "$a" != "$CL" ] || x=$CS
             done
-            if [ -n "$json" ]; then printf '{"channel": %s, "id": %s, "lead": %s, "sent": %s}\n' "$(json_s "$nm")" "$id" "$(json_s "$CL")" "$ok" >&3
-            else say "記在 #${nm}（訊息 #${id}），負責的是 ${CL}$( [ $ok = true ] && printf '，送到了（%s）' "$lt" || echo '，沒送到')"; fi;;
+            ag=$CL; t=$lt; task_add deliver "$x" "$id" "$CL" "$lt"          # where it went (kept: show --json's delivered)
+            if [ "$x" = failed ] && [ -z "$H_AGENT$H_TAB" ] && office_boss && [ "$OB" != "$CL" ]; then   # yours and the lead did not get it: to the supervisor now, not at the patrol
+                ag=$OB; t=$(task_agent_tab "$OB") || t=""
+                if [ -n "$t" ] && chan_send "$t" "[#${nm}] 站長問：${TX}（負責的 ${CL} 沒收到，請你回或轉給人；回：kit channel reply ${nm} ${id} '…'）" "chan:$nm:$id"; then x=$CS; else x=failed; fi
+                task_add deliver "$x" "$id" "$OB" "$t"
+            fi
+            if [ -n "$json" ]; then printf '{"channel": %s, "id": %s, "lead": %s, "sent": %s, "delivered": {"to": %s, "tab": %s, "state": "%s"}}\n' "$(json_s "$nm")" "$id" "$(json_s "$CL")" "$ok" "$(json_s "$ag")" "$(json_or_null "$t")" "$x" >&3
+            else say "記在 #${nm}（訊息 #${id}），負責的是 ${CL}$( [ $ok = true ] && printf '，送到了（%s%s）' "$lt" "$( [ "$x" = queued ] && echo '，對方在忙，排隊中')" || echo '，沒送到')$( [ "$ag" = "$CL" ] || { [ "$x" = failed ] && printf '，也沒送到主管 %s' "$ag" || printf '，改送主管 %s（%s）' "$ag" "$t"; })"; fi;;
         reply)
             [ $np -ge 3 ] || die_c usage "$use"
             valid_name "$nm" || die_c usage "頻道名稱只能有小寫英文字母、數字、-：$nm"
@@ -5080,7 +5120,7 @@ EOF2
             [ $np = 1 ] || die_c usage "$use"
             valid_name "$nm" || die_c usage "頻道名稱只能有小寫英文字母、數字、-：$nm"
             chan_lead "$nm"; x=$(chan_cards "$( [ -n "$json" ] && echo json || echo text)" "$nm" -v lim="$lim")
-            if [ -n "$json" ]; then printf '{"channel": %s, "lead": %s, "messages": [%s]}\n' "$(json_s "$nm")" "$(json_s "$CL")" "$(printf '%s\n' "$x" | awk 'NF { printf "%s%s", (n++ ? ", " : ""), $0 }')" >&3
+            if [ -n "$json" ]; then printf '{"channel": %s, "lead": %s, "lead_tab": %s, "messages": [%s]}\n' "$(json_s "$nm")" "$(json_s "$CL")" "$(json_or_null "$(task_agent_tab "$CL")")" "$(printf '%s\n' "$x" | awk 'NF { printf "%s%s", (n++ ? ", " : ""), $0 }')" >&3
             else echo "#${nm}　負責：${CL}"; if [ -n "$x" ]; then printf '%s\n' "$x"; else echo "（還沒有人說話）"; fi; fi;;
         *) die_c usage "$use";;
     esac
@@ -8912,8 +8952,8 @@ kit - 管理 AI 寫程式工具的 rule、skill、MCP 和 agent
                                     設定一個頻道（整個換掉）：它管的 repo、成員（agent、格子或 機器/格子）；--lead：誰負責回（只給它：其他不動；沒設：第一個成員，沒有成員：主管）
   kit channel join|leave <頻道> --agent agent... [--json]
                                     加入、離開頻道
-  kit channel say <頻道> "一句話" [--json]
-                                    在頻道問一句：記下，送給負責的格子（沒回，巡邏會追）
+  kit channel say <頻道> "一句話" [--for 格子] [--json]
+                                    在頻道問一句：記下，送給負責的格子（沒回，巡邏會追）；--for：替別格轉的話，原說話的格
   kit channel reply <頻道> <訊息編號> "回答" [--json]
                                     回頻道裡的一句（問的是 agent：送回它的格子）
   kit channel show <頻道> [--limit 則數] [--json]

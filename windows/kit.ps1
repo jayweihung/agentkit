@@ -5951,6 +5951,7 @@ function Task-Cards([string]$mode, $ids, [bool]$all = $false, [int]$max = 0, [st
                 "$id" + $US + 'act' + $US + $j + $US + $x + $US + $(if ($y -ceq 'met') { "（等的 $($wk["$j"]) 到了：$($wr["$j"])" + $(if ($wn["$j"]) { "，$($wn["$j"])" }) + '）' } elseif ($y -ceq 'over') { if ((& $wkd $j) -ceq 'time') { '（等的時間到了）' } else { "（等的 $($wk["$j"]) 過了預計時間還沒到）" } } elseif ($x.Contains('等') -or $x.ToLowerInvariant().Contains('wait')) { "（要等什麼就用 kit task act $id $j --wait 種類:鍵 記下來，到了會叫醒你）" })
             }
             if ($ok -and $left[1] -and $mode -ceq 'left') { for ($j = 1; $j -le $mi.Count; $j++) { if (-not $me.ContainsKey("$j") -and (",$($mw[$j]),").Contains(",$($left[1]),")) { "$id" + $US + 'meet' + $US + $j + $US + $ev[$mi[$j - 1]][4] } } }
+            if ($mode -ceq 'left') { for ($i = $la + 1; $i -lt $n; $i++) { if ($uq.ContainsKey("$i") -and (($left[1] -and $ev[$i][5] -ceq $left[1]) -or ($left[0] -and $ev[$i][5] -ceq $left[0]))) { "$id" + $US + 'user' + $US + '0' + $US + $ev[$i][4]; break } } }   # your words sent to it, not answered yet
             continue
         }
         if ($mode -ceq 'wake') {
@@ -6140,27 +6141,36 @@ function Chan-List([string]$mode, [string]$who) { # each channel office.conf nam
         $rp = @(if ($r) { $r[1].Split(',') | Where-Object { $_ } }); $ag = @(if ($r) { $r[2].Split(',') | Where-Object { $_ } })
         if ($who -and $ag -cnotcontains $who) { continue }
         $ld = if (-not $r) { '' } elseif ($r[3]) { $r[3].Split(',')[0] } else { $r[2].Split(',')[0] }; if (-not $ld) { $ld = $boss }   # (as Chan-Lead)
-        if ($mode -ceq 'json') { '{"name": ' + (Json-S $c) + ', "repos": ' + (Json-Arr $rp) + ', "agents": ' + (Json-Arr $ag) + ', "configured": ' + $(if ($r) { 'true' } else { 'false' }) + ', "tasks": {' + (@(foreach ($s in $sts) { "`"$s`": $(Dict-Get $cnt "$c $s" 0)" }) -join ', ') + '}, "lead": ' + (Json-S $ld) + '}' }
+        if ($mode -ceq 'json') { '{"name": ' + (Json-S $c) + ', "repos": ' + (Json-Arr $rp) + ', "agents": ' + (Json-Arr $ag) + ', "configured": ' + $(if ($r) { 'true' } else { 'false' }) + ', "tasks": {' + (@(foreach ($s in $sts) { "`"$s`": $(Dict-Get $cnt "$c $s" 0)" }) -join ', ') + '}, "lead": ' + (Json-S $ld) + ', "lead_tab": ' + (Json-OrNull (Task-AgentTab $ld)) + '}' }   # lead_tab: the lead's tab, as kit finds it
         else {
             $t = @(foreach ($s in $sts) { $v = Dict-Get $cnt "$c $s" 0; if ($v) { "$s $v" } }) -join '、'
             '#' + $c + $(if ($r) { '　repo：' + $(if ($rp.Count) { $rp -join '、' } else { '（沒有）' }) + '　成員：' + $(if ($ag.Count) { $ag -join '、' } else { '（沒有）' }) } else { '（還沒設定）' }) + '　負責：' + $ld + '　任務：' + $(if ($t) { $t } else { '沒有' })
         }
     }
 }
-# A channel's talk: its own log, <notes>/channels/<name>.tsv, lines as a task's: say, reply (extra: the message's id), nudge (as unix/kit's CHAN_AWK)
+# A channel's talk: its own log, <notes>/channels/<name>.tsv, lines as a task's: say, reply (extra: the message's id), nudge, deliver
+# (kit channel say: where the say went, agent and tab its to, text sent|queued|failed, extra the message's id; the newest counts) (as unix/kit's CHAN_AWK)
 $script:ChanDir = Join-Path $NoteDir 'channels'
-function Chan-Read([string]$c) { # @(messages @(time, kind, agent, tab, text, extra), answered ids, nudges by id, last nudge by id) of that channel's log (ids: strings)
-    $f = Join-Path $ChanDir "$c.tsv"; $ms = New-List 'object'; $an = @{}; $nn = @{}; $nl = @{}
+function Chan-Read([string]$c) { # @(messages @(time, kind, agent, tab, text, extra, for), answered ids, nudges by id, last nudge by id, deliveries by id @(to, tab, state)) of that channel's log (ids: strings)
+    $f = Join-Path $ChanDir "$c.tsv"; $ms = New-List 'object'; $an = @{}; $nn = @{}; $nl = @{}; $dv = @{}
     if (Test-Path -LiteralPath $f -PathType Leaf) {
         foreach ($l in [IO.File]::ReadAllLines($f, $Utf8)) {
             $e = $l.Split("`t"); if ($e.Count -lt 5 -or $e[0] -cnotmatch '^[0-9]+\z') { continue }
             $x = if ($e.Count -gt 5) { $e[5] } else { '' }; $k = [long]0; [void][long]::TryParse($x, [ref]$k); $k = [string]$k
             if ($e[1] -ceq 'nudge') { $nn[$k] = 1 + $(if ($nn.ContainsKey($k)) { $nn[$k] } else { 0 }); $nl[$k] = [long]$e[0]; continue }
+            if ($e[1] -ceq 'deliver') { $dv[$k] = @($e[2], $e[3], $e[4]); continue }
             if ($e[1] -cnotin 'say', 'reply') { continue }
-            $ms.Add(@($e[0], $e[1], $e[2], $e[3], $e[4], $x)); if ($e[1] -ceq 'reply') { $an[$k] = $true }
+            $ms.Add(@($e[0], $e[1], $e[2], $e[3], $e[4], $x, $(if ($e.Count -gt 6) { $e[6] } else { '' }))); if ($e[1] -ceq 'reply') { $an[$k] = $true }   # (7th: --for)
         }
     }
-    , @($ms.ToArray(), $an, $nn, $nl)
+    , @($ms.ToArray(), $an, $nn, $nl, $dv)
+}
+function Chan-Send([string]$t, [string]$text, [string]$key) { # sent (it was idle: typed now), queued (busy: typed when its turn ends), failed (no such
+    # tab, hc not there or did not take it) (as unix/kit's chan_send)
+    if (-not (Has-Command 'hc')) { return 'failed' }
+    $g = Hc-Get $t; if (-not $g.pid) { return 'failed' }                # (no pid: the tab is gone)
+    if (-not (Tell-Send $t $text $key)) { return 'failed' }
+    if ($g.status -cin 'working', 'busy') { 'queued' } else { 'sent' }
 }
 function Chan-By($m) { if ($m[2]) { $m[2] } else { $m[3] } }   # who said it: its agent, else its tab ('': you)
 function Chan-Lead([string]$c) { # who answers in that channel: its lead=, else the first of its agents=, else the supervisor (as unix/kit's chan_lead)
@@ -6184,7 +6194,7 @@ function Chan-Reply([string]$c, [string]$id, [string]$tx, $m) { # @(its id, tab,
     , @($n, $t, $ok)
 }
 function Cmd-Channel($rest) { # kit channel list|set|join|leave|say|reply|show ... (as unix/kit's cmd_channel)
-    $use = '用法：kit channel list [--agent agent] [--json] | kit channel set <頻道> [--repo repo]... [--agent agent]... [--lead agent] [--json] | kit channel join|leave <頻道> --agent agent... [--json] | kit channel say <頻道> "一句話" [--file 路徑]... [--json] | kit channel reply <頻道> <訊息編號> "回答" [--json] | kit channel show <頻道> [--limit 則數] [--json]'
+    $use = '用法：kit channel list [--agent agent] [--json] | kit channel set <頻道> [--repo repo]... [--agent agent]... [--lead agent] [--json] | kit channel join|leave <頻道> --agent agent... [--json] | kit channel say <頻道> "一句話" [--file 路徑]... [--for 格子] [--json] | kit channel reply <頻道> <訊息編號> "回答" [--json] | kit channel show <頻道> [--limit 則數] [--json]'
     $rest = @($rest | Where-Object { $null -ne $_ }); $sub = if ($rest.Count -gt 0) { [string]$rest[0] } else { '' }
     $rest = @(if ($rest.Count -gt 1) { $rest[1..($rest.Count - 1)] })
     $json = $false; foreach ($a in $rest) { if ([string]$a -ceq '--') { break }; if ([string]$a -ceq '--json') { $json = $true; $script:JsonOut = $true; break } }
@@ -6192,7 +6202,7 @@ function Cmd-Channel($rest) { # kit channel list|set|join|leave|say|reply|show .
         $r = Task-Far (@('channel', $sub) + $rest); if ($r[0]) { [Console]::Out.WriteLine($r[0]) }
         return
     }
-    $pos = New-List; $rp = New-List; $ag = New-List; $who = ''; $ld = ''; $lg = $false; $ra = $false; $dd = $false; $lim = 50; $fl = New-List
+    $pos = New-List; $rp = New-List; $ag = New-List; $who = ''; $ld = ''; $lg = $false; $ra = $false; $dd = $false; $lim = 50; $fl = New-List; $fo = ''
     for ($i = 0; $i -lt $rest.Count; $i++) {
         $a = [string]$rest[$i]; $sa = "${sub}:$a"; $v = if ($i + 1 -lt $rest.Count) { [string]$rest[$i + 1] } else { '' }
         if (-not $dd) {
@@ -6202,6 +6212,9 @@ function Cmd-Channel($rest) { # kit channel list|set|join|leave|say|reply|show .
                 if (-not $v -or -not (Test-Path -LiteralPath $v -PathType Leaf)) { Die-C not_found "沒有這個檔（或讀不了）：$v" }
                 if ($v -match "[`t`n`r\x1f]") { Die-C usage "檔名不能有 tab、換行：$v" }
                 $i++; $fl.Add($(if ([IO.Path]::IsPathRooted($v)) { $v } else { [IO.Path]::Combine((Get-Location).ProviderPath, $v) })); continue
+            }
+            if ($sa -ceq 'say:--for') {                                   # passed on for another tab: who said it
+                if ($i + 1 -ge $rest.Count -or -not ((Task-Who $v) -or ($v -cmatch '^([A-Za-z0-9_][A-Za-z0-9._-]*)?\z' -and $v.Length -le 64))) { Die-C usage "--for 只能是格子、機器/格子或 agent 名稱：$v" }; $i++; $fo = $v; continue
             }
             if ($sa -ceq 'set:--repo') { if (-not (Valid-Name $v)) { Die-C usage "repo 名稱只能有小寫英文字母、數字、-（git repo 資料夾的名字）：$v" }; $i++; if (-not $rp.Contains($v)) { $rp.Add($v) }; $ra = $true; continue }
             if ($sa -ceq 'set:--lead') { if (-not (Task-Who $v)) { Die-C usage "agent 只能是 agent 名稱、格子或 機器/格子：$v" }; $i++; $ld = $v; $lg = $true; continue }
@@ -6226,8 +6239,8 @@ function Cmd-Channel($rest) { # kit channel list|set|join|leave|say|reply|show .
     if (-not (Valid-Name $nm)) { Die-C usage "頻道名稱只能有小寫英文字母、數字、-：$nm" }
     if ($sub -ceq 'say') {                                               # a question in the channel: kept, then to the one who answers
         $tx = Task-Text ($p[1..($np - 1)] -join ' ') $use; $cl = Chan-Lead $nm
-        Ensure-Dir $ChanDir; $ht = Here-Tab; Task-Add (Join-Path $ChanDir "$nm.tsv") 'say' $tx ($fl.ToArray() -join [char]31) $ht[1] $ht[0]
-        $id = (Chan-Read $nm)[0].Count; $ok = $false; $lt = ''
+        Ensure-Dir $ChanDir; $ht = Here-Tab; Task-Add (Join-Path $ChanDir "$nm.tsv") 'say' $tx (($fl.ToArray() -join [char]31) + $(if ($fo) { "`t$fo" })) $ht[1] $ht[0]   # (--for: a 7th field)
+        $id = (Chan-Read $nm)[0].Count; $ok = $false; $lt = ''; $x = 'failed'   # x: the lead's delivery
         $to = New-List; $to.Add($cl)                                     # the lead; with --file the members too
         if ($fl.Count) { foreach ($c in @(Chan-Conf)) { if ($c[0] -ceq $nm) { foreach ($v in $c[2].Split(',')) { if ($v -and -not $to.Contains($v)) { $to.Add($v) } } } } }
         foreach ($a in $to) {
@@ -6235,15 +6248,22 @@ function Cmd-Channel($rest) { # kit channel list|set|join|leave|say|reply|show .
             if (-not $t) { if ($a -ceq $cl) { Warn "負責 #${nm} 的 ${cl} 沒有格子：記下了，沒送（kit tab bind，或 kit channel set ${nm} --lead …）" } else { Warn "#${nm} 的 ${a} 沒有格子：沒送" }; continue }
             if ($a -ceq $cl) { $lt = $t }
             if ($t -ceq $ht[0]) { continue }                             # not to itself
-            $x = @(foreach ($f in $fl) {                                 # each file over hc put; the sentence says where it landed there
+            $w = @(foreach ($f in $fl) {                                 # each file over hc put; the sentence says where it landed there
                 $pp = ''; if (Has-Command 'hc') { try { $pp = [string]((@(& hc put $t $f 2>$null) -join "`n") | ConvertFrom-Json).path } catch { $pp = '' } }
                 if ($pp) { $pp } else { Warn "沒把 $(Split-Path -Leaf $f) 送到 ${t}（hc put）" } })
-            if ((Has-Command 'hc') -and (Tell-Send $t ("[#${nm}] " + $(if ($ht[1]) { $ht[1] } elseif ($ht[0]) { $ht[0] } else { '使用者' }) + " 問：${tx}" + $(if ($x.Count) { '（附檔：' + ($x -join '、') + '）' }) + "（回：kit channel reply ${nm} ${id} '…'）") "chan:${nm}:$id")) { if ($a -ceq $cl) { $ok = $true } }
-            else { Warn "沒送到 ${t}（已經記在 #${nm} 了）" }
+            $cs = Chan-Send $t ("[#${nm}] " + $(if ($ht[1]) { $ht[1] } elseif ($ht[0]) { $ht[0] } else { '使用者' }) + $(if ($fo) { "（代 ${fo}）" }) + " 問：${tx}" + $(if ($w.Count) { '（附檔：' + ($w -join '、') + '）' }) + "（回：kit channel reply ${nm} ${id} '…'）") "chan:${nm}:$id"
+            if ($cs -cne 'failed') { if ($a -ceq $cl) { $ok = $true } } else { Warn "沒送到 ${t}（已經記在 #${nm} 了）" }
+            if ($a -ceq $cl) { $x = $cs }
         }
-        $t = $lt
-        if ($json) { Out-Json ('{"channel": ' + (Json-S $nm) + ', "id": ' + $id + ', "lead": ' + (Json-S $cl) + ', "sent": ' + $(if ($ok) { 'true' } else { 'false' }) + '}') }
-        else { Say ("記在 #${nm}（訊息 #${id}），負責的是 ${cl}" + $(if ($ok) { "，送到了（${t}）" } else { '，沒送到' })) }
+        $ag = $cl; $t = $lt; $cf = Join-Path $ChanDir "$nm.tsv"; Task-Add $cf 'deliver' $x $id $cl $lt   # where it went (kept: show --json's delivered)
+        $ob = Office-Boss
+        if ($x -ceq 'failed' -and -not ($ht[1] + $ht[0]) -and $ob[1] -and $ob[0] -cne $cl) {   # yours and the lead did not get it: to the supervisor now, not at the patrol
+            $ag = $ob[0]; $t = Task-AgentTab $ob[0]
+            $x = if ($t) { Chan-Send $t "[#${nm}] 站長問：${tx}（負責的 ${cl} 沒收到，請你回或轉給人；回：kit channel reply ${nm} ${id} '…'）" "chan:${nm}:$id" } else { 'failed' }
+            Task-Add $cf 'deliver' $x $id $ob[0] $t
+        }
+        if ($json) { Out-Json ('{"channel": ' + (Json-S $nm) + ', "id": ' + $id + ', "lead": ' + (Json-S $cl) + ', "sent": ' + $(if ($ok) { 'true' } else { 'false' }) + ', "delivered": {"to": ' + (Json-S $ag) + ', "tab": ' + (Json-OrNull $t) + ', "state": "' + $x + '"}}') }
+        else { Say ("記在 #${nm}（訊息 #${id}），負責的是 ${cl}" + $(if ($ok) { "，送到了（${lt}" + $(if ($x -ceq 'queued') { '，對方在忙，排隊中' }) + '）' } else { '，沒送到' }) + $(if ($ag -cne $cl) { if ($x -ceq 'failed') { "，也沒送到主管 $ag" } else { "，改送主管 ${ag}（${t}）" } })) }
         return
     }
     if ($sub -ceq 'reply') {
@@ -6254,14 +6274,14 @@ function Cmd-Channel($rest) { # kit channel list|set|join|leave|say|reply|show .
         return
     }
     if ($sub -ceq 'show') {
-        $cl = Chan-Lead $nm; $cr = Chan-Read $nm; $ms = $cr[0]; $an = $cr[1]; $out = New-List
+        $cl = Chan-Lead $nm; $cr = Chan-Read $nm; $ms = $cr[0]; $an = $cr[1]; $dv = $cr[4]; $out = New-List
         for ($i = [math]::Max(0, $ms.Count - $lim); $i -lt $ms.Count; $i++) {
             $m = $ms[$i]; $k = [string]($i + 1); $by = Chan-By $m; $rt = ''; if ($m[1] -ceq 'reply') { $z = [long]0; [void][long]::TryParse($m[5], [ref]$z); $rt = [string]$z }
             $fs = @(if ($m[1] -ceq 'say' -and $m[5]) { $m[5].Split([char]31) })   # a say line: its files (its extra: their paths, US between)
-            if ($json) { $out.Add('{"id": ' + $k + ', "from": ' + (Json-OrNull $by) + ', "at": ' + $m[0] + '000, "text": ' + (Json-S $m[4]) + ', "reply_to": ' + $(if ($rt) { $rt } else { 'null' }) + ', "answered": ' + $(if ($an.ContainsKey($k)) { 'true' } else { 'false' }) + ', "files": [' + (@(foreach ($f in $fs) { '{"name": ' + (Json-S ($f -replace '.*[/\\]', '')) + ', "path": ' + (Json-S $f) + '}' }) -join ', ') + ']}') }
-            else { $out.Add('#' + $k + ' ' + $(if ($by) { $by } else { '你' }) + '（' + (Note-Ago $m[0]) + $(if ($rt) { "，回 #$($m[5])" } elseif (-not $an.ContainsKey($k)) { '，還沒回' }) + '）：' + $m[4] + $(if ($fs.Count) { '（附檔：' + (@($fs | ForEach-Object { $_ -replace '.*[/\\]', '' }) -join '、') + '）' })) }
+            if ($json) { $out.Add('{"id": ' + $k + ', "from": ' + (Json-OrNull $by) + ', "at": ' + $m[0] + '000, "text": ' + (Json-S $m[4]) + ', "reply_to": ' + $(if ($rt) { $rt } else { 'null' }) + ', "answered": ' + $(if ($an.ContainsKey($k)) { 'true' } else { 'false' }) + ', "files": [' + (@(foreach ($f in $fs) { '{"name": ' + (Json-S ($f -replace '.*[/\\]', '')) + ', "path": ' + (Json-S $f) + '}' }) -join ', ') + '], "delivered": ' + $(if (-not $dv.ContainsKey($k)) { 'null' } else { '{"to": ' + (Json-OrNull $dv[$k][0]) + ', "tab": ' + (Json-OrNull $dv[$k][1]) + ', "state": ' + (Json-S $(if ($an.ContainsKey($k)) { 'answered' } else { $dv[$k][2] })) + '}' }) + ', "for": ' + (Json-OrNull $m[6]) + '}') }
+            else { $out.Add('#' + $k + ' ' + $(if ($by) { $by } else { '你' }) + $(if ($m[6]) { "（代 $($m[6])）" }) + '（' + (Note-Ago $m[0]) + $(if ($rt) { "，回 #$($m[5])" } elseif (-not $an.ContainsKey($k)) { '，還沒回' }) + '）：' + $m[4] + $(if ($fs.Count) { '（附檔：' + (@($fs | ForEach-Object { $_ -replace '.*[/\\]', '' }) -join '、') + '）' })) }
         }
-        if ($json) { Out-Json ('{"channel": ' + (Json-S $nm) + ', "lead": ' + (Json-S $cl) + ', "messages": [' + ($out.ToArray() -join ', ') + ']}') }
+        if ($json) { Out-Json ('{"channel": ' + (Json-S $nm) + ', "lead": ' + (Json-S $cl) + ', "lead_tab": ' + (Json-OrNull (Task-AgentTab $cl)) + ', "messages": [' + ($out.ToArray() -join ', ') + ']}') }
         else { Say "#${nm}　負責：${cl}"; if ($out.Count) { foreach ($l in $out) { Say $l } } else { Say '（還沒有人說話）' } }
         return
     }
@@ -6380,8 +6400,9 @@ function Cmd-Office($rest) { # kit office say "一句話" [--channel C] [--tab T
                 $now = [DateTimeOffset]::UtcNow.ToUnixTimeSeconds()
                 foreach ($c in $cn) { $cr = Chan-Read $c
                     for ($i = 0; $i -lt $cr[0].Count; $i++) { $m = $cr[0][$i]; $k = [string]($i + 1)
-                        if ($m[1] -ceq 'say' -and -not $cr[1].ContainsKey($k) -and $now - [long]$m[0] -ge $idle * 60) {
-                            $co.Add(@($c, $k, $m[0], $m[4], $(if ($cr[3].ContainsKey($k) -and $now - $cr[3][$k] -lt $idle * 60) { '1' } else { '0' }), [string]$(if ($cr[2].ContainsKey($k)) { $cr[2][$k] } else { 0 }), (Note-Ago $m[0]), (Chan-By $m))) } } }
+                        $w = if (Chan-By $m) { $idle * 60 } else { 600 }   # you asked (no agent, no tab): ten minutes, as on a card; an agent: idle
+                        if ($m[1] -ceq 'say' -and -not $cr[1].ContainsKey($k) -and $now - [long]$m[0] -ge $w) {
+                            $co.Add(@($c, $k, $m[0], $m[4], $(if ($cr[3].ContainsKey($k) -and $now - $cr[3][$k] -lt $w) { '1' } else { '0' }), [string]$(if ($cr[2].ContainsKey($k)) { $cr[2][$k] } else { 0 }), (Note-Ago $m[0]), (Chan-By $m))) } } }
             }
             $uk = [string[]]$uw.ToArray(); [Array]::Sort($uk, [StringComparer]::Ordinal)   # (not $us: names ignore case, $US is the separator Task-Cards reads)
             if ($json) { Out-Json ('{"stuck": [' + (@($out | ForEach-Object { $c = ([string]$_).Split([char]31); '{"id": ' + $c[0] + ', "why": "' + $c[1] + '", "since": ' + $c[2] + '000, "text": ' + (Json-S $c[3]) + $(if ($c[1] -ceq 'overdue') { ', "k": ' + $c[9] + ', "wait": ' + (Json-S $c[10]) + ', "over": ' + $c[11] }) + ', "nudged": ' + $c[6] + ', "escalated": ' + $(if ($c[1] -cnotin 'ask', 'meet' -and [int]$c[6] -ge 2) { 'true' } else { 'false' }) + '}' }) + @(foreach ($c in $co) { '{"id": null, "why": "channel", "since": ' + $c[2] + '000, "text": ' + (Json-S $c[3]) + ', "channel": ' + (Json-S $c[0]) + ', "msg": ' + $c[1] + ', "lead": ' + (Json-S (Chan-Lead $c[0])) + ', "nudged": ' + $c[5] + ', "escalated": ' + $(if ([int]$c[5] -ge 2) { 'true' } else { 'false' }) + '}' }) -join ', ') + '], "unwired": ' + (Json-Arr $uk) + '}') }
@@ -6702,7 +6723,7 @@ function Cmd-Task($rest) { # kit task new|list|show|say|set|take|done|act|meet|s
             }
             Task-Add $tn[1] $kind $tx $to $ht[1] $ht[0]                  # kept first: a send that fails keeps it
             $key = "task:$($tn[0]):$($script:TaskAt):$(@([IO.File]::ReadAllLines($tn[1], $Utf8)).Count)"   # hc's key: this line (the same words again are sent again)
-            $sent = New-List; $fail = $false
+            $sent = New-List; $fail = $false; $fb = ''
             if ($kind -cne 'notice') {
                 $out = @(Task-Cards 'tabs' @($tn[0])); $ch = if ($out.Count -gt 0) { [string]$out[0] } else { '' }
                 $tk = @(if ($out.Count -gt 1) { $out[1..($out.Count - 1)] }); $tabs = New-List
@@ -6716,9 +6737,13 @@ function Cmd-Task($rest) { # kit task new|list|show|say|set|take|done|act|meet|s
                     if ((Has-Command 'hc') -and (Tell-Send $t ('[#' + $(if ($ch) { "$ch #" }) + $tn[0] + '] ' + $x) $key)) { $sent.Add($t) }
                     else { $fail = $true; Warn "沒送到 ${t}（話已經記在任務 #$($tn[0]) 了）" }
                 }
+                if ($uq -and $sent.Count -eq 0 -and ($ob = Office-Boss)[1] -and $ob[0] -cne $to -and ($t = Task-AgentTab $ob[0]) -and $t -cne $ht[0] -and (Has-Command 'hc') -and   # yours not delivered: the supervisor now, not at the patrol
+                    (Tell-Send $t ('[#' + $(if ($ch) { "$ch #" }) + $tn[0] + "] 站長問：${tx}（${to} 沒收到，請你回或轉給人；回：kit task say $($tn[0])$(Task-On $t) --kind reply '…'）") "${key}:boss")) {
+                    Task-Add $tn[1] 'notice' "沒送到 ${to}，改送主管 $($ob[0])（${t}）" $ob[0] $ht[1] $ht[0]; $fb = $ob[0]
+                }
             }
             if ($json) { Out-Json ('{"id": ' + $tn[0] + ', "kind": ' + (Json-S $kind) + ', "sent": ' + $(if ($sent.Count -gt 0 -and -not $fail) { 'true' } else { 'false' }) + ', "to": [' + ((@($sent.ToArray()) | ForEach-Object { Json-S $_ }) -join ', ') + '], "asked": ' + $(if ($uq) { Json-S $to } else { 'null' }) + '}') }
-            elseif ($uq) { Say ("記在任務 #$($tn[0]) 了，" + $(if ($sent.Count -gt 0) { "送給 $to 了，等 $to 回" } else { "沒送到 ${to}（" + $(if ($tabs.Count -gt 0) { 'hc 沒收' } else { '它沒有格子' }) + '）' })) }
+            elseif ($uq) { Say ("記在任務 #$($tn[0]) 了，" + $(if ($sent.Count -gt 0) { "送給 $to 了，等 $to 回" } else { "沒送到 ${to}（" + $(if ($tabs.Count -gt 0) { 'hc 沒收' } else { '它沒有格子' }) + '）' }) + $(if ($fb) { "，改送主管 $fb" })) }
             else { Say ("記在任務 #$($tn[0]) 了" + $(if ($sent.Count -gt 0) { '（送給 ' + ($sent.ToArray() -join '、') + '）' })) }
         }
         'set' {
@@ -6850,13 +6875,26 @@ function Cmd-Task($rest) { # kit task new|list|show|say|set|take|done|act|meet|s
             elseif ($far) {                                              # its lines there, back to "id US kind US k US text"
                 $out = @(foreach ($l in ([string](Task-Far @('task', 'stopcheck'))[0]).Split("`n")) { $l = $l.TrimEnd("`r")
                     if ($l -cmatch '^任務 #([0-9]+) 還有：行動 #([0-9]+) (.*)\z') { $Matches[1] + $US + 'act' + $US + $Matches[2] + $US + $Matches[3] }
-                    elseif ($l -cmatch '^任務 #([0-9]+) 會議 #([0-9]+) 等你回覆：(.*)\z') { $Matches[1] + $US + 'meet' + $US + $Matches[2] + $US + $Matches[3] } })
-            } else { $out = @(Task-Cards 'left' @(Task-Ids) $false 0 '' '' 7200 @($ht[0], $ht[1], $(if (Far-Tab $ht[0]) { [string]$env:KIT_TAB_TASK } else { Tab-Get (Tab-Dir $ht[0]) 'task' }))) }
+                    elseif ($l -cmatch '^任務 #([0-9]+) 會議 #([0-9]+) 等你回覆：(.*)\z') { $Matches[1] + $US + 'meet' + $US + $Matches[2] + $US + $Matches[3] }
+                    elseif ($l -cmatch '^任務 #([0-9]+) 站長問的話還沒回：(.*)（回：kit task say .*\z') { $Matches[1] + $US + 'user' + $US + '0' + $US + $Matches[2] }
+                    elseif ($l -cmatch '^頻道 #([a-z0-9-]*) 站長問的還沒回（訊息 #([0-9]*)）：(.*)（回：kit channel reply .*\z') { $Matches[1] + $US + 'chan' + $US + $Matches[2] + $US + $Matches[3] } })
+            } else { $out = @(Task-Cards 'left' @(Task-Ids) $false 0 '' '' 7200 @($ht[0], $ht[1], $(if (Far-Tab $ht[0]) { [string]$env:KIT_TAB_TASK } else { Tab-Get (Tab-Dir $ht[0]) 'task' })))
+                if (Test-Path -LiteralPath $ChanDir -PathType Container) {   # your channel questions sent to it (as unix/kit's CHAN_AWK left)
+                    $cn = [string[]]@(Get-ChildItem -LiteralPath $ChanDir -File -Filter '*.tsv' | ForEach-Object { $_.Name.Substring(0, $_.Name.Length - 4) } | Where-Object { Valid-Name $_ }); [Array]::Sort($cn, [StringComparer]::Ordinal)
+                    $out += @(foreach ($c in $cn) { $cr = Chan-Read $c
+                        for ($i = 0; $i -lt $cr[0].Count; $i++) { $m = $cr[0][$i]; $k = [string]($i + 1); $d = $cr[4][$k]
+                            if ($m[1] -ceq 'say' -and -not (Chan-By $m) -and -not $cr[1].ContainsKey($k) -and $d -and (($d[0] -and $d[0] -ceq $ht[1]) -or ($d[1] -and $d[1] -ceq $ht[0]))) { $c + $US + 'chan' + $US + $k + $US + $m[4] } } })
+                }
+            }
             $js = New-List; $ks = New-List; $ls = New-List
             foreach ($x in $out) {
-                $c = ([string]$x).Split([char]31)
-                if ($c[1] -ceq 'act') { $ls.Add("任務 #$($c[0]) 還有：行動 #$($c[2]) $($c[3])$(if ($c.Count -gt 4) { $c[4] })"); $js.Add('{"id": ' + $c[0] + ', "kind": "act", "k": ' + $c[2] + ', "text": ' + (Json-S $c[3]) + '}') }
-                else { $ls.Add("任務 #$($c[0]) 會議 #$($c[2]) 等你回覆：$($c[3])"); $js.Add('{"id": ' + $c[0] + ', "kind": "meet", "m": ' + $c[2] + ', "text": ' + (Json-S $c[3]) + '}') }
+                $c = ([string]$x).Split([char]31); if ($c[1] -cnotin 'act', 'meet', 'user', 'chan') { continue }
+                switch -CaseSensitive ($c[1]) {
+                    'act' { $ls.Add("任務 #$($c[0]) 還有：行動 #$($c[2]) $($c[3])$(if ($c.Count -gt 4) { $c[4] })"); $js.Add('{"id": ' + $c[0] + ', "kind": "act", "k": ' + $c[2] + ', "text": ' + (Json-S $c[3]) + '}') }
+                    'meet' { $ls.Add("任務 #$($c[0]) 會議 #$($c[2]) 等你回覆：$($c[3])"); $js.Add('{"id": ' + $c[0] + ', "kind": "meet", "m": ' + $c[2] + ', "text": ' + (Json-S $c[3]) + '}') }
+                    'user' { $ls.Add("任務 #$($c[0]) 站長問的話還沒回：$($c[3])（回：kit task say $($c[0]) --kind reply '…'）"); $js.Add('{"id": ' + $c[0] + ', "kind": "user", "text": ' + (Json-S $c[3]) + '}') }
+                    'chan' { $ls.Add("頻道 #$($c[0]) 站長問的還沒回（訊息 #$($c[2])）：$($c[3])（回：kit channel reply $($c[0]) $($c[2]) '…'）"); $js.Add('{"id": null, "kind": "chan", "channel": ' + (Json-S $c[0]) + ', "msg": ' + $c[2] + ', "text": ' + (Json-S $c[3]) + '}') }
+                }
                 $ks.Add("$($c[0]):$($c[1]):$($c[2])")
             }
             $k = $ks.ToArray() -join ','
@@ -6867,7 +6905,7 @@ function Cmd-Task($rest) { # kit task new|list|show|say|set|take|done|act|meet|s
                 try { Tab-Set $t 'stopcheck' $k } catch { return }
                 if ((Tab-Get $t 'stopcheck') -cne $k -or -not $k) { return }   # (not kept: no block, or it would block every time)
                 $x = $ls.ToArray() -join '；'
-                [Console]::Out.Write('{"decision": "block", "reason": ' + (Json-S ('這格還有任務上的事沒做完：' + $x + $(if ($x -match '[。！？]$') { '' } else { '。' }) + '做完用 kit task act N k done 標掉；真的要等，用 kit task act N k --wait 種類:鍵 記下等什麼（ci:<sha>、pr:<號碼>、review:<sha>、ask:<名字>、time:<HH:MM>；到了 kit 叫醒你），等別人就用 kit task say N 說等誰，再停。')) + "}`n")
+                [Console]::Out.Write('{"decision": "block", "reason": ' + (Json-S ('這格還有任務上的事沒做完：' + $x + $(if ($x -match '[。！？]$') { '' } else { '。' }) + '做完用 kit task act N k done 標掉；站長問的先回（kit task say N --kind reply、kit channel reply 頻道 編號）；真的要等，用 kit task act N k --wait 種類:鍵 記下等什麼（ci:<sha>、pr:<號碼>、review:<sha>、ask:<名字>、time:<HH:MM>；到了 kit 叫醒你），等別人就用 kit task say N 說等誰，再停。')) + "}`n")
             } elseif ($json) { Out-Json ('{"left": [' + ($js.ToArray() -join ', ') + ']}') }
             else { foreach ($l in $ls) { Say $l } }
         }
@@ -10551,8 +10589,8 @@ kit - 管理 AI 寫程式工具的 rule、skill、MCP 和 agent
                                     設定一個頻道（整個換掉）：它管的 repo、成員（agent、格子或 機器/格子）；--lead：誰負責回（只給它：其他不動；沒設：第一個成員，沒有成員：主管）
   kit channel join|leave <頻道> --agent agent... [--json]
                                     加入、離開頻道
-  kit channel say <頻道> "一句話" [--json]
-                                    在頻道問一句：記下，送給負責的格子（沒回，巡邏會追）
+  kit channel say <頻道> "一句話" [--for 格子] [--json]
+                                    在頻道問一句：記下，送給負責的格子（沒回，巡邏會追）；--for：替別格轉的話，原說話的格
   kit channel reply <頻道> <訊息編號> "回答" [--json]
                                     回頻道裡的一句（問的是 agent：送回它的格子）
   kit channel show <頻道> [--limit 則數] [--json]

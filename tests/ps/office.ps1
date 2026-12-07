@@ -7,7 +7,7 @@ $OF = Join-Path $T 'office'; $Wd = Join-Path $OF 'Office'; $TD = Join-Path $OF '
 [void](New-Item -ItemType Directory -Force -Path $Wd); & git -C $Wd init -q 2>$null
 W "$OF/conf/tabs/t3/tab.tsv" "agent`tboss`n"; W "$OF/conf/tabs/t7/tab.tsv" "agent`tdev`n"
 $FH = Join-Path $OF 'fakehc'
-W "$FH/fake.ps1" "[IO.File]::AppendAllText((Join-Path `$env:FH 'log'), (`$args -join ' ') + `"``n`"); if (`$args[0] -ceq 'put') { [Console]::Out.WriteLine('{`"path`": `"/in/' + `$args[1] + '/' + (Split-Path -Leaf `$args[2]) + '`"}') } else { [Console]::Out.WriteLine('{`"queued`":true}') }; exit 0`n"
+W "$FH/fake.ps1" "if (`$args[0] -ceq 'get') { [Console]::Out.WriteLine('{`"pid`": 1, `"status`": `"idle`"}'); exit 0 }; [IO.File]::AppendAllText((Join-Path `$env:FH 'log'), (`$args -join ' ') + `"``n`"); if (`$args[0] -ceq 'put') { [Console]::Out.WriteLine('{`"path`": `"/in/' + `$args[1] + '/' + (Split-Path -Leaf `$args[2]) + '`"}') } else { [Console]::Out.WriteLine('{`"queued`":true}') }; exit 0`n"
 if ($OnWindows) { W "$FH/bin/hc.cmd" "@`"$Exe`" -NoProfile -ExecutionPolicy Bypass -File `"$FH\fake.ps1`" %*`r`n" }
 else { W "$FH/bin/hc" "#!/bin/sh`nexec '$Exe' -NoProfile -File '$FH/fake.ps1' `"`$@`"`n"; & chmod +x "$FH/bin/hc" }
 $env:FH = $FH; $env:AGENTKIT_CONFIG = Join-Path $OF 'conf'; $noHc = $env:PATH; $withHc = (Join-Path $FH 'bin') + $sep + $env:PATH
@@ -87,7 +87,7 @@ KitJ task new '在 quark-tech 開的' --json; $j = J
 Check 'task new in a git repo a channel''s repos= has: that channel' { $j.channel -ceq 'qt-app' }
 Kit task new '別的' --channel other
 KitJ channel list --json; $c = @((J).channels)
-Check 'channel list --json: by name, the ones only on tasks too, tasks by state' { (@($c | ForEach-Object { $_.name }) -join ',') -ceq 'herdr,other,qt-app' -and (@($c[2].PSObject.Properties.Name) -join ',') -ceq 'name,repos,agents,configured,tasks,lead' -and (@($c | ForEach-Object { $_.lead }) -join ',') -ceq 'dev,boss,t7f' -and (@($c[2].repos) -join ',') -ceq 'qt-app,quark-tech' -and (@($c[2].agents) -join ',') -ceq 't7f,dev' -and $c[2].configured -eq $true -and $c[2].tasks.new -eq 1 -and $c[2].tasks.done -eq 0 -and $c[1].configured -eq $false -and $c[1].tasks.new -eq 1 }
+Check 'channel list --json: by name, the ones only on tasks too, tasks by state' { (@($c | ForEach-Object { $_.name }) -join ',') -ceq 'herdr,other,qt-app' -and (@($c[2].PSObject.Properties.Name) -join ',') -ceq 'name,repos,agents,configured,tasks,lead,lead_tab' -and (@($c | ForEach-Object { $_.lead }) -join ',') -ceq 'dev,boss,t7f' -and (@($c[2].repos) -join ',') -ceq 'qt-app,quark-tech' -and (@($c[2].agents) -join ',') -ceq 't7f,dev' -and $c[2].configured -eq $true -and $c[2].tasks.new -eq 1 -and $c[2].tasks.done -eq 0 -and $c[1].configured -eq $false -and $c[1].tasks.new -eq 1 }
 KitJ channel list --agent dev --json; $c = @((J).channels)
 Check 'channel list --agent: the channels it is a member of (several)' { (@($c | ForEach-Object { $_.name }) -join ',') -ceq 'herdr,qt-app' }
 KitJ channel leave nope --agent dev --json; $j = J; $r1 = $rc; Kit channel set Bad; $r2 = $rc
@@ -100,7 +100,7 @@ Check 'channel set --lead alone: only the lead= line (repos, members kept); lead
 W "$CH/conf/tabs/t9/tab.tsv" "agent`tt7f`n"; W "$CH/conf/tabs/t3/tab.tsv" "agent`tdev`n"; $CL = Join-Path $CH 'conf/notes/channels'
 Set-Content -LiteralPath (Join-Path $FH 'log') -Value $null
 $env:PATH = $withHc; KitJ channel say qt-app '登入頁要用指紋嗎？' --json; $j1 = J; KitJ channel say herdr '誰管 herdr？' --json; $j2 = J; $env:PATH = $noHc
-Check 'channel say: kept (you: no agent, no tab), sent to the lead''s tab; a lead with no tab: kept, sent false' { $j1.id -eq 1 -and $j1.lead -ceq 't7f' -and $j1.sent -eq $true -and (ReadT "$CL/qt-app.tsv").EndsWith("`tsay`t`t`t登入頁要用指紋嗎？`t`n") -and @(Log).Count -eq 1 -and (@(Log)[0]).EndsWith('chan:qt-app:1 t9 [#qt-app] 使用者 問：登入頁要用指紋嗎？（回：kit channel reply qt-app 1 ''…''）') -and $j2.lead -ceq 'boss' -and $j2.sent -eq $false }
+Check 'channel say: kept (you: no agent, no tab), sent to the lead''s tab; a lead with no tab: kept, sent false' { $j1.id -eq 1 -and $j1.lead -ceq 't7f' -and $j1.sent -eq $true -and (ReadT "$CL/qt-app.tsv").Contains("`tsay`t`t`t登入頁要用指紋嗎？`t`n") -and @(Log).Count -eq 1 -and (@(Log)[0]).EndsWith('chan:qt-app:1 t9 [#qt-app] 使用者 問：登入頁要用指紋嗎？（回：kit channel reply qt-app 1 ''…''）') -and $j2.lead -ceq 'boss' -and $j2.sent -eq $false }
 $env:KIT_TAB = 't3'; $env:PATH = $withHc; Kit channel say qt-app 'dev 問'; $env:KIT_TAB = 't9'; KitJ channel reply qt-app 2 '用 A' --json; $j1 = J; KitJ channel reply qt-app 1 '要' --json; $j2 = J; $env:PATH = $noHc; Remove-Item env:KIT_TAB
 KitJ channel show qt-app --json; $m = @((J).messages)
 Check 'channel reply: linked (answered); an agent asked: told in its tab; you asked: not sent' { $j1.id -eq 3 -and $j1.reply_to -eq 2 -and $j1.tab -ceq 't3' -and $j1.sent -eq $true -and $null -eq $j2.tab -and $j2.sent -eq $false -and (@($m | ForEach-Object { "$($_.id):$($_.from):$($_.reply_to):$($_.answered)" }) -join ',') -ceq '1:::True,2:dev::True,3:t7f:2:False,4:t7f:1:False' -and (@(Log)[-1]).EndsWith('chan:qt-app:3 t3 [#qt-app] t7f 回你的 #2：用 A') }
@@ -128,5 +128,15 @@ KitJ office say --tab t7 '這格的事開成任務' --json; $j = J
 KitJ task show $j.id --json; $c = J
 Kit office say --tab 'a b' 'x'; $r3 = $rc
 Check 'office say --tab: from in the JSON, the tab and its agent in the card (a from line), the state still new; a bad tab: usage' { $j.from -ceq 't7' -and (@($c.tabs) -join ',') -ceq 't7' -and (@($c.agents) -join ',') -ceq 'dev' -and $c.state -ceq 'new' -and (ReadT "$TD/$($j.id).tsv").Contains("`tfrom`tdev`tt7`t`t") -and $r3 -ne 0 }
+# ---------- your channel question: delivered or not kept (to the supervisor at once when the lead did not get it); this tab's stopcheck lists it until answered (kit 0.32.0, kit api 1.46) ----------
+$DC = Join-Path $OF 'deliver'; $env:AGENTKIT_CONFIG = Join-Path $DC 'conf'
+W "$DC/conf/tabs/t7/tab.tsv" "agent`tdev`n"; W "$DC/conf/tabs/t3/tab.tsv" "agent`tboss`n"; W "$DC/conf/office.conf" "channel.qt.lead=dev`nchannel.qt2.lead=nobody`n"
+Set-Content -LiteralPath (Join-Path $FH 'log') -Value $null
+$env:PATH = $withHc; KitJ channel say qt2 '沒人管的?' --json; $j1 = J; Kit channel say qt2 '再問'; $o1 = $out; KitJ channel say qt '有人嗎' --for t9 --json; $j2 = J; $env:PATH = $noHc
+KitJ channel show qt2 --json; $m = @((J).messages); KitJ channel show qt --json; $q = J
+Check 'channel say from you: delivered kept; the lead has no tab: to the supervisor at once; show --json: delivered, for, lead_tab' { $j1.sent -eq $false -and $j1.delivered.to -ceq 'boss' -and $j1.delivered.tab -ceq 't3' -and $j1.delivered.state -ceq 'sent' -and $o1.Contains('記在 #qt2（訊息 #2），負責的是 nobody，沒送到，改送主管 boss（t3）') -and $j2.sent -eq $true -and $j2.delivered.tab -ceq 't7' -and (@($m[0].PSObject.Properties.Name) -join ',') -ceq 'id,from,at,text,reply_to,answered,files,delivered,for' -and $m[0].delivered.state -ceq 'sent' -and $null -eq $m[0].for -and $q.lead_tab -ceq 't7' -and @($q.messages)[0].for -ceq 't9' -and @(Log | Where-Object { $_.Contains('chan:qt2:1 t3 [#qt2] 站長問：沒人管的?（負責的 nobody 沒收到') }).Count -eq 1 -and @(Log | Where-Object { $_.Contains('t7 [#qt] 使用者（代 t9） 問：有人嗎') }).Count -eq 1 }
+$env:HC_TERMINAL_ID = 't3'; KitJ task stopcheck --json; $s1 = J; $env:HC_TERMINAL_ID = 't7'; Kit task stopcheck; $o2 = $out
+Kit channel reply qt 1 '有'; Kit task stopcheck; $o3 = $out; Remove-Item env:HC_TERMINAL_ID
+Check 'task stopcheck: your channel questions sent to this tab, not answered yet; answered: off' { (@($s1.left | ForEach-Object { "$($_.kind):$($_.channel):$($_.msg):$($null -eq $_.id)" }) -join ',') -ceq 'chan:qt2:1:True,chan:qt2:2:True' -and $o2 -ceq "頻道 #qt 站長問的還沒回（訊息 #1）：有人嗎（回：kit channel reply qt 1 '…'）" -and -not $o3 }
 Pop-Location
 } finally { Done }

@@ -9,6 +9,8 @@
 更新後要做：每台 `kit self-update`（放卡片那台先換，別台的 `kit note --page` 才讀得到那台的行動）。畫面程式要讀 `fyi`、`undo`、`shas`、會議的 `step`／`members`／`options`／`conclusion`，或用 `kit office report`、`kit office say --tab`，先確認 `kit api` 至少 1.46。出版的程式（CI）裝好之後跑 `kit task set <編號> live <sha>`，卡上才有「實際裝的」。
 
 - 安全：每個回答記下從哪裡答的：`kit pending answer --from desktop|phone|terminal`（沒給看 `KIT_ANSWER_FROM`，再沒有是 `terminal`）、哪台、哪一格，寫進 `decisions.log` 和 `events.tsv`；`kit pending --json`、`kit status --json` 多 `answered`（一天內答過的，誰從哪按的）。Herdr 桌面版、手機 App 回答時要帶 `--from`。
+- 新：`kit channel say --for <格子>`：agent 代轉別格的話時記下原說話的格，`show --json` 每則多 `for`（`from` 是 `null` 才是站長本人）；`kit channel list/show --json` 多 `lead_tab`（kit 對出的負責人格子，對不到是 `null`）。
+- 新：站長的問題一定有人回，靠事件不靠巡邏：頻道裡你問的記下送到了沒（`delivered`：送給誰、`sent`／`queued` 對方在忙排隊中／`failed`，回了是 `answered`），負責人沒收到就當下改送主管；卡上你的話一格都沒送到也當下改送主管。負責人每一輪結束時 `kit task stopcheck --hook` 列出「站長問的還沒回」擋住它，回了才放。巡邏只當最後保險：你在頻道問的 10 分鐘沒回就追（agent 問的照舊 `--idle`）。
 - 新：題目分「要你按」和「看就好」：只是告訴你的，agent 用 `kit pending add --fyi` 記，`kit pending` 寫「看就好」，`kit status --json` 每一筆多 `fyi`。
 - 新：按錯了 10 秒內收回：`kit pending undo <名字>`，題目回到等你，`decisions.log` 和任務卡都多一行「收回：…」，用 hc 告訴那個 agent（一定說，不會默默收回）。`kit pending answer --json` 多 `undo`（收回期限，Unix 毫秒）；要簽的題目（錢、金鑰、下單）簽了就不能收回，是 `null`。
 - 新：主管早報存在 kit：`kit office report "早報"`（或 `--file`）寫，`kit office report [--json]` 讀最新一份；辦公室右欄改讀它。
