@@ -745,5 +745,8 @@ a=d[\"acts\"]; assert a[1][\"now\"][\"wait\"]==\"after:#1\" and a[2][\"now\"][\"
 assert a[3][\"now\"][\"who\"]==\"far9/t9\" and a[3][\"now\"][\"last\"][\"text\"]==\"四在做\" and a[0][\"now\"][\"last\"] is None
 assert d[\"stuck\"].startswith(\"行動 #1 還沒動（qa，\"), d[\"stuck\"]" && printf "%s" "$n1" | mj /dev/stdin "
 assert d[\"acts\"][0][\"now\"][\"state\"]==\"done\" and d[\"acts\"][1][\"now\"][\"state\"]==\"idle\" and d[\"stuck\"].startswith(\"行動 #2 還沒動（dev，\"), d[\"stuck\"]"'
-if [ -n "$PWSH" ]; then a=$(tk show "$z" --json 2>/dev/null); b=$(tp show "$z" --json 2>/dev/null); check "kit.ps1 acts[].now, stuck: the same" '[ -n "$a" ] && [ "$a" = "$b" ]'; fi
+tk act "$z" "五" --agent qa2 >/dev/null 2>&1; pj=$( cd "$W" && TASK_ACTIDLE=0 AGENTKIT_CONFIG="$TK/conf" "$KIT" office patrol --json 2>/dev/null )
+check "office patrol: an action given and not moved for 30 min (TASK_ACTIDLE): act, 行動 #k 派了還沒動, to whose it is; one after others not done: not this one" 'printf "%s" "$pj" | mj /dev/stdin "x=[s for s in d[\"stuck\"] if s[\"id\"]==$z and s[\"why\"]==\"act\"]; assert [s[\"text\"] for s in x]==[\"五\"], x"'
+if [ -n "$PWSH" ]; then a=$(tk show "$z" --json 2>/dev/null); b=$(tp show "$z" --json 2>/dev/null); pk=$( cd "$W" && TASK_ACTIDLE=0 AGENTKIT_CONFIG="$TK/conf" "$PWSH" -NoProfile -File "$HERE/../windows/kit.ps1" office patrol --json 2>/dev/null )
+    check "kit.ps1 acts[].now, stuck, patrol act idle: the same" '[ -n "$a" ] && [ "$a" = "$b" ] && [ "$pj" = "$pk" ]'; fi
 finish

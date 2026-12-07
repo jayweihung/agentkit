@@ -5938,6 +5938,7 @@ function Task-Sm([string]$a, [string]$b) { $a -and $b -and ($a.StartsWith($b, [S
 function Task-Ev($e, [string]$an = '') { '{"at": ' + $e[0] + '000, "kind": ' + (Task-Q $e[1]) + ', "agent": ' + (Task-Qn $e[2]) + ', "tab": ' + (Task-Qn $e[3]) + ', "text": ' + (Task-Q $e[4]) + ', "extra": ' + (Task-Qn $e[5]) + $(if ($an) { ', "answered": ' + $an }) + '}' }   # AN: a question of yours, answered (true|false)
 function Task-Nz([string]$s) { $s -creplace '[0-9A-Fa-f]{7,}', '' -creplace '[0-9 \t\n\v\f\r!-/:-@\[-`{-~]', '' -creplace '[，。、：；！？「」『』（）【】《》〈〉…—～·　]', '' }   # repeat: a text with no shas, digits, spaces, punctuation (as unix/kit's nz)
 function Task-Cards([string]$mode, $ids, [bool]$all = $false, [int]$max = 0, [string]$find = '', [string]$wake = '', [long]$idle = 7200, [string[]]$left = @('', '', ''), [string[]]$evq = @('', '', '')) { # as unix/kit's TASK_AWK (the same modes; left: @(tab, agent, the task its tab.tsv has); evq: @(event kind, its key, the kinds ever sent ,a,b,))
+    $actidle = [long]$(if ([string]$env:TASK_ACTIDLE -cmatch '^[0-9]{1,9}\z') { $env:TASK_ACTIDLE } else { 1800 })   # an action given, not moved: nudged after (#93)
     $cnt = 0; $live = New-Dict 'long'; $now = [DateTimeOffset]::UtcNow.ToUnixTimeSeconds()                                  # the cards: the items that still wait (id: since)
     if ($mode -cin 'json', 'show', 'status', 'patrol') { foreach ($x in @(Pend-Ids)) { $r = Pend-Read $x; if ($r) { $live[$x] = [long]$(if ($r[2] -match '^[0-9]+\z') { $r[2] } else { 0 }) } } }
     foreach ($id in @($ids)) {
@@ -6011,6 +6012,23 @@ function Task-Cards([string]$mode, $ids, [bool]$all = $false, [int]$max = 0, [st
         $wto = { param($e) $ag = Task-Ax $e[5]; $t = if ($ag) { '' } else { [string]$e[3] }; if (-not $ag) { $ag = [string]$e[2] }   # whom an action wakes: "agent US tab"
             if (-not $t -and $ag) { foreach ($key in $ord) { if ($on.ContainsKey($key) -and $ev[$on[$key]][2] -ceq $ag -and $ev[$on[$key]][3]) { $t = [string]$ev[$on[$key]][3]; break } } }
             $ag + $US + $t }
+        # each action now (#93; as unix/kit's TASK_AWK): done; waiting (its --wait not met, or the actions it comes after); doing (its owner said something on the card, or set a
+        # wait, since it was given; or its wait was met); idle. The card: where it is stuck now (its first action not done nor moving)
+        $nw = @{}; $nsx = @{}; $sw = ''
+        for ($j = 1; $j -le $ci.Count; $j++) { $i = $ci[$j - 1]; $e = $ev[$i]; $x = Task-Ax $e[5]; $ow = $(if ($x) { $x } elseif ($e[2]) { [string]$e[2] } else { [string]$e[3] }); $bt = $(if ($x) { '' } else { [string]$e[3] })
+            $t0 = $(if ($gtm.ContainsKey("$j")) { [long]$gtm["$j"] } else { [long]$e[0] }); $l = -1
+            for ($t = $i + 1; $t -lt $n; $t++) { $c = $ev[$t]; if ([string]$c[1] -cin 'reply', 'fyi', 'notice', 'wait' -and [long]$c[0] -ge $t0 -and -not ([string]$c[4]).StartsWith('巡邏：', [StringComparison]::Ordinal) -and (($c[2] -and [string]$c[2] -ceq $ow) -or ($c[3] -and ([string]$c[3] -ceq $ow -or [string]$c[3] -ceq $bt)))) { $l = $t } }
+            $px = ''; foreach ($y in @((Task-Af $e[5]).Split(',') | Where-Object { $_ })) { if (-not $dn.ContainsKey([string][long]$y)) { $px += $(if ($px) { ',' }) + '#' + $y } }
+            $wt = ''; $nx = ''
+            if ($dn.ContainsKey("$j")) { $sn = 'done'; $si = [long]$dt["$j"] }
+            elseif ($wk.ContainsKey("$j") -and -not $wm.ContainsKey("$j")) { $sn = 'waiting'; $si = [long]$ws["$j"]; $wt = [string]$wk["$j"]; $nx = $(if ((& $wkd $j) -ceq 'time') { [string][long](& $wky $j) } else { & $wdue $j }) }
+            elseif ($px) { $sn = 'waiting'; $si = $t0; $wt = "after:$px" }
+            elseif ($l -ge 0 -or $wm.ContainsKey("$j")) { $sn = 'doing'; $a = $(if ($l -ge 0) { [long]$ev[$l][0] } else { [long]0 }); $b = $(if ($wm.ContainsKey("$j")) { [long]$wm["$j"] } else { [long]0 }); $si = [Math]::Max($a, $b) }
+            else { $sn = 'idle'; $si = $t0 }
+            $nsx[$j] = @($sn, $si, $ow)
+            $nw[$j] = '{"state": ' + (Task-Q $sn) + ', "who": ' + (Task-Qn $ow) + ', "since": ' + $si + '000, "wait": ' + (Task-Qn $wt) + ', "next": ' + $(if ($nx) { "$([long]$nx)000" } else { 'null' }) + ', "last": ' + $(if ($l -ge 0) { '{"at": ' + $ev[$l][0] + '000, "who": ' + (Task-Q $(if ($ev[$l][2]) { $ev[$l][2] } else { $ev[$l][3] })) + ', "text": ' + (Task-Q $ev[$l][4]) + '}' } else { 'null' }) + '}'
+            if (-not $sw -and $st -cne 'done' -and ($sn -ceq 'idle' -or $sn -ceq 'waiting')) { $d = $now - $si
+                $sw = '行動 #' + $j + $(if ($sn -ceq 'idle') { ' 還沒動' } else { ' 等 ' + $(if ($wt.StartsWith('after:', [StringComparison]::Ordinal)) { $wt.Substring(6) + ' 做完' } else { $wt }) }) + '（' + $(if ($ow) { $ow } else { '你' }) + '，' + $(if ($d -lt 60) { '不到 1 分鐘' } elseif ($d -lt 3600) { "$([Math]::Floor($d / 60)) 分鐘" } elseif ($d -lt 86400) { "$([Math]::Floor($d / 3600)) 小時" } else { "$([Math]::Floor($d / 86400)) 天" }) + '）' } }
         if ($mode -ceq 'patrol') {   # "id US why US since US text US why for people US patrolled within idle US nudged in a row US ago" (as unix/kit's)
             $now = [DateTimeOffset]::UtcNow.ToUnixTimeSeconds()
             $ow = ''; foreach ($key in $ord) { if ($on.ContainsKey($key)) { $e = $ev[$on[$key]]; $ow = if ($e[2]) { [string]$e[2] } else { [string]$e[3] }; break } }   # repeat (as unix/kit's): who took the card
@@ -6032,6 +6050,8 @@ function Task-Cards([string]$mode, $ids, [bool]$all = $false, [int]$max = 0, [st
                 if ($t -gt 0 -and $now - $t -ge $idle -and ($b -lt 0 -or $t -lt $b)) { $b = $t; $bx = [string]$e[4]; $bo = Task-Ax $e[5]; if (-not $bo) { $bo = [string]$e[3] } }
             }
             if ($b -ge 0) { & $pz 'act' $b $bx '等的行動都做完了還沒開始' $bo }   # extra: whose it is (its --agent, else the tab that wrote it)
+            $b = [long]-1; $bk = 0; for ($j = 1; $j -le $ci.Count; $j++) { $v = $nsx[$j]; if ($v[0] -ceq 'idle' -and -not (Task-Af $ev[$ci[$j - 1]][5]) -and $now - [long]$v[1] -ge $actidle -and ($b -lt 0 -or [long]$v[1] -lt $b)) { $b = [long]$v[1]; $bx = [string]$ev[$ci[$j - 1]][4]; $bo = [string]$v[2]; $bk = $j } }   # given, not moved for ACTIDLE (#93: 30 min)
+            if ($b -ge 0) { & $pz 'act' $b $bx "行動 #$bk 派了還沒動" $bo $actidle }
             $b = [long]-1; $bx = ''; $by = ''                              # meet: the oldest open one still waiting for a reply, IDLE since it began
             for ($j = 1; $j -le $mi.Count; $j++) { $e = $ev[$mi[$j - 1]]; if (-not $me.ContainsKey("$j") -and [string]$e[4] -cne '分工' -and $mw[$j] -and $now - [long]$e[0] -ge $idle -and ($b -lt 0 -or [long]$e[0] -lt $b)) { $b = [long]$e[0]; $bx = [string]$e[4]; $by = "$j|" + $mw[$j] } }
             if ($b -ge 0) { & $pz 'meet' $b $bx '會議等回覆' $by }
@@ -6130,22 +6150,6 @@ function Task-Cards([string]$mode, $ids, [bool]$all = $false, [int]$max = 0, [st
             continue
         }
         $hide = $mode -ceq 'status' -and $pv
-        # each action now (#93; as unix/kit's TASK_AWK): done; waiting (its --wait not met, or the actions it comes after); doing (its owner said something on the card, or set a
-        # wait, since it was given; or its wait was met); idle. The card: where it is stuck now (its first action not done nor moving)
-        $nw = @{}; $sw = ''
-        for ($j = 1; $j -le $ci.Count; $j++) { $i = $ci[$j - 1]; $e = $ev[$i]; $x = Task-Ax $e[5]; $ow = $(if ($x) { $x } elseif ($e[2]) { [string]$e[2] } else { [string]$e[3] }); $bt = $(if ($x) { '' } else { [string]$e[3] })
-            $t0 = $(if ($gtm.ContainsKey("$j")) { [long]$gtm["$j"] } else { [long]$e[0] }); $l = -1
-            for ($t = $i + 1; $t -lt $n; $t++) { $c = $ev[$t]; if ([string]$c[1] -cin 'reply', 'fyi', 'notice', 'wait' -and [long]$c[0] -ge $t0 -and -not ([string]$c[4]).StartsWith('巡邏：', [StringComparison]::Ordinal) -and (($c[2] -and [string]$c[2] -ceq $ow) -or ($c[3] -and ([string]$c[3] -ceq $ow -or [string]$c[3] -ceq $bt)))) { $l = $t } }
-            $px = ''; foreach ($y in @((Task-Af $e[5]).Split(',') | Where-Object { $_ })) { if (-not $dn.ContainsKey([string][long]$y)) { $px += $(if ($px) { ',' }) + '#' + $y } }
-            $wt = ''; $nx = ''
-            if ($dn.ContainsKey("$j")) { $sn = 'done'; $si = [long]$dt["$j"] }
-            elseif ($wk.ContainsKey("$j") -and -not $wm.ContainsKey("$j")) { $sn = 'waiting'; $si = [long]$ws["$j"]; $wt = [string]$wk["$j"]; $nx = $(if ((& $wkd $j) -ceq 'time') { [string][long](& $wky $j) } else { & $wdue $j }) }
-            elseif ($px) { $sn = 'waiting'; $si = $t0; $wt = "after:$px" }
-            elseif ($l -ge 0 -or $wm.ContainsKey("$j")) { $sn = 'doing'; $a = $(if ($l -ge 0) { [long]$ev[$l][0] } else { [long]0 }); $b = $(if ($wm.ContainsKey("$j")) { [long]$wm["$j"] } else { [long]0 }); $si = [Math]::Max($a, $b) }
-            else { $sn = 'idle'; $si = $t0 }
-            $nw[$j] = '{"state": ' + (Task-Q $sn) + ', "who": ' + (Task-Qn $ow) + ', "since": ' + $si + '000, "wait": ' + (Task-Qn $wt) + ', "next": ' + $(if ($nx) { "$([long]$nx)000" } else { 'null' }) + ', "last": ' + $(if ($l -ge 0) { '{"at": ' + $ev[$l][0] + '000, "who": ' + (Task-Q $(if ($ev[$l][2]) { $ev[$l][2] } else { $ev[$l][3] })) + ', "text": ' + (Task-Q $ev[$l][4]) + '}' } else { 'null' }) + '}'
-            if (-not $sw -and $st -cne 'done' -and ($sn -ceq 'idle' -or $sn -ceq 'waiting')) { $d = $now - $si
-                $sw = '行動 #' + $j + $(if ($sn -ceq 'idle') { ' 還沒動' } else { ' 等 ' + $(if ($wt.StartsWith('after:', [StringComparison]::Ordinal)) { $wt.Substring(6) + ' 做完' } else { $wt }) }) + '（' + $(if ($ow) { $ow } else { '你' }) + '，' + $(if ($d -lt 60) { '不到 1 分鐘' } elseif ($d -lt 3600) { "$([Math]::Floor($d / 60)) 分鐘" } elseif ($d -lt 86400) { "$([Math]::Floor($d / 3600)) 小時" } else { "$([Math]::Floor($d / 86400)) 天" }) + '）' } }
         $o = '{"id": ' + $id + ', "title": ' + (Task-Q $(if ($hide) { '（私人）' } else { $ti })) + ', "channel": ' + (Task-Qn $ch) + ', "state": ' + (Task-Q $st) + ', "agents": [' + ((@($sa.ToArray()) | ForEach-Object { Task-Q $_ }) -join ', ') + '], "tabs": [' + ((@($sb.ToArray()) | ForEach-Object { Task-Q $_ }) -join ', ') + '], "since": ' + $since + '000, "at": ' + $ev[$n - 1][0] + '000, "last": ' + $(if ($last -ge 0 -and -not $hide) { & $tev $last } else { 'null' }) + ', "private": ' + $(if ($pv) { 'true' } else { 'false' }) + ', "asks": [' + ((@($ak.ToArray()) | ForEach-Object { Task-Q $_ }) -join ', ') + '], "acts": ['
         if (-not $hide) { $o += (@(for ($j = 1; $j -le $ci.Count; $j++) { $e = $ev[$ci[$j - 1]]; $ag = Task-Ax $e[5]; '{"k": ' + $j + ', "text": ' + (Task-Q $e[4]) + ', "agent": ' + (Task-Qn $(if ($ag) { $ag } else { $e[2] })) + ', "after": [' + (Task-Af $e[5]).Replace(',', ', ') + '], "done": ' + $(if ($dn.ContainsKey("$j")) { 'true' } else { 'false' }) + ', "proof": ' + (Task-Qn $dp["$j"]) + ', "at": ' + $e[0] + '000, "wait": ' + (& $wj $j) + ', "now": ' + $nw[$j] + '}' }) -join ', ') }
         $o += '], "meets": ['

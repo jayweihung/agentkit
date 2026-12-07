@@ -4264,14 +4264,14 @@ function nz(s) { gsub(/[0-9A-Fa-f][0-9A-Fa-f][0-9A-Fa-f][0-9A-Fa-f][0-9A-Fa-f][0
     gsub(/，|。|、|：|；|！|？|「|」|『|』|（|）|【|】|《|》|〈|〉|…|—|～|·|　/, "", s); return s }
 function du(t,   d) { d = now - t; return d < 60 ? "不到 1 分鐘" : d < 3600 ? int(d / 60) " 分鐘" : d < 86400 ? int(d / 3600) " 小時" : int(d / 86400) " 天" }   # how long, for people
 function nj(j,   l) { l = nl2[j]   # an action now: state, who, since, what it waits for, when it is woken next, the last word its owner said on the card (kit api 1.58)
-    return "{\"state\": " q(nst[j]) ", \"who\": " qn(ow[j]) ", \"since\": " (nsi[j] + 0) "000, \"wait\": " qn(nwk[j]) ", \"next\": " (nnx[j] != "" ? (nnx[j] + 0) "000" : "null") ", \"last\": " (l ? "{\"at\": " T[l] "000, \"who\": " q(A[l] != "" ? A[l] : B[l]) ", \"text\": " q(X[l]) "}" : "null") "}" }
+    return "{\"state\": " q(nst[j]) ", \"who\": " qn(nown[j]) ", \"since\": " (nsi[j] + 0) "000, \"wait\": " qn(nwk[j]) ", \"next\": " (nnx[j] != "" ? (nnx[j] + 0) "000" : "null") ", \"last\": " (l ? "{\"at\": " T[l] "000, \"who\": " q(A[l] != "" ? A[l] : B[l]) ", \"text\": " q(X[l]) "}" : "null") "}" }
 function ct(s,   p) { if (length(s) > 80) { p = 81; while (p > 1 && substr(s, p, 1) >= "\200" && substr(s, p, 1) < "\300") p--; s = substr(s, 1, p - 1) }; return s }   # as office_cut
 function flush(   i, j, k, st, ti, ch, go, ve, wy, bd, pv, ls, last, since, hit, na, nt, ags, agt, tbs, sa, sb, sn, on, seen, ord, no, hide, o, ak, sk, nk, nc, ci, dn, dt, a2, ag, nw, W, x, ok, t, lt, a1, x1, b, bx) {   # (meetings: nm, mi, me, mg, rp, mw, G, ee, mb, mx, my global: awk takes 50 arguments at most)
     if (!n) return
     split("", uq); la = 0; qa = 0
     hs = ""; hr = ""; hts = ""; htr = ""; nl = 0; split("", LS); split("", LT); split("", LF); split("", LFT); split("", LH); split("", LO); hhs = ""; hhr = ""; split("", mst); split("", mo); split("", mon); split("", mrc); split("", mr)
     gc = ""; lp = ""; split("", dp); st = "new"; hit = find == ""; split("", pt); split("", pc); nm = 0; split("", mi); split("", me); mb = ""; split("", wk); split("", ws); split("", we); split("", wm); split("", wr); split("", wn); split("", wp); split("", wpr); split("", wpn)
-    split("", gt); split("", ow); split("", nl2); split("", nst); split("", nsi); split("", nwk); split("", nnx)
+    split("", gt); split("", nown); split("", nl2); split("", nst); split("", nsi); split("", nwk); split("", nnx)
     for (i = 1; i <= n; i++) {
         if (find != "" && index(X[i], find)) hit = 1
         if ((K[i] == "reply" || K[i] == "notice") && index(X[i], "巡邏：") == 1) { pt[X[i]] = T[i] + 0; pc[X[i]]++   # (a patrol is not a sign of life; pc: in a row)
@@ -4304,9 +4304,9 @@ function flush(   i, j, k, st, ti, ch, go, ve, wy, bd, pv, ls, last, since, hit,
     for (i = la + 1; i <= n; i++) if (i in uq) { qa = i; break }   # asking: your oldest question not answered yet
     # each action now (#93): done; waiting (its --wait not met yet, or the actions it comes after); doing (its owner said something on
     # the card, or set a wait, since it was given; or its wait was met); idle (none of that since it was given)
-    for (j = 1; j <= nc; j++) { i = ci[j]; x = ax(E[i]); ow[j] = x != "" ? x : A[i] != "" ? A[i] : B[i]; jbt = x != "" ? "" : B[i]; jt0 = (j in gt) ? gt[j] : T[i] + 0
+    for (j = 1; j <= nc; j++) { i = ci[j]; x = ax(E[i]); nown[j] = x != "" ? x : A[i] != "" ? A[i] : B[i]; jbt = x != "" ? "" : B[i]; jt0 = (j in gt) ? gt[j] : T[i] + 0
         for (t = i + 1; t <= n; t++) if ((K[t] == "reply" || K[t] == "fyi" || K[t] == "notice" || K[t] == "wait") && T[t] + 0 >= jt0 && index(X[t], "巡邏：") != 1 &&
-            ((A[t] != "" && A[t] == ow[j]) || (B[t] != "" && (B[t] == ow[j] || B[t] == jbt)))) nl2[j] = t
+            ((A[t] != "" && A[t] == nown[j]) || (B[t] != "" && (B[t] == nown[j] || B[t] == jbt)))) nl2[j] = t
         a2 = af(E[i]); x = ""; jm = split(a2, AF, ","); for (t = 1; t <= jm; t++) if (!dn[AF[t] + 0]) x = x (x != "" ? "," : "") "#" AF[t]
         if (dn[j]) { nst[j] = "done"; nsi[j] = dt[j] }
         else if ((j in wk) && !(j in wm)) { nst[j] = "waiting"; nsi[j] = ws[j]; nwk[j] = wk[j]; nnx[j] = wkd(j) == "time" ? wky(j) + 0 : wdue(j) }
@@ -4315,7 +4315,7 @@ function flush(   i, j, k, st, ti, ch, go, ve, wy, bd, pv, ls, last, since, hit,
         else { nst[j] = "idle"; nsi[j] = jt0 } }
     sw = ""; if (st != "done") for (j = 1; j <= nc; j++) if (nst[j] == "idle" || nst[j] == "waiting") {   # the card: where it is stuck now (its first action not done nor moving)
         x = nwk[j]; if (index(x, "after:") == 1) x = substr(x, 7) " 做完"
-        sw = "行動 #" j (nst[j] == "idle" ? " 還沒動" : " 等 " x) "（" (ow[j] != "" ? ow[j] : "你") "，" du(nsi[j]) "）"; break }
+        sw = "行動 #" j (nst[j] == "idle" ? " 還沒動" : " 等 " x) "（" (nown[j] != "" ? nown[j] : "你") "，" du(nsi[j]) "）"; break }
     if (since == "" || !hit || (mode ~ /^(json|line|status|patrol|left|event|page|mine)$/ && !all && st == "done") || (max && ++cnt > max)) return
     if (mode == "chan") { print ch "\t" st; return }   # kit channel list: "channel TAB state" of every task, done ones too
     for (j = 1; j <= nm; j++) { i = mi[j]; ee = (j in me) ? me[j] : n + 1; mg[j] = split(E[i], G, ","); rp[j] = 0; mw[j] = ""   # meetings: who replied (a reply line of theirs before its end; not a patrol)
@@ -4338,6 +4338,8 @@ function flush(   i, j, k, st, ti, ch, go, ve, wy, bd, pv, ls, last, since, hit,
             nw = split(a2, W, ","); t = 0; for (x = 1; x <= nw; x++) { if (!dn[W[x] + 0]) { t = -1; break }; if (dt[W[x] + 0] > t) t = dt[W[x] + 0] }
             if (t > 0 && now - t >= idle && (b == "" || t < b)) { b = t; bx = X[i]; bo = ax(E[i]) != "" ? ax(E[i]) : B[i] } }
         if (b != "") pz("act", b, bx, "等的行動都做完了還沒開始", bo)   # extra: whose it is (its --agent, else the tab that wrote it)
+        b = ""; for (j = 1; j <= nc; j++) if (nst[j] == "idle" && af(E[ci[j]]) == "" && now - nsi[j] >= actidle && (b == "" || nsi[j] < b)) { b = nsi[j]; bx = X[ci[j]]; bo = nown[j]; bk = j }   # given, not moved for ACTIDLE (#93: 30 min)
+        if (b != "") pz("act", b, bx, "行動 #" bk " 派了還沒動", bo, actidle)
         for (j = 1; j <= nm; j++) { i = mi[j]; if (!(j in me) && X[i] != "分工" && mw[j] != "" && now - T[i] >= idle && (mb == "" || T[i] + 0 < mb)) { mb = T[i] + 0; mx = X[i]; my = j "|" mw[j] } }
         if (mb != "") pz("meet", mb, mx, "會議等回覆", my)   # meet: the oldest open one still waiting for a reply, IDLE since it began
         for (j = 1; j <= nc; j++) { i = ci[j]; ag = ax(E[i]); if (!dn[j] && ag != "") pz("assigned", T[i] + 0, X[i], "行動 #" j " 派給的 " ag " 叫不醒（叫不到，或那格沒有 agent 在跑），請重開那格或改派", ag) }   # (patrol: kept when it is not live)
@@ -4426,7 +4428,7 @@ task_ids() { ls "$TASK_DIR" 2>/dev/null | sed -n 's/^\([1-9][0-9]*\)\.tsv$/\1/p'
 task_cards() { # task_cards MODE FILE... : TASK_AWK over them (TASK_ALL, TASK_MAX, TASK_FIND; the cards: the items that still wait)
     local m=$1 id p=""; shift
     case $m in json|show|status|patrol) p=$(pend_ids | while IFS= read -r id; do pend_read "$id" && printf '%s\t%s\n' "$id" "${P_AT:-0}"; done);; esac
-    TASK_PEND=$p LC_ALL=C awk -v mode="$m" -v now="$(date +%s)" -v all="${TASK_ALL:-}" -v max="${TASK_MAX:-0}" -v wake="${TASK_WAKE:-}" -v idle="${TASK_IDLE:-7200}" "$TASK_AWK" "$@"
+    TASK_PEND=$p LC_ALL=C awk -v mode="$m" -v now="$(date +%s)" -v all="${TASK_ALL:-}" -v max="${TASK_MAX:-0}" -v wake="${TASK_WAKE:-}" -v idle="${TASK_IDLE:-7200}" -v actidle="${TASK_ACTIDLE:-1800}" "$TASK_AWK" "$@"
 }
 task_asks() { # "id TAB time TAB N" of every ask line in the task files
     local n; set --; for n in $(task_ids); do set -- "$@" "$TASK_DIR/$n.tsv"; done   # (one awk for them all)
