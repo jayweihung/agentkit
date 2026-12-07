@@ -289,7 +289,7 @@ if [ -n "$PWSH" ]; then
     a=$(mp office metrics 2>/dev/null); b=$(mp office metrics --json 2>/dev/null); c=$(mp office metrics --raw 2>/dev/null); e=$(mp office report --json 2>/dev/null)
     check "kit.ps1 office metrics: the same rows, actions, text, JSON, --raw, report" '[ "$(cat "$MD/conf2/office-metrics.tsv")" = "$(cat "$MD/conf/office-metrics.tsv")" ] && [ "$(cut -f2- "$MD/conf2/notes/tasks/1.tsv")" = "$c1" ] && [ "$a" = "$o1" ] && [ "$b" = "$o2" ] && [ "$c" = "$o3" ] && [ "$e" = "$o5" ]'
 fi
-# ---------- patrol: the same thing done 3 times on a card: an action 做成機制 for who took it, once (kit 0.32.7, kit api 1.55) ----------
+# ---------- patrol: the same thing done 3 times on a card: an action 做成機制 for who took it, once (kit 0.32.8, kit api 1.55) ----------
 RP="$T/repeat"; mkdir -p "$RP/conf/notes/tasks" "$RP/w"; now=$(date +%s)
 printf '%s\tnew\t\t\t修 PR\tkit\n%s\ttake\tdev\tt7\t\t\n%s\treply\tdev\tt7\t重新 approve PR #12（sha abc1234def）\t\n%s\treply\tdev\tt7\t重新approve PR #13, sha 9f8e7d6c5b\t\n%s\tact\tdev\tt7\t重新 approve PR #14 sha 1234567\t|\n%s\treply\tdev\tt7\t收到\t\n%s\treply\tdev\tt7\t收到\t\n%s\treply\tdev\tt7\t收到\t\n' $now $now $now $now $now $now $now $now > "$RP/conf/notes/tasks/1.tsv"
 printf '%s\tnew\t\t\t做完的\t\n%s\treply\t\t\t同一句話同一句話\t\n%s\treply\t\t\t同一句話同一句話\t\n%s\treply\t\t\t同一句話同一句話\t\n%s\tdone\t\t\tx\t\n' $now $now $now $now $now > "$RP/conf/notes/tasks/2.tsv"

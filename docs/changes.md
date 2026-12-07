@@ -4,20 +4,25 @@
 更新：`kit self-update`，再 `kit sync`；終端機程式整個關掉重開。
 **每台跑 agent 的電腦或主機都要更新**（例如連到的 Linux），不然那台的 agent 用不到新功能。
 
-## 0.32.7（2026-12-07）
+## 0.32.8（2026-12-07）
 
-更新後要做：每台 `kit self-update`。接回對話要那一格的 Claude 在新版 kit 下開過一次（之前開的沒記到對話）。
+更新後要做：每台 `kit self-update`。標做完要 `--proof`：腳本或提示裡寫 `kit task act N K done`、`kit task done N` 的要加上。
 
 - 改：`--wait ask:` 也收別台的格（`ask:home/t2` 這種 `<機器>/<格>`），那格在卡上 `--kind reply` 就算回了（t10v 回報）。
 - 改：別台的格（例如 win-build 經轉接跑 kit task）標做完，只能標派給自己的行動（t1h 建議）。
-- 新：`kit tab resume <分頁> [--json]`：那一格的 Claude 結束了、只剩 shell，主管不用叫你去按：kit 在那一格打 `kit open claude --tab-env HC_TERMINAL_ID -- --resume <它上次的對話>`（`hc send --force`）。對話是 Claude 開起來時 kit 的鉤子記在那一格 `tab.tsv` 的 `session`（只記那一格自己的 Claude，它裡面跑的 `claude -p` 不算）。沒記到、不是 Claude：`no_session`，說要自己打什麼；agent 還在跑：`live`；Herdr 沒有那一格：`not_found`；別台的格子：`usage`，告訴你用 `hc exec --on <機器>` 到那台跑。
-- kit api 1.54（`kit tab resume`）。
 - 新：`kit pending add … --say "<你要打的那一句>" [--in <格子>]`：被權限擋住、要你親口說一句的事，一開始就把你要打的字寫出來；`kit pending` 多一行「到 <格子> 打：<那一句>」，JSON 每一筆多 `say`、`in`（沒有是 `null`）。`--blocking`：卡住上線；`kit pending` 先列「【卡住上線】」，其他的在「【不急】」，各自新的在前；JSON 多 `blocking`。
 - 新：巡邏抓「同一件事做了 3 次」：還沒做完的卡上，行動或人說的話（拿掉 sha、數字、空白、標點後一樣）出現 3 次以上，就給接的人加一個行動「做成機制：…」、記一行 `notice`，一件事只加一次；`kit office patrol --json` 多 `repeats`。
 - kit api 1.55（`kit pending add --say --in --blocking`、`patrol` 的 `repeats`）。
 - 新：標做完要附驗證。`kit task act N K done` 和 `kit task done N` 一定要 `--proof "跑了什麼、看到什麼"`，沒給就擋下（`usage`），什麼都不寫。驗證記在那一行，`kit task show` 看得到（「做完了，驗證過：…」），`--json` 每個行動有 `proof`。不再有「說修好了卻沒驗」的做完。
 - 新：目標卡。`kit task goal N --owner <誰> --due <HH:MM 或 "YYYY-MM-DD HH:MM"> --when "完成條件"`：一件事有一個人負責到完成。卡還沒做完，負責的那格停下來時會被擋（「目標卡 #N 還沒達成：…（期限 …）」），除非它有行動用 `--wait` 在等；過了期限還沒做完，`kit office patrol` 列 `goal_overdue`，`--nudge` 問主管。
 - kit api 1.56（`--proof`、`kit task goal`、`goal_card`、`goal_overdue`）。更新後：腳本或提示裡寫 `kit task act N K done`、`kit task done N "…"` 的，要加 `--proof "…"`；卡在別台（`tasks=`）時，放卡片那台也要先更新。
+
+## 0.32.7（2026-12-07）
+
+更新後要做：每台 `kit self-update`。接回對話要那一格的 Claude 在新版 kit 下開過一次（之前開的沒記到對話）。
+
+- 新：`kit tab resume <分頁> [--json]`：那一格的 Claude 結束了、只剩 shell，主管不用叫你去按：kit 在那一格打 `kit open claude --tab-env HC_TERMINAL_ID -- --resume <它上次的對話>`（`hc send --force`）。對話是 Claude 開起來時 kit 的鉤子記在那一格 `tab.tsv` 的 `session`（只記那一格自己的 Claude，它裡面跑的 `claude -p` 不算）。沒記到、不是 Claude：`no_session`，說要自己打什麼；agent 還在跑：`live`；Herdr 沒有那一格：`not_found`；別台的格子：`usage`，告訴你用 `hc exec --on <機器>` 到那台跑。
+- kit api 1.54（`kit tab resume`）。
 - 新：改派。`kit task act <編號> <行動編號> --agent <誰>`：還沒做完的行動改給另一個人（卡上多一行 `give`），叫醒新的人，原本的人排隊中的叫醒拿掉、之後也不再算他的（stopcheck、巡邏、叫醒都看最新的那個）。行動不存在：`not_found`；已經做完：`exists`。
 
 - 新：把別格寫的行動標成做完（`act N K done`），而它 5 分鐘內才動過這張卡時：這裡提醒一句，也馬上用 hc 告訴它（兩格同時去重、互相標掉對方的行動，能馬上發現）。

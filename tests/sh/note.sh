@@ -274,7 +274,7 @@ o2=$(note_sh "$KIT" pending answer k1 x --from fax 2>&1); r2=$?
 note_sh env HC_TERMINAL_ID=t7 "$NT/bin/claude" "$KIT" pending add "要你同意：再一題" --id k2 --keep >/dev/null 2>&1
 note_sh env KIT_ANSWER_FROM=desktop "$KIT" pending answer k2 好 >/dev/null 2>&1; o3=$(note_sh "$KIT" pending --json 2>/dev/null)
 check "pending answer --from: kept in decisions.log (fields 10, 11; 8, 9 empty), events.tsv (from, host), --json; KIT_ANSWER_FROM; a bad one: usage; pending --json: answered, newest first" 'printf "%s" "$o1" | mj /dev/stdin "assert d[\"from\"]==\"phone\" and d[\"tab\"]==\"t3\" and d[\"host\"]" && [ "$(grep "	k1	" "$NT/conf/decisions.log" | cut -f 8-11)" = "$(printf "\t\tphone\tt3")" ] && grep "	ask	k1	answered	" "$NT/conf/notes/tasks/events.tsv" | cut -f 7,8 | grep -qx "t3	phone" && [ $r2 -ne 0 ] && echo "$o2" | grep -q "只能是 desktop" && printf "%s" "$o3" | mj /dev/stdin "a=d[\"answered\"]; assert [(x[\"id\"],x[\"from\"],x[\"by\"]) for x in a[:2]]==[(\"k2\",\"desktop\",None),(\"k1\",\"phone\",\"t3\")] and a[1][\"question\"]==\"要你同意：換金鑰\" and a[1][\"signed\"] is False and \"pending\" in d, a"'
-# --say/--in: the exact sentence you type and where; --blocking: 卡住上線, listed first (kit 0.32.7, kit api 1.55)
+# --say/--in: the exact sentence you type and where; --blocking: 卡住上線, listed first (kit 0.32.8, kit api 1.55)
 note_sh "$KIT" pending add --keep --id a0 "要你看：舊的" >/dev/null 2>&1; sed -i.bak 4s/.*/1000/ "$PD/a0"; rm -f "$PD/a0.bak"
 note_sh "$KIT" pending add --keep --id s1 "要你同意：推 ci" --say "允許 kit push" --in home/t2 --blocking >/dev/null 2>&1
 note_sh "$KIT" pending add --keep --id a2 "要你同意：第二個" --say "  好  " >/dev/null 2>&1
