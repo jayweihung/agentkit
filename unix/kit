@@ -4644,9 +4644,11 @@ task_sendcheck() { # task_sendcheck claude|deny INPUT : what the hook says about
     send_log deny
     printf '{"hookSpecificOutput": {"hookEventName": "PreToolUse", "permissionDecision": "deny", "permissionDecisionReason": %s}}\n' "$(json_s "$why")"
 }
-stop_commits() { # stop_commits SINCE : how many commits HEAD here has after then (one whose Herdr: names another tab: not counted)
+stop_commits() { # stop_commits SINCE : how many commits HEAD here has after then with no card (Task: N: it has one; one whose Herdr:
+    # names another tab: not counted, so another tab's commits in a shared checkout are not this tab's)
     git log HEAD --since="@$1" --format='%x01%ct%n%B' 2>/dev/null | LC_ALL=C awk -v RS='\001' -v me="$H_TAB" -v t0="$1" 'NF { o = 1; n = split($0, L, "\n"); if (L[1] + 0 <= t0 + 0) next   # (the stop before, the same second: not this round)
         for (i = 1; i <= n; i++) if (L[i] ~ /^Herdr:[ \t]*[^ \t]/) { t = L[i]; sub(/^Herdr:[ \t]*/, "", t); sub(/[ \t\r]+$/, "", t); sub(/^.*\//, "", t); o = t == me }
+        for (i = 1; i <= n; i++) if (L[i] ~ /^Task:[ \t]*[0-9]/) o = 0
         c += o } END { print c + 0 }'
 }
 commit_repos() { # "name TAB folder" of each channel repo (kit channel's repos=) found here: ~/NAME, ~/src/NAME, ~/code/NAME, ~/git/NAME, ~/projects/NAME.

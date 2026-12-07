@@ -7067,12 +7067,13 @@ function Task-SendCheck([string]$mode, [string]$in) { # what the hook says about
     Send-Log $ht[0] 'deny'
     [Console]::Out.Write('{"hookSpecificOutput": {"hookEventName": "PreToolUse", "permissionDecision": "deny", "permissionDecisionReason": ' + (Json-S $why) + "}}`n")
 }
-function Stop-Commits([string]$since, [string]$me) { # how many commits HEAD here has after SINCE (one whose Herdr: names another tab: not counted) (as unix/kit's stop_commits)
+function Stop-Commits([string]$since, [string]$me) { # how many commits HEAD here has after SINCE with no card (Task: N, or Herdr: naming another tab: not counted) (as unix/kit's stop_commits)
     $old = $ErrorActionPreference; $ErrorActionPreference = 'Continue'
     try { $o = (& git log HEAD "--since=@$since" '--format=%x01%ct%n%B' 2>$null) -join "`n" } catch { $o = '' } finally { $ErrorActionPreference = $old }
     $c = 0
     foreach ($r in "$o".Split([char]1)) { $L = $r.Split("`n"); if (-not $r.Trim() -or -not ($L[0].Trim() -match '^[0-9]+$') -or [long]$L[0].Trim() -le [long]$since) { continue }
         $mine = $true; foreach ($l in $L) { if ($l -cmatch '^Herdr:[ \t]*([^ \t].*)$') { $mine = (($Matches[1].TrimEnd() -replace '^.*/', '') -ceq $me) } }
+        if ($L | Where-Object { $_ -cmatch '^Task:[ \t]*[0-9]' }) { $mine = $false }   # (it names a card)
         if ($mine) { $c++ } }
     $c
 }

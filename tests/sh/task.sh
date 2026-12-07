@@ -573,10 +573,11 @@ m1=$(HC_TERMINAL_ID=t51 tk mine 2>&1); m0=$(HC_TERMINAL_ID=t50 tk mine 2>&1)
 sk() { echo "$2" | ( cd "$W" && HC_TERMINAL_ID=$1 AGENTKIT_CONFIG="$TK/conf" "$KIT" task stopcheck --hook ); }
 s1=$(sk t50 '{"stop_hook_active":false}'); sleep 1; git -C "$W" -c user.name=t -c user.email=t@e commit -q --allow-empty -m "這格的"
 git -C "$W" -c user.name=t -c user.email=t@e commit -q --allow-empty -m "別格的" -m "Herdr: m/t3"
+git -C "$W" -c user.name=t -c user.email=t@e commit -q --allow-empty -m "對到卡的" -m "Task: $e"
 s2=$(sk t50 '{"stop_hook_active":false}'); s3=$(sk t50 '{"stop_hook_active":false}')
 git -C "$W" -c user.name=t -c user.email=t@e commit -q --allow-empty -m "又一個"; s4=$(sk t50 '{"stop_hook_active":true}')
 git -C "$W" -c user.name=t -c user.email=t@e commit -q --allow-empty -m "有卡"; sk t51 '{}' >/dev/null; git -C "$W" -c user.name=t -c user.email=t@e commit -q --allow-empty -m "有卡 2"; s5=$(sk t51 '{}')
-check "task mine: the cards a tab is on (took, or an action of its own); stopcheck --hook: commits this round (one naming another tab: not counted) and no card: blocks once; not again; stop_hook_active, a tab on a card: no block" '[ "$m1" = "$(printf "%s\t%s\t送卡" "$d" "$dc")" ] && [ -z "$m0" ] && [ -z "$s1" ] && printf "%s" "$s2" | mj /dev/stdin "assert d[\"decision\"]==\"block\" and \"這一輪 commit 了 1 個\" in d[\"reason\"] and \"kit task take N\" in d[\"reason\"], d" && [ -z "$s3" ] && [ -z "$s4" ] && [ -z "$s5" ]'
+check "task mine: the cards a tab is on (took, or an action of its own); stopcheck --hook: commits this round (one naming another tab, one with Task: N: not counted) and no card: blocks once; not again; stop_hook_active, a tab on a card: no block" '[ "$m1" = "$(printf "%s\t%s\t送卡" "$d" "$dc")" ] && [ -z "$m0" ] && [ -z "$s1" ] && printf "%s" "$s2" | mj /dev/stdin "assert d[\"decision\"]==\"block\" and \"這一輪 commit 了 1 個\" in d[\"reason\"] and \"kit task take N\" in d[\"reason\"], d" && [ -z "$s3" ] && [ -z "$s4" ] && [ -z "$s5" ]'
 sc() { printf '{"tool_name":"Bash","tool_input":{"command":%s,"description":"送","timeout":5000}}' "$(python3 -c 'import json,sys;print(json.dumps(sys.argv[1], ensure_ascii=False))' "$2")" | ( cd "$W" && HC_TERMINAL_ID=$1 AGENTKIT_CONFIG="$TK/conf" ${3:-$KIT task sendcheck --hook} ); }
 c1=$(sc t51 'cd x && hc send --key k t2 "請修 x"'); c2=$(sc t50 "hc send t2 '幫我改'"); c3=$(sc t51 'hc send t2 "[#'"$dc"'] 收到"'); c5=$(sc t51 'git status')
 tk act "$e" "做第二張" --agent dev51 >/dev/null 2>&1; c6=$(sc t51 'hc send t2 "請修 x"'); c7=$(sc t51 'hc send t2 "#'"$e"' 請修"')
