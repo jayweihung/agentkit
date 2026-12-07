@@ -15,7 +15,7 @@ function J { $j = $null; try { $j = $script:out | ConvertFrom-Json } catch { }; 
 function Keys($o) { @($o.PSObject.Properties | ForEach-Object { $_.Name }) -join ',' }
 function Log { $f = Join-Path $FH 'log'; if (Test-Path -LiteralPath $f) { @((ReadT $f) -split "`n" | Where-Object { $_ }) } else { @() } }
 function TabTask([string]$t) { foreach ($l in (ReadT "$TK/conf/tabs/$t/tab.tsv") -split "`n") { $c = $l.Split("`t"); if ($c[0] -ceq 'task') { return $c[1] } }; '' }
-$card = 'id,title,channel,state,agents,tabs,since,at,last,private,asks,acts,meets,asking,shas'
+$card = 'id,title,channel,state,agents,tabs,since,at,last,private,asks,acts,meets,asking,shas,stuck'
 Push-Location $Wd
 
 Kit task new '修 parser 的 bug'; $o1 = $out; $r1 = $rc
@@ -96,7 +96,7 @@ $env:PATH = $withHc; KitJ task act 1 1 done --proof 測過#1 --json; $j = J; $en
 KitJ task act 1 1 done --proof 測過#1 --json; $r2 = $rc; $j2 = J
 Check 'task act K done: wakes the one that waited, in its own tab over hc; a notice line; twice: exists' { $j.k -eq 1 -and @($j.woken).Count -eq 1 -and $j.woken[0].k -eq 2 -and $j.woken[0].tab -ceq 't7' -and $j.woken[0].agent -ceq 'dev' -and $j.woken[0].sent -eq $true -and (@(Log) -join "`n").Contains('t7 [#my-repo #1] 輪到你了：上線（等的 #1 做完了）') -and (ReadT "$TD/1.tsv").Contains("`t叫醒 dev 做行動 #2：上線`tdev`n") -and $r2 -ne 0 -and $j2.error.code -ceq 'exists' }
 KitJ task show 1 --json; $j = J
-Check 'task show --json: acts after asks' { (Keys $j) -ceq "$card,goal,goal_card,proof,verify,why,bounds,thread" -and (Keys $j.acts[0]) -ceq 'k,text,agent,after,done,proof,at,wait' -and (@($j.acts | ForEach-Object { $_.done }) -join ',') -ceq 'True,False' -and (@($j.acts[1].after) -join ',') -ceq '1' -and $j.acts[0].agent -ceq 'qa' }
+Check 'task show --json: acts after asks' { (Keys $j) -ceq "$card,goal,goal_card,proof,verify,why,bounds,thread" -and (Keys $j.acts[0]) -ceq 'k,text,agent,after,done,proof,at,wait,now' -and (@($j.acts | ForEach-Object { $_.done }) -join ',') -ceq 'True,False' -and (@($j.acts[1].after) -join ',') -ceq '1' -and $j.acts[0].agent -ceq 'qa' }
 # ---------- meetings on a task (kit 0.27.0, kit api 1.32) ----------
 Set-Content -LiteralPath (Join-Path $FH 'log') -Value $null
 $env:PATH = $withHc; KitJ task meet 1 --with 'qa,dev,nobody,qa' '用 A 還是 B？' --json; $j = J; $env:PATH = $noHc
@@ -154,7 +154,7 @@ Kit task stopcheck; $o3 = $out; Remove-Item env:HC_TERMINAL_ID
 $wl = @((ReadT "$TD/$e.tsv").Split("`n") | Where-Object { $_.Split("`t").Count -ge 6 -and $_.Split("`t")[1] -ceq 'wait' } | ForEach-Object { $c = $_.Split("`t"); $x = $c[5].Split('|'); "$($c[4]) $($x[0]):" + $(if ($x[1]) { [long]$x[1] - [long]$c[0] } else { 'none' }) })
 Check 'task act --wait: a wait line (a sha in lowercase; eta: ci 40 minutes, --eta, ask none); K --wait on one there; stopcheck: a wait still to come does not block, 等 without --wait: told' { $j1.k -eq 1 -and $o2 -ceq "任務 #$e 的行動 #2 等 pr:5550，預計 5 分鐘內" -and ($wl -join ',') -ceq 'ci:34f3ac7deadbeef 1:2400,pr:5550 2:300,ask:q9 3:none,review:abcdef1234567 5:1800' -and $o3 -ceq "任務 #$e 還有：行動 #4 等 qa 看完（要等什麼就用 kit task act $e 4 --wait 種類:鍵 記下來，到了會叫醒你）" }
 KitJ task show $e --json; $j = J; $w = $j.acts[0].wait
-Check 'task show --json: an act''s wait: kind, key, since, eta, met, progress; none: null' { (Keys $j.acts[0]) -ceq 'k,text,agent,after,done,proof,at,wait' -and (Keys $w) -ceq 'kind,key,since,eta,met,progress' -and $null -eq $w.progress -and $w.kind -ceq 'ci' -and $w.key -ceq '34f3ac7deadbeef' -and ($w.eta - $w.since) -eq 2400000 -and $null -eq $w.met -and $null -eq $j.acts[2].wait.eta -and $null -eq $j.acts[3].wait }
+Check 'task show --json: an act''s wait: kind, key, since, eta, met, progress; none: null' { (Keys $j.acts[0]) -ceq 'k,text,agent,after,done,proof,at,wait,now' -and (Keys $w) -ceq 'kind,key,since,eta,met,progress' -and $null -eq $w.progress -and $w.kind -ceq 'ci' -and $w.key -ceq '34f3ac7deadbeef' -and ($w.eta - $w.since) -eq 2400000 -and $null -eq $w.met -and $null -eq $j.acts[2].wait.eta -and $null -eq $j.acts[3].wait }
 # patrol: overdue, a time come, unwired (ask: kit pending answer above sent one)
 $x = [long](@(Get-ChildItem -LiteralPath $TD -File | Where-Object { $_.Name -cmatch '^[0-9]+\.tsv\z' } | ForEach-Object { [long]$_.BaseName } | Sort-Object)[-1]) + 1
 $p = [DateTimeOffset]::UtcNow.ToUnixTimeSeconds() - 3600; $q = $p + 600

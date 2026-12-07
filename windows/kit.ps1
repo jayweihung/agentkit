@@ -21,7 +21,7 @@ foreach ($v in @((Join-Path $KitLib 'VERSION'), (Join-Path (Split-Path -Parent $
 }
 # what programs read (kit api): MAJOR.MINOR; MAJOR +1 when something changes incompatibly, MINOR +1 when fields or
 # commands are added. unix/kit has the same.
-$script:KitApi = '1.57'
+$script:KitApi = '1.58'
 function Env-Or($name, $default) { $v = [Environment]::GetEnvironmentVariable($name); if ($v) { $v } else { $default } }
 $script:KitConf = Env-Or 'AGENTKIT_CONFIG' (Join-Path $UserHome '.config/agentkit')
 $script:KitSrc = Env-Or 'AGENTKIT_SOURCES' (Join-Path $UserHome 'agentkit')
@@ -5948,7 +5948,7 @@ function Task-Cards([string]$mode, $ids, [bool]$all = $false, [int]$max = 0, [st
         $gc = ''; $lp = ''; $dp = @{}; $st = 'new'; $hit = -not $find; $ti = ''; $ch = ''; $go = ''; $ve = ''; $wy = ''; $bd = ''; $pv = $false; $ls = ''; $last = -1; $since = ''
         $on = New-Dict 'int'; $ord = New-List; $ak = New-List; $ci = New-List 'int'; $dn = New-Dict 'bool'; $dt = New-Dict 'long'; $pt = New-Dict 'long'; $pc = New-Dict 'int'; $lt = [long]0; $a1 = [long]-1; $x1 = ''; $uq = New-Dict 'bool'; $la = -1
         $hs = ''; $hr = ''; $hts = ''; $htr = ''; $lvO = New-List; $lvS = [Collections.Generic.Dictionary[string, string]]::new(); $lvT = [Collections.Generic.Dictionary[string, string]]::new(); $lvF = [Collections.Generic.Dictionary[string, string]]::new(); $lvFT = [Collections.Generic.Dictionary[string, string]]::new(); $lvH = [Collections.Generic.Dictionary[string, string]]::new(); $hhs = ''; $hhr = ''; $mst = @{}; $mo = @{}; $mrc = @{}   # the 3 shas; meetings' step, options (by m: a list), the one recommended
-        $mi = New-List 'int'; $me = New-Dict 'int'; $wk = @{}; $ws = @{}; $we = @{}; $wm = @{}; $wr = @{}; $wn = @{}; $wp = @{}; $wpr = @{}; $wpn = @{}   # the actions' waits (by k)
+        $mi = New-List 'int'; $me = New-Dict 'int'; $wk = @{}; $ws = @{}; $we = @{}; $wm = @{}; $wr = @{}; $wn = @{}; $wp = @{}; $wpr = @{}; $wpn = @{}; $gtm = @{}   # the actions' waits (by k); gtm: when an action was given again
         for ($i = 0; $i -lt $n; $i++) {
             $e = $ev[$i]; $k = [string]$e[1]
             if ($find -and ([string]$e[4]).Contains($find)) { $hit = $true }
@@ -5971,7 +5971,7 @@ function Task-Cards([string]$mode, $ids, [bool]$all = $false, [int]$max = 0, [st
             elseif ($k -ceq 'give' -and ([string]$e[5]).IndexOf('|') -gt 0) {   # act N K --agent X: action K given to X (every Task-Ax after this sees X)
                 $gp = ([string]$e[5]).IndexOf('|'); $gk = ([string]$e[5]).Substring(0, $gp)
                 if ($gk -cmatch '^[0-9]{1,9}\z' -and [long]$gk -ge 1 -and [long]$gk -le $ci.Count) { $ga = $ev[$ci[[int]$gk - 1]]; $gx = [string]$ga[5]; $gt = $gx.IndexOf('|')
-                    $ga[5] = $(if ($gt -ge 0) { $gx.Substring(0, $gt) } else { $gx }) + '|' + ([string]$e[5]).Substring($gp + 1) } }
+                    $ga[5] = $(if ($gt -ge 0) { $gx.Substring(0, $gt) } else { $gx }) + '|' + ([string]$e[5]).Substring($gp + 1); $gtm[[string][long]$gk] = [long]$e[0] } }
             elseif ($k -ceq 'actdone') { $kk = $(if ([string]$e[5] -cmatch '^[0-9]+\z') { [string][long]$e[5] } else { '0' }); $dn[$kk] = $true; $dt[$kk] = [long]$e[0]; $dp[$kk] = $(if ($e.Count -gt 6) { [string]$e[6] } else { '' }) }
             elseif ($k -ceq 'meet') { $mi.Add($i) }
             elseif (($k -ceq 'wait' -or $k -ceq 'met' -or $k -ceq 'prog') -and ($gp = ([string]$e[5]).IndexOf('|')) -ge 0) {
@@ -6130,13 +6130,30 @@ function Task-Cards([string]$mode, $ids, [bool]$all = $false, [int]$max = 0, [st
             continue
         }
         $hide = $mode -ceq 'status' -and $pv
+        # each action now (#93; as unix/kit's TASK_AWK): done; waiting (its --wait not met, or the actions it comes after); doing (its owner said something on the card, or set a
+        # wait, since it was given; or its wait was met); idle. The card: where it is stuck now (its first action not done nor moving)
+        $nw = @{}; $sw = ''
+        for ($j = 1; $j -le $ci.Count; $j++) { $i = $ci[$j - 1]; $e = $ev[$i]; $x = Task-Ax $e[5]; $ow = $(if ($x) { $x } elseif ($e[2]) { [string]$e[2] } else { [string]$e[3] }); $bt = $(if ($x) { '' } else { [string]$e[3] })
+            $t0 = $(if ($gtm.ContainsKey("$j")) { [long]$gtm["$j"] } else { [long]$e[0] }); $l = -1
+            for ($t = $i + 1; $t -lt $n; $t++) { $c = $ev[$t]; if ([string]$c[1] -cin 'reply', 'fyi', 'notice', 'wait' -and [long]$c[0] -ge $t0 -and -not ([string]$c[4]).StartsWith('巡邏：', [StringComparison]::Ordinal) -and (($c[2] -and [string]$c[2] -ceq $ow) -or ($c[3] -and ([string]$c[3] -ceq $ow -or [string]$c[3] -ceq $bt)))) { $l = $t } }
+            $px = ''; foreach ($y in @((Task-Af $e[5]).Split(',') | Where-Object { $_ })) { if (-not $dn.ContainsKey([string][long]$y)) { $px += $(if ($px) { ',' }) + '#' + $y } }
+            $wt = ''; $nx = ''
+            if ($dn.ContainsKey("$j")) { $sn = 'done'; $si = [long]$dt["$j"] }
+            elseif ($wk.ContainsKey("$j") -and -not $wm.ContainsKey("$j")) { $sn = 'waiting'; $si = [long]$ws["$j"]; $wt = [string]$wk["$j"]; $nx = $(if ((& $wkd $j) -ceq 'time') { [string][long](& $wky $j) } else { & $wdue $j }) }
+            elseif ($px) { $sn = 'waiting'; $si = $t0; $wt = "after:$px" }
+            elseif ($l -ge 0 -or $wm.ContainsKey("$j")) { $sn = 'doing'; $a = $(if ($l -ge 0) { [long]$ev[$l][0] } else { [long]0 }); $b = $(if ($wm.ContainsKey("$j")) { [long]$wm["$j"] } else { [long]0 }); $si = [Math]::Max($a, $b) }
+            else { $sn = 'idle'; $si = $t0 }
+            $nw[$j] = '{"state": ' + (Task-Q $sn) + ', "who": ' + (Task-Qn $ow) + ', "since": ' + $si + '000, "wait": ' + (Task-Qn $wt) + ', "next": ' + $(if ($nx) { "$([long]$nx)000" } else { 'null' }) + ', "last": ' + $(if ($l -ge 0) { '{"at": ' + $ev[$l][0] + '000, "who": ' + (Task-Q $(if ($ev[$l][2]) { $ev[$l][2] } else { $ev[$l][3] })) + ', "text": ' + (Task-Q $ev[$l][4]) + '}' } else { 'null' }) + '}'
+            if (-not $sw -and $st -cne 'done' -and ($sn -ceq 'idle' -or $sn -ceq 'waiting')) { $d = $now - $si
+                $sw = '行動 #' + $j + $(if ($sn -ceq 'idle') { ' 還沒動' } else { ' 等 ' + $(if ($wt.StartsWith('after:', [StringComparison]::Ordinal)) { $wt.Substring(6) + ' 做完' } else { $wt }) }) + '（' + $(if ($ow) { $ow } else { '你' }) + '，' + $(if ($d -lt 60) { '不到 1 分鐘' } elseif ($d -lt 3600) { "$([Math]::Floor($d / 60)) 分鐘" } elseif ($d -lt 86400) { "$([Math]::Floor($d / 3600)) 小時" } else { "$([Math]::Floor($d / 86400)) 天" }) + '）' } }
         $o = '{"id": ' + $id + ', "title": ' + (Task-Q $(if ($hide) { '（私人）' } else { $ti })) + ', "channel": ' + (Task-Qn $ch) + ', "state": ' + (Task-Q $st) + ', "agents": [' + ((@($sa.ToArray()) | ForEach-Object { Task-Q $_ }) -join ', ') + '], "tabs": [' + ((@($sb.ToArray()) | ForEach-Object { Task-Q $_ }) -join ', ') + '], "since": ' + $since + '000, "at": ' + $ev[$n - 1][0] + '000, "last": ' + $(if ($last -ge 0 -and -not $hide) { & $tev $last } else { 'null' }) + ', "private": ' + $(if ($pv) { 'true' } else { 'false' }) + ', "asks": [' + ((@($ak.ToArray()) | ForEach-Object { Task-Q $_ }) -join ', ') + '], "acts": ['
-        if (-not $hide) { $o += (@(for ($j = 1; $j -le $ci.Count; $j++) { $e = $ev[$ci[$j - 1]]; $ag = Task-Ax $e[5]; '{"k": ' + $j + ', "text": ' + (Task-Q $e[4]) + ', "agent": ' + (Task-Qn $(if ($ag) { $ag } else { $e[2] })) + ', "after": [' + (Task-Af $e[5]).Replace(',', ', ') + '], "done": ' + $(if ($dn.ContainsKey("$j")) { 'true' } else { 'false' }) + ', "proof": ' + (Task-Qn $dp["$j"]) + ', "at": ' + $e[0] + '000, "wait": ' + (& $wj $j) + '}' }) -join ', ') }
+        if (-not $hide) { $o += (@(for ($j = 1; $j -le $ci.Count; $j++) { $e = $ev[$ci[$j - 1]]; $ag = Task-Ax $e[5]; '{"k": ' + $j + ', "text": ' + (Task-Q $e[4]) + ', "agent": ' + (Task-Qn $(if ($ag) { $ag } else { $e[2] })) + ', "after": [' + (Task-Af $e[5]).Replace(',', ', ') + '], "done": ' + $(if ($dn.ContainsKey("$j")) { 'true' } else { 'false' }) + ', "proof": ' + (Task-Qn $dp["$j"]) + ', "at": ' + $e[0] + '000, "wait": ' + (& $wj $j) + ', "now": ' + $nw[$j] + '}' }) -join ', ') }
         $o += '], "meets": ['
         if (-not $hide) { $o += (@(for ($j = 1; $j -le $mi.Count; $j++) { $e = $ev[$mi[$j - 1]]; '{"m": ' + $j + ', "topic": ' + (Task-Q $e[4]) + ', "with": [' + ((@(([string]$e[5]).Split(',')) | ForEach-Object { Task-Q $_ }) -join ', ') + '], "open": ' + $(if ($me.ContainsKey("$j")) { 'false' } else { 'true' }) + ', "at": ' + $e[0] + '000, "replies": ' + $rp[$j] + ', "step": ' + $(if ($mst.ContainsKey("$j")) { $mst["$j"] } else { 'null' }) + ', "members": [' + ((@($xi = 0; foreach ($x in ([string]$e[5]).Split(',')) { $xi++; $t = $mr["$j,$xi"]; '{"agent": ' + (Task-Q $x) + ', "replied": ' + $(if ($null -ne $t) { 'true, "at": ' + $ev[$t][0] + '000, "text": ' + (Task-Q $ev[$t][4]) } else { 'false, "at": null, "text": null' }) + '}' })) -join ', ') + '], "options": [' + ((@(if ($mo.ContainsKey("$j")) { for ($x = 1; $x -le $mo["$j"].Count; $x++) { '{"n": ' + $x + ', "text": ' + (Task-Q $mo["$j"][$x - 1]) + ', "recommended": ' + $(if ($mrc["$j"] -ceq "$x") { 'true' } else { 'false' }) + '}' } })) -join ', ') + '], "conclusion": ' + $(if ($me.ContainsKey("$j")) { Task-Q $ev[$me["$j"]][4] } else { 'null' }) + '}' }) -join ', ') }
         $o += '], "asking": ' + $(if ($qa -ge 0) { '{"at": ' + $ev[$qa][0] + '000, "to": ' + (Task-Q $ev[$qa][5]) + '}' } else { 'null' })
         $shRd = @($lvO | Where-Object { $lvH[$_] -ceq 'read' }); $shAll = $shRd.Count -and -not @($shRd | Where-Object { $(if ($lvF[$_]) { Task-Eqk $lvF[$_] $lvFT[$_] $hr $htr } else { Task-Eqk $lvS[$_] $lvT[$_] $hr $htr }) -cne 'true' }).Count; $shOk = (Task-Eqk $hs $hts $hr $htr) -ceq 'true'
         $o += ', "shas": {"sent": ' + (Task-Qn (Task-Bare $hs)) + ', "sent_tree": ' + (Task-Qn $hts) + ', "sent_kind": ' + $(if ($hs) { Task-Q (Task-Kd $hs) } else { 'null' }) + ', "sent_how": ' + $(if ($hs) { Task-Q $(if ($hhs -ceq 'read') { 'read' } else { 'reported' }) } else { 'null' }) + ', "reviewed": ' + (Task-Qn (Task-Bare $hr)) + ', "reviewed_tree": ' + (Task-Qn $htr) + ', "reviewed_kind": ' + $(if ($hr) { Task-Q (Task-Kd $hr) } else { 'null' }) + ', "reviewed_how": ' + $(if ($hr) { Task-Q $(if ($hhr -ceq 'read') { 'read' } else { 'reported' }) } else { 'null' }) + ', "live": [' + (@(foreach ($lvm in $lvO) { '{"machine": ' + (Task-Qn $lvm) + ', "kind": ' + (Task-Q (Task-Kd $lvS[$lvm])) + ', "sha": ' + (Task-Q (Task-Bare $lvS[$lvm])) + ', "tree": ' + (Task-Qn $lvT[$lvm]) + ', "from": ' + (Task-Qn $lvF[$lvm]) + ', "how": ' + (Task-Q $(if ($lvH[$lvm] -ceq 'read') { 'read' } else { 'reported' })) + ', "same": ' + $(if ($lvF[$lvm]) { Task-Eqk $lvF[$lvm] $lvFT[$lvm] $hr $htr } else { Task-Eqk $lvS[$lvm] $lvT[$lvm] $hr $htr }) + '}' }) -join ', ') + '], "ok": ' + $(if ($shOk) { 'true' } else { 'false' }) + ', "same": ' + $(if ($shOk -and $shAll) { 'true' } else { 'false' }) + '}'
+        $o += ', "stuck": ' + $(if ($hide) { 'null' } else { Task-Qn $sw })
         if ($mode -ceq 'show') { $o += ', "goal": ' + (Task-Qn $go) + ', "goal_card": ' + $(if ($gc) { '{"owner": ' + (Task-Q $gv[0]) + ', "due": ' + $gd + '000, "when": ' + (Task-Q $gv[3]) + '}' } else { 'null' }) + ', "proof": ' + (Task-Qn $lp) + ', "verify": ' + (Task-Qn $ve) + ', "why": ' + (Task-Qn $wy) + ', "bounds": ' + (Task-Qn $bd) + ', "thread": [' + ((@(for ($i = 0; $i -lt $n; $i++) { if ($ev[$i][1] -cne 'prog') { & $tev $i } })) -join ', ') + ']' }   # (progress: on its wait only)
         $o + '}'
     }

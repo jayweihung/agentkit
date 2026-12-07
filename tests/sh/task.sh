@@ -12,9 +12,9 @@ FHC="$TK/fakehc"; printf '#!/bin/sh\ncase "$*" in *--help) echo "--ttl"; exit 0;
 tk() { ( cd "$W" && AGENTKIT_CONFIG="$TK/conf" "$KIT" task "$@" ); }
 tp() { ( cd "$W" && AGENTKIT_CONFIG="$TK/conf" "$PWSH" -NoProfile -File "$HERE/../windows/kit.ps1" task "$@" ); }
 TD="$TK/conf/notes/tasks"
-CARD='["id","title","channel","state","agents","tabs","since","at","last","private","asks","acts","meets","asking","shas"]'
+CARD='["id","title","channel","state","agents","tabs","since","at","last","private","asks","acts","meets","asking","shas","stuck"]'
 MEET='["m","topic","with","open","at","replies","step","members","options","conclusion"]'
-ACT='["k","text","agent","after","done","proof","at","wait"]'
+ACT='["k","text","agent","after","done","proof","at","wait","now"]'
 EV='["at","kind","agent","tab","text","extra"]'
 
 out=$(tk new "修 parser 的 bug" 2>&1); rc=$?
@@ -146,7 +146,7 @@ check "task meet: a bad or empty agent name, 7 agents, no --with, too long, no t
 tk meet 3 --with qa "私下開會" >/dev/null 2>&1
 check "status --json: a private one's meets: []; show: there" 'AGENTKIT_CONFIG="$TK/conf" "$KIT" status --json 2>/dev/null | mj /dev/stdin "t={x[\"id\"]: x for x in d[\"tasks\"]}; assert t[3][\"meets\"]==[] and [x[\"m\"] for x in t[1][\"meets\"]]==[1,2]" && tk show 3 --json 2>/dev/null | mj /dev/stdin "assert [x[\"topic\"] for x in d[\"meets\"]]==[\"私下開會\"]"'
 check "help: kit task meet" 'kit help 2>&1 | grep -q "^  kit task meet <編號> --with " && kit help 2>&1 | grep -q "^  kit task meet <編號> --close "'
-check "api: 1.57" '[ "$(kit api)" = 1.57 ]'
+check "api: 1.58" '[ "$(kit api)" = 1.58 ]'
 if [ -n "$PWSH" ]; then
     for c in "list" "list --all" "list --json" "list --all --find parser --json" "show 1" "show 1 --json" "show 2" "show 3 --json" "act 1 2 done --proof 測過#1 --json" "act 1 7 done --proof 測過#1 --json" "act 1 x --after 6 --json" "act 1 x --after 9" "meet 1 --close x --json" "meet 1 --with Bad x" "meet 1 --with a,b,c,d,e,f,g x --json" "meet 1 --with a,,b x" "meet 1 x"; do
         # shellcheck disable=SC2086
@@ -734,4 +734,16 @@ if [ -n "$PWSH" ]; then
     sed "s/^	auto	.*/	auto	1000/" "$PD2/dfb" > "$PD2/dfb.x" && mv "$PD2/dfb.x" "$PD2/dfb"; echo '{}' | tp stopcheck --hook >/dev/null 2>&1
     check "kit.ps1 pending --default: the same JSON; stopcheck --hook answers it from auto" '[ -n "$a" ] && [ "$a" = "$b" ] && [ ! -f "$PD2/dfb" ] && tail -n 1 "$TK/conf/decisions.log" | awk -F"\t" "\$2 == \"dfb\" && \$10 == \"auto\" { f = 1 } END { exit !f }"'
 fi
+# ---------- each action now (state, who, since, wait, next, last) and the card's stuck (kit 0.32.12, kit api 1.58; #93) ----------
+z=$(tk new "現在" --json 2>/dev/null | mj /dev/stdin "print(d[\"id\"])")
+tk act "$z" "一" --agent qa >/dev/null 2>&1; tk act "$z" "二" --agent dev --after 1 >/dev/null 2>&1; tk act "$z" "三" --agent ops --wait ci:abc1234 --eta 40 >/dev/null 2>&1
+tk act "$z" "四" --agent far9/t9 >/dev/null 2>&1; ( cd "$W" && KIT_TAB=far9/t9 AGENTKIT_CONFIG="$TK/conf" "$KIT" task say "$z" "四在做" ) >/dev/null 2>&1
+n0=$(tk show "$z" --json 2>/dev/null); tk act "$z" 1 done --proof "#1 測" >/dev/null 2>&1; n1=$(tk show "$z" --json 2>/dev/null)
+check "task show --json: acts[].now (idle, waiting on an action before it or its --wait with next, doing once its owner said something), stuck: its first action not moving; done: stuck moves on" 'printf "%s" "$n0" | mj /dev/stdin "
+s=[a[\"now\"][\"state\"] for a in d[\"acts\"]]; assert s==[\"idle\",\"waiting\",\"waiting\",\"doing\"], s
+a=d[\"acts\"]; assert a[1][\"now\"][\"wait\"]==\"after:#1\" and a[2][\"now\"][\"wait\"]==\"ci:abc1234\" and a[2][\"now\"][\"next\"]==a[2][\"wait\"][\"eta\"], a[2]
+assert a[3][\"now\"][\"who\"]==\"far9/t9\" and a[3][\"now\"][\"last\"][\"text\"]==\"四在做\" and a[0][\"now\"][\"last\"] is None
+assert d[\"stuck\"].startswith(\"行動 #1 還沒動（qa，\"), d[\"stuck\"]" && printf "%s" "$n1" | mj /dev/stdin "
+assert d[\"acts\"][0][\"now\"][\"state\"]==\"done\" and d[\"acts\"][1][\"now\"][\"state\"]==\"idle\" and d[\"stuck\"].startswith(\"行動 #2 還沒動（dev，\"), d[\"stuck\"]"'
+if [ -n "$PWSH" ]; then a=$(tk show "$z" --json 2>/dev/null); b=$(tp show "$z" --json 2>/dev/null); check "kit.ps1 acts[].now, stuck: the same" '[ -n "$a" ] && [ "$a" = "$b" ]'; fi
 finish
