@@ -516,6 +516,7 @@ agent 停下來等你點頭（例如要你同意才能裝、才能上線）時�
     kit event ci <commit sha> ok|fail --note "<幾個測試過了、哪一步紅了>"     CI 跑完（CI 腳本最後一步送）
     kit event ci <commit sha> ok|fail --pr <號碼>                         PR 的 CI 跑完：等 pr:<號碼> 的也叫醒，等待不結束（0.32.6 起）
     kit event pr <號碼> merged|closed|ok|fail                              PR 合併、關掉、它的檢查跑完
+    kit event pr <號碼> deployed --note "<上線批次>"                        上線了：等 pr:<號碼> 的叫醒；等 deploy:<號碼> 的只有這個會叫醒（0.32.14 起）
     kit event pr <號碼> blocked|stale --note "<被什麼擋著>"                 PR 卡住（全綠卻被標籤／WIP／draft 擋著、太久沒動）：叫醒在等的，等待不結束（0.32.5 起）
     kit event review <commit sha> ok|fail --note "<審查的結論>"            審查做完
     kit event ask <kit pending 的名字> answered                             kit pending answer 自己會送，不用另外送
