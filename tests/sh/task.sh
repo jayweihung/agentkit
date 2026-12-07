@@ -171,7 +171,7 @@ if [ -n "$PWSH" ]; then
     check "kit.ps1 task new: the next number, the channel from the repo" 'printf "%s" "$out" | mj /dev/stdin "assert d[\"id\"]==4 and d[\"channel\"]==\"my-repo\" and d[\"title\"]==\"PS 開的\""'
     HC_TERMINAL_ID=t7 tp take 4 >/dev/null 2>&1
     out=$(PATH="$FHC:$PATH" tp say 4 "PS 說的" --json 2>/dev/null)
-    check "kit.ps1 task take, say: sent to the tab with hc, the same file kit reads" 'printf "%s" "$out" | mj /dev/stdin "assert d=={\"id\":4,\"kind\":\"reply\",\"sent\":True,\"to\":[\"t7\"]}, d" && grep -qF " t7 [#my-repo #4] PS 說的" "$FHC/log" && tk show 4 --json 2>/dev/null | mj /dev/stdin "assert d[\"last\"][\"text\"]==\"PS 說的\" and d[\"tabs\"]==[\"t7\"] and d[\"state\"]==\"doing\""'
+    check "kit.ps1 task take, say: sent to the tab with hc, the same file kit reads" 'printf "%s" "$out" | mj /dev/stdin "assert d=={\"id\":4,\"kind\":\"reply\",\"sent\":True,\"to\":[\"t7\"],\"asked\":\"dev\"}, d" && grep -qF " t7 [#my-repo #4] PS 說的" "$FHC/log" && tk show 4 --json 2>/dev/null | mj /dev/stdin "assert d[\"last\"][\"text\"]==\"PS 說的\" and d[\"tabs\"]==[\"t7\"] and d[\"state\"]==\"doing\""'
     o1=$(tp say 4 x --json 2>/dev/null); o2=$(tp set 4 state bogus 2>&1); r2=$?; o3=$(tp show 99 --json 2>/dev/null); r3=$?
     check "kit.ps1 task: no hc: sent false; a wrong state, one not there: refused" 'printf "%s" "$o1" | mj /dev/stdin "assert d[\"sent\"] is False" && [ $r2 -ne 0 ] && echo "$o2" | grep -q 狀態只能是 && [ $r3 -ne 0 ] && printf "%s" "$o3" | mj /dev/stdin "assert d[\"error\"][\"code\"]==\"not_found\""'
     o1=$(tp act 4 "PS 一" --json 2>/dev/null); o2=$(HC_TERMINAL_ID=t8 tp act 4 "PS 二" --after 1 2>&1)
