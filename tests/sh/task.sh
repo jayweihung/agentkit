@@ -146,7 +146,7 @@ check "task meet: a bad or empty agent name, 7 agents, no --with, too long, no t
 tk meet 3 --with qa "私下開會" >/dev/null 2>&1
 check "status --json: a private one's meets: []; show: there" 'AGENTKIT_CONFIG="$TK/conf" "$KIT" status --json 2>/dev/null | mj /dev/stdin "t={x[\"id\"]: x for x in d[\"tasks\"]}; assert t[3][\"meets\"]==[] and [x[\"m\"] for x in t[1][\"meets\"]]==[1,2]" && tk show 3 --json 2>/dev/null | mj /dev/stdin "assert [x[\"topic\"] for x in d[\"meets\"]]==[\"私下開會\"]"'
 check "help: kit task meet" 'kit help 2>&1 | grep -q "^  kit task meet <編號> --with " && kit help 2>&1 | grep -q "^  kit task meet <編號> --close "'
-check "api: 1.51" '[ "$(kit api)" = 1.51 ]'
+check "api: 1.52" '[ "$(kit api)" = 1.52 ]'
 if [ -n "$PWSH" ]; then
     for c in "list" "list --all" "list --json" "list --all --find parser --json" "show 1" "show 1 --json" "show 2" "show 3 --json" "act 1 2 done --json" "act 1 7 done --json" "act 1 x --after 6 --json" "act 1 x --after 9" "meet 1 --close x --json" "meet 1 --with Bad x" "meet 1 --with a,b,c,d,e,f,g x --json" "meet 1 --with a,,b x" "meet 1 x"; do
         # shellcheck disable=SC2086
@@ -549,6 +549,7 @@ tk act "$e" "做第二張" --agent dev51 >/dev/null 2>&1; c6=$(sc t51 'hc send t
 check "task sendcheck --hook: hc send, the tab on one card: [#channel #N] put in front (updatedInput, the rest of the input kept); none: refused, take or open one; several: refused, listed; [#channel], #N, not hc send: nothing" 'printf "%s" "$c1" | mj /dev/stdin "o=d[\"hookSpecificOutput\"]; assert o[\"updatedInput\"]=={\"command\": \"cd x && hc send --key k t2 \\\"[#$dc #$d] 請修 x\\\"\", \"description\": \"送\", \"timeout\": 5000}, o" &&
     printf "%s" "$c2" | mj /dev/stdin "o=d[\"hookSpecificOutput\"]; assert o[\"permissionDecision\"]==\"deny\" and \"kit task take N\" in o[\"permissionDecisionReason\"]" && [ -z "$c3" ] && [ -z "$c5" ] &&
     printf "%s" "$c6" | mj /dev/stdin "r=d[\"hookSpecificOutput\"][\"permissionDecisionReason\"]; assert \"#$d 送卡\" in r and \"#$e 第二張\" in r, r" && [ -z "$c7" ]'
+check "task sendcheck --hook: each tab's hc send logged for kit office metrics (own, auto: kit put it in front, deny; not hc send: nothing)" '[ "$(cut -f2,3 "$TK/conf/office-sends.tsv")" = "$(printf "t51\tauto\nt50\tdeny\nt51\town\nt51\tdeny\nt51\town")" ]'
 tk act "$e" 1 done >/dev/null 2>&1; c8=$(sc t51 'hc send t2 "請修 x"' "$KIT codex-guard")
 check "codex-guard: hc send, one card: refused, told what to put in front (Codex cannot change the command)" 'printf "%s" "$c8" | mj /dev/stdin "r=d[\"hookSpecificOutput\"][\"permissionDecisionReason\"]; assert \"[#$dc #$d]\" in r, r"'
 if [ -n "$PWSH" ]; then
@@ -556,7 +557,7 @@ if [ -n "$PWSH" ]; then
     g=$(sc t51 'hc send t2 "請修 x"' "$PWSH -NoProfile -File $HERE/../windows/kit.ps1 codex-guard")
     mkdir -p "$TK/conf/tabs/t52"; printf 'agent\tdev52\n' > "$TK/conf/tabs/t52/tab.tsv"; pk() { echo '{}' | ( cd "$W" && HC_TERMINAL_ID=t52 AGENTKIT_CONFIG="$TK/conf" "$PWSH" -NoProfile -File "$HERE/../windows/kit.ps1" task stopcheck --hook ); }
     p1=$(pk); sleep 1; git -C "$W" -c user.name=t -c user.email=t@e commit -q --allow-empty -m "這格的"; p2=$(pk); p3=$(pk)
-    check "kit.ps1 task mine, sendcheck, codex-guard, stopcheck --hook (commits, no card): the same" '[ "$a" = "$m1" ] && [ "$b" = "$c1" ] && [ "$f" = "$c2" ] && [ "$g" = "$c8" ] && [ -z "$p1" ] && [ "$p2" = "$s2" ] && [ -z "$p3" ]'
+    check "kit.ps1 task mine, sendcheck, codex-guard, stopcheck --hook (commits, no card): the same; each send logged the same" '[ "$a" = "$m1" ] && [ "$b" = "$c1" ] && [ "$f" = "$c2" ] && [ "$g" = "$c8" ] && [ -z "$p1" ] && [ "$p2" = "$s2" ] && [ -z "$p3" ] && [ "$(tail -n 3 "$TK/conf/office-sends.tsv" | cut -f2,3)" = "$(printf "t51\tauto\nt50\tdeny\nt51\tdeny")" ]'
 fi
 # ---------- split work: kit task take (or new) in a channel with other members asks them who does what (a meeting 分工), the channel told; the taker's stopcheck until it closes, the others' until they answer; no one in ten minutes: closed; office report: yesterday's answered / all (kit 0.32.1, api 1.51) ----------
 for x in 60 61 62; do mkdir -p "$TK/conf/tabs/t$x"; printf 'agent\tdev%s\n' "$x" > "$TK/conf/tabs/t$x/tab.tsv"; done

@@ -58,7 +58,7 @@ KitJ office patrol --idle x --json; $r1 = $rc; $j1 = J
 Kit office patrol extra; $r2 = $rc
 Check 'office patrol: --idle not digits, a word: refused' { $r1 -ne 0 -and $j1.error.code -ceq 'usage' -and $r2 -ne 0 }
 Kit api
-Check 'api: 1.51' { $out -ceq '1.51' }
+Check 'api: 1.52' { $out -ceq '1.52' }
 $env:PATH = $withHc; Kit office say '登入頁改好了。'; $env:PATH = $noHc
 Check 'office say: a sentence already ending in 。: no second 。' { (@(Log) -join "`n").Contains('] 新的一句話：登入頁改好了。照辦公室流程：') }
 # patrol: a meeting waiting for replies (kit 0.27.0, kit api 1.32)
@@ -138,5 +138,14 @@ Check 'channel say from you: delivered kept; the lead has no tab: to the supervi
 $env:HC_TERMINAL_ID = 't3'; KitJ task stopcheck --json; $s1 = J; $env:HC_TERMINAL_ID = 't7'; Kit task stopcheck; $o2 = $out
 Kit channel reply qt 1 '有'; Kit task stopcheck; $o3 = $out; Remove-Item env:HC_TERMINAL_ID
 Check 'task stopcheck: your channel questions sent to this tab, not answered yet; answered: off' { (@($s1.left | ForEach-Object { "$($_.kind):$($_.channel):$($_.msg):$($null -eq $_.id)" }) -join ',') -ceq 'chan:qt2:1:True,chan:qt2:2:True' -and $o2 -ceq "頻道 #qt 站長問的還沒回（訊息 #1）：有人嗎（回：kit channel reply qt 1 '…'）" -and -not $o3 }
+# ---------- office metrics: yesterday's numbers measured once into office-metrics.tsv (kit 0.32.3, kit api 1.52; tests/sh/office.sh has the rest, both kits) ----------
+$MX = Join-Path $OF 'mx'; $env:AGENTKIT_CONFIG = Join-Path $MX 'conf'
+$Y = [DateTimeOffset]::new([DateTime]::Today).ToUnixTimeSeconds() - 43200; $YD = [DateTime]::Today.AddDays(-1).ToString('yyyy-MM-dd')
+W "$MX/conf/tabs/t2/tab.tsv" "agent`tdev`n"; W "$MX/conf/office.conf" "machine=mac`n"
+W "$MX/conf/notes/tasks/1.tsv" "$Y`tnew`tdev`tt2`t做 A`tapp`n$($Y + 60)`treply`tdev`tt2`t我先做畫面`t`n$($Y + 90)`tact`tdev`tt2`t等 CI 綠`t|dev`n"
+W "$MX/conf/office-sends.tsv" "$Y`tt2`town`n$Y`tt2`tdeny`n"
+KitJ office metrics --json; $j = J; $m = @{}; foreach ($x in @($j.metrics)) { $m[$x.name] = $x }
+Kit office metrics --days 0; $r1 = $rc; Kit office metrics; $n = @((ReadT "$MX/conf/office-metrics.tsv").TrimEnd("`n").Split("`n")).Count
+Check 'office metrics: yesterday measured once (8 rows), send own/all, split talked after, an action that says 等 without --wait: missed by its agent; --days 0: usage' { $j.date -ceq $YD -and (@($j.metrics | ForEach-Object { $_.name }) -join ',') -ceq 'commit,send,split,flow,wait,ci' -and $m['send'].pct -eq 50 -and $m['split'].pct -eq 100 -and $m['wait'].pct -eq 0 -and $m['wait'].miss[0].who -ceq 'dev' -and $r1 -ne 0 -and $n -eq 8 }
 Pop-Location
 } finally { Done }

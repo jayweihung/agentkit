@@ -21,7 +21,7 @@ foreach ($v in @((Join-Path $KitLib 'VERSION'), (Join-Path (Split-Path -Parent $
 }
 # what programs read (kit api): MAJOR.MINOR; MAJOR +1 when something changes incompatibly, MINOR +1 when fields or
 # commands are added. unix/kit has the same.
-$script:KitApi = '1.51'
+$script:KitApi = '1.52'
 function Env-Or($name, $default) { $v = [Environment]::GetEnvironmentVariable($name); if ($v) { $v } else { $default } }
 $script:KitConf = Env-Or 'AGENTKIT_CONFIG' (Join-Path $UserHome '.config/agentkit')
 $script:KitSrc = Env-Or 'AGENTKIT_SOURCES' (Join-Path $UserHome 'agentkit')
@@ -6384,12 +6384,187 @@ function Cmd-Channel($rest) { # kit channel list|set|join|leave|say|reply|show .
     Say ("頻道 #${nm}：repo " + $(if ($rps.Count) { $rps -join '、' } else { '（沒有）' }) + '；成員 ' + $(if ($cur.Count) { @($cur) -join '、' } else { '（沒有）' }))
 }
 $script:OfficeReportMax = 16000   # bytes: kit office report
-function Cmd-Office($rest) { # kit office say "一句話" [--channel C] [--tab TAB] [--json] | kit office report ["text" | --file F] [--json] | kit office patrol [--nudge] [--idle MIN] [--json] (as unix/kit's cmd_office)
-    $use = '用法：kit office say "一句話" [--channel 頻道] [--tab 格子] [--json] | kit office report ["早報" | --file 檔案] [--json] | kit office patrol [--nudge] [--idle 分鐘] [--json]'
+# ---------- kit office metrics: does the office keep its rules (a card for each thing), day by day (as unix/kit's; README: kit office metrics) ----------
+$script:Metrics = @('commit', 'send', 'split', 'flow', 'wait', 'ci')
+function Metric-Label([string]$m) { switch -CaseSensitive ($m) { 'commit' { 'commit 有寫 Task' } 'send' { 'hc send 自己標卡' } 'split' { '接卡後有講分工' } 'flow' { '開著的卡沒卡住' } 'wait' { '說在等的行動有 --wait' } 'ci' { 'CI 紅後卡上有討論' } } }
+function Metric-Target([string]$m) { # kit.yaml's targets: METRIC: N (the first source that has one; 1 to 100), else 90 (as unix/kit's metric_target)
+    $v = ''; foreach ($d in @(Src-Dirs)) { $v = [string](YGet (Join-Path $d 'kit.yaml') "targets.$m"); if ($v) { break } }
+    if ($v -cmatch '^([1-9][0-9]?|100)\z') { [long]$v } else { [long]90 }
+}
+function Metric-Day { , @((Get-Date).AddDays(-1).ToString('yyyy-MM-dd'), [long][DateTimeOffset]::new((Get-Date).Date).ToUnixTimeSeconds()) }   # @(yesterday, today's midnight in Unix seconds) (this machine's day)
+function Send-Log([string]$tb, [string]$r) { # this tab's hc message in $KitConf/office-sends.tsv (kit office metrics), the newest 4000 kept (as unix/kit's send_log)
+    if (-not $tb) { return }; $f = Join-Path $KitConf 'office-sends.tsv'
+    try { [IO.File]::AppendAllText($f, "$([DateTimeOffset]::UtcNow.ToUnixTimeSeconds())`t$tb`t$r`n", $Utf8)
+        $l = [IO.File]::ReadAllLines($f, $Utf8); if ($l.Count -gt 5000) { [IO.File]::WriteAllText($f, ($l[($l.Count - 4000)..($l.Count - 1)] -join "`n") + "`n", $Utf8) } } catch { }
+}
+function Metric-Raw { # this machine's part of yesterday: "commit TAB sha TAB 1|0 TAB tab" each commit in the channel repos here, "send TAB tab TAB own TAB auto TAB deny" each tab (as unix/kit's metric_raw)
+    $md = Metric-Day; $t = (Get-Date).ToString('yyyy-MM-dd'); $s = New-Dict 'int'
+    foreach ($x in @(Commit-Repos)) {
+        $o = (@(Git-Q -C $x[1] log --all --no-merges "--since=$($md[0]) 00:00" "--until=$t 00:00" '--format=%x01%H%n%B') -join "`n")
+        foreach ($c in $o.Split([char]1)) { if (-not $c.Trim()) { continue }; $Cl = $c.Split("`n"); if ($s.ContainsKey($Cl[0])) { continue }; $s[$Cl[0]] = 1; $k = 0; $g = ''
+            for ($i = 1; $i -lt $Cl.Count; $i++) { if ($Cl[$i] -cmatch '^Task:[ \t]*#?[0-9]+[ \t\r]*\z') { $k = 1 } elseif ($Cl[$i] -cmatch '^Herdr:[ \t]*([^ \t].*)\z') { $g = $Matches[1].TrimEnd(' ', "`t", "`r") } }
+            "commit`t$($Cl[0])`t$k`t$g" }
+    }
+    $f = Join-Path $KitConf 'office-sends.tsv'; $o = New-List; $n = New-Dict 'long'
+    if (Test-Path -LiteralPath $f -PathType Leaf) { foreach ($l in [IO.File]::ReadAllLines($f, $Utf8)) { $e = $l.Split("`t"); if ($e.Count -lt 3 -or $e[0] -cnotmatch '^[0-9]{1,12}\z' -or -not $e[1]) { continue }
+        if ([long]$e[0] -lt $md[1] - 86400 -or [long]$e[0] -ge $md[1]) { continue }
+        if (-not $o.Contains($e[1])) { $o.Add($e[1]); foreach ($r in 'own', 'auto', 'deny') { $n["$($e[1])`t$r"] = 0 } }
+        if ($e[2] -cin 'own', 'auto', 'deny') { $k = "$($e[1])`t$($e[2])"; $n[$k] = $n[$k] + 1 } } }
+    foreach ($x in $o) { "send`t$x`t$($n["$x`town"])`t$($n["$x`tauto"])`t$($n["$x`tdeny"])" }
+}
+function Metric-Items([string]$m, [string]$p, $lines) { # Metric-Raw's lines (another machine's: checked, not trusted) as Metric-Rows' items (as unix/kit's metric_items)
+    foreach ($l in $lines) { $e = ([string]$l).Split("`t")
+        if ($e[0] -ceq 'commit' -and $e.Count -eq 4 -and $e[1] -cmatch '^([0-9a-f]{40}|[0-9a-f]{64})\z' -and $e[2] -cmatch '^[01]\z' -and $e[3].Length -le 80 -and $e[3] -cmatch '^[A-Za-z0-9._/-]*\z') { "commit@$m`t$($e[2])`t1`t$($e[3])"; "commit`t$($e[2])`t1`t$($e[3])`t$($e[1])" }
+        elseif ($e[0] -ceq 'send' -and $e.Count -eq 5 -and $e[1].Length -le 64 -and $e[1] -cmatch '^[A-Za-z0-9._-]+\z' -and $e[2] -cmatch '^[0-9]{0,6}\z' -and $e[3] -cmatch '^[0-9]{0,6}\z' -and $e[4] -cmatch '^[0-9]{0,6}\z') {
+            $y = [long]('0' + $e[2]); $a = $y + [long]('0' + $e[3]) + [long]('0' + $e[4]); "send@$m`t$y`t$a`t$p$($e[1])"; "send`t$y`t$a`t$p$($e[1])" }
+    }
+}
+function Metric-Lead([string]$s) { if ($s -match '^[0-9]+') { [long]$Matches[0] } else { [long]0 } }   # awk's s + 0
+function Metric-Cards { # the cards' part: "metric TAB yes TAB 1 TAB who" (as unix/kit's metric_cards)
+    $md = Metric-Day; $a = $md[1] - 86400; $b = $md[1]
+    $st = ',' + ((@(Task-Cards 'patrol' @(Task-Ids) $false 0 '' '' 7200 @('', '', '') @('', '', (',' + (Event-Kinds)))) | ForEach-Object { , ([string]$_).Split([char]31) } | Where-Object { $_[0] -and $_[1] -cnotin 'timeup', 'unwired', 'splitx' } | ForEach-Object { "$($_[0])," }) -join '')
+    foreach ($id in @(Task-Ids)) {
+        $Ln = @(foreach ($l in [IO.File]::ReadAllLines((Join-Path $TaskDir "$id.tsv"), $Utf8)) { $e = $l.Split("`t"); if ($e.Count -ge 5 -and $e[0] -cmatch '^[0-9]+\z') { if ($e.Count -lt 6) { $e += '' }; , $e } })
+        if ($Ln.Count -eq 0) { continue }
+        $lt = -1; for ($j = 0; $j -lt $Ln.Count; $j++) { $e = $Ln[$j]; $k = $e[1]   # the last line someone talked on the card
+            if (($k -cin 'reply', 'fyi', 'act' -or ($k -ceq 'meet' -and $e[4] -cne '分工') -or ($k -ceq 'meetend' -and $e[4] -cne '沒人回，照原計畫')) -and ($e[2] + $e[3]) -and -not $e[4].StartsWith('巡邏：', [StringComparison]::Ordinal)) { $lt = $j } }
+        $dn = $false; $Ac = New-List 'int'; $Ad = New-Dict 'int'; $Wt = New-Dict 'int'; $Sp = New-Dict 'int'
+        for ($i = 0; $i -lt $Ln.Count; $i++) { $e = $Ln[$i]; $k = $e[1]
+            if ($k -ceq 'done') { $dn = $true } elseif ($k -ceq 'set' -and $e[5] -ceq 'state') { $dn = $e[4] -ceq 'done' }
+            elseif ($k -ceq 'act') { $Ac.Add($i) } elseif ($k -ceq 'actdone') { $Ad["$(Metric-Lead $e[5])"] = 1 }
+            elseif ($k -ceq 'wait' -and $e[5].Contains('|')) { $Wt["$(Metric-Lead $e[5].Substring(0, $e[5].IndexOf('|')))"] = 1 }
+            if ([long]$e[0] -lt $a -or [long]$e[0] -ge $b) { continue }
+            $y = if ($lt -gt $i) { 1 } else { 0 }
+            if (($k -ceq 'take' -and ($e[2] + $e[3])) -or ($k -ceq 'new' -and $e[3])) { $w = if ($e[3]) { $e[3] } else { $e[2] }; if (-not $Sp.ContainsKey($w)) { $Sp[$w] = 1; "split`t$y`t1`t$w" } }
+            elseif (($k -ceq 'notice' -and $e[4].StartsWith('事件：ci ', [StringComparison]::Ordinal) -and $e[4].Contains(' 紅')) -or ($k -ceq 'set' -and $e[5] -ceq 'event' -and $e[4].StartsWith('ci:', [StringComparison]::Ordinal))) { "ci`t$y`t1`t#$id" }
+        }
+        if ($dn) { continue }
+        "flow`t$(if ($st.Contains(",$id,")) { 0 } else { 1 })`t1`t#$id"
+        for ($j = 1; $j -le $Ac.Count; $j++) { $e = $Ln[$Ac[$j - 1]]; if ($Ad.ContainsKey("$j")) { continue }
+            $hw = $Wt.ContainsKey("$j")
+            if ($hw -or $e[4].Contains('等') -or $e[4].ToLowerInvariant().Contains('wait')) { $p = $e[5].IndexOf('|'); $w = if ($p -ge 0) { $e[5].Substring($p + 1) } else { '' }; if (-not $w) { $w = if ($e[3]) { $e[3] } else { $e[2] } }
+                "wait`t$(if ($hw) { 1 } else { 0 })`t1`t$w" } }
+    }
+}
+function Metric-Rows([string]$y, $items) { # items "metric TAB yes TAB all TAB who [TAB sha: counted once]" ("metric TAB -": not reached) as the lines of the day (as unix/kit's metric_rows)
+    $o = New-List; $Rr = New-Dict 'string'; $s = New-Dict 'int'; $Ny = New-Dict 'long'; $Dn = New-Dict 'long'; $Lw = New-Dict 'object'; $Mc = New-Dict 'long'
+    foreach ($x in $items) { $e = ([string]$x).Split("`t"); $m = $e[0]
+        if (-not $Rr.ContainsKey($m)) { $o.Add($m); $Rr[$m] = ''; $Ny[$m] = 0; $Dn[$m] = 0; $Lw[$m] = New-List }
+        if ($e[1] -ceq '-') { $Rr[$m] = '-'; continue }
+        if ($e.Count -ge 5 -and $e[4]) { $k = "$m`t$($e[4])"; if ($s.ContainsKey($k)) { continue }; $s[$k] = 1 }
+        $n1 = [long]$e[1]; $n2 = [long]$e[2]; $Ny[$m] += $n1; $Dn[$m] += $n2
+        if ($n2 -gt $n1 -and $e[3]) { $k = "$m`t$($e[3])"; if (-not $Mc.ContainsKey($k)) { $Lw[$m].Add($e[3]); $Mc[$k] = 0 }; $Mc[$k] += $n2 - $n1 }
+    }
+    foreach ($m in $o) {
+        if ($Rr[$m] -ceq '-') { "$y`t$m`t-`t-`t-`t沒量到"; continue }
+        $Wl = New-List; foreach ($x in $Lw[$m]) { $Wl.Add($x) }; $w = New-List
+        for ($k = 1; $k -le 5 -and $k -le $Lw[$m].Count; $k++) { $x = -1; for ($j = 0; $j -lt $Wl.Count; $j++) { if ($Wl[$j] -and ($x -lt 0 -or $Mc["$m`t$($Wl[$j])"] -gt $Mc["$m`t$($Wl[$x])"])) { $x = $j } }
+            $w.Add("$($Wl[$x])×$($Mc["$m`t$($Wl[$x])"])"); $Wl[$x] = '' }
+        "$y`t$m`t$($Ny[$m])`t$($Dn[$m])`t$(if ($Dn[$m]) { [long][Math]::Floor($Ny[$m] * 100 / $Dn[$m]) } else { '-' })`t$($w.ToArray() -join ',')"
+    }
+}
+function Metrics-Take { # (the cards' machine, once a day) yesterday's numbers into $KitConf/office-metrics.tsv, then Metric-Mend (as unix/kit's metrics_take)
+    $f = Join-Path $KitConf 'office-metrics.tsv'
+    if ((Office-Get 'tasks') -or @(Task-Ids).Count -eq 0) { return }   # (no cards: no office)
+    $md = Metric-Day
+    if ((Test-Path -LiteralPath $f -PathType Leaf) -and @([IO.File]::ReadAllLines($f, $Utf8) | Where-Object { $_.Split("`t")[0] -ceq $md[0] }).Count) { return }
+    $lk = "$f.lock"
+    if ((Test-Path -LiteralPath $lk -PathType Container) -and ([DateTime]::UtcNow - [IO.Directory]::GetLastWriteTimeUtc($lk)).TotalMinutes -gt 10) { try { [IO.Directory]::Delete($lk) } catch { } }   # (left by a kit that died)
+    if (Test-Path -LiteralPath $lk) { return }                       # another kit measures it now
+    try { [void][IO.Directory]::CreateDirectory($lk) } catch { return }   # shortcut: two kits in the same moment may both measure (one more line each); mkdir's own refusal if that ever matters
+    try { $rows = Metric-Take1 } finally { try { [IO.Directory]::Delete($lk) } catch { } }
+    try { [IO.File]::AppendAllText($f, ($rows -join "`n") + "`n", $Utf8) } catch { Warn "寫不進 $f" }
+    Metric-Mend
+}
+function Metric-Take1 { # Metrics-Take's lines of yesterday
+    $md = Metric-Day; $me = This-Machine; $it = New-List
+    foreach ($m in $script:Metrics) { $it.Add("$m`t0`t0`t") }
+    $it.Add("commit@$me`t0`t0`t"); $it.Add("send@$me`t0`t0`t"); foreach ($x in @(Metric-Items $me '' @(Metric-Raw))) { $it.Add($x) }
+    $ms = New-List; foreach ($c in @(Chan-Conf)) { foreach ($g in $c[2].Split(',')) { if ($g -cmatch '^([A-Za-z0-9._-]+)/' -and -not $ms.Contains($Matches[1])) { $ms.Add($Matches[1]) } } }
+    $ma = $ms.ToArray(); [Array]::Sort($ma, [StringComparer]::Ordinal)
+    $hc = @(Get-Command hc -CommandType Application -ErrorAction SilentlyContinue)
+    foreach ($m in $ma) {
+        if ($m -ceq $me) { continue }
+        $o = $null
+        if ($hc.Count) {
+            $psi = New-Object Diagnostics.ProcessStartInfo; $psi.FileName = $hc[0].Source; $psi.Arguments = (@('exec', '--on', $m, '--timeout', '30', '--', 'kit', 'office', 'metrics', '--raw') | ForEach-Object { Ctx-Arg $_ }) -join ' '
+            $psi.UseShellExecute = $false; $psi.CreateNoWindow = $true; $psi.RedirectStandardInput = $true; $psi.RedirectStandardOutput = $true; $psi.RedirectStandardError = $true; $psi.StandardOutputEncoding = $Utf8
+            try { $p = [Diagnostics.Process]::Start($psi); $p.StandardInput.Close(); $er = $p.StandardError.ReadToEndAsync(); $x = $p.StandardOutput.ReadToEnd(); $p.WaitForExit(); [void]$er.Result; if ($p.ExitCode -eq 0) { $o = $x } } catch { }
+        }
+        if ($null -ne $o) { $it.Add("commit@$m`t0`t0`t"); $it.Add("send@$m`t0`t0`t"); foreach ($x in @(Metric-Items $m "$m/" @($o.Replace("`r", '').Split("`n")))) { $it.Add($x) } }
+        else { $it.Add("commit@$m`t-"); $it.Add("send@$m`t-") }
+    }
+    foreach ($x in @(Metric-Cards)) { $it.Add($x) }
+    , @(Metric-Rows $md[0] $it.ToArray())
+}
+function Metric-Mend { # under target the last 2 days measured: an action on office.conf's improve_task= card (for improve_agent=), when none
+    # for that metric is open there; at target the last 3 days measured (not the one before): a notice 達標 on it (as unix/kit's metric_mend)
+    $f = Join-Path $KitConf 'office-metrics.tsv'
+    $n = Office-Get 'improve_task'; if ($n -cnotmatch '^[0-9]{1,9}\z') { return }; $n = [string][long]$n
+    $tf = Join-Path $TaskDir "$n.tsv"; if (-not (Test-Path -LiteralPath $tf -PathType Leaf) -or (Get-Item -LiteralPath $tf).Length -eq 0) { Warn "office.conf 的 improve_task=${n}：沒有這張卡，改善的行動沒加"; return }
+    $ag = Office-Get 'improve_agent'; $i = 0
+    $rs = @(if (Test-Path -LiteralPath $f -PathType Leaf) { foreach ($l in [IO.File]::ReadAllLines($f, $Utf8)) { $e = $l.Split("`t"); if ($e.Count -lt 6) { $e += @('') * (6 - $e.Count) }; $i++; [pscustomobject]@{ d = $e[0]; i = $i; e = $e } } })
+    $rows = @($rs | Sort-Object { $_.d }, { $_.i } | ForEach-Object { , $_.e })   # by day (kept in order within one)
+    foreach ($m in $script:Metrics) {
+        $t = Metric-Target $m; $l = Metric-Label $m; $Pc = New-List 'long'; $Wh = New-List
+        foreach ($e in $rows) { if ($e[1] -ceq $m -and $e[3] -cmatch '^[0-9]+\z' -and [long]$e[3] -gt 0) { $Pc.Add((Metric-Lead $e[4])); $Wh.Add($e[5]) } }
+        $k = $Pc.Count
+        if ($k -ge 2 -and $Pc[$k - 1] -lt $t -and $Pc[$k - 2] -lt $t) {
+            $op = New-Dict 'int'; $c = 0
+            foreach ($x in [IO.File]::ReadAllLines($tf, $Utf8)) { $e = $x.Split("`t"); if ($e.Count -lt 2) { continue }
+                if ($e[1] -ceq 'act') { $c++; if ($e.Count -ge 5 -and $e[4].StartsWith("$l 只有 ", [StringComparison]::Ordinal)) { $op["$c"] = 1 } } elseif ($e[1] -ceq 'actdone' -and $e.Count -ge 6) { [void]$op.Remove("$(Metric-Lead $e[5])") } }
+            if ($op.Count) { continue }                                  # (one open already)
+            $w = if ($Wh[$k - 1]) { $Wh[$k - 1].Replace(',', '、') } else { '沒分到格' }
+            $q = $script:Quiet; $dt = $script:DieThrow; $script:Quiet = $true; $script:DieThrow = $true
+            try { [void](Cmd-Task (@('act', $n, "$l 只有 $($Pc[$k - 1])%（目標 $t%），主要是 ${w}：補機制") + @(if ($ag) { '--agent', $ag }))) } catch { Warn "任務 #${n} 加不了改善的行動（${l}）" }
+            finally { $script:Quiet = $q; $script:DieThrow = $dt }
+        } elseif ($k -ge 3 -and $Pc[$k - 1] -ge $t -and $Pc[$k - 2] -ge $t -and $Pc[$k - 3] -ge $t -and ($k -eq 3 -or $Pc[$k - 4] -lt $t)) {
+            $ht = Here-Tab; Task-Add $tf 'notice' "達標：$l 連 3 天到目標（$($Pc[$k - 1])%，目標 $t%）" '' $ht[1] $ht[0]
+        }
+    }
+}
+function Metrics-Show([string]$mode, [int]$days) { # text|json|line: office-metrics.tsv for people, as JSON, or the morning report's line (yesterday's) (as unix/kit's metrics_show)
+    $f = Join-Path $KitConf 'office-metrics.tsv'; $yd = (Metric-Day)[0]
+    $Vr = New-Dict 'object'; $Ds = New-List; $Mo = New-Dict 'object'; $Un = New-Dict 'int'; $Ul = New-Dict 'object'
+    if (Test-Path -LiteralPath $f -PathType Leaf) { foreach ($l in [IO.File]::ReadAllLines($f, $Utf8)) { $r = $l.Split("`t"); if ($r.Count -lt 5) { continue }; if ($r.Count -lt 6) { $r += '' }
+        if (-not $Ds.Contains($r[0])) { $Ds.Add($r[0]) }; $Vr["$($r[0])`t$($r[1])"] = $r
+        $p = $r[1].IndexOf('@'); if ($p -ge 0) { $x = $r[1].Substring($p + 1); $k = "$($r[0])`t$($r[1].Substring(0, $p))"; if (-not $Mo.ContainsKey($k)) { $Mo[$k] = New-List }; $Mo[$k].Add($x)
+            if ($r[4] -ceq '-' -and -not $Un.ContainsKey("$($r[0])`t$x")) { $Un["$($r[0])`t$x"] = 1; if (-not $Ul.ContainsKey($r[0])) { $Ul[$r[0]] = New-List }; $Ul[$r[0]].Add($x) } } } }
+    $dl = $Ds.ToArray(); [Array]::Sort($dl, [StringComparer]::Ordinal); $nd = $dl.Count; $d = if ($nd) { $dl[$nd - 1] } else { '' }; $f0 = [Math]::Max(0, $nd - $days)
+    $gv = { param($x, $m, $c) $r = $Vr["$x`t$m"]; if ($r) { $r[$c] } else { '' } }
+    $ok = { param($x, $m) $Vr.ContainsKey("$x`t$m") -and $Vr["$x`t$m"][3] -cmatch '^[0-9]+\z' -and [long]$Vr["$x`t$m"][3] -gt 0 }
+    $q = { param($s) '"' + $s.Replace('\', '\\').Replace('"', '\"') + '"' }
+    if ($mode -ceq 'line') { if (-not $d -or $d -cne $yd) { return }; $o = New-List; $h = $false
+        foreach ($m in $script:Metrics) { if (-not (& $ok $d $m)) { continue }; $h = $true; if ((Metric-Lead (& $gv $d $m 4)) -lt (Metric-Target $m)) { $o.Add("$(Metric-Label $m) $(& $gv $d $m 4)%") } }
+        if ($h) { if ($o.Count) { "昨天的指標沒到目標：$($o.ToArray() -join '、')（kit office metrics 看）" } else { '昨天的指標都到目標了' } }; return }
+    if ($mode -ceq 'json') {
+        $js = New-List
+        foreach ($m in $script:Metrics) { $k = $Vr.ContainsKey("$d`t$m") -and (& $gv $d $m 3) -cmatch '^[0-9]+\z'; $p = & $ok $d $m; $t = Metric-Target $m
+            $mi = @(if ($k -and (& $gv $d $m 5)) { foreach ($x in (& $gv $d $m 5).Split(',')) { if ($x -cmatch '^(.*)×([0-9]+)\z') { '{"who": ' + (& $q $Matches[1]) + ', "n": ' + [long]$Matches[2] + '}' } else { '{"who": ' + (& $q $x) + ', "n": 0}' } } })
+            $mc = @(if ($d -and $Mo.ContainsKey("$d`t$m")) { foreach ($x in $Mo["$d`t$m"]) { $y = "$m@$x"; $k2 = (& $gv $d $y 3) -cmatch '^[0-9]+\z'
+                '{"machine": ' + (& $q $x) + ', "yes": ' + $(if ($k2) { [long](& $gv $d $y 2) } else { 'null' }) + ', "all": ' + $(if ($k2) { [long](& $gv $d $y 3) } else { 'null' }) + ', "pct": ' + $(if (& $ok $d $y) { Metric-Lead (& $gv $d $y 4) } else { 'null' }) + '}' } })
+            $tr = @(for ($j = $f0; $j -lt $nd; $j++) { '{"date": ' + (& $q $dl[$j]) + ', "pct": ' + $(if (& $ok $dl[$j] $m) { Metric-Lead (& $gv $dl[$j] $m 4) } else { 'null' }) + '}' })
+            $js.Add('{"name": ' + (& $q $m) + ', "label": ' + (& $q (Metric-Label $m)) + ', "yes": ' + $(if ($k) { Metric-Lead (& $gv $d $m 2) } else { 'null' }) + ', "all": ' + $(if ($k) { [long](& $gv $d $m 3) } else { 'null' }) + ', "pct": ' + $(if ($p) { Metric-Lead (& $gv $d $m 4) } else { 'null' }) + ', "target": ' + $t + ', "ok": ' + $(if ($p) { if ((Metric-Lead (& $gv $d $m 4)) -ge $t) { 'true' } else { 'false' } } else { 'null' }) + ', "miss": [' + ($mi -join ', ') + '], "machines": [' + ($mc -join ', ') + '], "trend": [' + ($tr -join ', ') + ']}')
+        }
+        $um = @(if ($d -and $Ul.ContainsKey($d)) { foreach ($x in $Ul[$d]) { & $q $x } })
+        '{"date": ' + $(if ($d) { & $q $d } else { 'null' }) + ', "days": ' + $days + ', "metrics": [' + ($js.ToArray() -join ', ') + '], "unmeasured": [' + ($um -join ', ') + ']}'; return }
+    if (-not $d) { '（還沒有量過：放卡片的那台跑 kit office patrol、report 或 metrics 時，每天量一次前一天的）'; return }
+    "辦公室指標（$d 的）"
+    foreach ($m in $script:Metrics) { $t = Metric-Target $m; $lb = Metric-Label $m
+        if (-not (& $ok $d $m)) { "${lb}：沒有資料（目標 $t%）" }
+        else { $c = & $gv $d $m 4; $x = (& $gv $d $m 5).Replace(',', '、'); "${lb}：$c%（$(& $gv $d $m 2)/$(& $gv $d $m 3)），目標 $t%" + $(if ((Metric-Lead $c) -ge $t) { '，到了' } else { '，沒到' + $(if ($x) { "：$x" }) }) }
+        $t = @(if ($Mo.ContainsKey("$d`t$m")) { foreach ($x in $Mo["$d`t$m"]) { $y = "$m@$x"; "$x " + $(if (& $ok $d $y) { "$(& $gv $d $y 4)%（$(& $gv $d $y 2)/$(& $gv $d $y 3)）" } elseif ((& $gv $d $y 4) -ceq '-') { '沒量到' } else { '沒有資料' }) } })
+        if ($t.Count) { '  各台：' + ($t -join '、') }
+        '  近 ' + ($nd - $f0) + ' 天：' + (@(for ($j = $f0; $j -lt $nd; $j++) { $dl[$j].Substring(5) + ' ' + $(if (& $ok $dl[$j] $m) { "$(& $gv $dl[$j] $m 4)%" } else { '-' }) }) -join '、') }
+    if ($Ul.ContainsKey($d)) { '沒量到：' + ($Ul[$d].ToArray() -join '、') + '（連不到那台，不算 0）' }
+}
+function Cmd-Office($rest) { # kit office say "一句話" [--channel C] [--tab TAB] [--json] | kit office report ["text" | --file F] [--json] | kit office patrol [--nudge] [--idle MIN] [--json] | kit office metrics [--days N] [--json] [--raw] (as unix/kit's cmd_office)
+    $use = '用法：kit office say "一句話" [--channel 頻道] [--tab 格子] [--json] | kit office report ["早報" | --file 檔案] [--json] | kit office patrol [--nudge] [--idle 分鐘] [--json] | kit office metrics [--days 天數] [--json]'
     $rest = @($rest | Where-Object { $null -ne $_ }); $sub = if ($rest.Count -gt 0) { [string]$rest[0] } else { '' }
     $rest = @(if ($rest.Count -gt 1) { $rest[1..($rest.Count - 1)] })
     $json = $false; foreach ($a in $rest) { if ([string]$a -ceq '--') { break }; if ([string]$a -ceq '--json') { $json = $true; $script:JsonOut = $true; break } }
-    if ($sub -cin 'say', 'report' -and -not $env:KIT_TASKS_HERE -and (Office-Get 'tasks')) {   # the cards (and the supervisor) are on another machine
+    $raw = $false; foreach ($a in $rest) { if ([string]$a -ceq '--') { break }; if ("${sub}:$a" -ceq 'metrics:--raw') { $raw = $true } }   # --raw: this machine's part (asked by the cards' machine), not forwarded
+    if (($sub -cin 'say', 'report' -or ($sub -ceq 'metrics' -and -not $raw)) -and -not $env:KIT_TASKS_HERE -and (Office-Get 'tasks')) {   # the cards (and the supervisor) are on another machine
         $fw = New-List; $fl = ''                                         # --file: read here; --tab t3: <this machine>/t3 there
         for ($i = 0; $i -lt $rest.Count; $i++) {
             $a = [string]$rest[$i]
@@ -6406,10 +6581,11 @@ function Cmd-Office($rest) { # kit office say "一句話" [--channel C] [--tab T
         $r = Task-Far (@('office', $sub) + $fw.ToArray()); if ($r[0]) { [Console]::Out.WriteLine($r[0]) }
         return
     }
-    $ch = ''; $tb = ''; $fl = ''; $nudge = $false; $idle = [long]120; $w = New-List
+    $ch = ''; $tb = ''; $fl = ''; $nudge = $false; $idle = [long]120; $days = 7; $w = New-List
     for ($i = 0; $i -lt $rest.Count; $i++) {
         $a = [string]$rest[$i]; $sa = "${sub}:$a"
-        if ($sa -cin 'say:--json', 'patrol:--json', 'report:--json') { continue }
+        if ($sa -cin 'say:--json', 'patrol:--json', 'report:--json', 'metrics:--json', 'metrics:--raw') { continue }
+        if ($sa -ceq 'metrics:--days') { if ($i + 1 -ge $rest.Count) { Die-C usage $use }; $v = [string]$rest[++$i]; if ($v -cnotmatch '^([1-9][0-9]?|[12][0-9][0-9]|3[0-5][0-9]|36[0-5])\z') { Die-C usage "--days 只能是 1 到 365：$v" }; $days = [int]$v; continue }
         if ($sa -ceq 'patrol:--nudge') { $nudge = $true; continue }
         if ($sa -cin 'say:--tab', 'report:--file') { if ($i + 1 -ge $rest.Count) { Die-C usage $use }; $v = [string]$rest[++$i]; if ($a -ceq '--tab') { $tb = $v } else { $fl = $v }; continue }
         if ($sa -cin 'say:--channel', 'patrol:--idle') {
@@ -6436,18 +6612,24 @@ function Cmd-Office($rest) { # kit office say "一句話" [--channel C] [--tab T
                 try { Write-Text "$f.tmp" "$([DateTimeOffset]::UtcNow.ToUnixTimeSeconds())`t$($ht[1])`t$($ht[0])`n$tx`n"; Move-Over "$f.tmp" $f } catch { Die-C no-write "寫不進 $f" }
                 if (-not $json) { Say '早報記下了（kit office report 看）'; return }
             }
+            Metrics-Take; $mt = Metrics-Show 'line' 7                   # (once a day: yesterday's numbers)
             $cr = @(Commit-Rate | ForEach-Object { , ([string]$_).Split("`t") } | Where-Object { $_.Count -eq 3 })   # yesterday's commits that name a card, each repo
             $cj = (@($cr | ForEach-Object { '{"repo": ' + (Json-S $_[0]) + ', "task": ' + [long]$_[1] + ', "all": ' + [long]$_[2] + '}' })) -join ', '
             $ct = (@($cr | ForEach-Object { "$($_[0]) $([long]$_[1])/$([long]$_[2])" })) -join '、'
             $sr = Split-Rate; $sj = if ($sr) { '{"talked": ' + $sr[0] + ', "all": ' + $sr[1] + '}' } else { 'null' }   # yesterday's split-work meetings: answered / all
             if (-not (Test-Path -LiteralPath $f -PathType Leaf) -or (Get-Item -LiteralPath $f).Length -eq 0) {
-                if ($json) { Out-Json ('{"at": null, "agent": null, "tab": null, "text": null, "commits": [' + $cj + '], "split": ' + $sj + '}') } else { Say '（還沒有早報）'; if ($ct) { Say "昨天的 commit 有對到任務卡：$ct" }; if ($sr) { Say "昨天開工的卡有講分工：$($sr[0])/$($sr[1])" } }
+                if ($json) { Out-Json ('{"at": null, "agent": null, "tab": null, "text": null, "commits": [' + $cj + '], "split": ' + $sj + ', "metrics": ' + (Json-OrNull $mt) + '}') } else { Say '（還沒有早報）'; if ($ct) { Say "昨天的 commit 有對到任務卡：$ct" }; if ($sr) { Say "昨天開工的卡有講分工：$($sr[0])/$($sr[1])" }; if ($mt) { Say $mt } }
                 return
             }
             $l = [IO.File]::ReadAllText($f, $Utf8); $p = $l.IndexOf("`n"); $h = @($(if ($p -ge 0) { $l.Substring(0, $p) } else { $l }).Split("`t")); while ($h.Count -lt 3) { $h += '' }
             $body = $(if ($p -ge 0) { $l.Substring($p + 1) } else { '' }).TrimEnd("`n"); $at = if ($h[0] -cmatch '^[0-9]+\z') { $h[0] } else { '0' }
-            if ($json) { Out-Json ('{"at": ' + $at + '000, "agent": ' + (Json-OrNull $h[1]) + ', "tab": ' + (Json-OrNull $h[2]) + ', "text": ' + (Json-S $body) + ', "commits": [' + $cj + '], "split": ' + $sj + '}') }
-            else { Say ("早報（$(Note-Ago $at)" + $(if ($h[1]) { "，$($h[1])" }) + $(if ($h[2]) { " $($h[2])" }) + '）'); foreach ($x in $body.Split("`n")) { Say $x }; if ($ct) { Say "昨天的 commit 有對到任務卡：$ct" }; if ($sr) { Say "昨天開工的卡有講分工：$($sr[0])/$($sr[1])" } }
+            if ($json) { Out-Json ('{"at": ' + $at + '000, "agent": ' + (Json-OrNull $h[1]) + ', "tab": ' + (Json-OrNull $h[2]) + ', "text": ' + (Json-S $body) + ', "commits": [' + $cj + '], "split": ' + $sj + ', "metrics": ' + (Json-OrNull $mt) + '}') }
+            else { Say ("早報（$(Note-Ago $at)" + $(if ($h[1]) { "，$($h[1])" }) + $(if ($h[2]) { " $($h[2])" }) + '）'); foreach ($x in $body.Split("`n")) { Say $x }; if ($ct) { Say "昨天的 commit 有對到任務卡：$ct" }; if ($sr) { Say "昨天開工的卡有講分工：$($sr[0])/$($sr[1])" }; if ($mt) { Say $mt } }
+        }
+        'metrics' {                                                      # kit office metrics: the office's rules, day by day
+            if ($raw) { foreach ($x in @(Metric-Raw)) { [Console]::Out.WriteLine($x) }; return }
+            Metrics-Take
+            if ($json) { Out-Json (Metrics-Show 'json' $days) } else { foreach ($x in @(Metrics-Show 'text' $days)) { Say $x } }
         }
         'say' {
             $tx = Task-Text ($w.ToArray() -join ' ') $use
@@ -6471,6 +6653,7 @@ function Cmd-Office($rest) { # kit office say "一句話" [--channel C] [--tab T
             }
         }
         'patrol' {
+            Metrics-Take                                                 # (once a day: yesterday's numbers)
             if ($json) { $script:Quiet = $true }                         # --json: only the JSON, not what the wakes and nudges say (warnings still on stderr)
             $out = @(Task-Cards 'patrol' @(Task-Ids) $false 0 '' '' ($idle * 60) @('', '', '') @('', '', (',' + (Event-Kinds))))
             $uw = New-List
@@ -6823,8 +7006,10 @@ function Task-SendCheck([string]$mode, [string]$in) { # what the hook says about
     if ((Str-Of 'tool_name' $in) -cne 'Bash') { return }
     $j = $null; try { $j = $in | ConvertFrom-Json } catch { return }
     $ti = $j.PSObject.Properties['tool_input']; if (-not $ti) { return }; $ti = $ti.Value; $cmd = [string]$(if ($ti.PSObject.Properties['command']) { $ti.command })
-    if ($cmd -cnotmatch '(^|[;&|(`\s])hc\s+send\s' -or $cmd.Contains('[#') -or $cmd -cmatch '#[0-9]') { return }   # [#channel #N], [#channel] (a reply), #N: fine
-    $ht = Here-Tab; if (-not $ht[0]) { return }                      # (not a tab of the office)
+    if ($cmd -cnotmatch '(^|[;&|(`\s])hc\s+send\s') { return }
+    $ht = Here-Tab
+    if ($cmd.Contains('[#') -or $cmd -cmatch '#[0-9]') { Send-Log $ht[0] 'own'; return }   # [#channel #N], [#channel] (a reply), #N: fine (kept: kit office metrics)
+    if (-not $ht[0]) { return }                                      # (not a tab of the office)
     $x = Kit-Self @('task', 'mine'); if ($null -eq $x) { return }    # (the cards not reachable: let through)
     $cs = @($x.Split("`n") | Where-Object { $_ } | ForEach-Object { , ([string]$_).Split("`t") })
     if ($cs.Count -eq 1) { $c = $cs[0]; $tag = '[' + $(if ($c[1]) { "#$($c[1]) " }) + "#$($c[0])]"
@@ -6832,10 +7017,11 @@ function Task-SendCheck([string]$mode, [string]$in) { # what the hook says about
         if ($null -ne $u) {
             $r = ''; foreach ($f in 'description', 'timeout', 'run_in_background', 'dangerouslyDisableSandbox') { $pp = $ti.PSObject.Properties[$f]
                 if ($pp -and $null -ne $pp.Value) { $v = $pp.Value; $r += ", `"$f`": " + $(if ($v -is [string]) { Json-S $v } elseif ($v -is [bool]) { if ($v) { 'true' } else { 'false' } } else { "$v" }) } }
-            [Console]::Out.Write('{"hookSpecificOutput": {"hookEventName": "PreToolUse", "updatedInput": {"command": ' + (Json-S $u) + $r + '}, "additionalContext": ' + (Json-S "kit 在 hc send 的訊息前補了 $tag（這格手上的卡 #$($c[0]) $($c[2])）：交代的事對到卡") + "}}`n"); return }
+            [Console]::Out.Write('{"hookSpecificOutput": {"hookEventName": "PreToolUse", "updatedInput": {"command": ' + (Json-S $u) + $r + '}, "additionalContext": ' + (Json-S "kit 在 hc send 的訊息前補了 $tag（這格手上的卡 #$($c[0]) $($c[2])）：交代的事對到卡") + "}}`n"); Send-Log $ht[0] 'auto'; return }
         $why = "hc send 的訊息要標是哪張卡：在訊息最前面加 $tag（這格手上的卡 #$($c[0]) $($c[2])）再送"
     } elseif ($cs.Count -eq 0) { $why = 'hc send 交代事情要對到任務卡，這格手上沒有卡：先 kit task new "…" --channel <頻道> 或 kit task take N，再在訊息最前面加 [#頻道 #N]；純回覆、確認，加 [#頻道] 就好' }
     else { $why = 'hc send 的訊息要標是哪張卡，這格手上有：' + (@($cs | ForEach-Object { "#$($_[0]) $($_[2])" }) -join '、') + '；在訊息最前面加 [#頻道 #N] 選一張' }
+    Send-Log $ht[0] 'deny'
     [Console]::Out.Write('{"hookSpecificOutput": {"hookEventName": "PreToolUse", "permissionDecision": "deny", "permissionDecisionReason": ' + (Json-S $why) + "}}`n")
 }
 function Stop-Commits([string]$since, [string]$me) { # how many commits HEAD here has after SINCE (one whose Herdr: names another tab: not counted) (as unix/kit's stop_commits)

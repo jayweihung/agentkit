@@ -57,7 +57,7 @@ check "office patrol --nudge --json: only the JSON (stderr too: what the nudges 
 check "office patrol --nudge again within the idle window: still listed (a patrol is no sign of life), not said again" '[ "$(printf "%s\n" "$out" | grep -c "^#7 ")" = 3 ] && [ ! -s "$FHC/log" ] && [ "$(grep -c "	巡邏：" "$TD/7.tsv")" = 2 ]'
 e1=$(ok patrol --idle x --json 2>/dev/null); r1=$?; e2=$(ok patrol extra 2>&1); r2=$?; e3=$(ok patrol --idle 2>&1); r3=$?; e4=$(ok patrol --idle 1234567 2>&1); r4=$?
 check "office patrol: --idle not digits, too big, missing; a word: refused" '[ $r1 -ne 0 ] && printf "%s" "$e1" | mj /dev/stdin "assert d[\"error\"][\"code\"]==\"usage\"" && [ $r2 -ne 0 ] && [ $r3 -ne 0 ] && [ $r4 -ne 0 ]'
-check "api: 1.51; help has kit office" '[ "$(kit api)" = 1.51 ] && kit help 2>&1 | grep -q "^  kit office say " && kit help 2>&1 | grep -q "^  kit office patrol "'
+check "api: 1.52; help has kit office" '[ "$(kit api)" = 1.52 ] && kit help 2>&1 | grep -q "^  kit office say " && kit help 2>&1 | grep -q "^  kit office patrol "'
 if [ -n "$PWSH" ]; then
     for c in "patrol" "patrol --json" "patrol --idle 1 --json" "patrol --idle 600" "patrol --idle x --json" "patrol extra" "say --json" "say x --channel Bad --json"; do
         # shellcheck disable=SC2086
@@ -203,12 +203,12 @@ if [ -n "$PWSH" ]; then
     check "kit.ps1 office patrol --nudge: your question: to whom it went, the same words" 'grep -qxE "send --json --queue --key task:$u:patrol --ttl [0-9]+ t7 \[#office #$u\] 巡邏：站長問的話還沒回，現在卡在哪？" "$FHC/log"'
 fi
 # ---------- office report: the supervisor's morning report kept in kit; office say --tab: the tab it was said from on the card (kit 0.32.0, kit api 1.46) ----------
-o1=$(ok report 2>&1); o2=$(ok report --json 2>/dev/null)
+o1=$(ok report 2>&1 | grep -v "^昨天的指標"); o2=$(ok report --json 2>/dev/null)   # (yesterday's metrics: kit office metrics' part)
 printf '早報\n\n昨天做完 3 件  \n' > "$OF/rep.txt"
 o3=$( cd "$W" && HC_TERMINAL_ID=t3 AGENTKIT_CONFIG="$OF/conf" "$KIT" office report --file "$OF/rep.txt" 2>&1)
-o4=$(ok report --json 2>/dev/null); o5=$(ok report 2>/dev/null); o6=$(ok report "x" --file "$OF/rep.txt" 2>&1); r6=$?
+o4=$(ok report --json 2>/dev/null); o5=$(ok report 2>/dev/null | grep -v "^昨天的指標"); o6=$(ok report "x" --file "$OF/rep.txt" 2>&1); r6=$?
 o7=$(ok report "$(head -c 16001 /dev/zero | tr '\0' x)" 2>&1); r7=$?; o8=$(ok report "今天的" --json 2>/dev/null)
-check "office report: none yet; --file kept (the tab and its agent, trailing spaces trimmed); read back as text and JSON; words; both, too long: refused" '[ "$o1" = "（還沒有早報）" ] && printf "%s" "$o2" | mj /dev/stdin "assert d=={\"at\":None,\"agent\":None,\"tab\":None,\"text\":None,\"commits\":[],\"split\":None}" && [ "$o3" = "早報記下了（kit office report 看）" ] && printf "%s" "$o4" | mj /dev/stdin "assert d[\"text\"]==\"早報\\n\\n昨天做完 3 件\" and d[\"agent\"]==\"boss\" and d[\"tab\"]==\"t3\" and d[\"at\"]>1e12, d" && [ "$(printf "%s\n" "$o5" | sed 1d)" = "$(printf "早報\n\n昨天做完 3 件")" ] && printf "%s\n" "$o5" | head -n 1 | grep -qxF "早報（剛剛，boss t3）" && [ $r6 -ne 0 ] && [ $r7 -ne 0 ] && echo "$o7" | grep -q 太長 && printf "%s" "$o8" | mj /dev/stdin "assert d[\"text\"]==\"今天的\" and d[\"agent\"] is None"'
+check "office report: none yet; --file kept (the tab and its agent, trailing spaces trimmed); read back as text and JSON; words; both, too long: refused" '[ "$o1" = "（還沒有早報）" ] && printf "%s" "$o2" | mj /dev/stdin "m=d.pop(\"metrics\"); assert m is None or m.startswith(\"昨天的指標\"); assert d=={\"at\":None,\"agent\":None,\"tab\":None,\"text\":None,\"commits\":[],\"split\":None}" && [ "$o3" = "早報記下了（kit office report 看）" ] && printf "%s" "$o4" | mj /dev/stdin "assert d[\"text\"]==\"早報\\n\\n昨天做完 3 件\" and d[\"agent\"]==\"boss\" and d[\"tab\"]==\"t3\" and d[\"at\"]>1e12, d" && [ "$(printf "%s\n" "$o5" | sed 1d)" = "$(printf "早報\n\n昨天做完 3 件")" ] && printf "%s\n" "$o5" | head -n 1 | grep -qxF "早報（剛剛，boss t3）" && [ $r6 -ne 0 ] && [ $r7 -ne 0 ] && echo "$o7" | grep -q 太長 && printf "%s" "$o8" | mj /dev/stdin "assert d[\"text\"]==\"今天的\" and d[\"agent\"] is None"'
 o1=$(ok say --tab t7 "這格的事開成任務" --json 2>/dev/null); u=$(printf "%s" "$o1" | mj /dev/stdin "print(d[\"id\"])")
 o2=$(tk show "$u" --json 2>/dev/null); o3=$(ok say --tab "a b" x 2>&1); r3=$?
 check "office say --tab: from in its JSON; a from line, the tab and its agent in the card's tabs and agents, the state still new; a bad tab: usage" 'printf "%s" "$o1" | mj /dev/stdin "assert d[\"from\"]==\"t7\"" && grep -q "	from	dev	t7		$" "$TD/$u.tsv" && printf "%s" "$o2" | mj /dev/stdin "assert d[\"tabs\"]==[\"t7\"] and d[\"agents\"]==[\"dev\"] and d[\"state\"]==\"new\", d" && [ $r3 -ne 0 ] && echo "$o3" | grep -q "格子只能是"'
@@ -248,5 +248,41 @@ if [ -n "$PWSH" ]; then
     o1=$( cd "$DW" && PATH="$DC/hc:$PATH" AGENTKIT_CONFIG="$DC/conf" "$PWSH" -NoProfile -File "$HERE/../windows/kit.ps1" channel say qt2 "PS 問" --json 2>/dev/null)
     f=$( cd "$DW" && PATH="$DC/hc:$PATH" AGENTKIT_CONFIG="$DC/conf" "$PWSH" -NoProfile -File "$HERE/../windows/kit.ps1" office patrol --json 2>/dev/null); g=$(dk office patrol --json 2>/dev/null)
     check "kit.ps1 channel show, stopcheck, say to the supervisor, patrol: the same" '[ -n "$a" ] && [ "$a" = "$b" ] && [ "$c" = "$e" ] && printf "%s" "$o1" | mj /dev/stdin "assert d[\"delivered\"]=={\"to\":\"lead\",\"tab\":\"t3\",\"state\":\"sent\"}, d" && [ "$f" = "$g" ] && [ -n "$h" ] && [ "$h" = "$i" ]'
+fi
+# ---------- kit office metrics: does the office keep its card rules, day by day; under target 2 days: an action on improve_task=; at target 3 days: 達標 (kit 0.32.3, kit api 1.52) ----------
+MD="$T/mx"; mkdir -p "$MD/w" "$MD/hc" "$MD/conf/tabs/t2" "$MD/conf/tabs/t4" "$MD/conf/notes/tasks"; git -C "$MD/w" init -q
+printf 'agent\tdev\n' > "$MD/conf/tabs/t2/tab.tsv"; printf 'agent\tops\n' > "$MD/conf/tabs/t4/tab.tsv"
+printf 'machine=mac\nchannel.app.repos=app\nchannel.app.agents=dev,far/t2,gone/t5\nimprove_task=1\nimprove_agent=boss\n' > "$MD/conf/office.conf"
+set -- $(date '+%s %H %M %S'); MB=$(( $1 - 10#$2 * 3600 - 10#$3 * 60 - 10#$4 )); Y=$((MB - 43200)); set --
+D0=$(date -v-1d +%Y-%m-%d 2>/dev/null || date -d yesterday +%Y-%m-%d); D1=$(date -v-2d +%Y-%m-%d 2>/dev/null || date -d '2 days ago' +%Y-%m-%d)
+D2=$(date -v-3d +%Y-%m-%d 2>/dev/null || date -d '3 days ago' +%Y-%m-%d); D3=$(date -v-4d +%Y-%m-%d 2>/dev/null || date -d '4 days ago' +%Y-%m-%d)
+A="$HOME/src/app"; mkdir -p "$A"; git -C "$A" init -q; git -C "$A" config user.email t@t; git -C "$A" config user.name t
+mc() { GIT_AUTHOR_DATE="$Y +0000" GIT_COMMITTER_DATE="$Y +0000" git -C "$A" commit -q --allow-empty -m "$1"; }
+mc "$(printf 'a\n\nTask: 2\nHerdr: mac/t2')"; mc "$(printf 'b\n\nHerdr: mac/t4')"; mc "c"; git -C "$A" commit -q --allow-empty -m "today, not counted"
+S1=$(git -C "$A" rev-parse HEAD~3)
+TM="$MD/conf/notes/tasks"; o=$((Y - 5 * 86400))
+printf '%s\tnew\t\t\t改善規矩\toffice\n' $o > "$TM/1.tsv"
+printf '%s\tnew\tdev\tt2\t做 A\tapp\n%s\treply\tdev\tt2\t我先做畫面\t\n%s\tact\tdev\tt2\t等 CI 綠\t|dev\n%s\tact\tdev\tt2\t等審查\t|dev\n%s\twait\tdev\tt2\tci:abc\t2|\n' $Y $((Y + 60)) $((Y + 90)) $((Y + 95)) $((Y + 96)) > "$TM/2.tsv"
+printf '%s\tnew\t\t\t做 B\tapp\n%s\ttake\tops\tt4\t\t\n%s\tnotice\t\t\t事件：ci abc1234 紅（app）\t\n%s\treply\tops\tt4\t我看一下\t\n' $o $Y $((Y + 10)) $((Y + 20)) > "$TM/3.tsv"
+printf '%s\tnew\t\t\tCI 紅：app\tapp\n%s\tset\t\t\tci:abc5678\tevent\n%s\treply\t\t\tci abc5678 紅\t\n%s\tact\t\t\t看 CI 為什麼紅\t|boss\n' $Y $Y $Y $Y > "$TM/4.tsv"
+printf '%s\tnew\tdev\tt2\t做完的\tapp\n%s\tfyi\tdev\tt2\t照舊做\t\n%s\tdone\tdev\tt2\t下次\t\n' $Y $((Y + 20)) $((Y + 30)) > "$TM/5.tsv"
+{ printf '%s\tt2\town\n%s\tt2\town\n%s\tt2\tdeny\n%s\tt4\tauto\n%s\tt4\tdeny\n' $Y $Y $Y $Y $Y; printf '%s\tt2\tdeny\n%s\tt4\tdeny\n' $((MB + 10)) $((MB - 2 * 86400)); } > "$MD/conf/office-sends.tsv"
+printf '%s\tsend\t1\t4\t25\tt2×3\n%s\tsplit\t2\t2\t100\t\n%s\tsplit\t3\t3\t100\t\n%s\tflow\t1\t2\t50\t#9×1\n%s\tsplit\t1\t2\t50\tt9×1\n' "$D1" "$D1" "$D2" "$D1" "$D3" > "$MD/conf/office-metrics.tsv"
+SF=$(printf '%064d' 0 | tr 0 f)
+printf '#!/bin/sh\ncase "$1 $2 $3" in "exec --on far") printf "commit\\t%s\\t1\\tfar/t2\\ncommit\\t%s\\t0\\tfar/t2\\nsend\\tt2\\t3\\t0\\t1\\ncommit\\tbad\\t1\\tx\\nsend\\tt;rm\\t1\\t0\\t0\\n";; "exec --on gone") exit 1;; *) printf "%%s\\n" "$*" >> "%s/log";; esac\n' "$S1" "$SF" "$MD/hc" > "$MD/hc/hc"; chmod +x "$MD/hc/hc"
+mk() { ( cd "$MD/w" && PATH="$MD/hc:$PATH" AGENTKIT_CONFIG="$MD/conf" "$KIT" "$@" ); }
+[ -z "$PWSH" ] || cp -R "$MD/conf" "$MD/conf2"
+o1=$(mk office metrics 2>"$MD/err"); rc=$?; o2=$(mk office metrics --json 2>/dev/null); c1=$(cut -f2- "$TM/1.tsv"); n1=$(wc -l < "$MD/conf/office-metrics.tsv" | tr -d ' ')
+o3=$(mk office metrics --raw 2>/dev/null); o4=$(mk office report 2>/dev/null); o5=$(mk office report --json 2>/dev/null)
+e1=$(mk office metrics --days 0 2>&1); r1=$?; e2=$(mk office metrics extra 2>&1); r2=$?
+check "office metrics: yesterday's rows (commits deduped across machines, a machine not reached: 沒量到, bad remote lines dropped; the misses by who)" '[ $rc -eq 0 ] && [ "$(grep "^$D0	" "$MD/conf/office-metrics.tsv")" = "$(printf "%s\tcommit\t1\t4\t25\tmac/t4×1,far/t2×1\n%s\tsend\t5\t9\t55\tt4×2,t2×1,far/t2×1\n%s\tsplit\t3\t3\t100\t\n%s\tflow\t3\t4\t75\t#3×1\n%s\twait\t1\t2\t50\tdev×1\n%s\tci\t1\t2\t50\t#4×1\n%s\tcommit@mac\t1\t3\t33\tmac/t4×1\n%s\tsend@mac\t2\t5\t40\tt4×2,t2×1\n%s\tcommit@far\t1\t2\t50\tfar/t2×1\n%s\tsend@far\t3\t4\t75\tfar/t2×1\n%s\tcommit@gone\t-\t-\t-\t沒量到\n%s\tsend@gone\t-\t-\t-\t沒量到" $D0 $D0 $D0 $D0 $D0 $D0 $D0 $D0 $D0 $D0 $D0 $D0)" ]'
+check "office metrics: under target 2 days measured: an action on improve_task= for improve_agent= (the misses named); at target 3 days after one under: 達標 once" '[ "$(sed 1d "$TM/1.tsv" | cut -f2,3,4,5,6)" = "$(printf "act\t\t\thc send 自己標卡 只有 55%%（目標 90%%），主要是 t4×2、t2×1、far/t2×1：補機制\t|boss\nnotice\t\t\t達標：接卡後有講分工 連 3 天到目標（100%%，目標 90%%）\t\nact\t\t\t開著的卡沒卡住 只有 75%%（目標 90%%），主要是 #3×1：補機制\t|boss")" ]'
+check "office metrics: text (today, each machine, the trend, 沒量到); measured once a day (again: nothing added)" 'printf "%s\n" "$o1" | head -n 4 | grep -qxF "  各台：mac 33%（1/3）、far 50%（1/2）、gone 沒量到" && printf "%s\n" "$o1" | grep -qxF "hc send 自己標卡：55%（5/9），目標 90%，沒到：t4×2、t2×1、far/t2×1" && printf "%s\n" "$o1" | grep -qxF "  近 4 天：${D3#*-}"" 50%、${D2#*-} 100%、${D1#*-} 100%、${D0#*-} 100%" && [ "$(printf "%s\n" "$o1" | tail -n 1)" = "沒量到：gone（連不到那台，不算 0）" ] && [ "$n1" = 17 ] && [ "$(cut -f2- "$TM/1.tsv")" = "$c1" ]'
+check "office metrics --json: today, target, ok, miss, machines, trend (days with rows), unmeasured" 'printf "%s" "$o2" | mj /dev/stdin "m={x[\"name\"]:x for x in d[\"metrics\"]}; assert d[\"date\"]==\"$D0\" and list(m)==[\"commit\",\"send\",\"split\",\"flow\",\"wait\",\"ci\"] and m[\"send\"][\"pct\"]==55 and m[\"send\"][\"ok\"] is False and m[\"split\"][\"ok\"] is True and m[\"send\"][\"miss\"][0]=={\"who\":\"t4\",\"n\":2} and m[\"commit\"][\"machines\"]==[{\"machine\":\"mac\",\"yes\":1,\"all\":3,\"pct\":33},{\"machine\":\"far\",\"yes\":1,\"all\":2,\"pct\":50},{\"machine\":\"gone\",\"yes\":None,\"all\":None,\"pct\":None}] and [t[\"pct\"] for t in m[\"split\"][\"trend\"]]==[50,100,100,100] and m[\"split\"][\"machines\"]==[] and d[\"unmeasured\"]==[\"gone\"], d"'
+check "office metrics --raw: this machine's part (commits: sha, Task or not, Herdr:; each tab's sends); report: one line, --json metrics; --days 0, a word: usage" '[ "$(printf "%s\n" "$o3" | grep "^commit" | cut -f1,3,4)" = "$(printf "commit\t0\t\ncommit\t0\tmac/t4\ncommit\t1\tmac/t2")" ] && [ "$(printf "%s\n" "$o3" | grep "^send")" = "$(printf "send\tt2\t2\t0\t1\nsend\tt4\t0\t1\t1")" ] && printf "%s\n" "$o4" | grep -qxF "昨天的指標沒到目標：commit 有寫 Task 25%、hc send 自己標卡 55%、開著的卡沒卡住 75%、說在等的行動有 --wait 50%、CI 紅後卡上有討論 50%（kit office metrics 看）" && printf "%s" "$o5" | mj /dev/stdin "assert d[\"metrics\"].startswith(\"昨天的指標沒到目標：\")" && [ $r1 -ne 0 ] && [ $r2 -ne 0 ]'
+if [ -n "$PWSH" ]; then
+    mp() { ( cd "$MD/w" && PATH="$MD/hc:$PATH" AGENTKIT_CONFIG="$MD/conf2" "$PWSH" -NoProfile -File "$HERE/../windows/kit.ps1" "$@" ); }
+    a=$(mp office metrics 2>/dev/null); b=$(mp office metrics --json 2>/dev/null); c=$(mp office metrics --raw 2>/dev/null); e=$(mp office report --json 2>/dev/null)
+    check "kit.ps1 office metrics: the same rows, actions, text, JSON, --raw, report" '[ "$(cat "$MD/conf2/office-metrics.tsv")" = "$(cat "$MD/conf/office-metrics.tsv")" ] && [ "$(cut -f2- "$MD/conf2/notes/tasks/1.tsv")" = "$c1" ] && [ "$a" = "$o1" ] && [ "$b" = "$o2" ] && [ "$c" = "$o3" ] && [ "$e" = "$o5" ]'
 fi
 finish

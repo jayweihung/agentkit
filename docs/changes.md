@@ -4,6 +4,18 @@
 更新：`kit self-update`，再 `kit sync`；終端機程式整個關掉重開。
 **每台跑 agent 的電腦或主機都要更新**（例如連到的 Linux），不然那台的 agent 用不到新功能。
 
+## 0.32.3（2026-12-07）
+
+更新後要做：放卡片那台的 `office.conf` 加 `improve_task=<改善規矩的卡>`（要的話再加 `improve_agent=<誰做>`），每台 `kit self-update` 再 `kit sync`（別台要新版，`kit office metrics --raw` 才量得到）。
+
+- 新：`kit office metrics [--days N] [--json]`：辦公室有沒有照卡的規矩做，一天一個數字：commit 有寫 `Task:`、hc 送話自己標了卡、接卡後有講分工、開著的卡沒卡住、說在等的行動有 `--wait`、CI 紅後卡上有人講話。印昨天的百分比、目標、沒做到的是哪幾格、每台各自的、近幾天的走勢。
+- 新：放卡片那台每天第一次跑 `kit office report`、`patrol` 或 `metrics` 時量一次昨天的，存進 `~/.config/agentkit/office-metrics.tsv`（一個指標一行）；別台的 commit 和送話用 `hc exec --on <那台> -- kit office metrics --raw` 拿，連不到記「沒量到」，不算 0。不加排程。
+- 新：連 2 天沒到目標：在 `office.conf` 的 `improve_task=` 那張卡加一個行動「<指標> 只有 N%（目標 90%），主要是 <哪幾格>：補機制」（給 `improve_agent=`），同一個指標還開著就不再加。連 3 天到目標：卡上記一行「達標」。沒寫 `improve_task=`：只顯示，不加行動。
+- 新：目標預設 90%，來源的 `kit.yaml` 可以改：`targets:` 底下 `send: 80` 這樣（1–100）。
+- 新：`kit office report` 多一行「昨天的指標沒到目標：…」或「昨天的指標都到目標了」（`--json` 的 `metrics`，沒量過是 `null`）。
+- 新：`kit task sendcheck`（hc 送話前的鉤子）把這一格送的每則記成 `own`（自己標了）、`auto`（kit 幫忙補的）、`deny`（擋下的），在 `~/.config/agentkit/office-sends.tsv`，最多留最近 4000–5000 則。
+- kit api 1.52（`kit office metrics`、`kit office report --json` 的 `metrics`）。
+
 ## 0.32.2（2026-12-07）
 
 - 任務卡上講的話（`kit task say`、`act`、`meet`、`done` 的說明、頻道的 `say`／`reply`、goal/why/bounds/verify）上限從 300 bytes（約 100 個中文字）放寬到 1500 bytes（約 500 字）；卡的標題還是 300。之前 agent 回站長的話被截掉一半。
