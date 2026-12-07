@@ -889,14 +889,14 @@ if [ -n "$PWSH" ]; then
     : > "$FHC/log"; p2=$(printf '{"agent_id":"B2","agent_type":"Plan"}' | PATH="$FHC:$PATH" ev "$PWSH" -NoProfile -File "$HERE/../windows/kit.ps1" subagent-hook 2>&1)
     check "kit.ps1 subagent-hook: the same" '[ -z "$p1" ] && [ -z "$p2" ] && [ "$n0" = "$n1" ] && grep -q "	met	" "$TD/$sb.tsv" && grep -qF "等的事到了：on subagent-b2 done（Plan）" "$FHC/log"'
 fi
-nk=$(tk new "一張就好" --json 2>/dev/null | mj /dev/stdin "print(d[\"id\"])"); HC_TERMINAL_ID=t62 tk take "$nk" >/dev/null 2>&1; nkc=$(tk show "$nk" --json 2>/dev/null | mj /dev/stdin "print(d[\"channel\"])")
+nk=$(tk new "一張就好" --json 2>/dev/null | mj /dev/stdin "print(d[\"id\"])"); HC_TERMINAL_ID=t66 tk take "$nk" >/dev/null 2>&1; nkc=$(tk show "$nk" --json 2>/dev/null | mj /dev/stdin "print(d[\"channel\"])")
 s2c() { printf '{"tool_name":"Bash","tool_input":{"command":%s}}' "$(python3 -c 'import json,sys;print(json.dumps(sys.argv[1], ensure_ascii=False))' "$2")" | ( cd "$W" && HC_TERMINAL_ID=$1 AGENTKIT_CONFIG="$TK/conf" $3 task sendcheck ${4:---hook} ); }
-s1=$(s2c t62 'hc send t2 "[#'"$nkc"'] 收到"' "$KIT"); s2=$(s2c t62 'hc send t2 "[無卡] 午餐"' "$KIT"); s3=$(s2c t62 'hc send t2 "[無卡] 午餐"' "$KIT" --deny); s4=$(s2c t63 'hc send t2 "[無卡] 午餐"' "$KIT")
-s5=$(s2c t62 'hc send t2 "午餐"' "$KIT"); s6=$(s2c t63 'hc send t2 "午餐"' "$KIT")
+s1=$(s2c t66 'hc send t2 "[#'"$nkc"'] 收到"' "$KIT"); s2=$(s2c t66 'hc send t2 "[無卡] 午餐"' "$KIT"); s3=$(s2c t66 'hc send t2 "[無卡] 午餐"' "$KIT" --deny); s4=$(s2c t67 'hc send t2 "[無卡] 午餐"' "$KIT")
+s5=$(s2c t66 'hc send t2 "午餐"' "$KIT"); s6=$(s2c t67 'hc send t2 "午餐"' "$KIT")
 check "task sendcheck: one card, [#channel] only: let through, no card number put in; [無卡] at the start: let through (--hook, --deny, a tab with no card); without: the card put in; no card: told about [無卡]" '[ -z "$s1" ] && [ -z "$s2" ] && [ -z "$s3" ] && [ -z "$s4" ] && printf "%s" "$s5" | mj /dev/stdin "assert \"[#$nkc #$nk] 午餐\" in d[\"hookSpecificOutput\"][\"updatedInput\"][\"command\"], d" && printf "%s" "$s6" | mj /dev/stdin "assert \"[無卡]\" in d[\"hookSpecificOutput\"][\"permissionDecisionReason\"], d"'
 if [ -n "$PWSH" ]; then
     PSK="$PWSH -NoProfile -File $HERE/../windows/kit.ps1"
-    a1=$(s2c t62 'hc send t2 "[#'"$nkc"'] 收到"' "$PSK"); a2=$(s2c t62 'hc send t2 "[無卡] 午餐"' "$PSK"); a3=$(s2c t62 'hc send t2 "[無卡] 午餐"' "$PSK" --deny); a4=$(s2c t63 'hc send t2 "[無卡] 午餐"' "$PSK"); a6=$(s2c t63 'hc send t2 "午餐"' "$PSK")
+    a1=$(s2c t66 'hc send t2 "[#'"$nkc"'] 收到"' "$PSK"); a2=$(s2c t66 'hc send t2 "[無卡] 午餐"' "$PSK"); a3=$(s2c t66 'hc send t2 "[無卡] 午餐"' "$PSK" --deny); a4=$(s2c t67 'hc send t2 "[無卡] 午餐"' "$PSK"); a6=$(s2c t67 'hc send t2 "午餐"' "$PSK")
     check "kit.ps1 task sendcheck: [#channel], [無卡]: the same" '[ -z "$a1" ] && [ -z "$a2" ] && [ -z "$a3" ] && [ -z "$a4" ] && [ "$a6" = "$s6" ]'
 fi
 # ---------- act: the same words open on the card: reminded, added still; act N K words: usage; a reply goes to who spoke last too; done --all (#152 actions 14-17) ----------
