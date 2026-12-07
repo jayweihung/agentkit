@@ -122,7 +122,7 @@ prune_empty() { # prune_empty FILE PATH... : delete each PATH whose value is [] 
     done
     rm -f "$ops"
 }
-prune_deny() { prune_empty "$CLAUDE_DIR/settings.json" permissions.deny permissions hooks.SessionStart hooks.UserPromptSubmit hooks.Stop hooks.PreToolUse hooks; }
+prune_deny() { prune_empty "$CLAUDE_DIR/settings.json" permissions.deny permissions hooks.SessionStart hooks.UserPromptSubmit hooks.Stop hooks.PreToolUse hooks env; }
 
 json_get() { LC_ALL=C awk -f "$KIT_LIB/json.awk" -v get="$2" -v sep="${3:-}" "$1" 2>/dev/null; }   # json_get FILE PATH [SEP]
 json_strs() { # json_strs FILE A.B : the strings in the array at A.B, as JSON text ("..."), one per line (json_str NAME is one)
@@ -388,6 +388,11 @@ recommended_items() {
     done | awk 'NF && !seen[$0]++'
 }
 required_deny() { src_dirs | while IFS= read -r d; do yget "$d/kit.yaml" required.tools.deny; done | awk 'NF && !seen[$0]++'; }
+team_compact() { # the team's compact (kit.yaml compact: N, the first source that has one): the tools compact the conversation
+    # at N% of the context window; nothing when no source has one (kit leaves the tools' own setting)
+    local v; v=$(src_dirs | while IFS= read -r d; do yget "$d/kit.yaml" compact; done | awk 'NF { print; exit }')
+    case $v in "") ;; [1-9]|[1-9][0-9]) echo "$v";; *) warn "kit.yaml 的 compact 要是 1 到 99 的整數（對話用到幾 % 就壓縮），$v 不算：kit 不動各工具的設定";; esac
+}
 
 wanted() { # required + added - removed(non-required)
     { required_items; m_added | grep -vxF -f <(m_removed; echo '##none##'); } | awk 'NF && !seen[$0]++'
@@ -1345,13 +1350,15 @@ apply_claude() {
     if has_omp; then
         sync_mcp_json "$OMP_DIR/mcp.json" mcp.omp <<< "$mcps"
     fi
-    local plan; plan=$(block_plan)                           # what is not kit's or the company's (Codex's skills: in kit's block)
+    local plan compact; plan=$(block_plan)                   # what is not kit's or the company's (Codex's skills: in kit's block)
+    compact=$(team_compact)
     if has_codex; then
         codex_block "$(codex_mcp_toml <<< "$mcps"; codex_trust; codex_sandbox; codex_skills_off "$plan")"
-        KIT_BLOCK=$(codex_top) replace_top_block "$CODEX_DIR/config.toml" "$TOP_BEGIN" "$TOP_END"
+        KIT_BLOCK=$(codex_top "$compact") replace_top_block "$CODEX_DIR/config.toml" "$TOP_BEGIN" "$TOP_END"
     fi
     has_codex && codex_hooks                                 # the same two hooks as Claude's, for Codex and omp
     has_omp && omp_hook
+    has_omp && omp_compact "$compact"
     sync_plugins <<< "$plugins"
     sync_blocks "$plan"
 
@@ -1412,8 +1419,22 @@ EOF
     elif [ -z "$(state_get told statusline)" ]; then
         warn "Claude 已經有自己的 statusLine：kit 不動它，畫面程式看 Claude 的 context 用量改從對話紀錄估（只提醒這一次）"; state_set told statusline 1
     fi
+    # the team's compact -> env.CLAUDE_AUTOCOMPACT_PCT_OVERRIDE (Claude compacts at that % of the window). A value kit did
+    # not write is yours: kit leaves it; kit takes out only its own.
+    local cold ccur cnew=""; cold=$(state_get compact claude)
+    ccur=$(json_get "$CLAUDE_DIR/settings.json" env.CLAUDE_AUTOCOMPACT_PCT_OVERRIDE | tr -d '" \t\r\n')
+    if [ -n "$ccur" ] && [ "$ccur" != "$cold" ]; then
+        [ -z "$cold" ] || state_del compact claude
+        [ -z "$compact" ] || [ "$ccur" = "$compact" ] || [ -n "$(state_get told compact-claude)" ] || { warn "Claude 的 settings.json 已經有自己的 CLAUDE_AUTOCOMPACT_PCT_OVERRIDE（$ccur）：kit 不動它（團隊設的是 $compact）"; state_set told compact-claude 1; }
+    elif [ -n "$compact" ]; then
+        [ "$ccur" = "$compact" ] || { printf 'set\tenv.CLAUDE_AUTOCOMPACT_PCT_OVERRIDE\t%s\n' "$(json_str "$compact")" >> "$ops"; cnew=$compact; }
+    elif [ -n "$ccur" ]; then
+        printf 'del\tenv.CLAUDE_AUTOCOMPACT_PCT_OVERRIDE\n' >> "$ops"; cnew=-
+    elif [ -n "$cold" ]; then state_del compact claude
+    fi
     if [ -s "$ops" ]; then
         json_edit "$CLAUDE_DIR/settings.json" "$ops"; prune_deny
+        case $cnew in "") ;; -) state_del compact claude;; *) state_set compact claude "$cnew";; esac
         [ -z "$snew" ] || { state_set statusline claude "$sj"; state_del told statusline-removed; }
         while IFS= read -r n; do [ -z "$n" ] || state_set deny "$n" 1; done <<EOF
 $add
@@ -1563,6 +1584,21 @@ omp_hook() {
     local f="$OMP_DIR/hooks/pre/kit.js"
     if omp_hook_put "$f" "$(omp_hook_js "$(hook_cmd)" "" "$(required_deny)" "$(hook_cmd handoff-hook)" "$(hook_cmd "task sendcheck --deny")")"; then state_set hook.omp kit.js 1
     elif [ -z "$(state_get told omp-hook)" ]; then warn "$f 是你自己的檔：kit 不動它，omp 開啟時不會自動 kit sync"; state_set told omp-hook 1; fi
+}
+omp_compact() { # omp_compact COMPACT : the team's compact -> omp's compaction.thresholdPercent (written by omp config set /
+    # reset, only when it changes), the same as Claude's: a value kit did not write is yours
+    local cur old; old=$(state_get compact omp)
+    command -v omp >/dev/null 2>&1 || return 0
+    cur=$(yget "$OMP_DIR/config.yml" compaction.thresholdPercent | tr -d "\"' \r")
+    if [ -n "$cur" ] && [ "$cur" != "$old" ]; then
+        [ -z "$old" ] || state_del compact omp
+        [ -z "$1" ] || [ "$cur" = "$1" ] || [ -n "$(state_get told compact-omp)" ] || { warn "omp 的 config.yml 已經有自己的 compaction.thresholdPercent（$cur）：kit 不動它（團隊設的是 $1）"; state_set told compact-omp 1; }
+    elif [ -n "$1" ]; then
+        [ "$cur" = "$1" ] || { omp config set compaction.thresholdPercent "$1" >/dev/null 2>&1 && state_set compact omp "$1"; } || warn "omp config set compaction.thresholdPercent $1 沒有成功"
+    elif [ -n "$cur" ]; then
+        omp config reset compaction.thresholdPercent >/dev/null 2>&1 && state_del compact omp
+    elif [ -n "$old" ]; then state_del compact omp
+    fi
 }
 omp_tool_names() { # omp_tool_names "Read,Grep" -> omp's tools that do the same, comma-separated (one omp has not: dropped)
     printf '%s\n' "$1" | tr ',' '\n' | while IFS= read -r n; do
@@ -1996,7 +2032,18 @@ codex_sandbox() { # [sandbox_workspace_write] writable_roots = kit's notes folde
     mkdir -p "$NOTE_DIR"
     printf '[sandbox_workspace_write]\nwritable_roots = [%s]\n\n' "$(json_str "$NOTE_DIR")"
 }
-codex_top() { # project_root_markers with .agentkit, so Codex started in a sub-folder still finds the folder's own
+codex_top() { # codex_top COMPACT : Codex's top-level keys kit writes
+    codex_markers
+    # the team's compact: Codex compacts when a turn ends with the context past COMPACT% of the window (Codex has no
+    # percent for mid-turn: model_auto_compact_token_limit is tokens, one model's)
+    [ -n "${1:-}" ] || return 0
+    if toml_user "$CODEX_DIR/config.toml" | grep -q '^[[:space:]]*model_post_turn_compact_threshold_percent[[:space:]]*='; then
+        [ -n "$(state_get told compact-codex)" ] || { warn "Codex 的 config.toml 已經有自己的 model_post_turn_compact_threshold_percent：kit 不動它（團隊設的是 $1）"; state_set told compact-codex 1; }
+        return 0
+    fi
+    printf 'model_post_turn_compact_threshold_percent = %s\n' "$1"
+}
+codex_markers() { # project_root_markers with .agentkit, so Codex started in a sub-folder still finds the folder's own
     [ -n "$(dirs_registered)" ] || return 0
     if toml_user "$CODEX_DIR/config.toml" | grep -q '^[[:space:]]*project_root_markers[[:space:]]*='; then
         [ -n "$(state_get told codex-markers)" ] || { warn "Codex 的 config.toml 已經有自己的 project_root_markers：請自己加上 \".agentkit\"，不然在子資料夾開 Codex 讀不到資料夾自己的"; state_set told codex-markers 1; }
@@ -7423,7 +7470,9 @@ EOF
         [ "$k" = deny ] && printf 'rmstr\tpermissions.deny\t%s\n' "$n" >> "$ops"
         [ "$k" = hook ] && printf 'rmjson\thooks.%s\t%s\n' "$n" "$v" >> "$ops"
         [ "$k" = statusline ] && [ "$(json_get "$CLAUDE_DIR/settings.json" statusLine | tr -d ' \t\r\n')" = "$(printf '%s' "$v" | tr -d ' \t\r\n')" ] && printf 'del\tstatusLine\n' >> "$ops"
+        [ "$k $n" = "compact claude" ] && [ "$(json_get "$CLAUDE_DIR/settings.json" env.CLAUDE_AUTOCOMPACT_PCT_OVERRIDE | tr -d '" \t\r\n')" = "$v" ] && printf 'del\tenv.CLAUDE_AUTOCOMPACT_PCT_OVERRIDE\n' >> "$ops"
     done < "${STATE:-/dev/null}" 2>/dev/null
+    omp_compact ""                                           # omp's compaction.thresholdPercent, when kit wrote it
     [ -s "$ops" ] && { json_edit "$CLAUDE_DIR/settings.json" "$ops"; prune_deny; }
     : > "$ops"                                               # Codex's hooks.json, omp's hook module
     while IFS="$TAB" read -r k n v; do [ "$k" = hook.codex ] && printf 'rmjson\thooks.%s\t%s\n' "$n" "$v" >> "$ops"; done < "${STATE:-/dev/null}" 2>/dev/null

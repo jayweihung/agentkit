@@ -397,7 +397,7 @@ function Prune-Empty([string]$f, [string[]]$paths) { # delete each PATH whose va
         if ($v -eq '[]' -or $v -eq '{}') { Json-Edit $f @(, @('del', $p)) }
     }
 }
-function Prune-Deny { Prune-Empty (Join-Path $ClaudeDir 'settings.json') @('permissions.deny', 'permissions', 'hooks.SessionStart', 'hooks.UserPromptSubmit', 'hooks.Stop', 'hooks.PreToolUse', 'hooks') }
+function Prune-Deny { Prune-Empty (Join-Path $ClaudeDir 'settings.json') @('permissions.deny', 'permissions', 'hooks.SessionStart', 'hooks.UserPromptSubmit', 'hooks.Stop', 'hooks.PreToolUse', 'hooks', 'env') }
 
 function Text-Hash([string]$s) {
     $sha = [Security.Cryptography.SHA256]::Create()
@@ -738,6 +738,13 @@ function Kit-Items([string]$section) {
     Uniq @(foreach ($d in Src-Dirs) { foreach ($k in 'rule', 'skill', 'mcp', 'plugin') { foreach ($n in YGet (Join-Path $d 'kit.yaml') "$section.${k}s") { "${k}:$n" } } })
 }
 function Required-Deny { Uniq @(foreach ($d in Src-Dirs) { YGet (Join-Path $d 'kit.yaml') 'required.tools.deny' }) }
+function Team-Compact { # the team's compact (kit.yaml compact: N, the first source that has one): the tools compact the conversation
+    # at N% of the context window; '' when no source has one (kit leaves the tools' own setting)
+    $v = @(foreach ($d in Src-Dirs) { YGet (Join-Path $d 'kit.yaml') 'compact' }) | Where-Object { $_ -ne '' } | Select-Object -First 1
+    if (-not $v) { return '' }
+    if ($v -cmatch '^[1-9][0-9]?$') { return $v }
+    Warn "kit.yaml 的 compact 要是 1 到 99 的整數（對話用到幾 % 就壓縮），$v 不算：kit 不動各工具的設定"; ''
+}
 function Wanted { # required + added - removed
     $removed = M-Removed
     Uniq (@(Kit-Items 'required') + @(M-Added | Where-Object { $removed -notcontains $_ }))
@@ -2496,6 +2503,20 @@ function Omp-Hook {
     if (Omp-HookPut $f (Omp-HookJs (Hook-Cmd) @() @(Required-Deny) (Hook-Cmd 'handoff-hook') (Hook-Cmd 'task sendcheck --deny'))) { State-Set 'hook.omp' 'kit.js' 1 }
     elseif ($null -eq (State-Get 'told' 'omp-hook')) { Warn "$f 是你自己的檔：kit 不動它，omp 開啟時不會自動 kit sync"; State-Set 'told' 'omp-hook' 1 }
 }
+function Omp-Compact([string]$compact) { # the team's compact -> omp's compaction.thresholdPercent (written by omp config set /
+    # reset, only when it changes), the same as Claude's: a value kit did not write is yours
+    $old = State-Get 'compact' 'omp'
+    if (-not (Has-Command 'omp')) { return }
+    $cur = (@(YGet (Join-Path $OmpDir 'config.yml') 'compaction.thresholdPercent') -join '') -replace "[`"' `r]", ''
+    if ($cur -and $cur -ne $old) {
+        if ($old) { State-Del 'compact' 'omp' }
+        if ($compact -and $cur -ne $compact -and $null -eq (State-Get 'told' 'compact-omp')) { Warn "omp 的 config.yml 已經有自己的 compaction.thresholdPercent（$cur）：kit 不動它（團隊設的是 $compact）"; State-Set 'told' 'compact-omp' 1 }
+    } elseif ($compact) {
+        if ($cur -ne $compact) { if (Plugin-Run omp @('config', 'set', 'compaction.thresholdPercent', $compact)) { State-Set 'compact' 'omp' $compact } }
+    } elseif ($cur) {
+        if (Plugin-Run omp @('config', 'reset', 'compaction.thresholdPercent') -Quiet) { State-Del 'compact' 'omp' }
+    } elseif ($old) { State-Del 'compact' 'omp' }
+}
 function Omp-ToolNames($only) { # Claude's tool names -> omp's tools that do the same, comma-separated (one omp has not: dropped)
     $map = @{ Read = @('read'); Write = @('write'); Edit = @('edit', 'ast_edit'); MultiEdit = @('edit', 'ast_edit'); NotebookEdit = @('edit')
         Bash = @('bash', 'eval'); Grep = @('grep', 'ast_grep'); Glob = @('glob', 'find'); LS = @('find', 'glob'); Task = @('task'); Agent = @('task')
@@ -2533,12 +2554,13 @@ function Apply-All {
         Sync-McpJson (Join-Path $OmpDir 'mcp.json') 'mcp.omp' $mcps
     }
     $plan = @(Block-Plan)                                     # what is not kit's or the company's (Codex's skills: in kit's block)
+    $compact = Team-Compact
     if ($codex) {
         [void](Codex-Block ((Codex-Mcp-Toml $mcps) + (Codex-Trust) + (Codex-Sandbox) + (Codex-SkillsOff $plan)).TrimEnd("`n"))
-        [void](Replace-TopBlock (Join-Path $CodexDir 'config.toml') $TopBegin $TopEnd (Codex-Top))
+        [void](Replace-TopBlock (Join-Path $CodexDir 'config.toml') $TopBegin $TopEnd (Codex-Top $compact))
     }
     if ($codex) { Codex-Hooks }                              # the same two hooks as Claude's, for Codex and omp
-    if ($omp) { Omp-Hook }
+    if ($omp) { Omp-Hook; Omp-Compact $compact }
     Sync-Plugins $plugins
     Sync-Blocks $plan
 
@@ -2595,8 +2617,21 @@ function Apply-All {
     } elseif ($null -eq (State-Get 'told' 'statusline')) {
         Warn 'Claude 已經有自己的 statusLine：kit 不動它，畫面程式看 Claude 的 context 用量改從對話紀錄估（只提醒這一次）'; State-Set 'told' 'statusline' 1
     }
+    # the team's compact -> env.CLAUDE_AUTOCOMPACT_PCT_OVERRIDE (Claude compacts at that % of the window). A value kit did
+    # not write is yours: kit leaves it; kit takes out only its own.
+    $cold = State-Get 'compact' 'claude'; $cnew = ''
+    $ccur = (Flat-Json (Json-Get $sf 'env.CLAUDE_AUTOCOMPACT_PCT_OVERRIDE')).Replace('"', '')
+    if ($ccur -and $ccur -ne $cold) {
+        if ($cold) { State-Del 'compact' 'claude' }
+        if ($compact -and $ccur -ne $compact -and $null -eq (State-Get 'told' 'compact-claude')) { Warn "Claude 的 settings.json 已經有自己的 CLAUDE_AUTOCOMPACT_PCT_OVERRIDE（$ccur）：kit 不動它（團隊設的是 $compact）"; State-Set 'told' 'compact-claude' 1 }
+    } elseif ($compact) {
+        if ($ccur -ne $compact) { $ops.Add(@('set', 'env.CLAUDE_AUTOCOMPACT_PCT_OVERRIDE', (Json-Str $compact))); $cnew = $compact }
+    } elseif ($ccur) {
+        $ops.Add(@('del', 'env.CLAUDE_AUTOCOMPACT_PCT_OVERRIDE')); $cnew = '-'
+    } elseif ($cold) { State-Del 'compact' 'claude' }
     if ($ops.Count -gt 0) {
         Json-Edit (Join-Path $ClaudeDir 'settings.json') $ops.ToArray(); Prune-Deny
+        if ($cnew -eq '-') { State-Del 'compact' 'claude' } elseif ($cnew) { State-Set 'compact' 'claude' $cnew }
         if ($snew) { State-Set 'statusline' 'claude' $sj; State-Del 'told' 'statusline-removed' }
         foreach ($n in $add) { State-Set 'deny' $n 1 }
         foreach ($n in $del) { State-Del 'deny' $n }
@@ -2947,7 +2982,18 @@ function Codex-Sandbox { # [sandbox_workspace_write] writable_roots = kit's note
     Ensure-Dir $NoteDir
     "[sandbox_workspace_write]`nwritable_roots = [$(Json-Str $NoteDir)]`n`n"
 }
-function Codex-Top { # project_root_markers with .agentkit, so Codex started in a sub-folder still finds the folder's own
+function Codex-Top([string]$compact) { # Codex's top-level keys kit writes
+    $t = Codex-Markers
+    # the team's compact: Codex compacts when a turn ends with the context past COMPACT% of the window (Codex has no
+    # percent for mid-turn: model_auto_compact_token_limit is tokens, one model's)
+    if (-not $compact) { return $t }
+    if (@(Toml-User (Join-Path $CodexDir 'config.toml') | Where-Object { $_ -match '^\s*model_post_turn_compact_threshold_percent\s*=' }).Count -gt 0) {
+        if ($null -eq (State-Get 'told' 'compact-codex')) { Warn "Codex 的 config.toml 已經有自己的 model_post_turn_compact_threshold_percent：kit 不動它（團隊設的是 $compact）"; State-Set 'told' 'compact-codex' 1 }
+        return $t
+    }
+    $t + "model_post_turn_compact_threshold_percent = $compact`n"
+}
+function Codex-Markers { # project_root_markers with .agentkit, so Codex started in a sub-folder still finds the folder's own
     if (@(Dirs-Registered).Count -eq 0) { return '' }
     if (@(Toml-User (Join-Path $CodexDir 'config.toml') | Where-Object { $_ -match '^\s*project_root_markers\s*=' }).Count -gt 0) {
         if ($null -eq (State-Get 'told' 'codex-markers')) { Warn 'Codex 的 config.toml 已經有自己的 project_root_markers：請自己加上 ".agentkit"，不然在子資料夾開 Codex 讀不到資料夾自己的'; State-Set 'told' 'codex-markers' 1 }
@@ -9113,7 +9159,9 @@ function Cmd-Uninstall($rest) {
         if ($f[0] -eq 'deny') { $ops.Add(@('rmstr', 'permissions.deny', $f[1])) }
         if ($f[0] -eq 'hook') { $ops.Add(@('rmjson', "hooks.$($f[1])", $f[2])) }
         if ($f[0] -eq 'statusline' -and (Flat-Json (Json-Get (Join-Path $ClaudeDir 'settings.json') 'statusLine')) -eq (Flat-Json $f[2])) { $ops.Add(@('del', 'statusLine')) }
+        if ($f[0] -eq 'compact' -and $f[1] -eq 'claude' -and (Flat-Json (Json-Get (Join-Path $ClaudeDir 'settings.json') 'env.CLAUDE_AUTOCOMPACT_PCT_OVERRIDE')).Replace('"', '') -eq $f[2]) { $ops.Add(@('del', 'env.CLAUDE_AUTOCOMPACT_PCT_OVERRIDE')) }
     }
+    Omp-Compact ''                                           # omp's compaction.thresholdPercent, when kit wrote it
     if ($ops.Count -gt 0) { Json-Edit (Join-Path $ClaudeDir 'settings.json') $ops.ToArray(); Prune-Deny }
     # Codex's hooks.json, omp's hook module
     $ch = Join-Path $CodexDir 'hooks.json'

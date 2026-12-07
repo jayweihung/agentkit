@@ -4,6 +4,12 @@
 更新：`kit self-update`，再 `kit sync`；終端機程式整個關掉重開。
 **每台跑 agent 的電腦或主機都要更新**（例如連到的 Linux），不然那台的 agent 用不到新功能。
 
+## 0.32.2（2026-12-07）
+
+更新後要做：團隊來源的 `kit.yaml` 加 `compact: 60`，每台 `kit self-update` 再 `kit sync`；已經開著的 agent 重開才讀得到。
+
+- 新：`kit.yaml` 的 `compact: N`（1–99）：`kit sync` 讓 Claude（`env.CLAUDE_AUTOCOMPACT_PCT_OVERRIDE`）、Codex（`model_post_turn_compact_threshold_percent`，一輪回完時）、omp（`compaction.thresholdPercent`）在 context 用到 N% 時自動壓縮。你自己設的別的值不動（提醒一次）；拿掉 `compact` 或 `kit uninstall` 只收回 kit 寫的。
+
 ## 0.32.1（2026-12-07）
 
 更新後要做：放卡片那台先 `kit self-update`。畫面程式：任務卡 `shas.live` 從一個字串改成每台一筆的陣列 `[{machine, kind, sha, tree, from, how, same}]`（舊資料是 `machine` 為 `null` 的一筆），`shas` 多 `sent_tree`、`sent_kind`、`sent_how`、`reviewed_tree`、`reviewed_kind`、`reviewed_how`；`how` 是 `reported` 的標「回報的」。出版的程式改成 `kit task set N live --read <clone>`（或 `--on <機器>` 在那台讀）。

@@ -324,6 +324,14 @@ Claude 撞到方案的用量上限停下來（「You've hit your 5-hour limit ·
 
 **context 快滿時先交接（Claude、Codex、omp）**：`kit sync` 也在 `~/.claude/settings.json` 加一個 `UserPromptSubmit` hook（`kit handoff-hook`）。context 到 80%、再到 90% 時，你下一句話送出去時各提醒 Claude 一次：先寫或更新專案資料夾的 `HANDOFF.md`（做完什麼、下一步、還沒解決的、怎麼驗證）、用 `kit note` 記一行進度，並跟你說 context 快滿了，可以開新的 agent 從 `HANDOFF.md` 和 `kit note --history` 接著做，或 `/compact`。用的是 kit statusLine 存的數字（只看一個小檔，很快）；你用自己的 statusLine 時就不會提醒。`/compact` 後掉回 80% 以下，之後再滿會再提醒。Codex（kit 0.6.7 起）也有：`~/.codex/hooks.json` 裡同樣的 hook，數字從 Codex 的對話檔（hook 給的 `transcript_path`）讀，照 Codex 自己的算法。omp（kit 0.6.7 起）也有：kit 的 hook 模組（`~/.omp/agent/hooks/pre/kit.js`）在你每次送出一句話前跑同一個 hook，數字從 omp 的 session 檔讀，提醒放在那一輪給模型的訊息裡（畫面上不顯示）。`kit uninstall` 會拿掉。
 
+**對話用到幾 % 就自動壓縮（0.32.2 起）**：團隊來源的 `kit.yaml` 寫 `compact: 60`（1 到 99 的整數；好幾個來源都寫時用第一個），每台 `kit sync` 就把三個工具都設成對話用到 context 的 60% 就自動壓縮，不用一台一台改，也不用開著 Kit 面板：
+
+- Claude：`~/.claude/settings.json` 的 `env.CLAUDE_AUTOCOMPACT_PCT_OVERRIDE` 設成 `"60"`。
+- Codex：`~/.codex/config.toml` 開頭 kit 管的那段加 `model_post_turn_compact_threshold_percent = 60`：一輪回完時 context 超過 60% 就壓縮。Codex 沒有「一輪做到一半」用百分比的設定（`model_auto_compact_token_limit` 是某個模型的 token 數，換模型就不對），所以做到一半還是照 Codex 自己的上限。
+- omp：用 `omp config set compaction.thresholdPercent 60` 寫進 `~/.omp/agent/config.yml`（值沒變就不跑）。
+
+你自己已經設了別的值（不是 kit 寫的），kit 不動它，只提醒一次。`kit.yaml` 拿掉 `compact`，下次 `kit sync` 只收回 kit 寫的那個值（Codex 那行跟著 kit 那段一起拿掉、omp 用 `omp config reset`）；`kit uninstall` 也會收回。設了 60% 之後，上面 80%、90% 的交接提醒通常不會出現（還沒到就壓縮了）。
+
 ### context 細項：token 用在哪裡
 
     kit context --pid <pid> [--tool claude|codex|omp] [--dir 資料夾] --detail [--fresh]
