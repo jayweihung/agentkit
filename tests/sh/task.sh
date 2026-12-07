@@ -133,6 +133,10 @@ check "task meet --close: the latest open meeting, a meetend line (extra: its nu
 HC_TERMINAL_ID=t7 tk say 1 "晚到的看法" >/dev/null 2>&1
 out=$(tk show 1 2>&1)
 check "task show: the meetings for people (a reply after the conclusion: not counted)" 'echo "$out" | grep -qx "會議 #1：用 A 還是 B？（qa、dev、nobody；回了 1/3；已結論）" && echo "$out" | grep -qx "會議 #2：-x 要不要（dev；回了 0/1；已結論）"'
+: > "$FHC/log"; out=$(PATH="$FHC:$PATH" tk meet 2 --with qa,mach/t9 "跨機器看稿" --json 2>/dev/null)
+KIT_TAB=mach/t9 tk say 2 "看過了" --kind reply >/dev/null 2>&1
+check "task meet: a tab on another machine (machine/tab) is asked, sent to it, and its reply counts" 'printf "%s" "$out" | mj /dev/stdin "assert d[\"sent\"][1]==dict(agent=\"mach/t9\", tab=\"mach/t9\", sent=True), d" && grep -q "mach/t9" "$FHC/log" && tk show 2 2>&1 | grep -q "回了 1/2"'
+tk meet 2 --close "看完" >/dev/null 2>&1
 n0=$(wc -l < "$TD/1.tsv")
 e1=$(tk meet 1 --with Bad x --json 2>/dev/null); r1=$?; e2=$(tk meet 1 --with "a,,b" x 2>&1); r2=$?; e3=$(tk meet 1 --with a,b,c,d,e,f,g x 2>&1); r3=$?
 e4=$(tk meet 1 x 2>&1); r4=$?; e5=$(tk meet 1 --with a "$(printf "%0301d" 0)" --json 2>/dev/null); r5=$?; e6=$(tk meet 1 --with a 2>&1); r6=$?

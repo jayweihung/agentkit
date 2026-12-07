@@ -4043,7 +4043,7 @@ function flush(   i, j, k, st, ti, ch, go, ve, wy, bd, pv, ls, last, since, hit,
     if (since == "" || !hit || (mode ~ /^(json|line|status|patrol|left|event)$/ && !all && st == "done") || (max && ++cnt > max)) return
     if (mode == "chan") { print ch "\t" st; return }   # kit channel list: "channel TAB state" of every task, done ones too
     for (j = 1; j <= nm; j++) { i = mi[j]; ee = (j in me) ? me[j] : n + 1; mg[j] = split(E[i], G, ","); rp[j] = 0; mw[j] = ""   # meetings: who replied (a reply line of theirs before its end; not a patrol)
-        for (x = 1; x <= mg[j]; x++) { ok = 0; for (t = i + 1; t < ee; t++) if (K[t] == "reply" && A[t] == G[x] && index(X[t], "巡邏：") != 1) { ok = 1; break }
+        for (x = 1; x <= mg[j]; x++) { ok = 0; for (t = i + 1; t < ee; t++) if (K[t] == "reply" && (A[t] == G[x] || B[t] == G[x]) && index(X[t], "巡邏：") != 1) { ok = 1; break }
             if (ok) rp[j]++; else mw[j] = mw[j] (mw[j] != "" ? "," : "") G[x] } }
     if (mode == "patrol") {     # idle: taken, nothing for IDLE seconds (not when every action not done waits for its event, not met nor overdue); ask: the oldest still waiting, an hour; act: the oldest whose after are all done, IDLE since the last
         x = 0; for (j = 1; j <= nc; j++) if (!dn[j]) { if (wst(j) != "wait") { x = 0; break }; x = 1 }
@@ -4441,10 +4441,9 @@ EOF2
                 if [ -n "$json" ]; then printf '{"id": %s, "meet": %s}\n' "$TN" "$k" >&3; else say "任務 #${TN} 會議 #${k} 的結論：$TX"; fi
             else
                 [ -n "$wi" ] || die_c usage "$use"
-                case $wi in *[!a-z0-9,-]*) die_c usage "agent 名稱只能有小寫英文字母、數字、-：$wi";; esac
                 a=""; nk=0
-                while IFS= read -r x; do                                  # each once, in the order given
-                    valid_name "$x" || die_c usage "agent 名稱只能有小寫英文字母、數字、-：$x"
+                while IFS= read -r x; do                                  # each once, in the order given (an agent, or a tab on another machine)
+                    task_who "$x" || die_c usage "agent 名稱只能有小寫英文字母、數字、-（別台的格子：機器/格子）：$x"
                     case ",$a," in *",$x,"*) ;; *) a="$a${a:+,}$x"; nk=$((nk + 1));; esac
                 done <<EOF2
 $(printf '%s\n' "$wi" | tr ',' '\n')

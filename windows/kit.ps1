@@ -5768,7 +5768,7 @@ function Task-Cards([string]$mode, $ids, [bool]$all = $false, [int]$max = 0, [st
         $mg = @{}; $rp = @{}; $mw = @{}                                   # meetings: who replied (a reply line of theirs before its end; not a patrol)
         for ($j = 1; $j -le $mi.Count; $j++) {
             $i = $mi[$j - 1]; $ee = if ($me.ContainsKey("$j")) { $me["$j"] } else { $n }; $g = ([string]$ev[$i][5]).Split(','); $mg[$j] = $g.Count; $rp[$j] = 0; $miss = New-List
-            foreach ($x in $g) { $ok = $false; for ($t = $i + 1; $t -lt $ee; $t++) { if ($ev[$t][1] -ceq 'reply' -and $ev[$t][2] -ceq $x -and -not ([string]$ev[$t][4]).StartsWith('巡邏：', [StringComparison]::Ordinal)) { $ok = $true; break } }
+            foreach ($x in $g) { $ok = $false; for ($t = $i + 1; $t -lt $ee; $t++) { if ($ev[$t][1] -ceq 'reply' -and ($ev[$t][2] -ceq $x -or $ev[$t][3] -ceq $x) -and -not ([string]$ev[$t][4]).StartsWith('巡邏：', [StringComparison]::Ordinal)) { $ok = $true; break } }
                 if ($ok) { $rp[$j]++ } else { $miss.Add($x) } }
             $mw[$j] = $miss.ToArray() -join ','
         }
@@ -6617,10 +6617,9 @@ function Cmd-Task($rest) { # kit task new|list|show|say|set|take|done|act|meet|s
                 if ($json) { Out-Json ('{"id": ' + $tn[0] + ', "meet": ' + $k + '}') } else { Say "任務 #$($tn[0]) 會議 #$k 的結論：$tx" }
             } else {
                 if (-not $wi) { Die-C usage $use }
-                if ($wi -cnotmatch '^[a-z0-9,-]*\z') { Die-C usage "agent 名稱只能有小寫英文字母、數字、-：$wi" }
                 $ag = New-List
-                foreach ($x in $wi.Split(',')) {                         # each once, in the order given
-                    if (-not (Valid-Name $x)) { Die-C usage "agent 名稱只能有小寫英文字母、數字、-：$x" }
+                foreach ($x in $wi.Split(',')) {                         # each once, in the order given (an agent, or a tab on another machine)
+                    if (-not (Task-Who $x)) { Die-C usage "agent 名稱只能有小寫英文字母、數字、-（別台的格子：機器/格子）：$x" }
                     if (-not $ag.Contains($x)) { $ag.Add($x) }
                 }
                 if ($ag.Count -lt 1 -or $ag.Count -gt 6) { Die-C usage "開會要 1 到 6 個 agent：$wi" }

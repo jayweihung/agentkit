@@ -9,6 +9,7 @@
 更新後要做：每台 `kit self-update`。每個頻道想指定誰負責回：`kit channel set <頻道> --lead <agent>`（沒指定就是第一個成員，沒有成員就是主管）。畫面程式要用新指令、讀 `lead` 先確認 `kit api` 至少 1.44。
 
 - 新：在頻道講話有入口、有人接。`kit channel say <頻道> "一句話"` 記在頻道自己的紀錄，用 hc 送給頻道的負責人（告訴它怎麼回）；`kit channel reply <頻道> <編號> "回答"` 回一則（問的是 agent 就送回它的格子）；`kit channel show <頻道>` 看最近說了什麼、誰負責、哪些還沒回。
+- 新：`kit task meet --with` 可以邀別台的格（`機器/格子`，例如 `home/t2`），問題直接送到那格，它用 `kit task say --kind reply` 回就算回了（以前只收這台的 agent 名字，跨機器的設計審查開不了會）。
 - 新：`kit channel say --file <路徑>`（可以好幾個）：成員和負責人每人用 `hc put` 收到檔，送出的那句帶上每人收到的路徑；`show --json` 每則多 `files`。
 - 新：負責人 `office.conf` 的 `channel.<頻道>.lead=`，`kit channel set <頻道> --lead <agent>`（只給 `--lead` 其他不動）；`kit channel list` 每行多「負責：X」，JSON（和 `kit status --json` 的 `channels`）每項最後多 `lead`。
 - 新：沒人回的問題巡邏會追：`kit office patrol` 列出過了 `--idle` 還沒回的（`why` 是 `channel`，`id` 是 `null`，多 `channel`、`msg`、`lead`）；`--nudge` 提醒負責人，提醒 2 次都沒動就交給主管。

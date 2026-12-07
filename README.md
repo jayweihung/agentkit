@@ -435,7 +435,7 @@ agent 停下來等你點頭（例如要你同意才能裝、才能上線）時�
     kit task act <編號> "行動" [--agent agent] [--after 行動編號]... [--json]    記一個行動（0.25.0 起）
     kit task act <編號> <行動編號> done [--json]                               行動做完了，叫醒等它的行動
     kit task act <編號> ["行動" | <行動編號>] --wait 種類:鍵 [--eta 分鐘]          這個行動在等一個事件（0.31.0 起）
-    kit task meet <編號> --with agent,agent... [--] "題目" [--json]            開會：問幾個 agent 的看法（0.27.0 起）
+    kit task meet <編號> --with agent,agent... [--] "題目" [--json]            開會：問幾個 agent（或別台的格 機器/格子）的看法（0.27.0 起）
     kit task meet <編號> --close "結論" [--json]                              最近一個開著的會議做結論
     kit task stopcheck [--json]                                              這一格還有什麼要做：接的任務、別人的卡上派給它的行動（0.27.1 起）
 
