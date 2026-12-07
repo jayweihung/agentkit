@@ -75,6 +75,19 @@ assert d[\"folder\"][\"items\"]==[{\"kind\":\"skill\",\"name\":\"tc\"}] and {\"k
     out=$(KIT_DRY_RUN=1 $k open claude --tab t1 2>&1); $k tab show t1 --json > "$T/$tag-bind.json" 2>/dev/null
     check "$tag: tab bind: the agent in tab.tsv and show --json (no role); its memory the agent's, the tab's added (the agent's own kept)" '[ $r1 -eq 0 ] && grep -qx "agent	hello" "$TB/t1/tab.tsv" && pj "$T/$tag-bind.json" "assert d[\"agent\"]==\"hello\" and \"role\" not in d" && echo "$out" | grep -qF "$H/.config/agentkit/memory/hello" && grep -qx tab "$H/.config/agentkit/memory/hello/a.md" && grep -qx agent "$H/.config/agentkit/memory/hello/b.md" && [ -f "$TB/t1/memory/a.md" ]'
     check "$tag: tab bind: refused for an agent kit does not have, or no tab known" '[ $r2 -ne 0 ] && echo "$o2" | grep -q "找不到 agent nope" && [ $r3 -ne 0 ] && echo "$o3" | grep -q "不知道是哪一格"'
+    # kit tab resume (kit 0.32.7, kit api 1.54): only its shell left: the tab's Claude conversation typed back into it (a fake hc)
+    HD="$T/hc-$tag"; mkdir -p "$HD"; printf '{"foreground":{"name":"zsh"}}\n' > "$HD/fg"; : > "$HD/log"
+    printf '#!/bin/sh\ncase "$1" in get) [ ! -f "%s/gone" ] || exit 3; cat "%s/fg";; send) printf "%%s\\n" "$*" >> "%s/log";; esac\n' "$HD" "$HD" "$HD" > "$HD/hc"; chmod +x "$HD/hc"
+    KIT_DRY_RUN=1 $k open claude --tab t7 >/dev/null 2>&1; KIT_DRY_RUN=1 $k open codex --tab t8 >/dev/null 2>&1
+    o1=$(PATH="$HD:$PATH" $k tab resume t7 --json 2>/dev/null)
+    printf 'session\tabc-1\n' >> "$TB/t7/tab.tsv"; printf 'session\tx1\n' >> "$TB/t8/tab.tsv"
+    o2=$(PATH="$HD:$PATH" $k tab resume t7 --json 2>/dev/null); r2=$?; l2=$(cat "$HD/log")
+    printf '{"foreground":{"name":"claude"}}\n' > "$HD/fg"; o3=$(PATH="$HD:$PATH" $k tab resume t7 --json 2>/dev/null)
+    : > "$HD/gone"; o4=$(PATH="$HD:$PATH" $k tab resume t7 --json 2>/dev/null); rm -f "$HD/gone"
+    o5=$(PATH="$HD:$PATH" $k tab resume t8 --json 2>/dev/null); o6=$(PATH="$HD:$PATH" $k tab resume m1/t7 2>&1); r6=$?
+    check "$tag: tab resume: only a shell left: kit open claude --tab-env HC_TERMINAL_ID -- --resume <its session> typed there (hc send --force); the JSON" '[ $r2 -eq 0 ] && [ "$l2" = "send --force t7 kit open claude --tab-env HC_TERMINAL_ID -- --resume abc-1" ] && printf "%s" "$o2" | pj /dev/stdin "assert d[\"tab\"]==\"t7\" and d[\"tool\"]==\"claude\" and d[\"session\"]==\"abc-1\" and d[\"typed\"]==\"kit open claude --tab-env HC_TERMINAL_ID -- --resume abc-1\""'
+    check "$tag: tab resume refused, nothing typed: no session, not Claude (no_session); its agent runs (live); Herdr has no such tab (not_found); another machine's tab (usage)" 'printf "%s" "$o1" | pj /dev/stdin "assert d[\"error\"][\"code\"]==\"no_session\"" && printf "%s" "$o5" | pj /dev/stdin "assert d[\"error\"][\"code\"]==\"no_session\"" && printf "%s" "$o3" | pj /dev/stdin "assert d[\"error\"][\"code\"]==\"live\"" && printf "%s" "$o4" | pj /dev/stdin "assert d[\"error\"][\"code\"]==\"not_found\"" && [ $r6 -ne 0 ] && echo "$o6" | grep -q "hc exec --on m1" && [ "$(cat "$HD/log")" = "$l2" ]'
+    $k tab rm t7 t8 >/dev/null 2>&1
     # kit agent NAME delete (kit 0.21.0): the file out of its source; git rm when git has it
     printf -- '---\nname: gone\ndescription: g\n---\nx\n' > "$S/agents/gone.md"; printf -- '---\nname: kept\ndescription: k\n---\nx\n' > "$S/agents/kept.md"
     o1=$($k agent gone delete 2>&1); r1=$?; o2=$($k agent nope delete 2>&1); r2=$?; o3=$($k agent ../hello delete 2>&1); r3=$?

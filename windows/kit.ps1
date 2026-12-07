@@ -21,7 +21,7 @@ foreach ($v in @((Join-Path $KitLib 'VERSION'), (Join-Path (Split-Path -Parent $
 }
 # what programs read (kit api): MAJOR.MINOR; MAJOR +1 when something changes incompatibly, MINOR +1 when fields or
 # commands are added. unix/kit has the same.
-$script:KitApi = '1.53'
+$script:KitApi = '1.54'
 function Env-Or($name, $default) { $v = [Environment]::GetEnvironmentVariable($name); if ($v) { $v } else { $default } }
 $script:KitConf = Env-Or 'AGENTKIT_CONFIG' (Join-Path $UserHome '.config/agentkit')
 $script:KitSrc = Env-Or 'AGENTKIT_SOURCES' (Join-Path $UserHome 'agentkit')
@@ -8125,8 +8125,25 @@ function Transcript-Check { # print Claude's SessionStart JSON (a warning) when 
         [Console]::Out.WriteLine('{"systemMessage":' + (Json-Str $msg) + ',"hookSpecificOutput":{"hookEventName":"SessionStart","additionalContext":' + (Json-Str $ctx) + '}}')
     } catch { }
 }
-function Sync-Hook { # run by Claude at start: warn when it saves no transcript; sync in the background, at most every 10 minutes
+function Tab-Session { # Claude's SessionStart JSON (stdin) -> its session_id in the tab.tsv of the tab whose agent this claude is
+    # (the tab's pid: this claude, or kit waiting for it), for kit tab resume; a claude run inside it is not. Quiet (as unix/kit's tab_session)
+    try {
+        $id = if ($env:KIT_TAB) { [string]$env:KIT_TAB } else { [string]$env:HC_TERMINAL_ID }
+        if ($id -cnotmatch '^[A-Za-z0-9_][A-Za-z0-9._-]{0,63}\z') { return }
+        $t = Tab-Dir $id; $q = Tab-Get $t 'pid'
+        if (-not $q -or (Tab-Get $t 'tool') -cne 'claude') { return }
+        $p = $PID; $c = ''
+        for ($i = 0; $i -lt 6; $i++) { $p = Proc-Parent $p; if ($p -le 1) { return }; $c = Proc-Name $p; if ($c -eq 'claude') { break } }
+        if ($c -ne 'claude' -or ("$p" -cne $q -and "$(Proc-Parent $p)" -cne $q)) { return }
+        $sr = New-Object IO.StreamReader ([Console]::OpenStandardInput()), $Utf8, $true   # (Claude closes stdin; read once, only here)
+        $rd = $sr.ReadToEndAsync(); if (-not $rd.Wait(2000)) { return }
+        $s = Str-Of 'session_id' $rd.Result
+        if ($s -cmatch '^[A-Za-z0-9_-]+\z') { Tab-Set $t 'session' $s }
+    } catch { }
+}
+function Sync-Hook { # run by Claude at start: warn when it saves no transcript; note its session in its tab; sync in the background, at most every 10 minutes
     Transcript-Check
+    Tab-Session
     if (-not (Test-Path -LiteralPath $Machine)) { exit 0 }
     $stamp = Join-Path $KitConf 'last-sync'; $lock = Join-Path $KitConf 'sync.lock'
     if ((Test-Path -LiteralPath $stamp) -and (Get-Item -LiteralPath $stamp).LastWriteTime -gt (Get-Date).AddMinutes(-10)) { exit 0 }
@@ -9429,11 +9446,30 @@ function Tab-Bind($rest) { # kit tab bind AGENT [--tab ID] (as unix/kit's tab_bi
     Tab-Set $t 'memory' $m
     Say "kit：分頁 $id 現在是 ${ag}：進度和要你同意的事記在 $ag 下，重開也還在；這格的 Claude 下次開起來用 $ag 的記憶"
 }
-function Cmd-Tab($rest) { # kit tab list [--json] | show ID [--json] | bind AGENT [--tab ID] | rm ID... | keep [ID...]
+function Tab-Resume($rest) { # kit tab resume TAB [--json]: the Claude conversation that tab ran, typed into its shell (as unix/kit's tab_resume)
+    $use = '用法：kit tab resume <分頁> [--json]'; $id = ''; $json = $false
+    foreach ($a in @($rest)) { $a = [string]$a; if ($a -ceq '--json') { $json = $true } elseif ($a.StartsWith('-') -or $id) { Die-C usage $use } else { $id = $a } }
+    if (-not $id) { Die-C usage $use }
+    if ($json) { $script:JsonOut = $true }
+    if (Far-Tab $id) { $m, $x = $id.Split('/', 2); Die-C usage "kit tab resume 只接這台的分頁：到那台跑（hc exec --on $m -- kit tab resume $x）" }
+    Tab-Ok $id; Need-Init
+    $t = Tab-Dir $id; $tool = Tab-Get $t 'tool'; $sid = Tab-Get $t 'session'
+    if (-not (Test-Path -LiteralPath (Join-Path $t 'tab.tsv') -PathType Leaf)) { Die-C no_tab "沒有分頁 ${id}（kit open --tab 開過、還沒清掉的才有）" }
+    if ($tool -and $tool -cne 'claude') { Die-C no_session "分頁 $id 上次開的是 ${tool}，kit 只接回 Claude 的對話：自己在那一格打 kit open $tool --tab-env HC_TERMINAL_ID，再用 $tool 自己的方式接回" }
+    if ($sid -cnotmatch '^[A-Za-z0-9_-]+\z') { Die-C no_session "kit 沒記到分頁 $id 的 Claude 對話（kit 0.32.7 以前開的，或不是 kit open 開的）：自己在那一格打 kit open claude --tab-env HC_TERMINAL_ID -- --resume，從清單挑" }
+    if (-not @(Get-Command hc -CommandType Application -ErrorAction SilentlyContinue).Count) { Die-C unreachable "這台沒有 hc：沒辦法在分頁 $id 打字" }
+    switch (Tab-State $id) { 'live' { Die-C live "分頁 $id 的 agent 還在跑：不用接回" } 'gone' { Die-C not_found "Herdr 沒有分頁 ${id}（關掉了？）" } }
+    $line = "kit open claude --tab-env HC_TERMINAL_ID -- --resume $sid"
+    $null = Hc-Out @('send', '--force', $id, $line); if ($script:HcRc -ne 0) { Die-C unreachable "打不進分頁 ${id}（hc send 失敗）：自己在那一格打 $line" }
+    if ($json) { Out-Json "{`"kit`": $(Json-S $KitVersion), `"api`": $(Json-S $KitApi), `"tab`": $(Json-S $id), `"tool`": `"claude`", `"session`": $(Json-S $sid), `"typed`": $(Json-S $line)}" }
+    else { Say "kit：在分頁 $id 打了 $line" }
+}
+function Cmd-Tab($rest) { # kit tab list [--json] | show ID [--json] | bind AGENT [--tab ID] | resume ID [--json] | rm ID... | keep [ID...]
     $rest = @($rest | Where-Object { $null -ne $_ })
-    $use = '用法：kit tab list [--json] | kit tab show <分頁> [--json] | kit tab bind <agent> [--tab <分頁>] | kit tab rm <分頁>... | kit tab keep [<分頁>...]'
+    $use = '用法：kit tab list [--json] | kit tab show <分頁> [--json] | kit tab bind <agent> [--tab <分頁>] | kit tab resume <分頁> [--json] | kit tab rm <分頁>... | kit tab keep [<分頁>...]'
     $sub = if ($rest.Count) { [string]$rest[0] } else { '' }; $json = $false; $ids = @()
     if ($sub -ceq 'bind') { Tab-Bind @(if ($rest.Count -gt 1) { $rest[1..($rest.Count - 1)] }); return }
+    if ($sub -ceq 'resume') { Tab-Resume @(if ($rest.Count -gt 1) { $rest[1..($rest.Count - 1)] }); return }
     foreach ($a in @(if ($rest.Count -gt 1) { $rest[1..($rest.Count - 1)] })) { if ($a -ceq '--json') { $json = $true } elseif ($a.StartsWith('-')) { Die-C usage $use } else { Tab-Ok $a; $ids += $a } }
     if ($json) { $script:JsonOut = $true }
     Need-Init
@@ -11411,6 +11447,7 @@ kit - 管理 AI 寫程式工具的 rule、skill、MCP 和 agent
   kit add|rm --tab <分頁> <種類> <名字>   只改這個分頁（下面的資料夾或帳號已經有的不加）
   kit tab list|show <分頁> [--json]   有哪些分頁、一個分頁三層各有什麼
   kit tab bind <agent> [--tab <分頁>]  這格從現在起是這個 agent：進度、要你同意的事、Claude 的記憶跟著 agent，換格子還在
+  kit tab resume <分頁> [--json]       那一格的 agent 結束了、只剩 shell：在那格打字接回它上次的 Claude 對話
   kit tab rm <分頁>... | kit tab keep [<分頁>...]   分頁關掉了：清掉它那一份（keep：留這些和還在跑的，別的清掉）
   kit sync [--force]                全部換成來源最新的（自動的同步只裝新加的、拿掉不要的，已經在用的不換）
   kit sync --dry-run                先看 skill 會怎麼改，給一個雜湊；kit sync --expect 雜湊：清單一樣才改

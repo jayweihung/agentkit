@@ -20,6 +20,14 @@ if [ -x "$FC/claude" ]; then
     out=$(tc CLAUDE_CODE_CHILD_SESSION=1 KIT_TRANSCRIPT_CHECK=0); check "transcript: KIT_TRANSCRIPT_CHECK=0: nothing said" '[ -z "$out" ]'
     printf '{"hooks":{"SessionStart":[{"hooks":[{"type":"command","command":"~/.claude/hooks/transcript-check.sh"}]}]}}\n' > "$T/tch/.claude/settings.json"
     out=$(tc CLAUDE_CODE_CHILD_SESSION=1); check "transcript: your own transcript-check hook: kit says nothing (no second warning)" '[ -z "$out" ]'
+    # the session Claude gives the hook (stdin) goes in the tab.tsv of the tab this claude is (its pid, or the one above:
+    # kit.ps1 waiting for it), for kit tab resume; a claude whose tab's pid is another's (claude -p inside it) writes nothing
+    TT="$T/tch/.config/agentkit/tabs/t5"; mkdir -p "$TT"
+    ts() { ( unset CLAUDE_CODE_CHILD_SESSION HC_TERMINAL_ID; export HOME="$T/tch" KIT_TAB=t5
+             fcl "printf 'tool\\tclaude\\npid\\t%s\\n' ${2:-\$PPID} > '$TT/tab.tsv'; printf '%s' '{\"session_id\":\"$1\",\"source\":\"startup\"}' | '$KIT' sync --hook" ) >/dev/null 2>&1
+           awk -F'\t' '$1 == "session" { print $2 }' "$TT/tab.tsv"; }
+    g1=$(ts s-1); g2=$(ts s-2 1)
+    check "transcript: sync --hook notes Claude's session in its tab's tab.tsv (kit tab resume); not for a claude that is not the tab's" '[ "$g1" = s-1 ] && [ -z "$g2" ]'
 else echo "(transcript check: skipped, no C compiler on this Mac)"; fi
 
 finish

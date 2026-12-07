@@ -34,6 +34,23 @@ if ((Test-Path (Join-Path $FC 'claude')) -or (Test-Path (Join-Path $FC 'claude.e
     TC @{ CLAUDE_CODE_CHILD_SESSION = '1'; KIT_TRANSCRIPT_CHECK = '0' }; Check 'transcript: KIT_TRANSCRIPT_CHECK=0: nothing said' { $out -eq '' }
     W "$TH/.claude/settings.json" '{"hooks":{"SessionStart":[{"hooks":[{"type":"command","command":"~/.claude/hooks/transcript-check.sh"}]}]}}'
     TC @{ CLAUDE_CODE_CHILD_SESSION = '1' }; Check 'transcript: your own transcript-check hook: kit says nothing (no second warning)' { $out -eq '' }
+    # the session Claude gives the hook (stdin) goes in the tab.tsv of the tab this claude is (kit.ps1's tab pid: the kit
+    # waiting for it, here this test), for kit tab resume; a claude whose tab's pid is another's writes nothing
+    $TT = Join-Path $TH '.config/agentkit/tabs/t5'; [void](New-Item -ItemType Directory -Force -Path $TT)
+    function TS([string]$sid, [string]$tp) {
+        W "$TT/tab.tsv" "tool`tclaude`npid`t$tp`n"
+        $keep = @{}; foreach ($v in 'HOME', 'USERPROFILE', 'KIT_TAB', 'CLAUDE_CODE_CHILD_SESSION') { $keep[$v] = [Environment]::GetEnvironmentVariable($v) }
+        $env:HOME = $TH; $env:USERPROFILE = $TH; $env:KIT_TAB = 't5'; $env:CLAUDE_CODE_CHILD_SESSION = $null
+        $kc = "`"$Exe`" -NoProfile -ExecutionPolicy Bypass -File `"$Kit`" sync --hook"; $j = "{`"session_id`":`"$sid`",`"source`":`"startup`"}"
+        try {
+            if ($OnWindows) { Start-Process -FilePath (Join-Path $FC 'claude.exe') -ArgumentList "/d /c `"echo $j| $kc`"" -Wait -NoNewWindow }
+            elseif ($IsMacOS) { & "$FC/claude" "printf '%s' '$j' | $kc" *> $null }
+            else { & "$FC/claude" -c "printf '%s' '$j' | $kc; :" *> $null }
+        } finally { foreach ($v in $keep.Keys) { [Environment]::SetEnvironmentVariable($v, $keep[$v]) } }
+        $l = @((ReadT "$TT/tab.tsv") -split "`n" | Where-Object { $_ -match "^session`t" }); if ($l.Count) { $l[0].Split("`t")[1].Trim() } else { '' }
+    }
+    $g1 = TS 's-1' "$PID"; $g2 = TS 's-2' '1'
+    Check 'transcript: sync --hook notes Claude''s session in its tab''s tab.tsv (kit tab resume); not for a claude that is not the tab''s' { $g1 -ceq 's-1' -and $g2 -eq '' }
 } else { [Console]::WriteLine('(transcript check: skipped, no C compiler on this Mac)') }
 
 } finally { Done }
