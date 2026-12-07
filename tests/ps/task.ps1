@@ -1,4 +1,5 @@
 ﻿. (Join-Path $PSScriptRoot "../lib.ps1")
+$env:TASK_ACTMANY = '1000'   # the cards here gather many actions; the reminder (#90) is checked in tests/sh/task.sh
 try {
 # ---------- kit task: a task card the agents (and you) work on together (kit 0.23.0, kit api 1.28; 0.24.0, 1.29; 0.25.0, 1.30; 0.27.0, 1.32) ----------
 # tests/sh/task.sh has the rest, with both kits (the same output)

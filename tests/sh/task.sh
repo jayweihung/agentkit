@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 . "$(dirname "$0")/../lib.sh"
 cd "$T"
+export TASK_ACTMANY=1000   # the cards here gather many actions; the reminder (#90) has its own check, its own TASK_ACTMANY
 mj() { python3 -c "import json,sys;d=json.load(open(sys.argv[1]));exec(sys.argv[2])" "$@"; }
 at0() { sed -E 's/^  "at": [0-9]+,$/  "at": 0,/'; }
 # ---------- kit task: a task card the agents (and you) work on together (kit 0.23.0, kit api 1.28; 0.24.0, 1.29; 0.25.0, 1.30; 0.27.0, 1.32) ----------

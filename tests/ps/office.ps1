@@ -1,4 +1,5 @@
 ﻿. (Join-Path $PSScriptRoot "../lib.ps1")
+$env:TASK_ACTMANY = '1000'   # the cards here gather many actions; the reminder (#90) is checked in tests/sh/task.sh
 try {
 # ---------- kit office: one sentence for the supervisor, a patrol of the stuck tasks (kit 0.26.0, kit api 1.31) ----------
 # tests/sh/office.sh has the rest, with both kits (the same output)

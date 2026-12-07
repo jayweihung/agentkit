@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 . "$(dirname "$0")/../lib.sh"
 cd "$T"
+export TASK_ACTMANY=1000   # cards here gather many actions; the reminder (#90) is checked in task.sh
 mj() { python3 -c "import json,sys;d=json.load(open(sys.argv[1]));exec(sys.argv[2])" "$@"; }
 at0() { sed -E 's/^  "at": [0-9]+,$/  "at": 0,/'; }
 # ---------- kit office: one sentence for the supervisor, a patrol of the stuck tasks (kit 0.26.0, kit api 1.31) ----------
