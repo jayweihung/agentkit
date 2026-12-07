@@ -9,6 +9,7 @@
 更新後要做：每台 `kit self-update`。
 
 - 改：`kit task act … --wait ask:t1d` 這種只寫格號的，這台的 hc 找不到那一格就擋下，提示「是不是 home/t1d？」（跟 `--agent` 一樣）。以前收下了卻永遠叫不醒（t1d6，卡 #90）。kit pending 的名字（`ask:t1d-26`）、`ask:機器/格` 照收。
+- 改：`--wait ask:<鍵>` 的鍵不是這台的 pending 題、也不是格或 agent，印「kit: 提醒：…沒人跑 kit event ask <鍵> 就不會醒…」，照樣記下（t1d6，卡 #90）。等站長答題用 `kit pending add --id <鍵>` 掛，答了 kit 自己送 `kit event ask <鍵> answered`。
 
 ## 0.32.9（2026-12-08）
 

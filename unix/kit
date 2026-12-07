@@ -5101,6 +5101,9 @@ cmd_task() { # kit task new|list|show|say|set|take|done|act|meet|stopcheck ... (
             [ -z "$wt" ] || wait_spec "$wt" "$eta"                     # checked before anything is written
             [ "${WKIND-}" != ask ] || [ -z "$wt" ] || case $WKEY in t[0-9]*[!0-9a-z]*) ;; t[0-9]*)   # ask:<bare tab id> hc here does not know: never woken (t1d6, #90)
                 [ -e "$NOTE_DIR/pending/$WKEY" ] || task_reach "$WKEY" || die_c usage "叫不到 ask:${WKEY}：這台的 hc 沒有這一格${KR_HINT}（別台的格子寫 ask:機器/格子）";; esac
+            [ "${WKIND-}" != ask ] || [ -z "$wt" ] || [ -e "$PEND_DIR/$WKEY" ] || task_agent_tab "$WKEY" >/dev/null ||   # a key no one here sends: said, taken (t1d6, #90)
+                { command -v hc >/dev/null 2>&1 && hc get "$WKEY" --json >/dev/null 2>&1 </dev/null; } ||
+                printf 'kit: 提醒：ask:%s 不是這台的 pending 題，也不是格或 agent：沒人跑 kit event ask %s 就不會醒（題或格在別台可以不管；等站長答題，用 kit pending add --id %s 掛題）\n' "$WKEY" "$WKEY" "$WKEY" >&2
             if [ $np = 2 ] && [ -n "$wt" ] && [ -z "$dd" ] && case $p2 in ""|*[!0-9]*) false;; esac; then   # K --wait: on an action there
                 [ -z "$aft$to" ] || die_c usage "$use"
                 [ ${#p2} -le 9 ] && [ $((10#$p2)) -ge 1 ] && [ $((10#$p2)) -le "$nk" ] || die_c not_found "任務 #${TN} 沒有行動 #${p2}"
