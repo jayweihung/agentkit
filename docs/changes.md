@@ -4,6 +4,16 @@
 更新：`kit self-update`，再 `kit sync`；終端機程式整個關掉重開。
 **每台跑 agent 的電腦或主機都要更新**（例如連到的 Linux），不然那台的 agent 用不到新功能。
 
+## 0.31.8（2026-12-07）
+
+更新後要做：每台 `kit self-update`。每個頻道想指定誰負責回：`kit channel set <頻道> --lead <agent>`（沒指定就是第一個成員，沒有成員就是主管）。畫面程式要用新指令、讀 `lead` 先確認 `kit api` 至少 1.44。
+
+- 新：在頻道講話有入口、有人接。`kit channel say <頻道> "一句話"` 記在頻道自己的紀錄，用 hc 送給頻道的負責人（告訴它怎麼回）；`kit channel reply <頻道> <編號> "回答"` 回一則（問的是 agent 就送回它的格子）；`kit channel show <頻道>` 看最近說了什麼、誰負責、哪些還沒回。
+- 新：`kit channel say --file <路徑>`（可以好幾個）：成員和負責人每人用 `hc put` 收到檔，送出的那句帶上每人收到的路徑；`show --json` 每則多 `files`。
+- 新：負責人 `office.conf` 的 `channel.<頻道>.lead=`，`kit channel set <頻道> --lead <agent>`（只給 `--lead` 其他不動）；`kit channel list` 每行多「負責：X」，JSON（和 `kit status --json` 的 `channels`）每項最後多 `lead`。
+- 新：沒人回的問題巡邏會追：`kit office patrol` 列出過了 `--idle` 還沒回的（`why` 是 `channel`，`id` 是 `null`，多 `channel`、`msg`、`lead`）；`--nudge` 提醒負責人，提醒 2 次都沒動就交給主管。
+- 新：`kit task new "標題" --channel <頻道> --from-msg <編號>`：把頻道裡的問題開成任務，新卡第一行引用那則，頻道裡記「開成任務 #N」。
+
 ## 0.31.7（2026-12-07）
 
 更新後要做：每台 `kit self-update`。畫面程式要讀 `why`、`bounds` 先確認 `kit api` 至少 1.43。
