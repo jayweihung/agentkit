@@ -87,7 +87,7 @@ HC_TERMINAL_ID=t7 pk add --keep --id a4 "等一下就拿掉" >/dev/null 2>&1
 o4=$(pk add --keep --id a5 --task 99 x 2>&1); r4=$?
 AGENTKIT_CONFIG="$TK/conf" "$KIT" status --json > "$TK/st2.json" 2>/dev/null
 check "pending add: the tab's task, or --task: an ask line; status --json: pending task (then sign) at the end, the cards' asks" '[ "$(grep "	ask	" "$TD/1.tsv" | cut -f2-6)" = "$(printf "ask	dev	t7	要你同意：上線	a1
-ask	dev	t7	等一下就拿掉	a4")" ] && grep -q "	ask	dev	t7	要你看：私事	a2$" "$TD/3.tsv" && [ ! -f "$TK/conf/notes/pending/a5" ] && [ $r4 -ne 0 ] && mj "$TK/st2.json" "p={x[\"id\"]: x for x in d[\"pending\"]}; assert list(p[\"a1\"])[-6:]==[\"task\",\"sign\",\"fyi\",\"say\",\"in\",\"blocking\"] and p[\"a1\"][\"task\"]==1 and p[\"a2\"][\"task\"]==3 and p[\"a3\"][\"task\"] is None; t={x[\"id\"]: x for x in d[\"tasks\"]}; assert t[1][\"asks\"]==[\"a1\",\"a4\"] and t[3][\"asks\"]==[\"a2\"]"'
+ask	dev	t7	等一下就拿掉	a4")" ] && grep -q "	ask	dev	t7	要你看：私事	a2$" "$TD/3.tsv" && [ ! -f "$TK/conf/notes/pending/a5" ] && [ $r4 -ne 0 ] && mj "$TK/st2.json" "p={x[\"id\"]: x for x in d[\"pending\"]}; assert list(p[\"a1\"])[-8:]==[\"task\",\"sign\",\"fyi\",\"say\",\"in\",\"blocking\",\"default\",\"auto_at\"] and p[\"a1\"][\"task\"]==1 and p[\"a2\"][\"task\"]==3 and p[\"a3\"][\"task\"] is None; t={x[\"id\"]: x for x in d[\"tasks\"]}; assert t[1][\"asks\"]==[\"a1\",\"a4\"] and t[3][\"asks\"]==[\"a2\"]"'
 o1=$(PATH="$FHC:$PATH" pk answer a1 "好，上吧" 2>&1); r1=$?
 pk done a4 >/dev/null 2>&1
 # "later": kit keeps whole seconds, so a1 again in the second of its old ask line would still be that task's; wait past it
@@ -146,7 +146,7 @@ check "task meet: a bad or empty agent name, 7 agents, no --with, too long, no t
 tk meet 3 --with qa "私下開會" >/dev/null 2>&1
 check "status --json: a private one's meets: []; show: there" 'AGENTKIT_CONFIG="$TK/conf" "$KIT" status --json 2>/dev/null | mj /dev/stdin "t={x[\"id\"]: x for x in d[\"tasks\"]}; assert t[3][\"meets\"]==[] and [x[\"m\"] for x in t[1][\"meets\"]]==[1,2]" && tk show 3 --json 2>/dev/null | mj /dev/stdin "assert [x[\"topic\"] for x in d[\"meets\"]]==[\"私下開會\"]"'
 check "help: kit task meet" 'kit help 2>&1 | grep -q "^  kit task meet <編號> --with " && kit help 2>&1 | grep -q "^  kit task meet <編號> --close "'
-check "api: 1.56" '[ "$(kit api)" = 1.56 ]'
+check "api: 1.57" '[ "$(kit api)" = 1.57 ]'
 if [ -n "$PWSH" ]; then
     for c in "list" "list --all" "list --json" "list --all --find parser --json" "show 1" "show 1 --json" "show 2" "show 3 --json" "act 1 2 done --proof 測過#1 --json" "act 1 7 done --proof 測過#1 --json" "act 1 x --after 6 --json" "act 1 x --after 9" "meet 1 --close x --json" "meet 1 --with Bad x" "meet 1 --with a,b,c,d,e,f,g x --json" "meet 1 --with a,,b x" "meet 1 x"; do
         # shellcheck disable=SC2086
@@ -719,5 +719,19 @@ if [ -n "$PWSH" ]; then
     w1=$(pw 14 測過); w2=$(pw 15 "跑了 abc1234"); w3=$(pw 16 "看 77aa001"); w4=$(pw 17 "截圖 $TK/nope.png"); y1=$(pw 18 "abc1234 紅是偶發，重跑 5e51a0f 綠"); y2=$(pw 19 "截圖（$TK/shot.png）"); y3=$(pw 20 "日誌 home:/x/y.log")
     n2=$(LC_ALL=C awk -F'\t' '$2 == "actdone"' "$TD/$v.tsv" | wc -l | tr -d ' ')
     check "kit.ps1 --proof evidence: the same" '[ "$w1" = "$v1" ] && [ "$w2" = "$v2" ] && [ "$w3" = "$v3" ] && [ "$w4" = "$v4" ] && [ -z "$y1$y2$y3" ] && [ "$n2" = 19 ]'
+fi
+# ---------- kit pending add --default C [--after 24h]: no one answers by then, kit answers it (from auto); patrol and stopcheck --hook look (kit 0.32.11, kit api 1.57) ----------
+PD2="$TK/conf/notes/pending"; tk_p() { ( cd "$W" && AGENTKIT_CONFIG="$TK/conf" "$KIT" pending "$@" ); }
+tk_p add "驗收 A" --id dfa --keep --choice 通過 --choice 要改 --default 通過 --after 2m >/dev/null 2>&1; d0=$?
+x1=$(tk_p add x --id dfx --keep --choice a --default b 2>&1); y1=$?; x2=$(tk_p add x --id dfx --keep --after 2h 2>&1); y2=$?; x3=$(tk_p add x --id dfx --keep --choice a --default a --sign 2>&1); y3=$?; x4=$(tk_p add x --id dfx --keep --choice a --default a --after 3d 2>&1); y4=$?
+dj=$(tk_p --json 2>/dev/null); dl=$(tk_p 2>&1)
+sed "s/^	auto	.*/	auto	1000/" "$PD2/dfa" > "$PD2/dfa.x" && mv "$PD2/dfa.x" "$PD2/dfa"; echo '{}' | tk stopcheck --hook >/dev/null 2>&1
+check "pending add --default: the choice and its time kept, listed, in --json (default, auto_at ms); a default not a choice, --after alone, --sign, 3d: usage; its time come: stopcheck --hook answers it from auto (decisions.log), the item gone" '[ $d0 = 0 ] && [ $y1 -ne 0 ] && [ $y2 -ne 0 ] && [ $y3 -ne 0 ] && [ $y4 -ne 0 ] && [ ! -f "$PD2/dfx" ] &&
+    printf "%s" "$dj" | mj /dev/stdin "import time; x=[p for p in d[\"pending\"] if p[\"id\"]==\"dfa\"][0]; assert x[\"default\"]==\"通過\" and 0 < x[\"auto_at\"] - time.time()*1000 <= 121000, x" &&
+    printf "%s\n" "$dl" | grep -q "沒人按就照「通過」" && [ ! -f "$PD2/dfa" ] && tail -n 1 "$TK/conf/decisions.log" | awk -F"\t" "\$2 == \"dfa\" && \$4 == \"通過\" && \$10 == \"auto\" { f = 1 } END { exit !f }"'
+if [ -n "$PWSH" ]; then
+    tk_p add "驗收 B" --id dfb --keep --choice 通過 --choice 要改 --default 通過 >/dev/null 2>&1; a=$(tk_p --json 2>/dev/null); b=$( cd "$W" && AGENTKIT_CONFIG="$TK/conf" "$PWSH" -NoProfile -File "$HERE/../windows/kit.ps1" pending --json 2>/dev/null )
+    sed "s/^	auto	.*/	auto	1000/" "$PD2/dfb" > "$PD2/dfb.x" && mv "$PD2/dfb.x" "$PD2/dfb"; echo '{}' | tp stopcheck --hook >/dev/null 2>&1
+    check "kit.ps1 pending --default: the same JSON; stopcheck --hook answers it from auto" '[ -n "$a" ] && [ "$a" = "$b" ] && [ ! -f "$PD2/dfb" ] && tail -n 1 "$TK/conf/decisions.log" | awk -F"\t" "\$2 == \"dfb\" && \$10 == \"auto\" { f = 1 } END { exit !f }"'
 fi
 finish

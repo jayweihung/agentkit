@@ -73,7 +73,7 @@ Remove-Item env:HC_TERMINAL_ID
 Kit pending add --keep --id a3 '沒有任務的'
 KitJ status --json; $j = J
 $p = @{}; foreach ($x in @($j.pending)) { $p[$x.id] = $x }; $t = @{}; foreach ($x in @($j.tasks)) { $t[[string]$x.id] = $x }
-Check 'pending add: the tab''s task, or --task: an ask line; status --json: pending task at the end, the cards'' asks' { (ReadT "$TD/1.tsv").Contains("`task`tdev`tt7`t要你同意：上線`ta1`n") -and (Keys $p['a1']).EndsWith(',choices,task,sign,fyi,say,in,blocking') -and $p['a1'].task -eq 1 -and $p['a2'].task -eq 3 -and $null -eq $p['a3'].task -and (@($t['1'].asks) -join ',') -ceq 'a1' -and (@($t['3'].asks) -join ',') -ceq 'a2' }
+Check 'pending add: the tab''s task, or --task: an ask line; status --json: pending task at the end, the cards'' asks' { (ReadT "$TD/1.tsv").Contains("`task`tdev`tt7`t要你同意：上線`ta1`n") -and (Keys $p['a1']).EndsWith(',choices,task,sign,fyi,say,in,blocking,default,auto_at') -and $p['a1'].task -eq 1 -and $p['a2'].task -eq 3 -and $null -eq $p['a3'].task -and (@($t['1'].asks) -join ',') -ceq 'a1' -and (@($t['3'].asks) -join ',') -ceq 'a2' }
 $env:PATH = $withHc; Kit pending answer a1 '好，上吧'; $r1 = $rc; $env:PATH = $noHc
 Kit pending done a2
 KitJ task show 1 --json; $j1 = J; KitJ task show 3 --json; $j3 = J
@@ -124,7 +124,7 @@ Kit pending add --keep --id s1 --sign '要你同意：買 100 股'
 KitJ status --json; $j = J; $p = @($j.pending | Where-Object { $_.id -ceq 's1' })
 Kit pending; $o1 = $out
 KitJ pending answer s1 買 --json; $r2 = $rc; $j2 = J
-Check 'pending add --sign: a TAB sign line, sign true in status --json (before fyi, last), said in the list; no --sig: need-sig, kept' { (ReadT $PF).EndsWith("`n`tsign`n") -and $p[0].sign -eq $true -and (Keys $p[0]).EndsWith(',task,sign,fyi,say,in,blocking') -and $o1.Contains('  要在 Mac 按指紋簽') -and $r2 -ne 0 -and $j2.error.code -ceq 'need-sig' -and (Test-Path -LiteralPath $PF) }
+Check 'pending add --sign: a TAB sign line, sign true in status --json (before fyi, last), said in the list; no --sig: need-sig, kept' { (ReadT $PF).EndsWith("`n`tsign`n") -and $p[0].sign -eq $true -and (Keys $p[0]).EndsWith(',task,sign,fyi,say,in,blocking,default,auto_at') -and $o1.Contains('  要在 Mac 按指紋簽') -and $r2 -ne 0 -and $j2.error.code -ceq 'need-sig' -and (Test-Path -LiteralPath $PF) }
 KitJ pending sign-message s1 ' 買 ' --at 1765000000 --host mac1 --json; $r1 = $rc; $j1 = J
 Check 'pending sign-message (kit api 1.35): the message herdr-sign signs, the time and host it was built with; the item kept' { $r1 -eq 0 -and $j1.message -ceq "herdr-decision-v1`ns1`n-`n要你同意：買 100 股`n買`n1765000000`nmac1" -and $j1.at -eq 1765000000 -and $j1.host -ceq 'mac1' -and (Test-Path -LiteralPath $PF) }
 W "$H/.config/herdr-app/sign/pub.txt" "$spub`n"

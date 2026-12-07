@@ -4,6 +4,12 @@
 更新：`kit self-update`，再 `kit sync`；終端機程式整個關掉重開。
 **每台跑 agent 的電腦或主機都要更新**（例如連到的 Linux），不然那台的 agent 用不到新功能。
 
+## 0.32.11（2026-12-08）
+
+更新後要做：每台 `kit self-update`。kit api 1.57。
+
+- 新：`kit pending add … --choice 通過 --choice 要改 --default 通過 [--after 24h]`：時間到還沒人按，kit 自己照預設答（決定紀錄記成 `auto`），照常告訴掛題的格（「[沒人按，時間到照預設]」）、在卡上記一句、叫醒 `--wait ask:<題名>` 的行動。`--after` 預設 24 小時，最多 30 天；`--default` 要是其中一個 `--choice`；`--sign` 的題目不能有預設。`kit office patrol` 和每次 Claude 停下來（`kit task stopcheck --hook`）都會看一次。`kit status --json` 的 pending 多了 `default`、`auto_at`。站長 12/8：「驗收題掛 24 小時沒人按就算通過」（t56k，卡 #71）。
+
 ## 0.32.10（2026-12-08）
 
 更新後要做：每台 `kit self-update`。

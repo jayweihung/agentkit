@@ -13,7 +13,7 @@ KIT_LIB=$(cd "$(dirname "$0")" && pwd)
 KIT_VERSION=$(cat "$KIT_LIB/VERSION" 2>/dev/null || cat "$KIT_LIB/../VERSION" 2>/dev/null || echo dev)
 # what programs read (kit api): MAJOR.MINOR; MAJOR +1 when something changes incompatibly, MINOR +1 when fields or
 # commands are added. kit.ps1 has the same.
-KIT_API=1.56
+KIT_API=1.57
 KIT_CONF=${AGENTKIT_CONFIG:-$HOME/.config/agentkit}
 KIT_SRC=${AGENTKIT_SOURCES:-$HOME/agentkit}
 MACHINE="$KIT_CONF/machine.yaml"
@@ -3892,15 +3892,15 @@ proc_up() { # proc_up PID : that process and the ones above it (at most 12, spac
     done
     printf '%s' "$out"
 }
-pend_read() { # pend_read ID [FILE] : P_PID P_DIR P_AT P_WHAT P_UP P_TAB P_AGENT P_CHOICES (one a line) P_SIGN P_FYI P_BLOCK (1 or empty) P_SAY P_IN of that item; 1 when there is none or its agent is gone
+pend_read() { # pend_read ID [FILE] : P_PID P_DIR P_AT P_WHAT P_UP P_TAB P_AGENT P_CHOICES (one a line) P_SIGN P_FYI P_BLOCK (1 or empty) P_SAY P_IN P_DEF P_AUTO (--default, its time) of that item; 1 when there is none or its agent is gone
     local f=${2:-$PEND_DIR/$1} st l i=0 s1=""
-    P_PID=; P_DIR=; P_AT=; P_WHAT=; P_UP=; P_TAB=; P_AGENT=; P_CHOICES=; P_SIGN=; P_FYI=; P_BLOCK=; P_SAY=; P_IN=
+    P_PID=; P_DIR=; P_AT=; P_WHAT=; P_UP=; P_TAB=; P_AGENT=; P_CHOICES=; P_SIGN=; P_FYI=; P_BLOCK=; P_SAY=; P_IN=; P_DEF=; P_AUTO=
     [ -f "$f" ] || return 1
     while IFS= read -r l || [ -n "$l" ]; do                     # (read by the shell itself: kit status reads every item, twice)
         i=$((i + 1))
         case $i in
             1) s1=$l;; 2) P_PID=$l;; 3) P_DIR=$l;; 4) P_AT=$l;; 5) P_WHAT=$l;; 6) P_UP=${l//[!0-9 ]/};; 7) P_TAB=$l;; 8) P_AGENT=$l;;
-            *) case $l in "${TAB}sign") P_SIGN=1;; "${TAB}fyi") P_FYI=1;; "${TAB}blocking") P_BLOCK=1;; "${TAB}say${TAB}"*) P_SAY=${l#"${TAB}say${TAB}"};; "${TAB}in${TAB}"*) P_IN=${l#"${TAB}in${TAB}"};; ""|"$TAB"*) ;; *) P_CHOICES="$P_CHOICES${P_CHOICES:+$LF}$l";; esac;;
+            *) case $l in "${TAB}sign") P_SIGN=1;; "${TAB}fyi") P_FYI=1;; "${TAB}blocking") P_BLOCK=1;; "${TAB}say${TAB}"*) P_SAY=${l#"${TAB}say${TAB}"};; "${TAB}in${TAB}"*) P_IN=${l#"${TAB}in${TAB}"};; "${TAB}default${TAB}"*) P_DEF=${l#"${TAB}default${TAB}"};; "${TAB}auto${TAB}"*) P_AUTO=${l#"${TAB}auto${TAB}"};; ""|"$TAB"*) ;; *) P_CHOICES="$P_CHOICES${P_CHOICES:+$LF}$l";; esac;;
         esac
     done < "$f"
     if [ -n "$P_PID" ] && [ -z "$P_AGENT" ]; then              # an agent's waits on until done: a new tab of it takes it on                                 # gone: no such process, or another process has that pid
@@ -3919,7 +3919,7 @@ pend_json() { # one {"kind": "owner", ...} line per item that still waits
     json_sv m "$m"
     pend_ids | while IFS= read -r id; do                       # (the JSON built in this shell: a subshell a field made kit status slow)
         pend_read "$id" || continue
-        local i w d p u="" t a c x ch="" k sy n
+        local i w d p u="" t a c x ch="" k sy n df au
         json_sv i "$id"; json_sv w "$P_WHAT"; sy=null; [ -z "$P_SAY" ] || json_sv sy "$P_SAY"; n=null; [ -z "$P_IN" ] || json_sv n "$P_IN"; d=null; [ -z "$P_DIR" ] || json_sv d "$P_DIR"; t=null; [ -z "$P_TAB" ] || json_sv t "$P_TAB"; a=null; [ -z "$P_AGENT" ] || json_sv a "$P_AGENT"
         case $P_PID in ""|*[!0-9]*) p=null;; *) p=$((10#$P_PID));; esac
         for x in $P_UP; do u="$u${u:+, }$((10#$x))"; done
@@ -3928,13 +3928,14 @@ $P_CHOICES
 EOF
         k=$(pend_task "$id" "$P_AT" "$asks"); case $k in ""|*[!0-9]*) k=null;; *) k=$((10#$k));; esac
         P_SIGN=${P_SIGN:+true}; P_FYI=${P_FYI:+true}; P_BLOCK=${P_BLOCK:+true}
-        printf '{"kind": "owner", "id": %s, "what": %s, "since": %s000, "machine": %s, "dir": %s, "pid": %s, "up": [%s], "tab": %s, "agent": %s, "choices": [%s], "task": %s, "sign": %s, "fyi": %s, "say": %s, "in": %s, "blocking": %s}\n' "$i" "$w" \
-            "${P_AT:-0}" "$m" "$d" "$p" "$u" "$t" "$a" "$ch" "$k" "${P_SIGN:-false}" "${P_FYI:-false}" "$sy" "$n" "${P_BLOCK:-false}"
+        df=null; au=null; [ -z "$P_DEF" ] || { json_sv df "$P_DEF"; case $P_AUTO in ""|*[!0-9]*) ;; *) au=$((10#$P_AUTO))000;; esac; }
+        printf '{"kind": "owner", "id": %s, "what": %s, "since": %s000, "machine": %s, "dir": %s, "pid": %s, "up": [%s], "tab": %s, "agent": %s, "choices": [%s], "task": %s, "sign": %s, "fyi": %s, "say": %s, "in": %s, "blocking": %s, "default": %s, "auto_at": %s}\n' "$i" "$w" \
+            "${P_AT:-0}" "$m" "$d" "$p" "$u" "$t" "$a" "$ch" "$k" "${P_SIGN:-false}" "${P_FYI:-false}" "$sy" "$n" "${P_BLOCK:-false}" "$df" "$au"
     done
 }
 pend_from() { # pend_from FROM : PFROM, where an answer came from (desktop, phone, terminal; empty: terminal), else usage
     PFROM=${1:-terminal}
-    case $PFROM in desktop|phone|terminal) ;; *) die_c usage "--from 只能是 desktop、phone、terminal：$PFROM";; esac
+    case $PFROM in desktop|phone|terminal|auto) ;; *) die_c usage "--from 只能是 desktop、phone、terminal、auto：$PFROM";; esac   # (auto: its --default, no one answered in time)
 }
 pend_answered() { # the newest 20 answers of the last day in decisions.log, newest first, as JSON items (a,b,...)
     [ -f "$KIT_CONF/decisions.log" ] || return 0
@@ -3945,6 +3946,17 @@ pend_answered() { # the newest 20 answers of the last day in decisions.log, newe
         END { for (i = n; i > 0 && i > n - 20; i--) printf "%s%s", (i < n ? ", " : ""), l[i] }'
 }
 pend_prune() { local id; pend_ids | while IFS= read -r id; do pend_read "$id" || rm -f "$PEND_DIR/$id"; done; }
+pend_expire() { # the items with a --default whose time came: answered with it, from auto (jay 12/8: 驗收題 24 小時沒人按就算通過; t56k)
+    # shortcut: run by kit office patrol and kit task stopcheck --hook on the item's machine; one where neither runs keeps it
+    local f id
+    [ -d "$PEND_DIR" ] || return 0
+    for f in $(grep -l "^${TAB}auto${TAB}" "$PEND_DIR"/* 2>/dev/null); do
+        id=${f##*/}; case $id in *.tmp) continue;; esac
+        pend_read "$id" && [ -n "$P_DEF" ] && [ "${P_AUTO:-0}" -le "$(date +%s)" ] 2>/dev/null || continue
+        ( KIT_ANSWER_FROM=auto cmd_pending answer "$id" -- "$P_DEF" ) >/dev/null 2>&1 3>/dev/null && say "${id} 沒人按，時間到照預設答「${P_DEF}」"
+    done
+    return 0
+}
 SIGN_PUB_HERE="$HOME/.config/herdr-app/sign/pub.txt"   # herdr-sign's public key on the Mac that signs (not pinned: any agent can change it)
 SIGN_PUB_PINNED=/etc/herdr/decision-sign.pub          # the one root installed on the server: kit decisions verify trusts this one
 dec_msg() { # dec_msg ID TASK QUESTION ANSWER EPOCH HOST : the message herdr-sign signs (seven lines, no newline at the end)
@@ -3966,8 +3978,8 @@ dec_check() { # dec_check MSG SIG PUB (base64; X9.63, 65 bytes) : 0 the signatur
 cmd_pending() { # kit pending | kit pending add "<what>" [--id ID] [--pid PID | --keep] [--choice C]... [--task N] [--sign | --fyi] [--say S [--in TAB]] [--blocking] | kit
     # pending done ID | kit pending answer ID <answer> [--sig SIG [--at EPOCH] [--host HOST]] [--json] | kit pending undo ID [--json] |
     # kit pending sign-message ID <answer> [--at EPOCH] [--host HOST] [--json]
-    local use="用法：kit pending | kit pending add \"在等你什麼\" [--id 名字] [--pid 程式編號 | --keep] [--choice 選項]... [--task 編號] [--sign | --fyi] [--say \"你要打的那一句\" [--in 格子]] [--blocking] | kit pending done <名字> | kit pending answer <名字> <你的回答> [--from desktop|phone|terminal] [--sig 簽章 [--at 時間] [--host 主機]] [--json] | kit pending undo <名字> [--from desktop|phone|terminal] [--json] | kit pending --json | kit pending sign-message <名字> <你的回答> [--at 時間] [--host 主機] [--json]"
-    local sub=${1:-} id="" pid="" keep="" text="" a since n=0 c ch="" json="" sent=false tk="" sign="" fyi="" sig="" at="" host="" msg f from=${KIT_ANSWER_FROM:-} sy="" tin="" blk=""
+    local use="用法：kit pending | kit pending add \"在等你什麼\" [--id 名字] [--pid 程式編號 | --keep] [--choice 選項]... [--task 編號] [--sign | --fyi] [--say \"你要打的那一句\" [--in 格子]] [--blocking] [--default 選項 [--after 24h]] | kit pending done <名字> | kit pending answer <名字> <你的回答> [--from desktop|phone|terminal] [--sig 簽章 [--at 時間] [--host 主機]] [--json] | kit pending undo <名字> [--from desktop|phone|terminal] [--json] | kit pending --json | kit pending sign-message <名字> <你的回答> [--at 時間] [--host 主機] [--json]"
+    local sub=${1:-} id="" pid="" keep="" text="" a since n=0 c ch="" json="" sent=false tk="" sign="" fyi="" sig="" at="" host="" msg f from=${KIT_ANSWER_FROM:-} sy="" tin="" blk="" df="" af=""
     [ $# -eq 0 ] || shift
     [ "$sub" != --json ] || { json=1; json_mode; sub=""; [ $# -eq 0 ] || die_c usage "$use"; }
     case $sub in
@@ -3986,6 +3998,7 @@ cmd_pending() { # kit pending | kit pending add "<what>" [--id ID] [--pid PID | 
                 [ -z "$P_CHOICES" ] || printf '  選項：%s\n' "$(printf '%s\n' "$P_CHOICES" | awk '{ printf "%s%s", (NR > 1 ? "｜" : ""), $0 }')"
                 [ -z "$P_SIGN" ] || echo "  要在 Mac 按指紋簽"
                 [ -z "$P_FYI" ] || echo "  看就好"
+                [ -z "$P_DEF" ] || printf '  %s 沒人按就照「%s」\n' "$(date -r "$P_AUTO" '+%m/%d %H:%M' 2>/dev/null || date -d "@$P_AUTO" '+%m/%d %H:%M' 2>/dev/null)" "$P_DEF"
             done
             [ -n "$(pend_ids)" ] || echo "（沒有在等你的事）"
             return 0;;
@@ -4056,12 +4069,12 @@ cmd_pending() { # kit pending | kit pending add "<what>" [--id ID] [--pid PID | 
                 dec_check "$msg" "$sig" "$(tr -d ' \r\n' < "$SIGN_PUB_HERE")" || [ $? = 2 ] || die_c bad-sig "簽章不對（簽的訊息要跟 kit 組的一字不差：herdr-decision-v1、${id}、${TN:--}、問題、回答、${at}、${host}）"
             fi
             here_tab                                                   # where it was answered from: kept with it
-            [ -z "$TN" ] || [ ! -s "$TF" ] || task_add answer "$text" "$id"
+            [ -z "$TN" ] || [ ! -s "$TF" ] || { task_add answer "$text" "$id"; [ "$PFROM" != auto ] || task_add notice "${id} 沒人按，時間到照預設答「${text}」" ""; }
             mkdir -p "$KIT_CONF" 2>/dev/null
             { printf '%s\t%s\t%s\t%s\t%s\t%s\t%s' "$at" "$id" "$P_WHAT" "$text" "$host" "$P_TAB" "$P_AGENT"; if [ -n "$sig" ]; then printf '\t%s\t%s' "${TN:--}" "$sig"; else printf '\t\t'; fi; printf '\t%s\t%s\n' "$PFROM" "$H_TAB"; } \
                 >> "$KIT_CONF/decisions.log" || die_c no-write "寫不進 $KIT_CONF/decisions.log"
             if [ -n "$P_TAB" ] && command -v hc >/dev/null 2>&1; then
-                if a=$(hc send "$P_TAB" "[你的回答] ${P_WHAT}：${text}" 2>&1 </dev/null); then sent=true
+                if a=$(hc send "$P_TAB" "$( [ "$PFROM" = auto ] && printf '[沒人按，時間到照預設]' || printf '[你的回答]') ${P_WHAT}：${text}" 2>&1 </dev/null); then sent=true
                 else warn "沒送到 ${P_TAB}（回答已經記下了）：${a}"; fi
             fi
             f=""                                                       # kept PEND_UNDO seconds to take back (a signed one: not)
@@ -4085,6 +4098,8 @@ cmd_pending() { # kit pending | kit pending add "<what>" [--id ID] [--pid PID | 
             --sign) sign=1; shift;;
             --fyi) fyi=1; shift;;
             --blocking) blk=1; shift;;
+            --default|--after) [ $# -ge 2 ] || die_c usage "$use"
+                if [ "$1" = --after ]; then af=$2; else df=$(printf '%s' "$2" | tr '\t\r\n' '   ' | sed 's/^ *//; s/ *$//'); [ -n "$df" ] || die_c usage "$use"; fi; shift 2;;
             --say|--in) [ $# -ge 2 ] || die_c usage "$use"
                 if [ "$1" = --in ]; then tin=$2; else sy=$(printf '%s' "$2" | tr '\t\r\n' '   ' | sed 's/^ *//; s/ *$//'); [ -n "$sy" ] || die_c usage "$use"; fi; shift 2;;
             --choice) [ $# -ge 2 ] || die_c usage "$use"
@@ -4107,6 +4122,15 @@ cmd_pending() { # kit pending | kit pending add "<what>" [--id ID] [--pid PID | 
     [ "$(printf '%s' "$sy" | wc -c | tr -d ' ')" -le $PEND_MAX ] || die_c too-long "--say 太長（最多 $PEND_MAX bytes）：只寫要打的那一句"
     [ -z "$tin" ] || [ -n "$sy" ] || die_c usage "--in 要跟 --say 一起給（到哪一格打那一句）"
     [ -z "$tin" ] || task_who "$tin" || { case $tin in [.-]*|*[!A-Za-z0-9._-]*) false;; esac && [ ${#tin} -le 64 ]; } || die_c usage "--in 只能是格子、機器/格子或 agent 名稱：$tin"
+    [ -z "$af" ] || [ -n "$df" ] || die_c usage "--after 要跟 --default 一起給（時間到照哪個選項答）"
+    if [ -n "$df" ]; then                                           # no one answers by then: kit answers with it (pend_expire)
+        [ -z "$sign" ] || die_c usage "--sign 的題目不能有預設：要站長本人簽"
+        printf '%s\n' "$ch" | grep -qxF -- "$df" || die_c usage "--default 要是其中一個 --choice：$df"
+        case ${af:-24h} in [1-9]*h|[1-9]*m) ;; *) die_c usage "--after 寫成 小時h 或 分鐘m（例如 24h、90m）：$af";; esac
+        a=${af:-24h}; case ${a%?} in *[!0-9]*) die_c usage "--after 寫成 小時h 或 分鐘m（例如 24h、90m）：$af";; esac
+        case $a in *h) a=$(( ${a%h} * 3600 ));; *) a=$(( ${a%m} * 60 ));; esac
+        [ "$a" -le 2592000 ] || die_c usage "--after 最多 30 天：$af"; af=$(( $(date +%s) + a )); a=""
+    fi
     [ -z "$tk" ] || task_n "$tk"
     if [ -n "$id" ]; then
         [ "${#id}" -le 64 ] || die_c usage "$use"
@@ -4119,7 +4143,7 @@ cmd_pending() { # kit pending | kit pending add "<what>" [--id ID] [--pid PID | 
     pend_prune
     since=$(date +%s); pend_read "$id" && since=$P_AT              # the same item again: it has waited since then
     { printf '%s\n' "$( [ -z "$pid" ] || proc_start "$pid")"; printf '%s\n%s\n%s\n%s\n%s\n' "$pid" "$( [ -z "$pid" ] && printf '%s' "$PWD" || proc_cwd "$pid")" "$since" "$text" "$(proc_up "${pid:-$PPID}")"; printf '%s\n%s\n%s' "$H_TAB" "$H_AGENT" "$ch"; [ -z "$sign" ] || printf '\tsign\n'; [ -z "$fyi" ] || printf '\tfyi\n'
-      [ -z "$sy" ] || printf '\tsay\t%s\n' "$sy"; [ -z "$tin" ] || printf '\tin\t%s\n' "$tin"; [ -z "$blk" ] || printf '\tblocking\n'; } \
+      [ -z "$sy" ] || printf '\tsay\t%s\n' "$sy"; [ -z "$tin" ] || printf '\tin\t%s\n' "$tin"; [ -z "$blk" ] || printf '\tblocking\n'; [ -z "$df" ] || printf '\tdefault\t%s\n\tauto\t%s\n' "$df" "$af"; } \
         > "$PEND_DIR/$id.tmp" && mv "$PEND_DIR/$id.tmp" "$PEND_DIR/$id" || die_c no-write "寫不進 $PEND_DIR"
     task_here "$tk"; [ -z "$TN" ] || task_add ask "$text" "$id"          # the task (--task, else the tab's): an ask line
     say "記下了：${id}（等到了跑 kit pending done ${id}）"
@@ -5243,6 +5267,7 @@ EOF2
         stopcheck)                                                      # what is left for this tab; --hook: Claude's Stop hook
             [ $np = 0 ] || die_c usage "$use"
             hin=""; [ -z "$hook" ] || hin=$(cat)                         # (what Claude hands over: stop_hook_active)
+            [ -z "$hook" ] || pend_expire >/dev/null 2>&1                # (every machine with an agent: a --default whose time came)
             here_tab; out=""
             if [ -z "$H_TAB" ]; then :
             elif [ -n "$far" ]; then task_far task stopcheck                    # its lines there, back to "id US kind US k US text"
@@ -5521,7 +5546,8 @@ cmd_office() { # kit office say "一句話" [--channel C] [--tab TAB] [--json] |
             fi;;
         patrol)
             metrics_take                                                  # (once a day: yesterday's numbers)
-            [ -z "$json" ] || QUIET=1                                     # --json: only the JSON, not what the wakes and nudges say (warnings still on stderr)
+            if [ -n "$json" ]; then pend_expire >/dev/null 2>&1; else pend_expire; fi   # (a question's --default whose time came: answered)
+            [ -z "$json" ] || QUIET=1                                    # --json: only the JSON, not what the wakes and nudges say (warnings still on stderr)
             out=$(TASK_IDLE=$((idle * 60)) TASK_EVS=",$(event_kinds)" task_list patrol)
             uw=$(printf '%s\n' "$out" | awk -F"$US" '$2 == "unwired" && !s[$3]++ { print $3 }' | LC_ALL=C sort)
             printf '%s\n' "$out" | awk -F"$US" '$2 == "timeup"' | while IFS=$US read -r id why j ag t x ch k; do   # a time waited for came: met, woken
