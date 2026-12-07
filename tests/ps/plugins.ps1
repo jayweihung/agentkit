@@ -76,7 +76,7 @@ Check 'plugins: list --json, kind plugin with its description and the programs i
 Check 'plugins: list --json, what it brings (parts), as unix/kit prints it' { $out -cmatch '"parts": \{"skills": \["demo"\], "commands": \[\], "agents": \[\], "mcp": \[\], "hooks": true\}' }
 Kit add plugin demo
 Check "plugins: add copies it to kit's marketplace (the same files as unix/kit)" { $rc -eq 0 -and (Test-Path "$PC/demo/hooks/h.json") -and (Test-Path "$PC/demo/.claude-plugin/plugin.json") -and
-    (ReadT "$PC/.claude-plugin/marketplace.json") -ceq "{`"name`":`"kit`",`"owner`":{`"name`":`"kit`"},`"plugins`":[{`"name`":`"demo`",`"source`":`"./demo`"}]}`n" -and
+    (ReadT "$PC/.claude-plugin/marketplace.json") -cmatch '^\{"name":"kit","owner":\{"name":"kit"\},"plugins":\[\{"name":"demo","source":"\./demo","version":"[^"]+"\}\]\}\n\z' -and
     (ReadT "$PC/.agents/plugins/marketplace.json") -ceq "{`"name`":`"kit`",`"interface`":{`"displayName`":`"kit`"},`"plugins`":[{`"name`":`"demo`",`"source`":{`"source`":`"local`",`"path`":`"./demo`"},`"policy`":{`"installation`":`"AVAILABLE`",`"authentication`":`"ON_INSTALL`"},`"category`":`"Productivity`"}]}`n" }
 $l = PLog
 Check "plugins: each tool installs it from kit's marketplace" { @($l | Where-Object { $_.Replace('\', '/') -ceq "claude plugin marketplace add $PCj --scope user" }).Count -eq 1 -and ($l -ccontains 'claude plugin install demo@kit --scope user') -and ($l -ccontains 'codex plugin add demo@kit') -and ($l -ccontains 'omp plugin install demo@kit --scope user --force') }
