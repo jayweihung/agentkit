@@ -5977,6 +5977,7 @@ function Task-Cards([string]$mode, $ids, [bool]$all = $false, [int]$max = 0, [st
             $b = [long]-1; $bx = ''; $by = ''                              # meet: the oldest open one still waiting for a reply, IDLE since it began
             for ($j = 1; $j -le $mi.Count; $j++) { $e = $ev[$mi[$j - 1]]; if (-not $me.ContainsKey("$j") -and [string]$e[4] -cne '分工' -and $mw[$j] -and $now - [long]$e[0] -ge $idle -and ($b -lt 0 -or [long]$e[0] -lt $b)) { $b = [long]$e[0]; $bx = [string]$e[4]; $by = "$j|" + $mw[$j] } }
             if ($b -ge 0) { & $pz 'meet' $b $bx '會議等回覆' $by }
+            for ($j = 1; $j -le $ci.Count; $j++) { $e = $ev[$ci[$j - 1]]; $ag = Task-Ax $e[5]; if (-not $dn.ContainsKey("$j") -and $ag) { & $pz 'assigned' ([long]$e[0]) $e[4] "行動 #$j 派給的 $ag 叫不醒（叫不到，或那格沒有 agent 在跑），請重開那格或改派" $ag } }   # (patrol: kept when it is not live)
             for ($j = 1; $j -le $ci.Count; $j++) {                         # waits: a time come, past the eta (nudged once a wait), a kind never sent
                 $e = $ev[$ci[$j - 1]]; if ($dn.ContainsKey("$j") -or -not $wk.ContainsKey("$j") -or $wm.ContainsKey("$j")) { continue }
                 $x = & $wkd $j
@@ -6110,6 +6111,27 @@ function Task-AgentTab([string]$ag) { # the first tab (by name) bound to that ag
 }
 function Far-Tab([string]$n) { $n.Length -le 128 -and $n -cmatch '^[A-Za-z0-9_][A-Za-z0-9._-]*/[A-Za-z0-9_][A-Za-z0-9._-]*\z' }   # <machine>/<tab>: a tab on another machine (as unix/kit's far_tab)
 function Task-Who([string]$n) { (Valid-Name $n) -or (Far-Tab $n) }   # an agent's name, or a tab on another machine (--to, --agent)
+function Task-AskMet([string]$n, [string]$f, [string]$tx, $ht) { # this tab replied on card N (file F): its actions waiting ask:<this agent | <machine>/<tab> | tab>
+    # met (answered, the reply as the note), woken: kit event ask, this card only (as unix/kit's task_ask_met)
+    $u = $ht[0]; if ($u.Contains('/')) { $u = $u.Substring($u.LastIndexOf('/') + 1) }
+    $W = @{}
+    foreach ($l in [IO.File]::ReadAllLines($f, $Utf8)) { $e = $l.Split("`t"); if ($e.Count -lt 6 -or $e[0] -cnotmatch '^[0-9]+\z') { continue }
+        $j = $e[5].Split('|')[0]
+        if ($e[1] -ceq 'wait') { $W[$j] = if ($e[4].StartsWith('ask:', [StringComparison]::Ordinal)) { $e[4].Substring(4) } else { '' } } elseif ($e[1] -cin 'met', 'actdone') { $W.Remove($j) } }
+    $done = @{}
+    foreach ($x in $W.Values) { if (-not $x -or $done.ContainsKey($x) -or -not ($x -ceq $ht[1] -or $x -ceq $ht[0] -or $x -ceq $u)) { continue }; $done[$x] = 1
+        $nt = if ([Text.Encoding]::UTF8.GetByteCount($tx) -le 200) { $tx } else { '回覆在卡上' }   # (an event's note is short)
+        $q = $script:Quiet; $script:Quiet = $true; $old = $env:KIT_EVENT_CARD; $env:KIT_EVENT_CARD = $n
+        try { $null = Cmd-Event @('ask', $x, 'answered', '--note', $nt) } catch { } finally { $env:KIT_EVENT_CARD = $old; $script:Quiet = $q } }
+}
+function Tab-State([string]$n) { # live (its tab runs something not a shell), shell (only its shell), gone (kit binds no tab to it, hc knows none); no hc: live (as unix/kit's tab_state)
+    if (-not @(Get-Command hc -CommandType Application -ErrorAction SilentlyContinue).Count) { return 'live' }
+    $t = Task-AgentTab $n; if (-not $t) { $t = $n }
+    $o = Hc-Out @('get', $t, '--json'); if ($script:HcRc -ne 0) { return 'gone' }
+    $g = $null; try { $g = $o | ConvertFrom-Json } catch { }
+    $nm = if ($g -and $g.foreground) { [string]$g.foreground.name } else { '' }
+    if ($nm -match '^-?(zsh|bash|sh|dash|fish|pwsh|pwsh\.exe|powershell|powershell\.exe|cmd\.exe)$') { 'shell' } else { 'live' }
+}
 function Task-Reach([string]$n) { # $false when N is a bare tab id (t2, t1d) hc here does not know (no hc: $true); $script:KrHint "，是不是 <machine>/N？"
     # when a connected machine has it. Agent and role names, <machine>/<tab>: $true (as unix/kit's task_reach)
     $script:KrHint = ''
@@ -6667,7 +6689,11 @@ function Cmd-Office($rest) { # kit office say "一句話" [--channel C] [--tab T
                 Say ("任務 #$($c[0]) 行動 #$($c[2]) 等的時間到了：叫醒 " + $(if ($c[3]) { $c[3] } elseif ($wk[0]) { $wk[0] } else { '你' }) + $(if (-not $wk[1]) { '（沒送到）' }))
             }
             Split-Close $out                                                 # split work no one answered: closed
-            $out = @($out | Where-Object { ([string]$_).Split([char]31)[1] -cnotin 'timeup', 'unwired', 'splitx' })
+            $as = @($out | Where-Object { ([string]$_).Split([char]31)[1] -ceq 'assigned' })
+            $out = @($out | Where-Object { ([string]$_).Split([char]31)[1] -cnotin 'timeup', 'unwired', 'splitx', 'assigned' })
+            $tsx = @{}                                                   # an action given to a name no agent answers: who it went to can't be woken
+            foreach ($x in $as) { $c = ([string]$x).Split([char]31); if (-not $tsx.ContainsKey($c[8])) { $tsx[$c[8]] = Tab-State $c[8] }
+                if ($tsx[$c[8]] -cne 'live') { $c[1] = if ($tsx[$c[8]] -ceq 'gone') { 'unreachable' } else { 'no_agent' }; $out += ,($c -join [string][char]31) } }
             $co = New-List 'object'                                      # channel questions no one answered: @(channel, id, since, text, nudged within idle, nudges, ago, who asked) (as unix/kit's)
             if (Test-Path -LiteralPath $ChanDir -PathType Container) {
                 $cn = [string[]]@(Get-ChildItem -LiteralPath $ChanDir -File -Filter '*.tsv' | ForEach-Object { $_.Name.Substring(0, $_.Name.Length - 4) } | Where-Object { Valid-Name $_ }); [Array]::Sort($cn, [StringComparer]::Ordinal)
@@ -6702,6 +6728,10 @@ function Cmd-Office($rest) { # kit office say "一句話" [--channel C] [--tab T
                         $tn = Task-N $c[0]; $ht = Here-Tab; $ag = $c[8].Substring($c[8].IndexOf('|') + 1)
                         Task-Add $tn[1] 'notice' "巡邏：$($c[4])，現在卡在哪？" $ag $ht[1] $ht[0]; $ms = Task-MeetSend $tn[0] $tn[1] $c[3] $ag $ht
                         Say "任務 #$($tn[0]) 會議 #$($c[8].Split('|')[0]) 再問一次：$($c[3])"; foreach ($l in $ms[1]) { Say $l }
+                    } elseif ($c[1] -cin 'unreachable', 'no_agent' -and ($ob = Office-Boss)[1]) {   # who it went to can't be woken: the supervisor
+                        Cmd-Task @('say', $c[0], '--to', $ob[0], "巡邏：$($c[4])，現在卡在哪？")
+                    } elseif ($c[1] -cin 'act', 'overdue' -and $c[8] -and (Tab-State $c[8]) -cne 'live' -and ($ob = Office-Boss)[1]) {   # (its owner can't be woken)
+                        Cmd-Task @('say', $c[0], '--to', $ob[0], "巡邏：$($c[4])，現在卡在哪？")
                     } elseif ([int]$c[6] -ge 2 -and ($ob = Office-Boss)[1]) {   # nudged twice already, nothing else on the card since: to the supervisor
                         Cmd-Task @('say', $c[0], '--to', $ob[0], "巡邏：#$($c[0]) 提醒 $(if ($c[8]) { $c[8] } else { '接的人' }) $($c[6]) 次都沒動（$($c[4])：$($c[3])），請改派或決定")
                     } elseif ($c[1] -cin 'act', 'overdue', 'user' -and $c[8]) { Cmd-Task @('say', $c[0], '--to', $c[8], "巡邏：$($c[4])，現在卡在哪？") }   # an action: to whose it is; your question: to whom it went
@@ -6921,6 +6951,7 @@ function Cmd-Event($rest) { # kit event ci|pr|review|ask|on <key> <result> [--no
     $ls = @([IO.File]::ReadAllLines($lf, $Utf8))                       # kept: the newest 4000 (unwired: a kind sent once stays known a long time)
     if ($ls.Count -gt 5000) { Write-Text $lf (($ls[($ls.Count - 4000)..($ls.Count - 1)] -join "`n") + "`n") }
     $out = @(Task-Cards 'event' @(Task-Ids) $false 0 '' '' 7200 @('', '', '') @($kd, $ky, ''))
+    if ($env:KIT_EVENT_CARD) { $out = @($out | Where-Object { ([string]$_).Split([char]31)[0] -ceq $env:KIT_EVENT_CARD }) }   # (Task-AskMet: this card only)
     $dk = if ($kd -cin 'ci', 'review') { $ky.Substring(0, 7) } else { $ky }; $w = Event-Word $rs
     if (-not $json) { Say "記下事件：$kd $dk $w" }
     $js = New-List; $gw = New-List; $gj = @{}
@@ -7213,6 +7244,7 @@ function Cmd-Task($rest) { # kit task new|list|show|say|set|take|done|act|meet|s
                 if (-not $to) { $x = @(Task-Cards 'tabs' @($tn[0])); if ($x.Count -gt 1) { $c = ([string]$x[1]).Split([char]31); $to = if ($c[1]) { $c[1] } else { $c[0] } }; if (-not $to) { $to = (Office-Boss)[0] } }
             }
             Task-Add $tn[1] $kind $tx $to $ht[1] $ht[0]                  # kept first: a send that fails keeps it
+            if ($kind -ceq 'reply') { Task-AskMet $tn[0] $tn[1] $tx $ht }  # its answer: an action here waiting ask:<it> is met
             $key = if ($script:TaskKey) { $script:TaskKey } else { "task:$($tn[0]):$($script:TaskAt):$(@([IO.File]::ReadAllLines($tn[1], $Utf8)).Count)" }   # hc's key: this line (the same words again are sent again); a patrol: task:N:patrol
             $sent = New-List; $fail = $false; $fb = ''
             if ($kind -cne 'notice') {

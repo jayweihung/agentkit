@@ -4252,6 +4252,7 @@ function flush(   i, j, k, st, ti, ch, go, ve, wy, bd, pv, ls, last, since, hit,
         if (b != "") pz("act", b, bx, "等的行動都做完了還沒開始", bo)   # extra: whose it is (its --agent, else the tab that wrote it)
         for (j = 1; j <= nm; j++) { i = mi[j]; if (!(j in me) && X[i] != "分工" && mw[j] != "" && now - T[i] >= idle && (mb == "" || T[i] + 0 < mb)) { mb = T[i] + 0; mx = X[i]; my = j "|" mw[j] } }
         if (mb != "") pz("meet", mb, mx, "會議等回覆", my)   # meet: the oldest open one still waiting for a reply, IDLE since it began
+        for (j = 1; j <= nc; j++) { i = ci[j]; ag = ax(E[i]); if (!dn[j] && ag != "") pz("assigned", T[i] + 0, X[i], "行動 #" j " 派給的 " ag " 叫不醒（叫不到，或那格沒有 agent 在跑），請重開那格或改派", ag) }   # (patrol: kept when it is not live)
         for (j = 1; j <= nc; j++) { i = ci[j]; if (dn[j] || !(j in wk) || (j in wm)) continue   # waits: a time come, past the eta (nudged once a wait), a kind never sent
             x = wkd(j)
             if (x == "time") { if (now >= we[j] + 0) print id "\037timeup\037" j "\037" wto(i, on, ord, no) "\037" X[i] "\037" ch "\037" wky(j); continue }
@@ -4931,6 +4932,7 @@ cmd_task() { # kit task new|list|show|say|set|take|done|act|meet|stopcheck ... (
                 uq=1; [ -n "$to" ] || { x=$(task_cards tabs "$TF" | sed -n 2p); to=${x#*"$US"}; [ -n "$to" ] || to=${x%%"$US"*}; [ -n "$to" ] || { office_boss || :; to=$OB; }; }
             fi
             task_add "$kind" "$TX" "$to"                                  # kept first: a send that fails keeps it
+            [ "$kind" != reply ] || task_ask_met                          # its answer: an action here waiting ask:<it> is met
             a=${TASK_KEY:-"task:${TN}:${TT}:$(wc -l < "$TF" | tr -d ' ')"}   # hc's key: this line (the same words again are sent again); a patrol: task:N:patrol
             if [ "$kind" != notice ]; then
                 out=$(task_cards tabs "$TF"); ch=${out%%"$LF"*}
@@ -5198,6 +5200,7 @@ cmd_event() { # kit event ci|pr|review|ask|on <key> <result> [--note "…"] [--t
     n=$(wc -l < "$TASK_DIR/events.tsv" | tr -d ' ')                # kept: the newest 4000 (unwired: a kind sent once stays known a long time)
     [ "$n" -le 5000 ] || { tail -n 4000 "$TASK_DIR/events.tsv" > "$TASK_DIR/events.tmp" && mv "$TASK_DIR/events.tmp" "$TASK_DIR/events.tsv"; }
     out=$(TASK_EVK=$kd TASK_EVKEY=$WKEY task_list event)
+    [ -z "${KIT_EVENT_CARD:-}" ] || out=$(printf '%s\n' "$out" | awk -F"$US" -v c="$KIT_EVENT_CARD" '$1 == c')   # (task_ask_met: this card only)
     dk=$WKEY; case $kd in ci|review) dk=${WKEY:0:7};; esac; w=$(event_word "$rs")
     [ -n "$json" ] || say "記下事件：$kd $dk $w"
     while IFS=$US read -r id j ag t x ch; do
@@ -5370,7 +5373,14 @@ cmd_office() { # kit office say "一句話" [--channel C] [--tab TAB] [--json] |
                 say "任務 #${TN} 行動 #${j} 等的時間到了：叫醒 ${ag:-${WT:-你}}$( [ $WOK = true ] || echo '（沒送到）')"
             done
             printf '%s\n' "$out" | split_close                              # split work no one answered: closed
-            out=$(printf '%s\n' "$out" | awk -F"$US" '$2 != "timeup" && $2 != "unwired" && $2 != "splitx"')
+            as=$(printf '%s\n' "$out" | awk -F"$US" '$2 == "assigned"')
+            out=$(printf '%s\n' "$out" | awk -F"$US" '$2 != "timeup" && $2 != "unwired" && $2 != "splitx" && $2 != "assigned"')
+            if [ -n "$as" ]; then                                         # an action given to a name no agent answers: who it went to can't be woken
+                ls=$(printf '%s\n' "$as" | awk -F"$US" 'NF && !s[$9]++ { print $9 }' | while IFS= read -r a; do printf '%s\t%s\n' "$a" "$(tab_state "$a")"; done)
+                as=$(printf '%s\n' "$as" | KIT_LS=$ls awk -F"$US" -v OFS="$US" 'BEGIN { n = split(ENVIRON["KIT_LS"], L, "\n"); for (i = 1; i <= n; i++) { split(L[i], P, "\t"); S[P[1]] = P[2] } }
+                    NF && S[$9] != "" && S[$9] != "live" { $2 = S[$9] == "gone" ? "unreachable" : "no_agent"; print }')
+                [ -z "$as" ] || out="${out:+$out$LF}$as"
+            fi
             co=$(for f in "$CHAN_DIR"/*.tsv; do x=${f##*/}; x=${x%.tsv}; [ -f "$f" ] && valid_name "$x" && chan_cards patrol "$x" -v idle=$((idle * 60)); done)   # channel questions no one answered
             if [ -n "$json" ]; then
                 while IFS=$US read -r id why s x z r nd ag my wk wkey wo; do
@@ -5410,6 +5420,10 @@ EOF2
                 if [ "$why" = meet ]; then                               # a meeting: its question again, to the ones not replied
                     ( TELL_TTL=$((idle * 60)); task_n "$id"; here_tab; task_add notice "巡邏：${z}，現在卡在哪？" "${my#*|}"; task_meet_send "$x" "${my#*|}"
                       say "任務 #${TN} 會議 #${my%%|*} 再問一次：$x"; say "$ML" )
+                elif { [ "$why" = unreachable ] || [ "$why" = no_agent ]; } && office_boss; then   # who it went to can't be woken: the supervisor
+                    ( TASK_KEY=task:$id:patrol TELL_TTL=$((idle * 60)) cmd_task say "$id" --to "$OB" "巡邏：${z}，現在卡在哪？" )
+                elif { [ "$why" = act ] || [ "$why" = overdue ]; } && [ -n "$my" ] && [ "$(tab_state "$my")" != live ] && office_boss; then   # (its owner can't be woken)
+                    ( TASK_KEY=task:$id:patrol TELL_TTL=$((idle * 60)) cmd_task say "$id" --to "$OB" "巡邏：${z}，現在卡在哪？" )
                 elif [ "$nd" -ge 2 ] && office_boss; then                   # nudged twice already, nothing else on the card since: to the supervisor
                     ( TASK_KEY=task:$id:patrol TELL_TTL=$((idle * 60)) cmd_task say "$id" --to "$OB" "巡邏：#${id} 提醒 ${my:-接的人} ${nd} 次都沒動（${z}：${x}），請改派或決定" )
                 elif { [ "$why" = act ] || [ "$why" = overdue ] || [ "$why" = user ]; } && [ -n "$my" ]; then ( TASK_KEY=task:$id:patrol TELL_TTL=$((idle * 60)) cmd_task say "$id" --to "$my" "巡邏：${z}，現在卡在哪？" )   # an action: to whose it is; your question: to whom it went
@@ -6296,6 +6310,26 @@ task_unqueue() { # task_unqueue KEY... : drop what is still queued under those k
         LC_ALL=C awk -F'\t' '$1 ~ /^[0-9]+$/ && NF >= 5 && $2 == "act" { x = $6; sub(/^[^|]*\|/, "", x); if (x != "") print x }' "$TF" | while IFS= read -r k; do task_agent_tab "$k" || :; done; } | awk 'NF && !s[$0]++'); do
         for k in "$@"; do hc unqueue "$t" --key "$k" >/dev/null 2>&1 </dev/null || :; done
     done
+}
+task_ask_met() { # task_ask_met : this tab replied on card $TN ($TF): its actions waiting ask:<this agent | <machine>/<tab> | tab> met
+    # (answered, the reply as the note), woken: kit event ask, this card only
+    local k n
+    for k in $(LC_ALL=C awk -F'\t' -v a="$H_AGENT" -v t="$H_TAB" 'BEGIN { u = t; sub(/^.*\//, "", u) }
+        $1 ~ /^[0-9]+$/ && NF >= 5 { split($6, P, "|"); j = P[1] + 0
+            if ($2 == "wait") W[j] = index($5, "ask:") == 1 ? substr($5, 5) : ""; else if ($2 == "met" || $2 == "actdone") delete W[j] }
+        END { for (j in W) { x = W[j]; if (x != "" && (x == a || x == t || x == u) && !s[x]++) print x } }' "$TF"); do
+        n=$TX; [ "$(printf '%s' "$n" | wc -c | tr -d ' ')" -le 200 ] || n="回覆在卡上"   # (an event's note is short)
+        ( KIT_EVENT_CARD=$TN; cmd_event ask "$k" answered --note "$n" ) >/dev/null 2>&1 || :
+    done
+}
+tab_state() { # tab_state NAME : live (its tab runs something not a shell), shell (only its shell), gone (kit binds no tab to it, hc knows
+    # none); no hc: live
+    local t g
+    command -v hc >/dev/null 2>&1 || { echo live; return 0; }
+    t=$(task_agent_tab "$1") || t=$1
+    g=$(hc get "$t" --json 2>/dev/null </dev/null) || { echo gone; return 0; }
+    printf '%s\n' "$g" | LC_ALL=C awk -f "$KIT_LIB/json.awk" -v leaves=1 2>/dev/null | LC_ALL=C awk -F'\t' '$1 == "foreground" && $2 == "name" { gsub(/"/, "", $3); n = $3 }
+        END { print (n ~ /^-?(zsh|bash|sh|dash|fish|pwsh|pwsh\.exe|powershell|powershell\.exe|cmd\.exe)$/ ? "shell" : "live") }'
 }
 task_evkeys() { # task_evkeys all|K... : the hc keys an event woke those actions of $TF's card under (task:N:event:kind:key, the key
     # as events.tsv has it: a sha either one a prefix of the other); a wait another action not done still has: not its (one message)

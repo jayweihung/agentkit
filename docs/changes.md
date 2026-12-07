@@ -4,6 +4,14 @@
 更新：`kit self-update`，再 `kit sync`；終端機程式整個關掉重開。
 **每台跑 agent 的電腦或主機都要更新**（例如連到的 Linux），不然那台的 agent 用不到新功能。
 
+## 0.32.6（2026-12-07）
+
+更新後要做：每台 `kit self-update`。
+
+- 新：`kit office patrol` 多兩種卡住：`unreachable`（行動 `--agent` 給的名字，kit 沒綁格子、hc 也找不到）、`no_agent`（那一格只剩 shell，agent 沒在跑）。`--nudge` 時交給主管（`巡邏：行動 #K 派給的 X 叫不醒…`），每段時間一次。
+- 改：`--nudge` 原本要問「行動是誰的」，那個人叫不醒時改問主管，不再送到沒人接的地方。
+- 新：被問的那一格在卡上 `kit task say --kind reply`，這張卡上等 `ask:<它的 agent 或格子>` 的行動就算回了（結果 `answered`，說明是它回的話），叫醒等的人。
+
 ## 0.32.5（2026-12-07）
 
 更新後要做：每台 `kit self-update`。

@@ -399,6 +399,22 @@ x=$(( $(ls "$TD" | sed -n 's/^\([0-9]*\)\.tsv$/\1/p' | sort -n | tail -n 1) + 1 
 printf '%s\tnew\t\t\t進度逾時\tweb\n%s\ttake\tci6\tt6\t\t\n%s\tact\tci6\tt6\t等 CI 一\t|\n%s\twait\tci6\tt6\tci:abcdef0\t1|%s\n%s\tact\tci6\tt6\t等 CI 二\t|\n%s\twait\tci6\tt6\tci:abcdef9\t2|%s\n%s\tprog\t\t\t\t1|running\n%s\tprog\t\t\t\t2|queued\n' $p $p $p $p $q $p $p $q $r $r > "$TD/$x.tsv"
 out=$(ev "$KIT" office patrol --json 2>/dev/null); o2=$(w6 "$KIT" task stopcheck 2>&1)
 check "patrol: running starts the eta window again (not overdue yet); queued does not move it (overdue); stopcheck the same" 'printf "%s" "$out" | mj /dev/stdin "o=[s for s in d[\"stuck\"] if s[\"why\"]==\"overdue\" and s[\"id\"]==$x]; assert o==[{\"id\":$x,\"why\":\"overdue\",\"since\":${q}000,\"text\":\"等 CI 二\",\"k\":2,\"wait\":\"ci:abcdef9\",\"over\":50,\"nudged\":0,\"escalated\":False}], d" && printf "%s\n" "$o2" | grep -qx "任務 #$x 還有：行動 #2 等 CI 二（等的 ci:abcdef9 過了預計時間還沒到）" && ! printf "%s\n" "$o2" | grep -q "任務 #$x 還有：行動 #1 "'
+# kit 0.32.6: patrol: an action given to a name no agent answers (unreachable) or to a tab only running its shell (no_agent): listed,
+# --nudge: to the supervisor; a reply from the one asked meets its ask:<it> wait on that card (answered, woken) (own config: no other card nudged)
+FHG="$TK/fakehcg"; mkdir -p "$FHG" "$TK/cg/tabs/t3"; printf 'agent\tboss\n' > "$TK/cg/tabs/t3/tab.tsv"
+printf '#!/bin/sh\ncase "$1 $2" in "get ghost-x") exit 1;; "get t55") echo "{\\"foreground\\":{\\"name\\":\\"zsh\\"}}"; exit 0;; esac\nprintf "%%s\\n" "$*" | sed -E "s/ [0-2][0-9]:[0-5][0-9] / /" >> "%s/log"\necho "{\\"queued\\":true}"\n' "$FHG" > "$FHG/hc"; chmod +x "$FHG/hc"; : > "$FHG/log"
+kg() { ( cd "$W" && PATH="$FHG:$PATH" AGENTKIT_CONFIG="$TK/cg" "$@" ); }
+ug=$(kg "$KIT" task new "叫不醒" --json 2>/dev/null | mj /dev/stdin "print(d[\"id\"])"); kg "$KIT" task act "$ug" "給幽靈" --agent ghost-x >/dev/null 2>&1; kg "$KIT" task act "$ug" "給 shell 格" --agent t55 >/dev/null 2>&1
+uo=$(kg "$KIT" office patrol --json 2>/dev/null); kg "$KIT" office patrol --nudge >/dev/null 2>&1
+check "patrol: an action given to a name hc can't reach: unreachable; to a tab only running its shell: no_agent; --nudge: to the supervisor" 'printf "%s" "$uo" | mj /dev/stdin "w=sorted((s[\"why\"],s[\"text\"]) for s in d[\"stuck\"]); assert w==[(\"no_agent\",\"給 shell 格\"),(\"unreachable\",\"給幽靈\")], w" && grep -qF " t3 [#$ug] 巡邏：行動 #1 派給的 ghost-x 叫不醒" "$FHG/log" && grep -qF " t3 [#$ug] 巡邏：行動 #2 派給的 t55 叫不醒" "$FHG/log"'
+vg=$(kg "$KIT" task new "問 t56" --json 2>/dev/null | mj /dev/stdin "print(d[\"id\"])"); ( cd "$W" && KIT_TAB=t6 AGENTKIT_CONFIG="$TK/cg" "$KIT" task act "$vg" "等 t56 回" --wait ask:t56 ) >/dev/null 2>&1
+: > "$FHG/log"; ( cd "$W" && PATH="$FHG:$PATH" KIT_TAB=t56 AGENTKIT_CONFIG="$TK/cg" "$KIT" task say "$vg" --kind reply "可以，照做" ) >/dev/null 2>&1; vo=$(kg "$KIT" task show "$vg" --json 2>/dev/null)
+check "task say --kind reply from the one an action asks (ask:<its tab>): that wait met (answered, its words), the action woken" 'printf "%s" "$vo" | mj /dev/stdin "m=d[\"acts\"][0][\"wait\"][\"met\"]; assert m[\"result\"]==\"answered\" and m[\"note\"]==\"可以，照做\", m" && grep -qF "等的事到了：ask t56" "$FHG/log"'
+if [ -n "${PWSH:-}" ]; then
+    kgp() { ( cd "$W" && PATH="$FHG:$PATH" AGENTKIT_CONFIG="$TK/cg" "$PWSH" -NoProfile -File "$HERE/../windows/kit.ps1" "$@" ); }
+    up=$(kgp office patrol --json 2>/dev/null)
+    check "kit.ps1 patrol: unreachable, no_agent the same" 'printf "%s" "$up" | mj /dev/stdin "w=sorted(s[\"why\"] for s in d[\"stuck\"] if s[\"id\"]==$ug); assert w==[\"no_agent\",\"unreachable\"], w"'
+fi
 o1=$(w6 "$KIT" task act "$h" "部署完再測" --wait on:deploy-web --eta 5 2>&1); wl=$(grep "	wait	" "$TD/$h.tsv" | tail -n 2 | awk -F'\t' '{ split($6, a, "|"); print $5 " " a[1] ":" (a[2] == "" ? "none" : a[2] - $1) }')
 : > "$FHC/log"; o2=$(PATH="$FHC:$PATH" ev "$KIT" event on core-upgrade done --note "升好了" --json 2>/dev/null); o3=$(ev "$KIT" event on core done --json 2>/dev/null); o4=$(ev "$KIT" event on deploy done --json 2>/dev/null)
 n0=$(wc -l < "$TD/$h.tsv"); n1=$(wc -l < "$TD/events.tsv")
