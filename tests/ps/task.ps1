@@ -7,7 +7,7 @@ $TK = Join-Path $T 'task'; $Wd = Join-Path $TK 'My.Repo'; $TD = Join-Path $TK 'c
 [void](New-Item -ItemType Directory -Force -Path $Wd); & git -C $Wd init -q 2>$null
 W "$TK/conf/tabs/t7/tab.tsv" "agent`tdev`n"; W "$TK/conf/tabs/t8/tab.tsv" "agent`tqa`n"
 $FH = Join-Path $TK 'fakehc'
-W "$FH/fake.ps1" "[IO.File]::AppendAllText((Join-Path `$env:FH 'log'), (`$args -join ' ') + `"``n`"); [Console]::Out.WriteLine('{`"queued`":true}'); exit 0`n"
+W "$FH/fake.ps1" "if (`$args -contains '--help') { [Console]::Out.WriteLine('--ttl'); exit 0 }; [IO.File]::AppendAllText((Join-Path `$env:FH 'log'), [regex]::new(' [0-2][0-9]:[0-5][0-9] ').Replace((`$args -join ' '), ' ', 1) + `"``n`"); [Console]::Out.WriteLine('{`"queued`":true}'); exit 0`n"
 if ($OnWindows) { W "$FH/bin/hc.cmd" "@`"$Exe`" -NoProfile -ExecutionPolicy Bypass -File `"$FH\fake.ps1`" %*`r`n" }
 else { W "$FH/bin/hc" "#!/bin/sh`nexec '$Exe' -NoProfile -File '$FH/fake.ps1' `"`$@`"`n"; & chmod +x "$FH/bin/hc" }
 $env:FH = $FH; $env:AGENTKIT_CONFIG = Join-Path $TK 'conf'; $noHc = $env:PATH; $withHc = (Join-Path $FH 'bin') + $sep + $env:PATH

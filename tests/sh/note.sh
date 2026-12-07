@@ -140,7 +140,7 @@ if [ -n "$PWSH" ]; then
 fi
 # choices and the owner's answer (kit 0.22.0, kit api 1.27): kept in decisions.log, told to the tab with hc send, removed
 FHC="$NT/fakehc"; mkdir -p "$FHC"
-printf '#!/bin/sh\nprintf "%%s\\n" "$*" >> "%s/log"\n' "$FHC" > "$FHC/hc"; chmod +x "$FHC/hc"
+printf '#!/bin/sh\ncase "$*" in *--help) echo "--ttl"; exit 0;; esac\nprintf "%%s\\n" "$*" | sed -E "s/ [0-2][0-9]:[0-5][0-9] / /" >> "%s/log"\n' "$FHC" > "$FHC/hc"; chmod +x "$FHC/hc"
 note_sh env HC_TERMINAL_ID=t7 "$NT/bin/claude" "$KIT" pending add "要你同意：上線哪一台" --id q1 --choice "正式站" --choice " 測試站 " >/dev/null 2>&1
 out=$(note_sh "$KIT" pending 2>&1); AGENTKIT_CONFIG="$NT/conf" "$KIT" status --json > "$T/note-q.json" 2>/dev/null
 check "pending add --choice: listed, and choices in status --json ([] without)" 'echo "$out" | grep -qxF "  選項：正式站｜測試站" && [ "$(sed -n 9,10p "$PD/q1")" = "$(printf "正式站\n測試站")" ] && mj "$T/note-q.json" "p={x[\"id\"]: x for x in d[\"pending\"]}; assert p[\"q1\"][\"choices\"]==[\"正式站\",\"測試站\"] and p[\"r1\"][\"choices\"]==[], p"'

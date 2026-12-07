@@ -7,7 +7,7 @@ $OF = Join-Path $T 'office'; $Wd = Join-Path $OF 'Office'; $TD = Join-Path $OF '
 [void](New-Item -ItemType Directory -Force -Path $Wd); & git -C $Wd init -q 2>$null
 W "$OF/conf/tabs/t3/tab.tsv" "agent`tboss`n"; W "$OF/conf/tabs/t7/tab.tsv" "agent`tdev`n"
 $FH = Join-Path $OF 'fakehc'
-W "$FH/fake.ps1" "if (`$args[0] -ceq 'get') { [Console]::Out.WriteLine('{`"pid`": 1, `"status`": `"idle`"}'); exit 0 }; [IO.File]::AppendAllText((Join-Path `$env:FH 'log'), (`$args -join ' ') + `"``n`"); if (`$args[0] -ceq 'put') { [Console]::Out.WriteLine('{`"path`": `"/in/' + `$args[1] + '/' + (Split-Path -Leaf `$args[2]) + '`"}') } else { [Console]::Out.WriteLine('{`"queued`":true}') }; exit 0`n"
+W "$FH/fake.ps1" "if (`$args -contains '--help') { [Console]::Out.WriteLine('--ttl'); exit 0 }; if (`$args[0] -ceq 'get') { [Console]::Out.WriteLine('{`"pid`": 1, `"status`": `"idle`"}'); exit 0 }; [IO.File]::AppendAllText((Join-Path `$env:FH 'log'), [regex]::new(' [0-2][0-9]:[0-5][0-9] ').Replace((`$args -join ' '), ' ', 1) + `"``n`"); if (`$args[0] -ceq 'put') { [Console]::Out.WriteLine('{`"path`": `"/in/' + `$args[1] + '/' + (Split-Path -Leaf `$args[2]) + '`"}') } else { [Console]::Out.WriteLine('{`"queued`":true}') }; exit 0`n"
 if ($OnWindows) { W "$FH/bin/hc.cmd" "@`"$Exe`" -NoProfile -ExecutionPolicy Bypass -File `"$FH\fake.ps1`" %*`r`n" }
 else { W "$FH/bin/hc" "#!/bin/sh`nexec '$Exe' -NoProfile -File '$FH/fake.ps1' `"`$@`"`n"; & chmod +x "$FH/bin/hc" }
 $env:FH = $FH; $env:AGENTKIT_CONFIG = Join-Path $OF 'conf'; $noHc = $env:PATH; $withHc = (Join-Path $FH 'bin') + $sep + $env:PATH

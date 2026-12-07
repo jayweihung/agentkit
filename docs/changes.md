@@ -13,6 +13,7 @@
 - 新：`live <sha> --from <PR head>`：squash 合時用審過的 PR head 比。
 - 新：`--file <路徑>`：裝的是檔案（主機腳本），記 sha256 前 8 碼，`kind` 是 `file`；檔案跟檔案比 hash，種類不同是 `null`。
 - 新：`live --read <repo|檔案> [--on 機器]`：kit 自己讀（`how` 是 `read`），直接給的是 `reported`；外面的 `same` 只算 kit 讀到的。`kit self-update` 換版後自動記到卡上還沒做，先由出版的程式跑 `--read`。
+- 改：排隊的訊息同一件事一個 key，新的取代舊的（叫醒 `task:N:act:J`、事件 `task:N:event:種類:鍵`、巡邏 `task:N:patrol`、頻道 `chan:頻道:編號`），不再每則一個 key 一直排著重放；同一個事件叫醒同一格的幾個行動合成一則；每則前面帶送出時間 `HH:MM`；hc 有 `--ttl` 時巡邏帶 idle、叫醒帶 6 小時；行動或卡 done 時 hc 有 `unqueue` 就丟掉那張卡還在排的。
 - kit api 1.47。
 
 ## 0.32.0（2026-12-07）
