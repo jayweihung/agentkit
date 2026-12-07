@@ -447,6 +447,7 @@ if [ -n "$PWSH" ]; then
     for c in "office patrol" "office patrol --json" "event on a_b done" "event ci 9999ccc queued" "task show $x" "event ci 12 ok --json" "event pr 012 ok" "event pr 80 ok" "event pr 81 ok --task $e" "event pr 82 ok --task x" "task act $e x --wait time:25:00 --json" "task act $e x --eta 3"; do
         # shellcheck disable=SC2086
         a=$(ev "$KIT" $c 2>&1; echo "rc=$?"); b=$(ev "$PWSH" -NoProfile -File "$HERE/../windows/kit.ps1" $c 2>&1; echo "rc=$?")
+        [ "$a" = "$b" ] || { echo "kit.ps1 $c differs (< kit, > kit.ps1):"; diff <(printf '%s\n' "$a") <(printf '%s\n' "$b") | head -20; } >&2
         check "kit.ps1 $c: the same as kit" '[ "$a" = "$b" ]'
     done
 fi
@@ -617,6 +618,9 @@ q2=$(sq t62); q0=$(sq t60 --json)
 check "split work: no one answered in ten minutes: closed 沒人回，照原計畫 (any stopcheck), the channel told; a channel with only this agent: no meeting" '[ -z "$q2" ] && printf "%s" "$q0" | mj /dev/stdin "assert d[\"left\"]==[], d" && [ "$(tail -n 1 "$TD/$g.tsv" | cut -f2,5,6)" = "$(printf "meetend\t沒人回，照原計畫\t1")" ] && [ "$(tail -n 1 "$TK/conf/notes/channels/split.tsv" | cut -f2,5)" = "$(printf "reply\t分工：沒人回，照原計畫")" ] && ! grep -q "	meet	" "$TD/$h.tsv"'
 go=$(PATH="$FHC:$PATH" HC_TERMINAL_ID=t60 tk take "$g" 2>&1)
 check "split work: a card whose meeting already closed, taken again: no second meeting" '! printf "%s" "$go" | grep -q 分工會議 && [ "$(grep -c "	meet	" "$TD/$g.tsv")" = 1 ]'
+ev "$KIT" event ci abcabc1 fail --note "沒人等的紅" --channel split >/dev/null 2>&1; ge=$(ls "$TD" | sed -n 's/^\([0-9]*\)\.tsv$/\1/p' | sort -n | tail -n 1)
+gk=$(PATH="$FHC:$PATH" HC_TERMINAL_ID=t60 tk take "$ge" 2>&1)
+check "split work: a card an event opened (a red no one waited for), taken in a channel with others: no meeting (the supervisor decides who)" 'grep -q "	set	.*	event$" "$TD/$ge.tsv" && ! printf "%s" "$gk" | grep -q 分工會議 && ! grep -q "	meet	" "$TD/$ge.tsv"'
 a=$(tk new "派工收會" --channel split --json 2>/dev/null | mj /dev/stdin "print(d[\"id\"])"); PATH="$FHC:$PATH" HC_TERMINAL_ID=t60 tk take "$a" >/dev/null 2>&1
 ao=$(HC_TERMINAL_ID=t60 tk act "$a" "做後端" --agent dev62 2>&1); q0=$(sq t60); q2=$(sq t62)
 check "split work: the taker hands a piece out (act --agent): its meeting closes with who does what, the channel hears it, no one is asked any more" 'printf "%s\n" "$ao" | grep -qxF "分工會議收了：做後端（dev62）" && [ "$(tail -n 1 "$TD/$a.tsv" | cut -f2,5,6)" = "$(printf "meetend\t做後端（dev62）\t1")" ] &&

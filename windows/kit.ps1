@@ -6770,7 +6770,7 @@ function Task-Split([string]$n, [string]$f) { # the line for people, else '': th
     if ($a.Count -eq 0) { return '' }
     $ti = ''
     foreach ($l in [IO.File]::ReadAllLines($f, $Utf8)) { $e = $l.Split("`t"); if ($e.Count -lt 5 -or $e[0] -cnotmatch '^[0-9]+\z') { continue }
-        if ($e[1] -ceq 'meet' -and $e[4] -ceq '分工') { return '' }   # one split per card: open or already closed
+        if (($e[1] -ceq 'meet' -and $e[4] -ceq '分工') -or ($e[1] -ceq 'set' -and $e.Count -gt 5 -and $e[5] -ceq 'event')) { return '' }   # one split per card: open or already closed; an event's card: the supervisor's call
         elseif ($e[1] -ceq 'act' -and $e.Count -gt 5 -and $e[5] -cmatch '\|.') { return '' }   # an action already names who does it: the split is made
         if ($e[1] -ceq 'new' -or ($e[1] -ceq 'set' -and $e.Count -gt 5 -and $e[5] -ceq 'title')) { $ti = $e[4] } }
     $ag = $a.ToArray() -join ','
