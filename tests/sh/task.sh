@@ -839,9 +839,11 @@ if [ -n "$PWSH" ]; then
     check "kit.ps1 pending answer with --task: the same" 'grep -qF " t8 [#$pch #$pc] 站長答了 pc2：「好」（在 phone 答的；題目：要你確認：PS）" "$FHC/log"'
 fi
 # ---------- <this machine>/<tab> is that tab here (#152: an action for <this machine>/<tab> was "unreachable"); a done card's channel post: no one's to answer ----------
+printf 'machine=store\n' >> "$TK/conf/office.conf"   # (this machine, as hc elsewhere names it)
 ad=$(tk new "本機位址" --json 2>/dev/null | mj /dev/stdin "print(d[\"id\"])"); tk act "$ad" "給本機" --agent store/t8 >/dev/null 2>&1; tk act "$ad" "給別台" --agent far1/t5 >/dev/null 2>&1
 check "act --agent <this machine>/<tab>: kept as the tab here; another machine's: as written" '[ "$(grep "	act	" "$TD/$ad.tsv" | cut -f6)" = "$(printf "|t8\n|far1/t5")" ]'
 [ -z "$PWSH" ] || { tp act "$ad" "PS 給本機" --agent store/t8 >/dev/null 2>&1; check "kit.ps1 act --agent <this machine>/<tab>: the same" '[ "$(grep "	act	" "$TD/$ad.tsv" | tail -n 1 | cut -f6)" = "|t8" ]'; }
+{ grep -v '^machine=store$' "$TK/conf/office.conf" || :; } > "$TK/oc.x"; cat "$TK/oc.x" > "$TK/conf/office.conf"
 cd1=$(tk new "做完的" --json 2>/dev/null | mj /dev/stdin "print(d[\"id\"])"); cd2=$(tk new "還沒做完" --json 2>/dev/null | mj /dev/stdin "print(d[\"id\"])"); tk done "$cd1" "好" --proof "測過 #1" >/dev/null 2>&1
 mkdir -p "$TK/conf/notes/channels"; printf '1000\tsay\tboss\tt4\t[#oldch #%s] 開工：做完的\t\n1001\tsay\tboss\tt4\t[#oldch #%s] 開工：還沒做完\t\n' "$cd1" "$cd2" > "$TK/conf/notes/channels/oldch.tsv"
 pj=$(ev "$KIT" office patrol --json 2>/dev/null); pk2=""; [ -z "$PWSH" ] || pk2=$( cd "$W" && AGENTKIT_CONFIG="$TK/conf" "$PWSH" -NoProfile -File "$HERE/../windows/kit.ps1" office patrol --json 2>/dev/null )
