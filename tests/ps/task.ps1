@@ -15,7 +15,7 @@ function J { $j = $null; try { $j = $script:out | ConvertFrom-Json } catch { }; 
 function Keys($o) { @($o.PSObject.Properties | ForEach-Object { $_.Name }) -join ',' }
 function Log { $f = Join-Path $FH 'log'; if (Test-Path -LiteralPath $f) { @((ReadT $f) -split "`n" | Where-Object { $_ }) } else { @() } }
 function TabTask([string]$t) { foreach ($l in (ReadT "$TK/conf/tabs/$t/tab.tsv") -split "`n") { $c = $l.Split("`t"); if ($c[0] -ceq 'task') { return $c[1] } }; '' }
-$card = 'id,title,channel,state,agents,tabs,since,at,last,private,asks,acts,meets'
+$card = 'id,title,channel,state,agents,tabs,since,at,last,private,asks,acts,meets,asking'
 Push-Location $Wd
 
 Kit task new '修 parser 的 bug'; $o1 = $out; $r1 = $rc
@@ -38,13 +38,13 @@ Kit task set 1 why '使用者卡住'; Kit task set 1 bounds '不改畫面'; KitJ
 Check 'task set why, bounds: in show --json, after 目標 in show (kit 0.31.7, kit api 1.43)' { $j.why -ceq '使用者卡住' -and $j.bounds -ceq '不改畫面' -and $out.Contains("為什麼：使用者卡住`n邊界：不改畫面") }
 Check 'task take: the tab and its agent have it, tab.tsv says task 1; outside a tab: refused' { $r1 -eq 0 -and (TabTask 't7') -ceq '1' -and $r2 -ne 0 -and $o2.Contains('不知道是哪一格') -and (@($j.agents) -join ',') -ceq 'dev' -and (@($j.tabs) -join ',') -ceq 't7' }
 $env:PATH = $withHc; KitJ task say 1 '看一下 #12' --json; $j = J; $env:PATH = $noHc
-Check 'task say: written first, then sent to the tab that took it, [#channel #N] in front, this line as hc''s key' { $j.sent -eq $true -and (@($j.to) -join ',') -ceq 't7' -and (@(Log) -join "`n").Contains('t7 [#my-repo #1] 看一下 #12') -and (@(Log) -join "`n") -cmatch '--key task:1:[0-9]+:[0-9]+ t7 \[' -and ((ReadT "$TD/1.tsv").TrimEnd("`n").Split("`n")[-1]).Contains("`treply`t`t`t看一下 #12`t") }
+Check 'task say: written first, then sent to the tab that took it, [#channel #N] in front, this line as hc''s key' { $j.sent -eq $true -and (@($j.to) -join ',') -ceq 't7' -and (@(Log) -join "`n").Contains('t7 [#my-repo #1] 站長問：看一下 #12（回：kit task say 1 --kind reply') -and (@(Log) -join "`n") -cmatch '--key task:1:[0-9]+:[0-9]+ t7 \[' -and ((ReadT "$TD/1.tsv").TrimEnd("`n").Split("`n")[-1]).Contains("`treply`t`t`t看一下 #12`t") }
 $n = @(Log).Count
 $env:PATH = $withHc; KitJ task say 1 '只記下來' --kind notice --json; $j1 = J; $env:PATH = $noHc
 KitJ task say 1 'hc 不在' --json; $j2 = J
 Check 'task say: notice only kept; a send that fails: sent false, the line kept' { $j1.sent -eq $false -and @(Log).Count -eq $n -and $j2.sent -eq $false -and (ReadT "$TD/1.tsv").Contains('hc 不在') }
 $env:PATH = $withHc; KitJ task say 1 'qa 看一下' --to qa --json; $j = J; $env:PATH = $noHc
-Check 'task say --to: only that agent''s bound tab' { $j.sent -eq $true -and (@($j.to) -join ',') -ceq 't8' -and (@(Log)[-1]).Contains('t8 [#my-repo #1] qa 看一下') }
+Check 'task say --to: only that agent''s bound tab' { $j.sent -eq $true -and (@($j.to) -join ',') -ceq 't8' -and (@(Log)[-1]).Contains('t8 [#my-repo #1] 站長問：qa 看一下（回：') }
 Kit task new '私事' --private --to qa --channel home
 Kit task say 3 '秘密'
 KitJ status --json; $j = J
@@ -80,7 +80,7 @@ KitJ task show 1 --json; $j1 = J; KitJ task show 3 --json; $j3 = J
 Check 'pending answer: an answer line in the task; answered, done: not in asks' { $r1 -eq 0 -and (ReadT "$TD/1.tsv").Contains("`t好，上吧`ta1`n") -and @($j1.asks).Count -eq 0 -and @($j3.asks).Count -eq 0 }
 Set-Content -LiteralPath (Join-Path $FH 'log') -Value $null
 $env:PATH = $withHc; Kit task say 1 '再一次'; Kit task say 1 '再一次'; $env:PATH = $noHc
-Check 'task say: the same words twice: two keys, both sent' { $l = @(Log | Where-Object { $_.EndsWith('t7 [#my-repo #1] 再一次') }); $l.Count -eq 2 -and $l[0].Split(' ')[4] -cne $l[1].Split(' ')[4] }
+Check 'task say: the same words twice: two keys, both sent' { $l = @(Log | Where-Object { $_.Contains('t7 [#my-repo #1] 站長問：再一次（') }); $l.Count -eq 2 -and $l[0].Split(' ')[4] -cne $l[1].Split(' ')[4] }
 Kit task done 3 '先寫測試'
 Check 'task done: the tabs that took it no longer say it in tab.tsv' { (TabTask 't8') -ceq '' -and (TabTask 't7') -ceq '1' }
 # ---------- actions on a task, woken when what they wait for is done (kit 0.25.0, kit api 1.30) ----------
@@ -245,5 +245,16 @@ Remove-Item env:HC_TERMINAL_ID; Kit task act $x 3 done; $env:HC_TERMINAL_ID = 't
 Check 'task stopcheck: an action given to this tab (its agent, or its tab id) on a task another tab took; not when done, its after not done, waiting, or written by it with no --agent' { $o1 -ceq "任務 #$x 還有：行動 #1 給 B 的" -and @($j.left).Count -eq 1 -and $j.left[0].id -eq $x -and $j.left[0].k -eq 1 -and -not $o3 -and $o4 -ceq "任務 #$x 還有：行動 #3 B 接著做" -and -not $o5 }
 Kit help
 Check 'help: kit event, task act --wait' { $out -match '(?m)^  kit event ci\|pr\|review\|ask\|on ' -and $out -match '(?m)^  kit task act <編號> <行動編號> --wait ' }
+# what you say on a card goes to the one who took it; the card waits for its answer (kit 0.31.9, kit api 1.45)
+KitJ task new '問問看' --json; $u = (J).id
+$env:HC_TERMINAL_ID = 't7'; Kit task take $u; Remove-Item env:HC_TERMINAL_ID
+Set-Content -LiteralPath (Join-Path $FH 'log') -Value $null; $env:PATH = $withHc; KitJ task say $u '這個?' --json; $j1 = J; $env:PATH = $noHc
+KitJ task show $u --json; $j2 = J
+$env:HC_TERMINAL_ID = 't7'; Kit task say $u --kind reply '在看了'; Remove-Item env:HC_TERMINAL_ID
+KitJ task show $u --json; $j3 = J
+Check 'task say from you: to the one who took it, 站長問 and how to answer; the card asking until an agent answers' { $j1.asked -ceq 'dev' -and (@($j1.to) -join ',') -ceq 't7' -and (@(Log) -join "`n").Contains("[#my-repo #$u] 站長問：這個?（回：kit task say $u --kind reply '…'）") -and $j2.asking.to -ceq 'dev' -and (@($j2.thread | Where-Object { $_.text -ceq '這個?' }))[0].answered -eq $false -and $null -eq $j3.asking -and (@($j3.thread | Where-Object { $_.text -ceq '這個?' }))[0].answered -eq $true }
+$q = if ($PSVersionTable.PSVersion -lt [version]'7.3') { '說 \"好\" 吧' } else { '說 "好" 吧' }   # (this test's own call of kit: PowerShell 5.1 needs the \ too)
+Set-Content -LiteralPath (Join-Path $FH 'log') -Value $null; $env:PATH = $withHc; Kit task say $u $q; $env:PATH = $noHc
+Check 'task say: a " in the words kept and reaches hc whole (PowerShell 5.1 cut it)' { (ReadT "$TD/$u.tsv").Contains("`t說 `"好`" 吧`t") -and (@(Log) -join "`n").Contains('站長問：說 "好" 吧（回：') }
 Pop-Location
 } finally { Done }

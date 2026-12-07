@@ -4,6 +4,16 @@
 更新：`kit self-update`，再 `kit sync`；終端機程式整個關掉重開。
 **每台跑 agent 的電腦或主機都要更新**（例如連到的 Linux），不然那台的 agent 用不到新功能。
 
+## 0.31.9（2026-12-07）
+
+更新後要做：每台 `kit self-update`。放卡片那台（主管那台）的 `~/.config/agentkit/office.conf` 加一行 `machine=<別台的 hc 叫這台什麼>`，送給別台格子的開會和問題才會帶 `--on`。畫面程式要讀 `asking`、`answered`、`asked` 先確認 `kit api` 至少 1.45。
+
+- 修：你在任務卡上說的話（Herdr 辦公室的「在任務上說一句…」）以前只記下來，沒人接的卡也沒送給誰，畫面也沒反應。現在一定送出去：給接的人，沒人接就給主管，送的話是「站長問：…（回：kit task say N --kind reply '…'）」；印「送給 X 了，等 X 回」，`--json` 多 `asked`。
+- 新：卡片多 `asking`（還沒回的最早那句：什麼時候說的、送給誰），`thread` 裡你說的話多 `answered`；agent 在卡上說一句就算回了（巡邏的不算）。
+- 新：巡邏追你的問題：過了 10 分鐘還沒回（不是 2 小時，你在等），`kit office patrol` 列 `why` 是 `user`，`--nudge` 提醒送給的那個人，提醒 2 次都沒動就交給主管。
+- 新：`kit task … --on <機器>`：卡在別台、這台沒寫 `tasks=` 也能回卡（例如被開會問到的別台格子）。放卡片那台有 `machine=` 時，送給別台格子的開會、問題，回覆指令會帶 `--on`。這台還是要能 `hc exec` 到放卡片那台（`hc machine add`），也要寫 `machine=`。
+- 修：Windows PowerShell 5.1 呼叫 hc 時，話裡有 `"` 會被切斷；kit.ps1 送 hc 前先跳脫。
+
 ## 0.31.8（2026-12-07）
 
 更新後要做：每台 `kit self-update`。每個頻道想指定誰負責回：`kit channel set <頻道> --lead <agent>`（沒指定就是第一個成員，沒有成員就是主管）。畫面程式要用新指令、讀 `lead` 先確認 `kit api` 至少 1.44。

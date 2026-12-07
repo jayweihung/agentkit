@@ -12,7 +12,7 @@ FHC="$TK/fakehc"; printf '#!/bin/sh\nprintf "%%s\\n" "$*" >> "%s/log"\necho "{\\
 tk() { ( cd "$W" && AGENTKIT_CONFIG="$TK/conf" "$KIT" task "$@" ); }
 tp() { ( cd "$W" && AGENTKIT_CONFIG="$TK/conf" "$PWSH" -NoProfile -File "$HERE/../windows/kit.ps1" task "$@" ); }
 TD="$TK/conf/notes/tasks"
-CARD='["id","title","channel","state","agents","tabs","since","at","last","private","asks","acts","meets"]'
+CARD='["id","title","channel","state","agents","tabs","since","at","last","private","asks","acts","meets","asking"]'
 MEET='["m","topic","with","open","at","replies"]'
 ACT='["k","text","agent","after","done","at","wait"]'
 EV='["at","kind","agent","tab","text","extra"]'
@@ -43,7 +43,7 @@ check "task take: the tab and its agent have it, tab.tsv says task 1; outside a 
 HC_TERMINAL_ID=t7 tk take 2 >/dev/null 2>&1
 check "task take: a new one becomes doing" 'tk show 2 --json 2>/dev/null | mj /dev/stdin "assert d[\"state\"]==\"doing\""'
 out=$(PATH="$FHC:$PATH" tk say 1 "看一下 #12" --json 2>/dev/null); rc=$?
-check "task say: written first, then sent to the tab that took it with hc, [#channel #N] in front" '[ $rc -eq 0 ] && printf "%s" "$out" | mj /dev/stdin "assert d=={\"id\":1,\"kind\":\"reply\",\"sent\":True,\"to\":[\"t7\"]}, d" && [ "$(tail -n 1 "$TD/1.tsv" | cut -f2,5)" = "$(printf "reply\t看一下 #12")" ] && grep -qxE "send --json --queue --key task:1:[0-9]+:[0-9]+ t7 \[#my-repo #1\] 看一下 #12" "$FHC/log"'
+check "task say: written first (yours: extra whom it went to), then sent to the tab that took it with hc, [#channel #N] in front (yours: 站長問 and how to answer)" '[ $rc -eq 0 ] && printf "%s" "$out" | mj /dev/stdin "assert d=={\"id\":1,\"kind\":\"reply\",\"sent\":True,\"to\":[\"t7\"],\"asked\":\"dev\"}, d" && [ "$(tail -n 1 "$TD/1.tsv" | cut -f2,5,6)" = "$(printf "reply\t看一下 #12\tdev")" ] && grep -qxE "send --json --queue --key task:1:[0-9]+:[0-9]+ t7 \[#my-repo #1\] 站長問：看一下 #12（回：kit task say 1 --kind reply '"'"'…'"'"'）" "$FHC/log"'
 : > "$FHC/log"
 out=$(PATH="$FHC:$PATH" HC_TERMINAL_ID=t7 tk say 1 "我改好了" --kind fyi --json 2>/dev/null)
 o2=$(PATH="$FHC:$PATH" tk say 1 "只記下來" --kind notice --json 2>/dev/null)
@@ -52,7 +52,7 @@ out=$(tk say 1 "hc 不在" --json 2>"$TK/err"); rc=$?
 check "task say: a send that fails: sent false, the line kept" '[ $rc -eq 0 ] && printf "%s" "$out" | mj /dev/stdin "assert d[\"sent\"] is False and d[\"to\"]==[]" && grep -q 沒送到 "$TK/err" && [ "$(tail -n 1 "$TD/1.tsv" | cut -f5)" = "hc 不在" ]'
 out=$(PATH="$FHC:$PATH" tk say 1 "qa 看一下" --to qa --json 2>/dev/null)
 o2=$(tk say 1 x --kind bad 2>&1); r2=$?; o3=$(tk say 1 2>&1); r3=$?
-check "task say --to: only that agent's bound tab; a wrong kind or nothing to say: refused" 'printf "%s" "$out" | mj /dev/stdin "assert d[\"to\"]==[\"t8\"] and d[\"sent\"] is True" && grep -qF " t8 [#my-repo #1] qa 看一下" "$FHC/log" && [ "$(wc -l < "$FHC/log" | tr -d " ")" = 1 ] && [ $r2 -ne 0 ] && [ $r3 -ne 0 ]'
+check "task say --to: only that agent's bound tab; a wrong kind or nothing to say: refused" 'printf "%s" "$out" | mj /dev/stdin "assert d[\"to\"]==[\"t8\"] and d[\"sent\"] is True" && grep -qF " t8 [#my-repo #1] 站長問：qa 看一下（回：" "$FHC/log" && [ "$(wc -l < "$FHC/log" | tr -d " ")" = 1 ] && [ $r2 -ne 0 ] && [ $r3 -ne 0 ]'
 out=$(tk new "私事" --private --to qa --channel home 2>&1)
 tk say 3 "秘密" >/dev/null 2>&1
 AGENTKIT_CONFIG="$TK/conf" "$KIT" status --json > "$TK/st.json" 2>/dev/null
@@ -95,7 +95,7 @@ at=$(awk -F"\t" '$2 == "ask" && $6 == "a1" { t = $1 } END { print t + 0 }' "$TD/
 pk add --keep --id a1 "同一個名字，沒有任務" >/dev/null 2>&1
 check "pending answer: an answer line in the task; answered, done: not in asks; the same id again later: not that task" '[ $r1 -eq 0 ] && grep -q "	answer	.*	好，上吧	a1$" "$TD/1.tsv" && tk show 1 --json 2>/dev/null | mj /dev/stdin "assert d[\"asks\"]==[]" && tk show 3 --json 2>/dev/null | mj /dev/stdin "assert d[\"asks\"]==[\"a2\"]" && AGENTKIT_CONFIG="$TK/conf" "$KIT" status --json 2>/dev/null | mj /dev/stdin "assert [x[\"task\"] for x in d[\"pending\"] if x[\"id\"]==\"a1\"]==[None]"'
 : > "$FHC/log"; PATH="$FHC:$PATH" tk say 1 "再一次" >/dev/null 2>&1; PATH="$FHC:$PATH" tk say 1 "再一次" >/dev/null 2>&1
-check "task say: the same words twice: two keys, both sent" '[ "$(grep -c " t7 \[#my-repo #1\] 再一次$" "$FHC/log")" = 2 ] && [ "$(cut -d" " -f5 "$FHC/log" | sort -u | wc -l | tr -d " ")" = 2 ]'
+check "task say: the same words twice: two keys, both sent" '[ "$(grep -c " t7 \[#my-repo #1\] 站長問：再一次（" "$FHC/log")" = 2 ] && [ "$(cut -d" " -f5 "$FHC/log" | sort -u | wc -l | tr -d " ")" = 2 ]'
 # ---------- actions on a task, woken when what they wait for is done (kit 0.25.0, kit api 1.30) ----------
 o1=$(tk act 1 "寫測試" --agent qa --json 2>/dev/null)
 o2=$(HC_TERMINAL_ID=t7 tk act 1 "改程式" 2>&1)
@@ -146,7 +146,7 @@ check "task meet: a bad or empty agent name, 7 agents, no --with, too long, no t
 tk meet 3 --with qa "私下開會" >/dev/null 2>&1
 check "status --json: a private one's meets: []; show: there" 'AGENTKIT_CONFIG="$TK/conf" "$KIT" status --json 2>/dev/null | mj /dev/stdin "t={x[\"id\"]: x for x in d[\"tasks\"]}; assert t[3][\"meets\"]==[] and [x[\"m\"] for x in t[1][\"meets\"]]==[1,2]" && tk show 3 --json 2>/dev/null | mj /dev/stdin "assert [x[\"topic\"] for x in d[\"meets\"]]==[\"私下開會\"]"'
 check "help: kit task meet" 'kit help 2>&1 | grep -q "^  kit task meet <編號> --with " && kit help 2>&1 | grep -q "^  kit task meet <編號> --close "'
-check "api: 1.44" '[ "$(kit api)" = 1.44 ]'
+check "api: 1.45" '[ "$(kit api)" = 1.45 ]'
 if [ -n "$PWSH" ]; then
     for c in "list" "list --all" "list --json" "list --all --find parser --json" "show 1" "show 1 --json" "show 2" "show 3 --json" "act 1 2 done --json" "act 1 7 done --json" "act 1 x --after 6 --json" "act 1 x --after 9" "meet 1 --close x --json" "meet 1 --with Bad x" "meet 1 --with a,b,c,d,e,f,g x --json" "meet 1 --with a,,b x" "meet 1 x"; do
         # shellcheck disable=SC2086
@@ -166,7 +166,7 @@ if [ -n "$PWSH" ]; then
     a=$(AGENTKIT_CONFIG="$TK/conf" "$KIT" status --json 2>/dev/null | at0); b=$(AGENTKIT_CONFIG="$TK/conf" kps status --json 2>/dev/null | at0)
     check "kit.ps1 status --json: the same pending task and asks" '[ -n "$a" ] && [ "$a" = "$b" ]'
     : > "$FHC/log"; PATH="$FHC:$PATH" tp say 1 "PS 再一次" >/dev/null 2>&1; PATH="$FHC:$PATH" tp say 1 "PS 再一次" >/dev/null 2>&1
-    check "kit.ps1 task say: the same words twice: two keys" '[ "$(grep -c " t7 \[#my-repo #1\] PS 再一次$" "$FHC/log")" = 2 ] && [ "$(cut -d" " -f5 "$FHC/log" | sort -u | wc -l | tr -d " ")" = 2 ] && grep -q "^send --json --queue --key task:1:[0-9]*:[0-9]* t7 " "$FHC/log"'
+    check "kit.ps1 task say: the same words twice: two keys" '[ "$(grep -c " t7 \[#my-repo #1\] 站長問：PS 再一次（" "$FHC/log")" = 2 ] && [ "$(cut -d" " -f5 "$FHC/log" | sort -u | wc -l | tr -d " ")" = 2 ] && grep -q "^send --json --queue --key task:1:[0-9]*:[0-9]* t7 " "$FHC/log"'
     out=$(tp new "PS 開的" --json 2>/dev/null)
     check "kit.ps1 task new: the next number, the channel from the repo" 'printf "%s" "$out" | mj /dev/stdin "assert d[\"id\"]==4 and d[\"channel\"]==\"my-repo\" and d[\"title\"]==\"PS 開的\""'
     HC_TERMINAL_ID=t7 tp take 4 >/dev/null 2>&1
@@ -403,5 +403,28 @@ if [ -n "$PWSH" ]; then
         a=$(ev "$KIT" $c 2>&1; echo "rc=$?"); b=$(ev "$PWSH" -NoProfile -File "$HERE/../windows/kit.ps1" $c 2>&1; echo "rc=$?")
         check "kit.ps1 $c: the same as kit" '[ "$a" = "$b" ]'
     done
+fi
+# ---------- what you say on a card goes to the one who took it (else the supervisor), the card waits for its answer; a tab on another machine answers with --on (kit 0.31.9, kit api 1.45) ----------
+u=$(tk new "問問看" --json 2>/dev/null | mj /dev/stdin "print(d[\"id\"])"); : > "$FHC/log"
+o1=$(PATH="$FHC:$PATH" tk say "$u" "誰在看？" 2>&1); HC_TERMINAL_ID=t7 tk take "$u" >/dev/null 2>&1
+out=$(PATH="$FHC:$PATH" tk say "$u" "這個?" --json 2>/dev/null); o2=$(tk show "$u" --json 2>/dev/null)
+check "task say from you: to the one who took it (none: the supervisor), 站長問 and how to answer, asked; the card: asking (the oldest not answered), your lines answered false" '[ "$o1" = "記在任務 #$u 了，送給 boss 了，等 boss 回" ] && printf "%s" "$out" | mj /dev/stdin "assert d=={\"id\":$u,\"kind\":\"reply\",\"sent\":True,\"to\":[\"t7\"],\"asked\":\"dev\"}, d" && grep -qxE "send --json --queue --key task:$u:[0-9]+:2 t3 \[#mine #$u\] 站長問：誰在看？（回：kit task say $u --kind reply '"'"'…'"'"'）" "$FHC/log" && grep -qF " t7 [#mine #$u] 站長問：這個?（回：kit task say $u --kind reply" "$FHC/log" && printf "%s" "$o2" | mj /dev/stdin "assert d[\"asking\"][\"to\"]==\"boss\" and d[\"asking\"][\"at\"]>1e12 and [(t[\"text\"],t.get(\"answered\")) for t in d[\"thread\"] if t[\"kind\"]==\"reply\"]==[(\"誰在看？\",False),(\"這個?\",False)], d" && [ "$(tail -n 1 "$TD/$u.tsv" | cut -f2-6)" = "$(printf "reply\t\t\t這個?\tdev")" ]'
+HC_TERMINAL_ID=t7 tk say "$u" "巡邏：不算" >/dev/null 2>&1; o1=$(tk show "$u" --json 2>/dev/null)
+HC_TERMINAL_ID=t7 tk say "$u" --kind reply "在看了" >/dev/null 2>&1; o2=$(tk show "$u" --json 2>/dev/null); o3=$(tk list --json 2>/dev/null)
+check "task: a word from an agent answers your lines before it (a patrol line not): asking null, answered true" 'printf "%s" "$o1" | mj /dev/stdin "assert d[\"asking\"] is not None" && printf "%s" "$o2" | mj /dev/stdin "assert d[\"asking\"] is None and [t.get(\"answered\") for t in d[\"thread\"] if t[\"text\"] in (\"誰在看？\",\"這個?\")]==[True,True] and all(\"answered\" not in t for t in d[\"thread\"] if t[\"agent\"])" && printf "%s" "$o3" | mj /dev/stdin "assert [t[\"asking\"] for t in d[\"tasks\"] if t[\"id\"]==$u]==[None]"'
+printf 'machine=far1\n' > "$FAR/office.conf"; printf 'agent\tdev5\n' > "$FAR/tabs/t5/tab.tsv"; : > "$F2/log"; : > "$FHC/log"
+out=$(fk "$KIT" task say "$u" --on store --kind reply "遠端回的" --json 2>/dev/null); rc=$?; e1=$(fk "$KIT" task say "$u" --on bad/x y 2>&1); r1=$?
+printf 'machine=store\n' >> "$TK/conf/office.conf"
+o2=$( cd "$W" && PATH="$FHC:$PATH" HC_TERMINAL_ID=t7 AGENTKIT_CONFIG="$TK/conf" "$KIT" task meet "$u" --with far1/t5 "遠端看一下" 2>&1)
+PATH="$FHC:$PATH" tk say "$u" --to far1/t5 "你那邊呢" >/dev/null 2>&1; o4=$(PATH="$FHC:$PATH" tk say "$u" --on store "這台就是" 2>&1)
+grep -vx "machine=store" "$TK/conf/office.conf" > "$TK/x"; mv "$TK/x" "$TK/conf/office.conf"
+check "task --on M: no tasks= here: run on M (hc exec) as <machine>/<tab>; a bad name: usage; to a tab on another machine, a meeting and your question say --on <this machine> in how to answer; --on this machine itself: here" '[ $rc -eq 0 ] && printf "%s" "$out" | mj /dev/stdin "assert d[\"id\"]==$u" && grep -q "^exec --on store --timeout 60 --env KIT_TASKS_HERE=1 --env KIT_TAB=far1/t5 --env KIT_AGENT=dev5 .*-- kit task say $u --kind reply 遠端回的 --json$" "$F2/log" && [ "$(grep -c "^exec" "$F2/log")" = 1 ] && grep -q "	reply	dev5	far1/t5	遠端回的	$" "$TD/$u.tsv" && [ $r1 -ne 0 ] && echo "$e1" | grep -q -- "--on 只能是" && grep -qF " far1/t5 [#mine #$u] 開會：遠端看一下。請用 kit task say $u --on store --kind reply 回你的看法" "$FHC/log" && grep -qF " far1/t5 [#mine #$u] 站長問：你那邊呢（回：kit task say $u --on store --kind reply '"'"'…'"'"'）" "$FHC/log" && [ "$o4" = "記在任務 #$u 了，送給 dev 了，等 dev 回" ]'
+if [ -n "$PWSH" ]; then
+    a=$(tk show "$u" --json 2>/dev/null); b=$(tp show "$u" --json 2>/dev/null); a2=$(tk list --json 2>/dev/null); b2=$(tp list --json 2>/dev/null)
+    : > "$FHC/log"; : > "$F2/log"; o1=$(PATH="$FHC:$PATH" tp say "$u" "PS 問的" --json 2>/dev/null); o2=$(tp say "$u" "PS 沒送到" 2>/dev/null)
+    o3=$(fk "${PK[@]}" task say "$u" --on store --kind reply "PS 遠端回的" 2>/dev/null)
+    check "kit.ps1 task: the same asking, answered; your question sent the same way; --on M" '[ -n "$a" ] && [ "$a" = "$b" ] && [ "$a2" = "$b2" ] && printf "%s" "$o1" | mj /dev/stdin "assert d=={\"id\":$u,\"kind\":\"reply\",\"sent\":True,\"to\":[\"t7\"],\"asked\":\"dev\"}, d" && grep -qF " t7 [#mine #$u] 站長問：PS 問的（回：kit task say $u --kind reply '"'"'…'"'"'）" "$FHC/log" && [ "$o2" = "記在任務 #$u 了，沒送到 dev（hc 沒收）" ] && grep -q "^exec --on store .*-- kit task say $u --kind reply PS 遠端回的$" "$F2/log" && grep -q "	reply	dev5	far1/t5	PS 遠端回的	$" "$TD/$u.tsv"'
+    : > "$FHC/log"; ( cd "$W" && PATH="$FHC:$PATH" AGENTKIT_CONFIG="$TK/conf" "$PWSH" -NoProfile -Command "\$PSNativeCommandArgumentPassing='Legacy'; & '$HERE/../windows/kit.ps1' task say $u '說 \"好\" 吧'" ) >/dev/null 2>&1
+    check "kit.ps1 with legacy argument passing (PowerShell 5.1 does that): a \" in the words reaches hc whole" 'grep -qF " t7 [#mine #$u] 站長問：說 \"好\" 吧（回：" "$FHC/log"'
 fi
 finish
