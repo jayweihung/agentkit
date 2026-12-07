@@ -5572,6 +5572,7 @@ function Cmd-Note($rest) { # kit note [text...] [--task N] [--page] | --page | -
 # ---------- kit pending: what an agent (or a service) waits on its owner for (the same files as unix/kit) ----------
 $script:PendDir = Join-Path $NoteDir 'pending'
 $script:PendMax = 300
+$script:TaskMax = 1500   # bytes; what is said on a card (say, act, meet, reply, goal)
 $script:PendChoiceMax = 80   # bytes; each --choice (one line each after the 8 lines; kit pending answer: decisions.log, as unix/kit)
 $script:PendUndo = 10        # seconds an answer can be taken back (kit pending undo; pending/.answered/<id>, as unix/kit)
 function Proc-Up([string]$p) { # that process and the ones above it (at most 12, space separated), as unix/kit's proc_up
@@ -6075,10 +6076,10 @@ function Task-Cards([string]$mode, $ids, [bool]$all = $false, [int]$max = 0, [st
         $o + '}'
     }
 }
-function Task-Text([string]$s, [string]$use) { # one line (TAB, CR, LF made spaces), trimmed, 1 to PendMax bytes
+function Task-Text([string]$s, [string]$use, [int]$max = $PendMax) { # one line (TAB, CR, LF made spaces), trimmed, 1 to max bytes (PendMax: a title)
     $s = ($s -replace "[`t`r`n]", ' ').Trim(' ')
     if (-not $s) { Die-C usage $use }
-    if ($Utf8.GetByteCount($s) -gt $PendMax) { Die-C too-long "太長（最多 $PendMax bytes）：一句話就好" }
+    if ($Utf8.GetByteCount($s) -gt $max) { Die-C too-long "太長（最多 $max bytes）" }
     $s
 }
 function Task-Add([string]$f, [string]$kind, [string]$text, [string]$extra, [string]$ag, [string]$tb) { # one line at the end of the task's file ($script:TaskAt its time)
@@ -6323,7 +6324,7 @@ function Cmd-Channel($rest) { # kit channel list|set|join|leave|say|reply|show .
     if ($np -lt $(switch ($sub) { 'say' { 2 } 'reply' { 3 } default { 1 } }) -or ($sub -cnotin 'say', 'reply' -and $np -ne 1)) { Die-C usage $use }
     if (-not (Valid-Name $nm)) { Die-C usage "頻道名稱只能有小寫英文字母、數字、-：$nm" }
     if ($sub -ceq 'say') {                                               # a question in the channel: kept, then to the one who answers
-        $tx = Task-Text ($p[1..($np - 1)] -join ' ') $use; $cl = Chan-Lead $nm
+        $tx = Task-Text ($p[1..($np - 1)] -join ' ') $use $TaskMax; $cl = Chan-Lead $nm
         Ensure-Dir $ChanDir; $ht = Here-Tab; Task-Add (Join-Path $ChanDir "$nm.tsv") 'say' $tx (($fl.ToArray() -join [char]31) + $(if ($fo) { "`t$fo" })) $ht[1] $ht[0]   # (--for: a 7th field)
         $id = (Chan-Read $nm)[0].Count; $ok = $false; $lt = ''; $x = 'failed'   # x: the lead's delivery
         $to = New-List; $to.Add($cl)                                     # the lead; with --file the members too
@@ -6352,7 +6353,7 @@ function Cmd-Channel($rest) { # kit channel list|set|join|leave|say|reply|show .
         return
     }
     if ($sub -ceq 'reply') {
-        $tx = Task-Text ($p[2..($np - 1)] -join ' ') $use; $m = Chan-Msg $nm $p[1]; $id = [string][long]$p[1]
+        $tx = Task-Text ($p[2..($np - 1)] -join ' ') $use $TaskMax; $m = Chan-Msg $nm $p[1]; $id = [string][long]$p[1]
         $r = Chan-Reply $nm $id $tx $m
         if ($json) { Out-Json ('{"channel": ' + (Json-S $nm) + ', "id": ' + $r[0] + ', "reply_to": ' + $id + ', "tab": ' + (Json-OrNull $r[1]) + ', "sent": ' + $(if ($r[2]) { 'true' } else { 'false' }) + '}') }
         else { Say ("回了 #${nm} 的 #${id}（訊息 #$($r[0])）" + $(if ($r[1]) { if ($r[2]) { "，告訴了 $($r[1])" } else { '，沒送到' } })) }
@@ -7015,7 +7016,7 @@ function Cmd-Task($rest) { # kit task new|list|show|say|set|take|done|act|meet|s
             if ($json) { Out-Json (Task-Cards 'show' @($tn[0])) } else { foreach ($l in @(Task-Cards 'text' @($tn[0]))) { Say $l } }
         }
         'say' {
-            $tn = Task-N $(if ($np -gt 0) { $p[0] } else { '' }); $tx = Task-Text $w1 $use
+            $tn = Task-N $(if ($np -gt 0) { $p[0] } else { '' }); $tx = Task-Text $w1 $use $TaskMax
             if ($kind -cnotin 'reply', 'fyi', 'notice') { Die-C usage "--kind 只能是 reply、fyi、notice：$kind" }
             if ($to -and -not (Task-Who $to)) { Die-C usage "agent 名稱只能有小寫英文字母、數字、-（別台的格子：機器/格子）：$to" }
             if ($to -and -not (Task-Reach $to)) { Die-C usage "叫不到 ${to}：這台的 hc 沒有這一格$($script:KrHint)（別台的格子寫 機器/格子）" }
@@ -7054,7 +7055,7 @@ function Cmd-Task($rest) { # kit task new|list|show|say|set|take|done|act|meet|s
             switch -CaseSensitive ($fd) {
                 'state' { if ($w2 -cnotin 'new', 'doing', 'review', 'verify', 'done') { Die-C usage "狀態只能是 new、doing、review、verify、done：$w2" }; $tx = $w2 }
                 'channel' { if (-not (Valid-Name $w2)) { Die-C usage "頻道名稱只能有小寫英文字母、數字、-：$w2" }; $tx = $w2 }
-                { $_ -cin 'title', 'goal', 'verify', 'why', 'bounds' } { $tx = Task-Text $w2 $use }
+                { $_ -ceq 'title' } { $tx = Task-Text $w2 $use } { $_ -cin 'goal', 'verify', 'why', 'bounds' } { $tx = Task-Text $w2 $use $TaskMax }
                 { $_ -cin 'sent', 'reviewed', 'live' } { if ($np -gt 3) { Die-C usage $use }; $r = Task-Shas $fd $(if ($np -gt 2) { $p[2] } else { '' }) $tre $fr $ff $mc $rd $hw; $sha = $r.S1; $mc = $r.Mc
                     $tx = $sha; if ($r.T1 -or $r.F1 -or $r.How) { $tx += ' ' + $(if ($r.T1) { $r.T1 } else { '-' }) }; if ($r.F1 -or $r.How) { $tx += ' ' + $(if ($r.F1) { $r.F1 } else { '-' }) + ' ' + $(if ($r.FT1) { $r.FT1 } else { '-' }) }; if ($r.How) { $tx += ' ' + $r.How }   # (sha tree from from-tree how, "-": none)
                     if ($fd -ceq 'live') { $fd = "live:$mc" } }
@@ -7070,7 +7071,7 @@ function Cmd-Task($rest) { # kit task new|list|show|say|set|take|done|act|meet|s
             else { Task-Add $tn[1] 'take' '' '' $ht[1] $ht[0]; Task-TakeTab $ht[0] $tn[0]; $sp = Task-Split $tn[0] $tn[1]; Say "接下任務 #$($tn[0])（這格的 task 是 $($tn[0])）"; if ($sp) { Say $sp } }
         }
         'done' {
-            $tn = Task-N $(if ($np -gt 0) { $p[0] } else { '' }); $tx = Task-Text $w1 $use
+            $tn = Task-N $(if ($np -gt 0) { $p[0] } else { '' }); $tx = Task-Text $w1 $use $TaskMax
             $ht = Here-Tab; Task-Add $tn[1] 'done' $tx '' $ht[1] $ht[0]
             $uk = New-List; $uk.Add("task:$($tn[0]):patrol"); $ak = 0   # what is still queued for this card: not needed now
             foreach ($l in @([IO.File]::ReadAllLines($tn[1], $Utf8))) { $c = $l.Split("`t"); if ($c.Count -ge 5 -and $c[0] -cmatch '^[0-9]+\z') { if ($c[1] -ceq 'act') { $ak++; $uk.Add("task:$($tn[0]):act:$ak") } elseif ($c[1] -ceq 'wait' -and -not $uk.Contains("task:$($tn[0]):event:$($c[4])")) { $uk.Add("task:$($tn[0]):event:$($c[4])") } } }
@@ -7114,7 +7115,7 @@ function Cmd-Task($rest) { # kit task new|list|show|say|set|take|done|act|meet|s
                 }
                 if ($json) { Out-Json ('{"id": ' + $tn[0] + ', "k": ' + $k + ', "woken": [' + ($woke.ToArray() -join ', ') + ']}') }
             } else {
-                $tx = Task-Text $w1 $use
+                $tx = Task-Text $w1 $use $TaskMax
                 if ($tx -cmatch '^[0-9]+\z') {                         # digits only: an action number meant (act N K done, --wait), not a new action
                     if ($tx.Length -le 9 -and [long]$tx -ge 1 -and [long]$tx -le $nk) { Die-C usage "行動 #$([long]$tx) 已經有了：要標做完用 kit task act $($tn[0]) $([long]$tx) done；要等什麼用 --wait；真的要開內容是數字的行動，加引號以外的字" }
                     Die-C usage "行動的內容只有數字（$tx）：任務 #$($tn[0]) 沒有行動 #$tx；要開新行動，寫要做什麼"
@@ -7155,7 +7156,7 @@ function Cmd-Task($rest) { # kit task new|list|show|say|set|take|done|act|meet|s
                 if ($json) { Out-Json ('{"id": ' + $tn[0] + ', "meet": ' + $k + '}') } else { Say ("任務 #$($tn[0]) 會議 #$k 記下了" + $(if ($mst) { "：第 $mst 步" }) + $(if ($mop.Count -gt 0) { "，做法到 $j 個" }) + $(if ($mrc) { "，主管建議做法 $mrc" })) }
                 return
             }
-            $tx = Task-Text $w1 $use
+            $tx = Task-Text $w1 $use $TaskMax
             if ($cl) {
                 if ($wi) { Die-C usage $use }
                 $cd = @($lines | Where-Object { $_[1] -ceq 'meetend' -and $_[5] -cmatch '^[0-9]+\z' } | ForEach-Object { [string][long]$_[5] })

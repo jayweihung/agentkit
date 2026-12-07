@@ -27,7 +27,7 @@ KitJ task show 1 --json; $j = J
 Check 'task show --json: the card, goal, verify, why, bounds, thread' { (Keys $j) -ceq "$card,goal,verify,why,bounds,thread" -and (Keys $j.thread[0]) -ceq 'at,kind,agent,tab,text,extra' }
 Kit task set 1 state review; $r1 = $rc; $o1 = $out
 Kit task set 1 state bogus; $r2 = $rc; $o2 = $out
-Kit task set 1 goal ('0' * 301); $r3 = $rc; $o3 = $out
+Kit task set 1 goal ('0' * 1501); $r3 = $rc; $o3 = $out
 KitJ task show x --json; $r4 = $rc; $j4 = J
 KitJ task show 99 --json; $r5 = $rc; $j5 = J
 Check 'task set: a state; a wrong state, too long, a bad number, one not there: refused' { $r1 -eq 0 -and $o1 -ceq '任務 #1 的 state 改成：review' -and $r2 -ne 0 -and $o2.Contains('狀態只能是') -and $r3 -ne 0 -and $o3.Contains('太長') -and $r4 -ne 0 -and $j4.error.code -ceq 'usage' -and $r5 -ne 0 -and $j5.error.code -ceq 'not_found' }
@@ -110,7 +110,7 @@ Kit task show 1; $o3 = $out
 Check 'task meet --close: a meetend line, then none open: not_found; show for people' { $o1 -ceq '任務 #1 會議 #1 的結論：選 A' -and (ReadT "$TD/1.tsv").Contains("`tmeetend`t`t`t選 A`t1`n") -and $r2 -ne 0 -and $j2.error.code -ceq 'not_found' -and $o3.Contains('會議 #1：用 A 還是 B？（qa、dev、nobody；回了 1/3；已結論）') }
 KitJ task meet 1 --with Bad x --json; $r1 = $rc; $j1 = J
 Kit task meet 1 --with 'a,b,c,d,e,f,g' x; $r2 = $rc; $o2 = $out
-KitJ task meet 1 --with a ('0' * 301) --json; $r3 = $rc; $j3 = J
+KitJ task meet 1 --with a ('0' * 1501) --json; $r3 = $rc; $j3 = J
 Kit task meet 1 x; $r4 = $rc
 Check 'task meet: a bad agent, 7 agents, too long, no --with: refused' { $r1 -ne 0 -and $j1.error.code -ceq 'usage' -and $r2 -ne 0 -and $o2.Contains('1 到 6 個') -and $r3 -ne 0 -and $j3.error.code -ceq 'too-long' -and $r4 -ne 0 }
 # ---------- signed decisions (kit 0.28.0, kit api 1.34): pending add --sign, answer --sig, kit decisions verify ----------

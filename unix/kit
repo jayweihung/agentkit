@@ -3861,6 +3861,7 @@ cmd_note() { # kit note [text...] [--task N] [--page] | --page | --clear | --pid
 # kit pending --json, kit status --json: "answered", the newest answers of the last day.
 PEND_DIR="$NOTE_DIR/pending"
 PEND_MAX=300           # bytes; one line
+TASK_MAX=1500          # bytes; what is said on a card (say, act, meet, reply, goal): about 500 Chinese characters
 PEND_CHOICE_MAX=80     # bytes; each --choice
 PEND_UNDO=10           # seconds an answer can be taken back
 proc_up() { # proc_up PID : that process and the ones above it (at most 12, space separated): a screen program finds
@@ -4352,10 +4353,11 @@ task_n() { # task_n N : TN TF of that task (digits only; one that is there)
     TN=$((10#$1)); TF="$TASK_DIR/$TN.tsv"
     [ -s "$TF" ] || die_c not_found "沒有任務 #${TN}（打 kit task list 看有哪些）"
 }
-task_text() { # task_text TEXT : TX, one line (TAB, CR, LF made spaces), trimmed, 1 to PEND_MAX bytes
+task_text() { # task_text TEXT [MAX] : TX, one line (TAB, CR, LF made spaces), trimmed, 1 to MAX bytes (PEND_MAX: a title)
+    local m=${2:-$PEND_MAX}
     TX=$(printf '%s' "$1" | tr '\t\r\n' '   ' | sed 's/^ *//; s/ *$//')
     [ -n "$TX" ] || die_c usage "$use"
-    [ "$(printf '%s' "$TX" | wc -c | tr -d ' ')" -le $PEND_MAX ] || die_c too-long "太長（最多 ${PEND_MAX} bytes）：一句話就好"
+    [ "$(printf '%s' "$TX" | wc -c | tr -d ' ')" -le "$m" ] || die_c too-long "太長（最多 ${m} bytes）"
 }
 task_add() { # task_add KIND TEXT EXTRA [AGENT TAB] : one line at the end of $TF (by default as the tab this runs in); TT its time
     TT=$(date +%s)
@@ -4753,7 +4755,7 @@ cmd_task() { # kit task new|list|show|say|set|take|done|act|meet|stopcheck ... (
             [ $np = 1 ] || die_c usage "$use"; task_n "$p1"
             if [ -n "$json" ]; then task_cards show "$TF" >&3; else task_cards text "$TF"; fi;;
         say)
-            task_n "$p1"; task_text "$w1"
+            task_n "$p1"; task_text "$w1" "$TASK_MAX"
             case $kind in reply|fyi|notice) ;; *) die_c usage "--kind 只能是 reply、fyi、notice：$kind";; esac
             [ -z "$to" ] || task_who "$to" || die_c usage "agent 名稱只能有小寫英文字母、數字、-（別台的格子：機器/格子）：$to"
             [ -z "$to" ] || task_reach "$to" || die_c usage "叫不到 ${to}：這台的 hc 沒有這一格${KR_HINT}（別台的格子寫 機器/格子）"
@@ -4790,7 +4792,7 @@ cmd_task() { # kit task new|list|show|say|set|take|done|act|meet|stopcheck ... (
             case $p2 in
                 state) case $w2 in new|doing|review|verify|done) TX=$w2;; *) die_c usage "狀態只能是 new、doing、review、verify、done：$w2";; esac;;
                 channel) valid_name "$w2" || die_c usage "頻道名稱只能有小寫英文字母、數字、-：$w2"; TX=$w2;;
-                title|goal|verify|why|bounds) task_text "$w2";;
+                title) task_text "$w2";; goal|verify|why|bounds) task_text "$w2" "$TASK_MAX";;
                 sent|reviewed|live) [ $np -le 3 ] || die_c usage "$use"; task_shas "$p2"; TSHA=$S1
                     TX="$S1"; [ -z "$T1$F1$HOW" ] || TX="$TX ${T1:--}"; [ -z "$F1$HOW" ] || TX="$TX ${F1:--} ${FT1:--}"; [ -z "$HOW" ] || TX="$TX $HOW"   # (sha tree from from-tree how, "-": none)
                     [ "$p2" != live ] || p2=live:$mc;;   # live: each machine its own
@@ -4803,7 +4805,7 @@ cmd_task() { # kit task new|list|show|say|set|take|done|act|meet|stopcheck ... (
             if [ -n "$off" ]; then task_add off "" ""; [ "$(tab_get "$(tab_dir "$H_TAB")" task)" != "$TN" ] || task_take_tab "$H_TAB" ""; say "放下任務 #${TN}"
             else task_add take "" ""; task_take_tab "$H_TAB" "$TN"; SPLIT=""; task_split; say "接下任務 #${TN}（這格的 task 是 ${TN}）"; [ -z "$SPLIT" ] || say "$SPLIT"; fi;;
         done)
-            task_n "$p1"; task_text "$w1"; here_tab; task_add done "$TX" ""
+            task_n "$p1"; task_text "$w1" "$TASK_MAX"; here_tab; task_add done "$TX" ""
             set -- "task:${TN}:patrol" $(LC_ALL=C awk -F'\t' -v n="$TN" '$1 ~ /^[0-9]+$/ && NF >= 5 { if ($2 == "act") print "task:" n ":act:" ++k; else if ($2 == "wait" && !w[$5]++) print "task:" n ":event:" $5 }' "$TF")
             task_unqueue "$@" $(task_evkeys all | grep -vxF "$(printf '%s\n' "$@")")   # what is still queued for this card: not needed now (an event's key as it had it)
             task_cards tabs "$TF" | sed 1d | while IFS=$US read -r t a; do                 # the tabs that took it: tab.tsv's task off
@@ -4845,7 +4847,7 @@ $out
 EOF2
                 [ -z "$json" ] || printf '{"id": %s, "k": %s, "woken": [%s]}\n' "$TN" "$k" "$a" >&3
             else
-                task_text "$w1"
+                task_text "$w1" "$TASK_MAX"
                 case $TX in ""|*[!0-9]*) ;; *)                         # digits only: an action number meant (act N K done, --wait), not a new action
                     if [ ${#TX} -le 9 ] && [ $((10#$TX)) -ge 1 ] && [ $((10#$TX)) -le "$nk" ]; then
                         die_c usage "行動 #$((10#$TX)) 已經有了：要標做完用 kit task act $TN $((10#$TX)) done；要等什麼用 --wait；真的要開內容是數字的行動，加引號以外的字"
@@ -4886,7 +4888,7 @@ EOF2
                 if [ -n "$json" ]; then printf '{"id": %s, "meet": %s}\n' "$TN" "$k" >&3; else say "任務 #${TN} 會議 #${k} 記下了$( [ -z "$mst" ] || printf '：第 %s 步' "$mst")$( [ -z "$mop" ] || printf '，做法到 %s 個' "$j")$( [ -z "$mrc" ] || printf '，主管建議做法 %s' "$((10#$mrc))")"; fi
                 return 0
             fi
-            task_text "$w1"
+            task_text "$w1" "$TASK_MAX"
             if [ -n "$cl" ]; then
                 [ -z "$wi" ] || die_c usage "$use"
                 k=$(LC_ALL=C awk -F'\t' '$1 ~ /^[0-9]+$/ && NF >= 5 { if ($2 == "meet") n++; else if ($2 == "meetend") c[$6 + 0] = 1 }
@@ -5394,7 +5396,7 @@ cmd_channel() { # kit channel list [--agent A] [--json] | set NAME [--repo R]...
         say)                                                            # a question in the channel: kept, then to the one who answers
             [ $np -ge 2 ] || die_c usage "$use"
             valid_name "$nm" || die_c usage "頻道名稱只能有小寫英文字母、數字、-：$nm"
-            task_text "$w2"; chan_lead "$nm"
+            task_text "$w2" "$TASK_MAX"; chan_lead "$nm"
             mkdir -p "$CHAN_DIR" 2>/dev/null; TF="$CHAN_DIR/$nm.tsv"; here_tab; task_add say "$TX" "$fl${fo:+$TAB$fo}"   # (--for: a 7th field)
             id=$(chan_cards count "$nm"); lt=""; x=failed               # x: the lead's delivery
             for a in $( { echo "$CL"; [ -z "$fl" ] || chan_conf | awk -F'\t' -v n="$nm" '$1 == n { print $3 }' | tr ',' '\n'; } | awk 'NF && !s[$0]++'); do   # the lead; with --file the members too
@@ -5426,7 +5428,7 @@ EOF2
         reply)
             [ $np -ge 3 ] || die_c usage "$use"
             valid_name "$nm" || die_c usage "頻道名稱只能有小寫英文字母、數字、-：$nm"
-            task_text "$w3"; chan_msg "$nm" "$p2"; id=$((10#$p2))
+            task_text "$w3" "$TASK_MAX"; chan_msg "$nm" "$p2"; id=$((10#$p2))
             chan_reply "$nm" "$id" "$TX"
             if [ -n "$json" ]; then printf '{"channel": %s, "id": %s, "reply_to": %s, "tab": %s, "sent": %s}\n' "$(json_s "$nm")" "$CR_ID" "$id" "$(json_or_null "$CR_TAB")" "$CR_OK" >&3
             else say "回了 #${nm} 的 #${id}（訊息 #${CR_ID}）$( [ -z "$CR_TAB" ] || { [ $CR_OK = true ] && printf '，告訴了 %s' "$CR_TAB" || echo '，沒送到'; })"; fi;;

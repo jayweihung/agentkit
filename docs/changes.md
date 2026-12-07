@@ -6,6 +6,8 @@
 
 ## 0.32.2（2026-12-07）
 
+- 任務卡上講的話（`kit task say`、`act`、`meet`、`done` 的說明、頻道的 `say`／`reply`、goal/why/bounds/verify）上限從 300 bytes（約 100 個中文字）放寬到 1500 bytes（約 500 字）；卡的標題還是 300。之前 agent 回站長的話被截掉一半。
+
 更新後要做：團隊來源的 `kit.yaml` 加 `compact: 60`，每台 `kit self-update` 再 `kit sync`；已經開著的 agent 重開才讀得到。
 
 - 新：`kit.yaml` 的 `compact: N`（1–99）：`kit sync` 讓 Claude（`env.CLAUDE_AUTOCOMPACT_PCT_OVERRIDE`）、Codex（`model_post_turn_compact_threshold_percent`，一輪回完時）、omp（`compaction.thresholdPercent`）在 context 用到 N% 時自動壓縮。你自己設的別的值不動（提醒一次）；拿掉 `compact` 或 `kit uninstall` 只收回 kit 寫的。

@@ -27,10 +27,10 @@ check "task show --json: the card, goal, verify, why, bounds, thread" 'printf "%
 o1=$(tk set 1 state review 2>&1); r1=$?
 o2=$(tk set 1 state bogus 2>&1); r2=$?
 o3=$(tk set 1 channel Bad.Name 2>&1); r3=$?
-o4=$(tk set 1 goal "$(printf "%0301d" 0)" --json 2>&1); r4=$?
+o4=$(tk set 1 goal "$(printf "%01501d" 0)" --json 2>&1); r4=$?
 o5=$(tk set 1 color red 2>&1); r5=$?
 check "task set: a state, a wrong state, channel name, too long, other fields refused" '[ $r1 -eq 0 ] && [ "$o1" = "任務 #1 的 state 改成：review" ] && [ $r2 -ne 0 ] && echo "$o2" | grep -q "狀態只能是" && [ $r3 -ne 0 ] && echo "$o3" | grep -q 頻道名稱 && [ $r4 -ne 0 ] && echo "$o4" | grep -q 用法 && [ $r5 -ne 0 ] && echo "$o5" | grep -q 用法'
-o4=$(tk set 1 goal "$(printf "%0301d" 0)" 2>&1); r4=$?
+o4=$(tk set 1 goal "$(printf "%01501d" 0)" 2>&1); r4=$?
 tk set 1 goal "測試 都過" >/dev/null 2>&1; tk set 1 verify "跑 api.sh" >/dev/null 2>&1
 # why, bounds: set like goal, shown after it (kit 0.31.7, kit api 1.43)
 tk set 1 why "使用者卡住" >/dev/null 2>&1; tk set 1 bounds "不改畫面" >/dev/null 2>&1
@@ -104,7 +104,7 @@ o4=$(tk act 1 "通知 qa" --agent qa --after 2 2>&1)
 check "task act: numbered 1, 2, ... in the task, an act line (extra: after|agent)" 'printf "%s" "$o1" | mj /dev/stdin "assert d=={\"id\":1,\"k\":1}, d" && [ "$o2" = "任務 #1 記下行動 #2：改程式" ] && printf "%s" "$o3" | mj /dev/stdin "assert d[\"k\"]==3" && [ "$o4" = "任務 #1 記下行動 #4：通知 qa（等 #2 做完）" ] && [ "$(grep "	act	" "$TD/1.tsv" | cut -f2-6)" = "$(printf "act			寫測試	|qa\nact	dev	t7	改程式	|\nact	dev	t7	上線	1,2|\nact			通知 qa	2|qa")" ]'
 e1=$(tk act 1 x --after 5 --json 2>/dev/null); r1=$?; e2=$(tk act 1 x --after 9 --json 2>/dev/null); r2=$?
 e3=$(tk act 1 x --after 1x 2>&1); r3=$?; e4=$(tk act 1 x --agent Bad 2>&1); r4=$?; e5=$(tk act 1 9 done --json 2>/dev/null); r5=$?
-e6=$(tk act 1 "$(printf "%0301d" 0)" 2>&1); r6=$?; e7=$(tk act 1 2>&1); r7=$?; e8=$(tk act 1 1 done --after 2 2>&1); r8=$?; e9=$(tk act x y --json 2>/dev/null); r9=$?
+e6=$(tk act 1 "$(printf "%01501d" 0)" 2>&1); r6=$?; e7=$(tk act 1 2>&1); r7=$?; e8=$(tk act 1 1 done --after 2 2>&1); r8=$?; e9=$(tk act x y --json 2>/dev/null); r9=$?
 check "task act: waiting on itself, on one not there, bad numbers, a bad agent, too long, nothing: refused, nothing written" 'printf "%s" "$e1" | mj /dev/stdin "assert d[\"error\"][\"code\"]==\"usage\" and \"自己\" in d[\"error\"][\"message\"]" && printf "%s" "$e2" | mj /dev/stdin "assert d[\"error\"][\"code\"]==\"not_found\"" && [ $r1 -ne 0 ] && [ $r2 -ne 0 ] && [ $r3 -ne 0 ] && echo "$e3" | grep -q 只能是數字 && [ $r4 -ne 0 ] && echo "$e4" | grep -q "agent 名稱" && [ $r5 -ne 0 ] && printf "%s" "$e5" | mj /dev/stdin "assert d[\"error\"][\"code\"]==\"not_found\"" && [ $r6 -ne 0 ] && echo "$e6" | grep -q 太長 && [ $r7 -ne 0 ] && [ $r8 -ne 0 ] && [ $r9 -ne 0 ] && printf "%s" "$e9" | mj /dev/stdin "assert d[\"error\"][\"code\"]==\"usage\"" && [ "$(grep -c "	act	" "$TD/1.tsv")" = 4 ] && ! grep -q "	actdone	" "$TD/1.tsv"'
 : > "$FHC/log"
 out=$(PATH="$FHC:$PATH" tk act 1 1 done --json 2>/dev/null)
@@ -139,8 +139,8 @@ check "task meet: a tab on another machine (machine/tab) is asked, sent to it, a
 tk meet 2 --close "看完" >/dev/null 2>&1
 n0=$(wc -l < "$TD/1.tsv")
 e1=$(tk meet 1 --with Bad x --json 2>/dev/null); r1=$?; e2=$(tk meet 1 --with "a,,b" x 2>&1); r2=$?; e3=$(tk meet 1 --with a,b,c,d,e,f,g x 2>&1); r3=$?
-e4=$(tk meet 1 x 2>&1); r4=$?; e5=$(tk meet 1 --with a "$(printf "%0301d" 0)" --json 2>/dev/null); r5=$?; e6=$(tk meet 1 --with a 2>&1); r6=$?
-e7=$(tk meet 1 --close --with a x 2>&1); r7=$?; e8=$(tk meet x --with a y --json 2>/dev/null); r8=$?; e9=$(tk meet 1 --close "$(printf "%0301d" 0)" --json 2>/dev/null); r9=$?
+e4=$(tk meet 1 x 2>&1); r4=$?; e5=$(tk meet 1 --with a "$(printf "%01501d" 0)" --json 2>/dev/null); r5=$?; e6=$(tk meet 1 --with a 2>&1); r6=$?
+e7=$(tk meet 1 --close --with a x 2>&1); r7=$?; e8=$(tk meet x --with a y --json 2>/dev/null); r8=$?; e9=$(tk meet 1 --close "$(printf "%01501d" 0)" --json 2>/dev/null); r9=$?
 e10=$(tk meet 1 --with "a b" x 2>&1); r10=$?
 check "task meet: a bad or empty agent name, 7 agents, no --with, too long, no topic, --close with --with, a bad number, a long conclusion: refused, nothing written" 'printf "%s" "$e1" | mj /dev/stdin "assert d[\"error\"][\"code\"]==\"usage\" and \"Bad\" in d[\"error\"][\"message\"]" && [ $r1 -ne 0 ] && [ $r2 -ne 0 ] && echo "$e2" | grep -q "agent 名稱" && [ $r3 -ne 0 ] && echo "$e3" | grep -q "1 到 6 個" && [ $r4 -ne 0 ] && echo "$e4" | grep -q 用法 && [ $r5 -ne 0 ] && printf "%s" "$e5" | mj /dev/stdin "assert d[\"error\"][\"code\"]==\"too-long\"" && [ $r6 -ne 0 ] && [ $r7 -ne 0 ] && [ $r8 -ne 0 ] && printf "%s" "$e8" | mj /dev/stdin "assert d[\"error\"][\"code\"]==\"usage\"" && [ $r9 -ne 0 ] && printf "%s" "$e9" | mj /dev/stdin "assert d[\"error\"][\"code\"]==\"too-long\"" && [ $r10 -ne 0 ] && [ "$(wc -l < "$TD/1.tsv")" = "$n0" ]'
 tk meet 3 --with qa "私下開會" >/dev/null 2>&1
