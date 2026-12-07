@@ -14,12 +14,16 @@
 - 新：`--file <路徑>`：裝的是檔案（主機腳本），記 sha256 前 8 碼，`kind` 是 `file`；檔案跟檔案比 hash，種類不同是 `null`。
 - 新：`live --read <repo|檔案> [--on 機器]`：kit 自己讀（`how` 是 `read`），直接給的是 `reported`；外面的 `same` 只算 kit 讀到的。`kit self-update` 換版後自動記到卡上還沒做，先由出版的程式跑 `--read`。
 - 改：排隊的訊息同一件事一個 key，新的取代舊的（叫醒 `task:N:act:J`、事件 `task:N:event:種類:鍵`、巡邏 `task:N:patrol`、頻道 `chan:頻道:編號`），不再每則一個 key 一直排著重放；同一個事件叫醒同一格的幾個行動合成一則；每則前面帶送出時間 `HH:MM`；hc 有 `--ttl` 時巡邏帶 idle、叫醒帶 6 小時；行動或卡 done 時 hc 有 `unqueue` 就丟掉那張卡還在排的。
-- kit api 1.48（1.47：shas 那些；1.48：`--fields`、`kit list` 快取）。
+- kit api 1.49（1.47：shas 那些；1.48：`--fields`、`kit list` 快取；1.49：check-commit、`relaunch`）。
 - 快：`kit status --json` 在 Mac 負載 165–190 時從 5.3 秒變 1.2–1.6 秒（每一項等你的事不再一行一個 `sed`／`grep`，每張卡的 ask 一個 awk 讀完，JSON 在 shell 裡組、不開子行程；格子綁的 agent 一個 awk 找）。讀的時候本來就不跑 git（sha 的 tree 在 `kit task set` 時就存了）。kit.ps1 這次沒變快（它的時間大多在讀任務卡和 PowerShell 本身啟動）。
 - 新：`kit status --json --fields tasks,channels,pending`：只要的區塊，其他不算（同上的負載下 0.8 秒）。可以挑 `self`、`approvals`、`pending`、`tasks`、`office`、`channels`、`sources`、`answered`；不認得的：`usage`。`kit`、`api`、`user`、`at` 一定有。
 - 改：`kit task act <編號> <K>` 只有一個數字、沒有別的：不再開一個內容是那個數字的行動，報錯（`usage`）。K 是已經有的行動：告訴你標做完用 `kit task act <編號> <K> done`、要等什麼用 `--wait`。
 - 快：`kit list --json` 有快取（`$KIT_CONF/cache/list-*.json`，key 是 `--dir`、`--pid`、`--tool`、PATH 和 HOME）：kit 的狀態、machine.yaml、blocked、unsent 的內容，來源裡的檔（`.git` 只看 HEAD、refs），kit 自己，那個資料夾和上面幾層給 agent 讀的檔（CLAUDE.md、AGENTS.md、.claude、.agents、.omp、.codex、.mcp.json），這個帳號的 skills 都沒改，就直接回上次的；改了才重算。最多一小時。同一個請求（同一個 key）有另一個 kit 正在算：等它算完、直接拿它的（每個 key 一個鎖，它的 kit 不在了或等了 5 分鐘就拿走）；所以面板同時叫十幾次，只算一次。--pid 也在 key 裡（每格的 agent 不同，loaded、here 不一樣），每格第一次還是要算一次。Mac 負載 80–130 時：重算 17–25 秒（跟以前一樣），沒改 0.6–1.3 秒。沒看的：`~/.claude.json`（一直在寫）、工具自己資料夾裡裝了什麼（kit sync 會改狀態，一樣會重算）。
 - 新：`kit list --json --fields`：`summary`（算好的摘要：`{"user", "agent", "used": {"rule", "skill", "mcp"}, "new": {…}}`，used 是 status `used` 或 `required` 的數量）、頂層區塊（`sources`、`tools`、`claude_mcp`、`items`、`blocked`、`kit_version_wanted`、`sign`、`here`）、`items.<欄位>`（每項只給這幾個欄位）。`kit` 一定有。不認得的：`usage`。
+- 修：`kit list --json` 的快取也看 PATH 上每個資料夾（程式裝上、拿掉）、`~/.npmrc`、kit 的 deps、plugins、tools；沒改、從快取回的時候，還沒送出的來源一樣照時間提醒（unsent）。
+- 新：commit 要對到任務卡。`kit task check-commit <訊息檔>`：要有 `Task: N`、卡在而且沒 done（卡在別台就去問那台）；沒有就擋下，說先 `kit task new "…" --channel <頻道>` 或用已有的卡、加 `Task: N`。Merge、Revert、fixup、`KIT_CI=1` 放行；問不到卡先放行。`kit sync` 把它裝成每個頻道 repo 的 commit-msg 鉤子（原本的改名 `commit-msg.pre-kit`、先跑；`core.hooksPath` 有設就裝那裡；在 git 裡的鉤子不動，說一聲）。
+- 新：`kit office report` 多一行昨天各頻道 repo 有 `Task:` 的 commit／全部（`--json` 的 `commits`）。
+- 改：要重開才讀得到的 agent，預設不問你了（`office.conf` 的 `relaunch=auto`，沒寫就是）：記在 `kit status --json` 的 `relaunch`（`[{"address", "tool", "what"}]`），Kit 面板照它自己重開；`kit sync` 撤掉還掛著的 relaunch 那題。要照舊問：`relaunch=ask`。`kit status --json --fields` 多了 `relaunch`。
 
 ## 0.32.0（2026-12-07）
 

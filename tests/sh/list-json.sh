@@ -47,6 +47,25 @@ check "list --json does not mark items seen" '[ "$(kit list --json | grep -c "\"
 if [ -n "$PWSH" ]; then
     check "list --json: kit.ps1 prints the same" 'kps list --json 2>&1 | cmp -s - "$T/list.json"'
 fi
+# ---------- kit sync: the commit-msg hook (kit task check-commit) in each channel repo here (kit 0.32.1, api 1.49) ----------
+mkdir -p "$HOME/src/hooked" "$HOME/src/plain" "$T/kbin"; git -C "$HOME/src/hooked" init -q; git -C "$HOME/src/plain" init -q; ln -sf "$KIT" "$T/kbin/kit"
+printf '#!/bin/sh\necho before >> "%s"\n' "$T/before.log" > "$HOME/src/hooked/.git/hooks/commit-msg"; chmod +x "$HOME/src/hooked/.git/hooks/commit-msg"
+printf 'channel.hk.repos=hooked,plain,gone\nchannel.hk.agents=t3\n' >> "$HOME/.config/agentkit/office.conf"
+kit sync >/dev/null 2>&1; kit sync >/dev/null 2>&1; HK="$HOME/src/hooked/.git/hooks"
+git -C "$HOME/src/hooked" config user.email t@example.com; git -C "$HOME/src/hooked" config user.name t
+( cd "$HOME/src/hooked" && PATH="$T/kbin:$PATH" git commit -q --allow-empty -m "沒有卡" ) > "$T/c1.out" 2>&1; c1=$?
+( cd "$HOME/src/hooked" && PATH="$T/kbin:$PATH" KIT_CI=1 git commit -q --allow-empty -m "CI 的" ) >/dev/null 2>&1; c2=$?
+check "kit sync: the commit-msg hook in each channel repo here (one there before: commit-msg.pre-kit, run first; not again); a commit without Task: refused, said how; KIT_CI=1: let through" 'grep -q "^# kit: commit-msg" "$HK/commit-msg" && grep -q before "$HK/commit-msg.pre-kit" && [ ! -e "$HK/commit-msg.pre-kit.pre-kit" ] && grep -q "^# kit: commit-msg" "$HOME/src/plain/.git/hooks/commit-msg" && [ $c1 -ne 0 ] && grep -q "沒有對到任務卡" "$T/c1.out" && grep -q "Task: N" "$T/c1.out" && [ "$(grep -c before "$T/before.log")" = 2 ] && [ $c2 -eq 0 ]'
+y=$(date -v-1d +%Y-%m-%d 2>/dev/null || date -d yesterday +%Y-%m-%d)
+for m in "Task: 3" ""; do ( cd "$HOME/src/hooked" && PATH="$T/kbin:$PATH" GIT_AUTHOR_DATE="$y 12:00" GIT_COMMITTER_DATE="$y 12:00" KIT_CI=1 git commit -q --allow-empty -m "昨天" ${m:+-m "$m"} ) >/dev/null 2>&1; done
+o=$(kit office report --json 2>/dev/null); t=$(kit office report 2>/dev/null)
+check "office report: yesterday's commits that name a card, each channel repo here" 'case $o in *"\"commits\": [{\"repo\": \"hooked\", \"task\": 1, \"all\": 2}, {\"repo\": \"plain\", \"task\": 0, \"all\": 0}]"*) true;; *) false;; esac && printf "%s\n" "$t" | grep -qxF "昨天的 commit 有對到任務卡：hooked 1/2、plain 0/0"'
+if [ -n "$PWSH" ]; then
+    rm -f "$HOME/src/plain/.git/hooks/commit-msg"; kps sync >/dev/null 2>&1
+    check "kit.ps1 sync: the same hook" 'cmp -s "$HOME/src/plain/.git/hooks/commit-msg" "$HK/commit-msg"'
+    rm -f "$HOME/.config/agentkit/notes/tasks"/commits-*.tsv; b=$(kps office report --json 2>/dev/null)
+    check "kit.ps1 office report: the same commits" '[ "$b" = "$o" ]'
+fi
 # ---------- list --json --fields, the cache (kit 0.32.1, api 1.48) ----------
 kit list --json --fields summary,items.kind,items.name > "$T/lf.json" 2>&1; rc=$?
 ru=$(grep -c '^    {"kind": "rule", .*"status": "\(used\|required\)"' "$T/list.json"); su=$(grep -c '^    {"kind": "skill", .*"status": "\(used\|required\)"' "$T/list.json"); ni=$(grep -c '^    {"kind": .*"status": ' "$T/list.json")
@@ -71,12 +90,12 @@ check "status --json: kit, api, user, at" '[ "$(jget "$T/status.json" kit)" = "\
     [ "$(jget "$T/status.json" user)" = "\"$(id -un)\"" ] && grep -qE "^  \"at\": [0-9]{10},$" "$T/status.json"'
 check "status --json: no self (kit not installed from a clone), no approvals, nothing pending" 'grep -qxF "  \"self\": null," "$T/status.json" && grep -qxF "  \"approvals\": null," "$T/status.json" && grep -qxF "  \"pending\": []," "$T/status.json"'
 check "status --json: a git source has its commit, a folder that is not git null" 'grep -qxF "    {\"name\": \"team\", \"source\": \"$TEAM\", \"dir\": \"$TEAM\", \"commit\": \"$(git -C "$TEAM" rev-parse HEAD)\", \"approved\": null}," "$T/status.json" &&
-    grep -qxF "    {\"name\": \"third-party\", \"source\": \"$TP\", \"dir\": \"$TP\", \"commit\": null, \"approved\": null}" "$T/status.json" && [ "$(tail -n 3 "$T/status.json")" = "$(printf "  ],\n  \"answered\": []\n}")" ]'
+    grep -qxF "    {\"name\": \"third-party\", \"source\": \"$TP\", \"dir\": \"$TP\", \"commit\": null, \"approved\": null}" "$T/status.json" && [ "$(tail -n 4 "$T/status.json")" = "$(printf "  ],\n  \"answered\": [],\n  \"relaunch\": []\n}")" ]'
 check "status --json writes nothing (state.tsv and the rest of HOME the same)" 'snap "$HOME" | cmp -s - "$T/st.snap"'
 out=$(AGENTKIT_CONFIG="$T/noconf" kit status --json 2>/dev/null); rc=$?
-check "status --json before kit init: exit 0, sources [], approvals null" '[ $rc -eq 0 ] && echo "$out" | grep -qxF "  \"sources\": []," && echo "$out" | grep -qxF "  \"answered\": []" && echo "$out" | grep -qxF "  \"approvals\": null," && [ ! -e "$T/noconf" ]'
+check "status --json before kit init: exit 0, sources [], approvals null" '[ $rc -eq 0 ] && echo "$out" | grep -qxF "  \"sources\": []," && echo "$out" | grep -qxF "  \"answered\": []," && echo "$out" | grep -qxF "  \"relaunch\": []" && echo "$out" | grep -qxF "  \"approvals\": null," && [ ! -e "$T/noconf" ]'
 out=$(kit status 2>/dev/null); rc=$?
-check "status without --json: usage error as JSON" '[ $rc -ne 0 ] && [ "$out" = "{\"error\": {\"code\": \"usage\", \"message\": \"用法：kit status --json [--fields self,approvals,pending,tasks,office,channels,sources,answered]\"}}" ]'
+check "status without --json: usage error as JSON" '[ $rc -ne 0 ] && [ "$out" = "{\"error\": {\"code\": \"usage\", \"message\": \"用法：kit status --json [--fields self,approvals,pending,tasks,office,channels,sources,answered,relaunch]\"}}" ]'
 if [ -n "$PWSH" ]; then
     at0() { sed -E 's/^  "at": [0-9]+,$/  "at": 0,/'; }
     check "status --json: kit.ps1 prints the same" '[ "$(kps status --json 2>/dev/null | at0)" = "$(at0 < "$T/status.json")" ]'

@@ -21,7 +21,7 @@ foreach ($v in @((Join-Path $KitLib 'VERSION'), (Join-Path (Split-Path -Parent $
 }
 # what programs read (kit api): MAJOR.MINOR; MAJOR +1 when something changes incompatibly, MINOR +1 when fields or
 # commands are added. unix/kit has the same.
-$script:KitApi = '1.48'
+$script:KitApi = '1.49'
 function Env-Or($name, $default) { $v = [Environment]::GetEnvironmentVariable($name); if ($v) { $v } else { $default } }
 $script:KitConf = Env-Or 'AGENTKIT_CONFIG' (Join-Path $UserHome '.config/agentkit')
 $script:KitSrc = Env-Or 'AGENTKIT_SOURCES' (Join-Path $UserHome 'agentkit')
@@ -6360,14 +6360,17 @@ function Cmd-Office($rest) { # kit office say "一句話" [--channel C] [--tab T
                 try { Write-Text "$f.tmp" "$([DateTimeOffset]::UtcNow.ToUnixTimeSeconds())`t$($ht[1])`t$($ht[0])`n$tx`n"; Move-Over "$f.tmp" $f } catch { Die-C no-write "寫不進 $f" }
                 if (-not $json) { Say '早報記下了（kit office report 看）'; return }
             }
+            $cr = @(Commit-Rate | ForEach-Object { , ([string]$_).Split("`t") } | Where-Object { $_.Count -eq 3 })   # yesterday's commits that name a card, each repo
+            $cj = (@($cr | ForEach-Object { '{"repo": ' + (Json-S $_[0]) + ', "task": ' + [long]$_[1] + ', "all": ' + [long]$_[2] + '}' })) -join ', '
+            $ct = (@($cr | ForEach-Object { "$($_[0]) $([long]$_[1])/$([long]$_[2])" })) -join '、'
             if (-not (Test-Path -LiteralPath $f -PathType Leaf) -or (Get-Item -LiteralPath $f).Length -eq 0) {
-                if ($json) { Out-Json '{"at": null, "agent": null, "tab": null, "text": null}' } else { Say '（還沒有早報）' }
+                if ($json) { Out-Json ('{"at": null, "agent": null, "tab": null, "text": null, "commits": [' + $cj + ']}') } else { Say '（還沒有早報）'; if ($ct) { Say "昨天的 commit 有對到任務卡：$ct" } }
                 return
             }
             $l = [IO.File]::ReadAllText($f, $Utf8); $p = $l.IndexOf("`n"); $h = @($(if ($p -ge 0) { $l.Substring(0, $p) } else { $l }).Split("`t")); while ($h.Count -lt 3) { $h += '' }
             $body = $(if ($p -ge 0) { $l.Substring($p + 1) } else { '' }).TrimEnd("`n"); $at = if ($h[0] -cmatch '^[0-9]+\z') { $h[0] } else { '0' }
-            if ($json) { Out-Json ('{"at": ' + $at + '000, "agent": ' + (Json-OrNull $h[1]) + ', "tab": ' + (Json-OrNull $h[2]) + ', "text": ' + (Json-S $body) + '}') }
-            else { Say ("早報（$(Note-Ago $at)" + $(if ($h[1]) { "，$($h[1])" }) + $(if ($h[2]) { " $($h[2])" }) + '）'); foreach ($x in $body.Split("`n")) { Say $x } }
+            if ($json) { Out-Json ('{"at": ' + $at + '000, "agent": ' + (Json-OrNull $h[1]) + ', "tab": ' + (Json-OrNull $h[2]) + ', "text": ' + (Json-S $body) + ', "commits": [' + $cj + ']}') }
+            else { Say ("早報（$(Note-Ago $at)" + $(if ($h[1]) { "，$($h[1])" }) + $(if ($h[2]) { " $($h[2])" }) + '）'); foreach ($x in $body.Split("`n")) { Say $x }; if ($ct) { Say "昨天的 commit 有對到任務卡：$ct" } }
         }
         'say' {
             $tx = Task-Text ($w.ToArray() -join ' ') $use
@@ -6676,10 +6679,95 @@ function Cmd-Event($rest) { # kit event ci|pr|review|ask|on <key> <result> [--no
     }
     if ($json) { Out-Json ('{"kind": ' + (Json-S $kd) + ', "key": ' + (Json-S $ky) + ', "result": ' + (Json-S $rs) + ', "matched": [' + ($js.ToArray() -join ', ') + '], "posted": ' + $po + ', "opened": ' + $op + '}') }
 }
+# ---------- commits on a task card: kit task check-commit (git's commit-msg hook, kit sync puts it in each channel repo) (as unix/kit) ----------
+function Task-CheckCommit($a) { # the message (file A[0]) names a card not done (a line Task: N); merge, revert, fixup, KIT_CI=1: let through (as unix/kit's task_check_commit)
+    $a = @($a | Where-Object { $null -ne $_ })
+    if ($a.Count -ne 1 -or -not (Test-Path -LiteralPath $a[0] -PathType Leaf)) { Die-C usage '用法：kit task check-commit <commit 訊息檔>' }
+    if ($env:KIT_CI -ceq '1') { return }
+    $n = ''; $first = $true
+    foreach ($l in [IO.File]::ReadAllText((Resolve-Path -LiteralPath $a[0]).ProviderPath, $Utf8).Split("`n")) {
+        if ($l -cmatch '^# -+ >8 -+$') { break }; if ($l.StartsWith('#', $Ord)) { continue }
+        if ($first -and $l.Trim()) { $first = $false; if ($l -cmatch '^(Merge|Revert|fixup!|squash!|amend!) ') { return } }
+        $l = $l.TrimEnd("`r"); if ($l -cmatch '^Task:[ \t]*#?([0-9]+)[ \t]*$') { $n = $Matches[1] }
+    }
+    if (-not $n) { $c = ''; try { $c = Task-Chan } catch { }; Die-C usage "這個 commit 沒有對到任務卡：先 kit task new `"…`" --channel $(if ($c) { $c } else { '<這個 repo 的頻道>' })，或用已有的卡（kit task list），在 commit 訊息最後加一行 Task: N" }
+    $old = $ErrorActionPreference; $ErrorActionPreference = 'Continue'
+    try { $o = (& (Get-Process -Id $PID).Path -NoProfile -ExecutionPolicy Bypass -File $PSCommandPath task show $n --json 2>$null | ForEach-Object { "$_" }) -join "`n"; $rc = $LASTEXITCODE } finally { $ErrorActionPreference = $old }
+    if ($rc -ne 0) {
+        if ($o.Contains('"code": "not_found"')) { Die-C not_found "任務卡 #$n 不存在：開新卡（kit task new `"…`"）或用已有的卡，改 commit 訊息的 Task: 那行" }
+        $m = if ($o -cmatch '"message": "([^"]*)"') { $Matches[1] } else { '' }; Warn "問不到任務卡 #$n（$m），先放行"; return
+    }
+    if ($o.Contains('"state": "done"')) { Die-C usage "任務卡 #$n 已經做完了：開新卡（kit task new `"…`"）或用還在做的卡，改 commit 訊息的 Task: 那行" }
+}
+function Commit-Repos { # @(name, folder) of each channel repo (kit channel's repos=) found here: ~/NAME, ~/src/NAME, ~/code/NAME, ~/git/NAME, ~/projects/NAME.
+    # The cards on another machine (tasks=): its channels, asked once a day ($KitConf/cache/chan-repos) (as unix/kit's commit_repos)
+    $f = Join-Path (Join-Path $KitConf 'cache') 'chan-repos'
+    $rs = if (-not (Office-Get 'tasks') -or $env:KIT_TASKS_HERE) { @(foreach ($c in @(Chan-Conf)) { $c[1].Split(',') }) } else {
+        if (-not (Test-Path -LiteralPath $f -PathType Leaf) -or ([DateTime]::UtcNow - [IO.File]::GetLastWriteTimeUtc($f)).TotalMinutes -ge 1440) {
+            $old = $ErrorActionPreference; $ErrorActionPreference = 'Continue'
+            try { $o = (& (Get-Process -Id $PID).Path -NoProfile -ExecutionPolicy Bypass -File $PSCommandPath channel list --json 2>$null | ForEach-Object { "$_" }) -join "`n" } finally { $ErrorActionPreference = $old }
+            $l = @([regex]::Matches($o, '"repos": \[([^\]]*)\]') | ForEach-Object { [regex]::Matches($_.Groups[1].Value, '"([^"]*)"') | ForEach-Object { $_.Groups[1].Value } })
+            try { Ensure-Dir (Split-Path -Parent $f); [IO.File]::WriteAllText($f, (($l -join "`n") + "`n"), $Utf8) } catch { }
+        }
+        @(if (Test-Path -LiteralPath $f -PathType Leaf) { [IO.File]::ReadAllText($f, $Utf8).Split("`n") })
+    }
+    $seen = @{}
+    foreach ($r in $rs) {
+        $r = $r.Trim(); if (-not $r -or $seen.ContainsKey($r) -or -not (Valid-Name $r)) { continue }; $seen[$r] = 1
+        foreach ($b in @($UserHome, (Join-Path $UserHome 'src'), (Join-Path $UserHome 'code'), (Join-Path $UserHome 'git'), (Join-Path $UserHome 'projects'))) {
+            $d = Join-Path $b $r; if (Test-Path -LiteralPath (Join-Path $d '.git')) { , @($r, $d) }
+        }
+    }
+}
+$script:CommitHook = @'
+#!/bin/sh
+# kit: commit-msg (kit sync put it): the commit names a task card (kit task check-commit). The hook that was here before
+# kit came, commit-msg.pre-kit, runs first.
+if [ -x "$0.pre-kit" ]; then "$0.pre-kit" "$@" || exit $?; fi
+if command -v kit >/dev/null 2>&1; then exec kit task check-commit "$1"; fi
+if command -v kit.cmd >/dev/null 2>&1; then exec kit.cmd task check-commit "$1"; fi
+exit 0
+'@.Replace("`r", '')
+function Commit-HooksPut { # (kit sync) the commit-msg hook of each channel repo here (core.hooksPath: there); one there already, not kit's: moved to
+    # commit-msg.pre-kit (it runs first); one in git (a tracked hooks folder): left, said (as unix/kit's commit_hooks_put)
+    foreach ($x in @(Commit-Repos)) {
+        $r = $x[0]; $d = $x[1]
+        $hd = "$(@(Git-Q -C $d config core.hooksPath) -join '')".Trim()
+        if ($hd) { if ($hd.StartsWith('~/', $Ord)) { $hd = Join-Path $UserHome $hd.Substring(2) } elseif (-not [IO.Path]::IsPathRooted($hd)) { $hd = Join-Path $d $hd } }
+        else { $g = "$(@(Git-Q -C $d rev-parse --git-common-dir) -join '')".Trim(); if (-not $g) { continue }; if (-not [IO.Path]::IsPathRooted($g)) { $g = Join-Path $d $g }; $hd = Join-Path $g 'hooks' }
+        $h = Join-Path $hd 'commit-msg'
+        if ((Test-Path -LiteralPath $h -PathType Leaf) -and ([IO.File]::ReadAllText($h) -cmatch '(?m)^# kit: commit-msg')) { continue }
+        if (Test-Path -LiteralPath $h -PathType Leaf) { [void](Git-Q -C $d ls-files --error-unmatch $h); if ($LASTEXITCODE -eq 0) { Warn "$d：commit-msg 鉤子在 git 裡（$h），kit 不動它：在裡面加一行 kit task check-commit `"`$1`""; continue } }
+        try {
+            Ensure-Dir $hd
+            if (Test-Path -LiteralPath $h) { Move-Item -LiteralPath $h -Destination "$h.pre-kit" -Force }
+            [IO.File]::WriteAllText($h, $script:CommitHook + "`n", (New-Object Text.UTF8Encoding $false))
+            if (-not $script:OnWindows) { & chmod +x $h }
+            Say "kit：$r 的 commit 要對到任務卡（commit-msg 鉤子：$h）"
+        } catch { Warn "$d：commit-msg 鉤子裝不上：$($_.Exception.Message)" }
+    }
+}
+function Commit-Rate { # @(repo, with Task, all) of yesterday's commits (this machine's day; all branches, merges not counted) in each channel repo here,
+    # worked out once a day ($TaskDir/commits-<day>.tsv) (as unix/kit's commit_rate)
+    $y = (Get-Date).AddDays(-1).ToString('yyyy-MM-dd'); $t = (Get-Date).ToString('yyyy-MM-dd'); $f = Join-Path $TaskDir "commits-$y.tsv"
+    if (-not (Test-Path -LiteralPath $f -PathType Leaf)) {
+        $rows = New-List; $seen = @{}
+        foreach ($x in @(Commit-Repos)) {
+            if ($seen.ContainsKey($x[0])) { continue }; $seen[$x[0]] = 1
+            $o = (@(Git-Q -C $x[1] log --all --no-merges "--since=$y 00:00" "--until=$t 00:00" '--format=%x01%B') -join "`n")
+            $a = 0; $n = 0
+            foreach ($c in $o.Split([char]1)) { if (-not $c) { continue }; $a++; if ($c -cmatch '(?m)^Task:[ \t]*#?[0-9]+[ \t]*\r?$') { $n++ } }
+            $rows.Add("$($x[0])`t$n`t$a")
+        }
+        try { Ensure-Dir $TaskDir; [IO.File]::WriteAllText($f, $(if ($rows.Count) { ($rows.ToArray() -join "`n") + "`n" } else { '' }), $Utf8) } catch { }
+    }
+    @(if (Test-Path -LiteralPath $f -PathType Leaf) { [IO.File]::ReadAllText($f, $Utf8).Split("`n") | Where-Object { $_ } })
+}
 function Cmd-Task($rest) { # kit task new|list|show|say|set|take|done|act|meet|stopcheck ... (as unix/kit's cmd_task)
     $use = '用法：kit task new "一句話" [--channel 頻道 [--from-msg 訊息編號]] [--to agent] [--private] [--json] | kit task list [--all] [--find 字] [--json] | kit task show <編號> [--json] | kit task say <編號> "話" [--kind reply|fyi|notice] [--to agent] [--on 機器] [--json] | kit task set <編號> state|channel|title|goal|verify|why|bounds <值> | kit task set <編號> sent|reviewed|live [sha|--file 檔|--read repo或檔] [--from sha] [--machine 機器] [--on 機器] | kit task take <編號> [--off] | kit task done <編號> "下次怎麼改" | kit task act <編號> "行動" [--agent agent] [--after 行動編號]... [--wait 種類:鍵 [--eta 分鐘]] [--json] | kit task act <編號> <行動編號> --wait 種類:鍵 [--eta 分鐘] [--json] | kit task act <編號> <行動編號> done [--json] | kit task meet <編號> --with agent,agent... "題目" [--json] | kit task meet <編號> --close "結論" [--json] | kit task meet <編號> [--step 1-4] [--option "做法"]... [--recommend 第幾個] [--json] | kit task stopcheck [--hook] [--json]'
     $rest = @($rest | Where-Object { $null -ne $_ }); $sub = if ($rest.Count -gt 0) { [string]$rest[0] } else { '' }
     $rest = @(if ($rest.Count -gt 1) { $rest[1..($rest.Count - 1)] })
+    if ($sub -ceq 'check-commit') { Task-CheckCommit $rest; return }
     $on = ''; $pre = New-List; for ($i = 0; $i -lt $rest.Count; $i++) {   # --on M: the cards are on M (a tab there asked you)
         if ([string]$rest[$i] -ceq '--') { for (; $i -lt $rest.Count; $i++) { $pre.Add($rest[$i]) }; break }
         if ([string]$rest[$i] -ceq '--on') { if ($i + 1 -ge $rest.Count) { Die-C usage $use }; $on = [string]$rest[++$i]; continue }
@@ -7315,6 +7403,18 @@ function Hc-Terms { # this machine's live terminals that run an agent (hc ls --j
         if ($a -and -not $a.Contains('/') -and $g -and [string](Jp $t 'state') -ceq 'live') { @{ address = $a; agent = $g; status = [string](Jp $t 'status') } }
     }
 }
+$script:Relaunch = Join-Path $KitConf 'relaunch.tsv'    # the agents here that read the change only when started again: "address TAB tool TAB what TAB its program's pid" (as unix/kit)
+function Relaunch-Live($rows) { foreach ($r in $rows) { $f = ([string]$r).Split("`t"); if ($f.Count -lt 4 -or -not $f[0]) { continue }; if ($f[3] -match '^[0-9]+$' -and -not (Get-Process -Id ([int]$f[3]) -ErrorAction SilentlyContinue)) { continue }; [string]$r } }   # (relaunched: gone)
+function Relaunch-Put($rows) { # those rows over the ones of the same address; the others kept while their program runs (as unix/kit's relaunch_put)
+    $as = @{}; foreach ($r in $rows) { $as[([string]$r).Split("`t")[0]] = 1 }
+    $old = @(if (Test-Path -LiteralPath $script:Relaunch -PathType Leaf) { [IO.File]::ReadAllText($script:Relaunch, $Utf8).Split("`n") | Where-Object { $_ -and -not $as.ContainsKey($_.Split("`t")[0]) } })
+    $l = @(Relaunch-Live (@($rows) + $old))
+    try { [IO.File]::WriteAllText($script:Relaunch, $(if ($l.Count) { ($l -join "`n") + "`n" } else { '' }), $Utf8) } catch { }
+}
+function Relaunch-Json { # the relaunch list as JSON items: {"address", "tool", "what"} (as unix/kit's relaunch_json)
+    if (-not (Test-Path -LiteralPath $script:Relaunch -PathType Leaf)) { return '' }
+    (@(Relaunch-Live ([IO.File]::ReadAllText($script:Relaunch, $Utf8).Split("`n")) | ForEach-Object { $f = $_.Split("`t"); '{"address": ' + (Json-S $f[0]) + ', "tool": ' + (Json-S $f[1]) + ', "what": ' + (Json-S $f[2]) + '}' })) -join ', '
+}
 function Hc-Get([string]$a) { # its record (hc get --json): @{pid, fpid (its program's), cwd, status, ms (status_ms), msg}
     $j = Hc-Json @('get', $a, '--json'); $f = Jp $j 'foreground'; $s = Jp $j 'status'; $r = Jp $j 'report'
     $cwd = [string](Jp $f 'cwd'); if (-not $cwd) { $cwd = [string](Jp $j 'cwd') }
@@ -7379,7 +7479,7 @@ function Tell-After([string]$verb) { # tell each open agent here what the change
             $t = Hc-Tool $x.agent; if (-not $t) { continue }
             $g = Hc-Get $x.address
             if ($g.pid -and (Other-User $g.pid)) { continue }   # run as another account (sudo -i): its own kit
-            $ags.Add(@{ address = $x.address; tool = $t; cwd = $g.cwd })
+            $ags.Add(@{ address = $x.address; tool = $t; cwd = $g.cwd; fpid = $g.fpid })
         }
     }
     if ($ags.Count) {
@@ -7393,7 +7493,7 @@ function Tell-After([string]$verb) { # tell each open agent here what the change
             if ($r.op -ceq 'add' -and $r.kind -ceq 'rule' -and -not $rp.ContainsKey($r.name)) { $p = Join-Path $StoreDir "rules/$($r.name).md"; if (-not (Test-Path -LiteralPath $p)) { $p = Find-Item 'rule' $r.name }; $rp[$r.name] = [string]$p }
         }
         $kinds = @('rule', 'skill', 'mcp', 'plugin'); $kname = @{ rule = '規則'; skill = '技能'; mcp = 'MCP'; plugin = '外掛' }
-        $queued = New-List; $sent = New-List; $left = New-List; $failed = New-List; $rl = New-List; $rlw = New-List; $nrl = 0
+        $queued = New-List; $sent = New-List; $left = New-List; $failed = New-List; $rl = New-List; $rlw = New-List; $nrl = 0; $rls = New-List
         foreach ($ag in $ags) {
             $t = $ag.tool; $c = Tell-Norm $ag.cwd
             $add = @{}; $gone = @{}; $gd = @{}; $ras = New-List; $rd = $false; $ah = $false; $gh = $false; $seen = @{}
@@ -7429,6 +7529,7 @@ function Tell-After([string]$verb) { # tell each open agent here what the change
             if ($ok -and $q) { $queued.Add($ag.address) } elseif ($ok) { $sent.Add($ag.address) }
             elseif ($un.Count -and $script:TellHc -ceq 'old') { $left.Add("$($ag.address)：$($un -join ' ／ ')") } elseif ($un.Count) { $failed.Add("$($ag.address)：$($un -join ' ／ ')") }
             if ($rel) { $nrl++; foreach ($w in $whats) { if (-not $rlw.Contains($w)) { $rlw.Add($w) } }   # (at most 6 named: kit pending takes one line of 300 bytes)
+                $rls.Add("$($ag.address)`t$t`t$($whats -join '、')`t$($ag.fpid)")
                 if ($nrl -le 6) { $rl.Add("$($ag.address) $(Tool-TitleOf $t)") } elseif ($nrl -eq 7) { $rl[5] += '…' } }
             $js.Add("{`"address`": $(Json-S $ag.address), `"tool`": $(Json-S $t), `"need`": `"$n`", `"sent`": $(if ($ok -and -not $q) { 'true' } else { 'false' }), `"queued`": $(if ($ok -and $q) { 'true' } else { 'false' })}")
         }
@@ -7437,7 +7538,8 @@ function Tell-After([string]$verb) { # tell each open agent here what the change
         if ($left.Count) { Say "kit：在忙的沒告訴（這台的 hc 還不能排隊，更新 Herdr 就可以）；要的話等它停下來自己打：$($left -join '；')" }
         if ($failed.Count) { Say "kit：沒送出；要的話自己打：$($failed -join '；')" }
         # shortcut: one kit pending for all of them; a newer change replaces the list, so one still waiting from before may drop off it
-        if ($nrl) { Kit-PendingAsk 'relaunch' "要你同意：重開 $nrl 個 agent（$($rl -join '、')）才讀得到新的$($rlw -join '、')" }
+        if ((Office-Get 'relaunch') -ceq 'ask') { if ($nrl) { Kit-PendingAsk 'relaunch' "要你同意：重開 $nrl 個 agent（$($rl -join '、')）才讀得到新的$($rlw -join '、')" } }
+        elseif ($nrl) { Relaunch-Put $rls.ToArray() }                # relaunch=auto (the default): kit status --json lists them, the Kit panel relaunches them
     }
     if ($script:TellJson) { Out-Json "{`"kit`": $(Json-S $KitVersion), `"agents`": [$($js -join ', ')]}" }
 }
@@ -7456,6 +7558,8 @@ function Cmd-Sync([string]$dry = '', [string]$expect = '') { # kit sync [--force
     }
     Apply-Dirs                                                # first: a folder that is gone leaves the list Codex's trust comes from
     Apply-All
+    Commit-HooksPut                                           # each channel repo here: its commits name a task card
+    if ((Office-Get 'relaunch') -cne 'ask') { Kit-PendingDone 'relaunch' }   # relaunch=auto: not asked (kit status --json's relaunch instead)
     $new = @(foreach ($i in Available) { if ($null -eq (State-Get 'seen' $i)) { $i } })
     if ($new.Count -gt 0) { Say "kit：新： $($new -join ' ')  （要用就 kit add <種類> <名字>）" }
     Seen-All
@@ -8316,7 +8420,10 @@ function List-Cached([string]$hd, [string]$hp, [string]$ht) { # Cmd-ListJson, fr
     $h = & $hx $ms.ToArray()
     if ((Test-Path -LiteralPath $f -PathType Leaf) -and (Test-Path -LiteralPath "$f.watch" -PathType Leaf)) {
         $at = [IO.File]::GetLastWriteTimeUtc($f); $w = @([IO.File]::ReadAllLines("$f.watch", $Utf8))
-        if ($w.Count -gt 0 -and $w[0] -ceq $h -and ([DateTime]::UtcNow - $at).TotalMinutes -lt 60 -and -not (List-Newer $at @($w | Select-Object -Skip 1))) { return [IO.File]::ReadAllText($f, $Utf8).TrimEnd("`n") }
+        if ($w.Count -gt 0 -and $w[0] -ceq $h -and ([DateTime]::UtcNow - $at).TotalMinutes -lt 60 -and -not (List-Newer $at @($w | Select-Object -Skip 1))) {
+            $u = @(if (Test-Path -LiteralPath $Unsent) { (Read-Text $Unsent) -split "`n" | Where-Object { $_ } }); if ($u.Count) { Unsent-Step ((Unix-Now) * 1000) $u $u }   # (the sources not sent: reminded when due, as worked out)
+            return [IO.File]::ReadAllText($f, $Utf8).TrimEnd("`n")
+        }
     }
     if (-not $script:ListLocked) {                               # the same one being worked out by another kit: wait for it, then its result
         if (-not (Test-Path -LiteralPath $cd)) { [void](New-Item -ItemType Directory -Path $cd -Force) }
@@ -8342,6 +8449,8 @@ function List-Cached([string]$hd, [string]$hp, [string]$ht) { # Cmd-ListJson, fr
         $w = New-List; $w.Add($h); foreach ($x in @($PSCommandPath, (Join-Path $ClaudeDir 'skills'), $AgentsSkills)) { $w.Add("r $x") }
         foreach ($x in @(Src-Dirs)) { $w.Add("r $x"); foreach ($y in 'HEAD', 'refs', 'packed-refs') { $w.Add("r $(Join-Path (Join-Path $x '.git') $y)") } }   # (not the rest of .git: git status writes its index)
         if ($script:ListLog) { $w.Add("r $($script:ListLog)") }
+        foreach ($x in @((Join-Path $UserHome '.npmrc'), (Join-Path $KitConf 'deps'), (Join-Path $KitConf 'plugins'), (Join-Path $KitConf 'tools'))) { $w.Add("r $x") }   # (a skill's packages: what is installed, your registry)
+        foreach ($x in @($env:PATH.Split([IO.Path]::PathSeparator) | Where-Object { $_ } | Select-Object -Unique)) { $w.Add("0 $x") }   # (the programs here: one added or taken off)
         if ($hd) {
             $a = $hd
             while ($a) {
@@ -10646,7 +10755,7 @@ function Sign-Pending([string]$n, [string]$d, [string]$a) { # {"kind": "sign", .
 }
 function Cmd-Status($rest) {
     $rest = @($rest | Where-Object { $null -ne $_ }); $js = $false; $fl = ''   # --fields a,b: only those blocks (the others not worked out)
-    $us = '用法：kit status --json [--fields self,approvals,pending,tasks,office,channels,sources,answered]'
+    $us = '用法：kit status --json [--fields self,approvals,pending,tasks,office,channels,sources,answered,relaunch]'
     for ($i = 0; $i -lt $rest.Count; $i++) {
         if ($rest[$i] -ceq '--json') { $js = $true }
         elseif ($rest[$i] -ceq '--fields') { if ($i + 1 -ge $rest.Count) { Die-C usage '--fields 後面要接區塊' }; $fl = [string]$rest[++$i] }
@@ -10654,7 +10763,7 @@ function Cmd-Status($rest) {
     }
     if (-not $js) { Die-C usage $us }
     $fs = @($fl.Split(',') | Where-Object { $_ })
-    foreach ($x in $fs) { if ($x -cnotin 'self', 'approvals', 'pending', 'tasks', 'office', 'channels', 'sources', 'answered') { Die-C usage "--fields 沒有這一塊：$x（有 self、approvals、pending、tasks、office、channels、sources、answered）" } }
+    foreach ($x in $fs) { if ($x -cnotin 'self', 'approvals', 'pending', 'tasks', 'office', 'channels', 'sources', 'answered', 'relaunch') { Die-C usage "--fields 沒有這一塊：$x（有 self、approvals、pending、tasks、office、channels、sources、answered、relaunch）" } }
     $want = { param($b) (-not $fl) -or ($fs -ccontains $b) }
     $self = 'null'; $appr = @(); $valid = $false; $approvals = 'null'; $pl = New-List
     $ma = M-Approvals
@@ -10712,6 +10821,7 @@ function Cmd-Status($rest) {
         if ($first) { [void]$sb.Append(']') } else { [void]$sb.Append("`n  ]") }
     }
     if (& $want 'answered') { [void]$sb.Append(",`n  `"answered`": [$(Pend-Answered)]") }
+    if (& $want 'relaunch') { [void]$sb.Append(",`n  `"relaunch`": [$(Relaunch-Json)]") }   # the agents to start again to read a change (relaunch=auto: the Kit panel does it)
     [void]$sb.Append("`n}")
     Out-Json $sb.ToString()
 }

@@ -37,9 +37,15 @@ Check 'tell: kit add skill --json: omp /reload-plugins queued, Claude and Codex 
 Check 'tell: hc send --queue --key reload, once' { @(Log | Where-Object { $_.StartsWith('send') }).Count -eq 1 -and (Log) -ccontains 'send --json --queue --key reload t3 /reload-plugins' }
 Remove-Item -LiteralPath (Join-Path $FH 'log')
 KitJ add mcp tm --json
-Check 'tell: kit add mcp: Claude and Codex need a relaunch (a kit pending for your OK), omp /reload-plugins' {
-    $a = Agents; $a['t1'].need -ceq 'relaunch' -and $a['t2'].need -ceq 'relaunch' -and $a['t3'].need -ceq 'reload' -and @(Log | Where-Object { $_.StartsWith('send') }).Count -eq 1 -and
-    (ReadT "$H/.config/agentkit/notes/pending/relaunch").Contains('要你同意：重開 2 個 agent（t1 Claude Code、t2 Codex）才讀得到新的MCP') }
+$a = Agents; KitJ status --json --fields relaunch; $rl = @(($out | ConvertFrom-Json).relaunch)
+Check 'tell: kit add mcp: Claude and Codex need a relaunch; relaunch=auto: not asked, kit status --json lists them; omp /reload-plugins' {
+    $a['t1'].need -ceq 'relaunch' -and $a['t2'].need -ceq 'relaunch' -and $a['t3'].need -ceq 'reload' -and @(Log | Where-Object { $_.StartsWith('send') }).Count -eq 1 -and
+    -not (Test-Path "$H/.config/agentkit/notes/pending/relaunch") -and (@($rl | ForEach-Object { "$($_.address):$($_.tool):$($_.what)" }) -join ',') -ceq 't1:claude:MCP,t2:codex:MCP' }
+Kit pending add '舊的' --id relaunch --keep; Kit sync
+Check 'tell: kit sync, relaunch=auto: a relaunch question still there taken off' { -not (Test-Path "$H/.config/agentkit/notes/pending/relaunch") }
+Add-Content -LiteralPath "$H/.config/agentkit/office.conf" -Value 'relaunch=ask'
+KitJ rm mcp tm --json; KitJ add mcp tm --json
+Check 'tell: relaunch=ask: a kit pending for your OK' { (ReadT "$H/.config/agentkit/notes/pending/relaunch").Contains('要你同意：重開 2 個 agent（t1 Claude Code、t2 Codex）才讀得到新的MCP') }
 Remove-Item -LiteralPath (Join-Path $FH 'log'); W "$FH/old" ''; W "$FH/status-t3" "idle`n"
 KitJ rm mcp tm --json
 Check 'tell: an hc without --queue: --if idle to the idle one' { $a = Agents; $a['t3'].sent -and -not $a['t3'].queued -and @(Log | Where-Object { $_.StartsWith('send --json --if idle t3 ') }).Count -eq 1 }

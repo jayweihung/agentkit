@@ -11,7 +11,7 @@ KIT_LIB=$(cd "$(dirname "$0")" && pwd)
 KIT_VERSION=$(cat "$KIT_LIB/VERSION" 2>/dev/null || cat "$KIT_LIB/../VERSION" 2>/dev/null || echo dev)
 # what programs read (kit api): MAJOR.MINOR; MAJOR +1 when something changes incompatibly, MINOR +1 when fields or
 # commands are added. kit.ps1 has the same.
-KIT_API=1.48
+KIT_API=1.49
 KIT_CONF=${AGENTKIT_CONFIG:-$HOME/.config/agentkit}
 KIT_SRC=${AGENTKIT_SOURCES:-$HOME/agentkit}
 MACHINE="$KIT_CONF/machine.yaml"
@@ -4468,10 +4468,72 @@ task_shas() { # task_shas sent|reviewed|live : S1 T1 (the sha, its tree; --file:
 }
 this_machine() { local m; m=$(office_get machine); printf '%s\n' "${m:-$(hostname -s 2>/dev/null || uname -n)}"; }   # office.conf's machine=, else the host name
 sha_tree() { git rev-parse --verify --quiet "$1^{tree}" 2>/dev/null || :; }   # sha_tree SHA : its tree, git here (not known: empty)
+# ---------- commits on a task card: kit task check-commit (git's commit-msg hook, kit sync puts it in each channel repo) ----------
+task_check_commit() { # task_check_commit MSGFILE : the message names a card not done (a line Task: N); merge, revert, fixup, KIT_CI=1: let through.
+    # The card asked for with kit task show (on the tasks= machine when the cards are there); it could not be asked: let through, said
+    local f=${1:-} n o c
+    [ $# -eq 1 ] && [ -f "$f" ] || die_c usage "用法：kit task check-commit <commit 訊息檔>"
+    [ "${KIT_CI:-}" != 1 ] || return 0
+    n=$(LC_ALL=C awk '/^# -+ >8 -+$/ { exit } /^#/ { next } !s && NF { s = 1; if ($0 ~ /^(Merge|Revert|fixup!|squash!|amend!) /) { print "-"; exit } }
+        { sub(/\r$/, "") } /^Task:[ \t]*#?[0-9]+[ \t]*$/ { t = $0; sub(/^Task:[ \t]*#?/, "", t); sub(/[ \t]*$/, "", t) } END { if (t != "") print t }' "$f")
+    case $n in -) return 0;; "") c=$(task_chan 2>/dev/null) || c=""
+        die_c usage "這個 commit 沒有對到任務卡：先 kit task new \"…\" --channel ${c:-<這個 repo 的頻道>}，或用已有的卡（kit task list），在 commit 訊息最後加一行 Task: N";; esac
+    o=$("$0" task show "$n" --json 2>/dev/null) || {
+        case $o in *'"code": "not_found"'*) die_c not_found "任務卡 #${n} 不存在：開新卡（kit task new \"…\"）或用已有的卡，改 commit 訊息的 Task: 那行";; esac
+        warn "問不到任務卡 #${n}（$(printf '%s' "$o" | sed -n 's/.*"message": "\([^"]*\)".*/\1/p')），先放行"; return 0; }
+    case $o in *'"state": "done"'*) die_c usage "任務卡 #${n} 已經做完了：開新卡（kit task new \"…\"）或用還在做的卡，改 commit 訊息的 Task: 那行";; esac
+    return 0
+}
+commit_repos() { # "name TAB folder" of each channel repo (kit channel's repos=) found here: ~/NAME, ~/src/NAME, ~/code/NAME, ~/git/NAME, ~/projects/NAME.
+    # The cards on another machine (tasks=): its channels, asked once a day ($KIT_CONF/cache/chan-repos)
+    local f="$KIT_CONF/cache/chan-repos" r d
+    for r in $(if [ -z "$(office_get tasks)" ] || [ -n "${KIT_TASKS_HERE:-}" ]; then chan_conf | cut -f2 | tr ',' '\n'
+        else
+            [ -n "$(find "$f" -mmin -1440 2>/dev/null)" ] || { mkdir -p "${f%/*}" 2>/dev/null; "$0" channel list --json 2>/dev/null | grep -o '"repos": \[[^]]*\]' | sed 's/^"repos": //' | grep -o '"[^"]*"' | tr -d '"' > "$f.$$" && mv -f "$f.$$" "$f"; }
+            cat "$f" 2>/dev/null
+        fi | awk 'NF && !s[$0]++'); do
+        valid_name "$r" || continue
+        for d in "$HOME/$r" "$HOME/src/$r" "$HOME/code/$r" "$HOME/git/$r" "$HOME/projects/$r"; do [ ! -e "$d/.git" ] || printf '%s\t%s\n' "$r" "$d"; done
+    done
+}
+COMMIT_HOOK='#!/bin/sh
+# kit: commit-msg (kit sync put it): the commit names a task card (kit task check-commit). The hook that was here before
+# kit came, commit-msg.pre-kit, runs first.
+if [ -x "$0.pre-kit" ]; then "$0.pre-kit" "$@" || exit $?; fi
+if command -v kit >/dev/null 2>&1; then exec kit task check-commit "$1"; fi
+if command -v kit.cmd >/dev/null 2>&1; then exec kit.cmd task check-commit "$1"; fi
+exit 0'
+commit_hooks_put() { # (kit sync) COMMIT_HOOK as the commit-msg hook of each channel repo here (core.hooksPath: there). One there already, not
+    # kit'"'"'s: moved to commit-msg.pre-kit (it runs first); one in git (a tracked hooks folder): left, said
+    local r d hd h
+    commit_repos | while IFS=$TAB read -r r d; do
+        hd=$(git -C "$d" config core.hooksPath 2>/dev/null)
+        if [ -n "$hd" ]; then case $hd in /*) ;; "~/"*) hd=$HOME/${hd#"~/"};; *) hd=$d/$hd;; esac
+        else hd=$(git -C "$d" rev-parse --git-common-dir 2>/dev/null) || continue; case $hd in /*) ;; *) hd=$d/$hd;; esac; hd=$hd/hooks; fi
+        h=$hd/commit-msg
+        ! grep -q '^# kit: commit-msg' "$h" 2>/dev/null || continue
+        if [ -e "$h" ] && git -C "$d" ls-files --error-unmatch "$h" >/dev/null 2>&1; then warn "${d}：commit-msg 鉤子在 git 裡（${h}），kit 不動它：在裡面加一行 kit task check-commit \"\$1\""; continue; fi
+        mkdir -p "$hd" 2>/dev/null || continue
+        [ ! -e "$h" ] || mv -f "$h" "$h.pre-kit" || continue
+        printf '%s\n' "$COMMIT_HOOK" > "$h" && chmod +x "$h" && say "kit：${r} 的 commit 要對到任務卡（commit-msg 鉤子：${h}）"
+    done
+}
+commit_rate() { # "repo TAB with Task TAB all" of yesterday'"'"'s commits (this machine'"'"'s day; all branches, merges not counted) in each channel repo
+    # here, worked out once a day ($TASK_DIR/commits-<day>.tsv)
+    local f y t r d
+    y=$(date -v-1d +%Y-%m-%d 2>/dev/null || date -d yesterday +%Y-%m-%d 2>/dev/null) || return 0; t=$(date +%Y-%m-%d)
+    f="$TASK_DIR/commits-$y.tsv"
+    [ -f "$f" ] || { mkdir -p "$TASK_DIR" 2>/dev/null; commit_repos | while IFS=$TAB read -r r d; do
+            git -C "$d" log --all --no-merges --since="$y 00:00" --until="$t 00:00" --format='%x01%B' 2>/dev/null |
+                LC_ALL=C awk -v r="$r" '/^\001/ { a++; s = 0 } /^Task:[ \t]*#?[0-9]+[ \t]*$/ && !s { n++; s = 1 } END { printf "%s\t%d\t%d\n", r, n, a }'
+        done | awk -F'\t' '!s[$1]++' > "$f.$$" && mv -f "$f.$$" "$f"; rm -f "$TASK_DIR"/commits-*.tsv.[0-9]* 2>/dev/null; }
+    cat "$f" 2>/dev/null
+}
 cmd_task() { # kit task new|list|show|say|set|take|done|act|meet|stopcheck ... (README: kit task)
     local use="用法：kit task new \"一句話\" [--channel 頻道 [--from-msg 訊息編號]] [--to agent] [--private] [--json] | kit task list [--all] [--find 字] [--json] | kit task show <編號> [--json] | kit task say <編號> \"話\" [--kind reply|fyi|notice] [--to agent] [--on 機器] [--json] | kit task set <編號> state|channel|title|goal|verify|why|bounds <值> | kit task set <編號> sent|reviewed|live [sha|--file 檔|--read repo或檔] [--from sha] [--machine 機器] [--on 機器] | kit task take <編號> [--off] | kit task done <編號> \"下次怎麼改\" | kit task act <編號> \"行動\" [--agent agent] [--after 行動編號]... [--wait 種類:鍵 [--eta 分鐘]] [--json] | kit task act <編號> <行動編號> --wait 種類:鍵 [--eta 分鐘] [--json] | kit task act <編號> <行動編號> done [--json] | kit task meet <編號> --with agent,agent... \"題目\" [--json] | kit task meet <編號> --close \"結論\" [--json] | kit task meet <編號> [--step 1-4] [--option \"做法\"]... [--recommend 第幾個] [--json] | kit task stopcheck [--hook] [--json]"
     local sub=${1:-} json="" hook="" uw="" all="" find="" ch="" to="" priv="" kind=reply off="" dd="" np=0 mst="" mop="" mrc="" p1="" p2="" p3="" w0="" w1="" w2="" a t out w tabs="" sent="" fail="" aft="" nk k j x ag ok wi="" cl="" far="" args wt="" eta="" sfx fm="" uq="" on="" f fb="" mc="" tre="" fr="" ff="" rd="" hw="" pre=()
     [ $# -eq 0 ] || shift
+    [ "$sub" != check-commit ] || { task_check_commit "$@"; return; }
     while [ $# -gt 0 ]; do case $1 in --) pre+=("$@"); break;; --on) [ $# -ge 2 ] || die_c usage "$use"; on=$2; shift 2;; *) pre+=("$1"); shift;; esac; done   # --on M: the cards are on M (a tab there asked you)
     set -- ${pre[@]+"${pre[@]}"}
     case $on in [.-]*|*[!A-Za-z0-9._-]*) die_c usage "--on 只能是 hc 的機器名稱：$on";; esac
@@ -4912,13 +4974,12 @@ cmd_office() { # kit office say "一句話" [--channel C] [--tab TAB] [--json] |
                 { printf '%s\t%s\t%s\n' "$(date +%s)" "$H_AGENT" "$H_TAB"; printf '%s\n' "$w"; } > "$f.tmp" && mv "$f.tmp" "$f" || die_c no-write "寫不進 $f"
                 [ -n "$json" ] || { say "早報記下了（kit office report 看）"; return 0; }
             fi
-            if [ ! -s "$f" ]; then
-                if [ -n "$json" ]; then printf '{"at": null, "agent": null, "tab": null, "text": null}\n' >&3; else echo "（還沒有早報）"; fi
-                return 0
-            fi
-            IFS=$TAB read -r a ag t < "$f"; case $a in ""|*[!0-9]*) a=0;; esac
-            if [ -n "$json" ]; then printf '{"at": %s000, "agent": %s, "tab": %s, "text": %s}\n' "$a" "$(json_or_null "$ag")" "$(json_or_null "$t")" "$(json_s "$(sed 1d "$f")")" >&3
-            else printf '早報（%s%s）\n' "$(note_ago "$a")" "${ag:+，$ag}${t:+ $t}"; sed 1d "$f"; fi;;
+            x=$(commit_rate)                                          # yesterday'"'"'s commits that name a card, each repo
+            if [ ! -s "$f" ]; then a=""; ag=""; t=""; else IFS=$TAB read -r a ag t < "$f"; case $a in ""|*[!0-9]*) a=0;; esac; fi
+            if [ -n "$json" ]; then printf '{"at": %s, "agent": %s, "tab": %s, "text": %s, "commits": [%s]}\n' "$( [ -n "$a" ] && echo "${a}000" || echo null)" "$(json_or_null "$ag")" "$(json_or_null "$t")" "$( [ -n "$a" ] && json_s "$(sed 1d "$f")" || echo null)" \
+                "$(printf '%s\n' "$x" | awk -F'\t' 'NF == 3 { printf "%s{\"repo\": \"%s\", \"task\": %d, \"all\": %d}", (n++ ? ", " : ""), $1, $2, $3 }')" >&3
+            else if [ -n "$a" ]; then printf '早報（%s%s）\n' "$(note_ago "$a")" "${ag:+，$ag}${t:+ $t}"; sed 1d "$f"; else echo "（還沒有早報）"; fi
+                [ -z "$x" ] || printf '昨天的 commit 有對到任務卡：%s\n' "$(printf '%s\n' "$x" | awk -F'\t' 'NF == 3 { printf "%s%s %d/%d", (n++ ? "、" : ""), $1, $2, $3 }')"; fi;;
         say)
             task_text "$w"
             [ -z "$ch" ] || valid_name "$ch" || die_c usage "頻道名稱只能有小寫英文字母、數字、-：$ch"
@@ -5878,9 +5939,19 @@ task_unqueue() { # task_unqueue KEY... : drop what is still queued under those k
         for k in "$@"; do hc unqueue "$t" --key "$k" >/dev/null 2>&1 </dev/null || :; done
     done
 }
+RELAUNCH="$KIT_CONF/relaunch.tsv"                    # the agents here that read the change only when started again: "address TAB tool TAB what TAB its program's pid"
+relaunch_put() { # relaunch_put ROWS : those rows over the ones of the same address; the others kept while their program runs
+    { printf '%s' "$1"; [ ! -f "$RELAUNCH" ] || awk -F'\t' -v n="$1" 'BEGIN { m = split(n, L, "\n"); for (i = 1; i <= m; i++) { split(L[i], f, "\t"); if (f[1] != "") s[f[1]] = 1 } } !($1 in s)' "$RELAUNCH"; } |
+        relaunch_live > "$RELAUNCH.$$" && mv -f "$RELAUNCH.$$" "$RELAUNCH" || rm -f "$RELAUNCH.$$"
+}
+relaunch_live() { local a t w p; while IFS=$TAB read -r a t w p; do [ -n "$a" ] || continue; [ -z "$p" ] || kill -0 "$p" 2>/dev/null || continue; printf '%s\t%s\t%s\t%s\n' "$a" "$t" "$w" "$p"; done; }   # (relaunched: gone)
+relaunch_json() { # the relaunch list as JSON items: {"address", "tool", "what"}
+    local a t w p c=""; [ -f "$RELAUNCH" ] || return 0
+    relaunch_live < "$RELAUNCH" | while IFS=$TAB read -r a t w p; do printf '%s{"address": %s, "tool": %s, "what": %s}' "${c:+, }" "$(json_s "$a")" "$(json_s "$t")" "$(json_s "$w")"; c=1; done
+}
 tell_after() { # tell_after add|rm|sync : tell each open agent here what the change since TELL_BEFORE means for it
     local verb=$1 rows ags="" a tool st p fp cwd x plans first=1 js="" ok q n texts t what
-    local sent="" queued="" left="" failed="" rl="" rlwhat="" nrl=0 cm h
+    local sent="" queued="" left="" failed="" rl="" rlwhat="" nrl=0 cm h fps="" rls=""
     rows=$( { printf '%s\n' "${TELL_BEFORE:-}"; echo @@after; tell_ver; } | awk -F'\t' '
         function out(op, v, tkn, d,   t) { d = v == "ver" ? "" : substr(v, 5, length(v) - 8); split(tkn, t, ":")
             print op "\t" t[1] "\t" t[2] "\t" substr(tkn, length(t[1]) + length(t[2]) + 3) "\t" d }
@@ -5894,7 +5965,7 @@ tell_after() { # tell_after add|rm|sync : tell each open agent here what the cha
             tool=$(hc_tool "$tool"); [ -n "$tool" ] || continue
             IFS=$US read -r p fp cwd x <<< "$(hc_get "$a")"
             [ -z "$p" ] || [ -z "$(other_user "$p")" ] || continue   # run as another account (sudo -i): its own kit
-            ags="$ags$a$TAB$tool$TAB$cwd$LF"
+            ags="$ags$a$TAB$tool$TAB$cwd$LF"; fps="$fps$a$TAB$fp$LF"
         done <<< "$(hc_terms)"
     fi
     if [ -n "$ags" ]; then
@@ -5955,6 +6026,7 @@ tell_after() { # tell_after add|rm|sync : tell each open agent here what the cha
                 else failed="$failed${failed:+；}${a}：$t"; fi
             else ok=0; q=0; fi
             if [ "$n" = relaunch ]; then nrl=$((nrl + 1)); rlwhat="$rlwhat$what$LF"   # (at most 6 named: kit pending takes one line of 300 bytes)
+                rls="$rls$a$TAB$tool$TAB$what$TAB$(printf '%s\n' "$fps" | awk -F'\t' -v a="$a" '$1 == a { print $2; exit }')$LF"
                 if [ $nrl -le 6 ]; then rl="$rl${rl:+、}$a $(tool_title_of "$tool")"; elif [ $nrl = 7 ]; then rl="${rl}…"; fi; fi
             [ $first = 1 ] || js="$js, "; first=0
             js="$js{\"address\": $(json_s "$a"), \"tool\": $(json_s "$tool"), \"need\": \"$n\", \"sent\": $([ $ok = 1 ] && [ $q = 0 ] && echo true || echo false), \"queued\": $([ $ok = 1 ] && [ $q = 1 ] && echo true || echo false)}"
@@ -5965,7 +6037,8 @@ tell_after() { # tell_after add|rm|sync : tell each open agent here what the cha
         [ -z "$failed" ] || say "kit：沒送出；要的話自己打：$failed"
         # shortcut: one kit pending for all of them; a newer change replaces the list, so one still waiting from before may drop off it
         rlwhat=$(printf '%s' "$rlwhat" | awk '{ n = split($0, a, "、"); for (i = 1; i <= n; i++) if (a[i] != "" && !s[a[i]]++) o = o (o == "" ? "" : "、") a[i] } END { print o }')
-        [ $nrl = 0 ] || kit_pending_ask relaunch "要你同意：重開 $nrl 個 agent（${rl}）才讀得到新的${rlwhat}"
+        if [ "$(office_get relaunch)" = ask ]; then [ $nrl = 0 ] || kit_pending_ask relaunch "要你同意：重開 $nrl 個 agent（${rl}）才讀得到新的${rlwhat}"
+        elif [ $nrl != 0 ]; then relaunch_put "$rls"; fi                  # relaunch=auto (the default): kit status --json lists them, the Kit panel relaunches them
     fi
     [ -z "${TELL_JSON:-}" ] || printf '{"kit": %s, "agents": [%s]}\n' "$(json_s "$KIT_VERSION")" "$js" >&3
 }
@@ -5992,6 +6065,8 @@ cmd_sync() { # kit sync [--force] [--dry-run | --expect HASH]
     fi
     apply_dirs                                               # first: a folder that is gone leaves the list Codex's trust comes from
     apply_claude
+    commit_hooks_put                                         # each channel repo here: its commits name a task card
+    [ "$(office_get relaunch)" = ask ] || kit_pending_done relaunch   # relaunch=auto: not asked (kit status --json's relaunch instead)
     local new=""
     for i in $(available); do [ -n "$(state_get seen "$i")" ] || new="$new $i"; done
     [ -n "$new" ] && say "kit：新：$new  （要用就 kit add <種類> <名字>）"
@@ -6645,6 +6720,7 @@ list_cached() { # cmd_list_json, from the last one ($KIT_CONF/cache) when nothin
     [ ! -s "$f.watch" ] || IFS= read -r x < "$f.watch"
     if [ -s "$f" ] && [ "$x" = "$h" ] && [ -n "$(find "$f" -mmin -60 2>/dev/null)" ]; then
         if [ -z "$(list_newer "$f" r)" ] && [ -z "$(list_newer "$f" 0)" ]; then
+            [ ! -s "$UNSENT" ] || { x=$(cat "$UNSENT"); unsent_step "$(( $(date +%s) * 1000 ))" "$x" "$x"; }   # (the sources not sent: reminded when due, as worked out)
             cat "$f"; return 0
         fi
     fi
@@ -6666,6 +6742,8 @@ list_cached() { # cmd_list_json, from the last one ($KIT_CONF/cache) when nothin
     {   printf '%s\n' "$h"; printf 'r %s\n' "$0" "$CLAUDE_DIR/skills" "$AGENTS_SKILLS"
         src_dirs | while IFS= read -r x; do printf 'r %s\n' "$x" "$x/.git/HEAD" "$x/.git/refs" "$x/.git/packed-refs"; done   # (not the rest of .git: git status writes its index)
         [ -z "$A_LOG" ] || printf 'r %s\n' "$A_LOG"
+        printf 'r %s\n' "$HOME/.npmrc" "$KIT_CONF/deps" "$KIT_CONF/plugins" "$KIT_CONF/tools"   # (a skill's packages: what is installed, your registry)
+        printf '%s\n' "$PATH" | tr ':' '\n' | awk 'NF && !s[$0]++ { print "0 " $0 }'   # (the programs here: one added or taken off)
         if [ -n "${HERE_DIR:-}" ]; then
             a=$HERE_DIR
             while :; do
@@ -8707,11 +8785,11 @@ cmd_status() {
         case $1 in
             --json) js=1;;
             --fields) [ $# -ge 2 ] || die_c usage "--fields 後面要接區塊"; fl=$2; shift;;
-            *) die_c usage "用法：kit status --json [--fields self,approvals,pending,tasks,office,channels,sources,answered]";;
+            *) die_c usage "用法：kit status --json [--fields self,approvals,pending,tasks,office,channels,sources,answered,relaunch]";;
         esac; shift
     done
-    [ -n "$js" ] || die_c usage "用法：kit status --json [--fields self,approvals,pending,tasks,office,channels,sources,answered]"
-    local f; for f in ${fl//,/ }; do case $f in self|approvals|pending|tasks|office|channels|sources|answered) ;; *) die_c usage "--fields 沒有這一塊：${f}（有 self、approvals、pending、tasks、office、channels、sources、answered）";; esac; done
+    [ -n "$js" ] || die_c usage "用法：kit status --json [--fields self,approvals,pending,tasks,office,channels,sources,answered,relaunch]"
+    local f; for f in ${fl//,/ }; do case $f in self|approvals|pending|tasks|office|channels|sources|answered|relaunch) ;; *) die_c usage "--fields 沒有這一塊：${f}（有 self、approvals、pending、tasks、office、channels、sources、answered、relaunch）";; esac; done
     want() { [ -z "$fl" ] || case ",$fl," in *",$1,"*) true;; *) false;; esac; }
     local repo url name s d ad appr="" valid=false first=1 self=null approvals=null
     if [ -n "$M_APPROVALS" ] && { want self || want approvals || want pending || want sources; }; then   # only what is here already: the clone kit sync keeps, or the folder
@@ -8769,6 +8847,7 @@ EOF
         if [ $first = 1 ]; then printf ']'; else printf '\n  ]'; fi
     fi
     ! want answered || printf ',\n  "answered": [%s]' "$(pend_answered)"
+    ! want relaunch || printf ',\n  "relaunch": [%s]' "$(relaunch_json)"   # the agents to start again to read a change (relaunch=auto: the Kit panel does it)
     printf '\n}\n'
 }
 

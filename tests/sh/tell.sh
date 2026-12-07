@@ -45,7 +45,11 @@ run() { # run TAG COMMAND
     check "$tag: kit add rule: Claude and omp get a message where it is (no relaunch), Codex nothing (it reads AGENTS.md every turn)" 'grep -q "^send --json --queue --key reload:kit 剛把規則 tr 加到整個帳號（這個對話開始時還沒有）：請先讀 .*tr.md，之後照它做 t1 kit 剛把規則 tr" "$FH/log" && grep -q " t3 kit 剛把規則 tr" "$FH/log" && grep -q " t4 kit 剛把規則 tr" "$FH/log" && ! grep -q "^send .* t2 " "$FH/log" && [ ! -f "$H/.config/agentkit/notes/pending/relaunch" ]'
     : > "$FH/log"
     $k add mcp tm --json > "$T/$tag-m.json" 2>/dev/null
-    check "$tag: kit add mcp: Claude (kit-mcp not used here) and Codex need a relaunch: not sent, a kit pending for your OK; omp /reload-plugins" 'mj "$T/$tag-m.json" "a = {x[\"address\"]: x[\"need\"] for x in d[\"agents\"]}; assert a == {\"t1\": \"relaunch\", \"t2\": \"relaunch\", \"t3\": \"reload\", \"t4\": \"relaunch\"}, a" && [ "$(grep -c "^send" "$FH/log")" = 1 ] && grep -q "要你同意：重開 3 個 agent（t1 Claude Code、t2 Codex、t4 Claude Code）才讀得到新的MCP" "$H/.config/agentkit/notes/pending/relaunch"'
+    $k status --json --fields relaunch > "$T/$tag-rl.json" 2>/dev/null
+    check "$tag: kit add mcp: Claude (kit-mcp not used here) and Codex need a relaunch: not sent; relaunch=auto (no office.conf): not asked, kit status --json lists them; omp /reload-plugins" 'mj "$T/$tag-m.json" "a = {x[\"address\"]: x[\"need\"] for x in d[\"agents\"]}; assert a == {\"t1\": \"relaunch\", \"t2\": \"relaunch\", \"t3\": \"reload\", \"t4\": \"relaunch\"}, a" && [ "$(grep -c "^send" "$FH/log")" = 1 ] && [ ! -e "$H/.config/agentkit/notes/pending/relaunch" ] && mj "$T/$tag-rl.json" "assert d[\"relaunch\"] == [{\"address\": a, \"tool\": t, \"what\": \"MCP\"} for a, t in ((\"t1\", \"claude\"), (\"t2\", \"codex\"), (\"t4\", \"claude\"))], d"'
+    $k pending add "舊的" --id relaunch --keep >/dev/null 2>&1; $k sync >/dev/null 2>&1
+    check "$tag: kit sync, relaunch=auto: a relaunch question still there taken off" '[ ! -e "$H/.config/agentkit/notes/pending/relaunch" ]'
+    printf 'relaunch=ask\n' >> "$H/.config/agentkit/office.conf"
     : > "$FH/log"
     $k add plugin tp >/dev/null 2>&1
     # kit places a plugin through the tools' own CLIs (claude/codex/omp plugin install): a machine without them gets none
