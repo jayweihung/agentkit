@@ -3745,6 +3745,7 @@ $script:HandoffAt = @(80, 90)   # the context's % at which Claude is told (once 
 function Cmd-HandoffHook { # Claude's UserPromptSubmit hook (the same as unix/kit's handoff-hook): the context nearly full -> tell the
     # agent, once at each of HandoffAt, to write HANDOFF.md and its kit note before going on; below the first: forgotten
     # Codex (its hooks.json, the same hook): what it hands over has its rollout (transcript_path): its last token_count
+    Herdr-State 'working'
     $in = Read-Stdin; $sid = (Str-Of 'session_id' $in) -replace '[^A-Za-z0-9-]', ''
     $tp = Ctx-Unjs (Str-Of 'transcript_path' $in)
     if ($tp -and ((Ctx-Under $tp (Join-Path $OmpDir 'sessions')) -or $tp -match '[\\/]\.omp[\\/]agent[\\/]sessions[\\/].*\.jsonl$')) {   # omp (kit's hook module)
@@ -7607,6 +7608,7 @@ function Cmd-Task($rest) { # kit task new|list|show|say|set|take|done|act|meet|s
             if ($np -ne 0) { Die-C usage $use }
             $hin = if ($hook) { Read-Stdin } else { '' }                 # (what Claude hands over: stop_hook_active)
             if ($hook) { $q0 = $script:Quiet; $script:Quiet = $true; try { Pend-Expire } finally { $script:Quiet = $q0 } }   # (every machine with an agent: a --default whose time came)
+            if ($hook) { Herdr-State 'idle' }                            # (blocked below: working again)
             $ht = Here-Tab; $out = @()
             if (-not $ht[0]) { }
             elseif ($far) {                                              # its lines there, back to "id US kind US k US text"
@@ -7649,14 +7651,14 @@ function Cmd-Task($rest) { # kit task new|list|show|say|set|take|done|act|meet|s
                     $s0 = Tab-Get $t 'stopat'; try { Tab-Set $t 'stopat' ([string][DateTimeOffset]::UtcNow.ToUnixTimeSeconds()) } catch { }   # shortcut: a tab's first stop only notes the time
                     if (-not $k -and $s0 -and $hin -notmatch '"stop_hook_active": *true') { $x = Stop-Commits $s0 $ht[0]
                         if ($x -gt 0) { $w = Kit-Self @('task', 'mine')
-                            if ($null -ne $w -and -not $w) { [Console]::Out.Write('{"decision": "block", "reason": ' + (Json-S "這一輪 commit 了 $x 個，可是這格沒有接著還沒做完的任務卡：先 kit task new `"…`" --channel <頻道> 或 kit task take N，讓做的事對到卡（commit 訊息最後加 Task: N）") + "}`n"); return } } }
+                            if ($null -ne $w -and -not $w) { Herdr-State 'working'; [Console]::Out.Write('{"decision": "block", "reason": ' + (Json-S "這一輪 commit 了 $x 個，可是這格沒有接著還沒做完的任務卡：先 kit task new `"…`" --channel <頻道> 或 kit task take N，讓做的事對到卡（commit 訊息最後加 Task: N）") + "}`n"); return } } }
                 }
                 if ((Tab-Get $t 'stopcheck') -ceq $k) { return }
                 if (-not (Test-Path -LiteralPath (Join-Path $t 'tab.tsv') -PathType Leaf)) { return }
                 try { Tab-Set $t 'stopcheck' $k } catch { return }
                 if ((Tab-Get $t 'stopcheck') -cne $k -or -not $k) { return }   # (not kept: no block, or it would block every time)
                 $x = $ls.ToArray() -join '；'
-                [Console]::Out.Write('{"decision": "block", "reason": ' + (Json-S ('這格還有任務上的事沒做完：' + $x + $(if ($x -match '[。！？]$') { '' } else { '。' }) + '做完用 kit task act N k done --proof "跑了什麼、看到什麼" 標掉（目標卡：做到完成條件，kit task done N … --proof …）；' + $(if (",$k" -match ':(user|chan):') { '站長問的先回（kit task say N --kind reply、kit channel reply 頻道 編號）；' } else { '' }) + '真的要等，用 kit task act N k --wait 種類:鍵 記下等什麼（ci:<sha>、pr:<號碼>、review:<sha>、ask:<名字>、time:<HH:MM>；到了 kit 叫醒你），等別人就用 kit task say N 說等誰，再停。')) + "}`n")
+                Herdr-State 'working'; [Console]::Out.Write('{"decision": "block", "reason": ' + (Json-S ('這格還有任務上的事沒做完：' + $x + $(if ($x -match '[。！？]$') { '' } else { '。' }) + '做完用 kit task act N k done --proof "跑了什麼、看到什麼" 標掉（目標卡：做到完成條件，kit task done N … --proof …）；' + $(if (",$k" -match ':(user|chan):') { '站長問的先回（kit task say N --kind reply、kit channel reply 頻道 編號）；' } else { '' }) + '真的要等，用 kit task act N k --wait 種類:鍵 記下等什麼（ci:<sha>、pr:<號碼>、review:<sha>、ask:<名字>、time:<HH:MM>；到了 kit 叫醒你），等別人就用 kit task say N 說等誰，再停。')) + "}`n")
             } elseif ($json) { Out-Json ('{"left": [' + ($js.ToArray() -join ', ') + ']}') }
             else { foreach ($l in $ls) { Say $l } }
         }
@@ -8002,6 +8004,11 @@ function Hc-Out([string[]]$a, [switch]$Err) { # what hc prints (-Err: its errors
     finally { $ErrorActionPreference = $old }
     $o
 }
+function Herdr-State([string]$s) { # from Claude's hooks, tell Herdr what Claude is doing (as unix/kit's herdr_state): a resumed big
+    # conversation sends none itself (#86); its hooks run in a hidden console here, so through hc report (core 1626018+; an older hc: nothing)
+    if (-not $env:HC_TERMINAL_ID -or $env:CLAUDECODE -cne '1') { return }
+    try { [void](Hc-Out @('report', $s, '--app', 'claude-code')) } catch { }
+}
 function Hc-Json([string[]]$a) { $j = $null; try { $j = (Hc-Out $a) | ConvertFrom-Json } catch { }; $j }
 function Hc-Terms { # this machine's live terminals that run an agent (hc ls --json): @{address, agent, status}
     if (-not (Has-Command 'hc')) { return }
@@ -8298,6 +8305,7 @@ function Tab-Session { # Claude's SessionStart JSON (stdin) -> its session_id in
         if ($c -ne 'claude' -or ("$p" -cne $q -and "$(Proc-Parent $p)" -cne $q)) { return }
         $sr = New-Object IO.StreamReader ([Console]::OpenStandardInput()), $Utf8, $true   # (Claude closes stdin; read once, only here)
         $rd = $sr.ReadToEndAsync(); if (-not $rd.Wait(2000)) { return }
+        if ((Str-Of 'source' $rd.Result) -cne 'compact') { Herdr-State 'idle' }   # (a resumed big conversation sends none itself, #86; compact: mid-turn)
         $s = Str-Of 'session_id' $rd.Result
         if ($s -cmatch '^[A-Za-z0-9_-]+\z') { Tab-Set $t 'session' $s }
     } catch { }

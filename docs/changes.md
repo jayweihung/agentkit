@@ -8,7 +8,7 @@
 
 更新後要做：每台 `kit self-update`；已經開著的 Claude 下一次提問或停下時就生效。
 
-- 修：Herdr 把還在跑的 Claude 畫成 zsh（卡 #86）。原因在 Claude 本身：啟動時問終端支不支援狀態回報（OSC 7501），只等 2 秒；接回大對話（約 30MB 以上）時它忙著讀對話，終端的回覆來不及被讀到，就當成不支援，整段都不送狀態。現在 kit 的 Claude hook 自己補送：啟動或接回時 `idle`、送出提問時 `working`、停下時 `idle`（被 kit 擋下繼續做時 `working`）。只在 Herdr 裡（有 `HC_TERMINAL_ID`）的 Claude 送；Claude 自己也送時重複無妨。Windows 還沒有（hook 拿不到終端）。
+- 修：Herdr 把還在跑的 Claude 畫成 zsh（卡 #86）。原因在 Claude 本身：啟動時問終端支不支援狀態回報（OSC 7501），只等 2 秒；接回大對話（約 30MB 以上）時它忙著讀對話，終端的回覆來不及被讀到，就當成不支援，整段都不送狀態。現在 kit 的 Claude hook 自己補送：啟動或接回時 `idle`、送出提問時 `working`、停下時 `idle`（被 kit 擋下繼續做時 `working`）。只在 Herdr 裡（有 `HC_TERMINAL_ID`）的 Claude 送；Claude 自己也送時重複無妨。Windows 的 hook 跑在隱藏的 console、寫不到那格，改呼叫 `hc report`（herdr-core 1626018 起；舊的 hc 沒有這個指令就什麼都不做）。
 
 ## 0.32.12（2026-12-08）
 
