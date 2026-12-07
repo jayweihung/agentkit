@@ -582,6 +582,10 @@ open(p, 'w').write('\n'.join(str(int(l.split('\t')[0]) - 700) + l[l.index('\t'):
 EOF
 q2=$(sq t62); q0=$(sq t60 --json)
 check "split work: no one answered in ten minutes: closed 沒人回，照原計畫 (any stopcheck), the channel told; a channel with only this agent: no meeting" '[ -z "$q2" ] && printf "%s" "$q0" | mj /dev/stdin "assert d[\"left\"]==[], d" && [ "$(tail -n 1 "$TD/$g.tsv" | cut -f2,5,6)" = "$(printf "meetend\t沒人回，照原計畫\t1")" ] && [ "$(tail -n 1 "$TK/conf/notes/channels/split.tsv" | cut -f2,5)" = "$(printf "reply\t分工：沒人回，照原計畫")" ] && ! grep -q "	meet	" "$TD/$h.tsv"'
+a=$(tk new "派工收會" --channel split --json 2>/dev/null | mj /dev/stdin "print(d[\"id\"])"); PATH="$FHC:$PATH" HC_TERMINAL_ID=t60 tk take "$a" >/dev/null 2>&1
+ao=$(HC_TERMINAL_ID=t60 tk act "$a" "做後端" --agent dev62 2>&1); q0=$(sq t60); q2=$(sq t62)
+check "split work: the taker hands a piece out (act --agent): its meeting closes with who does what, the channel hears it, no one is asked any more" 'printf "%s\n" "$ao" | grep -qxF "分工會議收了：做後端（dev62）" && [ "$(tail -n 1 "$TD/$a.tsv" | cut -f2,5,6)" = "$(printf "meetend\t做後端（dev62）\t1")" ] &&
+    [ "$(tail -n 1 "$TK/conf/notes/channels/split.tsv" | cut -f2,5)" = "$(printf "reply\t分工：做後端（dev62）")" ] && ! printf "%s" "$q0$q2" | grep -q "#$a "'
 python3 - "$TD/$f.tsv" "$TD/$g.tsv" <<'EOF'
 import sys, time, datetime
 y = int(time.mktime(datetime.date.today().timetuple())) - 43200
@@ -601,5 +605,8 @@ EOF
     check "kit.ps1 split work: take opens it, stopcheck (taker, asked), closed after ten minutes, office report: the same" 'printf "%s\n" "$po" | grep -qxF "在 #split 開了分工會議（問 dev61、dev62；講好了用 kit task meet $i --close \"誰做什麼\" 收）" &&
         printf "%s" "$pq0" | mj /dev/stdin "assert d[\"left\"]==[{\"id\": $i, \"kind\": \"split\", \"m\": 1, \"channel\": \"split\"}], d" && printf "%s\n" "$pq1" | grep -qxF "#split #$i 在問分工，回一句：kit task act $i \"…\" --agent <你> 接一塊，或 kit task say $i --kind reply '"'"'…'"'"'" &&
         [ -z "$pq2" ] && [ "$(tail -n 1 "$TD/$i.tsv" | cut -f2,5,6)" = "$(printf "meetend\t沒人回，照原計畫\t1")" ] && [ "$(tail -n 1 "$TK/conf/notes/channels/split.tsv" | cut -f2,5)" = "$(printf "reply\t分工：沒人回，照原計畫")" ] && printf "%s" "$pr" | mj /dev/stdin "assert d[\"split\"]=={\"talked\": 1, \"all\": 2}, d"'
+    i=$(tk new "PS 派工" --channel split --json 2>/dev/null | mj /dev/stdin "print(d[\"id\"])"); PATH="$FHC:$PATH" HC_TERMINAL_ID=t60 tp take "$i" >/dev/null 2>&1
+    po=$(HC_TERMINAL_ID=t60 tp act "$i" "做後端" --agent dev62 2>&1)
+    check "kit.ps1 split work: act --agent by the taker closes its meeting, the channel hears it" 'printf "%s\n" "$po" | grep -qxF "分工會議收了：做後端（dev62）" && [ "$(tail -n 1 "$TD/$i.tsv" | cut -f2,5,6)" = "$(printf "meetend\t做後端（dev62）\t1")" ] && [ "$(tail -n 1 "$TK/conf/notes/channels/split.tsv" | cut -f2,5)" = "$(printf "reply\t分工：做後端（dev62）")" ]'
 fi
 finish

@@ -7316,10 +7316,17 @@ function Cmd-Task($rest) { # kit task new|list|show|say|set|take|done|act|meet|s
                     if (-not $af.Contains($x)) { $af.Add($x) }
                 }
                 $ht = Here-Tab; Task-Add $tn[1] 'act' $tx (($af.ToArray() -join ',') + '|' + $to) $ht[1] $ht[0]
+                $sm = ''; if ($to -and $ht[0]) {                          # the taker hands a piece out: its open split-work meeting (Task-Split) is settled (as unix/kit)
+                    $o = [ordered]@{}; $nm = 0
+                    foreach ($l in [IO.File]::ReadAllLines($tn[1], $Utf8)) { $e = $l.Split("`t"); if ($e.Count -lt 5 -or $e[0] -cnotmatch '^[0-9]+\z') { continue }
+                        if ($e[1] -ceq 'meet') { $nm++; if ($e[4] -ceq '分工' -and $e[3] -ceq $ht[0]) { $o["$nm"] = 1 } } elseif ($e[1] -ceq 'meetend' -and $e.Count -gt 5) { $o.Remove([string][long]$e[5]) } }
+                    if ($o.Count -gt 0) { $sm = @($o.Keys)[0]; Task-Add $tn[1] 'meetend' "$tx（$to）" $sm $ht[1] $ht[0]
+                        $c = @(Task-Cards 'tabs' @($tn[0])); Split-Chan $(if ($c.Count -gt 0) { [string]$c[0] } else { '' }) $tn[0] "分工：$tx（$to）" } }
                 # shortcut: the number is the count before this line; two added at the same moment may print the same one
                 $s = if ($wsp) { Task-Wait $tn[1] "$($nk + 1)" $wsp $ht } else { '' }
                 if ($json) { Out-Json ('{"id": ' + $tn[0] + ', "k": ' + ($nk + 1) + '}') }
-                else { Say ("任務 #$($tn[0]) 記下行動 #$($nk + 1)：$tx" + $(if ($af.Count -gt 0) { '（等 #' + ($af.ToArray() -join '、#') + ' 做完）' }) + $(if ($wsp) { "（等 $($wsp[0]):$($wsp[1])$s）" })) }
+                else { Say ("任務 #$($tn[0]) 記下行動 #$($nk + 1)：$tx" + $(if ($af.Count -gt 0) { '（等 #' + ($af.ToArray() -join '、#') + ' 做完）' }) + $(if ($wsp) { "（等 $($wsp[0]):$($wsp[1])$s）" }))
+                    if ($sm) { Say "分工會議收了：$tx（$to）" } }
             }
         }
         'meet' {                                                         # a meeting: the question to each agent; --close: its conclusion
