@@ -109,7 +109,7 @@ $o = [DateTimeOffset]::UtcNow.ToUnixTimeSeconds() - 10800
 foreach ($f in Get-ChildItem -LiteralPath $CL -File) { W $f.FullName ((@((ReadT $f.FullName).TrimEnd("`n").Split("`n") | ForEach-Object { "$o" + $_.Substring($_.IndexOf("`t")) }) -join "`n") + "`n") }
 KitJ office patrol --json; $s = @((J).stuck | Where-Object { $_.why -ceq 'channel' })
 Set-Content -LiteralPath (Join-Path $FH 'log') -Value $null; $env:PATH = $withHc; Kit office patrol --nudge; $env:PATH = $noHc
-Check 'office patrol: unanswered channel questions (id null, channel, msg, lead); --nudge: the lead told, a nudge line' { (@($s | ForEach-Object { "$($_.channel):$($_.msg):$($_.lead):$($_.nudged):$($null -eq $_.id)" }) -join ',') -ceq 'herdr:1:boss:0:True,qt-app:5:t7f:0:True' -and @(Log | Where-Object { $_.EndsWith('chan:qt-app:nudge:5:0 t9 巡邏：#qt-app 的問題還沒回：沒人回的（回：kit channel reply qt-app 5 ''…''）') }).Count -eq 1 -and (ReadT "$CL/qt-app.tsv").EndsWith("`t5`n") }
+Check 'office patrol: unanswered channel questions (id null, channel, msg, lead); --nudge: the lead told, a nudge line' { (@($s | ForEach-Object { "$($_.channel):$($_.msg):$($_.lead):$($_.nudged):$($null -eq $_.id)" }) -join ',') -ceq 'herdr:1:boss:0:True,qt-app:5:t7f:0:True' -and @(Log | Where-Object { $_.EndsWith('--key chan:qt-app:5 --ttl 7200 t9 巡邏：#qt-app 的問題還沒回：沒人回的（回：kit channel reply qt-app 5 ''…''）') }).Count -eq 1 -and (ReadT "$CL/qt-app.tsv").EndsWith("`t5`n") }
 W "$CW/design.html" "<h1>稿</h1>`n"; Set-Content -LiteralPath (Join-Path $FH 'log') -Value $null
 $env:KIT_TAB = 't3'; $env:PATH = $withHc; KitJ channel say qt-app '設計稿看一下' --file design.html --json; $js = J; $env:PATH = $noHc; Remove-Item env:KIT_TAB
 KitJ channel show qt-app --json; $fm = @((J).messages)[-1]

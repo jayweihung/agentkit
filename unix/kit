@@ -4632,7 +4632,7 @@ EOF2
                     if [ ${#w1} -le 9 ] && [ $((10#$w1)) -ge 1 ] && [ $((10#$w1)) -le "$nk" ]; then
                         die_c usage "行動 #$((10#$w1)) 已經有了：要標做完用 kit task act $TN $((10#$w1)) done；要等什麼用 --wait；真的要開內容是數字的行動，加引號以外的字"
                     fi
-                    die_c usage "行動的內容只有數字（$w1）：任務 #${TN} 沒有行動 #${w1}；要開新行動，寫要做什麼";;
+                    die_c usage "行動的內容只有數字（${w1}）：任務 #${TN} 沒有行動 #${w1}；要開新行動，寫要做什麼";;
                 esac
                 task_text "$w1"
                 [ -z "$to" ] || task_who "$to" || die_c usage "agent 名稱只能有小寫英文字母、數字、-（別台的格子：機器/格子）：$to"
@@ -8604,7 +8604,7 @@ cmd_status() {
         esac; shift
     done
     [ -n "$js" ] || die_c usage "用法：kit status --json [--fields self,approvals,pending,tasks,office,channels,sources,answered]"
-    local f; for f in ${fl//,/ }; do case $f in self|approvals|pending|tasks|office|channels|sources|answered) ;; *) die_c usage "--fields 沒有這一塊：$f（有 self、approvals、pending、tasks、office、channels、sources、answered）";; esac; done
+    local f; for f in ${fl//,/ }; do case $f in self|approvals|pending|tasks|office|channels|sources|answered) ;; *) die_c usage "--fields 沒有這一塊：${f}（有 self、approvals、pending、tasks、office、channels、sources、answered）";; esac; done
     want() { [ -z "$fl" ] || case ",$fl," in *",$1,"*) true;; *) false;; esac; }
     local repo url name s d ad appr="" valid=false first=1 self=null approvals=null
     if [ -n "$M_APPROVALS" ] && { want self || want approvals || want pending || want sources; }; then   # only what is here already: the clone kit sync keeps, or the folder
