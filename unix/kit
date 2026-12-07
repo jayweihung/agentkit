@@ -4978,7 +4978,8 @@ cmd_office() { # kit office say "一句話" [--channel C] [--tab TAB] [--json] |
             if [ ! -s "$f" ]; then a=""; ag=""; t=""; else IFS=$TAB read -r a ag t < "$f"; case $a in ""|*[!0-9]*) a=0;; esac; fi
             if [ -n "$json" ]; then printf '{"at": %s, "agent": %s, "tab": %s, "text": %s, "commits": [%s]}\n' "$( [ -n "$a" ] && echo "${a}000" || echo null)" "$(json_or_null "$ag")" "$(json_or_null "$t")" "$( [ -n "$a" ] && json_s "$(sed 1d "$f")" || echo null)" \
                 "$(printf '%s\n' "$x" | awk -F'\t' 'NF == 3 { printf "%s{\"repo\": \"%s\", \"task\": %d, \"all\": %d}", (n++ ? ", " : ""), $1, $2, $3 }')" >&3
-            else if [ -n "$a" ]; then printf '早報（%s%s）\n' "$(note_ago "$a")" "${ag:+，$ag}${t:+ $t}"; sed 1d "$f"; else echo "（還沒有早報）"; fi
+            else
+                if [ -n "$a" ]; then printf '早報（%s%s）\n' "$(note_ago "$a")" "${ag:+，$ag}${t:+ $t}"; sed 1d "$f"; else echo "（還沒有早報）"; fi
                 [ -z "$x" ] || printf '昨天的 commit 有對到任務卡：%s\n' "$(printf '%s\n' "$x" | awk -F'\t' 'NF == 3 { printf "%s%s %d/%d", (n++ ? "、" : ""), $1, $2, $3 }')"; fi;;
         say)
             task_text "$w"
