@@ -274,6 +274,22 @@ o2=$(note_sh "$KIT" pending answer k1 x --from fax 2>&1); r2=$?
 note_sh env HC_TERMINAL_ID=t7 "$NT/bin/claude" "$KIT" pending add "要你同意：再一題" --id k2 --keep >/dev/null 2>&1
 note_sh env KIT_ANSWER_FROM=desktop "$KIT" pending answer k2 好 >/dev/null 2>&1; o3=$(note_sh "$KIT" pending --json 2>/dev/null)
 check "pending answer --from: kept in decisions.log (fields 10, 11; 8, 9 empty), events.tsv (from, host), --json; KIT_ANSWER_FROM; a bad one: usage; pending --json: answered, newest first" 'printf "%s" "$o1" | mj /dev/stdin "assert d[\"from\"]==\"phone\" and d[\"tab\"]==\"t3\" and d[\"host\"]" && [ "$(grep "	k1	" "$NT/conf/decisions.log" | cut -f 8-11)" = "$(printf "\t\tphone\tt3")" ] && grep "	ask	k1	answered	" "$NT/conf/notes/tasks/events.tsv" | cut -f 7,8 | grep -qx "t3	phone" && [ $r2 -ne 0 ] && echo "$o2" | grep -q "只能是 desktop" && printf "%s" "$o3" | mj /dev/stdin "a=d[\"answered\"]; assert [(x[\"id\"],x[\"from\"],x[\"by\"]) for x in a[:2]]==[(\"k2\",\"desktop\",None),(\"k1\",\"phone\",\"t3\")] and a[1][\"question\"]==\"要你同意：換金鑰\" and a[1][\"signed\"] is False and \"pending\" in d, a"'
+# --say/--in: the exact sentence you type and where; --blocking: 卡住上線, listed first (kit 0.32.7, kit api 1.55)
+note_sh "$KIT" pending add --keep --id a0 "要你看：舊的" >/dev/null 2>&1; sed -i.bak 4s/.*/1000/ "$PD/a0"; rm -f "$PD/a0.bak"
+note_sh "$KIT" pending add --keep --id s1 "要你同意：推 ci" --say "允許 kit push" --in home/t2 --blocking >/dev/null 2>&1
+note_sh "$KIT" pending add --keep --id a2 "要你同意：第二個" --say "  好  " >/dev/null 2>&1
+o1=$(note_sh "$KIT" pending 2>&1); o3=$(note_sh "$KIT" pending --json 2>/dev/null)
+e1=$(note_sh "$KIT" pending add --keep x --in t2 2>&1); r1=$?; e2=$(note_sh "$KIT" pending add --keep x --say a --in a/b/c 2>&1); r2=$?
+e3=$(note_sh "$KIT" pending add --keep x --say "$(printf "%0301d" 0)" 2>&1); r3=$?
+check "pending add --say --in --blocking: TAB lines, --json say/in/blocking (null, false without), 卡住上線 first then 不急 newest first, 到 <格> 打：; --in alone, a bad --in, a long --say: refused" '[ "$(sed -n 9,11p "$PD/s1")" = "$(printf "\tsay\t允許 kit push\n\tin\thome/t2\n\tblocking")" ] && printf "%s" "$o3" | mj /dev/stdin "p={x[\"id\"]: x for x in d[\"pending\"]}; assert [(p[k][\"say\"], p[k][\"in\"], p[k][\"blocking\"]) for k in (\"s1\",\"a2\",\"a0\")]==[(\"允許 kit push\",\"home/t2\",True),(\"好\",None,False),(None,None,False)], p" && [ "$(printf "%s\n" "$o1" | grep -v "^  " | cut -d"：" -f1 | grep -E "^(【|s1$|a2$|a0$)" | tr "\n" " ")" = "【卡住上線】 s1 【不急】 a2 a0 " ] && printf "%s\n" "$o1" | grep -A1 "^s1：" | grep -qxF "  到 home/t2 打：允許 kit push" && printf "%s\n" "$o1" | grep -A1 "^a2：" | grep -qxF "  打：好" && [ $r1 -ne 0 ] && [ $r2 -ne 0 ] && echo "$e2" | grep -q "^kit: --in 只能是" && [ $r3 -ne 0 ] && echo "$e3" | grep -q 太長'
+if [ -n "$PWSH" ]; then
+    b=$(note_sh "$PWSH" -NoProfile -File "$HERE/../windows/kit.ps1" pending 2>&1)
+    note_sh "$PWSH" -NoProfile -File "$HERE/../windows/kit.ps1" pending add --keep --id p1 "PS 卡住" --say "允許 kit push" --in home/t2 --blocking >/dev/null 2>&1
+    e1=$(note_sh "$PWSH" -NoProfile -File "$HERE/../windows/kit.ps1" pending add --keep x --say a --in a/b/c 2>&1); r1=$?
+    check "kit.ps1 pending --say --in --blocking: the same list, the same lines, a bad --in refused" '[ "$b" = "$o1" ] && [ "$(sed -n 9,11p "$PD/p1")" = "$(sed -n 9,11p "$PD/s1")" ] && [ $r1 -ne 0 ] && [ "$e1" = "$e2" ]'
+    note_sh "$KIT" pending done p1 >/dev/null 2>&1
+fi
+for x in a0 s1 a2; do note_sh "$KIT" pending done $x >/dev/null 2>&1; done
 AP="$HOME/.config/herdr-app/mods/agent-page"; mkdir -p "$AP"; : > "$AP/main.js"
 note_sh env HC_TERMINAL_ID=t7 "$NT/bin/claude" "$KIT" pending add "要你看：第二題" --id f2 --keep >/dev/null 2>&1
 mkdir -p "$AP/.pages/t9"; echo '{"title": "手寫的"}' > "$AP/.pages/t9/status.json"

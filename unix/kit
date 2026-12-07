@@ -13,7 +13,7 @@ KIT_LIB=$(cd "$(dirname "$0")" && pwd)
 KIT_VERSION=$(cat "$KIT_LIB/VERSION" 2>/dev/null || cat "$KIT_LIB/../VERSION" 2>/dev/null || echo dev)
 # what programs read (kit api): MAJOR.MINOR; MAJOR +1 when something changes incompatibly, MINOR +1 when fields or
 # commands are added. kit.ps1 has the same.
-KIT_API=1.54
+KIT_API=1.55
 KIT_CONF=${AGENTKIT_CONFIG:-$HOME/.config/agentkit}
 KIT_SRC=${AGENTKIT_SOURCES:-$HOME/agentkit}
 MACHINE="$KIT_CONF/machine.yaml"
@@ -3877,6 +3877,8 @@ cmd_note() { # kit note [text...] [--task N] [--page] | --page | --clear | --pid
 # tab it ran in (KIT_TAB, HC_TERMINAL_ID; none: empty): decisions.log fields 10 and 11 (8, 9: the task and signature, empty
 # when not signed; the host is field 5), events.tsv's ask line fields 8 and 9 (from, host; its tab is field 7).
 # kit pending --json, kit status --json: "answered", the newest answers of the last day.
+# --say S [--in TAB] (the exact sentence you type, and in which tab): lines "<TAB>say<TAB>S", "<TAB>in<TAB>TAB"; --blocking
+# (卡住上線): a line "<TAB>blocking". kit pending lists 卡住上線 first, then 不急, newest first in each; JSON: say, in, blocking.
 PEND_DIR="$NOTE_DIR/pending"
 PEND_MAX=300           # bytes; one line
 TASK_MAX=1500          # bytes; what is said on a card (say, act, meet, reply, goal): about 500 Chinese characters
@@ -3890,15 +3892,15 @@ proc_up() { # proc_up PID : that process and the ones above it (at most 12, spac
     done
     printf '%s' "$out"
 }
-pend_read() { # pend_read ID [FILE] : P_PID P_DIR P_AT P_WHAT P_UP P_TAB P_AGENT P_CHOICES (one a line) P_SIGN P_FYI (1 or empty) of that item; 1 when there is none or its agent is gone
+pend_read() { # pend_read ID [FILE] : P_PID P_DIR P_AT P_WHAT P_UP P_TAB P_AGENT P_CHOICES (one a line) P_SIGN P_FYI P_BLOCK (1 or empty) P_SAY P_IN of that item; 1 when there is none or its agent is gone
     local f=${2:-$PEND_DIR/$1} st l i=0 s1=""
-    P_PID=; P_DIR=; P_AT=; P_WHAT=; P_UP=; P_TAB=; P_AGENT=; P_CHOICES=; P_SIGN=; P_FYI=
+    P_PID=; P_DIR=; P_AT=; P_WHAT=; P_UP=; P_TAB=; P_AGENT=; P_CHOICES=; P_SIGN=; P_FYI=; P_BLOCK=; P_SAY=; P_IN=
     [ -f "$f" ] || return 1
     while IFS= read -r l || [ -n "$l" ]; do                     # (read by the shell itself: kit status reads every item, twice)
         i=$((i + 1))
         case $i in
             1) s1=$l;; 2) P_PID=$l;; 3) P_DIR=$l;; 4) P_AT=$l;; 5) P_WHAT=$l;; 6) P_UP=${l//[!0-9 ]/};; 7) P_TAB=$l;; 8) P_AGENT=$l;;
-            *) case $l in "${TAB}sign") P_SIGN=1;; "${TAB}fyi") P_FYI=1;; ""|"$TAB"*) ;; *) P_CHOICES="$P_CHOICES${P_CHOICES:+$LF}$l";; esac;;
+            *) case $l in "${TAB}sign") P_SIGN=1;; "${TAB}fyi") P_FYI=1;; "${TAB}blocking") P_BLOCK=1;; "${TAB}say${TAB}"*) P_SAY=${l#"${TAB}say${TAB}"};; "${TAB}in${TAB}"*) P_IN=${l#"${TAB}in${TAB}"};; ""|"$TAB"*) ;; *) P_CHOICES="$P_CHOICES${P_CHOICES:+$LF}$l";; esac;;
         esac
     done < "$f"
     if [ -n "$P_PID" ] && [ -z "$P_AGENT" ]; then              # an agent's waits on until done: a new tab of it takes it on                                 # gone: no such process, or another process has that pid
@@ -3917,17 +3919,17 @@ pend_json() { # one {"kind": "owner", ...} line per item that still waits
     json_sv m "$m"
     pend_ids | while IFS= read -r id; do                       # (the JSON built in this shell: a subshell a field made kit status slow)
         pend_read "$id" || continue
-        local i w d p u="" t a c x ch="" k
-        json_sv i "$id"; json_sv w "$P_WHAT"; d=null; [ -z "$P_DIR" ] || json_sv d "$P_DIR"; t=null; [ -z "$P_TAB" ] || json_sv t "$P_TAB"; a=null; [ -z "$P_AGENT" ] || json_sv a "$P_AGENT"
+        local i w d p u="" t a c x ch="" k sy n
+        json_sv i "$id"; json_sv w "$P_WHAT"; sy=null; [ -z "$P_SAY" ] || json_sv sy "$P_SAY"; n=null; [ -z "$P_IN" ] || json_sv n "$P_IN"; d=null; [ -z "$P_DIR" ] || json_sv d "$P_DIR"; t=null; [ -z "$P_TAB" ] || json_sv t "$P_TAB"; a=null; [ -z "$P_AGENT" ] || json_sv a "$P_AGENT"
         case $P_PID in ""|*[!0-9]*) p=null;; *) p=$((10#$P_PID));; esac
         for x in $P_UP; do u="$u${u:+, }$((10#$x))"; done
         while IFS= read -r c; do [ -z "$c" ] || { json_sv x "$c"; ch="$ch${ch:+, }$x"; }; done <<EOF
 $P_CHOICES
 EOF
         k=$(pend_task "$id" "$P_AT" "$asks"); case $k in ""|*[!0-9]*) k=null;; *) k=$((10#$k));; esac
-        P_SIGN=${P_SIGN:+true}; P_FYI=${P_FYI:+true}
-        printf '{"kind": "owner", "id": %s, "what": %s, "since": %s000, "machine": %s, "dir": %s, "pid": %s, "up": [%s], "tab": %s, "agent": %s, "choices": [%s], "task": %s, "sign": %s, "fyi": %s}\n' "$i" "$w" \
-            "${P_AT:-0}" "$m" "$d" "$p" "$u" "$t" "$a" "$ch" "$k" "${P_SIGN:-false}" "${P_FYI:-false}"
+        P_SIGN=${P_SIGN:+true}; P_FYI=${P_FYI:+true}; P_BLOCK=${P_BLOCK:+true}
+        printf '{"kind": "owner", "id": %s, "what": %s, "since": %s000, "machine": %s, "dir": %s, "pid": %s, "up": [%s], "tab": %s, "agent": %s, "choices": [%s], "task": %s, "sign": %s, "fyi": %s, "say": %s, "in": %s, "blocking": %s}\n' "$i" "$w" \
+            "${P_AT:-0}" "$m" "$d" "$p" "$u" "$t" "$a" "$ch" "$k" "${P_SIGN:-false}" "${P_FYI:-false}" "$sy" "$n" "${P_BLOCK:-false}"
     done
 }
 pend_from() { # pend_from FROM : PFROM, where an answer came from (desktop, phone, terminal; empty: terminal), else usage
@@ -3961,11 +3963,11 @@ dec_check() { # dec_check MSG SIG PUB (base64; X9.63, 65 bytes) : 0 the signatur
     openssl dgst -sha256 -verify "$d/pem" -signature "$d/sig" "$d/msg" >/dev/null 2>&1; r=$?
     rm -rf "$d"; [ $r = 0 ]
 }
-cmd_pending() { # kit pending | kit pending add "<what>" [--id ID] [--pid PID | --keep] [--choice C]... [--task N] [--sign | --fyi] | kit
+cmd_pending() { # kit pending | kit pending add "<what>" [--id ID] [--pid PID | --keep] [--choice C]... [--task N] [--sign | --fyi] [--say S [--in TAB]] [--blocking] | kit
     # pending done ID | kit pending answer ID <answer> [--sig SIG [--at EPOCH] [--host HOST]] [--json] | kit pending undo ID [--json] |
     # kit pending sign-message ID <answer> [--at EPOCH] [--host HOST] [--json]
-    local use="用法：kit pending | kit pending add \"在等你什麼\" [--id 名字] [--pid 程式編號 | --keep] [--choice 選項]... [--task 編號] [--sign | --fyi] | kit pending done <名字> | kit pending answer <名字> <你的回答> [--from desktop|phone|terminal] [--sig 簽章 [--at 時間] [--host 主機]] [--json] | kit pending undo <名字> [--from desktop|phone|terminal] [--json] | kit pending --json | kit pending sign-message <名字> <你的回答> [--at 時間] [--host 主機] [--json]"
-    local sub=${1:-} id="" pid="" keep="" text="" a since n=0 c ch="" json="" sent=false tk="" sign="" fyi="" sig="" at="" host="" msg f from=${KIT_ANSWER_FROM:-}
+    local use="用法：kit pending | kit pending add \"在等你什麼\" [--id 名字] [--pid 程式編號 | --keep] [--choice 選項]... [--task 編號] [--sign | --fyi] [--say \"你要打的那一句\" [--in 格子]] [--blocking] | kit pending done <名字> | kit pending answer <名字> <你的回答> [--from desktop|phone|terminal] [--sig 簽章 [--at 時間] [--host 主機]] [--json] | kit pending undo <名字> [--from desktop|phone|terminal] [--json] | kit pending --json | kit pending sign-message <名字> <你的回答> [--at 時間] [--host 主機] [--json]"
+    local sub=${1:-} id="" pid="" keep="" text="" a since n=0 c ch="" json="" sent=false tk="" sign="" fyi="" sig="" at="" host="" msg f from=${KIT_ANSWER_FROM:-} sy="" tin="" blk=""
     [ $# -eq 0 ] || shift
     [ "$sub" != --json ] || { json=1; json_mode; sub=""; [ $# -eq 0 ] || die_c usage "$use"; }
     case $sub in
@@ -3975,9 +3977,12 @@ cmd_pending() { # kit pending | kit pending add "<what>" [--id ID] [--pid PID | 
                 printf '{"pending": [%s], "answered": [%s]}\n' "$(pend_json | awk 'NF { printf "%s%s", (n++ ? ", " : ""), $0 }')" "$(pend_answered)" >&3
                 return 0
             fi
-            pend_ids | while IFS= read -r id; do
+            pend_ids | while IFS= read -r id; do pend_read "$id" && printf '%s\t%s\t%s\n' "${P_BLOCK:-0}" "${P_AT:-0}" "$id"; done |
+                LC_ALL=C sort -t "$TAB" -k1,1r -k2,2nr -k3,3 | while IFS=$TAB read -r a since id; do   # 卡住上線 first, then 不急; newest first in each
                 pend_read "$id" || continue
+                [ "$a" = "${c:-}" ] || { c=$a; [ "$a" = 1 ] && echo "【卡住上線】" || echo "【不急】"; }
                 printf '%s：%s（%s%s%s）\n' "$id" "$P_WHAT" "$(note_ago "$P_AT")" "${P_AGENT:+，$P_AGENT}" "${P_DIR:+，$P_DIR}"
+                [ -z "$P_SAY" ] || printf '  %s打：%s\n' "${P_IN:+到 $P_IN }" "$P_SAY"
                 [ -z "$P_CHOICES" ] || printf '  選項：%s\n' "$(printf '%s\n' "$P_CHOICES" | awk '{ printf "%s%s", (NR > 1 ? "｜" : ""), $0 }')"
                 [ -z "$P_SIGN" ] || echo "  要在 Mac 按指紋簽"
                 [ -z "$P_FYI" ] || echo "  看就好"
@@ -4079,6 +4084,9 @@ cmd_pending() { # kit pending | kit pending add "<what>" [--id ID] [--pid PID | 
             --keep) keep=1; shift;;
             --sign) sign=1; shift;;
             --fyi) fyi=1; shift;;
+            --blocking) blk=1; shift;;
+            --say|--in) [ $# -ge 2 ] || die_c usage "$use"
+                if [ "$1" = --in ]; then tin=$2; else sy=$(printf '%s' "$2" | tr '\t\r\n' '   ' | sed 's/^ *//; s/ *$//'); [ -n "$sy" ] || die_c usage "$use"; fi; shift 2;;
             --choice) [ $# -ge 2 ] || die_c usage "$use"
                 c=$(printf '%s' "$2" | tr '\t\r\n' '   ' | sed 's/^ *//; s/ *$//'); shift 2
                 [ -n "$c" ] || die_c usage "$use"
@@ -4096,6 +4104,9 @@ cmd_pending() { # kit pending | kit pending add "<what>" [--id ID] [--pid PID | 
     case $pid in *[!0-9]*) die_c usage "$use";; esac
     [ -z "$keep" ] || [ -z "$pid" ] || die_c usage "$use"
     [ -z "$sign" ] || [ -z "$fyi" ] || die_c usage "$use"
+    [ "$(printf '%s' "$sy" | wc -c | tr -d ' ')" -le $PEND_MAX ] || die_c too-long "--say 太長（最多 $PEND_MAX bytes）：只寫要打的那一句"
+    [ -z "$tin" ] || [ -n "$sy" ] || die_c usage "--in 要跟 --say 一起給（到哪一格打那一句）"
+    [ -z "$tin" ] || task_who "$tin" || { case $tin in [.-]*|*[!A-Za-z0-9._-]*) false;; esac && [ ${#tin} -le 64 ]; } || die_c usage "--in 只能是格子、機器/格子或 agent 名稱：$tin"
     [ -z "$tk" ] || task_n "$tk"
     if [ -n "$id" ]; then
         [ "${#id}" -le 64 ] || die_c usage "$use"
@@ -4107,7 +4118,8 @@ cmd_pending() { # kit pending | kit pending add "<what>" [--id ID] [--pid PID | 
     mkdir -p "$PEND_DIR" 2>/dev/null; [ -w "$PEND_DIR" ] || die_c no-write "寫不進 $PEND_DIR"
     pend_prune
     since=$(date +%s); pend_read "$id" && since=$P_AT              # the same item again: it has waited since then
-    { printf '%s\n' "$( [ -z "$pid" ] || proc_start "$pid")"; printf '%s\n%s\n%s\n%s\n%s\n' "$pid" "$( [ -z "$pid" ] && printf '%s' "$PWD" || proc_cwd "$pid")" "$since" "$text" "$(proc_up "${pid:-$PPID}")"; printf '%s\n%s\n%s' "$H_TAB" "$H_AGENT" "$ch"; [ -z "$sign" ] || printf '\tsign\n'; [ -z "$fyi" ] || printf '\tfyi\n'; } \
+    { printf '%s\n' "$( [ -z "$pid" ] || proc_start "$pid")"; printf '%s\n%s\n%s\n%s\n%s\n' "$pid" "$( [ -z "$pid" ] && printf '%s' "$PWD" || proc_cwd "$pid")" "$since" "$text" "$(proc_up "${pid:-$PPID}")"; printf '%s\n%s\n%s' "$H_TAB" "$H_AGENT" "$ch"; [ -z "$sign" ] || printf '\tsign\n'; [ -z "$fyi" ] || printf '\tfyi\n'
+      [ -z "$sy" ] || printf '\tsay\t%s\n' "$sy"; [ -z "$tin" ] || printf '\tin\t%s\n' "$tin"; [ -z "$blk" ] || printf '\tblocking\n'; } \
         > "$PEND_DIR/$id.tmp" && mv "$PEND_DIR/$id.tmp" "$PEND_DIR/$id" || die_c no-write "寫不進 $PEND_DIR"
     task_here "$tk"; [ -z "$TN" ] || task_add ask "$text" "$id"          # the task (--task, else the tab's): an ask line
     say "記下了：${id}（等到了跑 kit pending done ${id}）"
@@ -4220,6 +4232,9 @@ function lj(   j, m, o) { o = ""; for (j = 1; j <= nl; j++) { m = LO[j]; o = o (
 function ev(i) { return "{\"at\": " T[i] "000, \"kind\": " q(K[i]) ", \"agent\": " qn(A[i]) ", \"tab\": " qn(B[i]) ", \"text\": " q(X[i]) ", \"extra\": " qn(E[i]) ((i in uq) ? ", \"answered\": " (i < la ? "true" : "false") : "") "}" }   # (a question of yours: answered)
 function pz(w, s, x, z, y, iw,   k) { k = "巡邏：" z "，現在卡在哪？"   # patrol: "id US why US since US text US why for people US patrolled within idle (IW: that window instead) US nudged in a row US ago US extra"
     print id "\037" w "\037" s "\037" x "\037" z "\037" ((k in pt) && now - pt[k] < (iw ? iw : idle) ? 1 : 0) "\037" (pc[k] + 0) "\037" ago(s) "\037" y }
+function nz(s) { gsub(/[0-9A-Fa-f][0-9A-Fa-f][0-9A-Fa-f][0-9A-Fa-f][0-9A-Fa-f][0-9A-Fa-f][0-9A-Fa-f]+/, "", s); gsub(/[0-9[:space:][:punct:]]/, "", s)   # repeat: a text with no shas, digits, spaces, punctuation
+    gsub(/，|。|、|：|；|！|？|「|」|『|』|（|）|【|】|《|》|〈|〉|…|—|～|·|　/, "", s); return s }
+function ct(s,   p) { if (length(s) > 80) { p = 81; while (p > 1 && substr(s, p, 1) >= "\200" && substr(s, p, 1) < "\300") p--; s = substr(s, 1, p - 1) }; return s }   # as office_cut
 function flush(   i, j, k, st, ti, ch, go, ve, wy, bd, pv, ls, last, since, hit, na, nt, ags, agt, tbs, sa, sb, sn, on, seen, ord, no, hide, o, ak, sk, nk, nc, ci, dn, dt, a2, ag, nw, W, x, ok, t, lt, a1, x1, b, bx) {   # (meetings: nm, mi, me, mg, rp, mw, G, ee, mb, mx, my global: awk takes 50 arguments at most)
     if (!n) return
     split("", uq); la = 0; qa = 0
@@ -4261,7 +4276,14 @@ function flush(   i, j, k, st, ti, ch, go, ve, wy, bd, pv, ls, last, since, hit,
         for (x = 1; x <= mg[j]; x++) { ok = 0; for (t = i + 1; t < ee; t++) if ((K[t] == "reply" || K[t] == "act" && X[i] == "分工") && (A[t] == G[x] || B[t] == G[x]) && index(X[t], "巡邏：") != 1) { ok = 1; mr[j, x] = t }   # (mr: its last reply; 分工: an action it wrote too)
             if (ok) rp[j]++; else mw[j] = mw[j] (mw[j] != "" ? "," : "") G[x] }
         if ((mode == "patrol" || mode == "left") && X[i] == "分工" && !(j in me) && !rp[j] && now - T[i] >= 600) print id "\037splitx\037" j "\037" ch }   # split work (kit task take): no one answered in ten minutes, closed (split_close)
-    if (mode == "patrol") {     # idle: taken, nothing for IDLE seconds (not when every action not done waits for its event, not met nor overdue); ask: the oldest still waiting, an hour; act: the oldest whose after are all done, IDLE since the last
+    if (mode == "patrol") {     # repeat: an action or a word (not a patrol) whose text (nz, 7 bytes or more) came 3 times, no action 做成機制：<its first, cut> yet: "id US repeat US times US that text cut US who took the card (its agent, else its tab)"
+        split("", rc); split("", rf); split("", hv); nr = 0; ow = ""
+        for (x = 1; x <= no; x++) { k = ord[x]; if (k in on) { ow = A[on[k]] != "" ? A[on[k]] : B[on[k]]; break } }
+        for (i = 1; i <= n; i++) { if (K[i] == "act" && index(X[i], "做成機制：") == 1) { hv[X[i]] = 1; continue }
+            if (K[i] != "act" && K[i] != "reply" && K[i] != "fyi" || index(X[i], "巡邏：") == 1) continue
+            x = nz(X[i]); if (length(x) < 7) continue; if (!(x in rc)) { rf[x] = i; ro[++nr] = x }; rc[x]++ }
+        for (j = 1; j <= nr; j++) { x = ro[j]; if (rc[x] >= 3 && !(("做成機制：" ct(X[rf[x]])) in hv)) print id "\037repeat\037" rc[x] "\037" ct(X[rf[x]]) "\037" ow }
+        # idle: taken, nothing for IDLE seconds (not when every action not done waits for its event, not met nor overdue); ask: the oldest still waiting, an hour; act: the oldest whose after are all done, IDLE since the last
         x = 0; for (j = 1; j <= nc; j++) if (!dn[j]) { if (wst(j) != "wait") { x = 0; break }; x = 1 }
         if (st != "new" && now - lt >= idle && !x) pz("idle", lt, ti, "很久沒有動靜")
         if (a1 != "" && now - a1 >= 3600) pz("ask", a1, x1, "問的事還沒有回")
@@ -4756,7 +4778,7 @@ metric_items() { # metric_items MACHINE PREFIX : metric_raw's lines (stdin; anot
 metric_cards() { # the cards' part: "metric TAB yes TAB 1 TAB who" each take/new by a tab yesterday (split), CI red yesterday (ci), open card (flow), open action that waits (wait)
     local st f
     metric_day
-    st=,$(TASK_EVS=",$(event_kinds)" task_list patrol | awk -F"$US" '$1 != "" && $2 != "timeup" && $2 != "unwired" && $2 != "splitx" && $2 != "assigned" { printf "%s,", $1 }')   # (assigned: only a candidate patrol checks)
+    st=,$(TASK_EVS=",$(event_kinds)" task_list patrol | awk -F"$US" '$1 != "" && $2 != "timeup" && $2 != "unwired" && $2 != "splitx" && $2 != "assigned" && $2 != "repeat" { printf "%s,", $1 }')   # (assigned: only a candidate patrol checks)
     set --; for f in $(task_ids); do set -- "$@" "$TASK_DIR/$f.tsv"; done; [ $# -gt 0 ] || return 0
     LC_ALL=C awk -F'\t' -v a=$((MB - 86400)) -v b=$MB -v st="$st" '
         function talk(j) { return (K[j] == "reply" || K[j] == "fyi" || K[j] == "act" || K[j] == "meet" && X[j] != "分工" || K[j] == "meetend" && X[j] != "沒人回，照原計畫") && A[j] B[j] != "" && index(X[j], "巡邏：") != 1 }
@@ -5316,6 +5338,8 @@ EOF2
 # meeting: a notice line of that, then its question again to the agents not replied (task_meet_send); an action: to whose it
 # is (kit task say --to its --agent, else the tab that wrote it); nudged twice already with nothing else on the card since
 # (not ask, not a meeting): to the supervisor instead (巡邏：#N 提醒 <whose> 2 次都沒動（<why>：<text>），請改派或決定).
+# The same thing done 3 times on an open card (an action or a word, the same after TASK_AWK's nz): an action 做成機制：<it>
+# for who took the card and a notice line, once (with or without --nudge); --json: repeats.
 office_boss() { # OB: the supervisor's agent name; 1 when office.conf names one that is not a valid name
     OB=$(awk '{ sub(/\r$/, "") } /^boss=/ { print substr($0, 6); exit }' "$KIT_CONF/office.conf" 2>/dev/null)
     OB=${OB:-boss}; valid_name "$OB"
@@ -5326,7 +5350,7 @@ office_cut() { # office_cut TEXT : its first 80 bytes, not cutting a character i
 OFFICE_REPORT_MAX=16000   # bytes: kit office report
 cmd_office() { # kit office say "一句話" [--channel C] [--tab TAB] [--json] | kit office report ["text" | --file F] [--json] | kit office patrol [--nudge] [--idle MIN] [--json] | kit office metrics [--days N] [--json] [--raw] (README: kit office)
     local use="用法：kit office say \"一句話\" [--channel 頻道] [--tab 格子] [--json] | kit office report [\"早報\" | --file 檔案] [--json] | kit office patrol [--nudge] [--idle 分鐘] [--json] | kit office metrics [--days 天數] [--json]"
-    local sub=${1:-} json="" ch="" tb="" fl="" nudge="" idle=120 days=7 raw="" w="" a t ok=false out ti id why s x z r ag my js="" xe uw wk wkey wo j k nd co f fw=()
+    local sub=${1:-} json="" ch="" tb="" fl="" nudge="" idle=120 days=7 raw="" w="" a t ok=false out ti id why s x z r ag my js="" xe uw wk wkey wo j k nd co f fw=() rp rj="" ow
     [ $# -eq 0 ] || shift
     for a in "$@"; do [ "$a" = -- ] && break; [ "$a" = --json ] && { json=1; json_mode; break; }; done
     for a in "$@"; do [ "$a" = -- ] && break; [ "$sub:$a" = metrics:--raw ] && raw=1; done   # --raw: this machine's part (asked by the cards' machine), not forwarded
@@ -5423,8 +5447,18 @@ cmd_office() { # kit office say "一句話" [--channel C] [--tab TAB] [--json] |
                 say "任務 #${TN} 行動 #${j} 等的時間到了：叫醒 ${ag:-${WT:-你}}$( [ $WOK = true ] || echo '（沒送到）')"
             done
             printf '%s\n' "$out" | split_close                              # split work no one answered: closed
+            rp=$(printf '%s\n' "$out" | awk -F"$US" '$2 == "repeat"')
+            while IFS=$US read -r id why k x ow; do                       # the same thing done 3 times: an action 做成機制 for who took the card (once)
+                [ -n "$id" ] || continue
+                TN=$id; TF="$TASK_DIR/$id.tsv"; here_tab
+                task_add act "做成機制：$x" "|$ow"; task_add notice "巡邏：同一件事做了 $k 次：$x → 加了行動『做成機制』" ""
+                rj="$rj${rj:+, }{\"id\": $id, \"text\": $(json_s "$x"), \"count\": $k}"
+                say "任務 #${id} 同一件事做了 ${k} 次：${x}→ 加了行動『做成機制』"
+            done <<EOF2
+$rp
+EOF2
             as=$(printf '%s\n' "$out" | awk -F"$US" '$2 == "assigned"')
-            out=$(printf '%s\n' "$out" | awk -F"$US" '$2 != "timeup" && $2 != "unwired" && $2 != "splitx" && $2 != "assigned"')
+            out=$(printf '%s\n' "$out" | awk -F"$US" '$2 != "timeup" && $2 != "unwired" && $2 != "splitx" && $2 != "assigned" && $2 != "repeat"')
             if [ -n "$as" ]; then                                         # an action given to a name no agent answers: who it went to can't be woken
                 ls=$(printf '%s\n' "$as" | awk -F"$US" 'NF && !s[$9]++ { print $9 }' | while IFS= read -r a; do printf '%s\t%s\n' "$a" "$(tab_state "$a")"; done)
                 as=$(printf '%s\n' "$as" | KIT_LS=$ls awk -F"$US" -v OFS="$US" 'BEGIN { n = split(ENVIRON["KIT_LS"], L, "\n"); for (i = 1; i <= n; i++) { split(L[i], P, "\t"); S[P[1]] = P[2] } }
@@ -5448,7 +5482,7 @@ EOF2
                 done <<EOF2
 $co
 EOF2
-                printf '{"stuck": [%s], "unwired": %s}\n' "$js" "$(printf '%s\n' "$uw" | json_arr)" >&3
+                printf '{"stuck": [%s], "unwired": %s, "repeats": [%s]}\n' "$js" "$(printf '%s\n' "$uw" | json_arr)" "$rj" >&3
             else
                 if [ -z "$out$co" ]; then say "（沒有卡住的任務）"
                 else [ -z "$out" ] || printf '%s\n' "$out" | while IFS=$US read -r id why s x z r nd ag my wk wkey wo; do say "#${id} ${z}（${ag}起）：$x"; done
@@ -9701,14 +9735,16 @@ kit - 管理 AI 寫程式工具的 rule、skill、MCP 和 agent
   kit note --pid <pid> [--json]     某個 agent 的進度（--json 給程式讀）；--clear 清掉自己的
   kit note --page [--json]          照 kit 的紀錄重寫這一格說明頁的 status.json（之後每次 kit note 自動重寫）
   kit pending add "要你同意：…" [--id 名字] [--choice 選項]... [--task 編號] [--sign | --fyi]
+                 [--say "你要打的那一句" [--in 格子]] [--blocking]
                                     agent 或服務在等你同意時記一筆（畫面程式會提醒你）；kit pending done <名字> 拿掉
                                     --sign：錢、金鑰、下單這種，要你在 Mac 按指紋簽才算數；--fyi：看就好，不用你決定
+                                    --say：你要打的那一句，一字不差（--in：到哪一格打）；--blocking：卡住上線，列在最前面
   kit pending answer <名字> <你的回答> [--from desktop|phone|terminal] [--sig 簽章 --at 時間 --host 主機]
                                     回答它：記在 decisions.log、告訴那一格的 agent、拿掉這一筆
   kit pending undo <名字> [--json]   回答後 10 秒內收回：題目回到等你，記一筆收回、告訴那個 agent（簽過的不能收回）
   kit pending sign-message <名字> <你的回答> [--at 時間] [--host 主機]
                                     印出這個回答要給 herdr-sign 簽的訊息（Herdr 的 Kit 面板用）
-  kit pending [--json]              列出這個帳號在等你的事（--json：也列一天內答過的，誰從哪答的）
+  kit pending [--json]              列出這個帳號在等你的事：卡住上線的在前，再來不急的，各自新的在前（--json：也列一天內答過的，誰從哪答的）
   kit decisions verify [--pub 公鑰] [--json]
                                     驗 decisions.log 裡要簽的決定（在伺服器上用 root 釘住的公鑰）；有不對或沒簽的就列出來
   kit task new "一句話" [--channel 頻道 [--from-msg 訊息編號]] [--to agent] [--private] [--json]
@@ -9748,6 +9784,7 @@ kit - 管理 AI 寫程式工具的 rule、skill、MCP 和 agent
                                     主管寫早報（辦公室右欄讀）；不給：印最新的一份
   kit office patrol [--nudge] [--idle 分鐘] [--json]
                                     巡邏：列出看起來卡住的任務和頻道裡沒人回的問題（--nudge：問接的格子卡在哪、提醒頻道的負責人；問了 2 次都沒動，第 3 次交給主管；會議：再問一次還沒回的）
+                                    同一張卡上同一件事做了 3 次：給接的人加一個行動「做成機制：…」（一件事加一次）
   kit office metrics [--days 天數] [--json]
                                     辦公室有沒有照卡的規矩做：昨天的各項比例、近幾天（預設 7）的走勢、目標、哪幾格沒做到（每天量一次前一天的）
   kit channel list [--agent agent] [--json]

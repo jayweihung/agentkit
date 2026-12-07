@@ -46,7 +46,7 @@ printf '%s\tnew\t\t\t做完了\t\n%s\ttake\tdev\tt7\t\t\n%s\tdone\t\t\t下次\t\
 awk -F'\t' -v o=$o 'BEGIN { OFS = "\t" } $2 == "ask" { $1 = o } 1' "$TD/7.tsv" > "$OF/x" && mv "$OF/x" "$TD/7.tsv"
 awk -v o=$o 'NR == 4 { $0 = o } 1' "$OF/conf/notes/pending/q1" > "$OF/x" && mv "$OF/x" "$OF/conf/notes/pending/q1"
 out=$(ok patrol --json 2>/dev/null); rc=$?
-check "office patrol --json: taken and quiet 2h (idle), asked 1h ago (ask), an action whose after are done 2h (act); not new, done or lively ones" '[ $rc -eq 0 ] && printf "%s" "$out" | mj /dev/stdin "assert d=={\"stuck\":[{\"id\":7,\"why\":\"idle\",\"since\":${o}000,\"text\":\"卡住的\",\"nudged\":0,\"escalated\":False},{\"id\":7,\"why\":\"ask\",\"since\":${o}000,\"text\":\"要你決定\",\"nudged\":0,\"escalated\":False},{\"id\":7,\"why\":\"act\",\"since\":${o}000,\"text\":\"二\",\"nudged\":0,\"escalated\":False}],\"unwired\":[]}, d"'
+check "office patrol --json: taken and quiet 2h (idle), asked 1h ago (ask), an action whose after are done 2h (act); not new, done or lively ones" '[ $rc -eq 0 ] && printf "%s" "$out" | mj /dev/stdin "assert d=={\"stuck\":[{\"id\":7,\"why\":\"idle\",\"since\":${o}000,\"text\":\"卡住的\",\"nudged\":0,\"escalated\":False},{\"id\":7,\"why\":\"ask\",\"since\":${o}000,\"text\":\"要你決定\",\"nudged\":0,\"escalated\":False},{\"id\":7,\"why\":\"act\",\"since\":${o}000,\"text\":\"二\",\"nudged\":0,\"escalated\":False}],\"unwired\":[],\"repeats\":[]}, d"'
 out=$(ok patrol 2>&1)
 check "office patrol: one line each" '[ "$out" = "$(printf "#7 很久沒有動靜（3 小時前起）：卡住的\n#7 問的事還沒有回（3 小時前起）：要你決定\n#7 等的行動都做完了還沒開始（3 小時前起）：二")" ]'
 out=$(ok patrol --idle 600 --json 2>/dev/null); o2=$(ok patrol --idle 1 --json 2>/dev/null)
@@ -57,7 +57,7 @@ check "office patrol --nudge --json: only the JSON (stderr too: what the nudges 
 check "office patrol --nudge again within the idle window: still listed (a patrol is no sign of life), not said again" '[ "$(printf "%s\n" "$out" | grep -c "^#7 ")" = 3 ] && [ ! -s "$FHC/log" ] && [ "$(grep -c "	巡邏：" "$TD/7.tsv")" = 2 ]'
 e1=$(ok patrol --idle x --json 2>/dev/null); r1=$?; e2=$(ok patrol extra 2>&1); r2=$?; e3=$(ok patrol --idle 2>&1); r3=$?; e4=$(ok patrol --idle 1234567 2>&1); r4=$?
 check "office patrol: --idle not digits, too big, missing; a word: refused" '[ $r1 -ne 0 ] && printf "%s" "$e1" | mj /dev/stdin "assert d[\"error\"][\"code\"]==\"usage\"" && [ $r2 -ne 0 ] && [ $r3 -ne 0 ] && [ $r4 -ne 0 ]'
-check "api: 1.54; help has kit office" '[ "$(kit api)" = 1.54 ] && kit help 2>&1 | grep -q "^  kit office say " && kit help 2>&1 | grep -q "^  kit office patrol "'
+check "api: 1.55; help has kit office" '[ "$(kit api)" = 1.55 ] && kit help 2>&1 | grep -q "^  kit office say " && kit help 2>&1 | grep -q "^  kit office patrol "'
 if [ -n "$PWSH" ]; then
     for c in "patrol" "patrol --json" "patrol --idle 1 --json" "patrol --idle 600" "patrol --idle x --json" "patrol extra" "say --json" "say x --channel Bad --json"; do
         # shellcheck disable=SC2086
@@ -288,5 +288,17 @@ if [ -n "$PWSH" ]; then
     mp() { ( cd "$MD/w" && PATH="$MD/hc:$PATH" AGENTKIT_CONFIG="$MD/conf2" "$PWSH" -NoProfile -File "$HERE/../windows/kit.ps1" "$@" ); }
     a=$(mp office metrics 2>/dev/null); b=$(mp office metrics --json 2>/dev/null); c=$(mp office metrics --raw 2>/dev/null); e=$(mp office report --json 2>/dev/null)
     check "kit.ps1 office metrics: the same rows, actions, text, JSON, --raw, report" '[ "$(cat "$MD/conf2/office-metrics.tsv")" = "$(cat "$MD/conf/office-metrics.tsv")" ] && [ "$(cut -f2- "$MD/conf2/notes/tasks/1.tsv")" = "$c1" ] && [ "$a" = "$o1" ] && [ "$b" = "$o2" ] && [ "$c" = "$o3" ] && [ "$e" = "$o5" ]'
+fi
+# ---------- patrol: the same thing done 3 times on a card: an action 做成機制 for who took it, once (kit 0.32.7, kit api 1.55) ----------
+RP="$T/repeat"; mkdir -p "$RP/conf/notes/tasks" "$RP/w"; now=$(date +%s)
+printf '%s\tnew\t\t\t修 PR\tkit\n%s\ttake\tdev\tt7\t\t\n%s\treply\tdev\tt7\t重新 approve PR #12（sha abc1234def）\t\n%s\treply\tdev\tt7\t重新approve PR #13, sha 9f8e7d6c5b\t\n%s\tact\tdev\tt7\t重新 approve PR #14 sha 1234567\t|\n%s\treply\tdev\tt7\t收到\t\n%s\treply\tdev\tt7\t收到\t\n%s\treply\tdev\tt7\t收到\t\n' $now $now $now $now $now $now $now $now > "$RP/conf/notes/tasks/1.tsv"
+printf '%s\tnew\t\t\t做完的\t\n%s\treply\t\t\t同一句話同一句話\t\n%s\treply\t\t\t同一句話同一句話\t\n%s\treply\t\t\t同一句話同一句話\t\n%s\tdone\t\t\tx\t\n' $now $now $now $now $now > "$RP/conf/notes/tasks/2.tsv"
+cp -R "$RP/conf" "$RP/conf2"; cp -R "$RP/conf" "$RP/conf3"
+rp() { ( cd "$RP/w" && AGENTKIT_CONFIG="$RP/$1" "${@:2}" ); }
+o1=$(rp conf "$KIT" office patrol 2>&1); o2=$(rp conf "$KIT" office patrol --json 2>/dev/null); o3=$(rp conf3 "$KIT" office patrol --json 2>/dev/null)
+check "office patrol: the same words 3 times (shas, digits, punctuation, spaces left out; short ones and done cards not): an action 做成機制 for who took it, a notice, said; again: not added twice" '[ "$(printf "%s\n" "$o1" | head -n 1)" = "任務 #1 同一件事做了 3 次：重新 approve PR #12（sha abc1234def）→ 加了行動『做成機制』" ] && [ "$(tail -n 2 "$RP/conf/notes/tasks/1.tsv" | cut -f2,5,6)" = "$(printf "act\t做成機制：重新 approve PR #12（sha abc1234def）\t|dev\nnotice\t巡邏：同一件事做了 3 次：重新 approve PR #12（sha abc1234def） → 加了行動『做成機制』\t")" ] && printf "%s" "$o2" | mj /dev/stdin "assert d[\"repeats\"]==[], d" && printf "%s" "$o3" | mj /dev/stdin "assert d[\"repeats\"]==[{\"id\":1,\"text\":\"重新 approve PR #12（sha abc1234def）\",\"count\":3}], d" && [ "$(grep -c "	做成機制：" "$RP/conf/notes/tasks/1.tsv")" = 1 ] && [ "$(wc -l < "$RP/conf/notes/tasks/2.tsv" | tr -d " ")" = 5 ]'
+if [ -n "$PWSH" ]; then
+    a=$(rp conf2 "$PWSH" -NoProfile -File "$HERE/../windows/kit.ps1" office patrol --json 2>/dev/null)
+    check "kit.ps1 office patrol: the same repeats JSON, the same lines on the card" '[ "$a" = "$o3" ] && [ "$(cut -f2- "$RP/conf2/notes/tasks/1.tsv")" = "$(cut -f2- "$RP/conf/notes/tasks/1.tsv")" ]'
 fi
 finish
