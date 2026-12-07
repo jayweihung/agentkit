@@ -5508,7 +5508,8 @@ function Cmd-Note($rest) { # kit note [text...] [--task N] [--page] | --page | -
     if ($json) { $script:JsonOut = $true }
     if ($cpid -and $cpid -cnotmatch '^[0-9]+\z') { Die-C usage $use }
     if ($ag -and (-not $hist -or $dir)) { Die-C usage $use }
-    if ($tk) { if (-not ($words.ToArray() -join ' ') -or $hist -or $clear) { Die-C usage $use }; [void](Task-N $tk) }   # --task: only when writing
+    $nf = -not $env:KIT_TASKS_HERE -and (Office-Get 'tasks')   # the cards on another machine (tasks=): the note goes there (as unix/kit's)
+    if ($tk) { if (-not ($words.ToArray() -join ' ') -or $hist -or $clear) { Die-C usage $use }; if ($nf) { if ($tk -cnotmatch '^[0-9]+\z') { Die-C usage "任務編號只能是數字：$tk" } } else { [void](Task-N $tk) } }   # --task: only when writing
     if ($pg -and ($hist -or $clear -or $ag -or $dir)) { Die-C usage $use }
     if (-not $cpid -and -not $dir -and -not $ag) {              # the agent above (history: only for its folder)
         $ap = Agent-Pid
@@ -5584,7 +5585,12 @@ function Cmd-Note($rest) { # kit note [text...] [--task N] [--page] | --page | -
     } catch { Die-C no-write "寫不進 $NoteDir" }
     $all = [IO.File]::ReadAllLines($hf, $Utf8)
     if ($all.Count -gt $NoteKeep + 100) { [IO.File]::WriteAllText($hf, (($all[($all.Count - $NoteKeep)..($all.Count - 1)] -join "`n") + "`n"), $Utf8) }
-    $th = Task-Here $tk $ht[0]; if ($th) { Task-Add $th[1] 'note' $text.Replace("`n", $US) '' $ht[1] $ht[0] }   # the task (--task, else the tab's) gets it too
+    $th = $null
+    if ($nf) { $n = if ($tk) { $tk } elseif ($ht[0]) { Tab-Get (Tab-Dir $ht[0]) 'task' } else { '' }   # (there: the card's own checks)
+        if ($n -cmatch '^[0-9]+\z') { $sv = $script:DieThrow; $script:DieThrow = $true
+            $th = @($n, '')
+            try { $null = Task-Far @('task', 'say', $n, '--kind', 'note', '--', $text.Replace("`n", ' ')) } catch { Warn "進度沒記到任務 #$n 上（放卡片那台）" } finally { $script:DieThrow = $sv } }
+    } else { $th = Task-Here $tk $ht[0]; if ($th) { Task-Add $th[1] 'note' $text.Replace("`n", $US) '' $ht[1] $ht[0] } }   # the task (--task, else the tab's) gets it too
     # shortcut: not --page with the cards on another machine (tasks=): not written (unix/kit does it in the background; hc exec here would wait), upgrade when Windows tabs need it
     if ($pg -or -not (Office-Get 'tasks')) { if (-not (Note-Page $pg $text $dir $ht) -and $pg) { Warn '寫不了說明頁的 status.json（要在 Herdr 的格子裡跑）' } }   # (not --page: only over one kit made)
     if ($json) { Out-Json (Note-Json $cpid $sess $(if ($th) { [string]$th[0] } else { '' })) } else { Say '進度記下了' }
@@ -7503,11 +7509,11 @@ function Cmd-Task($rest) { # kit task new|list|show|say|set|take|done|act|meet|s
         }
         'say' {
             $tn = Task-N $(if ($np -gt 0) { $p[0] } else { '' }); $tx = Task-Text $w1 $use $TaskMax
-            if ($kind -cnotin 'reply', 'fyi', 'notice') { Die-C usage "--kind 只能是 reply、fyi、notice：$kind" }
+            if ($kind -cnotin 'reply', 'fyi', 'notice', 'note') { Die-C usage "--kind 只能是 reply、fyi、notice、note：$kind" }   # (note: kit note from another machine, sent to no one)
             if ($to -and -not (Task-Who $to)) { Die-C usage "agent 名稱只能有小寫英文字母、數字、-（別台的格子：機器/格子）：$to" }
             if ($to -and -not (Task-Reach $to)) { Die-C usage "叫不到 ${to}：這台的 hc 沒有這一格$($script:KrHint)（別台的格子寫 機器/格子）" }
             $ht = Here-Tab; $uq = $false
-            if (-not $ht[0] -and -not $ht[1] -and $kind -cne 'notice' -and -not $tx.StartsWith('巡邏：', [StringComparison]::Ordinal)) {   # you: to the one who took it (else the supervisor); the card waits for the answer
+            if (-not $ht[0] -and -not $ht[1] -and $kind -cnotin 'notice', 'note' -and -not $tx.StartsWith('巡邏：', [StringComparison]::Ordinal)) {   # you: to the one who took it (else the supervisor); the card waits for the answer
                 $uq = $true
                 if (-not $to) { $x = @(Task-Cards 'tabs' @($tn[0])); if ($x.Count -gt 1) { $c = ([string]$x[1]).Split([char]31); $to = if ($c[1]) { $c[1] } else { $c[0] } }; if (-not $to) { $to = (Office-Boss)[0] } }
             }
@@ -7515,7 +7521,7 @@ function Cmd-Task($rest) { # kit task new|list|show|say|set|take|done|act|meet|s
             if ($kind -ceq 'reply') { Task-AskMet $tn[0] $tn[1] $tx $ht }  # its answer: an action here waiting ask:<it> is met
             $key = if ($script:TaskKey) { $script:TaskKey } else { "task:$($tn[0]):$($script:TaskAt):$(@([IO.File]::ReadAllLines($tn[1], $Utf8)).Count)" }   # hc's key: this line (the same words again are sent again); a patrol: task:N:patrol
             $sent = New-List; $fail = $false; $fb = ''
-            if ($kind -cne 'notice') {
+            if ($kind -cnotin 'notice', 'note') {
                 $out = @(Task-Cards 'tabs' @($tn[0])); $ch = if ($out.Count -gt 0) { [string]$out[0] } else { '' }
                 $tk = @(if ($out.Count -gt 1) { $out[1..($out.Count - 1)] }); $tabs = New-List
                 if ($to) {                                               # that agent's tab: the one it took it in, else its bound one

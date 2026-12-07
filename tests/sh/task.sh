@@ -340,6 +340,10 @@ echo '{}' | fk "$KIT" task stopcheck --hook >/dev/null 2>&1; o9=$(fk "$KIT" pend
 fk "$KIT" pending done own1 >/dev/null 2>&1; mkdir -p "$TK/fh/.config/herdr-app/mods/agent-page" "$TK/fbin"; printf '#!/bin/sh\n"$@"\n' > "$TK/fbin/claude"; chmod +x "$TK/fbin/claude"   # (kit note needs an agent above it)
 fk env HOME="$TK/fh" "$TK/fbin/claude" "$KIT" note --page >/dev/null 2>&1
 check "far: stopcheck --hook here leaves a --default kept there (its patrol answers it); kit's own asks here: listed under this machine, done here; note --page: this tab's questions from there" '[ -f "$PQ/fq5" ] && echo "$o9" | grep -q "^fq5：驗收：遠端" && echo "$o9" | grep -qx "【這台（$(hostname -s 2>/dev/null || uname -n)）的】" && echo "$o9" | grep -q "^own1：這台自己的" && [ ! -e "$FAR/notes/pending/own1" ] && mj "$TK/fh/.config/herdr-app/mods/agent-page/pages/t5/status.json" "assert [w[\"cmd\"] for w in d[\"waiting\"]]==[\"kit pending answer fq5 …\",\"kit pending answer fq4 …\",\"kit pending answer fq2 …\"] and d[\"waiting\"][0][\"text\"]==\"驗收：遠端\", d"'
+fn=$(tk new "遠端記進度" --json 2>/dev/null | mj /dev/stdin "print(d[\"id\"])"); fo=$(fk "$TK/fbin/claude" "$KIT" note --task "$fn" "遠端的進度" 2>&1); fr=$?
+check "far note --task N: the note line on the card there (as far1/t5), not \"no such task\" here (#152)" '[ $fr -eq 0 ] && grep -q "	note	[^	]*	far1/t5	遠端的進度	" "$TD/$fn.tsv" && ! printf "%s" "$fo" | grep -q "沒有任務"'
+[ -z "$PWSH" ] || { fo=$(fk "$TK/fbin/claude" "$PWSH" -NoProfile -File "$HERE/../windows/kit.ps1" note --task "$fn" "PS 遠端的進度" 2>&1); fr=$?
+    check "kit.ps1 far note --task N: the same" '[ $fr -eq 0 ] && grep -q "	note	[^	]*	far1/t5	PS 遠端的進度	" "$TD/$fn.tsv"'; }
 if [ -n "$PWSH" ]; then
     : > "$F2/log"; : > "$FHC/log"
     o1=$(fk "${PK[@]}" pending add "PS 遠端" --id fp1 --task "$pq" --pid $$ --choice 好 --say 好 --in t5 2>&1); r1=$?; o2=$(fk "${PK[@]}" pending --json 2>/dev/null)

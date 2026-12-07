@@ -3818,7 +3818,8 @@ cmd_note() { # kit note [text...] [--task N] [--page] | --page | --clear | --pid
     [ -z "$json" ] || json_mode
     case $pid in *[!0-9]*) die_c usage "$use";; esac
     [ -z "$ag" ] || { [ -n "$hist" ] && [ -z "$dir" ] || die_c usage "$use"; }
-    [ -z "$tk" ] || { [ -n "$text" ] && [ -z "$hist$clear" ] || die_c usage "$use"; task_n "$tk"; }   # --task: only when writing
+    local nf=""; [ -n "${KIT_TASKS_HERE:-}" ] || [ -z "$(office_get tasks)" ] || nf=1   # the cards on another machine (tasks=): the note goes there (#152)
+    [ -z "$tk" ] || { [ -n "$text" ] && [ -z "$hist$clear" ] || die_c usage "$use"; if [ -n "$nf" ]; then case $tk in *[!0-9]*) die_c usage "任務編號只能是數字：$tk";; esac; else task_n "$tk"; fi; }   # --task: only when writing
     [ -z "$pg" ] || [ -z "$hist$clear$ag$dir" ] || die_c usage "$use"
     if [ -z "$pid" ] && [ -z "$dir" ] && [ -z "$ag" ]; then                 # the agent above (history: only for its folder)
         a=$(agent_pid)
@@ -3889,7 +3890,9 @@ cmd_note() { # kit note [text...] [--task N] [--page] | --page | --clear | --pid
     printf '%s\t%s\t%s\t%s\t%s\t%s\t%s\n' "$a" "$key" "$tool" "$dir" "$(printf '%s' "$text" | tr '\n' "$US")" "$H_TAB" "$H_AGENT" >> "$NOTE_DIR/history.tsv"
     [ "$(wc -l < "$NOTE_DIR/history.tsv" | tr -d ' ')" -le $((NOTE_KEEP + 100)) ] ||
         { tail -n $NOTE_KEEP "$NOTE_DIR/history.tsv" > "$NOTE_DIR/history.tmp" && mv "$NOTE_DIR/history.tmp" "$NOTE_DIR/history.tsv"; }
-    task_here "$tk"; [ -z "$TN" ] || task_add note "$(printf '%s' "$text" | tr '\n' "$US")" ""   # the task (--task, else the tab's) gets it too
+    if [ -n "$nf" ]; then TN=${tk:-$( [ -z "$H_TAB" ] || tab_get "$(tab_dir "$H_TAB")" task)}; case $TN in ""|*[!0-9]*) TN=;; esac   # (there: the card's own checks)
+        [ -z "$TN" ] || ( task_far task say "$TN" --kind note -- "$(printf '%s' "$text" | tr '\n' ' ')" ) >/dev/null || warn "進度沒記到任務 #${TN} 上（放卡片那台）"
+    else task_here "$tk"; [ -z "$TN" ] || task_add note "$(printf '%s' "$text" | tr '\n' "$US")" ""; fi   # the task (--task, else the tab's) gets it too
     if [ -z "$pg" ] && [ -n "$(office_get tasks)" ]; then              # (not --page: only over one kit made; the cards on another machine: not waited for)
         ( note_page "" "$text" "$dir" ) </dev/null >/dev/null 2>&1 &
     else note_page "$pg" "$text" "$dir" || [ -z "$pg" ] || warn "寫不了說明頁的 status.json（要在 Herdr 的格子裡跑）"; fi
@@ -5200,17 +5203,17 @@ cmd_task() { # kit task new|list|show|say|set|take|done|act|meet|stopcheck ... (
             if [ -n "$json" ]; then task_cards show "$TF" >&3; else task_cards text "$TF"; fi;;
         say)
             task_n "$p1"; task_text "$w1" "$TASK_MAX"
-            case $kind in reply|fyi|notice) ;; *) die_c usage "--kind 只能是 reply、fyi、notice：$kind";; esac
+            case $kind in reply|fyi|notice|note) ;; *) die_c usage "--kind 只能是 reply、fyi、notice、note：$kind";; esac   # (note: kit note from another machine, sent to no one)
             [ -z "$to" ] || task_who "$to" || die_c usage "agent 名稱只能有小寫英文字母、數字、-（別台的格子：機器/格子）：$to"
             [ -z "$to" ] || task_reach "$to" || die_c usage "叫不到 ${to}：這台的 hc 沒有這一格${KR_HINT}（別台的格子寫 機器/格子）"
             here_tab; uq=""
-            if [ -z "$H_AGENT$H_TAB" ] && [ "$kind" != notice ] && case $TX in 巡邏：*) false;; esac; then   # you: to the one who took it (else the supervisor); the card waits for the answer
+            if [ -z "$H_AGENT$H_TAB" ] && [ "$kind" != notice ] && [ "$kind" != note ] && case $TX in 巡邏：*) false;; esac; then   # you: to the one who took it (else the supervisor); the card waits for the answer
                 uq=1; [ -n "$to" ] || { x=$(task_cards tabs "$TF" | sed -n 2p); to=${x#*"$US"}; [ -n "$to" ] || to=${x%%"$US"*}; [ -n "$to" ] || { office_boss || :; to=$OB; }; }
             fi
             task_add "$kind" "$TX" "$to"                                  # kept first: a send that fails keeps it
             [ "$kind" != reply ] || task_ask_met                          # its answer: an action here waiting ask:<it> is met
             a=${TASK_KEY:-"task:${TN}:${TT}:$(wc -l < "$TF" | tr -d ' ')"}   # hc's key: this line (the same words again are sent again); a patrol: task:N:patrol
-            if [ "$kind" != notice ]; then
+            if [ "$kind" != notice ] && [ "$kind" != note ]; then
                 out=$(task_cards tabs "$TF"); ch=${out%%"$LF"*}
                 case $out in *"$LF"*) out=${out#*"$LF"};; *) out="";; esac
                 if [ -n "$to" ]; then                                       # that agent's tab: the one it took it in, else its bound one
