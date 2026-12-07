@@ -9,13 +9,6 @@
 更新後要做：團隊來源的 `kit.yaml` 加 `compact: 60`，每台 `kit self-update` 再 `kit sync`；已經開著的 agent 重開才讀得到。
 
 - 新：`kit.yaml` 的 `compact: N`（1–99）：`kit sync` 讓 Claude（`env.CLAUDE_AUTOCOMPACT_PCT_OVERRIDE`）、Codex（`model_post_turn_compact_threshold_percent`，一輪回完時）、omp（`compaction.thresholdPercent`）在 context 用到 N% 時自動壓縮。你自己設的別的值不動（提醒一次）；拿掉 `compact` 或 `kit uninstall` 只收回 kit 寫的。
-
-## 0.32.1（2026-12-07）
-
-更新後要做：放卡片那台先 `kit self-update`。畫面程式：任務卡 `shas.live` 從一個字串改成每台一筆的陣列 `[{machine, kind, sha, tree, from, how, same}]`（舊資料是 `machine` 為 `null` 的一筆），`shas` 多 `sent_tree`、`sent_kind`、`sent_how`、`reviewed_tree`、`reviewed_kind`、`reviewed_how`；`how` 是 `reported` 的標「回報的」。出版的程式改成 `kit task set N live --read <clone>`（或 `--on <機器>` 在那台讀）。
-
-- 新：`kit task set N live [sha] [--machine 機器]`：每台各記一筆，沒給是這台。
-- 改：每個 sha 記它的 tree；`ok`、`same` 比 tree（套 patch 後 commit 不同、tree 一樣算一致），某台不一樣在 `show` 標出那台。
 - 新：`live <sha> --from <PR head>`：squash 合時用審過的 PR head 比。
 - 新：`--file <路徑>`：裝的是檔案（主機腳本），記 sha256 前 8 碼，`kind` 是 `file`；檔案跟檔案比 hash，種類不同是 `null`。
 - 新：`live --read <repo|檔案> [--on 機器]`：kit 自己讀（`how` 是 `read`），直接給的是 `reported`；外面的 `same` 只算 kit 讀到的。`kit self-update` 換版後自動記到卡上還沒做，先由出版的程式跑 `--read`。
@@ -35,8 +28,17 @@
 - 新：開工先講分工。在 Herdr 的格子裡 `kit task take N`（或 `kit task new … --channel 頻道`，沒給 `--to`、`--from-msg`），卡的頻道還有別的成員：自動開會議「分工」問他們（最多 6 個），頻道裡留一句「[#頻道 #N] 開工：標題。請回自己接哪塊：kit task act N "…" --agent <你>，或 kit task say N --kind reply 回意見」。已經有開著的分工會議不再開；頻道只有自己、沒有頻道：不開。
 - 新：分工會議開著時，接卡那格的 stopcheck 擋「先在 #頻道 講好分工：kit task meet N --close "誰做什麼"」（`--json` 的 `left` 是 `{"id", "kind": "split", "m", "channel"}`）；被問的成員還沒回（`kit task say N --kind reply` 或自己 `kit task act N … `）列「#頻道 #N 在問分工，回一句」（`kind` 是 `splitq`）。結論（`--close`）也回到頻道那句底下。十分鐘沒人回：下一次 stopcheck 或巡邏自動收「沒人回，照原計畫」，頻道也記一筆、告訴接卡的格。
 - 新：`kit office report` 多一行「昨天開工的卡有講分工：有人回的／全部」（`--json` 的 `split`：`{"talked", "all"}`，昨天沒有分工會議是 `null`）。
+- 修：用非登入的 ssh 跑 kit（CI 的 `kit self-update`、`kit sync`）時 PATH 沒有 `~/.local/bin`，找不到 hc：頻道 repo 的清單寫不出來，commit-msg 鉤子一個都沒裝。kit 自己把 `~/.local/bin` 補進 PATH。
 - 修：行動標 done（或整張卡 done）之後，等的事（`--wait ci:<sha>` 等）才到，hc 還是寄給那格。現在標 done 時一起撤掉 hc 裡還在排的「等的事到了」（key 照事件送的完整 sha）；同卡還有沒做完的行動在等同一件事時先不撤。
 - 修：commit-msg 鉤子那行 sh 不用 `||`（Windows 的 PowerShell 5.1 語法檢查）；測試：`kit sync` 裝鉤子那段搬到 `list-json.sh` 最後（它改了 `kit list` 的結果）、check-commit 的頻道照卡的頻道比。
+
+## 0.32.1（2026-12-07）
+
+更新後要做：放卡片那台先 `kit self-update`。畫面程式：任務卡 `shas.live` 從一個字串改成每台一筆的陣列 `[{machine, sha, tree, same}]`（舊資料是 `machine` 為 `null` 的一筆），`shas` 多 `sent_tree`、`reviewed_tree`；出版的 CI 改成 `kit task set N live <sha> --machine <機器>`。
+
+- 新：`kit task set N live [sha] [--machine 機器]`：每台各記一筆，沒給是這台。
+- 改：每個 sha 記它的 tree；`ok`、`same` 比 tree（套 patch 後 commit 不同、tree 一樣算一致），某台不一樣在 `show` 標出那台。
+- kit api 1.47。
 
 ## 0.32.0（2026-12-07）
 

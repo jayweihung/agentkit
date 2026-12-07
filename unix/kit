@@ -6,6 +6,8 @@
 # allowed by the sources' kit.yaml (allowed_hosts).
 
 set -u
+# ssh without a login shell (CI: kit sync) has no ~/.local/bin on PATH: hc (and kit) live there
+case ":$PATH:" in *":$HOME/.local/bin:"*) ;; *) PATH=$HOME/.local/bin:$PATH ;; esac
 KIT_LIB=$(cd "$(dirname "$0")" && pwd)
 [ -f "$KIT_LIB/json.awk" ] || KIT_LIB=$(cd "$(dirname "$(readlink "$0" 2>/dev/null || echo "$0")")" && pwd)
 KIT_VERSION=$(cat "$KIT_LIB/VERSION" 2>/dev/null || cat "$KIT_LIB/../VERSION" 2>/dev/null || echo dev)

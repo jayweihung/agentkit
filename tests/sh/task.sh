@@ -262,6 +262,9 @@ fk() { ( cd "$W" && PATH="$F2:$PATH" HC_TERMINAL_ID=t5 AGENTKIT_CONFIG="$FAR" "$
 out=$(fk "$KIT" task new "遠端開的" --json 2>/dev/null); rc=$?
 n=$(printf "%s" "$out" | mj /dev/stdin "print(d[\"id\"])" 2>/dev/null)
 check "far task new: run on the tasks= machine with hc exec, as <machine>/<tab> and its agent; this folder's channel; nothing written here" '[ $rc -eq 0 ] && printf "%s" "$out" | mj /dev/stdin "assert d[\"title\"]==\"遠端開的\" and d[\"channel\"]==\"my-repo\" and d[\"thread\"][0][\"agent\"]==\"dev5\" and d[\"thread\"][0][\"tab\"]==\"far1/t5\", d" && grep -qx "exec --on store --timeout 60 --env KIT_TASKS_HERE=1 --env KIT_TAB=far1/t5 --env KIT_AGENT=dev5 --env KIT_REPO=my-repo -- kit task new 遠端開的 --json" "$F2/log" && [ ! -d "$FAR/notes/tasks" ]'
+mkdir -p "$HOME/.local/bin"; cp "$F2/hc" "$HOME/.local/bin/hc"   # ssh without a login shell: no ~/.local/bin (nor the stub hc) on PATH
+out=$( cd "$W" && PATH=/usr/bin:/bin HC_TERMINAL_ID=t5 AGENTKIT_CONFIG="$FAR" "$KIT" task show "$n" --json 2>&1 ); rm -f "$HOME/.local/bin/hc"
+check "far: ~/.local/bin not on PATH (ssh, no login shell): kit still finds hc there" 'printf "%s" "$out" | mj /dev/stdin "assert d[\"id\"]==$n, d"'
 o1=$(fk "$KIT" task take "$n" 2>&1); r1=$?
 check "far task take: the card says far1/t5 (dev5) took it, this tab.tsv here says task N, no tab made on the card machine" '[ $r1 -eq 0 ] && [ "$o1" = "接下任務 #$n（這格的 task 是 $n）" ] && grep -qx "task	$n" "$FAR/tabs/t5/tab.tsv" && tk show "$n" --json 2>/dev/null | mj /dev/stdin "assert d[\"agents\"]==[\"dev5\"] and d[\"tabs\"]==[\"far1/t5\"] and d[\"state\"]==\"doing\"" && [ ! -d "$TK/conf/tabs/far1" ]'
 tk act "$n" "給 dev5" --agent dev5 >/dev/null 2>&1; tk act "$n" "給這格" --agent far1/t5 >/dev/null 2>&1; tk act "$n" "給別人" --agent qa >/dev/null 2>&1
