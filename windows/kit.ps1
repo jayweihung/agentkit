@@ -6735,6 +6735,7 @@ function Task-Split([string]$n, [string]$f) { # the line for people, else '': th
     $o = @{}; $nm = 0; $ti = ''
     foreach ($l in [IO.File]::ReadAllLines($f, $Utf8)) { $e = $l.Split("`t"); if ($e.Count -lt 5 -or $e[0] -cnotmatch '^[0-9]+\z') { continue }
         if ($e[1] -ceq 'meet') { $nm++; if ($e[4] -ceq '分工') { $o["$nm"] = 1 } } elseif ($e[1] -ceq 'meetend' -and $e.Count -gt 5) { $o.Remove([string][long]$e[5]) }
+        elseif ($e[1] -ceq 'act' -and $e.Count -gt 5 -and $e[5] -cmatch '\|.') { return '' }   # an action already names who does it: the split is made
         if ($e[1] -ceq 'new' -or ($e[1] -ceq 'set' -and $e.Count -gt 5 -and $e[5] -ceq 'title')) { $ti = $e[4] } }
     if ($o.Count -gt 0) { return '' }
     $ag = $a.ToArray() -join ','
