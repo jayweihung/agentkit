@@ -6128,10 +6128,10 @@ function Task-AskMet([string]$n, [string]$f, [string]$tx, $ht) { # this tab repl
         $q = $script:Quiet; $script:Quiet = $true; $old = $env:KIT_EVENT_CARD; $env:KIT_EVENT_CARD = $n
         try { $null = Cmd-Event @('ask', $x, 'answered', '--note', $nt) } catch { } finally { $env:KIT_EVENT_CARD = $old; $script:Quiet = $q } }
 }
-function Tab-State([string]$n) { # live (its tab runs something not a shell), shell (only its shell), gone (kit binds no tab to it, hc knows none); no hc: live (as unix/kit's tab_state)
+function Tab-State([string]$n) { # live (its tab runs something not a shell), shell (only its shell), gone (kit binds no tab to it, hc knows none: exit 3, 4); no hc, or hc can't tell: live (as unix/kit's tab_state)
     if (-not @(Get-Command hc -CommandType Application -ErrorAction SilentlyContinue).Count) { return 'live' }
     $t = Task-AgentTab $n; if (-not $t) { $t = $n }
-    $o = Hc-Out @('get', $t, '--json'); if ($script:HcRc -ne 0) { return 'gone' }
+    $o = Hc-Out @('get', $t, '--json'); if ($script:HcRc -in 3, 4) { return 'gone' } elseif ($script:HcRc -ne 0) { return 'live' }
     $g = $null; try { $g = $o | ConvertFrom-Json } catch { }
     $fg = if ($g) { $g.PSObject.Properties['foreground'] } else { $null }   # (strict mode: a missing property throws)
     $nm = if ($fg -and $fg.Value -and $fg.Value.PSObject.Properties['name']) { [string]$fg.Value.name } else { '' }

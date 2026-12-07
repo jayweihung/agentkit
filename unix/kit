@@ -6353,11 +6353,11 @@ task_ask_met() { # task_ask_met : this tab replied on card $TN ($TF): its action
     done
 }
 tab_state() { # tab_state NAME : live (its tab runs something not a shell), shell (only its shell), gone (kit binds no tab to it, hc knows
-    # none); no hc: live
-    local t g
+    # none: not_found 3, machine_unknown 4); no hc, or hc can't tell (its machine not connected, a timeout): live, so a shaky link is no alarm
+    local t g r
     command -v hc >/dev/null 2>&1 || { echo live; return 0; }
     t=$(task_agent_tab "$1") || t=$1
-    g=$(hc get "$t" --json 2>/dev/null </dev/null) || { echo gone; return 0; }
+    g=$(hc get "$t" --json 2>/dev/null </dev/null) || { r=$?; case $r in 3|4) echo gone;; *) echo live;; esac; return 0; }
     printf '%s\n' "$g" | LC_ALL=C awk -f "$KIT_LIB/json.awk" -v leaves=1 2>/dev/null | LC_ALL=C awk -F'\t' '$1 == "foreground" && $2 == "name" { gsub(/"/, "", $3); n = $3 }
         END { print (n ~ /^-?(zsh|bash|sh|dash|fish|pwsh|pwsh\.exe|powershell|powershell\.exe|cmd\.exe)$/ ? "shell" : "live") }'
 }
