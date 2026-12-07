@@ -61,7 +61,7 @@ Check 'status --json: kit, api, user, at' { (JGet "$T/status.json" 'kit') -eq ('
     (JGet "$T/status.json" 'user') -eq ('"' + [Environment]::UserName + '"') -and $sj -match "`n  `"at`": [0-9]{10},`n" }
 Check 'status --json: no self (kit not installed from a clone), no approvals' { $sj.Contains("`n  `"self`": null,`n  `"approvals`": null,`n") }
 Check 'status --json: a git source has its commit, a folder that is not git null' {
-    $sj.EndsWith("`n    {`"name`": `"team`", `"source`": `"$teamJ`", `"dir`": `"$teamJ`", `"commit`": `"$teamHead`", `"approved`": null},`n    {`"name`": `"third-party`", `"source`": `"$tpJ`", `"dir`": `"$tpJ`", `"commit`": null, `"approved`": null}`n  ]`n}") }
+    $sj.EndsWith("`n    {`"name`": `"team`", `"source`": `"$teamJ`", `"dir`": `"$teamJ`", `"commit`": `"$teamHead`", `"approved`": null},`n    {`"name`": `"third-party`", `"source`": `"$tpJ`", `"dir`": `"$tpJ`", `"commit`": null, `"approved`": null}`n  ],`n  `"answered`": []`n}") }
 Check 'status --json writes nothing' { (Snap $H) -ceq $snap0 }
 if (-not $OnWindows) {
     $bash = (& /bin/sh -c "cd '$Repo' && HOME='$H' unix/kit status --json 2>/dev/null") -join "`n"
