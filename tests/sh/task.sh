@@ -547,6 +547,18 @@ if [ -n "$PWSH" ]; then
     : > "$RH/log"; ( cd "$W" && PATH="$RH:$PATH" AGENTKIT_CONFIG="$TK/conf" "$PWSH" -NoProfile -File "$HERE/../windows/kit.ps1" task act "$v" 2 done --proof 測過#1 ) >/dev/null 2>&1; p2=$(cat "$RH/log")
     check "kit.ps1 act done: the event's wake dropped once no action not done waits for it" '! printf "%s\n" "$p1" | grep -q ":event:" && printf "%s\n" "$p2" | grep -qx "unqueue t7 --key task:$v:event:ci:dddd4440ffff"'
 fi
+# a meeting closed (--close, or a split made by act --agent): its question still queued for the members dropped (t1cy, #140: ten split meetings closed at once still asked six tabs each)
+mm=$(tk new "會議撤回" --channel tq --json 2>/dev/null | mj /dev/stdin "print(d[\"id\"])"); : > "$RH/log"
+( cd "$W" && PATH="$RH:$PATH" HC_TERMINAL_ID=t7 AGENTKIT_CONFIG="$TK/conf" "$KIT" task meet "$mm" --with dev,qa "誰做" ) >/dev/null 2>&1
+mk=$(grep -o "^send .*--key task:$mm:[0-9]*:[0-9]*" "$RH/log" | head -n 1 | sed "s/.*--key //"); : > "$RH/log"
+( cd "$W" && PATH="$RH:$PATH" HC_TERMINAL_ID=t7 AGENTKIT_CONFIG="$TK/conf" "$KIT" task meet "$mm" --close "dev 做" ) >/dev/null 2>&1; o3=$(cat "$RH/log")
+check "meet --close: the meeting's question still queued dropped (hc unqueue under the key it was sent with)" '[ -n "$mk" ] && printf "%s\n" "$o3" | grep -q "^unqueue [^ ]* --key $mk$"'
+if [ -n "$PWSH" ]; then
+    ( cd "$W" && PATH="$RH:$PATH" HC_TERMINAL_ID=t7 AGENTKIT_CONFIG="$TK/conf" "$KIT" task meet "$mm" --with dev,qa "再問" ) >/dev/null 2>&1
+    mk2=$(grep -o "^send .*--key task:$mm:[0-9]*:[0-9]*" "$RH/log" | tail -n 1 | sed "s/.*--key //"); : > "$RH/log"
+    ( cd "$W" && PATH="$RH:$PATH" HC_TERMINAL_ID=t7 AGENTKIT_CONFIG="$TK/conf" "$PWSH" -NoProfile -File "$HERE/../windows/kit.ps1" task meet "$mm" --close "qa 做" ) >/dev/null 2>&1; p3=$(cat "$RH/log")
+    check "kit.ps1 meet --close: the same unqueue" '[ -n "$mk2" ] && [ "$mk2" != "$mk" ] && printf "%s\n" "$p3" | grep -q "^unqueue [^ ]* --key $mk2$"'
+fi
 n=$(tk new "沒動" --channel tq --json 2>/dev/null | mj /dev/stdin "print(d[\"id\"])"); HC_TERMINAL_ID=t7 tk take "$n" >/dev/null 2>&1
 awk -F'\t' -v o=$(( $(date +%s) - 10800 )) 'BEGIN { OFS = "\t" } { $1 = o } 1' "$TD/$n.tsv" > "$TK/x" && mv "$TK/x" "$TD/$n.tsv"
 : > "$RH/log"; ( cd "$W" && PATH="$RH:$PATH" AGENTKIT_CONFIG="$TK/conf" "$KIT" office patrol --nudge ) >/dev/null 2>&1

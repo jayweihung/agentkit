@@ -6948,7 +6948,7 @@ function Split-Chan([string]$c, [string]$n, [string]$tx) { # Task-Split's line f
 }
 function Split-Close($out) { # each "id US splitx US m US channel" (Task-Cards: a meeting 分工 no one answered in 10 minutes): closed 沒人回，照原計畫, its channel line said so too (as unix/kit's split_close)
     foreach ($x in $out) { $c = ([string]$x).Split([char]31); if ($c.Count -lt 4 -or $c[1] -cne 'splitx') { continue }
-        $ht = Here-Tab; Task-Add (Join-Path $TaskDir "$($c[0]).tsv") 'meetend' '沒人回，照原計畫' $c[2] $ht[1] $ht[0]; Split-Chan $c[3] $c[0] '分工：沒人回，照原計畫'
+        $ht = Here-Tab; Task-Add (Join-Path $TaskDir "$($c[0]).tsv") 'meetend' '沒人回，照原計畫' $c[2] $ht[1] $ht[0]; Meet-Unqueue $c[0] (Join-Path $TaskDir "$($c[0]).tsv") $c[2]; Split-Chan $c[3] $c[0] '分工：沒人回，照原計畫'
         Say "任務 #$($c[0]) 的分工會議十分鐘沒人回：照原計畫收了" }
 }
 function Split-Rate { # @(talked, all) of yesterday's split-work meetings (Task-Split; this machine's day): the ones an agent asked answered (a reply, an action of its own); none: $null (as unix/kit's split_rate)
@@ -7584,7 +7584,7 @@ function Cmd-Task($rest) { # kit task new|list|show|say|set|take|done|act|meet|s
                     $o = [ordered]@{}; $nm = 0
                     foreach ($l in [IO.File]::ReadAllLines($tn[1], $Utf8)) { $e = $l.Split("`t"); if ($e.Count -lt 5 -or $e[0] -cnotmatch '^[0-9]+\z') { continue }
                         if ($e[1] -ceq 'meet') { $nm++; if ($e[4] -ceq '分工' -and $e[3] -ceq $ht[0]) { $o["$nm"] = 1 } } elseif ($e[1] -ceq 'meetend' -and $e.Count -gt 5) { $o.Remove([string][long]$e[5]) } }
-                    if ($o.Count -gt 0) { $sm = @($o.Keys)[0]; Task-Add $tn[1] 'meetend' "$tx（$to）" $sm $ht[1] $ht[0]
+                    if ($o.Count -gt 0) { $sm = @($o.Keys)[0]; Task-Add $tn[1] 'meetend' "$tx（$to）" $sm $ht[1] $ht[0]; Meet-Unqueue $tn[0] $tn[1] $sm
                         $c = @(Task-Cards 'tabs' @($tn[0])); Split-Chan $(if ($c.Count -gt 0) { [string]$c[0] } else { '' }) $tn[0] "分工：$tx（$to）" } }
                 # shortcut: the number is the count before this line; two added at the same moment may print the same one
                 $s = if ($wsp) { Task-Wait $tn[1] "$($nk + 1)" $wsp $ht } else { '' }
@@ -7620,6 +7620,7 @@ function Cmd-Task($rest) { # kit task new|list|show|say|set|take|done|act|meet|s
                 $k = 0; for ($i = $nm; $i -gt 0; $i--) { if ($cd -cnotcontains "$i") { $k = $i; break } }
                 if (-not $k) { Die-C not_found "任務 #$($tn[0]) 沒有開著的會議" }
                 $ht = Here-Tab; Task-Add $tn[1] 'meetend' $tx "$k" $ht[1] $ht[0]
+                Meet-Unqueue $tn[0] $tn[1] "$k"
                 $mt = @($lines | Where-Object { $_[1] -ceq 'meet' }); if ($mt.Count -ge $k -and $mt[$k - 1][4] -ceq '分工') { $o = @(Task-Cards 'tabs' @($tn[0])); Split-Chan $(if ($o.Count -gt 0) { [string]$o[0] } else { '' }) $tn[0] "分工：$tx" }   # split work: the channel hears who does what
                 if ($json) { Out-Json ('{"id": ' + $tn[0] + ', "meet": ' + $k + '}') } else { Say "任務 #$($tn[0]) 會議 #$k 的結論：$tx" }
             } else {
@@ -8133,6 +8134,15 @@ function Task-EvKeys([string]$n, [string]$f, [string[]]$ks) { # the hc keys an e
         foreach ($w in $m) { $p = $w.IndexOf(':'); $kd = $w.Substring(0, $p); $y = $w.Substring($p + 1); if ($c[1] -cne $kd) { continue }
             $hit = if ($kd -cin 'ci', 'review') { $c[2].StartsWith($y, [StringComparison]::Ordinal) -or $y.StartsWith($c[2], [StringComparison]::Ordinal) } else { $c[2] -ceq $y }
             if ($hit -and -not $seen.ContainsKey("$($c[1]):$($c[2])")) { $seen["$($c[1]):$($c[2])"] = 1; "task:${n}:event:$($c[1]):$($c[2])" } } }
+}
+function Meet-Unqueue([string]$n, [string]$f, [string]$m) { # meeting M of card N closed: its question still queued for a member who has not had it
+    # yet, dropped (as unix/kit's meet_unqueue; t1cy, #140)
+    if (-not (Has-Command 'hc') -or -not (Hc-Has 'unqueue')) { return }
+    $i = 0; $j = 0; $hit = $null
+    foreach ($l in @([IO.File]::ReadAllLines($f, $Utf8))) { $i++; $c = $l.Split("`t"); if ($c.Count -ge 5 -and $c[0] -cmatch '^[0-9]+\z' -and $c[1] -ceq 'meet') { $j++; if ("$j" -ceq $m) { $hit = @($c[0], $i, $(if ($c.Count -gt 5) { $c[5] } else { '' })); break } } }
+    if (-not $hit) { return }
+    $k = "task:${n}:$($hit[0]):$($hit[1])"; Task-Unqueue $n $f @($k)
+    foreach ($a in ([string]$hit[2]).Split(',')) { if (-not $a) { continue }; $t = if ($a.Contains('/')) { $a } else { Task-AgentTab $a }; if ($t) { [void](Hc-Out @('unqueue', $t, '--key', $k) -Err) } }
 }
 function Task-Unqueue([string]$n, [string]$f, [string[]]$keys) { # drop what is still queued under those keys (hc unqueue, when this hc has it) in each tab of card N
     # (the tabs that took it, each action's agent's tab) (as unix/kit's task_unqueue)

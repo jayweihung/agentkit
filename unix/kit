@@ -4660,7 +4660,7 @@ split_close() { # split_close : each "id US splitx US m US channel" line on stdi
     local id why m ch
     while IFS=$US read -r id why m ch _; do
         [ "$why" = splitx ] || continue
-        ( TN=$id; TF="$TASK_DIR/$id.tsv"; here_tab; task_add meetend "沒人回，照原計畫" "$m"; split_chan "$ch" "$id" "分工：沒人回，照原計畫" ) || :
+        ( TN=$id; TF="$TASK_DIR/$id.tsv"; here_tab; task_add meetend "沒人回，照原計畫" "$m"; meet_unqueue "$m"; split_chan "$ch" "$id" "分工：沒人回，照原計畫" ) || :
         say "任務 #${id} 的分工會議十分鐘沒人回：照原計畫收了"
     done
 }
@@ -5260,7 +5260,7 @@ EOF2
                 [ "$no" -le "${TASK_ACTMANY:-8}" ] || warn "提醒：任務 #${TN} 已有 ${no} 個沒做完的行動；跟這張卡不同的事，請 kit task new 另開一張（一件事一張卡，#90）"
                 sm=""; [ -z "$to" ] || [ -z "$H_TAB" ] ||                   # the taker hands a piece out: its open split-work meeting (task_split) is settled
                     sm=$(LC_ALL=C awk -F'\t' -v t="$H_TAB" '$1 ~ /^[0-9]+$/ && NF >= 5 { if ($2 == "meet") { n++; if ($5 == "分工" && $4 == t) o[n] = 1 } else if ($2 == "meetend") delete o[$6 + 0] } END { for (i in o) { print i; exit } }' "$TF")
-                [ -z "$sm" ] || { task_add meetend "${TX}（${to}）" "$sm"; ( split_chan "$(task_cards tabs "$TF" | head -n 1)" "$TN" "分工：${TX}（${to}）" ) || :; }
+                [ -z "$sm" ] || { task_add meetend "${TX}（${to}）" "$sm"; meet_unqueue "$sm"; ( split_chan "$(task_cards tabs "$TF" | head -n 1)" "$TN" "分工：${TX}（${to}）" ) || :; }
                 # shortcut: the number is the count before this line; two added at the same moment may print the same one
                 WSAY=""; [ -z "$wt" ] || task_wait $((nk + 1))
                 if [ -n "$json" ]; then printf '{"id": %s, "k": %s}\n' "$TN" $((nk + 1)) >&3
@@ -5293,6 +5293,7 @@ EOF2
                     END { for (i = n; i > 0; i--) if (!(i in c)) { print i; exit } }' "$TF")
                 [ -n "$k" ] || die_c not_found "任務 #${TN} 沒有開著的會議"
                 here_tab; task_add meetend "$TX" "$k"
+                meet_unqueue "$k"
                 LC_ALL=C awk -F'\t' -v k="$k" '$1 ~ /^[0-9]+$/ && NF >= 5 && $2 == "meet" && ++n == k { f = $5 == "分工"; exit } END { exit !f }' "$TF" &&   # a split-work one (task_split): the channel hears who does what
                     ( split_chan "$(task_cards tabs "$TF" | head -n 1)" "$TN" "分工：$TX" ) || :
                 if [ -n "$json" ]; then printf '{"id": %s, "meet": %s}\n' "$TN" "$k" >&3; else say "任務 #${TN} 會議 #${k} 的結論：$TX"; fi
@@ -6577,6 +6578,19 @@ task_unqueue() { # task_unqueue KEY... : drop what is still queued under those k
     for t in $( { task_cards tabs "$TF" | sed 1d | cut -d"$US" -f1
         LC_ALL=C awk -F'\t' '$1 ~ /^[0-9]+$/ && NF >= 5 && ($2 == "act" || $2 == "give") { x = $6; sub(/^[^|]*\|/, "", x); if (x != "") print x }' "$TF" | while IFS= read -r k; do task_agent_tab "$k" || :; done; } | awk 'NF && !s[$0]++'); do
         for k in "$@"; do hc unqueue "$t" --key "$k" >/dev/null 2>&1 </dev/null || :; done
+    done
+}
+meet_unqueue() { # meet_unqueue M : meeting M of $TF closed: its question still queued for a member who has not had it yet, dropped
+    # (t1cy, #140: ten split meetings closed at once still asked six tabs each)
+    command -v hc >/dev/null 2>&1 && hc_has unqueue || return 0
+    local l k a t
+    l=$(LC_ALL=C awk -F'\t' -v m="$1" '$1 ~ /^[0-9]+$/ && NF >= 5 && $2 == "meet" && ++n == m { print $1 "\t" NR "\t" $6; exit }' "$TF")
+    [ -n "$l" ] || return 0
+    k="task:${TN}:$(printf '%s' "$l" | cut -f1):$(printf '%s' "$l" | cut -f2)"   # (task_meet_send's key: the meet line's time and number)
+    task_unqueue "$k"                                                    # (the tab a member took the card in)
+    for a in $(printf '%s' "$l" | cut -f3 | tr ',' ' '); do                # (else its own tab)
+        case $a in */*) t=$a;; *) t=$(task_agent_tab "$a") || continue;; esac
+        hc unqueue "$t" --key "$k" >/dev/null 2>&1 </dev/null || :
     done
 }
 task_ask_met() { # task_ask_met : this tab replied on card $TN ($TF): its actions waiting ask:<this agent | <machine>/<tab> | tab> met
