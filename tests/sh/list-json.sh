@@ -71,12 +71,12 @@ check "status --json: kit, api, user, at" '[ "$(jget "$T/status.json" kit)" = "\
     [ "$(jget "$T/status.json" user)" = "\"$(id -un)\"" ] && grep -qE "^  \"at\": [0-9]{10},$" "$T/status.json"'
 check "status --json: no self (kit not installed from a clone), no approvals, nothing pending" 'grep -qxF "  \"self\": null," "$T/status.json" && grep -qxF "  \"approvals\": null," "$T/status.json" && grep -qxF "  \"pending\": []," "$T/status.json"'
 check "status --json: a git source has its commit, a folder that is not git null" 'grep -qxF "    {\"name\": \"team\", \"source\": \"$TEAM\", \"dir\": \"$TEAM\", \"commit\": \"$(git -C "$TEAM" rev-parse HEAD)\", \"approved\": null}," "$T/status.json" &&
-    grep -qxF "    {\"name\": \"third-party\", \"source\": \"$TP\", \"dir\": \"$TP\", \"commit\": null, \"approved\": null}" "$T/status.json" && [ "$(tail -n 4 "$T/status.json")" = "$(printf "  ],\n  \"answered\": [],\n  \"relaunch\": []\n}")" ]'
+    grep -qxF "    {\"name\": \"third-party\", \"source\": \"$TP\", \"dir\": \"$TP\", \"commit\": null, \"approved\": null}" "$T/status.json" && [ "$(tail -n 5 "$T/status.json")" = "$(printf "  ],\n  \"answered\": [],\n  \"relaunch\": [],\n  \"compact\": []\n}")" ]'
 check "status --json writes nothing (state.tsv and the rest of HOME the same)" 'snap "$HOME" | cmp -s - "$T/st.snap"'
 out=$(AGENTKIT_CONFIG="$T/noconf" kit status --json 2>/dev/null); rc=$?
-check "status --json before kit init: exit 0, sources [], approvals null" '[ $rc -eq 0 ] && echo "$out" | grep -qxF "  \"sources\": []," && echo "$out" | grep -qxF "  \"answered\": []," && echo "$out" | grep -qxF "  \"relaunch\": []" && echo "$out" | grep -qxF "  \"approvals\": null," && [ ! -e "$T/noconf" ]'
+check "status --json before kit init: exit 0, sources [], approvals null" '[ $rc -eq 0 ] && echo "$out" | grep -qxF "  \"sources\": []," && echo "$out" | grep -qxF "  \"answered\": []," && echo "$out" | grep -qxF "  \"relaunch\": []," && echo "$out" | grep -qxF "  \"compact\": []" && echo "$out" | grep -qxF "  \"approvals\": null," && [ ! -e "$T/noconf" ]'
 out=$(kit status 2>/dev/null); rc=$?
-check "status without --json: usage error as JSON" '[ $rc -ne 0 ] && [ "$out" = "{\"error\": {\"code\": \"usage\", \"message\": \"用法：kit status --json [--fields self,approvals,pending,tasks,office,channels,sources,answered,relaunch]\"}}" ]'
+check "status without --json: usage error as JSON" '[ $rc -ne 0 ] && [ "$out" = "{\"error\": {\"code\": \"usage\", \"message\": \"用法：kit status --json [--fields self,approvals,pending,tasks,office,channels,sources,answered,relaunch,compact]\"}}" ]'
 if [ -n "$PWSH" ]; then
     at0() { sed -E 's/^  "at": [0-9]+,$/  "at": 0,/'; }
     check "status --json: kit.ps1 prints the same" '[ "$(kps status --json 2>/dev/null | at0)" = "$(at0 < "$T/status.json")" ]'

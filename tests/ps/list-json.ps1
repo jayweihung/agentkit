@@ -61,7 +61,7 @@ Check 'status --json: kit, api, user, at' { (JGet "$T/status.json" 'kit') -eq ('
     (JGet "$T/status.json" 'user') -eq ('"' + [Environment]::UserName + '"') -and $sj -match "`n  `"at`": [0-9]{10},`n" }
 Check 'status --json: no self (kit not installed from a clone), no approvals' { $sj.Contains("`n  `"self`": null,`n  `"approvals`": null,`n") }
 Check 'status --json: a git source has its commit, a folder that is not git null' {
-    $sj.EndsWith("`n    {`"name`": `"team`", `"source`": `"$teamJ`", `"dir`": `"$teamJ`", `"commit`": `"$teamHead`", `"approved`": null},`n    {`"name`": `"third-party`", `"source`": `"$tpJ`", `"dir`": `"$tpJ`", `"commit`": null, `"approved`": null}`n  ],`n  `"answered`": [],`n  `"relaunch`": []`n}") }
+    $sj.EndsWith("`n    {`"name`": `"team`", `"source`": `"$teamJ`", `"dir`": `"$teamJ`", `"commit`": `"$teamHead`", `"approved`": null},`n    {`"name`": `"third-party`", `"source`": `"$tpJ`", `"dir`": `"$tpJ`", `"commit`": null, `"approved`": null}`n  ],`n  `"answered`": [],`n  `"relaunch`": [],`n  `"compact`": []`n}") }
 Check 'status --json writes nothing' { (Snap $H) -ceq $snap0 }
 if (-not $OnWindows) {
     $bash = (& /bin/sh -c "cd '$Repo' && HOME='$H' unix/kit status --json 2>/dev/null") -join "`n"
@@ -69,7 +69,7 @@ if (-not $OnWindows) {
 }
 $env:AGENTKIT_CONFIG = Join-Path $T 'noconf'
 KitJ status --json
-Check 'status --json before kit init: exit 0, sources [], approvals null, nothing pending' { $rc -eq 0 -and $out.EndsWith("`n  `"approvals`": null,`n  `"pending`": [],`n  `"tasks`": [],`n  `"office`": {`"boss`": `"boss`", `"tab`": null},`n  `"channels`": [],`n  `"sources`": [],`n  `"answered`": [],`n  `"relaunch`": []`n}") -and -not (Test-Path (Join-Path $T 'noconf')) }
+Check 'status --json before kit init: exit 0, sources [], approvals null, nothing pending' { $rc -eq 0 -and $out.EndsWith("`n  `"approvals`": null,`n  `"pending`": [],`n  `"tasks`": [],`n  `"office`": {`"boss`": `"boss`", `"tab`": null},`n  `"channels`": [],`n  `"sources`": [],`n  `"answered`": [],`n  `"relaunch`": [],`n  `"compact`": []`n}") -and -not (Test-Path (Join-Path $T 'noconf')) }
 $AC = Join-Path $T 'apconf'; W "$AC/machine.yaml" ((ReadT "$H/.config/agentkit/machine.yaml") + "approvals: https://gitea.example/acme/approvals.git`nsigners: $T/allowed_signers`n")
 $env:AGENTKIT_CONFIG = $AC
 Kit status --json
@@ -77,7 +77,7 @@ Check 'status --json with approvals but no clone of them here yet: not valid, no
     $out.Contains("`"commit`": `"$teamHead`", `"approved`": null}") -and -not (Test-Path "$H/agentkit/.approvals") }
 Remove-Item env:AGENTKIT_CONFIG
 KitJ status
-Check 'status without --json: usage error as JSON' { $rc -ne 0 -and $out -ceq '{"error": {"code": "usage", "message": "用法：kit status --json [--fields self,approvals,pending,tasks,office,channels,sources,answered,relaunch]"}}' }
+Check 'status without --json: usage error as JSON' { $rc -ne 0 -and $out -ceq '{"error": {"code": "usage", "message": "用法：kit status --json [--fields self,approvals,pending,tasks,office,channels,sources,answered,relaunch,compact]"}}' }
 # self: the clone kit was installed from (.repo next to kit.ps1), named after its origin
 $KL = Join-Path $T 'kitlib'; [void](New-Item -ItemType Directory -Force -Path $KL)
 Copy-Item -LiteralPath $Kit -Destination (Join-Path $KL 'kit.ps1'); Copy-Item -LiteralPath (Join-Path $Repo 'VERSION') -Destination (Join-Path $KL 'VERSION')
