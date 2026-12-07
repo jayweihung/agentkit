@@ -6123,26 +6123,31 @@ function Task-Add([string]$f, [string]$kind, [string]$text, [string]$extra, [str
     $script:TaskAt = if ($at) { $at } else { [string]([DateTimeOffset]::UtcNow.ToUnixTimeSeconds()) }
     try { [IO.File]::AppendAllText($f, "$($script:TaskAt)`t$kind`t$ag`t$tb`t$text`t$extra$(if ($pf) { "`t$pf" })`n", $Utf8) } catch { Die-C no-write "寫不進 $f" }
 }
-$script:ProofHow = '要附查得到的證據：commit（CI 綠的）、#號碼（PR、CI 那一輪）、網址、或檔案路徑（截圖、輸出），例如 --proof "跑了 X，看到 Y：abc1234 CI 綠"'
+$script:ProofHow = '要附查得到的證據：commit（repo@sha 也行）、#號碼（PR、CI 那一輪，owner/repo#PR 也行）、網址、或檔案路徑（截圖、CI 日誌；別台的寫 機器:/路徑），例如 --proof "跑了 X，看到 Y：abc1234 CI 綠"'
+$script:ProofBlock = $false   # false: a proof short of evidence is said (提醒), not refused (t6f, t18: one day of warnings first) (as unix/kit's PROOF_BLOCK)
+function Proof-No([string]$m) { if ($script:ProofBlock) { Die-C usage $m }; [Console]::Error.WriteLine("kit: 提醒（之後會擋下）：$m") }   # (as unix/kit's proof_no)
 function Proof-Shas([string]$pf) { # its words that look like a commit (7 to 40 hex, a digit and a letter in it) (as unix/kit's proof_shas)
     @([regex]::Matches($pf, '[0-9A-Za-z]+') | ForEach-Object { $_.Value } | Where-Object { $_.Length -ge 7 -and $_.Length -le 40 -and $_ -cmatch '^[0-9a-f]+\z' -and $_ -match '[0-9]' -and $_ -cmatch '[a-f]' })
 }
-function Proof-Ev([string]$pf) { # usage unless it points at something someone can check: a commit, #N, a URL, a file (it has to be here; a tab on
-    # another machine's: checked there, before it was sent) (as unix/kit's proof_ev)
+function Proof-Ev([string]$pf) { # empty: usage; else Proof-No unless it points at something someone can check: a commit, #N, a URL or
+    # <machine>:/path (its form only), a file here (/a/b, ~/a, and on Windows C:/a: it has to be there); a tab on another machine's: checked
+    # there, before it was sent (as unix/kit's proof_ev)
     if (-not ($pf -replace "[ `t`r`n]", '')) { Die-C usage ('標做完要附驗證：--proof "跑了什麼、看到什麼"；' + $script:ProofHow) }
-    $ok = @(Proof-Shas $pf).Count -gt 0 -or $pf -match '#[0-9]+|https?://'
+    if (Far-Tab ([string]$env:KIT_TAB)) { return }
+    $ok = @(Proof-Shas $pf).Count -gt 0 -or $pf -match '#[0-9]+|[A-Za-z0-9._-]:/'
     $t = ' ' + ($pf -replace '[（），。、；：「」]', ' ')            # (fullwidth punctuation around a file: a space)
-    foreach ($m in [regex]::Matches($t, '[\s(](~/|/[^/\s]+/)[^\s]*')) {
-        $ok = $true; if (Far-Tab ([string]$env:KIT_TAB)) { continue }
+    $rx = if ($script:OnWindows) { '[\s(](~/|/[^/\s]+/|[A-Za-z]:/)[^\s]*' } else { '[\s(](~/|/[^/\s]+/)[^\s]*' }
+    foreach ($m in [regex]::Matches($t, $rx)) {
+        $ok = $true
         $f = $m.Value.Substring(1); if ($f.StartsWith('~/')) { $f = Join-Path $HOME $f.Substring(2) }
         for ($q = 0; $q -lt 2 -and -not (Test-Path -LiteralPath $f); $q++) { $f = $f -replace '[).,;:]\z', '' }
-        if (-not (Test-Path -LiteralPath $f)) { Die-C usage "--proof 裡的檔案找不到：$f（證據要是真的在的檔案）" }
+        if (-not (Test-Path -LiteralPath $f)) { Proof-No "--proof 裡的檔案找不到：$f（證據要是真的在的檔案；別台的寫 機器:/路徑）"; return }
     }
-    if (-not $ok) { Die-C usage ('只寫一句話不算驗證：' + $script:ProofHow) }
+    if (-not $ok) { Proof-No ('只寫一句話不算驗證：' + $script:ProofHow) }
 }
 function Task-Proof([string]$pf, [string]$use) { # the --proof of a done (one line, 1 to PendMax bytes), else usage (nothing written yet); a commit in it
-    # CI here knows: one green is enough, else red or still running: not done yet (as unix/kit's task_proof)
-    Proof-Ev $pf
+    # CI here knows: one green is enough, else red or still running: Proof-No (its evidence: Proof-Ev, where the command was typed) (as unix/kit's task_proof)
+    if (-not ($pf -replace "[ `t`r`n]", '')) { Die-C usage ('標做完要附驗證：--proof "跑了什麼、看到什麼"；' + $script:ProofHow) }
     $e = Join-Path $TaskDir 'events.tsv'; $g = $false; $b = @()
     if (Test-Path -LiteralPath $e -PathType Leaf) {
         $ci = @([IO.File]::ReadAllLines($e, $Utf8) | ForEach-Object { , ($_ -split "`t") } | Where-Object { $_.Count -ge 4 -and $_[1] -ceq 'ci' })
@@ -6152,7 +6157,7 @@ function Task-Proof([string]$pf, [string]$use) { # the --proof of a done (one li
             if ($t -ceq 'ok') { $g = $true } elseif ($t -ceq 'fail') { $b += "$s CI 是紅的" } elseif ($q) { $b += "$s CI 還在跑（等它：--wait ci:$s）" }
         }
     }
-    if (-not $g -and $b.Count) { Die-C usage ('還不能標做完：' + ($b -join '、') + '；綠了再標') }
+    if (-not $g -and $b.Count) { Proof-No ('還不能標做完：' + ($b -join '、') + '；綠了再標') }
     Task-Text $pf $use
 }
 function Task-Asks { # @(id, time, N) of every ask line in the task files (as unix/kit's task_asks)

@@ -694,22 +694,23 @@ if [ -n "$PWSH" ]; then
         [ -n "$a" ] && [ "$a" = "$b" ] && [ "$a2" = "$b2" ] && [ "$c" = "$d" ] && printf "%s" "$c" | grep -q "\"kind\": \"goal\"" && [ "$pa" = "$pb" ] && printf "%s" "$pa" | grep -q goal_overdue &&
         [ "$a3" = "$b3" ] && printf "%s" "$a3" | mj /dev/stdin "assert d[\"proof\"]==\"PS 看過 #1\" and d[\"acts\"][0][\"proof\"]==\"PS 驗過 #1\", d"'
 fi
-# ---------- --proof needs evidence: a commit (its CI here: red, still running: not done; one green: enough), #N, a URL, a file that is there (kit 0.32.9) ----------
-v=$(tk new "證據" --json 2>/dev/null | mj /dev/stdin "print(d[\"id\"])"); for i in 1 2 3 4 5 6 7 8; do tk act "$v" "a$i" >/dev/null 2>&1; done
-printf '1\tci\tabc1234def0\tfail\tx\t\t\n2\tci\t5e51a0fc0f\tok\tx\t\t\n3\tci\t77aa001beef\trunning\tx\t\t\n' >> "$TD/events.tsv"; : > "$TK/shot.png"; l0=$(wc -l < "$TD/$v.tsv")
-v1=$(tk act "$v" 1 done --proof 測過 2>&1); q1=$?; v2=$(tk act "$v" 1 done --proof "跑了 abc1234" 2>&1); q2=$?; v3=$(tk act "$v" 1 done --proof "看 77aa001" 2>&1); q3=$?
-v4=$(tk act "$v" 1 done --proof "截圖 $TK/nope.png" 2>&1); q4=$?; v5=$(tk act "$v" 1 done --proof "打 /exit 接回" 2>&1); q5=$?; l1=$(wc -l < "$TD/$v.tsv")
-tk act "$v" 1 done --proof "abc1234 紅是偶發，重跑 5e51a0f 綠" >/dev/null 2>&1; g1=$?; tk act "$v" 2 done --proof "截圖（$TK/shot.png）" >/dev/null 2>&1; g2=$?
-tk act "$v" 3 done --proof "PR #12 合併" >/dev/null 2>&1; g3=$?; tk act "$v" 4 done --proof "看 https://x.example/y" >/dev/null 2>&1; g4=$?
-tk act "$v" 5 --agent far9/t9 >/dev/null 2>&1; KIT_TAB=far9/t9 tk act "$v" 5 done --proof "截圖 /far/x/a.png" >/dev/null 2>&1; g5=$?
-check "task act K done --proof: one sentence, a red or running commit, a file not there: usage (says what counts; nothing written); a green commit, a file there, #N, a URL: done; another machine's file: checked there" '[ $q1 -ne 0 ] && case $v1 in *"只寫一句話不算驗證"*"commit"*) true;; *) false;; esac &&
-    [ $q2 -ne 0 ] && case $v2 in *"abc1234 CI 是紅的"*) true;; *) false;; esac && [ $q3 -ne 0 ] && case $v3 in *"77aa001 CI 還在跑（等它：--wait ci:77aa001）"*) true;; *) false;; esac &&
-    [ $q4 -ne 0 ] && case $v4 in *"檔案找不到：$TK/nope.png"*) true;; *) false;; esac && [ $q5 -ne 0 ] && [ "$l0" = "$l1" ] && [ $g1 = 0 ] && [ $g2 = 0 ] && [ $g3 = 0 ] && [ $g4 = 0 ] && [ $g5 = 0 ]'
+# ---------- --proof evidence: a commit (its CI here: red, still running; one green: enough), #N, a URL or machine:/path (form only), a file here (it has to be
+# there); short of it: 提醒 on stderr, the done goes on (one day of warnings first: t6f, t18) (kit 0.32.9) ----------
+v=$(tk new "證據" --json 2>/dev/null | mj /dev/stdin "print(d[\"id\"])"); for i in $(seq 1 20); do tk act "$v" "a$i" >/dev/null 2>&1; done
+printf '1\tci\tabc1234def0\tfail\tx\t\t\n2\tci\t5e51a0fc0f\tok\tx\t\t\n3\tci\t77aa001beef\trunning\tx\t\t\n' >> "$TD/events.tsv"; : > "$TK/shot.png"
+pv() { tk act "$v" "$1" done --proof "$2" 2>&1 >/dev/null; }
+v1=$(pv 1 測過); q1=$?; v2=$(pv 2 "跑了 abc1234"); v3=$(pv 3 "看 77aa001"); v4=$(pv 4 "截圖 $TK/nope.png"); v5=$(pv 5 "打 /exit 接回")
+g1=$(pv 6 "abc1234 紅是偶發，重跑 qt-app@5e51a0f 綠"); g2=$(pv 7 "截圖（$TK/shot.png）"); g3=$(pv 8 "owner/repo#12 合併"); g4=$(pv 9 "看 https://x.example/y")
+g5=$(pv 10 "日誌 home:/var/log/ci/1.log"); g6=$(pv 11 "截圖 C:/Users/x/a.png"); tk act "$v" 12 --agent far9/t9 >/dev/null 2>&1; g7=$(KIT_TAB=far9/t9 pv 12 "截圖 /far/x/a.png")
+e0=$(tk act "$v" 13 done --proof " " 2>&1); q0=$?; n1=$(LC_ALL=C awk -F'\t' '$2 == "actdone"' "$TD/$v.tsv" | wc -l | tr -d ' ')
+check "task act K done --proof: one sentence, a red or running commit, a file not there: 提醒 (says what counts), done anyway; a green commit, repo@sha, a file there, owner/repo#N, a URL, machine:/path, C:/path, another machine's file: nothing said; empty: usage" '[ $q1 = 0 ] &&
+    case $v1 in "kit: 提醒（之後會擋下）：只寫一句話不算驗證："*"commit"*) true;; *) false;; esac && case $v2 in *"abc1234 CI 是紅的"*) true;; *) false;; esac &&
+    case $v3 in *"77aa001 CI 還在跑（等它：--wait ci:77aa001）"*) true;; *) false;; esac && case $v4 in *"檔案找不到：$TK/nope.png"*) true;; *) false;; esac && case $v5 in *"只寫一句話不算驗證"*) true;; *) false;; esac &&
+    [ -z "$g1$g2$g3$g4$g5$g6$g7" ] && [ $q0 -ne 0 ] && [ "$n1" = 12 ]'
 if [ -n "$PWSH" ]; then
-    l3=$(wc -l < "$TD/$v.tsv"); w1=$(tp act "$v" 6 done --proof 測過 2>&1); x1=$?; w2=$(tp act "$v" 6 done --proof "跑了 abc1234" 2>&1); x2=$?; w3=$(tp act "$v" 6 done --proof "看 77aa001" 2>&1); x3=$?
-    w4=$(tp act "$v" 6 done --proof "截圖 $TK/nope.png" 2>&1); x4=$?; l2=$(wc -l < "$TD/$v.tsv")
-    tp act "$v" 6 done --proof "abc1234 紅是偶發，重跑 5e51a0f 綠" >/dev/null 2>&1; y1=$?; tp act "$v" 7 done --proof "截圖（$TK/shot.png）" >/dev/null 2>&1; y2=$?; tp act "$v" 8 done --proof "PR #12" >/dev/null 2>&1; y3=$?
-    check "kit.ps1 --proof evidence: the same" '[ $x1 -ne 0 ] && [ "${w1#*kit: }" = "${v1#*kit: }" ] && [ $x2 -ne 0 ] && [ "${w2#*kit: }" = "${v2#*kit: }" ] && [ $x3 -ne 0 ] && [ "${w3#*kit: }" = "${v3#*kit: }" ] &&
-        [ $x4 -ne 0 ] && [ "${w4#*kit: }" = "${v4#*kit: }" ] && [ "$l3" = "$l2" ] && [ $y1 = 0 ] && [ $y2 = 0 ] && [ $y3 = 0 ]'
+    pw() { tp act "$v" "$1" done --proof "$2" 2>&1 >/dev/null; }
+    w1=$(pw 14 測過); w2=$(pw 15 "跑了 abc1234"); w3=$(pw 16 "看 77aa001"); w4=$(pw 17 "截圖 $TK/nope.png"); y1=$(pw 18 "abc1234 紅是偶發，重跑 5e51a0f 綠"); y2=$(pw 19 "截圖（$TK/shot.png）"); y3=$(pw 20 "日誌 home:/x/y.log")
+    n2=$(LC_ALL=C awk -F'\t' '$2 == "actdone"' "$TD/$v.tsv" | wc -l | tr -d ' ')
+    check "kit.ps1 --proof evidence: the same" '[ "$w1" = "$v1" ] && [ "$w2" = "$v2" ] && [ "$w3" = "$v3" ] && [ "$w4" = "$v4" ] && [ -z "$y1$y2$y3" ] && [ "$n2" = 19 ]'
 fi
 finish

@@ -4415,37 +4415,44 @@ task_add() { # task_add KIND TEXT EXTRA [AGENT TAB [PROOF]] : one line at the en
     TT=${TT_AT:-$(date +%s)}   # TT_AT: a time the caller already used (an eta counted from it)
     printf '%s\t%s\t%s\t%s\t%s\t%s%s\n' "$TT" "$1" "${4-$H_AGENT}" "${5-$H_TAB}" "$2" "$3" "${6:+$TAB$6}" >> "$TF" || die_c no-write "寫不進 $TF"
 }
-PROOF_HOW='要附查得到的證據：commit（CI 綠的）、#號碼（PR、CI 那一輪）、網址、或檔案路徑（截圖、輸出），例如 --proof "跑了 X，看到 Y：abc1234 CI 綠"'
+PROOF_HOW='要附查得到的證據：commit（repo@sha 也行）、#號碼（PR、CI 那一輪，owner/repo#PR 也行）、網址、或檔案路徑（截圖、CI 日誌；別台的寫 機器:/路徑），例如 --proof "跑了 X，看到 Y：abc1234 CI 綠"'
+PROOF_BLOCK=   # empty: a proof short of evidence is said (提醒), not refused (t6f, t18: one day of warnings first); 1: usage
+proof_no() { # proof_no MESSAGE : PROOF_BLOCK: usage; else said on stderr, the done goes on
+    [ -z "$PROOF_BLOCK" ] || die_c usage "$1"
+    printf 'kit: 提醒（之後會擋下）：%s\n' "$1" >&2
+}
 proof_shas() { # proof_shas PROOF : its words that look like a commit (7 to 40 hex, a digit and a letter in it), one a line
     printf '%s\n' "$1" | LC_ALL=C grep -oE '[0-9A-Za-z]+' | LC_ALL=C awk 'length($0) >= 7 && length($0) <= 40 && !/[^0-9a-f]/ && /[0-9]/ && /[a-f]/'
 }
-proof_ev() { # proof_ev PROOF : usage unless it points at something someone can check: a commit, #N, a URL, a file (a file named: it has to
-    # be here; a tab on another machine's (KIT_TAB <machine>/<tab>): checked there, before it was sent)
-    local p q ok=""   # (fullwidth punctuation around a file: a space)
+proof_ev() { # proof_ev PROOF : empty: usage; else proof_no unless it points at something someone can check: a commit, #N, a URL or
+    # <machine>:/path, C:/path (its form only), a file here (/a/b, ~/a: it has to be there). A tab on another machine's (KIT_TAB
+    # <machine>/<tab>): checked there, before it was sent
+    local p q ok=""
     [ -n "$(printf '%s' "$1" | tr -d ' \t\r\n')" ] || die_c usage "標做完要附驗證：--proof \"跑了什麼、看到什麼\"；$PROOF_HOW"
+    ! far_tab "${KIT_TAB:-}" || return 0
     [ -z "$(proof_shas "$1")" ] || ok=1
-    printf '%s' "$1" | grep -qE '#[0-9]+|https?://' && ok=1
-    while IFS= read -r p; do
-        [ -n "$p" ] || continue; ok=1; far_tab "${KIT_TAB:-}" && continue
+    printf '%s' "$1" | grep -qE '#[0-9]+|[A-Za-z0-9._-]:/' && ok=1
+    while IFS= read -r p; do                                       # (fullwidth punctuation around a file: a space)
+        [ -n "$p" ] || continue; ok=1
         p=${p#?}                                                   # (the space or ( before it)
         case $p in "~/"*) p=$HOME/${p#"~/"};; esac
         for q in 1 2; do [ -e "$p" ] && break; p=${p%[).,;:]}; done
-        [ -e "$p" ] || die_c usage "--proof 裡的檔案找不到：${p}（證據要是真的在的檔案）"
+        [ -e "$p" ] || { proof_no "--proof 裡的檔案找不到：${p}（證據要是真的在的檔案；別台的寫 機器:/路徑）"; return 0; }
     done <<EOF2
 $(printf ' %s\n' "$1" | sed 's/（/ /g; s/）/ /g; s/，/ /g; s/。/ /g; s/、/ /g; s/；/ /g; s/：/ /g; s/「/ /g; s/」/ /g' | grep -oE '[[:space:](](~/|/[^/[:space:]]+/)[^[:space:]]*')
 EOF2
-    [ -n "$ok" ] || die_c usage "只寫一句話不算驗證：$PROOF_HOW"
+    [ -n "$ok" ] || proof_no "只寫一句話不算驗證：$PROOF_HOW"
 }
 task_proof() { # task_proof PROOF : TPF, the --proof of a done (one line, 1 to PEND_MAX bytes), else usage (nothing written yet); a commit
-    # in it CI here knows: one green is enough, else red or still running: not done yet
+    # in it CI here knows: one green is enough, else red or still running: proof_no (its evidence: proof_ev, where the command was typed)
     local t=${TX-} s r g="" b="" e="$TASK_DIR/events.tsv"
-    proof_ev "$1"
+    [ -n "$(printf '%s' "$1" | tr -d ' \t\r\n')" ] || die_c usage "標做完要附驗證：--proof \"跑了什麼、看到什麼\"；$PROOF_HOW"
     [ -f "$e" ] && for s in $(proof_shas "$1"); do
         r=$(LC_ALL=C awk -F'\t' -v s="$s" '$2 == "ci" && index($3, s) == 1 { if ($4 == "ok" || $4 == "fail") t = $4; else if ($4 == "queued" || $4 == "running") q = 1 }
             END { print (t != "" ? t : q ? "run" : "") }' "$e")
         case $r in ok) g=1;; fail) b="$b${b:+、}${s} CI 是紅的";; run) b="$b${b:+、}${s} CI 還在跑（等它：--wait ci:${s}）";; esac
     done
-    [ -n "$g" ] || [ -z "$b" ] || die_c usage "還不能標做完：${b}；綠了再標"
+    [ -n "$g" ] || [ -z "$b" ] || proof_no "還不能標做完：${b}；綠了再標"
     task_text "$1"; TPF=$TX; TX=$t
 }
 task_agent_tab() { # task_agent_tab AGENT : the first tab (by name) bound to that agent (kit tab bind, kit open --agent); none: AGENT
