@@ -7332,6 +7332,13 @@ function Cmd-Task($rest) { # kit task new|list|show|say|set|take|done|act|meet|s
                 if (@($lines | Where-Object { $_[1] -ceq 'actdone' -and $_[5] -cmatch '^[0-9]+\z' -and [long]$_[5] -eq $k }).Count -gt 0) { Die-C exists "任務 #$($tn[0]) 的行動 #$k 已經做完了" }
                 $tx = [string]$acts[$k - 1][4]
                 $ht = Here-Tab; Task-Add $tn[1] 'actdone' $tx "$k" $ht[1] $ht[0]; Task-Unqueue $tn[0] $tn[1] (@("task:$($tn[0]):act:$k") + @(Task-EvKeys $tn[0] $tn[1] @("$k")))   # (its wake, what it waited for, still queued: not needed now)
+                $wt = [string]$acts[$k - 1][3]                                   # another tab wrote it and was on this card minutes ago: told at once (as unix/kit)
+                if ($wt -and $wt -cne $ht[0]) { $la = 0; foreach ($l in $lines) { if ([string]$l[3] -ceq $wt -and [string]$l[0] -cmatch '^[0-9]+\z') { $la = [long]$l[0] } }
+                    $ago = [DateTimeOffset]::UtcNow.ToUnixTimeSeconds() - $la
+                    if ($la -gt 0 -and $ago -lt 300) {
+                        if (-not $json) { Warn "行動 #$k 是 $wt 寫的，它 $([long][Math]::Floor($ago / 60)) 分鐘內才動過這張卡：已經告訴它，不對就再開一項" }
+                        $who = if ($ht[1]) { $ht[1] } elseif ($ht[0]) { $ht[0] } else { '有人' }
+                        if (Has-Command 'hc') { [void](Tell-Send $wt "[#$($tn[0])] $who 把你寫的行動 #$k 標成做完了：$tx（不對就說一聲、再開一項）" "task:$($tn[0]):closed:$k") } } }
                 $out = @(Task-Cards 'wake' @($tn[0]) $false 0 '' "$k"); $ch = if ($out.Count -gt 0) { [string]$out[0] } else { '' }
                 if (-not $json) { Say "任務 #$($tn[0]) 的行動 #$k 做完了：$tx" }
                 $woke = New-List
