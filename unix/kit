@@ -144,7 +144,10 @@ json_str() { # quote a string for JSON
 # not hashed, not checked, not sent, not copied (only kit's own new copies lose them; your folders are never touched)
 CACHE_RE='(^|/)__pycache__(/|$)|\.py[co]$'
 not_cache() { grep -vE "$CACHE_RE"; return 0; }   # file names on stdin, without Python's caches
-drop_caches() { find "$1" \( -name __pycache__ -o -name '*.py[co]' \) -prune -exec rm -rf {} +; }   # drop_caches DIR : DIR is kit's new copy
+drop_caches() { # drop_caches DIR : DIR is kit's new copy: no Python caches, and only you can write it (a umask 002 machine
+    # made it group-writable: hooks that run only files that are yours, nvim-jay's, then never ran; a hook root runs must not be anyone's to change)
+    find "$1" \( -name __pycache__ -o -name '*.py[co]' \) -prune -exec rm -rf {} +; chmod -R go-w "$1" 2>/dev/null || :
+}
 dir_hash() { # content hash of a directory (portable: cksum)
     ( cd "$1" && find . -type f ! -name '.DS_Store' | not_cache | LC_ALL=C sort | while IFS= read -r f; do printf '%s ' "$f"; cksum < "$f"; done ) | cksum | awk '{print $1}'
 }
@@ -3741,12 +3744,25 @@ here_tab() { # here_tab [PID] : H_TAB H_AGENT: the tab this runs in (kit open's 
     # another machine (kit task forwarded here, task_far), its agent KIT_AGENT
     local e t
     H_TAB=${KIT_TAB:-${HC_TERMINAL_ID:-}}; H_AGENT=
+    [ -n "$H_TAB" ] || [ -n "${1:-}" ] || { tab_of_parents; H_TAB=${TOP:-}; }   # sudo claude, su: the env lost it, the tab's own shell above still has it (#152)
     if [ -n "${1:-}" ]; then e=$(proc_env "$1"); H_TAB=$(printf '%s\n' "$e" | sed -n 's/^KIT_TAB=//p' | head -1)
         [ -n "$H_TAB" ] || H_TAB=$(printf '%s\n' "$e" | sed -n 's/^HC_TERMINAL_ID=//p' | head -1)
     elif far_tab "$H_TAB"; then H_AGENT=${KIT_AGENT:-}; valid_name "$H_AGENT" || H_AGENT=; return 0; fi
     case $H_TAB in ""|[.-]*|*[!A-Za-z0-9._-]*) H_TAB=; return 0;; esac
     t=$(tab_dir "$H_TAB"); H_AGENT=$(tab_get "$t" agent)
     return 0
+}
+tab_of_parents() { # TOP: the KIT_TAB or HC_TERMINAL_ID of the nearest parent that has one (readable: ours, or all as root); looked up once per kit
+    [ "${KIT_TAB_PARENTS:-1}" != 0 ] && [ -z "${KIT_TASKS_HERE:-}" ] || { TOP=; return 0; }
+    if [ -z "${TOP_DONE:-}" ]; then TOP_DONE=1; TOP=; local p=$PPID i=0 e
+        while [ $i -lt 12 ] && [ "${p:-0}" -gt 1 ] 2>/dev/null; do
+            case $(ps -o tty= -p "$p" 2>/dev/null | tr -d ' ') in ""|"?"|"??") ;; *)   # (a tab's own: on a terminal; not a daemon hc started)
+                e=$(proc_env "$p" 2>/dev/null); TOP=$(printf '%s\n' "$e" | sed -n 's/^KIT_TAB=//p' | head -1)
+                [ -n "$TOP" ] || TOP=$(printf '%s\n' "$e" | sed -n 's/^HC_TERMINAL_ID=//p' | head -1)
+                [ -z "$TOP" ] || break;; esac
+            p=$(ps -o ppid= -p "$p" 2>/dev/null | tr -d ' '); i=$((i + 1))
+        done
+    fi
 }
 note_day() { date -d "@$1" +%F 2>/dev/null || date -r "$1" +%F 2>/dev/null; }   # note_day EPOCH : YYYY-MM-DD here
 note_page() { # note_page FORCE TEXT DIR : this tab's agent-page status.json made from kit (the note TEXT, its pending items, the card
@@ -4565,11 +4581,13 @@ task_proof() { # task_proof PROOF : TPF, the --proof of a done (one line, 1 to P
 }
 task_agent_tab() { # task_agent_tab AGENT : the first tab (by name) bound to that agent (kit tab bind, kit open --agent); none: AGENT
     # itself when it is a tab (--agent t3: a tab's id here, or <machine>/<tab>)
-    local d a=$1
+    local d a o=$1
     [ -n "$1" ] || return 1
+    a=$(addr_here "$1")
     set --; for d in $(ls "$KIT_CONF/tabs" 2>/dev/null | LC_ALL=C sort); do [ ! -f "$KIT_CONF/tabs/$d/tab.tsv" ] || set -- "$@" "$d/tab.tsv"; done
     d=""; [ $# -eq 0 ] || d=$(cd "$KIT_CONF/tabs" && awk -F'\t' -v a="$a" '$1 == "agent" && !(FILENAME in s) { s[FILENAME]; if ($2 == a) { f = FILENAME; sub(/\/tab\.tsv$/, "", f); print f; exit } }' "$@" 2>/dev/null)   # (one awk for all the tabs)
     [ -z "$d" ] || { printf '%s\n' "$d"; return 0; }
+    [ "$a" = "$o" ] || { printf '%s\n' "$a"; return 0; }                  # (<this machine>/<tab>: that tab here)
     set -- "$a"
     if far_tab "$1" || { case $1 in [.-]*|*[!A-Za-z0-9._-]*) false;; esac && [ -f "$(tab_dir "$1")/tab.tsv" ]; }; then printf '%s\n' "$1"; return 0; fi
     return 1
@@ -4579,6 +4597,9 @@ far_tab() { # far_tab NAME : 0 when NAME is <machine>/<tab>, a tab on another ma
     case ${1%%/*} in *[!A-Za-z0-9._-]*) return 1;; esac
     case ${1#*/} in *[!A-Za-z0-9._-]*) return 1;; esac
     [ ${#1} -le 128 ]
+}
+addr_here() { # addr_here A[,B...] : each <this machine>/<tab> as <tab>, its name here (#152: hc here does not know its own name: "unreachable")
+    local m; m=$(this_machine); printf '%s\n' "$1" | awk -v m="$m/" 'BEGIN { FS = OFS = "," } { for (i = 1; i <= NF; i++) if (index($i, m) == 1 && length($i) > length(m)) $i = substr($i, length(m) + 1); print }'
 }
 task_who() { valid_name "$1" || far_tab "$1"; }   # task_who NAME : an agent's name, or a tab on another machine (--to, --agent)
 task_reach() { # task_reach NAME : 1 when NAME is a bare tab id (t2, t1d) hc here does not know (no hc: 0); KR_HINT "，是不是 <machine>/NAME？"
@@ -4753,7 +4774,7 @@ wait_key() { # wait_key KIND KEY : WKEY, the key as kept (a sha in lowercase; ti
         ci|review) case $2 in ""|*[!0-9a-fA-F]*) die_c usage "$bad";; esac; [ ${#2} -ge 7 ] && [ ${#2} -le 40 ] || die_c usage "$bad"
             WKEY=$(printf '%s' "$2" | tr 'A-F' 'a-f');;
         pr|deploy) case $2 in ""|0*|*[!0-9]*) die_c usage "$bad";; esac; [ ${#2} -le 9 ] || die_c usage "$bad";;   # (deploy: that PR live, kit event pr N deployed)
-        ask) far_tab "$2" || case $2 in ""|.*|*[!A-Za-z0-9._-]*) die_c usage "$bad";; esac; [ ${#2} -le 64 ] || die_c usage "$bad";;   # (<machine>/<tab>: a tab there)
+        ask) WKEY=$(addr_here "$2"); far_tab "$2" || case $2 in ""|.*|*[!A-Za-z0-9._-]*) die_c usage "$bad";; esac; [ ${#2} -le 64 ] || die_c usage "$bad";;   # (<machine>/<tab>: a tab there)
         on) case $2 in ""|*[!a-z0-9-]*) die_c usage "$bad";; esac; [ ${#2} -le 40 ] || die_c usage "$bad";;   # anything else, by its name (the whole name)
         time) if [[ $2 =~ $re1 ]]; then WKEY=$((10#$2))
             elif [[ $2 =~ $re2 ]]; then                                  # shortcut: the day DST changes it is an hour off
@@ -5128,9 +5149,9 @@ cmd_task() { # kit task new|list|show|say|set|take|done|act|meet|stopcheck ... (
                 case $a:$1 in --machine:[.-]*|--machine:*[!A-Za-z0-9._-]*|--machine:) die_c usage "--machine 只能是機器名稱：$1";; --tree:*[!0-9a-f]*|--tree:) die_c usage "tree 只能是十六進位：$1";; esac
                 [ $a = --machine ] && mc=$1 || tre=$1; shift; continue;;   # (--tree: the tree when git here does not know the sha, as a far set sends it)
             done:--proof|act:--proof|goal:--owner|goal:--due|goal:--when) [ $# -ge 1 ] || die_c usage "$use"
-                case $a in --proof) pf=$1;; --owner) og=$1;; --due) od=$1;; *) ow=$1;; esac; shift; continue;;
+                case $a in --proof) pf=$1;; --owner) og=$(addr_here "$1");; --due) od=$1;; *) ow=$1;; esac; shift; continue;;
             list:--find|new:--channel|new:--from-msg|new:--to|say:--to|say:--kind|act:--agent|act:--after|act:--wait|act:--eta|meet:--with) [ $# -ge 1 ] || die_c usage "$use"
-                case $a in --find) find=$1;; --from-msg) fm=$1;; --with) wi=$1;; --wait) wt=$1;; --eta) eta=$1;; --channel) ch=$1;; --to|--agent) to=$1;; --after) case $1 in ""|*[!0-9]*) die_c usage "行動編號只能是數字：$1";; esac; aft="$aft $1";; *) kind=$1;; esac; shift; continue;;
+                case $a in --find) find=$1;; --from-msg) fm=$1;; --with) wi=$(addr_here "$1");; --wait) wt=$1;; --eta) eta=$1;; --channel) ch=$1;; --to|--agent) to=$(addr_here "$1");; --after) case $1 in ""|*[!0-9]*) die_c usage "行動編號只能是數字：$1";; esac; aft="$aft $1";; *) kind=$1;; esac; shift; continue;;
             *:--) dd=1; continue;;                                       # after --: words (they may start with -)
             *:-*) die_c usage "$use";;
         esac
@@ -5613,7 +5634,7 @@ office_cut() { # office_cut TEXT : its first 80 bytes, not cutting a character i
 OFFICE_REPORT_MAX=16000   # bytes: kit office report
 cmd_office() { # kit office say "一句話" [--channel C] [--tab TAB] [--json] | kit office report ["text" | --file F] [--json] | kit office patrol [--nudge] [--idle MIN] [--json] | kit office metrics [--days N] [--json] [--raw] (README: kit office)
     local use="用法：kit office say \"一句話\" [--channel 頻道] [--tab 格子] [--json] | kit office report [\"早報\" | --file 檔案] [--json] | kit office patrol [--nudge] [--idle 分鐘] [--json] | kit office metrics [--days 天數] [--json]"
-    local sub=${1:-} json="" ch="" tb="" fl="" nudge="" idle=120 days=7 raw="" w="" a t ok=false out ti id why s x z r ag my js="" xe uw wk wkey wo j k nd co f fw=() rp rj="" ow dn
+    local sub=${1:-} json="" ch="" tb="" fl="" nudge="" idle=120 days=7 raw="" w="" a t ok=false out ti id why s x z r ag my js="" xe uw wk wkey wo j k nd co f fw=() rp rj="" ow dn dc
     [ $# -eq 0 ] || shift
     for a in "$@"; do [ "$a" = -- ] && break; [ "$a" = --json ] && { json=1; json_mode; break; }; done
     for a in "$@"; do [ "$a" = -- ] && break; [ "$sub:$a" = metrics:--raw ] && raw=1; done   # --raw: this machine's part (asked by the cards' machine), not forwarded
@@ -5737,7 +5758,9 @@ EOF2
                     NF && S[$9] != "" && S[$9] != "live" { $2 = S[$9] == "gone" ? "unreachable" : "no_agent"; print }')
                 [ -z "$as" ] || out="${out:+$out$LF}$as"
             fi
-            co=$(for f in "$CHAN_DIR"/*.tsv; do x=${f##*/}; x=${x%.tsv}; [ -f "$f" ] && valid_name "$x" && chan_cards patrol "$x" -v idle=$((idle * 60)); done)   # channel questions no one answered
+            dc=$(set -- "$TASK_DIR"/[0-9]*.tsv; [ -f "$1" ] && LC_ALL=C awk -F'\t' 'FNR == 1 { if (d) printf " %s", f; f = FILENAME; sub(/.*\//, "", f); sub(/\.tsv$/, "", f); d = 0 }
+                $2 == "done" || $2 == "set" && $6 == "state" { d = $2 == "done" || $5 == "done" } END { if (d) printf " %s", f; print " " }' "$@")   # (the cards done: their [#ch #N] posts are no one's to answer)
+            co=$(for f in "$CHAN_DIR"/*.tsv; do x=${f##*/}; x=${x%.tsv}; [ -f "$f" ] && valid_name "$x" && chan_cards patrol "$x" -v idle=$((idle * 60)) -v dc="${dc:- }"; done)   # channel questions no one answered
             if [ -n "$json" ]; then
                 while IFS=$US read -r id why s x z r nd ag my wk wkey wo; do
                     [ -n "$id" ] || continue
@@ -5841,6 +5864,7 @@ CHAN_AWK='
 function q(s) { gsub(/\\/, "\\\\", s); gsub(/"/, "\\\"", s); gsub(/[\001-\037]/, "", s); return "\"" s "\"" }
 function by(i) { return A[i] != "" ? A[i] : B[i] }
 function qn(s) { return s == "" ? "null" : q(s) }
+function cn(s) { return match(s, /^\[#[^] ]+ #[0-9]+\]/) && match(s, / #[0-9]+\]/) ? substr(s, RSTART + 2, RLENGTH - 3) : "-" }   # "[#ch #N] ...": N
 function dl(i) { return !(i in dst) ? "null" : "{\"to\": " qn(dto[i]) ", \"tab\": " qn(dtb[i]) ", \"state\": " q((i in an) ? "answered" : dst[i]) "}" }   # where a say went
 function fs(i, j,   n, F, k, o, b) { if (K[i] != "say" || E[i] == "") return ""; n = split(E[i], F, "\037")   # a say line: its files (its extra: their paths, US between), JSON items, else the names
     for (k = 1; k <= n; k++) { b = F[k]; sub(/.*[\/\\]/, "", b); o = o (k > 1 ? (j ? ", " : "、") : "") (j ? "{\"name\": " q(b) ", \"path\": " q(F[k]) "}" : b) }; return o }
@@ -5855,7 +5879,7 @@ END { if (mode == "msg") { if (m < 1 || m > n) exit 1; print K[m] "\037" A[m] "\
     if (mode == "left") { for (i = 1; i <= n; i++) if (K[i] == "say" && by(i) == "" && !(i in an) && (i in dst) && (dto[i] != "" && dto[i] == hagent || dtb[i] != "" && dtb[i] == htab))   # yours, sent to this tab or its agent, not answered: "channel US chan US id US text"
             print ch "\037chan\037" i "\037" X[i]; exit }
     if (mode == "patrol") { for (i = 1; i <= n; i++) { w = by(i) == "" ? 600 : idle   # you asked (no agent, no tab): ten minutes, as on a card; an agent: idle
-            if (K[i] == "say" && !(i in an) && now - T[i] >= w)   # "channel US id US since US text US nudged within the window US nudges US ago US who asked"
+            if (K[i] == "say" && !(i in an) && now - T[i] >= w && !index(dc, " " cn(X[i]) " "))   # (a post of a card done: no one to answer) "channel US id US since US text US nudged within the window US nudges US ago US who asked"
                 print ch "\037" i "\037" T[i] "\037" X[i] "\037" ((i in nl) && now - nl[i] < w ? 1 : 0) "\037" (nn[i] + 0) "\037" ago(T[i]) "\037" by(i) }; exit }
     for (i = (n > lim ? n - lim + 1 : 1); i <= n; i++)
         if (mode == "json") print "{\"id\": " i ", \"from\": " (by(i) != "" ? q(by(i)) : "null") ", \"at\": " T[i] "000, \"text\": " q(X[i]) ", \"reply_to\": " (K[i] == "reply" ? E[i] + 0 : "null") ", \"answered\": " ((i in an) ? "true" : "false") ", \"files\": [" fs(i, 1) "], \"delivered\": " dl(i) ", \"for\": " qn(FO[i]) "}"
@@ -6635,7 +6659,8 @@ hc_tool() { case $1 in claude-code|claude) echo claude;; codex) echo codex;; omp
 herdr_state() { # herdr_state working|idle : from Claude's hooks, tell Herdr what Claude is doing (OSC 7501 to its terminal).
     # Claude sends it itself, but not after claude --resume of a big conversation (#86): Herdr then draws the tab as zsh.
     # The hook has no terminal of its own: the first parent that has one (Claude's). Sent twice when Claude sends too: harmless.
-    [ -n "${HC_TERMINAL_ID:-}" ] && [ "${CLAUDECODE:-}" = 1 ] || return 0
+    [ "${CLAUDECODE:-}" = 1 ] || return 0
+    [ -n "${HC_TERMINAL_ID:-}" ] || { tab_of_parents; [ -n "${TOP:-}" ]; } || return 0   # (sudo claude: from the tab's shell above)
     local p=$PPID t="" i=0
     while [ $i -lt 6 ] && [ "${p:-0}" -gt 1 ] 2>/dev/null; do
         t=$(ps -o tty= -p "$p" 2>/dev/null | tr -d ' ')
@@ -6720,7 +6745,7 @@ tab_state() { # tab_state NAME : live (its tab runs something not a shell), shel
     # none: not_found 3, machine_unknown 4); no hc, or hc can't tell (its machine not connected, a timeout): live, so a shaky link is no alarm
     local t g r
     command -v hc >/dev/null 2>&1 || { echo live; return 0; }
-    t=$(task_agent_tab "$1") || t=$1
+    t=$(task_agent_tab "$1") || t=$(addr_here "$1")
     g=$(hc get "$t" --json 2>/dev/null </dev/null) || { r=$?; case $r in 3|4) echo gone;; *) echo live;; esac; return 0; }
     printf '%s\n' "$g" | LC_ALL=C awk -f "$KIT_LIB/json.awk" -v leaves=1 2>/dev/null | LC_ALL=C awk -F'\t' '$1 == "foreground" && $2 == "name" { gsub(/"/, "", $3); n = $3 }
         END { print (n ~ /^-?(zsh|bash|sh|dash|fish|pwsh|pwsh\.exe|powershell|powershell\.exe|cmd\.exe)$/ ? "shell" : "live") }'

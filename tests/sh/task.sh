@@ -97,16 +97,6 @@ pk add --keep --id a1 "同一個名字，沒有任務" >/dev/null 2>&1
 check "pending answer: an answer line in the task; answered, done: not in asks; the same id again later: not that task" '[ $r1 -eq 0 ] && grep -q "	answer	.*	好，上吧	a1$" "$TD/1.tsv" && tk show 1 --json 2>/dev/null | mj /dev/stdin "assert d[\"asks\"]==[]" && tk show 3 --json 2>/dev/null | mj /dev/stdin "assert d[\"asks\"]==[\"a2\"]" && AGENTKIT_CONFIG="$TK/conf" "$KIT" status --json 2>/dev/null | mj /dev/stdin "assert [x[\"task\"] for x in d[\"pending\"] if x[\"id\"]==\"a1\"]==[None]"'
 : > "$FHC/log"; PATH="$FHC:$PATH" tk say 1 "再一次" >/dev/null 2>&1; PATH="$FHC:$PATH" tk say 1 "再一次" >/dev/null 2>&1
 check "task say: the same words twice: two keys, both sent" '[ "$(grep -c " t7 \[#my-repo #1\] 站長問：再一次（" "$FHC/log")" = 2 ] && [ "$(cut -d" " -f5 "$FHC/log" | sort -u | wc -l | tr -d " ")" = 2 ]'
-# a question kept with --task answered: the card's takers and the ones with an action on it hear the answer and where it was given, not only the one who asked (home/t2, #95)
-pc=$(tk new "答了要知道" --json 2>/dev/null | mj /dev/stdin "print(d[\"id\"])"); tk act "$pc" "等答案再合" --agent qa >/dev/null 2>&1
-HC_TERMINAL_ID=t7 pk add --keep --id pc1 --task "$pc" "要你確認：紙上帳本" >/dev/null 2>&1; : > "$FHC/log"
-PATH="$FHC:$PATH" pk answer pc1 "可以" --from desktop >/dev/null 2>&1
-check "pending answer with --task: the one with an action on the card hears it (the answer, desktop, the question), keyed; the one who asked: as before" 'grep -qF " t8 [#my-repo #$pc] 站長答了 pc1：「可以」（在 desktop 答的；題目：要你確認：紙上帳本）" "$FHC/log" && grep -q "key task:$pc:answer:pc1 t8" "$FHC/log" && grep -qF "t7 [你的回答] 要你確認：紙上帳本：可以" "$FHC/log"'
-if [ -n "$PWSH" ]; then
-    HC_TERMINAL_ID=t7 pk add --keep --id pc2 --task "$pc" "要你確認：PS" >/dev/null 2>&1; : > "$FHC/log"
-    ( cd "$W" && PATH="$FHC:$PATH" AGENTKIT_CONFIG="$TK/conf" "$PWSH" -NoProfile -File "$HERE/../windows/kit.ps1" pending answer pc2 "好" --from phone ) >/dev/null 2>&1
-    check "kit.ps1 pending answer with --task: the same" 'grep -qF " t8 [#my-repo #$pc] 站長答了 pc2：「好」（在 phone 答的；題目：要你確認：PS）" "$FHC/log"'
-fi
 # ---------- actions on a task, woken when what they wait for is done (kit 0.25.0, kit api 1.30) ----------
 o1=$(tk act 1 "寫測試" --agent qa --json 2>/dev/null)
 o2=$(HC_TERMINAL_ID=t7 tk act 1 "改程式" 2>&1)
@@ -437,7 +427,7 @@ w6 "$KIT" task act "$e" "定時" --wait time:23:59 >/dev/null 2>&1; t=$(tail -n 
 check "task act --wait time:HH:MM: the next one (today or tomorrow) in unix seconds, its eta the time itself" 'k=$(printf "%s" "$t" | cut -f5); k=${k#time:}; [ "$k" -gt "$now" ] && [ "$k" -le $((now + 86400)) ] && [ "$(printf "%s" "$t" | cut -f6)" = "6|$k" ]'
 : > "$F2/log"; o1=$(fk "$KIT" event pr 4242 merged --json 2>/dev/null); r1=$?
 check "far event: run on the tasks= machine over hc exec, kept there (events.tsv), nothing here" '[ $r1 -eq 0 ] && printf "%s" "$o1" | mj /dev/stdin "assert d==dict(kind=\"pr\",key=\"4242\",result=\"merged\",matched=[],posted=None,opened=False), d" && grep -q "^exec --on store .* -- kit event pr 4242 merged --json$" "$F2/log" && [ "$(tail -n 1 "$TD/events.tsv" | cut -f2-4)" = "$(printf "pr\t4242\tmerged")" ] && [ ! -e "$FAR/notes/tasks/events.tsv" ]'
-check "help: kit event, task act --wait" 'kit help 2>&1 | grep -q "^  kit event ci|pr|review|ask|on " && kit help 2>&1 | grep -q "^  kit task act <編號> <行動編號> --wait "'
+check "help: kit event, task act --wait" 'kit help 2>&1 | grep -q "^  kit event ci|pr|deploy|review|ask|on " && kit help 2>&1 | grep -q "^  kit task act <編號> <行動編號> --wait "'
 # kit event, none waiting (kit 0.31.1): a notice on the card it is about (--task, "Task: N" in the note, the commit's Task:
 # trailer in this folder's repo, the newest card that once waited for it), else a sentence in --channel's channel, else only kept
 g=$(tk new "事件沒人等" --json 2>/dev/null | mj /dev/stdin "print(d[\"id\"])"); n0=$(wc -l < "$TD/$e.tsv")
@@ -822,8 +812,8 @@ nq=$( cd "$W" && HC_TERMINAL_ID=t8 AGENTKIT_CONFIG="$TK/conf" "$KIT" task new "�
 PATH="$FHC:$PATH" HC_TERMINAL_ID=t7 tk say "$nq" "這張誰接？" >/dev/null 2>&1; n1=$(cat "$FHC/log"); : > "$FHC/log"
 PATH="$FHC:$PATH" HC_TERMINAL_ID=t8 tk say "$nq" "我自己記一下" >/dev/null 2>&1; n2=$(cat "$FHC/log"); : > "$FHC/log"
 [ -z "$PWSH" ] || ( cd "$W" && PATH="$FHC:$PATH" HC_TERMINAL_ID=t7 AGENTKIT_CONFIG="$TK/conf" "$PWSH" -NoProfile -File "$HERE/../windows/kit.ps1" task say "$nq" "PS 也問" ) >/dev/null 2>&1; n3=$(cat "$FHC/log")
-check "task say on a card no one took: to the tab that opened it; its own word: not to itself" 'printf "%s\n" "$n1" | grep -qF " t8 [#my-repo #$nq] 這張誰接？" && ! printf "%s\n" "$n2" | grep -q " t8 "'
-[ -z "$PWSH" ] || check "kit.ps1 task say on a card no one took: the same" 'printf "%s\n" "$n3" | grep -qF " t8 [#my-repo #$nq] PS 也問"'
+check "task say on a card no one took: to the tab that opened it; its own word: not to itself" 'printf "%s\n" "$n1" | grep -q " t8 \[#[^ ]* #$nq\] 這張誰接？" && ! printf "%s\n" "$n2" | grep -q " t8 "'
+[ -z "$PWSH" ] || check "kit.ps1 task say on a card no one took: the same" 'printf "%s\n" "$n3" | grep -q " t8 \[#[^ ]* #$nq\] PS 也問"'
 # ---------- task done while another tab's action still waits for an event: refused, nothing would wake it (qt-app #87, #152) ----------
 dz=$(tk new "還在等上線" --json 2>/dev/null | mj /dev/stdin "print(d[\"id\"])"); HC_TERMINAL_ID=t7 tk take "$dz" >/dev/null 2>&1
 tk act "$dz" "上線後驗" --agent qa --wait pr:77 >/dev/null 2>&1; tk act "$dz" "自己的" --agent dev --wait pr:78 >/dev/null 2>&1; tk act "$dz" "沒在等的" --agent qa >/dev/null 2>&1
@@ -836,4 +826,24 @@ y=$(tk new "大雜燴" --json 2>/dev/null | mj /dev/stdin "print(d[\"id\"])"); f
 w2=$(TASK_ACTMANY=2 tk act "$y" "事 3" 2>&1 >/dev/null); tk act "$y" 1 done --proof "x: #1" >/dev/null 2>&1; w3=$(TASK_ACTMANY=3 tk act "$y" "事 4" 2>&1 >/dev/null)
 check "task act: more open actions than TASK_ACTMANY: reminded to open a new card; a done one not counted" 'echo "$w2" | grep -q "已有 3 個沒做完的行動；跟這張卡不同的事，請 kit task new" && [ -z "$w3" ]'
 if [ -n "$PWSH" ]; then w4=$(TASK_ACTMANY=2 tp act "$y" "事 5" 2>&1 >/dev/null); check "kit.ps1 task act: the same reminder" 'echo "$w4" | grep -q "已有 4 個沒做完的行動；跟這張卡不同的事，請 kit task new"'; fi
+# a question kept with --task answered: the card's takers and the ones with an action on it hear the answer and where it was given, not only the one who asked (home/t2, #95)
+pq() { ( cd "$W" && AGENTKIT_CONFIG="$TK/conf" "$KIT" pending "$@" ); }   # (pk is the PS stopcheck by now)
+pc=$(tk new "答了要知道" --json 2>/dev/null | mj /dev/stdin "print(d[\"id\"])"); tk act "$pc" "等答案再合" --agent qa >/dev/null 2>&1; pch=$(tk show "$pc" --json 2>/dev/null | mj /dev/stdin "print(d[\"channel\"])")
+HC_TERMINAL_ID=t7 pq add --keep --id pc1 --task "$pc" "要你確認：紙上帳本" >/dev/null 2>&1; : > "$FHC/log"
+PATH="$FHC:$PATH" pq answer pc1 "可以" --from desktop >/dev/null 2>&1
+check "pending answer with --task: the one with an action on the card hears it (the answer, desktop, the question), keyed; the one who asked: as before" 'grep -qF " t8 [#$pch #$pc] 站長答了 pc1：「可以」（在 desktop 答的；題目：要你確認：紙上帳本）" "$FHC/log" && grep -q "key task:$pc:answer:pc1 t8" "$FHC/log" && grep -qF "t7 [你的回答] 要你確認：紙上帳本：可以" "$FHC/log"'
+if [ -n "$PWSH" ]; then
+    HC_TERMINAL_ID=t7 pq add --keep --id pc2 --task "$pc" "要你確認：PS" >/dev/null 2>&1; : > "$FHC/log"
+    ( cd "$W" && PATH="$FHC:$PATH" AGENTKIT_CONFIG="$TK/conf" "$PWSH" -NoProfile -File "$HERE/../windows/kit.ps1" pending answer pc2 "好" --from phone ) >/dev/null 2>&1
+    check "kit.ps1 pending answer with --task: the same" 'grep -qF " t8 [#$pch #$pc] 站長答了 pc2：「好」（在 phone 答的；題目：要你確認：PS）" "$FHC/log"'
+fi
+# ---------- <this machine>/<tab> is that tab here (#152: an action for <this machine>/<tab> was "unreachable"); a done card's channel post: no one's to answer ----------
+ad=$(tk new "本機位址" --json 2>/dev/null | mj /dev/stdin "print(d[\"id\"])"); tk act "$ad" "給本機" --agent store/t8 >/dev/null 2>&1; tk act "$ad" "給別台" --agent far1/t5 >/dev/null 2>&1
+check "act --agent <this machine>/<tab>: kept as the tab here; another machine's: as written" '[ "$(grep "	act	" "$TD/$ad.tsv" | cut -f6)" = "$(printf "|t8\n|far1/t5")" ]'
+[ -z "$PWSH" ] || { tp act "$ad" "PS 給本機" --agent store/t8 >/dev/null 2>&1; check "kit.ps1 act --agent <this machine>/<tab>: the same" '[ "$(grep "	act	" "$TD/$ad.tsv" | tail -n 1 | cut -f6)" = "|t8" ]'; }
+cd1=$(tk new "做完的" --json 2>/dev/null | mj /dev/stdin "print(d[\"id\"])"); cd2=$(tk new "還沒做完" --json 2>/dev/null | mj /dev/stdin "print(d[\"id\"])"); tk done "$cd1" "好" --proof "測過 #1" >/dev/null 2>&1
+mkdir -p "$TK/conf/notes/channels"; printf '1000\tsay\tboss\tt4\t[#oldch #%s] 開工：做完的\t\n1001\tsay\tboss\tt4\t[#oldch #%s] 開工：還沒做完\t\n' "$cd1" "$cd2" > "$TK/conf/notes/channels/oldch.tsv"
+pj=$(ev "$KIT" office patrol --json 2>/dev/null); pk2=""; [ -z "$PWSH" ] || pk2=$( cd "$W" && AGENTKIT_CONFIG="$TK/conf" "$PWSH" -NoProfile -File "$HERE/../windows/kit.ps1" office patrol --json 2>/dev/null )
+check "patrol: a channel post of a card done: not stuck; of one not done: stuck" 'printf "%s" "$pj" | mj /dev/stdin "c=[x[\"msg\"] for x in d[\"stuck\"] if x[\"why\"]==\"channel\" and x[\"channel\"]==\"oldch\"]; assert c==[2], c"'
+[ -z "$PWSH" ] || check "kit.ps1 patrol: the same channel posts" 'printf "%s" "$pk2" | mj /dev/stdin "c=[x[\"msg\"] for x in d[\"stuck\"] if x[\"why\"]==\"channel\" and x[\"channel\"]==\"oldch\"]; assert c==[2], c"'
 finish

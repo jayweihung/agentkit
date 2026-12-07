@@ -35,6 +35,7 @@ fi
 # Herdr's hc here is never asked (kit add / rm / sync tell the open agents through it): this one knows of no terminal
 mkdir -p "$T/stubhc"; printf '#!/bin/sh\nexit 1\n' > "$T/stubhc/hc"; chmod +x "$T/stubhc/hc"; export PATH="$T/stubhc:$PATH"
 unset CLAUDE_CONFIG_DIR AGENTKIT_CONFIG AGENTKIT_SOURCES KIT_GITEA_TOKEN
+export KIT_TAB_PARENTS=0   # (kit does not take the tab of the Herdr these tests may run in from a parent process)
 export KIT_TRANSCRIPT_CHECK=0   # (kit sync --hook does not look at the Claude these tests may run in)
 pass=0; fail=0
 check() { if eval "$2"; then pass=$((pass+1)); else fail=$((fail+1)); echo "FAIL: $1"; check_vals "$2"; fi; }

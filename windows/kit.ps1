@@ -6279,14 +6279,19 @@ function Task-AgentTab([string]$ag) { # the first tab (by name) bound to that ag
     # it is a tab (a tab's id here, or <machine>/<tab>), else '' (as unix/kit's task_agent_tab)
     $d = Join-Path $KitConf 'tabs'
     if (-not $ag) { return '' }
+    $o = $ag; $ag = Addr-Here $ag
     if (Test-Path -LiteralPath $d -PathType Container) {
         $n = [string[]]@(Get-ChildItem -LiteralPath $d -Directory | ForEach-Object { $_.Name }); [Array]::Sort($n, [StringComparer]::Ordinal)
         foreach ($x in $n) { if ((Tab-Get (Tab-Dir $x) 'agent') -ceq $ag) { return $x } }
     }
+    if ($ag -cne $o) { return $ag }   # (<this machine>/<tab>: that tab here)
     if ((Far-Tab $ag) -or ($ag -cmatch '^[A-Za-z0-9_][A-Za-z0-9._-]*\z' -and (Test-Path -LiteralPath (Join-Path (Tab-Dir $ag) 'tab.tsv') -PathType Leaf))) { return $ag }
     ''
 }
 function Far-Tab([string]$n) { $n.Length -le 128 -and $n -cmatch '^[A-Za-z0-9_][A-Za-z0-9._-]*/[A-Za-z0-9_][A-Za-z0-9._-]*\z' }   # <machine>/<tab>: a tab on another machine (as unix/kit's far_tab)
+function Addr-Here([string]$a) { # each <this machine>/<tab> as <tab>, its name here (as unix/kit's addr_here)
+    $m = (This-Machine) + '/'; ($a.Split(',') | ForEach-Object { if ($_.StartsWith($m, [StringComparison]::Ordinal) -and $_.Length -gt $m.Length) { $_.Substring($m.Length) } else { $_ } }) -join ','
+}
 function Task-Who([string]$n) { (Valid-Name $n) -or (Far-Tab $n) }   # an agent's name, or a tab on another machine (--to, --agent)
 function Task-AskMet([string]$n, [string]$f, [string]$tx, $ht) { # this tab replied on card N (file F): its actions waiting ask:<this agent | <machine>/<tab> | tab>
     # met (answered, the reply as the note), woken: kit event ask, this card only (as unix/kit's task_ask_met)
@@ -6303,7 +6308,7 @@ function Task-AskMet([string]$n, [string]$f, [string]$tx, $ht) { # this tab repl
 }
 function Tab-State([string]$n) { # live (its tab runs something not a shell), shell (only its shell), gone (kit binds no tab to it, hc knows none: exit 3, 4); no hc, or hc can't tell: live (as unix/kit's tab_state)
     if (-not @(Get-Command hc -CommandType Application -ErrorAction SilentlyContinue).Count) { return 'live' }
-    $t = Task-AgentTab $n; if (-not $t) { $t = $n }
+    $t = Task-AgentTab $n; if (-not $t) { $t = Addr-Here $n }
     $o = Hc-Out @('get', $t, '--json'); if ($script:HcRc -in 3, 4) { return 'gone' } elseif ($script:HcRc -ne 0) { return 'live' }
     $g = $null; try { $g = $o | ConvertFrom-Json } catch { }
     $fg = if ($g) { $g.PSObject.Properties['foreground'] } else { $null }   # (strict mode: a missing property throws)
@@ -6909,10 +6914,16 @@ function Cmd-Office($rest) { # kit office say "一句話" [--channel C] [--tab T
             if (Test-Path -LiteralPath $ChanDir -PathType Container) {
                 $cn = [string[]]@(Get-ChildItem -LiteralPath $ChanDir -File -Filter '*.tsv' | ForEach-Object { $_.Name.Substring(0, $_.Name.Length - 4) } | Where-Object { Valid-Name $_ }); [Array]::Sort($cn, [StringComparer]::Ordinal)
                 $now = [DateTimeOffset]::UtcNow.ToUnixTimeSeconds()
+                $dc = @{}                                                # the cards done: their [#ch #N] posts are no one's to answer (as unix/kit's)
+                foreach ($x in @(Task-Ids)) { $d = $false; $f = Join-Path $TaskDir "$x.tsv"; if (-not (Test-Path -LiteralPath $f -PathType Leaf)) { continue }
+                    foreach ($l in [IO.File]::ReadAllLines($f, $Utf8)) { $e = $l.Split("`t"); if ($e.Count -lt 5) { continue }
+                        if ($e[1] -ceq 'done') { $d = $true } elseif ($e[1] -ceq 'set' -and $e.Count -ge 6 -and $e[5] -ceq 'state') { $d = $e[4] -ceq 'done' } }
+                    if ($d) { $dc["$x"] = 1 } }
                 foreach ($c in $cn) { $cr = Chan-Read $c
                     for ($i = 0; $i -lt $cr[0].Count; $i++) { $m = $cr[0][$i]; $k = [string]($i + 1)
                         $w = if (Chan-By $m) { $idle * 60 } else { 600 }   # you asked (no agent, no tab): ten minutes, as on a card; an agent: idle
-                        if ($m[1] -ceq 'say' -and -not $cr[1].ContainsKey($k) -and $now - [long]$m[0] -ge $w) {
+                        $cm = [regex]::Match($m[4], '^\[#[^\] ]+ #([0-9]+)\]')
+                        if ($m[1] -ceq 'say' -and -not $cr[1].ContainsKey($k) -and $now - [long]$m[0] -ge $w -and -not ($cm.Success -and $dc.ContainsKey($cm.Groups[1].Value))) {
                             $co.Add(@($c, $k, $m[0], $m[4], $(if ($cr[3].ContainsKey($k) -and $now - $cr[3][$k] -lt $w) { '1' } else { '0' }), [string]$(if ($cr[2].ContainsKey($k)) { $cr[2][$k] } else { 0 }), (Note-Ago $m[0]), (Chan-By $m))) } } }
             }
             $uk = [string[]]$uw.ToArray(); [Array]::Sort($uk, [StringComparer]::Ordinal)   # (not $us: names ignore case, $US is the separator Task-Cards reads)
@@ -7054,7 +7065,7 @@ function Wait-Key([string]$kd, [string]$ky) { # the key as kept (a sha in lowerc
     $bad = "不對的鍵：${kd}:${ky}（ci、review：7 到 40 位的 sha；pr、deploy：PR 號碼；ask：kit pending 的名字、agent、格子或 <機器>/<格>；on：小寫英文字母、數字、-，最多 40 個字；time：Unix 秒或 HH:MM）"
     if ($kd -cin 'ci', 'review') { if ($ky -cnotmatch '^[0-9a-fA-F]{7,40}\z') { Die-C usage $bad }; return $ky.ToLowerInvariant() }
     if ($kd -cin 'pr', 'deploy') { if ($ky -cnotmatch '^[1-9][0-9]{0,8}\z') { Die-C usage $bad }; return $ky }   # (deploy: that PR live, kit event pr N deployed)
-    if ($kd -ceq 'ask') { if ($ky -cnotmatch '^[A-Za-z0-9_-][A-Za-z0-9._-]{0,63}\z' -and -not ((Far-Tab $ky) -and $ky.Length -le 64)) { Die-C usage $bad }; return $ky }   # (<machine>/<tab>: a tab there)
+    if ($kd -ceq 'ask') { if ($ky -cnotmatch '^[A-Za-z0-9_-][A-Za-z0-9._-]{0,63}\z' -and -not ((Far-Tab $ky) -and $ky.Length -le 64)) { Die-C usage $bad }; return (Addr-Here $ky) }   # (<machine>/<tab>: a tab there)
     if ($kd -ceq 'on') { if ($ky -cnotmatch '^[a-z0-9-]{1,40}\z') { Die-C usage $bad }; return $ky }   # anything else, by its name (the whole name)
     if ($kd -cne 'time') { Die-C usage "等的種類只能是 ci、pr、deploy、review、ask、on、time：$kd" }
     if ($ky -cmatch '^[0-9]{9,11}\z') { return [string][long]$ky }
@@ -7436,12 +7447,12 @@ function Cmd-Task($rest) { # kit task new|list|show|say|set|take|done|act|meet|s
             }
             if ($sa -cin 'done:--proof', 'act:--proof', 'goal:--owner', 'goal:--due', 'goal:--when') {
                 if ($i + 1 -ge $rest.Count) { Die-C usage $use }; $v = [string]$rest[++$i]
-                switch -CaseSensitive ($a) { '--proof' { $pf = $v } '--owner' { $og = $v } '--due' { $od = $v } default { $ow = $v } }; continue
+                switch -CaseSensitive ($a) { '--proof' { $pf = $v } '--owner' { $og = Addr-Here $v } '--due' { $od = $v } default { $ow = $v } }; continue
             }
             if ($sa -cin 'list:--find', 'new:--channel', 'new:--from-msg', 'new:--to', 'say:--to', 'say:--kind', 'act:--agent', 'act:--after', 'act:--wait', 'act:--eta', 'meet:--with') {
                 if ($i + 1 -ge $rest.Count) { Die-C usage $use }
                 $v = [string]$rest[++$i]
-                switch -CaseSensitive ($a) { '--find' { $find = $v } '--from-msg' { $fm = $v } '--with' { $wi = $v } '--wait' { $wt = $v } '--eta' { $eta = $v } '--channel' { $ch = $v } '--to' { $to = $v } '--agent' { $to = $v } '--after' { if ($v -cnotmatch '^[0-9]+\z') { Die-C usage "行動編號只能是數字：$v" }; $aft.Add($v) } default { $kind = $v } }; continue
+                switch -CaseSensitive ($a) { '--find' { $find = $v } '--from-msg' { $fm = $v } '--with' { $wi = Addr-Here $v } '--wait' { $wt = $v } '--eta' { $eta = $v } '--channel' { $ch = $v } '--to' { $to = Addr-Here $v } '--agent' { $to = Addr-Here $v } '--after' { if ($v -cnotmatch '^[0-9]+\z') { Die-C usage "行動編號只能是數字：$v" }; $aft.Add($v) } default { $kind = $v } }; continue
             }
             if ($a -ceq '--') { $dd = $true; continue }                  # after --: words (they may start with -)
             if ($a.StartsWith('-')) { Die-C usage $use }
