@@ -97,6 +97,16 @@ pk add --keep --id a1 "同一個名字，沒有任務" >/dev/null 2>&1
 check "pending answer: an answer line in the task; answered, done: not in asks; the same id again later: not that task" '[ $r1 -eq 0 ] && grep -q "	answer	.*	好，上吧	a1$" "$TD/1.tsv" && tk show 1 --json 2>/dev/null | mj /dev/stdin "assert d[\"asks\"]==[]" && tk show 3 --json 2>/dev/null | mj /dev/stdin "assert d[\"asks\"]==[\"a2\"]" && AGENTKIT_CONFIG="$TK/conf" "$KIT" status --json 2>/dev/null | mj /dev/stdin "assert [x[\"task\"] for x in d[\"pending\"] if x[\"id\"]==\"a1\"]==[None]"'
 : > "$FHC/log"; PATH="$FHC:$PATH" tk say 1 "再一次" >/dev/null 2>&1; PATH="$FHC:$PATH" tk say 1 "再一次" >/dev/null 2>&1
 check "task say: the same words twice: two keys, both sent" '[ "$(grep -c " t7 \[#my-repo #1\] 站長問：再一次（" "$FHC/log")" = 2 ] && [ "$(cut -d" " -f5 "$FHC/log" | sort -u | wc -l | tr -d " ")" = 2 ]'
+# a question kept with --task answered: the card's takers and the ones with an action on it hear the answer and where it was given, not only the one who asked (home/t2, #95)
+pc=$(tk new "答了要知道" --json 2>/dev/null | mj /dev/stdin "print(d[\"id\"])"); tk act "$pc" "等答案再合" --agent qa >/dev/null 2>&1
+HC_TERMINAL_ID=t7 pk add --keep --id pc1 --task "$pc" "要你確認：紙上帳本" >/dev/null 2>&1; : > "$FHC/log"
+PATH="$FHC:$PATH" pk answer pc1 "可以" --from desktop >/dev/null 2>&1
+check "pending answer with --task: the one with an action on the card hears it (the answer, desktop, the question), keyed; the one who asked: as before" 'grep -qF " t8 [#my-repo #$pc] 站長答了 pc1：「可以」（在 desktop 答的；題目：要你確認：紙上帳本）" "$FHC/log" && grep -q "key task:$pc:answer:pc1 t8" "$FHC/log" && grep -qF "t7 [你的回答] 要你確認：紙上帳本：可以" "$FHC/log"'
+if [ -n "$PWSH" ]; then
+    HC_TERMINAL_ID=t7 pk add --keep --id pc2 --task "$pc" "要你確認：PS" >/dev/null 2>&1; : > "$FHC/log"
+    ( cd "$W" && PATH="$FHC:$PATH" AGENTKIT_CONFIG="$TK/conf" "$PWSH" -NoProfile -File "$HERE/../windows/kit.ps1" pending answer pc2 "好" --from phone ) >/dev/null 2>&1
+    check "kit.ps1 pending answer with --task: the same" 'grep -qF " t8 [#my-repo #$pc] 站長答了 pc2：「好」（在 phone 答的；題目：要你確認：PS）" "$FHC/log"'
+fi
 # ---------- actions on a task, woken when what they wait for is done (kit 0.25.0, kit api 1.30) ----------
 o1=$(tk act 1 "寫測試" --agent qa --json 2>/dev/null)
 o2=$(HC_TERMINAL_ID=t7 tk act 1 "改程式" 2>&1)

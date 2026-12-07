@@ -5811,6 +5811,7 @@ function Cmd-Pending($rest) { # kit pending | kit pending add "<what>" [--id ID]
         $sv = @($script:JsonOut, $script:Quiet, $script:WarnOff, $script:DieThrow); $script:JsonOut = $false; $script:Quiet = $true; $script:WarnOff = $true; $script:DieThrow = $true
         $ef = $env:KIT_EVENT_FROM; $env:KIT_EVENT_FROM = $from
         try { Cmd-Event @('ask', $id, 'answered', '--note', $text) } catch { } finally { $script:JsonOut = $sv[0]; $script:Quiet = $sv[1]; $script:WarnOff = $sv[2]; $script:DieThrow = $sv[3]; $env:KIT_EVENT_FROM = $ef }   # an action waiting on it (--wait ask:ID): woken
+        if ($tn) { $tf = Join-Path $TaskDir "$tn.tsv"; if ((Test-Path -LiteralPath $tf -PathType Leaf) -and (Get-Item -LiteralPath $tf).Length -gt 0) { Pend-TellCard $tn $tf $id $text $from $r[3] $r[5] $ht[0] } }
         Say "記下了你的回答：${id}$(if ($sent) { "（已告訴 $($r[5])）" })"
         if ($json) { Out-Json ('{"id": ' + (Json-S $id) + ', "answer": ' + (Json-S $text) + ', "sent": ' + $(if ($sent) { 'true' } else { 'false' }) + ', "undo": ' + $(if ($ud) { "${ud}000" } else { 'null' }) + ', "from": ' + (Json-S $from) + ', "host": ' + (Json-S $hn) + ', "tab": ' + (Json-OrNull $ht[0]) + '}') }
         return
@@ -8102,6 +8103,18 @@ function Tell-Ver { # state.tsv's ver lines (what each tool has from kit): "KIND
 function Plugin-Hooks([string]$d) { # it brings hooks (hooks/*.json, or plugin.json's hooks)
     if (@(Get-ChildItem -Path (Join-Path $d 'hooks/*.json') -File -ErrorAction SilentlyContinue).Count -gt 0) { return $true }
     $pj = Join-Path $d '.claude-plugin/plugin.json'; (Test-Path -LiteralPath $pj) -and $null -ne (Json-Get $pj 'hooks')
+}
+function Pend-TellCard([string]$n, [string]$f, [string]$id, [string]$text, [string]$from, [string]$what, [string]$asker, [string]$here) { # a question kept
+    # with --task N answered: the card's takers and the ones with an action not done on it hear it (as unix/kit's pend_tell_card; home/t2, #95)
+    $out = @(Task-Cards 'tabs' @($n)); $ch = if ($out.Count -gt 0) { [string]$out[0] } else { '' }
+    $msg = '[#' + $(if ($ch) { "$ch #" }) + $n + "] 站長答了 ${id}：「${text}」（在 $(if ($from) { $from } else { 'terminal' }) 答的；題目：${what}）"
+    $ts = New-List
+    foreach ($x in @(if ($out.Count -gt 1) { $out[1..($out.Count - 1)] })) { $t = ([string]$x).Split([char]31)[0]; if ($t -and -not $ts.Contains($t)) { $ts.Add($t) } }
+    $o = [ordered]@{}; $k = 0
+    foreach ($l in [IO.File]::ReadAllLines($f, $Utf8)) { $e = $l.Split("`t"); if ($e.Count -lt 6 -or $e[0] -cnotmatch '^[0-9]+\z') { continue }
+        if ($e[1] -ceq 'act') { $k++; $o["$k"] = $e[5].Substring($e[5].IndexOf('|') + 1) } elseif ($e[1] -ceq 'give') { $g = $e[5].Split('|'); if ($g.Count -gt 1) { $o[[string][long]('0' + $g[0])] = $g[1] } } elseif ($e[1] -ceq 'actdone') { $o.Remove([string][long]('0' + $e[5])) } }
+    foreach ($ag in @($o.Values)) { if (-not $ag) { continue }; $t = if ($ag.Contains('/')) { $ag } else { Task-AgentTab $ag }; if ($t -and -not $ts.Contains($t)) { $ts.Add($t) } }
+    foreach ($t in $ts) { if ($t -ceq $asker -or $t -ceq $here) { continue }; try { [void](Tell-Send $t $msg "task:${n}:answer:${id}") } catch { } }
 }
 function Tell-Send([string]$a, [string]$text, [string]$key = '', [string]$ttl = '') { # $true when hc took it: queued until it stops working ($script:TellHc 'queue'),
     # or, an hc without --queue ('old'), typed only when it is idle. One queued entry per key: /reload-plugins once, a message by its text (KEY given: by that,
