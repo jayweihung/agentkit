@@ -21,7 +21,14 @@ function W([string]$path, [string]$text) { [void](New-Item -ItemType Directory -
 function ReadT([string]$path) { [IO.File]::ReadAllText($path, $U8) }
 function Check([string]$name, [scriptblock]$test) {
     $ok = $false; try { $ok = [bool](& $test) } catch { $ok = $false }
-    if ($ok) { $script:pass++ } else { $script:fail++; [Console]::WriteLine("FAIL: $name") }
+    if ($ok) { $script:pass++ } else { $script:fail++; [Console]::WriteLine("FAIL: $name")
+        # the values of the variables it reads, each cut to 400 characters (t18, #152: CI said FAIL and nothing else)
+        foreach ($v in @($test.Ast.FindAll({ param($n) $n -is [System.Management.Automation.Language.VariableExpressionAst] }, $true) | ForEach-Object { $_.VariablePath.UserPath -replace '^script:', '' } | Sort-Object -Unique)) {
+            if ($v -in 'pass', 'fail', 'true', 'false', 'null', '_') { continue }
+            $x = try { $o = Get-Variable -Name $v -Scope Script -ValueOnly -ErrorAction Stop; if ($null -eq $o) { '<null>' } elseif ($o -is [string]) { $o } else { ($o | ConvertTo-Json -Compress -Depth 4) } } catch { '<unset>' }
+            $x = ([string]$x) -replace "`r?`n", '⏎'; [Console]::WriteLine("  `$$v=" + $x.Substring(0, [Math]::Min(400, $x.Length)))
+        }
+    }
 }
 function Set-Home([string]$h) {
     [void](New-Item -ItemType Directory -Force -Path $h)

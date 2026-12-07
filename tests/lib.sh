@@ -37,7 +37,10 @@ mkdir -p "$T/stubhc"; printf '#!/bin/sh\nexit 1\n' > "$T/stubhc/hc"; chmod +x "$
 unset CLAUDE_CONFIG_DIR AGENTKIT_CONFIG AGENTKIT_SOURCES KIT_GITEA_TOKEN
 export KIT_TRANSCRIPT_CHECK=0   # (kit sync --hook does not look at the Claude these tests may run in)
 pass=0; fail=0
-check() { if eval "$2"; then pass=$((pass+1)); else fail=$((fail+1)); echo "FAIL: $1"; fi; }
+check() { if eval "$2"; then pass=$((pass+1)); else fail=$((fail+1)); echo "FAIL: $1"; check_vals "$2"; fi; }
+# a check that failed: the values of the variables it reads, each cut to 400 bytes (t18, #152: CI said FAIL and nothing else)
+check_vals() { local v x; for v in $(printf '%s' "$1" | grep -oE '\$\{?[A-Za-z_][A-Za-z0-9_]*' | tr -d '${' | LC_ALL=C sort -u); do
+    case $v in pass|fail|PWSH|KIT|HERE|T|TK|W|JA) continue;; esac; x=${!v-<unset>}; x=${x//$'\n'/⏎}; echo "  \$$v=${x:0:400}"; done; }
 kit() { "$KIT" "$@"; }
 JA="$HERE/../unix/json.awk"
 jget() { LC_ALL=C awk -f "$JA" -v get="$2" "$1" 2>/dev/null; }
