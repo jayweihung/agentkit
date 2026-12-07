@@ -4,6 +4,14 @@
 更新：`kit self-update`，再 `kit sync`；終端機程式整個關掉重開。
 **每台跑 agent 的電腦或主機都要更新**（例如連到的 Linux），不然那台的 agent 用不到新功能。
 
+## 0.32.1（2026-12-07）
+
+更新後要做：放卡片那台先 `kit self-update`。畫面程式：任務卡 `shas.live` 從一個字串改成每台一筆的陣列 `[{machine, sha, tree, same}]`（舊資料是 `machine` 為 `null` 的一筆），`shas` 多 `sent_tree`、`reviewed_tree`；出版的 CI 改成 `kit task set N live <sha> --machine <機器>`。
+
+- 新：`kit task set N live [sha] [--machine 機器]`：每台各記一筆，沒給是這台。
+- 改：每個 sha 記它的 tree；`ok`、`same` 比 tree（套 patch 後 commit 不同、tree 一樣算一致），某台不一樣在 `show` 標出那台。
+- kit api 1.47。
+
 ## 0.32.0（2026-12-07）
 
 更新後要做：每台 `kit self-update`（放卡片那台先換，別台的 `kit note --page` 才讀得到那台的行動）。畫面程式要讀 `fyi`、`undo`、`shas`、會議的 `step`／`members`／`options`／`conclusion`，或用 `kit office report`、`kit office say --tab`，先確認 `kit api` 至少 1.46。出版的程式（CI）裝好之後跑 `kit task set <編號> live <sha>`，卡上才有「實際裝的」。

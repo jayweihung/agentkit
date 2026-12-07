@@ -274,7 +274,7 @@ KitJ task new '送審' --json; $u = (J).id
 Kit task set $u sent ABCDEF1; Kit task set $u reviewed abcdef1234; KitJ task show $u --json; $j1 = J
 Kit task set $u live 1234567; KitJ task show $u --json; $j2 = J; Kit task show $u; $o2 = $out
 Kit task set $u live xyz; $r3 = $rc; Kit task set $u sent a b; $r4 = $rc
-Check 'task set sent|reviewed|live: shas on the card (lowercase), ok when sent and reviewed agree, same when all three; 送審 line; not hex: usage' { $j1.shas.sent -ceq 'abcdef1' -and $j1.shas.reviewed -ceq 'abcdef1234' -and $null -eq $j1.shas.live -and $j1.shas.ok -eq $true -and $j1.shas.same -eq $false -and $j2.shas.same -eq $false -and $o2.Contains('送審：abcdef1　審查 OK：abcdef1　實際裝的：1234567（送審和審查一樣）') -and $r3 -ne 0 -and $r4 -ne 0 }
+Check 'task set sent|reviewed|live: shas on the card (lowercase), ok when sent and reviewed agree, same when all three; 送審 line; not hex: usage' { $j1.shas.sent -ceq 'abcdef1' -and $j1.shas.reviewed -ceq 'abcdef1234' -and @($j1.shas.live).Count -eq 0 -and $j1.shas.ok -eq $true -and $j1.shas.same -eq $false -and $j2.shas.same -eq $false -and $o2.Contains('送審：abcdef1　審查 OK：abcdef1　實際裝的：') -and $o2.Contains(' 1234567（送審和審查一樣；') -and $j2.shas.live[0].machine -and $j2.shas.live[0].sha -ceq '1234567' -and $r3 -ne 0 -and $r4 -ne 0 }
 $env:HC_TERMINAL_ID = 't7'; Kit task meet $u --with 'dev,qa' '用哪個？'; Kit task say $u --kind reply '我選 A'; Remove-Item env:HC_TERMINAL_ID
 Kit task meet $u --step 2 --option 'A：改 parser' --option 'B：重寫' --recommend 1; $r1 = $rc
 Kit task meet $u --recommend 3; $r2 = $rc; Kit task meet $u --step 5; $r3 = $rc

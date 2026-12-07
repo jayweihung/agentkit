@@ -146,7 +146,7 @@ check "task meet: a bad or empty agent name, 7 agents, no --with, too long, no t
 tk meet 3 --with qa "私下開會" >/dev/null 2>&1
 check "status --json: a private one's meets: []; show: there" 'AGENTKIT_CONFIG="$TK/conf" "$KIT" status --json 2>/dev/null | mj /dev/stdin "t={x[\"id\"]: x for x in d[\"tasks\"]}; assert t[3][\"meets\"]==[] and [x[\"m\"] for x in t[1][\"meets\"]]==[1,2]" && tk show 3 --json 2>/dev/null | mj /dev/stdin "assert [x[\"topic\"] for x in d[\"meets\"]]==[\"私下開會\"]"'
 check "help: kit task meet" 'kit help 2>&1 | grep -q "^  kit task meet <編號> --with " && kit help 2>&1 | grep -q "^  kit task meet <編號> --close "'
-check "api: 1.46" '[ "$(kit api)" = 1.46 ]'
+check "api: 1.47" '[ "$(kit api)" = 1.47 ]'
 if [ -n "$PWSH" ]; then
     for c in "list" "list --all" "list --json" "list --all --find parser --json" "show 1" "show 1 --json" "show 2" "show 3 --json" "act 1 2 done --json" "act 1 7 done --json" "act 1 x --after 6 --json" "act 1 x --after 9" "meet 1 --close x --json" "meet 1 --with Bad x" "meet 1 --with a,b,c,d,e,f,g x --json" "meet 1 --with a,,b x" "meet 1 x"; do
         # shellcheck disable=SC2086
@@ -430,13 +430,19 @@ fi
 # ---------- the 3 shas on a card (sent for review, reviewed OK, installed); a meeting's step, options, the one recommended, each member's reply (kit 0.32.0, kit api 1.46) ----------
 v=$(tk new "送審看看" --json 2>/dev/null | mj /dev/stdin "print(d[\"id\"])")
 git -C "$W" -c user.name=t -c user.email=t@t commit -q --allow-empty -m x; h=$(git -C "$W" rev-parse HEAD)
+ht=$(git -C "$W" rev-parse "HEAD^{tree}"); hn=$(hostname -s 2>/dev/null || uname -n)
 o1=$(tk set "$v" sent 2>&1); r1=$?; o2=$(tk show "$v" --json 2>/dev/null)
 tk set "$v" reviewed "${h:0:7}" >/dev/null 2>&1; o3=$(tk show "$v" --json 2>/dev/null); tk set "$v" live 0123abc >/dev/null 2>&1; o4=$(tk show "$v" 2>/dev/null)
-o5=$(tk set "$v" live xyz 2>&1); r5=$?; o6=$(tk list --json 2>/dev/null)
-check "task set sent|reviewed|live: none given: git HEAD here, a short one made whole; shas ok when sent and reviewed agree, same when all three; a bad sha: usage" '[ $r1 -eq 0 ] && [ "$o1" = "任務 #$v 的 sent 改成：$h" ] && printf "%s" "$o2" | mj /dev/stdin "assert d[\"shas\"]=={\"sent\":\"$h\",\"reviewed\":None,\"live\":None,\"ok\":False,\"same\":False}, d" && printf "%s" "$o3" | mj /dev/stdin "assert d[\"shas\"][\"reviewed\"]==\"$h\" and d[\"shas\"][\"ok\"] is True and d[\"shas\"][\"same\"] is False" && printf "%s\n" "$o4" | grep -qxF "送審：${h:0:7}　審查 OK：${h:0:7}　實際裝的：0123abc（送審和審查一樣）" && [ $r5 -ne 0 ] && echo "$o5" | grep -q "sha 只能是" && printf "%s" "$o6" | mj /dev/stdin "assert [t[\"shas\"][\"live\"] for t in d[\"tasks\"] if t[\"id\"]==$v]==[\"0123abc\"]"'
+o5=$(tk set "$v" live xyz 2>&1); r5=$?; o6=$(tk list --json 2>/dev/null); o7=$(tk set "$v" sent --machine m1 2>&1); r7=$?
+check "task set sent|reviewed|live: none given: git HEAD here, a short one made whole, each with its tree; live: this machine's; ok when sent and reviewed agree; a bad sha, --machine not on live: usage" '[ $r1 -eq 0 ] && [ "$o1" = "任務 #$v 的 sent 改成：$h" ] && printf "%s" "$o2" | mj /dev/stdin "assert d[\"shas\"]=={\"sent\":\"$h\",\"sent_tree\":\"$ht\",\"reviewed\":None,\"reviewed_tree\":None,\"live\":[],\"ok\":False,\"same\":False}, d" && printf "%s" "$o3" | mj /dev/stdin "assert d[\"shas\"][\"reviewed\"]==\"$h\" and d[\"shas\"][\"reviewed_tree\"]==\"$ht\" and d[\"shas\"][\"ok\"] is True and d[\"shas\"][\"same\"] is False" && printf "%s\n" "$o4" | grep -qxF "送審：${h:0:7}　審查 OK：${h:0:7}　實際裝的：$hn 0123abc（送審和審查一樣；$hn 裝的不一樣）" && [ $r5 -ne 0 ] && echo "$o5" | grep -q "sha 只能是" && printf "%s" "$o6" | mj /dev/stdin "assert [t[\"shas\"][\"live\"] for t in d[\"tasks\"] if t[\"id\"]==$v]==[[{\"machine\":\"$hn\",\"sha\":\"0123abc\",\"tree\":None,\"same\":False}]]" && [ $r7 -ne 0 ] && echo "$o7" | grep -q "只給 live"'
+git -C "$W" -c user.name=t -c user.email=t@t commit -q --allow-empty -m patched; p=$(git -C "$W" rev-parse HEAD)
+o1=$(tk set "$v" live "$p" --machine win 2>&1); tk set "$v" live "$h" >/dev/null 2>&1; o2=$(tk show "$v" --json 2>/dev/null); o3=$(tk show "$v" 2>/dev/null)
+tk set "$v" live 0123abc --machine mac >/dev/null 2>&1; o4=$(tk show "$v" --json 2>/dev/null); o5=$(tk show "$v" 2>/dev/null)
+u=$(tk new "舊的" --json 2>/dev/null | mj /dev/stdin "print(d[\"id\"])"); printf '%s\tset\t\t\t%s\tlive\n' "$(date +%s)" "$h" >> "$TD/$u.tsv"; o6=$(tk show "$u" --json 2>/dev/null)
+check "live each machine its own; same by tree (another commit, the same tree: same); a machine with another tree named; an old live line: machine null" '[ "$o1" = "任務 #$v 的 live（win）改成：$p" ] && printf "%s" "$o2" | mj /dev/stdin "assert d[\"shas\"][\"live\"]==[{\"machine\":\"$hn\",\"sha\":\"$h\",\"tree\":\"$ht\",\"same\":True},{\"machine\":\"win\",\"sha\":\"$p\",\"tree\":\"$ht\",\"same\":True}] and d[\"shas\"][\"same\"] is True, d" && printf "%s\n" "$o3" | grep -qxF "送審：${h:0:7}　審查 OK：${h:0:7}　實際裝的：$hn ${h:0:7}、win ${p:0:7}（三個一樣）" && printf "%s" "$o4" | mj /dev/stdin "assert [(x[\"machine\"], x[\"same\"]) for x in d[\"shas\"][\"live\"]]==[(\"$hn\",True),(\"win\",True),(\"mac\",False)] and d[\"shas\"][\"same\"] is False, d" && printf "%s\n" "$o5" | grep -qF "（送審和審查一樣；mac 裝的不一樣）" && printf "%s" "$o6" | mj /dev/stdin "assert d[\"shas\"][\"live\"]==[{\"machine\":None,\"sha\":\"$h\",\"tree\":None,\"same\":False}], d"'
 HC_TERMINAL_ID=t7 tk act "$v" "等審查" --wait review:abcdef12 >/dev/null 2>&1; tk set "$v" live abcdef12 >/dev/null 2>&1
 ( cd "$W" && AGENTKIT_CONFIG="$TK/conf" "$KIT" event review abcdef12 ok ) >/dev/null 2>&1; o1=$(tk show "$v" --json 2>/dev/null)
-check "task act --wait review:<sha>: the sha sent; kit event review <sha> ok: the sha reviewed" 'printf "%s" "$o1" | mj /dev/stdin "assert d[\"shas\"]=={\"sent\":\"abcdef12\",\"reviewed\":\"abcdef12\",\"live\":\"abcdef12\",\"ok\":True,\"same\":True}, d[\"shas\"]"'
+check "task act --wait review:<sha>: the sha sent; kit event review <sha> ok: the sha reviewed (no tree when git here does not know it: the shas compared)" 'printf "%s" "$o1" | mj /dev/stdin "s=d[\"shas\"]; assert (s[\"sent\"],s[\"sent_tree\"],s[\"reviewed\"],s[\"ok\"])==(\"abcdef12\",None,\"abcdef12\",True) and [x[\"same\"] for x in s[\"live\"] if x[\"machine\"]==\"$hn\"]==[True], s"'
 HC_TERMINAL_ID=t7 tk meet "$v" --with dev,qa "A 還是 B？" >/dev/null 2>&1; HC_TERMINAL_ID=t7 tk say "$v" --kind reply "先 A" >/dev/null 2>&1; HC_TERMINAL_ID=t7 tk say "$v" --kind reply "A，改 parser" >/dev/null 2>&1
 o1=$(tk meet "$v" --step 2 --option "A：改 parser" --option "B：重寫" --recommend 1 --json 2>/dev/null); r1=$?
 o2=$(tk meet "$v" --recommend 3 2>&1); r2=$?; o3=$(tk meet "$v" --step 5 2>&1); r3=$?; o4=$(tk meet "$v" --step 3 "多的字" 2>&1); r4=$?
@@ -448,6 +454,7 @@ o1=$(HC_TERMINAL_ID=t7 tk page 2>/dev/null | tr '\037' '|')
 check "task page (kit note --page): this tab's actions with their state, done ones too" 'printf "%s\n" "$o1" | grep -q "^$v|1|doing|等審查|" && printf "%s\n" "$o1" | grep -q "^$v|2|doing|先做的|" && printf "%s\n" "$o1" | grep -q "^$v|3|todo|後面的|"'
 if [ -n "$PWSH" ]; then
     a=$(tk show "$v" --json 2>/dev/null); b=$(tp show "$v" --json 2>/dev/null); a2=$(tk show "$v" 2>/dev/null); b2=$(tp show "$v" 2>/dev/null)
-    check "kit.ps1 task show: the same shas and meeting fields" '[ -n "$a" ] && [ "$a" = "$b" ] && [ "$a2" = "$b2" ]'
+    tp set "$u" live "$p" --machine ps >/dev/null 2>&1; tp set "$u" sent "$h" >/dev/null 2>&1; tp set "$u" live 0123abc >/dev/null 2>&1; c=$(tk show "$u" --json 2>/dev/null); e=$(tp show "$u" --json 2>/dev/null)
+    check "kit.ps1 task show: the same shas and meeting fields; set live --machine, sent: with the tree, as kit" '[ -n "$a" ] && [ "$a" = "$b" ] && [ "$a2" = "$b2" ] && [ "$c" = "$e" ] && printf "%s" "$c" | mj /dev/stdin "s=d[\"shas\"]; assert s[\"sent_tree\"]==\"$ht\" and s[\"live\"]==[{\"machine\":None,\"sha\":\"$h\",\"tree\":None,\"same\":False},{\"machine\":\"ps\",\"sha\":\"$p\",\"tree\":\"$ht\",\"same\":False},{\"machine\":\"$hn\",\"sha\":\"0123abc\",\"tree\":None,\"same\":False}], s"'
 fi
 finish
