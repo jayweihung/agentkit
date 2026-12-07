@@ -6115,7 +6115,7 @@ function Cmd-Channel($rest) { # kit channel list|set|join|leave|say|reply|show .
             $x = @(foreach ($f in $fl) {                                 # each file over hc put; the sentence says where it landed there
                 $pp = ''; if (Has-Command 'hc') { try { $pp = [string]((@(& hc put $t $f 2>$null) -join "`n") | ConvertFrom-Json).path } catch { $pp = '' } }
                 if ($pp) { $pp } else { Warn "沒把 $(Split-Path -Leaf $f) 送到 ${t}（hc put）" } })
-            if ((Has-Command 'hc') -and (Tell-Send $t ("[#${nm}] " + $(if ($ht[1]) { $ht[1] } elseif ($ht[0]) { $ht[0] } else { '使用者' }) + " 問：${tx}" + $(if ($x.Count) { '（附檔：' + ($x -join '、') + '）' }) + "（回：kit channel reply ${nm} ${id} `"…`"）") "chan:${nm}:$id")) { if ($a -ceq $cl) { $ok = $true } }
+            if ((Has-Command 'hc') -and (Tell-Send $t ("[#${nm}] " + $(if ($ht[1]) { $ht[1] } elseif ($ht[0]) { $ht[0] } else { '使用者' }) + " 問：${tx}" + $(if ($x.Count) { '（附檔：' + ($x -join '、') + '）' }) + "（回：kit channel reply ${nm} ${id} '…'）") "chan:${nm}:$id")) { if ($a -ceq $cl) { $ok = $true } }
             else { Warn "沒送到 ${t}（已經記在 #${nm} 了）" }
         }
         $t = $lt
@@ -6233,7 +6233,7 @@ function Cmd-Office($rest) { # kit office say "一句話" [--channel C] [--json]
             if ($nudge) {
                 foreach ($c in $co) {                                    # a channel question: to its lead; nudged twice already: to the supervisor
                     if ($c[4] -cne '0') { continue }
-                    $cl = Chan-Lead $c[0]; $to = $cl; $w = "巡邏：#$($c[0]) 的問題還沒回：$($c[3])（回：kit channel reply $($c[0]) $($c[1]) `"…`"）"
+                    $cl = Chan-Lead $c[0]; $to = $cl; $w = "巡邏：#$($c[0]) 的問題還沒回：$($c[3])（回：kit channel reply $($c[0]) $($c[1]) '…'）"
                     if ([int]$c[5] -ge 2 -and ($ob = Office-Boss)[1]) { $to = $ob[0]; $w = "巡邏：#$($c[0]) 的問題 #$($c[1]) 提醒 $cl $($c[5]) 次都沒動（$($c[3])），請改派或決定" }
                     $ht = Here-Tab; Task-Add (Join-Path $ChanDir "$($c[0]).tsv") 'nudge' $w $c[1] $ht[1] $ht[0]   # (kept first: counted even when not sent)
                     $t = Task-AgentTab $to

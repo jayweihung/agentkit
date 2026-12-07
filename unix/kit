@@ -4683,7 +4683,7 @@ EOF2
             [ -n "$nudge" ] || return 0
             [ -z "$co" ] || printf '%s\n' "$co" | while IFS=$US read -r ch id s x r nd z my; do   # a channel question: to its lead; nudged twice already: to the supervisor
                 [ "$r" = 0 ] || continue
-                chan_lead "$ch"; a=$CL; w="巡邏：#${ch} 的問題還沒回：${x}（回：kit channel reply ${ch} ${id} \"…\"）"
+                chan_lead "$ch"; a=$CL; w="巡邏：#${ch} 的問題還沒回：${x}（回：kit channel reply ${ch} ${id} '…'）"
                 if [ "$nd" -ge 2 ] && office_boss; then a=$OB; w="巡邏：#${ch} 的問題 #${id} 提醒 ${CL} ${nd} 次都沒動（${x}），請改派或決定"; fi
                 TF="$CHAN_DIR/$ch.tsv"; here_tab; task_add nudge "$w" "$id"   # (kept first: counted even when not sent)
                 if t=$(task_agent_tab "$a") && command -v hc >/dev/null 2>&1 && tell_send "$t" "$w" "chan:$ch:nudge:$id:$nd"; then say "#${ch} 的問題 #${id}：提醒 ${a}（${t}）"
@@ -4858,7 +4858,7 @@ cmd_channel() { # kit channel list [--agent A] [--json] | set NAME [--repo R]...
                 done <<EOF2
 $(printf '%s' "$fl" | tr "$US" '\n')
 EOF2
-                if command -v hc >/dev/null 2>&1 && tell_send "$t" "[#${nm}] ${H_AGENT:-${H_TAB:-使用者}} 問：${TX}${x:+（附檔：${x}）}（回：kit channel reply ${nm} ${id} \"…\"）" "chan:$nm:$id"; then [ "$a" != "$CL" ] || ok=true
+                if command -v hc >/dev/null 2>&1 && tell_send "$t" "[#${nm}] ${H_AGENT:-${H_TAB:-使用者}} 問：${TX}${x:+（附檔：${x}）}（回：kit channel reply ${nm} ${id} '…'）" "chan:$nm:$id"; then [ "$a" != "$CL" ] || ok=true
                 else warn "沒送到 ${t}（已經記在 #${nm} 了）"; fi
             done
             if [ -n "$json" ]; then printf '{"channel": %s, "id": %s, "lead": %s, "sent": %s}\n' "$(json_s "$nm")" "$id" "$(json_s "$CL")" "$ok" >&3

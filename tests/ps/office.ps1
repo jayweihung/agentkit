@@ -58,7 +58,7 @@ KitJ office patrol --idle x --json; $r1 = $rc; $j1 = J
 Kit office patrol extra; $r2 = $rc
 Check 'office patrol: --idle not digits, a word: refused' { $r1 -ne 0 -and $j1.error.code -ceq 'usage' -and $r2 -ne 0 }
 Kit api
-Check 'api: 1.44' { $out -ceq '1.44' }
+Check 'api: 1.45' { $out -ceq '1.45' }
 $env:PATH = $withHc; Kit office say '登入頁改好了。'; $env:PATH = $noHc
 Check 'office say: a sentence already ending in 。: no second 。' { (@(Log) -join "`n").Contains('] 新的一句話：登入頁改好了。照辦公室流程：') }
 # patrol: a meeting waiting for replies (kit 0.27.0, kit api 1.32)
@@ -100,7 +100,7 @@ Check 'channel set --lead alone: only the lead= line (repos, members kept); lead
 W "$CH/conf/tabs/t9/tab.tsv" "agent`tt7f`n"; W "$CH/conf/tabs/t3/tab.tsv" "agent`tdev`n"; $CL = Join-Path $CH 'conf/notes/channels'
 Set-Content -LiteralPath (Join-Path $FH 'log') -Value $null
 $env:PATH = $withHc; KitJ channel say qt-app '登入頁要用指紋嗎？' --json; $j1 = J; KitJ channel say herdr '誰管 herdr？' --json; $j2 = J; $env:PATH = $noHc
-Check 'channel say: kept (you: no agent, no tab), sent to the lead''s tab; a lead with no tab: kept, sent false' { $j1.id -eq 1 -and $j1.lead -ceq 't7f' -and $j1.sent -eq $true -and (ReadT "$CL/qt-app.tsv").EndsWith("`tsay`t`t`t登入頁要用指紋嗎？`t`n") -and @(Log).Count -eq 1 -and (@(Log)[0]).EndsWith('chan:qt-app:1 t9 [#qt-app] 使用者 問：登入頁要用指紋嗎？（回：kit channel reply qt-app 1 "…"）') -and $j2.lead -ceq 'boss' -and $j2.sent -eq $false }
+Check 'channel say: kept (you: no agent, no tab), sent to the lead''s tab; a lead with no tab: kept, sent false' { $j1.id -eq 1 -and $j1.lead -ceq 't7f' -and $j1.sent -eq $true -and (ReadT "$CL/qt-app.tsv").EndsWith("`tsay`t`t`t登入頁要用指紋嗎？`t`n") -and @(Log).Count -eq 1 -and (@(Log)[0]).EndsWith('chan:qt-app:1 t9 [#qt-app] 使用者 問：登入頁要用指紋嗎？（回：kit channel reply qt-app 1 ''…''）') -and $j2.lead -ceq 'boss' -and $j2.sent -eq $false }
 $env:KIT_TAB = 't3'; $env:PATH = $withHc; Kit channel say qt-app 'dev 問'; $env:KIT_TAB = 't9'; KitJ channel reply qt-app 2 '用 A' --json; $j1 = J; KitJ channel reply qt-app 1 '要' --json; $j2 = J; $env:PATH = $noHc; Remove-Item env:KIT_TAB
 KitJ channel show qt-app --json; $m = @((J).messages)
 Check 'channel reply: linked (answered); an agent asked: told in its tab; you asked: not sent' { $j1.id -eq 3 -and $j1.reply_to -eq 2 -and $j1.tab -ceq 't3' -and $j1.sent -eq $true -and $null -eq $j2.tab -and $j2.sent -eq $false -and (@($m | ForEach-Object { "$($_.id):$($_.from):$($_.reply_to):$($_.answered)" }) -join ',') -ceq '1:::True,2:dev::True,3:t7f:2:False,4:t7f:1:False' -and (@(Log)[-1]).EndsWith('chan:qt-app:3 t3 [#qt-app] t7f 回你的 #2：用 A') }
@@ -109,12 +109,12 @@ $o = [DateTimeOffset]::UtcNow.ToUnixTimeSeconds() - 10800
 foreach ($f in Get-ChildItem -LiteralPath $CL -File) { W $f.FullName ((@((ReadT $f.FullName).TrimEnd("`n").Split("`n") | ForEach-Object { "$o" + $_.Substring($_.IndexOf("`t")) }) -join "`n") + "`n") }
 KitJ office patrol --json; $s = @((J).stuck | Where-Object { $_.why -ceq 'channel' })
 Set-Content -LiteralPath (Join-Path $FH 'log') -Value $null; $env:PATH = $withHc; Kit office patrol --nudge; $env:PATH = $noHc
-Check 'office patrol: unanswered channel questions (id null, channel, msg, lead); --nudge: the lead told, a nudge line' { (@($s | ForEach-Object { "$($_.channel):$($_.msg):$($_.lead):$($_.nudged):$($null -eq $_.id)" }) -join ',') -ceq 'herdr:1:boss:0:True,qt-app:5:t7f:0:True' -and @(Log | Where-Object { $_.EndsWith('chan:qt-app:nudge:5:0 t9 巡邏：#qt-app 的問題還沒回：沒人回的（回：kit channel reply qt-app 5 "…"）') }).Count -eq 1 -and (ReadT "$CL/qt-app.tsv").EndsWith("`t5`n") }
-$env:KIT_TAB = 't9'; KitJ task new '做指紋登入' --channel qt-app --from-msg 5 --json; $j = J; Remove-Item env:KIT_TAB
+Check 'office patrol: unanswered channel questions (id null, channel, msg, lead); --nudge: the lead told, a nudge line' { (@($s | ForEach-Object { "$($_.channel):$($_.msg):$($_.lead):$($_.nudged):$($null -eq $_.id)" }) -join ',') -ceq 'herdr:1:boss:0:True,qt-app:5:t7f:0:True' -and @(Log | Where-Object { $_.EndsWith('chan:qt-app:nudge:5:0 t9 巡邏：#qt-app 的問題還沒回：沒人回的（回：kit channel reply qt-app 5 ''…''）') }).Count -eq 1 -and (ReadT "$CL/qt-app.tsv").EndsWith("`t5`n") }
 W "$CW/design.html" "<h1>稿</h1>`n"; Set-Content -LiteralPath (Join-Path $FH 'log') -Value $null
 $env:KIT_TAB = 't3'; $env:PATH = $withHc; KitJ channel say qt-app '設計稿看一下' --file design.html --json; $js = J; $env:PATH = $noHc; Remove-Item env:KIT_TAB
 KitJ channel show qt-app --json; $fm = @((J).messages)[-1]
-Check 'channel say --file: each member (not itself) gets it over hc put, the sentence says where it landed; show --json files' { $js.sent -eq $true -and @(Log)[0] -ceq "put t9 $(Join-Path (Get-Location).ProviderPath 'design.html')" -and (@(Log)[1]).EndsWith("t9 [#qt-app] dev 問：設計稿看一下（附檔：/in/t9/design.html）（回：kit channel reply qt-app $($js.id) `"…`"）") -and @(Log).Count -eq 2 -and @($fm.files).Count -eq 1 -and $fm.files[0].name -ceq 'design.html' }
+Check 'channel say --file: each member (not itself) gets it over hc put, the sentence says where it landed; show --json files' { $js.sent -eq $true -and @(Log)[0] -ceq "put t9 $(Join-Path (Get-Location).ProviderPath 'design.html')" -and (@(Log)[1]).EndsWith("t9 [#qt-app] dev 問：設計稿看一下（附檔：/in/t9/design.html）（回：kit channel reply qt-app $($js.id) '…'）") -and @(Log).Count -eq 2 -and @($fm.files).Count -eq 1 -and $fm.files[0].name -ceq 'design.html' }
+$env:KIT_TAB = 't9'; KitJ task new '做指紋登入' --channel qt-app --from-msg 5 --json; $j = J; Remove-Item env:KIT_TAB
 Check 'task new --channel --from-msg: the message quoted first, the channel says 開成任務 #N' { (@($j.thread)[1]).text -ceq '「沒人回的」（#qt-app 的訊息 #5，使用者 說的）' -and (ReadT "$CL/qt-app.tsv").EndsWith("`treply`tt7f`tt9`t開成任務 #$($j.id)`t5`n") }
 Pop-Location
 } finally { Done }
