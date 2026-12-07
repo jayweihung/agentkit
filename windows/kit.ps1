@@ -6913,6 +6913,7 @@ function Cmd-Event($rest) { # kit event ci|pr|review|ask|on <key> <result> [--no
     }
     if (-not $tk) { $tk = $tt }
     $pg = $kd -ceq 'ci' -and $rs -cin 'queued', 'running', 'merged'    # CI's progress (queued, running, merged into another run): not the end
+    $nd = $kd -ceq 'pr' -and $rs -cin 'blocked', 'stale'              # a PR stuck (green but held by a label/WIP/draft, or idle): wake who waits, keep waiting
     $ht = Here-Tab
     try { Ensure-Dir $TaskDir } catch { }
     $lf = Join-Path $TaskDir 'events.tsv'
@@ -6932,7 +6933,7 @@ function Cmd-Event($rest) { # kit event ci|pr|review|ask|on <key> <result> [--no
             if (-not $json) { Say ("  任務 #$n 行動 #${j}（" + $(if ($ag) { $ag } elseif ($t) { $t } else { '你' }) + "）：$xt（記下進度）") }
             continue
         }
-        Task-Add $f 'met' $note "$j|$rs" $ht[1] $ht[0]
+        Task-Add $f $(if ($nd) { 'prog' } else { 'met' }) $note "$j|$rs" $ht[1] $ht[0]
         if ($kd -ceq 'review' -and $rs -ceq 'ok') { Task-Add $f 'set' (Task-ShaT $ky) 'reviewed' $ht[1] $ht[0] }   # the sha reviewed OK, on the card
         $g = "$n`t$ag`t$t"; if (-not $gw.Contains($g)) { $gw.Add($g); $gj[$g] = New-List object }; $gj[$g].Add(@($j, $xt, $ch))
     }

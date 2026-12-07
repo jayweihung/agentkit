@@ -9,6 +9,7 @@
 更新後要做：每台 `kit self-update`。
 
 - 修：一張卡開過分工會議（就算已經收了），再 `kit task take` 不會再開第二次。
+- 新：`kit event pr <號碼> blocked|stale --note "…"`：PR 全綠卻被標籤、WIP、draft 擋著，或太久沒動，叫醒等 `pr:<號碼>` 的人、寫明原因，但等待不結束（記成進度）；之後 `merged` 才算到了。送的是看 PR 狀態的程式。
 
 ## 0.32.4（2026-12-07）
 

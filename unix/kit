@@ -5162,7 +5162,7 @@ event_card() { # event_card KIND KEY TASK NOTE : the card an event no action wai
 }
 cmd_event() { # kit event ci|pr|review|ask|on <key> <result> [--note "…"] [--task N] [--channel C] [--json] (README: kit event)
     local use="用法：kit event ci|pr|review|ask|on <鍵> <結果> [--note \"說明\"] [--task 編號] [--channel 頻道] [--json]"
-    local json="" a np=0 kd="" ky="" rs="" note="" tk="" ec="" tt="" nx="" po=null op=false out js="" id j ag t x ch dk w n pg="" gw="" gf k
+    local json="" a np=0 kd="" ky="" rs="" note="" tk="" ec="" tt="" nx="" nd="" po=null op=false out js="" id j ag t x ch dk w n pg="" gw="" gf k
     for a in "$@"; do [ "$a" = --json ] && { json=1; json_mode; break; }; done
     for a in "$@"; do                                              # (checked here: "$@" kept for the cards' machine)
         case $nx in note) note=$a; nx=; continue;; task) tk=$a; nx=; continue;; channel) ec=$a; nx=; continue;; esac
@@ -5190,6 +5190,7 @@ cmd_event() { # kit event ci|pr|review|ask|on <key> <result> [--note "…"] [--t
     fi
     tk=${tk:-$tt}
     case $kd:$rs in ci:queued|ci:running|ci:merged) pg=1;; esac     # CI's progress (queued, running, merged into another run): not the end
+    case $kd:$rs in pr:blocked|pr:stale) nd=1;; *) nd=;; esac       # a PR stuck (green but held by a label/WIP/draft, or idle): wake who waits, keep waiting
     here_tab
     mkdir -p "$TASK_DIR" 2>/dev/null; [ -w "$TASK_DIR" ] || die_c no-write "寫不進 $TASK_DIR"
     printf '%s\t%s\t%s\t%s\t%s\t%s\t%s' "$(date +%s)" "$kd" "$WKEY" "$rs" "$note" "$H_AGENT" "$H_TAB" >> "$TASK_DIR/events.tsv" &&   # an answer: where from, which machine
@@ -5208,7 +5209,7 @@ cmd_event() { # kit event ci|pr|review|ask|on <key> <result> [--note "…"] [--t
             [ -n "$json" ] || say "  任務 #${TN} 行動 #${j}（${ag:-${t:-你}}）：${x}（記下進度）"
             continue
         fi
-        task_add met "$note" "$j|$rs"
+        if [ -n "$nd" ]; then task_add prog "$note" "$j|$rs"; else task_add met "$note" "$j|$rs"; fi
         [ "$kd:$rs" != review:ok ] || task_add set "$WKEY$(t=$(sha_tree "$WKEY"); printf '%s' "${t:+ $t}")" reviewed     # the sha reviewed OK, on the card
         gw="$gw$id$US$j$US$ag$US$t$US$x$US$ch$LF"
     done <<EOF2

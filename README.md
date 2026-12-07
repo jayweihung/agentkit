@@ -507,6 +507,7 @@ agent 停下來等你點頭（例如要你同意才能裝、才能上線）時�
 
     kit event ci <commit sha> ok|fail --note "<幾個測試過了、哪一步紅了>"     CI 跑完（CI 腳本最後一步送）
     kit event pr <號碼> merged|closed|ok|fail                              PR 合併、關掉、它的檢查跑完
+    kit event pr <號碼> blocked|stale --note "<被什麼擋著>"                 PR 卡住（全綠卻被標籤／WIP／draft 擋著、太久沒動）：叫醒在等的，等待不結束（0.32.5 起）
     kit event review <commit sha> ok|fail --note "<審查的結論>"            審查做完
     kit event ask <kit pending 的名字> answered                             kit pending answer 自己會送，不用另外送
     kit event ci <commit sha> queued|running|merged --note "排第 2，約 03:40"  CI 的進度（0.31.2 起）：進隊、開始跑、被併進別輪
