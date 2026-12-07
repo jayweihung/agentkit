@@ -9,6 +9,7 @@
 更新後要做：每台 `kit self-update`；已經開著的 Claude 下一次提問或停下時就生效。
 
 - 修：Herdr 把還在跑的 Claude 畫成 zsh（卡 #86）。原因在 Claude 本身：啟動時問終端支不支援狀態回報（OSC 7501），只等 2 秒；接回大對話（約 30MB 以上）時它忙著讀對話，終端的回覆來不及被讀到，就當成不支援，整段都不送狀態。現在 kit 的 Claude hook 自己補送：啟動或接回時 `idle`、送出提問時 `working`、停下時 `idle`（被 kit 擋下繼續做時 `working`）。只在 Herdr 裡（有 `HC_TERMINAL_ID`）的 Claude 送；Claude 自己也送時重複無妨。Windows 的 hook 跑在隱藏的 console、寫不到那格，改呼叫 `hc report`（herdr-core 1626018 起；舊的 hc 沒有這個指令就什麼都不做）。
+- 新：一件事一張卡（卡 #90 會議 #4，站長問「你們解決問題有開任務嗎」）。`kit task act` 加行動時，那張卡沒做完的行動超過 8 個（`TASK_ACTMANY`）就提醒「跟這張卡不同的事，請 kit task new 另開一張」。站長自己打的字（不是 `<hc from>` 的訊息、通知或 / 指令），Claude 和 Codex 的 UserPromptSubmit hook 提醒一句：新的問題先開卡；同一格一小時最多一次。
 
 ## 0.32.12（2026-12-08）
 

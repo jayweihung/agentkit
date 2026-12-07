@@ -2689,13 +2689,28 @@ EOF
     else printf '%s\n' "${name:-Claude}"; fi
 }
 HANDOFF_AT="80 90"   # the context's % at which Claude is told (once each) to write HANDOFF.md before going on
-cmd_handoff_hook() { # Claude's (and Codex's) UserPromptSubmit hook: the context nearly full (the numbers kit statusline keeps) -> tell the
-    # agent, once at each of HANDOFF_AT, to write HANDOFF.md and its kit note before going on. Fast (one ps, one small
-    # file); nothing without kit's statusLine. Below the first: forgotten, so a /compact that fills up again is told again.
-    # Codex (its hooks.json, the same hook): what it hands over has its rollout (transcript_path): its last token_count
-    local in sid pid f j u w m pct lvl=0 a mark told tp line
+cmd_handoff_hook() { # Claude's (and Codex's) UserPromptSubmit hook: what handoff_ctx and card_nudge have to say, as one context
+    local in t n
     herdr_state working
-    in=$(cat); sid=$(str_of session_id "$in" | tr -cd 'A-Za-z0-9-'); tp=$(str_of transcript_path "$in")
+    in=$(cat); t=$(handoff_ctx "$in"); n=$(card_nudge "$in"); t="$t${t:+${n:+ }}$n"
+    [ -z "$t" ] || printf '{"hookSpecificOutput":{"hookEventName":"UserPromptSubmit","additionalContext":%s}}\n' "$(json_s "$t")"
+}
+card_nudge() { # card_nudge JSON : the user's own words (not an hc message or a notice) in a kit tab, at most once an hour: a new
+    # thing gets its own card, not one more action on a card about something else (#90)
+    local id=${HC_TERMINAL_ID:-} p d m now
+    case $id in ""|[.-]*|*[!A-Za-z0-9._-]*) return 0;; esac
+    p=$(str_of prompt "$1"); case $p in ""|"<"*|"（"*|"["*|"/"*) return 0;; esac
+    d=$(tab_dir "$id"); [ -f "$d/tab.tsv" ] || return 0
+    now=$(date +%s); m=$(tab_get "$d" cardnudge); [ -n "$m" ] && [ $((now - m)) -lt 3600 ] 2>/dev/null && return 0
+    tab_set "$d" cardnudge "$now" 2>/dev/null || return 0
+    printf '%s' 'kit: the user just typed this. If it is a new problem or a new thing to do, open a card for it first (kit task new "…" --channel <channel>) instead of adding it to a card about something else: one card for one thing. If it belongs to a card you are on, go on.'
+}
+handoff_ctx() { # handoff_ctx JSON : the context nearly full (the numbers kit statusline keeps) -> tell the agent, once at each of
+    # HANDOFF_AT, to write HANDOFF.md and its kit note before going on. Fast (one ps, one small file); nothing without kit's
+    # statusLine. Below the first: forgotten, so a /compact that fills up again is told again.
+    # Codex (its hooks.json, the same hook): what it hands over has its rollout (transcript_path): its last token_count
+    local in=$1 sid pid f j u w m pct lvl=0 a mark told tp line
+    sid=$(str_of session_id "$in" | tr -cd 'A-Za-z0-9-'); tp=$(str_of transcript_path "$in")
     case $tp in
     "$OMP_DIR"/sessions/*.jsonl|*/.omp/agent/sessions/*.jsonl)       # omp (kit's hook module): its session
         [ -f "$tp" ] || return 0; pid=$sid
@@ -2721,7 +2736,7 @@ cmd_handoff_hook() { # Claude's (and Codex's) UserPromptSubmit hook: the context
     told=$(cat "$mark" 2>/dev/null); [ "${told:-0}" -ge "$lvl" ] 2>/dev/null && return 0
     mkdir -p "$CTX_DIR" 2>/dev/null; printf '%s\n' "$lvl" > "$mark" 2>/dev/null || return 0
     find "$CTX_DIR" -name 'handoff-*' -mtime +7 -exec rm -f {} + 2>/dev/null
-    printf '{"hookSpecificOutput":{"hookEventName":"UserPromptSubmit","additionalContext":%s}}\n' "$(json_s "kit: this conversation's context is ${pct}% full ($(( u / 1000 ))k of $(( w / 1000 ))k tokens). Before the next step: write or update HANDOFF.md in the project folder (what is done, what is next, open questions, how to check it), run kit note with where you are and what is next, and tell the user, in their language, that the context is nearly full: a new session can carry on from HANDOFF.md and kit note --history, or they can /compact. Then go on with what the user asked.")"
+    printf '%s' "kit: this conversation's context is ${pct}% full ($(( u / 1000 ))k of $(( w / 1000 ))k tokens). Before the next step: write or update HANDOFF.md in the project folder (what is done, what is next, open questions, how to check it), run kit note with where you are and what is next, and tell the user, in their language, that the context is nearly full: a new session can carry on from HANDOFF.md and kit note --history, or they can /compact. Then go on with what the user asked."
 }
 
 # A log can be hundreds of MB: kit reads its last 8 MB (all of it only when those have nothing to go by), in one awk
@@ -5228,6 +5243,8 @@ EOF2
                     case ",$k," in *",$x,"*) ;; *) k="$k${k:+,}$x";; esac
                 done
                 here_tab; task_add act "$TX" "$k|$to"
+                no=$(LC_ALL=C awk -F'\t' '$1 ~ /^[0-9]+$/ && NF >= 5 { if ($2 == "act") o[++k] = 1; else if ($2 == "actdone") delete o[$6 + 0] } END { for (i in o) n++; print n + 0 }' "$TF")
+                [ "$no" -le "${TASK_ACTMANY:-8}" ] || warn "提醒：任務 #${TN} 已有 ${no} 個沒做完的行動；跟這張卡不同的事，請 kit task new 另開一張（一件事一張卡，#90）"
                 sm=""; [ -z "$to" ] || [ -z "$H_TAB" ] ||                   # the taker hands a piece out: its open split-work meeting (task_split) is settled
                     sm=$(LC_ALL=C awk -F'\t' -v t="$H_TAB" '$1 ~ /^[0-9]+$/ && NF >= 5 { if ($2 == "meet") { n++; if ($5 == "分工" && $4 == t) o[n] = 1 } else if ($2 == "meetend") delete o[$6 + 0] } END { for (i in o) { print i; exit } }' "$TF")
                 [ -z "$sm" ] || { task_add meetend "${TX}（${to}）" "$sm"; ( split_chan "$(task_cards tabs "$TF" | head -n 1)" "$TN" "分工：${TX}（${to}）" ) || :; }

@@ -3742,11 +3742,24 @@ function Cmd-Statusline { # what Claude's statusLine runs: keep the numbers for 
     if ($pct -and $w) { [Console]::Out.Write("$nm · context $pct%（$([long][Math]::Floor($uk / 1000))k / $([long][Math]::Floor([long]$w / 1000))k）`n") } else { [Console]::Out.Write("$nm`n") }
 }
 $script:HandoffAt = @(80, 90)   # the context's % at which Claude is told (once each) to write HANDOFF.md before going on
-function Cmd-HandoffHook { # Claude's UserPromptSubmit hook (the same as unix/kit's handoff-hook): the context nearly full -> tell the
-    # agent, once at each of HandoffAt, to write HANDOFF.md and its kit note before going on; below the first: forgotten
-    # Codex (its hooks.json, the same hook): what it hands over has its rollout (transcript_path): its last token_count
+function Cmd-HandoffHook { # Claude's (and Codex's) UserPromptSubmit hook (as unix/kit's): what Handoff-Ctx and Card-Nudge have to say, as one context
     Herdr-State 'working'
-    $in = Read-Stdin; $sid = (Str-Of 'session_id' $in) -replace '[^A-Za-z0-9-]', ''
+    $in = Read-Stdin; $t = [string](Handoff-Ctx $in); $n = [string](Card-Nudge $in)
+    if ($t -and $n) { $t = "$t $n" } elseif ($n) { $t = $n }
+    if ($t) { [Console]::Out.Write('{"hookSpecificOutput":{"hookEventName":"UserPromptSubmit","additionalContext":' + (Json-S $t) + "}}`n") }
+}
+function Card-Nudge([string]$in) { # the user's own words (not an hc message or a notice) in a kit tab, at most once an hour: a new thing gets its own card (#90)
+    $id = [string]$env:HC_TERMINAL_ID; if ($id -cnotmatch '^[A-Za-z0-9_][A-Za-z0-9._-]{0,63}\z') { return '' }
+    $p = Str-Of 'prompt' $in; if (-not $p -or $p -match '^[<（\[/]') { return '' }
+    $d = Tab-Dir $id; if (-not (Test-Path -LiteralPath (Join-Path $d 'tab.tsv'))) { return '' }
+    $now = [DateTimeOffset]::UtcNow.ToUnixTimeSeconds(); $m = 0L; if ([long]::TryParse((Tab-Get $d 'cardnudge'), [ref]$m) -and $now - $m -lt 3600) { return '' }
+    try { Tab-Set $d 'cardnudge' "$now" } catch { return '' }
+    'kit: the user just typed this. If it is a new problem or a new thing to do, open a card for it first (kit task new "…" --channel <channel>) instead of adding it to a card about something else: one card for one thing. If it belongs to a card you are on, go on.'
+}
+function Handoff-Ctx([string]$in) { # the context nearly full -> tell the agent, once at each of HandoffAt, to write HANDOFF.md and its kit note
+    # before going on; below the first: forgotten (as unix/kit's handoff_ctx)
+    # Codex (its hooks.json, the same hook): what it hands over has its rollout (transcript_path): its last token_count
+    $sid = (Str-Of 'session_id' $in) -replace '[^A-Za-z0-9-]', ''
     $tp = Ctx-Unjs (Str-Of 'transcript_path' $in)
     if ($tp -and ((Ctx-Under $tp (Join-Path $OmpDir 'sessions')) -or $tp -match '[\\/]\.omp[\\/]agent[\\/]sessions[\\/].*\.jsonl$')) {   # omp (kit's hook module)
         if (-not (Test-Path -LiteralPath $tp -PathType Leaf)) { return }
@@ -3785,7 +3798,7 @@ function Cmd-HandoffHook { # Claude's UserPromptSubmit hook (the same as unix/ki
     try { [void](New-Item -ItemType Directory -Path $CtxDir -Force -ErrorAction Stop); [IO.File]::WriteAllText($mark, "$lvl`n") } catch { return }
     Get-ChildItem -LiteralPath $CtxDir -Filter 'handoff-*' -File -ErrorAction SilentlyContinue | Where-Object { $_.LastWriteTime -lt (Get-Date).AddDays(-7) } | Remove-Item -Force -ErrorAction SilentlyContinue
     $msg = "kit: this conversation's context is ${pct}% full ($([long][Math]::Floor([long]$u / 1000))k of $([long][Math]::Floor([long]$w / 1000))k tokens). Before the next step: write or update HANDOFF.md in the project folder (what is done, what is next, open questions, how to check it), run kit note with where you are and what is next, and tell the user, in their language, that the context is nearly full: a new session can carry on from HANDOFF.md and kit note --history, or they can /compact. Then go on with what the user asked."
-    [Console]::Out.Write('{"hookSpecificOutput":{"hookEventName":"UserPromptSubmit","additionalContext":' + (Json-S $msg) + "}}`n")
+    $msg
 }
 # A log can be hundreds of MB: kit reads its last 8 MB (all of it only when those have nothing to go by), line by line
 # from a seek, never the whole file into memory.
@@ -7539,6 +7552,10 @@ function Cmd-Task($rest) { # kit task new|list|show|say|set|take|done|act|meet|s
                     if (-not $af.Contains($x)) { $af.Add($x) }
                 }
                 $ht = Here-Tab; Task-Add $tn[1] 'act' $tx (($af.ToArray() -join ',') + '|' + $to) $ht[1] $ht[0]
+                $op = @{}; $kk = 0; foreach ($l in [IO.File]::ReadAllLines($tn[1], $Utf8)) { $e = $l.Split("`t"); if ($e.Count -lt 5 -or $e[0] -cnotmatch '^[0-9]+\z') { continue }
+                    if ($e[1] -ceq 'act') { $kk++; $op["$kk"] = 1 } elseif ($e[1] -ceq 'actdone' -and $e.Count -gt 5) { $op.Remove([string][long]$e[5]) } }
+                $mx = if ($env:TASK_ACTMANY) { [int]$env:TASK_ACTMANY } else { 8 }
+                if ($op.Count -gt $mx) { Warn "提醒：任務 #$($tn[0]) 已有 $($op.Count) 個沒做完的行動；跟這張卡不同的事，請 kit task new 另開一張（一件事一張卡，#90）" }
                 $sm = ''; if ($to -and $ht[0]) {                          # the taker hands a piece out: its open split-work meeting (Task-Split) is settled (as unix/kit)
                     $o = [ordered]@{}; $nm = 0
                     foreach ($l in [IO.File]::ReadAllLines($tn[1], $Utf8)) { $e = $l.Split("`t"); if ($e.Count -lt 5 -or $e[0] -cnotmatch '^[0-9]+\z') { continue }

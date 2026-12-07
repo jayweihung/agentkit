@@ -750,4 +750,9 @@ tk act "$z" "五" --agent qa2 >/dev/null 2>&1; pj=$( cd "$W" && TASK_ACTIDLE=0 A
 check "office patrol: an action given and not moved for 30 min (TASK_ACTIDLE): act, 行動 #k 派了還沒動, to whose it is; one after others not done: not this one" 'printf "%s" "$pj" | mj /dev/stdin "x=[s for s in d[\"stuck\"] if s[\"id\"]==$z and s[\"why\"]==\"act\"]; assert [s[\"text\"] for s in x]==[\"五\"], x"'
 if [ -n "$PWSH" ]; then a=$(tk show "$z" --json 2>/dev/null); b=$(tp show "$z" --json 2>/dev/null); pk=$( cd "$W" && TASK_ACTIDLE=0 AGENTKIT_CONFIG="$TK/conf" "$PWSH" -NoProfile -File "$HERE/../windows/kit.ps1" office patrol --json 2>/dev/null )
     check "kit.ps1 acts[].now, stuck, patrol act idle: the same" '[ -n "$a" ] && [ "$a" = "$b" ] && [ "$pj" = "$pk" ]'; fi
+# ---------- one card for one thing: adding past TASK_ACTMANY open actions reminds to open a new card (#90) ----------
+y=$(tk new "大雜燴" --json 2>/dev/null | mj /dev/stdin "print(d[\"id\"])"); for i in 1 2; do tk act "$y" "事 $i" >/dev/null 2>&1; done
+w2=$(TASK_ACTMANY=2 tk act "$y" "事 3" 2>&1 >/dev/null); tk act "$y" 1 done --proof "x: #1" >/dev/null 2>&1; w3=$(TASK_ACTMANY=3 tk act "$y" "事 4" 2>&1 >/dev/null)
+check "task act: more open actions than TASK_ACTMANY: reminded to open a new card; a done one not counted" 'echo "$w2" | grep -q "已有 3 個沒做完的行動；跟這張卡不同的事，請 kit task new" && [ -z "$w3" ]'
+if [ -n "$PWSH" ]; then w4=$(TASK_ACTMANY=2 tp act "$y" "事 5" 2>&1 >/dev/null); check "kit.ps1 task act: the same reminder" 'echo "$w4" | grep -q "已有 4 個沒做完的行動；跟這張卡不同的事，請 kit task new"'; fi
 finish

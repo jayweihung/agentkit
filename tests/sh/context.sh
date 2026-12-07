@@ -394,6 +394,15 @@ if [ -n "$PWSH" ]; then
     rm -f "$H7/.config/agentkit/ctx/handoff-cx-1"; c3=$(cho "'$PWSH' -NoProfile -File '$HERE/../windows/kit.ps1'")
     check "handoff-hook (Codex, kit.ps1): the same JSON" '[ "$c3" = "$c1" ]'
 fi
+# the user's own words in a kit tab: a new thing gets its own card (#90); once an hour; not an hc message, a notice, a command
+mkdir -p "$H7/.config/agentkit/tabs/tz"; printf 'agent\tdev\n' > "$H7/.config/agentkit/tabs/tz/tab.tsv"
+nh() { printf '{"session_id":"nd-1","prompt":"%s"}' "$2" | HOME="$H7" HC_TERMINAL_ID=tz sh -c "$1 handoff-hook"; }
+n0=$(nh "'$KIT'" '<hc from=\"t3\">做這個</hc>'); n1=$(nh "'$KIT'" '手機那頁很擠'); n2=$(nh "'$KIT'" '還有這個')
+check "handoff-hook: the user's own words in a kit tab: open a card for a new thing (valid JSON), once an hour; an hc message: nothing" '[ -z "$n0" ] && echo "$n1" | grep -qF "one card for one thing" && echo "$n1" | LC_ALL=C awk -f "$JA" >/dev/null && [ -z "$n2" ]'
+if [ -n "$PWSH" ]; then
+    printf 'agent\tdev\n' > "$H7/.config/agentkit/tabs/tz/tab.tsv"; n4=$(nh "'$PWSH' -NoProfile -File '$HERE/../windows/kit.ps1'" '手機那頁很擠')
+    check "handoff-hook (kit.ps1): the same card reminder" '[ "$n4" = "$n1" ]'
+fi
 # omp: kit's hook module runs the same hook before each prompt with its session (transcript_path)
 OSH="$H7/.omp/agent/sessions/z/2026-11-12T06-00-00-000Z_ho.jsonl"; mkdir -p "${OSH%/*}"
 printf '{"type":"session","version":3,"id":"ho","cwd":"/x"}\n{"type":"model_change","model":"anthropic/claude-opus-5-5"}\n{"type":"message","message":{"role":"assistant","provider":"anthropic","model":"claude-opus-5-5","usage":{"input":4},"contextSnapshot":{"promptTokens":850000,"compactionEpoch":0},"stopReason":"stop"}}\n' > "$OSH"
