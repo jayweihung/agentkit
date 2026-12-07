@@ -230,7 +230,11 @@ if command -v openssl >/dev/null; then
         out=$(note_sh "$PWSH" -NoProfile -File "$HERE/../windows/kit.ps1" pending answer s1 買 --json 2>/dev/null); rc=$?
         note_sh "$PWSH" -NoProfile -File "$HERE/../windows/kit.ps1" pending sign-message s1 買 --at 1765000000 --host mac1 > "$T/sm2" 2>/dev/null
         check "kit.ps1 pending sign-message: the same bytes" 'cmp -s "$T/sm" "$T/sm2"'
-        check "kit.ps1 pending add --sign: the same file, status --json, list; no --sig: need-sig" '[ "$(sed -n 9,11p "$PD/s1")" = "$(printf "買\n不買\n\tsign")" ] && [ -n "$a" ] && [ "$a" = "$b" ] && [ "$o1" = "$o2" ] && [ $rc -ne 0 ] && printf "%s" "$out" | mj /dev/stdin "assert d[\"error\"][\"code\"]==\"need-sig\""'
+        # one check each, so a red says which part (12/7: the joined check went red once on home-ci with no clue)
+        check "kit.ps1 pending add --sign: the same file" '[ "$(sed -n 9,11p "$PD/s1")" = "$(printf "買\n不買\n\tsign")" ]'
+        check "kit.ps1 pending add --sign: the same status --json" '[ -n "$a" ] && [ "$a" = "$b" ]'; [ "$a" = "$b" ] || { printf '%s\n' "$a" > "$T/st.sh"; printf '%s\n' "$b" > "$T/st.ps"; diff "$T/st.sh" "$T/st.ps" | head -8 >&2; }
+        check "kit.ps1 pending add --sign: the same list" '[ "$o1" = "$o2" ]'; [ "$o1" = "$o2" ] || { printf '%s\n' "$o1" > "$T/ls.sh"; printf '%s\n' "$o2" > "$T/ls.ps"; diff "$T/ls.sh" "$T/ls.ps" | head -8 >&2; }
+        check "kit.ps1 pending answer --sign without --sig: need-sig" '[ $rc -ne 0 ] && printf "%s" "$out" | mj /dev/stdin "assert d[\"error\"][\"code\"]==\"need-sig\""'
         mkdir -p "${SPUB%/*}"; echo "$pub" > "$SPUB"
         o1=$(note_sh "$PWSH" -NoProfile -File "$HERE/../windows/kit.ps1" pending answer s1 不買 --sig "$sig" --at 1765000000 --host mac1 --json 2>/dev/null); r1=$?
         out=$(note_sh "$PWSH" -NoProfile -File "$HERE/../windows/kit.ps1" pending answer s1 買 --sig "$sig" --at 1765000000 --host mac1 --json 2>/dev/null); rc=$?
