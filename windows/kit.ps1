@@ -5448,8 +5448,8 @@ function Note-Page([bool]$force, [string]$text, [string]$dir, $ht) { # this tab'
     $np = Join-Path $d 'status.json'
     if (-not $force -and (Test-Path -LiteralPath $np -PathType Leaf) -and -not ([IO.File]::ReadAllText($np, $Utf8)).Contains('"by": "kit"')) { return '' }
     $w = @(foreach ($id in @(Pend-Ids)) { $r = Pend-Read $id; if ($r -and $r[5] -ceq $ht[0]) { '{"text": ' + (Json-S $r[3]) + ', "cmd": ' + (Json-S "kit pending answer $id …") + '}' } })   # waiting: what this tab asked you
-    $dg = New-List; $td = New-List; $dn = New-List 'object'
-    if ($text) { $dg.Add('{"text": ' + (Json-S ($text.Split("`n")[0])) + ', "project": ' + (Json-S (Split-Path -Leaf $dir)) + '}') }
+    [array]::Reverse($w)                                             # newest first
+    $dg = New-List; $td = New-List; $dn = New-List 'object'; $fp = $null
     $out = @()
     if (-not $env:KIT_TASKS_HERE -and (Office-Get 'tasks')) {         # the cards on another machine: its page lines from there
         # shortcut: a kit error there (e.g. an older kit) ends this kit with exit 1 (Task-Far), after the note is written; upgrade when that bites
@@ -5462,7 +5462,9 @@ function Note-Page([bool]$force, [string]$text, [string]$dir, $ht) { # this tab'
         if ($c[2] -ceq 'done') { $dn.Add(@([long]$c[5], ('{"text": ' + (Json-S $x) + ', "project": ' + $pj + ', "date": ' + (Json-S ([DateTimeOffset]::FromUnixTimeSeconds([long]$c[5]).ToLocalTime().ToString('yyyy-MM-dd'))) + '}'))) }
         elseif ($c[2] -ceq 'todo') { $td.Add('{"text": ' + (Json-S $x) + ', "project": ' + $pj + '}') }
         else { $dg.Add('{"text": ' + (Json-S ($x + $(if ($c[6]) { "（等 $($c[6])）" }))) + ', "project": ' + $pj + '}') }
+        if ($c[2] -cne 'done' -and -not $fp) { $fp = $pj }
     }
+    if ($text) { $dg.Insert(0, '{"text": ' + (Json-S ($text.Split("`n")[0])) + ', "project": ' + $(if ($fp) { $fp } else { Json-S (Split-Path -Leaf $dir) }) + '}') }   # the note: under its card, else its folder
     $dj = @($dn.ToArray() | Sort-Object { $_[0] } -Descending | Select-Object -First 20 | ForEach-Object { $_[1] })
     $tl = @($text.Split("`n")); $ti = if ($tl.Count -gt 1 -and $tl[1]) { $tl[1] } elseif ($ht[1]) { $ht[1] } else { $ht[0] }
     try { Ensure-Dir $d; Write-Text "$np.tmp" ('{"title": ' + (Json-S $ti) + ', "updated": ' + (Json-S ((Get-Date).ToString('yyyy-MM-ddTHH:mm:sszzz'))) + ', "by": "kit", "waiting": [' + ($w -join ', ') + '], "doing": [' + ($dg.ToArray() -join ', ') + '], "todo": [' + ($td.ToArray() -join ', ') + '], "done": [' + ($dj -join ', ') + "]}`n"); Move-Over "$np.tmp" $np } catch { return '' }

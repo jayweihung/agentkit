@@ -3734,16 +3734,15 @@ here_tab() { # here_tab [PID] : H_TAB H_AGENT: the tab this runs in (kit open's 
 note_day() { date -d "@$1" +%F 2>/dev/null || date -r "$1" +%F 2>/dev/null; }   # note_day EPOCH : YYYY-MM-DD here
 note_page() { # note_page FORCE TEXT DIR : this tab's agent-page status.json made from kit (the note TEXT, its pending items, the card
     # actions it has, done ones kept), "by": "kit"; not FORCE: only over one kit made (or none yet). NP its path; 1: not written
-    local b="$HOME/.config/herdr-app/mods/agent-page" d f w="" dg="" td="" dn="" id k st x ch t wk ti
+    local b="$HOME/.config/herdr-app/mods/agent-page" d f w="" dg="" td="" dn="" id k st x ch t wk ti pj=""
     [ -n "$H_TAB" ] && ! far_tab "$H_TAB" && [ -d "$b" ] || return 1
     if [ -f "$b/main.js" ]; then d="$b/.pages/$H_TAB"; else d="$b/pages/$H_TAB"; fi   # (agent-page not installed here: pages/)
     NP="$d/status.json"
     [ -n "$1" ] || [ ! -f "$NP" ] || grep -q '"by": "kit"' "$NP" || return 1
     for id in $(pend_ids); do                                   # waiting: what this tab asked you
         pend_read "$id" && [ "$P_TAB" = "$H_TAB" ] || continue
-        w="$w${w:+, }{\"text\": $(json_s "$P_WHAT"), \"cmd\": $(json_s "kit pending answer $id …")}"
+        w="{\"text\": $(json_s "$P_WHAT"), \"cmd\": $(json_s "kit pending answer $id …")}${w:+, }$w"   # newest first
     done
-    [ -z "$2" ] || dg="{\"text\": $(json_s "${2%%"$LF"*}"), \"project\": $(json_s "${3##*/}")}"
     while IFS=$US read -r id k st x ch t wk; do                   # the card actions it has
         [ -n "$id" ] || continue
         x="#${id} 行動 ${k}：${x}"; ch=${ch:+#$ch}
@@ -3752,9 +3751,11 @@ note_page() { # note_page FORCE TEXT DIR : this tab's agent-page status.json mad
             todo) td="$td${td:+, }{\"text\": $(json_s "$x"), \"project\": $(json_s "${ch:-任務 #$id}")}";;
             *) dg="$dg${dg:+, }{\"text\": $(json_s "$x${wk:+（等 ${wk}）}"), \"project\": $(json_s "${ch:-任務 #$id}")}";;
         esac
+        [ "$st" = done ] || [ -n "$pj" ] || pj=${ch:-任務 #$id}
     done <<EOF2
 $( (QUIET=1 cmd_task page) 2>/dev/null)
 EOF2
+    [ -z "$2" ] || dg="{\"text\": $(json_s "${2%%"$LF"*}"), \"project\": $(json_s "${pj:-${3##*/}}")}${dg:+, }$dg"   # the note: under its card, else its folder
     dn=$(printf '%s' "$dn" | LC_ALL=C sort -t"$US" -k1,1nr | head -n 20 | cut -d"$US" -f2- | awk 'NF { printf "%s%s", (n++ ? ", " : ""), $0 }')
     ti=$(printf '%s\n' "$2" | sed -n 2p); [ -n "$ti" ] || ti=${H_AGENT:-$H_TAB}
     mkdir -p "$d" 2>/dev/null || return 1
