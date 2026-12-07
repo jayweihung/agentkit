@@ -1675,6 +1675,7 @@ tab_session() { # Claude's SessionStart JSON (stdin) -> its session_id in the ta
     done
     [ "$c" = claude ] && { [ "$p" = "$q" ] || [ "$(ps -o ppid= -p "$p" 2>/dev/null | tr -d ' ')" = "$q" ]; } || return 0
     IFS= read -r -t 2 -d '' j || :                            # (Claude closes stdin; read once, only here)
+    [ "$(str_of source "$j")" = compact ] || herdr_state idle     # (a resumed big conversation sends none itself, #86; compact: mid-turn)
     s=$(str_of session_id "$j"); case $s in ""|*[!A-Za-z0-9_-]*) return 0;; esac
     tab_set "$t" session "$s" 2>/dev/null || :
 }
@@ -2693,6 +2694,7 @@ cmd_handoff_hook() { # Claude's (and Codex's) UserPromptSubmit hook: the context
     # file); nothing without kit's statusLine. Below the first: forgotten, so a /compact that fills up again is told again.
     # Codex (its hooks.json, the same hook): what it hands over has its rollout (transcript_path): its last token_count
     local in sid pid f j u w m pct lvl=0 a mark told tp line
+    herdr_state working
     in=$(cat); sid=$(str_of session_id "$in" | tr -cd 'A-Za-z0-9-'); tp=$(str_of transcript_path "$in")
     case $tp in
     "$OMP_DIR"/sessions/*.jsonl|*/.omp/agent/sessions/*.jsonl)       # omp (kit's hook module): its session
@@ -5289,6 +5291,7 @@ EOF2
             [ $np = 0 ] || die_c usage "$use"
             hin=""; [ -z "$hook" ] || hin=$(cat)                         # (what Claude hands over: stop_hook_active)
             [ -z "$hook" ] || pend_expire >/dev/null 2>&1                # (every machine with an agent: a --default whose time came)
+            [ -z "$hook" ] || herdr_state idle                           # (blocked below: working again)
             here_tab; out=""
             if [ -z "$H_TAB" ]; then :
             elif [ -n "$far" ]; then task_far task stopcheck                    # its lines there, back to "id US kind US k US text"
@@ -5321,14 +5324,14 @@ EOF2
                 if [ -f "$t/tab.tsv" ]; then                            # this round (since the last stop): commits here, no card -> block once
                     s0=$(tab_get "$t" stopat); tab_set "$t" stopat "$(date +%s)" 2>/dev/null   # shortcut: a tab's first stop only notes the time (its first round not checked)
                     if [ -z "$k" ] && [ -n "$s0" ] && ! printf '%s' "$hin" | grep -q '"stop_hook_active": *true' && s0=$(stop_commits "$s0") && [ "$s0" -gt 0 ] && w=$("$0" task mine 2>/dev/null) && [ -z "$w" ]; then
-                        printf '{"decision": "block", "reason": %s}\n' "$(json_s "這一輪 commit 了 ${s0} 個，可是這格沒有接著還沒做完的任務卡：先 kit task new \"…\" --channel <頻道> 或 kit task take N，讓做的事對到卡（commit 訊息最後加 Task: N）")"; return 0; fi
+                        herdr_state working; printf '{"decision": "block", "reason": %s}\n' "$(json_s "這一輪 commit 了 ${s0} 個，可是這格沒有接著還沒做完的任務卡：先 kit task new \"…\" --channel <頻道> 或 kit task take N，讓做的事對到卡（commit 訊息最後加 Task: N）")"; return 0; fi
                 fi
                 [ "$(tab_get "$t" stopcheck)" != "$k" ] || return 0
                 [ -f "$t/tab.tsv" ] && tab_set "$t" stopcheck "$k" 2>/dev/null && [ "$(tab_get "$t" stopcheck)" = "$k" ] || return 0   # (not kept: no block, or it would block every time)
                 [ -n "$k" ] || return 0
                 x=$(printf '%s\n' "$x" | awk '{ printf "%s%s", (NR > 1 ? "；" : ""), $0 }'); case $x in *。|*！|*？) w="";; *) w="。";; esac
                 case ",$k" in *:user:*|*:chan:*) uw="站長問的先回（kit task say N --kind reply、kit channel reply 頻道 編號）；";; *) uw="";; esac   # (only when yours are left)
-                printf '{"decision": "block", "reason": %s}\n' "$(json_s "這格還有任務上的事沒做完：${x}${w}做完用 kit task act N k done --proof \"跑了什麼、看到什麼\" 標掉（目標卡：做到完成條件，kit task done N … --proof …）；${uw}真的要等，用 kit task act N k --wait 種類:鍵 記下等什麼（ci:<sha>、pr:<號碼>、review:<sha>、ask:<名字>、time:<HH:MM>；到了 kit 叫醒你），等別人就用 kit task say N 說等誰，再停。")"
+                herdr_state working; printf '{"decision": "block", "reason": %s}\n' "$(json_s "這格還有任務上的事沒做完：${x}${w}做完用 kit task act N k done --proof \"跑了什麼、看到什麼\" 標掉（目標卡：做到完成條件，kit task done N … --proof …）；${uw}真的要等，用 kit task act N k --wait 種類:鍵 記下等什麼（ci:<sha>、pr:<號碼>、review:<sha>、ask:<名字>、time:<HH:MM>；到了 kit 叫醒你），等別人就用 kit task say N 說等誰，再停。")"
             elif [ -n "$json" ]; then printf '{"left": [%s]}\n' "$a" >&3
             elif [ -n "$x" ]; then printf '%s\n' "$x"; fi;;
         *) die_c usage "$use";;
@@ -6492,6 +6495,18 @@ hc_get() { # hc_get ADDRESS -> "pid US its program's pid US folder US status US 
         END { m = rm != "" ? rm : sm; gsub(/[\t\r\n]/, " ", m); printf "%s\037%s\037%s\037%s\037%s\037%s\n", p, fp, (fc != "" ? fc : c), st, ms, m }'
 }
 hc_tool() { case $1 in claude-code|claude) echo claude;; codex) echo codex;; omp|pi) echo omp;; esac; }   # Herdr's agent -> kit's tool
+herdr_state() { # herdr_state working|idle : from Claude's hooks, tell Herdr what Claude is doing (OSC 7501 to its terminal).
+    # Claude sends it itself, but not after claude --resume of a big conversation (#86): Herdr then draws the tab as zsh.
+    # The hook has no terminal of its own: the first parent that has one (Claude's). Sent twice when Claude sends too: harmless.
+    [ -n "${HC_TERMINAL_ID:-}" ] && [ "${CLAUDECODE:-}" = 1 ] || return 0
+    local p=$PPID t="" i=0
+    while [ $i -lt 6 ] && [ "${p:-0}" -gt 1 ] 2>/dev/null; do
+        t=$(ps -o tty= -p "$p" 2>/dev/null | tr -d ' ')
+        case $t in ""|"?"|"??") t=""; p=$(ps -o ppid= -p "$p" 2>/dev/null | tr -d ' '); i=$((i + 1));; *) break;; esac
+    done
+    [ -n "$t" ] && [ -w "/dev/$t" ] || return 0
+    printf '\033]7501;state=%s:app=claude-code\033\\' "$1" > "/dev/$t" 2>/dev/null || :
+}
 tool_title_of() { case $1 in claude) echo Claude Code;; codex) echo Codex;; *) echo omp;; esac; }
 tell_ver() { [ -f "$STATE" ] && awk -F'\t' '$1 == "ver" || $1 ~ /^dir:.*:ver$/ { print $1 "\t" $2 "\t" $3 }' "$STATE"; return 0; }
 plugin_hooks() { # plugin_hooks PLUGINDIR : it brings hooks (hooks/*.json, or plugin.json's hooks)
