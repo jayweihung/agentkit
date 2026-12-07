@@ -454,12 +454,12 @@ agent 停下來等你點頭（例如要你同意才能裝、才能上線）時�
     kit task set <編號> state|channel|title|goal|verify|why|bounds <值>        改狀態、頻道、標題、目標、怎麼驗證、為什麼、邊界（不做什麼；0.31.7 起）
     kit task set <編號> sent|reviewed|live [sha] [--machine 機器]           送審、審查 OK、實際裝的 sha（沒給：這個資料夾 git 的 HEAD；0.32.0 起；live 每台一筆，0.32.1 起）
     kit task take <編號> [--off]                                              這一格接下（--off：放下）
-    kit task done <編號> "下次怎麼改" --proof "跑了什麼、看到什麼"               做完了，記一句下次怎麼做更好；一定要附驗證（0.32.8 起）
+    kit task done <編號> "下次怎麼改" --proof "跑了什麼、看到什麼"               做完了，記一句下次怎麼做更好；一定要附驗證（0.32.8 起；0.32.9 起要附證據：commit、#號碼、網址、檔案）
     kit task goal <編號> --owner agent --due HH:MM|"YYYY-MM-DD HH:MM" --when "完成條件"   目標卡：誰負責到完成、期限、怎樣算達成（0.32.8 起）
     kit task act <編號> "行動" [--agent agent] [--after 行動編號]... [--json]    記一個行動（0.25.0 起）
     kit task act <編號> <行動編號> --agent agent [--json]                   改派：還沒做完的行動改給別人（0.32.7 起）
     kit task check-commit <commit 訊息檔>                                       commit 要對到任務卡（git 的 commit-msg 鉤子；0.32.2 起）
-    kit task act <編號> <行動編號> done --proof "跑了什麼、看到什麼" [--json]   行動做完了，叫醒等它的行動；一定要附驗證（0.32.8 起）
+    kit task act <編號> <行動編號> done --proof "跑了什麼、看到什麼" [--json]   行動做完了，叫醒等它的行動；一定要附驗證（0.32.8 起；0.32.9 起要附證據：commit、#號碼、網址、檔案）
     kit task act <編號> ["行動" | <行動編號>] --wait 種類:鍵 [--eta 分鐘]          這個行動在等一個事件（0.31.0 起）
     kit task meet <編號> --with agent,agent... [--] "題目" [--json]            開會：問幾個 agent（或別台的格 機器/格子）的看法（0.27.0 起）
     kit task meet <編號> --close "結論" [--json]                              最近一個開著的會議做結論
@@ -474,7 +474,7 @@ agent 停下來等你點頭（例如要你同意才能裝、才能上線）時�
 - 編號：現在最大的加一；兩個同時開，後面那個拿下一號。
 - 頻道：沒給 `--channel` 就用這個資料夾的 git repo 名字（小寫，英數字以外換成 `-`）；有頻道的 `repos=` 寫了這個 repo（0.30.0 起，見下面的 `kit channel`）就用那個頻道（好幾個都寫了：照名字排第一個）；不在 git repo 裡就沒有頻道。頻道、agent 名字只能有小寫英文字母、數字、`-`。
 - 狀態：`new`、`doing`、`review`、`verify`、`done`。開的時候是 `new`，有人接就變 `doing`，`kit task done` 變 `done`，其他用 `kit task set <編號> state <狀態>` 改。
-- 做完要附驗證（0.32.8 起）：`kit task act N K done` 和 `kit task done N` 一定要 `--proof "跑了什麼、看到什麼"`（一行，最多 300 bytes）；沒給或只有空白：`usage`「標做完要附驗證：--proof "跑了什麼、看到什麼"」，什麼都不寫。驗證記在 `actdone`、`done` 那行的第 7 欄；`kit task show` 的行動寫「做完了，驗證過：…」、卡片寫「驗證過：…」，`--json` 每個行動有 `proof`（舊的沒有：`null`），卡片有 `proof`。`--proof` 給在別的地方：`usage`。kit 自己沒有替人標做完的地方（事件只叫醒，不標做完）。
+- 做完要附驗證（0.32.8 起）：`kit task act N K done` 和 `kit task done N` 一定要 `--proof "跑了什麼、看到什麼"`（一行，最多 300 bytes）；沒給或只有空白：`usage`「標做完要附驗證：--proof "跑了什麼、看到什麼"」，什麼都不寫。0.32.9 起還要附查得到的證據：commit（7 到 40 個十六進位字、有數字也有 a–f）、`#號碼`、`http(s)://` 網址、或檔案路徑（空白或括號後面的 `/…/…`、`~/…`；全形標點當空白）；都沒有：`usage`「只寫一句話不算驗證：…」。檔案要在下指令的那台找得到（`KIT_TAB` 是 `<機器>/<格>` 時，那台已經查過，這裡不查），不然 `usage`「--proof 裡的檔案找不到：…」。寫到的 commit 在這台的 `events.tsv` 有 CI 結果：最後一次 `ok` 或 `fail` 是 `fail`，或只有 `queued`／`running`，就 `usage`「還不能標做完：<sha> CI 是紅的／CI 還在跑（等它：--wait ci:<sha>）；綠了再標」；寫了好幾個，有一個綠就過。驗證記在 `actdone`、`done` 那行的第 7 欄；`kit task show` 的行動寫「做完了，驗證過：…」、卡片寫「驗證過：…」，`--json` 每個行動有 `proof`（舊的沒有：`null`），卡片有 `proof`。`--proof` 給在別的地方：`usage`。kit 自己沒有替人標做完的地方（事件只叫醒，不標做完）。
 - 目標卡（0.32.8 起）：`kit task goal N --owner <agent 或格子> --due <HH:MM 或 "YYYY-MM-DD HH:MM"> --when "完成條件"` 在卡上記誰負責到完成、期限（HH:MM：今天的，過了就是明天）、怎樣算達成（一行 `set`，補充 `goalcard`，文字「負責|期限 Unix 秒|期限|完成條件」；再給一次就換掉）。`kit task show` 印「目標卡：負責 X，期限 Y，完成條件 Z」，`--json` 的 `goal_card` 是 `{"owner", "due"（Unix 毫秒）, "when"}`，沒有是 `null`（`goal` 還是 `kit task set N goal` 的那句目標）。卡還沒 done：負責的那格（它的 agent 或格子）`kit task stopcheck` 列「目標卡 #N 還沒達成：<完成條件>（期限 <期限>）」（JSON `{"id": N, "kind": "goal", "text": …}`），Stop hook 就擋下來；除非它在這張卡上有自己的行動用 `--wait` 在等還沒到的事。過了期限還沒 done：`kit office patrol` 列 `goal_overdue`（`since` 是期限），`--nudge` 時問主管，每段時間（`--idle`）一次。
 - `--to <agent>`（`new`）：交給那個 agent：記成它接了，格子用綁那個 agent 的（`kit tab bind`、`kit open --agent`，有好幾格就照名字排第一個）。
 - `take`：要在格子裡跑（不然錯誤代碼 `no_tab`）；那一格的 `tab.tsv` 記 `task <編號>`，`--off` 放下、`kit task done` 時清掉（0.24.0 起 `done` 也清）。接著的時候，這一格的 `kit note`、`kit pending add` 自動掛到這張（上面兩節）。

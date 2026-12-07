@@ -6123,8 +6123,36 @@ function Task-Add([string]$f, [string]$kind, [string]$text, [string]$extra, [str
     $script:TaskAt = if ($at) { $at } else { [string]([DateTimeOffset]::UtcNow.ToUnixTimeSeconds()) }
     try { [IO.File]::AppendAllText($f, "$($script:TaskAt)`t$kind`t$ag`t$tb`t$text`t$extra$(if ($pf) { "`t$pf" })`n", $Utf8) } catch { Die-C no-write "寫不進 $f" }
 }
-function Task-Proof([string]$pf, [string]$use) { # the --proof of a done (one line, 1 to PendMax bytes), else usage (nothing written yet) (as unix/kit's task_proof)
-    if (-not ($pf -replace "[ `t`r`n]", '')) { Die-C usage '標做完要附驗證：--proof "跑了什麼、看到什麼"' }
+$script:ProofHow = '要附查得到的證據：commit（CI 綠的）、#號碼（PR、CI 那一輪）、網址、或檔案路徑（截圖、輸出），例如 --proof "跑了 X，看到 Y：abc1234 CI 綠"'
+function Proof-Shas([string]$pf) { # its words that look like a commit (7 to 40 hex, a digit and a letter in it) (as unix/kit's proof_shas)
+    @([regex]::Matches($pf, '[0-9A-Za-z]+') | ForEach-Object { $_.Value } | Where-Object { $_.Length -ge 7 -and $_.Length -le 40 -and $_ -cmatch '^[0-9a-f]+\z' -and $_ -match '[0-9]' -and $_ -cmatch '[a-f]' })
+}
+function Proof-Ev([string]$pf) { # usage unless it points at something someone can check: a commit, #N, a URL, a file (it has to be here; a tab on
+    # another machine's: checked there, before it was sent) (as unix/kit's proof_ev)
+    if (-not ($pf -replace "[ `t`r`n]", '')) { Die-C usage ('標做完要附驗證：--proof "跑了什麼、看到什麼"；' + $script:ProofHow) }
+    $ok = @(Proof-Shas $pf).Count -gt 0 -or $pf -match '#[0-9]+|https?://'
+    $t = ' ' + ($pf -replace '[（），。、；：「」]', ' ')            # (fullwidth punctuation around a file: a space)
+    foreach ($m in [regex]::Matches($t, '[\s(](~/|/[^/\s]+/)[^\s]*')) {
+        $ok = $true; if (Far-Tab ([string]$env:KIT_TAB)) { continue }
+        $f = $m.Value.Substring(1); if ($f.StartsWith('~/')) { $f = Join-Path $HOME $f.Substring(2) }
+        for ($q = 0; $q -lt 2 -and -not (Test-Path -LiteralPath $f); $q++) { $f = $f -replace '[).,;:]\z', '' }
+        if (-not (Test-Path -LiteralPath $f)) { Die-C usage "--proof 裡的檔案找不到：$f（證據要是真的在的檔案）" }
+    }
+    if (-not $ok) { Die-C usage ('只寫一句話不算驗證：' + $script:ProofHow) }
+}
+function Task-Proof([string]$pf, [string]$use) { # the --proof of a done (one line, 1 to PendMax bytes), else usage (nothing written yet); a commit in it
+    # CI here knows: one green is enough, else red or still running: not done yet (as unix/kit's task_proof)
+    Proof-Ev $pf
+    $e = Join-Path $TaskDir 'events.tsv'; $g = $false; $b = @()
+    if (Test-Path -LiteralPath $e -PathType Leaf) {
+        $ci = @([IO.File]::ReadAllLines($e, $Utf8) | ForEach-Object { , ($_ -split "`t") } | Where-Object { $_.Count -ge 4 -and $_[1] -ceq 'ci' })
+        foreach ($s in Proof-Shas $pf) {
+            $t = ''; $q = $false
+            foreach ($c in $ci) { if ($c[2].StartsWith($s, [StringComparison]::Ordinal)) { if ($c[3] -cin 'ok', 'fail') { $t = $c[3] } elseif ($c[3] -cin 'queued', 'running') { $q = $true } } }
+            if ($t -ceq 'ok') { $g = $true } elseif ($t -ceq 'fail') { $b += "$s CI 是紅的" } elseif ($q) { $b += "$s CI 還在跑（等它：--wait ci:$s）" }
+        }
+    }
+    if (-not $g -and $b.Count) { Die-C usage ('還不能標做完：' + ($b -join '、') + '；綠了再標') }
     Task-Text $pf $use
 }
 function Task-Asks { # @(id, time, N) of every ask line in the task files (as unix/kit's task_asks)
@@ -7254,6 +7282,7 @@ function Cmd-Task($rest) { # kit task new|list|show|say|set|take|done|act|meet|s
     $p = $pos.ToArray(); $np = $p.Count
     $w1 = if ($np -gt 1) { $p[1..($np - 1)] -join ' ' } else { '' }; $w2 = if ($np -gt 2) { $p[2..($np - 1)] -join ' ' } else { '' }
     if ($null -ne $pf -and $sub -cne 'done' -and -not ($np -eq 3 -and $p[2] -ceq 'done')) { Die-C usage $use }   # --proof: only on a done
+    if ($null -ne $pf) { Proof-Ev $pf }                                 # (its files: here, before it is sent to the cards' machine)
     if ($on -and $on -cne (Office-Get 'machine')) { $script:TaskOn = $on }   # (--on this machine itself: here)
     $far = -not $env:KIT_TASKS_HERE -and ($script:TaskOn -or (Office-Get 'tasks'))   # the cards are on another machine: kit task there
     if ($far -and $sub -cne 'stopcheck') {
@@ -11474,7 +11503,7 @@ kit - 管理 AI 寫程式工具的 rule、skill、MCP 和 agent
                                     送審、審查 OK、實際裝的 sha（沒給：這個資料夾 git 的 HEAD；live 每台一筆，沒給 --machine：這台；--read：kit 自己讀，--on 機器：在那台讀；--from：squash 前審過的 PR head）
   kit task take <編號> [--off]       這一格接下這個任務（--off：放下）
   kit task done <編號> "下次怎麼改" --proof "跑了什麼、看到什麼"
-                                    做完了，記一句下次怎麼做更好；--proof 一定要給：怎麼驗證過的
+                                    做完了，記一句下次怎麼做更好；--proof 一定要給：怎麼驗證過的，附查得到的證據（commit、#號碼、網址、檔案）；commit 的 CI 紅或還在跑會擋下
   kit task goal <編號> --owner agent --due HH:MM|"YYYY-MM-DD HH:MM" --when "完成條件"
                                     目標卡：誰負責到完成、期限、怎樣算達成（負責的那格沒達成前停不下來，過期巡邏找主管）
   kit task act <編號> "行動" [--agent agent] [--after 行動編號]... [--wait 種類:鍵 [--eta 分鐘]] [--json]
@@ -11482,7 +11511,7 @@ kit - 管理 AI 寫程式工具的 rule、skill、MCP 和 agent
   kit task act <編號> <行動編號> --wait 種類:鍵 [--eta 分鐘] [--json]
                                     這個行動在等什麼：ci:<sha>、pr:<號碼>、review:<sha>、ask:<名字>、on:<名字>、time:<Unix 秒或 HH:MM>
   kit task act <編號> <行動編號> done --proof "跑了什麼、看到什麼" [--json]
-                                    行動做完了（--proof 一定要給）：等它的行動（沒有別的要等了）會被叫醒
+                                    行動做完了（--proof 一定要給，附證據）：等它的行動（沒有別的要等了）會被叫醒
   kit task act <編號> <行動編號> --agent agent [--json]
                                     改派：還沒做完的行動改給別人，叫醒他
   kit task meet <編號> --with agent,agent... "題目" [--json]

@@ -4415,9 +4415,37 @@ task_add() { # task_add KIND TEXT EXTRA [AGENT TAB [PROOF]] : one line at the en
     TT=${TT_AT:-$(date +%s)}   # TT_AT: a time the caller already used (an eta counted from it)
     printf '%s\t%s\t%s\t%s\t%s\t%s%s\n' "$TT" "$1" "${4-$H_AGENT}" "${5-$H_TAB}" "$2" "$3" "${6:+$TAB$6}" >> "$TF" || die_c no-write "寫不進 $TF"
 }
-task_proof() { # task_proof PROOF : TPF, the --proof of a done (one line, 1 to PEND_MAX bytes), else usage (nothing written yet)
-    local t=${TX-}
-    [ -n "$(printf '%s' "$1" | tr -d ' \t\r\n')" ] || die_c usage '標做完要附驗證：--proof "跑了什麼、看到什麼"'
+PROOF_HOW='要附查得到的證據：commit（CI 綠的）、#號碼（PR、CI 那一輪）、網址、或檔案路徑（截圖、輸出），例如 --proof "跑了 X，看到 Y：abc1234 CI 綠"'
+proof_shas() { # proof_shas PROOF : its words that look like a commit (7 to 40 hex, a digit and a letter in it), one a line
+    printf '%s\n' "$1" | LC_ALL=C grep -oE '[0-9A-Za-z]+' | LC_ALL=C awk 'length($0) >= 7 && length($0) <= 40 && !/[^0-9a-f]/ && /[0-9]/ && /[a-f]/'
+}
+proof_ev() { # proof_ev PROOF : usage unless it points at something someone can check: a commit, #N, a URL, a file (a file named: it has to
+    # be here; a tab on another machine's (KIT_TAB <machine>/<tab>): checked there, before it was sent)
+    local p q ok=""   # (fullwidth punctuation around a file: a space)
+    [ -n "$(printf '%s' "$1" | tr -d ' \t\r\n')" ] || die_c usage "標做完要附驗證：--proof \"跑了什麼、看到什麼\"；$PROOF_HOW"
+    [ -z "$(proof_shas "$1")" ] || ok=1
+    printf '%s' "$1" | grep -qE '#[0-9]+|https?://' && ok=1
+    while IFS= read -r p; do
+        [ -n "$p" ] || continue; ok=1; far_tab "${KIT_TAB:-}" && continue
+        p=${p#?}                                                   # (the space or ( before it)
+        case $p in "~/"*) p=$HOME/${p#"~/"};; esac
+        for q in 1 2; do [ -e "$p" ] && break; p=${p%[).,;:]}; done
+        [ -e "$p" ] || die_c usage "--proof 裡的檔案找不到：$p（證據要是真的在的檔案）"
+    done <<EOF2
+$(printf ' %s\n' "$1" | sed 's/（/ /g; s/）/ /g; s/，/ /g; s/。/ /g; s/、/ /g; s/；/ /g; s/：/ /g; s/「/ /g; s/」/ /g' | grep -oE '[[:space:](](~/|/[^/[:space:]]+/)[^[:space:]]*')
+EOF2
+    [ -n "$ok" ] || die_c usage "只寫一句話不算驗證：$PROOF_HOW"
+}
+task_proof() { # task_proof PROOF : TPF, the --proof of a done (one line, 1 to PEND_MAX bytes), else usage (nothing written yet); a commit
+    # in it CI here knows: one green is enough, else red or still running: not done yet
+    local t=${TX-} s r g="" b="" e="$TASK_DIR/events.tsv"
+    proof_ev "$1"
+    [ -f "$e" ] && for s in $(proof_shas "$1"); do
+        r=$(LC_ALL=C awk -F'\t' -v s="$s" '$2 == "ci" && index($3, s) == 1 { if ($4 == "ok" || $4 == "fail") t = $4; else if ($4 == "queued" || $4 == "running") q = 1 }
+            END { print (t != "" ? t : q ? "run" : "") }' "$e")
+        case $r in ok) g=1;; fail) b="$b${b:+、}$s CI 是紅的";; run) b="$b${b:+、}$s CI 還在跑（等它：--wait ci:$s）";; esac
+    done
+    [ -n "$g" ] || [ -z "$b" ] || die_c usage "還不能標做完：$b；綠了再標"
     task_text "$1"; TPF=$TX; TX=$t
 }
 task_agent_tab() { # task_agent_tab AGENT : the first tab (by name) bound to that agent (kit tab bind, kit open --agent); none: AGENT
@@ -4948,6 +4976,7 @@ cmd_task() { # kit task new|list|show|say|set|take|done|act|meet|stopcheck ... (
         np=$((np + 1))
     done
     [ -z "$pf" ] || [ "$sub" = done ] || { [ $np = 3 ] && [ "$p3" = done ]; } || die_c usage "$use"   # --proof: only on a done
+    [ -z "$pf" ] || proof_ev "$pf"                                   # (its files: here, before it is sent to the cards' machine)
     [ -z "$on" ] || [ "$on" = "$(office_get machine)" ] || TASK_ON=$on       # (--on this machine itself: here)
     [ -n "${KIT_TASKS_HERE:-}" ] || [ -z "${TASK_ON:-}$(office_get tasks)" ] || far=1   # the cards are on another machine: kit task there
     if [ -n "$far" ] && [ "$sub" != stopcheck ]; then
@@ -9800,7 +9829,7 @@ kit - 管理 AI 寫程式工具的 rule、skill、MCP 和 agent
                                     送審、審查 OK、實際裝的 sha（沒給：這個資料夾 git 的 HEAD；live 每台一筆，沒給 --machine：這台；--read：kit 自己讀，--on 機器：在那台讀；--from：squash 前審過的 PR head）
   kit task take <編號> [--off]       這一格接下這個任務（--off：放下）
   kit task done <編號> "下次怎麼改" --proof "跑了什麼、看到什麼"
-                                    做完了，記一句下次怎麼做更好；--proof 一定要給：怎麼驗證過的
+                                    做完了，記一句下次怎麼做更好；--proof 一定要給：怎麼驗證過的，附查得到的證據（commit、#號碼、網址、檔案）；commit 的 CI 紅或還在跑會擋下
   kit task goal <編號> --owner agent --due HH:MM|"YYYY-MM-DD HH:MM" --when "完成條件"
                                     目標卡：誰負責到完成、期限、怎樣算達成（負責的那格沒達成前停不下來，過期巡邏找主管）
   kit task act <編號> "行動" [--agent agent] [--after 行動編號]... [--wait 種類:鍵 [--eta 分鐘]] [--json]
@@ -9808,7 +9837,7 @@ kit - 管理 AI 寫程式工具的 rule、skill、MCP 和 agent
   kit task act <編號> <行動編號> --wait 種類:鍵 [--eta 分鐘] [--json]
                                     這個行動在等什麼：ci:<sha>、pr:<號碼>、review:<sha>、ask:<名字>、on:<名字>、time:<Unix 秒或 HH:MM>
   kit task act <編號> <行動編號> done --proof "跑了什麼、看到什麼" [--json]
-                                    行動做完了（--proof 一定要給）：等它的行動（沒有別的要等了）會被叫醒
+                                    行動做完了（--proof 一定要給，附證據）：等它的行動（沒有別的要等了）會被叫醒
   kit task act <編號> <行動編號> --agent agent [--json]
                                     改派：還沒做完的行動改給別人，叫醒他
   kit task meet <編號> --with agent,agent... "題目" [--json]

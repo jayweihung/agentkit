@@ -51,12 +51,12 @@ KitJ status --json; $j = J
 Check 'status --json: tasks not done, a private one''s title hidden and no last' { (@($j.tasks | ForEach-Object { $_.id }) -join ',') -ceq '3,2,1' -and $j.tasks[0].title -ceq '（私人）' -and $null -eq $j.tasks[0].last -and $j.tasks[0].private -eq $true -and (TabTask 't8') -ceq '3' -and $j.tasks[2].last.text -ceq 'qa 看一下' }
 KitJ task list --find parser --json; $j = J
 Check 'task list --find' { (@($j.tasks | ForEach-Object { $_.id }) -join ',') -ceq '1' }
-Kit task done 2 '早點寫測試' --proof 測過; $r1 = $rc
+Kit task done 2 '早點寫測試' --proof 測過#1; $r1 = $rc
 Kit task list; $o2 = $out
 KitJ status --json; $j = J
 Check 'task done: gone from list and status, what to do better kept' { $r1 -eq 0 -and -not ($o2 -match '(?m)^#2 ') -and $o2 -match '(?m)^#1 \[review\] 修 parser 的 bug（#my-repo，dev，' -and (@($j.tasks | ForEach-Object { $_.id }) -join ',') -ceq '3,1' -and (ReadT "$TD/2.tsv").Contains("`tdone`t`t`t早點寫測試`t") }
 Kit task show 2
-Check 'task show: for people' { $out -ceq "#2 寫 README`n狀態：done　頻道：#my-repo　接的：還沒有人`n下次怎麼改：早點寫測試`n驗證過：測過" }
+Check 'task show: for people' { $out -ceq "#2 寫 README`n狀態：done　頻道：#my-repo　接的：還沒有人`n下次怎麼改：早點寫測試`n驗證過：測過#1" }
 # ---------- things attached to a task (kit 0.24.0, kit api 1.29): kit note, kit pending; done lets the tabs go ----------
 $env:CODEX_THREAD_ID = 'th1'; $env:HC_TERMINAL_ID = 't7'
 KitJ note --json '改好了'; $j1 = J
@@ -81,7 +81,7 @@ Check 'pending answer: an answer line in the task; answered, done: not in asks' 
 Set-Content -LiteralPath (Join-Path $FH 'log') -Value $null
 $env:PATH = $withHc; Kit task say 1 '再一次'; Kit task say 1 '再一次'; $env:PATH = $noHc
 Check 'task say: the same words twice: two keys, both sent' { $l = @(Log | Where-Object { $_.Contains('t7 [#my-repo #1] 站長問：再一次（') }); $l.Count -eq 2 -and $l[0].Split(' ')[4] -cne $l[1].Split(' ')[4] }
-Kit task done 3 '先寫測試' --proof 測過
+Kit task done 3 '先寫測試' --proof 測過#1
 Check 'task done: the tabs that took it no longer say it in tab.tsv' { (TabTask 't8') -ceq '' -and (TabTask 't7') -ceq '1' }
 # ---------- actions on a task, woken when what they wait for is done (kit 0.25.0, kit api 1.30) ----------
 KitJ task act 1 '寫測試' --agent qa --json; $j1 = J
@@ -89,11 +89,11 @@ $env:HC_TERMINAL_ID = 't7'; Kit task act 1 '上線' --after 1; $o2 = $out; Remov
 KitJ task act 1 x --after 3 --json; $r3 = $rc; $j3 = J
 KitJ task act 1 x --after 9 --json; $r4 = $rc; $j4 = J
 Kit task act 1 x --agent Bad; $r5 = $rc
-KitJ task act 1 5 done --proof 測過 --json; $r6 = $rc; $j6 = J
+KitJ task act 1 5 done --proof 測過#1 --json; $r6 = $rc; $j6 = J
 Check 'task act: numbered in the task, an act line; waiting on itself, on one not there, a bad agent, a K not there: refused' { $j1.id -eq 1 -and $j1.k -eq 1 -and $o2 -ceq '任務 #1 記下行動 #2：上線（等 #1 做完）' -and (ReadT "$TD/1.tsv").Contains("`tact`tdev`tt7`t上線`t1|`n") -and (ReadT "$TD/1.tsv").Contains("`tact`t`t`t寫測試`t|qa`n") -and $r3 -ne 0 -and $j3.error.code -ceq 'usage' -and $r4 -ne 0 -and $j4.error.code -ceq 'not_found' -and $r5 -ne 0 -and $r6 -ne 0 -and $j6.error.code -ceq 'not_found' }
 Set-Content -LiteralPath (Join-Path $FH 'log') -Value $null
-$env:PATH = $withHc; KitJ task act 1 1 done --proof 測過 --json; $j = J; $env:PATH = $noHc
-KitJ task act 1 1 done --proof 測過 --json; $r2 = $rc; $j2 = J
+$env:PATH = $withHc; KitJ task act 1 1 done --proof 測過#1 --json; $j = J; $env:PATH = $noHc
+KitJ task act 1 1 done --proof 測過#1 --json; $r2 = $rc; $j2 = J
 Check 'task act K done: wakes the one that waited, in its own tab over hc; a notice line; twice: exists' { $j.k -eq 1 -and @($j.woken).Count -eq 1 -and $j.woken[0].k -eq 2 -and $j.woken[0].tab -ceq 't7' -and $j.woken[0].agent -ceq 'dev' -and $j.woken[0].sent -eq $true -and (@(Log) -join "`n").Contains('t7 [#my-repo #1] 輪到你了：上線（等的 #1 做完了）') -and (ReadT "$TD/1.tsv").Contains("`t叫醒 dev 做行動 #2：上線`tdev`n") -and $r2 -ne 0 -and $j2.error.code -ceq 'exists' }
 KitJ task show 1 --json; $j = J
 Check 'task show --json: acts after asks' { (Keys $j) -ceq "$card,goal,goal_card,proof,verify,why,bounds,thread" -and (Keys $j.acts[0]) -ceq 'k,text,agent,after,done,proof,at,wait' -and (@($j.acts | ForEach-Object { $_.done }) -join ',') -ceq 'True,False' -and (@($j.acts[1].after) -join ',') -ceq '1' -and $j.acts[0].agent -ceq 'qa' }
@@ -239,9 +239,9 @@ KitJ task new 'A 接的' --json; $x = (J).id; $env:HC_TERMINAL_ID = 't11'; Kit t
 Kit task act $x '給 B 的' --agent be; Kit task act $x '先做'; Kit task act $x 'B 接著做' --agent t12 --after 2; Kit task act $x 'B 等 CI' --agent be --wait ci:abcdef1234
 $env:HC_TERMINAL_ID = 't12'; Kit task act $x 'B 記的沒 --agent'
 Kit task stopcheck; $o1 = $out; KitJ task stopcheck --json; $j = J
-Remove-Item env:HC_TERMINAL_ID; Kit task act $x 1 done --proof 測過; $env:HC_TERMINAL_ID = 't12'; Kit task stopcheck; $o3 = $out
-Remove-Item env:HC_TERMINAL_ID; $env:PATH = $withHc; Kit task act $x 2 done --proof 測過; $env:PATH = $noHc; $env:HC_TERMINAL_ID = 't12'; Kit task stopcheck; $o4 = $out
-Remove-Item env:HC_TERMINAL_ID; Kit task act $x 3 done --proof 測過; $env:HC_TERMINAL_ID = 't12'; Kit task stopcheck; $o5 = $out; Remove-Item env:HC_TERMINAL_ID
+Remove-Item env:HC_TERMINAL_ID; Kit task act $x 1 done --proof 測過#1; $env:HC_TERMINAL_ID = 't12'; Kit task stopcheck; $o3 = $out
+Remove-Item env:HC_TERMINAL_ID; $env:PATH = $withHc; Kit task act $x 2 done --proof 測過#1; $env:PATH = $noHc; $env:HC_TERMINAL_ID = 't12'; Kit task stopcheck; $o4 = $out
+Remove-Item env:HC_TERMINAL_ID; Kit task act $x 3 done --proof 測過#1; $env:HC_TERMINAL_ID = 't12'; Kit task stopcheck; $o5 = $out; Remove-Item env:HC_TERMINAL_ID
 Check 'task stopcheck: an action given to this tab (its agent, or its tab id) on a task another tab took; not when done, its after not done, waiting, or written by it with no --agent' { $o1 -ceq "任務 #$x 還有：行動 #1 給 B 的" -and @($j.left).Count -eq 1 -and $j.left[0].id -eq $x -and $j.left[0].k -eq 1 -and -not $o3 -and $o4 -ceq "任務 #$x 還有：行動 #3 B 接著做" -and -not $o5 }
 # act N K --agent X: given to X (kit 0.32.7)
 KitJ task new '改派' --json; $y = (J).id; Kit task act $y '修測試' --agent aa; Kit task act $y 1 --agent be; $o6 = $out; KitJ task show $y --json; $j6 = J

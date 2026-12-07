@@ -60,12 +60,12 @@ check "task new --to: that agent and its bound tab; status --json: a private one
 check "task list --json: a private one in full (only status hides it)" 'tk list --json 2>/dev/null | mj /dev/stdin "assert d[\"tasks\"][0][\"title\"]==\"私事\""'
 out=$(tk list --find parser --json 2>/dev/null); o2=$(tk list --find "看一下 #12" 2>&1)
 check "task list --find: the title or anything said" 'printf "%s" "$out" | mj /dev/stdin "assert [x[\"id\"] for x in d[\"tasks\"]]==[1]" && echo "$o2" | grep -q "^#1 \[review\] 修 parser 的 bug（#my-repo，dev，剛剛）$"'
-o1=$(tk done 2 "早點寫測試" --proof 測過 2>&1); r1=$?
+o1=$(tk done 2 "早點寫測試" --proof 測過#1 2>&1); r1=$?
 o2=$(tk list 2>&1); o3=$(tk list --all --json 2>/dev/null)
 check "task done: kept with what to do better, gone from list and status, in list --all" '[ $r1 -eq 0 ] && [ "$(tail -n 1 "$TD/2.tsv" | cut -f2,5)" = "$(printf "done\t早點寫測試")" ] && ! echo "$o2" | grep -q "^#2 " && echo "$o2" | grep -q "^#3 " && printf "%s" "$o3" | mj /dev/stdin "assert [x[\"state\"] for x in d[\"tasks\"]]==[\"doing\",\"done\",\"review\"]" && AGENTKIT_CONFIG="$TK/conf" "$KIT" status --json 2>/dev/null | mj /dev/stdin "assert [x[\"id\"] for x in d[\"tasks\"]]==[3,1]"'
 check "task done: the tabs that took it no longer say it in tab.tsv" '[ -z "$(awk -F"\t" "\$1 == \"task\" { print \$2 }" "$TK/conf/tabs/t7/tab.tsv")" ]'
 out=$(tk show 2 2>&1)
-check "task show: for people" '[ "$out" = "$(printf "#2 寫 README\n狀態：done　頻道：#my-repo　接的：dev\n下次怎麼改：早點寫測試\n驗證過：測過")" ]'
+check "task show: for people" '[ "$out" = "$(printf "#2 寫 README\n狀態：done　頻道：#my-repo　接的：dev\n下次怎麼改：早點寫測試\n驗證過：測過#1")" ]'
 HC_TERMINAL_ID=t7 tk take 1 >/dev/null 2>&1; HC_TERMINAL_ID=t7 tk take 1 --off >/dev/null 2>&1
 check "task take --off: the tab let it go, tab.tsv no longer says it" 'tk show 1 --json 2>/dev/null | mj /dev/stdin "assert d[\"tabs\"]==[] and d[\"agents\"]==[]" && [ -z "$(awk -F"\t" "\$1 == \"task\" { print \$2 }" "$TK/conf/tabs/t7/tab.tsv")" ]'
 check "task new --to: a take line for qa in its bound tab" '[ "$(grep -c "	take	qa	t8	" "$TD/3.tsv")" = 1 ]'
@@ -103,22 +103,22 @@ o3=$(HC_TERMINAL_ID=t7 tk act 1 "上線" --after 1 --after 2 --after 1 --json 2>
 o4=$(tk act 1 "通知 qa" --agent qa --after 2 2>&1)
 check "task act: numbered 1, 2, ... in the task, an act line (extra: after|agent)" 'printf "%s" "$o1" | mj /dev/stdin "assert d=={\"id\":1,\"k\":1}, d" && [ "$o2" = "任務 #1 記下行動 #2：改程式" ] && printf "%s" "$o3" | mj /dev/stdin "assert d[\"k\"]==3" && [ "$o4" = "任務 #1 記下行動 #4：通知 qa（等 #2 做完）" ] && [ "$(grep "	act	" "$TD/1.tsv" | cut -f2-6)" = "$(printf "act			寫測試	|qa\nact	dev	t7	改程式	|\nact	dev	t7	上線	1,2|\nact			通知 qa	2|qa")" ]'
 e1=$(tk act 1 x --after 5 --json 2>/dev/null); r1=$?; e2=$(tk act 1 x --after 9 --json 2>/dev/null); r2=$?
-e3=$(tk act 1 x --after 1x 2>&1); r3=$?; e4=$(tk act 1 x --agent Bad 2>&1); r4=$?; e5=$(tk act 1 9 done --proof 測過 --json 2>/dev/null); r5=$?
-e6=$(tk act 1 "$(printf "%01501d" 0)" 2>&1); r6=$?; e7=$(tk act 1 2>&1); r7=$?; e8=$(tk act 1 1 done --proof 測過 --after 2 2>&1); r8=$?; e9=$(tk act x y --json 2>/dev/null); r9=$?
+e3=$(tk act 1 x --after 1x 2>&1); r3=$?; e4=$(tk act 1 x --agent Bad 2>&1); r4=$?; e5=$(tk act 1 9 done --proof 測過#1 --json 2>/dev/null); r5=$?
+e6=$(tk act 1 "$(printf "%01501d" 0)" 2>&1); r6=$?; e7=$(tk act 1 2>&1); r7=$?; e8=$(tk act 1 1 done --proof 測過#1 --after 2 2>&1); r8=$?; e9=$(tk act x y --json 2>/dev/null); r9=$?
 check "task act: waiting on itself, on one not there, bad numbers, a bad agent, too long, nothing: refused, nothing written" 'printf "%s" "$e1" | mj /dev/stdin "assert d[\"error\"][\"code\"]==\"usage\" and \"自己\" in d[\"error\"][\"message\"]" && printf "%s" "$e2" | mj /dev/stdin "assert d[\"error\"][\"code\"]==\"not_found\"" && [ $r1 -ne 0 ] && [ $r2 -ne 0 ] && [ $r3 -ne 0 ] && echo "$e3" | grep -q 只能是數字 && [ $r4 -ne 0 ] && echo "$e4" | grep -q "agent 名稱" && [ $r5 -ne 0 ] && printf "%s" "$e5" | mj /dev/stdin "assert d[\"error\"][\"code\"]==\"not_found\"" && [ $r6 -ne 0 ] && echo "$e6" | grep -q 太長 && [ $r7 -ne 0 ] && [ $r8 -ne 0 ] && [ $r9 -ne 0 ] && printf "%s" "$e9" | mj /dev/stdin "assert d[\"error\"][\"code\"]==\"usage\"" && [ "$(grep -c "	act	" "$TD/1.tsv")" = 4 ] && ! grep -q "	actdone	" "$TD/1.tsv"'
 : > "$FHC/log"
-out=$(PATH="$FHC:$PATH" tk act 1 1 done --proof 測過 --json 2>/dev/null)
+out=$(PATH="$FHC:$PATH" tk act 1 1 done --proof 測過#1 --json 2>/dev/null)
 check "task act K done: an actdone line; one that also waits for another not done is not woken; what is still queued for it dropped (hc unqueue)" 'printf "%s" "$out" | mj /dev/stdin "assert d=={\"id\":1,\"k\":1,\"woken\":[]}, d" && [ "$(grep -c "^send " "$FHC/log")" = 0 ] && grep -qx "unqueue t7 --key task:1:act:1" "$FHC/log" && [ "$(tail -n 1 "$TD/1.tsv" | cut -f2,5,6)" = "$(printf "actdone\t寫測試\t1")" ]'
-out=$(PATH="$FHC:$PATH" HC_TERMINAL_ID=t7 tk act 1 2 done --proof 測過 --json 2>/dev/null)
+out=$(PATH="$FHC:$PATH" HC_TERMINAL_ID=t7 tk act 1 2 done --proof 測過#1 --json 2>/dev/null)
 check "task act K done: wakes each that waits only for done ones: its own tab, else the tab bound to its agent, over hc; a notice line each" 'printf "%s" "$out" | mj /dev/stdin "assert d=={\"id\":1,\"k\":2,\"woken\":[{\"k\":3,\"agent\":\"dev\",\"tab\":\"t7\",\"sent\":True},{\"k\":4,\"agent\":\"qa\",\"tab\":\"t8\",\"sent\":True}]}, d" && [ "$(grep -c "^send " "$FHC/log")" = 2 ] && grep -qxF "send --json --queue --key task:1:act:3 --ttl 21600 t7 [#my-repo #1] 輪到你了：上線（等的 #2 做完了）" "$FHC/log" && grep -qF " t8 [#my-repo #1] 輪到你了：通知 qa（等的 #2 做完了）" "$FHC/log" && grep -q "	notice	.*	叫醒 dev 做行動 #3：上線	dev$" "$TD/1.tsv" && grep -q "	notice	.*	叫醒 qa 做行動 #4：通知 qa	qa$" "$TD/1.tsv"'
-o1=$(tk act 1 2 done --proof 測過 --json 2>/dev/null); r1=$?
+o1=$(tk act 1 2 done --proof 測過#1 --json 2>/dev/null); r1=$?
 tk act 1 "收尾" --agent nobody --after 3 >/dev/null 2>&1
-o2=$(PATH="$FHC:$PATH" HC_TERMINAL_ID=t7 tk act 1 3 done --proof 測過 2>&1)
+o2=$(PATH="$FHC:$PATH" HC_TERMINAL_ID=t7 tk act 1 3 done --proof 測過#1 2>&1)
 check "task act K done: twice: exists; woken with no tab: not sent, still noted" '[ $r1 -ne 0 ] && printf "%s" "$o1" | mj /dev/stdin "assert d[\"error\"][\"code\"]==\"exists\"" && [ "$o2" = "$(printf "任務 #1 的行動 #3 做完了：上線\n  輪到行動 #5（nobody）：收尾（沒送到）")" ] && [ "$(grep -c "^send " "$FHC/log")" = 2 ] && grep -q "	叫醒 nobody 做行動 #5：收尾	nobody$" "$TD/1.tsv"'
 tk act 3 "私下做" >/dev/null 2>&1
 check "task show --json, status --json: acts after asks (status: none for a private one)" 'tk show 1 --json 2>/dev/null | mj /dev/stdin "a=d[\"acts\"]; assert list(d)[10:12]==[\"asks\",\"acts\"] and all(list(x)==$ACT for x in a) and [x[\"done\"] for x in a]==[True,True,True,False,False] and a[2][\"after\"]==[1,2] and a[0][\"after\"]==[] and [x[\"agent\"] for x in a]==[\"qa\",\"dev\",\"dev\",\"qa\",\"nobody\"] and a[0][\"at\"]>1e12 and d[\"thread\"][-1][\"kind\"]==\"notice\"" && AGENTKIT_CONFIG="$TK/conf" "$KIT" status --json 2>/dev/null | mj /dev/stdin "t={x[\"id\"]: x for x in d[\"tasks\"]}; assert len(t[1][\"acts\"])==5 and t[3][\"acts\"]==[]" && tk show 3 --json 2>/dev/null | mj /dev/stdin "assert [x[\"text\"] for x in d[\"acts\"]]==[\"私下做\"] and d[\"acts\"][0][\"agent\"] is None"'
 out=$(tk show 1 2>&1)
-check "task show: the actions for people" 'echo "$out" | grep -qx "行動 #1：寫測試（qa，做完了，驗證過：測過）" && echo "$out" | grep -qx "行動 #3：上線（dev，等 #1、#2，做完了，驗證過：測過）" && echo "$out" | grep -qx "行動 #5：收尾（nobody，等 #3）"'
+check "task show: the actions for people" 'echo "$out" | grep -qx "行動 #1：寫測試（qa，做完了，驗證過：測過#1）" && echo "$out" | grep -qx "行動 #3：上線（dev，等 #1、#2，做完了，驗證過：測過#1）" && echo "$out" | grep -qx "行動 #5：收尾（nobody，等 #3）"'
 # ---------- meetings on a task (kit 0.27.0, kit api 1.32) ----------
 : > "$FHC/log"
 out=$(PATH="$FHC:$PATH" tk meet 1 --with qa,dev,nobody,qa "用 A 還是 B？" --json 2>/dev/null)
@@ -148,7 +148,7 @@ check "status --json: a private one's meets: []; show: there" 'AGENTKIT_CONFIG="
 check "help: kit task meet" 'kit help 2>&1 | grep -q "^  kit task meet <編號> --with " && kit help 2>&1 | grep -q "^  kit task meet <編號> --close "'
 check "api: 1.56" '[ "$(kit api)" = 1.56 ]'
 if [ -n "$PWSH" ]; then
-    for c in "list" "list --all" "list --json" "list --all --find parser --json" "show 1" "show 1 --json" "show 2" "show 3 --json" "act 1 2 done --proof 測過 --json" "act 1 7 done --proof 測過 --json" "act 1 x --after 6 --json" "act 1 x --after 9" "meet 1 --close x --json" "meet 1 --with Bad x" "meet 1 --with a,b,c,d,e,f,g x --json" "meet 1 --with a,,b x" "meet 1 x"; do
+    for c in "list" "list --all" "list --json" "list --all --find parser --json" "show 1" "show 1 --json" "show 2" "show 3 --json" "act 1 2 done --proof 測過#1 --json" "act 1 7 done --proof 測過#1 --json" "act 1 x --after 6 --json" "act 1 x --after 9" "meet 1 --close x --json" "meet 1 --with Bad x" "meet 1 --with a,b,c,d,e,f,g x --json" "meet 1 --with a,,b x" "meet 1 x"; do
         # shellcheck disable=SC2086
         a=$(tk $c 2>&1); b=$(tp $c 2>&1)
         check "kit.ps1 task $c: the same as kit" '[ -n "$a" ] && [ "$a" = "$b" ]'
@@ -175,11 +175,11 @@ if [ -n "$PWSH" ]; then
     o1=$(tp say 4 x --json 2>/dev/null); o2=$(tp set 4 state bogus 2>&1); r2=$?; o3=$(tp show 99 --json 2>/dev/null); r3=$?
     check "kit.ps1 task: no hc: sent false; a wrong state, one not there: refused" 'printf "%s" "$o1" | mj /dev/stdin "assert d[\"sent\"] is False" && [ $r2 -ne 0 ] && echo "$o2" | grep -q 狀態只能是 && [ $r3 -ne 0 ] && printf "%s" "$o3" | mj /dev/stdin "assert d[\"error\"][\"code\"]==\"not_found\""'
     o1=$(tp act 4 "PS 一" --json 2>/dev/null); o2=$(HC_TERMINAL_ID=t8 tp act 4 "PS 二" --after 1 2>&1)
-    : > "$FHC/log"; out=$(PATH="$FHC:$PATH" tp act 4 1 done --proof 測過 --json 2>/dev/null)
+    : > "$FHC/log"; out=$(PATH="$FHC:$PATH" tp act 4 1 done --proof 測過#1 --json 2>/dev/null)
     check "kit.ps1 task act, K done: the same lines kit writes, wakes over hc" 'printf "%s" "$o1" | mj /dev/stdin "assert d=={\"id\":4,\"k\":1}" && [ "$o2" = "任務 #4 記下行動 #2：PS 二（等 #1 做完）" ] && printf "%s" "$out" | mj /dev/stdin "assert d=={\"id\":4,\"k\":1,\"woken\":[{\"k\":2,\"agent\":\"qa\",\"tab\":\"t8\",\"sent\":True}]}, d" && grep -qxE "send --json --queue --key task:4:act:[0-9]+ --ttl 21600 t8 \[#my-repo #4\] 輪到你了：PS 二（等的 #1 做完了）" "$FHC/log" && [ "$(grep -E "	(act|actdone|notice)	" "$TD/4.tsv" | cut -f2-6)" = "$(printf "act			PS 一	|\nact	qa	t8	PS 二	1|\nactdone			PS 一	1\nnotice			叫醒 qa 做行動 #2：PS 二	qa")" ]'
     tk act 4 "同一句" >/dev/null 2>&1; tp act 4 "同一句" >/dev/null 2>&1
     tk act 4 "等三" --agent nobody --after 3 >/dev/null 2>&1; tp act 4 "等四" --agent nobody --after 4 >/dev/null 2>&1
-    a=$(tk act 4 3 done --proof 測過 2>&1); b=$(tp act 4 4 done --proof 測過 2>&1)
+    a=$(tk act 4 3 done --proof 測過#1 2>&1); b=$(tp act 4 4 done --proof 測過#1 2>&1)
     check "kit.ps1 task act K done: the same output as kit" '[ "$a" = "$(printf "任務 #4 的行動 #3 做完了：同一句\n  輪到行動 #5（nobody）：等三（沒送到）")" ] && [ "$b" = "$(printf "%s" "$a" | sed "s/#3/#4/; s/#5/#6/; s/等三/等四/")" ]'
     a=$(tk show 4 --json 2>/dev/null); b=$(tp show 4 --json 2>/dev/null); a2=$(tk show 4 2>&1); b2=$(tp show 4 2>&1)
     check "kit.ps1 task show: the same acts" '[ -n "$a" ] && [ "$a" = "$b" ] && [ "$a2" = "$b2" ] && printf "%s" "$a" | mj /dev/stdin "assert [x[\"done\"] for x in d[\"acts\"]]==[True,False,True,True,False,False]"'
@@ -192,13 +192,13 @@ if [ -n "$PWSH" ]; then
     check "kit.ps1 task meet --close: the latest open one, then the one before; none: not_found" 'printf "%s" "$a" | mj /dev/stdin "assert d=={\"id\":4,\"meet\":2}" && [ "$b" = "任務 #4 會議 #1 的結論：PS 先結" ] && printf "%s" "$c" | mj /dev/stdin "assert d[\"error\"][\"code\"]==\"not_found\"" && tk show 4 2>&1 | grep -qx "會議 #1：PS 開會？（qa、dev、nobody；回了 1/3；已結論）"'
     a=$(AGENTKIT_CONFIG="$TK/conf" "$KIT" status --json 2>/dev/null | at0); b=$(AGENTKIT_CONFIG="$TK/conf" kps status --json 2>/dev/null | at0)
     check "kit.ps1 status --json: the same meets (a private one: [])" '[ -n "$a" ] && [ "$a" = "$b" ]'
-    tp done 4 "PS 做完" --proof 測過 >/dev/null 2>&1
+    tp done 4 "PS 做完" --proof 測過#1 >/dev/null 2>&1
     a=$(tk show 4 2>&1); b=$(tp show 4 2>&1)
     check "kit.ps1 task done, show: the same" '[ "$a" = "$b" ] && echo "$a" | grep -qx "下次怎麼改：PS 做完"'
 fi
 # a tab on another machine (kit-relay) marks done only an action given to it
 fr=$(tk new "別台標做完" --json 2>/dev/null | mj /dev/stdin "print(d[\"id\"])"); tk act "$fr" "給別台" --agent mach/t9 >/dev/null 2>&1; tk act "$fr" "給 qa" --agent qa >/dev/null 2>&1
-fo1=$(KIT_TAB=mach/t9 tk act "$fr" 2 done --proof 看過 --json 2>/dev/null); fr1=$?; fo2=$(KIT_TAB=mach/t9 tk act "$fr" 1 done --proof 看過 2>&1); fr2=$?
+fo1=$(KIT_TAB=mach/t9 tk act "$fr" 2 done --proof 看過#1 --json 2>/dev/null); fr1=$?; fo2=$(KIT_TAB=mach/t9 tk act "$fr" 1 done --proof 看過#1 2>&1); fr2=$?
 check "task act K done from another machine's tab: only an action given to it (else usage, nothing written)" '[ $fr1 -ne 0 ] && printf "%s" "$fo1" | mj /dev/stdin "assert d[\"error\"][\"code\"]==\"usage\" and \"只能標派給自己\" in d[\"error\"][\"message\"]" && [ $fr2 -eq 0 ] && [ "$(grep -c "	actdone	" "$TD/$fr.tsv")" = 1 ]'
 tk act "$fr" "等別台回" --wait ask:mach/t9 >/dev/null 2>&1; fa=$?; ( cd "$W" && KIT_TAB=mach/t9 AGENTKIT_CONFIG="$TK/conf" "$KIT" task say "$fr" --kind reply "好了" ) >/dev/null 2>&1
 check "--wait ask:<machine>/<tab>: taken; that tab's reply on the card meets it (answered)" '[ $fa -eq 0 ] && tk show "$fr" --json 2>/dev/null | mj /dev/stdin "w=d[\"acts\"][2][\"wait\"]; assert w[\"kind\"]==\"ask\" and w[\"key\"]==\"mach/t9\" and w[\"met\"][\"result\"]==\"answered\", w"'
@@ -206,7 +206,7 @@ check "--wait ask:<machine>/<tab>: taken; that tab's reply on the card meets it 
 mkdir -p "$TK/conf/tabs/t9"; printf 'agent\tops\n' > "$TK/conf/tabs/t9/tab.tsv"
 n=$(tk new "收尾的" --json 2>/dev/null | mj /dev/stdin "print(d[\"id\"])"); m=$(tk new "沒接的" --json 2>/dev/null | mj /dev/stdin "print(d[\"id\"])")
 tk act "$m" "沒接的行動" --agent ops >/dev/null 2>&1; printf 'task\t%s\n' "$m" >> "$TK/conf/tabs/t9/tab.tsv"
-o1=$(HC_TERMINAL_ID=t9 tk stopcheck 2>&1); tk act "$m" 1 done --proof 測過 >/dev/null 2>&1   # (its --agent ops: listed on any card)
+o1=$(HC_TERMINAL_ID=t9 tk stopcheck 2>&1); tk act "$m" 1 done --proof 測過#1 >/dev/null 2>&1   # (its --agent ops: listed on any card)
 HC_TERMINAL_ID=t9 tk take "$n" >/dev/null 2>&1
 tk act "$n" "給 ops" --agent ops >/dev/null 2>&1; HC_TERMINAL_ID=t9 tk act "$n" "自己記的" >/dev/null 2>&1; tk act "$n" "給別人" --agent qa >/dev/null 2>&1; tk act "$n" "還在等" --agent ops --after 1 >/dev/null 2>&1
 tk meet "$n" --with ops,qa "選哪個？" >/dev/null 2>&1
@@ -219,11 +219,11 @@ if [ -n "$PWSH" ]; then
     a=$(HC_TERMINAL_ID=t9 tp stopcheck 2>&1); b=$(HC_TERMINAL_ID=t9 tp stopcheck --json 2>/dev/null); c=$(hk "$PWSH" -NoProfile -File "$HERE/../windows/kit.ps1" 2>/dev/null)
     check "kit.ps1 task stopcheck: the same; --hook: the same things left: not again (the same tab.tsv key)" '[ "$a" = "$o2" ] && [ "$b" = "$o3" ] && [ -z "$c" ]'
 fi
-tk act "$n" 1 done --proof 測過 >/dev/null 2>&1
+tk act "$n" 1 done --proof 測過#1 >/dev/null 2>&1
 if [ -n "$PWSH" ]; then h3=$(hk "$PWSH" -NoProfile -File "$HERE/../windows/kit.ps1" 2>/dev/null); else h3=$(hk "$KIT" 2>/dev/null); fi
 h4=$(hk "$KIT" 2>/dev/null)
 check "task stopcheck --hook: what is left changed (an action woken): blocks again, once" 'printf "%s" "$h3" | mj /dev/stdin "assert d[\"decision\"]==\"block\" and \"行動 #4 還在等\" in d[\"reason\"] and \"行動 #1 \" not in d[\"reason\"]" && [ -z "$h4" ]'
-HC_TERMINAL_ID=t9 tk say "$n" "選 A" >/dev/null 2>&1; tk act "$n" 2 done --proof 測過 >/dev/null 2>&1; tk act "$n" 4 done --proof 測過 >/dev/null 2>&1
+HC_TERMINAL_ID=t9 tk say "$n" "選 A" >/dev/null 2>&1; tk act "$n" 2 done --proof 測過#1 >/dev/null 2>&1; tk act "$n" 4 done --proof 測過#1 >/dev/null 2>&1
 h5=$(hk "$KIT" 2>/dev/null); r5=$?
 check "task stopcheck --hook: nothing left: no block, the key cleared" '[ $r5 -eq 0 ] && [ -z "$h5" ] && grep -qx "stopcheck	" "$TK/conf/tabs/t9/tab.tsv" && [ -z "$(HC_TERMINAL_ID=t9 tk stopcheck 2>&1)" ]'
 g=$(tk new "給格子的" --json 2>/dev/null | mj /dev/stdin "print(d[\"id\"])"); HC_TERMINAL_ID=t9 tk take "$g" >/dev/null 2>&1; tk act "$g" "給這格的" --agent t9 >/dev/null 2>&1; o6=$(HC_TERMINAL_ID=t9 tk stopcheck 2>&1)
@@ -248,22 +248,22 @@ sc() { HC_TERMINAL_ID=t12 tk stopcheck "$@"; }
 o1=$(sc 2>&1); o2=$(sc --json 2>/dev/null); h1=$(echo '{}' | sc --hook 2>/dev/null)
 check "task stopcheck: an action given to this tab (its agent, or its tab id) on a task another tab took; not one with its after not done, one waiting, one it wrote with no --agent; --hook blocks" '[ "$o1" = "任務 #$x 還有：行動 #1 給 B 的" ] && printf "%s" "$o2" | mj /dev/stdin "assert d==dict(left=[dict(id=$x,kind=\"act\",k=1,text=\"給 B 的\")]), d" && printf "%s" "$h1" | mj /dev/stdin "assert d[\"decision\"]==\"block\" and d[\"reason\"].startswith(\"這格還有任務上的事沒做完：任務 #$x 還有：行動 #1 給 B 的。做完用\"), d"'
 if [ -n "$PWSH" ]; then a=$(HC_TERMINAL_ID=t12 tp stopcheck 2>&1); check "kit.ps1 task stopcheck: the same (another tab's task)" '[ "$a" = "$o1" ]'; fi
-tk act "$x" 1 done --proof 測過 >/dev/null 2>&1; o3=$(sc 2>&1); PATH="$FHC:$PATH" tk act "$x" 2 done --proof 測過 >/dev/null 2>&1; o4=$(sc 2>&1); tk act "$x" 3 done --proof 測過 >/dev/null 2>&1; o5=$(sc 2>&1)
+tk act "$x" 1 done --proof 測過#1 >/dev/null 2>&1; o3=$(sc 2>&1); PATH="$FHC:$PATH" tk act "$x" 2 done --proof 測過#1 >/dev/null 2>&1; o4=$(sc 2>&1); tk act "$x" 3 done --proof 測過#1 >/dev/null 2>&1; o5=$(sc 2>&1)
 check "task stopcheck (another tab's task): done: not listed; its after done: listed; nothing left but a wait: none" '[ -z "$o3" ] && [ "$o4" = "任務 #$x 還有：行動 #3 B 接著做" ] && [ -z "$o5" ]'
 # ---------- an action given to a tab by its id: woken, patrol nudges go to that tab (kit 0.29.0, kit api 1.36) ----------
 : > "$FHC/log"; g=$(tk new "等格子的" --json 2>/dev/null | mj /dev/stdin "print(d[\"id\"])")
 tk act "$g" "先做" >/dev/null 2>&1; tk act "$g" "給 t9 的" --agent t9 --after 1 >/dev/null 2>&1; tk act "$g" "給遠端的" --agent far1/t5 --after 1 >/dev/null 2>&1
 o1=$(tk act "$g" "壞的" --agent "far1/../x" 2>&1); r1=$?
-out=$(PATH="$FHC:$PATH" tk act "$g" 1 done --proof 測過 --json 2>/dev/null)
+out=$(PATH="$FHC:$PATH" tk act "$g" 1 done --proof 測過#1 --json 2>/dev/null)
 check "task act --agent <tab id> or <machine>/<tab>: K done wakes that tab over hc; a bad one refused" '[ $r1 -ne 0 ] && printf "%s" "$out" | mj /dev/stdin "assert d[\"woken\"]==[{\"k\":2,\"agent\":\"t9\",\"tab\":\"t9\",\"sent\":True},{\"k\":3,\"agent\":\"far1/t5\",\"tab\":\"far1/t5\",\"sent\":True}], d" && grep -qF " t9 [#my-repo #$g] 輪到你了：給 t9 的" "$FHC/log" && grep -qF " far1/t5 [#my-repo #$g] 輪到你了：給遠端的" "$FHC/log"'
-h=$(tk new "巡邏遠端" --json 2>/dev/null | mj /dev/stdin "print(d[\"id\"])"); tk act "$h" "前一步" >/dev/null 2>&1; tk act "$h" "卡住的" --agent far1/t5 --after 1 >/dev/null 2>&1; tk act "$h" 1 done --proof 測過 >/dev/null 2>&1
+h=$(tk new "巡邏遠端" --json 2>/dev/null | mj /dev/stdin "print(d[\"id\"])"); tk act "$h" "前一步" >/dev/null 2>&1; tk act "$h" "卡住的" --agent far1/t5 --after 1 >/dev/null 2>&1; tk act "$h" 1 done --proof 測過#1 >/dev/null 2>&1
 : > "$FHC/log"; ( cd "$W" && PATH="$FHC:$PATH" AGENTKIT_CONFIG="$TK/conf" "$KIT" office patrol --nudge --idle 0 ) >/dev/null 2>&1
 check "office patrol --nudge: an action waiting to start: said to whose it is (--agent far1/t5)" 'grep -qF " far1/t5 [#my-repo #$h] 巡邏：等的行動都做完了還沒開始，現在卡在哪？" "$FHC/log" && tail -n 1 "$TD/$h.tsv" | grep -q "	reply	.*	巡邏：等的行動都做完了還沒開始，現在卡在哪？	far1/t5$"'
 if [ -n "$PWSH" ]; then
     : > "$FHC/log"; ( cd "$W" && PATH="$FHC:$PATH" AGENTKIT_CONFIG="$TK/conf" kps office patrol --nudge --idle 0 ) >/dev/null 2>&1
     check "kit.ps1 office patrol --nudge: the same, to far1/t5" 'grep -qF " far1/t5 [#my-repo #$h] 巡邏：等的行動都做完了還沒開始，現在卡在哪？" "$FHC/log"'
 fi
-tk act "$g" 3 done --proof 測過 >/dev/null 2>&1; tk act "$h" 2 done --proof 測過 >/dev/null 2>&1   # (far1/t5's: would be in its stopcheck below too)
+tk act "$g" 3 done --proof 測過#1 >/dev/null 2>&1; tk act "$h" 2 done --proof 測過#1 >/dev/null 2>&1   # (far1/t5's: would be in its stopcheck below too)
 # ---------- the cards on another machine: office.conf tasks=, machine=; kit task there over hc exec (kit 0.29.0, kit api 1.36) ----------
 FAR="$TK/far"; F2="$TK/fhc2"; mkdir -p "$FAR/tabs/t5" "$F2"; printf 'agent\tdev5\n' > "$FAR/tabs/t5/tab.tsv"; printf 'tasks=store\nmachine=far1\n' > "$FAR/office.conf"
 {   # a fake hc: exec --on store runs kit with the card machine's config, its --env only (as a real one there would)
@@ -289,7 +289,7 @@ h1=$(echo '{}' | fk "$KIT" task stopcheck --hook 2>/dev/null); h2=$(echo '{}' | 
 check "far task stopcheck: the actions given to its agent or to <machine>/<tab>; --hook blocks once (the key in this tab.tsv here)" '[ "$o2" = "$(printf "任務 #%s 還有：行動 #1 給 dev5\n任務 #%s 還有：行動 #2 給這格" $n $n)" ] && printf "%s" "$o3" | mj /dev/stdin "assert d==dict(left=[dict(id=$n,kind=\"act\",k=1,text=\"給 dev5\"),dict(id=$n,kind=\"act\",k=2,text=\"給這格\")]), d" && printf "%s" "$h1" | mj /dev/stdin "assert d[\"decision\"]==\"block\" and \"行動 #2 給這格\" in d[\"reason\"]" && [ -z "$h2" ] && grep -qx "stopcheck	$n:act:1,$n:act:2" "$FAR/tabs/t5/tab.tsv"'
 out=$(fk "$KIT" task say "$n" "遠端的進度" --json 2>/dev/null); o4=$(fk "$KIT" task show 999 --json 2>/dev/null); r4=$?
 check "far task say: the reply line as far1/t5 on the card; its error (not_found) comes back, exit 1" 'printf "%s" "$out" | mj /dev/stdin "assert d[\"id\"]==$n and d[\"kind\"]==\"reply\"" && tail -n 1 "$TD/$n.tsv" | grep -q "	reply	dev5	far1/t5	遠端的進度	$" && [ $r4 -eq 1 ] && printf "%s" "$o4" | mj /dev/stdin "assert d[\"error\"][\"code\"]==\"not_found\""'
-fk "$KIT" task done "$n" "下次早點說" --proof 測過 >/dev/null 2>&1
+fk "$KIT" task done "$n" "下次早點說" --proof 測過#1 >/dev/null 2>&1
 check "far task done: the card is done, this tab.tsv here has no task" 'tk show "$n" --json 2>/dev/null | mj /dev/stdin "assert d[\"state\"]==\"done\"" && grep -qx "task	" "$FAR/tabs/t5/tab.tsv"'
 mkdir -p "$TK/conf/tabs/t3"; printf 'agent\tboss\n' > "$TK/conf/tabs/t3/tab.tsv"; : > "$FHC/log"
 out=$(fk "$KIT" office say "遠端想到的" --json 2>/dev/null)
@@ -363,13 +363,13 @@ pc=$(tk new "等 PR" --json 2>/dev/null | mj /dev/stdin "print(d[\"id\"])"); w6 
 : > "$FHC/log"; oc=$(PATH="$FHC:$PATH" ev "$KIT" event ci 6610abcdef0 ok --pr 6610 --note "#6610 CI 綠" --json 2>/dev/null); sc=$(tk show "$pc" --json 2>/dev/null); ev "$KIT" event pr 1 ok --pr 6610 >/dev/null 2>&1; rp=$?
 check "event ci --pr N: who waits for pr:N is woken too, its wait stays open (progress); --pr on another kind: usage" 'printf "%s" "$oc" | mj /dev/stdin "assert [(m[\"id\"], m[\"k\"]) for m in d[\"matched\"]]==[($pc, 1)], d" && grep -qF "#6610 CI 綠" "$FHC/log" && printf "%s" "$sc" | mj /dev/stdin "w=d[\"acts\"][0][\"wait\"]; assert w[\"met\"] is None and w[\"progress\"][\"result\"]==\"ok\", w" && [ $rp -ne 0 ]'
 pd=$(tk new "兩格同時" --json 2>/dev/null | mj /dev/stdin "print(d[\"id\"])"); ( cd "$W" && KIT_TAB=t61 AGENTKIT_CONFIG="$TK/conf" "$KIT" task act "$pd" "dev61 寫的" ) >/dev/null 2>&1
-: > "$FHC/log"; od=$( cd "$W" && PATH="$FHC:$PATH" KIT_TAB=t62 AGENTKIT_CONFIG="$TK/conf" "$KIT" task act "$pd" 1 done --proof 測過 2>&1 ); oe=$( cd "$W" && KIT_TAB=t61 AGENTKIT_CONFIG="$TK/conf" "$KIT" task act "$pd" "自己的" >/dev/null 2>&1; cd "$W" && KIT_TAB=t61 AGENTKIT_CONFIG="$TK/conf" "$KIT" task act "$pd" 2 done --proof 測過 2>&1 )
+: > "$FHC/log"; od=$( cd "$W" && PATH="$FHC:$PATH" KIT_TAB=t62 AGENTKIT_CONFIG="$TK/conf" "$KIT" task act "$pd" 1 done --proof 測過#1 2>&1 ); oe=$( cd "$W" && KIT_TAB=t61 AGENTKIT_CONFIG="$TK/conf" "$KIT" task act "$pd" "自己的" >/dev/null 2>&1; cd "$W" && KIT_TAB=t61 AGENTKIT_CONFIG="$TK/conf" "$KIT" task act "$pd" 2 done --proof 測過#1 2>&1 )
 check "act K done on an action another tab wrote and touched minutes ago: said here, that tab told over hc; on its own: nothing" 'printf "%s" "$od" | grep -q "行動 #1 是 t61 寫的" && grep -qF "t61 [#$pd]" "$FHC/log" && grep -qF "把你寫的行動 #1 標成做完了" "$FHC/log" && ! printf "%s" "$oe" | grep -q "寫的，它"'
 # kit 0.32.7: act N K --agent X gives action K to X: the card shows X, X is woken, stopcheck counts it for X not the old one
 ra=$(tk new "改派" --json 2>/dev/null | mj /dev/stdin "print(d[\"id\"])"); tk act "$ra" "修測試" --agent dev >/dev/null 2>&1
 : > "$FHC/log"; ro=$(PATH="$FHC:$PATH" tk act "$ra" 1 --agent qa --json 2>/dev/null); rs=$(tk show "$ra" --json 2>/dev/null)
 r7=$( ( cd "$W" && HC_TERMINAL_ID=t7 AGENTKIT_CONFIG="$TK/conf" "$KIT" task stopcheck ) 2>/dev/null); r8=$( ( cd "$W" && HC_TERMINAL_ID=t8 AGENTKIT_CONFIG="$TK/conf" "$KIT" task stopcheck ) 2>/dev/null)
-tk act "$ra" 9 --agent qa >/dev/null 2>&1; rn=$?; tk act "$ra" 1 done --proof 測過 >/dev/null 2>&1; tk act "$ra" 1 --agent dev >/dev/null 2>&1; rd=$?
+tk act "$ra" 9 --agent qa >/dev/null 2>&1; rn=$?; tk act "$ra" 1 done --proof 測過#1 >/dev/null 2>&1; tk act "$ra" 1 --agent dev >/dev/null 2>&1; rd=$?
 check "act N K --agent X: given to X (a give line), X woken over hc, stopcheck: X has it, the old one not; K missing: not found; done: refused" 'printf "%s" "$ro" | mj /dev/stdin "assert d[\"k\"]==1 and d[\"agent\"]==\"qa\", d" && printf "%s" "$rs" | mj /dev/stdin "assert d[\"acts\"][0][\"agent\"]==\"qa\", d" && grep -qE " t8 \[#([a-z0-9-]+ #)?$ra\] 行動 #1 改給你了：修測試" "$FHC/log" && grep -q "	give	" "$TD/$ra.tsv" && printf "%s" "$r8" | grep -q "#$ra" && ! printf "%s" "$r7" | grep -q "#$ra" && [ $rn -ne 0 ] && [ $rd -ne 0 ]'
 out=$(tk show "$e" --json 2>/dev/null); o1=$(w6 "$KIT" task stopcheck 2>&1)
 check "task show --json: met at, result, note; stopcheck: a met wait blocks (do the thing)" 'printf "%s" "$out" | mj /dev/stdin "a=d[\"acts\"]; m=a[0][\"wait\"][\"met\"]; assert list(m)==[\"at\",\"result\",\"note\"] and m[\"result\"]==\"ok\" and m[\"note\"]==\"全綠\" and a[4][\"wait\"][\"met\"][\"note\"] is None and a[0][\"done\"] is False" && printf "%s\n" "$o1" | grep -qx "任務 #$e 還有：行動 #1 CI 綠了就合併（等的 ci:34f3ac7deadbeef 到了：ok，全綠）" && ! printf "%s\n" "$o1" | grep -q "任務 #$e 還有：行動 #2 "'
@@ -382,7 +382,7 @@ ev "$KIT" event ci abcdef1 OK >/dev/null 2>&1; r4=$?; ev "$KIT" event ci abcdef1
 ev "$KIT" event ask .x answered >/dev/null 2>&1; r7=$?; ev "$KIT" event ci abcdef1 ok extra >/dev/null 2>&1; r8=$?; ev "$KIT" event ci abcdef1 ok --note "$(printf "%0301d" 0)" >/dev/null 2>&1; r9=$?
 b2=$(tk act "$e" x --wait ci --json 2>/dev/null); s1=$?; tk act "$e" x --wait foo:1 >/dev/null 2>&1; s2=$?; tk act "$e" x --wait time:25:00 >/dev/null 2>&1; s3=$?
 tk act "$e" x --wait time:10:00 --eta 3 >/dev/null 2>&1; s4=$?; tk act "$e" x --eta 3 >/dev/null 2>&1; s5=$?; tk act "$e" x --wait pr:1 --eta 0 >/dev/null 2>&1; s6=$?
-tk act "$e" 1 done --proof 測過 --wait pr:1 >/dev/null 2>&1; s7=$?; tk act "$e" 9 --wait pr:1 >/dev/null 2>&1; s8=$?; tk act "$e" x --wait "ask:a b" >/dev/null 2>&1; s9=$?
+tk act "$e" 1 done --proof 測過#1 --wait pr:1 >/dev/null 2>&1; s7=$?; tk act "$e" 9 --wait pr:1 >/dev/null 2>&1; s8=$?; tk act "$e" x --wait "ask:a b" >/dev/null 2>&1; s9=$?
 check "event, --wait: a short or not-hex sha, kind time or unknown, a result not lowercase, missing or extra words, pr 012, ask .x, a long note; --wait no key, foo:, 25:00, time with --eta, --eta alone or 0, with done, on one not there: refused, nothing written" 'printf "%s" "$b1" | mj /dev/stdin "assert d[\"error\"][\"code\"]==\"usage\"" && printf "%s" "$b2" | mj /dev/stdin "assert d[\"error\"][\"code\"]==\"usage\"" && [ $r1 -ne 0 ] && [ $r2 -ne 0 ] && [ $r3 -ne 0 ] && [ $r4 -ne 0 ] && [ $r5 -ne 0 ] && [ $r6 -ne 0 ] && [ $r7 -ne 0 ] && [ $r8 -ne 0 ] && [ $r9 -ne 0 ] && [ $s1 -ne 0 ] && [ $s2 -ne 0 ] && [ $s3 -ne 0 ] && [ $s4 -ne 0 ] && [ $s5 -ne 0 ] && [ $s6 -ne 0 ] && [ $s7 -ne 0 ] && [ $s8 -ne 0 ] && [ $s9 -ne 0 ] && [ "$(wc -l < "$TD/$e.tsv")" = "$n0" ] && [ "$(wc -l < "$TD/events.tsv")" = "$n1" ]'
 w6 "$KIT" task act "$e" "定時" --wait time:23:59 >/dev/null 2>&1; t=$(tail -n 1 "$TD/$e.tsv"); now=$(date +%s)
 check "task act --wait time:HH:MM: the next one (today or tomorrow) in unix seconds, its eta the time itself" 'k=$(printf "%s" "$t" | cut -f5); k=${k#time:}; [ "$k" -gt "$now" ] && [ "$k" -le $((now + 86400)) ] && [ "$(printf "%s" "$t" | cut -f6)" = "6|$k" ]'
@@ -525,31 +525,31 @@ m=$(tk new "排隊" --channel tq --json 2>/dev/null | mj /dev/stdin "print(d[\"i
 tk act "$m" "合併" --agent dev --wait ci:aaaa1110 >/dev/null 2>&1; tk act "$m" "部署" --agent dev --wait ci:aaaa1110 >/dev/null 2>&1; tk act "$m" "通知" --agent qa --wait ci:aaaa1110 >/dev/null 2>&1
 : > "$RH/log"; out=$( cd "$W" && PATH="$RH:$PATH" AGENTKIT_CONFIG="$TK/conf" "$KIT" event ci aaaa1110 fail --json 2>/dev/null )
 check "event: the actions it wakes in one tab: one message (the key of the event, 6 hours at most), HH:MM in front; each still in matched" 'printf "%s" "$out" | mj /dev/stdin "assert [(x[\"k\"],x[\"tab\"],x[\"sent\"]) for x in d[\"matched\"]]==[(1,\"t7\",True),(2,\"t7\",True),(3,\"t8\",True)], d" && [ "$(grep -c "^send " "$RH/log")" = 2 ] && grep -qxE "send --json --queue --key task:$m:event:ci:aaaa1110 --ttl 21600 t7 [0-2][0-9]:[0-5][0-9] \[#tq #$m\] 等的事到了：ci aaaa111 紅 → 行動 #1：合併；#2：部署" "$RH/log" && grep -qE " t8 [0-2][0-9]:[0-5][0-9] \[#tq #$m\] 等的事到了：ci aaaa111 紅 → 行動 #3：通知$" "$RH/log" && grep -q "	notice		.*	事件：ci aaaa111 紅 → 叫醒 dev（行動 1、2）	dev$" "$TD/$m.tsv"'
-: > "$RH/log"; ( cd "$W" && PATH="$RH:$PATH" AGENTKIT_CONFIG="$TK/conf" "$KIT" task act "$m" 1 done --proof 測過 ) >/dev/null 2>&1; o1=$(cat "$RH/log")
-: > "$RH/log"; ( cd "$W" && PATH="$RH:$PATH" AGENTKIT_CONFIG="$TK/conf" "$KIT" task done "$m" "好" --proof 測過 ) >/dev/null 2>&1; o2=$(cat "$RH/log")
+: > "$RH/log"; ( cd "$W" && PATH="$RH:$PATH" AGENTKIT_CONFIG="$TK/conf" "$KIT" task act "$m" 1 done --proof 測過#1 ) >/dev/null 2>&1; o1=$(cat "$RH/log")
+: > "$RH/log"; ( cd "$W" && PATH="$RH:$PATH" AGENTKIT_CONFIG="$TK/conf" "$KIT" task done "$m" "好" --proof 測過#1 ) >/dev/null 2>&1; o2=$(cat "$RH/log")
 check "act done: its key dropped from the queue of each tab of the card (hc unqueue); card done: its patrol, actions, events" '! printf "%s\n" "$o1" | grep -q ":event:" && printf "%s\n" "$o1" | grep -qx "unqueue t7 --key task:$m:act:1" && printf "%s\n" "$o1" | grep -qx "unqueue t8 --key task:$m:act:1" && printf "%s\n" "$o2" | grep -qx "unqueue t7 --key task:$m:patrol" && printf "%s\n" "$o2" | grep -qx "unqueue t8 --key task:$m:act:3" && printf "%s\n" "$o2" | grep -qx "unqueue t7 --key task:$m:event:ci:aaaa1110"'
 v=$(tk new "等完整 sha" --channel tq --json 2>/dev/null | mj /dev/stdin "print(d[\"id\"])"); HC_TERMINAL_ID=t7 tk take "$v" >/dev/null 2>&1; tk act "$v" "合併" --agent dev --wait ci:cccc333 >/dev/null 2>&1
 ( cd "$W" && PATH="$RH:$PATH" AGENTKIT_CONFIG="$TK/conf" "$KIT" event ci cccc3330ffff fail ) >/dev/null 2>&1
-: > "$RH/log"; ( cd "$W" && PATH="$RH:$PATH" AGENTKIT_CONFIG="$TK/conf" "$KIT" task act "$v" 1 done --proof 測過 ) >/dev/null 2>&1; o3=$(cat "$RH/log")
+: > "$RH/log"; ( cd "$W" && PATH="$RH:$PATH" AGENTKIT_CONFIG="$TK/conf" "$KIT" task act "$v" 1 done --proof 測過#1 ) >/dev/null 2>&1; o3=$(cat "$RH/log")
 check "act done: the wake of what it waited for, still queued, dropped too (the key as the event had it: the whole sha); one another action not done still waits for: kept (above)" 'printf "%s\n" "$o3" | grep -qx "unqueue t7 --key task:$v:event:ci:cccc3330ffff"'
 if [ -n "$PWSH" ]; then
     v=$(tk new "PS 等完整 sha" --channel tq --json 2>/dev/null | mj /dev/stdin "print(d[\"id\"])"); HC_TERMINAL_ID=t7 tk take "$v" >/dev/null 2>&1; tk act "$v" "合併" --agent dev --wait ci:dddd444 >/dev/null 2>&1; tk act "$v" "部署" --agent dev --wait ci:dddd444 >/dev/null 2>&1
     ( cd "$W" && PATH="$RH:$PATH" AGENTKIT_CONFIG="$TK/conf" "$KIT" event ci dddd4440ffff fail ) >/dev/null 2>&1
-    : > "$RH/log"; ( cd "$W" && PATH="$RH:$PATH" AGENTKIT_CONFIG="$TK/conf" "$PWSH" -NoProfile -File "$HERE/../windows/kit.ps1" task act "$v" 1 done --proof 測過 ) >/dev/null 2>&1; p1=$(cat "$RH/log")
-    : > "$RH/log"; ( cd "$W" && PATH="$RH:$PATH" AGENTKIT_CONFIG="$TK/conf" "$PWSH" -NoProfile -File "$HERE/../windows/kit.ps1" task act "$v" 2 done --proof 測過 ) >/dev/null 2>&1; p2=$(cat "$RH/log")
+    : > "$RH/log"; ( cd "$W" && PATH="$RH:$PATH" AGENTKIT_CONFIG="$TK/conf" "$PWSH" -NoProfile -File "$HERE/../windows/kit.ps1" task act "$v" 1 done --proof 測過#1 ) >/dev/null 2>&1; p1=$(cat "$RH/log")
+    : > "$RH/log"; ( cd "$W" && PATH="$RH:$PATH" AGENTKIT_CONFIG="$TK/conf" "$PWSH" -NoProfile -File "$HERE/../windows/kit.ps1" task act "$v" 2 done --proof 測過#1 ) >/dev/null 2>&1; p2=$(cat "$RH/log")
     check "kit.ps1 act done: the event's wake dropped once no action not done waits for it" '! printf "%s\n" "$p1" | grep -q ":event:" && printf "%s\n" "$p2" | grep -qx "unqueue t7 --key task:$v:event:ci:dddd4440ffff"'
 fi
 n=$(tk new "沒動" --channel tq --json 2>/dev/null | mj /dev/stdin "print(d[\"id\"])"); HC_TERMINAL_ID=t7 tk take "$n" >/dev/null 2>&1
 awk -F'\t' -v o=$(( $(date +%s) - 10800 )) 'BEGIN { OFS = "\t" } { $1 = o } 1' "$TD/$n.tsv" > "$TK/x" && mv "$TK/x" "$TD/$n.tsv"
 : > "$RH/log"; ( cd "$W" && PATH="$RH:$PATH" AGENTKIT_CONFIG="$TK/conf" "$KIT" office patrol --nudge ) >/dev/null 2>&1
 NH="$TK/nohc"; mkdir -p "$NH"; printf '#!/bin/sh\ncase "$*" in *--help) [ "$1" = send ] && exit 0; exit 2;; esac\nprintf "%%s\\n" "$*" >> "%s/log"\necho "{\\"queued\\":true}"\n' "$NH" > "$NH/hc"; chmod +x "$NH/hc"
-: > "$NH/log"; ( cd "$W" && PATH="$NH:$PATH" AGENTKIT_CONFIG="$TK/conf" "$KIT" task say "$n" "再一次" ) >/dev/null 2>&1; ( cd "$W" && PATH="$NH:$PATH" AGENTKIT_CONFIG="$TK/conf" "$KIT" task done "$n" "x" --proof 測過 ) >/dev/null 2>&1
+: > "$NH/log"; ( cd "$W" && PATH="$NH:$PATH" AGENTKIT_CONFIG="$TK/conf" "$KIT" task say "$n" "再一次" ) >/dev/null 2>&1; ( cd "$W" && PATH="$NH:$PATH" AGENTKIT_CONFIG="$TK/conf" "$KIT" task done "$n" "x" --proof 測過#1 ) >/dev/null 2>&1
 check "patrol: task:N:patrol, the idle window as its ttl; an hc without --ttl, unqueue: neither used" 'grep -qE "^send --json --queue --key task:$n:patrol --ttl 7200 t7 [0-2][0-9]:[0-5][0-9] \[#tq #$n\] 巡邏：" "$RH/log" && ! grep -q -- "--ttl\|^unqueue" "$NH/log" && grep -q "^send --json --queue --key task:$n:" "$NH/log"'
 if [ -n "$PWSH" ]; then
     k=$(tk new "PS 排隊" --channel tq --json 2>/dev/null | mj /dev/stdin "print(d[\"id\"])"); HC_TERMINAL_ID=t7 tk take "$k" >/dev/null 2>&1
     tk act "$k" "合併" --agent dev --wait ci:bbbb2220 >/dev/null 2>&1; tk act "$k" "部署" --agent dev --wait ci:bbbb2220 >/dev/null 2>&1
     : > "$FHC/log"; a=$( cd "$W" && PATH="$FHC:$PATH" AGENTKIT_CONFIG="$TK/conf" "$PWSH" -NoProfile -File "$HERE/../windows/kit.ps1" event ci bbbb2220 fail --json 2>/dev/null ); a1=$(cat "$FHC/log")
-    : > "$FHC/log"; ( cd "$W" && PATH="$FHC:$PATH" AGENTKIT_CONFIG="$TK/conf" "$PWSH" -NoProfile -File "$HERE/../windows/kit.ps1" task done "$k" "好" --proof 測過 ) >/dev/null 2>&1; a2=$(cat "$FHC/log")
+    : > "$FHC/log"; ( cd "$W" && PATH="$FHC:$PATH" AGENTKIT_CONFIG="$TK/conf" "$PWSH" -NoProfile -File "$HERE/../windows/kit.ps1" task done "$k" "好" --proof 測過#1 ) >/dev/null 2>&1; a2=$(cat "$FHC/log")
     check "kit.ps1 event, task done: one message for the actions in one tab, the event's key; the card's keys dropped" 'printf "%s" "$a" | mj /dev/stdin "assert [x[\"k\"] for x in d[\"matched\"]]==[1,2], d" && printf "%s\n" "$a1" | grep -qxF "send --json --queue --key task:$k:event:ci:bbbb2220 --ttl 21600 t7 [#tq #$k] 等的事到了：ci bbbb222 紅 → 行動 #1：合併；#2：部署" && printf "%s\n" "$a2" | grep -qx "unqueue t7 --key task:$k:patrol" && printf "%s\n" "$a2" | grep -qx "unqueue t7 --key task:$k:act:2"'
 fi
 # ---------- act N K alone (digits only): an error, not a new action "K" (kit 0.32.1) ----------
@@ -565,7 +565,7 @@ c=$(tk new "commit 卡" --json 2>/dev/null | mj /dev/stdin "print(d[\"id\"])"); 
 printf 'fix x\n\nTask: %s\n' "$c" > "$TK/m1"; printf 'fix x\n# Task: 1\n' > "$TK/m2"; printf "Merge branch 'x'\n" > "$TK/m3"; printf 'fix\n\nTask: 999\n' > "$TK/m4"
 tk check-commit "$TK/m1" >/dev/null 2>&1; r1=$?; e2=$(tk check-commit "$TK/m2" 2>&1); r2=$?; tk check-commit "$TK/m3" >/dev/null 2>&1; r3=$?
 e4=$(tk check-commit "$TK/m4" 2>&1); r4=$?; ( cd "$W" && KIT_CI=1 AGENTKIT_CONFIG="$TK/conf" "$KIT" task check-commit "$TK/m2" ) >/dev/null 2>&1; r5=$?
-tk done "$c" "好" --proof 測過 >/dev/null 2>&1; e6=$(tk check-commit "$TK/m1" 2>&1); r6=$?; e7=$(tk check-commit 2>&1); r7=$?
+tk done "$c" "好" --proof 測過#1 >/dev/null 2>&1; e6=$(tk check-commit "$TK/m1" 2>&1); r6=$?; e7=$(tk check-commit 2>&1); r7=$?
 check "task check-commit: Task: N of a card not done: ok; none (a comment not counted): refused, says how (this repo's channel); merge, KIT_CI=1: ok; no such card, a card done: refused" '[ $r1 = 0 ] && [ $r2 != 0 ] && case $e2 in *"沒有對到任務卡：先 kit task new \"…\" --channel $cc"*"Task: N"*) true;; *) false;; esac && [ $r3 = 0 ] && [ $r4 != 0 ] && case $e4 in *"#999 不存在"*) true;; *) false;; esac && [ $r5 = 0 ] && [ $r6 != 0 ] && case $e6 in *"已經做完了"*) true;; *) false;; esac && [ $r7 != 0 ]'
 if [ -n "$PWSH" ]; then
     a=$(tp check-commit "$TK/m2" 2>&1); b=$(tp check-commit "$TK/m4" 2>&1); d=$(tp check-commit "$TK/m1" 2>&1); tp check-commit "$TK/m3" >/dev/null 2>&1; r=$?
@@ -591,7 +591,7 @@ check "task sendcheck --hook: hc send, the tab on one card: [#channel #N] put in
     printf "%s" "$c2" | mj /dev/stdin "o=d[\"hookSpecificOutput\"]; assert o[\"permissionDecision\"]==\"deny\" and \"kit task take N\" in o[\"permissionDecisionReason\"]" && [ -z "$c3" ] && [ -z "$c5" ] &&
     printf "%s" "$c6" | mj /dev/stdin "r=d[\"hookSpecificOutput\"][\"permissionDecisionReason\"]; assert \"#$d 送卡\" in r and \"#$e 第二張\" in r, r" && [ -z "$c7" ]'
 check "task sendcheck --hook: each tab's hc send logged for kit office metrics (own, auto: kit put it in front, deny; not hc send: nothing)" '[ "$(cut -f2,3 "$TK/conf/office-sends.tsv")" = "$(printf "t51\tauto\nt50\tdeny\nt51\town\nt51\tdeny\nt51\town")" ]'
-tk act "$e" 1 done --proof 測過 >/dev/null 2>&1; c8=$(sc t51 'hc send t2 "請修 x"' "$KIT codex-guard")
+tk act "$e" 1 done --proof 測過#1 >/dev/null 2>&1; c8=$(sc t51 'hc send t2 "請修 x"' "$KIT codex-guard")
 check "codex-guard: hc send, one card: refused, told what to put in front (Codex cannot change the command)" 'printf "%s" "$c8" | mj /dev/stdin "r=d[\"hookSpecificOutput\"][\"permissionDecisionReason\"]; assert \"[#$dc #$d]\" in r, r"'
 if [ -n "$PWSH" ]; then
     a=$(HC_TERMINAL_ID=t51 tp mine 2>&1); b=$(sc t51 'cd x && hc send --key k t2 "請修 x"' "$PWSH -NoProfile -File $HERE/../windows/kit.ps1 task sendcheck --hook"); f=$(sc t50 "hc send t2 '幫我改'" "$PWSH -NoProfile -File $HERE/../windows/kit.ps1 task sendcheck --hook")
@@ -632,11 +632,11 @@ a=$(tk new "派工收會" --channel split --json 2>/dev/null | mj /dev/stdin "pr
 ao=$(HC_TERMINAL_ID=t60 tk act "$a" "做後端" --agent dev62 2>&1); q0=$(sq t60); q2=$(sq t62)
 check "split work: the taker hands a piece out (act --agent): its meeting closes with who does what, the channel hears it, no one is asked any more" 'printf "%s\n" "$ao" | grep -qxF "分工會議收了：做後端（dev62）" && [ "$(tail -n 1 "$TD/$a.tsv" | cut -f2,5,6)" = "$(printf "meetend\t做後端（dev62）\t1")" ] &&
     [ "$(tail -n 1 "$TK/conf/notes/channels/split.tsv" | cut -f2,5)" = "$(printf "reply\t分工：做後端（dev62）")" ] && ! printf "%s" "$q0$q2" | grep -qE "#$a (先在|在問分工)"'
-tk act "$a" 1 done --proof 測過 >/dev/null 2>&1   # (its action for dev62 would stay in t62's stopcheck below)
+tk act "$a" 1 done --proof 測過#1 >/dev/null 2>&1   # (its action for dev62 would stay in t62's stopcheck below)
 b=$(tk new "先派了" --channel split --json 2>/dev/null | mj /dev/stdin "print(d[\"id\"])"); tk act "$b" "修紅的測試" --agent dev61 >/dev/null 2>&1
 bo=$(PATH="$FHC:$PATH" HC_TERMINAL_ID=t60 tk take "$b" 2>&1)
 check "split work: an action already names who does it (act --agent before take): take opens no meeting" '! printf "%s" "$bo" | grep -q 分工會議 && ! grep -q "	meet	" "$TD/$b.tsv"'
-tk act "$b" 1 done --proof 測過 >/dev/null 2>&1
+tk act "$b" 1 done --proof 測過#1 >/dev/null 2>&1
 python3 - "$TD/$f.tsv" "$TD/$g.tsv" <<'EOF'
 import sys, time, datetime
 y = int(time.mktime(datetime.date.today().timetuple())) - 43200
@@ -663,11 +663,11 @@ fi
 # ---------- --proof on a done; the goal card: kit task goal, stopcheck, patrol goal_overdue (kit 0.32.7, kit api 1.56) ----------
 q=$(tk new "目標卡" --json 2>/dev/null | mj /dev/stdin "print(d[\"id\"])"); tk act "$q" "驗一下" >/dev/null 2>&1; l0=$(wc -l < "$TD/$q.tsv")
 e1=$(tk act "$q" 1 done --json 2>/dev/null); r1=$?; e2=$(tk done "$q" "好" --proof " " 2>&1); r2=$?; e3=$(tk act "$q" "x" --proof y 2>&1); r3=$?; l1=$(wc -l < "$TD/$q.tsv")
-o1=$(tk act "$q" 1 done --proof "跑了 a，看到 b" --json 2>/dev/null); o2=$(tk show "$q" --json 2>/dev/null); o3=$(tk show "$q" 2>&1)
+o1=$(tk act "$q" 1 done --proof "跑了 a，看到 b #1" --json 2>/dev/null); o2=$(tk show "$q" --json 2>/dev/null); o3=$(tk show "$q" 2>&1)
 check "task act K done, task done: --proof needed (usage, says how; nothing written), kept as the line's 7th column; show: proof" '[ $r1 -ne 0 ] && printf "%s" "$e1" | mj /dev/stdin "assert d[\"error\"][\"code\"]==\"usage\" and \"標做完要附驗證\" in d[\"error\"][\"message\"], d" &&
     [ $r2 -ne 0 ] && case $e2 in *"標做完要附驗證：--proof \"跑了什麼、看到什麼\""*) true;; *) false;; esac && [ $r3 -ne 0 ] && [ "$l0" = "$l1" ] &&
-    [ "$(tail -n 1 "$TD/$q.tsv" | cut -f2,6,7)" = "$(printf "actdone\t1\t跑了 a，看到 b")" ] && printf "%s" "$o2" | mj /dev/stdin "assert d[\"acts\"][0][\"proof\"]==\"跑了 a，看到 b\" and d[\"proof\"] is None and d[\"goal_card\"] is None, d" &&
-    printf "%s\n" "$o3" | grep -qxF "行動 #1：驗一下（你，做完了，驗證過：跑了 a，看到 b）"'
+    [ "$(tail -n 1 "$TD/$q.tsv" | cut -f2,6,7)" = "$(printf "actdone\t1\t跑了 a，看到 b #1")" ] && printf "%s" "$o2" | mj /dev/stdin "assert d[\"acts\"][0][\"proof\"]==\"跑了 a，看到 b #1\" and d[\"proof\"] is None and d[\"goal_card\"] is None, d" &&
+    printf "%s\n" "$o3" | grep -qxF "行動 #1：驗一下（你，做完了，驗證過：跑了 a，看到 b #1）"'
 o4=$(tk goal "$q" --owner dev60 --due "2026-12-31 09:30" --when "全部上線" 2>&1); tk goal "$q" --owner dev60 --due "2026-02-30 10:00" --when x >/dev/null 2>&1; r5=$?
 tk goal "$q" --owner dev60 --due 9:30 --when x >/dev/null 2>&1; r6=$?; tk goal "$q" --due 10:00 --when x >/dev/null 2>&1; r7=$?
 o5=$(tk show "$q" --json 2>/dev/null); o6=$(tk show "$q" 2>&1); s1=$(HC_TERMINAL_ID=t60 tk stopcheck 2>&1); s2=$(HC_TERMINAL_ID=t60 tk stopcheck --json 2>/dev/null); s3=$(HC_TERMINAL_ID=t61 tk stopcheck 2>&1)
@@ -679,19 +679,37 @@ check "task goal: a set goalcard line; show: 目標卡, goal_card {owner, due ms
 tk goal "$q" --owner dev60 --due "2026-01-02 03:04" --when "全部上線" >/dev/null 2>&1
 p1=$( cd "$W" && AGENTKIT_CONFIG="$TK/conf" "$KIT" office patrol --json 2>/dev/null ); ( cd "$W" && AGENTKIT_CONFIG="$TK/conf" "$KIT" office patrol --nudge ) >/dev/null 2>&1; ( cd "$W" && AGENTKIT_CONFIG="$TK/conf" "$KIT" office patrol --nudge ) >/dev/null 2>&1
 n1=$(grep -c "	reply	.*巡邏：目標卡過了期限還沒達成（負責 dev60），現在卡在哪？	boss$" "$TD/$q.tsv")
-tk done "$q" "早點訂目標" --proof "show 看到全部上線" >/dev/null 2>&1; o7=$(tk show "$q" 2>&1); p2=$( cd "$W" && AGENTKIT_CONFIG="$TK/conf" "$KIT" office patrol --json 2>/dev/null ); s5=$(HC_TERMINAL_ID=t60 tk stopcheck 2>&1)
+tk done "$q" "早點訂目標" --proof "show 看到全部上線 #1" >/dev/null 2>&1; o7=$(tk show "$q" 2>&1); p2=$( cd "$W" && AGENTKIT_CONFIG="$TK/conf" "$KIT" office patrol --json 2>/dev/null ); s5=$(HC_TERMINAL_ID=t60 tk stopcheck 2>&1)
 check "office patrol: a goal card past its due, not done: goal_overdue (since: its due); --nudge: to the supervisor, once a period; done (--proof kept): neither" 'printf "%s" "$p1" | mj /dev/stdin "import time; g=[x for x in d[\"stuck\"] if x[\"why\"]==\"goal_overdue\"]; assert g==[{\"id\": $q, \"why\": \"goal_overdue\", \"since\": int(time.mktime((2026,1,2,3,4,0,0,0,-1)))*1000, \"text\": \"全部上線\", \"nudged\": 0, \"escalated\": False}], d" &&
-    [ "$n1" = 1 ] && printf "%s\n" "$o7" | grep -qxF "驗證過：show 看到全部上線" && ! printf "%s" "$p2" | grep -q goal_overdue && ! printf "%s" "$s5" | grep -q "目標卡"'
+    [ "$n1" = 1 ] && printf "%s\n" "$o7" | grep -qxF "驗證過：show 看到全部上線 #1" && ! printf "%s" "$p2" | grep -q goal_overdue && ! printf "%s" "$s5" | grep -q "目標卡"'
 if [ -n "$PWSH" ]; then
     u=$(tk new "PS 目標卡" --json 2>/dev/null | mj /dev/stdin "print(d[\"id\"])"); tk act "$u" "一" >/dev/null 2>&1
-    pe=$(tp act "$u" 1 done 2>&1); pr=$?; pg=$(tp goal "$u" --owner dev61 --due "2026-01-02 03:04" --when "PS 完成" 2>&1); tp act "$u" 1 done --proof "PS 驗過" >/dev/null 2>&1
+    pe=$(tp act "$u" 1 done 2>&1); pr=$?; pg=$(tp goal "$u" --owner dev61 --due "2026-01-02 03:04" --when "PS 完成" 2>&1); tp act "$u" 1 done --proof "PS 驗過 #1" >/dev/null 2>&1
     a=$(tk show "$u" --json 2>/dev/null); b=$(tp show "$u" --json 2>/dev/null); a2=$(tk show "$u" 2>&1); b2=$(tp show "$u" 2>&1)
     c=$(HC_TERMINAL_ID=t61 tk stopcheck --json 2>/dev/null); d=$(HC_TERMINAL_ID=t61 tp stopcheck --json 2>/dev/null)
     gz() { mj /dev/stdin "print([x for x in d[\"stuck\"] if x[\"why\"]==\"goal_overdue\"])"; }
     pa=$( cd "$W" && AGENTKIT_CONFIG="$TK/conf" "$KIT" office patrol --json 2>/dev/null | gz ); pb=$( cd "$W" && AGENTKIT_CONFIG="$TK/conf" "$PWSH" -NoProfile -File "$HERE/../windows/kit.ps1" office patrol --json 2>/dev/null | gz )
-    tp done "$u" "好" --proof "PS 看過" >/dev/null 2>&1; a3=$(tk show "$u" --json 2>/dev/null); b3=$(tp show "$u" --json 2>/dev/null)
+    tp done "$u" "好" --proof "PS 看過 #1" >/dev/null 2>&1; a3=$(tk show "$u" --json 2>/dev/null); b3=$(tp show "$u" --json 2>/dev/null)
     check "kit.ps1 --proof, task goal, stopcheck, patrol goal_overdue: the same" '[ $pr -ne 0 ] && case $pe in *"標做完要附驗證"*) true;; *) false;; esac && [ "$pg" = "任務 #$u 的目標卡：負責 dev61，期限 2026-01-02 03:04，完成條件 PS 完成" ] &&
         [ -n "$a" ] && [ "$a" = "$b" ] && [ "$a2" = "$b2" ] && [ "$c" = "$d" ] && printf "%s" "$c" | grep -q "\"kind\": \"goal\"" && [ "$pa" = "$pb" ] && printf "%s" "$pa" | grep -q goal_overdue &&
-        [ "$a3" = "$b3" ] && printf "%s" "$a3" | mj /dev/stdin "assert d[\"proof\"]==\"PS 看過\" and d[\"acts\"][0][\"proof\"]==\"PS 驗過\", d"'
+        [ "$a3" = "$b3" ] && printf "%s" "$a3" | mj /dev/stdin "assert d[\"proof\"]==\"PS 看過 #1\" and d[\"acts\"][0][\"proof\"]==\"PS 驗過 #1\", d"'
+fi
+# ---------- --proof needs evidence: a commit (its CI here: red, still running: not done; one green: enough), #N, a URL, a file that is there (kit 0.32.9) ----------
+v=$(tk new "證據" --json 2>/dev/null | mj /dev/stdin "print(d[\"id\"])"); for i in 1 2 3 4 5 6 7 8; do tk act "$v" "a$i" >/dev/null 2>&1; done
+printf '1\tci\tabc1234def0\tfail\tx\t\t\n2\tci\t5e51a0fc0f\tok\tx\t\t\n3\tci\t77aa001beef\trunning\tx\t\t\n' >> "$TD/events.tsv"; : > "$TK/shot.png"; l0=$(wc -l < "$TD/$v.tsv")
+v1=$(tk act "$v" 1 done --proof 測過 2>&1); q1=$?; v2=$(tk act "$v" 1 done --proof "跑了 abc1234" 2>&1); q2=$?; v3=$(tk act "$v" 1 done --proof "看 77aa001" 2>&1); q3=$?
+v4=$(tk act "$v" 1 done --proof "截圖 $TK/nope.png" 2>&1); q4=$?; v5=$(tk act "$v" 1 done --proof "打 /exit 接回" 2>&1); q5=$?; l1=$(wc -l < "$TD/$v.tsv")
+tk act "$v" 1 done --proof "abc1234 紅是偶發，重跑 5e51a0f 綠" >/dev/null 2>&1; g1=$?; tk act "$v" 2 done --proof "截圖（$TK/shot.png）" >/dev/null 2>&1; g2=$?
+tk act "$v" 3 done --proof "PR #12 合併" >/dev/null 2>&1; g3=$?; tk act "$v" 4 done --proof "看 https://x.example/y" >/dev/null 2>&1; g4=$?
+tk act "$v" 5 --agent far9/t9 >/dev/null 2>&1; KIT_TAB=far9/t9 tk act "$v" 5 done --proof "截圖 /far/x/a.png" >/dev/null 2>&1; g5=$?
+check "task act K done --proof: one sentence, a red or running commit, a file not there: usage (says what counts; nothing written); a green commit, a file there, #N, a URL: done; another machine's file: checked there" '[ $q1 -ne 0 ] && case $v1 in *"只寫一句話不算驗證"*"commit"*) true;; *) false;; esac &&
+    [ $q2 -ne 0 ] && case $v2 in *"abc1234 CI 是紅的"*) true;; *) false;; esac && [ $q3 -ne 0 ] && case $v3 in *"77aa001 CI 還在跑（等它：--wait ci:77aa001）"*) true;; *) false;; esac &&
+    [ $q4 -ne 0 ] && case $v4 in *"檔案找不到：$TK/nope.png"*) true;; *) false;; esac && [ $q5 -ne 0 ] && [ "$l0" = "$l1" ] && [ $g1 = 0 ] && [ $g2 = 0 ] && [ $g3 = 0 ] && [ $g4 = 0 ] && [ $g5 = 0 ]'
+if [ -n "$PWSH" ]; then
+    l3=$(wc -l < "$TD/$v.tsv"); w1=$(tp act "$v" 6 done --proof 測過 2>&1); x1=$?; w2=$(tp act "$v" 6 done --proof "跑了 abc1234" 2>&1); x2=$?; w3=$(tp act "$v" 6 done --proof "看 77aa001" 2>&1); x3=$?
+    w4=$(tp act "$v" 6 done --proof "截圖 $TK/nope.png" 2>&1); x4=$?; l2=$(wc -l < "$TD/$v.tsv")
+    tp act "$v" 6 done --proof "abc1234 紅是偶發，重跑 5e51a0f 綠" >/dev/null 2>&1; y1=$?; tp act "$v" 7 done --proof "截圖（$TK/shot.png）" >/dev/null 2>&1; y2=$?; tp act "$v" 8 done --proof "PR #12" >/dev/null 2>&1; y3=$?
+    check "kit.ps1 --proof evidence: the same" '[ $x1 -ne 0 ] && [ "${w1#*kit: }" = "${v1#*kit: }" ] && [ $x2 -ne 0 ] && [ "${w2#*kit: }" = "${v2#*kit: }" ] && [ $x3 -ne 0 ] && [ "${w3#*kit: }" = "${v3#*kit: }" ] &&
+        [ $x4 -ne 0 ] && [ "${w4#*kit: }" = "${v4#*kit: }" ] && [ "$l3" = "$l2" ] && [ $y1 = 0 ] && [ $y2 = 0 ] && [ $y3 = 0 ]'
 fi
 finish
