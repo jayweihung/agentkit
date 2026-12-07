@@ -4468,14 +4468,14 @@ task_meet_send() { # task_meet_send TOPIC AGENTS : a meeting's question (AGENTS:
     done
 }
 task_split() { # task_split : this tab started card $TN ($TF) in a channel with other members: a meeting 分工 with them (up to 6;
-    # task_meet_send) and a line in the channel saying so; none while one is open, no channel, no tab, no one else, nor when an
+    # task_meet_send) and a line in the channel saying so; none once one was held (open or closed), no channel, no tab, no one else, nor when an
     # action already names who does it (act --agent: the split is made)
     local ch a ti
     here_tab; [ -n "$H_TAB" ] || return 0
     ch=$(task_cards tabs "$TF" | head -n 1); [ -n "$ch" ] || return 0
     a=$(chan_conf | awk -F'\t' -v n="$ch" '$1 == n { print $3 }' | tr ',' '\n' | awk -v me="$H_AGENT" 'NF && $0 != me && !s[$0]++ && n++ < 6' | paste -sd, -)
     [ -n "$a" ] || return 0
-    LC_ALL=C awk -F'\t' '$1 ~ /^[0-9]+$/ && NF >= 5 { if ($2 == "meet") { n++; if ($5 == "分工") o[n] = 1 } else if ($2 == "meetend") delete o[$6 + 0]; else if ($2 == "act" && $6 ~ /\|./) g = 1 } END { if (g) exit 1; for (i in o) exit 1 }' "$TF" || return 0
+    LC_ALL=C awk -F'\t' '$1 ~ /^[0-9]+$/ && NF >= 5 && ($2 == "meet" && $5 == "分工" || $2 == "act" && $6 ~ /\|./) { f = 1 } END { exit f }' "$TF" || return 0   # one split per card: open or already closed
     ti=$(LC_ALL=C awk -F'\t' '$2 == "new" || $2 == "set" && $6 == "title" { t = $5 } END { print t }' "$TF")
     task_add meet "分工" "$a"; task_meet_send "分工" "$a"
     ( mkdir -p "$CHAN_DIR" 2>/dev/null; TF="$CHAN_DIR/$ch.tsv"; task_add say "[#${ch} #${TN}] 開工：${ti}。請回自己接哪塊：kit task act ${TN} \"…\" --agent <你>，或 kit task say ${TN} --kind reply 回意見" "" ) || :

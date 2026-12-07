@@ -582,6 +582,8 @@ open(p, 'w').write('\n'.join(str(int(l.split('\t')[0]) - 700) + l[l.index('\t'):
 EOF
 q2=$(sq t62); q0=$(sq t60 --json)
 check "split work: no one answered in ten minutes: closed 沒人回，照原計畫 (any stopcheck), the channel told; a channel with only this agent: no meeting" '[ -z "$q2" ] && printf "%s" "$q0" | mj /dev/stdin "assert d[\"left\"]==[], d" && [ "$(tail -n 1 "$TD/$g.tsv" | cut -f2,5,6)" = "$(printf "meetend\t沒人回，照原計畫\t1")" ] && [ "$(tail -n 1 "$TK/conf/notes/channels/split.tsv" | cut -f2,5)" = "$(printf "reply\t分工：沒人回，照原計畫")" ] && ! grep -q "	meet	" "$TD/$h.tsv"'
+go=$(PATH="$FHC:$PATH" HC_TERMINAL_ID=t60 tk take "$g" 2>&1)
+check "split work: a card whose meeting already closed, taken again: no second meeting" '! printf "%s" "$go" | grep -q 分工會議 && [ "$(grep -c "	meet	" "$TD/$g.tsv")" = 1 ]'
 a=$(tk new "派工收會" --channel split --json 2>/dev/null | mj /dev/stdin "print(d[\"id\"])"); PATH="$FHC:$PATH" HC_TERMINAL_ID=t60 tk take "$a" >/dev/null 2>&1
 ao=$(HC_TERMINAL_ID=t60 tk act "$a" "做後端" --agent dev62 2>&1); q0=$(sq t60); q2=$(sq t62)
 check "split work: the taker hands a piece out (act --agent): its meeting closes with who does what, the channel hears it, no one is asked any more" 'printf "%s\n" "$ao" | grep -qxF "分工會議收了：做後端（dev62）" && [ "$(tail -n 1 "$TD/$a.tsv" | cut -f2,5,6)" = "$(printf "meetend\t做後端（dev62）\t1")" ] &&

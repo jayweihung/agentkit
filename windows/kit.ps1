@@ -6727,17 +6727,16 @@ function Task-N([string]$s) { # @(number, file) of that task (digits only; one t
     , @($n, $f)
 }
 function Task-Split([string]$n, [string]$f) { # the line for people, else '': this tab started card N in a channel with other members: a meeting 分工
-    # with them (up to 6; Task-MeetSend) and a line in the channel saying so; none while one is open, no channel, no tab, no one else (as unix/kit's task_split)
+    # with them (up to 6; Task-MeetSend) and a line in the channel saying so; none once one was held (open or closed), no channel, no tab, no one else (as unix/kit's task_split)
     $ht = Here-Tab; if (-not $ht[0]) { return '' }
     $out = @(Task-Cards 'tabs' @($n)); $ch = if ($out.Count -gt 0) { [string]$out[0] } else { '' }; if (-not $ch) { return '' }
     $a = New-List; foreach ($x in @(Chan-Conf)) { if ($x[0] -ceq $ch) { foreach ($g in ([string]$x[2]).Split(',')) { if ($g -and $g -cne $ht[1] -and -not $a.Contains($g) -and $a.Count -lt 6) { $a.Add($g) } } } }
     if ($a.Count -eq 0) { return '' }
-    $o = @{}; $nm = 0; $ti = ''
+    $ti = ''
     foreach ($l in [IO.File]::ReadAllLines($f, $Utf8)) { $e = $l.Split("`t"); if ($e.Count -lt 5 -or $e[0] -cnotmatch '^[0-9]+\z') { continue }
-        if ($e[1] -ceq 'meet') { $nm++; if ($e[4] -ceq '分工') { $o["$nm"] = 1 } } elseif ($e[1] -ceq 'meetend' -and $e.Count -gt 5) { $o.Remove([string][long]$e[5]) }
+        if ($e[1] -ceq 'meet' -and $e[4] -ceq '分工') { return '' }   # one split per card: open or already closed
         elseif ($e[1] -ceq 'act' -and $e.Count -gt 5 -and $e[5] -cmatch '\|.') { return '' }   # an action already names who does it: the split is made
         if ($e[1] -ceq 'new' -or ($e[1] -ceq 'set' -and $e.Count -gt 5 -and $e[5] -ceq 'title')) { $ti = $e[4] } }
-    if ($o.Count -gt 0) { return '' }
     $ag = $a.ToArray() -join ','
     Task-Add $f 'meet' '分工' $ag $ht[1] $ht[0]; [void](Task-MeetSend $n $f '分工' $ag $ht)
     Ensure-Dir $ChanDir; Task-Add (Join-Path $ChanDir "$ch.tsv") 'say' "[#$ch #$n] 開工：$ti。請回自己接哪塊：kit task act $n `"…`" --agent <你>，或 kit task say $n --kind reply 回意見" '' $ht[1] $ht[0]
