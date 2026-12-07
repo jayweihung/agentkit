@@ -397,7 +397,7 @@ function Prune-Empty([string]$f, [string[]]$paths) { # delete each PATH whose va
         if ($v -eq '[]' -or $v -eq '{}') { Json-Edit $f @(, @('del', $p)) }
     }
 }
-function Prune-Deny { Prune-Empty (Join-Path $ClaudeDir 'settings.json') @('permissions.deny', 'permissions', 'hooks.SessionStart', 'hooks.UserPromptSubmit', 'hooks.Stop', 'hooks.PreToolUse', 'hooks', 'env') }
+function Prune-Deny { Prune-Empty (Join-Path $ClaudeDir 'settings.json') @('permissions.deny', 'permissions', 'hooks.SessionStart', 'hooks.UserPromptSubmit', 'hooks.Stop', 'hooks.SubagentStop', 'hooks.PreToolUse', 'hooks', 'env') }
 
 function Text-Hash([string]$s) {
     $sha = [Security.Cryptography.SHA256]::Create()
@@ -2583,7 +2583,8 @@ function Apply-All {
     # update automatically when Claude starts -> hooks.SessionStart; the context nearly full -> tell the agent to write
     # HANDOFF.md first (hooks.UserPromptSubmit); about to stop with work left on a task it took -> say so, once for each
     # set of what is left (hooks.Stop: kit task stopcheck --hook); hc send to another tab names the card (hooks.PreToolUse
-    # on Bash: kit task sendcheck --hook). Each is replaced when its command changes.
+    # on Bash: kit task sendcheck --hook); a sub-agent done -> kit event on subagent-<its id> done (hooks.SubagentStop:
+    # kit subagent-hook). Each is replaced when its command changes.
     $hj = Hook-Json; $old = State-Get 'hook' 'SessionStart'
     if ($hj -ne $old) {
         if ($old) { $ops.Add(@('rmjson', 'hooks.SessionStart', $old)) }
@@ -2603,6 +2604,11 @@ function Apply-All {
     if ($hj4 -ne $old4) {
         if ($old4) { $ops.Add(@('rmjson', 'hooks.PreToolUse', $old4)) }
         $ops.Add(@('addjson', 'hooks.PreToolUse', $hj4))
+    }
+    $hj5 = Hook-Json 'subagent-hook' '10'; $old5 = State-Get 'hook' 'SubagentStop'
+    if ($hj5 -ne $old5) {
+        if ($old5) { $ops.Add(@('rmjson', 'hooks.SubagentStop', $old5)) }
+        $ops.Add(@('addjson', 'hooks.SubagentStop', $hj5))
     }
     # Claude's status line: kit statusline keeps the numbers kit context shows (only when there is no status line of
     # your own; kit's is replaced when its command changes). Taken out by you: kit leaves it out (kit sync --force
@@ -2641,6 +2647,7 @@ function Apply-All {
         if ($hj2 -ne $old2) { State-Set 'hook' 'UserPromptSubmit' $hj2 }
         if ($hj3 -ne $old3) { State-Set 'hook' 'Stop' $hj3 }
         if ($hj4 -ne $old4) { State-Set 'hook' 'PreToolUse' $hj4 }
+        if ($hj5 -ne $old5) { State-Set 'hook' 'SubagentStop' $hj5 }
     }
     Ver-Record                                               # (the folders' too: kit writes them before this)
 }
@@ -3744,6 +3751,15 @@ function Cmd-Statusline { # what Claude's statusLine runs: keep the numbers for 
     if ($pct -and $w) { [Console]::Out.Write("$nm · context $pct%（$([long][Math]::Floor($uk / 1000))k / $([long][Math]::Floor([long]$w / 1000))k）`n") } else { [Console]::Out.Write("$nm`n") }
 }
 $script:HandoffAt = @(80, 90)   # the context's % at which Claude is told (once each) to write HANDOFF.md before going on
+function Cmd-SubagentHook { # Claude's SubagentStop hook: kit event on subagent-<its agent_id> done (as unix/kit's cmd_subagent_hook). Says nothing
+    $in = Read-Stdin; $k = ((Str-Of 'agent_id' $in).ToLowerInvariant() -replace '[^a-z0-9-]', ''); if (-not $k) { return }
+    $k = "subagent-$k"; if ($k.Length -gt 40) { $k = $k.Substring(0, 40) }   # (on:'s key: a-z 0-9 -, 40 at most)
+    if (-not (Office-Get 'tasks') -or $env:KIT_TASKS_HERE) {          # the cards here and none waits for it: not even kept (each sub-agent of each tab)
+        if (-not @(Task-Cards 'event' @(Task-Ids) $false 0 '' '' 7200 @('', '', '') @('on', $k, '')).Count) { return } }
+    $sv = @($script:JsonOut, $script:Quiet, $script:WarnOff, $script:DieThrow); $script:JsonOut = $false; $script:Quiet = $true; $script:WarnOff = $true; $script:DieThrow = $true
+    $co = [Console]::Out; [Console]::SetOut([IO.TextWriter]::Null)
+    try { $null = Cmd-Event @('on', $k, 'done', '--note', (Str-Of 'agent_type' $in)) } catch { } finally { [Console]::SetOut($co); $script:JsonOut = $sv[0]; $script:Quiet = $sv[1]; $script:WarnOff = $sv[2]; $script:DieThrow = $sv[3] }
+}
 function Cmd-HandoffHook { # Claude's (and Codex's) UserPromptSubmit hook (as unix/kit's): what Handoff-Ctx and Card-Nudge have to say, as one context
     Herdr-State 'working'
     $in = Read-Stdin; $t = [string](Handoff-Ctx $in); $n = [string](Card-Nudge $in); Card-Hc $in
@@ -7181,17 +7197,17 @@ function Event-Card([string]$kd, [string]$ky, [string]$tk, [string]$note) { # th
     }
     ''
 }
-function Cmd-Event($rest) { # kit event ci|pr|deploy|review|ask|on <key> <result> [--note "…"] [--task N] [--channel C] [--pr N] [--json] (as unix/kit's cmd_event)
-    $use = '用法：kit event ci|pr|deploy|review|ask|on <鍵> <結果> [--note "說明"] [--task 編號] [--channel 頻道] [--pr 號碼] [--json]'
+function Cmd-Event($rest) { # kit event ci|pr|deploy|review|ask|on <key> <result> [--note "…"] [--task N] [--channel C] [--pr N] [--covers SHA,...] [--json] (as unix/kit's cmd_event)
+    $use = '用法：kit event ci|pr|deploy|review|ask|on <鍵> <結果> [--note "說明"] [--task 編號] [--channel 頻道] [--pr 號碼] [--covers sha,sha] [--json]'
     $rest = @($rest | Where-Object { $null -ne $_ })
     $json = $false; foreach ($a in $rest) { if ([string]$a -ceq '--json') { $json = $true; $script:JsonOut = $true; break } }
-    $pos = New-List; $note = ''; $tk = ''; $ec = ''; $pn = ''          # (checked here: $rest kept for the cards' machine)
+    $pos = New-List; $note = ''; $tk = ''; $ec = ''; $pn = ''; $cv = ''   # (checked here: $rest kept for the cards' machine)
     for ($i = 0; $i -lt $rest.Count; $i++) {
         $a = [string]$rest[$i]
         if ($a -ceq '--json') { continue }
-        if ($a -cin '--note', '--task', '--channel', '--pr') {
+        if ($a -cin '--note', '--task', '--channel', '--pr', '--covers') {
             if ($i + 1 -ge $rest.Count) { Die-C usage $use }; $v = [string]$rest[++$i]
-            switch -CaseSensitive ($a) { '--note' { $note = $v } '--task' { $tk = $v } '--pr' { $pn = $v } default { $ec = $v } }; continue
+            switch -CaseSensitive ($a) { '--note' { $note = $v } '--task' { $tk = $v } '--pr' { $pn = $v } '--covers' { $cv = $v } default { $ec = $v } }; continue
         }
         if ($a.StartsWith('-')) { Die-C usage $use }
         if ($pos.Count -ge 3) { Die-C usage $use }
@@ -7205,6 +7221,13 @@ function Cmd-Event($rest) { # kit event ci|pr|deploy|review|ask|on <key> <result
     if ($note) { $note = Task-Text $note $use }
     if ($tk) { if ($tk -cnotmatch '^[0-9]+\z') { Die-C usage "任務編號只能是數字：$tk" }; if ($tk.Length -gt 9) { Die-C usage "任務編號太長：$tk" } }
     if ($ec -and -not (Valid-Name $ec)) { Die-C usage "頻道名稱只能有小寫英文字母、數字、-：$ec" }
+    $cs = @(); $cw = ''
+    if ($cv) {                                                         # --covers: older commits CI did not test alone, in this run (who waits for them: woken by it)
+        if ($kd -cne 'ci') { Die-C usage '--covers 只給 ci 事件用' }
+        if ($cv -cnotmatch '^[0-9a-fA-F,]+\z') { Die-C usage "--covers 要 1 到 50 個 sha（用 , 隔開）：$cv" }
+        $cs = @($cv.Split(',') | Where-Object { $_ } | ForEach-Object { Wait-Key 'ci' $_ }); $cw = (@($cs | ForEach-Object { $_.Substring(0, 7) })) -join '、'
+        if ($cs.Count -lt 1 -or $cs.Count -gt 50) { Die-C usage "--covers 要 1 到 50 個 sha（用 , 隔開）：$cv" }
+    }
     $tt = ''
     if (-not $tk -and $kd -cin 'ci', 'review' -and (Has-Command 'git')) {   # the commit's Task: N, when this folder's repo has it (here: the repo is here)
         $tt = [string](@(Git-Q log -1 '--format=%(trailers:key=Task,valueonly)' $ky -- | ForEach-Object { $_ -replace '[ \r]', '' } | Where-Object { $_ -cmatch '^[0-9]{1,9}\z' }) | Select-Object -First 1)
@@ -7229,6 +7252,8 @@ function Cmd-Event($rest) { # kit event ci|pr|deploy|review|ask|on <key> <result
     $ls = @([IO.File]::ReadAllLines($lf, $Utf8))                       # kept: the newest 4000 (unwired: a kind sent once stays known a long time)
     if ($ls.Count -gt 5000) { Write-Text $lf (($ls[($ls.Count - 4000)..($ls.Count - 1)] -join "`n") + "`n") }
     $out = @(Task-Cards 'event' @(Task-Ids) $false 0 '' '' 7200 @('', '', '') @($kd, $ky, ''))
+    foreach ($x in $cs) { $out += @(Task-Cards 'event' @(Task-Ids) $false 0 '' '' 7200 @('', '', '') @('ci', $x, '')) }
+    if ($cs.Count) { $sn = @{}; $out = @($out | Where-Object { $c = ([string]$_).Split([char]31); $k = "$($c[0]):$($c[1])"; if ($sn.ContainsKey($k)) { $false } else { $sn[$k] = 1; $true } }) }   # (an action matched twice: once)
     if ($env:KIT_EVENT_CARD) { $out = @($out | Where-Object { ([string]$_).Split([char]31)[0] -ceq $env:KIT_EVENT_CARD }) }   # (Task-AskMet: this card only)
     $pw = @{}
     if ($pn -and -not $pg) {                                           # --pr N: the PR's CI ended: who waits for pr:N is woken too (the wait stays: merged ends it)
@@ -7254,7 +7279,7 @@ function Cmd-Event($rest) { # kit event ci|pr|deploy|review|ask|on <key> <result
         $c = $g.Split("`t"); $n = $c[0]; $ag = $c[1]; $t = $c[2]; $f = Join-Path $TaskDir "$n.tsv"; $ga = $gj[$g]; $ch = $ga[0][2]
         $who = if ($ag) { $ag } elseif ($t) { $t } else { '你' }
         $hn = ''; if ("${kd}:$rs" -ceq 'ci:ok') { $hn = if ($ga.Count -gt 1) { "。做完的照樣標：kit task act $n <行動> done --proof 'ci $dk 綠：<看到什麼>'" } else { "。做完了就標：kit task act $n $([string]$ga[0][0]) done --proof 'ci $dk 綠：<看到什麼>'" } }   # (#93: green, a done not forgotten)
-        $wk = Task-Wake1 $n $f $ag $t "事件：$kd $dk $w → 叫醒 $who（行動 $((@($ga | ForEach-Object { $_[0] })) -join '、')）" ('[#' + $(if ($ch) { "$ch #" }) + $n + "] 等的事到了：$kd $dk $w" + $(if ($note) { "（$note）" }) + ' → 行動 ' + ((@($ga | ForEach-Object { '#' + $_[0] + '：' + $_[1] })) -join '；') + $hn) $ht "task:${n}:event:${kd}:$ky"
+        $wk = Task-Wake1 $n $f $ag $t "事件：$kd $dk $w → 叫醒 $who（行動 $((@($ga | ForEach-Object { $_[0] })) -join '、')）" ('[#' + $(if ($ch) { "$ch #" }) + $n + "] 等的事到了：$kd $dk $w" + $(if ($cw) { "（一起測了 $cw）" }) + $(if ($note) { "（$note）" }) + ' → 行動 ' + ((@($ga | ForEach-Object { '#' + $_[0] + '：' + $_[1] })) -join '；') + $hn) $ht "task:${n}:event:${kd}:$ky"
         foreach ($ge in $ga) {
             $js.Add('{"id": ' + $n + ', "k": ' + $ge[0] + ', "agent": ' + (Json-OrNull $ag) + ', "tab": ' + (Json-OrNull $wk[0]) + ', "sent": ' + $(if ($wk[1]) { 'true' } else { 'false' }) + '}')
             if (-not $json) { Say ("  任務 #$n 行動 #$($ge[0])（" + $(if ($ag) { $ag } elseif ($wk[0]) { $wk[0] } else { '你' }) + "）：$($ge[1])" + $(if ($wk[1]) { "（送給 $($wk[0])）" } else { '（沒送到）' })) }
@@ -7324,7 +7349,7 @@ function Task-SendCheck([string]$mode, [string]$in) { # what the hook says about
     $ti = $j.PSObject.Properties['tool_input']; if (-not $ti) { return }; $ti = $ti.Value; $cmd = [string]$(if ($ti.PSObject.Properties['command']) { $ti.command })
     if ($cmd -cnotmatch '(^|[;&|(`\s])hc\s+send\s') { return }
     $ht = Here-Tab
-    if ($cmd.Contains('[#') -or $cmd -cmatch '#[0-9]') { Send-Log $ht[0] 'own'; return }   # [#channel #N], [#channel] (a reply), #N: fine (kept: kit office metrics)
+    if ($cmd.Contains('[#') -or $cmd.Contains('[無卡]') -or $cmd -cmatch '#[0-9]') { Send-Log $ht[0] 'own'; return }   # [#channel #N], [#channel] (a reply), [無卡] (said: no card), #N: fine (kept: kit office metrics)
     if (-not $ht[0]) { return }                                      # (not a tab of the office)
     $x = Kit-Self @('task', 'mine'); if ($null -eq $x) { return }    # (the cards not reachable: let through)
     $cs = @($x.Split("`n") | Where-Object { $_ } | ForEach-Object { , ([string]$_).Split("`t") })
@@ -7335,7 +7360,7 @@ function Task-SendCheck([string]$mode, [string]$in) { # what the hook says about
                 if ($pp -and $null -ne $pp.Value) { $v = $pp.Value; $r += ", `"$f`": " + $(if ($v -is [string]) { Json-S $v } elseif ($v -is [bool]) { if ($v) { 'true' } else { 'false' } } else { "$v" }) } }
             [Console]::Out.Write('{"hookSpecificOutput": {"hookEventName": "PreToolUse", "updatedInput": {"command": ' + (Json-S $u) + $r + '}, "additionalContext": ' + (Json-S "kit 在 hc send 的訊息前補了 $tag（這格手上的卡 #$($c[0]) $($c[2])）：交代的事對到卡") + "}}`n"); Send-Log $ht[0] 'auto'; return }
         $why = "hc send 的訊息要標是哪張卡：在訊息最前面加 $tag（這格手上的卡 #$($c[0]) $($c[2])）再送"
-    } elseif ($cs.Count -eq 0) { $why = 'hc send 交代事情要對到任務卡，這格手上沒有卡：先 kit task new "…" --channel <頻道> 或 kit task take N，再在訊息最前面加 [#頻道 #N]；純回覆、確認，加 [#頻道] 就好' }
+    } elseif ($cs.Count -eq 0) { $why = 'hc send 交代事情要對到任務卡，這格手上沒有卡：先 kit task new "…" --channel <頻道> 或 kit task take N，再在訊息最前面加 [#頻道 #N]；純回覆、確認，加 [#頻道] 就好；跟卡無關的，訊息開頭寫 [無卡]' }
     else { $why = 'hc send 的訊息要標是哪張卡，這格手上有：' + (@($cs | ForEach-Object { "#$($_[0]) $($_[2])" }) -join '、') + '；在訊息最前面加 [#頻道 #N] 選一張' }
     Send-Log $ht[0] 'deny'
     [Console]::Out.Write('{"hookSpecificOutput": {"hookEventName": "PreToolUse", "permissionDecision": "deny", "permissionDecisionReason": ' + (Json-S $why) + "}}`n")
@@ -9822,6 +9847,14 @@ function Tab-Resume($rest) { # kit tab resume TAB [--json]: the Claude conversat
     $t = Tab-Dir $id; $tool = Tab-Get $t 'tool'; $sid = Tab-Get $t 'session'
     if (-not (Test-Path -LiteralPath (Join-Path $t 'tab.tsv') -PathType Leaf)) { Die-C no_tab "沒有分頁 ${id}（kit open --tab 開過、還沒清掉的才有）" }
     if ($tool -and $tool -cne 'claude') { Die-C no_session "分頁 $id 上次開的是 ${tool}，kit 只接回 Claude 的對話：自己在那一格打 kit open $tool --tab-env HC_TERMINAL_ID，再用 $tool 自己的方式接回" }
+    if ($sid -cnotmatch '^[A-Za-z0-9_-]+\z' -and @(Get-Command hc -CommandType Application -ErrorAction SilentlyContinue).Count) {   # none kept: the --resume <id> its program, or the tab itself, was started with (hc get)
+        $g = $null; try { $g = Hc-Out @('get', $id, '--json') | ConvertFrom-Json } catch { }
+        $fg = if ($g -and $g.PSObject.Properties['foreground'] -and $g.foreground) { $g.foreground.PSObject.Properties['argv'] } else { $null }
+        foreach ($av in @($(if ($fg) { , @($fg.Value) }), $(if ($g -and $g.PSObject.Properties['argv']) { , @($g.argv) }))) {
+            $v = ''; for ($i = 1; $i -lt @($av).Count; $i++) { if ([string]$av[$i - 1] -cin '--resume', '-r') { $v = [string]$av[$i] } }
+            if ($v) { $sid = $v; break }
+        }
+    }
     if ($sid -cnotmatch '^[A-Za-z0-9_-]+\z') { Die-C no_session "kit 沒記到分頁 $id 的 Claude 對話（kit 0.32.7 以前開的，或不是 kit open 開的）：自己在那一格打 kit open claude --tab-env HC_TERMINAL_ID -- --resume，從清單挑" }
     if (-not @(Get-Command hc -CommandType Application -ErrorAction SilentlyContinue).Count) { Die-C unreachable "這台沒有 hc：沒辦法在分頁 $id 打字" }
     switch (Tab-State $id) { 'live' { Die-C live "分頁 $id 的 agent 還在跑：不用接回" } 'gone' { Die-C not_found "Herdr 沒有分頁 ${id}（關掉了？）" } }
@@ -11791,9 +11824,10 @@ kit - 管理 AI 寫程式工具的 rule、skill、MCP 和 agent
                                     最近一個開著的會議到第幾步、主管整理的做法、建議哪個
   kit task stopcheck [--json]       這一格還有什麼要做（輪到它的行動，別人接的卡上派給它的也算；等它回的會議；在等事件還沒到的不算）
   kit task mine                     這一格手上還沒做完的卡（編號、頻道、標題）
-  kit event ci|pr|deploy|review|ask|on <鍵> <結果> [--note "說明"] [--task 編號] [--channel 頻道] [--json]
+  kit event ci|pr|deploy|review|ask|on <鍵> <結果> [--note "說明"] [--task 編號] [--channel 頻道] [--covers sha,sha] [--json]
                                     事件進來（CI、PR、審查、回答、on:<名字> 別的事）：記下，等它的行動標成到了、叫醒那一格；沒人等：記在相關的任務或頻道
                                     ci 的 queued、running、merged 是進度：只記在等它的行動上，不叫醒
+                                    --covers：這一輪一起測了哪些較舊的 commit（沒單獨測的），等它們的行動也照這輪的結果叫醒
                                     沒人等、找不到卡的 fail 有 --channel：在那個頻道開一張卡給主管接、派一個行動給主管，同一個鍵之後的事件記在那張
   kit office say "一句話" [--channel 頻道] [--tab 格子] [--json]
                                     丟一句話給主管：開一張任務卡，送給主管的格子（office.conf 的 boss=，預設 boss）；--tab：從哪一格開的
@@ -11924,6 +11958,7 @@ try {
         'event' { Cmd-Event $rest }
         'statusline' { Cmd-Statusline }
         'handoff-hook' { Cmd-HandoffHook }
+        'subagent-hook' { Cmd-SubagentHook }
         'codex-guard' { Cmd-CodexGuard }
         { $_ -in 'rm', 'remove' } { Cmd-AddRm 'rm' $rest; Tell-After 'rm' }
         'run' { Cmd-Run $rest }

@@ -864,4 +864,38 @@ check "handoff-hook: an hc message naming a card kept there (hc line: the tab th
     for _ in 1 2 3 4 5 6 7 8 9 10 11 12; do grep -q "	hc	.*PS 定案" "$TD/$hn.tsv" && break; sleep 0.5; done
     a=$(tk show "$hn" 2>&1); b=$(tp show "$hn" 2>&1)
     check "kit.ps1 handoff-hook: the same hc line; show: the same" 'grep -q "	hc	qa	t8	\[#$hch #$hn\] PS 定案	t7$" "$TD/$hn.tsv" && [ "$a" = "$b" ]'; }
+# ---------- CI tested older commits in a newer run: kit event ci --covers; a sub-agent done: kit subagent-hook (SubagentStop); hc send with no card: [無卡] (kit 0.32.14, #152) ----------
+mkdir -p "$TK/conf/tabs/t61" "$TK/conf/tabs/t62" "$TK/conf/tabs/t63"; printf 'agent\tdev61\n' > "$TK/conf/tabs/t61/tab.tsv"; printf 'agent\tdev62\n' > "$TK/conf/tabs/t62/tab.tsv"; printf 'agent\tdev63\n' > "$TK/conf/tabs/t63/tab.tsv"
+cv=$(tk new "併進別輪" --json 2>/dev/null | mj /dev/stdin "print(d[\"id\"])")
+tk act "$cv" "舊的綠了就合" --agent dev61 --wait ci:c0c0aaa1 >/dev/null 2>&1; tk act "$cv" "新的綠了就發" --agent dev61 --wait ci:c0c0bbb2 >/dev/null 2>&1; tk act "$cv" "沒併進的" --agent dev61 --wait ci:c0c0ccc3 >/dev/null 2>&1
+: > "$FHC/log"; o1=$(PATH="$FHC:$PATH" ev "$KIT" event ci c0c0bbb2 ok --covers C0C0AAA1,c0c0bbb2 --json 2>/dev/null)
+o2=$(ev "$KIT" event pr 7 ok --covers c0c0aaa1 2>&1); r2=$?; o3=$(ev "$KIT" event ci c0c0bbb2 ok --covers "c0c0aaa1 x" 2>&1); r3=$?
+check "event ci --covers: who waits for an older sha tested in this run is woken too, by this run's result (one message, each action once); one not covered still waits; --covers only for ci, shas only (usage)" 'printf "%s" "$o1" | mj /dev/stdin "assert sorted(m[\"k\"] for m in d[\"matched\"])==[1,2], d" && [ "$(grep -c "	met	" "$TD/$cv.tsv")" = 2 ] && grep -qF "等的事到了：ci c0c0bbb 綠（一起測了 c0c0aaa、c0c0bbb）" "$FHC/log" && [ "$(grep -c "等的事到了" "$FHC/log")" = 1 ] && [ $r2 -ne 0 ] && echo "$o2" | grep -q "只給 ci" && [ $r3 -ne 0 ] && echo "$o3" | grep -q "covers"'
+if [ -n "$PWSH" ]; then
+    cw=$(tk new "PS 併進別輪" --json 2>/dev/null | mj /dev/stdin "print(d[\"id\"])")
+    tk act "$cw" "舊的" --agent dev61 --wait ci:d0d0aaa1 >/dev/null 2>&1; tk act "$cw" "新的" --agent dev61 --wait ci:d0d0bbb2 >/dev/null 2>&1; tk act "$cw" "沒併進的" --agent dev61 --wait ci:d0d0ccc3 >/dev/null 2>&1
+    : > "$FHC/log"; p1=$(PATH="$FHC:$PATH" ev "$PWSH" -NoProfile -File "$HERE/../windows/kit.ps1" event ci d0d0bbb2 ok --covers D0D0AAA1,d0d0bbb2 --json 2>/dev/null)
+    p2=$(ev "$PWSH" -NoProfile -File "$HERE/../windows/kit.ps1" event pr 7 ok --covers d0d0aaa1 2>&1); q2=$?; p3=$(ev "$PWSH" -NoProfile -File "$HERE/../windows/kit.ps1" event ci d0d0bbb2 ok --covers "d0d0aaa1 x" 2>&1); q3=$?
+    check "kit.ps1 event ci --covers: the same" 'printf "%s" "$p1" | mj /dev/stdin "assert sorted(m[\"k\"] for m in d[\"matched\"])==[1,2], d" && [ "$(grep -c "	met	" "$TD/$cw.tsv")" = 2 ] && grep -qF "等的事到了：ci d0d0bbb 綠（一起測了 d0d0aaa、d0d0bbb）" "$FHC/log" && [ "$(grep -c "等的事到了" "$FHC/log")" = 1 ] && [ $q2 -ne 0 ] && echo "$p2" | grep -q "只給 ci" && [ $q3 -ne 0 ] && echo "$p3" | grep -q "covers"'
+fi
+sa=$(tk new "等子 agent" --json 2>/dev/null | mj /dev/stdin "print(d[\"id\"])"); tk act "$sa" "子 agent 做完就整合" --agent dev61 --wait on:subagent-a018f326452274b7e >/dev/null 2>&1
+n0=$(cat "$TD/events.tsv" 2>/dev/null | wc -l | tr -d ' '); o1=$(printf '{"session_id":"s","hook_event_name":"SubagentStop","agent_id":"zz9","agent_type":"Explore"}' | ev "$KIT" subagent-hook 2>&1); n1=$(cat "$TD/events.tsv" 2>/dev/null | wc -l | tr -d ' ')
+: > "$FHC/log"; o2=$(printf '{"session_id":"s","hook_event_name":"SubagentStop","stop_hook_active":false,"agent_id":"A018F326452274B7E","agent_type":"general-purpose","last_assistant_message":"\\"agent_id\\": \\"x\\""}' | PATH="$FHC:$PATH" ev "$KIT" subagent-hook 2>&1)
+check "subagent-hook (SubagentStop): kit event on subagent-<agent_id, lowercase> done: the action waiting for it woken; prints nothing; no one waits: not even kept" '[ -z "$o1" ] && [ -z "$o2" ] && [ "$n0" = "$n1" ] && grep -q "	met	" "$TD/$sa.tsv" && grep -qF "等的事到了：on subagent-a018f326452274b7e done（general-purpose）" "$FHC/log"'
+if [ -n "$PWSH" ]; then
+    sb=$(tk new "PS 等子 agent" --json 2>/dev/null | mj /dev/stdin "print(d[\"id\"])"); tk act "$sb" "做完就整合" --agent dev61 --wait on:subagent-b2 >/dev/null 2>&1
+    n0=$(cat "$TD/events.tsv" | wc -l | tr -d ' '); p1=$(printf '{"agent_id":"zz9"}' | ev "$PWSH" -NoProfile -File "$HERE/../windows/kit.ps1" subagent-hook 2>&1); n1=$(cat "$TD/events.tsv" | wc -l | tr -d ' ')
+    : > "$FHC/log"; p2=$(printf '{"agent_id":"B2","agent_type":"Plan"}' | PATH="$FHC:$PATH" ev "$PWSH" -NoProfile -File "$HERE/../windows/kit.ps1" subagent-hook 2>&1)
+    check "kit.ps1 subagent-hook: the same" '[ -z "$p1" ] && [ -z "$p2" ] && [ "$n0" = "$n1" ] && grep -q "	met	" "$TD/$sb.tsv" && grep -qF "等的事到了：on subagent-b2 done（Plan）" "$FHC/log"'
+fi
+nk=$(tk new "一張就好" --json 2>/dev/null | mj /dev/stdin "print(d[\"id\"])"); HC_TERMINAL_ID=t62 tk take "$nk" >/dev/null 2>&1; nkc=$(tk show "$nk" --json 2>/dev/null | mj /dev/stdin "print(d[\"channel\"])")
+s2c() { printf '{"tool_name":"Bash","tool_input":{"command":%s}}' "$(python3 -c 'import json,sys;print(json.dumps(sys.argv[1], ensure_ascii=False))' "$2")" | ( cd "$W" && HC_TERMINAL_ID=$1 AGENTKIT_CONFIG="$TK/conf" $3 task sendcheck ${4:---hook} ); }
+s1=$(s2c t62 'hc send t2 "[#'"$nkc"'] 收到"' "$KIT"); s2=$(s2c t62 'hc send t2 "[無卡] 午餐"' "$KIT"); s3=$(s2c t62 'hc send t2 "[無卡] 午餐"' "$KIT" --deny); s4=$(s2c t63 'hc send t2 "[無卡] 午餐"' "$KIT")
+s5=$(s2c t62 'hc send t2 "午餐"' "$KIT"); s6=$(s2c t63 'hc send t2 "午餐"' "$KIT")
+check "task sendcheck: one card, [#channel] only: let through, no card number put in; [無卡] at the start: let through (--hook, --deny, a tab with no card); without: the card put in; no card: told about [無卡]" '[ -z "$s1" ] && [ -z "$s2" ] && [ -z "$s3" ] && [ -z "$s4" ] && printf "%s" "$s5" | mj /dev/stdin "assert \"[#$nkc #$nk] 午餐\" in d[\"hookSpecificOutput\"][\"updatedInput\"][\"command\"], d" && printf "%s" "$s6" | mj /dev/stdin "assert \"[無卡]\" in d[\"hookSpecificOutput\"][\"permissionDecisionReason\"], d"'
+if [ -n "$PWSH" ]; then
+    PSK="$PWSH -NoProfile -File $HERE/../windows/kit.ps1"
+    a1=$(s2c t62 'hc send t2 "[#'"$nkc"'] 收到"' "$PSK"); a2=$(s2c t62 'hc send t2 "[無卡] 午餐"' "$PSK"); a3=$(s2c t62 'hc send t2 "[無卡] 午餐"' "$PSK" --deny); a4=$(s2c t63 'hc send t2 "[無卡] 午餐"' "$PSK"); a6=$(s2c t63 'hc send t2 "午餐"' "$PSK")
+    check "kit.ps1 task sendcheck: [#channel], [無卡]: the same" '[ -z "$a1" ] && [ -z "$a2" ] && [ -z "$a3" ] && [ -z "$a4" ] && [ "$a6" = "$s6" ]'
+fi
 finish

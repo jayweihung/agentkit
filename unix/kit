@@ -124,7 +124,7 @@ prune_empty() { # prune_empty FILE PATH... : delete each PATH whose value is [] 
     done
     rm -f "$ops"
 }
-prune_deny() { prune_empty "$CLAUDE_DIR/settings.json" permissions.deny permissions hooks.SessionStart hooks.UserPromptSubmit hooks.Stop hooks.PreToolUse hooks env; }
+prune_deny() { prune_empty "$CLAUDE_DIR/settings.json" permissions.deny permissions hooks.SessionStart hooks.UserPromptSubmit hooks.Stop hooks.SubagentStop hooks.PreToolUse hooks env; }
 
 json_get() { LC_ALL=C awk -f "$KIT_LIB/json.awk" -v get="$2" -v sep="${3:-}" "$1" 2>/dev/null; }   # json_get FILE PATH [SEP]
 json_strs() { # json_strs FILE A.B : the strings in the array at A.B, as JSON text ("..."), one per line (json_str NAME is one)
@@ -1388,8 +1388,9 @@ EOF
     # update automatically when Claude starts -> settings.json hooks.SessionStart; the context nearly full -> tell the
     # agent to write HANDOFF.md first (hooks.UserPromptSubmit); about to stop with work left on a task it took -> say so,
     # once for each set of what is left (hooks.Stop: kit task stopcheck --hook); hc send to another tab names the card
-    # (hooks.PreToolUse on Bash: kit task sendcheck --hook). Each is replaced when its command changes.
-    local hj old hj2 old2 hj3 old3 hj4 old4; hj=$(hook_json); old=$(state_get hook SessionStart)
+    # (hooks.PreToolUse on Bash: kit task sendcheck --hook); a sub-agent done -> kit event on subagent-<its id> done
+    # (hooks.SubagentStop: kit subagent-hook). Each is replaced when its command changes.
+    local hj old hj2 old2 hj3 old3 hj4 old4 hj5 old5; hj=$(hook_json); old=$(state_get hook SessionStart)
     if [ "$hj" != "$old" ]; then
         [ -n "$old" ] && printf 'rmjson\thooks.SessionStart\t%s\n' "$old" >> "$ops"
         printf 'addjson\thooks.SessionStart\t%s\n' "$hj" >> "$ops"
@@ -1408,6 +1409,11 @@ EOF
     if [ "$hj4" != "$old4" ]; then
         [ -n "$old4" ] && printf 'rmjson\thooks.PreToolUse\t%s\n' "$old4" >> "$ops"
         printf 'addjson\thooks.PreToolUse\t%s\n' "$hj4" >> "$ops"
+    fi
+    hj5=$(hook_json subagent-hook 10); old5=$(state_get hook SubagentStop)
+    if [ "$hj5" != "$old5" ]; then
+        [ -n "$old5" ] && printf 'rmjson\thooks.SubagentStop\t%s\n' "$old5" >> "$ops"
+        printf 'addjson\thooks.SubagentStop\t%s\n' "$hj5" >> "$ops"
     fi
     # Claude's status line: kit statusline keeps the numbers kit context shows (only when there is no status line of
     # your own; kit's is replaced when its command changes). Taken out by you: kit leaves it out (kit sync --force
@@ -1451,6 +1457,7 @@ EOF
         [ "$hj2" = "$old2" ] || state_set hook UserPromptSubmit "$hj2"
         [ "$hj3" = "$old3" ] || state_set hook Stop "$hj3"
         [ "$hj4" = "$old4" ] || state_set hook PreToolUse "$hj4"
+        [ "$hj5" = "$old5" ] || state_set hook SubagentStop "$hj5"
     fi
     rm -f "$ops"
     ver_record                                               # (the folders' too: kit writes them before this)
@@ -2692,6 +2699,15 @@ EOF
     else printf '%s\n' "${name:-Claude}"; fi
 }
 HANDOFF_AT="80 90"   # the context's % at which Claude is told (once each) to write HANDOFF.md before going on
+cmd_subagent_hook() { # Claude's SubagentStop hook: kit event on subagent-<its agent_id> done, so an action that waits for a sub-agent
+    # working in the background (--wait on:subagent-<agentId the Agent tool gave>) is woken. Says nothing (that would keep the sub-agent going)
+    local in k
+    in=$(cat); k=$(str_of agent_id "$in" | tr 'A-Z' 'a-z' | tr -cd 'a-z0-9-'); [ -n "$k" ] || return 0
+    k=subagent-$k; k=${k:0:40}                                   # (on:'s key: a-z 0-9 -, 40 at most)
+    if [ -z "$(office_get tasks)" ] || [ -n "${KIT_TASKS_HERE:-}" ]; then   # the cards here and none waits for it: not even kept (each sub-agent of each tab)
+        [ -n "$(TASK_EVK=on TASK_EVKEY=$k task_list event 2>/dev/null)" ] || return 0; fi
+    ( JSON_OUT=; QUIET=1; cmd_event on "$k" done --note "$(str_of agent_type "$in")" ) >/dev/null 2>&1 3>/dev/null </dev/null || :
+}
 cmd_handoff_hook() { # Claude's (and Codex's) UserPromptSubmit hook: what handoff_ctx and card_nudge have to say, as one context
     local in t n
     herdr_state working
@@ -4898,7 +4914,7 @@ task_sendcheck() { # task_sendcheck claude|deny INPUT : what the hook says about
     cmd=$(json_unq "$(printf '%s' "$2" | json_get /dev/stdin tool_input.command)")
     printf '%s' "$cmd" | grep -qE '(^|[;&|(`[:space:]])hc[[:space:]]+send[[:space:]]' || return 0
     here_tab
-    case $cmd in *"[#"*) send_log own; return 0;; esac          # [#channel #N] or [#channel] (a reply): fine (kept: kit office metrics)
+    case $cmd in *"[#"*|*"[無卡]"*) send_log own; return 0;; esac   # [#channel #N], [#channel] (a reply), [無卡] (said: no card): fine (kept: kit office metrics)
     printf '%s' "$cmd" | grep -qE '#[0-9]' && { send_log own; return 0; }
     [ -n "$H_TAB" ] || return 0                                   # (not a tab of the office)
     x=$("$0" task mine 2>/dev/null) || return 0                   # (the cards not reachable: let through)
@@ -4908,7 +4924,7 @@ task_sendcheck() { # task_sendcheck claude|deny INPUT : what the hook says about
             x=""; for f in description timeout run_in_background dangerouslyDisableSandbox; do v=$(printf '%s' "$2" | json_get /dev/stdin "tool_input.$f"); [ -z "$v" ] || x="$x, \"$f\": $v"; done
             printf '{"hookSpecificOutput": {"hookEventName": "PreToolUse", "updatedInput": {"command": %s%s}, "additionalContext": %s}}\n' "$(json_s "$u")" "$x" "$(json_s "kit 在 hc send 的訊息前補了 [${ch:+#$ch }#$id]（這格手上的卡 #${id} ${ti}）：交代的事對到卡")"; send_log auto; return 0; fi
         why="hc send 的訊息要標是哪張卡：在訊息最前面加 [${ch:+#$ch }#$id]（這格手上的卡 #${id} ${ti}）再送"
-    elif [ "$n" = 0 ]; then why="hc send 交代事情要對到任務卡，這格手上沒有卡：先 kit task new \"…\" --channel <頻道> 或 kit task take N，再在訊息最前面加 [#頻道 #N]；純回覆、確認，加 [#頻道] 就好"
+    elif [ "$n" = 0 ]; then why="hc send 交代事情要對到任務卡，這格手上沒有卡：先 kit task new \"…\" --channel <頻道> 或 kit task take N，再在訊息最前面加 [#頻道 #N]；純回覆、確認，加 [#頻道] 就好；跟卡無關的，訊息開頭寫 [無卡]"
     else why="hc send 的訊息要標是哪張卡，這格手上有：$(printf '%s\n' "$x" | awk -F'\t' '{ printf "%s#%s %s", (NR > 1 ? "、" : ""), $1, $3 }')；在訊息最前面加 [#頻道 #N] 選一張"; fi
     send_log deny
     printf '{"hookSpecificOutput": {"hookEventName": "PreToolUse", "permissionDecision": "deny", "permissionDecisionReason": %s}}\n' "$(json_s "$why")"
@@ -5526,15 +5542,15 @@ event_card() { # event_card KIND KEY TASK NOTE : the card an event no action wai
     done
     return 1
 }
-cmd_event() { # kit event ci|pr|deploy|review|ask|on <key> <result> [--note "…"] [--task N] [--channel C] [--pr N] [--json] (README: kit event)
-    local use="用法：kit event ci|pr|deploy|review|ask|on <鍵> <結果> [--note \"說明\"] [--task 編號] [--channel 頻道] [--pr 號碼] [--json]"
-    local dw="" json="" a np=0 kd="" ky="" rs="" note="" tk="" ec="" tt="" nx="" nd="" pn="" pw="" po=null op=false out js="" id j ag t x ch dk w n pg="" gw="" gf k
+cmd_event() { # kit event ci|pr|deploy|review|ask|on <key> <result> [--note "…"] [--task N] [--channel C] [--pr N] [--covers SHA,...] [--json] (README: kit event)
+    local use="用法：kit event ci|pr|deploy|review|ask|on <鍵> <結果> [--note \"說明\"] [--task 編號] [--channel 頻道] [--pr 號碼] [--covers sha,sha] [--json]"
+    local dw="" json="" a np=0 kd="" ky="" rs="" note="" tk="" ec="" tt="" nx="" nd="" pn="" pw="" po=null op=false out js="" id j ag t x ch dk w n pg="" gw="" gf k cv="" cs="" cw=""
     for a in "$@"; do [ "$a" = --json ] && { json=1; json_mode; break; }; done
     for a in "$@"; do                                              # (checked here: "$@" kept for the cards' machine)
-        case $nx in note) note=$a; nx=; continue;; task) tk=$a; nx=; continue;; channel) ec=$a; nx=; continue;; pr) pn=$a; nx=; continue;; esac
+        case $nx in note) note=$a; nx=; continue;; task) tk=$a; nx=; continue;; channel) ec=$a; nx=; continue;; pr) pn=$a; nx=; continue;; covers) cv=$a; nx=; continue;; esac
         case $a in
             --json) ;;
-            --note) nx=note;; --task) nx=task;; --channel) nx=channel;; --pr) nx=pr;;
+            --note) nx=note;; --task) nx=task;; --channel) nx=channel;; --pr) nx=pr;; --covers) nx=covers;;
             -*) die_c usage "$use";;
             *) case $np in 0) kd=$a;; 1) ky=$a;; 2) rs=$a;; *) die_c usage "$use";; esac; np=$((np + 1));;
         esac
@@ -5548,6 +5564,12 @@ cmd_event() { # kit event ci|pr|deploy|review|ask|on <key> <result> [--note "…
     case $kd:$pn in *:) ;; ci:0*|ci:*[!0-9]*) die_c usage "--pr 只能是 PR 號碼：$pn";; ci:*) [ ${#pn} -le 9 ] || die_c usage "--pr 太長：$pn";; *) die_c usage "--pr 只給 ci 事件用";; esac
     case $tk in "") ;; *[!0-9]*) die_c usage "任務編號只能是數字：$tk";; *) [ ${#tk} -le 9 ] || die_c usage "任務編號太長：$tk";; esac
     [ -z "$ec" ] || valid_name "$ec" || die_c usage "頻道名稱只能有小寫英文字母、數字、-：$ec"
+    if [ -n "$cv" ]; then                                          # --covers: older commits CI did not test alone, in this run (who waits for them: woken by it)
+        [ "$kd" = ci ] || die_c usage "--covers 只給 ci 事件用"; x=$WKEY; n=0
+        case $cv in *[!0-9a-fA-F,]*) die_c usage "--covers 要 1 到 50 個 sha（用 , 隔開）：$cv";; esac
+        for a in ${cv//,/ }; do wait_key ci "$a"; cs="$cs $WKEY"; cw="$cw${cw:+、}${WKEY:0:7}"; n=$((n + 1)); done
+        [ "$n" -ge 1 ] && [ "$n" -le 50 ] || die_c usage "--covers 要 1 到 50 個 sha（用 , 隔開）：$cv"; WKEY=$x
+    fi
     case $kd:$tk in ci:|review:)                                   # the commit's Task: N, when this folder's repo has it (here: the repo is here)
         tt=$(git log -1 --format='%(trailers:key=Task,valueonly)' "$WKEY" -- 2>/dev/null | awk '{ gsub(/[ \r]/, "") } /^[0-9]+$/ && length($0) <= 9 { print; exit }');; esac
     if [ -z "${KIT_TASKS_HERE:-}" ] && [ -n "$(office_get tasks)" ]; then   # the cards are on another machine: kit event there
@@ -5569,6 +5591,8 @@ cmd_event() { # kit event ci|pr|deploy|review|ask|on <key> <result> [--note "…
     n=$(wc -l < "$TASK_DIR/events.tsv" | tr -d ' ')                # kept: the newest 4000 (unwired: a kind sent once stays known a long time)
     [ "$n" -le 5000 ] || { tail -n 4000 "$TASK_DIR/events.tsv" > "$TASK_DIR/events.tmp" && mv "$TASK_DIR/events.tmp" "$TASK_DIR/events.tsv"; }
     out=$(TASK_EVK=$kd TASK_EVKEY=$WKEY task_list event)
+    for x in $cs; do out=$(printf '%s\n%s' "$out" "$(TASK_EVK=ci TASK_EVKEY=$x task_list event)"); done
+    [ -z "$cs" ] || out=$(printf '%s\n' "$out" | awk -F"$US" 'NF && !s[$1 FS $2]++')   # (an action matched twice: once)
     [ -z "${KIT_EVENT_CARD:-}" ] || out=$(printf '%s\n' "$out" | awk -F"$US" -v c="$KIT_EVENT_CARD" '$1 == c')   # (task_ask_met: this card only)
     if [ -n "$pn" ] && [ -z "$pg" ]; then                          # --pr N: the PR's CI ended: who waits for pr:N is woken too (the wait stays: merged ends it)
         pw=$(TASK_EVK=pr TASK_EVKEY=$pn task_list event); [ -z "$pw" ] || out=$(printf '%s\n%s' "$out" "$pw")
@@ -5599,7 +5623,7 @@ EOF2
         TN=$id; TF="$TASK_DIR/$id.tsv"
         hn=""; [ "$kd:$rs" != ci:ok ] || case $j in *,*) hn="。做完的照樣標：kit task act ${TN} <行動> done --proof 'ci ${dk} 綠：<看到什麼>'";;   # (#93: green, a done not forgotten)
             *) hn="。做完了就標：kit task act ${TN} ${j} done --proof 'ci ${dk} 綠：<看到什麼>'";; esac
-        task_wake1 "$ag" "$t" "事件：$kd $dk $w → 叫醒 ${ag:-${t:-你}}（行動 ${j//,/、}）" "[#${ch:+$ch #}$TN] 等的事到了：$kd $dk ${w}${note:+（${note}）} → 行動 ${x}${hn}" "task:${TN}:event:${kd}:${WKEY}"
+        task_wake1 "$ag" "$t" "事件：$kd $dk $w → 叫醒 ${ag:-${t:-你}}（行動 ${j//,/、}）" "[#${ch:+$ch #}$TN] 等的事到了：$kd $dk ${w}${cw:+（一起測了 ${cw}）}${note:+（${note}）} → 行動 ${x}${hn}" "task:${TN}:event:${kd}:${WKEY}"
         for k in ${j//,/ }; do
             printf '%s\n' "{\"id\": $id, \"k\": $k, \"agent\": $(json_or_null "$ag"), \"tab\": $(json_or_null "$WT"), \"sent\": $WOK}" >> "$gf"
             [ -n "$json" ] || say "  任務 #${TN} 行動 #${k}（${ag:-${WT:-你}}）：$(printf '%s\n' "$gw" | awk -F"$US" -v i="$id" -v k="$k" '$1 == i && $2 == k { print $5; exit }')$( [ $WOK = true ] && printf '（送給 %s）' "$WT" || echo '（沒送到）')"
@@ -8132,6 +8156,10 @@ tab_resume() { # kit tab resume TAB [--json] : the Claude conversation that tab 
     t=$(tab_dir "$id"); tool=$(tab_get "$t" tool); sid=$(tab_get "$t" session)
     [ -f "$t/tab.tsv" ] || die_c no_tab "沒有分頁 ${id}（kit open --tab 開過、還沒清掉的才有）"
     [ -z "$tool" ] || [ "$tool" = claude ] || die_c no_session "分頁 $id 上次開的是 ${tool}，kit 只接回 Claude 的對話：自己在那一格打 kit open $tool --tab-env HC_TERMINAL_ID，再用 $tool 自己的方式接回"
+    case $sid in ""|*[!A-Za-z0-9_-]*) ! command -v hc >/dev/null 2>&1 ||   # none kept: the --resume <id> its program, or the tab itself, was started with (hc get)
+        sid=$(hc get "$id" --json 2>/dev/null </dev/null | LC_ALL=C awk -f "$KIT_LIB/json.awk" -v leaves=1 2>/dev/null | LC_ALL=C awk -F'\t' '
+            $1 == "argv" || ($1 == "foreground" && $2 == "argv") { w = $1; v = $NF; gsub(/"/, "", v); if (p[w]) s[w] = v; p[w] = v == "--resume" || v == "-r" }
+            END { print (s["foreground"] != "" ? s["foreground"] : s["argv"]) }');; esac
     case $sid in ""|*[!A-Za-z0-9_-]*) die_c no_session "kit 沒記到分頁 $id 的 Claude 對話（kit 0.32.7 以前開的，或不是 kit open 開的）：自己在那一格打 kit open claude --tab-env HC_TERMINAL_ID -- --resume，從清單挑";; esac
     command -v hc >/dev/null 2>&1 || die_c unreachable "這台沒有 hc：沒辦法在分頁 $id 打字"
     case $(tab_state "$id") in
@@ -10143,9 +10171,10 @@ kit - 管理 AI 寫程式工具的 rule、skill、MCP 和 agent
                                     最近一個開著的會議到第幾步、主管整理的做法、建議哪個
   kit task stopcheck [--json]       這一格還有什麼要做（輪到它的行動，別人接的卡上派給它的也算；等它回的會議；在等事件還沒到的不算）
   kit task mine                     這一格手上還沒做完的卡（編號、頻道、標題）
-  kit event ci|pr|deploy|review|ask|on <鍵> <結果> [--note "說明"] [--task 編號] [--channel 頻道] [--json]
+  kit event ci|pr|deploy|review|ask|on <鍵> <結果> [--note "說明"] [--task 編號] [--channel 頻道] [--covers sha,sha] [--json]
                                     事件進來（CI、PR、審查、回答、on:<名字> 別的事）：記下，等它的行動標成到了、叫醒那一格；沒人等：記在相關的任務或頻道
                                     ci 的 queued、running、merged 是進度：只記在等它的行動上，不叫醒
+                                    --covers：這一輪一起測了哪些較舊的 commit（沒單獨測的），等它們的行動也照這輪的結果叫醒
                                     沒人等、找不到卡的 fail 有 --channel：在那個頻道開一張卡給主管接、派一個行動給主管，同一個鍵之後的事件記在那張
   kit office say "一句話" [--channel 頻道] [--tab 格子] [--json]
                                     丟一句話給主管：開一張任務卡，送給主管的格子（office.conf 的 boss=，預設 boss）；--tab：從哪一格開的
@@ -10291,6 +10320,7 @@ case ${1:-} in
     event)     shift; cmd_event "$@";;
     statusline) shift; cmd_statusline "$@";;
     handoff-hook) shift; cmd_handoff_hook "$@";;
+    subagent-hook) shift; cmd_subagent_hook "$@";;
     codex-guard) shift; cmd_codex_guard "$@";;
     collect)   shift; cmd_collect "$@";;
     outdated)  shift; cmd_outdated "$@";;
