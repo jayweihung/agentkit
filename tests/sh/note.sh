@@ -148,10 +148,10 @@ o1=$(note_sh "$KIT" pending add --keep x --choice 1 --choice 2 --choice 3 --choi
 o2=$(note_sh "$KIT" pending add --keep x --choice "$(printf "%081d" 0)" 2>&1); r2=$?
 check "pending add --choice: more than 6, or one too long: refused" '[ $r1 -ne 0 ] && echo "$o1" | grep -q "最多 6 個" && [ $r2 -ne 0 ] && echo "$o2" | grep -q 太長'
 out=$(note_sh env PATH="$FHC:$PATH" "$KIT" pending answer q1 正式站 --json 2>/dev/null); rc=$?
-check "pending answer: decisions.log, hc send to its tab, the item removed, --json" '[ $rc -eq 0 ] && printf "%s" "$out" | mj /dev/stdin "assert d=={\"id\":\"q1\",\"answer\":\"正式站\",\"sent\":True}, d" && [ "$(cat "$FHC/log")" = "send t7 [你的回答] 要你同意：上線哪一台：正式站" ] && [ "$(tail -n 1 "$NT/conf/decisions.log" | cut -f 2-4,6,7)" = "$(printf "q1\t要你同意：上線哪一台\t正式站\tt7\tqa")" ] && [ ! -e "$PD/q1" ]'
+check "pending answer: decisions.log, hc send to its tab, the item removed, --json" '[ $rc -eq 0 ] && printf "%s" "$out" | mj /dev/stdin "u=d.pop(\"undo\"); f=d.pop(\"from\"); d.pop(\"host\"); d.pop(\"tab\"); assert u>1e12 and f==\"terminal\" and d=={\"id\":\"q1\",\"answer\":\"正式站\",\"sent\":True}, d" && [ "$(cat "$FHC/log")" = "send t7 [你的回答] 要你同意：上線哪一台：正式站" ] && [ "$(tail -n 1 "$NT/conf/decisions.log" | cut -f 2-4,6,7)" = "$(printf "q1\t要你同意：上線哪一台\t正式站\tt7\tqa")" ] && [ ! -e "$PD/q1" ]'
 note_sh "$KIT" pending add --keep --id q3 "要你同意：刪掉舊的" >/dev/null 2>&1
 out=$(note_sh "$KIT" pending answer q3 --json -- -先不要 --json 2>/dev/null); rc=$?
-check "pending answer ID -- TEXT (the phone app): the answer may start with -, sent false without a tab" '[ $rc -eq 0 ] && printf "%s" "$out" | mj /dev/stdin "assert d=={\"id\":\"q3\",\"answer\":\"-先不要 --json\",\"sent\":False}, d" && [ "$(tail -n 1 "$NT/conf/decisions.log" | cut -f 2-4)" = "$(printf "q3\t要你同意：刪掉舊的\t-先不要 --json")" ] && [ ! -e "$PD/q3" ]'
+check "pending answer ID -- TEXT (the phone app): the answer may start with -, sent false without a tab" '[ $rc -eq 0 ] && printf "%s" "$out" | mj /dev/stdin "u=d.pop(\"undo\"); f=d.pop(\"from\"); d.pop(\"host\"); d.pop(\"tab\"); assert u>1e12 and f==\"terminal\" and d=={\"id\":\"q3\",\"answer\":\"-先不要 --json\",\"sent\":False}, d" && [ "$(tail -n 1 "$NT/conf/decisions.log" | cut -f 2-4)" = "$(printf "q3\t要你同意：刪掉舊的\t-先不要 --json")" ] && [ ! -e "$PD/q3" ]'
 out=$(note_sh "$KIT" pending answer q1 again --json 2>/dev/null); rc=$?
 check "pending answer: an id not there: not_found" '[ $rc -ne 0 ] && printf "%s" "$out" | mj /dev/stdin "assert d[\"error\"][\"code\"]==\"not_found\""'
 note_sh "$KIT" pending add --keep --id q5 "要你同意：長的" >/dev/null 2>&1
@@ -169,10 +169,10 @@ if [ -n "$PWSH" ]; then
     o1=$(note_sh "$KIT" pending 2>&1); o2=$(note_sh "$PWSH" -NoProfile -File "$HERE/../windows/kit.ps1" pending 2>&1)
     check "kit.ps1 pending add --choice: the same file, status --json and list" '[ "$(sed -n 9,10p "$PD/q2")" = "$(printf "甲\n乙")" ] && [ -n "$a" ] && [ "$a" = "$b" ] && [ "$o1" = "$o2" ] && echo "$o2" | grep -qxF "  選項：甲｜乙"'
     out=$(note_sh "$PWSH" -NoProfile -File "$HERE/../windows/kit.ps1" pending answer q2 都不要，先等等 --json 2>/dev/null); rc=$?
-    check "kit.ps1 pending answer: hc fails: still kept in decisions.log and removed, sent false" '[ $rc -eq 0 ] && printf "%s" "$out" | mj /dev/stdin "assert d=={\"id\":\"q2\",\"answer\":\"都不要，先等等\",\"sent\":False}, d" && [ "$(tail -n 1 "$NT/conf/decisions.log" | cut -f 2-4,6,7)" = "$(printf "q2\t要你同意：哪一個\t都不要，先等等\tt7\tqa")" ] && [ ! -e "$PD/q2" ]'
+    check "kit.ps1 pending answer: hc fails: still kept in decisions.log and removed, sent false" '[ $rc -eq 0 ] && printf "%s" "$out" | mj /dev/stdin "u=d.pop(\"undo\"); f=d.pop(\"from\"); d.pop(\"host\"); d.pop(\"tab\"); assert u>1e12 and f==\"terminal\" and d=={\"id\":\"q2\",\"answer\":\"都不要，先等等\",\"sent\":False}, d" && [ "$(tail -n 1 "$NT/conf/decisions.log" | cut -f 2-4,6,7)" = "$(printf "q2\t要你同意：哪一個\t都不要，先等等\tt7\tqa")" ] && [ ! -e "$PD/q2" ]'
     note_sh "$KIT" pending add --keep --id q4 "要你同意：刪掉" >/dev/null 2>&1
     out=$(note_sh "$PWSH" -NoProfile -File "$HERE/../windows/kit.ps1" pending answer q4 --json -- -先不要 --json 2>/dev/null); rc=$?
-    check "kit.ps1 pending answer ID -- TEXT: the answer may start with -" '[ $rc -eq 0 ] && printf "%s" "$out" | mj /dev/stdin "assert d=={\"id\":\"q4\",\"answer\":\"-先不要 --json\",\"sent\":False}, d" && [ ! -e "$PD/q4" ]'
+    check "kit.ps1 pending answer ID -- TEXT: the answer may start with -" '[ $rc -eq 0 ] && printf "%s" "$out" | mj /dev/stdin "u=d.pop(\"undo\"); f=d.pop(\"from\"); d.pop(\"host\"); d.pop(\"tab\"); assert u>1e12 and f==\"terminal\" and d=={\"id\":\"q4\",\"answer\":\"-先不要 --json\",\"sent\":False}, d" && [ ! -e "$PD/q4" ]'
     out=$(note_sh "$PWSH" -NoProfile -File "$HERE/../windows/kit.ps1" pending answer q2 x --json 2>/dev/null); rc=$?
     check "kit.ps1 pending answer: an id not there: not_found" '[ $rc -ne 0 ] && printf "%s" "$out" | mj /dev/stdin "assert d[\"error\"][\"code\"]==\"not_found\""'
 fi
@@ -188,7 +188,7 @@ if command -v openssl >/dev/null; then
     sgn() { printf 'herdr-decision-v1\n%s\n%s\n%s\n%s\n%s\n%s' "$@" | openssl dgst -sha256 -sign "$T/sk.pem" | openssl base64 -A; }
     note_sh env HC_TERMINAL_ID=t7 "$NT/bin/claude" "$KIT" pending add "要你同意：買 100 股" --id s1 --choice 買 --choice 不買 --sign >/dev/null 2>&1
     out=$(note_sh "$KIT" pending 2>&1); AGENTKIT_CONFIG="$NT/conf" "$KIT" status --json > "$T/note-s.json" 2>/dev/null
-    check "pending add --sign: a TAB sign line after the choices, sign in status --json (last; false without), said in the list" '[ "$(sed -n 9,11p "$PD/s1")" = "$(printf "買\n不買\n\tsign")" ] && mj "$T/note-s.json" "p={x[\"id\"]: x for x in d[\"pending\"]}; assert p[\"s1\"][\"sign\"] is True and p[\"s1\"][\"choices\"]==[\"買\",\"不買\"] and list(p[\"s1\"])[-1]==\"sign\" and p[\"r1\"][\"sign\"] is False, p" && echo "$out" | grep -A2 "^s1：" | grep -qxF "  要在 Mac 按指紋簽"'
+    check "pending add --sign: a TAB sign line after the choices, sign in status --json (last; false without), said in the list" '[ "$(sed -n 9,11p "$PD/s1")" = "$(printf "買\n不買\n\tsign")" ] && mj "$T/note-s.json" "p={x[\"id\"]: x for x in d[\"pending\"]}; assert p[\"s1\"][\"sign\"] is True and p[\"s1\"][\"choices\"]==[\"買\",\"不買\"] and list(p[\"s1\"])[-2:]==[\"sign\",\"fyi\"] and p[\"r1\"][\"sign\"] is False, p" && echo "$out" | grep -A2 "^s1：" | grep -qxF "  要在 Mac 按指紋簽"'
     out=$(note_sh env PATH="$FHC:$PATH" "$KIT" pending answer s1 買 --json 2>/dev/null); rc=$?
     o2=$(note_sh "$KIT" pending answer s1 買 --at 1765000000 --json 2>/dev/null); r2=$?
     check "pending answer of a --sign item without --sig: need-sig, the item kept, nothing sent; --at without --sig: usage" '[ $rc -ne 0 ] && printf "%s" "$out" | mj /dev/stdin "assert d[\"error\"][\"code\"]==\"need-sig\" and \"指紋\" in d[\"error\"][\"message\"]" && [ -e "$PD/s1" ] && ! grep -q "買" "$FHC/log" && [ $r2 -ne 0 ] && printf "%s" "$o2" | mj /dev/stdin "assert d[\"error\"][\"code\"]==\"usage\""'
@@ -200,7 +200,7 @@ if command -v openssl >/dev/null; then
     out=$(note_sh env PATH="$NOHS" "$KIT" pending answer s1 不買 --sig "$sig" --at 1765000000 --host mac1 --json 2>/dev/null); rc=$?
     check "pending answer --sig where pub.txt is: a signature of another answer refused (bad-sig, openssl), the item kept" '[ $rc -ne 0 ] && printf "%s" "$out" | mj /dev/stdin "assert d[\"error\"][\"code\"]==\"bad-sig\"" && [ -e "$PD/s1" ]'
     out=$(note_sh env PATH="$FHC:$NOHS" "$KIT" pending answer s1 買 --sig "$sig" --at 1765000000 --host mac1 --json 2>/dev/null); rc=$?
-    check "pending answer --sig: decisions.log keeps the signed time and host, the task (-) and the signature; sent, removed" '[ $rc -eq 0 ] && printf "%s" "$out" | mj /dev/stdin "assert d=={\"id\":\"s1\",\"answer\":\"買\",\"sent\":True}, d" && [ "$(tail -n 1 "$DL")" = "$(printf "1765000000\ts1\t要你同意：買 100 股\t買\tmac1\tt7\tqa\t-\t%s" "$sig")" ] && [ ! -e "$PD/s1" ]'
+    check "pending answer --sig: decisions.log keeps the signed time and host, the task (-) and the signature; sent, removed" '[ $rc -eq 0 ] && printf "%s" "$out" | mj /dev/stdin "d.pop(\"host\"); d.pop(\"tab\"); assert d=={\"id\":\"s1\",\"answer\":\"買\",\"sent\":True,\"undo\":None,\"from\":\"terminal\"}, d" && [ "$(tail -n 1 "$DL" | cut -f 1-10)" = "$(printf "1765000000\ts1\t要你同意：買 100 股\t買\tmac1\tt7\tqa\t-\t%s\tterminal" "$sig")" ] && [ ! -e "$PD/s1" ]'
     TK2=$(note_sh "$KIT" task new "簽章測試" --json 2>/dev/null | mj /dev/stdin "print(d[\"id\"])")
     note_sh "$KIT" pending add --keep --id s2 --task "$TK2" --sign "要你同意：換金鑰" >/dev/null 2>&1
     TN2=$(AGENTKIT_CONFIG="$NT/conf" "$KIT" status --json 2>/dev/null | mj /dev/stdin "print([x[\"task\"] for x in d[\"pending\"] if x[\"id\"]==\"s2\"][0] or \"-\")")
@@ -239,7 +239,7 @@ if command -v openssl >/dev/null; then
         o1=$(note_sh "$PWSH" -NoProfile -File "$HERE/../windows/kit.ps1" pending answer s1 不買 --sig "$sig" --at 1765000000 --host mac1 --json 2>/dev/null); r1=$?
         out=$(note_sh "$PWSH" -NoProfile -File "$HERE/../windows/kit.ps1" pending answer s1 買 --sig "$sig" --at 1765000000 --host mac1 --json 2>/dev/null); rc=$?
         rm -f "$SPUB"
-        check "kit.ps1 pending answer --sig where pub.txt is: another answer refused (bad-sig); the right one: the same decisions.log line" '[ $r1 -ne 0 ] && printf "%s" "$o1" | mj /dev/stdin "assert d[\"error\"][\"code\"]==\"bad-sig\"" && [ $rc -eq 0 ] && [ "$(tail -n 1 "$DL")" = "$(printf "1765000000\ts1\t要你同意：買 100 股\t買\tmac1\tt7\tqa\t-\t%s" "$sig")" ] && [ ! -e "$PD/s1" ]'
+        check "kit.ps1 pending answer --sig where pub.txt is: another answer refused (bad-sig); the right one: the same decisions.log line" '[ $r1 -ne 0 ] && printf "%s" "$o1" | mj /dev/stdin "assert d[\"error\"][\"code\"]==\"bad-sig\"" && [ $rc -eq 0 ] && [ "$(tail -n 1 "$DL" | cut -f 1-10)" = "$(printf "1765000000\ts1\t要你同意：買 100 股\t買\tmac1\tt7\tqa\t-\t%s\tterminal" "$sig")" ] && [ ! -e "$PD/s1" ]'
     fi
     if command -v herdr-sign >/dev/null 2>&1; then                     # the Mac: herdr-sign's software key, never the Secure Enclave
         herdr-sign --test-key "$T/hk" init >/dev/null 2>&1; mkdir -p "${SPUB%/*}"; cp "$T/hk.pub" "$SPUB"
@@ -254,5 +254,36 @@ if command -v openssl >/dev/null; then
         rm -f "$SPUB"
     fi
 fi
+# ---------- 看就好 (--fyi) and taking an answer back within 10 seconds; note --page: agent-page's status.json from kit (kit 0.32.0, kit api 1.46) ----------
+: > "$FHC/log"
+note_sh env HC_TERMINAL_ID=t7 "$NT/bin/claude" "$KIT" pending add "看一下報告" --id f1 --keep --fyi >/dev/null 2>&1
+o1=$(note_sh "$KIT" pending 2>&1); AGENTKIT_CONFIG="$NT/conf" "$KIT" status --json > "$T/note-f.json" 2>/dev/null
+o2=$(note_sh "$KIT" pending add --keep x --fyi --sign 2>&1); r2=$?
+check "pending add --fyi: a TAB fyi line, fyi true in status --json (false without), 看就好 in the list; --fyi with --sign refused" '[ "$(sed -n 9p "$PD/f1")" = "$(printf "\tfyi")" ] && mj "$T/note-f.json" "p={x[\"id\"]: x for x in d[\"pending\"]}; assert p[\"f1\"][\"fyi\"] is True and p[\"r1\"][\"fyi\"] is False, p" && echo "$o1" | grep -A1 "^f1：" | grep -qxF "  看就好" && [ $r2 -ne 0 ]'
+o1=$(note_sh env PATH="$FHC:$PATH" "$KIT" pending answer f1 看過了 --json 2>/dev/null)
+o2=$(note_sh env PATH="$FHC:$PATH" "$KIT" pending undo f1 --json 2>/dev/null); r2=$?
+o3=$(note_sh "$KIT" pending undo f1 2>&1); r3=$?
+check "pending undo: within 10 s the item back, a 收回 line in decisions.log, the tab told; again: not_found" 'printf "%s" "$o1" | mj /dev/stdin "assert d[\"undo\"]>1e12" && [ $r2 -eq 0 ] && printf "%s" "$o2" | mj /dev/stdin "assert d[\"from\"]==\"terminal\" and [d[k] for k in (\"id\",\"undone\",\"sent\")]==[\"f1\",\"看過了\",True], d" && [ -f "$PD/f1" ] && [ "$(sed -n 9p "$PD/f1")" = "$(printf "\tfyi")" ] && [ "$(tail -n 2 "$NT/conf/decisions.log" | cut -f 2,4 | tr "\t\n" "|;")" = "f1|看過了;f1|收回：看過了;" ] && tail -n 1 "$FHC/log" | grep -qxF "send t7 [收回回答] 看一下報告：剛才回的「看過了」不算，題目回到等站長" && [ $r3 -ne 0 ] && echo "$o3" | grep -q "沒有剛回答的"'
+note_sh "$KIT" pending answer f1 看過了 >/dev/null 2>&1; sed -i.bak 1s/.*/1000/ "$PD/.answered/f1"
+o1=$(note_sh "$KIT" pending undo f1 --json 2>/dev/null); r1=$?
+check "pending undo: after 10 s too-late, the item stays answered" '[ $r1 -ne 0 ] && printf "%s" "$o1" | mj /dev/stdin "assert d[\"error\"][\"code\"]==\"too-late\"" && [ ! -e "$PD/f1" ]'
+# where an answer came from: --from (else KIT_ANSWER_FROM, else terminal), this machine, the tab it ran in; kit pending --json: answered
+note_sh env HC_TERMINAL_ID=t7 "$NT/bin/claude" "$KIT" pending add "要你同意：換金鑰" --id k1 --keep >/dev/null 2>&1
+o1=$(note_sh env HC_TERMINAL_ID=t3 "$KIT" pending answer k1 你自己決定 --from phone --json 2>/dev/null)
+o2=$(note_sh "$KIT" pending answer k1 x --from fax 2>&1); r2=$?
+note_sh env HC_TERMINAL_ID=t7 "$NT/bin/claude" "$KIT" pending add "要你同意：再一題" --id k2 --keep >/dev/null 2>&1
+note_sh env KIT_ANSWER_FROM=desktop "$KIT" pending answer k2 好 >/dev/null 2>&1; o3=$(note_sh "$KIT" pending --json 2>/dev/null)
+check "pending answer --from: kept in decisions.log (fields 10, 11; 8, 9 empty), events.tsv (from, host), --json; KIT_ANSWER_FROM; a bad one: usage; pending --json: answered, newest first" 'printf "%s" "$o1" | mj /dev/stdin "assert d[\"from\"]==\"phone\" and d[\"tab\"]==\"t3\" and d[\"host\"]" && [ "$(grep "	k1	" "$NT/conf/decisions.log" | cut -f 8-11)" = "$(printf "\t\tphone\tt3")" ] && grep "	ask	k1	answered	" "$NT/conf/notes/tasks/events.tsv" | cut -f 7,8 | grep -qx "t3	phone" && [ $r2 -ne 0 ] && echo "$o2" | grep -q "只能是 desktop" && printf "%s" "$o3" | mj /dev/stdin "a=d[\"answered\"]; assert [(x[\"id\"],x[\"from\"],x[\"by\"]) for x in a[:2]]==[(\"k2\",\"desktop\",None),(\"k1\",\"phone\",\"t3\")] and a[1][\"question\"]==\"要你同意：換金鑰\" and a[1][\"signed\"] is False and \"pending\" in d, a"'
+AP="$HOME/.config/herdr-app/mods/agent-page"; mkdir -p "$AP"; : > "$AP/main.js"
+note_sh env HC_TERMINAL_ID=t7 "$NT/bin/claude" "$KIT" pending add "要你看：第二題" --id f2 --keep >/dev/null 2>&1
+mkdir -p "$AP/.pages/t9"; echo '{"title": "手寫的"}' > "$AP/.pages/t9/status.json"
+note_sh env HC_TERMINAL_ID=t9 "$NT/bin/claude" "$KIT" note "手寫的不蓋掉" >/dev/null 2>&1
+o1=$(note_sh env HC_TERMINAL_ID=t7 "$NT/bin/claude" "$KIT" note "做 page；下一步 驗證
+目標：進度一份" 2>&1)
+check "note: in a Herdr tab, agent-page's status.json written from kit (by kit, its pending items, the note in doing, the goal its title); one written by hand: left" '[ "$(cat "$AP/.pages/t9/status.json")" = "{\"title\": \"手寫的\"}" ] && mj "$AP/.pages/t7/status.json" "assert d[\"by\"]==\"kit\" and d[\"title\"]==\"目標：進度一份\" and d[\"doing\"][0][\"text\"]==\"做 page；下一步 驗證\" and \"kit pending answer f2 …\" in [w[\"cmd\"] for w in d[\"waiting\"]] and d[\"todo\"]==[] and d[\"done\"]==[] and d[\"updated\"][-3]==\":\", d"'
+o1=$(note_sh env HC_TERMINAL_ID=t9 "$NT/bin/claude" "$KIT" note --page --json 2>/dev/null); r1=$?
+o2=$(note_sh "$KIT" note --page --history 2>&1); r2=$?
+check "note --page: forced over one written by hand; --page with --history: usage" '[ $r1 -eq 0 ] && printf "%s" "$o1" | mj /dev/stdin "assert d[\"file\"].endswith(\"/.pages/t9/status.json\")" && mj "$AP/.pages/t9/status.json" "assert d[\"by\"]==\"kit\" and d[\"waiting\"]==[]" && [ $r2 -ne 0 ]'
+note_sh "$KIT" pending done f2 >/dev/null 2>&1
 note_sh "$KIT" pending done r1 >/dev/null 2>&1
 finish

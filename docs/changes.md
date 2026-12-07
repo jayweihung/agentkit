@@ -4,6 +4,19 @@
 更新：`kit self-update`，再 `kit sync`；終端機程式整個關掉重開。
 **每台跑 agent 的電腦或主機都要更新**（例如連到的 Linux），不然那台的 agent 用不到新功能。
 
+## 0.32.0（2026-12-07）
+
+更新後要做：每台 `kit self-update`（放卡片那台先換，別台的 `kit note --page` 才讀得到那台的行動）。畫面程式要讀 `fyi`、`undo`、`shas`、會議的 `step`／`members`／`options`／`conclusion`，或用 `kit office report`、`kit office say --tab`，先確認 `kit api` 至少 1.46。出版的程式（CI）裝好之後跑 `kit task set <編號> live <sha>`，卡上才有「實際裝的」。
+
+- 安全：每個回答記下從哪裡答的：`kit pending answer --from desktop|phone|terminal`（沒給看 `KIT_ANSWER_FROM`，再沒有是 `terminal`）、哪台、哪一格，寫進 `decisions.log` 和 `events.tsv`；`kit pending --json`、`kit status --json` 多 `answered`（一天內答過的，誰從哪按的）。Herdr 桌面版、手機 App 回答時要帶 `--from`。
+- 新：題目分「要你按」和「看就好」：只是告訴你的，agent 用 `kit pending add --fyi` 記，`kit pending` 寫「看就好」，`kit status --json` 每一筆多 `fyi`。
+- 新：按錯了 10 秒內收回：`kit pending undo <名字>`，題目回到等你，`decisions.log` 和任務卡都多一行「收回：…」，用 hc 告訴那個 agent（一定說，不會默默收回）。`kit pending answer --json` 多 `undo`（收回期限，Unix 毫秒）；要簽的題目（錢、金鑰、下單）簽了就不能收回，是 `null`。
+- 新：主管早報存在 kit：`kit office report "早報"`（或 `--file`）寫，`kit office report [--json]` 讀最新一份；辦公室右欄改讀它。
+- 新：送審的 3 個 sha 綁在任務卡：`kit task set <編號> sent|reviewed|live [sha]`（沒給就讀 git 的 HEAD）；`act --wait review:<sha>` 自動記送審，`kit event review <sha> ok` 自動記審查 OK。卡片 JSON 多 `shas`（`sent`、`reviewed`、`live`、`ok`、`same`），`kit task show` 多一行三個 sha 並排。
+- 新：進度只有一份：在 Herdr 的格子裡 `kit note` 順便照 kit 的紀錄寫說明頁的 `status.json`（等你的題目、進度、卡上的行動、做完的），agent 不用再手寫；手寫過的先跑一次 `kit note --page` 換成 kit 的。
+- 新：`kit office say --tab <格子>`：格子上方「開成任務」把來源格記進卡片的格子欄（不算接下，狀態還是 `new`）；`--json` 多 `from`。
+- 新：完整會議室：`kit task meet <編號> --step 1-4 --option "做法"… --recommend K` 記會議到第幾步、選項、主管建議哪個；卡片的每場會議多 `step`、`members`（每人交了沒、最後回的話＝他的做法）、`options`、`conclusion`。
+
 ## 0.31.9（2026-12-07）
 
 更新後要做：每台 `kit self-update`。放卡片那台（主管那台）的 `~/.config/agentkit/office.conf` 加一行 `machine=<別台的 hc 叫這台什麼>`，送給別台格子的開會和問題才會帶 `--on`。畫面程式要讀 `asking`、`answered`、`asked` 先確認 `kit api` 至少 1.45。

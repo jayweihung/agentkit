@@ -58,7 +58,7 @@ KitJ office patrol --idle x --json; $r1 = $rc; $j1 = J
 Kit office patrol extra; $r2 = $rc
 Check 'office patrol: --idle not digits, a word: refused' { $r1 -ne 0 -and $j1.error.code -ceq 'usage' -and $r2 -ne 0 }
 Kit api
-Check 'api: 1.45' { $out -ceq '1.45' }
+Check 'api: 1.46' { $out -ceq '1.46' }
 $env:PATH = $withHc; Kit office say '登入頁改好了。'; $env:PATH = $noHc
 Check 'office say: a sentence already ending in 。: no second 。' { (@(Log) -join "`n").Contains('] 新的一句話：登入頁改好了。照辦公室流程：') }
 # patrol: a meeting waiting for replies (kit 0.27.0, kit api 1.32)
@@ -116,5 +116,17 @@ KitJ channel show qt-app --json; $fm = @((J).messages)[-1]
 Check 'channel say --file: each member (not itself) gets it over hc put, the sentence says where it landed; show --json files' { $js.sent -eq $true -and @(Log)[0] -ceq "put t9 $(Join-Path (Get-Location).ProviderPath 'design.html')" -and (@(Log)[1]).EndsWith("t9 [#qt-app] dev 問：設計稿看一下（附檔：/in/t9/design.html）（回：kit channel reply qt-app $($js.id) '…'）") -and @(Log).Count -eq 2 -and @($fm.files).Count -eq 1 -and $fm.files[0].name -ceq 'design.html' }
 $env:KIT_TAB = 't9'; KitJ task new '做指紋登入' --channel qt-app --from-msg 5 --json; $j = J; Remove-Item env:KIT_TAB
 Check 'task new --channel --from-msg: the message quoted first, the channel says 開成任務 #N' { (@($j.thread)[1]).text -ceq '「沒人回的」（#qt-app 的訊息 #5，使用者 說的）' -and (ReadT "$CL/qt-app.tsv").EndsWith("`treply`tt7f`tt9`t開成任務 #$($j.id)`t5`n") }
+# ---------- office report: the supervisor's morning report kept in kit; office say --tab: the tab it was said from in the card's tabs (kit 0.32.0, kit api 1.46) ----------
+$env:AGENTKIT_CONFIG = Join-Path $OF 'conf'
+KitJ office report --json; $j0 = J
+W "$OF/rep.txt" "早報`r`n昨天做完 3 件  `n`n"
+$env:HC_TERMINAL_ID = 't3'; Kit office report --file (Join-Path $OF 'rep.txt'); $r1 = $rc; Remove-Item env:HC_TERMINAL_ID
+KitJ office report --json; $j1 = J; Kit office report; $o1 = $out
+Kit office report 'x' --file (Join-Path $OF 'rep.txt'); $r2 = $rc
+Check 'office report: none yet all null; --file kept (trailing spaces, CR, blank lines off), --json text agent tab; read prints it; words and --file: usage' { $null -eq $j0.text -and $null -eq $j0.at -and $r1 -eq 0 -and $j1.text -ceq "早報`n昨天做完 3 件" -and $j1.agent -ceq 'boss' -and $j1.tab -ceq 't3' -and $j1.at -gt 1e12 -and $o1.Contains("早報`n昨天做完 3 件") -and $r2 -ne 0 }
+KitJ office say --tab t7 '這格的事開成任務' --json; $j = J
+KitJ task show $j.id --json; $c = J
+Kit office say --tab 'a b' 'x'; $r3 = $rc
+Check 'office say --tab: from in the JSON, the tab and its agent in the card (a from line), the state still new; a bad tab: usage' { $j.from -ceq 't7' -and (@($c.tabs) -join ',') -ceq 't7' -and (@($c.agents) -join ',') -ceq 'dev' -and $c.state -ceq 'new' -and (ReadT "$TD/$($j.id).tsv").Contains("`tfrom`tdev`tt7`t`t") -and $r3 -ne 0 }
 Pop-Location
 } finally { Done }

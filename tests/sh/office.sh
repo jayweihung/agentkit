@@ -16,13 +16,13 @@ TD="$OF/conf/notes/tasks"
 S="幫我把手機 App 的登入頁改成用指紋，然後順便檢查一下設定頁在小螢幕上的排版有沒有跑掉"
 
 out=$(PATH="$FHC:$PATH" ok say "$S" --json 2>/dev/null); rc=$?
-check "office say: a task (the title cut to 80 bytes, whole characters), the sentence its first reply, a notice, sent to the boss tab" '[ $rc -eq 0 ] && printf "%s" "$out" | mj /dev/stdin "assert d=={\"id\":1,\"boss\":\"boss\",\"tab\":\"t3\",\"sent\":True}, d" && [ "$(cut -f2,3,4,6 "$TD/1.tsv")" = "$(printf "new\t\t\toffice\nreply\t\t\t\nnotice\t\t\tboss")" ] && t=$(head -n 1 "$TD/1.tsv" | cut -f5) && [ "$(printf "%s" "$t" | wc -c | tr -d " ")" -le 80 ] && [ "$(printf "%s" "$t" | wc -c | tr -d " ")" -gt 76 ] && case $S in "$t"*) true;; *) false;; esac && [ "$(sed -n 2p "$TD/1.tsv" | cut -f5)" = "$S" ] && [ "$(sed -n 3p "$TD/1.tsv" | cut -f5)" = "交給主管 boss（t3）" ] && ! grep -q "	take	" "$TD/1.tsv"'
+check "office say: a task (the title cut to 80 bytes, whole characters), the sentence its first reply, a notice, sent to the boss tab" '[ $rc -eq 0 ] && printf "%s" "$out" | mj /dev/stdin "assert d=={\"id\":1,\"boss\":\"boss\",\"tab\":\"t3\",\"sent\":True,\"from\":None}, d" && [ "$(cut -f2,3,4,6 "$TD/1.tsv")" = "$(printf "new\t\t\toffice\nreply\t\t\t\nnotice\t\t\tboss")" ] && t=$(head -n 1 "$TD/1.tsv" | cut -f5) && [ "$(printf "%s" "$t" | wc -c | tr -d " ")" -le 80 ] && [ "$(printf "%s" "$t" | wc -c | tr -d " ")" -gt 76 ] && case $S in "$t"*) true;; *) false;; esac && [ "$(sed -n 2p "$TD/1.tsv" | cut -f5)" = "$S" ] && [ "$(sed -n 3p "$TD/1.tsv" | cut -f5)" = "交給主管 boss（t3）" ] && ! grep -q "	take	" "$TD/1.tsv"'
 check "office say: hc gets [#channel #N] 新的一句話 and the office steps, keyed by the notice line" 'grep -qxE "send --json --queue --key task:1:[0-9]+:3 t3 \[#office #1\] 新的一句話：$S。照辦公室流程：問清楚（kit pending add --task 1 --choice …）、寫目標和怎麼驗（kit task set 1 goal[|]verify …）、拆行動派工（kit task act 1 … --agent …；kit task say 1 --to …）。" "$FHC/log" && [ "$(wc -l < "$FHC/log" | tr -d " ")" = 1 ]'
 out=$(ok say "短的" --channel home 2>"$OF/err"); rc=$?
 check "office say: the boss tab not reached: said, kept, exit 0" '[ $rc -eq 0 ] && [ "$out" = "$(printf "開了任務 #2：短的\n交給主管 boss（t3），沒送到")" ] && grep -q "沒送到 t3" "$OF/err" && [ "$(head -n 1 "$TD/2.tsv" | cut -f6)" = home ]'
 printf '# who is the boss\nboss=lead\r\n' > "$OF/conf/office.conf"
 out=$(PATH="$FHC:$PATH" ok say "沒有主管格" --json 2>/dev/null); rc=$?; o2=$(ok say "沒有主管格" 2>&1)
-check "office say: no tab bound to office.conf's boss: a notice, not sent, exit 0" '[ $rc -eq 0 ] && printf "%s" "$out" | mj /dev/stdin "assert d=={\"id\":3,\"boss\":\"lead\",\"tab\":None,\"sent\":False}, d" && [ "$(tail -n 1 "$TD/3.tsv" | cut -f2,5,6)" = "$(printf "notice\t還沒有主管格（office.conf 的 boss=）\t")" ] && [ "$(wc -l < "$FHC/log" | tr -d " ")" = 1 ] && [ "$o2" = "$(printf "開了任務 #4：沒有主管格\n還沒有主管格（office.conf 的 boss=）")" ]'
+check "office say: no tab bound to office.conf's boss: a notice, not sent, exit 0" '[ $rc -eq 0 ] && printf "%s" "$out" | mj /dev/stdin "assert d=={\"id\":3,\"boss\":\"lead\",\"tab\":None,\"sent\":False,\"from\":None}, d" && [ "$(tail -n 1 "$TD/3.tsv" | cut -f2,5,6)" = "$(printf "notice\t還沒有主管格（office.conf 的 boss=）\t")" ] && [ "$(wc -l < "$FHC/log" | tr -d " ")" = 1 ] && [ "$o2" = "$(printf "開了任務 #4：沒有主管格\n還沒有主管格（office.conf 的 boss=）")" ]'
 AGENTKIT_CONFIG="$OF/conf" "$KIT" status --json > "$OF/st.json" 2>/dev/null
 check "status --json: office after tasks: the boss, its tab (none: null)" 'mj "$OF/st.json" "assert list(d)[list(d).index(\"tasks\") + 1]==\"office\" and d[\"office\"]=={\"boss\":\"lead\",\"tab\":None}, d[\"office\"]"'
 printf 'boss=Lead\n' > "$OF/conf/office.conf"
@@ -55,7 +55,7 @@ check "office patrol --nudge --json: only the JSON (stderr too: what the nudges 
 check "office patrol --nudge again within the idle window: still listed (a patrol is no sign of life), not said again" '[ "$(printf "%s\n" "$out" | grep -c "^#7 ")" = 3 ] && [ ! -s "$FHC/log" ] && [ "$(grep -c "	巡邏：" "$TD/7.tsv")" = 2 ]'
 e1=$(ok patrol --idle x --json 2>/dev/null); r1=$?; e2=$(ok patrol extra 2>&1); r2=$?; e3=$(ok patrol --idle 2>&1); r3=$?; e4=$(ok patrol --idle 1234567 2>&1); r4=$?
 check "office patrol: --idle not digits, too big, missing; a word: refused" '[ $r1 -ne 0 ] && printf "%s" "$e1" | mj /dev/stdin "assert d[\"error\"][\"code\"]==\"usage\"" && [ $r2 -ne 0 ] && [ $r3 -ne 0 ] && [ $r4 -ne 0 ]'
-check "api: 1.45; help has kit office" '[ "$(kit api)" = 1.45 ] && kit help 2>&1 | grep -q "^  kit office say " && kit help 2>&1 | grep -q "^  kit office patrol "'
+check "api: 1.46; help has kit office" '[ "$(kit api)" = 1.46 ] && kit help 2>&1 | grep -q "^  kit office say " && kit help 2>&1 | grep -q "^  kit office patrol "'
 if [ -n "$PWSH" ]; then
     for c in "patrol" "patrol --json" "patrol --idle 1 --json" "patrol --idle 600" "patrol --idle x --json" "patrol extra" "say --json" "say x --channel Bad --json"; do
         # shellcheck disable=SC2086
@@ -69,7 +69,7 @@ if [ -n "$PWSH" ]; then
     check "kit.ps1 status --json, say: a boss with no tab, the same" '[ -n "$a" ] && [ "$a" = "$b" ] && [ "$c" = "$(printf "開了任務 #11：PS 沒有主管格\n還沒有主管格（office.conf 的 boss=）")" ]'
     rm -f "$OF/conf/office.conf"
     : > "$FHC/log"; out=$(PATH="$FHC:$PATH" op say "$S" --json 2>/dev/null)
-    check "kit.ps1 office say: the same lines kit writes, the same hc message" 'printf "%s" "$out" | mj /dev/stdin "assert d=={\"id\":12,\"boss\":\"boss\",\"tab\":\"t3\",\"sent\":True}, d" && [ "$(cut -f2- "$TD/12.tsv")" = "$(cut -f2- "$TD/1.tsv")" ] && grep -qxE "send --json --queue --key task:12:[0-9]+:3 t3 \[#office #12\] 新的一句話：$S。照辦公室流程：問清楚（kit pending add --task 12 --choice …）、寫目標和怎麼驗（kit task set 12 goal[|]verify …）、拆行動派工（kit task act 12 … --agent …；kit task say 12 --to …）。" "$FHC/log"'
+    check "kit.ps1 office say: the same lines kit writes, the same hc message" 'printf "%s" "$out" | mj /dev/stdin "assert d=={\"id\":12,\"boss\":\"boss\",\"tab\":\"t3\",\"sent\":True,\"from\":None}, d" && [ "$(cut -f2- "$TD/12.tsv")" = "$(cut -f2- "$TD/1.tsv")" ] && grep -qxE "send --json --queue --key task:12:[0-9]+:3 t3 \[#office #12\] 新的一句話：$S。照辦公室流程：問清楚（kit pending add --task 12 --choice …）、寫目標和怎麼驗（kit task set 12 goal[|]verify …）、拆行動派工（kit task act 12 … --agent …；kit task say 12 --to …）。" "$FHC/log"'
     : > "$FHC/log"; PATH="$FHC:$PATH" op patrol --nudge >/dev/null 2>&1
     check "kit.ps1 office patrol --nudge within the window: not said again" '[ ! -s "$FHC/log" ] && [ "$(grep -c "	巡邏：" "$TD/7.tsv")" = 2 ]'
     awk -F'\t' -v o=$o 'BEGIN { OFS = "\t" } index($5, "巡邏：") == 1 { $1 = o } 1' "$TD/7.tsv" > "$OF/x" && mv "$OF/x" "$TD/7.tsv"
@@ -197,5 +197,19 @@ check "office patrol: answered (a word from the taker): not listed" 'ok patrol -
 if [ -n "$PWSH" ]; then
     printf '%s\treply\t\t\t那個?\tdev\n' $m >> "$TD/$u.tsv"; age; : > "$FHC/log"; PATH="$FHC:$PATH" op patrol --nudge >/dev/null 2>&1
     check "kit.ps1 office patrol --nudge: your question: to whom it went, the same words" 'grep -qxE "send --json --queue --key task:$u:[0-9]+:9 t7 \[#office #$u\] 巡邏：站長問的話還沒回，現在卡在哪？" "$FHC/log"'
+fi
+# ---------- office report: the supervisor's morning report kept in kit; office say --tab: the tab it was said from on the card (kit 0.32.0, kit api 1.46) ----------
+o1=$(ok report 2>&1); o2=$(ok report --json 2>/dev/null)
+printf '早報\n\n昨天做完 3 件  \n' > "$OF/rep.txt"
+o3=$( cd "$W" && HC_TERMINAL_ID=t3 AGENTKIT_CONFIG="$OF/conf" "$KIT" office report --file "$OF/rep.txt" 2>&1)
+o4=$(ok report --json 2>/dev/null); o5=$(ok report 2>/dev/null); o6=$(ok report "x" --file "$OF/rep.txt" 2>&1); r6=$?
+o7=$(ok report "$(head -c 16001 /dev/zero | tr '\0' x)" 2>&1); r7=$?; o8=$(ok report "今天的" --json 2>/dev/null)
+check "office report: none yet; --file kept (the tab and its agent, trailing spaces trimmed); read back as text and JSON; words; both, too long: refused" '[ "$o1" = "（還沒有早報）" ] && printf "%s" "$o2" | mj /dev/stdin "assert d=={\"at\":None,\"agent\":None,\"tab\":None,\"text\":None}" && [ "$o3" = "早報記下了（kit office report 看）" ] && printf "%s" "$o4" | mj /dev/stdin "assert d[\"text\"]==\"早報\\n\\n昨天做完 3 件\" and d[\"agent\"]==\"boss\" and d[\"tab\"]==\"t3\" and d[\"at\"]>1e12, d" && [ "$(printf "%s\n" "$o5" | sed 1d)" = "$(printf "早報\n\n昨天做完 3 件")" ] && printf "%s\n" "$o5" | head -n 1 | grep -qxF "早報（剛剛，boss t3）" && [ $r6 -ne 0 ] && [ $r7 -ne 0 ] && echo "$o7" | grep -q 太長 && printf "%s" "$o8" | mj /dev/stdin "assert d[\"text\"]==\"今天的\" and d[\"agent\"] is None"'
+o1=$(ok say --tab t7 "這格的事開成任務" --json 2>/dev/null); u=$(printf "%s" "$o1" | mj /dev/stdin "print(d[\"id\"])")
+o2=$(tk show "$u" --json 2>/dev/null); o3=$(ok say --tab "a b" x 2>&1); r3=$?
+check "office say --tab: from in its JSON; a from line, the tab and its agent in the card's tabs and agents, the state still new; a bad tab: usage" 'printf "%s" "$o1" | mj /dev/stdin "assert d[\"from\"]==\"t7\"" && grep -q "	from	dev	t7		$" "$TD/$u.tsv" && printf "%s" "$o2" | mj /dev/stdin "assert d[\"tabs\"]==[\"t7\"] and d[\"agents\"]==[\"dev\"] and d[\"state\"]==\"new\", d" && [ $r3 -ne 0 ] && echo "$o3" | grep -q "格子只能是"'
+if [ -n "$PWSH" ]; then
+    a=$(ok report --json 2>/dev/null); b=$(op report --json 2>/dev/null); o1=$(op say --tab t7 "PS 開成任務" --json 2>/dev/null); u=$(printf "%s" "$o1" | mj /dev/stdin "print(d[\"id\"])")
+    check "kit.ps1 office report, say --tab: the same" '[ -n "$a" ] && [ "$a" = "$b" ] && grep -q "	from	dev	t7		$" "$TD/$u.tsv"'
 fi
 finish

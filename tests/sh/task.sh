@@ -12,8 +12,8 @@ FHC="$TK/fakehc"; printf '#!/bin/sh\nprintf "%%s\\n" "$*" >> "%s/log"\necho "{\\
 tk() { ( cd "$W" && AGENTKIT_CONFIG="$TK/conf" "$KIT" task "$@" ); }
 tp() { ( cd "$W" && AGENTKIT_CONFIG="$TK/conf" "$PWSH" -NoProfile -File "$HERE/../windows/kit.ps1" task "$@" ); }
 TD="$TK/conf/notes/tasks"
-CARD='["id","title","channel","state","agents","tabs","since","at","last","private","asks","acts","meets","asking"]'
-MEET='["m","topic","with","open","at","replies"]'
+CARD='["id","title","channel","state","agents","tabs","since","at","last","private","asks","acts","meets","asking","shas"]'
+MEET='["m","topic","with","open","at","replies","step","members","options","conclusion"]'
 ACT='["k","text","agent","after","done","at","wait"]'
 EV='["at","kind","agent","tab","text","extra"]'
 
@@ -87,7 +87,7 @@ HC_TERMINAL_ID=t7 pk add --keep --id a4 "等一下就拿掉" >/dev/null 2>&1
 o4=$(pk add --keep --id a5 --task 99 x 2>&1); r4=$?
 AGENTKIT_CONFIG="$TK/conf" "$KIT" status --json > "$TK/st2.json" 2>/dev/null
 check "pending add: the tab's task, or --task: an ask line; status --json: pending task (then sign) at the end, the cards' asks" '[ "$(grep "	ask	" "$TD/1.tsv" | cut -f2-6)" = "$(printf "ask	dev	t7	要你同意：上線	a1
-ask	dev	t7	等一下就拿掉	a4")" ] && grep -q "	ask	dev	t7	要你看：私事	a2$" "$TD/3.tsv" && [ ! -f "$TK/conf/notes/pending/a5" ] && [ $r4 -ne 0 ] && mj "$TK/st2.json" "p={x[\"id\"]: x for x in d[\"pending\"]}; assert list(p[\"a1\"])[-2:]==[\"task\",\"sign\"] and p[\"a1\"][\"task\"]==1 and p[\"a2\"][\"task\"]==3 and p[\"a3\"][\"task\"] is None; t={x[\"id\"]: x for x in d[\"tasks\"]}; assert t[1][\"asks\"]==[\"a1\",\"a4\"] and t[3][\"asks\"]==[\"a2\"]"'
+ask	dev	t7	等一下就拿掉	a4")" ] && grep -q "	ask	dev	t7	要你看：私事	a2$" "$TD/3.tsv" && [ ! -f "$TK/conf/notes/pending/a5" ] && [ $r4 -ne 0 ] && mj "$TK/st2.json" "p={x[\"id\"]: x for x in d[\"pending\"]}; assert list(p[\"a1\"])[-3:]==[\"task\",\"sign\",\"fyi\"] and p[\"a1\"][\"task\"]==1 and p[\"a2\"][\"task\"]==3 and p[\"a3\"][\"task\"] is None; t={x[\"id\"]: x for x in d[\"tasks\"]}; assert t[1][\"asks\"]==[\"a1\",\"a4\"] and t[3][\"asks\"]==[\"a2\"]"'
 o1=$(PATH="$FHC:$PATH" pk answer a1 "好，上吧" 2>&1); r1=$?
 pk done a4 >/dev/null 2>&1
 # "later": kit keeps whole seconds, so a1 again in the second of its old ask line would still be that task's; wait past it
@@ -146,7 +146,7 @@ check "task meet: a bad or empty agent name, 7 agents, no --with, too long, no t
 tk meet 3 --with qa "私下開會" >/dev/null 2>&1
 check "status --json: a private one's meets: []; show: there" 'AGENTKIT_CONFIG="$TK/conf" "$KIT" status --json 2>/dev/null | mj /dev/stdin "t={x[\"id\"]: x for x in d[\"tasks\"]}; assert t[3][\"meets\"]==[] and [x[\"m\"] for x in t[1][\"meets\"]]==[1,2]" && tk show 3 --json 2>/dev/null | mj /dev/stdin "assert [x[\"topic\"] for x in d[\"meets\"]]==[\"私下開會\"]"'
 check "help: kit task meet" 'kit help 2>&1 | grep -q "^  kit task meet <編號> --with " && kit help 2>&1 | grep -q "^  kit task meet <編號> --close "'
-check "api: 1.45" '[ "$(kit api)" = 1.45 ]'
+check "api: 1.46" '[ "$(kit api)" = 1.46 ]'
 if [ -n "$PWSH" ]; then
     for c in "list" "list --all" "list --json" "list --all --find parser --json" "show 1" "show 1 --json" "show 2" "show 3 --json" "act 1 2 done --json" "act 1 7 done --json" "act 1 x --after 6 --json" "act 1 x --after 9" "meet 1 --close x --json" "meet 1 --with Bad x" "meet 1 --with a,b,c,d,e,f,g x --json" "meet 1 --with a,,b x" "meet 1 x"; do
         # shellcheck disable=SC2086
@@ -426,5 +426,28 @@ if [ -n "$PWSH" ]; then
     check "kit.ps1 task: the same asking, answered; your question sent the same way; --on M" '[ -n "$a" ] && [ "$a" = "$b" ] && [ "$a2" = "$b2" ] && printf "%s" "$o1" | mj /dev/stdin "assert d=={\"id\":$u,\"kind\":\"reply\",\"sent\":True,\"to\":[\"t7\"],\"asked\":\"dev\"}, d" && grep -qF " t7 [#mine #$u] 站長問：PS 問的（回：kit task say $u --kind reply '"'"'…'"'"'）" "$FHC/log" && [ "$o2" = "記在任務 #$u 了，沒送到 dev（hc 沒收）" ] && grep -q "^exec --on store .*-- kit task say $u --kind reply PS 遠端回的$" "$F2/log" && grep -q "	reply	dev5	far1/t5	PS 遠端回的	$" "$TD/$u.tsv"'
     : > "$FHC/log"; ( cd "$W" && PATH="$FHC:$PATH" AGENTKIT_CONFIG="$TK/conf" "$PWSH" -NoProfile -Command "\$PSNativeCommandArgumentPassing='Legacy'; & '$HERE/../windows/kit.ps1' task say $u '說 \"好\" 吧'" ) >/dev/null 2>&1
     check "kit.ps1 with legacy argument passing (PowerShell 5.1 does that): a \" in the words reaches hc whole" 'grep -qF " t7 [#mine #$u] 站長問：說 \"好\" 吧（回：" "$FHC/log"'
+fi
+# ---------- the 3 shas on a card (sent for review, reviewed OK, installed); a meeting's step, options, the one recommended, each member's reply (kit 0.32.0, kit api 1.46) ----------
+v=$(tk new "送審看看" --json 2>/dev/null | mj /dev/stdin "print(d[\"id\"])")
+git -C "$W" -c user.name=t -c user.email=t@t commit -q --allow-empty -m x; h=$(git -C "$W" rev-parse HEAD)
+o1=$(tk set "$v" sent 2>&1); r1=$?; o2=$(tk show "$v" --json 2>/dev/null)
+tk set "$v" reviewed "${h:0:7}" >/dev/null 2>&1; o3=$(tk show "$v" --json 2>/dev/null); tk set "$v" live 0123abc >/dev/null 2>&1; o4=$(tk show "$v" 2>/dev/null)
+o5=$(tk set "$v" live xyz 2>&1); r5=$?; o6=$(tk list --json 2>/dev/null)
+check "task set sent|reviewed|live: none given: git HEAD here, a short one made whole; shas ok when sent and reviewed agree, same when all three; a bad sha: usage" '[ $r1 -eq 0 ] && [ "$o1" = "任務 #$v 的 sent 改成：$h" ] && printf "%s" "$o2" | mj /dev/stdin "assert d[\"shas\"]=={\"sent\":\"$h\",\"reviewed\":None,\"live\":None,\"ok\":False,\"same\":False}, d" && printf "%s" "$o3" | mj /dev/stdin "assert d[\"shas\"][\"reviewed\"]==\"$h\" and d[\"shas\"][\"ok\"] is True and d[\"shas\"][\"same\"] is False" && printf "%s\n" "$o4" | grep -qxF "送審：${h:0:7}　審查 OK：${h:0:7}　實際裝的：0123abc（送審和審查一樣）" && [ $r5 -ne 0 ] && echo "$o5" | grep -q "sha 只能是" && printf "%s" "$o6" | mj /dev/stdin "assert [t[\"shas\"][\"live\"] for t in d[\"tasks\"] if t[\"id\"]==$v]==[\"0123abc\"]"'
+HC_TERMINAL_ID=t7 tk act "$v" "等審查" --wait review:abcdef12 >/dev/null 2>&1; tk set "$v" live abcdef12 >/dev/null 2>&1
+( cd "$W" && AGENTKIT_CONFIG="$TK/conf" "$KIT" event review abcdef12 ok ) >/dev/null 2>&1; o1=$(tk show "$v" --json 2>/dev/null)
+check "task act --wait review:<sha>: the sha sent; kit event review <sha> ok: the sha reviewed" 'printf "%s" "$o1" | mj /dev/stdin "assert d[\"shas\"]=={\"sent\":\"abcdef12\",\"reviewed\":\"abcdef12\",\"live\":\"abcdef12\",\"ok\":True,\"same\":True}, d[\"shas\"]"'
+HC_TERMINAL_ID=t7 tk meet "$v" --with dev,qa "A 還是 B？" >/dev/null 2>&1; HC_TERMINAL_ID=t7 tk say "$v" --kind reply "先 A" >/dev/null 2>&1; HC_TERMINAL_ID=t7 tk say "$v" --kind reply "A，改 parser" >/dev/null 2>&1
+o1=$(tk meet "$v" --step 2 --option "A：改 parser" --option "B：重寫" --recommend 1 --json 2>/dev/null); r1=$?
+o2=$(tk meet "$v" --recommend 3 2>&1); r2=$?; o3=$(tk meet "$v" --step 5 2>&1); r3=$?; o4=$(tk meet "$v" --step 3 "多的字" 2>&1); r4=$?
+tk meet "$v" --step 3 >/dev/null 2>&1; o5=$(tk show "$v" --json 2>/dev/null); o6=$(tk show "$v" 2>/dev/null)
+tk meet "$v" --close "選 A" >/dev/null 2>&1; o7=$(tk show "$v" --json 2>/dev/null); o8=$(tk meet "$v" --step 4 2>&1); r8=$?
+check "task meet --step --option --recommend: on the open meeting; meets: step, members (replied, their last reply), options (recommended), conclusion; a bad one refused" '[ $r1 -eq 0 ] && printf "%s" "$o1" | mj /dev/stdin "assert d=={\"id\":$v,\"meet\":1}" && [ $r2 -ne 0 ] && echo "$o2" | grep -q "沒有做法 3" && [ $r3 -ne 0 ] && [ $r4 -ne 0 ] && printf "%s" "$o5" | mj /dev/stdin "m=d[\"meets\"][0]; assert m[\"step\"]==3 and [(x[\"agent\"],x[\"replied\"],x[\"text\"]) for x in m[\"members\"]]==[(\"dev\",True,\"A，改 parser\"),(\"qa\",False,None)] and m[\"members\"][0][\"at\"]>1e12 and m[\"members\"][1][\"at\"] is None and m[\"options\"]==[{\"n\":1,\"text\":\"A：改 parser\",\"recommended\":True},{\"n\":2,\"text\":\"B：重寫\",\"recommended\":False}] and m[\"conclusion\"] is None, m" && printf "%s\n" "$o6" | grep -qxF "  做法 1：A：改 parser（主管建議）" && printf "%s\n" "$o6" | grep -qF "回了 1/2；第 3 步）" && printf "%s" "$o7" | mj /dev/stdin "assert d[\"meets\"][0][\"conclusion\"]==\"選 A\"" && [ $r8 -ne 0 ] && echo "$o8" | grep -q "沒有開著的會議"'
+HC_TERMINAL_ID=t7 tk take "$v" >/dev/null 2>&1; HC_TERMINAL_ID=t7 tk act "$v" "先做的" >/dev/null 2>&1; HC_TERMINAL_ID=t7 tk act "$v" "後面的" --after 2 >/dev/null 2>&1
+o1=$(HC_TERMINAL_ID=t7 tk page 2>/dev/null | tr '\037' '|')
+check "task page (kit note --page): this tab's actions with their state, done ones too" 'printf "%s\n" "$o1" | grep -q "^$v|1|doing|等審查|" && printf "%s\n" "$o1" | grep -q "^$v|2|doing|先做的|" && printf "%s\n" "$o1" | grep -q "^$v|3|todo|後面的|"'
+if [ -n "$PWSH" ]; then
+    a=$(tk show "$v" --json 2>/dev/null); b=$(tp show "$v" --json 2>/dev/null); a2=$(tk show "$v" 2>/dev/null); b2=$(tp show "$v" 2>/dev/null)
+    check "kit.ps1 task show: the same shas and meeting fields" '[ -n "$a" ] && [ "$a" = "$b" ] && [ "$a2" = "$b2" ]'
 fi
 finish

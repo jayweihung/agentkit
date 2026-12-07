@@ -15,7 +15,7 @@ function J { $j = $null; try { $j = $script:out | ConvertFrom-Json } catch { }; 
 function Keys($o) { @($o.PSObject.Properties | ForEach-Object { $_.Name }) -join ',' }
 function Log { $f = Join-Path $FH 'log'; if (Test-Path -LiteralPath $f) { @((ReadT $f) -split "`n" | Where-Object { $_ }) } else { @() } }
 function TabTask([string]$t) { foreach ($l in (ReadT "$TK/conf/tabs/$t/tab.tsv") -split "`n") { $c = $l.Split("`t"); if ($c[0] -ceq 'task') { return $c[1] } }; '' }
-$card = 'id,title,channel,state,agents,tabs,since,at,last,private,asks,acts,meets,asking'
+$card = 'id,title,channel,state,agents,tabs,since,at,last,private,asks,acts,meets,asking,shas'
 Push-Location $Wd
 
 Kit task new '修 parser 的 bug'; $o1 = $out; $r1 = $rc
@@ -73,7 +73,7 @@ Remove-Item env:HC_TERMINAL_ID
 Kit pending add --keep --id a3 '沒有任務的'
 KitJ status --json; $j = J
 $p = @{}; foreach ($x in @($j.pending)) { $p[$x.id] = $x }; $t = @{}; foreach ($x in @($j.tasks)) { $t[[string]$x.id] = $x }
-Check 'pending add: the tab''s task, or --task: an ask line; status --json: pending task at the end, the cards'' asks' { (ReadT "$TD/1.tsv").Contains("`task`tdev`tt7`t要你同意：上線`ta1`n") -and (Keys $p['a1']).EndsWith(',choices,task,sign') -and $p['a1'].task -eq 1 -and $p['a2'].task -eq 3 -and $null -eq $p['a3'].task -and (@($t['1'].asks) -join ',') -ceq 'a1' -and (@($t['3'].asks) -join ',') -ceq 'a2' }
+Check 'pending add: the tab''s task, or --task: an ask line; status --json: pending task at the end, the cards'' asks' { (ReadT "$TD/1.tsv").Contains("`task`tdev`tt7`t要你同意：上線`ta1`n") -and (Keys $p['a1']).EndsWith(',choices,task,sign,fyi') -and $p['a1'].task -eq 1 -and $p['a2'].task -eq 3 -and $null -eq $p['a3'].task -and (@($t['1'].asks) -join ',') -ceq 'a1' -and (@($t['3'].asks) -join ',') -ceq 'a2' }
 $env:PATH = $withHc; Kit pending answer a1 '好，上吧'; $r1 = $rc; $env:PATH = $noHc
 Kit pending done a2
 KitJ task show 1 --json; $j1 = J; KitJ task show 3 --json; $j3 = J
@@ -103,7 +103,7 @@ $env:PATH = $withHc; KitJ task meet 1 --with 'qa,dev,nobody,qa' '用 A 還是 B�
 Check 'task meet: a meet line (the agents each once), the question to each agent tab over hc; no tab: not sent' { $j.id -eq 1 -and $j.meet -eq 1 -and (@($j.sent | ForEach-Object { "$($_.agent):$($_.tab):$($_.sent)" }) -join ',') -ceq 'qa:t8:True,dev:t7:True,nobody::False' -and (ReadT "$TD/1.tsv").Contains("`tmeet`t`t`t用 A 還是 B？`tqa,dev,nobody`n") -and @(Log | Where-Object { $_.EndsWith('t8 [#my-repo #1] 開會：用 A 還是 B？請用 kit task say 1 --kind reply 回你的看法（一兩句，有選項就列選項和你建議哪個）。') }).Count -eq 1 -and @(Log).Count -eq 2 }
 $env:HC_TERMINAL_ID = 't8'; Kit task say 1 '選 A'; Kit task say 1 '真的選 A'; Remove-Item env:HC_TERMINAL_ID
 KitJ task show 1 --json; $j = J
-Check 'task show --json: meets after acts, replies' { (Keys $j) -ceq "$card,goal,verify,why,bounds,thread" -and (Keys $j.meets[0]) -ceq 'm,topic,with,open,at,replies' -and $j.meets[0].replies -eq 1 -and $j.meets[0].open -eq $true -and (@($j.meets[0].with) -join ',') -ceq 'qa,dev,nobody' }
+Check 'task show --json: meets after acts, replies' { (Keys $j) -ceq "$card,goal,verify,why,bounds,thread" -and (Keys $j.meets[0]) -ceq 'm,topic,with,open,at,replies,step,members,options,conclusion' -and $j.meets[0].replies -eq 1 -and $j.meets[0].open -eq $true -and (@($j.meets[0].with) -join ',') -ceq 'qa,dev,nobody' }
 Kit task meet 1 --close '選 A'; $o1 = $out
 KitJ task meet 1 --close '再一次' --json; $r2 = $rc; $j2 = J
 Kit task show 1; $o3 = $out
@@ -124,7 +124,7 @@ Kit pending add --keep --id s1 --sign '要你同意：買 100 股'
 KitJ status --json; $j = J; $p = @($j.pending | Where-Object { $_.id -ceq 's1' })
 Kit pending; $o1 = $out
 KitJ pending answer s1 買 --json; $r2 = $rc; $j2 = J
-Check 'pending add --sign: a TAB sign line, sign true in status --json (last), said in the list; no --sig: need-sig, kept' { (ReadT $PF).EndsWith("`n`tsign`n") -and $p[0].sign -eq $true -and (Keys $p[0]).EndsWith(',task,sign') -and $o1.Contains('  要在 Mac 按指紋簽') -and $r2 -ne 0 -and $j2.error.code -ceq 'need-sig' -and (Test-Path -LiteralPath $PF) }
+Check 'pending add --sign: a TAB sign line, sign true in status --json (before fyi, last), said in the list; no --sig: need-sig, kept' { (ReadT $PF).EndsWith("`n`tsign`n") -and $p[0].sign -eq $true -and (Keys $p[0]).EndsWith(',task,sign,fyi') -and $o1.Contains('  要在 Mac 按指紋簽') -and $r2 -ne 0 -and $j2.error.code -ceq 'need-sig' -and (Test-Path -LiteralPath $PF) }
 KitJ pending sign-message s1 ' 買 ' --at 1765000000 --host mac1 --json; $r1 = $rc; $j1 = J
 Check 'pending sign-message (kit api 1.35): the message herdr-sign signs, the time and host it was built with; the item kept' { $r1 -eq 0 -and $j1.message -ceq "herdr-decision-v1`ns1`n-`n要你同意：買 100 股`n買`n1765000000`nmac1" -and $j1.at -eq 1765000000 -and $j1.host -ceq 'mac1' -and (Test-Path -LiteralPath $PF) }
 W "$H/.config/herdr-app/sign/pub.txt" "$spub`n"
@@ -132,7 +132,7 @@ KitJ pending answer s1 不買 --sig $ssig --at 1765000000 --host mac1 --json; $r
 KitJ pending answer s1 買 --at 1765000000 --json; $r3 = $rc; $j3 = J
 KitJ pending answer s1 買 --sig $ssig --at 1765000000 --host mac1 --json; $r2 = $rc
 $last = @((ReadT $DL).TrimEnd("`n").Split("`n"))[-1]
-Check 'pending answer --sig: a wrong one refused where pub.txt is (bad-sig), --at without --sig: usage; the right one kept with its time, host, task, signature' { $r1 -ne 0 -and $j1.error.code -ceq 'bad-sig' -and $r3 -ne 0 -and $j3.error.code -ceq 'usage' -and $r2 -eq 0 -and $last.StartsWith("1765000000`ts1`t要你同意：買 100 股`t買`tmac1`t") -and $last.EndsWith("`t-`t$ssig") -and -not (Test-Path -LiteralPath $PF) }
+Check 'pending answer --sig: a wrong one refused where pub.txt is (bad-sig), --at without --sig: usage; the right one kept with its time, host, task, signature' { $r1 -ne 0 -and $j1.error.code -ceq 'bad-sig' -and $r3 -ne 0 -and $j3.error.code -ceq 'usage' -and $r2 -eq 0 -and $last.StartsWith("1765000000`ts1`t要你同意：買 100 股`t買`tmac1`t") -and $last.EndsWith("`t-`t$ssig`tterminal`t") -and -not (Test-Path -LiteralPath $PF) }
 KitJ decisions verify --pub $spub --json; $r1 = $rc; $j1 = J
 Kit decisions verify; $r3 = $rc; $o3 = $out
 [IO.File]::AppendAllText($DL, $last.Replace("`t買`t", "`t不買`t") + "`n1765000001`ts2`t要你同意：換金鑰`t好`tmac1`t`t`t-`t`n", $U8)
@@ -256,5 +256,29 @@ Check 'task say from you: to the one who took it, 站長問 and how to answer; t
 $q = if ($PSVersionTable.PSVersion -lt [version]'7.3') { '說 \"好\" 吧' } else { '說 "好" 吧' }   # (this test's own call of kit: PowerShell 5.1 needs the \ too)
 Set-Content -LiteralPath (Join-Path $FH 'log') -Value $null; $env:PATH = $withHc; Kit task say $u $q; $env:PATH = $noHc
 Check 'task say: a " in the words kept and reaches hc whole (PowerShell 5.1 cut it)' { (ReadT "$TD/$u.tsv").Contains("`t說 `"好`" 吧`t") -and (@(Log) -join "`n").Contains('站長問：說 "好" 吧（回：') }
+# ---------- pending --fyi, an answer taken back within 10 seconds; the 3 shas on a card; a meeting's step, options, members (kit 0.32.0, kit api 1.46) ----------
+$DL = Join-Path $TK 'conf/decisions.log'; $AF = Join-Path $TK 'conf/notes/pending/.answered/f1'
+Kit pending add --keep --id f1 --fyi '看一下早報'; $o0 = $out
+Kit pending add --keep --id f2 --fyi --sign '兩個都給'; $r1 = $rc
+KitJ status --json; $p = @((J).pending | Where-Object { $_.id -ceq 'f1' })
+Kit pending; $o1 = $out
+KitJ pending answer f1 看過了 --json; $j2 = J
+KitJ pending undo f1 --json; $r3 = $rc; $j3 = J
+Check 'pending add --fyi: a TAB fyi line, fyi true, 看就好 in the list (not with --sign); answer --json undo 10 s on; undo: back, 收回 in decisions.log' { (ReadT (Join-Path $TK 'conf/notes/pending/f1')).EndsWith("`n`tfyi`n") -and $r1 -ne 0 -and $p[0].fyi -eq $true -and $o1.Contains('  看就好') -and $j2.undo -gt 1e12 -and $r3 -eq 0 -and $j3.undone -ceq '看過了' -and (Test-Path -LiteralPath (Join-Path $TK 'conf/notes/pending/f1')) -and -not (Test-Path -LiteralPath $AF) -and (@((ReadT $DL).TrimEnd("`n").Split("`n"))[-2..-1] | ForEach-Object { $_.Split("`t")[3] }) -join '|' -ceq '看過了|收回：看過了' }
+KitJ pending answer f1 好 --json
+$l = @((ReadT $AF).Split("`n")); $l[0] = [string]([DateTimeOffset]::UtcNow.ToUnixTimeSeconds() - 11); W $AF ($l -join "`n")
+KitJ pending undo f1 --json; $r4 = $rc; $j4 = J
+KitJ pending undo nope --json; $r5 = $rc; $j5 = J
+Check 'pending undo: after 10 s too-late; none answered: not_found' { $r4 -ne 0 -and $j4.error.code -ceq 'too-late' -and $r5 -ne 0 -and $j5.error.code -ceq 'not_found' }
+KitJ task new '送審' --json; $u = (J).id
+Kit task set $u sent ABCDEF1; Kit task set $u reviewed abcdef1234; KitJ task show $u --json; $j1 = J
+Kit task set $u live 1234567; KitJ task show $u --json; $j2 = J; Kit task show $u; $o2 = $out
+Kit task set $u live xyz; $r3 = $rc; Kit task set $u sent a b; $r4 = $rc
+Check 'task set sent|reviewed|live: shas on the card (lowercase), ok when sent and reviewed agree, same when all three; 送審 line; not hex: usage' { $j1.shas.sent -ceq 'abcdef1' -and $j1.shas.reviewed -ceq 'abcdef1234' -and $null -eq $j1.shas.live -and $j1.shas.ok -eq $true -and $j1.shas.same -eq $false -and $j2.shas.same -eq $false -and $o2.Contains('送審：abcdef1　審查 OK：abcdef1　實際裝的：1234567（送審和審查一樣）') -and $r3 -ne 0 -and $r4 -ne 0 }
+$env:HC_TERMINAL_ID = 't7'; Kit task meet $u --with 'dev,qa' '用哪個？'; Kit task say $u --kind reply '我選 A'; Remove-Item env:HC_TERMINAL_ID
+Kit task meet $u --step 2 --option 'A：改 parser' --option 'B：重寫' --recommend 1; $r1 = $rc
+Kit task meet $u --recommend 3; $r2 = $rc; Kit task meet $u --step 5; $r3 = $rc
+KitJ task show $u --json; $m = @((J).meets)[0]; Kit task show $u; $o4 = $out
+Check 'task meet --step --option --recommend: on the open meeting; meets step, members (replied, its text), options, conclusion; text shows them' { $r1 -eq 0 -and $r2 -ne 0 -and $r3 -ne 0 -and $m.step -eq 2 -and (@($m.members | ForEach-Object { "$($_.agent):$($_.replied):$($_.text)" }) -join '|') -ceq 'dev:True:我選 A|qa:False:' -and (@($m.options | ForEach-Object { "$($_.n):$($_.text):$($_.recommended)" }) -join '|') -ceq '1:A：改 parser:True|2:B：重寫:False' -and $null -eq $m.conclusion -and $o4.Contains('（dev、qa；回了 1/2；第 2 步）') -and $o4.Contains('  做法 1：A：改 parser（主管建議）') }
 Pop-Location
 } finally { Done }
