@@ -11,7 +11,7 @@ KIT_LIB=$(cd "$(dirname "$0")" && pwd)
 KIT_VERSION=$(cat "$KIT_LIB/VERSION" 2>/dev/null || cat "$KIT_LIB/../VERSION" 2>/dev/null || echo dev)
 # what programs read (kit api): MAJOR.MINOR; MAJOR +1 when something changes incompatibly, MINOR +1 when fields or
 # commands are added. kit.ps1 has the same.
-KIT_API=1.49
+KIT_API=1.50
 KIT_CONF=${AGENTKIT_CONFIG:-$HOME/.config/agentkit}
 KIT_SRC=${AGENTKIT_SOURCES:-$HOME/agentkit}
 MACHINE="$KIT_CONF/machine.yaml"
@@ -122,7 +122,7 @@ prune_empty() { # prune_empty FILE PATH... : delete each PATH whose value is [] 
     done
     rm -f "$ops"
 }
-prune_deny() { prune_empty "$CLAUDE_DIR/settings.json" permissions.deny permissions hooks.SessionStart hooks.UserPromptSubmit hooks.Stop hooks; }
+prune_deny() { prune_empty "$CLAUDE_DIR/settings.json" permissions.deny permissions hooks.SessionStart hooks.UserPromptSubmit hooks.Stop hooks.PreToolUse hooks; }
 
 json_get() { LC_ALL=C awk -f "$KIT_LIB/json.awk" -v get="$2" -v sep="${3:-}" "$1" 2>/dev/null; }   # json_get FILE PATH [SEP]
 json_strs() { # json_strs FILE A.B : the strings in the array at A.B, as JSON text ("..."), one per line (json_str NAME is one)
@@ -1375,8 +1375,9 @@ EOF
     done
     # update automatically when Claude starts -> settings.json hooks.SessionStart; the context nearly full -> tell the
     # agent to write HANDOFF.md first (hooks.UserPromptSubmit); about to stop with work left on a task it took -> say so,
-    # once for each set of what is left (hooks.Stop: kit task stopcheck --hook). Each is replaced when its command changes.
-    local hj old hj2 old2 hj3 old3; hj=$(hook_json); old=$(state_get hook SessionStart)
+    # once for each set of what is left (hooks.Stop: kit task stopcheck --hook); hc send to another tab names the card
+    # (hooks.PreToolUse on Bash: kit task sendcheck --hook). Each is replaced when its command changes.
+    local hj old hj2 old2 hj3 old3 hj4 old4; hj=$(hook_json); old=$(state_get hook SessionStart)
     if [ "$hj" != "$old" ]; then
         [ -n "$old" ] && printf 'rmjson\thooks.SessionStart\t%s\n' "$old" >> "$ops"
         printf 'addjson\thooks.SessionStart\t%s\n' "$hj" >> "$ops"
@@ -1390,6 +1391,11 @@ EOF
     if [ "$hj3" != "$old3" ]; then
         [ -n "$old3" ] && printf 'rmjson\thooks.Stop\t%s\n' "$old3" >> "$ops"
         printf 'addjson\thooks.Stop\t%s\n' "$hj3" >> "$ops"
+    fi
+    hj4=$(printf '{"matcher":"Bash",%s' "$(hook_json "task sendcheck --hook" 10 | cut -c2-)"); old4=$(state_get hook PreToolUse)
+    if [ "$hj4" != "$old4" ]; then
+        [ -n "$old4" ] && printf 'rmjson\thooks.PreToolUse\t%s\n' "$old4" >> "$ops"
+        printf 'addjson\thooks.PreToolUse\t%s\n' "$hj4" >> "$ops"
     fi
     # Claude's status line: kit statusline keeps the numbers kit context shows (only when there is no status line of
     # your own; kit's is replaced when its command changes). Taken out by you: kit leaves it out (kit sync --force
@@ -1418,6 +1424,7 @@ EOF
         [ "$hj" = "$old" ] || state_set hook SessionStart "$hj"
         [ "$hj2" = "$old2" ] || state_set hook UserPromptSubmit "$hj2"
         [ "$hj3" = "$old3" ] || state_set hook Stop "$hj3"
+        [ "$hj4" = "$old4" ] || state_set hook PreToolUse "$hj4"
     fi
     rm -f "$ops"
     ver_record                                               # (the folders' too: kit writes them before this)
@@ -1507,7 +1514,7 @@ cmd_codex_guard() { # Codex's PreToolUse hook (~/.codex/hooks.json): what it han
     if [ -f "$CTX_DIR/required-deny.txt" ]; then deny=$(cat "$CTX_DIR/required-deny.txt"); else deny=$( [ -f "$MACHINE" ] && required_deny 2>/dev/null); fi
     why=$(codex_guard_says "$tool" "$cmd" "" "$deny")
     [ -n "$why" ] || [ -z "${KIT_CODEX_ONLY:-}${KIT_CODEX_DENY:-}" ] || why=$(codex_guard_says "$tool" "$cmd" "${KIT_CODEX_ONLY:-}" "${KIT_CODEX_DENY:-}")
-    [ -n "$why" ] || return 0
+    [ -n "$why" ] || { task_sendcheck deny "$in"; return 0; }   # hc send names the card (Codex cannot change the command: refused, told what to write)
     printf '{"hookSpecificOutput": {"hookEventName": "PreToolUse", "permissionDecision": "deny", "permissionDecisionReason": %s}}\n' "$(json_s "$why")"
 }
 codex_limits_warn() { # codex_limits_warn ONLY DENY : what kit codex-guard cannot apply, one line each
@@ -1534,15 +1541,15 @@ EOF
 OMP_HOOK_HEAD="// kit's omp hook: written by kit (agentkit); edits here are overwritten."
 OMP_TOOLS="Read Write Edit MultiEdit NotebookEdit Bash Grep Glob LS Task Agent TodoWrite WebSearch AskUserQuestion"
 hook_cmd() { local k="$HOME/.local/bin/kit"; [ -x "$k" ] || k="$KIT_LIB/kit"; printf "'%s' %s" "$k" "${1:-sync --hook}"; }
-omp_hook_js() { # omp_hook_js SYNC ONLY DENY [HANDOFF] : the module (SYNC, HANDOFF: the commands, or empty; ONLY, DENY: one per line)
+omp_hook_js() { # omp_hook_js SYNC ONLY DENY [HANDOFF [SEND]] : the module (SYNC, HANDOFF, SEND: the commands, or empty; ONLY, DENY: one per line)
     local t="" f
     for f in "$KIT_LIB/templates/omp-hook.txt" "$KIT_LIB/../templates/omp-hook.txt"; do [ -f "$f" ] && { t=$f; break; }; done
     [ -n "$t" ] || return 1
     KIT_T_SYNC=$(if [ -n "$1" ]; then json_s "$1"; else echo null; fi) KIT_T_ONLY=$(printf '%s\n' "$2" | json_arr) \
-    KIT_T_HANDOFF=$(if [ -n "${4:-}" ]; then json_s "$4"; else echo null; fi) \
+    KIT_T_HANDOFF=$(if [ -n "${4:-}" ]; then json_s "$4"; else echo null; fi) KIT_T_SEND=$(if [ -n "${5:-}" ]; then json_s "$5"; else echo null; fi) \
     KIT_T_DENY=$(printf '%s\n' "$3" | json_arr) awk '
         function put(s, k, v,   i) { while ((i = index(s, k))) s = substr(s, 1, i - 1) v substr(s, i + length(k)); return s }
-        { $0 = put($0, "__SYNC__", ENVIRON["KIT_T_SYNC"]); $0 = put($0, "__HANDOFF__", ENVIRON["KIT_T_HANDOFF"])
+        { $0 = put($0, "__SYNC__", ENVIRON["KIT_T_SYNC"]); $0 = put($0, "__HANDOFF__", ENVIRON["KIT_T_HANDOFF"]); $0 = put($0, "__SEND__", ENVIRON["KIT_T_SEND"])
           $0 = put($0, "__ONLY__", ENVIRON["KIT_T_ONLY"]); print put($0, "__DENY__", ENVIRON["KIT_T_DENY"]) }' "$t"
 }
 omp_hook_put() { # omp_hook_put FILE [CONTENT] : write kit's module there (no CONTENT: take kit's out); 1 when FILE is your own
@@ -1554,7 +1561,7 @@ omp_hook_put() { # omp_hook_put FILE [CONTENT] : write kit's module there (no CO
 }
 omp_hook() {
     local f="$OMP_DIR/hooks/pre/kit.js"
-    if omp_hook_put "$f" "$(omp_hook_js "$(hook_cmd)" "" "$(required_deny)" "$(hook_cmd handoff-hook)")"; then state_set hook.omp kit.js 1
+    if omp_hook_put "$f" "$(omp_hook_js "$(hook_cmd)" "" "$(required_deny)" "$(hook_cmd handoff-hook)" "$(hook_cmd "task sendcheck --deny")")"; then state_set hook.omp kit.js 1
     elif [ -z "$(state_get told omp-hook)" ]; then warn "$f 是你自己的檔：kit 不動它，omp 開啟時不會自動 kit sync"; state_set told omp-hook 1; fi
 }
 omp_tool_names() { # omp_tool_names "Read,Grep" -> omp's tools that do the same, comma-separated (one omp has not: dropped)
@@ -4178,7 +4185,7 @@ function flush(   i, j, k, st, ti, ch, go, ve, wy, bd, pv, ls, last, since, hit,
         else if (K[i] == "ask" && (E[i] in live) && live[E[i]] <= T[i] + 0 && !(E[i] in sk)) { sk[E[i]] = 1; ak = ak (nk++ ? ", " : "") q(E[i]); if (nk == 1) { a1 = T[i] + 0; x1 = X[i] } }
     }
     for (i = la + 1; i <= n; i++) if (i in uq) { qa = i; break }   # asking: your oldest question not answered yet
-    if (since == "" || !hit || (mode ~ /^(json|line|status|patrol|left|event|page)$/ && !all && st == "done") || (max && ++cnt > max)) return
+    if (since == "" || !hit || (mode ~ /^(json|line|status|patrol|left|event|page|mine)$/ && !all && st == "done") || (max && ++cnt > max)) return
     if (mode == "chan") { print ch "\t" st; return }   # kit channel list: "channel TAB state" of every task, done ones too
     for (j = 1; j <= nm; j++) { i = mi[j]; ee = (j in me) ? me[j] : n + 1; mg[j] = split(E[i], G, ","); rp[j] = 0; mw[j] = ""   # meetings: who replied (a reply line of theirs before its end; not a patrol)
         for (x = 1; x <= mg[j]; x++) { ok = 0; for (t = i + 1; t < ee; t++) if (K[t] == "reply" && (A[t] == G[x] || B[t] == G[x]) && index(X[t], "巡邏：") != 1) { ok = 1; mr[j, x] = t }   # (mr: its last reply)
@@ -4208,8 +4215,10 @@ function flush(   i, j, k, st, ti, ch, go, ve, wy, bd, pv, ls, last, since, hit,
         if (A[j] != "" && !(A[j] in sa)) { sa[A[j]] = 1; ags = ags (na++ ? ", " : "") q(A[j]) }
         if (B[j] != "" && !(B[j] in sb)) { sb[B[j]] = 1; tbs = tbs (nt++ ? ", " : "") q(B[j]) } }
     if (mode == "tabs") return
-    if (mode == "left" || mode == "page") { ok = htab != "" && id == hhave   # page (kit note --page): "id US k US done|todo|wait|doing US text US channel US done at US waits for" of each, done ones too
+    if (mode == "left" || mode == "page" || mode == "mine") { ok = htab != "" && id == hhave   # page (kit note --page): "id US k US done|todo|wait|doing US text US channel US done at US waits for" of each, done ones too
         for (x = 1; x <= no; x++) { k = ord[x]; if ((k in on) && htab != "" && B[on[k]] == htab) ok = 1 }
+        if (mode == "mine") { for (j = 1; j <= nc && !ok; j++) { ag = ax(E[ci[j]]); if (!dn[j] && ag != "" && (ag == hagent || ag == htab)) ok = 1 }   # mine: the cards this tab is on (took, or an action of its own not done): "id US channel US title"
+            if (ok) print id "\037" ch "\037" ti; return }
         for (j = 1; j <= nc; j++) { i = ci[j]; ag = ax(E[i]); if ((dn[j] && mode == "left") || (ag != "" ? ag != hagent && ag != htab : !ok || B[i] != htab)) continue   # (a card another tab took: its --agent only)
             a2 = af(E[i]); t = 1; nw = a2 != "" ? split(a2, W, ",") : 0; for (x = 1; x <= nw; x++) if (!dn[W[x] + 0]) t = 0
             if (mode == "page") { print id "\037" j "\037" (dn[j] ? "done" : !t ? "todo" : wst(j) == "wait" ? "wait" : "doing") "\037" X[i] "\037" ch "\037" (dn[j] ? dt[j] : 0) "\037" ((j in wk) && !(j in wm) ? wk[j] : ""); continue }
@@ -4484,6 +4493,41 @@ task_check_commit() { # task_check_commit MSGFILE : the message names a card not
     case $o in *'"state": "done"'*) die_c usage "任務卡 #${n} 已經做完了：開新卡（kit task new \"…\"）或用還在做的卡，改 commit 訊息的 Task: 那行";; esac
     return 0
 }
+# ---------- hc send to another tab names the card: [#channel #N] in front (PreToolUse: Claude's settings.json, kit codex-guard) ----------
+# No [#channel] / #N in it: this tab on one card -> Claude (--hook): put in front (updatedInput); Codex, omp (--deny): refused, told what to write;
+# on several: refused, its cards listed; on none: refused, take or open one first. [#channel] alone (a reply, no card): fine.
+HC_SEND_AWK='{ o = ""; s = $0                      # each "hc send [options] ADDRESS MESSAGE": "[#ch #N] " put at the start of its MESSAGE
+    while (match(s, /(^|[;&|(`[:space:]])hc[ \t]+send[ \t]+/)) { o = o substr(s, 1, RSTART + RLENGTH - 1); s = substr(s, RSTART + RLENGTH); a = 0
+        while (match(s, /^[^ \t]+[ \t]+/)) { w = substr(s, 1, RLENGTH); t = w; sub(/[ \t]+$/, "", t); o = o w; s = substr(s, RLENGTH + 1)
+            if (t ~ /^--(key|if|ttl|on|timeout)$/) { match(s, /^[^ \t]+[ \t]+/); o = o substr(s, 1, RLENGTH); s = substr(s, RLENGTH + 1); continue }
+            if (t !~ /^-/) { a = 1; break } }
+        if (!a) continue
+        c = substr(s, 1, 1); if (c == "\"" || c == "\047") { o = o c tag; s = substr(s, 2) } else o = o "\047" tag "\047 "; n++ }
+    printf "%s%s", o, s; exit (n == 0) }'
+task_sendcheck() { # task_sendcheck claude|deny INPUT : what the hook says about a Bash command that runs hc send (nothing: fine)
+    local cmd x n id ch ti why u f v
+    [ "$(str_of tool_name "$2")" = Bash ] || return 0
+    cmd=$(json_unq "$(printf '%s' "$2" | json_get /dev/stdin tool_input.command)")
+    printf '%s' "$cmd" | grep -qE '(^|[;&|(`[:space:]])hc[[:space:]]+send[[:space:]]' || return 0
+    case $cmd in *"[#"*) return 0;; esac                        # [#channel #N] or [#channel] (a reply): fine
+    printf '%s' "$cmd" | grep -qE '#[0-9]' && return 0
+    here_tab; [ -n "$H_TAB" ] || return 0                         # (not a tab of the office)
+    x=$("$0" task mine 2>/dev/null) || return 0                   # (the cards not reachable: let through)
+    n=$(printf '%s' "$x" | grep -c .)
+    if [ "$n" = 1 ]; then IFS=$TAB read -r id ch ti <<< "$x"
+        if [ "$1" = claude ] && u=$(printf '%s' "$cmd" | tag="[${ch:+#$ch }#$id] " awk -v RS='\001' 'BEGIN { tag = ENVIRON["tag"] } '"$HC_SEND_AWK"); then
+            x=""; for f in description timeout run_in_background dangerouslyDisableSandbox; do v=$(printf '%s' "$2" | json_get /dev/stdin "tool_input.$f"); [ -z "$v" ] || x="$x, \"$f\": $v"; done
+            printf '{"hookSpecificOutput": {"hookEventName": "PreToolUse", "updatedInput": {"command": %s%s}, "additionalContext": %s}}\n' "$(json_s "$u")" "$x" "$(json_s "kit 在 hc send 的訊息前補了 [${ch:+#$ch }#$id]（這格手上的卡 #$id $ti）：交代的事對到卡")"; return 0; fi
+        why="hc send 的訊息要標是哪張卡：在訊息最前面加 [${ch:+#$ch }#$id]（這格手上的卡 #$id $ti）再送"
+    elif [ "$n" = 0 ]; then why="hc send 交代事情要對到任務卡，這格手上沒有卡：先 kit task new \"…\" --channel <頻道> 或 kit task take N，再在訊息最前面加 [#頻道 #N]；純回覆、確認，加 [#頻道] 就好"
+    else why="hc send 的訊息要標是哪張卡，這格手上有：$(printf '%s\n' "$x" | awk -F'\t' '{ printf "%s#%s %s", (NR > 1 ? "、" : ""), $1, $3 }')；在訊息最前面加 [#頻道 #N] 選一張"; fi
+    printf '{"hookSpecificOutput": {"hookEventName": "PreToolUse", "permissionDecision": "deny", "permissionDecisionReason": %s}}\n' "$(json_s "$why")"
+}
+stop_commits() { # stop_commits SINCE : how many commits HEAD here has after then (one whose Herdr: names another tab: not counted)
+    git log HEAD --since="@$1" --format='%x01%ct%n%B' 2>/dev/null | LC_ALL=C awk -v RS='\001' -v me="$H_TAB" -v t0="$1" 'NF { o = 1; n = split($0, L, "\n"); if (L[1] + 0 <= t0 + 0) next   # (the stop before, the same second: not this round)
+        for (i = 1; i <= n; i++) if (L[i] ~ /^Herdr:[ \t]*[^ \t]/) { t = L[i]; sub(/^Herdr:[ \t]*/, "", t); sub(/[ \t\r]+$/, "", t); sub(/^.*\//, "", t); o = t == me }
+        c += o } END { print c + 0 }'
+}
 commit_repos() { # "name TAB folder" of each channel repo (kit channel's repos=) found here: ~/NAME, ~/src/NAME, ~/code/NAME, ~/git/NAME, ~/projects/NAME.
     # The cards on another machine (tasks=): its channels, asked once a day ($KIT_CONF/cache/chan-repos)
     local f="$KIT_CONF/cache/chan-repos" r d
@@ -4499,7 +4543,7 @@ commit_repos() { # "name TAB folder" of each channel repo (kit channel's repos=)
 COMMIT_HOOK='#!/bin/sh
 # kit: commit-msg (kit sync put it): the commit names a task card (kit task check-commit). The hook that was here before
 # kit came, commit-msg.pre-kit, runs first.
-if [ -x "$0.pre-kit" ]; then "$0.pre-kit" "$@" || exit $?; fi
+if [ -x "$0.pre-kit" ]; then "$0.pre-kit" "$@"; r=$?; if [ $r != 0 ]; then exit $r; fi; fi
 if command -v kit >/dev/null 2>&1; then exec kit task check-commit "$1"; fi
 if command -v kit.cmd >/dev/null 2>&1; then exec kit.cmd task check-commit "$1"; fi
 exit 0'
@@ -4531,9 +4575,10 @@ commit_rate() { # "repo TAB with Task TAB all" of yesterday'"'"'s commits (this 
 }
 cmd_task() { # kit task new|list|show|say|set|take|done|act|meet|stopcheck ... (README: kit task)
     local use="用法：kit task new \"一句話\" [--channel 頻道 [--from-msg 訊息編號]] [--to agent] [--private] [--json] | kit task list [--all] [--find 字] [--json] | kit task show <編號> [--json] | kit task say <編號> \"話\" [--kind reply|fyi|notice] [--to agent] [--on 機器] [--json] | kit task set <編號> state|channel|title|goal|verify|why|bounds <值> | kit task set <編號> sent|reviewed|live [sha|--file 檔|--read repo或檔] [--from sha] [--machine 機器] [--on 機器] | kit task take <編號> [--off] | kit task done <編號> \"下次怎麼改\" | kit task act <編號> \"行動\" [--agent agent] [--after 行動編號]... [--wait 種類:鍵 [--eta 分鐘]] [--json] | kit task act <編號> <行動編號> --wait 種類:鍵 [--eta 分鐘] [--json] | kit task act <編號> <行動編號> done [--json] | kit task meet <編號> --with agent,agent... \"題目\" [--json] | kit task meet <編號> --close \"結論\" [--json] | kit task meet <編號> [--step 1-4] [--option \"做法\"]... [--recommend 第幾個] [--json] | kit task stopcheck [--hook] [--json]"
-    local sub=${1:-} json="" hook="" uw="" all="" find="" ch="" to="" priv="" kind=reply off="" dd="" np=0 mst="" mop="" mrc="" p1="" p2="" p3="" w0="" w1="" w2="" a t out w tabs="" sent="" fail="" aft="" nk k j x ag ok wi="" cl="" far="" args wt="" eta="" sfx fm="" uq="" on="" f fb="" mc="" tre="" fr="" ff="" rd="" hw="" pre=()
+    local sub=${1:-} json="" hook="" hin="" s0="" uw="" all="" find="" ch="" to="" priv="" kind=reply off="" dd="" np=0 mst="" mop="" mrc="" p1="" p2="" p3="" w0="" w1="" w2="" a t out w tabs="" sent="" fail="" aft="" nk k j x ag ok wi="" cl="" far="" args wt="" eta="" sfx fm="" uq="" on="" f fb="" mc="" tre="" fr="" ff="" rd="" hw="" pre=()
     [ $# -eq 0 ] || shift
     [ "$sub" != check-commit ] || { task_check_commit "$@"; return; }
+    [ "$sub" != sendcheck ] || { case $* in --hook) x=claude;; --deny) x=deny;; *) die_c usage "用法：kit task sendcheck --hook|--deny";; esac; task_sendcheck "$x" "$(cat)"; return; }
     while [ $# -gt 0 ]; do case $1 in --) pre+=("$@"); break;; --on) [ $# -ge 2 ] || die_c usage "$use"; on=$2; shift 2;; *) pre+=("$1"); shift;; esac; done   # --on M: the cards are on M (a tab there asked you)
     set -- ${pre[@]+"${pre[@]}"}
     case $on in [.-]*|*[!A-Za-z0-9._-]*) die_c usage "--on 只能是 hc 的機器名稱：$on";; esac
@@ -4756,9 +4801,12 @@ EOF2
             fi;;
         page)                                                           # (kit note --page) this tab's actions, done ones too: TASK_AWK's page lines
             here_tab; [ -z "$H_TAB" ] || TASK_TAB=$H_TAB TASK_AGENT=$H_AGENT TASK_HAVE=$(if far_tab "$H_TAB"; then printf '%s' "${KIT_TAB_TASK:-}"; else tab_get "$(tab_dir "$H_TAB")" task; fi) task_list page;;
+        mine)                                                           # the cards this tab is on, not done: "id TAB channel TAB title" (kit task sendcheck, stopcheck --hook)
+            [ $np = 0 ] || die_c usage "$use"; here_tab; [ -n "$H_TAB" ] || return 0
+            TASK_TAB=$H_TAB TASK_AGENT=$H_AGENT TASK_HAVE=$(if far_tab "$H_TAB"; then printf '%s' "${KIT_TAB_TASK:-}"; else tab_get "$(tab_dir "$H_TAB")" task; fi) task_list mine | tr '\037' '\t';;
         stopcheck)                                                      # what is left for this tab; --hook: Claude's Stop hook
             [ $np = 0 ] || die_c usage "$use"
-            [ -z "$hook" ] || cat > /dev/null                            # (what Claude hands over: not needed)
+            hin=""; [ -z "$hook" ] || hin=$(cat)                         # (what Claude hands over: stop_hook_active)
             here_tab; out=""
             if [ -z "$H_TAB" ]; then :
             elif [ -n "$far" ]; then task_far task stopcheck                    # its lines there, back to "id US kind US k US text"
@@ -4782,7 +4830,13 @@ $out
 EOF2
             if [ -n "$hook" ]; then                                     # block once for each set of what is left (tab.tsv's stopcheck)
                 [ -n "$H_TAB" ] || return 0
-                t=$(tab_dir "$H_TAB"); [ "$(tab_get "$t" stopcheck)" != "$k" ] || return 0
+                t=$(tab_dir "$H_TAB")
+                if [ -f "$t/tab.tsv" ]; then                            # this round (since the last stop): commits here, no card -> block once
+                    s0=$(tab_get "$t" stopat); tab_set "$t" stopat "$(date +%s)" 2>/dev/null   # shortcut: a tab's first stop only notes the time (its first round not checked)
+                    if [ -z "$k" ] && [ -n "$s0" ] && ! printf '%s' "$hin" | grep -q '"stop_hook_active": *true' && s0=$(stop_commits "$s0") && [ "$s0" -gt 0 ] && w=$("$0" task mine 2>/dev/null) && [ -z "$w" ]; then
+                        printf '{"decision": "block", "reason": %s}\n' "$(json_s "這一輪 commit 了 ${s0} 個，可是這格沒有接著還沒做完的任務卡：先 kit task new \"…\" --channel <頻道> 或 kit task take N，讓做的事對到卡（commit 訊息最後加 Task: N）")"; return 0; fi
+                fi
+                [ "$(tab_get "$t" stopcheck)" != "$k" ] || return 0
                 [ -f "$t/tab.tsv" ] && tab_set "$t" stopcheck "$k" 2>/dev/null && [ "$(tab_get "$t" stopcheck)" = "$k" ] || return 0   # (not kept: no block, or it would block every time)
                 [ -n "$k" ] || return 0
                 x=$(printf '%s\n' "$x" | awk '{ printf "%s%s", (NR > 1 ? "；" : ""), $0 }'); case $x in *。|*！|*？) w="";; *) w="。";; esac
@@ -9243,6 +9297,7 @@ kit - 管理 AI 寫程式工具的 rule、skill、MCP 和 agent
   kit task meet <編號> [--step 1-4] [--option "做法"]... [--recommend 第幾個] [--json]
                                     最近一個開著的會議到第幾步、主管整理的做法、建議哪個
   kit task stopcheck [--json]       這一格還有什麼要做（輪到它的行動，別人接的卡上派給它的也算；等它回的會議；在等事件還沒到的不算）
+  kit task mine                     這一格手上還沒做完的卡（編號、頻道、標題）
   kit event ci|pr|review|ask|on <鍵> <結果> [--note "說明"] [--task 編號] [--channel 頻道] [--json]
                                     事件進來（CI、PR、審查、回答、on:<名字> 別的事）：記下，等它的行動標成到了、叫醒那一格；沒人等：記在相關的任務或頻道
                                     ci 的 queued、running、merged 是進度：只記在等它的行動上，不叫醒

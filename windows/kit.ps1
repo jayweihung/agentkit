@@ -21,7 +21,7 @@ foreach ($v in @((Join-Path $KitLib 'VERSION'), (Join-Path (Split-Path -Parent $
 }
 # what programs read (kit api): MAJOR.MINOR; MAJOR +1 when something changes incompatibly, MINOR +1 when fields or
 # commands are added. unix/kit has the same.
-$script:KitApi = '1.49'
+$script:KitApi = '1.50'
 function Env-Or($name, $default) { $v = [Environment]::GetEnvironmentVariable($name); if ($v) { $v } else { $default } }
 $script:KitConf = Env-Or 'AGENTKIT_CONFIG' (Join-Path $UserHome '.config/agentkit')
 $script:KitSrc = Env-Or 'AGENTKIT_SOURCES' (Join-Path $UserHome 'agentkit')
@@ -397,7 +397,7 @@ function Prune-Empty([string]$f, [string[]]$paths) { # delete each PATH whose va
         if ($v -eq '[]' -or $v -eq '{}') { Json-Edit $f @(, @('del', $p)) }
     }
 }
-function Prune-Deny { Prune-Empty (Join-Path $ClaudeDir 'settings.json') @('permissions.deny', 'permissions', 'hooks.SessionStart', 'hooks.UserPromptSubmit', 'hooks.Stop', 'hooks') }
+function Prune-Deny { Prune-Empty (Join-Path $ClaudeDir 'settings.json') @('permissions.deny', 'permissions', 'hooks.SessionStart', 'hooks.UserPromptSubmit', 'hooks.Stop', 'hooks.PreToolUse', 'hooks') }
 
 function Text-Hash([string]$s) {
     $sha = [Security.Cryptography.SHA256]::Create()
@@ -2453,7 +2453,7 @@ function Cmd-CodexGuard { # Codex's PreToolUse hook (~/.codex/hooks.json): what 
     elseif (Test-Path -LiteralPath $Machine) { try { $deny = @(Required-Deny) } catch { } }
     $why = Codex-GuardSays $tool $cmd @() $deny
     if (-not $why -and ($env:KIT_CODEX_ONLY -or $env:KIT_CODEX_DENY)) { $why = Codex-GuardSays $tool $cmd @("$env:KIT_CODEX_ONLY") @("$env:KIT_CODEX_DENY") }
-    if (-not $why) { return }
+    if (-not $why) { Task-SendCheck 'deny' $in; return }   # hc send names the card (Codex cannot change the command: refused, told what to write)
     [Console]::Out.Write('{"hookSpecificOutput": {"hookEventName": "PreToolUse", "permissionDecision": "deny", "permissionDecisionReason": ' + (Json-S $why) + "}}`n")
 }
 function Codex-LimitsWarn($only, $deny) { # what kit codex-guard cannot apply, one line each
@@ -2478,12 +2478,12 @@ function Hook-Cmd([string]$args1 = 'sync --hook') {
     $exe = if ($PSVersionTable.PSEdition -eq 'Desktop') { 'powershell' } else { 'pwsh' }
     "$exe -NoProfile -ExecutionPolicy Bypass -File `"$($PSCommandPath.Replace('\', '/'))`" $args1"
 }
-function Omp-HookJs([string]$sync, $only, $deny, [string]$handoff = '') { # the module (SYNC, HANDOFF: the commands, or ''; ONLY, DENY: names / rules)
+function Omp-HookJs([string]$sync, $only, $deny, [string]$handoff = '', [string]$send = '') { # the module (SYNC, HANDOFF, SEND: the commands, or ''; ONLY, DENY: names / rules)
     $t = $null
     foreach ($f in @((Join-Path $KitLib 'templates/omp-hook.txt'), (Join-Path (Split-Path -Parent $KitLib) 'templates/omp-hook.txt'))) { if (Test-Path -LiteralPath $f -PathType Leaf) { $t = $f; break } }
     if (-not $t) { return $null }
-    $sv = if ($sync) { Json-S $sync } else { 'null' }; $hv = if ($handoff) { Json-S $handoff } else { 'null' }
-    ((Read-Text $t) -replace "`r`n", "`n").TrimEnd("`n").Replace('__SYNC__', $sv).Replace('__HANDOFF__', $hv).Replace('__ONLY__', (Json-Arr $only)).Replace('__DENY__', (Json-Arr $deny))
+    $sv = if ($sync) { Json-S $sync } else { 'null' }; $hv = if ($handoff) { Json-S $handoff } else { 'null' }; $dv = if ($send) { Json-S $send } else { 'null' }
+    ((Read-Text $t) -replace "`r`n", "`n").TrimEnd("`n").Replace('__SYNC__', $sv).Replace('__HANDOFF__', $hv).Replace('__SEND__', $dv).Replace('__ONLY__', (Json-Arr $only)).Replace('__DENY__', (Json-Arr $deny))
 }
 function Omp-HookPut([string]$f, [string]$want = '') { # kit's module there (no WANT: kit's taken out); $false when F is your own
     if ((Test-Path -LiteralPath $f -PathType Leaf) -and ((Read-Text $f) -split "`r?`n")[0] -ne $OmpHookHead) { return $false }
@@ -2493,7 +2493,7 @@ function Omp-HookPut([string]$f, [string]$want = '') { # kit's module there (no 
 }
 function Omp-Hook {
     $f = Join-Path $OmpDir 'hooks/pre/kit.js'
-    if (Omp-HookPut $f (Omp-HookJs (Hook-Cmd) @() @(Required-Deny) (Hook-Cmd 'handoff-hook'))) { State-Set 'hook.omp' 'kit.js' 1 }
+    if (Omp-HookPut $f (Omp-HookJs (Hook-Cmd) @() @(Required-Deny) (Hook-Cmd 'handoff-hook') (Hook-Cmd 'task sendcheck --deny'))) { State-Set 'hook.omp' 'kit.js' 1 }
     elseif ($null -eq (State-Get 'told' 'omp-hook')) { Warn "$f 是你自己的檔：kit 不動它，omp 開啟時不會自動 kit sync"; State-Set 'told' 'omp-hook' 1 }
 }
 function Omp-ToolNames($only) { # Claude's tool names -> omp's tools that do the same, comma-separated (one omp has not: dropped)
@@ -2558,7 +2558,8 @@ function Apply-All {
     }
     # update automatically when Claude starts -> hooks.SessionStart; the context nearly full -> tell the agent to write
     # HANDOFF.md first (hooks.UserPromptSubmit); about to stop with work left on a task it took -> say so, once for each
-    # set of what is left (hooks.Stop: kit task stopcheck --hook). Each is replaced when its command changes.
+    # set of what is left (hooks.Stop: kit task stopcheck --hook); hc send to another tab names the card (hooks.PreToolUse
+    # on Bash: kit task sendcheck --hook). Each is replaced when its command changes.
     $hj = Hook-Json; $old = State-Get 'hook' 'SessionStart'
     if ($hj -ne $old) {
         if ($old) { $ops.Add(@('rmjson', 'hooks.SessionStart', $old)) }
@@ -2573,6 +2574,11 @@ function Apply-All {
     if ($hj3 -ne $old3) {
         if ($old3) { $ops.Add(@('rmjson', 'hooks.Stop', $old3)) }
         $ops.Add(@('addjson', 'hooks.Stop', $hj3))
+    }
+    $hj4 = '{"matcher":"Bash",' + (Hook-Json 'task sendcheck --hook' '10').Substring(1); $old4 = State-Get 'hook' 'PreToolUse'
+    if ($hj4 -ne $old4) {
+        if ($old4) { $ops.Add(@('rmjson', 'hooks.PreToolUse', $old4)) }
+        $ops.Add(@('addjson', 'hooks.PreToolUse', $hj4))
     }
     # Claude's status line: kit statusline keeps the numbers kit context shows (only when there is no status line of
     # your own; kit's is replaced when its command changes). Taken out by you: kit leaves it out (kit sync --force
@@ -2597,6 +2603,7 @@ function Apply-All {
         if ($hj -ne $old) { State-Set 'hook' 'SessionStart' $hj }
         if ($hj2 -ne $old2) { State-Set 'hook' 'UserPromptSubmit' $hj2 }
         if ($hj3 -ne $old3) { State-Set 'hook' 'Stop' $hj3 }
+        if ($hj4 -ne $old4) { State-Set 'hook' 'PreToolUse' $hj4 }
     }
     Ver-Record                                               # (the folders' too: kit writes them before this)
 }
@@ -5885,7 +5892,7 @@ function Task-Cards([string]$mode, $ids, [bool]$all = $false, [int]$max = 0, [st
         }
         $qa = -1; for ($i = $la + 1; $i -lt $n; $i++) { if ($uq.ContainsKey("$i")) { $qa = $i; break } }   # asking: your oldest question not answered yet
         $tev = { param($i) Task-Ev $ev[$i] $(if ($uq.ContainsKey("$i")) { if ($i -lt $la) { 'true' } else { 'false' } }) }
-        if (-not $since -or -not $hit -or (($mode -ceq 'json' -or $mode -ceq 'line' -or $mode -ceq 'status' -or $mode -ceq 'patrol' -or $mode -ceq 'left' -or $mode -ceq 'event' -or $mode -ceq 'page') -and -not $all -and $st -ceq 'done')) { continue }
+        if (-not $since -or -not $hit -or (($mode -ceq 'json' -or $mode -ceq 'line' -or $mode -ceq 'status' -or $mode -ceq 'patrol' -or $mode -ceq 'left' -or $mode -ceq 'event' -or $mode -ceq 'page' -or $mode -ceq 'mine') -and -not $all -and $st -ceq 'done')) { continue }
         if ($max -and ++$cnt -gt $max) { continue }
         if ($mode -ceq 'chan') { "$ch`t$st"; continue }                 # kit channel list: "channel TAB state" of every task, done ones too
         $mg = @{}; $rp = @{}; $mw = @{}; $mr = @{}                        # meetings: who replied (a reply line of theirs before its end; not a patrol; mr: its last reply)
@@ -5943,9 +5950,12 @@ function Task-Cards([string]$mode, $ids, [bool]$all = $false, [int]$max = 0, [st
             if ($e[3] -and -not $sb.Contains($e[3])) { $sb.Add($e[3]) }
         }
         if ($mode -ceq 'tabs') { [string]$ch; $take.ToArray(); continue }
-        if ($mode -ceq 'left' -or $mode -ceq 'page') {                  # "id US act US k US text", "id US meet US m US topic"; page (kit note --page): "id US k US done|todo|wait|doing US text US channel US done at US waits for", done ones too (as unix/kit's)
+        if ($mode -ceq 'left' -or $mode -ceq 'page' -or $mode -ceq 'mine') {   # "id US act US k US text", "id US meet US m US topic"; page (kit note --page): "id US k US done|todo|wait|doing US text US channel US done at US waits for", done ones too (as unix/kit's)
             $ok = $left[0] -and "$id" -ceq $left[2]
             foreach ($key in $ord) { if ($on.ContainsKey($key) -and $left[0] -and $ev[$on[$key]][3] -ceq $left[0]) { $ok = $true } }
+            if ($mode -ceq 'mine') {                                     # mine: the cards this tab is on (took, or an action of its own not done): "id US channel US title"
+                for ($j = 1; $j -le $ci.Count -and -not $ok; $j++) { $ag = Task-Ax $ev[$ci[$j - 1]][5]; if (-not $dn.ContainsKey("$j") -and $ag -and ($ag -ceq $left[1] -or $ag -ceq $left[0])) { $ok = $true } }
+                if ($ok) { "$id" + $US + $ch + $US + $ti }; continue }
             for ($j = 1; $j -le $ci.Count; $j++) {
                 $e = $ev[$ci[$j - 1]]; $ag = Task-Ax $e[5]
                 if (($dn.ContainsKey("$j") -and $mode -ceq 'left') -or $(if ($ag) { $ag -cne $left[1] -and $ag -cne $left[0] } else { -not $ok -or $e[3] -cne $left[0] })) { continue }   # (a card another tab took: its --agent only)
@@ -6680,6 +6690,57 @@ function Cmd-Event($rest) { # kit event ci|pr|review|ask|on <key> <result> [--no
     if ($json) { Out-Json ('{"kind": ' + (Json-S $kd) + ', "key": ' + (Json-S $ky) + ', "result": ' + (Json-S $rs) + ', "matched": [' + ($js.ToArray() -join ', ') + '], "posted": ' + $po + ', "opened": ' + $op + '}') }
 }
 # ---------- commits on a task card: kit task check-commit (git's commit-msg hook, kit sync puts it in each channel repo) (as unix/kit) ----------
+function Kit-Self($a) { # what kit ARGS (this kit.ps1) prints, its lines joined; it failed: $null
+    $old = $ErrorActionPreference; $ErrorActionPreference = 'Continue'
+    try { $o = (& (Get-Process -Id $PID).Path -NoProfile -ExecutionPolicy Bypass -File $PSCommandPath @a 2>$null | ForEach-Object { "$_" }) -join "`n"; $rc = $LASTEXITCODE } finally { $ErrorActionPreference = $old }
+    if ($rc -eq 0) { $o.Trim() } else { $null }
+}
+# hc send to another tab names the card: [#channel #N] in front (PreToolUse: Claude's settings.json, kit codex-guard) (as unix/kit's task_sendcheck)
+function Hc-SendTag([string]$s, [string]$tag) { # each "hc send [options] ADDRESS MESSAGE": TAG put at the start of its MESSAGE (as unix/kit's HC_SEND_AWK); none: $null
+    $o = New-Object Text.StringBuilder; $n = 0
+    while ($true) {
+        $m = [regex]::Match($s, '(^|[;&|(`\s])hc[ \t]+send[ \t]+'); if (-not $m.Success) { break }
+        [void]$o.Append($s.Substring(0, $m.Index + $m.Length)); $s = $s.Substring($m.Index + $m.Length); $a = $false
+        while ($true) {
+            $w = [regex]::Match($s, '^[^ \t]+[ \t]+'); if (-not $w.Success) { break }
+            $t = $w.Value.TrimEnd(); [void]$o.Append($w.Value); $s = $s.Substring($w.Length)
+            if ($t -cmatch '^--(key|if|ttl|on|timeout)$') { $v = [regex]::Match($s, '^[^ \t]+[ \t]+'); if ($v.Success) { [void]$o.Append($v.Value); $s = $s.Substring($v.Length) }; continue }
+            if (-not $t.StartsWith('-')) { $a = $true; break }
+        }
+        if (-not $a) { continue }
+        if ($s.Length -and ($s[0] -eq [char]34 -or $s[0] -eq [char]39)) { [void]$o.Append($s[0]).Append($tag); $s = $s.Substring(1) } else { [void]$o.Append("'" + $tag + "' ") }
+        $n++
+    }
+    if ($n) { $o.ToString() + $s } else { $null }
+}
+function Task-SendCheck([string]$mode, [string]$in) { # what the hook says about a Bash command that runs hc send (nothing: fine)
+    if ((Str-Of 'tool_name' $in) -cne 'Bash') { return }
+    $j = $null; try { $j = $in | ConvertFrom-Json } catch { return }
+    $ti = $j.PSObject.Properties['tool_input']; if (-not $ti) { return }; $ti = $ti.Value; $cmd = [string]$(if ($ti.PSObject.Properties['command']) { $ti.command })
+    if ($cmd -cnotmatch '(^|[;&|(`\s])hc\s+send\s' -or $cmd.Contains('[#') -or $cmd -cmatch '#[0-9]') { return }   # [#channel #N], [#channel] (a reply), #N: fine
+    $ht = Here-Tab; if (-not $ht[0]) { return }                      # (not a tab of the office)
+    $x = Kit-Self @('task', 'mine'); if ($null -eq $x) { return }    # (the cards not reachable: let through)
+    $cs = @($x.Split("`n") | Where-Object { $_ } | ForEach-Object { , ([string]$_).Split("`t") })
+    if ($cs.Count -eq 1) { $c = $cs[0]; $tag = '[' + $(if ($c[1]) { "#$($c[1]) " }) + "#$($c[0])]"
+        $u = if ($mode -ceq 'claude') { Hc-SendTag $cmd "$tag " } else { $null }
+        if ($null -ne $u) {
+            $r = ''; foreach ($f in 'description', 'timeout', 'run_in_background', 'dangerouslyDisableSandbox') { $pp = $ti.PSObject.Properties[$f]
+                if ($pp -and $null -ne $pp.Value) { $v = $pp.Value; $r += ", `"$f`": " + $(if ($v -is [string]) { Json-S $v } elseif ($v -is [bool]) { if ($v) { 'true' } else { 'false' } } else { "$v" }) } }
+            [Console]::Out.Write('{"hookSpecificOutput": {"hookEventName": "PreToolUse", "updatedInput": {"command": ' + (Json-S $u) + $r + '}, "additionalContext": ' + (Json-S "kit 在 hc send 的訊息前補了 $tag（這格手上的卡 #$($c[0]) $($c[2])）：交代的事對到卡") + "}}`n"); return }
+        $why = "hc send 的訊息要標是哪張卡：在訊息最前面加 $tag（這格手上的卡 #$($c[0]) $($c[2])）再送"
+    } elseif ($cs.Count -eq 0) { $why = 'hc send 交代事情要對到任務卡，這格手上沒有卡：先 kit task new "…" --channel <頻道> 或 kit task take N，再在訊息最前面加 [#頻道 #N]；純回覆、確認，加 [#頻道] 就好' }
+    else { $why = 'hc send 的訊息要標是哪張卡，這格手上有：' + (@($cs | ForEach-Object { "#$($_[0]) $($_[2])" }) -join '、') + '；在訊息最前面加 [#頻道 #N] 選一張' }
+    [Console]::Out.Write('{"hookSpecificOutput": {"hookEventName": "PreToolUse", "permissionDecision": "deny", "permissionDecisionReason": ' + (Json-S $why) + "}}`n")
+}
+function Stop-Commits([string]$since, [string]$me) { # how many commits HEAD here has after SINCE (one whose Herdr: names another tab: not counted) (as unix/kit's stop_commits)
+    $old = $ErrorActionPreference; $ErrorActionPreference = 'Continue'
+    try { $o = (& git log HEAD "--since=@$since" '--format=%x01%ct%n%B' 2>$null) -join "`n" } catch { $o = '' } finally { $ErrorActionPreference = $old }
+    $c = 0
+    foreach ($r in "$o".Split([char]1)) { $L = $r.Split("`n"); if (-not $r.Trim() -or -not ($L[0].Trim() -match '^[0-9]+$') -or [long]$L[0].Trim() -le [long]$since) { continue }
+        $mine = $true; foreach ($l in $L) { if ($l -cmatch '^Herdr:[ \t]*([^ \t].*)$') { $mine = (($Matches[1].TrimEnd() -replace '^.*/', '') -ceq $me) } }
+        if ($mine) { $c++ } }
+    $c
+}
 function Task-CheckCommit($a) { # the message (file A[0]) names a card not done (a line Task: N); merge, revert, fixup, KIT_CI=1: let through (as unix/kit's task_check_commit)
     $a = @($a | Where-Object { $null -ne $_ })
     if ($a.Count -ne 1 -or -not (Test-Path -LiteralPath $a[0] -PathType Leaf)) { Die-C usage '用法：kit task check-commit <commit 訊息檔>' }
@@ -6723,7 +6784,7 @@ $script:CommitHook = @'
 #!/bin/sh
 # kit: commit-msg (kit sync put it): the commit names a task card (kit task check-commit). The hook that was here before
 # kit came, commit-msg.pre-kit, runs first.
-if [ -x "$0.pre-kit" ]; then "$0.pre-kit" "$@" || exit $?; fi
+if [ -x "$0.pre-kit" ]; then "$0.pre-kit" "$@"; r=$?; if [ $r != 0 ]; then exit $r; fi; fi
 if command -v kit >/dev/null 2>&1; then exec kit task check-commit "$1"; fi
 if command -v kit.cmd >/dev/null 2>&1; then exec kit.cmd task check-commit "$1"; fi
 exit 0
@@ -6768,6 +6829,7 @@ function Cmd-Task($rest) { # kit task new|list|show|say|set|take|done|act|meet|s
     $rest = @($rest | Where-Object { $null -ne $_ }); $sub = if ($rest.Count -gt 0) { [string]$rest[0] } else { '' }
     $rest = @(if ($rest.Count -gt 1) { $rest[1..($rest.Count - 1)] })
     if ($sub -ceq 'check-commit') { Task-CheckCommit $rest; return }
+    if ($sub -ceq 'sendcheck') { $x = switch -CaseSensitive ($rest -join ' ') { '--hook' { 'claude' } '--deny' { 'deny' } default { Die-C usage '用法：kit task sendcheck --hook|--deny' } }; Task-SendCheck $x (Read-Stdin); return }
     $on = ''; $pre = New-List; for ($i = 0; $i -lt $rest.Count; $i++) {   # --on M: the cards are on M (a tab there asked you)
         if ([string]$rest[$i] -ceq '--') { for (; $i -lt $rest.Count; $i++) { $pre.Add($rest[$i]) }; break }
         if ([string]$rest[$i] -ceq '--on') { if ($i + 1 -ge $rest.Count) { Die-C usage $use }; $on = [string]$rest[++$i]; continue }
@@ -7011,9 +7073,13 @@ function Cmd-Task($rest) { # kit task new|list|show|say|set|take|done|act|meet|s
             $ht = Here-Tab
             if ($ht[0]) { foreach ($l in @(Task-Cards 'page' @(Task-Ids) $false 0 '' '' 7200 @($ht[0], $ht[1], $(if (Far-Tab $ht[0]) { [string]$env:KIT_TAB_TASK } else { Tab-Get (Tab-Dir $ht[0]) 'task' })))) { [Console]::Out.WriteLine($l) } }
         }
+        'mine' {                                                         # the cards this tab is on, not done: "id TAB channel TAB title" (kit task sendcheck, stopcheck --hook)
+            if ($np -ne 0) { Die-C usage $use }; $ht = Here-Tab; if (-not $ht[0]) { return }
+            foreach ($l in @(Task-Cards 'mine' @(Task-Ids) $false 0 '' '' 7200 @($ht[0], $ht[1], $(if (Far-Tab $ht[0]) { [string]$env:KIT_TAB_TASK } else { Tab-Get (Tab-Dir $ht[0]) 'task' })))) { [Console]::Out.Write(([string]$l).Replace($US, "`t") + "`n") }
+        }
         'stopcheck' {                                                    # what is left for this tab; --hook: Claude's Stop hook
             if ($np -ne 0) { Die-C usage $use }
-            if ($hook) { [void](Read-Stdin) }   # (what Claude hands over: not needed)
+            $hin = if ($hook) { Read-Stdin } else { '' }                 # (what Claude hands over: stop_hook_active)
             $ht = Here-Tab; $out = @()
             if (-not $ht[0]) { }
             elseif ($far) {                                              # its lines there, back to "id US kind US k US text"
@@ -7044,7 +7110,14 @@ function Cmd-Task($rest) { # kit task new|list|show|say|set|take|done|act|meet|s
             $k = $ks.ToArray() -join ','
             if ($hook) {                                                 # block once for each set of what is left (tab.tsv's stopcheck)
                 if (-not $ht[0]) { return }
-                $t = Tab-Dir $ht[0]; if ((Tab-Get $t 'stopcheck') -ceq $k) { return }
+                $t = Tab-Dir $ht[0]
+                if (Test-Path -LiteralPath (Join-Path $t 'tab.tsv') -PathType Leaf) {   # this round (since the last stop): commits here, no card -> block once (as unix/kit)
+                    $s0 = Tab-Get $t 'stopat'; try { Tab-Set $t 'stopat' ([string][DateTimeOffset]::UtcNow.ToUnixTimeSeconds()) } catch { }   # shortcut: a tab's first stop only notes the time
+                    if (-not $k -and $s0 -and $hin -notmatch '"stop_hook_active": *true') { $x = Stop-Commits $s0 $ht[0]
+                        if ($x -gt 0) { $w = Kit-Self @('task', 'mine')
+                            if ($null -ne $w -and -not $w) { [Console]::Out.Write('{"decision": "block", "reason": ' + (Json-S "這一輪 commit 了 $x 個，可是這格沒有接著還沒做完的任務卡：先 kit task new `"…`" --channel <頻道> 或 kit task take N，讓做的事對到卡（commit 訊息最後加 Task: N）") + "}`n"); return } } }
+                }
+                if ((Tab-Get $t 'stopcheck') -ceq $k) { return }
                 if (-not (Test-Path -LiteralPath (Join-Path $t 'tab.tsv') -PathType Leaf)) { return }
                 try { Tab-Set $t 'stopcheck' $k } catch { return }
                 if ((Tab-Get $t 'stopcheck') -cne $k -or -not $k) { return }   # (not kept: no block, or it would block every time)
@@ -10900,6 +10973,7 @@ kit - 管理 AI 寫程式工具的 rule、skill、MCP 和 agent
   kit task meet <編號> [--step 1-4] [--option "做法"]... [--recommend 第幾個] [--json]
                                     最近一個開著的會議到第幾步、主管整理的做法、建議哪個
   kit task stopcheck [--json]       這一格還有什麼要做（輪到它的行動，別人接的卡上派給它的也算；等它回的會議；在等事件還沒到的不算）
+  kit task mine                     這一格手上還沒做完的卡（編號、頻道、標題）
   kit event ci|pr|review|ask|on <鍵> <結果> [--note "說明"] [--task 編號] [--channel 頻道] [--json]
                                     事件進來（CI、PR、審查、回答、on:<名字> 別的事）：記下，等它的行動標成到了、叫醒那一格；沒人等：記在相關的任務或頻道
                                     ci 的 queued、running、merged 是進度：只記在等它的行動上，不叫醒

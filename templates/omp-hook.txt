@@ -4,11 +4,13 @@
 // each prompt kit handoff-hook (the context nearly full: told to write HANDOFF.md, like Claude's UserPromptSubmit hook), and the
 // agent's tool limits, written the way Claude's settings write them (tools.only: Claude's tool names; tools.deny:
 // "Bash", "Bash(git push:*)", "mcp__server__tool", "mcp__server"). Only Bash rules can name what is run; another
-// tool's rule with a ( ) part is not applied (kit says so).
+// tool's rule with a ( ) part is not applied (kit says so). hc send to another tab names the card ([#channel #N]):
+// kit task sendcheck --deny (omp cannot change the command: refused, told what to write).
 import { spawn, spawnSync } from "node:child_process";
 
 const SYNC = __SYNC__;
 const HANDOFF = __HANDOFF__;
+const SEND = __SEND__;
 const ONLY = __ONLY__;
 const DENY = __DENY__;
 
@@ -59,6 +61,15 @@ export default function kit(pi) {
       const r = spawnSync(HANDOFF, { shell: true, input: JSON.stringify({ session_id: sid, transcript_path: f }), encoding: "utf8", timeout: 5000 });
       const t = JSON.parse(r.stdout || "null")?.hookSpecificOutput?.additionalContext;
       if (t) return { message: { customType: "kit-handoff", content: t, display: false } };
+    } catch {}
+  });
+  if (SEND) pi.on("tool_call", async (event) => {
+    const cmd = String(event?.input?.command ?? "");
+    if (String(event?.toolName ?? "") !== "bash" || !/(^|[;&|(`\s])hc\s+send\s/.test(cmd)) return;
+    try {
+      const r = spawnSync(SEND, { shell: true, input: JSON.stringify({ tool_name: "Bash", tool_input: { command: cmd } }), encoding: "utf8", timeout: 10000 });
+      const o = JSON.parse(r.stdout || "null")?.hookSpecificOutput;
+      if (o?.permissionDecision === "deny") return { block: true, reason: `kit: ${o.permissionDecisionReason}` };
     } catch {}
   });
   const only = ONLY.length ? new Set(ONLY.flatMap((n) => OMP[n] ?? [])) : null;

@@ -146,7 +146,7 @@ check "task meet: a bad or empty agent name, 7 agents, no --with, too long, no t
 tk meet 3 --with qa "私下開會" >/dev/null 2>&1
 check "status --json: a private one's meets: []; show: there" 'AGENTKIT_CONFIG="$TK/conf" "$KIT" status --json 2>/dev/null | mj /dev/stdin "t={x[\"id\"]: x for x in d[\"tasks\"]}; assert t[3][\"meets\"]==[] and [x[\"m\"] for x in t[1][\"meets\"]]==[1,2]" && tk show 3 --json 2>/dev/null | mj /dev/stdin "assert [x[\"topic\"] for x in d[\"meets\"]]==[\"私下開會\"]"'
 check "help: kit task meet" 'kit help 2>&1 | grep -q "^  kit task meet <編號> --with " && kit help 2>&1 | grep -q "^  kit task meet <編號> --close "'
-check "api: 1.49" '[ "$(kit api)" = 1.49 ]'
+check "api: 1.50" '[ "$(kit api)" = 1.50 ]'
 if [ -n "$PWSH" ]; then
     for c in "list" "list --all" "list --json" "list --all --find parser --json" "show 1" "show 1 --json" "show 2" "show 3 --json" "act 1 2 done --json" "act 1 7 done --json" "act 1 x --after 6 --json" "act 1 x --after 9" "meet 1 --close x --json" "meet 1 --with Bad x" "meet 1 --with a,b,c,d,e,f,g x --json" "meet 1 --with a,,b x" "meet 1 x"; do
         # shellcheck disable=SC2086
@@ -497,14 +497,41 @@ if [ -n "$PWSH" ]; then
     check "kit.ps1 act N K alone: the same errors" '[ "$a" = "$e1" ] && [ "$b" = "$e2" ] && [ "$(wc -l < "$TD/$g.tsv")" = "$n0" ]'
 fi
 # ---------- kit task check-commit: the commit message names a card not done (git's commit-msg hook; kit 0.32.1, api 1.49) ----------
-c=$(tk new "commit 卡" --json 2>/dev/null | mj /dev/stdin "print(d[\"id\"])")
+c=$(tk new "commit 卡" --json 2>/dev/null | mj /dev/stdin "print(d[\"id\"])"); cc=$(tk show "$c" --json 2>/dev/null | mj /dev/stdin "print(d[\"channel\"])")   # (this repo's channel: my-repo, or one an earlier step set)
 printf 'fix x\n\nTask: %s\n' "$c" > "$TK/m1"; printf 'fix x\n# Task: 1\n' > "$TK/m2"; printf "Merge branch 'x'\n" > "$TK/m3"; printf 'fix\n\nTask: 999\n' > "$TK/m4"
 tk check-commit "$TK/m1" >/dev/null 2>&1; r1=$?; e2=$(tk check-commit "$TK/m2" 2>&1); r2=$?; tk check-commit "$TK/m3" >/dev/null 2>&1; r3=$?
 e4=$(tk check-commit "$TK/m4" 2>&1); r4=$?; ( cd "$W" && KIT_CI=1 AGENTKIT_CONFIG="$TK/conf" "$KIT" task check-commit "$TK/m2" ) >/dev/null 2>&1; r5=$?
 tk done "$c" "好" >/dev/null 2>&1; e6=$(tk check-commit "$TK/m1" 2>&1); r6=$?; e7=$(tk check-commit 2>&1); r7=$?
-check "task check-commit: Task: N of a card not done: ok; none (a comment not counted): refused, says how (this repo's channel); merge, KIT_CI=1: ok; no such card, a card done: refused" '[ $r1 = 0 ] && [ $r2 != 0 ] && case $e2 in *"沒有對到任務卡：先 kit task new \"…\" --channel my-repo"*"Task: N"*) true;; *) false;; esac && [ $r3 = 0 ] && [ $r4 != 0 ] && case $e4 in *"#999 不存在"*) true;; *) false;; esac && [ $r5 = 0 ] && [ $r6 != 0 ] && case $e6 in *"已經做完了"*) true;; *) false;; esac && [ $r7 != 0 ]'
+check "task check-commit: Task: N of a card not done: ok; none (a comment not counted): refused, says how (this repo's channel); merge, KIT_CI=1: ok; no such card, a card done: refused" '[ $r1 = 0 ] && [ $r2 != 0 ] && case $e2 in *"沒有對到任務卡：先 kit task new \"…\" --channel $cc"*"Task: N"*) true;; *) false;; esac && [ $r3 = 0 ] && [ $r4 != 0 ] && case $e4 in *"#999 不存在"*) true;; *) false;; esac && [ $r5 = 0 ] && [ $r6 != 0 ] && case $e6 in *"已經做完了"*) true;; *) false;; esac && [ $r7 != 0 ]'
 if [ -n "$PWSH" ]; then
     a=$(tp check-commit "$TK/m2" 2>&1); b=$(tp check-commit "$TK/m4" 2>&1); d=$(tp check-commit "$TK/m1" 2>&1); tp check-commit "$TK/m3" >/dev/null 2>&1; r=$?
     check "kit.ps1 task check-commit: the same" '[ "$a" = "$e2" ] && [ "$b" = "$e4" ] && [ "$d" = "$e6" ] && [ $r = 0 ]'
+fi
+# ---------- the cards a tab is on (kit task mine); its Stop hook: commits this round, no card; hc send names the card (kit task sendcheck: PreToolUse) (kit 0.32.1, api 1.50) ----------
+mkdir -p "$TK/conf/tabs/t50" "$TK/conf/tabs/t51"; printf 'agent\tdev50\n' > "$TK/conf/tabs/t50/tab.tsv"; printf 'agent\tdev51\n' > "$TK/conf/tabs/t51/tab.tsv"
+d=$(tk new "送卡" --json 2>/dev/null | mj /dev/stdin "print(d[\"id\"])"); e=$(tk new "第二張" --json 2>/dev/null | mj /dev/stdin "print(d[\"id\"])")
+HC_TERMINAL_ID=t51 tk take "$d" >/dev/null 2>&1; dc=$(tk show "$d" --json 2>/dev/null | mj /dev/stdin "print(d[\"channel\"])")
+m1=$(HC_TERMINAL_ID=t51 tk mine 2>&1); m0=$(HC_TERMINAL_ID=t50 tk mine 2>&1)
+sk() { echo "$2" | ( cd "$W" && HC_TERMINAL_ID=$1 AGENTKIT_CONFIG="$TK/conf" "$KIT" task stopcheck --hook ); }
+s1=$(sk t50 '{"stop_hook_active":false}'); sleep 1; git -C "$W" -c user.name=t -c user.email=t@e commit -q --allow-empty -m "這格的"
+git -C "$W" -c user.name=t -c user.email=t@e commit -q --allow-empty -m "別格的" -m "Herdr: m/t3"
+s2=$(sk t50 '{"stop_hook_active":false}'); s3=$(sk t50 '{"stop_hook_active":false}')
+git -C "$W" -c user.name=t -c user.email=t@e commit -q --allow-empty -m "又一個"; s4=$(sk t50 '{"stop_hook_active":true}')
+git -C "$W" -c user.name=t -c user.email=t@e commit -q --allow-empty -m "有卡"; sk t51 '{}' >/dev/null; git -C "$W" -c user.name=t -c user.email=t@e commit -q --allow-empty -m "有卡 2"; s5=$(sk t51 '{}')
+check "task mine: the cards a tab is on (took, or an action of its own); stopcheck --hook: commits this round (one naming another tab: not counted) and no card: blocks once; not again; stop_hook_active, a tab on a card: no block" '[ "$m1" = "$(printf "%s\t%s\t送卡" "$d" "$dc")" ] && [ -z "$m0" ] && [ -z "$s1" ] && printf "%s" "$s2" | mj /dev/stdin "assert d[\"decision\"]==\"block\" and \"這一輪 commit 了 1 個\" in d[\"reason\"] and \"kit task take N\" in d[\"reason\"], d" && [ -z "$s3" ] && [ -z "$s4" ] && [ -z "$s5" ]'
+sc() { printf '{"tool_name":"Bash","tool_input":{"command":%s,"description":"送","timeout":5000}}' "$(python3 -c 'import json,sys;print(json.dumps(sys.argv[1], ensure_ascii=False))' "$2")" | ( cd "$W" && HC_TERMINAL_ID=$1 AGENTKIT_CONFIG="$TK/conf" ${3:-$KIT task sendcheck --hook} ); }
+c1=$(sc t51 'cd x && hc send --key k t2 "請修 x"'); c2=$(sc t50 "hc send t2 '幫我改'"); c3=$(sc t51 'hc send t2 "[#'"$dc"'] 收到"'); c5=$(sc t51 'git status')
+tk act "$e" "做第二張" --agent dev51 >/dev/null 2>&1; c6=$(sc t51 'hc send t2 "請修 x"'); c7=$(sc t51 'hc send t2 "#'"$e"' 請修"')
+check "task sendcheck --hook: hc send, the tab on one card: [#channel #N] put in front (updatedInput, the rest of the input kept); none: refused, take or open one; several: refused, listed; [#channel], #N, not hc send: nothing" 'printf "%s" "$c1" | mj /dev/stdin "o=d[\"hookSpecificOutput\"]; assert o[\"updatedInput\"]=={\"command\": \"cd x && hc send --key k t2 \\\"[#$dc #$d] 請修 x\\\"\", \"description\": \"送\", \"timeout\": 5000}, o" &&
+    printf "%s" "$c2" | mj /dev/stdin "o=d[\"hookSpecificOutput\"]; assert o[\"permissionDecision\"]==\"deny\" and \"kit task take N\" in o[\"permissionDecisionReason\"]" && [ -z "$c3" ] && [ -z "$c5" ] &&
+    printf "%s" "$c6" | mj /dev/stdin "r=d[\"hookSpecificOutput\"][\"permissionDecisionReason\"]; assert \"#$d 送卡\" in r and \"#$e 第二張\" in r, r" && [ -z "$c7" ]'
+tk act "$e" 1 done >/dev/null 2>&1; c8=$(sc t51 'hc send t2 "請修 x"' "$KIT codex-guard")
+check "codex-guard: hc send, one card: refused, told what to put in front (Codex cannot change the command)" 'printf "%s" "$c8" | mj /dev/stdin "r=d[\"hookSpecificOutput\"][\"permissionDecisionReason\"]; assert \"[#$dc #$d]\" in r, r"'
+if [ -n "$PWSH" ]; then
+    a=$(HC_TERMINAL_ID=t51 tp mine 2>&1); b=$(sc t51 'cd x && hc send --key k t2 "請修 x"' "$PWSH -NoProfile -File $HERE/../windows/kit.ps1 task sendcheck --hook"); f=$(sc t50 "hc send t2 '幫我改'" "$PWSH -NoProfile -File $HERE/../windows/kit.ps1 task sendcheck --hook")
+    g=$(sc t51 'hc send t2 "請修 x"' "$PWSH -NoProfile -File $HERE/../windows/kit.ps1 codex-guard")
+    mkdir -p "$TK/conf/tabs/t52"; printf 'agent\tdev52\n' > "$TK/conf/tabs/t52/tab.tsv"; pk() { echo '{}' | ( cd "$W" && HC_TERMINAL_ID=t52 AGENTKIT_CONFIG="$TK/conf" "$PWSH" -NoProfile -File "$HERE/../windows/kit.ps1" task stopcheck --hook ); }
+    p1=$(pk); sleep 1; git -C "$W" -c user.name=t -c user.email=t@e commit -q --allow-empty -m "這格的"; p2=$(pk); p3=$(pk)
+    check "kit.ps1 task mine, sendcheck, codex-guard, stopcheck --hook (commits, no card): the same" '[ "$a" = "$m1" ] && [ "$b" = "$c1" ] && [ "$f" = "$c2" ] && [ "$g" = "$c8" ] && [ -z "$p1" ] && [ "$p2" = "$s2" ] && [ -z "$p3" ]'
 fi
 finish
