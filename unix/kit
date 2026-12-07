@@ -4677,7 +4677,7 @@ split_due() { # split_due [late] : the splits due (task_split) not opened yet, c
     # any ten minutes old (a tool with no Stop hook), as the tab that took it
     [ -d "$TASK_DIR" ] || return 0
     local id ag tb
-    LC_ALL=C awk -F'\t' -v t="$H_TAB" -v late="${1:-}" -v now="$(date +%s)" '
+    LC_ALL=C awk -F'\t' -v t="${H_TAB:-}" -v late="${1:-}" -v now="$(date +%s)" '
         function fl() { if (d && !dn && (late ? now - d >= 600 : tb == t && t != "")) print id "\t" ag "\t" tb }
         FNR == 1 { if (NR > 1) fl(); id = FILENAME; sub(/.*\//, "", id); sub(/\.tsv$/, "", id); d = dn = 0 }
         $1 !~ /^[0-9]+$/ || NF < 5 { next }
