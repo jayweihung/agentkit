@@ -488,4 +488,12 @@ if [ -n "$PWSH" ]; then
     : > "$FHC/log"; ( cd "$W" && PATH="$FHC:$PATH" AGENTKIT_CONFIG="$TK/conf" "$PWSH" -NoProfile -File "$HERE/../windows/kit.ps1" task done "$k" "好" ) >/dev/null 2>&1; a2=$(cat "$FHC/log")
     check "kit.ps1 event, task done: one message for the actions in one tab, the event's key; the card's keys dropped" 'printf "%s" "$a" | mj /dev/stdin "assert [x[\"k\"] for x in d[\"matched\"]]==[1,2], d" && printf "%s\n" "$a1" | grep -qxF "send --json --queue --key task:$k:event:ci:bbbb2220 --ttl 21600 t7 [#tq #$k] 等的事到了：ci bbbb222 紅 → 行動 #1：合併；#2：部署" && printf "%s\n" "$a2" | grep -qx "unqueue t7 --key task:$k:patrol" && printf "%s\n" "$a2" | grep -qx "unqueue t7 --key task:$k:act:2"'
 fi
+# ---------- act N K alone (digits only): an error, not a new action "K" (kit 0.32.1) ----------
+g=$(tk new "數字" --json 2>/dev/null | mj /dev/stdin "print(d[\"id\"])"); tk act "$g" "一" >/dev/null 2>&1; n0=$(wc -l < "$TD/$g.tsv")
+e1=$(tk act "$g" 1 2>&1); r1=$?; e2=$(tk act "$g" 7 2>&1); r2=$?
+check "act N K (an action there): usage, says act N K done / --wait; digits not an action: usage; nothing written" '[ $r1 != 0 ] && [ $r2 != 0 ] && case $e1 in *"行動 #1 已經有了：要標做完用 kit task act $g 1 done"*) true;; *) false;; esac && case $e2 in *"只有數字（7）"*) true;; *) false;; esac && [ "$(wc -l < "$TD/$g.tsv")" = "$n0" ]'
+if [ -n "$PWSH" ]; then
+    a=$(tp act "$g" 1 2>&1); b=$(tp act "$g" 7 2>&1)
+    check "kit.ps1 act N K alone: the same errors" '[ "$a" = "$e1" ] && [ "$b" = "$e2" ] && [ "$(wc -l < "$TD/$g.tsv")" = "$n0" ]'
+fi
 finish

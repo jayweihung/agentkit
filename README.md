@@ -43,6 +43,7 @@ Windows（Windows PowerShell 5.1 內建就有，不用管理員權限）：
     kit add|rm|sync … --no-tell   這次不告訴開著的 agent（見下面）
     kit self-update               更新 kit 本身
     kit status --json             這個帳號用哪一版：kit 和每個來源的 commit、核准的 commit（給程式讀）
+       --fields tasks,channels,pending   只要這幾塊（0.32.1 起；self、approvals、pending、tasks、office、channels、sources、answered；沒要的不算，kit、api、user、at 一定有）
     kit uninstall [--self]        移除
 
 `kit self-update`（0.31.1 起）：沒有核准紀錄時，裝的是 clone 現在的分支的 upstream（例如 `github/master`，CI 測過才推上去的）那個 commit，不是 clone 的 HEAD：clone 裡還沒推上去、還沒過 CI 的 commit 不會裝上來，clone 的分支和檔案也不動（`git fetch` 之後用 `install.sh --rev <commit>`／`install.ps1 -Rev <commit>` 裝那個 commit）。印「已更新到 0.31.1（<commit>）」，再一行「裝的是 github/master 那一版；本機 clone 比它多 N 個 commit 沒裝」。分支沒有 upstream 時說一聲，裝 HEAD（跟以前一樣）。裝了哪個 commit 記在安裝資料夾的 `.rev`。

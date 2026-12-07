@@ -6856,6 +6856,10 @@ function Cmd-Task($rest) { # kit task new|list|show|say|set|take|done|act|meet|s
                 }
                 if ($json) { Out-Json ('{"id": ' + $tn[0] + ', "k": ' + $k + ', "woken": [' + ($woke.ToArray() -join ', ') + ']}') }
             } else {
+                if ($w1 -cmatch '^[0-9]+\z') {                         # digits only: an action number meant (act N K done, --wait), not a new action
+                    if ($w1.Length -le 9 -and [long]$w1 -ge 1 -and [long]$w1 -le $nk) { Die-C usage "行動 #$([long]$w1) 已經有了：要標做完用 kit task act $($tn[0]) $([long]$w1) done；要等什麼用 --wait；真的要開內容是數字的行動，加引號以外的字" }
+                    Die-C usage "行動的內容只有數字（$w1）：任務 #$($tn[0]) 沒有行動 #$w1；要開新行動，寫要做什麼"
+                }
                 $tx = Task-Text $w1 $use
                 if ($to -and -not (Task-Who $to)) { Die-C usage "agent 名稱只能有小寫英文字母、數字、-（別台的格子：機器/格子）：$to" }
                 $af = New-List
@@ -10518,11 +10522,20 @@ function Sign-Pending([string]$n, [string]$d, [string]$a) { # {"kind": "sign", .
         ', "since": ' + $(if ($since) { "${since}000" } else { 'null' }) + ', "machine": ' + (Json-S ([Environment]::MachineName)) + '}'
 }
 function Cmd-Status($rest) {
-    $rest = @($rest | Where-Object { $null -ne $_ })
-    if ($rest.Count -ne 1 -or $rest[0] -cne '--json') { Die-C usage '用法：kit status --json' }
+    $rest = @($rest | Where-Object { $null -ne $_ }); $js = $false; $fl = ''   # --fields a,b: only those blocks (the others not worked out)
+    $us = '用法：kit status --json [--fields self,approvals,pending,tasks,office,channels,sources,answered]'
+    for ($i = 0; $i -lt $rest.Count; $i++) {
+        if ($rest[$i] -ceq '--json') { $js = $true }
+        elseif ($rest[$i] -ceq '--fields') { if ($i + 1 -ge $rest.Count) { Die-C usage '--fields 後面要接區塊' }; $fl = [string]$rest[++$i] }
+        else { Die-C usage $us }
+    }
+    if (-not $js) { Die-C usage $us }
+    $fs = @($fl.Split(',') | Where-Object { $_ })
+    foreach ($x in $fs) { if ($x -cnotin 'self', 'approvals', 'pending', 'tasks', 'office', 'channels', 'sources', 'answered') { Die-C usage "--fields 沒有這一塊：$x（有 self、approvals、pending、tasks、office、channels、sources、answered）" } }
+    $want = { param($b) (-not $fl) -or ($fs -ccontains $b) }
     $self = 'null'; $appr = @(); $valid = $false; $approvals = 'null'; $pl = New-List
     $ma = M-Approvals
-    if ($ma) {
+    if ($ma -and ((& $want 'self') -or (& $want 'approvals') -or (& $want 'pending') -or (& $want 'sources'))) {
         $ad = if (Is-Url $ma) { Approvals-Dir } else { $ma }
         $f = Join-Path $ad 'approved.txt'; $serial = ''
         if (Test-Path -LiteralPath $f -PathType Leaf) {
@@ -10532,38 +10545,51 @@ function Cmd-Status($rest) {
         $approvals = "{`"serial`": $(Json-Uint $serial), `"used`": $(Json-Uint (State-Get 'approvals' 'serial')), `"valid`": $(if ($valid) { 'true' } else { 'false' })}"
     }
     $rp = Join-Path $KitLib '.repo'                          # kit's own clone (the one kit self-update pulls); its commit: the one installed (.rev)
-    $repo = if (Test-Path -LiteralPath $rp -PathType Leaf) { (Read-Text $rp).Trim() } else { '' }
+    $repo = if (((& $want 'self') -or (& $want 'pending')) -and (Test-Path -LiteralPath $rp -PathType Leaf)) { (Read-Text $rp).Trim() } else { '' }
     if ($repo) {
         $name = [IO.Path]::GetFileName($repo.TrimEnd('/', '\'))
         if (Test-Path -LiteralPath (Join-Path $repo '.git')) {
             $url = "$(@(Git-Q -C $repo remote get-url origin) -join '')".Trim()
             if ($LASTEXITCODE -eq 0 -and $url) { $name = Src-Name $url }
         }
-        $self = "{`"name`": $(Json-S $name), `"commit`": $(Json-OrNull $(if (Test-Path -LiteralPath (Join-Path $KitLib '.rev') -PathType Leaf) { (Read-Text (Join-Path $KitLib '.rev')).Trim() } else { Head-Sha $repo })), `"approved`": $(Json-OrNull (Appr-Sha $appr $name))}"
-        if ($valid) { $one = Sign-Pending $name $repo (Appr-Sha $appr $name); if ($one) { $pl.Add($one) } }
+        if (& $want 'self') { $self = "{`"name`": $(Json-S $name), `"commit`": $(Json-OrNull $(if (Test-Path -LiteralPath (Join-Path $KitLib '.rev') -PathType Leaf) { (Read-Text (Join-Path $KitLib '.rev')).Trim() } else { Head-Sha $repo })), `"approved`": $(Json-OrNull (Appr-Sha $appr $name))}" }
+        if ($valid -and (& $want 'pending')) { $one = Sign-Pending $name $repo (Appr-Sha $appr $name); if ($one) { $pl.Add($one) } }
     }
-    if ($valid) {                                            # what waits for the signer (a valid list only: else nothing is known)
-        foreach ($s in @(M-Sources)) {
-            if (-not $s -or -not (Is-Url $s)) { continue }
-            $one = Sign-Pending (Src-Name $s) (Src-Dir $s) (Appr-Sha $appr (Src-Name $s)); if ($one) { $pl.Add($one) }
-        }
-    }
-    foreach ($one in @(Pend-Json)) { if ($one) { $pl.Add($one) } }   # what agents (or services) here wait on the owner for
-    $pend = if ($pl.Count -gt 0) { "`n    " + ($pl.ToArray() -join ",`n    ") + "`n  " } else { '' }
-    $tl = @(Task-Cards 'status' @(Task-Ids) $false $TaskStatusMax)    # the tasks not done yet, newest first
-    $tasks = if ($tl.Count -gt 0) { "`n    " + ($tl -join ",`n    ") + "`n  " } else { '' }
-    $ob = Office-Boss; $otab = if ($ob[1]) { Task-AgentTab $ob[0] } else { '' }   # the supervisor (kit office) and its tab
     $sb = New-Object System.Text.StringBuilder
-    [void]$sb.Append("{`n  `"kit`": $(Json-S $KitVersion),`n  `"api`": $(Json-S $KitApi),`n  `"user`": $(Json-S ([Environment]::UserName)),`n  `"at`": $([DateTimeOffset]::UtcNow.ToUnixTimeSeconds()),`n  `"self`": $self,`n  `"approvals`": $approvals,`n  `"pending`": [$pend],`n  `"tasks`": [$tasks],`n  `"office`": {`"boss`": $(Json-S $ob[0]), `"tab`": $(Json-OrNull $otab)},`n  `"channels`": [$(@(Chan-List 'json' '') -join ', ')],`n  `"sources`": [")
-    $first = $true
-    foreach ($s in @(M-Sources)) {
-        if (-not $s) { continue }
-        if (-not $first) { [void]$sb.Append(',') }; $first = $false
-        $d = Src-Dir $s
-        [void]$sb.Append("`n    {`"name`": $(Json-S (Src-Name $s)), `"source`": $(Json-S (Url-Safe $s)), `"dir`": $(Json-S $d), `"commit`": $(Json-OrNull (Head-Sha $d)), `"approved`": $(Json-OrNull (Appr-Sha $appr (Src-Name $s)))}")
+    [void]$sb.Append("{`n  `"kit`": $(Json-S $KitVersion),`n  `"api`": $(Json-S $KitApi),`n  `"user`": $(Json-S ([Environment]::UserName)),`n  `"at`": $([DateTimeOffset]::UtcNow.ToUnixTimeSeconds())")
+    if (& $want 'self') { [void]$sb.Append(",`n  `"self`": $self") }
+    if (& $want 'approvals') { [void]$sb.Append(",`n  `"approvals`": $approvals") }
+    if (& $want 'pending') {
+        if ($valid) {                                        # what waits for the signer (a valid list only: else nothing is known)
+            foreach ($s in @(M-Sources)) {
+                if (-not $s -or -not (Is-Url $s)) { continue }
+                $one = Sign-Pending (Src-Name $s) (Src-Dir $s) (Appr-Sha $appr (Src-Name $s)); if ($one) { $pl.Add($one) }
+            }
+        }
+        foreach ($one in @(Pend-Json)) { if ($one) { $pl.Add($one) } }   # what agents (or services) here wait on the owner for
+        $pend = if ($pl.Count -gt 0) { "`n    " + ($pl.ToArray() -join ",`n    ") + "`n  " } else { '' }
+        [void]$sb.Append(",`n  `"pending`": [$pend]")
     }
-    if ($first) { [void]$sb.Append(']') } else { [void]$sb.Append("`n  ]") }
-    [void]$sb.Append(",`n  `"answered`": [$(Pend-Answered)]`n}")
+    if (& $want 'tasks') {
+        $tl = @(Task-Cards 'status' @(Task-Ids) $false $TaskStatusMax)    # the tasks not done yet, newest first
+        $tasks = if ($tl.Count -gt 0) { "`n    " + ($tl -join ",`n    ") + "`n  " } else { '' }
+        [void]$sb.Append(",`n  `"tasks`": [$tasks]")
+    }
+    if (& $want 'office') { $ob = Office-Boss; $otab = if ($ob[1]) { Task-AgentTab $ob[0] } else { '' }; [void]$sb.Append(",`n  `"office`": {`"boss`": $(Json-S $ob[0]), `"tab`": $(Json-OrNull $otab)}") }   # the supervisor (kit office) and its tab
+    if (& $want 'channels') { [void]$sb.Append(",`n  `"channels`": [$(@(Chan-List 'json' '') -join ', ')]") }
+    if (& $want 'sources') {
+        [void]$sb.Append(",`n  `"sources`": [")
+        $first = $true
+        foreach ($s in @(M-Sources)) {
+            if (-not $s) { continue }
+            if (-not $first) { [void]$sb.Append(',') }; $first = $false
+            $d = Src-Dir $s
+            [void]$sb.Append("`n    {`"name`": $(Json-S (Src-Name $s)), `"source`": $(Json-S (Url-Safe $s)), `"dir`": $(Json-S $d), `"commit`": $(Json-OrNull (Head-Sha $d)), `"approved`": $(Json-OrNull (Appr-Sha $appr (Src-Name $s)))}")
+        }
+        if ($first) { [void]$sb.Append(']') } else { [void]$sb.Append("`n  ]") }
+    }
+    if (& $want 'answered') { [void]$sb.Append(",`n  `"answered`": [$(Pend-Answered)]") }
+    [void]$sb.Append("`n}")
     Out-Json $sb.ToString()
 }
 

@@ -25,6 +25,8 @@ out=$(PATH="$FHC:$PATH" ok say "沒有主管格" --json 2>/dev/null); rc=$?; o2=
 check "office say: no tab bound to office.conf's boss: a notice, not sent, exit 0" '[ $rc -eq 0 ] && printf "%s" "$out" | mj /dev/stdin "assert d=={\"id\":3,\"boss\":\"lead\",\"tab\":None,\"sent\":False,\"from\":None}, d" && [ "$(tail -n 1 "$TD/3.tsv" | cut -f2,5,6)" = "$(printf "notice\t還沒有主管格（office.conf 的 boss=）\t")" ] && [ "$(wc -l < "$FHC/log" | tr -d " ")" = 1 ] && [ "$o2" = "$(printf "開了任務 #4：沒有主管格\n還沒有主管格（office.conf 的 boss=）")" ]'
 AGENTKIT_CONFIG="$OF/conf" "$KIT" status --json > "$OF/st.json" 2>/dev/null
 check "status --json: office after tasks: the boss, its tab (none: null)" 'mj "$OF/st.json" "assert list(d)[list(d).index(\"tasks\") + 1]==\"office\" and d[\"office\"]=={\"boss\":\"lead\",\"tab\":None}, d[\"office\"]"'
+AGENTKIT_CONFIG="$OF/conf" "$KIT" status --json --fields tasks,channels,pending > "$OF/sf.json" 2>/dev/null; e1=$(AGENTKIT_CONFIG="$OF/conf" "$KIT" status --json --fields tasks,nope 2>&1 >/dev/null)
+check "status --json --fields: only those blocks (the same as the whole), in its order; a block not known: usage" 'mj "$OF/sf.json" "import json; w=json.load(open(\"$OF/st.json\")); assert list(d)==[\"kit\",\"api\",\"user\",\"at\",\"pending\",\"tasks\",\"channels\"] and all(d[k]==w[k] for k in (\"pending\",\"tasks\",\"channels\")), d" && case $e1 in *"沒有這一塊：nope"*) true;; *) false;; esac'
 printf 'boss=Lead\n' > "$OF/conf/office.conf"
 e1=$(ok say x --json 2>/dev/null); r1=$?
 e2=$(ok say --json 2>/dev/null); r2=$?; e3=$(ok say "$(printf "%0301d" 0)" --json 2>/dev/null); r3=$?
@@ -64,6 +66,8 @@ if [ -n "$PWSH" ]; then
     done
     a=$(AGENTKIT_CONFIG="$OF/conf" "$KIT" status --json 2>/dev/null | at0); b=$(AGENTKIT_CONFIG="$OF/conf" kps status --json 2>/dev/null | at0)
     check "kit.ps1 status --json: the same office" '[ -n "$a" ] && [ "$a" = "$b" ]'
+    a=$(AGENTKIT_CONFIG="$OF/conf" "$KIT" status --json --fields tasks,channels,pending 2>/dev/null | at0); b=$(AGENTKIT_CONFIG="$OF/conf" kps status --json --fields tasks,channels,pending 2>/dev/null | at0)
+    check "kit.ps1 status --json --fields: the same blocks" '[ -n "$a" ] && [ "$a" = "$b" ]'
     printf 'boss=lead\n' > "$OF/conf/office.conf"
     a=$(AGENTKIT_CONFIG="$OF/conf" "$KIT" status --json 2>/dev/null | at0); b=$(AGENTKIT_CONFIG="$OF/conf" kps status --json 2>/dev/null | at0); c=$(op say "PS 沒有主管格" 2>&1)
     check "kit.ps1 status --json, say: a boss with no tab, the same" '[ -n "$a" ] && [ "$a" = "$b" ] && [ "$c" = "$(printf "開了任務 #11：PS 沒有主管格\n還沒有主管格（office.conf 的 boss=）")" ]'

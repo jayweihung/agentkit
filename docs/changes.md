@@ -15,6 +15,9 @@
 - 新：`live --read <repo|檔案> [--on 機器]`：kit 自己讀（`how` 是 `read`），直接給的是 `reported`；外面的 `same` 只算 kit 讀到的。`kit self-update` 換版後自動記到卡上還沒做，先由出版的程式跑 `--read`。
 - 改：排隊的訊息同一件事一個 key，新的取代舊的（叫醒 `task:N:act:J`、事件 `task:N:event:種類:鍵`、巡邏 `task:N:patrol`、頻道 `chan:頻道:編號`），不再每則一個 key 一直排著重放；同一個事件叫醒同一格的幾個行動合成一則；每則前面帶送出時間 `HH:MM`；hc 有 `--ttl` 時巡邏帶 idle、叫醒帶 6 小時；行動或卡 done 時 hc 有 `unqueue` 就丟掉那張卡還在排的。
 - kit api 1.47。
+- 快：`kit status --json` 在 Mac 負載 165–190 時從 5.3 秒變 1.2–1.6 秒（每一項等你的事不再一行一個 `sed`／`grep`，每張卡的 ask 一個 awk 讀完，JSON 在 shell 裡組、不開子行程；格子綁的 agent 一個 awk 找）。讀的時候本來就不跑 git（sha 的 tree 在 `kit task set` 時就存了）。kit.ps1 這次沒變快（它的時間大多在讀任務卡和 PowerShell 本身啟動）。
+- 新：`kit status --json --fields tasks,channels,pending`：只要的區塊，其他不算（同上的負載下 0.8 秒）。可以挑 `self`、`approvals`、`pending`、`tasks`、`office`、`channels`、`sources`、`answered`；不認得的：`usage`。`kit`、`api`、`user`、`at` 一定有。
+- 改：`kit task act <編號> <K>` 只有一個數字、沒有別的：不再開一個內容是那個數字的行動，報錯（`usage`）。K 是已經有的行動：告訴你標做完用 `kit task act <編號> <K> done`、要等什麼用 `--wait`。
 
 ## 0.32.0（2026-12-07）
 

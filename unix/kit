@@ -3606,7 +3606,7 @@ agent_pid() { # the agent process above this kit (claude, codex, omp: the progra
                   if (t != "") { print p " " t; exit }
                   p = up[p] } }'
 }
-proc_start() { ps -o lstart= -p "$1" 2>/dev/null | tr -s ' ' | sed 's/^ //; s/ $//'; }
+proc_start() { ps -o lstart= -p "$1" 2>/dev/null | awk '{ $1 = $1; print }'; }
 note_read() { # note_read KEY : N_TOOL N_DIR N_AT N_TEXT of that note (KEY: a pid or codex-<thread>; 1 when there is none
     # or the pid was reused)
     local f="$NOTE_DIR/$1" st
@@ -3816,16 +3816,19 @@ proc_up() { # proc_up PID : that process and the ones above it (at most 12, spac
     printf '%s' "$out"
 }
 pend_read() { # pend_read ID [FILE] : P_PID P_DIR P_AT P_WHAT P_UP P_TAB P_AGENT P_CHOICES (one a line) P_SIGN P_FYI (1 or empty) of that item; 1 when there is none or its agent is gone
-    local f=${2:-$PEND_DIR/$1} st
+    local f=${2:-$PEND_DIR/$1} st l i=0 s1=""
     P_PID=; P_DIR=; P_AT=; P_WHAT=; P_UP=; P_TAB=; P_AGENT=; P_CHOICES=; P_SIGN=; P_FYI=
     [ -f "$f" ] || return 1
-    P_PID=$(sed -n 2p "$f"); P_DIR=$(sed -n 3p "$f"); P_AT=$(sed -n 4p "$f"); P_WHAT=$(sed -n 5p "$f"); P_UP=$(sed -n 6p "$f" | tr -cd '0-9 ')
-    P_TAB=$(sed -n 7p "$f"); P_AGENT=$(sed -n 8p "$f"); P_CHOICES=$(sed -n '9,$p' "$f" | grep -v -e '^$' -e "^$TAB")
-    ! sed -n '9,$p' "$f" | grep -qx "${TAB}sign" || P_SIGN=1
-    ! sed -n '9,$p' "$f" | grep -qx "${TAB}fyi" || P_FYI=1
+    while IFS= read -r l || [ -n "$l" ]; do                     # (read by the shell itself: kit status reads every item, twice)
+        i=$((i + 1))
+        case $i in
+            1) s1=$l;; 2) P_PID=$l;; 3) P_DIR=$l;; 4) P_AT=$l;; 5) P_WHAT=$l;; 6) P_UP=${l//[!0-9 ]/};; 7) P_TAB=$l;; 8) P_AGENT=$l;;
+            *) case $l in "${TAB}sign") P_SIGN=1;; "${TAB}fyi") P_FYI=1;; ""|"$TAB"*) ;; *) P_CHOICES="$P_CHOICES${P_CHOICES:+$LF}$l";; esac;;
+        esac
+    done < "$f"
     if [ -n "$P_PID" ] && [ -z "$P_AGENT" ]; then              # an agent's waits on until done: a new tab of it takes it on                                 # gone: no such process, or another process has that pid
-        kill -0 "$P_PID" 2>/dev/null || [ -n "$(proc_start "$P_PID")" ] || return 1
-        st=$(proc_start "$P_PID"); [ -z "$st" ] || [ "$(sed -n 1p "$f")" = "$st" ] || return 1
+        st=$(proc_start "$P_PID"); kill -0 "$P_PID" 2>/dev/null || [ -n "$st" ] || return 1
+        [ -z "$st" ] || [ "$s1" = "$st" ] || return 1
     fi
     [ -n "$P_WHAT" ]
 }
@@ -3836,12 +3839,20 @@ pend_task() { # pend_task ID SINCE [ASKS] : the task item ID was asked in (its n
 pend_json() { # one {"kind": "owner", ...} line per item that still waits
     local id m asks
     m=$(hostname -s 2>/dev/null || uname -n); asks=$(task_asks)
-    pend_ids | while IFS= read -r id; do
+    json_sv m "$m"
+    pend_ids | while IFS= read -r id; do                       # (the JSON built in this shell: a subshell a field made kit status slow)
         pend_read "$id" || continue
-        printf '{"kind": "owner", "id": %s, "what": %s, "since": %s000, "machine": %s, "dir": %s, "pid": %s, "up": [%s], "tab": %s, "agent": %s, "choices": [%s], "task": %s, "sign": %s, "fyi": %s}\n' "$(json_s "$id")" "$(json_s "$P_WHAT")" \
-            "${P_AT:-0}" "$(json_s "$m")" "$(json_or_null "$P_DIR")" "$(json_uint "$P_PID")" "$(printf '%s' "$P_UP" | awk '{ for (i = 1; i <= NF; i++) printf "%s%d", (i > 1 ? ", " : ""), $i }')" "$(json_or_null "$P_TAB")" "$(json_or_null "$P_AGENT")" \
-            "$(printf '%s\n' "$P_CHOICES" | while IFS= read -r c; do [ -z "$c" ] || printf '%s\n' "$(json_s "$c")"; done | awk '{ printf "%s%s", (NR > 1 ? ", " : ""), $0 }')" \
-            "$(json_uint "$(pend_task "$id" "$P_AT" "$asks")")" "$( [ -n "$P_SIGN" ] && echo true || echo false)" "$( [ -n "$P_FYI" ] && echo true || echo false)"
+        local i w d p u="" t a c x ch="" k
+        json_sv i "$id"; json_sv w "$P_WHAT"; d=null; [ -z "$P_DIR" ] || json_sv d "$P_DIR"; t=null; [ -z "$P_TAB" ] || json_sv t "$P_TAB"; a=null; [ -z "$P_AGENT" ] || json_sv a "$P_AGENT"
+        case $P_PID in ""|*[!0-9]*) p=null;; *) p=$((10#$P_PID));; esac
+        for x in $P_UP; do u="$u${u:+, }$((10#$x))"; done
+        while IFS= read -r c; do [ -z "$c" ] || { json_sv x "$c"; ch="$ch${ch:+, }$x"; }; done <<EOF
+$P_CHOICES
+EOF
+        k=$(pend_task "$id" "$P_AT" "$asks"); case $k in ""|*[!0-9]*) k=null;; *) k=$((10#$k));; esac
+        P_SIGN=${P_SIGN:+true}; P_FYI=${P_FYI:+true}
+        printf '{"kind": "owner", "id": %s, "what": %s, "since": %s000, "machine": %s, "dir": %s, "pid": %s, "up": [%s], "tab": %s, "agent": %s, "choices": [%s], "task": %s, "sign": %s, "fyi": %s}\n' "$i" "$w" \
+            "${P_AT:-0}" "$m" "$d" "$p" "$u" "$t" "$a" "$ch" "$k" "${P_SIGN:-false}" "${P_FYI:-false}"
     done
 }
 pend_from() { # pend_from FROM : PFROM, where an answer came from (desktop, phone, terminal; empty: terminal), else usage
@@ -4261,7 +4272,8 @@ task_cards() { # task_cards MODE FILE... : TASK_AWK over them (TASK_ALL, TASK_MA
     TASK_PEND=$p LC_ALL=C awk -v mode="$m" -v now="$(date +%s)" -v all="${TASK_ALL:-}" -v max="${TASK_MAX:-0}" -v wake="${TASK_WAKE:-}" -v idle="${TASK_IDLE:-7200}" "$TASK_AWK" "$@"
 }
 task_asks() { # "id TAB time TAB N" of every ask line in the task files
-    local n; for n in $(task_ids); do LC_ALL=C awk -F'\t' -v n="$n" '$2 == "ask" && $1 ~ /^[0-9]+$/ { print $6 "\t" $1 "\t" n }' "$TASK_DIR/$n.tsv"; done
+    local n; set --; for n in $(task_ids); do set -- "$@" "$TASK_DIR/$n.tsv"; done   # (one awk for them all)
+    [ $# -eq 0 ] || LC_ALL=C awk -F'\t' 'FNR == 1 { n = FILENAME; sub(/.*\//, "", n); sub(/\.tsv$/, "", n) } $2 == "ask" && $1 ~ /^[0-9]+$/ { print $6 "\t" $1 "\t" n }' "$@"
 }
 task_here() { # task_here [N] : TN TF of task N (one that is there), else of the task the tab this runs in has (H_TAB's
     # tab.tsv; none, or not there: TN empty)
@@ -4290,9 +4302,12 @@ task_add() { # task_add KIND TEXT EXTRA [AGENT TAB] : one line at the end of $TF
 }
 task_agent_tab() { # task_agent_tab AGENT : the first tab (by name) bound to that agent (kit tab bind, kit open --agent); none: AGENT
     # itself when it is a tab (--agent t3: a tab's id here, or <machine>/<tab>)
-    local d
+    local d a=$1
     [ -n "$1" ] || return 1
-    for d in $(ls "$KIT_CONF/tabs" 2>/dev/null | LC_ALL=C sort); do [ "$(tab_get "$(tab_dir "$d")" agent)" = "$1" ] && { printf '%s\n' "$d"; return 0; }; done
+    set --; for d in $(ls "$KIT_CONF/tabs" 2>/dev/null | LC_ALL=C sort); do [ ! -f "$KIT_CONF/tabs/$d/tab.tsv" ] || set -- "$@" "$d/tab.tsv"; done
+    d=""; [ $# -eq 0 ] || d=$(cd "$KIT_CONF/tabs" && awk -F'\t' -v a="$a" '$1 == "agent" && !(FILENAME in s) { s[FILENAME]; if ($2 == a) { f = FILENAME; sub(/\/tab\.tsv$/, "", f); print f; exit } }' "$@" 2>/dev/null)   # (one awk for all the tabs)
+    [ -z "$d" ] || { printf '%s\n' "$d"; return 0; }
+    set -- "$a"
     if far_tab "$1" || { case $1 in [.-]*|*[!A-Za-z0-9._-]*) false;; esac && [ -f "$(tab_dir "$1")/tab.tsv" ]; }; then printf '%s\n' "$1"; return 0; fi
     return 1
 }
@@ -4613,6 +4628,12 @@ $out
 EOF2
                 [ -z "$json" ] || printf '{"id": %s, "k": %s, "woken": [%s]}\n' "$TN" "$k" "$a" >&3
             else
+                case $w1 in ""|*[!0-9]*) ;; *)                         # digits only: an action number meant (act N K done, --wait), not a new action
+                    if [ ${#w1} -le 9 ] && [ $((10#$w1)) -ge 1 ] && [ $((10#$w1)) -le "$nk" ]; then
+                        die_c usage "行動 #$((10#$w1)) 已經有了：要標做完用 kit task act $TN $((10#$w1)) done；要等什麼用 --wait；真的要開內容是數字的行動，加引號以外的字"
+                    fi
+                    die_c usage "行動的內容只有數字（$w1）：任務 #${TN} 沒有行動 #${w1}；要開新行動，寫要做什麼";;
+                esac
                 task_text "$w1"
                 [ -z "$to" ] || task_who "$to" || die_c usage "agent 名稱只能有小寫英文字母、數字、-（別台的格子：機器/格子）：$to"
                 k=""
@@ -5978,12 +5999,13 @@ cmd_sync() { # kit sync [--force] [--dry-run | --expect HASH]
     version_nag
 }
 
-json_s() { # a JSON string: \ " TAB LF CR escaped, other control characters dropped (the same as kit.ps1)
-    local s=$1
+json_s() { local j; json_sv j "$1"; printf '%s' "$j"; }
+json_sv() { # json_sv VAR STRING : STRING as a JSON string into VAR (no subshell): \ " TAB LF CR escaped, other control characters dropped (the same as kit.ps1)
+    local s=$2
     s=${s//\\/\\\\}; s=${s//\"/\\\"}
     s=${s//$TAB/\\t}; s=${s//$'\n'/\\n}; s=${s//$'\r'/\\r}
     case $s in *[$'\001'-$'\037']*) s=$(printf '%s' "$s" | LC_ALL=C tr -d '\000-\037');; esac
-    printf '"%s"' "$s"
+    printf -v "$1" '"%s"' "$s"
 }
 item_desc() { # item_desc KIND FILE : the description of a skill or agent (frontmatter), of an MCP yaml, or a rule's first "# " heading
     local l
@@ -8555,7 +8577,7 @@ cmd_approve() { # kit approve [<approvals repo>] <source clone>... [--key <ssh k
 # Read only: no network (no clone, pull or fetch), nothing written, no lock. An account a panel cannot ask (root)
 # runs kit status --json > FILE itself and the panel reads that file.
 head_sha() { [ -e "$1/.git" ] && git -C "$1" rev-parse -q --verify HEAD 2>/dev/null; }   # head_sha DIR : when DIR is a git clone
-json_uint() { case $1 in ""|*[!0-9]*) printf null;; *) printf '%s' "$1" | sed 's/^0*\(.\)/\1/';; esac; }   # a number, or null
+json_uint() { local n=$1; case $n in ""|*[!0-9]*) printf null;; *) while [ ${#n} -gt 1 ] && [ "${n#0}" != "$n" ]; do n=${n#0}; done; printf '%s' "$n";; esac; }   # a number, or null
 sign_pending() { # sign_pending NAME DIR APPROVED : {"kind": "sign", ...} when the source's remote (as kit's last fetch saw it) is
     # past the commit approved.txt names: commits waiting for the signer (signed on the Mac, never here). Nothing else.
     local n=$1 d=$2 a=$3 head c since what
@@ -8573,9 +8595,19 @@ sign_pending() { # sign_pending NAME DIR APPROVED : {"kind": "sign", ...} when t
         "$(json_uint "$c")" "$(json_s "$head")" "$( [ -n "$since" ] && printf '%s000' "$since" || printf null)" "$(json_s "$(hostname -s 2>/dev/null || uname -n)")"
 }
 cmd_status() {
-    [ $# -eq 1 ] && [ "$1" = --json ] || die_c usage "用法：kit status --json"
-    local repo url name s d f ad appr="" valid=false first=1 self=null approvals=null
-    if [ -n "$M_APPROVALS" ]; then                           # only what is here already: the clone kit sync keeps, or the folder
+    local fl="" js=""                                          # --fields a,b: only those blocks (the others not worked out)
+    while [ $# -gt 0 ]; do
+        case $1 in
+            --json) js=1;;
+            --fields) [ $# -ge 2 ] || die_c usage "--fields 後面要接區塊"; fl=$2; shift;;
+            *) die_c usage "用法：kit status --json [--fields self,approvals,pending,tasks,office,channels,sources,answered]";;
+        esac; shift
+    done
+    [ -n "$js" ] || die_c usage "用法：kit status --json [--fields self,approvals,pending,tasks,office,channels,sources,answered]"
+    local f; for f in ${fl//,/ }; do case $f in self|approvals|pending|tasks|office|channels|sources|answered) ;; *) die_c usage "--fields 沒有這一塊：$f（有 self、approvals、pending、tasks、office、channels、sources、answered）";; esac; done
+    want() { [ -z "$fl" ] || case ",$fl," in *",$1,"*) true;; *) false;; esac; }
+    local repo url name s d ad appr="" valid=false first=1 self=null approvals=null
+    if [ -n "$M_APPROVALS" ] && { want self || want approvals || want pending || want sources; }; then   # only what is here already: the clone kit sync keeps, or the folder
         if is_url "$M_APPROVALS"; then ad=$(approvals_dir); else ad=$M_APPROVALS; fi
         f="$ad/approved.txt"
         if [ -f "$f" ] && [ -f "$f.sig" ] && [ -f "$M_SIGNERS" ] && approvals_sig_ok "$f"; then
@@ -8584,41 +8616,53 @@ cmd_status() {
         approvals="{\"serial\": $(json_uint "$(awk '{ sub(/\r$/, "") } $1 == "serial:" { print $2; exit }' "$f" 2>/dev/null)"), \"used\": $(json_uint "$(state_get approvals serial)"), \"valid\": $valid}"
     fi
     local pend="" one
-    repo=$(cat "$KIT_LIB/.repo" 2>/dev/null)                  # kit's own clone (the one kit self-update pulls); its commit: the one installed (.rev)
+    repo=""; { want self || want pending; } && repo=$(cat "$KIT_LIB/.repo" 2>/dev/null)   # kit's own clone (the one kit self-update pulls); its commit: the one installed (.rev)
     if [ -n "$repo" ]; then
         name=$(basename "$repo")
         [ -e "$repo/.git" ] && url=$(git -C "$repo" remote get-url origin 2>/dev/null) && [ -n "$url" ] && name=$(src_name "$url")
-        self="{\"name\": $(json_s "$name"), \"commit\": $(json_or_null "$(cat "$KIT_LIB/.rev" 2>/dev/null || head_sha "$repo")"), \"approved\": $(json_or_null "$(printf '%s\n' "$appr" | awk -v n="$name" '$1 == n { print $2; exit }')")}"
-        [ $valid = true ] && one=$(sign_pending "$name" "$repo" "$(printf '%s\n' "$appr" | awk -v n="$name" '$1 == n { print $2; exit }')") && [ -n "$one" ] && pend="$pend$one$LF"
+        ! want self || self="{\"name\": $(json_s "$name"), \"commit\": $(json_or_null "$(cat "$KIT_LIB/.rev" 2>/dev/null || head_sha "$repo")"), \"approved\": $(json_or_null "$(printf '%s\n' "$appr" | awk -v n="$name" '$1 == n { print $2; exit }')")}"
+        want pending && [ $valid = true ] && one=$(sign_pending "$name" "$repo" "$(printf '%s\n' "$appr" | awk -v n="$name" '$1 == n { print $2; exit }')") && [ -n "$one" ] && pend="$pend$one$LF"
     fi
-    if [ $valid = true ]; then                               # what waits for the signer (a valid list only: else nothing is known)
+    if want pending; then
+        if [ $valid = true ]; then                               # what waits for the signer (a valid list only: else nothing is known)
+            while IFS= read -r s; do
+                [ -n "$s" ] && is_url "$s" || continue
+                name=$(src_name "$s"); one=$(sign_pending "$name" "$(src_dir "$s")" "$(printf '%s\n' "$appr" | awk -v n="$name" '$1 == n { print $2; exit }')")
+                [ -z "$one" ] || pend="$pend$one$LF"
+            done <<EOF
+$(m_sources)
+EOF
+        fi
+        one=$(pend_json); [ -z "$one" ] || pend="$pend$one$LF"   # what agents (or services) here wait on the owner for
+    fi
+    printf '{\n  "kit": %s,\n  "api": %s,\n  "user": %s,\n  "at": %s' "$(json_s "$KIT_VERSION")" "$(json_s "$KIT_API")" "$(json_s "$(id -un)")" "$(date +%s)"
+    ! want self || printf ',\n  "self": %s' "$self"
+    ! want approvals || printf ',\n  "approvals": %s' "$approvals"
+    ! want pending || printf ',\n  "pending": [%s]' "$(printf '%s' "$pend" | awk 'NF { printf "%s\n    %s", (n++ ? "," : ""), $0 } END { if (n) printf "\n  " }')"
+    if want tasks; then
+        one=$(TASK_MAX=$TASK_STATUS_MAX task_list status)      # the tasks not done yet, newest first
+        printf ',\n  "tasks": [%s]' "$(printf '%s\n' "$one" | awk 'NF { printf "%s\n    %s", (n++ ? "," : ""), $0 } END { if (n) printf "\n  " }')"
+    fi
+    if want office; then
+        office_boss && s=$(task_agent_tab "$OB") || s=""        # the supervisor (kit office) and its tab
+        printf ',\n  "office": {"boss": %s, "tab": %s}' "$(json_s "$OB")" "$(json_or_null "$s")"
+    fi
+    ! want channels || printf ',\n  "channels": [%s]' "$(chan_list json | awk 'NF { printf "%s%s", (n++ ? ", " : ""), $0 }')"   # as kit channel list --json has them
+    if want sources; then
+        printf ',\n  "sources": ['
         while IFS= read -r s; do
-            [ -n "$s" ] && is_url "$s" || continue
-            name=$(src_name "$s"); one=$(sign_pending "$name" "$(src_dir "$s")" "$(printf '%s\n' "$appr" | awk -v n="$name" '$1 == n { print $2; exit }')")
-            [ -z "$one" ] || pend="$pend$one$LF"
+            [ -n "$s" ] || continue
+            [ $first = 1 ] || printf ','; first=0
+            d=$(src_dir "$s"); name=$(src_name "$s")
+            printf '\n    {"name": %s, "source": %s, "dir": %s, "commit": %s, "approved": %s}' "$(json_s "$name")" "$(json_s "$(url_safe "$s")")" "$(json_s "$d")" \
+                "$(json_or_null "$(head_sha "$d")")" "$(json_or_null "$(printf '%s\n' "$appr" | awk -v n="$name" '$1 == n { print $2; exit }')")"
         done <<EOF
 $(m_sources)
 EOF
+        if [ $first = 1 ]; then printf ']'; else printf '\n  ]'; fi
     fi
-    one=$(pend_json); [ -z "$one" ] || pend="$pend$one$LF"   # what agents (or services) here wait on the owner for
-    one=$(TASK_MAX=$TASK_STATUS_MAX task_list status)          # the tasks not done yet, newest first
-    office_boss && s=$(task_agent_tab "$OB") || s=""            # the supervisor (kit office) and its tab
-    d=$(chan_list json | awk 'NF { printf "%s%s", (n++ ? ", " : ""), $0 }')   # the channels, as kit channel list --json has them
-    printf '{\n  "kit": %s,\n  "api": %s,\n  "user": %s,\n  "at": %s,\n  "self": %s,\n  "approvals": %s,\n  "pending": [%s],\n  "tasks": [%s],\n  "office": {"boss": %s, "tab": %s},\n  "channels": [%s],\n  "sources": [' \
-        "$(json_s "$KIT_VERSION")" "$(json_s "$KIT_API")" "$(json_s "$(id -un)")" "$(date +%s)" "$self" "$approvals" \
-        "$(printf '%s' "$pend" | awk 'NF { printf "%s\n    %s", (n++ ? "," : ""), $0 } END { if (n) printf "\n  " }')" \
-        "$(printf '%s\n' "$one" | awk 'NF { printf "%s\n    %s", (n++ ? "," : ""), $0 } END { if (n) printf "\n  " }')" "$(json_s "$OB")" "$(json_or_null "$s")" "$d"
-    while IFS= read -r s; do
-        [ -n "$s" ] || continue
-        [ $first = 1 ] || printf ','; first=0
-        d=$(src_dir "$s"); name=$(src_name "$s")
-        printf '\n    {"name": %s, "source": %s, "dir": %s, "commit": %s, "approved": %s}' "$(json_s "$name")" "$(json_s "$(url_safe "$s")")" "$(json_s "$d")" \
-            "$(json_or_null "$(head_sha "$d")")" "$(json_or_null "$(printf '%s\n' "$appr" | awk -v n="$name" '$1 == n { print $2; exit }')")"
-    done <<EOF
-$(m_sources)
-EOF
-    if [ $first = 1 ]; then printf ']'; else printf '\n  ]'; fi
-    printf ',\n  "answered": [%s]\n}\n' "$(pend_answered)"
+    ! want answered || printf ',\n  "answered": [%s]' "$(pend_answered)"
+    printf '\n}\n'
 }
 
 # ---------- agents: the definitions (agents/<name>.md), for programs that show agents ----------
