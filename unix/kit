@@ -4726,7 +4726,7 @@ task_check_commit() { # task_check_commit MSGFILE : the message names a card not
     o=$("$0" task show "$n" --json 2>/dev/null) || {
         case $o in *'"code": "not_found"'*) die_c not_found "任務卡 #${n} 不存在：開新卡（kit task new \"…\"）或用已有的卡，改 commit 訊息的 Task: 那行";; esac
         warn "問不到任務卡 #${n}（$(printf '%s' "$o" | sed -n 's/.*"message": "\([^"]*\)".*/\1/p')），先放行"; return 0; }
-    case $o in *'"state": "done"'*) die_c usage "任務卡 #${n} 已經做完了：開新卡（kit task new \"…\"）或用還在做的卡，改 commit 訊息的 Task: 那行";; esac
+    case ${o%%'"acts": ['*} in *'"state": "done"'*) die_c usage "任務卡 #${n} 已經做完了：開新卡（kit task new \"…\"）或用還在做的卡，改 commit 訊息的 Task: 那行";; esac
     return 0
 }
 # ---------- hc send to another tab names the card: [#channel #N] in front (PreToolUse: Claude's settings.json, kit codex-guard) ----------
@@ -5425,7 +5425,9 @@ EOF2
         X[g] = X[g] (X[g] != "" ? "；" : "") "#" $2 "：" $5; C[g] = $6 } END { for (i = 1; i <= n; i++) print o[i], J[o[i]], C[o[i]], X[o[i]] }' |
     while IFS=$US read -r id ag t j ch x; do
         TN=$id; TF="$TASK_DIR/$id.tsv"
-        task_wake1 "$ag" "$t" "事件：$kd $dk $w → 叫醒 ${ag:-${t:-你}}（行動 ${j//,/、}）" "[#${ch:+$ch #}$TN] 等的事到了：$kd $dk ${w}${note:+（${note}）} → 行動 ${x}" "task:${TN}:event:${kd}:${WKEY}"
+        hn=""; [ "$kd:$rs" != ci:ok ] || case $j in *,*) hn="。做完的照樣標：kit task act ${TN} <行動> done --proof \"ci ${dk} 綠：<看到什麼>\"";;   # (#93: green, a done not forgotten)
+            *) hn="。做完了就標：kit task act ${TN} ${j} done --proof \"ci ${dk} 綠：<看到什麼>\"";; esac
+        task_wake1 "$ag" "$t" "事件：$kd $dk $w → 叫醒 ${ag:-${t:-你}}（行動 ${j//,/、}）" "[#${ch:+$ch #}$TN] 等的事到了：$kd $dk ${w}${note:+（${note}）} → 行動 ${x}${hn}" "task:${TN}:event:${kd}:${WKEY}"
         for k in ${j//,/ }; do
             printf '%s\n' "{\"id\": $id, \"k\": $k, \"agent\": $(json_or_null "$ag"), \"tab\": $(json_or_null "$WT"), \"sent\": $WOK}" >> "$gf"
             [ -n "$json" ] || say "  任務 #${TN} 行動 #${k}（${ag:-${WT:-你}}）：$(printf '%s\n' "$gw" | awk -F"$US" -v i="$id" -v k="$k" '$1 == i && $2 == k { print $5; exit }')$( [ $WOK = true ] && printf '（送給 %s）' "$WT" || echo '（沒送到）')"

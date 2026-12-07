@@ -7107,7 +7107,7 @@ function Cmd-Event($rest) { # kit event ci|pr|review|ask|on <key> <result> [--no
     foreach ($g in $gw) {                                              # the actions of one card woken in one tab: one message (the event's key: a newer one of it replaces it)
         $c = $g.Split("`t"); $n = $c[0]; $ag = $c[1]; $t = $c[2]; $f = Join-Path $TaskDir "$n.tsv"; $ga = $gj[$g]; $ch = $ga[0][2]
         $who = if ($ag) { $ag } elseif ($t) { $t } else { '你' }
-        $wk = Task-Wake1 $n $f $ag $t "事件：$kd $dk $w → 叫醒 $who（行動 $((@($ga | ForEach-Object { $_[0] })) -join '、')）" ('[#' + $(if ($ch) { "$ch #" }) + $n + "] 等的事到了：$kd $dk $w" + $(if ($note) { "（$note）" }) + ' → 行動 ' + ((@($ga | ForEach-Object { '#' + $_[0] + '：' + $_[1] })) -join '；')) $ht "task:${n}:event:${kd}:$ky"
+        $wk = Task-Wake1 $n $f $ag $t "事件：$kd $dk $w → 叫醒 $who（行動 $((@($ga | ForEach-Object { $_[0] })) -join '、')）" ('[#' + $(if ($ch) { "$ch #" }) + $n + "] 等的事到了：$kd $dk $w" + $(if ($note) { "（$note）" }) + ' → 行動 ' + ((@($ga | ForEach-Object { '#' + $_[0] + '：' + $_[1] })) -join '；') + $(if ("${kd}:$rs" -ceq 'ci:ok') { if (@($ga).Count -gt 1) { "。做完的照樣標：kit task act $n <行動> done --proof `"ci $dk 綠：<看到什麼>`"" } else { "。做完了就標：kit task act $n $(@($ga)[0][0]) done --proof `"ci $dk 綠：<看到什麼>`"" } })) $ht "task:${n}:event:${kd}:$ky"
         foreach ($ge in $ga) {
             $js.Add('{"id": ' + $n + ', "k": ' + $ge[0] + ', "agent": ' + (Json-OrNull $ag) + ', "tab": ' + (Json-OrNull $wk[0]) + ', "sent": ' + $(if ($wk[1]) { 'true' } else { 'false' }) + '}')
             if (-not $json) { Say ("  任務 #$n 行動 #$($ge[0])（" + $(if ($ag) { $ag } elseif ($wk[0]) { $wk[0] } else { '你' }) + "）：$($ge[1])" + $(if ($wk[1]) { "（送給 $($wk[0])）" } else { '（沒送到）' })) }
@@ -7219,6 +7219,7 @@ function Task-CheckCommit($a) { # the message (file A[0]) names a card not done 
         if ($o.Contains('"code": "not_found"')) { Die-C not_found "任務卡 #$n 不存在：開新卡（kit task new `"…`"）或用已有的卡，改 commit 訊息的 Task: 那行" }
         $m = if ($o -cmatch '"message": "([^"]*)"') { $Matches[1] } else { '' }; Warn "問不到任務卡 #$n（$m），先放行"; return
     }
+    $oi = $o.IndexOf('"acts": [', [StringComparison]::Ordinal); if ($oi -ge 0) { $o = $o.Substring(0, $oi) }   # (the card's own state: each action's now has one too)
     if ($o.Contains('"state": "done"')) { Die-C usage "任務卡 #$n 已經做完了：開新卡（kit task new `"…`"）或用還在做的卡，改 commit 訊息的 Task: 那行" }
 }
 function Commit-Repos { # @(name, folder) of each channel repo (kit channel's repos=) found here: ~/NAME, ~/src/NAME, ~/code/NAME, ~/git/NAME, ~/projects/NAME.
