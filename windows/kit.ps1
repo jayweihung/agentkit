@@ -7465,6 +7465,10 @@ function Cmd-Task($rest) { # kit task new|list|show|say|set|take|done|act|meet|s
                     $t = ''; foreach ($x in $tk) { $c = ([string]$x).Split([char]31); if ($c[1] -ceq $to -and $c[0]) { $t = $c[0]; break } }
                     if (-not $t) { $t = Task-AgentTab $to }; if ($t) { $tabs.Add($t) }
                 } else { foreach ($x in $tk) { $c = ([string]$x).Split([char]31); $t = $c[0]; if (-not $t) { $t = Task-AgentTab $c[1] }; if ($t -and -not $tabs.Contains($t)) { $tabs.Add($t) } } }
+                if (-not $to -and $tabs.Count -eq 0) {                        # no one took it: the tab that opened it, else the supervisor (as unix/kit; t18, #105)
+                    $op = ''; foreach ($l in [IO.File]::ReadAllLines($tn[1], $Utf8)) { $e = $l.Split("`t"); if ($e.Count -ge 5 -and $e[0] -cmatch '^[0-9]+\z' -and $e[1] -ceq 'new') { $op = $e[3]; break } }
+                    if ($op -and $op -cne $ht[0]) { $tabs.Add($op) } else { $ob = Office-Boss; if ($ob[1] -and $ob[0]) { $t = Task-AgentTab $ob[0]; if ($t) { $tabs.Add($t) } } }
+                }
                 foreach ($t in $tabs.ToArray()) {
                     if ($t -ceq $ht[0]) { continue }                          # not to itself
                     $x = if ($uq) { "站長問：$tx（回：kit task say $($tn[0])$(Task-On $t) --kind reply '…'）" } else { $tx }
