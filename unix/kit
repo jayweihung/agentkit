@@ -4734,7 +4734,7 @@ metric_items() { # metric_items MACHINE PREFIX : metric_raw's lines (stdin; anot
 metric_cards() { # the cards' part: "metric TAB yes TAB 1 TAB who" each take/new by a tab yesterday (split), CI red yesterday (ci), open card (flow), open action that waits (wait)
     local st f
     metric_day
-    st=,$(TASK_EVS=",$(event_kinds)" task_list patrol | awk -F"$US" '$1 != "" && $2 != "timeup" && $2 != "unwired" && $2 != "splitx" { printf "%s,", $1 }')
+    st=,$(TASK_EVS=",$(event_kinds)" task_list patrol | awk -F"$US" '$1 != "" && $2 != "timeup" && $2 != "unwired" && $2 != "splitx" && $2 != "assigned" { printf "%s,", $1 }')   # (assigned: only a candidate patrol checks)
     set --; for f in $(task_ids); do set -- "$@" "$TASK_DIR/$f.tsv"; done; [ $# -gt 0 ] || return 0
     LC_ALL=C awk -F'\t' -v a=$((MB - 86400)) -v b=$MB -v st="$st" '
         function talk(j) { return (K[j] == "reply" || K[j] == "fyi" || K[j] == "act" || K[j] == "meet" && X[j] != "分工" || K[j] == "meetend" && X[j] != "沒人回，照原計畫") && A[j] B[j] != "" && index(X[j], "巡邏：") != 1 }

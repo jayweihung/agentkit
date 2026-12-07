@@ -6129,7 +6129,8 @@ function Tab-State([string]$n) { # live (its tab runs something not a shell), sh
     $t = Task-AgentTab $n; if (-not $t) { $t = $n }
     $o = Hc-Out @('get', $t, '--json'); if ($script:HcRc -ne 0) { return 'gone' }
     $g = $null; try { $g = $o | ConvertFrom-Json } catch { }
-    $nm = if ($g -and $g.foreground) { [string]$g.foreground.name } else { '' }
+    $fg = if ($g) { $g.PSObject.Properties['foreground'] } else { $null }   # (strict mode: a missing property throws)
+    $nm = if ($fg -and $fg.Value -and $fg.Value.PSObject.Properties['name']) { [string]$fg.Value.name } else { '' }
     if ($nm -match '^-?(zsh|bash|sh|dash|fish|pwsh|pwsh\.exe|powershell|powershell\.exe|cmd\.exe)$') { 'shell' } else { 'live' }
 }
 function Task-Reach([string]$n) { # $false when N is a bare tab id (t2, t1d) hc here does not know (no hc: $true); $script:KrHint "，是不是 <machine>/N？"
@@ -6445,7 +6446,7 @@ function Metric-Items([string]$m, [string]$p, $lines) { # Metric-Raw's lines (an
 function Metric-Lead([string]$s) { if ($s -match '^[0-9]+') { [long]$Matches[0] } else { [long]0 } }   # awk's s + 0
 function Metric-Cards { # the cards' part: "metric TAB yes TAB 1 TAB who" (as unix/kit's metric_cards)
     $md = Metric-Day; $a = $md[1] - 86400; $b = $md[1]
-    $st = ',' + ((@(Task-Cards 'patrol' @(Task-Ids) $false 0 '' '' 7200 @('', '', '') @('', '', (',' + (Event-Kinds)))) | ForEach-Object { , ([string]$_).Split([char]31) } | Where-Object { $_[0] -and $_[1] -cnotin 'timeup', 'unwired', 'splitx' } | ForEach-Object { "$($_[0])," }) -join '')
+    $st = ',' + ((@(Task-Cards 'patrol' @(Task-Ids) $false 0 '' '' 7200 @('', '', '') @('', '', (',' + (Event-Kinds)))) | ForEach-Object { , ([string]$_).Split([char]31) } | Where-Object { $_[0] -and $_[1] -cnotin 'timeup', 'unwired', 'splitx', 'assigned' } | ForEach-Object { "$($_[0])," }) -join '')
     foreach ($id in @(Task-Ids)) {
         $Ln = @(foreach ($l in [IO.File]::ReadAllLines((Join-Path $TaskDir "$id.tsv"), $Utf8)) { $e = $l.Split("`t"); if ($e.Count -ge 5 -and $e[0] -cmatch '^[0-9]+\z') { if ($e.Count -lt 6) { $e += '' }; , $e } })
         if ($Ln.Count -eq 0) { continue }
