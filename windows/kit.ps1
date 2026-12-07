@@ -5461,7 +5461,11 @@ function Note-Page([bool]$force, [string]$text, [string]$dir, $ht) { # this tab'
     $d = Join-Path (Join-Path $b $(if (Test-Path -LiteralPath (Join-Path $b 'main.js') -PathType Leaf) { '.pages' } else { 'pages' })) $ht[0]   # (agent-page not installed here: pages/)
     $np = Join-Path $d 'status.json'
     if (-not $force -and (Test-Path -LiteralPath $np -PathType Leaf) -and -not ([IO.File]::ReadAllText($np, $Utf8)).Contains('"by": "kit"')) { return '' }
-    $w = @(foreach ($id in @(Pend-Ids)) { $r = Pend-Read $id; if ($r -and $r[5] -ceq $ht[0]) { '{"text": ' + (Json-S $r[3]) + ', "cmd": ' + (Json-S "kit pending answer $id …") + '}' } })   # waiting: what this tab asked you
+    if (-not $env:KIT_TASKS_HERE -and (Office-Get 'tasks')) {         # the questions are with the cards (Pend-Far): this tab's from there
+        $sv = $script:DieThrow; $script:DieThrow = $true; $g = $null; $me = "$(Office-Get 'machine')/$($ht[0])"
+        try { $g = ([string](Task-Far @('pending', '--json'))[0]) | ConvertFrom-Json } catch { } finally { $script:DieThrow = $sv }
+        $w = @(if ($g) { foreach ($x in @($g.pending)) { if ([string]$x.tab -ceq $me) { '{"text": ' + (Json-S ([string]$x.what)) + ', "cmd": ' + (Json-S "kit pending answer $($x.id) …") + '}' } } })
+    } else { $w = @(foreach ($id in @(Pend-Ids)) { $r = Pend-Read $id; if ($r -and $r[5] -ceq $ht[0]) { '{"text": ' + (Json-S $r[3]) + ', "cmd": ' + (Json-S "kit pending answer $id …") + '}' } }) }   # waiting: what this tab asked you
     [array]::Reverse($w)                                             # newest first
     $dg = New-List; $td = New-List; $dn = New-List 'object'; $fp = $null
     $out = @()
@@ -5685,6 +5689,41 @@ function Dec-Check([string]$msg, [string]$sig, [string]$pub) { # 0 the signature
     } catch { return 2 }
     if ($ec.VerifyData($Utf8.GetBytes($msg), $rs, [System.Security.Cryptography.HashAlgorithmName]::SHA256)) { 0 } else { 1 }
 }
+function Pend-Far($rest) { # $true: kit pending REST forwarded to office.conf's tasks= machine (Task-Far), with the cards; $false: run it here
+    # (as unix/kit's pend_far; its comment says more)
+    if ($env:KIT_TASKS_HERE -or -not (Office-Get 'tasks')) { return $false }
+    $rest = @($rest | Where-Object { $null -ne $_ } | ForEach-Object { [string]$_ }); $sub = if ($rest.Count -gt 0) { $rest[0] } else { '' }
+    $rest = @(if ($rest.Count -gt 1) { $rest[1..($rest.Count - 1)] })
+    $json = $sub -ceq '--json'; foreach ($a in $rest) { if ($a -ceq '--') { break }; if ($a -ceq '--json') { $json = $true } }
+    $fw = New-List
+    if ($sub -ceq 'add') {
+        $me = Office-Get 'machine'
+        for ($i = 0; $i -lt $rest.Count; $i++) {
+            $a = $rest[$i]
+            if ($a -cin '--pid', '--in', '--id', '--task', '--choice', '--say', '--default', '--after') {
+                if ($i + 1 -ge $rest.Count) { return $false }; $v = $rest[++$i]
+                if ($a -ceq '--pid') { continue }                            # (a program here: kept until done there)
+                if ($a -ceq '--in' -and $v -cmatch '^t[0-9]' -and -not $v.Contains('/')) { $v = "$me/$v" }   # a tab here: <machine>/<tab> there
+                $fw.Add($a); $fw.Add($v); continue
+            }
+            if ($a -ceq '--') { for (; $i -lt $rest.Count; $i++) { $fw.Add($rest[$i]) }; break }
+            $fw.Add($a)
+        }
+    } elseif ($sub -cin 'done', 'answer', 'sign-message', 'undo') {
+        $id = ''
+        for ($i = 0; $i -lt $rest.Count; $i++) { $a = $rest[$i]; if ($a -ceq '--json') { continue }; if ($a -cin '--sig', '--at', '--host', '--from') { $i++; continue }; if ($a -cne '--') { $id = $a }; break }
+        if ($id -cnotmatch '^[A-Za-z0-9_-][A-Za-z0-9._-]*\z') { return $false }   # (usage: said here)
+        if (Test-Path -LiteralPath $(if ($sub -ceq 'undo') { Join-Path (Join-Path $PendDir '.answered') $id } else { Join-Path $PendDir $id })) { return $false }   # kept here: here
+        if ($sub -cin 'answer', 'undo' -and $env:KIT_ANSWER_FROM) { $fw.Add('--from'); $fw.Add([string]$env:KIT_ANSWER_FROM) }   # (its env is not passed on: a --from after it wins, as here)
+        foreach ($a in $rest) { $fw.Add($a) }
+    } elseif ($sub -ceq '' -or $sub -ceq '--json') { foreach ($a in $rest) { $fw.Add($a) } }
+    else { return $false }
+    if ($json) { $script:JsonOut = $true }
+    $r = Task-Far (@('pending') + @(if ($sub) { $sub }) + $fw.ToArray())
+    if ($sub -ceq 'sign-message' -and -not $json) { [Console]::Out.Write($r[0]) } elseif ($r[0]) { [Console]::Out.WriteLine($r[0]) }   # (the exact message: no newline at the end)
+    if (-not $sub) { Pend-Prune; if (@(Pend-Ids).Count) { Say "【這台（$(Host-Short)）的】"; Cmd-Pending @() } }   # kit's own asks here
+    $true
+}
 function Cmd-Pending($rest) { # kit pending | kit pending add "<what>" [--id ID] [--pid PID | --keep] [--choice C]... [--task N] [--sign | --fyi] [--say S [--in TAB]] [--blocking] | kit
     # pending done ID | kit pending answer ID <answer> [--sig SIG [--at EPOCH] [--host HOST]] [--json] | kit pending undo ID [--json] |
     # kit pending sign-message ID <answer> [--at EPOCH] [--host HOST] [--json]
@@ -5874,15 +5913,15 @@ function Cmd-Pending($rest) { # kit pending | kit pending add "<what>" [--id ID]
     else { $id = "$([DateTimeOffset]::UtcNow.ToUnixTimeSeconds())-$PID" }
     if ($cpid) { if (-not (Proc-Alive $cpid)) { Die-C no-agent "沒有這個程序：$cpid" } }
     $own = -not $cpid
-    if (-not $cpid -and -not $keep) { $ap = Agent-Pid; if ($ap) { $cpid = [string]$ap[0] } }   # none found (a service, Codex's sandbox): kept until done
+    if (-not $cpid -and -not $keep -and -not (Far-Tab ([string]$env:KIT_TAB))) { $ap = Agent-Pid; if ($ap) { $cpid = [string]$ap[0] } }   # none found (a service, Codex's sandbox), a tab on another machine (Pend-Far; no folder or processes here): kept until done
     $ht = if ($own) { Here-Tab } else { Here-Tab $cpid }
     try { Ensure-Dir $PendDir } catch { }
     if (-not (Test-Path -LiteralPath $PendDir -PathType Container)) { Die-C no-write "寫不進 $PendDir" }
     Pend-Prune
     $since = [string]([DateTimeOffset]::UtcNow.ToUnixTimeSeconds()); $old = Pend-Read $id; if ($old) { $since = $old[2] }   # the same item again: it has waited since then
-    $dir = if ($cpid) { Proc-Cwd ([int]$cpid) } else { (Get-Location).ProviderPath }
+    $dir = if ($cpid) { Proc-Cwd ([int]$cpid) } elseif (Far-Tab $ht[0]) { '' } else { (Get-Location).ProviderPath }
     $f = Join-Path $PendDir $id
-    $up = Proc-Up $(if ($cpid) { $cpid } else { [string](Proc-Parent $PID) })
+    $up = if (Far-Tab $ht[0]) { '' } else { Proc-Up $(if ($cpid) { $cpid } else { [string](Proc-Parent $PID) }) }
     try { Write-Text "$f.tmp" ($(if ($cpid) { Proc-Start $cpid } else { '' }) + "`n$cpid`n$dir`n$since`n$text`n$up`n$($ht[0])`n$($ht[1])`n" + (@($ch.ToArray() | ForEach-Object { "$_`n" }) -join '') + $(if ($sign) { "`tsign`n" }) + $(if ($fyi) { "`tfyi`n" }) + $(if ($sy) { "`tsay`t$sy`n" }) + $(if ($tin) { "`tin`t$tin`n" }) + $(if ($blk) { "`tblocking`n" }) + $(if ($df) { "`tdefault`t$df`n`tauto`t$au`n" })); Move-Over "$f.tmp" $f }
     catch { Die-C no-write "寫不進 $PendDir" }
     $th = Task-Here $tk $ht[0]; if ($th) { Task-Add $th[1] 'ask' $text $id $ht[1] $ht[0] }   # the task (--task, else the tab's): an ask line
@@ -6231,7 +6270,7 @@ function Task-Asks { # @(id, time, N) of every ask line in the task files (as un
 function Task-Here([string]$n, [string]$tab) { # @(number, file) of task N (one that is there), else of the task TAB's tab.tsv says (none, or not there: $null)
     if ($n) { return Task-N $n }
     if (-not $tab) { return $null }
-    $n = Tab-Get (Tab-Dir $tab) 'task'; if ($n -cnotmatch '^[0-9]+\z') { return $null }
+    $n = if (Far-Tab $tab) { [string]$env:KIT_TAB_TASK } else { Tab-Get (Tab-Dir $tab) 'task' }; if ($n -cnotmatch '^[0-9]+\z') { return $null }   # (a tab on another machine: its tab.tsv's, Task-Far)
     $f = Join-Path $TaskDir "$n.tsv"
     if (-not (Test-Path -LiteralPath $f -PathType Leaf) -or (Get-Item -LiteralPath $f).Length -eq 0) { return $null }
     , @($n, $f)
@@ -11828,7 +11867,7 @@ try {
         'used' { Cmd-Used $rest }
         'note' { Cmd-Note $rest }
         'describe' { Cmd-Describe $rest }
-        'pending' { Cmd-Pending $rest }
+        'pending' { if (-not (Pend-Far $rest)) { Cmd-Pending $rest } }
         'decisions' { Cmd-Decisions $rest }
         'task' { Cmd-Task $rest }
         'office' { Cmd-Office $rest }
