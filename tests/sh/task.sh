@@ -853,4 +853,15 @@ mkdir -p "$TK/conf/notes/channels"; printf '1000\tsay\tboss\tt4\t[#oldch #%s] �
 pj=$(ev "$KIT" office patrol --json 2>/dev/null); pk2=""; [ -z "$PWSH" ] || pk2=$( cd "$W" && AGENTKIT_CONFIG="$TK/conf" "$PWSH" -NoProfile -File "$HERE/../windows/kit.ps1" office patrol --json 2>/dev/null )
 check "patrol: a channel post of a card done: not stuck; of one not done: stuck" 'printf "%s" "$pj" | mj /dev/stdin "c=[x[\"msg\"] for x in d[\"stuck\"] if x[\"why\"]==\"channel\" and x[\"channel\"]==\"oldch\"]; assert c==[2], c"'
 [ -z "$PWSH" ] || check "kit.ps1 patrol: the same channel posts" 'printf "%s" "$pk2" | mj /dev/stdin "c=[x[\"msg\"] for x in d[\"stuck\"] if x[\"why\"]==\"channel\" and x[\"channel\"]==\"oldch\"]; assert c==[2], c"'
+# ---------- an hc message naming a card, as the tab that got it reads it: kept on that card from who sent it (#152: decisions crossed in hc) ----------
+hn=$(tk new "誰寫" --json 2>/dev/null | mj /dev/stdin "print(d[\"id\"])"); hch=$(tk show "$hn" --json 2>/dev/null | mj /dev/stdin "print(d[\"channel\"])")
+python3 -c 'import json,sys; print(json.dumps({"session_id": "s", "prompt": "<hc from=\"t7\">[#%s #%s] 定案：t8 寫\n第二行</hc>\n<hc from=\"t9\">沒有卡的</hc>" % (sys.argv[1], sys.argv[2])}, ensure_ascii=False))' "$hch" "$hn" |
+    ( cd "$W" && PATH="$FHC:$PATH" HC_TERMINAL_ID=t8 AGENTKIT_CONFIG="$TK/conf" "$KIT" handoff-hook ) >/dev/null 2>&1; : > "$FHC/log"
+for _ in 1 2 3 4 5 6 7 8 9 10; do grep -q "	hc	" "$TD/$hn.tsv" && break; sleep 0.5; done; sleep 0.5
+check "handoff-hook: an hc message naming a card kept there (hc line: the tab that got it, from whom), one line; one with no card: not; sent to no one; show: from → to" '[ "$(grep -c "	hc	" "$TD/$hn.tsv")" = 1 ] && grep -q "	hc	qa	t8	\[#$hch #$hn\] 定案：t8 寫 第二行	t7$" "$TD/$hn.tsv" && [ ! -s "$FHC/log" ] && tk show "$hn" 2>/dev/null | grep -q " t7 → t8（hc）：\[#$hch #$hn\] 定案：t8 寫 第二行$"'
+[ -z "$PWSH" ] || { python3 -c 'import json,sys; print(json.dumps({"session_id": "s", "prompt": "<hc from=\"t7\">[#%s #%s] PS 定案</hc>" % (sys.argv[1], sys.argv[2])}, ensure_ascii=False))' "$hch" "$hn" |
+    ( cd "$W" && PATH="$FHC:$PATH" HC_TERMINAL_ID=t8 AGENTKIT_CONFIG="$TK/conf" "$PWSH" -NoProfile -File "$HERE/../windows/kit.ps1" handoff-hook ) >/dev/null 2>&1
+    for _ in 1 2 3 4 5 6 7 8 9 10 11 12; do grep -q "	hc	.*PS 定案" "$TD/$hn.tsv" && break; sleep 0.5; done
+    a=$(tk show "$hn" 2>&1); b=$(tp show "$hn" 2>&1)
+    check "kit.ps1 handoff-hook: the same hc line; show: the same" 'grep -q "	hc	qa	t8	\[#$hch #$hn\] PS 定案	t7$" "$TD/$hn.tsv" && [ "$a" = "$b" ]'; }
 finish

@@ -3744,9 +3744,24 @@ function Cmd-Statusline { # what Claude's statusLine runs: keep the numbers for 
 $script:HandoffAt = @(80, 90)   # the context's % at which Claude is told (once each) to write HANDOFF.md before going on
 function Cmd-HandoffHook { # Claude's (and Codex's) UserPromptSubmit hook (as unix/kit's): what Handoff-Ctx and Card-Nudge have to say, as one context
     Herdr-State 'working'
-    $in = Read-Stdin; $t = [string](Handoff-Ctx $in); $n = [string](Card-Nudge $in)
+    $in = Read-Stdin; $t = [string](Handoff-Ctx $in); $n = [string](Card-Nudge $in); Card-Hc $in
     if ($t -and $n) { $t = "$t $n" } elseif ($n) { $t = $n }
     if ($t) { [Console]::Out.Write('{"hookSpecificOutput":{"hookEventName":"UserPromptSubmit","additionalContext":' + (Json-S $t) + "}}`n") }
+}
+function Card-Hc([string]$in) { # each hc message in the prompt naming a card (<hc from="A">[#ch #N] ...) kept on card N, from A to this tab
+    # (an hc line, sent to no one): the card's thread is the order things were said in (as unix/kit's card_hc; here in turn, not in the background)
+    if (-not $in.Contains('<hc from=\"')) { return }
+    $p = ''; try { $p = [string]($in | ConvertFrom-Json).prompt } catch { return }
+    $ht = Here-Tab; if (-not $ht[0]) { return }
+    $me = if (-not $env:KIT_TASKS_HERE -and (Office-Get 'tasks')) { Office-Get 'machine' } else { '' }
+    foreach ($m in [regex]::Matches($p, '<hc from="([A-Za-z0-9._/-]+)">([\s\S]*?)(?:</hc>|(?=<hc from=")|\z)')) {
+        $f = $m.Groups[1].Value; $b = ($m.Groups[2].Value -replace '[\t\r\n]+', ' ').TrimEnd(' ')
+        $c = [regex]::Match($b, '^\[#[^\] ]+ #([0-9]+)\]'); if (-not $c.Success) { continue }
+        if ($b.Length -gt 1400) { $b = $b.Substring(0, 1400) }
+        if ($me -and -not $f.Contains('/')) { $f = "$me/$f" }
+        $sv = $script:DieThrow; $q = $script:Quiet; $script:DieThrow = $true; $script:Quiet = $true
+        try { $null = Cmd-Task @('say', $c.Groups[1].Value, '--kind', 'hc', '--to', $f, '--', $b) } catch { } finally { $script:DieThrow = $sv; $script:Quiet = $q }
+    }
 }
 function Card-Nudge([string]$in) { # the user's own words (not an hc message or a notice) in a kit tab, at most once an hour: a new thing gets its own card (#90)
     $id = [string]$env:HC_TERMINAL_ID; if ($id -cnotmatch '^[A-Za-z0-9_][A-Za-z0-9._-]{0,63}\z') { return '' }
@@ -6207,7 +6222,8 @@ function Task-Cards([string]$mode, $ids, [bool]$all = $false, [int]$max = 0, [st
             }
             for ($j = 1; $j -le $mi.Count; $j++) { $e = $ev[$mi[$j - 1]]; '會議 #' + $j + '：' + $e[4] + '（' + ([string]$e[5]).Replace(',', '、') + '；回了 ' + $rp[$j] + '/' + $mg[$j] + $(if ($mst.ContainsKey("$j")) { '；第 ' + $mst["$j"] + ' 步' }) + $(if ($me.ContainsKey("$j")) { '；已結論' }) + '）'
                 if ($mo.ContainsKey("$j")) { for ($x = 1; $x -le $mo["$j"].Count; $x++) { '  做法 ' + $x + '：' + $mo["$j"][$x - 1] + $(if ($mrc["$j"] -ceq "$x") { '（主管建議）' }) } } }
-            foreach ($e in $ev) { if ($e[1] -cmatch '^(reply|fyi|notice)\z') { '  ' + (Note-Ago $e[0]) + ' ' + $(if ($e[2]) { $e[2] } elseif ($e[3]) { $e[3] } else { '你' }) + $(if ($e[1] -cne 'reply') { '（' + $e[1] + '）' }) + '：' + $e[4] } }
+            foreach ($e in $ev) { if ($e[1] -cmatch '^(reply|fyi|notice)\z') { '  ' + (Note-Ago $e[0]) + ' ' + $(if ($e[2]) { $e[2] } elseif ($e[3]) { $e[3] } else { '你' }) + $(if ($e[1] -cne 'reply') { '（' + $e[1] + '）' }) + '：' + $e[4] }
+                elseif ($e[1] -ceq 'hc') { '  ' + (Note-Ago $e[0]) + ' ' + $e[5] + ' → ' + $(if ($e[3]) { $e[3] } else { $e[2] }) + '（hc）：' + $e[4] } }   # (Card-Hc: an hc message, from extra to the tab that got it)
             continue
         }
         $hide = $mode -ceq 'status' -and $pv
@@ -7509,11 +7525,11 @@ function Cmd-Task($rest) { # kit task new|list|show|say|set|take|done|act|meet|s
         }
         'say' {
             $tn = Task-N $(if ($np -gt 0) { $p[0] } else { '' }); $tx = Task-Text $w1 $use $TaskMax
-            if ($kind -cnotin 'reply', 'fyi', 'notice', 'note') { Die-C usage "--kind 只能是 reply、fyi、notice、note：$kind" }   # (note: kit note from another machine, sent to no one)
+            if ($kind -cnotin 'reply', 'fyi', 'notice', 'note', 'hc') { Die-C usage "--kind 只能是 reply、fyi、notice、note、hc：$kind" }   # (note: kit note from another machine; hc: an hc message a tab got, --to who sent it (Card-Hc); both sent to no one)
             if ($to -and -not (Task-Who $to)) { Die-C usage "agent 名稱只能有小寫英文字母、數字、-（別台的格子：機器/格子）：$to" }
-            if ($to -and -not (Task-Reach $to)) { Die-C usage "叫不到 ${to}：這台的 hc 沒有這一格$($script:KrHint)（別台的格子寫 機器/格子）" }
+            if ($to -and $kind -cne 'hc' -and -not (Task-Reach $to)) { Die-C usage "叫不到 ${to}：這台的 hc 沒有這一格$($script:KrHint)（別台的格子寫 機器/格子）" }
             $ht = Here-Tab; $uq = $false
-            if (-not $ht[0] -and -not $ht[1] -and $kind -cnotin 'notice', 'note' -and -not $tx.StartsWith('巡邏：', [StringComparison]::Ordinal)) {   # you: to the one who took it (else the supervisor); the card waits for the answer
+            if (-not $ht[0] -and -not $ht[1] -and $kind -cnotin 'notice', 'note', 'hc' -and -not $tx.StartsWith('巡邏：', [StringComparison]::Ordinal)) {   # you: to the one who took it (else the supervisor); the card waits for the answer
                 $uq = $true
                 if (-not $to) { $x = @(Task-Cards 'tabs' @($tn[0])); if ($x.Count -gt 1) { $c = ([string]$x[1]).Split([char]31); $to = if ($c[1]) { $c[1] } else { $c[0] } }; if (-not $to) { $to = (Office-Boss)[0] } }
             }
@@ -7521,7 +7537,7 @@ function Cmd-Task($rest) { # kit task new|list|show|say|set|take|done|act|meet|s
             if ($kind -ceq 'reply') { Task-AskMet $tn[0] $tn[1] $tx $ht }  # its answer: an action here waiting ask:<it> is met
             $key = if ($script:TaskKey) { $script:TaskKey } else { "task:$($tn[0]):$($script:TaskAt):$(@([IO.File]::ReadAllLines($tn[1], $Utf8)).Count)" }   # hc's key: this line (the same words again are sent again); a patrol: task:N:patrol
             $sent = New-List; $fail = $false; $fb = ''
-            if ($kind -cnotin 'notice', 'note') {
+            if ($kind -cnotin 'notice', 'note', 'hc') {
                 $out = @(Task-Cards 'tabs' @($tn[0])); $ch = if ($out.Count -gt 0) { [string]$out[0] } else { '' }
                 $tk = @(if ($out.Count -gt 1) { $out[1..($out.Count - 1)] }); $tabs = New-List
                 if ($to) {                                               # that agent's tab: the one it took it in, else its bound one
