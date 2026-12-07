@@ -4430,7 +4430,7 @@ proof_ev() { # proof_ev PROOF : usage unless it points at something someone can 
         p=${p#?}                                                   # (the space or ( before it)
         case $p in "~/"*) p=$HOME/${p#"~/"};; esac
         for q in 1 2; do [ -e "$p" ] && break; p=${p%[).,;:]}; done
-        [ -e "$p" ] || die_c usage "--proof 裡的檔案找不到：$p（證據要是真的在的檔案）"
+        [ -e "$p" ] || die_c usage "--proof 裡的檔案找不到：${p}（證據要是真的在的檔案）"
     done <<EOF2
 $(printf ' %s\n' "$1" | sed 's/（/ /g; s/）/ /g; s/，/ /g; s/。/ /g; s/、/ /g; s/；/ /g; s/：/ /g; s/「/ /g; s/」/ /g' | grep -oE '[[:space:](](~/|/[^/[:space:]]+/)[^[:space:]]*')
 EOF2
@@ -4443,9 +4443,9 @@ task_proof() { # task_proof PROOF : TPF, the --proof of a done (one line, 1 to P
     [ -f "$e" ] && for s in $(proof_shas "$1"); do
         r=$(LC_ALL=C awk -F'\t' -v s="$s" '$2 == "ci" && index($3, s) == 1 { if ($4 == "ok" || $4 == "fail") t = $4; else if ($4 == "queued" || $4 == "running") q = 1 }
             END { print (t != "" ? t : q ? "run" : "") }' "$e")
-        case $r in ok) g=1;; fail) b="$b${b:+、}$s CI 是紅的";; run) b="$b${b:+、}$s CI 還在跑（等它：--wait ci:$s）";; esac
+        case $r in ok) g=1;; fail) b="$b${b:+、}${s} CI 是紅的";; run) b="$b${b:+、}${s} CI 還在跑（等它：--wait ci:${s}）";; esac
     done
-    [ -n "$g" ] || [ -z "$b" ] || die_c usage "還不能標做完：$b；綠了再標"
+    [ -n "$g" ] || [ -z "$b" ] || die_c usage "還不能標做完：${b}；綠了再標"
     task_text "$1"; TPF=$TX; TX=$t
 }
 task_agent_tab() { # task_agent_tab AGENT : the first tab (by name) bound to that agent (kit tab bind, kit open --agent); none: AGENT
