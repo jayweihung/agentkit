@@ -20,7 +20,7 @@ RO2="$H7/.codex/sessions/2026/11/12/rollout-2026-11-12T00-30-00-old.jsonl"
 printf '{"type":"session_meta","payload":{"id":"old","cwd":"%s"}}\n{"type":"turn_context","payload":{"cwd":"%s","model":"gpt-6-old"}}\n' "$P7" "$P7" > "$RO2"
 printf '{"type":"event_msg","payload":{"type":"token_count","info":{"last_token_usage":{"total_tokens":120000},"model_context_window":258400}}}\n' >> "$RO2"
 touch -t 202611120030 "$RO2"
-( exec 7<"$RO2"; exec sleep 60 ) & hp=$!
+( exec 7<"$RO2"; exec sleep 600 ) & hp=$!   # (killed below; long enough for a slow pwsh start on a busy machine)
 sleep 0.3
 out=$(CX --pid "$hp" --tool codex --dir "$P7")
 check "context (codex): the rollout that Codex process has open, not the folder's newest" 'echo "$out" | grep -qF "\"used\": 120000, \"window\": 258400" && echo "$out" | grep -qF "gpt-6-old"'
