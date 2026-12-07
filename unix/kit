@@ -11,7 +11,7 @@ KIT_LIB=$(cd "$(dirname "$0")" && pwd)
 KIT_VERSION=$(cat "$KIT_LIB/VERSION" 2>/dev/null || cat "$KIT_LIB/../VERSION" 2>/dev/null || echo dev)
 # what programs read (kit api): MAJOR.MINOR; MAJOR +1 when something changes incompatibly, MINOR +1 when fields or
 # commands are added. kit.ps1 has the same.
-KIT_API=1.41
+KIT_API=1.42
 KIT_CONF=${AGENTKIT_CONFIG:-$HOME/.config/agentkit}
 KIT_SRC=${AGENTKIT_SOURCES:-$HOME/agentkit}
 MACHINE="$KIT_CONF/machine.yaml"
@@ -4483,26 +4483,28 @@ EOF2
 # A line in $TASK_DIR/events.tsv, then each open action whose wait has that kind and key (a sha: either one a prefix of the
 # other) gets a met line (text the note, extra "k|result"), a notice on the card and is woken as an act done wakes the ones
 # after it (task_wake1). The action stays open: its agent decides. On a machine with tasks= in office.conf: on that one.
-# None met: a notice on the card it is about (event_card), else a sentence in --channel's channel (kit office say), else
-# only the line in events.tsv.
+# None met: a notice on the card it is about (event_card), else a fail with --channel: a new card in that channel taken by the
+# supervisor (office.conf boss=), the note its first line, an action for it, a set line "kind:key" extra event (event_card
+# finds it for the next event of that key), else a sentence in --channel's channel (kit office say), else only the line in
+# events.tsv.
 event_word() { case $1 in ok) echo 綠;; fail) echo 紅;; *) echo "$1";; esac; }   # event_word RESULT : for people
 event_kinds() { [ -f "$TASK_DIR/events.tsv" ] && cut -f2 "$TASK_DIR/events.tsv" | LC_ALL=C sort -u | tr '\n' ','; }   # the kinds ever sent, a,b,
 event_card() { # event_card KIND KEY TASK NOTE : the card an event no action waited for is about: TASK, else the "Task: N" in
-    # NOTE, else the newest card that ever waited for KIND:KEY (a sha: either one a prefix of the other); none: 1
+    # NOTE, else the newest card that ever waited for KIND:KEY or was opened for it (a sha: either one a prefix of the other); none: 1
     local c
     for c in "$3" "$(printf '%s\n' "$4" | sed -n 's/.*[Tt]ask: *\([0-9][0-9]*\).*/\1/p' | head -n 1)"; do
         case $c in ""|*[!0-9]*) continue;; esac; [ ${#c} -le 9 ] || continue
         c=$((10#$c)); [ -s "$TASK_DIR/$c.tsv" ] && { printf '%s\n' "$c"; return 0; }
     done
     for c in $(task_ids); do
-        awk -F'\t' -v k="$1" -v y="$2" '$2 == "wait" && index($5, k ":") == 1 { x = substr($5, length(k) + 2)
+        awk -F'\t' -v k="$1" -v y="$2" '($2 == "wait" || $2 == "set" && $6 == "event") && index($5, k ":") == 1 { x = substr($5, length(k) + 2)
             if (k ~ /^(ci|review)$/ ? index(x, y) == 1 || index(y, x) == 1 : x == y) { f = 1; exit } } END { exit !f }' "$TASK_DIR/$c.tsv" && { printf '%s\n' "$c"; return 0; }
     done
     return 1
 }
 cmd_event() { # kit event ci|pr|review|ask|on <key> <result> [--note "…"] [--task N] [--channel C] [--json] (README: kit event)
     local use="用法：kit event ci|pr|review|ask|on <鍵> <結果> [--note \"說明\"] [--task 編號] [--channel 頻道] [--json]"
-    local json="" a np=0 kd="" ky="" rs="" note="" tk="" ec="" tt="" nx="" po=null out js="" id j ag t x ch dk w n pg=""
+    local json="" a np=0 kd="" ky="" rs="" note="" tk="" ec="" tt="" nx="" po=null op=false out js="" id j ag t x ch dk w n pg=""
     for a in "$@"; do [ "$a" = --json ] && { json=1; json_mode; break; }; done
     for a in "$@"; do                                              # (checked here: "$@" kept for the cards' machine)
         case $nx in note) note=$a; nx=; continue;; task) tk=$a; nx=; continue;; channel) ec=$a; nx=; continue;; esac
@@ -4561,13 +4563,22 @@ EOF2
         if id=$(event_card "$kd" "$WKEY" "$tk" "$note"); then
             TN=$id; TF="$TASK_DIR/$id.tsv"; task_add notice "$x" ""; po="\"card:$id\""
             [ -n "$json" ] || say "  沒有行動在等：記在任務 #${id}"
+        elif [ "$rs" = fail ] && [ -n "$ec" ]; then                # a red no one waits for: a card the supervisor owns (a channel line is no one's)
+            t=$kd; [ "$kd" != ci ] || t=CI
+            task_make "$(office_cut "$t 紅：${WKEY:0:7}${note:+ $note}")" "$ec"
+            task_add set "$kd:$WKEY" event                          # the next event of this key: this card (event_card)
+            task_add reply "${note:-$x}" ""
+            if office_boss; then t=$(task_agent_tab "$OB") || t=""; task_add take "" "" "$OB" "$t"; [ -z "$t" ] || task_take_tab "$t" "$TN"; else OB=""; fi
+            task_add act "看誰該修、派下去（CI 紅沒人在等）" "|$OB"
+            po="\"card:$TN\""; op=true
+            [ -n "$json" ] || say "  沒有行動在等：開了任務 #${TN}$( [ -z "$OB" ] || printf '，交給主管 %s' "$OB")"
         elif [ -n "$ec" ]; then
             [ "$(printf '%s' "$x" | wc -c | tr -d ' ')" -le $PEND_MAX ] || x="事件：$kd $dk $w — 沒有行動在等"
             QUIET=1 cmd_office say --channel "$ec" -- "$x"; po="\"channel:$ec\""
             [ -n "$json" ] || say "  沒有行動在等：在頻道 #${ec} 跟主管說了"
         else [ -n "$json" ] || say "  沒有行動在等，也找不到相關的任務：只記下來"; fi
     fi
-    [ -z "$json" ] || printf '{"kind": %s, "key": %s, "result": %s, "matched": [%s], "posted": %s}\n' "$(json_s "$kd")" "$(json_s "$WKEY")" "$(json_s "$rs")" "$js" "$po" >&3
+    [ -z "$json" ] || printf '{"kind": %s, "key": %s, "result": %s, "matched": [%s], "posted": %s, "opened": %s}\n' "$(json_s "$kd")" "$(json_s "$WKEY")" "$(json_s "$rs")" "$js" "$po" "$op" >&3
 }
 
 # ---------- kit office: one sentence for the supervisor (主管), and a patrol of the tasks that look stuck ----------
@@ -8555,6 +8566,7 @@ kit - 管理 AI 寫程式工具的 rule、skill、MCP 和 agent
   kit event ci|pr|review|ask|on <鍵> <結果> [--note "說明"] [--task 編號] [--channel 頻道] [--json]
                                     事件進來（CI、PR、審查、回答、on:<名字> 別的事）：記下，等它的行動標成到了、叫醒那一格；沒人等：記在相關的任務或頻道
                                     ci 的 queued、running、merged 是進度：只記在等它的行動上，不叫醒
+                                    沒人等、找不到卡的 fail 有 --channel：在那個頻道開一張卡給主管接、派一個行動給主管，同一個鍵之後的事件記在那張
   kit office say "一句話" [--channel 頻道] [--json]
                                     丟一句話給主管：開一張任務卡，送給主管的格子（office.conf 的 boss=，預設 boss）
   kit office patrol [--nudge] [--idle 分鐘] [--json]

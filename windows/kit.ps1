@@ -21,7 +21,7 @@ foreach ($v in @((Join-Path $KitLib 'VERSION'), (Join-Path (Split-Path -Parent $
 }
 # what programs read (kit api): MAJOR.MINOR; MAJOR +1 when something changes incompatibly, MINOR +1 when fields or
 # commands are added. unix/kit has the same.
-$script:KitApi = '1.41'
+$script:KitApi = '1.42'
 function Env-Or($name, $default) { $v = [Environment]::GetEnvironmentVariable($name); if ($v) { $v } else { $default } }
 $script:KitConf = Env-Or 'AGENTKIT_CONFIG' (Join-Path $UserHome '.config/agentkit')
 $script:KitSrc = Env-Or 'AGENTKIT_SOURCES' (Join-Path $UserHome 'agentkit')
@@ -6237,7 +6237,7 @@ function Event-Card([string]$kd, [string]$ky, [string]$tk, [string]$note) { # th
     }
     foreach ($c in @(Task-Ids)) {
         foreach ($l in [IO.File]::ReadAllLines((Join-Path $TaskDir "$c.tsv"), $Utf8)) {
-            $e = $l.Split("`t"); if ($e.Count -lt 5 -or $e[1] -cne 'wait' -or -not $e[4].StartsWith("${kd}:", [StringComparison]::Ordinal)) { continue }
+            $e = $l.Split("`t"); if ($e.Count -lt 5 -or -not ($e[1] -ceq 'wait' -or ($e[1] -ceq 'set' -and $e.Count -ge 6 -and $e[5] -ceq 'event')) -or -not $e[4].StartsWith("${kd}:", [StringComparison]::Ordinal)) { continue }
             $x = $e[4].Substring($kd.Length + 1)
             if ($(if ($kd -cin 'ci', 'review') { $x.StartsWith($ky, [StringComparison]::Ordinal) -or $ky.StartsWith($x, [StringComparison]::Ordinal) } else { $x -ceq $ky })) { return [string]$c }
         }
@@ -6302,7 +6302,7 @@ function Cmd-Event($rest) { # kit event ci|pr|review|ask|on <key> <result> [--no
         $js.Add('{"id": ' + $n + ', "k": ' + $j + ', "agent": ' + (Json-OrNull $ag) + ', "tab": ' + (Json-OrNull $wk[0]) + ', "sent": ' + $(if ($wk[1]) { 'true' } else { 'false' }) + '}')
         if (-not $json) { Say ("  任務 #$n 行動 #${j}（" + $(if ($ag) { $ag } elseif ($wk[0]) { $wk[0] } else { '你' }) + "）：$xt" + $(if ($wk[1]) { "（送給 $($wk[0])）" } else { '（沒送到）' })) }
     }
-    $po = 'null'
+    $po = 'null'; $op = 'false'
     if ($js.Count -eq 0 -and $pg) { if (-not $json) { Say '  沒有行動在等：只記下來' } }   # (progress: no card, no channel)
     elseif ($js.Count -eq 0) {                                         # none waited: said where it belongs, not only kept
         $x = "事件：$kd $dk $w" + $(if ($note) { "（$note）" } else { ' ' }) + '— 沒有行動在等'
@@ -6311,6 +6311,15 @@ function Cmd-Event($rest) { # kit event ci|pr|review|ask|on <key> <result> [--no
         if ($id) {
             Task-Add (Join-Path $TaskDir "$id.tsv") 'notice' $x '' $ht[1] $ht[0]; $po = """card:$id"""
             if (-not $json) { Say "  沒有行動在等：記在任務 #$id" }
+        } elseif ($rs -ceq 'fail' -and $ec) {                         # a red no one waits for: a card the supervisor owns (a channel line is no one's)
+            $tm = Task-Make (Office-Cut ($(if ($kd -ceq 'ci') { 'CI' } else { $kd }) + " 紅：$($ky.Substring(0, [Math]::Min(7, $ky.Length)))" + $(if ($note) { " $note" }))) $ec; $f = $tm[1]
+            Task-Add $f 'set' "${kd}:$ky" 'event' $ht[1] $ht[0]           # the next event of this key: this card (Event-Card)
+            Task-Add $f 'reply' $(if ($note) { $note } else { $x }) '' $ht[1] $ht[0]
+            $ob = Office-Boss; $b = if ($ob[1]) { $ob[0] } else { '' }
+            if ($b) { $t = Task-AgentTab $b; Task-Add $f 'take' '' '' $b $t; if ($t) { Task-TakeTab $t $tm[0] } }
+            Task-Add $f 'act' '看誰該修、派下去（CI 紅沒人在等）' "|$b" $ht[1] $ht[0]
+            $po = """card:$($tm[0])"""; $op = 'true'
+            if (-not $json) { Say ("  沒有行動在等：開了任務 #$($tm[0])" + $(if ($b) { "，交給主管 $b" })) }
         } elseif ($ec) {
             if ($Utf8.GetByteCount($x) -gt $PendMax) { $x = "事件：$kd $dk $w — 沒有行動在等" }
             $q = $script:Quiet; $script:Quiet = $true
@@ -6319,7 +6328,7 @@ function Cmd-Event($rest) { # kit event ci|pr|review|ask|on <key> <result> [--no
             if (-not $json) { Say "  沒有行動在等：在頻道 #$ec 跟主管說了" }
         } elseif (-not $json) { Say '  沒有行動在等，也找不到相關的任務：只記下來' }
     }
-    if ($json) { Out-Json ('{"kind": ' + (Json-S $kd) + ', "key": ' + (Json-S $ky) + ', "result": ' + (Json-S $rs) + ', "matched": [' + ($js.ToArray() -join ', ') + '], "posted": ' + $po + '}') }
+    if ($json) { Out-Json ('{"kind": ' + (Json-S $kd) + ', "key": ' + (Json-S $ky) + ', "result": ' + (Json-S $rs) + ', "matched": [' + ($js.ToArray() -join ', ') + '], "posted": ' + $po + ', "opened": ' + $op + '}') }
 }
 function Cmd-Task($rest) { # kit task new|list|show|say|set|take|done|act|meet|stopcheck ... (as unix/kit's cmd_task)
     $use = '用法：kit task new "一句話" [--channel 頻道] [--to agent] [--private] [--json] | kit task list [--all] [--find 字] [--json] | kit task show <編號> [--json] | kit task say <編號> "話" [--kind reply|fyi|notice] [--to agent] [--json] | kit task set <編號> state|channel|title|goal|verify <值> | kit task take <編號> [--off] | kit task done <編號> "下次怎麼改" | kit task act <編號> "行動" [--agent agent] [--after 行動編號]... [--wait 種類:鍵 [--eta 分鐘]] [--json] | kit task act <編號> <行動編號> --wait 種類:鍵 [--eta 分鐘] [--json] | kit task act <編號> <行動編號> done [--json] | kit task meet <編號> --with agent,agent... "題目" [--json] | kit task meet <編號> --close "結論" [--json] | kit task stopcheck [--hook] [--json]'
@@ -10191,6 +10200,7 @@ kit - 管理 AI 寫程式工具的 rule、skill、MCP 和 agent
   kit event ci|pr|review|ask|on <鍵> <結果> [--note "說明"] [--task 編號] [--channel 頻道] [--json]
                                     事件進來（CI、PR、審查、回答、on:<名字> 別的事）：記下，等它的行動標成到了、叫醒那一格；沒人等：記在相關的任務或頻道
                                     ci 的 queued、running、merged 是進度：只記在等它的行動上，不叫醒
+                                    沒人等、找不到卡的 fail 有 --channel：在那個頻道開一張卡給主管接、派一個行動給主管，同一個鍵之後的事件記在那張
   kit office say "一句話" [--channel 頻道] [--json]
                                     丟一句話給主管：開一張任務卡，送給主管的格子（office.conf 的 boss=，預設 boss）
   kit office patrol [--nudge] [--idle 分鐘] [--json]
