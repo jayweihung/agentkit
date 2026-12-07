@@ -6529,7 +6529,7 @@ function Metrics-Show([string]$mode, [int]$days) { # text|json|line: office-metr
     if (Test-Path -LiteralPath $f -PathType Leaf) { foreach ($l in [IO.File]::ReadAllLines($f, $Utf8)) { $r = $l.Split("`t"); if ($r.Count -lt 5) { continue }; if ($r.Count -lt 6) { $r += '' }
         if (-not $Ds.Contains($r[0])) { $Ds.Add($r[0]) }; $Vr["$($r[0])`t$($r[1])"] = $r
         $p = $r[1].IndexOf('@'); if ($p -ge 0) { $x = $r[1].Substring($p + 1); $k = "$($r[0])`t$($r[1].Substring(0, $p))"; if (-not $Mo.ContainsKey($k)) { $Mo[$k] = New-List }; $Mo[$k].Add($x)
-            if ($r[4] -ceq '-' -and -not $Un.ContainsKey("$($r[0])`t$x")) { $Un["$($r[0])`t$x"] = 1; if (-not $Ul.ContainsKey($r[0])) { $Ul[$r[0]] = New-List }; $Ul[$r[0]].Add($x) } } } }
+            if ($r[2] -ceq '-' -and -not $Un.ContainsKey("$($r[0])`t$x")) { $Un["$($r[0])`t$x"] = 1; if (-not $Ul.ContainsKey($r[0])) { $Ul[$r[0]] = New-List }; $Ul[$r[0]].Add($x) } } } }
     $dl = $Ds.ToArray(); [Array]::Sort($dl, [StringComparer]::Ordinal); $nd = $dl.Count; $d = if ($nd) { $dl[$nd - 1] } else { '' }; $f0 = [Math]::Max(0, $nd - $days)
     $gv = { param($x, $m, $c) $r = $Vr["$x`t$m"]; if ($r) { $r[$c] } else { '' } }
     $ok = { param($x, $m) $Vr.ContainsKey("$x`t$m") -and $Vr["$x`t$m"][3] -cmatch '^[0-9]+\z' -and [long]$Vr["$x`t$m"][3] -gt 0 }
@@ -6553,7 +6553,7 @@ function Metrics-Show([string]$mode, [int]$days) { # text|json|line: office-metr
     foreach ($m in $script:Metrics) { $t = Metric-Target $m; $lb = Metric-Label $m
         if (-not (& $ok $d $m)) { "${lb}：沒有資料（目標 $t%）" }
         else { $c = & $gv $d $m 4; $x = (& $gv $d $m 5).Replace(',', '、'); "${lb}：$c%（$(& $gv $d $m 2)/$(& $gv $d $m 3)），目標 $t%" + $(if ((Metric-Lead $c) -ge $t) { '，到了' } else { '，沒到' + $(if ($x) { "：$x" }) }) }
-        $t = @(if ($Mo.ContainsKey("$d`t$m")) { foreach ($x in $Mo["$d`t$m"]) { $y = "$m@$x"; "$x " + $(if (& $ok $d $y) { "$(& $gv $d $y 4)%（$(& $gv $d $y 2)/$(& $gv $d $y 3)）" } elseif ((& $gv $d $y 4) -ceq '-') { '沒量到' } else { '沒有資料' }) } })
+        $t = @(if ($Mo.ContainsKey("$d`t$m")) { foreach ($x in $Mo["$d`t$m"]) { $y = "$m@$x"; "$x " + $(if (& $ok $d $y) { "$(& $gv $d $y 4)%（$(& $gv $d $y 2)/$(& $gv $d $y 3)）" } elseif ((& $gv $d $y 2) -ceq '-') { '沒量到' } else { '沒有資料' }) } })
         if ($t.Count) { '  各台：' + ($t -join '、') }
         '  近 ' + ($nd - $f0) + ' 天：' + (@(for ($j = $f0; $j -lt $nd; $j++) { $dl[$j].Substring(5) + ' ' + $(if (& $ok $dl[$j] $m) { "$(& $gv $dl[$j] $m 4)%" } else { '-' }) }) -join '、') }
     if ($Ul.ContainsKey($d)) { '沒量到：' + ($Ul[$d].ToArray() -join '、') + '（連不到那台，不算 0）' }

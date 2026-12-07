@@ -4816,7 +4816,7 @@ metrics_show() { # metrics_show text|json|line DAYS : office-metrics.tsv for peo
         BEGIN { nm = split(tg, G, "|"); for (i = 1; i <= nm; i++) { split(G[i], P, "="); MN[i] = P[1]; TG[P[1]] = P[2] + 0; LB[P[1]] = P[3] } }
         NF >= 5 { if (!($1 in DS)) { DS[$1] = 1; DL[++nd] = $1 }; V[$1, $2] = 1; Y[$1, $2] = $3; A[$1, $2] = $4; C[$1, $2] = $5; W[$1, $2] = $6
             if (index($2, "@")) { x = substr($2, index($2, "@") + 1); m = substr($2, 1, index($2, "@") - 1); MO[$1, m] = MO[$1, m] (MO[$1, m] != "" ? "," : "") x
-                if ($5 == "-" && !(($1, x) in U)) { U[$1, x] = 1; UL[$1] = UL[$1] (UL[$1] != "" ? "," : "") x } } }
+                if ($3 == "-" && !(($1, x) in U)) { U[$1, x] = 1; UL[$1] = UL[$1] (UL[$1] != "" ? "," : "") x } } }
         END {
             for (i = 2; i <= nd; i++) { x = DL[i]; for (j = i - 1; j >= 1 && DL[j] > x; j--) DL[j + 1] = DL[j]; DL[j + 1] = x }
             d = nd ? DL[nd] : ""; f0 = nd - days + 1; if (f0 < 1) f0 = 1
@@ -4840,7 +4840,7 @@ metrics_show() { # metrics_show text|json|line DAYS : office-metrics.tsv for peo
                 if (!ok(d, m)) print LB[m] "：沒有資料（目標 " TG[m] "%）"
                 else { x = W[d, m]; gsub(/,/, "、", x); print LB[m] "：" C[d, m] "%（" Y[d, m] "/" A[d, m] "），目標 " TG[m] "%" (C[d, m] >= TG[m] ? "，到了" : "，沒到" (x != "" ? "：" x : "")) }
                 c = MO[d, m] != "" ? split(MO[d, m], M, ",") : 0; t = ""
-                for (j = 1; j <= c; j++) { x = m "@" M[j]; t = t (t != "" ? "、" : "") M[j] " " (ok(d, x) ? C[d, x] "%（" Y[d, x] "/" A[d, x] "）" : C[d, x] == "-" ? "沒量到" : "沒有資料") }
+                for (j = 1; j <= c; j++) { x = m "@" M[j]; t = t (t != "" ? "、" : "") M[j] " " (ok(d, x) ? C[d, x] "%（" Y[d, x] "/" A[d, x] "）" : Y[d, x] == "-" ? "沒量到" : "沒有資料") }
                 if (t != "") print "  各台：" t
                 t = ""; for (j = f0; j <= nd; j++) { x = DL[j]; t = t (t != "" ? "、" : "") substr(x, 6) " " (ok(x, m) ? C[x, m] "%" : "-") }
                 print "  近 " (nd - f0 + 1) " 天：" t }
