@@ -234,6 +234,9 @@ q=$(tk new "叫得到嗎" --json 2>/dev/null | mj /dev/stdin "print(d[\"id\"])")
 r1=$(PATH="$RH:$PATH" tk act "$q" "給別台的" --agent t77 2>&1); c1=$?; r2=$(PATH="$RH:$PATH" tk say "$q" "問" --to t78 2>&1); c2=$?
 r3=$(PATH="$RH:$PATH" tk act "$q" "給這格" --agent t9 2>&1); c3=$?; r4=$(PATH="$RH:$PATH" tk act "$q" "給角色" --agent herdr-design 2>&1); c4=$?
 check "task act/say: a bare tab id hc does not know is not taken (which connected machine has it); a tab here, a role name: taken" '[ $c1 -ne 0 ] && [ "$r1" = "kit: 叫不到 t77：這台的 hc 沒有這一格，是不是 home/t77？（別台的格子寫 機器/格子）" ] && [ $c2 -ne 0 ] && [ "$r2" = "kit: 叫不到 t78：這台的 hc 沒有這一格（別台的格子寫 機器/格子）" ] && [ $c3 -eq 0 ] && [ $c4 -eq 0 ] && [ $(wc -l < "$TK/conf/notes/tasks/$q.tsv") -eq $((nl + 2)) ]'
+r5=$(PATH="$RH:$PATH" tk act "$q" "等別台" --wait ask:t77 2>&1); c5=$?; r6=$(PATH="$RH:$PATH" tk act "$q" "等題" --wait ask:t1d-26 2>&1); c6=$?; r7=$(PATH="$RH:$PATH" tk act "$q" "等那台" --wait ask:home/t77 2>&1); c7=$?
+check "task act --wait ask:<bare tab id> hc does not know: not taken (which machine has it); a pending's name, <machine>/<tab>: taken (kit 0.32.10)" '[ $c5 -ne 0 ] && [ "$r5" = "kit: 叫不到 ask:t77：這台的 hc 沒有這一格，是不是 home/t77？（別台的格子寫 ask:機器/格子）" ] && [ $c6 -eq 0 ] && [ $c7 -eq 0 ]'
+if [ -n "$PWSH" ]; then p5=$(PATH="$RH:$PATH" tp act "$q" "等別台" --wait ask:t77 2>&1); d5=$?; check "kit.ps1 --wait ask:<bare tab id>: the same" '[ $d5 -ne 0 ] && [ "$p5" = "$r5" ]'; fi
 if [ -n "$PWSH" ]; then
     p1=$(PATH="$RH:$PATH" tp act "$q" "給別台的" --agent t77 2>&1); p2=$(PATH="$RH:$PATH" tp say "$q" "問" --to t78 2>&1)
     check "kit.ps1 task act/say: the same for a tab hc does not know" '[ "$p1" = "$r1" ] && [ "$p2" = "$r2" ]'

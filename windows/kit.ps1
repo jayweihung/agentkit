@@ -7413,6 +7413,8 @@ function Cmd-Task($rest) { # kit task new|list|show|say|set|take|done|act|meet|s
             $acts = @($lines | Where-Object { $_[1] -ceq 'act' }); $nk = $acts.Count
             if ($eta -and -not $wt) { Die-C usage $use }
             $wsp = if ($wt) { Wait-Spec $wt $eta } else { $null }           # checked before anything is written
+            if ($wsp -and $wsp[0] -ceq 'ask' -and $wsp[1] -cmatch '^t[0-9][0-9a-z]*\z' -and -not (Test-Path -LiteralPath (Join-Path $PendDir $wsp[1])) -and -not (Task-Reach $wsp[1])) {   # ask:<bare tab id> hc here does not know: never woken (t1d6, #90)
+                Die-C usage "叫不到 ask:$($wsp[1])：這台的 hc 沒有這一格$($script:KrHint)（別台的格子寫 ask:機器/格子）" }
             if ($np -eq 2 -and $wt -and -not $dd -and $p[1] -cmatch '^[0-9]+\z') {   # K --wait: on an action there
                 if ($aft.Count -gt 0 -or $to) { Die-C usage $use }
                 if ($p[1].Length -gt 9 -or [long]$p[1] -lt 1 -or [long]$p[1] -gt $nk) { Die-C not_found "任務 #$($tn[0]) 沒有行動 #$($p[1])" }

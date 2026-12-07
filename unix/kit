@@ -5099,6 +5099,8 @@ cmd_task() { # kit task new|list|show|say|set|take|done|act|meet|stopcheck ... (
             nk=$(LC_ALL=C awk -F'\t' '$1 ~ /^[0-9]+$/ && NF >= 5 && $2 == "act" { n++ } END { print n + 0 }' "$TF")
             [ -z "$eta" ] || [ -n "$wt" ] || die_c usage "$use"
             [ -z "$wt" ] || wait_spec "$wt" "$eta"                     # checked before anything is written
+            [ "${WKIND-}" != ask ] || [ -z "$wt" ] || case $WKEY in t[0-9]*[!0-9a-z]*) ;; t[0-9]*)   # ask:<bare tab id> hc here does not know: never woken (t1d6, #90)
+                [ -e "$NOTE_DIR/pending/$WKEY" ] || task_reach "$WKEY" || die_c usage "叫不到 ask:${WKEY}：這台的 hc 沒有這一格${KR_HINT}（別台的格子寫 ask:機器/格子）";; esac
             if [ $np = 2 ] && [ -n "$wt" ] && [ -z "$dd" ] && case $p2 in ""|*[!0-9]*) false;; esac; then   # K --wait: on an action there
                 [ -z "$aft$to" ] || die_c usage "$use"
                 [ ${#p2} -le 9 ] && [ $((10#$p2)) -ge 1 ] && [ $((10#$p2)) -le "$nk" ] || die_c not_found "任務 #${TN} 沒有行動 #${p2}"
