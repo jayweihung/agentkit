@@ -4565,11 +4565,12 @@ EOF2
             [ -n "$json" ] || say "  沒有行動在等：記在任務 #${id}"
         elif [ "$rs" = fail ] && [ -n "$ec" ]; then                # a red no one waits for: a card the supervisor owns (a channel line is no one's)
             t=$kd; [ "$kd" != ci ] || t=CI
-            task_make "$(office_cut "$t 紅：${WKEY:0:7}${note:+ $note}")" "$ec"
+            n=$(office_cut "$t 紅：${WKEY:0:7}${note:+ $note}"); task_make "$n" "$ec"
             task_add set "$kd:$WKEY" event                          # the next event of this key: this card (event_card)
             task_add reply "${note:-$x}" ""
             if office_boss; then t=$(task_agent_tab "$OB") || t=""; task_add take "" "" "$OB" "$t"; [ -z "$t" ] || task_take_tab "$t" "$TN"; else OB=""; fi
             task_add act "看誰該修、派下去（CI 紅沒人在等）" "|$OB"
+            [ -z "$OB" ] || [ -z "$t" ] || { command -v hc >/dev/null 2>&1 && tell_send "$t" "[#${TC:+$TC #}$TN] 沒人在等的紅：${n}。看誰該修、派下去（kit task act ${TN} … --agent …；kit task say ${TN} --to …）。" "task:${TN}:${TT}:$(wc -l < "$TF" | tr -d ' ')"; } || warn "沒送到 ${t}（已經記在任務 #${TN} 了）"   # as kit office say
             po="\"card:$TN\""; op=true
             [ -n "$json" ] || say "  沒有行動在等：開了任務 #${TN}$( [ -z "$OB" ] || printf '，交給主管 %s' "$OB")"
         elif [ -n "$ec" ]; then

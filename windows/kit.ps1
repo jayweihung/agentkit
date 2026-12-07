@@ -6312,12 +6312,16 @@ function Cmd-Event($rest) { # kit event ci|pr|review|ask|on <key> <result> [--no
             Task-Add (Join-Path $TaskDir "$id.tsv") 'notice' $x '' $ht[1] $ht[0]; $po = """card:$id"""
             if (-not $json) { Say "  沒有行動在等：記在任務 #$id" }
         } elseif ($rs -ceq 'fail' -and $ec) {                         # a red no one waits for: a card the supervisor owns (a channel line is no one's)
-            $tm = Task-Make (Office-Cut ($(if ($kd -ceq 'ci') { 'CI' } else { $kd }) + " 紅：$($ky.Substring(0, [Math]::Min(7, $ky.Length)))" + $(if ($note) { " $note" }))) $ec; $f = $tm[1]
+            $ti = Office-Cut ($(if ($kd -ceq 'ci') { 'CI' } else { $kd }) + " 紅：$($ky.Substring(0, [Math]::Min(7, $ky.Length)))" + $(if ($note) { " $note" })); $tm = Task-Make $ti $ec; $f = $tm[1]
             Task-Add $f 'set' "${kd}:$ky" 'event' $ht[1] $ht[0]           # the next event of this key: this card (Event-Card)
             Task-Add $f 'reply' $(if ($note) { $note } else { $x }) '' $ht[1] $ht[0]
             $ob = Office-Boss; $b = if ($ob[1]) { $ob[0] } else { '' }
             if ($b) { $t = Task-AgentTab $b; Task-Add $f 'take' '' '' $b $t; if ($t) { Task-TakeTab $t $tm[0] } }
             Task-Add $f 'act' '看誰該修、派下去（CI 紅沒人在等）' "|$b" $ht[1] $ht[0]
+            if ($b -and $t) {                                          # as kit office say
+                $key = "task:$($tm[0]):$($script:TaskAt):$(@([IO.File]::ReadAllLines($f, $Utf8)).Count)"
+                if (-not ((Has-Command 'hc') -and (Tell-Send $t ('[#' + $(if ($tm[2]) { "$($tm[2]) #" }) + $tm[0] + "] 沒人在等的紅：${ti}。看誰該修、派下去（kit task act $($tm[0]) … --agent …；kit task say $($tm[0]) --to …）。") $key))) { Warn "沒送到 ${t}（已經記在任務 #$($tm[0]) 了）" }
+            }
             $po = """card:$($tm[0])"""; $op = 'true'
             if (-not $json) { Say ("  沒有行動在等：開了任務 #$($tm[0])" + $(if ($b) { "，交給主管 $b" })) }
         } elseif ($ec) {
