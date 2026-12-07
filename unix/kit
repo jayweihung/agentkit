@@ -4361,7 +4361,7 @@ task_text() { # task_text TEXT [MAX] : TX, one line (TAB, CR, LF made spaces), t
     [ "$(printf '%s' "$TX" | wc -c | tr -d ' ')" -le "$m" ] || die_c too-long "太長（最多 ${m} bytes）"
 }
 task_add() { # task_add KIND TEXT EXTRA [AGENT TAB] : one line at the end of $TF (by default as the tab this runs in); TT its time
-    TT=$(date +%s)
+    TT=${TT_AT:-$(date +%s)}   # TT_AT: a time the caller already used (an eta counted from it)
     printf '%s\t%s\t%s\t%s\t%s\t%s\n' "$TT" "$1" "${4-$H_AGENT}" "${5-$H_TAB}" "$2" "$3" >> "$TF" || die_c no-write "寫不進 $TF"
 }
 task_agent_tab() { # task_agent_tab AGENT : the first tab (by name) bound to that agent (kit tab bind, kit open --agent); none: AGENT
@@ -4539,10 +4539,10 @@ task_wake1() { # task_wake1 AGENT TAB NOTICE MESSAGE KEY : on $TF a notice line 
 }
 task_wait() { # task_wait K : a wait line for action K on $TF (wait_spec's WKIND WKEY WETA; eta: time's own time, else now + WETA
     # minutes, else none); WSAY its eta for people
-    local dl=""
+    local dl="" now; now=$(date +%s)
     if [ "$WKIND" = time ]; then dl=$WKEY; WSAY="，$(wait_hm "$WKEY") 叫醒"
-    elif [ -n "$WETA" ]; then dl=$(( $(date +%s) + WETA * 60 )); WSAY="，預計 ${WETA} 分鐘內"; else WSAY=""; fi
-    task_add wait "$WKIND:$WKEY" "$1|$dl"
+    elif [ -n "$WETA" ]; then dl=$(( now + WETA * 60 )); WSAY="，預計 ${WETA} 分鐘內"; else WSAY=""; fi
+    TT_AT=$now task_add wait "$WKIND:$WKEY" "$1|$dl"   # the line's time and the eta from one clock read
     [ "$WKIND" != review ] || task_add set "$WKEY$(t=$(sha_tree "$WKEY"); printf '%s' "${t:+ $t}")" sent                # waiting for a review of it: the sha sent for review
 }
 task_sha() { # task_sha [SHA] : TSHA, a commit (7 to 40 hex; none: this folder's git HEAD), the whole sha when git here knows it; TTREE its tree

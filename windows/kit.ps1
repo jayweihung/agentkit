@@ -6083,8 +6083,8 @@ function Task-Text([string]$s, [string]$use, [int]$max = $PendMax) { # one line 
     if ($Utf8.GetByteCount($s) -gt $max) { Die-C too-long "太長（最多 $max bytes）" }
     $s
 }
-function Task-Add([string]$f, [string]$kind, [string]$text, [string]$extra, [string]$ag, [string]$tb) { # one line at the end of the task's file ($script:TaskAt its time)
-    $script:TaskAt = [string]([DateTimeOffset]::UtcNow.ToUnixTimeSeconds())
+function Task-Add([string]$f, [string]$kind, [string]$text, [string]$extra, [string]$ag, [string]$tb, [string]$at = '') { # one line at the end of the task's file ($script:TaskAt its time; -at: a time the caller already used)
+    $script:TaskAt = if ($at) { $at } else { [string]([DateTimeOffset]::UtcNow.ToUnixTimeSeconds()) }
     try { [IO.File]::AppendAllText($f, "$($script:TaskAt)`t$kind`t$ag`t$tb`t$text`t$extra`n", $Utf8) } catch { Die-C no-write "寫不進 $f" }
 }
 function Task-Asks { # @(id, time, N) of every ask line in the task files (as unix/kit's task_asks)
@@ -6841,10 +6841,10 @@ function Wait-Spec([string]$w, [string]$eta) { # @(kind, key, eta minutes ('': n
 }
 function Wait-Hm([string]$t) { [DateTimeOffset]::FromUnixTimeSeconds([long]$t).ToLocalTime().ToString('HH:mm') }   # HH:MM here
 function Task-Wait([string]$f, [string]$k, $w, $ht) { # a wait line for action K (eta: time's own time, else now + the minutes, else none); its eta for people (as unix/kit's task_wait)
-    $dl = ''; $s = ''
+    $dl = ''; $s = ''; $now = [DateTimeOffset]::UtcNow.ToUnixTimeSeconds()
     if ($w[0] -ceq 'time') { $dl = $w[1]; $s = "，$(Wait-Hm $w[1]) 叫醒" }
-    elseif ($w[2]) { $dl = [string]([DateTimeOffset]::UtcNow.ToUnixTimeSeconds() + [long]$w[2] * 60); $s = "，預計 $($w[2]) 分鐘內" }
-    Task-Add $f 'wait' "$($w[0]):$($w[1])" "$k|$dl" $ht[1] $ht[0]
+    elseif ($w[2]) { $dl = [string]($now + [long]$w[2] * 60); $s = "，預計 $($w[2]) 分鐘內" }
+    Task-Add $f 'wait' "$($w[0]):$($w[1])" "$k|$dl" $ht[1] $ht[0] "$now"   # the line's time and the eta from one clock read
     if ($w[0] -ceq 'review') { Task-Add $f 'set' (Task-ShaT $w[1]) 'sent' $ht[1] $ht[0] }   # waiting for a review of it: the sha sent for review
     $s
 }
