@@ -21,8 +21,8 @@ check "office say: hc gets [#channel #N] 新的一句話 and the office steps, k
 out=$(ok say "短的" --channel home 2>"$OF/err"); rc=$?
 check "office say: the boss tab not reached: said, kept, exit 0" '[ $rc -eq 0 ] && [ "$out" = "$(printf "開了任務 #2：短的\n交給主管 boss（t3），沒送到")" ] && grep -q "沒送到 t3" "$OF/err" && [ "$(head -n 1 "$TD/2.tsv" | cut -f6)" = home ]'
 printf '# who is the boss\nboss=lead\r\n' > "$OF/conf/office.conf"
-out=$(PATH="$FHC:$PATH" ok say "沒有主管格" --json 2>/dev/null); rc=$?; o2=$(ok say "沒有主管格" 2>&1)
-check "office say: no tab bound to office.conf's boss: a notice, not sent, exit 0" '[ $rc -eq 0 ] && printf "%s" "$out" | mj /dev/stdin "assert d=={\"id\":3,\"boss\":\"lead\",\"tab\":None,\"sent\":False,\"from\":None}, d" && [ "$(tail -n 1 "$TD/3.tsv" | cut -f2,5,6)" = "$(printf "notice\t還沒有主管格（office.conf 的 boss=）\t")" ] && [ "$(wc -l < "$FHC/log" | tr -d " ")" = 1 ] && [ "$o2" = "$(printf "開了任務 #4：沒有主管格\n還沒有主管格（office.conf 的 boss=）")" ]'
+out=$(PATH="$FHC:$PATH" ok say "沒有主管格" --json 2>/dev/null); rc=$?; o2=$(ok say "沒有主管格。" 2>&1)
+check "office say: no tab bound to office.conf's boss: a notice, not sent, exit 0" '[ $rc -eq 0 ] && printf "%s" "$out" | mj /dev/stdin "assert d=={\"id\":3,\"boss\":\"lead\",\"tab\":None,\"sent\":False,\"from\":None}, d" && [ "$(tail -n 1 "$TD/3.tsv" | cut -f2,5,6)" = "$(printf "notice\t還沒有主管格（office.conf 的 boss=）\t")" ] && [ "$(wc -l < "$FHC/log" | tr -d " ")" = 1 ] && [ "$o2" = "$(printf "開了任務 #4：沒有主管格。\n還沒有主管格（office.conf 的 boss=）")" ]'
 AGENTKIT_CONFIG="$OF/conf" "$KIT" status --json > "$OF/st.json" 2>/dev/null
 check "status --json: office after tasks: the boss, its tab (none: null)" 'mj "$OF/st.json" "assert list(d)[list(d).index(\"tasks\") + 1]==\"office\" and d[\"office\"]=={\"boss\":\"lead\",\"tab\":None}, d[\"office\"]"'
 AGENTKIT_CONFIG="$OF/conf" "$KIT" status --json --fields tasks,channels,pending > "$OF/sf.json" 2>/dev/null; e1=$(AGENTKIT_CONFIG="$OF/conf" "$KIT" status --json --fields tasks,nope 2>&1 >/dev/null)
@@ -72,8 +72,8 @@ if [ -n "$PWSH" ]; then
     a=$(AGENTKIT_CONFIG="$OF/conf" "$KIT" status --json 2>/dev/null | at0); b=$(AGENTKIT_CONFIG="$OF/conf" kps status --json 2>/dev/null | at0); c=$(op say "PS 沒有主管格" 2>&1)
     check "kit.ps1 status --json, say: a boss with no tab, the same" '[ -n "$a" ] && [ "$a" = "$b" ] && [ "$c" = "$(printf "開了任務 #11：PS 沒有主管格\n還沒有主管格（office.conf 的 boss=）")" ]'
     rm -f "$OF/conf/office.conf"
-    : > "$FHC/log"; out=$(PATH="$FHC:$PATH" op say "$S" --json 2>/dev/null)
-    check "kit.ps1 office say: the same lines kit writes, the same hc message" 'printf "%s" "$out" | mj /dev/stdin "assert d=={\"id\":12,\"boss\":\"boss\",\"tab\":\"t3\",\"sent\":True,\"from\":None}, d" && [ "$(cut -f2- "$TD/12.tsv")" = "$(cut -f2- "$TD/1.tsv")" ] && grep -qxE "send --json --queue --key task:12:[0-9]+:3 t3 \[#office #12\] 新的一句話：$S。照辦公室流程：問清楚（kit pending add --task 12 --choice …）、寫目標和怎麼驗（kit task set 12 goal[|]verify …）、拆行動派工（kit task act 12 … --agent …；kit task say 12 --to …）。" "$FHC/log"'
+    : > "$FHC/log"; S3="改：$S"; out=$(PATH="$FHC:$PATH" op say "$S3" --json 2>/dev/null)
+    check "kit.ps1 office say: the same lines kit writes, the same hc message" 'printf "%s" "$out" | mj /dev/stdin "assert d=={\"id\":12,\"boss\":\"boss\",\"tab\":\"t3\",\"sent\":True,\"from\":None}, d" && [ "$(cut -f2-4,6- "$TD/12.tsv")" = "$(cut -f2-4,6- "$TD/1.tsv")" ] && [ "$(sed -n 2p "$TD/12.tsv" | cut -f5)" = "$S3" ] && grep -qxE "send --json --queue --key task:12:[0-9]+:3 t3 \[#office #12\] 新的一句話：$S3。照辦公室流程：問清楚（kit pending add --task 12 --choice …）、寫目標和怎麼驗（kit task set 12 goal[|]verify …）、拆行動派工（kit task act 12 … --agent …；kit task say 12 --to …）。" "$FHC/log"'
     : > "$FHC/log"; PATH="$FHC:$PATH" op patrol --nudge >/dev/null 2>&1
     check "kit.ps1 office patrol --nudge within the window: not said again" '[ ! -s "$FHC/log" ] && [ "$(grep -c "	巡邏：" "$TD/7.tsv")" = 2 ]'
     awk -F'\t' -v o=$o 'BEGIN { OFS = "\t" } index($5, "巡邏：") == 1 { $1 = o } 1' "$TD/7.tsv" > "$OF/x" && mv "$OF/x" "$TD/7.tsv"
@@ -82,6 +82,12 @@ if [ -n "$PWSH" ]; then
 fi
 : > "$FHC/log"; PATH="$FHC:$PATH" ok say "登入頁改好了。" >/dev/null 2>&1
 check "office say: a sentence already ending in 。: no second 。" 'grep -qE " t3 \[#office #[0-9]+\] 新的一句話：登入頁改好了。照辦公室流程：" "$FHC/log"'
+# the same said again (the Kit panel's 接不回 each minute, #94): on the card still open or done in the last 30 minutes, no new card, nothing to the boss
+: > "$FHC/log"; n0=$(ls "$TD" | grep -c '^[0-9]*\.tsv$'); d1=$(PATH="$FHC:$PATH" ok say "登入頁改好了。" --json 2>/dev/null); d3=""; [ -z "$PWSH" ] || d3=$(PATH="$FHC:$PATH" op say "登入頁改好了。" --json 2>/dev/null)
+d2=$(PATH="$FHC:$PATH" ok say --tab t7 "登入頁改好了。" 2>/dev/null)
+dn=$(printf "%s" "$d1" | mj /dev/stdin "print(d[\"id\"])")
+check "office say: the same sentence again: on its card (again), no new card, no hc; from another tab (--tab): a new card" 'printf "%s" "$d1" | mj /dev/stdin "assert d[\"again\"] is True and d[\"from\"] is None, d" && [ "$(tail -n 1 "$TD/$dn.tsv" | cut -f2,5)" = "$(printf "reply\t登入頁改好了。")" ] && echo "$d2" | grep -q "^開了任務 #" && [ "$(ls "$TD" | grep -c "^[0-9]*\.tsv$")" = $((n0 + 1)) ] && [ "$(grep -c "新的一句話：登入頁改好了。" "$FHC/log")" = 1 ]'
+[ -z "$PWSH" ] || check "kit.ps1 office say: the same sentence again: the same card" '[ "$d3" = "$d1" ]'
 # ---------- patrol: a meeting waiting for replies (kit 0.27.0, kit api 1.32) ----------
 printf '%s\tnew\t\t\t開會的\toffice\n%s\tmeet\t\t\t用哪個？\tdev,boss\n%s\treply\tboss\tt3\t用 A\t\n' $o $o $o > "$TD/20.tsv"
 out=$(ok patrol --json 2>/dev/null); o2=$(ok patrol 2>&1); o3=$(ok patrol --idle 600 --json 2>/dev/null)

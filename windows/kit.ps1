@@ -6353,6 +6353,23 @@ function Office-Boss { # @(name, valid): the supervisor's agent name, office.con
     if (-not $b) { $b = 'boss' }
     , @($b, (Valid-Name $b))
 }
+function Office-Dup([string]$ti, [string]$tb) { # the card opened with the same sentence, not done or done in the last 30 minutes (TB: said from
+    # that tab too) -> its number, the newest (as unix/kit's office_dup)
+    $now = [DateTimeOffset]::UtcNow.ToUnixTimeSeconds()
+    foreach ($id in @(Task-Ids)) {
+        $t = $false; $fr = -not $tb; $dn = 0L
+        foreach ($l in [IO.File]::ReadAllLines((Join-Path $TaskDir "$id.tsv"), $Utf8)) {
+            $e = $l.Split("`t"); if ($e.Count -lt 5 -or $e[0] -cnotmatch '^[0-9]+\z') { continue }
+            $x6 = if ($e.Count -gt 5) { $e[5] } else { '' }
+            if ($e[1] -ceq 'new') { $t = $e[4] -ceq $ti }
+            elseif ($e[1] -ceq 'from' -and $e[3] -ceq $tb) { $fr = $true }
+            elseif ($e[1] -ceq 'done' -or ($e[1] -ceq 'set' -and $x6 -ceq 'state' -and $e[4] -ceq 'done')) { $dn = [long]$e[0] }
+            elseif ($e[1] -ceq 'set' -and $x6 -ceq 'state') { $dn = 0L }
+        }
+        if ($t -and $fr -and ($dn -eq 0 -or $now - $dn -lt 1800)) { return [string]$id }
+    }
+    ''
+}
 function Office-Cut([string]$s) { # its first 80 bytes, not cutting a character in two (as unix/kit's office_cut)
     $b = $Utf8.GetBytes($s); if ($b.Length -le 80) { return $s }
     $p = 80; while ($p -gt 0 -and ($b[$p] -band 0xC0) -eq 0x80) { $p-- }
@@ -6796,7 +6813,14 @@ function Cmd-Office($rest) { # kit office say "一句話" [--channel C] [--tab T
             if ($ch -and -not (Valid-Name $ch)) { Die-C usage "頻道名稱只能有小寫英文字母、數字、-：$ch" }
             if ($tb -and -not (Far-Tab $tb) -and -not ($tb -cmatch '^[A-Za-z0-9_][A-Za-z0-9._-]*\z' -and $tb.Length -le 64)) { Die-C usage "格子只能是這台的格子編號或 機器/格子：$tb" }
             $ob = Office-Boss; if (-not $ob[1]) { Die-C usage "office.conf 的 boss= 只能有小寫英文字母、數字、-：$($ob[0])" }
-            $ti = Office-Cut $tx; $tn = Task-Make $ti $ch; $n = $tn[0]; $ht = Here-Tab
+            $ti = Office-Cut $tx; $dn = Office-Dup $ti $tb
+            if ($dn) {                                                   # the same said again (a relaunch that fails each minute, #94): on that card, no new one, no meeting
+                $ht = Here-Tab; Task-Add (Join-Path $TaskDir "$dn.tsv") 'reply' $tx '' $ht[1] $ht[0]
+                if ($json) { Out-Json ('{"id": ' + $dn + ', "again": true, "from": ' + (Json-OrNull $tb) + '}') }
+                else { Say "記在任務 #${dn}（同一句話，卡還開著或 30 分鐘內才收），沒開新卡" }
+                return
+            }
+            $tn = Task-Make $ti $ch; $n = $tn[0]; $ht = Here-Tab
             Task-Add $tn[1] 'reply' $tx '' $ht[1] $ht[0]                 # the whole sentence: the first thing said on it
             if ($tb) { $ag = if (Far-Tab $tb) { '' } else { [string](Tab-Get (Tab-Dir $tb) 'agent') }; Task-Add $tn[1] 'from' '' '' $ag $tb }   # 開成任務 from a tab: in the card's tabs (like take, its state left new; its tab.tsv left as it is)
             $t = Task-AgentTab $ob[0]; $ok = $false

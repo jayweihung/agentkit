@@ -4586,6 +4586,19 @@ task_far() { # task_far ARGS... : kit ARGS (task ..., office say ..., channel ..
     x=$(head -c 300 "$e" | tr '\n' ' '); rm -f "$e"
     die_c unreachable "連不到放任務卡的 ${m}（hc exec 結束碼 ${r}${x:+：$x}）：這次沒寫到，這台也沒記"
 }
+office_dup() { # office_dup TITLE TAB : the card opened with the same sentence (its title), not done or done in the last 30 minutes
+    # (TAB: said from that tab too) -> its number, the newest. kit office say again (#94: one card a minute for one tab that fails to come back)
+    [ -d "$TASK_DIR" ] || return 0
+    LC_ALL=C awk -F'\t' -v ti="$1" -v tb="$2" -v now="$(date +%s)" '
+        function fl() { if (t && fr && (!dn || now - dn < 1800) && id + 0 > best) best = id + 0 }
+        FNR == 1 { if (NR > 1) fl(); id = FILENAME; sub(/.*\//, "", id); sub(/\.tsv$/, "", id); t = dn = 0; fr = tb == "" }
+        $1 !~ /^[0-9]+$/ || NF < 5 { next }
+        $2 == "new" { t = $5 == ti }
+        $2 == "from" && $4 == tb { fr = 1 }
+        $2 == "done" || ($2 == "set" && $6 == "state" && $5 == "done") { dn = $1 + 0 }
+        $2 == "set" && $6 == "state" && $5 != "done" { dn = 0 }
+        END { if (NR) fl(); if (best) print best }' "$TASK_DIR"/[0-9]*.tsv 2>/dev/null
+}
 task_make() { # task_make TITLE CHANNEL : TN TF TC (the channel), a new task with its new line (CHANNEL: a valid name, else this
     # folder's git repo's, else none)
     local a; TC=$2
@@ -5501,7 +5514,7 @@ office_cut() { # office_cut TEXT : its first 80 bytes, not cutting a character i
 OFFICE_REPORT_MAX=16000   # bytes: kit office report
 cmd_office() { # kit office say "一句話" [--channel C] [--tab TAB] [--json] | kit office report ["text" | --file F] [--json] | kit office patrol [--nudge] [--idle MIN] [--json] | kit office metrics [--days N] [--json] [--raw] (README: kit office)
     local use="用法：kit office say \"一句話\" [--channel 頻道] [--tab 格子] [--json] | kit office report [\"早報\" | --file 檔案] [--json] | kit office patrol [--nudge] [--idle 分鐘] [--json] | kit office metrics [--days 天數] [--json]"
-    local sub=${1:-} json="" ch="" tb="" fl="" nudge="" idle=120 days=7 raw="" w="" a t ok=false out ti id why s x z r ag my js="" xe uw wk wkey wo j k nd co f fw=() rp rj="" ow
+    local sub=${1:-} json="" ch="" tb="" fl="" nudge="" idle=120 days=7 raw="" w="" a t ok=false out ti id why s x z r ag my js="" xe uw wk wkey wo j k nd co f fw=() rp rj="" ow dn
     [ $# -eq 0 ] || shift
     for a in "$@"; do [ "$a" = -- ] && break; [ "$a" = --json ] && { json=1; json_mode; break; }; done
     for a in "$@"; do [ "$a" = -- ] && break; [ "$sub:$a" = metrics:--raw ] && raw=1; done   # --raw: this machine's part (asked by the cards' machine), not forwarded
@@ -5570,6 +5583,13 @@ cmd_office() { # kit office say "一句話" [--channel C] [--tab TAB] [--json] |
             [ -z "$tb" ] || far_tab "$tb" || { case $tb in [.-]*|*[!A-Za-z0-9._-]*) false;; esac && [ ${#tb} -le 64 ]; } || die_c usage "格子只能是這台的格子編號或 機器/格子：$tb"
             office_boss || die_c usage "office.conf 的 boss= 只能有小寫英文字母、數字、-：$OB"
             ti=$(office_cut "$TX"); x=$TX
+            dn=$(office_dup "$ti" "$tb")
+            if [ -n "$dn" ]; then                                     # the same said again (a relaunch that fails each minute, #94): on that card, no new one, no meeting
+                TN=$dn; TF="$TASK_DIR/$dn.tsv"; here_tab; task_add reply "$x" ""
+                if [ -n "$json" ]; then printf '{"id": %s, "again": true, "from": %s}\n' "$TN" "$(json_or_null "$tb")" >&3
+                else say "記在任務 #${TN}（同一句話，卡還開著或 30 分鐘內才收），沒開新卡"; fi
+                return 0
+            fi
             task_make "$ti" "$ch"
             task_add reply "$x" ""                                    # the whole sentence: the first thing said on it
             if [ -n "$tb" ]; then                                     # 開成任務 from a tab: that tab took it (the card's tabs)
