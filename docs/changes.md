@@ -28,6 +28,7 @@
 - 新：開工先講分工。在 Herdr 的格子裡 `kit task take N`（或 `kit task new … --channel 頻道`，沒給 `--to`、`--from-msg`），卡的頻道還有別的成員：自動開會議「分工」問他們（最多 6 個），頻道裡留一句「[#頻道 #N] 開工：標題。請回自己接哪塊：kit task act N "…" --agent <你>，或 kit task say N --kind reply 回意見」。已經有開著的分工會議不再開；頻道只有自己、沒有頻道：不開。
 - 新：分工會議開著時，接卡那格的 stopcheck 擋「先在 #頻道 講好分工：kit task meet N --close "誰做什麼"」（`--json` 的 `left` 是 `{"id", "kind": "split", "m", "channel"}`）；被問的成員還沒回（`kit task say N --kind reply` 或自己 `kit task act N … `）列「#頻道 #N 在問分工，回一句」（`kind` 是 `splitq`）。結論（`--close`）也回到頻道那句底下。十分鐘沒人回：下一次 stopcheck 或巡邏自動收「沒人回，照原計畫」，頻道也記一筆、告訴接卡的格。
 - 新：`kit office report` 多一行「昨天開工的卡有講分工：有人回的／全部」（`--json` 的 `split`：`{"talked", "all"}`，昨天沒有分工會議是 `null`）。
+- 改：`kit task act … --agent`、`new`／`say` 的 `--to` 只寫格子編號（像 `t2`）時，要這台叫得到（有這一格，或 `hc get` 得到）才收；叫不到就擋下（`usage`），連得上的別台有同名的格就提示「是不是 home/t2？」。agent、角色名稱、`機器/格子`、沒有 hc 照舊。
 - 修：用非登入的 ssh 跑 kit（CI 的 `kit self-update`、`kit sync`）時 PATH 沒有 `~/.local/bin`，找不到 hc：頻道 repo 的清單寫不出來，commit-msg 鉤子一個都沒裝。kit 自己把 `~/.local/bin` 補進 PATH。
 - 修：行動標 done（或整張卡 done）之後，等的事（`--wait ci:<sha>` 等）才到，hc 還是寄給那格。現在標 done 時一起撤掉 hc 裡還在排的「等的事到了」（key 照事件送的完整 sha）；同卡還有沒做完的行動在等同一件事時先不撤。
 - 修：commit-msg 鉤子那行 sh 不用 `||`（Windows 的 PowerShell 5.1 語法檢查）；測試：`kit sync` 裝鉤子那段搬到 `list-json.sh` 最後（它改了 `kit list` 的結果）、check-commit 的頻道照卡的頻道比。

@@ -4379,6 +4379,21 @@ far_tab() { # far_tab NAME : 0 when NAME is <machine>/<tab>, a tab on another ma
     [ ${#1} -le 128 ]
 }
 task_who() { valid_name "$1" || far_tab "$1"; }   # task_who NAME : an agent's name, or a tab on another machine (--to, --agent)
+task_reach() { # task_reach NAME : 1 when NAME is a bare tab id (t2, t1d) hc here does not know (no hc: 0); KR_HINT "，是不是 <machine>/NAME？"
+    # when a connected machine has it. Agent and role names, <machine>/<tab>: 0 (shortcut: <machine>/<tab> not asked, upgrade if typos there bite)
+    local m; KR_HINT=""
+    case $1 in */*|t[!0-9]*|[!t]*|t) return 0;; esac
+    command -v hc >/dev/null 2>&1 || return 0
+    task_agent_tab "$1" >/dev/null || hc get "$1" --json >/dev/null 2>&1 </dev/null || {
+        for m in $(hc machine ls --json 2>/dev/null </dev/null | LC_ALL=C awk -f "$KIT_LIB/json.awk" -v leaves=1 2>/dev/null | LC_ALL=C awk -F'\t' '
+            $1 == "machines" && $3 == "name" { gsub(/"/, "", $4); n[$2 + 0] = $4; if ($2 + 0 > k) k = $2 + 0 }
+            $1 == "machines" && $3 == "state" { s[$2 + 0] = $4 }
+            END { for (i = 0; i <= k; i++) if ((i in n) && s[i] == "\"connected\"" && n[i] ~ /^[A-Za-z0-9._-]+$/) print n[i] }'); do
+            hc get "$m/$1" --json >/dev/null 2>&1 </dev/null && { KR_HINT="，是不是 ${m}/${1}？"; break; }
+        done
+        return 1
+    }
+}
 task_repo() { # task_repo : this folder's git repo's name, as a channel name (none: 1)
     local c; c=$(git rev-parse --show-toplevel 2>/dev/null) && basename "$c" | tr 'A-Z' 'a-z' | tr -cs 'a-z0-9\n-' '-' | sed 's/^-*//; s/-*$//'
 }
@@ -4717,6 +4732,7 @@ cmd_task() { # kit task new|list|show|say|set|take|done|act|meet|stopcheck ... (
             task_text "$w0"
             [ -z "$ch" ] || valid_name "$ch" || die_c usage "頻道名稱只能有小寫英文字母、數字、-：$ch"
             [ -z "$to" ] || task_who "$to" || die_c usage "agent 名稱只能有小寫英文字母、數字、-（別台的格子：機器/格子）：$to"
+            [ -z "$to" ] || task_reach "$to" || die_c usage "叫不到 ${to}：這台的 hc 沒有這一格${KR_HINT}（別台的格子寫 機器/格子）"
             [ -z "$fm" ] || { [ -n "$ch" ] || die_c usage "--from-msg 要跟 --channel 一起給（哪個頻道的訊息）"; chan_msg "$ch" "$fm"; }   # (checked before anything is written)
             task_make "$TX" "$ch"
             if [ -n "$fm" ]; then                                       # a channel's question made a card: quoted first, the channel says where it went
@@ -4740,6 +4756,7 @@ cmd_task() { # kit task new|list|show|say|set|take|done|act|meet|stopcheck ... (
             task_n "$p1"; task_text "$w1"
             case $kind in reply|fyi|notice) ;; *) die_c usage "--kind 只能是 reply、fyi、notice：$kind";; esac
             [ -z "$to" ] || task_who "$to" || die_c usage "agent 名稱只能有小寫英文字母、數字、-（別台的格子：機器/格子）：$to"
+            [ -z "$to" ] || task_reach "$to" || die_c usage "叫不到 ${to}：這台的 hc 沒有這一格${KR_HINT}（別台的格子寫 機器/格子）"
             here_tab; uq=""
             if [ -z "$H_AGENT$H_TAB" ] && [ "$kind" != notice ] && case $TX in 巡邏：*) false;; esac; then   # you: to the one who took it (else the supervisor); the card waits for the answer
                 uq=1; [ -n "$to" ] || { x=$(task_cards tabs "$TF" | sed -n 2p); to=${x#*"$US"}; [ -n "$to" ] || to=${x%%"$US"*}; [ -n "$to" ] || { office_boss || :; to=$OB; }; }
@@ -4836,6 +4853,7 @@ EOF2
                     die_c usage "行動的內容只有數字（${TX}）：任務 #${TN} 沒有行動 #${TX}；要開新行動，寫要做什麼";;
                 esac
                 [ -z "$to" ] || task_who "$to" || die_c usage "agent 名稱只能有小寫英文字母、數字、-（別台的格子：機器/格子）：$to"
+                [ -z "$to" ] || task_reach "$to" || die_c usage "叫不到 ${to}：這台的 hc 沒有這一格${KR_HINT}（別台的格子寫 機器/格子）"
                 k=""
                 for x in $aft; do                                       # earlier actions only, each once (digits: checked above)
                     [ ${#x} -le 9 ] || die_c not_found "任務 #${TN} 沒有行動 #${x}"

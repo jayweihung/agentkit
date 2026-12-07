@@ -6109,6 +6109,20 @@ function Task-AgentTab([string]$ag) { # the first tab (by name) bound to that ag
 }
 function Far-Tab([string]$n) { $n.Length -le 128 -and $n -cmatch '^[A-Za-z0-9_][A-Za-z0-9._-]*/[A-Za-z0-9_][A-Za-z0-9._-]*\z' }   # <machine>/<tab>: a tab on another machine (as unix/kit's far_tab)
 function Task-Who([string]$n) { (Valid-Name $n) -or (Far-Tab $n) }   # an agent's name, or a tab on another machine (--to, --agent)
+function Task-Reach([string]$n) { # $false when N is a bare tab id (t2, t1d) hc here does not know (no hc: $true); $script:KrHint "，是不是 <machine>/N？"
+    # when a connected machine has it. Agent and role names, <machine>/<tab>: $true (as unix/kit's task_reach)
+    $script:KrHint = ''
+    if ($n -cnotmatch '^t[0-9]' -or $n.Contains('/')) { return $true }
+    if (-not @(Get-Command hc -CommandType Application -ErrorAction SilentlyContinue).Count) { return $true }
+    if (Task-AgentTab $n) { return $true }
+    $null = Hc-Out @('get', $n, '--json'); if ($script:HcRc -eq 0) { return $true }
+    $j = Hc-Json @('machine', 'ls', '--json')
+    foreach ($m in @(if ($j) { $j.machines })) {
+        if ($m.state -ne 'connected' -or "$($m.name)" -notmatch '^[A-Za-z0-9._-]+$') { continue }
+        $null = Hc-Out @('get', "$($m.name)/$n", '--json'); if ($script:HcRc -eq 0) { $script:KrHint = "，是不是 $($m.name)/${n}？"; break }
+    }
+    $false
+}
 function Task-Repo { # this folder's git repo's name, as a channel name (none: '') (as unix/kit's task_repo)
     $top = "$(@(Git-Q rev-parse --show-toplevel) -join '')".Trim()
     if ($LASTEXITCODE -eq 0 -and $top) { ((([IO.Path]::GetFileName($top.TrimEnd('/', '\'))).ToLowerInvariant() -creplace '[^a-z0-9-]', '-') -creplace '-+', '-').Trim('-') } else { '' }
@@ -6980,6 +6994,7 @@ function Cmd-Task($rest) { # kit task new|list|show|say|set|take|done|act|meet|s
             $tx = Task-Text ($p -join ' ') $use
             if ($ch -and -not (Valid-Name $ch)) { Die-C usage "頻道名稱只能有小寫英文字母、數字、-：$ch" }
             if ($to -and -not (Task-Who $to)) { Die-C usage "agent 名稱只能有小寫英文字母、數字、-（別台的格子：機器/格子）：$to" }
+            if ($to -and -not (Task-Reach $to)) { Die-C usage "叫不到 ${to}：這台的 hc 沒有這一格$($script:KrHint)（別台的格子寫 機器/格子）" }
             $m = $null; if ($fm) { if (-not $ch) { Die-C usage '--from-msg 要跟 --channel 一起給（哪個頻道的訊息）' }; $m = Chan-Msg $ch $fm; $fm = [string][long]$fm }   # (checked before anything is written)
             $tm = Task-Make $tx $ch; $n = $tm[0]; $f = $tm[1]; $ht = Here-Tab
             if ($m) {                                                    # a channel's question made a card: quoted first, the channel says where it went
@@ -7003,6 +7018,7 @@ function Cmd-Task($rest) { # kit task new|list|show|say|set|take|done|act|meet|s
             $tn = Task-N $(if ($np -gt 0) { $p[0] } else { '' }); $tx = Task-Text $w1 $use
             if ($kind -cnotin 'reply', 'fyi', 'notice') { Die-C usage "--kind 只能是 reply、fyi、notice：$kind" }
             if ($to -and -not (Task-Who $to)) { Die-C usage "agent 名稱只能有小寫英文字母、數字、-（別台的格子：機器/格子）：$to" }
+            if ($to -and -not (Task-Reach $to)) { Die-C usage "叫不到 ${to}：這台的 hc 沒有這一格$($script:KrHint)（別台的格子寫 機器/格子）" }
             $ht = Here-Tab; $uq = $false
             if (-not $ht[0] -and -not $ht[1] -and $kind -cne 'notice' -and -not $tx.StartsWith('巡邏：', [StringComparison]::Ordinal)) {   # you: to the one who took it (else the supervisor); the card waits for the answer
                 $uq = $true
@@ -7104,6 +7120,7 @@ function Cmd-Task($rest) { # kit task new|list|show|say|set|take|done|act|meet|s
                     Die-C usage "行動的內容只有數字（$tx）：任務 #$($tn[0]) 沒有行動 #$tx；要開新行動，寫要做什麼"
                 }
                 if ($to -and -not (Task-Who $to)) { Die-C usage "agent 名稱只能有小寫英文字母、數字、-（別台的格子：機器/格子）：$to" }
+                if ($to -and -not (Task-Reach $to)) { Die-C usage "叫不到 ${to}：這台的 hc 沒有這一格$($script:KrHint)（別台的格子寫 機器/格子）" }
                 $af = New-List
                 foreach ($x in $aft) {                                    # earlier actions only, each once (digits: checked above)
                     if ($x.Length -gt 9) { Die-C not_found "任務 #$($tn[0]) 沒有行動 #$x" }

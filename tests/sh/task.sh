@@ -222,6 +222,16 @@ h5=$(hk "$KIT" 2>/dev/null); r5=$?
 check "task stopcheck --hook: nothing left: no block, the key cleared" '[ $r5 -eq 0 ] && [ -z "$h5" ] && grep -qx "stopcheck	" "$TK/conf/tabs/t9/tab.tsv" && [ -z "$(HC_TERMINAL_ID=t9 tk stopcheck 2>&1)" ]'
 g=$(tk new "給格子的" --json 2>/dev/null | mj /dev/stdin "print(d[\"id\"])"); HC_TERMINAL_ID=t9 tk take "$g" >/dev/null 2>&1; tk act "$g" "給這格的" --agent t9 >/dev/null 2>&1; o6=$(HC_TERMINAL_ID=t9 tk stopcheck 2>&1)
 check "task stopcheck: an action given to the tab by its id (--agent t9) is the tab's too" 'printf "%s\n" "$o6" | grep -qx "任務 #$g 還有：行動 #1 給這格的"'
+# ---------- --agent / --to a bare tab id hc here does not know: not taken, which machine has it (kit 0.32.2) ----------
+RH="$TK/rhc"; mkdir -p "$RH"; printf '#!/bin/sh\ncase "$1 $2" in\n"machine ls") echo %s;;\n"get home/t77") echo "{}";;\n*) exit 3;;\nesac\n' "'{\"machines\":[{\"name\":\"off\",\"state\":\"disconnected\"},{\"name\":\"home\",\"state\":\"connected\"}]}'" > "$RH/hc"; chmod +x "$RH/hc"
+q=$(tk new "叫得到嗎" --json 2>/dev/null | mj /dev/stdin "print(d[\"id\"])"); nl=$(wc -l < "$TK/conf/notes/tasks/$q.tsv")
+r1=$(PATH="$RH:$PATH" tk act "$q" "給別台的" --agent t77 2>&1); c1=$?; r2=$(PATH="$RH:$PATH" tk say "$q" "問" --to t78 2>&1); c2=$?
+r3=$(PATH="$RH:$PATH" tk act "$q" "給這格" --agent t9 2>&1); c3=$?; r4=$(PATH="$RH:$PATH" tk act "$q" "給角色" --agent herdr-design 2>&1); c4=$?
+check "task act/say: a bare tab id hc does not know is not taken (which connected machine has it); a tab here, a role name: taken" '[ $c1 -ne 0 ] && [ "$r1" = "kit: 叫不到 t77：這台的 hc 沒有這一格，是不是 home/t77？（別台的格子寫 機器/格子）" ] && [ $c2 -ne 0 ] && [ "$r2" = "kit: 叫不到 t78：這台的 hc 沒有這一格（別台的格子寫 機器/格子）" ] && [ $c3 -eq 0 ] && [ $c4 -eq 0 ] && [ $(wc -l < "$TK/conf/notes/tasks/$q.tsv") -eq $((nl + 2)) ]'
+if [ -n "$PWSH" ]; then
+    p1=$(PATH="$RH:$PATH" tp act "$q" "給別台的" --agent t77 2>&1); p2=$(PATH="$RH:$PATH" tp say "$q" "問" --to t78 2>&1)
+    check "kit.ps1 task act/say: the same for a tab hc does not know" '[ "$p1" = "$r1" ] && [ "$p2" = "$r2" ]'
+fi
 check "help: kit task stopcheck" 'kit help 2>&1 | grep -q "^  kit task stopcheck "'
 # ---------- an action given to this tab on a task another tab took: in its stopcheck too (kit 0.31.3) ----------
 mkdir -p "$TK/conf/tabs/t11" "$TK/conf/tabs/t12"; printf 'agent\taa\n' > "$TK/conf/tabs/t11/tab.tsv"; printf 'agent\tbe\n' > "$TK/conf/tabs/t12/tab.tsv"
