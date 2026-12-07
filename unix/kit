@@ -4637,19 +4637,54 @@ task_meet_send() { # task_meet_send TOPIC AGENTS : a meeting's question (AGENTS:
         ML="$ML${ML:+$LF}  問 ${g}$( [ $ok = true ] && printf '（送給 %s）' "$t" || echo '（沒送到）')"
     done
 }
-task_split() { # task_split : this tab started card $TN ($TF) in a channel with other members: a meeting 分工 with them (up to 6;
-    # task_meet_send) and a line in the channel saying so; none once one was held (open or closed), no channel, no tab, no one else, nor when an
-    # action already names who does it (act --agent: the split is made)
-    local ch a ti
+task_split() { # task_split : this tab started card $TN ($TF) in a channel with other members: a split-work meeting is due (a splitdue
+    # line), not sent yet: the taker often names who does what a moment later, and the question had gone to every member
+    # by then (t1cy, #140). split_due opens it at this tab's next stopcheck (the Stop hook), else patrol after ten minutes,
+    # unless the split is made by then. None when one was held, no channel, no tab, no one else, an event's card, an action
+    # already naming who does it, or one due already. SPLIT: the line for people
+    local ch a
     here_tab; [ -n "$H_TAB" ] || return 0
     ch=$(task_cards tabs "$TF" | head -n 1); [ -n "$ch" ] || return 0
-    a=$(chan_conf | awk -F'\t' -v n="$ch" '$1 == n { print $3 }' | tr ',' '\n' | awk -v me="$H_AGENT" 'NF && $0 != me && !s[$0]++ && n++ < 6' | paste -sd, -)
-    [ -n "$a" ] || return 0
-    LC_ALL=C awk -F'\t' '$1 ~ /^[0-9]+$/ && NF >= 5 && ($2 == "meet" && $5 == "分工" || $2 == "act" && $6 ~ /\|./ || $2 == "set" && $6 == "event") { f = 1 } END { exit f }' "$TF" || return 0   # one split per card: open or already closed; a card an event opened (CI 紅 no one waited for): the supervisor's call, the channel not asked
+    a=$(split_members "$ch"); [ -n "$a" ] || return 0
+    LC_ALL=C awk -F'\t' '$1 ~ /^[0-9]+$/ && NF >= 5 && ($2 == "meet" && $5 == "分工" || $2 == "act" && $6 ~ /\|./ || $2 == "set" && $6 == "event" || $2 == "splitdue") { f = 1 } END { exit f }' "$TF" || return 0
+    task_add splitdue "" ""
+    SPLIT="這一輪停下來時還沒派人，就在 #${ch} 開分工會議（問 $(printf '%s' "$a" | sed 's/,/、/g')）；先派好（kit task act ${TN} \"…\" --agent …）就不開會，只在 #${ch} 說誰做什麼"
+}
+split_members() { local me=${2-$H_AGENT}; chan_conf | awk -F'\t' -v n="$1" '$1 == n { print $3 }' | tr ',' '\n' | awk -v me="$me" 'NF && $0 != me && !s[$0]++ && n++ < 6' | paste -sd, -; }   # split_members CH [ME] : who a split meeting asks (up to 6)
+split_open() { # split_open : card $TN's due split (task_split), as the tab that took it (H_TAB, H_AGENT): a meeting 分工 with the channel's
+    # other members (task_meet_send) and a line in the channel; the split made already (an action naming who does it): no
+    # meeting, the channel hears who does what; held already, an event's card, no one else: none. Then a splitend line, but
+    # for the meeting (its own end: meet --close, act --agent, ten minutes)
+    local ch a ti mk
+    ch=$(task_cards tabs "$TF" | head -n 1)
+    a=$([ -z "$ch" ] || split_members "$ch")
     ti=$(LC_ALL=C awk -F'\t' '$2 == "new" || $2 == "set" && $6 == "title" { t = $5 } END { print t }' "$TF")
+    mk=$(LC_ALL=C awk -F'\t' '$1 ~ /^[0-9]+$/ && NF >= 5 { if ($2 == "meet" && $5 == "分工" || $2 == "set" && $6 == "event") h = 1; else if ($2 == "act" && $6 ~ /\|./) { x = $6; sub(/^[^|]*\|/, "", x); m = m (m == "" ? "" : "、") $5 "（" x "）" } }
+        END { if (h) print "held"; else if (m != "") print "made\t" m }' "$TF")
+    if [ -z "$ch" ] || [ -z "$a" ] || [ "$mk" = held ]; then task_add splitend "" ""; return 0; fi
+    if [ -n "$mk" ]; then
+        task_add splitend "${mk#*"$TAB"}" ""
+        ( mkdir -p "$CHAN_DIR" 2>/dev/null; TF="$CHAN_DIR/$ch.tsv"; task_add say "[#${ch} #${TN}] 開工：${ti}。分工：${mk#*"$TAB"}" "" ) || :
+        return 0
+    fi
     task_add meet "分工" "$a"; task_meet_send "分工" "$a"
     ( mkdir -p "$CHAN_DIR" 2>/dev/null; TF="$CHAN_DIR/$ch.tsv"; task_add say "[#${ch} #${TN}] 開工：${ti}。請回自己接哪塊：kit task act ${TN} \"…\" --agent <你>，或 kit task say ${TN} --kind reply 回意見" "" ) || :
-    SPLIT="在 #${ch} 開了分工會議（問 $(printf '%s' "$a" | sed 's/,/、/g')；講好了用 kit task meet ${TN} --close \"誰做什麼\" 收）"
+}
+split_due() { # split_due [late] : the splits due (task_split) not opened yet, card not done: this tab's (its stopcheck); late (patrol):
+    # any ten minutes old (a tool with no Stop hook), as the tab that took it
+    [ -d "$TASK_DIR" ] || return 0
+    local id ag tb
+    LC_ALL=C awk -F'\t' -v t="$H_TAB" -v late="${1:-}" -v now="$(date +%s)" '
+        function fl() { if (d && !dn && (late ? now - d >= 600 : tb == t && t != "")) print id "\t" ag "\t" tb }
+        FNR == 1 { if (NR > 1) fl(); id = FILENAME; sub(/.*\//, "", id); sub(/\.tsv$/, "", id); d = dn = 0 }
+        $1 !~ /^[0-9]+$/ || NF < 5 { next }
+        $2 == "splitdue" { d = $1 + 0; ag = $3; tb = $4 }
+        $2 == "splitend" || $2 == "meet" && $5 == "分工" { d = 0 }
+        $2 == "done" || $2 == "set" && $6 == "state" { dn = $2 == "done" || $5 == "done" }
+        END { if (NR) fl() }' "$TASK_DIR"/[0-9]*.tsv 2>/dev/null | while IFS="$TAB" read -r id ag tb; do
+        [ -n "$id" ] || continue
+        ( TN=$id; TF="$TASK_DIR/$id.tsv"; H_AGENT=$ag; H_TAB=$tb; split_open ) || :
+    done
 }
 split_chan() { # split_chan CH N TEXT : task_split's line for card N in channel CH answered TEXT (its taker told over hc; sets TF)
     local c
@@ -5325,6 +5360,7 @@ EOF2
             [ -z "$hook" ] || pend_expire >/dev/null 2>&1                # (every machine with an agent: a --default whose time came)
             [ -z "$hook" ] || herdr_state idle                           # (blocked below: working again)
             here_tab; out=""
+            [ -z "$H_TAB" ] || [ -n "$far" ] || split_due                  # (a split meeting due on a card this tab took: opened now, or not needed)
             if [ -z "$H_TAB" ]; then :
             elif [ -n "$far" ]; then task_far task stopcheck                    # its lines there, back to "id US kind US k US text"
                 out=$(printf '%s\n' "$TFO" | sed -n "s/^任務 #\([0-9]*\) 還有：行動 #\([0-9]*\) /\1${US}act${US}\2${US}/p; s/^任務 #\([0-9]*\) 會議 #\([0-9]*\) 等你回覆：/\1${US}meet${US}\2${US}/p; s/^任務 #\([0-9]*\) 先在 #\([a-z0-9-]*\) 講好分工：.*/\1${US}split${US}0${US}\2/p; s/^#\([a-z0-9-]*\) #\([0-9]*\) 在問分工，.*/\2${US}splitq${US}0${US}\1/p
@@ -5621,6 +5657,7 @@ cmd_office() { # kit office say "一句話" [--channel C] [--tab TAB] [--json] |
                 say "任務 #${TN} 行動 #${j} 等的時間到了：叫醒 ${ag:-${WT:-你}}$( [ $WOK = true ] || echo '（沒送到）')"
             done
             printf '%s\n' "$out" | split_close                              # split work no one answered: closed
+            split_due late                                                # a split due ten minutes and its taker never stopped (no Stop hook): opened as that tab
             rp=$(printf '%s\n' "$out" | awk -F"$US" '$2 == "repeat"')
             while IFS=$US read -r id why k x ow; do                       # the same thing done 3 times: an action 做成機制 for who took the card (once)
                 [ -n "$id" ] || continue

@@ -6853,6 +6853,7 @@ function Cmd-Office($rest) { # kit office say "一句話" [--channel C] [--tab T
                 Say ("任務 #$($c[0]) 行動 #$($c[2]) 等的時間到了：叫醒 " + $(if ($c[3]) { $c[3] } elseif ($wk[0]) { $wk[0] } else { '你' }) + $(if (-not $wk[1]) { '（沒送到）' }))
             }
             Split-Close $out                                                 # split work no one answered: closed
+            Split-Due -Late                                                  # a split due ten minutes, its taker never stopped (no Stop hook): opened as that tab
             $rj = New-List                                               # the same thing done 3 times: an action 做成機制 for who took the card (once) (as unix/kit's)
             foreach ($x in $out) { $c = ([string]$x).Split([char]31); if ($c[1] -cne 'repeat') { continue }
                 $f = Join-Path $TaskDir "$($c[0]).tsv"; $ht = Here-Tab
@@ -6926,21 +6927,46 @@ function Task-N([string]$s) { # @(number, file) of that task (digits only; one t
     if (-not (Test-Path -LiteralPath $f -PathType Leaf) -or (Get-Item -LiteralPath $f).Length -eq 0) { Die-C not_found "沒有任務 #${n}（打 kit task list 看有哪些）" }
     , @($n, $f)
 }
-function Task-Split([string]$n, [string]$f) { # the line for people, else '': this tab started card N in a channel with other members: a meeting 分工
-    # with them (up to 6; Task-MeetSend) and a line in the channel saying so; none once one was held (open or closed), no channel, no tab, no one else (as unix/kit's task_split)
+function Task-Split([string]$n, [string]$f) { # the line for people, else '': this tab started card N in a channel with other members: a split-work
+    # meeting is due (a splitdue line), not sent yet; Split-Due opens it at this tab's next stopcheck, else patrol after ten minutes (as unix/kit's task_split; t1cy, #140)
     $ht = Here-Tab; if (-not $ht[0]) { return '' }
     $out = @(Task-Cards 'tabs' @($n)); $ch = if ($out.Count -gt 0) { [string]$out[0] } else { '' }; if (-not $ch) { return '' }
-    $a = New-List; foreach ($x in @(Chan-Conf)) { if ($x[0] -ceq $ch) { foreach ($g in ([string]$x[2]).Split(',')) { if ($g -and $g -cne $ht[1] -and -not $a.Contains($g) -and $a.Count -lt 6) { $a.Add($g) } } } }
-    if ($a.Count -eq 0) { return '' }
-    $ti = ''
+    $a = @(Split-Members $ch $ht[1]); if ($a.Count -eq 0) { return '' }
     foreach ($l in [IO.File]::ReadAllLines($f, $Utf8)) { $e = $l.Split("`t"); if ($e.Count -lt 5 -or $e[0] -cnotmatch '^[0-9]+\z') { continue }
-        if (($e[1] -ceq 'meet' -and $e[4] -ceq '分工') -or ($e[1] -ceq 'set' -and $e.Count -gt 5 -and $e[5] -ceq 'event')) { return '' }   # one split per card: open or already closed; an event's card: the supervisor's call
-        elseif ($e[1] -ceq 'act' -and $e.Count -gt 5 -and $e[5] -cmatch '\|.') { return '' }   # an action already names who does it: the split is made
-        if ($e[1] -ceq 'new' -or ($e[1] -ceq 'set' -and $e.Count -gt 5 -and $e[5] -ceq 'title')) { $ti = $e[4] } }
-    $ag = $a.ToArray() -join ','
+        if (($e[1] -ceq 'meet' -and $e[4] -ceq '分工') -or ($e[1] -ceq 'set' -and $e.Count -gt 5 -and $e[5] -ceq 'event') -or $e[1] -ceq 'splitdue') { return '' }
+        elseif ($e[1] -ceq 'act' -and $e.Count -gt 5 -and $e[5] -cmatch '\|.') { return '' } }
+    Task-Add $f 'splitdue' '' '' $ht[1] $ht[0]
+    "這一輪停下來時還沒派人，就在 #$ch 開分工會議（問 $($a -join '、')）；先派好（kit task act $n `"…`" --agent …）就不開會，只在 #$ch 說誰做什麼"
+}
+function Split-Members([string]$ch, [string]$me) { $a = New-List; foreach ($x in @(Chan-Conf)) { if ($x[0] -ceq $ch) { foreach ($g in ([string]$x[2]).Split(',')) { if ($g -and $g -cne $me -and -not $a.Contains($g) -and $a.Count -lt 6) { $a.Add($g) } } } }; $a.ToArray() }   # who a split meeting asks (up to 6)
+function Split-Open([string]$n, [string]$f, $ht) { # card N's due split, as the tab that took it (HT): a meeting 分工, or (an action naming who does it) the channel
+    # hears who does what, or none; then splitend but for the meeting (as unix/kit's split_open)
+    $out = @(Task-Cards 'tabs' @($n)); $ch = if ($out.Count -gt 0) { [string]$out[0] } else { '' }
+    $a = if ($ch) { @(Split-Members $ch $ht[1]) } else { @() }
+    $ti = ''; $held = $false; $made = New-List
+    foreach ($l in [IO.File]::ReadAllLines($f, $Utf8)) { $e = $l.Split("`t"); if ($e.Count -lt 5 -or $e[0] -cnotmatch '^[0-9]+\z') { continue }
+        $x6 = if ($e.Count -gt 5) { $e[5] } else { '' }
+        if (($e[1] -ceq 'meet' -and $e[4] -ceq '分工') -or ($e[1] -ceq 'set' -and $x6 -ceq 'event')) { $held = $true }
+        elseif ($e[1] -ceq 'act' -and $x6 -cmatch '\|(.+)\z') { $made.Add("$($e[4])（$($Matches[1])）") }
+        if ($e[1] -ceq 'new' -or ($e[1] -ceq 'set' -and $x6 -ceq 'title')) { $ti = $e[4] } }
+    if (-not $ch -or $a.Count -eq 0 -or $held) { Task-Add $f 'splitend' '' '' $ht[1] $ht[0]; return }
+    Ensure-Dir $ChanDir
+    if ($made.Count -gt 0) { $m = $made.ToArray() -join '、'; Task-Add $f 'splitend' $m '' $ht[1] $ht[0]; Task-Add (Join-Path $ChanDir "$ch.tsv") 'say' "[#$ch #$n] 開工：$ti。分工：$m" '' $ht[1] $ht[0]; return }
+    $ag = $a -join ','
     Task-Add $f 'meet' '分工' $ag $ht[1] $ht[0]; [void](Task-MeetSend $n $f '分工' $ag $ht)
-    Ensure-Dir $ChanDir; Task-Add (Join-Path $ChanDir "$ch.tsv") 'say' "[#$ch #$n] 開工：$ti。請回自己接哪塊：kit task act $n `"…`" --agent <你>，或 kit task say $n --kind reply 回意見" '' $ht[1] $ht[0]
-    "在 #$ch 開了分工會議（問 $($a.ToArray() -join '、')；講好了用 kit task meet $n --close `"誰做什麼`" 收）"
+    Task-Add (Join-Path $ChanDir "$ch.tsv") 'say' "[#$ch #$n] 開工：$ti。請回自己接哪塊：kit task act $n `"…`" --agent <你>，或 kit task say $n --kind reply 回意見" '' $ht[1] $ht[0]
+}
+function Split-Due([string]$tab, [switch]$Late) { # the splits due not opened yet, card not done: TAB's (its stopcheck); -Late (patrol): any ten minutes old, as the tab that took it (as unix/kit's split_due)
+    $now = [DateTimeOffset]::UtcNow.ToUnixTimeSeconds()
+    foreach ($id in @(Task-Ids)) { $f = Join-Path $TaskDir "$id.tsv"; $d = 0L; $dn = $false; $who = $null
+        foreach ($l in [IO.File]::ReadAllLines($f, $Utf8)) { $e = $l.Split("`t"); if ($e.Count -lt 5 -or $e[0] -cnotmatch '^[0-9]+\z') { continue }
+            $x6 = if ($e.Count -gt 5) { $e[5] } else { '' }
+            if ($e[1] -ceq 'splitdue') { $d = [long]$e[0]; $who = @($e[3], $e[2]) }
+            elseif ($e[1] -ceq 'splitend' -or ($e[1] -ceq 'meet' -and $e[4] -ceq '分工')) { $d = 0L }
+            elseif ($e[1] -ceq 'done') { $dn = $true } elseif ($e[1] -ceq 'set' -and $x6 -ceq 'state') { $dn = $e[4] -ceq 'done' } }
+        if ($d -eq 0 -or $dn) { continue }
+        if ($(if ($Late) { $now - $d -ge 600 } else { $tab -and $who[0] -ceq $tab })) { try { Split-Open "$id" $f $who } catch { } }
+    }
 }
 function Split-Chan([string]$c, [string]$n, [string]$tx) { # Task-Split's line for card N in channel C answered TX (its taker told over hc) (as unix/kit's split_chan)
     if (-not $c) { return }; $ms = (Chan-Read $c)[0]; $k = 0
@@ -7653,6 +7679,7 @@ function Cmd-Task($rest) { # kit task new|list|show|say|set|take|done|act|meet|s
             if ($hook) { $q0 = $script:Quiet; $script:Quiet = $true; try { Pend-Expire } finally { $script:Quiet = $q0 } }   # (every machine with an agent: a --default whose time came)
             if ($hook) { Herdr-State 'idle' }                            # (blocked below: working again)
             $ht = Here-Tab; $out = @()
+            if ($ht[0] -and -not $far) { Split-Due $ht[0] }                 # (a split meeting due on a card this tab took: opened now, or not needed)
             if (-not $ht[0]) { }
             elseif ($far) {                                              # its lines there, back to "id US kind US k US text"
                 $out = @(foreach ($l in ([string](Task-Far @('task', 'stopcheck'))[0]).Split("`n")) { $l = $l.TrimEnd("`r")
