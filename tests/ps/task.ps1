@@ -243,6 +243,10 @@ Remove-Item env:HC_TERMINAL_ID; Kit task act $x 1 done; $env:HC_TERMINAL_ID = 't
 Remove-Item env:HC_TERMINAL_ID; $env:PATH = $withHc; Kit task act $x 2 done; $env:PATH = $noHc; $env:HC_TERMINAL_ID = 't12'; Kit task stopcheck; $o4 = $out
 Remove-Item env:HC_TERMINAL_ID; Kit task act $x 3 done; $env:HC_TERMINAL_ID = 't12'; Kit task stopcheck; $o5 = $out; Remove-Item env:HC_TERMINAL_ID
 Check 'task stopcheck: an action given to this tab (its agent, or its tab id) on a task another tab took; not when done, its after not done, waiting, or written by it with no --agent' { $o1 -ceq "任務 #$x 還有：行動 #1 給 B 的" -and @($j.left).Count -eq 1 -and $j.left[0].id -eq $x -and $j.left[0].k -eq 1 -and -not $o3 -and $o4 -ceq "任務 #$x 還有：行動 #3 B 接著做" -and -not $o5 }
+# act N K --agent X: given to X (kit 0.32.7)
+KitJ task new '改派' --json; $y = (J).id; Kit task act $y '修測試' --agent aa; Kit task act $y 1 --agent be; $o6 = $out; KitJ task show $y --json; $j6 = J
+$env:HC_TERMINAL_ID = 't12'; Kit task stopcheck; $o7 = $out; $env:HC_TERMINAL_ID = 't11'; Kit task stopcheck; $o8 = $out; Remove-Item env:HC_TERMINAL_ID
+Check 'task act N K --agent X: action K given to X (show, stopcheck: X has it, the old one not)' { $o6 -match "行動 #1 改給 be" -and $j6.acts[0].agent -ceq 'be' -and $o7 -match "#$y " -and $o8 -notmatch "#$y " }
 Kit help
 Check 'help: kit event, task act --wait' { $out -match '(?m)^  kit event ci\|pr\|review\|ask\|on ' -and $out -match '(?m)^  kit task act <編號> <行動編號> --wait ' }
 # what you say on a card goes to the one who took it; the card waits for its answer (kit 0.31.9, kit api 1.45)

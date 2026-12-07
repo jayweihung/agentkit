@@ -4223,6 +4223,8 @@ function flush(   i, j, k, st, ti, ch, go, ve, wy, bd, pv, ls, last, since, hit,
         else if (K[i] == "reply" || K[i] == "fyi" || K[i] == "notice") last = i
         else if (K[i] == "done") { st = "done"; ls = X[i] }
         else if (K[i] == "act") ci[++nc] = i
+        else if (K[i] == "give" && (gp = index(E[i], "|"))) { k = substr(E[i], 1, gp - 1) + 0   # act N K --agent X: action K given to X (every ax() after this sees X)
+            if (k >= 1 && k <= nc) { x = E[ci[k]]; t = index(x, "|"); E[ci[k]] = (t ? substr(x, 1, t - 1) : x) "|" substr(E[i], gp + 1) } }
         else if (K[i] == "actdone") { dn[E[i] + 0] = 1; dt[E[i] + 0] = T[i] + 0 }
         else if (K[i] == "meet") mi[++nm] = i
         else if (K[i] == "wait" && (gp = index(E[i], "|"))) { k = substr(E[i], 1, gp - 1) + 0; wk[k] = X[i]; ws[k] = T[i] + 0; we[k] = substr(E[i], gp + 1); delete wm[k]; delete wp[k] }
@@ -4852,7 +4854,7 @@ metrics_show() { # metrics_show text|json|line DAYS : office-metrics.tsv for peo
         }' "$f"
 }
 cmd_task() { # kit task new|list|show|say|set|take|done|act|meet|stopcheck ... (README: kit task)
-    local use="用法：kit task new \"一句話\" [--channel 頻道 [--from-msg 訊息編號]] [--to agent] [--private] [--json] | kit task list [--all] [--find 字] [--json] | kit task show <編號> [--json] | kit task say <編號> \"話\" [--kind reply|fyi|notice] [--to agent] [--on 機器] [--json] | kit task set <編號> state|channel|title|goal|verify|why|bounds <值> | kit task set <編號> sent|reviewed|live [sha|--file 檔|--read repo或檔] [--from sha] [--machine 機器] [--on 機器] | kit task take <編號> [--off] | kit task done <編號> \"下次怎麼改\" | kit task act <編號> \"行動\" [--agent agent] [--after 行動編號]... [--wait 種類:鍵 [--eta 分鐘]] [--json] | kit task act <編號> <行動編號> --wait 種類:鍵 [--eta 分鐘] [--json] | kit task act <編號> <行動編號> done [--json] | kit task meet <編號> --with agent,agent... \"題目\" [--json] | kit task meet <編號> --close \"結論\" [--json] | kit task meet <編號> [--step 1-4] [--option \"做法\"]... [--recommend 第幾個] [--json] | kit task stopcheck [--hook] [--json]"
+    local use="用法：kit task new \"一句話\" [--channel 頻道 [--from-msg 訊息編號]] [--to agent] [--private] [--json] | kit task list [--all] [--find 字] [--json] | kit task show <編號> [--json] | kit task say <編號> \"話\" [--kind reply|fyi|notice] [--to agent] [--on 機器] [--json] | kit task set <編號> state|channel|title|goal|verify|why|bounds <值> | kit task set <編號> sent|reviewed|live [sha|--file 檔|--read repo或檔] [--from sha] [--machine 機器] [--on 機器] | kit task take <編號> [--off] | kit task done <編號> \"下次怎麼改\" | kit task act <編號> \"行動\" [--agent agent] [--after 行動編號]... [--wait 種類:鍵 [--eta 分鐘]] [--json] | kit task act <編號> <行動編號> --wait 種類:鍵 [--eta 分鐘] [--json] | kit task act <編號> <行動編號> done [--json] | kit task act <編號> <行動編號> --agent agent [--json] | kit task meet <編號> --with agent,agent... \"題目\" [--json] | kit task meet <編號> --close \"結論\" [--json] | kit task meet <編號> [--step 1-4] [--option \"做法\"]... [--recommend 第幾個] [--json] | kit task stopcheck [--hook] [--json]"
     local sub=${1:-} json="" hook="" hin="" s0="" uw="" all="" find="" ch="" to="" priv="" kind=reply off="" dd="" np=0 mst="" mop="" mrc="" p1="" p2="" p3="" w0="" w1="" w2="" a t out w tabs="" sent="" fail="" aft="" nk k j x ag ok wi="" cl="" far="" args wt="" eta="" sfx fm="" uq="" on="" f fb="" mc="" tre="" fr="" ff="" rd="" hw="" pre=()
     [ $# -eq 0 ] || shift
     [ "$sub" != check-commit ] || { task_check_commit "$@"; return; }
@@ -5017,6 +5019,19 @@ cmd_task() { # kit task new|list|show|say|set|take|done|act|meet|stopcheck ... (
 $out
 EOF2
                 [ -z "$json" ] || printf '{"id": %s, "k": %s, "woken": [%s]}\n' "$TN" "$k" "$a" >&3
+            elif [ $np = 2 ] && [ -n "$to" ] && [ -z "$wt$dd$aft" ] && case $p2 in ""|*[!0-9]*) false;; esac; then   # K --agent X: action K given to X
+                [ ${#p2} -le 9 ] && [ $((10#$p2)) -ge 1 ] && [ $((10#$p2)) -le "$nk" ] || die_c not_found "任務 #${TN} 沒有行動 #${p2}"
+                k=$((10#$p2))
+                ! LC_ALL=C awk -F'\t' -v k="$k" '$1 ~ /^[0-9]+$/ && NF >= 5 && $2 == "actdone" && $6 + 0 == k { f = 1 } END { exit !f }' "$TF" ||
+                    die_c exists "任務 #${TN} 的行動 #${k} 已經做完了"
+                task_who "$to" || die_c usage "agent 名稱只能有小寫英文字母、數字、-（別台的格子：機器/格子）：$to"
+                task_reach "$to" || die_c usage "叫不到 ${to}：這台的 hc 沒有這一格${KR_HINT}（別台的格子寫 機器/格子）"
+                TX=$(LC_ALL=C awk -F'\t' -v k="$k" '$1 ~ /^[0-9]+$/ && NF >= 5 && $2 == "act" && ++n == k { print $5; exit }' "$TF")
+                here_tab; task_unqueue "task:${TN}:act:${k}"   # the one it was given to is not woken for it any more
+                task_add give "$TX" "$k|$to"; ch=$(task_cards tabs "$TF" | head -n 1)
+                task_wake1 "$to" "" "行動 #${k} 改給 ${to}" "[#${ch:+$ch #}$TN] 行動 #${k} 改給你了：${TX}" "task:${TN}:act:${k}"
+                if [ -n "$json" ]; then printf '{"id": %s, "k": %s, "agent": %s, "sent": %s}\n' "$TN" "$k" "$(json_s "$to")" "$WOK" >&3
+                else say "任務 #${TN} 的行動 #${k} 改給 ${to}：${TX}$( [ "$WOK" = true ] && printf '（送給 %s）' "$WT" || echo '（沒送到）')"; fi
             else
                 task_text "$w1" "$TASK_MAX"
                 case $TX in ""|*[!0-9]*) ;; *)                         # digits only: an action number meant (act N K done, --wait), not a new action
@@ -6314,7 +6329,7 @@ task_unqueue() { # task_unqueue KEY... : drop what is still queued under those k
     command -v hc >/dev/null 2>&1 && hc_has unqueue || return 0
     local t k
     for t in $( { task_cards tabs "$TF" | sed 1d | cut -d"$US" -f1
-        LC_ALL=C awk -F'\t' '$1 ~ /^[0-9]+$/ && NF >= 5 && $2 == "act" { x = $6; sub(/^[^|]*\|/, "", x); if (x != "") print x }' "$TF" | while IFS= read -r k; do task_agent_tab "$k" || :; done; } | awk 'NF && !s[$0]++'); do
+        LC_ALL=C awk -F'\t' '$1 ~ /^[0-9]+$/ && NF >= 5 && ($2 == "act" || $2 == "give") { x = $6; sub(/^[^|]*\|/, "", x); if (x != "") print x }' "$TF" | while IFS= read -r k; do task_agent_tab "$k" || :; done; } | awk 'NF && !s[$0]++'); do
         for k in "$@"; do hc unqueue "$t" --key "$k" >/dev/null 2>&1 </dev/null || :; done
     done
 }
@@ -9662,6 +9677,8 @@ kit - 管理 AI 寫程式工具的 rule、skill、MCP 和 agent
                                     這個行動在等什麼：ci:<sha>、pr:<號碼>、review:<sha>、ask:<名字>、on:<名字>、time:<Unix 秒或 HH:MM>
   kit task act <編號> <行動編號> done [--json]
                                     行動做完了：等它的行動（沒有別的要等了）會被叫醒
+  kit task act <編號> <行動編號> --agent agent [--json]
+                                    改派：還沒做完的行動改給別人，叫醒他
   kit task meet <編號> --with agent,agent... "題目" [--json]
                                     開會：把題目送給那幾個 agent，請它們用 kit task say 回看法（1 到 6 個）
   kit task meet <編號> --close "結論" [--json]

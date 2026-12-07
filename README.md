@@ -453,6 +453,7 @@ agent 停下來等你點頭（例如要你同意才能裝、才能上線）時�
     kit task take <編號> [--off]                                              這一格接下（--off：放下）
     kit task done <編號> "下次怎麼改"                                          做完了，記一句下次怎麼做更好
     kit task act <編號> "行動" [--agent agent] [--after 行動編號]... [--json]    記一個行動（0.25.0 起）
+    kit task act <編號> <行動編號> --agent agent [--json]                   改派：還沒做完的行動改給別人（0.32.7 起）
     kit task check-commit <commit 訊息檔>                                       commit 要對到任務卡（git 的 commit-msg 鉤子；0.32.2 起）
     kit task act <編號> <行動編號> done [--json]                               行動做完了，叫醒等它的行動
     kit task act <編號> ["行動" | <行動編號>] --wait 種類:鍵 [--eta 分鐘]          這個行動在等一個事件（0.31.0 起）

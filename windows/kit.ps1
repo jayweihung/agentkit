@@ -5923,6 +5923,10 @@ function Task-Cards([string]$mode, $ids, [bool]$all = $false, [int]$max = 0, [st
             elseif ($k -ceq 'reply' -or $k -ceq 'fyi' -or $k -ceq 'notice') { $last = $i }
             elseif ($k -ceq 'done') { $st = 'done'; $ls = $e[4] }
             elseif ($k -ceq 'act') { $ci.Add($i) }
+            elseif ($k -ceq 'give' -and ([string]$e[5]).IndexOf('|') -gt 0) {   # act N K --agent X: action K given to X (every Task-Ax after this sees X)
+                $gp = ([string]$e[5]).IndexOf('|'); $gk = ([string]$e[5]).Substring(0, $gp)
+                if ($gk -cmatch '^[0-9]{1,9}\z' -and [long]$gk -ge 1 -and [long]$gk -le $ci.Count) { $ga = $ev[$ci[[int]$gk - 1]]; $gx = [string]$ga[5]; $gt = $gx.IndexOf('|')
+                    $ga[5] = $(if ($gt -ge 0) { $gx.Substring(0, $gt) } else { $gx }) + '|' + ([string]$e[5]).Substring($gp + 1) } }
             elseif ($k -ceq 'actdone') { $kk = $(if ([string]$e[5] -cmatch '^[0-9]+\z') { [string][long]$e[5] } else { '0' }); $dn[$kk] = $true; $dt[$kk] = [long]$e[0] }
             elseif ($k -ceq 'meet') { $mi.Add($i) }
             elseif (($k -ceq 'wait' -or $k -ceq 'met' -or $k -ceq 'prog') -and ($gp = ([string]$e[5]).IndexOf('|')) -ge 0) {
@@ -7156,7 +7160,7 @@ function Commit-Rate { # @(repo, with Task, all) of yesterday's commits (this ma
     @(if (Test-Path -LiteralPath $f -PathType Leaf) { [IO.File]::ReadAllText($f, $Utf8).Split("`n") | Where-Object { $_ } })
 }
 function Cmd-Task($rest) { # kit task new|list|show|say|set|take|done|act|meet|stopcheck ... (as unix/kit's cmd_task)
-    $use = '用法：kit task new "一句話" [--channel 頻道 [--from-msg 訊息編號]] [--to agent] [--private] [--json] | kit task list [--all] [--find 字] [--json] | kit task show <編號> [--json] | kit task say <編號> "話" [--kind reply|fyi|notice] [--to agent] [--on 機器] [--json] | kit task set <編號> state|channel|title|goal|verify|why|bounds <值> | kit task set <編號> sent|reviewed|live [sha|--file 檔|--read repo或檔] [--from sha] [--machine 機器] [--on 機器] | kit task take <編號> [--off] | kit task done <編號> "下次怎麼改" | kit task act <編號> "行動" [--agent agent] [--after 行動編號]... [--wait 種類:鍵 [--eta 分鐘]] [--json] | kit task act <編號> <行動編號> --wait 種類:鍵 [--eta 分鐘] [--json] | kit task act <編號> <行動編號> done [--json] | kit task meet <編號> --with agent,agent... "題目" [--json] | kit task meet <編號> --close "結論" [--json] | kit task meet <編號> [--step 1-4] [--option "做法"]... [--recommend 第幾個] [--json] | kit task stopcheck [--hook] [--json]'
+    $use = '用法：kit task new "一句話" [--channel 頻道 [--from-msg 訊息編號]] [--to agent] [--private] [--json] | kit task list [--all] [--find 字] [--json] | kit task show <編號> [--json] | kit task say <編號> "話" [--kind reply|fyi|notice] [--to agent] [--on 機器] [--json] | kit task set <編號> state|channel|title|goal|verify|why|bounds <值> | kit task set <編號> sent|reviewed|live [sha|--file 檔|--read repo或檔] [--from sha] [--machine 機器] [--on 機器] | kit task take <編號> [--off] | kit task done <編號> "下次怎麼改" | kit task act <編號> "行動" [--agent agent] [--after 行動編號]... [--wait 種類:鍵 [--eta 分鐘]] [--json] | kit task act <編號> <行動編號> --wait 種類:鍵 [--eta 分鐘] [--json] | kit task act <編號> <行動編號> done [--json] | kit task act <編號> <行動編號> --agent agent [--json] | kit task meet <編號> --with agent,agent... "題目" [--json] | kit task meet <編號> --close "結論" [--json] | kit task meet <編號> [--step 1-4] [--option "做法"]... [--recommend 第幾個] [--json] | kit task stopcheck [--hook] [--json]'
     $rest = @($rest | Where-Object { $null -ne $_ }); $sub = if ($rest.Count -gt 0) { [string]$rest[0] } else { '' }
     $rest = @(if ($rest.Count -gt 1) { $rest[1..($rest.Count - 1)] })
     if ($sub -ceq 'check-commit') { Task-CheckCommit $rest; return }
@@ -7340,6 +7344,19 @@ function Cmd-Task($rest) { # kit task new|list|show|say|set|take|done|act|meet|s
                     if (-not $json) { Say ("  輪到行動 #${j}（$who）：$xt" + $(if ($ok) { "（送給 $t）" } else { '（沒送到）' })) }
                 }
                 if ($json) { Out-Json ('{"id": ' + $tn[0] + ', "k": ' + $k + ', "woken": [' + ($woke.ToArray() -join ', ') + ']}') }
+            } elseif ($np -eq 2 -and $to -and -not $wt -and -not $dd -and $aft.Count -eq 0 -and $p[1] -cmatch '^[0-9]+\z') {   # K --agent X: action K given to X
+                if ($p[1].Length -gt 9 -or [long]$p[1] -lt 1 -or [long]$p[1] -gt $nk) { Die-C not_found "任務 #$($tn[0]) 沒有行動 #$($p[1])" }
+                $k = [long]$p[1]
+                if (@($lines | Where-Object { $_[1] -ceq 'actdone' -and $_[5] -cmatch '^[0-9]+\z' -and [long]$_[5] -eq $k }).Count -gt 0) { Die-C exists "任務 #$($tn[0]) 的行動 #$k 已經做完了" }
+                if (-not (Task-Who $to)) { Die-C usage "agent 名稱只能有小寫英文字母、數字、-（別台的格子：機器/格子）：$to" }
+                if (-not (Task-Reach $to)) { Die-C usage "叫不到 ${to}：這台的 hc 沒有這一格$($script:KrHint)（別台的格子寫 機器/格子）" }
+                $tx = [string]$acts[$k - 1][4]
+                $ht = Here-Tab; Task-Unqueue $tn[0] $tn[1] @("task:$($tn[0]):act:$k")   # the one it was given to is not woken for it any more
+                Task-Add $tn[1] 'give' $tx "$k|$to" $ht[1] $ht[0]
+                $out = @(Task-Cards 'tabs' @($tn[0])); $ch = if ($out.Count -gt 0) { [string]$out[0] } else { '' }
+                $wk = Task-Wake1 $tn[0] $tn[1] $to '' "行動 #$k 改給 $to" ('[#' + $(if ($ch) { "$ch #" }) + $tn[0] + "] 行動 #$k 改給你了：$tx") $ht "task:$($tn[0]):act:$k"
+                if ($json) { Out-Json ('{"id": ' + $tn[0] + ', "k": ' + $k + ', "agent": ' + (Json-S $to) + ', "sent": ' + $(if ($wk[1]) { 'true' } else { 'false' }) + '}') }
+                else { Say ("任務 #$($tn[0]) 的行動 #$k 改給 ${to}：$tx" + $(if ($wk[1]) { "（送給 $($wk[0])）" } else { '（沒送到）' })) }
             } else {
                 $tx = Task-Text $w1 $use $TaskMax
                 if ($tx -cmatch '^[0-9]+\z') {                         # digits only: an action number meant (act N K done, --wait), not a new action
@@ -7906,7 +7923,7 @@ function Task-Unqueue([string]$n, [string]$f, [string[]]$keys) { # drop what is 
     if (-not (Has-Command 'hc') -or -not (Hc-Has 'unqueue')) { return }
     $out = @(Task-Cards 'tabs' @($n)); $ts = New-List
     foreach ($x in @(if ($out.Count -gt 1) { $out[1..($out.Count - 1)] })) { $t = ([string]$x).Split([char]31)[0]; if ($t -and -not $ts.Contains($t)) { $ts.Add($t) } }
-    foreach ($l in @([IO.File]::ReadAllLines($f, $Utf8))) { $c = $l.Split("`t"); if ($c.Count -ge 6 -and $c[0] -cmatch '^[0-9]+\z' -and $c[1] -ceq 'act') { $ag = $c[5].Substring($c[5].IndexOf('|') + 1); if ($ag) { $t = Task-AgentTab $ag; if ($t -and -not $ts.Contains($t)) { $ts.Add($t) } } } }
+    foreach ($l in @([IO.File]::ReadAllLines($f, $Utf8))) { $c = $l.Split("`t"); if ($c.Count -ge 6 -and $c[0] -cmatch '^[0-9]+\z' -and ($c[1] -ceq 'act' -or $c[1] -ceq 'give')) { $ag = $c[5].Substring($c[5].IndexOf('|') + 1); if ($ag) { $t = Task-AgentTab $ag; if ($t -and -not $ts.Contains($t)) { $ts.Add($t) } } } }
     foreach ($t in $ts) { foreach ($k in $keys) { [void](Hc-Out @('unqueue', $t, '--key', $k) -Err) } }
 }
 function Tell-Norm([string]$p) { $s = $p.Replace('\', '/').TrimEnd('/'); if ($s -match '^[A-Za-z]:') { $s.ToLowerInvariant() } else { $s } }   # a Windows path compares without case
@@ -11348,6 +11365,8 @@ kit - 管理 AI 寫程式工具的 rule、skill、MCP 和 agent
                                     這個行動在等什麼：ci:<sha>、pr:<號碼>、review:<sha>、ask:<名字>、on:<名字>、time:<Unix 秒或 HH:MM>
   kit task act <編號> <行動編號> done [--json]
                                     行動做完了：等它的行動（沒有別的要等了）會被叫醒
+  kit task act <編號> <行動編號> --agent agent [--json]
+                                    改派：還沒做完的行動改給別人，叫醒他
   kit task meet <編號> --with agent,agent... "題目" [--json]
                                     開會：把題目送給那幾個 agent，請它們用 kit task say 回看法（1 到 6 個）
   kit task meet <編號> --close "結論" [--json]
