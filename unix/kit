@@ -5187,7 +5187,14 @@ cmd_task() { # kit task new|list|show|say|set|take|done|act|meet|stopcheck ... (
             if [ -n "$off" ]; then task_add off "" ""; [ "$(tab_get "$(tab_dir "$H_TAB")" task)" != "$TN" ] || task_take_tab "$H_TAB" ""; say "放下任務 #${TN}"
             else task_add take "" ""; task_take_tab "$H_TAB" "$TN"; SPLIT=""; task_split; say "接下任務 #${TN}（這格的 task 是 ${TN}）"; [ -z "$SPLIT" ] || say "$SPLIT"; fi;;
         done)
-            task_n "$p1"; task_proof "$pf"; task_text "$w1" "$TASK_MAX"; here_tab; task_add done "$TX" "" "$H_AGENT" "$H_TAB" "$TPF"
+            task_n "$p1"; task_proof "$pf"; task_text "$w1" "$TASK_MAX"; here_tab
+            x=$(LC_ALL=C awk -F'\t' -v a="$H_AGENT" -v t="$H_TAB" '$1 ~ /^[0-9]+$/ && NF >= 5 { split($6, P, "|"); j = P[1] + 0
+                    if ($2 == "act") { k++; x = $6; sub(/^[^|]*\|/, "", x); o[k] = x; tx[k] = $5 } else if ($2 == "give") o[j] = P[2]
+                    else if ($2 == "wait") w[j] = $5; else if ($2 == "met") delete w[j]; else if ($2 == "actdone") { delete o[j]; delete w[j] } }
+                END { for (i = 1; i <= k; i++) if ((i in o) && (i in w) && o[i] != "" && o[i] != a && o[i] != t) printf "#%d %s（%s，等 %s）、", i, tx[i], o[i], w[i] }' "$TF")
+            # an action of another tab still waiting for an event: the card done, nothing wakes it (qt-app, #87; #152)
+            [ -z "$x" ] || die_c usage "任務 #${TN} 還有別格在等事件的行動：${x%、}。卡關了就叫不醒它們：先請它們標做完（kit task act ${TN} K done --proof …），不做了就改派（kit task act ${TN} K --agent …）或由它們標掉，再 kit task done"
+            task_add done "$TX" "" "$H_AGENT" "$H_TAB" "$TPF"
             set -- "task:${TN}:patrol" $(LC_ALL=C awk -F'\t' -v n="$TN" '$1 ~ /^[0-9]+$/ && NF >= 5 { if ($2 == "act") print "task:" n ":act:" ++k; else if ($2 == "wait" && !w[$5]++) print "task:" n ":event:" $5 }' "$TF")
             task_unqueue "$@" $(task_evkeys all | grep -vxF "$(printf '%s\n' "$@")")   # what is still queued for this card: not needed now (an event's key as it had it)
             task_cards tabs "$TF" | sed 1d | while IFS=$US read -r t a; do                 # the tabs that took it: tab.tsv's task off

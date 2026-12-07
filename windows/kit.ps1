@@ -7502,7 +7502,15 @@ function Cmd-Task($rest) { # kit task new|list|show|say|set|take|done|act|meet|s
         }
         'done' {
             $tn = Task-N $(if ($np -gt 0) { $p[0] } else { '' }); $tp = Task-Proof $pf $use; $tx = Task-Text $w1 $use $TaskMax
-            $ht = Here-Tab; Task-Add $tn[1] 'done' $tx '' $ht[1] $ht[0] '' $tp
+            $ht = Here-Tab
+            $o = @{}; $tx2 = @{}; $wt = @{}; $k = 0   # an action of another tab still waiting for an event: the card done, nothing wakes it (as unix/kit; qt-app, #87; #152)
+            foreach ($l in [IO.File]::ReadAllLines($tn[1], $Utf8)) { $e = $l.Split("`t"); if ($e.Count -lt 5 -or $e[0] -cnotmatch '^[0-9]+\z') { continue }
+                $x6 = if ($e.Count -gt 5) { $e[5] } else { '' }; $pp = $x6.Split('|'); $j = [string][long]('0' + ($pp[0] -replace '[^0-9]', ''))
+                if ($e[1] -ceq 'act') { $k++; $o["$k"] = $x6.Substring($x6.IndexOf('|') + 1); $tx2["$k"] = $e[4] } elseif ($e[1] -ceq 'give') { if ($pp.Count -gt 1) { $o[$j] = $pp[1] } }
+                elseif ($e[1] -ceq 'wait') { $wt[$j] = $e[4] } elseif ($e[1] -ceq 'met') { $wt.Remove($j) } elseif ($e[1] -ceq 'actdone') { $o.Remove($j); $wt.Remove($j) } }
+            $bl = @(foreach ($kk in @($o.Keys | Sort-Object { [long]$_ })) { if ($wt.ContainsKey($kk) -and $o[$kk] -and $o[$kk] -cne $ht[1] -and $o[$kk] -cne $ht[0]) { "#$kk $($tx2[$kk])（$($o[$kk])，等 $($wt[$kk])）" } })
+            if ($bl.Count -gt 0) { Die-C usage "任務 #$($tn[0]) 還有別格在等事件的行動：$($bl -join '、')。卡關了就叫不醒它們：先請它們標做完（kit task act $($tn[0]) K done --proof …），不做了就改派（kit task act $($tn[0]) K --agent …）或由它們標掉，再 kit task done" }
+            Task-Add $tn[1] 'done' $tx '' $ht[1] $ht[0] '' $tp
             $uk = New-List; $uk.Add("task:$($tn[0]):patrol"); $ak = 0   # what is still queued for this card: not needed now
             foreach ($l in @([IO.File]::ReadAllLines($tn[1], $Utf8))) { $c = $l.Split("`t"); if ($c.Count -ge 5 -and $c[0] -cmatch '^[0-9]+\z') { if ($c[1] -ceq 'act') { $ak++; $uk.Add("task:$($tn[0]):act:$ak") } elseif ($c[1] -ceq 'wait' -and -not $uk.Contains("task:$($tn[0]):event:$($c[4])")) { $uk.Add("task:$($tn[0]):event:$($c[4])") } } }
             foreach ($x in @(Task-EvKeys $tn[0] $tn[1] @('all'))) { if (-not $uk.Contains($x)) { $uk.Add($x) } }   # (as the event had the key)

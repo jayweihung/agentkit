@@ -779,6 +779,13 @@ tk act "$z" "五" --agent qa2 >/dev/null 2>&1; pj=$( cd "$W" && TASK_ACTIDLE=0 A
 check "office patrol: an action given and not moved for 30 min (TASK_ACTIDLE): act, 行動 #k 派了還沒動, to whose it is; one after others not done: not this one" 'printf "%s" "$pj" | mj /dev/stdin "x=[s for s in d[\"stuck\"] if s[\"id\"]==$z and s[\"why\"]==\"act\"]; assert [s[\"text\"] for s in x]==[\"五\"], x"'
 if [ -n "$PWSH" ]; then a=$(tk show "$z" --json 2>/dev/null); b=$(tp show "$z" --json 2>/dev/null); pk=$( cd "$W" && TASK_ACTIDLE=0 AGENTKIT_CONFIG="$TK/conf" "$PWSH" -NoProfile -File "$HERE/../windows/kit.ps1" office patrol --json 2>/dev/null )
     check "kit.ps1 acts[].now, stuck, patrol act idle: the same" '[ -n "$a" ] && [ "$a" = "$b" ] && [ "$pj" = "$pk" ]'; fi
+# ---------- task done while another tab's action still waits for an event: refused, nothing would wake it (qt-app #87, #152) ----------
+dz=$(tk new "還在等上線" --json 2>/dev/null | mj /dev/stdin "print(d[\"id\"])"); HC_TERMINAL_ID=t7 tk take "$dz" >/dev/null 2>&1
+tk act "$dz" "上線後驗" --agent qa --wait pr:77 >/dev/null 2>&1; tk act "$dz" "自己的" --agent dev --wait pr:78 >/dev/null 2>&1; tk act "$dz" "沒在等的" --agent qa >/dev/null 2>&1
+z1=$(HC_TERMINAL_ID=t7 tk done "$dz" "好" --proof "測過 #1" 2>&1); y1=$?; z2=""; [ -z "$PWSH" ] || z2=$( cd "$W" && HC_TERMINAL_ID=t7 AGENTKIT_CONFIG="$TK/conf" "$PWSH" -NoProfile -File "$HERE/../windows/kit.ps1" task done "$dz" "好" --proof "測過 #1" 2>&1)
+HC_TERMINAL_ID=t8 tk act "$dz" 1 done --proof "驗過 #1" >/dev/null 2>&1; HC_TERMINAL_ID=t7 tk done "$dz" "好" --proof "測過 #1" >/dev/null 2>&1; y3=$?
+check "task done: another tab's action still waiting for an event: refused (which, who, what it waits for), not done; its own, one not waiting: no matter; that one done: closed" '[ $y1 -ne 0 ] && echo "$z1" | grep -qF "任務 #$dz 還有別格在等事件的行動：#1 上線後驗（qa，等 pr:77）。卡關了就叫不醒它們" && ! echo "$z1" | grep -q "自己的\|沒在等的" && [ $y3 = 0 ] && grep -q "	done	" "$TD/$dz.tsv"'
+[ -z "$PWSH" ] || check "kit.ps1 task done: the same refusal" '[ "$z2" = "$z1" ]'
 # ---------- one card for one thing: adding past TASK_ACTMANY open actions reminds to open a new card (#90) ----------
 y=$(tk new "大雜燴" --json 2>/dev/null | mj /dev/stdin "print(d[\"id\"])"); for i in 1 2; do tk act "$y" "事 $i" >/dev/null 2>&1; done
 w2=$(TASK_ACTMANY=2 tk act "$y" "事 3" 2>&1 >/dev/null); tk act "$y" 1 done --proof "x: #1" >/dev/null 2>&1; w3=$(TASK_ACTMANY=3 tk act "$y" "事 4" 2>&1 >/dev/null)
