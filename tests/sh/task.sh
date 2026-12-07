@@ -146,7 +146,7 @@ check "task meet: a bad or empty agent name, 7 agents, no --with, too long, no t
 tk meet 3 --with qa "私下開會" >/dev/null 2>&1
 check "status --json: a private one's meets: []; show: there" 'AGENTKIT_CONFIG="$TK/conf" "$KIT" status --json 2>/dev/null | mj /dev/stdin "t={x[\"id\"]: x for x in d[\"tasks\"]}; assert t[3][\"meets\"]==[] and [x[\"m\"] for x in t[1][\"meets\"]]==[1,2]" && tk show 3 --json 2>/dev/null | mj /dev/stdin "assert [x[\"topic\"] for x in d[\"meets\"]]==[\"私下開會\"]"'
 check "help: kit task meet" 'kit help 2>&1 | grep -q "^  kit task meet <編號> --with " && kit help 2>&1 | grep -q "^  kit task meet <編號> --close "'
-check "api: 1.50" '[ "$(kit api)" = 1.50 ]'
+check "api: 1.51" '[ "$(kit api)" = 1.51 ]'
 if [ -n "$PWSH" ]; then
     for c in "list" "list --all" "list --json" "list --all --find parser --json" "show 1" "show 1 --json" "show 2" "show 3 --json" "act 1 2 done --json" "act 1 7 done --json" "act 1 x --after 6 --json" "act 1 x --after 9" "meet 1 --close x --json" "meet 1 --with Bad x" "meet 1 --with a,b,c,d,e,f,g x --json" "meet 1 --with a,,b x" "meet 1 x"; do
         # shellcheck disable=SC2086
@@ -474,7 +474,18 @@ tk act "$m" "合併" --agent dev --wait ci:aaaa1110 >/dev/null 2>&1; tk act "$m"
 check "event: the actions it wakes in one tab: one message (the key of the event, 6 hours at most), HH:MM in front; each still in matched" 'printf "%s" "$out" | mj /dev/stdin "assert [(x[\"k\"],x[\"tab\"],x[\"sent\"]) for x in d[\"matched\"]]==[(1,\"t7\",True),(2,\"t7\",True),(3,\"t8\",True)], d" && [ "$(grep -c "^send " "$RH/log")" = 2 ] && grep -qxE "send --json --queue --key task:$m:event:ci:aaaa1110 --ttl 21600 t7 [0-2][0-9]:[0-5][0-9] \[#tq #$m\] 等的事到了：ci aaaa111 紅 → 行動 #1：合併；#2：部署" "$RH/log" && grep -qE " t8 [0-2][0-9]:[0-5][0-9] \[#tq #$m\] 等的事到了：ci aaaa111 紅 → 行動 #3：通知$" "$RH/log" && grep -q "	notice		.*	事件：ci aaaa111 紅 → 叫醒 dev（行動 1、2）	dev$" "$TD/$m.tsv"'
 : > "$RH/log"; ( cd "$W" && PATH="$RH:$PATH" AGENTKIT_CONFIG="$TK/conf" "$KIT" task act "$m" 1 done ) >/dev/null 2>&1; o1=$(cat "$RH/log")
 : > "$RH/log"; ( cd "$W" && PATH="$RH:$PATH" AGENTKIT_CONFIG="$TK/conf" "$KIT" task done "$m" "好" ) >/dev/null 2>&1; o2=$(cat "$RH/log")
-check "act done: its key dropped from the queue of each tab of the card (hc unqueue); card done: its patrol, actions, events" 'printf "%s\n" "$o1" | grep -qx "unqueue t7 --key task:$m:act:1" && printf "%s\n" "$o1" | grep -qx "unqueue t8 --key task:$m:act:1" && printf "%s\n" "$o2" | grep -qx "unqueue t7 --key task:$m:patrol" && printf "%s\n" "$o2" | grep -qx "unqueue t8 --key task:$m:act:3" && printf "%s\n" "$o2" | grep -qx "unqueue t7 --key task:$m:event:ci:aaaa1110"'
+check "act done: its key dropped from the queue of each tab of the card (hc unqueue); card done: its patrol, actions, events" '! printf "%s\n" "$o1" | grep -q ":event:" && printf "%s\n" "$o1" | grep -qx "unqueue t7 --key task:$m:act:1" && printf "%s\n" "$o1" | grep -qx "unqueue t8 --key task:$m:act:1" && printf "%s\n" "$o2" | grep -qx "unqueue t7 --key task:$m:patrol" && printf "%s\n" "$o2" | grep -qx "unqueue t8 --key task:$m:act:3" && printf "%s\n" "$o2" | grep -qx "unqueue t7 --key task:$m:event:ci:aaaa1110"'
+v=$(tk new "等完整 sha" --channel tq --json 2>/dev/null | mj /dev/stdin "print(d[\"id\"])"); HC_TERMINAL_ID=t7 tk take "$v" >/dev/null 2>&1; tk act "$v" "合併" --agent dev --wait ci:cccc333 >/dev/null 2>&1
+( cd "$W" && PATH="$RH:$PATH" AGENTKIT_CONFIG="$TK/conf" "$KIT" event ci cccc3330ffff fail ) >/dev/null 2>&1
+: > "$RH/log"; ( cd "$W" && PATH="$RH:$PATH" AGENTKIT_CONFIG="$TK/conf" "$KIT" task act "$v" 1 done ) >/dev/null 2>&1; o3=$(cat "$RH/log")
+check "act done: the wake of what it waited for, still queued, dropped too (the key as the event had it: the whole sha); one another action not done still waits for: kept (above)" 'printf "%s\n" "$o3" | grep -qx "unqueue t7 --key task:$v:event:ci:cccc3330ffff"'
+if [ -n "$PWSH" ]; then
+    v=$(tk new "PS 等完整 sha" --channel tq --json 2>/dev/null | mj /dev/stdin "print(d[\"id\"])"); HC_TERMINAL_ID=t7 tk take "$v" >/dev/null 2>&1; tk act "$v" "合併" --agent dev --wait ci:dddd444 >/dev/null 2>&1; tk act "$v" "部署" --agent dev --wait ci:dddd444 >/dev/null 2>&1
+    ( cd "$W" && PATH="$RH:$PATH" AGENTKIT_CONFIG="$TK/conf" "$KIT" event ci dddd4440ffff fail ) >/dev/null 2>&1
+    : > "$RH/log"; ( cd "$W" && PATH="$RH:$PATH" AGENTKIT_CONFIG="$TK/conf" "$PWSH" -NoProfile -File "$HERE/../windows/kit.ps1" task act "$v" 1 done ) >/dev/null 2>&1; p1=$(cat "$RH/log")
+    : > "$RH/log"; ( cd "$W" && PATH="$RH:$PATH" AGENTKIT_CONFIG="$TK/conf" "$PWSH" -NoProfile -File "$HERE/../windows/kit.ps1" task act "$v" 2 done ) >/dev/null 2>&1; p2=$(cat "$RH/log")
+    check "kit.ps1 act done: the event's wake dropped once no action not done waits for it" '! printf "%s\n" "$p1" | grep -q ":event:" && printf "%s\n" "$p2" | grep -qx "unqueue t7 --key task:$v:event:ci:dddd4440ffff"'
+fi
 n=$(tk new "沒動" --channel tq --json 2>/dev/null | mj /dev/stdin "print(d[\"id\"])"); HC_TERMINAL_ID=t7 tk take "$n" >/dev/null 2>&1
 awk -F'\t' -v o=$(( $(date +%s) - 10800 )) 'BEGIN { OFS = "\t" } { $1 = o } 1' "$TD/$n.tsv" > "$TK/x" && mv "$TK/x" "$TD/$n.tsv"
 : > "$RH/log"; ( cd "$W" && PATH="$RH:$PATH" AGENTKIT_CONFIG="$TK/conf" "$KIT" office patrol --nudge ) >/dev/null 2>&1
@@ -533,5 +544,48 @@ if [ -n "$PWSH" ]; then
     mkdir -p "$TK/conf/tabs/t52"; printf 'agent\tdev52\n' > "$TK/conf/tabs/t52/tab.tsv"; pk() { echo '{}' | ( cd "$W" && HC_TERMINAL_ID=t52 AGENTKIT_CONFIG="$TK/conf" "$PWSH" -NoProfile -File "$HERE/../windows/kit.ps1" task stopcheck --hook ); }
     p1=$(pk); sleep 1; git -C "$W" -c user.name=t -c user.email=t@e commit -q --allow-empty -m "這格的"; p2=$(pk); p3=$(pk)
     check "kit.ps1 task mine, sendcheck, codex-guard, stopcheck --hook (commits, no card): the same" '[ "$a" = "$m1" ] && [ "$b" = "$c1" ] && [ "$f" = "$c2" ] && [ "$g" = "$c8" ] && [ -z "$p1" ] && [ "$p2" = "$s2" ] && [ -z "$p3" ]'
+fi
+# ---------- split work: kit task take (or new) in a channel with other members asks them who does what (a meeting 分工), the channel told; the taker's stopcheck until it closes, the others' until they answer; no one in ten minutes: closed; office report: yesterday's answered / all (kit 0.32.1, api 1.51) ----------
+for x in 60 61 62; do mkdir -p "$TK/conf/tabs/t$x"; printf 'agent\tdev%s\n' "$x" > "$TK/conf/tabs/t$x/tab.tsv"; done
+printf 'channel.split.agents=dev60,dev61,dev62\nchannel.solo.agents=dev60\n' >> "$TK/conf/office.conf"
+f=$(tk new "分工卡" --channel split --json 2>/dev/null | mj /dev/stdin "print(d[\"id\"])"); : > "$FHC/log"
+o1=$(PATH="$FHC:$PATH" HC_TERMINAL_ID=t60 tk take "$f" 2>&1); PATH="$FHC:$PATH" HC_TERMINAL_ID=t60 tk take "$f" >/dev/null 2>&1
+sq() { ( cd "$W" && HC_TERMINAL_ID=$1 AGENTKIT_CONFIG="$TK/conf" "$KIT" task stopcheck ${2:+"$2"} ) 2>/dev/null; }
+q0=$(sq t60 --json); q1=$(sq t61); q2=$(sq t62 --json)
+check "task new --channel with no tab: no meeting; task take in a channel with others: a meeting 分工 with them (not itself), the channel told; taken again: not again; stopcheck: the taker closes it, the others answer" 'printf "%s\n" "$o1" | grep -qxF "在 #split 開了分工會議（問 dev61、dev62；講好了用 kit task meet $f --close \"誰做什麼\" 收）" &&
+    [ "$(awk -F"\t" "\$2 == \"meet\"" "$TD/$f.tsv" | cut -f4,5,6)" = "$(printf "t60\t分工\tdev61,dev62")" ] && grep -qF "t61 [#split #$f] 開會：分工。" "$FHC/log" && grep -qF " t62 [#split #$f] 開會：分工。" "$FHC/log" && ! grep -qF " t60 " "$FHC/log" &&
+    [ "$(cut -f2,5 "$TK/conf/notes/channels/split.tsv")" = "$(printf "say\t[#split #$f] 開工：分工卡。請回自己接哪塊：kit task act $f \"…\" --agent <你>，或 kit task say $f --kind reply 回意見")" ] &&
+    printf "%s" "$q0" | mj /dev/stdin "assert d[\"left\"]==[{\"id\": $f, \"kind\": \"split\", \"m\": 1, \"channel\": \"split\"}], d" && [ "$q1" = "#split #$f 在問分工，回一句：kit task act $f \"…\" --agent <你> 接一塊，或 kit task say $f --kind reply '"'"'…'"'"'" ] &&
+    printf "%s" "$q2" | mj /dev/stdin "assert d[\"left\"]==[{\"id\": $f, \"kind\": \"splitq\", \"m\": 1, \"channel\": \"split\"}], d"'
+HC_TERMINAL_ID=t61 tk act "$f" "做前端" --agent dev61 >/dev/null 2>&1; q1=$(sq t61); q2=$(sq t62)
+HC_TERMINAL_ID=t60 tk meet "$f" --close "dev61 做前端" >/dev/null 2>&1; q0=$(sq t60); q2b=$(sq t62)
+check "split work: an action of its own answers it; the taker closes it: the channel hears who does what, no one is asked any more" '! printf "%s" "$q1" | grep -q 在問分工 && [ -n "$q2" ] && [ -z "$q0" ] && [ -z "$q2b" ] && [ "$(tail -n 1 "$TK/conf/notes/channels/split.tsv" | cut -f2,5,6)" = "$(printf "reply\t分工：dev61 做前端\t1")" ]'
+g=$(tk new "沒人理" --channel split --json 2>/dev/null | mj /dev/stdin "print(d[\"id\"])"); HC_TERMINAL_ID=t60 tk take "$g" >/dev/null 2>&1
+h=$(tk new "自己一人" --channel solo --json 2>/dev/null | mj /dev/stdin "print(d[\"id\"])"); HC_TERMINAL_ID=t60 tk take "$h" >/dev/null 2>&1
+python3 - "$TD/$g.tsv" <<'EOF'
+import sys; p = sys.argv[1]; L = open(p).read().split('\n')
+open(p, 'w').write('\n'.join(str(int(l.split('\t')[0]) - 700) + l[l.index('\t'):] if l else l for l in L))
+EOF
+q2=$(sq t62); q0=$(sq t60 --json)
+check "split work: no one answered in ten minutes: closed 沒人回，照原計畫 (any stopcheck), the channel told; a channel with only this agent: no meeting" '[ -z "$q2" ] && printf "%s" "$q0" | mj /dev/stdin "assert d[\"left\"]==[], d" && [ "$(tail -n 1 "$TD/$g.tsv" | cut -f2,5,6)" = "$(printf "meetend\t沒人回，照原計畫\t1")" ] && [ "$(tail -n 1 "$TK/conf/notes/channels/split.tsv" | cut -f2,5)" = "$(printf "reply\t分工：沒人回，照原計畫")" ] && ! grep -q "	meet	" "$TD/$h.tsv"'
+python3 - "$TD/$f.tsv" "$TD/$g.tsv" <<'EOF'
+import sys, time, datetime
+y = int(time.mktime(datetime.date.today().timetuple())) - 43200
+for p in sys.argv[1:]:
+    L = open(p).read().split('\n'); open(p, 'w').write('\n'.join(str(y) + l[l.index('\t'):] if l else l for l in L))
+EOF
+r1=$( cd "$W" && AGENTKIT_CONFIG="$TK/conf" "$KIT" office report --json 2>/dev/null); r2=$( cd "$W" && AGENTKIT_CONFIG="$TK/conf" "$KIT" office report 2>/dev/null)
+check "office report: yesterday's split-work meetings, the ones answered / all" 'printf "%s" "$r1" | mj /dev/stdin "assert d[\"split\"]=={\"talked\": 1, \"all\": 2}, d" && printf "%s\n" "$r2" | grep -qxF "昨天開工的卡有講分工：1/2"'
+if [ -n "$PWSH" ]; then
+    i=$(tk new "PS 分工" --channel split --json 2>/dev/null | mj /dev/stdin "print(d[\"id\"])"); po=$(PATH="$FHC:$PATH" HC_TERMINAL_ID=t60 tp take "$i" 2>&1)
+    pq0=$(HC_TERMINAL_ID=t60 tp stopcheck --json 2>/dev/null); pq1=$(HC_TERMINAL_ID=t61 tp stopcheck 2>/dev/null)
+    python3 - "$TD/$i.tsv" <<'EOF'
+import sys; p = sys.argv[1]; L = open(p).read().split('\n')
+open(p, 'w').write('\n'.join(str(int(l.split('\t')[0]) - 700) + l[l.index('\t'):] if l else l for l in L))
+EOF
+    pq2=$(HC_TERMINAL_ID=t62 tp stopcheck 2>/dev/null); pr=$( cd "$W" && AGENTKIT_CONFIG="$TK/conf" "$PWSH" -NoProfile -File "$HERE/../windows/kit.ps1" office report --json 2>/dev/null)
+    check "kit.ps1 split work: take opens it, stopcheck (taker, asked), closed after ten minutes, office report: the same" 'printf "%s\n" "$po" | grep -qxF "在 #split 開了分工會議（問 dev61、dev62；講好了用 kit task meet $i --close \"誰做什麼\" 收）" &&
+        printf "%s" "$pq0" | mj /dev/stdin "assert d[\"left\"]==[{\"id\": $i, \"kind\": \"split\", \"m\": 1, \"channel\": \"split\"}], d" && printf "%s\n" "$pq1" | grep -qxF "#split #$i 在問分工，回一句：kit task act $i \"…\" --agent <你> 接一塊，或 kit task say $i --kind reply '"'"'…'"'"'" &&
+        [ -z "$pq2" ] && [ "$(tail -n 1 "$TD/$i.tsv" | cut -f2,5,6)" = "$(printf "meetend\t沒人回，照原計畫\t1")" ] && [ "$(tail -n 1 "$TK/conf/notes/channels/split.tsv" | cut -f2,5)" = "$(printf "reply\t分工：沒人回，照原計畫")" ] && printf "%s" "$pr" | mj /dev/stdin "assert d[\"split\"]=={\"talked\": 1, \"all\": 2}, d"'
 fi
 finish

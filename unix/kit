@@ -11,7 +11,7 @@ KIT_LIB=$(cd "$(dirname "$0")" && pwd)
 KIT_VERSION=$(cat "$KIT_LIB/VERSION" 2>/dev/null || cat "$KIT_LIB/../VERSION" 2>/dev/null || echo dev)
 # what programs read (kit api): MAJOR.MINOR; MAJOR +1 when something changes incompatibly, MINOR +1 when fields or
 # commands are added. kit.ps1 has the same.
-KIT_API=1.50
+KIT_API=1.51
 KIT_CONF=${AGENTKIT_CONFIG:-$HOME/.config/agentkit}
 KIT_SRC=${AGENTKIT_SOURCES:-$HOME/agentkit}
 MACHINE="$KIT_CONF/machine.yaml"
@@ -4235,8 +4235,9 @@ function flush(   i, j, k, st, ti, ch, go, ve, wy, bd, pv, ls, last, since, hit,
     if (since == "" || !hit || (mode ~ /^(json|line|status|patrol|left|event|page|mine)$/ && !all && st == "done") || (max && ++cnt > max)) return
     if (mode == "chan") { print ch "\t" st; return }   # kit channel list: "channel TAB state" of every task, done ones too
     for (j = 1; j <= nm; j++) { i = mi[j]; ee = (j in me) ? me[j] : n + 1; mg[j] = split(E[i], G, ","); rp[j] = 0; mw[j] = ""   # meetings: who replied (a reply line of theirs before its end; not a patrol)
-        for (x = 1; x <= mg[j]; x++) { ok = 0; for (t = i + 1; t < ee; t++) if (K[t] == "reply" && (A[t] == G[x] || B[t] == G[x]) && index(X[t], "巡邏：") != 1) { ok = 1; mr[j, x] = t }   # (mr: its last reply)
-            if (ok) rp[j]++; else mw[j] = mw[j] (mw[j] != "" ? "," : "") G[x] } }
+        for (x = 1; x <= mg[j]; x++) { ok = 0; for (t = i + 1; t < ee; t++) if ((K[t] == "reply" || K[t] == "act" && X[i] == "分工") && (A[t] == G[x] || B[t] == G[x]) && index(X[t], "巡邏：") != 1) { ok = 1; mr[j, x] = t }   # (mr: its last reply; 分工: an action it wrote too)
+            if (ok) rp[j]++; else mw[j] = mw[j] (mw[j] != "" ? "," : "") G[x] }
+        if ((mode == "patrol" || mode == "left") && X[i] == "分工" && !(j in me) && !rp[j] && now - T[i] >= 600) print id "\037splitx\037" j "\037" ch }   # split work (kit task take): no one answered in ten minutes, closed (split_close)
     if (mode == "patrol") {     # idle: taken, nothing for IDLE seconds (not when every action not done waits for its event, not met nor overdue); ask: the oldest still waiting, an hour; act: the oldest whose after are all done, IDLE since the last
         x = 0; for (j = 1; j <= nc; j++) if (!dn[j]) { if (wst(j) != "wait") { x = 0; break }; x = 1 }
         if (st != "new" && now - lt >= idle && !x) pz("idle", lt, ti, "很久沒有動靜")
@@ -4246,7 +4247,7 @@ function flush(   i, j, k, st, ti, ch, go, ve, wy, bd, pv, ls, last, since, hit,
             nw = split(a2, W, ","); t = 0; for (x = 1; x <= nw; x++) { if (!dn[W[x] + 0]) { t = -1; break }; if (dt[W[x] + 0] > t) t = dt[W[x] + 0] }
             if (t > 0 && now - t >= idle && (b == "" || t < b)) { b = t; bx = X[i]; bo = ax(E[i]) != "" ? ax(E[i]) : B[i] } }
         if (b != "") pz("act", b, bx, "等的行動都做完了還沒開始", bo)   # extra: whose it is (its --agent, else the tab that wrote it)
-        for (j = 1; j <= nm; j++) { i = mi[j]; if (!(j in me) && mw[j] != "" && now - T[i] >= idle && (mb == "" || T[i] + 0 < mb)) { mb = T[i] + 0; mx = X[i]; my = j "|" mw[j] } }
+        for (j = 1; j <= nm; j++) { i = mi[j]; if (!(j in me) && X[i] != "分工" && mw[j] != "" && now - T[i] >= idle && (mb == "" || T[i] + 0 < mb)) { mb = T[i] + 0; mx = X[i]; my = j "|" mw[j] } }
         if (mb != "") pz("meet", mb, mx, "會議等回覆", my)   # meet: the oldest open one still waiting for a reply, IDLE since it began
         for (j = 1; j <= nc; j++) { i = ci[j]; if (dn[j] || !(j in wk) || (j in wm)) continue   # waits: a time come, past the eta (nudged once a wait), a kind never sent
             x = wkd(j)
@@ -4271,7 +4272,9 @@ function flush(   i, j, k, st, ti, ch, go, ve, wy, bd, pv, ls, last, since, hit,
             if (mode == "page") { print id "\037" j "\037" (dn[j] ? "done" : !t ? "todo" : wst(j) == "wait" ? "wait" : "doing") "\037" X[i] "\037" ch "\037" (dn[j] ? dt[j] : 0) "\037" ((j in wk) && !(j in wm) ? wk[j] : ""); continue }
             if (!t || (y = wst(j)) == "wait") continue                 # (waiting for an event still to come: the event wakes it)
             print id "\037act\037" j "\037" X[i] "\037" (y == "met" ? "（等的 " wk[j] " 到了：" wr[j] (wn[j] != "" ? "，" wn[j] : "") "）" : y == "over" ? (wkd(j) == "time" ? "（等的時間到了）" : "（等的 " wk[j] " 過了預計時間還沒到）") : (index(X[i], "等") || tolower(X[i]) ~ /wait/) ? "（要等什麼就用 kit task act " id " " j " --wait 種類:鍵 記下來，到了會叫醒你）" : "") }
-        if (ok && hagent != "" && mode == "left") for (j = 1; j <= nm; j++) if (!(j in me) && index("," mw[j] ",", "," hagent ",")) print id "\037meet\037" j "\037" X[mi[j]]
+        if (ok && hagent != "" && mode == "left") for (j = 1; j <= nm; j++) if (!(j in me) && X[mi[j]] != "分工" && index("," mw[j] ",", "," hagent ",")) print id "\037meet\037" j "\037" X[mi[j]]
+        if (mode == "left") for (j = 1; j <= nm; j++) { i = mi[j]; if ((j in me) || X[i] != "分工" || !rp[j] && now - T[i] >= 600) continue   # split work open: its taker closes it, the ones asked answer (its tab or agent: not on the card)
+            if (B[i] == htab && htab != "") print id "\037split\037" j "\037" ch; else if (hagent != "" && index("," mw[j] ",", "," hagent ",")) print id "\037splitq\037" j "\037" ch }
         if (mode == "left") for (i = la + 1; i <= n; i++) if ((i in uq) && (E[i] == hagent && hagent != "" || E[i] == htab && htab != "")) { print id "\037user\037" 0 "\037" X[i]; break }   # your words sent to it, not answered yet
         return }
     if (mode == "wake") { print ch
@@ -4443,6 +4446,33 @@ task_meet_send() { # task_meet_send TOPIC AGENTS : a meeting's question (AGENTS:
         fi
         MS="$MS${MS:+, }{\"agent\": $(json_s "$g"), \"tab\": $(json_or_null "$t"), \"sent\": $ok}"
         ML="$ML${ML:+$LF}  問 ${g}$( [ $ok = true ] && printf '（送給 %s）' "$t" || echo '（沒送到）')"
+    done
+}
+task_split() { # task_split : this tab started card $TN ($TF) in a channel with other members: a meeting 分工 with them (up to 6;
+    # task_meet_send) and a line in the channel saying so; none while one is open, no channel, no tab, no one else
+    local ch a ti
+    here_tab; [ -n "$H_TAB" ] || return 0
+    ch=$(task_cards tabs "$TF" | head -n 1); [ -n "$ch" ] || return 0
+    a=$(chan_conf | awk -F'\t' -v n="$ch" '$1 == n { print $3 }' | tr ',' '\n' | awk -v me="$H_AGENT" 'NF && $0 != me && !s[$0]++ && n++ < 6' | paste -sd, -)
+    [ -n "$a" ] || return 0
+    LC_ALL=C awk -F'\t' '$1 ~ /^[0-9]+$/ && NF >= 5 { if ($2 == "meet") { n++; if ($5 == "分工") o[n] = 1 } else if ($2 == "meetend") delete o[$6 + 0] } END { for (i in o) exit 1 }' "$TF" || return 0
+    ti=$(LC_ALL=C awk -F'\t' '$2 == "new" || $2 == "set" && $6 == "title" { t = $5 } END { print t }' "$TF")
+    task_add meet "分工" "$a"; task_meet_send "分工" "$a"
+    ( mkdir -p "$CHAN_DIR" 2>/dev/null; TF="$CHAN_DIR/$ch.tsv"; task_add say "[#${ch} #${TN}] 開工：${ti}。請回自己接哪塊：kit task act ${TN} \"…\" --agent <你>，或 kit task say ${TN} --kind reply 回意見" "" ) || :
+    SPLIT="在 #${ch} 開了分工會議（問 $(printf '%s' "$a" | sed 's/,/、/g')；講好了用 kit task meet ${TN} --close \"誰做什麼\" 收）"
+}
+split_chan() { # split_chan CH N TEXT : task_split's line for card N in channel CH answered TEXT (its taker told over hc; sets TF)
+    local c
+    [ -n "$1" ] && c=$(LC_ALL=C awk -F'\t' -v p="[#$1 #$2] 開工：" '$2 == "say" || $2 == "reply" { n++; if ($2 == "say" && index($5, p) == 1) k = n } END { if (k) print k; else exit 1 }' "$CHAN_DIR/$1.tsv" 2>/dev/null) || return 0
+    chan_msg "$1" "$c"; chan_reply "$1" "$c" "$3"
+}
+split_close() { # split_close : each "id US splitx US m US channel" line on stdin (TASK_AWK: a meeting 分工 no one answered in 10
+    # minutes): closed 沒人回，照原計畫, its channel line said so too
+    local id why m ch
+    while IFS=$US read -r id why m ch _; do
+        [ "$why" = splitx ] || continue
+        ( TN=$id; TF="$TASK_DIR/$id.tsv"; here_tab; task_add meetend "沒人回，照原計畫" "$m"; split_chan "$ch" "$id" "分工：沒人回，照原計畫" ) || :
+        say "任務 #${id} 的分工會議十分鐘沒人回：照原計畫收了"
     done
 }
 wait_key() { # wait_key KIND KEY : WKEY, the key as kept (a sha in lowercase; time: unix seconds, HH:MM the next one today or
@@ -4620,6 +4650,18 @@ commit_rate() { # "repo TAB with Task TAB all" of yesterday'"'"'s commits (this 
         done | awk -F'\t' '!s[$1]++' > "$f.$$" && mv -f "$f.$$" "$f"; rm -f "$TASK_DIR"/commits-*.tsv.[0-9]* 2>/dev/null; }
     cat "$f" 2>/dev/null
 }
+split_rate() { # "talked TAB all" of yesterday's split-work meetings (task_split; this machine's day): the ones an agent asked answered
+    # (a reply, an action of its own); none: nothing
+    local t1
+    set -- $(date '+%s %H %M %S'); t1=$(( $1 - 10#$2 * 3600 - 10#$3 * 60 - 10#$4 ))   # shortcut: the day DST changes it is an hour off
+    set -- "$TASK_DIR"/[0-9]*.tsv; [ -f "$1" ] || return 0
+    LC_ALL=C awk -F'\t' -v a=$((t1 - 86400)) -v b=$t1 'function fl(  j) { for (j in o) { n++; if (j in d) y++ } k = 0; split("", M); split("", o); split("", e); split("", d) }
+        FNR == 1 { fl() } $1 !~ /^[0-9]+$/ || NF < 5 { next }
+        $2 == "meet" { k++; if ($5 == "分工" && $1 >= a && $1 < b) { M[k] = "," $6 ","; o[k] = 1 }; next }
+        $2 == "meetend" { e[$6 + 0] = 1; next }
+        ($2 == "reply" || $2 == "act") && index($5, "巡邏：") != 1 { for (j in o) if (!(j in e) && ($3 != "" && index(M[j], "," $3 ",") || $4 != "" && index(M[j], "," $4 ","))) d[j] = 1 }
+        END { fl(); if (n) print y + 0 "\t" n }' "$@"
+}
 cmd_task() { # kit task new|list|show|say|set|take|done|act|meet|stopcheck ... (README: kit task)
     local use="用法：kit task new \"一句話\" [--channel 頻道 [--from-msg 訊息編號]] [--to agent] [--private] [--json] | kit task list [--all] [--find 字] [--json] | kit task show <編號> [--json] | kit task say <編號> \"話\" [--kind reply|fyi|notice] [--to agent] [--on 機器] [--json] | kit task set <編號> state|channel|title|goal|verify|why|bounds <值> | kit task set <編號> sent|reviewed|live [sha|--file 檔|--read repo或檔] [--from sha] [--machine 機器] [--on 機器] | kit task take <編號> [--off] | kit task done <編號> \"下次怎麼改\" | kit task act <編號> \"行動\" [--agent agent] [--after 行動編號]... [--wait 種類:鍵 [--eta 分鐘]] [--json] | kit task act <編號> <行動編號> --wait 種類:鍵 [--eta 分鐘] [--json] | kit task act <編號> <行動編號> done [--json] | kit task meet <編號> --with agent,agent... \"題目\" [--json] | kit task meet <編號> --close \"結論\" [--json] | kit task meet <編號> [--step 1-4] [--option \"做法\"]... [--recommend 第幾個] [--json] | kit task stopcheck [--hook] [--json]"
     local sub=${1:-} json="" hook="" hin="" s0="" uw="" all="" find="" ch="" to="" priv="" kind=reply off="" dd="" np=0 mst="" mop="" mrc="" p1="" p2="" p3="" w0="" w1="" w2="" a t out w tabs="" sent="" fail="" aft="" nk k j x ag ok wi="" cl="" far="" args wt="" eta="" sfx fm="" uq="" on="" f fb="" mc="" tre="" fr="" ff="" rd="" hw="" pre=()
@@ -4680,8 +4722,10 @@ cmd_task() { # kit task new|list|show|say|set|take|done|act|meet|stopcheck ... (
                 x=$TF; chan_reply "$ch" "$((10#$fm))" "開成任務 #${TN}"; TF=$x
             fi
             [ -z "$priv" ] || task_add set 1 private
-            if [ -n "$to" ]; then t=$(task_agent_tab "$to") || t=""; task_add take "" "" "$to" "$t"; [ -z "$t" ] || task_take_tab "$t" "$TN"; fi
-            if [ -n "$json" ]; then task_cards show "$TF" >&3; else say "開了任務 #${TN}：$TX"; fi;;
+            SPLIT=""
+            if [ -n "$to" ]; then t=$(task_agent_tab "$to") || t=""; task_add take "" "" "$to" "$t"; [ -z "$t" ] || task_take_tab "$t" "$TN"
+            elif [ -z "$fm" ]; then task_split; fi                       # (--to: the one who does it is named; --from-msg: a question kept as a card: no split meeting)
+            if [ -n "$json" ]; then task_cards show "$TF" >&3; else say "開了任務 #${TN}：$TX"; [ -z "$SPLIT" ] || say "$SPLIT"; fi;;
         list)
             [ $np = 0 ] || die_c usage "$use"
             out=$(TASK_ALL=$all TASK_FIND=$find task_list "$( [ -n "$json" ] && echo json || echo line)")
@@ -4738,11 +4782,11 @@ cmd_task() { # kit task new|list|show|say|set|take|done|act|meet|stopcheck ... (
             [ $np = 1 ] || die_c usage "$use"; task_n "$p1"; here_tab
             [ -n "$H_TAB" ] || die_c no_tab "不知道是哪一格：kit task take 要在 Herdr 的格子裡跑"
             if [ -n "$off" ]; then task_add off "" ""; [ "$(tab_get "$(tab_dir "$H_TAB")" task)" != "$TN" ] || task_take_tab "$H_TAB" ""; say "放下任務 #${TN}"
-            else task_add take "" ""; task_take_tab "$H_TAB" "$TN"; say "接下任務 #${TN}（這格的 task 是 ${TN}）"; fi;;
+            else task_add take "" ""; task_take_tab "$H_TAB" "$TN"; SPLIT=""; task_split; say "接下任務 #${TN}（這格的 task 是 ${TN}）"; [ -z "$SPLIT" ] || say "$SPLIT"; fi;;
         done)
             task_n "$p1"; task_text "$w1"; here_tab; task_add done "$TX" ""
             set -- "task:${TN}:patrol" $(LC_ALL=C awk -F'\t' -v n="$TN" '$1 ~ /^[0-9]+$/ && NF >= 5 { if ($2 == "act") print "task:" n ":act:" ++k; else if ($2 == "wait" && !w[$5]++) print "task:" n ":event:" $5 }' "$TF")
-            task_unqueue "$@"                                           # what is still queued for this card: not needed now
+            task_unqueue "$@" $(task_evkeys all | grep -vxF "$(printf '%s\n' "$@")")   # what is still queued for this card: not needed now (an event's key as it had it)
             task_cards tabs "$TF" | sed 1d | while IFS=$US read -r t a; do                 # the tabs that took it: tab.tsv's task off
                 [ -z "$t" ] || [ "$(tab_get "$(tab_dir "$t")" task)" != "$TN" ] || task_take_tab "$t" ""; done
             say "任務 #${TN} 做完了，記下了下次怎麼改";;
@@ -4767,7 +4811,7 @@ cmd_task() { # kit task new|list|show|say|set|take|done|act|meet|stopcheck ... (
                 ! LC_ALL=C awk -F'\t' -v k="$k" '$1 ~ /^[0-9]+$/ && NF >= 5 && $2 == "actdone" && $6 + 0 == k { f = 1 } END { exit !f }' "$TF" ||
                     die_c exists "任務 #${TN} 的行動 #${k} 已經做完了"
                 TX=$(LC_ALL=C awk -F'\t' -v k="$k" '$1 ~ /^[0-9]+$/ && NF >= 5 && $2 == "act" && ++n == k { print $5; exit }' "$TF")
-                here_tab; task_add actdone "$TX" "$k"; task_unqueue "task:${TN}:act:${k}"   # (its wake still queued: not needed now)
+                here_tab; task_add actdone "$TX" "$k"; task_unqueue "task:${TN}:act:${k}" $(task_evkeys "$k")   # (its wake, what it waited for, still queued: not needed now)
                 out=$(TASK_WAKE=$k task_cards wake "$TF"); ch=${out%%"$LF"*}
                 case $out in *"$LF"*) out=${out#*"$LF"};; *) out="";; esac
                 [ -n "$json" ] || say "任務 #${TN} 的行動 #${k} 做完了：$TX"
@@ -4829,6 +4873,8 @@ EOF2
                     END { for (i = n; i > 0; i--) if (!(i in c)) { print i; exit } }' "$TF")
                 [ -n "$k" ] || die_c not_found "任務 #${TN} 沒有開著的會議"
                 here_tab; task_add meetend "$TX" "$k"
+                LC_ALL=C awk -F'\t' -v k="$k" '$1 ~ /^[0-9]+$/ && NF >= 5 && $2 == "meet" && ++n == k { f = $5 == "分工"; exit } END { exit !f }' "$TF" &&   # a split-work one (task_split): the channel hears who does what
+                    ( split_chan "$(task_cards tabs "$TF" | head -n 1)" "$TN" "分工：$TX" ) || :
                 if [ -n "$json" ]; then printf '{"id": %s, "meet": %s}\n' "$TN" "$k" >&3; else say "任務 #${TN} 會議 #${k} 的結論：$TX"; fi
             else
                 [ -n "$wi" ] || die_c usage "$use"
@@ -4857,16 +4903,19 @@ EOF2
             here_tab; out=""
             if [ -z "$H_TAB" ]; then :
             elif [ -n "$far" ]; then task_far task stopcheck                    # its lines there, back to "id US kind US k US text"
-                out=$(printf '%s\n' "$TFO" | sed -n "s/^任務 #\([0-9]*\) 還有：行動 #\([0-9]*\) /\1${US}act${US}\2${US}/p; s/^任務 #\([0-9]*\) 會議 #\([0-9]*\) 等你回覆：/\1${US}meet${US}\2${US}/p
+                out=$(printf '%s\n' "$TFO" | sed -n "s/^任務 #\([0-9]*\) 還有：行動 #\([0-9]*\) /\1${US}act${US}\2${US}/p; s/^任務 #\([0-9]*\) 會議 #\([0-9]*\) 等你回覆：/\1${US}meet${US}\2${US}/p; s/^任務 #\([0-9]*\) 先在 #\([a-z0-9-]*\) 講好分工：.*/\1${US}split${US}0${US}\2/p; s/^#\([a-z0-9-]*\) #\([0-9]*\) 在問分工，.*/\2${US}splitq${US}0${US}\1/p
                     s/^任務 #\([0-9]*\) 站長問的話還沒回：\(.*\)（回：kit task say .*$/\1${US}user${US}0${US}\2/p; s/^頻道 #\([a-z0-9-]*\) 站長問的還沒回（訊息 #\([0-9]*\)）：\(.*\)（回：kit channel reply .*$/\1${US}chan${US}\2${US}\3/p")
             else out=$(TASK_TAB=$H_TAB TASK_AGENT=$H_AGENT TASK_HAVE=$(if far_tab "$H_TAB"; then printf '%s' "${KIT_TAB_TASK:-}"; else tab_get "$(tab_dir "$H_TAB")" task; fi) task_list left
                 for f in "$CHAN_DIR"/*.tsv; do x=${f##*/}; x=${x%.tsv}; [ -f "$f" ] && valid_name "$x" && chan_cards left "$x" -v htab="$H_TAB" -v hagent="$H_AGENT"; done); fi   # your channel questions sent to it
+            printf '%s\n' "$out" | split_close >/dev/null                    # split work no one answered in ten minutes: closed, not left
             a=""; k=""; x=""
             while IFS=$US read -r j t ag w sfx; do
                 [ -n "$j" ] || continue
                 case $t in
                     act) w2="任務 #${j} 還有：行動 #${ag} ${w}${sfx}"; a="$a${a:+, }{\"id\": $j, \"kind\": \"act\", \"k\": $ag, \"text\": $(json_s "$w")}";;
                     meet) w2="任務 #${j} 會議 #${ag} 等你回覆：${w}"; a="$a${a:+, }{\"id\": $j, \"kind\": \"meet\", \"m\": $ag, \"text\": $(json_s "$w")}";;
+                    split) w2="任務 #${j} 先在 #${w} 講好分工：kit task meet ${j} --close \"誰做什麼\""; a="$a${a:+, }{\"id\": $j, \"kind\": \"split\", \"m\": $ag, \"channel\": $(json_s "$w")}";;
+                    splitq) w2="#${w} #${j} 在問分工，回一句：kit task act ${j} \"…\" --agent <你> 接一塊，或 kit task say ${j} --kind reply '…'"; a="$a${a:+, }{\"id\": $j, \"kind\": \"splitq\", \"m\": $ag, \"channel\": $(json_s "$w")}";;
                     user) w2="任務 #${j} 站長問的話還沒回：${w}（回：kit task say ${j} --kind reply '…'）"; a="$a${a:+, }{\"id\": $j, \"kind\": \"user\", \"text\": $(json_s "$w")}";;
                     chan) w2="頻道 #${j} 站長問的還沒回（訊息 #${ag}）：${w}（回：kit channel reply ${j} ${ag} '…'）"; a="$a${a:+, }{\"id\": null, \"kind\": \"chan\", \"channel\": $(json_s "$j"), \"msg\": $ag, \"text\": $(json_s "$w")}";;
                     *) continue;;
@@ -5076,12 +5125,15 @@ cmd_office() { # kit office say "一句話" [--channel C] [--tab TAB] [--json] |
                 [ -n "$json" ] || { say "早報記下了（kit office report 看）"; return 0; }
             fi
             x=$(commit_rate)                                          # yesterday'"'"'s commits that name a card, each repo
+            j=$(split_rate)                                           # yesterday'"'"'s split-work meetings: answered / all
             if [ ! -s "$f" ]; then a=""; ag=""; t=""; else IFS=$TAB read -r a ag t < "$f"; case $a in ""|*[!0-9]*) a=0;; esac; fi
-            if [ -n "$json" ]; then printf '{"at": %s, "agent": %s, "tab": %s, "text": %s, "commits": [%s]}\n' "$( [ -n "$a" ] && echo "${a}000" || echo null)" "$(json_or_null "$ag")" "$(json_or_null "$t")" "$( [ -n "$a" ] && json_s "$(sed 1d "$f")" || echo null)" \
-                "$(printf '%s\n' "$x" | awk -F'\t' 'NF == 3 { printf "%s{\"repo\": \"%s\", \"task\": %d, \"all\": %d}", (n++ ? ", " : ""), $1, $2, $3 }')" >&3
+            if [ -n "$json" ]; then printf '{"at": %s, "agent": %s, "tab": %s, "text": %s, "commits": [%s], "split": %s}\n' "$( [ -n "$a" ] && echo "${a}000" || echo null)" "$(json_or_null "$ag")" "$(json_or_null "$t")" "$( [ -n "$a" ] && json_s "$(sed 1d "$f")" || echo null)" \
+                "$(printf '%s\n' "$x" | awk -F'\t' 'NF == 3 { printf "%s{\"repo\": \"%s\", \"task\": %d, \"all\": %d}", (n++ ? ", " : ""), $1, $2, $3 }')" \
+                "$( [ -n "$j" ] && printf '{"talked": %d, "all": %d}' "${j%%"$TAB"*}" "${j#*"$TAB"}" || echo null)" >&3
             else
                 if [ -n "$a" ]; then printf '早報（%s%s）\n' "$(note_ago "$a")" "${ag:+，$ag}${t:+ $t}"; sed 1d "$f"; else echo "（還沒有早報）"; fi
-                [ -z "$x" ] || printf '昨天的 commit 有對到任務卡：%s\n' "$(printf '%s\n' "$x" | awk -F'\t' 'NF == 3 { printf "%s%s %d/%d", (n++ ? "、" : ""), $1, $2, $3 }')"; fi;;
+                [ -z "$x" ] || printf '昨天的 commit 有對到任務卡：%s\n' "$(printf '%s\n' "$x" | awk -F'\t' 'NF == 3 { printf "%s%s %d/%d", (n++ ? "、" : ""), $1, $2, $3 }')"
+                [ -z "$j" ] || printf '昨天開工的卡有講分工：%s/%s\n' "${j%%"$TAB"*}" "${j#*"$TAB"}"; fi;;
         say)
             task_text "$w"
             [ -z "$ch" ] || valid_name "$ch" || die_c usage "頻道名稱只能有小寫英文字母、數字、-：$ch"
@@ -5114,7 +5166,8 @@ cmd_office() { # kit office say "一句話" [--channel C] [--tab TAB] [--json] |
                 task_wake1 "$ag" "$t" "事件：time $(wait_hm "$k") 到了 → 叫醒 ${ag:-${t:-你}}（行動 ${j}）" "[#${ch:+$ch #}$TN] 等的時間到了（$(wait_hm "$k")）→ 行動 #${j}：${x}" "task:${TN}:act:${j}"
                 say "任務 #${TN} 行動 #${j} 等的時間到了：叫醒 ${ag:-${WT:-你}}$( [ $WOK = true ] || echo '（沒送到）')"
             done
-            out=$(printf '%s\n' "$out" | awk -F"$US" '$2 != "timeup" && $2 != "unwired"')
+            printf '%s\n' "$out" | split_close                              # split work no one answered: closed
+            out=$(printf '%s\n' "$out" | awk -F"$US" '$2 != "timeup" && $2 != "unwired" && $2 != "splitx"')
             co=$(for f in "$CHAN_DIR"/*.tsv; do x=${f##*/}; x=${x%.tsv}; [ -f "$f" ] && valid_name "$x" && chan_cards patrol "$x" -v idle=$((idle * 60)); done)   # channel questions no one answered
             if [ -n "$json" ]; then
                 while IFS=$US read -r id why s x z r nd ag my wk wkey wo; do
@@ -6040,6 +6093,15 @@ task_unqueue() { # task_unqueue KEY... : drop what is still queued under those k
         LC_ALL=C awk -F'\t' '$1 ~ /^[0-9]+$/ && NF >= 5 && $2 == "act" { x = $6; sub(/^[^|]*\|/, "", x); if (x != "") print x }' "$TF" | while IFS= read -r k; do task_agent_tab "$k" || :; done; } | awk 'NF && !s[$0]++'); do
         for k in "$@"; do hc unqueue "$t" --key "$k" >/dev/null 2>&1 </dev/null || :; done
     done
+}
+task_evkeys() { # task_evkeys all|K... : the hc keys an event woke those actions of $TF's card under (task:N:event:kind:key, the key
+    # as events.tsv has it: a sha either one a prefix of the other); a wait another action not done still has: not its (one message)
+    local w
+    w=$(LC_ALL=C awk -F'\t' -v ks=" $* " '$1 ~ /^[0-9]+$/ && NF >= 5 { if ($2 == "wait") { k = $6; sub(/\|.*/, "", k); W[k + 0] = $5 } else if ($2 == "actdone") D[$6 + 0] = 1 }
+        END { for (k in W) if (ks == " all " || index(ks, " " k " ")) m[W[k]] = 1; if (ks != " all ") for (k in W) if (!index(ks, " " k " ") && !(k in D)) delete m[W[k]]; for (x in m) print x }' "$TF")
+    [ -n "$w" ] && [ -f "$TASK_DIR/events.tsv" ] || return 0
+    LC_ALL=C awk -F'\t' -v n="$TN" -v w="$w" 'BEGIN { c = split(w, L, "\n") } { for (i = 1; i <= c; i++) { p = index(L[i], ":"); kd = substr(L[i], 1, p - 1); y = substr(L[i], p + 1)
+        if ($2 == kd && (kd ~ /^(ci|review)$/ ? index($3, y) == 1 || index(y, $3) == 1 : $3 == y) && !s[$2 ":" $3]++) print "task:" n ":event:" $2 ":" $3 } }' "$TASK_DIR/events.tsv"
 }
 RELAUNCH="$KIT_CONF/relaunch.tsv"                    # the agents here that read the change only when started again: "address TAB tool TAB what TAB its program's pid"
 relaunch_put() { # relaunch_put ROWS : those rows over the ones of the same address; the others kept while their program runs
