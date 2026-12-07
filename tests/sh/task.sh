@@ -23,7 +23,7 @@ check "task new: numbered 1 then 2, a line in its file, the channel from the git
 out=$(tk list --json 2>/dev/null)
 check "task list --json: newest first, the card fields" 'printf "%s" "$out" | mj /dev/stdin "t=d[\"tasks\"]; assert [x[\"id\"] for x in t]==[2,1] and all(list(x)==$CARD for x in t), t"'
 out=$(tk show 1 --json 2>/dev/null)
-check "task show --json: the card, goal, verify, thread" 'printf "%s" "$out" | mj /dev/stdin "assert list(d)==$CARD+[\"goal\",\"verify\",\"thread\"] and d[\"goal\"] is None and list(d[\"thread\"][0])==$EV"'
+check "task show --json: the card, goal, verify, why, bounds, thread" 'printf "%s" "$out" | mj /dev/stdin "assert list(d)==$CARD+[\"goal\",\"verify\",\"why\",\"bounds\",\"thread\"] and d[\"goal\"] is None and d[\"why\"] is None and list(d[\"thread\"][0])==$EV"'
 o1=$(tk set 1 state review 2>&1); r1=$?
 o2=$(tk set 1 state bogus 2>&1); r2=$?
 o3=$(tk set 1 channel Bad.Name 2>&1); r3=$?
@@ -32,6 +32,9 @@ o5=$(tk set 1 color red 2>&1); r5=$?
 check "task set: a state, a wrong state, channel name, too long, other fields refused" '[ $r1 -eq 0 ] && [ "$o1" = "任務 #1 的 state 改成：review" ] && [ $r2 -ne 0 ] && echo "$o2" | grep -q "狀態只能是" && [ $r3 -ne 0 ] && echo "$o3" | grep -q 頻道名稱 && [ $r4 -ne 0 ] && echo "$o4" | grep -q 用法 && [ $r5 -ne 0 ] && echo "$o5" | grep -q 用法'
 o4=$(tk set 1 goal "$(printf "%0301d" 0)" 2>&1); r4=$?
 tk set 1 goal "測試 都過" >/dev/null 2>&1; tk set 1 verify "跑 api.sh" >/dev/null 2>&1
+# why, bounds: set like goal, shown after it (kit 0.31.7, kit api 1.43)
+tk set 1 why "使用者卡住" >/dev/null 2>&1; tk set 1 bounds "不改畫面" >/dev/null 2>&1
+check "task set why, bounds: in show --json, after 目標 in show" 'tk show 1 --json 2>/dev/null | mj /dev/stdin "assert d[\"why\"]==\"使用者卡住\" and d[\"bounds\"]==\"不改畫面\"" && tk show 1 2>/dev/null | grep -A2 "^目標：" | tail -n 2 | tr "\n" "|" | grep -qx "為什麼：使用者卡住|邊界：不改畫面|"'
 o1=$(tk show x --json 2>/dev/null); r1=$?; o2=$(tk show 99 --json 2>/dev/null); r2=$?; o3=$(tk show 1 2 2>&1); r3=$?
 check "task: too long (too-long), a bad number (usage), one not there (not_found)" '[ $r4 -ne 0 ] && echo "$o4" | grep -q 太長 && [ $r1 -ne 0 ] && printf "%s" "$o1" | mj /dev/stdin "assert d[\"error\"][\"code\"]==\"usage\"" && [ $r2 -ne 0 ] && printf "%s" "$o2" | mj /dev/stdin "assert d[\"error\"][\"code\"]==\"not_found\"" && [ $r3 -ne 0 ]'
 o1=$(HC_TERMINAL_ID=t7 tk take 1 2>&1); r1=$?; o2=$(tk take 1 2>&1); r2=$?
@@ -139,7 +142,7 @@ check "task meet: a bad or empty agent name, 7 agents, no --with, too long, no t
 tk meet 3 --with qa "私下開會" >/dev/null 2>&1
 check "status --json: a private one's meets: []; show: there" 'AGENTKIT_CONFIG="$TK/conf" "$KIT" status --json 2>/dev/null | mj /dev/stdin "t={x[\"id\"]: x for x in d[\"tasks\"]}; assert t[3][\"meets\"]==[] and [x[\"m\"] for x in t[1][\"meets\"]]==[1,2]" && tk show 3 --json 2>/dev/null | mj /dev/stdin "assert [x[\"topic\"] for x in d[\"meets\"]]==[\"私下開會\"]"'
 check "help: kit task meet" 'kit help 2>&1 | grep -q "^  kit task meet <編號> --with " && kit help 2>&1 | grep -q "^  kit task meet <編號> --close "'
-check "api: 1.42" '[ "$(kit api)" = 1.42 ]'
+check "api: 1.43" '[ "$(kit api)" = 1.43 ]'
 if [ -n "$PWSH" ]; then
     for c in "list" "list --all" "list --json" "list --all --find parser --json" "show 1" "show 1 --json" "show 2" "show 3 --json" "act 1 2 done --json" "act 1 7 done --json" "act 1 x --after 6 --json" "act 1 x --after 9" "meet 1 --close x --json" "meet 1 --with Bad x" "meet 1 --with a,b,c,d,e,f,g x --json" "meet 1 --with a,,b x" "meet 1 x"; do
         # shellcheck disable=SC2086

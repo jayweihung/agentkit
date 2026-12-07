@@ -24,7 +24,7 @@ Check 'task new: numbered 1 then 2, the channel from the git repo name' { $r1 -e
 KitJ task list --json; $j = J
 Check 'task list --json: newest first, the card fields' { (@($j.tasks | ForEach-Object { $_.id }) -join ',') -ceq '2,1' -and (Keys $j.tasks[0]) -ceq $card }
 KitJ task show 1 --json; $j = J
-Check 'task show --json: the card, goal, verify, thread' { (Keys $j) -ceq "$card,goal,verify,thread" -and (Keys $j.thread[0]) -ceq 'at,kind,agent,tab,text,extra' }
+Check 'task show --json: the card, goal, verify, why, bounds, thread' { (Keys $j) -ceq "$card,goal,verify,why,bounds,thread" -and (Keys $j.thread[0]) -ceq 'at,kind,agent,tab,text,extra' }
 Kit task set 1 state review; $r1 = $rc; $o1 = $out
 Kit task set 1 state bogus; $r2 = $rc; $o2 = $out
 Kit task set 1 goal ('0' * 301); $r3 = $rc; $o3 = $out
@@ -34,6 +34,8 @@ Check 'task set: a state; a wrong state, too long, a bad number, one not there: 
 $env:HC_TERMINAL_ID = 't7'; Kit task take 1; $r1 = $rc; Remove-Item env:HC_TERMINAL_ID
 Kit task take 1; $r2 = $rc; $o2 = $out
 KitJ task show 1 --json; $j = J
+Kit task set 1 why '使用者卡住'; Kit task set 1 bounds '不改畫面'; KitJ task show 1 --json; $j = J; Kit task show 1
+Check 'task set why, bounds: in show --json, after 目標 in show (kit 0.31.7, kit api 1.43)' { $j.why -ceq '使用者卡住' -and $j.bounds -ceq '不改畫面' -and $out.Contains("為什麼：使用者卡住`n邊界：不改畫面") }
 Check 'task take: the tab and its agent have it, tab.tsv says task 1; outside a tab: refused' { $r1 -eq 0 -and (TabTask 't7') -ceq '1' -and $r2 -ne 0 -and $o2.Contains('不知道是哪一格') -and (@($j.agents) -join ',') -ceq 'dev' -and (@($j.tabs) -join ',') -ceq 't7' }
 $env:PATH = $withHc; KitJ task say 1 '看一下 #12' --json; $j = J; $env:PATH = $noHc
 Check 'task say: written first, then sent to the tab that took it, [#channel #N] in front, this line as hc''s key' { $j.sent -eq $true -and (@($j.to) -join ',') -ceq 't7' -and (@(Log) -join "`n").Contains('t7 [#my-repo #1] 看一下 #12') -and (@(Log) -join "`n") -cmatch '--key task:1:[0-9]+:[0-9]+ t7 \[' -and ((ReadT "$TD/1.tsv").TrimEnd("`n").Split("`n")[-1]).Contains("`treply`t`t`t看一下 #12`t") }
@@ -94,14 +96,14 @@ $env:PATH = $withHc; KitJ task act 1 1 done --json; $j = J; $env:PATH = $noHc
 KitJ task act 1 1 done --json; $r2 = $rc; $j2 = J
 Check 'task act K done: wakes the one that waited, in its own tab over hc; a notice line; twice: exists' { $j.k -eq 1 -and @($j.woken).Count -eq 1 -and $j.woken[0].k -eq 2 -and $j.woken[0].tab -ceq 't7' -and $j.woken[0].agent -ceq 'dev' -and $j.woken[0].sent -eq $true -and (@(Log) -join "`n").Contains('t7 [#my-repo #1] 輪到你了：上線（等的 #1 做完了）') -and (ReadT "$TD/1.tsv").Contains("`t叫醒 dev 做行動 #2：上線`tdev`n") -and $r2 -ne 0 -and $j2.error.code -ceq 'exists' }
 KitJ task show 1 --json; $j = J
-Check 'task show --json: acts after asks' { (Keys $j) -ceq "$card,goal,verify,thread" -and (Keys $j.acts[0]) -ceq 'k,text,agent,after,done,at,wait' -and (@($j.acts | ForEach-Object { $_.done }) -join ',') -ceq 'True,False' -and (@($j.acts[1].after) -join ',') -ceq '1' -and $j.acts[0].agent -ceq 'qa' }
+Check 'task show --json: acts after asks' { (Keys $j) -ceq "$card,goal,verify,why,bounds,thread" -and (Keys $j.acts[0]) -ceq 'k,text,agent,after,done,at,wait' -and (@($j.acts | ForEach-Object { $_.done }) -join ',') -ceq 'True,False' -and (@($j.acts[1].after) -join ',') -ceq '1' -and $j.acts[0].agent -ceq 'qa' }
 # ---------- meetings on a task (kit 0.27.0, kit api 1.32) ----------
 Set-Content -LiteralPath (Join-Path $FH 'log') -Value $null
 $env:PATH = $withHc; KitJ task meet 1 --with 'qa,dev,nobody,qa' '用 A 還是 B？' --json; $j = J; $env:PATH = $noHc
 Check 'task meet: a meet line (the agents each once), the question to each agent tab over hc; no tab: not sent' { $j.id -eq 1 -and $j.meet -eq 1 -and (@($j.sent | ForEach-Object { "$($_.agent):$($_.tab):$($_.sent)" }) -join ',') -ceq 'qa:t8:True,dev:t7:True,nobody::False' -and (ReadT "$TD/1.tsv").Contains("`tmeet`t`t`t用 A 還是 B？`tqa,dev,nobody`n") -and @(Log | Where-Object { $_.EndsWith('t8 [#my-repo #1] 開會：用 A 還是 B？請用 kit task say 1 --kind reply 回你的看法（一兩句，有選項就列選項和你建議哪個）。') }).Count -eq 1 -and @(Log).Count -eq 2 }
 $env:HC_TERMINAL_ID = 't8'; Kit task say 1 '選 A'; Kit task say 1 '真的選 A'; Remove-Item env:HC_TERMINAL_ID
 KitJ task show 1 --json; $j = J
-Check 'task show --json: meets after acts, replies' { (Keys $j) -ceq "$card,goal,verify,thread" -and (Keys $j.meets[0]) -ceq 'm,topic,with,open,at,replies' -and $j.meets[0].replies -eq 1 -and $j.meets[0].open -eq $true -and (@($j.meets[0].with) -join ',') -ceq 'qa,dev,nobody' }
+Check 'task show --json: meets after acts, replies' { (Keys $j) -ceq "$card,goal,verify,why,bounds,thread" -and (Keys $j.meets[0]) -ceq 'm,topic,with,open,at,replies' -and $j.meets[0].replies -eq 1 -and $j.meets[0].open -eq $true -and (@($j.meets[0].with) -join ',') -ceq 'qa,dev,nobody' }
 Kit task meet 1 --close '選 A'; $o1 = $out
 KitJ task meet 1 --close '再一次' --json; $r2 = $rc; $j2 = J
 Kit task show 1; $o3 = $out

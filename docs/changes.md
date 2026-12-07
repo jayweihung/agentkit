@@ -4,6 +4,13 @@
 更新：`kit self-update`，再 `kit sync`；終端機程式整個關掉重開。
 **每台跑 agent 的電腦或主機都要更新**（例如連到的 Linux），不然那台的 agent 用不到新功能。
 
+## 0.31.7（2026-12-07）
+
+更新後要做：每台 `kit self-update`。畫面程式要讀 `why`、`bounds` 先確認 `kit api` 至少 1.43。
+
+- 新：任務卡多兩欄，跟目標、怎麼驗證一樣用 `kit task set <編號> why|bounds <值>` 寫：「為什麼」（為什麼要做）和「邊界」（不做什麼）。`kit task show` 在「目標」後面印「為什麼：」「邊界：」（有寫才印）。
+- `kit task show --json`、`kit task new --json` 在 `verify` 後面多了 `why`、`bounds`（沒有是 `null`）。
+
 ## 0.31.6（2026-12-07）
 
 更新後要做：每台 `kit self-update`。畫面程式要讀 `opened` 先確認 `kit api` 至少 1.42。
