@@ -4571,6 +4571,12 @@ task_text() { # task_text TEXT [MAX] : TX, one line (TAB, CR, LF made spaces), t
     [ -n "$TX" ] || die_c usage "$use"
     [ "$(printf '%s' "$TX" | wc -c | tr -d ' ')" -le "$m" ] || die_c too-long "太長（最多 ${m} bytes）"
 }
+task_open() { # task_open : the actions on card $TF not done, "k TAB owner TAB what it waits for TAB text" each (owner: its --agent or whom it was given to, else who wrote it)
+    LC_ALL=C awk -F'\t' '$1 ~ /^[0-9]+$/ && NF >= 5 { split($6, P, "|"); j = P[1] + 0
+            if ($2 == "act") { k++; x = $6; sub(/^[^|]*\|/, "", x); o[k] = x != "" ? x : $3 != "" ? $3 : $4; tx[k] = $5 } else if ($2 == "give") o[j] = P[2]
+            else if ($2 == "wait") w[j] = $5; else if ($2 == "met") delete w[j]; else if ($2 == "actdone") { delete o[j]; delete w[j] } }
+        END { for (i = 1; i <= k; i++) if (i in o) print i "\t" o[i] "\t" w[i] "\t" tx[i] }' "$TF"
+}
 task_add() { # task_add KIND TEXT EXTRA [AGENT TAB [PROOF]] : one line at the end of $TF (by default as the tab this runs in); TT its time; PROOF: a 7th column (done, actdone)
     TT=${TT_AT:-$(date +%s)}   # TT_AT: a time the caller already used (an eta counted from it)
     printf '%s\t%s\t%s\t%s\t%s\t%s%s\n' "$TT" "$1" "${4-$H_AGENT}" "${5-$H_TAB}" "$2" "$3" "${6:+$TAB$6}" >> "$TF" || die_c no-write "寫不進 $TF"
@@ -5158,7 +5164,7 @@ metrics_show() { # metrics_show text|json|line DAYS : office-metrics.tsv for peo
         }' "$f"
 }
 cmd_task() { # kit task new|list|show|say|set|take|done|act|meet|stopcheck ... (README: kit task)
-    local use="用法：kit task new \"一句話\" [--channel 頻道 [--from-msg 訊息編號]] [--to agent] [--private] [--json] | kit task list [--all] [--find 字] [--json] | kit task show <編號> [--json] | kit task say <編號> \"話\" [--kind reply|fyi|notice] [--to agent] [--on 機器] [--json] | kit task set <編號> state|channel|title|goal|verify|why|bounds <值> | kit task set <編號> sent|reviewed|live [sha|--file 檔|--read repo或檔] [--from sha] [--machine 機器] [--on 機器] | kit task take <編號> [--off] | kit task done <編號> \"下次怎麼改\" --proof \"跑了什麼、看到什麼\" | kit task goal <編號> --owner agent --due HH:MM|\"YYYY-MM-DD HH:MM\" --when \"完成條件\" | kit task act <編號> \"行動\" [--agent agent] [--after 行動編號]... [--wait 種類:鍵 [--eta 分鐘]] [--json] | kit task act <編號> <行動編號> --wait 種類:鍵 [--eta 分鐘] [--json] | kit task act <編號> <行動編號> done --proof \"跑了什麼、看到什麼\" [--json] | kit task act <編號> <行動編號> --agent agent [--json] | kit task meet <編號> --with agent,agent... \"題目\" [--json] | kit task meet <編號> --close \"結論\" [--json] | kit task meet <編號> [--step 1-4] [--option \"做法\"]... [--recommend 第幾個] [--json] | kit task stopcheck [--hook] [--json]"
+    local use="用法：kit task new \"一句話\" [--channel 頻道 [--from-msg 訊息編號]] [--to agent] [--private] [--json] | kit task list [--all] [--find 字] [--json] | kit task show <編號> [--json] | kit task say <編號> \"話\" [--kind reply|fyi|notice] [--to agent] [--on 機器] [--json] | kit task set <編號> state|channel|title|goal|verify|why|bounds <值> | kit task set <編號> sent|reviewed|live [sha|--file 檔|--read repo或檔] [--from sha] [--machine 機器] [--on 機器] | kit task take <編號> [--off] | kit task done <編號> \"下次怎麼改\" --proof \"跑了什麼、看到什麼\" [--all] | kit task goal <編號> --owner agent --due HH:MM|\"YYYY-MM-DD HH:MM\" --when \"完成條件\" | kit task act <編號> \"行動\" [--agent agent] [--after 行動編號]... [--wait 種類:鍵 [--eta 分鐘]] [--json] | kit task act <編號> <行動編號> --wait 種類:鍵 [--eta 分鐘] [--json] | kit task act <編號> <行動編號> done --proof \"跑了什麼、看到什麼\" [--json] | kit task act <編號> <行動編號> --agent agent [--json] | kit task meet <編號> --with agent,agent... \"題目\" [--json] | kit task meet <編號> --close \"結論\" [--json] | kit task meet <編號> [--step 1-4] [--option \"做法\"]... [--recommend 第幾個] [--json] | kit task stopcheck [--hook] [--json]"
     local cw="" cl="" kown="" sub=${1:-} json="" hook="" hin="" s0="" uw="" all="" find="" ch="" to="" priv="" kind=reply off="" dd="" np=0 mst="" mop="" mrc="" p1="" p2="" p3="" w0="" w1="" w2="" a t out w tabs="" sent="" fail="" aft="" nk k j x ag ok wi="" cl="" far="" args wt="" eta="" sfx fm="" uq="" on="" f fb="" mc="" tre="" fr="" ff="" rd="" hw="" pf="" og="" od="" ow="" pre=()
     [ $# -eq 0 ] || shift
     [ "$sub" != check-commit ] || { task_check_commit "$@"; return; }
@@ -5177,7 +5183,7 @@ cmd_task() { # kit task new|list|show|say|set|take|done|act|meet|stopcheck ... (
                 case $a in --step) mst=$1;; --recommend) mrc=$1;; *) task_text "$1"; mop="$mop$TX$LF";; esac; shift; continue;;
             stopcheck:--json|page:--json) continue;;
             stopcheck:--hook) hook=1; continue;;
-            list:--all) all=1; continue;;
+            list:--all|done:--all) all=1; continue;;
             new:--private) priv=1; continue;;
             take:--off) off=1; continue;;
             set:--from|set:--file|set:--read|set:--how) [ $# -ge 1 ] || die_c usage "$use"; case $a in --from) fr=$1;; --file) ff=$1;; --read) rd=$1;; *) [ "$1" = read ] || die_c usage "--how 只能是 read"; hw=$1;; esac; shift; continue;;   # (--how read: read on the machine that sends it to the cards)
@@ -5257,6 +5263,11 @@ cmd_task() { # kit task new|list|show|say|set|take|done|act|meet|stopcheck ... (
                     tabs=$(LC_ALL=C awk -F'\t' '$1 ~ /^[0-9]+$/ && $2 == "new" { print $4; exit }' "$TF")
                     [ -n "$tabs" ] && [ "$tabs" != "$H_TAB" ] || { tabs=""; ! office_boss || tabs=$(task_agent_tab "$OB") || tabs=""; }
                 fi
+                if [ -z "$to" ] && [ "$kind" = reply ] && case $TX in 巡邏：*) false;; esac; then   # a reply: to the one who said something last on the card too (its last reply/fyi line not this tab's; #152)
+                    x=$(LC_ALL=C awk -F'\t' -v a="$H_AGENT" -v t="$H_TAB" '$1 ~ /^[0-9]+$/ && NF >= 5 && ($2 == "reply" || $2 == "fyi") && !(t != "" && $4 == t) && !(t == "" && a != "" && $3 == a) { w = $4 "\037" $3 } END { print w }' "$TF")
+                    t=${x%%"$US"*}; [ -n "$t" ] || [ -z "${x#*"$US"}" ] || t=$(task_agent_tab "${x#*"$US"}") || t=""
+                    [ -z "$t" ] || tabs="$tabs$LF$t"
+                fi
                 tabs=$(printf '%s\n' "$tabs" | awk -v me="$H_TAB" 'NF && $0 != me && !s[$0]++')   # not to itself
                 for t in $tabs; do
                     x=$TX; [ -z "$uq" ] || x="站長問：${TX}（回：kit task say ${TN}$(task_on "$t") --kind reply '…'）"
@@ -5291,18 +5302,15 @@ cmd_task() { # kit task new|list|show|say|set|take|done|act|meet|stopcheck ... (
             else task_add take "" ""; task_take_tab "$H_TAB" "$TN"; SPLIT=""; task_split; say "接下任務 #${TN}（這格的 task 是 ${TN}）"; [ -z "$SPLIT" ] || say "$SPLIT"; fi;;
         done)
             task_n "$p1"; task_proof "$pf"; task_text "$w1" "$TASK_MAX"; here_tab
-            x=$(LC_ALL=C awk -F'\t' -v a="$H_AGENT" -v t="$H_TAB" '$1 ~ /^[0-9]+$/ && NF >= 5 { split($6, P, "|"); j = P[1] + 0
-                    if ($2 == "act") { k++; x = $6; sub(/^[^|]*\|/, "", x); o[k] = x; tx[k] = $5 } else if ($2 == "give") o[j] = P[2]
-                    else if ($2 == "wait") w[j] = $5; else if ($2 == "met") delete w[j]; else if ($2 == "actdone") { delete o[j]; delete w[j] } }
-                END { for (i = 1; i <= k; i++) if ((i in o) && (i in w) && o[i] != "" && o[i] != a && o[i] != t) printf "#%d %s（%s，等 %s）、", i, tx[i], o[i], w[i] }' "$TF")
-            # an action of another tab still waiting for an event: the card done, nothing wakes it (qt-app, #87; #152)
-            [ -z "$x" ] || die_c usage "任務 #${TN} 還有別格在等事件的行動：${x%、}。卡關了就叫不醒它們：先請它們標做完（kit task act ${TN} K done --proof …），不做了就改派（kit task act ${TN} K --agent …）或由它們標掉，再 kit task done"
+            # an action not done: the card done, nothing wakes or lists it again (qt-app, #87; #152): refused; --all: closed with it
+            x=$(task_open | awk -F'\t' '{ printf "#%s %s（%s%s）、", $1, $4, ($2 != "" ? $2 : "沒指定給誰"), ($3 != "" ? "，等 " $3 : "") }')
+            [ -z "$x" ] || [ -n "$all" ] || die_c usage "任務 #${TN} 還有沒做完的行動：${x%、}。先標做完（kit task act ${TN} K done --proof …），別格的請它標或改派（kit task act ${TN} K --agent …）；真的整張不做了，加 --all 一起關"
             task_add done "$TX" "" "$H_AGENT" "$H_TAB" "$TPF"
             set -- "task:${TN}:patrol" $(LC_ALL=C awk -F'\t' -v n="$TN" '$1 ~ /^[0-9]+$/ && NF >= 5 { if ($2 == "act") print "task:" n ":act:" ++k; else if ($2 == "wait" && !w[$5]++) print "task:" n ":event:" $5 }' "$TF")
             task_unqueue "$@" $(task_evkeys all | grep -vxF "$(printf '%s\n' "$@")")   # what is still queued for this card: not needed now (an event's key as it had it)
             task_cards tabs "$TF" | sed 1d | while IFS=$US read -r t a; do                 # the tabs that took it: tab.tsv's task off
                 [ -z "$t" ] || [ "$(tab_get "$(tab_dir "$t")" task)" != "$TN" ] || task_take_tab "$t" ""; done
-            say "任務 #${TN} 做完了，記下了下次怎麼改";;
+            say "任務 #${TN} 做完了，記下了下次怎麼改"; [ -z "$x" ] || say "沒做完的行動跟著關了（不會再叫醒、不會再列）：${x%、}";;
         goal)                                                           # the goal card: who owns it to the end, by when, what counts as reached
             [ $np = 1 ] && [ -n "$og" ] && [ -n "$od" ] && [ -n "$ow" ] || die_c usage "$use"
             task_n "$p1"
@@ -5388,6 +5396,9 @@ EOF2
                 if [ -n "$json" ]; then printf '{"id": %s, "k": %s, "agent": %s, "sent": %s}\n' "$TN" "$k" "$(json_s "$to")" "$WOK" >&3
                 else say "任務 #${TN} 的行動 #${k} 改給 ${to}：${TX}$( [ "$WOK" = true ] && printf '（送給 %s）' "$WT" || echo '（沒送到）')"; fi
             else
+                [ $np -lt 3 ] || [ -n "$dd" ] || case $p2 in ""|*[!0-9]*) ;; *)   # act N K words: K an action there, not the start of a new one (#152)
+                    [ ${#p2} -gt 9 ] || [ $((10#$p2)) -lt 1 ] || [ $((10#$p2)) -gt "$nk" ] ||
+                        die_c usage "行動 #$((10#$p2)) 已經有了：kit task act $TN $((10#$p2)) 後面只能接 done --proof \"跑了什麼、看到什麼\"、--wait 種類:鍵 或 --agent 格；要開新行動，整句加引號";; esac
                 task_text "$w1" "$TASK_MAX"
                 case $TX in ""|*[!0-9]*) ;; *)                         # digits only: an action number meant (act N K done, --wait), not a new action
                     if [ ${#TX} -le 9 ] && [ $((10#$TX)) -ge 1 ] && [ $((10#$TX)) -le "$nk" ]; then
@@ -5404,6 +5415,9 @@ EOF2
                     [ $x -ge 1 ] && [ $x -le "$nk" ] || die_c not_found "任務 #${TN} 沒有行動 #${x}"
                     case ",$k," in *",$x,"*) ;; *) k="$k${k:+,}$x";; esac
                 done
+                x=$(task_open | T=$TX LC_ALL=C awk -F'\t' 'function nw(s) { gsub(/[[:space:][:punct:]]/, "", s); gsub(/，|。|、|：|；|！|？|「|」|『|』|（|）|【|】|《|》|〈|〉|…|—|～|·|　/, "", s); return s }
+                    BEGIN { t = nw(ENVIRON["T"]) } t != "" && nw($4) == t { print $1 "\037" ($2 != "" ? $2 : "沒指定給誰"); exit }')   # the same words (spaces, punctuation aside) open on the card: said, added still (#152)
+                [ -z "$x" ] || warn "提醒：任務 #${TN} 的行動 #${x%%"$US"*} 已經有了（${x#*"$US"} 的），一樣的事不用再開；還是記下了"
                 here_tab; task_add act "$TX" "$k|$to"
                 no=$(LC_ALL=C awk -F'\t' '$1 ~ /^[0-9]+$/ && NF >= 5 { if ($2 == "act") o[++k] = 1; else if ($2 == "actdone") delete o[$6 + 0] } END { for (i in o) n++; print n + 0 }' "$TF")
                 [ "$no" -le "${TASK_ACTMANY:-8}" ] || warn "提醒：任務 #${TN} 已有 ${no} 個沒做完的行動；跟這張卡不同的事，請 kit task new 另開一張（一件事一張卡，#90）"
@@ -10151,8 +10165,8 @@ kit - 管理 AI 寫程式工具的 rule、skill、MCP 和 agent
   kit task set <編號> sent|reviewed|live [sha|--file 檔|--read repo或檔] [--from sha] [--machine 機器]
                                     送審、審查 OK、實際裝的 sha（沒給：這個資料夾 git 的 HEAD；live 每台一筆，沒給 --machine：這台；--read：kit 自己讀，--on 機器：在那台讀；--from：squash 前審過的 PR head）
   kit task take <編號> [--off]       這一格接下這個任務（--off：放下）
-  kit task done <編號> "下次怎麼改" --proof "跑了什麼、看到什麼"
-                                    做完了，記一句下次怎麼做更好；--proof 一定要給：怎麼驗證過的，附查得到的證據（commit、#號碼、網址、檔案）；commit 的 CI 紅或還在跑會擋下
+  kit task done <編號> "下次怎麼改" --proof "跑了什麼、看到什麼" [--all]
+                                    做完了，記一句下次怎麼做更好；--proof 一定要給：怎麼驗證過的，附查得到的證據（commit、#號碼、網址、檔案）；commit 的 CI 紅或還在跑會擋下；卡上還有沒做完的行動也擋下（--all：一起關）
   kit task goal <編號> --owner agent --due HH:MM|"YYYY-MM-DD HH:MM" --when "完成條件"
                                     目標卡：誰負責到完成、期限、怎樣算達成（負責的那格沒達成前停不下來，過期巡邏找主管）
   kit task act <編號> "行動" [--agent agent] [--after 行動編號]... [--wait 種類:鍵 [--eta 分鐘]] [--json]
