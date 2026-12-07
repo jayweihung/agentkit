@@ -5832,6 +5832,10 @@ function Task-Qn([string]$s) { if ($s) { Task-Q $s } else { 'null' } }
 function Task-Af([string]$e) { $p = $e.IndexOf('|'); if ($p -ge 0 -and $e.Substring(0, $p) -cmatch '^[0-9]+(,[0-9]+)*\z') { $e.Substring(0, $p) } else { '' } }   # act: after
 function Task-Ax([string]$e) { $p = $e.IndexOf('|'); if ($p -ge 0) { $e.Substring($p + 1) } else { '' } }   # act: --agent
 function Task-Eqt([string]$a, [string]$ta, [string]$b, [string]$tb) { if ($ta -and $tb) { $ta -ceq $tb } else { Task-Sm $a $b } }   # the same code: the same tree (CI may test a patch), no tree: the shas (as unix/kit's eqt)
+function Task-Tk([string]$s, [int]$n) { $x = $s.Split(' '); if ($x.Count -lt $n -or $x[$n - 1] -ceq '-') { '' } else { $x[$n - 1] } }   # a set sent|reviewed|live line: "sha tree from from-tree" (as unix/kit's tk)
+function Task-Kd([string]$s) { if ($s.StartsWith('file:', [StringComparison]::Ordinal)) { 'file' } else { 'git' } }
+function Task-Bare([string]$s) { if ($s.StartsWith('file:', [StringComparison]::Ordinal)) { $s.Substring(5) } else { $s } }
+function Task-Eqk([string]$a, [string]$ta, [string]$b, [string]$tb) { if (-not $a -or -not $b) { 'false' } elseif ((Task-Kd $a) -cne (Task-Kd $b)) { 'null' } elseif ((Task-Kd $a) -ceq 'file') { if ($a -ceq $b) { 'true' } else { 'false' } } elseif (Task-Eqt $a $ta $b $tb) { 'true' } else { 'false' } }   # (as unix/kit's eqk)
 function Task-Sm([string]$a, [string]$b) { $a -and $b -and ($a.StartsWith($b, [StringComparison]::Ordinal) -or $b.StartsWith($a, [StringComparison]::Ordinal)) }   # two shas the same (one a prefix of the other)
 function Task-Ev($e, [string]$an = '') { '{"at": ' + $e[0] + '000, "kind": ' + (Task-Q $e[1]) + ', "agent": ' + (Task-Qn $e[2]) + ', "tab": ' + (Task-Qn $e[3]) + ', "text": ' + (Task-Q $e[4]) + ', "extra": ' + (Task-Qn $e[5]) + $(if ($an) { ', "answered": ' + $an }) + '}' }   # AN: a question of yours, answered (true|false)
 function Task-Cards([string]$mode, $ids, [bool]$all = $false, [int]$max = 0, [string]$find = '', [string]$wake = '', [long]$idle = 7200, [string[]]$left = @('', '', ''), [string[]]$evq = @('', '', '')) { # as unix/kit's TASK_AWK (the same modes; left: @(tab, agent, the task its tab.tsv has); evq: @(event kind, its key, the kinds ever sent ,a,b,))
@@ -5844,7 +5848,7 @@ function Task-Cards([string]$mode, $ids, [bool]$all = $false, [int]$max = 0, [st
         $n = $ev.Count; if ($n -eq 0) { continue }
         $st = 'new'; $hit = -not $find; $ti = ''; $ch = ''; $go = ''; $ve = ''; $wy = ''; $bd = ''; $pv = $false; $ls = ''; $last = -1; $since = ''
         $on = New-Dict 'int'; $ord = New-List; $ak = New-List; $ci = New-List 'int'; $dn = New-Dict 'bool'; $dt = New-Dict 'long'; $pt = New-Dict 'long'; $pc = New-Dict 'int'; $lt = [long]0; $a1 = [long]-1; $x1 = ''; $uq = New-Dict 'bool'; $la = -1
-        $hs = ''; $hr = ''; $hts = ''; $htr = ''; $lvO = New-List; $lvS = [Collections.Generic.Dictionary[string, string]]::new(); $lvT = [Collections.Generic.Dictionary[string, string]]::new(); $mst = @{}; $mo = @{}; $mrc = @{}   # the 3 shas; meetings' step, options (by m: a list), the one recommended
+        $hs = ''; $hr = ''; $hts = ''; $htr = ''; $lvO = New-List; $lvS = [Collections.Generic.Dictionary[string, string]]::new(); $lvT = [Collections.Generic.Dictionary[string, string]]::new(); $lvF = [Collections.Generic.Dictionary[string, string]]::new(); $lvFT = [Collections.Generic.Dictionary[string, string]]::new(); $lvH = [Collections.Generic.Dictionary[string, string]]::new(); $hhs = ''; $hhr = ''; $mst = @{}; $mo = @{}; $mrc = @{}   # the 3 shas; meetings' step, options (by m: a list), the one recommended
         $mi = New-List 'int'; $me = New-Dict 'int'; $wk = @{}; $ws = @{}; $we = @{}; $wm = @{}; $wr = @{}; $wn = @{}; $wp = @{}; $wpr = @{}; $wpn = @{}   # the actions' waits (by k)
         for ($i = 0; $i -lt $n; $i++) {
             $e = $ev[$i]; $k = [string]$e[1]
@@ -5855,9 +5859,9 @@ function Task-Cards([string]$mode, $ids, [bool]$all = $false, [int]$max = 0, [st
             else { $lt = [long]$e[0]; $pc.Clear() }
             if (($k -ceq 'reply' -or $k -ceq 'fyi') -and -not ([string]$e[4]).StartsWith('巡邏：', [StringComparison]::Ordinal)) { if ($e[2] -or $e[3]) { $la = $i } elseif ($e[5]) { $uq["$i"] = $true } }   # you asked someone (kit task say: extra whom); a later word from an agent answers it
             if ($k -ceq 'new') { $since = $e[0]; $ti = $e[4]; $ch = $e[5] }
-            elseif ($k -ceq 'set') { switch -CaseSensitive ([string]$e[5]) { 'state' { $st = $e[4] } 'title' { $ti = $e[4] } 'channel' { $ch = $e[4] } 'goal' { $go = $e[4] } 'verify' { $ve = $e[4] } 'why' { $wy = $e[4] } 'bounds' { $bd = $e[4] } 'private' { $pv = $e[4] -ceq '1' } 'sent' { $x = ([string]$e[4]).Split(' ', 2); $hs = $x[0]; $hts = $(if ($x.Count -gt 1) { $x[1] } else { '' }) } 'reviewed' { $x = ([string]$e[4]).Split(' ', 2); $hr = $x[0]; $htr = $(if ($x.Count -gt 1) { $x[1] } else { '' }) }
-                default { if ($_ -ceq 'live' -or $_.StartsWith('live:', [StringComparison]::Ordinal)) { $lm = $(if ($_.Length -gt 5) { $_.Substring(5) } else { '' }); $x = ([string]$e[4]).Split(' ', 2)   # each machine (live alone: an old line, machine null)
-                    if (-not $lvS.ContainsKey($lm)) { $lvO.Add($lm) }; $lvS[$lm] = $x[0]; $lvT[$lm] = $(if ($x.Count -gt 1) { $x[1] } else { '' }) } } } }   # the 3 shas: sent for review, reviewed OK, installed
+            elseif ($k -ceq 'set') { switch -CaseSensitive ([string]$e[5]) { 'state' { $st = $e[4] } 'title' { $ti = $e[4] } 'channel' { $ch = $e[4] } 'goal' { $go = $e[4] } 'verify' { $ve = $e[4] } 'why' { $wy = $e[4] } 'bounds' { $bd = $e[4] } 'private' { $pv = $e[4] -ceq '1' } 'sent' { $hs = Task-Tk $e[4] 1; $hts = Task-Tk $e[4] 2; $hhs = Task-Tk $e[4] 5 } 'reviewed' { $hr = Task-Tk $e[4] 1; $htr = Task-Tk $e[4] 2; $hhr = Task-Tk $e[4] 5 }
+                default { if ($_ -ceq 'live' -or $_.StartsWith('live:', [StringComparison]::Ordinal)) { $lm = $(if ($_.Length -gt 5) { $_.Substring(5) } else { '' })   # each machine (live alone: an old line, machine null)
+                    if (-not $lvS.ContainsKey($lm)) { $lvO.Add($lm) }; $lvS[$lm] = Task-Tk $e[4] 1; $lvT[$lm] = Task-Tk $e[4] 2; $lvF[$lm] = Task-Tk $e[4] 3; $lvFT[$lm] = Task-Tk $e[4] 4; $lvH[$lm] = Task-Tk $e[4] 5 } } } }   # the 3 shas: sent for review, reviewed OK, installed
             elseif ($k -ceq 'take' -or $k -ceq 'off' -or $k -ceq 'from') {   # from: kit office say --tab (in its tabs, the state left as it is)
                 $key = if ($e[3]) { [string]$e[3] } else { '@' + $e[2] }
                 if ($k -ceq 'off') { [void]$on.Remove($key) } else { if (-not $ord.Contains($key)) { $ord.Add($key) }; $on[$key] = $i; if ($st -ceq 'new' -and $k -ceq 'take') { $st = 'doing' } }
@@ -5986,9 +5990,9 @@ function Task-Cards([string]$mode, $ids, [bool]$all = $false, [int]$max = 0, [st
             if ($bd) { '邊界：' + $bd }
             if ($ve) { '驗證：' + $ve }
             if ($ls) { '下次怎麼改：' + $ls }
-            if ($hs -or $hr -or $lvO.Count) { $ltx = @(foreach ($lvm in $lvO) { $(if ($lvm) { "$lvm " }) + $lvS[$lvm].Substring(0, [Math]::Min(7, $lvS[$lvm].Length)) }) -join '、'
-                $lbx = @(foreach ($lvm in $lvO) { if ($hr -and -not (Task-Eqt $lvS[$lvm] $lvT[$lvm] $hr $htr)) { $(if ($lvm) { "$lvm " }) } }) -join '、'; $shOk = Task-Eqt $hs $hts $hr $htr; $shAll = $lvO.Count -and -not @($lvO | Where-Object { -not (Task-Eqt $lvS[$_] $lvT[$_] $hr $htr) }).Count
-                '送審：' + $(if ($hs) { $hs.Substring(0, [Math]::Min(7, $hs.Length)) } else { '—' }) + '　審查 OK：' + $(if ($hr) { $hr.Substring(0, [Math]::Min(7, $hr.Length)) } else { '—' }) + '　實際裝的：' + $(if ($ltx) { $ltx } else { '—' }) + $(if ($shOk -and $shAll) { '（三個一樣）' } elseif ($shOk) { '（送審和審查一樣' + $(if ($lbx) { "；${lbx}裝的不一樣" }) + '）' }) }
+            if ($hs -or $hr -or $lvO.Count) { $ltx = @(foreach ($lvm in $lvO) { $(if ($lvm) { "$lvm " }) + (Task-Bare $lvS[$lvm]).Substring(0, [Math]::Min(7, (Task-Bare $lvS[$lvm]).Length)) + $(if ($lvH[$lvm] -cne 'read') { '（回報）' }) }) -join '、'
+                $lbx = @(foreach ($lvm in $lvO) { if ($hr -and $(if ($lvF[$lvm]) { Task-Eqk $lvF[$lvm] $lvFT[$lvm] $hr $htr } else { Task-Eqk $lvS[$lvm] $lvT[$lvm] $hr $htr }) -cne 'true') { $(if ($lvm) { "$lvm " }) } }) -join '、'; $shOk = (Task-Eqk $hs $hts $hr $htr) -ceq 'true'; $shRd = @($lvO | Where-Object { $lvH[$_] -ceq 'read' }); $shAll = $shRd.Count -and -not @($shRd | Where-Object { $(if ($lvF[$_]) { Task-Eqk $lvF[$_] $lvFT[$_] $hr $htr } else { Task-Eqk $lvS[$_] $lvT[$_] $hr $htr }) -cne 'true' }).Count
+                $b1 = Task-Bare $hs; $b2 = Task-Bare $hr; '送審：' + $(if ($b1) { $b1.Substring(0, [Math]::Min(7, $b1.Length)) } else { '—' }) + '　審查 OK：' + $(if ($b2) { $b2.Substring(0, [Math]::Min(7, $b2.Length)) } else { '—' }) + '　實際裝的：' + $(if ($ltx) { $ltx } else { '—' }) + $(if ($shOk -and $shAll -and -not $lbx) { '（三個一樣）' } elseif ($shOk) { '（送審和審查一樣' + $(if ($lbx) { "；${lbx}裝的不一樣" }) + '）' }) }
             for ($j = 1; $j -le $ci.Count; $j++) {
                 $e = $ev[$ci[$j - 1]]; $a2 = Task-Af $e[5]; $ag = Task-Ax $e[5]; if (-not $ag) { $ag = $(if ($e[2]) { $e[2] } elseif ($e[3]) { $e[3] } else { '你' }) }
                 '行動 #' + $j + '：' + $e[4] + '（' + $ag + $(if ($a2) { '，等 #' + $a2.Replace(',', '、#') }) + $(if ($wk.ContainsKey("$j")) { '，等 ' + $wk["$j"] + $(if ($wm.ContainsKey("$j")) { '（到了：' + $wr["$j"] + '）' } elseif ($wp.ContainsKey("$j")) { '（' + $(if ($wpn["$j"]) { $wpn["$j"] } else { $wpr["$j"] }) + '；' + (Note-Ago $wp["$j"]) + '）' }) }) + $(if ($dn.ContainsKey("$j")) { '，做完了' }) + '）'
@@ -6004,8 +6008,8 @@ function Task-Cards([string]$mode, $ids, [bool]$all = $false, [int]$max = 0, [st
         $o += '], "meets": ['
         if (-not $hide) { $o += (@(for ($j = 1; $j -le $mi.Count; $j++) { $e = $ev[$mi[$j - 1]]; '{"m": ' + $j + ', "topic": ' + (Task-Q $e[4]) + ', "with": [' + ((@(([string]$e[5]).Split(',')) | ForEach-Object { Task-Q $_ }) -join ', ') + '], "open": ' + $(if ($me.ContainsKey("$j")) { 'false' } else { 'true' }) + ', "at": ' + $e[0] + '000, "replies": ' + $rp[$j] + ', "step": ' + $(if ($mst.ContainsKey("$j")) { $mst["$j"] } else { 'null' }) + ', "members": [' + ((@($xi = 0; foreach ($x in ([string]$e[5]).Split(',')) { $xi++; $t = $mr["$j,$xi"]; '{"agent": ' + (Task-Q $x) + ', "replied": ' + $(if ($null -ne $t) { 'true, "at": ' + $ev[$t][0] + '000, "text": ' + (Task-Q $ev[$t][4]) } else { 'false, "at": null, "text": null' }) + '}' })) -join ', ') + '], "options": [' + ((@(if ($mo.ContainsKey("$j")) { for ($x = 1; $x -le $mo["$j"].Count; $x++) { '{"n": ' + $x + ', "text": ' + (Task-Q $mo["$j"][$x - 1]) + ', "recommended": ' + $(if ($mrc["$j"] -ceq "$x") { 'true' } else { 'false' }) + '}' } })) -join ', ') + '], "conclusion": ' + $(if ($me.ContainsKey("$j")) { Task-Q $ev[$me["$j"]][4] } else { 'null' }) + '}' }) -join ', ') }
         $o += '], "asking": ' + $(if ($qa -ge 0) { '{"at": ' + $ev[$qa][0] + '000, "to": ' + (Task-Q $ev[$qa][5]) + '}' } else { 'null' })
-        $shAll = $lvO.Count -and -not @($lvO | Where-Object { -not (Task-Eqt $lvS[$_] $lvT[$_] $hr $htr) }).Count; $shOk = Task-Eqt $hs $hts $hr $htr
-        $o += ', "shas": {"sent": ' + (Task-Qn $hs) + ', "sent_tree": ' + (Task-Qn $hts) + ', "reviewed": ' + (Task-Qn $hr) + ', "reviewed_tree": ' + (Task-Qn $htr) + ', "live": [' + (@(foreach ($lvm in $lvO) { '{"machine": ' + (Task-Qn $lvm) + ', "sha": ' + (Task-Q $lvS[$lvm]) + ', "tree": ' + (Task-Qn $lvT[$lvm]) + ', "same": ' + $(if (Task-Eqt $lvS[$lvm] $lvT[$lvm] $hr $htr) { 'true' } else { 'false' }) + '}' }) -join ', ') + '], "ok": ' + $(if ($shOk) { 'true' } else { 'false' }) + ', "same": ' + $(if ($shOk -and $shAll) { 'true' } else { 'false' }) + '}'
+        $shRd = @($lvO | Where-Object { $lvH[$_] -ceq 'read' }); $shAll = $shRd.Count -and -not @($shRd | Where-Object { $(if ($lvF[$_]) { Task-Eqk $lvF[$_] $lvFT[$_] $hr $htr } else { Task-Eqk $lvS[$_] $lvT[$_] $hr $htr }) -cne 'true' }).Count; $shOk = (Task-Eqk $hs $hts $hr $htr) -ceq 'true'
+        $o += ', "shas": {"sent": ' + (Task-Qn (Task-Bare $hs)) + ', "sent_tree": ' + (Task-Qn $hts) + ', "sent_kind": ' + $(if ($hs) { Task-Q (Task-Kd $hs) } else { 'null' }) + ', "sent_how": ' + $(if ($hs) { Task-Q $(if ($hhs -ceq 'read') { 'read' } else { 'reported' }) } else { 'null' }) + ', "reviewed": ' + (Task-Qn (Task-Bare $hr)) + ', "reviewed_tree": ' + (Task-Qn $htr) + ', "reviewed_kind": ' + $(if ($hr) { Task-Q (Task-Kd $hr) } else { 'null' }) + ', "reviewed_how": ' + $(if ($hr) { Task-Q $(if ($hhr -ceq 'read') { 'read' } else { 'reported' }) } else { 'null' }) + ', "live": [' + (@(foreach ($lvm in $lvO) { '{"machine": ' + (Task-Qn $lvm) + ', "kind": ' + (Task-Q (Task-Kd $lvS[$lvm])) + ', "sha": ' + (Task-Q (Task-Bare $lvS[$lvm])) + ', "tree": ' + (Task-Qn $lvT[$lvm]) + ', "from": ' + (Task-Qn $lvF[$lvm]) + ', "how": ' + (Task-Q $(if ($lvH[$lvm] -ceq 'read') { 'read' } else { 'reported' })) + ', "same": ' + $(if ($lvF[$lvm]) { Task-Eqk $lvF[$lvm] $lvFT[$lvm] $hr $htr } else { Task-Eqk $lvS[$lvm] $lvT[$lvm] $hr $htr }) + '}' }) -join ', ') + '], "ok": ' + $(if ($shOk) { 'true' } else { 'false' }) + ', "same": ' + $(if ($shOk -and $shAll) { 'true' } else { 'false' }) + '}'
         if ($mode -ceq 'show') { $o += ', "goal": ' + (Task-Qn $go) + ', "verify": ' + (Task-Qn $ve) + ', "why": ' + (Task-Qn $wy) + ', "bounds": ' + (Task-Qn $bd) + ', "thread": [' + ((@(for ($i = 0; $i -lt $n; $i++) { if ($ev[$i][1] -cne 'prog') { & $tev $i } })) -join ', ') + ']' }   # (progress: on its wait only)
         $o + '}'
     }
@@ -6513,12 +6517,31 @@ function Task-Wait([string]$f, [string]$k, $w, $ht) { # a wait line for action K
 function Task-Tree([string]$v) { if (Has-Command 'git') { $o = @(Git-Q rev-parse --verify --quiet "$v^{tree}"); if ($LASTEXITCODE -eq 0 -and $o.Count) { return [string]$o[0] } }; '' }   # its tree, git here (not known: empty)
 function Task-ShaT([string]$v) { $t = Task-Tree $v; if ($t) { "$v $t" } else { $v } }   # a set sent|reviewed|live line's text: "sha tree"
 function This-Machine { $m = Office-Get 'machine'; if ($m) { $m } else { Host-Short } }   # office.conf's machine=, else the host name
-function Task-Sha([string]$v) { # a commit (7 to 40 hex; none: this folder's git HEAD), the whole sha when git here knows it (as unix/kit's task_sha)
+function Task-Sha([string]$v) { # @(sha, tree): a commit (7 to 40 hex; none: this folder's git HEAD), the whole sha when git here knows it; SHA:TREE: that tree; file:<hex>: a file's hash, no tree (as unix/kit's task_sha)
+    if ($v.StartsWith('file:', [StringComparison]::Ordinal)) { $v = $v.Substring(5); if ($v -cnotmatch '^[0-9a-fA-F]+\z') { Die-C usage "file: 後面只能是十六進位：$v" }; if ($v.Length -lt 8) { Die-C usage "file: 後面至少 8 位：$v" }; return @(('file:' + $v.Substring(0, 8).ToLowerInvariant()), '') }
+    $t = ''; if ($v.Contains(':')) { $t = $v.Substring($v.IndexOf(':') + 1); $v = $v.Substring(0, $v.IndexOf(':')); if ($t -cnotmatch '^[0-9a-f]+\z') { Die-C usage "tree 只能是十六進位：$t" } }
     $hg = Has-Command 'git'
     if (-not $v) { $o = @(if ($hg) { Git-Q rev-parse HEAD }); if (-not $hg -or $LASTEXITCODE -ne 0 -or $o.Count -eq 0) { Die-C no-git '這個資料夾不在 git repo 裡：給 sha（kit task set N sent <sha>）' }; $v = [string]$o[0] }
     if ($v -cnotmatch '^[0-9a-fA-F]{7,40}\z') { Die-C usage "sha 只能是 7 到 40 位的十六進位：$v" }
     $f = ''; if ($hg) { $o = @(Git-Q rev-parse --verify --quiet "$v^{commit}"); if ($LASTEXITCODE -eq 0 -and $o.Count) { $f = [string]$o[0] } }
-    $(if ($f) { $f } else { $v }).ToLowerInvariant()
+    $v = $(if ($f) { $f } else { $v }).ToLowerInvariant(); @($v, $(if ($t) { $t } else { Task-Tree $v }))
+}
+function Task-Shas([string]$fd, [string]$p3, [string]$tre, [string]$fr, [string]$ff, [string]$mc, [string]$rd, [string]$hw) { # @{S1 T1 F1 FT1 Mc How} for kit task set N sent|reviewed|live (as unix/kit's task_shas)
+    if (($mc -or $fr -or $rd) -and $fd -cne 'live') { Die-C usage '--machine、--from、--read 只給 live' }
+    $how = $hw
+    if ($rd) { if ($p3) { Die-C usage '給了 --read 就不給 sha' }; if ($ff) { Die-C usage '--read 不能跟 --file 一起' }; $how = 'read'
+        $rp = [IO.Path]::Combine((Get-Location).Path, $rd)
+        if (Test-Path -LiteralPath $rp -PathType Container) { $o = @(if (Has-Command 'git') { Git-Q -C $rp rev-parse --verify --quiet HEAD }); if ($LASTEXITCODE -ne 0 -or $o.Count -eq 0) { Die-C no-git "不是 git repo（或還沒有 commit）：$rd" }
+            $p3 = [string]$o[0] + ':' + [string]@(Git-Q -C $rp rev-parse 'HEAD^{tree}')[0] }
+        else { $ff = $rd } }
+    if ($ff) { if ($p3) { Die-C usage '給了 --file 就不給 sha' }; if ($fr) { Die-C usage '--file 不能跟 --from 一起' }
+        $fp = [IO.Path]::Combine((Get-Location).Path, $ff); if (-not (Test-Path -LiteralPath $fp -PathType Leaf)) { Die-C not_found "沒有這個檔（或讀不了）：$ff" }
+        try { $hb = [Security.Cryptography.SHA256]::Create().ComputeHash([IO.File]::ReadAllBytes($fp)) } catch { Die-C not_found "沒有這個檔（或讀不了）：$ff" }
+        $p3 = 'file:' + (-join ($hb[0..3] | ForEach-Object { $_.ToString('x2') })) }
+    $a = Task-Sha $p3; $r = @{ S1 = $a[0]; T1 = $(if ($tre) { $tre } else { $a[1] }); F1 = ''; FT1 = ''; Mc = $mc }
+    if ($fr) { $b = Task-Sha $fr; if ($b[0].StartsWith('file:')) { Die-C usage "--from 只能是 commit：$fr" }; $r.F1 = $b[0]; $r.FT1 = $b[1] }
+    if ($fd -ceq 'live' -and -not $r.Mc) { $r.Mc = This-Machine }
+    $r.How = $how; $r
 }
 function Task-Wake1([string]$n, [string]$f, [string]$ag, [string]$t, [string]$notice, [string]$msg, $ht) { # @(tab, sent): on task N a notice line
     # (extra AG), then MSG over hc to T (empty: the tab bound to AG) (as unix/kit's task_wake1)
@@ -6647,7 +6670,7 @@ function Cmd-Event($rest) { # kit event ci|pr|review|ask|on <key> <result> [--no
     if ($json) { Out-Json ('{"kind": ' + (Json-S $kd) + ', "key": ' + (Json-S $ky) + ', "result": ' + (Json-S $rs) + ', "matched": [' + ($js.ToArray() -join ', ') + '], "posted": ' + $po + ', "opened": ' + $op + '}') }
 }
 function Cmd-Task($rest) { # kit task new|list|show|say|set|take|done|act|meet|stopcheck ... (as unix/kit's cmd_task)
-    $use = '用法：kit task new "一句話" [--channel 頻道 [--from-msg 訊息編號]] [--to agent] [--private] [--json] | kit task list [--all] [--find 字] [--json] | kit task show <編號> [--json] | kit task say <編號> "話" [--kind reply|fyi|notice] [--to agent] [--on 機器] [--json] | kit task set <編號> state|channel|title|goal|verify|why|bounds <值> | kit task set <編號> sent|reviewed|live [sha] [--machine 機器] | kit task take <編號> [--off] | kit task done <編號> "下次怎麼改" | kit task act <編號> "行動" [--agent agent] [--after 行動編號]... [--wait 種類:鍵 [--eta 分鐘]] [--json] | kit task act <編號> <行動編號> --wait 種類:鍵 [--eta 分鐘] [--json] | kit task act <編號> <行動編號> done [--json] | kit task meet <編號> --with agent,agent... "題目" [--json] | kit task meet <編號> --close "結論" [--json] | kit task meet <編號> [--step 1-4] [--option "做法"]... [--recommend 第幾個] [--json] | kit task stopcheck [--hook] [--json]'
+    $use = '用法：kit task new "一句話" [--channel 頻道 [--from-msg 訊息編號]] [--to agent] [--private] [--json] | kit task list [--all] [--find 字] [--json] | kit task show <編號> [--json] | kit task say <編號> "話" [--kind reply|fyi|notice] [--to agent] [--on 機器] [--json] | kit task set <編號> state|channel|title|goal|verify|why|bounds <值> | kit task set <編號> sent|reviewed|live [sha|--file 檔|--read repo或檔] [--from sha] [--machine 機器] [--on 機器] | kit task take <編號> [--off] | kit task done <編號> "下次怎麼改" | kit task act <編號> "行動" [--agent agent] [--after 行動編號]... [--wait 種類:鍵 [--eta 分鐘]] [--json] | kit task act <編號> <行動編號> --wait 種類:鍵 [--eta 分鐘] [--json] | kit task act <編號> <行動編號> done [--json] | kit task meet <編號> --with agent,agent... "題目" [--json] | kit task meet <編號> --close "結論" [--json] | kit task meet <編號> [--step 1-4] [--option "做法"]... [--recommend 第幾個] [--json] | kit task stopcheck [--hook] [--json]'
     $rest = @($rest | Where-Object { $null -ne $_ }); $sub = if ($rest.Count -gt 0) { [string]$rest[0] } else { '' }
     $rest = @(if ($rest.Count -gt 1) { $rest[1..($rest.Count - 1)] })
     $on = ''; $pre = New-List; for ($i = 0; $i -lt $rest.Count; $i++) {   # --on M: the cards are on M (a tab there asked you)
@@ -6657,7 +6680,7 @@ function Cmd-Task($rest) { # kit task new|list|show|say|set|take|done|act|meet|s
     $rest = @($pre.ToArray())
     if ($on -and $on -cnotmatch '^[A-Za-z0-9_][A-Za-z0-9._-]*\z') { Die-C usage "--on 只能是 hc 的機器名稱：$on" }
     $json = $false; foreach ($a in $rest) { if ([string]$a -ceq '--') { break }; if ([string]$a -ceq '--json') { $json = $true; $script:JsonOut = $true; break } }
-    $all = $false; $find = ''; $ch = ''; $to = ''; $priv = $false; $kind = 'reply'; $off = $false; $dd = $false; $pos = New-List; $aft = New-List; $wi = ''; $cl = $false; $hook = $false; $wt = ''; $eta = ''; $fm = ''; $mst = ''; $mc = ''; $tre = ''; $mop = New-List; $mrc = ''
+    $all = $false; $find = ''; $ch = ''; $to = ''; $priv = $false; $kind = 'reply'; $off = $false; $dd = $false; $pos = New-List; $aft = New-List; $wi = ''; $cl = $false; $hook = $false; $wt = ''; $eta = ''; $fm = ''; $mst = ''; $mc = ''; $tre = ''; $fr = ''; $ff = ''; $rd = ''; $hw = ''; $mop = New-List; $mrc = ''
     for ($i = 0; $i -lt $rest.Count; $i++) {
         $a = [string]$rest[$i]
         if (-not $dd) {
@@ -6673,6 +6696,8 @@ function Cmd-Task($rest) { # kit task new|list|show|say|set|take|done|act|meet|s
             if ($sa -ceq 'list:--all') { $all = $true; continue }
             if ($sa -ceq 'new:--private') { $priv = $true; continue }
             if ($sa -ceq 'take:--off') { $off = $true; continue }
+            if ($sa -cin 'set:--from', 'set:--file', 'set:--read', 'set:--how') { if ($i + 1 -ge $rest.Count) { Die-C usage $use }; $v = [string]$rest[++$i]
+                switch -CaseSensitive ($a) { '--from' { $fr = $v } '--file' { $ff = $v } '--read' { $rd = $v } default { if ($v -cne 'read') { Die-C usage "--how 只能是 read" }; $hw = $v } }; continue }   # (--how read: read on the machine that sends it to the cards)
             if ($sa -cin 'set:--machine', 'set:--tree') {
                 if ($i + 1 -ge $rest.Count) { Die-C usage $use }; $v = [string]$rest[++$i]
                 if ($a -ceq '--machine') { if ($v -cnotmatch '^[A-Za-z0-9_][A-Za-z0-9._-]*\z') { Die-C usage "--machine 只能是機器名稱：$v" }; $mc = $v } else { if ($v -cnotmatch '^[0-9a-f]+\z') { Die-C usage "tree 只能是十六進位：$v" }; $tre = $v }; continue   # (--tree: as a far set sends it)
@@ -6692,7 +6717,8 @@ function Cmd-Task($rest) { # kit task new|list|show|say|set|take|done|act|meet|s
     if ($on -and $on -cne (Office-Get 'machine')) { $script:TaskOn = $on }   # (--on this machine itself: here)
     $far = -not $env:KIT_TASKS_HERE -and ($script:TaskOn -or (Office-Get 'tasks'))   # the cards are on another machine: kit task there
     if ($far -and $sub -cne 'stopcheck') {
-        if ($sub -ceq 'set' -and $np -le 3 -and $np -ge 2 -and $p[1] -cin 'sent', 'reviewed', 'live') { $x = Task-Sha $(if ($np -gt 2) { $p[2] } else { '' }); $t = $(if ($tre) { $tre } else { Task-Tree $x }); $rest = @($p[0], $p[1], $x); if ($t) { $rest += '--tree', $t }; if ($p[1] -ceq 'live') { $rest += '--machine', $(if ($mc) { $mc } else { This-Machine }) } }   # (the sha read from git here)
+        if ($sub -ceq 'set' -and $np -le 3 -and $np -ge 2 -and $p[1] -cin 'sent', 'reviewed', 'live' -and -not ($rd -and $script:TaskOn)) { $r = Task-Shas $p[1] $(if ($np -gt 2) { $p[2] } else { '' }) $tre $fr $ff $mc $rd $hw   # (the sha, its tree, a file's hash read here)
+            $rest = @($p[0], $p[1], ($r.S1 + $(if ($r.T1) { ':' + $r.T1 }))); if ($r.F1) { $rest += '--from', ($r.F1 + $(if ($r.FT1) { ':' + $r.FT1 })) }; if ($p[1] -ceq 'live') { $rest += '--machine', $r.Mc }; if ($r.How) { $rest += '--how', $r.How } }
         $r = Task-Far (@('task', $sub) + $rest)                          # (new: this folder's channel worked out there, KIT_REPO)
         if ($r[0]) { [Console]::Out.WriteLine($r[0]) }
         if ($sub -cin 'take', 'done' -and $r[1] -and $np -gt 0) {      # this tab's tab.tsv here: its task (kit note, stopcheck)
@@ -6765,9 +6791,9 @@ function Cmd-Task($rest) { # kit task new|list|show|say|set|take|done|act|meet|s
                 'state' { if ($w2 -cnotin 'new', 'doing', 'review', 'verify', 'done') { Die-C usage "狀態只能是 new、doing、review、verify、done：$w2" }; $tx = $w2 }
                 'channel' { if (-not (Valid-Name $w2)) { Die-C usage "頻道名稱只能有小寫英文字母、數字、-：$w2" }; $tx = $w2 }
                 { $_ -cin 'title', 'goal', 'verify', 'why', 'bounds' } { $tx = Task-Text $w2 $use }
-                { $_ -cin 'sent', 'reviewed', 'live' } { if ($np -gt 3) { Die-C usage $use }; if ($mc -and $fd -cne 'live') { Die-C usage '--machine 只給 live' }
-                    $sha = Task-Sha $(if ($np -gt 2) { $p[2] } else { '' }); $t = $(if ($tre) { $tre } else { Task-Tree $sha }); $tx = $(if ($t) { "$sha $t" } else { $sha })   # the 3 shas (none given: git HEAD here), each with its tree
-                    if ($fd -ceq 'live') { if (-not $mc) { $mc = This-Machine }; $fd = "live:$mc" } }
+                { $_ -cin 'sent', 'reviewed', 'live' } { if ($np -gt 3) { Die-C usage $use }; $r = Task-Shas $fd $(if ($np -gt 2) { $p[2] } else { '' }) $tre $fr $ff $mc $rd $hw; $sha = $r.S1; $mc = $r.Mc
+                    $tx = $sha; if ($r.T1 -or $r.F1 -or $r.How) { $tx += ' ' + $(if ($r.T1) { $r.T1 } else { '-' }) }; if ($r.F1 -or $r.How) { $tx += ' ' + $(if ($r.F1) { $r.F1 } else { '-' }) + ' ' + $(if ($r.FT1) { $r.FT1 } else { '-' }) }; if ($r.How) { $tx += ' ' + $r.How }   # (sha tree from from-tree how, "-": none)
+                    if ($fd -ceq 'live') { $fd = "live:$mc" } }
                 default { Die-C usage $use }
             }
             $ht = Here-Tab; Task-Add $tn[1] 'set' $tx $fd $ht[1] $ht[0]
@@ -10573,8 +10599,8 @@ kit - 管理 AI 寫程式工具的 rule、skill、MCP 和 agent
   kit task say <編號> "話" [--kind reply|fyi|notice] [--to agent] [--on 機器] [--json]
                                     在任務上說一句：記在任務裡，再送給接了它的格子（notice：只記不送）
   kit task set <編號> state|channel|title|goal|verify|why|bounds <值>   改狀態（new、doing、review、verify、done）、頻道、標題、目標、怎麼驗證、為什麼、邊界（不做什麼）
-  kit task set <編號> sent|reviewed|live [sha] [--machine 機器]
-                                    送審、審查 OK、實際裝的 sha（沒給：這個資料夾 git 的 HEAD；live 每台一筆，沒給 --machine：這台）
+  kit task set <編號> sent|reviewed|live [sha|--file 檔|--read repo或檔] [--from sha] [--machine 機器]
+                                    送審、審查 OK、實際裝的 sha（沒給：這個資料夾 git 的 HEAD；live 每台一筆，沒給 --machine：這台；--read：kit 自己讀，--on 機器：在那台讀；--from：squash 前審過的 PR head）
   kit task take <編號> [--off]       這一格接下這個任務（--off：放下）
   kit task done <編號> "下次怎麼改"   做完了，記一句下次怎麼做更好
   kit task act <編號> "行動" [--agent agent] [--after 行動編號]... [--wait 種類:鍵 [--eta 分鐘]] [--json]

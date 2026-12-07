@@ -4122,10 +4122,14 @@ function wto(i, on, ord, no,   ag, t, x, k) { ag = ax(E[i]); t = ag != "" ? "" :
     return ag "\037" t }
 function sm(a, b) { return a != "" && b != "" && (index(a, b) == 1 || index(b, a) == 1) }   # two shas the same (one a prefix of the other)
 function eqt(a, ta, b, tb) { return ta != "" && tb != "" ? ta == tb : sm(a, b) }   # the same code: the same tree (CI may test a patch: another commit, the same tree), no tree: the shas
-function w1(s) { sub(/ .*/, "", s); return s }
-function w2(s) { return index(s, " ") ? substr(s, index(s, " ") + 1) : "" }   # a set sent|reviewed|live line: "sha tree" (tree: none on old lines)
-function lsame(   j) { if (!nl) return 0; for (j = 1; j <= nl; j++) if (!eqt(LS[LO[j]], LT[LO[j]], hr, htr)) return 0; return 1 }   # every machine installed what was reviewed OK
-function lj(   j, m, o) { o = ""; for (j = 1; j <= nl; j++) { m = LO[j]; o = o (j > 1 ? ", " : "") "{\"machine\": " qn(m) ", \"sha\": " q(LS[m]) ", \"tree\": " qn(LT[m]) ", \"same\": " (eqt(LS[m], LT[m], hr, htr) ? "true" : "false") "}" }
+function tk(s, n,   P) { split(s, P, " "); return P[n] == "-" ? "" : P[n] }   # a set sent|reviewed|live line: "sha tree from from-tree" ("-": none; old lines: the sha alone, or sha tree)
+function kd(s) { return index(s, "file:") == 1 ? "file" : "git" }   # file:<the first 8 of its sha256>: a file (kit task set --file), else a commit
+function bare(s) { return index(s, "file:") == 1 ? substr(s, 6) : s }
+function eqk(a, ta, b, tb) { if (a == "" || b == "") return "false"; if (kd(a) != kd(b)) return "null"; if (kd(a) == "file") return a == b ? "true" : "false"; return eqt(a, ta, b, tb) ? "true" : "false" }   # the same, each by its kind; kinds differ: null
+function lse(m) { return LF[m] != "" ? eqk(LF[m], LFT[m], hr, htr) : eqk(LS[m], LT[m], hr, htr) }
+function hw(s) { return s == "read" ? "read" : "reported" }   # read: kit read it (--read), reported: a sha given   # that machine installed what was reviewed OK (--from: the PR head it came from, squashed)
+function lsame(   j, r) { r = 0; for (j = 1; j <= nl; j++) if (LH[LO[j]] == "read") { if (lse(LO[j]) != "true") return 0; r++ } return r > 0 }   # every machine kit read installed what was reviewed OK (the reported ones not counted)
+function lj(   j, m, o) { o = ""; for (j = 1; j <= nl; j++) { m = LO[j]; o = o (j > 1 ? ", " : "") "{\"machine\": " qn(m) ", \"kind\": " q(kd(LS[m])) ", \"sha\": " q(bare(LS[m])) ", \"tree\": " qn(LT[m]) ", \"from\": " qn(LF[m]) ", \"how\": " q(hw(LH[m])) ", \"same\": " lse(m) "}" }
     return "[" o "]" }
 function ev(i) { return "{\"at\": " T[i] "000, \"kind\": " q(K[i]) ", \"agent\": " qn(A[i]) ", \"tab\": " qn(B[i]) ", \"text\": " q(X[i]) ", \"extra\": " qn(E[i]) ((i in uq) ? ", \"answered\": " (i < la ? "true" : "false") : "") "}" }   # (a question of yours: answered)
 function pz(w, s, x, z, y, iw,   k) { k = "巡邏：" z "，現在卡在哪？"   # patrol: "id US why US since US text US why for people US patrolled within idle (IW: that window instead) US nudged in a row US ago US extra"
@@ -4133,7 +4137,7 @@ function pz(w, s, x, z, y, iw,   k) { k = "巡邏：" z "，現在卡在哪？" 
 function flush(   i, j, k, st, ti, ch, go, ve, wy, bd, pv, ls, last, since, hit, na, nt, ags, agt, tbs, sa, sb, sn, on, seen, ord, no, hide, o, ak, sk, nk, nc, ci, dn, dt, a2, ag, nw, W, x, ok, t, lt, a1, x1, b, bx) {   # (meetings: nm, mi, me, mg, rp, mw, G, ee, mb, mx, my global: awk takes 50 arguments at most)
     if (!n) return
     split("", uq); la = 0; qa = 0
-    hs = ""; hr = ""; hts = ""; htr = ""; nl = 0; split("", LS); split("", LT); split("", LO); split("", mst); split("", mo); split("", mon); split("", mrc); split("", mr)
+    hs = ""; hr = ""; hts = ""; htr = ""; nl = 0; split("", LS); split("", LT); split("", LF); split("", LFT); split("", LH); split("", LO); hhs = ""; hhr = ""; split("", mst); split("", mo); split("", mon); split("", mrc); split("", mr)
     st = "new"; hit = find == ""; split("", pt); split("", pc); nm = 0; split("", mi); split("", me); mb = ""; split("", wk); split("", ws); split("", we); split("", wm); split("", wr); split("", wn); split("", wp); split("", wpr); split("", wpn)
     for (i = 1; i <= n; i++) {
         if (find != "" && index(X[i], find)) hit = 1
@@ -4144,8 +4148,8 @@ function flush(   i, j, k, st, ti, ch, go, ve, wy, bd, pv, ls, last, since, hit,
         if (K[i] == "new") { since = T[i]; ti = X[i]; ch = E[i] }
         else if (K[i] == "set") { if (E[i] == "state") st = X[i]; else if (E[i] == "title") ti = X[i]; else if (E[i] == "channel") ch = X[i]
             else if (E[i] == "goal") go = X[i]; else if (E[i] == "verify") ve = X[i]; else if (E[i] == "why") wy = X[i]; else if (E[i] == "bounds") bd = X[i]; else if (E[i] == "private") pv = X[i] == "1"
-            else if (E[i] == "sent") { hs = w1(X[i]); hts = w2(X[i]) } else if (E[i] == "reviewed") { hr = w1(X[i]); htr = w2(X[i]) }
-            else if (E[i] == "live" || index(E[i], "live:") == 1) { lm = substr(E[i], 6); if (!(lm in LS)) LO[++nl] = lm; LS[lm] = w1(X[i]); LT[lm] = w2(X[i]) } }   # the 3 shas: sent for review, reviewed OK, installed (each machine; live alone: an old line, machine null)
+            else if (E[i] == "sent") { hs = tk(X[i], 1); hts = tk(X[i], 2); hhs = tk(X[i], 5) } else if (E[i] == "reviewed") { hr = tk(X[i], 1); htr = tk(X[i], 2); hhr = tk(X[i], 5) }
+            else if (E[i] == "live" || index(E[i], "live:") == 1) { lm = substr(E[i], 6); if (!(lm in LS)) LO[++nl] = lm; LS[lm] = tk(X[i], 1); LT[lm] = tk(X[i], 2); LF[lm] = tk(X[i], 3); LFT[lm] = tk(X[i], 4); LH[lm] = tk(X[i], 5) } }   # the 3 shas: sent for review, reviewed OK, installed (each machine; live alone: an old line, machine null)
         else if (K[i] == "take" || K[i] == "off" || K[i] == "from") { k = B[i] != "" ? B[i] : "@" A[i]
             if (K[i] == "off") delete on[k]; else { if (!(k in seen)) { seen[k] = 1; ord[++no] = k }; on[k] = i; if (st == "new" && K[i] == "take") st = "doing" } }
         else if (K[i] == "reply" || K[i] == "fyi" || K[i] == "notice") last = i
@@ -4220,9 +4224,9 @@ function flush(   i, j, k, st, ti, ch, go, ve, wy, bd, pv, ls, last, since, hit,
         if (bd != "") print "邊界：" bd
         if (ve != "") print "驗證：" ve
         if (ls != "") print "下次怎麼改：" ls
-        if (hs hr != "" || nl) { ltx = ""; lbx = ""; for (j = 1; j <= nl; j++) { lm = LO[j]; ltx = ltx (j > 1 ? "、" : "") (lm != "" ? lm " " : "") substr(LS[lm], 1, 7)
-                if (hr != "" && !eqt(LS[lm], LT[lm], hr, htr)) lbx = lbx (lbx != "" ? "、" : "") (lm != "" ? lm " " : "") }
-            print "送審：" (hs != "" ? substr(hs, 1, 7) : "—") "　審查 OK：" (hr != "" ? substr(hr, 1, 7) : "—") "　實際裝的：" (ltx != "" ? ltx : "—") (eqt(hs, hts, hr, htr) && lsame() ? "（三個一樣）" : eqt(hs, hts, hr, htr) ? "（送審和審查一樣" (lbx != "" ? "；" lbx "裝的不一樣" : "") "）" : "") }
+        if (hs hr != "" || nl) { ltx = ""; lbx = ""; for (j = 1; j <= nl; j++) { lm = LO[j]; ltx = ltx (j > 1 ? "、" : "") (lm != "" ? lm " " : "") substr(bare(LS[lm]), 1, 7) (LH[lm] == "read" ? "" : "（回報）")
+                if (hr != "" && lse(lm) != "true") lbx = lbx (lbx != "" ? "、" : "") (lm != "" ? lm " " : "") }
+            print "送審：" (hs != "" ? substr(bare(hs), 1, 7) : "—") "　審查 OK：" (hr != "" ? substr(bare(hr), 1, 7) : "—") "　實際裝的：" (ltx != "" ? ltx : "—") (eqk(hs, hts, hr, htr) == "true" && lsame() && lbx == "" ? "（三個一樣）" : eqk(hs, hts, hr, htr) == "true" ? "（送審和審查一樣" (lbx != "" ? "；" lbx "裝的不一樣" : "") "）" : "") }
         for (j = 1; j <= nc; j++) { i = ci[j]; a2 = af(E[i]); ag = ax(E[i]) != "" ? ax(E[i]) : A[i] != "" ? A[i] : B[i] != "" ? B[i] : "你"; gsub(/,/, "、#", a2)
             print "行動 #" j "：" X[i] "（" ag (a2 != "" ? "，等 #" a2 : "") ((j in wk) ? "，等 " wk[j] ((j in wm) ? "（到了：" wr[j] "）" : (j in wp) ? "（" (wpn[j] != "" ? wpn[j] : wpr[j]) "；" ago(wp[j]) "）" : "") : "") (dn[j] ? "，做完了" : "") "）" }
         for (j = 1; j <= nm; j++) { i = mi[j]; a2 = E[i]; gsub(/,/, "、", a2); print "會議 #" j "：" X[i] "（" a2 "；回了 " rp[j] "/" mg[j] ((j in mst) ? "；第 " mst[j] " 步" : "") ((j in me) ? "；已結論" : "") "）"
@@ -4242,7 +4246,7 @@ function flush(   i, j, k, st, ti, ch, go, ve, wy, bd, pv, ls, last, since, hit,
         o = o "], \"options\": ["; for (t = 1; t <= mon[j]; t++) o = o (t > 1 ? ", " : "") "{\"n\": " t ", \"text\": " q(mo[j, t]) ", \"recommended\": " (mrc[j] == t ? "true" : "false") "}"
         o = o "], \"conclusion\": " ((j in me) ? q(X[me[j]]) : "null") "}" }
     o = o "], \"asking\": " (qa ? "{\"at\": " T[qa] "000, \"to\": " q(E[qa]) "}" : "null")
-    o = o ", \"shas\": {\"sent\": " qn(hs) ", \"sent_tree\": " qn(hts) ", \"reviewed\": " qn(hr) ", \"reviewed_tree\": " qn(htr) ", \"live\": " lj() ", \"ok\": " (eqt(hs, hts, hr, htr) ? "true" : "false") ", \"same\": " (eqt(hs, hts, hr, htr) && lsame() ? "true" : "false") "}"
+    o = o ", \"shas\": {\"sent\": " qn(bare(hs)) ", \"sent_tree\": " qn(hts) ", \"sent_kind\": " (hs != "" ? q(kd(hs)) : "null") ", \"sent_how\": " (hs != "" ? q(hw(hhs)) : "null") ", \"reviewed\": " qn(bare(hr)) ", \"reviewed_tree\": " qn(htr) ", \"reviewed_kind\": " (hr != "" ? q(kd(hr)) : "null") ", \"reviewed_how\": " (hr != "" ? q(hw(hhr)) : "null") ", \"live\": " lj() ", \"ok\": " (eqk(hs, hts, hr, htr) == "true" ? "true" : "false") ", \"same\": " (eqk(hs, hts, hr, htr) == "true" && lsame() ? "true" : "false") "}"
     if (mode == "show") { o = o ", \"goal\": " qn(go) ", \"verify\": " qn(ve) ", \"why\": " qn(wy) ", \"bounds\": " qn(bd) ", \"thread\": ["; x = 0; for (i = 1; i <= n; i++) if (K[i] != "prog") o = o (x++ ? ", " : "") ev(i); o = o "]" }   # (progress: on its wait only)
     print o "}"
 }
@@ -4419,18 +4423,38 @@ task_wait() { # task_wait K : a wait line for action K on $TF (wait_spec's WKIND
     [ "$WKIND" != review ] || task_add set "$WKEY$(t=$(sha_tree "$WKEY"); printf '%s' "${t:+ $t}")" sent                # waiting for a review of it: the sha sent for review
 }
 task_sha() { # task_sha [SHA] : TSHA, a commit (7 to 40 hex; none: this folder's git HEAD), the whole sha when git here knows it; TTREE its tree
-    local v=${1:-} f
+    # (SHA:TREE: that tree, as a far set sends it); file:<hex>: a file's sha256 (kit task set --file), TSHA file:<its first 8>, no tree
+    local v=${1:-} f t=""
+    case $v in file:*) v=${v#file:}; case $v in ""|*[!0-9a-fA-F]*) die_c usage "file: 後面只能是十六進位：$v";; esac; [ ${#v} -ge 8 ] || die_c usage "file: 後面至少 8 位：$v"
+        TSHA=file:$(printf '%.8s' "$v" | tr 'A-F' 'a-f'); TTREE=""; return 0;; esac
+    case $v in *:*) t=${v#*:}; v=${v%%:*}; case $t in ""|*[!0-9a-f]*) die_c usage "tree 只能是十六進位：$t";; esac;; esac
     if [ -z "$v" ]; then v=$(git rev-parse HEAD 2>/dev/null) || die_c no-git "這個資料夾不在 git repo 裡：給 sha（kit task set N sent <sha>）"; fi
     case $v in *[!0-9a-fA-F]*) die_c usage "sha 只能是 7 到 40 位的十六進位：$v";; esac
     [ ${#v} -ge 7 ] && [ ${#v} -le 40 ] || die_c usage "sha 只能是 7 到 40 位的十六進位：$v"
     f=$(git rev-parse --verify --quiet "$v^{commit}" 2>/dev/null) || f=""
-    TSHA=$(printf '%s' "${f:-$v}" | tr 'A-F' 'a-f'); TTREE=$(sha_tree "$TSHA")
+    TSHA=$(printf '%s' "${f:-$v}" | tr 'A-F' 'a-f'); TTREE=${t:-$(sha_tree "$TSHA")}
+}
+file_hash() { # file_hash PATH : the first 8 of its sha256
+    [ -f "$1" ] && [ -r "$1" ] || die_c not_found "沒有這個檔（或讀不了）：$1"
+    if command -v sha256sum >/dev/null 2>&1; then sha256sum < "$1"; else shasum -a 256 < "$1"; fi | cut -c1-8
+}
+task_shas() { # task_shas sent|reviewed|live : S1 T1 (the sha, its tree; --file: file:<hash>), F1 FT1 (--from: the PR head squashed into it), mc (live: this machine when none),
+    # HOW (read: kit read it itself, --read a repo or a file; else empty: reported)
+    [ -z "$mc$fr$rd" ] || [ "$1" = live ] || die_c usage "--machine、--from、--read 只給 live"
+    HOW=$hw
+    if [ -n "$rd" ]; then [ -z "$p3" ] || die_c usage "給了 --read 就不給 sha"; [ -z "$ff" ] || die_c usage "--read 不能跟 --file 一起"; HOW=read
+        if [ -d "$rd" ]; then p3=$(git -C "$rd" rev-parse --verify --quiet HEAD 2>/dev/null) || die_c no-git "不是 git repo（或還沒有 commit）：$rd"; p3="$p3:$(git -C "$rd" rev-parse "HEAD^{tree}")"
+        else ff=$rd; fi; fi
+    if [ -n "$ff" ]; then [ -z "$p3" ] || die_c usage "給了 --file 就不給 sha"; [ -z "$fr" ] || die_c usage "--file 不能跟 --from 一起"; p3=file:$(file_hash "$ff"); fi
+    task_sha "$p3"; S1=$TSHA; T1=${tre:-$TTREE}; F1=""; FT1=""
+    if [ -n "$fr" ]; then task_sha "$fr"; F1=$TSHA; FT1=$TTREE; case $F1 in file:*) die_c usage "--from 只能是 commit：$fr";; esac; fi
+    [ "$1" != live ] || mc=${mc:-$(this_machine)}
 }
 this_machine() { local m; m=$(office_get machine); printf '%s\n' "${m:-$(hostname -s 2>/dev/null || uname -n)}"; }   # office.conf's machine=, else the host name
 sha_tree() { git rev-parse --verify --quiet "$1^{tree}" 2>/dev/null || :; }   # sha_tree SHA : its tree, git here (not known: empty)
 cmd_task() { # kit task new|list|show|say|set|take|done|act|meet|stopcheck ... (README: kit task)
-    local use="用法：kit task new \"一句話\" [--channel 頻道 [--from-msg 訊息編號]] [--to agent] [--private] [--json] | kit task list [--all] [--find 字] [--json] | kit task show <編號> [--json] | kit task say <編號> \"話\" [--kind reply|fyi|notice] [--to agent] [--on 機器] [--json] | kit task set <編號> state|channel|title|goal|verify|why|bounds <值> | kit task set <編號> sent|reviewed|live [sha] [--machine 機器] | kit task take <編號> [--off] | kit task done <編號> \"下次怎麼改\" | kit task act <編號> \"行動\" [--agent agent] [--after 行動編號]... [--wait 種類:鍵 [--eta 分鐘]] [--json] | kit task act <編號> <行動編號> --wait 種類:鍵 [--eta 分鐘] [--json] | kit task act <編號> <行動編號> done [--json] | kit task meet <編號> --with agent,agent... \"題目\" [--json] | kit task meet <編號> --close \"結論\" [--json] | kit task meet <編號> [--step 1-4] [--option \"做法\"]... [--recommend 第幾個] [--json] | kit task stopcheck [--hook] [--json]"
-    local sub=${1:-} json="" hook="" uw="" all="" find="" ch="" to="" priv="" kind=reply off="" dd="" np=0 mst="" mop="" mrc="" p1="" p2="" p3="" w0="" w1="" w2="" a t out w tabs="" sent="" fail="" aft="" nk k j x ag ok wi="" cl="" far="" args wt="" eta="" sfx fm="" uq="" on="" f fb="" mc="" tre="" pre=()
+    local use="用法：kit task new \"一句話\" [--channel 頻道 [--from-msg 訊息編號]] [--to agent] [--private] [--json] | kit task list [--all] [--find 字] [--json] | kit task show <編號> [--json] | kit task say <編號> \"話\" [--kind reply|fyi|notice] [--to agent] [--on 機器] [--json] | kit task set <編號> state|channel|title|goal|verify|why|bounds <值> | kit task set <編號> sent|reviewed|live [sha|--file 檔|--read repo或檔] [--from sha] [--machine 機器] [--on 機器] | kit task take <編號> [--off] | kit task done <編號> \"下次怎麼改\" | kit task act <編號> \"行動\" [--agent agent] [--after 行動編號]... [--wait 種類:鍵 [--eta 分鐘]] [--json] | kit task act <編號> <行動編號> --wait 種類:鍵 [--eta 分鐘] [--json] | kit task act <編號> <行動編號> done [--json] | kit task meet <編號> --with agent,agent... \"題目\" [--json] | kit task meet <編號> --close \"結論\" [--json] | kit task meet <編號> [--step 1-4] [--option \"做法\"]... [--recommend 第幾個] [--json] | kit task stopcheck [--hook] [--json]"
+    local sub=${1:-} json="" hook="" uw="" all="" find="" ch="" to="" priv="" kind=reply off="" dd="" np=0 mst="" mop="" mrc="" p1="" p2="" p3="" w0="" w1="" w2="" a t out w tabs="" sent="" fail="" aft="" nk k j x ag ok wi="" cl="" far="" args wt="" eta="" sfx fm="" uq="" on="" f fb="" mc="" tre="" fr="" ff="" rd="" hw="" pre=()
     [ $# -eq 0 ] || shift
     while [ $# -gt 0 ]; do case $1 in --) pre+=("$@"); break;; --on) [ $# -ge 2 ] || die_c usage "$use"; on=$2; shift 2;; *) pre+=("$1"); shift;; esac; done   # --on M: the cards are on M (a tab there asked you)
     set -- ${pre[@]+"${pre[@]}"}
@@ -4449,6 +4473,7 @@ cmd_task() { # kit task new|list|show|say|set|take|done|act|meet|stopcheck ... (
             list:--all) all=1; continue;;
             new:--private) priv=1; continue;;
             take:--off) off=1; continue;;
+            set:--from|set:--file|set:--read|set:--how) [ $# -ge 1 ] || die_c usage "$use"; case $a in --from) fr=$1;; --file) ff=$1;; --read) rd=$1;; *) [ "$1" = read ] || die_c usage "--how 只能是 read"; hw=$1;; esac; shift; continue;;   # (--how read: read on the machine that sends it to the cards)
             set:--machine|set:--tree) [ $# -ge 1 ] || die_c usage "$use"
                 case $a:$1 in --machine:[.-]*|--machine:*[!A-Za-z0-9._-]*|--machine:) die_c usage "--machine 只能是機器名稱：$1";; --tree:*[!0-9a-f]*|--tree:) die_c usage "tree 只能是十六進位：$1";; esac
                 [ $a = --machine ] && mc=$1 || tre=$1; shift; continue;;   # (--tree: the tree when git here does not know the sha, as a far set sends it)
@@ -4464,8 +4489,8 @@ cmd_task() { # kit task new|list|show|say|set|take|done|act|meet|stopcheck ... (
     [ -z "$on" ] || [ "$on" = "$(office_get machine)" ] || TASK_ON=$on       # (--on this machine itself: here)
     [ -n "${KIT_TASKS_HERE:-}" ] || [ -z "${TASK_ON:-}$(office_get tasks)" ] || far=1   # the cards are on another machine: kit task there
     if [ -n "$far" ] && [ "$sub" != stopcheck ]; then
-        if [ "$sub" = set ] && [ $np -le 3 ] && case $p2 in sent|reviewed|live) true;; *) false;; esac; then task_sha "$p3"; args=("$p1" "$p2" "$TSHA"); TTREE=${tre:-$TTREE}; [ -z "$TTREE" ] || args+=(--tree "$TTREE")
-            [ "$p2" != live ] || args+=(--machine "${mc:-$(this_machine)}"); fi   # (the sha, its tree read from git here; live: this machine)
+        if [ "$sub" = set ] && [ $np -le 3 ] && case $p2 in sent|reviewed|live) true;; *) false;; esac && { [ -z "$rd" ] || [ -z "${TASK_ON:-}" ]; }; then task_shas "$p2"   # (the sha, its tree, a file's hash read here)
+            args=("$p1" "$p2" "$S1${T1:+:$T1}"); [ -z "$F1" ] || args+=(--from "$F1${FT1:+:$FT1}"); [ "$p2" != live ] || args+=(--machine "$mc"); [ -z "$HOW" ] || args+=(--how "$HOW"); fi
         task_far task "$sub" ${args[@]+"${args[@]}"}                   # (new: this folder's channel worked out there, KIT_REPO)
         [ -z "$TFO" ] || if [ -n "$json" ]; then printf '%s\n' "$TFO" >&3; else printf '%s\n' "$TFO"; fi
         case $sub in take|done) [ -n "$H_TAB" ] && [ -n "$p1" ] || return 0   # this tab's tab.tsv here: its task (kit note, stopcheck)
@@ -4533,9 +4558,9 @@ cmd_task() { # kit task new|list|show|say|set|take|done|act|meet|stopcheck ... (
                 state) case $w2 in new|doing|review|verify|done) TX=$w2;; *) die_c usage "狀態只能是 new、doing、review、verify、done：$w2";; esac;;
                 channel) valid_name "$w2" || die_c usage "頻道名稱只能有小寫英文字母、數字、-：$w2"; TX=$w2;;
                 title|goal|verify|why|bounds) task_text "$w2";;
-                sent|reviewed|live) [ $np -le 3 ] || die_c usage "$use"; [ -z "$mc" ] || [ "$p2" = live ] || die_c usage "--machine 只給 live"
-                    task_sha "$p3"; TTREE=${tre:-$TTREE}; TX="$TSHA${TTREE:+ $TTREE}"   # the 3 shas (none given: git HEAD here), each with its tree
-                    [ "$p2" != live ] || { mc=${mc:-$(this_machine)}; p2=live:$mc; };;   # live: each machine its own
+                sent|reviewed|live) [ $np -le 3 ] || die_c usage "$use"; task_shas "$p2"; TSHA=$S1
+                    TX="$S1"; [ -z "$T1$F1$HOW" ] || TX="$TX ${T1:--}"; [ -z "$F1$HOW" ] || TX="$TX ${F1:--} ${FT1:--}"; [ -z "$HOW" ] || TX="$TX $HOW"   # (sha tree from from-tree how, "-": none)
+                    [ "$p2" != live ] || p2=live:$mc;;   # live: each machine its own
                 *) die_c usage "$use";;
             esac
             here_tab; task_add set "$TX" "$p2"; case $p2 in live:*) say "任務 #${TN} 的 live（${mc}）改成：$TSHA";; sent|reviewed) say "任務 #${TN} 的 ${p2} 改成：$TSHA";; *) say "任務 #${TN} 的 ${p2} 改成：$TX";; esac;;
@@ -8938,8 +8963,8 @@ kit - 管理 AI 寫程式工具的 rule、skill、MCP 和 agent
   kit task say <編號> "話" [--kind reply|fyi|notice] [--to agent] [--on 機器] [--json]
                                     在任務上說一句：記在任務裡，再送給接了它的格子（notice：只記不送）
   kit task set <編號> state|channel|title|goal|verify|why|bounds <值>   改狀態（new、doing、review、verify、done）、頻道、標題、目標、怎麼驗證、為什麼、邊界（不做什麼）
-  kit task set <編號> sent|reviewed|live [sha] [--machine 機器]
-                                    送審、審查 OK、實際裝的 sha（沒給：這個資料夾 git 的 HEAD；live 每台一筆，沒給 --machine：這台）
+  kit task set <編號> sent|reviewed|live [sha|--file 檔|--read repo或檔] [--from sha] [--machine 機器]
+                                    送審、審查 OK、實際裝的 sha（沒給：這個資料夾 git 的 HEAD；live 每台一筆，沒給 --machine：這台；--read：kit 自己讀，--on 機器：在那台讀；--from：squash 前審過的 PR head）
   kit task take <編號> [--off]       這一格接下這個任務（--off：放下）
   kit task done <編號> "下次怎麼改"   做完了，記一句下次怎麼做更好
   kit task act <編號> "行動" [--agent agent] [--after 行動編號]... [--wait 種類:鍵 [--eta 分鐘]] [--json]

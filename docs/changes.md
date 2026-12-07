@@ -6,10 +6,13 @@
 
 ## 0.32.1（2026-12-07）
 
-更新後要做：放卡片那台先 `kit self-update`。畫面程式：任務卡 `shas.live` 從一個字串改成每台一筆的陣列 `[{machine, sha, tree, same}]`（舊資料是 `machine` 為 `null` 的一筆），`shas` 多 `sent_tree`、`reviewed_tree`；出版的 CI 改成 `kit task set N live <sha> --machine <機器>`。
+更新後要做：放卡片那台先 `kit self-update`。畫面程式：任務卡 `shas.live` 從一個字串改成每台一筆的陣列 `[{machine, kind, sha, tree, from, how, same}]`（舊資料是 `machine` 為 `null` 的一筆），`shas` 多 `sent_tree`、`sent_kind`、`sent_how`、`reviewed_tree`、`reviewed_kind`、`reviewed_how`；`how` 是 `reported` 的標「回報的」。出版的程式改成 `kit task set N live --read <clone>`（或 `--on <機器>` 在那台讀）。
 
 - 新：`kit task set N live [sha] [--machine 機器]`：每台各記一筆，沒給是這台。
 - 改：每個 sha 記它的 tree；`ok`、`same` 比 tree（套 patch 後 commit 不同、tree 一樣算一致），某台不一樣在 `show` 標出那台。
+- 新：`live <sha> --from <PR head>`：squash 合時用審過的 PR head 比。
+- 新：`--file <路徑>`：裝的是檔案（主機腳本），記 sha256 前 8 碼，`kind` 是 `file`；檔案跟檔案比 hash，種類不同是 `null`。
+- 新：`live --read <repo|檔案> [--on 機器]`：kit 自己讀（`how` 是 `read`），直接給的是 `reported`；外面的 `same` 只算 kit 讀到的。`kit self-update` 換版後自動記到卡上還沒做，先由出版的程式跑 `--read`。
 - kit api 1.47。
 
 ## 0.32.0（2026-12-07）
