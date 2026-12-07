@@ -47,6 +47,11 @@ run() { # run TAG COMMAND
     $k add mcp tm --json > "$T/$tag-m.json" 2>/dev/null
     $k status --json --fields relaunch > "$T/$tag-rl.json" 2>/dev/null
     check "$tag: kit add mcp: Claude (kit-mcp not used here) and Codex need a relaunch: not sent; relaunch=auto (no office.conf): not asked, kit status --json lists them; omp /reload-plugins" 'mj "$T/$tag-m.json" "a = {x[\"address\"]: x[\"need\"] for x in d[\"agents\"]}; assert a == {\"t1\": \"relaunch\", \"t2\": \"relaunch\", \"t3\": \"reload\", \"t4\": \"relaunch\"}, a" && [ "$(grep -c "^send" "$FH/log")" = 1 ] && [ ! -e "$H/.config/agentkit/notes/pending/relaunch" ] && mj "$T/$tag-rl.json" "assert d[\"relaunch\"] == [{\"address\": a, \"tool\": t, \"what\": \"MCP\"} for a, t in ((\"t1\", \"claude\"), (\"t2\", \"codex\"), (\"t4\", \"claude\"))], d"'
+    printf 'hold=00:00-23:59 1-7\n' >> "$H/.config/agentkit/office.conf"   # (#151: a trading machine in market hours)
+    $k status --json --fields relaunch > "$T/$tag-hold.json" 2>/dev/null; ho=$($k self-update 2>&1); hr=$?
+    { grep -v '^hold=' "$H/.config/agentkit/office.conf" || :; } > "$T/$tag-oc"; cat "$T/$tag-oc" > "$H/.config/agentkit/office.conf"
+    $k status --json --fields relaunch > "$T/$tag-hold2.json" 2>/dev/null
+    check "$tag: office.conf hold= now: status lists no relaunch, says the hold; self-update refused (held); after it: listed again, hold null" 'mj "$T/$tag-hold.json" "assert d[\"relaunch\"] == [] and d[\"hold\"] == \"00:00-23:59 1-7\", d" && [ $hr -ne 0 ] && printf "%s" "$ho" | grep -q "hold=00:00-23:59 1-7" && mj "$T/$tag-hold2.json" "assert len(d[\"relaunch\"]) == 3 and d[\"hold\"] is None, d"'
     $k pending add "舊的" --id relaunch --keep >/dev/null 2>&1; $k sync >/dev/null 2>&1
     check "$tag: kit sync, relaunch=auto: a relaunch question still there taken off" '[ ! -e "$H/.config/agentkit/notes/pending/relaunch" ]'
     printf 'relaunch=ask\n' >> "$H/.config/agentkit/office.conf"

@@ -8180,8 +8180,20 @@ function Compact-Json { # the 自動壓縮 states as JSON items: {"address", "st
     $now = Unix-Now
     (@([IO.File]::ReadAllText($script:Compacts, $Utf8).Split("`n") | ForEach-Object { $f = $_.TrimEnd("`r").Split("`t"); if ($f.Count -ge 3 -and $f[2] -match '^[0-9]+$' -and $now - [long]$f[2] -le 1800) { '{"address": ' + (Json-S $f[0]) + ', "state": ' + (Json-S $f[1]) + ', "at": ' + $f[2] + '}' } })) -join ', '
 }
-function Relaunch-Json { # the relaunch list as JSON items: {"address", "tool", "what"} (as unix/kit's relaunch_json)
+function Hold-Now([switch]$Quiet) { # $true inside office.conf's hold= (HH:MM-HH:MM [D-D], days 1 Monday .. 7 Sunday, default 1-5, this machine's
+    # clock): kit starts no agent again (status lists no relaunch) and self-update waits (as unix/kit's hold_now)
+    $h = Office-Get 'hold'; if (-not $h) { return $false }
+    $m = [regex]::Match($h, '^((?:[01][0-9]|2[0-3]):[0-5][0-9])-((?:[01][0-9]|2[0-3]):[0-5][0-9])(?: ([1-7])-([1-7]))?\z')
+    if (-not $m.Success) { if (-not $Quiet) { Warn "office.conf 的 hold= 看不懂（寫 HH:MM-HH:MM，可加 1-5）：$h" }; return $false }
+    $now = Get-Date; $dw = [int]$now.DayOfWeek; if ($dw -eq 0) { $dw = 7 }
+    $d1 = if ($m.Groups[3].Success) { [int]$m.Groups[3].Value } else { 1 }; $d2 = if ($m.Groups[4].Success) { [int]$m.Groups[4].Value } else { 5 }
+    if ($dw -lt $d1 -or $dw -gt $d2) { return $false }
+    $t = $now.ToString('HH:mm', [Globalization.CultureInfo]::InvariantCulture)
+    [string]::CompareOrdinal($t, $m.Groups[1].Value) -ge 0 -and [string]::CompareOrdinal($t, $m.Groups[2].Value) -le 0
+}
+function Relaunch-Json { # the relaunch list as JSON items: {"address", "tool", "what"}; none inside hold= (as unix/kit's relaunch_json)
     if (-not (Test-Path -LiteralPath $script:Relaunch -PathType Leaf)) { return '' }
+    if (Hold-Now -Quiet) { return '' }
     (@(Relaunch-Live ([IO.File]::ReadAllText($script:Relaunch, $Utf8).Split("`n")) | ForEach-Object { $f = $_.Split("`t"); '{"address": ' + (Json-S $f[0]) + ', "tool": ' + (Json-S $f[1]) + ', "what": ' + (Json-S $f[2]) + '}' })) -join ', '
 }
 function Hc-Get([string]$a) { # its record (hc get --json): @{pid, fpid (its program's), cwd, status, ms (status_ms), msg}
@@ -9915,6 +9927,7 @@ function Cmd-Uninstall($rest) {
     }
 }
 function Cmd-SelfUpdate { # reinstall kit: the approved commit (approvals), else what the clone's upstream has (as unix/kit's cmd_self_update)
+    if ($env:KIT_HOLD_OK -cne '1' -and (Hold-Now)) { Die-C held "現在在 office.conf 的 hold=$(Office-Get 'hold') 裡（例如盤中）：不更新 kit，時段過了再跑（真的要現在更新：KIT_HOLD_OK=1）" }
     $rp = Join-Path $KitLib '.repo'
     if (-not (Test-Path -LiteralPath $rp)) { Die '不知道 kit 是從哪個 clone 裝的；請到 clone 裡 git pull 後重跑 windows\install.ps1' }
     $repo = (Read-Text $rp).Trim()
@@ -11664,6 +11677,7 @@ function Cmd-Status($rest) {
         if ($first) { [void]$sb.Append(']') } else { [void]$sb.Append("`n  ]") }
     }
     if (& $want 'answered') { [void]$sb.Append(",`n  `"answered`": [$(Pend-Answered)]") }
+    if (& $want 'relaunch') { [void]$sb.Append(",`n  `"hold`": $(if (Hold-Now -Quiet) { Json-S (Office-Get 'hold') } else { 'null' })") }   # inside office.conf's hold=: it, else null
     if (& $want 'relaunch') { [void]$sb.Append(",`n  `"relaunch`": [$(Relaunch-Json)]") }   # the agents to start again to read a change (relaunch=auto: the Kit panel does it)
     if (& $want 'compact') { [void]$sb.Append(",`n  `"compact`": [$(Compact-Json)]") }   # where the Kit panel's 自動壓縮 of each agent is (kit compact)
     [void]$sb.Append("`n}")
