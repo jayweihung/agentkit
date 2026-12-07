@@ -4911,7 +4911,7 @@ metrics_show() { # metrics_show text|json|line DAYS : office-metrics.tsv for peo
 }
 cmd_task() { # kit task new|list|show|say|set|take|done|act|meet|stopcheck ... (README: kit task)
     local use="用法：kit task new \"一句話\" [--channel 頻道 [--from-msg 訊息編號]] [--to agent] [--private] [--json] | kit task list [--all] [--find 字] [--json] | kit task show <編號> [--json] | kit task say <編號> \"話\" [--kind reply|fyi|notice] [--to agent] [--on 機器] [--json] | kit task set <編號> state|channel|title|goal|verify|why|bounds <值> | kit task set <編號> sent|reviewed|live [sha|--file 檔|--read repo或檔] [--from sha] [--machine 機器] [--on 機器] | kit task take <編號> [--off] | kit task done <編號> \"下次怎麼改\" --proof \"跑了什麼、看到什麼\" | kit task goal <編號> --owner agent --due HH:MM|\"YYYY-MM-DD HH:MM\" --when \"完成條件\" | kit task act <編號> \"行動\" [--agent agent] [--after 行動編號]... [--wait 種類:鍵 [--eta 分鐘]] [--json] | kit task act <編號> <行動編號> --wait 種類:鍵 [--eta 分鐘] [--json] | kit task act <編號> <行動編號> done --proof \"跑了什麼、看到什麼\" [--json] | kit task act <編號> <行動編號> --agent agent [--json] | kit task meet <編號> --with agent,agent... \"題目\" [--json] | kit task meet <編號> --close \"結論\" [--json] | kit task meet <編號> [--step 1-4] [--option \"做法\"]... [--recommend 第幾個] [--json] | kit task stopcheck [--hook] [--json]"
-    local cw="" cl="" sub=${1:-} json="" hook="" hin="" s0="" uw="" all="" find="" ch="" to="" priv="" kind=reply off="" dd="" np=0 mst="" mop="" mrc="" p1="" p2="" p3="" w0="" w1="" w2="" a t out w tabs="" sent="" fail="" aft="" nk k j x ag ok wi="" cl="" far="" args wt="" eta="" sfx fm="" uq="" on="" f fb="" mc="" tre="" fr="" ff="" rd="" hw="" pf="" og="" od="" ow="" pre=()
+    local cw="" cl="" kown="" sub=${1:-} json="" hook="" hin="" s0="" uw="" all="" find="" ch="" to="" priv="" kind=reply off="" dd="" np=0 mst="" mop="" mrc="" p1="" p2="" p3="" w0="" w1="" w2="" a t out w tabs="" sent="" fail="" aft="" nk k j x ag ok wi="" cl="" far="" args wt="" eta="" sfx fm="" uq="" on="" f fb="" mc="" tre="" fr="" ff="" rd="" hw="" pf="" og="" od="" ow="" pre=()
     [ $# -eq 0 ] || shift
     [ "$sub" != check-commit ] || { task_check_commit "$@"; return; }
     [ "$sub" != sendcheck ] || { case $* in --hook) x=claude;; --deny) x=deny;; *) die_c usage "用法：kit task sendcheck --hook|--deny";; esac; task_sendcheck "$x" "$(cat)"; return; }
@@ -5079,8 +5079,15 @@ cmd_task() { # kit task new|list|show|say|set|take|done|act|meet|stopcheck ... (
                 ! LC_ALL=C awk -F'\t' -v k="$k" '$1 ~ /^[0-9]+$/ && NF >= 5 && $2 == "actdone" && $6 + 0 == k { f = 1 } END { exit !f }' "$TF" ||
                     die_c exists "任務 #${TN} 的行動 #${k} 已經做完了"
                 task_proof "$pf"
+                here_tab
+                if far_tab "$H_TAB"; then                               # another machine's tab (kit-relay): only an action given to it
+                    kown=$(LC_ALL=C awk -F'\t' -v k="$k" '$1 ~ /^[0-9]+$/ && NF >= 5 { if ($2 == "act" && ++n == k) { o = $6; sub(/^[^|]*\|/, "", o); if (o == "") o = $4 }
+                        else if ($2 == "give") { g = $6; p = index(g, "|"); if (p && substr(g, 1, p - 1) + 0 == k) o = substr(g, p + 1) } } END { print o }' "$TF")
+                    [ -n "$kown" ] && { [ "$kown" = "$H_TAB" ] || [ "$kown" = "${H_TAB##*/}" ] || { [ -n "$H_AGENT" ] && [ "$kown" = "$H_AGENT" ]; }; } ||
+                        die_c usage "別台的格只能標派給自己的行動：行動 #${k} 是 ${kown:-沒指定給誰} 的"
+                fi
                 TX=$(LC_ALL=C awk -F'\t' -v k="$k" '$1 ~ /^[0-9]+$/ && NF >= 5 && $2 == "act" && ++n == k { print $5; exit }' "$TF")
-                here_tab; task_add actdone "$TX" "$k" "$H_AGENT" "$H_TAB" "$TPF"; task_unqueue "task:${TN}:act:${k}" $(task_evkeys "$k")   # (its wake, what it waited for, still queued: not needed now)
+                task_add actdone "$TX" "$k" "$H_AGENT" "$H_TAB" "$TPF"; task_unqueue "task:${TN}:act:${k}" $(task_evkeys "$k")   # (its wake, what it waited for, still queued: not needed now)
                 # another tab wrote it and was on this card minutes ago: told at once (12/7: two tabs closed each other's as duplicates)
                 read -r cw cl <<EOF3
 $(LC_ALL=C awk -F'\t' -v k="$k" -v me="$H_TAB" '$1 ~ /^[0-9]+$/ && NF >= 5 { if ($2 == "act" && ++n == k) w = $4; if ($4 != "") T[$4] = $1 } END { if (w != "" && w != me) print w, T[w] + 0 }' "$TF")

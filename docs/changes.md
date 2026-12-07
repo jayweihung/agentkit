@@ -8,6 +8,7 @@
 
 更新後要做：每台 `kit self-update`。接回對話要那一格的 Claude 在新版 kit 下開過一次（之前開的沒記到對話）。
 
+- 改：別台的格（例如 win-build 經轉接跑 kit task）標做完，只能標派給自己的行動（t1h 建議）。
 - 新：`kit tab resume <分頁> [--json]`：那一格的 Claude 結束了、只剩 shell，主管不用叫你去按：kit 在那一格打 `kit open claude --tab-env HC_TERMINAL_ID -- --resume <它上次的對話>`（`hc send --force`）。對話是 Claude 開起來時 kit 的鉤子記在那一格 `tab.tsv` 的 `session`（只記那一格自己的 Claude，它裡面跑的 `claude -p` 不算）。沒記到、不是 Claude：`no_session`，說要自己打什麼；agent 還在跑：`live`；Herdr 沒有那一格：`not_found`；別台的格子：`usage`，告訴你用 `hc exec --on <機器>` 到那台跑。
 - kit api 1.54（`kit tab resume`）。
 - 新：`kit pending add … --say "<你要打的那一句>" [--in <格子>]`：被權限擋住、要你親口說一句的事，一開始就把你要打的字寫出來；`kit pending` 多一行「到 <格子> 打：<那一句>」，JSON 每一筆多 `say`、`in`（沒有是 `null`）。`--blocking`：卡住上線；`kit pending` 先列「【卡住上線】」，其他的在「【不急】」，各自新的在前；JSON 多 `blocking`。

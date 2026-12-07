@@ -56,7 +56,7 @@ Kit task list; $o2 = $out
 KitJ status --json; $j = J
 Check 'task done: gone from list and status, what to do better kept' { $r1 -eq 0 -and -not ($o2 -match '(?m)^#2 ') -and $o2 -match '(?m)^#1 \[review\] 修 parser 的 bug（#my-repo，dev，' -and (@($j.tasks | ForEach-Object { $_.id }) -join ',') -ceq '3,1' -and (ReadT "$TD/2.tsv").Contains("`tdone`t`t`t早點寫測試`t") }
 Kit task show 2
-Check 'task show: for people' { $out -ceq "#2 寫 README`n狀態：done　頻道：#my-repo　接的：還沒有人`n下次怎麼改：早點寫測試" }
+Check 'task show: for people' { $out -ceq "#2 寫 README`n狀態：done　頻道：#my-repo　接的：還沒有人`n下次怎麼改：早點寫測試`n驗證過：測過" }
 # ---------- things attached to a task (kit 0.24.0, kit api 1.29): kit note, kit pending; done lets the tabs go ----------
 $env:CODEX_THREAD_ID = 'th1'; $env:HC_TERMINAL_ID = 't7'
 KitJ note --json '改好了'; $j1 = J

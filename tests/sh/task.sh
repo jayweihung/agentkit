@@ -65,7 +65,7 @@ o2=$(tk list 2>&1); o3=$(tk list --all --json 2>/dev/null)
 check "task done: kept with what to do better, gone from list and status, in list --all" '[ $r1 -eq 0 ] && [ "$(tail -n 1 "$TD/2.tsv" | cut -f2,5)" = "$(printf "done\t早點寫測試")" ] && ! echo "$o2" | grep -q "^#2 " && echo "$o2" | grep -q "^#3 " && printf "%s" "$o3" | mj /dev/stdin "assert [x[\"state\"] for x in d[\"tasks\"]]==[\"doing\",\"done\",\"review\"]" && AGENTKIT_CONFIG="$TK/conf" "$KIT" status --json 2>/dev/null | mj /dev/stdin "assert [x[\"id\"] for x in d[\"tasks\"]]==[3,1]"'
 check "task done: the tabs that took it no longer say it in tab.tsv" '[ -z "$(awk -F"\t" "\$1 == \"task\" { print \$2 }" "$TK/conf/tabs/t7/tab.tsv")" ]'
 out=$(tk show 2 2>&1)
-check "task show: for people" '[ "$out" = "$(printf "#2 寫 README\n狀態：done　頻道：#my-repo　接的：dev\n下次怎麼改：早點寫測試")" ]'
+check "task show: for people" '[ "$out" = "$(printf "#2 寫 README\n狀態：done　頻道：#my-repo　接的：dev\n下次怎麼改：早點寫測試\n驗證過：測過")" ]'
 HC_TERMINAL_ID=t7 tk take 1 >/dev/null 2>&1; HC_TERMINAL_ID=t7 tk take 1 --off >/dev/null 2>&1
 check "task take --off: the tab let it go, tab.tsv no longer says it" 'tk show 1 --json 2>/dev/null | mj /dev/stdin "assert d[\"tabs\"]==[] and d[\"agents\"]==[]" && [ -z "$(awk -F"\t" "\$1 == \"task\" { print \$2 }" "$TK/conf/tabs/t7/tab.tsv")" ]'
 check "task new --to: a take line for qa in its bound tab" '[ "$(grep -c "	take	qa	t8	" "$TD/3.tsv")" = 1 ]'
@@ -87,7 +87,7 @@ HC_TERMINAL_ID=t7 pk add --keep --id a4 "等一下就拿掉" >/dev/null 2>&1
 o4=$(pk add --keep --id a5 --task 99 x 2>&1); r4=$?
 AGENTKIT_CONFIG="$TK/conf" "$KIT" status --json > "$TK/st2.json" 2>/dev/null
 check "pending add: the tab's task, or --task: an ask line; status --json: pending task (then sign) at the end, the cards' asks" '[ "$(grep "	ask	" "$TD/1.tsv" | cut -f2-6)" = "$(printf "ask	dev	t7	要你同意：上線	a1
-ask	dev	t7	等一下就拿掉	a4")" ] && grep -q "	ask	dev	t7	要你看：私事	a2$" "$TD/3.tsv" && [ ! -f "$TK/conf/notes/pending/a5" ] && [ $r4 -ne 0 ] && mj "$TK/st2.json" "p={x[\"id\"]: x for x in d[\"pending\"]}; assert list(p[\"a1\"])[-3:]==[\"task\",\"sign\",\"fyi\"] and p[\"a1\"][\"task\"]==1 and p[\"a2\"][\"task\"]==3 and p[\"a3\"][\"task\"] is None; t={x[\"id\"]: x for x in d[\"tasks\"]}; assert t[1][\"asks\"]==[\"a1\",\"a4\"] and t[3][\"asks\"]==[\"a2\"]"'
+ask	dev	t7	等一下就拿掉	a4")" ] && grep -q "	ask	dev	t7	要你看：私事	a2$" "$TD/3.tsv" && [ ! -f "$TK/conf/notes/pending/a5" ] && [ $r4 -ne 0 ] && mj "$TK/st2.json" "p={x[\"id\"]: x for x in d[\"pending\"]}; assert list(p[\"a1\"])[-6:]==[\"task\",\"sign\",\"fyi\",\"say\",\"in\",\"blocking\"] and p[\"a1\"][\"task\"]==1 and p[\"a2\"][\"task\"]==3 and p[\"a3\"][\"task\"] is None; t={x[\"id\"]: x for x in d[\"tasks\"]}; assert t[1][\"asks\"]==[\"a1\",\"a4\"] and t[3][\"asks\"]==[\"a2\"]"'
 o1=$(PATH="$FHC:$PATH" pk answer a1 "好，上吧" 2>&1); r1=$?
 pk done a4 >/dev/null 2>&1
 # "later": kit keeps whole seconds, so a1 again in the second of its old ask line would still be that task's; wait past it
@@ -118,7 +118,7 @@ check "task act K done: twice: exists; woken with no tab: not sent, still noted"
 tk act 3 "私下做" >/dev/null 2>&1
 check "task show --json, status --json: acts after asks (status: none for a private one)" 'tk show 1 --json 2>/dev/null | mj /dev/stdin "a=d[\"acts\"]; assert list(d)[10:12]==[\"asks\",\"acts\"] and all(list(x)==$ACT for x in a) and [x[\"done\"] for x in a]==[True,True,True,False,False] and a[2][\"after\"]==[1,2] and a[0][\"after\"]==[] and [x[\"agent\"] for x in a]==[\"qa\",\"dev\",\"dev\",\"qa\",\"nobody\"] and a[0][\"at\"]>1e12 and d[\"thread\"][-1][\"kind\"]==\"notice\"" && AGENTKIT_CONFIG="$TK/conf" "$KIT" status --json 2>/dev/null | mj /dev/stdin "t={x[\"id\"]: x for x in d[\"tasks\"]}; assert len(t[1][\"acts\"])==5 and t[3][\"acts\"]==[]" && tk show 3 --json 2>/dev/null | mj /dev/stdin "assert [x[\"text\"] for x in d[\"acts\"]]==[\"私下做\"] and d[\"acts\"][0][\"agent\"] is None"'
 out=$(tk show 1 2>&1)
-check "task show: the actions for people" 'echo "$out" | grep -qx "行動 #1：寫測試（qa，做完了）" && echo "$out" | grep -qx "行動 #3：上線（dev，等 #1、#2，做完了）" && echo "$out" | grep -qx "行動 #5：收尾（nobody，等 #3）"'
+check "task show: the actions for people" 'echo "$out" | grep -qx "行動 #1：寫測試（qa，做完了，驗證過：測過）" && echo "$out" | grep -qx "行動 #3：上線（dev，等 #1、#2，做完了，驗證過：測過）" && echo "$out" | grep -qx "行動 #5：收尾（nobody，等 #3）"'
 # ---------- meetings on a task (kit 0.27.0, kit api 1.32) ----------
 : > "$FHC/log"
 out=$(PATH="$FHC:$PATH" tk meet 1 --with qa,dev,nobody,qa "用 A 還是 B？" --json 2>/dev/null)
@@ -137,6 +137,10 @@ check "task show: the meetings for people (a reply after the conclusion: not cou
 KIT_TAB=mach/t9 tk say 2 "看過了" --kind reply >/dev/null 2>&1
 check "task meet: a tab on another machine (machine/tab) is asked, sent to it, and its reply counts" 'printf "%s" "$out" | mj /dev/stdin "assert d[\"sent\"][1]==dict(agent=\"mach/t9\", tab=\"mach/t9\", sent=True), d" && grep -q "mach/t9" "$FHC/log" && tk show 2 2>&1 | grep -q "回了 1/2"'
 tk meet 2 --close "看完" >/dev/null 2>&1
+# a tab on another machine (kit-relay) marks done only an action given to it
+fr=$(tk new "別台標做完" --json 2>/dev/null | mj /dev/stdin "print(d[\"id\"])"); tk act "$fr" "給別台" --agent mach/t9 >/dev/null 2>&1; tk act "$fr" "給 qa" --agent qa >/dev/null 2>&1
+fo1=$(KIT_TAB=mach/t9 tk act "$fr" 2 done --proof 看過 --json 2>/dev/null); fr1=$?; fo2=$(KIT_TAB=mach/t9 tk act "$fr" 1 done --proof 看過 2>&1); fr2=$?
+check "task act K done from another machine's tab: only an action given to it (else usage, nothing written)" '[ $fr1 -ne 0 ] && printf "%s" "$fo1" | mj /dev/stdin "assert d[\"error\"][\"code\"]==\"usage\" and \"只能標派給自己\" in d[\"error\"][\"message\"]" && [ $fr2 -eq 0 ] && [ "$(grep -c "	actdone	" "$TD/$fr.tsv")" = 1 ]'
 n0=$(wc -l < "$TD/1.tsv")
 e1=$(tk meet 1 --with Bad x --json 2>/dev/null); r1=$?; e2=$(tk meet 1 --with "a,,b" x 2>&1); r2=$?; e3=$(tk meet 1 --with a,b,c,d,e,f,g x 2>&1); r3=$?
 e4=$(tk meet 1 x 2>&1); r4=$?; e5=$(tk meet 1 --with a "$(printf "%01501d" 0)" --json 2>/dev/null); r5=$?; e6=$(tk meet 1 --with a 2>&1); r6=$?

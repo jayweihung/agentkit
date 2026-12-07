@@ -7393,7 +7393,13 @@ function Cmd-Task($rest) { # kit task new|list|show|say|set|take|done|act|meet|s
                 $k = [long]$p[1]
                 if (@($lines | Where-Object { $_[1] -ceq 'actdone' -and $_[5] -cmatch '^[0-9]+\z' -and [long]$_[5] -eq $k }).Count -gt 0) { Die-C exists "任務 #$($tn[0]) 的行動 #$k 已經做完了" }
                 $tp = Task-Proof $pf $use; $tx = [string]$acts[$k - 1][4]
-                $ht = Here-Tab; Task-Add $tn[1] 'actdone' $tx "$k" $ht[1] $ht[0] '' $tp; Task-Unqueue $tn[0] $tn[1] (@("task:$($tn[0]):act:$k") + @(Task-EvKeys $tn[0] $tn[1] @("$k")))   # (its wake, what it waited for, still queued: not needed now)
+                $ht = Here-Tab
+                if (Far-Tab $ht[0]) {                                       # another machine's tab (kit-relay): only an action given to it (as unix/kit)
+                    $kown = Task-Ax ([string]$acts[$k - 1][5]); if (-not $kown) { $kown = [string]$acts[$k - 1][3] }
+                    foreach ($l in $lines) { $g = [string]$l[5]; $gp = $g.IndexOf('|'); if ($l[1] -ceq 'give' -and $gp -gt 0 -and $g.Substring(0, $gp) -cmatch '^[0-9]+\z' -and [long]$g.Substring(0, $gp) -eq $k) { $kown = $g.Substring($gp + 1) } }
+                    if (-not ($kown -and ($kown -ceq $ht[0] -or $kown -ceq $ht[0].Substring($ht[0].IndexOf('/') + 1) -or ($ht[1] -and $kown -ceq $ht[1])))) { Die-C usage "別台的格只能標派給自己的行動：行動 #$k 是 $(if ($kown) { $kown } else { '沒指定給誰' }) 的" }
+                }
+                Task-Add $tn[1] 'actdone' $tx "$k" $ht[1] $ht[0] '' $tp; Task-Unqueue $tn[0] $tn[1] (@("task:$($tn[0]):act:$k") + @(Task-EvKeys $tn[0] $tn[1] @("$k")))   # (its wake, what it waited for, still queued: not needed now)
                 $wt = [string]$acts[$k - 1][3]                                   # another tab wrote it and was on this card minutes ago: told at once (as unix/kit)
                 if ($wt -and $wt -cne $ht[0]) { $la = 0; foreach ($l in $lines) { if ([string]$l[3] -ceq $wt -and [string]$l[0] -cmatch '^[0-9]+\z') { $la = [long]$l[0] } }
                     $ago = [DateTimeOffset]::UtcNow.ToUnixTimeSeconds() - $la
