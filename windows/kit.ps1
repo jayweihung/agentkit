@@ -7107,7 +7107,7 @@ function Cmd-Event($rest) { # kit event ci|pr|review|ask|on <key> <result> [--no
     foreach ($g in $gw) {                                              # the actions of one card woken in one tab: one message (the event's key: a newer one of it replaces it)
         $c = $g.Split("`t"); $n = $c[0]; $ag = $c[1]; $t = $c[2]; $f = Join-Path $TaskDir "$n.tsv"; $ga = $gj[$g]; $ch = $ga[0][2]
         $who = if ($ag) { $ag } elseif ($t) { $t } else { '你' }
-        $hn = ''; if ("${kd}:$rs" -ceq 'ci:ok') { $hn = if ($ga.Count -gt 1) { "。做完的照樣標：kit task act $n <行動> done --proof `"ci $dk 綠：<看到什麼>`"" } else { "。做完了就標：kit task act $n $([string]$ga[0][0]) done --proof `"ci $dk 綠：<看到什麼>`"" } }   # (#93: green, a done not forgotten)
+        $hn = ''; if ("${kd}:$rs" -ceq 'ci:ok') { $hn = if ($ga.Count -gt 1) { "。做完的照樣標：kit task act $n <行動> done --proof 'ci $dk 綠：<看到什麼>'" } else { "。做完了就標：kit task act $n $([string]$ga[0][0]) done --proof 'ci $dk 綠：<看到什麼>'" } }   # (#93: green, a done not forgotten)
         $wk = Task-Wake1 $n $f $ag $t "事件：$kd $dk $w → 叫醒 $who（行動 $((@($ga | ForEach-Object { $_[0] })) -join '、')）" ('[#' + $(if ($ch) { "$ch #" }) + $n + "] 等的事到了：$kd $dk $w" + $(if ($note) { "（$note）" }) + ' → 行動 ' + ((@($ga | ForEach-Object { '#' + $_[0] + '：' + $_[1] })) -join '；') + $hn) $ht "task:${n}:event:${kd}:$ky"
         foreach ($ge in $ga) {
             $js.Add('{"id": ' + $n + ', "k": ' + $ge[0] + ', "agent": ' + (Json-OrNull $ag) + ', "tab": ' + (Json-OrNull $wk[0]) + ', "sent": ' + $(if ($wk[1]) { 'true' } else { 'false' }) + '}')

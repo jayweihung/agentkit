@@ -5425,8 +5425,8 @@ EOF2
         X[g] = X[g] (X[g] != "" ? "；" : "") "#" $2 "：" $5; C[g] = $6 } END { for (i = 1; i <= n; i++) print o[i], J[o[i]], C[o[i]], X[o[i]] }' |
     while IFS=$US read -r id ag t j ch x; do
         TN=$id; TF="$TASK_DIR/$id.tsv"
-        hn=""; [ "$kd:$rs" != ci:ok ] || case $j in *,*) hn="。做完的照樣標：kit task act ${TN} <行動> done --proof \"ci ${dk} 綠：<看到什麼>\"";;   # (#93: green, a done not forgotten)
-            *) hn="。做完了就標：kit task act ${TN} ${j} done --proof \"ci ${dk} 綠：<看到什麼>\"";; esac
+        hn=""; [ "$kd:$rs" != ci:ok ] || case $j in *,*) hn="。做完的照樣標：kit task act ${TN} <行動> done --proof 'ci ${dk} 綠：<看到什麼>'";;   # (#93: green, a done not forgotten)
+            *) hn="。做完了就標：kit task act ${TN} ${j} done --proof 'ci ${dk} 綠：<看到什麼>'";; esac
         task_wake1 "$ag" "$t" "事件：$kd $dk $w → 叫醒 ${ag:-${t:-你}}（行動 ${j//,/、}）" "[#${ch:+$ch #}$TN] 等的事到了：$kd $dk ${w}${note:+（${note}）} → 行動 ${x}${hn}" "task:${TN}:event:${kd}:${WKEY}"
         for k in ${j//,/ }; do
             printf '%s\n' "{\"id\": $id, \"k\": $k, \"agent\": $(json_or_null "$ag"), \"tab\": $(json_or_null "$WT"), \"sent\": $WOK}" >> "$gf"
