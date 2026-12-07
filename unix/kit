@@ -5162,15 +5162,15 @@ event_card() { # event_card KIND KEY TASK NOTE : the card an event no action wai
     done
     return 1
 }
-cmd_event() { # kit event ci|pr|review|ask|on <key> <result> [--note "…"] [--task N] [--channel C] [--json] (README: kit event)
-    local use="用法：kit event ci|pr|review|ask|on <鍵> <結果> [--note \"說明\"] [--task 編號] [--channel 頻道] [--json]"
-    local json="" a np=0 kd="" ky="" rs="" note="" tk="" ec="" tt="" nx="" nd="" po=null op=false out js="" id j ag t x ch dk w n pg="" gw="" gf k
+cmd_event() { # kit event ci|pr|review|ask|on <key> <result> [--note "…"] [--task N] [--channel C] [--pr N] [--json] (README: kit event)
+    local use="用法：kit event ci|pr|review|ask|on <鍵> <結果> [--note \"說明\"] [--task 編號] [--channel 頻道] [--pr 號碼] [--json]"
+    local json="" a np=0 kd="" ky="" rs="" note="" tk="" ec="" tt="" nx="" nd="" pn="" pw="" po=null op=false out js="" id j ag t x ch dk w n pg="" gw="" gf k
     for a in "$@"; do [ "$a" = --json ] && { json=1; json_mode; break; }; done
     for a in "$@"; do                                              # (checked here: "$@" kept for the cards' machine)
-        case $nx in note) note=$a; nx=; continue;; task) tk=$a; nx=; continue;; channel) ec=$a; nx=; continue;; esac
+        case $nx in note) note=$a; nx=; continue;; task) tk=$a; nx=; continue;; channel) ec=$a; nx=; continue;; pr) pn=$a; nx=; continue;; esac
         case $a in
             --json) ;;
-            --note) nx=note;; --task) nx=task;; --channel) nx=channel;;
+            --note) nx=note;; --task) nx=task;; --channel) nx=channel;; --pr) nx=pr;;
             -*) die_c usage "$use";;
             *) case $np in 0) kd=$a;; 1) ky=$a;; 2) rs=$a;; *) die_c usage "$use";; esac; np=$((np + 1));;
         esac
@@ -5181,6 +5181,7 @@ cmd_event() { # kit event ci|pr|review|ask|on <key> <result> [--note "…"] [--t
     case $rs in [a-z]*) case $rs in *[!a-z0-9_-]*) rs=;; esac;; *) rs=;; esac
     [ -n "$rs" ] && [ ${#rs} -le 20 ] || die_c usage "結果只能有小寫英文字母、數字、_、-，最多 20 個字（例如 ok、fail、merged、answered）"
     [ -z "$note" ] || { task_text "$note"; note=$TX; }
+    case $kd:$pn in *:) ;; ci:0*|ci:*[!0-9]*) die_c usage "--pr 只能是 PR 號碼：$pn";; ci:*) [ ${#pn} -le 9 ] || die_c usage "--pr 太長：$pn";; *) die_c usage "--pr 只給 ci 事件用";; esac
     case $tk in "") ;; *[!0-9]*) die_c usage "任務編號只能是數字：$tk";; *) [ ${#tk} -le 9 ] || die_c usage "任務編號太長：$tk";; esac
     [ -z "$ec" ] || valid_name "$ec" || die_c usage "頻道名稱只能有小寫英文字母、數字、-：$ec"
     case $kd:$tk in ci:|review:)                                   # the commit's Task: N, when this folder's repo has it (here: the repo is here)
@@ -5201,6 +5202,10 @@ cmd_event() { # kit event ci|pr|review|ask|on <key> <result> [--note "…"] [--t
     [ "$n" -le 5000 ] || { tail -n 4000 "$TASK_DIR/events.tsv" > "$TASK_DIR/events.tmp" && mv "$TASK_DIR/events.tmp" "$TASK_DIR/events.tsv"; }
     out=$(TASK_EVK=$kd TASK_EVKEY=$WKEY task_list event)
     [ -z "${KIT_EVENT_CARD:-}" ] || out=$(printf '%s\n' "$out" | awk -F"$US" -v c="$KIT_EVENT_CARD" '$1 == c')   # (task_ask_met: this card only)
+    if [ -n "$pn" ] && [ -z "$pg" ]; then                          # --pr N: the PR's CI ended: who waits for pr:N is woken too (the wait stays: merged ends it)
+        pw=$(TASK_EVK=pr TASK_EVKEY=$pn task_list event); [ -z "$pw" ] || out=$(printf '%s\n%s' "$out" "$pw")
+        pw=" $(printf '%s\n' "$pw" | awk -F"$US" 'NF { printf "%s:%s ", $1, $2 }')"
+    fi
     dk=$WKEY; case $kd in ci|review) dk=${WKEY:0:7};; esac; w=$(event_word "$rs")
     [ -n "$json" ] || say "記下事件：$kd $dk $w"
     while IFS=$US read -r id j ag t x ch; do
@@ -5212,7 +5217,7 @@ cmd_event() { # kit event ci|pr|review|ask|on <key> <result> [--note "…"] [--t
             [ -n "$json" ] || say "  任務 #${TN} 行動 #${j}（${ag:-${t:-你}}）：${x}（記下進度）"
             continue
         fi
-        if [ -n "$nd" ]; then task_add prog "$note" "$j|$rs"; else task_add met "$note" "$j|$rs"; fi
+        case $pw in *" $id:$j "*) task_add prog "$note" "$j|$rs";; *) if [ -n "$nd" ]; then task_add prog "$note" "$j|$rs"; else task_add met "$note" "$j|$rs"; fi;; esac
         [ "$kd:$rs" != review:ok ] || task_add set "$WKEY$(t=$(sha_tree "$WKEY"); printf '%s' "${t:+ $t}")" reviewed     # the sha reviewed OK, on the card
         gw="$gw$id$US$j$US$ag$US$t$US$x$US$ch$LF"
     done <<EOF2

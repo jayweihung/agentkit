@@ -6910,23 +6910,24 @@ function Event-Card([string]$kd, [string]$ky, [string]$tk, [string]$note) { # th
     }
     ''
 }
-function Cmd-Event($rest) { # kit event ci|pr|review|ask|on <key> <result> [--note "…"] [--task N] [--channel C] [--json] (as unix/kit's cmd_event)
-    $use = '用法：kit event ci|pr|review|ask|on <鍵> <結果> [--note "說明"] [--task 編號] [--channel 頻道] [--json]'
+function Cmd-Event($rest) { # kit event ci|pr|review|ask|on <key> <result> [--note "…"] [--task N] [--channel C] [--pr N] [--json] (as unix/kit's cmd_event)
+    $use = '用法：kit event ci|pr|review|ask|on <鍵> <結果> [--note "說明"] [--task 編號] [--channel 頻道] [--pr 號碼] [--json]'
     $rest = @($rest | Where-Object { $null -ne $_ })
     $json = $false; foreach ($a in $rest) { if ([string]$a -ceq '--json') { $json = $true; $script:JsonOut = $true; break } }
-    $pos = New-List; $note = ''; $tk = ''; $ec = ''                    # (checked here: $rest kept for the cards' machine)
+    $pos = New-List; $note = ''; $tk = ''; $ec = ''; $pn = ''          # (checked here: $rest kept for the cards' machine)
     for ($i = 0; $i -lt $rest.Count; $i++) {
         $a = [string]$rest[$i]
         if ($a -ceq '--json') { continue }
-        if ($a -cin '--note', '--task', '--channel') {
+        if ($a -cin '--note', '--task', '--channel', '--pr') {
             if ($i + 1 -ge $rest.Count) { Die-C usage $use }; $v = [string]$rest[++$i]
-            switch -CaseSensitive ($a) { '--note' { $note = $v } '--task' { $tk = $v } default { $ec = $v } }; continue
+            switch -CaseSensitive ($a) { '--note' { $note = $v } '--task' { $tk = $v } '--pr' { $pn = $v } default { $ec = $v } }; continue
         }
         if ($a.StartsWith('-')) { Die-C usage $use }
         if ($pos.Count -ge 3) { Die-C usage $use }
         $pos.Add($a)
     }
     if ($pos.Count -ne 3) { Die-C usage $use }
+    if ($pn) { if ($pos[0] -cne 'ci') { Die-C usage '--pr 只給 ci 事件用' }; if ($pn -cnotmatch '^[1-9][0-9]{0,8}\z') { Die-C usage "--pr 只能是 PR 號碼：$pn" } }
     $kd = [string]$pos[0]; if ($kd -cnotin 'ci', 'pr', 'review', 'ask', 'on') { Die-C usage "事件的種類只能是 ci、pr、review、ask、on：$kd" }
     $ky = Wait-Key $kd ([string]$pos[1]); $rs = [string]$pos[2]
     if ($rs -cnotmatch '^[a-z][a-z0-9_-]{0,19}\z') { Die-C usage '結果只能有小寫英文字母、數字、_、-，最多 20 個字（例如 ok、fail、merged、answered）' }
@@ -6952,6 +6953,10 @@ function Cmd-Event($rest) { # kit event ci|pr|review|ask|on <key> <result> [--no
     if ($ls.Count -gt 5000) { Write-Text $lf (($ls[($ls.Count - 4000)..($ls.Count - 1)] -join "`n") + "`n") }
     $out = @(Task-Cards 'event' @(Task-Ids) $false 0 '' '' 7200 @('', '', '') @($kd, $ky, ''))
     if ($env:KIT_EVENT_CARD) { $out = @($out | Where-Object { ([string]$_).Split([char]31)[0] -ceq $env:KIT_EVENT_CARD }) }   # (Task-AskMet: this card only)
+    $pw = @{}
+    if ($pn -and -not $pg) {                                           # --pr N: the PR's CI ended: who waits for pr:N is woken too (the wait stays: merged ends it)
+        foreach ($x in @(Task-Cards 'event' @(Task-Ids) $false 0 '' '' 7200 @('', '', '') @('pr', $pn, ''))) { $c = ([string]$x).Split([char]31); $pw["$($c[0]):$($c[1])"] = 1; $out += $x }
+    }
     $dk = if ($kd -cin 'ci', 'review') { $ky.Substring(0, 7) } else { $ky }; $w = Event-Word $rs
     if (-not $json) { Say "記下事件：$kd $dk $w" }
     $js = New-List; $gw = New-List; $gj = @{}
@@ -6964,7 +6969,7 @@ function Cmd-Event($rest) { # kit event ci|pr|review|ask|on <key> <result> [--no
             if (-not $json) { Say ("  任務 #$n 行動 #${j}（" + $(if ($ag) { $ag } elseif ($t) { $t } else { '你' }) + "）：$xt（記下進度）") }
             continue
         }
-        Task-Add $f $(if ($nd) { 'prog' } else { 'met' }) $note "$j|$rs" $ht[1] $ht[0]
+        Task-Add $f $(if ($nd -or $pw.ContainsKey("${n}:$j")) { 'prog' } else { 'met' }) $note "$j|$rs" $ht[1] $ht[0]
         if ($kd -ceq 'review' -and $rs -ceq 'ok') { Task-Add $f 'set' (Task-ShaT $ky) 'reviewed' $ht[1] $ht[0] }   # the sha reviewed OK, on the card
         $g = "$n`t$ag`t$t"; if (-not $gw.Contains($g)) { $gw.Add($g); $gj[$g] = New-List object }; $gj[$g].Add(@($j, $xt, $ch))
     }
