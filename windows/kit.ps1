@@ -6905,7 +6905,7 @@ function Cmd-Task($rest) { # kit task new|list|show|say|set|take|done|act|meet|s
                 try { Tab-Set $t 'stopcheck' $k } catch { return }
                 if ((Tab-Get $t 'stopcheck') -cne $k -or -not $k) { return }   # (not kept: no block, or it would block every time)
                 $x = $ls.ToArray() -join '；'
-                [Console]::Out.Write('{"decision": "block", "reason": ' + (Json-S ('這格還有任務上的事沒做完：' + $x + $(if ($x -match '[。！？]$') { '' } else { '。' }) + '做完用 kit task act N k done 標掉；站長問的先回（kit task say N --kind reply、kit channel reply 頻道 編號）；真的要等，用 kit task act N k --wait 種類:鍵 記下等什麼（ci:<sha>、pr:<號碼>、review:<sha>、ask:<名字>、time:<HH:MM>；到了 kit 叫醒你），等別人就用 kit task say N 說等誰，再停。')) + "}`n")
+                [Console]::Out.Write('{"decision": "block", "reason": ' + (Json-S ('這格還有任務上的事沒做完：' + $x + $(if ($x -match '[。！？]$') { '' } else { '。' }) + '做完用 kit task act N k done 標掉；' + $(if (",$k" -match ':(user|chan):') { '站長問的先回（kit task say N --kind reply、kit channel reply 頻道 編號）；' } else { '' }) + '真的要等，用 kit task act N k --wait 種類:鍵 記下等什麼（ci:<sha>、pr:<號碼>、review:<sha>、ask:<名字>、time:<HH:MM>；到了 kit 叫醒你），等別人就用 kit task say N 說等誰，再停。')) + "}`n")
             } elseif ($json) { Out-Json ('{"left": [' + ($js.ToArray() -join ', ') + ']}') }
             else { foreach ($l in $ls) { Say $l } }
         }
