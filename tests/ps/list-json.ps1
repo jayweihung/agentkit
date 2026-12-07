@@ -77,7 +77,7 @@ Check 'status --json with approvals but no clone of them here yet: not valid, no
     $out.Contains("`"commit`": `"$teamHead`", `"approved`": null}") -and -not (Test-Path "$H/agentkit/.approvals") }
 Remove-Item env:AGENTKIT_CONFIG
 KitJ status
-Check 'status without --json: usage error as JSON' { $rc -ne 0 -and $out -ceq '{"error": {"code": "usage", "message": "用法：kit status --json"}}' }
+Check 'status without --json: usage error as JSON' { $rc -ne 0 -and $out -ceq '{"error": {"code": "usage", "message": "用法：kit status --json [--fields self,approvals,pending,tasks,office,channels,sources,answered]"}}' }
 # self: the clone kit was installed from (.repo next to kit.ps1), named after its origin
 $KL = Join-Path $T 'kitlib'; [void](New-Item -ItemType Directory -Force -Path $KL)
 Copy-Item -LiteralPath $Kit -Destination (Join-Path $KL 'kit.ps1'); Copy-Item -LiteralPath (Join-Path $Repo 'VERSION') -Destination (Join-Path $KL 'VERSION')

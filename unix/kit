@@ -11,7 +11,7 @@ KIT_LIB=$(cd "$(dirname "$0")" && pwd)
 KIT_VERSION=$(cat "$KIT_LIB/VERSION" 2>/dev/null || cat "$KIT_LIB/../VERSION" 2>/dev/null || echo dev)
 # what programs read (kit api): MAJOR.MINOR; MAJOR +1 when something changes incompatibly, MINOR +1 when fields or
 # commands are added. kit.ps1 has the same.
-KIT_API=1.47
+KIT_API=1.48
 KIT_CONF=${AGENTKIT_CONFIG:-$HOME/.config/agentkit}
 KIT_SRC=${AGENTKIT_SOURCES:-$HOME/agentkit}
 MACHINE="$KIT_CONF/machine.yaml"
@@ -4628,13 +4628,13 @@ $out
 EOF2
                 [ -z "$json" ] || printf '{"id": %s, "k": %s, "woken": [%s]}\n' "$TN" "$k" "$a" >&3
             else
-                case $w1 in ""|*[!0-9]*) ;; *)                         # digits only: an action number meant (act N K done, --wait), not a new action
-                    if [ ${#w1} -le 9 ] && [ $((10#$w1)) -ge 1 ] && [ $((10#$w1)) -le "$nk" ]; then
-                        die_c usage "行動 #$((10#$w1)) 已經有了：要標做完用 kit task act $TN $((10#$w1)) done；要等什麼用 --wait；真的要開內容是數字的行動，加引號以外的字"
-                    fi
-                    die_c usage "行動的內容只有數字（${w1}）：任務 #${TN} 沒有行動 #${w1}；要開新行動，寫要做什麼";;
-                esac
                 task_text "$w1"
+                case $TX in ""|*[!0-9]*) ;; *)                         # digits only: an action number meant (act N K done, --wait), not a new action
+                    if [ ${#TX} -le 9 ] && [ $((10#$TX)) -ge 1 ] && [ $((10#$TX)) -le "$nk" ]; then
+                        die_c usage "行動 #$((10#$TX)) 已經有了：要標做完用 kit task act $TN $((10#$TX)) done；要等什麼用 --wait；真的要開內容是數字的行動，加引號以外的字"
+                    fi
+                    die_c usage "行動的內容只有數字（${TX}）：任務 #${TN} 沒有行動 #${TX}；要開新行動，寫要做什麼";;
+                esac
                 [ -z "$to" ] || task_who "$to" || die_c usage "agent 名稱只能有小寫英文字母、數字、-（別台的格子：機器/格子）：$to"
                 k=""
                 for x in $aft; do                                       # earlier actions only, each once (digits: checked above)
@@ -6534,7 +6534,7 @@ desc_zh_fill() { # desc_zh_fill DIR (cmd_list_json's): DIR/json with each US N U
 }
 sign_json() { # ,"sign": the approvals repo this computer signs with (kit approve remembered it): its serial and what it
     # approved ({name, commit}); nothing when this computer hasn't signed
-    local d f; d=$(state_get sign approvals); f="$d/approved.txt"
+    local d f c=""; d=$(state_get sign approvals); f="$d/approved.txt"
     [ -n "$d" ] && [ -f "$f" ] || return 0
     printf ',\n  "sign": {"approvals": %s, "serial": %s, "approved": [%s]}' "$(json_s "$d")" "$(json_uint "$(awk '$1 == "serial:" { print $2; exit }' "$f")")" \
         "$(awk 'NF == 2 && $1 !~ /^#/ && $1 != "serial:" { print $1 "\t" $2 }' "$f" | while IFS="$TAB" read -r n s; do printf '%s{"name": %s, "commit": %s}' "${c:+, }" "$(json_s "$n")" "$(json_s "$s")"; c=1; done)"
@@ -6634,6 +6634,108 @@ EOF
 # until (ms)") and puts a notice in Herdr (hc doc set notice.kit-unsent, the Kit panel's 有改動 30 分鐘還沒送出),
 # again 2 hours later while unsent; an hc without hc doc: nothing.
 UNSENT="$KIT_CONF/unsent.tsv"
+list_cached() { # cmd_list_json, from the last one ($KIT_CONF/cache) when nothing it reads changed since: it takes seconds a fork on a busy
+    # machine (30 s for 130 items). The key: --dir, --pid, --tool. Changed: kit's state, machine.yaml, blocked, unsent (by their contents);
+    # a file in a source, kit itself, the folder's agent files (CLAUDE.md, AGENTS.md, .claude, .agents, .omp, .codex, .mcp.json in it and the
+    # folders above it), the skills of this account, the agent's log it read (newer than it)
+    # shortcut: ~/.claude.json (written all the time) and what is installed in the tools' own folders not watched; an hour at most, then again
+    local cd k f h t x d a
+    cd="$KIT_CONF/cache"; k=$({ printf '%s|%s|%s|%s|%s|%s\n' "${HERE_DIR:-}" "${HERE_PID:-}" "${HERE_TOOL:-}" "$PATH" "$HOME" "${CLAUDE_CONFIG_DIR:-}"; env | grep -E '^(AGENTKIT|KIT)_' | LC_ALL=C sort; } | cksum); k=${k%% *}; f="$cd/list-$k.json"
+    h=$(cat "$STATE" "$MACHINE" "$BLOCKED" "$UNSENT" 2>/dev/null | cksum); x=""
+    [ ! -s "$f.watch" ] || IFS= read -r x < "$f.watch"
+    if [ -s "$f" ] && [ "$x" = "$h" ] && [ -n "$(find "$f" -mmin -60 2>/dev/null)" ]; then
+        if [ -z "$(list_newer "$f" r)" ] && [ -z "$(list_newer "$f" 0)" ]; then
+            cat "$f"; return 0
+        fi
+    fi
+    mkdir -p "$cd" 2>/dev/null
+    if [ -z "${LIST_LOCKED:-}" ]; then                          # the same one being worked out by another kit: wait for it, then its result
+        a=0
+        until mkdir "$f.lock" 2>/dev/null; do
+            x=$(cat "$f.lock/pid" 2>/dev/null)
+            if [ $a -ge 300 ] || { [ -n "$x" ] && ! kill -0 "$x" 2>/dev/null; }; then rm -rf "$f.lock"; continue; fi   # (its kit gone, or 5 minutes)
+            sleep 1; a=$((a + 1))
+        done
+        echo $$ > "$f.lock/pid"
+        if [ $a -gt 0 ]; then rm -rf "$f.lock"; LIST_LOCKED=1 list_cached; return; fi   # (waited: worked out by the other one now, as a rule)
+        LIST_LOCKED=1 list_cached; x=$?; rm -rf "$f.lock"; return $x
+    fi
+    t="$f.$$"; : > "$t.at" 2>/dev/null || { cmd_list_json; return; }   # (its time: the start; what changes while it runs, newer)
+    A_LOG=""; cmd_list_json > "$t" || { rm -f "$t" "$t.at"; return 1; }
+    h=$(cat "$STATE" "$MACHINE" "$BLOCKED" "$UNSENT" 2>/dev/null | cksum)   # (after: what it wrote itself, unsent, kept)
+    {   printf '%s\n' "$h"; printf 'r %s\n' "$0" "$CLAUDE_DIR/skills" "$AGENTS_SKILLS"
+        src_dirs | while IFS= read -r x; do printf 'r %s\n' "$x" "$x/.git/HEAD" "$x/.git/refs" "$x/.git/packed-refs"; done   # (not the rest of .git: git status writes its index)
+        [ -z "$A_LOG" ] || printf 'r %s\n' "$A_LOG"
+        if [ -n "${HERE_DIR:-}" ]; then
+            a=$HERE_DIR
+            while :; do
+                [ "$a" = "$HOME" ] || printf '0 %s\n0 %s\n' "$a" "$a/.claude"
+                for x in CLAUDE.md CLAUDE.local.md AGENTS.md .agentkit .mcp.json mcp.json .claude/CLAUDE.md .claude/mcp.json .claude/.mcp.json .claude/rules .agents/skills .agents/AGENTS.md .omp .codex/config.toml; do
+                    [ "$a" = "$HOME" ] && case $x in .claude/*|.agents/*|.omp|.codex/*) continue;; esac
+                    printf 'r %s\n' "$a/$x"
+                done
+                [ "$a" = "$HOME" ] || printf 'r %s\n' "$a/.claude/skills"
+                [ "$a" != / ] || break; a=$(dirname "$a")
+            done
+        fi
+    } > "$t.watch"
+    touch -r "$t.at" "$t"; mv -f "$t.watch" "$f.watch"; mv -f "$t" "$f"; rm -f "$t.at"
+    cat "$f"
+}
+list_newer() { # list_newer FILE KIND : the first of the paths of that kind in FILE.watch (r: and in them; 0: itself only) newer than FILE
+    local f=$1 k=$2 x; set --
+    while IFS= read -r x; do case $x in "$k "*) [ ! -e "${x#? }" ] || set -- "$@" "${x#? }";; esac; done < "$f.watch"
+    [ $# -gt 0 ] || return 0
+    if [ "$k" = 0 ]; then find "$@" -maxdepth 0 -newer "$f" 2>/dev/null | head -n 1
+    else find "$@" \( -name .git -o -name node_modules \) -prune -o -newer "$f" -print 2>/dev/null | head -n 1; fi
+}
+list_fields() { # list_fields A,B : kit list --json (on stdin, as cmd_list_json prints it: a block a line, an item a line) with only
+    # those blocks; items.F: only those fields of each item; summary: the used (status used or required) and new ones counted by kind,
+    # here's user and agent
+    LC_ALL=C awk -v fl="$1" '
+        function obj(s, K, V,   n, i, c, d, q, st, k) {   # the top-level keys of one JSON object (as text) and their values (as text)
+            n = 0; d = 0; q = 0; st = 2
+            for (i = 2; i < length(s); i++) {
+                c = substr(s, i, 1)
+                if (q) { if (c == "\\") i++; else if (c == "\"") q = 0; continue }
+                if (c == "\"") { q = 1; continue }
+                if (c == "{" || c == "[") d++
+                else if (c == "}" || c == "]") d--
+                else if (c == "," && d == 0) { kv(substr(s, st, i - st), K, V, ++n); st = i + 1 }
+            }
+            if (i > st) kv(substr(s, st, i - st), K, V, ++n)
+            return n
+        }
+        function kv(x, K, V, n,   p) { sub(/^[ ]+/, "", x); p = index(x, "\": "); K[n] = substr(x, 2, p - 2); V[n] = substr(x, p + 3) }
+        BEGIN { m = split(fl, F, ","); for (i = 1; i <= m; i++) { if (F[i] ~ /^items\./) { IF[substr(F[i], 7)] = 1; nif++; W["items"] = 1 } else W[F[i]] = 1 } }
+        /^  "[a-z_]+": / { b = $0; sub(/^  "/, "", b); sub(/".*/, "", b); nb++; B[nb] = b }
+        /^[{}]$/ { next }
+        {   line = $0
+            if (b == "items" && line ~ /^    \{/) {
+                cm = sub(/,$/, "", line)
+                if (W["summary"]) { if (match(line, /"kind": "[a-z]+"/)) kd = substr(line, RSTART + 9, RLENGTH - 10); u = line ~ /"status": "(used|required)"/; nw = line ~ /"new": true/; if (u) U[kd]++; if (nw) N[kd]++ }
+                if (nif) { sub(/^ +/, "", line); n = obj(line, K, V); line = "{"; x = 0; for (i = 1; i <= n; i++) if (K[i] in IF) line = line (x++ ? ", " : "") "\"" K[i] "\": " V[i]; line = "    " line "}" }
+                if (cm) line = line ","
+            }
+            if (b == "here" && line ~ /^  "here": /) {
+                if (match(line, /"user": ("[^"]*"|null)/)) hu = substr(line, RSTART + 8, RLENGTH - 8)
+                if (match(line, /"agent": \{"name": "[^"]*"/)) ha = substr(line, RSTART + 18, RLENGTH - 18); else if (line ~ /"agent": null/) ha = "null"
+            }
+            T[nb] = T[nb] (T[nb] == "" ? "" : "\n") line
+        }
+        END {
+            printf "{"; x = 0
+            for (i = 1; i <= nb; i++) {
+                if (!W[B[i]] && !(B[i] == "kit")) continue
+                t = T[i]; sub(/,$/, "", t); printf "%s\n%s", (x++ ? "," : ""), t
+                if (B[i] == "kit" && W["summary"]) {
+                    printf ",\n  \"summary\": {\"user\": %s, \"agent\": %s, \"used\": {\"rule\": %d, \"skill\": %d, \"mcp\": %d}, \"new\": {\"rule\": %d, \"skill\": %d, \"mcp\": %d}}", \
+                        (hu == "" ? "null" : hu), (ha == "" ? "null" : ha), U["rule"], U["skill"], U["mcp"], N["rule"], N["skill"], N["mcp"]
+                }
+            }
+            printf "\n}\n"
+        }'
+}
 unsent_step() { # unsent_step NOW_MS OLD NEW : NEW's rows reminded when due, written over OLD's
     local now=$1 n since until m out=""
     while IFS="$TAB" read -r n since until; do
@@ -6652,18 +6754,23 @@ unsent_step() { # unsent_step NOW_MS OLD NEW : NEW's rows reminded when due, wri
 cmd_list() {
     case ${1:-} in
         --json) shift
-            HERE_DIR=""; HERE_PID=""; HERE_TOOL=""
+            HERE_DIR=""; HERE_PID=""; HERE_TOOL=""; local fl=""
             while [ $# -gt 0 ]; do
                 case $1 in
+                    --fields) [ $# -ge 2 ] || die_c usage "--fields 後面要接區塊"; fl=$2; shift 2
+                        local x; for x in ${fl//,/ }; do case $x in summary|kit|sources|tools|claude_mcp|items|blocked|kit_version_wanted|sign|here|items.[a-z_]*) ;;
+                            *) die_c usage "--fields 沒有這一塊：${x}（有 summary、kit、sources、tools、claude_mcp、items、items.<欄位>、blocked、kit_version_wanted、sign、here）";; esac; done;;
                     --dir) [ $# -ge 2 ] || die_c usage "--dir 後面要接資料夾"; HERE_DIR=$2; shift 2
                         [ -d "$HERE_DIR" ] && HERE_DIR=$(cd "$HERE_DIR" && pwd -P);;
                     --pid) [ $# -ge 2 ] || die_c usage "--pid 後面要接數字"; HERE_PID=$2; shift 2
                         case $HERE_PID in ""|*[!0-9]*) die_c usage "--pid 後面要接數字";; esac;;
                     --tool) [ $# -ge 2 ] || die_c usage "--tool 後面要接 claude、codex 或 omp"; HERE_TOOL=$2; shift 2;;
-                    *) die_c usage "用法：kit list --json [--dir 資料夾] [--pid 程式編號]";;
+                    *) die_c usage "用法：kit list --json [--dir 資料夾] [--pid 程式編號] [--fields 區塊,…]";;
                 esac
             done
-            need_init; cmd_list_json >&3; return;;
+            need_init
+            if [ -n "$fl" ]; then list_cached | list_fields "$fl" >&3; else list_cached >&3; fi
+            return;;
         "") ;;
         *) die_c usage "用法：kit list [--json [--dir 資料夾] [--pid 程式編號]]";;
     esac

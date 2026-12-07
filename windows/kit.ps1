@@ -21,7 +21,7 @@ foreach ($v in @((Join-Path $KitLib 'VERSION'), (Join-Path (Split-Path -Parent $
 }
 # what programs read (kit api): MAJOR.MINOR; MAJOR +1 when something changes incompatibly, MINOR +1 when fields or
 # commands are added. unix/kit has the same.
-$script:KitApi = '1.47'
+$script:KitApi = '1.48'
 function Env-Or($name, $default) { $v = [Environment]::GetEnvironmentVariable($name); if ($v) { $v } else { $default } }
 $script:KitConf = Env-Or 'AGENTKIT_CONFIG' (Join-Path $UserHome '.config/agentkit')
 $script:KitSrc = Env-Or 'AGENTKIT_SOURCES' (Join-Path $UserHome 'agentkit')
@@ -6856,11 +6856,11 @@ function Cmd-Task($rest) { # kit task new|list|show|say|set|take|done|act|meet|s
                 }
                 if ($json) { Out-Json ('{"id": ' + $tn[0] + ', "k": ' + $k + ', "woken": [' + ($woke.ToArray() -join ', ') + ']}') }
             } else {
-                if ($w1 -cmatch '^[0-9]+\z') {                         # digits only: an action number meant (act N K done, --wait), not a new action
-                    if ($w1.Length -le 9 -and [long]$w1 -ge 1 -and [long]$w1 -le $nk) { Die-C usage "行動 #$([long]$w1) 已經有了：要標做完用 kit task act $($tn[0]) $([long]$w1) done；要等什麼用 --wait；真的要開內容是數字的行動，加引號以外的字" }
-                    Die-C usage "行動的內容只有數字（$w1）：任務 #$($tn[0]) 沒有行動 #$w1；要開新行動，寫要做什麼"
-                }
                 $tx = Task-Text $w1 $use
+                if ($tx -cmatch '^[0-9]+\z') {                         # digits only: an action number meant (act N K done, --wait), not a new action
+                    if ($tx.Length -le 9 -and [long]$tx -ge 1 -and [long]$tx -le $nk) { Die-C usage "行動 #$([long]$tx) 已經有了：要標做完用 kit task act $($tn[0]) $([long]$tx) done；要等什麼用 --wait；真的要開內容是數字的行動，加引號以外的字" }
+                    Die-C usage "行動的內容只有數字（$tx）：任務 #$($tn[0]) 沒有行動 #$tx；要開新行動，寫要做什麼"
+                }
                 if ($to -and -not (Task-Who $to)) { Die-C usage "agent 名稱只能有小寫英文字母、數字、-（別台的格子：機器/格子）：$to" }
                 $af = New-List
                 foreach ($x in $aft) {                                    # earlier actions only, each once (digits: checked above)
@@ -7365,7 +7365,7 @@ function Tell-Need([string]$t, [string]$k, [bool]$hk, [string]$cm) { # what TOOL
     $tab = @{ claude = @{ skill = 'none'; plugin = 'reload'; mcp = 'relaunch'; rule = 'relaunch' }; omp = @{ skill = 'reload'; plugin = 'reload'; mcp = 'reload'; rule = 'relaunch' }; codex = @{ skill = 'none'; plugin = 'relaunch'; mcp = 'relaunch'; rule = 'none' } }
     if ($tab.ContainsKey($t) -and $tab[$t].ContainsKey($k)) { $tab[$t][$k] } else { 'none' }
 }
-$script:TellBefore = $null; $script:TellJson = $false; $script:NoTell = $false; $script:TellHc = ''; $script:HcHas = @{}; $script:TellTtl = ''; $script:TaskKey = ''
+$script:ListLocked = $false; $script:ListLog = ''; $script:TellBefore = $null; $script:TellJson = $false; $script:NoTell = $false; $script:TellHc = ''; $script:HcHas = @{}; $script:TellTtl = ''; $script:TaskKey = ''
 function Tell-After([string]$verb) { # tell each open agent here what the change since $TellBefore means for it
     $js = New-List
     $rows = New-List; $after = Tell-Ver; $b = if ($script:TellBefore) { $script:TellBefore } else { New-Dict 'string' }
@@ -8178,7 +8178,7 @@ function Ver-Prep([string]$hereDir, [string]$herePid, [string]$hereTool, $want) 
                 $at = @($c.inst[$k] -split ' +'); $at = if ($at.Count -gt 1 -and $at[1] -cmatch '^[0-9]+$') { [long]$at[1] } else { 0 }
                 if (-not $c.ls -or $at -gt [long]$c.ls) { $need = $true; break }
             }
-            if ($need) { $al = Agent-Log $herePid $c.lt ([string]$a[1]); if ($al[0]) { $c.use = Used-First $c.lt $al[0] } else { $c.nouse = $true } }
+            if ($need) { $al = Agent-Log $herePid $c.lt ([string]$a[1]); $script:ListLog = [string]$al[0]; if ($al[0]) { $c.use = Used-First $c.lt $al[0] } else { $c.nouse = $true } }
         }
     }
     $c
@@ -8300,21 +8300,144 @@ function Cmd-ListJson([string]$hereDir = '', [string]$herePid = '', [string]$her
     [void]$sb.Append((Sign-Json))
     if ($hereDir) { [void]$sb.Append((Here-Json $hereDir $herePid)) }
     [void]$sb.Append("`n}")
-    Out-Json $sb.ToString()
+    $sb.ToString()
+}
+function List-Cached([string]$hd, [string]$hp, [string]$ht) { # Cmd-ListJson, from the last one ($KitConf/cache) when nothing it reads changed since (as unix/kit's list_cached:
+    # the same key, the same places watched)
+    # shortcut: ~/.claude.json (written all the time) and what is installed in the tools' own folders not watched; an hour at most, then again
+    $cd = Join-Path $KitConf 'cache'
+    $kenv = @(Get-ChildItem Env: | Where-Object { $_.Name -cmatch '^(AGENTKIT|KIT)_' } | ForEach-Object { "$($_.Name)=$($_.Value)" } | Sort-Object -CaseSensitive) -join "`n"
+    $sha = [Security.Cryptography.SHA1]::Create()
+    $hx = { param($b) -join @($sha.ComputeHash([byte[]]$b) | ForEach-Object { $_.ToString('x2') }) }
+    $k = & $hx $Utf8.GetBytes("$hd|$hp|$ht|$env:PATH|$UserHome|$env:CLAUDE_CONFIG_DIR`n$kenv")
+    $f = Join-Path $cd "list-ps-$($k.Substring(0, 12)).json"
+    $ms = New-Object IO.MemoryStream
+    foreach ($x in @($State, $Machine, $Blocked, $Unsent)) { if (Test-Path -LiteralPath $x -PathType Leaf) { $b = [IO.File]::ReadAllBytes($x); $ms.Write($b, 0, $b.Length) } }
+    $h = & $hx $ms.ToArray()
+    if ((Test-Path -LiteralPath $f -PathType Leaf) -and (Test-Path -LiteralPath "$f.watch" -PathType Leaf)) {
+        $at = [IO.File]::GetLastWriteTimeUtc($f); $w = @([IO.File]::ReadAllLines("$f.watch", $Utf8))
+        if ($w.Count -gt 0 -and $w[0] -ceq $h -and ([DateTime]::UtcNow - $at).TotalMinutes -lt 60 -and -not (List-Newer $at @($w | Select-Object -Skip 1))) { return [IO.File]::ReadAllText($f, $Utf8).TrimEnd("`n") }
+    }
+    if (-not $script:ListLocked) {                               # the same one being worked out by another kit: wait for it, then its result
+        if (-not (Test-Path -LiteralPath $cd)) { [void](New-Item -ItemType Directory -Path $cd -Force) }
+        $n = 0
+        while ($true) {
+            try { [void](New-Item -ItemType Directory -Path "$f.lock" -ErrorAction Stop); break } catch { }
+            $op = ''; try { $op = [IO.File]::ReadAllText("$f.lock/pid").Trim() } catch { }
+            if ($n -ge 300 -or ($op -match '^[0-9]+$' -and -not (Get-Process -Id ([int]$op) -ErrorAction SilentlyContinue))) { Remove-Item -LiteralPath "$f.lock" -Recurse -Force -ErrorAction SilentlyContinue; continue }   # (its kit gone, or 5 minutes)
+            Start-Sleep -Seconds 1; $n++
+        }
+        [IO.File]::WriteAllText("$f.lock/pid", "$PID")
+        $script:ListLocked = $true
+        try { if ($n -gt 0) { Remove-Item -LiteralPath "$f.lock" -Recurse -Force -ErrorAction SilentlyContinue }; return (List-Cached $hd $hp $ht) }   # (waited: worked out by the other one now, as a rule)
+        finally { $script:ListLocked = $false; if ($n -eq 0) { Remove-Item -LiteralPath "$f.lock" -Recurse -Force -ErrorAction SilentlyContinue } }
+    }
+    $t0 = [DateTime]::UtcNow; $script:ListLog = ''               # (its time: the start; what changes while it runs, newer)
+    $j = Cmd-ListJson $hd $hp $ht
+    $ms = New-Object IO.MemoryStream                             # (after: what it wrote itself, unsent, kept)
+    foreach ($x in @($State, $Machine, $Blocked, $Unsent)) { if (Test-Path -LiteralPath $x -PathType Leaf) { $b = [IO.File]::ReadAllBytes($x); $ms.Write($b, 0, $b.Length) } }
+    $h = & $hx $ms.ToArray()
+    try {
+        if (-not (Test-Path -LiteralPath $cd)) { [void](New-Item -ItemType Directory -Path $cd -Force) }
+        $w = New-List; $w.Add($h); foreach ($x in @($PSCommandPath, (Join-Path $ClaudeDir 'skills'), $AgentsSkills)) { $w.Add("r $x") }
+        foreach ($x in @(Src-Dirs)) { $w.Add("r $x"); foreach ($y in 'HEAD', 'refs', 'packed-refs') { $w.Add("r $(Join-Path (Join-Path $x '.git') $y)") } }   # (not the rest of .git: git status writes its index)
+        if ($script:ListLog) { $w.Add("r $($script:ListLog)") }
+        if ($hd) {
+            $a = $hd
+            while ($a) {
+                $home1 = $a -ceq $UserHome
+                if (-not $home1) { $w.Add("0 $a"); $w.Add("0 $(Join-Path $a '.claude')") }
+                foreach ($x in 'CLAUDE.md', 'CLAUDE.local.md', 'AGENTS.md', '.agentkit', '.mcp.json', 'mcp.json', '.claude/CLAUDE.md', '.claude/mcp.json', '.claude/.mcp.json', '.claude/rules', '.agents/skills', '.agents/AGENTS.md', '.omp', '.codex/config.toml') {
+                    if ($home1 -and $x -cmatch '^\.(claude|agents|omp|codex)') { continue }
+                    $w.Add("r $(Join-Path $a $x)")
+                }
+                if (-not $home1) { $w.Add("r $(Join-Path $a '.claude/skills')") }
+                $p = Split-Path -Parent $a; if (-not $p -or $p -ceq $a) { break }; $a = $p
+            }
+        }
+        [IO.File]::WriteAllText("$f.$PID", "$j`n", $Utf8); [IO.File]::SetLastWriteTimeUtc("$f.$PID", $t0)
+        [IO.File]::WriteAllText("$f.watch", (($w.ToArray() -join "`n") + "`n"), $Utf8); Move-Item -LiteralPath "$f.$PID" -Destination $f -Force
+    } catch { Remove-Item -LiteralPath "$f.$PID" -Force -ErrorAction SilentlyContinue }
+    $j
+}
+function List-Newer([DateTime]$at, $w) { # one of those (r PATH: it or anything in it but .git and node_modules; 0 PATH: itself only) newer than AT
+    $st = New-Object 'System.Collections.Generic.Stack[System.IO.FileSystemInfo]'
+    foreach ($x in $w) {
+        if ($x.Length -lt 3) { continue }; $p = $x.Substring(2)
+        if (Test-Path -LiteralPath $p -PathType Container) { $i = [IO.DirectoryInfo]::new($p) } elseif (Test-Path -LiteralPath $p -PathType Leaf) { $i = [IO.FileInfo]::new($p) } else { continue }
+        if ($i.LastWriteTimeUtc -gt $at) { return $true }
+        if ($x[0] -ceq 'r' -and $i -is [IO.DirectoryInfo]) { $st.Push($i) }
+    }
+    while ($st.Count -gt 0) {
+        foreach ($i in $st.Pop().GetFileSystemInfos()) {
+            if ($i.Name -ceq '.git' -or $i.Name -ceq 'node_modules') { continue }
+            if ($i.LastWriteTimeUtc -gt $at) { return $true }
+            if ($i -is [IO.DirectoryInfo]) { $st.Push($i) }
+        }
+    }
+    $false
+}
+function List-Fields([string]$j, [string]$fl) { # only those blocks of kit list --json (a block a line, an item a line); items.F: only those
+    # fields of each item; summary: the used (status used or required) and new ones counted by kind, here's user and agent (as unix/kit's list_fields)
+    $W = @{}; $IF = @{}
+    foreach ($x in $fl.Split(',')) { if (-not $x) { continue }; if ($x.StartsWith('items.', $Ord)) { $IF[$x.Substring(6)] = 1; $W['items'] = 1 } else { $W[$x] = 1 } }
+    $bk = New-List; $bt = New-List; $U = @{ rule = 0; skill = 0; mcp = 0 }; $N = @{ rule = 0; skill = 0; mcp = 0 }; $hu = 'null'; $ha = 'null'
+    foreach ($l in $j.Split("`n")) {
+        $line = $l.TrimEnd("`r")
+        if ($line -cmatch '^  "([a-z_]+)": ') { $bk.Add($Matches[1]); $bt.Add('') }
+        if ($line -ceq '{' -or $line -ceq '}' -or $bk.Count -eq 0) { continue }
+        $cur = $bk[$bk.Count - 1]
+        if ($cur -ceq 'items' -and $line.StartsWith('    {', $Ord)) {
+            $cm = $line.EndsWith(',', $Ord); if ($cm) { $line = $line.Substring(0, $line.Length - 1) }
+            if ($W['summary']) { if ($line -cmatch '"kind": "([a-z]+)"') { $kd = $Matches[1]; if ($line -cmatch '"status": "(used|required)"') { $U[$kd] = 1 + [int]$U[$kd] }; if ($line.Contains('"new": true')) { $N[$kd] = 1 + [int]$N[$kd] } } }
+            if ($IF.Count) {
+                $s = $line.TrimStart(' '); $o = New-List; $d = 0; $q = $false; $st = 1
+                for ($i = 1; $i -le $s.Length - 1; $i++) {
+                    $c = $s[$i]
+                    if ($q) { if ($c -eq [char]'\') { $i++ } elseif ($c -eq [char]'"') { $q = $false }; continue }
+                    if ($c -eq [char]'"') { $q = $true; continue }
+                    if ($c -eq [char]'{' -or $c -eq [char]'[') { $d++ } elseif ($c -eq [char]'}' -or $c -eq [char]']') { $d-- }
+                    if (($c -eq [char]',' -and $d -eq 0) -or $i -eq $s.Length - 1) {
+                        $x = $s.Substring($st, $i - $st).TrimStart(' '); $p = $x.IndexOf('": ', $Ord)
+                        if ($p -gt 0 -and $IF.ContainsKey($x.Substring(1, $p - 1))) { $o.Add($x) }
+                        $st = $i + 1
+                    }
+                }
+                $line = '    {' + ($o.ToArray() -join ', ') + '}'
+            }
+            if ($cm) { $line += ',' }
+        }
+        if ($cur -ceq 'here' -and $line.StartsWith('  "here": ', $Ord)) {
+            if ($line -cmatch '"user": ("[^"]*"|null)') { $hu = $Matches[1] }
+            if ($line -cmatch '"agent": (\{"name": ("[^"]*")|null)') { $ha = if ($Matches[2]) { $Matches[2] } else { 'null' } }
+        }
+        $bt[$bt.Count - 1] = $(if ($bt[$bt.Count - 1]) { $bt[$bt.Count - 1] + "`n" } else { '' }) + $line
+    }
+    $sb = New-Object System.Text.StringBuilder; [void]$sb.Append('{'); $x = 0
+    for ($i = 0; $i -lt $bk.Count; $i++) {
+        if (-not $W[$bk[$i]] -and $bk[$i] -cne 'kit') { continue }
+        $tx = $bt[$i]; if ($tx.EndsWith(',', $Ord)) { $tx = $tx.Substring(0, $tx.Length - 1) }
+        [void]$sb.Append($(if ($x++) { ",`n" } else { "`n" }) + $tx)
+        if ($bk[$i] -ceq 'kit' -and $W['summary']) { [void]$sb.Append(",`n  `"summary`": {`"user`": $hu, `"agent`": $ha, `"used`": {`"rule`": $($U['rule']), `"skill`": $($U['skill']), `"mcp`": $($U['mcp'])}, `"new`": {`"rule`": $($N['rule']), `"skill`": $($N['skill']), `"mcp`": $($N['mcp'])}}") }
+    }
+    [void]$sb.Append("`n}")
+    $sb.ToString()
 }
 function Cmd-List($rest) {
     $rest = @($rest | Where-Object { $null -ne $_ })
     if ($rest.Count -ge 1 -and $rest[0] -eq '--json') {
-        $hd = ''; $hp = ''; $ht = ''
+        $hd = ''; $hp = ''; $ht = ''; $fl = ''
         for ($i = 1; $i -lt $rest.Count; $i++) {
             switch -CaseSensitive ($rest[$i]) {
                 '--dir' { if ($i + 1 -ge $rest.Count) { Die-C usage '--dir 後面要接資料夾' }; $i++; $hd = $rest[$i]; if (Test-Path -LiteralPath $hd -PathType Container) { $hd = Real-Dir $hd } }
                 '--pid' { if ($i + 1 -ge $rest.Count -or $rest[$i + 1] -notmatch '^[0-9]+$') { Die-C usage '--pid 後面要接數字' }; $i++; $hp = $rest[$i] }
                 '--tool' { if ($i + 1 -ge $rest.Count) { Die-C usage '--tool 後面要接 claude、codex 或 omp' }; $i++; $ht = $rest[$i] }
-                default { Die-C usage '用法：kit list --json [--dir 資料夾] [--pid 程式編號]' }
+                '--fields' { if ($i + 1 -ge $rest.Count) { Die-C usage '--fields 後面要接區塊' }; $i++; $fl = [string]$rest[$i]
+                    foreach ($x in $fl.Split(',')) { if ($x -and $x -cnotmatch '^(summary|kit|sources|tools|claude_mcp|items|blocked|kit_version_wanted|sign|here|items\.[a-z_]+)\z') { Die-C usage "--fields 沒有這一塊：$x（有 summary、kit、sources、tools、claude_mcp、items、items.<欄位>、blocked、kit_version_wanted、sign、here）" } } }
+                default { Die-C usage '用法：kit list --json [--dir 資料夾] [--pid 程式編號] [--fields 區塊,…]' }
             }
         }
-        Need-Init; Cmd-ListJson $hd $hp $ht; return
+        Need-Init; $j = List-Cached $hd $hp $ht; if ($fl) { $j = List-Fields $j $fl }; Out-Json $j; return
     }
     if ($rest.Count -gt 0) { Die-C usage '用法：kit list [--json [--dir 資料夾] [--pid 程式編號]]' }
     Need-Init

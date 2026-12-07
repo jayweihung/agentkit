@@ -47,6 +47,17 @@ check "list --json does not mark items seen" '[ "$(kit list --json | grep -c "\"
 if [ -n "$PWSH" ]; then
     check "list --json: kit.ps1 prints the same" 'kps list --json 2>&1 | cmp -s - "$T/list.json"'
 fi
+# ---------- list --json --fields, the cache (kit 0.32.1, api 1.48) ----------
+kit list --json --fields summary,items.kind,items.name > "$T/lf.json" 2>&1; rc=$?
+ru=$(grep -c '^    {"kind": "rule", .*"status": "\(used\|required\)"' "$T/list.json"); su=$(grep -c '^    {"kind": "skill", .*"status": "\(used\|required\)"' "$T/list.json"); ni=$(grep -c '^    {"kind": .*"status": ' "$T/list.json")
+check "list --json --fields: kit, summary (used and new by kind), items with only those fields, the same items" '[ $rc -eq 0 ] && LC_ALL=C awk -f "$JA" "$T/lf.json" > /dev/null && grep -q "^  \"summary\": {\"user\": null, \"agent\": null, \"used\": {\"rule\": $ru, \"skill\": $su, \"mcp\": [0-9]*}, \"new\": {\"rule\": [0-9]*, \"skill\": 1, " "$T/lf.json" && [ "$(grep -c "^    {\"kind\": \"[a-z]*\", \"name\": \"[^\"]*\"},\{0,1\}\$" "$T/lf.json")" = "$ni" ] && [ "$(jget "$T/lf.json" kit)" = "$(jget "$T/list.json" kit)" ] && ! grep -q "\"sources\"" "$T/lf.json"'
+out=$(kit list --json --fields items,nope 2>&1); rc=$?
+check "list --json --fields: a block not known: usage" '[ $rc -ne 0 ] && case $out in *"沒有這一塊：nope"*) true;; *) false;; esac'
+printf '# 快取\n' > "$TEAM/rules/zz-cache.md"; a=$(kit list --json 2>/dev/null | grep -c '"name": "zz-cache"'); rm -f "$TEAM/rules/zz-cache.md"; b=$(kit list --json 2>/dev/null | grep -c '"name": "zz-cache"')
+check "list --json: from its cache, but a file of a source added, removed: seen" '[ "$a" = 1 ] && [ "$b" = 0 ] && kit list --json 2>/dev/null | cmp -s - "$T/list.json"'
+if [ -n "$PWSH" ]; then
+    check "list --json --fields: kit.ps1 prints the same" 'kps list --json --fields summary,items.kind,items.name 2>&1 | cmp -s - "$T/lf.json"'
+fi
 out=$(kit list --bad 2>&1); rc=$?
 check "list with a wrong option: usage" '[ $rc -ne 0 ] && echo "$out" | grep -qF "kit list [--json"'
 # changed: what kit push would send, per source (files) and per item (a skill: any file in its folder)
@@ -65,7 +76,7 @@ check "status --json writes nothing (state.tsv and the rest of HOME the same)" '
 out=$(AGENTKIT_CONFIG="$T/noconf" kit status --json 2>/dev/null); rc=$?
 check "status --json before kit init: exit 0, sources [], approvals null" '[ $rc -eq 0 ] && echo "$out" | grep -qxF "  \"sources\": []," && echo "$out" | grep -qxF "  \"answered\": []" && echo "$out" | grep -qxF "  \"approvals\": null," && [ ! -e "$T/noconf" ]'
 out=$(kit status 2>/dev/null); rc=$?
-check "status without --json: usage error as JSON" '[ $rc -ne 0 ] && [ "$out" = "{\"error\": {\"code\": \"usage\", \"message\": \"用法：kit status --json\"}}" ]'
+check "status without --json: usage error as JSON" '[ $rc -ne 0 ] && [ "$out" = "{\"error\": {\"code\": \"usage\", \"message\": \"用法：kit status --json [--fields self,approvals,pending,tasks,office,channels,sources,answered]\"}}" ]'
 if [ -n "$PWSH" ]; then
     at0() { sed -E 's/^  "at": [0-9]+,$/  "at": 0,/'; }
     check "status --json: kit.ps1 prints the same" '[ "$(kps status --json 2>/dev/null | at0)" = "$(at0 < "$T/status.json")" ]'
