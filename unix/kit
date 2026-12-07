@@ -4421,7 +4421,9 @@ task_far() { # task_far ARGS... : kit ARGS (task ..., office say ..., channel ..
     command -v hc >/dev/null 2>&1 || die_c unreachable "任務卡在 ${m}，這台沒有 hc：沒寫到"
     here_tab; tk=""; [ -z "$H_TAB" ] || tk=$(tab_get "$(tab_dir "$H_TAB")" task); rp=$(task_repo) || rp=""
     e=$(mktemp "${TMPDIR:-/tmp}/kit-far.XXXXXX") || die_c no-write "寫不進暫存檔"
-    TFO=$(hc exec --on "$m" --timeout 60 --env KIT_TASKS_HERE=1 ${H_TAB:+--env "KIT_TAB=$me/$H_TAB"} ${H_AGENT:+--env "KIT_AGENT=$H_AGENT"} \
+    # no tab here (a root shell, a script): its user on this machine, so the card says who wrote it, not 你
+    local ft=$H_TAB; [ -n "$ft" ] || { ft=$(id -un 2>/dev/null | tr -c 'A-Za-z0-9._\n-' '_'); case $ft in ""|[.-]*) ft=;; esac; }
+    TFO=$(hc exec --on "$m" --timeout 60 --env KIT_TASKS_HERE=1 ${ft:+--env "KIT_TAB=$me/$ft"} ${H_AGENT:+--env "KIT_AGENT=$H_AGENT"} \
         ${tk:+--env "KIT_TAB_TASK=$tk"} ${rp:+--env "KIT_REPO=$rp"} -- kit "$@" </dev/null 2>"$e"); r=$?
     if [ $r = 0 ] || { [ $r = 1 ] && grep -q '^kit: ' "$e"; }; then              # it ran there (kit's own error: kit: ...)
         cat "$e" >&2; rm -f "$e"; [ $r = 0 ] && return 0

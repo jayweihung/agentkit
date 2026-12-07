@@ -6171,7 +6171,8 @@ function Task-Far($a) { # @(what it printed, tab, agent): kit A (task ..., offic
     if ($hc.Count -eq 0) { Die-C unreachable "任務卡在 ${m}，這台沒有 hc：沒寫到" }
     $ht = Here-Tab; $tk = if ($ht[0]) { Tab-Get (Tab-Dir $ht[0]) 'task' } else { '' }; $rp = Task-Repo
     $v = New-List; foreach ($x in @('exec', '--on', $m, '--timeout', '60', '--env', 'KIT_TASKS_HERE=1')) { $v.Add($x) }
-    if ($ht[0]) { $v.Add('--env'); $v.Add("KIT_TAB=$me/$($ht[0])") }
+    $ft = if ($ht[0]) { $ht[0] } else { ([string]$env:USERNAME) -replace '[^A-Za-z0-9._-]', '_' }   # no tab here (a script): its user, so the card says who wrote it, not 你
+    if ($ft -and $ft -cnotmatch '^[.-]') { $v.Add('--env'); $v.Add("KIT_TAB=$me/$ft") }
     if ($ht[1]) { $v.Add('--env'); $v.Add("KIT_AGENT=$($ht[1])") }
     if ($tk) { $v.Add('--env'); $v.Add("KIT_TAB_TASK=$tk") }
     if ($rp) { $v.Add('--env'); $v.Add("KIT_REPO=$rp") }              # this folder's git repo: its channel worked out there
