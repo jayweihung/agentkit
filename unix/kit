@@ -1425,7 +1425,7 @@ EOF
     ccur=$(json_get "$CLAUDE_DIR/settings.json" env.CLAUDE_AUTOCOMPACT_PCT_OVERRIDE | tr -d '" \t\r\n')
     if [ -n "$ccur" ] && [ "$ccur" != "$cold" ]; then
         [ -z "$cold" ] || state_del compact claude
-        [ -z "$compact" ] || [ "$ccur" = "$compact" ] || [ -n "$(state_get told compact-claude)" ] || { warn "Claude 的 settings.json 已經有自己的 CLAUDE_AUTOCOMPACT_PCT_OVERRIDE（$ccur）：kit 不動它（團隊設的是 $compact）"; state_set told compact-claude 1; }
+        [ -z "$compact" ] || [ "$ccur" = "$compact" ] || [ -n "$(state_get told compact-claude)" ] || { warn "Claude 的 settings.json 已經有自己的 CLAUDE_AUTOCOMPACT_PCT_OVERRIDE（${ccur}）：kit 不動它（團隊設的是 ${compact}）"; state_set told compact-claude 1; }
     elif [ -n "$compact" ]; then
         [ "$ccur" = "$compact" ] || { printf 'set\tenv.CLAUDE_AUTOCOMPACT_PCT_OVERRIDE\t%s\n' "$(json_str "$compact")" >> "$ops"; cnew=$compact; }
     elif [ -n "$ccur" ]; then
@@ -1592,7 +1592,7 @@ omp_compact() { # omp_compact COMPACT : the team's compact -> omp's compaction.t
     cur=$(yget "$OMP_DIR/config.yml" compaction.thresholdPercent | tr -d "\"' \r")
     if [ -n "$cur" ] && [ "$cur" != "$old" ]; then
         [ -z "$old" ] || state_del compact omp
-        [ -z "$1" ] || [ "$cur" = "$1" ] || [ -n "$(state_get told compact-omp)" ] || { warn "omp 的 config.yml 已經有自己的 compaction.thresholdPercent（$cur）：kit 不動它（團隊設的是 $1）"; state_set told compact-omp 1; }
+        [ -z "$1" ] || [ "$cur" = "$1" ] || [ -n "$(state_get told compact-omp)" ] || { warn "omp 的 config.yml 已經有自己的 compaction.thresholdPercent（${cur}）：kit 不動它（團隊設的是 ${1}）"; state_set told compact-omp 1; }
     elif [ -n "$1" ]; then
         [ "$cur" = "$1" ] || { omp config set compaction.thresholdPercent "$1" >/dev/null 2>&1 && state_set compact omp "$1"; } || warn "omp config set compaction.thresholdPercent $1 沒有成功"
     elif [ -n "$cur" ]; then
