@@ -13,7 +13,7 @@ KIT_LIB=$(cd "$(dirname "$0")" && pwd)
 KIT_VERSION=$(cat "$KIT_LIB/VERSION" 2>/dev/null || cat "$KIT_LIB/../VERSION" 2>/dev/null || echo dev)
 # what programs read (kit api): MAJOR.MINOR; MAJOR +1 when something changes incompatibly, MINOR +1 when fields or
 # commands are added. kit.ps1 has the same.
-KIT_API=1.52
+KIT_API=1.53
 KIT_CONF=${AGENTKIT_CONFIG:-$HOME/.config/agentkit}
 KIT_SRC=${AGENTKIT_SOURCES:-$HOME/agentkit}
 MACHINE="$KIT_CONF/machine.yaml"
@@ -6305,6 +6305,21 @@ task_evkeys() { # task_evkeys all|K... : the hc keys an event woke those actions
     LC_ALL=C awk -F'\t' -v n="$TN" -v w="$w" 'BEGIN { c = split(w, L, "\n") } { for (i = 1; i <= c; i++) { p = index(L[i], ":"); kd = substr(L[i], 1, p - 1); y = substr(L[i], p + 1)
         if ($2 == kd && (kd ~ /^(ci|review)$/ ? index($3, y) == 1 || index(y, $3) == 1 : $3 == y) && !s[$2 ":" $3]++) print "task:" n ":event:" $2 ":" $3 } }' "$TASK_DIR/events.tsv"
 }
+COMPACTS="$KIT_CONF/compact.tsv"                     # the Kit panel's 自動壓縮 per agent: "address TAB queued|sent|done TAB when (epoch)"; older than 30 minutes: gone
+cmd_compact() { # kit compact ADDRESS queued|sent|done|clear : the Kit panel says where its 自動壓縮 of that agent is, for every screen (kit status --json "compact")
+    local use="用法：kit compact <位址> queued|sent|done|clear" now
+    [ $# -eq 2 ] || die_c usage "$use"
+    case $1 in ""|*[[:space:]\"\\]*) die_c usage "$use";; esac
+    case $2 in queued|sent|done|clear) ;; *) die_c usage "$use";; esac
+    now=$(date +%s); mkdir -p "$KIT_CONF"
+    # shortcut: two marks at the same instant can drop one (last write wins), fine for a status line; lock if it matters
+    { [ ! -f "$COMPACTS" ] || awk -F'\t' -v a="$1" -v n="$now" 'NF >= 3 && $1 != a && n - $3 <= 1800' "$COMPACTS"
+      [ "$2" = clear ] || printf '%s\t%s\t%s\n' "$1" "$2" "$now"; } > "$COMPACTS.$$" && mv "$COMPACTS.$$" "$COMPACTS"
+}
+compact_json() { # the 自動壓縮 states as JSON items: {"address", "state", "at"} (the last 30 minutes)
+    [ -f "$COMPACTS" ] || return 0
+    awk -F'\t' -v n="$(date +%s)" 'NF >= 3 && $3 ~ /^[0-9]+$/ && n - $3 <= 1800 { printf "%s{\"address\": \"%s\", \"state\": \"%s\", \"at\": %s}", (c++ ? ", " : ""), $1, $2, $3 }' "$COMPACTS"
+}
 RELAUNCH="$KIT_CONF/relaunch.tsv"                    # the agents here that read the change only when started again: "address TAB tool TAB what TAB its program's pid"
 relaunch_put() { # relaunch_put ROWS : those rows over the ones of the same address; the others kept while their program runs
     { printf '%s' "$1"; [ ! -f "$RELAUNCH" ] || awk -F'\t' -v n="$1" 'BEGIN { m = split(n, L, "\n"); for (i = 1; i <= m; i++) { split(L[i], f, "\t"); if (f[1] != "") s[f[1]] = 1 } } !($1 in s)' "$RELAUNCH"; } |
@@ -9153,11 +9168,11 @@ cmd_status() {
         case $1 in
             --json) js=1;;
             --fields) [ $# -ge 2 ] || die_c usage "--fields 後面要接區塊"; fl=$2; shift;;
-            *) die_c usage "用法：kit status --json [--fields self,approvals,pending,tasks,office,channels,sources,answered,relaunch]";;
+            *) die_c usage "用法：kit status --json [--fields self,approvals,pending,tasks,office,channels,sources,answered,relaunch,compact]";;
         esac; shift
     done
-    [ -n "$js" ] || die_c usage "用法：kit status --json [--fields self,approvals,pending,tasks,office,channels,sources,answered,relaunch]"
-    local f; for f in ${fl//,/ }; do case $f in self|approvals|pending|tasks|office|channels|sources|answered|relaunch) ;; *) die_c usage "--fields 沒有這一塊：${f}（有 self、approvals、pending、tasks、office、channels、sources、answered、relaunch）";; esac; done
+    [ -n "$js" ] || die_c usage "用法：kit status --json [--fields self,approvals,pending,tasks,office,channels,sources,answered,relaunch,compact]"
+    local f; for f in ${fl//,/ }; do case $f in self|approvals|pending|tasks|office|channels|sources|answered|relaunch|compact) ;; *) die_c usage "--fields 沒有這一塊：${f}（有 self、approvals、pending、tasks、office、channels、sources、answered、relaunch、compact）";; esac; done
     want() { [ -z "$fl" ] || case ",$fl," in *",$1,"*) true;; *) false;; esac; }
     local repo url name s d ad appr="" valid=false first=1 self=null approvals=null
     if [ -n "$M_APPROVALS" ] && { want self || want approvals || want pending || want sources; }; then   # only what is here already: the clone kit sync keeps, or the folder
@@ -9216,6 +9231,7 @@ EOF
     fi
     ! want answered || printf ',\n  "answered": [%s]' "$(pend_answered)"
     ! want relaunch || printf ',\n  "relaunch": [%s]' "$(relaunch_json)"   # the agents to start again to read a change (relaunch=auto: the Kit panel does it)
+    ! want compact || printf ',\n  "compact": [%s]' "$(compact_json)"   # where the Kit panel's 自動壓縮 of each agent is (kit compact)
     printf '\n}\n'
 }
 
@@ -9564,6 +9580,7 @@ kit - 管理 AI 寫程式工具的 rule、skill、MCP 和 agent
   kit install-deps <skill> [npm|pip] 裝 skill 自己的套件（在 kit 的資料夾，不跑套件的安裝程式）
   kit install-deps mcp <名字>       裝 MCP 的套件（固定的版本），之後不用每次啟動時下載
   kit context --pid <pid> [--tool claude|codex|omp] [--dir 資料夾] [--detail [--fresh]]
+  kit compact <位址> queued|sent|done|clear
                                   那個 agent 的 context 用了多少（JSON；--detail：用在哪些地方）
   kit usage                       這個帳號的方案用量（Claude、Codex：5 小時、每週用了幾 %、幾點重置；JSON）
   kit files --pid <pid> [--tool claude|codex|omp] [--dir 資料夾] [--git] [--json]
@@ -9743,6 +9760,7 @@ case ${1:-} in
     install-tool) shift; cmd_install_tool "$@";;
     install-deps) shift; cmd_install_deps "$@";;
     context)   shift; cmd_context "$@";;
+    compact)   shift; cmd_compact "$@";;
     usage)     shift; cmd_usage "$@";;
     files)     shift; cmd_files "$@";;
     used)      shift; cmd_used "$@";;

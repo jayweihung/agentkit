@@ -4,6 +4,16 @@
 更新：`kit self-update`，再 `kit sync`；終端機程式整個關掉重開。
 **每台跑 agent 的電腦或主機都要更新**（例如連到的 Linux），不然那台的 agent 用不到新功能。
 
+## 0.32.4（2026-12-07）
+
+更新後要做：每台 `kit self-update`；Kit 面板（自動壓縮）和手機版跟著新版讀 `compact`。
+
+- 新：`kit compact <位址> queued|sent|done|clear`：Kit 面板的自動壓縮做到哪記在 kit（`~/.config/agentkit/compact.tsv`），`kit status --json --fields compact` 印 `compact: [{address, state, at}]`，30 分鐘後不列。桌面和手機都讀這裡，不再各看各的。
+- 接卡的人 `kit task act … --agent` 分出行動時，順手結束它開著的分工會議。
+- 卡上的行動已經寫了誰做（`--agent`），接卡不再開分工會議；分給別格的行動不留在別人的 `kit task stopcheck`。
+- `kit office metrics`：連得到但那天沒資料的機器寫「沒有資料」，不再寫「沒量到」。
+- kit api 1.53（`kit compact`、`kit status --json` 的 `compact`）。
+
 ## 0.32.3（2026-12-07）
 
 更新後要做：放卡片那台的 `office.conf` 加 `improve_task=<改善規矩的卡>`（要的話再加 `improve_agent=<誰做>`），每台 `kit self-update` 再 `kit sync`（別台要新版，`kit office metrics --raw` 才量得到）。

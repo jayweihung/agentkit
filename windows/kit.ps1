@@ -21,7 +21,7 @@ foreach ($v in @((Join-Path $KitLib 'VERSION'), (Join-Path (Split-Path -Parent $
 }
 # what programs read (kit api): MAJOR.MINOR; MAJOR +1 when something changes incompatibly, MINOR +1 when fields or
 # commands are added. unix/kit has the same.
-$script:KitApi = '1.52'
+$script:KitApi = '1.53'
 function Env-Or($name, $default) { $v = [Environment]::GetEnvironmentVariable($name); if ($v) { $v } else { $default } }
 $script:KitConf = Env-Or 'AGENTKIT_CONFIG' (Join-Path $UserHome '.config/agentkit')
 $script:KitSrc = Env-Or 'AGENTKIT_SOURCES' (Join-Path $UserHome 'agentkit')
@@ -7794,6 +7794,21 @@ function Relaunch-Put($rows) { # those rows over the ones of the same address; t
     $l = @(Relaunch-Live (@($rows) + $old))
     try { [IO.File]::WriteAllText($script:Relaunch, $(if ($l.Count) { ($l -join "`n") + "`n" } else { '' }), $Utf8) } catch { }
 }
+$script:Compacts = Join-Path $KitConf 'compact.tsv'    # the Kit panel's 自動壓縮 per agent: "address TAB queued|sent|done TAB when (epoch)"; older than 30 minutes: gone (as unix/kit)
+function Cmd-Compact($rest) { # kit compact ADDRESS queued|sent|done|clear : the Kit panel says where its 自動壓縮 of that agent is (as unix/kit's cmd_compact)
+    $rest = @($rest | Where-Object { $null -ne $_ }); $use = '用法：kit compact <位址> queued|sent|done|clear'
+    if ($rest.Count -ne 2 -or -not $rest[0] -or $rest[0] -match '[\s"\\]' -or $rest[1] -cnotin 'queued', 'sent', 'done', 'clear') { Die-C usage $use }
+    $a = [string]$rest[0]; $now = Unix-Now; [void](New-Item -ItemType Directory -Force -Path $KitConf)
+    $l = New-List
+    if (Test-Path -LiteralPath $script:Compacts -PathType Leaf) { foreach ($r in [IO.File]::ReadAllText($script:Compacts, $Utf8).Split("`n")) { $f = $r.TrimEnd("`r").Split("`t"); if ($f.Count -ge 3 -and $f[0] -cne $a -and $f[2] -match '^[0-9]+$' -and $now - [long]$f[2] -le 1800) { $l.Add($r.TrimEnd("`r")) } } }
+    if ($rest[1] -cne 'clear') { $l.Add("$a`t$($rest[1])`t$now") }
+    Write-Text $script:Compacts $(if ($l.Count) { ($l -join "`n") + "`n" } else { '' })
+}
+function Compact-Json { # the 自動壓縮 states as JSON items: {"address", "state", "at"} (the last 30 minutes; as unix/kit's compact_json)
+    if (-not (Test-Path -LiteralPath $script:Compacts -PathType Leaf)) { return '' }
+    $now = Unix-Now
+    (@([IO.File]::ReadAllText($script:Compacts, $Utf8).Split("`n") | ForEach-Object { $f = $_.TrimEnd("`r").Split("`t"); if ($f.Count -ge 3 -and $f[2] -match '^[0-9]+$' -and $now - [long]$f[2] -le 1800) { '{"address": ' + (Json-S $f[0]) + ', "state": ' + (Json-S $f[1]) + ', "at": ' + $f[2] + '}' } })) -join ', '
+}
 function Relaunch-Json { # the relaunch list as JSON items: {"address", "tool", "what"} (as unix/kit's relaunch_json)
     if (-not (Test-Path -LiteralPath $script:Relaunch -PathType Leaf)) { return '' }
     (@(Relaunch-Live ([IO.File]::ReadAllText($script:Relaunch, $Utf8).Split("`n")) | ForEach-Object { $f = $_.Split("`t"); '{"address": ' + (Json-S $f[0]) + ', "tool": ' + (Json-S $f[1]) + ', "what": ' + (Json-S $f[2]) + '}' })) -join ', '
@@ -11154,7 +11169,7 @@ function Sign-Pending([string]$n, [string]$d, [string]$a) { # {"kind": "sign", .
 }
 function Cmd-Status($rest) {
     $rest = @($rest | Where-Object { $null -ne $_ }); $js = $false; $fl = ''   # --fields a,b: only those blocks (the others not worked out)
-    $us = '用法：kit status --json [--fields self,approvals,pending,tasks,office,channels,sources,answered,relaunch]'
+    $us = '用法：kit status --json [--fields self,approvals,pending,tasks,office,channels,sources,answered,relaunch,compact]'
     for ($i = 0; $i -lt $rest.Count; $i++) {
         if ($rest[$i] -ceq '--json') { $js = $true }
         elseif ($rest[$i] -ceq '--fields') { if ($i + 1 -ge $rest.Count) { Die-C usage '--fields 後面要接區塊' }; $fl = [string]$rest[++$i] }
@@ -11162,7 +11177,7 @@ function Cmd-Status($rest) {
     }
     if (-not $js) { Die-C usage $us }
     $fs = @($fl.Split(',') | Where-Object { $_ })
-    foreach ($x in $fs) { if ($x -cnotin 'self', 'approvals', 'pending', 'tasks', 'office', 'channels', 'sources', 'answered', 'relaunch') { Die-C usage "--fields 沒有這一塊：$x（有 self、approvals、pending、tasks、office、channels、sources、answered、relaunch）" } }
+    foreach ($x in $fs) { if ($x -cnotin 'self', 'approvals', 'pending', 'tasks', 'office', 'channels', 'sources', 'answered', 'relaunch', 'compact') { Die-C usage "--fields 沒有這一塊：$x（有 self、approvals、pending、tasks、office、channels、sources、answered、relaunch、compact）" } }
     $want = { param($b) (-not $fl) -or ($fs -ccontains $b) }
     $self = 'null'; $appr = @(); $valid = $false; $approvals = 'null'; $pl = New-List
     $ma = M-Approvals
@@ -11221,6 +11236,7 @@ function Cmd-Status($rest) {
     }
     if (& $want 'answered') { [void]$sb.Append(",`n  `"answered`": [$(Pend-Answered)]") }
     if (& $want 'relaunch') { [void]$sb.Append(",`n  `"relaunch`": [$(Relaunch-Json)]") }   # the agents to start again to read a change (relaunch=auto: the Kit panel does it)
+    if (& $want 'compact') { [void]$sb.Append(",`n  `"compact`": [$(Compact-Json)]") }   # where the Kit panel's 自動壓縮 of each agent is (kit compact)
     [void]$sb.Append("`n}")
     Out-Json $sb.ToString()
 }
@@ -11253,6 +11269,7 @@ kit - 管理 AI 寫程式工具的 rule、skill、MCP 和 agent
   kit install-deps <skill> [npm|pip] 裝 skill 自己的套件（在 kit 的資料夾，不跑套件的安裝程式）
   kit install-deps mcp <名字>       裝 MCP 的套件（固定的版本），之後不用每次啟動時下載
   kit context --pid <pid> [--tool claude|codex|omp] [--dir 資料夾] [--detail [--fresh]]
+  kit compact <位址> queued|sent|done|clear
                                   那個 agent 的 context 用了多少（JSON；--detail：用在哪些地方）
   kit usage                       這個帳號的方案用量（Claude、Codex：5 小時、每週用了幾 %、幾點重置；JSON）
   kit files --pid <pid> [--tool claude|codex|omp] [--dir 資料夾] [--git] [--json]
@@ -11417,6 +11434,7 @@ try {
         'install-tool' { Cmd-InstallTool $rest }
         'install-deps' { Cmd-InstallDeps $rest }
         'context' { Cmd-Context $rest }
+        'compact' { Cmd-Compact $rest }
         'usage' { Cmd-Usage $rest }
         'files' { Cmd-Files $rest }
         'used' { Cmd-Used $rest }
