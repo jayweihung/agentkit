@@ -4517,8 +4517,8 @@ task_sendcheck() { # task_sendcheck claude|deny INPUT : what the hook says about
     if [ "$n" = 1 ]; then IFS=$TAB read -r id ch ti <<< "$x"
         if [ "$1" = claude ] && u=$(printf '%s' "$cmd" | tag="[${ch:+#$ch }#$id] " awk -v RS='\001' 'BEGIN { tag = ENVIRON["tag"] } '"$HC_SEND_AWK"); then
             x=""; for f in description timeout run_in_background dangerouslyDisableSandbox; do v=$(printf '%s' "$2" | json_get /dev/stdin "tool_input.$f"); [ -z "$v" ] || x="$x, \"$f\": $v"; done
-            printf '{"hookSpecificOutput": {"hookEventName": "PreToolUse", "updatedInput": {"command": %s%s}, "additionalContext": %s}}\n' "$(json_s "$u")" "$x" "$(json_s "kit 在 hc send 的訊息前補了 [${ch:+#$ch }#$id]（這格手上的卡 #$id $ti）：交代的事對到卡")"; return 0; fi
-        why="hc send 的訊息要標是哪張卡：在訊息最前面加 [${ch:+#$ch }#$id]（這格手上的卡 #$id $ti）再送"
+            printf '{"hookSpecificOutput": {"hookEventName": "PreToolUse", "updatedInput": {"command": %s%s}, "additionalContext": %s}}\n' "$(json_s "$u")" "$x" "$(json_s "kit 在 hc send 的訊息前補了 [${ch:+#$ch }#$id]（這格手上的卡 #${id} ${ti}）：交代的事對到卡")"; return 0; fi
+        why="hc send 的訊息要標是哪張卡：在訊息最前面加 [${ch:+#$ch }#$id]（這格手上的卡 #${id} ${ti}）再送"
     elif [ "$n" = 0 ]; then why="hc send 交代事情要對到任務卡，這格手上沒有卡：先 kit task new \"…\" --channel <頻道> 或 kit task take N，再在訊息最前面加 [#頻道 #N]；純回覆、確認，加 [#頻道] 就好"
     else why="hc send 的訊息要標是哪張卡，這格手上有：$(printf '%s\n' "$x" | awk -F'\t' '{ printf "%s#%s %s", (NR > 1 ? "、" : ""), $1, $3 }')；在訊息最前面加 [#頻道 #N] 選一張"; fi
     printf '{"hookSpecificOutput": {"hookEventName": "PreToolUse", "permissionDecision": "deny", "permissionDecisionReason": %s}}\n' "$(json_s "$why")"
