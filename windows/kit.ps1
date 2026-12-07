@@ -5858,6 +5858,7 @@ function Cmd-Pending($rest) { # kit pending | kit pending add "<what>" [--id ID]
     if ($tin -and -not $sy) { Die-C usage '--in 要跟 --say 一起給（到哪一格打那一句）' }
     if ($tin -and -not ((Task-Who $tin) -or ($tin -cmatch '^([A-Za-z0-9_][A-Za-z0-9._-]*)?\z' -and $tin.Length -le 64))) { Die-C usage "--in 只能是格子、機器/格子或 agent 名稱：$tin" }
     if ($af -and -not $df) { Die-C usage '--after 要跟 --default 一起給（時間到照哪個選項答）' }
+    if ($id -cmatch '^(real|key|secret|dbw|del|money|sec)-' -and -not $sign) { Die-C usage "$($Matches[1])- 開頭的題目要站長本人答：加 --sign（指紋簽章）。這些前綴是真錢（real-）、金鑰密碼（key-、secret-）、正式資料庫寫入（dbw-）、刪找不回的資料（del-）、花錢（money-）、放寬資安（sec-）" }   # (home/t2, #95)
     $au = ''
     if ($df) {                                                       # no one answers by then: kit answers with it (Pend-Expire)
         if ($sign) { Die-C usage '--sign 的題目不能有預設：要站長本人簽' }

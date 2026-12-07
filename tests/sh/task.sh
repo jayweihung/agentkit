@@ -754,6 +754,11 @@ sed "s/^	auto	.*/	auto	1000/" "$PD2/dfa" > "$PD2/dfa.x" && mv "$PD2/dfa.x" "$PD2
 check "pending add --default: the choice and its time kept, listed, in --json (default, auto_at ms); a default not a choice, --after alone, --sign, 3d: usage; its time come: stopcheck --hook answers it from auto (decisions.log), the item gone" '[ $d0 = 0 ] && [ $y1 -ne 0 ] && [ $y2 -ne 0 ] && [ $y3 -ne 0 ] && [ $y4 -ne 0 ] && [ ! -f "$PD2/dfx" ] &&
     printf "%s" "$dj" | mj /dev/stdin "import time; x=[p for p in d[\"pending\"] if p[\"id\"]==\"dfa\"][0]; assert x[\"default\"]==\"通過\" and 0 < x[\"auto_at\"] - time.time()*1000 <= 121000, x" &&
     printf "%s\n" "$dl" | grep -q "沒人按就照「通過」" && [ ! -f "$PD2/dfa" ] && tail -n 1 "$TK/conf/decisions.log" | awk -F"\t" "\$2 == \"dfa\" && \$4 == \"通過\" && \$10 == \"auto\" { f = 1 } END { exit !f }"'
+# only jay himself answers these prefixes (home/t2, #95): real- key- secret- dbw- del- money- sec- need --sign
+s1=$(tk_p add "換真券商" --id real-broker --keep 2>&1); z1=$?; tk_p add "換真券商" --id real-broker2 --keep --sign >/dev/null 2>&1; z2=$?; tk_p add "一般的" --id realistic --keep >/dev/null 2>&1; z3=$?
+check "pending add: a real-/key-/…- id without --sign: usage (what the prefixes are); with --sign: kept; realistic (no dash): kept" '[ $z1 -ne 0 ] && echo "$s1" | grep -q "real- 開頭的題目要站長本人答：加 --sign" && [ ! -f "$PD2/real-broker" ] && [ $z2 = 0 ] && [ -f "$PD2/real-broker2" ] && [ $z3 = 0 ]'
+if [ -n "$PWSH" ]; then s2=$( cd "$W" && AGENTKIT_CONFIG="$TK/conf" "$PWSH" -NoProfile -File "$HERE/../windows/kit.ps1" pending add "改防火牆" --id sec-fw --keep 2>&1); z4=$?
+    check "kit.ps1 pending add: the same prefix rule" '[ $z4 -ne 0 ] && echo "$s2" | grep -q "sec- 開頭的題目要站長本人答：加 --sign" && [ ! -f "$PD2/sec-fw" ]'; fi
 if [ -n "$PWSH" ]; then
     tk_p add "驗收 B" --id dfb --keep --choice 通過 --choice 要改 --default 通過 >/dev/null 2>&1; a=$(tk_p --json 2>/dev/null); b=$( cd "$W" && AGENTKIT_CONFIG="$TK/conf" "$PWSH" -NoProfile -File "$HERE/../windows/kit.ps1" pending --json 2>/dev/null )
     sed "s/^	auto	.*/	auto	1000/" "$PD2/dfb" > "$PD2/dfb.x" && mv "$PD2/dfb.x" "$PD2/dfb"; echo '{}' | tp stopcheck --hook >/dev/null 2>&1
