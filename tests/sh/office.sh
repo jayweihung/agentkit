@@ -44,7 +44,7 @@ printf '%s\tnew\t\t\t做完了\t\n%s\ttake\tdev\tt7\t\t\n%s\tdone\t\t\t下次\t\
 awk -F'\t' -v o=$o 'BEGIN { OFS = "\t" } $2 == "ask" { $1 = o } 1' "$TD/7.tsv" > "$OF/x" && mv "$OF/x" "$TD/7.tsv"
 awk -v o=$o 'NR == 4 { $0 = o } 1' "$OF/conf/notes/pending/q1" > "$OF/x" && mv "$OF/x" "$OF/conf/notes/pending/q1"
 out=$(ok patrol --json 2>/dev/null); rc=$?
-check "office patrol --json: taken and quiet 2h (idle), asked 1h ago (ask), an action whose after are done 2h (act); not new, done or lively ones" '[ $rc -eq 0 ] && printf "%s" "$out" | mj /dev/stdin "assert d=={\"stuck\":[{\"id\":7,\"why\":\"idle\",\"since\":${o}000,\"text\":\"卡住的\"},{\"id\":7,\"why\":\"ask\",\"since\":${o}000,\"text\":\"要你決定\"},{\"id\":7,\"why\":\"act\",\"since\":${o}000,\"text\":\"二\"}],\"unwired\":[]}, d"'
+check "office patrol --json: taken and quiet 2h (idle), asked 1h ago (ask), an action whose after are done 2h (act); not new, done or lively ones" '[ $rc -eq 0 ] && printf "%s" "$out" | mj /dev/stdin "assert d=={\"stuck\":[{\"id\":7,\"why\":\"idle\",\"since\":${o}000,\"text\":\"卡住的\",\"nudged\":0,\"escalated\":False},{\"id\":7,\"why\":\"ask\",\"since\":${o}000,\"text\":\"要你決定\",\"nudged\":0,\"escalated\":False},{\"id\":7,\"why\":\"act\",\"since\":${o}000,\"text\":\"二\",\"nudged\":0,\"escalated\":False}],\"unwired\":[]}, d"'
 out=$(ok patrol 2>&1)
 check "office patrol: one line each" '[ "$out" = "$(printf "#7 很久沒有動靜（3 小時前起）：卡住的\n#7 問的事還沒有回（3 小時前起）：要你決定\n#7 等的行動都做完了還沒開始（3 小時前起）：二")" ]'
 out=$(ok patrol --idle 600 --json 2>/dev/null); o2=$(ok patrol --idle 1 --json 2>/dev/null)
@@ -55,7 +55,7 @@ check "office patrol --nudge --json: only the JSON (stderr too: what the nudges 
 check "office patrol --nudge again within the idle window: still listed (a patrol is no sign of life), not said again" '[ "$(printf "%s\n" "$out" | grep -c "^#7 ")" = 3 ] && [ ! -s "$FHC/log" ] && [ "$(grep -c "	巡邏：" "$TD/7.tsv")" = 2 ]'
 e1=$(ok patrol --idle x --json 2>/dev/null); r1=$?; e2=$(ok patrol extra 2>&1); r2=$?; e3=$(ok patrol --idle 2>&1); r3=$?; e4=$(ok patrol --idle 1234567 2>&1); r4=$?
 check "office patrol: --idle not digits, too big, missing; a word: refused" '[ $r1 -ne 0 ] && printf "%s" "$e1" | mj /dev/stdin "assert d[\"error\"][\"code\"]==\"usage\"" && [ $r2 -ne 0 ] && [ $r3 -ne 0 ] && [ $r4 -ne 0 ]'
-check "api: 1.40; help has kit office" '[ "$(kit api)" = 1.40 ] && kit help 2>&1 | grep -q "^  kit office say " && kit help 2>&1 | grep -q "^  kit office patrol "'
+check "api: 1.41; help has kit office" '[ "$(kit api)" = 1.41 ] && kit help 2>&1 | grep -q "^  kit office say " && kit help 2>&1 | grep -q "^  kit office patrol "'
 if [ -n "$PWSH" ]; then
     for c in "patrol" "patrol --json" "patrol --idle 1 --json" "patrol --idle 600" "patrol --idle x --json" "patrol extra" "say --json" "say x --channel Bad --json"; do
         # shellcheck disable=SC2086
@@ -81,7 +81,7 @@ check "office say: a sentence already ending in 。: no second 。" 'grep -qE " 
 # ---------- patrol: a meeting waiting for replies (kit 0.27.0, kit api 1.32) ----------
 printf '%s\tnew\t\t\t開會的\toffice\n%s\tmeet\t\t\t用哪個？\tdev,boss\n%s\treply\tboss\tt3\t用 A\t\n' $o $o $o > "$TD/20.tsv"
 out=$(ok patrol --json 2>/dev/null); o2=$(ok patrol 2>&1); o3=$(ok patrol --idle 600 --json 2>/dev/null)
-check "office patrol: a meeting open the idle window with an agent not replied (meet, since: when it began)" 'printf "%s" "$out" | mj /dev/stdin "assert [x for x in d[\"stuck\"] if x[\"id\"]==20]==[{\"id\":20,\"why\":\"meet\",\"since\":${o}000,\"text\":\"用哪個？\"}], d" && echo "$o2" | grep -qx "#20 會議等回覆（3 小時前起）：用哪個？" && printf "%s" "$o3" | mj /dev/stdin "assert all(x[\"id\"]!=20 for x in d[\"stuck\"])"'
+check "office patrol: a meeting open the idle window with an agent not replied (meet, since: when it began)" 'printf "%s" "$out" | mj /dev/stdin "assert [x for x in d[\"stuck\"] if x[\"id\"]==20]==[{\"id\":20,\"why\":\"meet\",\"since\":${o}000,\"text\":\"用哪個？\",\"nudged\":0,\"escalated\":False}], d" && echo "$o2" | grep -qx "#20 會議等回覆（3 小時前起）：用哪個？" && printf "%s" "$o3" | mj /dev/stdin "assert all(x[\"id\"]!=20 for x in d[\"stuck\"])"'
 if [ -n "$PWSH" ]; then
     for c in "patrol" "patrol --json"; do
         # shellcheck disable=SC2086
@@ -100,6 +100,17 @@ if [ -n "$PWSH" ]; then
 fi
 printf '%s\tmeetend\t\t\t用 A\t1\n' $o >> "$TD/20.tsv"
 check "office patrol: a closed meeting: not listed" 'ok patrol --json 2>/dev/null | mj /dev/stdin "assert all(x[\"id\"]!=20 for x in d[\"stuck\"])"'
+# ---------- patrol: nudged twice in a row with nothing else on the card since: the third to the supervisor (kit 0.31.5, kit api 1.41) ----------
+pn=$(printf '%s\treply\t\t\t巡邏：很久沒有動靜，現在卡在哪？\t' $o)
+printf '%s\tnew\t\t\t沒人動\toffice\n%s\ttake\tdev\tt7\t\t\n%s\n%s\treply\tdev\tt7\t在做\t\n%s\n%s\n' $o $o "$pn" $o "$pn" "$pn" > "$TD/21.tsv"
+out=$(ok patrol --json 2>/dev/null)
+: > "$FHC/log"; PATH="$FHC:$PATH" ok patrol --nudge >/dev/null 2>&1; o2=$(cat "$FHC/log"); : > "$FHC/log"; PATH="$FHC:$PATH" ok patrol --nudge >/dev/null 2>&1
+check "office patrol: nudged twice in a row (a line from the taker starts over): nudged 2, escalated; --nudge: to the supervisor (boss), not the taker; not again within the window" 'printf "%s" "$out" | mj /dev/stdin "assert [x for x in d[\"stuck\"] if x[\"id\"]==21]==[{\"id\":21,\"why\":\"idle\",\"since\":${o}000,\"text\":\"沒人動\",\"nudged\":2,\"escalated\":True}], d" && [ "$o2" = "$(printf "%s\n" "$o2" | grep -xE "send --json --queue --key task:21:[0-9]+:7 t3 \[#office #21\] 巡邏：#21 提醒 接的人 2 次都沒動（很久沒有動靜：沒人動），請改派或決定")" ] && [ -n "$o2" ] && [ "$(tail -n 1 "$TD/21.tsv" | cut -f2,6)" = "$(printf "reply\tboss")" ] && [ ! -s "$FHC/log" ]'
+if [ -n "$PWSH" ]; then
+    awk -F'\t' -v o=$o 'BEGIN { OFS = "\t" } index($5, "巡邏：") == 1 { $1 = o } 1' "$TD/21.tsv" > "$OF/x" && mv "$OF/x" "$TD/21.tsv"
+    : > "$FHC/log"; out=$(PATH="$FHC:$PATH" op patrol --nudge --json 2>&1)
+    check "kit.ps1 office patrol --nudge out of the window: to the supervisor again, the same words" 'printf "%s" "$out" | mj /dev/stdin "assert [x[\"escalated\"] for x in d[\"stuck\"] if x[\"id\"]==21]==[True], d" && grep -qxE "send --json --queue --key task:21:[0-9]+:8 t3 \[#office #21\] 巡邏：#21 提醒 接的人 2 次都沒動（很久沒有動靜：沒人動），請改派或決定" "$FHC/log" && [ "$(wc -l < "$FHC/log" | tr -d " ")" = 1 ]'
+fi
 # ---------- kit channel: a channel is a project, the repos it covers and its members (kit 0.30.0, kit api 1.37) ----------
 CH="$OF/chan"; CW="$CH/Quark.Tech"; mkdir -p "$CW" "$CH/conf"; git -C "$CW" init -q; printf 'boss=boss\r\n' > "$CH/conf/office.conf"
 kc() { ( cd "$CW" && AGENTKIT_CONFIG="$CH/conf" "$@" ); }

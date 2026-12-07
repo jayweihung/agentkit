@@ -4,6 +4,13 @@
 更新：`kit self-update`，再 `kit sync`；終端機程式整個關掉重開。
 **每台跑 agent 的電腦或主機都要更新**（例如連到的 Linux），不然那台的 agent 用不到新功能。
 
+## 0.31.5（2026-12-07）
+
+更新後要做：每台 `kit self-update`。畫面程式要讀 `nudged`、`escalated` 先確認 `kit api` 至少 1.41。
+
+- 新：`kit office patrol --nudge` 同一張、同一種已經連著問了 2 次，中間卡上沒有別的一行（巡邏自己寫的不算），第 3 次不再問接的格子，改交給主管（`office.conf` 的 `boss=`）：`kit task say --to <主管>`「巡邏：#N 提醒 <誰> 2 次都沒動（<為什麼>：<標題或行動>），請改派或決定」。交了之後一樣 `--idle` 分鐘內不再交；有人在卡上寫一行就重新數。之前沒人理的行動整晚一直被問。`ask`、`meet` 照舊。
+- `kit office patrol --json` 每一項最後多了 `nudged`（連著問了幾次）、`escalated`（會交給主管）。
+
 ## 0.31.4（2026-12-07）
 
 更新後要做：每台 `kit self-update`。

@@ -11,7 +11,7 @@ KIT_LIB=$(cd "$(dirname "$0")" && pwd)
 KIT_VERSION=$(cat "$KIT_LIB/VERSION" 2>/dev/null || cat "$KIT_LIB/../VERSION" 2>/dev/null || echo dev)
 # what programs read (kit api): MAJOR.MINOR; MAJOR +1 when something changes incompatibly, MINOR +1 when fields or
 # commands are added. kit.ps1 has the same.
-KIT_API=1.40
+KIT_API=1.41
 KIT_CONF=${AGENTKIT_CONFIG:-$HOME/.config/agentkit}
 KIT_SRC=${AGENTKIT_SOURCES:-$HOME/agentkit}
 MACHINE="$KIT_CONF/machine.yaml"
@@ -3986,8 +3986,8 @@ TASK_STATUS_MAX=30     # kit status --json: the newest not-done tasks
 # title hidden and no last), show (json + goal, verify, thread), line (list), text (show), tabs (the channel, then
 # "tab US agent" of each tab that has it), wake (the channel, then "k US agent US tab US text" of each action not done that
 # waits for action ENVIRON TASK_WAKE and for nothing else not done; tab: its own when no --agent, else the one its agent
-# took it in, else empty), patrol (lines "id US why US since US text US why for people US patrolled within idle US ago US
-# extra"; extra, why meet: "M|the agents not replied", why act: its --agent, else the tab that wrote it), left (kit task stopcheck: for the tab ENVIRON TASK_TAB, its agent
+# took it in, else empty), patrol (lines "id US why US since US text US why for people US patrolled within idle US nudged
+# in a row (its patrol lines since the last other line) US ago US extra"; extra, why meet: "M|the agents not replied", why act: its --agent, else the tab that wrote it), left (kit task stopcheck: for the tab ENVIRON TASK_TAB, its agent
 # TASK_AGENT, the task its tab.tsv has TASK_HAVE; any task not done: "id US act US k US text" of each action of its
 # own (its agent's or its tab's by --agent; on a task it took or has, also one recorded by the tab with no --agent) not done whose
 # after are all done and that does not wait for an event still to come (its wait not met and not past its eta): "... US why for
@@ -4014,14 +4014,16 @@ function wto(i, on, ord, no,   ag, t, x, k) { ag = ax(E[i]); t = ag != "" ? "" :
     if (t == "" && ag != "") for (x = 1; x <= no; x++) { k = ord[x]; if ((k in on) && A[on[k]] == ag && B[on[k]] != "") { t = B[on[k]]; break } }
     return ag "\037" t }
 function ev(i) { return "{\"at\": " T[i] "000, \"kind\": " q(K[i]) ", \"agent\": " qn(A[i]) ", \"tab\": " qn(B[i]) ", \"text\": " q(X[i]) ", \"extra\": " qn(E[i]) "}" }
-function pz(w, s, x, z, y,   k) { k = "巡邏：" z "，現在卡在哪？"   # patrol: "id US why US since US text US why for people US patrolled within idle US ago US extra"
-    print id "\037" w "\037" s "\037" x "\037" z "\037" ((k in pt) && now - pt[k] < idle ? 1 : 0) "\037" ago(s) "\037" y }
+function pz(w, s, x, z, y,   k) { k = "巡邏：" z "，現在卡在哪？"   # patrol: "id US why US since US text US why for people US patrolled within idle US nudged in a row US ago US extra"
+    print id "\037" w "\037" s "\037" x "\037" z "\037" ((k in pt) && now - pt[k] < idle ? 1 : 0) "\037" (pc[k] + 0) "\037" ago(s) "\037" y }
 function flush(   i, j, k, st, ti, ch, go, ve, pv, ls, last, since, hit, na, nt, ags, agt, tbs, sa, sb, sn, on, seen, ord, no, hide, o, ak, sk, nk, nc, ci, dn, dt, a2, ag, nw, W, x, ok, t, lt, a1, x1, b, bx) {   # (meetings: nm, mi, me, mg, rp, mw, G, ee, mb, mx, my global: awk takes 50 arguments at most)
     if (!n) return
-    st = "new"; hit = find == ""; split("", pt); nm = 0; split("", mi); split("", me); mb = ""; split("", wk); split("", ws); split("", we); split("", wm); split("", wr); split("", wn); split("", wp); split("", wpr); split("", wpn)
+    st = "new"; hit = find == ""; split("", pt); split("", pc); nm = 0; split("", mi); split("", me); mb = ""; split("", wk); split("", ws); split("", we); split("", wm); split("", wr); split("", wn); split("", wp); split("", wpr); split("", wpn)
     for (i = 1; i <= n; i++) {
         if (find != "" && index(X[i], find)) hit = 1
-        if ((K[i] == "reply" || K[i] == "notice") && index(X[i], "巡邏：") == 1) pt[X[i]] = T[i] + 0; else lt = T[i] + 0   # (a patrol is not a sign of life)
+        if ((K[i] == "reply" || K[i] == "notice") && index(X[i], "巡邏：") == 1) { pt[X[i]] = T[i] + 0; pc[X[i]]++   # (a patrol is not a sign of life; pc: in a row)
+            if ((k = index(X[i], "次都沒動（")) && X[i] ~ /，請改派或決定$/) { k = substr(X[i], k + length("次都沒動（")); pt["巡邏：" substr(k, 1, index(k, "：") - 1) "，現在卡在哪？"] = T[i] + 0 } }   # (given to the supervisor: that nudge within idle too)
+        else { lt = T[i] + 0; split("", pc) }
         if (K[i] == "new") { since = T[i]; ti = X[i]; ch = E[i] }
         else if (K[i] == "set") { if (E[i] == "state") st = X[i]; else if (E[i] == "title") ti = X[i]; else if (E[i] == "channel") ch = X[i]
             else if (E[i] == "goal") go = X[i]; else if (E[i] == "verify") ve = X[i]; else if (E[i] == "private") pv = X[i] == "1" }
@@ -4058,7 +4060,7 @@ function flush(   i, j, k, st, ti, ch, go, ve, pv, ls, last, since, hit, na, nt,
             if (x == "time") { if (now >= we[j] + 0) print id "\037timeup\037" j "\037" wto(i, on, ord, no) "\037" X[i] "\037" ch "\037" wky(j); continue }
             if (!index(evs, "," x ",")) print id "\037unwired\037" x
             if ((t = wdue(j)) != "" && now >= t) { k = "巡邏：等 " wk[j] " 過了預計時間（行動 #" j "），現在卡在哪？"
-                print id "\037overdue\037" t "\037" X[i] "\037等 " wk[j] " 過了預計時間（行動 #" j "）\037" ((k in pt) && pt[k] >= ws[j] ? 1 : 0) "\037" ago(t) "\037" (ax(E[i]) != "" ? ax(E[i]) : B[i]) "\037" j "\037" wk[j] "\037" int((now - t) / 60) } }
+                print id "\037overdue\037" t "\037" X[i] "\037等 " wk[j] " 過了預計時間（行動 #" j "）\037" ((k in pt) && pt[k] >= ws[j] ? 1 : 0) "\037" (pc[k] + 0) "\037" ago(t) "\037" (ax(E[i]) != "" ? ax(E[i]) : B[i]) "\037" j "\037" wk[j] "\037" int((now - t) / 60) } }
         return }
     if (mode == "tabs") print ch
     for (i = 1; i <= no; i++) { k = ord[i]; if (!(k in on)) continue; j = on[k]
@@ -4574,7 +4576,8 @@ EOF2
 # line, then a notice and hc to that tab (nothing taken for it). patrol: TASK_AWK's patrol mode; --nudge says to the
 # takers through kit task say, a reply 巡邏：<why>，現在卡在哪？ (not again for the same why within the idle window); a
 # meeting: a notice line of that, then its question again to the agents not replied (task_meet_send); an action: to whose it
-# is (kit task say --to its --agent, else the tab that wrote it).
+# is (kit task say --to its --agent, else the tab that wrote it); nudged twice already with nothing else on the card since
+# (not ask, not a meeting): to the supervisor instead (巡邏：#N 提醒 <whose> 2 次都沒動（<why>：<text>），請改派或決定).
 office_boss() { # OB: the supervisor's agent name; 1 when office.conf names one that is not a valid name
     OB=$(awk '{ sub(/\r$/, "") } /^boss=/ { print substr($0, 6); exit }' "$KIT_CONF/office.conf" 2>/dev/null)
     OB=${OB:-boss}; valid_name "$OB"
@@ -4584,7 +4587,7 @@ office_cut() { # office_cut TEXT : its first 80 bytes, not cutting a character i
 }
 cmd_office() { # kit office say "一句話" [--channel C] [--json] | kit office patrol [--nudge] [--idle MIN] [--json] (README: kit office)
     local use="用法：kit office say \"一句話\" [--channel 頻道] [--json] | kit office patrol [--nudge] [--idle 分鐘] [--json]"
-    local sub=${1:-} json="" ch="" nudge="" idle=120 w="" a t ok=false out ti id why s x z r ag my js="" xe uw wk wkey wo j k
+    local sub=${1:-} json="" ch="" nudge="" idle=120 w="" a t ok=false out ti id why s x z r ag my js="" xe uw wk wkey wo j k nd
     [ $# -eq 0 ] || shift
     for a in "$@"; do [ "$a" = -- ] && break; [ "$a" = --json ] && { json=1; json_mode; break; }; done
     if [ "$sub" = say ] && [ -z "${KIT_TASKS_HERE:-}" ] && [ -n "$(office_get tasks)" ]; then   # the cards (and the supervisor) are on another machine
@@ -4636,25 +4639,29 @@ cmd_office() { # kit office say "一句話" [--channel C] [--json] | kit office 
             done
             out=$(printf '%s\n' "$out" | awk -F"$US" '$2 != "timeup" && $2 != "unwired"')
             if [ -n "$json" ]; then
-                while IFS=$US read -r id why s x z r ag my wk wkey wo; do
+                while IFS=$US read -r id why s x z r nd ag my wk wkey wo; do
                     [ -n "$id" ] || continue
                     js="$js${js:+, }{\"id\": $id, \"why\": \"$why\", \"since\": ${s}000, \"text\": $(json_s "$x")"
-                    if [ "$why" = overdue ]; then js="$js, \"k\": $wk, \"wait\": $(json_s "$wkey"), \"over\": $wo}"; else js="$js}"; fi
+                    [ "$why" != overdue ] || js="$js, \"k\": $wk, \"wait\": $(json_s "$wkey"), \"over\": $wo"
+                    case $why in ask|meet) a=false;; *) [ "$nd" -ge 2 ] && a=true || a=false;; esac   # escalated: the next nudge goes to the supervisor
+                    js="$js, \"nudged\": $nd, \"escalated\": $a}"
                 done <<EOF2
 $out
 EOF2
                 printf '{"stuck": [%s], "unwired": %s}\n' "$js" "$(printf '%s\n' "$uw" | json_arr)" >&3
             else
                 if [ -z "$out" ]; then say "（沒有卡住的任務）"
-                else printf '%s\n' "$out" | while IFS=$US read -r id why s x z r ag my wk wkey wo; do say "#${id} ${z}（${ag}起）：$x"; done; fi
+                else printf '%s\n' "$out" | while IFS=$US read -r id why s x z r nd ag my wk wkey wo; do say "#${id} ${z}（${ag}起）：$x"; done; fi
                 [ -z "$uw" ] || say "還沒接上的事件：$(printf '%s\n' "$uw" | awk '{ printf "%s%s", (NR > 1 ? "、" : ""), $0 }')（有行動在等，kit event 卻從沒收過這種）"
             fi
             [ -n "$nudge" ] && [ -n "$out" ] || return 0
-            printf '%s\n' "$out" | while IFS=$US read -r id why s x z r ag my wk wkey wo; do   # the takers, through kit task say (kept, then sent)
+            printf '%s\n' "$out" | while IFS=$US read -r id why s x z r nd ag my wk wkey wo; do   # the takers, through kit task say (kept, then sent)
                 [ "$r" = 0 ] && [ "$why" != ask ] || continue                 # ask: it waits on you, not on the taker: listed, not nudged
                 if [ "$why" = meet ]; then                               # a meeting: its question again, to the ones not replied
                     ( task_n "$id"; here_tab; task_add notice "巡邏：${z}，現在卡在哪？" "${my#*|}"; task_meet_send "$x" "${my#*|}"
                       say "任務 #${TN} 會議 #${my%%|*} 再問一次：$x"; say "$ML" )
+                elif [ "$nd" -ge 2 ] && office_boss; then                   # nudged twice already, nothing else on the card since: to the supervisor
+                    ( cmd_task say "$id" --to "$OB" "巡邏：#${id} 提醒 ${my:-接的人} ${nd} 次都沒動（${z}：${x}），請改派或決定" )
                 elif { [ "$why" = act ] || [ "$why" = overdue ]; } && [ -n "$my" ]; then ( cmd_task say "$id" --to "$my" "巡邏：${z}，現在卡在哪？" )   # an action: to whose it is
                 else ( cmd_task say "$id" "巡邏：${z}，現在卡在哪？" ); fi
             done;;
@@ -8551,7 +8558,7 @@ kit - 管理 AI 寫程式工具的 rule、skill、MCP 和 agent
   kit office say "一句話" [--channel 頻道] [--json]
                                     丟一句話給主管：開一張任務卡，送給主管的格子（office.conf 的 boss=，預設 boss）
   kit office patrol [--nudge] [--idle 分鐘] [--json]
-                                    巡邏：列出看起來卡住的任務（--nudge：問接的格子卡在哪；會議：再問一次還沒回的）
+                                    巡邏：列出看起來卡住的任務（--nudge：問接的格子卡在哪；問了 2 次都沒動，第 3 次交給主管；會議：再問一次還沒回的）
   kit channel list [--agent agent] [--json]
                                     頻道（專案）：各管哪些 repo、有哪些成員、各狀態幾張任務（只在任務上出現的也列；--agent：它在的頻道）
   kit channel set <頻道> [--repo repo]... [--agent agent]... [--json]

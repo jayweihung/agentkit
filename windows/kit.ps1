@@ -21,7 +21,7 @@ foreach ($v in @((Join-Path $KitLib 'VERSION'), (Join-Path (Split-Path -Parent $
 }
 # what programs read (kit api): MAJOR.MINOR; MAJOR +1 when something changes incompatibly, MINOR +1 when fields or
 # commands are added. unix/kit has the same.
-$script:KitApi = '1.40'
+$script:KitApi = '1.41'
 function Env-Or($name, $default) { $v = [Environment]::GetEnvironmentVariable($name); if ($v) { $v } else { $default } }
 $script:KitConf = Env-Or 'AGENTKIT_CONFIG' (Join-Path $UserHome '.config/agentkit')
 $script:KitSrc = Env-Or 'AGENTKIT_SOURCES' (Join-Path $UserHome 'agentkit')
@@ -5732,12 +5732,15 @@ function Task-Cards([string]$mode, $ids, [bool]$all = $false, [int]$max = 0, [st
         $ev = @(foreach ($l in [IO.File]::ReadAllText($f, $Utf8).Split("`n")) { $c = @($l.Split("`t")); if ($c.Count -ge 5 -and $c[0] -cmatch '^[0-9]+\z') { while ($c.Count -lt 6) { $c += '' }; , $c } })
         $n = $ev.Count; if ($n -eq 0) { continue }
         $st = 'new'; $hit = -not $find; $ti = ''; $ch = ''; $go = ''; $ve = ''; $pv = $false; $ls = ''; $last = -1; $since = ''
-        $on = New-Dict 'int'; $ord = New-List; $ak = New-List; $ci = New-List 'int'; $dn = New-Dict 'bool'; $dt = New-Dict 'long'; $pt = New-Dict 'long'; $lt = [long]0; $a1 = [long]-1; $x1 = ''
+        $on = New-Dict 'int'; $ord = New-List; $ak = New-List; $ci = New-List 'int'; $dn = New-Dict 'bool'; $dt = New-Dict 'long'; $pt = New-Dict 'long'; $pc = New-Dict 'int'; $lt = [long]0; $a1 = [long]-1; $x1 = ''
         $mi = New-List 'int'; $me = New-Dict 'int'; $wk = @{}; $ws = @{}; $we = @{}; $wm = @{}; $wr = @{}; $wn = @{}; $wp = @{}; $wpr = @{}; $wpn = @{}   # the actions' waits (by k)
         for ($i = 0; $i -lt $n; $i++) {
             $e = $ev[$i]; $k = [string]$e[1]
             if ($find -and ([string]$e[4]).Contains($find)) { $hit = $true }
-            if (($k -ceq 'reply' -or $k -ceq 'notice') -and ([string]$e[4]).StartsWith('巡邏：', [StringComparison]::Ordinal)) { $pt[[string]$e[4]] = [long]$e[0] } else { $lt = [long]$e[0] }   # (a patrol is not a sign of life)
+            if (($k -ceq 'reply' -or $k -ceq 'notice') -and ([string]$e[4]).StartsWith('巡邏：', [StringComparison]::Ordinal)) { $pt[[string]$e[4]] = [long]$e[0]; $pc[[string]$e[4]] = 1 + (Dict-Get $pc ([string]$e[4]) 0)   # (a patrol is not a sign of life; pc: in a row)
+                $p = ([string]$e[4]).IndexOf('次都沒動（', [StringComparison]::Ordinal)
+                if ($p -ge 0 -and ([string]$e[4]).EndsWith('，請改派或決定', [StringComparison]::Ordinal)) { $kk = ([string]$e[4]).Substring($p + 5); $p = $kk.IndexOf('：', [StringComparison]::Ordinal); $pt["巡邏：$(if ($p -ge 0) { $kk.Substring(0, $p) })，現在卡在哪？"] = [long]$e[0] } }   # (given to the supervisor: that nudge within idle too)
+            else { $lt = [long]$e[0]; $pc.Clear() }
             if ($k -ceq 'new') { $since = $e[0]; $ti = $e[4]; $ch = $e[5] }
             elseif ($k -ceq 'set') { switch -CaseSensitive ([string]$e[5]) { 'state' { $st = $e[4] } 'title' { $ti = $e[4] } 'channel' { $ch = $e[4] } 'goal' { $go = $e[4] } 'verify' { $ve = $e[4] } 'private' { $pv = $e[4] -ceq '1' } } }
             elseif ($k -ceq 'take' -or $k -ceq 'off') {
@@ -5778,9 +5781,9 @@ function Task-Cards([string]$mode, $ids, [bool]$all = $false, [int]$max = 0, [st
         $wto = { param($e) $ag = Task-Ax $e[5]; $t = if ($ag) { '' } else { [string]$e[3] }; if (-not $ag) { $ag = [string]$e[2] }   # whom an action wakes: "agent US tab"
             if (-not $t -and $ag) { foreach ($key in $ord) { if ($on.ContainsKey($key) -and $ev[$on[$key]][2] -ceq $ag -and $ev[$on[$key]][3]) { $t = [string]$ev[$on[$key]][3]; break } } }
             $ag + $US + $t }
-        if ($mode -ceq 'patrol') {   # "id US why US since US text US why for people US patrolled within idle US ago" (as unix/kit's)
+        if ($mode -ceq 'patrol') {   # "id US why US since US text US why for people US patrolled within idle US nudged in a row US ago" (as unix/kit's)
             $now = [DateTimeOffset]::UtcNow.ToUnixTimeSeconds()
-            $pz = { param($w, $s, $x, $z, $y) $kk = "巡邏：$z，現在卡在哪？"; "$id" + $US + $w + $US + $s + $US + $x + $US + $z + $US + $(if ($pt.ContainsKey($kk) -and $now - $pt[$kk] -lt $idle) { '1' } else { '0' }) + $US + (Note-Ago "$s") + $US + $y }
+            $pz = { param($w, $s, $x, $z, $y) $kk = "巡邏：$z，現在卡在哪？"; "$id" + $US + $w + $US + $s + $US + $x + $US + $z + $US + $(if ($pt.ContainsKey($kk) -and $now - $pt[$kk] -lt $idle) { '1' } else { '0' }) + $US + (Dict-Get $pc $kk 0) + $US + (Note-Ago "$s") + $US + $y }
             $aw = $false; for ($j = 1; $j -le $ci.Count; $j++) { if ($dn.ContainsKey("$j")) { continue }; if ((& $wst $j) -cne 'wait') { $aw = $false; break }; $aw = $true }   # every action not done waits for its event (not met nor overdue): not idle
             if ($st -cne 'new' -and $now - $lt -ge $idle -and -not $aw) { & $pz 'idle' $lt $ti '很久沒有動靜' }
             if ($a1 -ge 0 -and $now - $a1 -ge 3600) { & $pz 'ask' $a1 $x1 '問的事還沒有回' }
@@ -5802,7 +5805,7 @@ function Task-Cards([string]$mode, $ids, [bool]$all = $false, [int]$max = 0, [st
                 $du = & $wdue $j
                 if ($du -and $now -ge [long]$du) {
                     $kk = "巡邏：等 $($wk["$j"]) 過了預計時間（行動 #$j），現在卡在哪？"; $bo = Task-Ax $e[5]; if (-not $bo) { $bo = [string]$e[3] }
-                    "$id" + $US + 'overdue' + $US + $du + $US + $e[4] + $US + "等 $($wk["$j"]) 過了預計時間（行動 #$j）" + $US + $(if ($pt.ContainsKey($kk) -and $pt[$kk] -ge [long]$ws["$j"]) { '1' } else { '0' }) + $US + (Note-Ago $du) + $US + $bo + $US + $j + $US + $wk["$j"] + $US + [string][Math]::Floor(($now - [long]$du) / 60)
+                    "$id" + $US + 'overdue' + $US + $du + $US + $e[4] + $US + "等 $($wk["$j"]) 過了預計時間（行動 #$j）" + $US + $(if ($pt.ContainsKey($kk) -and $pt[$kk] -ge [long]$ws["$j"]) { '1' } else { '0' }) + $US + (Dict-Get $pc $kk 0) + $US + (Note-Ago $du) + $US + $bo + $US + $j + $US + $wk["$j"] + $US + [string][Math]::Floor(($now - [long]$du) / 60)
                 }
             }
             continue
@@ -6118,20 +6121,22 @@ function Cmd-Office($rest) { # kit office say "一句話" [--channel C] [--json]
             }
             $out = @($out | Where-Object { ([string]$_).Split([char]31)[1] -cnotin 'timeup', 'unwired' })
             $uk = [string[]]$uw.ToArray(); [Array]::Sort($uk, [StringComparer]::Ordinal)   # (not $us: names ignore case, $US is the separator Task-Cards reads)
-            if ($json) { Out-Json ('{"stuck": [' + (@($out | ForEach-Object { $c = ([string]$_).Split([char]31); '{"id": ' + $c[0] + ', "why": "' + $c[1] + '", "since": ' + $c[2] + '000, "text": ' + (Json-S $c[3]) + $(if ($c[1] -ceq 'overdue') { ', "k": ' + $c[8] + ', "wait": ' + (Json-S $c[9]) + ', "over": ' + $c[10] }) + '}' }) -join ', ') + '], "unwired": ' + (Json-Arr $uk) + '}') }
+            if ($json) { Out-Json ('{"stuck": [' + (@($out | ForEach-Object { $c = ([string]$_).Split([char]31); '{"id": ' + $c[0] + ', "why": "' + $c[1] + '", "since": ' + $c[2] + '000, "text": ' + (Json-S $c[3]) + $(if ($c[1] -ceq 'overdue') { ', "k": ' + $c[9] + ', "wait": ' + (Json-S $c[10]) + ', "over": ' + $c[11] }) + ', "nudged": ' + $c[6] + ', "escalated": ' + $(if ($c[1] -cnotin 'ask', 'meet' -and [int]$c[6] -ge 2) { 'true' } else { 'false' }) + '}' }) -join ', ') + '], "unwired": ' + (Json-Arr $uk) + '}') }
             else {
                 if ($out.Count -eq 0) { Say '（沒有卡住的任務）' }
-                else { foreach ($x in $out) { $c = ([string]$x).Split([char]31); Say ('#' + $c[0] + ' ' + $c[4] + '（' + $c[6] + '起）：' + $c[3]) } }
+                else { foreach ($x in $out) { $c = ([string]$x).Split([char]31); Say ('#' + $c[0] + ' ' + $c[4] + '（' + $c[7] + '起）：' + $c[3]) } }
                 if ($uk.Count -gt 0) { Say ('還沒接上的事件：' + ($uk -join '、') + '（有行動在等，kit event 卻從沒收過這種）') }
             }
             if ($nudge) {
                 foreach ($x in $out) {
                     $c = ([string]$x).Split([char]31); if ($c[5] -cne '0' -or $c[1] -ceq 'ask') { continue }   # ask: it waits on you, not on the taker: listed, not nudged
                     if ($c[1] -ceq 'meet') {                             # a meeting: its question again, to the ones not replied
-                        $tn = Task-N $c[0]; $ht = Here-Tab; $ag = $c[7].Substring($c[7].IndexOf('|') + 1)
+                        $tn = Task-N $c[0]; $ht = Here-Tab; $ag = $c[8].Substring($c[8].IndexOf('|') + 1)
                         Task-Add $tn[1] 'notice' "巡邏：$($c[4])，現在卡在哪？" $ag $ht[1] $ht[0]; $ms = Task-MeetSend $tn[0] $tn[1] $c[3] $ag $ht
-                        Say "任務 #$($tn[0]) 會議 #$($c[7].Split('|')[0]) 再問一次：$($c[3])"; foreach ($l in $ms[1]) { Say $l }
-                    } elseif ($c[1] -cin 'act', 'overdue' -and $c[7]) { Cmd-Task @('say', $c[0], '--to', $c[7], "巡邏：$($c[4])，現在卡在哪？") }   # an action: to whose it is
+                        Say "任務 #$($tn[0]) 會議 #$($c[8].Split('|')[0]) 再問一次：$($c[3])"; foreach ($l in $ms[1]) { Say $l }
+                    } elseif ([int]$c[6] -ge 2 -and ($ob = Office-Boss)[1]) {   # nudged twice already, nothing else on the card since: to the supervisor
+                        Cmd-Task @('say', $c[0], '--to', $ob[0], "巡邏：#$($c[0]) 提醒 $(if ($c[8]) { $c[8] } else { '接的人' }) $($c[6]) 次都沒動（$($c[4])：$($c[3])），請改派或決定")
+                    } elseif ($c[1] -cin 'act', 'overdue' -and $c[8]) { Cmd-Task @('say', $c[0], '--to', $c[8], "巡邏：$($c[4])，現在卡在哪？") }   # an action: to whose it is
                     else { Cmd-Task @('say', $c[0], "巡邏：$($c[4])，現在卡在哪？") }   # the takers, through kit task say
                 }
             }
@@ -10189,7 +10194,7 @@ kit - 管理 AI 寫程式工具的 rule、skill、MCP 和 agent
   kit office say "一句話" [--channel 頻道] [--json]
                                     丟一句話給主管：開一張任務卡，送給主管的格子（office.conf 的 boss=，預設 boss）
   kit office patrol [--nudge] [--idle 分鐘] [--json]
-                                    巡邏：列出看起來卡住的任務（--nudge：問接的格子卡在哪；會議：再問一次還沒回的）
+                                    巡邏：列出看起來卡住的任務（--nudge：問接的格子卡在哪；問了 2 次都沒動，第 3 次交給主管；會議：再問一次還沒回的）
   kit channel list [--agent agent] [--json]
                                     頻道（專案）：各管哪些 repo、有哪些成員、各狀態幾張任務（只在任務上出現的也列；--agent：它在的頻道）
   kit channel set <頻道> [--repo repo]... [--agent agent]... [--json]

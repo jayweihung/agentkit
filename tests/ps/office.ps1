@@ -58,7 +58,7 @@ KitJ office patrol --idle x --json; $r1 = $rc; $j1 = J
 Kit office patrol extra; $r2 = $rc
 Check 'office patrol: --idle not digits, a word: refused' { $r1 -ne 0 -and $j1.error.code -ceq 'usage' -and $r2 -ne 0 }
 Kit api
-Check 'api: 1.40' { $out -ceq '1.40' }
+Check 'api: 1.41' { $out -ceq '1.41' }
 $env:PATH = $withHc; Kit office say '登入頁改好了。'; $env:PATH = $noHc
 Check 'office say: a sentence already ending in 。: no second 。' { (@(Log) -join "`n").Contains('] 新的一句話：登入頁改好了。照辦公室流程：') }
 # patrol: a meeting waiting for replies (kit 0.27.0, kit api 1.32)
@@ -68,6 +68,13 @@ Check 'office patrol: a meeting open the idle window with an agent not replied (
 Set-Content -LiteralPath (Join-Path $FH 'log') -Value $null
 $env:PATH = $withHc; Kit office patrol --nudge; $env:PATH = $noHc
 Check 'office patrol --nudge: a meeting: a notice line, its question again to the agent not replied' { @(Log | Where-Object { $_.EndsWith('t7 [#office #20] 開會：用哪個？請用 kit task say 20 --kind reply 回你的看法（一兩句，有選項就列選項和你建議哪個）。') }).Count -eq 1 -and @(Log | Where-Object { $_.Contains(' t3 ') }).Count -eq 0 -and (ReadT "$TD/20.tsv").EndsWith("`tnotice`t`t`t巡邏：會議等回覆，現在卡在哪？`tdev`n") -and $out.Contains('任務 #20 會議 #1 再問一次：用哪個？') }
+# patrol: nudged twice in a row with nothing else on the card since: the third to the supervisor (kit 0.31.5, kit api 1.41)
+$pn = "$o`treply`t`t`t巡邏：很久沒有動靜，現在卡在哪？`t`n"
+W "$TD/21.tsv" ("$o`tnew`t`t`t沒人動`toffice`n$o`ttake`tdev`tt7`t`t`n" + $pn + "$o`treply`tdev`tt7`t在做`t`n" + $pn + $pn)
+KitJ office patrol --json; $j = J; $s = @($j.stuck | Where-Object { $_.id -eq 21 })
+Set-Content -LiteralPath (Join-Path $FH 'log') -Value $null
+$env:PATH = $withHc; Kit office patrol --nudge; $l1 = @(Log); Kit office patrol --nudge; $env:PATH = $noHc
+Check 'office patrol: nudged twice in a row (a line from the taker starts over): nudged 2, escalated; --nudge: to the supervisor, not the taker; not again within the window' { $s.Count -eq 1 -and $s[0].why -ceq 'idle' -and $s[0].nudged -eq 2 -and $s[0].escalated -eq $true -and $l1.Count -eq 1 -and $l1[0].EndsWith('t3 [#office #21] 巡邏：#21 提醒 接的人 2 次都沒動（很久沒有動靜：沒人動），請改派或決定') -and @(Log).Count -eq 1 -and (Lines 21)[-1][5] -ceq 'boss' }
 Pop-Location
 # kit channel: a channel is a project, the repos it covers and its members (kit 0.30.0, kit api 1.37)
 $CH = Join-Path $OF 'chan'; $CW = Join-Path $CH 'Quark.Tech'; [void](New-Item -ItemType Directory -Force -Path $CW); & git -C $CW init -q 2>$null
