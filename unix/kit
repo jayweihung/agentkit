@@ -797,8 +797,8 @@ plugin_tools() { local t; for t in claude codex omp; do command -v "$t" >/dev/nu
 plugin_market() { # plugin_market NAMES : kit's marketplace lists them (Claude and omp read .claude-plugin, Codex .agents)
     local r n c="" a="" d; r=$(plugin_root)
     for d in "$r"/kit-mcp "$r"/kit-mcp-*; do [ -f "$d/.claude-plugin/plugin.json" ] && c="$c${c:+,}{\"name\":\"${d##*/}\",\"source\":\"./${d##*/}\"}"; done   # Claude's only
-    for n in $1; do
-        c="$c${c:+,}{\"name\":\"$n\",\"source\":\"./$n\"}"
+    for n in $1; do   # (Claude: kit's content hash as the version, so an install again re-records it; a plugin.json version wins there, #152)
+        c="$c${c:+,}{\"name\":\"$n\",\"source\":\"./$n\"$(h=$(state_get plugin "$n"); [ -z "$h" ] || printf ',\"version\":\"%s\"' "$h")}"
         a="$a${a:+,}{\"name\":\"$n\",\"source\":{\"source\":\"local\",\"path\":\"./$n\"},\"policy\":{\"installation\":\"AVAILABLE\",\"authentication\":\"ON_INSTALL\"},\"category\":\"Productivity\"}"
     done
     mkdir -p "$r/.claude-plugin" "$r/.agents/plugins" || return 1
@@ -814,8 +814,8 @@ plugin_install() { # plugin_install TOOL NAME [DIR] : install (again) NAME@kit, 
     local r; r=$(plugin_root)
     case $1 in
         claude) plugin_run claude plugin marketplace add "$r" --scope user && plugin_run claude plugin marketplace update kit &&
-                if [ -n "${3:-}" ]; then ( cd "$3" && plugin_run claude plugin install "$2@kit" --scope local )
-                else plugin_run claude plugin install "$2@kit" --scope user; fi;;
+                if [ -n "${3:-}" ]; then ( cd "$3" && plugin_run claude plugin install "$2@kit" --scope local && { claude plugin update "$2@kit" --scope local -y >/dev/null 2>&1 || :; } )
+                else plugin_run claude plugin install "$2@kit" --scope user && { claude plugin update "$2@kit" --scope user -y >/dev/null 2>&1 || :; }; fi;;   # (installed already: install says so and keeps the old version; update records the new one)
         codex)  plugin_run codex plugin marketplace add "$r" && plugin_run codex plugin add "$2@kit" && codex_plugin_trust "$2";;
         omp)    { omp plugin marketplace update kit >/dev/null 2>&1 || plugin_run omp plugin marketplace add "$r"; } &&
                 if [ -n "${3:-}" ]; then ( mkdir -p "$3/.omp" && cd "$3" && plugin_run omp plugin install "$2@kit" --scope project --force )

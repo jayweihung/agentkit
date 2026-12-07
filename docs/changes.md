@@ -9,6 +9,7 @@
 更新後要做：每台 `kit self-update`。
 
 - 新：`office.conf` 的 `hold=08:30-13:40`（可加星期 `1-5`，沒寫就是平日）：時段裡 kit 不列要重開的 agent（`kit status --json` 的 `relaunch` 是空的、`hold` 是那個時段）、`kit self-update` 不更新（錯誤代碼 `held`，`KIT_HOLD_OK=1` 才更新）。給下單機盤中用：kit 一更新 Kit 面板就重開 agent，交易代理在盤中被重開三次（卡 #151）。不支援跨午夜的時段。
+- 修：外掛沒寫版本號時（例如 unslop、舊的 nvim-jay），Claude Code 記的版本一直是 `unknown`，kit 重裝它只說「已經裝了」、不更新記錄（較舊的 Claude 讀快取，會一直用 11/18 那份）。現在 kit 的外掛清單給 Claude 的每一項寫上 kit 算的內容雜湊當版本（外掛自己的 plugin.json 有寫版本時以它為準），裝完再跑一次 `claude plugin update`，換了內容就記成新的版本（卡 #152）。
 - 新：hc 訊息自動記到卡上。格子收到開頭是 `[#頻道 #N]` 的 hc 訊息時（Claude、Codex 的 UserPromptSubmit hook），kit 把它記成卡 #N 的一行 `hc`（誰送的 → 哪一格收到、原文），只記不送。卡的討論串就是大家講話的先後，兩格互傳定案交叉了，看卡就知道哪一則在後（卡 #152，t5：定案只在 hc 訊息裡、交叉了不知道哪則算數）。`kit task show` 印成「t7 → t8（hc）：…」，`--json` 的 `thread` 裡是 `"kind": "hc"`、`"extra"` 是送的人。`kit task say N --kind hc --to <送的人>` 是它用的寫法。
 - 修：卡片放在別台（`office.conf` 有 `tasks=`）時，`kit note --task N "…"` 在本機找卡，說「沒有任務 #N」；沒給 `--task` 時，這格接的卡也收不到這行進度。現在進度照樣記在這台，卡上那行轉到放卡片那台記（`kit task say N --kind note`：只記在卡上、不送給任何人）。
 - 修：用 `sudo claude` 跑的格，sudo 把 `HC_TERMINAL_ID` 拿掉了，kit 找不到自己在哪一格：卡上記成「<機器>/<使用者名>」，派給那格的行動它標不掉（「別台的格只能標派給自己的行動」，#152 行動 22），也收不到通知、說明頁不更新。現在沒有 `KIT_TAB`／`HC_TERMINAL_ID` 時，kit 往上找最近一個在終端機上、有這兩個變數的程序（那格自己的 shell），一次 kit 只找一次；遠端 `hc exec` 轉來的（`KIT_TASKS_HERE`）和沒有終端機的程序（hc 的常駐程式）不算。Claude 的狀態 hook 也照這樣找。`KIT_TAB_PARENTS=0` 關掉（測試用）。Windows 沒有 sudo 拿掉環境變數的問題，不用改。

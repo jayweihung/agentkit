@@ -2190,7 +2190,8 @@ function Plugin-Names([string]$d) { # the plugins in a source (folders under plu
 function Plugin-Market($names) { # kit's marketplace lists them (Claude and omp read .claude-plugin, Codex .agents); $true when written
     $r = Plugin-Root; $c = @(); $a = @()
     foreach ($n in @($names | Where-Object { $_ })) {
-        $c += '{"name":"' + $n + '","source":"./' + $n + '"}'
+        $h = State-Get 'plugin' $n   # (Claude: kit's content hash as the version, so an install again re-records it; as unix/kit's)
+        $c += '{"name":"' + $n + '","source":"./' + $n + '"' + $(if ($h) { ',"version":"' + $h + '"' }) + '}'
         $a += '{"name":"' + $n + '","source":{"source":"local","path":"./' + $n + '"},"policy":{"installation":"AVAILABLE","authentication":"ON_INSTALL"},"category":"Productivity"}'
     }
     try {
@@ -2214,8 +2215,9 @@ function Plugin-Install([string]$t, [string]$n, [string]$dir = '') { # install (
     $r = Plugin-Root
     switch ($t) {
         'claude' { if (-not ((Plugin-Run claude @('plugin', 'marketplace', 'add', $r, '--scope', 'user')) -and (Plugin-Run claude @('plugin', 'marketplace', 'update', 'kit')))) { return $false }
-                   if ($dir) { return In-Dir $dir { Plugin-Run claude @('plugin', 'install', "$n@kit", '--scope', 'local') } }
-                   return Plugin-Run claude @('plugin', 'install', "$n@kit", '--scope', 'user') }
+                   if ($dir) { return In-Dir $dir { if (Plugin-Run claude @('plugin', 'install', "$n@kit", '--scope', 'local')) { try { $null = & claude plugin update "$n@kit" --scope local -y 2>&1 } catch { }; $true } else { $false } } }
+                   if (Plugin-Run claude @('plugin', 'install', "$n@kit", '--scope', 'user')) { try { $null = & claude plugin update "$n@kit" --scope user -y 2>&1 } catch { }; return $true }   # (installed already: update records the new version)
+                   return $false }
         'codex' { return (Plugin-Run codex @('plugin', 'marketplace', 'add', $r)) -and (Plugin-Run codex @('plugin', 'add', "$n@kit")) -and (Codex-PluginTrust $n) }
         'omp' { if (-not ((Plugin-Run omp @('plugin', 'marketplace', 'update', 'kit') -Quiet) -or (Plugin-Run omp @('plugin', 'marketplace', 'add', $r)))) { return $false }
                 if ($dir) { Ensure-Dir (Join-Path $dir '.omp'); return In-Dir $dir { Plugin-Run omp @('plugin', 'install', "$n@kit", '--scope', 'project', '--force') } }
