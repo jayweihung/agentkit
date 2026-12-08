@@ -4,11 +4,17 @@
 更新：`kit self-update`，再 `kit sync`；終端機程式整個關掉重開。
 **每台跑 agent 的電腦或主機都要更新**（例如連到的 Linux），不然那台的 agent 用不到新功能。
 
+## 0.32.17（2026-12-09）
+
+更新後要做：每台 `kit self-update`，再 `kit sync`。
+
+- 改：卡在第一個提示的那題（0.32.16）：`kit office patrol` 看到有格的 agent 開起來就停在第一個提示（hc 說 blocked、turn 0，多半是 Claude 的「信任這個資料夾嗎」）超過 3 分鐘（`KIT_STUCK_MIN`），自動掛一題「要你按：<機器/格> 的 <agent> 停在第一個提示…」，附步驟：在任一個終端機貼上 `hc attach <格>`（可複製）、選 Yes、按 Ctrl+\ 離開（背景開的格沒畫在畫面上，hc 記的位置是它的上層格，所以不叫人去點）；那格動了或關了，題目自動收掉。hc 認得的每台都看（#213：home/t1p 背景開，停在信任提示一個多小時沒人看到）。
+
 ## 0.32.16（2026-12-09）
 
 更新後要做：每台 `kit self-update`，再 `kit sync`。
 
-- 新：`kit office patrol` 看到有格的 agent 開起來就停在第一個提示（hc 說 blocked、turn 0，多半是 Claude 的「信任這個資料夾嗎」）超過 3 分鐘（`KIT_STUCK_MIN`），自動掛一題「要你按：<機器/格> 的 <agent> … 在 Herdr 左邊點「<那格>」，選 Yes」；那格動了或關了，題目自動收掉。hc 認得的每台都看（#213：home/t1p 背景開，停在信任提示一個多小時沒人看到）。
+- 新：`kit office patrol` 看到有格的 agent 開起來就停在第一個提示（hc 說 blocked、turn 0，多半是 Claude 的「信任這個資料夾嗎」）超過 3 分鐘（`KIT_STUCK_MIN`），自動掛一題；那格動了或關了，題目自動收掉（#213）。
 
 ## 0.32.15（2026-12-09）
 
