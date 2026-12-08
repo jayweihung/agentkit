@@ -10411,7 +10411,7 @@ function Tab-Resume($rest) { # kit tab resume TAB [--json]: the Claude conversat
     $d = Tab-Get $t 'dir'                                              # in the folder it last ran in, not wherever the tab's shell is (#223: t1h's shell came back in ~)
     if ($d -and [IO.Path]::IsPathRooted($d) -and $d.TrimEnd('/', '\') -cne $script:UserHome.TrimEnd('/', '\') -and (Test-Path -LiteralPath $d -PathType Container)) {
         $dq = if ($script:OnWindows) { $d.Replace("'", "''") } else { $d.Replace("'", "'\''") }   # the tab's shell: PowerShell there, sh here
-        $line = "cd '$dq' && $line"
+        $and = ([string][char]38) * 2; $line = "cd '$dq' $and $line"   # (typed into the tab's shell; kit.ps1 itself keeps to PowerShell 5.1 syntax)
     }
     $null = Hc-Out @('send', '--force', $id, $line); if ($script:HcRc -ne 0) { Die-C unreachable "打不進分頁 ${id}（hc send 失敗）：自己在那一格打 $line" }
     if ($json) { Out-Json "{`"kit`": $(Json-S $KitVersion), `"api`": $(Json-S $KitApi), `"tab`": $(Json-S $id), `"tool`": `"claude`", `"session`": $(Json-S $sid), `"typed`": $(Json-S $line)}" }
