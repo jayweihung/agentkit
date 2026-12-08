@@ -154,6 +154,7 @@ $env:HC_TERMINAL_ID = 't6'; Kit task take $e
 KitJ task act $e 'CI 綠了就合併' --wait ci:34F3AC7DEADBEEF --json; $j1 = J
 Kit task act $e 'PR 合併後部署'; Kit task act $e 2 --wait pr:5550 --eta 5; $o2 = $out
 Kit task act $e '等回答' --wait ask:q9; Kit task act $e '等 qa 看完'
+$env:KIT_TAB = 't6'; Kit pending add --keep --id q9 '要不要上線'; Remove-Item env:KIT_TAB   # (the question is there: a wait still to come, #188 lists one for no question)
 Kit task act $e '審查過了就發' --wait review:ABCDEF1234567 --eta 30
 Kit task stopcheck; $o3 = $out; Remove-Item env:HC_TERMINAL_ID
 $wl = @((ReadT "$TD/$e.tsv").Split("`n") | Where-Object { $_.Split("`t").Count -ge 6 -and $_.Split("`t")[1] -ceq 'wait' } | ForEach-Object { $c = $_.Split("`t"); $x = $c[5].Split('|'); "$($c[4]) $($x[0]):" + $(if ($x[1]) { [long]$x[1] - [long]$c[0] } else { 'none' }) })
