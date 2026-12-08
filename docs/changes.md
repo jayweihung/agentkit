@@ -8,6 +8,7 @@
 
 更新後要做：每台 `kit self-update`，再 `kit sync`（Claude 的 SubagentStop 鉤子）。
 
+- 新：巡邏把開了 4 小時都沒人接的卡交給主管（#185）。放卡片那台的 `kit office patrol` 看到還沒做完、沒有任何格接著（沒人 take，或接了又放）的卡，開了超過 4 小時，就記成主管接、用 hc 告訴它「派給該做的格，或不做了收掉」；接了就不再重複。時間：`KIT_TAKE_AGE`（秒，預設 14400）。
 - 新：卡上最後一項行動標做完時，叫接卡的格收卡（#185：三張卡行動全做完卻掛了一天沒人收）。`kit task act N K done` 做完的是最後一項，就用 hc 告訴每個還接著這張卡的格「行動都做完了（最後一項 #K：…）：照卡上的驗證驗過就 kit task done N …，還有事就加下一項」，卡上記一行 notice；標的就是接卡的那格，直接印這句。
 - 新：`kit task act … --agent` 指到只有 shell、沒有 agent 在跑的格（hc 看前景程式是 bash、zsh、pwsh 這類）就擋下（`usage`）：「那格沒有 agent 在跑，派了沒人做：改派別格，或先在那格開 agent」（#185：派給 svc-gpu/t18 的行動放了一天）。查不到那一格、沒有 hc：照收。
 - 修：commit 寫 `Action: K`，CI 送事件時又帶了 `--task N`（app-ci 都會帶）就不會自動標 done。現在帶 `--task N` 也讀 commit 的 `Action:`，只要 commit 的 `Task:` 就是 N。

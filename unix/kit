@@ -6053,6 +6053,24 @@ rca_check() { # rca_check PATROL_OUT : cards stuck in one channel (not yours to 
           say "開了任務 #${TN} 找根因：${ch:+#$ch }${n} 張卡（${z}）" )
     done
 }
+TAKE_AGE=${KIT_TAKE_AGE:-14400}   # seconds: a card no tab took this long after it was opened goes to the supervisor
+boss_take() { # boss_take : each card not done that no tab has on it TAKE_AGE after it was opened: the supervisor takes it and is told
+    # to hand it out or close it (#185: cards sat a day with no one on them; the patrol only listed them)
+    local id x t now
+    office_boss || return 0
+    now=$(date +%s)
+    for id in $(cd "$TASK_DIR" 2>/dev/null && ls 2>/dev/null | sed -n 's/^\([0-9][0-9]*\)\.tsv$/\1/p' | sort -n); do
+        x=$(LC_ALL=C awk -F'\t' -v now="$now" -v age="$TAKE_AGE" '$1 !~ /^[0-9]+$/ || NF < 5 { next }
+            $2 == "new" { s = $1 } $2 == "done" || $2 == "set" && $6 == "state" { d = $2 == "done" || $5 == "done" }
+            $2 == "take" || $2 == "off" || $2 == "from" { w = $3 != "" ? $3 : "@" $4; if ($2 == "off") delete on[w]; else on[w] = 1 }
+            END { for (w in on) exit; if (!d && s != "" && now - s >= age) print s }' "$TASK_DIR/$id.tsv")
+        [ -n "$x" ] || continue
+        ( TN=$id; TF="$TASK_DIR/$id.tsv"; t=$(task_agent_tab "$OB") || t=""
+          task_add take "" "" "$OB" "$t"; [ -z "$t" ] || task_take_tab "$t" "$TN"
+          TASK_KEY=task:$TN:boss cmd_task say "$TN" --to "$OB" "巡邏：這張卡 $(note_ago "$x")開的，到現在都沒有人接，交給主管接：派給該做的格，或不做了收掉" >/dev/null 2>&1
+          say "任務 #${TN} $(note_ago "$x")開的，沒人接：交給 ${OB}" )
+    done
+}
 cmd_office() { # kit office say "一句話" [--channel C] [--tab TAB] [--json] | kit office report ["text" | --file F] [--json] | kit office patrol [--nudge] [--idle MIN] [--json] | kit office metrics [--days N] [--json] [--raw] | kit office mine [--clear ID | --cleared] [--json] (README: kit office)
     local use="用法：kit office say \"一句話\" [--channel 頻道] [--tab 格子] [--json] | kit office report [\"早報\" | --file 檔案] [--json] | kit office patrol [--nudge] [--idle 分鐘] [--json] | kit office metrics [--days 天數] [--json] | kit office mine [--clear 編號 | --cleared] [--json]"
     local sub=${1:-} json="" ch="" tb="" fl="" nudge="" idle=120 days=7 raw="" w="" a t ok=false out ti id why s x z r ag my js="" xe uw wk wkey wo j k nd co f fw=() rp rj="" ow dn dc mc="" ml=""
@@ -6184,6 +6202,7 @@ EOF2
                 [ -z "$as" ] || out="${out:+$out$LF}$as"
             fi
             rca_check "$out"                                              # the same way stuck on 3 cards or more: a card to find the root cause
+            boss_take                                                     # a card no one took in 4 hours: the supervisor takes it
             dc=$(set -- "$TASK_DIR"/[0-9]*.tsv; [ -f "$1" ] && LC_ALL=C awk -F'\t' 'FNR == 1 { if (d) printf " %s", f; f = FILENAME; sub(/.*\//, "", f); sub(/\.tsv$/, "", f); d = 0 }
                 $2 == "done" || $2 == "set" && $6 == "state" { d = $2 == "done" || $5 == "done" } END { if (d) printf " %s", f; print " " }' "$@")   # (the cards done: their [#ch #N] posts are no one's to answer)
             co=$(for f in "$CHAN_DIR"/*.tsv; do x=${f##*/}; x=${x%.tsv}; [ -f "$f" ] && valid_name "$x" && chan_cards patrol "$x" -v idle=$((idle * 60)) -v dc="${dc:- }"; done)   # channel questions no one answered

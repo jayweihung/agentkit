@@ -7015,6 +7015,23 @@ function Rca-Check($out) { # cards stuck in one channel (not yours to decide) Rc
         Say "開了任務 #$($tm[0]) 找根因：$(if ($k) { "#$k " })$($n[$k]) 張卡（$z）"
     }
 }
+$script:TakeAge = if ($env:KIT_TAKE_AGE) { [long]$env:KIT_TAKE_AGE } else { 14400 }   # (as unix/kit's TAKE_AGE)
+function Boss-Take { # each card not done that no tab has on it TakeAge after it was opened: the supervisor takes it and is told (as unix/kit's boss_take)
+    $ob = Office-Boss; if (-not $ob[1]) { return }
+    if (-not (Test-Path -LiteralPath $TaskDir -PathType Container)) { return }
+    $now = [DateTimeOffset]::UtcNow.ToUnixTimeSeconds()
+    $ids = @(Get-ChildItem -LiteralPath $TaskDir -File | Where-Object { $_.Name -cmatch '^[0-9]+\.tsv\z' } | ForEach-Object { [long]$_.Name.Substring(0, $_.Name.Length - 4) } | Sort-Object)
+    foreach ($id in $ids) { $f = Join-Path $TaskDir "$id.tsv"; $s = ''; $d = $false; $on = @{}
+        foreach ($l in [IO.File]::ReadAllLines($f, $Utf8)) { $e = $l.Split("`t"); if ($e.Count -lt 5 -or $e[0] -cnotmatch '^[0-9]+\z') { continue }
+            if ($e[1] -ceq 'new') { $s = $e[0] } elseif ($e[1] -ceq 'done' -or ($e[1] -ceq 'set' -and $e.Count -ge 6 -and $e[5] -ceq 'state')) { $d = $e[1] -ceq 'done' -or $e[4] -ceq 'done' }
+            elseif ($e[1] -cin 'take', 'off', 'from') { $w = if ($e[2]) { $e[2] } else { '@' + $e[3] }; if ($e[1] -ceq 'off') { $on.Remove($w) } else { $on[$w] = 1 } } }
+        if ($on.Count -or $d -or -not $s -or $now - [long]$s -lt $script:TakeAge) { continue }
+        $t = Task-AgentTab $ob[0]; Task-Add $f 'take' '' '' $ob[0] $t; if ($t) { Task-TakeTab $t "$id" }
+        $q0 = $script:Quiet; $script:Quiet = $true; $k0 = $script:TaskKey; $script:TaskKey = "task:${id}:boss"
+        try { Cmd-Task @('say', "$id", '--to', $ob[0], "巡邏：這張卡 $(Note-Ago $s)開的，到現在都沒有人接，交給主管接：派給該做的格，或不做了收掉") } catch { } finally { $script:Quiet = $q0; $script:TaskKey = $k0 }
+        Say "任務 #$id $(Note-Ago $s)開的，沒人接：交給 $($ob[0])"
+    }
+}
 function Cmd-Office($rest) { # kit office say "一句話" [--channel C] [--tab TAB] [--json] | kit office report ["text" | --file F] [--json] | kit office patrol [--nudge] [--idle MIN] [--json] | kit office metrics [--days N] [--json] [--raw] | kit office mine [--clear ID | --cleared] [--json] (as unix/kit's cmd_office)
     $use = '用法：kit office say "一句話" [--channel 頻道] [--tab 格子] [--json] | kit office report ["早報" | --file 檔案] [--json] | kit office patrol [--nudge] [--idle 分鐘] [--json] | kit office metrics [--days 天數] [--json] | kit office mine [--clear 編號 | --cleared] [--json]'
     $rest = @($rest | Where-Object { $null -ne $_ }); $sub = if ($rest.Count -gt 0) { [string]$rest[0] } else { '' }
@@ -7147,6 +7164,7 @@ function Cmd-Office($rest) { # kit office say "一句話" [--channel C] [--tab T
             foreach ($x in $as) { $c = ([string]$x).Split([char]31); if (-not $tsx.ContainsKey($c[8])) { $tsx[$c[8]] = Tab-State $c[8] }
                 if ($tsx[$c[8]] -cne 'live') { $c[1] = if ($tsx[$c[8]] -ceq 'gone') { 'unreachable' } else { 'no_agent' }; $out += ,($c -join [string][char]31) } }
             Rca-Check $out                                               # the same channel stuck on 3 cards or more: a card to find the root cause
+            Boss-Take                                                    # a card no one took in 4 hours: the supervisor takes it
             $co = New-List 'object'                                      # channel questions no one answered: @(channel, id, since, text, nudged within idle, nudges, ago, who asked) (as unix/kit's)
             if (Test-Path -LiteralPath $ChanDir -PathType Container) {
                 $cn = [string[]]@(Get-ChildItem -LiteralPath $ChanDir -File -Filter '*.tsv' | ForEach-Object { $_.Name.Substring(0, $_.Name.Length - 4) } | Where-Object { Valid-Name $_ }); [Array]::Sort($cn, [StringComparer]::Ordinal)

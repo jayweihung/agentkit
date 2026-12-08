@@ -349,4 +349,15 @@ r1=$(cd "$RC/w" && PATH="$FHC:$PATH" AGENTKIT_CONFIG="$RC/conf" "$KIT" office pa
 check "office patrol: 3 cards of #qt-app quiet 5 hours: a root-cause card (an action for the supervisor, woken), once; #web's one card: none" 'case $r1 in *"開了任務 #5 找根因：#qt-app 3 張卡（很久沒有動靜 3 張）"*) true;; *) false;; esac && [ "$(head -n 1 "$RC/conf/notes/tasks/5.tsv" | cut -f2,5,6)" = "$(printf "new\t根因：#qt-app 的 3 張卡卡住超過 4 小時（很久沒有動靜 3 張）\tqt-app")" ] && grep -q "	act	.*找共同的根因、改成機制：#3 #2 #1（很久沒有動靜 3 張）.*	|boss$" "$RC/conf/notes/tasks/5.tsv" && [ "$(cut -f1,2 "$RC/conf/notes/tasks/rca.tsv")" = "$(printf "qt-app\t5")" ] && [ ! -f "$RC/conf/notes/tasks/6.tsv" ] && printf "%s" "$r2" | mj /dev/stdin "assert d[\"stuck\"]"'
 if [ -n "$PWSH" ]; then r3=$(cd "$RC/w" && PATH="$FHC:$PATH" AGENTKIT_CONFIG="$RC/conf2" "$PWSH" -NoProfile -File "$HERE/../windows/kit.ps1" office patrol 2>&1)
     check "kit.ps1 office patrol: the same root-cause card" '[ "$(cut -f2,3,5,6 "$RC/conf/notes/tasks/5.tsv" | grep -v notice)" = "$(cut -f2,3,5,6 "$RC/conf2/notes/tasks/5.tsv" | grep -v notice)" ] && [ ! -f "$RC/conf2/notes/tasks/6.tsv" ]'; fi
+# patrol: a card not done that no tab took 4 hours after it was opened: the supervisor takes it and is told (#185)
+BT="$T/bosstake"; mkdir -p "$BT/w" "$BT/conf/notes/tasks" "$BT/conf/tabs/t3"; printf 'agent\tboss\n' > "$BT/conf/tabs/t3/tab.tsv"
+o=$(( $(date +%s) - 18000 )); y=$(( $(date +%s) - 3600 ))
+printf '%s\tnew\t\t\t沒人接\tweb\n' $o > "$BT/conf/notes/tasks/1.tsv"; printf '%s\tnew\t\t\t有人接\tweb\n%s\ttake\tdev\tt7\t\t\n' $o $o > "$BT/conf/notes/tasks/2.tsv"
+printf '%s\tnew\t\t\t才一小時\tweb\n' $y > "$BT/conf/notes/tasks/3.tsv"; printf '%s\tnew\t\t\t做完了\tweb\n%s\tdone\t\t\tx\t\n' $o $o > "$BT/conf/notes/tasks/4.tsv"
+printf '%s\tnew\t\t\t接了又放\tweb\n%s\ttake\tdev\tt7\t\t\n%s\toff\tdev\tt7\t\t\n' $o $o $o > "$BT/conf/notes/tasks/5.tsv"
+cp -R "$BT/conf" "$BT/conf2"; : > "$FHC/log"
+b1=$(cd "$BT/w" && PATH="$FHC:$PATH" AGENTKIT_CONFIG="$BT/conf" "$KIT" office patrol 2>&1); b2=$(cd "$BT/w" && PATH="$FHC:$PATH" AGENTKIT_CONFIG="$BT/conf" "$KIT" office patrol 2>&1)
+check "office patrol: cards no tab took 4 hours after opened (one let go too): the supervisor takes them, told over hc; taken, an hour old, done: not; again: not twice" 'case $b1 in *"任務 #1 5 小時前開的，沒人接：交給 boss"*"任務 #5 5 小時前開的，沒人接：交給 boss"*) true;; *) false;; esac && case $b2 in *沒人接*) false;; *) true;; esac && for n in 1 5; do [ "$(grep -c "	take	boss	t3	" "$BT/conf/notes/tasks/$n.tsv")" = 1 ] || exit 1; done && ! grep -q "	take	boss" "$BT/conf/notes/tasks/2.tsv" "$BT/conf/notes/tasks/3.tsv" "$BT/conf/notes/tasks/4.tsv" && grep -q "t3 .*巡邏：這張卡 5 小時前開的，到現在都沒有人接，交給主管接" "$FHC/log"'
+if [ -n "$PWSH" ]; then b3=$(cd "$BT/w" && PATH="$FHC:$PATH" AGENTKIT_CONFIG="$BT/conf2" "$PWSH" -NoProfile -File "$HERE/../windows/kit.ps1" office patrol 2>&1)
+    check "kit.ps1 office patrol: the same cards taken by the supervisor" 'for n in 1 2 3 4 5; do [ "$(cut -f2-6 "$BT/conf/notes/tasks/$n.tsv" | grep -v "	reply	")" = "$(cut -f2-6 "$BT/conf2/notes/tasks/$n.tsv" | grep -v "	reply	")" ] || exit 1; done'; fi
 finish
