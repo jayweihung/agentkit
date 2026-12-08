@@ -241,7 +241,7 @@ check "task act --wait ask:<bare tab id> hc does not know: not taken (which mach
 if [ -n "$PWSH" ]; then p5=$(PATH="$RH:$PATH" tp act "$q" "等別台" --wait ask:t77 2>&1); d5=$?; check "kit.ps1 --wait ask:<bare tab id>: the same" '[ $d5 -ne 0 ] && same "$p5" "$r5"'; fi
 mkdir -p "$TK/conf/notes/pending"; : > "$TK/conf/notes/pending/q-confirm-8"
 k1=$(PATH="$RH:$PATH" tk act "$q" "等沒人送的" --wait ask:nobody-key 2>&1 >/dev/null); k2=$?; k3=$(PATH="$RH:$PATH" tk act "$q" "等掛的題" --wait ask:q-confirm-8 2>&1 >/dev/null); k4=$(PATH="$RH:$PATH" tk act "$q" "等這格" --wait ask:t9 2>&1 >/dev/null)
-check "task act --wait ask:<key> not a pending here, not a tab or agent: 提醒 (taken); a pending here, a tab: nothing said (kit 0.32.10)" '[ $k2 = 0 ] && [ "$k1" = "kit: 提醒：ask:nobody-key 不是這台的 pending 題，也不是格或 agent：沒人跑 kit event ask nobody-key 就不會醒（題或格在別台可以不管；等站長答題，用 kit pending add --id nobody-key 掛題）" ] && [ -z "$k3$k4" ]'
+check "task act --wait ask:<key> not a pending here, not a tab or agent: 提醒 (taken); a pending here, a tab: no 提醒 (kit 0.32.10; the tab itself is told, 9858d8c)" '[ $k2 = 0 ] && [ "$k1" = "kit: 提醒：ask:nobody-key 不是這台的 pending 題，也不是格或 agent：沒人跑 kit event ask nobody-key 就不會醒（題或格在別台可以不管；等站長答題，用 kit pending add --id nobody-key 掛題）" ] && [ -z "$k3" ] && case $k4 in *提醒*) false;; esac'
 if [ -n "$PWSH" ]; then j1=$(PATH="$RH:$PATH" tp act "$q" "PS 等沒人送的" --wait ask:nobody-key 2>&1 >/dev/null); j3=$(PATH="$RH:$PATH" tp act "$q" "PS 等掛的題" --wait ask:q-confirm-8 2>&1 >/dev/null); check "kit.ps1 --wait ask:<key> no one sends: the same" 'same "$j1" "$k1" && [ -z "$j3" ]'; fi
 if [ -n "$PWSH" ]; then
     p1=$(PATH="$RH:$PATH" tp act "$q" "給別台的" --agent t77 2>&1); p2=$(PATH="$RH:$PATH" tp say "$q" "問" --to t78 2>&1)
