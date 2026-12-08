@@ -6064,6 +6064,15 @@ function Cmd-Pending($rest) { # kit pending | kit pending add "<what>" [--id ID]
     try { Ensure-Dir $PendDir } catch { }
     if (-not (Test-Path -LiteralPath $PendDir -PathType Container)) { Die-C no-write "寫不進 $PendDir" }
     Pend-Prune
+    if ($tk -and $text.StartsWith('驗收', [StringComparison]::Ordinal)) {   # one 驗收 per card (#152): a second one names the first, jay sees it once
+        $tkn = [string][long]($tk -replace '^#', ''); $asks = @(Task-Asks)
+        foreach ($o in @(Pend-Ids)) {
+            if ($o -ceq $id) { continue }
+            $or = Pend-Read $o
+            if (-not $or -or -not ([string]$or[3]).StartsWith('驗收', [StringComparison]::Ordinal)) { continue }
+            if ((Pend-Task $o $or[2] $asks) -ceq $tkn) { Say "#$tkn 已經有驗收題 $o 在等站長，沒有再掛一題（要換內容：kit pending done $o 再掛）"; return }
+        }
+    }
     $since = [string]([DateTimeOffset]::UtcNow.ToUnixTimeSeconds()); $old = Pend-Read $id; if ($old) { $since = $old[2] }   # the same item again: it has waited since then
     $dir = if ($cpid) { Proc-Cwd ([int]$cpid) } elseif (Far-Tab $ht[0]) { '' } else { (Get-Location).ProviderPath }
     $f = Join-Path $PendDir $id

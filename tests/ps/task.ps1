@@ -75,6 +75,9 @@ Kit pending add --keep --id a3 '沒有任務的'
 KitJ status --json; $j = J
 $p = @{}; foreach ($x in @($j.pending)) { $p[$x.id] = $x }; $t = @{}; foreach ($x in @($j.tasks)) { $t[[string]$x.id] = $x }
 Check 'pending add: the tab''s task, or --task: an ask line; status --json: pending task at the end, the cards'' asks' { (ReadT "$TD/1.tsv").Contains("`task`tdev`tt7`t要你同意：上線`ta1`n") -and (Keys $p['a1']).EndsWith(',choices,task,sign,fyi,say,in,blocking,default,auto_at,pages,steps,check,check_result') -and $p['a1'].task -eq 1 -and $p['a2'].task -eq 3 -and $null -eq $p['a3'].task -and (@($t['1'].asks) -join ',') -ceq 'a1' -and (@($t['3'].asks) -join ',') -ceq 'a2' }
+Kit pending add --keep --id v1 --task 3 '驗收：一'; Kit pending add --keep --id v2 --task 3 '驗收：二'; $o6 = $out; $r6 = $rc
+Check 'pending add: a second 驗收 on the same card is not asked; the first is named (#152)' { (Test-Path -LiteralPath (Join-Path $TK 'conf/notes/pending/v1')) -and -not (Test-Path -LiteralPath (Join-Path $TK 'conf/notes/pending/v2')) -and $r6 -eq 0 -and $o6.Contains('#3 已經有驗收題 v1') }
+Kit pending done v1
 $env:PATH = $withHc; Kit pending answer a1 '好，上吧'; $r1 = $rc; $env:PATH = $noHc
 Kit pending done a2
 KitJ task show 1 --json; $j1 = J; KitJ task show 3 --json; $j3 = J
