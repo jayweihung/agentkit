@@ -1131,6 +1131,21 @@ if [ -n "$PWSH" ]; then
     ps=$(C5="$TK/confin" storyinto "$PWSH" -NoProfile -File "$HERE/../windows/kit.ps1")
     check "kit.ps1 event --into: the same" 'same "$ps" "$st"'
 fi
+# the card's stuck line in words, as the Kit panel's waitText (#171: it showed ci:<sha>)
+storystk() { # storystk KIT... : the stuck line of a card waiting ci:<long sha>, one waiting ask:<a tab>, one waiting for its action 1
+    local x y z; t5() { ( cd "$W" && AGENTKIT_CONFIG="$C5" PATH="$FH5:$PATH" "$@" ); }
+    x=$(t5 "$@" task new "stk 一" --json 2>/dev/null | mj /dev/stdin "print(d[\"id\"])"); t5 "$@" task act "$x" "等 CI" --agent t82 --wait ci:abcdef1234567890 >/dev/null 2>&1
+    y=$(t5 "$@" task new "stk 二" --json 2>/dev/null | mj /dev/stdin "print(d[\"id\"])"); t5 "$@" task act "$y" "等 t82" --agent t82 --wait ask:t82 >/dev/null 2>&1
+    z=$(t5 "$@" task new "stk 三" --json 2>/dev/null | mj /dev/stdin "print(d[\"id\"])"); t5 "$@" task act "$z" "先" --agent t82 --wait ci:1234567 >/dev/null 2>&1; t5 "$@" task act "$z" "後" --agent t82 --after 1 >/dev/null 2>&1; t5 "$@" task act "$z" 1 done --proof 測過#1 >/dev/null 2>&1
+    for n in $x $y $z; do t5 "$@" task show "$n" --json 2>/dev/null | mj /dev/stdin "print(d[\"stuck\"].split(\"（\")[0])"; done
+}
+rm -rf "$TK/confstk"; cp -R "$TK/conf" "$TK/confstk"
+st=$(C5="$TK/conf" storystk "$KIT")
+check "task show --json stuck: the wait in words (等 CI <7>, 等 <tab> 回), not kind:key (#171)" '[ "$st" = "$(printf "%s\n" "行動 #1 等 CI abcdef1" "行動 #1 等 t82 回" "行動 #2 還沒動")" ] || { printf "%s\n" "$st" >&2; false; }'
+if [ -n "$PWSH" ]; then
+    ps=$(C5="$TK/confstk" storystk "$PWSH" -NoProfile -File "$HERE/../windows/kit.ps1")
+    check "kit.ps1 stuck in words: the same" 'same "$ps" "$st"'
+fi
 # ---------- an action whose after are done but that waits for its own event (ask, ci): not 等的行動都做完了還沒開始 (#152-12 was, waiting for jay's 放行) ----------
 WA="$T/waitact"
 wa() { # wa KIT... : a card, action 1 done, action 2 after it waiting ask:x; patrol --json's act lines for it

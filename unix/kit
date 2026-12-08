@@ -4406,6 +4406,13 @@ function gm(x) { return x != "" && (x == hagent || x == htab) }   # an owner or 
 function ago(t,   d) { d = now - t; return d < 60 ? "剛剛" : d < 3600 ? int(d / 60) " 分鐘前" : d < 86400 ? int(d / 3600) " 小時前" : int(d / 86400) " 天前" }
 function af(e,   p) { p = index(e, "|"); return p && substr(e, 1, p - 1) ~ /^[0-9]+(,[0-9]+)*$/ ? substr(e, 1, p - 1) : "" }   # act: after
 function ax(e,   p) { p = index(e, "|"); return p ? substr(e, p + 1) : "" }                                                # act: --agent
+function wtx(x,   p, k, y, l) { if (index(x, "after:") == 1) { y = substr(x, 7); gsub(/,/, "、#", y); return " #" y " 做完" }   # a wait for people, after 等 (as the Kit panel waitText,
+    p = index(x, ":"); k = substr(x, 1, p - 1); y = substr(x, p + 1)                                                                 # #171: the card stuck line showed ci:<sha>)
+    if (k == "ask") return (y in live) ? "你回答" : " " y " 回"
+    if (k == "time") return "到點（" (y + 0 > now ? "還 " int((y - now + 59) / 60) " 分" : "到了") "）"
+    if (y ~ /^[0-9a-f]+$/ && length(y) > 7) y = substr(y, 1, 7)
+    l = k == "ci" ? " CI" : k == "scratch" ? "試跑" : k == "pr" ? " PR" : k == "review" ? "審查" : k == "deploy" ? "上線" : k == "on" ? "事件" : " " k
+    return l " " y }
 function nask(x,   i) { if ((x in live) || x ~ /(^|\/)t[0-9][0-9a-z]*$/ || index(" " ENVIRON["TASK_AGENTS"] " ", " " x " ")) return 0   # ask:X no one answers: not a question here now,
     for (i = 1; i <= n; i++) if (K[i] == "ask" && E[i] == x) return 0; return 1 }                                          # not a tab, not an agent known, not a question on this card ever
 function wkd(j) { return substr(wk[j], 1, index(wk[j], ":") - 1) }   # the wait of an action: its kind, its key, its state
@@ -4488,8 +4495,7 @@ function flush(   i, j, k, st, ti, ch, go, ve, wy, bd, pv, ls, last, sd, since, 
         else if (nl2[j] || (j in wm)) { nst[j] = "doing"; nsi[j] = nl2[j] && T[nl2[j]] + 0 > wm[j] + 0 ? T[nl2[j]] + 0 : wm[j] + 0 }
         else { nst[j] = "idle"; nsi[j] = jt0 } }
     sw = ""; if (st != "done") for (j = 1; j <= nc; j++) if (nst[j] == "idle" || nst[j] == "waiting") {   # the card: where it is stuck now (its first action not done nor moving)
-        x = nwk[j]; if (index(x, "after:") == 1) x = substr(x, 7) " 做完"
-        sw = "行動 #" j (nst[j] == "idle" ? " 還沒動" : " 等 " x) "（" (nown[j] != "" ? nown[j] : "你") "，" du(nsi[j]) "）"; break }
+        sw = "行動 #" j (nst[j] == "idle" ? " 還沒動" : " 等" wtx(nwk[j])) "（" (nown[j] != "" ? nown[j] : "你") "，" du(nsi[j]) "）"; break }
     if (since == "" || !hit || (mode ~ /^(json|line|status|patrol|left|event|page|mine)$/ && !all && st == "done") || (max && ++cnt > max)) return
     if (mode == "chan") { print ch "\t" st; return }   # kit channel list: "channel TAB state" of every task, done ones too
     for (j = 1; j <= nm; j++) { i = mi[j]; ee = (j in me) ? me[j] : n + 1; mg[j] = split(E[i], G, ","); rp[j] = 0; mw[j] = ""   # meetings: who replied (a reply line of theirs before its end; not a patrol)

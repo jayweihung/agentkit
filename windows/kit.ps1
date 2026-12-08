@@ -6085,6 +6085,15 @@ function Task-Open([string]$f) { # as unix/kit's task_open: the actions on card 
     foreach ($kk in @($o.Keys | Sort-Object { [long]$_ })) { , @($kk, [string]$o[$kk], $(if ($w.ContainsKey($kk)) { [string]$w[$kk] } else { '' }), [string]$tx[$kk]) }
 }
 function Task-Nz([string]$s) { $s -creplace '[0-9A-Fa-f]{7,}', '' -creplace '[0-9 \t\n\v\f\r!-/:-@\[-`{-~]', '' -creplace '[，。、：；！？「」『』（）【】《》〈〉…—～·　]', '' }   # repeat: a text with no shas, digits, spaces, punctuation (as unix/kit's nz)
+function Wait-Text([string]$x, $live, [long]$now) { # a wait for people, after 等 (as unix/kit's wtx; the Kit panel's waitText, #171)
+    if ($x.StartsWith('after:', [StringComparison]::Ordinal)) { return ' #' + $x.Substring(6).Replace(',', '、#') + ' 做完' }
+    $p = $x.IndexOf(':'); $k = $x.Substring(0, $p); $y = $x.Substring($p + 1)
+    if ($k -ceq 'ask') { if ($live.ContainsKey($y)) { return '你回答' } else { return " $y 回" } }
+    if ($k -ceq 'time') { return '到點（' + $(if ([long]$y -gt $now) { "還 $([Math]::Floor(([long]$y - $now + 59) / 60)) 分" } else { '到了' }) + '）' }
+    if ($y -cmatch '^[0-9a-f]+\z' -and $y.Length -gt 7) { $y = $y.Substring(0, 7) }
+    $l = switch -CaseSensitive ($k) { 'ci' { ' CI' } 'scratch' { '試跑' } 'pr' { ' PR' } 'review' { '審查' } 'deploy' { '上線' } 'on' { '事件' } default { " $k" } }
+    "$l $y"
+}
 function Ask-Agents { # the agent names an ask: can wait for: each tab's agent here, the supervisor, each channel's lead, space between (as unix/kit's ask_agents)
     $a = New-List; $d = Join-Path $KitConf 'tabs'
     if (Test-Path -LiteralPath $d -PathType Container) { foreach ($t in @(Get-ChildItem -LiteralPath $d -Directory)) { $f = Join-Path $t.FullName 'tab.tsv'
@@ -6188,7 +6197,7 @@ function Task-Cards([string]$mode, $ids, [bool]$all = $false, [int]$max = 0, [st
             $nsx[$j] = @($sn, $si, $ow)
             $nw[$j] = '{"state": ' + (Task-Q $sn) + ', "who": ' + (Task-Qn $ow) + ', "since": ' + $si + '000, "wait": ' + (Task-Qn $wt) + ', "next": ' + $(if ($nx) { "$([long]$nx)000" } else { 'null' }) + ', "last": ' + $(if ($l -ge 0) { '{"at": ' + $ev[$l][0] + '000, "who": ' + (Task-Q $(if ($ev[$l][2]) { $ev[$l][2] } else { $ev[$l][3] })) + ', "text": ' + (Task-Q $ev[$l][4]) + '}' } else { 'null' }) + '}'
             if (-not $sw -and $st -cne 'done' -and ($sn -ceq 'idle' -or $sn -ceq 'waiting')) { $d = $now - $si
-                $sw = '行動 #' + $j + $(if ($sn -ceq 'idle') { ' 還沒動' } else { ' 等 ' + $(if ($wt.StartsWith('after:', [StringComparison]::Ordinal)) { $wt.Substring(6) + ' 做完' } else { $wt }) }) + '（' + $(if ($ow) { $ow } else { '你' }) + '，' + $(if ($d -lt 60) { '不到 1 分鐘' } elseif ($d -lt 3600) { "$([Math]::Floor($d / 60)) 分鐘" } elseif ($d -lt 86400) { "$([Math]::Floor($d / 3600)) 小時" } else { "$([Math]::Floor($d / 86400)) 天" }) + '）' } }
+                $sw = '行動 #' + $j + $(if ($sn -ceq 'idle') { ' 還沒動' } else { ' 等' + (Wait-Text $wt $live $now) }) + '（' + $(if ($ow) { $ow } else { '你' }) + '，' + $(if ($d -lt 60) { '不到 1 分鐘' } elseif ($d -lt 3600) { "$([Math]::Floor($d / 60)) 分鐘" } elseif ($d -lt 86400) { "$([Math]::Floor($d / 3600)) 小時" } else { "$([Math]::Floor($d / 86400)) 天" }) + '）' } }
         if ($mode -ceq 'patrol') {   # "id US why US since US text US why for people US patrolled within idle US nudged in a row US ago" (as unix/kit's)
             $now = [DateTimeOffset]::UtcNow.ToUnixTimeSeconds()
             $ow = ''; foreach ($key in $ord) { if ($on.ContainsKey($key)) { $e = $ev[$on[$key]]; $ow = if ($e[2]) { [string]$e[2] } else { [string]$e[3] }; break } }   # repeat (as unix/kit's): who took the card
