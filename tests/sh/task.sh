@@ -13,7 +13,7 @@ FHC="$TK/fakehc"; printf '#!/bin/sh\ncase "$*" in *--help) echo "--ttl"; exit 0;
 tk() { ( cd "$W" && AGENTKIT_CONFIG="$TK/conf" "$KIT" task "$@" ); }
 tp() { ( cd "$W" && AGENTKIT_CONFIG="$TK/conf" "$PWSH" -NoProfile -File "$HERE/../windows/kit.ps1" task "$@" ); }
 TD="$TK/conf/notes/tasks"
-CARD='["id","title","channel","state","agents","tabs","since","at","last","private","asks","acts","meets","asking","shas","stuck"]'
+CARD='["id","title","channel","state","agents","tabs","since","at","last","said","private","asks","acts","meets","asking","shas","stuck"]'
 MEET='["m","topic","with","open","at","replies","step","members","options","conclusion"]'
 ACT='["k","text","agent","after","done","proof","at","wait","now"]'
 EV='["at","kind","agent","tab","text","extra"]'
@@ -57,8 +57,11 @@ check "task say --to: only that agent's bound tab; a wrong kind or nothing to sa
 out=$(tk new "私事" --private --to qa --channel home 2>&1)
 tk say 3 "秘密" >/dev/null 2>&1
 AGENTKIT_CONFIG="$TK/conf" "$KIT" status --json > "$TK/st.json" 2>/dev/null
-check "task new --to: that agent and its bound tab; status --json: a private one's title hidden, no last" '[ "$out" = "開了任務 #3：私事" ] && [ "$(awk -F"\t" "\$1 == \"task\" { print \$2 }" "$TK/conf/tabs/t8/tab.tsv")" = 3 ] && mj "$TK/st.json" "t=d[\"tasks\"]; assert [x[\"id\"] for x in t]==[3,2,1] and all(list(x)==$CARD for x in t); p=t[0]; assert p[\"title\"]==\"（私人）\" and p[\"last\"] is None and p[\"private\"] is True and p[\"agents\"]==[\"qa\"] and p[\"tabs\"]==[\"t8\"] and p[\"channel\"]==\"home\"; assert t[2][\"last\"][\"text\"]==\"qa 看一下\" and t[2][\"last\"][\"extra\"]==\"qa\""'
+check "task new --to: that agent and its bound tab; status --json: a private one's title hidden, no last" '[ "$out" = "開了任務 #3：私事" ] && [ "$(awk -F"\t" "\$1 == \"task\" { print \$2 }" "$TK/conf/tabs/t8/tab.tsv")" = 3 ] && mj "$TK/st.json" "t=d[\"tasks\"]; assert [x[\"id\"] for x in t]==[3,2,1] and all(list(x)==$CARD for x in t); p=t[0]; assert p[\"title\"]==\"（私人）\" and p[\"last\"] is None and p[\"said\"] is None and p[\"private\"] is True and p[\"agents\"]==[\"qa\"] and p[\"tabs\"]==[\"t8\"] and p[\"channel\"]==\"home\"; assert t[2][\"last\"][\"text\"]==\"qa 看一下\" and t[2][\"last\"][\"extra\"]==\"qa\""'
 check "task list --json: a private one in full (only status hides it)" 'tk list --json 2>/dev/null | mj /dev/stdin "assert d[\"tasks\"][0][\"title\"]==\"私事\""'
+cp "$TD/2.tsv" "$TK/c2"; n0=$(date +%s); printf '%s\treply\tdev\tt7\t照做了\t\n%s\treply\t\thome/jay\t#5 CI 綠\t\n%s\treply\tdev\tt7\t巡邏：還在嗎\t\n' $n0 $n0 $n0 >> "$TD/2.tsv"
+check "task list --json: said, the newest word of a tab (not a program's line like home/jay's, not the patrol); last stays the newest line" 'tk list --json 2>/dev/null | mj /dev/stdin "t=[x for x in d[\"tasks\"] if x[\"id\"]==2][0]; assert t[\"said\"][\"text\"]==\"照做了\" and t[\"said\"][\"tab\"]==\"t7\" and t[\"last\"][\"text\"]==\"巡邏：還在嗎\", t"'
+cp "$TK/c2" "$TD/2.tsv"
 out=$(tk list --find parser --json 2>/dev/null); o2=$(tk list --find "看一下 #12" 2>&1)
 check "task list --find: the title or anything said" 'printf "%s" "$out" | mj /dev/stdin "assert [x[\"id\"] for x in d[\"tasks\"]]==[1]" && echo "$o2" | grep -q "^#1 \[review\] 修 parser 的 bug（#my-repo，dev，剛剛）$"'
 o1=$(tk done 2 "早點寫測試" --proof 測過#1 2>&1); r1=$?

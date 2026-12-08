@@ -4387,7 +4387,7 @@ function du(t,   d) { d = now - t; return d < 60 ? "不到 1 分鐘" : d < 3600 
 function nj(j,   l) { l = nl2[j]   # an action now: state, who, since, what it waits for, when it is woken next, the last word its owner said on the card (kit api 1.58)
     return "{\"state\": " q(nst[j]) ", \"who\": " qn(nown[j]) ", \"since\": " (nsi[j] + 0) "000, \"wait\": " qn(nwk[j]) ", \"next\": " (nnx[j] != "" ? (nnx[j] + 0) "000" : "null") ", \"last\": " (l ? "{\"at\": " T[l] "000, \"who\": " q(A[l] != "" ? A[l] : B[l]) ", \"text\": " q(X[l]) "}" : "null") "}" }
 function ct(s,   p) { if (length(s) > 80) { p = 81; while (p > 1 && substr(s, p, 1) >= "\200" && substr(s, p, 1) < "\300") p--; s = substr(s, 1, p - 1) }; return s }   # as office_cut
-function flush(   i, j, k, st, ti, ch, go, ve, wy, bd, pv, ls, last, since, hit, na, nt, ags, agt, tbs, sa, sb, sn, on, seen, ord, no, hide, o, ak, sk, nk, nc, ci, dn, dt, a2, ag, nw, W, x, ok, t, lt, a1, x1, b, bx) {   # (meetings: nm, mi, me, mg, rp, mw, G, ee, mb, mx, my global: awk takes 50 arguments at most)
+function flush(   i, j, k, st, ti, ch, go, ve, wy, bd, pv, ls, last, sd, since, hit, na, nt, ags, agt, tbs, sa, sb, sn, on, seen, ord, no, hide, o, ak, sk, nk, nc, ci, dn, dt, a2, ag, nw, W, x, ok, t, lt, a1, x1, b, bx) {   # (meetings: nm, mi, me, mg, rp, mw, G, ee, mb, mx, my global: awk takes 50 arguments at most)
     if (!n) return
     split("", uq); la = 0; qa = 0
     hs = ""; hr = ""; hts = ""; htr = ""; nl = 0; split("", LS); split("", LT); split("", LF); split("", LFT); split("", LH); split("", LO); hhs = ""; hhr = ""; split("", mst); split("", mo); split("", mon); split("", mrc); split("", mr)
@@ -4406,7 +4406,7 @@ function flush(   i, j, k, st, ti, ch, go, ve, wy, bd, pv, ls, last, since, hit,
             else if (E[i] == "live" || index(E[i], "live:") == 1) { lm = substr(E[i], 6); if (!(lm in LS)) LO[++nl] = lm; LS[lm] = tk(X[i], 1); LT[lm] = tk(X[i], 2); LF[lm] = tk(X[i], 3); LFT[lm] = tk(X[i], 4); LH[lm] = tk(X[i], 5) } }   # the 3 shas: sent for review, reviewed OK, installed (each machine; live alone: an old line, machine null)
         else if (K[i] == "take" || K[i] == "off" || K[i] == "from") { k = B[i] != "" ? B[i] : "@" A[i]
             if (K[i] == "off") delete on[k]; else { if (!(k in seen)) { seen[k] = 1; ord[++no] = k }; on[k] = i; if (st == "new" && K[i] == "take") st = "doing" } }
-        else if (K[i] == "reply" || K[i] == "fyi" || K[i] == "notice") last = i
+        else if (K[i] == "reply" || K[i] == "fyi" || K[i] == "notice") { last = i; if (K[i] == "reply" && B[i] ~ /(^|\/)t[0-9][0-9a-z]*$/ && index(X[i], "巡邏：") != 1) sd = i }   # said: a tab'"'"'s own word (not a program'"'"'s line, not the patrol)
         else if (K[i] == "done") { st = "done"; ls = X[i]; lp = PF[i] }
         else if (K[i] == "act") ci[++nc] = i
         else if (K[i] == "give" && (gp = index(E[i], "|"))) { k = substr(E[i], 1, gp - 1) + 0   # act N K --agent X: action K given to X (every ax() after this sees X)
@@ -4528,7 +4528,7 @@ function flush(   i, j, k, st, ti, ch, go, ve, wy, bd, pv, ls, last, since, hit,
         return
     }
     hide = mode == "status" && pv
-    o = "{\"id\": " id ", \"title\": " q(hide ? "（私人）" : ti) ", \"channel\": " qn(ch) ", \"state\": " q(st) ", \"agents\": [" ags "], \"tabs\": [" tbs "], \"since\": " since "000, \"at\": " T[n] "000, \"last\": " (last && !hide ? ev(last) : "null") ", \"private\": " (pv ? "true" : "false") ", \"asks\": [" ak "], \"acts\": ["
+    o = "{\"id\": " id ", \"title\": " q(hide ? "（私人）" : ti) ", \"channel\": " qn(ch) ", \"state\": " q(st) ", \"agents\": [" ags "], \"tabs\": [" tbs "], \"since\": " since "000, \"at\": " T[n] "000, \"last\": " (last && !hide ? ev(last) : "null") ", \"said\": " (sd && !hide ? ev(sd) : "null") ", \"private\": " (pv ? "true" : "false") ", \"asks\": [" ak "], \"acts\": ["
     if (!hide) for (j = 1; j <= nc; j++) { i = ci[j]; a2 = af(E[i]); gsub(/,/, ", ", a2); ag = ax(E[i])
         o = o (j > 1 ? ", " : "") "{\"k\": " j ", \"text\": " q(X[i]) ", \"agent\": " qn(ag != "" ? ag : A[i]) ", \"after\": [" a2 "], \"done\": " (dn[j] ? "true" : "false") ", \"proof\": " qn(dp[j]) ", \"at\": " T[i] "000, \"wait\": " wj(j) ", \"now\": " nj(j) "}" }
     o = o "], \"meets\": ["
