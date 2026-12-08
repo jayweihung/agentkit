@@ -1198,6 +1198,50 @@ if [ -n "$PWSH" ]; then
     ps=$(C5="$TK/confdrop" storydrop "$PWSH" -NoProfile -File "$HERE/../windows/kit.ps1")
     check "kit.ps1 drop --why: the same" 'same "$ps" "$st"'
 fi
+storydo() { # storydo KIT... : a 要你做 with steps and a check: its JSON, 做好了 refused while not done, a card action waiting on it; the patrol's check passes: answered from check, the action woken; pending done wakes too
+    local x fl="$TK/do198-flag"; t5() { ( cd "$W" && AGENTKIT_CONFIG="$C5" PATH="$FH5:$PATH" HC_TERMINAL_ID=t82 "$@" ); }
+    rm -f "$fl"; x=$(t5 "$@" task new "do 卡" --json 2>/dev/null | mj /dev/stdin "print(d[\"id\"])")
+    t5 "$@" task take "$x" >/dev/null 2>&1
+    t5 "$@" pending add "要你做：建 flag" --id do198 --keep --task "$x" --step "到終端機貼上" --copy "touch flag" --note "建一個空檔" --step "看說明" --open "https://example.com/do.html" --check "test -f '$fl' || { echo 還沒有 flag 檔; exit 1; }" --check-what "flag 檔在不在" >/dev/null 2>&1
+    t5 "$@" pending add "請你看一下" --id do198b --keep >/dev/null 2>&1
+    t5 "$@" pending add "選一個" --id do198c --keep --choice A --choice B >/dev/null 2>&1
+    t5 "$@" pending add "x" --id do198d --keep --copy "y" >/dev/null 2>&1 || echo "copy-before-step refused"
+    t5 "$@" pending add "x" --id do198e --keep --check-what "y" >/dev/null 2>&1 || echo "check-what-alone refused"
+    t5 "$@" task act "$x" "建好 flag 之後接著做" --wait ask:do198 >/dev/null 2>&1
+    t5 "$@" pending --json 2>/dev/null | mj /dev/stdin "
+for p in sorted(d['pending'], key=lambda p: p['id']):
+    s = [(x['text'], x['copy'], x['note'], (x['open'] or {}).get('url')) for x in p['steps']]
+    print(p['id'], p['choices'], s, p['check'], p['check_result'])"
+    t5 "$@" pending answer do198 做好了 2>&1 >/dev/null; echo "rc=$?"
+    t5 "$@" pending --json 2>/dev/null | mj /dev/stdin "print([(p['check_result']['state'], p['check_result']['why']) for p in d['pending'] if p['id'] == 'do198'])"
+    : > "$fl"; : > "$FH5/log"
+    KIT_PEND_CHECK_SEC=0 t5 "$@" office patrol 2>/dev/null | grep -o 'do198 檢查過了.*'
+    tail -1 "$C5/decisions.log" | cut -f2,4,10
+    sed -n "s/.* t82 \(\[kit 檢查過了\].*\)/\1/p" "$FH5/log"
+    t5 "$@" task show "$x" --json 2>/dev/null | mj /dev/stdin "print([a['now']['state'] for a in d['acts']])"
+    t5 "$@" task act "$x" "等 b" --wait ask:do198b >/dev/null 2>&1; t5 "$@" pending done do198b >/dev/null 2>&1
+    t5 "$@" task show "$x" --json 2>/dev/null | mj /dev/stdin "print([a['now']['state'] for a in d['acts']])"
+    t5 "$@" pending done do198c >/dev/null 2>&1
+}
+rm -rf "$TK/confdo"; cp -R "$TK/conf" "$TK/confdo"
+st=$(C5="$TK/conf" storydo "$KIT")
+check "pending add --step/--copy/--note/--open/--check: steps and check in its JSON, 做好了 its choice (要你做／請你 too, not one with choices); 做好了 checked first: refused with why while not done; the patrol runs the check: passed, answered 做好了 from check, the waiting action woken; pending done wakes too (#198)" 'same "$st" "copy-before-step refused
+check-what-alone refused
+do198 ['\''做好了'\''] [('\''到終端機貼上'\'', '\''touch flag'\'', '\''建一個空檔'\'', None), ('\''看說明'\'', None, None, '\''https://example.com/do.html'\'')] flag 檔在不在 None
+do198b ['\''做好了'\''] [] None None
+do198c ['\''A'\'', '\''B'\''] [] None None
+kit: 還沒好：還沒有 flag 檔（題目留著，好了再按一次）
+rc=1
+[('\''fail'\'', '\''還沒有 flag 檔'\'')]
+do198 檢查過了（flag 檔在不在）：當成你答「做好了」
+do198	做好了	check
+[kit 檢查過了] 要你做：建 flag：做好了
+['\''doing'\'']
+['\''doing'\'', '\''doing'\'']"'
+if [ -n "$PWSH" ]; then
+    ps=$(C5="$TK/confdo" storydo "$PWSH" -NoProfile -File "$HERE/../windows/kit.ps1")
+    check "kit.ps1 pending steps, check, 做好了 checked, the patrol's check, done wakes: the same" 'same "$ps" "$st"'
+fi
 # ---------- an action whose after are done but that waits for its own event (ask, ci): not 等的行動都做完了還沒開始 (#152-12 was, waiting for jay's 放行) ----------
 WA="$T/waitact"
 wa() { # wa KIT... : a card, action 1 done, action 2 after it waiting ask:x; patrol --json's act lines for it
