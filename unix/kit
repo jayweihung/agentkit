@@ -5793,15 +5793,15 @@ event_card() { # event_card KIND KEY TASK NOTE : the card an event no action wai
     done
     return 1
 }
-cmd_event() { # kit event ci|scratch|pr|deploy|review|ask|on <key> <result> [--note "…"] [--task N] [--channel C] [--pr N] [--covers SHA,...] [--action K,...] [--json] (README: kit event)
-    local use="用法：kit event ci|scratch|pr|deploy|review|ask|on <鍵> <結果> [--note \"說明\"] [--task 編號] [--channel 頻道] [--pr 號碼] [--covers sha,sha] [--action 行動,行動] [--json]"
-    local dw="" json="" a np=0 kd="" ky="" rs="" note="" tk="" ec="" tt="" nx="" nd="" pn="" pw="" po=null op=false out js="" id j ag t x ch dk w n pg="" gw="" gf k cv="" cs="" cw="" ac="" ta="" md="" pf=""
+cmd_event() { # kit event ci|scratch|pr|deploy|review|ask|on <key> <result> [--note "…"] [--task N] [--channel C] [--pr N] [--covers SHA,...] [--action K,...] [--into SHA] [--json] (README: kit event)
+    local use="用法：kit event ci|scratch|pr|deploy|review|ask|on <鍵> <結果> [--note \"說明\"] [--task 編號] [--channel 頻道] [--pr 號碼] [--covers sha,sha] [--action 行動,行動] [--into sha] [--json]"
+    local iv="" ik="" dw="" json="" a np=0 kd="" ky="" rs="" note="" tk="" ec="" tt="" nx="" nd="" pn="" pw="" po=null op=false out js="" id j ag t x ch dk w n pg="" gw="" gf k cv="" cs="" cw="" ac="" ta="" md="" pf=""
     for a in "$@"; do [ "$a" = --json ] && { json=1; json_mode; break; }; done
     for a in "$@"; do                                              # (checked here: "$@" kept for the cards' machine)
-        case $nx in note) note=$a; nx=; continue;; task) tk=$a; nx=; continue;; channel) ec=$a; nx=; continue;; pr) pn=$a; nx=; continue;; covers) cv=$a; nx=; continue;; action) ac=$a; nx=; continue;; esac
+        case $nx in note) note=$a; nx=; continue;; task) tk=$a; nx=; continue;; channel) ec=$a; nx=; continue;; pr) pn=$a; nx=; continue;; covers) cv=$a; nx=; continue;; action) ac=$a; nx=; continue;; into) iv=$a; nx=; continue;; esac
         case $a in
             --json) ;;
-            --note) nx=note;; --task) nx=task;; --channel) nx=channel;; --pr) nx=pr;; --covers) nx=covers;; --action) nx=action;;
+            --note) nx=note;; --task) nx=task;; --channel) nx=channel;; --pr) nx=pr;; --covers) nx=covers;; --action) nx=action;; --into) nx=into;;
             -*) die_c usage "$use";;
             *) case $np in 0) kd=$a;; 1) ky=$a;; 2) rs=$a;; *) die_c usage "$use";; esac; np=$((np + 1));;
         esac
@@ -5820,6 +5820,11 @@ cmd_event() { # kit event ci|scratch|pr|deploy|review|ask|on <key> <result> [--n
         case $cv in *[!0-9a-fA-F,]*) die_c usage "--covers 要 1 到 50 個 sha（用 , 隔開）：$cv";; esac
         for a in ${cv//,/ }; do wait_key ci "$a"; cs="$cs $WKEY"; cw="$cw${cw:+、}${WKEY:0:7}"; n=$((n + 1)); done
         [ "$n" -ge 1 ] && [ "$n" -le 50 ] || die_c usage "--covers 要 1 到 50 個 sha（用 , 隔開）：$cv"; WKEY=$x
+    fi
+    if [ -n "$iv" ]; then                                          # --into NEW: the branch's commit OLD became NEW (rebased, force-pushed): who waits for OLD waits for NEW (#188)
+        case $kd:$rs in ci:merged|scratch:merged) ;; *) die_c usage "--into 只給 ci、scratch 的 merged 用（舊 sha 換成新 sha）";; esac
+        x=$WKEY; wait_key "$kd" "$iv"; ik=$WKEY; WKEY=$x
+        [ "$ik" != "$x" ] || die_c usage "--into 跟原本的 sha 一樣：$iv"
     fi
     if [ -n "$ac" ]; then                                          # --action K,K: the commit's Action: (green: done), from the machine that read it
         [ "$kd" = ci ] || die_c usage "--action 只給 ci 事件用"
@@ -5841,7 +5846,7 @@ cmd_event() { # kit event ci|scratch|pr|deploy|review|ask|on <key> <result> [--n
         dw=$(TASK_EVK=deploy TASK_EVKEY=$WKEY task_list event)      # (some: the pr event below is not "none waited")
         ( KIT_EVENT_SUB=1 cmd_event deploy "$WKEY" deployed ${note:+--note "$note"} ${tk:+--task "$tk"} ) >/dev/null 2>&1 3>/dev/null || :
     fi
-    case $kd:$rs in ci:queued|ci:running|ci:merged|scratch:queued|scratch:running) pg=1;; esac
+    case $kd:$rs in ci:queued|ci:running|ci:merged|scratch:queued|scratch:running|scratch:merged) pg=1;; esac
     [ -z "${KIT_EVENT_PROG:-}" ] || pg=1                              # (task_ask_met: a reply that answers nothing named)     # CI's progress (queued, running, merged into another run): not the end
     case $kd:$rs in pr:blocked|pr:stale) nd=1;; *) nd=;; esac       # a PR stuck (green but held by a label/WIP/draft, or idle): wake who waits, keep waiting
     here_tab
@@ -5864,7 +5869,13 @@ cmd_event() { # kit event ci|scratch|pr|deploy|review|ask|on <key> <result> [--n
     while IFS=$US read -r id j ag t x ch; do
         [ -n "$id" ] || continue
         TN=$id; TF="$TASK_DIR/$id.tsv"
-        if [ -n "$pg" ]; then                                      # progress: kept on the wait (a prog line), no thread line, no one woken
+        if [ -n "$ik" ]; then                                      # --into: the wait moves to the new sha (a notice on the card; its result already in: met now)
+            pf=$WKEY; WKIND=$kd; WKEY=$ik; WETA=60; task_wait "$j"; WKEY=$pf
+            task_add notice "行動 #${j} 等的 ${kd}:${pf:0:7} 換成 ${ik:0:7}（rebase 或 force push），改等 ${kd}:${ik:0:7}" ""
+            js="$js${js:+, }{\"id\": $id, \"k\": $j, \"agent\": $(json_or_null "$ag"), \"tab\": $(json_or_null "$t"), \"sent\": false, \"into\": \"$ik\"}"
+            [ -n "$json" ] || say "  任務 #${TN} 行動 #${j}（${ag:-${t:-你}}）：${x}→ 改等 ${kd} ${ik:0:7}"
+            continue
+        elif [ -n "$pg" ]; then                                    # progress: kept on the wait (a prog line), no thread line, no one woken
             task_add prog "$note" "$j|$rs"
             js="$js${js:+, }{\"id\": $id, \"k\": $j, \"agent\": $(json_or_null "$ag"), \"tab\": $(json_or_null "$t"), \"sent\": false}"
             [ -n "$json" ] || say "  任務 #${TN} 行動 #${j}（${ag:-${t:-你}}）：${x}（記下進度）"

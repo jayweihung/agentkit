@@ -9,6 +9,7 @@
 更新後要做：每台 `kit self-update`，再 `kit sync`（Claude 的 SubagentStop 鉤子）。
 
 - 改：停下來前的檢查（stopcheck）更難混過去（#188，t1d6 回報）。等 `ask:<名字>` 的行動，名字不是現在的待答題、不是這張卡上問過的題、不是哪一格、也不是認得的 agent（各格綁的、主管、頻道負責人），就列出來「等不到」；等的事到了的行動排最前面，寫「先做（等的到了）」；已經到了又改等別的，卡上記一行「行動 #K 等的 X 到了，改等 Y」；擋下時的說明多列兩種等法：`on:subagent-<Agent 工具給的 agentId>`（背景助手做完自動到，原本就有）、`on:<名字>`（背景 shell 指令後面加 `; kit event on <名字> done`），並說不要拿 `time:` 當佔位。
+- 新：`kit event ci|scratch <舊 sha> merged --into <新 sha>`：分支 rebase 或 force push 換了 commit，等舊 sha 的行動自動改等新 sha（預計 60 分鐘），卡上記一行「等的 ci:舊 換成 新」；新 sha 已經有結果就當場算到了（#188，t1d6：rebase 後都要手動改等的鍵）。`--into` 只給 ci、scratch 的 merged。app-ci 的 scratch 換 sha 時送（app-ci 436）。
 - 改：CI 回報「還在排隊」（queued）跟「跑起來了」（running）一樣，預計時間從那時重算，不算逾時（#188：排在別人後面不是遲到）。
 - 新：巡邏把開了 4 小時都沒人接的卡交給主管（#185）。放卡片那台的 `kit office patrol` 看到還沒做完、沒有任何格接著（沒人 take，或接了又放）的卡，開了超過 4 小時，就記成主管接、用 hc 告訴它「派給該做的格，或不做了收掉」；接了就不再重複。時間：`KIT_TAKE_AGE`（秒，預設 14400）。
 - 新：卡上最後一項行動標做完時，叫接卡的格收卡（#185：三張卡行動全做完卻掛了一天沒人收）。`kit task act N K done` 做完的是最後一項，就用 hc 告訴每個還接著這張卡的格「行動都做完了（最後一項 #K：…）：照卡上的驗證驗過就 kit task done N …，還有事就加下一項」，卡上記一行 notice；標的就是接卡的那格，直接印這句。

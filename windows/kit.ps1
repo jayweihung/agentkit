@@ -7464,17 +7464,17 @@ function Commit-Trail([string]$sha) { # @(its Task: trailer (a number), its Acti
     $t = [string](@(Git-Q log -1 '--format=%(trailers:key=Task,valueonly)' $sha -- | ForEach-Object { $_ -replace '[ \r]', '' } | Where-Object { $_ -cmatch '^[0-9]{1,9}\z' }) | Select-Object -First 1)
     , @($t, (Act-List (@(Git-Q log -1 '--format=%(trailers:key=Action,valueonly)' $sha --) -join "`n"))[0])
 }
-function Cmd-Event($rest) { # kit event ci|scratch|pr|deploy|review|ask|on <key> <result> [--note "…"] [--task N] [--channel C] [--pr N] [--covers SHA,...] [--action K,...] [--json] (as unix/kit's cmd_event)
-    $use = '用法：kit event ci|scratch|pr|deploy|review|ask|on <鍵> <結果> [--note "說明"] [--task 編號] [--channel 頻道] [--pr 號碼] [--covers sha,sha] [--action 行動,行動] [--json]'
+function Cmd-Event($rest) { # kit event ci|scratch|pr|deploy|review|ask|on <key> <result> [--note "…"] [--task N] [--channel C] [--pr N] [--covers SHA,...] [--action K,...] [--into SHA] [--json] (as unix/kit's cmd_event)
+    $use = '用法：kit event ci|scratch|pr|deploy|review|ask|on <鍵> <結果> [--note "說明"] [--task 編號] [--channel 頻道] [--pr 號碼] [--covers sha,sha] [--action 行動,行動] [--into sha] [--json]'
     $rest = @($rest | Where-Object { $null -ne $_ })
     $json = $false; foreach ($a in $rest) { if ([string]$a -ceq '--json') { $json = $true; $script:JsonOut = $true; break } }
-    $pos = New-List; $note = ''; $tk = ''; $ec = ''; $pn = ''; $cv = ''; $ac = ''   # (checked here: $rest kept for the cards' machine)
+    $pos = New-List; $note = ''; $tk = ''; $ec = ''; $pn = ''; $cv = ''; $ac = ''; $iv = ''; $ik = ''   # (checked here: $rest kept for the cards' machine)
     for ($i = 0; $i -lt $rest.Count; $i++) {
         $a = [string]$rest[$i]
         if ($a -ceq '--json') { continue }
-        if ($a -cin '--note', '--task', '--channel', '--pr', '--covers', '--action') {
+        if ($a -cin '--note', '--task', '--channel', '--pr', '--covers', '--action', '--into') {
             if ($i + 1 -ge $rest.Count) { Die-C usage $use }; $v = [string]$rest[++$i]
-            switch -CaseSensitive ($a) { '--note' { $note = $v } '--task' { $tk = $v } '--pr' { $pn = $v } '--covers' { $cv = $v } '--action' { $ac = $v } default { $ec = $v } }; continue
+            switch -CaseSensitive ($a) { '--note' { $note = $v } '--task' { $tk = $v } '--pr' { $pn = $v } '--covers' { $cv = $v } '--action' { $ac = $v } '--into' { $iv = $v } default { $ec = $v } }; continue
         }
         if ($a.StartsWith('-')) { Die-C usage $use }
         if ($pos.Count -ge 3) { Die-C usage $use }
@@ -7494,6 +7494,10 @@ function Cmd-Event($rest) { # kit event ci|scratch|pr|deploy|review|ask|on <key>
         if ($cv -cnotmatch '^[0-9a-fA-F,]+\z') { Die-C usage "--covers 要 1 到 50 個 sha（用 , 隔開）：$cv" }
         $cs = @($cv.Split(',') | Where-Object { $_ } | ForEach-Object { Wait-Key 'ci' $_ }); $cw = (@($cs | ForEach-Object { $_.Substring(0, 7) })) -join '、'
         if ($cs.Count -lt 1 -or $cs.Count -gt 50) { Die-C usage "--covers 要 1 到 50 個 sha（用 , 隔開）：$cv" }
+    }
+    if ($iv) {                                                         # --into NEW: the branch's commit OLD became NEW (rebased, force-pushed): who waits for OLD waits for NEW (as unix/kit, #188)
+        if (-not ($kd -cin 'ci', 'scratch' -and $rs -ceq 'merged')) { Die-C usage '--into 只給 ci、scratch 的 merged 用（舊 sha 換成新 sha）' }
+        $ik = Wait-Key $kd $iv; if ($ik -ceq $ky) { Die-C usage "--into 跟原本的 sha 一樣：$iv" }
     }
     if ($ac) {                                                         # --action K,K: the commit's Action: (green: done), from the machine that read it
         if ($kd -cne 'ci') { Die-C usage '--action 只給 ci 事件用' }
@@ -7515,7 +7519,7 @@ function Cmd-Event($rest) { # kit event ci|scratch|pr|deploy|review|ask|on <key>
         $sv = @($script:JsonOut, $script:Quiet, $script:WarnOff, $script:DieThrow); $script:JsonOut = $false; $script:Quiet = $true; $script:WarnOff = $true; $script:DieThrow = $true; $env:KIT_EVENT_SUB = '1'
         try { $sa = @('deploy', $ky, 'deployed'); if ($note) { $sa += @('--note', $note) }; if ($tk) { $sa += @('--task', $tk) }; $null = Cmd-Event $sa } catch { } finally { $env:KIT_EVENT_SUB = $null; $script:JsonOut = $sv[0]; $script:Quiet = $sv[1]; $script:WarnOff = $sv[2]; $script:DieThrow = $sv[3] }
     }
-    $pg = ($kd -ceq 'ci' -and $rs -cin 'queued', 'running', 'merged') -or ($kd -ceq 'scratch' -and $rs -cin 'queued', 'running') -or [bool]$env:KIT_EVENT_PROG    # CI's progress (queued, running, merged into another run): not the end
+    $pg = ($kd -ceq 'ci' -and $rs -cin 'queued', 'running', 'merged') -or ($kd -ceq 'scratch' -and $rs -cin 'queued', 'running', 'merged') -or [bool]$env:KIT_EVENT_PROG    # CI's progress (queued, running, merged into another run): not the end
     $nd = $kd -ceq 'pr' -and $rs -cin 'blocked', 'stale'              # a PR stuck (green but held by a label/WIP/draft, or idle): wake who waits, keep waiting
     $ht = Here-Tab
     try { Ensure-Dir $TaskDir } catch { }
@@ -7538,6 +7542,13 @@ function Cmd-Event($rest) { # kit event ci|scratch|pr|deploy|review|ask|on <key>
     foreach ($x in $out) {
         $c = ([string]$x).Split([char]31); $n = $c[0]; $j = $c[1]; $ag = $c[2]; $t = $c[3]; $xt = $c[4]; $ch = $c[5]
         $f = Join-Path $TaskDir "$n.tsv"
+        if ($ik) {                                                     # --into: the wait moves to the new sha (a notice on the card; its result already in: met now) (as unix/kit)
+            [void](Task-Wait $f $j @($kd, $ik, '60') $ht)
+            Task-Add $f 'notice' "行動 #$j 等的 ${kd}:$($ky.Substring(0, 7)) 換成 $($ik.Substring(0, 7))（rebase 或 force push），改等 ${kd}:$($ik.Substring(0, 7))" '' $ht[1] $ht[0]
+            $js.Add('{"id": ' + $n + ', "k": ' + $j + ', "agent": ' + (Json-OrNull $ag) + ', "tab": ' + (Json-OrNull $t) + ', "sent": false, "into": "' + $ik + '"}')
+            if (-not $json) { Say ("  任務 #$n 行動 #${j}（" + $(if ($ag) { $ag } elseif ($t) { $t } else { '你' }) + "）：$xt→ 改等 $kd $($ik.Substring(0, 7))") }
+            continue
+        }
         if ($pg) {                                                     # progress: kept on the wait (a prog line), no thread line, no one woken
             Task-Add $f 'prog' $note "$j|$rs" $ht[1] $ht[0]
             $js.Add('{"id": ' + $n + ', "k": ' + $j + ', "agent": ' + (Json-OrNull $ag) + ', "tab": ' + (Json-OrNull $t) + ', "sent": false}')

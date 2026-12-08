@@ -1109,6 +1109,27 @@ if [ -n "$PWSH" ]; then
     ps=$(C5="$TK/conf188" story188 "$PWSH" -NoProfile -File "$HERE/../windows/kit.ps1")
     check "kit.ps1 stopcheck for #188: the same" 'same "$ps" "$st"'
 fi
+# kit event ci|scratch OLD merged --into NEW: the branch rebased or force-pushed, who waits for OLD waits for NEW (#188 point 2, app-ci 436)
+storyinto() { # storyinto KIT... : what the event said, the wait after, NEW green met, --into misused
+    local x o out=""; t5() { ( cd "$W" && AGENTKIT_CONFIG="$C5" PATH="$FH5:$PATH" "$@" ); }
+    x=$(t5 "$@" task new "into 卡" --json 2>/dev/null | mj /dev/stdin "print(d[\"id\"])")
+    ( export HC_TERMINAL_ID=t82; t5 "$@" task take "$x"; t5 "$@" task act "$x" "等 land" --wait ci:1111aaa ) >/dev/null 2>&1
+    o=$(t5 "$@" event ci 1111aaa merged --into 2222bbb 2>&1); out="into: $? $o
+$(t5 "$@" task show "$x" --json 2>/dev/null | mj /dev/stdin "print(d[\"acts\"][0][\"wait\"][\"key\"])")
+$(grep "	notice	" "$C5/notes/tasks/$x.tsv" | cut -f5 | grep 換成)"
+    t5 "$@" event ci 2222bbb ok >/dev/null 2>&1; out="$out
+met: $(t5 "$@" task show "$x" --json 2>/dev/null | mj /dev/stdin "print(d[\"acts\"][0][\"wait\"][\"met\"][\"result\"])")"
+    t5 "$@" event ci 3333ccc ok --into 4444ddd >/dev/null 2>&1; o=$?; t5 "$@" event pr 5 merged --into 4444ddd >/dev/null 2>&1; out="$out
+misused: $o $?"
+    printf '%s\n' "$out" | sed -E "s/任務 #$x /任務 #N /g"
+}
+rm -rf "$TK/confin"; cp -R "$TK/conf" "$TK/confin"
+st=$(C5="$TK/conf" storyinto "$KIT")
+check "event ci OLD merged --into NEW: each action waiting ci:OLD waits ci:NEW now (a notice on the card), NEW green meets it; --into only on ci/scratch merged (#188)" '[ "$st" = "$(printf "%s\n" "into: 0 記下事件：ci 1111aaa merged" "  任務 #N 行動 #1（t82）：等 land→ 改等 ci 2222bbb" "2222bbb" "行動 #1 等的 ci:1111aaa 換成 2222bbb（rebase 或 force push），改等 ci:2222bbb" "met: ok" "misused: 1 1")" ] || { printf "%s\n" "$st" >&2; false; }'
+if [ -n "$PWSH" ]; then
+    ps=$(C5="$TK/confin" storyinto "$PWSH" -NoProfile -File "$HERE/../windows/kit.ps1")
+    check "kit.ps1 event --into: the same" 'same "$ps" "$st"'
+fi
 # ---------- an action whose after are done but that waits for its own event (ask, ci): not 等的行動都做完了還沒開始 (#152-12 was, waiting for jay's 放行) ----------
 WA="$T/waitact"
 wa() { # wa KIT... : a card, action 1 done, action 2 after it waiting ask:x; patrol --json's act lines for it
