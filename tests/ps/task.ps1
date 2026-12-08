@@ -229,7 +229,7 @@ $x = [long](@(Get-ChildItem -LiteralPath $TD -File | Where-Object { $_.Name -cma
 $p = [DateTimeOffset]::UtcNow.ToUnixTimeSeconds() - 3600; $q = $p + 600; $r = $p + 3540
 W "$TD/$x.tsv" "$p`tnew`t`t`t進度逾時`tweb`n$p`ttake`tci6`tt6`t`t`n$p`tact`tci6`tt6`t等 CI 一`t|`n$p`twait`tci6`tt6`tci:abcdef0`t1|$q`n$p`tact`tci6`tt6`t等 CI 二`t|`n$p`twait`tci6`tt6`tci:abcdef9`t2|$q`n$r`tprog`t`t`t`t1|running`n$r`tprog`t`t`t`t2|queued`n"
 KitJ office patrol --json; $od = @((J).stuck | Where-Object { $_.why -ceq 'overdue' -and $_.id -eq $x })
-Check 'patrol: running starts the eta window again (not overdue yet); queued does not move it' { $od.Count -eq 1 -and $od[0].k -eq 2 -and $od[0].since -eq ($q * 1000) -and $od[0].over -eq 50 }
+Check 'patrol: running or queued starts the eta window again (not overdue yet, #188)' { $od.Count -eq 0 }
 $env:HC_TERMINAL_ID = 't6'; Kit task act $h '部署完再測' --wait on:deploy-web --eta 5; $o1 = $out; Remove-Item env:HC_TERMINAL_ID
 $wl = @((ReadT "$TD/$h.tsv").Split("`n") | Where-Object { $_.Split("`t").Count -ge 6 -and $_.Split("`t")[1] -ceq 'wait' } | Select-Object -Last 2 | ForEach-Object { $c = $_.Split("`t"); $y = $c[5].Split('|'); "$($c[4]) $($y[0]):" + $(if ($y[1]) { [long]$y[1] - [long]$c[0] } else { 'none' }) })
 Set-Content -LiteralPath (Join-Path $FH 'log') -Value $null

@@ -4406,10 +4406,12 @@ function gm(x) { return x != "" && (x == hagent || x == htab) }   # an owner or 
 function ago(t,   d) { d = now - t; return d < 60 ? "剛剛" : d < 3600 ? int(d / 60) " 分鐘前" : d < 86400 ? int(d / 3600) " 小時前" : int(d / 86400) " 天前" }
 function af(e,   p) { p = index(e, "|"); return p && substr(e, 1, p - 1) ~ /^[0-9]+(,[0-9]+)*$/ ? substr(e, 1, p - 1) : "" }   # act: after
 function ax(e,   p) { p = index(e, "|"); return p ? substr(e, p + 1) : "" }                                                # act: --agent
+function nask(x,   i) { if ((x in live) || x ~ /(^|\/)t[0-9][0-9a-z]*$/ || index(" " ENVIRON["TASK_AGENTS"] " ", " " x " ")) return 0   # ask:X no one answers: not a question here now,
+    for (i = 1; i <= n; i++) if (K[i] == "ask" && E[i] == x) return 0; return 1 }                                          # not a tab, not an agent known, not a question on this card ever
 function wkd(j) { return substr(wk[j], 1, index(wk[j], ":") - 1) }   # the wait of an action: its kind, its key, its state
 function wky(j) { return substr(wk[j], index(wk[j], ":") + 1) }
 function wdue(j,   d) { if (we[j] == "") return ""; d = we[j] + 0   # when it is overdue: its eta; running (kit event progress): the eta window again from then, if later
-    if ((j in wp) && wpr[j] == "running" && wp[j] + d - ws[j] > d) d = wp[j] + d - ws[j]; return d }
+    if ((j in wp) && (wpr[j] == "running" || wpr[j] == "queued") && wp[j] + d - ws[j] > d) d = wp[j] + d - ws[j]; return d }   # (queued too: a CI line before it, #188)
 function wst(j) { return !(j in wk) ? "" : (j in wm) ? "met" : (we[j] != "" && now >= wdue(j)) ? "over" : "wait" }
 function wj(j) { return !(j in wk) ? "null" : "{\"kind\": " q(wkd(j)) ", \"key\": " q(wky(j)) ", \"since\": " ws[j] "000, \"eta\": " (we[j] != "" ? we[j] "000" : "null") ", \"met\": " ((j in wm) ? "{\"at\": " wm[j] "000, \"result\": " q(wr[j]) ", \"note\": " qn(wn[j]) "}" : "null") ", \"progress\": " ((j in wp) ? "{\"at\": " wp[j] "000, \"result\": " q(wpr[j]) ", \"note\": " qn(wpn[j]) "}" : "null") "}" }
 function wto(i, on, ord, no,   ag, t, x, k) { ag = ax(E[i]); t = ag != "" ? "" : B[i]; if (ag == "") ag = A[i]   # whom an action wakes: "agent US tab" (tab: its own when no --agent, else the one its agent took it in, else empty)
@@ -4538,7 +4540,9 @@ function flush(   i, j, k, st, ti, ch, go, ve, wy, bd, pv, ls, last, sd, since, 
         for (j = 1; j <= nc; j++) { i = ci[j]; ag = ax(E[i]); if ((dn[j] && mode == "left") || (ag != "" ? ag != hagent && ag != htab : !ok || B[i] != htab)) continue   # (a card another tab took: its --agent only)
             a2 = af(E[i]); t = 1; nw = a2 != "" ? split(a2, W, ",") : 0; for (x = 1; x <= nw; x++) if (!dn[W[x] + 0]) t = 0
             if (mode == "page") { print id "\037" j "\037" (dn[j] ? "done" : !t ? "todo" : wst(j) == "wait" ? "wait" : "doing") "\037" X[i] "\037" ch "\037" (dn[j] ? dt[j] : 0) "\037" ((j in wk) && !(j in wm) ? wk[j] : ""); continue }
-            if (!t || (y = wst(j)) == "wait") continue                 # (waiting for an event still to come: the event wakes it)
+            if (!t) continue; y = wst(j)
+            if (y == "wait") { if (mode == "left" && wkd(j) == "ask" && nask(wky(j))) print id "\037act\037" j "\037" X[i] "\037（等的 ask:" wky(j) " 不是待答題，也不是哪一格或 agent：等不到。做完就標 done，還要等就改等別的）"   # (#188: ask:kill-old-scratch waited 20 hours for a question never asked)
+                continue }                                             # (waiting for an event still to come: the event wakes it)
             print id "\037act\037" j "\037" X[i] "\037" (y == "met" ? "（等的 " wk[j] " 到了：" wr[j] (wn[j] != "" ? "，" wn[j] : "") "）" : y == "over" ? (wkd(j) == "time" ? "（等的時間到了）" : "（等的 " wk[j] " 過了預計時間還沒到）") : (index(X[i], "等") || tolower(X[i]) ~ /wait/) ? "（要等什麼就用 kit task act " id " " j " --wait 種類:鍵 記下來，到了會叫醒你）" : "") }
         if (ok && hagent != "" && mode == "left") for (j = 1; j <= nm; j++) if (!(j in me) && X[mi[j]] != "分工" && index("," mw[j] ",", "," hagent ",")) print id "\037meet\037" j "\037" X[mi[j]]
         if (mode == "left") for (j = 1; j <= nm; j++) { i = mi[j]; if ((j in me) || X[i] != "分工" || !rp[j] && now - T[i] >= 600) continue   # split work open: its taker closes it, the ones asked answer (its tab or agent: not on the card)
@@ -4601,7 +4605,7 @@ END { flush() }'
 task_ids() { ls "$TASK_DIR" 2>/dev/null | sed -n 's/^\([1-9][0-9]*\)\.tsv$/\1/p' | sort -rn; }   # newest first
 task_cards() { # task_cards MODE FILE... : TASK_AWK over them (TASK_ALL, TASK_MAX, TASK_FIND; the cards: the items that still wait)
     local m=$1 id p=""; shift
-    case $m in json|show|status|patrol) p=$(pend_ids | while IFS= read -r id; do pend_read "$id" && printf '%s\t%s\n' "$id" "${P_AT:-0}"; done);; esac
+    case $m in json|show|status|patrol|left) p=$(pend_ids | while IFS= read -r id; do pend_read "$id" && printf '%s\t%s\n' "$id" "${P_AT:-0}"; done);; esac
     TASK_PEND=$p LC_ALL=C awk -v mode="$m" -v now="$(date +%s)" -v all="${TASK_ALL:-}" -v max="${TASK_MAX:-0}" -v wake="${TASK_WAKE:-}" -v idle="${TASK_IDLE:-7200}" -v actidle="${TASK_ACTIDLE:-1800}" "$TASK_AWK" "$@"
 }
 task_asks() { # "id TAB time TAB N" of every ask line in the task files
@@ -4926,12 +4930,18 @@ task_askwho() { # task_askwho K : action K waits ask:<a tab or agent>: that one 
     ch=$(task_cards tabs "$TF" | head -n 1)
     task_wake1 "" "$t" "告訴 ${WKEY}：行動 #$1 在等它回" "[#${ch:+$ch #}$TN] ${H_AGENT:-${H_TAB:-有人}} 在等你回（行動 #$1）：${x}（回答時：kit task say $TN --kind reply --answers $1 \"…\"；只回進度不加 --answers）" "task:${TN}:ask:$1"
 }
+ask_agents() { # the agent names an ask: can wait for: each tab's agent here, the supervisor, each channel's lead (space between)
+    local f; { for f in "$KIT_CONF"/tabs/*/tab.tsv; do [ -f "$f" ] && awk -F'\t' '$1 == "agent" { print $2; exit }' "$f"; done
+      office_boss && printf '%s\n' "$OB"; awk -F= '/^channel\.[a-z0-9-]+\.lead=/ { print $2 }' "$KIT_CONF/office.conf" 2>/dev/null; } | LC_ALL=C sort -u | tr '\n' ' '
+}
 task_wait() { # task_wait K : a wait line for action K on $TF (wait_spec's WKIND WKEY WETA; eta: time's own time, else now + WETA
     # minutes, else none); WSAY its eta for people
     local dl="" now; now=$(date +%s)
     if [ "$WKIND" = time ]; then dl=$WKEY; WSAY="，$(wait_hm "$WKEY") 叫醒"
     elif [ -n "$WETA" ]; then dl=$(( now + WETA * 60 )); WSAY="，預計 ${WETA} 分鐘內"; else WSAY=""; fi
+    local om; om=$(LC_ALL=C awk -F'\t' -v k="$1" '$1 ~ /^[0-9]+$/ && NF >= 5 { split($6, P, "|") } $2 == "wait" && P[1] + 0 == k { w = $5; m = 0 } $2 == "met" && P[1] + 0 == k { m = 1 } END { if (m && w != "") print w }' "$TF")
     TT_AT=$now task_add wait "$WKIND:$WKEY" "$1|$dl"   # the line's time and the eta from one clock read
+    [ -z "$om" ] || task_add notice "行動 #$1 等的 $om 到了，改等 $WKIND:$WKEY" ""   # (#188: what came, passed over with a new wait: seen on the card)
     [ "$WKIND" != review ] || task_add set "$WKEY$(t=$(sha_tree "$WKEY"); printf '%s' "${t:+ $t}")" sent                # waiting for a review of it: the sha sent for review
     case $WKIND in ci|scratch|review) [ -f "$TASK_DIR/events.tsv" ] || return 0;; *) return 0;; esac
     local r; r=$(LC_ALL=C awk -F'\t' -v kd="$WKIND" -v y="$WKEY" '$2 == kd && (index($3, y) == 1 || index(y, $3) == 1) { r = $4; t = $1 }   # its newest line
@@ -5718,10 +5728,10 @@ EOF2
                 out=$(printf '%s\n' "$TFO" | sed -n "s/^任務 #\([0-9]*\) 還有：行動 #\([0-9]*\) /\1${US}act${US}\2${US}/p; s/^任務 #\([0-9]*\) 會議 #\([0-9]*\) 等你回覆：/\1${US}meet${US}\2${US}/p; s/^任務 #\([0-9]*\) 先在 #\([a-z0-9-]*\) 講好分工：.*/\1${US}split${US}0${US}\2/p; s/^#\([a-z0-9-]*\) #\([0-9]*\) 在問分工，.*/\2${US}splitq${US}0${US}\1/p
                     s/^任務 #\([0-9]*\) 站長問的話還沒回：\(.*\)（回：kit task say .*$/\1${US}user${US}0${US}\2/p; s/^頻道 #\([a-z0-9-]*\) 站長問的還沒回（訊息 #\([0-9]*\)）：\(.*\)（回：kit channel reply .*$/\1${US}chan${US}\2${US}\3/p
                     s/^目標卡 #\([0-9]*\) 還沒達成：\(.*\)（期限 \(.*\)）$/\1${US}goal${US}0${US}\2${US}\3/p")
-            else out=$(TASK_TAB=$H_TAB TASK_AGENT=$H_AGENT TASK_HAVE=$(if far_tab "$H_TAB"; then printf '%s' "${KIT_TAB_TASK:-}"; else tab_get "$(tab_dir "$H_TAB")" task; fi) task_list left
+            else out=$(TASK_AGENTS=$(ask_agents) TASK_TAB=$H_TAB TASK_AGENT=$H_AGENT TASK_HAVE=$(if far_tab "$H_TAB"; then printf '%s' "${KIT_TAB_TASK:-}"; else tab_get "$(tab_dir "$H_TAB")" task; fi) task_list left
                 for f in "$CHAN_DIR"/*.tsv; do x=${f##*/}; x=${x%.tsv}; [ -f "$f" ] && valid_name "$x" && chan_cards left "$x" -v htab="$H_TAB" -v hagent="$H_AGENT"; done); fi   # your channel questions sent to it
             printf '%s\n' "$out" | split_close >/dev/null                    # split work no one answered in ten minutes: closed, not left
-            a=""; k=""; x=""
+            a=""; k=""; x=""; xm=""
             while IFS=$US read -r j t ag w sfx; do
                 [ -n "$j" ] || continue
                 case $t in
@@ -5734,10 +5744,12 @@ EOF2
                     chan) w2="頻道 #${j} 站長問的還沒回（訊息 #${ag}）：${w}（回：kit channel reply ${j} ${ag} '…'）"; a="$a${a:+, }{\"id\": null, \"kind\": \"chan\", \"channel\": $(json_s "$j"), \"msg\": $ag, \"text\": $(json_s "$w")}";;
                     *) continue;;
                 esac
-                k="$k${k:+,}$j:$t:$ag"; x="$x${x:+$LF}$w2"
+                k="$k${k:+,}$j:$t:$ag"
+                case $t:$sfx in "act:（等的 "*" 到了"*|"act:（等的時間到了）") xm="$xm${xm:+$LF}先做（等的到了）：$w2";; *) x="$x${x:+$LF}$w2";; esac   # (#188: what came first, not passed over)
             done <<EOF2
 $out
 EOF2
+            x="$xm${xm:+${x:+$LF}}$x"
             if [ -n "$hook" ]; then                                     # block once for each set of what is left (tab.tsv's stopcheck)
                 [ -n "$H_TAB" ] || return 0
                 t=$(tab_dir "$H_TAB")
@@ -5751,7 +5763,7 @@ EOF2
                 [ -n "$k" ] || return 0
                 x=$(printf '%s\n' "$x" | awk '{ printf "%s%s", (NR > 1 ? "；" : ""), $0 }'); case $x in *。|*！|*？) w="";; *) w="。";; esac
                 case ",$k" in *:user:*|*:chan:*) uw="站長問的先回（kit task say N --kind reply、kit channel reply 頻道 編號）；";; *) uw="";; esac   # (only when yours are left)
-                herdr_state working; printf '{"decision": "block", "reason": %s}\n' "$(json_s "這格還有任務上的事沒做完：${x}${w}做完用 kit task act N k done --proof \"跑了什麼、看到什麼\" 標掉（目標卡：做到完成條件，kit task done N … --proof …）；${uw}真的要等，用 kit task act N k --wait 種類:鍵 記下等什麼（ci:<sha>、pr:<號碼>、review:<sha>、ask:<名字>、time:<HH:MM>；到了 kit 叫醒你），等別人就用 kit task say N 說等誰，再停。")"
+                herdr_state working; printf '{"decision": "block", "reason": %s}\n' "$(json_s "這格還有任務上的事沒做完：${x}${w}做完用 kit task act N k done --proof \"跑了什麼、看到什麼\" 標掉（目標卡：做到完成條件，kit task done N … --proof …）；${uw}真的要等，用 kit task act N k --wait 種類:鍵 記下等什麼（ci:<sha>、pr:<號碼>、review:<sha>、ask:<題名或格>、time:<HH:MM>、on:subagent-<Agent 工具給的 agentId>（背景助手做完自動到）、on:<名字>（背景 shell 指令後面加 ; kit event on <名字> done）；到了 kit 叫醒你），等別人就用 kit task say N 說等誰，再停。不用等的事直接做，不要拿 time: 當佔位。")"
             elif [ -n "$json" ]; then printf '{"left": [%s]}\n' "$a" >&3
             elif [ -n "$x" ]; then printf '%s\n' "$x"; fi;;
         *) die_c usage "$use";;

@@ -481,13 +481,14 @@ check "event ci queued|running|merged: progress on the wait it matches (a prog l
 x=$(( $(ls "$TD" | sed -n 's/^\([0-9]*\)\.tsv$/\1/p' | sort -n | tail -n 1) + 1 )); p=$(( $(date +%s) - 3600 )); q=$((p + 600)); r=$(( $(date +%s) - 60 ))
 printf '%s\tnew\t\t\t進度逾時\tweb\n%s\ttake\tci6\tt6\t\t\n%s\tact\tci6\tt6\t等 CI 一\t|\n%s\twait\tci6\tt6\tci:abcdef0\t1|%s\n%s\tact\tci6\tt6\t等 CI 二\t|\n%s\twait\tci6\tt6\tci:abcdef9\t2|%s\n%s\tprog\t\t\t\t1|running\n%s\tprog\t\t\t\t2|queued\n' $p $p $p $p $q $p $p $q $r $r > "$TD/$x.tsv"
 out=$(ev "$KIT" office patrol --json 2>/dev/null); o2=$(w6 "$KIT" task stopcheck 2>&1)
-check "patrol: running starts the eta window again (not overdue yet); queued does not move it (overdue); stopcheck the same" 'printf "%s" "$out" | mj /dev/stdin "o=[s for s in d[\"stuck\"] if s[\"why\"]==\"overdue\" and s[\"id\"]==$x]; assert o==[{\"id\":$x,\"why\":\"overdue\",\"since\":${q}000,\"text\":\"等 CI 二\",\"k\":2,\"wait\":\"ci:abcdef9\",\"over\":50,\"nudged\":0,\"escalated\":False}], d" && printf "%s\n" "$o2" | grep -qx "任務 #$x 還有：行動 #2 等 CI 二（等的 ci:abcdef9 過了預計時間還沒到）" && ! printf "%s\n" "$o2" | grep -q "任務 #$x 還有：行動 #1 "'
+check "patrol: running or queued starts the eta window again (not overdue yet, #188: queued behind other runs is not late); stopcheck the same" 'printf "%s" "$out" | mj /dev/stdin "o=[s for s in d[\"stuck\"] if s[\"why\"]==\"overdue\" and s[\"id\"]==$x]; assert o==[], d" && ! printf "%s\n" "$o2" | grep -q "任務 #$x 還有："'
 # kit 0.32.6: patrol: an action given to a name no agent answers (unreachable) or to a tab only running its shell (no_agent): listed,
 # --nudge: to the supervisor; a reply from the one asked meets its ask:<it> wait on that card (answered, woken) (own config: no other card nudged)
 FHG="$TK/fakehcg"; mkdir -p "$FHG" "$TK/cg/tabs/t3"; printf 'agent\tboss\n' > "$TK/cg/tabs/t3/tab.tsv"
 printf '#!/bin/sh\ncase "$1 $2" in "get ghost-x") exit 3;; "get far-y") exit 5;; "get t55") echo "{\\"foreground\\":{\\"name\\":\\"zsh\\"}}"; exit 0;; esac\nprintf "%%s\\n" "$*" | sed -E "s/ [0-2][0-9]:[0-5][0-9] / /" >> "%s/log"\necho "{\\"queued\\":true}"\n' "$FHG" > "$FHG/hc"; chmod +x "$FHG/hc"; : > "$FHG/log"
 kg() { ( cd "$W" && PATH="$FHG:$PATH" AGENTKIT_CONFIG="$TK/cg" "$@" ); }
-ug=$(kg "$KIT" task new "叫不醒" --json 2>/dev/null | mj /dev/stdin "print(d[\"id\"])"); kg "$KIT" task act "$ug" "給幽靈" --agent ghost-x >/dev/null 2>&1; kg "$KIT" task act "$ug" "給 shell 格" --agent t55 >/dev/null 2>&1; kg "$KIT" task act "$ug" "給連不上的" --agent far-y >/dev/null 2>&1
+ug=$(kg "$KIT" task new "叫不醒" --json 2>/dev/null | mj /dev/stdin "print(d[\"id\"])"); kg "$KIT" task act "$ug" "給幽靈" --agent ghost-x >/dev/null 2>&1; printf '%s\tact\t\t\t給 shell 格\t|t55\n' "$(date +%s)" >> "$TK/cg/notes/tasks/$ug.tsv";   # (act --agent t55 is refused now, #185: an older card's)
+ kg "$KIT" task act "$ug" "給連不上的" --agent far-y >/dev/null 2>&1
 uo=$(kg "$KIT" office patrol --json 2>/dev/null); kg "$KIT" office patrol --nudge >/dev/null 2>&1
 check "patrol: an action given to a name hc doesn't know (not_found): unreachable; hc can't tell (exit 5): not listed; to a tab only running its shell: no_agent; --nudge: to the supervisor" 'printf "%s" "$uo" | mj /dev/stdin "w=sorted((s[\"why\"],s[\"text\"]) for s in d[\"stuck\"]); assert w==[(\"no_agent\",\"給 shell 格\"),(\"unreachable\",\"給幽靈\")], w" && grep -qE " t3 \[#([a-z0-9-]+ #)?$ug\] 巡邏：行動 #1 派給的 ghost-x 叫不醒" "$FHG/log" && grep -qE " t3 \[#([a-z0-9-]+ #)?$ug\] 巡邏：行動 #2 派給的 t55 叫不醒" "$FHG/log"'
 vg=$(kg "$KIT" task new "問 t56" --json 2>/dev/null | mj /dev/stdin "print(d[\"id\"])"); ( cd "$W" && PATH="$FHG:$PATH" KIT_TAB=t6 AGENTKIT_CONFIG="$TK/cg" "$KIT" task act "$vg" "等 t56 回" --wait ask:t56 ) >/dev/null 2>&1
@@ -1068,13 +1069,45 @@ $(sed -n 's/.* t82 \(\[.*\)/\1/p' "$FH5/log")"
     ( export HC_TERMINAL_ID=t82; t5 "$@" task take "$y"; t5 "$@" task act "$y" "自己的" ) >/dev/null 2>&1
     o=$(HC_TERMINAL_ID=t82 t5 "$@" task act "$y" 1 done --proof 測過#1 2>&1); out="$out
 self: $o"
-    printf '%s\n' "$out" | sed -E "s/任務 #$x /任務 #N /g; s/ #$x\]/ #N]/g; s/task done $x /task done N /g; s/任務 #$y /任務 #M /g; s/task done $y /task done M /g"
+    printf '%s\n' "$out" | sed -E "s/\[#[a-z0-9-]+ #/[#ch #/g; s/任務 #$x /任務 #N /g; s/ #$x\]/ #N]/g; s/task done $x /task done N /g; s/任務 #$y /任務 #M /g; s/task done $y /task done M /g"
 }
 st=$(story185 "$KIT")
-check "act --agent to a tab running only a shell: refused (an agent's tab: fine); the last action done: the tab that took the card told over hc to close it or add the next, or told here when it is the one marking it (#185)" '[ "$st" = "$(printf "%s\n" "shell: 1 kit: t81 那格沒有 agent 在跑（只有 shell），派了沒人做：改派別格，或先在那格開 agent" "agent: 0" "other: 任務 #N 的行動 #1 做完了：給 agent" "  行動都做完了：告訴接卡的 t82（送給 t82）" "[#my-repo #N] 行動都做完了（最後一項 #1：給 agent）：照卡上的驗證驗過就 kit task done N \"下次怎麼改\" --proof \"…\"，還有事就加下一項" "self: 任務 #M 的行動 #1 做完了：自己的" "  行動都做完了：照卡上的驗證驗過就 kit task done M \"下次怎麼改\" --proof \"…\"，還有事就加下一項")" ] || { printf "%s\n" "$st" >&2; false; }'
+check "act --agent to a tab running only a shell: refused (an agent's tab: fine); the last action done: the tab that took the card told over hc to close it or add the next, or told here when it is the one marking it (#185)" '[ "$st" = "$(printf "%s\n" "shell: 1 kit: t81 那格沒有 agent 在跑（只有 shell），派了沒人做：改派別格，或先在那格開 agent" "agent: 0" "other: 任務 #N 的行動 #1 做完了：給 agent" "  行動都做完了：告訴接卡的 t82（送給 t82）" "[#ch #N] 行動都做完了（最後一項 #1：給 agent）：照卡上的驗證驗過就 kit task done N \"下次怎麼改\" --proof \"…\"，還有事就加下一項" "self: 任務 #M 的行動 #1 做完了：自己的" "  行動都做完了：照卡上的驗證驗過就 kit task done M \"下次怎麼改\" --proof \"…\"，還有事就加下一項")" ] || { printf "%s\n" "$st" >&2; false; }'
 if [ -n "$PWSH" ]; then
     ps=$(story185 "$PWSH" -NoProfile -File "$HERE/../windows/kit.ps1")
     check "kit.ps1 act --agent to a shell tab, the last action done: the same" 'same "$ps" "$st"'
+fi
+# ---------- #188: stopcheck: an ask: no one answers listed; what came first; a CI wait still queued not overdue; a wait set again after it came: a notice ----------
+story188() { # story188 KIT... : stopcheck as t82 at each step, the notice (C5: the config, a copy made before)
+    local x o out=""; t5() { ( cd "$W" && AGENTKIT_CONFIG="$C5" PATH="$FH5:$PATH" "$@" ); }
+    x=$(t5 "$@" task new "188 卡" --json 2>/dev/null | mj /dev/stdin "print(d[\"id\"])")
+    ( export HC_TERMINAL_ID=t82; t5 "$@" task take "$x"
+      t5 "$@" task act "$x" "等沒有的題" --wait ask:no-such-q; t5 "$@" task act "$x" "等 dev 回" --wait ask:dev
+      t5 "$@" task act "$x" "等 CI" --wait ci:abcdef1; t5 "$@" task act "$x" "等排隊的 CI" --wait ci:bcdef12 --eta 1 ) >/dev/null 2>&1
+    python3 - "$C5/notes/tasks/$x.tsv" <<'PY'
+import sys,time
+p=sys.argv[1]; L=open(p,encoding='utf-8').read().split('\n'); t=int(time.time())
+for i,l in enumerate(L):
+    c=l.split('\t')
+    if len(c)>5 and c[1]=='wait' and c[4]=='ci:bcdef12': c[0]=str(t-7200); c[5]='4|'+str(t-7140); L[i]='\t'.join(c)
+open(p,'w',encoding='utf-8').write('\n'.join(L))
+PY
+    out="1: $(HC_TERMINAL_ID=t82 t5 "$@" task stopcheck 2>&1)"
+    t5 "$@" event ci bcdef12 queued >/dev/null 2>&1; t5 "$@" event ci abcdef1 ok >/dev/null 2>&1
+    out="$out
+2: $(HC_TERMINAL_ID=t82 t5 "$@" task stopcheck 2>&1)"
+    HC_TERMINAL_ID=t82 t5 "$@" task act "$x" 3 --wait ci:cdef123 >/dev/null 2>&1
+    out="$out
+3: $(HC_TERMINAL_ID=t82 t5 "$@" task stopcheck 2>&1)
+$(grep "	notice	" "$C5/notes/tasks/$x.tsv" | cut -f5 | grep 改等)"
+    printf '%s\n' "$out" | sed -E "s/任務 #$x /任務 #N /g; s/task act $x /task act N /g"
+}
+rm -rf "$TK/conf188"; cp -R "$TK/conf" "$TK/conf188"
+st=$(C5="$TK/conf" story188 "$KIT")
+check "stopcheck: an ask: that is no question, tab or agent listed (ask:dev, an agent: not); a CI wait past its eta: listed, once CI says queued: not; what came listed first; a wait set again after it came: a notice on the card (#188)" '[ "$st" = "$(printf "%s\n" "1: 任務 #N 還有：行動 #1 等沒有的題（等的 ask:no-such-q 不是待答題，也不是哪一格或 agent：等不到。做完就標 done，還要等就改等別的）" "任務 #N 還有：行動 #4 等排隊的 CI（等的 ci:bcdef12 過了預計時間還沒到）" "2: 先做（等的到了）：任務 #N 還有：行動 #3 等 CI（等的 ci:abcdef1 到了：ok）" "任務 #N 還有：行動 #1 等沒有的題（等的 ask:no-such-q 不是待答題，也不是哪一格或 agent：等不到。做完就標 done，還要等就改等別的）" "3: 任務 #N 還有：行動 #1 等沒有的題（等的 ask:no-such-q 不是待答題，也不是哪一格或 agent：等不到。做完就標 done，還要等就改等別的）" "行動 #3 等的 ci:abcdef1 到了，改等 ci:cdef123")" ] || { printf "%s\n" "$st" >&2; false; }'
+if [ -n "$PWSH" ]; then
+    ps=$(C5="$TK/conf188" story188 "$PWSH" -NoProfile -File "$HERE/../windows/kit.ps1")
+    check "kit.ps1 stopcheck for #188: the same" 'same "$ps" "$st"'
 fi
 # ---------- an action whose after are done but that waits for its own event (ask, ci): not 等的行動都做完了還沒開始 (#152-12 was, waiting for jay's 放行) ----------
 WA="$T/waitact"
