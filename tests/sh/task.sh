@@ -1209,7 +1209,7 @@ storydo() { # storydo KIT... : a 要你做 with steps and a check: its JSON, 做
     t5 "$@" pending add "x" --id do198e --keep --check-what "y" >/dev/null 2>&1 || echo "check-what-alone refused"
     t5 "$@" task act "$x" "建好 flag 之後接著做" --wait ask:do198 >/dev/null 2>&1
     t5 "$@" pending --json 2>/dev/null | mj /dev/stdin "
-for p in sorted(d['pending'], key=lambda p: p['id']):
+for p in sorted([p for p in d['pending'] if p['id'].startswith('do198')], key=lambda p: p['id']):
     s = [(x['text'], x['copy'], x['note'], (x['open'] or {}).get('url')) for x in p['steps']]
     print(p['id'], p['choices'], s, p['check'], p['check_result'])"
     t5 "$@" pending answer do198 做好了 2>&1 >/dev/null; echo "rc=$?"
