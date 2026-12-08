@@ -5738,7 +5738,9 @@ function Dec-Msg([string]$id, [string]$task, [string]$q, [string]$a, [string]$at
 function Pend-SigCheck([string]$msg, [string]$sig, [string]$at) { # an answer's signature checked before it is kept, else refused (as unix/kit's pend_sig_check, #177)
     $f = $SignPubPinned; $own = $false                                # only root's pinned file, not writable here (the App's pub.txt is not: an agent can write it, t1h)
     if (-not $OnWindows -and (Test-Path -LiteralPath $f -PathType Leaf)) { try { $own = (Get-Item -LiteralPath $f).User -eq 'root' -or ((& stat -f %u $f 2>$null) -ceq '0') -or ((& stat -c %u $f 2>$null) -ceq '0') } catch { }
-        if ($own) { try { $fs = [IO.File]::Open($f, 'Open', 'Write'); $fs.Close(); $own = $false } catch { } } }   # (writable here: not root's alone)
+        if ($own) { try { $fs = [IO.File]::Open($f, 'Open', 'Write'); $fs.Close(); $own = $false } catch { } }   # (writable here: not root's alone)
+        $dd = Split-Path -Parent $f; if ($own -and -not (((& stat -f %u $dd 2>$null) -ceq '0') -or ((& stat -c %u $dd 2>$null) -ceq '0'))) { $own = $false }   # its folder root's too (t1h)
+        if ($own) { try { $tf = Join-Path $dd ".kit-w-$PID"; [IO.File]::WriteAllText($tf, ''); Remove-Item -LiteralPath $tf -Force; $own = $false } catch { } } }
     if (-not $own) { Die-C no-pub "這台沒有 root 釘住的公鑰（${SignPubPinned}），簽過的回答不收：站長在這台用 sudo 把手機的公鑰釘上去" }
     if ([Math]::Abs([DateTimeOffset]::UtcNow.ToUnixTimeSeconds() - [long]$at) -gt 600) { Die-C stale-sig '簽章的時間跟現在差超過 10 分鐘，不收（同一個簽章不能再用）：請重新按指紋簽' }
     foreach ($k in [IO.File]::ReadAllText($f, $Utf8).Split("`n")) {
