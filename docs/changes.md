@@ -4,6 +4,12 @@
 更新：`kit self-update`，再 `kit sync`；終端機程式整個關掉重開。
 **每台跑 agent 的電腦或主機都要更新**（例如連到的 Linux），不然那台的 agent 用不到新功能。
 
+## 0.32.19（2026-12-09）
+
+更新後要做：每台 `kit self-update`，再 `kit sync`。
+
+- 修：`kit tab resume`（kit 改了要重開時的自動接回）在那一格打的是 `cd '<上次跑的資料夾>' && kit open claude … --resume <對話>`，不再看那格的 shell 剛好在哪（#223：home/t1h 的 shell 回到家目錄，Claude 停在信任提示，預設「No, exit」一按 Enter 就退出，接回失敗）。上次的資料夾是家目錄或已經不在，就照舊不加 cd。
+
 ## 0.32.18（2026-12-09）
 
 更新後要做：每台 `kit self-update`，再 `kit sync`。

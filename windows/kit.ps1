@@ -10396,6 +10396,11 @@ function Tab-Resume($rest) { # kit tab resume TAB [--json]: the Claude conversat
     if (-not @(Get-Command hc -CommandType Application -ErrorAction SilentlyContinue).Count) { Die-C unreachable "這台沒有 hc：沒辦法在分頁 $id 打字" }
     switch (Tab-State $id) { 'live' { Die-C live "分頁 $id 的 agent 還在跑：不用接回" } 'gone' { Die-C not_found "Herdr 沒有分頁 ${id}（關掉了？）" } }
     $line = "kit open claude --tab-env HC_TERMINAL_ID -- --resume $sid"
+    $d = Tab-Get $t 'dir'                                              # in the folder it last ran in, not wherever the tab's shell is (#223: t1h's shell came back in ~)
+    if ($d -and [IO.Path]::IsPathRooted($d) -and $d.TrimEnd('/', '\') -cne $script:UserHome.TrimEnd('/', '\') -and (Test-Path -LiteralPath $d -PathType Container)) {
+        $dq = if ($script:OnWindows) { $d.Replace("'", "''") } else { $d.Replace("'", "'\''") }   # the tab's shell: PowerShell there, sh here
+        $line = "cd '$dq' && $line"
+    }
     $null = Hc-Out @('send', '--force', $id, $line); if ($script:HcRc -ne 0) { Die-C unreachable "打不進分頁 ${id}（hc send 失敗）：自己在那一格打 $line" }
     if ($json) { Out-Json "{`"kit`": $(Json-S $KitVersion), `"api`": $(Json-S $KitApi), `"tab`": $(Json-S $id), `"tool`": `"claude`", `"session`": $(Json-S $sid), `"typed`": $(Json-S $line)}" }
     else { Say "kit：在分頁 $id 打了 $line" }

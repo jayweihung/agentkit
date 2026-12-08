@@ -8816,7 +8816,7 @@ tab_add_rm() { # tab_add_rm add|rm ID KIND NAME : only that tab has it, or no lo
 
 tab_resume() { # kit tab resume TAB [--json] : the Claude conversation that tab ran (tab.tsv's session) started again in it when
     # only its shell is left: kit open claude --tab-env HC_TERMINAL_ID -- --resume <id> typed there (hc send --force)
-    local use="用法：kit tab resume <分頁> [--json]" id="" json="" a t tool sid line
+    local use="用法：kit tab resume <分頁> [--json]" id="" json="" a t tool sid line d
     for a in "$@"; do case $a in --json) json=1;; -*) die_c usage "$use";; *) [ -z "$id" ] || die_c usage "$use"; id=$a;; esac; done
     [ -n "$id" ] || die_c usage "$use"
     [ -z "$json" ] || json_mode
@@ -8836,6 +8836,9 @@ tab_resume() { # kit tab resume TAB [--json] : the Claude conversation that tab 
         gone) die_c not_found "Herdr 沒有分頁 ${id}（關掉了？）";;
     esac
     line="kit open claude --tab-env HC_TERMINAL_ID -- --resume $sid"
+    d=$(tab_get "$t" dir)                                               # in the folder it last ran in, not wherever the tab's shell is (#223:
+    case $d in /*) [ "$d" = "$HOME" ] || [ ! -d "$d" ] ||              # t1h's shell came back in ~, Claude stopped at the trust prompt and Enter quit it)
+        line="cd '$(printf '%s' "$d" | sed "s/'/'\\\\''/g")' && $line";; esac
     hc send --force "$id" "$line" >/dev/null 2>&1 </dev/null || die_c unreachable "打不進分頁 ${id}（hc send 失敗）：自己在那一格打 $line"
     if [ -n "$json" ]; then printf '{"kit": %s, "api": %s, "tab": %s, "tool": "claude", "session": %s, "typed": %s}\n' "$(json_s "$KIT_VERSION")" "$(json_s "$KIT_API")" "$(json_s "$id")" "$(json_s "$sid")" "$(json_s "$line")" >&3
     else say "kit：在分頁 $id 打了 $line"; fi
