@@ -40,8 +40,16 @@ export KIT_TRANSCRIPT_CHECK=0   # (kit sync --hook does not look at the Claude t
 pass=0; fail=0
 check() { if eval "$2"; then pass=$((pass+1)); else fail=$((fail+1)); echo "FAIL: $1"; check_vals "$2"; fi; }
 # a check that failed: the values of the variables it reads, each cut to 400 bytes (t18, #152: CI said FAIL and nothing else)
-check_vals() { local v x; for v in $(printf '%s' "$1" | grep -oE '\$\{?[A-Za-z_][A-Za-z0-9_]*' | tr -d '${' | LC_ALL=C sort -u); do
-    case $v in pass|fail|PWSH|KIT|HERE|T|TK|W|JA) continue;; esac; x=${!v-<unset>}; x=${x//$'\n'/⏎}; echo "  \$$v=${x:0:400}"; done; }
+check_vals() { local v x long=""; for v in $(printf '%s' "$1" | grep -oE '\$\{?[A-Za-z_][A-Za-z0-9_]*' | tr -d '${' | LC_ALL=C sort -u); do
+    case $v in pass|fail|PWSH|KIT|HERE|T|TK|W|JA) continue;; esac; x=${!v-<unset>}; [ ${#x} -le 400 ] || long="$long $v"; x=${x//$'\n'/⏎}; echo "  \$$v=${x:0:400}"; done
+    check_diff $long; }
+# two long values that differ (sh's and kit.ps1's JSON, #151: red on Linux, the first 400 bytes the same): where, 100 bytes of each
+check_diff() { local _c1 _c2 _co _cn=0 _cv _cx; while [ $# -ge 2 ] && [ $_cn -lt 3 ]; do _c1=$1; shift; for _c2 in "$@"; do   # (names no check reads)
+    printf '%s' "${!_c1}" > "$T/.cd-1"; printf '%s' "${!_c2}" > "$T/.cd-2"
+    _co=$(cmp "$T/.cd-1" "$T/.cd-2" 2>/dev/null | awk '{ for (i = 1; i < NF; i++) if ($i == "char" || $i == "byte") { sub(/,$/, "", $(i + 1)); print $(i + 1); exit } }')
+    [ -n "$_co" ] || continue; _cn=$((_cn + 1)); echo "  \$$_c1 and \$$_c2 differ at byte $_co:"
+    for _cv in 1 2; do _cx=$(tail -c +$((_co > 40 ? _co - 40 : 1)) "$T/.cd-$_cv" | head -c 100); echo "    ${_cx//$'\n'/⏎}"; done
+done; done; rm -f "$T/.cd-1" "$T/.cd-2"; }
 kit() { "$KIT" "$@"; }
 JA="$HERE/../unix/json.awk"
 jget() { LC_ALL=C awk -f "$JA" -v get="$2" "$1" 2>/dev/null; }
