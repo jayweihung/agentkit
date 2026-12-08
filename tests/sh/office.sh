@@ -355,11 +355,14 @@ o=$(( $(date +%s) - 18000 )); y=$(( $(date +%s) - 3600 ))
 printf '%s\tnew\t\t\t沒人接\tweb\n' $o > "$BT/conf/notes/tasks/1.tsv"; printf '%s\tnew\t\t\t有人接\tweb\n%s\ttake\tdev\tt7\t\t\n' $o $o > "$BT/conf/notes/tasks/2.tsv"
 printf '%s\tnew\t\t\t才一小時\tweb\n' $y > "$BT/conf/notes/tasks/3.tsv"; printf '%s\tnew\t\t\t做完了\tweb\n%s\tdone\t\t\tx\t\n' $o $o > "$BT/conf/notes/tasks/4.tsv"
 printf '%s\tnew\t\t\t接了又放\tweb\n%s\ttake\tdev\tt7\t\t\n%s\toff\tdev\tt7\t\t\n' $o $o $o > "$BT/conf/notes/tasks/5.tsv"
+printf '%s\tnew\t\t\t派了行動\tweb\n%s\tact\tdev\tt7\t做一\t|home/t1d\n' $o $o > "$BT/conf/notes/tasks/6.tsv"   # (#198: an open action given to a tab, a goal card: someone has it)
+printf '%s\tnew\t\t\t目標卡\tweb\n%s\tset\tdev\tt7\tt2|1|x|y\tgoalcard\n' $o $o > "$BT/conf/notes/tasks/7.tsv"
 cp -R "$BT/conf" "$BT/conf2"; : > "$FHC/log"
 b1=$(cd "$BT/w" && PATH="$FHC:$PATH" AGENTKIT_CONFIG="$BT/conf" "$KIT" office patrol 2>&1); b2=$(cd "$BT/w" && PATH="$FHC:$PATH" AGENTKIT_CONFIG="$BT/conf" "$KIT" office patrol 2>&1)
 check "office patrol: cards no tab took 4 hours after opened (one let go too): the supervisor takes them, told over hc; taken, an hour old, done: not; again: not twice" 'case $b1 in *"任務 #1 5 小時前開的，沒人接：交給 boss"*"任務 #5 5 小時前開的，沒人接：交給 boss"*) true;; *) false;; esac && case $b2 in *沒人接*) false;; *) true;; esac && for n in 1 5; do [ "$(grep -c "	take	boss	t3	" "$BT/conf/notes/tasks/$n.tsv")" = 1 ] || exit 1; done && ! grep -q "	take	boss" "$BT/conf/notes/tasks/2.tsv" "$BT/conf/notes/tasks/3.tsv" "$BT/conf/notes/tasks/4.tsv" && grep -q "t3 .*巡邏：這張卡 5 小時前開的，到現在都沒有人接，交給主管接" "$FHC/log"'
+check "office patrol: a card with an open action given to a tab, a goal card: not handed to the supervisor (#198: #158 was home/t1d's)" '! grep -q "	take	" "$BT/conf/notes/tasks/6.tsv" && ! grep -q "	take	" "$BT/conf/notes/tasks/7.tsv" && case $b1 in *"任務 #6 "*|*"任務 #7 "*) false;; *) true;; esac'
 if [ -n "$PWSH" ]; then b3=$(cd "$BT/w" && PATH="$FHC:$PATH" AGENTKIT_CONFIG="$BT/conf2" "$PWSH" -NoProfile -File "$HERE/../windows/kit.ps1" office patrol 2>&1)
-    check "kit.ps1 office patrol: the same cards taken by the supervisor" 'for n in 1 2 3 4 5; do [ "$(cut -f2-6 "$BT/conf/notes/tasks/$n.tsv" | grep -v "	reply	")" = "$(cut -f2-6 "$BT/conf2/notes/tasks/$n.tsv" | grep -v "	reply	")" ] || exit 1; done'; fi
+    check "kit.ps1 office patrol: the same cards taken by the supervisor" 'for n in 1 2 3 4 5 6 7; do [ "$(cut -f2-6 "$BT/conf/notes/tasks/$n.tsv" | grep -v "	reply	")" = "$(cut -f2-6 "$BT/conf2/notes/tasks/$n.tsv" | grep -v "	reply	")" ] || exit 1; done'; fi
 # patrol: a tab stopped half an hour with actions of its own not waiting for anything (touched or not): woken, once an hour;
 # woken twice and still stopped: the supervisor told (jay 12/9 00:4x: 「現在都沒人動了」, #185)
 HD="$T/held"; mkdir -p "$HD/w" "$HD/conf/notes/tasks" "$HD/conf/tabs/t3" "$HD/conf/tabs/t7" "$HD/conf/tabs/t8" "$HD/hc"

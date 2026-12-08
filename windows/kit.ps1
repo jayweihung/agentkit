@@ -7140,11 +7140,15 @@ function Boss-Take { # each card not done that no tab has on it TakeAge after it
     if (-not (Test-Path -LiteralPath $TaskDir -PathType Container)) { return }
     $now = [DateTimeOffset]::UtcNow.ToUnixTimeSeconds()
     $ids = @(Get-ChildItem -LiteralPath $TaskDir -File | Where-Object { $_.Name -cmatch '^[0-9]+\.tsv\z' } | ForEach-Object { [long]$_.Name.Substring(0, $_.Name.Length - 4) } | Sort-Object)
-    foreach ($id in $ids) { $f = Join-Path $TaskDir "$id.tsv"; $s = ''; $d = $false; $on = @{}
+    foreach ($id in $ids) { $f = Join-Path $TaskDir "$id.tsv"; $s = ''; $d = $false; $on = @{}; $ag = @{}; $k = 0; $gc = $false
         foreach ($l in [IO.File]::ReadAllLines($f, $Utf8)) { $e = $l.Split("`t"); if ($e.Count -lt 5 -or $e[0] -cnotmatch '^[0-9]+\z') { continue }
             if ($e[1] -ceq 'new') { $s = $e[0] } elseif ($e[1] -ceq 'done' -or ($e[1] -ceq 'set' -and $e.Count -ge 6 -and $e[5] -ceq 'state')) { $d = $e[1] -ceq 'done' -or $e[4] -ceq 'done' }
-            elseif ($e[1] -cin 'take', 'off', 'from') { $w = if ($e[2]) { $e[2] } else { '@' + $e[3] }; if ($e[1] -ceq 'off') { $on.Remove($w) } else { $on[$w] = 1 } } }
-        if ($on.Count -or $d -or -not $s -or $now - [long]$s -lt $script:TakeAge) { continue }
+            elseif ($e[1] -cin 'take', 'off', 'from') { $w = if ($e[2]) { $e[2] } else { '@' + $e[3] }; if ($e[1] -ceq 'off') { $on.Remove($w) } else { $on[$w] = 1 } }
+            elseif ($e.Count -ge 6 -and $e[1] -ceq 'act') { $k++; $p = $e[5].IndexOf('|'); if ($p -ge 0 -and $e[5].Substring($p + 1)) { $ag["$k"] = 1 } }
+            elseif ($e.Count -ge 6 -and $e[1] -ceq 'give') { $p = $e[5].IndexOf('|'); if ($p -gt 0 -and $e[5].Substring(0, $p) -cmatch '^[0-9]+\z') { $ag["$([long]$e[5].Substring(0, $p))"] = 1 } }
+            elseif ($e.Count -ge 6 -and $e[1] -ceq 'actdone' -and $e[5] -cmatch '^[0-9]+\z') { $ag.Remove("$([long]$e[5])") }
+            elseif ($e.Count -ge 6 -and $e[1] -ceq 'set' -and $e[5] -ceq 'goalcard') { $gc = $true } }
+        if ($on.Count -or $ag.Count -or $gc -or $d -or -not $s -or $now - [long]$s -lt $script:TakeAge) { continue }   # (#198: an open action given to a tab, a goal card: someone has it)
         $t = Task-AgentTab $ob[0]; Task-Add $f 'take' '' '' $ob[0] $t; if ($t) { Task-TakeTab $t "$id" }
         $q0 = $script:Quiet; $script:Quiet = $true; $k0 = $script:TaskKey; $script:TaskKey = "task:${id}:boss"
         try { Cmd-Task @('say', "$id", '--to', $ob[0], "巡邏：這張卡 $(Note-Ago $s)開的，到現在都沒有人接，交給主管接：派給該做的格，或不做了收掉") } catch { } finally { $script:Quiet = $q0; $script:TaskKey = $k0 }
