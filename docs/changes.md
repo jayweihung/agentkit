@@ -8,6 +8,7 @@
 
 更新後要做：每台 `kit self-update`，再 `kit sync`（Claude 的 SubagentStop 鉤子）。
 
+- 新：審查的格在卡上說「58d904d7 給過」（`kit task say`，或傳 hc 訊息被記到卡上的 `--kind hc`），等 `review:58d904d7…` 的行動就醒了，跟送 `kit event review <sha> ok` 一樣（記 `met`、`reviewed`）；說「要改」「退回」「不行」這類就當 `fail`。只看這張卡上還在等的 sha，剛好提到一個才算，提到兩個不同的、沒說給過也沒說要改、那個 sha 已經 reviewed、`notice`／`note` 都不動。以前審查的格只說一句、沒人送事件，等的那格一直掛著「過了預計時間」（卡 #152 行動 30）。
 - 新：目標數字自動開卡、結卡。放卡片那台的 `office.conf` 寫 `goals=<機器>:<路徑>`（home 的排程每 10 分鐘寫的 `goals.json`）和每個目標一行 `goal.<鍵>=<上限> <負責格> <名稱>`：`kit office patrol` 最多 5 分鐘讀一次，超過上限就開「目標超標」卡、`kit task goal` 給負責格；回到上限內連續 2 小時，kit 自己標做完。`kit office metrics` 最上面多一段「目標數字」，`--json` 多了 `goals`（kit api 1.59；卡 #79 行動 15）。
 - 改：office.conf 的 `hold=` 頭尾和中間多的空白、tab 都認得；`22:00-02:00` 跨午夜、`5-1` 跨週日都算；看不懂的寫法當成在時段裡（不重開、不更新，並說看不懂），以前是當成不在時段、照樣重開。`kit status --json` 的 `hold` 是整理過空白的那串。時間照那台電腦的時鐘（t1h 審 bc6baf5，卡 #151 行動 14）。
 - 修：umask 0002 的機器（home）上，`claude plugin install／update` 建的外掛快取（`~/.claude/plugins/cache/kit/<外掛>`，hook 從這裡跑）是群組可寫，「只跑自己的檔」的 hook 檢查不過就整個不跑、沒有訊息。kit 裝完、更新完外掛後把那份也拿掉群組和其他人的寫入（kit 自己那份本來就有；Codex 的那份一樣）（t1h 審 f7c9409，卡 #152 行動 5）。

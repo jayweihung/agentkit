@@ -6355,6 +6355,26 @@ function Task-AskMet([string]$n, [string]$f, [string]$tx, $ht) { # this tab repl
         $q = $script:Quiet; $script:Quiet = $true; $old = $env:KIT_EVENT_CARD; $env:KIT_EVENT_CARD = $n
         try { $null = Cmd-Event @('ask', $x, 'answered', '--note', $nt) } catch { } finally { $env:KIT_EVENT_CARD = $old; $script:Quiet = $q } }
 }
+function Task-ReviewMet([string]$n, [string]$f, [string]$tx, [string]$from) { # what was just said on card N (file F) names exactly one sha an open action here waits
+    # review:<it> for (7 to 40 hex, either one a prefix of the other) and says it passed or not: kit event review <it> ok|fail (the words its note),
+    # this card only; the line to say, else '' (as unix/kit's task_review_met; #152 action 30)
+    $o = New-List object; foreach ($c in @(Task-Open $f)) { if ($c[2].StartsWith('review:', [StringComparison]::Ordinal)) { $o.Add($c) } }
+    if ($o.Count -eq 0) { return '' }
+    $K = @{}
+    foreach ($m in [regex]::Matches($tx, '[0-9A-Za-z]+')) { $h = $m.Value.ToLowerInvariant(); if ($h.Length -lt 7 -or $h.Length -gt 40 -or $h -cmatch '[^0-9a-f]') { continue }
+        foreach ($c in $o) { $w = $c[2].Substring(7); if ($w.StartsWith($h, [StringComparison]::Ordinal) -or $h.StartsWith($w, [StringComparison]::Ordinal)) { $K[$w] = 1 } } }
+    if ($K.Count -ne 1) { return '' }                                    # (two different ones named: which passed is not clear, none sent)
+    $k = @($K.Keys)[0]
+    $r = if ($tx -cmatch '要改|不給過|不過|沒過|退回|不行|不可以|沒通過|不通過|未通過') { 'fail' } elseif ($tx -match '給過|通過|過了|可以|lgtm') { 'ok' } else { '' }
+    if (-not $r) { return '' }
+    foreach ($l in [IO.File]::ReadAllLines($f, $Utf8)) { $e = $l.Split("`t"); if ($e.Count -lt 6 -or $e[0] -cnotmatch '^[0-9]+\z' -or $e[1] -cne 'set' -or $e[5] -cne 'reviewed') { continue }
+        $x = $e[4].Split(' ')[0]; if ($x.StartsWith($k, [StringComparison]::Ordinal) -or $k.StartsWith($x, [StringComparison]::Ordinal)) { return '' } }
+    $sv = @($script:JsonOut, $script:Quiet, $script:WarnOff, $script:DieThrow, $env:KIT_EVENT_FROM, $env:KIT_EVENT_CARD); $script:JsonOut = $false; $script:Quiet = $true; $script:WarnOff = $true; $script:DieThrow = $true
+    $env:KIT_EVENT_FROM = $from; $env:KIT_EVENT_CARD = $n
+    try { $null = Cmd-Event @('review', $k, $r, '--note', (Office-Cut $tx 200)) } catch { return '' } finally { $script:JsonOut = $sv[0]; $script:Quiet = $sv[1]; $script:WarnOff = $sv[2]; $script:DieThrow = $sv[3]; $env:KIT_EVENT_FROM = $sv[4]; $env:KIT_EVENT_CARD = $sv[5] }
+    $w = (@(foreach ($c in $o) { if ($c[2] -ceq "review:$k") { "$(if ($c[1]) { $c[1] } else { '你' })（行動 $($c[0])）" } }) -join '、')
+    "記下審查：$($k.Substring(0, [Math]::Min(8, $k.Length))) $(if ($r -ceq 'ok') { '給過' } else { '要改' }) → 叫醒 $w"
+}
 function Tab-State([string]$n) { # live (its tab runs something not a shell), shell (only its shell), gone (kit binds no tab to it, hc knows none: exit 3, 4); no hc, or hc can't tell: live (as unix/kit's tab_state)
     if (-not @(Get-Command hc -CommandType Application -ErrorAction SilentlyContinue).Count) { return 'live' }
     $t = Task-AgentTab $n; if (-not $t) { $t = Addr-Here $n }
@@ -6465,9 +6485,9 @@ function Office-Dup([string]$ti, [string]$tb) { # the card opened with the same 
     }
     ''
 }
-function Office-Cut([string]$s) { # its first 80 bytes, not cutting a character in two (as unix/kit's office_cut)
-    $b = $Utf8.GetBytes($s); if ($b.Length -le 80) { return $s }
-    $p = 80; while ($p -gt 0 -and ($b[$p] -band 0xC0) -eq 0x80) { $p-- }
+function Office-Cut([string]$s, [int]$m = 80) { # its first M (80) bytes, not cutting a character in two (as unix/kit's office_cut)
+    $b = $Utf8.GetBytes($s); if ($b.Length -le $m) { return $s }
+    $p = $m; while ($p -gt 0 -and ($b[$p] -band 0xC0) -eq 0x80) { $p-- }
     $Utf8.GetString($b, 0, $p)
 }
 # ---------- kit channel: a channel is a project, the repos it covers and its members (as unix/kit's; README: kit channel) ----------
@@ -7672,6 +7692,7 @@ function Cmd-Task($rest) { # kit task new|list|show|say|set|take|done|act|meet|s
             Task-Add $tn[1] $kind $tx $to $ht[1] $ht[0]                  # kept first: a send that fails keeps it
             if ($kind -ceq 'reply') { Task-AskMet $tn[0] $tn[1] $tx $ht }  # its answer: an action here waiting ask:<it> is met
             $key = if ($script:TaskKey) { $script:TaskKey } else { "task:$($tn[0]):$($script:TaskAt):$(@([IO.File]::ReadAllLines($tn[1], $Utf8)).Count)" }   # hc's key: this line (the same words again are sent again); a patrol: task:N:patrol
+            $rv = if ($kind -cin 'notice', 'note') { '' } else { Task-ReviewMet $tn[0] $tn[1] $tx $(if ($kind -ceq 'hc') { $to } elseif ($ht[1]) { $ht[1] } else { $ht[0] }) }   # "<sha> 給過": who waits review:<sha> woken
             $sent = New-List; $fail = $false; $fb = ''
             if ($kind -cnotin 'notice', 'note', 'hc') {
                 $out = @(Task-Cards 'tabs' @($tn[0])); $ch = if ($out.Count -gt 0) { [string]$out[0] } else { '' }
@@ -7702,6 +7723,7 @@ function Cmd-Task($rest) { # kit task new|list|show|say|set|take|done|act|meet|s
             if ($json) { Out-Json ('{"id": ' + $tn[0] + ', "kind": ' + (Json-S $kind) + ', "sent": ' + $(if ($sent.Count -gt 0 -and -not $fail) { 'true' } else { 'false' }) + ', "to": [' + ((@($sent.ToArray()) | ForEach-Object { Json-S $_ }) -join ', ') + '], "asked": ' + $(if ($uq) { Json-S $to } else { 'null' }) + '}') }
             elseif ($uq) { Say ("記在任務 #$($tn[0]) 了，" + $(if ($sent.Count -gt 0) { "送給 $to 了，等 $to 回" } else { "沒送到 ${to}（" + $(if ($tabs.Count -gt 0) { 'hc 沒收' } else { '它沒有格子' }) + '）' }) + $(if ($fb) { "，改送主管 $fb" })) }
             else { Say ("記在任務 #$($tn[0]) 了" + $(if ($sent.Count -gt 0) { '（送給 ' + ($sent.ToArray() -join '、') + '）' })) }
+            if (-not $json -and $rv) { Say $rv }
         }
         'set' {
             $tn = Task-N $(if ($np -gt 0) { $p[0] } else { '' }); $fd = if ($np -gt 1) { $p[1] } else { '' }

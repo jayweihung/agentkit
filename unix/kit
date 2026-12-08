@@ -5257,7 +5257,7 @@ goals_show() { # goals_show text|json : the goal numbers last read (office-goals
 }
 cmd_task() { # kit task new|list|show|say|set|take|done|act|meet|stopcheck ... (README: kit task)
     local use="用法：kit task new \"一句話\" [--channel 頻道 [--from-msg 訊息編號]] [--to agent] [--private] [--json] | kit task list [--all] [--find 字] [--json] | kit task show <編號> [--json] | kit task say <編號> \"話\" [--kind reply|fyi|notice] [--to agent] [--on 機器] [--json] | kit task set <編號> state|channel|title|goal|verify|why|bounds <值> | kit task set <編號> sent|reviewed|live [sha|--file 檔|--read repo或檔] [--from sha] [--machine 機器] [--on 機器] | kit task take <編號> [--off] | kit task done <編號> \"下次怎麼改\" --proof \"跑了什麼、看到什麼\" [--all] | kit task goal <編號> --owner agent --due HH:MM|\"YYYY-MM-DD HH:MM\" --when \"完成條件\" | kit task act <編號> \"行動\" [--agent agent] [--after 行動編號]... [--wait 種類:鍵 [--eta 分鐘]] [--json] | kit task act <編號> <行動編號> --wait 種類:鍵 [--eta 分鐘] [--json] | kit task act <編號> <行動編號> done --proof \"跑了什麼、看到什麼\" [--json] | kit task act <編號> <行動編號> --agent agent [--json] | kit task meet <編號> --with agent,agent... \"題目\" [--json] | kit task meet <編號> --close \"結論\" [--json] | kit task meet <編號> [--step 1-4] [--option \"做法\"]... [--recommend 第幾個] [--json] | kit task stopcheck [--hook] [--json]"
-    local cw="" cl="" kown="" sub=${1:-} json="" hook="" hin="" s0="" uw="" all="" find="" ch="" to="" priv="" kind=reply off="" dd="" np=0 mst="" mop="" mrc="" p1="" p2="" p3="" w0="" w1="" w2="" a t out w tabs="" sent="" fail="" aft="" nk k j x ag ok wi="" cl="" far="" args wt="" eta="" sfx fm="" uq="" on="" f fb="" mc="" tre="" fr="" ff="" rd="" hw="" pf="" og="" od="" ow="" pre=()
+    local cw="" cl="" kown="" sub=${1:-} json="" hook="" hin="" s0="" uw="" all="" find="" ch="" to="" priv="" kind=reply off="" dd="" np=0 mst="" mop="" mrc="" p1="" p2="" p3="" w0="" w1="" w2="" a t out w tabs="" sent="" fail="" aft="" nk k j x ag ok wi="" cl="" far="" args wt="" eta="" sfx fm="" uq="" on="" f fb="" mc="" tre="" fr="" ff="" rd="" hw="" pf="" og="" od="" ow="" rv="" pre=()
     [ $# -eq 0 ] || shift
     [ "$sub" != check-commit ] || { task_check_commit "$@"; return; }
     [ "$sub" != sendcheck ] || { case $* in --hook) x=claude;; --deny) x=deny;; *) die_c usage "用法：kit task sendcheck --hook|--deny";; esac; task_sendcheck "$x" "$(cat)"; return; }
@@ -5344,6 +5344,7 @@ cmd_task() { # kit task new|list|show|say|set|take|done|act|meet|stopcheck ... (
             task_add "$kind" "$TX" "$to"                                  # kept first: a send that fails keeps it
             [ "$kind" != reply ] || task_ask_met                          # its answer: an action here waiting ask:<it> is met
             a=${TASK_KEY:-"task:${TN}:${TT}:$(wc -l < "$TF" | tr -d ' ')"}   # hc's key: this line (the same words again are sent again); a patrol: task:N:patrol
+            case $kind in notice|note) rv="";; hc) rv=$(task_review_met "$to");; *) rv=$(task_review_met "${H_AGENT:-$H_TAB}");; esac   # "<sha> 給過": who waits review:<sha> woken
             if [ "$kind" != notice ] && [ "$kind" != note ] && [ "$kind" != hc ]; then
                 out=$(task_cards tabs "$TF"); ch=${out%%"$LF"*}
                 case $out in *"$LF"*) out=${out#*"$LF"};; *) out="";; esac
@@ -5374,7 +5375,8 @@ cmd_task() { # kit task new|list|show|say|set|take|done|act|meet|stopcheck ... (
             if [ -n "$json" ]; then printf '{"id": %s, "kind": %s, "sent": %s, "to": %s, "asked": %s}\n' "$TN" "$(json_s "$kind")" \
                 "$( [ -n "$sent" ] && [ -z "$fail" ] && echo true || echo false)" "$(printf '%s\n' "$sent" | json_arr)" "$( [ -n "$uq" ] && json_s "$to" || echo null)" >&3
             elif [ -n "$uq" ]; then say "記在任務 #${TN} 了，$( [ -n "$sent" ] && printf '送給 %s 了，等 %s 回' "$to" "$to" || printf '沒送到 %s（%s）' "$to" "$( [ -n "$tabs" ] && echo 'hc 沒收' || echo '它沒有格子')")$( [ -z "$fb" ] || printf '，改送主管 %s' "$fb")"
-            else say "記在任務 #${TN} 了$( [ -z "$sent" ] || printf '（送給 %s）' "$(printf '%s\n' "$sent" | awk '{ printf "%s%s", (NR > 1 ? "、" : ""), $0 }')")"; fi;;
+            else say "記在任務 #${TN} 了$( [ -z "$sent" ] || printf '（送給 %s）' "$(printf '%s\n' "$sent" | awk '{ printf "%s%s", (NR > 1 ? "、" : ""), $0 }')")"; fi
+            [ -n "$json" ] || [ -z "$rv" ] || say "$rv";;
         set)
             task_n "$p1"
             case $p2 in
@@ -5778,8 +5780,8 @@ office_boss() { # OB: the supervisor's agent name; 1 when office.conf names one 
     OB=$(awk '{ sub(/\r$/, "") } /^boss=/ { print substr($0, 6); exit }' "$KIT_CONF/office.conf" 2>/dev/null)
     OB=${OB:-boss}; valid_name "$OB"
 }
-office_cut() { # office_cut TEXT : its first 80 bytes, not cutting a character in two
-    printf '%s\n' "$1" | LC_ALL=C awk '{ s = $0; if (length(s) > 80) { p = 81; while (p > 1 && substr(s, p, 1) >= "\200" && substr(s, p, 1) < "\300") p--; s = substr(s, 1, p - 1) }; printf "%s", s }'
+office_cut() { # office_cut TEXT [MAX] : its first MAX (80) bytes, not cutting a character in two
+    printf '%s\n' "$1" | LC_ALL=C awk -v m="${2:-80}" '{ s = $0; if (length(s) > m) { p = m + 1; while (p > 1 && substr(s, p, 1) >= "\200" && substr(s, p, 1) < "\300") p--; s = substr(s, 1, p - 1) }; printf "%s", s }'
 }
 OFFICE_REPORT_MAX=16000   # bytes: kit office report
 cmd_office() { # kit office say "一句話" [--channel C] [--tab TAB] [--json] | kit office report ["text" | --file F] [--json] | kit office patrol [--nudge] [--idle MIN] [--json] | kit office metrics [--days N] [--json] [--raw] (README: kit office)
@@ -6891,6 +6893,26 @@ task_ask_met() { # task_ask_met : this tab replied on card $TN ($TF): its action
         n=$TX; [ "$(printf '%s' "$n" | wc -c | tr -d ' ')" -le 200 ] || n="回覆在卡上"   # (an event's note is short)
         ( KIT_EVENT_CARD=$TN; cmd_event ask "$k" answered --note "$n" ) >/dev/null 2>&1 || :
     done
+}
+task_review_met() { # task_review_met SPEAKER : what was just said on card $TN ($TF, $TX) names exactly one sha an open action here
+    # waits review:<it> for (7 to 40 hex, either one a prefix of the other) and says it passed or not: kit event review <it> ok|fail
+    # (the words its note), this card only; prints the line to say (#152 action 30: a reviewer says "<sha> 給過", sends no event)
+    local o k r w
+    o=$(task_open | awk -F'\t' 'index($3, "review:") == 1')
+    [ -n "$o" ] || return 0
+    k=$(printf '%s\n' "$TX" | LC_ALL=C grep -oE '[0-9A-Za-z]+' | tr 'A-F' 'a-f' | LC_ALL=C awk -v w="$(printf '%s\n' "$o" | cut -f3 | cut -c8- | tr '\n' ' ')" '
+        BEGIN { n = split(w, W, " ") } length($0) >= 7 && length($0) <= 40 && !/[^0-9a-f]/ { for (i = 1; i <= n; i++) if (index(W[i], $0) == 1 || index($0, W[i]) == 1) K[W[i]] = 1 }
+        END { for (x in K) { c++; y = x }; if (c == 1) print y }')   # (two different ones named: which passed is not clear, none sent)
+    [ -n "$k" ] || return 0
+    case $TX in
+        *要改*|*不給過*|*不過*|*沒過*|*退回*|*不行*|*不可以*|*沒通過*|*不通過*|*未通過*) r=fail;;
+        *給過*|*通過*|*過了*|*可以*|*[Ll][Gg][Tt][Mm]*) r=ok;;
+        *) return 0;;
+    esac
+    LC_ALL=C awk -F'\t' -v k="$k" '$1 ~ /^[0-9]+$/ && $2 == "set" && $6 == "reviewed" { split($5, S, " "); if (index(S[1], k) == 1 || index(k, S[1]) == 1) f = 1 } END { exit !f }' "$TF" && return 0
+    ( JSON_OUT=; QUIET=1; KIT_EVENT_CARD=$TN; KIT_EVENT_FROM=$1; cmd_event review "$k" "$r" --note "$(office_cut "$TX" 200)" ) >/dev/null 2>&1 3>/dev/null </dev/null || return 0
+    w=$(printf '%s\n' "$o" | awk -F'\t' -v k="review:$k" '$3 == k { printf "%s%s（行動 %s）", (n++ ? "、" : ""), ($2 != "" ? $2 : "你"), $1 }')
+    printf '記下審查：%s %s → 叫醒 %s\n' "${k:0:8}" "$( [ $r = ok ] && echo 給過 || echo 要改)" "$w"
 }
 tab_state() { # tab_state NAME : live (its tab runs something not a shell), shell (only its shell), gone (kit binds no tab to it, hc knows
     # none: not_found 3, machine_unknown 4); no hc, or hc can't tell (its machine not connected, a timeout): live, so a shaky link is no alarm
