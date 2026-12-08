@@ -6278,7 +6278,7 @@ function Task-Add([string]$f, [string]$kind, [string]$text, [string]$extra, [str
 }
 $script:ProofHow = '要附查得到的證據：commit（repo@sha 也行）、#號碼（PR、CI 那一輪，owner/repo#PR 也行）、網址、或檔案路徑（截圖、CI 日誌；別台的寫 機器:/路徑），例如 --proof "跑了 X，看到 Y：abc1234 CI 綠"'
 $script:ProofBlock = $false   # false: a proof short of evidence is said (提醒), not refused (t6f, t18: one day of warnings first) (as unix/kit's PROOF_BLOCK)
-function Proof-No([string]$m) { if ($script:ProofBlock) { Die-C usage $m }; [Console]::Error.WriteLine("kit: 提醒（之後會擋下）：$m") }   # (as unix/kit's proof_no)
+function Proof-No([string]$m) { if ($script:ProofBlock) { Die-C usage $m }; if (-not $script:WarnOff) { [Console]::Error.WriteLine("kit: 提醒（之後會擋下）：$m") } }   # (as unix/kit's proof_no; WarnOff: a call whose stderr is not shown)
 function Proof-Shas([string]$pf) { # its words that look like a commit (7 to 40 hex, a digit and a letter in it) (as unix/kit's proof_shas)
     @([regex]::Matches($pf, '[0-9A-Za-z]+') | ForEach-Object { $_.Value } | Where-Object { $_.Length -ge 7 -and $_.Length -le 40 -and $_ -cmatch '^[0-9a-f]+\z' -and $_ -match '[0-9]' -and $_ -cmatch '[a-f]' })
 }
@@ -7305,17 +7305,31 @@ function Event-Card([string]$kd, [string]$ky, [string]$tk, [string]$note) { # th
     }
     ''
 }
-function Cmd-Event($rest) { # kit event ci|pr|deploy|review|ask|on <key> <result> [--note "…"] [--task N] [--channel C] [--pr N] [--covers SHA,...] [--json] (as unix/kit's cmd_event)
-    $use = '用法：kit event ci|pr|deploy|review|ask|on <鍵> <結果> [--note "說明"] [--task 編號] [--channel 頻道] [--pr 號碼] [--covers sha,sha] [--json]'
+function Act-List([string]$s) { # @(its action numbers, each once, comma-joined, the first 10; $false: a word that is not one, or more than 10) (as unix/kit's act_list)
+    $o = New-List; $ok = $true
+    foreach ($w in ($s -split '[,#\s]+')) {
+        if (-not $w) { continue }
+        if ($w -cnotmatch '^[0-9]{1,4}\z' -or [int]$w -lt 1) { $ok = $false; continue }
+        $k = [string][int]$w; if ($o.Contains($k)) { continue }; if ($o.Count -ge 10) { $ok = $false } else { $o.Add($k) }
+    }
+    , @(($o.ToArray() -join ','), $ok)
+}
+function Commit-Trail([string]$sha) { # @(its Task: trailer (a number), its Action: numbers (Act-List, the good ones)); git here (not known: '') (as unix/kit's commit_trail)
+    if (-not (Has-Command 'git')) { return , @('', '') }
+    $t = [string](@(Git-Q log -1 '--format=%(trailers:key=Task,valueonly)' $sha -- | ForEach-Object { $_ -replace '[ \r]', '' } | Where-Object { $_ -cmatch '^[0-9]{1,9}\z' }) | Select-Object -First 1)
+    , @($t, (Act-List (@(Git-Q log -1 '--format=%(trailers:key=Action,valueonly)' $sha --) -join "`n"))[0])
+}
+function Cmd-Event($rest) { # kit event ci|pr|deploy|review|ask|on <key> <result> [--note "…"] [--task N] [--channel C] [--pr N] [--covers SHA,...] [--action K,...] [--json] (as unix/kit's cmd_event)
+    $use = '用法：kit event ci|pr|deploy|review|ask|on <鍵> <結果> [--note "說明"] [--task 編號] [--channel 頻道] [--pr 號碼] [--covers sha,sha] [--action 行動,行動] [--json]'
     $rest = @($rest | Where-Object { $null -ne $_ })
     $json = $false; foreach ($a in $rest) { if ([string]$a -ceq '--json') { $json = $true; $script:JsonOut = $true; break } }
-    $pos = New-List; $note = ''; $tk = ''; $ec = ''; $pn = ''; $cv = ''   # (checked here: $rest kept for the cards' machine)
+    $pos = New-List; $note = ''; $tk = ''; $ec = ''; $pn = ''; $cv = ''; $ac = ''   # (checked here: $rest kept for the cards' machine)
     for ($i = 0; $i -lt $rest.Count; $i++) {
         $a = [string]$rest[$i]
         if ($a -ceq '--json') { continue }
-        if ($a -cin '--note', '--task', '--channel', '--pr', '--covers') {
+        if ($a -cin '--note', '--task', '--channel', '--pr', '--covers', '--action') {
             if ($i + 1 -ge $rest.Count) { Die-C usage $use }; $v = [string]$rest[++$i]
-            switch -CaseSensitive ($a) { '--note' { $note = $v } '--task' { $tk = $v } '--pr' { $pn = $v } '--covers' { $cv = $v } default { $ec = $v } }; continue
+            switch -CaseSensitive ($a) { '--note' { $note = $v } '--task' { $tk = $v } '--pr' { $pn = $v } '--covers' { $cv = $v } '--action' { $ac = $v } default { $ec = $v } }; continue
         }
         if ($a.StartsWith('-')) { Die-C usage $use }
         if ($pos.Count -ge 3) { Die-C usage $use }
@@ -7336,15 +7350,19 @@ function Cmd-Event($rest) { # kit event ci|pr|deploy|review|ask|on <key> <result
         $cs = @($cv.Split(',') | Where-Object { $_ } | ForEach-Object { Wait-Key 'ci' $_ }); $cw = (@($cs | ForEach-Object { $_.Substring(0, 7) })) -join '、'
         if ($cs.Count -lt 1 -or $cs.Count -gt 50) { Die-C usage "--covers 要 1 到 50 個 sha（用 , 隔開）：$cv" }
     }
-    $tt = ''
-    if (-not $tk -and $kd -cin 'ci', 'review' -and (Has-Command 'git')) {   # the commit's Task: N, when this folder's repo has it (here: the repo is here)
-        $tt = [string](@(Git-Q log -1 '--format=%(trailers:key=Task,valueonly)' $ky -- | ForEach-Object { $_ -replace '[ \r]', '' } | Where-Object { $_ -cmatch '^[0-9]{1,9}\z' }) | Select-Object -First 1)
+    if ($ac) {                                                         # --action K,K: the commit's Action: (green: done), from the machine that read it
+        if ($kd -cne 'ci') { Die-C usage '--action 只給 ci 事件用' }
+        $al = Act-List $ac; if ($ac -cnotmatch '^[0-9,]+\z' -or -not $al[1] -or -not $al[0]) { Die-C usage "--action 只能是行動編號（用 , 隔開，最多 10 個）：$ac" }; $ac = $al[0]
+    }
+    $tt = ''; $ta = ''
+    if (-not $tk -and $kd -cin 'ci', 'review') {                       # the commit's Task: N (and Action: K), when this folder's repo has it (here: the repo is here)
+        $ct = Commit-Trail $ky; $tt = $ct[0]; if ($tt -and $kd -ceq 'ci' -and -not $ac) { $ta = $ct[1] }
     }
     if (-not $env:KIT_TASKS_HERE -and (Office-Get 'tasks')) {          # the cards are on another machine: kit event there
-        $r = Task-Far (@('event') + $rest + $(if ($tt) { @('--task', $tt) })); if ($r[0]) { [Console]::Out.WriteLine($r[0]) }
+        $r = Task-Far (@('event') + $rest + $(if ($tt) { @('--task', $tt) }) + $(if ($ta) { @('--action', $ta) })); if ($r[0]) { [Console]::Out.WriteLine($r[0]) }
         return
     }
-    if (-not $tk) { $tk = $tt }
+    if (-not $tk) { $tk = $tt }; if (-not $ac) { $ac = $ta }
     $dw = @()
     if ($kd -ceq 'pr' -and $rs -ceq 'deployed' -and -not $env:KIT_EVENT_SUB) {   # who waits for deploy:N (the release only) is woken too (as unix/kit; qt-app #50 #134)
         $dw = @(Task-Cards 'event' @(Task-Ids) $false 0 '' '' 7200 @('', '', '') @('deploy', $ky, ''))   # (some: the pr event below is not "none waited")
@@ -7393,9 +7411,22 @@ function Cmd-Event($rest) { # kit event ci|pr|deploy|review|ask|on <key> <result
             if (-not $json) { Say ("  任務 #$n 行動 #$($ge[0])（" + $(if ($ag) { $ag } elseif ($wk[0]) { $wk[0] } else { '你' }) + "）：$($ge[1])" + $(if ($wk[1]) { "（送給 $($wk[0])）" } else { '（沒送到）' })) }
         }
     }
+    $md = $false
+    if ("${kd}:$rs" -ceq 'ci:ok') {                                   # green: the commit's Action: K (and each --covers one's own Task:, Action:) done, as kit task act N K done
+        foreach ($x in @(@($ky) + $cs)) {
+            if ($x -ceq $ky) { $t = $tk; $a = $ac; $pf = 'commit' } else { $ct = Commit-Trail $x; $t = $ct[0]; $a = $ct[1]; $pf = "一起測的 $($x.Substring(0, 7))" }
+            if ($t -cnotmatch '^[0-9]{1,9}\z') { continue }
+            foreach ($k in @(([string]$a).Split(',') | Where-Object { $_ })) {   # (no such card or action, done already: kit task act says no, skipped)
+                $sv = @($script:JsonOut, $script:Quiet, $script:WarnOff, $script:DieThrow, $env:KIT_TAB, $env:HC_TERMINAL_ID); $ok = $false
+                $script:JsonOut = $false; $script:Quiet = $true; $script:WarnOff = $true; $script:DieThrow = $true; $env:KIT_TAB = $null; $env:HC_TERMINAL_ID = $null
+                try { $null = Cmd-Task @('act', $t, $k, 'done', '--proof', "CI $dk 全綠（$pf 寫 Action: $k）"); $ok = $true } catch { } finally { $script:JsonOut = $sv[0]; $script:Quiet = $sv[1]; $script:WarnOff = $sv[2]; $script:DieThrow = $sv[3]; $env:KIT_TAB = $sv[4]; $env:HC_TERMINAL_ID = $sv[5] }
+                if ($ok) { $md = $true; if (-not $json) { Say "  任務 #$([long]$t) 行動 #$k 做完了（commit 寫 Action: $k，CI 綠）" } }
+            }
+        }
+    }
     $po = 'null'; $op = 'false'
     if ($js.Count -eq 0 -and $pg) { if (-not $json) { Say '  沒有行動在等：只記下來' } }   # (progress: no card, no channel)
-    elseif ($js.Count -eq 0 -and ($env:KIT_EVENT_SUB -or $dw.Count -gt 0)) { }   # (deploy from pr deployed: the pr event says it; it woke deploy:N: not "none")
+    elseif ($js.Count -eq 0 -and ($env:KIT_EVENT_SUB -or $dw.Count -gt 0 -or $md)) { }   # (deploy from pr deployed: the pr event says it; it woke deploy:N; an Action: marked done: not "none")
     elseif ($js.Count -eq 0) {                                         # none waited: said where it belongs, not only kept
         $x = "事件：$kd $dk $w" + $(if ($note) { "（$note）" } else { ' ' }) + '— 沒有行動在等'
         if ($tk -and -not (Test-Path -LiteralPath (Join-Path $TaskDir "$([long]$tk).tsv") -PathType Leaf)) { Warn "沒有任務 #$([long]$tk)，改找別的" }
@@ -7510,11 +7541,12 @@ function Task-CheckCommit($a) { # the message (file A[0]) names a card not done 
     $a = @($a | Where-Object { $null -ne $_ })
     if ($a.Count -ne 1 -or -not (Test-Path -LiteralPath $a[0] -PathType Leaf)) { Die-C usage '用法：kit task check-commit <commit 訊息檔>' }
     if ($env:KIT_CI -ceq '1') { return }
-    $n = ''; $first = $true
+    $n = ''; $first = $true; $acl = New-List
     foreach ($l in [IO.File]::ReadAllText((Resolve-Path -LiteralPath $a[0]).ProviderPath, $Utf8).Split("`n")) {
         if ($l -cmatch '^# -+ >8 -+$') { break }; if ($l.StartsWith('#', $Ord)) { continue }
         if ($first -and $l.Trim()) { $first = $false; if ($l -cmatch '^(Merge|Revert|fixup!|squash!|amend!) ') { return } }
         $l = $l.TrimEnd("`r"); if ($l -cmatch '^Task:[ \t]*#?([0-9]+)[ \t]*$') { $n = $Matches[1] }
+        if ($l -cmatch '^Action:[ \t]*(.*)$') { $acl.Add($Matches[1]) }
     }
     if (-not $n) { $c = ''; try { $c = Task-Chan } catch { }; Die-C usage "這個 commit 沒有對到任務卡：先 kit task new `"…`" --channel $(if ($c) { $c } else { '<這個 repo 的頻道>' })，或用已有的卡（kit task list），在 commit 訊息最後加一行 Task: N" }
     $old = $ErrorActionPreference; $ErrorActionPreference = 'Continue'
@@ -7523,8 +7555,18 @@ function Task-CheckCommit($a) { # the message (file A[0]) names a card not done 
         if ($o.Contains('"code": "not_found"')) { Die-C not_found "任務卡 #$n 不存在：開新卡（kit task new `"…`"）或用已有的卡，改 commit 訊息的 Task: 那行" }
         $m = if ($o -cmatch '"message": "([^"]*)"') { $Matches[1] } else { '' }; Warn "問不到任務卡 #$n（$m），先放行"; return
     }
-    $oi = $o.IndexOf('"acts": [', [StringComparison]::Ordinal); if ($oi -ge 0) { $o = $o.Substring(0, $oi) }   # (the card's own state: each action's now has one too)
+    $oa = ''; $oi = $o.IndexOf('"acts": [', [StringComparison]::Ordinal); if ($oi -ge 0) { $oa = $o.Substring($oi + 9); $o = $o.Substring(0, $oi) }   # (the card's own state: each action's now has one too)
     if ($o.Contains('"state": "done"')) { Die-C usage "任務卡 #$n 已經做完了：開新卡（kit task new `"…`"）或用還在做的卡，改 commit 訊息的 Task: 那行" }
+    if (($acl -join '').Trim()) {                                     # Action: K (CI green: K marked done, Cmd-Event): each an action of the card, not done
+        $al = Act-List ($acl -join "`n"); if (-not $al[1]) { Die-C usage "Action: 那行只能寫任務卡 #$n 的行動編號（1 到 4 位數字，用 , 或空白隔開，最多 10 個）：$($acl -join ' ')" }
+        $mi = $oa.IndexOf('], "meets": [', [StringComparison]::Ordinal); if ($mi -ge 0) { $oa = $oa.Substring(0, $mi) }
+        foreach ($k in @($al[0].Split(',') | Where-Object { $_ })) {
+            $p = $oa.IndexOf("{`"k`": $k, `"text`": ", [StringComparison]::Ordinal)
+            if ($p -lt 0) { Die-C not_found "任務卡 #$n 沒有行動 #${k}：改 commit 訊息的 Action: 那行（kit task show $n 看有哪些）" }
+            $r = $oa.Substring($p); $q = $r.IndexOf(', "done": ', [StringComparison]::Ordinal)
+            if ($q -ge 0 -and $r.Substring($q + 10).StartsWith('true', [StringComparison]::Ordinal)) { Die-C usage "任務卡 #$n 的行動 #$k 已經做完了：改 commit 訊息的 Action: 那行" }
+        }
+    }
 }
 function Commit-Repos { # @(name, folder) of each channel repo (kit channel's repos=) found here: ~/NAME, ~/src/NAME, ~/code/NAME, ~/git/NAME, ~/projects/NAME.
     # The cards on another machine (tasks=): its channels, asked once a day ($KitConf/cache/chan-repos) (as unix/kit's commit_repos)
@@ -11963,10 +12005,11 @@ kit - 管理 AI 寫程式工具的 rule、skill、MCP 和 agent
                                     最近一個開著的會議到第幾步、主管整理的做法、建議哪個
   kit task stopcheck [--json]       這一格還有什麼要做（輪到它的行動，別人接的卡上派給它的也算；等它回的會議；在等事件還沒到的不算）
   kit task mine                     這一格手上還沒做完的卡（編號、頻道、標題）
-  kit event ci|pr|deploy|review|ask|on <鍵> <結果> [--note "說明"] [--task 編號] [--channel 頻道] [--covers sha,sha] [--json]
+  kit event ci|pr|deploy|review|ask|on <鍵> <結果> [--note "說明"] [--task 編號] [--channel 頻道] [--covers sha,sha] [--action 行動,行動] [--json]
                                     事件進來（CI、PR、審查、回答、on:<名字> 別的事）：記下，等它的行動標成到了、叫醒那一格；沒人等：記在相關的任務或頻道
                                     ci 的 queued、running、merged 是進度：只記在等它的行動上，不叫醒
                                     --covers：這一輪一起測了哪些較舊的 commit（沒單獨測的），等它們的行動也照這輪的結果叫醒
+                                    ci 綠：commit 寫的 Action: K（或 --action K）在 Task: 那張卡上標做完；--covers 的各照自己寫的
                                     沒人等、找不到卡的 fail 有 --channel：在那個頻道開一張卡給主管接、派一個行動給主管，同一個鍵之後的事件記在那張
   kit office say "一句話" [--channel 頻道] [--tab 格子] [--json]
                                     丟一句話給主管：開一張任務卡，送給主管的格子（office.conf 的 boss=，預設 boss）；--tab：從哪一格開的

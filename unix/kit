@@ -4894,9 +4894,9 @@ task_shas() { # task_shas sent|reviewed|live : S1 T1 (the sha, its tree; --file:
 this_machine() { local m; m=$(office_get machine); printf '%s\n' "${m:-$(hostname -s 2>/dev/null || uname -n)}"; }   # office.conf's machine=, else the host name
 sha_tree() { git rev-parse --verify --quiet "$1^{tree}" 2>/dev/null || :; }   # sha_tree SHA : its tree, git here (not known: empty)
 # ---------- commits on a task card: kit task check-commit (git's commit-msg hook, kit sync puts it in each channel repo) ----------
-task_check_commit() { # task_check_commit MSGFILE : the message names a card not done (a line Task: N); merge, revert, fixup, KIT_CI=1: let through.
+task_check_commit() { # task_check_commit MSGFILE : the message names a card not done (a line Task: N; Action: K: actions there not done); merge, revert, fixup, KIT_CI=1: let through.
     # The card asked for with kit task show (on the tasks= machine when the cards are there); it could not be asked: let through, said
-    local f=${1:-} n o c
+    local f=${1:-} n o c a x k r
     [ $# -eq 1 ] && [ -f "$f" ] || die_c usage "用法：kit task check-commit <commit 訊息檔>"
     [ "${KIT_CI:-}" != 1 ] || return 0
     n=$(LC_ALL=C awk '/^# -+ >8 -+$/ { exit } /^#/ { next } !s && NF { s = 1; if ($0 ~ /^(Merge|Revert|fixup!|squash!|amend!) /) { print "-"; exit } }
@@ -4907,7 +4907,25 @@ task_check_commit() { # task_check_commit MSGFILE : the message names a card not
         case $o in *'"code": "not_found"'*) die_c not_found "任務卡 #${n} 不存在：開新卡（kit task new \"…\"）或用已有的卡，改 commit 訊息的 Task: 那行";; esac
         warn "問不到任務卡 #${n}（$(printf '%s' "$o" | sed -n 's/.*"message": "\([^"]*\)".*/\1/p')），先放行"; return 0; }
     case ${o%%'"acts": ['*} in *'"state": "done"'*) die_c usage "任務卡 #${n} 已經做完了：開新卡（kit task new \"…\"）或用還在做的卡，改 commit 訊息的 Task: 那行";; esac
+    a=$(LC_ALL=C awk '/^# -+ >8 -+$/ { exit } /^#/ { next } { sub(/\r$/, "") } /^Action:/ { sub(/^Action:[ \t]*/, ""); print }' "$f")
+    [ -n "$(printf '%s' "$a" | tr -d ' \t\n')" ] || return 0          # Action: K (CI green: K marked done, cmd_event): each an action of the card, not done
+    act_list "$a" || die_c usage "Action: 那行只能寫任務卡 #${n} 的行動編號（1 到 4 位數字，用 , 或空白隔開，最多 10 個）：$(printf '%s' "$a" | tr '\n' ' ')"
+    x=${o#*'"acts": ['}; x=${x%%'], "meets": ['*}
+    for k in ${ACTS//,/ }; do
+        r=${x#*"{\"k\": $k, \"text\": "}
+        [ "$r" != "$x" ] || die_c not_found "任務卡 #${n} 沒有行動 #${k}：改 commit 訊息的 Action: 那行（kit task show ${n} 看有哪些）"
+        case ${r#*', "done": '} in true*) die_c usage "任務卡 #${n} 的行動 #${k} 已經做完了：改 commit 訊息的 Action: 那行";; esac
+    done
     return 0
+}
+act_list() { # act_list TEXT : ACTS, its action numbers (1 to 4 digits; , or spaces between; # before one ok), each once, comma-joined,
+    # the first 10; 1: a word that is not one, or more than 10
+    ACTS=$(printf '%s\n' "$1" | tr ',#\r\t' '    ' | LC_ALL=C awk '{ for (i = 1; i <= NF; i++) { if ($i !~ /^[0-9]+$/ || length($i) > 4 || $i + 0 < 1) { b = 1; continue }
+        k = $i + 0; if (k in s) continue; s[k]; if (++n > 10) b = 1; else o = o (o != "" ? "," : "") k } } END { print o; exit b }')
+}
+commit_trail() { # commit_trail SHA : CT its Task: trailer (a number), CA its Action: numbers (act_list, the good ones); git here (not known: empty)
+    CT=$(git log -1 --format='%(trailers:key=Task,valueonly)' "$1" -- 2>/dev/null | awk '{ gsub(/[ \r]/, "") } /^[0-9]+$/ && length($0) <= 9 { print; exit }')
+    act_list "$(git log -1 --format='%(trailers:key=Action,valueonly)' "$1" -- 2>/dev/null)" || :; CA=$ACTS
 }
 # ---------- hc send to another tab names the card: [#channel #N] in front (PreToolUse: Claude's settings.json, kit codex-guard) ----------
 # No [#channel] / #N in it: this tab on one card -> Claude (--hook): put in front (updatedInput); Codex, omp (--deny): refused, told what to write;
@@ -5650,15 +5668,15 @@ event_card() { # event_card KIND KEY TASK NOTE : the card an event no action wai
     done
     return 1
 }
-cmd_event() { # kit event ci|pr|deploy|review|ask|on <key> <result> [--note "…"] [--task N] [--channel C] [--pr N] [--covers SHA,...] [--json] (README: kit event)
-    local use="用法：kit event ci|pr|deploy|review|ask|on <鍵> <結果> [--note \"說明\"] [--task 編號] [--channel 頻道] [--pr 號碼] [--covers sha,sha] [--json]"
-    local dw="" json="" a np=0 kd="" ky="" rs="" note="" tk="" ec="" tt="" nx="" nd="" pn="" pw="" po=null op=false out js="" id j ag t x ch dk w n pg="" gw="" gf k cv="" cs="" cw=""
+cmd_event() { # kit event ci|pr|deploy|review|ask|on <key> <result> [--note "…"] [--task N] [--channel C] [--pr N] [--covers SHA,...] [--action K,...] [--json] (README: kit event)
+    local use="用法：kit event ci|pr|deploy|review|ask|on <鍵> <結果> [--note \"說明\"] [--task 編號] [--channel 頻道] [--pr 號碼] [--covers sha,sha] [--action 行動,行動] [--json]"
+    local dw="" json="" a np=0 kd="" ky="" rs="" note="" tk="" ec="" tt="" nx="" nd="" pn="" pw="" po=null op=false out js="" id j ag t x ch dk w n pg="" gw="" gf k cv="" cs="" cw="" ac="" ta="" md="" pf=""
     for a in "$@"; do [ "$a" = --json ] && { json=1; json_mode; break; }; done
     for a in "$@"; do                                              # (checked here: "$@" kept for the cards' machine)
-        case $nx in note) note=$a; nx=; continue;; task) tk=$a; nx=; continue;; channel) ec=$a; nx=; continue;; pr) pn=$a; nx=; continue;; covers) cv=$a; nx=; continue;; esac
+        case $nx in note) note=$a; nx=; continue;; task) tk=$a; nx=; continue;; channel) ec=$a; nx=; continue;; pr) pn=$a; nx=; continue;; covers) cv=$a; nx=; continue;; action) ac=$a; nx=; continue;; esac
         case $a in
             --json) ;;
-            --note) nx=note;; --task) nx=task;; --channel) nx=channel;; --pr) nx=pr;; --covers) nx=covers;;
+            --note) nx=note;; --task) nx=task;; --channel) nx=channel;; --pr) nx=pr;; --covers) nx=covers;; --action) nx=action;;
             -*) die_c usage "$use";;
             *) case $np in 0) kd=$a;; 1) ky=$a;; 2) rs=$a;; *) die_c usage "$use";; esac; np=$((np + 1));;
         esac
@@ -5678,14 +5696,19 @@ cmd_event() { # kit event ci|pr|deploy|review|ask|on <key> <result> [--note "…
         for a in ${cv//,/ }; do wait_key ci "$a"; cs="$cs $WKEY"; cw="$cw${cw:+、}${WKEY:0:7}"; n=$((n + 1)); done
         [ "$n" -ge 1 ] && [ "$n" -le 50 ] || die_c usage "--covers 要 1 到 50 個 sha（用 , 隔開）：$cv"; WKEY=$x
     fi
-    case $kd:$tk in ci:|review:)                                   # the commit's Task: N, when this folder's repo has it (here: the repo is here)
-        tt=$(git log -1 --format='%(trailers:key=Task,valueonly)' "$WKEY" -- 2>/dev/null | awk '{ gsub(/[ \r]/, "") } /^[0-9]+$/ && length($0) <= 9 { print; exit }');; esac
+    if [ -n "$ac" ]; then                                          # --action K,K: the commit's Action: (green: done), from the machine that read it
+        [ "$kd" = ci ] || die_c usage "--action 只給 ci 事件用"
+        case $ac in *[!0-9,]*) die_c usage "--action 只能是行動編號（用 , 隔開，最多 10 個）：$ac";; esac
+        act_list "$ac" && [ -n "$ACTS" ] || die_c usage "--action 只能是行動編號（用 , 隔開，最多 10 個）：$ac"; ac=$ACTS
+    fi
+    case $kd:$tk in ci:|review:)                                   # the commit's Task: N (and Action: K), when this folder's repo has it (here: the repo is here)
+        commit_trail "$WKEY"; tt=$CT; [ -z "$tt" ] || [ "$kd" != ci ] || [ -n "$ac" ] || ta=$CA;; esac
     if [ -z "${KIT_TASKS_HERE:-}" ] && [ -n "$(office_get tasks)" ]; then   # the cards are on another machine: kit event there
-        task_far event "$@" ${tt:+--task "$tt"}
+        task_far event "$@" ${tt:+--task "$tt"} ${ta:+--action "$ta"}
         [ -z "$TFO" ] || if [ -n "$json" ]; then printf '%s\n' "$TFO" >&3; else printf '%s\n' "$TFO"; fi
         return 0
     fi
-    tk=${tk:-$tt}
+    tk=${tk:-$tt}; ac=${ac:-$ta}
     dw=""; if [ "$kd:$rs" = pr:deployed ] && [ -z "${KIT_EVENT_SUB:-}" ]; then   # who waits for deploy:N (the release only, not CI or the merge) is woken too (qt-app #50 #134)
         dw=$(TASK_EVK=deploy TASK_EVKEY=$WKEY task_list event)      # (some: the pr event below is not "none waited")
         ( KIT_EVENT_SUB=1 cmd_event deploy "$WKEY" deployed ${note:+--note "$note"} ${tk:+--task "$tk"} ) >/dev/null 2>&1 3>/dev/null || :
@@ -5738,8 +5761,16 @@ EOF2
         done
     done
     js="$js$( [ ! -s "$gf" ] || awk 'NF { printf "%s%s", (n++ ? ", " : ""), $0 }' "$gf")"; rm -f "$gf"
+    [ "$kd:$rs" != ci:ok ] || for x in "$WKEY" $cs; do              # green: the commit's Action: K (and each --covers one's own Task:, Action:) done, as kit task act N K done
+        if [ "$x" = "$WKEY" ]; then t=$tk; a=$ac; pf=commit; else commit_trail "$x"; t=$CT; a=$CA; pf="一起測的 ${x:0:7}"; fi
+        case $t in ""|*[!0-9]*) continue;; esac
+        for k in ${a//,/ }; do                                      # (no such card or action, done already: kit task act says no, skipped)
+            ( KIT_TAB=; HC_TERMINAL_ID=; KIT_TAB_PARENTS=0; QUIET=1; JSON_OUT=; cmd_task act "$t" "$k" done --proof "CI ${dk} 全綠（${pf} 寫 Action: ${k}）" ) >/dev/null 2>&1 3>/dev/null || continue
+            md=1; [ -n "$json" ] || say "  任務 #$((10#$t)) 行動 #${k} 做完了（commit 寫 Action: ${k}，CI 綠）"
+        done
+    done
     if [ -z "$js" ] && [ -n "$pg" ]; then [ -n "$json" ] || say "  沒有行動在等：只記下來"   # (progress: no card, no channel)
-    elif [ -z "$js" ] && [ -n "${KIT_EVENT_SUB:-}$dw" ]; then :  # (deploy from pr deployed: the pr event says it; it woke deploy:N: not "none")
+    elif [ -z "$js" ] && [ -n "${KIT_EVENT_SUB:-}$dw$md" ]; then :  # (deploy from pr deployed: the pr event says it; it woke deploy:N; an Action: marked done: not "none")
     elif [ -z "$js" ]; then                                        # none waited: said where it belongs, not only kept
         x="事件：$kd $dk $w"; if [ -n "$note" ]; then x="${x}（${note}）"; else x="$x "; fi; x="${x}— 沒有行動在等"
         [ -z "$tk" ] || [ -s "$TASK_DIR/$((10#$tk)).tsv" ] || warn "沒有任務 #$((10#$tk))，改找別的"
@@ -10307,10 +10338,11 @@ kit - 管理 AI 寫程式工具的 rule、skill、MCP 和 agent
                                     最近一個開著的會議到第幾步、主管整理的做法、建議哪個
   kit task stopcheck [--json]       這一格還有什麼要做（輪到它的行動，別人接的卡上派給它的也算；等它回的會議；在等事件還沒到的不算）
   kit task mine                     這一格手上還沒做完的卡（編號、頻道、標題）
-  kit event ci|pr|deploy|review|ask|on <鍵> <結果> [--note "說明"] [--task 編號] [--channel 頻道] [--covers sha,sha] [--json]
+  kit event ci|pr|deploy|review|ask|on <鍵> <結果> [--note "說明"] [--task 編號] [--channel 頻道] [--covers sha,sha] [--action 行動,行動] [--json]
                                     事件進來（CI、PR、審查、回答、on:<名字> 別的事）：記下，等它的行動標成到了、叫醒那一格；沒人等：記在相關的任務或頻道
                                     ci 的 queued、running、merged 是進度：只記在等它的行動上，不叫醒
                                     --covers：這一輪一起測了哪些較舊的 commit（沒單獨測的），等它們的行動也照這輪的結果叫醒
+                                    ci 綠：commit 寫的 Action: K（或 --action K）在 Task: 那張卡上標做完；--covers 的各照自己寫的
                                     沒人等、找不到卡的 fail 有 --channel：在那個頻道開一張卡給主管接、派一個行動給主管，同一個鍵之後的事件記在那張
   kit office say "一句話" [--channel 頻道] [--tab 格子] [--json]
                                     丟一句話給主管：開一張任務卡，送給主管的格子（office.conf 的 boss=，預設 boss）；--tab：從哪一格開的

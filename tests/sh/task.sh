@@ -997,4 +997,37 @@ rv0=$(printf "%s\n" "記在任務 #1 了（送給 t31）" "記下審查：abcdef
 check "task say \"<sha> 給過\": the one action waiting review:<sha> woken (met, reviewed), \"要改\": fail; two shas, no verdict, kit's patrol (過了預計時間), a question (可以合嗎？), already reviewed, notice: nothing; kind hc too (from: who sent it); --json: no extra line" '[ "$rv1" = "$rv0" ]'
 if [ -n "$PWSH" ]; then rv2=$(rvq "$PWSH" -NoProfile -File "$HERE/../windows/kit.ps1")
     check "kit.ps1 task say \"<sha> 給過\": the same" '[ "$rv2" = "$rv1" ]'; fi
+# ---------- kit event ci … ok: the commit's Action: K marked done on its Task: card; kit task check-commit checks Action: (卡 #71 行動 16) ----------
+AR="$T/actrepo"; git init -q "$AR"; F3="$TK/fhc3"; mkdir -p "$F3" "$TK/afar"; printf 'tasks=store\nmachine=far1\n' > "$TK/afar/office.conf"
+printf '#!/bin/sh\nprintf "%%s\\n" "$*" >> "%s/log"\n' "$F3" > "$F3/hc"; chmod +x "$F3/hc"
+acm() { git -C "$AR" -c user.name=t -c user.email=t@t commit -q --allow-empty -m "$1" && git -C "$AR" rev-parse HEAD; }
+actstory() { # actstory KIT... : a card with actions 1-4 (3 done), check-commit, events; what each said, the card and the shas made x, s, c, r, u
+    local x s c r u m o out=""; ar() { ( cd "$AR" && AGENTKIT_CONFIG="$TK/conf" "$@" ); }
+    x=$(ev "$@" task new "Action 卡" --json 2>/dev/null | mj /dev/stdin "print(d[\"id\"])")
+    for m in 一 二 三 四; do ev "$@" task act "$x" "$m" >/dev/null 2>&1; done; ev "$@" task act "$x" 3 done --proof "#1 測" >/dev/null 2>&1
+    for m in "2, #1" 3 9 "2 abc"; do printf 'fix\n\nTask: %s\nAction: %s\n' "$x" "$m" > "$TK/am"; o=$(ev "$@" task check-commit "$TK/am" 2>&1); out="$out
+check-commit $m: $? $o"; done
+    s=$(acm "$(printf 'fix\n\nTask: %s\nAction: 2, 3' "$x")")
+    o=$(ar "$@" event ci "$s" fail 2>&1); out="$out
+fail: $? $o"
+    o=$(ar "$@" event ci "$s" ok 2>&1); out="$out
+ok: $? $o"
+    u=1234abcd; o=$(ev "$@" event ci "$u" ok --task "$x" --action 1 2>&1); out="$out
+--action: $? $o"
+    c=$(acm "$(printf 'old\n\nTask: %s\nAction: 4' "$x")"); r=$(acm newest)
+    o=$(ar "$@" event ci "$r" ok --covers "$c" 2>&1); out="$out
+covers: $? $o"
+    ev "$@" event ci "$u" ok --action 1x >/dev/null 2>&1; o=$?; ev "$@" event pr 5 ok --action 1 >/dev/null 2>&1; out="$out
+bad --action: $o $?"
+    : > "$F3/log"; ( cd "$AR" && PATH="$F3:$PATH" AGENTKIT_CONFIG="$TK/afar" "$@" event ci "$s" ok ) >/dev/null 2>&1; out="$out
+far: $(sed -n 's/.* -- kit //p' "$F3/log")
+$(grep "	actdone	" "$TD/$x.tsv" | cut -f5-7)"
+    printf '%s\n' "$out" | sed -E "s/$s/S/g; s/任務(卡?) #$x([^0-9]|\$)/任務\1 #N\2/g; s/task show $x /task show N /; s/--task $x /--task N /; s/${s:0:7}/S/g; s/${c:0:7}/C/g; s/${r:0:7}/R/g; s/${u:0:7}/U/g"
+}
+st=$(actstory "$KIT")
+check "event ci ok: the commit's Action: K (comma or space, # ok) done on its Task: card (proof: CI <sha> 全綠); fail, done ones, no such one: nothing; --action K; --covers: each one's own Task:, Action:; --action: ci only, digits and commas; cards on another machine: --task, --action passed on; check-commit: Action: not on the card, done, not a number: refused" '[ "$st" = "$(printf "%s\n" "" "check-commit 2, #1: 0 " "check-commit 3: 1 kit: 任務卡 #N 的行動 #3 已經做完了：改 commit 訊息的 Action: 那行" "check-commit 9: 1 kit: 任務卡 #N 沒有行動 #9：改 commit 訊息的 Action: 那行（kit task show N 看有哪些）" "check-commit 2 abc: 1 kit: Action: 那行只能寫任務卡 #N 的行動編號（1 到 4 位數字，用 , 或空白隔開，最多 10 個）：2 abc" "fail: 0 記下事件：ci S 紅" "  沒有行動在等：記在任務 #N" "ok: 0 記下事件：ci S 綠" "  任務 #N 行動 #2 做完了（commit 寫 Action: 2，CI 綠）" "--action: 0 記下事件：ci U 綠" "  任務 #N 行動 #1 做完了（commit 寫 Action: 1，CI 綠）" "covers: 0 記下事件：ci R 綠" "  任務 #N 行動 #4 做完了（commit 寫 Action: 4，CI 綠）" "bad --action: 1 1" "far: event ci S ok --task N --action 2,3" "三	3	#1 測" "二	2	CI S 全綠（commit 寫 Action: 2）" "一	1	CI U 全綠（commit 寫 Action: 1）" "四	4	CI R 全綠（一起測的 C 寫 Action: 4）")" ]'
+if [ -n "$PWSH" ]; then
+    ps=$(actstory "$PWSH" -NoProfile -File "$HERE/../windows/kit.ps1")
+    check "kit.ps1 event ci ok, Action: K; check-commit Action:: the same" '[ "$ps" = "$st" ]'
+fi
 finish

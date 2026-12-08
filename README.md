@@ -510,7 +510,7 @@ agent 停下來等你點頭（例如要你同意才能裝、才能上線）時�
 
 ## 事件：`kit event`（0.31.0 起）
 
-    kit event ci|pr|review|ask|on <鍵> <結果> [--note "說明"] [--task 編號] [--channel 頻道] [--covers sha,sha] [--json]
+    kit event ci|pr|review|ask|on <鍵> <結果> [--note "說明"] [--task 編號] [--channel 頻道] [--covers sha,sha] [--action 行動,行動] [--json]
 
 外面發生的事（CI 綠了、PR 合併了、審查過了、你回答了）只從這一個入口進來，等它的行動（上一節的 `--wait`）就被叫醒。送事件的是產生它的程式，不是 agent 互相轉告：
 
@@ -523,6 +523,7 @@ agent 停下來等你點頭（例如要你同意才能裝、才能上線）時�
     kit event ask <kit pending 的名字> answered                             kit pending answer 自己會送，不用另外送
     kit event ci <commit sha> queued|running|merged --note "排第 2，約 03:40"  CI 的進度（0.31.2 起）：進隊、開始跑、被併進別輪
     kit event ci <新 sha> ok|fail --covers <舊 sha>,<舊 sha>                  這輪一起測了較舊的 commit（沒單獨測的）：等它們的也照這輪的結果叫醒（0.32.14 起）
+    kit event ci <sha> ok --task <N> --action <K>,<K>                         綠了把卡 N 的行動 K 標 done（commit 寫 Action: K 時 kit 自己讀，0.32.14 起）
     kit event on <名字> done --note "<說明>"                                 別的事（0.31.2 起）：等 on:<名字> 的行動
     kit event on subagent-<agentId> done --note "<agent 種類>"              Claude 的子 agent 做完了：kit 的 SubagentStop 鉤子自己送（0.32.14 起）
 
@@ -550,7 +551,7 @@ agent 停下來等你點頭（例如要你同意才能裝、才能上線）時�
 - `say`：像 `kit task new` 一樣開一張任務卡（頻道一樣：`--channel`，沒給就是 git repo 名）：標題是那句話（超過 80 bytes 就切掉，不切壞字），整句記成第一行 `reply`。不替主管接下（沒有 `take`）。有主管格：記一行 `notice`「交給主管 <agent>（<格子>）」，再用 `hc send --queue` 送給那一格 `[#頻道 #編號] 新的一句話：<那句話>。照辦公室流程：問清楚（kit pending add --task N --choice …）、寫目標和怎麼驗（kit task set N goal|verify …）、拆行動派工（kit task act N … --agent …；kit task say N --to …）。`（那句話結尾已經是。！？就不再補「。」）；沒送到會說，卡已經開了。沒有主管格：記一行 `notice`「還沒有主管格（office.conf 的 boss=）」，exit 0。那句話一行（換行、tab 換成空白）、不能空、最多 300 bytes（太長：`too-long`）。`--json` 印 `{"id": 3, "boss": "boss", "tab": "t3", "sent": true}`（`tab` 沒有是 `null`；`sent`：送到了）。
 - `say --tab <格子>`（0.32.0 起）：Herdr 格子上方的「開成任務」用：那一格（這台的格子編號或 `<機器>/<格子>`）記進卡片的格子欄（一行 `from`，格子和它綁的 agent），卡片 JSON 的 `tabs`、`agents` 就有它，`kit task say` 也會送給它；不算接下，狀態還是 `new`，那一格的 `tab.tsv` 不動。`--json` 最後多了 `from`（沒給是 `null`）。卡在別台時，只寫格子編號會補成 `<這台>/<格子>`。
 - `report`（0.32.0 起）：主管的早報存在 kit（`~/.config/agentkit/notes/tasks/report.txt`，只留最新一份；第一行是時間、agent、格子），辦公室右欄讀它，不再讀檔。寫：`kit office report "早報"`（可以多行）或 `--file 檔案`（兩個一起：`usage`），每行尾巴的空白去掉，最多 16000 bytes（`too-long`）。讀：`kit office report` 印「早報（幾分鐘前，agent 格子）」和內容，還沒有：「（還沒有早報）」。`--json`（寫的時候也印）`{"at": <Unix 毫秒>, "agent": "boss", "tab": "t3", "text": "…"}`，還沒有：四個都是 `null`。卡在別台（`tasks=`）時在那台寫、讀，`--file` 在這台讀好再送。
-- commit 要對到任務卡（0.32.2 起）：`kit task check-commit <訊息檔>` 看 commit 訊息有沒有一行 `Task: N`，而且卡 #N 在、還沒 done（卡在別台：照 `office.conf` 的 `tasks=` 去問）；沒有就退出非 0，告訴你先 `kit task new "…" --channel <這個 repo 的頻道>` 或用已有的卡，在訊息最後加 `Task: N`。`Merge`、`Revert`、`fixup!`、`squash!`、`amend!` 開頭的，和環境變數 `KIT_CI=1`，放行；問不到卡（連不上）先放行、說一聲。`kit sync` 把它裝成每個頻道 repo（`kit channel` 的 repos，在這台的 `~/<名字>`、`~/src/<名字>`、`~/code/<名字>`、`~/git/<名字>`、`~/projects/<名字>` 找得到的）的 commit-msg 鉤子；有設 `core.hooksPath` 的裝在那裡；原本有 commit-msg 的改名成 `commit-msg.pre-kit`，先跑它再跑 kit 的；已經是 kit 的不重裝；鉤子在 git 裡（追蹤的檔）的不動它，說一聲要自己加。`kit office report` 多一行「昨天的 commit 有對到任務卡：repo 有/全部、…」（`--json` 是 `commits: [{"repo", "task", "all"}]`；這台看得到的分支，merge 不算；一天算一次）。
+- commit 要對到任務卡（0.32.2 起）：`kit task check-commit <訊息檔>` 看 commit 訊息有沒有一行 `Task: N`，而且卡 #N 在、還沒 done（卡在別台：照 `office.conf` 的 `tasks=` 去問）；沒有就退出非 0，告訴你先 `kit task new "…" --channel <這個 repo 的頻道>` 或用已有的卡，在訊息最後加 `Task: N`。`Merge`、`Revert`、`fixup!`、`squash!`、`amend!` 開頭的，和環境變數 `KIT_CI=1`，放行；問不到卡（連不上）先放行、說一聲。`kit sync` 把它裝成每個頻道 repo（`kit channel` 的 repos，在這台的 `~/<名字>`、`~/src/<名字>`、`~/code/<名字>`、`~/git/<名字>`、`~/projects/<名字>` 找得到的）的 commit-msg 鉤子；有設 `core.hooksPath` 的裝在那裡；原本有 commit-msg 的改名成 `commit-msg.pre-kit`，先跑它再跑 kit 的；已經是 kit 的不重裝；鉤子在 git 裡（追蹤的檔）的不動它，說一聲要自己加。訊息也可以多一行 `Action: K`（0.32.14 起；幾個用 `,` 或空白隔開，例如 `Action: 3, 5`，1 到 4 位數字、最多 10 個）：說這個 commit 做完卡 #N 的哪些行動；鉤子檢查那些行動在卡 #N 上、還沒 done，不對就擋下。CI 對這個 commit 送 `kit event ci <sha> ok`（全綠）時，kit 自動把那些行動標 done，`--proof` 是「CI <sha 前 7 碼> 全綠（commit 寫 Action: K）」，事件輸出多一行「任務 #N 行動 #K 做完了（commit 寫 Action: K，CI 綠）」；`--covers` 的舊 commit 各照自己的 `Task:`、`Action:`（repo 在放卡片那台才讀得到）；fail、queued 這些不動，行動不在或已經 done 就略過。卡在別台時，送事件那台讀到的 `Action:` 當成 `--action K,K` 跟 `--task` 一起帶過去（`--action` 只給 ci，只能是數字和 `,`）。`kit office report` 多一行「昨天的 commit 有對到任務卡：repo 有/全部、…」（`--json` 是 `commits: [{"repo", "task", "all"}]`；這台看得到的分支，merge 不算；一天算一次）。
 - `metrics`（0.32.3 起）：量辦公室有沒有照卡的規矩做，一天一個數字。六個指標：
     - `commit`（commit 有寫 Task）：昨天的 commit（頻道 repo 裡這台看得到的分支，merge 不算，同一個 sha 只算一次）有一行 `Task: N` 的比例；沒做到的算在 commit 的 `Herdr:` 那格。
     - `send`（hc send 自己標卡）：昨天每一格用 hc 送話，自己在開頭寫了 `[#頻道 #N]` 的比例（kit 的鉤子幫忙補的、擋下的都算沒做到）。鉤子每則記一行在 `~/.config/agentkit/office-sends.tsv`。
