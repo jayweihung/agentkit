@@ -6139,6 +6139,7 @@ function Task-Cards([string]$mode, $ids, [bool]$all = $false, [int]$max = 0, [st
             for ($i = 0; $i -lt $n; $i++) { $e = $ev[$i]; $x = [string]$e[4]
                 if ($e[1] -ceq 'act' -and $x.StartsWith('做成機制：', [StringComparison]::Ordinal)) { $hv[$x] = $true; continue }
                 if ($e[1] -cnotin 'act', 'reply', 'fyi' -or $x.StartsWith('巡邏：', [StringComparison]::Ordinal)) { continue }
+                if (-not $e[2] -and [string]$e[3] -cnotmatch '(^|/)t[0-9][0-9a-z]*$') { continue }   # a program said it (no tab), not someone doing it again (as unix/kit's)
                 $x = Task-Nz $x; if ($Utf8.GetByteCount($x) -lt 7) { continue }; if (-not $rc.ContainsKey($x)) { $rf[$x] = $i; $ro.Add($x); $rc[$x] = 0 }; $rc[$x] = $rc[$x] + 1 }
             foreach ($x in $ro) { $t = Office-Cut ([string]$ev[$rf[$x]][4]); if ($rc[$x] -ge 3 -and -not $hv.ContainsKey("做成機制：$t")) { "$id" + $US + 'repeat' + $US + $rc[$x] + $US + $t + $US + $ow } }
             $pz = { param($w, $s, $x, $z, $y, $iw) $kk = "巡邏：$z，現在卡在哪？"; "$id" + $US + $w + $US + $s + $US + $x + $US + $z + $US + $(if ($pt.ContainsKey($kk) -and $now - $pt[$kk] -lt $(if ($iw) { $iw } else { $idle })) { '1' } else { '0' }) + $US + (Dict-Get $pc $kk 0) + $US + (Note-Ago "$s") + $US + $y }

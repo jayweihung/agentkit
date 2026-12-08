@@ -4448,6 +4448,7 @@ function flush(   i, j, k, st, ti, ch, go, ve, wy, bd, pv, ls, last, since, hit,
         for (x = 1; x <= no; x++) { k = ord[x]; if (k in on) { ow = A[on[k]] != "" ? A[on[k]] : B[on[k]]; break } }
         for (i = 1; i <= n; i++) { if (K[i] == "act" && index(X[i], "做成機制：") == 1) { hv[X[i]] = 1; continue }
             if (K[i] != "act" && K[i] != "reply" && K[i] != "fyi" || index(X[i], "巡邏：") == 1) continue
+            if (A[i] == "" && B[i] !~ /(^|\/)t[0-9][0-9a-z]*$/) continue   # a program said it (home/jay, a probe: no tab), not someone doing it again (#90 action 30)
             x = nz(X[i]); if (length(x) < 7) continue; if (!(x in rc)) { rf[x] = i; ro[++nr] = x }; rc[x]++ }
         for (j = 1; j <= nr; j++) { x = ro[j]; if (rc[x] >= 3 && !(("做成機制：" ct(X[rf[x]])) in hv)) print id "\037repeat\037" rc[x] "\037" ct(X[rf[x]]) "\037" ow }
         # idle: taken, nothing for IDLE seconds (not when every action not done waits for its event, not met nor overdue); ask: the oldest still waiting, an hour; act: the oldest whose after are all done, IDLE since the last

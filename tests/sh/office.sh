@@ -308,4 +308,12 @@ if [ -n "$PWSH" ]; then
     a=$(rp conf2 "$PWSH" -NoProfile -File "$HERE/../windows/kit.ps1" office patrol --json 2>/dev/null)
     check "kit.ps1 office patrol: the same repeats JSON, the same lines on the card" '[ "$a" = "$o3" ] && [ "$(cut -f2- "$RP/conf2/notes/tasks/1.tsv")" = "$(cut -f2- "$RP/conf/notes/tasks/1.tsv")" ]'
 fi
+# a program's message on a card (a probe through hc: home/jay, no tab) 3 times: not someone doing it again (#90 action 30)
+RQ="$T/repeat2"; mkdir -p "$RQ/conf/notes/tasks" "$RQ/w"; now=$(date +%s)
+printf '%s\tnew\t\t\t下單線\tqt\n%s\ttake\tdev\tt7\t\t\n' $now $now > "$RQ/conf/notes/tasks/1.tsv"
+for _ in 1 2 3; do printf '%s\treply\t\thome/jay\t[#qt #1] 下單線探針（387）：恢復正常\t\n' $now >> "$RQ/conf/notes/tasks/1.tsv"; done; cp -R "$RQ/conf" "$RQ/conf2"
+q1=$(cd "$RQ/w" && AGENTKIT_CONFIG="$RQ/conf" "$KIT" office patrol 2>&1)
+check "office patrol: a program's message 3 times (home/jay, no tab): not a repeat, no 做成機制" 'case $q1 in *同一件事做了*) false;; *) ! grep -q 做成機制 "$RQ/conf/notes/tasks/1.tsv";; esac'
+if [ -n "$PWSH" ]; then q2=$(cd "$RQ/w" && AGENTKIT_CONFIG="$RQ/conf2" "$PWSH" -NoProfile -File "$HERE/../windows/kit.ps1" office patrol 2>&1)
+    check "kit.ps1 office patrol: the same" 'case $q2 in *同一件事做了*) false;; *) ! grep -q 做成機制 "$RQ/conf2/notes/tasks/1.tsv";; esac'; fi
 finish
