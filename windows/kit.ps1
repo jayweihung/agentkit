@@ -6365,7 +6365,9 @@ function Task-ReviewMet([string]$n, [string]$f, [string]$tx, [string]$from) { # 
         foreach ($c in $o) { $w = $c[2].Substring(7); if ($w.StartsWith($h, [StringComparison]::Ordinal) -or $h.StartsWith($w, [StringComparison]::Ordinal)) { $K[$w] = 1 } } }
     if ($K.Count -ne 1) { return '' }                                    # (two different ones named: which passed is not clear, none sent)
     $k = @($K.Keys)[0]
-    $r = if ($tx -cmatch '要改|不給過|不過|沒過|退回|不行|不可以|沒通過|不通過|未通過') { 'fail' } elseif ($tx -match '給過|通過|過了|可以|lgtm') { 'ok' } else { '' }
+    if ($tx -cmatch '^(\[[^\]]*\] )?巡邏：') { return '' }   # kit's own patrol, not a verdict (as unix/kit)
+    $t = if ($tx -match '嗎|？|\?') { $tx.Replace('可以', '') } else { $tx }   # a question's 可以 is asked, not said (as unix/kit)
+    $r = if ($t -cmatch '要改|不給過|不過|沒過|退回|不行|不可以|沒通過|不通過|未通過') { 'fail' } elseif ($t -match '給過|通過|可以|lgtm') { 'ok' } else { '' }   # (not 過了: 過了預計時間)
     if (-not $r) { return '' }
     foreach ($l in [IO.File]::ReadAllLines($f, $Utf8)) { $e = $l.Split("`t"); if ($e.Count -lt 6 -or $e[0] -cnotmatch '^[0-9]+\z' -or $e[1] -cne 'set' -or $e[5] -cne 'reviewed') { continue }
         $x = $e[4].Split(' ')[0]; if ($x.StartsWith($k, [StringComparison]::Ordinal) -or $k.StartsWith($x, [StringComparison]::Ordinal)) { return '' } }

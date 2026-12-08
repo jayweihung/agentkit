@@ -6904,9 +6904,11 @@ task_review_met() { # task_review_met SPEAKER : what was just said on card $TN (
         BEGIN { n = split(w, W, " ") } length($0) >= 7 && length($0) <= 40 && !/[^0-9a-f]/ { for (i = 1; i <= n; i++) if (index(W[i], $0) == 1 || index($0, W[i]) == 1) K[W[i]] = 1 }
         END { for (x in K) { c++; y = x }; if (c == 1) print y }')   # (two different ones named: which passed is not clear, none sent)
     [ -n "$k" ] || return 0
-    case $TX in
+    case $TX in 巡邏：*|"["*"] 巡邏："*) return 0;; esac                            # kit's own patrol ("等 review:<sha> 過了預計時間"), not a verdict
+    r=$TX; case $r in *嗎*|*？*|*"?"*) r=${r//可以/};; esac           # a question's 可以 ("可以合嗎？") is asked, not said
+    case $r in
         *要改*|*不給過*|*不過*|*沒過*|*退回*|*不行*|*不可以*|*沒通過*|*不通過*|*未通過*) r=fail;;
-        *給過*|*通過*|*過了*|*可以*|*[Ll][Gg][Tt][Mm]*) r=ok;;
+        *給過*|*通過*|*可以*|*[Ll][Gg][Tt][Mm]*) r=ok;;             # (not 過了: "過了預計時間", "過了 30 分鐘")
         *) return 0;;
     esac
     LC_ALL=C awk -F'\t' -v k="$k" '$1 ~ /^[0-9]+$/ && $2 == "set" && $6 == "reviewed" { split($5, S, " "); if (index(S[1], k) == 1 || index(k, S[1]) == 1) f = 1 } END { exit !f }' "$TF" && return 0

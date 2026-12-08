@@ -985,7 +985,7 @@ rvq() { # rvq KIT... : cards each with an action waiting review:abcdef1234, a re
       for i in 1 2 3 4 5 6 7 8; do HC_TERMINAL_ID=t31 "$@" task new "審查 $i" >/dev/null 2>&1; HC_TERMINAL_ID=t31 "$@" task take $i >/dev/null 2>&1; HC_TERMINAL_ID=t31 "$@" task act $i "等審查" --wait review:abcdef1234 >/dev/null 2>&1; done
       HC_TERMINAL_ID=t31 "$@" task act 3 "等另一個" --wait review:1234567aa >/dev/null 2>&1; HC_TERMINAL_ID=t31 "$@" task set 6 reviewed abcdef1234 >/dev/null 2>&1
       { HC_TERMINAL_ID=t32 "$@" task say 1 "abcdef12 給過，可以發"; HC_TERMINAL_ID=t32 "$@" task say 2 "ABCDEF12 要改：少了測試"
-        HC_TERMINAL_ID=t32 "$@" task say 3 "abcdef12 和 1234567aa 都給過"; HC_TERMINAL_ID=t32 "$@" task say 4 "abcdef12 我看一下"
+        HC_TERMINAL_ID=t32 "$@" task say 3 "abcdef12 和 1234567aa 都給過"; HC_TERMINAL_ID=t32 "$@" task say 4 "abcdef12 我看一下"; HC_TERMINAL_ID=t32 "$@" task say 4 "巡邏：等 review:abcdef1234 過了預計時間（行動 #1），現在卡在哪？"; HC_TERMINAL_ID=t32 "$@" task say 4 "abcdef12 可以合嗎？"
         HC_TERMINAL_ID=t31 "$@" task say 5 --kind hc --to rvw -- "[#x #5] abcdef1234 lgtm"; HC_TERMINAL_ID=t32 "$@" task say 6 "abcdef12 給過"
         HC_TERMINAL_ID=t32 "$@" task say 7 --kind notice "abcdef12 給過"; HC_TERMINAL_ID=t32 "$@" task say 8 --json "abcdef12 給過" | tr -d ' '
         HC_TERMINAL_ID=t32 "$@" task say 1 "abcdef12 給過"; } 2>/dev/null
@@ -993,8 +993,8 @@ rvq() { # rvq KIT... : cards each with an action waiting review:abcdef1234, a re
       cut -f2-5,8 "$AGENTKIT_CONFIG/notes/tasks/events.tsv" )
 }
 rv1=$(rvq "$KIT")
-rv0=$(printf "%s\n" "記在任務 #1 了（送給 t31）" "記下審查：abcdef12 給過 → 叫醒 rv（行動 1）" "記在任務 #2 了（送給 t31）" "記下審查：abcdef12 要改 → 叫醒 rv（行動 1）" "記在任務 #3 了（送給 t31）" "記在任務 #4 了（送給 t31）" "記在任務 #5 了" "記下審查：abcdef12 給過 → 叫醒 rv（行動 1）" "記在任務 #6 了（送給 t31）" "記在任務 #7 了" "{\"id\":8,\"kind\":\"reply\",\"sent\":true,\"to\":[\"t31\"],\"asked\":null}" "記在任務 #1 了（送給 t31）" "1 met 1|ok" "1 reviewed abcdef1234" "2 met 1|fail" "5 met 1|ok" "5 reviewed abcdef1234" "6 reviewed abcdef1234" "8 met 1|ok" "8 reviewed abcdef1234" "review	abcdef1234	ok	abcdef12 給過，可以發	rvw" "review	abcdef1234	fail	ABCDEF12 要改：少了測試	rvw" "review	abcdef1234	ok	[#x #5] abcdef1234 lgtm	rvw" "review	abcdef1234	ok	abcdef12 給過	rvw")
-check "task say \"<sha> 給過\": the one action waiting review:<sha> woken (met, reviewed), \"要改\": fail; two shas, no verdict, already reviewed, notice: nothing; kind hc too (from: who sent it); --json: no extra line" '[ "$rv1" = "$rv0" ]'
+rv0=$(printf "%s\n" "記在任務 #1 了（送給 t31）" "記下審查：abcdef12 給過 → 叫醒 rv（行動 1）" "記在任務 #2 了（送給 t31）" "記下審查：abcdef12 要改 → 叫醒 rv（行動 1）" "記在任務 #3 了（送給 t31）" "記在任務 #4 了（送給 t31）" "記在任務 #4 了（送給 t31）" "記在任務 #4 了（送給 t31）" "記在任務 #5 了" "記下審查：abcdef12 給過 → 叫醒 rv（行動 1）" "記在任務 #6 了（送給 t31）" "記在任務 #7 了" "{\"id\":8,\"kind\":\"reply\",\"sent\":true,\"to\":[\"t31\"],\"asked\":null}" "記在任務 #1 了（送給 t31）" "1 met 1|ok" "1 reviewed abcdef1234" "2 met 1|fail" "5 met 1|ok" "5 reviewed abcdef1234" "6 reviewed abcdef1234" "8 met 1|ok" "8 reviewed abcdef1234" "review	abcdef1234	ok	abcdef12 給過，可以發	rvw" "review	abcdef1234	fail	ABCDEF12 要改：少了測試	rvw" "review	abcdef1234	ok	[#x #5] abcdef1234 lgtm	rvw" "review	abcdef1234	ok	abcdef12 給過	rvw")
+check "task say \"<sha> 給過\": the one action waiting review:<sha> woken (met, reviewed), \"要改\": fail; two shas, no verdict, kit's patrol (過了預計時間), a question (可以合嗎？), already reviewed, notice: nothing; kind hc too (from: who sent it); --json: no extra line" '[ "$rv1" = "$rv0" ]'
 if [ -n "$PWSH" ]; then rv2=$(rvq "$PWSH" -NoProfile -File "$HERE/../windows/kit.ps1")
     check "kit.ps1 task say \"<sha> 給過\": the same" '[ "$rv2" = "$rv1" ]'; fi
 finish
