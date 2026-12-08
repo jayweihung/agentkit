@@ -52,7 +52,7 @@ check_diff() { local _c1 _c2 _co _cn=0 _cv _cx; while [ $# -ge 2 ] && [ $_cn -lt
 done; done; rm -f "$T/.cd-1" "$T/.cd-2"; }
 # sh's and kit.ps1's output, run a few seconds apart: the same but for what is counted from now (minutes over, "N 分鐘前"),
 # which a minute's edge between the two runs changes (#151: a different check went red each run on Linux)
-tnorm() { LC_ALL=C sed -E 's/"over": [0-9]+/"over": N/g; s/[0-9]+ (分鐘|小時|天)/N \1/g'; }
+tnorm() { LC_ALL=C sed -E 's/"over": [0-9]+/"over": N/g; s/(不到 )?[0-9]+ (分鐘|小時|天)/N \2/g'; }
 same() { [ "$(printf '%s' "$1" | tnorm)" = "$(printf '%s' "$2" | tnorm)" ]; }
 kit() { "$KIT" "$@"; }
 JA="$HERE/../unix/json.awk"

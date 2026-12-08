@@ -953,7 +953,7 @@ fi
 PF="$T/pfrom"
 pfq() { # pfq KIT... : three questions answered (forwarded desktop, here phone, a --default due), decisions.log's from column
     rm -rf "$PF"; mkdir -p "$PF/conf" "$PF/w"; printf 'machine=pm\n' > "$PF/conf/office.conf"
-    ( cd "$PF/w"; export AGENTKIT_CONFIG="$PF/conf"
+    ( cd "$PF/w"; export AGENTKIT_CONFIG="$PF/conf" PATH="$FHC:$PATH"; unset HC_TERMINAL_ID   # (a fake hc: nothing sent for real)
       "$@" pending add "轉送來的" --id fw1 --keep; "$@" pending add "這台的" --id own1 --keep; "$@" pending add "預設的" --id df1 --keep --choice 好 --default 好 --after 1m
       d=$(find "$PF/conf" -type f -name df1 | head -n 1); awk -F'\t' -v OFS='\t' '$2 == "auto" { $3 = 1 } 1' "$d" > "$d.x" && mv "$d.x" "$d"   # (its time already came)
       KIT_TASKS_HERE=1 "$@" pending answer fw1 --from desktop -- 好; "$@" pending answer own1 --from phone -- 好; KIT_TASKS_HERE=1 "$@" office patrol > "$PF/patrol" 2>&1 ) >/dev/null 2>&1
@@ -1002,7 +1002,7 @@ AR="$T/actrepo"; git init -q "$AR"; F3="$TK/fhc3"; mkdir -p "$F3" "$TK/afar"; pr
 printf '#!/bin/sh\nprintf "%%s\\n" "$*" >> "%s/log"\n' "$F3" > "$F3/hc"; chmod +x "$F3/hc"
 acm() { git -C "$AR" -c user.name=t -c user.email=t@t commit -q --allow-empty -m "$1" && git -C "$AR" rev-parse HEAD; }
 actstory() { # actstory KIT... : a card with actions 1-4 (3 done), check-commit, events; what each said, the card and the shas made x, s, c, r, u
-    local x s c r u m o out=""; ar() { ( cd "$AR" && AGENTKIT_CONFIG="$TK/conf" "$@" ); }
+    local x s c r u m o out=""; ar() { ( cd "$AR" && unset HC_TERMINAL_ID && AGENTKIT_CONFIG="$TK/conf" PATH="$FHC:$PATH" "$@" ); }
     x=$(ev "$@" task new "Action 卡" --json 2>/dev/null | mj /dev/stdin "print(d[\"id\"])")
     for m in 一 二 三 四; do ev "$@" task act "$x" "$m" >/dev/null 2>&1; done; ev "$@" task act "$x" 3 done --proof "#1 測" >/dev/null 2>&1
     for m in "2, #1" 3 9 "2 abc"; do printf 'fix\n\nTask: %s\nAction: %s\n' "$x" "$m" > "$TK/am"; o=$(ev "$@" task check-commit "$TK/am" 2>&1); out="$out
@@ -1034,7 +1034,7 @@ fi
 WA="$T/waitact"
 wa() { # wa KIT... : a card, action 1 done, action 2 after it waiting ask:x; patrol --json's act lines for it
     rm -rf "$WA"; mkdir -p "$WA/conf" "$WA/w"
-    ( cd "$WA/w"; export AGENTKIT_CONFIG="$WA/conf"; "$@" task new "等放行" >/dev/null 2>&1; "$@" task act 1 "先審" >/dev/null 2>&1
+    ( cd "$WA/w"; export AGENTKIT_CONFIG="$WA/conf" PATH="$FHC:$PATH"; unset HC_TERMINAL_ID; "$@" task new "等放行" >/dev/null 2>&1; "$@" task act 1 "先審" >/dev/null 2>&1
       "$@" task act 1 "放行後推" --after 1 --wait ask:x >/dev/null 2>&1; "$@" task act 1 1 done --proof "#1 審過" >/dev/null 2>&1
       "$@" office patrol --json --idle 0 2>/dev/null ) | mj /dev/stdin "print([s[\"why\"] for s in d[\"stuck\"] if s[\"why\"] == \"act\"])"
 }
