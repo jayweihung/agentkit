@@ -6969,6 +6969,37 @@ function Goals-Show([string]$mode) { # text|json: the goal numbers last read (of
         if ($i -eq 1) { '目標數字（' + $(if ($at) { "$(Wait-Hm $at) 量" } else { '還沒量到' }) + '）' }
         "$($c[3])：$(if ($v) { $v } else { '沒量到' })，上限 $($c[1])$(if ($null -eq $ok) { '' } elseif ($ok) { '，到了' } else { '，沒到' })，負責 $($c[2])$(if ($cd) { "，任務 #$cd" })" }
 }
+$script:RcaMin = if ($env:KIT_RCA_MIN) { [int]$env:KIT_RCA_MIN } else { 3 }; $script:RcaAge = if ($env:KIT_RCA_AGE) { [long]$env:KIT_RCA_AGE } else { 14400 }   # (as unix/kit's RCA_MIN, RCA_AGE)
+function Rca-Check($out) { # cards stuck in one channel (not yours to decide) RcaMin or more, each RcaAge or longer: a card for the supervisor to find the common cause (as unix/kit's rca_check)
+    $ob = Office-Boss; if (-not $ob[1]) { return }
+    $f = Join-Path $TaskDir 'rca.tsv'; $now = [DateTimeOffset]::UtcNow.ToUnixTimeSeconds()
+    $rl = @(if (Test-Path -LiteralPath $f -PathType Leaf) { [IO.File]::ReadAllLines($f, $Utf8) | ForEach-Object { , $_.Split("`t") } })
+    $rc = @{}; foreach ($r in $rl) { if ($r.Count -ge 2) { $rc[$r[1]] = 1 } }
+    $wn = @{ idle = '很久沒有動靜'; act = '派了的行動沒人動'; overdue = '等的事過了預計時間'; meet = '會議等回覆'; user = '站長問的還沒回'; no_agent = '派給叫不到的格'; unreachable = '派給叫不到的格'; goal_overdue = '目標過了期限' }
+    $ch = @{}; $n = @{}; $ids = @{}; $old = @{}; $ws = @{}; $wc = @{}; $seen = @{}; $wd = @{}
+    foreach ($x in $out) { $c = ([string]$x).Split([char]31); if (-not $c[0] -or $rc.ContainsKey($c[0]) -or $c[1] -cin 'ask', 'timeup', 'unwired', 'splitx', 'assigned', 'repeat' -or $now - [long]$c[2] -lt $script:RcaAge) { continue }
+        if (-not $ch.ContainsKey($c[0])) { $l = ''; try { $l = @([IO.File]::ReadAllLines((Join-Path $TaskDir "$($c[0]).tsv"), $Utf8))[0] } catch { }; $p = ([string]$l).Split("`t"); $ch[$c[0]] = if ($p.Count -ge 6) { $p[5] } else { '' } }
+        $k = $ch[$c[0]]; $w = if ($wn.ContainsKey($c[1])) { $wn[$c[1]] } else { $c[1] }
+        if (-not $seen.ContainsKey("$k`t$($c[0])")) { $seen["$k`t$($c[0])"] = 1; $n[$k] = [int]$n[$k] + 1; $ids[$k] = "$($ids[$k])$(if ($ids[$k]) { ' ' })#$($c[0])" }
+        if (-not $wc.ContainsKey("$k`t$w")) { $wc["$k`t$w"] = 0; $ws[$k] = "$($ws[$k])$(if ($ws[$k]) { '、' })$w" }
+        if (-not $wd.ContainsKey("$k`t$w`t$($c[0])")) { $wd["$k`t$w`t$($c[0])"] = 1; $wc["$k`t$w"]++ }
+        if (-not $old.ContainsKey($k) -or [long]$c[2] -lt $old[$k]) { $old[$k] = [long]$c[2] }
+    }
+    $ks = [string[]]@($n.Keys | Where-Object { $n[$_] -ge $script:RcaMin }); [Array]::Sort($ks, [StringComparer]::Ordinal)
+    foreach ($k in $ks) {
+        $z = (@($ws[$k].Split('、') | ForEach-Object { "$_ $($wc["$k`t$_"]) 張" }) -join '、')
+        $last = @($rl | Where-Object { $_[0] -ceq $k }); if ($last.Count) { $r = $last[-1]
+            $d = ''; try { foreach ($l in [IO.File]::ReadAllLines((Join-Path $TaskDir "$($r[1]).tsv"), $Utf8)) { $e = $l.Split("`t"); if ($e.Count -ge 2 -and ($e[1] -ceq 'done' -or ($e[1] -ceq 'set' -and $e.Count -ge 6 -and $e[5] -ceq 'state' -and $e[4] -ceq 'done'))) { $d = $e[0] } } } catch { }
+            if (-not $d -or $now - [long]$d -lt 43200) { continue } }   # its card open, or done less than 12 hours ago
+        $h = [int]($script:RcaAge / 3600)
+        $tm = Task-Make "根因：$(if ($k) { "#$k 的 " })$($n[$k]) 張卡卡住超過 $h 小時（$z）" $k; $ht = Here-Tab
+        Task-Add $tm[1] 'act' "找共同的根因、改成機制：$($ids[$k])（$z），最久 $(Note-Ago ([string]$old[$k]))。寫出為什麼一直卡（缺什麼程式、規則、派工、人），改掉讓下次不會再卡，做完 --proof 附改了什麼；只是一張張催不算" "|$($ob[0])" $ht[1] $ht[0]
+        [IO.File]::AppendAllText($f, "$k`t$($tm[0])`t$now`n", $Utf8)
+        $q0 = $script:Quiet; $script:Quiet = $true; $k0 = $script:TaskKey; $script:TaskKey = "task:$($tm[0]):rca"
+        try { Cmd-Task @('say', [string]$tm[0], '--to', $ob[0], "巡邏：$(if ($k) { "#$k 的 " })$($n[$k]) 張卡卡住超過 $h 小時（$z），開了這張找共同的根因（不是一張張催）") } catch { } finally { $script:Quiet = $q0; $script:TaskKey = $k0 }
+        Say "開了任務 #$($tm[0]) 找根因：$(if ($k) { "#$k " })$($n[$k]) 張卡（$z）"
+    }
+}
 function Cmd-Office($rest) { # kit office say "一句話" [--channel C] [--tab TAB] [--json] | kit office report ["text" | --file F] [--json] | kit office patrol [--nudge] [--idle MIN] [--json] | kit office metrics [--days N] [--json] [--raw] | kit office mine [--clear ID | --cleared] [--json] (as unix/kit's cmd_office)
     $use = '用法：kit office say "一句話" [--channel 頻道] [--tab 格子] [--json] | kit office report ["早報" | --file 檔案] [--json] | kit office patrol [--nudge] [--idle 分鐘] [--json] | kit office metrics [--days 天數] [--json] | kit office mine [--clear 編號 | --cleared] [--json]'
     $rest = @($rest | Where-Object { $null -ne $_ }); $sub = if ($rest.Count -gt 0) { [string]$rest[0] } else { '' }
@@ -7100,6 +7131,7 @@ function Cmd-Office($rest) { # kit office say "一句話" [--channel C] [--tab T
             $tsx = @{}                                                   # an action given to a name no agent answers: who it went to can't be woken
             foreach ($x in $as) { $c = ([string]$x).Split([char]31); if (-not $tsx.ContainsKey($c[8])) { $tsx[$c[8]] = Tab-State $c[8] }
                 if ($tsx[$c[8]] -cne 'live') { $c[1] = if ($tsx[$c[8]] -ceq 'gone') { 'unreachable' } else { 'no_agent' }; $out += ,($c -join [string][char]31) } }
+            Rca-Check $out                                               # the same channel stuck on 3 cards or more: a card to find the root cause
             $co = New-List 'object'                                      # channel questions no one answered: @(channel, id, since, text, nudged within idle, nudges, ago, who asked) (as unix/kit's)
             if (Test-Path -LiteralPath $ChanDir -PathType Container) {
                 $cn = [string[]]@(Get-ChildItem -LiteralPath $ChanDir -File -Filter '*.tsv' | ForEach-Object { $_.Name.Substring(0, $_.Name.Length - 4) } | Where-Object { Valid-Name $_ }); [Array]::Sort($cn, [StringComparer]::Ordinal)

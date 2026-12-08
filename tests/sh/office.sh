@@ -340,4 +340,13 @@ q1=$(cd "$RQ/w" && AGENTKIT_CONFIG="$RQ/conf" "$KIT" office patrol 2>&1)
 check "office patrol: a program's message 3 times (home/jay, no tab): not a repeat, no 做成機制" 'case $q1 in *同一件事做了*) false;; *) ! grep -q 做成機制 "$RQ/conf/notes/tasks/1.tsv";; esac'
 if [ -n "$PWSH" ]; then q2=$(cd "$RQ/w" && AGENTKIT_CONFIG="$RQ/conf2" "$PWSH" -NoProfile -File "$HERE/../windows/kit.ps1" office patrol 2>&1)
     check "kit.ps1 office patrol: the same" 'case $q2 in *同一件事做了*) false;; *) ! grep -q 做成機制 "$RQ/conf2/notes/tasks/1.tsv";; esac'; fi
+# patrol: 3 cards of one channel stuck 4 hours or more (not yours to decide): one card for the supervisor to find the root cause, once (jay 12/8)
+RC="$T/rca"; mkdir -p "$RC/w" "$RC/conf/notes/tasks" "$RC/conf/tabs/t3"; printf 'agent\tboss\n' > "$RC/conf/tabs/t3/tab.tsv"
+o=$(( $(date +%s) - 18000 )); for n in 1 2 3; do printf '%s\tnew\t\t\t卡 %s\tqt-app\n%s\ttake\tdev\tt7\t\t\n' $o $n $o > "$RC/conf/notes/tasks/$n.tsv"; done
+printf '%s\tnew\t\t\t別的頻道\tweb\n%s\ttake\tdev\tt7\t\t\n' $o $o > "$RC/conf/notes/tasks/4.tsv"
+cp -R "$RC/conf" "$RC/conf2"
+r1=$(cd "$RC/w" && PATH="$FHC:$PATH" AGENTKIT_CONFIG="$RC/conf" "$KIT" office patrol 2>&1); r2=$(cd "$RC/w" && PATH="$FHC:$PATH" AGENTKIT_CONFIG="$RC/conf" "$KIT" office patrol --json 2>/dev/null)
+check "office patrol: 3 cards of #qt-app quiet 5 hours: a root-cause card (an action for the supervisor, woken), once; #web's one card: none" 'case $r1 in *"開了任務 #5 找根因：#qt-app 3 張卡（很久沒有動靜 3 張）"*) true;; *) false;; esac && [ "$(head -n 1 "$RC/conf/notes/tasks/5.tsv" | cut -f2,5,6)" = "$(printf "new\t根因：#qt-app 的 3 張卡卡住超過 4 小時（很久沒有動靜 3 張）\tqt-app")" ] && grep -q "	act	.*找共同的根因、改成機制：#3 #2 #1（很久沒有動靜 3 張）.*	|boss$" "$RC/conf/notes/tasks/5.tsv" && [ "$(cut -f1,2 "$RC/conf/notes/tasks/rca.tsv")" = "$(printf "qt-app\t5")" ] && [ ! -f "$RC/conf/notes/tasks/6.tsv" ] && printf "%s" "$r2" | mj /dev/stdin "assert d[\"stuck\"]"'
+if [ -n "$PWSH" ]; then r3=$(cd "$RC/w" && PATH="$FHC:$PATH" AGENTKIT_CONFIG="$RC/conf2" "$PWSH" -NoProfile -File "$HERE/../windows/kit.ps1" office patrol 2>&1)
+    check "kit.ps1 office patrol: the same root-cause card" '[ "$(cut -f2,3,5,6 "$RC/conf/notes/tasks/5.tsv" | grep -v notice)" = "$(cut -f2,3,5,6 "$RC/conf2/notes/tasks/5.tsv" | grep -v notice)" ] && [ ! -f "$RC/conf2/notes/tasks/6.tsv" ]'; fi
 finish

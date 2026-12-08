@@ -5989,6 +5989,38 @@ office_mine() {
           for (i = 1; i <= cn; i++) printf "%s{\"channel\": %s, \"waits\": %d, \"stuck\": %d}", (i > 1 ? ", " : ""), q(CN[i]), CA[CN[i]], CS[CN[i]]
           print "]}" }' | if [ -n "$json" ]; then cat >&3; else cat; fi
 }
+RCA_MIN=${KIT_RCA_MIN:-3}; RCA_AGE=${KIT_RCA_AGE:-14400}   # a root-cause card: this many cards stuck the same way this long (seconds)
+rca_check() { # rca_check PATROL_OUT : cards stuck in one channel (not yours to decide) RCA_MIN or more, each RCA_AGE or
+    # longer: a card for the supervisor to find the common cause and fix it in a mechanism, woken now (jay 12/8: patrol found them,
+    # no one asked why). Once a group while its card is open, and not again within 12 hours of it done ($TASK_DIR/rca.tsv: key TAB card TAB time)
+    local f="$TASK_DIR/rca.tsv" now k n ids ch why z old c t x
+    office_boss || return 0
+    now=$(date +%s)
+    printf '%s\n' "$1" | LC_ALL=C awk -F"$US" -v now="$now" -v age="$RCA_AGE" -v min="$RCA_MIN" -v rf="$f" -v td="$TASK_DIR" '
+        BEGIN { while ((getline l < rf) > 0) { split(l, P, "\t"); R[P[2]] = 1 } }   # (a root-cause card itself: not counted)
+        $1 == "" || ($1 in R) || $2 == "ask" || $2 == "timeup" || $2 == "unwired" || $2 == "splitx" || $2 == "assigned" || $2 == "repeat" || now - $3 < age { next }
+        BEGIN { W["idle"] = "很久沒有動靜"; W["act"] = "派了的行動沒人動"; W["overdue"] = "等的事過了預計時間"; W["meet"] = "會議等回覆"; W["user"] = "站長問的還沒回"
+            W["no_agent"] = "派給叫不到的格"; W["unreachable"] = "派給叫不到的格"; W["goal_overdue"] = "目標過了期限" }
+        { if (!($1 in CH)) { f = td "/" $1 ".tsv"; getline l < f; close(f); split(l, P, "\t"); CH[$1] = P[6] }
+          k = CH[$1]; w = ($2 in W) ? W[$2] : $2; if (!((k, $1) in seen)) { seen[k, $1] = 1; n[k]++; ids[k] = ids[k] (ids[k] != "" ? " " : "") "#" $1 }
+          if (!((k, w) in wc)) { wc[k, w] = 0; ws[k] = ws[k] (ws[k] != "" ? "、" : "") w }; if (!((k, w, $1) in wd)) { wd[k, w, $1] = 1; wc[k, w]++ }
+          if (!(k in old) || $3 < old[k]) old[k] = $3 }
+        END { for (k in n) if (n[k] >= min) { z = ""; m = split(ws[k], A, "、"); for (i = 1; i <= m; i++) z = z (i > 1 ? "、" : "") A[i] " " wc[k, A[i]] " 張"
+            printf "%s\037%d\037%s\037%s\037%s\n", k, n[k], ids[k], z, old[k] } }' | LC_ALL=C sort | while IFS=$US read -r k n ids z old; do
+        [ -n "$k" ] || continue
+        c=$( [ -f "$f" ] && awk -F'\t' -v k="$k" '$1 == k { c = $2; t = $3 } END { if (c != "") print c "\t" t }' "$f")
+        if [ -n "$c" ]; then t=${c#*"$TAB"}; c=${c%%"$TAB"*}
+            x=$(LC_ALL=C awk -F'\t' '$2 == "done" || $2 == "set" && $6 == "state" && $5 == "done" { d = $1 } END { print d }' "$TASK_DIR/$c.tsv" 2>/dev/null)
+            [ -n "$x" ] && [ $((now - x)) -ge 43200 ] || continue           # its card open, or done less than 12 hours ago
+        fi
+        ch=$k
+        ( task_make "根因：${ch:+#$ch 的 }${n} 張卡卡住超過 $((RCA_AGE / 3600)) 小時（${z}）" "$ch"
+          task_add act "找共同的根因、改成機制：${ids}（${z}），最久 $(note_ago "$old")。寫出為什麼一直卡（缺什麼程式、規則、派工、人），改掉讓下次不會再卡，做完 --proof 附改了什麼；只是一張張催不算" "|$OB"
+          printf '%s\t%s\t%s\n' "$k" "$TN" "$now" >> "$f"
+          TASK_KEY=task:$TN:rca cmd_task say "$TN" --to "$OB" "巡邏：${ch:+#$ch 的 }${n} 張卡卡住超過 $((RCA_AGE / 3600)) 小時（${z}），開了這張找共同的根因（不是一張張催）" >/dev/null 2>&1
+          say "開了任務 #${TN} 找根因：${ch:+#$ch }${n} 張卡（${z}）" )
+    done
+}
 cmd_office() { # kit office say "一句話" [--channel C] [--tab TAB] [--json] | kit office report ["text" | --file F] [--json] | kit office patrol [--nudge] [--idle MIN] [--json] | kit office metrics [--days N] [--json] [--raw] | kit office mine [--clear ID | --cleared] [--json] (README: kit office)
     local use="用法：kit office say \"一句話\" [--channel 頻道] [--tab 格子] [--json] | kit office report [\"早報\" | --file 檔案] [--json] | kit office patrol [--nudge] [--idle 分鐘] [--json] | kit office metrics [--days 天數] [--json] | kit office mine [--clear 編號 | --cleared] [--json]"
     local sub=${1:-} json="" ch="" tb="" fl="" nudge="" idle=120 days=7 raw="" w="" a t ok=false out ti id why s x z r ag my js="" xe uw wk wkey wo j k nd co f fw=() rp rj="" ow dn dc mc="" ml=""
@@ -6119,6 +6151,7 @@ EOF2
                     NF && S[$9] != "" && S[$9] != "live" { $2 = S[$9] == "gone" ? "unreachable" : "no_agent"; print }')
                 [ -z "$as" ] || out="${out:+$out$LF}$as"
             fi
+            rca_check "$out"                                              # the same way stuck on 3 cards or more: a card to find the root cause
             dc=$(set -- "$TASK_DIR"/[0-9]*.tsv; [ -f "$1" ] && LC_ALL=C awk -F'\t' 'FNR == 1 { if (d) printf " %s", f; f = FILENAME; sub(/.*\//, "", f); sub(/\.tsv$/, "", f); d = 0 }
                 $2 == "done" || $2 == "set" && $6 == "state" { d = $2 == "done" || $5 == "done" } END { if (d) printf " %s", f; print " " }' "$@")   # (the cards done: their [#ch #N] posts are no one's to answer)
             co=$(for f in "$CHAN_DIR"/*.tsv; do x=${f##*/}; x=${x%.tsv}; [ -f "$f" ] && valid_name "$x" && chan_cards patrol "$x" -v idle=$((idle * 60)) -v dc="${dc:- }"; done)   # channel questions no one answered
