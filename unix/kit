@@ -894,6 +894,7 @@ codex_own_trust() { # codex_own_trust CHANGED : after kit's hooks in ~/.codex/ho
 codex_plugin_trust() { # codex_plugin_trust NAME : after codex plugin add (PLUGIN_SAID names Codex's copy)
     local n=$1 copy out w i
     copy=$(printf '%s\n' "$PLUGIN_SAID" | sed -n 's/^Installed plugin root: //p' | tail -n 1)
+    [ -z "$copy" ] || chmod -R go-w "$copy" 2>/dev/null || :   # Codex's copy, its hooks run from: no one else's to write (a umask 002 machine; as Claude's)
     if ! plugin_signed "$n" || [ -z "$copy" ] || ! diff -rq -x __pycache__ -x '*.py[co]' "$(plugin_root)/$n" "$copy" >/dev/null 2>&1; then
         kit_pending_ask "codex-hooks-$n" "要你同意：外掛 $n 的 hook 在 Codex 打 /hooks 信任一次（這個版本沒有簽章，kit 不自己信任）"; return 0
     fi
