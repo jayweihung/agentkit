@@ -6364,6 +6364,7 @@ cmd_office() { # kit office say "一句話" [--channel C] [--tab TAB] [--json] |
             if [ -n "$json" ]; then { pend_expire; pend_autocheck; } >/dev/null 2>&1; else pend_expire; pend_autocheck; fi   # (a question's --default whose time came, a --check that passes: answered)
             [ -z "$json" ] || QUIET=1                                    # --json: only the JSON, not what the wakes and nudges say (warnings still on stderr)
             goals_check                                                   # (the goal numbers: at most once in 5 minutes)
+            start_stuck                                                   # (an agent stuck at its first prompt: a question for jay saying where)
             out=$(TASK_IDLE=$((idle * 60)) TASK_EVS=",$(event_kinds)" task_list patrol)
             uw=$(printf '%s\n' "$out" | awk -F"$US" '$2 == "unwired" && !s[$3]++ { print $3 }' | LC_ALL=C sort)
             printf '%s\n' "$out" | awk -F"$US" '$2 == "timeup"' | while IFS=$US read -r id why j ag t x ch k; do   # a time waited for came: met, woken
@@ -7293,6 +7294,33 @@ hc_get() { # hc_get ADDRESS -> "pid US its program's pid US folder US status US 
         END { m = rm != "" ? rm : sm; gsub(/[\t\r\n]/, " ", m); printf "%s\037%s\037%s\037%s\037%s\037%s\n", p, fp, (fc != "" ? fc : c), st, ms, m }'
 }
 hc_tool() { case $1 in claude-code|claude) echo claude;; codex) echo codex;; omp|pi) echo omp;; esac; }   # Herdr's agent -> kit's tool
+STUCK_MIN=${KIT_STUCK_MIN:-3}
+start_stuck() { # (kit office patrol) an agent stopped at its first prompt (hc: blocked, turn 0: Claude's 信任這個資料夾…) for
+    # STUCK_MIN minutes: a kit pending says which machine and cell, and what to press; it goes when the cell moves on or
+    # closes (#213: home/t1p opened in the background waited an hour for a Yes nobody could see). Every machine hc knows.
+    command -v hc >/dev/null 2>&1 || return 0
+    local d="$NOTE_DIR/stuck" now a g w c id f t
+    now=$(date +%s); mkdir -p "$d" 2>/dev/null || return 0
+    hc ls --json 2>/dev/null </dev/null | LC_ALL=C awk -f "$KIT_LIB/json.awk" -v leaves=1 2>/dev/null | LC_ALL=C awk -F'\t' "$HC_UNQ"'
+        $1 == "terminals" && NF == 4 { i = $2 + 0; if (i > n) n = i; v = unq($4); gsub(/[\t\r\n]/, " ", v)
+            if ($3 == "address") a[i] = v; else if ($3 == "agent") g[i] = v; else if ($3 == "state") s[i] = v
+            else if ($3 == "status") t[i] = v; else if ($3 == "turn") u[i] = v; else if ($3 == "where") w[i] = v; else if ($3 == "cwd") c[i] = v }
+        END { for (i = 0; i <= n; i++) if (a[i] != "" && s[i] == "live" && t[i] == "blocked" && u[i] + 0 == 0 && g[i] ~ /^(claude-code|claude|codex|omp|pi)$/)
+            print a[i] "\t" g[i] "\t" w[i] "\t" c[i] }' > "$d/.now" || return 0
+    while IFS=$TAB read -r a g w c; do
+        [ -n "$a" ] || continue
+        id="stuck-$(printf '%s' "$a" | tr -c 'A-Za-z0-9._\n-' '-')"; f="$d/$id"
+        [ -f "$f" ] || { echo "$now" > "$f"; continue; }               # first seen: given STUCK_MIN minutes (a prompt answered at once is no question)
+        t=$(cat "$f" 2>/dev/null); case $t in ""|*[!0-9]*) t=$now;; esac
+        [ $((now - t)) -ge $((STUCK_MIN * 60)) ] && [ ! -f "$PEND_DIR/$id" ] || continue
+        ( QUIET=1 cmd_pending add --keep --id "$id" "要你按：${a} 的 ${g} 開起來就停在第一個提示，多半是「信任這個資料夾嗎」（${c:-?}）。在 Herdr 左邊點「${w:-$a}」那格，看畫面選 Yes；不該信任就關掉那格" ) >/dev/null 2>&1 || true
+    done < "$d/.now"
+    for f in "$d"/stuck-*; do                                         # moved on or closed: the question goes (kit pending done)
+        [ -f "$f" ] || continue; id=${f##*/}
+        awk -F'\t' -v i="$id" '{ x = $1; gsub(/[^A-Za-z0-9._-]/, "-", x); if ("stuck-" x == i) h = 1 } END { exit !h }' "$d/.now" && continue
+        rm -f "$f"; [ ! -f "$PEND_DIR/$id" ] || ( QUIET=1 cmd_pending done "$id" ) >/dev/null 2>&1 || true
+    done
+}
 herdr_state() { # herdr_state working|idle : from Claude's hooks, tell Herdr what Claude is doing (OSC 7501 to its terminal).
     # Claude sends it itself, but not after claude --resume of a big conversation (#86): Herdr then draws the tab as zsh.
     # The hook has no terminal of its own: the first parent that has one (Claude's). Sent twice when Claude sends too: harmless.
