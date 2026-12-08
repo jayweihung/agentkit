@@ -5651,7 +5651,8 @@ function Page-Find([string]$text) { # the pages its words name (說明頁 <name>
     }
     @($o.ToArray() | Select-Object -First 4)
 }
-function Page-Arg([string]$p) { # a --page: its path added to $script:PG (here: full and there; from another machine: <machine>:<its path>, kept) (as unix/kit's page_arg)
+function Page-Arg([string]$p) { # a --page: its path added to $script:PG (here: full and there; from another machine: <machine>:<its path>, kept; a web address as it is) (as unix/kit's page_arg)
+    if ($p -cmatch '^https?://') { if ($p -match '\s') { Die-C usage '--page 的網址不能有空白' }; $script:PG.Add($p); return }
     if ($p -cmatch '^([a-z0-9][a-z0-9-]+):(/|[A-Za-z]:)') { if ($Matches[1] -cne (Office-Get 'machine')) { $script:PG.Add($p); return }; $p = $p.Substring($Matches[1].Length + 1) }
     if (-not [IO.Path]::IsPathRooted($p)) { $p = Join-Path (Get-Location).ProviderPath $p }
     if (-not (Test-Path -LiteralPath $p -PathType Leaf)) { Die-C not_found "沒有這個檔：$p（--page 給說明頁或設計稿的檔案）" }
@@ -5660,8 +5661,10 @@ function Page-Arg([string]$p) { # a --page: its path added to $script:PG (here: 
 }
 function Page-Union($a, $b) { $o = New-List; foreach ($x in @($a) + @($b)) { if ($x -and -not $o.Contains([string]$x) -and $o.Count -lt 4) { $o.Add([string]$x) } }; @($o.ToArray()) }   # (each once, 4 at most)
 function Page-Json($paths) { # [{"path", "title", "machine"}] of those (<machine>:<path> from another machine) (as unix/kit's page_json)
-    (@($paths | Where-Object { $_ } | ForEach-Object { $p = [string]$_; $m = 'null'; if ($p -cmatch '^([a-z0-9][a-z0-9-]+):(/|[A-Za-z]:)') { $m = Json-S $Matches[1]; $p = $p.Substring($Matches[1].Length + 1) }
-        $t = ($p -split '[\\/]')[-1] -replace '\.html?$', ''; '{"path": ' + (Json-S $p) + ', "title": ' + (Json-S $t) + ', "machine": ' + $m + '}' }) -join ', ')
+    (@($paths | Where-Object { $_ } | ForEach-Object { $p = [string]$_; $m = 'null'
+        if ($p -cmatch '^https?://') { $t = ($p -replace '[?#].*$', '' -replace '/+$', '' -split '/')[-1]; '{"path": null, "url": ' + (Json-S $p) + ', "title": ' + (Json-S $t) + ', "machine": null}'; return }   # (a web address: opened in the browser, t56k)
+        if ($p -cmatch '^([a-z0-9][a-z0-9-]+):(/|[A-Za-z]:)') { $m = Json-S $Matches[1]; $p = $p.Substring($Matches[1].Length + 1) }
+        $t = ($p -split '[\\/]')[-1] -replace '\.html?$', ''; '{"path": ' + (Json-S $p) + ', "url": null, "title": ' + (Json-S $t) + ', "machine": ' + $m + '}' }) -join ', ')
 }
 function Pend-Read([string]$id, [string]$file = '') { # @(pid, dir, at, what, up, tab, agent, choices (one a line), sign, fyi, say, in, blocking) of that item (FILE: that file instead), or $null (none, or its agent is gone)
     $f = if ($file) { $file } else { Join-Path $PendDir $id }
@@ -5781,7 +5784,7 @@ function Pend-Far($rest) { # $true: kit pending REST forwarded to office.conf's 
             if ($a -cin '--pid', '--in', '--id', '--task', '--choice', '--say', '--default', '--after', '--page') {
                 if ($i + 1 -ge $rest.Count) { return $false }; $v = $rest[++$i]
                 if ($a -ceq '--pid') { continue }                            # (a program here: kept until done there)
-                if ($a -ceq '--page') { if (-not [IO.Path]::IsPathRooted($v)) { $v = Join-Path (Get-Location).ProviderPath $v }; $v = "${me}:$v" }   # (a page here: this machine's, there)
+                if ($a -ceq '--page' -and $v -cnotmatch '^https?://') { if (-not [IO.Path]::IsPathRooted($v)) { $v = Join-Path (Get-Location).ProviderPath $v }; $v = "${me}:$v" }   # (a page here: this machine's, there)
                 if ($a -ceq '--in' -and $v -cmatch '^t[0-9]' -and -not $v.Contains('/')) { $v = "$me/$v" }   # a tab here: <machine>/<tab> there
                 $fw.Add($a); $fw.Add($v); continue
             }
@@ -6109,8 +6112,8 @@ function Task-Cards([string]$mode, $ids, [bool]$all = $false, [int]$max = 0, [st
                 $key = if ($e[3]) { [string]$e[3] } else { '@' + $e[2] }
                 if ($k -ceq 'off') { [void]$on.Remove($key) } else { if (-not $ord.Contains($key)) { $ord.Add($key) }; $on[$key] = $i; if ($st -ceq 'new' -and $k -ceq 'take') { $st = 'doing' } }
             }
-            elseif ($k -ceq 'page') { $pp = [string]$e[4]; if (-not $pgu.ContainsKey($pp)) { $pgu[$pp] = 1; $pgt = ($pp -split '[\\/]')[-1] -replace '\.html?$', ''   # a page (kit task say --page): each once (as unix/kit)
-                $pgs.Add('{"path": ' + (Task-Q $pp) + ', "title": ' + (Task-Q $pgt) + ', "machine": ' + (Task-Qn ([string]$e[5])) + ', "tab": ' + (Task-Qn ([string]$e[3])) + ', "at": ' + $e[0] + '000}') } }
+            elseif ($k -ceq 'page') { $pp = [string]$e[4]; if (-not $pgu.ContainsKey($pp)) { $pgu[$pp] = 1; $pgt = ($pp -split '[\\/]')[-1] -replace '\.html?$', ''; $web = $pp -cmatch '^https?://'; if ($web) { $pgt = ($pp -replace '[?#].*$', '' -replace '/+$', '' -split '/')[-1] }   # a page (kit task say --page): each once (as unix/kit)
+                $pgs.Add('{"path": ' + $(if ($web) { 'null, "url": ' + (Task-Q $pp) } else { (Task-Q $pp) + ', "url": null' }) + ', "title": ' + (Task-Q $pgt) + ', "machine": ' + (Task-Qn ([string]$e[5])) + ', "tab": ' + (Task-Qn ([string]$e[3])) + ', "at": ' + $e[0] + '000}') } }
             elseif ($k -ceq 'reply' -or $k -ceq 'fyi' -or $k -ceq 'notice') { $last = $i; if ($k -ceq 'reply' -and [string]$e[3] -cmatch '(^|/)t[0-9][0-9a-z]*\z' -and -not ([string]$e[4]).StartsWith('巡邏：', [StringComparison]::Ordinal)) { $sd = $i } }   # said: a tab's own word (not a program's line, not the patrol)
             elseif ($k -ceq 'done') { $st = 'done'; $ls = $e[4]; $lp = $(if ($e.Count -gt 6) { [string]$e[6] } else { '' }) }
             elseif ($k -ceq 'act') { $ci.Add($i) }
@@ -7796,7 +7799,7 @@ function Cmd-Task($rest) { # kit task new|list|show|say|set|take|done|act|meet|s
             $rest = @($p[0], $p[1], ($r.S1 + $(if ($r.T1) { ':' + $r.T1 }))); if ($r.F1) { $rest += '--from', ($r.F1 + $(if ($r.FT1) { ':' + $r.FT1 })) }; if ($p[1] -ceq 'live') { $rest += '--machine', $r.Mc }; if ($r.How) { $rest += '--how', $r.How } }
         if ($sub -ceq 'say' -and $script:PG.Count) {                     # a page here: this machine's, there
             $o = New-List; for ($k = 0; $k -lt $rest.Count; $k++) { if ([string]$rest[$k] -ceq '--page') { $k++; continue }; $o.Add([string]$rest[$k]) }
-            foreach ($pp in $script:PG) { $o.Add('--page'); $o.Add($(if ($pp -cmatch '^[a-z0-9][a-z0-9-]+:(/|[A-Za-z]:)') { $pp } else { "$(Office-Get 'machine'):$pp" })) }
+            foreach ($pp in $script:PG) { $o.Add('--page'); $o.Add($(if ($pp -cmatch '^(https?://|[a-z0-9][a-z0-9-]+:(/|[A-Za-z]:))') { $pp } else { "$(Office-Get 'machine'):$pp" })) }
             $rest = $o.ToArray()
         }
         $r = Task-Far (@('task', $sub) + $rest)                          # (new: this folder's channel worked out there, KIT_REPO)
@@ -7844,7 +7847,7 @@ function Cmd-Task($rest) { # kit task new|list|show|say|set|take|done|act|meet|s
             }
             Task-Add $tn[1] $kind $tx $to $ht[1] $ht[0]                  # kept first: a send that fails keeps it
             $pgs = @(if ($kind -cne 'notice') { Page-Union $script:PG.ToArray() (Page-Find $tx) } else { $script:PG.ToArray() })   # the pages it gives (--page) and names (說明頁 <name>): on the card (#180)
-            foreach ($pp in $pgs) { if ($pp -cmatch '^([a-z0-9][a-z0-9-]+):(/|[A-Za-z]:)') { Task-Add $tn[1] 'page' $pp.Substring($Matches[1].Length + 1) $Matches[1] $ht[1] $ht[0] } else { Task-Add $tn[1] 'page' $pp '' $ht[1] $ht[0] } }
+            foreach ($pp in $pgs) { if ($pp -cmatch '^https?://') { Task-Add $tn[1] 'page' $pp '' $ht[1] $ht[0] } elseif ($pp -cmatch '^([a-z0-9][a-z0-9-]+):(/|[A-Za-z]:)') { Task-Add $tn[1] 'page' $pp.Substring($Matches[1].Length + 1) $Matches[1] $ht[1] $ht[0] } else { Task-Add $tn[1] 'page' $pp '' $ht[1] $ht[0] } }
             if ($kind -ceq 'reply') { Task-AskMet $tn[0] $tn[1] $tx $ht $ans }  # its answer: an action here waiting ask:<it> is met
             $key = if ($script:TaskKey) { $script:TaskKey } else { "task:$($tn[0]):$($script:TaskAt):$(@([IO.File]::ReadAllLines($tn[1], $Utf8)).Count)" }   # hc's key: this line (the same words again are sent again); a patrol: task:N:patrol
             $rv = if ($kind -cin 'notice', 'note' -or $key.EndsWith(':patrol', [StringComparison]::Ordinal)) { '' } else { Task-ReviewMet $tn[0] $tn[1] $tx $(if ($kind -ceq 'hc') { $to } elseif ($ht[1]) { $ht[1] } else { $ht[0] }) }   # "<sha> 給過": who waits review:<sha> woken
@@ -7868,7 +7871,7 @@ function Cmd-Task($rest) { # kit task new|list|show|say|set|take|done|act|meet|s
                     if ($t -ceq $ht[0]) { continue }                          # not to itself
                     $x = if ($uq) { "站長問：$tx（回：kit task say $($tn[0])$(Task-On $t) --kind reply '…'）" } else { $tx }
                     if ($pgs.Count -and (Far-Tab $t)) {                          # another machine's tab: the pages here sent there (hc put), its path in the words
-                        foreach ($pp in $pgs) { if ($pp -cmatch '^[a-z0-9][a-z0-9-]+:(/|[A-Za-z]:)') { continue }
+                        foreach ($pp in $pgs) { if ($pp -cmatch '^(https?://|[a-z0-9][a-z0-9-]+:(/|[A-Za-z]:))') { continue }
                             $j = Jp (Hc-Json @('put', $t, $pp)) 'path'; if ($j) { $x += "（說明頁 $(($pp -split '[\\/]')[-1]) 在你那台：$j）" } }
                     }
                     if ((Has-Command 'hc') -and (Tell-Send $t ('[#' + $(if ($ch) { "$ch #" }) + $tn[0] + '] ' + $x) $key)) { $sent.Add($t) }

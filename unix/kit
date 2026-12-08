@@ -3979,8 +3979,9 @@ page_find() { # page_find TEXT : the pages its words name (說明頁 <name>, 說
         for f in "$PAGE_DIR"/*/*"$n"*.htm*; do [ -f "$f" ] && printf '%s\n' "$f"; done
     done | awk 'NF && !s[$0]++' | head -n 4
 }
-page_arg() { # page_arg FILE : PG gets its path (here: absolute and there; from another machine: <machine>:<its path>, kept as it is), else usage
+page_arg() { # page_arg FILE|URL : PG gets its path (here: absolute and there; from another machine: <machine>:<its path>, kept as it is), a web address as it is, else usage
     local p=$1 m
+    case $p in http://*|https://*) case $p in *[[:space:]]*) die_c usage "--page 的網址不能有空白";; esac; PG="$PG${PG:+$LF}$p"; return 0;; esac
     case $p in [a-z0-9][a-z0-9-]*:/*|[a-z0-9][a-z0-9-]*:[A-Za-z]:*) m=${p%%:*}; case $m in *[!a-z0-9-]*) ;; *) [ "$m" = "$(office_get machine)" ] && p=${p#*:} || { PG="$PG${PG:+$LF}$p"; return 0; };; esac;; esac
     case $p in /*) ;; *) p="$PWD/$p";; esac
     [ -f "$p" ] || die_c not_found "沒有這個檔：$1（--page 給說明頁或設計稿的檔案）"
@@ -3989,8 +3990,9 @@ page_arg() { # page_arg FILE : PG gets its path (here: absolute and there; from 
 }
 page_json() { # page_json PATHS : [{"path", "title", "machine"}] of those (one a line; <machine>:<path> from another machine)
     printf '%s\n' "$1" | LC_ALL=C awk 'function q(s) { gsub(/\\/, "\\\\", s); gsub(/"/, "\\\"", s); return "\"" s "\"" }
+        NF && /^https?:\/\// { t = $0; sub(/[?#].*/, "", t); sub(/\/+$/, "", t); sub(/.*\//, "", t); printf "%s{\"path\": null, \"url\": %s, \"title\": %s, \"machine\": null}", (n++ ? ", " : ""), q($0), q(t); next }   # (a web address: opened in the browser, t56k)
         NF { m = "null"; p = $0; if (match(p, /^[a-z0-9][a-z0-9-]+:/) && (substr(p, RLENGTH + 1, 1) == "/" || substr(p, RLENGTH + 2, 1) == ":")) { m = q(substr(p, 1, RLENGTH - 1)); p = substr(p, RLENGTH + 1) }
-            t = p; sub(/.*\//, "", t); sub(/\.html?$/, "", t); printf "%s{\"path\": %s, \"title\": %s, \"machine\": %s}", (n++ ? ", " : ""), q(p), q(t), m }'
+            t = p; sub(/.*\//, "", t); sub(/\.html?$/, "", t); printf "%s{\"path\": %s, \"url\": null, \"title\": %s, \"machine\": %s}", (n++ ? ", " : ""), q(p), q(t), m }'
 }
 pend_read() { # pend_read ID [FILE] : P_PID P_DIR P_AT P_WHAT P_UP P_TAB P_AGENT P_CHOICES (one a line) P_SIGN P_FYI P_BLOCK (1 or empty) P_SAY P_IN P_DEF P_AUTO (--default, its time) of that item; 1 when there is none or its agent is gone
     local f=${2:-$PEND_DIR/$1} st l i=0 s1=""
@@ -4111,7 +4113,7 @@ pend_far() { # pend_far ARGS... : kit pending ARGS forwarded to office.conf's ta
                     --pid) [ $# -ge 2 ] || return 1; shift 2;;                  # (a program here: kept until done there)
                     --in) [ $# -ge 2 ] || return 1; a=$2; case $a in t[0-9]*) case $a in */*) ;; *) a="$me/$a";; esac;; esac; fw+=(--in "$a"); shift 2;;   # a tab here: <machine>/<tab> there
                     --id|--task|--choice|--say|--default|--after) [ $# -ge 2 ] || return 1; fw+=("$1" "$2"); shift 2;;
-                    --page) [ $# -ge 2 ] || return 1; a=$2; case $a in /*) ;; *) a="$PWD/$a";; esac; fw+=(--page "$me:$a"); shift 2;;   # (a page here: this machine's, there)
+                    --page) [ $# -ge 2 ] || return 1; a=$2; case $a in http://*|https://*) fw+=(--page "$a"); shift 2; continue;; /*) ;; *) a="$PWD/$a";; esac; fw+=(--page "$me:$a"); shift 2;;   # (a page here: this machine's, there)
                     --) fw+=("$@"); break;;
                     *) fw+=("$1"); shift;;
                 esac
@@ -4452,7 +4454,8 @@ function flush(   i, j, k, st, ti, ch, go, ve, wy, bd, pv, ls, last, sd, since, 
         else if (K[i] == "take" || K[i] == "off" || K[i] == "from") { k = B[i] != "" ? B[i] : "@" A[i]
             if (K[i] == "off") delete on[k]; else { if (!(k in seen)) { seen[k] = 1; ord[++no] = k }; on[k] = i; if (st == "new" && K[i] == "take") st = "doing" } }
         else if (K[i] == "page") { if (!(X[i] in pgu)) { pgu[X[i]] = 1; pgt = X[i]; sub(/.*\//, "", pgt); sub(/\.html?$/, "", pgt)   # a page (kit task say --page): each once
-            pgs = pgs (pgs != "" ? ", " : "") "{\"path\": " q(X[i]) ", \"title\": " q(pgt) ", \"machine\": " qn(E[i]) ", \"tab\": " qn(B[i]) ", \"at\": " T[i] "000}" } }
+            if (X[i] ~ /^https?:\/\//) { pgt = X[i]; sub(/[?#].*/, "", pgt); sub(/\/+$/, "", pgt); sub(/.*\//, "", pgt) }
+            pgs = pgs (pgs != "" ? ", " : "") "{\"path\": " (X[i] ~ /^https?:\/\// ? "null, \"url\": " q(X[i]) : q(X[i]) ", \"url\": null") ", \"title\": " q(pgt) ", \"machine\": " qn(E[i]) ", \"tab\": " qn(B[i]) ", \"at\": " T[i] "000}" } }
         else if (K[i] == "reply" || K[i] == "fyi" || K[i] == "notice") { last = i; if (K[i] == "reply" && B[i] ~ /(^|\/)t[0-9][0-9a-z]*$/ && index(X[i], "巡邏：") != 1) sd = i }   # said: a tab'"'"'s own word (not a program'"'"'s line, not the patrol)
         else if (K[i] == "done") { st = "done"; ls = X[i]; lp = PF[i] }
         else if (K[i] == "act") ci[++nc] = i
@@ -5390,7 +5393,7 @@ cmd_task() { # kit task new|list|show|say|set|take|done|act|meet|stopcheck ... (
             args=("$p1" "$p2" "$S1${T1:+:$T1}"); [ -z "$F1" ] || args+=(--from "$F1${FT1:+:$FT1}"); [ "$p2" != live ] || args+=(--machine "$mc"); [ -z "$HOW" ] || args+=(--how "$HOW"); fi
         if [ "$sub" = say ] && [ -n "$PG" ]; then                        # a page here: this machine's, there
             x=("${args[@]}"); args=(); k=0; while [ $k -lt ${#x[@]} ]; do [ "${x[$k]}" = --page ] && { k=$((k + 2)); continue; }; args+=("${x[$k]}"); k=$((k + 1)); done
-            while IFS= read -r t; do case $t in [a-z0-9][a-z0-9-]*:/*|[a-z0-9][a-z0-9-]*:[A-Za-z]:*) args+=(--page "$t");; *) args+=(--page "$(office_get machine):$t");; esac; done <<EOF
+            while IFS= read -r t; do case $t in http://*|https://*|[a-z0-9][a-z0-9-]*:/*|[a-z0-9][a-z0-9-]*:[A-Za-z]:*) args+=(--page "$t");; *) args+=(--page "$(office_get machine):$t");; esac; done <<EOF
 $PG
 EOF
         fi
@@ -5437,7 +5440,7 @@ EOF
             fi
             task_add "$kind" "$TX" "$to"                                  # kept first: a send that fails keeps it
             [ "$kind" = notice ] || PG=$(printf '%s\n%s\n' "$PG" "$(page_find "$TX")" | awk 'NF && !s[$0]++' | head -n 4)   # the pages it gives (--page) and names (說明頁 <name>): on the card (#180)
-            [ -z "$PG" ] || while IFS= read -r x; do case $x in [a-z0-9][a-z0-9-]*:/*|[a-z0-9][a-z0-9-]*:[A-Za-z]:*) task_add page "${x#*:}" "${x%%:*}";; ?*) task_add page "$x" "";; esac; done <<EOF
+            [ -z "$PG" ] || while IFS= read -r x; do case $x in http://*|https://*) task_add page "$x" "";; [a-z0-9][a-z0-9-]*:/*|[a-z0-9][a-z0-9-]*:[A-Za-z]:*) task_add page "${x#*:}" "${x%%:*}";; ?*) task_add page "$x" "";; esac; done <<EOF
 $PG
 EOF
             [ "$kind" != reply ] || task_ask_met                          # its answer: an action here waiting ask:<it> is met
@@ -5463,7 +5466,7 @@ EOF
                 for t in $tabs; do
                     x=$TX; [ -z "$uq" ] || x="站長問：${TX}（回：kit task say ${TN}$(task_on "$t") --kind reply '…'）"
                     if [ -n "$PG" ] && far_tab "$t"; then                    # another machine's tab: the pages here sent there (hc put), its path in the words
-                        while IFS= read -r k; do case $k in ""|[a-z0-9][a-z0-9-]*:/*|[a-z0-9][a-z0-9-]*:[A-Za-z]:*) continue;; esac
+                        while IFS= read -r k; do case $k in ""|http://*|https://*|[a-z0-9][a-z0-9-]*:/*|[a-z0-9][a-z0-9-]*:[A-Za-z]:*) continue;; esac
                             j=$(hc put "$t" "$k" 2>/dev/null </dev/null) && j=$(str_of path "$j") && [ -n "$j" ] && x="${x}（說明頁 ${k##*/} 在你那台：${j}）"
                         done <<EOF
 $PG
