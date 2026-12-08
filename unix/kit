@@ -13,7 +13,7 @@ KIT_LIB=$(cd "$(dirname "$0")" && pwd)
 KIT_VERSION=$(cat "$KIT_LIB/VERSION" 2>/dev/null || cat "$KIT_LIB/../VERSION" 2>/dev/null || echo dev)
 # what programs read (kit api): MAJOR.MINOR; MAJOR +1 when something changes incompatibly, MINOR +1 when fields or
 # commands are added. kit.ps1 has the same.
-KIT_API=1.59
+KIT_API=1.60
 KIT_CONF=${AGENTKIT_CONFIG:-$HOME/.config/agentkit}
 KIT_SRC=${AGENTKIT_SOURCES:-$HOME/agentkit}
 MACHINE="$KIT_CONF/machine.yaml"
@@ -5839,13 +5839,83 @@ office_cut() { # office_cut TEXT [MAX] : its first MAX (80) bytes, not cutting a
     printf '%s\n' "$1" | LC_ALL=C awk -v m="${2:-80}" '{ s = $0; if (length(s) > m) { p = m + 1; while (p > 1 && substr(s, p, 1) >= "\200" && substr(s, p, 1) < "\300") p--; s = substr(s, 1, p - 1) }; printf "%s", s }'
 }
 OFFICE_REPORT_MAX=16000   # bytes: kit office report
-cmd_office() { # kit office say "一句話" [--channel C] [--tab TAB] [--json] | kit office report ["text" | --file F] [--json] | kit office patrol [--nudge] [--idle MIN] [--json] | kit office metrics [--days N] [--json] [--raw] (README: kit office)
-    local use="用法：kit office say \"一句話\" [--channel 頻道] [--tab 格子] [--json] | kit office report [\"早報\" | --file 檔案] [--json] | kit office patrol [--nudge] [--idle 分鐘] [--json] | kit office metrics [--days 天數] [--json]"
-    local sub=${1:-} json="" ch="" tb="" fl="" nudge="" idle=120 days=7 raw="" w="" a t ok=false out ti id why s x z r ag my js="" xe uw wk wkey wo j k nd co f fw=() rp rj="" ow dn dc
+# ---------- kit office mine: what waits on you (the owner), one list for the Kit panel and the phone (#171; README: kit office mine) ----------
+# ask: a question you answer with a button (kit pending, choices); turn: one you do yourself (say a word in a tab, sign, no
+# choices); stuck: the patrol's cards, one per card (its oldest); ci: a repo whose newest finished run is red. Cleared ids in
+# $TASK_DIR/mine-cleared.tsv ("time TAB tab TAB id"): left out of the list. An id changes when the thing comes again (stuck:N:<since>).
+mine_asks() { # mine_asks : the questions to you (kit pending, not --fyi), one line each: kind US id US card US at US who US text US its JSON fields
+    local id x w sy n ch c z k dv
+    c=$(task_asks); pend_ids | while IFS= read -r id; do
+        pend_read "$id" || continue; [ -z "$P_FYI" ] || continue
+        sy=null; [ -z "$P_SAY" ] || json_sv sy "$P_SAY"; n=null; [ -z "$P_IN" ] || json_sv n "$P_IN"; ch=""
+        while IFS= read -r w; do [ -z "$w" ] || { json_sv x "$w"; ch="$ch${ch:+, }$x"; }; done <<EOF
+$P_CHOICES
+EOF
+        dv=null; [ -z "$P_DEF" ] || json_sv dv "$P_DEF"; w=null; [ -n "$P_DEF" ] && [ "$P_AUTO" -gt 0 ] 2>/dev/null && w=$((10#$P_AUTO))000
+        k=ask; [ -n "$ch" ] && [ -z "$P_SAY$P_IN$P_SIGN" ] || k=turn
+        z=false; [ -z "$P_SIGN" ] || z=true; z="\"say\": $sy, \"in\": $n, \"sign\": $z, \"default\": $dv, \"due\": $w, \"choices\": [$ch]"
+        printf '%s\037%s\037%s\037%s\037%s\037%s\037%s\n' "$k" "ask:$id" "$(pend_task "$id" "$P_AT" "$c")" "${P_AT:-0}" "${P_AGENT:-$P_TAB}" "$(printf '%s' "$P_WHAT" | tr '\t\n\r' '   ')" "$z"
+    done
+}
+office_mine() {
+    local f="$TASK_DIR/mine-cleared.tsv" id x w sy n ch c cm in st rd now z k dv
+    if [ -n "$mc" ]; then
+        mkdir -p "$TASK_DIR" 2>/dev/null; here_tab
+        printf '%s\t%s\t%s\n' "$(date +%s)" "$H_TAB" "$mc" >> "$f" || die_c no-write "寫不進 $f"
+        if [ -n "$json" ]; then printf '{"cleared": %s}\n' "$(json_s "$mc")" >&3; else say "清掉了：${mc}（kit office mine --cleared 看）"; fi
+        return 0
+    fi
+    if [ -n "$ml" ]; then                                             # the cleared, newest first (the newest 50)
+        x=$( [ -f "$f" ] && tail -n 50 "$f" | LC_ALL=C awk -F'\t' -v j="$json" 'function q(s) { gsub(/\\/, "\\\\", s); gsub(/"/, "\\\"", s); return "\"" s "\"" }
+            NF >= 3 { l[++n] = j ? "{\"id\": " q($3) ", \"at\": " $1 "000, \"tab\": " q($2) "}" : $3 }
+            END { for (i = n; i > 0; i--) printf "%s%s", l[i], (i > 1 ? (j ? ", " : "\n") : "") }')
+        if [ -n "$json" ]; then printf '{"cleared": [%s]}\n' "$x" >&3; elif [ -n "$x" ]; then printf '%s\n' "$x"; else say "（沒有清掉的）"; fi
+        return 0
+    fi
+    pend_expire >/dev/null 2>&1                                       # (a --default whose time came: answered, not listed)
+    in=$(mine_asks)
+    st=$(TASK_IDLE=$((idle * 60)) TASK_EVS=",$(event_kinds)" task_list patrol | LC_ALL=C awk -F"$US" '   # one per card: its oldest; ask (a question to you) is in pending
+        $2 == "timeup" || $2 == "unwired" || $2 == "splitx" || $2 == "assigned" || $2 == "repeat" || $2 == "ask" || $1 == "" { next }
+        { n[$1]++; if (!($1 in s) || $3 < s[$1]) { s[$1] = $3; t[$1] = $5 "：" $4; w[$1] = $9; sub(/^[0-9]+\|/, "", w[$1]) } }   # (a meeting: "N|its tabs")
+        END { for (i in n) printf "stuck\037stuck:%s:%s\037%s\037%s\037%s\037%s\037\"n\": %d\n", i, s[i], i, s[i], w[i], t[i], n[i] }')
+    now=$(date +%s)
+    rd=$( [ -f "$TASK_DIR/events.tsv" ] && tail -n 3000 "$TASK_DIR/events.tsv" | LC_ALL=C awk -F'\t' -v now="$now" '   # each repo (else who sent it): its newest finished run
+        # shortcut: a repo is its events'"'"' repo field, else the sender (app-ci sends qt-app'"'"'s main and its PRs as one); a field per branch if that ever matters
+        $2 == "ci" && ($4 == "ok" || $4 == "fail") { g = $6 != "" ? $6 : $7; L[g] = $0 }
+        END { for (g in L) { split(L[g], F, "\t"); if (F[4] == "fail" && now - F[1] < 86400) printf "ci\037ci:%s\037\037%s\037%s\037%s\037\"repo\": \"%s\"\n", substr(F[3], 1, 12), F[1], F[7], F[5], g } }')
+    cm=$(set -- "$TASK_DIR"/[0-9]*.tsv; [ -f "$1" ] && LC_ALL=C awk -F'\t' 'FNR == 1 { f = FILENAME; sub(/.*\//, "", f); sub(/\.tsv$/, "", f); print f "\t" $6 "\t" $5 }' "$@")
+    { printf '%s\n' "$cm" | sed 's/^/C\t/'; [ ! -f "$f" ] || sed 's/^/X\t/' "$f"; printf '%s\n%s\n%s\n' "$in" "$st" "$rd"; } | LC_ALL=C awk -F"$US" -v j="$json" -v now="$now" '
+        function q(s) { gsub(/\\/, "\\\\", s); gsub(/"/, "\\\"", s); gsub(/[\001-\037]/, " ", s); return "\"" s "\"" }
+        function qn(s) { return s == "" ? "null" : q(s) }
+        function ago(s,  d) { d = now - s; return d < 3600 ? int(d / 60) " 分" : d < 86400 ? int(d / 3600) " 小時" : int(d / 86400) " 天" }
+        /^C\t/ { split($0, P, "\t"); CH[P[2]] = P[3]; TI[P[2]] = P[4]; next }
+        /^X\t/ { split($0, P, "\t"); CL[P[4]] = 1; next }
+        NF < 7 || ($2 in CL) { next }
+        { k = $1; c = $3; m++; K[m] = k; ch = c != "" ? CH[c] : ""
+          if (k == "ask" || k == "turn") { N[k]++; if (!O[k] || $4 < O[k]) O[k] = $4; if (k == "turn" && now - $4 > 86400) OD++ }
+          if (k == "stuck") { N[k]++; if (!O[k] || $4 < O[k]) { O[k] = $4; OI = c } }
+          if (k == "ci") N[k]++
+          if (ch != "" && k != "ci") { if (!(ch in CA)) { cn++; CN[cn] = ch }; if (k == "stuck") CS[ch]++; else CA[ch]++ }
+          if (j) J[m] = "{\"id\": " q($2) ", \"kind\": \"" k "\", \"card\": " (c != "" ? c : "null") ", \"title\": " qn(c != "" ? TI[c] : "") ", \"channel\": " qn(ch) ", \"text\": " q($6) ", \"who\": " qn($5) ", \"at\": " $4 "000, " $7 "}"
+          else J[m] = (k == "ask" ? "等你答" : k == "turn" ? "要你做" : k == "stuck" ? "卡住" : "CI 紅") (c != "" ? " #" c : "") "（" ago($4) (($5 != "") ? "，" $5 : "") "）：" $6 "　[" $2 "]" }
+        END {
+          if (!j) { printf "等你答 %d、要你做 %d（逾期 %d）、卡住 %d、CI 紅 %d\n", N["ask"], N["turn"], OD, N["stuck"], N["ci"]
+            for (o = 0; o < 4; o++) for (i = 1; i <= m; i++) if (K[i] == (o == 0 ? "ask" : o == 1 ? "turn" : o == 2 ? "ci" : "stuck")) print J[i]
+            if (m) print "（清掉一則：kit office mine --clear <[] 裡的編號>）"; exit }
+          printf "{\"items\": ["; s = ""
+          for (o = 0; o < 4; o++) for (i = 1; i <= m; i++) if (K[i] == (o == 0 ? "ask" : o == 1 ? "turn" : o == 2 ? "ci" : "stuck")) { printf "%s%s", s, J[i]; s = ", " }
+          printf "], \"counts\": {\"ask\": {\"n\": %d, \"oldest\": %s}, \"turn\": {\"n\": %d, \"overdue\": %d, \"oldest\": %s}, \"stuck\": {\"n\": %d, \"oldest\": %s, \"card\": %s}, \"red\": {\"n\": %d}}, \"channels\": [", \
+            N["ask"], (O["ask"] ? O["ask"] "000" : "null"), N["turn"], OD, (O["turn"] ? O["turn"] "000" : "null"), N["stuck"], (O["stuck"] ? O["stuck"] "000" : "null"), (OI != "" ? OI : "null"), N["ci"]
+          for (i = 1; i <= cn; i++) printf "%s{\"channel\": %s, \"waits\": %d, \"stuck\": %d}", (i > 1 ? ", " : ""), q(CN[i]), CA[CN[i]], CS[CN[i]]
+          print "]}" }' | if [ -n "$json" ]; then cat >&3; else cat; fi
+}
+cmd_office() { # kit office say "一句話" [--channel C] [--tab TAB] [--json] | kit office report ["text" | --file F] [--json] | kit office patrol [--nudge] [--idle MIN] [--json] | kit office metrics [--days N] [--json] [--raw] | kit office mine [--clear ID | --cleared] [--json] (README: kit office)
+    local use="用法：kit office say \"一句話\" [--channel 頻道] [--tab 格子] [--json] | kit office report [\"早報\" | --file 檔案] [--json] | kit office patrol [--nudge] [--idle 分鐘] [--json] | kit office metrics [--days 天數] [--json] | kit office mine [--clear 編號 | --cleared] [--json]"
+    local sub=${1:-} json="" ch="" tb="" fl="" nudge="" idle=120 days=7 raw="" w="" a t ok=false out ti id why s x z r ag my js="" xe uw wk wkey wo j k nd co f fw=() rp rj="" ow dn dc mc="" ml=""
     [ $# -eq 0 ] || shift
     for a in "$@"; do [ "$a" = -- ] && break; [ "$a" = --json ] && { json=1; json_mode; break; }; done
     for a in "$@"; do [ "$a" = -- ] && break; [ "$sub:$a" = metrics:--raw ] && raw=1; done   # --raw: this machine's part (asked by the cards' machine), not forwarded
-    if { [ "$sub" = say ] || [ "$sub" = report ] || [ "$sub" = metrics ] && [ -z "$raw" ]; } && [ -z "${KIT_TASKS_HERE:-}" ] && [ -n "$(office_get tasks)" ]; then   # the cards (and the supervisor) are on another machine
+    if { [ "$sub" = say ] || [ "$sub" = report ] || [ "$sub" = mine ] || [ "$sub" = metrics ] && [ -z "$raw" ]; } && [ -z "${KIT_TASKS_HERE:-}" ] && [ -n "$(office_get tasks)" ]; then   # the cards (and the supervisor) are on another machine
         while [ $# -gt 0 ]; do                                            # --file: read here; --tab t3: <this machine>/t3 there
             case $1 in
                 --file) [ $# -ge 2 ] || die_c usage "$use"; [ -r "$2" ] || die_c not_found "讀不到 $2"; fl=$(cat "$2"); [ -n "$fl" ] || fl=" "; shift 2;;
@@ -5862,7 +5932,9 @@ cmd_office() { # kit office say "一句話" [--channel C] [--tab TAB] [--json] |
     while [ $# -gt 0 ]; do
         a=$1; shift
         case $sub:$a in
-            say:--json|patrol:--json|report:--json|metrics:--json|metrics:--raw) continue;;
+            say:--json|patrol:--json|report:--json|metrics:--json|metrics:--raw|mine:--json) continue;;
+            mine:--cleared) ml=1; continue;;
+            mine:--clear) [ $# -ge 1 ] && [ ${#1} -le 80 ] || die_c usage "$use"; case $1 in ""|*[!A-Za-z0-9:._-]*) die_c usage "編號只能有英文字母、數字、: . _ -：$1";; esac; mc=$1; shift; continue;;
             metrics:--days) [ $# -ge 1 ] || die_c usage "$use"; case $1 in [1-9]|[1-9][0-9]|[1-2][0-9][0-9]|3[0-5][0-9]|36[0-5]) days=$1;; *) die_c usage "--days 只能是 1 到 365：$1";; esac; shift; continue;;
             patrol:--nudge) nudge=1; continue;;
             say:--tab|report:--file) [ $# -ge 1 ] || die_c usage "$use"; if [ "$a" = --tab ]; then tb=$1; else fl=$1; fi; shift; continue;;
@@ -5934,6 +6006,7 @@ cmd_office() { # kit office say "一句話" [--channel C] [--tab TAB] [--json] |
                 say "開了任務 #${TN}：$ti"
                 if [ -n "$t" ]; then say "交給主管 ${OB}（${t}）$( [ $ok = true ] && echo '，送到了' || echo '，沒送到')"; else say "還沒有主管格（office.conf 的 boss=）"; fi
             fi;;
+        mine) office_mine;;
         patrol)
             metrics_take                                                  # (once a day: yesterday's numbers)
             if [ -n "$json" ]; then pend_expire >/dev/null 2>&1; else pend_expire; fi   # (a question's --default whose time came: answered)
@@ -10380,6 +10453,8 @@ kit - 管理 AI 寫程式工具的 rule、skill、MCP 和 agent
                                     同一張卡上同一件事做了 3 次：給接的人加一個行動「做成機制：…」（一件事加一次）
   kit office metrics [--days 天數] [--json]
                                     辦公室有沒有照卡的規矩做：昨天的各項比例、近幾天（預設 7）的走勢、目標、哪幾格沒做到（每天量一次前一天的）
+  kit office mine [--clear 編號 | --cleared] [--json]
+                                    找我的：等你答的題、要你自己做的事、CI 紅、卡住的卡（一張卡一則），電腦和手機同一份；--clear 清掉一則（換台還在），--cleared 看清掉的
   kit channel list [--agent agent] [--json]
                                     頻道（專案）：各管哪些 repo、有哪些成員、各狀態幾張任務（只在任務上出現的也列；--agent：它在的頻道）
   kit channel set <頻道> [--repo repo]... [--agent agent]... [--lead agent] [--json]

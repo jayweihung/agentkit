@@ -21,7 +21,7 @@ foreach ($v in @((Join-Path $KitLib 'VERSION'), (Join-Path (Split-Path -Parent $
 }
 # what programs read (kit api): MAJOR.MINOR; MAJOR +1 when something changes incompatibly, MINOR +1 when fields or
 # commands are added. unix/kit has the same.
-$script:KitApi = '1.59'
+$script:KitApi = '1.60'
 function Env-Or($name, $default) { $v = [Environment]::GetEnvironmentVariable($name); if ($v) { $v } else { $default } }
 $script:KitConf = Env-Or 'AGENTKIT_CONFIG' (Join-Path $UserHome '.config/agentkit')
 $script:KitSrc = Env-Or 'AGENTKIT_SOURCES' (Join-Path $UserHome 'agentkit')
@@ -6930,13 +6930,13 @@ function Goals-Show([string]$mode) { # text|json: the goal numbers last read (of
         if ($i -eq 1) { '目標數字（' + $(if ($at) { "$(Wait-Hm $at) 量" } else { '還沒量到' }) + '）' }
         "$($c[3])：$(if ($v) { $v } else { '沒量到' })，上限 $($c[1])$(if ($null -eq $ok) { '' } elseif ($ok) { '，到了' } else { '，沒到' })，負責 $($c[2])$(if ($cd) { "，任務 #$cd" })" }
 }
-function Cmd-Office($rest) { # kit office say "一句話" [--channel C] [--tab TAB] [--json] | kit office report ["text" | --file F] [--json] | kit office patrol [--nudge] [--idle MIN] [--json] | kit office metrics [--days N] [--json] [--raw] (as unix/kit's cmd_office)
-    $use = '用法：kit office say "一句話" [--channel 頻道] [--tab 格子] [--json] | kit office report ["早報" | --file 檔案] [--json] | kit office patrol [--nudge] [--idle 分鐘] [--json] | kit office metrics [--days 天數] [--json]'
+function Cmd-Office($rest) { # kit office say "一句話" [--channel C] [--tab TAB] [--json] | kit office report ["text" | --file F] [--json] | kit office patrol [--nudge] [--idle MIN] [--json] | kit office metrics [--days N] [--json] [--raw] | kit office mine [--clear ID | --cleared] [--json] (as unix/kit's cmd_office)
+    $use = '用法：kit office say "一句話" [--channel 頻道] [--tab 格子] [--json] | kit office report ["早報" | --file 檔案] [--json] | kit office patrol [--nudge] [--idle 分鐘] [--json] | kit office metrics [--days 天數] [--json] | kit office mine [--clear 編號 | --cleared] [--json]'
     $rest = @($rest | Where-Object { $null -ne $_ }); $sub = if ($rest.Count -gt 0) { [string]$rest[0] } else { '' }
     $rest = @(if ($rest.Count -gt 1) { $rest[1..($rest.Count - 1)] })
     $json = $false; foreach ($a in $rest) { if ([string]$a -ceq '--') { break }; if ([string]$a -ceq '--json') { $json = $true; $script:JsonOut = $true; break } }
     $raw = $false; foreach ($a in $rest) { if ([string]$a -ceq '--') { break }; if ("${sub}:$a" -ceq 'metrics:--raw') { $raw = $true } }   # --raw: this machine's part (asked by the cards' machine), not forwarded
-    if (($sub -cin 'say', 'report' -or ($sub -ceq 'metrics' -and -not $raw)) -and -not $env:KIT_TASKS_HERE -and (Office-Get 'tasks')) {   # the cards (and the supervisor) are on another machine
+    if (($sub -cin 'say', 'report', 'mine' -or ($sub -ceq 'metrics' -and -not $raw)) -and -not $env:KIT_TASKS_HERE -and (Office-Get 'tasks')) {   # the cards (and the supervisor) are on another machine
         $fw = New-List; $fl = ''                                         # --file: read here; --tab t3: <this machine>/t3 there
         for ($i = 0; $i -lt $rest.Count; $i++) {
             $a = [string]$rest[$i]
@@ -6957,6 +6957,7 @@ function Cmd-Office($rest) { # kit office say "一句話" [--channel C] [--tab T
     for ($i = 0; $i -lt $rest.Count; $i++) {
         $a = [string]$rest[$i]; $sa = "${sub}:$a"
         if ($sa -cin 'say:--json', 'patrol:--json', 'report:--json', 'metrics:--json', 'metrics:--raw') { continue }
+        if ($sub -ceq 'mine') { Die-C usage 'kit office mine 要在放卡片的那台跑（office.conf 沒有 tasks= 的那台）' }   # shortcut: only forwarded (the cards are on the Mac); the whole of it as unix/kit's office_mine if a Windows ever keeps the cards
         if ($sa -ceq 'metrics:--days') { if ($i + 1 -ge $rest.Count) { Die-C usage $use }; $v = [string]$rest[++$i]; if ($v -cnotmatch '^([1-9][0-9]?|[12][0-9][0-9]|3[0-5][0-9]|36[0-5])\z') { Die-C usage "--days 只能是 1 到 365：$v" }; $days = [int]$v; continue }
         if ($sa -ceq 'patrol:--nudge') { $nudge = $true; continue }
         if ($sa -cin 'say:--tab', 'report:--file') { if ($i + 1 -ge $rest.Count) { Die-C usage $use }; $v = [string]$rest[++$i]; if ($a -ceq '--tab') { $tb = $v } else { $fl = $v }; continue }

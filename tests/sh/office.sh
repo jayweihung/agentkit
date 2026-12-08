@@ -50,6 +50,20 @@ out=$(ok patrol --json 2>/dev/null); rc=$?
 check "office patrol --json: taken and quiet 2h (idle), asked 1h ago (ask), an action whose after are done 2h (act); not new, done or lively ones" '[ $rc -eq 0 ] && printf "%s" "$out" | mj /dev/stdin "assert d=={\"stuck\":[{\"id\":7,\"why\":\"idle\",\"since\":${o}000,\"text\":\"卡住的\",\"nudged\":0,\"escalated\":False},{\"id\":7,\"why\":\"ask\",\"since\":${o}000,\"text\":\"要你決定\",\"nudged\":0,\"escalated\":False},{\"id\":7,\"why\":\"act\",\"since\":${o}000,\"text\":\"二\",\"nudged\":0,\"escalated\":False}],\"unwired\":[],\"repeats\":[]}, d"'
 out=$(ok patrol 2>&1)
 check "office patrol: one line each" '[ "$out" = "$(printf "#7 很久沒有動靜（3 小時前起）：卡住的\n#7 問的事還沒有回（3 小時前起）：要你決定\n#7 等的行動都做完了還沒開始（3 小時前起）：二")" ]'
+# kit office mine: what waits on you, one list (#171): the question (no choices: turn), the card's stuck lines as one, a red CI
+cp "$TD/events.tsv" "$OF/ev0" 2>/dev/null || : > "$OF/ev0"
+printf '%s\tci\taaaa1111\tfail\t紅了\trepo1\tt9\n%s\tci\tbbbb2222\tok\t綠\trepo2\tt9\n' $r $r >> "$TD/events.tsv"
+out=$(ok mine --json 2>/dev/null); rc=$?; o2=$(ok mine 2>/dev/null)
+check "office mine --json: turn (a question with no choices), ci (repo1 red), stuck (card 7, its 2 lines as one, ask left to pending); counts, channels" '[ $rc -eq 0 ] && printf "%s" "$out" | mj /dev/stdin "
+it=d[\"items\"]; assert [(x[\"kind\"], x[\"id\"]) for x in it]==[(\"turn\",\"ask:q1\"),(\"ci\",\"ci:aaaa1111\"),(\"stuck\",\"stuck:7:${o}\")], it
+assert it[0][\"card\"]==7 and it[0][\"title\"]==\"卡住的\" and it[0][\"channel\"]==\"office\" and it[0][\"text\"]==\"要你決定\" and it[0][\"choices\"]==[] and it[0][\"sign\"] is False, it[0]
+assert it[1][\"repo\"]==\"repo1\" and it[1][\"text\"]==\"紅了\" and it[2][\"n\"]==2 and it[2][\"at\"]==${o}000, it
+assert d[\"counts\"]=={\"ask\":{\"n\":0,\"oldest\":None},\"turn\":{\"n\":1,\"overdue\":0,\"oldest\":${o}000},\"stuck\":{\"n\":1,\"oldest\":${o}000,\"card\":7},\"red\":{\"n\":1}} and d[\"channels\"]==[{\"channel\":\"office\",\"waits\":1,\"stuck\":1}], d" && [ "$(printf "%s\n" "$o2" | head -n 1)" = "等你答 0、要你做 1（逾期 0）、卡住 1、CI 紅 1" ]'
+out=$(ok mine --clear "stuck:7:$o" --json 2>/dev/null); rc=$?; o2=$(ok mine --json 2>/dev/null); o3=$(ok mine --cleared --json 2>/dev/null); e1=$(ok mine --clear "a b" 2>&1); r1=$?
+check "office mine --clear: kept, left out of the list (the rest stay); --cleared lists it; a bad id: usage" '[ $rc -eq 0 ] && printf "%s" "$out" | mj /dev/stdin "assert d=={\"cleared\":\"stuck:7:$o\"}, d" && printf "%s" "$o2" | mj /dev/stdin "assert [x[\"id\"] for x in d[\"items\"]]==[\"ask:q1\",\"ci:aaaa1111\"] and d[\"counts\"][\"stuck\"][\"n\"]==0, d" && printf "%s" "$o3" | mj /dev/stdin "assert [x[\"id\"] for x in d[\"cleared\"]]==[\"stuck:7:$o\"], d" && [ $r1 -ne 0 ] && case $e1 in *編號只能*) true;; *) false;; esac'
+printf '%s\tci\tcccc3333\tok\t綠了\trepo1\tt9\n' $r >> "$TD/events.tsv"
+check "office mine: a repo green again: not red" 'ok mine --json 2>/dev/null | mj /dev/stdin "assert d[\"counts\"][\"red\"][\"n\"]==0, d"'
+cp "$OF/ev0" "$TD/events.tsv"; rm -f "$TD/mine-cleared.tsv"
 out=$(ok patrol --idle 600 --json 2>/dev/null); o2=$(ok patrol --idle 1 --json 2>/dev/null)
 check "office patrol --idle MIN: the idle window (an ask: one hour still)" 'printf "%s" "$out" | mj /dev/stdin "assert [x[\"why\"] for x in d[\"stuck\"]]==[\"ask\"]" && printf "%s" "$o2" | mj /dev/stdin "assert [(x[\"id\"], x[\"why\"]) for x in d[\"stuck\"]]==[(8,\"idle\"),(7,\"idle\"),(7,\"ask\"),(7,\"act\")]"'
 : > "$FHC/log"; out=$(PATH="$FHC:$PATH" ok patrol --nudge --json 2>&1)
@@ -58,13 +72,15 @@ check "office patrol --nudge --json: only the JSON (stderr too: what the nudges 
 check "office patrol --nudge again within the idle window: still listed (a patrol is no sign of life), not said again" '[ "$(printf "%s\n" "$out" | grep -c "^#7 ")" = 3 ] && [ ! -s "$FHC/log" ] && [ "$(grep -c "	巡邏：" "$TD/7.tsv")" = 2 ]'
 e1=$(ok patrol --idle x --json 2>/dev/null); r1=$?; e2=$(ok patrol extra 2>&1); r2=$?; e3=$(ok patrol --idle 2>&1); r3=$?; e4=$(ok patrol --idle 1234567 2>&1); r4=$?
 check "office patrol: --idle not digits, too big, missing; a word: refused" '[ $r1 -ne 0 ] && printf "%s" "$e1" | mj /dev/stdin "assert d[\"error\"][\"code\"]==\"usage\"" && [ $r2 -ne 0 ] && [ $r3 -ne 0 ] && [ $r4 -ne 0 ]'
-check "api: 1.59; help has kit office" '[ "$(kit api)" = 1.59 ] && kit help 2>&1 | grep -q "^  kit office say " && kit help 2>&1 | grep -q "^  kit office patrol "'
+check "api: 1.60; help has kit office" '[ "$(kit api)" = 1.60 ] && kit help 2>&1 | grep -q "^  kit office say " && kit help 2>&1 | grep -q "^  kit office patrol "'
 if [ -n "$PWSH" ]; then
     for c in "patrol" "patrol --json" "patrol --idle 1 --json" "patrol --idle 600" "patrol --idle x --json" "patrol extra" "say --json" "say x --channel Bad --json"; do
         # shellcheck disable=SC2086
         a=$(ok $c 2>&1); b=$(op $c 2>&1)
         check "kit.ps1 office $c: the same as kit" '[ -n "$a" ] && [ "$a" = "$b" ]'
     done
+    b=$(op mine --json 2>&1); rb=$?
+    check "kit.ps1 office mine: only forwarded to the cards' machine; here (no tasks=): usage" '[ $rb -ne 0 ] && case $b in *放卡片的那台*) true;; *) false;; esac'
     a=$(AGENTKIT_CONFIG="$OF/conf" "$KIT" status --json 2>/dev/null | at0); b=$(AGENTKIT_CONFIG="$OF/conf" kps status --json 2>/dev/null | at0)
     check "kit.ps1 status --json: the same office" '[ -n "$a" ] && [ "$a" = "$b" ]'
     a=$(AGENTKIT_CONFIG="$OF/conf" "$KIT" status --json --fields tasks,channels,pending 2>/dev/null | at0); b=$(AGENTKIT_CONFIG="$OF/conf" kps status --json --fields tasks,channels,pending 2>/dev/null | at0)
