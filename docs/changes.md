@@ -4,6 +4,12 @@
 更新：`kit self-update`，再 `kit sync`；終端機程式整個關掉重開。
 **每台跑 agent 的電腦或主機都要更新**（例如連到的 Linux），不然那台的 agent 用不到新功能。
 
+## 0.32.21（2026-12-09）
+
+更新後要做：Windows 的電腦 `kit self-update`，再 `kit sync`。
+
+- 修：Windows 上 `kit tab resume` 打進分頁的那行改成 `Set-Location -LiteralPath '<資料夾>'; if ($?) { kit open claude … }`。0.32.19 打的是 `cd '<資料夾>' && …`，Windows 內建的 PowerShell 5.1 不認得 `&&`，整行語法錯、接不回對話（#223）。macOS、Linux 不變。
+
 ## 0.32.20（2026-12-09）
 
 更新後要做：每台 `kit self-update`，再 `kit sync`。

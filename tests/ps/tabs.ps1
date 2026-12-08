@@ -42,6 +42,19 @@ try {
     W $tf "$base`npid`t$PID`n"; KitJ tab show t1 --json; $l3 = ($out | ConvertFrom-Json).live
     Check 'tabs: live: the pid and its start time (a pid given to a new process is not running; a tab from before 0.18.1, no start: the pid alone)' { -not $l1 -and $l2 -and $l3 }
     W $tf "$base`n"
+    # kit tab resume (#223): the line typed into a Windows tab's shell (Windows PowerShell 5.1: no &&) goes to the folder
+    # it last ran in, then on to Claude only if that worked; a fake hc keeps what it was sent
+    $FH = Join-Path $T 'fakehc-tabs'; $Dq = Join-Path $T "it's here"; [void](New-Item -ItemType Directory -Force -Path $Dq)
+    W "$FH/fake.ps1" "if (`$args[0] -ceq 'get') { [Console]::Out.WriteLine('{`"foreground`":{`"name`":`"powershell.exe`"}}') } elseif (`$args[0] -ceq 'send') { [IO.File]::WriteAllText('$FH/sent', [string]`$args[-1]) }`nexit 0`n"
+    if ($OnWindows) { W "$FH/bin/hc.cmd" "@`"$Exe`" -NoProfile -ExecutionPolicy Bypass -File `"$FH\fake.ps1`" %*`r`n" }
+    else { W "$FH/bin/hc" "#!/bin/sh`nexec '$Exe' -NoProfile -File '$FH/fake.ps1' `"`$@`"`n"; & chmod +x "$FH/bin/hc" }
+    W "$TB/t2/tab.tsv" "tool`tclaude`nsession`tabc-1`ndir`t$Dq`n"
+    $saved = $env:PATH; $env:PATH = (Join-Path $FH 'bin') + $sep + $env:PATH
+    Kit tab resume t2; $env:PATH = $saved; $s2 = ReadT "$FH/sent"
+    $pe = $null; [void][Management.Automation.Language.Parser]::ParseInput($s2, [ref]$null, [ref]$pe)
+    $want = if ($OnWindows) { "Set-Location -LiteralPath '$($Dq.Replace("'", "''"))'; if (`$?) { kit open claude --tab-env HC_TERMINAL_ID -- --resume abc-1 }" } else { "cd '$($Dq.Replace("'", "'\''"))' $(([string][char]38) * 2) kit open claude --tab-env HC_TERMINAL_ID -- --resume abc-1" }
+    Check 'tabs: tab resume: in the folder it last ran in, Claude only if that worked; on Windows a line its PowerShell parses (#223)' { $rc -eq 0 -and $s2 -ceq $want -and (-not $OnWindows -or @($pe).Count -eq 0) }
+    if ($s2 -cne $want -or ($OnWindows -and @($pe).Count)) { [Console]::WriteLine("  sent: $s2 / parse errors: $(@($pe) -join '; ')") }
     Kit tab rm t1
     Check 'tabs: tab rm: its folder goes' { $rc -eq 0 -and -not (Test-Path (Join-Path $TB 't1')) }
 } finally { Pop-Location }
