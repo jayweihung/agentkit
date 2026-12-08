@@ -46,6 +46,7 @@
 - 修：`kit task act … --wait ask:<格或 agent>` 設下去時，kit 用 hc 告訴那一格「<誰> 在等你回（行動 #K）：<行動>（回：`kit task say N --kind reply "…"`）」，卡上記一行通知；等的是這台的 pending 題、或沒有格對得上的名字就不送（卡 #90：home/t1d 等 `ask:t16q` 九小時，t16q 一直不知道有人在等它）。
 - 修：`kit task act … --wait ci:<sha>`／`review:<sha>` 設下去時，那個事件已經有結果（綠／紅、給過／退回）就直接記成到了，回「已經綠了（HH:MM），不用等，現在就做」；以前等待設在事件之後就永遠不會醒，巡查一直報過了預計時間（卡 #152 行動 #29 等 `ci:ec3d63c`，設的時候已經綠了一小時）。
 - 新：commit-msg 鉤子遇到 `KIT_CI=1` 照樣放行，但每次都記一行到 `~/.config/agentkit/kit-ci.log`（時間、格、使用者@主機、repo、commit 標題），誰繞過檢查看得到（t1h 審 385：`KIT_CI=1` 誰都能設；卡 #71）。
+- 修：`kit sync` 每次都把 Claude 的 kit 外掛快取（`~/.claude/plugins/cache/kit`）改成別人不能寫；以前只有重裝外掛時才改，6e6606f 之前就裝好、內容沒變的快取一直是 775／664，hook 不會跑（home/t1h 驗卡 #152 行動 #29 時發現）。
 
 ## 0.32.13（2026-12-08）
 

@@ -948,6 +948,7 @@ sync_plugins() { # sync_plugins : wanted plugin names on stdin -> kit's copies (
             plugin_uninstall "$t" "$n" && { state_del "plugin.$t" "$n"; say "  removed plugin $n ← $t"; }
         done
     done
+    [ ! -d "$CLAUDE_DIR/plugins/cache/kit" ] || chmod -R go-w "$CLAUDE_DIR/plugins/cache/kit" 2>/dev/null || :   # Claude's copies made before 6e6606f (nothing new to install: never rewritten) too (t1h, #152)
     # codex plugin puts its tables at the end of config.toml, inside kit's block: out of it now, quietly
     has_codex && QUIET=1 codex_keep "$(cat "$CODEX_LAST" 2>/dev/null)"
     for n in $(state_list plugin); do        # kit's copy goes once no tool and no folder has it any more

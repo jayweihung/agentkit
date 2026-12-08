@@ -47,6 +47,8 @@ check "plugins: each tool installs it from kit's marketplace" 'grep -qxF "claude
 check "plugins: Claude's entry has kit's content hash as its version; installed again: update re-records it (#152: the cache stayed at unknown)" 'h=$(awk -F"\t" "\$1 == \"plugin\" && \$2 == \"demo\" { print \$3 }" "$PH/.config/agentkit/state.tsv"); [ -n "$h" ] && grep -qF "\"name\":\"demo\",\"source\":\"./demo\",\"version\":\"$h\"" "$PC/.claude-plugin/marketplace.json" && grep -qxF "claude plugin update demo@kit --scope user -y" "$PG/log"'
 check "plugins: Claude's own copy of it is no one else's to write (a umask 002 machine: its hooks would not run)" '[ -z "$(find "$PH/.claude/plugins/cache/kit/demo" -perm -g+w 2>/dev/null)" ]'
 check "plugins: not signed -> Codex's hooks not trusted by kit, asked instead" '[ ! -f "$PG/cxwrite" ] && grep -qF "/hooks" "$PH/.config/agentkit/notes/pending/codex-hooks-demo" && echo "$out" | grep -qF "沒有簽章"'
+chmod -R g+w "$PH/.claude/plugins/cache/kit/demo"; pk sync >/dev/null 2>&1   # (a copy made before kit chmod-ed it, nothing new to install)
+check "plugins: kit sync makes Claude's copies no one else's to write even with nothing to install (#152: an old cache stayed 775)" '[ -z "$(find "$PH/.claude/plugins/cache/kit/demo" -perm -g+w 2>/dev/null)" ]'
 : > "$PG/log"; pk sync >/dev/null 2>&1
 check "plugins: sync with nothing changed installs nothing again" '! grep -q "install\|plugin add" "$PG/log"'
 # signed later on the computer that signs (no approvals of its own: the approvals and key kit approve remembered)
