@@ -193,6 +193,7 @@ if [ -n "$PWSH" ]; then
     check "kit.ps1 task meet --close: the latest open one, then the one before; none: not_found" 'printf "%s" "$a" | mj /dev/stdin "assert d=={\"id\":4,\"meet\":2}" && [ "$b" = "任務 #4 會議 #1 的結論：PS 先結" ] && printf "%s" "$c" | mj /dev/stdin "assert d[\"error\"][\"code\"]==\"not_found\"" && tk show 4 2>&1 | grep -qx "會議 #1：PS 開會？（qa、dev、nobody；回了 1/3；已結論）"'
     a=$(AGENTKIT_CONFIG="$TK/conf" "$KIT" status --json 2>/dev/null | at0); b=$(AGENTKIT_CONFIG="$TK/conf" kps status --json 2>/dev/null | at0)
     check "kit.ps1 status --json: the same meets (a private one: [])" '[ -n "$a" ] && [ "$a" = "$b" ]'
+    [ "$a" = "$b" ] || { printf '%s\n' "$a" > "$TK/st-sh"; printf '%s\n' "$b" > "$TK/st-ps"; diff "$TK/st-sh" "$TK/st-ps" | head -n 12 | sed 's/^/  status sh<>ps: /'; }   # (red once on Linux, 12/8: the lines that differ, not the first 400 bytes)
     tp done 4 "PS 做完" --proof 測過#1 --all >/dev/null 2>&1   # (its actions not done: --all)
     a=$(tk show 4 2>&1); b=$(tp show 4 2>&1)
     check "kit.ps1 task done, show: the same" '[ "$a" = "$b" ] && echo "$a" | grep -qx "下次怎麼改：PS 做完"'
