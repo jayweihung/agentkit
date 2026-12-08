@@ -6054,7 +6054,7 @@ function Cmd-Pending($rest) { # kit pending | kit pending add "<what>" [--id ID]
     $pgs = Page-Union $script:PG.ToArray() (Page-Find $text)         # --page, and the pages its words name (說明頁 <name>)
     if ($ckw -and -not $ck) { Die-C usage '--check-what 要跟 --check 一起給（檢查在看什麼）' }
     if ($ch.Count -eq 0 -and -not $fyi -and ($stp.Count -or $ck -or $text.StartsWith('要你做', [StringComparison]::Ordinal) -or $text.StartsWith('請你', [StringComparison]::Ordinal))) { $ch.Add('做好了') }   # (#198: 要你做 has 做好了 to press)
-    if ($text -match '審自己|自己(開)?的 ?PR|approve.*own|review.*own') { Die-C self-review '不能審、放行自己開的 PR 不用問站長：請別格開同一支 PR（kit task act <卡> "重開這支 PR" --agent <別格>），由你來審，或交給 t1h／t2 審' }   # (#224)
+    if ($text -cnotmatch '^驗收' -and $text -match '審自己|自己(開)?的 ?PR|approve.*own|review.*own') { Die-C self-review '不能審、放行自己開的 PR 不用問站長：請別格開同一支 PR（kit task act <卡> "重開這支 PR" --agent <別格>），由你來審，或交給 t1h／t2 審' }   # (#224; an acceptance ask, 驗收…, only describes the work)
     if ($id -cmatch '^(real|key|secret|dbw|del|money|sec)-' -and -not $sign) { Die-C usage "$($Matches[1])- 開頭的題目要站長本人答：加 --sign（指紋簽章）。這些前綴是真錢（real-）、金鑰密碼（key-、secret-）、正式資料庫寫入（dbw-）、刪找不回的資料（del-）、花錢（money-）、放寬資安（sec-）" }   # (home/t2, #95)
     $au = ''
     if ($df) {                                                       # no one answers by then: kit answers with it (Pend-Expire)

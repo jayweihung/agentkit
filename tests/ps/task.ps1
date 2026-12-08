@@ -79,6 +79,8 @@ Kit pending add --keep --id v1 --task 3 '驗收：一'; Kit pending add --keep -
 Kit pending add --keep --id v3 --task 3 '要你按：信任資料夾'; Kit pending add --keep --id v4 --task 3 '要你按：信任資料夾（另一格）'; $o7 = $out
 Kit pending add --keep --id v5 --task 3 '要你同意：別的事'
 $pd = Join-Path $TK 'conf/notes/pending'
+Kit pending add --keep --id s1 '要你同意：我不能審自己的 PR'; $r8 = $rc; Kit pending add --keep --id s2 '驗收：不能審自己的 PR 不再掛給你'; $r9 = $rc
+Check 'pending add: asking jay because a cell can''t review its own PR: refused; an acceptance ask that only names it: posted (#224)' { $r8 -ne 0 -and -not (Test-Path -LiteralPath (Join-Path $pd 's1')) -and $r9 -eq 0 -and (Test-Path -LiteralPath (Join-Path $pd 's2')) }
 Check 'pending add: a second ask with the same label (before ：) on the same card is not asked, the first named; another label is (#152)' { (Test-Path -LiteralPath (Join-Path $pd 'v1')) -and -not (Test-Path -LiteralPath (Join-Path $pd 'v2')) -and $r6 -eq 0 -and $o6.Contains('#3 已經有一題「驗收」v1') -and (Test-Path -LiteralPath (Join-Path $pd 'v3')) -and -not (Test-Path -LiteralPath (Join-Path $pd 'v4')) -and $o7.Contains('「要你按」v3') -and (Test-Path -LiteralPath (Join-Path $pd 'v5')) }
 foreach ($v in 'v1', 'v3', 'v5') { Kit pending done $v }
 $env:PATH = $withHc; Kit pending answer a1 '好，上吧'; $r1 = $rc; $env:PATH = $noHc
