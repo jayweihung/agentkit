@@ -7295,7 +7295,7 @@ hc_get() { # hc_get ADDRESS -> "pid US its program's pid US folder US status US 
 }
 hc_tool() { case $1 in claude-code|claude) echo claude;; codex) echo codex;; omp|pi) echo omp;; esac; }   # Herdr's agent -> kit's tool
 STUCK_MIN=${KIT_STUCK_MIN:-3}
-start_stuck() { # (kit office patrol) an agent stopped at its first prompt (hc: blocked, turn 0: Claude's 信任這個資料夾…) for
+start_stuck() { # (kit office patrol, unix only: kit.ps1 has no hc ls patrol) an agent stopped at its first prompt (hc: blocked, turn 0: Claude's 信任這個資料夾…) for
     # STUCK_MIN minutes: a kit pending says which machine and cell, and what to press; it goes when the cell moves on or
     # closes (#213: home/t1p opened in the background waited an hour for a Yes nobody could see). Every machine hc knows.
     command -v hc >/dev/null 2>&1 || return 0
@@ -7313,7 +7313,12 @@ start_stuck() { # (kit office patrol) an agent stopped at its first prompt (hc: 
         [ -f "$f" ] || { echo "$now" > "$f"; continue; }               # first seen: given STUCK_MIN minutes (a prompt answered at once is no question)
         t=$(cat "$f" 2>/dev/null); case $t in ""|*[!0-9]*) t=$now;; esac
         [ $((now - t)) -ge $((STUCK_MIN * 60)) ] && [ ! -f "$PEND_DIR/$id" ] || continue
-        ( QUIET=1 cmd_pending add --keep --id "$id" "要你按：${a} 的 ${g} 開起來就停在第一個提示，多半是「信任這個資料夾嗎」（${c:-?}）。在 Herdr 左邊點「${w:-$a}」那格，看畫面選 Yes；不該信任就關掉那格" ) >/dev/null 2>&1 || true
+        for t in "要你按：${a} 的 ${g} 開起來就停在第一個提示，多半是「信任這個資料夾嗎」（${c:-?}）。在 Herdr 左邊點「${w:-$a}」那格，看畫面選 Yes；不該信任就關掉那格" \
+                 "要你按：${a} 的 ${g} 停在第一個提示（多半是信任資料夾）。在 Herdr 左邊點「${w:-$a}」那格選 Yes" \
+                 "要你按：${a} 停在第一個提示（多半是信任資料夾）：點那格選 Yes"; do   # longest that fits PEND_MAX (a long folder, a Chinese cell name: t1h)
+            [ "$(printf '%s' "$t" | wc -c | tr -d ' ')" -le $PEND_MAX ] || continue
+            ( QUIET=1 cmd_pending add --keep --id "$id" "$t" ) >/dev/null 2>&1 || warn "沒掛成 ${id} 的題（${a} 停在第一個提示）"; break
+        done
     done < "$d/.now"
     for f in "$d"/stuck-*; do                                         # moved on or closed: the question goes (kit pending done)
         [ -f "$f" ] || continue; id=${f##*/}
