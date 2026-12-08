@@ -131,13 +131,13 @@ Check 'pending sign-message (kit api 1.35): the message herdr-sign signs, the ti
 W "$H/.config/herdr-app/sign/pub.txt" "$spub`n"
 KitJ pending answer s1 不買 --sig $ssig --at 1765000000 --host mac1 --json; $r1 = $rc; $j1 = J
 KitJ pending answer s1 買 --at 1765000000 --json; $r3 = $rc; $j3 = J
-KitJ pending answer s1 買 --sig $ssig --at 1765000000 --host mac1 --json; $r2 = $rc; $j2 = J   # (signed long ago: stale-sig, #177; note.sh signs now with openssl)
+KitJ pending answer s1 買 --sig $ssig --at 1765000000 --host mac1 --json; $r2 = $rc; $j2 = J   # (no root-pinned key here: no-pub, #177)
 KitJ pending answer s1 買 --sig AAAA --at ([DateTimeOffset]::UtcNow.ToUnixTimeSeconds()) --host mac1 --json; $r4 = $rc; $j4 = J
 $n0 = (Test-Path -LiteralPath $DL) -and (ReadT $DL).Contains("`ts1`t")   # (none of them kept)
 Kit pending done s1
 [IO.File]::AppendAllText($DL, "1765000000`ts1`t要你同意：買 100 股`t買`tmac1`t`t`t-`t$ssig`tterminal`t`n", $U8)   # (what kit keeps for it: the lines decisions verify reads)
 $last = @((ReadT $DL).TrimEnd("`n").Split("`n"))[-1]
-Check 'pending answer --sig: a wrong one refused where pub.txt is (bad-sig), --at without --sig: usage; the right one signed long ago: stale-sig; a made-up one (AAAA) now: bad-sig, nothing kept' { $r1 -ne 0 -and $j1.error.code -ceq 'bad-sig' -and $r3 -ne 0 -and $j3.error.code -ceq 'usage' -and $r2 -ne 0 -and $j2.error.code -ceq 'stale-sig' -and $r4 -ne 0 -and $j4.error.code -ceq 'bad-sig' -and -not $n0 -and $last.StartsWith("1765000000`ts1`t要你同意：買 100 股`t買`tmac1`t") -and $last.EndsWith("`t-`t$ssig`tterminal`t") -and -not (Test-Path -LiteralPath $PF) }
+Check 'pending answer --sig (#177, t1h): only root''s pinned key counts, pub.txt not; none here: a wrong one, the right one, a made-up one (AAAA) all refused (no-pub), nothing kept; --at without --sig: usage' { $pn = (-not $OnWindows) -and (Test-Path -LiteralPath '/etc/herdr/decision-sign.pub'); ($pn -or ($r1 -ne 0 -and $j1.error.code -ceq 'no-pub' -and $r2 -ne 0 -and $j2.error.code -ceq 'no-pub' -and $r4 -ne 0 -and $j4.error.code -ceq 'no-pub')) -and $r3 -ne 0 -and $j3.error.code -ceq 'usage' -and -not $n0 -and $last.StartsWith("1765000000`ts1`t要你同意：買 100 股`t買`tmac1`t") -and $last.EndsWith("`t-`t$ssig`tterminal`t") -and -not (Test-Path -LiteralPath $PF) }
 KitJ decisions verify --pub $spub --json; $r1 = $rc; $j1 = J
 Kit decisions verify; $r3 = $rc; $o3 = $out
 [IO.File]::AppendAllText($DL, $last.Replace("`t買`t", "`t不買`t") + "`n1765000001`ts2`t要你同意：換金鑰`t好`tmac1`t`t`t-`t`n", $U8)

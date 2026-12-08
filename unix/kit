@@ -4068,12 +4068,11 @@ dec_msg() { # dec_msg ID TASK QUESTION ANSWER EPOCH HOST : the message herdr-sig
 }
 pend_sig_check() { # pend_sig_check MSG SIG AT : an answer's signature checked before it is kept (#177, t1h), else refused:
     # no key here (no-pub), nothing to check with (no-verifier), its time more than 10 minutes off now (stale-sig: a signature
-    # used again), signed by none of the keys (bad-sig). The keys: root's pinned file, else the Herdr App's pub.txt here (not
-    # pinned: an agent can change it, and decisions.log too; kit decisions verify on the server is what counts); one a line
-    # (the Mac's and the phone's)
-    local f="" k r d
-    if [ -f "$SIGN_PUB_PINNED" ]; then f=$SIGN_PUB_PINNED; elif [ -f "$SIGN_PUB_HERE" ]; then f=$SIGN_PUB_HERE; fi
-    [ -n "$f" ] || die_c no-pub "這台沒有驗簽章的公鑰（${SIGN_PUB_PINNED}，或 Herdr App 的 ${SIGN_PUB_HERE}），簽過的回答不收"
+    # used again), signed by none of the keys (bad-sig). The keys: only root's pinned file, root's and not writable here (the
+    # App's pub.txt is not: an agent can write it, make a key and sign itself, t1h); one a line (the Mac's and the phone's)
+    local f=$SIGN_PUB_PINNED k r d
+    [ -f "$f" ] && [ ! -w "$f" ] && [ "$(stat -f %u "$f" 2>/dev/null || stat -c %u "$f" 2>/dev/null)" = 0 ] ||
+        die_c no-pub "這台沒有 root 釘住的公鑰（${SIGN_PUB_PINNED}），簽過的回答不收：站長在這台用 sudo 把手機的公鑰釘上去"
     d=$(( $(date +%s) - 10#$3 )); [ ${d#-} -le 600 ] || die_c stale-sig "簽章的時間跟現在差超過 10 分鐘，不收（同一個簽章不能再用）：請重新按指紋簽"
     while IFS= read -r k; do
         k=$(printf '%s' "$k" | tr -d ' \r'); [ -n "$k" ] || continue
@@ -4313,7 +4312,7 @@ cmd_pending() { # kit pending | kit pending add "<what>" [--id ID] [--pid PID | 
 
 # ---------- kit decisions verify: the signed answers in decisions.log, checked against the pinned public key ----------
 cmd_decisions() { # kit decisions verify [--pub B64|@FILE] [--json] : exit 1 when one is signed wrong or not signed
-    local use="用法：kit decisions verify [--pub <公鑰 base64|@檔案>] [--json]" json="" pub="" pinned=false f a t id q an h tb ag tk sg n=0 ok=0 bad="" js="" why r
+    local use="用法：kit decisions verify [--pub <公鑰 base64|@檔案>] [--json]" json="" pub="" pinned=false f a t id q an h tb ag tk sg n=0 ok=0 bad="" js="" why r k
     [ "${1:-}" = verify ] || die_c usage "$use"; shift
     for a in "$@"; do [ "$a" = --json ] && { json=1; json_mode; break; }; done
     while [ $# -gt 0 ]; do
@@ -4324,16 +4323,21 @@ cmd_decisions() { # kit decisions verify [--pub B64|@FILE] [--json] : exit 1 whe
         elif [ -f "$SIGN_PUB_HERE" ]; then pub="@$SIGN_PUB_HERE"; warn "用的是這台的 ${SIGN_PUB_HERE}：沒有釘住（agent 改得到），只能當參考；要算數用伺服器上 root 釘住的 $SIGN_PUB_PINNED 驗"
         else die_c no-pub "沒有公鑰：給 --pub，或在釘了公鑰的伺服器上驗（${SIGN_PUB_PINNED}）"; fi
     fi
-    case $pub in @*) f=${pub#@}; [ -r "$f" ] || die_c not_found "讀不到 $f"; pub=$(tr -d ' \r\n' < "$f");; esac
-    case $pub in B*) ;; *) pub=x;; esac                                  # X9.63: 65 bytes from 04, 88 base64 characters
-    case $pub in *[!A-Za-z0-9+/=]*) pub=x;; esac; [ ${#pub} = 88 ] || die_c usage "公鑰的格式不對（要 herdr-sign pub 印的 base64）"
+    case $pub in @*) f=${pub#@}; [ -r "$f" ] || die_c not_found "讀不到 $f"; pub=$(tr -d ' \r' < "$f");; esac   # (a file: one key a line, the Mac's and the phone's)
+    pub=$(while IFS= read -r k; do [ -z "$k" ] || printf '%s\n' "$k"; done <<EOF
+$pub
+EOF
+)   # (the shell's own: verify says no-verifier, not usage, where nothing else is)
+    for k in $pub; do case $k in B*) ;; *) k=x;; esac                     # X9.63: 65 bytes from 04, 88 base64 characters
+        case $k in *[!A-Za-z0-9+/=]*) k=x;; esac; [ ${#k} = 88 ] || die_c usage "公鑰的格式不對（要 herdr-sign pub 印的 base64，一行一把）"; done
+    [ -n "$pub" ] || die_c usage "公鑰的格式不對（要 herdr-sign pub 印的 base64，一行一把）"
     command -v herdr-sign >/dev/null 2>&1 || command -v openssl >/dev/null 2>&1 || die_c no-verifier "這台不能驗（沒有 herdr-sign，也沒有 openssl）"
     if [ -f "$KIT_CONF/decisions.log" ]; then
         while IFS="$US" read -r t id q an h tb ag tk sg fr bt; do          # only the lines of signed answers have the 8th field (not empty)
             [ -n "$t" ] || continue
             n=$((n + 1)); why=""
             if [ -z "$sg" ]; then why=missing
-            else dec_check "$(dec_msg "$id" "$tk" "$q" "$an" "$t" "$h")" "$sg" "$pub"; r=$?
+            else r=1; for k in $pub; do dec_check "$(dec_msg "$id" "$tk" "$q" "$an" "$t" "$h")" "$sg" "$k"; r=$?; [ $r = 1 ] || break; done
                 [ $r = 2 ] && die_c no-verifier "這台不能驗（沒有 herdr-sign，也沒有 openssl）"; [ $r = 0 ] && ok=$((ok + 1)) || why=bad
             fi
             [ -n "$why" ] || continue

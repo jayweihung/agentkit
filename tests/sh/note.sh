@@ -197,28 +197,25 @@ if command -v openssl >/dev/null; then
     out=$(note_sh "$KIT" pending sign-message s1 " 買 " --at ${A0} --host mac1 --json 2>/dev/null); rc=$?
     check "pending sign-message (kit api 1.35): the exact message to sign (no newline at the end); --json: message, at, host; the item kept" '[ $r1 -eq 0 ] && printf "herdr-decision-v1\ns1\n-\n要你同意：買 100 股\n買\n${A0}\nmac1" | cmp -s - "$T/sm" && [ $rc -eq 0 ] && printf "%s" "$out" | mj /dev/stdin "assert d=={\"message\":open(\"$T/sm\",encoding=\"utf-8\").read(),\"at\":${A0},\"host\":\"mac1\"}, d" && [ -e "$PD/s1" ]'
     sig=$(openssl dgst -sha256 -sign "$T/sk.pem" < "$T/sm" | openssl base64 -A)        # what herdr-sign signs: sign-message's output
-    mkdir -p "${SPUB%/*}"; echo "$pub" > "$SPUB"
-    out=$(note_sh env PATH="$NOHS" "$KIT" pending answer s1 不買 --sig "$sig" --at ${A0} --host mac1 --json 2>/dev/null); rc=$?
-    check "pending answer --sig where pub.txt is: a signature of another answer refused (bad-sig, openssl), the item kept" '[ $rc -ne 0 ] && printf "%s" "$out" | mj /dev/stdin "assert d[\"error\"][\"code\"]==\"bad-sig\"" && [ -e "$PD/s1" ]'
+    mkdir -p "${SPUB%/*}"; echo "$pub" > "$SPUB"     # the App's pub.txt: not trusted for an answer (an agent can write it, t1h)
     n0=$(wc -l < "$DL" 2>/dev/null || echo 0)
-    o1=$(note_sh env PATH="$NOHS" "$KIT" pending answer s1 買 --sig AAAA --at ${A0} --host mac1 --json 2>/dev/null); r1=$?
-    old=$((A0 - 700)); osig=$(sgn s1 - "要你同意：買 100 股" 買 $old mac1)
-    o2=$(note_sh env PATH="$NOHS" "$KIT" pending answer s1 買 --sig "$osig" --at $old --host mac1 --json 2>/dev/null); r2=$?
-    mv "$SPUB" "$T/spub"
-    o3=$( [ -f /etc/herdr/decision-sign.pub ] || note_sh env PATH="$NOHS" "$KIT" pending answer s1 買 --sig "$sig" --at ${A0} --host mac1 --json 2>/dev/null); r3=$?
-    other=$(openssl ecparam -name prime256v1 -genkey -noout 2>/dev/null | openssl ec -pubout -outform DER 2>/dev/null | tail -c 65 | openssl base64 -A)
-    printf '%s\r\n\n%s\n' "$other" "$pub" > "$SPUB"   # two keys (the Mac's, the phone's): either one
-    check "pending answer --sig (#177): a made-up signature (AAAA): bad-sig; one signed 11 minutes ago: stale-sig; no key here: no-pub; nothing kept" '[ $r1 -ne 0 ] && printf "%s" "$o1" | mj /dev/stdin "assert d[\"error\"][\"code\"]==\"bad-sig\"" && [ $r2 -ne 0 ] && printf "%s" "$o2" | mj /dev/stdin "assert d[\"error\"][\"code\"]==\"stale-sig\"" && { [ -f /etc/herdr/decision-sign.pub ] || { [ $r3 -ne 0 ] && printf "%s" "$o3" | mj /dev/stdin "assert d[\"error\"][\"code\"]==\"no-pub\""; }; } && [ -e "$PD/s1" ] && [ "$(wc -l < "$DL" 2>/dev/null || echo 0)" = "$n0" ]'
-    out=$(note_sh env PATH="$FHC:$NOHS" "$KIT" pending answer s1 買 --sig "$sig" --at ${A0} --host mac1 --json 2>/dev/null); rc=$?
-    check "pending answer --sig: decisions.log keeps the signed time and host, the task (-) and the signature; sent, removed" '[ $rc -eq 0 ] && printf "%s" "$out" | mj /dev/stdin "d.pop(\"host\"); d.pop(\"tab\"); assert d=={\"id\":\"s1\",\"answer\":\"買\",\"sent\":True,\"undo\":None,\"from\":\"terminal\"}, d" && [ "$(tail -n 1 "$DL" | cut -f 1-10)" = "$(printf "${A0}\ts1\t要你同意：買 100 股\t買\tmac1\tt7\tqa\t-\t%s\tterminal" "$sig")" ] && [ ! -e "$PD/s1" ]'
+    o1=$(note_sh env PATH="$NOHS" "$KIT" pending answer s1 買 --sig "$sig" --at ${A0} --host mac1 --json 2>/dev/null); r1=$?
+    o2=$(note_sh env PATH="$NOHS" "$KIT" pending answer s1 買 --sig AAAA --at ${A0} --host mac1 --json 2>/dev/null); r2=$?
+    check "pending answer --sig (#177, t1h): only root's pinned key counts; none here: refused (no-pub), signed right with the App's pub.txt here or made up (AAAA); nothing kept" '[ -f /etc/herdr/decision-sign.pub ] || { [ $r1 -ne 0 ] && printf "%s" "$o1" | mj /dev/stdin "assert d[\"error\"][\"code\"]==\"no-pub\"" && [ $r2 -ne 0 ] && printf "%s" "$o2" | mj /dev/stdin "assert d[\"error\"][\"code\"]==\"no-pub\"" && [ -e "$PD/s1" ] && [ "$(wc -l < "$DL" 2>/dev/null || echo 0)" = "$n0" ]; }'
+    rm -f "$SPUB"; note_sh "$KIT" pending done s1 >/dev/null 2>&1
+    printf '%s\ts1\t要你同意：買 100 股\t買\tmac1\tt7\t\t-\t%s\tterminal\t\n' "$A0" "$sig" >> "$DL"   # (as kit keeps a signed answer: what verify reads)
     TK2=$(note_sh "$KIT" task new "簽章測試" --json 2>/dev/null | mj /dev/stdin "print(d[\"id\"])")
     note_sh "$KIT" pending add --keep --id s2 --task "$TK2" --sign "要你同意：換金鑰" >/dev/null 2>&1
     TN2=$(AGENTKIT_CONFIG="$NT/conf" "$KIT" status --json 2>/dev/null | mj /dev/stdin "print([x[\"task\"] for x in d[\"pending\"] if x[\"id\"]==\"s2\"][0] or \"-\")")
-    note_sh "$KIT" pending answer s2 好 --sig "$(sgn s2 "$TN2" "要你同意：換金鑰" 好 ${A1} mac1)" --at ${A1} --host mac1 >/dev/null 2>&1
-    rm -f "$SPUB"
+    note_sh "$KIT" pending done s2 >/dev/null 2>&1
+    printf '%s\ts2\t要你同意：換金鑰\t好\tmac1\t\t\t%s\t%s\tterminal\t\n' "$A1" "$TN2" "$(sgn s2 "$TN2" "要你同意：換金鑰" 好 ${A1} mac1)" >> "$DL"
     out=$(note_sh env PATH="$NOHS" "$KIT" decisions verify --pub "$pub" --json 2>/dev/null); rc=$?
     o2=$(note_sh env PATH="$NOHS" "$KIT" decisions verify --pub "$pub" 2>&1); r2=$?
     check "decisions verify (openssl): the signed lines only (one asked in a task: its number signed), all good: exit 0" '[ -n "$TK2" ] && [ "$TN2" = "$TK2" ] && [ $rc -eq 0 ] && printf "%s" "$out" | mj /dev/stdin "assert d=={\"pinned\":False,\"checked\":2,\"ok\":2,\"bad\":[]}, d" && [ $r2 -eq 0 ] && [ "$o2" = "簽過的決定 2 筆：對 2 筆" ]'
+    other=$(openssl ecparam -name prime256v1 -genkey -noout 2>/dev/null | openssl ec -pubout -outform DER 2>/dev/null | tail -c 65 | openssl base64 -A)
+    printf '%s\r\n\n%s\n' "$other" "$pub" > "$T/two.pub"   # two keys (the Mac's, the phone's), one a line: either one
+    m3=$(note_sh env PATH="$NOHS" "$KIT" decisions verify --pub "@$T/two.pub" --json 2>/dev/null); rm3=$?
+    check "decisions verify --pub @file with two keys, one a line (t1h): each line checked against both, all good" '[ $rm3 -eq 0 ] && printf "%s" "$m3" | mj /dev/stdin "assert d[\"checked\"]==2 and d[\"ok\"]==2, d"'
     cp "$DL" "$T/dl.good"
     tail -n 2 "$DL" | head -n 1 | sed "s/	買	mac1/	不買	mac1/" >> "$DL"
     printf '1765000100\ts3\t要你同意：下單\t下\tmac1\t\t\t-\t\n' >> "$DL"
@@ -245,23 +242,19 @@ if command -v openssl >/dev/null; then
         check "kit.ps1 pending add --sign: the same status --json" '[ -n "$a" ] && [ "$a" = "$b" ]'; [ "$a" = "$b" ] || { printf '%s\n' "$a" > "$T/st.sh"; printf '%s\n' "$b" > "$T/st.ps"; diff "$T/st.sh" "$T/st.ps" | head -8 >&2; }
         check "kit.ps1 pending add --sign: the same list" '[ "$o1" = "$o2" ]'; [ "$o1" = "$o2" ] || { printf '%s\n' "$o1" > "$T/ls.sh"; printf '%s\n' "$o2" > "$T/ls.ps"; diff "$T/ls.sh" "$T/ls.ps" | head -8 >&2; }
         check "kit.ps1 pending answer --sign without --sig: need-sig" '[ $rc -ne 0 ] && printf "%s" "$out" | mj /dev/stdin "assert d[\"error\"][\"code\"]==\"need-sig\""'
-        mkdir -p "${SPUB%/*}"; echo "$pub" > "$SPUB"
-        o1=$(note_sh "$PWSH" -NoProfile -File "$HERE/../windows/kit.ps1" pending answer s1 不買 --sig "$sig" --at ${A0} --host mac1 --json 2>/dev/null); r1=$?
-        out=$(note_sh "$PWSH" -NoProfile -File "$HERE/../windows/kit.ps1" pending answer s1 買 --sig "$sig" --at ${A0} --host mac1 --json 2>/dev/null); rc=$?
-        rm -f "$SPUB"
-        check "kit.ps1 pending answer --sig where pub.txt is: another answer refused (bad-sig); the right one: the same decisions.log line" '[ $r1 -ne 0 ] && printf "%s" "$o1" | mj /dev/stdin "assert d[\"error\"][\"code\"]==\"bad-sig\"" && [ $rc -eq 0 ] && [ "$(tail -n 1 "$DL" | cut -f 1-10)" = "$(printf "${A0}\ts1\t要你同意：買 100 股\t買\tmac1\tt7\tqa\t-\t%s\tterminal" "$sig")" ] && [ ! -e "$PD/s1" ]'
+        o1=$(note_sh "$PWSH" -NoProfile -File "$HERE/../windows/kit.ps1" pending answer s1 買 --sig "$sig" --at ${A0} --host mac1 --json 2>/dev/null); r1=$?
+        check "kit.ps1 pending answer --sig: only root's pinned key; none here: refused (no-pub)" '[ -f /etc/herdr/decision-sign.pub ] || { [ $r1 -ne 0 ] && printf "%s" "$o1" | mj /dev/stdin "assert d[\"error\"][\"code\"]==\"no-pub\""; }'
+        cp "$T/dl.good" "$DL"; m4=$(note_sh "$PWSH" -NoProfile -File "$HERE/../windows/kit.ps1" decisions verify --pub "@$T/two.pub" --json 2>/dev/null)
+        check "kit.ps1 decisions verify --pub @file with two keys: the same as kit" '[ -n "$m4" ] && [ "$m4" = "$m3" ]'
     fi
     if command -v herdr-sign >/dev/null 2>&1; then                     # the Mac: herdr-sign's software key, never the Secure Enclave
-        herdr-sign --test-key "$T/hk" init >/dev/null 2>&1; mkdir -p "${SPUB%/*}"; cp "$T/hk.pub" "$SPUB"
+        herdr-sign --test-key "$T/hk" init >/dev/null 2>&1
         mkdir -p "$NT/conf2/notes"; cp -R "$NT/conf/tabs" "$NT/conf2/" 2>/dev/null
         h2() { ( cd "$NT/w" && AGENTKIT_CONFIG="$NT/conf2" "$@" ); }
-        h2 "$KIT" pending add --keep --id h1 --sign "要你同意：下單" >/dev/null 2>&1
         hs=$(dec() { printf 'herdr-decision-v1\nh1\n-\n要你同意：下單\n下\n%s\nmac1' "$A2"; }; dec | herdr-sign --test-key "$T/hk" sign 2>/dev/null)
-        o1=$(h2 "$KIT" pending answer h1 不下 --sig "$hs" --at ${A2} --host mac1 --json 2>/dev/null); r1=$?
-        o2=$(h2 "$KIT" pending answer h1 下 --sig "$hs" --at ${A2} --host mac1 --json 2>/dev/null); r2=$?
-        o3=$(h2 "$KIT" decisions verify 2>&1); r3=$?
-        check "herdr-sign (--test-key): a wrong answer refused (bad-sig), the right one kept; verify with pub.txt (said not pinned)" '[ $r1 -ne 0 ] && printf "%s" "$o1" | mj /dev/stdin "assert d[\"error\"][\"code\"]==\"bad-sig\"" && [ $r2 -eq 0 ] && [ $r3 -eq 0 ] && { [ -f /etc/herdr/decision-sign.pub ] || { echo "$o3" | grep -q 沒有釘住 && echo "$o3" | grep -qxF "簽過的決定 1 筆：對 1 筆"; }; }'
-        rm -f "$SPUB"
+        printf '%s\th1\t要你同意：下單\t下\tmac1\t\t\t-\t%s\tterminal\t\n%s\th1\t要你同意：下單\t不下\tmac1\t\t\t-\t%s\tterminal\t\n' "$A2" "$hs" "$A2" "$hs" > "$NT/conf2/decisions.log"
+        o3=$(h2 "$KIT" decisions verify --pub "@$T/hk.pub" --json 2>/dev/null); r3=$?
+        check "herdr-sign (--test-key): verify takes the right answer, not the changed one" '[ $r3 -ne 0 ] && printf "%s" "$o3" | mj /dev/stdin "assert d[\"checked\"]==2 and d[\"ok\"]==1 and [x[\"answer\"] for x in d[\"bad\"]]==[\"不下\"], d"'
     fi
 fi
 # ---------- 看就好 (--fyi) and taking an answer back within 10 seconds; note --page: agent-page's status.json from kit (kit 0.32.0, kit api 1.46) ----------

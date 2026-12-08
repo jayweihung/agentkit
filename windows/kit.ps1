@@ -5733,8 +5733,10 @@ function Dec-Msg([string]$id, [string]$task, [string]$q, [string]$a, [string]$at
     "herdr-decision-v1`n$id`n$task`n$q`n$a`n$at`n$h"
 }
 function Pend-SigCheck([string]$msg, [string]$sig, [string]$at) { # an answer's signature checked before it is kept, else refused (as unix/kit's pend_sig_check, #177)
-    $f = if (-not $OnWindows -and (Test-Path -LiteralPath $SignPubPinned -PathType Leaf)) { $SignPubPinned } elseif (Test-Path -LiteralPath $SignPubHere -PathType Leaf) { $SignPubHere } else { '' }
-    if (-not $f) { Die-C no-pub "這台沒有驗簽章的公鑰（${SignPubPinned}，或 Herdr App 的 ${SignPubHere}），簽過的回答不收" }
+    $f = $SignPubPinned; $own = $false                                # only root's pinned file, not writable here (the App's pub.txt is not: an agent can write it, t1h)
+    if (-not $OnWindows -and (Test-Path -LiteralPath $f -PathType Leaf)) { try { $own = (Get-Item -LiteralPath $f).User -eq 'root' -or ((& stat -f %u $f 2>$null) -ceq '0') -or ((& stat -c %u $f 2>$null) -ceq '0') } catch { }
+        if ($own) { try { $fs = [IO.File]::Open($f, 'Open', 'Write'); $fs.Close(); $own = $false } catch { } } }   # (writable here: not root's alone)
+    if (-not $own) { Die-C no-pub "這台沒有 root 釘住的公鑰（${SignPubPinned}），簽過的回答不收：站長在這台用 sudo 把手機的公鑰釘上去" }
     if ([Math]::Abs([DateTimeOffset]::UtcNow.ToUnixTimeSeconds() - [long]$at) -gt 600) { Die-C stale-sig '簽章的時間跟現在差超過 10 分鐘，不收（同一個簽章不能再用）：請重新按指紋簽' }
     foreach ($k in [IO.File]::ReadAllText($f, $Utf8).Split("`n")) {
         $k = $k -replace '[ \r]', ''; if (-not $k) { continue }
@@ -6022,8 +6024,9 @@ function Cmd-Decisions($rest) { # kit decisions verify [--pub B64|@FILE] [--json
         elseif (Test-Path -LiteralPath $SignPubHere -PathType Leaf) { $pub = "@$SignPubHere"; Warn "用的是這台的 ${SignPubHere}：沒有釘住（agent 改得到），只能當參考；要算數用伺服器上 root 釘住的 $SignPubPinned 驗" }
         else { Die-C no-pub "沒有公鑰：給 --pub，或在釘了公鑰的伺服器上驗（$SignPubPinned）" }
     }
-    if ($pub.StartsWith('@')) { $f = $pub.Substring(1); try { $pub = ([IO.File]::ReadAllText($f, $Utf8)) -replace '[ \r\n]', '' } catch { Die-C not_found "讀不到 $f" } }
-    if ($pub -cnotmatch '^B[A-Za-z0-9+/=]{87}\z') { Die-C usage '公鑰的格式不對（要 herdr-sign pub 印的 base64）' }   # X9.63: 65 bytes from 04
+    if ($pub.StartsWith('@')) { $f = $pub.Substring(1); try { $pub = ([IO.File]::ReadAllText($f, $Utf8)) -replace '[ \r]', '' } catch { Die-C not_found "讀不到 $f" } }   # (a file: one key a line, the Mac's and the phone's)
+    $keys = @($pub.Split("`n") | Where-Object { $_ })
+    if (-not $keys.Count -or @($keys | Where-Object { $_ -cnotmatch '^B[A-Za-z0-9+/=]{87}\z' }).Count) { Die-C usage '公鑰的格式不對（要 herdr-sign pub 印的 base64，一行一把）' }   # X9.63: 65 bytes from 04
     $n = 0; $ok = 0; $bad = New-List; $js = New-List
     $log = Join-Path $KitConf 'decisions.log'
     $lines = @(if (Test-Path -LiteralPath $log -PathType Leaf) { [IO.File]::ReadAllText($log, $Utf8) -split "`n" | Where-Object { $c = $_.Split("`t"); $c.Count -ge 8 -and $c[7] } })
@@ -6032,7 +6035,7 @@ function Cmd-Decisions($rest) { # kit decisions verify [--pub B64|@FILE] [--json
         $n++; $why = ''
         if (-not $c[8]) { $why = 'missing' }
         else {
-            $r = Dec-Check (Dec-Msg $c[1] $c[7] $c[2] $c[3] $c[0] $c[4]) $c[8] $pub
+            $r = 1; foreach ($k in $keys) { $r = Dec-Check (Dec-Msg $c[1] $c[7] $c[2] $c[3] $c[0] $c[4]) $c[8] $k; if ($r -ne 1) { break } }
             if ($r -eq 2) { Die-C no-verifier '這台不能驗（這個 PowerShell 沒有 ECDsa）' }
             if ($r -eq 0) { $ok++ } else { $why = 'bad' }
         }

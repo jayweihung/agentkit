@@ -352,7 +352,7 @@ check "far pending answer, undo, done: run on the tasks= machine (KIT_ANSWER_FRO
 o7=$(fk "$KIT" pending add "換真券商" --id real-fx --keep 2>&1); r7=$?; fk "$KIT" pending add "要你簽：遠端" --id fq4 --keep --sign >/dev/null 2>&1
 fk "$KIT" pending sign-message fq4 買 --at 1765000000 --host mac1 > "$TK/fsm" 2>/dev/null; ( cd "$W" && AGENTKIT_CONFIG="$TK/conf" "$KIT" pending sign-message fq4 買 --at 1765000000 --host mac1 ) > "$TK/hsm" 2>/dev/null
 o8=$(fk "$KIT" pending answer fq4 買 2>&1); r8=$?
-check "far pending: the checks run there (real- needs --sign; a --sign one needs the Mac's signature); sign-message: the same bytes as there" '[ $r7 -ne 0 ] && echo "$o7" | grep -q "real- 開頭的題目要站長本人答" && [ ! -e "$PQ/real-fx" ] && [ -s "$TK/fsm" ] && cmp -s "$TK/fsm" "$TK/hsm" && [ $r8 -ne 0 ] && echo "$o8" | grep -q "要按指紋簽（手機或 Mac）" && [ -f "$PQ/fq4" ]'
+check "far pending: the checks run there (real- needs --sign; a --sign one needs the Mac's signature); sign-message: the same bytes as there" '[ $r7 -ne 0 ] && echo "$o7" | grep -q "real- 開頭的題目要站長本人答" && [ ! -e "$PQ/real-fx" ] && [ -s "$TK/fsm" ] && cmp -s "$TK/fsm" "$TK/hsm" && [ $r8 -ne 0 ] && echo "$o8" | grep -q "要按指紋簽（手機或 Mac" && [ -f "$PQ/fq4" ]'
 fk "$KIT" pending add "驗收：遠端" --id fq5 --keep --choice 通過 --choice 要改 --default 通過 >/dev/null 2>&1; sed "s/^	auto	.*/	auto	1000/" "$PQ/fq5" > "$PQ/fq5.x" && mv "$PQ/fq5.x" "$PQ/fq5"
 ( cd "$W" && KIT_TASKS_HERE=1 AGENTKIT_CONFIG="$FAR" "$KIT" pending add "這台自己的" --id own1 --keep ) >/dev/null 2>&1
 echo '{}' | fk "$KIT" task stopcheck --hook >/dev/null 2>&1; o9=$(fk "$KIT" pending 2>&1)
