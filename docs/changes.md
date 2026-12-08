@@ -8,6 +8,8 @@
 
 更新後要做：每台 `kit self-update`，再 `kit sync`（Claude 的 SubagentStop 鉤子）。
 
+- 新：`kit task act N K drop --why "為什麼不做"`：行動不做了要寫原因（#185，站長：不能隨便亂收掉）。原因拿掉標點和「不做、算了、沒必要」這類字後太短就擋下；收掉時一定通知寫這項的格和接卡的格，`kit office report` 列出昨天收掉的行動和原因（JSON `dropped`）。記成 proof「不做：<原因>」的做完，等它的行動照樣醒。
+- 新：巡邏叫醒停著的格（#185，站長：大家都在等 CI，沒人動）。放卡片那台的 `kit office patrol` 看到某格停著（hc 狀態 done／idle）超過 30 分鐘、卡上還有派給它又沒在等東西的行動，就用 hc 叫它（列最多 5 項，做完標 done、不做用 drop 收、要等掛 --wait）；一小時最多一次，叫兩次還沒動就交給主管改派。時間：`KIT_HELD_IDLE`（秒，預設 1800）。
 - 改：停下來前的檢查（stopcheck）更難混過去（#188，t1d6 回報）。等 `ask:<名字>` 的行動，名字不是現在的待答題、不是這張卡上問過的題、不是哪一格、也不是認得的 agent（各格綁的、主管、頻道負責人），就列出來「等不到」；等的事到了的行動排最前面，寫「先做（等的到了）」；已經到了又改等別的，卡上記一行「行動 #K 等的 X 到了，改等 Y」；擋下時的說明多列兩種等法：`on:subagent-<Agent 工具給的 agentId>`（背景助手做完自動到，原本就有）、`on:<名字>`（背景 shell 指令後面加 `; kit event on <名字> done`），並說不要拿 `time:` 當佔位。
 - 改：卡片 JSON 的 `stuck`（卡在哪一句）把等的寫成人話，跟 Kit 面板同一套：「等 CI 6b3639d」「等 t9 回」「等你回答」「等 #1 做完」，不再露 `ci:<sha>` 這種原始鍵（#171，t56k：手機和電腦直接畫這句）。
 - 新：`kit event ci|scratch <舊 sha> merged --into <新 sha>`：分支 rebase 或 force push 換了 commit，等舊 sha 的行動自動改等新 sha（預計 60 分鐘），卡上記一行「等的 ci:舊 換成 新」；新 sha 已經有結果就當場算到了（#188，t1d6：rebase 後都要手動改等的鍵）。`--into` 只給 ci、scratch 的 merged。app-ci 的 scratch 換 sha 時送（app-ci 436）。

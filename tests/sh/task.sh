@@ -1165,6 +1165,39 @@ if [ -n "$PWSH" ]; then
     ps=$(C5="$TK/conf193" story193 "$PWSH" -NoProfile -File "$HERE/../windows/kit.ps1")
     check "kit.ps1 wait again unqueues, fyi 不用回: the same" 'same "$(printf "%s\n" "$ps" | sort)" "$(printf "%s\n" "$st" | sort)"'
 fi
+storydrop() { # storydrop KIT... : drop refused (no --why, lazy, short, --why on a done), then a real one: what it said, who hc told; the report's dropped line
+    local x f; t5() { ( cd "$W" && AGENTKIT_CONFIG="$C5" PATH="$FH5:$PATH" "$@" ); }
+    x=$(t5 "$@" task new "drop 卡" --json 2>/dev/null | mj /dev/stdin "print(d[\"id\"])")
+    ( export HC_TERMINAL_ID=t82; t5 "$@" task take "$x"; HC_TERMINAL_ID=t83 t5 "$@" task act "$x" "寫 drop 文件" --agent t84 ) >/dev/null 2>&1
+    export HC_TERMINAL_ID=t84
+    t5 "$@" task act "$x" 1 drop >/dev/null 2>&1 && echo "no-why ok"
+    t5 "$@" task act "$x" 1 drop --why "不做了，算了！" >/dev/null 2>&1 && echo "lazy ok"
+    t5 "$@" task act "$x" 1 drop --why "沒必要" >/dev/null 2>&1 && echo "short ok"
+    t5 "$@" task act "$x" 1 done --why "跟 #3 重複，那邊做了" >/dev/null 2>&1 && echo "done-why ok"
+    : > "$FH5/log"
+    t5 "$@" task act "$x" 1 drop --why "跟 #3 重複，那邊做了" 2>&1 | sed "s/#$x /#N /"
+    sed -n "s/.* \(t8[0-9]\) \[#$x\] \(.*收掉不做\)/\1 \2/p" "$FH5/log" | sed "s/say $x /say N /" | sort
+    t5 "$@" task act "$x" 1 drop --why "跟 #3 重複，那邊做了" >/dev/null 2>&1 && echo "again ok"
+    f="$C5/notes/tasks/$x.tsv"; awk -F'\t' -v OFS='\t' '$2 == "actdone" { $1 -= 86400 } 1' "$f" > "$f.tmp" && mv "$f.tmp" "$f"
+    t5 "$@" office report 2>/dev/null | sed -n "/^昨天收掉/,/^  #/p" | sed "s/#$x /#N /"
+    t5 "$@" office report --json 2>/dev/null | mj /dev/stdin "print([(x[\"k\"],x[\"text\"],x[\"why\"],x[\"by\"]) for x in d[\"dropped\"]])"
+    unset HC_TERMINAL_ID
+}
+rm -rf "$TK/confdrop"; cp -R "$TK/conf" "$TK/confdrop"
+st=$(C5="$TK/conf" storydrop "$KIT")
+check "act K drop --why: refused with no reason, a lazy or short one, --why on a done; a real one recorded as 不做：<why>, the writer and the taker told, again refused; the report lists it (#185)" 'same "$st" "  告訴 t83（送給 t83）
+  告訴 t82（送給 t82）
+任務 #N 的行動 #1 收掉了（不做：跟 #3 重複，那邊做了）：寫 drop 文件
+  行動都做完了：告訴接卡的 t82（送給 t82）
+t82 t84 把行動 #1 收掉不做：寫 drop 文件。原因：跟 #3 重複，那邊做了。不同意就在卡上說（kit task say N …），要做就再開一項
+t83 t84 把行動 #1 收掉不做：寫 drop 文件。原因：跟 #3 重複，那邊做了。不同意就在卡上說（kit task say N …），要做就再開一項
+昨天收掉沒做的行動（原因合不合理，不合理就重開）：
+  #N 行動 1：寫 drop 文件（t84 收的；跟 #3 重複，那邊做了）
+[(1, '\''寫 drop 文件'\'', '\''跟 #3 重複，那邊做了'\'', '\''t84'\'')]"'
+if [ -n "$PWSH" ]; then
+    ps=$(C5="$TK/confdrop" storydrop "$PWSH" -NoProfile -File "$HERE/../windows/kit.ps1")
+    check "kit.ps1 drop --why: the same" 'same "$ps" "$st"'
+fi
 # ---------- an action whose after are done but that waits for its own event (ask, ci): not 等的行動都做完了還沒開始 (#152-12 was, waiting for jay's 放行) ----------
 WA="$T/waitact"
 wa() { # wa KIT... : a card, action 1 done, action 2 after it waiting ask:x; patrol --json's act lines for it
