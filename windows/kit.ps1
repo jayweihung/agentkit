@@ -8004,6 +8004,7 @@ function Cmd-Task($rest) { # kit task new|list|show|say|set|take|done|act|meet|s
             $hin = if ($hook) { Read-Stdin } else { '' }                 # (what Claude hands over: stop_hook_active)
             if ($hook) { $q0 = $script:Quiet; $script:Quiet = $true; try { Pend-Expire } finally { $script:Quiet = $q0 } }   # (every machine with an agent: a --default whose time came)
             if ($hook) { Herdr-State 'idle' }                            # (blocked below: working again)
+            if ($hook) { Herdr-Said $hin }                               # (its last words on its terminal: the office's tab page, #171)
             $ht = Here-Tab; $out = @()
             if ($ht[0] -and -not $far) { Split-Due $ht[0] }                 # (a split meeting due on a card this tab took: opened now, or not needed)
             if (-not $ht[0]) { }
@@ -8404,6 +8405,13 @@ function Herdr-State([string]$s) { # from Claude's hooks, tell Herdr what Claude
     # conversation sends none itself (#86); its hooks run in a hidden console here, so through hc report (core 1626018+; an older hc: nothing)
     if (-not $env:HC_TERMINAL_ID -or $env:CLAUDECODE -cne '1') { return }
     try { [void](Hc-Out @('report', $s, '--app', 'claude-code')) } catch { }
+}
+function Herdr-Said([string]$hin) { # from Claude's Stop hook, what it last said (its transcript, as kit agents --open) kept on its terminal: hc report --said (as unix/kit's herdr_said; an older hc: nothing)
+    if (-not $env:HC_TERMINAL_ID -or $env:CLAUDECODE -cne '1' -or -not (Has-Command 'hc')) { return }
+    try { $tp = [string](Jp ($hin | ConvertFrom-Json) 'transcript_path') } catch { return }
+    if (-not $tp -or -not (Test-Path -LiteralPath $tp -PathType Leaf)) { return }
+    $s = [string](Open-Said @($tp)); if (-not $s) { return }
+    try { [void](Hc-Out @('report', 'idle', '--app', 'claude-code', '--said', $s)) } catch { }
 }
 function Hc-Json([string[]]$a) { $j = $null; try { $j = (Hc-Out $a) | ConvertFrom-Json } catch { }; $j }
 function Hc-Terms { # this machine's live terminals that run an agent (hc ls --json): @{address, agent, status}

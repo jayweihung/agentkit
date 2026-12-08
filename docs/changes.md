@@ -9,6 +9,7 @@
 更新後要做：每台 `kit self-update`，再 `kit sync`（Claude 的 SubagentStop 鉤子）。
 
 - 新：`kit office mine [--clear 編號 | --cleared] [--json]`「找我的」：等你答的題、要你自己做的事（在某格說一句、簽章、沒選項的）、CI 紅、卡住的卡（同一張卡只列一則）一份清單，加上首頁數字方塊要的數（最久、逾期）和每個頻道的「等你 N、卡住 N」。Kit 面板和手機用同一支；滑掉的寫回 kit（`--clear`），換台還在。別台轉到放卡片那台跑（api 1.60；卡 #171）。
+- 新：Claude 的 Stop 鉤子把這一輪最後說的一句（有問句挑問句，跟 `kit agents --open` 同一套）用 `hc report idle --said` 存在那一格，`hc get/ls --json` 的 `said`、`said_ms` 看得到（要 core 有 `--said` 的版本；舊的 hc 不收就算了）。辦公室「進某一格」的整頁摘要用它（卡 #171）。
 - 新：任務卡的 JSON（`kit task list/show --json`、`kit status --json` 的 `tasks`）多了 `said`：格子自己說的最新一句，不算 app-ci 這類程式的通知和巡邏。卡片清單第二行用它，不會被機器通知蓋掉（卡 #171）。
 - 新：`kit office mine` 加「回你」（你在 App／手機答了題之後，別格在那張卡上的回話）和 CI 紅在哪一步（`step`，首頁 CI 方塊寫）。
 - 修：巡查把「前面的行動做完了、自己在等事件（例如等站長放行 `--wait ask:`）」的行動也報成「等的行動都做完了還沒開始」；它在等，不算沒開始（#152 行動 12 被報了 2 小時）。

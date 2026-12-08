@@ -5620,6 +5620,7 @@ EOF2
             hin=""; [ -z "$hook" ] || hin=$(cat)                         # (what Claude hands over: stop_hook_active)
             [ -z "$hook" ] || pend_expire >/dev/null 2>&1                # (every machine with an agent: a --default whose time came)
             [ -z "$hook" ] || herdr_state idle                           # (blocked below: working again)
+            [ -z "$hook" ] || herdr_said "$hin"                          # (its last words on its terminal: the office's tab page, #171)
             here_tab; out=""
             [ -z "$H_TAB" ] || [ -n "$far" ] || split_due                  # (a split meeting due on a card this tab took: opened now, or not needed)
             if [ -z "$H_TAB" ]; then :
@@ -6967,6 +6968,14 @@ herdr_state() { # herdr_state working|idle : from Claude's hooks, tell Herdr wha
     done
     [ -n "$t" ] && [ -w "/dev/$t" ] || return 0
     printf '\033]7501;state=%s:app=claude-code\033\\' "$1" > "/dev/$t" 2>/dev/null || :
+}
+herdr_said() { # herdr_said HOOK_JSON : from Claude's Stop hook, what it last said (its transcript, as kit agents --open) kept on its terminal: hc report --said
+    # (core with said, 0.1.24+; an older hc refuses --said: nothing kept, nothing said)
+    [ "${CLAUDECODE:-}" = 1 ] && [ -n "${HC_TERMINAL_ID:-}" ] && command -v hc >/dev/null 2>&1 || return 0
+    local tp s
+    tp=$(str_of transcript_path "$1"); [ -n "$tp" ] && [ -f "$tp" ] || return 0
+    s=$(open_said "$tp" 2>/dev/null); [ -n "$s" ] || return 0
+    hc report idle --app claude-code --said "$s" >/dev/null 2>&1 || :
 }
 tool_title_of() { case $1 in claude) echo Claude Code;; codex) echo Codex;; *) echo omp;; esac; }
 tell_ver() { [ -f "$STATE" ] && awk -F'\t' '$1 == "ver" || $1 ~ /^dir:.*:ver$/ { print $1 "\t" $2 "\t" $3 }' "$STATE"; return 0; }
