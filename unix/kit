@@ -4502,7 +4502,7 @@ function flush(   i, j, k, st, ti, ch, go, ve, wy, bd, pv, ls, last, since, hit,
             if (ok) print j "\037" wto(i, on, ord, no) "\037" X[i] }
         return }
     if (mode == "event") { for (j = 1; j <= nc; j++) { i = ci[j]; if (dn[j] || !(j in wk) || (j in wm) || wkd(j) != evk) continue
-            x = wky(j); if (evk ~ /^(ci|review)$/ ? index(x, evkey) != 1 && index(evkey, x) != 1 : x != evkey) continue
+            x = wky(j); if (evk ~ /^(ci|scratch|review)$/ ? index(x, evkey) != 1 && index(evkey, x) != 1 : x != evkey) continue
             print id "\037" j "\037" wto(i, on, ord, no) "\037" X[i] "\037" ch }
         return }
     if (mode == "line") { print "#" id " [" st "] " ti "（" (ch != "" ? "#" ch "，" : "") (agt != "" ? agt "，" : "") ago(T[n]) "）"; return }
@@ -4818,10 +4818,10 @@ split_close() { # split_close : each "id US splitx US m US channel" line on stdi
 }
 wait_key() { # wait_key KIND KEY : WKEY, the key as kept (a sha in lowercase; time: unix seconds, HH:MM the next one today or
     # tomorrow), else usage (what a sender or an agent hands kit: checked here, not trusted)
-    local re1='^[0-9]{9,11}$' re2='^([01][0-9]|2[0-3]):([0-5][0-9])$' n h m sec bad="不對的鍵：$1:$2（ci、review：7 到 40 位的 sha；pr、deploy：PR 號碼；ask：kit pending 的名字、agent、格子或 <機器>/<格>；on：小寫英文字母、數字、-，最多 40 個字；time：Unix 秒或 HH:MM）"
+    local re1='^[0-9]{9,11}$' re2='^([01][0-9]|2[0-3]):([0-5][0-9])$' n h m sec bad="不對的鍵：$1:$2（ci、scratch、review：7 到 40 位的 sha；pr、deploy：PR 號碼；ask：kit pending 的名字、agent、格子或 <機器>/<格>；on：小寫英文字母、數字、-，最多 40 個字；time：Unix 秒或 HH:MM）"
     WKEY=$2
     case $1 in
-        ci|review) case $2 in ""|*[!0-9a-fA-F]*) die_c usage "$bad";; esac; [ ${#2} -ge 7 ] && [ ${#2} -le 40 ] || die_c usage "$bad"
+        ci|scratch|review) case $2 in ""|*[!0-9a-fA-F]*) die_c usage "$bad";; esac; [ ${#2} -ge 7 ] && [ ${#2} -le 40 ] || die_c usage "$bad"
             WKEY=$(printf '%s' "$2" | tr 'A-F' 'a-f');;
         pr|deploy) case $2 in ""|0*|*[!0-9]*) die_c usage "$bad";; esac; [ ${#2} -le 9 ] || die_c usage "$bad";;   # (deploy: that PR live, kit event pr N deployed)
         ask) WKEY=$(addr_here "$2"); far_tab "$2" || case $2 in ""|.*|*[!A-Za-z0-9._-]*) die_c usage "$bad";; esac; [ ${#2} -le 64 ] || die_c usage "$bad";;   # (<machine>/<tab>: a tab there)
@@ -4832,14 +4832,14 @@ wait_key() { # wait_key KIND KEY : WKEY, the key as kept (a sha in lowercase; ti
                 WKEY=$(( n - h * 3600 - m * 60 - sec + 10#${BASH_REMATCH[1]} * 3600 + 10#${BASH_REMATCH[2]} * 60 ))
                 [ "$WKEY" -gt "$n" ] || WKEY=$((WKEY + 86400))
             else die_c usage "$bad"; fi;;
-        *) die_c usage "等的種類只能是 ci、pr、deploy、review、ask、on、time：$1";;
+        *) die_c usage "等的種類只能是 ci、scratch、pr、deploy、review、ask、on、time：$1";;
     esac
 }
 wait_spec() { # wait_spec KIND:KEY [ETA] : WKIND WKEY WETA (minutes; empty: none, ask's default), else usage
     case $1 in *:*) ;; *) die_c usage "--wait 要寫成 種類:鍵（ci:<sha>、pr:<號碼>、deploy:<PR 號碼>、review:<sha>、ask:<名字>、on:<名字>、time:<Unix 秒或 HH:MM>）：$1";; esac
     WKIND=${1%%:*}; wait_key "$WKIND" "${1#*:}"
     case ${2-} in
-        "") case $WKIND in ci) WETA=40;; pr) WETA=60;; review|deploy) WETA=180;; *) WETA="";; esac;;
+        "") case $WKIND in ci|scratch) WETA=40;; pr) WETA=60;; review|deploy) WETA=180;; *) WETA="";; esac;;
         *[!0-9]*) die_c usage "--eta 只能是數字（分鐘）：$2";;
         *) [ "$WKIND" != time ] || die_c usage "time 不用 --eta：時間到了就叫醒"
            [ ${#2} -le 5 ] && [ $((10#$2)) -ge 1 ] || die_c usage "--eta 要 1 到 99999 分鐘：$2"; WETA=$((10#$2));;
@@ -4874,7 +4874,7 @@ task_wait() { # task_wait K : a wait line for action K on $TF (wait_spec's WKIND
     elif [ -n "$WETA" ]; then dl=$(( now + WETA * 60 )); WSAY="，預計 ${WETA} 分鐘內"; else WSAY=""; fi
     TT_AT=$now task_add wait "$WKIND:$WKEY" "$1|$dl"   # the line's time and the eta from one clock read
     [ "$WKIND" != review ] || task_add set "$WKEY$(t=$(sha_tree "$WKEY"); printf '%s' "${t:+ $t}")" sent                # waiting for a review of it: the sha sent for review
-    case $WKIND in ci|review) [ -f "$TASK_DIR/events.tsv" ] || return 0;; *) return 0;; esac
+    case $WKIND in ci|scratch|review) [ -f "$TASK_DIR/events.tsv" ] || return 0;; *) return 0;; esac
     local r; r=$(LC_ALL=C awk -F'\t' -v kd="$WKIND" -v y="$WKEY" '$2 == kd && (index($3, y) == 1 || index(y, $3) == 1) { r = $4; t = $1 }   # its newest line
         END { if (r == "ok" || r == "fail") print r " " t }' "$TASK_DIR/events.tsv")
     [ -n "$r" ] || return 0                                            # its result came before this wait (t1h waited ci:<a sha green an hour before>, #152): met now, said
@@ -5686,12 +5686,12 @@ event_card() { # event_card KIND KEY TASK NOTE : the card an event no action wai
     done
     for c in $(task_ids); do
         awk -F'\t' -v k="$1" -v y="$2" '($2 == "wait" || $2 == "set" && $6 == "event") && index($5, k ":") == 1 { x = substr($5, length(k) + 2)
-            if (k ~ /^(ci|review)$/ ? index(x, y) == 1 || index(y, x) == 1 : x == y) { f = 1; exit } } END { exit !f }' "$TASK_DIR/$c.tsv" && { printf '%s\n' "$c"; return 0; }
+            if (k ~ /^(ci|scratch|review)$/ ? index(x, y) == 1 || index(y, x) == 1 : x == y) { f = 1; exit } } END { exit !f }' "$TASK_DIR/$c.tsv" && { printf '%s\n' "$c"; return 0; }
     done
     return 1
 }
-cmd_event() { # kit event ci|pr|deploy|review|ask|on <key> <result> [--note "…"] [--task N] [--channel C] [--pr N] [--covers SHA,...] [--action K,...] [--json] (README: kit event)
-    local use="用法：kit event ci|pr|deploy|review|ask|on <鍵> <結果> [--note \"說明\"] [--task 編號] [--channel 頻道] [--pr 號碼] [--covers sha,sha] [--action 行動,行動] [--json]"
+cmd_event() { # kit event ci|scratch|pr|deploy|review|ask|on <key> <result> [--note "…"] [--task N] [--channel C] [--pr N] [--covers SHA,...] [--action K,...] [--json] (README: kit event)
+    local use="用法：kit event ci|scratch|pr|deploy|review|ask|on <鍵> <結果> [--note \"說明\"] [--task 編號] [--channel 頻道] [--pr 號碼] [--covers sha,sha] [--action 行動,行動] [--json]"
     local dw="" json="" a np=0 kd="" ky="" rs="" note="" tk="" ec="" tt="" nx="" nd="" pn="" pw="" po=null op=false out js="" id j ag t x ch dk w n pg="" gw="" gf k cv="" cs="" cw="" ac="" ta="" md="" pf=""
     for a in "$@"; do [ "$a" = --json ] && { json=1; json_mode; break; }; done
     for a in "$@"; do                                              # (checked here: "$@" kept for the cards' machine)
@@ -5704,7 +5704,7 @@ cmd_event() { # kit event ci|pr|deploy|review|ask|on <key> <result> [--note "…
         esac
     done
     [ -z "$nx" ] && [ $np = 3 ] || die_c usage "$use"
-    case $kd in ci|pr|deploy|review|ask|on) ;; *) die_c usage "事件的種類只能是 ci、pr、deploy、review、ask、on：$kd";; esac
+    case $kd in ci|scratch|pr|deploy|review|ask|on) ;; *) die_c usage "事件的種類只能是 ci、scratch、pr、deploy、review、ask、on：$kd";; esac   # scratch: a try run (app-ci --scratch), not main's CI (ci): one waiting for main isn't woken by it (t1d6, #152)
     wait_key "$kd" "$ky"
     case $rs in [a-z]*) case $rs in *[!a-z0-9_-]*) rs=;; esac;; *) rs=;; esac
     [ -n "$rs" ] && [ ${#rs} -le 20 ] || die_c usage "結果只能有小寫英文字母、數字、_、-，最多 20 個字（例如 ok、fail、merged、answered）"
@@ -5723,7 +5723,7 @@ cmd_event() { # kit event ci|pr|deploy|review|ask|on <key> <result> [--note "…
         case $ac in *[!0-9,]*) die_c usage "--action 只能是行動編號（用 , 隔開，最多 10 個）：$ac";; esac
         act_list "$ac" && [ -n "$ACTS" ] || die_c usage "--action 只能是行動編號（用 , 隔開，最多 10 個）：$ac"; ac=$ACTS
     fi
-    case $kd:$tk in ci:|review:)                                   # the commit's Task: N (and Action: K), when this folder's repo has it (here: the repo is here)
+    case $kd:$tk in ci:|scratch:|review:)                          # the commit's Task: N (and Action: K), when this folder's repo has it (here: the repo is here)
         commit_trail "$WKEY"; tt=$CT; [ -z "$tt" ] || [ "$kd" != ci ] || [ -n "$ac" ] || ta=$CA;; esac
     if [ -z "${KIT_TASKS_HERE:-}" ] && [ -n "$(office_get tasks)" ]; then   # the cards are on another machine: kit event there
         task_far event "$@" ${tt:+--task "$tt"} ${ta:+--action "$ta"}
@@ -5735,7 +5735,7 @@ cmd_event() { # kit event ci|pr|deploy|review|ask|on <key> <result> [--note "…
         dw=$(TASK_EVK=deploy TASK_EVKEY=$WKEY task_list event)      # (some: the pr event below is not "none waited")
         ( KIT_EVENT_SUB=1 cmd_event deploy "$WKEY" deployed ${note:+--note "$note"} ${tk:+--task "$tk"} ) >/dev/null 2>&1 3>/dev/null || :
     fi
-    case $kd:$rs in ci:queued|ci:running|ci:merged) pg=1;; esac     # CI's progress (queued, running, merged into another run): not the end
+    case $kd:$rs in ci:queued|ci:running|ci:merged|scratch:queued|scratch:running) pg=1;; esac     # CI's progress (queued, running, merged into another run): not the end
     case $kd:$rs in pr:blocked|pr:stale) nd=1;; *) nd=;; esac       # a PR stuck (green but held by a label/WIP/draft, or idle): wake who waits, keep waiting
     here_tab
     mkdir -p "$TASK_DIR" 2>/dev/null; [ -w "$TASK_DIR" ] || die_c no-write "寫不進 $TASK_DIR"
@@ -5751,7 +5751,7 @@ cmd_event() { # kit event ci|pr|deploy|review|ask|on <key> <result> [--note "…
         pw=$(TASK_EVK=pr TASK_EVKEY=$pn task_list event); [ -z "$pw" ] || out=$(printf '%s\n%s' "$out" "$pw")
         pw=" $(printf '%s\n' "$pw" | awk -F"$US" 'NF { printf "%s:%s ", $1, $2 }')"
     fi
-    dk=$WKEY; case $kd in ci|review) dk=${WKEY:0:7};; esac; w=$(event_word "$rs")
+    dk=$WKEY; case $kd in ci|scratch|review) dk=${WKEY:0:7};; esac; w=$(event_word "$rs")
     [ -n "$json" ] || say "記下事件：$kd $dk $w"
     while IFS=$US read -r id j ag t x ch; do
         [ -n "$id" ] || continue
@@ -6985,7 +6985,7 @@ task_evkeys() { # task_evkeys all|K... : the hc keys an event woke those actions
         END { for (k in W) if (ks == " all " || index(ks, " " k " ")) m[W[k]] = 1; if (ks != " all ") for (k in W) if (!index(ks, " " k " ") && !(k in D)) delete m[W[k]]; for (x in m) print x }' "$TF")
     [ -n "$w" ] && [ -f "$TASK_DIR/events.tsv" ] || return 0
     LC_ALL=C awk -F'\t' -v n="$TN" -v w="$w" 'BEGIN { c = split(w, L, "\n") } { for (i = 1; i <= c; i++) { p = index(L[i], ":"); kd = substr(L[i], 1, p - 1); y = substr(L[i], p + 1)
-        if ($2 == kd && (kd ~ /^(ci|review)$/ ? index($3, y) == 1 || index(y, $3) == 1 : $3 == y) && !s[$2 ":" $3]++) print "task:" n ":event:" $2 ":" $3 } }' "$TASK_DIR/events.tsv"
+        if ($2 == kd && (kd ~ /^(ci|scratch|review)$/ ? index($3, y) == 1 || index(y, $3) == 1 : $3 == y) && !s[$2 ":" $3]++) print "task:" n ":event:" $2 ":" $3 } }' "$TASK_DIR/events.tsv"
 }
 COMPACTS="$KIT_CONF/compact.tsv"                     # the Kit panel's 自動壓縮 per agent: "address TAB queued|sent|done TAB when (epoch)"; older than 30 minutes: gone
 cmd_compact() { # kit compact ADDRESS queued|sent|done|clear : the Kit panel says where its 自動壓縮 of that agent is, for every screen (kit status --json "compact")
@@ -10360,7 +10360,7 @@ kit - 管理 AI 寫程式工具的 rule、skill、MCP 和 agent
                                     最近一個開著的會議到第幾步、主管整理的做法、建議哪個
   kit task stopcheck [--json]       這一格還有什麼要做（輪到它的行動，別人接的卡上派給它的也算；等它回的會議；在等事件還沒到的不算）
   kit task mine                     這一格手上還沒做完的卡（編號、頻道、標題）
-  kit event ci|pr|deploy|review|ask|on <鍵> <結果> [--note "說明"] [--task 編號] [--channel 頻道] [--covers sha,sha] [--action 行動,行動] [--json]
+  kit event ci|scratch|pr|deploy|review|ask|on <鍵> <結果> [--note "說明"] [--task 編號] [--channel 頻道] [--covers sha,sha] [--action 行動,行動] [--json]
                                     事件進來（CI、PR、審查、回答、on:<名字> 別的事）：記下，等它的行動標成到了、叫醒那一格；沒人等：記在相關的任務或頻道
                                     ci 的 queued、running、merged 是進度：只記在等它的行動上，不叫醒
                                     --covers：這一輪一起測了哪些較舊的 commit（沒單獨測的），等它們的行動也照這輪的結果叫醒

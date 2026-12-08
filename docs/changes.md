@@ -48,6 +48,7 @@
 - 新：commit-msg 鉤子遇到 `KIT_CI=1` 照樣放行，但每次都記一行到 `~/.config/agentkit/kit-ci.log`（時間、格、使用者@主機、repo、commit 標題），誰繞過檢查看得到（t1h 審 385：`KIT_CI=1` 誰都能設；卡 #71）。
 - 修：`kit sync` 每次都把 Claude 的 kit 外掛快取（`~/.claude/plugins/cache/kit`）改成別人不能寫；以前只有重裝外掛時才改，6e6606f 之前就裝好、內容沒變的快取一直是 775／664，hook 不會跑（home/t1h 驗卡 #152 行動 #29 時發現）。
 - 修：巡邏找「同一件事做了 3 次」時，不算程式經 hc 送到卡上的訊息（送的人沒有 agent、也不是格，例如探針的 `home/jay`）：那本身就是機制，以前會被當成有人手動重做，自動加「做成機制」行動（卡 #90 行動 30，t1d6 在 #171 提）。
+- 新：事件種類 `scratch`：試跑區（`app-ci --scratch`）送 `kit event scratch <sha> ok|fail|queued|running`，只叫醒 `--wait scratch:<sha>`；`--wait ci:<sha>` 只等正式那輪（以前同一個 sha 試跑綠就把等正式 CI 的行動叫醒，t1d6 卡 #137、#42、#160、#168，卡 #152 行動 33）。app-ci 改送 `scratch` 之前，試跑照舊送 `ci`。
 
 ## 0.32.13（2026-12-08）
 

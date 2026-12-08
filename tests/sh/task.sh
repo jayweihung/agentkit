@@ -1069,4 +1069,16 @@ check "task check-commit, KIT_CI=1: let through, the use kept in kit-ci.log (tab
 t3	$(id -un)@$(hostname -s 2>/dev/null || uname -n)	$(cd "$WA/w" && git rev-parse --show-toplevel)	fix x" ]'
 if [ -n "$PWSH" ]; then kc2=$(kc "$PWSH" -NoProfile -File "$HERE/../windows/kit.ps1")
     check "kit.ps1 check-commit, KIT_CI=1: the same" '[ "$kc2" = "$kc1" ]'; fi
+sx() { # sx KIT... : action 1 waits ci:abcdef1 (main), action 2 scratch:abcdef1; a scratch green, then main's; each act's met lines as they came
+    rm -rf "$WA"; mkdir -p "$WA/conf" "$WA/w"
+    ( cd "$WA/w"; export AGENTKIT_CONFIG="$WA/conf" PATH="$FHC:$PATH"; unset HC_TERMINAL_ID; "$@" task new "等 main" >/dev/null 2>&1
+      "$@" task act 1 "main 綠了才收" --wait ci:abcdef1 >/dev/null 2>&1; "$@" task act 1 "試跑綠了就推" --wait scratch:abcdef1 >/dev/null 2>&1
+      "$@" event scratch abcdef1 ok --note 試跑 >/dev/null 2>&1; echo "after scratch: $(cut -f2,6 "$WA/conf/notes/tasks/1.tsv" | grep -c '^met')"
+      "$@" event ci abcdef1 ok --note main >/dev/null 2>&1; echo "after ci: $(cut -f2,6 "$WA/conf/notes/tasks/1.tsv" | grep '^met' | cut -f2 | tr '\n' ' ')" )
+}
+sx1=$(sx "$KIT")
+check "event scratch <sha>: wakes scratch:<sha> only; ci:<sha> (main) waits for main's (t1d6, #152)" '[ "$sx1" = "after scratch: 1
+after ci: 2|ok 1|ok " ]'
+if [ -n "$PWSH" ]; then sx2=$(sx "$PWSH" -NoProfile -File "$HERE/../windows/kit.ps1")
+    check "kit.ps1 event scratch: the same" '[ "$sx2" = "$sx1" ]'; fi
 finish

@@ -6224,7 +6224,7 @@ function Task-Cards([string]$mode, $ids, [bool]$all = $false, [int]$max = 0, [st
             for ($j = 1; $j -le $ci.Count; $j++) {
                 $e = $ev[$ci[$j - 1]]; if ($dn.ContainsKey("$j") -or -not $wk.ContainsKey("$j") -or $wm.ContainsKey("$j") -or (& $wkd $j) -cne $evq[0]) { continue }
                 $x = & $wky $j
-                if ($(if ($evq[0] -cin 'ci', 'review') { -not $x.StartsWith($evq[1], [StringComparison]::Ordinal) -and -not $evq[1].StartsWith($x, [StringComparison]::Ordinal) } else { $x -cne $evq[1] })) { continue }
+                if ($(if ($evq[0] -cin 'ci', 'scratch', 'review') { -not $x.StartsWith($evq[1], [StringComparison]::Ordinal) -and -not $evq[1].StartsWith($x, [StringComparison]::Ordinal) } else { $x -cne $evq[1] })) { continue }
                 "$id" + $US + $j + $US + (& $wto $e) + $US + $e[4] + $US + $ch
             }
             continue
@@ -7211,12 +7211,12 @@ function Task-MeetSend([string]$n, [string]$f, [string]$tx, [string]$ags, $ht) {
 }
 function Wait-Key([string]$kd, [string]$ky) { # the key as kept (a sha in lowercase; time: unix seconds, HH:MM the next one today or
     # tomorrow), else usage (what a sender or an agent hands kit: checked here, not trusted) (as unix/kit's wait_key)
-    $bad = "不對的鍵：${kd}:${ky}（ci、review：7 到 40 位的 sha；pr、deploy：PR 號碼；ask：kit pending 的名字、agent、格子或 <機器>/<格>；on：小寫英文字母、數字、-，最多 40 個字；time：Unix 秒或 HH:MM）"
-    if ($kd -cin 'ci', 'review') { if ($ky -cnotmatch '^[0-9a-fA-F]{7,40}\z') { Die-C usage $bad }; return $ky.ToLowerInvariant() }
+    $bad = "不對的鍵：${kd}:${ky}（ci、scratch、review：7 到 40 位的 sha；pr、deploy：PR 號碼；ask：kit pending 的名字、agent、格子或 <機器>/<格>；on：小寫英文字母、數字、-，最多 40 個字；time：Unix 秒或 HH:MM）"
+    if ($kd -cin 'ci', 'scratch', 'review') { if ($ky -cnotmatch '^[0-9a-fA-F]{7,40}\z') { Die-C usage $bad }; return $ky.ToLowerInvariant() }
     if ($kd -cin 'pr', 'deploy') { if ($ky -cnotmatch '^[1-9][0-9]{0,8}\z') { Die-C usage $bad }; return $ky }   # (deploy: that PR live, kit event pr N deployed)
     if ($kd -ceq 'ask') { if ($ky -cnotmatch '^[A-Za-z0-9_-][A-Za-z0-9._-]{0,63}\z' -and -not ((Far-Tab $ky) -and $ky.Length -le 64)) { Die-C usage $bad }; return (Addr-Here $ky) }   # (<machine>/<tab>: a tab there)
     if ($kd -ceq 'on') { if ($ky -cnotmatch '^[a-z0-9-]{1,40}\z') { Die-C usage $bad }; return $ky }   # anything else, by its name (the whole name)
-    if ($kd -cne 'time') { Die-C usage "等的種類只能是 ci、pr、deploy、review、ask、on、time：$kd" }
+    if ($kd -cne 'time') { Die-C usage "等的種類只能是 ci、scratch、pr、deploy、review、ask、on、time：$kd" }
     if ($ky -cmatch '^[0-9]{9,11}\z') { return [string][long]$ky }
     if ($ky -cnotmatch '^([01][0-9]|2[0-3]):([0-5][0-9])\z') { Die-C usage $bad }
     $nw = [DateTimeOffset]::Now; $n = $nw.ToUnixTimeSeconds()                # shortcut: the day DST changes it is an hour off
@@ -7227,7 +7227,7 @@ function Wait-Key([string]$kd, [string]$ky) { # the key as kept (a sha in lowerc
 function Wait-Spec([string]$w, [string]$eta) { # @(kind, key, eta minutes ('': none, ask's default)), else usage (as unix/kit's wait_spec)
     $i = $w.IndexOf(':'); if ($i -lt 0) { Die-C usage "--wait 要寫成 種類:鍵（ci:<sha>、pr:<號碼>、review:<sha>、ask:<名字>、on:<名字>、time:<Unix 秒或 HH:MM>）：$w" }
     $kd = $w.Substring(0, $i); $ky = Wait-Key $kd $w.Substring($i + 1)
-    if (-not $eta) { $m = switch -CaseSensitive ($kd) { 'ci' { '40' } 'pr' { '60' } 'review' { '180' } 'deploy' { '180' } default { '' } } }
+    if (-not $eta) { $m = switch -CaseSensitive ($kd) { 'ci' { '40' } 'scratch' { '40' } 'pr' { '60' } 'review' { '180' } 'deploy' { '180' } default { '' } } }
     elseif ($eta -cnotmatch '^[0-9]+\z') { Die-C usage "--eta 只能是數字（分鐘）：$eta" }
     else {
         if ($kd -ceq 'time') { Die-C usage 'time 不用 --eta：時間到了就叫醒' }
@@ -7243,7 +7243,7 @@ function Task-Wait([string]$f, [string]$k, $w, $ht) { # a wait line for action K
     Task-Add $f 'wait' "$($w[0]):$($w[1])" "$k|$dl" $ht[1] $ht[0] "$now"   # the line's time and the eta from one clock read
     if ($w[0] -ceq 'review') { Task-Add $f 'set' (Task-ShaT $w[1]) 'sent' $ht[1] $ht[0] }   # waiting for a review of it: the sha sent for review
     $e = Join-Path $TaskDir 'events.tsv'
-    if (($w[0] -ceq 'ci' -or $w[0] -ceq 'review') -and (Test-Path -LiteralPath $e -PathType Leaf)) {   # its result came before this wait: met now, said (as unix/kit's)
+    if ($w[0] -cin 'ci', 'scratch', 'review' -and (Test-Path -LiteralPath $e -PathType Leaf)) {   # its result came before this wait: met now, said (as unix/kit's)
         $r = ''; $rt = ''
         foreach ($l in [IO.File]::ReadAllLines($e, $Utf8)) { $c = $l.Split("`t"); if ($c.Count -ge 4 -and $c[1] -ceq $w[0] -and ($c[2].StartsWith($w[1], [StringComparison]::Ordinal) -or $w[1].StartsWith($c[2], [StringComparison]::Ordinal))) { $r = $c[3]; $rt = $c[0] } }
         if ($r -ceq 'ok' -or $r -ceq 'fail') {
@@ -7320,7 +7320,7 @@ function Event-Card([string]$kd, [string]$ky, [string]$tk, [string]$note) { # th
         foreach ($l in [IO.File]::ReadAllLines((Join-Path $TaskDir "$c.tsv"), $Utf8)) {
             $e = $l.Split("`t"); if ($e.Count -lt 5 -or -not ($e[1] -ceq 'wait' -or ($e[1] -ceq 'set' -and $e.Count -ge 6 -and $e[5] -ceq 'event')) -or -not $e[4].StartsWith("${kd}:", [StringComparison]::Ordinal)) { continue }
             $x = $e[4].Substring($kd.Length + 1)
-            if ($(if ($kd -cin 'ci', 'review') { $x.StartsWith($ky, [StringComparison]::Ordinal) -or $ky.StartsWith($x, [StringComparison]::Ordinal) } else { $x -ceq $ky })) { return [string]$c }
+            if ($(if ($kd -cin 'ci', 'scratch', 'review') { $x.StartsWith($ky, [StringComparison]::Ordinal) -or $ky.StartsWith($x, [StringComparison]::Ordinal) } else { $x -ceq $ky })) { return [string]$c }
         }
     }
     ''
@@ -7339,8 +7339,8 @@ function Commit-Trail([string]$sha) { # @(its Task: trailer (a number), its Acti
     $t = [string](@(Git-Q log -1 '--format=%(trailers:key=Task,valueonly)' $sha -- | ForEach-Object { $_ -replace '[ \r]', '' } | Where-Object { $_ -cmatch '^[0-9]{1,9}\z' }) | Select-Object -First 1)
     , @($t, (Act-List (@(Git-Q log -1 '--format=%(trailers:key=Action,valueonly)' $sha --) -join "`n"))[0])
 }
-function Cmd-Event($rest) { # kit event ci|pr|deploy|review|ask|on <key> <result> [--note "…"] [--task N] [--channel C] [--pr N] [--covers SHA,...] [--action K,...] [--json] (as unix/kit's cmd_event)
-    $use = '用法：kit event ci|pr|deploy|review|ask|on <鍵> <結果> [--note "說明"] [--task 編號] [--channel 頻道] [--pr 號碼] [--covers sha,sha] [--action 行動,行動] [--json]'
+function Cmd-Event($rest) { # kit event ci|scratch|pr|deploy|review|ask|on <key> <result> [--note "…"] [--task N] [--channel C] [--pr N] [--covers SHA,...] [--action K,...] [--json] (as unix/kit's cmd_event)
+    $use = '用法：kit event ci|scratch|pr|deploy|review|ask|on <鍵> <結果> [--note "說明"] [--task 編號] [--channel 頻道] [--pr 號碼] [--covers sha,sha] [--action 行動,行動] [--json]'
     $rest = @($rest | Where-Object { $null -ne $_ })
     $json = $false; foreach ($a in $rest) { if ([string]$a -ceq '--json') { $json = $true; $script:JsonOut = $true; break } }
     $pos = New-List; $note = ''; $tk = ''; $ec = ''; $pn = ''; $cv = ''; $ac = ''   # (checked here: $rest kept for the cards' machine)
@@ -7357,7 +7357,7 @@ function Cmd-Event($rest) { # kit event ci|pr|deploy|review|ask|on <key> <result
     }
     if ($pos.Count -ne 3) { Die-C usage $use }
     if ($pn) { if ($pos[0] -cne 'ci') { Die-C usage '--pr 只給 ci 事件用' }; if ($pn -cnotmatch '^[1-9][0-9]{0,8}\z') { Die-C usage "--pr 只能是 PR 號碼：$pn" } }
-    $kd = [string]$pos[0]; if ($kd -cnotin 'ci', 'pr', 'deploy', 'review', 'ask', 'on') { Die-C usage "事件的種類只能是 ci、pr、deploy、review、ask、on：$kd" }
+    $kd = [string]$pos[0]; if ($kd -cnotin 'ci', 'scratch', 'pr', 'deploy', 'review', 'ask', 'on') { Die-C usage "事件的種類只能是 ci、scratch、pr、deploy、review、ask、on：$kd" }
     $ky = Wait-Key $kd ([string]$pos[1]); $rs = [string]$pos[2]
     if ($rs -cnotmatch '^[a-z][a-z0-9_-]{0,19}\z') { Die-C usage '結果只能有小寫英文字母、數字、_、-，最多 20 個字（例如 ok、fail、merged、answered）' }
     if ($note) { $note = Task-Text $note $use }
@@ -7375,7 +7375,7 @@ function Cmd-Event($rest) { # kit event ci|pr|deploy|review|ask|on <key> <result
         $al = Act-List $ac; if ($ac -cnotmatch '^[0-9,]+\z' -or -not $al[1] -or -not $al[0]) { Die-C usage "--action 只能是行動編號（用 , 隔開，最多 10 個）：$ac" }; $ac = $al[0]
     }
     $tt = ''; $ta = ''
-    if (-not $tk -and $kd -cin 'ci', 'review') {                       # the commit's Task: N (and Action: K), when this folder's repo has it (here: the repo is here)
+    if (-not $tk -and $kd -cin 'ci', 'scratch', 'review') {                       # the commit's Task: N (and Action: K), when this folder's repo has it (here: the repo is here)
         $ct = Commit-Trail $ky; $tt = $ct[0]; if ($tt -and $kd -ceq 'ci' -and -not $ac) { $ta = $ct[1] }
     }
     if (-not $env:KIT_TASKS_HERE -and (Office-Get 'tasks')) {          # the cards are on another machine: kit event there
@@ -7389,7 +7389,7 @@ function Cmd-Event($rest) { # kit event ci|pr|deploy|review|ask|on <key> <result
         $sv = @($script:JsonOut, $script:Quiet, $script:WarnOff, $script:DieThrow); $script:JsonOut = $false; $script:Quiet = $true; $script:WarnOff = $true; $script:DieThrow = $true; $env:KIT_EVENT_SUB = '1'
         try { $sa = @('deploy', $ky, 'deployed'); if ($note) { $sa += @('--note', $note) }; if ($tk) { $sa += @('--task', $tk) }; $null = Cmd-Event $sa } catch { } finally { $env:KIT_EVENT_SUB = $null; $script:JsonOut = $sv[0]; $script:Quiet = $sv[1]; $script:WarnOff = $sv[2]; $script:DieThrow = $sv[3] }
     }
-    $pg = $kd -ceq 'ci' -and $rs -cin 'queued', 'running', 'merged'    # CI's progress (queued, running, merged into another run): not the end
+    $pg = ($kd -ceq 'ci' -and $rs -cin 'queued', 'running', 'merged') -or ($kd -ceq 'scratch' -and $rs -cin 'queued', 'running')    # CI's progress (queued, running, merged into another run): not the end
     $nd = $kd -ceq 'pr' -and $rs -cin 'blocked', 'stale'              # a PR stuck (green but held by a label/WIP/draft, or idle): wake who waits, keep waiting
     $ht = Here-Tab
     try { Ensure-Dir $TaskDir } catch { }
@@ -7405,7 +7405,7 @@ function Cmd-Event($rest) { # kit event ci|pr|deploy|review|ask|on <key> <result
     if ($pn -and -not $pg) {                                           # --pr N: the PR's CI ended: who waits for pr:N is woken too (the wait stays: merged ends it)
         foreach ($x in @(Task-Cards 'event' @(Task-Ids) $false 0 '' '' 7200 @('', '', '') @('pr', $pn, ''))) { $c = ([string]$x).Split([char]31); $pw["$($c[0]):$($c[1])"] = 1; $out += $x }
     }
-    $dk = if ($kd -cin 'ci', 'review') { $ky.Substring(0, 7) } else { $ky }; $w = Event-Word $rs
+    $dk = if ($kd -cin 'ci', 'scratch', 'review') { $ky.Substring(0, 7) } else { $ky }; $w = Event-Word $rs
     if (-not $json) { Say "記下事件：$kd $dk $w" }
     $js = New-List; $gw = New-List; $gj = @{}
     foreach ($x in $out) {
@@ -8509,7 +8509,7 @@ function Task-EvKeys([string]$n, [string]$f, [string[]]$ks) { # the hc keys an e
     $seen = @{}
     foreach ($l in @([IO.File]::ReadAllLines($ef, $Utf8))) { $c = $l.Split("`t"); if ($c.Count -lt 3) { continue }
         foreach ($w in $m) { $p = $w.IndexOf(':'); $kd = $w.Substring(0, $p); $y = $w.Substring($p + 1); if ($c[1] -cne $kd) { continue }
-            $hit = if ($kd -cin 'ci', 'review') { $c[2].StartsWith($y, [StringComparison]::Ordinal) -or $y.StartsWith($c[2], [StringComparison]::Ordinal) } else { $c[2] -ceq $y }
+            $hit = if ($kd -cin 'ci', 'scratch', 'review') { $c[2].StartsWith($y, [StringComparison]::Ordinal) -or $y.StartsWith($c[2], [StringComparison]::Ordinal) } else { $c[2] -ceq $y }
             if ($hit -and -not $seen.ContainsKey("$($c[1]):$($c[2])")) { $seen["$($c[1]):$($c[2])"] = 1; "task:${n}:event:$($c[1]):$($c[2])" } } }
 }
 function Meet-Unqueue([string]$n, [string]$f, [string]$m) { # meeting M of card N closed: its question still queued for a member who has not had it
@@ -12030,7 +12030,7 @@ kit - 管理 AI 寫程式工具的 rule、skill、MCP 和 agent
                                     最近一個開著的會議到第幾步、主管整理的做法、建議哪個
   kit task stopcheck [--json]       這一格還有什麼要做（輪到它的行動，別人接的卡上派給它的也算；等它回的會議；在等事件還沒到的不算）
   kit task mine                     這一格手上還沒做完的卡（編號、頻道、標題）
-  kit event ci|pr|deploy|review|ask|on <鍵> <結果> [--note "說明"] [--task 編號] [--channel 頻道] [--covers sha,sha] [--action 行動,行動] [--json]
+  kit event ci|scratch|pr|deploy|review|ask|on <鍵> <結果> [--note "說明"] [--task 編號] [--channel 頻道] [--covers sha,sha] [--action 行動,行動] [--json]
                                     事件進來（CI、PR、審查、回答、on:<名字> 別的事）：記下，等它的行動標成到了、叫醒那一格；沒人等：記在相關的任務或頻道
                                     ci 的 queued、running、merged 是進度：只記在等它的行動上，不叫醒
                                     --covers：這一輪一起測了哪些較舊的 commit（沒單獨測的），等它們的行動也照這輪的結果叫醒
