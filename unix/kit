@@ -4073,7 +4073,7 @@ pend_sig_check() { # pend_sig_check MSG SIG AT : an answer's signature checked b
     # used again), signed by none of the keys (bad-sig). The keys: only root's pinned file, root's and not writable here (the
     # App's pub.txt is not: an agent can write it, make a key and sign itself, t1h); one a line (the Mac's and the phone's)
     local f=$SIGN_PUB_PINNED k r d
-    [ -f "$f" ] && [ ! -w "$f" ] && [ "$(stat -f %u "$f" 2>/dev/null || stat -c %u "$f" 2>/dev/null)" = 0 ] ||
+    [ -f "$f" ] && [ ! -w "$f" ] && [ -n "$(find "$f" -prune -user 0 2>/dev/null)" ] ||   # (root's: find, the same on macOS and Linux; GNU stat -f is the file system, t1h)
         die_c no-pub "這台沒有 root 釘住的公鑰（${SIGN_PUB_PINNED}），簽過的回答不收：站長在這台用 sudo 把手機的公鑰釘上去"
     d=$(( $(date +%s) - 10#$3 )); [ ${d#-} -le 600 ] || die_c stale-sig "簽章的時間跟現在差超過 10 分鐘，不收（同一個簽章不能再用）：請重新按指紋簽"
     while IFS= read -r k; do
