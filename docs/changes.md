@@ -8,6 +8,9 @@
 
 更新後要做：每台 `kit self-update`，再 `kit sync`（Claude 的 SubagentStop 鉤子）。
 
+- 新：卡上最後一項行動標做完時，叫接卡的格收卡（#185：三張卡行動全做完卻掛了一天沒人收）。`kit task act N K done` 做完的是最後一項，就用 hc 告訴每個還接著這張卡的格「行動都做完了（最後一項 #K：…）：照卡上的驗證驗過就 kit task done N …，還有事就加下一項」，卡上記一行 notice；標的就是接卡的那格，直接印這句。
+- 新：`kit task act … --agent` 指到只有 shell、沒有 agent 在跑的格（hc 看前景程式是 bash、zsh、pwsh 這類）就擋下（`usage`）：「那格沒有 agent 在跑，派了沒人做：改派別格，或先在那格開 agent」（#185：派給 svc-gpu/t18 的行動放了一天）。查不到那一格、沒有 hc：照收。
+- 修：commit 寫 `Action: K`，CI 送事件時又帶了 `--task N`（app-ci 都會帶）就不會自動標 done。現在帶 `--task N` 也讀 commit 的 `Action:`，只要 commit 的 `Task:` 就是 N。
 - 新：巡邏自動開「找根因」的卡（站長：巡邏看到卡住，卻沒人問為什麼）。放卡片那台的 `kit office patrol` 發現同一個頻道有 3 張以上的卡卡住超過 4 小時（不算等站長答的題），就開一張「根因：#頻道 的 N 張卡卡住…」，派一個行動給主管、叫醒它：找共同原因、改成機制，`--proof` 附改了什麼；一個頻道開一張，卡沒做完前不再開，做完 12 小時內也不再開（`notes/tasks/rca.tsv`）。張數和時間：`KIT_RCA_MIN`、`KIT_RCA_AGE`（秒）。
 - 新：說明頁和設計稿掛在題目和卡上（#180，站長：題目旁要有按鈕看設計稿；頻道裡大家要看得到同一份，不要誤解）。`kit pending add … --page 檔案`、`kit task say N … --page 檔案`（可多個），話裡寫「說明頁 <名字>」kit 也自己找 agent-page 的同名頁；`status --json` 的 pending 和卡的 JSON 多 `pages`（`{path, url, title, machine}`；`--page` 給網址時 `url` 有值、`path` 是 `null`，面板用瀏覽器開，t56k）。卡上有別台的格時，kit 用 `hc put` 把頁送過去，話後面附它在那台的路徑。
 - 修（資安，#177，t1h 找到）：`kit pending answer --sig` 以前只在這台有 `~/.config/herdr-app/sign/pub.txt` 時才驗，放卡片的那台沒有這個檔，所以隨便一串（例如 `AAAA`）都收下、寫進 decisions.log、叫醒等的行動。現在有 `--sig` 一律驗，都在寫紀錄之前擋：沒有 root 釘住的公鑰 `no-pub`（只認 `/etc/herdr/decision-sign.pub`，要是 root 的、這個帳號寫不進去；Herdr App 的 pub.txt agent 寫得到，不算，t1h）、沒辦法驗 `no-verifier`、簽的時間跟現在差超過 10 分鐘 `stale-sig`（同一個簽章不能拿來答重出的同名題）、對不上 `bad-sig`。公鑰檔可以一行一把（Mac 的、手機的），哪把對都算；`kit decisions verify` 的 `--pub @檔案` 也是一行一把（以前兩把會接成一串，整個不能驗）。「要在 Mac 按指紋簽」改成「要按指紋簽（手機或 Mac）」。

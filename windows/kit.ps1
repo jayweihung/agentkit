@@ -6449,6 +6449,13 @@ function Task-Reach([string]$n) { # $false when N is a bare tab id (t2, t1d) hc 
     }
     $false
 }
+function Task-Shell([string]$n) { # $true when N's tab (a tab id, <machine>/<tab>, an agent's tab) runs only a shell, no agent to do what it is given;
+    # not found, no hc: $false (as unix/kit's task_shell)
+    if (-not (Has-Command 'hc')) { return $false }
+    $t = $n; if ($n -cnotmatch '^t[0-9]' -and -not $n.Contains('/')) { $t = Task-AgentTab $n; if (-not $t) { return $false } }
+    $j = Hc-Json @('get', $t, '--json'); if (-not $j -or -not $j.foreground) { return $false }
+    ("$($j.foreground.name)".ToLowerInvariant() -creplace '\.exe\z', '') -cin 'bash', '-bash', 'zsh', '-zsh', 'sh', 'dash', 'fish', 'nu', 'pwsh', 'powershell', 'cmd'
+}
 function Task-Repo { # this folder's git repo's name, as a channel name (none: '') (as unix/kit's task_repo)
     $top = "$(@(Git-Q rev-parse --show-toplevel) -join '')".Trim()
     if ($LASTEXITCODE -eq 0 -and $top) { ((([IO.Path]::GetFileName($top.TrimEnd('/', '\'))).ToLowerInvariant() -creplace '[^a-z0-9-]', '-') -creplace '-+', '-').Trim('-') } else { '' }
@@ -7456,8 +7463,9 @@ function Cmd-Event($rest) { # kit event ci|scratch|pr|deploy|review|ask|on <key>
         $al = Act-List $ac; if ($ac -cnotmatch '^[0-9,]+\z' -or -not $al[1] -or -not $al[0]) { Die-C usage "--action 只能是行動編號（用 , 隔開，最多 10 個）：$ac" }; $ac = $al[0]
     }
     $tt = ''; $ta = ''
-    if (-not $tk -and $kd -cin 'ci', 'scratch', 'review') {                       # the commit's Task: N (and Action: K), when this folder's repo has it (here: the repo is here)
-        $ct = Commit-Trail $ky; $tt = $ct[0]; if ($tt -and $kd -ceq 'ci' -and -not $ac) { $ta = $ct[1] }
+    if ($kd -cin 'ci', 'scratch', 'review' -and (-not $tk -or ($kd -ceq 'ci' -and -not $ac))) {   # the commit's Task: N (and Action: K), when this folder's repo has it (here: the repo is here)
+        $ct = Commit-Trail $ky; if (-not $tk) { $tt = $ct[0] }                      # (--task N given, as app-ci does: its Action: still read, when its Task: is that N)
+        if ($ct[0] -and $kd -ceq 'ci' -and -not $ac -and (-not $tk -or [long]$tk -eq [long]$ct[0])) { $ta = $ct[1] }
     }
     if (-not $env:KIT_TASKS_HERE -and (Office-Get 'tasks')) {          # the cards are on another machine: kit event there
         $r = Task-Far (@('event') + $rest + $(if ($tt) { @('--task', $tt) }) + $(if ($ta) { @('--action', $ta) })); if ($r[0]) { [Console]::Out.WriteLine($r[0]) }
@@ -7987,6 +7995,17 @@ function Cmd-Task($rest) { # kit task new|list|show|say|set|take|done|act|meet|s
                     $woke.Add('{"k": ' + $j + ', "agent": ' + $(if ($ag) { Json-S $ag } else { 'null' }) + ', "tab": ' + $(if ($t) { Json-S $t } else { 'null' }) + ', "sent": ' + $(if ($ok) { 'true' } else { 'false' }) + '}')
                     if (-not $json) { Say ("  輪到行動 #${j}（$who）：$xt" + $(if ($ok) { "（送給 $t）" } else { '（沒送到）' })) }
                 }
+                $dn = @{}; $dn["$k"] = 1; foreach ($l in $lines) { if ($l[1] -ceq 'actdone' -and $l[5] -cmatch '^[0-9]+\z') { $dn["$([long]$l[5])"] = 1 } }
+                if (@(1..$nk | Where-Object { -not $dn.ContainsKey("$_") }).Count -eq 0) {   # the last one done: who took the card told to close it or add the next (as unix/kit)
+                    $on = @{}   # (who still has it; the order: first taken first, below)
+                    foreach ($l in $lines) { if ($l[1] -cin 'take', 'off', 'from') { $w = if ($l[2]) { [string]$l[2] } else { '@' + $l[3] }; if ($l[1] -ceq 'off') { $on.Remove($w) } else { $on[$w] = @([string]$l[2], [string]$l[3]) } } }
+                    $seen = New-List; foreach ($l in $lines) { if ($l[1] -cin 'take', 'from') { $w = if ($l[2]) { [string]$l[2] } else { '@' + $l[3] }; if ($on.Contains($w) -and -not $seen.Contains($w)) { $seen.Add($w) } } }
+                    foreach ($w in $seen.ToArray()) { $ag = $on[$w][0]; $t = $on[$w][1]
+                        if (($t -and $t -ceq $ht[0]) -or ($ag -and $ag -ceq $ht[1])) { if (-not $json) { Say "  行動都做完了：照卡上的驗證驗過就 kit task done $($tn[0]) `"下次怎麼改`" --proof `"…`"，還有事就加下一項" }; continue }
+                        $who = if ($ag) { $ag } else { $t }
+                        $wk = Task-Wake1 $tn[0] $tn[1] $ag $t "行動都做完了，告訴接卡的 $who 收卡" ('[#' + $(if ($ch) { "$ch #" }) + $tn[0] + '] 行動都做完了（最後一項 #' + $k + '：' + $tx + '）：照卡上的驗證驗過就 kit task done ' + $tn[0] + ' "下次怎麼改" --proof "…"，還有事就加下一項') $ht "task:$($tn[0]):alldone"
+                        if (-not $json) { Say ("  行動都做完了：告訴接卡的 $who" + $(if ($wk[1]) { "（送給 $($wk[0])）" } else { '（沒送到）' })) } }
+                }
                 if ($json) { Out-Json ('{"id": ' + $tn[0] + ', "k": ' + $k + ', "woken": [' + ($woke.ToArray() -join ', ') + ']}') }
             } elseif ($np -eq 2 -and $to -and -not $wt -and -not $dd -and $aft.Count -eq 0 -and $p[1] -cmatch '^[0-9]+\z') {   # K --agent X: action K given to X
                 if ($p[1].Length -gt 9 -or [long]$p[1] -lt 1 -or [long]$p[1] -gt $nk) { Die-C not_found "任務 #$($tn[0]) 沒有行動 #$($p[1])" }
@@ -7994,6 +8013,7 @@ function Cmd-Task($rest) { # kit task new|list|show|say|set|take|done|act|meet|s
                 if (@($lines | Where-Object { $_[1] -ceq 'actdone' -and $_[5] -cmatch '^[0-9]+\z' -and [long]$_[5] -eq $k }).Count -gt 0) { Die-C exists "任務 #$($tn[0]) 的行動 #$k 已經做完了" }
                 if (-not (Task-Who $to)) { Die-C usage "agent 名稱只能有小寫英文字母、數字、-（別台的格子：機器/格子）：$to" }
                 if (-not (Task-Reach $to)) { Die-C usage "叫不到 ${to}：這台的 hc 沒有這一格$($script:KrHint)（別台的格子寫 機器/格子）" }
+                if (Task-Shell $to) { Die-C usage "${to} 那格沒有 agent 在跑（只有 shell），派了沒人做：改派別格，或先在那格開 agent" }
                 $tx = [string]$acts[$k - 1][4]
                 $ht = Here-Tab; Task-Unqueue $tn[0] $tn[1] @("task:$($tn[0]):act:$k")   # the one it was given to is not woken for it any more
                 Task-Add $tn[1] 'give' $tx "$k|$to" $ht[1] $ht[0]
@@ -8011,6 +8031,7 @@ function Cmd-Task($rest) { # kit task new|list|show|say|set|take|done|act|meet|s
                 }
                 if ($to -and -not (Task-Who $to)) { Die-C usage "agent 名稱只能有小寫英文字母、數字、-（別台的格子：機器/格子）：$to" }
                 if ($to -and -not (Task-Reach $to)) { Die-C usage "叫不到 ${to}：這台的 hc 沒有這一格$($script:KrHint)（別台的格子寫 機器/格子）" }
+                if ($to -and (Task-Shell $to)) { Die-C usage "${to} 那格沒有 agent 在跑（只有 shell），派了沒人做：改派別格，或先在那格開 agent" }
                 $af = New-List
                 foreach ($x in $aft) {                                    # earlier actions only, each once (digits: checked above)
                     if ($x.Length -gt 9) { Die-C not_found "任務 #$($tn[0]) 沒有行動 #$x" }

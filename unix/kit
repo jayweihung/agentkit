@@ -4718,6 +4718,14 @@ task_reach() { # task_reach NAME : 1 when NAME is a bare tab id (t2, t1d) hc her
         return 1
     }
 }
+task_shell() { # task_shell NAME : 0 when NAME's tab (a tab id, <machine>/<tab>, an agent's tab) runs only a shell, no agent to do what
+    # it is given (#185: svc-gpu/t18, bash, given an action that sat a day); not found, no hc: 1
+    local t=$1 f
+    command -v hc >/dev/null 2>&1 || return 1
+    case $t in */*|t[0-9]*) ;; *) t=$(task_agent_tab "$1") || return 1;; esac
+    f=$(hc get "$t" --json 2>/dev/null </dev/null | LC_ALL=C awk -f "$KIT_LIB/json.awk" -v leaves=1 2>/dev/null | LC_ALL=C awk -F'\t' '$1 == "foreground" && $2 == "name" { gsub(/"/, "", $3); print tolower($3); exit }')
+    case ${f%.exe} in bash|-bash|zsh|-zsh|sh|dash|fish|nu|pwsh|powershell|cmd) return 0;; esac; return 1
+}
 task_repo() { # task_repo : this folder's git repo's name, as a channel name (none: 1)
     local c; c=$(git rev-parse --show-toplevel 2>/dev/null) && basename "$c" | tr 'A-Z' 'a-z' | tr -cs 'a-z0-9\n-' '-' | sed 's/^-*//; s/-*$//'
 }
@@ -5584,6 +5592,17 @@ EOF3
                 done <<EOF2
 $out
 EOF2
+                no=$(LC_ALL=C awk -F'\t' '$1 ~ /^[0-9]+$/ && NF >= 5 { if ($2 == "act") o[++k] = 1; else if ($2 == "actdone") delete o[$6 + 0] } END { for (i in o) n++; print n + 0 }' "$TF")
+                [ "$no" != 0 ] || while IFS=$US read -r ag t; do         # the last one done: who took the card told to close it or add the next (#185: 3 cards sat a day, all done)
+                    [ -n "$ag$t" ] || continue
+                    if { [ -n "$t" ] && [ "$t" = "${H_TAB:-}" ]; } || { [ -n "$ag" ] && [ "$ag" = "${H_AGENT:-}" ]; }; then
+                        [ -n "$json" ] || say "  行動都做完了：照卡上的驗證驗過就 kit task done ${TN} \"下次怎麼改\" --proof \"…\"，還有事就加下一項"; continue; fi
+                    task_wake1 "$ag" "$t" "行動都做完了，告訴接卡的 ${ag:-$t} 收卡" "[#${ch:+$ch #}$TN] 行動都做完了（最後一項 #${k}：${TX}）：照卡上的驗證驗過就 kit task done ${TN} \"下次怎麼改\" --proof \"…\"，還有事就加下一項" "task:${TN}:alldone"
+                    [ -n "$json" ] || say "  行動都做完了：告訴接卡的 ${ag:-$t}$( [ $WOK = true ] && printf '（送給 %s）' "$WT" || echo '（沒送到）')"
+                done <<EOF4
+$(LC_ALL=C awk -F'\t' -v US="$US" '$1 ~ /^[0-9]+$/ && NF >= 5 && ($2 == "take" || $2 == "off" || $2 == "from") { w = $3 != "" ? $3 : "@" $4
+    if ($2 == "off") delete on[w]; else { if (!(w in s)) { s[w] = 1; o[++n] = w }; on[w] = $3 US $4 } } END { for (i = 1; i <= n; i++) if (o[i] in on) print on[o[i]] }' "$TF")
+EOF4
                 [ -z "$json" ] || printf '{"id": %s, "k": %s, "woken": [%s]}\n' "$TN" "$k" "$a" >&3
             elif [ $np = 2 ] && [ -n "$to" ] && [ -z "$wt$dd$aft" ] && case $p2 in ""|*[!0-9]*) false;; esac; then   # K --agent X: action K given to X
                 [ ${#p2} -le 9 ] && [ $((10#$p2)) -ge 1 ] && [ $((10#$p2)) -le "$nk" ] || die_c not_found "任務 #${TN} 沒有行動 #${p2}"
@@ -5592,6 +5611,7 @@ EOF2
                     die_c exists "任務 #${TN} 的行動 #${k} 已經做完了"
                 task_who "$to" || die_c usage "agent 名稱只能有小寫英文字母、數字、-（別台的格子：機器/格子）：$to"
                 task_reach "$to" || die_c usage "叫不到 ${to}：這台的 hc 沒有這一格${KR_HINT}（別台的格子寫 機器/格子）"
+                ! task_shell "$to" || die_c usage "${to} 那格沒有 agent 在跑（只有 shell），派了沒人做：改派別格，或先在那格開 agent"
                 TX=$(LC_ALL=C awk -F'\t' -v k="$k" '$1 ~ /^[0-9]+$/ && NF >= 5 && $2 == "act" && ++n == k { print $5; exit }' "$TF")
                 here_tab; task_unqueue "task:${TN}:act:${k}"   # the one it was given to is not woken for it any more
                 task_add give "$TX" "$k|$to"; ch=$(task_cards tabs "$TF" | head -n 1)
@@ -5611,6 +5631,7 @@ EOF2
                 esac
                 [ -z "$to" ] || task_who "$to" || die_c usage "agent 名稱只能有小寫英文字母、數字、-（別台的格子：機器/格子）：$to"
                 [ -z "$to" ] || task_reach "$to" || die_c usage "叫不到 ${to}：這台的 hc 沒有這一格${KR_HINT}（別台的格子寫 機器/格子）"
+                [ -z "$to" ] || ! task_shell "$to" || die_c usage "${to} 那格沒有 agent 在跑（只有 shell），派了沒人做：改派別格，或先在那格開 agent"
                 k=""
                 for x in $aft; do                                       # earlier actions only, each once (digits: checked above)
                     [ ${#x} -le 9 ] || die_c not_found "任務 #${TN} 沒有行動 #${x}"
@@ -5793,8 +5814,11 @@ cmd_event() { # kit event ci|scratch|pr|deploy|review|ask|on <key> <result> [--n
         case $ac in *[!0-9,]*) die_c usage "--action 只能是行動編號（用 , 隔開，最多 10 個）：$ac";; esac
         act_list "$ac" && [ -n "$ACTS" ] || die_c usage "--action 只能是行動編號（用 , 隔開，最多 10 個）：$ac"; ac=$ACTS
     fi
-    case $kd:$tk in ci:|scratch:|review:)                          # the commit's Task: N (and Action: K), when this folder's repo has it (here: the repo is here)
-        commit_trail "$WKEY"; tt=$CT; [ -z "$tt" ] || [ "$kd" != ci ] || [ -n "$ac" ] || ta=$CA;; esac
+    case $kd in ci|scratch|review)                                 # the commit's Task: N (and Action: K), when this folder's repo has it (here: the repo is here)
+        if [ -z "$tk" ] || { [ "$kd" = ci ] && [ -z "$ac" ]; }; then   # (--task N given, as app-ci does: its Action: still read, when its Task: is that N)
+            commit_trail "$WKEY"; [ -n "$tk" ] || tt=$CT
+            [ -z "$CT" ] || [ "$kd" != ci ] || [ -n "$ac" ] || { [ -n "$tk" ] && [ $((10#$tk)) != $((10#$CT)) ]; } || ta=$CA
+        fi;; esac
     if [ -z "${KIT_TASKS_HERE:-}" ] && [ -n "$(office_get tasks)" ]; then   # the cards are on another machine: kit event there
         task_far event "$@" ${tt:+--task "$tt"} ${ta:+--action "$ta"}
         [ -z "$TFO" ] || if [ -n "$json" ]; then printf '%s\n' "$TFO" >&3; else printf '%s\n' "$TFO"; fi

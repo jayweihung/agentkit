@@ -1030,7 +1030,7 @@ check-commit $m: $? $o"; done
     s=$(acm "$(printf 'fix\n\nTask: %s\nAction: 2, 3' "$x")")
     o=$(ar "$@" event ci "$s" fail 2>&1); out="$out
 fail: $? $o"
-    o=$(ar "$@" event ci "$s" ok 2>&1); out="$out
+    o=$(ar "$@" event ci "$s" ok --task "$x" 2>&1); out="$out
 ok: $? $o"
     u=1234abcd; o=$(ev "$@" event ci "$u" ok --task "$x" --action 1 2>&1); out="$out
 --action: $? $o"
@@ -1045,10 +1045,36 @@ $(grep "	actdone	" "$TD/$x.tsv" | cut -f5-7)"
     printf '%s\n' "$out" | sed -E "s/$s/S/g; s/任務(卡?) #$x([^0-9]|\$)/任務\1 #N\2/g; s/task show $x /task show N /; s/--task $x /--task N /; s/${s:0:7}/S/g; s/${c:0:7}/C/g; s/${r:0:7}/R/g; s/${u:0:7}/U/g"
 }
 st=$(actstory "$KIT")
-check "event ci ok: the commit's Action: K (comma or space, # ok) done on its Task: card (proof: CI <sha> 全綠); fail, done ones, no such one: nothing; --action K; --covers: each one's own Task:, Action:; --action: ci only, digits and commas; cards on another machine: --task, --action passed on; check-commit: Action: not on the card, done, not a number: refused" '[ "$st" = "$(printf "%s\n" "" "check-commit 2, #1: 0 " "check-commit 3: 1 kit: 任務卡 #N 的行動 #3 已經做完了：改 commit 訊息的 Action: 那行" "check-commit 9: 1 kit: 任務卡 #N 沒有行動 #9：改 commit 訊息的 Action: 那行（kit task show N 看有哪些）" "check-commit 2 abc: 1 kit: Action: 那行只能寫任務卡 #N 的行動編號（1 到 4 位數字，用 , 或空白隔開，最多 10 個）：2 abc" "fail: 0 記下事件：ci S 紅" "  沒有行動在等：記在任務 #N" "ok: 0 記下事件：ci S 綠" "  任務 #N 行動 #2 做完了（commit 寫 Action: 2，CI 綠）" "--action: 0 記下事件：ci U 綠" "  任務 #N 行動 #1 做完了（commit 寫 Action: 1，CI 綠）" "covers: 0 記下事件：ci R 綠" "  任務 #N 行動 #4 做完了（commit 寫 Action: 4，CI 綠）" "bad --action: 1 1" "far: event ci S ok --task N --action 2,3" "三	3	#1 測" "二	2	CI S 全綠（commit 寫 Action: 2）" "一	1	CI U 全綠（commit 寫 Action: 1）" "四	4	CI R 全綠（一起測的 C 寫 Action: 4）")" ]'
+check "event ci ok: the commit's Action: K (comma or space, # ok) done on its Task: card, --task N given too as app-ci does (proof: CI <sha> 全綠); fail, done ones, no such one: nothing; --action K; --covers: each one's own Task:, Action:; --action: ci only, digits and commas; cards on another machine: --task, --action passed on; check-commit: Action: not on the card, done, not a number: refused" '[ "$st" = "$(printf "%s\n" "" "check-commit 2, #1: 0 " "check-commit 3: 1 kit: 任務卡 #N 的行動 #3 已經做完了：改 commit 訊息的 Action: 那行" "check-commit 9: 1 kit: 任務卡 #N 沒有行動 #9：改 commit 訊息的 Action: 那行（kit task show N 看有哪些）" "check-commit 2 abc: 1 kit: Action: 那行只能寫任務卡 #N 的行動編號（1 到 4 位數字，用 , 或空白隔開，最多 10 個）：2 abc" "fail: 0 記下事件：ci S 紅" "  沒有行動在等：記在任務 #N" "ok: 0 記下事件：ci S 綠" "  任務 #N 行動 #2 做完了（commit 寫 Action: 2，CI 綠）" "--action: 0 記下事件：ci U 綠" "  任務 #N 行動 #1 做完了（commit 寫 Action: 1，CI 綠）" "covers: 0 記下事件：ci R 綠" "  任務 #N 行動 #4 做完了（commit 寫 Action: 4，CI 綠）" "bad --action: 1 1" "far: event ci S ok --task N --action 2,3" "三	3	#1 測" "二	2	CI S 全綠（commit 寫 Action: 2）" "一	1	CI U 全綠（commit 寫 Action: 1）" "四	4	CI R 全綠（一起測的 C 寫 Action: 4）")" ]'
 if [ -n "$PWSH" ]; then
     ps=$(actstory "$PWSH" -NoProfile -File "$HERE/../windows/kit.ps1")
     check "kit.ps1 event ci ok, Action: K; check-commit Action:: the same" 'same "$ps" "$st"'
+fi
+# ---------- #185: act --agent to a tab running only a shell: refused; the last action done: who took the card told to close it ----------
+FH5="$TK/fhc5"; mkdir -p "$FH5"
+printf '#!/bin/sh\ncase "$*" in "get t81 --json") echo "{\\"foreground\\":{\\"name\\":\\"bash\\"}}"; exit 0;; "get t82 --json"|"get t83 --json") echo "{\\"foreground\\":{\\"name\\":\\"2.1.0\\"}}"; exit 0;; *--help) echo "--ttl"; exit 0;; esac\nprintf "%%s\\n" "$*" | sed -E "s/ [0-2][0-9]:[0-5][0-9] / /" >> "%s/log"\necho "{\\"queued\\":true}"\n' "$FH5" > "$FH5/hc"; chmod +x "$FH5/hc"
+story185() { # story185 KIT... : what act --agent to a shell tab / an agent tab said, then the last action done by another tab and by the taker
+    local x y o out=""; t5() { ( cd "$W" && AGENTKIT_CONFIG="$TK/conf" PATH="$FH5:$PATH" "$@" ); }
+    x=$(t5 "$@" task new "185 卡" --json 2>/dev/null | mj /dev/stdin "print(d[\"id\"])")
+    o=$(t5 "$@" task act "$x" "給 shell" --agent t81 2>&1); out="shell: $? $o"
+    o=$(t5 "$@" task act "$x" "給 agent" --agent t82 >/dev/null 2>&1); out="$out
+agent: $?"
+    ( export HC_TERMINAL_ID=t82; t5 "$@" task take "$x" ) >/dev/null 2>&1
+    t5 "$@" task act "$x" 1 --agent t83 >/dev/null 2>&1; : > "$FH5/log"
+    o=$(HC_TERMINAL_ID=t83 t5 "$@" task act "$x" 1 done --proof 測過#1 2>&1); out="$out
+other: $o
+$(sed -n 's/.* t82 \(\[.*\)/\1/p' "$FH5/log")"
+    y=$(t5 "$@" task new "185 卡二" --json 2>/dev/null | mj /dev/stdin "print(d[\"id\"])")
+    ( export HC_TERMINAL_ID=t82; t5 "$@" task take "$y"; t5 "$@" task act "$y" "自己的" ) >/dev/null 2>&1
+    o=$(HC_TERMINAL_ID=t82 t5 "$@" task act "$y" 1 done --proof 測過#1 2>&1); out="$out
+self: $o"
+    printf '%s\n' "$out" | sed -E "s/任務 #$x /任務 #N /g; s/ #$x\]/ #N]/g; s/task done $x /task done N /g; s/任務 #$y /任務 #M /g; s/task done $y /task done M /g"
+}
+st=$(story185 "$KIT")
+check "act --agent to a tab running only a shell: refused (an agent's tab: fine); the last action done: the tab that took the card told over hc to close it or add the next, or told here when it is the one marking it (#185)" '[ "$st" = "$(printf "%s\n" "shell: 1 kit: t81 那格沒有 agent 在跑（只有 shell），派了沒人做：改派別格，或先在那格開 agent" "agent: 0" "other: 任務 #N 的行動 #1 做完了：給 agent" "  行動都做完了：告訴接卡的 t82（送給 t82）" "[#my-repo #N] 行動都做完了（最後一項 #1：給 agent）：照卡上的驗證驗過就 kit task done N \"下次怎麼改\" --proof \"…\"，還有事就加下一項" "self: 任務 #M 的行動 #1 做完了：自己的" "  行動都做完了：照卡上的驗證驗過就 kit task done M \"下次怎麼改\" --proof \"…\"，還有事就加下一項")" ] || { printf "%s\n" "$st" >&2; false; }'
+if [ -n "$PWSH" ]; then
+    ps=$(story185 "$PWSH" -NoProfile -File "$HERE/../windows/kit.ps1")
+    check "kit.ps1 act --agent to a shell tab, the last action done: the same" 'same "$ps" "$st"'
 fi
 # ---------- an action whose after are done but that waits for its own event (ask, ci): not 等的行動都做完了還沒開始 (#152-12 was, waiting for jay's 放行) ----------
 WA="$T/waitact"
