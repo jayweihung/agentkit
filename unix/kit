@@ -4915,7 +4915,10 @@ task_check_commit() { # task_check_commit MSGFILE : the message names a card not
     # The card asked for with kit task show (on the tasks= machine when the cards are there); it could not be asked: let through, said
     local f=${1:-} n o c a x k r
     [ $# -eq 1 ] && [ -f "$f" ] || die_c usage "用法：kit task check-commit <commit 訊息檔>"
-    [ "${KIT_CI:-}" != 1 ] || return 0
+    [ "${KIT_CI:-}" != 1 ] || {                                        # anyone can set it: each use kept, $KIT_CONF/kit-ci.log (time, tab, user@host, repo, subject; t1h, 385)
+        printf '%s\t%s\t%s@%s\t%s\t%s\n' "$(date +%s)" "${KIT_TAB:-${HC_TERMINAL_ID:-}}" "$(id -un 2>/dev/null)" "$(hostname -s 2>/dev/null || uname -n)" \
+            "$(git rev-parse --show-toplevel 2>/dev/null)" "$(LC_ALL=C awk '!/^#/ && NF { sub(/\r$/, ""); print substr($0, 1, 120); exit }' "$f")" >> "$KIT_CONF/kit-ci.log" 2>/dev/null || :
+        return 0; }
     n=$(LC_ALL=C awk '/^# -+ >8 -+$/ { exit } /^#/ { next } !s && NF { s = 1; if ($0 ~ /^(Merge|Revert|fixup!|squash!|amend!) /) { print "-"; exit } }
         { sub(/\r$/, "") } /^Task:[ \t]*#?[0-9]+[ \t]*$/ { t = $0; sub(/^Task:[ \t]*#?/, "", t); sub(/[ \t]*$/, "", t) } END { if (t != "") print t }' "$f")
     case $n in -) return 0;; "") c=$(task_chan 2>/dev/null) || c=""

@@ -7559,7 +7559,12 @@ function Stop-Commits([string]$since, [string]$me) { # how many commits HEAD her
 function Task-CheckCommit($a) { # the message (file A[0]) names a card not done (a line Task: N); merge, revert, fixup, KIT_CI=1: let through (as unix/kit's task_check_commit)
     $a = @($a | Where-Object { $null -ne $_ })
     if ($a.Count -ne 1 -or -not (Test-Path -LiteralPath $a[0] -PathType Leaf)) { Die-C usage '用法：kit task check-commit <commit 訊息檔>' }
-    if ($env:KIT_CI -ceq '1') { return }
+    if ($env:KIT_CI -ceq '1') {                                     # anyone can set it: each use kept, kit-ci.log (as unix/kit's)
+        $sj = ''; foreach ($l in [IO.File]::ReadAllText((Resolve-Path -LiteralPath $a[0]).ProviderPath, $Utf8).Split("`n")) { $l = $l.TrimEnd("`r"); if ($l.Trim() -and -not $l.StartsWith('#', $Ord)) { $sj = $(if ($l.Length -gt 120) { $l.Substring(0, 120) } else { $l }); break } }
+        $rp = ''; if (Has-Command 'git') { $o = @(Git-Q rev-parse --show-toplevel); if ($LASTEXITCODE -eq 0 -and $o.Count) { $rp = [string]$o[0] } }
+        $tb = if ($env:KIT_TAB) { $env:KIT_TAB } else { [string]$env:HC_TERMINAL_ID }
+        try { [IO.File]::AppendAllText((Join-Path $KitConf 'kit-ci.log'), "$([DateTimeOffset]::UtcNow.ToUnixTimeSeconds())`t$tb`t$([Environment]::UserName)@$(Host-Short)`t$rp`t$sj`n", (New-Object Text.UTF8Encoding $false)) } catch {}
+        return }
     $n = ''; $first = $true; $acl = New-List
     foreach ($l in [IO.File]::ReadAllText((Resolve-Path -LiteralPath $a[0]).ProviderPath, $Utf8).Split("`n")) {
         if ($l -cmatch '^# -+ >8 -+$') { break }; if ($l.StartsWith('#', $Ord)) { continue }

@@ -1060,4 +1060,13 @@ pe1=$(pe "$KIT")
 check "task act --wait ci:<sha> whose result came before: met now, said (not waited on forever); one never sent: waits" 'printf "%s" "$pe1" | grep -q "^任務 #1 記下行動 #1：綠了推（等 ci:abcdef1；已經綠了（[0-9][0-9]:[0-9][0-9]），不用等，現在就做）$" && [ "$(printf "%s\n" "$pe1" | grep -c "^met")" = 1 ] && printf "%s" "$pe1" | grep -q "^met	設等待前就到了：ci abcdef1 綠（[0-9:]*）	1|ok$"'
 if [ -n "$PWSH" ]; then pe2=$(pe "$PWSH" -NoProfile -File "$HERE/../windows/kit.ps1")
     check "kit.ps1 task act --wait ci:<sha> already come: the same" '[ "$(printf "%s" "$pe1" | sed -E "s/[0-9]{2}:[0-9]{2}/HH:MM/g")" = "$(printf "%s" "$pe2" | sed -E "s/[0-9]{2}:[0-9]{2}/HH:MM/g")" ]'; fi
+kc() { # kc KIT... : check-commit with KIT_CI=1 from tab t3 in a git repo; kit-ci.log's line without its time
+    rm -rf "$WA"; mkdir -p "$WA/conf" "$WA/w"; git -C "$WA/w" init -q; printf '# a comment\nfix x\n\nno Task line\n' > "$WA/m"
+    ( cd "$WA/w"; export AGENTKIT_CONFIG="$WA/conf" KIT_CI=1 KIT_TAB=t3; unset HC_TERMINAL_ID; "$@" task check-commit "$WA/m" >/dev/null 2>&1; echo "rc=$?" ); cut -f2- "$WA/conf/kit-ci.log" 2>/dev/null
+}
+kc1=$(kc "$KIT")
+check "task check-commit, KIT_CI=1: let through, the use kept in kit-ci.log (tab, user@host, repo, subject; t1h 385)" '[ "$kc1" = "rc=0
+t3	$(id -un)@$(hostname -s 2>/dev/null || uname -n)	$(cd "$WA/w" && git rev-parse --show-toplevel)	fix x" ]'
+if [ -n "$PWSH" ]; then kc2=$(kc "$PWSH" -NoProfile -File "$HERE/../windows/kit.ps1")
+    check "kit.ps1 check-commit, KIT_CI=1: the same" '[ "$kc2" = "$kc1" ]'; fi
 finish
