@@ -13,7 +13,7 @@ FHC="$TK/fakehc"; printf '#!/bin/sh\ncase "$*" in *--help) echo "--ttl"; exit 0;
 tk() { ( cd "$W" && AGENTKIT_CONFIG="$TK/conf" "$KIT" task "$@" ); }
 tp() { ( cd "$W" && AGENTKIT_CONFIG="$TK/conf" "$PWSH" -NoProfile -File "$HERE/../windows/kit.ps1" task "$@" ); }
 TD="$TK/conf/notes/tasks"
-CARD='["id","title","channel","state","agents","tabs","since","at","last","said","private","asks","acts","meets","asking","shas","stuck"]'
+CARD='["id","title","channel","state","agents","tabs","since","at","last","said","pages","private","asks","acts","meets","asking","shas","stuck"]'
 MEET='["m","topic","with","open","at","replies","step","members","options","conclusion"]'
 ACT='["k","text","agent","after","done","proof","at","wait","now"]'
 EV='["at","kind","agent","tab","text","extra"]'
@@ -62,6 +62,14 @@ check "task list --json: a private one in full (only status hides it)" 'tk list 
 cp "$TD/2.tsv" "$TK/c2"; n0=$(date +%s); printf '%s\treply\tdev\tt7\t照做了\t\n%s\treply\t\thome/jay\t#5 CI 綠\t\n%s\treply\tdev\tt7\t巡邏：還在嗎\t\n' $n0 $n0 $n0 >> "$TD/2.tsv"
 check "task list --json: said, the newest word of a tab (not a program's line like home/jay's, not the patrol); last stays the newest line" 'tk list --json 2>/dev/null | mj /dev/stdin "t=[x for x in d[\"tasks\"] if x[\"id\"]==2][0]; assert t[\"said\"][\"text\"]==\"照做了\" and t[\"said\"][\"tab\"]==\"t7\" and t[\"last\"][\"text\"]==\"巡邏：還在嗎\", t"'
 cp "$TK/c2" "$TD/2.tsv"
+# pages on a card and a question (#180): --page, and the ones its words name (說明頁 <name>); a far tab gets them by hc put
+cp "$TD/2.tsv" "$TK/c2p"; PGD="$HOME/.config/herdr-app/mods/agent-page/.pages/t5"; mkdir -p "$PGD"; echo '<p>稿</p>' > "$PGD/1208-1950-三分頁設計稿.html"; echo x > "$W/草圖.html"
+: > "$FHC/log"; o1=$(PATH="$FHC:$PATH" tk say 2 "看說明頁「1208-1950-三分頁設計稿」" --page 草圖.html --to far1/t5 --json 2>&1); r1=$?; e1=$(tk say 2 x --page nope.html 2>&1); r2=$?
+check "task say --page: the card's pages (given, then named; each once), a far tab gets them by hc put; a file not there: not_found" '[ $r1 -eq 0 ] && tk show 2 --json 2>/dev/null | mj /dev/stdin "p=d[\"pages\"]; assert [(x[\"title\"], x[\"machine\"]) for x in p]==[(\"草圖\", None), (\"1208-1950-三分頁設計稿\", None)] and p[0][\"path\"].endswith(\"/My.Repo/草圖.html\"), p" && grep -q "^put far1/t5 .*草圖.html" "$FHC/log" && [ $r2 -ne 0 ] && case $e1 in *沒有這個檔*) true;; *) false;; esac'
+( cd "$W" && AGENTKIT_CONFIG="$TK/conf" "$KIT" pending add --keep --id pg1 "要你看：說明頁 1208-1950-三分頁設計稿" --page "far1:/home/x/稿.html" ) >/dev/null 2>&1
+check "pending add --page: pages in status --json (another machine's: <machine>:<path>), and the named one" 'AGENTKIT_CONFIG="$TK/conf" "$KIT" status --json 2>/dev/null | mj /dev/stdin "p=[x for x in d[\"pending\"] if x[\"id\"]==\"pg1\"][0][\"pages\"]; assert [(x[\"title\"], x[\"machine\"], x[\"path\"]) for x in p][0]==(\"稿\", \"far1\", \"/home/x/稿.html\") and p[1][\"title\"]==\"1208-1950-三分頁設計稿\", p"'
+( cd "$W" && AGENTKIT_CONFIG="$TK/conf" "$KIT" pending done pg1 ) >/dev/null 2>&1
+cp "$TK/c2p" "$TD/2.tsv"; : > "$FHC/log"
 out=$(tk list --find parser --json 2>/dev/null); o2=$(tk list --find "看一下 #12" 2>&1)
 check "task list --find: the title or anything said" 'printf "%s" "$out" | mj /dev/stdin "assert [x[\"id\"] for x in d[\"tasks\"]]==[1]" && echo "$o2" | grep -q "^#1 \[review\] 修 parser 的 bug（#my-repo，dev，剛剛）$"'
 o1=$(tk done 2 "早點寫測試" --proof 測過#1 2>&1); r1=$?
@@ -91,7 +99,7 @@ HC_TERMINAL_ID=t7 pk add --keep --id a4 "等一下就拿掉" >/dev/null 2>&1
 o4=$(pk add --keep --id a5 --task 99 x 2>&1); r4=$?
 AGENTKIT_CONFIG="$TK/conf" "$KIT" status --json > "$TK/st2.json" 2>/dev/null
 check "pending add: the tab's task, or --task: an ask line; status --json: pending task (then sign) at the end, the cards' asks" '[ "$(grep "	ask	" "$TD/1.tsv" | cut -f2-6)" = "$(printf "ask	dev	t7	要你同意：上線	a1
-ask	dev	t7	等一下就拿掉	a4")" ] && grep -q "	ask	dev	t7	要你看：私事	a2$" "$TD/3.tsv" && [ ! -f "$TK/conf/notes/pending/a5" ] && [ $r4 -ne 0 ] && mj "$TK/st2.json" "p={x[\"id\"]: x for x in d[\"pending\"]}; assert list(p[\"a1\"])[-8:]==[\"task\",\"sign\",\"fyi\",\"say\",\"in\",\"blocking\",\"default\",\"auto_at\"] and p[\"a1\"][\"task\"]==1 and p[\"a2\"][\"task\"]==3 and p[\"a3\"][\"task\"] is None; t={x[\"id\"]: x for x in d[\"tasks\"]}; assert t[1][\"asks\"]==[\"a1\",\"a4\"] and t[3][\"asks\"]==[\"a2\"]"'
+ask	dev	t7	等一下就拿掉	a4")" ] && grep -q "	ask	dev	t7	要你看：私事	a2$" "$TD/3.tsv" && [ ! -f "$TK/conf/notes/pending/a5" ] && [ $r4 -ne 0 ] && mj "$TK/st2.json" "p={x[\"id\"]: x for x in d[\"pending\"]}; assert list(p[\"a1\"])[-9:]==[\"task\",\"sign\",\"fyi\",\"say\",\"in\",\"blocking\",\"default\",\"auto_at\",\"pages\"] and p[\"a1\"][\"task\"]==1 and p[\"a2\"][\"task\"]==3 and p[\"a3\"][\"task\"] is None; t={x[\"id\"]: x for x in d[\"tasks\"]}; assert t[1][\"asks\"]==[\"a1\",\"a4\"] and t[3][\"asks\"]==[\"a2\"]"'
 o1=$(PATH="$FHC:$PATH" pk answer a1 "好，上吧" 2>&1); r1=$?
 pk done a4 >/dev/null 2>&1
 # "later": kit keeps whole seconds, so a1 again in the second of its old ask line would still be that task's; wait past it
@@ -120,7 +128,7 @@ tk act 1 "收尾" --agent nobody --after 3 >/dev/null 2>&1
 o2=$(PATH="$FHC:$PATH" HC_TERMINAL_ID=t7 tk act 1 3 done --proof 測過#1 2>&1)
 check "task act K done: twice: exists; woken with no tab: not sent, still noted" '[ $r1 -ne 0 ] && printf "%s" "$o1" | mj /dev/stdin "assert d[\"error\"][\"code\"]==\"exists\"" && [ "$o2" = "$(printf "任務 #1 的行動 #3 做完了：上線\n  輪到行動 #5（nobody）：收尾（沒送到）")" ] && [ "$(grep -c "^send " "$FHC/log")" = 2 ] && grep -q "	叫醒 nobody 做行動 #5：收尾	nobody$" "$TD/1.tsv"'
 tk act 3 "私下做" >/dev/null 2>&1
-check "task show --json, status --json: acts after asks (status: none for a private one)" 'tk show 1 --json 2>/dev/null | mj /dev/stdin "a=d[\"acts\"]; assert list(d)[11:13]==[\"asks\",\"acts\"] and all(list(x)==$ACT for x in a) and [x[\"done\"] for x in a]==[True,True,True,False,False] and a[2][\"after\"]==[1,2] and a[0][\"after\"]==[] and [x[\"agent\"] for x in a]==[\"qa\",\"dev\",\"dev\",\"qa\",\"nobody\"] and a[0][\"at\"]>1e12 and d[\"thread\"][-1][\"kind\"]==\"notice\"" && AGENTKIT_CONFIG="$TK/conf" "$KIT" status --json 2>/dev/null | mj /dev/stdin "t={x[\"id\"]: x for x in d[\"tasks\"]}; assert len(t[1][\"acts\"])==5 and t[3][\"acts\"]==[]" && tk show 3 --json 2>/dev/null | mj /dev/stdin "assert [x[\"text\"] for x in d[\"acts\"]]==[\"私下做\"] and d[\"acts\"][0][\"agent\"] is None"'
+check "task show --json, status --json: acts after asks (status: none for a private one)" 'tk show 1 --json 2>/dev/null | mj /dev/stdin "a=d[\"acts\"]; assert list(d)[12:14]==[\"asks\",\"acts\"] and all(list(x)==$ACT for x in a) and [x[\"done\"] for x in a]==[True,True,True,False,False] and a[2][\"after\"]==[1,2] and a[0][\"after\"]==[] and [x[\"agent\"] for x in a]==[\"qa\",\"dev\",\"dev\",\"qa\",\"nobody\"] and a[0][\"at\"]>1e12 and d[\"thread\"][-1][\"kind\"]==\"notice\"" && AGENTKIT_CONFIG="$TK/conf" "$KIT" status --json 2>/dev/null | mj /dev/stdin "t={x[\"id\"]: x for x in d[\"tasks\"]}; assert len(t[1][\"acts\"])==5 and t[3][\"acts\"]==[]" && tk show 3 --json 2>/dev/null | mj /dev/stdin "assert [x[\"text\"] for x in d[\"acts\"]]==[\"私下做\"] and d[\"acts\"][0][\"agent\"] is None"'
 out=$(tk show 1 2>&1)
 check "task show: the actions for people" 'echo "$out" | grep -qx "行動 #1：寫測試（qa，做完了，驗證過：測過#1）" && echo "$out" | grep -qx "行動 #3：上線（dev，等 #1、#2，做完了，驗證過：測過#1）" && echo "$out" | grep -qx "行動 #5：收尾（nobody，等 #3）"'
 # ---------- meetings on a task (kit 0.27.0, kit api 1.32) ----------
@@ -131,7 +139,7 @@ check "task meet: a meet line (extra: the agents, each once), the question to ea
 check "task meet: not to the tab that runs it; after --: a topic starting with -; 。 added after the topic" '[ "$out" = "$(printf "任務 #1 開了會議 #2：-x 要不要\n  問 dev（沒送到）")" ] && [ ! -s "$FHC/log" ]'
 HC_TERMINAL_ID=t8 tk say 1 "選 A" >/dev/null 2>&1; HC_TERMINAL_ID=t8 tk say 1 "真的選 A" >/dev/null 2>&1; HC_TERMINAL_ID=t7 tk say 1 "巡邏：不算" >/dev/null 2>&1
 out=$(tk show 1 --json 2>/dev/null)
-check "task show --json: meets after acts; replies: the agents asked that said a reply after it (each once; a patrol line not)" 'printf "%s" "$out" | mj /dev/stdin "m=d[\"meets\"]; assert list(d)[12:14]==[\"acts\",\"meets\"] and all(list(x)==$MEET for x in m) and m[0][\"at\"]>1e12 and [(x[\"m\"],x[\"topic\"],x[\"with\"],x[\"open\"],x[\"replies\"]) for x in m]==[(1,\"用 A 還是 B？\",[\"qa\",\"dev\",\"nobody\"],True,1),(2,\"-x 要不要\",[\"dev\"],True,0)], m"'
+check "task show --json: meets after acts; replies: the agents asked that said a reply after it (each once; a patrol line not)" 'printf "%s" "$out" | mj /dev/stdin "m=d[\"meets\"]; assert list(d)[13:15]==[\"acts\",\"meets\"] and all(list(x)==$MEET for x in m) and m[0][\"at\"]>1e12 and [(x[\"m\"],x[\"topic\"],x[\"with\"],x[\"open\"],x[\"replies\"]) for x in m]==[(1,\"用 A 還是 B？\",[\"qa\",\"dev\",\"nobody\"],True,1),(2,\"-x 要不要\",[\"dev\"],True,0)], m"'
 o1=$(tk meet 1 --close "選 A" 2>&1); o2=$(tk meet 1 --close --json -- "-第一個也結" 2>/dev/null); o3=$(tk meet 1 --close "沒有了" --json 2>/dev/null); r3=$?
 check "task meet --close: the latest open meeting, a meetend line (extra: its number); none open: not_found" '[ "$o1" = "任務 #1 會議 #2 的結論：選 A" ] && printf "%s" "$o2" | mj /dev/stdin "assert d=={\"id\":1,\"meet\":1}, d" && [ $r3 -ne 0 ] && printf "%s" "$o3" | mj /dev/stdin "assert d[\"error\"][\"code\"]==\"not_found\"" && [ "$(grep "	meetend	" "$TD/1.tsv" | cut -f2,5,6)" = "$(printf "meetend\t選 A\t2\nmeetend\t-第一個也結\t1")" ]'
 HC_TERMINAL_ID=t7 tk say 1 "晚到的看法" >/dev/null 2>&1

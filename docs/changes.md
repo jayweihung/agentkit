@@ -8,6 +8,7 @@
 
 更新後要做：每台 `kit self-update`，再 `kit sync`（Claude 的 SubagentStop 鉤子）。
 
+- 新：說明頁和設計稿掛在題目和卡上（#180，站長：題目旁要有按鈕看設計稿；頻道裡大家要看得到同一份，不要誤解）。`kit pending add … --page 檔案`、`kit task say N … --page 檔案`（可多個），話裡寫「說明頁 <名字>」kit 也自己找 agent-page 的同名頁；`status --json` 的 pending 和卡的 JSON 多 `pages`。卡上有別台的格時，kit 用 `hc put` 把頁送過去，話後面附它在那台的路徑。
 - 修（資安，#177，t1h 找到）：`kit pending answer --sig` 以前只在這台有 `~/.config/herdr-app/sign/pub.txt` 時才驗，放卡片的那台沒有這個檔，所以隨便一串（例如 `AAAA`）都收下、寫進 decisions.log、叫醒等的行動。現在有 `--sig` 一律驗，都在寫紀錄之前擋：沒有公鑰 `no-pub`（先用 root 釘的 `/etc/herdr/decision-sign.pub`，沒有才用 Herdr App 的 pub.txt）、沒辦法驗 `no-verifier`、簽的時間跟現在差超過 10 分鐘 `stale-sig`（同一個簽章不能拿來答重出的同名題）、對不上 `bad-sig`。公鑰檔可以一行一把（Mac 的、手機的），哪把對都算。「要在 Mac 按指紋簽」改成「要按指紋簽（手機或 Mac）」。
 - 新：`kit office mine [--clear 編號 | --cleared] [--json]`「找我的」：等你答的題、要你自己做的事（在某格說一句、簽章、沒選項的）、CI 紅、卡住的卡（同一張卡只列一則）一份清單，加上首頁數字方塊要的數（最久、逾期）和每個頻道的「等你 N、卡住 N」。Kit 面板和手機用同一支；滑掉的寫回 kit（`--clear`），換台還在。別台轉到放卡片那台跑（api 1.60；卡 #171）。
 - 新：Claude 的 Stop 鉤子把這一輪最後說的一句（有問句挑問句，跟 `kit agents --open` 同一套）用 `hc report idle --said` 存在那一格，`hc get/ls --json` 的 `said`、`said_ms` 看得到（要 core 有 `--said` 的版本；舊的 hc 不收就算了）。辦公室「進某一格」的整頁摘要用它（卡 #171）。

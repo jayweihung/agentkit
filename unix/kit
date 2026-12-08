@@ -3967,15 +3967,40 @@ proc_up() { # proc_up PID : that process and the ones above it (at most 12, spac
     done
     printf '%s' "$out"
 }
+PAGE_DIR="$HOME/.config/herdr-app/mods/agent-page/.pages"   # the agents' pages (agent-page): <tab>/<time>-<title>.html
+page_find() { # page_find TEXT : the pages its words name (說明頁 <name>, 說明頁「<name>」), one path a line, 4 at most (#180)
+    [ -d "$PAGE_DIR" ] || return 0
+    printf '%s\n' "$1" | LC_ALL=C awk '{ s = $0; while ((p = index(s, "說明頁")) > 0) { s = substr(s, p + 9); t = s
+        while (t != "") { c = substr(t, 1, 1); c3 = substr(t, 1, 3); if (c == " " || c == ":") t = substr(t, 2); else if (c3 == "「" || c3 == "〈" || c3 == "：" || c3 == "　") t = substr(t, 4); else break }
+        o = ""; while (t != "") { c = substr(t, 1, 1); c3 = substr(t, 1, 3)
+            if (c == " " || c == ")" || c == "," || c3 == "」" || c3 == "〉" || c3 == "）" || c3 == "，" || c3 == "、" || c3 == "。" || c3 == "「" || c3 == "　") break
+            o = o c; t = substr(t, 2) }
+        sub(/\.html?$/, "", o); if (length(o) >= 4) print o } }' | while IFS= read -r n; do
+        for f in "$PAGE_DIR"/*/*"$n"*.htm*; do [ -f "$f" ] && printf '%s\n' "$f"; done
+    done | awk 'NF && !s[$0]++' | head -n 4
+}
+page_arg() { # page_arg FILE : PG gets its path (here: absolute and there; from another machine: <machine>:<its path>, kept as it is), else usage
+    local p=$1 m
+    case $p in [a-z0-9][a-z0-9-]*:/*|[a-z0-9][a-z0-9-]*:[A-Za-z]:*) m=${p%%:*}; case $m in *[!a-z0-9-]*) ;; *) [ "$m" = "$(office_get machine)" ] && p=${p#*:} || { PG="$PG${PG:+$LF}$p"; return 0; };; esac;; esac
+    case $p in /*) ;; *) p="$PWD/$p";; esac
+    [ -f "$p" ] || die_c not_found "沒有這個檔：$1（--page 給說明頁或設計稿的檔案）"
+    case $p in *"$TAB"*|*"$LF"*) die_c usage "--page 的路徑不能有 tab 或換行";; esac
+    PG="$PG${PG:+$LF}$p"; [ "$(printf '%s\n' "$PG" | wc -l | tr -d ' ')" -le 4 ] || die_c usage "--page 最多 4 個"
+}
+page_json() { # page_json PATHS : [{"path", "title", "machine"}] of those (one a line; <machine>:<path> from another machine)
+    printf '%s\n' "$1" | LC_ALL=C awk 'function q(s) { gsub(/\\/, "\\\\", s); gsub(/"/, "\\\"", s); return "\"" s "\"" }
+        NF { m = "null"; p = $0; if (match(p, /^[a-z0-9][a-z0-9-]+:/) && (substr(p, RLENGTH + 1, 1) == "/" || substr(p, RLENGTH + 2, 1) == ":")) { m = q(substr(p, 1, RLENGTH - 1)); p = substr(p, RLENGTH + 1) }
+            t = p; sub(/.*\//, "", t); sub(/\.html?$/, "", t); printf "%s{\"path\": %s, \"title\": %s, \"machine\": %s}", (n++ ? ", " : ""), q(p), q(t), m }'
+}
 pend_read() { # pend_read ID [FILE] : P_PID P_DIR P_AT P_WHAT P_UP P_TAB P_AGENT P_CHOICES (one a line) P_SIGN P_FYI P_BLOCK (1 or empty) P_SAY P_IN P_DEF P_AUTO (--default, its time) of that item; 1 when there is none or its agent is gone
     local f=${2:-$PEND_DIR/$1} st l i=0 s1=""
-    P_PID=; P_DIR=; P_AT=; P_WHAT=; P_UP=; P_TAB=; P_AGENT=; P_CHOICES=; P_SIGN=; P_FYI=; P_BLOCK=; P_SAY=; P_IN=; P_DEF=; P_AUTO=
+    P_PID=; P_DIR=; P_AT=; P_WHAT=; P_UP=; P_TAB=; P_AGENT=; P_CHOICES=; P_SIGN=; P_FYI=; P_BLOCK=; P_SAY=; P_IN=; P_DEF=; P_AUTO=; P_PAGES=
     [ -f "$f" ] || return 1
     while IFS= read -r l || [ -n "$l" ]; do                     # (read by the shell itself: kit status reads every item, twice)
         i=$((i + 1))
         case $i in
             1) s1=$l;; 2) P_PID=$l;; 3) P_DIR=$l;; 4) P_AT=$l;; 5) P_WHAT=$l;; 6) P_UP=${l//[!0-9 ]/};; 7) P_TAB=$l;; 8) P_AGENT=$l;;
-            *) case $l in "${TAB}sign") P_SIGN=1;; "${TAB}fyi") P_FYI=1;; "${TAB}blocking") P_BLOCK=1;; "${TAB}say${TAB}"*) P_SAY=${l#"${TAB}say${TAB}"};; "${TAB}in${TAB}"*) P_IN=${l#"${TAB}in${TAB}"};; "${TAB}default${TAB}"*) P_DEF=${l#"${TAB}default${TAB}"};; "${TAB}auto${TAB}"*) P_AUTO=${l#"${TAB}auto${TAB}"};; ""|"$TAB"*) ;; *) P_CHOICES="$P_CHOICES${P_CHOICES:+$LF}$l";; esac;;
+            *) case $l in "${TAB}sign") P_SIGN=1;; "${TAB}fyi") P_FYI=1;; "${TAB}blocking") P_BLOCK=1;; "${TAB}say${TAB}"*) P_SAY=${l#"${TAB}say${TAB}"};; "${TAB}in${TAB}"*) P_IN=${l#"${TAB}in${TAB}"};; "${TAB}default${TAB}"*) P_DEF=${l#"${TAB}default${TAB}"};; "${TAB}auto${TAB}"*) P_AUTO=${l#"${TAB}auto${TAB}"};; "${TAB}page${TAB}"*) P_PAGES="$P_PAGES${P_PAGES:+$LF}${l#"${TAB}page${TAB}"}";; ""|"$TAB"*) ;; *) P_CHOICES="$P_CHOICES${P_CHOICES:+$LF}$l";; esac;;
         esac
     done < "$f"
     if [ -n "$P_PID" ] && [ -z "$P_AGENT" ]; then              # an agent's waits on until done: a new tab of it takes it on                                 # gone: no such process, or another process has that pid
@@ -4004,8 +4029,8 @@ EOF
         k=$(pend_task "$id" "$P_AT" "$asks"); case $k in ""|*[!0-9]*) k=null;; *) k=$((10#$k));; esac
         P_SIGN=${P_SIGN:+true}; P_FYI=${P_FYI:+true}; P_BLOCK=${P_BLOCK:+true}
         df=null; au=null; [ -z "$P_DEF" ] || { json_sv df "$P_DEF"; case $P_AUTO in ""|*[!0-9]*) ;; *) au=$((10#$P_AUTO))000;; esac; }
-        printf '{"kind": "owner", "id": %s, "what": %s, "since": %s000, "machine": %s, "dir": %s, "pid": %s, "up": [%s], "tab": %s, "agent": %s, "choices": [%s], "task": %s, "sign": %s, "fyi": %s, "say": %s, "in": %s, "blocking": %s, "default": %s, "auto_at": %s}\n' "$i" "$w" \
-            "${P_AT:-0}" "$m" "$d" "$p" "$u" "$t" "$a" "$ch" "$k" "${P_SIGN:-false}" "${P_FYI:-false}" "$sy" "$n" "${P_BLOCK:-false}" "$df" "$au"
+        printf '{"kind": "owner", "id": %s, "what": %s, "since": %s000, "machine": %s, "dir": %s, "pid": %s, "up": [%s], "tab": %s, "agent": %s, "choices": [%s], "task": %s, "sign": %s, "fyi": %s, "say": %s, "in": %s, "blocking": %s, "default": %s, "auto_at": %s, "pages": [%s]}\n' "$i" "$w" \
+            "${P_AT:-0}" "$m" "$d" "$p" "$u" "$t" "$a" "$ch" "$k" "${P_SIGN:-false}" "${P_FYI:-false}" "$sy" "$n" "${P_BLOCK:-false}" "$df" "$au" "$(page_json "$P_PAGES")"
     done
 }
 pend_from() { # pend_from FROM : PFROM, where an answer came from (desktop, phone, terminal; empty: terminal), else usage
@@ -4087,6 +4112,7 @@ pend_far() { # pend_far ARGS... : kit pending ARGS forwarded to office.conf's ta
                     --pid) [ $# -ge 2 ] || return 1; shift 2;;                  # (a program here: kept until done there)
                     --in) [ $# -ge 2 ] || return 1; a=$2; case $a in t[0-9]*) case $a in */*) ;; *) a="$me/$a";; esac;; esac; fw+=(--in "$a"); shift 2;;   # a tab here: <machine>/<tab> there
                     --id|--task|--choice|--say|--default|--after) [ $# -ge 2 ] || return 1; fw+=("$1" "$2"); shift 2;;
+                    --page) [ $# -ge 2 ] || return 1; a=$2; case $a in /*) ;; *) a="$PWD/$a";; esac; fw+=(--page "$me:$a"); shift 2;;   # (a page here: this machine's, there)
                     --) fw+=("$@"); break;;
                     *) fw+=("$1"); shift;;
                 esac
@@ -4111,8 +4137,8 @@ pend_far() { # pend_far ARGS... : kit pending ARGS forwarded to office.conf's ta
 cmd_pending() { # kit pending | kit pending add "<what>" [--id ID] [--pid PID | --keep] [--choice C]... [--task N] [--sign | --fyi] [--say S [--in TAB]] [--blocking] | kit
     # pending done ID | kit pending answer ID <answer> [--sig SIG [--at EPOCH] [--host HOST]] [--json] | kit pending undo ID [--json] |
     # kit pending sign-message ID <answer> [--at EPOCH] [--host HOST] [--json]
-    local use="用法：kit pending | kit pending add \"在等你什麼\" [--id 名字] [--pid 程式編號 | --keep] [--choice 選項]... [--task 編號] [--sign | --fyi] [--say \"你要打的那一句\" [--in 格子]] [--blocking] [--default 選項 [--after 24h]] | kit pending done <名字> | kit pending answer <名字> <你的回答> [--from desktop|phone|terminal] [--sig 簽章 [--at 時間] [--host 主機]] [--json] | kit pending undo <名字> [--from desktop|phone|terminal] [--json] | kit pending --json | kit pending sign-message <名字> <你的回答> [--at 時間] [--host 主機] [--json]"
-    local sub=${1:-} id="" pid="" keep="" text="" a since n=0 c ch="" json="" sent=false tk="" sign="" fyi="" sig="" at="" host="" msg f from=${KIT_ANSWER_FROM:-} sy="" tin="" blk="" df="" af=""
+    local use="用法：kit pending | kit pending add \"在等你什麼\" [--id 名字] [--pid 程式編號 | --keep] [--choice 選項]... [--task 編號] [--sign | --fyi] [--say \"你要打的那一句\" [--in 格子]] [--blocking] [--default 選項 [--after 24h]] [--page 說明頁]... | kit pending done <名字> | kit pending answer <名字> <你的回答> [--from desktop|phone|terminal] [--sig 簽章 [--at 時間] [--host 主機]] [--json] | kit pending undo <名字> [--from desktop|phone|terminal] [--json] | kit pending --json | kit pending sign-message <名字> <你的回答> [--at 時間] [--host 主機] [--json]"
+    local sub=${1:-} id="" pid="" keep="" text="" a since n=0 c ch="" json="" sent=false tk="" sign="" fyi="" sig="" at="" host="" msg f from=${KIT_ANSWER_FROM:-} sy="" tin="" blk="" df="" af="" PG=""
     [ $# -eq 0 ] || shift
     [ "$sub" != --json ] || { json=1; json_mode; sub=""; [ $# -eq 0 ] || die_c usage "$use"; }
     case $sub in
@@ -4229,6 +4255,7 @@ cmd_pending() { # kit pending | kit pending add "<what>" [--id ID] [--pid PID | 
             --sign) sign=1; shift;;
             --fyi) fyi=1; shift;;
             --blocking) blk=1; shift;;
+            --page) [ $# -ge 2 ] || die_c usage "$use"; page_arg "$2"; shift 2;;
             --default|--after) [ $# -ge 2 ] || die_c usage "$use"
                 if [ "$1" = --after ]; then af=$2; else df=$(printf '%s' "$2" | tr '\t\r\n' '   ' | sed 's/^ *//; s/ *$//'); [ -n "$df" ] || die_c usage "$use"; fi; shift 2;;
             --say|--in) [ $# -ge 2 ] || die_c usage "$use"
@@ -4252,6 +4279,7 @@ cmd_pending() { # kit pending | kit pending add "<what>" [--id ID] [--pid PID | 
     [ -z "$sign" ] || [ -z "$fyi" ] || die_c usage "$use"
     [ "$(printf '%s' "$sy" | wc -c | tr -d ' ')" -le $PEND_MAX ] || die_c too-long "--say 太長（最多 $PEND_MAX bytes）：只寫要打的那一句"
     [ -z "$tin" ] || [ -n "$sy" ] || die_c usage "--in 要跟 --say 一起給（到哪一格打那一句）"
+    PG=$(printf '%s\n%s\n' "$PG" "$(page_find "$text")" | awk 'NF && !s[$0]++' | head -n 4)   # --page, and the pages its words name (說明頁 <name>)
     [ -z "$tin" ] || task_who "$tin" || { case $tin in [.-]*|*[!A-Za-z0-9._-]*) false;; esac && [ ${#tin} -le 64 ]; } || die_c usage "--in 只能是格子、機器/格子或 agent 名稱：$tin"
     [ -z "$af" ] || [ -n "$df" ] || die_c usage "--after 要跟 --default 一起給（時間到照哪個選項答）"
     case $id in real-*|key-*|secret-*|dbw-*|del-*|money-*|sec-*)                 # only jay himself may answer these (home/t2, #95): his signature, never a default
@@ -4277,7 +4305,7 @@ cmd_pending() { # kit pending | kit pending add "<what>" [--id ID] [--pid PID | 
     pend_prune
     since=$(date +%s); pend_read "$id" && since=$P_AT              # the same item again: it has waited since then
     { printf '%s\n' "$( [ -z "$pid" ] || proc_start "$pid")"; printf '%s\n%s\n%s\n%s\n%s\n' "$pid" "$(if [ -n "$pid" ]; then proc_cwd "$pid"; elif ! far_tab "$H_TAB"; then printf '%s' "$PWD"; fi)" "$since" "$text" "$(far_tab "$H_TAB" || proc_up "${pid:-$PPID}")"; printf '%s\n%s\n%s' "$H_TAB" "$H_AGENT" "$ch"; [ -z "$sign" ] || printf '\tsign\n'; [ -z "$fyi" ] || printf '\tfyi\n'
-      [ -z "$sy" ] || printf '\tsay\t%s\n' "$sy"; [ -z "$tin" ] || printf '\tin\t%s\n' "$tin"; [ -z "$blk" ] || printf '\tblocking\n'; [ -z "$df" ] || printf '\tdefault\t%s\n\tauto\t%s\n' "$df" "$af"; } \
+      [ -z "$sy" ] || printf '\tsay\t%s\n' "$sy"; [ -z "$tin" ] || printf '\tin\t%s\n' "$tin"; [ -z "$blk" ] || printf '\tblocking\n'; [ -z "$df" ] || printf '\tdefault\t%s\n\tauto\t%s\n' "$df" "$af"; [ -z "$PG" ] || printf '%s\n' "$PG" | sed "s/^/${TAB}page${TAB}/"; } \
         > "$PEND_DIR/$id.tmp" && mv "$PEND_DIR/$id.tmp" "$PEND_DIR/$id" || die_c no-write "寫不進 $PEND_DIR"
     task_here "$tk"; [ -z "$TN" ] || task_add ask "$text" "$id"          # the task (--task, else the tab's): an ask line
     say "記下了：${id}（等到了跑 kit pending done ${id}）"
@@ -4404,7 +4432,7 @@ function flush(   i, j, k, st, ti, ch, go, ve, wy, bd, pv, ls, last, sd, since, 
     if (!n) return
     split("", uq); la = 0; qa = 0
     hs = ""; hr = ""; hts = ""; htr = ""; nl = 0; split("", LS); split("", LT); split("", LF); split("", LFT); split("", LH); split("", LO); hhs = ""; hhr = ""; split("", mst); split("", mo); split("", mon); split("", mrc); split("", mr)
-    gc = ""; lp = ""; split("", dp); st = "new"; hit = find == ""; split("", pt); split("", pc); nm = 0; split("", mi); split("", me); mb = ""; split("", wk); split("", ws); split("", we); split("", wm); split("", wr); split("", wn); split("", wp); split("", wpr); split("", wpn)
+    gc = ""; lp = ""; pgs = ""; split("", pgu); split("", dp); st = "new"; hit = find == ""; split("", pt); split("", pc); nm = 0; split("", mi); split("", me); mb = ""; split("", wk); split("", ws); split("", we); split("", wm); split("", wr); split("", wn); split("", wp); split("", wpr); split("", wpn)
     split("", gt); split("", nown); split("", nl2); split("", nst); split("", nsi); split("", nwk); split("", nnx)
     for (i = 1; i <= n; i++) {
         if (find != "" && index(X[i], find)) hit = 1
@@ -4419,6 +4447,8 @@ function flush(   i, j, k, st, ti, ch, go, ve, wy, bd, pv, ls, last, sd, since, 
             else if (E[i] == "live" || index(E[i], "live:") == 1) { lm = substr(E[i], 6); if (!(lm in LS)) LO[++nl] = lm; LS[lm] = tk(X[i], 1); LT[lm] = tk(X[i], 2); LF[lm] = tk(X[i], 3); LFT[lm] = tk(X[i], 4); LH[lm] = tk(X[i], 5) } }   # the 3 shas: sent for review, reviewed OK, installed (each machine; live alone: an old line, machine null)
         else if (K[i] == "take" || K[i] == "off" || K[i] == "from") { k = B[i] != "" ? B[i] : "@" A[i]
             if (K[i] == "off") delete on[k]; else { if (!(k in seen)) { seen[k] = 1; ord[++no] = k }; on[k] = i; if (st == "new" && K[i] == "take") st = "doing" } }
+        else if (K[i] == "page") { if (!(X[i] in pgu)) { pgu[X[i]] = 1; pgt = X[i]; sub(/.*\//, "", pgt); sub(/\.html?$/, "", pgt)   # a page (kit task say --page): each once
+            pgs = pgs (pgs != "" ? ", " : "") "{\"path\": " q(X[i]) ", \"title\": " q(pgt) ", \"machine\": " qn(E[i]) ", \"tab\": " qn(B[i]) ", \"at\": " T[i] "000}" } }
         else if (K[i] == "reply" || K[i] == "fyi" || K[i] == "notice") { last = i; if (K[i] == "reply" && B[i] ~ /(^|\/)t[0-9][0-9a-z]*$/ && index(X[i], "巡邏：") != 1) sd = i }   # said: a tab'"'"'s own word (not a program'"'"'s line, not the patrol)
         else if (K[i] == "done") { st = "done"; ls = X[i]; lp = PF[i] }
         else if (K[i] == "act") ci[++nc] = i
@@ -4541,7 +4571,7 @@ function flush(   i, j, k, st, ti, ch, go, ve, wy, bd, pv, ls, last, sd, since, 
         return
     }
     hide = mode == "status" && pv
-    o = "{\"id\": " id ", \"title\": " q(hide ? "（私人）" : ti) ", \"channel\": " qn(ch) ", \"state\": " q(st) ", \"agents\": [" ags "], \"tabs\": [" tbs "], \"since\": " since "000, \"at\": " T[n] "000, \"last\": " (last && !hide ? ev(last) : "null") ", \"said\": " (sd && !hide ? ev(sd) : "null") ", \"private\": " (pv ? "true" : "false") ", \"asks\": [" ak "], \"acts\": ["
+    o = "{\"id\": " id ", \"title\": " q(hide ? "（私人）" : ti) ", \"channel\": " qn(ch) ", \"state\": " q(st) ", \"agents\": [" ags "], \"tabs\": [" tbs "], \"since\": " since "000, \"at\": " T[n] "000, \"last\": " (last && !hide ? ev(last) : "null") ", \"said\": " (sd && !hide ? ev(sd) : "null") ", \"pages\": [" (hide ? "" : pgs) "], \"private\": " (pv ? "true" : "false") ", \"asks\": [" ak "], \"acts\": ["
     if (!hide) for (j = 1; j <= nc; j++) { i = ci[j]; a2 = af(E[i]); gsub(/,/, ", ", a2); ag = ax(E[i])
         o = o (j > 1 ? ", " : "") "{\"k\": " j ", \"text\": " q(X[i]) ", \"agent\": " qn(ag != "" ? ag : A[i]) ", \"after\": [" a2 "], \"done\": " (dn[j] ? "true" : "false") ", \"proof\": " qn(dp[j]) ", \"at\": " T[i] "000, \"wait\": " wj(j) ", \"now\": " nj(j) "}" }
     o = o "], \"meets\": ["
@@ -5309,8 +5339,8 @@ goals_show() { # goals_show text|json : the goal numbers last read (office-goals
           print $4 "：" (v != "" ? v : "沒量到") "，上限 " $2 (v == "" ? "" : v + 0 <= $2 + 0 ? "，到了" : "，沒到") "，負責 " $3 (c != "" ? "，任務 #" c : "") }'
 }
 cmd_task() { # kit task new|list|show|say|set|take|done|act|meet|stopcheck ... (README: kit task)
-    local use="用法：kit task new \"一句話\" [--channel 頻道 [--from-msg 訊息編號]] [--to agent] [--private] [--json] | kit task list [--all] [--find 字] [--json] | kit task show <編號> [--json] | kit task say <編號> \"話\" [--kind reply|fyi|notice] [--answers 行動,行動] [--to agent] [--on 機器] [--json] | kit task set <編號> state|channel|title|goal|verify|why|bounds <值> | kit task set <編號> sent|reviewed|live [sha|--file 檔|--read repo或檔] [--from sha] [--machine 機器] [--on 機器] | kit task take <編號> [--off] | kit task done <編號> \"下次怎麼改\" --proof \"跑了什麼、看到什麼\" [--all] | kit task goal <編號> --owner agent --due HH:MM|\"YYYY-MM-DD HH:MM\" --when \"完成條件\" | kit task act <編號> \"行動\" [--agent agent] [--after 行動編號]... [--wait 種類:鍵 [--eta 分鐘]] [--json] | kit task act <編號> <行動編號> --wait 種類:鍵 [--eta 分鐘] [--json] | kit task act <編號> <行動編號> done --proof \"跑了什麼、看到什麼\" [--json] | kit task act <編號> <行動編號> --agent agent [--json] | kit task meet <編號> --with agent,agent... \"題目\" [--json] | kit task meet <編號> --close \"結論\" [--json] | kit task meet <編號> [--step 1-4] [--option \"做法\"]... [--recommend 第幾個] [--json] | kit task stopcheck [--hook] [--json]"
-    local cw="" cl="" kown="" sub=${1:-} json="" hook="" hin="" s0="" uw="" all="" find="" ch="" to="" priv="" kind=reply ans="" off="" dd="" np=0 mst="" mop="" mrc="" p1="" p2="" p3="" w0="" w1="" w2="" a t out w tabs="" sent="" fail="" aft="" nk k j x ag ok wi="" cl="" far="" args wt="" eta="" sfx fm="" uq="" on="" f fb="" mc="" tre="" fr="" ff="" rd="" hw="" pf="" og="" od="" ow="" rv="" pre=()
+    local use="用法：kit task new \"一句話\" [--channel 頻道 [--from-msg 訊息編號]] [--to agent] [--private] [--json] | kit task list [--all] [--find 字] [--json] | kit task show <編號> [--json] | kit task say <編號> \"話\" [--kind reply|fyi|notice] [--answers 行動,行動] [--page 說明頁]... [--to agent] [--on 機器] [--json] | kit task set <編號> state|channel|title|goal|verify|why|bounds <值> | kit task set <編號> sent|reviewed|live [sha|--file 檔|--read repo或檔] [--from sha] [--machine 機器] [--on 機器] | kit task take <編號> [--off] | kit task done <編號> \"下次怎麼改\" --proof \"跑了什麼、看到什麼\" [--all] | kit task goal <編號> --owner agent --due HH:MM|\"YYYY-MM-DD HH:MM\" --when \"完成條件\" | kit task act <編號> \"行動\" [--agent agent] [--after 行動編號]... [--wait 種類:鍵 [--eta 分鐘]] [--json] | kit task act <編號> <行動編號> --wait 種類:鍵 [--eta 分鐘] [--json] | kit task act <編號> <行動編號> done --proof \"跑了什麼、看到什麼\" [--json] | kit task act <編號> <行動編號> --agent agent [--json] | kit task meet <編號> --with agent,agent... \"題目\" [--json] | kit task meet <編號> --close \"結論\" [--json] | kit task meet <編號> [--step 1-4] [--option \"做法\"]... [--recommend 第幾個] [--json] | kit task stopcheck [--hook] [--json]"
+    local PG="" cw="" cl="" kown="" sub=${1:-} json="" hook="" hin="" s0="" uw="" all="" find="" ch="" to="" priv="" kind=reply ans="" off="" dd="" np=0 mst="" mop="" mrc="" p1="" p2="" p3="" w0="" w1="" w2="" a t out w tabs="" sent="" fail="" aft="" nk k j x ag ok wi="" cl="" far="" args wt="" eta="" sfx fm="" uq="" on="" f fb="" mc="" tre="" fr="" ff="" rd="" hw="" pf="" og="" od="" ow="" rv="" pre=()
     [ $# -eq 0 ] || shift
     [ "$sub" != check-commit ] || { task_check_commit "$@"; return; }
     [ "$sub" != sendcheck ] || { case $* in --hook) x=claude;; --deny) x=deny;; *) die_c usage "用法：kit task sendcheck --hook|--deny";; esac; task_sendcheck "$x" "$(cat)"; return; }
@@ -5337,6 +5367,7 @@ cmd_task() { # kit task new|list|show|say|set|take|done|act|meet|stopcheck ... (
                 [ $a = --machine ] && mc=$1 || tre=$1; shift; continue;;   # (--tree: the tree when git here does not know the sha, as a far set sends it)
             done:--proof|act:--proof|goal:--owner|goal:--due|goal:--when) [ $# -ge 1 ] || die_c usage "$use"
                 case $a in --proof) pf=$1;; --owner) og=$(addr_here "$1");; --due) od=$1;; *) ow=$1;; esac; shift; continue;;
+            say:--page) [ $# -ge 1 ] || die_c usage "$use"; page_arg "$1"; shift; continue;;   # a page or design for the card (#180)
             list:--find|new:--channel|new:--from-msg|new:--to|say:--to|say:--kind|say:--answers|act:--agent|act:--after|act:--wait|act:--eta|meet:--with) [ $# -ge 1 ] || die_c usage "$use"
                 case $a in --answers) case $1 in ""|,*|*,|*,,*|*[!0-9,]*) die_c usage "--answers 只能是行動編號（幾個用 , 隔開）：$1";; esac; ans=$1;; --find) find=$1;; --from-msg) fm=$1;; --with) wi=$(addr_here "$1");; --wait) wt=$1;; --eta) eta=$1;; --channel) ch=$1;; --to|--agent) to=$(addr_here "$1");; --after) case $1 in ""|*[!0-9]*) die_c usage "行動編號只能是數字：$1";; esac; aft="$aft $1";; *) kind=$1;; esac; shift; continue;;
             *:--) dd=1; continue;;                                       # after --: words (they may start with -)
@@ -5353,6 +5384,12 @@ cmd_task() { # kit task new|list|show|say|set|take|done|act|meet|stopcheck ... (
     if [ -n "$far" ] && [ "$sub" != stopcheck ]; then
         if [ "$sub" = set ] && [ $np -le 3 ] && case $p2 in sent|reviewed|live) true;; *) false;; esac && { [ -z "$rd" ] || [ -z "${TASK_ON:-}" ]; }; then task_shas "$p2"   # (the sha, its tree, a file's hash read here)
             args=("$p1" "$p2" "$S1${T1:+:$T1}"); [ -z "$F1" ] || args+=(--from "$F1${FT1:+:$FT1}"); [ "$p2" != live ] || args+=(--machine "$mc"); [ -z "$HOW" ] || args+=(--how "$HOW"); fi
+        if [ "$sub" = say ] && [ -n "$PG" ]; then                        # a page here: this machine's, there
+            x=("${args[@]}"); args=(); k=0; while [ $k -lt ${#x[@]} ]; do [ "${x[$k]}" = --page ] && { k=$((k + 2)); continue; }; args+=("${x[$k]}"); k=$((k + 1)); done
+            while IFS= read -r t; do case $t in [a-z0-9][a-z0-9-]*:/*|[a-z0-9][a-z0-9-]*:[A-Za-z]:*) args+=(--page "$t");; *) args+=(--page "$(office_get machine):$t");; esac; done <<EOF
+$PG
+EOF
+        fi
         task_far task "$sub" ${args[@]+"${args[@]}"}                   # (new: this folder's channel worked out there, KIT_REPO)
         [ -z "$TFO" ] || if [ -n "$json" ]; then printf '%s\n' "$TFO" >&3; else printf '%s\n' "$TFO"; fi
         case $sub in take|done) [ -n "$H_TAB" ] && [ -n "$p1" ] || return 0   # this tab's tab.tsv here: its task (kit note, stopcheck)
@@ -5395,6 +5432,10 @@ cmd_task() { # kit task new|list|show|say|set|take|done|act|meet|stopcheck ... (
                 uq=1; [ -n "$to" ] || { x=$(task_cards tabs "$TF" | sed -n 2p); to=${x#*"$US"}; [ -n "$to" ] || to=${x%%"$US"*}; [ -n "$to" ] || { office_boss || :; to=$OB; }; }
             fi
             task_add "$kind" "$TX" "$to"                                  # kept first: a send that fails keeps it
+            [ "$kind" = notice ] || PG=$(printf '%s\n%s\n' "$PG" "$(page_find "$TX")" | awk 'NF && !s[$0]++' | head -n 4)   # the pages it gives (--page) and names (說明頁 <name>): on the card (#180)
+            [ -z "$PG" ] || while IFS= read -r x; do case $x in [a-z0-9][a-z0-9-]*:/*|[a-z0-9][a-z0-9-]*:[A-Za-z]:*) task_add page "${x#*:}" "${x%%:*}";; ?*) task_add page "$x" "";; esac; done <<EOF
+$PG
+EOF
             [ "$kind" != reply ] || task_ask_met                          # its answer: an action here waiting ask:<it> is met
             a=${TASK_KEY:-"task:${TN}:${TT}:$(wc -l < "$TF" | tr -d ' ')"}   # hc's key: this line (the same words again are sent again); a patrol: task:N:patrol
             case $kind:$a in notice:*|note:*|*:patrol) rv="";; hc:*) rv=$(task_review_met "$to");; *) rv=$(task_review_met "${H_AGENT:-$H_TAB}");; esac   # "<sha> 給過": who waits review:<sha> woken (not kit's own: a notice, the patrol's task:N:patrol, t18)
@@ -5417,6 +5458,13 @@ cmd_task() { # kit task new|list|show|say|set|take|done|act|meet|stopcheck ... (
                 tabs=$(printf '%s\n' "$tabs" | awk -v me="$H_TAB" 'NF && $0 != me && !s[$0]++')   # not to itself
                 for t in $tabs; do
                     x=$TX; [ -z "$uq" ] || x="站長問：${TX}（回：kit task say ${TN}$(task_on "$t") --kind reply '…'）"
+                    if [ -n "$PG" ] && far_tab "$t"; then                    # another machine's tab: the pages here sent there (hc put), its path in the words
+                        while IFS= read -r k; do case $k in ""|[a-z0-9][a-z0-9-]*:/*|[a-z0-9][a-z0-9-]*:[A-Za-z]:*) continue;; esac
+                            j=$(hc put "$t" "$k" 2>/dev/null </dev/null) && j=$(str_of path "$j") && [ -n "$j" ] && x="${x}（說明頁 ${k##*/} 在你那台：${j}）"
+                        done <<EOF
+$PG
+EOF
+                    fi
                     if command -v hc >/dev/null 2>&1 && tell_send "$t" "[#${ch:+$ch #}$TN] $x" "$a"; then sent="$sent${sent:+$LF}$t"
                     else fail=1; warn "沒送到 ${t}（話已經記在任務 #${TN} 了）"; fi
                 done
@@ -5867,7 +5915,7 @@ $P_CHOICES
 EOF
         dv=null; [ -z "$P_DEF" ] || json_sv dv "$P_DEF"; w=null; [ -n "$P_DEF" ] && [ "$P_AUTO" -gt 0 ] 2>/dev/null && w=$((10#$P_AUTO))000
         k=ask; [ -n "$ch" ] && [ -z "$P_SAY$P_IN$P_SIGN" ] || k=turn
-        z=false; [ -z "$P_SIGN" ] || z=true; z="\"say\": $sy, \"in\": $n, \"sign\": $z, \"default\": $dv, \"due\": $w, \"choices\": [$ch]"
+        z=false; [ -z "$P_SIGN" ] || z=true; z="\"say\": $sy, \"in\": $n, \"sign\": $z, \"default\": $dv, \"due\": $w, \"choices\": [$ch], \"pages\": [$(page_json "$P_PAGES")]"
         printf '%s\037%s\037%s\037%s\037%s\037%s\037%s\n' "$k" "ask:$id" "$(pend_task "$id" "$P_AT" "$c")" "${P_AT:-0}" "${P_AGENT:-$P_TAB}" "$(printf '%s' "$P_WHAT" | tr '\t\n\r' '   ')" "$z"
     done
 }
@@ -10436,10 +10484,11 @@ kit - 管理 AI 寫程式工具的 rule、skill、MCP 和 agent
   kit note --pid <pid> [--json]     某個 agent 的進度（--json 給程式讀）；--clear 清掉自己的
   kit note --page [--json]          照 kit 的紀錄重寫這一格說明頁的 status.json（之後每次 kit note 自動重寫）
   kit pending add "要你同意：…" [--id 名字] [--choice 選項]... [--task 編號] [--sign | --fyi]
-                 [--say "你要打的那一句" [--in 格子]] [--blocking]
+                 [--say "你要打的那一句" [--in 格子]] [--blocking] [--page 說明頁]...
                                     agent 或服務在等你同意時記一筆（畫面程式會提醒你）；kit pending done <名字> 拿掉
                                     --sign：錢、金鑰、下單這種，要你按指紋簽（手機或 Mac）才算數；--fyi：看就好，不用你決定
                                     --say：你要打的那一句，一字不差（--in：到哪一格打）；--blocking：卡住上線，列在最前面
+                                    --page：說明頁或設計稿的檔案（字裡寫「說明頁 <名字>」也會自己找到），面板和手機有按鈕打開
   kit pending answer <名字> <你的回答> [--from desktop|phone|terminal] [--sig 簽章 --at 時間 --host 主機]
                                     回答它：記在 decisions.log、告訴那一格的 agent、拿掉這一筆
   kit pending undo <名字> [--json]   回答後 10 秒內收回：題目回到等你，記一筆收回、告訴那個 agent（簽過的不能收回）
@@ -10452,7 +10501,7 @@ kit - 管理 AI 寫程式工具的 rule、skill、MCP 和 agent
                                     開一張任務卡（頻道預設：repos= 有這個資料夾的 git repo 的頻道，不然是 repo 名；--to：交給那個 agent）
   kit task list [--all] [--find 字] [--json] | kit task show <編號> [--json]
                                     還沒做完的任務（--all：做完的也列）、看一張和它的討論
-  kit task say <編號> "話" [--kind reply|fyi|notice] [--answers 行動,行動] [--to agent] [--on 機器] [--json]
+  kit task say <編號> "話" [--kind reply|fyi|notice] [--answers 行動,行動] [--page 說明頁]... [--to agent] [--on 機器] [--json]
                                     在任務上說一句：記在任務裡，再送給接了它的格子（notice：只記不送）
   kit task set <編號> state|channel|title|goal|verify|why|bounds <值>   改狀態（new、doing、review、verify、done）、頻道、標題、目標、怎麼驗證、為什麼、邊界（不做什麼）
   kit task set <編號> sent|reviewed|live [sha|--file 檔|--read repo或檔] [--from sha] [--machine 機器]
