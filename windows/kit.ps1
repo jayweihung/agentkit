@@ -7429,11 +7429,34 @@ function Hc-SendTag([string]$s, [string]$tag) { # each "hc send [options] ADDRES
     }
     if ($n) { $o.ToString() + $s } else { $null }
 }
+function Hc-SendAt([string]$cmd) { # the command runs hc send where a command starts, not in quotes, a heredoc's lines or a comment (as unix/kit's HC_SEND_AT)
+    $q = ''; $st = $true; $b = $false; $hs = @(); $hk = 0; $np = @()
+    foreach ($ln in $cmd.Split("`n")) { $s = $ln -replace '\r$', ''; $L = $s.Length
+        if ($hk -lt $hs.Count) { if (($s -replace '^\t+', '') -ceq $hs[$hk]) { $hk++ }; continue }   # (in a heredoc: only its end marker)
+        if (-not $q -and -not $b) { $st = $true }; $b = $false; $i = 0
+        while ($i -lt $L) { $c = [string]$s[$i]
+            if ($q -ceq "'") { $j = $s.IndexOf([char]39, $i); if ($j -lt 0) { break }; $i = $j + 1; $q = ''; continue }
+            if ($q -ceq '"') { if ($c -ceq '\') { $i++ } elseif ($c -ceq '"') { $q = '' }; $i++; continue }
+            if ($st -and ($c -ceq ' ' -or $c -ceq "`t")) { $i++; continue }
+            if ($st) { $st = $false; $r = $s.Substring($i, [Math]::Min(1000, $L - $i))
+                while (($m = [regex]::Match($r, '^((sudo|env|command|exec|then|do|else|[{])[ \t]+|[A-Za-z_][A-Za-z0-9_]*=("([^"\\]|\\.)*"|''[^'']*''|[^ \t;&|()"'']*)[ \t]+)')).Success) { $r = $r.Substring($m.Length) }
+                if ($r -cmatch '^hc[ \t]+send[ \t]') { return $true } }
+            if ($c -ceq '\') { $i++; if ($i -ge $L) { $b = $true } }
+            elseif ($c -ceq "'" -or $c -ceq '"') { $q = $c }
+            elseif ($c -ceq '#' -and ($i -eq 0 -or [string]$s[$i - 1] -cmatch '[ \t;&|(]')) { break }
+            elseif ($c -ceq '<' -and $i + 1 -lt $L -and [string]$s[$i + 1] -ceq '<') { if ($i + 2 -lt $L -and [string]$s[$i + 2] -ceq '<') { $i += 2 }
+                else { $r = $s.Substring($i + 2); $m = [regex]::Match($r, '^-?[ \t]*'); $i += 1 + $m.Length; $r = $r.Substring($m.Length)
+                    $m = [regex]::Match($r, '^(''[^'']*''|"[^"]*"|[^ \t;&|<>()]+)'); if ($m.Success) { $np += ($m.Value -replace '["''\\]', ''); $i += $m.Length } } }
+            elseif ($c -cmatch '[;&|(`]') { $st = $true }
+            $i++ }
+        if ($np.Count) { $hs = $np; $hk = 0; $np = @() } }
+    $false
+}
 function Task-SendCheck([string]$mode, [string]$in) { # what the hook says about a Bash command that runs hc send (nothing: fine)
     if ((Str-Of 'tool_name' $in) -cne 'Bash') { return }
     $j = $null; try { $j = $in | ConvertFrom-Json } catch { return }
     $ti = $j.PSObject.Properties['tool_input']; if (-not $ti) { return }; $ti = $ti.Value; $cmd = [string]$(if ($ti.PSObject.Properties['command']) { $ti.command })
-    if ($cmd -cnotmatch '(^|[;&|(`\s])hc\s+send\s') { return }
+    if (-not (Hc-SendAt $cmd)) { return }
     $ht = Here-Tab
     if ($cmd.Contains('[#') -or $cmd.Contains('[無卡]') -or $cmd -cmatch '#[0-9]') { Send-Log $ht[0] 'own'; return }   # [#channel #N], [#channel] (a reply), [無卡] (said: no card), #N: fine (kept: kit office metrics)
     if (-not $ht[0]) { return }                                      # (not a tab of the office)

@@ -4918,11 +4918,34 @@ HC_SEND_AWK='{ o = ""; s = $0                      # each "hc send [options] ADD
         if (!a) continue
         c = substr(s, 1, 1); if (c == "\"" || c == "\047") { o = o c tag; s = substr(s, 2) } else o = o "\047" tag "\047 "; n++ }
     printf "%s%s", o, s; exit (n == 0) }'
+# Does the command run hc send: only where a command starts (the start, a new line, ; & | ( ` $( && ||, then do else {; after
+# sudo env command exec, X=value), not in quotes, a heredoc's lines or a comment (--proof "...hc send...": not). A line at a time.
+# shortcut: xargs, bash -c '...', "$(...)" in double quotes not seen (only a card reminder missed); a full shell parser if it matters
+HC_SEND_AT='{ s = $0; sub(/\r$/, "", s); L = length(s)
+    if (hk < hn) { sub(/^\t+/, "", s); if (s == H[hk + 1]) hk++; next }   # (in a heredoc: only its end marker)
+    if (!q && !b) st = 1; b = 0; i = 1
+    while (i <= L) { c = substr(s, i, 1)
+        if (q == "\047") { j = index(substr(s, i), "\047"); if (!j) break; i += j; q = ""; continue }
+        if (q == "\"") { if (c == "\\") i++; else if (c == "\"") q = ""; i++; continue }
+        if (st && (c == " " || c == "\t")) { i++; continue }
+        if (st) { st = 0; r = substr(s, i, 1000)
+            while (match(r, /^((sudo|env|command|exec|then|do|else|[{])[ \t]+|[A-Za-z_][A-Za-z0-9_]*=("([^"\\]|\\.)*"|\047[^\047]*\047|[^ \t;&|()"\047]*)[ \t]+)/)) r = substr(r, RLENGTH + 1)
+            if (r ~ /^hc[ \t]+send[ \t]/) { f = 1; exit } }
+        if (c == "\\") { i++; if (i > L) b = 1 }
+        else if (c == "\047" || c == "\"") q = c
+        else if (c == "#" && (i == 1 || substr(s, i - 1, 1) ~ /[ \t;&|(]/)) break
+        else if (substr(s, i, 2) == "<<") { if (substr(s, i + 2, 1) == "<") i += 2
+            else { r = substr(s, i + 2); match(r, /^-?[ \t]*/); i += 1 + RLENGTH; r = substr(r, RLENGTH + 1)
+                if (match(r, /^(\047[^\047]*\047|"[^"]*"|[^ \t;&|<>()]+)/)) { m = substr(r, 1, RLENGTH); gsub(/["\047\\]/, "", m); H[++np] = m; i += RLENGTH } } }
+        else if (c ~ /[;&|(`]/) st = 1
+        i++ }
+    if (np) { hn = np; hk = 0; np = 0 } }
+END { exit !f }'
 task_sendcheck() { # task_sendcheck claude|deny INPUT : what the hook says about a Bash command that runs hc send (nothing: fine)
     local cmd x n id ch ti why u f v
     [ "$(str_of tool_name "$2")" = Bash ] || return 0
     cmd=$(json_unq "$(printf '%s' "$2" | json_get /dev/stdin tool_input.command)")
-    printf '%s' "$cmd" | grep -qE '(^|[;&|(`[:space:]])hc[[:space:]]+send[[:space:]]' || return 0
+    printf '%s' "$cmd" | LC_ALL=C awk "$HC_SEND_AT" || return 0
     here_tab
     case $cmd in *"[#"*|*"[無卡]"*) send_log own; return 0;; esac   # [#channel #N], [#channel] (a reply), [無卡] (said: no card): fine (kept: kit office metrics)
     printf '%s' "$cmd" | grep -qE '#[0-9]' && { send_log own; return 0; }

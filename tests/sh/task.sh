@@ -962,4 +962,17 @@ pf1=$(pfq "$KIT")
 check "pending answer sent from another machine: desktop kept as terminal; here: phone as given; a --default due in a kit sent from there: auto" '[ "$pf1" = "$(printf "df1\tauto\nfw1\tterminal\nown1\tphone")" ]'
 if [ -n "$PWSH" ]; then pf2=$(pfq "$PWSH" -NoProfile -File "$HERE/../windows/kit.ps1")
     check "kit.ps1 pending answer sent from another machine: the same" '[ "$pf2" = "$pf1" ]'; fi
+# ---------- sendcheck: hc send only where a command starts; in quotes, a heredoc's lines, a comment: not a send (#152 action 27) ----------
+SC_HIT=('hc send t2 "x"' 'cd a && hc send t2 "x"' 'X=1 Y="a b" hc send t2 x' 'sudo hc send t2 x' 'echo $(hc send t2 x)' 'if x; then hc send t2 y; fi'
+    'for i in 1; do hc send t2 y; done' $'git status\nhc send t2 y' $'cat <<EOF\nnot\nEOF\nhc send t2 y')
+SC_MISS=('kit task act 3 2 done --proof "送出去了（hc send 回 queued）"' 'echo "說明 hc send x"' $'cat <<EOF\nhc send t2 x\nEOF' $'cat > f <<\'EOF\'\nhc send t2 x\nEOF' "echo 'a' # hc send t2 x")
+scat() { local x o; sh_hit=; sh_miss=   # scat KIT...: the commands sendcheck took for a send that are not (a tab with no card: a send is refused)
+    for x in "${SC_HIT[@]}"; do o=$(s2c t90 "$x" "$*"); case $o in *'"deny"'*) ;; *) sh_hit="$sh_hit [$x]";; esac; done
+    for x in "${SC_MISS[@]}"; do o=$(s2c t90 "$x" "$*"); [ -z "$o" ] || sh_miss="$sh_miss [$x]"; done; }
+scat "$KIT"
+check "task sendcheck: hc send at the start, after && ; \$( newline then do, after X=1 sudo: refused (no card); in --proof \"…\", echo \"…\", a heredoc's lines, a comment: nothing" '[ -z "$sh_hit" ] && [ -z "$sh_miss" ]'
+if [ -n "$PWSH" ]; then
+    scat "$PWSH" -NoProfile -File "$HERE/../windows/kit.ps1"
+    check "kit.ps1 task sendcheck: hc send where a command starts only: the same" '[ -z "$sh_hit" ] && [ -z "$sh_miss" ]'
+fi
 finish

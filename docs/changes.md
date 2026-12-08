@@ -13,6 +13,7 @@
 - 修：Windows 的 Claude Code 跑指令用的 Git Bash 找不到 `kit`（它只認 `.exe`，不認 `kit.cmd`），交易格以為那台沒裝 kit，規則和鉤子要的 `kit note`、`kit task` 都只能請別格代貼。`install.ps1` 在 `kit.cmd` 旁邊多放一支 `kit`（sh 寫的，轉給 `lib\kit.ps1`）；裝好、`kit self-update` 之後在 Git Bash 直接打 `kit` 就行（卡 #152 行動 3）。
 - 新：`kit event ci <新 sha> ok|fail --covers <舊 sha>,<舊 sha>`：CI 排隊時較舊的 commit 併進最新的一輪測，等 `ci:<舊 sha>` 的行動以前永遠等不到；現在照這輪的結果一起叫醒（卡 #152 行動 23）。CI 每輪結束時用 `--covers` 列出這輪包含的舊 sha。
 - 新：等背景的子 agent。`kit sync` 在 Claude 加 `SubagentStop` 鉤子（`kit subagent-hook`）：子 agent 做完就送 `kit event on subagent-<agentId> done`，所以 `kit task act N K --wait on:subagent-<agentId>` 會被叫醒（`agentId` 是 Agent 工具回的那個，轉成小寫）。沒有人等就什麼都不記（卡 #152 行動 18）。
+- 修：送訊息的鉤子（`kit task sendcheck`）以前只要指令裡有空白接 `hc send` 就當成在送，引號裡的說明文字也算，例如 `kit task act 3 2 done --proof "…（hc send 回 queued）"` 被擋下要卡號。現在只看指令開頭的位置（整段開頭、換行、`;` `&&` `||` `|` `(` `$(` 反引號之後，`then` `do` `else` `{` 之後，可以先接 `sudo` `env` `command` `exec` 和 `X=值`）；引號裡、heredoc 的內文、註解都不算。`xargs`、`bash -c '…'` 裡的看不到，只是少一次標卡提醒（卡 #152 行動 27）。
 - 新：hc send 的訊息開頭寫 `[無卡]`：明說跟卡無關，鉤子放行、不補卡的標籤；只寫 `[#頻道]` 也照舊不補卡號（卡 #152 行動 19）。
 - 改：`kit tab resume` 沒記到那一格的 Claude 對話時，改讀 `hc get <分頁> --json` 的 `argv`（前景程式的，再來是那一格開起來時的）裡的 `--resume <對話>`（卡 #152 行動 20）。
 - 新：`office.conf` 的 `hold=08:30-13:40`（可加星期 `1-5`，沒寫就是平日）：時段裡 kit 不列要重開的 agent（`kit status --json` 的 `relaunch` 是空的、`hold` 是那個時段）、`kit self-update` 不更新（錯誤代碼 `held`，`KIT_HOLD_OK=1` 才更新）。給下單機盤中用：kit 一更新 Kit 面板就重開 agent，交易代理在盤中被重開三次（卡 #151）。不支援跨午夜的時段。
