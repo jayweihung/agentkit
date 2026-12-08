@@ -4,7 +4,8 @@
 #   tests/run.sh                    every section (-j N: N at once; the default: one per core)
 #   tests/run.sh <section>...       only those (tests/run.sh --list: the sections)
 #   tests/run.sh --changed [<base>] the sections that test what changed since <base> (default: where this branch left
-#                                   master), uncommitted changes too; tests/sections.txt says which
+#                                   master), uncommitted changes too; tests/sections.txt says which (--list too: only
+#                                   name them, one a line, not run: app-ci skips its quick step when they are all)
 # The last line is always "kit: N passed, M failed".
 set -u
 HERE=$(cd "$(dirname "$0")" && pwd)
@@ -89,22 +90,24 @@ changed() {
 
 usage() { sed -n '2,8p' "$0" | sed 's/^# \{0,1\}//' >&2; exit 2; }
 jobs=$(getconf _NPROCESSORS_ONLN 2>/dev/null || sysctl -n hw.ncpu 2>/dev/null || echo 4)
-sel=""; want_changed=""; base=""
+sel=""; want_changed=""; base=""; want_list=""
 while [ $# -gt 0 ]; do
     case $1 in
         -j) [ $# -ge 2 ] || usage; jobs=$2; shift 2;;
         -j[0-9]*) jobs=${1#-j}; shift;;
-        --list) all; exit 0;;
+        --list) want_list=1; shift;;
         --changed) want_changed=1; shift; case ${1:-} in ""|-*) ;; *) [ -f "$HERE/sh/$1.sh" ] || { base=$1; shift; };; esac;;
         -h|--help|-*) usage;;
         *) [ -f "$HERE/sh/$1.sh" ] || { echo "沒有 $1 這個 section（tests/run.sh --list）" >&2; exit 2; }; sel="$sel $1"; shift;;
     esac
 done
 case $jobs in ''|*[!0-9]*|0) usage;; esac
+[ -z "$want_list" ] || [ -n "$want_changed" ] || { all; exit 0; }
 O=$(mktemp -d); trap 'rm -rf "$O"' EXIT
 if [ -n "$want_changed" ]; then
     c=$(changed "$base") || exit 2
     case " $c " in *" ALL "*) sel=$(all | tr '\n' ' ');; *) sel="$sel $c";; esac
+    [ -z "$want_list" ] || { printf '%s\n' $sel | awk 'NF && !s[$0]++'; exit 0; }
     [ -n "$(echo $sel)" ] || { echo "kit: 0 passed, 0 failed"; exit 0; }
 fi
 [ -n "$(echo $sel)" ] || sel=$(all | tr '\n' ' ')
