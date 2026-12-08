@@ -2,7 +2,7 @@
 #   powershell -NoProfile -ExecutionPolicy Bypass -File windows\install.ps1
 #   ... install.ps1 -Rev <commit>   that commit's files instead (kit self-update: what upstream has, not this clone's HEAD)
 # Files go to %LOCALAPPDATA%\Programs\agentkit; that folder is added to the
-# user's PATH so "kit" works in cmd and PowerShell (new windows).
+# user's PATH so "kit" works in cmd, PowerShell and Git Bash (new windows).
 # This file must stay UTF-8 with BOM (Windows PowerShell 5.1 reads it as ANSI otherwise).
 param([switch]$Quiet, [string]$Rev)
 $ErrorActionPreference = 'Stop'
@@ -48,6 +48,8 @@ Copy-Item -Path (Join-Path $src 'tools\*.yaml') -Destination $tl -Force
 $old = Join-Path $lib 'herdr'   # panel files kit 0.2 kept in its own folder (nothing outside it is touched); can go after 0.4.0
 if (Test-Path -LiteralPath $old) { Remove-Item -LiteralPath $old -Recurse -Force }
 Copy-Item -LiteralPath (Join-Path $src 'windows\kit.cmd') -Destination (Join-Path $dest 'kit.cmd') -Force
+# Git Bash (the shell Claude Code runs commands in on Windows) finds kit.exe by name, not kit.cmd: a sh kit for it
+[IO.File]::WriteAllText((Join-Path $dest 'kit'), "#!/bin/sh`nexec powershell.exe -NoProfile -ExecutionPolicy Bypass -File `"`$(cygpath -w `"`${0%/*}/lib/kit.ps1`")`" `"`$@`"`n", (New-Object Text.UTF8Encoding $false))
 [IO.File]::WriteAllText((Join-Path $lib '.repo'), $repo, (New-Object Text.UTF8Encoding $false))   # where kit self-update pulls from
 if (-not $Rev) { $Rev = "$(git -C $repo rev-parse -q --verify HEAD 2>$null)".Trim() }
 $rf = Join-Path $lib '.rev'                # the commit installed (kit self-update)

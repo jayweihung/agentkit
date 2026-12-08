@@ -8,6 +8,7 @@
 
 更新後要做：每台 `kit self-update`，再 `kit sync`（Claude 的 SubagentStop 鉤子）。
 
+- 修：Windows 的 Claude Code 跑指令用的 Git Bash 找不到 `kit`（它只認 `.exe`，不認 `kit.cmd`），交易格以為那台沒裝 kit，規則和鉤子要的 `kit note`、`kit task` 都只能請別格代貼。`install.ps1` 在 `kit.cmd` 旁邊多放一支 `kit`（sh 寫的，轉給 `lib\kit.ps1`）；裝好、`kit self-update` 之後在 Git Bash 直接打 `kit` 就行（卡 #152 行動 3）。
 - 新：`kit event ci <新 sha> ok|fail --covers <舊 sha>,<舊 sha>`：CI 排隊時較舊的 commit 併進最新的一輪測，等 `ci:<舊 sha>` 的行動以前永遠等不到；現在照這輪的結果一起叫醒（卡 #152 行動 23）。CI 每輪結束時用 `--covers` 列出這輪包含的舊 sha。
 - 新：等背景的子 agent。`kit sync` 在 Claude 加 `SubagentStop` 鉤子（`kit subagent-hook`）：子 agent 做完就送 `kit event on subagent-<agentId> done`，所以 `kit task act N K --wait on:subagent-<agentId>` 會被叫醒（`agentId` 是 Agent 工具回的那個，轉成小寫）。沒有人等就什麼都不記（卡 #152 行動 18）。
 - 新：hc send 的訊息開頭寫 `[無卡]`：明說跟卡無關，鉤子放行、不補卡的標籤；只寫 `[#頻道]` 也照舊不補卡號（卡 #152 行動 19）。

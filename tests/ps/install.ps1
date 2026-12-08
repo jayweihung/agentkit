@@ -16,6 +16,12 @@ Remove-Item env:AGENTKIT_HOME
 $Kit = Join-Path $T 'inst/lib/kit.ps1'
 Kit ci-template
 Check 'installed kit has the ci template' { $rc -eq 0 -and $out -ceq $tmpl }
+# Claude Code runs commands in Git Bash on Windows, which finds kit.exe by name but not kit.cmd (win-trade/t5 had no kit, 12/8)
+$gb = Join-Path $env:ProgramFiles 'Git\bin\bash.exe'
+if ($OnWindows -and (Test-Path -LiteralPath $gb)) {
+    $o = (& $gb -c 'export PATH=$(cygpath -u $1):$PATH; kit ci-template' _ (Join-Path $T 'inst') 2>&1 | ForEach-Object { "$_" }) -join "`n"; $grc = $LASTEXITCODE
+    Check 'installed kit runs by name from Git Bash' { $grc -eq 0 -and $o -ceq $tmpl }
+} else { Write-Host 'skip: no Git Bash here' }
 # kit 0.2 kept panel files in its own lib: a new install takes them out; a panel installed in a screen program stays
 W (Join-Path $T 'inst/lib/herdr/kit-panel/main.js') 'old'
 $HA = Join-Path $T 'herdr-app'; W "$HA/mods/kit/main.js" 'old'; W "$HA/mods/kit/.kit-panel" ''
