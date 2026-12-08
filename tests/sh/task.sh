@@ -793,12 +793,12 @@ if [ -n "$PWSH" ]; then
 fi
 # ---------- each action now (state, who, since, wait, next, last) and the card's stuck (kit 0.32.12, kit api 1.58; #93) ----------
 z=$(tk new "現在" --json 2>/dev/null | mj /dev/stdin "print(d[\"id\"])")
-tk act "$z" "一" --agent qa >/dev/null 2>&1; tk act "$z" "二" --agent dev --after 1 >/dev/null 2>&1; tk act "$z" "三" --agent ops --wait ci:abc1234 --eta 40 >/dev/null 2>&1
+tk act "$z" "一" --agent qa >/dev/null 2>&1; tk act "$z" "二" --agent dev --after 1 >/dev/null 2>&1; tk act "$z" "三" --agent ops --wait ci:abd9e01 --eta 40 >/dev/null 2>&1
 tk act "$z" "四" --agent far9/t9 >/dev/null 2>&1; ( cd "$W" && KIT_TAB=far9/t9 AGENTKIT_CONFIG="$TK/conf" "$KIT" task say "$z" "四在做" ) >/dev/null 2>&1
 n0=$(tk show "$z" --json 2>/dev/null); tk act "$z" 1 done --proof "#1 測" >/dev/null 2>&1; n1=$(tk show "$z" --json 2>/dev/null)
 check "task show --json: acts[].now (idle, waiting on an action before it or its --wait with next, doing once its owner said something), stuck: its first action not moving; done: stuck moves on" 'printf "%s" "$n0" | mj /dev/stdin "
 s=[a[\"now\"][\"state\"] for a in d[\"acts\"]]; assert s==[\"idle\",\"waiting\",\"waiting\",\"doing\"], s
-a=d[\"acts\"]; assert a[1][\"now\"][\"wait\"]==\"after:#1\" and a[2][\"now\"][\"wait\"]==\"ci:abc1234\" and a[2][\"now\"][\"next\"]==a[2][\"wait\"][\"eta\"], a[2]
+a=d[\"acts\"]; assert a[1][\"now\"][\"wait\"]==\"after:#1\" and a[2][\"now\"][\"wait\"]==\"ci:abd9e01\" and a[2][\"now\"][\"next\"]==a[2][\"wait\"][\"eta\"], a[2]
 assert a[3][\"now\"][\"who\"]==\"far9/t9\" and a[3][\"now\"][\"last\"][\"text\"]==\"四在做\" and a[0][\"now\"][\"last\"] is None
 assert d[\"stuck\"].startswith(\"行動 #1 還沒動（qa，\"), d[\"stuck\"]" && printf "%s" "$n1" | mj /dev/stdin "
 assert d[\"acts\"][0][\"now\"][\"state\"]==\"done\" and d[\"acts\"][1][\"now\"][\"state\"]==\"idle\" and d[\"stuck\"].startswith(\"行動 #2 還沒動（dev，\"), d[\"stuck\"]"'
@@ -1051,4 +1051,13 @@ aw1=$(aw "$KIT")
 check "task act --wait ask:<tab>: that tab told who waits for its reply and how to answer; ask:<a pending question>: no one" '[ "$(printf "%s\n" "$aw1" | grep -c 在等你回)" = 1 ] && printf "%s" "$aw1" | grep -q "t9 .*在等你回（行動 #1）：等 t9 說用哪個（回：kit task say 1 --kind reply"'
 if [ -n "$PWSH" ]; then aw2=$(aw "$PWSH" -NoProfile -File "$HERE/../windows/kit.ps1")
     check "kit.ps1 task act --wait ask:<tab>: the same" 'same "$(printf "%s\n" "$aw1" | grep 在等你回)" "$(printf "%s\n" "$aw2" | grep 在等你回)"'; fi
+pe() { # pe KIT... : ci abcdef1 green, then a card's action 1 waits ci:abcdef1, action 2 ci:1234567 (never sent); what act said, then the met lines
+    rm -rf "$WA"; mkdir -p "$WA/conf" "$WA/w"
+    ( cd "$WA/w"; export AGENTKIT_CONFIG="$WA/conf" PATH="$FHC:$PATH"; unset HC_TERMINAL_ID; "$@" task new "等 CI" >/dev/null 2>&1; "$@" event ci abcdef1 ok >/dev/null 2>&1
+      "$@" task act 1 "綠了推" --wait ci:abcdef1 2>/dev/null; "$@" task act 1 "還沒跑的" --wait ci:1234567 2>/dev/null ); cut -f2,5,6 "$WA"/conf/notes/tasks/1.tsv | grep '^met'
+}
+pe1=$(pe "$KIT")
+check "task act --wait ci:<sha> whose result came before: met now, said (not waited on forever); one never sent: waits" 'printf "%s" "$pe1" | grep -q "^任務 #1 記下行動 #1：綠了推（等 ci:abcdef1；已經綠了（[0-9][0-9]:[0-9][0-9]），不用等，現在就做）$" && [ "$(printf "%s\n" "$pe1" | grep -c "^met")" = 1 ] && printf "%s" "$pe1" | grep -q "^met	設等待前就到了：ci abcdef1 綠（[0-9:]*）	1|ok$"'
+if [ -n "$PWSH" ]; then pe2=$(pe "$PWSH" -NoProfile -File "$HERE/../windows/kit.ps1")
+    check "kit.ps1 task act --wait ci:<sha> already come: the same" '[ "$(printf "%s" "$pe1" | sed -E "s/[0-9]{2}:[0-9]{2}/HH:MM/g")" = "$(printf "%s" "$pe2" | sed -E "s/[0-9]{2}:[0-9]{2}/HH:MM/g")" ]'; fi
 finish

@@ -7241,6 +7241,15 @@ function Task-Wait([string]$f, [string]$k, $w, $ht) { # a wait line for action K
     elseif ($w[2]) { $dl = [string]($now + [long]$w[2] * 60); $s = "，預計 $($w[2]) 分鐘內" }
     Task-Add $f 'wait' "$($w[0]):$($w[1])" "$k|$dl" $ht[1] $ht[0] "$now"   # the line's time and the eta from one clock read
     if ($w[0] -ceq 'review') { Task-Add $f 'set' (Task-ShaT $w[1]) 'sent' $ht[1] $ht[0] }   # waiting for a review of it: the sha sent for review
+    $e = Join-Path $TaskDir 'events.tsv'
+    if (($w[0] -ceq 'ci' -or $w[0] -ceq 'review') -and (Test-Path -LiteralPath $e -PathType Leaf)) {   # its result came before this wait: met now, said (as unix/kit's)
+        $r = ''; $rt = ''
+        foreach ($l in [IO.File]::ReadAllLines($e, $Utf8)) { $c = $l.Split("`t"); if ($c.Count -ge 4 -and $c[1] -ceq $w[0] -and ($c[2].StartsWith($w[1], [StringComparison]::Ordinal) -or $w[1].StartsWith($c[2], [StringComparison]::Ordinal))) { $r = $c[3]; $rt = $c[0] } }
+        if ($r -ceq 'ok' -or $r -ceq 'fail') {
+            $ky = if ($w[1].Length -gt 7) { $w[1].Substring(0, 7) } else { $w[1] }
+            Task-Add $f 'met' "設等待前就到了：$($w[0]) $ky $(Event-Word $r)（$(Wait-Hm $rt)）" "$k|$r" $ht[1] $ht[0]
+            if ($w[0] -ceq 'review' -and $r -ceq 'ok') { Task-Add $f 'set' (Task-ShaT $w[1]) 'reviewed' $ht[1] $ht[0] }
+            $s = "；已經$(Event-Word $r)了（$(Wait-Hm $rt)），不用等，現在就做" } }
     $s
 }
 function Task-Tree([string]$v) { if (Has-Command 'git') { $o = @(Git-Q rev-parse --verify --quiet "$v^{tree}"); if ($LASTEXITCODE -eq 0 -and $o.Count) { return [string]$o[0] } }; '' }   # its tree, git here (not known: empty)

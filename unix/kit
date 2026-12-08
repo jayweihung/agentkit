@@ -4872,6 +4872,13 @@ task_wait() { # task_wait K : a wait line for action K on $TF (wait_spec's WKIND
     elif [ -n "$WETA" ]; then dl=$(( now + WETA * 60 )); WSAY="，預計 ${WETA} 分鐘內"; else WSAY=""; fi
     TT_AT=$now task_add wait "$WKIND:$WKEY" "$1|$dl"   # the line's time and the eta from one clock read
     [ "$WKIND" != review ] || task_add set "$WKEY$(t=$(sha_tree "$WKEY"); printf '%s' "${t:+ $t}")" sent                # waiting for a review of it: the sha sent for review
+    case $WKIND in ci|review) [ -f "$TASK_DIR/events.tsv" ] || return 0;; *) return 0;; esac
+    local r; r=$(LC_ALL=C awk -F'\t' -v kd="$WKIND" -v y="$WKEY" '$2 == kd && (index($3, y) == 1 || index(y, $3) == 1) { r = $4; t = $1 }   # its newest line
+        END { if (r == "ok" || r == "fail") print r " " t }' "$TASK_DIR/events.tsv")
+    [ -n "$r" ] || return 0                                            # its result came before this wait (t1h waited ci:<a sha green an hour before>, #152): met now, said
+    task_add met "設等待前就到了：$WKIND ${WKEY:0:7} $(event_word "${r% *}")（$(wait_hm "${r#* }")）" "$1|${r% *}"
+    [ "$WKIND:${r% *}" != review:ok ] || task_add set "$WKEY$(t=$(sha_tree "$WKEY"); printf '%s' "${t:+ $t}")" reviewed
+    WSAY="；已經$(event_word "${r% *}")了（$(wait_hm "${r#* }")），不用等，現在就做"
 }
 task_sha() { # task_sha [SHA] : TSHA, a commit (7 to 40 hex; none: this folder's git HEAD), the whole sha when git here knows it; TTREE its tree
     # (SHA:TREE: that tree, as a far set sends it); file:<hex>: a file's sha256 (kit task set --file), TSHA file:<its first 8>, no tree

@@ -44,6 +44,7 @@
 - 修：`kit pending add --task N` 的題目被答了，除了出題的格，那張卡的接手格和還有沒做完行動的格也會收到「站長答了 <題名>：「答案」（在 desktop／phone／terminal 答的；題目：…）」（home/t2，卡 #95：別台掛的題答了，卡的負責格不知道，#5615 一直等）。
 - 修：`office.conf` 有 `tasks=` 的機器，`kit pending`（`add`、`answer`、`done`、`undo`、`sign-message`、列表和 `--json`）改成跟 `kit task` 一樣到放卡片那台跑：題目和 `decisions.log` 只有一份，`--task N` 找得到卡，在那台答了別台也不再列，回答用 hc 送回 `<機器>/<格子>`；出題的程式那台看不到，留到答了或 `done`（卡 #152：home 上 `pending add --task 89` 說沒有 #89、同一題兩台各一份、別台讀不到答案）。也修了 macOS 內建的 bash 3.2 讀不了 kit（`pend_tell_card` 的 `case` 寫法；`hc exec` 沒有登入 shell 時就是用它）。
 - 修：`kit task act … --wait ask:<格或 agent>` 設下去時，kit 用 hc 告訴那一格「<誰> 在等你回（行動 #K）：<行動>（回：`kit task say N --kind reply "…"`）」，卡上記一行通知；等的是這台的 pending 題、或沒有格對得上的名字就不送（卡 #90：home/t1d 等 `ask:t16q` 九小時，t16q 一直不知道有人在等它）。
+- 修：`kit task act … --wait ci:<sha>`／`review:<sha>` 設下去時，那個事件已經有結果（綠／紅、給過／退回）就直接記成到了，回「已經綠了（HH:MM），不用等，現在就做」；以前等待設在事件之後就永遠不會醒，巡查一直報過了預計時間（卡 #152 行動 #29 等 `ci:ec3d63c`，設的時候已經綠了一小時）。
 
 ## 0.32.13（2026-12-08）
 
