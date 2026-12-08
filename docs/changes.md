@@ -4,6 +4,10 @@
 更新：`kit self-update`，再 `kit sync`；終端機程式整個關掉重開。
 **每台跑 agent 的電腦或主機都要更新**（例如連到的 Linux），不然那台的 agent 用不到新功能。
 
+## 還沒出版
+
+- 新：`kit pending add --task N` 時，那張卡上已經有一題開頭標籤一樣（第一個「：」前面，例如「驗收」「要你按」「要你同意」）而且還沒答，就不再掛第二題，印出已經有的那題名字（exit 0，掛題的程式照常往下）。要等它就 `--wait ask:<那題>`，要換內容先 `kit pending done` 再掛（#152：#177 的驗收、home/t1p 的信任資料夾都被兩格各掛一題，站長看到兩次）。
+
 ## 0.32.14（2026-12-08）
 
 更新後要做：每台 `kit self-update`，再 `kit sync`（Claude 的 SubagentStop 鉤子）。

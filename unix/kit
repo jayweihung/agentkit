@@ -4193,7 +4193,7 @@ cmd_pending() { # kit pending | kit pending add "<what>" [--id ID] [--pid PID | 
     # pending done ID | kit pending answer ID <answer> [--sig SIG [--at EPOCH] [--host HOST]] [--json] | kit pending undo ID [--json] |
     # kit pending sign-message ID <answer> [--at EPOCH] [--host HOST] [--json]
     local use="用法：kit pending | kit pending add \"在等你什麼\" [--id 名字] [--pid 程式編號 | --keep] [--choice 選項]... [--task 編號] [--sign | --fyi] [--say \"你要打的那一句\" [--in 格子]] [--blocking] [--default 選項 [--after 24h]] [--page 說明頁]... | kit pending done <名字> | kit pending answer <名字> <你的回答> [--from desktop|phone|terminal] [--sig 簽章 [--at 時間] [--host 主機]] [--json] | kit pending undo <名字> [--from desktop|phone|terminal] [--json] | kit pending --json | kit pending sign-message <名字> <你的回答> [--at 時間] [--host 主機] [--json]"
-    local sub=${1:-} id="" pid="" keep="" text="" a since n=0 c ch="" json="" sent=false tk="" sign="" fyi="" sig="" at="" host="" msg f from=${KIT_ANSWER_FROM:-} sy="" tin="" blk="" df="" af="" PG="" stp="" sn=0 ck="" ckw="" o0 fi asks
+    local sub=${1:-} id="" pid="" keep="" text="" a since n=0 c ch="" json="" sent=false tk="" sign="" fyi="" sig="" at="" host="" msg f from=${KIT_ANSWER_FROM:-} sy="" tin="" blk="" df="" af="" PG="" stp="" sn=0 ck="" ckw="" o0 fi asks lab
     [ $# -eq 0 ] || shift
     [ "$sub" != --json ] || { json=1; json_mode; sub=""; [ $# -eq 0 ] || die_c usage "$use"; }
     case $sub in
@@ -4375,13 +4375,14 @@ cmd_pending() { # kit pending | kit pending add "<what>" [--id ID] [--pid PID | 
     if [ -n "${a:-}" ] || [ -z "$pid" ]; then here_tab; else here_tab "$pid"; fi
     mkdir -p "$PEND_DIR" 2>/dev/null; [ -w "$PEND_DIR" ] || die_c no-write "寫不進 $PEND_DIR"
     pend_prune
-    if [ -n "$tk" ]; then case $text in 驗收*)                     # one 驗收 per card (#152): a second one names the first, jay sees it once
+    case $text in ?*：*) lab=${text%%：*};; 驗收*) lab=驗收;; *) lab="";; esac   # its label: 驗收, 要你按, 要你同意 … (before the first ：)
+    if [ -n "$tk" ] && [ -n "$lab" ]; then                            # one ask per card and label (#152): two cells asked jay the same thing twice
         asks=$(task_asks)
         for a in $(pend_ids); do
             [ "$a" != "$id" ] && pend_read "$a" || continue
-            case $P_WHAT in 驗收*) [ "$(pend_task "$a" "$P_AT" "$asks")" = "${tk#\#}" ] || continue
-                say "#${tk#\#} 已經有驗收題 ${a} 在等站長，沒有再掛一題（要換內容：kit pending done ${a} 再掛）"; return 0;; esac
-        done;; esac
+            case $P_WHAT in "$lab"*) [ "$(pend_task "$a" "$P_AT" "$asks")" = "${tk#\#}" ] || continue
+                say "#${tk#\#} 已經有一題「${lab}」${a} 在等站長，沒有再掛一題（要等它就 --wait ask:${a}；要換內容：kit pending done ${a} 再掛）"; return 0;; esac
+        done
     fi
     since=$(date +%s); pend_read "$id" && since=$P_AT              # the same item again: it has waited since then
     { printf '%s\n' "$( [ -z "$pid" ] || proc_start "$pid")"; printf '%s\n%s\n%s\n%s\n%s\n' "$pid" "$(if [ -n "$pid" ]; then proc_cwd "$pid"; elif ! far_tab "$H_TAB"; then printf '%s' "$PWD"; fi)" "$since" "$text" "$(far_tab "$H_TAB" || proc_up "${pid:-$PPID}")"; printf '%s\n%s\n%s' "$H_TAB" "$H_AGENT" "$ch"; [ -z "$sign" ] || printf '\tsign\n'; [ -z "$fyi" ] || printf '\tfyi\n'

@@ -103,8 +103,10 @@ AGENTKIT_CONFIG="$TK/conf" "$KIT" status --json > "$TK/st2.json" 2>/dev/null
 check "pending add: the tab's task, or --task: an ask line; status --json: pending task (then sign) at the end, the cards' asks" '[ "$(grep "	ask	" "$TD/1.tsv" | cut -f2-6)" = "$(printf "ask	dev	t7	要你同意：上線	a1
 ask	dev	t7	等一下就拿掉	a4")" ] && grep -q "	ask	dev	t7	要你看：私事	a2$" "$TD/3.tsv" && [ ! -f "$TK/conf/notes/pending/a5" ] && [ $r4 -ne 0 ] && mj "$TK/st2.json" "p={x[\"id\"]: x for x in d[\"pending\"]}; assert list(p[\"a1\"])[-12:]==[\"task\",\"sign\",\"fyi\",\"say\",\"in\",\"blocking\",\"default\",\"auto_at\",\"pages\",\"steps\",\"check\",\"check_result\"] and p[\"a1\"][\"task\"]==1 and p[\"a2\"][\"task\"]==3 and p[\"a3\"][\"task\"] is None; t={x[\"id\"]: x for x in d[\"tasks\"]}; assert t[1][\"asks\"]==[\"a1\",\"a4\"] and t[3][\"asks\"]==[\"a2\"]"'
 o5=$(pk add --keep --id v1 --task 3 "驗收：一" 2>&1); o6=$(pk add --keep --id v2 --task 3 "驗收：二" 2>&1); r6=$?
-check "pending add: a second 驗收 on the same card is not asked; the first is named (#152)" '[ -f "$TK/conf/notes/pending/v1" ] && [ ! -e "$TK/conf/notes/pending/v2" ] && [ $r6 -eq 0 ] && echo "$o6" | grep -q "#3 已經有驗收題 v1"'
-pk done v1 >/dev/null 2>&1
+pk add --keep --id v3 --task 3 "要你按：信任資料夾" >/dev/null 2>&1; o7=$(pk add --keep --id v4 --task 3 "要你按：信任資料夾（另一格）" 2>&1)
+pk add --keep --id v5 --task 3 "要你同意：別的事" >/dev/null 2>&1
+check "pending add: a second ask with the same label (before ：) on the same card is not asked, the first named; another label is (#152)" '[ -f "$TK/conf/notes/pending/v1" ] && [ ! -e "$TK/conf/notes/pending/v2" ] && [ $r6 -eq 0 ] && echo "$o6" | grep -q "#3 已經有一題「驗收」v1" && [ -f "$TK/conf/notes/pending/v3" ] && [ ! -e "$TK/conf/notes/pending/v4" ] && echo "$o7" | grep -q "「要你按」v3" && [ -f "$TK/conf/notes/pending/v5" ]'
+for v in v1 v3 v5; do pk done $v >/dev/null 2>&1; done
 o1=$(PATH="$FHC:$PATH" pk answer a1 "好，上吧" 2>&1); r1=$?
 pk done a4 >/dev/null 2>&1
 # "later": kit keeps whole seconds, so a1 again in the second of its old ask line would still be that task's; wait past it

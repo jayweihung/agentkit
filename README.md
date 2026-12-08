@@ -429,7 +429,7 @@ Claude 撞到方案的用量上限停下來（「You've hit your 5-hour limit ·
 agent 停下來等你點頭（例如要你同意才能裝、才能上線）時，自己記一筆；畫面程式從 `kit status --json` 的 `pending`（`kind` 是 `"owner"`）讀到，提醒你去那個 agent 回答。你不用在每個窗格之間找誰在等你。
 
 - 記在 kit 往上找到的 agent（`claude`、`codex`、`omp`）名下：那個 agent 結束，這一筆就不算了（下一次 `kit pending`、`kit pending add` 時清掉）。格子有 agent（`kit tab bind`，或用 `kit open --agent` 開的）時例外：記在那個 agent 名下，程式結束、格子重開都還在，留到 `kit pending done`（0.20.0 起）。`--pid` 指定別的程式；`--keep`（或上面沒有 agent，例如服務、排程）留到 `kit pending done`。
-- `--id`：自己取名字（英數字、`.`、`_`、`-`，最多 64 個字），之後用它拿掉；同一個名字再記一次是更新那句話，等的時間從第一次算。沒給就自動取一個，`kit pending add` 會印出來。
+- `--id`：自己取名字（英數字、`.`、`_`、`-`，最多 64 個字），之後用它拿掉；同一個名字再記一次是更新那句話，等的時間從第一次算。帶 `--task N` 時，那張卡上已經有同一個開頭標籤（「：」前面）的題還沒答，就不再掛，印出那題的名字。沒給就自動取一個，`kit pending add` 會印出來。
 - 一句話，最多 300 bytes。存在 `~/.config/agentkit/notes/pending/`（在 notes 裡，Codex 的沙箱也寫得進去）。
 - `--choice`（0.22.0 起）：給你點的選項，可以給好幾次，最多 6 個，每個最多 80 bytes。`kit pending` 列在下一行，`kit status --json` 的 `choices`。
 - `kit pending answer <名字> <你的回答>`（0.22.0 起）：回答可以是其中一個選項，也可以是一句話。kit 在 `~/.config/agentkit/decisions.log` 加一行（只加不改；用 tab 隔開：時間（Unix 秒）、名字、問題、回答、主機名稱、格子、agent），這一筆有格子而且有 `hc` 時用 `hc send <格子> "[你的回答] <問題>：<回答>"` 告訴那個 agent（沒送到會說，但回答照樣記下），再像 `done` 一樣拿掉。回答是 `-` 開頭時寫在 `--` 後面（`--` 後面全部都是回答）。沒有這一筆：錯誤代碼 `not_found`。`--json` 印 `{"id": "<名字>", "answer": "<回答>", "sent": true, "undo": 1763000010000, "from": "terminal", "host": "mac1", "tab": null}`（`sent`：有沒有送到那一格；`undo`、`from`、`host`、`tab`：0.32.0 起，見下面「從哪裡答的」「收回」）。
