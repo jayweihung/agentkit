@@ -6692,6 +6692,7 @@ function Chan-Read([string]$c) { # @(messages @(time, kind, agent, tab, text, ex
             if ($e[1] -ceq 'deliver') { $dv[$k] = @($e[2], $e[3], $e[4]); continue }
             if ($e[1] -cnotin 'say', 'reply') { continue }
             $ms.Add(@($e[0], $e[1], $e[2], $e[3], $e[4], $x, $(if ($e.Count -gt 6) { $e[6] } else { '' }))); if ($e[1] -ceq 'reply') { $an[$k] = $true }   # (7th: --for)
+            elseif ($e[4] -cmatch '^\[#[^\] ]+ #[0-9]+\] 開工：' -and $e[4].Contains('。分工：')) { $an["$($ms.Count)"] = $true }   # (Split-Open: the split made already, said, not asked; as unix/kit)
         }
     }
     , @($ms.ToArray(), $an, $nn, $nl, $dv)

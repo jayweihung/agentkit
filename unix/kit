@@ -6500,7 +6500,8 @@ BEGIN { FS = "\t" }
 $1 ~ /^[0-9]+$/ && NF >= 5 { if ($2 == "nudge") { nn[$6 + 0]++; nl[$6 + 0] = $1 + 0; next }
     if ($2 == "deliver") { dto[$6 + 0] = $3; dtb[$6 + 0] = $4; dst[$6 + 0] = $5; next }
     if ($2 != "say" && $2 != "reply") next
-    n++; T[n] = $1; K[n] = $2; A[n] = $3; B[n] = $4; X[n] = $5; E[n] = $6; FO[n] = $7; if ($2 == "reply") an[$6 + 0] = 1 }
+    n++; T[n] = $1; K[n] = $2; A[n] = $3; B[n] = $4; X[n] = $5; E[n] = $6; FO[n] = $7; if ($2 == "reply") an[$6 + 0] = 1
+    if ($2 == "say" && $5 ~ /^\[#[^] ]+ #[0-9]+\] 開工：/ && index($5, "。分工：")) an[n] = 1 }   # (split_open: the split made already, said, not asked: no one is to answer it)
 END { if (mode == "msg") { if (m < 1 || m > n) exit 1; print K[m] "\037" A[m] "\037" B[m] "\037" X[m]; exit }
     if (mode == "count") { print n + 0; exit }
     if (mode == "left") { for (i = 1; i <= n; i++) if (K[i] == "say" && by(i) == "" && !(i in an) && (i in dst) && (dto[i] != "" && dto[i] == hagent || dtb[i] != "" && dtb[i] == htab))   # yours, sent to this tab or its agent, not answered: "channel US chan US id US text"
