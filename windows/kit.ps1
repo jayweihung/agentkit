@@ -7736,7 +7736,7 @@ function Cmd-Task($rest) { # kit task new|list|show|say|set|take|done|act|meet|s
             Task-Add $tn[1] $kind $tx $to $ht[1] $ht[0]                  # kept first: a send that fails keeps it
             if ($kind -ceq 'reply') { Task-AskMet $tn[0] $tn[1] $tx $ht }  # its answer: an action here waiting ask:<it> is met
             $key = if ($script:TaskKey) { $script:TaskKey } else { "task:$($tn[0]):$($script:TaskAt):$(@([IO.File]::ReadAllLines($tn[1], $Utf8)).Count)" }   # hc's key: this line (the same words again are sent again); a patrol: task:N:patrol
-            $rv = if ($kind -cin 'notice', 'note') { '' } else { Task-ReviewMet $tn[0] $tn[1] $tx $(if ($kind -ceq 'hc') { $to } elseif ($ht[1]) { $ht[1] } else { $ht[0] }) }   # "<sha> 給過": who waits review:<sha> woken
+            $rv = if ($kind -cin 'notice', 'note' -or $key.EndsWith(':patrol', [StringComparison]::Ordinal)) { '' } else { Task-ReviewMet $tn[0] $tn[1] $tx $(if ($kind -ceq 'hc') { $to } elseif ($ht[1]) { $ht[1] } else { $ht[0] }) }   # "<sha> 給過": who waits review:<sha> woken
             $sent = New-List; $fail = $false; $fb = ''
             if ($kind -cnotin 'notice', 'note', 'hc') {
                 $out = @(Task-Cards 'tabs' @($tn[0])); $ch = if ($out.Count -gt 0) { [string]$out[0] } else { '' }

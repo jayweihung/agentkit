@@ -5362,7 +5362,7 @@ cmd_task() { # kit task new|list|show|say|set|take|done|act|meet|stopcheck ... (
             task_add "$kind" "$TX" "$to"                                  # kept first: a send that fails keeps it
             [ "$kind" != reply ] || task_ask_met                          # its answer: an action here waiting ask:<it> is met
             a=${TASK_KEY:-"task:${TN}:${TT}:$(wc -l < "$TF" | tr -d ' ')"}   # hc's key: this line (the same words again are sent again); a patrol: task:N:patrol
-            case $kind in notice|note) rv="";; hc) rv=$(task_review_met "$to");; *) rv=$(task_review_met "${H_AGENT:-$H_TAB}");; esac   # "<sha> 給過": who waits review:<sha> woken
+            case $kind:$a in notice:*|note:*|*:patrol) rv="";; hc:*) rv=$(task_review_met "$to");; *) rv=$(task_review_met "${H_AGENT:-$H_TAB}");; esac   # "<sha> 給過": who waits review:<sha> woken (not kit's own: a notice, the patrol's task:N:patrol, t18)
             if [ "$kind" != notice ] && [ "$kind" != note ] && [ "$kind" != hc ]; then
                 out=$(task_cards tabs "$TF"); ch=${out%%"$LF"*}
                 case $out in *"$LF"*) out=${out#*"$LF"};; *) out="";; esac
