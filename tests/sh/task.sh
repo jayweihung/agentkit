@@ -764,6 +764,9 @@ check "task goal: a set goalcard line; show: 目標卡, goal_card {owner, due ms
     printf "%s" "$o5" | mj /dev/stdin "import time; g=d[\"goal_card\"]; assert g=={\"owner\":\"dev60\",\"due\":int(time.mktime((2026,12,31,9,30,0,0,0,-1)))*1000,\"when\":\"全部上線\"}, g" &&
     printf "%s\n" "$o6" | grep -qxF "目標卡：負責 dev60，期限 2026-12-31 09:30，完成條件 全部上線" && printf "%s\n" "$s1" | grep -qxF "目標卡 #$q 還沒達成：全部上線（期限 2026-12-31 09:30）" &&
     printf "%s" "$s2" | mj /dev/stdin "assert [x for x in d[\"left\"] if x[\"kind\"]==\"goal\"]==[{\"id\": $q, \"kind\": \"goal\", \"text\": \"全部上線\"}], d" && ! printf "%s" "$s3" | grep -q "目標卡" && ! printf "%s" "$s4" | grep -q "目標卡"'
+pk add --keep --id g1 --task "$q" "要你同意：擋住目標的" >/dev/null 2>&1; g2=$(pk 2>&1); g3=$(pk --json 2>/dev/null); pk done g1 >/dev/null 2>&1
+g4=$(pk add --keep --id sr1 --task "$q" "要你同意：我不能審自己的 PR，等你放行" 2>&1); r8=$?
+check "pending on a goal card: under 卡住上線 with 擋住目標：#N <title>, blocking true in --json; one asking jay because a cell can't review its own PR: refused, says to have another cell open it (#224)" 'printf "%s\n" "$g2" | grep -qx "  擋住目標：#$q 目標卡" && printf "%s\n" "$g2" | grep -q "^【卡住上線】" && printf "%s" "$g3" | mj /dev/stdin "assert [p[\"blocking\"] for p in d[\"pending\"] if p[\"id\"]==\"g1\"]==[True]" && [ $r8 -ne 0 ] && [ ! -e "$TK/conf/notes/pending/sr1" ] && echo "$g4" | grep -q "請別格開同一支 PR"'
 tk goal "$q" --owner dev60 --due "2026-01-02 03:04" --when "全部上線" >/dev/null 2>&1
 p1=$( cd "$W" && AGENTKIT_CONFIG="$TK/conf" "$KIT" office patrol --json 2>/dev/null ); ( cd "$W" && AGENTKIT_CONFIG="$TK/conf" "$KIT" office patrol --nudge ) >/dev/null 2>&1; ( cd "$W" && AGENTKIT_CONFIG="$TK/conf" "$KIT" office patrol --nudge ) >/dev/null 2>&1
 n1=$(grep -c "	reply	.*巡邏：目標卡過了期限還沒達成（負責 dev60），現在卡在哪？	boss$" "$TD/$q.tsv")

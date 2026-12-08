@@ -5743,10 +5743,20 @@ function Pend-AutoCheck { # the items with a --check (not --sign) last checked P
         if ($ok) { Say "$id 檢查過了（$(if ($r[18]) { $r[18] } else { '做好了' })）：當成你答「做好了」" }
     }
 }
+function Task-GoalCard([string]$n) { # that card is a goal card (kit task goal) not done: its title, else $null (as unix/kit's task_goalcard)
+    if ($n -cnotmatch '^[0-9]+\z') { return $null }
+    $f = Join-Path $TaskDir "$n.tsv"; if (-not (Test-Path -LiteralPath $f -PathType Leaf)) { return $null }
+    $t = ''; $g = $false; $d = $false
+    foreach ($l in [IO.File]::ReadAllLines($f)) { $c = $l.Split("`t"); if ($c.Count -lt 5) { continue }
+        if ($c[1] -ceq 'new') { $t = $c[4] } elseif ($c[1] -ceq 'done') { $d = $true }
+        elseif ($c[1] -ceq 'set' -and $c.Count -ge 6) { if ($c[5] -ceq 'title') { $t = $c[4] } elseif ($c[5] -ceq 'goalcard') { $g = $true } elseif ($c[5] -ceq 'state' -and $c[4] -ceq 'done') { $d = $true } } }
+    if ($g -and -not $d) { return $t } else { return $null }
+}
 function Pend-Json { # one {"kind": "owner", ...} per item that still waits
     $m = Host-Short; $asks = @(Task-Asks)
     foreach ($id in @(Pend-Ids)) {
         $r = Pend-Read $id; if (-not $r) { continue }
+        if ($null -ne (Task-GoalCard (Pend-Task $id $r[2] $asks))) { $r[12] = '1' }   # (#224) asked on a goal card: it holds up what jay wants, first
         '{"kind": "owner", "id": ' + (Json-S $id) + ', "what": ' + (Json-S $r[3]) + ', "since": ' + $(if ($r[2]) { $r[2] } else { '0' }) + '000, "machine": ' + (Json-S $m) + ', "dir": ' + (Json-OrNull $r[1]) + ', "pid": ' + $(if ($r[0]) { $r[0] } else { 'null' }) + ', "up": [' + ((@($r[4] -split ' ' | Where-Object { $_ }) | ForEach-Object { [string][long]$_ }) -join ', ') + '], "tab": ' + (Json-OrNull $r[5]) + ', "agent": ' + (Json-OrNull $r[6]) + ', "choices": [' + ((@($r[7] -split "`n" | Where-Object { $_ }) | ForEach-Object { Json-S $_ }) -join ', ') + '], "task": ' + (Json-Uint (Pend-Task $id $r[2] $asks)) + ', "sign": ' + $(if ($r[8]) { 'true' } else { 'false' }) + ', "fyi": ' + $(if ($r[9]) { 'true' } else { 'false' }) + ', "say": ' + (Json-OrNull $r[10]) + ', "in": ' + (Json-OrNull $r[11]) + ', "blocking": ' + $(if ($r[12]) { 'true' } else { 'false' }) + ', "default": ' + (Json-OrNull $r[13]) + ', "auto_at": ' + $(if ($r[13] -and $r[14] -cmatch '^[0-9]+\z') { "$([long]$r[14])000" } else { 'null' }) + ', "pages": [' + (Page-Json $r[15]) + '], "steps": [' + (Pend-StepsJson $r[16]) + '], "check": ' + $(if ($r[17]) { Json-S $(if ($r[18]) { $r[18] } else { 'kit 會自己檢查做好了沒' }) } else { 'null' }) + ', "check_result": ' + (Pend-ChkJson $r[19]) + '}'
     }
 }
@@ -5866,14 +5876,15 @@ function Cmd-Pending($rest) { # kit pending | kit pending add "<what>" [--id ID]
         Pend-Prune; Out-Json ('{"pending": [' + (@(Pend-Json) -join ', ') + '], "answered": [' + (Pend-Answered) + ']}'); return
     }
     if ($sub -ceq '') {
-        Pend-Prune; $any = $false
-        $rs = New-Dict 'object'; $ks = [string[]]@(foreach ($id in @(Pend-Ids)) { $r = Pend-Read $id; if ($r) { $rs[$id] = $r   # 卡住上線 first, then 不急; newest first in each, then by name (as unix/kit's sort)
+        Pend-Prune; $any = $false; $asks = @(Task-Asks)
+        $rs = New-Dict 'object'; $ks = [string[]]@(foreach ($id in @(Pend-Ids)) { $r = Pend-Read $id; if ($r) { if ($null -ne (Task-GoalCard (Pend-Task $id $r[2] $asks))) { $r[12] = '1' }; $rs[$id] = $r   # 卡住上線 first, then 不急; newest first in each, then by name (as unix/kit's sort)
             $(if ($r[12]) { '0' } else { '1' }) + (99999999999 - $(if ($r[2] -cmatch '^[0-9]{1,11}\z') { [long]$r[2] } else { 0 })).ToString('00000000000') + "`t$id" } })
         [Array]::Sort($ks, [StringComparer]::Ordinal); $g = $null
         foreach ($k in $ks) {
             $id = $k.Substring($k.IndexOf("`t") + 1); $r = $rs[$id]; $any = $true
             if ($g -ne [bool]$r[12]) { $g = [bool]$r[12]; Say $(if ($g) { '【卡住上線】' } else { '【不急】' }) }
             Say "${id}：$($r[3])（$(Note-Ago $r[2])$(if ($r[6]) { "，$($r[6])" })$(if ($r[1]) { "，$($r[1])" })）"
+            $tk = Pend-Task $id $r[2] $asks; $gt = Task-GoalCard $tk; if ($null -ne $gt) { Say "  擋住目標：#$tk $gt" }   # (#224)
             if ($r[10]) { Say "  $(if ($r[11]) { "到 $($r[11]) " })打：$($r[10])" }
             if ($r[7]) { Say "  選項：$(($r[7] -split "`n") -join '｜')" }
             if ($r[8]) { Say '  要按指紋簽（手機或 Mac）' }
@@ -6043,6 +6054,7 @@ function Cmd-Pending($rest) { # kit pending | kit pending add "<what>" [--id ID]
     $pgs = Page-Union $script:PG.ToArray() (Page-Find $text)         # --page, and the pages its words name (說明頁 <name>)
     if ($ckw -and -not $ck) { Die-C usage '--check-what 要跟 --check 一起給（檢查在看什麼）' }
     if ($ch.Count -eq 0 -and -not $fyi -and ($stp.Count -or $ck -or $text.StartsWith('要你做', [StringComparison]::Ordinal) -or $text.StartsWith('請你', [StringComparison]::Ordinal))) { $ch.Add('做好了') }   # (#198: 要你做 has 做好了 to press)
+    if ($text -match '審自己|自己(開)?的 ?PR|approve.*own|review.*own') { Die-C self-review '不能審、放行自己開的 PR 不用問站長：請別格開同一支 PR（kit task act <卡> "重開這支 PR" --agent <別格>），由你來審，或交給 t1h／t2 審' }   # (#224)
     if ($id -cmatch '^(real|key|secret|dbw|del|money|sec)-' -and -not $sign) { Die-C usage "$($Matches[1])- 開頭的題目要站長本人答：加 --sign（指紋簽章）。這些前綴是真錢（real-）、金鑰密碼（key-、secret-）、正式資料庫寫入（dbw-）、刪找不回的資料（del-）、花錢（money-）、放寬資安（sec-）" }   # (home/t2, #95)
     $au = ''
     if ($df) {                                                       # no one answers by then: kit answers with it (Pend-Expire)

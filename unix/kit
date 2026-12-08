@@ -4067,6 +4067,11 @@ pend_ids() { local f; for f in "$PEND_DIR"/*; do [ -f "$f" ] || continue; f=${f#
 pend_task() { # pend_task ID SINCE [ASKS] : the task item ID was asked in (its newest ask line at or after SINCE), else nothing
     printf '%s\n' "${3-$(task_asks)}" | awk -F'\t' -v i="$1" -v s="${2:-0}" '$1 == i && $2 + 0 >= s + 0 && $2 + 0 >= b + 0 { b = $2; t = $3 } END { print t }'
 }
+task_goalcard() { # task_goalcard N : that card is a goal card (kit task goal) not done: prints its title
+    [ -n "$1" ] && [ -s "$TASK_DIR/$1.tsv" ] || return 1
+    LC_ALL=C awk -F'\t' '$2 == "new" { t = $5 } $2 == "set" && $6 == "title" { t = $5 } $2 == "set" && $6 == "goalcard" { g = 1 }
+        $2 == "done" || $2 == "set" && $6 == "state" && $5 == "done" { d = 1 } END { if (!g || d) exit 1; print t }' "$TASK_DIR/$1.tsv"
+}
 pend_json() { # one {"kind": "owner", ...} line per item that still waits
     local id m asks
     m=$(hostname -s 2>/dev/null || uname -n); asks=$(task_asks)
@@ -4081,6 +4086,7 @@ pend_json() { # one {"kind": "owner", ...} line per item that still waits
 $P_CHOICES
 EOF
         k=$(pend_task "$id" "$P_AT" "$asks"); case $k in ""|*[!0-9]*) k=null;; *) k=$((10#$k));; esac
+        [ "$k" = null ] || ! task_goalcard "$k" >/dev/null || P_BLOCK=1   # (#224) asked on a goal card: it holds up what jay wants, first
         P_SIGN=${P_SIGN:+true}; P_FYI=${P_FYI:+true}; P_BLOCK=${P_BLOCK:+true}
         df=null; au=null; [ -z "$P_DEF" ] || { json_sv df "$P_DEF"; case $P_AUTO in ""|*[!0-9]*) ;; *) au=$((10#$P_AUTO))000;; esac; }
         printf '{"kind": "owner", "id": %s, "what": %s, "since": %s000, "machine": %s, "dir": %s, "pid": %s, "up": [%s], "tab": %s, "agent": %s, "choices": [%s], "task": %s, "sign": %s, "fyi": %s, "say": %s, "in": %s, "blocking": %s, "default": %s, "auto_at": %s, "pages": [%s], "steps": [%s], "check": %s, "check_result": %s}\n' "$i" "$w" \
@@ -4193,7 +4199,7 @@ cmd_pending() { # kit pending | kit pending add "<what>" [--id ID] [--pid PID | 
     # pending done ID | kit pending answer ID <answer> [--sig SIG [--at EPOCH] [--host HOST]] [--json] | kit pending undo ID [--json] |
     # kit pending sign-message ID <answer> [--at EPOCH] [--host HOST] [--json]
     local use="用法：kit pending | kit pending add \"在等你什麼\" [--id 名字] [--pid 程式編號 | --keep] [--choice 選項]... [--task 編號] [--sign | --fyi] [--say \"你要打的那一句\" [--in 格子]] [--blocking] [--default 選項 [--after 24h]] [--page 說明頁]... | kit pending done <名字> | kit pending answer <名字> <你的回答> [--from desktop|phone|terminal] [--sig 簽章 [--at 時間] [--host 主機]] [--json] | kit pending undo <名字> [--from desktop|phone|terminal] [--json] | kit pending --json | kit pending sign-message <名字> <你的回答> [--at 時間] [--host 主機] [--json]"
-    local sub=${1:-} id="" pid="" keep="" text="" a since n=0 c ch="" json="" sent=false tk="" sign="" fyi="" sig="" at="" host="" msg f from=${KIT_ANSWER_FROM:-} sy="" tin="" blk="" df="" af="" PG="" stp="" sn=0 ck="" ckw="" o0 fi asks lab
+    local sub=${1:-} id="" pid="" keep="" text="" a since n=0 c ch="" json="" sent=false tk="" sign="" fyi="" sig="" at="" host="" msg f from=${KIT_ANSWER_FROM:-} sy="" tin="" blk="" df="" af="" PG="" stp="" sn=0 ck="" ckw="" o0 fi asks lab tk gt
     [ $# -eq 0 ] || shift
     [ "$sub" != --json ] || { json=1; json_mode; sub=""; [ $# -eq 0 ] || die_c usage "$use"; }
     case $sub in
@@ -4203,11 +4209,14 @@ cmd_pending() { # kit pending | kit pending add "<what>" [--id ID] [--pid PID | 
                 printf '{"pending": [%s], "answered": [%s]}\n' "$(pend_json | awk 'NF { printf "%s%s", (n++ ? ", " : ""), $0 }')" "$(pend_answered)" >&3
                 return 0
             fi
-            pend_ids | while IFS= read -r id; do pend_read "$id" && printf '%s\t%s\t%s\n' "${P_BLOCK:-0}" "${P_AT:-0}" "$id"; done |
+            asks=$(task_asks)
+            pend_ids | while IFS= read -r id; do pend_read "$id" || continue; tk=$(pend_task "$id" "$P_AT" "$asks"); ! task_goalcard "$tk" >/dev/null || P_BLOCK=1
+                printf '%s\t%s\t%s\n' "${P_BLOCK:-0}" "${P_AT:-0}" "$id"; done |
                 LC_ALL=C sort -t "$TAB" -k1,1r -k2,2nr -k3,3 | while IFS=$TAB read -r a since id; do   # 卡住上線 first, then 不急; newest first in each
                 pend_read "$id" || continue
                 [ "$a" = "${c:-}" ] || { c=$a; [ "$a" = 1 ] && echo "【卡住上線】" || echo "【不急】"; }
                 printf '%s：%s（%s%s%s）\n' "$id" "$P_WHAT" "$(note_ago "$P_AT")" "${P_AGENT:+，$P_AGENT}" "${P_DIR:+，$P_DIR}"
+                tk=$(pend_task "$id" "$P_AT" "$asks"); gt=$(task_goalcard "$tk") && printf '  擋住目標：#%s %s\n' "$tk" "$gt"   # (#224)
                 [ -z "$P_SAY" ] || printf '  %s打：%s\n' "${P_IN:+到 $P_IN }" "$P_SAY"
                 [ -z "$P_CHOICES" ] || printf '  選項：%s\n' "$(printf '%s\n' "$P_CHOICES" | awk '{ printf "%s%s", (NR > 1 ? "｜" : ""), $0 }')"
                 [ -z "$P_SIGN" ] || echo "  要按指紋簽（手機或 Mac）"
@@ -4354,6 +4363,9 @@ cmd_pending() { # kit pending | kit pending add "<what>" [--id ID] [--pid PID | 
     [ -z "$af" ] || [ -n "$df" ] || die_c usage "--after 要跟 --default 一起給（時間到照哪個選項答）"
     [ -z "$ckw" ] || [ -n "$ck" ] || die_c usage "--check-what 要跟 --check 一起給（檢查在看什麼）"
     if [ -z "$ch" ] && [ -z "$fyi" ]; then case $stp$ck:$text in ?*:*|:要你做*|:請你*) ch="做好了$LF";; esac; fi   # (#198: 要你做 has 做好了 to press)
+    case $text in *審自己*|*自己的\ PR*|*自己的PR*|*自己開的\ PR*|*自己開的PR*|*approve*own*|*review*own*)   # (#224: a PR blocked as "can't review your own" waited hours for jay)
+        die_c self-review "不能審、放行自己開的 PR 不用問站長：請別格開同一支 PR（kit task act <卡> \"重開這支 PR\" --agent <別格>），由你來審，或交給 t1h／t2 審";;
+    esac
     case $id in real-*|key-*|secret-*|dbw-*|del-*|money-*|sec-*)                 # only jay himself may answer these (home/t2, #95): his signature, never a default
         [ -n "$sign" ] || die_c usage "${id%%-*}- 開頭的題目要站長本人答：加 --sign（指紋簽章）。這些前綴是真錢（real-）、金鑰密碼（key-、secret-）、正式資料庫寫入（dbw-）、刪找不回的資料（del-）、花錢（money-）、放寬資安（sec-）";;
     esac
