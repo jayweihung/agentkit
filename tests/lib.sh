@@ -47,9 +47,13 @@ check_vals() { local v x long=""; for v in $(printf '%s' "$1" | grep -oE '\$\{?[
 check_diff() { local _c1 _c2 _co _cn=0 _cv _cx; while [ $# -ge 2 ] && [ $_cn -lt 3 ]; do _c1=$1; shift; for _c2 in "$@"; do   # (names no check reads)
     printf '%s' "${!_c1}" > "$T/.cd-1"; printf '%s' "${!_c2}" > "$T/.cd-2"
     _co=$(cmp "$T/.cd-1" "$T/.cd-2" 2>/dev/null | awk '{ for (i = 1; i < NF; i++) if ($i == "char" || $i == "byte") { sub(/,$/, "", $(i + 1)); print $(i + 1); exit } }')
-    [ -n "$_co" ] || continue; _cn=$((_cn + 1)); echo "  \$$_c1 and \$$_c2 differ at byte $_co:"
+    [ -n "$_co" ] && [ "$_co" -gt 20 ] || continue; _cn=$((_cn + 1));   # (apart from the start: two different things, not a pair) echo "  \$$_c1 and \$$_c2 differ at byte $_co:"
     for _cv in 1 2; do _cx=$(tail -c +$((_co > 40 ? _co - 40 : 1)) "$T/.cd-$_cv" | head -c 100); echo "    ${_cx//$'\n'/⏎}"; done
 done; done; rm -f "$T/.cd-1" "$T/.cd-2"; }
+# sh's and kit.ps1's output, run a few seconds apart: the same but for what is counted from now (minutes over, "N 分鐘前"),
+# which a minute's edge between the two runs changes (#151: a different check went red each run on Linux)
+tnorm() { LC_ALL=C sed -E 's/"over": [0-9]+/"over": N/g; s/[0-9]+ (分鐘|小時|天)/N \1/g'; }
+same() { [ "$(printf '%s' "$1" | tnorm)" = "$(printf '%s' "$2" | tnorm)" ]; }
 kit() { "$KIT" "$@"; }
 JA="$HERE/../unix/json.awk"
 jget() { LC_ALL=C awk -f "$JA" -v get="$2" "$1" 2>/dev/null; }

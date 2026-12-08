@@ -152,12 +152,12 @@ if [ -n "$PWSH" ]; then
     for c in "list" "list --all" "list --json" "list --all --find parser --json" "show 1" "show 1 --json" "show 2" "show 3 --json" "act 1 2 done --proof 測過#1 --json" "act 1 7 done --proof 測過#1 --json" "act 1 x --after 6 --json" "act 1 x --after 9" "meet 1 --close x --json" "meet 1 --with Bad x" "meet 1 --with a,b,c,d,e,f,g x --json" "meet 1 --with a,,b x" "meet 1 x"; do
         # shellcheck disable=SC2086
         a=$(tk $c 2>&1); b=$(tp $c 2>&1)
-        check "kit.ps1 task $c: the same as kit" '[ -n "$a" ] && [ "$a" = "$b" ]'
+        check "kit.ps1 task $c: the same as kit" '[ -n "$a" ] && same "$a" "$b"'
     done
     a=$(AGENTKIT_CONFIG="$TK/conf" "$KIT" status --json 2>/dev/null | at0); b=$(AGENTKIT_CONFIG="$TK/conf" kps status --json 2>/dev/null | at0)
-    check "kit.ps1 status --json: the same tasks" '[ -n "$a" ] && [ "$a" = "$b" ]'
+    check "kit.ps1 status --json: the same tasks" '[ -n "$a" ] && same "$a" "$b"'
     a=$( ( cd "$W" && CODEX_THREAD_ID=th1 AGENTKIT_CONFIG="$TK/conf" "$KIT" note --json ) 2>/dev/null); b=$( ( cd "$W" && CODEX_THREAD_ID=th1 AGENTKIT_CONFIG="$TK/conf" kps note --json ) 2>/dev/null)
-    check "kit.ps1 note --json: the same task (the tab's now)" '[ -n "$a" ] && [ "$a" = "$b" ]'
+    check "kit.ps1 note --json: the same task (the tab's now)" '[ -n "$a" ] && same "$a" "$b"'
     out=$( ( cd "$W" && CODEX_THREAD_ID=th2 HC_TERMINAL_ID=t8 AGENTKIT_CONFIG="$TK/conf" kps note --json --task 1 "PS 的進度" ) 2>/dev/null)
     ( cd "$W" && HC_TERMINAL_ID=t8 AGENTKIT_CONFIG="$TK/conf" kps pending add --keep --id p1 "PS 問的" ) >/dev/null 2>&1
     o2=$(tk show 3 --json 2>/dev/null)
@@ -165,7 +165,7 @@ if [ -n "$PWSH" ]; then
     ( cd "$W" && PATH="$FHC:$PATH" AGENTKIT_CONFIG="$TK/conf" kps pending answer p1 "PS 答的" ) >/dev/null 2>&1
     check "kit.ps1 pending answer: an answer line, not in asks" 'grep -q "	answer	.*	PS 答的	p1$" "$TD/3.tsv" && tk show 3 --json 2>/dev/null | mj /dev/stdin "assert d[\"asks\"]==[\"a2\"]"'
     a=$(AGENTKIT_CONFIG="$TK/conf" "$KIT" status --json 2>/dev/null | at0); b=$(AGENTKIT_CONFIG="$TK/conf" kps status --json 2>/dev/null | at0)
-    check "kit.ps1 status --json: the same pending task and asks" '[ -n "$a" ] && [ "$a" = "$b" ]'
+    check "kit.ps1 status --json: the same pending task and asks" '[ -n "$a" ] && same "$a" "$b"'
     : > "$FHC/log"; PATH="$FHC:$PATH" tp say 1 "PS 再一次" >/dev/null 2>&1; PATH="$FHC:$PATH" tp say 1 "PS 再一次" >/dev/null 2>&1
     check "kit.ps1 task say: the same words twice: two keys" '[ "$(grep -c " t7 \[#my-repo #1\] 站長問：PS 再一次（" "$FHC/log")" = 2 ] && [ "$(cut -d" " -f5 "$FHC/log" | sort -u | wc -l | tr -d " ")" = 2 ] && grep -q "^send --json --queue --key task:1:[0-9]*:[0-9]* t7 " "$FHC/log"'
     out=$(tp new "PS 開的" --json 2>/dev/null)
@@ -183,20 +183,20 @@ if [ -n "$PWSH" ]; then
     a=$(tk act 4 3 done --proof 測過#1 2>&1); b=$(tp act 4 4 done --proof 測過#1 2>&1)
     check "kit.ps1 task act K done: the same output as kit" '[ "$a" = "$(printf "任務 #4 的行動 #3 做完了：同一句\n  輪到行動 #5（nobody）：等三（沒送到）")" ] && [ "$b" = "$(printf "%s" "$a" | sed "s/#3/#4/; s/#5/#6/; s/等三/等四/")" ]'
     a=$(tk show 4 --json 2>/dev/null); b=$(tp show 4 --json 2>/dev/null); a2=$(tk show 4 2>&1); b2=$(tp show 4 2>&1)
-    check "kit.ps1 task show: the same acts" '[ -n "$a" ] && [ "$a" = "$b" ] && [ "$a2" = "$b2" ] && printf "%s" "$a" | mj /dev/stdin "assert [x[\"done\"] for x in d[\"acts\"]]==[True,False,True,True,False,False]"'
+    check "kit.ps1 task show: the same acts" '[ -n "$a" ] && same "$a" "$b" && same "$a2" "$b2" && printf "%s" "$a" | mj /dev/stdin "assert [x[\"done\"] for x in d[\"acts\"]]==[True,False,True,True,False,False]"'
     : > "$FHC/log"; out=$(PATH="$FHC:$PATH" tp meet 4 --with qa,dev,nobody "PS 開會？" --json 2>/dev/null)
     o2=$(HC_TERMINAL_ID=t7 tp meet 4 --with dev "PS 自己" 2>&1); HC_TERMINAL_ID=t8 tk say 4 "PS 的看法" >/dev/null 2>&1
     check "kit.ps1 task meet: the same lines and hc message kit writes" 'printf "%s" "$out" | mj /dev/stdin "assert d=={\"id\":4,\"meet\":1,\"sent\":[{\"agent\":\"qa\",\"tab\":\"t8\",\"sent\":True},{\"agent\":\"dev\",\"tab\":\"t7\",\"sent\":True},{\"agent\":\"nobody\",\"tab\":None,\"sent\":False}]}, d" && grep -qxE "send --json --queue --key task:4:[0-9]+:[0-9]+ t8 \[#my-repo #4\] 開會：PS 開會？請用 kit task say 4 --kind reply 回你的看法（一兩句，有選項就列選項和你建議哪個）。" "$FHC/log" && [ "$(wc -l < "$FHC/log" | tr -d " ")" = 2 ] && [ "$o2" = "$(printf "任務 #4 開了會議 #2：PS 自己\n  問 dev（沒送到）")" ] && [ "$(grep "	meet	" "$TD/4.tsv" | cut -f2,5,6)" = "$(printf "meet\tPS 開會？\tqa,dev,nobody\nmeet\tPS 自己\tdev")" ]'
     a=$(tk show 4 --json 2>/dev/null); b=$(tp show 4 --json 2>/dev/null); a2=$(tk show 4 2>&1); b2=$(tp show 4 2>&1)
-    check "kit.ps1 task show: the same meets" '[ -n "$a" ] && [ "$a" = "$b" ] && [ "$a2" = "$b2" ] && printf "%s" "$a" | mj /dev/stdin "assert [(x[\"open\"],x[\"replies\"]) for x in d[\"meets\"]]==[(True,1),(True,0)]"'
+    check "kit.ps1 task show: the same meets" '[ -n "$a" ] && same "$a" "$b" && same "$a2" "$b2" && printf "%s" "$a" | mj /dev/stdin "assert [(x[\"open\"],x[\"replies\"]) for x in d[\"meets\"]]==[(True,1),(True,0)]"'
     a=$(tp meet 4 --close "PS 結論" --json 2>/dev/null); b=$(tp meet 4 --close "PS 先結" 2>&1); c=$(tp meet 4 --close x --json 2>/dev/null)
     check "kit.ps1 task meet --close: the latest open one, then the one before; none: not_found" 'printf "%s" "$a" | mj /dev/stdin "assert d=={\"id\":4,\"meet\":2}" && [ "$b" = "任務 #4 會議 #1 的結論：PS 先結" ] && printf "%s" "$c" | mj /dev/stdin "assert d[\"error\"][\"code\"]==\"not_found\"" && tk show 4 2>&1 | grep -qx "會議 #1：PS 開會？（qa、dev、nobody；回了 1/3；已結論）"'
     a=$(AGENTKIT_CONFIG="$TK/conf" "$KIT" status --json 2>/dev/null | at0); b=$(AGENTKIT_CONFIG="$TK/conf" kps status --json 2>/dev/null | at0)
-    check "kit.ps1 status --json: the same meets (a private one: [])" '[ -n "$a" ] && [ "$a" = "$b" ]'
-    [ "$a" = "$b" ] || { printf '%s\n' "$a" > "$TK/st-sh"; printf '%s\n' "$b" > "$TK/st-ps"; diff "$TK/st-sh" "$TK/st-ps" | head -n 12 | sed 's/^/  status sh<>ps: /'; }   # (red once on Linux, 12/8: the lines that differ, not the first 400 bytes)
+    check "kit.ps1 status --json: the same meets (a private one: [])" '[ -n "$a" ] && same "$a" "$b"'
+    same "$a" "$b" || { printf '%s\n' "$a" > "$TK/st-sh"; printf '%s\n' "$b" > "$TK/st-ps"; diff "$TK/st-sh" "$TK/st-ps" | head -n 12 | sed 's/^/  status sh<>ps: /'; }   # (red once on Linux, 12/8: the lines that differ, not the first 400 bytes)
     tp done 4 "PS 做完" --proof 測過#1 --all >/dev/null 2>&1   # (its actions not done: --all)
     a=$(tk show 4 2>&1); b=$(tp show 4 2>&1)
-    check "kit.ps1 task done, show: the same" '[ "$a" = "$b" ] && echo "$a" | grep -qx "下次怎麼改：PS 做完"'
+    check "kit.ps1 task done, show: the same" 'same "$a" "$b" && echo "$a" | grep -qx "下次怎麼改：PS 做完"'
 fi
 # a tab on another machine (kit-relay) marks done only an action given to it
 fr=$(tk new "別台標做完" --json 2>/dev/null | mj /dev/stdin "print(d[\"id\"])"); tk act "$fr" "給別台" --agent mach/t9 >/dev/null 2>&1; tk act "$fr" "給 qa" --agent qa >/dev/null 2>&1
@@ -219,7 +219,7 @@ h1=$(hk "$KIT" 2>/dev/null); r1=$?; h2=$(hk "$KIT" 2>/dev/null)
 check "task stopcheck --hook: blocks the stop once (JSON decision block, the lines and what to do), not again for the same things left" '[ $r1 -eq 0 ] && printf "%s" "$h1" | mj /dev/stdin "assert d[\"decision\"]==\"block\" and d[\"reason\"]==\"這格還有任務上的事沒做完：任務 #$n 還有：行動 #1 給 ops；任務 #$n 還有：行動 #2 自己記的；任務 #$n 會議 #1 等你回覆：選哪個？做完用 kit task act N k done --proof \\\"跑了什麼、看到什麼\\\" 標掉（目標卡：做到完成條件，kit task done N … --proof …）；真的要等，用 kit task act N k --wait 種類:鍵 記下等什麼（ci:<sha>、pr:<號碼>、review:<sha>、ask:<名字>、time:<HH:MM>；到了 kit 叫醒你），等別人就用 kit task say N 說等誰，再停。\", d" && [ -z "$h2" ] && grep -qx "stopcheck	$n:act:1,$n:act:2,$n:meet:1" "$TK/conf/tabs/t9/tab.tsv"'
 if [ -n "$PWSH" ]; then
     a=$(HC_TERMINAL_ID=t9 tp stopcheck 2>&1); b=$(HC_TERMINAL_ID=t9 tp stopcheck --json 2>/dev/null); c=$(hk "$PWSH" -NoProfile -File "$HERE/../windows/kit.ps1" 2>/dev/null)
-    check "kit.ps1 task stopcheck: the same; --hook: the same things left: not again (the same tab.tsv key)" '[ "$a" = "$o2" ] && [ "$b" = "$o3" ] && [ -z "$c" ]'
+    check "kit.ps1 task stopcheck: the same; --hook: the same things left: not again (the same tab.tsv key)" 'same "$a" "$o2" && same "$b" "$o3" && [ -z "$c" ]'
 fi
 tk act "$n" 1 done --proof 測過#1 >/dev/null 2>&1
 if [ -n "$PWSH" ]; then h3=$(hk "$PWSH" -NoProfile -File "$HERE/../windows/kit.ps1" 2>/dev/null); else h3=$(hk "$KIT" 2>/dev/null); fi
@@ -238,14 +238,14 @@ r3=$(PATH="$RH:$PATH" tk act "$q" "給這格" --agent t9 2>&1); c3=$?; r4=$(PATH
 check "task act/say: a bare tab id hc does not know is not taken (which connected machine has it); a tab here, a role name: taken" '[ $c1 -ne 0 ] && [ "$r1" = "kit: 叫不到 t77：這台的 hc 沒有這一格，是不是 home/t77？（別台的格子寫 機器/格子）" ] && [ $c2 -ne 0 ] && [ "$r2" = "kit: 叫不到 t78：這台的 hc 沒有這一格（別台的格子寫 機器/格子）" ] && [ $c3 -eq 0 ] && [ $c4 -eq 0 ] && [ $(wc -l < "$TK/conf/notes/tasks/$q.tsv") -eq $((nl + 2)) ]'
 r5=$(PATH="$RH:$PATH" tk act "$q" "等別台" --wait ask:t77 2>&1); c5=$?; r6=$(PATH="$RH:$PATH" tk act "$q" "等題" --wait ask:t1d-26 2>&1); c6=$?; r7=$(PATH="$RH:$PATH" tk act "$q" "等那台" --wait ask:home/t77 2>&1); c7=$?
 check "task act --wait ask:<bare tab id> hc does not know: not taken (which machine has it); a pending's name, <machine>/<tab>: taken (kit 0.32.10)" '[ $c5 -ne 0 ] && [ "$r5" = "kit: 叫不到 ask:t77：這台的 hc 沒有這一格，是不是 home/t77？（別台的格子寫 ask:機器/格子）" ] && [ $c6 -eq 0 ] && [ $c7 -eq 0 ]'
-if [ -n "$PWSH" ]; then p5=$(PATH="$RH:$PATH" tp act "$q" "等別台" --wait ask:t77 2>&1); d5=$?; check "kit.ps1 --wait ask:<bare tab id>: the same" '[ $d5 -ne 0 ] && [ "$p5" = "$r5" ]'; fi
+if [ -n "$PWSH" ]; then p5=$(PATH="$RH:$PATH" tp act "$q" "等別台" --wait ask:t77 2>&1); d5=$?; check "kit.ps1 --wait ask:<bare tab id>: the same" '[ $d5 -ne 0 ] && same "$p5" "$r5"'; fi
 mkdir -p "$TK/conf/notes/pending"; : > "$TK/conf/notes/pending/q-confirm-8"
 k1=$(PATH="$RH:$PATH" tk act "$q" "等沒人送的" --wait ask:nobody-key 2>&1 >/dev/null); k2=$?; k3=$(PATH="$RH:$PATH" tk act "$q" "等掛的題" --wait ask:q-confirm-8 2>&1 >/dev/null); k4=$(PATH="$RH:$PATH" tk act "$q" "等這格" --wait ask:t9 2>&1 >/dev/null)
 check "task act --wait ask:<key> not a pending here, not a tab or agent: 提醒 (taken); a pending here, a tab: nothing said (kit 0.32.10)" '[ $k2 = 0 ] && [ "$k1" = "kit: 提醒：ask:nobody-key 不是這台的 pending 題，也不是格或 agent：沒人跑 kit event ask nobody-key 就不會醒（題或格在別台可以不管；等站長答題，用 kit pending add --id nobody-key 掛題）" ] && [ -z "$k3$k4" ]'
-if [ -n "$PWSH" ]; then j1=$(PATH="$RH:$PATH" tp act "$q" "PS 等沒人送的" --wait ask:nobody-key 2>&1 >/dev/null); j3=$(PATH="$RH:$PATH" tp act "$q" "PS 等掛的題" --wait ask:q-confirm-8 2>&1 >/dev/null); check "kit.ps1 --wait ask:<key> no one sends: the same" '[ "$j1" = "$k1" ] && [ -z "$j3" ]'; fi
+if [ -n "$PWSH" ]; then j1=$(PATH="$RH:$PATH" tp act "$q" "PS 等沒人送的" --wait ask:nobody-key 2>&1 >/dev/null); j3=$(PATH="$RH:$PATH" tp act "$q" "PS 等掛的題" --wait ask:q-confirm-8 2>&1 >/dev/null); check "kit.ps1 --wait ask:<key> no one sends: the same" 'same "$j1" "$k1" && [ -z "$j3" ]'; fi
 if [ -n "$PWSH" ]; then
     p1=$(PATH="$RH:$PATH" tp act "$q" "給別台的" --agent t77 2>&1); p2=$(PATH="$RH:$PATH" tp say "$q" "問" --to t78 2>&1)
-    check "kit.ps1 task act/say: the same for a tab hc does not know" '[ "$p1" = "$r1" ] && [ "$p2" = "$r2" ]'
+    check "kit.ps1 task act/say: the same for a tab hc does not know" 'same "$p1" "$r1" && same "$p2" "$r2"'
 fi
 check "help: kit task stopcheck" 'kit help 2>&1 | grep -q "^  kit task stopcheck "'
 # ---------- an action given to this tab on a task another tab took: in its stopcheck too (kit 0.31.3) ----------
@@ -256,7 +256,7 @@ tk act "$x" "B 等 CI" --agent be --wait ci:abcdef1234 >/dev/null 2>&1; HC_TERMI
 sc() { HC_TERMINAL_ID=t12 tk stopcheck "$@"; }
 o1=$(sc 2>&1); o2=$(sc --json 2>/dev/null); h1=$(echo '{}' | sc --hook 2>/dev/null)
 check "task stopcheck: an action given to this tab (its agent, or its tab id) on a task another tab took; not one with its after not done, one waiting, one it wrote with no --agent; --hook blocks" '[ "$o1" = "任務 #$x 還有：行動 #1 給 B 的" ] && printf "%s" "$o2" | mj /dev/stdin "assert d==dict(left=[dict(id=$x,kind=\"act\",k=1,text=\"給 B 的\")]), d" && printf "%s" "$h1" | mj /dev/stdin "assert d[\"decision\"]==\"block\" and d[\"reason\"].startswith(\"這格還有任務上的事沒做完：任務 #$x 還有：行動 #1 給 B 的。做完用\"), d"'
-if [ -n "$PWSH" ]; then a=$(HC_TERMINAL_ID=t12 tp stopcheck 2>&1); check "kit.ps1 task stopcheck: the same (another tab's task)" '[ "$a" = "$o1" ]'; fi
+if [ -n "$PWSH" ]; then a=$(HC_TERMINAL_ID=t12 tp stopcheck 2>&1); check "kit.ps1 task stopcheck: the same (another tab's task)" 'same "$a" "$o1"'; fi
 tk act "$x" 1 done --proof 測過#1 >/dev/null 2>&1; o3=$(sc 2>&1); PATH="$FHC:$PATH" tk act "$x" 2 done --proof 測過#1 >/dev/null 2>&1; o4=$(sc 2>&1); tk act "$x" 3 done --proof 測過#1 >/dev/null 2>&1; o5=$(sc 2>&1)
 check "task stopcheck (another tab's task): done: not listed; its after done: listed; nothing left but a wait: none" '[ -z "$o3" ] && [ "$o4" = "任務 #$x 還有：行動 #3 B 接著做" ] && [ -z "$o5" ]'
 # ---------- an action given to a tab by its id: woken, patrol nudges go to that tab (kit 0.29.0, kit api 1.36) ----------
@@ -491,15 +491,15 @@ if [ -n "$PWSH" ]; then
     a3=$(w6 "$PWSH" -NoProfile -File "$HERE/../windows/kit.ps1" task stopcheck 2>&1); b3=$(w6 "$KIT" task stopcheck 2>&1)
     : > "$FHC/log"; a4=$(PATH="$FHC:$PATH" ev "$PWSH" -NoProfile -File "$HERE/../windows/kit.ps1" event ci 5555aaa0ff ok --note 綠 --json 2>/dev/null)
     a5=$(ev "$PWSH" -NoProfile -File "$HERE/../windows/kit.ps1" task show "$f" --json 2>/dev/null); b5=$(tk show "$f" --json 2>/dev/null); a6=$(ev "$PWSH" -NoProfile -File "$HERE/../windows/kit.ps1" task show "$f" 2>&1); b6=$(tk show "$f" 2>&1)
-    check "kit.ps1 task act --wait, stopcheck, event: the same lines, output, wake" '[ "$a1" = "任務 #$f 記下行動 #1：CI 綠了就合併（等 ci:5555aaa0，預計 40 分鐘內）" ] && printf "%s" "$a2" | mj /dev/stdin "assert d=={\"id\":$f,\"k\":3}" && [ "$a3" = "$b3" ] && printf "%s\n" "$a3" | grep -qx "任務 #$f 還有：行動 #2 等 qa 看完（要等什麼就用 kit task act $f 2 --wait 種類:鍵 記下來，到了會叫醒你）" && ! printf "%s\n" "$a3" | grep -q "任務 #$f 還有：行動 #3 " && printf "%s" "$a4" | mj /dev/stdin "assert d==dict(kind=\"ci\",key=\"5555aaa0ff\",result=\"ok\",matched=[dict(id=$f,k=1,agent=\"ci6\",tab=\"t6\",sent=True)],posted=None,opened=False), d" && grep -qF " t6 [#my-repo #$f] 等的事到了：ci 5555aaa 綠（綠） → 行動 #1：CI 綠了就合併" "$FHC/log" && [ "$a5" = "$b5" ] && [ "$a6" = "$b6" ] && [ "$(grep -E "	(wait|met)	" "$TD/$f.tsv" | cut -f2,5)" = "$(printf "wait\tci:5555aaa0\nwait\treview:bbbbbbb\nmet\t綠")" ]'
+    check "kit.ps1 task act --wait, stopcheck, event: the same lines, output, wake" '[ "$a1" = "任務 #$f 記下行動 #1：CI 綠了就合併（等 ci:5555aaa0，預計 40 分鐘內）" ] && printf "%s" "$a2" | mj /dev/stdin "assert d=={\"id\":$f,\"k\":3}" && same "$a3" "$b3" && printf "%s\n" "$a3" | grep -qx "任務 #$f 還有：行動 #2 等 qa 看完（要等什麼就用 kit task act $f 2 --wait 種類:鍵 記下來，到了會叫醒你）" && ! printf "%s\n" "$a3" | grep -q "任務 #$f 還有：行動 #3 " && printf "%s" "$a4" | mj /dev/stdin "assert d==dict(kind=\"ci\",key=\"5555aaa0ff\",result=\"ok\",matched=[dict(id=$f,k=1,agent=\"ci6\",tab=\"t6\",sent=True)],posted=None,opened=False), d" && grep -qF " t6 [#my-repo #$f] 等的事到了：ci 5555aaa 綠（綠） → 行動 #1：CI 綠了就合併" "$FHC/log" && same "$a5" "$b5" && same "$a6" "$b6" && [ "$(grep -E "	(wait|met)	" "$TD/$f.tsv" | cut -f2,5)" = "$(printf "wait\tci:5555aaa0\nwait\treview:bbbbbbb\nmet\t綠")" ]'
     : > "$FHC/log"; a7=$(PATH="$FHC:$PATH" ev "$PWSH" -NoProfile -File "$HERE/../windows/kit.ps1" event ci 7777aaa0 running --note "PS 在跑" --json 2>/dev/null)
     a8=$(ev "$PWSH" -NoProfile -File "$HERE/../windows/kit.ps1" task show "$h" --json 2>/dev/null); b8=$(tk show "$h" --json 2>/dev/null); a9=$(ev "$PWSH" -NoProfile -File "$HERE/../windows/kit.ps1" task show "$h" 2>&1); b9=$(tk show "$h" 2>&1)
-    check "kit.ps1 event ci running: progress kept the same way (matched, nobody woken); task show (text, --json) the same" 'printf "%s" "$a7" | mj /dev/stdin "assert d==dict(kind=\"ci\",key=\"7777aaa0\",result=\"running\",matched=[dict(id=$h,k=1,agent=\"ci6\",tab=\"t6\",sent=False)],posted=None,opened=False), d" && [ ! -s "$FHC/log" ] && [ "$a8" = "$b8" ] && [ "$a9" = "$b9" ] && printf "%s\n" "$a9" | grep -qx "行動 #1：CI 綠了就合併（ci6，等 ci:7777aaa0（PS 在跑；剛剛））"'
+    check "kit.ps1 event ci running: progress kept the same way (matched, nobody woken); task show (text, --json) the same" 'printf "%s" "$a7" | mj /dev/stdin "assert d==dict(kind=\"ci\",key=\"7777aaa0\",result=\"running\",matched=[dict(id=$h,k=1,agent=\"ci6\",tab=\"t6\",sent=False)],posted=None,opened=False), d" && [ ! -s "$FHC/log" ] && same "$a8" "$b8" && same "$a9" "$b9" && printf "%s\n" "$a9" | grep -qx "行動 #1：CI 綠了就合併（ci6，等 ci:7777aaa0（PS 在跑；剛剛））"'
     for c in "office patrol" "office patrol --json" "event on a_b done" "event ci 9999ccc queued" "task show $x" "event ci 12 ok --json" "event pr 012 ok" "event pr 80 ok" "event pr 81 ok --task $e" "event pr 82 ok --task x" "task act $e x --wait time:25:00 --json" "task act $e x --eta 3"; do
         # shellcheck disable=SC2086
         a=$(ev "$KIT" $c 2>&1; echo "rc=$?"); b=$(ev "$PWSH" -NoProfile -File "$HERE/../windows/kit.ps1" $c 2>&1; echo "rc=$?")
         [ "$a" = "$b" ] || { echo "kit.ps1 $c differs (< kit, > kit.ps1):"; diff <(printf '%s\n' "$a") <(printf '%s\n' "$b") | head -20; } >&2
-        check "kit.ps1 $c: the same as kit" '[ "$a" = "$b" ]'
+        check "kit.ps1 $c: the same as kit" 'same "$a" "$b"'
     done
 fi
 # ---------- what you say on a card goes to the one who took it (else the supervisor), the card waits for its answer; a tab on another machine answers with --on (kit 0.31.9, kit api 1.45) ----------
@@ -521,7 +521,7 @@ if [ -n "$PWSH" ]; then
     a=$(tk show "$u" --json 2>/dev/null); b=$(tp show "$u" --json 2>/dev/null); a2=$(tk list --json 2>/dev/null); b2=$(tp list --json 2>/dev/null)
     : > "$FHC/log"; : > "$F2/log"; o1=$(PATH="$FHC:$PATH" tp say "$u" "PS 問的" --json 2>/dev/null); o2=$(tp say "$u" "PS 沒送到" 2>/dev/null)
     o3=$(fk "${PK[@]}" task say "$u" --on store --kind reply "PS 遠端回的" 2>/dev/null)
-    check "kit.ps1 task: the same asking, answered; your question sent the same way; --on M" '[ -n "$a" ] && [ "$a" = "$b" ] && [ "$a2" = "$b2" ] && printf "%s" "$o1" | mj /dev/stdin "assert d=={\"id\":$u,\"kind\":\"reply\",\"sent\":True,\"to\":[\"t7\"],\"asked\":\"dev\"}, d" && grep -qF " t7 [#mine #$u] 站長問：PS 問的（回：kit task say $u --kind reply '"'"'…'"'"'）" "$FHC/log" && [ "$o2" = "記在任務 #$u 了，沒送到 dev（hc 沒收）" ] && grep -q "^exec --on store .*-- kit task say $u --kind reply PS 遠端回的$" "$F2/log" && grep -q "	reply	dev5	far1/t5	PS 遠端回的	$" "$TD/$u.tsv"'
+    check "kit.ps1 task: the same asking, answered; your question sent the same way; --on M" '[ -n "$a" ] && same "$a" "$b" && same "$a2" "$b2" && printf "%s" "$o1" | mj /dev/stdin "assert d=={\"id\":$u,\"kind\":\"reply\",\"sent\":True,\"to\":[\"t7\"],\"asked\":\"dev\"}, d" && grep -qF " t7 [#mine #$u] 站長問：PS 問的（回：kit task say $u --kind reply '"'"'…'"'"'）" "$FHC/log" && [ "$o2" = "記在任務 #$u 了，沒送到 dev（hc 沒收）" ] && grep -q "^exec --on store .*-- kit task say $u --kind reply PS 遠端回的$" "$F2/log" && grep -q "	reply	dev5	far1/t5	PS 遠端回的	$" "$TD/$u.tsv"'
     : > "$FHC/log"; ( cd "$W" && PATH="$FHC:$PATH" AGENTKIT_CONFIG="$TK/conf" "$PWSH" -NoProfile -Command "\$PSNativeCommandArgumentPassing='Legacy'; & '$HERE/../windows/kit.ps1' task say $u '說 \"好\" 吧'" ) >/dev/null 2>&1
     check "kit.ps1 with legacy argument passing (PowerShell 5.1 does that): a \" in the words reaches hc whole" 'grep -qF " t7 [#mine #$u] 站長問：說 \"好\" 吧（回：" "$FHC/log"'
 fi
@@ -562,7 +562,7 @@ check "task page (kit note --page): this tab's actions with their state, done on
 if [ -n "$PWSH" ]; then
     a=$(tk show "$v" --json 2>/dev/null); b=$(tp show "$v" --json 2>/dev/null); a2=$(tk show "$v" 2>/dev/null); b2=$(tp show "$v" 2>/dev/null)
     tp set "$u" live "$p" --machine ps >/dev/null 2>&1; tp set "$u" sent "$h" >/dev/null 2>&1; tp set "$u" live 0123abc >/dev/null 2>&1; tp set "$u" live "$q" --from "$h" --machine sq >/dev/null 2>&1; tp set "$u" live --file "$W/a.txt" --machine fs >/dev/null 2>&1; tp set "$u" reviewed --file "$W/a.txt" >/dev/null 2>&1; tp set "$u" live --file "$W/a.txt" --machine fs >/dev/null 2>&1; tp set "$u" live --read "$W" --machine pr >/dev/null 2>&1; c2=$(tk show "$u" 2>/dev/null); e2=$(tp show "$u" 2>/dev/null) c=$(tk show "$u" --json 2>/dev/null); e=$(tp show "$u" --json 2>/dev/null)
-    check "kit.ps1 task show: the same shas and meeting fields; set live --machine, sent: with the tree, as kit" '[ -n "$a" ] && [ "$a" = "$b" ] && [ "$a2" = "$b2" ] && [ "$c" = "$e" ] && [ "$c2" = "$e2" ] && printf "%s" "$c" | mj /dev/stdin "s=d[\"shas\"]; assert s[\"sent_tree\"]==\"$ht\" and [(x[\"machine\"],x[\"kind\"],x[\"sha\"],x[\"tree\"],x[\"from\"],x[\"same\"]) for x in s[\"live\"]]==[(None,\"git\",\"$h\",None,None,None),(\"ps\",\"git\",\"$p\",\"$ht\",None,None),(\"$hn\",\"git\",\"0123abc\",None,None,None),(\"sq\",\"git\",\"$q\",\"$qt\",\"$h\",None),(\"fs\",\"file\",\"$fh\",None,None,True),(\"pr\",\"git\",\"$q\",\"$qt\",None,None)] and s[\"live\"][-1][\"how\"]==\"read\" and s[\"reviewed_kind\"]==\"file\", s"'
+    check "kit.ps1 task show: the same shas and meeting fields; set live --machine, sent: with the tree, as kit" '[ -n "$a" ] && same "$a" "$b" && same "$a2" "$b2" && same "$c" "$e" && same "$c2" "$e2" && printf "%s" "$c" | mj /dev/stdin "s=d[\"shas\"]; assert s[\"sent_tree\"]==\"$ht\" and [(x[\"machine\"],x[\"kind\"],x[\"sha\"],x[\"tree\"],x[\"from\"],x[\"same\"]) for x in s[\"live\"]]==[(None,\"git\",\"$h\",None,None,None),(\"ps\",\"git\",\"$p\",\"$ht\",None,None),(\"$hn\",\"git\",\"0123abc\",None,None,None),(\"sq\",\"git\",\"$q\",\"$qt\",\"$h\",None),(\"fs\",\"file\",\"$fh\",None,None,True),(\"pr\",\"git\",\"$q\",\"$qt\",None,None)] and s[\"live\"][-1][\"how\"]==\"read\" and s[\"reviewed_kind\"]==\"file\", s"'
 fi
 # ---------- queued messages: one key a thing (the newest replaces it), one message for the actions an event wakes in one tab, the time it was sent; dropped when done (kit 0.32.1, kit api 1.47) ----------
 RH="$TK/rawhc"; mkdir -p "$RH"; printf '#!/bin/sh\ncase "$*" in *--help) echo "--ttl"; exit 0;; esac\nprintf "%%s\\n" "$*" >> "%s/log"\necho "{\\"queued\\":true}"\n' "$RH" > "$RH/hc"; chmod +x "$RH/hc"
@@ -615,7 +615,7 @@ e1=$(tk act "$g" 1 2>&1); r1=$?; e2=$(tk act "$g" 7 2>&1); r2=$?
 check "act N K (an action there): usage, says act N K done / --wait; digits not an action: usage; nothing written" '[ $r1 != 0 ] && [ $r2 != 0 ] && case $e1 in *"行動 #1 已經有了：要標做完用 kit task act $g 1 done"*) true;; *) false;; esac && case $e2 in *"只有數字（7）"*) true;; *) false;; esac && [ "$(wc -l < "$TD/$g.tsv")" = "$n0" ]'
 if [ -n "$PWSH" ]; then
     a=$(tp act "$g" 1 2>&1); b=$(tp act "$g" 7 2>&1)
-    check "kit.ps1 act N K alone: the same errors" '[ "$a" = "$e1" ] && [ "$b" = "$e2" ] && [ "$(wc -l < "$TD/$g.tsv")" = "$n0" ]'
+    check "kit.ps1 act N K alone: the same errors" 'same "$a" "$e1" && same "$b" "$e2" && [ "$(wc -l < "$TD/$g.tsv")" = "$n0" ]'
 fi
 # ---------- kit task check-commit: the commit message names a card not done (git's commit-msg hook; kit 0.32.1, api 1.49) ----------
 c=$(tk new "commit 卡" --json 2>/dev/null | mj /dev/stdin "print(d[\"id\"])"); cc=$(tk show "$c" --json 2>/dev/null | mj /dev/stdin "print(d[\"channel\"])")   # (this repo's channel: my-repo, or one an earlier step set)
@@ -627,7 +627,7 @@ tk done "$c" "好" --proof 測過#1 >/dev/null 2>&1; e6=$(tk check-commit "$TK/m
 check "task check-commit: Task: N of a card not done: ok; none (a comment not counted): refused, says how (this repo's channel); merge, KIT_CI=1: ok; no such card, a card done: refused" '[ $r1 = 0 ] && [ $r2 != 0 ] && case $e2 in *"沒有對到任務卡：先 kit task new \"…\" --channel $cc"*"Task: N"*) true;; *) false;; esac && [ $r3 = 0 ] && [ $r4 != 0 ] && case $e4 in *"#999 不存在"*) true;; *) false;; esac && [ $r5 = 0 ] && [ $r6 != 0 ] && case $e6 in *"已經做完了"*) true;; *) false;; esac && [ $r7 != 0 ]'
 if [ -n "$PWSH" ]; then
     a=$(tp check-commit "$TK/m2" 2>&1); b=$(tp check-commit "$TK/m4" 2>&1); d=$(tp check-commit "$TK/m1" 2>&1); tp check-commit "$TK/m3" >/dev/null 2>&1; r=$?
-    check "kit.ps1 task check-commit: the same" '[ "$a" = "$e2" ] && [ "$b" = "$e4" ] && [ "$d" = "$e6" ] && [ $r = 0 ]'
+    check "kit.ps1 task check-commit: the same" 'same "$a" "$e2" && same "$b" "$e4" && same "$d" "$e6" && [ $r = 0 ]'
 fi
 # ---------- the cards a tab is on (kit task mine); its Stop hook: commits this round, no card; hc send names the card (kit task sendcheck: PreToolUse) (kit 0.32.1, api 1.50) ----------
 mkdir -p "$TK/conf/tabs/t50" "$TK/conf/tabs/t51"; printf 'agent\tdev50\n' > "$TK/conf/tabs/t50/tab.tsv"; printf 'agent\tdev51\n' > "$TK/conf/tabs/t51/tab.tsv"
@@ -656,7 +656,7 @@ if [ -n "$PWSH" ]; then
     g=$(sc t51 'hc send t2 "請修 x"' "$PWSH -NoProfile -File $HERE/../windows/kit.ps1 codex-guard")
     mkdir -p "$TK/conf/tabs/t52"; printf 'agent\tdev52\n' > "$TK/conf/tabs/t52/tab.tsv"; pk() { echo '{}' | ( cd "$W" && HC_TERMINAL_ID=t52 AGENTKIT_CONFIG="$TK/conf" "$PWSH" -NoProfile -File "$HERE/../windows/kit.ps1" task stopcheck --hook ); }
     p1=$(pk); sleep 1; git -C "$W" -c user.name=t -c user.email=t@e commit -q --allow-empty -m "這格的"; p2=$(pk); p3=$(pk)
-    check "kit.ps1 task mine, sendcheck, codex-guard, stopcheck --hook (commits, no card): the same; each send logged the same" '[ "$a" = "$m1" ] && [ "$b" = "$c1" ] && [ "$f" = "$c2" ] && [ "$g" = "$c8" ] && [ -z "$p1" ] && [ "$p2" = "$s2" ] && [ -z "$p3" ] && [ "$(tail -n 3 "$TK/conf/office-sends.tsv" | cut -f2,3)" = "$(printf "t51\tauto\nt50\tdeny\nt51\tdeny")" ]'
+    check "kit.ps1 task mine, sendcheck, codex-guard, stopcheck --hook (commits, no card): the same; each send logged the same" 'same "$a" "$m1" && same "$b" "$c1" && same "$f" "$c2" && same "$g" "$c8" && [ -z "$p1" ] && same "$p2" "$s2" && [ -z "$p3" ] && [ "$(tail -n 3 "$TK/conf/office-sends.tsv" | cut -f2,3)" = "$(printf "t51\tauto\nt50\tdeny\nt51\tdeny")" ]'
 fi
 # ---------- split work: kit task take (or new) in a channel with other members asks them who does what (a meeting 分工), the channel told; the taker's stopcheck until it closes, the others' until they answer; no one in ten minutes: closed; office report: yesterday's answered / all (kit 0.32.1, api 1.51) ----------
 for x in 60 61 62; do mkdir -p "$TK/conf/tabs/t$x"; printf 'agent\tdev%s\n' "$x" > "$TK/conf/tabs/t$x/tab.tsv"; done
@@ -750,7 +750,7 @@ if [ -n "$PWSH" ]; then
     pa=$( cd "$W" && AGENTKIT_CONFIG="$TK/conf" "$KIT" office patrol --json 2>/dev/null | gz ); pb=$( cd "$W" && AGENTKIT_CONFIG="$TK/conf" "$PWSH" -NoProfile -File "$HERE/../windows/kit.ps1" office patrol --json 2>/dev/null | gz )
     tp done "$u" "好" --proof "PS 看過 #1" >/dev/null 2>&1; a3=$(tk show "$u" --json 2>/dev/null); b3=$(tp show "$u" --json 2>/dev/null)
     check "kit.ps1 --proof, task goal, stopcheck, patrol goal_overdue: the same" '[ $pr -ne 0 ] && case $pe in *"標做完要附驗證"*) true;; *) false;; esac && [ "$pg" = "任務 #$u 的目標卡：負責 dev61，期限 2026-01-02 03:04，完成條件 PS 完成" ] &&
-        [ -n "$a" ] && [ "$a" = "$b" ] && [ "$a2" = "$b2" ] && [ "$c" = "$d" ] && printf "%s" "$c" | grep -q "\"kind\": \"goal\"" && [ "$pa" = "$pb" ] && printf "%s" "$pa" | grep -q goal_overdue &&
+        [ -n "$a" ] && same "$a" "$b" && same "$a2" "$b2" && same "$c" "$d" && printf "%s" "$c" | grep -q "\"kind\": \"goal\"" && same "$pa" "$pb" && printf "%s" "$pa" | grep -q goal_overdue &&
         [ "$a3" = "$b3" ] && printf "%s" "$a3" | mj /dev/stdin "assert d[\"proof\"]==\"PS 看過 #1\" and d[\"acts\"][0][\"proof\"]==\"PS 驗過 #1\", d"'
 fi
 # ---------- --proof evidence: a commit (its CI here: red, still running; one green: enough), #N, a URL or machine:/path (form only), a file here (it has to be
@@ -770,7 +770,7 @@ if [ -n "$PWSH" ]; then
     pw() { tp act "$v" "$1" done --proof "$2" 2>&1 >/dev/null; }
     w1=$(pw 14 測過); w2=$(pw 15 "跑了 abc1234"); w3=$(pw 16 "看 77aa001"); w4=$(pw 17 "截圖 $TK/nope.png"); y1=$(pw 18 "abc1234 紅是偶發，重跑 5e51a0f 綠"); y2=$(pw 19 "截圖（$TK/shot.png）"); y3=$(pw 20 "日誌 home:/x/y.log")
     n2=$(LC_ALL=C awk -F'\t' '$2 == "actdone"' "$TD/$v.tsv" | wc -l | tr -d ' ')
-    check "kit.ps1 --proof evidence: the same" '[ "$w1" = "$v1" ] && [ "$w2" = "$v2" ] && [ "$w3" = "$v3" ] && [ "$w4" = "$v4" ] && [ -z "$y1$y2$y3" ] && [ "$n2" = 19 ]'
+    check "kit.ps1 --proof evidence: the same" 'same "$w1" "$v1" && same "$w2" "$v2" && same "$w3" "$v3" && same "$w4" "$v4" && [ -z "$y1$y2$y3" ] && [ "$n2" = 19 ]'
 fi
 # ---------- kit pending add --default C [--after 24h]: no one answers by then, kit answers it (from auto); patrol and stopcheck --hook look (kit 0.32.11, kit api 1.57) ----------
 PD2="$TK/conf/notes/pending"; tk_p() { ( cd "$W" && AGENTKIT_CONFIG="$TK/conf" "$KIT" pending "$@" ); }
@@ -789,7 +789,7 @@ if [ -n "$PWSH" ]; then s2=$( cd "$W" && AGENTKIT_CONFIG="$TK/conf" "$PWSH" -NoP
 if [ -n "$PWSH" ]; then
     tk_p add "驗收 B" --id dfb --keep --choice 通過 --choice 要改 --default 通過 >/dev/null 2>&1; a=$(tk_p --json 2>/dev/null); b=$( cd "$W" && AGENTKIT_CONFIG="$TK/conf" "$PWSH" -NoProfile -File "$HERE/../windows/kit.ps1" pending --json 2>/dev/null )
     sed "s/^	auto	.*/	auto	1000/" "$PD2/dfb" > "$PD2/dfb.x" && mv "$PD2/dfb.x" "$PD2/dfb"; echo '{}' | tp stopcheck --hook >/dev/null 2>&1
-    check "kit.ps1 pending --default: the same JSON; stopcheck --hook answers it from auto" '[ -n "$a" ] && [ "$a" = "$b" ] && [ ! -f "$PD2/dfb" ] && tail -n 1 "$TK/conf/decisions.log" | awk -F"\t" "\$2 == \"dfb\" && \$10 == \"auto\" { f = 1 } END { exit !f }"'
+    check "kit.ps1 pending --default: the same JSON; stopcheck --hook answers it from auto" '[ -n "$a" ] && same "$a" "$b" && [ ! -f "$PD2/dfb" ] && tail -n 1 "$TK/conf/decisions.log" | awk -F"\t" "\$2 == \"dfb\" && \$10 == \"auto\" { f = 1 } END { exit !f }"'
 fi
 # ---------- each action now (state, who, since, wait, next, last) and the card's stuck (kit 0.32.12, kit api 1.58; #93) ----------
 z=$(tk new "現在" --json 2>/dev/null | mj /dev/stdin "print(d[\"id\"])")
@@ -805,7 +805,7 @@ assert d[\"acts\"][0][\"now\"][\"state\"]==\"done\" and d[\"acts\"][1][\"now\"][
 tk act "$z" "五" --agent qa2 >/dev/null 2>&1; pj=$( cd "$W" && TASK_ACTIDLE=0 AGENTKIT_CONFIG="$TK/conf" "$KIT" office patrol --json 2>/dev/null )
 check "office patrol: an action given and not moved for 30 min (TASK_ACTIDLE): act, 行動 #k 派了還沒動, to whose it is; one after others not done: not this one" 'printf "%s" "$pj" | mj /dev/stdin "x=[s for s in d[\"stuck\"] if s[\"id\"]==$z and s[\"why\"]==\"act\"]; assert [s[\"text\"] for s in x]==[\"五\"], x"'
 if [ -n "$PWSH" ]; then a=$(tk show "$z" --json 2>/dev/null); b=$(tp show "$z" --json 2>/dev/null); pk=$( cd "$W" && TASK_ACTIDLE=0 AGENTKIT_CONFIG="$TK/conf" "$PWSH" -NoProfile -File "$HERE/../windows/kit.ps1" office patrol --json 2>/dev/null )
-    check "kit.ps1 acts[].now, stuck, patrol act idle: the same" '[ -n "$a" ] && [ "$a" = "$b" ] && [ "$pj" = "$pk" ]'; fi
+    check "kit.ps1 acts[].now, stuck, patrol act idle: the same" '[ -n "$a" ] && same "$a" "$b" && same "$pj" "$pk"'; fi
 # ---------- --wait deploy:N: woken by kit event pr N deployed only, not by its CI or merge (qt-app #50 #134) ----------
 dp=$(tk new "上線後驗" --json 2>/dev/null | mj /dev/stdin "print(d[\"id\"])"); tk act "$dp" "合併後" --agent dev --wait pr:4401 >/dev/null 2>&1; tk act "$dp" "上線後" --agent dev --wait deploy:4401 >/dev/null 2>&1
 ev "$KIT" event pr 4401 merged >/dev/null 2>&1; m1=$(grep -c "	met	" "$TD/$dp.tsv"); ev "$KIT" event pr 4401 deployed --note "批次 #9" >/dev/null 2>&1
@@ -827,7 +827,7 @@ z1=$(HC_TERMINAL_ID=t7 tk done "$dz" "好" --proof "測過 #1" 2>&1); y1=$?; z2=
 HC_TERMINAL_ID=t8 tk act "$dz" 1 done --proof "驗過 #1" >/dev/null 2>&1; z3=$(HC_TERMINAL_ID=t7 tk done "$dz" "好" --proof "測過 #1" 2>&1); y2=$?
 z4=$(HC_TERMINAL_ID=t7 tk done "$dz" "好" --proof "測過 #1" --all 2>&1); y3=$?
 check "task done: any action not done (another tab's waiting, its own, one not waiting): refused (which, who, what it waits for), not done; one done: the rest still; --all: closed, the rest said" '[ $y1 -ne 0 ] && echo "$z1" | grep -qF "任務 #$dz 還有沒做完的行動：#1 上線後驗（qa，等 pr:77）、#2 自己的（dev，等 pr:78）、#3 沒在等的（qa）。先標做完" && [ $y2 -ne 0 ] && echo "$z3" | grep -qF "還有沒做完的行動：#2 自己的（dev，等 pr:78）、#3 沒在等的（qa）。" && echo "$z3" | grep -qF "加 --all 一起關" && [ $y3 = 0 ] && [ "$(grep -c "	done	" "$TD/$dz.tsv")" = 1 ] && echo "$z4" | grep -qxF "沒做完的行動跟著關了（不會再叫醒、不會再列）：#2 自己的（dev，等 pr:78）、#3 沒在等的（qa）"'
-[ -z "$PWSH" ] || check "kit.ps1 task done: the same refusal" '[ "$z2" = "$z1" ]'
+[ -z "$PWSH" ] || check "kit.ps1 task done: the same refusal" 'same "$z2" "$z1"'
 # ---------- one card for one thing: adding past TASK_ACTMANY open actions reminds to open a new card (#90) ----------
 y=$(tk new "大雜燴" --json 2>/dev/null | mj /dev/stdin "print(d[\"id\"])"); for i in 1 2; do tk act "$y" "事 $i" >/dev/null 2>&1; done
 w2=$(TASK_ACTMANY=2 tk act "$y" "事 3" 2>&1 >/dev/null); tk act "$y" 1 done --proof "x: #1" >/dev/null 2>&1; w3=$(TASK_ACTMANY=3 tk act "$y" "事 4" 2>&1 >/dev/null)
@@ -865,7 +865,7 @@ check "handoff-hook: an hc message naming a card kept there (hc line: the tab th
     ( cd "$W" && PATH="$FHC:$PATH" HC_TERMINAL_ID=t8 AGENTKIT_CONFIG="$TK/conf" "$PWSH" -NoProfile -File "$HERE/../windows/kit.ps1" handoff-hook ) >/dev/null 2>&1
     for _ in 1 2 3 4 5 6 7 8 9 10 11 12; do grep -q "	hc	.*PS 定案" "$TD/$hn.tsv" && break; sleep 0.5; done
     a=$(tk show "$hn" 2>&1); b=$(tp show "$hn" 2>&1)
-    check "kit.ps1 handoff-hook: the same hc line; show: the same" 'grep -q "	hc	qa	t8	\[#$hch #$hn\] PS 定案	t7$" "$TD/$hn.tsv" && [ "$a" = "$b" ]'; }
+    check "kit.ps1 handoff-hook: the same hc line; show: the same" 'grep -q "	hc	qa	t8	\[#$hch #$hn\] PS 定案	t7$" "$TD/$hn.tsv" && same "$a" "$b"'; }
 # ---------- CI tested older commits in a newer run: kit event ci --covers; a sub-agent done: kit subagent-hook (SubagentStop); hc send with no card: [無卡] (kit 0.32.14, #152) ----------
 mkdir -p "$TK/conf/tabs/t61" "$TK/conf/tabs/t62" "$TK/conf/tabs/t63"; printf 'agent\tdev61\n' > "$TK/conf/tabs/t61/tab.tsv"; printf 'agent\tdev62\n' > "$TK/conf/tabs/t62/tab.tsv"; printf 'agent\tdev63\n' > "$TK/conf/tabs/t63/tab.tsv"
 cv=$(tk new "併進別輪" --json 2>/dev/null | mj /dev/stdin "print(d[\"id\"])")
@@ -888,7 +888,7 @@ if [ -n "$PWSH" ]; then
     sb=$(tk new "PS 等子 agent" --json 2>/dev/null | mj /dev/stdin "print(d[\"id\"])"); tk act "$sb" "做完就整合" --agent dev61 --wait on:subagent-b2 >/dev/null 2>&1
     n0=$(cat "$TD/events.tsv" | wc -l | tr -d ' '); p1=$(printf '{"agent_id":"zz9"}' | ev "$PWSH" -NoProfile -File "$HERE/../windows/kit.ps1" subagent-hook 2>&1); n1=$(cat "$TD/events.tsv" | wc -l | tr -d ' ')
     : > "$FHC/log"; p2=$(printf '{"agent_id":"B2","agent_type":"Plan"}' | PATH="$FHC:$PATH" ev "$PWSH" -NoProfile -File "$HERE/../windows/kit.ps1" subagent-hook 2>&1)
-    check "kit.ps1 subagent-hook: the same" '[ -z "$p1" ] && [ -z "$p2" ] && [ "$n0" = "$n1" ] && grep -q "	met	" "$TD/$sb.tsv" && grep -qF "等的事到了：on subagent-b2 done（Plan）" "$FHC/log"'
+    check "kit.ps1 subagent-hook: the same" '[ -z "$p1" ] && [ -z "$p2" ] && same "$n0" "$n1" && grep -q "	met	" "$TD/$sb.tsv" && grep -qF "等的事到了：on subagent-b2 done（Plan）" "$FHC/log"'
 fi
 nk=$(tk new "一張就好" --json 2>/dev/null | mj /dev/stdin "print(d[\"id\"])"); HC_TERMINAL_ID=t66 tk take "$nk" >/dev/null 2>&1; nkc=$(tk show "$nk" --json 2>/dev/null | mj /dev/stdin "print(d[\"channel\"])")
 s2c() { printf '{"tool_name":"Bash","tool_input":{"command":%s}}' "$(python3 -c 'import json,sys;print(json.dumps(sys.argv[1], ensure_ascii=False))' "$2")" | ( cd "$W" && HC_TERMINAL_ID=$1 AGENTKIT_CONFIG="$TK/conf" $3 task sendcheck ${4:---hook} ); }
@@ -898,7 +898,7 @@ check "task sendcheck: one card, [#channel] only: let through, no card number pu
 if [ -n "$PWSH" ]; then
     PSK="$PWSH -NoProfile -File $HERE/../windows/kit.ps1"
     a1=$(s2c t66 'hc send t2 "[#'"$nkc"'] 收到"' "$PSK"); a2=$(s2c t66 'hc send t2 "[無卡] 午餐"' "$PSK"); a3=$(s2c t66 'hc send t2 "[無卡] 午餐"' "$PSK" --deny); a4=$(s2c t67 'hc send t2 "[無卡] 午餐"' "$PSK"); a6=$(s2c t67 'hc send t2 "午餐"' "$PSK")
-    check "kit.ps1 task sendcheck: [#channel], [無卡]: the same" '[ -z "$a1" ] && [ -z "$a2" ] && [ -z "$a3" ] && [ -z "$a4" ] && [ "$a6" = "$s6" ]'
+    check "kit.ps1 task sendcheck: [#channel], [無卡]: the same" '[ -z "$a1" ] && [ -z "$a2" ] && [ -z "$a3" ] && [ -z "$a4" ] && same "$a6" "$s6"'
 fi
 # ---------- act: the same words open on the card: reminded, added still; act N K words: usage; a reply goes to who spoke last too; done --all (#152 actions 14-17) ----------
 du=$(tk new "重複的行動" --json 2>/dev/null | mj /dev/stdin "print(d[\"id\"])"); HC_TERMINAL_ID=t7 tk act "$du" "修 parser，加測試" >/dev/null 2>&1
@@ -908,7 +908,7 @@ check "act: the same words (spaces, punctuation aside) open on the card: reminde
 [ -z "$PWSH" ] || { w4=$(tp act "$du" "修 parser　加測試" 2>&1 >/dev/null); check "kit.ps1 act: the same reminder" '[ "$w4" = "kit: 提醒：任務 #$du 的行動 #4 已經有了（沒指定給誰 的），一樣的事不用再開；還是記下了" ]'; }
 n0=$(wc -l < "$TD/$du.tsv"); e1=$(tk act "$du" 4 補一句 2>&1); r1=$?; tk act "$du" 9 個檔案要改 >/dev/null 2>&1; r2=$?
 check "act N K words (K an action there): usage, says the right use, nothing written; digits not an action there: the words of a new one" '[ $r1 -ne 0 ] && case $e1 in *"行動 #4 已經有了：kit task act $du 4 後面只能接 done --proof"*"整句加引號"*) true;; *) false;; esac && [ "$(tail -n 1 "$TD/$du.tsv" | cut -f2,5)" = "$(printf "act\t9 個檔案要改")" ] && [ $r2 = 0 ] && [ "$(wc -l < "$TD/$du.tsv" | tr -d " ")" = $((n0 + 1)) ]'
-[ -z "$PWSH" ] || { e2=$(tp act "$du" 4 補一句 2>&1); check "kit.ps1 act N K words: the same error" '[ "$e2" = "$e1" ] && [ "$(wc -l < "$TD/$du.tsv" | tr -d " ")" = $((n0 + 1)) ]'; }
+[ -z "$PWSH" ] || { e2=$(tp act "$du" 4 補一句 2>&1); check "kit.ps1 act N K words: the same error" 'same "$e2" "$e1" && [ "$(wc -l < "$TD/$du.tsv" | tr -d " ")" = $((n0 + 1)) ]'; }
 rq=$(tk new "誰問的" --json 2>/dev/null | mj /dev/stdin "print(d[\"id\"])"); HC_TERMINAL_ID=t7 tk take "$rq" >/dev/null 2>&1
 HC_TERMINAL_ID=t8 tk say "$rq" "這要怎麼做？" >/dev/null 2>&1; : > "$FHC/log"; PATH="$FHC:$PATH" HC_TERMINAL_ID=t7 tk say "$rq" --kind reply "照 A 做" >/dev/null 2>&1; q1=$(cat "$FHC/log")
 tk say "$rq" "站長也問" >/dev/null 2>&1; : > "$FHC/log"; PATH="$FHC:$PATH" HC_TERMINAL_ID=t7 tk say "$rq" --kind reply "好" >/dev/null 2>&1; q2=$(cat "$FHC/log")
@@ -918,7 +918,7 @@ check "say --kind reply: to the tab that spoke last on the card too (not only th
 if [ -n "$PWSH" ]; then
     da=$(tk new "PS 全關" --json 2>/dev/null | mj /dev/stdin "print(d[\"id\"])"); HC_TERMINAL_ID=t7 tk act "$da" "一件" >/dev/null 2>&1
     a=$(tk done "$da" "好" --proof "測過 #1" 2>&1); b=$(tp done "$da" "好" --proof "測過 #1" 2>&1); r1=$?; c=$(tp done "$da" "好" --proof "測過 #1" --all 2>&1); r2=$?
-    check "kit.ps1 task done: the same refusal; --all: closed, the same words" '[ -n "$a" ] && [ "$a" = "$b" ] && [ $r1 -ne 0 ] && [ $r2 = 0 ] && [ "$c" = "$(printf "任務 #%s 做完了，記下了下次怎麼改\n沒做完的行動跟著關了（不會再叫醒、不會再列）：#1 一件（dev）" "$da")" ]'
+    check "kit.ps1 task done: the same refusal; --all: closed, the same words" '[ -n "$a" ] && same "$a" "$b" && [ $r1 -ne 0 ] && [ $r2 = 0 ] && [ "$c" = "$(printf "任務 #%s 做完了，記下了下次怎麼改\n沒做完的行動跟著關了（不會再叫醒、不會再列）：#1 一件（dev）" "$da")" ]'
 fi
 # ---------- the office's goal numbers: office.conf's goals= and goal.<key>=; patrol opens a goal card over the max, kit closes it 2 hours back under; metrics shows them (kit 0.32.14, kit api 1.59; #79) ----------
 GL="$T/goals"; GT="$GL/conf/notes/tasks"; G0=1796692079
@@ -947,7 +947,7 @@ check "goals: back at or under the max 2 hours (not sooner): kit marks the card 
 if [ -n "$PWSH" ]; then
     for v in gm0 p1 m1 t1 v1 v2 n1 d1 p2 d2 m2 n2 g3 gs; do eval "b_$v=\$$v"; done
     GK=("$PWSH" -NoProfile -File "$HERE/../windows/kit.ps1"); gseq; GK=("$KIT")
-    check "kit.ps1 goals: the same cards, state file, patrol and metrics text and JSON" '[ "$gm0" = "$b_gm0" ] && [ "$p1" = "$b_p1" ] && [ "$m1" = "$b_m1" ] && [ "$t1" = "$b_t1" ] && [ "$v1" = "$b_v1" ] && [ "$v2" = "$b_v2" ] && [ "$n1" = "$b_n1" ] && [ "$d1" = "$b_d1" ] && [ "$p2" = "$b_p2" ] && [ "$d2" = "$b_d2" ] && [ "$m2" = "$b_m2" ] && [ "$n2" = "$b_n2" ] && [ "$g3" = "$b_g3" ] && [ "$gs" = "$b_gs" ]'
+    check "kit.ps1 goals: the same cards, state file, patrol and metrics text and JSON" 'same "$gm0" "$b_gm0" && same "$p1" "$b_p1" && same "$m1" "$b_m1" && same "$t1" "$b_t1" && same "$v1" "$b_v1" && same "$v2" "$b_v2" && same "$n1" "$b_n1" && same "$d1" "$b_d1" && same "$p2" "$b_p2" && same "$d2" "$b_d2" && same "$m2" "$b_m2" && same "$n2" "$b_n2" && same "$g3" "$b_g3" && same "$gs" "$b_gs"'
 fi
 # ---------- an answer sent from another machine (KIT_TASKS_HERE on the cards' machine): its --from desktop/phone is whoever ran it there, kept as terminal; here: as given; kit's own --default: auto (#152 action 25) ----------
 PF="$T/pfrom"
@@ -963,7 +963,7 @@ pfq() { # pfq KIT... : three questions answered (forwarded desktop, here phone, 
 pf1=$(pfq "$KIT")
 check "pending answer sent from another machine: desktop kept as terminal; here: phone as given; a --default due in a kit sent from there: auto" '[ "$pf1" = "$(printf "df1\tauto\nfw1\tterminal\nown1\tphone\nsaid")" ]'
 if [ -n "$PWSH" ]; then pf2=$(pfq "$PWSH" -NoProfile -File "$HERE/../windows/kit.ps1")
-    check "kit.ps1 pending answer sent from another machine: the same" '[ "$pf2" = "$pf1" ]'; fi
+    check "kit.ps1 pending answer sent from another machine: the same" 'same "$pf2" "$pf1"'; fi
 # ---------- sendcheck: hc send only where a command starts; in quotes, a heredoc's lines, a comment: not a send (#152 action 27) ----------
 SC_HIT=('hc send t2 "x"' 'cd a && hc send t2 "x"' 'X=1 Y="a b" hc send t2 x' 'sudo hc send t2 x' 'echo $(hc send t2 x)' 'if x; then hc send t2 y; fi'
     'for i in 1; do hc send t2 y; done' $'git status\nhc send t2 y' $'cat <<EOF\nnot\nEOF\nhc send t2 y')
@@ -996,7 +996,7 @@ rv1=$(rvq "$KIT")
 rv0=$(printf "%s\n" "記在任務 #1 了（送給 t31）" "記下審查：abcdef12 給過 → 叫醒 rv（行動 1）" "記在任務 #2 了（送給 t31）" "記下審查：abcdef12 要改 → 叫醒 rv（行動 1）" "記在任務 #3 了（送給 t31）" "記在任務 #4 了（送給 t31）" "記在任務 #4 了（送給 t31）" "記在任務 #4 了（送給 t31）" "記在任務 #5 了" "記下審查：abcdef12 給過 → 叫醒 rv（行動 1）" "記在任務 #6 了（送給 t31）" "記在任務 #7 了" "{\"id\":8,\"kind\":\"reply\",\"sent\":true,\"to\":[\"t31\"],\"asked\":null}" "記在任務 #1 了（送給 t31）" "1 met 1|ok" "1 reviewed abcdef1234" "2 met 1|fail" "5 met 1|ok" "5 reviewed abcdef1234" "6 reviewed abcdef1234" "8 met 1|ok" "8 reviewed abcdef1234" "review	abcdef1234	ok	abcdef12 給過，可以發	rvw" "review	abcdef1234	fail	ABCDEF12 要改：少了測試	rvw" "review	abcdef1234	ok	[#x #5] abcdef1234 lgtm	rvw" "review	abcdef1234	ok	abcdef12 給過	rvw")
 check "task say \"<sha> 給過\": the one action waiting review:<sha> woken (met, reviewed), \"要改\": fail; two shas, no verdict, kit's patrol (過了預計時間), a question (可以合嗎？), already reviewed, notice: nothing; kind hc too (from: who sent it); --json: no extra line" '[ "$rv1" = "$rv0" ]'
 if [ -n "$PWSH" ]; then rv2=$(rvq "$PWSH" -NoProfile -File "$HERE/../windows/kit.ps1")
-    check "kit.ps1 task say \"<sha> 給過\": the same" '[ "$rv2" = "$rv1" ]'; fi
+    check "kit.ps1 task say \"<sha> 給過\": the same" 'same "$rv2" "$rv1"'; fi
 # ---------- kit event ci … ok: the commit's Action: K marked done on its Task: card; kit task check-commit checks Action: (卡 #71 行動 16) ----------
 AR="$T/actrepo"; git init -q "$AR"; F3="$TK/fhc3"; mkdir -p "$F3" "$TK/afar"; printf 'tasks=store\nmachine=far1\n' > "$TK/afar/office.conf"
 printf '#!/bin/sh\nprintf "%%s\\n" "$*" >> "%s/log"\n' "$F3" > "$F3/hc"; chmod +x "$F3/hc"
@@ -1028,6 +1028,6 @@ st=$(actstory "$KIT")
 check "event ci ok: the commit's Action: K (comma or space, # ok) done on its Task: card (proof: CI <sha> 全綠); fail, done ones, no such one: nothing; --action K; --covers: each one's own Task:, Action:; --action: ci only, digits and commas; cards on another machine: --task, --action passed on; check-commit: Action: not on the card, done, not a number: refused" '[ "$st" = "$(printf "%s\n" "" "check-commit 2, #1: 0 " "check-commit 3: 1 kit: 任務卡 #N 的行動 #3 已經做完了：改 commit 訊息的 Action: 那行" "check-commit 9: 1 kit: 任務卡 #N 沒有行動 #9：改 commit 訊息的 Action: 那行（kit task show N 看有哪些）" "check-commit 2 abc: 1 kit: Action: 那行只能寫任務卡 #N 的行動編號（1 到 4 位數字，用 , 或空白隔開，最多 10 個）：2 abc" "fail: 0 記下事件：ci S 紅" "  沒有行動在等：記在任務 #N" "ok: 0 記下事件：ci S 綠" "  任務 #N 行動 #2 做完了（commit 寫 Action: 2，CI 綠）" "--action: 0 記下事件：ci U 綠" "  任務 #N 行動 #1 做完了（commit 寫 Action: 1，CI 綠）" "covers: 0 記下事件：ci R 綠" "  任務 #N 行動 #4 做完了（commit 寫 Action: 4，CI 綠）" "bad --action: 1 1" "far: event ci S ok --task N --action 2,3" "三	3	#1 測" "二	2	CI S 全綠（commit 寫 Action: 2）" "一	1	CI U 全綠（commit 寫 Action: 1）" "四	4	CI R 全綠（一起測的 C 寫 Action: 4）")" ]'
 if [ -n "$PWSH" ]; then
     ps=$(actstory "$PWSH" -NoProfile -File "$HERE/../windows/kit.ps1")
-    check "kit.ps1 event ci ok, Action: K; check-commit Action:: the same" '[ "$ps" = "$st" ]'
+    check "kit.ps1 event ci ok, Action: K; check-commit Action:: the same" 'same "$ps" "$st"'
 fi
 finish
