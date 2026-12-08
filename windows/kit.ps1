@@ -6148,7 +6148,7 @@ function Task-Cards([string]$mode, $ids, [bool]$all = $false, [int]$max = 0, [st
             if ($qa -ge 0 -and $now - [long]$ev[$qa][0] -ge 600) { & $pz 'user' $ev[$qa][0] $ev[$qa][4] '站長問的話還沒回' $ev[$qa][5] 600 }   # user: you wait for it, ten minutes (extra: whom it was sent to)
             $b = [long]-1; $bx = ''
             for ($j = 1; $j -le $ci.Count; $j++) {
-                $e = $ev[$ci[$j - 1]]; $a2 = Task-Af $e[5]; if ($dn.ContainsKey("$j") -or -not $a2) { continue }
+                $e = $ev[$ci[$j - 1]]; $a2 = Task-Af $e[5]; if ($dn.ContainsKey("$j") -or -not $a2 -or (& $wst $j) -ceq 'wait') { continue }   # (it waits for its own event: not idle; as unix/kit)
                 $t = [long]0; foreach ($x in $a2.Split(',')) { $kk = [string][long]$x; if (-not $dn.ContainsKey($kk)) { $t = -1; break }; if ($dt[$kk] -gt $t) { $t = $dt[$kk] } }
                 if ($t -gt 0 -and $now - $t -ge $idle -and ($b -lt 0 -or $t -lt $b)) { $b = $t; $bx = [string]$e[4]; $bo = Task-Ax $e[5]; if (-not $bo) { $bo = [string]$e[3] } }
             }

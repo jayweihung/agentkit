@@ -1030,4 +1030,16 @@ if [ -n "$PWSH" ]; then
     ps=$(actstory "$PWSH" -NoProfile -File "$HERE/../windows/kit.ps1")
     check "kit.ps1 event ci ok, Action: K; check-commit Action:: the same" 'same "$ps" "$st"'
 fi
+# ---------- an action whose after are done but that waits for its own event (ask, ci): not 等的行動都做完了還沒開始 (#152-12 was, waiting for jay's 放行) ----------
+WA="$T/waitact"
+wa() { # wa KIT... : a card, action 1 done, action 2 after it waiting ask:x; patrol --json's act lines for it
+    rm -rf "$WA"; mkdir -p "$WA/conf" "$WA/w"
+    ( cd "$WA/w"; export AGENTKIT_CONFIG="$WA/conf"; "$@" task new "等放行" >/dev/null 2>&1; "$@" task act 1 "先審" >/dev/null 2>&1
+      "$@" task act 1 "放行後推" --after 1 --wait ask:x >/dev/null 2>&1; "$@" task act 1 1 done --proof "#1 審過" >/dev/null 2>&1
+      "$@" office patrol --json --idle 0 2>/dev/null ) | mj /dev/stdin "print([s[\"why\"] for s in d[\"stuck\"] if s[\"why\"] == \"act\"])"
+}
+wa1=$(wa "$KIT")
+check "office patrol: an action whose after are done but waits for its own event: not said to be waiting to start" '[ "$wa1" = "[]" ]'
+if [ -n "$PWSH" ]; then wa2=$(wa "$PWSH" -NoProfile -File "$HERE/../windows/kit.ps1")
+    check "kit.ps1 office patrol: the same" '[ "$wa2" = "[]" ]'; fi
 finish

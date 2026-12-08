@@ -8,6 +8,7 @@
 
 更新後要做：每台 `kit self-update`，再 `kit sync`（Claude 的 SubagentStop 鉤子）。
 
+- 修：巡查把「前面的行動做完了、自己在等事件（例如等站長放行 `--wait ask:`）」的行動也報成「等的行動都做完了還沒開始」；它在等，不算沒開始（#152 行動 12 被報了 2 小時）。
 - 改：`kit --version` 後面帶裝的是哪個 commit：`kit 0.32.14 (c0bc12d)`。同一個版本號出版後還會再收改動（今天 0.32.14 之後又 36 個 commit），只看版本號會以為修正沒換上；各台換沒換以 commit 為準（CI 也是比 commit）。從 clone 直接跑、沒有 `.rev` 時照舊只印版本號（卡 #71 行動 21）。
 - 新：審查的格在卡上說「58d904d7 給過」（`kit task say`，或傳 hc 訊息被記到卡上的 `--kind hc`），等 `review:58d904d7…` 的行動就醒了，跟送 `kit event review <sha> ok` 一樣（記 `met`、`reviewed`）；說「要改」「退回」「不行」這類就當 `fail`。只看這張卡上還在等的 sha，剛好提到一個才算，提到兩個不同的、沒說給過也沒說要改、那個 sha 已經 reviewed、`notice`／`note` 都不動。以前審查的格只說一句、沒人送事件，等的那格一直掛著「過了預計時間」（卡 #152 行動 30）。
 - 新：commit 訊息除了 `Task: N`，可以多寫 `Action: K`（幾個用 `,` 隔開，例如 `Action: 3, 5`）：CI 對那個 commit 全綠（`kit event ci <sha> ok`）時，kit 自動把卡 N 的行動 K 標 done（proof「CI <sha> 全綠（commit 寫 Action: K）」），做完忘了標的斷點少一個。commit-msg 鉤子（`kit task check-commit`）檢查那些行動在卡上、還沒 done，不對就擋下。卡在別台時用 `kit event … --action K,K` 帶過去；`--covers` 的舊 commit 各照自己寫的（卡 #71 行動 16）。

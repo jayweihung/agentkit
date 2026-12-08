@@ -4454,7 +4454,7 @@ function flush(   i, j, k, st, ti, ch, go, ve, wy, bd, pv, ls, last, since, hit,
         if (st != "new" && now - lt >= idle && !x) pz("idle", lt, ti, "很久沒有動靜")
         if (a1 != "" && now - a1 >= 3600) pz("ask", a1, x1, "問的事還沒有回")
         if (qa && now - T[qa] >= 600) pz("user", T[qa], X[qa], "站長問的話還沒回", E[qa], 600)   # user: you wait for it, ten minutes (extra: whom it was sent to)
-        for (j = 1; j <= nc; j++) { i = ci[j]; a2 = af(E[i]); if (dn[j] || a2 == "") continue
+        for (j = 1; j <= nc; j++) { i = ci[j]; a2 = af(E[i]); if (dn[j] || a2 == "" || wst(j) == "wait") continue   # (it waits for its own event: not idle)
             nw = split(a2, W, ","); t = 0; for (x = 1; x <= nw; x++) { if (!dn[W[x] + 0]) { t = -1; break }; if (dt[W[x] + 0] > t) t = dt[W[x] + 0] }
             if (t > 0 && now - t >= idle && (b == "" || t < b)) { b = t; bx = X[i]; bo = ax(E[i]) != "" ? ax(E[i]) : B[i] } }
         if (b != "") pz("act", b, bx, "等的行動都做完了還沒開始", bo)   # extra: whose it is (its --agent, else the tab that wrote it)
