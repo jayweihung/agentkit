@@ -9,6 +9,7 @@
 更新後要做：每台 `kit self-update`，再 `kit sync`（Claude 的 SubagentStop 鉤子）。
 
 - 新：目標數字自動開卡、結卡。放卡片那台的 `office.conf` 寫 `goals=<機器>:<路徑>`（home 的排程每 10 分鐘寫的 `goals.json`）和每個目標一行 `goal.<鍵>=<上限> <負責格> <名稱>`：`kit office patrol` 最多 5 分鐘讀一次，超過上限就開「目標超標」卡、`kit task goal` 給負責格；回到上限內連續 2 小時，kit 自己標做完。`kit office metrics` 最上面多一段「目標數字」，`--json` 多了 `goals`（kit api 1.59；卡 #79 行動 15）。
+- 改：office.conf 的 `hold=` 頭尾和中間多的空白、tab 都認得；`22:00-02:00` 跨午夜、`5-1` 跨週日都算；看不懂的寫法當成在時段裡（不重開、不更新，並說看不懂），以前是當成不在時段、照樣重開。`kit status --json` 的 `hold` 是整理過空白的那串。時間照那台電腦的時鐘（t1h 審 bc6baf5，卡 #151 行動 14）。
 - 修：umask 0002 的機器（home）上，`claude plugin install／update` 建的外掛快取（`~/.claude/plugins/cache/kit/<外掛>`，hook 從這裡跑）是群組可寫，「只跑自己的檔」的 hook 檢查不過就整個不跑、沒有訊息。kit 裝完、更新完外掛後把那份也拿掉群組和其他人的寫入（kit 自己那份本來就有）（t1h 審 f7c9409，卡 #152 行動 5）。
 - 修：待答題集中到放卡片那台之後，別台的 agent 轉送過去的 `kit pending answer`／`undo` 帶 `--from desktop`／`phone` 也會被當成站長在 App 答的。現在放卡片那台收到別台轉送來的（`KIT_TASKS_HERE`），一律記成 `terminal`，誰答的照那台的格記；desktop、phone 只認這台自己的 App，auto 只認 kit 自己照 `--default` 答的（t10v 審 62976cc，卡 #152 行動 25）。
 - 修：Windows 的 Claude Code 跑指令用的 Git Bash 找不到 `kit`（它只認 `.exe`，不認 `kit.cmd`），交易格以為那台沒裝 kit，規則和鉤子要的 `kit note`、`kit task` 都只能請別格代貼。`install.ps1` 在 `kit.cmd` 旁邊多放一支 `kit`（sh 寫的，轉給 `lib\kit.ps1`）；裝好、`kit self-update` 之後在 Git Bash 直接打 `kit` 就行（卡 #152 行動 3）。

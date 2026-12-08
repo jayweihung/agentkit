@@ -52,6 +52,11 @@ run() { # run TAG COMMAND
     { grep -v '^hold=' "$H/.config/agentkit/office.conf" || :; } > "$T/$tag-oc"; cat "$T/$tag-oc" > "$H/.config/agentkit/office.conf"
     $k status --json --fields relaunch > "$T/$tag-hold2.json" 2>/dev/null
     check "$tag: office.conf hold= now: status lists no relaunch, says the hold; self-update refused (held); after it: listed again, hold null" 'mj "$T/$tag-hold.json" "assert d[\"relaunch\"] == [] and d[\"hold\"] == \"00:00-23:59 1-7\", d" && [ $hr -ne 0 ] && printf "%s" "$ho" | grep -q "hold=00:00-23:59 1-7" && mj "$T/$tag-hold2.json" "assert len(d[\"relaunch\"]) == 3 and d[\"hold\"] is None, d"'
+    hv=""; for h in '  00:00-23:59 	 1-7 ' '23:59-23:58 1-7' '00:00-23:59 7-6' '8:30-13:40'; do   # spaces; past midnight; past Sunday; one it cannot read (held, the safe side)
+        printf 'hold=%b\n' "$h" >> "$H/.config/agentkit/office.conf"; $k status --json --fields relaunch > "$T/$tag-hv.json" 2>/dev/null
+        hv="$hv$(mj "$T/$tag-hv.json" "print(d[\"hold\"], len(d[\"relaunch\"]))")|"
+        { grep -v '^hold=' "$H/.config/agentkit/office.conf" || :; } > "$T/$tag-oc"; cat "$T/$tag-oc" > "$H/.config/agentkit/office.conf"; done
+    check "$tag: hold= with spaces at the ends and between, past midnight, past Sunday: held; one kit cannot read: held too (it says so)" '[ "$hv" = "00:00-23:59 1-7 0|23:59-23:58 1-7 0|00:00-23:59 7-6 0|8:30-13:40 0|" ]'
     $k pending add "舊的" --id relaunch --keep >/dev/null 2>&1; $k sync >/dev/null 2>&1
     check "$tag: kit sync, relaunch=auto: a relaunch question still there taken off" '[ ! -e "$H/.config/agentkit/notes/pending/relaunch" ]'
     printf 'relaunch=ask\n' >> "$H/.config/agentkit/office.conf"

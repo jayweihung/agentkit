@@ -6930,13 +6930,18 @@ relaunch_put() { # relaunch_put ROWS : those rows over the ones of the same addr
         relaunch_live > "$RELAUNCH.$$" && mv -f "$RELAUNCH.$$" "$RELAUNCH" || rm -f "$RELAUNCH.$$"
 }
 relaunch_live() { local a t w p; while IFS=$TAB read -r a t w p; do [ -n "$a" ] || continue; [ -z "$p" ] || kill -0 "$p" 2>/dev/null || continue; printf '%s\t%s\t%s\t%s\n' "$a" "$t" "$w" "$p"; done; }   # (relaunched: gone)
+hold_conf() { office_get hold | awk '{ $1 = $1 } 1'; }   # office.conf's hold=, spaces and tabs as one space, none at the ends
 hold_now() { # 0 inside office.conf's hold= (HH:MM-HH:MM [D-D], days 1 Monday .. 7 Sunday, default 1-5, this machine's clock):
-    # kit starts no agent again (status lists no relaunch) and self-update waits (a trading machine in market hours, #151)
-    local h t d n; h=$(office_get hold); [ -n "$h" ] || return 1
+    # kit starts no agent again (status lists no relaunch) and self-update waits (a trading machine in market hours, #151).
+    # 22:00-02:00 runs past midnight, 5-1 past Sunday; one it cannot read holds too (the safe side), said (t1h's review)
+    local h t d n a b; h=$(hold_conf); [ -n "$h" ] || return 1
     t=${h%% *}; d=${h#"$t"}; d=${d# }; [ -n "$d" ] || d=1-5
-    [[ $t =~ ^([01][0-9]|2[0-3]):[0-5][0-9]-([01][0-9]|2[0-3]):[0-5][0-9]$ ]] && [[ $d =~ ^[1-7]-[1-7]$ ]] || { warn "office.conf 的 hold= 看不懂（寫 HH:MM-HH:MM，可加 1-5）：$h"; return 1; }
-    n=$(date +%u); [ "$n" -ge "${d%-*}" ] && [ "$n" -le "${d#*-}" ] || return 1
-    n=$(date +%H:%M); [[ ! $n < ${t%-*} ]] && [[ ! $n > ${t#*-} ]]
+    [[ $t =~ ^([01][0-9]|2[0-3]):[0-5][0-9]-([01][0-9]|2[0-3]):[0-5][0-9]$ ]] && [[ $d =~ ^[1-7]-[1-7]$ ]] ||
+        { warn "office.conf 的 hold= 看不懂（寫 HH:MM-HH:MM，可加 1-5），當成在時段裡（不重開、不更新）：$h"; return 0; }
+    n=$(date +%u); a=${d%-*}; b=${d#*-}
+    if [ "$a" -le "$b" ]; then [ "$n" -ge "$a" ] && [ "$n" -le "$b" ] || return 1; else [ "$n" -ge "$a" ] || [ "$n" -le "$b" ] || return 1; fi
+    n=$(date +%H:%M); a=${t%-*}; b=${t#*-}   # shortcut: past midnight, the day is the one it ends on, not the one it started; fine for a market's hours
+    if [[ $a > $b ]]; then [[ ! $n < $a ]] || [[ ! $n > $b ]]; else [[ ! $n < $a ]] && [[ ! $n > $b ]]; fi
 }
 relaunch_json() { # the relaunch list as JSON items: {"address", "tool", "what"}; none inside hold= (hold_now)
     local a t w p c=""; [ -f "$RELAUNCH" ] || return 0
@@ -8409,7 +8414,7 @@ EOF
 }
 
 cmd_self_update() { # reinstall kit: the approved commit (approvals), else what the clone's upstream has (published, not the clone's HEAD)
-    [ "${KIT_HOLD_OK:-}" = 1 ] || ! hold_now || die_c held "現在在 office.conf 的 hold=$(office_get hold) 裡（例如盤中）：不更新 kit，時段過了再跑（真的要現在更新：KIT_HOLD_OK=1）"
+    [ "${KIT_HOLD_OK:-}" = 1 ] || ! hold_now || die_c held "現在在 office.conf 的 hold=$(hold_conf) 裡（例如盤中）：不更新 kit，時段過了再跑（真的要現在更新：KIT_HOLD_OK=1）"
     local repo; repo=$(cat "$KIT_LIB/.repo" 2>/dev/null) || die "不知道 kit 是從哪個 clone 裝的；請到 clone 裡 git pull 後重跑 unix/install.sh"
     [ -d "$repo/.git" ] || die "找不到 clone：$repo"
     local url; url=$(git -C "$repo" remote get-url origin 2>/dev/null) && check_host "$url"
@@ -9871,7 +9876,7 @@ EOF
         if [ $first = 1 ]; then printf ']'; else printf '\n  ]'; fi
     fi
     ! want answered || printf ',\n  "answered": [%s]' "$(pend_answered)"
-    ! want relaunch || printf ',\n  "hold": %s' "$(hold_now 2>/dev/null && json_s "$(office_get hold)" || echo null)"   # inside office.conf's hold=: it (the Kit panel starts none again), else null
+    ! want relaunch || printf ',\n  "hold": %s' "$(hold_now 2>/dev/null && json_s "$(hold_conf)" || echo null)"   # inside office.conf's hold=: it (the Kit panel starts none again), else null
     ! want relaunch || printf ',\n  "relaunch": [%s]' "$(relaunch_json)"   # the agents to start again to read a change (relaunch=auto: the Kit panel does it)
     ! want compact || printf ',\n  "compact": [%s]' "$(compact_json)"   # where the Kit panel's 自動壓縮 of each agent is (kit compact)
     printf '\n}\n'
