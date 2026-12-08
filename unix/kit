@@ -815,7 +815,8 @@ plugin_install() { # plugin_install TOOL NAME [DIR] : install (again) NAME@kit, 
     case $1 in
         claude) plugin_run claude plugin marketplace add "$r" --scope user && plugin_run claude plugin marketplace update kit &&
                 if [ -n "${3:-}" ]; then ( cd "$3" && plugin_run claude plugin install "$2@kit" --scope local && { claude plugin update "$2@kit" --scope local -y >/dev/null 2>&1 || :; } )
-                else plugin_run claude plugin install "$2@kit" --scope user && { claude plugin update "$2@kit" --scope user -y >/dev/null 2>&1 || :; }; fi;;   # (installed already: install says so and keeps the old version; update records the new one)
+                else plugin_run claude plugin install "$2@kit" --scope user && { claude plugin update "$2@kit" --scope user -y >/dev/null 2>&1 || :; }; fi &&   # (installed already: install says so and keeps the old version; update records the new one)
+                { chmod -R go-w "$CLAUDE_DIR/plugins/cache/kit/$2" 2>/dev/null || :; };;   # Claude's own copy, its hooks run from: a umask 002 machine made it group-writable, and the hooks that run only files that are yours then never ran (home, t1h on f7c9409); drop_caches does kit's copy
         codex)  plugin_run codex plugin marketplace add "$r" && plugin_run codex plugin add "$2@kit" && codex_plugin_trust "$2";;
         omp)    { omp plugin marketplace update kit >/dev/null 2>&1 || plugin_run omp plugin marketplace add "$r"; } &&
                 if [ -n "${3:-}" ]; then ( mkdir -p "$3/.omp" && cd "$3" && plugin_run omp plugin install "$2@kit" --scope project --force )
@@ -4029,7 +4030,7 @@ pend_expire() { # the items with a --default whose time came: answered with it, 
     for f in $(grep -l "^${TAB}auto${TAB}" "$PEND_DIR"/* 2>/dev/null); do
         id=${f##*/}; case $id in *.tmp) continue;; esac
         pend_read "$id" && [ -n "$P_DEF" ] && [ "${P_AUTO:-0}" -le "$(date +%s)" ] 2>/dev/null || continue
-        ( unset KIT_TASKS_HERE; KIT_ANSWER_FROM=auto cmd_pending answer "$id" -- "$P_DEF" )   # (kit's own: auto even in a kit run from another machine) >/dev/null 2>&1 3>/dev/null && say "${id} 沒人按，時間到照預設答「${P_DEF}」"
+        ( unset KIT_TASKS_HERE; KIT_ANSWER_FROM=auto cmd_pending answer "$id" -- "$P_DEF" ) >/dev/null 2>&1 3>/dev/null && say "${id} 沒人按，時間到照預設答「${P_DEF}」"   # (unset: kit's own, auto even in a kit run from another machine)
     done
     return 0
 }

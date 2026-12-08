@@ -39,11 +39,13 @@ out=$(pk list --json 2>/dev/null)
 check "plugins: list --json, kind plugin with its description" 'echo "$out" | mj /dev/stdin "assert [(x[\"status\"], x[\"description\"]) for x in d[\"items\"] if x[\"kind\"]==\"plugin\"]==[(\"unused\",\"A demo plugin\")]"'
 check "plugins: list --json, the programs its hooks run (needs)" 'echo "$out" | mj /dev/stdin "assert [n[\"tool\"] for x in d[\"items\"] if x[\"kind\"]==\"plugin\" for n in x[\"needs\"]]==[\"node\"]"'
 check "plugins: list --json, what it brings (parts)" 'echo "$out" | mj /dev/stdin "assert [x[\"parts\"] for x in d[\"items\"] if x[\"kind\"]==\"plugin\"]==[{\"skills\": [\"demo\"], \"commands\": [], \"agents\": [], \"mcp\": [], \"hooks\": True}]"'
+mkdir -p "$PH/.claude/plugins/cache/kit/demo/unknown/hooks"; chmod -R g+w "$PH/.claude/plugins/cache/kit/demo"   # (Claude made it on a umask 002 machine)
 out=$(pk add plugin demo 2>&1); rc=$?
 PC="$PH/.config/agentkit/plugins"
 check "plugins: add copies it to kit's marketplace" '[ $rc -eq 0 ] && [ -f "$PC/demo/hooks/h.json" ] && grep -qF "\"name\":\"demo\",\"source\":\"./demo\"" "$PC/.claude-plugin/marketplace.json" && grep -qF "\"path\":\"./demo\"" "$PC/.agents/plugins/marketplace.json"'
 check "plugins: each tool installs it from kit's marketplace" 'grep -qxF "claude plugin marketplace add $PC --scope user" "$PG/log" && grep -qxF "claude plugin install demo@kit --scope user" "$PG/log" && grep -qxF "codex plugin add demo@kit" "$PG/log" && grep -qxF "omp plugin install demo@kit --scope user --force" "$PG/log"'
 check "plugins: Claude's entry has kit's content hash as its version; installed again: update re-records it (#152: the cache stayed at unknown)" 'h=$(awk -F"\t" "\$1 == \"plugin\" && \$2 == \"demo\" { print \$3 }" "$PH/.config/agentkit/state.tsv"); [ -n "$h" ] && grep -qF "\"name\":\"demo\",\"source\":\"./demo\",\"version\":\"$h\"" "$PC/.claude-plugin/marketplace.json" && grep -qxF "claude plugin update demo@kit --scope user -y" "$PG/log"'
+check "plugins: Claude's own copy of it is no one else's to write (a umask 002 machine: its hooks would not run)" '[ -z "$(find "$PH/.claude/plugins/cache/kit/demo" -perm -g+w 2>/dev/null)" ]'
 check "plugins: not signed -> Codex's hooks not trusted by kit, asked instead" '[ ! -f "$PG/cxwrite" ] && grep -qF "/hooks" "$PH/.config/agentkit/notes/pending/codex-hooks-demo" && echo "$out" | grep -qF "沒有簽章"'
 : > "$PG/log"; pk sync >/dev/null 2>&1
 check "plugins: sync with nothing changed installs nothing again" '! grep -q "install\|plugin add" "$PG/log"'

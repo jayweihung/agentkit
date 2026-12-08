@@ -955,11 +955,12 @@ pfq() { # pfq KIT... : three questions answered (forwarded desktop, here phone, 
     ( cd "$PF/w"; export AGENTKIT_CONFIG="$PF/conf"
       "$@" pending add "轉送來的" --id fw1 --keep; "$@" pending add "這台的" --id own1 --keep; "$@" pending add "預設的" --id df1 --keep --choice 好 --default 好 --after 1m
       d=$(find "$PF/conf" -type f -name df1 | head -n 1); awk -F'\t' -v OFS='\t' '$2 == "auto" { $3 = 1 } 1' "$d" > "$d.x" && mv "$d.x" "$d"   # (its time already came)
-      KIT_TASKS_HERE=1 "$@" pending answer fw1 --from desktop -- 好; "$@" pending answer own1 --from phone -- 好; KIT_TASKS_HERE=1 "$@" office patrol ) >/dev/null 2>&1
+      KIT_TASKS_HERE=1 "$@" pending answer fw1 --from desktop -- 好; "$@" pending answer own1 --from phone -- 好; KIT_TASKS_HERE=1 "$@" office patrol > "$PF/patrol" 2>&1 ) >/dev/null 2>&1
     cut -f2,10 "$PF/conf/decisions.log" 2>/dev/null | LC_ALL=C sort
+    grep -qxF "df1 沒人按，時間到照預設答「好」" "$PF/patrol" && ! grep -q "記下了你的回答" "$PF/patrol" && echo said   # (only kit's line, not the answer's own)
 }
 pf1=$(pfq "$KIT")
-check "pending answer sent from another machine: desktop kept as terminal; here: phone as given; a --default due in a kit sent from there: auto" '[ "$pf1" = "$(printf "df1\tauto\nfw1\tterminal\nown1\tphone")" ]'
+check "pending answer sent from another machine: desktop kept as terminal; here: phone as given; a --default due in a kit sent from there: auto" '[ "$pf1" = "$(printf "df1\tauto\nfw1\tterminal\nown1\tphone\nsaid")" ]'
 if [ -n "$PWSH" ]; then pf2=$(pfq "$PWSH" -NoProfile -File "$HERE/../windows/kit.ps1")
     check "kit.ps1 pending answer sent from another machine: the same" '[ "$pf2" = "$pf1" ]'; fi
 # ---------- sendcheck: hc send only where a command starts; in quotes, a heredoc's lines, a comment: not a send (#152 action 27) ----------
