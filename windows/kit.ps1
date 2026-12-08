@@ -21,7 +21,7 @@ foreach ($v in @((Join-Path $KitLib 'VERSION'), (Join-Path (Split-Path -Parent $
 }
 # what programs read (kit api): MAJOR.MINOR; MAJOR +1 when something changes incompatibly, MINOR +1 when fields or
 # commands are added. unix/kit has the same.
-$script:KitApi = '1.58'
+$script:KitApi = '1.59'
 function Env-Or($name, $default) { $v = [Environment]::GetEnvironmentVariable($name); if ($v) { $v } else { $default } }
 $script:KitConf = Env-Or 'AGENTKIT_CONFIG' (Join-Path $UserHome '.config/agentkit')
 $script:KitSrc = Env-Or 'AGENTKIT_SOURCES' (Join-Path $UserHome 'agentkit')
@@ -6829,6 +6829,82 @@ function Metrics-Show([string]$mode, [int]$days) { # text|json|line: office-metr
         '  近 ' + ($nd - $f0) + ' 天：' + (@(for ($j = $f0; $j -lt $nd; $j++) { $dl[$j].Substring(5) + ' ' + $(if (& $ok $dl[$j] $m) { "$(& $gv $dl[$j] $m 4)%" } else { '-' }) }) -join '、') }
     if ($Ul.ContainsKey($d)) { '沒量到：' + ($Ul[$d].ToArray() -join '、') + '（連不到那台，不算 0）' }
 }
+# ---------- the office's goal numbers: office.conf's goals=<machine>:<path> and goal.<key>=<max> <owner> <label>; kit office patrol
+# reads them at most once in 5 minutes into $KitConf/office-goals.tsv, opens a goal card over the max, closes it 2 hours back at
+# or under it; kit office metrics shows them first (as unix/kit's; README: kit office metrics) ----------
+function Goal-Conf { # @(key, max, owner, label) of each goal.<key>= line of office.conf (a key twice: the first; no label, a bad max: skipped) (as unix/kit's goal_conf)
+    $f = Join-Path $KitConf 'office.conf'; $s = New-Dict 'int'
+    if (-not (Test-Path -LiteralPath $f -PathType Leaf)) { return }
+    foreach ($l in [IO.File]::ReadAllText($f, $Utf8).Split("`n")) { if ($l.EndsWith("`r")) { $l = $l.Substring(0, $l.Length - 1) }
+        if ($l -cnotmatch '^goal\.([A-Za-z0-9_]+)=(.*)\z') { continue }; $k = $Matches[1]; $v = $Matches[2]
+        if ($s.ContainsKey($k)) { continue }; $s[$k] = 1
+        $F = @($v.Trim(" `t") -split '[ \t]+' | Where-Object { $_ })
+        if ($F.Count -lt 3 -or $F[0] -cnotmatch '^(0|[1-9][0-9]*)(\.[0-9]+)?\z') { continue }
+        , @($k, $F[0], $F[1], ($F[2..($F.Count - 1)] -join ' ')) }
+}
+function Goals-Read([string]$g) { # the goals file's text (this machine or none: read here, the path from home; else hc exec cat there); $null: not read (as unix/kit's goals_read)
+    $p = $g.IndexOf(':'); $m = if ($p -ge 0) { $g.Substring(0, $p) } else { '' }; $pa = $g.Substring($p + 1)
+    if ($m -and $m -cnotmatch '^[A-Za-z0-9_][A-Za-z0-9._-]*\z') { return $null }
+    if (-not $m -or $m -ceq (This-Machine)) { if (-not [IO.Path]::IsPathRooted($pa)) { $pa = Join-Path $HOME $pa }; try { return [IO.File]::ReadAllText($pa, $Utf8) } catch { return $null } }
+    if (-not (Has-Command 'hc')) { return $null }
+    $o = Hc-Out @('exec', '--on', $m, '--timeout', '20', '--', 'cat', $pa); if ($script:HcRc -eq 0) { $o } else { $null }
+}
+function Goals-Check { # (kit office patrol on the cards' machine) the goal numbers read again, 5 minutes after the last; cards opened, closed (as unix/kit's goals_check)
+    $f = Join-Path $KitConf 'office-goals.tsv'; $g = Office-Get 'goals'
+    if (-not $g -or (Office-Get 'tasks')) { return }
+    $now = if ($env:KIT_NOW -cmatch '^[0-9]+\z') { [long]$env:KIT_NOW } else { [DateTimeOffset]::UtcNow.ToUnixTimeSeconds() }   # KIT_NOW: the tests' clock only
+    $Gv = New-Dict 'string'; $Gs = New-Dict 'string'; $Gc = New-Dict 'string'; $last = 0; $at = ''
+    if (Test-Path -LiteralPath $f -PathType Leaf) { foreach ($l in [IO.File]::ReadAllLines($f, $Utf8)) { $e = $l.Split("`t"); if ($e.Count -lt 4) { $e += @('') * (4 - $e.Count) }
+        if ($e[0] -ceq 'at') { if ($e[1] -cmatch '^[0-9]+\z') { $last = [long]$e[1] }; $at = $e[2] } else { $Gv[$e[0]] = $e[1]; $Gs[$e[0]] = $e[2]; $Gc[$e[0]] = $e[3] } } }
+    if ($now - $last -lt 300) { return }
+    $lk = "$f.lock"
+    if ((Test-Path -LiteralPath $lk -PathType Container) -and ([DateTime]::UtcNow - [IO.Directory]::GetLastWriteTimeUtc($lk)).TotalMinutes -gt 10) { try { [IO.Directory]::Delete($lk) } catch { } }   # (left by a kit that died)
+    if (Test-Path -LiteralPath $lk) { return }                       # another patrol reads it now
+    try { [void][IO.Directory]::CreateDirectory($lk) } catch { return }
+    try {
+        $raw = "$(Goals-Read $g)".Replace("`r", '').Replace("`n", '')  # not read: the numbers kept, nothing opened or closed; again in 5 minutes
+        $num = { param($k) $x = [regex]::Match($raw, '"' + [regex]::Escape($k) + '"[ \t]*:[ \t]*(-?[0-9]+(\.[0-9]+)?)'); if ($x.Success) { $x.Groups[1].Value } else { '' } }
+        $dbl = { param($x) [double]::Parse($x, [Globalization.CultureInfo]::InvariantCulture) }
+        $ch = Office-Get 'goals_channel'; if (-not (Valid-Name $ch)) { $ch = 'herdr' }
+        $rows = New-List; $rows.Add("at`t$now`t$(if ($raw) { & $num 'at' } else { $at })`t")
+        foreach ($c in @(Goal-Conf)) { $k = $c[0]; $mx = $c[1]; $ow = $c[2]; $lb = $c[3]
+            $s = [string](Dict-Get $Gs $k ''); $cd = [string](Dict-Get $Gc $k ''); $a = ''
+            if ($cd) { $st = ''; $tf = Join-Path $TaskDir "$cd.tsv"   # (its card done by hand: a new one when over again)
+                if (Test-Path -LiteralPath $tf -PathType Leaf) { foreach ($x in [IO.File]::ReadAllLines($tf, $Utf8)) { $e = $x.Split("`t"); if ($e.Count -lt 2) { continue }
+                    if ($e[1] -ceq 'new') { $st = 'open' } elseif ($e[1] -ceq 'done' -or ($e[1] -ceq 'set' -and $e.Count -ge 6 -and $e[5] -ceq 'state')) { $st = if ($e[1] -ceq 'done' -or $e[4] -ceq 'done') { '' } else { 'open' } } } }
+                if (-not $st) { $cd = '' } }
+            if (-not $raw) { $v = [string](Dict-Get $Gv $k '') }
+            elseif (($v = & $num $k) -and (& $dbl $v) -gt (& $dbl $mx)) { $s = ''; if (-not $cd) { $a = 'open' } }
+            elseif ($v) { if (-not $s) { $s = "$now" }; if ($cd -and $now - [long]$s -ge 7200) { $a = 'close' } }
+            $q = $script:Quiet; $dt = $script:DieThrow; $script:DieThrow = $true
+            try {
+                if ($a -ceq 'open') {
+                    $tn = $null; try { $tn = Task-Make "目標超標：$lb $v（上限 $mx）" $ch } catch { }
+                    if ($tn) { $cd = $tn[0]; $script:Quiet = $true
+                        try { [void](Cmd-Task @('goal', $cd, '--owner', $ow, '--due', '23:59', '--when', "$lb 連續 2 小時 ≤ $mx")) } catch { Warn "任務 #${cd} 的目標卡沒設好（負責 ${ow}）" }
+                        $script:Quiet = $q; Say "目標超標：$lb $v（上限 $mx）→ 開了任務 #${cd}，負責 $ow" }
+                } elseif ($a -ceq 'close') {
+                    $script:Quiet = $true; $ok = $true
+                    try { [void](Cmd-Task @('done', $cd, '目標數字回到上限內 2 小時，kit 自動結卡', '--proof', "$lb 從 $(Wait-Hm $s) 起 ≤ $mx（現在 $v；$f）", '--all')) } catch { $ok = $false }
+                    $script:Quiet = $q; if ($ok) { Say "$lb 從 $(Wait-Hm $s) 起 ≤ ${mx}：任務 #${cd} 做完了"; $cd = '' }
+                }
+            } finally { $script:Quiet = $q; $script:DieThrow = $dt }
+            $rows.Add("$k`t$v`t$s`t$cd") }
+        try { [IO.File]::WriteAllText("$f.tmp", ($rows.ToArray() -join "`n") + "`n", $Utf8); Move-Item -LiteralPath "$f.tmp" -Destination $f -Force } catch { Warn "寫不進 $f" }
+    } finally { try { [IO.Directory]::Delete($lk) } catch { } }
+}
+function Goals-Show([string]$mode) { # text|json: the goal numbers last read (office-goals.tsv) for office.conf's goal.<key>= lines (none: nothing, JSON's items empty) (as unix/kit's goals_show)
+    $f = Join-Path $KitConf 'office-goals.tsv'; $Gv = New-Dict 'string'; $Gc = New-Dict 'string'; $at = ''
+    if (Test-Path -LiteralPath $f -PathType Leaf) { foreach ($l in [IO.File]::ReadAllLines($f, $Utf8)) { $e = $l.Split("`t"); if ($e.Count -lt 4) { $e += @('') * (4 - $e.Count) }
+        if ($e[0] -ceq 'at') { $at = $e[2] } else { $Gv[$e[0]] = $e[1]; $Gc[$e[0]] = $e[3] } } }
+    $dbl = { param($x) [double]::Parse($x, [Globalization.CultureInfo]::InvariantCulture) }
+    $i = 0
+    foreach ($c in @(Goal-Conf)) { $v = [string](Dict-Get $Gv $c[0] ''); $cd = [string](Dict-Get $Gc $c[0] ''); $ok = if (-not $v) { $null } else { (& $dbl $v) -le (& $dbl $c[1]) }
+        $i++
+        if ($mode -ceq 'json') { $(if ($i -gt 1) { ', ' }) + '{"key": ' + (Json-S $c[0]) + ', "label": ' + (Json-S $c[3]) + ', "value": ' + $(if ($v) { $v } else { 'null' }) + ', "max": ' + $c[1] + ', "ok": ' + $(if ($null -eq $ok) { 'null' } elseif ($ok) { 'true' } else { 'false' }) + ', "owner": ' + (Json-S $c[2]) + ', "card": ' + $(if ($cd) { $cd } else { 'null' }) + ', "at": ' + $(if ($at) { "${at}000" } else { 'null' }) + '}'; continue }
+        if ($i -eq 1) { '目標數字（' + $(if ($at) { "$(Wait-Hm $at) 量" } else { '還沒量到' }) + '）' }
+        "$($c[3])：$(if ($v) { $v } else { '沒量到' })，上限 $($c[1])$(if ($null -eq $ok) { '' } elseif ($ok) { '，到了' } else { '，沒到' })，負責 $($c[2])$(if ($cd) { "，任務 #$cd" })" }
+}
 function Cmd-Office($rest) { # kit office say "一句話" [--channel C] [--tab TAB] [--json] | kit office report ["text" | --file F] [--json] | kit office patrol [--nudge] [--idle MIN] [--json] | kit office metrics [--days N] [--json] [--raw] (as unix/kit's cmd_office)
     $use = '用法：kit office say "一句話" [--channel 頻道] [--tab 格子] [--json] | kit office report ["早報" | --file 檔案] [--json] | kit office patrol [--nudge] [--idle 分鐘] [--json] | kit office metrics [--days 天數] [--json]'
     $rest = @($rest | Where-Object { $null -ne $_ }); $sub = if ($rest.Count -gt 0) { [string]$rest[0] } else { '' }
@@ -6900,7 +6976,7 @@ function Cmd-Office($rest) { # kit office say "一句話" [--channel C] [--tab T
         'metrics' {                                                      # kit office metrics: the office's rules, day by day
             if ($raw) { foreach ($x in @(Metric-Raw)) { [Console]::Out.WriteLine($x) }; return }
             Metrics-Take
-            if ($json) { Out-Json (Metrics-Show 'json' $days) } else { foreach ($x in @(Metrics-Show 'text' $days)) { Say $x } }
+            if ($json) { $x = [string](Metrics-Show 'json' $days); Out-Json ($x.Substring(0, $x.Length - 1) + ', "goals": [' + (@(Goals-Show 'json') -join '') + ']}') } else { foreach ($x in @(Goals-Show 'text') + @(Metrics-Show 'text' $days)) { Say $x } }
         }
         'say' {
             $tx = Task-Text ($w.ToArray() -join ' ') $use
@@ -6933,6 +7009,7 @@ function Cmd-Office($rest) { # kit office say "一句話" [--channel C] [--tab T
         'patrol' {
             Metrics-Take                                                 # (once a day: yesterday's numbers)
             if ($json) { $script:Quiet = $true }                         # --json: only the JSON, not what the wakes and nudges say (warnings still on stderr)
+            Goals-Check                                                  # (the goal numbers: at most once in 5 minutes)
             Pend-Expire                                                  # (a question's --default whose time came: answered)
             $out = @(Task-Cards 'patrol' @(Task-Ids) $false 0 '' '' ($idle * 60) @('', '', '') @('', '', (',' + (Event-Kinds))))
             $uw = New-List

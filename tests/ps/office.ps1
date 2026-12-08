@@ -59,7 +59,7 @@ KitJ office patrol --idle x --json; $r1 = $rc; $j1 = J
 Kit office patrol extra; $r2 = $rc
 Check 'office patrol: --idle not digits, a word: refused' { $r1 -ne 0 -and $j1.error.code -ceq 'usage' -and $r2 -ne 0 }
 Kit api
-Check 'api: 1.58' { $out -ceq '1.58' }
+Check 'api: 1.59' { $out -ceq '1.59' }
 $env:PATH = $withHc; Kit office say '登入頁改好了。'; $env:PATH = $noHc
 Check 'office say: a sentence already ending in 。: no second 。' { (@(Log) -join "`n").Contains('] 新的一句話：登入頁改好了。照辦公室流程：') }
 # patrol: a meeting waiting for replies (kit 0.27.0, kit api 1.32)
@@ -148,5 +148,16 @@ W "$MX/conf/office-sends.tsv" "$Y`tt2`town`n$Y`tt2`tdeny`n"
 KitJ office metrics --json; $j = J; $m = @{}; foreach ($x in @($j.metrics)) { $m[$x.name] = $x }
 Kit office metrics --days 0; $r1 = $rc; Kit office metrics; $n = @((ReadT "$MX/conf/office-metrics.tsv").TrimEnd("`n").Split("`n")).Count
 Check 'office metrics: yesterday measured once (8 rows), send own/all, split talked after, an action that says 等 without --wait: missed by its agent; --days 0: usage' { $j.date -ceq $YD -and (@($j.metrics | ForEach-Object { $_.name }) -join ',') -ceq 'commit,send,split,flow,wait,ci' -and $m['send'].pct -eq 50 -and $m['split'].pct -eq 100 -and $m['wait'].pct -eq 0 -and $m['wait'].miss[0].who -ceq 'dev' -and $r1 -ne 0 -and $n -eq 8 }
+# ---------- the office's goal numbers: a goal card over the max, closed by kit 2 hours back under; metrics shows them (kit 0.32.14, kit api 1.59; #79; tests/sh/task.sh compares both kits) ----------
+$GL = Join-Path $OF 'goals'; $env:AGENTKIT_CONFIG = Join-Path $GL 'conf'; $TD = Join-Path $GL 'conf/notes/tasks'; $G0 = 1796692079
+W "$GL/conf/tabs/t7/tab.tsv" "agent`tdev`n"; W "$GL/conf/office.conf" "machine=gm`ngoals=gm:$GL/goals.json`ngoal.merge_min=30 dev 合併到上線中位數（分）`ngoal.gone=5 dev 沒量到的`n"
+W "$GL/goals.json" "{`"merge_min`": 59.9, `"gone`": null, `"at`": $G0}`n"
+$env:KIT_NOW = "$G0"; Kit office patrol; $p1 = $out; KitJ office metrics --json; $m1 = J
+W "$GL/goals.json" "{`"merge_min`": 12.5, `"at`": $($G0 + 600)}`n"
+$env:KIT_NOW = "$($G0 + 600)"; Kit office patrol; $env:KIT_NOW = "$($G0 + 7000)"; Kit office patrol; $l1 = (Lines 1)[-1][1]
+$env:KIT_NOW = "$($G0 + 7800)"; Kit office patrol; $p2 = $out; $l2 = (Lines 1)[-1]; KitJ office metrics --json; $m2 = J; Remove-Item env:KIT_NOW
+Check 'goals: over the max: a goal card for its owner; metrics --json goals (null: not measured); 2 hours back under: kit marks it done with its --proof' { $p1.Contains('目標超標：合併到上線中位數（分） 59.9（上限 30）→ 開了任務 #1，負責 dev') -and (Lines 1)[1][5] -ceq 'goalcard' -and
+    (@($m1.goals | ForEach-Object { "$($_.key)=$($_.value)/$($_.max)/$($_.ok)/$($_.owner)/$($_.card)/$($_.at)" }) -join ',') -ceq "merge_min=59.9/30/False/dev/1/${G0}000,gone=/5//dev//${G0}000" -and
+    $l1 -cne 'done' -and $l2[1] -ceq 'done' -and $l2[6].StartsWith('合併到上線中位數（分） 從 ', [StringComparison]::Ordinal) -and $l2[6].Contains(' 起 ≤ 30（現在 12.5；') -and $p2.Contains('任務 #1 做完了') -and $null -eq $m2.goals[0].card -and $m2.goals[0].ok -eq $true }
 Pop-Location
 } finally { Done }

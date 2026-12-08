@@ -147,7 +147,7 @@ check "task meet: a bad or empty agent name, 7 agents, no --with, too long, no t
 tk meet 3 --with qa "私下開會" >/dev/null 2>&1
 check "status --json: a private one's meets: []; show: there" 'AGENTKIT_CONFIG="$TK/conf" "$KIT" status --json 2>/dev/null | mj /dev/stdin "t={x[\"id\"]: x for x in d[\"tasks\"]}; assert t[3][\"meets\"]==[] and [x[\"m\"] for x in t[1][\"meets\"]]==[1,2]" && tk show 3 --json 2>/dev/null | mj /dev/stdin "assert [x[\"topic\"] for x in d[\"meets\"]]==[\"私下開會\"]"'
 check "help: kit task meet" 'kit help 2>&1 | grep -q "^  kit task meet <編號> --with " && kit help 2>&1 | grep -q "^  kit task meet <編號> --close "'
-check "api: 1.58" '[ "$(kit api)" = 1.58 ]'
+check "api: 1.59" '[ "$(kit api)" = 1.59 ]'
 if [ -n "$PWSH" ]; then
     for c in "list" "list --all" "list --json" "list --all --find parser --json" "show 1" "show 1 --json" "show 2" "show 3 --json" "act 1 2 done --proof 測過#1 --json" "act 1 7 done --proof 測過#1 --json" "act 1 x --after 6 --json" "act 1 x --after 9" "meet 1 --close x --json" "meet 1 --with Bad x" "meet 1 --with a,b,c,d,e,f,g x --json" "meet 1 --with a,,b x" "meet 1 x"; do
         # shellcheck disable=SC2086
@@ -918,5 +918,34 @@ if [ -n "$PWSH" ]; then
     da=$(tk new "PS 全關" --json 2>/dev/null | mj /dev/stdin "print(d[\"id\"])"); HC_TERMINAL_ID=t7 tk act "$da" "一件" >/dev/null 2>&1
     a=$(tk done "$da" "好" --proof "測過 #1" 2>&1); b=$(tp done "$da" "好" --proof "測過 #1" 2>&1); r1=$?; c=$(tp done "$da" "好" --proof "測過 #1" --all 2>&1); r2=$?
     check "kit.ps1 task done: the same refusal; --all: closed, the same words" '[ -n "$a" ] && [ "$a" = "$b" ] && [ $r1 -ne 0 ] && [ $r2 = 0 ] && [ "$c" = "$(printf "任務 #%s 做完了，記下了下次怎麼改\n沒做完的行動跟著關了（不會再叫醒、不會再列）：#1 一件（dev）" "$da")" ]'
+fi
+# ---------- the office's goal numbers: office.conf's goals= and goal.<key>=; patrol opens a goal card over the max, kit closes it 2 hours back under; metrics shows them (kit 0.32.14, kit api 1.59; #79) ----------
+GL="$T/goals"; GT="$GL/conf/notes/tasks"; G0=1796692079
+gk() { local n=$1; shift; ( cd "$GL/w" && AGENTKIT_CONFIG="$GL/conf" KIT_NOW=$n "${GK[@]}" "$@" ); }
+gseq() { # the same goal numbers, hour by hour, from a fresh office with kit GK
+    rm -rf "$GL"; mkdir -p "$GL/conf/tabs/t7" "$GL/w"; printf 'agent\tdev\n' > "$GL/conf/tabs/t7/tab.tsv"
+    printf 'machine=gm\ngoals=gm:%s\ngoal.merge_min=30 dev 合併到上線中位數（分）\ngoal.reruns=1 dev main CI 重跑（次）\ngoal.gone=5 dev 沒量到的\ngoal.bad=x dev 壞的\ngoals_channel=ops\n' "$GL/goals.json" > "$GL/conf/office.conf"
+    printf '{"merge_min": 59.9, "reruns": 0, "gone": null, "at": %s}\n' $G0 > "$GL/goals.json"
+    gm0=$(gk $G0 office metrics --json 2>/dev/null); p1=$(gk $G0 office patrol 2>&1); m1=$(gk $G0 office metrics --json 2>/dev/null); t1=$(gk $G0 office metrics 2>/dev/null); s1=$(gk $G0 task show 1 --json 2>/dev/null)
+    printf '{"merge_min": 70, "reruns": 0, "at": %s}\n' $((G0 + 60)) > "$GL/goals.json"; gk $((G0 + 60)) office patrol >/dev/null 2>&1; v1=$(cut -f1,2 "$GL/conf/office-goals.tsv")
+    gk $((G0 + 300)) office patrol >/dev/null 2>&1; n1=$(ls "$GT" | wc -l | tr -d ' '); v2=$(sed -n 2p "$GL/conf/office-goals.tsv" | cut -f1,2)
+    printf '{"merge_min": 12.5, "reruns": 0, "at": %s}\n' $((G0 + 600)) > "$GL/goals.json"
+    gk $((G0 + 600)) office patrol >/dev/null 2>&1; gk $((G0 + 7000)) office patrol >/dev/null 2>&1; d1=$(tail -n 1 "$GT/1.tsv" | cut -f2)
+    p2=$(gk $((G0 + 7800)) office patrol 2>&1); d2=$(tail -n 1 "$GT/1.tsv" | cut -f2,5,7); m2=$(gk $((G0 + 7800)) office metrics --json 2>/dev/null)
+    printf '{"merge_min": 31, "reruns": 0, "at": %s}\n' $((G0 + 8200)) > "$GL/goals.json"; gk $((G0 + 8200)) office patrol >/dev/null 2>&1; n2=$(ls "$GT" | wc -l | tr -d ' '); g3=$(cut -f2,5,6 "$GT/2.tsv"); gs=$(cat "$GL/conf/office-goals.tsv")
+}
+GK=("$KIT"); gseq
+check "goals: patrol over the max: a card (goals_channel=) with kit task goal for its owner, said; ok, null, a bad line: none; read once in 5 minutes; still over: no second card" 'printf "%s\n" "$p1" | grep -qxF "目標超標：合併到上線中位數（分） 59.9（上限 30）→ 開了任務 #1，負責 dev" &&
+    printf "%s" "$s1" | mj /dev/stdin "assert d[\"title\"]==\"目標超標：合併到上線中位數（分） 59.9（上限 30）\" and d[\"channel\"]==\"ops\" and d[\"goal_card\"][\"owner\"]==\"dev\" and d[\"goal_card\"][\"when\"]==\"合併到上線中位數（分） 連續 2 小時 ≤ 30\", d" &&
+    [ "$v1" = "$(printf "at\t$G0\nmerge_min\t59.9\nreruns\t0\ngone\t")" ] && [ "$n1" = 1 ] && [ "$v2" = "$(printf "merge_min\t70")" ]'
+check "goals: metrics --json: goals (key, label, value, max, ok, owner, card, at ms; null: not measured); none read yet: value null; text: the goals first" 'printf "%s" "$m1" | mj /dev/stdin "assert d[\"goals\"]==[{\"key\":\"merge_min\",\"label\":\"合併到上線中位數（分）\",\"value\":59.9,\"max\":30,\"ok\":False,\"owner\":\"dev\",\"card\":1,\"at\":${G0}000},{\"key\":\"reruns\",\"label\":\"main CI 重跑（次）\",\"value\":0,\"max\":1,\"ok\":True,\"owner\":\"dev\",\"card\":None,\"at\":${G0}000},{\"key\":\"gone\",\"label\":\"沒量到的\",\"value\":None,\"max\":5,\"ok\":None,\"owner\":\"dev\",\"card\":None,\"at\":${G0}000}], d" &&
+    printf "%s" "$gm0" | mj /dev/stdin "assert [g[\"value\"] for g in d[\"goals\"]]==[None,None,None] and d[\"goals\"][0][\"at\"] is None" &&
+    [ "$(printf "%s\n" "$t1" | head -n 4)" = "$(printf "目標數字（%s 量）\n合併到上線中位數（分）：59.9，上限 30，沒到，負責 dev，任務 #1\nmain CI 重跑（次）：0，上限 1，到了，負責 dev\n沒量到的：沒量到，上限 5，負責 dev" "$(date -r $G0 +%H:%M 2>/dev/null || date -d @$G0 +%H:%M)")" ]'
+check "goals: back at or under the max 2 hours (not sooner): kit marks the card done (--proof since HH:MM, now), the goals card off; over again: a new card" '[ "$d1" != done ] && [ "$d2" = "$(printf "done\t目標數字回到上限內 2 小時，kit 自動結卡\t合併到上線中位數（分） 從 %s 起 ≤ 30（現在 12.5；%s）" "$(date -r $((G0 + 600)) +%H:%M 2>/dev/null || date -d @$((G0 + 600)) +%H:%M)" "$GL/conf/office-goals.tsv")" ] &&
+    printf "%s\n" "$p2" | grep -q "任務 #1 做完了" && printf "%s" "$m2" | mj /dev/stdin "assert d[\"goals\"][0][\"card\"] is None and d[\"goals\"][0][\"ok\"] is True" && [ "$n2" = 2 ] && printf "%s\n" "$g3" | head -n 1 | grep -qxF "$(printf "new\t目標超標：合併到上線中位數（分） 31（上限 30）\tops")"'
+if [ -n "$PWSH" ]; then
+    for v in gm0 p1 m1 t1 v1 v2 n1 d1 p2 d2 m2 n2 g3 gs; do eval "b_$v=\$$v"; done
+    GK=("$PWSH" -NoProfile -File "$HERE/../windows/kit.ps1"); gseq; GK=("$KIT")
+    check "kit.ps1 goals: the same cards, state file, patrol and metrics text and JSON" '[ "$gm0" = "$b_gm0" ] && [ "$p1" = "$b_p1" ] && [ "$m1" = "$b_m1" ] && [ "$t1" = "$b_t1" ] && [ "$v1" = "$b_v1" ] && [ "$v2" = "$b_v2" ] && [ "$n1" = "$b_n1" ] && [ "$d1" = "$b_d1" ] && [ "$p2" = "$b_p2" ] && [ "$d2" = "$b_d2" ] && [ "$m2" = "$b_m2" ] && [ "$n2" = "$b_n2" ] && [ "$g3" = "$b_g3" ] && [ "$gs" = "$b_gs" ]'
 fi
 finish

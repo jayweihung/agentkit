@@ -13,7 +13,7 @@ KIT_LIB=$(cd "$(dirname "$0")" && pwd)
 KIT_VERSION=$(cat "$KIT_LIB/VERSION" 2>/dev/null || cat "$KIT_LIB/../VERSION" 2>/dev/null || echo dev)
 # what programs read (kit api): MAJOR.MINOR; MAJOR +1 when something changes incompatibly, MINOR +1 when fields or
 # commands are added. kit.ps1 has the same.
-KIT_API=1.58
+KIT_API=1.59
 KIT_CONF=${AGENTKIT_CONFIG:-$HOME/.config/agentkit}
 KIT_SRC=${AGENTKIT_SOURCES:-$HOME/agentkit}
 MACHINE="$KIT_CONF/machine.yaml"
@@ -5163,6 +5163,69 @@ metrics_show() { # metrics_show text|json|line DAYS : office-metrics.tsv for peo
             if (UL[d] != "") { x = UL[d]; gsub(/,/, "、", x); print "沒量到：" x "（連不到那台，不算 0）" }
         }' "$f"
 }
+# ---------- the office's goal numbers: office.conf's goals=<machine>:<path> (a flat JSON file of numbers another machine's
+# schedule writes, home's app-ci goals.json) and a goal.<key>=<max> <owner> <label> line for each; kit office patrol on the
+# cards' machine reads it at most once in 5 minutes into $KIT_CONF/office-goals.tsv (line 1 "at TAB read TAB measured", then
+# "key TAB value TAB at or under since TAB card"). Over its max, no card of its own open: a card (goals_channel=, else herdr),
+# kit task goal for its owner; at or under it 2 hours: that card done by kit. null, missing: not measured (neither). Shown
+# first in kit office metrics (README: kit office metrics)
+goal_conf() { # "key TAB max TAB owner TAB label" of each goal.<key>= line of office.conf (a key twice: the first; no label, a bad max: skipped)
+    awk '{ sub(/\r$/, "") } match($0, /^goal\.[A-Za-z0-9_]+=/) { k = substr($0, 6, RLENGTH - 6); if (k in s) next; s[k]
+        n = split(substr($0, RLENGTH + 1), F, " "); if (n < 3 || F[1] !~ /^(0|[1-9][0-9]*)(\.[0-9]+)?$/) next
+        l = F[3]; for (i = 4; i <= n; i++) l = l " " F[i]; print k "\t" F[1] "\t" F[2] "\t" l }' "$KIT_CONF/office.conf" 2>/dev/null
+}
+goals_read() { # goals_read MACHINE:PATH : the goals file's text (this machine or none: read here, PATH from home; else hc exec cat there)
+    local m=${1%%:*} p=${1#*:}
+    [ "$m" != "$1" ] || m=""
+    case $m in [.-]*|*[!A-Za-z0-9._-]*) return 1;; esac
+    if [ -z "$m" ] || [ "$m" = "$(this_machine)" ]; then case $p in /*) ;; *) p=$HOME/$p;; esac; cat "$p" 2>/dev/null
+    else command -v hc >/dev/null 2>&1 && hc exec --on "$m" --timeout 20 -- cat "$p" </dev/null 2>/dev/null; fi
+}
+goals_check() { # (kit office patrol on the cards' machine) the goal numbers read again, 5 minutes after the last; cards opened, closed
+    local f="$KIT_CONF/office-goals.tsv" g now raw x k v s c a mx ow lb n ch rows=""
+    g=$(office_get goals); [ -n "$g" ] && [ -z "$(office_get tasks)" ] || return 0
+    now=${KIT_NOW:-$(date +%s)}                                         # KIT_NOW: the tests' clock only
+    x=$(awk -F'\t' '$1 == "at" { print $2 + 0; exit }' "$f" 2>/dev/null); [ $((now - ${x:-0})) -ge 300 ] || return 0
+    [ -z "$(find "$f.lock" -mmin +10 2>/dev/null)" ] || rmdir "$f.lock" 2>/dev/null   # (left by a kit that died)
+    mkdir "$f.lock" 2>/dev/null || return 0                             # another patrol reads it now
+    raw=$(goals_read "$g" | tr -d '\r\n')                               # not read: the numbers kept, nothing opened or closed; again in 5 minutes
+    x=$(goal_conf | KIT_RAW=$raw LC_ALL=C awk -F'\t' -v now="$now" -v sf="$f" -v td="$TASK_DIR" -v US="$US" '
+        function num(k,   r) { if (!match(R, "\"" k "\"[ \t]*:[ \t]*-?[0-9]+(\\.[0-9]+)?")) return ""; r = substr(R, RSTART, RLENGTH); sub(/.*:[ \t]*/, "", r); return r }
+        function open(c,   l, P, d, f) { f = td "/" c ".tsv"; d = 0; while ((getline l < f) > 0) { split(l, P, "\t"); if (P[2] == "new") d = 1; else if (P[2] == "done" || P[2] == "set" && P[6] == "state") d = !(P[2] == "done" || P[5] == "done") }; close(f); return d }
+        BEGIN { R = ENVIRON["KIT_RAW"]; while ((getline l < sf) > 0) { split(l, P, "\t"); if (P[1] == "at") at = P[3]; else { V[P[1]] = P[2]; S[P[1]] = P[3]; C[P[1]] = P[4] } }
+            print "at" US now US (R != "" ? num("at") : at) }
+        { k = $1; s = S[k]; c = C[k]; a = ""; if (c != "" && !open(c)) c = ""     # (its card done by hand: a new one when over again)
+          if (R == "") v = V[k]; else if ((v = num(k)) != "" && v + 0 > $2 + 0) { s = ""; if (c == "") a = "open" }
+          else if (v != "") { if (s == "") s = now; if (c != "" && now - s >= 7200) a = "close" }
+          print k US v US s US c US a US $2 US $3 US $4 }')
+    ch=$(office_get goals_channel); valid_name "$ch" || ch=herdr
+    while IFS=$US read -r k v s c a mx ow lb; do                        # (US: TAB would run empty fields together)
+        [ -n "$k" ] || continue
+        if [ "$a" = open ] && n=$(JSON_OUT=; task_make "目標超標：$lb ${v}（上限 ${mx}）" "$ch" && printf '%s' "$TN"); then
+            c=$n; ( JSON_OUT=; QUIET=1 cmd_task goal "$n" --owner "$ow" --due 23:59 --when "$lb 連續 2 小時 ≤ $mx" ) >/dev/null || warn "任務 #${n} 的目標卡沒設好（負責 ${ow}）"
+            say "目標超標：$lb ${v}（上限 ${mx}）→ 開了任務 #${n}，負責 $ow"
+        elif [ "$a" = close ] && ( JSON_OUT=; QUIET=1 cmd_task done "$c" "目標數字回到上限內 2 小時，kit 自動結卡" --proof "$lb 從 $(wait_hm "$s") 起 ≤ ${mx}（現在 ${v}；${f}）" --all ) >/dev/null; then
+            say "$lb 從 $(wait_hm "$s") 起 ≤ ${mx}：任務 #${c} 做完了"; c=""
+        fi
+        rows="$rows$k$TAB$v$TAB$s$TAB$c$LF"
+    done <<EOF2
+$x
+EOF2
+    printf '%s' "$rows" > "$f.$$" && mv -f "$f.$$" "$f" || { rm -f "$f.$$"; warn "寫不進 $f"; }
+    rmdir "$f.lock" 2>/dev/null; return 0
+}
+goals_show() { # goals_show text|json : the goal numbers last read (office-goals.tsv) for office.conf's goal.<key>= lines (none: nothing, JSON's items empty)
+    local f="$KIT_CONF/office-goals.tsv" at
+    [ -f "$f" ] || f=/dev/null
+    at=$(awk -F'\t' '$1 == "at" { print $3; exit }' "$f" 2>/dev/null)
+    goal_conf | LC_ALL=C awk -F'\t' -v mode="$1" -v sf="$f" -v at="$at" -v hm="$( [ -z "$at" ] || wait_hm "$at")" '
+        function q(s) { gsub(/\\/, "\\\\", s); gsub(/"/, "\\\"", s); return "\"" s "\"" }
+        BEGIN { while ((getline l < sf) > 0) { split(l, P, "\t"); if (P[1] != "at") { V[P[1]] = P[2]; C[P[1]] = P[4] } } }
+        { v = V[$1]; c = C[$1]
+          if (mode == "json") { printf "%s{\"key\": %s, \"label\": %s, \"value\": %s, \"max\": %s, \"ok\": %s, \"owner\": %s, \"card\": %s, \"at\": %s}", (NR > 1 ? ", " : ""), q($1), q($4), (v != "" ? v : "null"), $2, (v == "" ? "null" : v + 0 <= $2 + 0 ? "true" : "false"), q($3), (c != "" ? c : "null"), (at != "" ? at "000" : "null"); next }
+          if (NR == 1) print "目標數字（" (hm != "" ? hm " 量" : "還沒量到") "）"
+          print $4 "：" (v != "" ? v : "沒量到") "，上限 " $2 (v == "" ? "" : v + 0 <= $2 + 0 ? "，到了" : "，沒到") "，負責 " $3 (c != "" ? "，任務 #" c : "") }'
+}
 cmd_task() { # kit task new|list|show|say|set|take|done|act|meet|stopcheck ... (README: kit task)
     local use="用法：kit task new \"一句話\" [--channel 頻道 [--from-msg 訊息編號]] [--to agent] [--private] [--json] | kit task list [--all] [--find 字] [--json] | kit task show <編號> [--json] | kit task say <編號> \"話\" [--kind reply|fyi|notice] [--to agent] [--on 機器] [--json] | kit task set <編號> state|channel|title|goal|verify|why|bounds <值> | kit task set <編號> sent|reviewed|live [sha|--file 檔|--read repo或檔] [--from sha] [--machine 機器] [--on 機器] | kit task take <編號> [--off] | kit task done <編號> \"下次怎麼改\" --proof \"跑了什麼、看到什麼\" [--all] | kit task goal <編號> --owner agent --due HH:MM|\"YYYY-MM-DD HH:MM\" --when \"完成條件\" | kit task act <編號> \"行動\" [--agent agent] [--after 行動編號]... [--wait 種類:鍵 [--eta 分鐘]] [--json] | kit task act <編號> <行動編號> --wait 種類:鍵 [--eta 分鐘] [--json] | kit task act <編號> <行動編號> done --proof \"跑了什麼、看到什麼\" [--json] | kit task act <編號> <行動編號> --agent agent [--json] | kit task meet <編號> --with agent,agent... \"題目\" [--json] | kit task meet <編號> --close \"結論\" [--json] | kit task meet <編號> [--step 1-4] [--option \"做法\"]... [--recommend 第幾個] [--json] | kit task stopcheck [--hook] [--json]"
     local cw="" cl="" kown="" sub=${1:-} json="" hook="" hin="" s0="" uw="" all="" find="" ch="" to="" priv="" kind=reply off="" dd="" np=0 mst="" mop="" mrc="" p1="" p2="" p3="" w0="" w1="" w2="" a t out w tabs="" sent="" fail="" aft="" nk k j x ag ok wi="" cl="" far="" args wt="" eta="" sfx fm="" uq="" on="" f fb="" mc="" tre="" fr="" ff="" rd="" hw="" pf="" og="" od="" ow="" pre=()
@@ -5754,7 +5817,7 @@ cmd_office() { # kit office say "一句話" [--channel C] [--tab TAB] [--json] |
         metrics)                                                        # kit office metrics: the office's rules, day by day
             if [ -n "$raw" ]; then metric_raw; return 0; fi
             metrics_take
-            if [ -n "$json" ]; then metrics_show json "$days" >&3; else metrics_show text "$days"; fi;;
+            if [ -n "$json" ]; then x=$(metrics_show json "$days"); printf '%s, "goals": [%s]}\n' "${x%\}}" "$(goals_show json)" >&3; else goals_show text; metrics_show text "$days"; fi;;
         say)
             task_text "$w"
             [ -z "$ch" ] || valid_name "$ch" || die_c usage "頻道名稱只能有小寫英文字母、數字、-：$ch"
@@ -5789,6 +5852,7 @@ cmd_office() { # kit office say "一句話" [--channel C] [--tab TAB] [--json] |
             metrics_take                                                  # (once a day: yesterday's numbers)
             if [ -n "$json" ]; then pend_expire >/dev/null 2>&1; else pend_expire; fi   # (a question's --default whose time came: answered)
             [ -z "$json" ] || QUIET=1                                    # --json: only the JSON, not what the wakes and nudges say (warnings still on stderr)
+            goals_check                                                   # (the goal numbers: at most once in 5 minutes)
             out=$(TASK_IDLE=$((idle * 60)) TASK_EVS=",$(event_kinds)" task_list patrol)
             uw=$(printf '%s\n' "$out" | awk -F"$US" '$2 == "unwired" && !s[$3]++ { print $3 }' | LC_ALL=C sort)
             printf '%s\n' "$out" | awk -F"$US" '$2 == "timeup"' | while IFS=$US read -r id why j ag t x ch k; do   # a time waited for came: met, woken
