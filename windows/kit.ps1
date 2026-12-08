@@ -5679,6 +5679,7 @@ function Pend-Json { # one {"kind": "owner", ...} per item that still waits
 function Pend-From([string]$f) { # where an answer came from (desktop, phone, terminal; '': terminal), else usage (as unix/kit's pend_from)
     if (-not $f) { $f = 'terminal' }
     if ($f -cnotin 'desktop', 'phone', 'terminal', 'auto') { Die-C usage "--from 只能是 desktop、phone、terminal、auto：$f" }   # (auto: its --default, no one answered in time)
+    if ($env:KIT_TASKS_HERE -and -not (Office-Get 'tasks')) { $f = 'terminal' }   # sent from another machine: its --from is whoever ran it there (as unix/kit's pend_from; #152 action 25)
     $f
 }
 function Pend-Answered { # the newest 20 answers of the last day in decisions.log, newest first, as JSON items (a, b, ...) (as unix/kit's pend_answered)
@@ -5696,8 +5697,8 @@ function Pend-Expire { # the items with a --default whose time came: answered wi
     foreach ($id in @(Pend-Ids)) {
         $r = Pend-Read $id; if (-not $r -or -not $r[13] -or $r[14] -cnotmatch '^[0-9]+\z' -or [long]$r[14] -gt $now) { continue }
         $sv = @($script:JsonOut, $script:Quiet, $script:WarnOff, $script:DieThrow); $script:JsonOut = $false; $script:Quiet = $true; $script:WarnOff = $true; $script:DieThrow = $true
-        $ef = $env:KIT_ANSWER_FROM; $env:KIT_ANSWER_FROM = 'auto'; $ok = $false
-        try { Cmd-Pending @('answer', $id, '--', $r[13]); $ok = $true } catch { } finally { $script:JsonOut = $sv[0]; $script:Quiet = $sv[1]; $script:WarnOff = $sv[2]; $script:DieThrow = $sv[3]; $env:KIT_ANSWER_FROM = $ef }
+        $ef = $env:KIT_ANSWER_FROM; $env:KIT_ANSWER_FROM = 'auto'; $eh = $env:KIT_TASKS_HERE; $env:KIT_TASKS_HERE = $null; $ok = $false   # (kit's own: auto even in a kit run from another machine)
+        try { Cmd-Pending @('answer', $id, '--', $r[13]); $ok = $true } catch { } finally { $script:JsonOut = $sv[0]; $script:Quiet = $sv[1]; $script:WarnOff = $sv[2]; $script:DieThrow = $sv[3]; $env:KIT_ANSWER_FROM = $ef; $env:KIT_TASKS_HERE = $eh }
         if ($ok) { Say "$id 沒人按，時間到照預設答「$($r[13])」" }
     }
 }

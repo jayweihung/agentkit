@@ -4008,6 +4008,10 @@ EOF
 pend_from() { # pend_from FROM : PFROM, where an answer came from (desktop, phone, terminal; empty: terminal), else usage
     PFROM=${1:-terminal}
     case $PFROM in desktop|phone|terminal|auto) ;; *) die_c usage "--from 只能是 desktop、phone、terminal、auto：$PFROM";; esac   # (auto: its --default, no one answered in time)
+    # on the cards' machine, sent from another (task_far, pend_far: KIT_TASKS_HERE): whoever ran it there wrote the --from (an
+    # agent may write desktop): desktop and phone are only this machine's own App, auto only its own --default; kept as terminal,
+    # the tab there as who (#152 action 25, t10v)
+    [ -z "${KIT_TASKS_HERE:-}" ] || [ -n "$(office_get tasks)" ] || PFROM=terminal
 }
 pend_answered() { # the newest 20 answers of the last day in decisions.log, newest first, as JSON items (a,b,...)
     [ -f "$KIT_CONF/decisions.log" ] || return 0
@@ -4025,7 +4029,7 @@ pend_expire() { # the items with a --default whose time came: answered with it, 
     for f in $(grep -l "^${TAB}auto${TAB}" "$PEND_DIR"/* 2>/dev/null); do
         id=${f##*/}; case $id in *.tmp) continue;; esac
         pend_read "$id" && [ -n "$P_DEF" ] && [ "${P_AUTO:-0}" -le "$(date +%s)" ] 2>/dev/null || continue
-        ( KIT_ANSWER_FROM=auto cmd_pending answer "$id" -- "$P_DEF" ) >/dev/null 2>&1 3>/dev/null && say "${id} 沒人按，時間到照預設答「${P_DEF}」"
+        ( unset KIT_TASKS_HERE; KIT_ANSWER_FROM=auto cmd_pending answer "$id" -- "$P_DEF" )   # (kit's own: auto even in a kit run from another machine) >/dev/null 2>&1 3>/dev/null && say "${id} 沒人按，時間到照預設答「${P_DEF}」"
     done
     return 0
 }

@@ -948,4 +948,18 @@ if [ -n "$PWSH" ]; then
     GK=("$PWSH" -NoProfile -File "$HERE/../windows/kit.ps1"); gseq; GK=("$KIT")
     check "kit.ps1 goals: the same cards, state file, patrol and metrics text and JSON" '[ "$gm0" = "$b_gm0" ] && [ "$p1" = "$b_p1" ] && [ "$m1" = "$b_m1" ] && [ "$t1" = "$b_t1" ] && [ "$v1" = "$b_v1" ] && [ "$v2" = "$b_v2" ] && [ "$n1" = "$b_n1" ] && [ "$d1" = "$b_d1" ] && [ "$p2" = "$b_p2" ] && [ "$d2" = "$b_d2" ] && [ "$m2" = "$b_m2" ] && [ "$n2" = "$b_n2" ] && [ "$g3" = "$b_g3" ] && [ "$gs" = "$b_gs" ]'
 fi
+# ---------- an answer sent from another machine (KIT_TASKS_HERE on the cards' machine): its --from desktop/phone is whoever ran it there, kept as terminal; here: as given; kit's own --default: auto (#152 action 25) ----------
+PF="$T/pfrom"
+pfq() { # pfq KIT... : three questions answered (forwarded desktop, here phone, a --default due), decisions.log's from column
+    rm -rf "$PF"; mkdir -p "$PF/conf" "$PF/w"; printf 'machine=pm\n' > "$PF/conf/office.conf"
+    ( cd "$PF/w"; export AGENTKIT_CONFIG="$PF/conf"
+      "$@" pending add "轉送來的" --id fw1 --keep; "$@" pending add "這台的" --id own1 --keep; "$@" pending add "預設的" --id df1 --keep --choice 好 --default 好 --after 1m
+      d=$(find "$PF/conf" -type f -name df1 | head -n 1); awk -F'\t' -v OFS='\t' '$2 == "auto" { $3 = 1 } 1' "$d" > "$d.x" && mv "$d.x" "$d"   # (its time already came)
+      KIT_TASKS_HERE=1 "$@" pending answer fw1 --from desktop -- 好; "$@" pending answer own1 --from phone -- 好; KIT_TASKS_HERE=1 "$@" office patrol ) >/dev/null 2>&1
+    cut -f2,10 "$PF/conf/decisions.log" 2>/dev/null | LC_ALL=C sort
+}
+pf1=$(pfq "$KIT")
+check "pending answer sent from another machine: desktop kept as terminal; here: phone as given; a --default due in a kit sent from there: auto" '[ "$pf1" = "$(printf "df1\tauto\nfw1\tterminal\nown1\tphone")" ]'
+if [ -n "$PWSH" ]; then pf2=$(pfq "$PWSH" -NoProfile -File "$HERE/../windows/kit.ps1")
+    check "kit.ps1 pending answer sent from another machine: the same" '[ "$pf2" = "$pf1" ]'; fi
 finish
