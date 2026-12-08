@@ -181,6 +181,7 @@ fi
 # herdr-sign's --test-key too. NOHS: PATH without herdr-sign (kit then verifies with openssl)
 NOHS=$(printf '%s\n' "$PATH" | tr : '\n' | while IFS= read -r d; do [ -x "$d/herdr-sign" ] || printf '%s:' "$d"; done)
 SPUB="$HOME/.config/herdr-app/sign/pub.txt"; DL="$NT/conf/decisions.log"
+A0=$(date +%s); A1=$((A0 + 50)); A2=$((A0 + 200))   # (a signed answer more than 10 minutes off now is refused, #177)
 check "openssl is here (the signature tests need it)" 'command -v openssl >/dev/null'
 if command -v openssl >/dev/null; then
     openssl ecparam -name prime256v1 -genkey -noout -out "$T/sk.pem" 2>/dev/null
@@ -188,23 +189,32 @@ if command -v openssl >/dev/null; then
     sgn() { printf 'herdr-decision-v1\n%s\n%s\n%s\n%s\n%s\n%s' "$@" | openssl dgst -sha256 -sign "$T/sk.pem" | openssl base64 -A; }
     note_sh env HC_TERMINAL_ID=t7 "$NT/bin/claude" "$KIT" pending add "要你同意：買 100 股" --id s1 --choice 買 --choice 不買 --sign >/dev/null 2>&1
     out=$(note_sh "$KIT" pending 2>&1); AGENTKIT_CONFIG="$NT/conf" "$KIT" status --json > "$T/note-s.json" 2>/dev/null
-    check "pending add --sign: a TAB sign line after the choices, sign in status --json (last; false without), said in the list" '[ "$(sed -n 9,11p "$PD/s1")" = "$(printf "買\n不買\n\tsign")" ] && mj "$T/note-s.json" "p={x[\"id\"]: x for x in d[\"pending\"]}; assert p[\"s1\"][\"sign\"] is True and p[\"s1\"][\"choices\"]==[\"買\",\"不買\"] and list(p[\"s1\"])[-7:]==[\"sign\",\"fyi\",\"say\",\"in\",\"blocking\",\"default\",\"auto_at\"] and p[\"r1\"][\"sign\"] is False, p" && echo "$out" | grep -A2 "^s1：" | grep -qxF "  要在 Mac 按指紋簽"'
+    check "pending add --sign: a TAB sign line after the choices, sign in status --json (last; false without), said in the list" '[ "$(sed -n 9,11p "$PD/s1")" = "$(printf "買\n不買\n\tsign")" ] && mj "$T/note-s.json" "p={x[\"id\"]: x for x in d[\"pending\"]}; assert p[\"s1\"][\"sign\"] is True and p[\"s1\"][\"choices\"]==[\"買\",\"不買\"] and list(p[\"s1\"])[-7:]==[\"sign\",\"fyi\",\"say\",\"in\",\"blocking\",\"default\",\"auto_at\"] and p[\"r1\"][\"sign\"] is False, p" && echo "$out" | grep -A2 "^s1：" | grep -qxF "  要按指紋簽（手機或 Mac）"'
     out=$(note_sh env PATH="$FHC:$PATH" "$KIT" pending answer s1 買 --json 2>/dev/null); rc=$?
-    o2=$(note_sh "$KIT" pending answer s1 買 --at 1765000000 --json 2>/dev/null); r2=$?
+    o2=$(note_sh "$KIT" pending answer s1 買 --at ${A0} --json 2>/dev/null); r2=$?
     check "pending answer of a --sign item without --sig: need-sig, the item kept, nothing sent; --at without --sig: usage" '[ $rc -ne 0 ] && printf "%s" "$out" | mj /dev/stdin "assert d[\"error\"][\"code\"]==\"need-sig\" and \"指紋\" in d[\"error\"][\"message\"]" && [ -e "$PD/s1" ] && ! grep -q "買" "$FHC/log" && [ $r2 -ne 0 ] && printf "%s" "$o2" | mj /dev/stdin "assert d[\"error\"][\"code\"]==\"usage\""'
-    note_sh "$KIT" pending sign-message s1 買 --at 1765000000 --host mac1 > "$T/sm" 2>/dev/null; r1=$?
-    out=$(note_sh "$KIT" pending sign-message s1 " 買 " --at 1765000000 --host mac1 --json 2>/dev/null); rc=$?
-    check "pending sign-message (kit api 1.35): the exact message to sign (no newline at the end); --json: message, at, host; the item kept" '[ $r1 -eq 0 ] && printf "herdr-decision-v1\ns1\n-\n要你同意：買 100 股\n買\n1765000000\nmac1" | cmp -s - "$T/sm" && [ $rc -eq 0 ] && printf "%s" "$out" | mj /dev/stdin "assert d=={\"message\":open(\"$T/sm\",encoding=\"utf-8\").read(),\"at\":1765000000,\"host\":\"mac1\"}, d" && [ -e "$PD/s1" ]'
+    note_sh "$KIT" pending sign-message s1 買 --at ${A0} --host mac1 > "$T/sm" 2>/dev/null; r1=$?
+    out=$(note_sh "$KIT" pending sign-message s1 " 買 " --at ${A0} --host mac1 --json 2>/dev/null); rc=$?
+    check "pending sign-message (kit api 1.35): the exact message to sign (no newline at the end); --json: message, at, host; the item kept" '[ $r1 -eq 0 ] && printf "herdr-decision-v1\ns1\n-\n要你同意：買 100 股\n買\n${A0}\nmac1" | cmp -s - "$T/sm" && [ $rc -eq 0 ] && printf "%s" "$out" | mj /dev/stdin "assert d=={\"message\":open(\"$T/sm\",encoding=\"utf-8\").read(),\"at\":${A0},\"host\":\"mac1\"}, d" && [ -e "$PD/s1" ]'
     sig=$(openssl dgst -sha256 -sign "$T/sk.pem" < "$T/sm" | openssl base64 -A)        # what herdr-sign signs: sign-message's output
     mkdir -p "${SPUB%/*}"; echo "$pub" > "$SPUB"
-    out=$(note_sh env PATH="$NOHS" "$KIT" pending answer s1 不買 --sig "$sig" --at 1765000000 --host mac1 --json 2>/dev/null); rc=$?
+    out=$(note_sh env PATH="$NOHS" "$KIT" pending answer s1 不買 --sig "$sig" --at ${A0} --host mac1 --json 2>/dev/null); rc=$?
     check "pending answer --sig where pub.txt is: a signature of another answer refused (bad-sig, openssl), the item kept" '[ $rc -ne 0 ] && printf "%s" "$out" | mj /dev/stdin "assert d[\"error\"][\"code\"]==\"bad-sig\"" && [ -e "$PD/s1" ]'
-    out=$(note_sh env PATH="$FHC:$NOHS" "$KIT" pending answer s1 買 --sig "$sig" --at 1765000000 --host mac1 --json 2>/dev/null); rc=$?
-    check "pending answer --sig: decisions.log keeps the signed time and host, the task (-) and the signature; sent, removed" '[ $rc -eq 0 ] && printf "%s" "$out" | mj /dev/stdin "d.pop(\"host\"); d.pop(\"tab\"); assert d=={\"id\":\"s1\",\"answer\":\"買\",\"sent\":True,\"undo\":None,\"from\":\"terminal\"}, d" && [ "$(tail -n 1 "$DL" | cut -f 1-10)" = "$(printf "1765000000\ts1\t要你同意：買 100 股\t買\tmac1\tt7\tqa\t-\t%s\tterminal" "$sig")" ] && [ ! -e "$PD/s1" ]'
+    n0=$(wc -l < "$DL" 2>/dev/null || echo 0)
+    o1=$(note_sh env PATH="$NOHS" "$KIT" pending answer s1 買 --sig AAAA --at ${A0} --host mac1 --json 2>/dev/null); r1=$?
+    old=$((A0 - 700)); osig=$(sgn s1 - "要你同意：買 100 股" 買 $old mac1)
+    o2=$(note_sh env PATH="$NOHS" "$KIT" pending answer s1 買 --sig "$osig" --at $old --host mac1 --json 2>/dev/null); r2=$?
+    mv "$SPUB" "$T/spub"
+    o3=$( [ -f /etc/herdr/decision-sign.pub ] || note_sh env PATH="$NOHS" "$KIT" pending answer s1 買 --sig "$sig" --at ${A0} --host mac1 --json 2>/dev/null); r3=$?
+    other=$(openssl ecparam -name prime256v1 -genkey -noout 2>/dev/null | openssl ec -pubout -outform DER 2>/dev/null | tail -c 65 | openssl base64 -A)
+    printf '%s\r\n\n%s\n' "$other" "$pub" > "$SPUB"   # two keys (the Mac's, the phone's): either one
+    check "pending answer --sig (#177): a made-up signature (AAAA): bad-sig; one signed 11 minutes ago: stale-sig; no key here: no-pub; nothing kept" '[ $r1 -ne 0 ] && printf "%s" "$o1" | mj /dev/stdin "assert d[\"error\"][\"code\"]==\"bad-sig\"" && [ $r2 -ne 0 ] && printf "%s" "$o2" | mj /dev/stdin "assert d[\"error\"][\"code\"]==\"stale-sig\"" && { [ -f /etc/herdr/decision-sign.pub ] || { [ $r3 -ne 0 ] && printf "%s" "$o3" | mj /dev/stdin "assert d[\"error\"][\"code\"]==\"no-pub\""; }; } && [ -e "$PD/s1" ] && [ "$(wc -l < "$DL" 2>/dev/null || echo 0)" = "$n0" ]'
+    out=$(note_sh env PATH="$FHC:$NOHS" "$KIT" pending answer s1 買 --sig "$sig" --at ${A0} --host mac1 --json 2>/dev/null); rc=$?
+    check "pending answer --sig: decisions.log keeps the signed time and host, the task (-) and the signature; sent, removed" '[ $rc -eq 0 ] && printf "%s" "$out" | mj /dev/stdin "d.pop(\"host\"); d.pop(\"tab\"); assert d=={\"id\":\"s1\",\"answer\":\"買\",\"sent\":True,\"undo\":None,\"from\":\"terminal\"}, d" && [ "$(tail -n 1 "$DL" | cut -f 1-10)" = "$(printf "${A0}\ts1\t要你同意：買 100 股\t買\tmac1\tt7\tqa\t-\t%s\tterminal" "$sig")" ] && [ ! -e "$PD/s1" ]'
     TK2=$(note_sh "$KIT" task new "簽章測試" --json 2>/dev/null | mj /dev/stdin "print(d[\"id\"])")
     note_sh "$KIT" pending add --keep --id s2 --task "$TK2" --sign "要你同意：換金鑰" >/dev/null 2>&1
     TN2=$(AGENTKIT_CONFIG="$NT/conf" "$KIT" status --json 2>/dev/null | mj /dev/stdin "print([x[\"task\"] for x in d[\"pending\"] if x[\"id\"]==\"s2\"][0] or \"-\")")
-    note_sh "$KIT" pending answer s2 好 --sig "$(sgn s2 "$TN2" "要你同意：換金鑰" 好 1765000050 mac1)" --at 1765000050 --host mac1 >/dev/null 2>&1
+    note_sh "$KIT" pending answer s2 好 --sig "$(sgn s2 "$TN2" "要你同意：換金鑰" 好 ${A1} mac1)" --at ${A1} --host mac1 >/dev/null 2>&1
     rm -f "$SPUB"
     out=$(note_sh env PATH="$NOHS" "$KIT" decisions verify --pub "$pub" --json 2>/dev/null); rc=$?
     o2=$(note_sh env PATH="$NOHS" "$KIT" decisions verify --pub "$pub" 2>&1); r2=$?
@@ -214,7 +224,7 @@ if command -v openssl >/dev/null; then
     printf '1765000100\ts3\t要你同意：下單\t下\tmac1\t\t\t-\t\n' >> "$DL"
     out=$(note_sh env PATH="$NOHS" "$KIT" decisions verify --pub "$pub" --json 2>/dev/null); rc=$?
     o2=$(note_sh env PATH="$NOHS" "$KIT" decisions verify --pub "$pub" 2>&1); r2=$?
-    check "decisions verify: an answer changed: bad; no signature: missing; exit 1, each listed" '[ $rc -ne 0 ] && printf "%s" "$out" | mj /dev/stdin "assert d[\"checked\"]==4 and d[\"ok\"]==2 and [(x[\"id\"],x[\"why\"],x[\"answer\"],x[\"at\"],x[\"host\"]) for x in d[\"bad\"]]==[(\"s1\",\"bad\",\"不買\",1765000000000,\"mac1\"),(\"s3\",\"missing\",\"下\",1765000100000,\"mac1\")], d" && [ $r2 -ne 0 ] && echo "$o2" | grep -q "^簽章不對：s1（.*，mac1）要你同意：買 100 股 → 不買$" && echo "$o2" | grep -q "^沒有簽章：s3（" && echo "$o2" | grep -qxF "簽過的決定 4 筆：對 2 筆，不對或沒簽 2 筆"'
+    check "decisions verify: an answer changed: bad; no signature: missing; exit 1, each listed" '[ $rc -ne 0 ] && printf "%s" "$out" | mj /dev/stdin "assert d[\"checked\"]==4 and d[\"ok\"]==2 and [(x[\"id\"],x[\"why\"],x[\"answer\"],x[\"at\"],x[\"host\"]) for x in d[\"bad\"]]==[(\"s1\",\"bad\",\"不買\",${A0}000,\"mac1\"),(\"s3\",\"missing\",\"下\",1765000100000,\"mac1\")], d" && [ $r2 -ne 0 ] && echo "$o2" | grep -q "^簽章不對：s1（.*，mac1）要你同意：買 100 股 → 不買$" && echo "$o2" | grep -q "^沒有簽章：s3（" && echo "$o2" | grep -qxF "簽過的決定 4 筆：對 2 筆，不對或沒簽 2 筆"'
     o1=$(note_sh "$KIT" decisions verify --json 2>/dev/null); r1=$?
     o3=$(note_sh "$KIT" decisions verify --pub abc --json 2>/dev/null); r3=$?
     o4=$(note_sh env PATH=/nowhere /bin/bash "$KIT" decisions verify --pub "$pub" --json 2>/dev/null); r4=$?
@@ -228,7 +238,7 @@ if command -v openssl >/dev/null; then
         a=$(AGENTKIT_CONFIG="$NT/conf" "$KIT" status --json 2>/dev/null | at0); b=$(AGENTKIT_CONFIG="$NT/conf" kps status --json 2>/dev/null | at0)
         o1=$(note_sh "$KIT" pending 2>&1); o2=$(note_sh "$PWSH" -NoProfile -File "$HERE/../windows/kit.ps1" pending 2>&1)
         out=$(note_sh "$PWSH" -NoProfile -File "$HERE/../windows/kit.ps1" pending answer s1 買 --json 2>/dev/null); rc=$?
-        note_sh "$PWSH" -NoProfile -File "$HERE/../windows/kit.ps1" pending sign-message s1 買 --at 1765000000 --host mac1 > "$T/sm2" 2>/dev/null
+        note_sh "$PWSH" -NoProfile -File "$HERE/../windows/kit.ps1" pending sign-message s1 買 --at ${A0} --host mac1 > "$T/sm2" 2>/dev/null
         check "kit.ps1 pending sign-message: the same bytes" 'cmp -s "$T/sm" "$T/sm2"'
         # one check each, so a red says which part (12/7: the joined check went red once on home-ci with no clue)
         check "kit.ps1 pending add --sign: the same file" '[ "$(sed -n 9,11p "$PD/s1")" = "$(printf "買\n不買\n\tsign")" ]'
@@ -236,19 +246,19 @@ if command -v openssl >/dev/null; then
         check "kit.ps1 pending add --sign: the same list" '[ "$o1" = "$o2" ]'; [ "$o1" = "$o2" ] || { printf '%s\n' "$o1" > "$T/ls.sh"; printf '%s\n' "$o2" > "$T/ls.ps"; diff "$T/ls.sh" "$T/ls.ps" | head -8 >&2; }
         check "kit.ps1 pending answer --sign without --sig: need-sig" '[ $rc -ne 0 ] && printf "%s" "$out" | mj /dev/stdin "assert d[\"error\"][\"code\"]==\"need-sig\""'
         mkdir -p "${SPUB%/*}"; echo "$pub" > "$SPUB"
-        o1=$(note_sh "$PWSH" -NoProfile -File "$HERE/../windows/kit.ps1" pending answer s1 不買 --sig "$sig" --at 1765000000 --host mac1 --json 2>/dev/null); r1=$?
-        out=$(note_sh "$PWSH" -NoProfile -File "$HERE/../windows/kit.ps1" pending answer s1 買 --sig "$sig" --at 1765000000 --host mac1 --json 2>/dev/null); rc=$?
+        o1=$(note_sh "$PWSH" -NoProfile -File "$HERE/../windows/kit.ps1" pending answer s1 不買 --sig "$sig" --at ${A0} --host mac1 --json 2>/dev/null); r1=$?
+        out=$(note_sh "$PWSH" -NoProfile -File "$HERE/../windows/kit.ps1" pending answer s1 買 --sig "$sig" --at ${A0} --host mac1 --json 2>/dev/null); rc=$?
         rm -f "$SPUB"
-        check "kit.ps1 pending answer --sig where pub.txt is: another answer refused (bad-sig); the right one: the same decisions.log line" '[ $r1 -ne 0 ] && printf "%s" "$o1" | mj /dev/stdin "assert d[\"error\"][\"code\"]==\"bad-sig\"" && [ $rc -eq 0 ] && [ "$(tail -n 1 "$DL" | cut -f 1-10)" = "$(printf "1765000000\ts1\t要你同意：買 100 股\t買\tmac1\tt7\tqa\t-\t%s\tterminal" "$sig")" ] && [ ! -e "$PD/s1" ]'
+        check "kit.ps1 pending answer --sig where pub.txt is: another answer refused (bad-sig); the right one: the same decisions.log line" '[ $r1 -ne 0 ] && printf "%s" "$o1" | mj /dev/stdin "assert d[\"error\"][\"code\"]==\"bad-sig\"" && [ $rc -eq 0 ] && [ "$(tail -n 1 "$DL" | cut -f 1-10)" = "$(printf "${A0}\ts1\t要你同意：買 100 股\t買\tmac1\tt7\tqa\t-\t%s\tterminal" "$sig")" ] && [ ! -e "$PD/s1" ]'
     fi
     if command -v herdr-sign >/dev/null 2>&1; then                     # the Mac: herdr-sign's software key, never the Secure Enclave
         herdr-sign --test-key "$T/hk" init >/dev/null 2>&1; mkdir -p "${SPUB%/*}"; cp "$T/hk.pub" "$SPUB"
         mkdir -p "$NT/conf2/notes"; cp -R "$NT/conf/tabs" "$NT/conf2/" 2>/dev/null
         h2() { ( cd "$NT/w" && AGENTKIT_CONFIG="$NT/conf2" "$@" ); }
         h2 "$KIT" pending add --keep --id h1 --sign "要你同意：下單" >/dev/null 2>&1
-        hs=$(dec() { printf 'herdr-decision-v1\nh1\n-\n要你同意：下單\n下\n1765000200\nmac1'; }; dec | herdr-sign --test-key "$T/hk" sign 2>/dev/null)
-        o1=$(h2 "$KIT" pending answer h1 不下 --sig "$hs" --at 1765000200 --host mac1 --json 2>/dev/null); r1=$?
-        o2=$(h2 "$KIT" pending answer h1 下 --sig "$hs" --at 1765000200 --host mac1 --json 2>/dev/null); r2=$?
+        hs=$(dec() { printf 'herdr-decision-v1\nh1\n-\n要你同意：下單\n下\n%s\nmac1' "$A2"; }; dec | herdr-sign --test-key "$T/hk" sign 2>/dev/null)
+        o1=$(h2 "$KIT" pending answer h1 不下 --sig "$hs" --at ${A2} --host mac1 --json 2>/dev/null); r1=$?
+        o2=$(h2 "$KIT" pending answer h1 下 --sig "$hs" --at ${A2} --host mac1 --json 2>/dev/null); r2=$?
         o3=$(h2 "$KIT" decisions verify 2>&1); r3=$?
         check "herdr-sign (--test-key): a wrong answer refused (bad-sig), the right one kept; verify with pub.txt (said not pinned)" '[ $r1 -ne 0 ] && printf "%s" "$o1" | mj /dev/stdin "assert d[\"error\"][\"code\"]==\"bad-sig\"" && [ $r2 -eq 0 ] && [ $r3 -eq 0 ] && { [ -f /etc/herdr/decision-sign.pub ] || { echo "$o3" | grep -q 沒有釘住 && echo "$o3" | grep -qxF "簽過的決定 1 筆：對 1 筆"; }; }'
         rm -f "$SPUB"

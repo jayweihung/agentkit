@@ -4041,6 +4041,22 @@ SIGN_PUB_PINNED=/etc/herdr/decision-sign.pub          # the one root installed o
 dec_msg() { # dec_msg ID TASK QUESTION ANSWER EPOCH HOST : the message herdr-sign signs (seven lines, no newline at the end)
     printf 'herdr-decision-v1\n%s\n%s\n%s\n%s\n%s\n%s' "$1" "$2" "$3" "$4" "$5" "$6"
 }
+pend_sig_check() { # pend_sig_check MSG SIG AT : an answer's signature checked before it is kept (#177, t1h), else refused:
+    # no key here (no-pub), nothing to check with (no-verifier), its time more than 10 minutes off now (stale-sig: a signature
+    # used again), signed by none of the keys (bad-sig). The keys: root's pinned file, else the Herdr App's pub.txt here (not
+    # pinned: an agent can change it, and decisions.log too; kit decisions verify on the server is what counts); one a line
+    # (the Mac's and the phone's)
+    local f="" k r d
+    if [ -f "$SIGN_PUB_PINNED" ]; then f=$SIGN_PUB_PINNED; elif [ -f "$SIGN_PUB_HERE" ]; then f=$SIGN_PUB_HERE; fi
+    [ -n "$f" ] || die_c no-pub "這台沒有驗簽章的公鑰（${SIGN_PUB_PINNED}，或 Herdr App 的 ${SIGN_PUB_HERE}），簽過的回答不收"
+    d=$(( $(date +%s) - 10#$3 )); [ ${d#-} -le 600 ] || die_c stale-sig "簽章的時間跟現在差超過 10 分鐘，不收（同一個簽章不能再用）：請重新按指紋簽"
+    while IFS= read -r k; do
+        k=$(printf '%s' "$k" | tr -d ' \r'); [ -n "$k" ] || continue
+        dec_check "$1" "$2" "$k"; r=$?
+        [ $r = 0 ] && return 0; [ $r = 2 ] && die_c no-verifier "這台不能驗簽章（沒有 herdr-sign，也沒有 openssl），簽過的回答不收"
+    done < "$f"
+    die_c bad-sig "簽章不對（簽的訊息要跟 kit 組的一字不差：herdr-decision-v1、id、卡、問題、回答、時間、主機）"
+}
 dec_check() { # dec_check MSG SIG PUB (base64; X9.63, 65 bytes) : 0 the signature is good, 1 it is not, 2 nothing here to check it with
     local d r
     if command -v herdr-sign >/dev/null 2>&1; then printf %s "$1" | herdr-sign verify --pub "$3" --sig "$2" >/dev/null 2>&1 && return 0; return 1; fi
@@ -4113,7 +4129,7 @@ cmd_pending() { # kit pending | kit pending add "<what>" [--id ID] [--pid PID | 
                 printf '%s：%s（%s%s%s）\n' "$id" "$P_WHAT" "$(note_ago "$P_AT")" "${P_AGENT:+，$P_AGENT}" "${P_DIR:+，$P_DIR}"
                 [ -z "$P_SAY" ] || printf '  %s打：%s\n' "${P_IN:+到 $P_IN }" "$P_SAY"
                 [ -z "$P_CHOICES" ] || printf '  選項：%s\n' "$(printf '%s\n' "$P_CHOICES" | awk '{ printf "%s%s", (NR > 1 ? "｜" : ""), $0 }')"
-                [ -z "$P_SIGN" ] || echo "  要在 Mac 按指紋簽"
+                [ -z "$P_SIGN" ] || echo "  要按指紋簽（手機或 Mac）"
                 [ -z "$P_FYI" ] || echo "  看就好"
                 [ -z "$P_DEF" ] || printf '  %s 沒人按就照「%s」\n' "$(date -r "$P_AUTO" '+%m/%d %H:%M' 2>/dev/null || date -d "@$P_AUTO" '+%m/%d %H:%M' 2>/dev/null)" "$P_DEF"
             done
@@ -4173,7 +4189,7 @@ cmd_pending() { # kit pending | kit pending add "<what>" [--id ID] [--pid PID | 
             [ -n "$text" ] || die_c usage "$use"
             [ "$(printf '%s' "$text" | wc -c | tr -d ' ')" -le $PEND_MAX ] || die_c too-long "回答太長（最多 ${PEND_MAX} bytes）"
             pend_read "$id" || die_c not_found "沒有 ${id} 這一項（打 kit pending 看有哪些）"
-            [ -z "$P_SIGN" ] || [ -n "$sig" ] || [ "$sub" = sign-message ] || die_c need-sig "這題要在 Mac 按指紋簽（Herdr 的 Kit 面板），不能直接回答"
+            [ -z "$P_SIGN" ] || [ -n "$sig" ] || [ "$sub" = sign-message ] || die_c need-sig "這題要按指紋簽（手機或 Mac 的 Herdr），不能直接回答"
             TN=$(pend_task "$id" "$P_AT"); TF="$TASK_DIR/$TN.tsv"                 # asked in a task: the answer goes there too
             at=${at:-$(date +%s)}; host=${host:-$(hostname -s 2>/dev/null || uname -n)}
             if [ "$sub" = sign-message ]; then                                 # the answer with --sig --at --host takes the same
@@ -4181,10 +4197,7 @@ cmd_pending() { # kit pending | kit pending add "<what>" [--id ID] [--pid PID | 
                 if [ -n "$json" ]; then printf '{"message": %s, "at": %s, "host": %s}\n' "$(json_s "$msg")" "$at" "$(json_s "$host")" >&3; else printf '%s' "$msg"; fi
                 return 0
             fi
-            if [ -n "$sig" ] && [ -f "$SIGN_PUB_HERE" ]; then                 # the Mac that signs: a wrong one is refused before anything is kept
-                msg=$(dec_msg "$id" "${TN:--}" "$P_WHAT" "$text" "$at" "$host")
-                dec_check "$msg" "$sig" "$(tr -d ' \r\n' < "$SIGN_PUB_HERE")" || [ $? = 2 ] || die_c bad-sig "簽章不對（簽的訊息要跟 kit 組的一字不差：herdr-decision-v1、${id}、${TN:--}、問題、回答、${at}、${host}）"
-            fi
+            [ -z "$sig" ] || pend_sig_check "$(dec_msg "$id" "${TN:--}" "$P_WHAT" "$text" "$at" "$host")" "$sig" "$at"   # (refused before anything is kept, #177)
             here_tab                                                   # where it was answered from: kept with it
             [ -z "$TN" ] || [ ! -s "$TF" ] || { task_add answer "$text" "$id"; [ "$PFROM" != auto ] || task_add notice "${id} 沒人按，時間到照預設答「${text}」" ""; }
             mkdir -p "$KIT_CONF" 2>/dev/null
@@ -10425,7 +10438,7 @@ kit - 管理 AI 寫程式工具的 rule、skill、MCP 和 agent
   kit pending add "要你同意：…" [--id 名字] [--choice 選項]... [--task 編號] [--sign | --fyi]
                  [--say "你要打的那一句" [--in 格子]] [--blocking]
                                     agent 或服務在等你同意時記一筆（畫面程式會提醒你）；kit pending done <名字> 拿掉
-                                    --sign：錢、金鑰、下單這種，要你在 Mac 按指紋簽才算數；--fyi：看就好，不用你決定
+                                    --sign：錢、金鑰、下單這種，要你按指紋簽（手機或 Mac）才算數；--fyi：看就好，不用你決定
                                     --say：你要打的那一句，一字不差（--in：到哪一格打）；--blocking：卡住上線，列在最前面
   kit pending answer <名字> <你的回答> [--from desktop|phone|terminal] [--sig 簽章 --at 時間 --host 主機]
                                     回答它：記在 decisions.log、告訴那一格的 agent、拿掉這一筆

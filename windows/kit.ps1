@@ -5707,6 +5707,17 @@ $script:SignPubPinned = '/etc/herdr/decision-sign.pub'                       # t
 function Dec-Msg([string]$id, [string]$task, [string]$q, [string]$a, [string]$at, [string]$h) { # the message herdr-sign signs (as unix/kit's dec_msg)
     "herdr-decision-v1`n$id`n$task`n$q`n$a`n$at`n$h"
 }
+function Pend-SigCheck([string]$msg, [string]$sig, [string]$at) { # an answer's signature checked before it is kept, else refused (as unix/kit's pend_sig_check, #177)
+    $f = if (-not $OnWindows -and (Test-Path -LiteralPath $SignPubPinned -PathType Leaf)) { $SignPubPinned } elseif (Test-Path -LiteralPath $SignPubHere -PathType Leaf) { $SignPubHere } else { '' }
+    if (-not $f) { Die-C no-pub "這台沒有驗簽章的公鑰（${SignPubPinned}，或 Herdr App 的 ${SignPubHere}），簽過的回答不收" }
+    if ([Math]::Abs([DateTimeOffset]::UtcNow.ToUnixTimeSeconds() - [long]$at) -gt 600) { Die-C stale-sig '簽章的時間跟現在差超過 10 分鐘，不收（同一個簽章不能再用）：請重新按指紋簽' }
+    foreach ($k in [IO.File]::ReadAllText($f, $Utf8).Split("`n")) {
+        $k = $k -replace '[ \r]', ''; if (-not $k) { continue }
+        $r = Dec-Check $msg $sig $k
+        if ($r -eq 0) { return }; if ($r -eq 2) { Die-C no-verifier '這台不能驗簽章（.NET 沒有 ECDsa），簽過的回答不收' }
+    }
+    Die-C bad-sig '簽章不對（簽的訊息要跟 kit 組的一字不差：herdr-decision-v1、id、卡、問題、回答、時間、主機）'
+}
 function Dec-Check([string]$msg, [string]$sig, [string]$pub) { # 0 the signature is good, 1 it is not, 2 nothing here to check it with
     # .NET's ECDsa, not herdr-sign or openssl as unix/kit: PowerShell 5.1 adds a newline to what it pipes to a program
     try { $p = [Convert]::FromBase64String($pub); $d = [Convert]::FromBase64String($sig) } catch { return 1 }
@@ -5786,7 +5797,7 @@ function Cmd-Pending($rest) { # kit pending | kit pending add "<what>" [--id ID]
             Say "${id}：$($r[3])（$(Note-Ago $r[2])$(if ($r[6]) { "，$($r[6])" })$(if ($r[1]) { "，$($r[1])" })）"
             if ($r[10]) { Say "  $(if ($r[11]) { "到 $($r[11]) " })打：$($r[10])" }
             if ($r[7]) { Say "  選項：$(($r[7] -split "`n") -join '｜')" }
-            if ($r[8]) { Say '  要在 Mac 按指紋簽' }
+            if ($r[8]) { Say '  要按指紋簽（手機或 Mac）' }
             if ($r[9]) { Say '  看就好' }
             if ($r[13] -and $r[14] -cmatch '^[0-9]+\z') { Say "  $([DateTimeOffset]::FromUnixTimeSeconds([long]$r[14]).ToLocalTime().ToString('MM/dd HH:mm')) 沒人按就照「$($r[13])」" }
         }
@@ -5855,7 +5866,7 @@ function Cmd-Pending($rest) { # kit pending | kit pending add "<what>" [--id ID]
         if (-not $text) { Die-C usage $use }
         if ($Utf8.GetByteCount($text) -gt $PendMax) { Die-C too-long "回答太長（最多 $PendMax bytes）" }
         $r = Pend-Read $id; if (-not $r) { Die-C not_found "沒有 ${id} 這一項（打 kit pending 看有哪些）" }
-        if ($r[8] -and -not $sig -and $sub -ceq 'answer') { Die-C need-sig '這題要在 Mac 按指紋簽（Herdr 的 Kit 面板），不能直接回答' }
+        if ($r[8] -and -not $sig -and $sub -ceq 'answer') { Die-C need-sig '這題要按指紋簽（手機或 Mac 的 Herdr），不能直接回答' }
         $tn = Pend-Task $id $r[2] $null                                  # asked in a task: the answer goes there too
         if (-not $at) { $at = [string][DateTimeOffset]::UtcNow.ToUnixTimeSeconds() }; if (-not $hn) { $hn = Host-Short }
         $tk = if ($tn) { $tn } else { '-' }
@@ -5864,9 +5875,7 @@ function Cmd-Pending($rest) { # kit pending | kit pending add "<what>" [--id ID]
             if ($json) { Out-Json ('{"message": ' + (Json-S $msg) + ', "at": ' + $at + ', "host": ' + (Json-S $hn) + '}') } else { [Console]::Out.Write($msg) }
             return
         }
-        if ($sig -and (Test-Path -LiteralPath $SignPubHere -PathType Leaf)) {   # the Mac that signs: a wrong one is refused before anything is kept
-            if ((Dec-Check (Dec-Msg $id $tk $r[3] $text $at $hn) $sig (([IO.File]::ReadAllText($SignPubHere, $Utf8)) -replace '[ \r\n]', '')) -eq 1) { Die-C bad-sig "簽章不對（簽的訊息要跟 kit 組的一字不差：herdr-decision-v1、${id}、${tk}、問題、回答、${at}、${hn}）" }
-        }
+        if ($sig) { Pend-SigCheck (Dec-Msg $id $tk $r[3] $text $at $hn) $sig $at }   # (refused before anything is kept, #177)
         $ht = Here-Tab                                                   # where it was answered from: kept with it
         if ($tn) { $tf = Join-Path $TaskDir "$tn.tsv"; if ((Test-Path -LiteralPath $tf -PathType Leaf) -and (Get-Item -LiteralPath $tf).Length -gt 0) { Task-Add $tf 'answer' $text $id $ht[1] $ht[0]; if ($from -ceq 'auto') { Task-Add $tf 'notice' "$id 沒人按，時間到照預設答「$text」" '' $ht[1] $ht[0] } } }
         $log = Join-Path $KitConf 'decisions.log'
@@ -12001,7 +12010,7 @@ kit - 管理 AI 寫程式工具的 rule、skill、MCP 和 agent
   kit pending add "要你同意：…" [--id 名字] [--choice 選項]... [--task 編號] [--sign | --fyi]
                  [--say "你要打的那一句" [--in 格子]] [--blocking]
                                     agent 或服務在等你同意時記一筆（畫面程式會提醒你）；kit pending done <名字> 拿掉
-                                    --sign：錢、金鑰、下單這種，要你在 Mac 按指紋簽才算數；--fyi：看就好，不用你決定
+                                    --sign：錢、金鑰、下單這種，要你按指紋簽（手機或 Mac）才算數；--fyi：看就好，不用你決定
                                     --say：你要打的那一句，一字不差（--in：到哪一格打）；--blocking：卡住上線，列在最前面
   kit pending answer <名字> <你的回答> [--from desktop|phone|terminal] [--sig 簽章 --at 時間 --host 主機]
                                     回答它：記在 decisions.log、告訴那一格的 agent、拿掉這一筆
