@@ -551,8 +551,8 @@ agent 停下來等你點頭（例如要你同意才能裝、才能上線）時�
 
 `kit office mine`（0.32.14 起，api 1.60）：「找我的」，要你（站長）看的事一份清單，Kit 面板和手機用同一支。放卡片那台算；別台（`office.conf` 有 `tasks=`）轉過去跑，kit.ps1 只轉送。`--json` 印 `{"items": [...], "counts": {...}, "channels": [...]}`：
 
-- `items` 依序：`ask`（等你答：`kit pending` 有選項的題）、`turn`（要你做：沒有選項、要你在某格說一句 `say`／`in`、或要簽章 `sign`）、`ci`（某個 repo 最新跑完的是紅的，一天內）、`stuck`（巡邏卡住的卡，同一張卡只一則，`n` 是幾條、`at` 是最久那條）。每則有 `id`、`kind`、`card`、`title`（卡名）、`channel`、`text`（人話）、`who`、`at`（Unix 毫秒）；題目多了 `say`、`in`、`sign`、`default`、`due`（時間到照預設答，沒有是 `null`）、`choices`；`ci` 多 `repo`。
-- `counts`：`ask` 的 `n`、`oldest`；`turn` 的 `n`、`overdue`（掛超過一天）、`oldest`；`stuck` 的 `n`、`oldest`、`card`（最久那張）；`red` 的 `n`。
+- `items` 依序：`ask`（等你答：`kit pending` 有選項的題）、`turn`（要你做：沒有選項、要你在某格說一句 `say`／`in`、或要簽章 `sign`）、`reply`（回你：你在 App 或手機答了某張卡的題之後，別格在那張卡上的回話，一張卡留最新的；一天內）、`ci`（某個 repo 最新跑完的是紅的，一天內；`step` 是紅在哪一步，從 CI 的說明取）、`stuck`（巡邏卡住的卡，同一張卡只一則，`n` 是幾條、`at` 是最久那條）。每則有 `id`、`kind`、`card`、`title`（卡名）、`channel`、`text`（人話）、`who`、`at`（Unix 毫秒）；題目多了 `say`、`in`、`sign`、`default`、`due`（時間到照預設答，沒有是 `null`）、`choices`；`ci` 多 `repo`。
+- `counts`：`ask` 的 `n`、`oldest`；`turn` 的 `n`、`overdue`（掛超過一天）、`oldest`；`stuck` 的 `n`、`oldest`、`card`（最久那張）；`red` 的 `n`、`step`（最新那個紅的哪一步）；`reply` 的 `n`。
 - `channels`：每個頻道 `waits`（題目）、`stuck`（卡住的卡）。
 - `--clear <id>` 清掉一則（記在 `notes/tasks/mine-cleared.tsv`，換台手機還在），之後不再列；同一件事再來（卡又卡住）`id` 會不一樣，會再列。`--cleared` 列清掉的（最新 50 則）。
 

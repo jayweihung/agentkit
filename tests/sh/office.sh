@@ -58,9 +58,17 @@ check "office mine --json: turn (a question with no choices), ci (repo1 red), st
 it=d[\"items\"]; assert [(x[\"kind\"], x[\"id\"]) for x in it]==[(\"turn\",\"ask:q1\"),(\"ci\",\"ci:aaaa1111\"),(\"stuck\",\"stuck:7:${o}\")], it
 assert it[0][\"card\"]==7 and it[0][\"title\"]==\"卡住的\" and it[0][\"channel\"]==\"office\" and it[0][\"text\"]==\"要你決定\" and it[0][\"choices\"]==[] and it[0][\"sign\"] is False, it[0]
 assert it[1][\"repo\"]==\"repo1\" and it[1][\"text\"]==\"紅了\" and it[2][\"n\"]==2 and it[2][\"at\"]==${o}000, it
-assert d[\"counts\"]=={\"ask\":{\"n\":0,\"oldest\":None},\"turn\":{\"n\":1,\"overdue\":0,\"oldest\":${o}000},\"stuck\":{\"n\":1,\"oldest\":${o}000,\"card\":7},\"red\":{\"n\":1}} and d[\"channels\"]==[{\"channel\":\"office\",\"waits\":1,\"stuck\":1}], d" && [ "$(printf "%s\n" "$o2" | head -n 1)" = "等你答 0、要你做 1（逾期 0）、卡住 1、CI 紅 1" ]'
+assert d[\"counts\"]=={\"ask\":{\"n\":0,\"oldest\":None},\"turn\":{\"n\":1,\"overdue\":0,\"oldest\":${o}000},\"stuck\":{\"n\":1,\"oldest\":${o}000,\"card\":7},\"red\":{\"n\":1,\"step\":None},\"reply\":{\"n\":0}} and d[\"channels\"]==[{\"channel\":\"office\",\"waits\":1,\"stuck\":1}], d" && [ "$(printf "%s\n" "$o2" | head -n 1)" = "等你答 0、要你做 1（逾期 0）、回你 0、卡住 1、CI 紅 1" ]'
 out=$(ok mine --clear "stuck:7:$o" --json 2>/dev/null); rc=$?; o2=$(ok mine --json 2>/dev/null); o3=$(ok mine --cleared --json 2>/dev/null); e1=$(ok mine --clear "a b" 2>&1); r1=$?
 check "office mine --clear: kept, left out of the list (the rest stay); --cleared lists it; a bad id: usage" '[ $rc -eq 0 ] && printf "%s" "$out" | mj /dev/stdin "assert d=={\"cleared\":\"stuck:7:$o\"}, d" && printf "%s" "$o2" | mj /dev/stdin "assert [x[\"id\"] for x in d[\"items\"]]==[\"ask:q1\",\"ci:aaaa1111\"] and d[\"counts\"][\"stuck\"][\"n\"]==0, d" && printf "%s" "$o3" | mj /dev/stdin "assert [x[\"id\"] for x in d[\"cleared\"]]==[\"stuck:7:$o\"], d" && [ $r1 -ne 0 ] && case $e1 in *編號只能*) true;; *) false;; esac'
+printf '%s\tci\tdddd4444\tfail\t#9 CI 紅（dddd444）：② Unit 沒過\trepo1\tt9\n' $r >> "$TD/events.tsv"
+cp "$TD/7.tsv" "$OF/c7"; cp "$OF/conf/decisions.log" "$OF/d0" 2>/dev/null || : > "$OF/d0"; printf '%s\tq1\t要你決定\t好\th\tt7\tdev\t\t\tdesktop\t\n' $((o + 1)) >> "$OF/conf/decisions.log"
+printf '%s\treply\tdev\tt7\t照你說的改好了\t\n%s\treply\t\thome/jay\t程式的通知\t\n' $r $r >> "$TD/7.tsv"
+out=$(ok mine --json 2>/dev/null)
+check "office mine: a tab's reply after you answered on that card (reply; a program's line not), a red run's step from its text" 'printf "%s" "$out" | mj /dev/stdin "
+it=[x for x in d[\"items\"] if x[\"kind\"] in (\"reply\",\"ci\")]; assert [(x[\"kind\"], x[\"id\"], x[\"who\"], x[\"text\"]) for x in it]==[(\"reply\",\"reply:7:$r\",\"t7\",\"照你說的改好了\"),(\"ci\",\"ci:dddd4444\",\"t9\",\"#9 CI 紅（dddd444）：② Unit 沒過\")], it
+assert it[1][\"step\"]==\"② Unit 沒過\" and d[\"counts\"][\"red\"]=={\"n\":1,\"step\":\"② Unit 沒過\"} and d[\"counts\"][\"reply\"]=={\"n\":1}, d"'
+cp "$OF/c7" "$TD/7.tsv"; cp "$OF/d0" "$OF/conf/decisions.log"
 printf '%s\tci\tcccc3333\tok\t綠了\trepo1\tt9\n' $r >> "$TD/events.tsv"
 check "office mine: a repo green again: not red" 'ok mine --json 2>/dev/null | mj /dev/stdin "assert d[\"counts\"][\"red\"][\"n\"]==0, d"'
 cp "$OF/ev0" "$TD/events.tsv"; rm -f "$TD/mine-cleared.tsv"

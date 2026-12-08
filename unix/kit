@@ -5857,6 +5857,19 @@ EOF
         printf '%s\037%s\037%s\037%s\037%s\037%s\037%s\n' "$k" "ask:$id" "$(pend_task "$id" "$P_AT" "$c")" "${P_AT:-0}" "${P_AGENT:-$P_TAB}" "$(printf '%s' "$P_WHAT" | tr '\t\n\r' '   ')" "$z"
     done
 }
+mine_replies() { # mine_replies : a tab's reply on a card after you answered its question there (the App or the phone, a day back), the newest per card: lines as mine_asks'
+    # shortcut: only answers to kit pending count as "you said"; a word you send a tab straight (hc) is not kept by kit, add it when the App keeps it
+    local c t
+    [ -f "$KIT_CONF/decisions.log" ] || return 0
+    { task_asks | sed 's/^/A	/'; tail -n 200 "$KIT_CONF/decisions.log" | sed 's/^/D	/'; } | LC_ALL=C awk -F'\t' -v now="$(date +%s)" '
+        $1 == "A" { C[$2] = $4; next }
+        $1 == "D" && $2 ~ /^[0-9]+$/ && now - $2 < 86400 && ($11 == "desktop" || $11 == "phone") && ($3 in C) { if ($2 > T[C[$3]]) T[C[$3]] = $2 }
+        END { for (c in T) print c "\t" T[c] }' | while IFS=$TAB read -r c t; do
+        [ -f "$TASK_DIR/$c.tsv" ] || continue
+        LC_ALL=C awk -F'\t' -v c="$c" -v t="$t" '$2 == "reply" && $1 + 0 > t + 0 && $4 ~ /(^|\/)t[0-9][0-9a-z]*$/ { l = $0 }
+            END { if (l == "") exit; split(l, F, "\t"); x = F[5]; gsub(/[\001-\037]/, " ", x); printf "reply\037reply:%s:%s\037%s\037%s\037%s\037%s\037\"n\": 1\n", c, F[1], c, F[1], F[4], x }' "$TASK_DIR/$c.tsv"
+    done
+}
 office_mine() {
     local f="$TASK_DIR/mine-cleared.tsv" id x w sy n ch c cm in st rd now z k dv
     if [ -n "$mc" ]; then
@@ -5882,9 +5895,13 @@ office_mine() {
     rd=$( [ -f "$TASK_DIR/events.tsv" ] && tail -n 3000 "$TASK_DIR/events.tsv" | LC_ALL=C awk -F'\t' -v now="$now" '   # each repo (else who sent it): its newest finished run
         # shortcut: a repo is its events'"'"' repo field, else the sender (app-ci sends qt-app'"'"'s main and its PRs as one); a field per branch if that ever matters
         $2 == "ci" && ($4 == "ok" || $4 == "fail") { g = $6 != "" ? $6 : $7; L[g] = $0 }
-        END { for (g in L) { split(L[g], F, "\t"); if (F[4] == "fail" && now - F[1] < 86400) printf "ci\037ci:%s\037\037%s\037%s\037%s\037\"repo\": \"%s\"\n", substr(F[3], 1, 12), F[1], F[7], F[5], g } }')
+        function q(s) { gsub(/\\/, "\\\\", s); gsub(/"/, "\\\"", s); return "\"" s "\"" }
+        END { for (g in L) { split(L[g], F, "\t"); if (F[4] != "fail" || now - F[1] >= 86400) continue
+            p = index(F[5], "："); st = p ? substr(F[5], p + 3) : ""   # app-ci'"'"'s text: "#5654 CI 紅（e02026a）：② Backend Unit Test 2/2 沒過"
+            printf "ci\037ci:%s\037\037%s\037%s\037%s\037\"repo\": %s, \"step\": %s\037%s\n", substr(F[3], 1, 12), F[1], F[7], F[5], q(g), (st != "" ? q(st) : "null"), st } }')
+    rp=$(mine_replies)
     cm=$(set -- "$TASK_DIR"/[0-9]*.tsv; [ -f "$1" ] && LC_ALL=C awk -F'\t' 'FNR == 1 { f = FILENAME; sub(/.*\//, "", f); sub(/\.tsv$/, "", f); print f "\t" $6 "\t" $5 }' "$@")
-    { printf '%s\n' "$cm" | sed 's/^/C\t/'; [ ! -f "$f" ] || sed 's/^/X\t/' "$f"; printf '%s\n%s\n%s\n' "$in" "$st" "$rd"; } | LC_ALL=C awk -F"$US" -v j="$json" -v now="$now" '
+    { printf '%s\n' "$cm" | sed 's/^/C\t/'; [ ! -f "$f" ] || sed 's/^/X\t/' "$f"; printf '%s\n%s\n%s\n%s\n' "$in" "$rp" "$st" "$rd"; } | LC_ALL=C awk -F"$US" -v j="$json" -v now="$now" '
         function q(s) { gsub(/\\/, "\\\\", s); gsub(/"/, "\\\"", s); gsub(/[\001-\037]/, " ", s); return "\"" s "\"" }
         function qn(s) { return s == "" ? "null" : q(s) }
         function ago(s,  d) { d = now - s; return d < 3600 ? int(d / 60) " 分" : d < 86400 ? int(d / 3600) " 小時" : int(d / 86400) " 天" }
@@ -5894,18 +5911,19 @@ office_mine() {
         { k = $1; c = $3; m++; K[m] = k; ch = c != "" ? CH[c] : ""
           if (k == "ask" || k == "turn") { N[k]++; if (!O[k] || $4 < O[k]) O[k] = $4; if (k == "turn" && now - $4 > 86400) OD++ }
           if (k == "stuck") { N[k]++; if (!O[k] || $4 < O[k]) { O[k] = $4; OI = c } }
-          if (k == "ci") N[k]++
-          if (ch != "" && k != "ci") { if (!(ch in CA)) { cn++; CN[cn] = ch }; if (k == "stuck") CS[ch]++; else CA[ch]++ }
+          if (k == "ci") { N[k]++; if ($4 >= RT) { RT = $4; RS = $8 } }
+          if (k == "reply") N[k]++
+          if (ch != "" && (k == "ask" || k == "turn" || k == "stuck")) { if (!(ch in CA)) { cn++; CN[cn] = ch }; if (k == "stuck") CS[ch]++; else CA[ch]++ }
           if (j) J[m] = "{\"id\": " q($2) ", \"kind\": \"" k "\", \"card\": " (c != "" ? c : "null") ", \"title\": " qn(c != "" ? TI[c] : "") ", \"channel\": " qn(ch) ", \"text\": " q($6) ", \"who\": " qn($5) ", \"at\": " $4 "000, " $7 "}"
-          else J[m] = (k == "ask" ? "等你答" : k == "turn" ? "要你做" : k == "stuck" ? "卡住" : "CI 紅") (c != "" ? " #" c : "") "（" ago($4) (($5 != "") ? "，" $5 : "") "）：" $6 "　[" $2 "]" }
+          else J[m] = (k == "ask" ? "等你答" : k == "turn" ? "要你做" : k == "reply" ? "回你" : k == "stuck" ? "卡住" : "CI 紅") (c != "" ? " #" c : "") "（" ago($4) (($5 != "") ? "，" $5 : "") "）：" $6 "　[" $2 "]" }
         END {
-          if (!j) { printf "等你答 %d、要你做 %d（逾期 %d）、卡住 %d、CI 紅 %d\n", N["ask"], N["turn"], OD, N["stuck"], N["ci"]
-            for (o = 0; o < 4; o++) for (i = 1; i <= m; i++) if (K[i] == (o == 0 ? "ask" : o == 1 ? "turn" : o == 2 ? "ci" : "stuck")) print J[i]
+          if (!j) { printf "等你答 %d、要你做 %d（逾期 %d）、回你 %d、卡住 %d、CI 紅 %d\n", N["ask"], N["turn"], OD, N["reply"], N["stuck"], N["ci"]
+            for (o = 0; o < 5; o++) for (i = 1; i <= m; i++) if (K[i] == (o == 0 ? "ask" : o == 1 ? "turn" : o == 2 ? "reply" : o == 3 ? "ci" : "stuck")) print J[i]
             if (m) print "（清掉一則：kit office mine --clear <[] 裡的編號>）"; exit }
           printf "{\"items\": ["; s = ""
-          for (o = 0; o < 4; o++) for (i = 1; i <= m; i++) if (K[i] == (o == 0 ? "ask" : o == 1 ? "turn" : o == 2 ? "ci" : "stuck")) { printf "%s%s", s, J[i]; s = ", " }
-          printf "], \"counts\": {\"ask\": {\"n\": %d, \"oldest\": %s}, \"turn\": {\"n\": %d, \"overdue\": %d, \"oldest\": %s}, \"stuck\": {\"n\": %d, \"oldest\": %s, \"card\": %s}, \"red\": {\"n\": %d}}, \"channels\": [", \
-            N["ask"], (O["ask"] ? O["ask"] "000" : "null"), N["turn"], OD, (O["turn"] ? O["turn"] "000" : "null"), N["stuck"], (O["stuck"] ? O["stuck"] "000" : "null"), (OI != "" ? OI : "null"), N["ci"]
+          for (o = 0; o < 5; o++) for (i = 1; i <= m; i++) if (K[i] == (o == 0 ? "ask" : o == 1 ? "turn" : o == 2 ? "reply" : o == 3 ? "ci" : "stuck")) { printf "%s%s", s, J[i]; s = ", " }
+          printf "], \"counts\": {\"ask\": {\"n\": %d, \"oldest\": %s}, \"turn\": {\"n\": %d, \"overdue\": %d, \"oldest\": %s}, \"stuck\": {\"n\": %d, \"oldest\": %s, \"card\": %s}, \"red\": {\"n\": %d, \"step\": %s}, \"reply\": {\"n\": %d}}, \"channels\": [", \
+            N["ask"], (O["ask"] ? O["ask"] "000" : "null"), N["turn"], OD, (O["turn"] ? O["turn"] "000" : "null"), N["stuck"], (O["stuck"] ? O["stuck"] "000" : "null"), (OI != "" ? OI : "null"), N["ci"], qn(RS), N["reply"]
           for (i = 1; i <= cn; i++) printf "%s{\"channel\": %s, \"waits\": %d, \"stuck\": %d}", (i > 1 ? ", " : ""), q(CN[i]), CA[CN[i]], CS[CN[i]]
           print "]}" }' | if [ -n "$json" ]; then cat >&3; else cat; fi
 }
