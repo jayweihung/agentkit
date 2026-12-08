@@ -12162,7 +12162,8 @@ try {
         'uninstall' { Cmd-Uninstall $rest }
         'self-update' { Cmd-SelfUpdate }
         'api' { Say $KitApi }     # the version of what programs read (README: 給程式讀的介面)
-        { $_ -in '--version', 'version' } { Say "kit $KitVersion" }
+        { $_ -in '--version', 'version' } { $rf = Join-Path $KitLib '.rev'; $r = if (Test-Path -LiteralPath $rf -PathType Leaf) { (Read-Text $rf).Trim() } else { '' }
+            if ($r.Length -ge 7) { $r = " ($($r.Substring(0, 7)))" } else { $r = '' }; Say "kit $KitVersion$r" }   # the commit too (as unix/kit; #71)
         { $_ -in '', '-h', '--help', 'help' } { Usage }
         '__json-get' { $v = Json-Get $rest[0] $rest[1]; if ($null -eq $v) { exit 1 }; Say $v }   # for tests
         '__dir-hash' { Say (Dir-Hash @($rest)[0]) }                                                  # for tests

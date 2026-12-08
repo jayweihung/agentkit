@@ -36,7 +36,7 @@ out=$("$HOME/.local/bin/kit" status --json 2>/dev/null)
 check "status --json: self is the clone kit was installed from (name from its origin) and the commit installed" 'echo "$out" | grep -qxF "  \"self\": {\"name\": \"clone\", \"commit\": \"$(git -C "$R" rev-parse HEAD)\", \"approved\": null},"'
 sh "$U/unix/install.sh" --quiet --rev nosuch >/dev/null 2>&1; r1=$?; v=$("$HOME/.local/bin/kit" --version)
 git -C "$U" branch -q --unset-upstream; out=$("$HOME/.local/bin/kit" self-update 2>&1)
-check "install.sh --rev not a commit: refused, kit as it was; self-update without an upstream: the clone's HEAD, said so" '[ $r1 -ne 0 ] && [ "$v" = "kit 0.1.1" ] && echo "$out" | grep -qF "現在的分支沒有 upstream，裝的是本機的 HEAD" && "$HOME/.local/bin/kit" --version | grep -q "kit 9.9.9" && [ "$(cat "$HOME/.local/share/agentkit/.rev")" = "$(git -C "$U" rev-parse HEAD)" ]'
+check "install.sh --rev not a commit: refused, kit as it was; self-update without an upstream: the clone's HEAD, said so" '[ $r1 -ne 0 ] && printf "%s" "$v" | grep -qxE "kit 0[.]1[.]1 [(][0-9a-f]{7}[)]" && echo "$out" | grep -qF "現在的分支沒有 upstream，裝的是本機的 HEAD" && "$HOME/.local/bin/kit" --version | grep -q "kit 9.9.9" && [ "$(cat "$HOME/.local/share/agentkit/.rev")" = "$(git -C "$U" rev-parse HEAD)" ]'
 "$HOME/.local/bin/kit" uninstall --self >/dev/null 2>&1
 # a new Mac: zsh, no startup files at all
 H2="$T/home2"; mkdir -p "$H2"

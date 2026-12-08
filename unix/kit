@@ -10494,7 +10494,8 @@ case ${1:-} in
     outdated)  shift; cmd_outdated "$@";;
     status)    shift; cmd_status "$@" >&3;;
     api)       echo "$KIT_API";;   # the version of what programs read (README: 給程式讀的介面)
-    --version|version) echo "kit $KIT_VERSION";;
+    --version|version) r=$(cat "$KIT_LIB/.rev" 2>/dev/null) || r=""   # (.rev: the commit installed; a kit run from its clone: none)
+        echo "kit $KIT_VERSION${r:+ (${r:0:7})}";;   # the commit too: changes after a version came out keep its number (#71: 0.32.7 twice, a fix taken for missing)
     ""|-h|--help|help) usage;;
     *) die "沒有這個指令：$1（打 kit help）";;
 esac
