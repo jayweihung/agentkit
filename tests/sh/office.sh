@@ -9,7 +9,7 @@ unset HC_TERMINAL_ID KIT_TAB
 OF="$T/office"; W="$OF/Office"; mkdir -p "$W" "$OF/fakehc" "$OF/conf/tabs/t3" "$OF/conf/tabs/t7"
 git -C "$W" init -q
 printf 'agent\tboss\n' > "$OF/conf/tabs/t3/tab.tsv"; printf 'agent\tdev\n' > "$OF/conf/tabs/t7/tab.tsv"
-FHC="$OF/fakehc"; printf '#!/bin/sh\ncase "$*" in *--help) echo "--ttl"; exit 0;; esac\ncase $1 in ls) cat "$(dirname "$0")/ls.json" 2>/dev/null || echo {}; exit;; esac\ncase $1 in get) echo "{\\"pid\\": 1, \\"status\\": \\"idle\\"}"; exit;; esac\nprintf "%%s\\n" "$*" | sed -E "s/ [0-2][0-9]:[0-5][0-9] / /" >> "%s/log"\necho "{\\"queued\\":true}"\n' "$FHC" > "$FHC/hc"; chmod +x "$FHC/hc"; : > "$FHC/log"
+FHC="$OF/fakehc"; printf '#!/bin/sh\ncase "$*" in *--help) echo "--ttl"; exit 0;; esac\ncase $1 in ls) cat "$(dirname "$0")/ls.json" 2>/dev/null || echo {}; exit;; esac\ncase $1 in get) cat "$(dirname "$0")/get.json" 2>/dev/null || echo "{\\"pid\\": 1, \\"status\\": \\"idle\\"}"; exit;; esac\nprintf "%%s\\n" "$*" | sed -E "s/ [0-2][0-9]:[0-5][0-9] / /" >> "%s/log"\necho "{\\"queued\\":true}"\n' "$FHC" > "$FHC/hc"; chmod +x "$FHC/hc"; : > "$FHC/log"
 ok() { ( cd "$W" && AGENTKIT_CONFIG="$OF/conf" "$KIT" office "$@" ); }
 op() { ( cd "$W" && AGENTKIT_CONFIG="$OF/conf" "$PWSH" -NoProfile -File "$HERE/../windows/kit.ps1" office "$@" ); }
 tk() { ( cd "$W" && AGENTKIT_CONFIG="$OF/conf" "$KIT" task "$@" ); }
@@ -85,6 +85,11 @@ LP=$(printf '/很長的資料夾%.0s' 1 2 3 4 5 6 7 8 9 10 11 12); printf '{"ter
 for k in 1 2; do PATH="$FHC:$PATH" KIT_STUCK_MIN=0 ok patrol >/dev/null 2>&1; done; sL=$(cat "$OF/conf/notes/pending/stuck-macbook-air-of-someone-t16q" 2>/dev/null)
 printf '%s' '{"terminals":[]}' > "$FHC/ls.json"; PATH="$FHC:$PATH" KIT_STUCK_MIN=0 ok patrol >/dev/null 2>&1; rm -f "$FHC/ls.json"
 check "office patrol: an agent stuck at its first prompt (hc: blocked, turn 0) KIT_STUCK_MIN minutes: a kit pending naming the machine and cell, steps with hc attach <cell> to copy (a background cell is drawn nowhere); one already talking is not; gone when it moves on; a long folder and Chinese cell name: a shorter question, still asked (#213, t1h)" 'echo "$s1" | grep -q "要你按：far9/t1p 的 claude-code 開起來就停在第一個提示" && echo "$s1" | grep -q "	step	在任一個終端機貼上這行，接到那一格	hc attach far9/t1p	" && [ -z "$s8" ] && [ ! -e "$PSF" ] && [ ! -e "$OF/conf/notes/stuck/stuck-far9-t1p" ] && echo "$sL" | grep -q "要你按：macbook-air-of-someone/t16q" && ! echo "$sL" | grep -q "很長的資料夾"'
+printf '%s' '{"terminals":[{"address":"far9/t1h","agent":"claude-code","cwd":"/home/x","state":"live","status":"blocked","turn":1193}]}' > "$FHC/ls.json"; printf '%s' '{"status": {"kind": "permission", "msg": "trust this folder", "state": "blocked"}}' > "$FHC/get.json"
+for k in 1 2; do PATH="$FHC:$PATH" KIT_STUCK_MIN=0 ok patrol >/dev/null 2>&1; done; sR=$( [ -e "$OF/conf/notes/pending/stuck-far9-t1h" ] && echo y )
+printf '%s' '{"status": {"kind": "permission", "msg": "Allow Bash?", "state": "blocked"}}' > "$FHC/get.json"; PATH="$FHC:$PATH" KIT_STUCK_MIN=0 ok patrol >/dev/null 2>&1; sA=$( [ -e "$OF/conf/notes/pending/stuck-far9-t1h" ] && echo y )
+rm -f "$FHC/ls.json" "$FHC/get.json"; PATH="$FHC:$PATH" KIT_STUCK_MIN=0 ok patrol >/dev/null 2>&1
+check "office patrol: a resumed agent (turn 1193) at the trust prompt (hc get: msg trust this folder) is asked too; another permission prompt mid-talk is not (#213: t1h restarted in ~)" '[ "$sR" = y ] && [ -z "$sA" ]'
 e1=$(ok patrol --idle x --json 2>/dev/null); r1=$?; e2=$(ok patrol extra 2>&1); r2=$?; e3=$(ok patrol --idle 2>&1); r3=$?; e4=$(ok patrol --idle 1234567 2>&1); r4=$?
 check "office patrol: --idle not digits, too big, missing; a word: refused" '[ $r1 -ne 0 ] && printf "%s" "$e1" | mj /dev/stdin "assert d[\"error\"][\"code\"]==\"usage\"" && [ $r2 -ne 0 ] && [ $r3 -ne 0 ] && [ $r4 -ne 0 ]'
 check "api: 1.60; help has kit office" '[ "$(kit api)" = 1.60 ] && kit help 2>&1 | grep -q "^  kit office say " && kit help 2>&1 | grep -q "^  kit office patrol "'

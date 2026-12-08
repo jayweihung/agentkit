@@ -7305,8 +7305,12 @@ start_stuck() { # (kit office patrol, unix only: kit.ps1 has no hc ls patrol) an
         $1 == "terminals" && NF == 4 { i = $2 + 0; if (i > n) n = i; v = unq($4); gsub(/[\t\r\n]/, " ", v)
             if ($3 == "address") a[i] = v; else if ($3 == "agent") g[i] = v; else if ($3 == "state") s[i] = v
             else if ($3 == "status") t[i] = v; else if ($3 == "turn") u[i] = v; else if ($3 == "where") w[i] = v; else if ($3 == "cwd") c[i] = v }
-        END { for (i = 0; i <= n; i++) if (a[i] != "" && s[i] == "live" && t[i] == "blocked" && u[i] + 0 == 0 && g[i] ~ /^(claude-code|claude|codex|omp|pi)$/)
-            print a[i] "\t" g[i] "\t" w[i] "\t" c[i] }' > "$d/.now" || return 0
+        END { for (i = 0; i <= n; i++) if (a[i] != "" && s[i] == "live" && t[i] == "blocked" && g[i] ~ /^(claude-code|claude|codex|omp|pi)$/)
+            print a[i] "\t" g[i] "\t" w[i] "\t" c[i] "\t" u[i] + 0 }' > "$d/.all" || return 0
+    while IFS=$TAB read -r a g w c t; do                              # turn 0, or a resumed one (its turns go on) whose prompt hc says is the trust one (#213: t1h restarted in ~ at turn 1193)
+        [ "$t" = 0 ] || hc get "$a" --json 2>/dev/null </dev/null | grep -qi '"msg": *"[^"]*trust' || continue
+        printf '%s\t%s\t%s\t%s\n' "$a" "$g" "$w" "$c"
+    done < "$d/.all" > "$d/.now"
     while IFS=$TAB read -r a g w c; do
         [ -n "$a" ] || continue
         id="stuck-$(printf '%s' "$a" | tr -c 'A-Za-z0-9._\n-' '-')"; f="$d/$id"
