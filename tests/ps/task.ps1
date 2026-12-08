@@ -249,7 +249,7 @@ KitJ task new '改派' --json; $y = (J).id; Kit task act $y '修測試' --agent 
 $env:HC_TERMINAL_ID = 't12'; Kit task stopcheck; $o7 = $out; $env:HC_TERMINAL_ID = 't11'; Kit task stopcheck; $o8 = $out; Remove-Item env:HC_TERMINAL_ID
 Check 'task act N K --agent X: action K given to X (show, stopcheck: X has it, the old one not)' { $o6 -match "行動 #1 改給 be" -and $j6.acts[0].agent -ceq 'be' -and $o7 -match "#$y " -and $o8 -notmatch "#$y " }
 Kit help
-Check 'help: kit event, task act --wait' { $out -match '(?m)^  kit event ci\|pr\|deploy\|review\|ask\|on ' -and $out -match '(?m)^  kit task act <編號> <行動編號> --wait ' }
+Check 'help: kit event, task act --wait' { $out -match '(?m)^  kit event ci\|scratch\|pr\|deploy\|review\|ask\|on ' -and $out -match '(?m)^  kit task act <編號> <行動編號> --wait ' }
 # what you say on a card goes to the one who took it; the card waits for its answer (kit 0.31.9, kit api 1.45)
 KitJ task new '問問看' --json; $u = (J).id
 $env:HC_TERMINAL_ID = 't7'; Kit task take $u; Remove-Item env:HC_TERMINAL_ID

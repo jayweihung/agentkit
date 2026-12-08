@@ -4865,7 +4865,7 @@ task_askwho() { # task_askwho K : action K waits ask:<a tab or agent>: that one 
     [ "$t" != "${H_TAB:-}" ] || return 0
     x=$(LC_ALL=C awk -F'\t' -v k="$1" '$1 ~ /^[0-9]+$/ && NF >= 5 && $2 == "act" && ++n == k { print $5; exit }' "$TF")
     ch=$(task_cards tabs "$TF" | head -n 1)
-    task_wake1 "" "$t" "告訴 ${WKEY}：行動 #$1 在等它回" "[#${ch:+$ch #}$TN] ${H_AGENT:-${H_TAB:-有人}} 在等你回（行動 #$1）：${x}（回：kit task say $TN --kind reply \"…\"）" "task:${TN}:ask:$1"
+    task_wake1 "" "$t" "告訴 ${WKEY}：行動 #$1 在等它回" "[#${ch:+$ch #}$TN] ${H_AGENT:-${H_TAB:-有人}} 在等你回（行動 #$1）：${x}（回答時：kit task say $TN --kind reply --answers $1 \"…\"；只回進度不加 --answers）" "task:${TN}:ask:$1"
 }
 task_wait() { # task_wait K : a wait line for action K on $TF (wait_spec's WKIND WKEY WETA; eta: time's own time, else now + WETA
     # minutes, else none); WSAY its eta for people
@@ -5296,8 +5296,8 @@ goals_show() { # goals_show text|json : the goal numbers last read (office-goals
           print $4 "：" (v != "" ? v : "沒量到") "，上限 " $2 (v == "" ? "" : v + 0 <= $2 + 0 ? "，到了" : "，沒到") "，負責 " $3 (c != "" ? "，任務 #" c : "") }'
 }
 cmd_task() { # kit task new|list|show|say|set|take|done|act|meet|stopcheck ... (README: kit task)
-    local use="用法：kit task new \"一句話\" [--channel 頻道 [--from-msg 訊息編號]] [--to agent] [--private] [--json] | kit task list [--all] [--find 字] [--json] | kit task show <編號> [--json] | kit task say <編號> \"話\" [--kind reply|fyi|notice] [--to agent] [--on 機器] [--json] | kit task set <編號> state|channel|title|goal|verify|why|bounds <值> | kit task set <編號> sent|reviewed|live [sha|--file 檔|--read repo或檔] [--from sha] [--machine 機器] [--on 機器] | kit task take <編號> [--off] | kit task done <編號> \"下次怎麼改\" --proof \"跑了什麼、看到什麼\" [--all] | kit task goal <編號> --owner agent --due HH:MM|\"YYYY-MM-DD HH:MM\" --when \"完成條件\" | kit task act <編號> \"行動\" [--agent agent] [--after 行動編號]... [--wait 種類:鍵 [--eta 分鐘]] [--json] | kit task act <編號> <行動編號> --wait 種類:鍵 [--eta 分鐘] [--json] | kit task act <編號> <行動編號> done --proof \"跑了什麼、看到什麼\" [--json] | kit task act <編號> <行動編號> --agent agent [--json] | kit task meet <編號> --with agent,agent... \"題目\" [--json] | kit task meet <編號> --close \"結論\" [--json] | kit task meet <編號> [--step 1-4] [--option \"做法\"]... [--recommend 第幾個] [--json] | kit task stopcheck [--hook] [--json]"
-    local cw="" cl="" kown="" sub=${1:-} json="" hook="" hin="" s0="" uw="" all="" find="" ch="" to="" priv="" kind=reply off="" dd="" np=0 mst="" mop="" mrc="" p1="" p2="" p3="" w0="" w1="" w2="" a t out w tabs="" sent="" fail="" aft="" nk k j x ag ok wi="" cl="" far="" args wt="" eta="" sfx fm="" uq="" on="" f fb="" mc="" tre="" fr="" ff="" rd="" hw="" pf="" og="" od="" ow="" rv="" pre=()
+    local use="用法：kit task new \"一句話\" [--channel 頻道 [--from-msg 訊息編號]] [--to agent] [--private] [--json] | kit task list [--all] [--find 字] [--json] | kit task show <編號> [--json] | kit task say <編號> \"話\" [--kind reply|fyi|notice] [--answers 行動,行動] [--to agent] [--on 機器] [--json] | kit task set <編號> state|channel|title|goal|verify|why|bounds <值> | kit task set <編號> sent|reviewed|live [sha|--file 檔|--read repo或檔] [--from sha] [--machine 機器] [--on 機器] | kit task take <編號> [--off] | kit task done <編號> \"下次怎麼改\" --proof \"跑了什麼、看到什麼\" [--all] | kit task goal <編號> --owner agent --due HH:MM|\"YYYY-MM-DD HH:MM\" --when \"完成條件\" | kit task act <編號> \"行動\" [--agent agent] [--after 行動編號]... [--wait 種類:鍵 [--eta 分鐘]] [--json] | kit task act <編號> <行動編號> --wait 種類:鍵 [--eta 分鐘] [--json] | kit task act <編號> <行動編號> done --proof \"跑了什麼、看到什麼\" [--json] | kit task act <編號> <行動編號> --agent agent [--json] | kit task meet <編號> --with agent,agent... \"題目\" [--json] | kit task meet <編號> --close \"結論\" [--json] | kit task meet <編號> [--step 1-4] [--option \"做法\"]... [--recommend 第幾個] [--json] | kit task stopcheck [--hook] [--json]"
+    local cw="" cl="" kown="" sub=${1:-} json="" hook="" hin="" s0="" uw="" all="" find="" ch="" to="" priv="" kind=reply ans="" off="" dd="" np=0 mst="" mop="" mrc="" p1="" p2="" p3="" w0="" w1="" w2="" a t out w tabs="" sent="" fail="" aft="" nk k j x ag ok wi="" cl="" far="" args wt="" eta="" sfx fm="" uq="" on="" f fb="" mc="" tre="" fr="" ff="" rd="" hw="" pf="" og="" od="" ow="" rv="" pre=()
     [ $# -eq 0 ] || shift
     [ "$sub" != check-commit ] || { task_check_commit "$@"; return; }
     [ "$sub" != sendcheck ] || { case $* in --hook) x=claude;; --deny) x=deny;; *) die_c usage "用法：kit task sendcheck --hook|--deny";; esac; task_sendcheck "$x" "$(cat)"; return; }
@@ -5324,8 +5324,8 @@ cmd_task() { # kit task new|list|show|say|set|take|done|act|meet|stopcheck ... (
                 [ $a = --machine ] && mc=$1 || tre=$1; shift; continue;;   # (--tree: the tree when git here does not know the sha, as a far set sends it)
             done:--proof|act:--proof|goal:--owner|goal:--due|goal:--when) [ $# -ge 1 ] || die_c usage "$use"
                 case $a in --proof) pf=$1;; --owner) og=$(addr_here "$1");; --due) od=$1;; *) ow=$1;; esac; shift; continue;;
-            list:--find|new:--channel|new:--from-msg|new:--to|say:--to|say:--kind|act:--agent|act:--after|act:--wait|act:--eta|meet:--with) [ $# -ge 1 ] || die_c usage "$use"
-                case $a in --find) find=$1;; --from-msg) fm=$1;; --with) wi=$(addr_here "$1");; --wait) wt=$1;; --eta) eta=$1;; --channel) ch=$1;; --to|--agent) to=$(addr_here "$1");; --after) case $1 in ""|*[!0-9]*) die_c usage "行動編號只能是數字：$1";; esac; aft="$aft $1";; *) kind=$1;; esac; shift; continue;;
+            list:--find|new:--channel|new:--from-msg|new:--to|say:--to|say:--kind|say:--answers|act:--agent|act:--after|act:--wait|act:--eta|meet:--with) [ $# -ge 1 ] || die_c usage "$use"
+                case $a in --answers) case $1 in ""|,*|*,|*,,*|*[!0-9,]*) die_c usage "--answers 只能是行動編號（幾個用 , 隔開）：$1";; esac; ans=$1;; --find) find=$1;; --from-msg) fm=$1;; --with) wi=$(addr_here "$1");; --wait) wt=$1;; --eta) eta=$1;; --channel) ch=$1;; --to|--agent) to=$(addr_here "$1");; --after) case $1 in ""|*[!0-9]*) die_c usage "行動編號只能是數字：$1";; esac; aft="$aft $1";; *) kind=$1;; esac; shift; continue;;
             *:--) dd=1; continue;;                                       # after --: words (they may start with -)
             *:-*) die_c usage "$use";;
         esac
@@ -5735,7 +5735,8 @@ cmd_event() { # kit event ci|scratch|pr|deploy|review|ask|on <key> <result> [--n
         dw=$(TASK_EVK=deploy TASK_EVKEY=$WKEY task_list event)      # (some: the pr event below is not "none waited")
         ( KIT_EVENT_SUB=1 cmd_event deploy "$WKEY" deployed ${note:+--note "$note"} ${tk:+--task "$tk"} ) >/dev/null 2>&1 3>/dev/null || :
     fi
-    case $kd:$rs in ci:queued|ci:running|ci:merged|scratch:queued|scratch:running) pg=1;; esac     # CI's progress (queued, running, merged into another run): not the end
+    case $kd:$rs in ci:queued|ci:running|ci:merged|scratch:queued|scratch:running) pg=1;; esac
+    [ -z "${KIT_EVENT_PROG:-}" ] || pg=1                              # (task_ask_met: a reply that answers nothing named)     # CI's progress (queued, running, merged into another run): not the end
     case $kd:$rs in pr:blocked|pr:stale) nd=1;; *) nd=;; esac       # a PR stuck (green but held by a label/WIP/draft, or idle): wake who waits, keep waiting
     here_tab
     mkdir -p "$TASK_DIR" 2>/dev/null; [ -w "$TASK_DIR" ] || die_c no-write "寫不進 $TASK_DIR"
@@ -5747,6 +5748,7 @@ cmd_event() { # kit event ci|scratch|pr|deploy|review|ask|on <key> <result> [--n
     for x in $cs; do out=$(printf '%s\n%s' "$out" "$(TASK_EVK=ci TASK_EVKEY=$x task_list event)"); done
     [ -z "$cs" ] || out=$(printf '%s\n' "$out" | awk -F"$US" 'NF && !s[$1 FS $2]++')   # (an action matched twice: once)
     [ -z "${KIT_EVENT_CARD:-}" ] || out=$(printf '%s\n' "$out" | awk -F"$US" -v c="$KIT_EVENT_CARD" '$1 == c')   # (task_ask_met: this card only)
+    [ -z "${KIT_EVENT_ACTS:-}" ] || out=$(printf '%s\n' "$out" | awk -F"$US" -v a=",${KIT_EVENT_ACTS}," 'index(a, "," $2 ",")')   # (--answers K: those only)
     if [ -n "$pn" ] && [ -z "$pg" ]; then                          # --pr N: the PR's CI ended: who waits for pr:N is woken too (the wait stays: merged ends it)
         pw=$(TASK_EVK=pr TASK_EVKEY=$pn task_list event); [ -z "$pw" ] || out=$(printf '%s\n%s' "$out" "$pw")
         pw=" $(printf '%s\n' "$pw" | awk -F"$US" 'NF { printf "%s:%s ", $1, $2 }')"
@@ -6936,15 +6938,18 @@ meet_unqueue() { # meet_unqueue M : meeting M of $TF closed: its question still 
         hc unqueue "$t" --key "$k" >/dev/null 2>&1 </dev/null || :
     done
 }
-task_ask_met() { # task_ask_met : this tab replied on card $TN ($TF): its actions waiting ask:<this agent | <machine>/<tab> | tab> met
-    # (answered, the reply as the note), woken: kit event ask, this card only
+task_ask_met() { # task_ask_met : this tab replied on card $TN ($TF): its actions waiting ask:<this agent | <machine>/<tab> | tab>: the ones
+    # in $ans (--answers K,...) met (answered, the reply as the note), woken: kit event ask, this card only; none given: progress on each
     local k n
     for k in $(LC_ALL=C awk -F'\t' -v a="$H_AGENT" -v t="$H_TAB" 'BEGIN { u = t; sub(/^.*\//, "", u) }
         $1 ~ /^[0-9]+$/ && NF >= 5 { split($6, P, "|"); j = P[1] + 0
             if ($2 == "wait") W[j] = index($5, "ask:") == 1 ? substr($5, 5) : ""; else if ($2 == "met" || $2 == "actdone") delete W[j] }
         END { for (j in W) { x = W[j]; if (x != "" && (x == a || x == t || x == u) && !s[x]++) print x } }' "$TF"); do
         n=$TX; [ "$(printf '%s' "$n" | wc -c | tr -d ' ')" -le 200 ] || n="回覆在卡上"   # (an event's note is short)
-        ( KIT_EVENT_CARD=$TN; cmd_event ask "$k" answered --note "$n" ) >/dev/null 2>&1 || :
+        # --answers K: those actions answered (woken); a reply without it is progress, kept on the wait, no one woken ("合併了、等部署"
+        # woke t1d6 each time for an answer that came hours later, #152)
+        if [ -n "$ans" ]; then ( KIT_EVENT_CARD=$TN; KIT_EVENT_ACTS=$ans; cmd_event ask "$k" answered --note "$n" ) >/dev/null 2>&1 || :
+        else ( KIT_EVENT_CARD=$TN; KIT_EVENT_PROG=1; cmd_event ask "$k" progress --note "$n" ) >/dev/null 2>&1 || :; fi
     done
 }
 task_review_met() { # task_review_met SPEAKER : what was just said on card $TN ($TF, $TX) names exactly one sha an open action here
@@ -10334,7 +10339,7 @@ kit - 管理 AI 寫程式工具的 rule、skill、MCP 和 agent
                                     開一張任務卡（頻道預設：repos= 有這個資料夾的 git repo 的頻道，不然是 repo 名；--to：交給那個 agent）
   kit task list [--all] [--find 字] [--json] | kit task show <編號> [--json]
                                     還沒做完的任務（--all：做完的也列）、看一張和它的討論
-  kit task say <編號> "話" [--kind reply|fyi|notice] [--to agent] [--on 機器] [--json]
+  kit task say <編號> "話" [--kind reply|fyi|notice] [--answers 行動,行動] [--to agent] [--on 機器] [--json]
                                     在任務上說一句：記在任務裡，再送給接了它的格子（notice：只記不送）
   kit task set <編號> state|channel|title|goal|verify|why|bounds <值>   改狀態（new、doing、review、verify、done）、頻道、標題、目標、怎麼驗證、為什麼、邊界（不做什麼）
   kit task set <編號> sent|reviewed|live [sha|--file 檔|--read repo或檔] [--from sha] [--machine 機器]

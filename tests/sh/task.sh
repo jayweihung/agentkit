@@ -202,8 +202,8 @@ fi
 fr=$(tk new "別台標做完" --json 2>/dev/null | mj /dev/stdin "print(d[\"id\"])"); tk act "$fr" "給別台" --agent mach/t9 >/dev/null 2>&1; tk act "$fr" "給 qa" --agent qa >/dev/null 2>&1
 fo1=$(KIT_TAB=mach/t9 tk act "$fr" 2 done --proof 看過#1 --json 2>/dev/null); fr1=$?; fo2=$(KIT_TAB=mach/t9 tk act "$fr" 1 done --proof 看過#1 2>&1); fr2=$?
 check "task act K done from another machine's tab: only an action given to it (else usage, nothing written)" '[ $fr1 -ne 0 ] && printf "%s" "$fo1" | mj /dev/stdin "assert d[\"error\"][\"code\"]==\"usage\" and \"只能標派給自己\" in d[\"error\"][\"message\"]" && [ $fr2 -eq 0 ] && [ "$(grep -c "	actdone	" "$TD/$fr.tsv")" = 1 ]'
-tk act "$fr" "等別台回" --wait ask:mach/t9 >/dev/null 2>&1; fa=$?; ( cd "$W" && KIT_TAB=mach/t9 AGENTKIT_CONFIG="$TK/conf" "$KIT" task say "$fr" --kind reply "好了" ) >/dev/null 2>&1
-check "--wait ask:<machine>/<tab>: taken; that tab's reply on the card meets it (answered)" '[ $fa -eq 0 ] && tk show "$fr" --json 2>/dev/null | mj /dev/stdin "w=d[\"acts\"][2][\"wait\"]; assert w[\"kind\"]==\"ask\" and w[\"key\"]==\"mach/t9\" and w[\"met\"][\"result\"]==\"answered\", w"'
+tk act "$fr" "等別台回" --wait ask:mach/t9 >/dev/null 2>&1; fa=$?; ( cd "$W" && KIT_TAB=mach/t9 AGENTKIT_CONFIG="$TK/conf" "$KIT" task say "$fr" --kind reply --answers 3 "好了" ) >/dev/null 2>&1
+check "--wait ask:<machine>/<tab>: taken; that tab's reply on the card answering it (--answers 3) meets it (answered)" '[ $fa -eq 0 ] && tk show "$fr" --json 2>/dev/null | mj /dev/stdin "w=d[\"acts\"][2][\"wait\"]; assert w[\"kind\"]==\"ask\" and w[\"key\"]==\"mach/t9\" and w[\"met\"][\"result\"]==\"answered\", w"'
 # ---------- what is left for this tab before it stops; Claude's Stop hook (kit 0.27.1, kit api 1.34) ----------
 mkdir -p "$TK/conf/tabs/t9"; printf 'agent\tops\n' > "$TK/conf/tabs/t9/tab.tsv"
 n=$(tk new "收尾的" --json 2>/dev/null | mj /dev/stdin "print(d[\"id\"])"); m=$(tk new "沒接的" --json 2>/dev/null | mj /dev/stdin "print(d[\"id\"])")
@@ -433,7 +433,7 @@ w6 "$KIT" task act "$e" "定時" --wait time:23:59 >/dev/null 2>&1; t=$(tail -n 
 check "task act --wait time:HH:MM: the next one (today or tomorrow) in unix seconds, its eta the time itself" 'k=$(printf "%s" "$t" | cut -f5); k=${k#time:}; [ "$k" -gt "$now" ] && [ "$k" -le $((now + 86400)) ] && [ "$(printf "%s" "$t" | cut -f6)" = "6|$k" ]'
 : > "$F2/log"; o1=$(fk "$KIT" event pr 4242 merged --json 2>/dev/null); r1=$?
 check "far event: run on the tasks= machine over hc exec, kept there (events.tsv), nothing here" '[ $r1 -eq 0 ] && printf "%s" "$o1" | mj /dev/stdin "assert d==dict(kind=\"pr\",key=\"4242\",result=\"merged\",matched=[],posted=None,opened=False), d" && grep -q "^exec --on store .* -- kit event pr 4242 merged --json$" "$F2/log" && [ "$(tail -n 1 "$TD/events.tsv" | cut -f2-4)" = "$(printf "pr\t4242\tmerged")" ] && [ ! -e "$FAR/notes/tasks/events.tsv" ]'
-check "help: kit event, task act --wait" 'kit help 2>&1 | grep -q "^  kit event ci|pr|deploy|review|ask|on " && kit help 2>&1 | grep -q "^  kit task act <編號> <行動編號> --wait "'
+check "help: kit event, task act --wait" 'kit help 2>&1 | grep -q "^  kit event ci|scratch|pr|deploy|review|ask|on " && kit help 2>&1 | grep -q "^  kit task act <編號> <行動編號> --wait "'
 # kit event, none waiting (kit 0.31.1): a notice on the card it is about (--task, "Task: N" in the note, the commit's Task:
 # trailer in this folder's repo, the newest card that once waited for it), else a sentence in --channel's channel, else only kept
 g=$(tk new "事件沒人等" --json 2>/dev/null | mj /dev/stdin "print(d[\"id\"])"); n0=$(wc -l < "$TD/$e.tsv")
@@ -471,8 +471,8 @@ ug=$(kg "$KIT" task new "叫不醒" --json 2>/dev/null | mj /dev/stdin "print(d[
 uo=$(kg "$KIT" office patrol --json 2>/dev/null); kg "$KIT" office patrol --nudge >/dev/null 2>&1
 check "patrol: an action given to a name hc doesn't know (not_found): unreachable; hc can't tell (exit 5): not listed; to a tab only running its shell: no_agent; --nudge: to the supervisor" 'printf "%s" "$uo" | mj /dev/stdin "w=sorted((s[\"why\"],s[\"text\"]) for s in d[\"stuck\"]); assert w==[(\"no_agent\",\"給 shell 格\"),(\"unreachable\",\"給幽靈\")], w" && grep -qE " t3 \[#([a-z0-9-]+ #)?$ug\] 巡邏：行動 #1 派給的 ghost-x 叫不醒" "$FHG/log" && grep -qE " t3 \[#([a-z0-9-]+ #)?$ug\] 巡邏：行動 #2 派給的 t55 叫不醒" "$FHG/log"'
 vg=$(kg "$KIT" task new "問 t56" --json 2>/dev/null | mj /dev/stdin "print(d[\"id\"])"); ( cd "$W" && PATH="$FHG:$PATH" KIT_TAB=t6 AGENTKIT_CONFIG="$TK/cg" "$KIT" task act "$vg" "等 t56 回" --wait ask:t56 ) >/dev/null 2>&1
-: > "$FHG/log"; ( cd "$W" && PATH="$FHG:$PATH" KIT_TAB=t56 AGENTKIT_CONFIG="$TK/cg" "$KIT" task say "$vg" --kind reply "可以，照做" ) >/dev/null 2>&1; vo=$(kg "$KIT" task show "$vg" --json 2>/dev/null)
-check "task say --kind reply from the one an action asks (ask:<its tab>): that wait met (answered, its words), the action woken" 'printf "%s" "$vo" | mj /dev/stdin "m=d[\"acts\"][0][\"wait\"][\"met\"]; assert m[\"result\"]==\"answered\" and m[\"note\"]==\"可以，照做\", m" && grep -qF "等的事到了：ask t56" "$FHG/log"'
+: > "$FHG/log"; ( cd "$W" && PATH="$FHG:$PATH" KIT_TAB=t56 AGENTKIT_CONFIG="$TK/cg" "$KIT" task say "$vg" --kind reply --answers 1 "可以，照做" ) >/dev/null 2>&1; vo=$(kg "$KIT" task show "$vg" --json 2>/dev/null)
+check "task say --kind reply --answers K from the one an action asks (ask:<its tab>): that wait met (answered, its words), the action woken" 'printf "%s" "$vo" | mj /dev/stdin "m=d[\"acts\"][0][\"wait\"][\"met\"]; assert m[\"result\"]==\"answered\" and m[\"note\"]==\"可以，照做\", m" && grep -qF "等的事到了：ask t56" "$FHG/log"'
 if [ -n "${PWSH:-}" ]; then
     kgp() { ( cd "$W" && PATH="$FHG:$PATH" AGENTKIT_CONFIG="$TK/cg" "$PWSH" -NoProfile -File "$HERE/../windows/kit.ps1" "$@" ); }
     up=$(kgp office patrol --json 2>/dev/null)
@@ -1048,7 +1048,7 @@ aw() { # aw KIT... : action 1 waits ask:t9 (a tab), action 2 ask:qid (a pending 
       "$@" task act 1 "等 t9 說用哪個" --wait ask:t9 >/dev/null 2>&1; "$@" task act 1 "等站長" --wait ask:qid >/dev/null 2>&1 ); cat "$FHC/log"
 }
 aw1=$(aw "$KIT")
-check "task act --wait ask:<tab>: that tab told who waits for its reply and how to answer; ask:<a pending question>: no one" '[ "$(printf "%s\n" "$aw1" | grep -c 在等你回)" = 1 ] && printf "%s" "$aw1" | grep -q "t9 .*在等你回（行動 #1）：等 t9 說用哪個（回：kit task say 1 --kind reply"'
+check "task act --wait ask:<tab>: that tab told who waits for its reply and how to answer; ask:<a pending question>: no one" '[ "$(printf "%s\n" "$aw1" | grep -c 在等你回)" = 1 ] && printf "%s" "$aw1" | grep -q "t9 .*在等你回（行動 #1）：等 t9 說用哪個（回答時：kit task say 1 --kind reply --answers 1 "'
 if [ -n "$PWSH" ]; then aw2=$(aw "$PWSH" -NoProfile -File "$HERE/../windows/kit.ps1")
     check "kit.ps1 task act --wait ask:<tab>: the same" 'same "$(printf "%s\n" "$aw1" | grep 在等你回)" "$(printf "%s\n" "$aw2" | grep 在等你回)"'; fi
 pe() { # pe KIT... : ci abcdef1 green, then a card's action 1 waits ci:abcdef1, action 2 ci:1234567 (never sent); what act said, then the met lines
@@ -1081,4 +1081,18 @@ check "event scratch <sha>: wakes scratch:<sha> only; ci:<sha> (main) waits for 
 after ci: 2|ok 1|ok " ]'
 if [ -n "$PWSH" ]; then sx2=$(sx "$PWSH" -NoProfile -File "$HERE/../windows/kit.ps1")
     check "kit.ps1 event scratch: the same" '[ "$sx2" = "$sx1" ]'; fi
+an() { # an KIT... : actions 1 and 2 wait ask:t9; t9 replies with progress, then --answers 2; the met and prog lines (kind, k|result)
+    rm -rf "$WA"; mkdir -p "$WA/conf" "$WA/w"
+    ( cd "$WA/w"; export AGENTKIT_CONFIG="$WA/conf" PATH="$FHC:$PATH"; unset HC_TERMINAL_ID; "$@" task new "等 t9" >/dev/null 2>&1
+      "$@" task act 1 "上線了才驗" --wait ask:t9 >/dev/null 2>&1; "$@" task act 1 "欄位定了才寫" --wait ask:t9 >/dev/null 2>&1
+      KIT_TAB=t9 "$@" task say 1 --kind reply "合併了、等部署，上線我叫你" >/dev/null 2>&1; KIT_TAB=t9 "$@" task say 1 --kind reply --answers 2 "欄位定了：a、b" >/dev/null 2>&1
+      KIT_TAB=t9 "$@" task say 1 --kind reply --answers 2x "x" >/dev/null 2>&1; echo "bad=$?" ); cut -f2,6 "$WA/conf/notes/tasks/1.tsv" | grep -E '^(met|prog)'
+}
+an1=$(an "$KIT")
+check "task say --kind reply: progress on the ask:<tab> waits (no one woken); --answers K: only K met; --answers not numbers: usage (t1d6, #152)" '[ "$an1" = "bad=1
+prog	1|progress
+prog	2|progress
+met	2|answered" ]'
+if [ -n "$PWSH" ]; then an2=$(an "$PWSH" -NoProfile -File "$HERE/../windows/kit.ps1")
+    check "kit.ps1 task say --answers: the same" '[ "$an2" = "$an1" ]'; fi
 finish
