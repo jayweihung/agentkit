@@ -1042,4 +1042,13 @@ wa1=$(wa "$KIT")
 check "office patrol: an action whose after are done but waits for its own event: not said to be waiting to start" '[ "$wa1" = "[]" ]'
 if [ -n "$PWSH" ]; then wa2=$(wa "$PWSH" -NoProfile -File "$HERE/../windows/kit.ps1")
     check "kit.ps1 office patrol: the same" '[ "$wa2" = "[]" ]'; fi
+aw() { # aw KIT... : action 1 waits ask:t9 (a tab), action 2 ask:qid (a pending question here); what the fake hc took
+    rm -rf "$WA"; mkdir -p "$WA/conf" "$WA/w"; : > "$FHC/log"
+    ( cd "$WA/w"; export AGENTKIT_CONFIG="$WA/conf" PATH="$FHC:$PATH"; unset HC_TERMINAL_ID; "$@" task new "等人回" >/dev/null 2>&1; "$@" pending add "要你定" --id qid >/dev/null 2>&1
+      "$@" task act 1 "等 t9 說用哪個" --wait ask:t9 >/dev/null 2>&1; "$@" task act 1 "等站長" --wait ask:qid >/dev/null 2>&1 ); cat "$FHC/log"
+}
+aw1=$(aw "$KIT")
+check "task act --wait ask:<tab>: that tab told who waits for its reply and how to answer; ask:<a pending question>: no one" '[ "$(printf "%s\n" "$aw1" | grep -c 在等你回)" = 1 ] && printf "%s" "$aw1" | grep -q "t9 .*在等你回（行動 #1）：等 t9 說用哪個（回：kit task say 1 --kind reply"'
+if [ -n "$PWSH" ]; then aw2=$(aw "$PWSH" -NoProfile -File "$HERE/../windows/kit.ps1")
+    check "kit.ps1 task act --wait ask:<tab>: the same" 'same "$(printf "%s\n" "$aw1" | grep 在等你回)" "$(printf "%s\n" "$aw2" | grep 在等你回)"'; fi
 finish

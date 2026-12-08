@@ -7272,6 +7272,16 @@ function Task-Shas([string]$fd, [string]$p3, [string]$tre, [string]$fr, [string]
     if ($fd -ceq 'live' -and -not $r.Mc) { $r.Mc = This-Machine }
     $r.How = $how; $r
 }
+function Task-AskWho([string]$n, [string]$f, [string]$k, $w, $ht) { # action K waits ask:<a tab or agent>: that one told who waits for its reply on what (as unix/kit's task_askwho)
+    if ($w[0] -cne 'ask' -or (Test-Path -LiteralPath (Join-Path $PendDir $w[1]))) { return }
+    $t = Task-AgentTab $w[1]
+    if (-not $t) { if ($w[1] -cmatch '^t[0-9][0-9a-z]*\z') { $t = $w[1] } else { return } }
+    if ($t -ceq $ht[0]) { return }
+    $x = ''; $j = 0; foreach ($l in [IO.File]::ReadAllLines($f, $Utf8)) { $c = $l.Split("`t"); if ($c.Count -ge 5 -and $c[0] -cmatch '^[0-9]+\z' -and $c[1] -ceq 'act') { $j++; if ("$j" -ceq $k) { $x = $c[4]; break } } }
+    $out = @(Task-Cards 'tabs' @($n)); $ch = if ($out.Count -gt 0) { [string]$out[0] } else { '' }
+    $who = if ($ht[1]) { $ht[1] } elseif ($ht[0]) { $ht[0] } else { '有人' }
+    [void](Task-Wake1 $n $f '' $t "告訴 $($w[1])：行動 #$k 在等它回" ('[#' + $(if ($ch) { "$ch #" }) + $n + "] $who 在等你回（行動 #$k）：$x（回：kit task say $n --kind reply `"…`"）") $ht "task:${n}:ask:$k")
+}
 function Task-Wake1([string]$n, [string]$f, [string]$ag, [string]$t, [string]$notice, [string]$msg, $ht, [string]$key) { # @(tab, sent): on task N a notice line
     # (extra AG), then MSG over hc to T (empty: the tab bound to AG), queued under KEY, 6 hours at most (as unix/kit's task_wake1)
     if (-not $t -and $ag) { $t = Task-AgentTab $ag }
@@ -7833,7 +7843,7 @@ function Cmd-Task($rest) { # kit task new|list|show|say|set|take|done|act|meet|s
                 if ($p[1].Length -gt 9 -or [long]$p[1] -lt 1 -or [long]$p[1] -gt $nk) { Die-C not_found "任務 #$($tn[0]) 沒有行動 #$($p[1])" }
                 $k = [long]$p[1]
                 if (@($lines | Where-Object { $_[1] -ceq 'actdone' -and $_[5] -cmatch '^[0-9]+\z' -and [long]$_[5] -eq $k }).Count -gt 0) { Die-C exists "任務 #$($tn[0]) 的行動 #$k 已經做完了" }
-                $ht = Here-Tab; $s = Task-Wait $tn[1] "$k" $wsp $ht
+                $ht = Here-Tab; $s = Task-Wait $tn[1] "$k" $wsp $ht; Task-AskWho $tn[0] $tn[1] "$k" $wsp $ht
                 if ($json) { Out-Json ('{"id": ' + $tn[0] + ', "k": ' + $k + '}') } else { Say "任務 #$($tn[0]) 的行動 #$k 等 $($wsp[0]):$($wsp[1])$s" }
             } elseif ($np -eq 3 -and $p[2] -ceq 'done' -and -not $dd) {
                 if ($aft.Count -gt 0 -or $to -or $wt) { Die-C usage $use }
@@ -7912,7 +7922,7 @@ function Cmd-Task($rest) { # kit task new|list|show|say|set|take|done|act|meet|s
                     if ($o.Count -gt 0) { $sm = @($o.Keys)[0]; Task-Add $tn[1] 'meetend' "$tx（$to）" $sm $ht[1] $ht[0]; Meet-Unqueue $tn[0] $tn[1] $sm
                         $c = @(Task-Cards 'tabs' @($tn[0])); Split-Chan $(if ($c.Count -gt 0) { [string]$c[0] } else { '' }) $tn[0] "分工：$tx（$to）" } }
                 # shortcut: the number is the count before this line; two added at the same moment may print the same one
-                $s = if ($wsp) { Task-Wait $tn[1] "$($nk + 1)" $wsp $ht } else { '' }
+                $s = if ($wsp) { Task-Wait $tn[1] "$($nk + 1)" $wsp $ht } else { '' }; if ($wsp) { Task-AskWho $tn[0] $tn[1] "$($nk + 1)" $wsp $ht }
                 if ($json) { Out-Json ('{"id": ' + $tn[0] + ', "k": ' + ($nk + 1) + '}') }
                 else { Say ("任務 #$($tn[0]) 記下行動 #$($nk + 1)：$tx" + $(if ($af.Count -gt 0) { '（等 #' + ($af.ToArray() -join '、#') + ' 做完）' }) + $(if ($wsp) { "（等 $($wsp[0]):$($wsp[1])$s）" }))
                     if ($sm) { Say "分工會議收了：$tx（$to）" } }

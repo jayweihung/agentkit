@@ -4855,6 +4855,16 @@ task_wake1() { # task_wake1 AGENT TAB NOTICE MESSAGE KEY : on $TF a notice line 
         else warn "沒送到 ${WT}（已經記在任務 #${TN} 了）"; fi
     fi
 }
+task_askwho() { # task_askwho K : action K waits ask:<a tab or agent>: that one told, over hc, who waits for its reply on what and how to
+    # answer (kit task say --kind reply wakes it); a pending question's id, a name no tab has: nothing (home/t1d waited 9 h on t16q, #90)
+    local t x ch
+    [ "$WKIND" = ask ] && [ ! -e "$PEND_DIR/$WKEY" ] || return 0
+    t=$(task_agent_tab "$WKEY") || case $WKEY in t[0-9]*[!0-9a-z]*) return 0;; t[0-9]*) t=$WKEY;; *) return 0;; esac
+    [ "$t" != "${H_TAB:-}" ] || return 0
+    x=$(LC_ALL=C awk -F'\t' -v k="$1" '$1 ~ /^[0-9]+$/ && NF >= 5 && $2 == "act" && ++n == k { print $5; exit }' "$TF")
+    ch=$(task_cards tabs "$TF" | head -n 1)
+    task_wake1 "" "$t" "告訴 ${WKEY}：行動 #$1 在等它回" "[#${ch:+$ch #}$TN] ${H_AGENT:-${H_TAB:-有人}} 在等你回（行動 #$1）：${x}（回：kit task say $TN --kind reply \"…\"）" "task:${TN}:ask:$1"
+}
 task_wait() { # task_wait K : a wait line for action K on $TF (wait_spec's WKIND WKEY WETA; eta: time's own time, else now + WETA
     # minutes, else none); WSAY its eta for people
     local dl="" now; now=$(date +%s)
@@ -5454,7 +5464,7 @@ cmd_task() { # kit task new|list|show|say|set|take|done|act|meet|stopcheck ... (
                 k=$((10#$p2))
                 ! LC_ALL=C awk -F'\t' -v k="$k" '$1 ~ /^[0-9]+$/ && NF >= 5 && $2 == "actdone" && $6 + 0 == k { f = 1 } END { exit !f }' "$TF" ||
                     die_c exists "任務 #${TN} 的行動 #${k} 已經做完了"
-                here_tab; task_wait "$k"
+                here_tab; task_wait "$k"; task_askwho "$k"
                 if [ -n "$json" ]; then printf '{"id": %s, "k": %s}\n' "$TN" "$k" >&3; else say "任務 #${TN} 的行動 #${k} 等 ${WKIND}:${WKEY}${WSAY}"; fi
             elif [ $np = 3 ] && [ "$p3" = done ] && [ -z "$dd" ]; then
                 [ -z "$aft$to$wt" ] || die_c usage "$use"
@@ -5537,7 +5547,7 @@ EOF2
                     sm=$(LC_ALL=C awk -F'\t' -v t="$H_TAB" '$1 ~ /^[0-9]+$/ && NF >= 5 { if ($2 == "meet") { n++; if ($5 == "分工" && $4 == t) o[n] = 1 } else if ($2 == "meetend") delete o[$6 + 0] } END { for (i in o) { print i; exit } }' "$TF")
                 [ -z "$sm" ] || { task_add meetend "${TX}（${to}）" "$sm"; meet_unqueue "$sm"; ( split_chan "$(task_cards tabs "$TF" | head -n 1)" "$TN" "分工：${TX}（${to}）" ) || :; }
                 # shortcut: the number is the count before this line; two added at the same moment may print the same one
-                WSAY=""; [ -z "$wt" ] || task_wait $((nk + 1))
+                WSAY=""; [ -z "$wt" ] || { task_wait $((nk + 1)); task_askwho $((nk + 1)); }
                 if [ -n "$json" ]; then printf '{"id": %s, "k": %s}\n' "$TN" $((nk + 1)) >&3
                 else say "任務 #${TN} 記下行動 #$((nk + 1))：${TX}$( [ -z "$k" ] || printf '（等 #%s 做完）' "$(printf '%s' "$k" | sed 's/,/、#/g')")$( [ -z "$wt" ] || printf '（等 %s%s）' "$WKIND:$WKEY" "$WSAY")"
                     [ -z "$sm" ] || say "分工會議收了：${TX}（${to}）"; fi
