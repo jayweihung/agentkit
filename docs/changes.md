@@ -8,6 +8,7 @@
 
 更新後要做：每台 `kit self-update`，再 `kit sync`（Claude 的 SubagentStop 鉤子）。
 
+- 新：沒人接的卡，派給某格的行動被那格標做完（含 drop）或掛 `--wait`，kit 就記成那格接了（卡上多一行 take，狀態變 doing），說一行「這張卡還沒人接：記成 X 接」；別格標的不算（#198，站長：#158 t1d 做了 8/10 卻顯示沒人接）。巡邏也就不會把它當沒人接的卡交給主管。
 - 新：「要你做」的題目變成步驟卡＋「做好了」，kit 自己檢查做好了沒（#198，站長：#177 做了畫面還在，不直覺）。`kit pending add … --step … [--copy … --note … --open …] --check "命令" [--check-what "…"]`；答「做好了」先跑檢查，沒過回「還沒好：原因」、題目留著；巡邏每 5 分鐘也檢查，過了自己收題、叫醒等的行動。`kit pending done` 也會叫醒等這題的行動。Kit 面板和手機照 `steps`、`check`、`check_result` 畫（t56k）。
 - 修：kit.ps1 巡邏叫醒停著的格時，hc 回的資料少了 `status_ms` 就整個巡邏報錯（2dc186a 的 Windows 紅）。
 - 新：`kit task act N K drop --why "為什麼不做"`：行動不做了要寫原因（#185，站長：不能隨便亂收掉）。原因拿掉標點和「不做、算了、沒必要」這類字後太短就擋下；收掉時一定通知寫這項的格和接卡的格，`kit office report` 列出昨天收掉的行動和原因（JSON `dropped`）。記成 proof「不做：<原因>」的做完，等它的行動照樣醒。

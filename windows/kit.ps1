@@ -7474,6 +7474,16 @@ function Wait-Spec([string]$w, [string]$eta) { # @(kind, key, eta minutes ('': n
     , @($kd, $ky, $m)
 }
 function Wait-Hm([string]$t) { [DateTimeOffset]::FromUnixTimeSeconds([long]$t).ToLocalTime().ToString('HH:mm') }   # HH:MM here
+function Task-AutoTake([string]$f, [long]$k, $ht, $json) { # the card no one has taken and K given to this tab (or its agent), now done or waiting: a take line as this tab (as unix/kit's task_autotake, #198)
+    $o = ''; $n = 0; $on = @{}
+    foreach ($l in [IO.File]::ReadAllText($f, $Utf8).Split("`n")) { $c = @($l.Split("`t")); if ($c.Count -lt 5 -or $c[0] -cnotmatch '^[0-9]+\z') { continue }; while ($c.Count -lt 6) { $c += '' }
+        if ($c[1] -ceq 'act') { $n++; if ($n -eq $k) { $o = $c[5] -replace '^[^|]*\|', ''; if (-not $o) { $o = $c[3] } } }
+        elseif ($c[1] -ceq 'give') { $p = $c[5].IndexOf('|'); if ($p -gt 0 -and $c[5].Substring(0, $p) -cmatch '^[0-9]+\z' -and [long]$c[5].Substring(0, $p) -eq $k) { $o = $c[5].Substring($p + 1) } }
+        elseif ($c[1] -cin 'take', 'from') { $on[$(if ($c[2]) { $c[2] } else { '@' + $c[3] })] = 1 } elseif ($c[1] -ceq 'off') { $on.Remove($(if ($c[2]) { $c[2] } else { '@' + $c[3] })) } }
+    if ($on.Count -or -not $o) { return }
+    if (-not ($o -ceq $ht[0] -or ($ht[0] -and $o -ceq $ht[0].Substring($ht[0].IndexOf('/') + 1)) -or ($ht[1] -and $o -ceq $ht[1]))) { return }
+    Task-Add $f 'take' '' '' $ht[1] $ht[0]; if (-not $json) { Say "  這張卡還沒人接：記成 $(if ($ht[1]) { $ht[1] } else { $ht[0] }) 接（做它的行動）" }
+}
 function Task-Wait([string]$f, [string]$k, $w, $ht) { # a wait line for action K (eta: time's own time, else now + the minutes, else none); its eta for people (as unix/kit's task_wait)
     $dl = ''; $s = ''; $now = [DateTimeOffset]::UtcNow.ToUnixTimeSeconds()
     if ($w[0] -ceq 'time') { $dl = $w[1]; $s = "，$(Wait-Hm $w[1]) 叫醒" }
@@ -8130,7 +8140,7 @@ function Cmd-Task($rest) { # kit task new|list|show|say|set|take|done|act|meet|s
                 if ($p[1].Length -gt 9 -or [long]$p[1] -lt 1 -or [long]$p[1] -gt $nk) { Die-C not_found "任務 #$($tn[0]) 沒有行動 #$($p[1])" }
                 $k = [long]$p[1]
                 if (@($lines | Where-Object { $_[1] -ceq 'actdone' -and $_[5] -cmatch '^[0-9]+\z' -and [long]$_[5] -eq $k }).Count -gt 0) { Die-C exists "任務 #$($tn[0]) 的行動 #$k 已經做完了" }
-                $ht = Here-Tab; $s = Task-Wait $tn[1] "$k" $wsp $ht; Task-AskWho $tn[0] $tn[1] "$k" $wsp $ht
+                $ht = Here-Tab; $s = Task-Wait $tn[1] "$k" $wsp $ht; Task-AskWho $tn[0] $tn[1] "$k" $wsp $ht; Task-AutoTake $tn[1] $k $ht $json
                 if ($json) { Out-Json ('{"id": ' + $tn[0] + ', "k": ' + $k + '}') } else { Say "任務 #$($tn[0]) 的行動 #$k 等 $($wsp[0]):$($wsp[1])$s" }
             } elseif ($np -eq 3 -and $p[2] -cin 'done', 'drop' -and -not $dd) {
                 if ($aft.Count -gt 0 -or $to -or $wt) { Die-C usage $use }
@@ -8146,7 +8156,7 @@ function Cmd-Task($rest) { # kit task new|list|show|say|set|take|done|act|meet|s
                     foreach ($l in $lines) { $g = [string]$l[5]; $gp = $g.IndexOf('|'); if ($l[1] -ceq 'give' -and $gp -gt 0 -and $g.Substring(0, $gp) -cmatch '^[0-9]+\z' -and [long]$g.Substring(0, $gp) -eq $k) { $kown = $g.Substring($gp + 1) } }
                     if (-not ($kown -and ($kown -ceq $ht[0] -or $kown -ceq $ht[0].Substring($ht[0].IndexOf('/') + 1) -or ($ht[1] -and $kown -ceq $ht[1])))) { Die-C usage "別台的格只能標派給自己的行動：行動 #$k 是 $(if ($kown) { $kown } else { '沒指定給誰' }) 的" }
                 }
-                Task-Add $tn[1] 'actdone' $tx "$k" $ht[1] $ht[0] '' $tp; Task-Unqueue $tn[0] $tn[1] (@("task:$($tn[0]):act:$k") + @(Task-EvKeys $tn[0] $tn[1] @("$k")))   # (its wake, what it waited for, still queued: not needed now)
+                Task-Add $tn[1] 'actdone' $tx "$k" $ht[1] $ht[0] '' $tp; Task-AutoTake $tn[1] $k $ht $json; Task-Unqueue $tn[0] $tn[1] (@("task:$($tn[0]):act:$k") + @(Task-EvKeys $tn[0] $tn[1] @("$k")))   # (its wake, what it waited for, still queued: not needed now)
                 $wt = [string]$acts[$k - 1][3]                                   # another tab wrote it and was on this card minutes ago: told at once (as unix/kit)
                 if ($drop) {                                                     # a drop: who wrote it and who took the card told, always (as unix/kit)
                     $on = @{}; $seen = New-List; $seen.Add('@' + $wt)

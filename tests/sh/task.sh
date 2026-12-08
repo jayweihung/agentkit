@@ -1242,6 +1242,25 @@ if [ -n "$PWSH" ]; then
     ps=$(C5="$TK/confdo" storydo "$PWSH" -NoProfile -File "$HERE/../windows/kit.ps1")
     check "kit.ps1 pending steps, check, 做好了 checked, the patrol's check, done wakes: the same" 'same "$ps" "$st"'
 fi
+storytake() { # storytake KIT... : a card no one took: another tab marks t84's action done (no take); t84 waits on its action 2: takes it; what it said, the card's takers
+    local x; t5() { ( cd "$W" && AGENTKIT_CONFIG="$C5" PATH="$FH5:$PATH" "$@" ); }
+    x=$(HC_TERMINAL_ID=t83 t5 "$@" task new "take 卡" --json 2>/dev/null | mj /dev/stdin "print(d[\"id\"])")
+    ( export HC_TERMINAL_ID=t83; t5 "$@" task act "$x" "一" --agent t84; t5 "$@" task act "$x" "二" --agent t84; t5 "$@" task act "$x" "三" --agent t84 ) >/dev/null 2>&1
+    HC_TERMINAL_ID=t83 t5 "$@" task act "$x" 1 done --proof "看了 https://example.com/1" 2>/dev/null | grep -c 這張卡還沒人接
+    HC_TERMINAL_ID=t84 t5 "$@" task act "$x" 2 --wait on:take198 2>/dev/null | grep 這張卡還沒人接
+    HC_TERMINAL_ID=t84 t5 "$@" task act "$x" 3 done --proof "看了 https://example.com/3" 2>/dev/null | grep -c 這張卡還沒人接
+    t5 "$@" task show "$x" --json 2>/dev/null | mj /dev/stdin "print(d['state'], d['tabs'])"
+}
+rm -rf "$TK/conftake"; cp -R "$TK/conf" "$TK/conftake"
+st=$(C5="$TK/conf" storytake "$KIT")
+check "a card no one took: its action's own tab marking it done or waiting takes it (said once; another tab's done: not) (#198: #158 said 沒人接 while t1d did 8 of 10)" 'same "$st" "0
+  這張卡還沒人接：記成 t84 接（做它的行動）
+0
+doing ['\''t84'\'']"'
+if [ -n "$PWSH" ]; then
+    ps=$(C5="$TK/conftake" storytake "$PWSH" -NoProfile -File "$HERE/../windows/kit.ps1")
+    check "kit.ps1 a card no one took, its action's tab takes it: the same" 'same "$ps" "$st"'
+fi
 # ---------- an action whose after are done but that waits for its own event (ask, ci): not 等的行動都做完了還沒開始 (#152-12 was, waiting for jay's 放行) ----------
 WA="$T/waitact"
 wa() { # wa KIT... : a card, action 1 done, action 2 after it waiting ask:x; patrol --json's act lines for it
