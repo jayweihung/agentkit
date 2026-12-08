@@ -7370,6 +7370,7 @@ function Task-Wait([string]$f, [string]$k, $w, $ht) { # a wait line for action K
     $dl = ''; $s = ''; $now = [DateTimeOffset]::UtcNow.ToUnixTimeSeconds()
     if ($w[0] -ceq 'time') { $dl = $w[1]; $s = "，$(Wait-Hm $w[1]) 叫醒" }
     elseif ($w[2]) { $dl = [string]($now + [long]$w[2] * 60); $s = "，預計 $($w[2]) 分鐘內" }
+    $n0 = [IO.Path]::GetFileNameWithoutExtension($f); Task-Unqueue $n0 $f (@("task:${n0}:act:$k") + @(Task-EvKeys $n0 $f @("$k")))   # (its old wait came, its wake still queued: not sent, #193)
     $om = ''; $mm = $false                                           # its wait before, and whether it came (as unix/kit's)
     foreach ($l in [IO.File]::ReadAllLines($f, $Utf8)) { $c = $l.Split("`t"); if ($c.Count -lt 6 -or $c[0] -cnotmatch '^[0-9]+\z') { continue }; $p0 = $c[5].Split('|')[0]
         if ($p0 -cnotmatch '^[0-9]+\z' -or [long]$p0 -ne [long]$k) { continue }; if ($c[1] -ceq 'wait') { $om = $c[4]; $mm = $false } elseif ($c[1] -ceq 'met') { $mm = $true } }
@@ -7937,6 +7938,7 @@ function Cmd-Task($rest) { # kit task new|list|show|say|set|take|done|act|meet|s
                 foreach ($t in $tabs.ToArray()) {
                     if ($t -ceq $ht[0]) { continue }                          # not to itself
                     $x = if ($uq) { "站長問：$tx（回：kit task say $($tn[0])$(Task-On $t) --kind reply '…'）" } else { $tx }
+                    if ($kind -ceq 'fyi' -and -not ($x.Contains('？') -or $x.Contains('?') -or $x.Contains('不用回'))) { $x += '（通知，不用回）' }   # (the reply check leaves it, #193)
                     if ($pgs.Count -and (Far-Tab $t)) {                          # another machine's tab: the pages here sent there (hc put), its path in the words
                         foreach ($pp in $pgs) { if ($pp -cmatch '^(https?://|[a-z0-9][a-z0-9-]+:(/|[A-Za-z]:))') { continue }
                             $j = Jp (Hc-Json @('put', $t, $pp)) 'path'; if ($j) { $x += "（說明頁 $(($pp -split '[\\/]')[-1]) 在你那台：$j）" } }

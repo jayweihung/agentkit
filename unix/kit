@@ -4945,6 +4945,7 @@ task_wait() { # task_wait K : a wait line for action K on $TF (wait_spec's WKIND
     local dl="" now; now=$(date +%s)
     if [ "$WKIND" = time ]; then dl=$WKEY; WSAY="，$(wait_hm "$WKEY") 叫醒"
     elif [ -n "$WETA" ]; then dl=$(( now + WETA * 60 )); WSAY="，預計 ${WETA} 分鐘內"; else WSAY=""; fi
+    task_unqueue "task:${TN}:act:$1" $(task_evkeys "$1")   # (its old wait came and its wake is still queued: not sent any more, #193)
     local om; om=$(LC_ALL=C awk -F'\t' -v k="$1" '$1 ~ /^[0-9]+$/ && NF >= 5 { split($6, P, "|") } $2 == "wait" && P[1] + 0 == k { w = $5; m = 0 } $2 == "met" && P[1] + 0 == k { m = 1 } END { if (m && w != "") print w }' "$TF")
     TT_AT=$now task_add wait "$WKIND:$WKEY" "$1|$dl"   # the line's time and the eta from one clock read
     [ -z "$om" ] || task_add notice "行動 #$1 等的 $om 到了，改等 $WKIND:$WKEY" ""   # (#188: what came, passed over with a new wait: seen on the card)
@@ -5490,6 +5491,7 @@ EOF
                 tabs=$(printf '%s\n' "$tabs" | awk -v me="$H_TAB" 'NF && $0 != me && !s[$0]++')   # not to itself
                 for t in $tabs; do
                     x=$TX; [ -z "$uq" ] || x="站長問：${TX}（回：kit task say ${TN}$(task_on "$t") --kind reply '…'）"
+                    [ "$kind" != fyi ] || case $x in *？*|*\?*|*不用回*) ;; *) x="${x}（通知，不用回）";; esac   # (the reply check leaves it, #193)
                     if [ -n "$PG" ] && far_tab "$t"; then                    # another machine's tab: the pages here sent there (hc put), its path in the words
                         while IFS= read -r k; do case $k in ""|http://*|https://*|[a-z0-9][a-z0-9-]*:/*|[a-z0-9][a-z0-9-]*:[A-Za-z]:*) continue;; esac
                             j=$(hc put "$t" "$k" 2>/dev/null </dev/null) && j=$(str_of path "$j") && [ -n "$j" ] && x="${x}（說明頁 ${k##*/} 在你那台：${j}）"

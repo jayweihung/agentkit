@@ -729,14 +729,16 @@ check "office report: yesterday's split-work meetings, the ones answered / all" 
 if [ -n "$PWSH" ]; then
     i=$(tk new "PS 分工" --channel split --json 2>/dev/null | mj /dev/stdin "print(d[\"id\"])"); po=$(PATH="$FHC:$PATH" HC_TERMINAL_ID=t60 tp take "$i" 2>&1)
     pq0=$(HC_TERMINAL_ID=t60 tp stopcheck --json 2>/dev/null); pq1=$(HC_TERMINAL_ID=t61 tp stopcheck 2>/dev/null)
-    python3 - "$TD/$i.tsv" <<'EOF'
-import sys; p = sys.argv[1]; L = open(p).read().split('\n')
+    px=$(python3 - "$TD/$i.tsv" <<'EOF'
+import sys, time, datetime; p = sys.argv[1]; L = open(p).read().split('\n')
 open(p, 'w').write('\n'.join(str(int(l.split('\t')[0]) - 700) + l[l.index('\t'):] if l else l for l in L))
+print(3 if int(L[0].split('\t')[0]) - 700 < time.mktime(datetime.date.today().timetuple()) else 2)   # (run in the first 12 minutes after midnight: it falls on yesterday)
 EOF
+)
     pq2=$(HC_TERMINAL_ID=t62 tp stopcheck 2>/dev/null); pr=$( cd "$W" && AGENTKIT_CONFIG="$TK/conf" "$PWSH" -NoProfile -File "$HERE/../windows/kit.ps1" office report --json 2>/dev/null)
     check "kit.ps1 split work: take makes it due, the taker's stopcheck opens it (taker, asked), closed after ten minutes, office report: the same" 'printf "%s\n" "$po" | grep -qxF "這一輪停下來時還沒派人，就在 #split 開分工會議（問 dev61、dev62）；先派好（kit task act $i \"…\" --agent …）就不開會，只在 #split 說誰做什麼" &&
         printf "%s" "$pq0" | mj /dev/stdin "assert d[\"left\"]==[{\"id\": $i, \"kind\": \"split\", \"m\": 1, \"channel\": \"split\"}], d" && printf "%s\n" "$pq1" | grep -qxF "#split #$i 在問分工，回一句：kit task act $i \"…\" --agent <你> 接一塊，或 kit task say $i --kind reply '"'"'…'"'"'" &&
-        [ -z "$pq2" ] && [ "$(tail -n 1 "$TD/$i.tsv" | cut -f2,5,6)" = "$(printf "meetend\t沒人回，照原計畫\t1")" ] && [ "$(tail -n 1 "$TK/conf/notes/channels/split.tsv" | cut -f2,5)" = "$(printf "reply\t分工：沒人回，照原計畫")" ] && printf "%s" "$pr" | mj /dev/stdin "assert d[\"split\"]=={\"talked\": 1, \"all\": 2}, d"'
+        [ -z "$pq2" ] && [ "$(tail -n 1 "$TD/$i.tsv" | cut -f2,5,6)" = "$(printf "meetend\t沒人回，照原計畫\t1")" ] && [ "$(tail -n 1 "$TK/conf/notes/channels/split.tsv" | cut -f2,5)" = "$(printf "reply\t分工：沒人回，照原計畫")" ] && printf "%s" "$pr" | mj /dev/stdin "assert d[\"split\"]=={\"talked\": 1, \"all\": $px}, d"'
     i=$(tk new "PS 派工" --channel split --json 2>/dev/null | mj /dev/stdin "print(d[\"id\"])"); PATH="$FHC:$PATH" HC_TERMINAL_ID=t60 tp take "$i" >/dev/null 2>&1
     po=$(HC_TERMINAL_ID=t60 tp act "$i" "做後端" --agent dev62 2>&1); HC_TERMINAL_ID=t60 tp stopcheck >/dev/null 2>&1
     check "kit.ps1 split work: act --agent before the taker stops: no meeting; at its stop the channel hears who does what" '! printf "%s\n" "$po" | grep -q 分工會議 && ! grep -q "	meet	" "$TD/$i.tsv" && [ "$(tail -n 1 "$TK/conf/notes/channels/split.tsv" | cut -f2,5)" = "$(printf "say\t[#split #$i] 開工：PS 派工。分工：做後端（dev62）")" ]'
@@ -1134,17 +1136,34 @@ fi
 # the card's stuck line in words, as the Kit panel's waitText (#171: it showed ci:<sha>)
 storystk() { # storystk KIT... : the stuck line of a card waiting ci:<long sha>, one waiting ask:<a tab>, one waiting for its action 1
     local x y z; t5() { ( cd "$W" && AGENTKIT_CONFIG="$C5" PATH="$FH5:$PATH" "$@" ); }
-    x=$(t5 "$@" task new "stk 一" --json 2>/dev/null | mj /dev/stdin "print(d[\"id\"])"); t5 "$@" task act "$x" "等 CI" --agent t82 --wait ci:abcdef1234567890 >/dev/null 2>&1
+    x=$(t5 "$@" task new "stk 一" --json 2>/dev/null | mj /dev/stdin "print(d[\"id\"])"); t5 "$@" task act "$x" "等 CI" --agent t82 --wait ci:9e8d7c6b5a493827 >/dev/null 2>&1
     y=$(t5 "$@" task new "stk 二" --json 2>/dev/null | mj /dev/stdin "print(d[\"id\"])"); t5 "$@" task act "$y" "等 t82" --agent t82 --wait ask:t82 >/dev/null 2>&1
     z=$(t5 "$@" task new "stk 三" --json 2>/dev/null | mj /dev/stdin "print(d[\"id\"])"); t5 "$@" task act "$z" "先" --agent t82 --wait ci:1234567 >/dev/null 2>&1; t5 "$@" task act "$z" "後" --agent t82 --after 1 >/dev/null 2>&1; t5 "$@" task act "$z" 1 done --proof 測過#1 >/dev/null 2>&1
     for n in $x $y $z; do t5 "$@" task show "$n" --json 2>/dev/null | mj /dev/stdin "print(d[\"stuck\"].split(\"（\")[0])"; done
 }
 rm -rf "$TK/confstk"; cp -R "$TK/conf" "$TK/confstk"
 st=$(C5="$TK/conf" storystk "$KIT")
-check "task show --json stuck: the wait in words (等 CI <7>, 等 <tab> 回), not kind:key (#171)" '[ "$st" = "$(printf "%s\n" "行動 #1 等 CI abcdef1" "行動 #1 等 t82 回" "行動 #2 還沒動")" ] || { printf "%s\n" "$st" >&2; false; }'
+check "task show --json stuck: the wait in words (等 CI <7>, 等 <tab> 回), not kind:key (#171)" '[ "$st" = "$(printf "%s\n" "行動 #1 等 CI 9e8d7c6" "行動 #1 等 t82 回" "行動 #2 還沒動")" ] || { printf "%s\n" "$st" >&2; false; }'
 if [ -n "$PWSH" ]; then
     ps=$(C5="$TK/confstk" storystk "$PWSH" -NoProfile -File "$HERE/../windows/kit.ps1")
     check "kit.ps1 stuck in words: the same" 'same "$ps" "$st"'
+fi
+# #193: a wait set again drops the old wait's wake still queued; a --kind fyi with no question says 不用回 (the reply check leaves it)
+story193() { # story193 KIT... : the unqueue a new wait made, the fyi message sent
+    local x; t5() { ( cd "$W" && AGENTKIT_CONFIG="$C5" PATH="$FH5:$PATH" "$@" ); }
+    x=$(t5 "$@" task new "193 卡" --json 2>/dev/null | mj /dev/stdin "print(d[\"id\"])")
+    ( export HC_TERMINAL_ID=t82; t5 "$@" task take "$x"; t5 "$@" task act "$x" "等 land" --wait ci:5555aaa ) >/dev/null 2>&1
+    t5 "$@" event ci 5555aaa fail >/dev/null 2>&1; : > "$FH5/log"
+    HC_TERMINAL_ID=t82 t5 "$@" task act "$x" 1 --wait ci:6666bbb >/dev/null 2>&1; grep '^unqueue ' "$FH5/log" | sed "s/task:$x:/task:N:/"
+    : > "$FH5/log"; HC_TERMINAL_ID=t83 t5 "$@" task say "$x" "做好了" --kind fyi >/dev/null 2>&1; HC_TERMINAL_ID=t83 t5 "$@" task say "$x" "這樣可以嗎？" --kind fyi >/dev/null 2>&1
+    sed -n "s/.* t82 \[#[a-z0-9-]* #$x\] //p" "$FH5/log"
+}
+rm -rf "$TK/conf193"; cp -R "$TK/conf" "$TK/conf193"
+st=$(C5="$TK/conf" story193 "$KIT")
+check "act K --wait again: the old wait's wake still queued dropped (hc unqueue its event key); say --kind fyi with no question: （通知，不用回） at its end, one that asks: not (#193)" 'printf "%s\n" "$st" | grep -qx "unqueue t82 --key task:N:event:ci:5555aaa" && printf "%s\n" "$st" | grep -qx "做好了（通知，不用回）" && printf "%s\n" "$st" | grep -qx "這樣可以嗎？" || { printf "%s\n" "$st" >&2; false; }'
+if [ -n "$PWSH" ]; then
+    ps=$(C5="$TK/conf193" story193 "$PWSH" -NoProfile -File "$HERE/../windows/kit.ps1")
+    check "kit.ps1 wait again unqueues, fyi 不用回: the same" 'same "$(printf "%s\n" "$ps" | sort)" "$(printf "%s\n" "$st" | sort)"'
 fi
 # ---------- an action whose after are done but that waits for its own event (ask, ci): not 等的行動都做完了還沒開始 (#152-12 was, waiting for jay's 放行) ----------
 WA="$T/waitact"
