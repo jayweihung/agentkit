@@ -6435,11 +6435,11 @@ function Task-Add([string]$f, [string]$kind, [string]$text, [string]$extra, [str
 }
 $script:ProofHow = '要附查得到的證據：commit（repo@sha 也行）、#號碼（PR、CI 那一輪，owner/repo#PR 也行）、網址、或檔案路徑（截圖、CI 日誌；別台的寫 機器:/路徑），例如 --proof "跑了 X，看到 Y：abc1234 CI 綠"'
 $script:PfLast = ''; $script:ProofBlock = $false   # false: a proof short of evidence is said (提醒), not refused (t6f, t18: one day of warnings first) (as unix/kit's PROOF_BLOCK)
-function Task-Fold($ev) { # the indexes of event notices told again later (事件：ci <sha> …, the same kind and key): shown the last only; one that woke a tab stays (as unix/kit's later, #171)
+function Task-Fold($ev) { # the indexes of event notices told again later (事件：ci <sha> …, the same kind and key): queued or running ones told again later go; results (綠, 紅) all stay (as unix/kit's later, #171)
     $k = @{}; $f = @{}
     for ($i = @($ev).Count - 1; $i -ge 0; $i--) { $e = $ev[$i]; if ([string]$e[1] -cne 'notice' -or -not ([string]$e[4]).StartsWith('事件：', [StringComparison]::Ordinal)) { continue }
         $w = ([string]$e[4]).Substring(3).Split(' '); $y = $w[0] + ' ' + $(if ($w.Count -gt 1) { $w[1] } else { '' })
-        if ($k.ContainsKey($y) -and -not ([string]$e[4]).Contains(' → 叫醒 ')) { $f[$i] = $true }; $k[$y] = $true }
+        if ($k.ContainsKey($y) -and $w.Count -gt 2 -and $w[2] -cmatch '^(queued|running)') { $f[$i] = $true }; $k[$y] = $true }
     $f
 }
 function Proof-No([string]$m) { if ($script:ProofBlock) { Die-C usage $m }; if (-not $script:WarnOff) { [Console]::Error.WriteLine("kit: 提醒（之後會擋下）：$m") }

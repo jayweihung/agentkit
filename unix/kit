@@ -4703,7 +4703,7 @@ function flush(   i, j, k, st, ti, ch, go, ve, wy, bd, pv, ls, last, sd, since, 
     print o "}"
 }
 function ekey(s,   w) { if (!sub(/^事件：/, "", s)) return ""; split(s, w, " "); return w[1] " " w[2] }   # "事件：ci abc1234 …": ci abc1234
-function later(i,   k, j) { k = ekey(X[i]); if (k == "" || index(X[i], " → 叫醒 ")) return 0; for (j = i + 1; j <= n; j++) if (K[j] == "notice" && ekey(X[j]) == k) return 1; return 0 }   # (#171: one CI run told 3 times, queued, red, merged: the last only; one that woke a tab stays)
+function later(i,   k, j, w) { k = ekey(X[i]); w = X[i]; sub(/^事件：[^ ]* [^ ]* /, "", w); if (k == "" || w !~ /^(queued|running)/) return 0; for (j = i + 1; j <= n; j++) if (K[j] == "notice" && ekey(X[j]) == k) return 1; return 0 }   # (#171: a CI run queued, running, then its result: the result only; results (綠, 紅) all stay)
 BEGIN { FS = "\t"; find = ENVIRON["TASK_FIND"]; evk = ENVIRON["TASK_EVK"]; evkey = ENVIRON["TASK_EVKEY"]; evs = ENVIRON["TASK_EVS"]; htab = ENVIRON["TASK_TAB"]; hagent = ENVIRON["TASK_AGENT"]; hhave = ENVIRON["TASK_HAVE"]; n = split(ENVIRON["TASK_PEND"], L, "\n"); for (i = 1; i <= n; i++) if (split(L[i], P, "\t") == 2) live[P[1]] = P[2] + 0; n = 0 }
 FNR == 1 { flush(); n = 0; id = FILENAME; sub(/.*\//, "", id); sub(/\.tsv$/, "", id) }
 $1 ~ /^[0-9]+$/ && NF >= 5 { n++; T[n] = $1; K[n] = $2; A[n] = $3; B[n] = $4; X[n] = $5; E[n] = $6; PF[n] = $7 }
