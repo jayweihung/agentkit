@@ -327,7 +327,10 @@ $env:PATH = $withHc; Kit task act $u '部署' --agent dev --wait ci:abc1234; $en
 Kit task act $u '站長自己看'; Kit pending add --keep --id va --task $u '驗收：要驗收的卡' --choice 通過 --choice 要改
 $env:PATH = $withHc; Kit pending answer va 通過; $o1 = $out; $env:PATH = $noHc
 KitJ task show $u --json; $j1 = J; $m = $u + 1; KitJ task show $m --json; $j2 = J
-Check '#259 驗收 通過: the card done, dev''s open action on 「#N 的後續：…」 with its wait (jay''s not moved), not for jay' { $o1.Contains("#$u 站長驗收通過，收卡了；還沒做完的 1 項搬到 #$m") -and $j1.state -ceq 'done' -and $j2.title -ceq "#$u 的後續：要驗收的卡" -and $j2.channel -ceq 'ops' -and $j2.for_you -ceq 'none' -and @($j2.acts).Count -eq 1 -and $j2.acts[0].agent -ceq 'dev' -and $j2.acts[0].wait.key -ceq 'abc1234' }
+$j2a = @($j2.acts); $j2s = "title=$($j2.title) for_you=$($j2.for_you) acts=$($j2a.Count) agent=$(if ($j2a.Count) { $j2a[0].agent }) wait=$(if ($j2a.Count) { $j2a[0].wait.key })"   # (split: Windows PowerShell 5.1 went red here with one check for all)
+Check '#259 驗收 通過: said where the open action went, the card done' { $o1.Contains("#$u 站長驗收通過，收卡了；還沒做完的 1 項搬到 #$m") -and $j1.state -ceq 'done' }
+Check '#259 驗收 通過: 「#N 的後續：…」 in the same channel, not for jay' { $j2s -and $j2.title -ceq "#$u 的後續：要驗收的卡" -and $j2.channel -ceq 'ops' -and $j2.for_you -ceq 'none' }
+Check '#259 驗收 通過: dev''s open action moved with its wait (jay''s not moved)' { $j2s -and $j2a.Count -eq 1 -and $j2a[0].agent -ceq 'dev' -and $j2a[0].wait.key -ceq 'abc1234' }
 $pd = Join-Path $TK 'conf/notes/pending'; $old = [DateTimeOffset]::UtcNow.ToUnixTimeSeconds() - 90000
 W "$pd/ho" "`n`n`n$old`n要你做：把金鑰放進去`n`nt7`n`n做好了`n"; W "$pd/hl" "`n`n`n$old`n要你做：打開 https://x.example/a`n`nt7`n`n做好了`n"
 $env:PATH = $withHc; Kit office patrol; $o2 = $out; Kit office patrol; $o3 = $out; $env:PATH = $noHc
