@@ -13,7 +13,7 @@ FHC="$TK/fakehc"; printf '#!/bin/sh\ncase "$*" in *--help) echo "--ttl"; exit 0;
 tk() { ( cd "$W" && AGENTKIT_CONFIG="$TK/conf" "$KIT" task "$@" ); }
 tp() { ( cd "$W" && AGENTKIT_CONFIG="$TK/conf" "$PWSH" -NoProfile -File "$HERE/../windows/kit.ps1" task "$@" ); }
 TD="$TK/conf/notes/tasks"
-CARD='["id","title","channel","state","agents","tabs","since","at","last","said","pages","private","asks","acts","meets","asking","shas","stuck"]'
+CARD='["id","title","channel","state","agents","tabs","since","at","last","said","pages","private","asks","acts","meets","asking","shas","stuck","stuck_you"]'
 MEET='["m","topic","with","open","at","replies","step","members","options","conclusion"]'
 ACT='["k","text","agent","after","done","proof","at","wait","now"]'
 EV='["at","kind","agent","tab","text","extra"]'
@@ -779,6 +779,10 @@ tt=$(gk task say "$dq" --to dev1 --to dev2 "兩格一起" 2>&1); r10=$?
 check "task say --to twice: refused (only the last would get it), nothing said" '[ $r10 -ne 0 ] && echo "$tt" | grep -q "只能給一次" && ! grep -q "兩格一起" "$GC/notes/tasks/$dq.tsv"'
 n0=$(date +%s); for x in "queued — 沒有行動在等" "running — 沒有行動在等" "紅 — 沒有行動在等" "綠 → 叫醒 t1（行動 1）"; do printf '%s\tnotice\thome/x\t\t事件：ci abc1234 %s\t\n' "$n0" "$x" >> "$GC/notes/tasks/$dq.tsv"; done
 f1=$(gk task show "$dq" --json 2>/dev/null); f2=$(gk task show "$dq" 2>/dev/null)
+sq=$(gk task new "誰的事" --json 2>/dev/null | mj /dev/stdin "print(d[\"id\"])"); gk task act "$sq" "等 CI" --agent dev7 --wait ci:abc1234 >/dev/null 2>&1; y1=$(gk task show "$sq" --json 2>/dev/null)
+gk pending add --keep --id yq1 "要你同意：試" >/dev/null 2>&1; gk task act "$sq" 1 --wait ask:yq1 >/dev/null 2>&1; y2=$(gk task show "$sq" --json 2>/dev/null)
+sr=$(gk task new "你的事" --json 2>/dev/null | mj /dev/stdin "print(d[\"id\"])"); gk task act "$sr" "你來做" >/dev/null 2>&1; y3=$(gk task show "$sr" --json 2>/dev/null)
+check "task show --json stuck_you: an action waiting for CI is not on you; one waiting for your question (kit pending), or one nobody has, is (#240: 等 CI showed as 卡在)" 'printf "%s" "$y1" | mj /dev/stdin "assert d[\"stuck\"].startswith(\"行動 #1 等\") and d[\"stuck_you\"] is False, d[\"stuck\"]" && printf "%s" "$y2" | mj /dev/stdin "assert d[\"stuck_you\"] is True, d[\"stuck\"]" && printf "%s" "$y3" | mj /dev/stdin "assert d[\"stuck_you\"] is True, d[\"stuck\"]"'
 check "task show: event notices of one CI run (事件：ci <sha> …): queued and running told again later go, its results (紅, 綠) stay (#171)" 'printf "%s" "$f1" | mj /dev/stdin "e=[x[\"text\"] for x in d[\"thread\"] if x[\"text\"].startswith(\"事件：ci abc1234\")]; assert e==[\"事件：ci abc1234 紅 — 沒有行動在等\",\"事件：ci abc1234 綠 → 叫醒 t1（行動 1）\"], e" && [ "$(printf "%s\n" "$f2" | grep -c "事件：ci abc1234")" = 2 ]'
 if [ -n "$PWSH" ]; then f3=$( ( cd "$W" && unset HC_TERMINAL_ID KIT_TAB && AGENTKIT_CONFIG="$GC" "$PWSH" -NoProfile -File "$HERE/../windows/kit.ps1" task show "$dq" --json ) 2>/dev/null); f4=$( ( cd "$W" && unset HC_TERMINAL_ID KIT_TAB && AGENTKIT_CONFIG="$GC" "$PWSH" -NoProfile -File "$HERE/../windows/kit.ps1" task show "$dq" ) 2>/dev/null)
     check "kit.ps1 task show: the same event notices left" 'printf "%s" "$f3" | mj /dev/stdin "e=[x[\"text\"] for x in d[\"thread\"] if x[\"text\"].startswith(\"事件：ci abc1234\")]; assert e==[\"事件：ci abc1234 紅 — 沒有行動在等\",\"事件：ci abc1234 綠 → 叫醒 t1（行動 1）\"], e" && [ "$(printf "%s\n" "$f4" | grep -c "事件：ci abc1234")" = 2 ]'; fi

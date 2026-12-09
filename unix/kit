@@ -13,7 +13,7 @@ KIT_LIB=$(cd "$(dirname "$0")" && pwd)
 KIT_VERSION=$(cat "$KIT_LIB/VERSION" 2>/dev/null || cat "$KIT_LIB/../VERSION" 2>/dev/null || echo dev)
 # what programs read (kit api): MAJOR.MINOR; MAJOR +1 when something changes incompatibly, MINOR +1 when fields or
 # commands are added. kit.ps1 has the same.
-KIT_API=1.60
+KIT_API=1.61
 KIT_CONF=${AGENTKIT_CONFIG:-$HOME/.config/agentkit}
 KIT_SRC=${AGENTKIT_SOURCES:-$HOME/agentkit}
 MACHINE="$KIT_CONF/machine.yaml"
@@ -4591,7 +4591,8 @@ function flush(   i, j, k, st, ti, ch, go, ve, wy, bd, pv, ls, last, sd, since, 
         else if (x != "") { nst[j] = "waiting"; nsi[j] = jt0; nwk[j] = "after:" x }
         else if (nl2[j] || (j in wm)) { nst[j] = "doing"; nsi[j] = nl2[j] && T[nl2[j]] + 0 > wm[j] + 0 ? T[nl2[j]] + 0 : wm[j] + 0 }
         else { nst[j] = "idle"; nsi[j] = jt0 } }
-    sw = ""; if (st != "done") for (j = 1; j <= nc; j++) if (nst[j] == "idle" || nst[j] == "waiting") {   # the card: where it is stuck now (its first action not done nor moving)
+    sw = ""; sy = 0; if (st != "done") for (j = 1; j <= nc; j++) if (nst[j] == "idle" || nst[j] == "waiting") {   # the card: where it is stuck now (its first action not done nor moving)
+        sy = nown[j] == "" || index(nwk[j], "ask:") == 1 && (substr(nwk[j], 5) in live)   # sy: on jay (his action, or a question of his: kit pending) — else on a tab or a program (#240: 等 CI showed as 卡在)
         sw = "行動 #" j (nst[j] == "idle" ? " 還沒動" : " 等" wtx(nwk[j])) "（" (nown[j] != "" ? nown[j] : "你") "，" du(nsi[j]) "）"; break }
     if (since == "" || !hit || (mode ~ /^(json|line|status|patrol|left|event|page|mine)$/ && !all && st == "done") || (max && ++cnt > max)) return
     if (mode == "patrol") for (j = 1; j <= nc; j++) if ((nst[j] == "doing" || nst[j] == "idle") && nown[j] != "") print id "\037held\037" j "\037" nown[j] "\037" X[ci[j]]   # what each one holds, not waiting for anything (held_nudge)
@@ -4698,7 +4699,7 @@ function flush(   i, j, k, st, ti, ch, go, ve, wy, bd, pv, ls, last, sd, since, 
         o = o "], \"conclusion\": " ((j in me) ? q(X[me[j]]) : "null") "}" }
     o = o "], \"asking\": " (qa ? "{\"at\": " T[qa] "000, \"to\": " q(E[qa]) "}" : "null")
     o = o ", \"shas\": {\"sent\": " qn(bare(hs)) ", \"sent_tree\": " qn(hts) ", \"sent_kind\": " (hs != "" ? q(kd(hs)) : "null") ", \"sent_how\": " (hs != "" ? q(hw(hhs)) : "null") ", \"reviewed\": " qn(bare(hr)) ", \"reviewed_tree\": " qn(htr) ", \"reviewed_kind\": " (hr != "" ? q(kd(hr)) : "null") ", \"reviewed_how\": " (hr != "" ? q(hw(hhr)) : "null") ", \"live\": " lj() ", \"ok\": " (eqk(hs, hts, hr, htr) == "true" ? "true" : "false") ", \"same\": " (eqk(hs, hts, hr, htr) == "true" && lsame() ? "true" : "false") "}"
-    o = o ", \"stuck\": " (hide ? "null" : qn(sw))
+    o = o ", \"stuck\": " (hide ? "null" : qn(sw)) ", \"stuck_you\": " (!hide && sw != "" && sy ? "true" : "false")
     if (mode == "show") { o = o ", \"goal\": " qn(go) ", \"goal_card\": " (gc == "" ? "null" : "{\"owner\": " q(gv(1)) ", \"due\": " (gv(2) + 0) "000, \"when\": " q(gv(4)) "}") ", \"proof\": " qn(lp) ", \"verify\": " qn(ve) ", \"why\": " qn(wy) ", \"bounds\": " qn(bd) ", \"thread\": ["; x = 0; for (i = 1; i <= n; i++) if (K[i] != "prog" && !(K[i] == "notice" && later(i))) o = o (x++ ? ", " : "") ev(i); o = o "]" }   # (progress: on its wait only)
     print o "}"
 }
