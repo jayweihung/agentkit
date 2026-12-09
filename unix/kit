@@ -4423,6 +4423,9 @@ cmd_pending() { # kit pending | kit pending add "<what>" [--id ID] [--pid PID | 
     [ -z "$tin" ] || task_who "$tin" || { case $tin in [.-]*|*[!A-Za-z0-9._-]*) false;; esac && [ ${#tin} -le 64 ]; } || die_c usage "--in 只能是格子、機器/格子或 agent 名稱：$tin"
     [ -z "$af" ] || [ -n "$df" ] || die_c usage "--after 要跟 --default 一起給（時間到照哪個選項答）"
     [ -z "$ckw" ] || [ -n "$ck" ] || die_c usage "--check-what 要跟 --check 一起給（檢查在看什麼）"
+    # (#253 12/9: 「…回『可以』就做」 showed 做好了／你自己決定: the word the question asks for is a button)
+    rx=$(printf '%s' "$text" | awk '{n=split("回「 」 回『 』 回\" \"",q," "); for(k=1;k<n;k+=2){i=index($0,q[k]); if(i){r=substr($0,i+length(q[k])); j=index(r,q[k+1]); if(j>1&&j<=37){print substr(r,1,j-1); exit}}}}')
+    if [ -n "$rx" ] && [ -z "$fyi" ]; then case "$LF$ch" in *"$LF$rx$LF"*) ;; *) ch="$rx$LF$ch";; esac; fi
     if [ -z "$ch" ] && [ -z "$fyi" ]; then case $stp$ck:$text in ?*:*|:要你做*|:請你*) ch="做好了$LF";; esac; fi   # (#198: 要你做 has 做好了 to press)
     case $text in 驗收*) ;; *審自己*|*自己的\ PR*|*自己的PR*|*自己開的\ PR*|*自己開的PR*|*approve*own*|*review*own*)   # (#224: a PR blocked as "can't review your own" waited hours for jay; an acceptance ask, 驗收…, only describes the work)
         die_c self-review "不能審、放行自己開的 PR 不用問站長：請別格開同一支 PR（kit task act <卡> \"重開這支 PR\" --agent <別格>），由你來審，或交給 t1h／t2 審";;

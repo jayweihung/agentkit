@@ -59,4 +59,23 @@ if [ -n "$PWSH" ]; then kit pending done q9 >/dev/null 2>&1
     said "請在手機『找我的』最上面那題 q1 按『同意』，按了之後新版就會上線，大約五分鐘後可以看。"; b4=$(hk "$PWSH" -NoProfile -File "$HERE/../windows/kit.ps1")
     check "kit.ps1 stopcheck --hook: the same blocks, once a message" 'printf "%s" "$b1" | mj /dev/stdin "assert d==dict(decision=\"block\", reason=sys.argv[3]), d" "$IDS" && [ -z "$b2" ] && printf "%s" "$b3" | mj /dev/stdin "assert d[\"reason\"]==sys.argv[3], d" "$ASK" && [ -z "$b4" ]'
 fi
+# ---------- a question asking for a word (回『可以』) has that word as a button (#253) ----------
+# jay 12/9: 「…回『可以』就做」 showed 做好了／你自己決定, not 可以.
+kit pending add "要你同意：重開網站，回『可以』就做" --id rw1 --keep --step "看說明頁" >/dev/null 2>&1
+kit pending add "要你決定：換不換，回「換」就換" --id rw2 --keep --choice 不換 >/dev/null 2>&1
+kit pending add "要你決定：已有那個字，回「好」" --id rw3 --keep --choice 好 --choice 不要 >/dev/null 2>&1
+kit pending --json > "$T/rw.json" 2>/dev/null
+check "pending add: the word a question asks for (回『可以』) is the first button, 做好了 not added; with --choice it comes first; already there: once" 'mj "$T/rw.json" "c={x[\"id\"]:x[\"choices\"] for x in d[\"pending\"]}
+assert c[\"rw1\"]==[\"可以\"], c[\"rw1\"]
+assert c[\"rw2\"]==[\"換\",\"不換\"], c[\"rw2\"]
+assert c[\"rw3\"]==[\"好\",\"不要\"], c[\"rw3\"]"'
+if [ -n "$PWSH" ]; then
+    kps pending add "要你同意：PS 重開，回『可以』就做" --id rw4 --keep --step "看說明頁" >/dev/null 2>&1
+    kps pending add "要你決定：PS 換不換，回「換」就換" --id rw5 --keep --choice 不換 >/dev/null 2>&1
+    kps pending --json > "$T/rwp.json" 2>/dev/null
+    check "kit.ps1 pending add: the same buttons" 'mj "$T/rwp.json" "c={x[\"id\"]:x[\"choices\"] for x in d[\"pending\"]}
+assert c[\"rw4\"]==[\"可以\"], c[\"rw4\"]
+assert c[\"rw5\"]==[\"換\",\"不換\"], c[\"rw5\"]"'
+fi
+
 finish

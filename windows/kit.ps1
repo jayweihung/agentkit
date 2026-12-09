@@ -6094,6 +6094,8 @@ function Cmd-Pending($rest) { # kit pending | kit pending add "<what>" [--id ID]
     if ($af -and -not $df) { Die-C usage '--after 要跟 --default 一起給（時間到照哪個選項答）' }
     $pgs = Page-Union $script:PG.ToArray() (Page-Find $text)         # --page, and the pages its words name (說明頁 <name>)
     if ($ckw -and -not $ck) { Die-C usage '--check-what 要跟 --check 一起給（檢查在看什麼）' }
+    $rx = $null; foreach ($q in @(@('回「', '」'), @('回『', '』'), @('回"', '"'))) { $i = $text.IndexOf($q[0], [StringComparison]::Ordinal); if ($i -ge 0) { $r0 = $text.Substring($i + $q[0].Length); $j = $r0.IndexOf($q[1], [StringComparison]::Ordinal); if ($j -ge 1 -and $j -le 12) { $rx = $r0.Substring(0, $j); break } } }
+    if ($rx -and -not $fyi -and -not $ch.Contains($rx)) { $ch.Insert(0, $rx) }   # (#253 12/9: 「…回『可以』就做」 showed 做好了: the word the question asks for is a button)
     if ($ch.Count -eq 0 -and -not $fyi -and ($stp.Count -or $ck -or $text.StartsWith('要你做', [StringComparison]::Ordinal) -or $text.StartsWith('請你', [StringComparison]::Ordinal))) { $ch.Add('做好了') }   # (#198: 要你做 has 做好了 to press)
     if ($text -cnotmatch '^驗收' -and $text -match '審自己|自己(開)?的 ?PR|approve.*own|review.*own') { Die-C self-review '不能審、放行自己開的 PR 不用問站長：請別格開同一支 PR（kit task act <卡> "重開這支 PR" --agent <別格>），由你來審，或交給 t1h／t2 審' }   # (#224; an acceptance ask, 驗收…, only describes the work)
     if ($text.StartsWith('要你做', [StringComparison]::Ordinal) -and -not ($stp.Count -or $sy -or @($pgs).Count) -and $text -notmatch 'https?://') { Die-C usage '「要你做」要寫怎麼做：每一步一個 --step（要打的加 --copy "指令"，要開的加 --open 網址或說明頁），或把連結寫在題目裡' }   # (as unix/kit, #152)
