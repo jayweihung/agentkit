@@ -5900,7 +5900,8 @@ function Cmd-Pending($rest) { # kit pending | kit pending add "<what>" [--id ID]
         $f = Join-Path $PendDir $id
         if (Test-Path -LiteralPath $f -PathType Leaf) { try { Remove-Item -LiteralPath $f -Force -ErrorAction Stop } catch { Die-C no-write "寫不進 $PendDir" }; Say "拿掉了：$id"
             $sv = @($script:JsonOut, $script:Quiet, $script:WarnOff, $script:DieThrow); $script:JsonOut = $false; $script:Quiet = $true; $script:WarnOff = $true; $script:DieThrow = $true
-            try { $null = Cmd-Event @('ask', $id, 'done', '--note', '題目收掉了（kit pending done）') } catch { } finally { $script:JsonOut = $sv[0]; $script:Quiet = $sv[1]; $script:WarnOff = $sv[2]; $script:DieThrow = $sv[3] } }   # (#198: an action waiting on it woken)
+            $ht = Here-Tab; $w = (@($ht[0], $ht[1], [string]$env:KIT_ANSWER_FROM) | Where-Object { $_ }) -join ' '; if (-not $w) { $w = '不是在格子裡收的：面板、手機或終端機' }   # (#251, as unix/kit)
+            try { $null = Cmd-Event @('ask', $id, 'done', '--note', "題目收掉了（kit pending done，$w）") } catch { } finally { $script:JsonOut = $sv[0]; $script:Quiet = $sv[1]; $script:WarnOff = $sv[2]; $script:DieThrow = $sv[3] } }   # (#198: an action waiting on it woken)
         else { Say "（沒有 $id 這一項）" }
         return
     }

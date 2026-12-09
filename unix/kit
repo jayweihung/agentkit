@@ -4246,7 +4246,8 @@ cmd_pending() { # kit pending | kit pending add "<what>" [--id ID] [--pid PID | 
             [ $# -eq 1 ] || die_c usage "$use"
             case $1 in ""|.*|*[!A-Za-z0-9._-]*) die_c usage "$use";; esac
             if [ -f "$PEND_DIR/$1" ]; then rm -f "$PEND_DIR/$1" || die_c no-write "寫不進 $PEND_DIR"; say "拿掉了：$1"
-                ( JSON_OUT=; cmd_event ask "$1" done --note "題目收掉了（kit pending done）" ) >/dev/null 2>&1 3>/dev/null || true   # (#198: an action waiting on it woken, not left waiting for good)
+                here_tab; w="${H_TAB:+${H_TAB} }${H_AGENT:+${H_AGENT} }${KIT_ANSWER_FROM:-}"; w=${w% }   # (#251: 20:43 one was closed and no one could tell by whom)
+                ( JSON_OUT=; cmd_event ask "$1" done --note "題目收掉了（kit pending done，${w:-不是在格子裡收的：面板、手機或終端機}）" ) >/dev/null 2>&1 3>/dev/null || true   # (#198: an action waiting on it woken, not left waiting for good)
             else say "（沒有 $1 這一項）"; fi
             return 0;;
         undo)                                                           # take an answer back within PEND_UNDO seconds

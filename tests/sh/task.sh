@@ -817,6 +817,9 @@ if [ -n "$PWSH" ]; then
     gp pending add --keep --id h248q "要你做：改 BIOS" --by-hand "要人在主機前" --step "a" --step "b" --step "c" >/dev/null 2>&1; rp2=$?
     check "kit.ps1 pending add by jay's hands: the same (#248)" 'same "$p1" "$h1" && [ $rp1 -ne 0 ] && [ $rp2 = 0 ]'
 fi
+gk pending add --keep --id w251a "要你同意：a" >/dev/null 2>&1; gk pending done w251a >/dev/null 2>&1; w1=$(tail -n 1 "$GC/notes/tasks/events.tsv")
+gk pending add --keep --id w251b "要你同意：b" >/dev/null 2>&1; ( cd "$W" && KIT_TAB=t77 AGENTKIT_CONFIG="$GC" "$KIT" pending done w251b ) >/dev/null 2>&1; w2=$(tail -n 1 "$GC/notes/tasks/events.tsv")
+check "pending done: the event says who closed it: the tab (KIT_TAB / HC_TERMINAL_ID) and agent, else not in a tab (the panel, the phone, a terminal) (#251)" 'case $w1 in *w251a*done*"不是在格子裡收的"*) true;; *) false;; esac && case $w2 in *w251b*done*"t77"*) true;; *) false;; esac'
 cq=$(gk task new "收卡帶走題" --json 2>/dev/null | mj /dev/stdin "print(d[\"id\"])"); gk pending add --keep --id c152a --task "$cq" "要你同意：舊題" >/dev/null 2>&1; gk pending add --keep --id c152v --task "$cq" "驗收：做好了" --choice 通過 --choice 要改 >/dev/null 2>&1
 printf '%s\treply\t\t\t帳務也要對好\t\n' "$(date +%s)" >> "$GC/notes/tasks/$cq.tsv"
 d1=$(gk task done "$cq" "x" --proof "#1" 2>&1); rd1=$?; e1=$( [ -e "$GC/notes/pending/c152a" ] && echo y ); d2=$(gk task done "$cq" "x" --proof "#1 對帳過" --met 2>&1); rd2=$?
