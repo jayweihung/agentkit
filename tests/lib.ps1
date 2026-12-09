@@ -59,6 +59,7 @@ function SameBytes([string]$a, [string]$b) { [Convert]::ToBase64String([IO.File]
 
 foreach ($v in 'CLAUDE_CONFIG_DIR', 'AGENTKIT_CONFIG', 'AGENTKIT_SOURCES', 'CODEX_HOME', 'PI_CODING_AGENT_DIR', 'KIT_DRY_RUN') { Remove-Item "env:$v" -ErrorAction SilentlyContinue }
 $env:KIT_TRANSCRIPT_CHECK = '0'   # (kit sync --hook does not look at the Claude these tests may run in)
+$env:KIT_PROC_TOP = "$PID"   # (kit's walk up the processes stops here: not at the agent these tests may run in; a test's own fake agent sits below)
 $env:KIT_PUSH_AUTO = '0'   # (kit task stopcheck --hook does not send the sources these tests change: tests/ps/push-auto.ps1 turns it on)
 # Codex/omp are only written when found; hide installed ones for the Claude-only part
 $savedPath = $env:PATH

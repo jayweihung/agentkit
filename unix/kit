@@ -1667,7 +1667,7 @@ transcript_check() { # print Claude's SessionStart JSON (a warning) when the cla
     while [ $i -lt 6 ] && [ -n "$p" ] && [ "$p" -gt 1 ] 2>/dev/null; do
         c=$(ps -o comm= -p "$p" 2>/dev/null); c=${c##*/}
         [ "$c" = claude ] && break
-        p=$(ps -o ppid= -p "$p" 2>/dev/null | tr -d ' '); i=$((i+1))
+        p=$(proc_ppid "$p"); i=$((i+1))
     done
     [ "$c" = claude ] || return 0
     e=$(proc_env "$p")
@@ -1687,12 +1687,12 @@ tab_session() { # Claude's SessionStart JSON (stdin) -> its session_id in the ta
     while [ $i -lt 6 ] && [ -n "$p" ] && [ "$p" -gt 1 ] 2>/dev/null; do
         c=$(ps -o comm= -p "$p" 2>/dev/null); c=${c##*/}
         [ "$c" = claude ] && break
-        p=$(ps -o ppid= -p "$p" 2>/dev/null | tr -d ' '); i=$((i+1))
+        p=$(proc_ppid "$p"); i=$((i+1))
     done
     [ "$c" = claude ] || return 0
     while :; do                                                    # a claude that started itself again (#223: the trust prompt's "start without it") sits under the first: each claude in a row counts
         [ "$p" = "$q" ] && break
-        i=$(ps -o ppid= -p "$p" 2>/dev/null | tr -d ' '); [ "$i" = "$q" ] && break
+        i=$(proc_ppid "$p"); [ "$i" = "$q" ] && break
         [ -n "$i" ] && [ "$i" -gt 1 ] 2>/dev/null && c=$(ps -o comm= -p "$i" 2>/dev/null) && [ "${c##*/}" = claude ] || return 0
         p=$i
     done
@@ -2632,17 +2632,19 @@ model_size() { # a model's own context window, kit's guess (no tool's setting)
     esac
 }
 proc_args() { ps -o args= -p "$1" 2>/dev/null; }
+# proc_ppid PID : its parent; 0 at KIT_PROC_TOP (the tests' runner: kit never looks above it, at the agent the tests run in)
+proc_ppid() { [ "$1" != "${KIT_PROC_TOP:-}" ] || { echo 0; return; }; ps -o ppid= -p "$1" 2>/dev/null | tr -d ' '; }
 proc_cwd() { # a process's folder (Linux /proc, else lsof)
     if [ -d "/proc/$1" ]; then readlink "/proc/$1/cwd" 2>/dev/null; return; fi
     command -v lsof >/dev/null 2>&1 && lsof -a -p "$1" -d cwd -Fn 2>/dev/null | sed -n 's/^n//p' | head -n 1
 }
 claude_pid() { # the Claude process above this one (Claude runs the status line through a shell): one look at every process
-    { ps -A -o pid= -o ppid= -o args= 2>/dev/null || ps -o pid,ppid,args 2>/dev/null; } | awk -v p="$PPID" '
+    { ps -A -o pid= -o ppid= -o args= 2>/dev/null || ps -o pid,ppid,args 2>/dev/null; } | awk -v top="${KIT_PROC_TOP:-0}" -v p="$PPID" '
         $1 ~ /^[0-9]+$/ { a = $3; b = $4; sub(/^.*\//, "", a); sub(/^.*\//, "", b); up[$1] = $2 + 0; w1[$1] = a; w2[$1] = b }
         END { p += 0
               for (i = 0; i < 8 && p > 1 && (p in up); i++) {
                   if (w1[p] == "claude" || w1[p] == "claude.exe" || w2[p] == "claude" || w2[p] == "claude.js" || w2[p] == "cli.js") { print p; exit }
-                  p = up[p] } }'
+                  p = p == top ? 0 : up[p] } }'
 }
 ctx_json() { # ctx_json TOOL USED WINDOW SOURCE MODEL [PCT] -> the answer (PCT: the tool's own way of counting); CTX_LIMIT
     # ("UNTIL_SECONDS KIND", from claude_limit, CODEX_LIMIT_AWK): the agent stopped at its plan's usage limit -> a "limit" field
@@ -3734,14 +3736,14 @@ NOTE_DIR="$KIT_CONF/notes"
 NOTE_MAX=1000          # bytes; one or two lines
 NOTE_KEEP=500          # history lines kept
 agent_pid() { # the agent process above this kit (claude, codex, omp: the program's own name, or a script by that name)
-    { ps -A -o pid= -o ppid= -o args= 2>/dev/null || ps -o pid,ppid,args 2>/dev/null; } | awk -v p="$$" '
+    { ps -A -o pid= -o ppid= -o args= 2>/dev/null || ps -o pid,ppid,args 2>/dev/null; } | awk -v top="${KIT_PROC_TOP:-0}" -v p="$$" '
         $1 ~ /^[0-9]+$/ { a = $3; b = $4; sub(/^.*\//, "", a); sub(/^.*\//, "", b); up[$1] = $2 + 0; w1[$1] = a; w2[$1] = b }
         function tool(x) { return x == "claude" || x == "claude.exe" || x == "claude.js" || x == "cli.js" ? "claude" : x == "codex" || x == "codex.exe" || x == "codex.js" ? "codex" : x == "omp" || x == "omp.exe" ? "omp" : "" }
         END { p = up[p + 0]
               for (i = 0; i < 12 && p > 1 && (p in up); i++) {
                   t = tool(w1[p]); if (t == "") t = tool(w2[p])
                   if (t != "") { print p " " t; exit }
-                  p = up[p] } }'
+                  p = p == top ? 0 : up[p] } }'
 }
 proc_start() { ps -o lstart= -p "$1" 2>/dev/null | awk '{ $1 = $1; print }'; }
 note_read() { # note_read KEY : N_TOOL N_DIR N_AT N_TEXT of that note (KEY: a pid or codex-<thread>; 1 when there is none
@@ -3804,7 +3806,7 @@ tab_of_parents() { # TOP: the KIT_TAB or HC_TERMINAL_ID of the nearest parent th
                 e=$(proc_env "$p" 2>/dev/null); TOP=$(printf '%s\n' "$e" | sed -n 's/^KIT_TAB=//p' | head -1)
                 [ -n "$TOP" ] || TOP=$(printf '%s\n' "$e" | sed -n 's/^HC_TERMINAL_ID=//p' | head -1)
                 [ -z "$TOP" ] || break;; esac
-            p=$(ps -o ppid= -p "$p" 2>/dev/null | tr -d ' '); i=$((i + 1))
+            p=$(proc_ppid "$p"); i=$((i + 1))
         done
     fi
 }
@@ -3972,7 +3974,7 @@ proc_up() { # proc_up PID : that process and the ones above it (at most 12, spac
     # the terminal it runs in by the terminal's own process among them (sudo, ssh in between included)
     local p=$1 i=0 out=""
     while [ $i -lt 12 ] && [ -n "$p" ] && [ "$p" -gt 1 ] 2>/dev/null; do
-        out="$out${out:+ }$p"; p=$(ps -o ppid= -p "$p" 2>/dev/null | tr -d ' '); i=$((i+1))
+        out="$out${out:+ }$p"; p=$(proc_ppid "$p"); i=$((i+1))
     done
     printf '%s' "$out"
 }
@@ -7450,7 +7452,7 @@ herdr_state() { # herdr_state working|idle : from Claude's hooks, tell Herdr wha
     local p=$PPID t="" i=0
     while [ $i -lt 6 ] && [ "${p:-0}" -gt 1 ] 2>/dev/null; do
         t=$(ps -o tty= -p "$p" 2>/dev/null | tr -d ' ')
-        case $t in ""|"?"|"??") t=""; p=$(ps -o ppid= -p "$p" 2>/dev/null | tr -d ' '); i=$((i + 1));; *) break;; esac
+        case $t in ""|"?"|"??") t=""; p=$(proc_ppid "$p"); i=$((i + 1));; *) break;; esac
     done
     [ -n "$t" ] && [ -w "/dev/$t" ] || return 0
     printf '\033]7501;state=%s:app=claude-code\033\\' "$1" > "/dev/$t" 2>/dev/null || :

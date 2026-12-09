@@ -3667,7 +3667,7 @@ function Claude-Pid { # the Claude process above this one (Claude runs the statu
     for ($n = 0; $n -lt 8 -and $p -gt 1 -and $up.ContainsKey($p); $n++) {
         $w = @(@($cl[$p].Trim() -split '\s+')[0..1] | Where-Object { $null -ne $_ } | ForEach-Object { ($_.Trim('"') -split '[\\/]')[-1] })
         if ($w.Count -gt 0 -and $w[0] -match '^claude(\.exe)?$' -or ($w.Count -gt 1 -and $w[1] -match '^(claude|claude\.js|cli\.js)$')) { return $p }
-        $p = $up[$p]
+        $p = if ("$p" -ceq "$env:KIT_PROC_TOP") { 0 } else { $up[$p] }
     }
     $null
 }
@@ -5434,7 +5434,7 @@ function Agent-Pid { # @(pid, tool) of the agent above this kit (claude, codex, 
             if ($x -cmatch '^(codex|codex\.exe|codex\.js)$') { return , @($p, 'codex') }
             if ($x -cmatch '^(omp|omp\.exe)$') { return , @($p, 'omp') }
         }
-        $p = $up[$p]
+        $p = if ("$p" -ceq "$env:KIT_PROC_TOP") { 0 } else { $up[$p] }
     }
     $null
 }
@@ -9074,6 +9074,7 @@ function Win-Peb([int]$p, [bool]$wantEnv) { # the parent pid of process $p, or (
     } finally { [void]$api::CloseHandle($h) }
 }
 function Proc-Parent([int]$p) { # 0 when there is none (or it is gone: a newer process with its pid is not its parent)
+    if ("$p" -ceq "$env:KIT_PROC_TOP") { return 0 }   # (the tests' runner: kit never looks above it, as unix/kit's proc_ppid)
     if (-not $OnWindows) { $v = "$(& ps -o ppid= -p $p 2>$null)".Trim(); if ($v -match '^\d+$') { return [int]$v }; return 0 }
     $q = Win-Peb $p $false; if (-not $q) { return 0 }
     try { if ((Get-Process -Id $q -ErrorAction Stop).StartTime -gt (Get-Process -Id $p -ErrorAction Stop).StartTime) { return 0 } } catch { return 0 }
