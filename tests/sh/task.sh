@@ -655,9 +655,14 @@ tk check-commit "$TK/m1" >/dev/null 2>&1; r1=$?; e2=$(tk check-commit "$TK/m2" 2
 e4=$(tk check-commit "$TK/m4" 2>&1); r4=$?; ( cd "$W" && KIT_CI=1 AGENTKIT_CONFIG="$TK/conf" "$KIT" task check-commit "$TK/m2" ) >/dev/null 2>&1; r5=$?
 tk done "$c" "好" --proof 測過#1 >/dev/null 2>&1; e6=$(tk check-commit "$TK/m1" 2>&1); r6=$?; e7=$(tk check-commit 2>&1); r7=$?
 check "task check-commit: Task: N of a card not done: ok; none (a comment not counted): refused, says how (this repo's channel); merge, KIT_CI=1: ok; no such card, a card done: refused" '[ $r1 = 0 ] && [ $r2 != 0 ] && case $e2 in *"沒有對到任務卡：先 kit task new \"…\" --channel $cc"*"Task: N"*) true;; *) false;; esac && [ $r3 = 0 ] && [ $r4 != 0 ] && case $e4 in *"#999 不存在"*) true;; *) false;; esac && [ $r5 = 0 ] && [ $r6 != 0 ] && case $e6 in *"已經做完了"*) true;; *) false;; esac && [ $r7 != 0 ]'
+c5=$(tk new "commit 尾行" --json 2>/dev/null | mj /dev/stdin "print(d[\"id\"])"); printf 'fix\n\nTask: %s\n\nCo-Authored-By: a <b@c>\n' "$c5" > "$TK/m5"
+printf 'fix\n\nTask: %s\nCo-Authored-By: a <b@c>\n' "$c5" > "$TK/m6"; e5=$(tk check-commit "$TK/m5" 2>&1); r5=$?; tk check-commit "$TK/m6" >/dev/null 2>&1; r6=$?
+check "task check-commit: Task: in its own paragraph (a blank line before Co-Authored-By) is no git trailer: refused, says put it in the last paragraph; with the trailers: ok (#211)" '[ $r5 != 0 ] && case $e5 in *"最後一段"*) true;; *) false;; esac && [ $r6 = 0 ]'
 if [ -n "$PWSH" ]; then
     a=$(tp check-commit "$TK/m2" 2>&1); b=$(tp check-commit "$TK/m4" 2>&1); d=$(tp check-commit "$TK/m1" 2>&1); tp check-commit "$TK/m3" >/dev/null 2>&1; r=$?
     check "kit.ps1 task check-commit: the same" 'same "$a" "$e2" && same "$b" "$e4" && same "$d" "$e6" && [ $r = 0 ]'
+    a=$(tp check-commit "$TK/m5" 2>&1); tp check-commit "$TK/m6" >/dev/null 2>&1; r=$?
+    check "kit.ps1 task check-commit: Task: not a trailer: the same" 'same "$a" "$e5" && [ $r = 0 ]'
 fi
 # ---------- the cards a tab is on (kit task mine); its Stop hook: commits this round, no card; hc send names the card (kit task sendcheck: PreToolUse) (kit 0.32.1, api 1.50) ----------
 mkdir -p "$TK/conf/tabs/t50" "$TK/conf/tabs/t51"; printf 'agent\tdev50\n' > "$TK/conf/tabs/t50/tab.tsv"; printf 'agent\tdev51\n' > "$TK/conf/tabs/t51/tab.tsv"

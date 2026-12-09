@@ -4,6 +4,12 @@
 更新：`kit self-update`，再 `kit sync`；終端機程式整個關掉重開。
 **每台跑 agent 的電腦或主機都要更新**（例如連到的 Linux），不然那台的 agent 用不到新功能。
 
+## 0.32.26（2026-12-09）
+
+更新後要做：每台 `kit self-update`，再 `kit sync`。
+
+- 改：commit 的 `Task: N` 要放在訊息最後一段（跟 Co-Authored-By 這類尾行同一段，中間不空行），不然 commit 會被擋下。之前空一行的寫法 git 不認，CI 和 kit 就讀到別的卡號（CI/CD 面板把 #152 的改動標成 #240；#211）。
+
 ## 0.32.25（2026-12-09）
 
 更新後要做：每台 `kit self-update`，再 `kit sync`。

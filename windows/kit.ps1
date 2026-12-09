@@ -7881,6 +7881,10 @@ function Task-CheckCommit($a) { # the message (file A[0]) names a card not done 
         if ($l -cmatch '^Action:[ \t]*(.*)$') { $acl.Add($Matches[1]) }
     }
     if (-not $n) { $c = ''; try { $c = Task-Chan } catch { }; Die-C usage "這個 commit 沒有對到任務卡：先 kit task new `"…`" --channel $(if ($c) { $c } else { '<這個 repo 的頻道>' })，或用已有的卡（kit task list），在 commit 訊息最後加一行 Task: N" }
+    if (Has-Command 'git') {                                       # 12/09 #211: Task: must be a trailer (last paragraph), as unix/kit
+        $tr = @(& git interpret-trailers --parse (Resolve-Path -LiteralPath $a[0]).ProviderPath 2>$null)
+        if (-not @($tr | Where-Object { "$_".StartsWith('Task:', $Ord) }).Count) { Die-C usage "Task: $n 要放在 commit 訊息的最後一段（跟 Co-Authored-By 這類尾行同一段，中間不空行）：git 只認最後一段，CI 和 kit 才對得到這張卡" }
+    }
     $old = $ErrorActionPreference; $ErrorActionPreference = 'Continue'
     try { $o = (& (Get-Process -Id $PID).Path -NoProfile -ExecutionPolicy Bypass -File $PSCommandPath task show $n --json 2>$null | ForEach-Object { "$_" }) -join "`n"; $rc = $LASTEXITCODE } finally { $ErrorActionPreference = $old }
     if ($rc -ne 0) {

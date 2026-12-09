@@ -5140,6 +5140,9 @@ task_check_commit() { # task_check_commit MSGFILE : the message names a card not
         { sub(/\r$/, "") } /^Task:[ \t]*#?[0-9]+[ \t]*$/ { t = $0; sub(/^Task:[ \t]*#?/, "", t); sub(/[ \t]*$/, "", t) } END { if (t != "") print t }' "$f")
     case $n in -) return 0;; "") c=$(task_chan 2>/dev/null) || c=""
         die_c usage "這個 commit 沒有對到任務卡：先 kit task new \"…\" --channel ${c:-<這個 repo 的頻道>}，或用已有的卡（kit task list），在 commit 訊息最後加一行 Task: N";; esac
+    # 12/09 #211: Task: in its own paragraph (a blank line before Co-Authored-By) is no trailer: git, CI (app-ci taskOf) and commit_trail miss it
+    ! command -v git >/dev/null 2>&1 || git interpret-trailers --parse "$f" 2>/dev/null | grep -q '^Task:' ||
+        die_c usage "Task: ${n} 要放在 commit 訊息的最後一段（跟 Co-Authored-By 這類尾行同一段，中間不空行）：git 只認最後一段，CI 和 kit 才對得到這張卡"
     o=$("$0" task show "$n" --json 2>/dev/null) || {
         case $o in *'"code": "not_found"'*) die_c not_found "任務卡 #${n} 不存在：開新卡（kit task new \"…\"）或用已有的卡，改 commit 訊息的 Task: 那行";; esac
         warn "問不到任務卡 #${n}（$(printf '%s' "$o" | sed -n 's/.*"message": "\([^"]*\)".*/\1/p')），先放行"; return 0; }
