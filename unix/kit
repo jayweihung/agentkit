@@ -4222,7 +4222,7 @@ cmd_pending() { # kit pending | kit pending add "<what>" [--id ID] [--pid PID | 
     # pending done ID | kit pending answer ID <answer> [--sig SIG [--at EPOCH] [--host HOST]] [--json] | kit pending undo ID [--json] |
     # kit pending sign-message ID <answer> [--at EPOCH] [--host HOST] [--json]
     local use="用法：kit pending | kit pending add \"在等你什麼\" [--id 名字] [--pid 程式編號 | --keep] [--choice 選項]... [--task 編號] [--sign | --fyi] [--say \"你要打的那一句\" [--in 格子]] [--blocking] [--by-hand 為什麼] [--then \"按了之後會怎樣\"] [--default 選項 [--after 24h]] [--page 說明頁]... | kit pending done <名字> | kit pending answer <名字> <你的回答> [--from desktop|phone|terminal] [--sig 簽章 [--at 時間] [--host 主機]] [--json] | kit pending undo <名字> [--from desktop|phone|terminal] [--json] | kit pending --json | kit pending sign-message <名字> <你的回答> [--at 時間] [--host 主機] [--json]"
-    local sub=${1:-} id="" pid="" keep="" text="" a since n=0 c ch="" json="" sent=false tk="" sign="" fyi="" sig="" at="" host="" msg f from=${KIT_ANSWER_FROM:-} sy="" tin="" blk="" df="" af="" PG="" stp="" sn=0 ck="" ckw="" o0 fi asks lab tk gt bh="" th=""
+    local sub=${1:-} id="" pid="" keep="" text="" a since new="" n=0 c ch="" json="" sent=false tk="" sign="" fyi="" sig="" at="" host="" msg f from=${KIT_ANSWER_FROM:-} sy="" tin="" blk="" df="" af="" PG="" stp="" sn=0 ck="" ckw="" o0 fi asks lab tk gt bh="" th=""
     [ $# -eq 0 ] || shift
     [ "$sub" != --json ] || { json=1; json_mode; sub=""; [ $# -eq 0 ] || die_c usage "$use"; }
     case $sub in
@@ -4435,13 +4435,13 @@ cmd_pending() { # kit pending | kit pending add "<what>" [--id ID] [--pid PID | 
                 say "#${tk#\#} 已經有一題「${lab}」${a} 在等站長，沒有再掛一題（要等它就 --wait ask:${a}；要換內容：kit pending done ${a} 再掛）"; return 0;; esac
         done
     fi
-    since=$(date +%s); pend_read "$id" && since=$P_AT              # the same item again: it has waited since then
+    since=$(date +%s); new=1; pend_read "$id" && { since=$P_AT; new=; }   # the same item again: it has waited since then (no new notice)
     { printf '%s\n' "$( [ -z "$pid" ] || proc_start "$pid")"; printf '%s\n%s\n%s\n%s\n%s\n' "$pid" "$(if [ -n "$pid" ]; then proc_cwd "$pid"; elif ! far_tab "$H_TAB"; then printf '%s' "$PWD"; fi)" "$since" "$text" "$(far_tab "$H_TAB" || proc_up "${pid:-$PPID}")"; printf '%s\n%s\n%s' "$H_TAB" "$H_AGENT" "$ch"; [ -z "$sign" ] || printf '\tsign\n'; [ -z "$fyi" ] || printf '\tfyi\n'
       [ -z "$sy" ] || printf '\tsay\t%s\n' "$sy"; [ -z "$tin" ] || printf '\tin\t%s\n' "$tin"; [ -z "$blk" ] || printf '\tblocking\n'; [ -z "$df" ] || printf '\tdefault\t%s\n\tauto\t%s\n' "$df" "$af"; [ -z "$PG" ] || printf '%s\n' "$PG" | sed "s/^/${TAB}page${TAB}/"; [ -z "$stp" ] || printf '%s' "$stp" | sed "s/^/${TAB}step${TAB}/"; [ -z "$ck" ] || printf '\tcheck\t%s\n' "$ck"; [ -z "$ckw" ] || printf '\tcheckwhat\t%s\n' "$ckw"; [ -z "$th" ] || printf '\tthen\t%s\n' "$th"; } \
         > "$PEND_DIR/$id.tmp" && mv "$PEND_DIR/$id.tmp" "$PEND_DIR/$id" || die_c no-write "寫不進 $PEND_DIR"
     task_here "$tk"; [ -z "$TN" ] || task_add ask "$text" "$id"          # the task (--task, else the tab's): an ask line
     # (#256) a notice in Herdr where the item is kept (the cards' machine, forwarded there): the phone and Herdr say 有一件要你做 from it
-    [ -n "$fyi" ] || ! command -v hc >/dev/null 2>&1 || printf '{"id": %s, "title": "有一件要你做", "body": %s, "task": %s, "ask": %s}' "$(json_s "$id@${since}000")" \
+    [ -n "$fyi" ] || [ -z "$new" ] || ! command -v hc >/dev/null 2>&1 || printf '{"id": %s, "title": "有一件要你做", "body": %s, "task": %s, "ask": %s}' "$(json_s "$id@${since}000")" \
         "$(json_s "$(printf '%s\n' "$text" | LC_ALL=C awk "$OPEN_AWK"'{ print ucut($0, 80) }')")" "${TN:-null}" "$(json_s "$id")" 2>/dev/null |
         hc doc set notice.kit-ask - >/dev/null 2>&1 || :            # (on stdin: a Windows command line would lose the quotes; an hc without doc: nothing)
     say "記下了：${id}（等到了跑 kit pending done ${id}）"
