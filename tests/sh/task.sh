@@ -1458,7 +1458,7 @@ fy() { # fy KIT... : each card's for_you / for_you_why, list's text, then the pa
       "$@" event ci abc1234 fail --channel ops >/dev/null 2>&1
       "$@" task list --json 2>/dev/null | mj /dev/stdin "print(\" \".join(\"%d:%s:%s\" % (t[\"id\"], t[\"for_you\"], t[\"for_you_why\"]) for t in d[\"tasks\"]))"
       "$@" task show 5 --json 2>/dev/null | mj /dev/stdin "print(d[\"for_you\"], d[\"for_you_why\"], \",\".join(list(d)[18:21]))"
-      "$@" task list 2>/dev/null | cut -d'（' -f1
+      "$@" task list 2>/dev/null | sed 's/（.*//'
       d() { printf '%s\tnew\t\tt1\t%s\t\n%s\ttake\t\tt1\t\t\n%s\tact\t\tt1\t修好\t|\n%s\tactdone\t\tt1\t修好\t1\t%s\n' $((n - 20000)) "$2" $((n - 20000)) $((n - 20000)) "$3" "$4" > "$FY/conf/notes/tasks/$1.tsv"; }
       d 11 "收這張" $((n - 7300)) "abc1234 CI 綠，跑了 tests/sh/task.sh 的這一段看到全過，一二三四五六七八九十一二三四五六七八九十一二三四五六七八九十"
       printf '%s\tact\t\tt1\t再驗\t|\n%s\tactdone\t\tt1\t再驗\t2\t#7 合併\n' $((n - 9000)) $((n - 9000)) >> "$FY/conf/notes/tasks/11.tsv"
