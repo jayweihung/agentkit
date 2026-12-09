@@ -4,6 +4,13 @@
 更新：`kit self-update`，再 `kit sync`；終端機程式整個關掉重開。
 **每台跑 agent 的電腦或主機都要更新**（例如連到的 Linux），不然那台的 agent 用不到新功能。
 
+## 0.32.33（2026-12-09）
+
+更新後要做：每台 `kit self-update`，再 `kit sync`。
+
+- 新（kit api 1.62）：`kit push` 一邊送一邊記下做到哪一步（`~/.config/agentkit/push/<來源>.json`）：列出要送的檔案、跑 kit check、看 remote、commit、推到哪裡、開 PR，跑很久的步驟也會一直更新時間。`kit push --status [--to 來源] --json` 只讀這些紀錄（不跑 git），45 秒沒動靜或 kit 已經不在就標 `stalled`。手機和面板按「送出」後可以每 2 秒問一次，看到真的進度，不會再停在一條不動的「1/3」（#252）。
+- 新：`kit push --auto`：把 agent 留在來源裡、還沒送的改動自己送出去。10 分鐘內改過的（可能還有人在改）、正在送的、在等站長放行檔案的先不送，kit check 不過或 commit 被擋下的也不送，每個都說原因；什麼都不替站長同意。最多 10 分鐘跑一次（`--force` 不管這個）。Claude 停下來時 kit 自己在背景跑它，不等、失敗也不影響（紀錄在 `~/.config/agentkit/push/auto.log`）（#252）。
+
 ## 0.32.32（2026-12-09）
 
 更新後要做：每台 `kit self-update`，再 `kit sync`。

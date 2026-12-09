@@ -13,7 +13,7 @@ KIT_LIB=$(cd "$(dirname "$0")" && pwd)
 KIT_VERSION=$(cat "$KIT_LIB/VERSION" 2>/dev/null || cat "$KIT_LIB/../VERSION" 2>/dev/null || echo dev)
 # what programs read (kit api): MAJOR.MINOR; MAJOR +1 when something changes incompatibly, MINOR +1 when fields or
 # commands are added. kit.ps1 has the same.
-KIT_API=1.61
+KIT_API=1.62
 KIT_CONF=${AGENTKIT_CONFIG:-$HOME/.config/agentkit}
 KIT_SRC=${AGENTKIT_SOURCES:-$HOME/agentkit}
 MACHINE="$KIT_CONF/machine.yaml"
@@ -47,6 +47,7 @@ JSON_OUT=""; DIE_CODE=""
 json_mode() { JSON_OUT=1; exec 3>&1 1>&2; }      # the JSON goes to fd 3 (stdout); everything else to stderr
 die()  {
     printf 'kit: %s\n' "$*" >&2
+    DIE_MSG=$*                                    # (kit push's progress says why it stopped: push_st)
     [ -z "$JSON_OUT" ] || printf '{"error": {"code": %s, "message": %s%s}}\n' "$(json_s "${DIE_CODE:-error}")" "$(json_s "$*")" "${DIE_EXTRA:-}" >&3
     exit 1
 }
@@ -54,6 +55,8 @@ die_c() { DIE_CODE=$1; shift; die "$@"; }       # die_c CODE MESSAGE : the code 
 # on the way out (also after die or Ctrl-C): the temp folder (a token in it, or npm packages half installed), kit run's
 # folder and marker, the venv a stopped pip install had replaced, and the lock if this kit took it
 on_exit() {
+    local rc=$?
+    [ -z "${PS_FILE:-}" ] || push_st done "$rc"   # (kit push: its progress says it ended, and how)
     [ -z "${KIT_TMPDIR:-}" ] || rm -rf "$KIT_TMPDIR"
     [ -z "${KIT_STAGE:-}" ] || rm -rf "$KIT_STAGE"
     [ -z "${KIT_DRY:-}" ] || rm -rf "$KIT_DRY"
@@ -77,8 +80,8 @@ take_lock() { # take_lock [soft] : one kit at a time changes state.tsv and the t
             [ "${1:-}" = soft ] && return 1
             die_c busy "另一個 kit 正在跑（${lock}），等它跑完再試一次"
         fi
-        [ $i = 3 ] && [ "${1:-}" != soft ] && warn "等另一個 kit 跑完…"
-        sleep 1
+        [ $i = 3 ] && [ "${1:-}" != soft ] && { warn "等另一個 kit 跑完…"; [ -z "${PS_FILE:-}" ] || push_st 1 "等另一個 kit 跑完"; }
+        push_beat; sleep 1
     done
     KIT_LOCK_MINE=1; KIT_LOCKED=1
 }
@@ -5931,6 +5934,7 @@ EOF2
             [ $np = 0 ] || die_c usage "$use"
             hin=""; [ -z "$hook" ] || hin=$(cat)                         # (what Claude hands over: stop_hook_active)
             [ -z "$hook" ] || { pend_expire; pend_autocheck; } >/dev/null 2>&1   # (every machine with an agent: a --default whose time came, a --check that passes)
+            [ -z "$hook" ] || push_auto_bg >/dev/null 2>&1 || true        # (what agents left in the sources: sent in the background, #252)
             [ -z "$hook" ] || herdr_state idle                           # (blocked below: working again)
             [ -z "$hook" ] || herdr_said "$hin"                          # (its last words on its terminal: the office's tab page, #171)
             here_tab; out=""
@@ -9453,7 +9457,7 @@ check_dirs() { # check_dirs DIR... : print problems, return 1 if any
         fi
         # files: no git inside, no links, text only
         ( cd "$d" && find . -mindepth 1 \( -name .git -prune -o -print \) ) | not_cache | while IFS= read -r f; do
-            rel=${f#./}
+            rel=${f#./}; push_beat
             if [ -L "$d/$rel" ]; then echo "$rel: 不能放捷徑（symlink）"
             elif [ -f "$d/$rel" ]; then
                 case $rel in .gitmodules|*/.gitmodules) echo "$rel: 不能用 git submodule";; esac
@@ -9717,6 +9721,7 @@ push_direct() { # push_direct DIR FILES MSG DRY : kit.yaml says push: direct: co
     for r in $remotes; do check_push_urls "$r"; done
     # only the new commit may go out: every remote has this branch already, with nothing unpushed here or new there
     for r in $remotes; do
+        push_st 3 "看 $r 有沒有新的 commit"
         git_safe fetch -q --no-recurse-submodules "$r" "+refs/heads/$cur:refs/remotes/$r/$cur" 2>/dev/null || warn "沒辦法更新 $r/${cur}（沒網路？），用上次拿到的"
         git rev-parse -q --verify "refs/remotes/$r/$cur" >/dev/null || die_c out_of_sync "$r 上沒有 ${cur}，什麼都沒送（第一次請自己  git push $r ${cur}）"
         n=$(git rev-list --count "refs/remotes/$r/$cur..HEAD" 2>/dev/null) || n=1
@@ -9731,14 +9736,17 @@ push_direct() { # push_direct DIR FILES MSG DRY : kit.yaml says push: direct: co
     PJ_BRANCH=$cur; PJ_REMOTES=$remotes
     [ -n "$dry" ] && { say "（--dry-run：沒有 commit，沒有送）"; [ -z "$JSON_OUT" ] || push_json false; return 0; }
     while IFS= read -r f; do [ -n "$f" ] && list+=("$f"); done <<< "$files"
+    push_st 4 "commit"
     git_add_commit "$msg" "${list[@]}" || die_c push_failed "commit 失敗，什麼都沒送"
     local err; err=$(mktemp "${TMPDIR:-/tmp}/kit-git.XXXXXX")
     for r in $remotes; do
+        push_st 5 "推到 $r"
         if git_safe push -q --no-recurse-submodules "$r" "HEAD:refs/heads/$cur" 2>"$err"; then say "已推到 ${r}"
         else warn "沒辦法推到 ${r}（落後了要先 git pull？沒網路？），git 說："; git_err "$err"; fail=1; fi
     done
     rm -f "$err"
     [ $fail = 0 ] || die_c push_failed "commit 已經在本機的 ${cur}，有的 remote 沒推成功（看上面）"
+    PS_SENT=true
     [ -z "$JSON_OUT" ] || push_json true
     return 0
 }
@@ -9750,16 +9758,122 @@ push_json() { # push_json SENT : with --json, what kit push sends (or would), fr
         "$(json_or_null "$PJ_COMMIT")" "$(json_or_null "$PJ_BRANCH")" "$(json_or_null "$PJ_INTO")" "$(printf '%s\n' "$PJ_REMOTES" | json_arr)" \
         "$1" "$(json_or_null "$PJ_PR")" "$(json_or_null "$PJ_COMPARE")" >&3
 }
+# kit push's progress, one file per source ($PUSH_ST/<source>.json), for the panel and the phone (kit push --status):
+#   {"source", "dry_run", "step", "of", "text", "started", "beat", "pid", "done", "result"}  (times: Unix ms; result, once
+#   done: {"sent", "pr_url", "error"}); auto.stamp and auto.log: kit push --auto
+PUSH_ST="$KIT_CONF/push"; PS_FILE=""
+push_st() { # push_st STEP TEXT | push_st done RC : write this push's progress, whole (tmp + mv); never stops kit
+    [ -n "${PS_FILE:-}" ] || return 0
+    local done=false res=null
+    if [ "$1" = done ]; then
+        done=true
+        if [ "${2:-0}" != 0 ]; then PS_TEXT="沒送出"; res=$(printf '{"sent": false, "pr_url": null, "error": %s}' "$(json_s "${DIE_MSG:-被中斷了}")")
+        else
+            res=$(printf '{"sent": %s, "pr_url": %s, "error": null}' "$PS_SENT" "$(json_or_null "${PJ_PR:-}")")
+            if [ "$PS_SENT" = true ]; then PS_STEP=$PS_OF; PS_TEXT="送出了"; elif [ -z "${PJ_FILES:-}" ]; then PS_TEXT="沒有要送的"; else PS_TEXT="試跑完（沒有送）"; fi
+        fi
+    else PS_STEP=$1; PS_TEXT=$2; fi
+    PS_BEAT=$SECONDS
+    { mkdir -p "$PUSH_ST" && printf '{"source": %s, "dry_run": %s, "step": %s, "of": %s, "text": %s, "started": %s000, "beat": %s000, "pid": %s, "done": %s, "result": %s}\n' \
+        "$(json_s "$PS_NAME")" "${PJ_DRY:-false}" "$PS_STEP" "$PS_OF" "$(json_s "$PS_TEXT")" "$PS_T0" "$(date +%s)" "$$" "$done" "$res" > "$PS_FILE.$$" &&
+        mv -f "$PS_FILE.$$" "$PS_FILE"; } 2>/dev/null
+    [ $done = false ] || PS_FILE=""
+    return 0
+}
+push_beat() { [ -z "${PS_FILE:-}" ] || [ $((SECONDS - PS_BEAT)) -lt 5 ] || push_st "$PS_STEP" "$PS_TEXT"; }   # (a long step: still alive)
+push_live() { # push_live FILE [NOW] : that push still runs (not done, its kit alive); with NOW: and its beat at most 45 s old
+    local d b p; d=$(json_get "$1" done); b=$(json_get "$1" beat); p=$(json_get "$1" pid)
+    [ "$d" = false ] && case $p in ""|*[!0-9]*) false;; esac && kill -0 "$p" 2>/dev/null || return 1
+    [ -z "${2:-}" ] || { case $b in ""|*[!0-9]*) return 1;; esac; [ $(($2 * 1000 - b)) -le 45000 ]; }
+}
+push_status() { # kit push --status [--to SOURCE] : each push's progress; read only, no git (the panel asks every 2 s)
+    local n=${1:-} f l now s a="" x
+    case $n in */*) n=$(basename "$(real_dir "$n" || printf '%s' "$n")");; esac
+    now=$(date +%s)
+    for f in "$PUSH_ST"/*.json; do
+        [ -f "$f" ] || continue
+        [ -z "$n" ] || [ "$(basename "$f" .json)" = "$n" ] || continue
+        l=$(head -n 1 "$f"); case $l in '{'*'}') ;; *) continue;; esac
+        s=false; [ "$(json_get "$f" done)" = true ] || push_live "$f" "$now" || s=true   # stalled: not done, and no beat for 45 s or its kit gone
+        a="$a${a:+, }${l%\}}, \"stalled\": $s}"
+        if [ -z "$JSON_OUT" ]; then
+            x=$(json_get "$f" text | sed 's/^"//; s/"$//')
+            say "$(basename "$f" .json)：$(json_get "$f" step)/$(json_get "$f" of) ${x}$( [ $s = false ] || printf '（卡住了：45 秒沒動靜，或 kit 已經不在）')"
+        fi
+    done
+    [ -n "$a$JSON_OUT" ] || say "沒有送出的紀錄"
+    [ -z "$JSON_OUT" ] || printf '{"pushes": [%s]}\n' "$a" >&3
+}
+push_auto() { # kit push --auto [--force] : send what agents left in the sources, at most every 10 minutes (--force: now);
+    # not what was changed in the last 10 minutes (someone may still be editing), not a source being sent, not one waiting
+    # for the owner to let a file through (kit pending allow-<source>, the commit hook's ask); kit check and the hooks
+    # still decide (kit push as typed, nothing approved here)
+    local force=$1 stamp="$PUSH_ST/auto.stamp" d n files f why res pr out a="" tmp code msg
+    if [ -z "$force" ] && [ -n "$(find "$stamp" -mmin -10 2>/dev/null)" ]; then
+        say "kit push --auto：10 分鐘內跑過了，這次不跑（加 --force 就跑）"
+        [ -z "$JSON_OUT" ] || printf '{"throttled": true, "sources": []}\n' >&3
+        return 0
+    fi
+    need_init
+    { mkdir -p "$PUSH_ST" && : > "$stamp"; } 2>/dev/null || die "寫不進 $PUSH_ST"
+    tmp=$(mktemp "${TMPDIR:-/tmp}/kit-auto.XXXXXX")
+    while IFS= read -r d; do
+        [ -n "$d" ] && [ "$(git -C "$d" rev-parse --show-toplevel 2>/dev/null)" = "$d" ] || continue
+        files=$(cd "$d" && send_files)
+        [ -n "$files" ] || continue
+        n=$(basename "$d"); why=""; res=skipped; pr=""
+        f=$(cd "$d" && printf '%s\n' "$files" | while IFS= read -r f; do [ -e "$f" ] && [ -n "$(find "$f" -prune -mmin -10 2>/dev/null)" ] && { printf '%s' "$f"; break; }; done)
+        if [ -n "$f" ]; then why="$f 10 分鐘內改過，可能還有人在改"
+        elif [ -f "$PUSH_ST/$n.json" ] && push_live "$PUSH_ST/$n.json"; then why="已經在送了"
+        elif [ -f "$PEND_DIR/allow-$n" ]; then why="等站長放行檔案（kit pending 的 allow-${n}）"   # shortcut: this machine's pending only; one kept on the cards' machine: the hook says no again
+        else
+            "$0" push --to "$d" --json < /dev/null > "$tmp"
+            code=$(json_get "$tmp" error.code | sed 's/^"//; s/"$//'); msg=$(json_get "$tmp" error.message | sed 's/^"//; s/"$//')
+            if [ ! -s "$tmp" ]; then res=failed; why="kit push 沒有回答"
+            elif [ -n "$code" ]; then
+                why=$msg; case $code:$msg in check_failed:*|"push_failed:commit 失敗"*) ;; *) res=failed;; esac   # (kit check, a commit hook: for the owner to see)
+            elif [ "$(json_get "$tmp" sent)" = true ]; then res=sent; pr=$(json_get "$tmp" pr_url | sed 's/^"//; s/"$//'); [ "$pr" != null ] || pr=""
+            else why="沒有要送的"; fi
+        fi
+        case $res in
+            sent) say "${n}：送出了${pr:+（PR：${pr}）}";;
+            skipped) say "${n}：沒送（${why}）";;
+            *) say "${n}：送出失敗（${why}）";;
+        esac
+        a="$a${a:+, }{\"source\": $(json_s "$n"), \"result\": \"$res\", \"why\": $(json_or_null "$why"), \"pr_url\": $(json_or_null "$pr")}"
+    done <<EOF
+$(src_dirs)
+EOF
+    rm -f "$tmp"
+    [ -n "$a$JSON_OUT" ] || say "kit push --auto：沒有要送的"
+    [ -z "$JSON_OUT" ] || printf '{"throttled": false, "sources": [%s]}\n' "$a" >&3
+}
+push_auto_bg() { # (Claude's Stop hook) kit push --auto in the background, at most every 10 minutes: never waited for, never fails the hook
+    [ "${KIT_PUSH_AUTO:-1}" != 0 ] && [ -f "$MACHINE" ] || return 0
+    [ -z "$(find "$PUSH_ST/auto.stamp" -mmin -10 2>/dev/null)" ] || return 0
+    mkdir -p "$PUSH_ST" 2>/dev/null || return 0
+    local log="$PUSH_ST/auto.log"
+    [ -f "$log" ] && [ "$(wc -c < "$log")" -gt 100000 ] && mv -f "$log" "$log.old"
+    printf '== %s\n' "$(date '+%Y-%m-%d %H:%M:%S')" >> "$log"
+    ( "$0" push --auto </dev/null >>"$log" 2>&1 3>&- & ) 2>/dev/null   # (one program, not a { } group: a bash copy would keep the hook's output open)
+    return 0
+}
 cmd_push() {
-    local to="" dry=""
+    local to="" dry="" st="" auto="" force="" use="用法：kit push [--to 來源] [--dry-run] [--json] | kit push --status [--to 來源] [--json] | kit push --auto [--force] [--json]"
     while [ $# -gt 0 ]; do
         case $1 in
             --to) to=${2:-}; shift 2 || die_c usage "--to 後面要接來源";;
             --dry-run) dry=1; shift;;
+            --status) st=1; shift;;
+            --auto) auto=1; shift;;
+            --force) force=1; shift;;
             --json) shift;;           # (set before: stdout has only the JSON)
-            *) die_c usage "用法：kit push [--to 來源] [--dry-run] [--json]";;
+            *) die_c usage "$use";;
         esac
     done
+    if [ -n "$st" ]; then [ -z "$dry$auto$force" ] || die_c usage "$use"; push_status "$to"; return; fi
+    if [ -n "$auto" ]; then [ -z "$dry$to" ] || die_c usage "$use"; push_auto "$force"; return; fi
+    [ -z "$force" ] || die_c usage "$use"
     local dir; dir=$(target_dir "$to") || exit 1
     cd "$dir" || die_c no_source "找不到 $dir"
     [ "$(git rev-parse --show-toplevel 2>/dev/null)" = "$(pwd -P)" ] || die_c not_git "$(basename "$dir") 不是 git repo（要先 git clone 團隊來源）"
@@ -9767,6 +9881,10 @@ cmd_push() {
     # what --json prints (push_json)
     PJ_DIR=$dir; PJ_MODE=$(push_mode .); PJ_DRY=false; [ -n "$dry" ] && PJ_DRY=true
     PJ_FILES=""; PJ_SKIPPED=""; PJ_COMMIT=""; PJ_BRANCH=""; PJ_INTO=""; PJ_REMOTES=""; PJ_PR=""; PJ_COMPARE=""
+    # its progress, for kit push --status: steps 1 list, 2 kit check, 3 the remotes, 4 commit, 5 push, (pr) 6 the PR
+    PS_NAME=$(basename "$dir"); PS_FILE="$PUSH_ST/$PS_NAME.json"; PS_T0=$(date +%s); PS_SENT=false; PS_OF=5; [ "$PJ_MODE" = direct ] || PS_OF=6
+    push_st 1 "列出要送的檔案"
+    take_lock
 
     # what changed: only item files are sent
     local all files items other
@@ -9787,6 +9905,7 @@ cmd_push() {
     PJ_FILES=$files; PJ_SKIPPED=$other
 
     # checks: any problem stops everything
+    push_st 2 "跑 kit check"
     check_dirs "$PUSH_DIR" || die_c check_failed "kit check 有問題，什麼都沒送（改好再 kit push）"
     author_check .
     local msg="" v
@@ -9820,6 +9939,7 @@ cmd_push() {
     local names base b i=1 remote
     names=$(printf '%s\n' "$items" | cut -f2 | sed 's/^[^:]*://' | paste -sd- - | cut -c1-40 | sed 's/-*$//')
     base="kit/${names}-$(date +%Y%m%d)"; b=$base
+    push_st 3 "看 origin 的分支"
     remote=$(git_safe ls-remote --heads origin 2>/dev/null | awk '{ sub(/^refs\/heads\//, "", $2); print $2 }')
     while git show-ref --verify -q "refs/heads/$b" || printf '%s\n' "$remote" | grep -qxF "$b"; do i=$((i+1)); b="$base-$i"; done
     # where the PR goes: origin's default branch (as this clone knows it, else as origin says)
@@ -9847,16 +9967,19 @@ cmd_push() {
     while IFS= read -r f; do list+=("$f"); done <<EOF
 $files
 EOF
+    push_st 4 "commit"
     if ! git_add_commit "$msg" "${list[@]}"; then
         git checkout -q "$orig"; git branch -q -D "$b" 2>/dev/null
         die_c push_failed "commit 失敗，什麼都沒送"
     fi
     git checkout -q "$orig" || warn "沒辦法切回 ${orig}，你現在在 $b"
     local err; err=$(mktemp "${TMPDIR:-/tmp}/kit-git.XXXXXX")
+    push_st 5 "推到 origin"
     git_safe push -q --no-recurse-submodules origin "refs/heads/$b:refs/heads/$b" 2>"$err" ||
         { warn "沒辦法 push 分支 ${b}，git 說："; git_err "$err"; die_c push_failed "commit 留在本機的 ${b}（沒網路？沒權限？）"; }
     rm -f "$err"
     say "已送出分支 ${b}。改的檔案已從這裡移到那個分支，PR 合併後打 git pull 就會回來；想先看可以  git checkout ${b}"
+    PS_SENT=true; push_st 6 "開 PR"
 
     # pull request
     local tok="" tf="$KIT_CONF/gitea-token"
@@ -11021,6 +11144,9 @@ kit - 管理 AI 寫程式工具的 rule、skill、MCP 和 agent
   kit push [--to 來源] [--dry-run] [--json]
                                     檢查後送出改的東西：開 PR（預設），或 kit.yaml 寫 push: direct 就直接推
                                     （--json：送了／會送什麼、錯誤，都印成 JSON 給程式讀）
+  kit push --status [--to 來源] [--json]   送出做到哪一步（每個來源一份；卡住了也會說）
+  kit push --auto [--force] [--json]   送出 agent 留下的改動：10 分鐘內改過的、正在送的、等站長放行的先不送；
+                                    最多 10 分鐘一次（--force 不管這個）。Claude 停下來時 kit 自己在背景跑
 
   kit approve <核准紀錄> <來源 clone>... --key <金鑰>   簽章核准這些版本（給 root 這類只用核准版本的帳號）
   kit self-update                   更新 kit 本身
@@ -11043,7 +11169,7 @@ esac
 case ${1:-} in add|rm|remove|sync) TELL_JSON=; NO_TELL=
     for a in "$@"; do shift; case $a in --json) TELL_JSON=1;; --no-tell) NO_TELL=1;; *) set -- "$@" "$a";; esac; done;; esac
 # the commands that change state.tsv, the tools' files or a source: one kit at a time (sync --hook takes it itself)
-case ${1:-} in init|sync|add|rm|remove|uninstall|push|agent|install-deps) [ "${2:-}" = --hook ] || take_lock;; esac
+case ${1:-} in init|sync|add|rm|remove|uninstall|agent|install-deps) [ "${2:-}" = --hook ] || take_lock;; esac   # (push: cmd_push takes it)
 case ${1:-} in add|rm|remove|sync) TELL_BEFORE=$(tell_ver);; esac       # (what the tools have before: tell_after)
 case ${1:-} in
     init)      shift; cmd_init "$@";;

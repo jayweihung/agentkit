@@ -21,7 +21,7 @@ foreach ($v in @((Join-Path $KitLib 'VERSION'), (Join-Path (Split-Path -Parent $
 }
 # what programs read (kit api): MAJOR.MINOR; MAJOR +1 when something changes incompatibly, MINOR +1 when fields or
 # commands are added. unix/kit has the same.
-$script:KitApi = '1.61'
+$script:KitApi = '1.62'
 function Env-Or($name, $default) { $v = [Environment]::GetEnvironmentVariable($name); if ($v) { $v } else { $default } }
 $script:KitConf = Env-Or 'AGENTKIT_CONFIG' (Join-Path $UserHome '.config/agentkit')
 $script:KitSrc = Env-Or 'AGENTKIT_SOURCES' (Join-Path $UserHome 'agentkit')
@@ -60,6 +60,7 @@ $script:JsonOut = $false
 $script:HcLegacy = $PSVersionTable.PSVersion -lt [version]'7.3' -or "$(Get-Variable PSNativeCommandArgumentPassing -ValueOnly -ErrorAction SilentlyContinue)" -ceq 'Legacy'   # (Hc-Out)
 $script:TaskOn = ''         # kit task --on M: the cards are on M (Task-Far runs there)
 $script:DieExtra = ''   # more of the error for programs (kit new mcp: the servers in the paste)
+$script:DieMsg = ''; $script:CmdOk = $false   # (kit push's progress: why it stopped, or that it ended well)
 function Say([string]$msg) {
     if ($script:Quiet) { return }
     if ($script:LogPath) { [IO.File]::AppendAllText($script:LogPath, "$msg`n", $Utf8) }
@@ -75,6 +76,7 @@ function Warn([string]$msg) {
 function Die([string]$msg, [string]$code = 'error') {
     Warn $msg
     if ($script:DieThrow) { throw 'kit-die' }   # (Block-Try: that one entry is not written, kit goes on)
+    $script:DieMsg = $msg                       # (kit push's progress says why it stopped: Push-St)
     if ($script:JsonOut) { [Console]::Out.WriteLine('{"error": {"code": ' + (Json-S $code) + ', "message": ' + (Json-S $msg) + $script:DieExtra + '}}') }
     exit 1
 }
@@ -90,8 +92,8 @@ function Take-Lock([switch]$Soft) { # -Soft: give up quietly after a few seconds
         # left by a kit that was killed: older than 10 minutes
         if ((Test-Path -LiteralPath $lock) -and (Get-Item -LiteralPath $lock).LastWriteTime -lt (Get-Date).AddMinutes(-10)) { Remove-Item -LiteralPath $lock -Force -Recurse -ErrorAction SilentlyContinue; continue }
         if ($i -ge $max) { if ($Soft) { return $false }; Die-C busy "另一個 kit 正在跑（${lock}），等它跑完再試一次" }
-        if ($i -eq 2 -and -not $Soft) { Warn '等另一個 kit 跑完…' }
-        Start-Sleep -Seconds 1
+        if ($i -eq 2 -and -not $Soft) { Warn '等另一個 kit 跑完…'; if ($script:PsFile) { Push-St 1 '等另一個 kit 跑完' } }
+        Push-Beat; Start-Sleep -Seconds 1
     }
     $script:LockMine = $true; $script:Locked = $true
     $true
@@ -8374,6 +8376,7 @@ function Cmd-Task($rest) { # kit task new|list|show|say|set|take|done|act|meet|s
             if ($np -ne 0) { Die-C usage $use }
             $hin = if ($hook) { Read-Stdin } else { '' }                 # (what Claude hands over: stop_hook_active)
             if ($hook) { $q0 = $script:Quiet; $script:Quiet = $true; try { Pend-Expire; Pend-AutoCheck } finally { $script:Quiet = $q0 } }   # (every machine with an agent: a --default whose time came)
+            if ($hook) { Push-AutoBg }                                   # (what agents left in the sources: sent in the background, #252)
             if ($hook) { Herdr-State 'idle' }                            # (blocked below: working again)
             if ($hook) { Herdr-Said $hin }                               # (its last words on its terminal: the office's tab page, #171)
             $ht = Here-Tab; $out = @()
@@ -10907,7 +10910,7 @@ function Check-Dirs($dirs, [bool]$loud = $true) { # print problems; $true when t
         $entries = @(Walk-Tree $d)
         $textFiles = New-Object System.Collections.Generic.List[object]
         foreach ($e in $entries) {
-            $rel = Rel-Path $d $e.FullName
+            $rel = Rel-Path $d $e.FullName; Push-Beat
             if ($e.Name -eq '.git') { if ($rel -ne '.git') { Problem "${rel}: 裡面不能有別的 git repo" }; continue }
             if (Is-Link $e) { Problem "${rel}: 不能放捷徑（symlink）"; continue }
             if ($e.PSIsContainer) { continue }
@@ -11206,6 +11209,7 @@ function Push-Direct($dir, $leaf, $files, $msg, $dry) { # kit.yaml says push: di
     foreach ($r in $remotes) { Check-PushUrls $dir $r }
     # only the new commit may go out: every remote has this branch already, with nothing unpushed here or new there
     foreach ($r in $remotes) {
+        Push-St 3 "看 $r 有沒有新的 commit"
         [void](Git-Safe -C $dir fetch -q --no-recurse-submodules $r "+refs/heads/${cur}:refs/remotes/$r/$cur")
         if ($LASTEXITCODE -ne 0) { Warn "沒辦法更新 $r/${cur}（沒網路？），用上次拿到的" }
         [void](Git-Q -C $dir rev-parse -q --verify "refs/remotes/$r/$cur")
@@ -11221,13 +11225,16 @@ function Push-Direct($dir, $leaf, $files, $msg, $dry) { # kit.yaml says push: di
     Say "commit：$msg"
     $PJ.branch = $cur; $PJ.remotes = $remotes
     if ($dry) { Say '（--dry-run：沒有 commit，沒有送）'; if ($JsonOut) { Push-Json $false }; return }
+    Push-St 4 'commit'
     if (-not (Git-AddCommit $dir $msg $files)) { Die-C push_failed 'commit 失敗，什麼都沒送' }
     $fail = $false
     foreach ($r in $remotes) {
+        Push-St 5 "推到 $r"
         $o = @(Git-Safe -C $dir push -q --no-recurse-submodules $r "HEAD:refs/heads/$cur")
         if ($LASTEXITCODE -eq 0) { Say "已推到 $r" } else { Warn "沒辦法推到 ${r}（落後了要先 git pull？沒網路？），git 說："; Git-Err $o; $fail = $true }
     }
     if ($fail) { Die-C push_failed "commit 已經在本機的 ${cur}，有的 remote 沒推成功（看上面）" }
+    $script:PsSent = $true
     if ($JsonOut) { Push-Json $true }
 }
 function Json-OrNull([string]$s) { if ($s) { Json-S $s } else { 'null' } }
@@ -11238,14 +11245,129 @@ function Push-Json([bool]$sent) { # with --json, what kit push sends (or would),
         ', "into": ' + (Json-OrNull $PJ.into) + ', "remotes": ' + (Json-Arr $PJ.remotes) + ', "sent": ' + (& $b $sent) + ', "pr_url": ' + (Json-OrNull $PJ.pr) +
         ', "compare_url": ' + (Json-OrNull $PJ.compare) + '}')
 }
+# kit push's progress, one file per source ($PushSt/<source>.json), for the panel and the phone (kit push --status):
+#   {"source", "dry_run", "step", "of", "text", "started", "beat", "pid", "done", "result"}  (times: Unix ms; result, once
+#   done: {"sent", "pr_url", "error"}); auto.stamp and auto.log: kit push --auto (as unix/kit)
+$script:PushSt = Join-Path $KitConf 'push'; $script:PsFile = ''; $script:PsBeat = 0
+function Push-St($step, [string]$text) { # Push-St STEP TEXT | Push-St 'done' RC : write this push's progress, whole (tmp + move); never stops kit
+    if (-not $script:PsFile) { return }
+    $done = $false; $res = 'null'
+    if ("$step" -ceq 'done') {
+        $done = $true
+        if ($text -ne '0') { $script:PsText = '沒送出'; $res = '{"sent": false, "pr_url": null, "error": ' + (Json-S $(if ($script:DieMsg) { $script:DieMsg } else { '被中斷了' })) + '}' }
+        else {
+            $res = '{"sent": ' + $(if ($script:PsSent) { 'true' } else { 'false' }) + ', "pr_url": ' + (Json-OrNull $script:PJ.pr) + ', "error": null}'
+            if ($script:PsSent) { $script:PsStep = $script:PsOf; $script:PsText = '送出了' } elseif (@($script:PJ.files).Count -eq 0) { $script:PsText = '沒有要送的' } else { $script:PsText = '試跑完（沒有送）' }
+        }
+    } else { $script:PsStep = $step; $script:PsText = $text }
+    $script:PsBeat = [Environment]::TickCount
+    try {
+        Ensure-Dir $script:PushSt; $tmp = "$($script:PsFile).$PID"
+        Write-Text $tmp ('{"source": ' + (Json-S $script:PsName) + ', "dry_run": ' + $(if ($script:PJ.dry) { 'true' } else { 'false' }) + ', "step": ' + $script:PsStep + ', "of": ' + $script:PsOf +
+            ', "text": ' + (Json-S $script:PsText) + ', "started": ' + $script:PsT0 + '000, "beat": ' + [DateTimeOffset]::UtcNow.ToUnixTimeSeconds() + '000, "pid": ' + $PID +
+            ', "done": ' + $(if ($done) { 'true' } else { 'false' }) + ', "result": ' + $res + "}`n")
+        Move-Over $tmp $script:PsFile
+    } catch { }
+    if ($done) { $script:PsFile = '' }
+}
+function Push-Beat { if ($script:PsFile -and [Environment]::TickCount - $script:PsBeat -ge 5000) { Push-St $script:PsStep $script:PsText } }   # (a long step: still alive)
+function Push-Live([string]$f, [long]$now = 0) { # that push still runs (not done, its kit alive); NOW: and its beat at most 45 s old
+    $j = $null; try { $j = (Read-Text $f) | ConvertFrom-Json } catch { return $false }
+    if ($null -eq $j -or $j.done -ne $false -or "$($j.pid)" -notmatch '^[0-9]+$' -or -not (Proc-Alive "$($j.pid)")) { return $false }
+    if ($now -gt 0 -and ("$($j.beat)" -notmatch '^[0-9]+$' -or $now * 1000 - [long]$j.beat -gt 45000)) { return $false }
+    $true
+}
+function Push-Status([string]$n) { # kit push --status [--to SOURCE] : each push's progress; read only, no git (the panel asks every 2 s)
+    if ($n -match '[\\/]') { $n = if (Test-Path -LiteralPath $n -PathType Container) { Split-Path -Leaf (Canon-Dir $n) } else { Split-Path -Leaf $n } }
+    $now = [DateTimeOffset]::UtcNow.ToUnixTimeSeconds(); $a = @()
+    $fs = @(if (Test-Path -LiteralPath $script:PushSt) { Get-ChildItem -LiteralPath $script:PushSt -Filter '*.json' -File | Sort-Object Name })
+    foreach ($f in $fs) {
+        if ($n -and $f.BaseName -cne $n) { continue }
+        $l = @((Read-Text $f.FullName) -split "`n")[0].TrimEnd("`r"); if (-not ($l.StartsWith('{') -and $l.EndsWith('}'))) { continue }
+        $j = $null; try { $j = $l | ConvertFrom-Json } catch { continue }
+        $s = -not ($j.done -eq $true -or (Push-Live $f.FullName $now))   # stalled: not done, and no beat for 45 s or its kit gone
+        $a += $l.Substring(0, $l.Length - 1) + ', "stalled": ' + $(if ($s) { 'true' } else { 'false' }) + '}'
+        if (-not $script:JsonOut) { Say ("$($f.BaseName)：$($j.step)/$($j.of) $($j.text)" + $(if ($s) { '（卡住了：45 秒沒動靜，或 kit 已經不在）' } else { '' })) }
+    }
+    if ($a.Count -eq 0 -and -not $script:JsonOut) { Say '沒有送出的紀錄' }
+    if ($script:JsonOut) { Out-Json ('{"pushes": [' + ($a -join ', ') + ']}') }
+}
+function Push-Auto([bool]$force) { # kit push --auto [--force] : send what agents left in the sources, at most every 10 minutes (--force: now);
+    # not what was changed in the last 10 minutes (someone may still be editing), not a source being sent, not one waiting
+    # for the owner to let a file through (kit pending allow-<source>, the commit hook's ask); kit check and the hooks
+    # still decide (kit push as typed, nothing approved here) (as unix/kit's push_auto)
+    $stamp = Join-Path $script:PushSt 'auto.stamp'
+    if (-not $force -and (Test-Path -LiteralPath $stamp) -and (Get-Item -LiteralPath $stamp).LastWriteTime -gt (Get-Date).AddMinutes(-10)) {
+        Say 'kit push --auto：10 分鐘內跑過了，這次不跑（加 --force 就跑）'
+        if ($script:JsonOut) { Out-Json '{"throttled": true, "sources": []}' }
+        return
+    }
+    Need-Init
+    try { Ensure-Dir $script:PushSt; Write-Text $stamp '' } catch { Die "寫不進 $($script:PushSt)" }
+    $a = @(); $exe = (Get-Process -Id $PID).Path
+    foreach ($d in @(Src-Dirs)) {
+        $top = @(Git-Q -C $d rev-parse --show-toplevel); $prefix = @(Git-Q -C $d rev-parse --show-prefix | Where-Object { $_ })
+        if ($top.Count -eq 0 -or $prefix.Count -gt 0) { continue }
+        $files = @(Send-Files $d); if ($files.Count -eq 0) { continue }
+        $n = Split-Path -Leaf $d; $why = ''; $res = 'skipped'; $pr = ''; $young = ''; $lim = (Get-Date).AddMinutes(-10)
+        foreach ($f in $files) { $p = Join-Path $d $f; if ((Test-Path -LiteralPath $p) -and (Get-Item -LiteralPath $p -Force).LastWriteTime -gt $lim) { $young = $f; break } }
+        $sf = Join-Path $script:PushSt "$n.json"
+        if ($young) { $why = "$young 10 分鐘內改過，可能還有人在改" }
+        elseif ((Test-Path -LiteralPath $sf) -and (Push-Live $sf)) { $why = '已經在送了' }
+        elseif (Test-Path -LiteralPath (Join-Path $PendDir "allow-$n")) { $why = "等站長放行檔案（kit pending 的 allow-${n}）" }   # shortcut: this machine's pending only; one kept on the cards' machine: the hook says no again
+        else {
+            $old = $ErrorActionPreference; $ErrorActionPreference = 'Continue'
+            try { $o = (& $exe -NoProfile -ExecutionPolicy Bypass -File $PSCommandPath push --to $d --json 2>$null | ForEach-Object { "$_" }) -join "`n" } finally { $ErrorActionPreference = $old }
+            $j = $null; try { $j = $o | ConvertFrom-Json } catch { }
+            if ($null -eq $j) { $res = 'failed'; $why = 'kit push 沒有回答' }
+            elseif ($j.PSObject.Properties.Name -contains 'error') {
+                $why = [string]$j.error.message   # (kit check, a commit hook: for the owner to see)
+                if (-not ($j.error.code -ceq 'check_failed' -or ($j.error.code -ceq 'push_failed' -and $why.StartsWith('commit 失敗')))) { $res = 'failed' }
+            }
+            elseif ($j.sent -eq $true) { $res = 'sent'; if ($j.pr_url) { $pr = [string]$j.pr_url } }
+            else { $why = '沒有要送的' }
+        }
+        if ($res -ceq 'sent') { Say ("${n}：送出了" + $(if ($pr) { "（PR：${pr}）" } else { '' })) } elseif ($res -ceq 'skipped') { Say "${n}：沒送（${why}）" } else { Say "${n}：送出失敗（${why}）" }
+        $a += '{"source": ' + (Json-S $n) + ', "result": "' + $res + '", "why": ' + (Json-OrNull $why) + ', "pr_url": ' + (Json-OrNull $pr) + '}'
+    }
+    if ($a.Count -eq 0 -and -not $script:JsonOut) { Say 'kit push --auto：沒有要送的' }
+    if ($script:JsonOut) { Out-Json ('{"throttled": false, "sources": [' + ($a -join ', ') + ']}') }
+}
+function Push-AutoBg { # (Claude's Stop hook) kit push --auto in the background, at most every 10 minutes: never waited for, never fails the hook
+    try {
+        if ($env:KIT_PUSH_AUTO -eq '0' -or -not (Test-Path -LiteralPath $Machine)) { return }
+        $stamp = Join-Path $script:PushSt 'auto.stamp'
+        if ((Test-Path -LiteralPath $stamp) -and (Get-Item -LiteralPath $stamp).LastWriteTime -gt (Get-Date).AddMinutes(-10)) { return }
+        Ensure-Dir $script:PushSt
+        $exe = (Get-Process -Id $PID).Path; $argline = "-NoProfile -ExecutionPolicy Bypass -File `"$PSCommandPath`" push --auto --bg"
+        if ($OnWindows) { Start-Process -FilePath $exe -ArgumentList $argline -WindowStyle Hidden }
+        else { Start-Process -FilePath $exe -ArgumentList $argline -RedirectStandardOutput (Join-Path $script:PushSt 'auto.out') -RedirectStandardError (Join-Path $script:PushSt 'auto.err') }   # (not the hook's output: it would wait)
+    } catch { }
+}
 function Cmd-Push($rest) {
-    $to = ''; $dry = $false; $r = @($rest | Where-Object { $_ })
+    $to = ''; $dry = $false; $st = $false; $auto = $false; $force = $false; $bg = $false; $r = @($rest | Where-Object { $_ })
+    $use = '用法：kit push [--to 來源] [--dry-run] [--json] | kit push --status [--to 來源] [--json] | kit push --auto [--force] [--json]'
     for ($i = 0; $i -lt $r.Count; $i++) {
         if ($r[$i] -ceq '--to') { if ($i + 1 -ge $r.Count) { Die-C usage '--to 後面要接來源' }; $i++; $to = $r[$i] }
         elseif ($r[$i] -ceq '--dry-run') { $dry = $true }
+        elseif ($r[$i] -ceq '--status') { $st = $true }
+        elseif ($r[$i] -ceq '--auto') { $auto = $true }
+        elseif ($r[$i] -ceq '--force') { $force = $true }
+        elseif ($r[$i] -ceq '--bg') { $bg = $true }    # (Push-AutoBg: its words go to auto.log)
         elseif ($r[$i] -ceq '--json') { }          # (set before: stdout has only the JSON)
-        else { Die-C usage '用法：kit push [--to 來源] [--dry-run] [--json]' }
+        else { Die-C usage $use }
     }
+    if ($st) { if ($dry -or $auto -or $force -or $bg) { Die-C usage $use }; Push-Status $to; return }
+    if ($auto) {
+        if ($dry -or $to) { Die-C usage $use }
+        if ($bg) {
+            $log = Join-Path $script:PushSt 'auto.log'; Ensure-Dir $script:PushSt
+            try { if ((Test-Path -LiteralPath $log) -and (Get-Item -LiteralPath $log).Length -gt 100000) { Move-Over $log "$log.old" } } catch { }
+            $script:LogPath = $log; Say "== $(Get-Date -Format 'yyyy-MM-dd HH:mm:ss')"
+        }
+        Push-Auto $force; return
+    }
+    if ($force -or $bg) { Die-C usage $use }
     $dir = Target-Dir $to
     $leaf = Split-Path -Leaf $dir
     $top = @(Git-Q -C $dir rev-parse --show-toplevel)
@@ -11254,6 +11376,11 @@ function Cmd-Push($rest) {
     $script:PushDir = $dir
     # what --json prints (Push-Json)
     $script:PJ = @{ dir = $dir; mode = (Push-Mode $dir); dry = $dry; files = @(); skipped = @(); commit = ''; branch = ''; into = ''; remotes = @(); pr = ''; compare = '' }
+    # its progress, for kit push --status: steps 1 list, 2 kit check, 3 the remotes, 4 commit, 5 push, (pr) 6 the PR
+    $script:PsName = $leaf; $script:PsFile = Join-Path $script:PushSt "$leaf.json"; $script:PsT0 = [DateTimeOffset]::UtcNow.ToUnixTimeSeconds(); $script:PsSent = $false
+    $script:PsOf = if ($PJ.mode -ceq 'direct') { 5 } else { 6 }
+    Push-St 1 '列出要送的檔案'
+    [void](Take-Lock)
 
     # what changed: only item files are sent
     $all = @(Changed-Files $dir)
@@ -11271,6 +11398,7 @@ function Cmd-Push($rest) {
     $PJ.files = $files; $PJ.skipped = $other
 
     # checks: any problem stops everything
+    Push-St 2 '跑 kit check'
     if (-not (Check-Dirs @($dir))) { Die-C check_failed 'kit check 有問題，什麼都沒送（改好再 kit push）' }
     Author-Check $dir
     $parts = @(foreach ($v in 'add', 'update', 'remove') { $l = @($items | Where-Object { $_[0] -eq $v } | ForEach-Object { $_[1] }); if ($l.Count -gt 0) { "$v $($l -join ', ')" } })
@@ -11297,6 +11425,7 @@ function Cmd-Push($rest) {
     $names = (@($items | ForEach-Object { $_[1].Substring($_[1].IndexOf(':') + 1) }) -join '-')
     if ($names.Length -gt 40) { $names = $names.Substring(0, 40) }
     $base = "kit/$($names.TrimEnd('-'))-$(Get-Date -Format yyyyMMdd)"; $b = $base; $n = 1
+    Push-St 3 '看 origin 的分支'
     $remote = @(Git-Safe -C $dir ls-remote --heads origin | Where-Object { $_ -match "`trefs/heads/" } | ForEach-Object { $_.Substring($_.IndexOf("`trefs/heads/") + 12) })
     while ($true) {
         [void](Git-Q -C $dir show-ref --verify -q "refs/heads/$b")
@@ -11326,13 +11455,16 @@ function Cmd-Push($rest) {
     $start = "refs/remotes/origin/$into"
     [void](Git-Q -C $dir checkout -q --no-track -b $b $start)
     if ($LASTEXITCODE -ne 0) { Die-C push_failed "沒辦法開分支 ${b}（你改的檔案跟 origin/$into 有衝突？），什麼都沒送" }
+    Push-St 4 'commit'
     $ok = Git-AddCommit $dir $msg $files
     if (-not $ok) { [void](Git-Q -C $dir checkout -q $orig); [void](Git-Q -C $dir branch -q -D $b); Die-C push_failed 'commit 失敗，什麼都沒送' }
     [void](Git-Q -C $dir checkout -q $orig)
     if ($LASTEXITCODE -ne 0) { Warn "沒辦法切回 ${orig}，你現在在 $b" }
+    Push-St 5 '推到 origin'
     $o = @(Git-Safe -C $dir push -q --no-recurse-submodules origin "refs/heads/${b}:refs/heads/$b")
     if ($LASTEXITCODE -ne 0) { Warn "沒辦法 push 分支 ${b}，git 說："; Git-Err $o; Die-C push_failed "commit 留在本機的 ${b}（沒網路？沒權限？）" }
     Say "已送出分支 ${b}。改的檔案已從這裡移到那個分支，PR 合併後打 git pull 就會回來；想先看可以  git checkout $b"
+    $script:PsSent = $true; Push-St 6 '開 PR'
 
     # pull request
     $tok = ''; $tf = Join-Path $KitConf 'gitea-token'
@@ -12490,6 +12622,9 @@ kit - 管理 AI 寫程式工具的 rule、skill、MCP 和 agent
   kit push [--to 來源] [--dry-run] [--json]
                                     檢查後送出改的東西：開 PR（預設），或 kit.yaml 寫 push: direct 就直接推
                                     （--json：送了／會送什麼、錯誤，都印成 JSON 給程式讀）
+  kit push --status [--to 來源] [--json]   送出做到哪一步（每個來源一份；卡住了也會說）
+  kit push --auto [--force] [--json]   送出 agent 留下的改動：10 分鐘內改過的、正在送的、等站長放行的先不送；
+                                    最多 10 分鐘一次（--force 不管這個）。Claude 停下來時 kit 自己在背景跑
 
   kit self-update                   更新 kit 本身
   kit uninstall [--self]            拿掉 kit 加的東西（--self 連 kit 也移除）
@@ -12513,8 +12648,8 @@ if (@('add', 'rm', 'remove', 'sync') -ccontains $cmd) {
 }
 if ((@('list', 'ls', 'agents', 'push', 'files', 'used') -ccontains $cmd -and @($rest) -ccontains '--json') -or (@('collect', 'new') -ccontains $cmd -and @($rest) -ccontains '--look') -or $cmd -ceq 'status') { $script:JsonOut = $true }
 try {
-    # the commands that change state.tsv, the tools' files or a source: one kit at a time (sync --hook / --bg take it themselves)
-    if (@('init', 'sync', 'add', 'rm', 'remove', 'uninstall', 'push', 'agent', 'install-deps') -contains $cmd -and -not (@($rest) -contains '--hook' -or @($rest) -contains '--bg')) { [void](Take-Lock) }
+    # the commands that change state.tsv, the tools' files or a source: one kit at a time (sync --hook / --bg take it themselves; push: Cmd-Push)
+    if (@('init', 'sync', 'add', 'rm', 'remove', 'uninstall', 'agent', 'install-deps') -contains $cmd -and -not (@($rest) -contains '--hook' -or @($rest) -contains '--bg')) { [void](Take-Lock) }
     if (@('add', 'rm', 'remove', 'sync') -ccontains $cmd) { $script:TellBefore = Tell-Ver }   # (what the tools have before: Tell-After)
     switch ($cmd) {
         'init' { Cmd-Init $rest }
@@ -12589,8 +12724,12 @@ try {
         '__dir-hash' { Say (Dir-Hash @($rest)[0]) }                                                  # for tests
         default { Die "沒有這個指令：${cmd}（打 kit help）" }
     }
+    $script:CmdOk = $true
 } catch {
     if ($env:KIT_DEBUG) { Warn $_.ScriptStackTrace }
     Die $_.Exception.Message
-} finally { if (-not ($cmd -eq 'sync' -and @($rest) -contains '--bg')) { Release-Lock } }
+} finally {
+    if ($script:PsFile) { Push-St 'done' $(if ($script:CmdOk) { '0' } else { '1' }) }   # (kit push: its progress says it ended, and how)
+    if (-not ($cmd -eq 'sync' -and @($rest) -contains '--bg')) { Release-Lock }
+}
 exit 0
