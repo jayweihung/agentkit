@@ -4753,6 +4753,7 @@ PROOF_BLOCK=   # empty: a proof short of evidence is said (提醒), not refused 
 proof_no() { # proof_no MESSAGE : PROOF_BLOCK: usage; else said on stderr, the done goes on
     [ -z "$PROOF_BLOCK" ] || die_c usage "$1"
     printf 'kit: 提醒（之後會擋下）：%s\n' "$1" >&2
+    printf '%s\t%s\t%s\t%s\t%s\n' "$(date +%s)" "${TN:-${p1:-}}" "${H_TAB:-${KIT_TAB:-${HC_TERMINAL_ID:-}}}" "$1" "${PF_LAST:-}" | tr -d '\r' >> "$TASK_DIR/proof-warn.tsv" 2>/dev/null || :   # (#79: what would be refused, counted where it was typed before PROOF_BLOCK)
 }
 proof_shas() { # proof_shas PROOF : its words that look like a commit (7 to 40 hex, a digit and a letter in it), one a line
     printf '%s\n' "$1" | LC_ALL=C grep -oE '[0-9A-Za-z]+' | LC_ALL=C awk 'length($0) >= 7 && length($0) <= 40 && !/[^0-9a-f]/ && /[0-9]/ && /[a-f]/'
@@ -4760,7 +4761,7 @@ proof_shas() { # proof_shas PROOF : its words that look like a commit (7 to 40 h
 proof_ev() { # proof_ev PROOF : empty: usage; else proof_no unless it points at something someone can check: a commit, #N, a URL or
     # <machine>:/path, C:/path (its form only), a file here (/a/b, ~/a: it has to be there). A tab on another machine's (KIT_TAB
     # <machine>/<tab>): checked there, before it was sent
-    local p q ok=""
+    local p q ok=""; PF_LAST=$(printf '%s' "$1" | tr '\t\n' '  ')
     [ -n "$(printf '%s' "$1" | tr -d ' \t\r\n')" ] || die_c usage "標做完要附驗證：--proof \"跑了什麼、看到什麼\"；$PROOF_HOW"
     ! far_tab "${KIT_TAB:-}" || return 0
     [ -z "$(proof_shas "$1")" ] || ok=1

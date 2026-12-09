@@ -809,6 +809,7 @@ check "task act K done --proof: one sentence, a red or running commit, a file no
     case $v1 in "kit: 提醒（之後會擋下）：只寫一句話不算驗證："*"commit"*) true;; *) false;; esac && case $v2 in *"abc1234 CI 是紅的"*) true;; *) false;; esac &&
     case $v3 in *"77aa001 CI 還在跑（等它：--wait ci:77aa001）"*) true;; *) false;; esac && case $v4 in *"檔案找不到：$TK/nope.png"*) true;; *) false;; esac && case $v5 in *"只寫一句話不算驗證"*) true;; *) false;; esac &&
     [ -z "$g1$g2$g3$g4$g5$g6$g7" ] && [ $q0 -ne 0 ] && [ "$n1" = 12 ]'
+check "task act K done --proof short of evidence: each 提醒 also counted in tasks/proof-warn.tsv (time, card, tab, what, the proof) to see before PROOF_BLOCK (#79)" '[ "$(LC_ALL=C awk -F"\t" -v c="$v" "\$2 == c" "$TD/proof-warn.tsv" | wc -l | tr -d " ")" = 5 ] && LC_ALL=C awk -F"\t" -v c="$v" "\$2 == c && \$5 == \"測過\"" "$TD/proof-warn.tsv" | grep -q "只寫一句話不算驗證"'
 if [ -n "$PWSH" ]; then
     pw() { tp act "$v" "$1" done --proof "$2" 2>&1 >/dev/null; }
     w1=$(pw 14 測過); w2=$(pw 15 "跑了 abc1234"); w3=$(pw 16 "看 77aa001"); w4=$(pw 17 "截圖 $TK/nope.png"); y1=$(pw 18 "abc1234 紅是偶發，重跑 5e51a0f 綠"); y2=$(pw 19 "截圖（$TK/shot.png）"); y3=$(pw 20 "日誌 home:/x/y.log")

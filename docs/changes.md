@@ -9,6 +9,7 @@
 更新後要做：每台 `kit self-update`，再 `kit sync`。
 
 - 新：巡邏（`kit office patrol`，Kit 面板的計時器在跑）看到有格的 Claude 用完額度（Herdr 顯示 error、「hit your … limit · resets …」），掛一題「要你知道」列出是哪幾格、什麼時候恢復，附換帳號的步驟；名單變了重掛，都恢復了自己收掉（#236：12/9 三格停了好幾小時沒人知道）。只有 macOS、Linux 的 kit 巡邏。
+- 改：`--proof` 證據不足的提醒，同時記一行到 `notes/tasks/proof-warn.tsv`（時間、卡、格、原因、證據原文），量一天被提醒幾成、是什麼，再決定要不要改成擋下（#79）。
 
 ## 0.32.22（2026-12-09）
 
