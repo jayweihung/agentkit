@@ -1627,4 +1627,19 @@ EOF
 )"'
 if [ -n "$PWSH" ]; then ac2=$(ac "$PWSH" -NoProfile -File "$HERE/../windows/kit.ps1")
     check "kit.ps1 #259 驗收 通過 moves and closes, patrol asks for a way to do an old 要你做: the same" 'same "$ac1" "$ac2"'; fi
+# ---------- ask:<cell> met only by that cell's own done: another tab closing its action is not its answer (12/10 #270) ----------
+EO="$T/ev270"
+e8() { rm -rf "$EO"; mkdir -p "$EO/w"
+    ( cd "$EO/w"; export AGENTKIT_CONFIG="$EO/conf" PATH="$FHC:$PATH"; unset HC_TERMINAL_ID KIT_TAB
+      KIT_TAB=t1 "$@" task new "首頁" >/dev/null 2>&1
+      KIT_TAB=t1 "$@" task act 1 "改手機" --agent t2 >/dev/null 2>&1; KIT_TAB=t1 "$@" task act 1 "看手機" --wait ask:t2 >/dev/null 2>&1
+      KIT_TAB=t1 "$@" task act 1 1 done --proof "併進別項" >/dev/null 2>&1; KIT_TAB=t1 "$@" task show 1 --json 2>/dev/null | python3 -Ic "import json,sys;d=json.load(sys.stdin);print([a['now'].get('state') if a.get('now') else None for a in d['acts']][1], sum(1 for x in d['thread'] if x['kind']=='notice' and 'ask t2' in x['text']))"
+      KIT_TAB=t1 "$@" task act 1 "改第二版" --agent t2 >/dev/null 2>&1; KIT_TAB=t2 "$@" task act 1 3 done --proof "做好了" >/dev/null 2>&1
+      KIT_TAB=t1 "$@" task show 1 --json 2>/dev/null | python3 -Ic "import json,sys;d=json.load(sys.stdin);print(sum(1 for x in d['thread'] if x['kind']=='notice' and 'ask t2' in x['text']))" ) }
+o8=$(e8 "$KIT")
+check "ask:<cell>: another tab closing that cell's action does not meet it; the cell's own done does (#270)" '[ "$(printf "%s\n" "$o8" | sed -n 1p | cut -d" " -f2)" = 0 ] && [ "$(printf "%s\n" "$o8" | sed -n 2p)" = 1 ]'
+if [ -n "$PWSH" ]; then o9=$(e8 "$PWSH" -NoProfile -File "$HERE/../windows/kit.ps1")
+    check "kit.ps1 ask:<cell> met only by its own done: the same" '[ "$o9" = "$o8" ]'
+fi
+
 finish

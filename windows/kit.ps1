@@ -6629,7 +6629,7 @@ function Task-AskMet([string]$n, [string]$f, [string]$tx, $ht, [string]$ans = ''
         if ($ans) { $env:KIT_EVENT_ACTS = $ans; $rr = 'answered' } else { $env:KIT_EVENT_PROG = '1'; $rr = 'progress' }   # --answers K: those met; else progress (as unix/kit's)
         try { $null = Cmd-Event @('ask', $x, $rr, '--note', $nt) } catch { } finally { $env:KIT_EVENT_CARD = $old[0]; $env:KIT_EVENT_ACTS = $old[1]; $env:KIT_EVENT_PROG = $old[2]; $script:Quiet = $q } }
 }
-function Task-AskDone([string]$n, [string]$f, [long]$k, [string]$tx) { # action K on card N (file F) just done: the open actions here waiting ask:<its owner (its --agent,
+function Task-AskDone([string]$n, [string]$f, [long]$k, [string]$tx, $ht = $null) { # action K on card N (file F) just done: the open actions here waiting ask:<its owner (its --agent,
     # else the tab that wrote it)> met as an answer, woken: kit event ask, this card only (as unix/kit's task_ask_done; #257)
     $o = ''; $W = [ordered]@{}; $c = 0
     foreach ($l in [IO.File]::ReadAllLines($f, $Utf8)) { $e = $l.Split("`t"); if ($e.Count -lt 5 -or $e[0] -cnotmatch '^[0-9]+\z') { continue }
@@ -6639,6 +6639,8 @@ function Task-AskDone([string]$n, [string]$f, [long]$k, [string]$tx) { # action 
         elseif ($e[1] -ceq 'wait') { $W[$j] = if ($e[4].StartsWith('ask:', [StringComparison]::Ordinal)) { $e[4].Substring(4) } else { '' } } elseif ($e[1] -cin 'met', 'actdone') { $W.Remove($j) } }
     $done = @{}
     foreach ($x in @($W.Values)) { if (-not (Cell-Same $x $o) -or $done.ContainsKey($x)) { continue }; $done[$x] = 1
+        $h0 = if ($ht) { [string]$ht[0] } else { '' }; $h1 = if ($ht) { [string]$ht[1] } else { '' }
+        if (-not ((Cell-Same $x $h0) -or ($h1 -and $x -ceq $h1))) { continue }   # (12/10 #270: another tab closing its action is not its answer)
         $q = $script:Quiet; $script:Quiet = $true; $old = $env:KIT_EVENT_CARD; $env:KIT_EVENT_CARD = $n
         try { $null = Cmd-Event @('ask', $x, 'answered', '--note', (Office-Cut "$x 的行動 #$k 做完了：$tx" 200)) } catch { } finally { $env:KIT_EVENT_CARD = $old; $script:Quiet = $q } }
 }
@@ -8421,7 +8423,7 @@ function Cmd-Task($rest) { # kit task new|list|show|say|set|take|done|act|meet|s
                     if (-not ($kown -and ($kown -ceq $ht[0] -or $kown -ceq $ht[0].Substring($ht[0].IndexOf('/') + 1) -or ($ht[1] -and $kown -ceq $ht[1])))) { Die-C usage "別台的格只能標派給自己的行動：行動 #$k 是 $(if ($kown) { $kown } else { '沒指定給誰' }) 的" }
                 }
                 Task-Add $tn[1] 'actdone' $tx "$k" $ht[1] $ht[0] '' $tp; Task-Shots $tn[0] $tn[1] "$k" $ht; Task-AutoTake $tn[1] $k $ht $json; Task-Unqueue $tn[0] $tn[1] (@("task:$($tn[0]):act:$k") + @(Task-EvKeys $tn[0] $tn[1] @("$k")))   # (its wake, what it waited for, still queued: not needed now)
-                if (-not $drop) { Task-AskDone $tn[0] $tn[1] $k $tx }
+                if (-not $drop) { Task-AskDone $tn[0] $tn[1] $k $tx $ht }
                 $wt = [string]$acts[$k - 1][3]                                   # another tab wrote it and was on this card minutes ago: told at once (as unix/kit)
                 if ($drop) {                                                     # a drop: who wrote it and who took the card told, always (as unix/kit)
                     $on = @{}; $seen = New-List; $seen.Add('@' + $wt)

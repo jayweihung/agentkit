@@ -7802,6 +7802,7 @@ task_ask_done() { # task_ask_done K : action K on card $TN ($TF) just done: the 
             if ($2 == "act" && ++n == k) { o = $6; sub(/^[^|]*\|/, "", o); if (o == "") o = $4 } else if ($2 == "give" && j == k) o = P[2]
             else if ($2 == "wait") W[j] = index($5, "ask:") == 1 ? substr($5, 5) : ""; else if ($2 == "met" || $2 == "actdone") delete W[j] }
         END { for (j in W) { x = W[j]; if (sc(x, o) && !s[x]++) print x } }' "$TF"); do
+        cell_same "$x" "${H_TAB:-}" || { [ -n "${H_AGENT:-}" ] && [ "$x" = "$H_AGENT" ]; } || continue   # (12/10 #270: another tab closing its action is not its answer)
         ( KIT_EVENT_CARD=$TN; cmd_event ask "$x" answered --note "$(office_cut "${x} 的行動 #${1} 做完了：$TX" 200)" ) >/dev/null 2>&1 3>/dev/null || :
     done
 }
