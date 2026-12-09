@@ -5798,6 +5798,9 @@ EOF4
                     BEGIN { t = nw(ENVIRON["T"]) } t != "" && nw($4) == t { print $1 "\037" ($2 != "" ? $2 : "沒指定給誰"); exit }')   # the same words (spaces, punctuation aside) open on the card: said, added still (#152)
                 [ -z "$x" ] || warn "提醒：任務 #${TN} 的行動 #${x%%"$US"*} 已經有了（${x#*"$US"} 的），一樣的事不用再開；還是記下了"
                 here_tab; task_add act "$TX" "$k|$to"
+                if LC_ALL=C awk -F'\t' '$1 ~ /^[0-9]+$/ && NF >= 5 && ($2 == "done" || $2 == "set" && $6 == "state") { dn = $2 == "done" || $5 == "done" } END { exit !dn }' "$TF"; then
+                    task_add set doing state; task_add notice "卡已經做完了又加了行動，改回 doing" ""   # (#223: closed with actions still to do, nobody saw them)
+                    warn "任務 #${TN} 本來做完了：加了新行動，改回 doing"; fi
                 no=$(LC_ALL=C awk -F'\t' '$1 ~ /^[0-9]+$/ && NF >= 5 { if ($2 == "act") o[++k] = 1; else if ($2 == "actdone") delete o[$6 + 0] } END { for (i in o) n++; print n + 0 }' "$TF")
                 [ "$no" -le "${TASK_ACTMANY:-8}" ] || warn "提醒：任務 #${TN} 已有 ${no} 個沒做完的行動；跟這張卡不同的事，請 kit task new 另開一張（一件事一張卡，#90）"
                 sm=""; [ -z "$to" ] || [ -z "$H_TAB" ] ||                   # the taker hands a piece out: its open split-work meeting (task_split) is settled

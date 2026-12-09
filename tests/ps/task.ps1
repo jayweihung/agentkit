@@ -81,6 +81,8 @@ Kit pending add --keep --id v5 --task 3 '要你同意：別的事'
 $pd = Join-Path $TK 'conf/notes/pending'
 Kit pending add --keep --id s1 '要你同意：我不能審自己的 PR'; $r8 = $rc; Kit pending add --keep --id s2 '驗收：不能審自己的 PR 不再掛給你'; $r9 = $rc
 Check 'pending add: asking jay because a cell can''t review its own PR: refused; an acceptance ask that only names it: posted (#224)' { $r8 -ne 0 -and -not (Test-Path -LiteralPath (Join-Path $pd 's1')) -and $r9 -eq 0 -and (Test-Path -LiteralPath (Join-Path $pd 's2')) }
+KitJ task new '做完又加' --json; $dq = ($out | ConvertFrom-Json).id; Kit task done $dq 'x' --proof '#1'; Kit task act $dq '還有一件'; $d1 = $out; KitJ task show $dq --json; $d2 = $out | ConvertFrom-Json
+Check 'task act on a card already done: back to doing, said on the card and to the caller (#223)' { $d2.state -ceq 'doing' -and $d1.Contains('改回 doing') -and (ReadT (Join-Path $TD "$dq.tsv")).Contains('改回 doing') }
 Check 'pending add: a second ask with the same label (before ：) on the same card is not asked, the first named; another label is (#152)' { (Test-Path -LiteralPath (Join-Path $pd 'v1')) -and -not (Test-Path -LiteralPath (Join-Path $pd 'v2')) -and $r6 -eq 0 -and $o6.Contains('#3 已經有一題「驗收」v1') -and (Test-Path -LiteralPath (Join-Path $pd 'v3')) -and -not (Test-Path -LiteralPath (Join-Path $pd 'v4')) -and $o7.Contains('「要你按」v3') -and (Test-Path -LiteralPath (Join-Path $pd 'v5')) }
 foreach ($v in 'v1', 'v3', 'v5') { Kit pending done $v }
 $env:PATH = $withHc; Kit pending answer a1 '好，上吧'; $r1 = $rc; $env:PATH = $noHc

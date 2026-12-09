@@ -8259,6 +8259,8 @@ function Cmd-Task($rest) { # kit task new|list|show|say|set|take|done|act|meet|s
                 $nw = { param($v) $v -creplace '[ \t\n\v\f\r!-/:-@\[-`{-~]', '' -creplace '[，。、：；！？「」『』（）【】《》〈〉…—～·　]', '' }   # the same words (spaces, punctuation aside) open on the card: said, added still (as unix/kit; #152)
                 $nt = & $nw $tx; if ($nt) { foreach ($c in @(Task-Open $tn[1])) { if ((& $nw $c[3]) -ceq $nt) { Warn "提醒：任務 #$($tn[0]) 的行動 #$($c[0]) 已經有了（$(if ($c[1]) { $c[1] } else { '沒指定給誰' }) 的），一樣的事不用再開；還是記下了"; break } } }
                 $ht = Here-Tab; Task-Add $tn[1] 'act' $tx (($af.ToArray() -join ',') + '|' + $to) $ht[1] $ht[0]
+                $dn = $false; foreach ($l in [IO.File]::ReadAllLines($tn[1], $Utf8)) { $e = $l.Split("`t"); if ($e.Count -ge 5 -and $e[0] -cmatch '^[0-9]+$') { if ($e[1] -ceq 'done') { $dn = $true } elseif ($e[1] -ceq 'set' -and $e.Count -ge 6 -and $e[5] -ceq 'state') { $dn = $e[4] -ceq 'done' } } }
+                if ($dn) { Task-Add $tn[1] 'set' 'doing' 'state' $ht[1] $ht[0]; Task-Add $tn[1] 'notice' '卡已經做完了又加了行動，改回 doing' '' $ht[1] $ht[0]; Warn "任務 #$($tn[0]) 本來做完了：加了新行動，改回 doing" }   # (#223: closed with actions still to do, nobody saw them)
                 $op = @{}; $kk = 0; foreach ($l in [IO.File]::ReadAllLines($tn[1], $Utf8)) { $e = $l.Split("`t"); if ($e.Count -lt 5 -or $e[0] -cnotmatch '^[0-9]+\z') { continue }
                     if ($e[1] -ceq 'act') { $kk++; $op["$kk"] = 1 } elseif ($e[1] -ceq 'actdone' -and $e.Count -gt 5) { $op.Remove([string][long]$e[5]) } }
                 $mx = if ($env:TASK_ACTMANY) { [int]$env:TASK_ACTMANY } else { 8 }
