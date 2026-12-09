@@ -6386,6 +6386,7 @@ cmd_office() { # kit office say "一句話" [--channel C] [--tab TAB] [--json] |
             [ -z "$json" ] || QUIET=1                                    # --json: only the JSON, not what the wakes and nudges say (warnings still on stderr)
             goals_check                                                   # (the goal numbers: at most once in 5 minutes)
             start_stuck                                                   # (an agent stuck at its first prompt: a question for jay saying where)
+            start_limit                                                   # (agents out of Claude usage: one question for jay, which and until when)
             out=$(TASK_IDLE=$((idle * 60)) TASK_EVS=",$(event_kinds)" task_list patrol)
             uw=$(printf '%s\n' "$out" | awk -F"$US" '$2 == "unwired" && !s[$3]++ { print $3 }' | LC_ALL=C sort)
             printf '%s\n' "$out" | awk -F"$US" '$2 == "timeup"' | while IFS=$US read -r id why j ag t x ch k; do   # a time waited for came: met, woken
@@ -7350,6 +7351,29 @@ start_stuck() { # (kit office patrol, unix only: kit.ps1 has no hc ls patrol) an
         [ -f "$f" ] || continue; id=${f##*/}
         awk -F'\t' -v i="$id" '{ x = $1; gsub(/[^A-Za-z0-9._-]/, "-", x); if ("stuck-" x == i) h = 1 } END { exit !h }' "$d/.now" && continue
         rm -f "$f"; [ ! -f "$PEND_DIR/$id" ] || ( QUIET=1 cmd_pending done "$id" ) >/dev/null 2>&1 || true
+    done
+}
+start_limit() { # (kit office patrol, unix only) agents whose Claude says its usage limit is hit (hc: error, msg "…hit your … limit · resets …"):
+    # one kit pending listing them and when it resets, asked again when the list changes, gone when none is left (#236:
+    # 12/9 t6f, t56k and win-build/t18 stopped for hours, nobody knew; t18's Windows test waited five of them)
+    command -v hc >/dev/null 2>&1 || return 0
+    local d="$NOTE_DIR/stuck" id=limit a m l="" r="" t
+    mkdir -p "$d" 2>/dev/null || return 0
+    for a in $(hc ls --json 2>/dev/null </dev/null | LC_ALL=C awk -f "$KIT_LIB/json.awk" -v leaves=1 2>/dev/null | LC_ALL=C awk -F'\t' "$HC_UNQ"'
+        $1 == "terminals" && NF == 4 { i = $2 + 0; if (i > n) n = i; v = unq($4)
+            if ($3 == "address") a[i] = v; else if ($3 == "state") s[i] = v; else if ($3 == "status") t[i] = v }
+        END { for (i = 0; i <= n; i++) if (a[i] ~ /^[A-Za-z0-9._\/-]+$/ && s[i] == "live" && t[i] == "error") print a[i] }'); do
+        m=$(hc get "$a" --json 2>/dev/null </dev/null | LC_ALL=C sed -n 's/.*"msg": *"\([^"]*\)".*/\1/p' | head -n 1)
+        case $m in *[Ll]imit*) l="$l${l:+、}$a"; [ -n "$r" ] || r=$(printf '%s' "$m" | sed -n 's/.*resets *\(.*\)$/\1/p');; esac
+    done
+    [ "$l" = "$(cat "$d/limit" 2>/dev/null)" ] && return 0              # the same cells as last time: asked already (or none, none)
+    printf '%s' "$l" > "$d/limit"
+    [ ! -f "$PEND_DIR/$id" ] || ( QUIET=1 cmd_pending done "$id" ) >/dev/null 2>&1 || :
+    [ -n "$l" ] || return 0
+    for t in "要你知道：${l} 的 Claude 用完額度停了（${r:-恢復時間看那格}）" "要你知道：${l} 的 Claude 用完額度停了" "要你知道：有格的 Claude 用完額度停了（${l%%、*} 等）"; do   # longest that fits PEND_MAX
+        [ "$(printf '%s' "$t" | wc -c | tr -d ' ')" -le $PEND_MAX ] || continue
+        ( QUIET=1 cmd_pending add --keep --id "$id" "$t" --step "要它們馬上接著做：在那台任一格的 Claude 打 /login 換帳號（同一台的格共用登入）" \
+            --step "回到停住的格打「繼續」；有跳出選項框的，選不花錢的那個" --step "不換也行：時間到它們自己能再動，這題會自己收掉" ) >/dev/null 2>&1 || warn "沒掛成 ${id} 的題（${l} 用完額度）"; break
     done
 }
 herdr_state() { # herdr_state working|idle : from Claude's hooks, tell Herdr what Claude is doing (OSC 7501 to its terminal).

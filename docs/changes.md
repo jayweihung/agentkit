@@ -4,6 +4,12 @@
 更新：`kit self-update`，再 `kit sync`；終端機程式整個關掉重開。
 **每台跑 agent 的電腦或主機都要更新**（例如連到的 Linux），不然那台的 agent 用不到新功能。
 
+## 0.32.23（2026-12-09）
+
+更新後要做：每台 `kit self-update`，再 `kit sync`。
+
+- 新：巡邏（`kit office patrol`，Kit 面板的計時器在跑）看到有格的 Claude 用完額度（Herdr 顯示 error、「hit your … limit · resets …」），掛一題「要你知道」列出是哪幾格、什麼時候恢復，附換帳號的步驟；名單變了重掛，都恢復了自己收掉（#236：12/9 三格停了好幾小時沒人知道）。只有 macOS、Linux 的 kit 巡邏。
+
 ## 0.32.22（2026-12-09）
 
 更新後要做：每台 `kit self-update`，再 `kit sync`。

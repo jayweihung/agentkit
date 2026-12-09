@@ -90,6 +90,11 @@ for k in 1 2; do PATH="$FHC:$PATH" KIT_STUCK_MIN=0 ok patrol >/dev/null 2>&1; do
 printf '%s' '{"status": {"kind": "permission", "msg": "Allow Bash?", "state": "blocked"}}' > "$FHC/get.json"; PATH="$FHC:$PATH" KIT_STUCK_MIN=0 ok patrol >/dev/null 2>&1; sA=$( [ -e "$OF/conf/notes/pending/stuck-far9-t1h" ] && echo y )
 rm -f "$FHC/ls.json" "$FHC/get.json"; PATH="$FHC:$PATH" KIT_STUCK_MIN=0 ok patrol >/dev/null 2>&1
 check "office patrol: a resumed agent (turn 1193) at the trust prompt (hc get: msg trust this folder) is asked too; another permission prompt mid-talk is not (#213: t1h restarted in ~)" '[ "$sR" = y ] && [ -z "$sA" ]'
+printf '%s' '{"terminals":[{"address":"t6f","agent":"claude-code","state":"live","status":"error","turn":9},{"address":"far9/t18","agent":"claude-code","state":"live","status":"error","turn":4},{"address":"t7","agent":"claude-code","state":"live","status":"idle","turn":2}]}' > "$FHC/ls.json"
+printf '%s' '{"status": {"app": "claude-code", "msg": "You'"'"'ve hit your weekly limit · resets Dec 10, 10pm (Asia/Taipei)", "state": "error"}}' > "$FHC/get.json"
+for k in 1 2; do PATH="$FHC:$PATH" ok patrol >/dev/null 2>&1; done; sM=$(cat "$OF/conf/notes/pending/limit" 2>/dev/null)
+printf '%s' '{"terminals":[]}' > "$FHC/ls.json"; PATH="$FHC:$PATH" ok patrol >/dev/null 2>&1; sN=$( [ -e "$OF/conf/notes/pending/limit" ] && echo y ); rm -f "$FHC/ls.json" "$FHC/get.json"
+check "office patrol: agents out of Claude usage (hc: error, msg …limit · resets …): one question naming them and when it resets, with how to switch the account; gone when none is left (#236)" 'echo "$sM" | grep -q "要你知道：t6f、far9/t18 的 Claude 用完額度停了（Dec 10, 10pm (Asia/Taipei)）" && echo "$sM" | grep -q "/login" && ! echo "$sM" | grep -q "t7" && [ -z "$sN" ]'
 e1=$(ok patrol --idle x --json 2>/dev/null); r1=$?; e2=$(ok patrol extra 2>&1); r2=$?; e3=$(ok patrol --idle 2>&1); r3=$?; e4=$(ok patrol --idle 1234567 2>&1); r4=$?
 check "office patrol: --idle not digits, too big, missing; a word: refused" '[ $r1 -ne 0 ] && printf "%s" "$e1" | mj /dev/stdin "assert d[\"error\"][\"code\"]==\"usage\"" && [ $r2 -ne 0 ] && [ $r3 -ne 0 ] && [ $r4 -ne 0 ]'
 check "api: 1.60; help has kit office" '[ "$(kit api)" = 1.60 ] && kit help 2>&1 | grep -q "^  kit office say " && kit help 2>&1 | grep -q "^  kit office patrol "'
