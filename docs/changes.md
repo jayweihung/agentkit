@@ -12,6 +12,7 @@
 - 修：Windows 上 Claude 最後說的話是空的或只有一個字時，Stop hook（`kit task stopcheck --hook`）丟「The property Count cannot be found」，Claude 顯示 Stop hook failed（0.32.x 的 said 帶進來的，#171）。
 - 改：已經做完的卡再加行動（`kit task act N "…"`），卡自動改回 doing，卡上和終端機都說一聲（#223：卡被收了、後面還有三個行動沒人看到）。
 - 修：Claude 在信任題選「不用信任直接開」後會重開自己，變成兩層 claude，kit 就沒把對話記進分頁的 tab.tsv，`kit tab resume` 回 no_session（t18 在 win-build 查到）。現在往上連續的 claude 都算（兩版 kit，#223）。
+- 改：`kit task say／act` 的 `--to`（`--agent`）給兩次會直接報錯；以前只送給最後一格，前面的默默漏掉。要告訴幾格就分開跑（#150 巡邏時發現）。
 
 ## 0.32.21（2026-12-09）
 

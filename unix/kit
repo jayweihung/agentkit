@@ -5531,7 +5531,7 @@ cmd_task() { # kit task new|list|show|say|set|take|done|act|meet|stopcheck ... (
                 case $a in --proof) pf=$1;; --why) wy=$1;; --owner) og=$(addr_here "$1");; --due) od=$1;; *) ow=$1;; esac; shift; continue;;
             say:--page) [ $# -ge 1 ] || die_c usage "$use"; page_arg "$1"; shift; continue;;   # a page or design for the card (#180)
             list:--find|new:--channel|new:--from-msg|new:--to|say:--to|say:--kind|say:--answers|act:--agent|act:--after|act:--wait|act:--eta|meet:--with) [ $# -ge 1 ] || die_c usage "$use"
-                case $a in --answers) case $1 in ""|,*|*,|*,,*|*[!0-9,]*) die_c usage "--answers 只能是行動編號（幾個用 , 隔開）：$1";; esac; ans=$1;; --find) find=$1;; --from-msg) fm=$1;; --with) wi=$(addr_here "$1");; --wait) wt=$1;; --eta) eta=$1;; --channel) ch=$1;; --to|--agent) to=$(addr_here "$1");; --after) case $1 in ""|*[!0-9]*) die_c usage "行動編號只能是數字：$1";; esac; aft="$aft $1";; *) kind=$1;; esac; shift; continue;;
+                case $a in --answers) case $1 in ""|,*|*,|*,,*|*[!0-9,]*) die_c usage "--answers 只能是行動編號（幾個用 , 隔開）：$1";; esac; ans=$1;; --find) find=$1;; --from-msg) fm=$1;; --with) wi=$(addr_here "$1");; --wait) wt=$1;; --eta) eta=$1;; --channel) ch=$1;; --to|--agent) [ -z "$to" ] || die_c usage "$a 只能給一次（給了兩次，只會送給最後一格）：要告訴幾格就分開跑"; to=$(addr_here "$1");; --after) case $1 in ""|*[!0-9]*) die_c usage "行動編號只能是數字：$1";; esac; aft="$aft $1";; *) kind=$1;; esac; shift; continue;;
             *:--) dd=1; continue;;                                       # after --: words (they may start with -)
             *:-*) die_c usage "$use";;
         esac

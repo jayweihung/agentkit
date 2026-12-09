@@ -7994,7 +7994,7 @@ function Cmd-Task($rest) { # kit task new|list|show|say|set|take|done|act|meet|s
             if ($sa -cin 'list:--find', 'new:--channel', 'new:--from-msg', 'new:--to', 'say:--to', 'say:--kind', 'say:--answers', 'act:--agent', 'act:--after', 'act:--wait', 'act:--eta', 'meet:--with') {
                 if ($i + 1 -ge $rest.Count) { Die-C usage $use }
                 $v = [string]$rest[++$i]
-                switch -CaseSensitive ($a) { '--answers' { if ($v -cnotmatch '^[0-9]+(,[0-9]+)*\z') { Die-C usage "--answers 只能是行動編號（幾個用 , 隔開）：$v" }; $ans = $v } '--find' { $find = $v } '--from-msg' { $fm = $v } '--with' { $wi = Addr-Here $v } '--wait' { $wt = $v } '--eta' { $eta = $v } '--channel' { $ch = $v } '--to' { $to = Addr-Here $v } '--agent' { $to = Addr-Here $v } '--after' { if ($v -cnotmatch '^[0-9]+\z') { Die-C usage "行動編號只能是數字：$v" }; $aft.Add($v) } default { $kind = $v } }; continue
+                switch -CaseSensitive ($a) { '--answers' { if ($v -cnotmatch '^[0-9]+(,[0-9]+)*\z') { Die-C usage "--answers 只能是行動編號（幾個用 , 隔開）：$v" }; $ans = $v } '--find' { $find = $v } '--from-msg' { $fm = $v } '--with' { $wi = Addr-Here $v } '--wait' { $wt = $v } '--eta' { $eta = $v } '--channel' { $ch = $v } { $_ -ceq '--to' -or $_ -ceq '--agent' } { if ($to) { Die-C usage "$a 只能給一次（給了兩次，只會送給最後一格）：要告訴幾格就分開跑" }; $to = Addr-Here $v } '--after' { if ($v -cnotmatch '^[0-9]+\z') { Die-C usage "行動編號只能是數字：$v" }; $aft.Add($v) } default { $kind = $v } }; continue
             }
             if ($a -ceq '--') { $dd = $true; continue }                  # after --: words (they may start with -)
             if ($a.StartsWith('-')) { Die-C usage $use }
