@@ -6321,7 +6321,7 @@ function Task-Cards([string]$mode, $ids, [bool]$all = $false, [int]$max = 0, [st
             $b = [long]-1; $bx = ''; $by = ''                              # meet: the oldest open one still waiting for a reply, IDLE since it began
             for ($j = 1; $j -le $mi.Count; $j++) { $e = $ev[$mi[$j - 1]]; if (-not $me.ContainsKey("$j") -and [string]$e[4] -cne '分工' -and $mw[$j] -and $now - [long]$e[0] -ge $idle -and ($b -lt 0 -or [long]$e[0] -lt $b)) { $b = [long]$e[0]; $bx = [string]$e[4]; $by = "$j|" + $mw[$j] } }
             if ($b -ge 0) { & $pz 'meet' $b $bx '會議等回覆' $by }
-            for ($j = 1; $j -le $ci.Count; $j++) { $e = $ev[$ci[$j - 1]]; $ag = Task-Ax $e[5]; if (-not $dn.ContainsKey("$j") -and $ag) { & $pz 'assigned' ([long]$e[0]) $e[4] "行動 #$j 派給的 $ag 叫不醒（叫不到，或那格沒有 agent 在跑），請重開那格或改派" $ag } }   # (patrol: kept when it is not live)
+            for ($j = 1; $j -le $ci.Count; $j++) { $e = $ev[$ci[$j - 1]]; $ag = Task-Ax $e[5]; if (-not $dn.ContainsKey("$j") -and $ag -and -not ($wk.ContainsKey("$j") -and -not $wm.ContainsKey("$j") -and ([string]$wk["$j"]).StartsWith('ask:', [StringComparison]::Ordinal))) { & $pz 'assigned' ([long]$e[0]) $e[4] "行動 #$j 派給的 $ag 叫不醒（叫不到，或那格沒有 agent 在跑），請重開那格或改派" $ag } }   # (patrol: kept when it is not live)
             for ($j = 1; $j -le $ci.Count; $j++) {                         # waits: a time come, past the eta (nudged once a wait), a kind never sent
                 $e = $ev[$ci[$j - 1]]; if ($dn.ContainsKey("$j") -or -not $wk.ContainsKey("$j") -or $wm.ContainsKey("$j")) { continue }
                 $x = & $wkd $j
@@ -7330,8 +7330,13 @@ function Cmd-Office($rest) { # kit office say "一句話" [--channel C] [--tab T
             $hd = @($out | Where-Object { ([string]$_).Split([char]31)[1] -ceq 'held' })
             $out = @($out | Where-Object { ([string]$_).Split([char]31)[1] -cnotin 'timeup', 'unwired', 'splitx', 'assigned', 'repeat', 'held' })
             $tsx = @{}                                                   # an action given to a name no agent answers: who it went to can't be woken
-            foreach ($x in $as) { $c = ([string]$x).Split([char]31); if (-not $tsx.ContainsKey($c[8])) { $tsx[$c[8]] = Tab-State $c[8] }
-                if ($tsx[$c[8]] -cne 'live') { $c[1] = if ($tsx[$c[8]] -ceq 'gone') { 'unreachable' } else { 'no_agent' }; $out += ,($c -join [string][char]31) } }
+            foreach ($x in $as) { $c = ([string]$x).Split([char]31); if (-not $tsx.ContainsKey($c[8])) { $tsx[$c[8]] = Tab-State $c[8] } }
+            $nl = Join-Path $TaskDir '.notlive'; $nf = @{}; $nw = [DateTimeOffset]::UtcNow.ToUnixTimeSeconds()   # (#249, as unix/kit: not live for 10 minutes, since when)
+            if (Test-Path -LiteralPath $nl) { foreach ($l in [IO.File]::ReadAllLines($nl)) { $p = $l.Split("`t"); if ($p.Count -ge 2 -and $tsx.ContainsKey($p[0]) -and $tsx[$p[0]] -cne 'live') { $nf[$p[0]] = [long]$p[1] } } }
+            foreach ($k in @($tsx.Keys)) { if ($tsx[$k] -cne 'live' -and -not $nf.ContainsKey($k)) { $nf[$k] = $nw } }
+            [IO.File]::WriteAllText($nl, (@($nf.Keys | ForEach-Object { "$_`t$($nf[$_])`n" }) -join ''), (New-Object Text.UTF8Encoding $false))
+            foreach ($x in $as) { $c = ([string]$x).Split([char]31)
+                if ($tsx[$c[8]] -cne 'live' -and $nw - $nf[$c[8]] -ge 600) { $c[1] = if ($tsx[$c[8]] -ceq 'gone') { 'unreachable' } else { 'no_agent' }; $out += ,($c -join [string][char]31) } }
             Rca-Check $out                                               # the same channel stuck on 3 cards or more: a card to find the root cause
             Boss-Take                                                    # a card no one took in 4 hours: the supervisor takes it
             Held-Nudge $hd                                               # a tab stopped half an hour with actions not waiting for anything: woken

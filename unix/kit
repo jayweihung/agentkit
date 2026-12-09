@@ -4650,7 +4650,7 @@ function flush(   i, j, k, st, ti, ch, go, ve, wy, bd, pv, ls, last, sd, since, 
         if (b != "") pz("act", b, bx, "行動 #" bk " 派了還沒動", bo, actidle)
         for (j = 1; j <= nm; j++) { i = mi[j]; if (!(j in me) && X[i] != "分工" && mw[j] != "" && now - T[i] >= idle && (mb == "" || T[i] + 0 < mb)) { mb = T[i] + 0; mx = X[i]; my = j "|" mw[j] } }
         if (mb != "") pz("meet", mb, mx, "會議等回覆", my)   # meet: the oldest open one still waiting for a reply, IDLE since it began
-        for (j = 1; j <= nc; j++) { i = ci[j]; ag = ax(E[i]); if (!dn[j] && ag != "") pz("assigned", T[i] + 0, X[i], "行動 #" j " 派給的 " ag " 叫不醒（叫不到，或那格沒有 agent 在跑），請重開那格或改派", ag) }   # (patrol: kept when it is not live)
+        for (j = 1; j <= nc; j++) { i = ci[j]; ag = ax(E[i]); if (!dn[j] && ag != "" && !((j in wk) && !(j in wm) && wk[j] ~ /^ask:/)) pz("assigned", T[i] + 0, X[i], "行動 #" j " 派給的 " ag " 叫不醒（叫不到，或那格沒有 agent 在跑），請重開那格或改派", ag) }   # (patrol: kept when it is not live)
         for (j = 1; j <= nc; j++) { i = ci[j]; if (dn[j] || !(j in wk) || (j in wm)) continue   # waits: a time come, past the eta (nudged once a wait), a kind never sent
             x = wkd(j)
             if (x == "time") { if (now >= we[j] + 0) print id "\037timeup\037" j "\037" wto(i, on, ord, no) "\037" X[i] "\037" ch "\037" wky(j); continue }
@@ -6467,8 +6467,12 @@ EOF2
             out=$(printf '%s\n' "$out" | awk -F"$US" '$2 != "timeup" && $2 != "unwired" && $2 != "splitx" && $2 != "assigned" && $2 != "repeat" && $2 != "held"')
             if [ -n "$as" ]; then                                         # an action given to a name no agent answers: who it went to can't be woken
                 ls=$(printf '%s\n' "$as" | awk -F"$US" 'NF && !s[$9]++ { print $9 }' | while IFS= read -r a; do printf '%s\t%s\n' "$a" "$(tab_state "$a")"; done)
-                as=$(printf '%s\n' "$as" | KIT_LS=$ls awk -F"$US" -v OFS="$US" 'BEGIN { n = split(ENVIRON["KIT_LS"], L, "\n"); for (i = 1; i <= n; i++) { split(L[i], P, "\t"); S[P[1]] = P[2] } }
-                    NF && S[$9] != "" && S[$9] != "live" { $2 = S[$9] == "gone" ? "unreachable" : "no_agent"; print }')
+                # (#249) not live for 10 minutes (seen by an earlier patrol too), not a tab restarting that moment: since when, in .notlive
+                nl="$TASK_DIR/.notlive"; [ -f "$nl" ] || : > "$nl"; ls=$(KIT_LS=$ls awk -F'\t' -v OFS='\t' -v now="$(date +%s)" 'BEGIN { n = split(ENVIRON["KIT_LS"], L, "\n"); for (i = 1; i <= n; i++) { split(L[i], P, "\t"); if (P[1] != "") S[P[1]] = P[2] } }
+                    $1 in S && S[$1] != "live" { F[$1] = $2 } END { for (a in S) { t = S[a] == "live" ? "" : (a in F ? F[a] : now); print a, S[a], t } }' "$nl" 2>/dev/null </dev/null || printf '%s\n' "$ls")
+                printf '%s\n' "$ls" | awk -F'\t' -v OFS='\t' '$3 != "" { print $1, $3 }' > "$nl.tmp" 2>/dev/null && mv "$nl.tmp" "$nl"
+                as=$(printf '%s\n' "$as" | KIT_LS=$ls awk -F"$US" -v OFS="$US" -v now="$(date +%s)" 'BEGIN { n = split(ENVIRON["KIT_LS"], L, "\n"); for (i = 1; i <= n; i++) { split(L[i], P, "\t"); S[P[1]] = P[2]; F[P[1]] = P[3] } }
+                    NF && S[$9] != "" && S[$9] != "live" && F[$9] != "" && now - F[$9] >= 600 { $2 = S[$9] == "gone" ? "unreachable" : "no_agent"; print }')
                 [ -z "$as" ] || out="${out:+$out$LF}$as"
             fi
             rca_check "$out"                                              # the same way stuck on 3 cards or more: a card to find the root cause

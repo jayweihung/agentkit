@@ -498,7 +498,12 @@ printf '#!/bin/sh\ncase "$1 $2" in "get ghost-x") exit 3;; "get far-y") exit 5;;
 kg() { ( cd "$W" && PATH="$FHG:$PATH" AGENTKIT_CONFIG="$TK/cg" "$@" ); }
 ug=$(kg "$KIT" task new "叫不醒" --json 2>/dev/null | mj /dev/stdin "print(d[\"id\"])"); kg "$KIT" task act "$ug" "給幽靈" --agent ghost-x >/dev/null 2>&1; printf '%s\tact\t\t\t給 shell 格\t|t55\n' "$(date +%s)" >> "$TK/cg/notes/tasks/$ug.tsv";   # (act --agent t55 is refused now, #185: an older card's)
  kg "$KIT" task act "$ug" "給連不上的" --agent far-y >/dev/null 2>&1
+printf 'ghost-x\t%s\nt55\t%s\n' $(( $(date +%s) - 700 )) $(( $(date +%s) - 700 )) > "$TK/cg/notes/tasks/.notlive"   # (#249: not live for 10 minutes already)
+kg "$KIT" pending add --keep --id q249 "要你同意：x" >/dev/null 2>&1; kg "$KIT" task act "$ug" "等站長" --agent ghost-q --wait ask:q249 >/dev/null 2>&1
 uo=$(kg "$KIT" office patrol --json 2>/dev/null); kg "$KIT" office patrol --nudge >/dev/null 2>&1
+sed -i.bak '/^t55	/d' "$TK/cg/notes/tasks/.notlive"; u2=$(kg "$KIT" office patrol --json 2>/dev/null)
+printf 'ghost-x\t%s\nt55\t%s\n' $(( $(date +%s) - 700 )) $(( $(date +%s) - 700 )) > "$TK/cg/notes/tasks/.notlive"   # (back as it was, for kit.ps1 below)
+check "patrol (#249): a tab not live only since this patrol (it may be restarting): not listed yet; one waiting for jay's question (ask:<id>): not one to wake" 'printf "%s" "$u2" | mj /dev/stdin "w=sorted(s[\"why\"] for s in d[\"stuck\"] if s[\"id\"]==$ug); assert w==[\"unreachable\"], w" && printf "%s" "$uo" | mj /dev/stdin "assert not [s for s in d[\"stuck\"] if \"等站長\" in s[\"text\"]]"'
 check "patrol: an action given to a name hc doesn't know (not_found): unreachable; hc can't tell (exit 5): not listed; to a tab only running its shell: no_agent; --nudge: to the supervisor" 'printf "%s" "$uo" | mj /dev/stdin "w=sorted((s[\"why\"],s[\"text\"]) for s in d[\"stuck\"]); assert w==[(\"no_agent\",\"給 shell 格\"),(\"unreachable\",\"給幽靈\")], w" && grep -qE " t3 \[#([a-z0-9-]+ #)?$ug\] 巡邏：行動 #1 派給的 ghost-x 叫不醒" "$FHG/log" && grep -qE " t3 \[#([a-z0-9-]+ #)?$ug\] 巡邏：行動 #2 派給的 t55 叫不醒" "$FHG/log"'
 vg=$(kg "$KIT" task new "問 t56" --json 2>/dev/null | mj /dev/stdin "print(d[\"id\"])"); ( cd "$W" && PATH="$FHG:$PATH" KIT_TAB=t6 AGENTKIT_CONFIG="$TK/cg" "$KIT" task act "$vg" "等 t56 回" --wait ask:t56 ) >/dev/null 2>&1
 : > "$FHG/log"; ( cd "$W" && PATH="$FHG:$PATH" KIT_TAB=t56 AGENTKIT_CONFIG="$TK/cg" "$KIT" task say "$vg" --kind reply --answers 1 "可以，照做" ) >/dev/null 2>&1; vo=$(kg "$KIT" task show "$vg" --json 2>/dev/null)
