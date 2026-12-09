@@ -4178,6 +4178,27 @@ pend_expire() { # the items with a --default whose time came: answered with it, 
     done
     return 0
 }
+pend_howto() { # (kit office patrol) a 要你做 question a day old with no way to do it (no --step, --open, --page, --say, no link in it):
+    # the tab that asked told to add one or close it, once a day (#259 12/9: jay's first three were 3 days old, only a 我去做 button)
+    command -v hc >/dev/null 2>&1 || return 0
+    local d="$NOTE_DIR/stuck" now id t f w
+    now=$(date +%s); mkdir -p "$d" 2>/dev/null || return 0
+    for id in $(pend_ids); do
+        pend_read "$id" || continue
+        case $P_WHAT in 要你做*) ;; *) continue;; esac
+        case $P_WHAT in *http://*|*https://*) continue;; esac
+        [ -z "$P_STEPS$P_PAGES$P_SAY" ] && [ $((now - ${P_AT:-$now})) -ge 86400 ] || continue
+        f="$d/howto-$id"; t=$(cat "$f" 2>/dev/null); case $t in ""|*[!0-9]*) t=0;; esac
+        [ $((now - t)) -ge 86400 ] || continue                          # told within a day
+        t=$P_TAB; [ -n "$t" ] || [ -z "$P_AGENT" ] || t=$(task_agent_tab "$P_AGENT") || t=""
+        [ -n "$t" ] || continue
+        w=$(printf '%s\n' "$P_WHAT" | LC_ALL=C awk "$OPEN_AWK"'{ print uhead($0, 40) }')
+        tell_send "$t" "題目 ${id}『${w}』站長不知道怎麼做：補一個按了就打開的連結或步驟（kit pending add --id ${id} … --step/--open），不用他做了就 kit pending done ${id}" "pend:howto:$id" 86400 || continue
+        printf '%s\n' "$now" > "$f"; say "題目 ${id} 沒寫怎麼做：提醒了 ${t}"
+    done
+    for f in "$d"/howto-*; do [ ! -f "$f" ] || [ -f "$PEND_DIR/${f##*/howto-}" ] || rm -f "$f"; done   # (the question gone: its mark too)
+    return 0
+}
 SIGN_PUB_HERE="$HOME/.config/herdr-app/sign/pub.txt"   # herdr-sign's public key on the Mac that signs (not pinned: any agent can change it)
 SIGN_PUB_PINNED=/etc/herdr/decision-sign.pub          # the one root installed on the server: kit decisions verify trusts this one
 dec_msg() { # dec_msg ID TASK QUESTION ANSWER EPOCH HOST : the message herdr-sign signs (seven lines, no newline at the end)
@@ -4367,6 +4388,7 @@ cmd_pending() { # kit pending | kit pending add "<what>" [--id ID] [--pid PID | 
             rm -f "$PEND_DIR/$id" || die_c no-write "寫不進 $PEND_DIR"
             ( JSON_OUT=; KIT_EVENT_FROM=$PFROM cmd_event ask "$id" answered --note "$text" ) >/dev/null 2>&1 3>/dev/null || true   # an action waiting on it (--wait ask:ID): woken
             [ -z "$TN" ] || [ ! -s "$TF" ] || pend_tell_card "$id" "$text"
+            [ -z "$TN" ] || [ ! -s "$TF" ] || [ "$text" != 通過 ] || case $P_WHAT in 驗收*) pend_accept "$id";; esac   # (#259) his 通過 closes the card
             say "記下了你的回答：${id}$( [ $sent = true ] && printf '（已告訴 %s）' "$P_TAB")"
             [ -z "$json" ] || printf '{"id": %s, "answer": %s, "sent": %s, "undo": %s, "from": %s, "host": %s, "tab": %s}\n' "$(json_s "$id")" "$(json_s "$text")" "$sent" "$( [ -n "$f" ] && echo "${f}000" || echo null)" "$(json_s "$PFROM")" "$(json_s "$host")" "$(json_or_null "$H_TAB")" >&3
             return 0;;
@@ -5009,17 +5031,17 @@ office_dup() { # office_dup TITLE TAB : the card opened with the same sentence (
         $2 == "set" && $6 == "state" && $5 != "done" { dn = 0 }
         END { if (NR) fl(); if (best) print best }' "$TASK_DIR"/[0-9]*.tsv 2>/dev/null
 }
-task_make() { # task_make TITLE CHANNEL : TN TF TC (the channel), a new task with its new line (CHANNEL: a valid name, else this
-    # folder's git repo's, else none)
+task_make() { # task_make TITLE CHANNEL [AGENT TAB] : TN TF TC (the channel), a new task with its new line (CHANNEL: a valid name, else this
+    # folder's git repo's, else none; AGENT TAB given: CHANNEL as it is, the new line as theirs)
     local a; TC=$2
-    [ -n "$TC" ] || TC=$(task_chan) || TC=""
+    [ -n "$TC" ] || [ $# -ge 3 ] || TC=$(task_chan) || TC=""
     mkdir -p "$TASK_DIR" 2>/dev/null; [ -w "$TASK_DIR" ] || die_c no-write "寫不進 $TASK_DIR"
     a=$(task_ids | head -n 1); TN=$(( ${a:-0} + 1 )); a=0
     until ( set -C; : > "$TASK_DIR/$TN.tsv" ) 2>/dev/null; do           # taken at the same time: the next one
         a=$((a + 1)); [ $a -lt 100 ] || die_c no-write "寫不進 $TASK_DIR"; TN=$((TN + 1))
     done
     TF="$TASK_DIR/$TN.tsv"; here_tab
-    task_add new "$1" "$TC"
+    if [ $# -ge 3 ]; then task_add new "$1" "$TC" "$3" "${4:-}"; else task_add new "$1" "$TC"; fi
 }
 task_take_tab() { # task_take_tab TABID N : the tab's tab.tsv says task N (N empty: none; a tab on another machine: its kit does that)
     local t; ! far_tab "$1" || return 0; t=$(tab_dir "$1")
@@ -6577,7 +6599,7 @@ cmd_office() { # kit office say "一句話" [--channel C] [--tab TAB] [--by-owne
         mine) office_mine;;
         patrol)
             metrics_take                                                  # (once a day: yesterday's numbers)
-            if [ -n "$json" ]; then { pend_expire; pend_autocheck; } >/dev/null 2>&1; else pend_expire; pend_autocheck; fi   # (a question's --default whose time came, a --check that passes: answered)
+            if [ -n "$json" ]; then { pend_expire; pend_autocheck; pend_howto; } >/dev/null 2>&1; else pend_expire; pend_autocheck; pend_howto; fi   # (a question's --default whose time came, a --check that passes: answered; an old 要你做 with no way to do it: its tab told)
             [ -z "$json" ] || QUIET=1                                    # --json: only the JSON, not what the wakes and nudges say (warnings still on stderr)
             goals_check                                                   # (the goal numbers: at most once in 5 minutes)
             start_stuck                                                   # (an agent stuck at its first prompt: a question for jay saying where)
@@ -7655,6 +7677,50 @@ pend_tell_card() { # pend_tell_card ID TEXT : a question kept with --task N answ
             END { for (k in o) if (o[k] != "") print o[k] }' "$TF" | while IFS= read -r a; do case $a in (*/*) echo "$a";; (*) task_agent_tab "$a" || :;; esac; done; } | awk 'NF && !s[$0]++'); do
         [ "$t" != "$P_TAB" ] && [ "$t" != "${H_TAB:-}" ] || continue
         tell_send "$t" "$msg" "task:${TN}:answer:${1}" >/dev/null 2>&1 || :
+    done
+}
+pend_accept() { # pend_accept ID : (#259) jay answered 通過 to card $TN's 驗收 question ID: its open actions not his move to a new card
+    # 「#N 的後續：<its title, 30 characters>」 (same channel, takers, owner, text, wait), their owners told the new numbers, the card
+    # done now (jay 12/9 23:15: a card he had passed sat 卡住 on his home page for others' follow-ups)
+    local o=$TN of=$TF x ch ti tk m="" c=0 k a b af ex wt eta ow tx t w="" p
+    ! LC_ALL=C awk -F'\t' '$1 ~ /^[0-9]+$/ && ($2 == "done" || $2 == "set" && $6 == "state") { d = $2 == "done" || $5 == "done" } END { exit !d }' "$of" || return 0
+    x=$(LC_ALL=C awk -F'\t' -v US="$US" 'function ow(i) { return ex[i] != "" ? ex[i] : A[i] != "" ? A[i] : B[i] }
+        $1 ~ /^[0-9]+$/ && NF >= 5 { split($6, P, "|"); j = P[1] + 0
+            if ($2 == "act") { k++; tx[k] = $5; A[k] = $3; B[k] = $4; p = index($6, "|"); af[k] = p ? substr($6, 1, p - 1) : $6; ex[k] = p ? substr($6, p + 1) : ""; o[k] = 1 }
+            else if ($2 == "give") ex[j] = P[2]; else if ($2 == "wait") { w[j] = $5; e[j] = P[2] } else if ($2 == "met") delete w[j]; else if ($2 == "actdone") delete o[j] }
+        END { for (i = 1; i <= k; i++) if ((i in o) && ow(i) != "" && ow(i) != "jay") nw[i] = ++m   # (no owner: his own, it closes with the card)
+            for (i = 1; i <= k; i++) if (i in nw) { n = split(af[i], F, ","); a = ""; for (q = 1; q <= n; q++) if ((F[q] + 0) in nw) a = a (a != "" ? "," : "") nw[F[q] + 0]
+                print i US A[i] US B[i] US a US ex[i] US ((i in w) ? w[i] : "") US ((i in w) ? e[i] : "") US ow(i) US tx[i] } }' "$of")
+    if [ -n "$x" ]; then
+        tk=$(task_cards tabs "$of"); ch=${tk%%"$LF"*}; case $tk in *"$LF"*) tk=${tk#*"$LF"};; *) tk="";; esac
+        ti=$(LC_ALL=C awk -F'\t' '$1 ~ /^[0-9]+$/ && ($2 == "new" || $2 == "set" && $6 == "title") { t = $5 } END { print t }' "$of" | LC_ALL=C awk "$OPEN_AWK"'{ print uhead($0, 30) }')
+        ow=$(printf '%s\n' "$x" | head -n 1 | cut -d"$US" -f8)            # the new line as the first owner's: an internal card, not one jay opened
+        case $ow in t[0-9]*|*/*) task_make "#${o} 的後續：${ti}" "$ch" "" "$ow";; *) task_make "#${o} 的後續：${ti}" "$ch" "$ow" "";; esac; m=$TN
+        while IFS=$US read -r t a; do [ -z "$t$a" ] || task_add take "" "" "$a" "$t"; done <<EOF
+$tk
+EOF
+        while IFS=$US read -r k a b af ex wt eta ow tx; do
+            [ -n "$k" ] || continue; c=$((c + 1))
+            task_add act "$tx" "$af|$ex" "$a" "$b"; [ -z "$wt" ] || task_add wait "$wt" "$c|$eta" "" ""
+            w="$w$ow$US#${k}→#${c}$LF"
+        done <<EOF
+$x
+EOF
+        task_add notice "從 #${o} 搬過來：站長驗收通過 ${1}，那張收了" ""
+    fi
+    TN=$o; TF=$of
+    task_add notice "站長驗收通過，這張收了$( [ -z "$m" ] || printf '；還沒做完的 %s 項搬到 #%s' "$c" "$m")" ""
+    ( JSON_OUT=; QUIET=1 KIT_TASKS_HERE=1 cmd_task done "$o" "站長驗收通過" --proof "站長驗收通過：${1}（#${o} 的驗收題）" --all ) >/dev/null 2>&1 3>/dev/null || { warn "#${o} 沒收成（站長驗收通過 ${1}）"; return 0; }
+    say "#${o} 站長驗收通過，收卡了$( [ -z "$m" ] || printf '；還沒做完的 %s 項搬到 #%s' "$c" "$m")"
+    [ -n "$m" ] || return 0
+    while IFS=$US read -r t a; do [ -z "$t" ] || task_take_tab "$t" "$m"; done <<EOF
+$tk
+EOF
+    for ow in $(printf '%s' "$w" | cut -d"$US" -f1 | awk 'NF && !s[$0]++'); do   # each owner told its new numbers
+        case $ow in */*) t=$ow;; *) t=$(task_agent_tab "$ow") || continue;; esac
+        [ "$t" != "${H_TAB:-}" ] || continue
+        p=$(printf '%s' "$w" | awk -F"$US" -v o="$ow" '$1 == o { printf "%s%s", (n++ ? "、" : ""), $2 }')
+        command -v hc >/dev/null 2>&1 && tell_send "$t" "[#${ch:+$ch #}$m] 站長驗收通過 #${o}，那張收了；你還沒做完的行動搬到 #${m}（${p}），之後用 kit task act ${m} <新編號> …" "task:${m}:moved" >/dev/null 2>&1 || :
     done
 }
 tell_send() { # tell_send ADDRESS TEXT [KEY [TTL]] : 0 when hc took it: queued until it stops working (TELL_HC=queue), or, an hc

@@ -319,5 +319,18 @@ $m1 = @((ReadT "$TD/$u.tsv").Split("`n") | Where-Object { $_.Split("`t").Count -
 Kit event ci abc1234 ok
 $m2 = @((ReadT "$TD/$u.tsv").Split("`n") | Where-Object { $c = $_.Split("`t"); $c.Count -ge 6 -and $c[1] -ceq 'met' -and $c[5] -ceq '2|ok' }).Count
 Check '#261 --wait ci:<sha>@next: the red before not counted; met by the next result' { $o6.Contains('等下一次結果（之前的不算）') -and $m1 -eq 0 -and $m2 -eq 1 }
+# ---------- #259: jay's 通過 on a card's 驗收 closes it, its open actions not his moved to 「#N 的後續：…」; patrol asks the tab of an old 要你做 with no way to do it (kit 0.32.39) ----------
+# tests/sh/task.sh has the rest (要改, a card with nothing open, takers, owners told, each kind of question), with both kits (the same output)
+Remove-Item env:HC_TERMINAL_ID, env:KIT_TAB -ErrorAction SilentlyContinue
+KitJ task new '要驗收的卡' --channel ops --json; $u = (J).id
+$env:PATH = $withHc; Kit task act $u '部署' --agent dev --wait ci:abc1234; $env:PATH = $noHc
+Kit task act $u '站長自己看'; Kit pending add --keep --id va --task $u '驗收：要驗收的卡' --choice 通過 --choice 要改
+$env:PATH = $withHc; Kit pending answer va 通過; $o1 = $out; $env:PATH = $noHc
+KitJ task show $u --json; $j1 = J; $m = $u + 1; KitJ task show $m --json; $j2 = J
+Check '#259 驗收 通過: the card done, dev''s open action on 「#N 的後續：…」 with its wait (jay''s not moved), not for jay' { $o1.Contains("#$u 站長驗收通過，收卡了；還沒做完的 1 項搬到 #$m") -and $j1.state -ceq 'done' -and $j2.title -ceq "#$u 的後續：要驗收的卡" -and $j2.channel -ceq 'ops' -and $j2.for_you -ceq 'none' -and @($j2.acts).Count -eq 1 -and $j2.acts[0].agent -ceq 'dev' -and $j2.acts[0].wait.key -ceq 'abc1234' }
+$pd = Join-Path $TK 'conf/notes/pending'; $old = [DateTimeOffset]::UtcNow.ToUnixTimeSeconds() - 90000
+W "$pd/ho" "`n`n`n$old`n要你做：把金鑰放進去`n`nt7`n`n做好了`n"; W "$pd/hl" "`n`n`n$old`n要你做：打開 https://x.example/a`n`nt7`n`n做好了`n"
+$env:PATH = $withHc; Kit office patrol; $o2 = $out; Kit office patrol; $o3 = $out; $env:PATH = $noHc
+Check '#259 patrol: an old 要你做 with no way to do it: its tab told once a day; one with a link: not' { $o2.Contains('題目 ho 沒寫怎麼做：提醒了 t7') -and -not $o2.Contains('題目 hl') -and -not $o3.Contains('沒寫怎麼做') -and @(Log | Where-Object { $_.Contains('題目 ho『要你做：把金鑰放進去』站長不知道怎麼做') }).Count -eq 1 }
 Pop-Location
 } finally { Done }
