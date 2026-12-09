@@ -4710,7 +4710,14 @@ $1 ~ /^[0-9]+$/ && NF >= 5 { n++; T[n] = $1; K[n] = $2; A[n] = $3; B[n] = $4; X[
 END { flush() }'
 task_ids() { ls "$TASK_DIR" 2>/dev/null | sed -n 's/^\([1-9][0-9]*\)\.tsv$/\1/p' | sort -rn; }   # newest first
 task_cards() { # task_cards MODE FILE... : TASK_AWK over them (TASK_ALL, TASK_MAX, TASK_FIND; the cards: the items that still wait)
-    local m=$1 id p=""; shift
+    local m=$1 id p="" f k; shift
+    case $m in json|line|status|patrol|left|event|page|mine) if [ -z "${TASK_ALL:-}" ] && [ $# -gt 1 ]; then   # (#51: flush drops a done card after the work; 153 of 241 cards, half a second a pass: left out before)
+        k=$(LC_ALL=C awk -F'\t' 'function out() { if (f != "" && !d) print f } FNR == 1 { out(); f = FILENAME; d = 0 }
+            $1 ~ /^[0-9]+$/ && NF >= 5 && ($2 == "done" || $2 == "set" && $6 == "state") { d = $2 == "done" || $5 == "done" } END { out() }' "$@")
+        set --; while IFS= read -r f; do [ -z "$f" ] || set -- "$@" "$f"; done <<EOF2
+$k
+EOF2
+        [ $# -gt 0 ] || return 0; fi;; esac
     case $m in json|show|status|patrol|left) p=$(pend_ids | while IFS= read -r id; do pend_read "$id" && printf '%s\t%s\n' "$id" "${P_AT:-0}"; done);; esac
     TASK_PEND=$p LC_ALL=C awk -v mode="$m" -v now="$(date +%s)" -v all="${TASK_ALL:-}" -v max="${TASK_MAX:-0}" -v wake="${TASK_WAKE:-}" -v idle="${TASK_IDLE:-7200}" -v actidle="${TASK_ACTIDLE:-1800}" "$TASK_AWK" "$@"
 }
