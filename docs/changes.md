@@ -4,6 +4,13 @@
 更新：`kit self-update`，再 `kit sync`；終端機程式整個關掉重開。
 **每台跑 agent 的電腦或主機都要更新**（例如連到的 Linux），不然那台的 agent 用不到新功能。
 
+## 0.32.37（2026-12-09）
+
+更新後要做：每台 `kit self-update`，再 `kit sync`。手機 App 和電腦版 Kit 面板要顯示截圖：先看 `kit api` 至少 1.66，讀 `kit task show N --json` 的 `shots`，圖用 `kit task shot N <名字>` 拿。
+
+- 新（kit api 1.66）：截圖可以放到任務卡上。`kit task act N K done --proof … --shot 圖檔`、`kit task say N "…" --shot 圖檔`（可以給好幾張），只收 png、jpg、jpeg、webp、gif，一張最多 5 MB。圖存在放卡片的那台（卡在別台時跟著指令一起送過去），`kit task show` 在那個行動或那句話下面列「截圖：<名字>」，`--json` 最後多了 `shots`。`kit task shot N <名字>` 印出那張圖（base64，或 `--path` 印路徑），手機和電腦版都用它（#234，站長問截圖能不能在卡上看到）。附圖前遮掉金鑰、帳號號碼、個資畫面；kit 不檢查圖的內容。
+- 修：CI 重跑同一個 sha 時，等得到重跑的結果。那個 sha 之後又排上（queued、running）就照常等；重跑還沒排上時用 `--wait ci:<sha>@next`，只等下一次結果，之前的紅綠不算。等一個已經紅了的 sha，kit 會提醒可以用 `@next`（#261，手機那格等 54cf9a0 重跑，kit 說「已經紅了不用等」）。
+
 ## 0.32.36（2026-12-09）
 
 更新後要做：每台 `kit self-update`，再 `kit sync`。App 和手機開卡時加 `--by-owner`（先看 `kit api` 至少 1.65）。

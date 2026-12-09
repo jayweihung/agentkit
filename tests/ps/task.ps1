@@ -25,7 +25,7 @@ Check 'task new: numbered 1 then 2, the channel from the git repo name' { $r1 -e
 KitJ task list --json; $j = J
 Check 'task list --json: newest first, the card fields' { (@($j.tasks | ForEach-Object { $_.id }) -join ',') -ceq '2,1' -and (Keys $j.tasks[0]) -ceq $card }
 KitJ task show 1 --json; $j = J
-Check 'task show --json: the card, goal, verify, why, bounds, thread' { (Keys $j) -ceq "$card,goal,goal_card,proof,verify,why,bounds,thread" -and (Keys $j.thread[0]) -ceq 'at,kind,agent,tab,text,extra' }
+Check 'task show --json: the card, goal, verify, why, bounds, thread' { (Keys $j) -ceq "$card,goal,goal_card,proof,verify,why,bounds,thread,shots" -and (Keys $j.thread[0]) -ceq 'at,kind,agent,tab,text,extra' }
 Kit task set 1 state review; $r1 = $rc; $o1 = $out
 Kit task set 1 state bogus; $r2 = $rc; $o2 = $out
 Kit task set 1 goal ('0' * 1501); $r3 = $rc; $o3 = $out
@@ -109,14 +109,14 @@ $env:PATH = $withHc; KitJ task act 1 1 done --proof 測過#1 --json; $j = J; $en
 KitJ task act 1 1 done --proof 測過#1 --json; $r2 = $rc; $j2 = J
 Check 'task act K done: wakes the one that waited, in its own tab over hc; a notice line; twice: exists' { $j.k -eq 1 -and @($j.woken).Count -eq 1 -and $j.woken[0].k -eq 2 -and $j.woken[0].tab -ceq 't7' -and $j.woken[0].agent -ceq 'dev' -and $j.woken[0].sent -eq $true -and (@(Log) -join "`n").Contains('t7 [#my-repo #1] 輪到你了：上線（等的 #1 做完了）') -and (ReadT "$TD/1.tsv").Contains("`t叫醒 dev 做行動 #2：上線`tdev`n") -and $r2 -ne 0 -and $j2.error.code -ceq 'exists' }
 KitJ task show 1 --json; $j = J
-Check 'task show --json: acts after asks' { (Keys $j) -ceq "$card,goal,goal_card,proof,verify,why,bounds,thread" -and (Keys $j.acts[0]) -ceq 'k,text,agent,after,done,proof,at,wait,now' -and (@($j.acts | ForEach-Object { $_.done }) -join ',') -ceq 'True,False' -and (@($j.acts[1].after) -join ',') -ceq '1' -and $j.acts[0].agent -ceq 'qa' }
+Check 'task show --json: acts after asks' { (Keys $j) -ceq "$card,goal,goal_card,proof,verify,why,bounds,thread,shots" -and (Keys $j.acts[0]) -ceq 'k,text,agent,after,done,proof,at,wait,now' -and (@($j.acts | ForEach-Object { $_.done }) -join ',') -ceq 'True,False' -and (@($j.acts[1].after) -join ',') -ceq '1' -and $j.acts[0].agent -ceq 'qa' }
 # ---------- meetings on a task (kit 0.27.0, kit api 1.32) ----------
 Set-Content -LiteralPath (Join-Path $FH 'log') -Value $null
 $env:PATH = $withHc; KitJ task meet 1 --with 'qa,dev,nobody,qa' '用 A 還是 B？' --json; $j = J; $env:PATH = $noHc
 Check 'task meet: a meet line (the agents each once), the question to each agent tab over hc; no tab: not sent' { $j.id -eq 1 -and $j.meet -eq 1 -and (@($j.sent | ForEach-Object { "$($_.agent):$($_.tab):$($_.sent)" }) -join ',') -ceq 'qa:t8:True,dev:t7:True,nobody::False' -and (ReadT "$TD/1.tsv").Contains("`tmeet`t`t`t用 A 還是 B？`tqa,dev,nobody`n") -and @(Log | Where-Object { $_.EndsWith('t8 [#my-repo #1] 開會：用 A 還是 B？請用 kit task say 1 --kind reply 回你的看法（一兩句，有選項就列選項和你建議哪個）。') }).Count -eq 1 -and @(Log).Count -eq 2 }
 $env:HC_TERMINAL_ID = 't8'; Kit task say 1 '選 A'; Kit task say 1 '真的選 A'; Remove-Item env:HC_TERMINAL_ID
 KitJ task show 1 --json; $j = J
-Check 'task show --json: meets after acts, replies' { (Keys $j) -ceq "$card,goal,goal_card,proof,verify,why,bounds,thread" -and (Keys $j.meets[0]) -ceq 'm,topic,with,open,at,replies,step,members,options,conclusion' -and $j.meets[0].replies -eq 1 -and $j.meets[0].open -eq $true -and (@($j.meets[0].with) -join ',') -ceq 'qa,dev,nobody' }
+Check 'task show --json: meets after acts, replies' { (Keys $j) -ceq "$card,goal,goal_card,proof,verify,why,bounds,thread,shots" -and (Keys $j.meets[0]) -ceq 'm,topic,with,open,at,replies,step,members,options,conclusion' -and $j.meets[0].replies -eq 1 -and $j.meets[0].open -eq $true -and (@($j.meets[0].with) -join ',') -ceq 'qa,dev,nobody' }
 Kit task meet 1 --close '選 A'; $o1 = $out
 KitJ task meet 1 --close '再一次' --json; $r2 = $rc; $j2 = J
 Kit task show 1; $o3 = $out
@@ -302,5 +302,22 @@ Kit task meet $u --step 2 --option 'A：改 parser' --option 'B：重寫' --reco
 Kit task meet $u --recommend 3; $r2 = $rc; Kit task meet $u --step 5; $r3 = $rc
 KitJ task show $u --json; $m = @((J).meets)[0]; Kit task show $u; $o4 = $out
 Check 'task meet --step --option --recommend: on the open meeting; meets step, members (replied, its text), options, conclusion; text shows them' { $r1 -eq 0 -and $r2 -ne 0 -and $r3 -ne 0 -and $m.step -eq 2 -and (@($m.members | ForEach-Object { "$($_.agent):$($_.replied):$($_.text)" }) -join '|') -ceq 'dev:True:我選 A|qa:False:' -and (@($m.options | ForEach-Object { "$($_.n):$($_.text):$($_.recommended)" }) -join '|') -ceq '1:A：改 parser:True|2:B：重寫:False' -and $null -eq $m.conclusion -and $o4.Contains('（dev、qa；回了 1/2；第 2 步）') -and $o4.Contains('  做法 1：A：改 parser（主管建議）') }
+# ---------- #234 screenshots on a card: act K done --shot, say --shot, kit task shot; #261 --wait ci:<sha>@next (kit 0.32.37, kit api 1.66) ----------
+# tests/sh/task.sh has the rest (each refusal, far cards, a rerun queued), with both kits (the same output)
+Remove-Item env:HC_TERMINAL_ID, env:KIT_TAB -ErrorAction SilentlyContinue
+KitJ task new '附圖' --json; $u = (J).id; Kit task act $u '改畫面'
+$img = Join-Path $TK 'shot a.png'; [IO.File]::WriteAllBytes($img, [byte[]](0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A, 0x41, 0x42)); W (Join-Path $TK 'bad.png') 'not an image'
+Kit task act $u 1 done --proof '看了 /etc/hosts' --shot $img; $r1 = $rc
+Kit task say $u '畫面' --shot (Join-Path $TK 'bad.png'); $r2 = $rc; $o2 = $out
+Kit task say $u '畫面' --shot $img; $r3 = $rc
+KitJ task show $u --json; $j = J; $nm = [string]@($j.shots)[0].name
+KitJ task shot $u $nm; $b = $out; KitJ task shot $u $nm --path; $pa = $out
+Kit task shot $u '../1.tsv'; $r4 = $rc; Kit task show $u; $o5 = $out
+Check '#234 act K done --shot, say --shot: kept under <N>.shots, shots in show --json (act null for a say); not an image: usage; task shot: base64 of the bytes, --path; a traversal: refused; show lists 截圖：' { $r1 -eq 0 -and $r2 -ne 0 -and $o2.Contains('--shot 不是圖檔') -and $r3 -eq 0 -and @($j.shots).Count -eq 2 -and $nm -cmatch '^[0-9]{10}-1-shot_a\.png\z' -and @($j.shots)[0].act -eq 1 -and $null -eq @($j.shots)[1].act -and @($j.shots)[1].bytes -eq 10 -and (Keys @($j.shots)[0]) -ceq 'name,at,act,by,bytes' -and [Convert]::FromBase64String($b.Trim()).Length -eq 10 -and (Test-Path -LiteralPath $pa.Trim() -PathType Leaf) -and $r4 -ne 0 -and $o5.Contains("  截圖：$nm") }
+Kit event ci abc1234 fail; Kit task act $u '等下一次' --wait ci:abc1234@next; $o6 = $out
+$m1 = @((ReadT "$TD/$u.tsv").Split("`n") | Where-Object { $_.Split("`t").Count -ge 6 -and $_.Split("`t")[1] -ceq 'met' }).Count
+Kit event ci abc1234 ok
+$m2 = @((ReadT "$TD/$u.tsv").Split("`n") | Where-Object { $c = $_.Split("`t"); $c.Count -ge 6 -and $c[1] -ceq 'met' -and $c[5] -ceq '2|ok' }).Count
+Check '#261 --wait ci:<sha>@next: the red before not counted; met by the next result' { $o6.Contains('等下一次結果（之前的不算）') -and $m1 -eq 0 -and $m2 -eq 1 }
 Pop-Location
 } finally { Done }
