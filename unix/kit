@@ -4189,7 +4189,7 @@ pend_far() { # pend_far ARGS... : kit pending ARGS forwarded to office.conf's ta
                 case $1 in
                     --pid) [ $# -ge 2 ] || return 1; shift 2;;                  # (a program here: kept until done there)
                     --in) [ $# -ge 2 ] || return 1; a=$2; case $a in t[0-9]*) case $a in */*) ;; *) a="$me/$a";; esac;; esac; fw+=(--in "$a"); shift 2;;   # a tab here: <machine>/<tab> there
-                    --id|--task|--choice|--say|--default|--after|--step|--copy|--note|--check|--check-what) [ $# -ge 2 ] || return 1; fw+=("$1" "$2"); shift 2;;   # (shortcut: a --check runs on the cards' machine, where the item is; a check of this machine's state needs the item kept here)
+                    --id|--task|--choice|--say|--default|--after|--step|--copy|--note|--check|--check-what|--by-hand) [ $# -ge 2 ] || return 1; fw+=("$1" "$2"); shift 2;;   # (shortcut: a --check runs on the cards' machine, where the item is; a check of this machine's state needs the item kept here)
                     --page|--open) [ $# -ge 2 ] || return 1; a=$2; case $a in http://*|https://*) fw+=("$1" "$a"); shift 2; continue;; /*) ;; *) a="$PWD/$a";; esac; fw+=("$1" "$me:$a"); shift 2;;   # (a page here: this machine's, there)
                     --) fw+=("$@"); break;;
                     *) fw+=("$1"); shift;;
@@ -4215,8 +4215,8 @@ pend_far() { # pend_far ARGS... : kit pending ARGS forwarded to office.conf's ta
 cmd_pending() { # kit pending | kit pending add "<what>" [--id ID] [--pid PID | --keep] [--choice C]... [--task N] [--sign | --fyi] [--say S [--in TAB]] [--blocking] | kit
     # pending done ID | kit pending answer ID <answer> [--sig SIG [--at EPOCH] [--host HOST]] [--json] | kit pending undo ID [--json] |
     # kit pending sign-message ID <answer> [--at EPOCH] [--host HOST] [--json]
-    local use="用法：kit pending | kit pending add \"在等你什麼\" [--id 名字] [--pid 程式編號 | --keep] [--choice 選項]... [--task 編號] [--sign | --fyi] [--say \"你要打的那一句\" [--in 格子]] [--blocking] [--default 選項 [--after 24h]] [--page 說明頁]... | kit pending done <名字> | kit pending answer <名字> <你的回答> [--from desktop|phone|terminal] [--sig 簽章 [--at 時間] [--host 主機]] [--json] | kit pending undo <名字> [--from desktop|phone|terminal] [--json] | kit pending --json | kit pending sign-message <名字> <你的回答> [--at 時間] [--host 主機] [--json]"
-    local sub=${1:-} id="" pid="" keep="" text="" a since n=0 c ch="" json="" sent=false tk="" sign="" fyi="" sig="" at="" host="" msg f from=${KIT_ANSWER_FROM:-} sy="" tin="" blk="" df="" af="" PG="" stp="" sn=0 ck="" ckw="" o0 fi asks lab tk gt
+    local use="用法：kit pending | kit pending add \"在等你什麼\" [--id 名字] [--pid 程式編號 | --keep] [--choice 選項]... [--task 編號] [--sign | --fyi] [--say \"你要打的那一句\" [--in 格子]] [--blocking] [--by-hand 為什麼] [--default 選項 [--after 24h]] [--page 說明頁]... | kit pending done <名字> | kit pending answer <名字> <你的回答> [--from desktop|phone|terminal] [--sig 簽章 [--at 時間] [--host 主機]] [--json] | kit pending undo <名字> [--from desktop|phone|terminal] [--json] | kit pending --json | kit pending sign-message <名字> <你的回答> [--at 時間] [--host 主機] [--json]"
+    local sub=${1:-} id="" pid="" keep="" text="" a since n=0 c ch="" json="" sent=false tk="" sign="" fyi="" sig="" at="" host="" msg f from=${KIT_ANSWER_FROM:-} sy="" tin="" blk="" df="" af="" PG="" stp="" sn=0 ck="" ckw="" o0 fi asks lab tk gt bh=""
     [ $# -eq 0 ] || shift
     [ "$sub" != --json ] || { json=1; json_mode; sub=""; [ $# -eq 0 ] || die_c usage "$use"; }
     case $sub in
@@ -4340,6 +4340,7 @@ cmd_pending() { # kit pending | kit pending add "<what>" [--id ID] [--pid PID | 
             --sign) sign=1; shift;;
             --fyi) fyi=1; shift;;
             --blocking) blk=1; shift;;
+            --by-hand) [ $# -ge 2 ] || die_c usage "$use"; bh=$(printf '%s' "$2" | tr '\t\r\n' '   ' | sed 's/^ *//; s/ *$//'); [ -n "$bh" ] || die_c usage "$use"; shift 2;;
             --page) [ $# -ge 2 ] || die_c usage "$use"; page_arg "$2"; shift 2;;
             --default|--after) [ $# -ge 2 ] || die_c usage "$use"
                 if [ "$1" = --after ]; then af=$2; else df=$(printf '%s' "$2" | tr '\t\r\n' '   ' | sed 's/^ *//; s/ *$//'); [ -n "$df" ] || die_c usage "$use"; fi; shift 2;;
@@ -4385,6 +4386,15 @@ cmd_pending() { # kit pending | kit pending add "<what>" [--id ID] [--pid PID | 
     esac
     case $text in 要你做*) [ -n "$stp$sy$PG" ] || case $text in *http://*|*https://*) ;; *)   # (#152 12/9: 「在 App 按一鍵」 was a link to open, a page to press, a line to paste back: jay couldn't find how)
         die_c usage "「要你做」要寫怎麼做：每一步一個 --step（要打的加 --copy \"指令\"，要開的加 --open 網址或說明頁），或把連結寫在題目裡";; esac;; esac
+    # (#248 12/9: key-tradetest-link3 was a terminal, a command to paste, a browser, a line pasted back within 60 s and a fingerprint: too hard for
+    # jay) what jay does by hand is one link or one button: the commands run by kit or the asking tab, a --check sees it done. More than 2 steps,
+    # a command for him to paste (--copy, --say), a paste back against the clock: refused, unless --by-hand says why only his hands can do it
+    if [ -z "$fyi" ] && [ -z "$bh" ] && { [ -n "$stp$sy" ] || case $text in 要你做*) true;; *) false;; esac; }; then
+        x=""; [ "$sn" -le 2 ] || x="${sn} 步"
+        [ -z "$sy$(printf '%s' "$stp" | LC_ALL=C awk -F'\t' '$2 != ""')" ] || x="${x:+${x}、}要他貼指令"
+        case "$text $sy $stp" in *秒內*|*限時*|*貼回*) x="${x:+${x}、}要他限時貼回";; esac
+        [ -z "$x" ] || die_c usage "站長親手做的題要簡單（現在：${x}）：改成一個連結或一個按鈕——指令由 kit 或你的格在背景跑，他只要打開一個網址（--open）或按一下，做好了用 --check 自動偵測；真的只能他親手做（改 BIOS、要他的管理員密碼），加 --by-hand \"為什麼\""
+    fi
     case $id in real-*|key-*|secret-*|dbw-*|del-*|money-*|sec-*)                 # only jay himself may answer these (home/t2, #95): his signature, never a default
         [ -n "$sign" ] || die_c usage "${id%%-*}- 開頭的題目要站長本人答：加 --sign（指紋簽章）。這些前綴是真錢（real-）、金鑰密碼（key-、secret-）、正式資料庫寫入（dbw-）、刪找不回的資料（del-）、花錢（money-）、放寬資安（sec-）";;
     esac
@@ -7386,7 +7396,7 @@ start_stuck() { # (kit office patrol, unix only: kit.ps1 has no hc ls patrol) an
         for t in "要你按：${a} 的 ${g} 開起來就停在第一個提示，多半是「信任這個資料夾嗎」（${c:-?}）" \
                  "要你按：${a} 的 ${g} 停在第一個提示（多半是信任資料夾）" "要你按：${a} 停在第一個提示"; do   # longest that fits PEND_MAX (a long folder: t1h)
             [ "$(printf '%s' "$t" | wc -c | tr -d ' ')" -le $PEND_MAX ] || continue
-            ( QUIET=1 cmd_pending add --keep --id "$id" "$t" --step "在任一個終端機貼上這行，接到那一格" --copy "hc attach $a" \
+            ( QUIET=1 cmd_pending add --keep --id "$id" "$t" --by-hand "只有站長能按信任提示" --step "在任一個終端機貼上這行，接到那一格" --copy "hc attach $a" \
                 --step "看畫面選 Yes（不該信任就選 No 或關掉那格）" --step "按 Ctrl+\\ 離開，回到原本的終端機；那格動了這題會自己收掉" ) >/dev/null 2>&1 || warn "沒掛成 ${id} 的題（${a} 停在第一個提示）"; break
         done
     done < "$d/.now"
@@ -7415,7 +7425,7 @@ start_limit() { # (kit office patrol, unix only) agents whose Claude says its us
     [ -n "$l" ] || return 0
     for t in "要你知道：${l} 的 Claude 用完額度停了（${r:-恢復時間看那格}）" "要你知道：${l} 的 Claude 用完額度停了" "要你知道：有格的 Claude 用完額度停了（${l%%、*} 等）"; do   # longest that fits PEND_MAX
         [ "$(printf '%s' "$t" | wc -c | tr -d ' ')" -le $PEND_MAX ] || continue
-        ( QUIET=1 cmd_pending add --keep --id "$id" "$t" --step "要它們馬上接著做：在那台任一格的 Claude 打 /login 換帳號（同一台的格共用登入）" \
+        ( QUIET=1 cmd_pending add --keep --id "$id" "$t" --by-hand "換帳號登入只能站長做" --step "要它們馬上接著做：在那台任一格的 Claude 打 /login 換帳號（同一台的格共用登入）" \
             --step "回到停住的格打「繼續」；有跳出選項框的，選不花錢的那個" --step "不換也行：時間到它們自己能再動，這題會自己收掉" ) >/dev/null 2>&1 || warn "沒掛成 ${id} 的題（${l} 用完額度）"; break
     done
 }

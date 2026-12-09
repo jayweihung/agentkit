@@ -350,7 +350,7 @@ fi
 # ---------- kit pending on another machine: run where the cards are (tasks=): one list, one decisions.log, the answer told back over hc (kit 0.32.14; #152) ----------
 printf 'tasks=store\nmachine=far1\n' > "$FAR/office.conf"; : > "$F2/log"; : > "$FHC/log"; printf 'agent\tdev5\n' > "$FAR/tabs/t5/tab.tsv"
 pq=$(tk new "遠端的題目" --json 2>/dev/null | mj /dev/stdin "print(d[\"id\"])"); PQ="$TK/conf/notes/pending"
-o1=$(fk "$KIT" pending add "要你同意：遠端" --id fq1 --task "$pq" --pid $$ --choice 好 --choice 不要 --say 好 --in t5 2>&1); r1=$?
+o1=$(fk "$KIT" pending add --by-hand t "要你同意：遠端" --id fq1 --task "$pq" --pid $$ --choice 好 --choice 不要 --say 好 --in t5 2>&1); r1=$?
 o2=$(fk "$KIT" pending 2>&1); o3=$(fk "$KIT" pending --json 2>/dev/null)
 check "far pending add --task N: kept on the tasks= machine (an ask line on its card; far1/t5, dev5; --in t5: far1/t5; --pid not passed on: no program or folder there), nothing here; listed here from there (--json too)" '[ $r1 -eq 0 ] && [ -f "$PQ/fq1" ] && [ ! -e "$FAR/notes/pending/fq1" ] && grep -q "	ask	dev5	far1/t5	要你同意：遠端	fq1$" "$TD/$pq.tsv" && grep -qx "exec --on store .* -- kit pending add 要你同意：遠端 --id fq1 --task $pq --choice 好 --choice 不要 --say 好 --in far1/t5" "$F2/log" && echo "$o2" | grep -qx "fq1：要你同意：遠端（剛剛，dev5）" && printf "%s" "$o3" | mj /dev/stdin "x=[p for p in d[\"pending\"] if p[\"id\"]==\"fq1\"][0]; assert (x[\"tab\"],x[\"agent\"],x[\"task\"],x[\"pid\"],x[\"dir\"],x[\"up\"],x[\"in\"])==(\"far1/t5\",\"dev5\",$pq,None,None,[],\"far1/t5\"), x"'
 ( cd "$W" && PATH="$FHC:$PATH" AGENTKIT_CONFIG="$TK/conf" "$KIT" pending answer fq1 好 --from desktop ) >/dev/null 2>&1; o4=$(fk "$KIT" pending --json 2>/dev/null)
@@ -375,7 +375,7 @@ check "far note --task N: the note line on the card there (as far1/t5), not \"no
     check "kit.ps1 far note --task N: the same" '[ $fr -eq 0 ] && grep -q "	note	[^	]*	far1/t5	PS 遠端的進度	" "$TD/$fn.tsv"'; }
 if [ -n "$PWSH" ]; then
     : > "$F2/log"; : > "$FHC/log"
-    o1=$(fk "${PK[@]}" pending add "PS 遠端" --id fp1 --task "$pq" --pid $$ --choice 好 --say 好 --in t5 2>&1); r1=$?; o2=$(fk "${PK[@]}" pending --json 2>/dev/null)
+    o1=$(fk "${PK[@]}" pending add --by-hand t "PS 遠端" --id fp1 --task "$pq" --pid $$ --choice 好 --say 好 --in t5 2>&1); r1=$?; o2=$(fk "${PK[@]}" pending --json 2>/dev/null)
     ( cd "$W" && KIT_TASKS_HERE=1 AGENTKIT_CONFIG="$FAR" "$KIT" pending add "這台自己的" --id own2 --keep ) >/dev/null 2>&1; o3=$(fk "${PK[@]}" pending 2>&1); fk "${PK[@]}" pending done own2 >/dev/null 2>&1
     o4=$( cd "$W" && PATH="$F2:$PATH" HC_TERMINAL_ID=t5 KIT_ANSWER_FROM=phone AGENTKIT_CONFIG="$FAR" "${PK[@]}" pending answer fp1 好 --json 2>/dev/null); r4=$?
     fk "${PK[@]}" pending sign-message fq4 買 --at 1765000000 --host mac1 > "$TK/psm" 2>/dev/null; o5=$(fk "${PK[@]}" pending add "換真券商" --id real-fp --keep 2>&1); r5=$?
@@ -795,6 +795,17 @@ sr=$(gk task new "你的事" --json 2>/dev/null | mj /dev/stdin "print(d[\"id\"]
 check "task show --json stuck_you: an action waiting for CI is not on you; one waiting for your question (kit pending), or one nobody has, is (#240: 等 CI showed as 卡在)" 'printf "%s" "$y1" | mj /dev/stdin "assert d[\"stuck\"].startswith(\"行動 #1 等\") and d[\"stuck_you\"] is False, d[\"stuck\"]" && printf "%s" "$y2" | mj /dev/stdin "assert d[\"stuck_you\"] is True, d[\"stuck\"]" && printf "%s" "$y3" | mj /dev/stdin "assert d[\"stuck_you\"] is True, d[\"stuck\"]"'
 b1=$(gk pending add --keep --id b152a "要你做：在 App 按一鍵授權" 2>&1); rb1=$?; gk pending add --keep --id b152b "要你做：在 App 按一鍵授權" --step "開 home/t2 給的連結，按同意" >/dev/null 2>&1; rb2=$?; gk pending add --keep --id b152c "要你做：開 https://example.com/ok 按同意" >/dev/null 2>&1; rb3=$?
 check "pending add 要你做 with no way to do it (no --step, --say, page or link): refused, says how; with a step or a link: posted (#152: 在 App 按一鍵 was a link and a page)" '[ $rb1 -ne 0 ] && echo "$b1" | grep -q "要寫怎麼做" && [ ! -e "$GC/notes/pending/b152a" ] && [ $rb2 -eq 0 ] && [ $rb3 -eq 0 ]'
+h1=$(gk pending add --keep --id h248a "要你做：建金鑰" --step "開 home 終端機" --copy "kit key link" --step "瀏覽器按同意" --step "60 秒內把那行貼回" 2>&1); rh1=$?
+h2=$(gk pending add --keep --id h248b "要你做：授權交易測試" --step "打開這個網址按同意" --open "https://example.test/ok" 2>&1); rh2=$?
+h3=$(gk pending add --keep --id h248c "要你做：改 BIOS" --by-hand "要人在主機前" --step "開機按 F2" --step "改 C-state" --step "存檔重開" 2>&1); rh3=$?
+h4=$(gk pending add --keep --id h248d "要你同意：推 ci" --say "允許 kit push" 2>&1); rh4=$?
+check "pending add by jay's hands: more than 2 steps, a command for him to paste (--copy, --say), a paste back against the clock: refused, says one link or button / --by-hand; one link: posted; --by-hand: posted (#248)" '[ $rh1 -ne 0 ] && case $h1 in *"3 步"*"要他貼指令"*"要他限時貼回"*"--by-hand"*) true;; *) false;; esac && [ $rh2 = 0 ] && [ $rh3 = 0 ] && [ $rh4 -ne 0 ] && [ -e "$GC/notes/pending/h248b" ] && [ ! -e "$GC/notes/pending/h248a" ]'
+if [ -n "$PWSH" ]; then
+    gp() { ( cd "$W" && unset HC_TERMINAL_ID KIT_TAB && AGENTKIT_CONFIG="$GC" "$PWSH" -NoProfile -File "$HERE/../windows/kit.ps1" "$@" ); }
+    p1=$(gp pending add --keep --id h248p "要你做：建金鑰" --step "開 home 終端機" --copy "kit key link" --step "瀏覽器按同意" --step "60 秒內把那行貼回" 2>&1); rp1=$?
+    gp pending add --keep --id h248q "要你做：改 BIOS" --by-hand "要人在主機前" --step "a" --step "b" --step "c" >/dev/null 2>&1; rp2=$?
+    check "kit.ps1 pending add by jay's hands: the same (#248)" 'same "$p1" "$h1" && [ $rp1 -ne 0 ] && [ $rp2 = 0 ]'
+fi
 cq=$(gk task new "收卡帶走題" --json 2>/dev/null | mj /dev/stdin "print(d[\"id\"])"); gk pending add --keep --id c152a --task "$cq" "要你同意：舊題" >/dev/null 2>&1; gk pending add --keep --id c152v --task "$cq" "驗收：做好了" --choice 通過 --choice 要改 >/dev/null 2>&1
 printf '%s\treply\t\t\t帳務也要對好\t\n' "$(date +%s)" >> "$GC/notes/tasks/$cq.tsv"
 d1=$(gk task done "$cq" "x" --proof "#1" 2>&1); rd1=$?; e1=$( [ -e "$GC/notes/pending/c152a" ] && echo y ); d2=$(gk task done "$cq" "x" --proof "#1 對帳過" --met 2>&1); rd2=$?
@@ -1249,10 +1260,10 @@ storydo() { # storydo KIT... : a 要你做 with steps and a check: its JSON, 做
     local x fl="$TK/do198-flag"; t5() { ( cd "$W" && AGENTKIT_CONFIG="$C5" PATH="$FH5:$PATH" HC_TERMINAL_ID=t82 "$@" ); }
     rm -f "$fl"; x=$(t5 "$@" task new "do 卡" --json 2>/dev/null | mj /dev/stdin "print(d[\"id\"])")
     t5 "$@" task take "$x" >/dev/null 2>&1
-    t5 "$@" pending add "要你做：建 flag" --id do198 --keep --task "$x" --step "到終端機貼上" --copy "touch flag" --note "建一個空檔" --step "看說明" --open "https://example.com/do.html" --check "test -f '$fl' || { echo 還沒有 flag 檔; exit 1; }" --check-what "flag 檔在不在" >/dev/null 2>&1
+    t5 "$@" pending add --by-hand t "要你做：建 flag" --id do198 --keep --task "$x" --step "到終端機貼上" --copy "touch flag" --note "建一個空檔" --step "看說明" --open "https://example.com/do.html" --check "test -f '$fl' || { echo 還沒有 flag 檔; exit 1; }" --check-what "flag 檔在不在" >/dev/null 2>&1
     t5 "$@" pending add "請你看一下" --id do198b --keep >/dev/null 2>&1
     t5 "$@" pending add "選一個" --id do198c --keep --choice A --choice B >/dev/null 2>&1
-    t5 "$@" pending add "x" --id do198d --keep --copy "y" >/dev/null 2>&1 || echo "copy-before-step refused"
+    t5 "$@" pending add --by-hand t "x" --id do198d --keep --copy "y" >/dev/null 2>&1 || echo "copy-before-step refused"
     t5 "$@" pending add "x" --id do198e --keep --check-what "y" >/dev/null 2>&1 || echo "check-what-alone refused"
     t5 "$@" task act "$x" "建好 flag 之後接著做" --wait ask:do198 >/dev/null 2>&1
     t5 "$@" pending --json 2>/dev/null | mj /dev/stdin "

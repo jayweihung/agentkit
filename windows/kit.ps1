@@ -5839,7 +5839,7 @@ function Pend-Far($rest) { # $true: kit pending REST forwarded to office.conf's 
         $me = Office-Get 'machine'
         for ($i = 0; $i -lt $rest.Count; $i++) {
             $a = $rest[$i]
-            if ($a -cin '--pid', '--in', '--id', '--task', '--choice', '--say', '--default', '--after', '--page', '--step', '--copy', '--note', '--open', '--check', '--check-what') {
+            if ($a -cin '--pid', '--in', '--id', '--task', '--choice', '--say', '--default', '--after', '--page', '--step', '--copy', '--note', '--open', '--check', '--check-what', '--by-hand') {
                 if ($i + 1 -ge $rest.Count) { return $false }; $v = $rest[++$i]
                 if ($a -ceq '--pid') { continue }                            # (a program here: kept until done there)
                 if ($a -cin '--page', '--open' -and $v -cnotmatch '^https?://') { if (-not [IO.Path]::IsPathRooted($v)) { $v = Join-Path (Get-Location).ProviderPath $v }; $v = "${me}:$v" }   # (a page here: this machine's, there)
@@ -5867,7 +5867,7 @@ function Pend-Far($rest) { # $true: kit pending REST forwarded to office.conf's 
 function Cmd-Pending($rest) { # kit pending | kit pending add "<what>" [--id ID] [--pid PID | --keep] [--choice C]... [--task N] [--sign | --fyi] [--say S [--in TAB]] [--blocking] | kit
     # pending done ID | kit pending answer ID <answer> [--sig SIG [--at EPOCH] [--host HOST]] [--json] | kit pending undo ID [--json] |
     # kit pending sign-message ID <answer> [--at EPOCH] [--host HOST] [--json]
-    $use = '用法：kit pending | kit pending add "在等你什麼" [--id 名字] [--pid 程式編號 | --keep] [--choice 選項]... [--task 編號] [--sign | --fyi] [--say "你要打的那一句" [--in 格子]] [--blocking] [--default 選項 [--after 24h]] | kit pending done <名字> | kit pending answer <名字> <你的回答> [--from desktop|phone|terminal] [--sig 簽章 [--at 時間] [--host 主機]] [--json] | kit pending undo <名字> [--from desktop|phone|terminal] [--json] | kit pending --json | kit pending sign-message <名字> <你的回答> [--at 時間] [--host 主機] [--json]'
+    $use = '用法：kit pending | kit pending add "在等你什麼" [--id 名字] [--pid 程式編號 | --keep] [--choice 選項]... [--task 編號] [--sign | --fyi] [--say "你要打的那一句" [--in 格子]] [--blocking] [--by-hand 為什麼] [--default 選項 [--after 24h]] | kit pending done <名字> | kit pending answer <名字> <你的回答> [--from desktop|phone|terminal] [--sig 簽章 [--at 時間] [--host 主機]] [--json] | kit pending undo <名字> [--from desktop|phone|terminal] [--json] | kit pending --json | kit pending sign-message <名字> <你的回答> [--at 時間] [--host 主機] [--json]'
     $rest = @($rest | Where-Object { $null -ne $_ }); $sub = if ($rest.Count -gt 0) { [string]$rest[0] } else { '' }
     $rest = @(if ($rest.Count -gt 1) { $rest[1..($rest.Count - 1)] })
     $from = [string]$env:KIT_ANSWER_FROM
@@ -5998,7 +5998,7 @@ function Cmd-Pending($rest) { # kit pending | kit pending add "<what>" [--id ID]
         return
     }
     if ($sub -cne 'add') { Die-C usage $use }
-    $id = ''; $cpid = ''; $tk = ''; $keep = $false; $sign = $false; $fyi = $false; $words = New-List; $ch = New-List; $sy = ''; $tin = ''; $blk = $false; $df = ''; $af = ''; $script:PG = New-List; $stp = New-List 'object'; $ck = ''; $ckw = ''
+    $id = ''; $cpid = ''; $tk = ''; $keep = $false; $sign = $false; $fyi = $false; $bh = ''; $words = New-List; $ch = New-List; $sy = ''; $tin = ''; $blk = $false; $df = ''; $af = ''; $script:PG = New-List; $stp = New-List 'object'; $ck = ''; $ckw = ''
     for ($i = 0; $i -lt $rest.Count; $i++) {
         $a = [string]$rest[$i]
         if ($a -ceq '--page') { if ($i + 1 -ge $rest.Count) { Die-C usage $use }; Page-Arg ([string]$rest[++$i]); continue }
@@ -6010,6 +6010,7 @@ function Cmd-Pending($rest) { # kit pending | kit pending add "<what>" [--id ID]
         if ($a -ceq '--sign') { $sign = $true; continue }
         if ($a -ceq '--fyi') { $fyi = $true; continue }
         if ($a -ceq '--blocking') { $blk = $true; continue }
+        if ($a -ceq '--by-hand') { if ($i + 1 -ge $rest.Count) { Die-C usage $use }; $bh = ([string]$rest[++$i] -replace "[`t`r`n]", ' ').Trim(' '); if (-not $bh) { Die-C usage $use }; continue }
         if ($a -ceq '--say' -or $a -ceq '--in') {
             if ($i + 1 -ge $rest.Count) { Die-C usage $use }
             $v = [string]$rest[++$i]; if ($a -ceq '--in') { $tin = $v } else { $sy = ($v -replace "[`t`r`n]", ' ').Trim(' '); if (-not $sy) { Die-C usage $use } }; continue
@@ -6056,6 +6057,12 @@ function Cmd-Pending($rest) { # kit pending | kit pending add "<what>" [--id ID]
     if ($ch.Count -eq 0 -and -not $fyi -and ($stp.Count -or $ck -or $text.StartsWith('要你做', [StringComparison]::Ordinal) -or $text.StartsWith('請你', [StringComparison]::Ordinal))) { $ch.Add('做好了') }   # (#198: 要你做 has 做好了 to press)
     if ($text -cnotmatch '^驗收' -and $text -match '審自己|自己(開)?的 ?PR|approve.*own|review.*own') { Die-C self-review '不能審、放行自己開的 PR 不用問站長：請別格開同一支 PR（kit task act <卡> "重開這支 PR" --agent <別格>），由你來審，或交給 t1h／t2 審' }   # (#224; an acceptance ask, 驗收…, only describes the work)
     if ($text.StartsWith('要你做', [StringComparison]::Ordinal) -and -not ($stp.Count -or $sy -or @($pgs).Count) -and $text -notmatch 'https?://') { Die-C usage '「要你做」要寫怎麼做：每一步一個 --step（要打的加 --copy "指令"，要開的加 --open 網址或說明頁），或把連結寫在題目裡' }   # (as unix/kit, #152)
+    if (-not $fyi -and -not $bh -and ($stp.Count -or $sy -or $text.StartsWith('要你做', [StringComparison]::Ordinal))) {   # (#248, as unix/kit: what jay does by hand is one link or one button)
+        $hx = New-List; if ($stp.Count -gt 2) { $hx.Add("$($stp.Count) 步") }
+        if ($sy -or @($stp | Where-Object { $_[1] }).Count) { $hx.Add('要他貼指令') }
+        if ("$text $sy $(@($stp | ForEach-Object { $_ -join ' ' }) -join ' ')" -match '秒內|限時|貼回') { $hx.Add('要他限時貼回') }
+        if ($hx.Count) { Die-C usage "站長親手做的題要簡單（現在：$($hx -join '、')）：改成一個連結或一個按鈕——指令由 kit 或你的格在背景跑，他只要打開一個網址（--open）或按一下，做好了用 --check 自動偵測；真的只能他親手做（改 BIOS、要他的管理員密碼），加 --by-hand `"為什麼`"" }
+    }
     if ($id -cmatch '^(real|key|secret|dbw|del|money|sec)-' -and -not $sign) { Die-C usage "$($Matches[1])- 開頭的題目要站長本人答：加 --sign（指紋簽章）。這些前綴是真錢（real-）、金鑰密碼（key-、secret-）、正式資料庫寫入（dbw-）、刪找不回的資料（del-）、花錢（money-）、放寬資安（sec-）" }   # (home/t2, #95)
     $au = ''
     if ($df) {                                                       # no one answers by then: kit answers with it (Pend-Expire)
