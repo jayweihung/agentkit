@@ -691,6 +691,12 @@ check "task sendcheck --hook: hc send, the tab on one card: [#channel #N] put in
 check "task sendcheck --hook: each tab's hc send logged for kit office metrics (own, auto: kit put it in front, deny; not hc send: nothing)" '[ "$(cut -f2,3 "$TK/conf/office-sends.tsv")" = "$(printf "t51\tauto\nt50\tdeny\nt51\town\nt51\tdeny\nt51\town")" ]'
 tk act "$e" 1 done --proof 測過#1 >/dev/null 2>&1; c8=$(sc t51 'hc send t2 "請修 x"' "$KIT codex-guard")
 check "codex-guard: hc send, one card: refused, told what to put in front (Codex cannot change the command)" 'printf "%s" "$c8" | mj /dev/stdin "r=d[\"hookSpecificOutput\"][\"permissionDecisionReason\"]; assert \"[#$dc #$d]\" in r, r"'
+i1=$(sc t51 'cd /tmp && claude plugin install pyright-lsp@claude-plugins-official'); i2=$(sc t51 'claude mcp add x -- npx y'); i5=$(sc t51 'claude plugin marketplace add foo/bar'); i3=$(sc t51 'grep -n "claude plugin install" ~/.claude/x.log'); i4=$(sc t51 'omp skill install z' "$KIT codex-guard")
+check "task sendcheck --hook, codex-guard: claude plugin install, claude mcp add, omp skill install run as a command: refused, told the kit way; named inside a string (grep): nothing (#246)" 'for x in "$i1" "$i2" "$i4" "$i5"; do printf "%s" "$x" | mj /dev/stdin "o=d[\"hookSpecificOutput\"]; assert o[\"permissionDecision\"]==\"deny\" and \"kit collect\" in o[\"permissionDecisionReason\"]" || exit 1; done && [ -z "$i3" ]'
+if [ -n "$PWSH" ]; then
+    j1=$(sc t51 'cd /tmp && claude plugin install pyright-lsp@claude-plugins-official' "$PWSH -NoProfile -File $HERE/../windows/kit.ps1 task sendcheck --hook"); j3=$(sc t51 'grep -n "claude plugin install" ~/.claude/x.log' "$PWSH -NoProfile -File $HERE/../windows/kit.ps1 task sendcheck --hook")
+    check "kit.ps1 task sendcheck --hook: a plugin install refused the same, one named in a string: nothing (#246)" 'same "$j1" "$i1" && [ -z "$j3" ]'
+fi
 if [ -n "$PWSH" ]; then
     a=$(HC_TERMINAL_ID=t51 tp mine 2>&1); b=$(sc t51 'cd x && hc send --key k t2 "請修 x"' "$PWSH -NoProfile -File $HERE/../windows/kit.ps1 task sendcheck --hook"); f=$(sc t50 "hc send t2 '幫我改'" "$PWSH -NoProfile -File $HERE/../windows/kit.ps1 task sendcheck --hook")
     g=$(sc t51 'hc send t2 "請修 x"' "$PWSH -NoProfile -File $HERE/../windows/kit.ps1 codex-guard")

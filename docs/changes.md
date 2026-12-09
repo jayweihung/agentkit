@@ -4,6 +4,12 @@
 更新：`kit self-update`，再 `kit sync`；終端機程式整個關掉重開。
 **每台跑 agent 的電腦或主機都要更新**（例如連到的 Linux），不然那台的 agent 用不到新功能。
 
+## 0.32.30（2026-12-09）
+
+更新後要做：每台 `kit self-update`，再 `kit sync`。
+
+- 改：agent 在終端機直接跑 `claude plugin install`、`claude plugin marketplace add`、`claude mcp add`、`codex plugin add`、`omp plugin|skill install`，kit 的 hook 會擋下，告訴它改走 kit（`kit collect`、`kit add`、`kit new mcp`）。只是在字串裡提到（例如 grep）不會擋。起因：12/9 有一格直接裝了兩個外掛，每個開著的 Claude 都停下來問要不要開（#246）。
+
 ## 0.32.29（2026-12-09）
 
 更新後要做：每台 `kit self-update`，再 `kit sync`。

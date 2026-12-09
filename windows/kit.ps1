@@ -7843,6 +7843,8 @@ function Task-SendCheck([string]$mode, [string]$in) { # what the hook says about
     if ((Str-Of 'tool_name' $in) -cne 'Bash') { return }
     $j = $null; try { $j = $in | ConvertFrom-Json } catch { return }
     $ti = $j.PSObject.Properties['tool_input']; if (-not $ti) { return }; $ti = $ti.Value; $cmd = [string]$(if ($ti.PSObject.Properties['command']) { $ti.command })
+    if ($cmd -cmatch '(?m)(^|[;&|(`]|then |do )\s*(claude\s+(plugin\s+(install|add|marketplace\s+add)|mcp\s+add)|codex\s+plugin\s+add|omp\s+(plugin|skill)\s+install)(\s|$)') {   # (#246, as unix/kit: installing around kit refused)
+        [Console]::Out.Write('{"hookSpecificOutput": {"hookEventName": "PreToolUse", "permissionDecision": "deny", "permissionDecisionReason": ' + (Json-S '裝外掛、MCP、skill 只能走 kit：別人寫的用 kit collect <原作者 repo> --to <來源> 再 kit add plugin|skill <名字>，MCP 用 kit new mcp --config；直接裝會讓每個開著的 Claude 停下來問要不要開（#246 12/9）') + "}}`n"); return }
     if (-not (Hc-SendAt $cmd)) { return }
     $ht = Here-Tab
     if ($cmd.Contains('[#') -or $cmd.Contains('[無卡]') -or $cmd -cmatch '#[0-9]') { Send-Log $ht[0] 'own'; return }   # [#channel #N], [#channel] (a reply), [無卡] (said: no card), #N: fine (kept: kit office metrics)

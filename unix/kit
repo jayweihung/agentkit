@@ -5222,10 +5222,14 @@ HC_SEND_AT='{ s = $0; sub(/\r$/, "", s); L = length(s)
         i++ }
     if (np) { hn = np; hk = 0; np = 0 } }
 END { exit !f }'
+PLUGIN_INSTALL_RE='(^|[;&|(`]|then |do )[[:space:]]*(claude[[:space:]]+(plugin[[:space:]]+(install|add|marketplace[[:space:]]+add)|mcp[[:space:]]+add)|codex[[:space:]]+plugin[[:space:]]+add|omp[[:space:]]+(plugin|skill)[[:space:]]+install)([[:space:]]|$)'   # (as kit.ps1's)
 task_sendcheck() { # task_sendcheck claude|deny INPUT : what the hook says about a Bash command that runs hc send (nothing: fine)
     local cmd x n id ch ti why u f v
     [ "$(str_of tool_name "$2")" = Bash ] || return 0
     cmd=$(json_unq "$(printf '%s' "$2" | json_get /dev/stdin tool_input.command)")
+    # installing a plugin, MCP or skill around kit (kit-only): refused, told the kit way (#246 12/9: a tab's claude plugin install stopped every open Claude)
+    if printf '%s\n' "$cmd" | grep -qE "$PLUGIN_INSTALL_RE"; then
+        printf '{"hookSpecificOutput": {"hookEventName": "PreToolUse", "permissionDecision": "deny", "permissionDecisionReason": %s}}\n' "$(json_s "裝外掛、MCP、skill 只能走 kit：別人寫的用 kit collect <原作者 repo> --to <來源> 再 kit add plugin|skill <名字>，MCP 用 kit new mcp --config；直接裝會讓每個開著的 Claude 停下來問要不要開（#246 12/9）")"; return 0; fi
     printf '%s' "$cmd" | LC_ALL=C awk "$HC_SEND_AT" || return 0
     here_tab
     case $cmd in *"[#"*|*"[無卡]"*) send_log own; return 0;; esac   # [#channel #N], [#channel] (a reply), [無卡] (said: no card): fine (kept: kit office metrics)
