@@ -10413,7 +10413,9 @@ function Tab-Resume($rest) { # kit tab resume TAB [--json]: the Claude conversat
         if ($script:OnWindows) { $line = "Set-Location -LiteralPath '$($d.Replace("'", "''"))'; if (`$?) { $line }" }   # the tab's shell is Windows PowerShell 5.1, which has no double-ampersand
         else { $line = "cd '$($d.Replace("'", "'\''"))' $(([string][char]38) * 2) $line" }   # an sh here (&& spelled out: kit.ps1's own source keeps to 5.1 syntax)
     }
-    $null = Hc-Out @('send', '--force', $id, $line); if ($script:HcRc -ne 0) { Die-C unreachable "打不進分頁 ${id}（hc send 失敗）：自己在那一格打 $line" }
+    $ht = $env:HC_TERMINAL_ID; Remove-Item env:HC_TERMINAL_ID -ErrorAction SilentlyContinue   # sent as no tab: from a tab hc wraps it in <hc from=…>, which the shell can't run (#223)
+    try { $null = Hc-Out @('send', '--force', $id, $line) } finally { if ($null -ne $ht) { $env:HC_TERMINAL_ID = $ht } }
+    if ($script:HcRc -ne 0) { Die-C unreachable "打不進分頁 ${id}（hc send 失敗）：自己在那一格打 $line" }
     if ($json) { Out-Json "{`"kit`": $(Json-S $KitVersion), `"api`": $(Json-S $KitApi), `"tab`": $(Json-S $id), `"tool`": `"claude`", `"session`": $(Json-S $sid), `"typed`": $(Json-S $line)}" }
     else { Say "kit：在分頁 $id 打了 $line" }
 }
@@ -11889,14 +11891,14 @@ function Agent-Body([string]$f) { # the lines after the frontmatter
 # shells of Claude Code or Codex (no ps there, as in the panel); Codex's rollout by its folder (nothing tells which files
 # a process holds open).
 $script:OpenLong = 600000       # LONG_WAIT (ms): waiting this long is hot (red)
-function Open-Chars([string]$s) { [regex]::Matches($s, '(?s)[\uD800-\uDBFF][\uDC00-\uDFFF]|.') }   # its characters (code points)
+function Open-Chars([string]$s) { [regex]::Matches($s, '(?s)[\uD800-\uDBFF][\uDC00-\uDFFF]|.') }   # its characters (code points; callers wrap it in @(): none or one comes back as $null or a lone Match)
 function Open-Squash([string]$s) { ($s -replace '[ \t\r\n\f\v]+', ' ') -replace '^ | $', '' }
 function Open-Cut([string]$s, [int]$n) { # said.js cut: one line of at most N characters (N-1 and … when longer)
-    $s = Open-Squash $s; $c = Open-Chars $s
+    $s = Open-Squash $s; $c = @(Open-Chars $s)
     if ($c.Count -le $n) { return $s }
     $s.Substring(0, $c[$n - 1].Index) + '…'
 }
-function Open-Line([string]$s) { $s = Open-Squash $s; $c = Open-Chars $s; if ($c.Count -le 200) { $s } else { $s.Substring(0, $c[200].Index) } }   # agents.js oneLine
+function Open-Line([string]$s) { $s = Open-Squash $s; $c = @(Open-Chars $s); if ($c.Count -le 200) { $s } else { $s.Substring(0, $c[200].Index) } }   # agents.js oneLine
 function Open-Asks([string]$line) { # a line that asks you something (said.js asks)
     foreach ($x in ($line -split '[。！!；;\n]+')) {
         if ($x.Contains('？') -or $x.Contains('?')) { return $true }

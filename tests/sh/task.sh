@@ -252,6 +252,9 @@ check "task stopcheck --hook in Claude: what it last said (its transcript, the l
 if [ -n "$PWSH" ]; then : > "$FHC/log"
     echo "{\"session_id\":\"s\",\"transcript_path\":\"$TK/tr.jsonl\"}" | ( cd "$W" && PATH="$FHC:$PATH" CLAUDECODE=1 HC_TERMINAL_ID=t9 AGENTKIT_CONFIG="$TK/conf" "$PWSH" -NoProfile -File "$HERE/../windows/kit.ps1" task stopcheck --hook ) >/dev/null 2>&1
     check "kit.ps1 task stopcheck --hook in Claude: the same hc report --said" 'grep -qx "report idle --app claude-code --said 要不要合併？" "$FHC/log"'
+    printf '%s\n' '{"type":"assistant","message":{"content":[{"type":"text","text":"好"}]}}' > "$TK/tr1.jsonl"; : > "$FHC/log"
+    sd1=$(echo "{\"session_id\":\"s\",\"transcript_path\":\"$TK/tr1.jsonl\"}" | ( cd "$W" && PATH="$FHC:$PATH" CLAUDECODE=1 HC_TERMINAL_ID=t9 AGENTKIT_CONFIG="$TK/conf" "$PWSH" -NoProfile -File "$HERE/../windows/kit.ps1" task stopcheck --hook ) 2>&1)
+    check "kit.ps1 task stopcheck --hook: Claude's last words one character: said, no error (a lone regex match has no Count, #171)" 'grep -qx "report idle --app claude-code --said 好" "$FHC/log" && ! printf "%s" "$sd1" | grep -q Count'
 fi
 g=$(tk new "給格子的" --json 2>/dev/null | mj /dev/stdin "print(d[\"id\"])"); HC_TERMINAL_ID=t9 tk take "$g" >/dev/null 2>&1; tk act "$g" "給這格的" --agent t9 >/dev/null 2>&1; o6=$(HC_TERMINAL_ID=t9 tk stopcheck 2>&1)
 check "task stopcheck: an action given to the tab by its id (--agent t9) is the tab's too" 'printf "%s\n" "$o6" | grep -qx "任務 #$g 還有：行動 #1 給這格的"'

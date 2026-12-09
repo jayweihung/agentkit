@@ -4,6 +4,13 @@
 更新：`kit self-update`，再 `kit sync`；終端機程式整個關掉重開。
 **每台跑 agent 的電腦或主機都要更新**（例如連到的 Linux），不然那台的 agent 用不到新功能。
 
+## 0.32.22（2026-12-09）
+
+更新後要做：每台 `kit self-update`，再 `kit sync`。
+
+- 修：`kit tab resume` 從 Herdr 分頁裡跑時，打進去的那行被 hc 包上 `<hc from=…>` 外框，shell 把開頭的 `<` 當成指令，整行失敗。現在送那行時不帶 `HC_TERMINAL_ID`（macOS、Linux、Windows 都會撞到，#223）。
+- 修：Windows 上 Claude 最後說的話是空的或只有一個字時，Stop hook（`kit task stopcheck --hook`）丟「The property Count cannot be found」，Claude 顯示 Stop hook failed（0.32.x 的 said 帶進來的，#171）。
+
 ## 0.32.21（2026-12-09）
 
 更新後要做：每台 `kit self-update`，再 `kit sync`。
