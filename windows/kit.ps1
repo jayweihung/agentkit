@@ -21,7 +21,7 @@ foreach ($v in @((Join-Path $KitLib 'VERSION'), (Join-Path (Split-Path -Parent $
 }
 # what programs read (kit api): MAJOR.MINOR; MAJOR +1 when something changes incompatibly, MINOR +1 when fields or
 # commands are added. unix/kit has the same.
-$script:KitApi = '1.63'
+$script:KitApi = '1.64'
 function Env-Or($name, $default) { $v = [Environment]::GetEnvironmentVariable($name); if ($v) { $v } else { $default } }
 $script:KitConf = Env-Or 'AGENTKIT_CONFIG' (Join-Path $UserHome '.config/agentkit')
 $script:KitSrc = Env-Or 'AGENTKIT_SOURCES' (Join-Path $UserHome 'agentkit')
@@ -6190,6 +6190,7 @@ function Task-Open([string]$f) { # as unix/kit's task_open: the actions on card 
         elseif ($e[1] -ceq 'wait') { $w[$j] = $e[4] } elseif ($e[1] -ceq 'met') { $w.Remove($j) } elseif ($e[1] -ceq 'actdone') { $o.Remove($j); $w.Remove($j) } }
     foreach ($kk in @($o.Keys | Sort-Object { [long]$_ })) { , @($kk, [string]$o[$kk], $(if ($w.ContainsKey($kk)) { [string]$w[$kk] } else { '' }), [string]$tx[$kk]) }
 }
+function Cell-Same([string]$a, [string]$b) { [bool]($a -and $b -and ($a -ceq $b -or $a.EndsWith("/$b", [StringComparison]::Ordinal) -or $b.EndsWith("/$a", [StringComparison]::Ordinal))) }   # the same cell: t2, home/t2 (as unix/kit's cell_same)
 function Task-Nz([string]$s) { $s -creplace '[0-9A-Fa-f]{7,}', '' -creplace '[0-9 \t\n\v\f\r!-/:-@\[-`{-~]', '' -creplace '[，。、：；！？「」『』（）【】《》〈〉…—～·　]', '' }   # repeat: a text with no shas, digits, spaces, punctuation (as unix/kit's nz)
 function Wait-Text([string]$x, $live, [long]$now) { # a wait for people, after 等 (as unix/kit's wtx; the Kit panel's waitText, #171)
     if ($x.StartsWith('after:', [StringComparison]::Ordinal)) { return ' #' + $x.Substring(6).Replace(',', '、#') + ' 做完' }
@@ -6291,12 +6292,13 @@ function Task-Cards([string]$mode, $ids, [bool]$all = $false, [int]$max = 0, [st
         # wait, since it was given; or its wait was met); idle. The card: where it is stuck now (its first action not done nor moving)
         $nw = @{}; $nsx = @{}; $sw = ''; $sy = $false
         for ($j = 1; $j -le $ci.Count; $j++) { $i = $ci[$j - 1]; $e = $ev[$i]; $x = Task-Ax $e[5]; $ow = $(if ($x) { $x } elseif ($e[2]) { [string]$e[2] } else { [string]$e[3] }); $bt = $(if ($x) { '' } else { [string]$e[3] })
-            $t0 = $(if ($gtm.ContainsKey("$j")) { [long]$gtm["$j"] } else { [long]$e[0] }); $l = -1
+            $t0 = $(if ($gtm.ContainsKey("$j")) { [long]$gtm["$j"] } else { [long]$e[0] }); $l = -1; $ap = -1
             for ($t = $i + 1; $t -lt $n; $t++) { $c = $ev[$t]; if ([string]$c[1] -cin 'reply', 'fyi', 'notice', 'wait' -and [long]$c[0] -ge $t0 -and -not ([string]$c[4]).StartsWith('巡邏：', [StringComparison]::Ordinal) -and (($c[2] -and [string]$c[2] -ceq $ow) -or ($c[3] -and ([string]$c[3] -ceq $ow -or [string]$c[3] -ceq $bt)))) { $l = $t } }
             $px = ''; foreach ($y in @((Task-Af $e[5]).Split(',') | Where-Object { $_ })) { if (-not $dn.ContainsKey([string][long]$y)) { $px += $(if ($px) { ',' }) + '#' + $y } }
             $wt = ''; $nx = ''
             if ($dn.ContainsKey("$j")) { $sn = 'done'; $si = [long]$dt["$j"] }
-            elseif ($wk.ContainsKey("$j") -and -not $wm.ContainsKey("$j")) { $sn = 'waiting'; $si = [long]$ws["$j"]; $wt = [string]$wk["$j"]; $nx = $(if ((& $wkd $j) -ceq 'time') { [string][long](& $wky $j) } else { & $wdue $j }) }
+            elseif ($wk.ContainsKey("$j") -and -not $wm.ContainsKey("$j")) { $sn = 'waiting'; $si = [long]$ws["$j"]; $wt = [string]$wk["$j"]; $nx = $(if ((& $wkd $j) -ceq 'time') { [string][long](& $wky $j) } else { & $wdue $j })
+                $ay = & $wky $j; if ((& $wkd $j) -ceq 'ask' -and -not $live.ContainsKey($ay)) { for ($t = $i + 1; $t -lt $n; $t++) { $c = $ev[$t]; if ([string]$c[1] -cin 'reply', 'fyi', 'note' -and [long]$c[0] -ge [long]$ws["$j"] -and -not ([string]$c[4]).StartsWith('巡邏：', [StringComparison]::Ordinal) -and ((Cell-Same ([string]$c[2]) $ay) -or (Cell-Same ([string]$c[3]) $ay))) { $ap = $t; $si = [long]$c[0] } } } }   # (#257: the cell it waits for said something here since: that, and stuck from then)
             elseif ($px) { $sn = 'waiting'; $si = $t0; $wt = "after:$px" }
             elseif ($l -ge 0 -or $wm.ContainsKey("$j")) { $sn = 'doing'; $a = $(if ($l -ge 0) { [long]$ev[$l][0] } else { [long]0 }); $b = $(if ($wm.ContainsKey("$j")) { [long]$wm["$j"] } else { [long]0 }); $si = [Math]::Max($a, $b) }
             else { $sn = 'idle'; $si = $t0 }
@@ -6304,7 +6306,7 @@ function Task-Cards([string]$mode, $ids, [bool]$all = $false, [int]$max = 0, [st
             $nw[$j] = '{"state": ' + (Task-Q $sn) + ', "who": ' + (Task-Qn $ow) + ', "since": ' + $si + '000, "wait": ' + (Task-Qn $wt) + ', "next": ' + $(if ($nx) { "$([long]$nx)000" } else { 'null' }) + ', "last": ' + $(if ($l -ge 0) { '{"at": ' + $ev[$l][0] + '000, "who": ' + (Task-Q $(if ($ev[$l][2]) { $ev[$l][2] } else { $ev[$l][3] })) + ', "text": ' + (Task-Q $ev[$l][4]) + '}' } else { 'null' }) + '}'
             if (-not $sw -and $st -cne 'done' -and ($sn -ceq 'idle' -or $sn -ceq 'waiting')) { $d = $now - $si
                 $sy = -not $ow -or ($wt.StartsWith('ask:', [StringComparison]::Ordinal) -and $live.ContainsKey($wt.Substring(4)))   # on jay (as unix/kit's sy, #240)
-                $sw = '行動 #' + $j + $(if ($sn -ceq 'idle') { ' 還沒動' } else { ' 等' + (Wait-Text $wt $live $now) }) + '（' + $(if ($ow) { $ow } else { '你' }) + '，' + $(if ($d -lt 60) { '不到 1 分鐘' } elseif ($d -lt 3600) { "$([Math]::Floor($d / 60)) 分鐘" } elseif ($d -lt 86400) { "$([Math]::Floor($d / 3600)) 小時" } else { "$([Math]::Floor($d / 86400)) 天" }) + '）' } }
+                $sw = '行動 #' + $j + $(if ($sn -ceq 'idle') { ' 還沒動' } else { ' 等' + (Wait-Text $wt $live $now) }) + '（' + $(if ($ow) { $ow } else { '你' }) + '，' + $(if ($ap -ge 0) { $y = ([string]$ev[$ap][4]).Replace([string][char]31, ' '); "$ay $(Wait-Hm $ev[$ap][0]) 回了：" + $(if ($y.Length -gt 40) { $y.Substring(0, 40) + '…' } else { $y }) } elseif ($d -lt 60) { '不到 1 分鐘' } elseif ($d -lt 3600) { "$([Math]::Floor($d / 60)) 分鐘" } elseif ($d -lt 86400) { "$([Math]::Floor($d / 3600)) 小時" } else { "$([Math]::Floor($d / 86400)) 天" }) + '）' } }
         if ($mode -ceq 'patrol') {   # "id US why US since US text US why for people US patrolled within idle US nudged in a row US ago" (as unix/kit's)
             if ($st -cne 'done') { foreach ($j in @($nsx.Keys | Sort-Object)) { $q = $nsx[$j]; if ($q[0] -cin 'doing', 'idle' -and $q[2]) { "$id" + $US + 'held' + $US + $j + $US + $q[2] + $US + [string]$ev[$ci[$j - 1]][4] } } }   # what each one holds, not waiting (Held-Nudge)
             $now = [DateTimeOffset]::UtcNow.ToUnixTimeSeconds()
@@ -6553,6 +6555,35 @@ function Task-AskMet([string]$n, [string]$f, [string]$tx, $ht, [string]$ans = ''
         $q = $script:Quiet; $script:Quiet = $true; $old = @($env:KIT_EVENT_CARD, $env:KIT_EVENT_ACTS, $env:KIT_EVENT_PROG); $env:KIT_EVENT_CARD = $n
         if ($ans) { $env:KIT_EVENT_ACTS = $ans; $rr = 'answered' } else { $env:KIT_EVENT_PROG = '1'; $rr = 'progress' }   # --answers K: those met; else progress (as unix/kit's)
         try { $null = Cmd-Event @('ask', $x, $rr, '--note', $nt) } catch { } finally { $env:KIT_EVENT_CARD = $old[0]; $env:KIT_EVENT_ACTS = $old[1]; $env:KIT_EVENT_PROG = $old[2]; $script:Quiet = $q } }
+}
+function Task-AskDone([string]$n, [string]$f, [long]$k, [string]$tx) { # action K on card N (file F) just done: the open actions here waiting ask:<its owner (its --agent,
+    # else the tab that wrote it)> met as an answer, woken: kit event ask, this card only (as unix/kit's task_ask_done; #257)
+    $o = ''; $W = [ordered]@{}; $c = 0
+    foreach ($l in [IO.File]::ReadAllLines($f, $Utf8)) { $e = $l.Split("`t"); if ($e.Count -lt 5 -or $e[0] -cnotmatch '^[0-9]+\z') { continue }
+        $x6 = if ($e.Count -gt 5) { $e[5] } else { '' }; $pp = $x6.Split('|'); $j = [string][long]('0' + ($pp[0] -replace '[^0-9]', ''))
+        if ($e[1] -ceq 'act') { $c++; if ($c -eq $k) { $x = $x6.Substring($x6.IndexOf('|') + 1); $o = if ($x) { $x } else { $e[3] } } }
+        elseif ($e[1] -ceq 'give') { if ($j -ceq "$k" -and $pp.Count -gt 1) { $o = $pp[1] } }
+        elseif ($e[1] -ceq 'wait') { $W[$j] = if ($e[4].StartsWith('ask:', [StringComparison]::Ordinal)) { $e[4].Substring(4) } else { '' } } elseif ($e[1] -cin 'met', 'actdone') { $W.Remove($j) } }
+    $done = @{}
+    foreach ($x in @($W.Values)) { if (-not (Cell-Same $x $o) -or $done.ContainsKey($x)) { continue }; $done[$x] = 1
+        $q = $script:Quiet; $script:Quiet = $true; $old = $env:KIT_EVENT_CARD; $env:KIT_EVENT_CARD = $n
+        try { $null = Cmd-Event @('ask', $x, 'answered', '--note', (Office-Cut "$x 的行動 #$k 做完了：$tx" 200)) } catch { } finally { $env:KIT_EVENT_CARD = $old; $script:Quiet = $q } }
+}
+function Task-SayAct([string]$n, [string]$f, [string]$tx, $ht) { # what was just said on card N (file F) waits for or asks a cell (等 <它> 審|回、請 <它>、給 <它> 審) kit can find
+    # (a tab, <machine>/<tab>, an agent or role), not the speaker, with no open action here: an action for it, the words (300 bytes); @(cell, k), else $null (as unix/kit's task_say_act; #257)
+    $ad = '[a-z0-9][a-z0-9_-]*(?:/[a-z0-9][a-z0-9_-]*)?'
+    foreach ($m in [regex]::Matches($tx, "等 *(?<a>$ad) *(?:審|回)|給 *(?<a>$ad) *審|請 *(?<a>$ad)")) {
+        $a = $m.Groups['a'].Value
+        if ((Cell-Same $a $ht[0]) -or ($ht[1] -and $a -ceq $ht[1])) { continue }
+        if (-not ((Far-Tab $a) -or (Task-AgentTab $a) -or (' ' + (Ask-Agents) + ' ').Contains(" $a ") -or ($a -cmatch '^t[0-9]' -and (Has-Command 'hc') -and $(Hc-Out @('get', $a, '--json') | Out-Null; $script:HcRc -eq 0)))) { continue }
+        if (@(Task-Open $f | Where-Object { Cell-Same $_[1] $a }).Count) { continue }
+        $k = 1 + @([IO.File]::ReadAllLines($f, $Utf8) | Where-Object { $c = $_.Split("`t"); $c.Count -ge 5 -and $c[0] -cmatch '^[0-9]+\z' -and $c[1] -ceq 'act' }).Count
+        $sv = @($script:JsonOut, $script:Quiet, $script:WarnOff, $script:DieThrow); $ok = $false
+        $script:JsonOut = $false; $script:Quiet = $true; $script:WarnOff = $true; $script:DieThrow = $true
+        try { $null = Cmd-Task @('act', $n, (Office-Cut $tx 300), '--agent', $a); $ok = $true } catch { } finally { $script:JsonOut = $sv[0]; $script:Quiet = $sv[1]; $script:WarnOff = $sv[2]; $script:DieThrow = $sv[3] }
+        if ($ok) { return , @($a, $k) }
+    }
+    $null
 }
 function Task-ReviewMet([string]$n, [string]$f, [string]$tx, [string]$from) { # what was just said on card N (file F) names exactly one sha an open action here waits
     # review:<it> for (7 to 40 hex, either one a prefix of the other) and says it passed or not: kit event review <it> ok|fail (the words its note),
@@ -7319,6 +7350,9 @@ function Cmd-Office($rest) { # kit office say "一句話" [--channel C] [--tab T
             if ($json) { $script:Quiet = $true }                         # --json: only the JSON, not what the wakes and nudges say (warnings still on stderr)
             Goals-Check                                                  # (the goal numbers: at most once in 5 minutes)
             Pend-Expire; Pend-AutoCheck                                  # (a question's --default whose time came, a --check that passes: answered)
+            foreach ($x in @(Task-Ids)) {                                # an event card whose PR merged: closed first, not handed to the supervisor (#258)
+                if (-not @([IO.File]::ReadAllLines((Join-Path $TaskDir "$x.tsv"), $Utf8) | Where-Object { $e = $_.Split("`t"); $e.Count -ge 6 -and $e[1] -ceq 'set' -and $e[5] -ceq 'event' }).Count) { continue }
+                $cp = Event-Close $x (Here-Tab); if ($cp) { Say "任務 #$x 自動收了：$cp" } }
             $out = @(Task-Cards 'patrol' @(Task-Ids) $false 0 '' '' ($idle * 60) @('', '', '') @('', '', (',' + (Event-Kinds))))
             $uw = New-List
             foreach ($x in $out) {
@@ -7644,6 +7678,47 @@ function Event-Card([string]$kd, [string]$ky, [string]$tk, [string]$note) { # th
     }
     ''
 }
+$EventAutoAct = '看誰該修、派下去（CI 紅沒人在等）'   # the action kit gives the supervisor on a card it opened for a red
+function Event-Close([string]$n, $ht) { # card N, opened for an event (its set "kind:key" event lines), not done: its PR merged or deployed, or its CI green
+    # after it opened (kit's own events.tsv, no network), and no open action but $EventAutoAct: done, the proof 「PR #N merged 21:12（自動收）」; that proof, else '' (as unix/kit's event_close; #258)
+    $f = Join-Path $TaskDir "$n.tsv"; $ef = Join-Path $TaskDir 'events.tsv'
+    if (-not (Test-Path -LiteralPath $ef -PathType Leaf) -or -not (Test-Path -LiteralPath $f -PathType Leaf)) { return '' }
+    $t0 = [long]0; $d = $false; $kl = New-List
+    foreach ($l in [IO.File]::ReadAllLines($f, $Utf8)) { $e = $l.Split("`t"); if ($e.Count -lt 5 -or $e[0] -cnotmatch '^[0-9]+\z') { continue }
+        if ($e[1] -ceq 'new') { $t0 = [long]$e[0] } elseif ($e[1] -ceq 'done') { $d = $true }
+        elseif ($e[1] -ceq 'set' -and $e.Count -ge 6 -and $e[5] -ceq 'state') { $d = $e[4] -ceq 'done' } elseif ($e[1] -ceq 'set' -and $e.Count -ge 6 -and $e[5] -ceq 'event' -and $e[4].Contains(':')) { $kl.Add($e[4]) } }
+    if ($d -or $kl.Count -eq 0) { return '' }
+    $pm = [ordered]@{}; $cm = [ordered]@{}
+    foreach ($l in [IO.File]::ReadAllLines($ef, $Utf8)) { $e = $l.Split("`t"); if ($e.Count -lt 4) { continue }
+        foreach ($k in $kl) { $p = $k.IndexOf(':'); $kd = $k.Substring(0, $p); $y = $k.Substring($p + 1)
+            if ($kd -cin 'pr', 'deploy' -and $e[1] -ceq $kd -and $e[2] -ceq $y -and $e[3] -cin 'merged', 'deployed' -and -not $pm.Contains($y)) { $pm[$y] = @($e[3], $e[0]) }   # (merged, then deployed: the first)
+            elseif ($kd -cin 'ci', 'scratch' -and $e[1] -ceq $kd -and $e[0] -cmatch '^[0-9]+\z' -and [long]$e[0] -ge $t0 -and ($e[2].StartsWith($y, [StringComparison]::Ordinal) -or $y.StartsWith($e[2], [StringComparison]::Ordinal)) -and $e[3] -cin 'ok', 'fail') { $cm[$y] = @($e[3], $e[0]) } } }
+    $x = ''
+    foreach ($y in $pm.Keys) { $x = "PR #$y $($pm[$y][0]) $(Wait-Hm $pm[$y][1])"; break }
+    if (-not $x) { foreach ($y in $cm.Keys) { if ($cm[$y][0] -ceq 'ok') { $x = "CI $($y.Substring(0, [Math]::Min(7, $y.Length))) 綠 $(Wait-Hm $cm[$y][1])"; break } } }
+    if (-not $x) { return '' }
+    $op = @(Task-Open $f); if (@($op | Where-Object { $_[3] -cne $EventAutoAct }).Count) { return '' }
+    $pf = "$x（自動收）"
+    foreach ($o in $op) { Task-Add $f 'actdone' $EventAutoAct $o[0] $ht[1] $ht[0] '' $pf }
+    Task-Add $f 'done' '自動收' '' $ht[1] $ht[0] '' $pf
+    $pf
+}
+function Event-Wake([string]$n, [string]$kd, [string]$ky, [string]$dk, [string]$w, [string]$rs, [string]$note, $ht, [bool]$json) { # an event no action waited for, its notice on card N: who took
+    # the card, and a pr event's cells its note names (t2, home/t2), told what came and what to do; once a key and cell in 2 hours; not a green CI (as unix/kit's event_wake; #257)
+    if ("${kd}:$rs" -cin 'ci:ok', 'scratch:ok') { return }
+    $f = Join-Path $TaskDir "$n.tsv"; $out = @(Task-Cards 'tabs' @($n)); $ch = if ($out.Count -gt 0) { [string]$out[0] } else { '' }
+    $who = New-List object; foreach ($x in @(if ($out.Count -gt 1) { $out[1..($out.Count - 1)] })) { $c = ([string]$x).Split([char]31); $who.Add(@($c[0], $(if ($c.Count -gt 1) { $c[1] } else { '' }))) }
+    if ($kd -ceq 'pr') { foreach ($m in [regex]::Matches($note, '(?:^|[^A-Za-z0-9_/-])((?:[a-z0-9][a-z0-9_-]*/)?t[0-9][0-9a-z]*)')) { $who.Add(@('', $m.Groups[1].Value)) } }
+    $seen = @{}; if ($ht[0]) { $seen[$ht[0]] = 1 }; $now = [DateTimeOffset]::UtcNow.ToUnixTimeSeconds()
+    foreach ($q in $who) { $t = $q[0]; $ag = $q[1]
+        if (-not $t) { $t = Task-AgentTab $ag; if (-not $t) { continue } }
+        if ($seen.ContainsKey($t)) { continue }; $seen[$t] = 1
+        $nt = "叫醒 $(if ($ag) { $ag } else { $t })：$kd $dk $w 沒有行動在等"
+        if (@([IO.File]::ReadAllLines($f, $Utf8) | Where-Object { $e = $_.Split("`t"); $e.Count -ge 5 -and $e[1] -ceq 'notice' -and $e[4] -ceq $nt -and $e[0] -cmatch '^[0-9]+\z' -and $now - [long]$e[0] -lt 7200 }).Count) { continue }
+        $wk = Task-Wake1 $n $f $ag $t $nt ('[#' + $(if ($ch) { "$ch #" }) + $n + "] 事件：$kd $dk $w" + $(if ($note) { "（$note）" }) + "，卡上沒有行動在等它。看要做什麼：輪到你的就做，要等就 kit task act $n `"…`" --wait ${kd}:$ky，要別格做就 kit task act $n `"…`" --agent <格>，不用做了就收卡") $ht "task:${n}:event:${kd}:${ky}:none"
+        if (-not $json) { Say ("  叫醒 $(if ($ag) { $ag } else { $t })" + $(if ($wk[1]) { "（送給 $($wk[0])）" } else { '（沒送到）' })) }
+    }
+}
 function Act-List([string]$s) { # @(its action numbers, each once, comma-joined, the first 10; $false: a word that is not one, or more than 10) (as unix/kit's act_list)
     $o = New-List; $ok = $true
     foreach ($w in ($s -split '[,#\s]+')) {
@@ -7787,19 +7862,26 @@ function Cmd-Event($rest) { # kit event ci|scratch|pr|deploy|review|ask|on <key>
             Task-Add (Join-Path $TaskDir "$id.tsv") 'notice' $x '' $ht[1] $ht[0]; $po = """card:$id"""
             if ($kd -ceq 'review' -and $rs -ceq 'ok') { Task-Add (Join-Path $TaskDir "$id.tsv") 'set' (Task-ShaT $ky) 'reviewed' $ht[1] $ht[0] }
             if (-not $json) { Say "  沒有行動在等：記在任務 #$id" }
+            $cp = Event-Close $id $ht
+            if ($cp) { if (-not $json) { Say "  任務 #$id 收了：$cp" } } else { Event-Wake $id $kd $ky $dk $w $rs $note $ht $json }
         } elseif ($rs -ceq 'fail' -and $ec) {                         # a red no one waits for: a card the supervisor owns (a channel line is no one's)
             $ti = Office-Cut ($(if ($kd -ceq 'ci') { 'CI' } else { $kd }) + " 紅：$($ky.Substring(0, [Math]::Min(7, $ky.Length)))" + $(if ($note) { " $note" })); $tm = Task-Make $ti $ec; $f = $tm[1]
             Task-Add $f 'set' "${kd}:$ky" 'event' $ht[1] $ht[0]           # the next event of this key: this card (Event-Card)
+            if ($pn) { Task-Add $f 'set' "pr:$pn" 'event' $ht[1] $ht[0] }  # (its PR merged: this card closed, Event-Close)
             Task-Add $f 'reply' $(if ($note) { $note } else { $x }) '' $ht[1] $ht[0]
+            $po = """card:$($tm[0])"""; $op = 'true'
+            $cp = Event-Close $tm[0] $ht
+            if ($cp) { if (-not $json) { Say "  沒有行動在等：開了任務 #$($tm[0])，PR 已經合併了，收了：$cp" } }   # (#258: not handed to the supervisor)
+            else {
             $ob = Office-Boss; $b = if ($ob[1]) { $ob[0] } else { '' }
             if ($b) { $t = Task-AgentTab $b; Task-Add $f 'take' '' '' $b $t; if ($t) { Task-TakeTab $t $tm[0] } }
-            Task-Add $f 'act' '看誰該修、派下去（CI 紅沒人在等）' "|$b" $ht[1] $ht[0]
+            Task-Add $f 'act' $EventAutoAct "|$b" $ht[1] $ht[0]
             if ($b -and $t) {                                          # as kit office say
                 $key = "task:$($tm[0]):$($script:TaskAt):$(@([IO.File]::ReadAllLines($f, $Utf8)).Count)"
                 if (-not ((Has-Command 'hc') -and (Tell-Send $t ('[#' + $(if ($tm[2]) { "$($tm[2]) #" }) + $tm[0] + "] 沒人在等的紅：${ti}。看誰該修、派下去（kit task act $($tm[0]) … --agent …；kit task say $($tm[0]) --to …）。") $key))) { Warn "沒送到 ${t}（已經記在任務 #$($tm[0]) 了）" }
             }
-            $po = """card:$($tm[0])"""; $op = 'true'
             if (-not $json) { Say ("  沒有行動在等：開了任務 #$($tm[0])" + $(if ($b) { "，交給主管 $b" })) }
+            }
         } elseif ($ec) {
             if ($Utf8.GetByteCount($x) -gt $PendMax) { $x = "事件：$kd $dk $w — 沒有行動在等" }
             $q = $script:Quiet; $script:Quiet = $true
@@ -8144,10 +8226,12 @@ function Cmd-Task($rest) { # kit task new|list|show|say|set|take|done|act|meet|s
                     Task-Add $tn[1] 'notice' "沒送到 ${to}，改送主管 $($ob[0])（${t}）" $ob[0] $ht[1] $ht[0]; $fb = $ob[0]
                 }
             }
-            if ($json) { Out-Json ('{"id": ' + $tn[0] + ', "kind": ' + (Json-S $kind) + ', "sent": ' + $(if ($sent.Count -gt 0 -and -not $fail) { 'true' } else { 'false' }) + ', "to": [' + ((@($sent.ToArray()) | ForEach-Object { Json-S $_ }) -join ', ') + '], "asked": ' + $(if ($uq) { Json-S $to } else { 'null' }) + '}') }
+            $aa = if ($kind -cin 'reply', 'fyi') { Task-SayAct $tn[0] $tn[1] $tx $ht } else { $null }   # 「等 t2 審」with no action for t2 here: one added (#257)
+            if ($json) { Out-Json ('{"id": ' + $tn[0] + ', "kind": ' + (Json-S $kind) + ', "sent": ' + $(if ($sent.Count -gt 0 -and -not $fail) { 'true' } else { 'false' }) + ', "to": [' + ((@($sent.ToArray()) | ForEach-Object { Json-S $_ }) -join ', ') + '], "asked": ' + $(if ($uq) { Json-S $to } else { 'null' }) + ', "auto_act": ' + $(if ($aa) { '{"agent": ' + (Json-S $aa[0]) + ', "k": ' + $aa[1] + '}' } else { 'null' }) + '}') }
             elseif ($uq) { Say ("記在任務 #$($tn[0]) 了，" + $(if ($sent.Count -gt 0) { "送給 $to 了，等 $to 回" } else { "沒送到 ${to}（" + $(if ($tabs.Count -gt 0) { 'hc 沒收' } else { '它沒有格子' }) + '）' }) + $(if ($fb) { "，改送主管 $fb" })) }
             else { Say ("記在任務 #$($tn[0]) 了" + $(if ($sent.Count -gt 0) { '（送給 ' + ($sent.ToArray() -join '、') + '）' })) }
             if (-not $json -and $rv) { Say $rv }
+            if (-not $json -and $aa) { Say "（已補給 $($aa[0]) 的行動 #$($aa[1])）" }
         }
         'set' {
             $tn = Task-N $(if ($np -gt 0) { $p[0] } else { '' }); $fd = if ($np -gt 1) { $p[1] } else { '' }
@@ -8235,6 +8319,7 @@ function Cmd-Task($rest) { # kit task new|list|show|say|set|take|done|act|meet|s
                     if (-not ($kown -and ($kown -ceq $ht[0] -or $kown -ceq $ht[0].Substring($ht[0].IndexOf('/') + 1) -or ($ht[1] -and $kown -ceq $ht[1])))) { Die-C usage "別台的格只能標派給自己的行動：行動 #$k 是 $(if ($kown) { $kown } else { '沒指定給誰' }) 的" }
                 }
                 Task-Add $tn[1] 'actdone' $tx "$k" $ht[1] $ht[0] '' $tp; Task-AutoTake $tn[1] $k $ht $json; Task-Unqueue $tn[0] $tn[1] (@("task:$($tn[0]):act:$k") + @(Task-EvKeys $tn[0] $tn[1] @("$k")))   # (its wake, what it waited for, still queued: not needed now)
+                if (-not $drop) { Task-AskDone $tn[0] $tn[1] $k $tx }
                 $wt = [string]$acts[$k - 1][3]                                   # another tab wrote it and was on this card minutes ago: told at once (as unix/kit)
                 if ($drop) {                                                     # a drop: who wrote it and who took the card told, always (as unix/kit)
                     $on = @{}; $seen = New-List; $seen.Add('@' + $wt)

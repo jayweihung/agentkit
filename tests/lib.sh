@@ -34,7 +34,7 @@ if CL=$(command -v claude 2>/dev/null); then
 fi
 # Herdr's hc here is never asked (kit add / rm / sync tell the open agents through it): this one knows of no terminal
 mkdir -p "$T/stubhc"; printf '#!/bin/sh\nexit 1\n' > "$T/stubhc/hc"; chmod +x "$T/stubhc/hc"; export PATH="$T/stubhc:$PATH"
-unset CLAUDE_CONFIG_DIR AGENTKIT_CONFIG AGENTKIT_SOURCES KIT_GITEA_TOKEN
+unset CLAUDE_CONFIG_DIR AGENTKIT_CONFIG AGENTKIT_SOURCES KIT_GITEA_TOKEN KIT_TAB HC_TERMINAL_ID   # (the caller's Herdr tab: not the tests'; a test that needs one sets its own)
 export KIT_TAB_PARENTS=0   # (kit does not take the tab of the Herdr these tests may run in from a parent process)
 export KIT_TRANSCRIPT_CHECK=0   # (kit sync --hook does not look at the Claude these tests may run in)
 export KIT_PROC_TOP=$$   # (kit's walk up the processes stops here: not at the agent these tests may run in; a test's own fake agent sits below)
