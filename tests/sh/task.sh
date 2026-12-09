@@ -603,6 +603,11 @@ check "event: the actions it wakes in one tab: one message (the key of the event
 : > "$RH/log"; ( cd "$W" && PATH="$RH:$PATH" AGENTKIT_CONFIG="$TK/conf" "$KIT" task act "$m" 1 done --proof 測過#1 ) >/dev/null 2>&1; o1=$(cat "$RH/log")
 : > "$RH/log"; ( cd "$W" && PATH="$RH:$PATH" AGENTKIT_CONFIG="$TK/conf" "$KIT" task done "$m" "好" --proof 測過#1 --all ) >/dev/null 2>&1; o2=$(cat "$RH/log")
 check "act done: its key dropped from the queue of each tab of the card (hc unqueue); card done: its patrol, actions, events" '! printf "%s\n" "$o1" | grep -q ":event:" && printf "%s\n" "$o1" | grep -qx "unqueue t7 --key task:$m:act:1" && printf "%s\n" "$o1" | grep -qx "unqueue t8 --key task:$m:act:1" && printf "%s\n" "$o2" | grep -qx "unqueue t7 --key task:$m:patrol" && printf "%s\n" "$o2" | grep -qx "unqueue t8 --key task:$m:act:3" && printf "%s\n" "$o2" | grep -qx "unqueue t7 --key task:$m:event:ci:aaaa1110"'
+w9=$(tk new "兩個等" --channel tq --json 2>/dev/null | mj /dev/stdin "print(d[\"id\"])"); HC_TERMINAL_ID=t7 tk take "$w9" >/dev/null 2>&1
+tk act "$w9" "甲" --agent dev --wait ci:dddd4440 >/dev/null 2>&1; tk act "$w9" "乙" --agent dev --wait on:twokeys >/dev/null 2>&1
+( cd "$W" && PATH="$RH:$PATH" AGENTKIT_CONFIG="$TK/conf" "$KIT" event ci dddd4440 ok; PATH="$RH:$PATH" AGENTKIT_CONFIG="$TK/conf" "$KIT" event on twokeys done ) >/dev/null 2>&1
+: > "$RH/log"; e9=$( cd "$W" && PATH="$RH:$PATH" AGENTKIT_CONFIG="$TK/conf" "$KIT" task done "$w9" "好" --proof 測過#1 --all 2>&1 >/dev/null ); o9=$(cat "$RH/log")
+check "card done, two waits (two event keys, one a line): each woken key dropped, no awk error (macOS awk: no newline in -v; #51 12/9)" 'printf "%s\n" "$o9" | grep -qx "unqueue t7 --key task:$w9:event:ci:dddd4440" && printf "%s\n" "$o9" | grep -qx "unqueue t7 --key task:$w9:event:on:twokeys" && case $e9 in *awk*) false;; *) true;; esac'
 v=$(tk new "等完整 sha" --channel tq --json 2>/dev/null | mj /dev/stdin "print(d[\"id\"])"); HC_TERMINAL_ID=t7 tk take "$v" >/dev/null 2>&1; tk act "$v" "合併" --agent dev --wait ci:cccc333 >/dev/null 2>&1
 ( cd "$W" && PATH="$RH:$PATH" AGENTKIT_CONFIG="$TK/conf" "$KIT" event ci cccc3330ffff fail ) >/dev/null 2>&1
 : > "$RH/log"; ( cd "$W" && PATH="$RH:$PATH" AGENTKIT_CONFIG="$TK/conf" "$KIT" task act "$v" 1 done --proof 測過#1 ) >/dev/null 2>&1; o3=$(cat "$RH/log")

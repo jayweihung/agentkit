@@ -4,6 +4,12 @@
 更新：`kit self-update`，再 `kit sync`；終端機程式整個關掉重開。
 **每台跑 agent 的電腦或主機都要更新**（例如連到的 Linux），不然那台的 agent 用不到新功能。
 
+## 0.32.27（2026-12-09）
+
+更新後要做：每台 `kit self-update`，再 `kit sync`。
+
+- 修：在 Mac 收卡（`kit task done`），卡上等過兩種以上的事時，會印出一行 awk 錯誤，還在排隊的叫醒訊息也沒清掉。Mac 內建的 awk 不收含換行的參數，現在改用環境變數傳。
+
 ## 0.32.26（2026-12-09）
 
 更新後要做：每台 `kit self-update`，再 `kit sync`。
