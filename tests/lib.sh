@@ -43,8 +43,10 @@ pass=0; fail=0
 check() { if eval "$2"; then pass=$((pass+1)); else fail=$((fail+1)); echo "FAIL: $1"; check_vals "$2"; fi; }
 # a check that failed: the values of the variables it reads, each cut to 400 bytes (t18, #152: CI said FAIL and nothing else)
 check_vals() { local v x long=""; for v in $(printf '%s' "$1" | grep -oE '\$\{?[A-Za-z_][A-Za-z0-9_]*' | tr -d '${' | LC_ALL=C sort -u); do
-    case $v in pass|fail|PWSH|KIT|HERE|T|TK|W|JA) continue;; esac; x=${!v-<unset>}; [ ${#x} -le 400 ] || long="$long $v"; x=${x//$'\n'/⏎}; echo "  \$$v=${x:0:400}"; done
+    case $v in pass|fail|PWSH|KIT|HERE|T|TK|W|JA) continue;; esac; x=${!v-<unset>}; [ ${#x} -le 400 ] || long="$long $v"; echo "  \$$v=$(x=${x//$'\n'/⏎}; printf '%s' "${x:0:400}")"; [ ${#x} -le 400 ] || check_full "$v" "$x"; done
     check_diff $long; }
+# a value over 400 bytes: the whole of it in a file kept after the run (its T is removed), the path said (t18 #152: #259's value cut)
+check_full() { local d="${TMPDIR:-/tmp}"; d="${d%/}/kit-test-vals"; local f; f="$d/${T##*/}-$fail-$1.txt"; mkdir -p "$d" 2>/dev/null && printf '%s\n' "$2" > "$f" && echo "    （完整的值：$f）"; }
 # two long values that differ (sh's and kit.ps1's JSON, #151: red on Linux, the first 400 bytes the same): where, 100 bytes of each
 check_diff() { local _c1 _c2 _co _cn=0 _cv _cx; while [ $# -ge 2 ] && [ $_cn -lt 3 ]; do _c1=$1; shift; for _c2 in "$@"; do   # (names no check reads)
     printf '%s' "${!_c1}" > "$T/.cd-1"; printf '%s' "${!_c2}" > "$T/.cd-2"

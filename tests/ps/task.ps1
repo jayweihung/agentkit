@@ -84,7 +84,7 @@ Check 'pending add: asking jay because a cell can''t review its own PR: refused;
 KitJ task new '做完又加' --json; $dq = ($out | ConvertFrom-Json).id; Kit task done $dq 'x' --proof '#1'; Kit task act $dq '還有一件'; $d1 = $out; KitJ task show $dq --json; $d2 = $out | ConvertFrom-Json
 Check 'task act on a card already done: back to doing, said on the card and to the caller (#223)' { $d2.state -ceq 'doing' -and $d1.Contains('改回 doing') -and (ReadT (Join-Path $TD "$dq.tsv")).Contains('改回 doing') }
 Kit task say $dq --to dev1 --to dev2 '兩格一起'
-Check 'task say --to twice: refused (only the last would get it), nothing said' { $rc -ne 0 -and $out.Contains('只能給一次') -and -not (ReadT (Join-Path $TD "$dq.tsv")).Contains('兩格一起') }
+Check 'task say --to twice: one line on the card for both (0.32.40, t1d6; was refused)' { $rc -eq 0 -and (ReadT (Join-Path $TD "$dq.tsv")).Contains("`t兩格一起`tdev1,dev2") }
 Check 'pending add: a second ask with the same label (before ：) on the same card is not asked, the first named; another label is (#152)' { (Test-Path -LiteralPath (Join-Path $pd 'v1')) -and -not (Test-Path -LiteralPath (Join-Path $pd 'v2')) -and $r6 -eq 0 -and $o6.Contains('#3 已經有一題「驗收」v1') -and (Test-Path -LiteralPath (Join-Path $pd 'v3')) -and -not (Test-Path -LiteralPath (Join-Path $pd 'v4')) -and $o7.Contains('「要你按」v3') -and (Test-Path -LiteralPath (Join-Path $pd 'v5')) }
 foreach ($v in 'v1', 'v3', 'v5') { Kit pending done $v }
 $env:PATH = $withHc; Kit pending answer a1 '好，上吧'; $r1 = $rc; $env:PATH = $noHc
@@ -165,8 +165,8 @@ KitJ task new '等事件' --json; $e = (J).id
 $env:HC_TERMINAL_ID = 't6'; Kit task take $e
 KitJ task act $e 'CI 綠了就合併' --wait ci:34F3AC7DEADBEEF --json; $j1 = J
 Kit task act $e 'PR 合併後部署'; Kit task act $e 2 --wait pr:5550 --eta 5; $o2 = $out
+$env:KIT_TAB = 't6'; Kit pending add --keep --id q9 '要不要上線'; Remove-Item env:KIT_TAB   # (the question is there: a wait still to come, #188 lists one for no question; first: an ask: no one answers is refused, 0.32.40)
 Kit task act $e '等回答' --wait ask:q9; Kit task act $e '等 qa 看完'
-$env:KIT_TAB = 't6'; Kit pending add --keep --id q9 '要不要上線'; Remove-Item env:KIT_TAB   # (the question is there: a wait still to come, #188 lists one for no question)
 Kit task act $e '審查過了就發' --wait review:ABCDEF1234567 --eta 30
 Kit task stopcheck; $o3 = $out; Remove-Item env:HC_TERMINAL_ID
 $wl = @((ReadT "$TD/$e.tsv").Split("`n") | Where-Object { $_.Split("`t").Count -ge 6 -and $_.Split("`t")[1] -ceq 'wait' } | ForEach-Object { $c = $_.Split("`t"); $x = $c[5].Split('|'); "$($c[4]) $($x[0]):" + $(if ($x[1]) { [long]$x[1] - [long]$c[0] } else { 'none' }) })

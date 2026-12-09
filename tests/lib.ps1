@@ -27,6 +27,9 @@ function Check([string]$name, [scriptblock]$test) {
             if ($v -in 'pass', 'fail', 'true', 'false', 'null', '_') { continue }
             $x = try { $o = Get-Variable -Name $v -Scope Script -ValueOnly -ErrorAction Stop; if ($null -eq $o) { '<null>' } elseif ($o -is [string]) { $o } else { ($o | ConvertTo-Json -Compress -Depth 4) } } catch { '<unset>' }
             $x = ([string]$x) -replace "`r?`n", '⏎'; [Console]::WriteLine("  `$$v=" + $x.Substring(0, [Math]::Min(400, $x.Length)))
+            if ($x.Length -gt 400) {   # the whole value in a file kept after the run, its path said (t18 #152: #259's value cut, rerun by hand to see it)
+                $vd = Join-Path ([IO.Path]::GetTempPath()) 'kit-test-vals'; $vf = Join-Path $vd ("$(Split-Path -Leaf $T)-$($script:fail)-$v.txt")
+                try { [void](New-Item -ItemType Directory -Force -Path $vd); [IO.File]::WriteAllText($vf, ($x -replace '⏎', "`n"), $U8); [Console]::WriteLine("    （完整的值：$vf）") } catch { } }
         }
     }
 }
