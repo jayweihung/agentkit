@@ -4071,16 +4071,25 @@ pend_read() { # pend_read ID [FILE] : P_PID P_DIR P_AT P_WHAT P_UP P_TAB P_AGENT
 }
 pend_ids() { local f; for f in "$PEND_DIR"/*; do [ -f "$f" ] || continue; f=${f##*/}; case $f in *.tmp) ;; *) printf '%s\n' "$f";; esac; done | LC_ALL=C sort; }
 pend_task() { # pend_task ID SINCE [ASKS] : the task item ID was asked in (its newest ask line at or after SINCE), else nothing
+    if [ -n "${PEND_TK:-}" ]; then local x=${PEND_TK#*"|$1="}; [ "$x" != "$PEND_TK" ] || return 0   # (pend_index: no awk a question)
+        x=${x%%"|"*}; [ "${x%%:*}" -ge "${2:-0}" ] 2>/dev/null && printf '%s\n' "${x#*:}"; return 0; fi
     printf '%s\n' "${3-$(task_asks)}" | awk -F'\t' -v i="$1" -v s="${2:-0}" '$1 == i && $2 + 0 >= s + 0 && $2 + 0 >= b + 0 { b = $2; t = $3 } END { print t }'
 }
 task_goalcard() { # task_goalcard N : that card is a goal card (kit task goal) not done: prints its title
     [ -n "$1" ] && [ -s "$TASK_DIR/$1.tsv" ] || return 1
+    if [ -n "${GOAL_CARDS:-}" ]; then local x=${GOAL_CARDS#*"|$1="}; [ "$x" != "$GOAL_CARDS" ] || return 1; printf '%s\n' "${x%%"|"*}"; return 0; fi
     LC_ALL=C awk -F'\t' '$2 == "new" { t = $5 } $2 == "set" && $6 == "title" { t = $5 } $2 == "set" && $6 == "goalcard" { g = 1 }
         $2 == "done" || $2 == "set" && $6 == "state" && $5 == "done" { d = 1 } END { if (!g || d) exit 1; print t }' "$TASK_DIR/$1.tsv"
 }
+pend_index() { # pend_index ASKS : PEND_TK ("|id=time:N|", each id's newest ask) and GOAL_CARDS ("|N=title|", goal cards not done),
+    # once for the whole list: pend_task and task_goalcard read them, no awk a question (#247: 25 questions, 1.4 s)
+    local f n t; PEND_TK="|$(printf '%s\n' "$1" | LC_ALL=C awk -F'\t' 'NF >= 3 && $2 + 0 >= b[$1] + 0 { b[$1] = $2; t[$1] = $3 } END { for (i in b) printf "%s=%s:%s|", i, b[i], t[i] }')"
+    GOAL_CARDS="|"; for f in $(grep -l "$(printf '\t')goalcard" "$TASK_DIR"/[0-9]*.tsv 2>/dev/null); do
+        n=${f##*/}; n=${n%.tsv}; t=$(GOAL_CARDS="" task_goalcard "$n") && GOAL_CARDS="$GOAL_CARDS$n=$t|"; done
+}
 pend_json() { # one {"kind": "owner", ...} line per item that still waits
     local id m asks
-    m=$(hostname -s 2>/dev/null || uname -n); asks=$(task_asks)
+    m=$(hostname -s 2>/dev/null || uname -n); asks=$(task_asks); pend_index "$asks"
     json_sv m "$m"
     pend_ids | while IFS= read -r id; do                       # (the JSON built in this shell: a subshell a field made kit status slow)
         pend_read "$id" || continue
@@ -4095,9 +4104,11 @@ EOF
         [ "$k" = null ] || ! task_goalcard "$k" >/dev/null || P_BLOCK=1   # (#224) asked on a goal card: it holds up what jay wants, first
         P_SIGN=${P_SIGN:+true}; P_FYI=${P_FYI:+true}; P_BLOCK=${P_BLOCK:+true}
         df=null; au=null; [ -z "$P_DEF" ] || { json_sv df "$P_DEF"; case $P_AUTO in ""|*[!0-9]*) ;; *) au=$((10#$P_AUTO))000;; esac; }
+        local pj="" ps="" pc=null pr=null   # (empty ones: no subshell)
+        [ -z "$P_PAGES" ] || pj=$(page_json "$P_PAGES"); [ -z "$P_STEPS" ] || ps=$(pend_steps_json "$P_STEPS")
+        [ -z "$P_CHECK" ] || json_sv pc "${P_CHKWHAT:-kit 會自己檢查做好了沒}"; [ -z "$P_CHKRES" ] || pr=$(pend_chk_json "$P_CHKRES")
         printf '{"kind": "owner", "id": %s, "what": %s, "since": %s000, "machine": %s, "dir": %s, "pid": %s, "up": [%s], "tab": %s, "agent": %s, "choices": [%s], "task": %s, "sign": %s, "fyi": %s, "say": %s, "in": %s, "blocking": %s, "default": %s, "auto_at": %s, "pages": [%s], "steps": [%s], "check": %s, "check_result": %s}\n' "$i" "$w" \
-            "${P_AT:-0}" "$m" "$d" "$p" "$u" "$t" "$a" "$ch" "$k" "${P_SIGN:-false}" "${P_FYI:-false}" "$sy" "$n" "${P_BLOCK:-false}" "$df" "$au" "$(page_json "$P_PAGES")" \
-            "$(pend_steps_json "$P_STEPS")" "$( [ -n "$P_CHECK" ] && json_s "${P_CHKWHAT:-kit 會自己檢查做好了沒}" || echo null)" "$(pend_chk_json "$P_CHKRES")"
+            "${P_AT:-0}" "$m" "$d" "$p" "$u" "$t" "$a" "$ch" "$k" "${P_SIGN:-false}" "${P_FYI:-false}" "$sy" "$n" "${P_BLOCK:-false}" "$df" "$au" "$pj" "$ps" "$pc" "$pr"
     done
 }
 pend_from() { # pend_from FROM : PFROM, where an answer came from (desktop, phone, terminal; empty: terminal), else usage
@@ -4215,7 +4226,7 @@ cmd_pending() { # kit pending | kit pending add "<what>" [--id ID] [--pid PID | 
                 printf '{"pending": [%s], "answered": [%s]}\n' "$(pend_json | awk 'NF { printf "%s%s", (n++ ? ", " : ""), $0 }')" "$(pend_answered)" >&3
                 return 0
             fi
-            asks=$(task_asks)
+            asks=$(task_asks); pend_index "$asks"
             pend_ids | while IFS= read -r id; do pend_read "$id" || continue; tk=$(pend_task "$id" "$P_AT" "$asks"); ! task_goalcard "$tk" >/dev/null || P_BLOCK=1
                 printf '%s\t%s\t%s\n' "${P_BLOCK:-0}" "${P_AT:-0}" "$id"; done |
                 LC_ALL=C sort -t "$TAB" -k1,1r -k2,2nr -k3,3 | while IFS=$TAB read -r a since id; do   # 卡住上線 first, then 不急; newest first in each
