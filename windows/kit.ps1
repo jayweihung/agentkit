@@ -6406,7 +6406,7 @@ function Task-Cards([string]$mode, $ids, [bool]$all = $false, [int]$max = 0, [st
             }
             for ($j = 1; $j -le $mi.Count; $j++) { $e = $ev[$mi[$j - 1]]; '會議 #' + $j + '：' + $e[4] + '（' + ([string]$e[5]).Replace(',', '、') + '；回了 ' + $rp[$j] + '/' + $mg[$j] + $(if ($mst.ContainsKey("$j")) { '；第 ' + $mst["$j"] + ' 步' }) + $(if ($me.ContainsKey("$j")) { '；已結論' }) + '）'
                 if ($mo.ContainsKey("$j")) { for ($x = 1; $x -le $mo["$j"].Count; $x++) { '  做法 ' + $x + '：' + $mo["$j"][$x - 1] + $(if ($mrc["$j"] -ceq "$x") { '（主管建議）' }) } } }
-            foreach ($e in $ev) { if ($e[1] -cmatch '^(reply|fyi|notice)\z') { '  ' + (Note-Ago $e[0]) + ' ' + $(if ($e[2]) { $e[2] } elseif ($e[3]) { $e[3] } else { '你' }) + $(if ($e[1] -cne 'reply') { '（' + $e[1] + '）' }) + '：' + $e[4] }
+            $fo = Task-Fold $ev; for ($i = 0; $i -lt $ev.Count; $i++) { $e = $ev[$i]; if ($fo.ContainsKey($i)) { continue }; if ($e[1] -cmatch '^(reply|fyi|notice)\z') { '  ' + (Note-Ago $e[0]) + ' ' + $(if ($e[2]) { $e[2] } elseif ($e[3]) { $e[3] } else { '你' }) + $(if ($e[1] -cne 'reply') { '（' + $e[1] + '）' }) + '：' + $e[4] }
                 elseif ($e[1] -ceq 'hc') { '  ' + (Note-Ago $e[0]) + ' ' + $e[5] + ' → ' + $(if ($e[3]) { $e[3] } else { $e[2] }) + '（hc）：' + $e[4] } }   # (Card-Hc: an hc message, from extra to the tab that got it)
             continue
         }
@@ -6419,7 +6419,7 @@ function Task-Cards([string]$mode, $ids, [bool]$all = $false, [int]$max = 0, [st
         $shRd = @($lvO | Where-Object { $lvH[$_] -ceq 'read' }); $shAll = $shRd.Count -and -not @($shRd | Where-Object { $(if ($lvF[$_]) { Task-Eqk $lvF[$_] $lvFT[$_] $hr $htr } else { Task-Eqk $lvS[$_] $lvT[$_] $hr $htr }) -cne 'true' }).Count; $shOk = (Task-Eqk $hs $hts $hr $htr) -ceq 'true'
         $o += ', "shas": {"sent": ' + (Task-Qn (Task-Bare $hs)) + ', "sent_tree": ' + (Task-Qn $hts) + ', "sent_kind": ' + $(if ($hs) { Task-Q (Task-Kd $hs) } else { 'null' }) + ', "sent_how": ' + $(if ($hs) { Task-Q $(if ($hhs -ceq 'read') { 'read' } else { 'reported' }) } else { 'null' }) + ', "reviewed": ' + (Task-Qn (Task-Bare $hr)) + ', "reviewed_tree": ' + (Task-Qn $htr) + ', "reviewed_kind": ' + $(if ($hr) { Task-Q (Task-Kd $hr) } else { 'null' }) + ', "reviewed_how": ' + $(if ($hr) { Task-Q $(if ($hhr -ceq 'read') { 'read' } else { 'reported' }) } else { 'null' }) + ', "live": [' + (@(foreach ($lvm in $lvO) { '{"machine": ' + (Task-Qn $lvm) + ', "kind": ' + (Task-Q (Task-Kd $lvS[$lvm])) + ', "sha": ' + (Task-Q (Task-Bare $lvS[$lvm])) + ', "tree": ' + (Task-Qn $lvT[$lvm]) + ', "from": ' + (Task-Qn $lvF[$lvm]) + ', "how": ' + (Task-Q $(if ($lvH[$lvm] -ceq 'read') { 'read' } else { 'reported' })) + ', "same": ' + $(if ($lvF[$lvm]) { Task-Eqk $lvF[$lvm] $lvFT[$lvm] $hr $htr } else { Task-Eqk $lvS[$lvm] $lvT[$lvm] $hr $htr }) + '}' }) -join ', ') + '], "ok": ' + $(if ($shOk) { 'true' } else { 'false' }) + ', "same": ' + $(if ($shOk -and $shAll) { 'true' } else { 'false' }) + '}'
         $o += ', "stuck": ' + $(if ($hide) { 'null' } else { Task-Qn $sw })
-        if ($mode -ceq 'show') { $o += ', "goal": ' + (Task-Qn $go) + ', "goal_card": ' + $(if ($gc) { '{"owner": ' + (Task-Q $gv[0]) + ', "due": ' + $gd + '000, "when": ' + (Task-Q $gv[3]) + '}' } else { 'null' }) + ', "proof": ' + (Task-Qn $lp) + ', "verify": ' + (Task-Qn $ve) + ', "why": ' + (Task-Qn $wy) + ', "bounds": ' + (Task-Qn $bd) + ', "thread": [' + ((@(for ($i = 0; $i -lt $n; $i++) { if ($ev[$i][1] -cne 'prog') { & $tev $i } })) -join ', ') + ']' }   # (progress: on its wait only)
+        if ($mode -ceq 'show') { $fo2 = Task-Fold $ev; $o += ', "goal": ' + (Task-Qn $go) + ', "goal_card": ' + $(if ($gc) { '{"owner": ' + (Task-Q $gv[0]) + ', "due": ' + $gd + '000, "when": ' + (Task-Q $gv[3]) + '}' } else { 'null' }) + ', "proof": ' + (Task-Qn $lp) + ', "verify": ' + (Task-Qn $ve) + ', "why": ' + (Task-Qn $wy) + ', "bounds": ' + (Task-Qn $bd) + ', "thread": [' + ((@(for ($i = 0; $i -lt $n; $i++) { if ($ev[$i][1] -cne 'prog' -and -not $fo2.ContainsKey($i)) { & $tev $i } })) -join ', ') + ']' }   # (progress: on its wait only)
         $o + '}'
     }
 }
@@ -6435,6 +6435,13 @@ function Task-Add([string]$f, [string]$kind, [string]$text, [string]$extra, [str
 }
 $script:ProofHow = '要附查得到的證據：commit（repo@sha 也行）、#號碼（PR、CI 那一輪，owner/repo#PR 也行）、網址、或檔案路徑（截圖、CI 日誌；別台的寫 機器:/路徑），例如 --proof "跑了 X，看到 Y：abc1234 CI 綠"'
 $script:PfLast = ''; $script:ProofBlock = $false   # false: a proof short of evidence is said (提醒), not refused (t6f, t18: one day of warnings first) (as unix/kit's PROOF_BLOCK)
+function Task-Fold($ev) { # the indexes of event notices told again later (事件：ci <sha> …, the same kind and key): shown the last only; one that woke a tab stays (as unix/kit's later, #171)
+    $k = @{}; $f = @{}
+    for ($i = @($ev).Count - 1; $i -ge 0; $i--) { $e = $ev[$i]; if ([string]$e[1] -cne 'notice' -or -not ([string]$e[4]).StartsWith('事件：', [StringComparison]::Ordinal)) { continue }
+        $w = ([string]$e[4]).Substring(3).Split(' '); $y = $w[0] + ' ' + $(if ($w.Count -gt 1) { $w[1] } else { '' })
+        if ($k.ContainsKey($y) -and -not ([string]$e[4]).Contains(' → 叫醒 ')) { $f[$i] = $true }; $k[$y] = $true }
+    $f
+}
 function Proof-No([string]$m) { if ($script:ProofBlock) { Die-C usage $m }; if (-not $script:WarnOff) { [Console]::Error.WriteLine("kit: 提醒（之後會擋下）：$m") }
     try { [IO.File]::AppendAllText((Join-Path $TaskDir 'proof-warn.tsv'), ("$([DateTimeOffset]::UtcNow.ToUnixTimeSeconds())`t`t$env:KIT_TAB`t$m`t$($script:PfLast)" -replace "[`r`n]", ' ') + "`n", $Utf8) } catch { } }   # (#79: what would be refused, counted where it was typed before ProofBlock; shortcut: no card number here, the tab and proof say which, add it if the count needs it)   # (as unix/kit's proof_no; WarnOff: a call whose stderr is not shown)
 function Proof-Shas([string]$pf) { # its words that look like a commit (7 to 40 hex, a digit and a letter in it) (as unix/kit's proof_shas)
