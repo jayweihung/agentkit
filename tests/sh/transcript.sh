@@ -28,6 +28,12 @@ if [ -x "$FC/claude" ]; then
            awk -F'\t' '$1 == "session" { print $2 }' "$TT/tab.tsv"; }
     g1=$(ts s-1); g2=$(ts s-2 1)
     check "transcript: sync --hook notes Claude's session in its tab's tab.tsv (kit tab resume); not for a claude that is not the tab's" '[ "$g1" = s-1 ] && [ -z "$g2" ]'
+    # a claude that started itself again (#223: the trust prompt's "start without it"): the hook's claude under another, the tab's pid above both
+    if [ "$(uname)" = Darwin ]; then up='$(ps -o ppid= -p $PPID | tr -d " ")'; in2="exec '$FC/claude'"; else up='$PPID'; in2="'$FC/claude' -c"; fi
+    g3=$( ( unset CLAUDE_CODE_CHILD_SESSION HC_TERMINAL_ID; export HOME="$T/tch" KIT_TAB=t5
+            fcl "printf 'tool\\tclaude\\npid\\t%s\\n' $up > '$TT/tab.tsv'; $in2 \"printf '%s' '{\\\"session_id\\\":\\\"s-3\\\",\\\"source\\\":\\\"startup\\\"}' | '$KIT' sync --hook; :\"" ) >/dev/null 2>&1
+          awk -F'\t' '$1 == "session" { print $2 }' "$TT/tab.tsv")
+    check "transcript: sync --hook under a claude that started itself again (two claudes in a row): the session noted still (#223)" '[ "$g3" = s-3 ]'
 else echo "(transcript check: skipped, no C compiler on this Mac)"; fi
 
 finish

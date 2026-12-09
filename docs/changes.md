@@ -11,6 +11,7 @@
 - 修：`kit tab resume` 從 Herdr 分頁裡跑時，打進去的那行被 hc 包上 `<hc from=…>` 外框，shell 把開頭的 `<` 當成指令，整行失敗。現在送那行時不帶 `HC_TERMINAL_ID`（macOS、Linux、Windows 都會撞到，#223）。
 - 修：Windows 上 Claude 最後說的話是空的或只有一個字時，Stop hook（`kit task stopcheck --hook`）丟「The property Count cannot be found」，Claude 顯示 Stop hook failed（0.32.x 的 said 帶進來的，#171）。
 - 改：已經做完的卡再加行動（`kit task act N "…"`），卡自動改回 doing，卡上和終端機都說一聲（#223：卡被收了、後面還有三個行動沒人看到）。
+- 修：Claude 在信任題選「不用信任直接開」後會重開自己，變成兩層 claude，kit 就沒把對話記進分頁的 tab.tsv，`kit tab resume` 回 no_session（t18 在 win-build 查到）。現在往上連續的 claude 都算（兩版 kit，#223）。
 
 ## 0.32.21（2026-12-09）
 

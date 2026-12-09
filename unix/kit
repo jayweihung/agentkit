@@ -1686,7 +1686,13 @@ tab_session() { # Claude's SessionStart JSON (stdin) -> its session_id in the ta
         [ "$c" = claude ] && break
         p=$(ps -o ppid= -p "$p" 2>/dev/null | tr -d ' '); i=$((i+1))
     done
-    [ "$c" = claude ] && { [ "$p" = "$q" ] || [ "$(ps -o ppid= -p "$p" 2>/dev/null | tr -d ' ')" = "$q" ]; } || return 0
+    [ "$c" = claude ] || return 0
+    while :; do                                                    # a claude that started itself again (#223: the trust prompt's "start without it") sits under the first: each claude in a row counts
+        [ "$p" = "$q" ] && break
+        i=$(ps -o ppid= -p "$p" 2>/dev/null | tr -d ' '); [ "$i" = "$q" ] && break
+        [ -n "$i" ] && [ "$i" -gt 1 ] 2>/dev/null && c=$(ps -o comm= -p "$i" 2>/dev/null) && [ "${c##*/}" = claude ] || return 0
+        p=$i
+    done
     IFS= read -r -t 2 -d '' j || :                            # (Claude closes stdin; read once, only here)
     [ "$(str_of source "$j")" = compact ] || herdr_state idle     # (a resumed big conversation sends none itself, #86; compact: mid-turn)
     s=$(str_of session_id "$j"); case $s in ""|*[!A-Za-z0-9_-]*) return 0;; esac

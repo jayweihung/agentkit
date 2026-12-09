@@ -9075,7 +9075,11 @@ function Tab-Session { # Claude's SessionStart JSON (stdin) -> its session_id in
         if (-not $q -or (Tab-Get $t 'tool') -cne 'claude') { return }
         $p = $PID; $c = ''
         for ($i = 0; $i -lt 6; $i++) { $p = Proc-Parent $p; if ($p -le 1) { return }; $c = Proc-Name $p; if ($c -eq 'claude') { break } }
-        if ($c -ne 'claude' -or ("$p" -cne $q -and "$(Proc-Parent $p)" -cne $q)) { return }
+        if ($c -ne 'claude') { return }
+        while ("$p" -cne $q) {                                          # a claude that started itself again (#223: the trust prompt's "start without it") sits under the first: each claude in a row counts
+            $pp = Proc-Parent $p; if ("$pp" -ceq $q) { break }
+            if ($pp -le 1 -or (Proc-Name $pp) -ne 'claude') { return }; $p = $pp
+        }
         $sr = New-Object IO.StreamReader ([Console]::OpenStandardInput()), $Utf8, $true   # (Claude closes stdin; read once, only here)
         $rd = $sr.ReadToEndAsync(); if (-not $rd.Wait(2000)) { return }
         if ((Str-Of 'source' $rd.Result) -cne 'compact') { Herdr-State 'idle' }   # (a resumed big conversation sends none itself, #86; compact: mid-turn)

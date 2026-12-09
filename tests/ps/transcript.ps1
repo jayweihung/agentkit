@@ -37,13 +37,14 @@ if ((Test-Path (Join-Path $FC 'claude')) -or (Test-Path (Join-Path $FC 'claude.e
     # the session Claude gives the hook (stdin) goes in the tab.tsv of the tab this claude is (kit.ps1's tab pid: the kit
     # waiting for it, here this test), for kit tab resume; a claude whose tab's pid is another's writes nothing
     $TT = Join-Path $TH '.config/agentkit/tabs/t5'; [void](New-Item -ItemType Directory -Force -Path $TT)
-    function TS([string]$sid, [string]$tp) {
+    function TS([string]$sid, [string]$tp, [switch]$nest) {
         W "$TT/tab.tsv" "tool`tclaude`npid`t$tp`n"
         $keep = @{}; foreach ($v in 'HOME', 'USERPROFILE', 'KIT_TAB', 'CLAUDE_CODE_CHILD_SESSION') { $keep[$v] = [Environment]::GetEnvironmentVariable($v) }
         $env:HOME = $TH; $env:USERPROFILE = $TH; $env:KIT_TAB = 't5'; $env:CLAUDE_CODE_CHILD_SESSION = $null
         $kc = "`"$Exe`" -NoProfile -ExecutionPolicy Bypass -File `"$Kit`" sync --hook"; $j = "{`"session_id`":`"$sid`",`"source`":`"startup`"}"
         try {
-            if ($OnWindows) { Start-Process -FilePath (Join-Path $FC 'claude.exe') -ArgumentList "/d /c `"echo $j| $kc`"" -Wait -NoNewWindow }
+            if ($OnWindows -and $nest) { W "$FC/inner.cmd" "@echo $j| $kc`r`n"; Start-Process -FilePath (Join-Path $FC 'claude.exe') -ArgumentList "/d /c `"`"$(Join-Path $FC 'claude.exe')`" /d /c `"$(Join-Path $FC 'inner.cmd')`"`"" -Wait -NoNewWindow }   # a claude under a claude: one that started itself again (#223)
+            elseif ($OnWindows) { Start-Process -FilePath (Join-Path $FC 'claude.exe') -ArgumentList "/d /c `"echo $j| $kc`"" -Wait -NoNewWindow }
             elseif ($IsMacOS) { & "$FC/claude" "printf '%s' '$j' | $kc" *> $null }
             else { & "$FC/claude" -c "printf '%s' '$j' | $kc; :" *> $null }
         } finally { foreach ($v in $keep.Keys) { [Environment]::SetEnvironmentVariable($v, $keep[$v]) } }
@@ -51,6 +52,7 @@ if ((Test-Path (Join-Path $FC 'claude')) -or (Test-Path (Join-Path $FC 'claude.e
     }
     $g1 = TS 's-1' "$PID"; $g2 = TS 's-2' '1'
     Check 'transcript: sync --hook notes Claude''s session in its tab''s tab.tsv (kit tab resume); not for a claude that is not the tab''s' { $g1 -ceq 's-1' -and $g2 -eq '' }
+    if ($OnWindows) { $g3 = TS 's-3' "$PID" -nest; Check 'transcript: sync --hook under a claude that started itself again (two claudes in a row): the session noted still (#223)' { $g3 -ceq 's-3' } }   # (elsewhere: tests/sh/transcript.sh)
 } else { [Console]::WriteLine('(transcript check: skipped, no C compiler on this Mac)') }
 
 } finally { Done }
