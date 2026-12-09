@@ -36,7 +36,7 @@ run() { # run TAG COMMAND
     (
     export HOME="$H"
     $k init "$S" >/dev/null 2>&1
-    check "$tag: kit init: no agent told (kit init is not a change for them)" '[ ! -s "$FH/log" ]'
+    check "$tag: kit init: no agent told (kit init is not a change for them; the Herdr notice of a new question for jay is not telling an agent)" '! grep -v "^doc set notice\\.kit-ask " "$FH/log" 2>/dev/null | grep -q .'
     $k add skill ts --json > "$T/$tag-a.json" 2>"$T/$tag-a.err"; rc=$?
     check "$tag: kit add skill --json: omp gets /reload-plugins queued, Claude and Codex see it by themselves; t5 (no agent), m/t9 (another machine) not there" '[ $rc -eq 0 ] && mj "$T/$tag-a.json" "a = {x[\"address\"]: x for x in d[\"agents\"]}; assert sorted(a) == [\"t1\", \"t2\", \"t3\", \"t4\"]; assert a[\"t3\"] == {\"address\": \"t3\", \"tool\": \"omp\", \"need\": \"reload\", \"sent\": False, \"queued\": True}; assert a[\"t1\"][\"need\"] == \"none\" and a[\"t2\"][\"need\"] == \"none\" and not a[\"t1\"][\"queued\"]"'
     check "$tag: kit add: hc send --queue --key reload, once, and said on stderr" '[ "$(grep -c "^send" "$FH/log")" = 1 ] && grep -qx "send --json --queue --key reload t3 /reload-plugins" "$FH/log" && grep -q "已排隊告訴 t3" "$T/$tag-a.err"'
