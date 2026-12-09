@@ -6771,7 +6771,7 @@ END { if (mode == "msg") { if (m < 1 || m > n) exit 1; print K[m] "\037" A[m] "\
             if (K[i] == "say" && !(i in an) && now - T[i] >= w && !index(dc, " " cn(X[i]) " "))   # (a post of a card done: no one to answer) "channel US id US since US text US nudged within the window US nudges US ago US who asked"
                 print ch "\037" i "\037" T[i] "\037" X[i] "\037" ((i in nl) && now - nl[i] < w ? 1 : 0) "\037" (nn[i] + 0) "\037" ago(T[i]) "\037" by(i) }; exit }
     for (i = (n > lim ? n - lim + 1 : 1); i <= n; i++)
-        if (mode == "json") print "{\"id\": " i ", \"from\": " (by(i) != "" ? q(by(i)) : "null") ", \"at\": " T[i] "000, \"text\": " q(X[i]) ", \"reply_to\": " (K[i] == "reply" ? E[i] + 0 : "null") ", \"answered\": " ((i in an) ? "true" : "false") ", \"files\": [" fs(i, 1) "], \"delivered\": " dl(i) ", \"for\": " qn(FO[i]) "}"
+        if (mode == "json") print "{\"id\": " i ", \"from\": " (by(i) != "" ? q(by(i)) : "null") ", \"tab\": " qn(B[i]) ", \"at\": " T[i] "000, \"text\": " q(X[i]) ", \"reply_to\": " (K[i] == "reply" ? E[i] + 0 : "null") ", \"answered\": " ((i in an) ? "true" : "false") ", \"files\": [" fs(i, 1) "], \"delivered\": " dl(i) ", \"for\": " qn(FO[i]) "}"
         else print "#" i " " (by(i) != "" ? by(i) : "你") (FO[i] != "" ? "（代 " FO[i] "）" : "") "（" ago(T[i]) (K[i] == "reply" ? "，回 #" E[i] : (i in an) ? "" : "，還沒回") "）：" X[i] (fs(i) != "" ? "（附檔：" fs(i) "）" : "") }'
 chan_send() { # chan_send TAB TEXT KEY : CS, sent (it was idle: typed now), queued (busy: typed when its turn ends), failed (no such
     # tab, hc not there or did not take it)
