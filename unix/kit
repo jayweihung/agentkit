@@ -4833,7 +4833,7 @@ task_cards() { # task_cards MODE FILE... : TASK_AWK over them (TASK_ALL, TASK_MA
 $k
 EOF2
         [ $# -gt 0 ] || return 0; fi;; esac
-    case $m in json|show|status|patrol|left|line|autodone) p=$(pend_ids | while IFS= read -r id; do pend_read "$id" || continue; k=q; case $P_WHAT in 驗收*) k=v;; esac; [ -z "$P_FYI" ] || k=f; printf '%s\t%s\t%s\n' "$id" "${P_AT:-0}" "$k"; done);; esac   # (q: a question for you, v: 驗收, f: --fyi; #259 for_you)
+    case $m in json|show|status|patrol|left|line|autodone) p=$(pend_ids | while IFS= read -r id; do pend_read "$id" || continue; k=q; case $P_WHAT in (驗收*) k=v;; esac; [ -z "$P_FYI" ] || k=f; printf '%s\t%s\t%s\n' "$id" "${P_AT:-0}" "$k"; done);; esac   # (q: a question for you, v: 驗收, f: --fyi; #259 for_you)
     TASK_PEND=$p LC_ALL=C awk -v mode="$m" -v now="$(date +%s)" -v all="${TASK_ALL:-}" -v max="${TASK_MAX:-0}" -v wake="${TASK_WAKE:-}" -v idle="${TASK_IDLE:-7200}" -v actidle="${TASK_ACTIDLE:-1800}" -v tz="$(date +%z)" "$TASK_AWK" "$@"
 }
 task_asks() { # "id TAB time TAB N" of every ask line in the task files
