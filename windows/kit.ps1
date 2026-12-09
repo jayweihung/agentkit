@@ -7337,6 +7337,7 @@ function Cmd-Office($rest) { # kit office say "一句話" [--channel C] [--tab T
             $nl = Join-Path $TaskDir '.notlive'; $nf = @{}; $nw = [DateTimeOffset]::UtcNow.ToUnixTimeSeconds()   # (#249, as unix/kit: not live for 10 minutes, since when)
             if (Test-Path -LiteralPath $nl) { foreach ($l in [IO.File]::ReadAllLines($nl)) { $p = $l.Split("`t"); if ($p.Count -ge 2 -and $tsx.ContainsKey($p[0]) -and $tsx[$p[0]] -cne 'live') { $nf[$p[0]] = [long]$p[1] } } }
             foreach ($k in @($tsx.Keys)) { if ($tsx[$k] -cne 'live' -and -not $nf.ContainsKey($k)) { $nf[$k] = $nw } }
+            if (-not (Test-Path -LiteralPath $TaskDir)) { $null = New-Item -ItemType Directory -Force -Path $TaskDir }   # (a machine with no cards yet)
             [IO.File]::WriteAllText($nl, (@($nf.Keys | ForEach-Object { "$_`t$($nf[$_])`n" }) -join ''), (New-Object Text.UTF8Encoding $false))
             foreach ($x in $as) { $c = ([string]$x).Split([char]31)
                 if ($tsx[$c[8]] -cne 'live' -and $nw - $nf[$c[8]] -ge 600) { $c[1] = if ($tsx[$c[8]] -ceq 'gone') { 'unreachable' } else { 'no_agent' }; $out += ,($c -join [string][char]31) } }
