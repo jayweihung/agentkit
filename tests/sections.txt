@@ -104,3 +104,4 @@ task office : unix/kit:task_* unix/kit:cmd_task unix/kit:chan_* unix/kit:cmd_cha
     windows/kit.ps1:Task-* windows/kit.ps1:Cmd-Task windows/kit.ps1:Chan-* windows/kit.ps1:Cmd-Channel windows/kit.ps1:Wait-*
     windows/kit.ps1:Event-* windows/kit.ps1:Cmd-Event
 office : unix/kit:office_* unix/kit:cmd_office windows/kit.ps1:Office-* windows/kit.ps1:Cmd-Office
+ask-then task : unix/kit:said_nudge windows/kit.ps1:Said-Nudge

@@ -4,6 +4,14 @@
 更新：`kit self-update`，再 `kit sync`；終端機程式整個關掉重開。
 **每台跑 agent 的電腦或主機都要更新**（例如連到的 Linux），不然那台的 agent 用不到新功能。
 
+## 0.32.34（2026-12-09）
+
+更新後要做：每台 `kit self-update`，再 `kit sync`；開著的 Claude 不用重開（Stop hook 每次都跑新的 kit）。
+
+- 新（kit api 1.63）：`kit pending add … --then "按了之後會怎樣"`：一句白話，跟題目存在一起。`kit pending` 多一行「按了之後：…」，`kit pending --json`／`kit status --json` 每題最後多 `then`，`kit office mine` 也有；有 `tasks=` 時一起轉到放卡片那台。kit 自己掛的題（格停在信任提示、Claude 用完額度）也寫了按了之後會怎樣（#256）。
+- 新：要站長答的題一記下，就在存題目的那台寫一則 Herdr 通知 `notice.kit-ask`（「有一件要你做」，內容是題目，附卡號和題名），手機和 Herdr 從同一個地方提醒；`--fyi` 的不寫，沒有 `hc` 就略過（#256）。
+- 改：Claude 停下來時（`kit task stopcheck --hook`）看它最後一段話：列了兩個以上還沒答的題名，或只丟一個題名沒說清楚，就擋一次，請它一次帶站長做一件（這是什麼、在哪裡按什麼、按了之後會怎樣）；話裡要站長做事或決定，這一格卻沒掛題，也擋一次，請它用 `kit pending add … --then …` 掛成題目，App 才能一題一題帶站長做。同一段話只擋一次，讀不到對話紀錄就不擋（#256，站長：大家停在一串題名上，看不懂也不知道去哪按）。
+
 ## 0.32.33（2026-12-09）
 
 更新後要做：每台 `kit self-update`，再 `kit sync`。

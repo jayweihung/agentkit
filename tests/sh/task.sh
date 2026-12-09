@@ -101,7 +101,7 @@ HC_TERMINAL_ID=t7 pk add --keep --id a4 "等一下就拿掉" >/dev/null 2>&1
 o4=$(pk add --keep --id a5 --task 99 x 2>&1); r4=$?
 AGENTKIT_CONFIG="$TK/conf" "$KIT" status --json > "$TK/st2.json" 2>/dev/null
 check "pending add: the tab's task, or --task: an ask line; status --json: pending task (then sign) at the end, the cards' asks" '[ "$(grep "	ask	" "$TD/1.tsv" | cut -f2-6)" = "$(printf "ask	dev	t7	要你同意：上線	a1
-ask	dev	t7	等一下就拿掉	a4")" ] && grep -q "	ask	dev	t7	要你看：私事	a2$" "$TD/3.tsv" && [ ! -f "$TK/conf/notes/pending/a5" ] && [ $r4 -ne 0 ] && mj "$TK/st2.json" "p={x[\"id\"]: x for x in d[\"pending\"]}; assert list(p[\"a1\"])[-12:]==[\"task\",\"sign\",\"fyi\",\"say\",\"in\",\"blocking\",\"default\",\"auto_at\",\"pages\",\"steps\",\"check\",\"check_result\"] and p[\"a1\"][\"task\"]==1 and p[\"a2\"][\"task\"]==3 and p[\"a3\"][\"task\"] is None; t={x[\"id\"]: x for x in d[\"tasks\"]}; assert t[1][\"asks\"]==[\"a1\",\"a4\"] and t[3][\"asks\"]==[\"a2\"]"'
+ask	dev	t7	等一下就拿掉	a4")" ] && grep -q "	ask	dev	t7	要你看：私事	a2$" "$TD/3.tsv" && [ ! -f "$TK/conf/notes/pending/a5" ] && [ $r4 -ne 0 ] && mj "$TK/st2.json" "p={x[\"id\"]: x for x in d[\"pending\"]}; assert list(p[\"a1\"])[-13:]==[\"task\",\"sign\",\"fyi\",\"say\",\"in\",\"blocking\",\"default\",\"auto_at\",\"pages\",\"steps\",\"check\",\"check_result\",\"then\"] and p[\"a1\"][\"task\"]==1 and p[\"a2\"][\"task\"]==3 and p[\"a3\"][\"task\"] is None; t={x[\"id\"]: x for x in d[\"tasks\"]}; assert t[1][\"asks\"]==[\"a1\",\"a4\"] and t[3][\"asks\"]==[\"a2\"]"'
 o5=$(pk add --keep --id v1 --task 3 "驗收：一" 2>&1); o6=$(pk add --keep --id v2 --task 3 "驗收：二" 2>&1); r6=$?
 pk add --keep --id v3 --task 3 "要你按：信任資料夾" >/dev/null 2>&1; o7=$(pk add --keep --id v4 --task 3 "要你按：信任資料夾（另一格）" 2>&1)
 pk add --keep --id v5 --task 3 "要你同意：別的事" >/dev/null 2>&1
@@ -165,7 +165,7 @@ check "task meet: a bad or empty agent name, 7 agents, no --with, too long, no t
 tk meet 3 --with qa "私下開會" >/dev/null 2>&1
 check "status --json: a private one's meets: []; show: there" 'AGENTKIT_CONFIG="$TK/conf" "$KIT" status --json 2>/dev/null | mj /dev/stdin "t={x[\"id\"]: x for x in d[\"tasks\"]}; assert t[3][\"meets\"]==[] and [x[\"m\"] for x in t[1][\"meets\"]]==[1,2]" && tk show 3 --json 2>/dev/null | mj /dev/stdin "assert [x[\"topic\"] for x in d[\"meets\"]]==[\"私下開會\"]"'
 check "help: kit task meet" 'kit help 2>&1 | grep -q "^  kit task meet <編號> --with " && kit help 2>&1 | grep -q "^  kit task meet <編號> --close "'
-check "api: 1.62" '[ "$(kit api)" = 1.62 ]'
+check "api: 1.63" '[ "$(kit api)" = 1.63 ]'
 if [ -n "$PWSH" ]; then
     for c in "list" "list --all" "list --json" "list --all --find parser --json" "show 1" "show 1 --json" "show 2" "show 3 --json" "act 1 2 done --proof 測過#1 --json" "act 1 7 done --proof 測過#1 --json" "act 1 x --after 6 --json" "act 1 x --after 9" "meet 1 --close x --json" "meet 1 --with Bad x" "meet 1 --with a,b,c,d,e,f,g x --json" "meet 1 --with a,,b x" "meet 1 x"; do
         # shellcheck disable=SC2086
