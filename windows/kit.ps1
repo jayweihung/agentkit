@@ -6055,6 +6055,7 @@ function Cmd-Pending($rest) { # kit pending | kit pending add "<what>" [--id ID]
     if ($ckw -and -not $ck) { Die-C usage '--check-what 要跟 --check 一起給（檢查在看什麼）' }
     if ($ch.Count -eq 0 -and -not $fyi -and ($stp.Count -or $ck -or $text.StartsWith('要你做', [StringComparison]::Ordinal) -or $text.StartsWith('請你', [StringComparison]::Ordinal))) { $ch.Add('做好了') }   # (#198: 要你做 has 做好了 to press)
     if ($text -cnotmatch '^驗收' -and $text -match '審自己|自己(開)?的 ?PR|approve.*own|review.*own') { Die-C self-review '不能審、放行自己開的 PR 不用問站長：請別格開同一支 PR（kit task act <卡> "重開這支 PR" --agent <別格>），由你來審，或交給 t1h／t2 審' }   # (#224; an acceptance ask, 驗收…, only describes the work)
+    if ($text.StartsWith('要你做', [StringComparison]::Ordinal) -and -not ($stp.Count -or $sy -or @($pgs).Count) -and $text -notmatch 'https?://') { Die-C usage '「要你做」要寫怎麼做：每一步一個 --step（要打的加 --copy "指令"，要開的加 --open 網址或說明頁），或把連結寫在題目裡' }   # (as unix/kit, #152)
     if ($id -cmatch '^(real|key|secret|dbw|del|money|sec)-' -and -not $sign) { Die-C usage "$($Matches[1])- 開頭的題目要站長本人答：加 --sign（指紋簽章）。這些前綴是真錢（real-）、金鑰密碼（key-、secret-）、正式資料庫寫入（dbw-）、刪找不回的資料（del-）、花錢（money-）、放寬資安（sec-）" }   # (home/t2, #95)
     $au = ''
     if ($df) {                                                       # no one answers by then: kit answers with it (Pend-Expire)
@@ -6094,6 +6095,8 @@ function Cmd-Pending($rest) { # kit pending | kit pending add "<what>" [--id ID]
     catch { Die-C no-write "寫不進 $PendDir" }
     $th = Task-Here $tk $ht[0]; if ($th) { Task-Add $th[1] 'ask' $text $id $ht[1] $ht[0] }   # the task (--task, else the tab's): an ask line
     Say "記下了：${id}（等到了跑 kit pending done ${id}）"
+    if ($ht[0] -and -not $script:Quiet) { $o = @(foreach ($k in @(Pend-Ids)) { if ($k -ceq $id) { continue }; $r = Pend-Read $k; if ($r -and [string]$r[5] -ceq $ht[0] -and -not $r[9]) { "  ${k}：$($r[3])" } })   # the tab's other open questions (as unix/kit, #152)
+        if ($o.Count) { Warn ("這格還有這些題沒回，同一件事就收掉一題（kit pending done <名字>），別讓站長看兩次：`n" + ($o -join "`n")) } }
 }
 # ---------- kit decisions verify: the signed answers in decisions.log, checked against the pinned public key (as unix/kit) ----------
 function Cmd-Decisions($rest) { # kit decisions verify [--pub B64|@FILE] [--json] : exit 1 when one is signed wrong or not signed
@@ -7975,7 +7978,7 @@ function Cmd-Task($rest) { # kit task new|list|show|say|set|take|done|act|meet|s
     $rest = @($pre.ToArray())
     if ($on -and $on -cnotmatch '^[A-Za-z0-9_][A-Za-z0-9._-]*\z') { Die-C usage "--on 只能是 hc 的機器名稱：$on" }
     $json = $false; foreach ($a in $rest) { if ([string]$a -ceq '--') { break }; if ([string]$a -ceq '--json') { $json = $true; $script:JsonOut = $true; break } }
-    $all = $false; $find = ''; $ch = ''; $to = ''; $priv = $false; $kind = 'reply'; $ans = ''; $off = $false; $dd = $false; $pos = New-List; $aft = New-List; $wi = ''; $cl = $false; $hook = $false; $wt = ''; $eta = ''; $fm = ''; $mst = ''; $mc = ''; $tre = ''; $fr = ''; $ff = ''; $rd = ''; $hw = ''; $mop = New-List; $mrc = ''; $pf = $null; $wy = $null; $og = ''; $od = ''; $ow = ''
+    $met = $false; $all = $false; $find = ''; $ch = ''; $to = ''; $priv = $false; $kind = 'reply'; $ans = ''; $off = $false; $dd = $false; $pos = New-List; $aft = New-List; $wi = ''; $cl = $false; $hook = $false; $wt = ''; $eta = ''; $fm = ''; $mst = ''; $mc = ''; $tre = ''; $fr = ''; $ff = ''; $rd = ''; $hw = ''; $mop = New-List; $mrc = ''; $pf = $null; $wy = $null; $og = ''; $od = ''; $ow = ''
     for ($i = 0; $i -lt $rest.Count; $i++) {
         $a = [string]$rest[$i]
         if (-not $dd) {
@@ -7989,6 +7992,7 @@ function Cmd-Task($rest) { # kit task new|list|show|say|set|take|done|act|meet|s
             if ($sa -cin 'stopcheck:--json', 'page:--json') { continue }
             if ($sa -ceq 'stopcheck:--hook') { $hook = $true; continue }
             if ($sa -cin 'list:--all', 'done:--all') { $all = $true; continue }
+            if ($sa -ceq 'done:--met') { $met = $true; continue }
             if ($sa -ceq 'new:--private') { $priv = $true; continue }
             if ($sa -ceq 'take:--off') { $off = $true; continue }
             if ($sa -cin 'set:--from', 'set:--file', 'set:--read', 'set:--how') { if ($i + 1 -ge $rest.Count) { Die-C usage $use }; $v = [string]$rest[++$i]
@@ -8140,14 +8144,19 @@ function Cmd-Task($rest) { # kit task new|list|show|say|set|take|done|act|meet|s
             # an action not done: the card done, nothing wakes or lists it again (as unix/kit; qt-app, #87; #152): refused; --all: closed with it
             $bl = (@(foreach ($c in @(Task-Open $tn[1])) { "#$($c[0]) $($c[3])（$(if ($c[1]) { $c[1] } else { '沒指定給誰' })$(if ($c[2]) { "，等 $($c[2])" })）" }) -join '、')
             if ($bl -and -not $all) { Die-C usage "任務 #$($tn[0]) 還有沒做完的行動：${bl}。先標做完（kit task act $($tn[0]) K done --proof …），別格的請它標或改派（kit task act $($tn[0]) K --agent …）；真的整張不做了，加 --all 一起關" }
+            $lines = @([IO.File]::ReadAllLines($tn[1], $Utf8) | ForEach-Object { , $_.Split("`t") } | Where-Object { $_.Count -ge 5 -and $_[0] -cmatch '^[0-9]+\z' })
+            $jy = (@($lines | Where-Object { $_[1] -cin 'reply', 'fyi' -and -not $_[2] -and -not $_[3] -and $_[4] -cnotmatch '^(事件：|巡邏：)' -and $_[4] -match '也要|一定要|還要|記得要|務必|必須' } | ForEach-Object { "「$(([string]$_[4]).Substring(0, [Math]::Min(120, ([string]$_[4]).Length)))」" }) -join '')
+            if ($jy -and -not $met -and -not $all) { Die-C usage "任務 #$($tn[0]) 站長在卡上要求過：${jy}。每一項都做到了再收（--proof 寫怎麼驗的），再加 --met；還沒做到就加成行動（kit task act $($tn[0]) `"…`"）" }   # (as unix/kit, #152)
             Task-Add $tn[1] 'done' $tx '' $ht[1] $ht[0] '' $tp
+            $gone = @(foreach ($k in @($lines | Where-Object { $_[1] -ceq 'ask' -and $_.Count -ge 6 -and $_[5] -and $_[4] -cnotmatch '^驗收' } | ForEach-Object { [string]$_[5] } | Sort-Object -Unique)) {   # its open questions go with it, not its 驗收 (as unix/kit, #152)
+                if ($k -cmatch '^[A-Za-z0-9._-]+\z' -and (Test-Path -LiteralPath (Join-Path $PendDir $k) -PathType Leaf)) { $q0 = $script:Quiet; $script:Quiet = $true; try { Cmd-Pending @('done', $k) } catch { } finally { $script:Quiet = $q0 }; if (-not (Test-Path -LiteralPath (Join-Path $PendDir $k))) { $k } } })
             $uk = New-List; $uk.Add("task:$($tn[0]):patrol"); $ak = 0   # what is still queued for this card: not needed now
             foreach ($l in @([IO.File]::ReadAllLines($tn[1], $Utf8))) { $c = $l.Split("`t"); if ($c.Count -ge 5 -and $c[0] -cmatch '^[0-9]+\z') { if ($c[1] -ceq 'act') { $ak++; $uk.Add("task:$($tn[0]):act:$ak") } elseif ($c[1] -ceq 'wait' -and -not $uk.Contains("task:$($tn[0]):event:$($c[4])")) { $uk.Add("task:$($tn[0]):event:$($c[4])") } } }
             foreach ($x in @(Task-EvKeys $tn[0] $tn[1] @('all'))) { if (-not $uk.Contains($x)) { $uk.Add($x) } }   # (as the event had the key)
             Task-Unqueue $tn[0] $tn[1] $uk.ToArray()
             $out = @(Task-Cards 'tabs' @($tn[0]))                         # the tabs that took it: tab.tsv's task off
             foreach ($x in @(if ($out.Count -gt 1) { $out[1..($out.Count - 1)] })) { $t = ([string]$x).Split([char]31)[0]; if ($t -and (Tab-Get (Tab-Dir $t) 'task') -ceq $tn[0]) { Task-TakeTab $t '' } }
-            Say "任務 #$($tn[0]) 做完了，記下了下次怎麼改"; if ($bl) { Say "沒做完的行動跟著關了（不會再叫醒、不會再列）：$bl" }
+            Say "任務 #$($tn[0]) 做完了，記下了下次怎麼改"; if ($bl) { Say "沒做完的行動跟著關了（不會再叫醒、不會再列）：$bl" }; if ($gone.Count) { Say "卡上還沒回的題跟著收了：$($gone -join '、')" }
         }
         'goal' {                                                         # the goal card: who owns it to the end, by when, what counts as reached (as unix/kit)
             if ($np -ne 1 -or -not $og -or -not $od -or -not $ow) { Die-C usage $use }

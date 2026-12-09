@@ -4372,6 +4372,8 @@ cmd_pending() { # kit pending | kit pending add "<what>" [--id ID] [--pid PID | 
     case $text in 驗收*) ;; *審自己*|*自己的\ PR*|*自己的PR*|*自己開的\ PR*|*自己開的PR*|*approve*own*|*review*own*)   # (#224: a PR blocked as "can't review your own" waited hours for jay; an acceptance ask, 驗收…, only describes the work)
         die_c self-review "不能審、放行自己開的 PR 不用問站長：請別格開同一支 PR（kit task act <卡> \"重開這支 PR\" --agent <別格>），由你來審，或交給 t1h／t2 審";;
     esac
+    case $text in 要你做*) [ -n "$stp$sy$PG" ] || case $text in *http://*|*https://*) ;; *)   # (#152 12/9: 「在 App 按一鍵」 was a link to open, a page to press, a line to paste back: jay couldn't find how)
+        die_c usage "「要你做」要寫怎麼做：每一步一個 --step（要打的加 --copy \"指令\"，要開的加 --open 網址或說明頁），或把連結寫在題目裡";; esac;; esac
     case $id in real-*|key-*|secret-*|dbw-*|del-*|money-*|sec-*)                 # only jay himself may answer these (home/t2, #95): his signature, never a default
         [ -n "$sign" ] || die_c usage "${id%%-*}- 開頭的題目要站長本人答：加 --sign（指紋簽章）。這些前綴是真錢（real-）、金鑰密碼（key-、secret-）、正式資料庫寫入（dbw-）、刪找不回的資料（del-）、花錢（money-）、放寬資安（sec-）";;
     esac
@@ -4408,6 +4410,11 @@ cmd_pending() { # kit pending | kit pending add "<what>" [--id ID] [--pid PID | 
         > "$PEND_DIR/$id.tmp" && mv "$PEND_DIR/$id.tmp" "$PEND_DIR/$id" || die_c no-write "寫不進 $PEND_DIR"
     task_here "$tk"; [ -z "$TN" ] || task_add ask "$text" "$id"          # the task (--task, else the tab's): an ask line
     say "記下了：${id}（等到了跑 kit pending done ${id}）"
+    # the other questions this tab still has open: said, so it sees one about the same thing (#152 12/9: tradetest-auth on #226
+    # and key-tradetest-link on #215 were one thing, nobody noticed); it judges, kit can't tell two wordings apart
+    if [ -n "$H_TAB" ] && [ -z "${QUIET:-}" ]; then o=""; for k in $(pend_ids); do [ "$k" != "$id" ] || continue
+        pend_read "$k" && [ "${P_TAB:-}" = "$H_TAB" ] && [ -z "${P_FYI:-}" ] && o="$o$LF  ${k}：${P_WHAT}"; done
+        [ -z "$o" ] || warn "這格還有這些題沒回，同一件事就收掉一題（kit pending done <名字>），別讓站長看兩次：$o"; fi
 }
 
 # ---------- kit decisions verify: the signed answers in decisions.log, checked against the pinned public key ----------
@@ -5532,6 +5539,7 @@ cmd_task() { # kit task new|list|show|say|set|take|done|act|meet|stopcheck ... (
             stopcheck:--json|page:--json) continue;;
             stopcheck:--hook) hook=1; continue;;
             list:--all|done:--all) all=1; continue;;
+            done:--met) tmet=1; continue;;
             new:--private) priv=1; continue;;
             take:--off) off=1; continue;;
             set:--from|set:--file|set:--read|set:--how) [ $# -ge 1 ] || die_c usage "$use"; case $a in --from) fr=$1;; --file) ff=$1;; --read) rd=$1;; *) [ "$1" = read ] || die_c usage "--how 只能是 read"; hw=$1;; esac; shift; continue;;   # (--how read: read on the machine that sends it to the cards)
@@ -5676,12 +5684,22 @@ EOF
             # an action not done: the card done, nothing wakes or lists it again (qt-app, #87; #152): refused; --all: closed with it
             x=$(task_open | awk -F'\t' '{ printf "#%s %s（%s%s）、", $1, $4, ($2 != "" ? $2 : "沒指定給誰"), ($3 != "" ? "，等 " $3 : "") }')
             [ -z "$x" ] || [ -n "$all" ] || die_c usage "任務 #${TN} 還有沒做完的行動：${x%、}。先標做完（kit task act ${TN} K done --proof …），別格的請它標或改派（kit task act ${TN} K --agent …）；真的整張不做了，加 --all 一起關"
+            # what jay asked for on the card (his own lines: 也要, 一定要…) is checked before it closes (#152 12/9: 帳務也要對好 was
+            # left out of #205's 完成條件, which said only 下一單成交): listed, closed only with --met (each one done)
+            y=$(LC_ALL=C awk -F'\t' '$1 ~ /^[0-9]+$/ && NF >= 5 && ($2 == "reply" || $2 == "fyi") && $3 == "" && $4 == "" && $5 !~ /^(事件：|巡邏：)/ && $5 ~ /也要|一定要|還要|記得要|務必|必須/ { printf "「%s」", substr($5, 1, 120) }' "$TF")
+            [ -z "$y" ] || [ -n "${tmet:-}" ] || [ -n "$all" ] || die_c usage "任務 #${TN} 站長在卡上要求過：${y}。每一項都做到了再收（--proof 寫怎麼驗的），再加 --met；還沒做到就加成行動（kit task act ${TN} \"…\"）"
             task_add done "$TX" "" "$H_AGENT" "$H_TAB" "$TPF"
+            # its questions to jay still open go with it (#152 12/9: 27 open, old ones nobody closed); its 驗收 stays, that is what he looks at once it is done
+            y=""; for k in $(LC_ALL=C awk -F'\t' '$1 ~ /^[0-9]+$/ && $2 == "ask" && $6 != "" && $5 !~ /^驗收/ { print $6 }' "$TF" | sort -u); do
+                case $k in *[!A-Za-z0-9._-]*) continue;; esac
+                [ -f "$PEND_DIR/$k" ] || continue
+                ( QUIET=1 cmd_pending done "$k" ) >/dev/null 2>&1 && y="$y${y:+、}$k"; done
             set -- "task:${TN}:patrol" $(LC_ALL=C awk -F'\t' -v n="$TN" '$1 ~ /^[0-9]+$/ && NF >= 5 { if ($2 == "act") print "task:" n ":act:" ++k; else if ($2 == "wait" && !w[$5]++) print "task:" n ":event:" $5 }' "$TF")
             task_unqueue "$@" $(task_evkeys all | grep -vxF "$(printf '%s\n' "$@")")   # what is still queued for this card: not needed now (an event's key as it had it)
             task_cards tabs "$TF" | sed 1d | while IFS=$US read -r t a; do                 # the tabs that took it: tab.tsv's task off
                 [ -z "$t" ] || [ "$(tab_get "$(tab_dir "$t")" task)" != "$TN" ] || task_take_tab "$t" ""; done
-            say "任務 #${TN} 做完了，記下了下次怎麼改"; [ -z "$x" ] || say "沒做完的行動跟著關了（不會再叫醒、不會再列）：${x%、}";;
+            say "任務 #${TN} 做完了，記下了下次怎麼改"; [ -z "$x" ] || say "沒做完的行動跟著關了（不會再叫醒、不會再列）：${x%、}"
+            [ -z "$y" ] || say "卡上還沒回的題跟著收了：${y}";;
         goal)                                                           # the goal card: who owns it to the end, by when, what counts as reached
             [ $np = 1 ] && [ -n "$og" ] && [ -n "$od" ] && [ -n "$ow" ] || die_c usage "$use"
             task_n "$p1"
