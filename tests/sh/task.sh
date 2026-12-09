@@ -13,7 +13,7 @@ FHC="$TK/fakehc"; printf '#!/bin/sh\ncase "$*" in *--help) echo "--ttl"; exit 0;
 tk() { ( cd "$W" && AGENTKIT_CONFIG="$TK/conf" "$KIT" task "$@" ); }
 tp() { ( cd "$W" && AGENTKIT_CONFIG="$TK/conf" "$PWSH" -NoProfile -File "$HERE/../windows/kit.ps1" task "$@" ); }
 TD="$TK/conf/notes/tasks"
-CARD='["id","title","channel","state","agents","tabs","since","at","last","said","pages","private","asks","acts","meets","asking","shas","stuck","stuck_you"]'
+CARD='["id","title","channel","state","agents","tabs","since","at","last","said","pages","private","asks","acts","meets","asking","shas","stuck","stuck_you","for_you","for_you_why"]'
 MEET='["m","topic","with","open","at","replies","step","members","options","conclusion"]'
 ACT='["k","text","agent","after","done","proof","at","wait","now"]'
 EV='["at","kind","agent","tab","text","extra"]'
@@ -73,10 +73,10 @@ if [ -n "$PWSH" ]; then a=$(AGENTKIT_CONFIG="$TK/conf" "$KIT" status --json --fi
 ( cd "$W" && AGENTKIT_CONFIG="$TK/conf" "$KIT" pending done pg1 ) >/dev/null 2>&1
 cp "$TK/c2p" "$TD/2.tsv"; : > "$FHC/log"
 out=$(tk list --find parser --json 2>/dev/null); o2=$(tk list --find "看一下 #12" 2>&1)
-check "task list --find: the title or anything said" 'printf "%s" "$out" | mj /dev/stdin "assert [x[\"id\"] for x in d[\"tasks\"]]==[1]" && echo "$o2" | grep -q "^#1 \[review\] 修 parser 的 bug（#my-repo，dev，剛剛）$"'
+check "task list --find: the title or anything said" 'printf "%s" "$out" | mj /dev/stdin "assert [x[\"id\"] for x in d[\"tasks\"]]==[1]" && echo "$o2" | grep -q "^【你開的】#1 \[review\] 修 parser 的 bug（#my-repo，dev，剛剛）$"'
 o1=$(tk done 2 "早點寫測試" --proof 測過#1 2>&1); r1=$?
 o2=$(tk list 2>&1); o3=$(tk list --all --json 2>/dev/null)
-check "task done: kept with what to do better, gone from list and status, in list --all" '[ $r1 -eq 0 ] && [ "$(tail -n 1 "$TD/2.tsv" | cut -f2,5)" = "$(printf "done\t早點寫測試")" ] && ! echo "$o2" | grep -q "^#2 " && echo "$o2" | grep -q "^#3 " && printf "%s" "$o3" | mj /dev/stdin "assert [x[\"state\"] for x in d[\"tasks\"]]==[\"doing\",\"done\",\"review\"]" && AGENTKIT_CONFIG="$TK/conf" "$KIT" status --json 2>/dev/null | mj /dev/stdin "assert [x[\"id\"] for x in d[\"tasks\"]]==[3,1]"'
+check "task done: kept with what to do better, gone from list and status, in list --all" '[ $r1 -eq 0 ] && [ "$(tail -n 1 "$TD/2.tsv" | cut -f2,5)" = "$(printf "done\t早點寫測試")" ] && ! echo "$o2" | grep -qE "^(.*】)?#2 " && echo "$o2" | grep -qE "^(.*】)?#3 " && printf "%s" "$o3" | mj /dev/stdin "assert [x[\"state\"] for x in d[\"tasks\"]]==[\"doing\",\"done\",\"review\"]" && AGENTKIT_CONFIG="$TK/conf" "$KIT" status --json 2>/dev/null | mj /dev/stdin "assert [x[\"id\"] for x in d[\"tasks\"]]==[3,1]"'
 check "task done: the tabs that took it no longer say it in tab.tsv" '[ -z "$(awk -F"\t" "\$1 == \"task\" { print \$2 }" "$TK/conf/tabs/t7/tab.tsv")" ]'
 out=$(tk show 2 2>&1)
 check "task show: for people" '[ "$out" = "$(printf "#2 寫 README\n狀態：done　頻道：#my-repo　接的：dev\n下次怎麼改：早點寫測試\n驗證過：測過#1")" ]'
@@ -165,7 +165,7 @@ check "task meet: a bad or empty agent name, 7 agents, no --with, too long, no t
 tk meet 3 --with qa "私下開會" >/dev/null 2>&1
 check "status --json: a private one's meets: []; show: there" 'AGENTKIT_CONFIG="$TK/conf" "$KIT" status --json 2>/dev/null | mj /dev/stdin "t={x[\"id\"]: x for x in d[\"tasks\"]}; assert t[3][\"meets\"]==[] and [x[\"m\"] for x in t[1][\"meets\"]]==[1,2]" && tk show 3 --json 2>/dev/null | mj /dev/stdin "assert [x[\"topic\"] for x in d[\"meets\"]]==[\"私下開會\"]"'
 check "help: kit task meet" 'kit help 2>&1 | grep -q "^  kit task meet <編號> --with " && kit help 2>&1 | grep -q "^  kit task meet <編號> --close "'
-check "api: 1.64" '[ "$(kit api)" = 1.64 ]'
+check "api: 1.65" '[ "$(kit api)" = 1.65 ]'
 if [ -n "$PWSH" ]; then
     for c in "list" "list --all" "list --json" "list --all --find parser --json" "show 1" "show 1 --json" "show 2" "show 3 --json" "act 1 2 done --proof 測過#1 --json" "act 1 7 done --proof 測過#1 --json" "act 1 x --after 6 --json" "act 1 x --after 9" "meet 1 --close x --json" "meet 1 --with Bad x" "meet 1 --with a,b,c,d,e,f,g x --json" "meet 1 --with a,,b x" "meet 1 x"; do
         # shellcheck disable=SC2086
@@ -1093,6 +1093,17 @@ rv0=$(printf "%s\n" "記在任務 #1 了（送給 t31）" "記下審查：abcdef
 check "task say \"<sha> 給過\": the one action waiting review:<sha> woken (met, reviewed), \"要改\": fail; two shas, no verdict, kit's patrol (過了預計時間), a question (可以合嗎？), already reviewed, notice: nothing; kind hc too (from: who sent it); --json: no extra line" '[ "$rv1" = "$rv0" ]'
 if [ -n "$PWSH" ]; then rv2=$(rvq "$PWSH" -NoProfile -File "$HERE/../windows/kit.ps1")
     check "kit.ps1 task say \"<sha> 給過\": the same" 'same "$rv2" "$rv1"'; fi
+rvb() { # rvb KIT... : 「退一點，改好我就給過」, 「審過，退一點」 (#234: recorded ok, and nothing), 「b870cff 給過」: each card's met line
+    rm -rf "$RV"; mkdir -p "$RV/w"
+    ( cd "$RV/w"; export AGENTKIT_CONFIG="$RV/conf" PATH="$FHC:$PATH"; unset HC_TERMINAL_ID KIT_TAB
+      for i in 1 2 3; do KIT_TAB=t31 "$@" task new "審 $i" >/dev/null 2>&1; KIT_TAB=t31 "$@" task act $i "等審查" --wait review:$( [ $i = 3 ] && echo b870cff || echo abcdef1234 ) >/dev/null 2>&1; done
+      KIT_TAB=t32 "$@" task say 1 "abcdef12 退一點，改好我就給過" >/dev/null 2>&1; KIT_TAB=t32 "$@" task say 2 "abcdef12 審過，退一點" >/dev/null 2>&1; KIT_TAB=t32 "$@" task say 3 "b870cff 給過" >/dev/null 2>&1
+      for i in 1 2 3; do awk -F'\t' -v i=$i '$2 == "met" { print i, $6 }' "$AGENTKIT_CONFIG/notes/tasks/$i.tsv"; done )
+}
+rb1=$(rvb "$KIT")
+check "review verdict: 「退一點，改好我就給過」 and 「審過，退一點」 fail, 「b870cff 給過」 ok (#234)" '[ "$rb1" = "$(printf "1 1|fail\n2 1|fail\n3 1|ok")" ]'
+if [ -n "$PWSH" ]; then rb2=$(rvb "$PWSH" -NoProfile -File "$HERE/../windows/kit.ps1")
+    check "kit.ps1 review verdict 退, 改好: the same (#234)" '[ "$rb2" = "$rb1" ]'; fi
 # ---------- kit event ci … ok: the commit's Action: K marked done on its Task: card; kit task check-commit checks Action: (卡 #71 行動 16) ----------
 AR="$T/actrepo"; git init -q "$AR"; F3="$TK/fhc3"; mkdir -p "$F3" "$TK/afar"; printf 'tasks=store\nmachine=far1\n' > "$TK/afar/office.conf"
 printf '#!/bin/sh\nprintf "%%s\\n" "$*" >> "%s/log"\n' "$F3" > "$F3/hc"; chmod +x "$F3/hc"
@@ -1433,4 +1444,37 @@ check "ask:<cell> that said something on the card since: its time and first 40 c
 -3600" ]'
 if [ -n "$PWSH" ]; then ad2=$(ad "$PWSH" -NoProfile -File "$HERE/../windows/kit.ps1")
     check "kit.ps1 ask:<cell> its last word: the same" '[ "$ad2" = "$ad1" ]'; fi
+# ---------- #259: for_you on each card (opened, ask, accept, none) in list/show --json and list's text; patrol closes an internal card whose actions all finished 2 hours ago ----------
+FY="$T/fy259"
+fy() { # fy KIT... : each card's for_you / for_you_why, list's text, then the patrol's auto-closes and each card's state and done line
+    rm -rf "$FY"; mkdir -p "$FY/conf/notes/tasks" "$FY/w"; n=$(date +%s)
+    ( cd "$FY/w"; export AGENTKIT_CONFIG="$FY/conf" PATH="$FHC:$PATH"; unset HC_TERMINAL_ID KIT_TAB
+      KIT_TAB=t1 "$@" task new "內部修" >/dev/null 2>&1; "$@" task new "站長開的" >/dev/null 2>&1; KIT_TAB=t1 "$@" task new --by-owner "App 開的" >/dev/null 2>&1
+      KIT_TAB=t1 "$@" office say --by-owner "手機說的" >/dev/null 2>&1
+      KIT_TAB=t1 "$@" task new "要問" >/dev/null 2>&1; KIT_TAB=t1 "$@" pending add --keep --id q5 --task 5 "要不要上線" --choice 要 >/dev/null 2>&1
+      KIT_TAB=t1 "$@" pending add --keep --id v5 --task 5 "驗收：看第五張" --choice 通過 >/dev/null 2>&1
+      KIT_TAB=t1 "$@" task new "做好了" >/dev/null 2>&1; KIT_TAB=t1 "$@" pending add --keep --id v6 --task 6 "驗收：看一下" --choice 通過 --choice 要改 >/dev/null 2>&1
+      KIT_TAB=t1 "$@" task new "只通知" >/dev/null 2>&1; KIT_TAB=t1 "$@" pending add --keep --fyi --id f7 --task 7 "知道一下" >/dev/null 2>&1
+      "$@" event ci abc1234 fail --channel ops >/dev/null 2>&1
+      "$@" task list --json 2>/dev/null | mj /dev/stdin "print(\" \".join(\"%d:%s:%s\" % (t[\"id\"], t[\"for_you\"], t[\"for_you_why\"]) for t in d[\"tasks\"]))"
+      "$@" task show 5 --json 2>/dev/null | mj /dev/stdin "print(d[\"for_you\"], d[\"for_you_why\"], \",\".join(list(d)[18:21]))"
+      "$@" task list 2>/dev/null | cut -d'（' -f1
+      d() { printf '%s\tnew\t\tt1\t%s\t\n%s\ttake\t\tt1\t\t\n%s\tact\t\tt1\t修好\t|\n%s\tactdone\t\tt1\t修好\t1\t%s\n' $((n - 20000)) "$2" $((n - 20000)) $((n - 20000)) "$3" "$4" > "$FY/conf/notes/tasks/$1.tsv"; }
+      d 11 "收這張" $((n - 7300)) "abc1234 CI 綠，跑了 tests/sh/task.sh 的這一段看到全過，一二三四五六七八九十一二三四五六七八九十一二三四五六七八九十"
+      printf '%s\tact\t\tt1\t再驗\t|\n%s\tactdone\t\tt1\t再驗\t2\t#7 合併\n' $((n - 9000)) $((n - 9000)) >> "$FY/conf/notes/tasks/11.tsv"
+      d 12 "有驗證" $((n - 7300)) "#3 過"; printf '%s\tset\t\tt1\t跑 api.sh\tverify\n' $((n - 20000)) >> "$FY/conf/notes/tasks/12.tsv"
+      d 13 "有題" $((n - 7300)) "#3 過"; KIT_TAB=t1 "$@" pending add --keep --fyi --id f13 --task 13 "順便說" >/dev/null 2>&1
+      d 14 "才一小時" $((n - 3600)) "#3 過"
+      d 15 "站長的" $((n - 7300)) "#3 過"; sed -i.b 's/\tnew\t\tt1\t/\tnew\t\t\t/' "$FY/conf/notes/tasks/15.tsv"; rm -f "$FY/conf/notes/tasks/15.tsv.b"
+      : > "$FHC/log"; "$@" office patrol 2>&1 | grep 自動收; cp "$FHC/log" "$FY/hc"
+      for f in 11 12 13 14 15; do printf '#%s ' "$f"; "$@" task show "$f" --json 2>/dev/null | mj /dev/stdin "print(d[\"state\"], d[\"proof\"])"; done
+      grep "	done	" "$FY/conf/notes/tasks/11.tsv" | cut -f2,5,6 ) 2>&1
+}
+fy1=$(fy "$KIT")
+check "for_you: an agent's card none, no tab/agent or --by-owner (task new, office say) opened, a question ask (counted, before 驗收), 驗收 accept, --fyi none, kit's event card none (#259)" '[ "$(printf "%s\n" "$fy1" | sed -n 1p)" = "8:none:不用你做事 7:none:不用你做事 6:accept:要你驗收 5:ask:有 1 題要你答 4:opened:你開的 3:opened:你開的 2:opened:你開的 1:none:不用你做事" ]'
+check "task show --json: for_you, for_you_why after stuck_you (#259)" '[ "$(printf "%s\n" "$fy1" | sed -n 2p)" = "ask 有 1 題要你答 stuck_you,for_you,for_you_why" ]'
+check "task list: a card for you starts with why (#259)" 'printf "%s\n" "$fy1" | grep -qx "【有 1 題要你答】#5 \[new\] 要問" && printf "%s\n" "$fy1" | grep -qx "【要你驗收】#6 \[new\] 做好了" && printf "%s\n" "$fy1" | grep -qx "【你開的】#2 \[new\] 站長開的" && printf "%s\n" "$fy1" | grep -qx "#1 \[new\] 內部修"'
+check "patrol: a card not for you, every action done 2 hours, no verify: done with the actions' proofs (cut) and 內部卡做完自動收; not with verify, an open question, done an hour ago, or yours; no one woken (#259)" '[ "$(printf "%s\n" "$fy1" | grep -c 自動收了)" = 1 ] && printf "%s\n" "$fy1" | grep -qx "#11 done 自動收：行動都做完 2 小時，#1 abc1234 CI 綠，跑了 tests/sh/task.sh 的這一段看到全過，一二三四五六七八九十一二三四五六七八…；#2 #7 合併" && printf "%s\n" "$fy1" | grep -qx "#12 doing None" && printf "%s\n" "$fy1" | grep -qx "#13 doing None" && printf "%s\n" "$fy1" | grep -qx "#14 doing None" && printf "%s\n" "$fy1" | grep -qx "#15 doing None" && printf "%s\n" "$fy1" | grep -q "^done	內部卡做完自動收	$" && ! grep -q "#11" "$FY/hc"'
+if [ -n "$PWSH" ]; then fy2=$(fy "$PWSH" -NoProfile -File "$HERE/../windows/kit.ps1")
+    check "kit.ps1 #259 for_you, list text, patrol auto-close: the same" 'same "$fy1" "$fy2"'; fi
 finish

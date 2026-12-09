@@ -13,7 +13,7 @@ KIT_LIB=$(cd "$(dirname "$0")" && pwd)
 KIT_VERSION=$(cat "$KIT_LIB/VERSION" 2>/dev/null || cat "$KIT_LIB/../VERSION" 2>/dev/null || echo dev)
 # what programs read (kit api): MAJOR.MINOR; MAJOR +1 when something changes incompatibly, MINOR +1 when fields or
 # commands are added. kit.ps1 has the same.
-KIT_API=1.64
+KIT_API=1.65
 KIT_CONF=${AGENTKIT_CONFIG:-$HOME/.config/agentkit}
 KIT_SRC=${AGENTKIT_SOURCES:-$HOME/agentkit}
 MACHINE="$KIT_CONF/machine.yaml"
@@ -4534,7 +4534,8 @@ TASK_STATUS_MAX=30     # kit status --json: the newest not-done tasks
 # kind and key (a sha: either one a prefix of the other) and is not met). patrol also prints "id US timeup US k US agent US tab
 # US text US channel US key" of a time wait whose time came, "id US overdue ..." (as pz, extra "owner US k US kind:key US
 # minutes over") of a wait past its eta, "id US unwired US kind" of an open wait whose kind is not in ENVIRON TASK_EVS (,ci,pr,). all: done ones too; find (ENVIRON TASK_FIND): a line's text has it; the items that still wait
-# (ENVIRON TASK_PEND: "id TAB since" lines).
+# (ENVIRON TASK_PEND: "id TAB since TAB q|f|v" lines: a question, --fyi, 驗收). autodone: "id US proof" of a card for_you none,
+# doing, every action done 2 hours or more, no verify, no open question (#259).
 TASK_AWK='
 function q(s,   i) { gsub(/\\/, "\\\\", s); gsub(/"/, "\\\"", s); while ((i = index(s, "\037"))) s = substr(s, 1, i - 1) "\\n" substr(s, i + 1)
     gsub(/[\001-\037]/, "", s); return "\"" s "\"" }
@@ -4588,7 +4589,7 @@ function cc(s, m,   i, c, b) { gsub(/\037/, " ", s); c = 0; for (i = 1; i <= len
 function ct(s,   p) { if (length(s) > 80) { p = 81; while (p > 1 && substr(s, p, 1) >= "\200" && substr(s, p, 1) < "\300") p--; s = substr(s, 1, p - 1) }; return s }   # as office_cut
 function flush(   i, j, k, st, ti, ch, go, ve, wy, bd, pv, ls, last, sd, since, hit, na, nt, ags, agt, tbs, sa, sb, sn, on, seen, ord, no, hide, o, ak, sk, nk, nc, ci, dn, dt, a2, ag, nw, W, x, ok, t, lt, a1, x1, b, bx) {   # (meetings: nm, mi, me, mg, rp, mw, G, ee, mb, mx, my global: awk takes 50 arguments at most)
     if (!n) return
-    split("", uq); la = 0; qa = 0
+    split("", uq); la = 0; qa = 0; fq = 0; fv = 0; fo = 0; fe = 0   # for_you: questions for you, 驗收, you opened it, its new line had no agent nor tab
     hs = ""; hr = ""; hts = ""; htr = ""; nl = 0; split("", LS); split("", LT); split("", LF); split("", LFT); split("", LH); split("", LO); hhs = ""; hhr = ""; split("", mst); split("", mo); split("", mon); split("", mrc); split("", mr)
     gc = ""; lp = ""; pgs = ""; split("", pgu); split("", dp); st = "new"; hit = find == ""; split("", pt); split("", pc); nm = 0; split("", mi); split("", me); mb = ""; split("", wk); split("", ws); split("", we); split("", wm); split("", wr); split("", wn); split("", wp); split("", wpr); split("", wpn)
     split("", gt); split("", nown); split("", nl2); split("", nst); split("", nsi); split("", nwk); split("", nnx); split("", nap)
@@ -4598,8 +4599,8 @@ function flush(   i, j, k, st, ti, ch, go, ve, wy, bd, pv, ls, last, sd, since, 
             if ((k = index(X[i], "次都沒動（")) && X[i] ~ /，請改派或決定$/) { k = substr(X[i], k + length("次都沒動（")); pt["巡邏：" substr(k, 1, index(k, "：") - 1) "，現在卡在哪？"] = T[i] + 0 } }   # (given to the supervisor: that nudge within idle too)
         else { lt = T[i] + 0; split("", pc) }
         if ((K[i] == "reply" || K[i] == "fyi") && index(X[i], "巡邏：") != 1) { if (A[i] B[i] != "") la = i; else if (E[i] != "") uq[i] = 1 }   # you asked someone (kit task say: extra whom); a later word from an agent answers it
-        if (K[i] == "new") { since = T[i]; ti = X[i]; ch = E[i] }
-        else if (K[i] == "set") { if (E[i] == "state") st = X[i]; else if (E[i] == "title") ti = X[i]; else if (E[i] == "channel") ch = X[i]
+        if (K[i] == "new") { since = T[i]; ti = X[i]; ch = E[i]; fe = A[i] B[i] == "" && index(X[i], "根因：") != 1 }   # (a root-cause card: the patrol made it)
+        else if (K[i] == "set") { if (E[i] == "byowner") fo = 1; else if (E[i] == "event") fe = 0; else if (E[i] == "state") st = X[i]; else if (E[i] == "title") ti = X[i]; else if (E[i] == "channel") ch = X[i]
             else if (E[i] == "goal") go = X[i]; else if (E[i] == "verify") ve = X[i]; else if (E[i] == "why") wy = X[i]; else if (E[i] == "bounds") bd = X[i]; else if (E[i] == "private") pv = X[i] == "1"; else if (E[i] == "goalcard") gc = X[i]
             else if (E[i] == "sent") { hs = tk(X[i], 1); hts = tk(X[i], 2); hhs = tk(X[i], 5) } else if (E[i] == "reviewed") { hr = tk(X[i], 1); htr = tk(X[i], 2); hhr = tk(X[i], 5) }
             else if (E[i] == "live" || index(E[i], "live:") == 1) { lm = substr(E[i], 6); if (!(lm in LS)) LO[++nl] = lm; LS[lm] = tk(X[i], 1); LT[lm] = tk(X[i], 2); LF[lm] = tk(X[i], 3); LFT[lm] = tk(X[i], 4); LH[lm] = tk(X[i], 5) } }   # the 3 shas: sent for review, reviewed OK, installed (each machine; live alone: an old line, machine null)
@@ -4622,9 +4623,12 @@ function flush(   i, j, k, st, ti, ch, go, ve, wy, bd, pv, ls, last, sd, since, 
         else if (K[i] == "meetstep") mst[E[i] + 0] = X[i] + 0
         else if (K[i] == "meetopt") { k = E[i] + 0; mo[k, ++mon[k]] = X[i] }
         else if (K[i] == "meetrec") mrc[E[i] + 0] = X[i] + 0
-        else if (K[i] == "ask" && (E[i] in live) && live[E[i]] <= T[i] + 0 && !(E[i] in sk)) { sk[E[i]] = 1; ak = ak (nk++ ? ", " : "") q(E[i]); if (nk == 1) { a1 = T[i] + 0; x1 = X[i] } }
+        else if (K[i] == "ask" && (E[i] in live) && live[E[i]] <= T[i] + 0 && !(E[i] in sk)) { sk[E[i]] = 1; ak = ak (nk++ ? ", " : "") q(E[i]); if (nk == 1) { a1 = T[i] + 0; x1 = X[i] }
+            if (lk[E[i]] == "v") fv++; else if (lk[E[i]] != "f") fq++ }
     }
     for (i = la + 1; i <= n; i++) if (i in uq) { qa = i; break }   # asking: your oldest question not answered yet
+    if (gc != "") fe = 0   # (a goal card: the patrol opened it for a goal number)
+    fy = fq ? "ask" : fv ? "accept" : fo || fe ? "opened" : "none"; fw = fq ? "有 " fq " 題要你答" : fv ? "要你驗收" : fo || fe ? "你開的" : "不用你做事"   # (#259) how the card is for you
     # each action now (#93): done; waiting (its --wait not met yet, or the actions it comes after); doing (its owner said something on
     # the card, or set a wait, since it was given; or its wait was met); idle (none of that since it was given)
     for (j = 1; j <= nc; j++) { i = ci[j]; x = ax(E[i]); nown[j] = x != "" ? x : A[i] != "" ? A[i] : B[i]; jbt = x != "" ? "" : B[i]; jt0 = (j in gt) ? gt[j] : T[i] + 0
@@ -4640,7 +4644,10 @@ function flush(   i, j, k, st, ti, ch, go, ve, wy, bd, pv, ls, last, sd, since, 
     sw = ""; sy = 0; if (st != "done") for (j = 1; j <= nc; j++) if (nst[j] == "idle" || nst[j] == "waiting") {   # the card: where it is stuck now (its first action not done nor moving)
         sy = nown[j] == "" || index(nwk[j], "ask:") == 1 && (substr(nwk[j], 5) in live)   # sy: on jay (his action, or a question of his: kit pending) — else on a tab or a program (#240: 等 CI showed as 卡在)
         sw = "行動 #" j (nst[j] == "idle" ? " 還沒動" : " 等" wtx(nwk[j])) "（" (nown[j] != "" ? nown[j] : "你") "，" ((j in nap) ? wky(j) " " hm(T[nap[j]]) " 回了：" cc(X[nap[j]], 40) : du(nsi[j])) "）"; break }
-    if (since == "" || !hit || (mode ~ /^(json|line|status|patrol|left|event|page|mine)$/ && !all && st == "done") || (max && ++cnt > max)) return
+    if (since == "" || !hit || (mode ~ /^(json|line|status|patrol|left|event|page|mine|autodone)$/ && !all && st == "done") || (max && ++cnt > max)) return
+    if (mode == "autodone") { if (fy != "none" || st != "doing" || nk || ve != "" || !nc) return   # (#259) a card not for you, every action done 2 hours, no 驗證: "id US proof"
+        b = 0; x = ""; for (j = 1; j <= nc; j++) { if (!dn[j]) return; if (dt[j] > b) b = dt[j]; x = x (j > 1 ? "；" : "") "#" j " " cc(dp[j], 60) }
+        if (now - b >= 7200) print id "\037" cc("自動收：行動都做完 2 小時，" x, 95); return }
     if (mode == "patrol") for (j = 1; j <= nc; j++) if ((nst[j] == "doing" || nst[j] == "idle") && nown[j] != "") print id "\037held\037" j "\037" nown[j] "\037" X[ci[j]]   # what each one holds, not waiting for anything (held_nudge)
     if (mode == "chan") { print ch "\t" st; return }   # kit channel list: "channel TAB state" of every task, done ones too
     for (j = 1; j <= nm; j++) { i = mi[j]; ee = (j in me) ? me[j] : n + 1; mg[j] = split(E[i], G, ","); rp[j] = 0; mw[j] = ""   # meetings: who replied (a reply line of theirs before its end; not a patrol)
@@ -4711,7 +4718,7 @@ function flush(   i, j, k, st, ti, ch, go, ve, wy, bd, pv, ls, last, sd, since, 
             x = wky(j); if (evk ~ /^(ci|scratch|review)$/ ? index(x, evkey) != 1 && index(evkey, x) != 1 : x != evkey) continue
             print id "\037" j "\037" wto(i, on, ord, no) "\037" X[i] "\037" ch }
         return }
-    if (mode == "line") { print "#" id " [" st "] " ti "（" (ch != "" ? "#" ch "，" : "") (agt != "" ? agt "，" : "") ago(T[n]) "）"; return }
+    if (mode == "line") { print (fy != "none" ? "【" fw "】" : "") "#" id " [" st "] " ti "（" (ch != "" ? "#" ch "，" : "") (agt != "" ? agt "，" : "") ago(T[n]) "）"; return }
     if (mode == "text") {
         print "#" id " " ti; print "狀態：" st (ch != "" ? "　頻道：#" ch : "") "　接的：" (agt != "" ? agt : "還沒有人")
         if (go != "") print "目標：" go
@@ -4745,27 +4752,27 @@ function flush(   i, j, k, st, ti, ch, go, ve, wy, bd, pv, ls, last, sd, since, 
         o = o "], \"conclusion\": " ((j in me) ? q(X[me[j]]) : "null") "}" }
     o = o "], \"asking\": " (qa ? "{\"at\": " T[qa] "000, \"to\": " q(E[qa]) "}" : "null")
     o = o ", \"shas\": {\"sent\": " qn(bare(hs)) ", \"sent_tree\": " qn(hts) ", \"sent_kind\": " (hs != "" ? q(kd(hs)) : "null") ", \"sent_how\": " (hs != "" ? q(hw(hhs)) : "null") ", \"reviewed\": " qn(bare(hr)) ", \"reviewed_tree\": " qn(htr) ", \"reviewed_kind\": " (hr != "" ? q(kd(hr)) : "null") ", \"reviewed_how\": " (hr != "" ? q(hw(hhr)) : "null") ", \"live\": " lj() ", \"ok\": " (eqk(hs, hts, hr, htr) == "true" ? "true" : "false") ", \"same\": " (eqk(hs, hts, hr, htr) == "true" && lsame() ? "true" : "false") "}"
-    o = o ", \"stuck\": " (hide ? "null" : qn(sw)) ", \"stuck_you\": " (!hide && sw != "" && sy ? "true" : "false")
+    o = o ", \"stuck\": " (hide ? "null" : qn(sw)) ", \"stuck_you\": " (!hide && sw != "" && sy ? "true" : "false") ", \"for_you\": " q(fy) ", \"for_you_why\": " q(fw)
     if (mode == "show") { o = o ", \"goal\": " qn(go) ", \"goal_card\": " (gc == "" ? "null" : "{\"owner\": " q(gv(1)) ", \"due\": " (gv(2) + 0) "000, \"when\": " q(gv(4)) "}") ", \"proof\": " qn(lp) ", \"verify\": " qn(ve) ", \"why\": " qn(wy) ", \"bounds\": " qn(bd) ", \"thread\": ["; x = 0; for (i = 1; i <= n; i++) if (K[i] != "prog" && !(K[i] == "notice" && later(i))) o = o (x++ ? ", " : "") ev(i); o = o "]" }   # (progress: on its wait only)
     print o "}"
 }
 function ekey(s,   w) { if (!sub(/^事件：/, "", s)) return ""; split(s, w, " "); return w[1] " " w[2] }   # "事件：ci abc1234 …": ci abc1234
 function later(i,   k, j, w) { k = ekey(X[i]); w = X[i]; sub(/^事件：[^ ]* [^ ]* /, "", w); if (k == "" || w !~ /^(queued|running)/) return 0; for (j = i + 1; j <= n; j++) if (K[j] == "notice" && ekey(X[j]) == k) return 1; return 0 }   # (#171: a CI run queued, running, then its result: the result only; results (綠, 紅) all stay)
-BEGIN { FS = "\t"; tzo = (substr(tz, 1, 1) == "-" ? -1 : 1) * (substr(tz, 2, 2) * 3600 + substr(tz, 4, 2) * 60); find = ENVIRON["TASK_FIND"]; evk = ENVIRON["TASK_EVK"]; evkey = ENVIRON["TASK_EVKEY"]; evs = ENVIRON["TASK_EVS"]; htab = ENVIRON["TASK_TAB"]; hagent = ENVIRON["TASK_AGENT"]; hhave = ENVIRON["TASK_HAVE"]; n = split(ENVIRON["TASK_PEND"], L, "\n"); for (i = 1; i <= n; i++) if (split(L[i], P, "\t") == 2) live[P[1]] = P[2] + 0; n = 0 }
+BEGIN { FS = "\t"; tzo = (substr(tz, 1, 1) == "-" ? -1 : 1) * (substr(tz, 2, 2) * 3600 + substr(tz, 4, 2) * 60); find = ENVIRON["TASK_FIND"]; evk = ENVIRON["TASK_EVK"]; evkey = ENVIRON["TASK_EVKEY"]; evs = ENVIRON["TASK_EVS"]; htab = ENVIRON["TASK_TAB"]; hagent = ENVIRON["TASK_AGENT"]; hhave = ENVIRON["TASK_HAVE"]; n = split(ENVIRON["TASK_PEND"], L, "\n"); for (i = 1; i <= n; i++) if (split(L[i], P, "\t") >= 2) { live[P[1]] = P[2] + 0; lk[P[1]] = P[3] }; n = 0 }
 FNR == 1 { flush(); n = 0; id = FILENAME; sub(/.*\//, "", id); sub(/\.tsv$/, "", id) }
 $1 ~ /^[0-9]+$/ && NF >= 5 { n++; T[n] = $1; K[n] = $2; A[n] = $3; B[n] = $4; X[n] = $5; E[n] = $6; PF[n] = $7 }
 END { flush() }'
 task_ids() { ls "$TASK_DIR" 2>/dev/null | sed -n 's/^\([1-9][0-9]*\)\.tsv$/\1/p' | sort -rn; }   # newest first
 task_cards() { # task_cards MODE FILE... : TASK_AWK over them (TASK_ALL, TASK_MAX, TASK_FIND; the cards: the items that still wait)
     local m=$1 id p="" f k; shift
-    case $m in json|line|status|patrol|left|event|page|mine) if [ -z "${TASK_ALL:-}" ] && [ $# -gt 1 ]; then   # (#51: flush drops a done card after the work; 153 of 241 cards, half a second a pass: left out before)
+    case $m in json|line|status|patrol|left|event|page|mine|autodone) if [ -z "${TASK_ALL:-}" ] && [ $# -gt 1 ]; then   # (#51: flush drops a done card after the work; 153 of 241 cards, half a second a pass: left out before)
         k=$(LC_ALL=C awk -F'\t' 'function out() { if (f != "" && !d) print f } FNR == 1 { out(); f = FILENAME; d = 0 }
             $1 ~ /^[0-9]+$/ && NF >= 5 && ($2 == "done" || $2 == "set" && $6 == "state") { d = $2 == "done" || $5 == "done" } END { out() }' "$@")
         set --; while IFS= read -r f; do [ -z "$f" ] || set -- "$@" "$f"; done <<EOF2
 $k
 EOF2
         [ $# -gt 0 ] || return 0; fi;; esac
-    case $m in json|show|status|patrol|left) p=$(pend_ids | while IFS= read -r id; do pend_read "$id" && printf '%s\t%s\n' "$id" "${P_AT:-0}"; done);; esac
+    case $m in json|show|status|patrol|left|line|autodone) p=$(pend_ids | while IFS= read -r id; do pend_read "$id" || continue; k=q; case $P_WHAT in 驗收*) k=v;; esac; [ -z "$P_FYI" ] || k=f; printf '%s\t%s\t%s\n' "$id" "${P_AT:-0}" "$k"; done);; esac   # (q: a question for you, v: 驗收, f: --fyi; #259 for_you)
     TASK_PEND=$p LC_ALL=C awk -v mode="$m" -v now="$(date +%s)" -v all="${TASK_ALL:-}" -v max="${TASK_MAX:-0}" -v wake="${TASK_WAKE:-}" -v idle="${TASK_IDLE:-7200}" -v actidle="${TASK_ACTIDLE:-1800}" -v tz="$(date +%z)" "$TASK_AWK" "$@"
 }
 task_asks() { # "id TAB time TAB N" of every ask line in the task files
@@ -5565,8 +5572,8 @@ goals_show() { # goals_show text|json : the goal numbers last read (office-goals
           print $4 "：" (v != "" ? v : "沒量到") "，上限 " $2 (v == "" ? "" : v + 0 <= $2 + 0 ? "，到了" : "，沒到") "，負責 " $3 (c != "" ? "，任務 #" c : "") }'
 }
 cmd_task() { # kit task new|list|show|say|set|take|done|act|meet|stopcheck ... (README: kit task)
-    local use="用法：kit task new \"一句話\" [--channel 頻道 [--from-msg 訊息編號]] [--to agent] [--private] [--json] | kit task list [--all] [--find 字] [--json] | kit task show <編號> [--json] | kit task say <編號> \"話\" [--kind reply|fyi|notice] [--answers 行動,行動] [--page 說明頁]... [--to agent] [--on 機器] [--json] | kit task set <編號> state|channel|title|goal|verify|why|bounds <值> | kit task set <編號> sent|reviewed|live [sha|--file 檔|--read repo或檔] [--from sha] [--machine 機器] [--on 機器] | kit task take <編號> [--off] | kit task done <編號> \"下次怎麼改\" --proof \"跑了什麼、看到什麼\" [--all] | kit task goal <編號> --owner agent --due HH:MM|\"YYYY-MM-DD HH:MM\" --when \"完成條件\" | kit task act <編號> \"行動\" [--agent agent] [--after 行動編號]... [--wait 種類:鍵 [--eta 分鐘]] [--json] | kit task act <編號> <行動編號> --wait 種類:鍵 [--eta 分鐘] [--json] | kit task act <編號> <行動編號> done --proof \"跑了什麼、看到什麼\" [--json] | kit task act <編號> <行動編號> drop --why \"為什麼不做\" [--json] | kit task act <編號> <行動編號> --agent agent [--json] | kit task meet <編號> --with agent,agent... \"題目\" [--json] | kit task meet <編號> --close \"結論\" [--json] | kit task meet <編號> [--step 1-4] [--option \"做法\"]... [--recommend 第幾個] [--json] | kit task stopcheck [--hook] [--json]"
-    local PG="" cw="" cl="" kown="" sub=${1:-} json="" hook="" hin="" s0="" uw="" all="" find="" ch="" to="" priv="" kind=reply ans="" off="" dd="" np=0 mst="" mop="" mrc="" p1="" p2="" p3="" w0="" w1="" w2="" a t out w tabs="" sent="" fail="" aft="" nk k j x ag ok wi="" cl="" far="" args wt="" eta="" sfx fm="" uq="" on="" f fb="" mc="" tre="" fr="" ff="" rd="" hw="" pf="" og="" od="" ow="" rv="" aa=null AA_TO="" AA_K="" wy="" pre=()
+    local use="用法：kit task new \"一句話\" [--channel 頻道 [--from-msg 訊息編號]] [--to agent] [--private] [--by-owner] [--json] | kit task list [--all] [--find 字] [--json] | kit task show <編號> [--json] | kit task say <編號> \"話\" [--kind reply|fyi|notice] [--answers 行動,行動] [--page 說明頁]... [--to agent] [--on 機器] [--json] | kit task set <編號> state|channel|title|goal|verify|why|bounds <值> | kit task set <編號> sent|reviewed|live [sha|--file 檔|--read repo或檔] [--from sha] [--machine 機器] [--on 機器] | kit task take <編號> [--off] | kit task done <編號> \"下次怎麼改\" --proof \"跑了什麼、看到什麼\" [--all] | kit task goal <編號> --owner agent --due HH:MM|\"YYYY-MM-DD HH:MM\" --when \"完成條件\" | kit task act <編號> \"行動\" [--agent agent] [--after 行動編號]... [--wait 種類:鍵 [--eta 分鐘]] [--json] | kit task act <編號> <行動編號> --wait 種類:鍵 [--eta 分鐘] [--json] | kit task act <編號> <行動編號> done --proof \"跑了什麼、看到什麼\" [--json] | kit task act <編號> <行動編號> drop --why \"為什麼不做\" [--json] | kit task act <編號> <行動編號> --agent agent [--json] | kit task meet <編號> --with agent,agent... \"題目\" [--json] | kit task meet <編號> --close \"結論\" [--json] | kit task meet <編號> [--step 1-4] [--option \"做法\"]... [--recommend 第幾個] [--json] | kit task stopcheck [--hook] [--json]"
+    local PG="" cw="" cl="" kown="" bown="" sub=${1:-} json="" hook="" hin="" s0="" uw="" all="" find="" ch="" to="" priv="" kind=reply ans="" off="" dd="" np=0 mst="" mop="" mrc="" p1="" p2="" p3="" w0="" w1="" w2="" a t out w tabs="" sent="" fail="" aft="" nk k j x ag ok wi="" cl="" far="" args wt="" eta="" sfx fm="" uq="" on="" f fb="" mc="" tre="" fr="" ff="" rd="" hw="" pf="" og="" od="" ow="" rv="" aa=null AA_TO="" AA_K="" wy="" pre=()
     [ $# -eq 0 ] || shift
     [ "$sub" != check-commit ] || { task_check_commit "$@"; return; }
     [ "$sub" != sendcheck ] || { case $* in --hook) x=claude;; --deny) x=deny;; *) die_c usage "用法：kit task sendcheck --hook|--deny";; esac; task_sendcheck "$x" "$(cat)"; return; }
@@ -5587,6 +5594,7 @@ cmd_task() { # kit task new|list|show|say|set|take|done|act|meet|stopcheck ... (
             list:--all|done:--all) all=1; continue;;
             done:--met) tmet=1; continue;;
             new:--private) priv=1; continue;;
+            new:--by-owner) bown=1; continue;;                       # (#259) the App or phone opened it for jay: for_you opened
             take:--off) off=1; continue;;
             set:--from|set:--file|set:--read|set:--how) [ $# -ge 1 ] || die_c usage "$use"; case $a in --from) fr=$1;; --file) ff=$1;; --read) rd=$1;; *) [ "$1" = read ] || die_c usage "--how 只能是 read"; hw=$1;; esac; shift; continue;;   # (--how read: read on the machine that sends it to the cards)
             set:--machine|set:--tree) [ $# -ge 1 ] || die_c usage "$use"
@@ -5639,6 +5647,7 @@ EOF
                 x=$TF; chan_reply "$ch" "$((10#$fm))" "開成任務 #${TN}"; TF=$x
             fi
             [ -z "$priv" ] || task_add set 1 private
+            [ -z "$bown" ] || task_add set 1 byowner
             SPLIT=""
             if [ -n "$to" ]; then t=$(task_agent_tab "$to") || t=""; task_add take "" "" "$to" "$t"; [ -z "$t" ] || task_take_tab "$t" "$TN"
             elif [ -z "$fm" ]; then task_split; fi                       # (--to: the one who does it is named; --from-msg: a question kept as a card: no split meeting)
@@ -6402,9 +6411,9 @@ boss_take() { # boss_take : each card not done that no tab has on it (nor an ope
           say "任務 #${TN} $(note_ago "$x")開的，沒人接：交給 ${OB}" )
     done
 }
-cmd_office() { # kit office say "一句話" [--channel C] [--tab TAB] [--json] | kit office report ["text" | --file F] [--json] | kit office patrol [--nudge] [--idle MIN] [--json] | kit office metrics [--days N] [--json] [--raw] | kit office mine [--clear ID | --cleared] [--json] (README: kit office)
-    local use="用法：kit office say \"一句話\" [--channel 頻道] [--tab 格子] [--json] | kit office report [\"早報\" | --file 檔案] [--json] | kit office patrol [--nudge] [--idle 分鐘] [--json] | kit office metrics [--days 天數] [--json] | kit office mine [--clear 編號 | --cleared] [--json]"
-    local sub=${1:-} json="" ch="" tb="" fl="" nudge="" idle=120 days=7 raw="" w="" a t ok=false out ti id why s x z r ag my js="" xe uw wk wkey wo j k nd co f fw=() rp rj="" ow dn dc mc="" ml="" dl=""
+cmd_office() { # kit office say "一句話" [--channel C] [--tab TAB] [--by-owner] [--json] | kit office report ["text" | --file F] [--json] | kit office patrol [--nudge] [--idle MIN] [--json] | kit office metrics [--days N] [--json] [--raw] | kit office mine [--clear ID | --cleared] [--json] (README: kit office)
+    local use="用法：kit office say \"一句話\" [--channel 頻道] [--tab 格子] [--by-owner] [--json] | kit office report [\"早報\" | --file 檔案] [--json] | kit office patrol [--nudge] [--idle 分鐘] [--json] | kit office metrics [--days 天數] [--json] | kit office mine [--clear 編號 | --cleared] [--json]"
+    local sub=${1:-} json="" ch="" tb="" fl="" bown="" nudge="" idle=120 days=7 raw="" w="" a t ok=false out ti id why s x z r ag my js="" xe uw wk wkey wo j k nd co f fw=() rp rj="" ow dn dc mc="" ml="" dl=""
     [ $# -eq 0 ] || shift
     for a in "$@"; do [ "$a" = -- ] && break; [ "$a" = --json ] && { json=1; json_mode; break; }; done
     for a in "$@"; do [ "$a" = -- ] && break; [ "$sub:$a" = metrics:--raw ] && raw=1; done   # --raw: this machine's part (asked by the cards' machine), not forwarded
@@ -6426,6 +6435,7 @@ cmd_office() { # kit office say "一句話" [--channel C] [--tab TAB] [--json] |
         a=$1; shift
         case $sub:$a in
             say:--json|patrol:--json|report:--json|metrics:--json|metrics:--raw|mine:--json) continue;;
+            say:--by-owner) bown=1; continue;;                         # (#259) jay said it (the App, the phone): for_you opened
             mine:--cleared) ml=1; continue;;
             mine:--clear) [ $# -ge 1 ] && [ ${#1} -le 80 ] || die_c usage "$use"; case $1 in ""|*[!A-Za-z0-9:._-]*) die_c usage "編號只能有英文字母、數字、: . _ -：$1";; esac; mc=$1; shift; continue;;
             metrics:--days) [ $# -ge 1 ] || die_c usage "$use"; case $1 in [1-9]|[1-9][0-9]|[1-2][0-9][0-9]|3[0-5][0-9]|36[0-5]) days=$1;; *) die_c usage "--days 只能是 1 到 365：$1";; esac; shift; continue;;
@@ -6485,6 +6495,7 @@ cmd_office() { # kit office say "一句話" [--channel C] [--tab TAB] [--json] |
                 return 0
             fi
             task_make "$ti" "$ch"
+            [ -z "$bown" ] || task_add set 1 byowner
             task_add reply "$x" ""                                    # the whole sentence: the first thing said on it
             if [ -n "$tb" ]; then                                     # 開成任務 from a tab: that tab took it (the card's tabs)
                 ag=""; far_tab "$tb" || ag=$(tab_get "$(tab_dir "$tb")" agent 2>/dev/null) || ag=""
@@ -6512,6 +6523,10 @@ cmd_office() { # kit office say "一句話" [--channel C] [--tab TAB] [--json] |
             for x in $(cd "$TASK_DIR" 2>/dev/null && LC_ALL=C awk -F'\t' '$2 == "set" && $6 == "event" && !s[FILENAME]++ { n = FILENAME; sub(/\.tsv$/, "", n); print n }' [1-9]*.tsv 2>/dev/null); do   # an event card whose PR merged: closed first, not handed to the supervisor (#258)
                 case $x in *[!0-9]*) continue;; esac; TN=$x; TF="$TASK_DIR/$x.tsv"; here_tab
                 ! event_close || say "任務 #${TN} 自動收了：${ECP}"
+            done
+            task_list autodone | while IFS=$US read -r x y; do         # (#259) a card not for jay, every action done 2 hours, no 驗證: closed, jay not woken
+                case $x in ""|*[!0-9]*) continue;; esac
+                ( JSON_OUT=; QUIET=1 cmd_task done "$x" "內部卡做完自動收" --proof "$y" ) >/dev/null 2>&1 3>/dev/null && say "任務 #${x} 自動收了：${y}"
             done
             out=$(TASK_IDLE=$((idle * 60)) TASK_EVS=",$(event_kinds)" task_list patrol)
             uw=$(printf '%s\n' "$out" | awk -F"$US" '$2 == "unwired" && !s[$3]++ { print $3 }' | LC_ALL=C sort)
@@ -7675,7 +7690,7 @@ task_review_met() { # task_review_met SPEAKER : what was just said on card $TN (
     case $TX in 巡邏：*|"["*"] 巡邏："*) return 0;; esac                            # kit's own patrol ("等 review:<sha> 過了預計時間"), not a verdict
     r=$TX; case $r in *嗎*|*？*|*"?"*) r=${r//可以/};; esac           # a question's 可以 ("可以合嗎？") is asked, not said
     case $r in
-        *要改*|*不給過*|*不過*|*沒過*|*退回*|*不行*|*不可以*|*沒通過*|*不通過*|*未通過*) r=fail;;
+        *要改*|*不給過*|*不過*|*沒過*|*退*|*不行*|*不可以*|*沒通過*|*不通過*|*未通過*|*不能放*|*先別*|*別合*|*不要合*|*改好*|*再改*) r=fail;;   # (#234: 「退一點，改好我就給過」 is not a pass)
         *給過*|*通過*|*可以*|*[Ll][Gg][Tt][Mm]*) r=ok;;             # (not 過了: "過了預計時間", "過了 30 分鐘")
         *) return 0;;
     esac
@@ -11170,7 +11185,7 @@ kit - 管理 AI 寫程式工具的 rule、skill、MCP 和 agent
   kit pending [--json]              列出這個帳號在等你的事：卡住上線的在前，再來不急的，各自新的在前（--json：也列一天內答過的，誰從哪答的）
   kit decisions verify [--pub 公鑰] [--json]
                                     驗 decisions.log 裡要簽的決定（在伺服器上用 root 釘住的公鑰）；有不對或沒簽的就列出來
-  kit task new "一句話" [--channel 頻道 [--from-msg 訊息編號]] [--to agent] [--private] [--json]
+  kit task new "一句話" [--channel 頻道 [--from-msg 訊息編號]] [--to agent] [--private] [--by-owner] [--json]
                                     開一張任務卡（頻道預設：repos= 有這個資料夾的 git repo 的頻道，不然是 repo 名；--to：交給那個 agent）
   kit task list [--all] [--find 字] [--json] | kit task show <編號> [--json]
                                     還沒做完的任務（--all：做完的也列）、看一張和它的討論
@@ -11206,7 +11221,7 @@ kit - 管理 AI 寫程式工具的 rule、skill、MCP 和 agent
                                     --covers：這一輪一起測了哪些較舊的 commit（沒單獨測的），等它們的行動也照這輪的結果叫醒
                                     ci 綠：commit 寫的 Action: K（或 --action K）在 Task: 那張卡上標做完；--covers 的各照自己寫的
                                     沒人等、找不到卡的 fail 有 --channel：在那個頻道開一張卡給主管接、派一個行動給主管，同一個鍵之後的事件記在那張
-  kit office say "一句話" [--channel 頻道] [--tab 格子] [--json]
+  kit office say "一句話" [--channel 頻道] [--tab 格子] [--by-owner] [--json]
                                     丟一句話給主管：開一張任務卡，送給主管的格子（office.conf 的 boss=，預設 boss）；--tab：從哪一格開的
   kit office report ["早報" | --file 檔案] [--json]
                                     主管寫早報（辦公室右欄讀）；不給：印最新的一份
