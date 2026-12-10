@@ -571,7 +571,7 @@ er=0; all=; for step in 1 2 3 4; do
     [ "$x" = "$y" ] && [ "$(cxf r)" = "$(cxf b)" ] || { er=$((er + 1)); printf '  kit sync codex step %s:\n' $step; diff <(printf '%s\n' "$x$(cxf r)") <(printf '%s\n' "$y$(cxf b)") | head -40; }
     all="$all$x"; [ $step != 1 ] || { grep -q 'disabled_tools = \["danger", "two", "three"\]' "$CX/r/conf/codex-block.toml" && grep -q 'name = "zz"' "$CX/r/conf/codex-block.toml" && grep -q '^env_http_headers = { X-Key = "K" }' "$CX/r/home/.codex/config.toml" && grep -q '^env_vars = \["TOKEN"\]' "$CX/r/home/.codex/config.toml" && grep -q "trust_level" "$CX/r/conf/codex-block.toml" && head -1 "$CX/r/home/.codex/config.toml" | grep -q top:begin; } || er=$((er + 1))
 done
-check "kit sync: Codex's config.toml by kit-rs, the same as bash's (stdio, http, sse, yours, a deny, trust, sandbox, a skill off, compact, Codex's tables moved out, a begin with no end)" '[ $er = 0 ] && ! grep -q "^sync-" "$T/cx.fall" && for w in "搬到那段外面" "已經有自己的 mcp_servers.own" "不能用 SSE" "找不到結束標記" "model_post_turn_compact_threshold_percent：kit 不動它" "project_root_markers：請自己加上"; do grep -qF "$w" <<< "$all" || exit 1; done'
+check "kit sync: Codex's config.toml by kit-rs, the same as bash's (stdio, http, sse, yours, a deny, trust, sandbox, a skill off, compact, Codex's tables moved out, a begin with no end)" '[ $er = 0 ] && ! grep -q "^sync-" "$T/cx.fall" && ( for w in "搬到那段外面" "已經有自己的 mcp_servers.own" "不能用 SSE" "找不到結束標記" "model_post_turn_compact_threshold_percent：kit 不動它" "project_root_markers：請自己加上"; do grep -qF "$w" <<< "$all" || exit 1; done )'
 [ -z "${KIT_RS_LOG:-}" ] || cat "$T/cx.fall" >> "$KIT_RS_LOG"
 
 # ---------- kit sync's hooks for Codex and omp (rs/src/sync_hooks.rs: codex_hooks, codex_own_trust, omp_hook, omp_compact) ----------
@@ -590,8 +590,25 @@ er=0; all=; for step in 1 2 3 4; do
     [ "$x" = "$y" ] && [ "$(hxf r)" = "$(hxf b)" ] || { er=$((er + 1)); printf '  kit sync hooks step %s:\n' $step; diff <(printf '%s\n' "$x$(hxf r)") <(printf '%s\n' "$y$(hxf b)") | head -40; }
     all="$all$x"; [ $step != 1 ] || { grep -q codex-guard "$HX/r/home/.codex/hooks.json" && grep -q '"mcp__a__x", "Read"' "$HX/r/home/.omp/agent/hooks/pre/kit.js" && [ -f "$HX/r/conf/notes/pending/codex-hooks" ]; } || er=$((er + 1))
 done
-check "kit sync: Codex's hooks.json, its trust, omp's hook and compact by kit-rs, the same as bash's (new, trusted, your own kit.js, your own compact)" '[ $er = 0 ] && ! grep -q "^sync-" "$T/hx.fall" && for w in "在 Codex 打 /hooks" "是你自己的檔" "已經有自己的 compaction.thresholdPercent（50）"; do grep -qF "$w" <<< "$all" || exit 1; done && [ ! -f "$HX/r/conf/notes/pending/codex-hooks" ]'
+check "kit sync: Codex's hooks.json, its trust, omp's hook and compact by kit-rs, the same as bash's (new, trusted, your own kit.js, your own compact)" '[ $er = 0 ] && ! grep -q "^sync-" "$T/hx.fall" && ( for w in "在 Codex 打 /hooks" "是你自己的檔" "已經有自己的 compaction.thresholdPercent（50）"; do grep -qF "$w" <<< "$all" || exit 1; done ) && [ ! -f "$HX/r/conf/notes/pending/codex-hooks" ]'
 [ -z "${KIT_RS_LOG:-}" ] || cat "$T/hx.fall" >> "$KIT_RS_LOG"
+
+# ---------- kit sync's plugins (rs/src/sync_plugins.rs: plugin_copy, plugin_market, plugin_install, plugin_uninstall) ----------
+PX="$T/px"; mkdir -p "$PX/src/plugins/p1/.claude-plugin/__pycache__" "$PX/src/plugins/bad/.claude-plugin" "$PX/src/rules" "$PX/bin"; : > "$T/px.fall"; echo r > "$PX/src/rules/r.md"
+echo '{"name": "p1"}' > "$PX/src/plugins/p1/.claude-plugin/plugin.json"; echo x > "$PX/src/plugins/p1/.claude-plugin/__pycache__/a.pyc"; echo '{"name": "bad"}' > "$PX/src/plugins/bad/.claude-plugin/plugin.json"
+for t in claude omp; do printf '#!/bin/sh\necho "%s $*" >> "$HOME/tools.log"\ncase "$*" in *"install bad@kit"*) echo "Error one"; echo; echo "  "; echo "Error two" >&2; exit 1;; esac\n' $t > "$PX/bin/$t"; chmod +x "$PX/bin/$t"; done
+pxy() { printf 'name: px\nrequired:\n  plugins: [%s]\n' "$1" > "$PX/src/kit.yaml"; }
+for w in r b; do mkdir -p "$PX/$w/home/.claude/plugins/cache/kit" "$PX/$w/conf"; printf 'sources:\n  - %s\n' "$PX/src" > "$PX/$w/conf/machine.yaml"; done
+px() { ( cd "$T" && PATH=$PX/bin:$PATH HOME=$PX/$1/home AGENTKIT_CONFIG=$PX/$1/conf KIT_RS=$2 KIT_RS_LOG=$T/px.fall "$KIT" sync "${@:3}" 2>&1; echo ".$?" ) | sed "s#$PX/$1#W#g"; }
+pxf() { ( cd "$PX/$1" && find conf/plugins | LC_ALL=C sort; cat conf/plugins/.claude-plugin/marketplace.json conf/plugins/.agents/plugins/marketplace.json home/tools.log; grep -v '^ver	\|^seen	' conf/state.tsv ) 2>&1 | sed "s#$PX/$1#W#g"; }
+er=0; all=; for step in 1 2 3; do
+    case $step in 1) pxy 'p1, bad, ghost';; 2) echo more > "$PX/src/plugins/p1/x.txt";; 3) pxy '';; esac
+    x=$(px r "$RS"); y=$(px b off)
+    [ "$x" = "$y" ] && [ "$(pxf r)" = "$(pxf b)" ] || { er=$((er + 1)); printf '  kit sync plugins step %s:\n' $step; diff <(printf '%s\n' "$x$(pxf r)") <(printf '%s\n' "$y$(pxf b)") | head -40; }
+    all="$all$x"
+done
+check "kit sync: plugins by kit-rs, the same as bash's (copied, the marketplace, installed in Claude and omp, one failing, one missing, changed, taken out)" '[ $er = 0 ] && ! grep -q "^sync-" "$T/px.fall" && ( for w in "plugin p1 → claude" "plugin ghost not found" "claude plugin install bad@kit 沒成功：Error one Error two" "removed plugin p1 ← omp"; do grep -qF "$w" <<< "$all" || exit 1; done ) && [ ! -e "$PX/r/conf/plugins/p1" ]'
+[ -z "${KIT_RS_LOG:-}" ] || cat "$T/px.fall" >> "$KIT_RS_LOG"
 
 # ---------- kit-rs crashing in a kit sync part (a panic's 101, killed by a signal: 128+): said, bash does that part again ----------
 CR="$T/cr"; mkdir -p "$CR/fake" "$CR/src/skills/s1" "$CR/src/mcp"; printf -- '---\nname: s1\ndescription: one\n---\n' > "$CR/src/skills/s1/SKILL.md"

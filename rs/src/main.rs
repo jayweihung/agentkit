@@ -81,6 +81,9 @@ fn main() {
     if raw.len() == 1 && raw[0] == b"sync-hooks" {
         std::process::exit(kit_rs::sync_hooks::main()); // kit sync's hooks for Codex and omp, omp's compact (sync_hooks.rs), for unix/kit's apply_claude
     }
+    if raw.len() == 1 && raw[0] == b"sync-plugins" {
+        std::process::exit(kit_rs::sync_plugins::main()); // kit sync's plugins (sync_plugins.rs), for unix/kit's sync_plugins
+    }
     if raw.len() == 1 && raw[0] == b"sync-rules" {
         std::process::exit(kit_rs::sync_files::rules_main()); // kit sync's CLAUDE.md, Codex's and omp's AGENTS.md (sync_files.rs), for unix/kit's apply_rules
     }

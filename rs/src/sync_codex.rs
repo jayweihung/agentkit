@@ -278,7 +278,7 @@ pub(crate) fn mcp_toml(ck: &mut Ck, st: &State, conf: &[u8], names: &[B], user: 
 }
 
 /// codex_keep NEWBLOCK : the file with the tables Codex put in kit's block moved out of it, or None (nothing to move)
-fn keep(f: &[u8], last: Option<&[u8]>, new: &[u8]) -> Option<B> {
+pub(crate) fn keep(f: &[u8], last: Option<&[u8]>, new: &[u8]) -> Option<B> {
     let d = std::fs::read(bp(f)).ok()?;
     let rs = records(&d);
     if !rs.iter().any(|l| *l == TOML_BEGIN) {

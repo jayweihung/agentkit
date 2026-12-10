@@ -995,6 +995,11 @@ plugin_kits() { # plugin_kits TOOL : the plugins kit installed in TOOL, for the 
         t == "plugin.claude" && ($1 == "mcp.claude" || $1 ~ /^dir:.*:mcp\.claude$/) { print $3 }' "$STATE" | awk '!seen[$0]++'
 }
 sync_plugins() { # sync_plugins : wanted plugin names on stdin -> kit's copies (the folders' too), and each tool installs them
+    # kit-rs's (sync_plugins.rs, #291) when it is there; 3 (nothing written or said): bash's, sync_plugins_sh
+    local names; names=$(cat)
+    rs_sync sync-plugins <<< "$names" || sync_plugins_sh <<< "$names"
+}
+sync_plugins_sh() { # (sync_plugins's, bash)
     local names all r n h t ok
     names=$(cat); r=$(plugin_root); all=$(printf '%s\n' "$names"; dir_plugin_names)
     [ -n "$(printf '%s' "$all" | tr -d '\n')$(state_list plugin)" ] || return 0
