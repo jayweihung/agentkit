@@ -56,11 +56,11 @@ fn hit(conf: &Path, here: &[B; 3], now: i64) -> Option<B> {
         return None; // (need_init: bash says it)
     }
     // the key: --dir, --pid, --tool, PATH, HOME, CLAUDE_CONFIG_DIR, the AGENTKIT_ and KIT_ variables (env | grep | sort),
-    // as bash has them (KIT_RS_SH: what unix/kit gives kit-rs only)
+    // as bash has them (KIT_RS_SH, KIT_RS_PID: what unix/kit gives kit-rs only)
     let mut k = cat(&[&here[0], b"|", &here[1], b"|", &here[2], b"|", &envb("PATH"), b"|", &envb("HOME"), b"|", &envb("CLAUDE_CONFIG_DIR"), b"\n"]);
     let mut ev: Vec<B> = Vec::new();
     for (n, v) in std::env::vars_os() {
-        if n == "KIT_RS_SH" {
+        if n == "KIT_RS_SH" || n == "KIT_RS_PID" {
             continue;
         }
         let l = cat(&[n.as_encoded_bytes(), b"=", v.as_encoded_bytes()]);
