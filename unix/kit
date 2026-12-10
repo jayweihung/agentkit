@@ -1425,10 +1425,8 @@ apply_claude() {
     fi
     local plan compact; plan=$(block_plan)                   # what is not kit's or the company's (Codex's skills: in kit's block)
     compact=$(team_compact)
-    if has_codex; then
-        codex_block "$(codex_mcp_toml <<< "$mcps"; codex_trust; codex_sandbox; codex_skills_off "$plan")"
-        KIT_BLOCK=$(codex_top "$compact") replace_top_block "$CODEX_DIR/config.toml" "$TOP_BEGIN" "$TOP_END"
-    fi
+    # Codex's config.toml: kit-rs's (sync_codex.rs, #291) when it is there; 3 (nothing written or said): bash's
+    if has_codex; then KIT_PLAN=$plan KIT_COMPACT=$compact rs_sync sync-codex <<< "$mcps" || codex_config_sh "$plan" "$compact" <<< "$mcps"; fi
     has_codex && codex_hooks                                 # the same two hooks as Claude's, for Codex and omp
     has_omp && omp_hook
     has_omp && omp_compact "$compact"
@@ -2137,6 +2135,11 @@ codex_block() { # codex_block NEWBLOCK : kit's block in Codex's config.toml, kee
     codex_keep "$1"
     KIT_BLOCK=$1 replace_block "$CODEX_DIR/config.toml" "$TOML_BEGIN" "$TOML_END" || return 1
     if [ -n "$1" ]; then mkdir -p "$KIT_CONF" && printf '%s\n' "$1" > "$CODEX_LAST"; else rm -f "$CODEX_LAST"; fi
+}
+codex_config_sh() { # codex_config_sh PLAN COMPACT : (apply_claude's, bash) kit's block and its top block in Codex's config.toml, the MCP names on stdin
+    local mcps; mcps=$(cat)
+    codex_block "$(codex_mcp_toml <<< "$mcps"; codex_trust; codex_sandbox; codex_skills_off "$1")"
+    KIT_BLOCK=$(codex_top "$2") replace_top_block "$CODEX_DIR/config.toml" "$TOP_BEGIN" "$TOP_END"
 }
 codex_sandbox() { # [sandbox_workspace_write] writable_roots = kit's notes folder: kit note also works in Codex's sandbox
     if toml_user "$CODEX_DIR/config.toml" | grep -qE '^[[:space:]]*(\[sandbox_workspace_write\]|sandbox_workspace_write\.)'; then

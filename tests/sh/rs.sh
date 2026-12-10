@@ -551,6 +551,29 @@ done
 check "kit sync: CLAUDE.md, Codex's and omp's AGENTS.md by kit-rs, the same as bash's (import with a blank in the path, inline, the python line, CRLF, a begin with no end, a rule missing, taken out)" '[ $er = 0 ] && ! grep -q "^sync-" "$T/ru.fall" && grep -q "找不到結束標記" <<< "$all" && grep -q "rule ghost not found" <<< "$all" && [ ! -e "$RU/r/home/.omp/agent/AGENTS.md" ]'
 [ -z "${KIT_RS_LOG:-}" ] || cat "$T/ru.fall" >> "$KIT_RS_LOG"
 
+# ---------- kit sync's Codex config.toml (rs/src/sync_codex.rs: codex_block, codex_keep, codex_mcp_toml, codex_trust, codex_sandbox, codex_skills_off, codex_top) ----------
+CX="$T/cx"; mkdir -p "$CX/src/mcp"; : > "$T/cx.fall"
+printf 'command: node\nargs: ["${HOME}/a.js", "--t=${TOKEN}"]\nenv:\n  TOKEN: "${TOKEN}"\n  X: "a${OTHER}"\n  P: plain\n' > "$CX/src/mcp/a.yaml"
+printf 'type: http\nurl: https://e.example/mcp\nheaders:\n  Authorization: "Bearer ${T}"\n  X-Key: "${K}"\n  X-Lit: v\n  X-Mix: "a${B}"\n' > "$CX/src/mcp/h.yaml"
+printf 'type: sse\nurl: https://e.example/s\n' > "$CX/src/mcp/s.yaml"; printf 'command: own\n' > "$CX/src/mcp/own.yaml"
+cxy() { printf 'name: cx\n%srequired:\n  mcps: [%s]\n  tools:\n    deny: [mcp__a__danger, "mcp__a__two three", Read]\n' "$2" "$1" > "$CX/src/kit.yaml"; }
+for w in r b; do mkdir -p "$CX/$w/home/.codex" "$CX/$w/home/.agents/skills/zz" "$CX/$w/conf"; printf 'sources:\n  - %s\n' "$CX/src" > "$CX/$w/conf/machine.yaml"
+    printf -- '---\nname: zz\ndescription: not kit\x27s\n---\n' > "$CX/$w/home/.agents/skills/zz/SKILL.md"; mkdir -p "$CX/$w/proj"; echo mcp:a > "$CX/$w/proj/.agentkit"; echo "$CX/$w/proj" > "$CX/$w/conf/dirs"
+    printf 'model = "x"\n\n[mcp_servers.own]\ncommand = "mine"\n\n# agentkit:begin (managed by kit, do not edit)\n[mcp_servers.old]\ncommand = "o"\n\n[projects."/x"]\ntrust_level = "trusted"\n# agentkit:end\n' > "$CX/$w/home/.codex/config.toml"; done
+cx() { ( cd "$T" && HOME=$CX/$1/home AGENTKIT_CONFIG=$CX/$1/conf KIT_RS=$2 KIT_RS_LOG=$T/cx.fall "$KIT" sync "${@:3}" 2>&1; echo ".$?" ) | sed "s#$CX/$1#W#g"; }
+cxf() { for f in home/.codex/config.toml conf/codex-block.toml conf/state.tsv; do echo "== $f"; [ -f "$CX/$1/$f" ] && sed "s#$CX/$1#W#g" "$CX/$1/$f" | grep -v '^ver	\|^seen	\|:ver	' | sed 's/^\([a-z:/W]*mcp[.a-z]*	a	\).*/\1(its home in it)/'; done; ls -d "$CX/$1/conf/notes" 2>&1 | sed "s#$CX/$1#W#g"; }
+er=0; all=; for step in 1 2 3 4; do
+    case $step in 1) cxy 'a, h, s, own, ghost' $'compact: 70\n';;
+        2) for w in r b; do printf 'model_post_turn_compact_threshold_percent = 50\nproject_root_markers = [".git"]\n[sandbox_workspace_write]\nwritable_roots = []\n' >> "$CX/$w/home/.codex/config.toml"; done;;
+        3) cxy 'h' ''; for w in r b; do printf '[projects."/y"]\ntrust_level = "trusted"\n' >> "$CX/$w/home/.codex/config.toml"; done;;
+        4) cxy '' ''; for w in r b; do : > "$CX/$w/conf/dirs"; awk '!/agentkit:end/' "$CX/$w/home/.codex/config.toml" > "$CX/$w/c" && mv "$CX/$w/c" "$CX/$w/home/.codex/config.toml"; done;; esac
+    x=$(cx r "$RS"); y=$(cx b off)
+    [ "$x" = "$y" ] && [ "$(cxf r)" = "$(cxf b)" ] || { er=$((er + 1)); printf '  kit sync codex step %s:\n' $step; diff <(printf '%s\n' "$x$(cxf r)") <(printf '%s\n' "$y$(cxf b)") | head -40; }
+    all="$all$x"; [ $step != 1 ] || { grep -q 'disabled_tools = \["danger", "two", "three"\]' "$CX/r/conf/codex-block.toml" && grep -q 'name = "zz"' "$CX/r/conf/codex-block.toml" && grep -q '^env_http_headers = { X-Key = "K" }' "$CX/r/home/.codex/config.toml" && grep -q '^env_vars = \["TOKEN"\]' "$CX/r/home/.codex/config.toml" && grep -q "trust_level" "$CX/r/conf/codex-block.toml" && head -1 "$CX/r/home/.codex/config.toml" | grep -q top:begin; } || er=$((er + 1))
+done
+check "kit sync: Codex's config.toml by kit-rs, the same as bash's (stdio, http, sse, yours, a deny, trust, sandbox, a skill off, compact, Codex's tables moved out, a begin with no end)" '[ $er = 0 ] && ! grep -q "^sync-" "$T/cx.fall" && for w in "搬到那段外面" "已經有自己的 mcp_servers.own" "不能用 SSE" "找不到結束標記" "model_post_turn_compact_threshold_percent：kit 不動它" "project_root_markers：請自己加上"; do grep -qF "$w" <<< "$all" || exit 1; done'
+[ -z "${KIT_RS_LOG:-}" ] || cat "$T/cx.fall" >> "$KIT_RS_LOG"
+
 # ---------- kit-rs crashing in a kit sync part (a panic's 101, killed by a signal: 128+): said, bash does that part again ----------
 CR="$T/cr"; mkdir -p "$CR/fake" "$CR/src/skills/s1" "$CR/src/mcp"; printf -- '---\nname: s1\ndescription: one\n---\n' > "$CR/src/skills/s1/SKILL.md"
 printf 'command: node\n' > "$CR/src/mcp/m.yaml"; printf 'name: cr\nrequired:\n  skills: [s1]\n  mcps: [m]\n  tools:\n    deny: [WebFetch]\n' > "$CR/src/kit.yaml"

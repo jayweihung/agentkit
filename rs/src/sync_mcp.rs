@@ -32,7 +32,7 @@ fn chomp(mut v: B) -> B {
     v
 }
 /// lines of yaml.awk's output for FILE (an error: bash says it, its own way)
-fn ylines(f: &[u8]) -> R<Vec<B>> {
+pub(crate) fn ylines(f: &[u8]) -> R<Vec<B>> {
     let data = std::fs::read(bp(f)).unwrap_or_default();
     let (l, e) = yaml(f, &data, false);
     if e.is_some() {
@@ -40,7 +40,7 @@ fn ylines(f: &[u8]) -> R<Vec<B>> {
     }
     Ok(l)
 }
-fn yget(l: &[B], key: &[u8]) -> Vec<B> {
+pub(crate) fn yget(l: &[B], key: &[u8]) -> Vec<B> {
     let k2 = cat(&[key, b"[]"]);
     l.iter()
         .filter_map(|x| {
@@ -50,7 +50,7 @@ fn yget(l: &[B], key: &[u8]) -> Vec<B> {
         .collect()
 }
 /// mcp_home: ${HOME} in it made this machine's home
-fn home(x: &[u8], h: &[u8]) -> B {
+pub(crate) fn home(x: &[u8], h: &[u8]) -> B {
     let mut o = B::new();
     let mut i = 0;
     while i < x.len() {
