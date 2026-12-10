@@ -26,6 +26,10 @@ Check 'task set why, bounds: in show --json, after 目標 in show (kit 0.31.7, k
 Check 'task take: the tab and its agent have it, tab.tsv says task 1; outside a tab: refused' { $r1 -eq 0 -and (TabTask 't7') -ceq '1' -and $r2 -ne 0 -and $o2.Contains('不知道是哪一格') -and (@($j.agents) -join ',') -ceq 'dev' -and (@($j.tabs) -join ',') -ceq 't7' }
 $env:PATH = $withHc; KitJ task say 1 '看一下 #12' --json; $j = J; $env:PATH = $noHc
 Check 'task say: written first, then sent to the tab that took it, [#channel #N] in front, this line as hc''s key' { $j.sent -eq $true -and (@($j.to) -join ',') -ceq 't7' -and (@(Log) -join "`n").Contains('t7 [#my-repo #1] 站長問：看一下 #12（回：kit task say 1 --kind reply') -and (@(Log) -join "`n") -cmatch '--key task:1:[0-9]+:[0-9]+ t7 \[' -and ((ReadT "$TD/1.tsv").TrimEnd("`n").Split("`n")[-1]).Contains("`treply`t`t`t看一下 #12`t") }
+# (#291) a hc.exe in a later PATH folder: the first folder's hc (the fake hc.cmd) is the one asked, as Windows looks (kit-rs.exe too)
+if ($OnWindows) { $HX = Join-Path $T 'hcexe'; [void](New-Item -ItemType Directory -Force -Path $HX); Copy-Item (Join-Path $env:SystemRoot 'System32\whoami.exe') (Join-Path $HX 'hc.exe')
+    $n0 = @(Log).Count; $env:PATH = $withHc + $sep + $HX; KitJ task say 1 'PATH 的順序' --json; $env:PATH = $noHc
+    Check 'task say: the first PATH folder''s hc (a hc.cmd) before a hc.exe in a later one' { @(Log).Count -gt $n0 -and (@(Log) -join "`n").Contains('PATH 的順序') } }
 $n = @(Log).Count
 $env:PATH = $withHc; KitJ task say 1 '只記下來' --kind notice --json; $j1 = J; $env:PATH = $noHc
 KitJ task say 1 'hc 不在' --json; $j2 = J

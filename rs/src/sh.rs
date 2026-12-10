@@ -479,9 +479,17 @@ pub fn far_tab(s: &[u8]) -> bool {
 pub fn in_path(n: &str) -> Option<PathBuf> {
     use crate::os::PermissionsExt;
     let path = std::env::var_os("PATH")?;
-    // (Windows: NAME.exe in any folder first; only when there is none, NAME.cmd: the tests' fake hc, its words through cmd.exe)
-    let names: &[String] = &if cfg!(windows) { vec![format!("{n}.exe"), format!("{n}.cmd")] } else { vec![n.to_string()] };
-    names.iter().find_map(|x| std::env::split_paths(&path).map(|d| d.join(x)).find(|f| f.metadata().is_ok_and(|m| m.is_file() && m.permissions().mode() & 0o111 != 0)))
+    let names = if cfg!(windows) { pathext_names(n, std::env::var("PATHEXT").ok().as_deref()) } else { vec![n.to_string()] };
+    first_in(std::env::split_paths(&path), &names, |f| f.metadata().is_ok_and(|m| m.is_file() && m.permissions().mode() & 0o111 != 0))
+}
+/// (Windows) NAME with each PATHEXT ending in its order (none set: .COM;.EXE;.BAT;.CMD), as cmd and kit.ps1 look
+fn pathext_names(n: &str, pathext: Option<&str>) -> Vec<String> {
+    pathext.filter(|p| !p.is_empty()).unwrap_or(".COM;.EXE;.BAT;.CMD").split(';').filter(|e| !e.is_empty()).map(|e| format!("{n}{}", e.to_ascii_lowercase())).collect()
+}
+/// The first folder in PATH's order holding one of NAMES (in their order) that OK takes: Windows' own way (a hc.cmd in an
+/// earlier folder before a hc.exe in a later one: the tests' fake hc)
+fn first_in(dirs: impl Iterator<Item = PathBuf>, names: &[String], ok: impl Fn(&Path) -> bool) -> Option<PathBuf> {
+    dirs.into_iter().find_map(|d| names.iter().map(|x| d.join(x)).find(|f| ok(f)))
 }
 
 /// $(CMD ARGS 2>/dev/null): its output, the new lines at its end taken off; none when it failed.
@@ -709,6 +717,18 @@ pub fn crlf(err: bool, b: &[u8]) -> std::borrow::Cow<'_, [u8]> {
 #[cfg(test)]
 mod t {
     use super::*;
+    #[test]
+    fn path_order() {
+        // a hc.cmd in the first folder, a hc.exe in a later one: the first folder's, as Windows finds it
+        let names = pathext_names("hc", Some(".COM;.EXE;.BAT;.CMD"));
+        assert_eq!(names, ["hc.com", "hc.exe", "hc.bat", "hc.cmd"]);
+        let has = |f: &Path| f == Path::new("/a/hc.cmd") || f == Path::new("/b/hc.exe");
+        assert_eq!(first_in(["/a", "/b"].iter().map(PathBuf::from), &names, has), Some(PathBuf::from("/a/hc.cmd")));
+        // in one folder: PATHEXT's order (.exe before .cmd)
+        let has2 = |f: &Path| f == Path::new("/a/hc.cmd") || f == Path::new("/a/hc.exe");
+        assert_eq!(first_in(["/a", "/b"].iter().map(PathBuf::from), &names, has2), Some(PathBuf::from("/a/hc.exe")));
+        assert_eq!(pathext_names("hc", None), names);
+    }
     #[test]
     fn small() {
         assert_eq!(office_cut("中文字".as_bytes(), 4), "中".as_bytes());
