@@ -11086,10 +11086,11 @@ function Rs-Place([string]$c) { # kit self-update's kit-rs.exe (#291), as unix/k
     # branch: COMMIT, kit-rs-<os>-<cpu>, SHA256SUMS. kit-rs-windows-x86_64 goes next to kit.ps1 (kit-rs.exe) only when it was
     # built from C, its sha256 (computed here) is the record's (with approvals: the signed approved.txt's, whose kit-rs line
     # names C; else SHA256SUMS) and it says C itself. Else none (kit.ps1 does everything), and why: said, kept as state rs why
+    $rv = { param($x) try { "$(& $x --commit 2>$null)".Trim() } catch { '' } }   # what X says it was built from ('': it does not run here; PowerShell 5.1 throws for a file that is no Windows program)
     $dst = Join-Path $KitLib 'kit-rs.exe'; $t = Join-Path $KitLib 'kit-rs.new.exe'; $g = Join-Path $UserHome 'src/kit-rs.git'; $why = ''; $w = ''
     $old = $ErrorActionPreference; $ErrorActionPreference = 'Continue'
     try {
-        if ((Test-Path -LiteralPath $dst -PathType Leaf) -and "$(& $dst --commit 2>$null)".Trim() -ceq $c) { return }   # (placed by an earlier self-update)
+        if ((Test-Path -LiteralPath $dst -PathType Leaf) -and (& $rv $dst) -ceq $c) { return }   # (placed by an earlier self-update)
         $p = if ($env:PROCESSOR_ARCHITECTURE -ceq 'AMD64' -or $env:PROCESSOR_ARCHITEW6432 -ceq 'AMD64') { 'windows-x86_64' } else { '' }
         $f = "kit-rs-$p"; $rc = "$(& git --git-dir=$g show kit-rs:COMMIT 2>$null)".Trim()
         if (-not $p) { $why = "這台（Windows $($env:PROCESSOR_ARCHITECTURE)）沒有 kit-rs" }
@@ -11107,7 +11108,7 @@ function Rs-Place([string]$c) { # kit self-update's kit-rs.exe (#291), as unix/k
         if (-not $why) {
             $s = ([BitConverter]::ToString([Security.Cryptography.SHA256]::Create().ComputeHash([IO.File]::ReadAllBytes($t)))).Replace('-', '').ToLowerInvariant()
             if ($s -cne $w) { $why = "$f 的 sha256 $(Short-Sha $s) 跟$(if (M-Approvals) { '核准紀錄' } else { 'SHA256SUMS' })的 $(Short-Sha $w) 不一樣" }
-            elseif ("$(& $t --commit 2>$null)".Trim() -cne $c) { $why = "$f 在這台跑不起來，或說它不是這一版" }
+            elseif ((& $rv $t) -cne $c) { $why = "$f 在這台跑不起來，或說它不是這一版" }
         }
         if (-not $why) { try { Move-Item -LiteralPath $t -Destination $dst -Force -ErrorAction Stop } catch { $why = 'kit-rs.exe 正在用，換不掉（下次 kit self-update 再放）' } }
         if (-not $why) { State-Del 'rs' 'why'; Say "kit：kit-rs 放好了（${f}，sha256 對過$(if (M-Approvals) { '核准紀錄' } else { 'SHA256SUMS' })）" }
