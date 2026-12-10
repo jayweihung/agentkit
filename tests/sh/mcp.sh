@@ -2,6 +2,8 @@
 . "$(dirname "$0")/../lib.sh"
 # what this section needs that the old one-file run.sh had done before it
 cd "$T"
+# a busy CI machine can take more than the default 5 s to answer node --version: the bash and ps lists then differ
+export KIT_PROBE_WAIT=30
 # ---------- MCP: a pasted setup, URL servers, secrets as ${VAR}, packages (kit new mcp --config, install-deps mcp) ----------
 MT="$T/mcpt"; MH="$MT/home"; MS="$MT/src"; MB="$MT/bin"; mkdir -p "$MH/.codex" "$MH/.omp/agent" "$MS" "$MB"
 printf 'name: src\n' > "$MS/kit.yaml"
