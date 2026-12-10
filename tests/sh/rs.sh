@@ -581,7 +581,7 @@ printf '#!/bin/sh\nf=$HOME/.omp/agent/config.yml; echo "omp $*" >> $HOME/omp.log
 hxy() { printf 'name: hx\n%srequired:\n  tools:\n    deny: [mcp__a__x, Read]\n' "$1" > "$HX/src/kit.yaml"; }
 for w in r b; do mkdir -p "$HX/$w/home/.codex" "$HX/$w/home/.omp/agent" "$HX/$w/conf"; printf 'sources:\n  - %s\n' "$HX/src" > "$HX/$w/conf/machine.yaml"; done
 hx() { ( cd "$T" && PATH=$HX/bin:$PATH HOME=$HX/$1/home AGENTKIT_CONFIG=$HX/$1/conf KIT_RS=$2 KIT_RS_LOG=$T/hx.fall "$KIT" sync "${@:3}" 2>&1; echo ".$?" ) | sed "s#$HX/$1#W#g"; }
-hxf() { for f in home/.codex/hooks.json home/.omp/agent/hooks/pre/kit.js home/.omp/agent/config.yml home/omp.log conf/ctx/required-deny.txt conf/state.tsv; do echo "== $f"; [ -f "$HX/$1/$f" ] && sed "s#$HX/$1#W#g" "$HX/$1/$f" | grep -v '^ver	\|^seen	'; done; ls "$HX/$1/conf/notes/pending" 2>&1 | sed "s#$HX/$1#W#g"; }
+hxf() { for f in home/.codex/hooks.json home/.omp/agent/hooks/pre/kit.js home/.omp/agent/config.yml home/omp.log conf/ctx/required-deny.txt conf/state.tsv; do echo "== $f"; [ -f "$HX/$1/$f" ] && sed "s#$HX/$1#W#g" "$HX/$1/$f" | grep -v '^ver	\|^seen	'; done; }   # (the questions: kit pending add is kit-rs's only, so not with KIT_RS=off; kit-rs's checked below)
 er=0; all=; for step in 1 2 3 4; do
     case $step in 1) hxy $'compact: 70\n';; 2) for w in r b; do : > "$HX/$w/home/trusted"; done;;
         3) for w in r b; do printf 'compaction:\n  thresholdPercent: 50\n' > "$HX/$w/home/.omp/agent/config.yml"; printf '// mine\n' > "$HX/$w/home/.omp/agent/hooks/pre/kit.js"; done; hxy $'compact: 60\n';;
