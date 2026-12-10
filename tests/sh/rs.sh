@@ -338,4 +338,21 @@ sleep 1; echo z > "$CK2/rules/new.md"; : > "$LW/rsl.log"; x=$(lj); rm -f "$LW/rs
 check "kit list --json: a source changed: kit-rs says 3 (list-json), bash works it out" '[ "$x" = "$z" ] && [ "$L" = "$(printf "early list --json\nexit 3")" ] && printf "%s" "$x" | grep -q "\"name\": \"new\"" && grep -q "^list-json" "$LW/ls.fall"'
 [ -z "${KIT_RS_LOG:-}" ] || cat "$LW/ls.fall" >> "$KIT_RS_LOG"
 
+# ---------- kit push --status (rs/src/push.rs): each push's progress, as bash prints it (the panel asks every 2 s) ----------
+PS="$T/psconf"; mkdir -p "$PS/push"; : > "$T/ps.fall"; nw=$(date +%s)
+pr() { ( cd "$T" && AGENTKIT_CONFIG=$PS KIT_RS=$1 KIT_RS_LOG=$T/ps.fall "$KIT" push "${@:2}" 2>&1; echo ".$?" ); }
+er=0; for a in "--status --json" "--status"; do [ "$(pr "$RS" $a)" = "$(pr off $a)" ] || er=$((er + 1)); done
+printf '{"source": "a", "dry_run": false, "step": 6, "of": 6, "text": "送出了", "started": 1000, "beat": 2000, "pid": 1, "done": true, "result": {"sent": true, "pr_url": null, "error": null}}\n' > "$PS/push/a.json"
+printf '{"source": "b", "dry_run": true, "step": 2, "of": 5, "text": "跑 \\"kit\\" check", "started": %s000, "beat": %s000, "pid": %s, "done": false, "result": null}\n' "$nw" "$nw" $$ > "$PS/push/b.json"
+printf '{"source": "c", "step": 3, "of": 5, "text": "x", "beat": %s000, "pid": 999999999, "done": false}\n' "$nw" > "$PS/push/c.json"
+printf 'not json\n' > "$PS/push/e.json"; printf '{"a": 1,}\n' > "$PS/push/f.json"
+for d in 1 2; do for a in "--status --json" "--status" "--status --to b --json" "--status --to $T/x/../c" "--status --to none --json"; do
+    x=$(pr "$RS" $a); y=$(pr off $a); [ "$x" = "$y" ] || { er=$((er + 1)); printf '  kit push %s:\n%s\n---\n%s\n' "$a" "$x" "$y"; }; done
+    printf '{"source": "d", "step": {"x": 1}, "done": false}\n' > "$PS/push/D-x.json"; done
+x=$(pr "$RS" --status --json)
+check "kit push --status: kit-rs the same bytes as bash (done, running, stalled, not JSON, --to)" '[ $er = 0 ] && printf "%s" "$x" | grep -q "\"source\": \"b\".*\"stalled\": false" && printf "%s" "$x" | grep -q "\"source\": \"c\".*\"stalled\": true"'
+x=$(pr "$RS" --status --auto); y=$(pr off --status --auto)
+check "kit push --status --auto: kit-rs says 3 (push-args), bash says how to use it" '[ "$x" = "$y" ] && grep -q "^push-args" "$T/ps.fall"'
+[ -z "${KIT_RS_LOG:-}" ] || cat "$T/ps.fall" >> "$KIT_RS_LOG"
+
 finish
