@@ -18,8 +18,8 @@ Kit pending add --no-task t '要你看：沒寫按了之後' --id q2 --keep --ch
 Kit pending; $o1 = $out
 KitJ pending --json; $p = @{}; foreach ($x in @(($out | ConvertFrom-Json).pending)) { $p[$x.id] = $x }
 Check 'pending add --then: a TAB then line, 按了之後 in kit pending, then in --json (null without)' { $r1 -eq 0 -and (ReadT "$PD/q1").Contains("`tthen`t新版會在 5 分鐘內上線`n") -and $o1.Contains('  按了之後：新版會在 5 分鐘內上線') -and $p['q1'].then -ceq '新版會在 5 分鐘內上線' -and $null -eq $p['q2'].then }
-Check 'pending add: hc doc set notice.kit-ask (id@since, 有一件要你做, the question, task, ask)' { $d = (ReadT "$FH/doc") | ConvertFrom-Json
-    $d.id -ceq "q2@$($p['q2'].since)" -and $d.title -ceq '有一件要你做' -and $d.body -ceq '要你看：沒寫按了之後' -and $null -eq $d.task -and $d.ask -ceq 'q2' }
+Check 'pending add: hc doc set notice.kit-ask (id@since, 有 2 件要你做: q1 was asked just before, the question, task, ask)' { $d = (ReadT "$FH/doc") | ConvertFrom-Json
+    $d.id -ceq "q2@$($p['q2'].since)" -and $d.title -ceq '有 2 件要你做' -and $d.body -ceq '要你看：沒寫按了之後' -and $null -eq $d.task -and $d.ask -ceq 'q2' }
 W "$KC/tabs/t9/tab.tsv" "agent`tops`n"
 $tr = Join-Path $T 'tr.jsonl'
 function Said([string]$s) { W $tr ('{"type":"assistant","message":{"content":[{"type":"text","text":' + ($s | ConvertTo-Json) + '}]}}' + "`n") }
