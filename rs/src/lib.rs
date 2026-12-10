@@ -1,0 +1,148 @@
+//! kit's read commands in Rust: the same bytes unix/kit prints, for the same files and the same time.
+//! card: a task card folded (TASK_AWK); pending: the questions; this file: the commands put together.
+
+pub mod awk;
+pub mod card;
+pub mod pending;
+
+use card::{Card, Ctx, Mode, B};
+use std::path::PathBuf;
+
+pub struct Kit {
+    pub conf: PathBuf,
+    pub now: f64,
+}
+
+impl Kit {
+    /// $AGENTKIT_CONFIG (else ~/.config/agentkit); now: KIT_RS_NOW (the tests' clock, as their fake date gives bash), else the clock.
+    pub fn from_env() -> Kit {
+        let conf = match std::env::var_os("AGENTKIT_CONFIG").filter(|v| !v.is_empty()) {
+            Some(v) => PathBuf::from(v),
+            None => PathBuf::from(std::env::var_os("HOME").unwrap_or_default()).join(".config/agentkit"),
+        };
+        let now = std::env::var("KIT_RS_NOW").ok().and_then(|v| v.parse::<f64>().ok()).unwrap_or_else(|| {
+            std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs() as f64).unwrap_or(0.0)
+        });
+        Kit { conf, now }
+    }
+    pub fn task_dir(&self) -> PathBuf {
+        self.conf.join("notes/tasks")
+    }
+    pub fn pend_dir(&self) -> PathBuf {
+        self.conf.join("notes/pending")
+    }
+
+    /// task_ids: <N>.tsv (N from 1, no leading 0), newest first; with their bytes.
+    pub fn task_files(&self) -> Vec<(B, B)> {
+        let d = self.task_dir();
+        let mut ids: Vec<B> = match std::fs::read_dir(&d) {
+            Ok(r) => r
+                .filter_map(|e| e.ok())
+                .map(|e| e.file_name().into_encoded_bytes())
+                .filter_map(|n| {
+                    let s = n.strip_suffix(b".tsv")?;
+                    (!s.is_empty() && s[0] != b'0' && s.iter().all(u8::is_ascii_digit)).then(|| s.to_vec())
+                })
+                .collect(),
+            Err(_) => Vec::new(),
+        };
+        ids.sort_by(|a, b| (b.len(), b).cmp(&(a.len(), a)));
+        ids.into_iter()
+            .filter_map(|n| {
+                let p = d.join(format!("{}.tsv", String::from_utf8_lossy(&n)));
+                std::fs::read(p).ok().map(|data| (n, data))
+            })
+            .collect()
+    }
+
+    fn ctx(&self) -> Ctx {
+        let mut c = Ctx::new(self.now);
+        c.live = pending::live(&pending::read_all(&self.pend_dir()));
+        c
+    }
+
+    /// kit task list [--json] [--all] [--find X] [--state S] [--since D]: lsn already worked out (unix seconds).
+    pub fn task_list(&self, json: bool, all: bool, find: &[u8], lst: &[u8], lsn: &[u8]) -> B {
+        let mut c = self.ctx();
+        c.all = all || !lst.is_empty() || !lsn.is_empty();
+        c.find = find.to_vec();
+        c.lst = lst.to_vec();
+        c.lsn = lsn.to_vec();
+        let mode = if json { Mode::Json } else { Mode::Line };
+        let outs: Vec<B> = self.task_files().iter().filter_map(|(n, d)| Card::from_bytes(n, d).render(&c, mode)).collect();
+        let mut o = B::new();
+        if json {
+            o.extend_from_slice(b"{\"tasks\": [");
+            for (i, x) in outs.iter().enumerate() {
+                if i > 0 {
+                    o.extend_from_slice(b", ");
+                }
+                o.extend_from_slice(&x[..x.len() - 1]);
+            }
+            o.extend_from_slice(b"]}\n");
+        } else if outs.is_empty() {
+            o.extend_from_slice("（沒有任務）\n".as_bytes());
+        } else {
+            for x in outs {
+                o.extend_from_slice(&x);
+            }
+        }
+        o
+    }
+
+    /// kit status --json's tasks: the newest 30 not done, a private one's words hidden (--lite: a done action short); a line each.
+    pub fn task_status(&self, lite: bool) -> B {
+        let mut c = self.ctx();
+        c.lite = lite;
+        c.max = 30;
+        self.task_files().iter().filter_map(|(n, d)| Card::from_bytes(n, d).render(&c, Mode::Status)).collect::<Vec<B>>().concat()
+    }
+
+    /// kit task show N --json (N: the card's number, as task_n made it); none: no such card.
+    pub fn task_show(&self, n: &[u8]) -> Option<B> {
+        let p = self.task_dir().join(format!("{}.tsv", String::from_utf8_lossy(n)));
+        let d = std::fs::read(p).ok().filter(|d| !d.is_empty())?;
+        let c = self.ctx();
+        Some(Card::from_bytes(n, &d).render(&c, Mode::Show).unwrap_or_default())
+    }
+
+    /// pend_json: a line a question that waits (kit status --json's pending has them too).
+    pub fn pending_lines(&self) -> B {
+        let items = pending::read_all(&self.pend_dir());
+        pending::json(&items, &pending::cards_index(&self.task_files()))
+    }
+
+    /// kit pending --json (what waits now; the answers of the last day).
+    pub fn pending_json(&self) -> B {
+        let lines = self.pending_lines();
+        let log = std::fs::read(self.conf.join("decisions.log")).unwrap_or_default();
+        let mut o = B::new();
+        o.extend_from_slice(b"{\"pending\": [");
+        for (i, l) in lines.split(|&c| c == b'\n').filter(|l| !l.is_empty()).enumerate() {
+            if i > 0 {
+                o.extend_from_slice(b", ");
+            }
+            o.extend_from_slice(l);
+        }
+        o.extend_from_slice(b"], \"answered\": [");
+        o.extend_from_slice(&pending::answered(&log, self.now));
+        o.extend_from_slice(b"]}\n");
+        o
+    }
+}
+
+/// --since 2h: now less that many seconds (minutes m, hours h, days d), as kit task list works it out.
+pub fn since_arg(now: f64, s: &str) -> Option<String> {
+    let (n, u) = s.split_at(s.len().checked_sub(1)?);
+    if n.is_empty() || !n.starts_with(|c: char| ('1'..='9').contains(&c)) || !n.bytes().all(|c| c.is_ascii_digit()) {
+        return None;
+    }
+    let x: i64 = n.parse().ok()?;
+    let k = match u {
+        "m" => 60,
+        "h" => 3600,
+        "d" => 86400,
+        _ => return None,
+    };
+    Some(((now as i64) - x * k).to_string())
+}

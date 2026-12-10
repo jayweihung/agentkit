@@ -1,0 +1,1276 @@
+//! A task card: its TSV lines folded the way unix/kit's TASK_AWK folds them.
+//!
+//! Two halves, so a resident reader can add lines as they come (kit serve, step 2):
+//! `Card::push` folds one line into the state that only depends on the lines before it (TASK_AWK's first loop);
+//! `Card::render` works out the rest from that state, now and the questions that still wait, and prints it.
+
+use crate::awk::{self, fmt, index, key, num, q, qn, starts, substr};
+use std::collections::{HashMap, HashSet};
+
+pub type B = Vec<u8>;
+
+/// One line: time TAB kind TAB agent TAB tab TAB text TAB extra TAB proof.
+#[derive(Clone, Debug, Default)]
+pub struct Line {
+    pub t: B,
+    pub k: B,
+    pub a: B,
+    pub b: B,
+    pub x: B,
+    pub e: B,
+    pub pf: B,
+}
+
+impl Line {
+    /// TASK_AWK's `$1 ~ /^[0-9]+$/ && NF >= 5`; else none.
+    pub fn parse(l: &[u8]) -> Option<Line> {
+        let f: Vec<&[u8]> = l.split(|&c| c == b'\t').collect();
+        if f.len() < 5 || f[0].is_empty() || !f[0].iter().all(u8::is_ascii_digit) {
+            return None;
+        }
+        let g = |i: usize| f.get(i).map(|s| s.to_vec()).unwrap_or_default();
+        Some(Line { t: g(0), k: g(1), a: g(2), b: g(3), x: g(4), e: g(5), pf: g(6) })
+    }
+    fn tn(&self) -> f64 {
+        num(&self.t)
+    }
+}
+
+const PATROL: &[u8] = "巡邏：".as_bytes();
+fn patrol(x: &[u8]) -> bool {
+    starts(x, PATROL)
+}
+/// `B ~ /(^|\/)t[0-9][0-9a-z]*$/`: a tab's own name (t2, home/t1d).
+pub fn is_tab(b: &[u8]) -> bool {
+    let s = match b.iter().rposition(|&c| c == b'/') {
+        Some(p) => &b[p + 1..],
+        None => b,
+    };
+    s.len() >= 2 && s[0] == b't' && s[1].is_ascii_digit() && s[2..].iter().all(|c| c.is_ascii_digit() || c.is_ascii_lowercase())
+}
+
+/// What the live machines installed (set live:<machine>).
+#[derive(Clone, Debug, Default)]
+struct Live {
+    s: B,
+    t: B,
+    f: B,
+    ft: B,
+    h: B,
+}
+
+#[derive(Clone, Debug, Default)]
+struct Wait {
+    key: B,       // wk: kind:key
+    since: f64,   // ws
+    eta: B,       // we (raw)
+    met: Option<(f64, B, B)>,  // wm, wr, wn
+    prog: Option<(f64, B, B)>, // wp, wpr, wpn
+}
+
+/// The state of a card after its lines so far (TASK_AWK's first loop, but the asks: they depend on the questions now).
+#[derive(Clone, Debug)]
+pub struct Card {
+    pub id: B,
+    pub lines: Vec<Line>,
+    uq: HashSet<usize>,
+    la: usize,
+    fo: bool,
+    fe: bool,
+    hs: [B; 3],
+    hr: [B; 3],
+    lo: Vec<B>,
+    lv: HashMap<B, Live>,
+    gc: B,
+    lp: B,
+    pgs: B,
+    pgu: HashSet<B>,
+    dp: HashMap<i64, B>,
+    st: B,
+    ti: B,
+    ch: B,
+    go: B,
+    ve: B,
+    wy: B,
+    bd: B,
+    pv: bool,
+    ls: B,
+    last: usize,
+    sd: usize,
+    since: B,
+    on: HashMap<B, usize>,
+    ord: Vec<B>,
+    ci: Vec<usize>,
+    gt: HashMap<i64, f64>,
+    dn: HashMap<i64, f64>, // done: its time
+    shj: B,
+    mi: Vec<usize>,
+    me: HashMap<i64, usize>,
+    mst: HashMap<i64, f64>,
+    mo: HashMap<i64, Vec<B>>,
+    mrc: HashMap<i64, f64>,
+    wk: HashMap<i64, Wait>,
+    asks: Vec<usize>,
+}
+
+/// What a render needs besides the card: the time, the questions still waiting (id: since, kind q|v|f), the mode.
+pub struct Ctx {
+    pub now: f64,
+    pub live: HashMap<B, (f64, B)>,
+    pub tzo: std::cell::OnceCell<f64>,
+    pub all: bool,
+    pub lite: bool,
+    pub find: B,
+    pub lst: B,
+    pub lsn: B,
+    pub max: i64,
+    pub cnt: std::cell::Cell<i64>,
+}
+
+impl Ctx {
+    pub fn new(now: f64) -> Ctx {
+        Ctx {
+            now,
+            live: HashMap::new(),
+            tzo: std::cell::OnceCell::new(),
+            all: false,
+            lite: false,
+            find: B::new(),
+            lst: B::new(),
+            lsn: B::new(),
+            max: 0,
+            cnt: std::cell::Cell::new(0),
+        }
+    }
+    /// The UTC offset here in seconds (`date +%z`, as kit gives awk; asked only when a card needs it).
+    fn tzo(&self) -> f64 {
+        *self.tzo.get_or_init(|| {
+            let o = std::process::Command::new("date").arg("+%z").output().map(|o| o.stdout).unwrap_or_default();
+            let tz = o.split(|&c| c == b'\n').next().unwrap_or(&[]);
+            let sg = if tz.first() == Some(&b'-') { -1.0 } else { 1.0 };
+            sg * (num(substr(tz, 2, Some(2))) * 3600.0 + num(substr(tz, 4, Some(2))) * 60.0)
+        })
+    }
+}
+
+#[derive(Clone, Copy, PartialEq)]
+pub enum Mode {
+    Json,
+    Status,
+    Show,
+    Line,
+}
+
+fn af(e: &[u8]) -> &[u8] {
+    let p = index(e, b"|");
+    if p == 0 {
+        return &[];
+    }
+    let s = &e[..p - 1];
+    // ^[0-9]+(,[0-9]+)*$
+    if !s.is_empty() && s.split(|&c| c == b',').all(|w| !w.is_empty() && w.iter().all(u8::is_ascii_digit)) {
+        s
+    } else {
+        &[]
+    }
+}
+fn ax(e: &[u8]) -> &[u8] {
+    let p = index(e, b"|");
+    if p == 0 {
+        &[]
+    } else {
+        &e[p..]
+    }
+}
+fn tk(s: &[u8], n: usize) -> B {
+    let w = awk::words(s);
+    match w.get(n - 1) {
+        Some(&x) if x != b"-" => x.to_vec(),
+        _ => B::new(),
+    }
+}
+fn kd(s: &[u8]) -> &'static [u8] {
+    if starts(s, b"file:") {
+        b"file"
+    } else {
+        b"git"
+    }
+}
+fn bare(s: &[u8]) -> &[u8] {
+    if starts(s, b"file:") {
+        &s[5..]
+    } else {
+        s
+    }
+}
+fn hw(s: &[u8]) -> &'static [u8] {
+    if s == b"read" {
+        b"read"
+    } else {
+        b"reported"
+    }
+}
+fn sm(a: &[u8], b: &[u8]) -> bool {
+    !a.is_empty() && !b.is_empty() && (starts(a, b) || starts(b, a))
+}
+fn eqt(a: &[u8], ta: &[u8], b: &[u8], tb: &[u8]) -> bool {
+    if !ta.is_empty() && !tb.is_empty() {
+        ta == tb
+    } else {
+        sm(a, b)
+    }
+}
+/// "true", "false", or "null" (kinds differ).
+fn eqk(a: &[u8], ta: &[u8], b: &[u8], tb: &[u8]) -> &'static str {
+    if a.is_empty() || b.is_empty() {
+        return "false";
+    }
+    if kd(a) != kd(b) {
+        return "null";
+    }
+    if kd(a) == b"file" {
+        return if a == b { "true" } else { "false" };
+    }
+    if eqt(a, ta, b, tb) {
+        "true"
+    } else {
+        "false"
+    }
+}
+fn sc(a: &[u8], b: &[u8]) -> bool {
+    if a.is_empty() || b.is_empty() {
+        return false;
+    }
+    if a == b {
+        return true;
+    }
+    let ends = |x: &[u8], y: &[u8]| x.len() > y.len() && x[x.len() - y.len() - 1] == b'/' && x.ends_with(y);
+    ends(a, b) || ends(b, a)
+}
+fn wkd(w: &[u8]) -> &[u8] {
+    substr(w, 1, Some(index(w, b":") as i64 - 1))
+}
+fn wky(w: &[u8]) -> &[u8] {
+    substr(w, index(w, b":") as i64 + 1, None)
+}
+/// cc(): the first M characters (\037 a space), … when cut.
+fn cc(s: &[u8], m: i64) -> B {
+    let s: B = s.iter().map(|&c| if c == 0x1f { b' ' } else { c }).collect();
+    let mut c = 0;
+    for (i, &b) in s.iter().enumerate() {
+        if b < 0x80 || b >= 0xc0 {
+            c += 1;
+            if c > m {
+                let mut o = s[..i].to_vec();
+                o.extend_from_slice("…".as_bytes());
+                return o;
+            }
+        }
+    }
+    s
+}
+fn cat(parts: &[&[u8]]) -> B {
+    parts.concat()
+}
+fn ekey(s: &[u8]) -> B {
+    let p = "事件：".as_bytes();
+    if !starts(s, p) {
+        return B::new();
+    }
+    let w = awk::words(&s[p.len()..]);
+    cat(&[w.first().copied().unwrap_or(b""), b" ", w.get(1).copied().unwrap_or(b"")])
+}
+
+impl Card {
+    pub fn new(id: &[u8]) -> Card {
+        Card {
+            id: id.to_vec(),
+            lines: Vec::new(),
+            uq: HashSet::new(),
+            la: 0,
+            fo: false,
+            fe: false,
+            hs: Default::default(),
+            hr: Default::default(),
+            lo: Vec::new(),
+            lv: HashMap::new(),
+            gc: B::new(),
+            lp: B::new(),
+            pgs: B::new(),
+            pgu: HashSet::new(),
+            dp: HashMap::new(),
+            st: b"new".to_vec(),
+            ti: B::new(),
+            ch: B::new(),
+            go: B::new(),
+            ve: B::new(),
+            wy: B::new(),
+            bd: B::new(),
+            pv: false,
+            ls: B::new(),
+            last: 0,
+            sd: 0,
+            since: B::new(),
+            on: HashMap::new(),
+            ord: Vec::new(),
+            ci: Vec::new(),
+            gt: HashMap::new(),
+            dn: HashMap::new(),
+            shj: B::new(),
+            mi: Vec::new(),
+            me: HashMap::new(),
+            mst: HashMap::new(),
+            mo: HashMap::new(),
+            mrc: HashMap::new(),
+            wk: HashMap::new(),
+            asks: Vec::new(),
+        }
+    }
+
+    /// A card from its file's bytes (every line awk reads, the last one too when it has no new line).
+    pub fn from_bytes(id: &[u8], data: &[u8]) -> Card {
+        let mut c = Card::new(id);
+        c.push_bytes(data);
+        c
+    }
+
+    pub fn push_bytes(&mut self, data: &[u8]) {
+        let mut d = data;
+        if d.last() == Some(&b'\n') {
+            d = &d[..d.len() - 1];
+        }
+        if data.is_empty() {
+            return;
+        }
+        for l in d.split(|&c| c == b'\n') {
+            if let Some(l) = Line::parse(l) {
+                self.push(l);
+            }
+        }
+    }
+
+    /// One more line, folded (TASK_AWK's first loop for line i).
+    pub fn push(&mut self, ln: Line) {
+        self.lines.push(ln);
+        let i = self.lines.len(); // 1-based, as awk's
+        let l = &self.lines[i - 1];
+        let (k, x, e) = (l.k.as_slice(), l.x.as_slice(), l.e.as_slice());
+        let pat = patrol(x);
+        if (k == b"reply" || k == b"fyi") && !pat {
+            if !l.a.is_empty() || !l.b.is_empty() {
+                self.la = i;
+            } else if !e.is_empty() {
+                self.uq.insert(i);
+            }
+        }
+        let bar = index(e, b"|");
+        let before = if bar > 0 { &e[..bar - 1] } else { &e[..0] };
+        let after = if bar > 0 { &e[bar..] } else { &e[..0] };
+        match k {
+            b"new" => {
+                self.since = l.t.clone();
+                self.ti = x.to_vec();
+                self.ch = e.to_vec();
+                self.fe = l.a.is_empty() && l.b.is_empty() && !starts(x, "根因：".as_bytes());
+            }
+            b"set" => match e {
+                b"byowner" => self.fo = true,
+                b"event" => self.fe = false,
+                b"state" => self.st = x.to_vec(),
+                b"title" => self.ti = x.to_vec(),
+                b"channel" => self.ch = x.to_vec(),
+                b"goal" => self.go = x.to_vec(),
+                b"verify" => self.ve = x.to_vec(),
+                b"why" => self.wy = x.to_vec(),
+                b"bounds" => self.bd = x.to_vec(),
+                b"private" => self.pv = x == b"1",
+                b"goalcard" => self.gc = x.to_vec(),
+                b"sent" => self.hs = [tk(x, 1), tk(x, 2), tk(x, 5)],
+                b"reviewed" => self.hr = [tk(x, 1), tk(x, 2), tk(x, 5)],
+                _ if e == b"live" || starts(e, b"live:") => {
+                    let lm = substr(e, 6, None).to_vec();
+                    if !self.lv.contains_key(&lm) {
+                        self.lo.push(lm.clone());
+                    }
+                    self.lv.insert(lm, Live { s: tk(x, 1), t: tk(x, 2), f: tk(x, 3), ft: tk(x, 4), h: tk(x, 5) });
+                }
+                _ => {}
+            },
+            b"take" | b"off" | b"from" => {
+                let kk = if !l.b.is_empty() { l.b.clone() } else { cat(&[b"@", &l.a]) };
+                if k == b"off" {
+                    self.on.remove(&kk);
+                } else {
+                    if !self.ord.contains(&kk) {
+                        self.ord.push(kk.clone());
+                    }
+                    self.on.insert(kk, i);
+                    if self.st == b"new" && k == b"take" {
+                        self.st = b"doing".to_vec();
+                    }
+                }
+            }
+            b"page" => {
+                if !self.pgu.contains(x) {
+                    self.pgu.insert(x.to_vec());
+                    let web = starts(x, b"http://") || starts(x, b"https://");
+                    let mut t = x.to_vec();
+                    if web {
+                        if let Some(p) = t.iter().position(|&c| c == b'?' || c == b'#') {
+                            t.truncate(p);
+                        }
+                        while t.last() == Some(&b'/') {
+                            t.pop();
+                        }
+                    }
+                    if let Some(p) = t.iter().rposition(|&c| c == b'/') {
+                        t.drain(..=p);
+                    }
+                    if !web {
+                        if t.ends_with(b".html") {
+                            t.truncate(t.len() - 5);
+                        } else if t.ends_with(b".htm") {
+                            t.truncate(t.len() - 4);
+                        }
+                    }
+                    let o = &mut self.pgs;
+                    if !o.is_empty() {
+                        o.extend_from_slice(b", ");
+                    }
+                    o.extend_from_slice(b"{\"path\": ");
+                    if web {
+                        o.extend_from_slice(b"null, \"url\": ");
+                        q(o, x);
+                    } else {
+                        q(o, x);
+                        o.extend_from_slice(b", \"url\": null");
+                    }
+                    o.extend_from_slice(b", \"title\": ");
+                    q(o, &t);
+                    o.extend_from_slice(b", \"machine\": ");
+                    qn(o, e);
+                    o.extend_from_slice(b", \"tab\": ");
+                    qn(o, &l.b);
+                    o.extend_from_slice(b", \"at\": ");
+                    o.extend_from_slice(&l.t);
+                    o.extend_from_slice(b"000}");
+                }
+            }
+            b"reply" | b"fyi" | b"notice" => {
+                self.last = i;
+                if k == b"reply" && is_tab(&l.b) && !pat {
+                    self.sd = i;
+                }
+            }
+            b"done" => {
+                self.st = b"done".to_vec();
+                self.ls = x.to_vec();
+                self.lp = l.pf.clone();
+            }
+            b"act" => self.ci.push(i),
+            b"give" if bar > 0 => {
+                let kv = num(before);
+                let nc = self.ci.len() as f64;
+                if kv >= 1.0 && kv <= nc && kv == kv.trunc() {
+                    let ki = kv as usize;
+                    let ai = self.ci[ki - 1];
+                    let t = l.tn();
+                    let newe = {
+                        let old = &self.lines[ai - 1].e;
+                        let p = index(old, b"|");
+                        cat(&[if p > 0 { &old[..p - 1] } else { old }, b"|", after])
+                    };
+                    self.lines[ai - 1].e = newe;
+                    self.gt.insert(ki as i64, t);
+                }
+            }
+            b"actdone" => {
+                if let Some(kk) = key(e) {
+                    self.dn.insert(kk, l.tn());
+                    self.dp.insert(kk, l.pf.clone());
+                }
+            }
+            b"shot" if bar > 0 => {
+                let o = &mut self.shj;
+                if !o.is_empty() {
+                    o.extend_from_slice(b", ");
+                }
+                o.extend_from_slice(b"{\"name\": ");
+                q(o, x);
+                o.extend_from_slice(b", \"at\": ");
+                o.extend_from_slice(&l.t);
+                o.extend_from_slice(b"000, \"act\": ");
+                if before.is_empty() {
+                    o.extend_from_slice(b"null");
+                } else {
+                    o.extend_from_slice(fmt(num(before)).as_bytes());
+                }
+                o.extend_from_slice(b", \"by\": ");
+                qn(o, if !l.a.is_empty() { &l.a } else { &l.b });
+                o.extend_from_slice(b", \"bytes\": ");
+                o.extend_from_slice(fmt(num(after)).as_bytes());
+                o.push(b'}');
+            }
+            b"meet" => self.mi.push(i),
+            b"wait" if bar > 0 => {
+                if let Some(kk) = key(before) {
+                    self.wk.insert(kk, Wait { key: x.to_vec(), since: l.tn(), eta: after.to_vec(), met: None, prog: None });
+                }
+            }
+            b"met" | b"prog" if bar > 0 => {
+                if let Some(kk) = key(before) {
+                    let t = l.tn();
+                    if let Some(w) = self.wk.get_mut(&kk) {
+                        if w.met.is_none() {
+                            let v = Some((t, after.to_vec(), x.to_vec()));
+                            if k == b"met" {
+                                w.met = v;
+                            } else {
+                                w.prog = v;
+                            }
+                        }
+                    }
+                }
+            }
+            b"meetend" => {
+                if let Some(kk) = key(e) {
+                    self.me.entry(kk).or_insert(i);
+                }
+            }
+            b"meetstep" => {
+                if let Some(kk) = key(e) {
+                    self.mst.insert(kk, num(x));
+                }
+            }
+            b"meetopt" => {
+                if let Some(kk) = key(e) {
+                    self.mo.entry(kk).or_default().push(x.to_vec());
+                }
+            }
+            b"meetrec" => {
+                if let Some(kk) = key(e) {
+                    self.mrc.insert(kk, num(x));
+                }
+            }
+            b"ask" => self.asks.push(i),
+            _ => {}
+        }
+    }
+
+    fn l(&self, i: usize) -> &Line {
+        &self.lines[i - 1]
+    }
+
+    /// The card as TASK_AWK prints it in MODE (one line, its new line included), or none (left out).
+    pub fn render(&self, c: &Ctx, mode: Mode) -> Option<B> {
+        let n = self.lines.len();
+        if n == 0 {
+            return None;
+        }
+        let now = c.now;
+        let hit = c.find.is_empty() || self.lines.iter().any(|l| index(&l.x, &c.find) > 0);
+        // asks: the ones whose question still waits
+        let (mut ak, mut nk, mut a1, mut fq, mut fv) = (B::new(), 0, None::<usize>, 0, 0);
+        let mut sk: HashSet<&[u8]> = HashSet::new();
+        for &i in &self.asks {
+            let l = self.l(i);
+            if let Some((since, kind)) = c.live.get(&l.e) {
+                if *since <= l.tn() && !sk.contains(l.e.as_slice()) {
+                    sk.insert(&l.e);
+                    if nk > 0 {
+                        ak.extend_from_slice(b", ");
+                    }
+                    nk += 1;
+                    q(&mut ak, &l.e);
+                    if nk == 1 {
+                        a1 = Some(i);
+                    }
+                    if kind == b"v" {
+                        fv += 1;
+                    } else if kind != b"f" {
+                        fq += 1;
+                    }
+                }
+            }
+        }
+        let _ = a1;
+        let qa = (self.la + 1..=n).find(|i| self.uq.contains(i)).unwrap_or(0);
+        let fe = self.fe && self.gc.is_empty();
+        let fy: &[u8] = if fq > 0 {
+            b"ask"
+        } else if fv > 0 {
+            b"accept"
+        } else if self.fo || fe {
+            b"opened"
+        } else {
+            b"none"
+        };
+        let fw: B = if fq > 0 {
+            format!("有 {} 題要你答", fq).into_bytes()
+        } else if fv > 0 {
+            "要你驗收".into()
+        } else if self.fo || fe {
+            "你開的".into()
+        } else {
+            "不用你做事".into()
+        };
+        // each action now
+        let nc = self.ci.len();
+        let dn = |j: i64| self.dn.contains_key(&j);
+        let mut nown: Vec<B> = vec![B::new(); nc + 1];
+        let mut nl2 = vec![0usize; nc + 1];
+        let mut nst: Vec<&[u8]> = vec![b""; nc + 1];
+        let mut nsi = vec![0f64; nc + 1];
+        let mut nwk: Vec<B> = vec![B::new(); nc + 1];
+        let mut nnx: Vec<Option<f64>> = vec![None; nc + 1];
+        let mut nap: Vec<usize> = vec![0; nc + 1];
+        let wdue = |j: usize| -> Option<f64> {
+            let w = self.wk.get(&(j as i64))?;
+            if w.eta.is_empty() {
+                return None;
+            }
+            let mut d = num(&w.eta);
+            if let Some((pt, pr, _)) = &w.prog {
+                if (pr == b"running" || pr == b"queued") && pt + d - w.since > d {
+                    d = pt + d - w.since;
+                }
+            }
+            Some(d)
+        };
+        for j in 1..=nc {
+            let i = self.ci[j - 1];
+            let li = self.l(i);
+            let x = ax(&li.e);
+            nown[j] = if !x.is_empty() { x.to_vec() } else if !li.a.is_empty() { li.a.clone() } else { li.b.clone() };
+            let jbt: &[u8] = if !x.is_empty() { b"" } else { &li.b };
+            let jt0 = self.gt.get(&(j as i64)).copied().unwrap_or_else(|| li.tn());
+            for t in i + 1..=n {
+                let lt = self.l(t);
+                if matches!(lt.k.as_slice(), b"reply" | b"fyi" | b"notice" | b"wait")
+                    && lt.tn() >= jt0
+                    && !patrol(&lt.x)
+                    && ((!lt.a.is_empty() && lt.a == nown[j]) || (!lt.b.is_empty() && (lt.b == nown[j] || lt.b == jbt)))
+                {
+                    nl2[j] = t;
+                }
+            }
+            let mut xs = B::new();
+            for a in awk::split1(af(&li.e), b',') {
+                if !awk::key(a).map_or(false, dn) {
+                    if !xs.is_empty() {
+                        xs.push(b',');
+                    }
+                    xs.push(b'#');
+                    xs.extend_from_slice(a);
+                }
+            }
+            let w = self.wk.get(&(j as i64));
+            if dn(j as i64) {
+                nst[j] = b"done";
+                nsi[j] = self.dn[&(j as i64)];
+            } else if let Some(w) = w.filter(|w| w.met.is_none()) {
+                nst[j] = b"waiting";
+                nsi[j] = w.since;
+                nwk[j] = w.key.clone();
+                nnx[j] = if wkd(&w.key) == b"time" { Some(num(wky(&w.key))) } else { wdue(j) };
+                let y = wky(&w.key);
+                if wkd(&w.key) == b"ask" && !c.live.contains_key(y) {
+                    for t in i + 1..=n {
+                        let lt = self.l(t);
+                        if matches!(lt.k.as_slice(), b"reply" | b"fyi" | b"note")
+                            && lt.tn() >= w.since
+                            && !patrol(&lt.x)
+                            && (sc(&lt.a, y) || sc(&lt.b, y))
+                        {
+                            nap[j] = t;
+                            nsi[j] = lt.tn();
+                        }
+                    }
+                }
+            } else if !xs.is_empty() {
+                nst[j] = b"waiting";
+                nsi[j] = jt0;
+                nwk[j] = cat(&[b"after:", &xs]);
+            } else if nl2[j] > 0 || w.map_or(false, |w| w.met.is_some()) {
+                nst[j] = b"doing";
+                let wm = w.and_then(|w| w.met.as_ref()).map_or(0.0, |m| m.0);
+                nsi[j] = if nl2[j] > 0 && self.l(nl2[j]).tn() > wm { self.l(nl2[j]).tn() } else { wm };
+            } else {
+                nst[j] = b"idle";
+                nsi[j] = jt0;
+            }
+        }
+        // where the card is stuck
+        let (mut sw, mut sy) = (B::new(), false);
+        if self.st != b"done" {
+            for j in 1..=nc {
+                if nst[j] == b"idle" || nst[j] == b"waiting" {
+                    sy = nown[j].is_empty() || (starts(&nwk[j], b"ask:") && c.live.contains_key(substr(&nwk[j], 5, None)));
+                    sw = format!("行動 #{}", j).into_bytes();
+                    if nst[j] == b"idle" {
+                        sw.extend_from_slice(" 還沒動".as_bytes());
+                    } else {
+                        sw.extend_from_slice(" 等".as_bytes());
+                        sw.extend_from_slice(&self.wtx(c, &nwk[j]));
+                    }
+                    sw.extend_from_slice("（".as_bytes());
+                    sw.extend_from_slice(if !nown[j].is_empty() { &nown[j] } else { "你".as_bytes() });
+                    sw.extend_from_slice("，".as_bytes());
+                    if nap[j] > 0 {
+                        let w = &self.wk[&(j as i64)];
+                        let lt = self.l(nap[j]);
+                        sw.extend_from_slice(wky(&w.key));
+                        sw.push(b' ');
+                        sw.extend_from_slice(hm(lt.tn(), c.tzo()).as_bytes());
+                        sw.extend_from_slice(" 回了：".as_bytes());
+                        sw.extend_from_slice(&cc(&lt.x, 40));
+                    } else {
+                        sw.extend_from_slice(du(now - nsi[j]).as_bytes());
+                    }
+                    sw.extend_from_slice("）".as_bytes());
+                    break;
+                }
+            }
+        }
+        // left out
+        let json_like = matches!(mode, Mode::Json | Mode::Line);
+        if self.since.is_empty()
+            || !hit
+            || (mode != Mode::Show && !c.all && self.st == b"done")
+            || (json_like
+                && ((!c.lst.is_empty() && self.st != c.lst) || (!c.lsn.is_empty() && self.l(n).tn() < num(&c.lsn))))
+        {
+            return None;
+        }
+        if c.max != 0 {
+            c.cnt.set(c.cnt.get() + 1);
+            if c.cnt.get() > c.max {
+                return None;
+            }
+        }
+        // meetings: who replied
+        let nm = self.mi.len();
+        let mut rp = vec![0i64; nm + 1];
+        let mut mr: HashMap<(usize, usize), usize> = HashMap::new();
+        for j in 1..=nm {
+            let i = self.mi[j - 1];
+            let mm = self.l(i);
+            let ee = self.me.get(&(j as i64)).copied().unwrap_or(n + 1);
+            let g = awk::split1(&mm.e, b',');
+            for (xi, gx) in g.iter().enumerate() {
+                let mut ok = false;
+                for t in i + 1..ee {
+                    let lt = self.l(t);
+                    if (lt.k == b"reply" || (lt.k == b"act" && mm.x == "分工".as_bytes()))
+                        && (lt.a == *gx || lt.b == *gx)
+                        && !patrol(&lt.x)
+                    {
+                        ok = true;
+                        mr.insert((j, xi + 1), t);
+                    }
+                }
+                if ok {
+                    rp[j] += 1;
+                }
+            }
+        }
+        // who took it
+        let (mut ags, mut tbs, mut agt) = (B::new(), B::new(), B::new());
+        let (mut sa, mut sb, mut sn): (HashSet<&[u8]>, HashSet<&[u8]>, HashSet<&[u8]>) = Default::default();
+        for kk in &self.ord {
+            let Some(&j) = self.on.get(kk) else { continue };
+            let lj = self.l(j);
+            let k2: &[u8] = if !lj.a.is_empty() { &lj.a } else { &lj.b };
+            if sn.insert(k2) {
+                if !agt.is_empty() {
+                    agt.extend_from_slice("、".as_bytes());
+                }
+                agt.extend_from_slice(k2);
+            }
+            if !lj.a.is_empty() && sa.insert(&lj.a) {
+                if sa.len() > 1 {
+                    ags.extend_from_slice(b", ");
+                }
+                q(&mut ags, &lj.a);
+            }
+            if !lj.b.is_empty() && sb.insert(&lj.b) {
+                if sb.len() > 1 {
+                    tbs.extend_from_slice(b", ");
+                }
+                q(&mut tbs, &lj.b);
+            }
+        }
+        let mut o = B::new();
+        if mode == Mode::Line {
+            if fy != b"none" {
+                o.extend_from_slice("【".as_bytes());
+                o.extend_from_slice(&fw);
+                o.extend_from_slice("】".as_bytes());
+            }
+            o.push(b'#');
+            o.extend_from_slice(&self.id);
+            o.extend_from_slice(b" [");
+            o.extend_from_slice(&self.st);
+            o.extend_from_slice(b"] ");
+            o.extend_from_slice(&self.ti);
+            o.extend_from_slice("（".as_bytes());
+            if !self.ch.is_empty() {
+                o.push(b'#');
+                o.extend_from_slice(&self.ch);
+                o.extend_from_slice("，".as_bytes());
+            }
+            if !agt.is_empty() {
+                o.extend_from_slice(&agt);
+                o.extend_from_slice("，".as_bytes());
+            }
+            o.extend_from_slice(ago(now - self.l(n).tn()).as_bytes());
+            o.extend_from_slice("）\n".as_bytes());
+            return Some(o);
+        }
+        let hide = mode == Mode::Status && self.pv;
+        let s = |o: &mut B, t: &str| o.extend_from_slice(t.as_bytes());
+        s(&mut o, "{\"id\": ");
+        o.extend_from_slice(&self.id);
+        s(&mut o, ", \"title\": ");
+        q(&mut o, if hide { "（私人）".as_bytes() } else { &self.ti });
+        s(&mut o, ", \"channel\": ");
+        qn(&mut o, &self.ch);
+        s(&mut o, ", \"state\": ");
+        q(&mut o, &self.st);
+        s(&mut o, ", \"agents\": [");
+        o.extend_from_slice(&ags);
+        s(&mut o, "], \"tabs\": [");
+        o.extend_from_slice(&tbs);
+        s(&mut o, "], \"since\": ");
+        o.extend_from_slice(&self.since);
+        s(&mut o, "000, \"at\": ");
+        o.extend_from_slice(&self.l(n).t);
+        s(&mut o, "000, \"last\": ");
+        if self.last > 0 && !hide {
+            self.ev(&mut o, self.last);
+        } else {
+            s(&mut o, "null");
+        }
+        s(&mut o, ", \"said\": ");
+        if self.sd > 0 && !hide {
+            self.ev(&mut o, self.sd);
+        } else {
+            s(&mut o, "null");
+        }
+        s(&mut o, ", \"pages\": [");
+        if !hide {
+            o.extend_from_slice(&self.pgs);
+        }
+        s(&mut o, "], \"private\": ");
+        s(&mut o, if self.pv { "true" } else { "false" });
+        s(&mut o, ", \"asks\": [");
+        o.extend_from_slice(&ak);
+        s(&mut o, "], \"acts\": [");
+        if !hide {
+            for j in 1..=nc {
+                let li = self.l(self.ci[j - 1]);
+                let a2: B = af(&li.e).iter().flat_map(|&c| if c == b',' { b", ".to_vec() } else { vec![c] }).collect();
+                let ag = ax(&li.e);
+                if j > 1 {
+                    s(&mut o, ", ");
+                }
+                s(&mut o, &format!("{{\"k\": {}, \"text\": ", j));
+                let lite = c.lite && dn(j as i64);
+                if lite {
+                    q(&mut o, &cc(&li.x, 80));
+                } else {
+                    q(&mut o, &li.x);
+                }
+                s(&mut o, ", \"agent\": ");
+                qn(&mut o, if !ag.is_empty() { ag } else { &li.a });
+                s(&mut o, ", \"after\": [");
+                o.extend_from_slice(&a2);
+                if lite {
+                    s(&mut o, "], \"done\": true}");
+                    continue;
+                }
+                s(&mut o, "], \"done\": ");
+                s(&mut o, if dn(j as i64) { "true" } else { "false" });
+                s(&mut o, ", \"proof\": ");
+                qn(&mut o, self.dp.get(&(j as i64)).map_or(&[][..], |v| v));
+                s(&mut o, ", \"at\": ");
+                o.extend_from_slice(&li.t);
+                s(&mut o, "000, \"wait\": ");
+                match self.wk.get(&(j as i64)) {
+                    None => s(&mut o, "null"),
+                    Some(w) => {
+                        s(&mut o, "{\"kind\": ");
+                        q(&mut o, wkd(&w.key));
+                        s(&mut o, ", \"key\": ");
+                        q(&mut o, wky(&w.key));
+                        s(&mut o, &format!(", \"since\": {}000, \"eta\": ", fmt(w.since)));
+                        if w.eta.is_empty() {
+                            s(&mut o, "null");
+                        } else {
+                            o.extend_from_slice(&w.eta);
+                            s(&mut o, "000");
+                        }
+                        for (name, v) in [(", \"met\": ", &w.met), (", \"progress\": ", &w.prog)] {
+                            s(&mut o, name);
+                            match v {
+                                None => s(&mut o, "null"),
+                                Some((t, r, nt)) => {
+                                    s(&mut o, &format!("{{\"at\": {}000, \"result\": ", fmt(*t)));
+                                    q(&mut o, r);
+                                    s(&mut o, ", \"note\": ");
+                                    qn(&mut o, nt);
+                                    s(&mut o, "}");
+                                }
+                            }
+                        }
+                        s(&mut o, "}");
+                    }
+                }
+                s(&mut o, ", \"now\": {\"state\": ");
+                q(&mut o, nst[j]);
+                s(&mut o, ", \"who\": ");
+                qn(&mut o, &nown[j]);
+                s(&mut o, &format!(", \"since\": {}000, \"wait\": ", fmt(nsi[j])));
+                qn(&mut o, &nwk[j]);
+                s(&mut o, ", \"next\": ");
+                match nnx[j] {
+                    Some(v) => s(&mut o, &format!("{}000", fmt(v))),
+                    None => s(&mut o, "null"),
+                }
+                s(&mut o, ", \"last\": ");
+                if nl2[j] > 0 {
+                    let l = self.l(nl2[j]);
+                    s(&mut o, "{\"at\": ");
+                    o.extend_from_slice(&l.t);
+                    s(&mut o, "000, \"who\": ");
+                    q(&mut o, if !l.a.is_empty() { &l.a } else { &l.b });
+                    s(&mut o, ", \"text\": ");
+                    q(&mut o, &l.x);
+                    s(&mut o, "}");
+                } else {
+                    s(&mut o, "null");
+                }
+                s(&mut o, "}}");
+            }
+        }
+        s(&mut o, "], \"meets\": [");
+        if !hide {
+            for j in 1..=nm {
+                let mm = self.l(self.mi[j - 1]);
+                let g = awk::split1(&mm.e, b',');
+                if j > 1 {
+                    s(&mut o, ", ");
+                }
+                s(&mut o, &format!("{{\"m\": {}, \"topic\": ", j));
+                q(&mut o, &mm.x);
+                s(&mut o, ", \"with\": [");
+                for (t, gx) in g.iter().enumerate() {
+                    if t > 0 {
+                        s(&mut o, ", ");
+                    }
+                    q(&mut o, gx);
+                }
+                let me = self.me.get(&(j as i64));
+                s(&mut o, "], \"open\": ");
+                s(&mut o, if me.is_some() { "false" } else { "true" });
+                s(&mut o, ", \"at\": ");
+                o.extend_from_slice(&mm.t);
+                s(&mut o, &format!("000, \"replies\": {}, \"step\": ", rp[j]));
+                match self.mst.get(&(j as i64)) {
+                    Some(v) => s(&mut o, &fmt(*v)),
+                    None => s(&mut o, "null"),
+                }
+                s(&mut o, ", \"members\": [");
+                for (t, gx) in g.iter().enumerate() {
+                    if t > 0 {
+                        s(&mut o, ", ");
+                    }
+                    s(&mut o, "{\"agent\": ");
+                    q(&mut o, gx);
+                    s(&mut o, ", \"replied\": ");
+                    match mr.get(&(j, t + 1)) {
+                        Some(&k) => {
+                            s(&mut o, "true, \"at\": ");
+                            o.extend_from_slice(&self.l(k).t);
+                            s(&mut o, "000, \"text\": ");
+                            q(&mut o, &self.l(k).x);
+                        }
+                        None => s(&mut o, "false, \"at\": null, \"text\": null"),
+                    }
+                    s(&mut o, "}");
+                }
+                s(&mut o, "], \"options\": [");
+                let rec = self.mrc.get(&(j as i64)).copied();
+                for (t, ot) in self.mo.get(&(j as i64)).map_or(&[][..], |v| v).iter().enumerate() {
+                    if t > 0 {
+                        s(&mut o, ", ");
+                    }
+                    s(&mut o, &format!("{{\"n\": {}, \"text\": ", t + 1));
+                    q(&mut o, ot);
+                    s(&mut o, ", \"recommended\": ");
+                    s(&mut o, if rec == Some((t + 1) as f64) { "true" } else { "false" });
+                    s(&mut o, "}");
+                }
+                s(&mut o, "], \"conclusion\": ");
+                match me {
+                    Some(&k) => q(&mut o, &self.l(k).x),
+                    None => s(&mut o, "null"),
+                }
+                s(&mut o, "}");
+            }
+        }
+        s(&mut o, "], \"asking\": ");
+        if qa > 0 {
+            s(&mut o, "{\"at\": ");
+            o.extend_from_slice(&self.l(qa).t);
+            s(&mut o, "000, \"to\": ");
+            q(&mut o, &self.l(qa).e);
+            s(&mut o, "}");
+        } else {
+            s(&mut o, "null");
+        }
+        let [hs, hts, hhs] = &self.hs;
+        let [hr, htr, hhr] = &self.hr;
+        s(&mut o, ", \"shas\": {\"sent\": ");
+        qn(&mut o, bare(hs));
+        s(&mut o, ", \"sent_tree\": ");
+        qn(&mut o, hts);
+        s(&mut o, ", \"sent_kind\": ");
+        if hs.is_empty() { s(&mut o, "null") } else { q(&mut o, kd(hs)) }
+        s(&mut o, ", \"sent_how\": ");
+        if hs.is_empty() { s(&mut o, "null") } else { q(&mut o, hw(hhs)) }
+        s(&mut o, ", \"reviewed\": ");
+        qn(&mut o, bare(hr));
+        s(&mut o, ", \"reviewed_tree\": ");
+        qn(&mut o, htr);
+        s(&mut o, ", \"reviewed_kind\": ");
+        if hr.is_empty() { s(&mut o, "null") } else { q(&mut o, kd(hr)) }
+        s(&mut o, ", \"reviewed_how\": ");
+        if hr.is_empty() { s(&mut o, "null") } else { q(&mut o, hw(hhr)) }
+        let lse = |m: &Live| if !m.f.is_empty() { eqk(&m.f, &m.ft, hr, htr) } else { eqk(&m.s, &m.t, hr, htr) };
+        s(&mut o, ", \"live\": [");
+        for (j, m) in self.lo.iter().enumerate() {
+            let v = &self.lv[m];
+            if j > 0 {
+                s(&mut o, ", ");
+            }
+            s(&mut o, "{\"machine\": ");
+            qn(&mut o, m);
+            s(&mut o, ", \"kind\": ");
+            q(&mut o, kd(&v.s));
+            s(&mut o, ", \"sha\": ");
+            q(&mut o, bare(&v.s));
+            s(&mut o, ", \"tree\": ");
+            qn(&mut o, &v.t);
+            s(&mut o, ", \"from\": ");
+            qn(&mut o, &v.f);
+            s(&mut o, ", \"how\": ");
+            q(&mut o, hw(&v.h));
+            s(&mut o, ", \"same\": ");
+            s(&mut o, lse(v));
+            s(&mut o, "}");
+        }
+        let lsame = {
+            let mut r = 0;
+            let mut ok = true;
+            for m in &self.lo {
+                let v = &self.lv[m];
+                if v.h == b"read" {
+                    if lse(v) != "true" {
+                        ok = false;
+                        break;
+                    }
+                    r += 1;
+                }
+            }
+            ok && r > 0
+        };
+        let okk = eqk(hs, hts, hr, htr) == "true";
+        s(&mut o, "], \"ok\": ");
+        s(&mut o, if okk { "true" } else { "false" });
+        s(&mut o, ", \"same\": ");
+        s(&mut o, if okk && lsame { "true" } else { "false" });
+        s(&mut o, "}, \"stuck\": ");
+        if hide { s(&mut o, "null") } else { qn(&mut o, &sw) }
+        s(&mut o, ", \"stuck_you\": ");
+        s(&mut o, if !hide && !sw.is_empty() && sy { "true" } else { "false" });
+        s(&mut o, ", \"for_you\": ");
+        q(&mut o, fy);
+        s(&mut o, ", \"for_you_why\": ");
+        q(&mut o, &fw);
+        if mode == Mode::Show {
+            s(&mut o, ", \"goal\": ");
+            qn(&mut o, &self.go);
+            s(&mut o, ", \"goal_card\": ");
+            if self.gc.is_empty() {
+                s(&mut o, "null");
+            } else {
+                s(&mut o, "{\"owner\": ");
+                q(&mut o, &gv(&self.gc, 1));
+                s(&mut o, &format!(", \"due\": {}000, \"when\": ", fmt(num(&gv(&self.gc, 2)))));
+                q(&mut o, &gv(&self.gc, 4));
+                s(&mut o, "}");
+            }
+            s(&mut o, ", \"proof\": ");
+            qn(&mut o, &self.lp);
+            s(&mut o, ", \"verify\": ");
+            qn(&mut o, &self.ve);
+            s(&mut o, ", \"why\": ");
+            qn(&mut o, &self.wy);
+            s(&mut o, ", \"bounds\": ");
+            qn(&mut o, &self.bd);
+            s(&mut o, ", \"thread\": [");
+            let mut x = 0;
+            for i in 1..=n {
+                let l = self.l(i);
+                if l.k != b"prog" && !(l.k == b"notice" && self.later(i)) {
+                    if x > 0 {
+                        s(&mut o, ", ");
+                    }
+                    x += 1;
+                    self.ev(&mut o, i);
+                }
+            }
+            s(&mut o, "], \"shots\": [");
+            o.extend_from_slice(&self.shj);
+            s(&mut o, "]");
+        }
+        s(&mut o, "}\n");
+        Some(o)
+    }
+
+    fn ev(&self, o: &mut B, i: usize) {
+        let l = self.l(i);
+        o.extend_from_slice(b"{\"at\": ");
+        o.extend_from_slice(&l.t);
+        o.extend_from_slice(b"000, \"kind\": ");
+        q(o, &l.k);
+        o.extend_from_slice(b", \"agent\": ");
+        qn(o, &l.a);
+        o.extend_from_slice(b", \"tab\": ");
+        qn(o, &l.b);
+        o.extend_from_slice(b", \"text\": ");
+        q(o, &l.x);
+        o.extend_from_slice(b", \"extra\": ");
+        qn(o, &l.e);
+        if self.uq.contains(&i) {
+            o.extend_from_slice(if i < self.la { b", \"answered\": true" } else { b", \"answered\": false" });
+        }
+        o.push(b'}');
+    }
+
+    /// later(): a CI run queued or running whose result came after it.
+    fn later(&self, i: usize) -> bool {
+        let x = &self.l(i).x;
+        let k = ekey(x);
+        if k.is_empty() {
+            return false;
+        }
+        let p = "事件：".as_bytes();
+        let mut w: &[u8] = x;
+        let r = &x[p.len()..];
+        if let Some(a) = r.iter().position(|&c| c == b' ') {
+            if let Some(b) = r[a + 1..].iter().position(|&c| c == b' ') {
+                w = &r[a + 1 + b + 1..];
+            }
+        }
+        if !(starts(w, b"queued") || starts(w, b"running")) {
+            return false;
+        }
+        (i + 1..=self.lines.len()).any(|j| self.l(j).k == b"notice" && ekey(&self.l(j).x) == k)
+    }
+
+    fn wtx(&self, c: &Ctx, x: &[u8]) -> B {
+        if starts(x, b"after:") {
+            let y: B = x[6..].iter().flat_map(|&ch| if ch == b',' { "、#".as_bytes().to_vec() } else { vec![ch] }).collect();
+            return cat(&[b" #", &y, " 做完".as_bytes()]);
+        }
+        let p = index(x, b":") as i64;
+        let k = substr(x, 1, Some(p - 1));
+        let mut y = substr(x, p + 1, None);
+        if k == b"ask" {
+            return if c.live.contains_key(y) { "你回答".into() } else { cat(&[b" ", y, " 回".as_bytes()]) };
+        }
+        if k == b"time" {
+            let v = num(y);
+            let m = if v > c.now { format!("還 {} 分", fmt(awk::int((v - c.now + 59.0) / 60.0))) } else { "到了".into() };
+            return format!("到點（{}）", m).into_bytes();
+        }
+        if !y.is_empty() && y.iter().all(|c| c.is_ascii_digit() || (b'a'..=b'f').contains(c)) && y.len() > 7 {
+            y = &y[..7];
+        }
+        let l: B = match k {
+            b"ci" => " CI".into(),
+            b"scratch" => "試跑".into(),
+            b"pr" => " PR".into(),
+            b"review" => "審查".into(),
+            b"deploy" => "上線".into(),
+            b"on" => "事件".into(),
+            _ => cat(&[b" ", k]),
+        };
+        cat(&[&l, b" ", y])
+    }
+}
+
+fn gv(gc: &[u8], n: usize) -> B {
+    let mut s: &[u8] = gc;
+    for _ in 1..n {
+        let p = index(s, b"|");
+        if p == 0 {
+            return B::new();
+        }
+        s = &s[p..];
+    }
+    if n < 4 {
+        let p = index(s, b"|");
+        if p > 0 {
+            s = &s[..p - 1];
+        }
+    }
+    s.to_vec()
+}
+
+pub fn ago(d: f64) -> String {
+    if d < 60.0 {
+        "剛剛".into()
+    } else if d < 3600.0 {
+        format!("{} 分鐘前", fmt(awk::int(d / 60.0)))
+    } else if d < 86400.0 {
+        format!("{} 小時前", fmt(awk::int(d / 3600.0)))
+    } else {
+        format!("{} 天前", fmt(awk::int(d / 86400.0)))
+    }
+}
+
+fn du(d: f64) -> String {
+    if d < 60.0 {
+        "不到 1 分鐘".into()
+    } else if d < 3600.0 {
+        format!("{} 分鐘", fmt(awk::int(d / 60.0)))
+    } else if d < 86400.0 {
+        format!("{} 小時", fmt(awk::int(d / 3600.0)))
+    } else {
+        format!("{} 天", fmt(awk::int(d / 86400.0)))
+    }
+}
+
+/// HH:MM here (TASK_AWK's hm).
+fn hm(t: f64, tzo: f64) -> String {
+    let s = (t + tzo) % 86400.0;
+    format!("{:02}:{:02}", awk::int(s / 3600.0) as i64, awk::int((s % 3600.0) / 60.0) as i64)
+}
+
+#[cfg(test)]
+mod t {
+    use super::*;
+    #[test]
+    fn tabs() {
+        assert!(is_tab(b"t2"));
+        assert!(is_tab(b"home/t1d"));
+        assert!(!is_tab(b"t"));
+        assert!(!is_tab(b"tx2"));
+        assert!(!is_tab(b"home/jay"));
+        assert!(sc(b"home/t2", b"t2"));
+        assert!(!sc(b"hometo2", b"t2"));
+    }
+}

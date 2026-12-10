@@ -1,0 +1,569 @@
+//! The questions that wait for the owner ($KIT_CONF/notes/pending/<id>), read as unix/kit's pend_read reads them,
+//! and kit pending --json's lines (pend_json, pend_answered).
+
+use crate::awk::{self, num};
+use crate::card::B;
+use std::collections::HashMap;
+use std::path::Path;
+
+#[derive(Clone, Debug, Default)]
+pub struct Item {
+    pub id: B,
+    pub s1: B,
+    pub pid: B,
+    pub dir: B,
+    pub at: B,
+    pub what: B,
+    pub up: B,
+    pub tab: B,
+    pub agent: B,
+    pub choices: Vec<B>,
+    pub sign: bool,
+    pub fyi: bool,
+    pub block: bool,
+    pub say: B,
+    pub tin: B,
+    pub def: B,
+    pub auto: B,
+    pub pages: Vec<B>,
+    pub steps: Vec<B>,
+    pub check: B,
+    pub chkwhat: B,
+    pub chkres: B,
+    pub then: B,
+}
+
+/// pend_read's fields of one file's bytes (its process not looked at: `alive` does that).
+pub fn parse(id: &[u8], data: &[u8]) -> Item {
+    let mut p = Item { id: id.to_vec(), ..Default::default() };
+    let data: B = data.iter().copied().filter(|&c| c != 0).collect(); // (bash's read drops NUL bytes)
+    let mut d: &[u8] = &data;
+    if d.last() == Some(&b'\n') {
+        d = &d[..d.len() - 1];
+    }
+    if data.is_empty() {
+        return p;
+    }
+    for (n, l) in d.split(|&c| c == b'\n').enumerate() {
+        let l = l.to_vec();
+        match n + 1 {
+            1 => p.s1 = l,
+            2 => p.pid = l,
+            3 => p.dir = l,
+            4 => p.at = l,
+            5 => p.what = l,
+            6 => p.up = l.into_iter().filter(|c| c.is_ascii_digit() || *c == b' ').collect(),
+            7 => p.tab = l,
+            8 => p.agent = l,
+            _ => {
+                let rest = |k: &[u8]| -> Option<B> {
+                    let pre = [b"\t", k, b"\t"].concat();
+                    l.starts_with(&pre).then(|| l[pre.len()..].to_vec())
+                };
+                if l == b"\tsign" {
+                    p.sign = true;
+                } else if l == b"\tfyi" {
+                    p.fyi = true;
+                } else if l == b"\tblocking" {
+                    p.block = true;
+                } else if let Some(v) = rest(b"say") {
+                    p.say = v;
+                } else if let Some(v) = rest(b"in") {
+                    p.tin = v;
+                } else if let Some(v) = rest(b"default") {
+                    p.def = v;
+                } else if let Some(v) = rest(b"auto") {
+                    p.auto = v;
+                } else if let Some(v) = rest(b"page") {
+                    p.pages.push(v);
+                } else if let Some(v) = rest(b"step") {
+                    p.steps.push(v);
+                } else if let Some(v) = rest(b"check") {
+                    p.check = v;
+                } else if let Some(v) = rest(b"checkwhat") {
+                    p.chkwhat = v;
+                } else if let Some(v) = rest(b"checkres") {
+                    p.chkres = v;
+                } else if let Some(v) = rest(b"then") {
+                    p.then = v;
+                } else if l.is_empty() || l[0] == b'\t' {
+                } else {
+                    p.choices.push(l);
+                }
+            }
+        }
+    }
+    p
+}
+
+/// pend_ids: the files in the folder (not .tmp, not hidden), in byte order.
+pub fn ids(dir: &Path) -> Vec<B> {
+    let mut v: Vec<B> = match std::fs::read_dir(dir) {
+        Ok(r) => r
+            .filter_map(|e| e.ok())
+            .filter(|e| std::fs::metadata(e.path()).map_or(false, |m| m.is_file()))
+            .map(|e| e.file_name().into_encoded_bytes())
+            .filter(|n| !n.starts_with(b".") && !n.ends_with(b".tmp"))
+            .collect(),
+        Err(_) => Vec::new(),
+    };
+    v.sort();
+    v
+}
+
+#[cfg(unix)]
+fn kill0(pid: &[u8]) -> bool {
+    extern "C" {
+        fn kill(pid: i32, sig: i32) -> i32;
+    }
+    match std::str::from_utf8(pid).ok().and_then(|s| s.parse::<i32>().ok()) {
+        Some(p) if p > 0 => unsafe { kill(p, 0) == 0 },
+        _ => false,
+    }
+}
+#[cfg(not(unix))]
+fn kill0(_: &[u8]) -> bool {
+    false
+}
+
+/// The items pend_read takes (a question, its process alive when it has one and no agent), in pend_ids' order.
+pub fn read_all(dir: &Path) -> Vec<Item> {
+    let mut v: Vec<Item> = ids(dir)
+        .into_iter()
+        .filter_map(|id| {
+            let f = dir.join(std::ffi::OsStr::from_bytes_compat(&id));
+            std::fs::read(&f).ok().map(|d| parse(&id, &d))
+        })
+        .collect();
+    // proc_start of each pid kept with no agent: one ps for them all (pid, then its start, blanks made one)
+    let pids: Vec<&B> = v.iter().filter(|p| !p.pid.is_empty() && p.agent.is_empty()).map(|p| &p.pid).collect();
+    let mut start: HashMap<B, B> = HashMap::new();
+    let num_pids: Vec<String> = pids
+        .iter()
+        .filter(|p| p.iter().all(u8::is_ascii_digit))
+        .map(|p| String::from_utf8_lossy(p).into_owned())
+        .collect();
+    if !num_pids.is_empty() {
+        if let Ok(o) = std::process::Command::new("ps").args(["-o", "pid=,lstart=", "-p", &num_pids.join(",")]).stderr(std::process::Stdio::null()).output() {
+            for l in o.stdout.split(|&c| c == b'\n') {
+                let w = awk::words(l);
+                if w.len() >= 2 {
+                    start.insert(w[0].to_vec(), w[1..].join(&b' '));
+                }
+            }
+        }
+    }
+    v.retain(|p| {
+        if !p.pid.is_empty() && p.agent.is_empty() {
+            // ps -p 0012 names pid 12: the key as ps prints it
+            let k: B = if p.pid.iter().all(u8::is_ascii_digit) {
+                let t: &[u8] = &p.pid[p.pid.iter().position(|&c| c != b'0').unwrap_or(p.pid.len())..];
+                if t.is_empty() { b"0".to_vec() } else { t.to_vec() }
+            } else {
+                B::new()
+            };
+            let st = start.get(&k).cloned().unwrap_or_default();
+            if st.is_empty() && !kill0(&p.pid) {
+                return false;
+            }
+            if !st.is_empty() && p.s1 != st {
+                return false;
+            }
+        }
+        !p.what.is_empty()
+    });
+    v
+}
+
+trait FromBytes {
+    fn from_bytes_compat(b: &[u8]) -> &std::ffi::OsStr;
+}
+impl FromBytes for std::ffi::OsStr {
+    #[cfg(unix)]
+    fn from_bytes_compat(b: &[u8]) -> &std::ffi::OsStr {
+        use std::os::unix::ffi::OsStrExt;
+        std::ffi::OsStr::from_bytes(b)
+    }
+    #[cfg(not(unix))]
+    fn from_bytes_compat(b: &[u8]) -> &std::ffi::OsStr {
+        std::ffi::OsStr::new(std::str::from_utf8(b).unwrap_or(""))
+    }
+}
+
+/// TASK_PEND: id -> (since, q|v|f), as task_cards hands it to TASK_AWK.
+pub fn live(items: &[Item]) -> HashMap<B, (f64, B)> {
+    let mut m = HashMap::new();
+    for p in items {
+        let k: &[u8] = if p.fyi {
+            b"f"
+        } else if p.what.starts_with("驗收".as_bytes()) {
+            b"v"
+        } else {
+            b"q"
+        };
+        let at: &[u8] = if p.at.is_empty() { b"0" } else { &p.at };
+        let line = [&p.id[..], b"\t", at, b"\t", k].concat();
+        let f: Vec<&[u8]> = line.split(|&c| c == b'\t').collect();
+        m.insert(f[0].to_vec(), (num(f[1]), f.get(2).map(|s| s.to_vec()).unwrap_or_default()));
+    }
+    m
+}
+
+/// json_sv: \ " TAB LF CR escaped, other control bytes dropped.
+pub fn jsv(o: &mut B, s: &[u8]) {
+    o.push(b'"');
+    for &c in s {
+        match c {
+            b'\\' => o.extend_from_slice(b"\\\\"),
+            b'"' => o.extend_from_slice(b"\\\""),
+            b'\t' => o.extend_from_slice(b"\\t"),
+            b'\n' => o.extend_from_slice(b"\\n"),
+            b'\r' => o.extend_from_slice(b"\\r"),
+            0..=0x1f => {}
+            _ => o.push(c),
+        }
+    }
+    o.push(b'"');
+}
+fn jsvn(o: &mut B, s: &[u8]) {
+    if s.is_empty() {
+        o.extend_from_slice(b"null");
+    } else {
+        jsv(o, s);
+    }
+}
+
+/// $((10#DIGITS)): bash's 64-bit number (it wraps).
+fn bnum(d: &[u8]) -> i64 {
+    d.iter().fold(0i64, |v, &c| v.wrapping_mul(10).wrapping_add((c - b'0') as i64))
+}
+fn digits(s: &[u8]) -> bool {
+    !s.is_empty() && s.iter().all(u8::is_ascii_digit)
+}
+
+/// page_json's q(): \ and " only.
+fn qp(o: &mut B, s: &[u8]) {
+    o.push(b'"');
+    for &c in s {
+        if c == b'\\' || c == b'"' {
+            o.push(b'\\');
+        }
+        o.push(c);
+    }
+    o.push(b'"');
+}
+
+/// page_json: the items of these page lines (no brackets).
+pub fn page_json(o: &mut B, lines: &[&[u8]]) {
+    let mut n = 0;
+    for &l in lines {
+        if awk::words(l).is_empty() {
+            continue;
+        }
+        if n > 0 {
+            o.extend_from_slice(b", ");
+        }
+        n += 1;
+        if l.starts_with(b"http://") || l.starts_with(b"https://") {
+            let mut t = l.to_vec();
+            if let Some(p) = t.iter().position(|&c| c == b'?' || c == b'#') {
+                t.truncate(p);
+            }
+            while t.last() == Some(&b'/') {
+                t.pop();
+            }
+            if let Some(p) = t.iter().rposition(|&c| c == b'/') {
+                t.drain(..=p);
+            }
+            o.extend_from_slice(b"{\"path\": null, \"url\": ");
+            qp(o, l);
+            o.extend_from_slice(b", \"title\": ");
+            qp(o, &t);
+            o.extend_from_slice(b", \"machine\": null}");
+            continue;
+        }
+        let mut p: &[u8] = l;
+        let mut m: Option<&[u8]> = None;
+        // ^[a-z0-9][a-z0-9-]+: then / or a drive's :
+        let lc = |c: u8| c.is_ascii_lowercase() || c.is_ascii_digit();
+        if p.len() >= 3 && lc(p[0]) {
+            let mut i = 1;
+            while i < p.len() && (lc(p[i]) || p[i] == b'-') {
+                i += 1;
+            }
+            if i >= 2 && i < p.len() && p[i] == b':' {
+                let rl = i + 1; // RLENGTH
+                if p.get(rl) == Some(&b'/') || p.get(rl + 1) == Some(&b':') {
+                    m = Some(&l[..rl - 1]);
+                    p = &l[rl..];
+                }
+            }
+        }
+        let mut t: &[u8] = p;
+        if let Some(q) = t.iter().rposition(|&c| c == b'/') {
+            t = &t[q + 1..];
+        }
+        if t.ends_with(b".html") {
+            t = &t[..t.len() - 5];
+        } else if t.ends_with(b".htm") {
+            t = &t[..t.len() - 4];
+        }
+        o.extend_from_slice(b"{\"path\": ");
+        qp(o, p);
+        o.extend_from_slice(b", \"url\": null, \"title\": ");
+        qp(o, t);
+        o.extend_from_slice(b", \"machine\": ");
+        match m {
+            Some(m) => qp(o, m),
+            None => o.extend_from_slice(b"null"),
+        }
+        o.push(b'}');
+    }
+}
+
+/// ${s%%TAB*} and ${s#*TAB}: before the first tab, after it (no tab: the whole, both).
+fn cut(s: &[u8]) -> (&[u8], &[u8]) {
+    match s.iter().position(|&c| c == b'\t') {
+        Some(p) => (&s[..p], &s[p + 1..]),
+        None => (s, s),
+    }
+}
+
+/// What pend_task and task_goalcard need: each ask id's newest ask (time, card), the goal cards not done.
+pub struct Cards {
+    pub asks: HashMap<B, (B, B)>,
+    pub goal: std::collections::HashSet<B>,
+}
+
+/// From the task files (newest card first, as task_ids lists them): their bytes.
+pub fn cards_index(files: &[(B, B)]) -> Cards {
+    let mut asks: HashMap<B, (B, B)> = HashMap::new();
+    let mut goal = std::collections::HashSet::new();
+    for (n, data) in files {
+        let (mut g, mut d) = (false, false);
+        let mut dd: &[u8] = data;
+        if dd.last() == Some(&b'\n') {
+            dd = &dd[..dd.len() - 1];
+        }
+        if data.is_empty() {
+            continue;
+        }
+        for l in dd.split(|&c| c == b'\n') {
+            let f: Vec<&[u8]> = l.split(|&c| c == b'\t').collect();
+            let fi = |i: usize| f.get(i).copied().unwrap_or(b"");
+            if fi(1) == b"ask" && digits(fi(0)) {
+                let id = fi(5).to_vec();
+                let better = asks.get(&id).map_or(true, |(t, _)| num(fi(0)) >= num(t));
+                if better {
+                    asks.insert(id, (fi(0).to_vec(), n.clone()));
+                }
+            }
+            if fi(1) == b"set" && fi(5) == b"goalcard" {
+                g = true;
+            }
+            if fi(1) == b"done" || (fi(1) == b"set" && fi(5) == b"state" && fi(4) == b"done") {
+                d = true;
+            }
+        }
+        if g && !d {
+            goal.insert(n.clone());
+        }
+    }
+    Cards { asks, goal }
+}
+
+fn host() -> B {
+    let run = |c: &str, a: &[&str]| {
+        std::process::Command::new(c).args(a).stderr(std::process::Stdio::null()).output().ok().filter(|o| o.status.success()).map(|o| o.stdout)
+    };
+    let mut h = run("hostname", &["-s"]).or_else(|| run("uname", &["-n"])).unwrap_or_default();
+    while h.last() == Some(&b'\n') {
+        h.pop();
+    }
+    h
+}
+
+/// pend_json: one {"kind": "owner", ...} a question, each ending in a new line.
+pub fn json(items: &[Item], cards: &Cards) -> B {
+    let m = host();
+    let mut out = B::new();
+    for p in items {
+        let o = &mut out;
+        let s = |o: &mut B, t: &str| o.extend_from_slice(t.as_bytes());
+        s(o, "{\"kind\": \"owner\", \"id\": ");
+        jsv(o, &p.id);
+        s(o, ", \"what\": ");
+        jsv(o, &p.what);
+        s(o, ", \"since\": ");
+        o.extend_from_slice(if p.at.is_empty() { b"0" } else { &p.at });
+        s(o, "000, \"machine\": ");
+        jsv(o, &m);
+        s(o, ", \"dir\": ");
+        jsvn(o, &p.dir);
+        s(o, ", \"pid\": ");
+        if digits(&p.pid) { s(o, &bnum(&p.pid).to_string()) } else { s(o, "null") }
+        s(o, ", \"up\": [");
+        for (i, x) in awk::words(&p.up).iter().enumerate() {
+            if i > 0 {
+                s(o, ", ");
+            }
+            s(o, &bnum(x).to_string());
+        }
+        s(o, "], \"tab\": ");
+        jsvn(o, &p.tab);
+        s(o, ", \"agent\": ");
+        jsvn(o, &p.agent);
+        s(o, ", \"choices\": [");
+        for (i, c) in p.choices.iter().enumerate() {
+            if i > 0 {
+                s(o, ", ");
+            }
+            jsv(o, c);
+        }
+        // pend_task: the card the question was asked on (its newest ask at or after the question)
+        let tk: Option<B> = cards.asks.get(&p.id).and_then(|(t, n)| {
+            let at: &[u8] = if p.at.is_empty() { b"0" } else { &p.at };
+            let ge = match (std::str::from_utf8(t).ok()?.parse::<i64>(), std::str::from_utf8(at).ok()?.trim().parse::<i64>()) {
+                (Ok(a), Ok(b)) => a >= b,
+                _ => false,
+            };
+            ge.then(|| n.clone())
+        });
+        let k = tk.filter(|k| digits(k)).map(|k| bnum(&k));
+        s(o, "], \"task\": ");
+        match k {
+            Some(k) => s(o, &k.to_string()),
+            None => s(o, "null"),
+        }
+        let block = p.block || k.map_or(false, |k| cards.goal.contains(k.to_string().as_bytes()));
+        let tf = |b: bool| if b { "true" } else { "false" };
+        s(o, &format!(", \"sign\": {}, \"fyi\": {}, \"say\": ", tf(p.sign), tf(p.fyi)));
+        jsvn(o, &p.say);
+        s(o, ", \"in\": ");
+        jsvn(o, &p.tin);
+        s(o, &format!(", \"blocking\": {}, \"default\": ", tf(block)));
+        jsvn(o, &p.def);
+        s(o, ", \"auto_at\": ");
+        if !p.def.is_empty() && digits(&p.auto) {
+            s(o, &format!("{}000", bnum(&p.auto)));
+        } else {
+            s(o, "null");
+        }
+        s(o, ", \"pages\": [");
+        let pl: Vec<&[u8]> = p.pages.iter().map(|v| v.as_slice()).collect();
+        page_json(o, &pl);
+        s(o, "], \"steps\": [");
+        let mut n = 0;
+        for st in &p.steps {
+            if st.is_empty() {
+                continue;
+            }
+            if n > 0 {
+                s(o, ", ");
+            }
+            n += 1;
+            let (x, l) = cut(st);
+            let (y, l) = cut(l);
+            let (z, _) = cut(l);
+            let op = cut(l).1;
+            s(o, "{\"text\": ");
+            jsv(o, x);
+            s(o, ", \"copy\": ");
+            jsvn(o, y);
+            s(o, ", \"note\": ");
+            jsvn(o, z);
+            s(o, ", \"open\": ");
+            if op.is_empty() {
+                s(o, "null");
+            } else {
+                page_json(o, &[op]);
+            }
+            s(o, "}");
+        }
+        s(o, "], \"check\": ");
+        if p.check.is_empty() {
+            s(o, "null");
+        } else {
+            jsv(o, if p.chkwhat.is_empty() { "kit 會自己檢查做好了沒".as_bytes() } else { &p.chkwhat });
+        }
+        s(o, ", \"check_result\": ");
+        if p.chkres.is_empty() {
+            s(o, "null");
+        } else {
+            let (a, c) = cut(&p.chkres);
+            let (b, c) = (cut(c).0, cut(c).1);
+            s(o, "{\"state\": ");
+            jsv(o, a);
+            s(o, ", \"at\": ");
+            o.extend_from_slice(if digits(b) { b } else { b"0" });
+            s(o, ", \"why\": ");
+            jsvn(o, c);
+            s(o, "}");
+        }
+        s(o, ", \"then\": ");
+        jsvn(o, &p.then);
+        s(o, "}\n");
+    }
+    out
+}
+
+/// pend_answered: the newest 20 answers of the last day in decisions.log (its last 200 lines), newest first.
+pub fn answered(data: &[u8], now: f64) -> B {
+    let mut d = data;
+    if d.last() == Some(&b'\n') {
+        d = &d[..d.len() - 1];
+    }
+    let lines: Vec<&[u8]> = if data.is_empty() { Vec::new() } else { d.split(|&c| c == b'\n').collect() };
+    let lines = &lines[lines.len().saturating_sub(200)..];
+    let q = |o: &mut B, s: &[u8]| {
+        o.push(b'"');
+        for &c in s {
+            match c {
+                b'\\' => o.extend_from_slice(b"\\\\"),
+                b'"' => o.extend_from_slice(b"\\\""),
+                1..=0x1f => {}
+                _ => o.push(c),
+            }
+        }
+        o.push(b'"');
+    };
+    let mut l: Vec<B> = Vec::new();
+    for ln in lines {
+        let f: Vec<&[u8]> = ln.split(|&c| c == b'\t').collect();
+        let fi = |i: usize| f.get(i - 1).copied().unwrap_or(b"");
+        if !digits(fi(1)) || now - num(fi(1)) >= 86400.0 {
+            continue;
+        }
+        let mut o = B::new();
+        let qn = |o: &mut B, s: &[u8]| if s.is_empty() { o.extend_from_slice(b"null") } else { q(o, s) };
+        o.extend_from_slice(b"{\"id\": ");
+        q(&mut o, fi(2));
+        o.extend_from_slice(b", \"question\": ");
+        q(&mut o, fi(3));
+        o.extend_from_slice(b", \"answer\": ");
+        q(&mut o, fi(4));
+        o.extend_from_slice(b", \"at\": ");
+        o.extend_from_slice(fi(1));
+        o.extend_from_slice(b"000, \"host\": ");
+        q(&mut o, fi(5));
+        o.extend_from_slice(b", \"tab\": ");
+        qn(&mut o, fi(6));
+        o.extend_from_slice(b", \"agent\": ");
+        qn(&mut o, fi(7));
+        o.extend_from_slice(if fi(9).is_empty() { b", \"signed\": false" } else { b", \"signed\": true" });
+        o.extend_from_slice(b", \"from\": ");
+        qn(&mut o, fi(10));
+        o.extend_from_slice(b", \"by\": ");
+        qn(&mut o, fi(11));
+        o.push(b'}');
+        l.push(o);
+    }
+    let mut o = B::new();
+    for (i, x) in l.iter().rev().take(20).enumerate() {
+        if i > 0 {
+            o.extend_from_slice(b", ");
+        }
+        o.extend_from_slice(x);
+    }
+    o
+}

@@ -1,0 +1,22 @@
+[package]
+name = "kit-rs"
+version = "0.1.0"
+edition = "2021"
+description = "kit's read commands in Rust (task list/show, pending), byte for byte as unix/kit prints them"
+license = "MIT"
+
+[lib]
+name = "kit_rs"
+path = "src/lib.rs"
+
+[[bin]]
+name = "kit-rs"
+path = "src/main.rs"
+
+[dependencies]
+
+[profile.release]
+opt-level = 3
+lto = true
+codegen-units = 1
+panic = "abort"

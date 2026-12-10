@@ -4309,6 +4309,7 @@ cmd_pending() { # kit pending | kit pending add "<what>" [--id ID] [--pid PID | 
         "")
             pend_prune
             if [ -n "$json" ]; then                                     # the items that wait (as status --json has them), the answers of the last day
+                rs_try pending --json
                 printf '{"pending": [%s], "answered": [%s]}\n' "$(pend_json | awk 'NF { printf "%s%s", (n++ ? ", " : ""), $0 }')" "$(pend_answered)" >&3
                 return 0
             fi
@@ -4605,6 +4606,33 @@ EOF2
     [ $ok = $n ]
 }
 
+# ---------- kit-rs (#291): kit's read commands in Rust, the same bytes; this bash stays the way back ----------
+# A kit-rs built from this kit's commit next to it (or $KIT_RS) does them; KIT_RS=off, none, another commit, or it could not
+# (exit 3): bash. KIT_RS_CHECK=1: bash runs too and is what is printed; a difference said on stderr, each one in
+# $KIT_RS_CHECK_LOG (tests/sh/rs.sh).
+rs_ok() { # rs_ok : RS_BIN, that kit-rs; 1: none
+    [ -z "${RS_BIN:-}" ] || return 0
+    local r=${KIT_RS:-$KIT_LIB/kit-rs} c
+    [ "${KIT_RS:-}" != off ] && [ -x "$r" ] || return 1
+    c=$(cat "$KIT_LIB/.rev" 2>/dev/null) || c=$(git -C "$KIT_LIB" rev-parse HEAD 2>/dev/null) || return 1
+    [ -n "$c" ] && [ "$("$r" --commit 2>/dev/null)" = "$c" ] && RS_BIN=$r
+}
+rs_cmp() { # rs_cmp BASH ARGS... : RS_O (kit-rs ARGS's) against BASH's output: the same, or kit-rs once more (a minute's edge
+    # between the two), else said; RS_O then BASH's
+    local b=$1; shift
+    [ "$RS_O" = "$b" ] || { RS_O=$("$RS_BIN" "$@" && echo .); RS_O=${RS_O%.}; }
+    if [ "$RS_O" = "$b" ]; then [ -z "${KIT_RS_CHECK_LOG:-}" ] || printf 'same\tkit %s\n' "$*" >> "$KIT_RS_CHECK_LOG"
+    else printf 'kit-rs: not the same as bash: kit %s\n  bash:    %s\n  kit-rs:  %s\n' "$*" "$(printf '%s' "$b" | head -c 3000)" "$(printf '%s' "$RS_O" | head -c 3000)" >&2
+        [ -z "${KIT_RS_CHECK_LOG:-}" ] || { printf 'DIFF\tkit %s\n' "$*"; printf '%s' "$b" > "$KIT_RS_CHECK_LOG.bash"; printf '%s' "$RS_O" > "$KIT_RS_CHECK_LOG.rs"; cmp "$KIT_RS_CHECK_LOG.bash" "$KIT_RS_CHECK_LOG.rs"; } >> "$KIT_RS_CHECK_LOG" 2>&1; fi
+    RS_O=$b
+}
+rs_try() { # rs_try ARGS... : kit ARGS done by kit-rs (printed, fd 3 with --json) and kit ends; 1: not (bash goes on)
+    local b s=0
+    rs_ok && RS_O=$("$RS_BIN" "$@" && echo .) || return 1; RS_O=${RS_O%.}   # (.: its new lines at the end kept)
+    [ -z "${KIT_RS_CHECK:-}" ] || { b=$(KIT_RS=off "$0" "$@" 2>/dev/null; s=$?; echo .; exit $s); s=$?; rs_cmp "${b%.}" "$@"; }
+    if [ -n "$JSON_OUT" ]; then printf '%s' "$RS_O" >&3; else printf '%s' "$RS_O"; fi
+    exit $s
+}
 # ---------- kit task: a task card the agents (and you) work on together ----------
 # One file a task, $NOTE_DIR/tasks/<N>.tsv (in the notes folder: Codex's sandbox can write it), only appended to, one
 # line an event: time TAB kind TAB agent TAB tab TAB text TAB extra (agent, tab: where it was run; both empty: you):
@@ -5873,11 +5901,13 @@ EOF
         list)
             [ $np = 0 ] || die_c usage "$use"
             [ -z "$lst$lsn" ] || all=1                                   # (--state done, --since: done cards too)
+            rs_try task list ${args[@]+"${args[@]}"}                      # (#291: kit-rs, when it is there)
             out=$(TASK_ALL=$all TASK_FIND=$find TASK_LSTATE=$lst TASK_LSINCE=$lsn task_list "$( [ -n "$json" ] && echo json || echo line)")
             if [ -n "$json" ]; then printf '{"tasks": [%s]}\n' "$(printf '%s\n' "$out" | awk 'NF { printf "%s%s", (n++ ? ", " : ""), $0 }')" >&3
             elif [ -n "$out" ]; then printf '%s\n' "$out"; else echo "（沒有任務）"; fi;;
         show)
             [ $np = 1 ] || die_c usage "$use"; task_n "$p1"
+            [ -z "$json" ] || rs_try task show "$TN" --json
             if [ -n "$json" ]; then task_cards show "$TF" >&3; else TASK_SHOWALL=$all task_cards text "$TF"; fi;;
         say)
             task_n "$p1"; task_text "$w1" "$TASK_MAX" cut; sf=$TCUT
