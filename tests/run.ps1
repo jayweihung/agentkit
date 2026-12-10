@@ -14,7 +14,7 @@ $Here = Split-Path -Parent $PSCommandPath
 $Root = Split-Path -Parent $Here
 $Exe = (Get-Process -Id $PID).Path
 # the slowest first (measured), so the run is not left waiting on one started last
-$Slow = @('place', 'plugins', 'basics', 'dir', 'tools', 'list-json', 'hook', 'mcp', 'push-direct', 'context', 'authoring', 'agents', 'push', 'files')
+$Slow = @('task2', 'task', 'task3', 'place', 'plugins', 'basics', 'dir', 'tools', 'list-json', 'hook', 'mcp', 'push-direct', 'context', 'authoring', 'agents', 'push', 'files')
 $All = @(Get-ChildItem -LiteralPath (Join-Path $Here 'ps') -Filter '*.ps1' | Sort-Object Name | ForEach-Object { $_.BaseName })
 if ($List) { $All | ForEach-Object { [Console]::WriteLine($_) }; exit 0 }
 if ($Jobs -le 0) { $Jobs = [Environment]::ProcessorCount }

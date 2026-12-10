@@ -13,10 +13,10 @@ HERE=$(cd "$(dirname "$0")" && pwd)
 # (inside: one section, its output and "exit-code seconds" in a folder)
 if [ "${1:-}" = --one ]; then
     case $2 in   # kit-rs (#291), built once below: these sections' reads checked against bash's (KIT_RS_CHECK, a log each)
-        task|list-json|api) [ -z "${KIT_RS_BUILT:-}" ] || export KIT_RS=$KIT_RS_BUILT KIT_RS_CHECK=1 KIT_RS_CHECK_LOG="$3/$2.rslog";;
-        rs|rs-write|mech) [ -z "${KIT_RS_BUILT:-}" ] || export KIT_RS=$KIT_RS_BUILT;;   # (task, mech: kit-rs writes say, act, ...; bash's: rs-write's steps)
+        task|task[0-9]*|list-json|api) [ -z "${KIT_RS_BUILT:-}" ] || export KIT_RS=$KIT_RS_BUILT KIT_RS_CHECK=1 KIT_RS_CHECK_LOG="$3/$2.rslog";;
+        rs|rs-write|mech) [ -z "${KIT_RS_BUILT:-}" ] || export KIT_RS=$KIT_RS_BUILT;;   # (task*, mech: kit-rs writes say, act, ...; bash's: rs-write's steps)
     esac
-    case $2 in rs|rs-write|task|mech|list-json|api) export KIT_RS_LOG="$3/$2.rsfall";; esac   # (kit-rs's exit 3: its code a line, counted below)
+    case $2 in rs|rs-write|task|task[0-9]*|mech|list-json|api) export KIT_RS_LOG="$3/$2.rsfall";; esac   # (kit-rs's exit 3: its code a line, counted below)
     s=$(date +%s); bash "$HERE/sh/$2.sh" > "$3/$2.out" 2>&1; rc=$?; t=$(( $(date +%s) - s ))
     echo "$rc $t" > "$3/$2.rc"
     r=$(awk '/^kit: [0-9]+ passed, [0-9]+ failed$/ { p = $2; f = $4 } END { if (p == "") print "stopped"; else if (f > 0) print f " failed"; else print "ok" }' "$3/$2.out")
@@ -25,7 +25,7 @@ if [ "${1:-}" = --one ]; then
 fi
 
 # the slowest first (measured), so the run is not left waiting on one started last
-SLOW="task rs-write dir mcp tools office place context files list-json basics versions push-direct codex-block hook"
+SLOW="task12 task task4 task9 task6 task5 task11 task10 task2 task3 task7 task8 rs-write dir mcp tools office place context files list-json basics versions push-direct codex-block hook"
 all() { ls "$HERE/sh" | sed -n 's/\.sh$//p'; }
 
 # the functions a diff of unix/kit or windows/kit.ps1 touches: each hunk's old lines in the old file, new lines in the
@@ -123,7 +123,7 @@ run=$(printf '%s\n' $sel | awk -v slow="$SLOW" 'BEGIN { n = split(slow, w, " ") 
 start=$(date +%s)
 # kit-rs (#291), for the sections above that use it: $KIT_RS, else built here once (no cargo, or it did not build: they
 # run without it; tests/sh/rs.sh then skips, or tries the build itself and says it failed)
-if printf '%s\n' $run | grep -qxE 'task|list-json|api|rs|rs-write|mech'; then
+if printf '%s\n' $run | grep -qxE 'task[0-9]*|list-json|api|rs|rs-write|mech'; then
     if [ -n "${KIT_RS:-}" ] && [ -x "$KIT_RS" ]; then export KIT_RS_BUILT=$KIT_RS
     elif command -v cargo >/dev/null 2>&1 && ( cd "$HERE/../rs" && KIT_COMMIT=$(cat "$HERE/../unix/.rev" 2>/dev/null || git -C "$HERE/.." rev-parse HEAD) cargo build --release -q -j 2 ); then
         export KIT_RS_BUILT="$HERE/../rs/target/release/kit-rs"; fi
@@ -140,17 +140,20 @@ for s in $run; do
         echo "FAIL: [$s] the section stopped before its end (exit $(cut -d' ' -f1 "$O/$s.rc" 2>/dev/null))"; fail=$((fail+1))
     else pass=$((pass+p)); fail=$((fail+f)); fi
 done
-# kit-rs checked against bash in all three sections: enough of it, of each kind (each section fails on a difference itself)
-if [ -n "${KIT_RS_BUILT:-}" ] && [ "$(printf '%s\n' $run | grep -cxE 'task|list-json|api')" = 3 ]; then
-    L="$O/rs-check.log"; cat "$O/task.rslog" "$O/list-json.rslog" "$O/api.rslog" > "$L" 2>/dev/null
+# kit-rs checked against bash in all those sections (the task ones, list-json, api): enough of it, of each kind (each
+# section fails on a difference itself)
+RC='task[0-9]*|list-json|api'
+if [ -n "${KIT_RS_BUILT:-}" ] && [ "$(printf '%s\n' $run | grep -cxE "$RC")" = "$(all | grep -cxE "$RC")" ]; then
+    L="$O/rs-check.log"; for s in $(all | grep -xE "$RC"); do cat "$O/$s.rslog"; done > "$L" 2>/dev/null
     ns=$(grep -c '^same' "$L"); nf=$(grep -c '^DIFF' "$L")
-    echo "kit-rs: task, list-json, api with KIT_RS_CHECK=1: $ns the same, $nf not ($(grep -o '^same.kit [a-z]* [a-z-]*' "$L" | sort | uniq -c | awk '{ printf "%s%s %s %s", (n++ ? ", " : ""), $1, $4, $5 }'))"
+    echo "kit-rs: task*, list-json, api with KIT_RS_CHECK=1: $ns the same, $nf not ($(grep -o '^same.kit [a-z]* [a-z-]*' "$L" | sort | uniq -c | awk '{ printf "%s%s %s %s", (n++ ? ", " : ""), $1, $4, $5 }'))"
     if [ "$ns" -gt 20 ] && grep -q "^same.kit task show" "$L" && grep -q "^same.kit pending --json" "$L" && grep -q "^same.kit task list --status" "$L"; then pass=$((pass+1))
     else echo "FAIL: [run] kit-rs checked against bash too few times, or not on task show, pending --json, task list --status ($ns the same)"; fail=$((fail+1)); fi
 fi
 # kit-rs's fallbacks to bash (exit 3, KIT_RS_LOG: "code TAB command"): each code a [code] line of tests/rs-todo.txt, and each
 # [code] line fell back at least once (none: it is done in Rust, the line goes) (#291)
-if [ -n "${KIT_RS_BUILT:-}" ] && [ "$(printf '%s\n' $run | grep -cxE 'rs|rs-write|task|list-json|api')" = 5 ]; then
+RF='rs|rs-write|task[0-9]*|list-json|api'
+if [ -n "${KIT_RS_BUILT:-}" ] && [ "$(printf '%s\n' $run | grep -cxE "$RF")" = "$(all | grep -cxE "$RF")" ]; then
     F="$O/rs-fallback.log"; cat "$O"/*.rsfall > "$F" 2>/dev/null; TD="$HERE/rs-todo.txt"
     echo "kit-rs: 退給 bash 的 $(cut -f1 "$F" | sort -u | grep -c .) 種：$(cut -f1 "$F" | sort | uniq -c | awk '{ printf "%s%s %s 次", (n++ ? "、" : ""), $2, $1 }')"
     nt=$(cut -f1 "$F" | sort -u | while read -r c; do grep -q "^\[$c\] " "$TD" || echo "$c"; done | paste -sd' ' -)

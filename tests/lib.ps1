@@ -133,6 +133,26 @@ function Team-Later {
     $ky = ReadT "$TEAM/kit.yaml"; W "$TEAM/kit.yaml" ($ky -replace '(?m)^include: \[(.*)\]', 'include: [$1, ../extra-src]')
 }
 # the end of a section (in its finally): PATH back, the temp folder gone, the line tests/run.ps1 adds up
+# the kit task sections (tests/ps/task.ps1, task2.ps1, task3.ps1), dot-sourced (. Task-Setup: what it sets is the section's): each on cards of
+# its own, so they run at the same time: in $T, two tabs (t7 dev, t8 qa), a git repo $Wd (the folder now), a fake hc $FH (its log),
+# J, Keys, Log, TabTask, the card fields
+function Task-Setup {
+    Remove-Item env:HC_TERMINAL_ID, env:KIT_TAB -ErrorAction SilentlyContinue
+    $TK = Join-Path $T 'task'; $Wd = Join-Path $TK 'My.Repo'; $TD = Join-Path $TK 'conf/notes/tasks'
+    [void](New-Item -ItemType Directory -Force -Path $Wd); & git -C $Wd init -q 2>$null
+    W "$TK/conf/tabs/t7/tab.tsv" "agent`tdev`n"; W "$TK/conf/tabs/t8/tab.tsv" "agent`tqa`n"
+    $FH = Join-Path $TK 'fakehc'
+    W "$FH/fake.ps1" "if (`$args -contains '--help') { [Console]::Out.WriteLine('--ttl'); exit 0 }; [IO.File]::AppendAllText((Join-Path `$env:FH 'log'), [regex]::new(' [0-2][0-9]:[0-5][0-9] ').Replace((`$args -join ' '), ' ', 1) + `"``n`"); [Console]::Out.WriteLine('{`"queued`":true}'); exit 0`n"
+    if ($OnWindows) { W "$FH/bin/hc.cmd" "@`"$Exe`" -NoProfile -ExecutionPolicy Bypass -File `"$FH\fake.ps1`" %*`r`n" }
+    else { W "$FH/bin/hc" "#!/bin/sh`nexec '$Exe' -NoProfile -File '$FH/fake.ps1' `"`$@`"`n"; & chmod +x "$FH/bin/hc" }
+    $env:FH = $FH; $env:AGENTKIT_CONFIG = Join-Path $TK 'conf'; $noHc = $env:PATH; $withHc = (Join-Path $FH 'bin') + $sep + $env:PATH
+    function J { $j = $null; try { $j = $script:out | ConvertFrom-Json } catch { }; $j }
+    function Keys($o) { @($o.PSObject.Properties | ForEach-Object { $_.Name }) -join ',' }
+    function Log { $f = Join-Path $FH 'log'; if (Test-Path -LiteralPath $f) { @((ReadT $f) -split "`n" | Where-Object { $_ }) } else { @() } }
+    function TabTask([string]$t) { foreach ($l in (ReadT "$TK/conf/tabs/$t/tab.tsv") -split "`n") { $c = $l.Split("`t"); if ($c[0] -ceq 'task') { return $c[1] } }; '' }
+    $card = 'id,title,channel,state,agents,tabs,since,at,last,said,pages,private,asks,acts,meets,asking,shas,stuck,stuck_you,for_you,for_you_why'
+    Push-Location $Wd
+}
 function Done {
     $env:PATH = $savedPath
     Remove-Item -Recurse -Force $T -ErrorAction SilentlyContinue

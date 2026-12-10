@@ -72,6 +72,28 @@ finish() { if [ -n "${KIT_RS_CHECK:-}" ] && [ -n "${KIT_RS_CHECK_LOG:-}" ]; then
         check "KIT_RS_CHECK=1: kit-rs the same as bash on every read ($(grep -c '^same' "$KIT_RS_CHECK_LOG" 2>/dev/null) the same)" '[ -z "$RSDIFF" ]'; fi
     echo "kit: $pass passed, $fail failed"; [ $fail -eq 0 ]; }
 
+# the kit task sections (tests/sh/task.sh, task2.sh … task12.sh): each starts from this, on cards of its own, so they run at
+# the same time: in T, two tabs (t7 dev, t8 qa), a git repo W, a fake hc FHC (its log), tk/tp (kit task in W: sh, kit.ps1), the
+# card and JSON key lists
+task_setup() {
+    cd "$T"
+    export TASK_ACTMANY=1000   # the cards here gather many actions; the reminder (#90) has its own check, its own TASK_ACTMANY
+    mj() { python3 -c "import json,sys;d=json.load(open(sys.argv[1]));exec(sys.argv[2])" "$@"; }
+    at0() { sed -E 's/^  "at": [0-9]+,$/  "at": 0,/'; }
+    unset HC_TERMINAL_ID KIT_TAB
+    TK="$T/task"; W="$TK/My.Repo"; mkdir -p "$W" "$TK/fakehc" "$TK/conf/tabs/t7" "$TK/conf/tabs/t8"
+    git -C "$W" init -q
+    printf 'agent\tdev\n' > "$TK/conf/tabs/t7/tab.tsv"; printf 'agent\tqa\n' > "$TK/conf/tabs/t8/tab.tsv"
+    FHC="$TK/fakehc"; printf '#!/bin/sh\ncase "$*" in *--help) echo "--ttl"; exit 0;; esac\ncase $1 in ls) cat "$(dirname "$0")/ls.json" 2>/dev/null || echo {}; exit;; esac\nprintf "%%s\\n" "$*" | sed -E "s/ [0-2][0-9]:[0-5][0-9] / /" >> "%s/log"\necho "{\\"queued\\":true}"\n' "$FHC" > "$FHC/hc"; chmod +x "$FHC/hc"; : > "$FHC/log"
+    tk() { ( cd "$W" && AGENTKIT_CONFIG="$TK/conf" "$KIT" task "$@" ); }
+    tp() { ( cd "$W" && AGENTKIT_CONFIG="$TK/conf" "$PWSH" -NoProfile -File "$HERE/../windows/kit.ps1" task "$@" ); }
+    TD="$TK/conf/notes/tasks"
+    CARD='["id","title","channel","state","agents","tabs","since","at","last","said","pages","private","asks","acts","meets","asking","shas","stuck","stuck_you","for_you","for_you_why"]'
+    MEET='["m","topic","with","open","at","replies","step","members","options","conclusion"]'
+    ACT='["k","text","agent","after","done","proof","at","wait","now"]'
+    EV='["at","kind","agent","tab","text","extra"]'
+}
+
 # ---------- fixture sources ----------
 TP="$T/third-party"; TEAM="$T/team"
 mkdir -p "$TP/skills/gerrit-workflow" "$TEAM/rules" "$TEAM/skills/gerrit-review" "$TEAM/mcp" "$TEAM/agents"
