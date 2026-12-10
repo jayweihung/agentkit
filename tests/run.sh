@@ -12,6 +12,11 @@ HERE=$(cd "$(dirname "$0")" && pwd)
 
 # (inside: one section, its output and "exit-code seconds" in a folder)
 if [ "${1:-}" = --one ]; then
+    # a section that passed on this same code before (KEEP, set below): its results again, not run (a run stopped half way,
+    # rerun: only what had not passed; #314)
+    if [ -n "${KIT_TEST_KEEP:-}" ] && [ -f "$KIT_TEST_KEEP/$2.rc" ]; then
+        cp "$KIT_TEST_KEEP/$2".* "$3/" 2>/dev/null; printf '  %-12s %5ss  %s\n' "$2" 0 "ok（沿用）"; exit 0
+    fi
     case $2 in   # kit-rs (#291), built once below: these sections' reads checked against bash's (KIT_RS_CHECK, a log each)
         task|task[0-9]*|list-json|api) [ -z "${KIT_RS_BUILT:-}" ] || export KIT_RS=$KIT_RS_BUILT KIT_RS_CHECK=1 KIT_RS_CHECK_LOG="$3/$2.rslog";;
         rs|rs-write|mech) [ -z "${KIT_RS_BUILT:-}" ] || export KIT_RS=$KIT_RS_BUILT;;   # (task*, mech: kit-rs writes say, act, ...; bash's: rs-write's steps)
@@ -21,6 +26,7 @@ if [ "${1:-}" = --one ]; then
     echo "$rc $t" > "$3/$2.rc"
     r=$(awk '/^kit: [0-9]+ passed, [0-9]+ failed$/ { p = $2; f = $4 } END { if (p == "") print "stopped"; else if (f > 0) print f " failed"; else print "ok" }' "$3/$2.out")
     printf '  %-12s %5ss  %s\n' "$2" "$t" "$r"
+    [ -z "${KIT_TEST_KEEP:-}" ] || [ "$r" != ok ] || { mkdir -p "$KIT_TEST_KEEP" && for f in "$3/$2".*; do cp "$f" "$KIT_TEST_KEEP/"; done; }
     exit 0
 fi
 
@@ -128,7 +134,19 @@ if printf '%s\n' $run | grep -qxE 'task[0-9]*|list-json|api|rs|rs-write|mech'; t
     elif command -v cargo >/dev/null 2>&1 && ( cd "$HERE/../rs" && KIT_COMMIT=$(cat "$HERE/../unix/.rev" 2>/dev/null || git -C "$HERE/.." rev-parse HEAD) cargo build --release -q -j 2 ); then
         export KIT_RS_BUILT="$HERE/../rs/target/release/kit-rs"; fi
 fi
-echo "kit: $(printf '%s\n' "$run" | wc -l | tr -d ' ') 個 section，同時跑 $jobs 個"
+# KEEP (#314): the sections that passed on this very code (git tree, kit-rs or not) in the last day, under ~/.cache/kit-tests:
+# not run again (a CI run stopped half way and rerun goes on where it was). Not with uncommitted changes, nor KIT_TEST_KEEP=off.
+case ${KIT_TEST_KEEP:-} in
+    off) KIT_TEST_KEEP=;;
+    *) KIT_TEST_KEEP=; r=$(cd "$HERE/.." && pwd)
+       if t=$(git -C "$r" rev-parse -q --verify 'HEAD^{tree}' 2>/dev/null) && [ -z "$(git -C "$r" status --porcelain --untracked-files=no 2>/dev/null)" ]; then
+           k="${XDG_CACHE_HOME:-$HOME/.cache}/kit-tests"; mkdir -p "$k" 2>/dev/null && find "$k" -mindepth 1 -maxdepth 1 -mtime +0 -exec rm -rf {} + 2>/dev/null
+           KIT_TEST_KEEP="$k/$t-$([ -n "${KIT_RS_BUILT:-}" ] && echo rs || echo bash)"
+       fi;;
+esac
+export KIT_TEST_KEEP
+kept=$(for s in $run; do [ -n "$KIT_TEST_KEEP" ] && [ -f "$KIT_TEST_KEEP/$s.rc" ] && echo "$s"; done | wc -l | tr -d ' ')
+echo "kit: $(printf '%s\n' "$run" | wc -l | tr -d ' ') 個 section，同時跑 $jobs 個${KIT_TEST_KEEP:+；同一份程式碼已經過的 $kept 段沿用}"
 printf '%s\n' "$run" | xargs -P "$jobs" -I{} bash "$HERE/run.sh" --one {} "$O"
 
 pass=0; fail=0
