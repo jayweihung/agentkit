@@ -22,7 +22,7 @@ printf '#!/bin/sh\ncase "$1" in +*) [ -n "$KIT_RS_NOW" ] && exec /bin/date %s "$
 cat > "$F/hc" <<'SH'
 #!/bin/sh
 printf '%s\n' "$*" >> "$HCLOG"
-case "$*" in *--help) echo "usage: --ttl --queue"; exit 0;; esac
+case "$*" in *--help) echo "usage: --ttl --queue --digest --now"; exit 0;; esac
 case "$1 $2" in
     "machine ls") echo '{"machines": [{"name": "off", "state": "disconnected"}, {"name": "home", "state": "connected"}]}'; exit 0;;
     "get t9") echo '{"foreground": {"name": "bash"}}'; exit 0;;

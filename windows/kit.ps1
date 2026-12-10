@@ -7940,6 +7940,7 @@ function On-Waits { # the on:<name> waits not met on cards not done, "name（#N 
         if ($d) { continue }; for ($j = 1; $j -le $k; $j++) { if ($W.ContainsKey($j) -and -not $DN.ContainsKey($j) -and $o.Count -lt 10) { $o.Add("$($W[$j])（#$n 行動 $j）") } } }
     $o -join '、'
 }
+function Event-Tier([string]$kd, [string]$rs) { if ("${kd}:$rs" -cmatch '^(review:.*|ask:answered|ci:fail|scratch:fail)\z') { 'now' } else { 'digest' } }   # (#305) an event's wakes: a verdict, an answer, red now; the rest notices (as unix/kit's ET)
 function Event-Wake([string]$n, [string]$kd, [string]$ky, [string]$dk, [string]$w, [string]$rs, [string]$note, $ht, [bool]$json) { # an event no action waited for, its notice on card N: who took
     # the card, and a pr event's cells its note names (t2, home/t2), told what came and what to do; once a key and cell in 2 hours; not a green CI (as unix/kit's event_wake; #257)
     if ("${kd}:$rs" -cin 'ci:ok', 'scratch:ok') { return }
@@ -7956,7 +7957,7 @@ function Event-Wake([string]$n, [string]$kd, [string]$ky, [string]$dk, [string]$
         if ($seen.ContainsKey($t)) { continue }; $seen[$t] = 1
         $nt = "叫醒 $(if ($ag) { $ag } else { $t })：$kd $dk $w 沒有行動在等"
         if (@([IO.File]::ReadAllLines($f, $Utf8) | Where-Object { $e = $_.Split("`t"); $e.Count -ge 5 -and $e[1] -ceq 'notice' -and $e[4] -ceq $nt -and $e[0] -cmatch '^[0-9]+\z' -and $now - [long]$e[0] -lt 7200 }).Count) { continue }
-        $wk = Task-Wake1 $n $f $ag $t $nt ('[#' + $(if ($ch) { "$ch #" }) + $n + "] 事件：$kd $dk $w" + $(if ($note) { "（$note）" }) + "，卡上沒有行動在等它。看要做什麼：輪到你的就做，要等就 kit task act $n `"…`" --wait ${kd}:$ky，要別格做就 kit task act $n `"…`" --agent <格>，不用做了就收卡") $ht "task:${n}:event:${kd}:${ky}:none"
+        $script:TellTier = Event-Tier $kd $rs; $wk = Task-Wake1 $n $f $ag $t $nt ('[#' + $(if ($ch) { "$ch #" }) + $n + "] 事件：$kd $dk $w" + $(if ($note) { "（$note）" }) + "，卡上沒有行動在等它。看要做什麼：輪到你的就做，要等就 kit task act $n `"…`" --wait ${kd}:$ky，要別格做就 kit task act $n `"…`" --agent <格>，不用做了就收卡") $ht "task:${n}:event:${kd}:${ky}:none"; $script:TellTier = ''
         if (-not $json) { Say ("  叫醒 $(if ($ag) { $ag } else { $t })" + $(if ($wk[1]) { "（送給 $($wk[0])）" } else { '（沒送到）' })) }
     }
 }
@@ -8074,7 +8075,7 @@ function Cmd-Event($rest) { # kit event ci|scratch|pr|deploy|review|ask|on <key>
         $c = $g.Split("`t"); $n = $c[0]; $ag = $c[1]; $t = $c[2]; $f = Join-Path $TaskDir "$n.tsv"; $ga = $gj[$g]; $ch = $ga[0][2]
         $who = if ($ag) { $ag } elseif ($t) { $t } else { '你' }
         $hn = ''; if ("${kd}:$rs" -ceq 'ci:ok') { $hn = if ($ga.Count -gt 1) { "。做完的照樣標：kit task act $n <行動> done --proof 'ci $dk 綠：<看到什麼>'" } else { "。做完了就標：kit task act $n $([string]$ga[0][0]) done --proof 'ci $dk 綠：<看到什麼>'" } }   # (#93: green, a done not forgotten)
-        $wk = Task-Wake1 $n $f $ag $t "事件：$kd $dk $w → 叫醒 $who（行動 $((@($ga | ForEach-Object { $_[0] })) -join '、')）" ('[#' + $(if ($ch) { "$ch #" }) + $n + "] 等的事到了：$kd $dk $w" + $(if ($cw) { "（一起測了 $cw）" }) + $(if ($note) { "（$note）" }) + ' → 行動 ' + ((@($ga | ForEach-Object { '#' + $_[0] + '：' + $_[1] })) -join '；') + $hn) $ht "task:${n}:event:${kd}:$ky"
+        $script:TellTier = Event-Tier $kd $rs; $wk = Task-Wake1 $n $f $ag $t "事件：$kd $dk $w → 叫醒 $who（行動 $((@($ga | ForEach-Object { $_[0] })) -join '、')）" ('[#' + $(if ($ch) { "$ch #" }) + $n + "] 等的事到了：$kd $dk $w" + $(if ($cw) { "（一起測了 $cw）" }) + $(if ($note) { "（$note）" }) + ' → 行動 ' + ((@($ga | ForEach-Object { '#' + $_[0] + '：' + $_[1] })) -join '；') + $hn) $ht "task:${n}:event:${kd}:$ky"; $script:TellTier = ''
         foreach ($ge in $ga) {
             $js.Add('{"id": ' + $n + ', "k": ' + $ge[0] + ', "agent": ' + (Json-OrNull $ag) + ', "tab": ' + (Json-OrNull $wk[0]) + ', "sent": ' + $(if ($wk[1]) { 'true' } else { 'false' }) + '}')
             if (-not $json) { Say ("  任務 #$n 行動 #$($ge[0])（" + $(if ($ag) { $ag } elseif ($wk[0]) { $wk[0] } else { '你' }) + "）：$($ge[1])" + $(if ($wk[1]) { "（送給 $($wk[0])）" } else { '（沒送到）' })) }
@@ -8121,7 +8122,7 @@ function Cmd-Event($rest) { # kit event ci|scratch|pr|deploy|review|ask|on <key>
             Task-Add $f 'act' $EventAutoAct "|$b" $ht[1] $ht[0]
             if ($b -and $t) {                                          # as kit office say
                 $key = "task:$($tm[0]):$($script:TaskAt):$(@([IO.File]::ReadAllLines($f, $Utf8)).Count)"
-                if (-not ((Has-Command 'hc') -and (Tell-Send $t ('[#' + $(if ($tm[2]) { "$($tm[2]) #" }) + $tm[0] + "] 沒人在等的紅：${ti}。看誰該修、派下去（kit task act $($tm[0]) … --agent …；kit task say $($tm[0]) --to …）。") $key))) { Warn "沒送到 ${t}（已經記在任務 #$($tm[0]) 了）" }
+                if (-not ((Has-Command 'hc') -and (Tell-Tier 'now' $t ('[#' + $(if ($tm[2]) { "$($tm[2]) #" }) + $tm[0] + "] 沒人在等的紅：${ti}。看誰該修、派下去（kit task act $($tm[0]) … --agent …；kit task say $($tm[0]) --to …）。") $key))) { Warn "沒送到 ${t}（已經記在任務 #$($tm[0]) 了）" }
             }
             if (-not $json) { Say ("  沒有行動在等：開了任務 #$($tm[0])" + $(if ($b) { "，交給主管 $b" })) }
             }
@@ -8637,7 +8638,7 @@ function Cmd-Task($rest) { # kit task new|list|show|say|set|take|done|act|meet|s
                     if ($la -gt 0 -and $ago -lt 300) {
                         if (-not $json) { Warn "行動 #$k 是 $wt 寫的，它 $([long][Math]::Floor($ago / 60)) 分鐘內才動過這張卡：已經告訴它，不對就再開一項" }
                         $who = if ($ht[1]) { $ht[1] } elseif ($ht[0]) { $ht[0] } else { '有人' }
-                        if (Has-Command 'hc') { [void](Tell-Send $wt "[#$($tn[0])] $who 把你寫的行動 #$k 標成做完了：$tx（不對就說一聲、再開一項）" "task:$($tn[0]):closed:$k") } } }
+                        if (Has-Command 'hc') { [void](Tell-Tier 'digest' $wt "[#$($tn[0])] $who 把你寫的行動 #$k 標成做完了：$tx（不對就說一聲、再開一項）" "task:$($tn[0]):closed:$k") } } }
                 $out = @(Task-Cards 'wake' @($tn[0]) $false 0 '' "$k"); $ch = if ($out.Count -gt 0) { [string]$out[0] } else { '' }
                 if (-not $json) { if ($drop) { Say "任務 #$($tn[0]) 的行動 #$k 收掉了（$tp）：$tx" } else { Say "任務 #$($tn[0]) 的行動 #$k 做完了：$tx" } }
                 if ($drop -and -not $json) {   # who waits --after it: not woken by a drop, said how to wait for another (#152 action 59; as unix/kit)
@@ -9352,12 +9353,19 @@ function Pend-Accept([string]$n, [string]$f, [string]$id) { # (#259) jay answere
         $t = if ($a.Contains('/')) { $a } else { Task-AgentTab $a }; if (-not $t -or $t -ceq $ht[0]) { continue }
         if (Has-Command 'hc') { try { [void](Tell-Send $t ('[#' + $(if ($ch) { "$ch #" }) + $mv + "] 站長驗收通過 #${n}，那張收了；你還沒做完的行動搬到 #${mv}（$($tell[$a].ToArray() -join '、')），之後用 kit task act $mv <新編號> …") "task:${mv}:moved") } catch { } } }
 }
+function Task-Label { # (#305, an hc with label) the cards this tab is on, not done, as its Herdr label task=<N,N> (none: task=, cleared), after kit task take, --off, done (as unix/kit's task_label)
+    $ht = Here-Tab; if (-not $ht[0] -or (Far-Tab $ht[0]) -or (-not $env:KIT_TASKS_HERE -and (Office-Get 'tasks')) -or -not (Has-Command 'hc') -or -not (Hc-Has 'label' 'K=V')) { return }
+    $ids = @(Task-Cards 'mine' @(Task-Ids) $false 0 '' '' 7200 @($ht[0], $ht[1], (Tab-Get (Tab-Dir $ht[0]) 'task')) | ForEach-Object { ([string]$_).Split($US)[0] })
+    [void](Hc-Out @('label', $ht[0], ('task=' + ($ids -join ','))) -Err)
+}
+function Tell-Tier([string]$tier, [string]$a, [string]$text, [string]$key = '', [string]$ttl = '') { $o = $script:TellTier; $script:TellTier = $tier; try { Tell-Send $a $text $key $ttl } finally { $script:TellTier = $o } }   # Tell-Send in a tier (#305)
 function Tell-Send([string]$a, [string]$text, [string]$key = '', [string]$ttl = '') { # $true when hc took it: queued until it stops working ($script:TellHc 'queue'),
     # or, an hc without --queue ('old'), typed only when it is idle. One queued entry per key: /reload-plugins once, a message by its text (KEY given: by that,
     # the newest one replacing the one still queued; the time it was sent first, HH:MM). TTL (else $script:TellTtl): seconds it may wait, when this hc has --ttl
     $k = if ($text -ceq '/reload-plugins') { 'reload' } elseif ($key) { $key } else { "reload:$text" }
     if ($key) { $text = (Get-Date -Format 'HH:mm') + ' ' + $text }
     if (-not $ttl) { $ttl = [string]$script:TellTtl }; if ($ttl -cnotmatch '^[0-9]+\z' -or $ttl -ceq '0' -or -not (Hc-Has 'send' '--ttl')) { $ttl = '' }   # (no window: none)
+    if ($script:TellTier -and (Hc-Has 'send' "--$($script:TellTier)")) { [void](Hc-Out @('send', '--json', "--$($script:TellTier)", $a, $text) -Err); return ($script:HcRc -eq 0) }   # (#305, as unix/kit's TELL_TIER) digest: a notice; now: typed now
     if ($script:TellHc -cne 'old') {
         $o = Hc-Out @(@('send', '--json', '--queue', '--key', $k) + @(if ($ttl) { '--ttl', $ttl }) + @($a, $text)) -Err
         if ($script:HcRc -eq 0 -and $o.Contains('"queued":true')) { $script:TellHc = 'queue'; return $true }
@@ -9408,7 +9416,7 @@ function Tell-Need([string]$t, [string]$k, [bool]$hk, [string]$cm) { # what TOOL
     $tab = @{ claude = @{ skill = 'none'; plugin = 'reload'; mcp = 'relaunch'; rule = 'relaunch' }; omp = @{ skill = 'reload'; plugin = 'reload'; mcp = 'reload'; rule = 'relaunch' }; codex = @{ skill = 'none'; plugin = 'relaunch'; mcp = 'relaunch'; rule = 'none' } }
     if ($tab.ContainsKey($t) -and $tab[$t].ContainsKey($k)) { $tab[$t][$k] } else { 'none' }
 }
-$script:ListLocked = $false; $script:ListLog = ''; $script:TellBefore = $null; $script:TellJson = $false; $script:NoTell = $false; $script:TellHc = ''; $script:HcHas = @{}; $script:TellTtl = ''; $script:TaskKey = ''
+$script:ListLocked = $false; $script:ListLog = ''; $script:TellBefore = $null; $script:TellJson = $false; $script:NoTell = $false; $script:TellHc = ''; $script:TellTier = ''; $script:HcHas = @{}; $script:TellTtl = ''; $script:TaskKey = ''
 function Tell-After([string]$verb) { # tell each open agent here what the change since $TellBefore means for it
     $js = New-List
     $rows = New-List; $after = Tell-Ver; $b = if ($script:TellBefore) { $script:TellBefore } else { New-Dict 'string' }
@@ -13197,7 +13205,7 @@ try {
         'describe' { Cmd-Describe $rest }
         'pending' { if (-not (Pend-Far $rest)) { Cmd-Pending $rest } }
         'decisions' { Cmd-Decisions $rest }
-        'task' { Cmd-Task $rest }
+        'task' { Cmd-Task $rest; if (@($rest).Count -and [string]$rest[0] -cin 'take', 'done') { Task-Label } }
         'office' { Cmd-Office $rest }
         'channel' { Cmd-Channel $rest }
         'event' { Cmd-Event $rest }

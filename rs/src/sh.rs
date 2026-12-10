@@ -240,6 +240,10 @@ impl Sh {
 
     /// tell_send ADDRESS TEXT [KEY [TTL]] : true when hc took it (queued, or, an old hc, typed when it is idle).
     pub fn tell_send(&self, to: &[u8], text: &[u8], key: Option<&[u8]>, ttl: Option<&str>) -> bool {
+        self.tell_tier("", to, text, key, ttl)
+    }
+    /// tell_send in a tier (#305, an hc with tiers; bash's TELL_TIER): digest, a notice in at its turn's end; now, typed now; "": queued
+    pub fn tell_tier(&self, tier: &str, to: &[u8], text: &[u8], key: Option<&[u8]>, ttl: Option<&str>) -> bool {
         let k: B = if text == b"/reload-plugins" { b"reload".to_vec() } else { key.map(|k| k.to_vec()).filter(|k| !k.is_empty()).unwrap_or_else(|| cat(&[b"reload:", text])) };
         let m: B = match key.filter(|k| !k.is_empty()) {
             Some(_) => cat(&[date(&["+%H:%M"]).unwrap_or_default().as_bytes(), b" ", text]),
@@ -250,6 +254,9 @@ impl Sh {
             if x.is_empty() || x == "0" || !x.bytes().all(|c| c.is_ascii_digit()) || !self.hc_has("send", "--ttl") {
                 t = None;
             }
+        }
+        if !tier.is_empty() && self.hc_has("send", &format!("--{tier}")) {
+            return self.hc(&[b"send", b"--json", format!("--{tier}").as_bytes(), to, &m]).0;
         }
         if !self.tell_old.get() {
             let mut a: Vec<&[u8]> = vec![b"send", b"--json", b"--queue", b"--key", &k];

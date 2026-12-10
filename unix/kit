@@ -4692,7 +4692,12 @@ rs_run() { # rs_run ARGS... : a write (kit task say, act, new, take, set, done) 
     [ -z "${KIT_RS_CHECK:-}" ] && rs_ok || return 1
     if [ -n "${KIT_TAB:-${HC_TERMINAL_ID:-}}" ]; then KIT_RS_SH=$0 "$RS_BIN" "$@"
     else tab_of_parents; KIT_RS_TOP=${TOP:-} KIT_RS_SH=$0 "$RS_BIN" "$@"; fi; s=$?   # (a parent's tab: here_tab's, found here)
-    [ $s = 3 ] && return 1; exit $s
+    [ $s = 3 ] && return 1; [ $s != 0 ] || case $1:$2 in task:take|task:done) task_label;; esac; exit $s   # (Herdr's label: hc, here)
+}
+task_label() { # task_label : (#305, an hc with label) the cards this tab is on, not done, as its Herdr label task=<N,N> (none: task=,
+    # cleared), after kit task take, take --off, done: its queue knows which messages are on its cards (cards on another machine: not here)
+    here_tab; [ -n "$H_TAB" ] && ! far_tab "$H_TAB" && { [ -n "${KIT_TASKS_HERE:-}" ] || [ -z "$(office_get tasks)" ]; } && command -v hc >/dev/null 2>&1 && hc_has label K=V || return 0
+    hc label "$H_TAB" "task=$(TASK_TAB=$H_TAB TASK_AGENT=$H_AGENT TASK_HAVE=$(tab_get "$(tab_dir "$H_TAB")" task) task_list mine | cut -d"$US" -f1 | paste -sd, -)" >/dev/null 2>&1 </dev/null || :
 }
 rs_status_tasks() { TASK_MAX=$TASK_STATUS_MAX task_list status; }   # (kit status --json's tasks, bash)
 
@@ -6193,7 +6198,7 @@ $(LC_ALL=C awk -F'\t' -v k="$k" -v US="$US" '$1 ~ /^[0-9]+$/ && NF >= 5 { if ($2
 EOF5
                 elif [ -n "${cl:-}" ] && [ $(( $(date +%s) - cl )) -lt 300 ]; then
                     [ -n "$json" ] || warn "行動 #${k} 是 $cw 寫的，它 $(( ($(date +%s) - cl) / 60 )) 分鐘內才動過這張卡：已經告訴它，不對就再開一項"
-                    command -v hc >/dev/null 2>&1 && tell_send "$cw" "[#${TN}] ${H_AGENT:-${H_TAB:-有人}} 把你寫的行動 #${k} 標成做完了：${TX}（不對就說一聲、再開一項）" "task:${TN}:closed:${k}" >/dev/null 2>&1 || :
+                    command -v hc >/dev/null 2>&1 && TELL_TIER=digest tell_send "$cw" "[#${TN}] ${H_AGENT:-${H_TAB:-有人}} 把你寫的行動 #${k} 標成做完了：${TX}（不對就說一聲、再開一項）" "task:${TN}:closed:${k}" >/dev/null 2>&1 || :
                 fi
                 out=$(TASK_WAKE=$k task_cards wake "$TF"); ch=${out%%"$LF"*}
                 case $out in *"$LF"*) out=${out#*"$LF"};; *) out="";; esac
@@ -6462,7 +6467,7 @@ event_wake() { # event_wake NOTE : an event no action waited for, its notice on 
         case $seen in *" $t "*) continue;; esac; seen="$seen$t "
         n="叫醒 ${ag:-$t}：$kd $dk $w 沒有行動在等"
         ! LC_ALL=C awk -F'\t' -v x="$n" -v now="$(date +%s)" '$2 == "notice" && $5 == x && now - $1 < 7200 { f = 1 } END { exit !f }' "$TF" || continue
-        task_wake1 "$ag" "$t" "$n" "[#${ch:+$ch #}$TN] 事件：$kd $dk ${w}${1:+（$1）}，卡上沒有行動在等它。看要做什麼：輪到你的就做，要等就 kit task act ${TN} \"…\" --wait ${kd}:${WKEY}，要別格做就 kit task act ${TN} \"…\" --agent <格>，不用做了就收卡" "task:${TN}:event:${kd}:${WKEY}:none"
+        TELL_TIER=$ET task_wake1 "$ag" "$t" "$n" "[#${ch:+$ch #}$TN] 事件：$kd $dk ${w}${1:+（$1）}，卡上沒有行動在等它。看要做什麼：輪到你的就做，要等就 kit task act ${TN} \"…\" --wait ${kd}:${WKEY}，要別格做就 kit task act ${TN} \"…\" --agent <格>，不用做了就收卡" "task:${TN}:event:${kd}:${WKEY}:none"
         [ -n "$json" ] || say "  叫醒 ${ag:-$t}$( [ $WOK = true ] && printf '（送給 %s）' "$WT" || echo '（沒送到）')"
     done <<EOF2
 $x
@@ -6523,6 +6528,7 @@ cmd_event() { # kit event ci|scratch|pr|deploy|review|ask|on <key> <result> [--n
         ( KIT_EVENT_SUB=1 cmd_event deploy "$WKEY" deployed ${note:+--note "$note"} ${tk:+--task "$tk"} ) >/dev/null 2>&1 3>/dev/null || :
     fi
     case $kd:$rs in ci:queued|ci:running|ci:merged|scratch:queued|scratch:running|scratch:merged) pg=1;; esac
+    local ET=digest; case $kd:$rs in review:*|ask:answered|ci:fail|scratch:fail) ET=now;; esac   # (#305) its wakes' tier: a verdict, an answer, red now; the rest notices
     [ -z "${KIT_EVENT_PROG:-}" ] || pg=1                              # (task_ask_met: a reply that answers nothing named)     # CI's progress (queued, running, merged into another run): not the end
     case $kd:$rs in pr:blocked|pr:stale) nd=1;; *) nd=;; esac       # a PR stuck (green but held by a label/WIP/draft, or idle): wake who waits, keep waiting
     here_tab
@@ -6571,7 +6577,7 @@ EOF2
         TN=$id; TF="$TASK_DIR/$id.tsv"
         hn=""; [ "$kd:$rs" != ci:ok ] || case $j in *,*) hn="。做完的照樣標：kit task act ${TN} <行動> done --proof 'ci ${dk} 綠：<看到什麼>'";;   # (#93: green, a done not forgotten)
             *) hn="。做完了就標：kit task act ${TN} ${j} done --proof 'ci ${dk} 綠：<看到什麼>'";; esac
-        task_wake1 "$ag" "$t" "事件：$kd $dk $w → 叫醒 ${ag:-${t:-你}}（行動 ${j//,/、}）" "[#${ch:+$ch #}$TN] 等的事到了：$kd $dk ${w}${cw:+（一起測了 ${cw}）}${note:+（${note}）} → 行動 ${x}${hn}" "task:${TN}:event:${kd}:${WKEY}"
+        TELL_TIER=$ET task_wake1 "$ag" "$t" "事件：$kd $dk $w → 叫醒 ${ag:-${t:-你}}（行動 ${j//,/、}）" "[#${ch:+$ch #}$TN] 等的事到了：$kd $dk ${w}${cw:+（一起測了 ${cw}）}${note:+（${note}）} → 行動 ${x}${hn}" "task:${TN}:event:${kd}:${WKEY}"
         for k in ${j//,/ }; do
             printf '%s\n' "{\"id\": $id, \"k\": $k, \"agent\": $(json_or_null "$ag"), \"tab\": $(json_or_null "$WT"), \"sent\": $WOK}" >> "$gf"
             [ -n "$json" ] || say "  任務 #${TN} 行動 #${k}（${ag:-${WT:-你}}）：$(printf '%s\n' "$gw" | awk -F"$US" -v i="$id" -v k="$k" '$1 == i && $2 == k { print $5; exit }')$( [ $WOK = true ] && printf '（送給 %s）' "$WT" || echo '（沒送到）')"
@@ -6608,7 +6614,7 @@ EOF2
             else
             if office_boss; then t=$(task_agent_tab "$OB") || t=""; task_add take "" "" "$OB" "$t"; [ -z "$t" ] || task_take_tab "$t" "$TN"; else OB=""; fi
             task_add act "$EVENT_AUTO_ACT" "|$OB"
-            [ -z "$OB" ] || [ -z "$t" ] || { command -v hc >/dev/null 2>&1 && tell_send "$t" "[#${TC:+$TC #}$TN] 沒人在等的紅：${n}。看誰該修、派下去（kit task act ${TN} … --agent …；kit task say ${TN} --to …）。" "task:${TN}:${TT}:$(wc -l < "$TF" | tr -d ' ')"; } || warn "沒送到 ${t}（已經記在任務 #${TN} 了）"   # as kit office say
+            [ -z "$OB" ] || [ -z "$t" ] || { command -v hc >/dev/null 2>&1 && TELL_TIER=now tell_send "$t" "[#${TC:+$TC #}$TN] 沒人在等的紅：${n}。看誰該修、派下去（kit task act ${TN} … --agent …；kit task say ${TN} --to …）。" "task:${TN}:${TT}:$(wc -l < "$TF" | tr -d ' ')"; } || warn "沒送到 ${t}（已經記在任務 #${TN} 了）"   # as kit office say
             [ -n "$json" ] || say "  沒有行動在等：開了任務 #${TN}$( [ -z "$OB" ] || printf '，交給主管 %s' "$OB")"
             fi
         elif [ -n "$ec" ]; then
@@ -8074,6 +8080,8 @@ tell_send() { # tell_send ADDRESS TEXT [KEY [TTL]] : 0 when hc took it: queued u
     [ "$2" = /reload-plugins ] || k=${3:-reload:$2}
     [ -z "${3:-}" ] || m="$(date +%H:%M) $2"
     case $t in ""|0|*[!0-9]*) t="";; *) hc_has send --ttl || t="";; esac   # (no window: none)
+    case ${TELL_TIER:-} in digest|now) ! hc_has send "--$TELL_TIER" || { hc send --json "--$TELL_TIER" "$1" "$m" >/dev/null 2>&1 </dev/null; return; };; esac   # (#305, an hc
+    # with tiers) TELL_TIER digest: a notice, in at its turn's end folded with the same sender's; now: typed now, even while it works
     if [ "${TELL_HC:-}" != old ]; then
         o=$(hc send --json --queue --key "$k" ${t:+--ttl "$t"} "$1" "$m" 2>&1 </dev/null) && case $o in *'"queued":true'*) TELL_HC=queue; return 0;; esac
         case $o in *--queue*) TELL_HC=old;; *) return 1;; esac
@@ -11879,7 +11887,7 @@ case ${1:-} in
     describe)  shift; cmd_describe "$@";;
     pending)   shift; pend_far "$@" || cmd_pending "$@";;
     decisions) shift; cmd_decisions "$@";;
-    task)      shift; cmd_task "$@";;
+    task)      shift; cmd_task "$@"; s=$?; [ $s != 0 ] || case ${1:-} in take|done) task_label;; esac; exit $s;;
     office)    shift; cmd_office "$@";;
     channel)   shift; cmd_channel "$@";;
     event)     shift; cmd_event "$@";;

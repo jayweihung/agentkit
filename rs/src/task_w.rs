@@ -2214,7 +2214,7 @@ impl<'a> Run<'a> {
                     self.warn(bb!("行動 #", n(k), " 是 ", cw, " 寫的，它 ", n((self.sh.now() - cl) / 60), " 分鐘內才動過這張卡：已經告訴它，不對就再開一項"));
                 }
                 if self.hc_here() {
-                    self.sh.tell_send(&cw, &bb!("[#", self.tn, "] ", who, " 把你寫的行動 #", n(k), " 標成做完了：", tx, "（不對就說一聲、再開一項）"), Some(&bb!("task:", self.tn, ":closed:", n(k))), None);
+                    self.sh.tell_tier("digest", &cw, &bb!("[#", self.tn, "] ", who, " 把你寫的行動 #", n(k), " 標成做完了：", tx, "（不對就說一聲、再開一項）"), Some(&bb!("task:", self.tn, ":closed:", n(k))), None);
                 }
             }
         }
