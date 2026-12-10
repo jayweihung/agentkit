@@ -4,6 +4,14 @@
 更新：`kit self-update`，再 `kit sync`；終端機程式整個關掉重開。
 **每台跑 agent 的電腦或主機都要更新**（例如連到的 Linux），不然那台的 agent 用不到新功能。
 
+## 0.32.50（2026-12-11）
+
+更新後要做：`kit self-update`、`kit sync`（Mac、Linux）。Windows 照舊。
+
+- **`kit approve`、`kit decisions` 改由新版 kit 做（#291）**：簽核准紀錄的流程、問法、簽章、commit 跟舊版一字不差；少見的格式（例如序號不是一般數字）照舊交給舊版 kit。
+- **`kit describe`、`kit new`、`kit tools`、`kit files`、`kit used`、`kit outdated` 改由新版 kit 做（#291）**：Kit 面板每格都會問的 `files`、`used` 從約 0.09 秒變 0.01 秒，`describe --todo`、`tools`、`list` 快 10 倍以上。`outdated --diff` 和少見情況照舊交給舊版。
+- **巡邏（#341）**：在等時間到或等某件事的行動不再算卡住；派給已經不在的格（叫不到、機器拿掉了）的事，或在等那格回話的，直接交給主管改派。`kit task stopcheck --json` 多一欄 `asked`：別格在等這格回的事（叫醒 home/t2 用）。
+
 ## 0.32.49（2026-12-11）
 
 更新後要做：`kit self-update`、`kit sync`（Mac、Linux）。Windows 照舊。
