@@ -65,14 +65,21 @@ pub(crate) struct Edit {
 impl Edit {
     /// the new bytes, or None: json.awk would refuse (bash dies there)
     pub fn result(d: &[u8], ops: &[u8]) -> Option<B> {
+        Self::result_sep(d, ops, b"")
+    }
+    /// json_edit FILE OPS SEP's: SEP joins the keys of a path
+    pub fn result_sep(d: &[u8], ops: &[u8], sep: &[u8]) -> Option<B> {
         let mut doc = Doc::parse(d).ok()?;
-        doc.apply_ops(ops, b"").ok()?;
+        doc.apply_ops(ops, sep).ok()?;
         let out = doc.to_bytes();
         Doc::parse(&out).ok()?;
         Some(out)
     }
     /// write it as json_edit does: {} first when there is none, the backup of the file as it was, tmp + rename (or through a link)
     pub fn apply(&self, ops: &[u8]) -> R<()> {
+        self.apply_sep(ops, b"")
+    }
+    pub fn apply_sep(&self, ops: &[u8], sep: &[u8]) -> R<()> {
         use std::os::unix::fs::PermissionsExt;
         let mut new = false;
         if !self.f.is_file() {
@@ -85,7 +92,7 @@ impl Edit {
         for _ in 0..5 {
             let snap = std::fs::read(&self.f).map_err(|_| self.code)?;
             let meta = std::fs::metadata(&self.f).map_err(|_| self.code)?;
-            let out = Self::result(&snap, ops).ok_or(self.code)?;
+            let out = Self::result_sep(&snap, ops, sep).ok_or(self.code)?;
             if std::fs::read(&self.f).ok().as_deref() == Some(&snap[..]) {
                 let bk = PathBuf::from(format!("{}.kit-backup", self.f.display()));
                 if !new && std::fs::symlink_metadata(&bk).is_err() {

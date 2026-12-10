@@ -25,6 +25,7 @@ pub mod stop;
 pub mod tabs;
 pub mod agents;
 pub mod sync;
+pub mod sync_blocks;
 pub mod sync_codex;
 pub mod sync_files;
 pub mod sync_hooks;

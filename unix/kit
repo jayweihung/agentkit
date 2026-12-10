@@ -1239,6 +1239,10 @@ EOF
 }
 block_plan() { # what kit sync turns off: block_scan's other rows, except a name that is kit's or the company's in that tool
     # (each tool turns off by name), once per tool kind name target -> TOOL KIND NAME SCOPE DIR PATH TARGET
+    # kit-rs's (sync_blocks.rs, #291) when it is there; 3: bash's, block_plan_sh
+    rs_sync block-plan || block_plan_sh
+}
+block_plan_sh() { # (block_plan's, bash)
     block_scan | awk -F'\t' -v OFS='\t' '{ r[NR] = $0; k[NR] = $2 SUBSEP $3 SUBSEP $4; if ($1 != "other") keep[k[NR]] = 1 }
         END { for (i = 1; i <= NR; i++) { split(r[i], f, "\t"); if (f[1] != "other" || (k[i] in keep)) continue
               u = k[i] SUBSEP f[8]; if (u in seen) continue; seen[u] = 1; print f[2], f[3], f[4], f[5], f[6], f[7], f[8] } }'
@@ -1368,6 +1372,10 @@ still_there() { # still_there PATH NAME : a blocked row's item is still where it
 }
 sync_blocks() { # sync_blocks PLAN : block_plan's rows turned off in the tools' settings, kit's entries no longer in it put
     # back; blocked.tsv says what kit wrote. Tells what it newly turned off (the first kit sync after kit self-update too).
+    # kit-rs's (sync_blocks.rs, #291) when it is there; 3 (nothing written or said): bash's, sync_blocks_sh
+    KIT_PLAN=$1 rs_sync sync-blocks || sync_blocks_sh "$1"
+}
+sync_blocks_sh() { # (sync_blocks's, bash)
     local plan=$1 t k n s d p g v old tmp new="" back="" gone=""
     old=$(cat "$BLOCKED" 2>/dev/null)
     mkdir -p "$KIT_CONF"; tmp=$(mktemp "$BLOCKED.XXXXXX") || return 0

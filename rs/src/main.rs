@@ -84,6 +84,12 @@ fn main() {
     if raw.len() == 1 && raw[0] == b"sync-plugins" {
         std::process::exit(kit_rs::sync_plugins::main()); // kit sync's plugins (sync_plugins.rs), for unix/kit's sync_plugins
     }
+    if raw.len() == 1 && raw[0] == b"block-plan" {
+        std::process::exit(kit_rs::sync_blocks::plan_main()); // kit sync's block_plan (sync_blocks.rs): its rows
+    }
+    if raw.len() == 1 && raw[0] == b"sync-blocks" {
+        std::process::exit(kit_rs::sync_blocks::sync_main()); // kit sync's sync_blocks (sync_blocks.rs), KIT_PLAN: the rows
+    }
     if raw.len() == 1 && raw[0] == b"sync-rules" {
         std::process::exit(kit_rs::sync_files::rules_main()); // kit sync's CLAUDE.md, Codex's and omp's AGENTS.md (sync_files.rs), for unix/kit's apply_rules
     }

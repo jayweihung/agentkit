@@ -610,6 +610,29 @@ done
 check "kit sync: plugins by kit-rs, the same as bash's (copied, the marketplace, installed in Claude and omp, one failing, one missing, changed, taken out)" '[ $er = 0 ] && ! grep -q "^sync-" "$T/px.fall" && ( for w in "plugin p1 → claude" "plugin ghost not found" "claude plugin install bad@kit 沒成功：Error one Error two" "removed plugin p1 ← omp"; do grep -qF "$w" <<< "$all" || exit 1; done ) && [ ! -e "$PX/r/conf/plugins/p1" ]'
 [ -z "${KIT_RS_LOG:-}" ] || cat "$T/px.fall" >> "$KIT_RS_LOG"
 
+# ---------- kit sync's only-through-kit (rs/src/sync_blocks.rs: block_scan, block_plan, sync_blocks, block_was, block_do, block_undo) ----------
+BX="$T/bx"; mkdir -p "$BX/src/rules" "$BX/bin"; : > "$T/bx.fall"; echo r > "$BX/src/rules/r.md"; printf 'name: bx\nrequired:\n  rules: [r]\n' > "$BX/src/kit.yaml"
+printf '#!/bin/sh\necho "omp $*" >> "$HOME/tools.log"\n' > "$BX/bin/omp"; chmod +x "$BX/bin/omp"
+sk1() { mkdir -p "$1/$2"; printf -- '---\nname: %s\ndescription: d\n---\n' "$2" > "$1/$2/SKILL.md"; }
+for w in r b; do H="$BX/$w/home"; mkdir -p "$BX/$w/conf" "$H/.claude/plugins" "$H/.omp/plugins" "$BX/$w/proj"; printf 'sources:\n  - %s\n' "$BX/src" > "$BX/$w/conf/machine.yaml"
+    sk1 "$H/.claude/skills" foreign; sk1 "$H/.claude/skills" "two words"; sk1 "$H/.codex/skills" cx1; sk1 "$H/.codex/skills/.system" sys; sk1 "$H/.agents/skills" ag; sk1 "$H/.omp/agent/skills" os
+    printf '{"mcpServers": {"mine": {"command": "x"}}, "projects": {"%s": {"mcpServers": {"pm": {}}}}}\n' "$BX/$w/proj" > "$H/.claude.json"
+    printf '[mcp_servers.cm]\ncommand = "x"\n\n[plugins."p@other"]\nenabled = true # on\n' > "$H/.codex/config.toml"
+    printf '{"mcpServers": {"om": {"command": "y"}}, "disabledServers": ["z"]}\n' > "$H/.omp/agent/mcp.json"; printf 'disabledExtensions:\n  - skill:old\nother: 1\n' > "$H/.omp/agent/config.yml"
+    printf '{"plugins": {"x@mkt": [{"scope": "user"}]}}\n' > "$H/.claude/plugins/installed_plugins.json"; printf '{"plugins": {"op@mkt": [{"enabled": true}], "off@mkt": [{"enabled": false}]}}\n' > "$H/.omp/plugins/installed_plugins.json"
+    P="$BX/$w/proj"; sk1 "$P/.claude/skills" fs; sk1 "$P/.agents/skills" tr; printf '{"mcpServers": {"fm": {}}}\n' > "$P/.mcp.json"; mkdir -p "$P/.codex"; printf '[mcp_servers.pc]\ncommand = "c"\n' > "$P/.codex/config.toml"
+    git -C "$P" init -q && git -C "$P" add .agents && git -C "$P" -c user.email=t@t -c user.name=t commit -qm x; echo "$P" > "$BX/$w/conf/dirs"; echo 'rule:r' > "$P/.agentkit"; done
+bx() { ( cd "$T" && PATH=$BX/bin:$PATH HOME=$BX/$1/home AGENTKIT_CONFIG=$BX/$1/conf KIT_RS=$2 KIT_RS_LOG=$T/bx.fall "$KIT" sync "${@:3}" 2>&1; echo ".$?" ) | sed "s#$BX/$1#W#g"; }
+bxf() { ( cd "$BX/$1" && for f in home/.claude/settings.json proj/.claude/settings.local.json home/.codex/config.toml home/.omp/agent/config.yml home/.omp/agent/mcp.json home/tools.log conf/blocked.tsv; do echo "== $f"; cat "$f" 2>/dev/null; done; grep -v '^ver	\|^seen	\|:ver	' conf/state.tsv ) | sed "s#$BX/$1#W#g"; }
+er=0; all=; for step in 1 2 3; do
+    case $step in 2) for w in r b; do rm -rf "$BX/$w/home/.claude/skills/foreign"; printf '{"mcpServers": {"om": {"command": "y"}}}\n' > "$BX/$w/home/.omp/agent/mcp.json"; sed -i.o 's/^\[mcp_servers.cm\]/[mcp_servers.cm2]/' "$BX/$w/home/.codex/config.toml"; done;; esac
+    x=$(bx r "$RS"); y=$(bx b off)
+    [ "$x" = "$y" ] && [ "$(bxf r)" = "$(bxf b)" ] || { er=$((er + 1)); printf '  kit sync blocks step %s:\n' $step; diff <(printf '%s\n' "$x$(bxf r)") <(printf '%s\n' "$y$(bxf b)") | head -50; }
+    all="$all$x"
+done
+check "kit sync: only-through-kit by kit-rs, the same as bash's (skills, MCP and plugins of each tool and a folder, a tracked one the company's, turned off, put back when gone)" '[ $er = 0 ] && ! grep -q "^sync-" "$T/bx.fall" && ( for w in "已經讓工具不載入" "Claude skill foreign" "不用再擋" "Codex mcp cm"; do grep -qF "$w" <<< "$all" || exit 1; done ) && grep -q "	fs	" "$BX/r/conf/blocked.tsv" && grep -q "	pc	" "$BX/r/conf/blocked.tsv" && ! grep -q "	tr	" "$BX/r/conf/blocked.tsv"'
+[ -z "${KIT_RS_LOG:-}" ] || cat "$T/bx.fall" >> "$KIT_RS_LOG"
+
 # ---------- kit-rs crashing in a kit sync part (a panic's 101, killed by a signal: 128+): said, bash does that part again ----------
 CR="$T/cr"; mkdir -p "$CR/fake" "$CR/src/skills/s1" "$CR/src/mcp"; printf -- '---\nname: s1\ndescription: one\n---\n' > "$CR/src/skills/s1/SKILL.md"
 printf 'command: node\n' > "$CR/src/mcp/m.yaml"; printf 'name: cr\nrequired:\n  skills: [s1]\n  mcps: [m]\n  tools:\n    deny: [WebFetch]\n' > "$CR/src/kit.yaml"
