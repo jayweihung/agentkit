@@ -54,7 +54,9 @@ Copy-Item -LiteralPath (Join-Path $src 'windows\kit.cmd') -Destination (Join-Pat
 $shKit = @'
 #!/bin/sh
 d=${0%/*}/lib
-case $#:$1:${2:-}:${3:-} in *:task:list:*|*:task:show:*|*:task:mine:*|*:channel:list:*|*:channel:show:*|3:task:stopcheck:--json|2:pending:--json:)
+h=; case ${1:-}${2:-} in *:*) ;; *)   # (a colon in the first two words: never handed over, the match below joins them with colons)
+case $#:$1:${2:-}:${3:-} in *:task:list:*|*:task:show:*|*:task:mine:*|*:channel:list:*|*:channel:show:*|3:task:stopcheck:--json|2:pending:--json:) h=1;; esac;; esac
+case $h in 1)
     if [ -z "${KIT_RS:-}${KIT_RS_CHECK:-}" ] && [ -f "$d/kit-rs.exe" ] && r=$(cat "$d/.rev" 2>/dev/null) && [ -n "$r" ] && [ "$("$d/kit-rs.exe" --commit 2>/dev/null)" = "$r" ]; then
         unset KIT_RS_TOP; HOME=$USERPROFILE AGENTKIT_CONFIG=${AGENTKIT_CONFIG:-$USERPROFILE/.config/agentkit} "$d/kit-rs.exe" "$@"; c=$?; [ $c = 3 ] || exit $c
     fi;;
