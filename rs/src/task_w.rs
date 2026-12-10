@@ -36,8 +36,8 @@ pub fn fallback(code: &str) -> i32 {
     }
     3
 }
-type R<T> = Result<T, Stop>;
-fn die<T>(code: &'static str, m: B) -> R<T> {
+pub(crate) type R<T> = Result<T, Stop>;
+pub(crate) fn die<T>(code: &'static str, m: B) -> R<T> {
     Err(Stop::Die(code, m))
 }
 
@@ -146,7 +146,7 @@ fn wait_hm(t: &[u8]) -> B {
     let x = s(t);
     date(&["-d", &format!("@{x}"), "+%H:%M"]).or_else(|| date(&["-r", &x, "+%H:%M"])).map(|v| v.into_bytes()).unwrap_or_else(|| t.to_vec())
 }
-fn json_or_null(x: &[u8]) -> B {
+pub(crate) fn json_or_null(x: &[u8]) -> B {
     if x.is_empty() {
         b"null".to_vec()
     } else {
@@ -321,16 +321,16 @@ fn hhmm(x: &[u8]) -> Option<(i64, i64)> {
 }
 
 pub struct Run<'a> {
-    sh: &'a Sh,
-    td: PathBuf,
-    pd: PathBuf,
-    json: bool,
+    pub(crate) sh: &'a Sh,
+    pub(crate) td: PathBuf,
+    pub(crate) pd: PathBuf,
+    pub(crate) json: bool,
     quiet: bool,
     silent: bool,
-    htab: B,
-    hagent: B,
-    tn: B,
-    tf: PathBuf,
+    pub(crate) htab: B,
+    pub(crate) hagent: B,
+    pub(crate) tn: B,
+    pub(crate) tf: PathBuf,
     tt: i64,
     // the words
     p1: B,
@@ -521,7 +521,7 @@ pub fn add_main(args: &[B]) -> i32 {
 }
 
 /// tr '\t\r\n' '   ' | sed 's/^ *//; s/ *$//'
-fn norm(x: &[u8]) -> B {
+pub(crate) fn norm(x: &[u8]) -> B {
     let x: B = x.iter().map(|&c| if matches!(c, b'\t' | b'\r' | b'\n') { b' ' } else { c }).collect();
     let a = x.iter().position(|&c| c != b' ').unwrap_or(x.len());
     let b = x.iter().rposition(|&c| c != b' ').map_or(a, |e| e + 1);
@@ -1138,7 +1138,7 @@ impl<'a> Run<'a> {
         }
     }
 
-    fn new(sh: &'a Sh, quiet: bool, silent: bool) -> Run<'a> {
+    pub(crate) fn new(sh: &'a Sh, quiet: bool, silent: bool) -> Run<'a> {
         let td = sh.conf.join("notes/tasks");
         let pd = sh.conf.join("notes/pending");
         Run {
@@ -1192,17 +1192,17 @@ impl<'a> Run<'a> {
     }
 
     // ---------- out ----------
-    fn say(&self, m: B) {
+    pub(crate) fn say(&self, m: B) {
         if !self.quiet {
             put(self.json, &bb!(m, "\n"));
         }
     }
-    fn warn(&self, m: B) {
+    pub(crate) fn warn(&self, m: B) {
         if !self.silent {
             put(true, &bb!("kit: ", m, "\n"));
         }
     }
-    fn out_json(&self, m: B) {
+    pub(crate) fn out_json(&self, m: B) {
         if !self.silent {
             put(false, &bb!(m, "\n"));
         }
@@ -1216,7 +1216,7 @@ impl<'a> Run<'a> {
         std::fs::read(&self.tf).unwrap_or_default()
     }
     /// task_cards tabs : the channel, (tab, agent) of each that has it
-    fn tabs(&self) -> (B, Vec<(B, B)>) {
+    pub(crate) fn tabs(&self) -> (B, Vec<(B, B)>) {
         self.card().tabs().unwrap_or_default()
     }
     fn chan(&self) -> B {
@@ -1323,7 +1323,7 @@ impl<'a> Run<'a> {
     }
 
     /// task_add KIND TEXT EXTRA [AGENT TAB [PROOF]] : one line at the end of the card; TT its time
-    fn add(&mut self, kind: &[u8], text: &[u8], extra: &[u8], who: Option<(&[u8], &[u8])>, proof: &[u8]) -> R<()> {
+    pub(crate) fn add(&mut self, kind: &[u8], text: &[u8], extra: &[u8], who: Option<(&[u8], &[u8])>, proof: &[u8]) -> R<()> {
         self.add_at(None, kind, text, extra, who, proof)
     }
     fn add_at(&mut self, at: Option<i64>, kind: &[u8], text: &[u8], extra: &[u8], who: Option<(&[u8], &[u8])>, proof: &[u8]) -> R<()> {
@@ -1346,7 +1346,7 @@ impl<'a> Run<'a> {
         }
         Ok(())
     }
-    fn notice(&mut self, text: &[u8], extra: &[u8]) -> R<()> {
+    pub(crate) fn notice(&mut self, text: &[u8], extra: &[u8]) -> R<()> {
         self.add(b"notice", text, extra, None, b"")
     }
 
@@ -1750,11 +1750,11 @@ impl<'a> Run<'a> {
     }
     /// kit event ARGS as bash runs cmd_event in a subshell (its words not kept; ENVS: the caller's KIT_EVENT_*), here (ev.rs);
     /// what is not done here: unix/kit's kit event. false: it failed
-    fn event(&self, args: &[&[u8]], envs: &[(&str, &[u8])]) -> bool {
+    pub(crate) fn event(&self, args: &[&[u8]], envs: &[(&str, &[u8])]) -> bool {
         self.event_run(args, &ev::opt(envs))
     }
     /// unix/kit ARGS (KIT_RS_SH: the one that ran this), its words not kept
-    fn kit(&self, args: &[&[u8]], envs: &[(&str, &[u8])]) -> bool {
+    pub(crate) fn kit(&self, args: &[&[u8]], envs: &[(&str, &[u8])]) -> bool {
         self.kit_io(args, envs, false)
     }
     /// kit(), its stderr this one's when ERR (and not silent)
@@ -2079,7 +2079,7 @@ impl<'a> Run<'a> {
     }
 
     /// here_tab : the tab this runs in (KIT_TAB, else HC_TERMINAL_ID, else a parent's: KIT_RS_TOP from unix/kit) and its agent
-    fn here_tab(&mut self) -> R<()> {
+    pub(crate) fn here_tab(&mut self) -> R<()> {
         let (t, a) = self.sh.here_tab().ok_or(Stop::Bail("no-tab"))?;
         self.htab = t;
         self.hagent = a;

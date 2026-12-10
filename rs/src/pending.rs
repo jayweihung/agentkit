@@ -408,7 +408,7 @@ pub fn cards_index(files: &[(B, B)]) -> Cards {
     Cards { asks, goal, meta }
 }
 
-fn host() -> B {
+pub(crate) fn host() -> B {
     let run = |c: &str, a: &[&str]| {
         std::process::Command::new(c).args(a).stderr(std::process::Stdio::null()).output().ok().filter(|o| o.status.success()).map(|o| o.stdout)
     };

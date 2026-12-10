@@ -4388,6 +4388,7 @@ cmd_pending() { # kit pending | kit pending add "<what>" [--id ID] [--pid PID | 
             elif [ $sent = true ]; then say "再提醒一次了：${id}"; else say "這台沒有 hc，提醒送不出去：${id}"; fi
             return 0;;
         undo)                                                           # take an answer back within PEND_UNDO seconds
+            rs_run pending undo "$@"                                     # (#291: kit-rs, when it is there)
             for a in "$@"; do [ "$a" = --json ] && { json=1; json_mode; }; done
             while [ $# -gt 0 ]; do
                 case $1 in --json) shift;; --from) [ $# -ge 2 ] || die_c usage "$use"; from=$2; shift 2;;
@@ -4414,6 +4415,7 @@ cmd_pending() { # kit pending | kit pending add "<what>" [--id ID] [--pid PID | 
             [ -z "$json" ] || printf '{"id": %s, "undone": %s, "sent": %s, "from": %s, "host": %s, "tab": %s}\n' "$(json_s "$id")" "$(json_s "$text")" "$sent" "$(json_s "$PFROM")" "$(json_s "$host")" "$(json_or_null "$H_TAB")" >&3
             return 0;;
         answer|sign-message)                                            # sign-message: what herdr-sign is to sign for that answer
+            rs_run pending "$sub" "$@"                                   # (#291: kit-rs, when it is there)
             for a in "$@"; do [ "$a" = -- ] && break; [ "$a" = --json ] && { json=1; json_mode; break; }; done   # after --: all the answer (it may start with -)
             while [ $# -gt 0 ]; do
                 case $1 in

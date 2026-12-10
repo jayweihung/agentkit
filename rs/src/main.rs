@@ -33,6 +33,9 @@ fn main() {
     if raw.len() >= 2 && raw[0] == b"pending" && raw[1] == b"notify" {
         std::process::exit(kit_rs::task_w::notify_main(&raw[2..]));
     }
+    if raw.len() >= 2 && raw[0] == b"pending" && matches!(raw[1].as_slice(), b"answer" | b"undo" | b"sign-message") {
+        std::process::exit(kit_rs::pend_ans::main(&raw[1], &raw[2..]));
+    }
     if raw.len() >= 2 && raw[0] == b"pending" && raw[1] == b"done" {
         std::process::exit(kit_rs::task_w::pending_main(&raw[2..]));
     }

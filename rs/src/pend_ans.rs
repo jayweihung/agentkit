@@ -1,0 +1,634 @@
+//! kit pending answer | undo | sign-message (#291): as unix/kit's cmd_pending answer, undo, sign-message, the same bytes out and
+//! written (decisions.log, the card's answer line, .answered/ to take it back, hc, kit event ask ... answered). Not done here (exit
+//! 3, before anything is written or said): the tab only a parent process knows, a 驗收 answered 通過 whose card has actions to move
+//! (pend_accept's new card), the pinned key file not readable.
+
+use crate::pending::{self, Item};
+use crate::sh::*;
+use crate::task_w::{die, fallback, json_or_null, norm, Run, Stop, R};
+use std::path::{Path, PathBuf};
+use std::process::{Command, Stdio};
+
+macro_rules! bb {
+    ($($x:expr),* $(,)?) => {{ let mut v: Vec<u8> = Vec::new(); $( v.extend_from_slice(AsRef::<[u8]>::as_ref(&$x)); )* v }};
+}
+
+const PEND_MAX: usize = 300;
+const PEND_UNDO: i64 = 10;
+const SIGN_PUB_PINNED: &str = "/etc/herdr/decision-sign.pub";
+const USE_ANSWER: &str = "用法：kit pending answer <名字> <你的回答> [--from desktop|phone|terminal] [--sig 簽章 [--at 時間] [--host 主機]] [--json]";
+const USE_UNDO: &str = "用法：kit pending undo <名字> [--from desktop|phone|terminal] [--json]";
+const USE_SIGN: &str = "用法：kit pending sign-message <名字> <你的回答> [--at 時間] [--host 主機] [--json]";
+
+fn env(k: &str) -> B {
+    std::env::var_os(k).map(|v| v.into_encoded_bytes()).unwrap_or_default()
+}
+fn n(x: impl ToString) -> B {
+    x.to_string().into_bytes()
+}
+fn name_ok(x: &[u8]) -> bool {
+    !x.is_empty() && x[0] != b'.' && x.iter().all(|&c| c.is_ascii_alphanumeric() || b"._-".contains(&c))
+}
+fn fld<'a>(f: &[&'a [u8]], i: usize) -> &'a [u8] {
+    f.get(i).copied().unwrap_or(b"")
+}
+/// a card line as TASK_AWK takes it ($1 digits, NF >= 5): its fields
+fn card_lines(d: &[u8]) -> impl Iterator<Item = Vec<&[u8]>> {
+    lines(d).map(|l| l.split(|&c| c == b'\t').collect::<Vec<_>>()).filter(|f| f.len() >= 5 && digits(f[0]))
+}
+
+/// kit pending SUB ARGS (SUB: answer, undo, sign-message) : its exit code; 3: not done here (unix/kit does it)
+pub fn main(sub: &[u8], args: &[B]) -> i32 {
+    let conf = match std::env::var_os("AGENTKIT_CONFIG").filter(|v| !v.is_empty()) {
+        Some(v) => PathBuf::from(v),
+        None => PathBuf::from(std::env::var_os("HOME").unwrap_or_default()).join(".config/agentkit"),
+    };
+    let sh = Sh::new(conf);
+    let mut r = Run::new(&sh, !env("QUIET").is_empty(), false);
+    r.json = if sub == b"undo" { args.iter().any(|a| a == b"--json") } else { args.iter().take_while(|a| a.as_slice() != b"--").any(|a| a == b"--json") };
+    let res = if sub == b"undo" { undo(&mut r, args) } else { answer(&mut r, sub == b"sign-message", args) };
+    match res {
+        Ok(()) => 0,
+        Err(Stop::Bail(c)) => fallback(c),
+        Err(Stop::Die(c, m)) => {
+            put(true, &bb!("kit: ", m, "\n"));
+            if r.json {
+                put(false, &bb!("{\"error\": {\"code\": ", json_s(c.as_bytes()), ", \"message\": ", json_s(&m), "}}\n"));
+            }
+            1
+        }
+    }
+}
+
+/// pend_from FROM : where an answer came from (empty: terminal); sent here from another machine (KIT_TASKS_HERE on the cards'
+/// machine): terminal, whatever it said
+fn pend_from(r: &Run, from: &[u8]) -> R<B> {
+    let f: B = if from.is_empty() { b"terminal".to_vec() } else { from.to_vec() };
+    if !matches!(f.as_slice(), b"desktop" | b"phone" | b"terminal" | b"auto" | b"check") {
+        return die("usage", bb!("--from 只能是 desktop、phone、terminal、auto、check：", f));
+    }
+    if !env("KIT_TASKS_HERE").is_empty() && r.sh.office_get("tasks").is_empty() {
+        return Ok(b"terminal".to_vec());
+    }
+    Ok(f)
+}
+
+/// pend_task ID SINCE : the card it was asked on (TN, TF), and whether that card is there (-s)
+fn card_of(r: &mut Run, p: &Item) -> bool {
+    let files = crate::Kit { conf: r.sh.conf.clone(), now: 0.0 }.task_files();
+    r.tn = pending::task_of(p, &pending::cards_index(&files)).unwrap_or_default();
+    r.tf = r.td.join(format!("{}.tsv", s(&r.tn)));
+    !r.tn.is_empty() && r.tf.metadata().is_ok_and(|m| m.len() > 0)
+}
+
+/// hc send TAB MSG : (sent, what it said on failure: stdout and stderr, the new lines at the end taken off)
+fn hc_send(r: &Run, t: &[u8], m: &[u8]) -> (bool, B) {
+    let (ok, o, e) = r.sh.hc(&[b"send", t, m]);
+    let mut a = bb!(o, e);
+    while a.last() == Some(&b'\n') {
+        a.pop();
+    }
+    (ok, a)
+}
+
+/// rm -f
+fn rm_f(f: &Path) -> std::io::Result<()> {
+    match std::fs::remove_file(f) {
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(()),
+        x => x,
+    }
+}
+fn decisions(r: &Run) -> B {
+    bb!(r.sh.conf.as_os_str().as_encoded_bytes(), "/decisions.log")
+}
+fn append(f: &[u8], l: &[u8]) -> bool {
+    use std::io::Write as _;
+    std::fs::OpenOptions::new().append(true).create(true).open(p(f)).and_then(|mut o| o.write_all(l)).is_ok()
+}
+
+fn undo(r: &mut Run, a: &[B]) -> R<()> {
+    let usage = || die::<()>("usage", USE_UNDO.into());
+    let (mut id, mut from) = (B::new(), env("KIT_ANSWER_FROM"));
+    let mut i = 0;
+    while i < a.len() {
+        match a[i].as_slice() {
+            b"--json" => i += 1,
+            b"--from" => {
+                if i + 1 >= a.len() {
+                    return usage();
+                }
+                from = a[i + 1].clone();
+                i += 2;
+            }
+            x => {
+                if !id.is_empty() {
+                    return usage();
+                }
+                id = x.to_vec();
+                i += 1;
+            }
+        }
+    }
+    if !name_ok(&id) {
+        return usage();
+    }
+    let pfrom = pend_from(r, &from)?;
+    let f = r.pd.join(".answered").join(p(&id));
+    r.here_tab()?; // (a parent's tab not found here: unix/kit's, before anything is said)
+    if !f.is_file() {
+        return die("not_found", bb!("沒有剛回答的 ", id, "（只有回答後 ", n(PEND_UNDO), " 秒內能收回）"));
+    }
+    let d = std::fs::read(&f).unwrap_or_default();
+    let mut ls = d.split(|&c| c == b'\n');
+    let (at, text) = (ls.next().unwrap_or_default().to_vec(), ls.next().unwrap_or_default().to_vec());
+    let at = if digits(&at) { n10(&at) } else { 0 };
+    if r.sh.now() - at > PEND_UNDO {
+        return die("too-late", bb!(id, " 回答超過 ", n(PEND_UNDO), " 秒了，不能收回：要改就請 agent 再問一次"));
+    }
+    let item = r.pd.join(p(&id));
+    if item.exists() {
+        return die("exists", bb!(id, " 又在等你了，不用收回"));
+    }
+    // sed '1,2d' : what follows its first two lines (as sed: a last line without a new line kept so)
+    let rest: &[u8] = match d.iter().position(|&c| c == b'\n').and_then(|x| d[x + 1..].iter().position(|&c| c == b'\n').map(|y| x + 1 + y + 1)) {
+        Some(k) => &d[k..],
+        None => b"",
+    };
+    let tmp = r.pd.join(p(&bb!(id, ".tmp")));
+    if std::fs::write(&tmp, rest).and_then(|_| std::fs::rename(&tmp, &item)).and_then(|_| rm_f(&f)).is_err() {
+        return die("no-write", bb!("寫不進 ", r.pd.as_os_str().as_encoded_bytes()));
+    }
+    let pi = pending::parse(&id, rest); // (its agent gone: back anyway; kit pending prunes it)
+    let host = pending::host();
+    let on = card_of(r, &pi);
+    let l = bb!(n(r.sh.now()), "\t", id, "\t", pi.what, "\t", "收回：", text, "\t", host, "\t", pi.tab, "\t", pi.agent, "\t\t\t", pfrom, "\t", r.htab, "\n");
+    if !append(&decisions(r), &l) {
+        return die("no-write", bb!("寫不進 ", decisions(r)));
+    }
+    if on {
+        r.add(b"answer", &bb!("收回：", text), &id, None, b"")?;
+    }
+    let mut sent = false;
+    if !pi.tab.is_empty() && r.sh.hc_path().is_some() {
+        // never silent: the agent told the answer does not count
+        let (ok, o) = hc_send(r, &pi.tab, &bb!("[收回回答] ", pi.what, "：剛才回的「", text, "」不算，題目回到等站長"));
+        if ok {
+            sent = true;
+        } else {
+            r.warn(bb!("沒送到 ", pi.tab, "（收回已經記下了）：", o));
+        }
+    }
+    r.say(bb!("收回了 ", id, " 的回答「", text, "」，題目回到等你", if sent { bb!("（已告訴 ", pi.tab, "）") } else { B::new() }));
+    if r.json {
+        r.out_json(bb!(
+            "{\"id\": ", json_s(&id), ", \"undone\": ", json_s(&text), ", \"sent\": ", if sent { "true" } else { "false" }, ", \"from\": ", json_s(&pfrom),
+            ", \"host\": ", json_s(&host), ", \"tab\": ", json_or_null(&r.htab), "}"
+        ));
+    }
+    Ok(())
+}
+
+fn answer(r: &mut Run, sm: bool, a: &[B]) -> R<()> {
+    let usage = || die::<()>("usage", if sm { USE_SIGN } else { USE_ANSWER }.into());
+    let (mut id, mut text, mut sig, mut at, mut host, mut from) = (B::new(), B::new(), B::new(), B::new(), B::new(), env("KIT_ANSWER_FROM"));
+    let mut i = 0;
+    while i < a.len() {
+        match a[i].as_slice() {
+            b"--json" => i += 1,
+            k @ (b"--sig" | b"--at" | b"--host" | b"--from") => {
+                if i + 1 >= a.len() {
+                    return usage();
+                }
+                let v = a[i + 1].clone();
+                match k {
+                    b"--sig" => sig = v,
+                    b"--at" => at = v,
+                    b"--from" => from = v,
+                    _ => host = v,
+                }
+                i += 2;
+            }
+            b"--" => {
+                let rest = a[i + 1..].join(&b' ');
+                text = bb!(text, if text.is_empty() { "" } else { " " }, rest);
+                break;
+            }
+            x => {
+                if id.is_empty() {
+                    id = x.to_vec();
+                } else {
+                    text = bb!(text, if text.is_empty() { "" } else { " " }, x);
+                }
+                i += 1;
+            }
+        }
+    }
+    if !name_ok(&id) {
+        return usage();
+    }
+    let pfrom = pend_from(r, &from)?;
+    if !sig.iter().all(|&c| c.is_ascii_alphanumeric() || b"+/=".contains(&c)) || !at.iter().all(u8::is_ascii_digit) {
+        return usage();
+    }
+    if host.first() == Some(&b'.') || !host.iter().all(|&c| c.is_ascii_alphanumeric() || b"._-".contains(&c)) {
+        return usage();
+    }
+    if sig.is_empty() && !sm && !(at.is_empty() && host.is_empty()) {
+        return usage();
+    }
+    if sig.len() > 200 || host.len() > 64 {
+        return usage();
+    }
+    let text = norm(&text);
+    if text.is_empty() {
+        return usage();
+    }
+    if text.len() > PEND_MAX {
+        return die("too-long", bb!("回答太長（最多 ", n(PEND_MAX), " bytes）"));
+    }
+    let items = pending::read_all(&r.pd);
+    let Some(pi) = items.into_iter().find(|x| x.id == id) else { return die("not_found", bb!("沒有 ", id, " 這一項（打 kit pending 看有哪些）")) };
+    if pi.sign && sig.is_empty() && !sm {
+        return die("need-sig", "這題要按指紋簽（手機或 Mac 的 Herdr），不能直接回答".into());
+    }
+    let on = card_of(r, &pi); // asked in a task: the answer goes there too
+    let at = if at.is_empty() { n(r.sh.now()) } else { at };
+    let host = if host.is_empty() { pending::host() } else { host };
+    let tn: B = if r.tn.is_empty() { b"-".to_vec() } else { r.tn.clone() };
+    let msg = bb!("herdr-decision-v1\n", id, "\n", tn, "\n", pi.what, "\n", text, "\n", at, "\n", host);
+    if sm {
+        // the answer with --sig --at --host takes the same
+        if r.json {
+            r.out_json(bb!("{\"message\": ", json_s(&msg), ", \"at\": ", at, ", \"host\": ", json_s(&host), "}"));
+        } else {
+            put(false, &msg);
+        }
+        return Ok(());
+    }
+    r.here_tab()?; // where it was answered from: kept with it (a parent's tab not found here: unix/kit's, before anything is done)
+    // (#259) his 通過 on a card's 驗收 closes the card; its open actions not his go to a new card: unix/kit's pend_accept
+    let acc = on && text == "通過".as_bytes() && pi.what.starts_with("驗收".as_bytes()) && !card_done(&std::fs::read(&r.tf).unwrap_or_default());
+    if acc && card_moves(&std::fs::read(&r.tf).unwrap_or_default()) {
+        return Err(Stop::Bail("accept-move"));
+    }
+    if !sig.is_empty() {
+        sig_check(r, &msg, &sig, &at)?; // (refused before anything is kept, #177)
+    }
+    if !pi.check.is_empty() && text == "做好了".as_bytes() && pfrom != b"check" {
+        // (#198: 做好了 checked first; not passed: the question stays)
+        if let Err(why) = pend_check(r, &pi) {
+            return die("check-failed", bb!("還沒好：", why, "（題目留著，好了再按一次）"));
+        }
+    }
+    if on {
+        r.add(b"answer", &text, &id, None, b"")?;
+        if pfrom == b"auto" {
+            r.notice(&bb!(id, " 沒人按，時間到照預設答「", text, "」"), b"")?;
+        }
+    }
+    let _ = std::fs::create_dir_all(&r.sh.conf);
+    let mut l = bb!(at, "\t", id, "\t", pi.what, "\t", text, "\t", host, "\t", pi.tab, "\t", pi.agent);
+    l.extend_from_slice(&if sig.is_empty() { b"\t\t".to_vec() } else { bb!("\t", tn, "\t", sig) });
+    l.extend_from_slice(&bb!("\t", pfrom, "\t", r.htab, "\n"));
+    if !append(&decisions(r), &l) {
+        return die("no-write", bb!("寫不進 ", decisions(r)));
+    }
+    let mut sent = false;
+    if !pi.tab.is_empty() && r.sh.hc_path().is_some() {
+        let tag: &str = match pfrom.as_slice() {
+            b"auto" => "[沒人按，時間到照預設]",
+            b"check" => "[kit 檢查過了]",
+            _ => "[你的回答]",
+        };
+        let (ok, o) = hc_send(r, &pi.tab, &bb!(tag, " ", pi.what, "：", text));
+        if ok {
+            sent = true;
+        } else {
+            r.warn(bb!("沒送到 ", pi.tab, "（回答已經記下了）：", o));
+        }
+    }
+    let mut undo_at: Option<i64> = None; // kept PEND_UNDO seconds to take back (a signed one: not)
+    let ad = r.pd.join(".answered");
+    if sig.is_empty() && std::fs::create_dir_all(&ad).is_ok() {
+        let now = std::time::SystemTime::now();
+        for e in std::fs::read_dir(&ad).into_iter().flatten().flatten() {
+            // find -type f -mmin +5 -exec rm -f
+            let old = e.metadata().ok().filter(|m| m.is_file()).and_then(|m| m.modified().ok()).and_then(|t| now.duration_since(t).ok()).is_some_and(|d| d.as_secs() > 300);
+            if old {
+                let _ = std::fs::remove_file(e.path());
+            }
+        }
+        let d = std::fs::read(r.pd.join(p(&id)));
+        if std::fs::write(ad.join(p(&id)), bb!(at, "\n", text, "\n", d.as_deref().unwrap_or_default())).is_ok() && d.is_ok() {
+            undo_at = Some(n10(&at) + PEND_UNDO);
+        }
+    }
+    if rm_f(&r.pd.join(p(&id))).is_err() {
+        return die("no-write", bb!("寫不進 ", r.pd.as_os_str().as_encoded_bytes()));
+    }
+    // an action waiting on it (--wait ask:ID): woken
+    r.event(&[b"ask", &id, b"answered", b"--note", &text], &[("KIT_EVENT_FROM", &pfrom), ("JSON_OUT", b"")]);
+    if on {
+        tell_card(r, &pi, &id, &text, &pfrom);
+    }
+    if acc {
+        accept(r, &id)?;
+    }
+    r.say(bb!("記下了你的回答：", id, if sent { bb!("（已告訴 ", pi.tab, "）") } else { B::new() }));
+    if r.json {
+        r.out_json(bb!(
+            "{\"id\": ", json_s(&id), ", \"answer\": ", json_s(&text), ", \"sent\": ", if sent { "true" } else { "false" },
+            ", \"undo\": ", undo_at.map_or(b"null".to_vec(), |f| bb!(n(f), "000")), ", \"from\": ", json_s(&pfrom), ", \"host\": ", json_s(&host),
+            ", \"tab\": ", json_or_null(&r.htab), "}"
+        ));
+    }
+    Ok(())
+}
+
+/// pend_tell_card ID TEXT : the card's takers and the owners of its actions not done hear the answer (not the one who asked, not this tab)
+fn tell_card(r: &Run, pi: &Item, id: &[u8], text: &[u8], pfrom: &[u8]) {
+    let (ch, tabs) = r.tabs();
+    let msg = bb!("[#", if ch.is_empty() { B::new() } else { bb!(ch, " #") }, r.tn, "] 站長答了 ", id, "：「", text, "」（在 ", if pfrom.is_empty() { b"terminal".as_slice() } else { pfrom }, " 答的；題目：", pi.what, "）");
+    let mut ts: Vec<B> = tabs.into_iter().map(|(t, _)| t).collect();
+    // each open action's owner (act: its extra after the first |; give: its new owner), in awk's order of the numbers (gawk: ascending)
+    let mut o: std::collections::BTreeMap<i64, B> = Default::default();
+    let mut k = 0i64;
+    for f in card_lines(&std::fs::read(&r.tf).unwrap_or_default()) {
+        let x = fld(&f, 5);
+        match f[1] {
+            b"act" => {
+                k += 1;
+                o.insert(k, x.iter().position(|&c| c == b'|').map_or(x, |q| &x[q + 1..]).to_vec());
+            }
+            b"give" => {
+                let mut g = x.split(|&c| c == b'|');
+                let j = crate::awk::num(g.next().unwrap_or_default()) as i64;
+                o.insert(j, g.next().unwrap_or_default().to_vec());
+            }
+            b"actdone" => {
+                o.remove(&(crate::awk::num(x) as i64));
+            }
+            _ => {}
+        }
+    }
+    for a in o.into_values().filter(|a| !a.is_empty()) {
+        if a.contains(&b'/') {
+            ts.push(a);
+        } else if let Some(t) = r.sh.agent_tab(&a) {
+            ts.push(t);
+        }
+    }
+    let mut seen: Vec<B> = Vec::new();
+    for t in ts {
+        if !t.iter().any(|&c| c != b' ' && c != b'\t') || seen.contains(&t) {
+            continue;
+        }
+        seen.push(t.clone());
+        if t == pi.tab || t == r.htab {
+            continue;
+        }
+        r.sh.tell_send(&t, &msg, Some(&bb!("task:", r.tn, ":answer:", id)), None);
+    }
+}
+
+/// the card done (its last done, or set state, line says so)
+fn card_done(d: &[u8]) -> bool {
+    let mut done = false;
+    for f in card_lines(d) {
+        if f[1] == b"done" || (f[1] == b"set" && fld(&f, 5) == b"state") {
+            done = f[1] == b"done" || f[4] == b"done";
+        }
+    }
+    done
+}
+/// pend_accept's x not empty: an open action whose owner (given to, else its agent, else its tab) is not jay
+fn card_moves(d: &[u8]) -> bool {
+    let (mut k, mut own, mut ex) = (0i64, std::collections::HashMap::<i64, B>::new(), std::collections::HashMap::<i64, B>::new());
+    let mut open = std::collections::HashSet::new();
+    for f in card_lines(d) {
+        let x = fld(&f, 5);
+        let mut pp = x.split(|&c| c == b'|');
+        let j = crate::awk::num(pp.next().unwrap_or_default()) as i64;
+        match f[1] {
+            b"act" => {
+                k += 1;
+                own.insert(k, if !f[2].is_empty() { f[2].to_vec() } else { f[3].to_vec() });
+                ex.insert(k, x.iter().position(|&c| c == b'|').map_or(B::new(), |q| x[q + 1..].to_vec()));
+                open.insert(k);
+            }
+            b"give" => {
+                ex.insert(j, pp.next().unwrap_or_default().to_vec());
+            }
+            b"actdone" => {
+                open.remove(&j);
+            }
+            _ => {}
+        }
+    }
+    (1..=k).any(|i| {
+        let e = ex.get(&i).filter(|e| !e.is_empty()).or(own.get(&i)).cloned().unwrap_or_default();
+        open.contains(&i) && !e.is_empty() && e != b"jay"
+    })
+}
+
+/// pend_accept with nothing to move: the card closed (kit task done --all), as unix/kit does
+fn accept(r: &mut Run, id: &[u8]) -> R<()> {
+    let o = r.tn.clone();
+    r.notice("站長驗收通過，這張收了".as_bytes(), b"")?;
+    let pf = bb!("站長驗收通過：", id, "（#", o, " 的驗收題）");
+    if !r.kit(&[b"task", b"done", &o, "站長驗收通過".as_bytes(), b"--proof", &pf, b"--all"], &[("JSON_OUT", b""), ("QUIET", b"1"), ("KIT_TASKS_HERE", b"1")]) {
+        r.warn(bb!("#", o, " 沒收成（站長驗收通過 ", id, "）"));
+        return Ok(());
+    }
+    r.say(bb!("#", o, " 站長驗收通過，收卡了"));
+    Ok(())
+}
+
+/// pend_check : the question's --check run (10 s at most, in its folder), its result kept on it (checkres); Err: why not passed
+fn pend_check(r: &Run, pi: &Item) -> Result<(), B> {
+    let f = r.pd.join(p(&pi.id));
+    let res = |st: &[u8], why: &[u8]| {
+        // pend_checkres : its checkres line replaced (the item gone: nothing)
+        let Ok(d) = std::fs::read(&f) else { return };
+        let mut o = B::new();
+        for l in lines(&d).filter(|l| !l.starts_with(b"\tcheckres\t")) {
+            o.extend_from_slice(&bb!(l, "\n"));
+        }
+        o.extend_from_slice(&bb!("\tcheckres\t", st, "\t", n(r.sh.now()), "000\t", why, "\n"));
+        let t = p(&bb!(f.as_os_str().as_encoded_bytes(), ".tmp"));
+        if std::fs::write(&t, &o).and_then(|_| std::fs::rename(&t, &f)).is_err() {
+            let _ = std::fs::remove_file(&t);
+        }
+    };
+    res(b"running", b"");
+    let tmp = std::env::var_os("TMPDIR").filter(|v| !v.is_empty()).map_or(PathBuf::from("/tmp"), PathBuf::from);
+    let of = tmp.join(format!("kit-check.{}.{}", std::process::id(), r.sh.now()));
+    let Ok(out) = std::fs::OpenOptions::new().write(true).create_new(true).open(&of) else { return Err(B::new()) };
+    let home = PathBuf::from(std::env::var_os("HOME").unwrap_or_default());
+    let dir = if pi.dir.is_empty() { home.clone() } else { p(&pi.dir) };
+    let dir = if dir.is_dir() { dir } else { home };
+    let child = Command::new("sh").arg("-c").arg(p(&pi.check)).current_dir(&dir).stdin(Stdio::null()).stdout(out.try_clone().map_or(Stdio::null(), Stdio::from)).stderr(Stdio::from(out)).spawn();
+    let rc = match child {
+        Ok(mut c) => {
+            let t0 = std::time::Instant::now();
+            loop {
+                if let Ok(Some(st)) = c.try_wait() {
+                    break code(st);
+                }
+                if t0.elapsed().as_secs() >= 10 {
+                    term(c.id());
+                    break c.wait().map_or(143, code);
+                }
+                std::thread::sleep(std::time::Duration::from_millis(20));
+            }
+        }
+        Err(_) => 127,
+    };
+    let d: B = std::fs::read(&of).unwrap_or_default().into_iter().filter(|&c| c != b'\r').collect();
+    let _ = std::fs::remove_file(&of);
+    let last = d.split(|&c| c == b'\n').filter(|l| l.iter().any(|&c| c != b' ' && c != b'\t')).last().unwrap_or_default();
+    let mut why = cut200(&last.iter().map(|&c| if c == b'\t' { b' ' } else { c }).collect::<B>());
+    if rc == 143 {
+        why = "檢查超過 10 秒沒跑完".into();
+    }
+    if why.is_empty() && rc != 0 {
+        why = bb!("檢查沒過（結束碼 ", n(rc), "）");
+    }
+    if rc == 0 {
+        res(b"ok", b"");
+        Ok(())
+    } else {
+        res(b"fail", &why);
+        Err(why)
+    }
+}
+fn code(st: std::process::ExitStatus) -> i32 {
+    use std::os::unix::process::ExitStatusExt;
+    st.code().unwrap_or_else(|| 128 + st.signal().unwrap_or(0))
+}
+fn term(pid: u32) {
+    extern "C" {
+        fn kill(pid: i32, sig: i32) -> i32;
+    }
+    unsafe {
+        kill(pid as i32, 15);
+    }
+}
+/// cut -c1-200 : GNU's counts bytes; macOS's, characters in a UTF-8 locale
+fn cut200(l: &[u8]) -> B {
+    // shortcut: the locale read from LC_ALL, LC_CTYPE, LANG only (as most shells set it); a locale set otherwise: bytes on macOS too
+    let loc = ["LC_ALL", "LC_CTYPE", "LANG"].iter().find_map(|k| std::env::var(k).ok().filter(|v| !v.is_empty())).unwrap_or_default().to_ascii_lowercase();
+    if !(cfg!(target_os = "macos") && (loc.contains("utf-8") || loc.contains("utf8"))) {
+        return l[..l.len().min(200)].to_vec();
+    }
+    let (mut i, mut k) = (0, 0);
+    while i < l.len() && k < 200 {
+        let b = l[i];
+        i += if b < 0x80 { 1 } else if b < 0xe0 { 2 } else if b < 0xf0 { 3 } else { 4 };
+        k += 1;
+    }
+    l[..i.min(l.len())].to_vec()
+}
+
+/// pend_sig_check MSG SIG AT : the answer's signature checked against root's pinned keys before it is kept (#177), else refused
+fn sig_check(r: &Run, msg: &[u8], sig: &[u8], at: &[u8]) -> R<()> {
+    use std::os::unix::fs::MetadataExt;
+    let f = Path::new(SIGN_PUB_PINNED);
+    let dir = f.parent().unwrap_or(Path::new("/"));
+    let root = |x: &Path| std::fs::symlink_metadata(x).is_ok_and(|m| m.uid() == 0);
+    // only root's file in root's folder, neither writable here (the App's pub.txt is not: an agent could make a key and sign itself)
+    if !(f.is_file() && !pending::writable(f) && root(f) && !pending::writable(dir) && root(dir)) {
+        return die("no-pub", bb!("這台沒有 root 釘住的公鑰（", SIGN_PUB_PINNED, "），簽過的回答不收：站長在這台用 sudo 把手機的公鑰釘上去"));
+    }
+    // $(( now - 10#AT )) as bash counts it (wrapping), ${d#-} -le 600
+    let a = at.iter().fold(0i64, |v, &c| v.wrapping_mul(10).wrapping_add((c - b'0') as i64));
+    let d = r.sh.now().wrapping_sub(a);
+    if d == i64::MIN || d.abs() > 600 {
+        return die("stale-sig", "簽章的時間跟現在差超過 10 分鐘，不收（同一個簽章不能再用）：請重新按指紋簽".into());
+    }
+    let Ok(keys) = std::fs::read(f) else { return Err(Stop::Bail("sig-keys")) }; // (bash says why it could not read it, in its own words)
+    let keys: Vec<&[u8]> = keys.split_inclusive(|&c| c == b'\n').filter(|l| l.ends_with(b"\n")).collect(); // (read: a last line with no new line not read)
+    for k in keys {
+        let k: B = k.iter().copied().filter(|&c| !matches!(c, b' ' | b'\r' | b'\n' | 0)).collect();
+        if k.is_empty() {
+            continue;
+        }
+        match dec_check(msg, sig, &k) {
+            0 => return Ok(()),
+            2 => return die("no-verifier", "這台不能驗簽章（沒有 herdr-sign，也沒有 openssl），簽過的回答不收".into()),
+            _ => {}
+        }
+    }
+    die("bad-sig", "簽章不對（簽的訊息要跟 kit 組的一字不差：herdr-decision-v1、id、卡、問題、回答、時間、主機）".into())
+}
+
+/// run C ARGS with IN on stdin : (ok, stdout)
+fn pipe(c: &Path, args: &[&[u8]], input: &[u8]) -> (bool, B) {
+    use std::io::Write as _;
+    use std::os::unix::ffi::OsStrExt;
+    let mut cmd = Command::new(c);
+    for a in args {
+        cmd.arg(std::ffi::OsStr::from_bytes(a));
+    }
+    let Ok(mut ch) = cmd.stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::null()).spawn() else { return (false, B::new()) };
+    if let Some(mut i) = ch.stdin.take() {
+        let _ = i.write_all(input);
+    }
+    ch.wait_with_output().map_or((false, B::new()), |o| (o.status.success(), o.stdout))
+}
+
+/// dec_check MSG SIG PUB (base64; X9.63, 65 bytes) : 0 the signature is good, 1 it is not, 2 nothing here to check it with
+fn dec_check(msg: &[u8], sig: &[u8], key: &[u8]) -> i32 {
+    if let Some(h) = in_path("herdr-sign") {
+        return if pipe(&h, &[b"verify", b"--pub", key, b"--sig", sig], msg).0 { 0 } else { 1 };
+    }
+    let Some(o) = in_path("openssl") else { return 2 };
+    let tmp = std::env::var_os("TMPDIR").filter(|v| !v.is_empty()).map_or(PathBuf::from("/tmp"), PathBuf::from);
+    let d = tmp.join(format!("kit-sig.{}.{}", std::process::id(), std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |t| t.as_nanos())));
+    {
+        use std::os::unix::fs::DirBuilderExt;
+        if std::fs::DirBuilder::new().mode(0o700).create(&d).is_err() {
+            return 2;
+        }
+    }
+    // the public key as openssl reads it: P-256's SubjectPublicKeyInfo header (26 bytes of DER) and the 65-byte point
+    let mut der: B = vec![0x30, 0x59, 0x30, 0x13, 0x06, 0x07, 0x2a, 0x86, 0x48, 0xce, 0x3d, 0x02, 0x01, 0x06, 0x08, 0x2a, 0x86, 0x48, 0xce, 0x3d, 0x03, 0x01, 0x07, 0x03, 0x42, 0x00];
+    der.extend_from_slice(&pipe(&o, &[b"base64", b"-d", b"-A"], &bb!(key, "\n")).1);
+    let pem = bb!("-----BEGIN PUBLIC KEY-----\n", pipe(&o, &[b"base64"], &der).1, "-----END PUBLIC KEY-----\n");
+    let sg = pipe(&o, &[b"base64", b"-d", b"-A"], &bb!(sig, "\n")).1;
+    let _ = std::fs::write(d.join("der"), &der);
+    let _ = std::fs::write(d.join("pem"), &pem);
+    let _ = std::fs::write(d.join("sig"), &sg);
+    let _ = std::fs::write(d.join("msg"), msg);
+    let ok = Command::new(&o)
+        .args(["dgst", "-sha256", "-verify"])
+        .arg(d.join("pem"))
+        .arg("-signature")
+        .arg(d.join("sig"))
+        .arg(d.join("msg"))
+        .stdin(Stdio::null())
+        .stdout(Stdio::null())
+        .stderr(Stdio::null())
+        .status()
+        .is_ok_and(|s| s.success());
+    let _ = std::fs::remove_dir_all(&d);
+    if ok {
+        0
+    } else {
+        1
+    }
+}
+
+#[cfg(test)]
+mod t {
+    use super::*;
+    #[test]
+    fn small() {
+        let c = b"1\tnew\tdev\tt7\tx\t\n2\tact\tdev\tt7\ta\t|\n3\tact\t\t\tb\t|jay\n4\tact\tdev\tt7\tc\t|\n5\tactdone\tdev\tt7\t\t3\n";
+        assert!(card_moves(c) && !card_done(c));
+        let c2 = b"1\tact\tdev\tt7\ta\t|jay\n2\tact\tjay\t\tb\t|\n3\tgive\t\t\t\t1|jay\n";
+        assert!(!card_moves(c2));
+        assert!(card_done(b"1\tdone\ta\tb\tc\t\n") && !card_done(b"1\tdone\ta\tb\tc\t\n2\tset\ta\tb\tdoing\tstate\n"));
+        assert_eq!(cut200(&[b'a'; 300]).len(), 200);
+    }
+}
