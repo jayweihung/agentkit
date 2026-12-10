@@ -22,7 +22,9 @@ printf '#!/bin/sh\necho "no number here" >&2\n' > "$FB/plainv"
 printf '#!/bin/sh\necho "first 2\nthen v3.4.5-rc1"\n' > "$FB/twol"
 printf '#!/bin/sh\nexit 0\n' > "$FB/brew"
 printf '#!/bin/sh\nprintf "a\\0b 1.2\\n"\n' > "$F/nulv"
-chmod +x "$F/kit-rs" "$F/nulv" "$FB"/*; : > "$T/rs-exit"
+if /bin/date -d @0 +%s >/dev/null 2>&1; then DA='-d @$KIT_RS_NOW'; else DA='-r $KIT_RS_NOW'; fi
+printf '#!/bin/sh\ncase "$1" in +*) [ -n "$KIT_RS_NOW" ] && exec /bin/date %s "$@";; esac\nexec /bin/date "$@"\n' "$DA" > "$F/date"
+chmod +x "$F/kit-rs" "$F/nulv" "$F/date" "$FB"/*; : > "$T/rs-exit"
 
 # ---------- the state: two sources (one with descriptions-zh.txt, tools), machine.yaml ----------
 P="$T/gstate"; S0="$T/gstate0"; TS="$S0/src/team"; PS="$S0/src/plain"
@@ -94,6 +96,23 @@ mkdir -p "$H/.codex/sessions/2026/11/13" "$PT/cx"; RO="$H/.codex/sessions/2026/1
     printf '{"timestamp":"2026-11-13T05:10:00.000Z","type":"event_msg","payload":{"type":"item_completed","item":{"type":"UserMessage","id":"n","content":[{"type":"text","text":"再來\\n一個"}]}}}\n'
 } > "$RO"
 mkdir -p "$H/.omp/agent/sessions/z"; printf '{"type":"session","version":3,"id":"s8","cwd":"%s/om"}\n' "$PTP" > "$H/.omp/agent/sessions/z/s8.jsonl"
+# (kit outdated: an author's repo here, a lock with each case; a source whose maintainers are others)
+UP="$S0/up"; mkdir -p "$UP/skills/foo" "$UP/skills/bar"; echo v1 > "$UP/skills/foo/SKILL.md"; echo b1 > "$UP/skills/bar/SKILL.md"; echo MIT > "$UP/LICENSE"
+gc() { git -C "$UP" -c user.name=a -c user.email=a@a "$@"; }
+gc init -q; gc add -A; gc commit -qm v1; V1=$(gc rev-parse HEAD); gc tag v1tag
+echo n > "$UP/notes.txt"; gc add -A; gc commit -qm notes; echo v2 >> "$UP/skills/foo/SKILL.md"; gc add -A; gc commit -qm v2; V3=$(gc rev-parse HEAD)
+printf 'name: team\ncollect_sources: [file://%s/up, "file://%s/nothere/"]\n' "$P" "$P" > "$TS/kit.yaml"
+{ printf '# name\turl\tpath\tref\tcommit\tlicense\tday\n'
+  printf 'foo\tfile://%s/up\tskills/foo\t-\t%s\tMIT\t2026-01-01\n' "$P" "$V1"
+  printf 'bar\t\tfile://%s/up\tskills/bar\t-\t%s\tMIT\t2026-01-01\n' "$P" "$V1"
+  printf 'baz\tfile://%s/up.git\t./skills/bar\t-\t%s\tMIT\t2026-01-01\n' "$P" "$V3"
+  printf 'tagged\tfile://%s/up\tskills/foo\tv1tag\t%s\tMIT\t2026-01-01\n' "$P" "$V1"
+  printf 'whole\tfile://%s/up\t.\t-\t%s\tMIT\t2026-01-01\n' "$P" "$V1"
+  printf 'gone\tfile://%s/nothere/x\tx\t-\tabc\tMIT\t2026-01-01\n' "$P"
+  printf 'na\thttps://example.com/x/y\tx\t-\tabc\tMIT\t2026-01-01\n'
+  printf '\n'
+  printf 'last\tfile://%s/up\tskills/foo\t-\t%s\tMIT\t2026-01-01' "$P" "$V1"; } > "$TS/third_party.lock"
+printf 'name: plain\nmaintainers: [someone-else]\n' > "$PS/kit.yaml"; printf 'x\tfile://%s/up\tskills/foo\t-\t%s\n' "$P" "$V1" > "$PS/third_party.lock"
 SR="$T/gsr"; cp -R "$S0" "$SR"
 
 # ---------- the steps: "ENV;ENV|ARGS" (CD=dir: run there, in the state; RM=f, PUT=f: a file of the state taken out, made empty) ----------
@@ -168,12 +187,30 @@ STEPS=(
 "HOME=$HP|used|--pid|1|--git"
 "HOME=$HP|files|--pid|1|--tool|omp|--dir|$PTP/om|--json"
 "HOME=$HP;ROSTER=1|files|--pid|5555|--tool|claude|--json"
+"KIT_RS_NOW=1796700000|outdated"
+"KIT_RS_NOW=1796700000|outdated|--json"
+"KIT_RS_NOW=1796700000|outdated|--json|--to|team"
+"KIT_RS_NOW=1796700000|outdated|--to|plain"
+"KIT_RS_NOW=1796700000|outdated|--to|plain|--json"
+"KIT_RS_NOW=1796700000;QUIET=1|outdated"
+"CD=work/withkit|outdated"
+"RM=conf/machine.yaml|outdated|--json"
+"RM=conf/machine.yaml|outdated"
+"-|outdated|--to"
+"-|outdated|--file|x"
+"-|outdated|--bogus"
+"-|outdated|--to|nosuch"
+"-|outdated|--diff|foo"
+"-|list"
+"RM=conf/machine.yaml|list"
 "-|tools"
 "KIT_OS=mac|tools"
 "KIT_OS=windows|tools"
 "RM=conf/machine.yaml|tools"
 "NUL=1|tools"
 )
+# (a run started with SIGPIPE ignored: bash then says "write error: Broken pipe" where src_dirs | head stops early; kit runs with it as usual)
+SIGPIPE=; ! command -v perl >/dev/null 2>&1 || SIGPIPE="perl -e \$SIG{PIPE}=q(DEFAULT);exec(@ARGV)||die"
 runk() { # runk MODE I ENVS ARGS... : one step on a copy of $SR at $P (MODE b: bash alone; r: kit-rs), its out, err, code in $T/o.MODE, its state $T/s.MODE
     local m=$1 i=$2 e=$3 ev=() x cd="$T" path="$F:$FB:$PATH"; shift 3
     [ "$e" = - ] || IFS=';' read -r -a ev <<< "$e"
@@ -186,7 +223,7 @@ runk() { # runk MODE I ENVS ARGS... : one step on a copy of $SR at $P (MODE b: b
         NUL=*) printf 'name: nulv\nbin: [nulv]\n' > "$P/src/team/tools/nulv.yaml"; cp "$F/nulv" "$FB/nulv";; esac; done
     local ee=(); for x in ${ev[@]+"${ev[@]}"}; do case $x in RM=*|PUT=*|CD=*|BADZH=*|BADRULE=*|NUL=*|ROSTER=*) ;; *) ee+=("$x");; esac; done
     ( cd "$cd" && env -u KIT_TAB -u HC_TERMINAL_ID ${ee[@]+"${ee[@]}"} AGENTKIT_CONFIG="$P/conf" PATH="$path" \
-        KIT_RS=$( [ $m = b ] && echo off || echo "$F/kit-rs") "$KIT" "$@" > "$T/o.$m" 2> "$T/e.$m"; echo $? > "$T/c.$m" )
+        KIT_RS=$( [ $m = b ] && echo off || echo "$F/kit-rs") $SIGPIPE "$KIT" "$@" > "$T/o.$m" 2> "$T/e.$m"; echo $? > "$T/c.$m" )
     rm -rf "$T/s.$m"; mv "$P" "$T/s.$m"
 }
 nd=0; i=0
@@ -204,9 +241,9 @@ for st in "${STEPS[@]}"; do
     rm -f "$FB/nulv"; rm -rf "$SR"; mv "$T/s.b" "$SR"
 done
 nb=$(awk '$1 == 3' "$T/rs-exit" | wc -l | tr -d ' ')
-echo "kit-rs describe, new, tools, files, used: ${#STEPS[@]} steps against bash, $nd differ; kit-rs said 3 to $nb"
-check "kit describe, new, tools, files, used: kit-rs the bytes bash leaves (out, err, exit, the state; ${#STEPS[@]} steps, $nd differ)" '[ $nd = 0 ]'
-check "kit-rs did them itself (but a rule bash greps its way, --from, --config, --look, a --version with NUL, omp, a Claude the daemon knows)" '[ "$nb" = 7 ] && [ "$(grep -cE "^[0-9]+ (describe|new|tools|files|used)( |$)" "$T/rs-exit")" = ${#STEPS[@]} ]'
+echo "kit-rs describe, new, tools, files, used, outdated, list: ${#STEPS[@]} steps against bash, $nd differ; kit-rs said 3 to $nb"
+check "kit describe, new, tools, files, used, outdated, list: kit-rs the bytes bash leaves (out, err, exit, the state; ${#STEPS[@]} steps, $nd differ)" '[ $nd = 0 ]'
+check "kit-rs did them itself (but a rule bash greps its way, --from, --config, --look, a --version with NUL, omp, a Claude the daemon knows, outdated --diff)" '[ "$nb" = 8 ] && [ "$(grep -cE "^[0-9]+ (describe|new|tools|files|used|outdated|list)( |$)" "$T/rs-exit")" = ${#STEPS[@]} ]'
 check "kit describe by kit-rs: written for this very description, sorted, the others kept" 'grep -q "^skill:s1	[0-9a-f]\{12\}	又一次$" "$SR/src/team/descriptions-zh.txt" && grep -q "^rule:x	y$" "$SR/src/team/descriptions-zh.txt" && [ "$(LC_ALL=C sort "$SR/src/team/descriptions-zh.txt")" = "$(cat "$SR/src/team/descriptions-zh.txt")" ]'
 check "kit new by kit-rs: the skeletons where kit.yaml is, in the first source, in --to's" '[ -f "$SR/src/team/skills/fresh/SKILL.md" ] && [ -f "$SR/src/plain/rules/p2.md" ] && [ -f "$SR/work/withkit/skills/local/SKILL.md" ] && grep -q "^description: （這個 MCP 做什麼" "$SR/src/team/mcp/fresh.yaml"'
 # kit files, kit used by kit-rs (the steps above: the same as bash): what they say
@@ -216,4 +253,6 @@ x=$(kr files --pid 4242 --tool claude --dir "$PTP" --json); y=$(kr used --pid 42
 check "kit files by kit-rs: turns newest first (a sub-agent's in the turn it ran in, one without files left out), their words cut at 30 (a low surrogate not counted)" 'printf "%s" "$x" | grep -qF "\"turns\": [{\"n\": 4, \"at\": \"2026-11-13T04:00:00Z\", \"text\": \"line1 line2 end \\u00e9\\ud83d\\ude00 第一第二第三第四第五第…\"" && printf "%s" "$x" | grep -qF "{\"n\": 2, \"at\": \"2026-11-12T18:00:00Z\", \"text\": \"hc home/t1p：一二三四五六七八九十一二三四五六七八…\""'
 check "kit used by kit-rs: a plugin's skill, MCP servers (plugin_kit-mcp off)" 'printf "%s" "$y" | grep -qF "{\"name\": \"pt-review\", \"plugin\": \"pt\", \"count\": 1, \"turn\": 1}" && printf "%s" "$y" | grep -qF "{\"name\": \"srv\", \"count\": 1, \"turn\": 3}" && printf "%s" "$y" | grep -qF "{\"name\": \"two\","'
 check "kit files (codex) by kit-rs: patches, FileChange items, patch_apply events" 'printf "%s" "$z" | grep -qF "$PTP/cx/m.txt" && printf "%s" "$z" | grep -qF "$PTP/cx/p.txt" && printf "%s" "$z" | grep -qF "\"path\": \"$PTP/cx/new.txt\", \"tag\": \"write\""'
+w=$(kr outdated); oj=$(kr outdated --json)
+check "kit outdated by kit-rs: new, changed elsewhere, a tag, gone (its .git off: allowed), not in collect_sources; the last line with no new line not read" 'printf "%s" "$w" | grep -q "^  foo：有新版本 " && printf "%s" "$w" | grep -q "^  bar：最新（原作者改的是 repo 裡別的地方" && printf "%s" "$w" | grep -q "^kit: baz：連不到 " && printf "%s" "$w" | grep -q "^  tagged：最新（" && printf "%s" "$w" | grep -q "^  whole：有新版本" && printf "%s" "$w" | grep -q "^kit: gone：連不到 " && printf "%s" "$w" | grep -qF "kit: na：example.com/x/y 已經不在 collect_sources" && ! printf "%s" "$w" | grep -q last && printf "%s" "$oj" | grep -qF "\"name\": \"na\", \"url\": \"https://example.com/x/y\", \"path\": \"x\", \"ref\": \"\", \"commit\": \"abc\", \"now\": \"\", \"state\": \"skipped\""'
 finish

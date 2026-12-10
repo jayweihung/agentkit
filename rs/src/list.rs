@@ -302,7 +302,8 @@ pub fn text_main() -> i32 {
     let k = crate::Kit::from_env();
     let mut ck = crate::check::Ck::from_env();
     if !ck.machine.is_file() {
-        return no(); // (need_init: bash says it)
+        let _ = std::io::stderr().lock().write_all("kit: 還沒設定：先打  kit init <網址或資料夾>\n".as_bytes()); // (need_init)
+        return 1;
     }
     let Some(lib) = ck.lib.clone() else { return no() };
     let st = crate::items::State::from_conf(&k.conf);

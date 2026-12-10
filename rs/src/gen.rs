@@ -52,6 +52,7 @@ pub fn main(a: &[B]) -> i32 {
         b"describe" => describe_main(&a[1..]),
         b"new" => new_main(&a[1..]),
         b"tools" => tools_main(&a[1..]),
+        b"outdated" => outdated_main(&a[1..]),
         _ => 3,
     }
 }
@@ -653,6 +654,387 @@ pub fn tools_main(_: &[B]) -> i32 {
     fallback("tools-odd")
 }
 
+// ---------- kit outdated ----------
+/// url_id : host/path of a git URL, without scheme, user, .git or trailing /
+fn url_id(u: &[u8]) -> B {
+    let mut s = u.to_vec();
+    let sch = s.iter().take_while(|c| c.is_ascii_lowercase() || **c == b'+').count();
+    if sch > 0 && s[sch..].starts_with(b"://") {
+        s.drain(..sch + 3);
+    }
+    if let Some(i) = s.iter().position(|&c| c == b'@' || c == b'/') {
+        if s[i] == b'@' {
+            s.drain(..=i);
+        }
+    }
+    let h = s.iter().take_while(|&&c| c != b'/' && c != b':').count();
+    if h > 0 && s.get(h) == Some(&b':') {
+        s[h] = b'/';
+    }
+    while s.last() == Some(&b'/') {
+        s.pop();
+    }
+    if s.ends_with(b".git") {
+        s.truncate(s.len() - 4);
+    }
+    s
+}
+struct Outd {
+    ck: Ck,
+    tmp: PathBuf,
+    shas: std::collections::HashMap<(B, B), B>,
+    ssh: bool,
+}
+impl Outd {
+    /// git_safe ARGS : git without prompts
+    fn git(&self, a: &[&std::ffi::OsStr]) -> Option<std::process::Output> {
+        let mut c = Command::new("git");
+        c.args(a).env("GIT_TERMINAL_PROMPT", "0").env("GCM_INTERACTIVE", "never").env("GIT_LFS_SKIP_SMUDGE", "1").stdin(Stdio::null());
+        if self.ssh {
+            c.env("GIT_SSH_COMMAND", "ssh -o BatchMode=yes");
+        }
+        c.output().ok()
+    }
+    /// collect_allowed URL DIR : the URL is (inside) one of collect_sources; None: bash's way (its errors, words it splits)
+    fn allowed(&mut self, url: &[u8], d: &[u8]) -> Option<bool> {
+        let id = url_id(url);
+        let mut ds = vec![d.to_vec()];
+        if self.ck.machine.is_file() {
+            ds.extend(self.ck.src_dirs_pub().ok()?);
+        }
+        for d in ds {
+            if odd_word(&d) {
+                return None;
+            }
+            let es = self.ck.yget(&cat(&[&d, b"/kit.yaml"]), b"collect_sources");
+            if !self.ck.err.is_empty() {
+                return None;
+            }
+            for e in es.join(&b'\n').split(|c| b" \t\n".contains(c)).filter(|x| !x.is_empty()) {
+                if e.iter().any(|c| b"*?[".contains(c)) {
+                    return None;
+                }
+                let e = url_id(e);
+                if id == e || id.starts_with(&cat(&[&e, b"/"])) {
+                    return Some(true);
+                }
+            }
+        }
+        Some(false)
+    }
+    /// remote_sha_once URL REF
+    fn remote(&mut self, url: &[u8], r: &[u8]) -> B {
+        if let Some(v) = self.shas.get(&(url.to_vec(), r.to_vec())) {
+            return v.clone();
+        }
+        let u = bp(url);
+        let o = if r.is_empty() {
+            self.git(&["ls-remote".as_ref(), u.as_os_str(), "HEAD".as_ref()])
+        } else {
+            let (h, t, p) = (bp(&cat(&[b"refs/heads/", r])), bp(&cat(&[b"refs/tags/", r])), bp(&cat(&[b"refs/tags/", r, b"^{}"])));
+            self.git(&["ls-remote".as_ref(), u.as_os_str(), h.as_os_str(), t.as_os_str(), p.as_os_str()])
+        };
+        let o = o.map(|o| o.stdout).unwrap_or_default();
+        let mut v = B::new();
+        let (mut b, mut t, mut p) = (B::new(), B::new(), B::new());
+        for l in sh::lines(&o) {
+            let f: Vec<&[u8]> = l.split(|c| b" \t".contains(c)).filter(|x| !x.is_empty()).collect();
+            let (a, k) = (f.first().copied().unwrap_or(b""), f.get(1).copied().unwrap_or(b""));
+            if r.is_empty() {
+                if k == b"HEAD" {
+                    v = a.to_vec();
+                    break;
+                }
+            } else if k == cat(&[b"refs/heads/", r]) {
+                b = a.to_vec();
+            } else if k == cat(&[b"refs/tags/", r]) {
+                t = a.to_vec();
+            } else if k == cat(&[b"refs/tags/", r, b"^{}"]) {
+                p = a.to_vec();
+            }
+        }
+        if !r.is_empty() {
+            v = if !b.is_empty() { b } else if !p.is_empty() { p } else { t };
+        }
+        self.shas.insert((url.to_vec(), r.to_vec()), v.clone());
+        v
+    }
+    /// same_tree URL OLD NOW PATH : PATH and the license files at the top the same in both commits
+    fn same_tree(&self, url: &[u8], old: &[u8], now: &[u8], path: &[u8]) -> bool {
+        let g = self.tmp.join(crate::list::cksum(url).0.to_string());
+        let gs = g.as_os_str();
+        let ok = |o: Option<std::process::Output>| o.is_some_and(|o| o.status.success());
+        if !g.is_dir() && !ok(self.git(&["init".as_ref(), "-q".as_ref(), "--bare".as_ref(), gs])) {
+            return false;
+        }
+        let c = |x: &[u8]| -> std::ffi::OsString { bp(&cat(&[x, b"^{commit}"])).into_os_string() };
+        let have = ok(self.git(&["-C".as_ref(), gs, "cat-file".as_ref(), "-e".as_ref(), &c(old)])) && ok(self.git(&["-C".as_ref(), gs, "cat-file".as_ref(), "-e".as_ref(), &c(now)]));
+        if !have && !ok(self.git(&["-C".as_ref(), gs, "fetch".as_ref(), "-q".as_ref(), "--no-tags".as_ref(), "--depth=1".as_ref(), "--filter=blob:none".as_ref(), bp(url).as_os_str(), bp(old).as_os_str(), bp(now).as_os_str()])) {
+            return false;
+        }
+        let p = path.strip_prefix(b"./").unwrap_or(path);
+        let p: &[u8] = if p == b"." { b"" } else { p };
+        let rv = |x: &[u8]| -> Option<B> {
+            let o = self.git(&["-C".as_ref(), gs, "rev-parse".as_ref(), "-q".as_ref(), "--verify".as_ref(), bp(&cat(&[x, b":", p])).as_os_str()])?;
+            o.status.success().then(|| chomp(o.stdout))
+        };
+        match (rv(old), rv(now)) {
+            (Some(a), Some(b)) if a == b => {}
+            _ => return false,
+        }
+        let lic = |x: &[u8]| -> B {
+            let o = self.git(&["-C".as_ref(), gs, "ls-tree".as_ref(), bp(x).as_os_str()]).map(|o| o.stdout).unwrap_or_default();
+            let mut v = B::new();
+            for l in sh::lines(&o) {
+                let lo = l.to_ascii_lowercase();
+                let hit = lo.iter().enumerate().any(|(i, &c)| c == b'\t' && [&b"license"[..], b"licence", b"copying"].iter().any(|w| lo[i + 1..].starts_with(w)));
+                if hit {
+                    v.extend_from_slice(l);
+                    v.push(b'\n');
+                }
+            }
+            chomp(v)
+        };
+        lic(old) == lic(now)
+    }
+}
+/// is_maintainer DIR : kit.yaml lists no maintainers, or you are one
+fn is_maintainer(ck: &mut Ck, d: &[u8]) -> bool {
+    let m = ck.yget(&cat(&[d, b"/kit.yaml"]), b"maintainers");
+    let m = chomp(m.join(&b'\n'));
+    if m.is_empty() {
+        return true;
+    }
+    let me = Command::new("git").arg("-C").arg(bp(d)).args(["config", "user.email"]).stderr(Stdio::null()).output().map(|o| chomp(o.stdout)).unwrap_or_default();
+    let user = env("USER");
+    let id = sh::cmd_out("id", &["-un"]).unwrap_or_default();
+    let at = me.iter().position(|&c| c == b'@').map_or(&me[..], |i| &me[..i]).to_vec();
+    m.split(|&c| c == b'\n').any(|l| l == &me[..] || l == &at[..] || l == &user[..] || l == &id[..])
+}
+/// a lock's lines as bash's while IFS=TAB read -r reads them (a last line with no new line: not read; tabs in a row one)
+fn lock_rows(d: &[u8]) -> Vec<Vec<B>> {
+    let full = match d.iter().rposition(|&c| c == b'\n') { Some(i) => &d[..i + 1], None => &d[..0] };
+    sh::lines(full)
+        .map(|l| {
+            let mut f: Vec<B> = Vec::new();
+            let t: &[u8] = {
+                let s = l.iter().position(|&c| c != b'\t').unwrap_or(l.len());
+                let e = l.iter().rposition(|&c| c != b'\t').map_or(s, |x| x + 1);
+                &l[s..e.max(s)]
+            };
+            let mut rest = t;
+            while f.len() < 6 && !rest.is_empty() {
+                let i = rest.iter().position(|&c| c == b'\t').unwrap_or(rest.len());
+                f.push(rest[..i].to_vec());
+                rest = &rest[i..];
+                rest = &rest[rest.iter().position(|&c| c != b'\t').unwrap_or(rest.len())..];
+            }
+            if !rest.is_empty() {
+                f.push(rest.to_vec());
+            }
+            f.resize(7, B::new());
+            f
+        })
+        .collect()
+}
+
+/// kit outdated [--to SOURCE] [--json] (--diff: 3, bash's)
+pub fn outdated_main(a: &[B]) -> i32 {
+    let (mut to, mut json, mut diff, mut file) = (B::new(), false, false, false);
+    let mut i = 0;
+    while i < a.len() {
+        match a[i].as_slice() {
+            b"--to" | b"--diff" | b"--file" => {
+                if i + 1 >= a.len() {
+                    return die(match a[i].as_slice() { b"--to" => "--to 後面要接來源", b"--diff" => "--diff 後面要接收來的 skill 名字", _ => "--file 後面要接檔案" }.as_bytes());
+                }
+                match a[i].as_slice() {
+                    b"--to" => to = a[i + 1].clone(),
+                    b"--diff" => diff = !a[i + 1].is_empty(),
+                    _ => file = !a[i + 1].is_empty(),
+                }
+                i += 2;
+            }
+            b"--json" => {
+                json = true;
+                i += 1;
+            }
+            _ => return die("用法：kit outdated [--to 來源] [--json]，或 kit outdated --diff <名字> [--file <檔案>] [--json]".as_bytes()),
+        }
+    }
+    if diff {
+        return fallback("outdated-odd"); // (outdated_diff: bash's)
+    }
+    if file {
+        return die("--file 要跟 --diff 一起用".as_bytes());
+    }
+    let mut ck = Ck::from_env();
+    // target_dir TO (json: only with --to)
+    let target = |ck: &mut Ck, to: &[u8]| -> Result<B, i32> {
+        let machine = ck.machine.is_file();
+        if !to.is_empty() {
+            let srcs = if machine { ck.src_dirs_pub().map_err(|_| 3)? } else { Vec::new() };
+            if !ck.err.is_empty() {
+                return Err(3);
+            }
+            if let Some(d) = srcs.into_iter().find(|d| !d.is_empty() && base(d) == to) {
+                return Ok(d);
+            }
+            if !std::fs::metadata(bp(to)).is_ok_and(|m| m.is_dir()) {
+                return Err(die(&cat(&["找不到 --to ".as_bytes(), to, "（要是來源名字或資料夾）".as_bytes()])));
+            }
+            return crate::check::real_dir(to).ok_or(3);
+        }
+        if is_file(b"./kit.yaml") {
+            return Ok(sh::pb(&std::env::current_dir().unwrap_or_default()));
+        }
+        if !machine {
+            return Err(die("還沒設定：先打  kit init <網址或資料夾>".as_bytes()));
+        }
+        match ck.src_dirs_pub() {
+            Ok(s) if ck.err.is_empty() && s.first().is_some_and(|d| !d.is_empty()) => Ok(s[0].clone()),
+            _ => Err(3),
+        }
+    };
+    let one = if json && to.is_empty() { None } else {
+        match target(&mut ck, &to) {
+            Ok(d) => Some(d),
+            Err(3) => return fallback("outdated-odd"),
+            Err(c) => return c,
+        }
+    };
+    let ssh = env("GIT_SSH_COMMAND").is_empty() && Command::new("git").args(["config", "core.sshCommand"]).stderr(Stdio::null()).output().map(|o| o.stdout.is_empty()).unwrap_or(true);
+    let tmp = std::env::temp_dir().join(format!("kit-outd.rs{}", std::process::id()));
+    if std::fs::create_dir_all(&tmp).is_err() {
+        return fallback("outdated-odd");
+    }
+    let mut o = Outd { ck, tmp: tmp.clone(), shas: std::collections::HashMap::new(), ssh };
+    let r = if json { outdated_json(&mut o, one) } else { outdated_text(&mut o, &one.unwrap_or_default()) };
+    let _ = std::fs::remove_dir_all(&tmp);
+    r
+}
+fn short12(s: &[u8]) -> &[u8] {
+    &s[..s.len().min(12)]
+}
+fn outdated_text(o: &mut Outd, dir: &[u8]) -> i32 {
+    if !is_maintainer(&mut o.ck, dir) {
+        return die("只有維護者能用 collect／outdated（kit.yaml 的 maintainers）".as_bytes());
+    }
+    if !o.ck.err.is_empty() {
+        return fallback("outdated-odd");
+    }
+    let lf = cat(&[dir, b"/third_party.lock"]);
+    if !is_file(&lf) {
+        say(&cat(&[base(dir), " 沒有 third_party.lock（還沒用 kit collect 收過東西）".as_bytes()]));
+        return 0;
+    }
+    let rows = lock_rows(&std::fs::read(bp(&lf)).unwrap_or_default());
+    let (mut out, mut err) = (B::new(), B::new());
+    let mut new = 0;
+    for f in rows {
+        let (n, url, path, r, sha) = (&f[0], &f[1], &f[2], &f[3], &f[4]);
+        if n.is_empty() || n[0] == b'#' {
+            continue;
+        }
+        let Some(ok) = o.allowed(url, dir) else { return fallback("outdated-odd") };
+        if !ok {
+            err.extend_from_slice(&cat(&[b"kit: ", n, "：".as_bytes(), &url_id(url), " 已經不在 collect_sources，不檢查\n".as_bytes()]));
+            continue;
+        }
+        let rr: &[u8] = if r == b"-" { b"" } else { r };
+        let now = o.remote(url, rr);
+        if now.is_empty() {
+            err.extend_from_slice(&cat(&[b"kit: ", n, "：連不到 ".as_bytes(), &url_id(url), b"\n"]));
+        } else if &now == sha {
+            out.extend_from_slice(&cat(&[b"  ", n, "：最新（".as_bytes(), short12(sha), "）\n".as_bytes()]));
+        } else if o.same_tree(url, sha, &now, path) {
+            out.extend_from_slice(&cat(&[b"  ", n, "：最新（原作者改的是 repo 裡別的地方，".as_bytes(), short12(&now), "）\n".as_bytes()]));
+        } else {
+            out.extend_from_slice(&cat(&[b"  ", n, "：有新版本 ".as_bytes(), short12(sha), " → ".as_bytes(), short12(&now), "，打  kit collect ".as_bytes(), n, "  收新的\n".as_bytes()]));
+            new += 1;
+        }
+    }
+    if new > 0 {
+        out.extend_from_slice(&cat(&["kit：".as_bytes(), new.to_string().as_bytes(), " 個有新版本\n".as_bytes()]));
+    }
+    if !env("QUIET").is_empty() {
+        out.clear();
+    }
+    put(true, &err);
+    put(false, &out);
+    0
+}
+fn outdated_json(o: &mut Outd, one: Option<B>) -> i32 {
+    let dirs: Vec<B> = match one {
+        Some(d) => vec![d],
+        None => {
+            let mut v = Vec::new();
+            if is_file(b"./kit.yaml") {
+                v.push(sh::pb(&std::env::current_dir().unwrap_or_default()));
+            }
+            if o.ck.machine.is_file() {
+                match o.ck.src_dirs_pub() {
+                    Ok(s) => v.extend(s),
+                    Err(_) => return fallback("outdated-odd"),
+                }
+            }
+            let mut u: Vec<B> = Vec::new();
+            for d in v {
+                if d.iter().any(|c| !b" \t\n".contains(c)) && !u.contains(&d) {
+                    u.push(d);
+                }
+            }
+            u
+        }
+    };
+    let Some((ver, api)) = crate::tabs::version_api() else { return fallback("outdated-odd") };
+    let at = crate::sh::Sh::new(crate::Kit::from_env().conf).now();
+    let mut out = cat(&[b"{\n  \"kit\": ", &sh::json_s(&ver), b",\n  \"api\": ", &sh::json_s(&api), b",\n  \"at\": ", at.to_string().as_bytes(), b",\n  \"skills\": ["]);
+    let mut first = true;
+    for d in dirs {
+        if d.is_empty() || !is_file(&cat(&[&d, b"/third_party.lock"])) || !is_maintainer(&mut o.ck, &d) {
+            continue;
+        }
+        let rows = lock_rows(&std::fs::read(bp(&cat(&[&d, b"/third_party.lock"]))).unwrap_or_default());
+        for f in rows {
+            let (n, url, path, r, sha) = (&f[0], &f[1], &f[2], &f[3], &f[4]);
+            if n.is_empty() || n[0] == b'#' {
+                continue;
+            }
+            let rr: &[u8] = if r == b"-" { b"" } else { r };
+            let mut now = B::new();
+            let st: &[u8] = match o.allowed(url, &d) {
+                None => return fallback("outdated-odd"),
+                Some(false) => b"skipped",
+                Some(true) => {
+                    now = o.remote(url, rr);
+                    if now.is_empty() {
+                        b"unreachable"
+                    } else if &now == sha || o.same_tree(url, sha, &now, path) {
+                        b"latest"
+                    } else {
+                        b"new"
+                    }
+                }
+            };
+            if !first {
+                out.push(b',');
+            }
+            first = false;
+            let j = sh::json_s;
+            out.extend_from_slice(&cat(&[
+                b"\n    {\"source\": ", &j(base(&d)), b", \"name\": ", &j(n), b", \"url\": ", &j(url), b", \"path\": ", &j(path), b", \"ref\": ", &j(rr), b", \"commit\": ", &j(sha), b", \"now\": ", &j(&now), b", \"state\": ", &j(st), b"}",
+            ]));
+        }
+    }
+    if !o.ck.err.is_empty() {
+        return fallback("outdated-odd");
+    }
+    out.extend_from_slice(if first { b"]\n}\n" } else { b"\n  ]\n}\n" });
+    put(false, &out);
+    0
+}
+
 #[cfg(test)]
 mod t {
     #[test]
@@ -662,6 +1044,9 @@ mod t {
         assert_eq!(super::first_version(b"node v16.2.0\n"), b"16.2.0");
         assert_eq!(super::first_version(b"x 12 3.4.\n1.2"), b"3.4");
         assert_eq!(super::first_version(b"1..2 v9"), b"");
+        assert_eq!(super::url_id(b"https://u@github.com/a/b.git/"), b"github.com/a/b");
+        assert_eq!(super::url_id(b"git@github.com:a/b.git"), b"github.com/a/b");
+        assert_eq!(super::url_id(b"file:///tmp/up"), b"/tmp/up");
         assert!(super::pkg_ok(b"brew", b"node@20") && !super::pkg_ok(b"apt", b"node@20") && super::pkg_ok(b"scoop", b"extras/x") && !super::pkg_ok(b"brew", b"u/t/x"));
     }
 }
