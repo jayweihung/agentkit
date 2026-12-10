@@ -9635,6 +9635,32 @@ EOF
     fi
 }
 
+rs_place() { # rs_place COMMIT : kit self-update's kit-rs (#291). CI keeps ~/src/kit-rs.git, a bare repo (the public repo takes
+    # no executables), at its kit-rs branch: COMMIT, kit-rs-<os>-<cpu>, SHA256SUMS. The one for this machine goes next to kit
+    # only when it was built from COMMIT, its sha256 (computed here) is the record's (with approvals: the signed approved.txt,
+    # whose kit-rs line names COMMIT; else SHA256SUMS, as trusted as CI who put it there) and it says COMMIT itself. Else
+    # none (bash does everything), and why: said, and kept as state rs why
+    local g="$HOME/src/kit-rs.git" p f c w s why="" t="$KIT_LIB/kit-rs.new"
+    [ -x "$KIT_LIB/kit-rs" ] && [ "$("$KIT_LIB/kit-rs" --commit 2>/dev/null)" = "$1" ] && return 0   # (placed by an earlier self-update)
+    case $(uname -s)-$(uname -m) in Linux-x86_64) p=linux-x86_64;; Darwin-arm64) p=darwin-aarch64;; *) p="";; esac
+    f="kit-rs-$p"; c=$(git --git-dir="$g" show kit-rs:COMMIT 2>/dev/null | tr -d '\r')
+    if [ -z "$p" ]; then why="這台（$(uname -s) $(uname -m)）沒有 kit-rs"
+    elif [ -z "$c" ]; then why="這台的 ~/src/kit-rs.git 沒有 kit-rs（CI 還沒放過）"
+    elif [ "$c" != "$1" ]; then why="~/src/kit-rs.git 的 kit-rs 是 ${c:0:12} 編的，不是這一版"
+    elif [ -n "$M_APPROVALS" ]; then
+        [ "$(approved_sha kit-rs)" = "$1" ] && w=$(approved_sha "$f") || why="核准紀錄沒有這一版的 $f"
+    else w=$(git --git-dir="$g" show kit-rs:SHA256SUMS 2>/dev/null | awk -v f="$f" '{ sub(/\r$/, "") } $2 == f { print $1; exit }')
+        [ -n "$w" ] || why="kit-rs 的 SHA256SUMS 沒有 $f"; fi
+    [ -n "$why" ] || git --git-dir="$g" cat-file blob "kit-rs:$f" > "$t" 2>/dev/null || why="kit-rs 裡沒有 $f"
+    if [ -z "$why" ]; then
+        s=$(file_hash "$t" 64)
+        if [ "$s" != "$w" ]; then why="$f 的 sha256 ${s:0:12} 跟$([ -n "$M_APPROVALS" ] && echo 核准紀錄 || echo SHA256SUMS)的 ${w:0:12} 不一樣"
+        else chmod 755 "$t"; [ "$("$t" --commit 2>/dev/null)" = "$1" ] || why="$f 在這台跑不起來，或說它不是這一版"; fi
+    fi
+    if [ -z "$why" ]; then mv -f "$t" "$KIT_LIB/kit-rs"; state_set rs why; say "kit：kit-rs 放好了（${f}，sha256 對過$([ -n "$M_APPROVALS" ] && echo 核准紀錄 || echo SHA256SUMS)）"
+    else rm -f "$t" "$KIT_LIB/kit-rs"; state_set rs why "$why"; say "kit：沒放 kit-rs（${why}），照舊全用 bash"; fi
+}
+
 cmd_self_update() { # reinstall kit: the approved commit (approvals), else what the clone's upstream has (published, not the clone's HEAD)
     [ "${KIT_HOLD_OK:-}" = 1 ] || ! hold_now || die_c held "現在在 office.conf 的 hold=$(hold_conf) 裡（例如盤中）：不更新 kit，時段過了再跑（真的要現在更新：KIT_HOLD_OK=1）"
     local repo; repo=$(cat "$KIT_LIB/.repo" 2>/dev/null) || die "不知道 kit 是從哪個 clone 裝的；請到 clone 裡 git pull 後重跑 unix/install.sh"
@@ -9664,6 +9690,7 @@ cmd_self_update() { # reinstall kit: the approved commit (approvals), else what 
     if [ -n "$before" ] && [ "$before" = "$now" ]; then say "kit：已經是最新（$(cat "$KIT_LIB/VERSION" 2>/dev/null)，${now:0:12}）"
     else say "kit：已更新到 $(cat "$KIT_LIB/VERSION" 2>/dev/null)（${now:0:12}）"; fi
     [ -z "$rev" ] || say "     裝的是 $up 那一版；本機 clone 比它多 $ahead 個 commit 沒裝"
+    [ -z "$now" ] || rs_place "$now"
 }
 
 # ---------- authoring: new / diff / update (local folders only, never the network) ----------

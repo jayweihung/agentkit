@@ -90,5 +90,30 @@ SC="$T/signconf"; mkdir -p "$SC"; cp "$HOME/.config/agentkit/state.tsv" "$SC/"  
 AGENTKIT_CONFIG="$SC" AGENTKIT_SOURCES="$T/signsrc" kit init "$SA/work/srcA" >/dev/null 2>&1
 out=$(AGENTKIT_CONFIG="$SC" AGENTKIT_SOURCES="$T/signsrc" kit list --json 2>/dev/null)
 check "list --json: sign, the approvals this computer signs with" 'printf "%s" "$out" | python3 -c "import json,sys;s=json.load(sys.stdin)[\"sign\"];assert s[\"approvals\"].endswith(\"/appr-work\") and s[\"serial\"]>=4 and s[\"approved\"]==[{\"name\":\"srcA\",\"commit\":\"$(git -C "$SA/work/srcA" rev-parse HEAD)\"}], s"'
+# kit-rs with approvals (#291, t1h ①): kit self-update places kit-rs only when its sha256 is the one the signed record names
+# together with kit's commit (kit-rs <commit>, kit-rs-<os>-<cpu> <sha256>: lines put in approved.txt before kit approve, as
+# kit-autosign does); the SHA256SUMS next to it in ~/src/kit-rs.git is not trusted
+case $(uname -s)-$(uname -m) in Linux-x86_64) RP=linux-x86_64;; Darwin-arm64) RP=darwin-aarch64;; *) RP=;; esac
+if [ -n "$RP" ]; then
+    s256() { if command -v sha256sum >/dev/null 2>&1; then sha256sum < "$1"; else shasum -a 256 < "$1"; fi | cut -d' ' -f1; }
+    KS="$SA/work/agentkit"; KB="$T/kitrs"; KL="$RH/.local/share/agentkit"; mkdir -p "$KS" "$KB"
+    cp -R "$HERE/../unix" "$HERE/../templates" "$HERE/../tools" "$HERE/../VERSION" "$KS/"
+    ( cd "$KS" && git init -q && git config user.name t && git config user.email t@t && git add -A && git commit -qm k1 && git clone -q --bare . "$SA/agentkit.git" )
+    kc=$(git -C "$KS" rev-parse HEAD)
+    krs() { # krs [EXTRA] : root's ~/src/kit-rs.git's kit-rs: kc, a kit-rs-<this machine> that says kc (EXTRA: a line more), SHA256SUMS that agrees
+        echo "$kc" > "$KB/COMMIT"; printf '#!/bin/sh\necho %s\n%s' "$kc" "${1:-}" > "$KB/kit-rs-$RP"; chmod 755 "$KB/kit-rs-$RP"
+        printf '%s  kit-rs-%s\n' "$(s256 "$KB/kit-rs-$RP")" "$RP" > "$KB/SHA256SUMS"
+        ( cd "$KB" && { [ -d .git ] || git init -q; } && git add -A && git -c user.name=t -c user.email=t@t commit -qm kit-rs && git push -q -f "$RH/src/kit-rs.git" HEAD:refs/heads/kit-rs )
+    }
+    git init -q --bare "$RH/src/kit-rs.git"; krs; ks=$(s256 "$KB/kit-rs-$RP")
+    git clone -q "file://$SA/agentkit.git" "$RH/src/agentkit"; HOME="$RH" sh "$RH/src/agentkit/unix/install.sh" --quiet >/dev/null 2>&1
+    ( cd "$SA/appr-work" && { awk '$1 !~ /^kit-rs/' approved.txt; printf 'kit-rs %s\nkit-rs-%s %s\n' "$kc" "$RP" "$ks"; } > a.new && mv a.new approved.txt )
+    kit approve "$SA/appr-work" "$KS" --key "$SA/key" --yes >/dev/null 2>&1; git -C "$SA/appr-work" push -q origin HEAD 2>/dev/null
+    rk2() { HOME="$RH" AGENTKIT_CONFIG="$RH/.config/agentkit" AGENTKIT_SOURCES="$RH/agentkit" "$KL/kit" "$@"; }
+    out=$(rk2 self-update 2>&1)
+    check "approvals: self-update places kit-rs whose sha256 the signed record names with kit's commit" '[ "$("$KL/kit-rs" --commit)" = "$kc" ] && echo "$out" | grep -qF "kit-rs 放好了（kit-rs-$RP，sha256 對過核准紀錄）" && grep -qxF "kit-rs-$RP $ks" "$SA/appr-work/approved.txt"'
+    rm -f "$KL/kit-rs"; krs "# not what was signed"; out=$(rk2 self-update 2>&1)
+    check "approvals: a kit-rs changed after signing (its SHA256SUMS changed with it) is refused: the record's sha256 counts" '[ ! -e "$KL/kit-rs" ] && echo "$out" | grep -qF "跟核准紀錄的 ${ks:0:12} 不一樣"'
+fi
 
 finish

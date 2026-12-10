@@ -19,3 +19,4 @@ task done: kit pending done of the card's open questions: kit-rs runs unix/kit's
 task meet|goal|shot|stopcheck|page|mine|sendcheck|check-commit: not in kit-rs
 pending add|answer|done: not in kit-rs
 event: not in kit-rs
+self-update: kit-rs of the commit installed taken from ~/src/kit-rs.git's kit-rs, its sha256 checked against approved.txt (approvals: the kit-rs line naming that commit) or its SHA256SUMS, else none and why (state rs why)
