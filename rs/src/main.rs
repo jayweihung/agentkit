@@ -36,6 +36,16 @@ fn main() {
     let a: Vec<&str> = a.iter().map(|s| s.as_str()).collect();
     match a.as_slice() {
         ["--commit"] => out(format!("{}\n", env!("KIT_COMMIT")).as_bytes()),
+        // kit office patrol's and mine's (unix/kit's TASK_AWK patrol, autodone): TASK_IDLE, TASK_ACTIDLE, TASK_EVS, TASK_DOWN (down_win: from TAB to), TASK_MINE
+        ["task", "list", "--patrol"] => {
+            let env = |k: &str| std::env::var(k).unwrap_or_default();
+            let sec = |k: &str, d: f64| env(k).parse::<f64>().unwrap_or(d);
+            let dw = env("TASK_DOWN");
+            let down = dw.split_once('\t').map(|(a, b)| (kit_rs::awk::num(a.as_bytes()), kit_rs::awk::num(b.as_bytes())));
+            let p = kit_rs::card::Patrol { idle: sec("TASK_IDLE", 7200.0), actidle: sec("TASK_ACTIDLE", 1800.0), evs: env("TASK_EVS").into_bytes(), down, mine: !env("TASK_MINE").is_empty() };
+            out(&Kit::from_env().task_patrol(&p))
+        }
+        ["task", "list", "--autodone"] => out(&Kit::from_env().task_autodone()),
         ["task", "list", rest @ ..] if !rest.contains(&"--status") => {
             let k = Kit::from_env();
             let (mut json, mut all, mut find, mut lst, mut lsn) = (false, false, "", "", String::new());

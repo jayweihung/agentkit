@@ -86,6 +86,12 @@ t() { printf '%s' $((B0 + $1)); }
 { tl "$(t 600)" new "" "" "舊的卡" infra; tl "$(t 601)" take dev t2 "" ""; tl "$(t 602)" act dev t2 "沒動" "|"; } > "$TD/10.tsv"
 { tl "$(t 700)" new "" "" "等 t9 回" herdr; tl "$(t 701)" act dev t2 "問 t9" "|"; tl "$(t 702)" wait dev t2 "ask:t9" "1|"
   tl "$(t 703)" reply "" home/t9 "回了，這是一句超過四十個字的回覆，看 kit 會不會在四十個字的地方切掉它，後面還有字" ""; } > "$TD/11.tsv"
+{ tl "$(t 1300)" new dev t2 "重複的卡" ops; tl "$(t 1301)" take dev t2 "" ""; L="重跑 CI abc1234def，這次還是紅的，看起來是同一個測試在 Windows 上逾時，要再查一次為什麼會這樣子"   # (patrol: repeat, nudges in a row)
+  tl "$(t 1302)" act dev t2 "$L 第 1 次" "|"; tl "$(t 1303)" reply dev t2 "$L 第 2 次！" ""; tl "$(t 1304)" fyi "" t2 "重跑 CI 9876543210，這次還是紅的，看起來是同一個測試在 Windows 上逾時，要再查一次為什麼會這樣子 3" ""
+  tl "$(t 1305)" reply "" "" "巡邏：#13 提醒 dev 2 次都沒動（行動 #1 派了還沒動：x），請改派或決定" ""; tl "$(t 1306)" reply "" "" "巡邏：很久沒有動靜，現在卡在哪？" ""
+  tl "$(t 1307)" notice "" "" "巡邏：很久沒有動靜，現在卡在哪？" ""; tl "$(t 1308)" act "" "" "短的" "|"; tl "$(t 1309)" act "" "" "短的" "|"; tl "$(t 1310)" act "" "" "短的" "|"; } > "$TD/13.tsv"
+{ tl "$(t 1400)" new dev t2 "做完沒收的卡" ops; tl "$(t 1401)" take dev t2 "" ""; tl "$(t 1402)" act dev t2 "一件" "|"; tl "$(t 1403)" act dev t2 "兩件" "|"   # (patrol: autodone)
+  tl "$(t 1404)" actdone dev t2 "一件" 1 "測過 #1"; tl "$(t 1405)" actdone dev t2 "兩件" 2 "這是很長的證明，超過六十個字的話會被切掉，看看會不會切在對的地方，後面還有更多字更多字更多字"; } > "$TD/14.tsv"
 cp "$TD/2.tsv" "$TD/02.tsv"   # (not a card's name: left out)
 pq() { local f="$PD/$1"; shift; printf '%s\n' "$@" > "$f"; }   # pq ID LINE... : a question file
 pq dbw-9 "" "" /w "$(t 89)" "要你同意：寫正式資料庫" "1 2 x3" t2 dev 是 否 "${HT}sign" "${HT}say${HT}好" "${HT}in${HT}t2" "${HT}blocking"
@@ -138,6 +144,25 @@ for z in Asia/Taipei UTC America/Los_Angeles; do
 done
 echo "kit-rs: fixed time: $nc compared, $nd differ"
 check "fixed time, 3 time zones: task list, show, pending (--json and the list), stopcheck, status's tasks and pending: kit-rs the same bytes as bash ($nc compared, $nd differ)" '[ $nd = 0 ] && [ $nc -gt 100 ]'
+# kit office patrol and mine (#291: kit-rs's patrol and autodone of the cards): on two copies, bash alone and with kit-rs, the
+# same output and the same files after (a down window: the patrol beat long ago)
+cmpp() { # cmpp TZ NOW ARGS... : kit ARGS on two copies of the state
+    local a b
+    rm -rf "$T/pa" "$T/pb"; cp -R "$C" "$T/pa"; cp -R "$C" "$T/pb"
+    a=$(cd "$T" && AGENTKIT_CONFIG=$T/pa KIT_RS=off KIT_RS_NOW=$2 TZ=$1 PATH=$FX "$KIT" "${@:3}" 2>&1; echo ".$?"); a=${a//$T\/pa/X}
+    b=$(cd "$T" && AGENTKIT_CONFIG=$T/pb KIT_RS=$RS KIT_RS_NOW=$2 TZ=$1 PATH=$FX "$KIT" "${@:3}" 2>&1; echo ".$?"); b=${b//$T\/pb/X}
+    nc=$((nc + 1)); [ "$a" = "$b" ] && diff -r "$T/pa" "$T/pb" >/dev/null && return 0
+    nd=$((nd + 1)); echo "  differs ($1, now $2): kit ${*:3}"; diff -r "$T/pa" "$T/pb" | head -n 10; RA=$a; RB=$b; check_diff RA RB
+}
+nd=0; nc=0; printf '%s\n' $((B0 + 50)) > "$C/patrol.beat"
+for z in Asia/Taipei UTC; do
+    for n in 100 4000 7300 90000; do
+        cmpp "$z" $((B0 + n)) office patrol --json; cmpp "$z" $((B0 + n)) office patrol; cmpp "$z" $((B0 + n)) office patrol --json --idle 1
+        cmpp "$z" $((B0 + n)) office mine --json
+    done
+done
+rm -f "$C/patrol.beat" "$C/down.tsv"
+check "kit office patrol, mine: with kit-rs's cards the same output and files as bash alone ($nc compared, $nd differ)" '[ $nd = 0 ] && [ $nc = 32 ]'
 o=$(cd "$T" && AGENTKIT_CONFIG=$C TZ=UTC KIT_RS_NOW=$((B0 + 4000)) "$RS" task show 11 --json)
 check "kit-rs: cut UTF-8 and bad bytes kept as they are, the stuck line with the reply's time here" 'printf "%s" "$o" | grep -qF "等 t9 回（dev，t9 $(TZ=UTC date -r $((B0 + 703)) +%H:%M 2>/dev/null || TZ=UTC date -d @$((B0 + 703)) +%H:%M) 回了：" && LC_ALL=C grep -q "$(printf "\377\376")" <(AGENTKIT_CONFIG=$C "$RS" task show 5 --json)'
 o=$(AGENTKIT_CONFIG=$C "$RS" task show 99 --json 2>/dev/null); r=$?

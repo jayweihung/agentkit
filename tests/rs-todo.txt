@@ -2,7 +2,7 @@
 # these cases are left to bash (kit-rs exits 3 before it writes or says anything); a line goes once kit-rs does it byte for
 # byte (tests/sh/rs.sh, tests/sh/rs-write.sh). A line kit-rs falls back on (exit 3) starts with its code, [code]: the test
 # runner counts each code kit-rs logs (KIT_RS_LOG) and is red on a code with no line here, or a [code] line that never fell back.
-kit office mine: a question on a card reads "#N 卡名：<question>" in the text list (0.32.42); kit office mine is not in kit-rs at all (the patrol mode of TASK_AWK, the channels, the questions): the prefix goes with it
+kit office mine: a question on a card reads "#N 卡名：<question>" in the text list (0.32.42); kit office mine is not in kit-rs (only the patrol mode of TASK_AWK it reads the cards with is, #291; the channels, the questions are not): the prefix goes with it
 kit office patrol: the rest of it (side actions, boss_take with its one awk for all the cards, rca_check, the wakes and nudges; made faster in bash for #291) is not in kit-rs, only its card scan (TASK_AWK patrol, autodone)
 kit office patrol: office.conf reviewer= stuck at a prompt or not live for KIT_REVIEW_STUCK minutes: its open actions given to reviewer.backup=, told when it is back (0.32.42, #275)
 [far-cards] task say|act|new|take|set|done, event: the cards on another machine (office.conf tasks=, --on <machine>, TASK_ON): task_far over hc exec

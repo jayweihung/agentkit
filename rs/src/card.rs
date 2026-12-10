@@ -114,6 +114,80 @@ pub struct Card {
     asks: Vec<usize>,
 }
 
+/// What kit office patrol gives TASK_AWK's patrol besides the time: TASK_IDLE, TASK_ACTIDLE, TASK_EVS (",kinds,"), the
+/// window the patrol did not run (down_win: from, to), TASK_MINE (kit office mine).
+pub struct Patrol {
+    pub idle: f64,
+    pub actidle: f64,
+    pub evs: B,
+    pub down: Option<(f64, f64)>,
+    pub mine: bool,
+}
+
+/// TASK_AWK's nz (repeat): the words with no shas (7 hex or more), digits, spaces, punctuation (ASCII and CJK).
+fn nz(s: &[u8]) -> B {
+    let mut a = B::new();
+    let mut i = 0;
+    while i < s.len() {
+        let j = s[i..].iter().position(|c| !c.is_ascii_hexdigit()).map_or(s.len(), |p| i + p);
+        if j == i {
+            a.push(s[i]);
+            i += 1;
+        } else {
+            if j - i < 7 {
+                a.extend_from_slice(&s[i..j]);
+            }
+            i = j;
+        }
+    }
+    a.retain(|&c| !(c.is_ascii_digit() || c.is_ascii_punctuation() || matches!(c, b' ' | b'\t' | b'\n' | 0x0b | 0x0c | b'\r')));
+    const P: [&str; 25] = ["，", "。", "、", "：", "；", "！", "？", "「", "」", "『", "』", "（", "）", "【", "】", "《", "》", "〈", "〉", "…", "—", "～", "·", "　", ""];
+    let mut o = B::new();
+    let mut i = 0;
+    'next: while i < a.len() {
+        for p in P.iter().filter(|p| !p.is_empty()) {
+            if a[i..].starts_with(p.as_bytes()) {
+                i += p.len();
+                continue 'next;
+            }
+        }
+        o.push(a[i]);
+        i += 1;
+    }
+    o
+}
+
+/// TASK_AWK's ct (as office_cut): its first 80 bytes, a character not cut in two.
+fn ct(s: &[u8]) -> &[u8] {
+    if s.len() <= 80 {
+        return s;
+    }
+    let mut p = 81;
+    while p > 1 && (0x80..0xc0).contains(&s[p - 1]) {
+        p -= 1;
+    }
+    &s[..p - 1]
+}
+
+/// A card now (Card::state): the questions still waiting on it, for_you, and each action's state, who, since, what it waits for.
+struct St {
+    ak: B,
+    nk: usize,
+    a1: Option<f64>,
+    x1: B,
+    qa: usize,
+    fy: &'static [u8],
+    fw: B,
+    nown: Vec<B>,
+    nl2: Vec<usize>,
+    nst: Vec<&'static [u8]>,
+    nsi: Vec<f64>,
+    nwk: Vec<B>,
+    nxd: Vec<B>,
+    nnx: Vec<Option<f64>>,
+    nap: Vec<usize>,
+}
+
 /// What a render needs besides the card: the time, the questions still waiting (id: since, kind q|v|f), the mode.
 pub struct Ctx {
     pub now: f64,
@@ -816,6 +890,258 @@ impl Card {
         o
     }
 
+    /// TASK_AWK's autodone (#259): a card not for you, doing, no question, no 驗證, every action done 2 hours: "id US proof".
+    pub fn autodone(&self, c: &Ctx) -> Option<B> {
+        if self.lines.is_empty() || self.since.is_empty() || (!c.all && self.st == b"done") {
+            return None;
+        }
+        let s = self.state(c);
+        let nc = self.ci.len();
+        if s.fy != b"none" || self.st != b"doing" || s.nk > 0 || !self.ve.is_empty() || nc == 0 {
+            return None;
+        }
+        let (mut b, mut x) = (0f64, B::new());
+        for j in 1..=nc as i64 {
+            let t = *self.dn.get(&j)?;
+            if t > b {
+                b = t;
+            }
+            if j > 1 {
+                x.extend_from_slice("；".as_bytes());
+            }
+            x.extend_from_slice(format!("#{} ", j).as_bytes());
+            x.extend_from_slice(&cc(self.dp.get(&j).map_or(&[][..], |v| v), 60));
+        }
+        (c.now - b >= 7200.0).then(|| cat(&[&self.id, b"\x1f", &cc(&cat(&["自動收：行動都做完 2 小時，".as_bytes(), &x]), 95)]))
+    }
+
+    /// TASK_AWK's patrol (kit office patrol, kit office mine with P.mine): "id US why US ..." lines (see TASK_AWK's comment);
+    /// a done card or one with no new line: none.
+    pub fn patrol(&self, c: &Ctx, p: &Patrol) -> Vec<B> {
+        let mut o: Vec<B> = Vec::new();
+        let n = self.lines.len();
+        if n == 0 || self.since.is_empty() || (!c.all && self.st == b"done") {
+            return o;
+        }
+        let (now, id, idle) = (c.now, &self.id, p.idle);
+        let us = |p: &[&[u8]]| p.join(&0x1f_u8);
+        let lost = |t: f64| match p.down {
+            None => 0.0,
+            Some((d1, d2)) => {
+                let (a, b) = (if t > d1 { t } else { d1 }, if now < d2 { now } else { d2 });
+                if b > a { b - a } else { 0.0 }
+            }
+        };
+        // the patrol's own lines (pt: the last of each words, pc: how many in a row) and the last other line (lt)
+        let (mut pt, mut pc, mut lt): (HashMap<B, f64>, HashMap<B, i64>, f64) = (HashMap::new(), HashMap::new(), 0.0);
+        let nm_ = "次都沒動（".as_bytes();
+        for l in &self.lines {
+            if (l.k == b"reply" || l.k == b"notice") && patrol(&l.x) {
+                pt.insert(l.x.clone(), l.tn());
+                *pc.entry(l.x.clone()).or_insert(0) += 1;
+                let k = index(&l.x, nm_);
+                if k > 0 && l.x.ends_with("，請改派或決定".as_bytes()) {
+                    let r = &l.x[k - 1 + nm_.len()..];
+                    let q = index(r, "：".as_bytes());
+                    pt.insert(cat(&[PATROL, if q > 0 { &r[..q - 1] } else { b"" }, "，現在卡在哪？".as_bytes()]), l.tn());
+                }
+            } else {
+                lt = l.tn();
+                pc.clear();
+            }
+        }
+        let st = self.state(c);
+        let nc = self.ci.len();
+        let dn = |j: i64| self.dn.contains_key(&j);
+        let ad = |w: &[u8]| key(w).is_some_and(|x| self.dn.contains_key(&x) && !self.dr.contains(&x));
+        let pz = |o: &mut Vec<B>, w: &[u8], s: &[u8], sv: f64, x: &[u8], z: &[u8], y: &[u8], iw: f64| {
+            let k = cat(&[PATROL, z, "，現在卡在哪？".as_bytes()]);
+            let within = pt.get(&k).is_some_and(|&t| now - t < if iw != 0.0 { iw } else { idle });
+            let nd = pc.get(&k).copied().unwrap_or(0).to_string();
+            o.push(us(&[id, w, s, x, z, if within { b"1" } else { b"0" }, nd.as_bytes(), ago(now - sv).as_bytes(), y]));
+        };
+        for j in 1..=nc {
+            if (st.nst[j] == b"doing" || st.nst[j] == b"idle") && !st.nown[j].is_empty() {
+                o.push(us(&[id, b"held", j.to_string().as_bytes(), &st.nown[j], &self.l(self.ci[j - 1]).x]));
+            }
+        }
+        // meetings: who replied (rp), who not (mw); a 分工 no one answered in ten minutes: splitx
+        let nm = self.mi.len();
+        let (mut rp, mut mw) = (vec![0usize; nm + 1], vec![B::new(); nm + 1]);
+        for j in 1..=nm {
+            let i = self.mi[j - 1];
+            let mm = self.l(i);
+            let ee = self.me.get(&(j as i64)).copied().unwrap_or(n + 1);
+            for gx in awk::split1(&mm.e, b',') {
+                let ok = (i + 1..ee).any(|t| {
+                    let lt = self.l(t);
+                    (lt.k == b"reply" || (lt.k == b"act" && mm.x == "分工".as_bytes())) && (lt.a == gx || lt.b == gx) && !patrol(&lt.x)
+                });
+                if ok {
+                    rp[j] += 1;
+                } else {
+                    if !mw[j].is_empty() {
+                        mw[j].push(b',');
+                    }
+                    mw[j].extend_from_slice(gx);
+                }
+            }
+            if mm.x == "分工".as_bytes() && !self.me.contains_key(&(j as i64)) && rp[j] == 0 && now - mm.tn() >= 600.0 {
+                o.push(us(&[id, b"splitx", j.to_string().as_bytes(), &self.ch]));
+            }
+        }
+        if p.mine && st.fy == b"none" {
+            return o;
+        }
+        // repeat: the same words (nz) 3 times, no action 做成機制：<the first, cut> yet
+        let ow: B = self.ord.iter().find_map(|k| self.on.get(k)).map(|&j| self.l(j)).map(|l| if !l.a.is_empty() { l.a.clone() } else { l.b.clone() }).unwrap_or_default();
+        let (mut rc, mut rf, mut ro, mut hv): (HashMap<B, i64>, HashMap<B, usize>, Vec<B>, HashSet<B>) = Default::default();
+        for (ii, l) in self.lines.iter().enumerate() {
+            if l.k == b"act" && starts(&l.x, "做成機制：".as_bytes()) {
+                hv.insert(l.x.clone());
+                continue;
+            }
+            if (l.k != b"act" && l.k != b"reply" && l.k != b"fyi") || patrol(&l.x) || (l.a.is_empty() && !is_tab(&l.b)) {
+                continue;
+            }
+            let x = nz(&l.x);
+            if x.len() < 7 {
+                continue;
+            }
+            if !rc.contains_key(&x) {
+                rf.insert(x.clone(), ii + 1);
+                ro.push(x.clone());
+            }
+            *rc.entry(x).or_insert(0) += 1;
+        }
+        for x in &ro {
+            let t = ct(&self.l(rf[x]).x);
+            if rc[x] >= 3 && !hv.contains(&cat(&["做成機制：".as_bytes(), t])) {
+                o.push(us(&[id, b"repeat", rc[x].to_string().as_bytes(), t, &ow]));
+            }
+        }
+        // idle: nothing for IDLE (not when every action not done waits for its event); ask: an hour; user: ten minutes
+        let mut x = false;
+        for j in 1..=nc {
+            if !dn(j as i64) {
+                let az = awk::split1(af(&self.l(self.ci[j - 1]).e), b',').into_iter().any(|w| !ad(w));
+                if self.wst(j as i64, now) != b"wait" && !az {
+                    x = false;
+                    break;
+                }
+                x = true;
+            }
+        }
+        if self.st != b"new" && now - lt - lost(lt) >= idle && !x {
+            pz(&mut o, b"idle", fmt(lt).as_bytes(), lt, &self.ti, "很久沒有動靜".as_bytes(), b"", 0.0);
+        }
+        if let Some(a1) = st.a1 {
+            if now - a1 - lost(a1) >= 3600.0 {
+                pz(&mut o, b"ask", fmt(a1).as_bytes(), a1, &st.x1, "問的事還沒有回".as_bytes(), b"", 0.0);
+            }
+        }
+        if st.qa > 0 {
+            let l = self.l(st.qa);
+            if now - l.tn() - lost(l.tn()) >= 600.0 {
+                pz(&mut o, b"user", &l.t, l.tn(), &l.x, "站長問的話還沒回".as_bytes(), &l.e, 600.0);
+            }
+        }
+        // act: the oldest whose after are all done, IDLE since the last of them; the oldest given and not moved for ACTIDLE
+        let mut b: Option<(f64, &[u8], B)> = None;
+        for j in 1..=nc {
+            let li = self.l(self.ci[j - 1]);
+            let a2 = af(&li.e);
+            if dn(j as i64) || a2.is_empty() || self.wst(j as i64, now) == b"wait" {
+                continue;
+            }
+            let mut t = 0f64;
+            for w in awk::split1(a2, b',') {
+                if !ad(w) {
+                    t = -1.0;
+                    break;
+                }
+                let d = key(w).and_then(|k| self.dn.get(&k)).copied().unwrap_or(0.0);
+                if d > t {
+                    t = d;
+                }
+            }
+            if t > 0.0 && now - t - lost(t) >= idle && b.as_ref().map_or(true, |b| t < b.0) {
+                let ag = ax(&li.e);
+                b = Some((t, &li.x, if !ag.is_empty() { ag.to_vec() } else { li.b.clone() }));
+            }
+        }
+        if let Some((t, bx, bo)) = b {
+            pz(&mut o, b"act", fmt(t).as_bytes(), t, bx, "等的行動都做完了還沒開始".as_bytes(), &bo, 0.0);
+        }
+        let mut b: Option<(f64, usize)> = None;
+        for j in 1..=nc {
+            if st.nst[j] == b"idle" && af(&self.l(self.ci[j - 1]).e).is_empty() && now - st.nsi[j] - lost(st.nsi[j]) >= p.actidle && b.map_or(true, |b| st.nsi[j] < b.0) {
+                b = Some((st.nsi[j], j));
+            }
+        }
+        if let Some((t, j)) = b {
+            let z = format!("行動 #{} 派了還沒動", j);
+            pz(&mut o, b"act", fmt(t).as_bytes(), t, &self.l(self.ci[j - 1]).x, z.as_bytes(), &st.nown[j], p.actidle);
+        }
+        // meet: the oldest open one still waiting for a reply, IDLE since it began
+        let mut b: Option<(f64, usize)> = None;
+        for j in 1..=nm {
+            let mm = self.l(self.mi[j - 1]);
+            if !self.me.contains_key(&(j as i64)) && mm.x != "分工".as_bytes() && !mw[j].is_empty() && now - mm.tn() - lost(mm.tn()) >= idle && b.map_or(true, |b| mm.tn() < b.0) {
+                b = Some((mm.tn(), j));
+            }
+        }
+        if let Some((t, j)) = b {
+            pz(&mut o, b"meet", fmt(t).as_bytes(), t, &self.l(self.mi[j - 1]).x, "會議等回覆".as_bytes(), &cat(&[j.to_string().as_bytes(), b"|", &mw[j]]), 0.0);
+        }
+        // assigned: an action given to someone (kept: the patrol checks whether it can be woken)
+        for j in 1..=nc {
+            let li = self.l(self.ci[j - 1]);
+            let ag = ax(&li.e);
+            let w = self.wk.get(&(j as i64));
+            if !dn(j as i64) && !ag.is_empty() && !w.is_some_and(|w| w.met.is_none() && starts(&w.key, b"ask:")) {
+                let z = cat(&[format!("行動 #{} 派給的 ", j).as_bytes(), ag, " 叫不醒（叫不到，或那格沒有 agent 在跑），請重開那格或改派".as_bytes()]);
+                pz(&mut o, b"assigned", fmt(li.tn()).as_bytes(), li.tn(), &li.x, &z, ag, 0.0);
+            }
+        }
+        // waits: a time come, past the eta, a kind never sent
+        for j in 1..=nc {
+            let i = self.ci[j - 1];
+            let li = self.l(i);
+            let Some(w) = self.wk.get(&(j as i64)).filter(|w| !dn(j as i64) && w.met.is_none()) else { continue };
+            let js = j.to_string();
+            let x = wkd(&w.key);
+            if x == b"time" {
+                if now >= num(&w.eta) {
+                    let (ag, t) = self.wto(i);
+                    o.push(us(&[id, b"timeup", js.as_bytes(), &ag, &t, &li.x, &self.ch, wky(&w.key)]));
+                }
+                continue;
+            }
+            if x != b"act" && index(&p.evs, &cat(&[b",", x, b","])) == 0 {
+                o.push(us(&[id, b"unwired", x]));
+            }
+            if let Some(t) = self.wdue(j as i64).filter(|&t| now >= t + lost(w.since)) {
+                let z = cat(&["等 ".as_bytes(), &w.key, format!(" 過了預計時間（行動 #{}）", j).as_bytes()]);
+                let k = cat(&[PATROL, &z, "，現在卡在哪？".as_bytes()]);
+                let ag = ax(&li.e);
+                let nd = pc.get(&k).copied().unwrap_or(0).to_string();
+                let over = fmt(awk::int((now - t) / 60.0));
+                let within: &[u8] = if pt.get(&k).is_some_and(|&p| p >= w.since) { b"1" } else { b"0" };
+                o.push(us(&[id, b"overdue", fmt(t).as_bytes(), &li.x, &z, within, nd.as_bytes(), ago(now - t).as_bytes(), if !ag.is_empty() { ag } else { &li.b }, js.as_bytes(), &w.key, over.as_bytes()]));
+            }
+        }
+        if !self.gc.is_empty() {
+            let due = num(&gv(&self.gc, 2));
+            if now >= due {
+                let g1 = gv(&self.gc, 1);
+                let z = cat(&["目標卡過了期限還沒達成（負責 ".as_bytes(), &g1, "）".as_bytes()]);
+                pz(&mut o, b"goal_overdue", fmt(due).as_bytes(), due, &gv(&self.gc, 4), &z, &g1, 0.0);
+            }
+        }
+        o
+    }
+
     /// wsh(): a wait for people (wait_show): time:M/D HH:MM here, ask:<machine>/<tab>, #N 行動 K 做完.
     fn wsh(&self, c: &Ctx, h: &Here, w: &[u8]) -> B {
         let dig = |x: &[u8]| !x.is_empty() && x.iter().all(u8::is_ascii_digit);
@@ -870,14 +1196,9 @@ impl Card {
             .collect()
     }
 
-    /// The card as TASK_AWK prints it in MODE (one line, its new line included), or none (left out).
-    pub fn render(&self, c: &Ctx, mode: Mode) -> Option<B> {
+    /// The questions that still wait (asks) and each action now: what render, patrol and autodone all start from.
+    fn state(&self, c: &Ctx) -> St {
         let n = self.lines.len();
-        if n == 0 {
-            return None;
-        }
-        let now = c.now;
-        let hit = c.find.is_empty() || self.lines.iter().any(|l| index(&l.x, &c.find) > 0);
         // asks: the ones whose question still waits
         let (mut ak, mut nk, mut a1, mut fq, mut fv) = (B::new(), 0, None::<usize>, 0, 0);
         let mut sk: HashSet<&[u8]> = HashSet::new();
@@ -902,7 +1223,6 @@ impl Card {
                 }
             }
         }
-        let _ = a1;
         let qa = (self.la + 1..=n).find(|i| self.uq.contains(i)).unwrap_or(0);
         let fe = self.fe && self.gc.is_empty();
         let fy: &[u8] = if fq > 0 {
@@ -1006,6 +1326,22 @@ impl Card {
                 nsi[j] = jt0;
             }
         }
+        let x1 = a1.map(|i| self.l(i).x.clone()).unwrap_or_default();
+        let a1 = a1.map(|i| self.l(i).tn());
+        St { ak, nk, a1, x1, qa, fy, fw, nown, nl2, nst, nsi, nwk, nxd, nnx, nap }
+    }
+
+    /// The card as TASK_AWK prints it in MODE (one line, its new line included), or none (left out).
+    pub fn render(&self, c: &Ctx, mode: Mode) -> Option<B> {
+        let n = self.lines.len();
+        if n == 0 {
+            return None;
+        }
+        let now = c.now;
+        let hit = c.find.is_empty() || self.lines.iter().any(|l| index(&l.x, &c.find) > 0);
+        let St { ak, qa, fy, fw, nown, nl2, nst, nsi, nwk, nxd, nnx, nap, .. } = self.state(c);
+        let nc = self.ci.len();
+        let dn = |j: i64| self.dn.contains_key(&j);
         // where the card is stuck
         let (mut sw, mut sy) = (B::new(), false);
         if self.st != b"done" {

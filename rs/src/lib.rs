@@ -102,6 +102,32 @@ impl Kit {
         self.task_files().iter().filter_map(|(n, d)| Card::from_bytes(n, d).render(&c, Mode::Status)).collect::<Vec<B>>().concat()
     }
 
+    /// TASK_AWK's patrol over every card (kit office patrol, kit office mine): its lines, newest card first.
+    pub fn task_patrol(&self, p: &card::Patrol) -> B {
+        let c = self.ctx();
+        let mut o = B::new();
+        for (n, d) in self.task_files() {
+            for l in Card::from_bytes(&n, &d).patrol(&c, p) {
+                o.extend_from_slice(&l);
+                o.push(b'\n');
+            }
+        }
+        o
+    }
+
+    /// TASK_AWK's autodone over every card (kit office patrol, #259): "id US proof" lines.
+    pub fn task_autodone(&self) -> B {
+        let c = self.ctx();
+        let mut o = B::new();
+        for (n, d) in self.task_files() {
+            if let Some(l) = Card::from_bytes(&n, &d).autodone(&c) {
+                o.extend_from_slice(&l);
+                o.push(b'\n');
+            }
+        }
+        o
+    }
+
     /// kit task show N --json (N: the card's number, as task_n made it); none: no such card.
     pub fn task_show(&self, n: &[u8]) -> Option<B> {
         let p = self.task_dir().join(format!("{}.tsv", String::from_utf8_lossy(n)));

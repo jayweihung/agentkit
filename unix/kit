@@ -4730,6 +4730,8 @@ task_label() { # task_label : (#305, an hc with label) the cards this tab is on,
     hc label "$H_TAB" "task=$(TASK_TAB=$H_TAB TASK_AGENT=$H_AGENT TASK_HAVE=$(tab_get "$(tab_dir "$H_TAB")" task) task_list mine | cut -d"$US" -f1 | paste -sd, -)" >/dev/null 2>&1 </dev/null || :
 }
 rs_status_tasks() { TASK_MAX=$TASK_STATUS_MAX task_list status; }   # (kit status --json's tasks, bash)
+rs_patrol() { task_list patrol; }   # (kit office patrol's and mine's cards, bash; TASK_DOWN: down_win's, run first)
+rs_autodone() { task_list autodone; }
 
 # ---------- kit task: a task card the agents (and you) work on together ----------
 # One file a task, $NOTE_DIR/tasks/<N>.tsv (in the notes folder: Codex's sandbox can write it), only appended to, one
@@ -5021,7 +5023,7 @@ $k
 EOF2
         [ $# -gt 0 ] || return 0; fi;; esac
     case $m in json|show|status|patrol|left|line|autodone) p=$(pend_ids | while IFS= read -r id; do pend_read "$id" || continue; k=q; case $P_WHAT in (驗收*) k=v;; esac; [ -z "$P_FYI" ] || k=f; printf '%s\t%s\t%s\n' "$id" "${P_AT:-0}" "$k"; done);; esac   # (q: a question for you, v: 驗收, f: --fyi; #259 for_you)
-    local dw=""; [ "$m" != patrol ] || dw=$(down_win)
+    local dw=""; [ "$m" != patrol ] || dw=${TASK_DOWN-$(down_win)}   # (TASK_DOWN: down_win's, kit-rs given the same)
     TASK_PEND=$p LC_ALL=C awk -v down="$dw" -v mode="$m" -v now="$(date +%s)" -v all="${TASK_ALL:-}" -v max="${TASK_MAX:-0}" -v wake="${TASK_WAKE:-}" -v idle="${TASK_IDLE:-7200}" -v actidle="${TASK_ACTIDLE:-1800}" -v tz="$(date +%z)" -v mach="$(office_get machine)" "$TASK_AWK" "$@"
 }
 down_win() { # down_win : "from TAB to" of the last time patrol didn't run for KIT_DOWN_GAP s (the Mac off, asleep, or Herdr not running:
@@ -5755,7 +5757,7 @@ metric_items() { # metric_items MACHINE PREFIX : metric_raw's lines (stdin; anot
 metric_cards() { # the cards' part: "metric TAB yes TAB 1 TAB who" each take/new by a tab yesterday (split), CI red yesterday (ci), open card (flow), open action that waits (wait)
     local st f
     metric_day
-    st=,$(TASK_EVS=",$(event_kinds)" task_list patrol | awk -F"$US" '$1 != "" && $2 != "timeup" && $2 != "unwired" && $2 != "splitx" && $2 != "assigned" && $2 != "repeat" && $2 != "held" { printf "%s,", $1 }')   # (assigned: only a candidate patrol checks)
+    st=,$(TASK_EVS=",$(event_kinds)" TASK_DOWN=$(down_win) rs_part rs_patrol task list --patrol | awk -F"$US" '$1 != "" && $2 != "timeup" && $2 != "unwired" && $2 != "splitx" && $2 != "assigned" && $2 != "repeat" && $2 != "held" { printf "%s,", $1 }')   # (assigned: only a candidate patrol checks)
     set --; for f in $(task_ids); do set -- "$@" "$TASK_DIR/$f.tsv"; done; [ $# -gt 0 ] || return 0
     LC_ALL=C awk -F'\t' -v a=$((MB - 86400)) -v b=$MB -v st="$st" '
         function talk(j) { return (K[j] == "reply" || K[j] == "fyi" || K[j] == "act" || K[j] == "meet" && X[j] != "分工" || K[j] == "meetend" && X[j] != "沒人回，照原計畫") && A[j] B[j] != "" && index(X[j], "巡邏：") != 1 }
@@ -6721,7 +6723,7 @@ mine_replies() { # mine_replies : a tab's reply on a card after you answered its
     done
 }
 office_mine() {
-    local f="$TASK_DIR/mine-cleared.tsv" id x w sy n ch c cm in st rd now z k dv
+    local f="$TASK_DIR/mine-cleared.tsv" id x w sy n ch c cm in st rd now z k dv dw
     if [ -n "$mc" ]; then
         mkdir -p "$TASK_DIR" 2>/dev/null; here_tab
         printf '%s\t%s\t%s\n' "$(date +%s)" "$H_TAB" "$mc" >> "$f" || die_c no-write "寫不進 $f"
@@ -6737,7 +6739,7 @@ office_mine() {
     fi
     pend_expire >/dev/null 2>&1                                       # (a --default whose time came: answered, not listed)
     in=$(mine_asks)
-    st=$(TASK_MINE=1 TASK_IDLE=$((idle * 60)) TASK_EVS=",$(event_kinds)" task_list patrol | LC_ALL=C awk -F"$US" '   # one per card for you (for_you not none): its oldest; ask (a question to you) is in pending
+    dw=$(down_win); st=$(TASK_MINE=1 TASK_IDLE=$((idle * 60)) TASK_EVS=",$(event_kinds)" TASK_DOWN=$dw rs_part rs_patrol task list --patrol | LC_ALL=C awk -F"$US" '   # one per card for you (for_you not none): its oldest; ask (a question to you) is in pending
         $2 == "timeup" || $2 == "unwired" || $2 == "splitx" || $2 == "assigned" || $2 == "repeat" || $2 == "held" || $2 == "ask" || $1 == "" { next }
         { n[$1]++; if (!($1 in s) || $3 < s[$1]) { s[$1] = $3; t[$1] = $5 "：" $4; w[$1] = $9; sub(/^[0-9]+\|/, "", w[$1]) } }   # (a meeting: "N|its tabs")
         END { for (i in n) printf "stuck\037stuck:%s:%s\037%s\037%s\037%s\037%s\037\"n\": %d\n", i, s[i], i, s[i], w[i], t[i], n[i] }')
@@ -6862,7 +6864,7 @@ boss_take() { # boss_take : each card not done that no tab has on it (nor an ope
 }
 cmd_office() { # kit office say "一句話" [--channel C] [--tab TAB] [--by-owner] [--json] | kit office report ["text" | --file F] [--json] | kit office patrol [--nudge] [--idle MIN] [--json] | kit office metrics [--days N] [--json] [--raw] | kit office mine [--clear ID | --cleared] [--json] (README: kit office)
     local use="用法：kit office say \"一句話\" [--channel 頻道] [--tab 格子] [--by-owner] [--json] | kit office report [\"早報\" | --file 檔案] [--json] | kit office patrol [--nudge] [--idle 分鐘] [--json] | kit office metrics [--days 天數] [--json] | kit office mine [--clear 編號 | --cleared] [--json]"
-    local sub=${1:-} json="" ch="" tb="" fl="" bown="" nudge="" idle=120 days=7 raw="" w="" a t ok=false out ti id why s x z r ag my js="" xe uw wk wkey wo j k nd co f fw=() rp rj="" ow dn dc mc="" ml="" dl=""
+    local sub=${1:-} json="" ch="" tb="" fl="" bown="" nudge="" idle=120 days=7 raw="" w="" a t ok=false out ti id why s x z r ag my js="" xe uw wk wkey wo j k nd co f fw=() rp rj="" ow dn dc dw mc="" ml="" dl=""
     [ $# -eq 0 ] || shift
     for a in "$@"; do [ "$a" = -- ] && break; [ "$a" = --json ] && { json=1; json_mode; break; }; done
     for a in "$@"; do [ "$a" = -- ] && break; [ "$sub:$a" = metrics:--raw ] && raw=1; done   # --raw: this machine's part (asked by the cards' machine), not forwarded
@@ -6976,11 +6978,11 @@ cmd_office() { # kit office say "一句話" [--channel C] [--tab TAB] [--by-owne
                 case $x in *[!0-9]*) continue;; esac; TN=$x; TF="$TASK_DIR/$x.tsv"; here_tab
                 ! event_close || say "任務 #${TN} 自動收了：${ECP}"
             done
-            task_list autodone | while IFS=$US read -r x y; do         # (#259) a card not for jay, every action done 2 hours, no 驗證: closed, jay not woken
+            rs_part rs_autodone task list --autodone | while IFS=$US read -r x y; do   # (#259) a card not for jay, every action done 2 hours, no 驗證: closed, jay not woken
                 case $x in ""|*[!0-9]*) continue;; esac
                 ( JSON_OUT=; QUIET=1 cmd_task done "$x" "內部卡做完自動收" --proof "$y" ) >/dev/null 2>&1 3>/dev/null && say "任務 #${x} 自動收了：${y}"
             done
-            out=$(TASK_IDLE=$((idle * 60)) TASK_EVS=",$(event_kinds)" task_list patrol)
+            dw=$(down_win); out=$(TASK_IDLE=$((idle * 60)) TASK_EVS=",$(event_kinds)" TASK_DOWN=$dw rs_part rs_patrol task list --patrol)
             uw=$(printf '%s\n' "$out" | awk -F"$US" '$2 == "unwired" && !s[$3]++ { print $3 }' | LC_ALL=C sort)
             printf '%s\n' "$out" | awk -F"$US" '$2 == "timeup"' | while IFS=$US read -r id why j ag t x ch k; do   # a time waited for came: met, woken
                 TN=$id; TF="$TASK_DIR/$id.tsv"; here_tab; task_add met "" "$j|time"
