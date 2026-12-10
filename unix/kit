@@ -56,6 +56,9 @@ KIT_VERSION=$(cat "$KIT_LIB/VERSION" 2>/dev/null || cat "$KIT_LIB/../VERSION" 2>
 # what programs read (kit api): MAJOR.MINOR; MAJOR +1 when something changes incompatibly, MINOR +1 when fields or
 # commands are added. kit.ps1 has the same.
 KIT_API=1.68
+# 1: kit task, kit pending are kit-rs's only (#291, no bash for them): kit self-update does not go to such a version unless
+# its kit-rs can be placed (rs_place check), kit stays as it is then
+KIT_NEEDS_RS=0
 KIT_CONF=${AGENTKIT_CONFIG:-$HOME/.config/agentkit}
 KIT_SRC=${AGENTKIT_SOURCES:-$HOME/agentkit}
 MACHINE="$KIT_CONF/machine.yaml"
@@ -9812,11 +9815,12 @@ EOF
     fi
 }
 
-rs_place() { # rs_place COMMIT : kit self-update's kit-rs (#291). CI keeps ~/src/kit-rs.git, a bare repo (the public repo takes
+rs_place() { # rs_place COMMIT [check] : kit self-update's kit-rs (#291). CI keeps ~/src/kit-rs.git, a bare repo (the public repo takes
     # no executables), at its kit-rs branch: COMMIT, kit-rs-<os>-<cpu>, SHA256SUMS. The one for this machine goes next to kit
     # only when it was built from COMMIT, its sha256 (computed here) is the record's (with approvals: the signed approved.txt,
     # whose kit-rs line names COMMIT; else SHA256SUMS, as trusted as CI who put it there) and it says COMMIT itself. Else
-    # none (bash does everything), and why: said, and kept as state rs why
+    # none (bash does everything), and why: said, and kept as state rs why. check: only whether it could be placed (RS_WHY
+    # why not, 1), nothing placed, taken away or said
     local g="$HOME/src/kit-rs.git" p f c w s why="" t="$KIT_LIB/kit-rs.new"
     [ -x "$KIT_LIB/kit-rs" ] && [ "$("$KIT_LIB/kit-rs" --commit 2>/dev/null)" = "$1" ] && return 0   # (placed by an earlier self-update)
     case $(uname -s)-$(uname -m) in Linux-x86_64) p=linux-x86_64;; Darwin-arm64) p=darwin-aarch64;; *) p="";; esac
@@ -9834,6 +9838,7 @@ rs_place() { # rs_place COMMIT : kit self-update's kit-rs (#291). CI keeps ~/src
         if [ "$s" != "$w" ]; then why="$f 的 sha256 ${s:0:12} 跟$([ -n "$M_APPROVALS" ] && echo 核准紀錄 || echo SHA256SUMS)的 ${w:0:12} 不一樣"
         else chmod 755 "$t"; [ "$("$t" --commit 2>/dev/null)" = "$1" ] || why="$f 在這台跑不起來，或說它不是這一版"; fi
     fi
+    if [ -n "${2:-}" ]; then rm -f "$t"; RS_WHY=$why; [ -z "$why" ]; return; fi
     if [ -z "$why" ]; then mv -f "$t" "$KIT_LIB/kit-rs"; state_set rs why; say "kit：kit-rs 放好了（${f}，sha256 對過$([ -n "$M_APPROVALS" ] && echo 核准紀錄 || echo SHA256SUMS)）"
     else rm -f "$t" "$KIT_LIB/kit-rs"; state_set rs why "$why"; say "kit：沒放 kit-rs（${why}），照舊全用 bash"; fi
 }
@@ -9860,6 +9865,12 @@ cmd_self_update() { # reinstall kit: the approved commit (approvals), else what 
         ahead=$(git -C "$repo" rev-list --count '@{u}..HEAD' 2>/dev/null) || ahead=0
     else
         say "kit：$repo 現在的分支沒有 upstream，裝的是本機的 HEAD（可能有還沒過 CI 的 commit）"
+    fi
+    # (#291) a version whose kit task, kit pending are kit-rs's only: not gone to without its kit-rs (it would leave the tabs
+    # and git's commit-msg hook with no kit task); kit as it is, why said
+    local to; to=$(git -C "$repo" rev-parse -q --verify "${rev:-HEAD}^{commit}" 2>/dev/null) || to=""
+    if [ -n "$to" ] && [ "$to" != "$before" ] && git -C "$repo" show "$to:unix/kit" 2>/dev/null | grep -q '^KIT_NEEDS_RS=1' && ! rs_place "$to" check; then
+        die_c no-kit-rs "不更新到 ${to:0:12}：那一版的 kit task、kit pending 只有新版 kit（kit-rs），可是它的 kit-rs 放不上來（${RS_WHY}）；kit 維持 $(cat "$KIT_LIB/VERSION" 2>/dev/null)（${before:0:12}）"
     fi
     sh "$repo/unix/install.sh" --quiet ${rev:+--rev "$rev"} || die "重新安裝失敗"
     now=$(cat "$KIT_LIB/.rev" 2>/dev/null)

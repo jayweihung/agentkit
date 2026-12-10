@@ -4,6 +4,7 @@
 cd "$T"
 # ---------- install / self-update / uninstall --self ----------
 R="$T/clone"; mkdir -p "$R"; cp -R "$HERE/../unix" "$HERE/../templates" "$HERE/../tools" "$HERE/../VERSION" "$R/"
+perl -pi -e 's/^KIT_NEEDS_RS=1/KIT_NEEDS_RS=0/' "$R/unix/kit"   # (self-update below goes to versions with no kit-rs; one that needs it: its own check)
 ( cd "$R" && git init -q && git add -A && git -c user.name=t -c user.email=t@t commit -qm v1 )
 U="$T/clone2"; git clone -q "$R" "$U"
 touch "$HOME/.bashrc"
@@ -55,6 +56,13 @@ if [ -n "$RP" ]; then
     check "self-update: a kit-rs whose sha256 is not the one in its SHA256SUMS is not placed" '[ ! -e "$KL/kit-rs" ] && [ ! -e "$KL/kit-rs.new" ] && echo "$out" | grep -qF "kit-rs-$RP 的 sha256 " && echo "$out" | grep -qF "跟SHA256SUMS的 012345678901 不一樣"'
     printf '#!/bin/sh\necho old\n' > "$KL/kit-rs"; chmod 755 "$KL/kit-rs"; krs 1111111111111111111111111111111111111111; out=$("$HOME/.local/bin/kit" self-update 2>&1)
     check "self-update: kit-rs built from another commit is not placed, and the one there from before is taken away" '[ ! -e "$KL/kit-rs" ] && echo "$out" | grep -qF "~/src/kit-rs.git 的 kit-rs 是 111111111111 編的，不是這一版"'
+    # a version whose kit task is kit-rs's only (KIT_NEEDS_RS=1) and no kit-rs of it to place: not gone to, kit as it was, why said
+    ( cd "$R" && perl -pi -e 's/^KIT_NEEDS_RS=0/KIT_NEEDS_RS=1/' unix/kit && echo 0.1.2 > VERSION && git -c user.name=t -c user.email=t@t commit -qam "needs kit-rs" ); kn=$(git -C "$R" rev-parse HEAD)
+    v=$("$HOME/.local/bin/kit" --version); out=$("$HOME/.local/bin/kit" self-update 2>&1); r=$?
+    check "self-update to a version that needs kit-rs, its kit-rs not there: not updated (exit 1), kit as it was, why said" '[ $r = 1 ] && [ "$("$HOME/.local/bin/kit" --version)" = "$v" ] && [ "$(cat "$KL/.rev")" = "$kc" ] && echo "$out" | grep -qF "不更新到 ${kn:0:12}：那一版的 kit task、kit pending 只有新版 kit（kit-rs），可是它的 kit-rs 放不上來（~/src/kit-rs.git 的 kit-rs 是 111111111111 編的，不是這一版）"'
+    krs "$kn"; out=$("$HOME/.local/bin/kit" self-update 2>&1)
+    check "self-update to a version that needs kit-rs, its kit-rs there: updated, kit-rs placed" '"$HOME/.local/bin/kit" --version | grep -q "kit 0.1.2" && [ "$("$KL/kit-rs" --commit)" = "$kn" ]'
+    git -C "$R" reset -q --hard HEAD~1; "$HOME/.local/bin/kit" self-update >/dev/null 2>&1   # (back to 0.1.1, for what follows)
     rm -f "$KL/kit-rs"
 fi
 sh "$U/unix/install.sh" --quiet --rev nosuch >/dev/null 2>&1; r1=$?; v=$("$HOME/.local/bin/kit" --version)
