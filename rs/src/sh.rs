@@ -85,7 +85,7 @@ impl Sh {
                 if !m.is_empty() {
                     return m;
                 }
-                cmd_out("hostname", &["-s"]).or_else(|| cmd_out("uname", &["-n"])).unwrap_or_default()
+                crate::pending::host()
             })
             .clone()
     }
@@ -121,7 +121,8 @@ impl Sh {
         if t.is_empty() {
             t = env("HC_TERMINAL_ID");
         }
-        if t.is_empty() && env("KIT_TAB_PARENTS") != b"0" && env("KIT_TASKS_HERE").is_empty() {
+        // (Windows: kit.ps1's Here-Tab looks at no parent: none there either)
+        if t.is_empty() && !cfg!(windows) && env("KIT_TAB_PARENTS") != b"0" && env("KIT_TASKS_HERE").is_empty() {
             t = std::env::var_os("KIT_RS_TOP")?.into_encoded_bytes();
         }
         if far_tab(&t) {
@@ -390,10 +391,27 @@ pub fn proc_ppid(p: i64) -> i64 {
     if std::env::var("KIT_PROC_TOP").ok().and_then(|v| v.parse::<i64>().ok()) == Some(p) {
         return 0;
     }
+    if cfg!(windows) {
+        return ppid_win(p);
+    }
     cmd_out("ps", &["-o", "ppid=", "-p", &p.to_string()]).map(|v| crate::awk::num(&v) as i64).unwrap_or(0)
 }
 
+#[cfg(windows)]
+fn ppid_win(p: i64) -> i64 {
+    u32::try_from(p).map_or(0, |p| crate::os::ppid_of(p) as i64)
+}
+#[cfg(unix)]
+fn ppid_win(_: i64) -> i64 {
+    0
+}
+
 /// proc_start PID : its start time as ps says it, blanks made one
+#[cfg(windows)]
+pub fn proc_start(p: &[u8]) -> B {
+    s(p).parse::<u32>().ok().and_then(crate::os::proc_start).unwrap_or_default().into_bytes() // (kit.ps1's Proc-Start there)
+}
+#[cfg(unix)]
 pub fn proc_start(p: &[u8]) -> B {
     let o = cmd_out("ps", &["-o", "lstart=", "-p", &s(p)]).unwrap_or_default();
     o.split(|&c| c == b'\n').map(|l| crate::awk::words(l).join(&b' ')).collect::<Vec<B>>().join(&b'\n')
@@ -461,8 +479,13 @@ pub fn far_tab(s: &[u8]) -> bool {
 pub fn in_path(n: &str) -> Option<PathBuf> {
     use crate::os::PermissionsExt;
     let path = std::env::var_os("PATH")?;
-    let n = if cfg!(windows) { format!("{n}.exe") } else { n.to_string() }; // (Windows: what Command::new(NAME) runs)
-    std::env::split_paths(&path).map(|d| d.join(&n)).find(|f| f.metadata().is_ok_and(|m| m.is_file() && m.permissions().mode() & 0o111 != 0))
+    // (Windows: NAME with each PATHEXT ending in turn, folder by folder, as cmd finds it: hc.exe; the tests' hc.cmd)
+    let names: Vec<String> = if cfg!(windows) {
+        std::env::var("PATHEXT").unwrap_or_else(|_| ".COM;.EXE;.BAT;.CMD".into()).split(';').filter(|e| !e.is_empty()).map(|e| format!("{n}{}", e.to_ascii_lowercase())).collect()
+    } else {
+        vec![n.to_string()]
+    };
+    std::env::split_paths(&path).find_map(|d| names.iter().map(|x| d.join(x)).find(|f| f.metadata().is_ok_and(|m| m.is_file() && m.permissions().mode() & 0o111 != 0)))
 }
 
 /// $(CMD ARGS 2>/dev/null): its output, the new lines at its end taken off; none when it failed.
@@ -479,8 +502,21 @@ pub fn cmd_out(c: &str, a: &[&str]) -> Option<B> {
 }
 
 /// date ARGS (as bash runs it: the date on PATH, the time zone here).
+#[cfg(unix)]
 pub fn date(a: &[&str]) -> Option<String> {
     cmd_out("date", a).map(|v| s(&v))
+}
+/// date [-d @T | -r T] +FORMAT, Windows: no date there, the formats kit-rs asks for, local time (os::strftime)
+#[cfg(windows)]
+pub fn date(a: &[&str]) -> Option<String> {
+    let now = || std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_secs() as i64);
+    let (t, f) = match a {
+        [f] => (now(), *f),
+        ["-d", at, f] => (at.strip_prefix('@')?.parse().ok()?, *f),
+        ["-r", t, f] => (t.parse().ok()?, *f),
+        _ => return None,
+    };
+    crate::os::strftime(t, f.strip_prefix('+')?)
 }
 /// date -d @T FMT || date -r T FMT
 pub fn date_at(t: i64, fmt: &str) -> Option<String> {

@@ -623,7 +623,7 @@ impl<'a> Run<'a> {
         }
         let mut l = bb!(n(self.sh.now()), "\t", kd, "\t", wkey, "\t", rs, "\t", note, "\t", self.hagent, "\t", self.htab);
         if !o.from.is_empty() {
-            let h = cmd_out("hostname", &["-s"]).or_else(|| cmd_out("uname", &["-n"])).unwrap_or_default();
+            let h = crate::pending::host();
             l.extend_from_slice(&bb!("\t", o.from, "\t", h));
         }
         l.push(b'\n');

@@ -882,6 +882,9 @@ impl<'a> Run<'a> {
             id = bb!(n(self.sh.now()), "-", n(me));
         }
         let mut found = false;
+        if cfg!(windows) && !keep {
+            return Err(Stop::Bail("pend-win")); // (Windows: the agent's process and its tab are kit.ps1's to find, Win-Peb)
+        }
         if !pid.is_empty() {
             if !crate::pending::alive(&pid) {
                 return die("no-agent", bb!("沒有這個程序：", pid));

@@ -115,7 +115,27 @@ mod win {
     }
     /// The process that started this one (0: not found).
     pub fn parent_id() -> u32 {
-        let me = std::process::id();
+        ppid_raw(std::process::id())
+    }
+    /// kit.ps1's Proc-Parent: P's parent, 0 when none or when it started after P (a newer process with that pid)
+    pub fn ppid_of(p: u32) -> u32 {
+        let q = ppid_raw(p);
+        let t = |x: u32| unsafe {
+            let h = OpenProcess(0x1000, 0, x);
+            if h == 0 {
+                return None;
+            }
+            let (mut c, mut e, mut k, mut u) = (0u64, 0u64, 0u64, 0u64);
+            let ok = GetProcessTimes(h, &mut c, &mut e, &mut k, &mut u) != 0;
+            CloseHandle(h);
+            ok.then_some(c)
+        };
+        match (t(q), t(p)) {
+            (Some(a), Some(b)) if q != 0 && a <= b => q,
+            _ => 0,
+        }
+    }
+    fn ppid_raw(me: u32) -> u32 {
         unsafe {
             let h = CreateToolhelp32Snapshot(2, 0); // TH32CS_SNAPPROCESS
             if h == -1 {
@@ -197,5 +217,41 @@ mod win {
             }
             _mkgmtime64(&mut tm) - t
         }
+    }
+
+    /// date +F at T, local time: %Y %m %d %H %M %S %u %F %s %z %% (others: none, as a date that fails)
+    pub fn strftime(t: i64, f: &str) -> Option<String> {
+        let mut tm = Tm([0; 9]);
+        let off = unsafe {
+            if _localtime64_s(&mut tm, &t) != 0 {
+                return None;
+            }
+            let mut g = Tm(tm.0);
+            _mkgmtime64(&mut g) - t
+        };
+        let [sec, min, hour, mday, mon, year, wday, ..] = tm.0;
+        let mut o = String::new();
+        let mut it = f.chars();
+        while let Some(c) = it.next() {
+            if c != '%' {
+                o.push(c);
+                continue;
+            }
+            match it.next()? {
+                'Y' => o += &(year + 1900).to_string(),
+                'm' => o += &format!("{:02}", mon + 1),
+                'd' => o += &format!("{mday:02}"),
+                'H' => o += &format!("{hour:02}"),
+                'M' => o += &format!("{min:02}"),
+                'S' => o += &format!("{sec:02}"),
+                'u' => o += &(if wday == 0 { 7 } else { wday }).to_string(),
+                'F' => o += &format!("{}-{:02}-{mday:02}", year + 1900, mon + 1),
+                's' => o += &t.to_string(),
+                'z' => o += &format!("{}{:02}{:02}", if off < 0 { '-' } else { '+' }, off.abs() / 3600, off.abs() / 60 % 60),
+                '%' => o.push('%'),
+                _ => return None,
+            }
+        }
+        Some(o)
     }
 }
