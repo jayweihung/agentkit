@@ -241,6 +241,36 @@ fn is_exec(p: &[u8]) -> bool {
     }
     unsafe { access(c.as_ptr(), 1) == 0 }
 }
+/// [ -w P ] && [ -x P ]
+fn w_ok(p: &[u8]) -> bool {
+    use std::os::unix::ffi::OsStrExt;
+    let c = std::ffi::CString::new(std::ffi::OsStr::from_bytes(p).as_bytes()).unwrap_or_default();
+    extern "C" {
+        fn access(path: *const std::os::raw::c_char, mode: i32) -> i32;
+    }
+    unsafe { access(c.as_ptr(), 3) == 0 }
+}
+/// mkdir -p P, then files written in it: P a folder this user can write, or the nearest folder there above it
+fn can_make(p: &[u8]) -> bool {
+    if std::fs::symlink_metadata(bp(p)).is_ok() {
+        return is_dir(p) && w_ok(p);
+    }
+    let i = p.iter().rposition(|&c| c == b'/').unwrap_or(0);
+    i > 0 && can_make(&p[..i])
+}
+/// rm -rf P (its folder's part: can_make) takes all of it
+fn deletable(p: &[u8]) -> bool {
+    match std::fs::symlink_metadata(bp(p)) {
+        Ok(m) if m.is_dir() => {
+            w_ok(p)
+                && match std::fs::read_dir(bp(p)) {
+                    Ok(r) => r.into_iter().all(|e| e.is_ok_and(|e| deletable(&cat(&[p, b"/", &e.file_name().into_encoded_bytes()])))),
+                    Err(_) => false,
+                }
+        }
+        _ => true,
+    }
+}
 /// LC_ALL=C grep -qI . FILE: text (grep -I) with a line that has a character
 fn text(d: &[u8]) -> bool {
     !crate::check::binary(d) && d.iter().any(|&c| c != b'\n')
@@ -1186,6 +1216,16 @@ impl Col {
             return self.die("error", "--path 不能有 .. 或 .".as_bytes());
         }
 
+        // what bash would say and go on from (a write that fails: the shell's, rm's, mkdir's, cp's own words), or say twice
+        // after kit-rs gave it back past the download (yaml's errors; the download said again when it could not be kept):
+        // bash's from the start
+        if !look {
+            let held = self.held.as_ref().is_some_and(|h| !h.is_empty());
+            let ds = [cat(&[&dir, b"/skills"]), cat(&[&dir, b"/plugins"])];
+            if held || !can_make(&self.cache()) || !can_make(&dir) || ds.iter().any(|d| !can_make(d)) || (!name.is_empty() && ds.iter().any(|d| !deletable(&cat(&[d, b"/", &name])))) {
+                return self.odd();
+            }
+        }
         let tmp = self.mktemp("kit-collect")?;
         self.tmp = Some(tmp.clone());
         let mut repo = cat(&[&tmp, b"/repo"]);
@@ -1336,6 +1376,9 @@ impl Col {
         let dst = cat(&[&dir, b"/skills/", &name]);
         if exists(&dst) && self.lock_get(&dir, &name)?.is_empty() && !cx.force {
             return self.die("error", &cat(&[&basename(&dir), " 已經有 skill:".as_bytes(), &name, "，而且不是 collect 收的（要整份換掉加 --force，或用 --name 換名字）".as_bytes()]));
+        }
+        if !deletable(&dst) {
+            return self.odd(); // (rm -rf's own words)
         }
         // license: the skill's own, else the repo's
         let Some(lic) = self.license(&src, &cx.repo)? else {
@@ -1509,6 +1552,9 @@ impl Col {
         if !cx.look && crate::sh::valid_name(&n) && awk_num(&n) {
             return self.odd();
         }
+        if !cx.look && !deletable(&dst) {
+            return self.odd(); // (rm -rf's own words)
+        }
         let mut ex: &[u8] = b"";
         if exists(&dst) {
             ex = if self.lock_get(&dir, &n)?.is_empty() { b"own" } else { b"collected" };
@@ -1624,6 +1670,9 @@ impl Col {
             if awk_odd(n) || non_ascii(&cut_f(l, 2)) || non_ascii(&cut_f(l, 5)) {
                 return self.odd();
             }
+        }
+        if ls.iter().any(&todo) && !can_make(dir) {
+            return self.odd(); // (lock_set's: the shell's own words)
         }
         let tmp = self.mktemp("kit-dates")?;
         self.tmp = Some(tmp.clone());

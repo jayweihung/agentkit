@@ -59,7 +59,7 @@ base() { mkdir -p "$H" "$S" "$U" "$P/tmp"
     sk "$p/skills/one" one; mkrepo plug
     printf 'name: src\ncollect_sources: [file://%s]\n' "$U" > "$S/kit.yaml"
 }
-nz() { sed -E 's#kit-(collect|dates)\.[A-Za-z0-9]+#kit-\1.X#g'; }
+nz() { sed -E 's#kit-(collect|dates)\.[A-Za-z0-9]+#kit-\1.X#g; s#(cache/collect/[0-9a-f]+)\.[0-9]+#\1.PID#g'; }   # (the temp folder's name, bash's $$)
 tree() { [ -d "$1" ] || return 0; ( cd "$1" && find . -print | LC_ALL=C sort | while IFS= read -r f; do
     if [ -f "$f" ] && [ ! -L "$f" ]; then echo "$f $(ls -ld "$f" | cut -c1-10) $(cksum < "$f")"; else echo "$f $(ls -ld "$f" | cut -c1-10)"; fi; done ); }
 state() {
@@ -72,7 +72,7 @@ n_case=0; bad=""; did=""; n_odd=0
 case_() { # case_ NAME SETUP ARGS... (ODD=1: one kit-rs leaves to bash; CWD: where it runs, set by SETUP)
     local name=$1 setup=$2 side c; shift 2
     for side in off "$WR"; do
-        rm -rf "$P"; mkdir -p "$P"; CWD=""; base; $setup; : > "$CODES"
+        chmod -R u+w "$P" 2>/dev/null; rm -rf "$P"; mkdir -p "$P"; CWD=""; base; $setup; : > "$CODES"
         ( cd "${CWD:-$S}" && HOME=$H AGENTKIT_CONFIG=$C TMPDIR=$P/tmp KIT_RS=$side KIT_RS_LOG=$FALL "$KIT" collect "$@" > "$P/o" 2> "$P/e"; echo $? > "$P/rc" )
         state "$name-$([ "$side" = off ] && echo bash || echo rs)"
     done
@@ -200,6 +200,19 @@ hookstr() { perl -pi -e 's#"hooks": \[[^]]*\]#"hooks": "./hooks/a.json"#' "$U/pl
 ODD=1 case_ odd_hookstr hookstr "file://$U/plug" --skip hooks/band
 globsrc() { printf 'name: src\ncollect_sources: [file://%s/*]\n' "$U" > "$S/kit.yaml"; }
 ODD=1 case_ odd_glob globsrc "file://$U/foo"
+# a write bash would fail at and go on from, saying the shell's, rm's, mkdir's or cp's words (a folder it cannot write: the
+# source, its skills/, a skill there to replace, the kept downloads), yaml's errors (said again after a download given
+# back): bash's from the start (--look: kit-rs's, its yaml errors as bash's)
+yamlerr() { printf 'oops\n' >> "$S/kit.yaml"; }
+case_ yamlerr_look yamlerr "file://$U/foo" --look
+ODD=1 case_ odd_yamlerr yamlerr "file://$U/foo"
+if [ "$(id -u)" != 0 ]; then
+    rosrc() { chmod 555 "$S"; }; ODD=1 case_ odd_rosrc rosrc "file://$U/foo"
+    roskills() { mkdir -p "$S/skills"; chmod 555 "$S/skills"; }; ODD=1 case_ odd_roskills roskills "file://$U/foo"
+    rodst() { again; chmod 555 "$S/skills/foo/scripts"; }; ODD=1 case_ odd_rodst rodst foo; ODD=1 case_ odd_rodst_url rodst "file://$U/foo"
+    rocache() { mkdir -p "$C/cache/collect"; chmod 555 "$C/cache/collect"; }; ODD=1 case_ odd_rocache rocache "file://$U/foo"
+    rodates() { dates; chmod 555 "$S"; }; ODD=1 case_ odd_rodates rodates --dates
+else echo "skip: root (every folder writable to it)"; fi
 
 check "kit collect: kit-rs the same as bash in all $n_case cases (words, exit code, the files, the lock, kept downloads, TMPDIR)" '[ -z "$bad" ]'
 check "kit collect: kit-rs did each itself (not 3), and gave bash only the $n_odd it leaves to it" '[ -z "$did" ]'
@@ -227,5 +240,7 @@ check "kit collect (bash and kit-rs): a lock's skip with .., empty or from /, a 
     ! grep -q "^pwned" "$R/lock_url-bash" "$R/lock_url-rs" "$R/dates_dash-bash" "$R/dates_dash-rs"'
 check "kit collect by kit-rs: the kept download used (nothing downloaded), a new commit downloaded, one an hour old taken away" '
     ! r again | grep -q 下載 && r again_new | grep -q 下載 && ! r stale | grep -qx 0123abc && r stale | grep -qx fresh'
+check "kit collect by kit-rs: --look with yaml errors in kit.yaml: said as bash, JSON on stdout" 'r yamlerr_look | grep -qF "expected key: value" && r yamlerr_look | grep -q "^== rc 0"'
 [ -z "${KIT_RS_LOG:-}" ] || cat "$FALL" >> "$KIT_RS_LOG"
+chmod -R u+w "$T" 2>/dev/null
 finish
