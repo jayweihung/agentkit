@@ -1,7 +1,7 @@
 @echo off
 rem kit for Windows: runs lib\kit.ps1 (kept out of PATH so PowerShell never runs the .ps1 directly). Works from cmd and PowerShell.
-rem kit task list|show|mine ..., kit task stopcheck --json, kit pending --json, kit channel list|show ... (#291; as kit.ps1
-rem hands them over): lib\kit-rs.exe of this commit (kit self-update put it there) without starting PowerShell; not there,
+rem kit task list|show|mine|act|say|set|new ..., kit task stopcheck --json, kit pending --json, kit pending add|done ...,
+rem kit event ..., kit channel list|show ... (#291; as kit.ps1 hands them over): lib\kit-rs.exe of this commit (kit self-update put it there) without starting PowerShell; not there,
 rem not this commit's, or it said 3: kit.ps1
 setlocal
 if defined KIT_RS goto ps
@@ -10,6 +10,13 @@ if not exist "%~dp0lib\kit-rs.exe" goto ps
 if "%~1"=="task" if "%~2"=="list" goto rs
 if "%~1"=="task" if "%~2"=="show" goto rs
 if "%~1"=="task" if "%~2"=="mine" goto rs
+if "%~1"=="task" if "%~2"=="act" goto rs
+if "%~1"=="task" if "%~2"=="say" goto rs
+if "%~1"=="task" if "%~2"=="set" goto rs
+if "%~1"=="task" if "%~2"=="new" goto rs
+if "%~1"=="pending" if "%~2"=="add" goto rs
+if "%~1"=="pending" if "%~2"=="done" goto rs
+if "%~1"=="event" if not "%~2"=="" goto rs
 if "%~1"=="channel" if "%~2"=="list" goto rs
 if "%~1"=="channel" if "%~2"=="show" goto rs
 if "%~1"=="task" if "%~2"=="stopcheck" if "%~3"=="--json" if "%~4"=="" goto rs
@@ -25,6 +32,7 @@ if not "%KIT_RS_HAS%"=="%KIT_RS_REV%" goto ps
 set "HOME=%USERPROFILE%"
 if not defined AGENTKIT_CONFIG set "AGENTKIT_CONFIG=%USERPROFILE%/.config/agentkit"
 set "KIT_RS_TOP="
+set "KIT_RS_PS1=%~dp0lib\kit.ps1"
 "%~dp0lib\kit-rs.exe" %*
 if not "%ERRORLEVEL%"=="3" exit /b %ERRORLEVEL%
 :ps

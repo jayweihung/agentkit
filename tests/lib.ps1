@@ -48,12 +48,12 @@ if ($env:KIT_RS -and $env:KIT_RS -cne 'off' -and -not $env:KIT_RS_CHECK -and (Te
     if ($rc0 -and $rv0 -ceq $rc0) { $script:RsExe = $env:KIT_RS }
 }
 function Rs-Hands($a) { $n = @($a).Count; $j = @($a) -join "`t"   # (as kit.ps1's)
-    ($n -ge 2 -and $a[0] -ceq 'task' -and $a[1] -cin 'list', 'show', 'mine') -or $j -ceq "task`tstopcheck`t--json" -or $j -ceq "pending`t--json" -or ($n -ge 2 -and $a[0] -ceq 'channel' -and $a[1] -cin 'list', 'show') }
+    ($n -ge 2 -and $a[0] -ceq 'task' -and $a[1] -cin 'list', 'show', 'mine', 'act', 'say', 'set', 'new') -or $j -ceq "task`tstopcheck`t--json" -or $j -ceq "pending`t--json" -or ($n -ge 2 -and $a[0] -ceq 'channel' -and $a[1] -cin 'list', 'show') -or ($n -ge 2 -and $a[0] -ceq 'pending' -and $a[1] -cin 'add', 'done') -or ($n -ge 1 -and $a[0] -ceq 'event') }
 function Rs-Run([bool]$err, $a) { # kit-rs.exe A (its env as kit.cmd sets it): $true when it did it (out, rc set), $false when it said 3
     $a = @($a | ForEach-Object { [string]$_ })
     if (-not ($script:RsExe -and $Kit -ceq $script:RepoKit -and (Rs-Hands $a))) { return $false }
-    $keep = @{}; foreach ($k in 'HOME', 'AGENTKIT_CONFIG', 'KIT_RS_TOP') { $keep[$k] = [Environment]::GetEnvironmentVariable($k) }
-    if ($OnWindows) { $env:HOME = $env:USERPROFILE }; if (-not $env:AGENTKIT_CONFIG) { $env:AGENTKIT_CONFIG = Join-Path $env:HOME '.config/agentkit' }; Remove-Item env:KIT_RS_TOP -ErrorAction SilentlyContinue
+    $keep = @{}; foreach ($k in 'HOME', 'AGENTKIT_CONFIG', 'KIT_RS_TOP', 'KIT_RS_PS1') { $keep[$k] = [Environment]::GetEnvironmentVariable($k) }
+    if ($OnWindows) { $env:HOME = $env:USERPROFILE }; if (-not $env:AGENTKIT_CONFIG) { $env:AGENTKIT_CONFIG = Join-Path $env:HOME '.config/agentkit' }; Remove-Item env:KIT_RS_TOP -ErrorAction SilentlyContinue; $env:KIT_RS_PS1 = $Kit
     try { $o = if ($err) { & $script:RsExe @a 2>&1 | ForEach-Object { "$_" } } else { & $script:RsExe @a 2>$null | ForEach-Object { "$_" } }; $r = $LASTEXITCODE }
     finally { foreach ($k in $keep.Keys) { [Environment]::SetEnvironmentVariable($k, $keep[$k]) } }
     if ($r -eq 3) { return $false }

@@ -13190,21 +13190,22 @@ kit - 管理 AI 寫程式工具的 rule、skill、MCP 和 agent
 # ---------- main ----------
 $cmd = if ($args.Count -gt 0) { [string]$args[0] } else { '' }
 $rest = if ($args.Count -gt 1) { @($args[1..($args.Count - 1)]) } else { @() }
-# kit task list|show|mine ..., kit task stopcheck --json, kit pending --json, kit channel list|show ... (#291; the same in
+# kit task list|show|mine|act|say|set|new ..., kit task stopcheck --json, kit pending --json, kit pending add|done ..., kit event ...,
+# kit channel list|show ... (#291; the same in
 # kit.cmd, the sh kit install.ps1 writes, tests/lib.ps1): kit-rs.exe of this commit does them (next to kit.ps1, put there
 # by kit self-update; tests: KIT_RS), as unix/kit hands them to kit-rs. Not there, not this commit's, or it said 3 (cards
 # on another machine, no tab here): kit.ps1's own below. KIT_RS=off: never
 $rsa = @($args | ForEach-Object { [string]$_ })
 function Rs-Hands($a) { $n = @($a).Count; $j = @($a) -join "`t"
-    ($n -ge 2 -and $a[0] -ceq 'task' -and $a[1] -cin 'list', 'show', 'mine') -or $j -ceq "task`tstopcheck`t--json" -or $j -ceq "pending`t--json" -or ($n -ge 2 -and $a[0] -ceq 'channel' -and $a[1] -cin 'list', 'show') }
+    ($n -ge 2 -and $a[0] -ceq 'task' -and $a[1] -cin 'list', 'show', 'mine', 'act', 'say', 'set', 'new') -or $j -ceq "task`tstopcheck`t--json" -or $j -ceq "pending`t--json" -or ($n -ge 2 -and $a[0] -ceq 'channel' -and $a[1] -cin 'list', 'show') -or ($n -ge 2 -and $a[0] -ceq 'pending' -and $a[1] -cin 'add', 'done') -or ($n -ge 1 -and $a[0] -ceq 'event') }
 if ($env:KIT_RS -cne 'off' -and -not $env:KIT_RS_CHECK -and (Rs-Hands $rsa)) {
     $rsb = if ($env:KIT_RS) { $env:KIT_RS } else { Join-Path $KitLib 'kit-rs.exe' }
     $rsf = Join-Path $KitLib '.rev'
     $rsc = if (Test-Path -LiteralPath $rsf -PathType Leaf) { (Read-Text $rsf).Trim() } else { "$(Git-Q -C $KitLib rev-parse HEAD)".Trim() }
     $rsv = ''; if ($rsc -and (Test-Path -LiteralPath $rsb -PathType Leaf)) { $old = $ErrorActionPreference; $ErrorActionPreference = 'Continue'; try { $rsv = "$(& $rsb --commit 2>$null)".Trim() } catch { } finally { $ErrorActionPreference = $old } }
     if ($rsv -and $rsv -ceq $rsc) {
-        $rse = @{}; foreach ($k in 'HOME', 'AGENTKIT_CONFIG', 'KIT_RS_PID', 'KIT_RS_TOP') { $rse[$k] = [Environment]::GetEnvironmentVariable($k) }
-        $env:HOME = $UserHome; $env:AGENTKIT_CONFIG = $KitConf; $env:KIT_RS_PID = "$PID"; Remove-Item env:KIT_RS_TOP -ErrorAction SilentlyContinue   # (kit-rs's paths: kit.ps1's)
+        $rse = @{}; foreach ($k in 'HOME', 'AGENTKIT_CONFIG', 'KIT_RS_PID', 'KIT_RS_TOP', 'KIT_RS_PS1') { $rse[$k] = [Environment]::GetEnvironmentVariable($k) }
+        $env:HOME = $UserHome; $env:AGENTKIT_CONFIG = $KitConf; $env:KIT_RS_PID = "$PID"; $env:KIT_RS_PS1 = $PSCommandPath; Remove-Item env:KIT_RS_TOP -ErrorAction SilentlyContinue   # (kit-rs's paths: kit.ps1's; KIT_RS_PS1: the kit it runs itself)
         $ErrorActionPreference = 'Continue'; & $rsb @rsa; $rsx = $LASTEXITCODE; $ErrorActionPreference = 'Stop'; if ($rsx -ne 3) { exit $rsx }
         foreach ($k in $rse.Keys) { [Environment]::SetEnvironmentVariable($k, $rse[$k]) }
     }
