@@ -1607,8 +1607,8 @@ mod t {
         assert_eq!(super::first_version(b"node v16.2.0\n"), b"16.2.0");
         assert_eq!(super::first_version(b"x 12 3.4.\n1.2"), b"3.4");
         assert_eq!(super::first_version(b"1..2 v9"), b"");
-        assert_eq!(super::url_id(b"https://u@github.com/a/b.git/"), b"github.com/a/b");
-        assert_eq!(super::url_id(b"git@github.com:a/b.git"), b"github.com/a/b");
+        assert_eq!(super::url_id(b"https://u@git.example.org/a/b.git/"), b"git.example.org/a/b");
+        assert_eq!(super::url_id(b"git@git.example.org:a/b.git"), b"git.example.org/a/b");
         assert_eq!(super::url_id(b"file:///tmp/up"), b"/tmp/up");
         assert!(super::pkg_ok(b"brew", b"node@20") && !super::pkg_ok(b"apt", b"node@20") && super::pkg_ok(b"scoop", b"extras/x") && !super::pkg_ok(b"brew", b"u/t/x"));
     }
