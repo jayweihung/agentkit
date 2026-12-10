@@ -4,6 +4,14 @@
 更新：`kit self-update`，再 `kit sync`；終端機程式整個關掉重開。
 **每台跑 agent 的電腦或主機都要更新**（例如連到的 Linux），不然那台的 agent 用不到新功能。
 
+## 0.32.48（2026-12-11）
+
+更新後要做：每台（Mac、Linux）`kit self-update`、`kit sync`。Windows 照舊由 kit.ps1 做（kit-rs.exe 也一起更新）。
+
+- **kit tab 全部交給 kit-rs（#291）**：`kit tab show` 的文字版、`kit tab rm`、`keep`、`bind`、`resume` 改由 kit-rs 做，印的字、tab.tsv、記憶、`hc send` 都跟舊版 bash 逐字一樣。編譯機量：`kit tab show` 125 ms→7 ms，`keep`、`rm`、`resume` 都從 30–70 ms 變 7 ms 左右。
+- **手機看的「誰在等你」交給 kit-rs（#291）**：`kit agents --open --json`（哪些 agent 開著、哪個在等你回、哪個還在背景跑東西）改由 kit-rs 做，結果跟 bash、kit.ps1 逐字一樣。8 個 agent 時 253 ms→82 ms。
+- 到這版為止，`kit office`、`kit channel`、`kit tab`、`kit agents`、`kit agent` 的子指令都已經由 kit-rs 做；特殊情況（例如參數有反斜線）仍交回 bash。
+
 ## 0.32.47（2026-12-11）
 
 更新後要做：每台（Mac、Linux）`kit self-update`、`kit sync`。Windows 照舊由 kit.ps1 做這些（kit-rs.exe 也一起更新）。有用核准紀錄（approvals=）的帳號（例如 root），更新後照常 `kit sync` 就好，不用重簽。
