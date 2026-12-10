@@ -4,6 +4,12 @@
 更新：`kit self-update`，再 `kit sync`；終端機程式整個關掉重開。
 **每台跑 agent 的電腦或主機都要更新**（例如連到的 Linux），不然那台的 agent 用不到新功能。
 
+## 0.32.49（2026-12-11）
+
+更新後要做：`kit self-update`、`kit sync`（Mac、Linux）。Windows 照舊。
+
+- **`kit self-update` 改由新版 kit（kit-rs）做（#291）**：換版前四件事都要對才放新版 kit：編出它的 commit、sha256 對得上簽過的核准紀錄、它自己報的版本、這台跑得起來；任何一件不對就不換。核准紀錄驗過簽章後只用驗過的那份內容。新版 kit 自己當掉時，舊版 kit 從頭重做一次，所以就算新版有錯，也一定更新得到修好的版本；安裝中途被殺，也不會同時跑兩次安裝。
+
 ## 0.32.48（2026-12-11）
 
 更新後要做：每台（Mac、Linux）`kit self-update`、`kit sync`。Windows 照舊由 kit.ps1 做（kit-rs.exe 也一起更新）。
