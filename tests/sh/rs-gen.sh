@@ -127,6 +127,8 @@ MC="$T/gmcp"; mkdir -p "$MC"
 printf '{"mcpServers": {"GitHub Server": {"command": "npx", "args": ["-y", "@acme/server-gh"], "env": {"GITHUB_TOKEN": "ghp_Zq7Lm2Xc9Vb4Nn8Kk3Jj6Hh1", "LOG": "info"}},\n "web": {"type": "http", "url": "https://mcp.example.com/mcp", "headers": {"Authorization": "Bearer tokVal-9f8e7d"}}}}\n' > "$MC/two.json"
 printf '\xef\xbb\xbf# a comment\nclaude mcp add ranged -- npx -y rng-srv@^1\n' > "$MC/c1.txt"; printf 'claude mcp add gone -- npx -y gone-srv@nope\n' > "$MC/c2.txt"
 printf '{"mcpServers": {"a": {"command": "x"}, ' > "$MC/bad.json"; printf '  \n# only\n' > "$MC/empty.txt"
+printf '#!/bin/sh\nfor a; do u=$a; done\necho "$*" >> "%s/curl.log"\ncase $u in *pysrv*) echo '"'"'{"info": {"version": "3.1.4"}}'"'"';; *) exit 22;; esac\n' "$T" > "$FB/curl"; chmod +x "$FB/curl"
+printf 'claude mcp add pyone -- uvx pysrv\n' > "$MC/py.txt"; printf 'claude mcp add pytwo -- uvx nopkg\n' > "$MC/py2.txt"
 printf '[mcp_servers.tomly]\ncommand = "uvx"\nargs = ["tomly-srv==1.0.0"]\n' > "$MC/c4.toml"
 SR="$T/gsr"; cp -R "$S0" "$SR"
 
@@ -206,6 +208,10 @@ STEPS=(
 "-|new|mcp|Bad|--config|$MC/c4.toml|--look"
 "-|new|mcp|x|--config|$MC/c4.toml|--to|nosuch|--look"
 "-|new|rule|x|--config|$MC/c4.toml"
+"KIT_PYPI_URL=http://PyPI.Test/pypi/|new|mcp|--config|$MC/py.txt|--look"
+"KIT_PYPI_URL=http://pypi.test/pypi|new|mcp|--config|$MC/py2.txt|--look"
+"KIT_PYPI_URL=http://pypi.test/pypi;ALLOW=1|new|mcp|--config|$MC/py.txt|--look"
+"KIT_PYPI_URL=http://pypi.test/pypi;ALLOW=2|new|mcp|--config|$MC/py.txt"
 "-|new|rule|x|--look"
 "-|new|rule|x|--from|--look"
 "-|new|mcp|--look"
@@ -261,10 +267,11 @@ runk() { # runk MODE I ENVS ARGS... : one step on a copy of $SR at $P (MODE b: b
     for x in ${ev[@]+"${ev[@]}"}; do case $x in
         RM=*) rm -f "$P/${x#RM=}";; PUT=*) : > "$P/${x#PUT=}";; CD=*) cd="$P/${x#CD=}";;
         BADZH=*) printf 'skill:s1\tdeadbeef0000\t舊的\r\nskill:s1\tbad\nrule:x\ty\n' > "$P/src/team/descriptions-zh.txt";;
+        ALLOW=1) printf 'allowed_hosts: [other.example]\n' >> "$P/src/team/kit.yaml";; ALLOW=2) printf 'allowed_hosts: [Other.example, pypi.test]\n' >> "$P/src/team/kit.yaml";;
         ROSTER=*) mkdir -p "$P/home/.claude/daemon"; printf '{"workers":[{"pid":5555,"sessionId":"%s","cwd":"%s"}]}\n' "$SID" "$PTP" > "$P/home/.claude/daemon/roster.json";;
         BADRULE=*) printf '# caf\351\n' > "$P/src/team/rules/latin1.md";;
         NUL=*) printf 'name: nulv\nbin: [nulv]\n' > "$P/src/team/tools/nulv.yaml"; cp "$F/nulv" "$FB/nulv";; esac; done
-    local ee=(); for x in ${ev[@]+"${ev[@]}"}; do case $x in RM=*|PUT=*|CD=*|BADZH=*|BADRULE=*|NUL=*|ROSTER=*) ;; *) ee+=("$x");; esac; done
+    local ee=(); for x in ${ev[@]+"${ev[@]}"}; do case $x in RM=*|PUT=*|CD=*|BADZH=*|BADRULE=*|NUL=*|ROSTER=*|ALLOW=*) ;; *) ee+=("$x");; esac; done
     ( cd "$cd" && env -u KIT_TAB -u HC_TERMINAL_ID ${ee[@]+"${ee[@]}"} AGENTKIT_CONFIG="$P/conf" PATH="$path" \
         KIT_RS=$( [ $m = b ] && echo off || echo "$F/kit-rs") $SIGPIPE "$KIT" "$@" > "$T/o.$m" 2> "$T/e.$m"; echo $? > "$T/c.$m" )
     rm -rf "$T/s.$m"; mv "$P" "$T/s.$m"
@@ -280,7 +287,7 @@ for st in "${STEPS[@]}"; do
         for x in o e c; do cmp -s "$T/$x.b" "$T/$x.r" || { echo "    $x: bash | kit-rs"; diff "$T/$x.b" "$T/$x.r" | head -n 8 | sed 's/^/      /'; }; done
         diff -r "$T/s.b" "$T/s.r" | head -n 10 | sed 's/^/    /'
     fi
-    for x in ${e//;/ }; do case $x in RM=*|PUT=*) x=${x#*=}; cp -p "$SR/$x" "$T/s.b/$x";; BADRULE=*) rm "$T/s.b/src/team/rules/latin1.md";; ROSTER=*) rm -r "$T/s.b/home/.claude/daemon";; esac; done   # (not left for the next steps)
+    for x in ${e//;/ }; do case $x in RM=*|PUT=*) x=${x#*=}; cp -p "$SR/$x" "$T/s.b/$x";; BADRULE=*) rm "$T/s.b/src/team/rules/latin1.md";; ROSTER=*) rm -r "$T/s.b/home/.claude/daemon";; ALLOW=*) cp -p "$SR/src/team/kit.yaml" "$T/s.b/src/team/kit.yaml";; esac; done   # (not left for the next steps)
     rm -f "$FB/nulv"; rm -rf "$SR"; mv "$T/s.b" "$SR"
 done
 nb=$(awk '$1 == 3' "$T/rs-exit" | wc -l | tr -d ' ')
@@ -290,6 +297,7 @@ check "kit-rs did them itself (but a rule bash greps its way, --look taken as a 
 check "kit describe by kit-rs: written for this very description, sorted, the others kept" 'grep -q "^skill:s1	[0-9a-f]\{12\}	又一次$" "$SR/src/team/descriptions-zh.txt" && grep -q "^rule:x	y$" "$SR/src/team/descriptions-zh.txt" && [ "$(LC_ALL=C sort "$SR/src/team/descriptions-zh.txt")" = "$(cat "$SR/src/team/descriptions-zh.txt")" ]'
 check "kit new --from by kit-rs: a skill's .md and (named in it) scripts/, not LICENSE, README, .git, links, caches; its hash in state.tsv" '[ -f "$SR/src/team/skills/sk/ref/more.md" ] && [ -f "$SR/src/team/skills/sk/scripts/go.sh" ] && [ ! -e "$SR/src/team/skills/sk/LICENSE" ] && [ ! -e "$SR/src/team/skills/sk/linked.md" ] && [ ! -e "$SR/src/team/skills/sk/scripts/__pycache__" ] && [ ! -e "$SR/src/plain/skills/plainsk/scripts" ] && grep -q "^from	skill:sk@$P/src/team	[0-9]" "$SR/conf/state.tsv"'
 check "kit new by kit-rs: the skeletons where kit.yaml is, in the first source, in --to's" '[ -f "$SR/src/team/skills/fresh/SKILL.md" ] && [ -f "$SR/src/plain/rules/p2.md" ] && [ -f "$SR/work/withkit/skills/local/SKILL.md" ] && grep -q "^description: （這個 MCP 做什麼" "$SR/src/team/mcp/fresh.yaml"'
+check "kit new mcp --config by kit-rs, a pip package: PyPI asked at KIT_PYPI_URL (its host lower case), not when allowed_hosts leaves it out" '[ "$(grep -c "pysrv/json" "$T/curl.log")" = 4 ] && grep -q "^-fsSL --max-time 20 http://PyPI.Test/pypi/pysrv/json$" "$T/curl.log" && grep -q "nopkg/json" "$T/curl.log"'
 # kit files, kit used by kit-rs (the steps above: the same as bash): what they say
 rm -rf "$P"; cp -R "$SR" "$P"
 kr() { ( cd "$T" && HOME="$HP" AGENTKIT_CONFIG="$P/conf" PATH="$F:$FB:$PATH" KIT_RS="$F/kit-rs" "$KIT" "$@" 2>&1 ); }
