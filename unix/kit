@@ -614,6 +614,10 @@ set_rules() { # set_rules FILE import|inline [MORE] : rule names on stdin; MORE 
 }
 apply_rules() { # apply_rules WANTED : the account's instructions (Claude, Codex, omp): the rules, and the python line
     # when one of the skills has kit's venv (a folder's own instructions never get it: kit only adds what it was asked to)
+    # kit-rs's (sync_files.rs, #291) when it is there; 3 (nothing written or said): bash's, apply_rules_sh
+    rs_sync sync-rules <<< "$1" || apply_rules_sh "$1"
+}
+apply_rules_sh() { # (apply_rules's, bash)
     local rules hint
     rules=$(printf '%s\n' "$1" | sed -n 's/^rule://p')
     hint=$(py_hint $(printf '%s\n' "$1" | sed -n 's/^skill://p'))

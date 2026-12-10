@@ -75,6 +75,9 @@ fn main() {
     if raw.len() == 3 && raw[0] == b"sync-mcp-json" {
         std::process::exit(kit_rs::sync_mcp::main(&raw[1..])); // kit sync's MCP in a tool's JSON (sync_mcp.rs), for unix/kit's sync_mcp_json
     }
+    if raw.len() == 1 && raw[0] == b"sync-rules" {
+        std::process::exit(kit_rs::sync_files::rules_main()); // kit sync's CLAUDE.md, Codex's and omp's AGENTS.md (sync_files.rs), for unix/kit's apply_rules
+    }
     if !raw.is_empty() && raw[0] == b"json-awk" {
         std::process::exit(kit_rs::json::main(&raw[1..])); // unix/json.awk's reading, printing and ops (json.rs), for the tests and kit-rs itself
     }

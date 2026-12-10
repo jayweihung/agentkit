@@ -531,6 +531,26 @@ sky '"s1 s2"'; x=$(sk r "$RS"); y=$(sk b off)
 check "kit sync: a skill name with a blank (bash splits it): kit-rs says 3 (sync-skills), bash's" '[ "$x" = "$y" ] && [ "$(skf r)" = "$(skf b)" ] && grep -q "^sync-skills" "$T/sk.fall"'
 [ -z "${KIT_RS_LOG:-}" ] || cat "$T/sk.fall" >> "$KIT_RS_LOG"
 
+# ---------- kit sync's instruction files (rs/src/sync_files.rs: apply_rules, set_rules, replace_block): CLAUDE.md, Codex's and omp's AGENTS.md ----------
+RU="$T/ru"; mkdir -p "$RU/src/rules" "$RU/src/skills/py"; : > "$T/ru.fall"
+printf '# one\nno new line at the end' > "$RU/src/rules/r1.md"; printf '# two\n\n' > "$RU/src/rules/r2.md"
+printf -- '---\nname: py\ndescription: p\n---\n' > "$RU/src/skills/py/SKILL.md"; echo 'req==1' > "$RU/src/skills/py/requirements.txt"
+ruy() { printf 'name: ru\nrequired:\n  rules: [%s]\n  skills: [%s]\n' "$1" "$2" > "$RU/src/kit.yaml"; }
+for w in r b; do c="$RU/$w/my conf"; mkdir -p "$RU/$w/home/.claude" "$RU/$w/home/.codex" "$RU/$w/home/.omp/agent" "$c/pydeps/py/venv/bin" "$c/pydeps/py/.kit-src"
+    printf 'sources:\n  - %s\n' "$RU/src" > "$c/machine.yaml"; printf 'mine\r\n\r\n' > "$RU/$w/home/.claude/CLAUDE.md"
+    printf 'own\n<!-- agentkit:begin (managed by kit, do not edit) -->\nx\n' > "$RU/$w/home/.codex/AGENTS.md"
+    cp "$RU/src/skills/py/requirements.txt" "$c/pydeps/py/.kit-src/"; printf '#!/bin/sh\n' > "$c/pydeps/py/venv/bin/python"; chmod +x "$c/pydeps/py/venv/bin/python"; done
+ru() { ( cd "$T" && HOME=$RU/$1/home AGENTKIT_CONFIG="$RU/$1/my conf" KIT_RS=$2 KIT_RS_LOG=$T/ru.fall "$KIT" sync "${@:3}" 2>&1; echo ".$?" ) | sed "s#$RU/$1#W#g"; }
+ruf() { for f in home/.claude/CLAUDE.md home/.codex/AGENTS.md home/.omp/agent/AGENTS.md "my conf/store/rules/r1.md"; do echo "== $f"; [ -f "$RU/$1/$f" ] || continue; sed "s#$RU/$1#W#g" "$RU/$1/$f" | od -c | sed 's/^[0-9]* *//'; done; }
+er=0; for step in 1 2 3 4; do
+    case $step in 1) ruy 'r1, r2, ghost' py;; 2) for w in r b; do printf 'own\n' > "$RU/$w/home/.codex/AGENTS.md"; done;; 3) ruy r2 '';; 4) ruy '' '';; esac
+    x=$(ru r "$RS"); y=$(ru b off)
+    [ "$x" = "$y" ] && [ "$(ruf r)" = "$(ruf b)" ] || { er=$((er + 1)); printf '  kit sync rules step %s:\n' $step; diff <(printf '%s\n' "$x$(ruf r)") <(printf '%s\n' "$y$(ruf b)") | head -40; }
+    [ $step != 1 ] || all=$x
+done
+check "kit sync: CLAUDE.md, Codex's and omp's AGENTS.md by kit-rs, the same as bash's (import with a blank in the path, inline, the python line, CRLF, a begin with no end, a rule missing, taken out)" '[ $er = 0 ] && ! grep -q "^sync-" "$T/ru.fall" && grep -q "找不到結束標記" <<< "$all" && grep -q "rule ghost not found" <<< "$all" && [ ! -e "$RU/r/home/.omp/agent/AGENTS.md" ]'
+[ -z "${KIT_RS_LOG:-}" ] || cat "$T/ru.fall" >> "$KIT_RS_LOG"
+
 # ---------- kit-rs crashing in a kit sync part (a panic's 101, killed by a signal: 128+): said, bash does that part again ----------
 CR="$T/cr"; mkdir -p "$CR/fake" "$CR/src/skills/s1" "$CR/src/mcp"; printf -- '---\nname: s1\ndescription: one\n---\n' > "$CR/src/skills/s1/SKILL.md"
 printf 'command: node\n' > "$CR/src/mcp/m.yaml"; printf 'name: cr\nrequired:\n  skills: [s1]\n  mcps: [m]\n  tools:\n    deny: [WebFetch]\n' > "$CR/src/kit.yaml"

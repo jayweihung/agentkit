@@ -1,0 +1,384 @@
+//! kit sync's instruction files (unix/kit's apply_rules: set_rules, rules_body, py_hint, item_file) and the block writers
+//! they and Codex's config.toml share (replace_block, replace_top_block, toml_user): the same bytes bash's awk writes.
+//! Worked out in memory first: what bash would say its own way (a machine.yaml with an error, a copy to the store that
+//! fails) is exit 3 before anything is written or said.
+use crate::card::B;
+use crate::check::{is_file, Ck};
+use crate::items::State;
+use std::path::{Path, PathBuf};
+
+pub(crate) type R<T> = Result<T, &'static str>;
+
+pub(crate) fn cat(a: &[&[u8]]) -> B {
+    a.concat()
+}
+pub(crate) fn env(k: &str) -> B {
+    std::env::var_os(k).map(|v| v.into_encoded_bytes()).unwrap_or_default()
+}
+pub(crate) fn bp(b: &[u8]) -> PathBuf {
+    PathBuf::from(unsafe { std::ffi::OsStr::from_encoded_bytes_unchecked(b) })
+}
+pub(crate) fn pb(p: &Path) -> B {
+    p.as_os_str().as_encoded_bytes().to_vec()
+}
+pub(crate) fn is_dir(p: &[u8]) -> bool {
+    std::fs::metadata(bp(p)).is_ok_and(|m| m.is_dir())
+}
+/// $(...): the new lines at its end taken off
+pub(crate) fn chomp(mut v: B) -> B {
+    while v.last() == Some(&b'\n') {
+        v.pop();
+    }
+    v
+}
+
+pub const BEGIN_MARK: &[u8] = b"<!-- agentkit:begin (managed by kit, do not edit) -->";
+pub const END_MARK: &[u8] = b"<!-- agentkit:end -->";
+pub const TOML_BEGIN: &[u8] = b"# agentkit:begin (managed by kit, do not edit)";
+pub const TOML_END: &[u8] = b"# agentkit:end";
+pub const TOP_BEGIN: &[u8] = b"# agentkit:top:begin (managed by kit, do not edit)";
+pub const TOP_END: &[u8] = b"# agentkit:top:end";
+
+/// unix/kit's paths: KIT_CONF, CLAUDE_DIR, CLAUDE_JSON, CODEX_DIR, OMP_DIR, AGENTS_SKILLS
+pub struct Paths {
+    pub home: B,
+    pub conf: B,
+    pub claude_dir: B,
+    pub claude_json: B,
+    pub codex_dir: B,
+    pub omp_dir: B,
+}
+impl Paths {
+    pub fn from_env() -> Paths {
+        let home = env("HOME");
+        let conf = pb(&crate::Kit::from_env().conf);
+        let cd = env("CLAUDE_CONFIG_DIR");
+        let (claude_dir, claude_json) = if cd.is_empty() { (cat(&[&home, b"/.claude"]), cat(&[&home, b"/.claude.json"])) } else { (cd.clone(), cat(&[&cd, b"/.claude.json"])) };
+        let ch = env("CODEX_HOME");
+        let codex_dir = if ch.is_empty() { cat(&[&home, b"/.codex"]) } else { ch };
+        let od = env("PI_CODING_AGENT_DIR");
+        let omp_dir = if od.is_empty() { cat(&[&home, b"/.omp/agent"]) } else { od };
+        Paths { home, conf, claude_dir, claude_json, codex_dir, omp_dir }
+    }
+    pub fn has_codex(&self) -> bool {
+        is_dir(&self.codex_dir) || crate::sh::in_path("codex").is_some()
+    }
+    pub fn has_omp(&self) -> bool {
+        is_dir(&self.omp_dir) || is_dir(&cat(&[&self.home, b"/.omp"])) || crate::sh::in_path("omp").is_some()
+    }
+}
+
+/// awk's records: lines without their new line (one at the very end makes none)
+pub(crate) fn records(d: &[u8]) -> Vec<&[u8]> {
+    if d.is_empty() {
+        return Vec::new();
+    }
+    let d = d.strip_suffix(b"\n").unwrap_or(d);
+    d.split(|&c| c == b'\n').collect()
+}
+fn plain_of(l: &[u8]) -> (&[u8], bool) {
+    match l.strip_suffix(b"\r") {
+        Some(p) => (p, true),
+        None => (l, false),
+    }
+}
+/// KIT_BLOCK as the awk takes it: CRLF made LF, a new line at its end, LF made CRLF in a CRLF file
+fn block_body(body: &[u8], cr: bool) -> B {
+    let mut b = B::new();
+    let mut i = 0;
+    while i < body.len() {
+        if body[i] == b'\r' && body.get(i + 1) == Some(&b'\n') {
+            i += 1;
+            continue;
+        }
+        b.push(body[i]);
+        i += 1;
+    }
+    if !b.is_empty() && b.last() != Some(&b'\n') {
+        b.push(b'\n');
+    }
+    if cr {
+        let mut o = B::new();
+        for c in b {
+            if c == b'\n' {
+                o.push(b'\r');
+            }
+            o.push(c);
+        }
+        b = o;
+    }
+    b
+}
+/// replace_block's awk (top: replace_top_block's): the new bytes, or None (a begin without an end)
+pub(crate) fn block_text(d: &[u8], b: &[u8], e: &[u8], body: &[u8], top: bool) -> Option<B> {
+    let (mut skip, mut after, mut crlf) = (false, false, false);
+    let mut lines: Vec<(&[u8], &[u8])> = Vec::new();
+    for r in records(d) {
+        let (l, c) = plain_of(r);
+        crlf |= c;
+        if l == b {
+            skip = true;
+            continue;
+        }
+        if l == e {
+            skip = false;
+            after = top;
+            continue;
+        }
+        if after {
+            after = false;
+            if l.is_empty() {
+                continue;
+            }
+        }
+        if !skip {
+            lines.push((r, l));
+        }
+    }
+    if skip {
+        return None;
+    }
+    let cr: &[u8] = if crlf { b"\r" } else { b"" };
+    let body = block_body(body, crlf);
+    let mut o = B::new();
+    if top {
+        if !body.is_empty() {
+            o.extend_from_slice(&cat(&[b, cr, b"\n", &body, e, cr, b"\n"]));
+            if !lines.is_empty() {
+                o.extend_from_slice(&cat(&[cr, b"\n"]));
+            }
+        }
+        for (r, _) in &lines {
+            o.extend_from_slice(&cat(&[r, b"\n"]));
+        }
+    } else {
+        while lines.last().is_some_and(|(_, l)| l.is_empty()) {
+            lines.pop();
+        }
+        for (r, _) in &lines {
+            o.extend_from_slice(&cat(&[r, b"\n"]));
+        }
+        if !body.is_empty() {
+            if !lines.is_empty() {
+                o.extend_from_slice(&cat(&[cr, b"\n"]));
+            }
+            o.extend_from_slice(&cat(&[b, cr, b"\n", &body, e, cr, b"\n"]));
+        }
+    }
+    Some(o)
+}
+/// what replace_block will do with FILE: None (nothing: no file and no block), Some(Err(warning)), Some(Ok(new bytes))
+pub(crate) fn block_plan(f: &[u8], b: &[u8], e: &[u8], body: &[u8], top: bool) -> Option<Result<B, B>> {
+    let d = match std::fs::read(bp(f)) {
+        Ok(d) if is_file(f) => d,
+        _ if body.is_empty() => return None,
+        _ => B::new(),
+    };
+    Some(block_text(&d, b, e, body, top).ok_or_else(|| {
+        let more = if top { "：kit 不動這個檔案，請手動修好\n" } else { "：kit 不動這個檔案，請手動修好（刪掉開始那行，或補上結束那行）\n" };
+        cat(&[b"kit: ", f, " 裡有 kit 的開始標記，但找不到結束標記（".as_bytes(), e, b"\xef\xbc\x89", more.as_bytes()])
+    }))
+}
+/// replace_block's write: the same bytes: nothing; a link: written where it points; empty: the file gone; else a temporary
+/// one (the file's permissions) renamed. Err: it could not.
+pub(crate) fn block_write(f: &[u8], new: &[u8]) -> R<()> {
+    use std::os::unix::fs::PermissionsExt;
+    let p = bp(f);
+    let old = std::fs::read(&p).ok();
+    if old.as_deref() == Some(new) {
+        return Ok(());
+    }
+    if old.is_none() && new.is_empty() {
+        return Ok(());
+    }
+    if std::fs::symlink_metadata(&p).is_ok_and(|m| m.file_type().is_symlink()) {
+        return std::fs::write(&p, new).map_err(|_| "sync-write");
+    }
+    if new.is_empty() {
+        let _ = std::fs::remove_file(&p);
+        return Ok(());
+    }
+    if let Some(d) = p.parent() {
+        std::fs::create_dir_all(d).map_err(|_| "sync-write")?;
+    }
+    let t = PathBuf::from(format!("{}.kit.rs{}", p.display(), std::process::id()));
+    std::fs::write(&t, new).map_err(|_| "sync-write")?;
+    if let Ok(m) = std::fs::metadata(&p) {
+        let _ = std::fs::set_permissions(&t, std::fs::Permissions::from_mode(m.permissions().mode()));
+    }
+    std::fs::rename(&t, &p).map_err(|_| {
+        let _ = std::fs::remove_file(&t);
+        "sync-write"
+    })
+}
+
+/// toml_user FILE : FILE without kit's blocks (what the user wrote), lines
+pub(crate) fn toml_user(f: &[u8]) -> Vec<B> {
+    let d = std::fs::read(bp(f)).unwrap_or_default();
+    let mut s = false;
+    let mut o = Vec::new();
+    for l in records(&d) {
+        if l == TOML_BEGIN || l == TOP_BEGIN {
+            s = true;
+        }
+        if !s {
+            o.push(l.to_vec());
+        }
+        if l == TOML_END || l == TOP_END {
+            s = false;
+        }
+    }
+    o
+}
+
+/// takes KIND NAME : this sync brings the source's newest of something this machine already has
+pub(crate) fn takes(st: &State, k: &[u8], n: &[u8]) -> bool {
+    let only = env("ONLY");
+    if !only.is_empty() {
+        return only == cat(&[k, b":", n]);
+    }
+    !env("ALL").is_empty() && st.get(b"held", &cat(&[k, b":", n])).is_empty()
+}
+/// item_file rule|mcp NAME : kit's copy in store/ (the source's copied there when this sync takes it); None: no source has it
+pub(crate) fn item_file(ck: &mut Ck, st: &State, conf: &[u8], k: &[u8], n: &[u8]) -> R<Option<B>> {
+    let p = ck.find_item(k, n)?;
+    if !ck.err.is_empty() {
+        return Err("sync-odd"); // (a machine.yaml bash says its error about at each find_item)
+    }
+    let Some(p) = p else { return Ok(None) };
+    let base = p.rsplit(|&c| c == b'/').next().unwrap_or(b"");
+    let sub: &[u8] = if k == b"rule" { b"rules" } else { k };
+    let s = cat(&[conf, b"/store/", sub, b"/", base]);
+    if !is_file(&s) || takes(st, k, n) {
+        let sp = bp(&s);
+        let tmp = PathBuf::from(format!("{}.{}", sp.display(), std::process::id()));
+        let ok = sp.parent().is_some_and(|d| std::fs::create_dir_all(d).is_ok()) && std::fs::copy(bp(&p), &tmp).is_ok() && std::fs::rename(&tmp, &sp).is_ok();
+        if !ok {
+            let _ = std::fs::remove_file(&tmp);
+            return Err("sync-odd");
+        }
+    }
+    Ok(Some(s))
+}
+
+/// py_hint SKILL... : the line for the instructions block, when kit has a venv for one of these skills
+fn py_hint(ck: &mut Ck, conf: &[u8], skills: &[B]) -> R<B> {
+    for n in skills {
+        if !is_dir(&cat(&[conf, b"/pydeps/", n, b"/venv"])) {
+            continue;
+        }
+        let Some(p) = ck.find_item(b"skill", n)? else { continue };
+        let d = &p[..p.iter().rposition(|&c| c == b'/').unwrap_or(0)];
+        let st = cat(&[conf, b"/pydeps/", n]);
+        let req = cat(&[d, b"/requirements.txt"]);
+        let py = std::fs::metadata(bp(&cat(&[&st, b"/venv/bin/python"]))).is_ok_and(|m| {
+            use std::os::unix::fs::PermissionsExt;
+            m.permissions().mode() & 0o111 != 0
+        });
+        let same = || std::fs::read(bp(&req)).ok().is_some_and(|a| std::fs::read(bp(&cat(&[&st, b"/.kit-src/requirements.txt"]))).ok() == Some(a));
+        if is_file(&req) && py && same() {
+            return Ok("- skill 資料夾裡有 `.venv`（kit 裝的 Python 套件）時，執行那個 skill 的 Python 程式要用它自己的 python：`<skill 資料夾>/.venv/bin/python`（Windows：`<skill 資料夾>\\.venv\\Scripts\\python.exe`），不要另外 pip install。\n".as_bytes().to_vec());
+        }
+    }
+    Ok(B::new())
+}
+
+/// rules_body import|inline : the text for the instructions file (warnings in err)
+fn rules_body(ck: &mut Ck, st: &State, conf: &[u8], rules: &[B], import: bool, err: &mut B) -> R<B> {
+    let mut o = B::new();
+    for n in rules {
+        if n.is_empty() {
+            continue;
+        }
+        let Some(p) = item_file(ck, st, conf, b"rule", n)? else {
+            err.extend_from_slice(&cat(&[b"kit: rule ", n, b" not found in any source\n"]));
+            continue;
+        };
+        if import {
+            let mut e = B::new();
+            for &c in &p {
+                if c == b' ' {
+                    e.push(b'\\');
+                }
+                e.push(c);
+            }
+            o.extend_from_slice(&cat(&[b"@", &e, b"\n"]));
+        } else {
+            let d = std::fs::read(bp(&p)).unwrap_or_default();
+            o.extend_from_slice(&cat(&[b"<!-- rule: ", n, b" -->\n", &d]));
+            if !d.is_empty() && d.last() != Some(&b'\n') {
+                o.push(b'\n');
+            }
+        }
+    }
+    Ok(o)
+}
+
+/// kit-rs sync-rules (WANTED on stdin: apply_rules's): the account's CLAUDE.md, Codex's and omp's AGENTS.md
+pub fn rules_main() -> i32 {
+    match rules_run() {
+        Ok(()) => 0,
+        Err(c) => crate::task_w::fallback(c),
+    }
+}
+
+fn rules_run() -> R<()> {
+    use std::io::{Read, Write};
+    let p = Paths::from_env();
+    let mut ck = Ck::from_env();
+    let st = State::from_conf(&bp(&p.conf));
+    let mut si = B::new();
+    std::io::stdin().read_to_end(&mut si).map_err(|_| "sync-odd")?;
+    let si = chomp(si);
+    let pick = |k: &[u8]| -> Vec<B> { si.split(|&c| c == b'\n').filter_map(|l| l.strip_prefix(k).map(|x| x.to_vec())).collect() };
+    let (rules, skills) = (pick(b"rule:"), pick(b"skill:"));
+    // py_hint $(... skill names): bash splits and globs them
+    if skills.iter().any(|n| n.iter().any(|c| b" \t*?[".contains(c))) {
+        return Err("sync-odd");
+    }
+    let hint = py_hint(&mut ck, &p.conf, &skills)?;
+    if !ck.err.is_empty() {
+        return Err("sync-odd");
+    }
+    let mut files: Vec<(B, bool)> = vec![(cat(&[&p.claude_dir, b"/CLAUDE.md"]), true)];
+    if p.has_codex() {
+        files.push((cat(&[&p.codex_dir, b"/AGENTS.md"]), false));
+    }
+    if p.has_omp() {
+        files.push((cat(&[&p.omp_dir, b"/AGENTS.md"]), false));
+    }
+    let mut err = B::new();
+    let mut writes = Vec::new();
+    for (f, import) in files {
+        let body = chomp(cat(&[&rules_body(&mut ck, &st, &p.conf, &rules, import, &mut err)?, &hint]));
+        match block_plan(&f, BEGIN_MARK, END_MARK, &body, false) {
+            None => {}
+            Some(Err(w)) => err.extend_from_slice(&w),
+            Some(Ok(n)) => writes.push((f, n)),
+        }
+    }
+    if !ck.err.is_empty() {
+        return Err("sync-odd");
+    }
+    let _ = std::io::stderr().lock().write_all(&err);
+    for (f, n) in writes {
+        block_write(&f, &n)?;
+    }
+    Ok(())
+}
+
+#[cfg(test)]
+mod t {
+    use super::block_text;
+    #[test]
+    fn blocks() {
+        let b = b"B";
+        let e = b"E";
+        assert_eq!(block_text(b"x\n\n", b, e, b"r", false).unwrap(), b"x\n\nB\nr\nE\n");
+        assert_eq!(block_text(b"x\nB\nold\nE\n", b, e, b"", false).unwrap(), b"x\n");
+        assert_eq!(block_text(b"x\r\n", b, e, b"r\n", false).unwrap(), b"x\r\n\r\nB\r\nr\r\nE\r\n");
+        assert!(block_text(b"B\nx\n", b, e, b"r", false).is_none());
+        assert_eq!(block_text(b"B\nk\nE\n\nt\n", b, e, b"n", true).unwrap(), b"B\nn\nE\n\nt\n");
+        assert_eq!(block_text(b"B\nk\nE\n\nt\n", b, e, b"", true).unwrap(), b"t\n");
+    }
+}
