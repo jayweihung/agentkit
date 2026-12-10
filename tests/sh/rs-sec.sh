@@ -172,5 +172,89 @@ IL=$IL perl -pi -e 's/^set -eu$/set -eu\necho "start \$\$" >> "$ENV{IL}"; sleep 
 i=0; until grep -q '^start' "$IL" 2>/dev/null || [ $i -ge 100 ]; do sleep 0.1; i=$((i + 1)); done
 pkill -KILL -f "^$RS self-update" ; wait
 check "kit self-update, kit-rs killed during install.sh: said, bash waited for that install.sh, then did it again (one at a time), updated, kit-rs placed" '[ "$(cat "$P/rc")" = 0 ] && [ "$(awk "{ print \$1 }" "$IL" | paste -sd, -)" = start,end,start,end ] && grep -qF "kit: kit-rs 做 self-update 時沒做完（結束碼 137），改用 bash 再做一次" "$P/o" && grep -qF "kit-rs 放好了" "$P/o" && [ "$(cat "$KL/VERSION")" = 0.1.1 ] && [ ! -e "$KL/.install.pid" ]'
+
+# ---------- kit approve in kit-rs (#291, rs/src/approve.rs): cmd_approve ----------
+# The same way: each case set up from nothing twice, kit approve run by bash and by kit-rs (unix/kit hands it over at its
+# top); its words, exit code, approved.txt and its signature, the approvals repo's commits and what it pushed, state.tsv's sign
+# lines compared. Every way it stops: no clone, uncommitted changes, no key or approvals repo, not answered yes, the signing or
+# the commit or the push failing; what bash reads its own way (a serial $(( )) cannot take, CDPATH) left to bash.
+AP="$T/ap"; AR="$T/apres"; mkdir -p "$AR"; AH="$AP/home"; AC="$AH/conf"
+abase() { mkdir -p "$AH" "$AC" "$AP/up"
+    for s in srcA srcB; do mkdir -p "$AP/$s"; gi "$AP/$s"; echo one > "$AP/$s/f"; git -C "$AP/$s" add -A; git -C "$AP/$s" commit -qm "one of $s"
+        echo two >> "$AP/$s/f"; git -C "$AP/$s" commit -qam "two of $s"; git clone -q --bare "$AP/$s" "$AP/up/$s.git"; git -C "$AP/$s" remote add origin "$AP/up/$s.git"; git -C "$AP/$s" fetch -q origin; done
+    mkdir -p "$AP/appr"; gi "$AP/appr"; git -C "$AP/appr" commit -q --allow-empty -m start; git clone -q --bare "$AP/appr" "$AP/up/appr.git"
+    git -C "$AP/appr" remote add origin "$AP/up/appr.git"; git -C "$AP/appr" fetch -q origin; git -C "$AP/appr" branch -q -u origin/main; }
+akit() { HOME=$AH AGENTKIT_CONFIG=$AC KIT_RS_LOG=$FALL "$KIT" approve "$@"; }
+once() { ( cd "$AP" && KIT_RS=off akit "$AP/appr" "$AP/srcA" --key "$K/key" --yes >/dev/null 2>&1 ); }
+newc() { echo "$2" >> "$AP/$1/f"; git -C "$AP/$1" commit -qam "$2"; }
+changed() { once; newc srcA three; newc srcA four; git -C "$AP/srcA" push -q origin main 2>/dev/null; }
+unpushed() { once; newc srcA three; }
+dirty() { echo x >> "$AP/srcA/f"; }
+badkey() { echo "not a key" > "$AP/badkey"; chmod 600 "$AP/badkey"; }
+hook() { printf '#!/bin/sh\nexit 1\n' > "$AP/appr/.git/hooks/pre-commit"; chmod +x "$AP/appr/.git/hooks/pre-commit"; }
+pushfail() { once; git -C "$AP/appr" remote set-url origin "$AP/up/nowhere.git"; }
+serial() { printf '# kept?\nserial: %s\nkit-rs 0123456789abcdef\nthree fields here\n  srcB   abc\n' "$1" > "$AP/appr/approved.txt"; }
+s007() { serial 007; }; s08() { serial 08; }; sx() { serial x7; }; swrap() { serial 99999999999999999999; }; sempty() { serial ""; }
+empty() { mkdir -p "$AP/srcE"; gi "$AP/srcE"; }
+crlf() { printf 'serial: 4\r\nsrcA 1111111111111111111111111111111111111111\r\n' > "$AP/appr/approved.txt"; }
+crlf2() { printf 'serial: 4\nsrcA 1111111111111111111111111111111111111111\r\nsrcB 2222\r\n' > "$AP/appr/approved.txt"; }
+astate() { { echo "== rc $(cat "$AP/rc")"; echo "== stdout"; cat "$AP/o"; echo "== stderr"; cat "$AP/e"; echo "== approved.txt"; cat 2>/dev/null "$AP/appr/approved.txt"
+      echo "== sig $(cksum 2>/dev/null < "$AP/appr/approved.txt.sig") $(ssh-keygen -Y verify -f "$K/allowed_signers" -I jay -n agentkit -s "$AP/appr/approved.txt.sig" 2>/dev/null < "$AP/appr/approved.txt" >/dev/null && echo good)"; echo "== commits"; git -C "$AP/appr" log --format=%s 2>&1; git -C "$AP/appr" status --porcelain
+      echo "== pushed"; git --git-dir="$AP/up/appr.git" log --format=%s 2>&1; echo "== state"; grep '^sign' "$AC/state.tsv" 2>/dev/null; } > "$AR/$1"; }
+na=0; abad=""
+acase() { # acase NAME SETUP ARGS... (ACWD: the folder it runs in; AHOW: setsid, or y / n typed on a terminal (script))
+    local name=$1 setup=$2 side; shift 2
+    for side in off "$RS"; do
+        rm -rf "$AP"; mkdir -p "$AP"; abase; $setup
+        ( cd "${ACWD:-$AP}" && case ${AHOW:-} in
+            setsid) KIT_RS=$side setsid -w bash -c 'HOME=$0 AGENTKIT_CONFIG=$1 KIT_RS_LOG=$2 "$3" approve "${@:4}"' "$AH" "$AC" "$FALL" "$KIT" "$@" < /dev/null;;
+            y|n) { sleep 2; echo "$AHOW"; } | KIT_RS=$side script -qec "$(printf '%q ' env HOME="$AH" AGENTKIT_CONFIG="$AC" KIT_RS_LOG="$FALL" "$KIT" approve "$@")" /dev/null;;
+            *) KIT_RS=$side akit "$@";; esac > "$AP/o" 2> "$AP/e"; echo $? > "$AP/rc" )
+        astate "$name-$([ "$side" = off ] && echo bash || echo rs)"
+    done
+    na=$((na + 1))
+    cmp -s "$AR/$name-bash" "$AR/$name-rs" || { abad="$abad $name"; echo "  $name:"; diff "$AR/$name-bash" "$AR/$name-rs" | head -n 30; }
+}
+none() { :; }
+acase first none "$AP/appr" "$AP/srcA" --key "$K/key" --yes
+acase same once "$AP/appr" "$AP/srcA" --key "$K/key" --yes
+acase changed changed "$AP/appr" "$AP/srcA" --yes
+acase unpushed unpushed "$AP/srcA" --yes
+acase push once "$AP/appr" "$AP/srcA" "$AP/srcB" --yes --push
+acase dup none "$AP/appr" "$AP/srcA" "$AP/srcA" --key "$K/key" --yes
+acase dirty dirty "$AP/appr" "$AP/srcA" --key "$K/key" --yes
+acase notclone none "$AP/appr" "$AP/nothere" --key "$K/key" --yes
+acase nokey none "$AP/appr" "$AP/srcA" --yes
+acase keyarg none "$AP/appr" "$AP/srcA" --key
+acase keymissing none "$AP/appr" "$AP/srcA" --key "$AP/nokey" --yes
+acase apprnotgit none "$AP/up" "$AP/srcA" --key "$K/key" --yes
+acase usage none
+acase usage1 none "$AP/appr"
+acase badkey badkey "$AP/appr" "$AP/srcA" --key "$AP/badkey" --yes
+acase hook hook "$AP/appr" "$AP/srcA" --key "$K/key" --yes
+acase pushfail pushfail "$AP/appr" "$AP/srcA" --yes --push
+acase s007 s007 "$AP/appr" "$AP/srcA" --key "$K/key" --yes
+acase swrap swrap "$AP/appr" "$AP/srcA" --key "$K/key" --yes
+acase sempty sempty "$AP/appr" "$AP/srcA" --key "$K/key" --yes
+acase crlf2 crlf2 "$AP/appr" "$AP/srcA" --key "$K/key" --yes
+acase empty empty "$AP/appr" "$AP/srcE" --key "$K/key" --yes
+ACWD=$AP/srcA acase relative none "$AP/appr" . --key ../../skey/key --yes
+ACWD=$AP/srcA acase relative2 none ../appr ../srcB/ --key "$K/key" --yes
+acase s08 s08 "$AP/appr" "$AP/srcA" --key "$K/key" --yes
+acase sx sx "$AP/appr" "$AP/srcA" --key "$K/key" --yes
+acase crlf crlf "$AP/appr" "$AP/srcA" --key "$K/key" --yes
+CDPATH=$AP acase cdpath none "$AP/appr" "$AP/srcA" --key "$K/key" --yes
+if command -v setsid >/dev/null 2>&1; then AHOW=setsid acase notty none "$AP/appr" "$AP/srcA" --key "$K/key"; else echo "skip: no setsid (kit approve with no terminal)"; fi
+if script --version 2>&1 | grep -q util-linux; then AHOW=y acase tty-yes none "$AP/appr" "$AP/srcA" --key "$K/key"; AHOW=n acase tty-no none "$AP/appr" "$AP/srcA" --key "$K/key"
+else echo "skip: no util-linux script (kit approve answered on a terminal)"; fi
+check "kit approve: kit-rs the same as bash in all $na cases (words, exit code, approved.txt and its signature, the commits, what was pushed, state.tsv)" '[ -z "$abad" ]'
+ar() { cat "$AR/$1-rs"; }
+check "kit approve by kit-rs: signed (the signature checks out), committed, the key and approvals repo kept; the next one: what changed, serial 2" '
+    ar first | grep -q "^== sig .* good$" && ar first | grep -q "^srcA " && ar first | grep -qxF "serial: 1" && ar first | grep -qxF "$(printf "sign\tkey\t%s" "$K/key")" &&
+    ar relative | grep -qxF "$(printf "sign\tkey\t%s" "$K/key")" && ar changed | grep -qxF "serial: 2" && ar changed | grep -q "four" && ar push | grep -qF "推上去了"'
+check "kit approve by kit-rs: stops (exit 1, nothing signed) on uncommitted changes, no clone, no key, a key that is not one, a commit refused, no terminal or not yes" '
+    for c in dirty notclone nokey keyarg keymissing apprnotgit usage usage1 badkey hook pushfail $(command -v setsid >/dev/null && echo notty); do ar $c | grep -q "^== rc 1" || { echo "  $c"; exit 1; }; done &&
+    ar dirty | grep -qF "有還沒 commit 的改動" && ar badkey | grep -qF "kit: 簽章失敗" && ar hook | grep -qF "kit: commit 失敗" && ar pushfail | grep -qF "但推不上去" && ar unpushed | grep -qF "還沒 push 到任何遠端"'
+check "kit approve: kit-rs gives bash only a serial its \$(( )) reads its own way (08, x7, a CR after it) and CDPATH" '[ "$(grep -c "^approve-odd" "$FALL")" = 4 ]'
 [ -z "${KIT_RS_LOG:-}" ] || cat "$FALL" >> "$KIT_RS_LOG"
 finish

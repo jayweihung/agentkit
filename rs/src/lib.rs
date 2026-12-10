@@ -2,6 +2,8 @@
 //! card: a task card folded (TASK_AWK); pending: the questions; this file: the commands put together.
 //! task_w: kit task say, act, new, take, set, done (writes); stop: kit task stopcheck; hook: kit task sendcheck, check-commit; sh: what they lean on (office.conf, tabs, hc, date).
 
+#[cfg(unix)]
+pub mod approve;
 pub mod awk;
 pub mod card;
 pub mod hook;

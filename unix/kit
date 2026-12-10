@@ -42,10 +42,11 @@ esac
 # kit statusline, subagent-hook, handoff-hook, codex-guard, status, context, note (#291): Claude runs them on every update of
 # its status line, every prompt, every sub-agent, Codex codex-guard before each command; the Kit panel and the phone kit status --json every few seconds, kit context --pid and
 # kit note --pid --json for each agent: kit-rs of this commit, before bash reads the rest (context, note: 3 but the panel's). handoff-hook's and codex-guard's stdin kept: kit-rs said 3 (an omp session; no required-deny.txt), bash reads it again
-# kit self-update (#291, self_up.rs) the same way: its 5 (it stopped kit, as die): 1; it crashed: said, bash's (the way to a fixed kit stays open)
+# kit self-update (#291, self_up.rs) the same way: its 5 (it stopped kit, as die): 1; it crashed: said, bash's (the way to a fixed kit stays open).
+# kit approve (approve.rs) and kit decisions (rest.rs, cmd_decisions' rs_own) too: their words straight out; 3: bash's (RS_TOP3: not asked again)
 case ${1:-}:${KIT_RS:-} in
     *:off) ;;
-    statusline:*|subagent-hook:*|handoff-hook:*|codex-guard:*|status:*|context:*|note:*|hold:*|self-update:*) RS_BIN=${KIT_RS:-$KIT_LIB/kit-rs}
+    statusline:*|subagent-hook:*|handoff-hook:*|codex-guard:*|status:*|context:*|note:*|hold:*|self-update:*|approve:*|decisions:*) RS_BIN=${KIT_RS:-$KIT_LIB/kit-rs}
         [ -x "$RS_BIN" ] && { RS_C=$(cat "$KIT_LIB/.rev" 2>/dev/null) || RS_C=$(git -C "$KIT_LIB" rev-parse HEAD 2>/dev/null); } &&
             [ -n "$RS_C" ] && [ "$("$RS_BIN" --commit 2>/dev/null)" = "$RS_C" ] || RS_BIN=
         if [ -z "$RS_BIN" ]; then :
@@ -55,6 +56,7 @@ case ${1:-}:${KIT_RS:-} in
             case $RS_C in 0|1) exit $RS_C;; 3) ;; 5) exit 1;; *) printf 'kit: kit-rs 做 self-update 時沒做完（結束碼 %s），改用 bash 再做一次\n' "$RS_C" >&2
                 RS_P=$(cat "$KIT_LIB/.install.pid" 2>/dev/null); case $RS_P in ''|*[!0-9]*) RS_P=;; esac; RS_N=0   # (the install.sh it ran, still running: waited for, 10 minutes at most)
                 while [ -n "$RS_P" ] && [ $RS_N -lt 600 ] && kill -0 "$RS_P" 2>/dev/null; do sleep 1; RS_N=$((RS_N + 1)); done; rm -f "$KIT_LIB/.install.pid";; esac
+        elif [ "$1" = approve ] || [ "$1" = decisions ]; then KIT_RS_SH=$0 KIT_LIB=$KIT_LIB "$RS_BIN" "$@"; RS_C=$?; [ $RS_C = 3 ] || exit $RS_C; RS_TOP3=1
         elif [ "$1" = handoff-hook ] || [ "$1" = codex-guard ]; then RS_IN=$(cat); KIT_RS_SH=$0 "$RS_BIN" "$@" <<< "$RS_IN"; RS_C=$?; [ $RS_C = 3 ] || exit $RS_C; exec <<< "$RS_IN"
         else KIT_RS_SH=$0 "$RS_BIN" "$@"; exit $?; fi;;
 esac
@@ -4343,7 +4345,7 @@ cmd_pending() { # kit pending [list | --json] | kit pending add|done|notify|answ
 # ---------- kit decisions verify: the signed answers in decisions.log, checked against the pinned public key ----------
 cmd_decisions() { # kit decisions verify [--pub B64|@FILE] [--json] : exit 1 when one is signed wrong or not signed
     local use="用法：kit decisions verify [--pub <公鑰 base64|@檔案>] [--json]" json="" pub="" pinned=false f a t id q an h tb ag tk sg n=0 ok=0 bad="" js="" why r k
-    rs_own decisions "$@"
+    [ -n "${RS_TOP3:-}" ] || rs_own decisions "$@"
     [ "${1:-}" = verify ] || die_c usage "$use"; shift
     for a in "$@"; do [ "$a" = --json ] && { json=1; json_mode; break; }; done
     while [ $# -gt 0 ]; do

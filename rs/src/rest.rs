@@ -344,7 +344,7 @@ fn after<'a>(s: &'a [u8], key: &[u8], ok: impl Fn(u8) -> bool) -> Option<&'a [u8
 
 /// note_ago EPOCH
 fn ago(now: i64, t: i64) -> String {
-    let d = now - t;
+    let d = now.wrapping_sub(t);
     if d < 60 {
         "剛剛".into()
     } else if d < 3600 {
@@ -424,8 +424,8 @@ fn decisions(a: &[B]) -> i32 {
             if r[0].is_empty() {
                 continue;
             }
-            // note_ago's $(( )): a time that is not plain digits (an octal 0, a name) is bash's
-            if r[0].len() > 15 || !digits(&r[0]) || (r[0].len() > 1 && r[0][0] == b'0') {
+            // note_ago's $(( )): a time that is not digits (a name) or a 0 then 8 or 9 (not octal) is bash's
+            if !digits(&r[0]) || (r[0].len() > 1 && r[0][0] == b'0' && r[0].iter().any(|&c| c > b'7')) {
                 return fallback("decisions-odd");
             }
             rows.push(r);
@@ -473,12 +473,15 @@ fn decisions(a: &[B]) -> i32 {
             }
             "bad"
         };
-        let at = n10(&t);
+        // $(( N )): a 0 first octal, past 64 bits wrapped (bash's own arithmetic); json_uint: the digits, the 0s first off
+        let base = if t.len() > 1 && t[0] == b'0' { 8 } else { 10 };
+        let at = t.iter().fold(0i64, |a, &c| a.wrapping_mul(base).wrapping_add((c - b'0') as i64));
+        let ju = &t[t.iter().position(|&c| c != b'0').unwrap_or(t.len() - 1)..];
         bad.extend_from_slice(&cat(&[(if why == "bad" { "簽章不對" } else { "沒有簽章" }).as_bytes(), "：".as_bytes(), &id, "（".as_bytes(), ago(now, at).as_bytes(), "，".as_bytes(), &h, "）".as_bytes(), &q, " → ".as_bytes(), &an, b"\n"]));
         if !js.is_empty() {
             js.extend_from_slice(b", ");
         }
-        js.extend_from_slice(&cat(&[b"{\"id\": ", &json_s(&id), b", \"at\": ", at.to_string().as_bytes(), b"000, \"host\": ", &json_s(&h), b", \"question\": ", &json_s(&q), b", \"answer\": ", &json_s(&an), b", \"why\": \"", why.as_bytes(), b"\"}"]));
+        js.extend_from_slice(&cat(&[b"{\"id\": ", &json_s(&id), b", \"at\": ", ju, b"000, \"host\": ", &json_s(&h), b", \"question\": ", &json_s(&q), b", \"answer\": ", &json_s(&an), b", \"why\": \"", why.as_bytes(), b"\"}"]));
     }
     if json {
         put(false, format!("{{\"pinned\": {pinned}, \"checked\": {n}, \"ok\": {ok}, \"bad\": [{}]}}\n", s(&js)).as_bytes());

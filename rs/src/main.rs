@@ -100,6 +100,10 @@ fn main() {
         std::process::exit(kit_rs::sync_plan::main(&raw[1..])); // kit sync --dry-run's words, --expect's hash (sync_plan.rs), for unix/kit's cmd_sync
     }
     #[cfg(unix)]
+    if !raw.is_empty() && raw[0] == b"approve" {
+        std::process::exit(kit_rs::approve::main(&raw[1..])); // handed over at the top of unix/kit (approve.rs); 3: bash's
+    }
+    #[cfg(unix)]
     if !raw.is_empty() && raw[0] == b"self-update" {
         std::process::exit(kit_rs::self_up::main()); // handed over at the top of unix/kit (self_up.rs); 5: unix/kit ends 1; 3: bash's
     }

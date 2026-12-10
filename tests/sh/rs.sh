@@ -278,6 +278,8 @@ if command -v openssl >/dev/null; then
     mv "$DL" "$T/dl.keep"; cmpr -- decisions verify --pub "$rpub"; head -n 1 "$T/dl.keep" > "$DL"; cmpr -- decisions verify --pub "$rpub" --json
     a=$(PATH=/nowhere AGENTKIT_CONFIG=$RR/conf "$RS" decisions verify --pub "$rpub" --json 2>&1; echo ".$?"); b=$(env PATH=/nowhere AGENTKIT_CONFIG=$RR/conf KIT_RS=off /bin/bash "$KIT" decisions verify --pub "$rpub" --json 2>&1 | grep -v 'command not found'; echo ".${PIPESTATUS[0]}")
     check "kit-rs decisions verify with nothing to verify with: bash's no-verifier, byte for byte" '[ "$a" = "$b" ] && printf "%s" "$a" | grep -q "no-verifier"'
+    printf '0123\ts8\t八進位\t好\tmac1\t\t\t-\tAAAA\n12345678901234567890123\ts9\t太長\t好\tmac1\t\t\t-\t\n00\ts10\t零\t好\tmac1\t\t\t-\tAAAA\n' >> "$DL"   # (bash's $(( )): octal, wrapped past 64 bits; kit-rs's)
+    cmpr -- decisions verify --pub "$rpub"; cmpr -- decisions verify --pub "$rpub" --json
     printf '0%s\ts7\t零開頭\t好\tmac1\t\t\t-\tAAAA\n' $((B0 + 1)) >> "$DL"; cmpr -- decisions verify --pub "$rpub"
 fi
 check "kit compact, ci-template, usage, decisions verify: kit-rs the same out, err, exit code and files as bash ($nc compared, $nd differ)" '[ $nd = 0 ] && [ $nc -ge 30 ]'

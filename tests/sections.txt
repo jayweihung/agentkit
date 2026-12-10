@@ -59,7 +59,7 @@ collect plugins : unix/kit:commit_day unix/kit:collect_dates unix/kit:url_id uni
     windows/kit.ps1:Remote-Sha windows/kit.ps1:Collect-Cached windows/kit.ps1:Collect-Keep windows/kit.ps1:Web-Repo
     windows/kit.ps1:Cmd-Collect windows/kit.ps1:Collect-Plugin windows/kit.ps1:Outdated-Json
     windows/kit.ps1:Cmd-Outdated
-signed plugins : unix/kit:cmd_approve
+signed plugins rs-sec : unix/kit:cmd_approve
 export-self : unix/kit:kit_repo unix/kit:export_skip unix/kit:mask_paths unix/kit:install_md unix/kit:cmd_export_self
     windows/kit.ps1:Kit-Repo windows/kit.ps1:Export-Skip windows/kit.ps1:Install-Md windows/kit.ps1:Mask-Path
     windows/kit.ps1:Cmd-ExportSelf
