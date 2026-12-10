@@ -7,6 +7,25 @@ pub use std::os::unix::{
     process::{parent_id, ExitStatusExt},
 };
 
+/// chmod MODE PATH (Windows: no modes, nothing done)
+#[cfg(unix)]
+pub fn chmod(f: &std::path::Path, mode: u32) -> bool {
+    std::fs::set_permissions(f, std::fs::Permissions::from_mode(mode)).is_ok()
+}
+#[cfg(windows)]
+pub fn chmod(_: &std::path::Path, _: u32) -> bool {
+    true
+}
+/// ln -s TO LINK (Windows: kit.ps1 makes its links; kit-rs's kit sync parts are Unix's)
+#[cfg(unix)]
+pub fn symlink(to: &std::path::Path, l: &std::path::Path) -> std::io::Result<()> {
+    std::os::unix::fs::symlink(to, l)
+}
+#[cfg(windows)]
+pub fn symlink(_: &std::path::Path, _: &std::path::Path) -> std::io::Result<()> {
+    Err(std::io::Error::from(std::io::ErrorKind::Unsupported))
+}
+
 /// chmod 600 FILE
 #[cfg(unix)]
 pub fn private(f: &std::path::Path) -> bool {

@@ -194,12 +194,11 @@ pub(crate) fn file_real(p: &Path) -> PathBuf {
 /// FILE's new bytes, whole: a temporary file next to the real one (a link followed: dotfiles), its permissions, renamed onto
 /// it; a crash leaves the file as it was or as written, never half
 pub(crate) fn put_whole(p: &Path, data: &[u8]) -> std::io::Result<()> {
-    use std::os::unix::fs::PermissionsExt;
     let rp = file_real(p);
     let t = PathBuf::from(format!("{}.kit.rs{}", rp.display(), std::process::id()));
     std::fs::write(&t, data)?;
     if let Ok(m) = std::fs::metadata(&rp) {
-        let _ = std::fs::set_permissions(&t, std::fs::Permissions::from_mode(m.permissions().mode()));
+        let _ = std::fs::set_permissions(&t, m.permissions());
     }
     std::fs::rename(&t, &rp).inspect_err(|_| {
         let _ = std::fs::remove_file(&t);
@@ -303,7 +302,7 @@ fn py_hint(ck: &mut Ck, conf: &[u8], skills: &[B]) -> R<B> {
         let st = cat(&[conf, b"/pydeps/", n]);
         let req = cat(&[d, b"/requirements.txt"]);
         let py = std::fs::metadata(bp(&cat(&[&st, b"/venv/bin/python"]))).is_ok_and(|m| {
-            use std::os::unix::fs::PermissionsExt;
+            use crate::os::PermissionsExt;
             m.permissions().mode() & 0o111 != 0
         });
         let same = || std::fs::read(bp(&req)).ok().is_some_and(|a| std::fs::read(bp(&cat(&[&st, b"/.kit-src/requirements.txt"]))).ok() == Some(a));

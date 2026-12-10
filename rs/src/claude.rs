@@ -35,7 +35,7 @@ pub fn json_str(x: &[u8]) -> B {
 pub(crate) fn kit_path(lib: &Path) -> B {
     let k = cat(&[&env("HOME"), b"/.local/bin/kit"]);
     let ex = std::fs::metadata(bp(&k)).is_ok_and(|m| {
-        use std::os::unix::fs::PermissionsExt;
+        use crate::os::PermissionsExt;
         m.permissions().mode() & 0o111 != 0
     });
     if ex {
@@ -80,7 +80,6 @@ impl Edit {
         self.apply_sep(ops, b"")
     }
     pub fn apply_sep(&self, ops: &[u8], sep: &[u8]) -> R<()> {
-        use std::os::unix::fs::PermissionsExt;
         let mut new = false;
         if !self.f.is_file() {
             if let Some(p) = self.f.parent() {
@@ -97,7 +96,7 @@ impl Edit {
                 let bk = PathBuf::from(format!("{}.kit-backup", self.f.display()));
                 if !new && std::fs::symlink_metadata(&bk).is_err() {
                     if std::fs::write(&bk, &snap).is_ok() {
-                        let _ = std::fs::set_permissions(&bk, std::fs::Permissions::from_mode(meta.permissions().mode()));
+                        let _ = std::fs::set_permissions(&bk, meta.permissions());
                         if let (Ok(t), Ok(fh)) = (meta.modified(), std::fs::File::options().write(true).open(&bk)) {
                             let _ = fh.set_modified(t);
                         }

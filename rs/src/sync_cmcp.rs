@@ -145,8 +145,7 @@ fn put(p: &Paths, st: &State, ck: &mut Ck, f: &[u8], names: &[B]) -> R<bool> {
     let inner: Vec<B> = body.iter().map(|(n, k)| cat(&[b"\"", n, b"\":", k])).collect();
     let new = cat(&[b"{\"mcpServers\":{", &inner.join(&b','), b"}}"]);
     {
-        use std::os::unix::fs::PermissionsExt;
-        if std::fs::create_dir_all(bp(&cat(&[&d, b"/.claude-plugin"]))).is_err() || std::fs::set_permissions(bp(&d), std::fs::Permissions::from_mode(0o700)).is_err() {
+        if std::fs::create_dir_all(bp(&cat(&[&d, b"/.claude-plugin"]))).is_err() || !crate::os::chmod(&bp(&d), 0o700) {
             return Ok(false);
         }
     }

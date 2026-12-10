@@ -166,7 +166,7 @@ fn link_deps(conf: &Path, n: &[u8], dst: &Path) {
         if std::fs::symlink_metadata(l).is_ok_and(|m| m.file_type().is_symlink()) {
             let _ = std::fs::remove_file(l);
         }
-        let _ = std::os::unix::fs::symlink(to, l);
+        let _ = crate::os::symlink(to, l);
     };
     let s = conf.join("deps").join(bp(n));
     let fresh = is_dir(&s.join("node_modules"))
@@ -177,7 +177,7 @@ fn link_deps(conf: &Path, n: &[u8], dst: &Path) {
     }
     let s = conf.join("pydeps").join(bp(n));
     let py = std::fs::metadata(s.join("venv/bin/python")).is_ok_and(|m| {
-        use std::os::unix::fs::PermissionsExt;
+        use crate::os::PermissionsExt;
         m.is_file() && m.permissions().mode() & 0o111 != 0
     });
     if dst.join("requirements.txt").is_file() && py && same(&dst.join("requirements.txt"), &s.join(".kit-src/requirements.txt")) && free(&dst.join(".venv")) {
