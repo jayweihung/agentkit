@@ -198,11 +198,24 @@ fn stale(e: &std::fs::DirEntry) -> bool {
 /// a crash's leftovers: in DIR, each folder or file named "." NAME ".kit-rs" PID (kit-rs's copies of a skill or plugin) made over a
 /// minute ago; its pid differs each run, so a later one never reuses the name. Only that form, nothing else touched
 pub(crate) fn clear_copies(dir: &Path) {
+    /// the newest change in it, all the way down (a big copy still going writes deep in it, not at its top); links not followed
+    fn newest(p: &Path) -> Option<std::time::SystemTime> {
+        let m = std::fs::symlink_metadata(p).ok()?;
+        let mut t = m.modified().ok()?;
+        if m.is_dir() {
+            for e in std::fs::read_dir(p).ok()?.flatten() {
+                t = t.max(newest(&e.path())?);
+            }
+        }
+        Some(t)
+    }
     let Ok(rd) = std::fs::read_dir(dir) else { return };
     for e in rd.flatten() {
         let n = e.file_name().into_encoded_bytes();
         let Some(i) = n.windows(7).rposition(|w| w == b".kit-rs") else { continue };
-        if n.first() == Some(&b'.') && i > 1 && n.len() > i + 7 && n[i + 7..].iter().all(u8::is_ascii_digit) && stale(&e) {
+        // (a part it cannot read: not known to be old, left)
+        let old = newest(&e.path()).and_then(|t| t.elapsed().ok()).is_some_and(|a| a.as_secs() > 60);
+        if n.first() == Some(&b'.') && i > 1 && n.len() > i + 7 && n[i + 7..].iter().all(u8::is_ascii_digit) && old {
             let p = e.path();
             let _ = if std::fs::symlink_metadata(&p).is_ok_and(|m| m.is_dir()) { std::fs::remove_dir_all(&p) } else { std::fs::remove_file(&p) };
         }
