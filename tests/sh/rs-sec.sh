@@ -165,5 +165,12 @@ CR="$T/rscrash"; printf '#!/bin/sh\n[ "$*" = --commit ] && { cat "%s/.rev"; exit
 rm -rf "$P"; mkdir -p "$P"; base; newer
 out=$(cd "$P" && HOME=$H AGENTKIT_CONFIG=$C AGENTKIT_SOURCES=$H/agentkit KIT_RS=$CR "$KL/kit" self-update 2>&1); rc=$?
 check "kit self-update, kit-rs crashed: said, bash did it again (updated, kit-rs placed)" '[ $rc = 0 ] && [ "$(printf "%s\n" "$out" | head -n 1)" = "kit: kit-rs 做 self-update 時沒做完（結束碼 101），改用 bash 再做一次" ] && printf "%s" "$out" | grep -qF "kit-rs 放好了" && [ "$(cat "$KL/VERSION")" = 0.1.1 ]'
+# kit-rs killed while the install.sh it ran still goes: bash waits for that one to end, then does it all again (never two at once)
+rm -rf "$P"; mkdir -p "$P"; base; newer; IL="$P/inst.log"
+IL=$IL perl -pi -e 's/^set -eu$/set -eu\necho "start \$\$" >> "$ENV{IL}"; sleep 2/' "$CL/unix/install.sh"; printf 'echo "end $$" >> "%s"\n' "$IL" >> "$CL/unix/install.sh"
+( cd "$P" && HOME=$H AGENTKIT_CONFIG=$C AGENTKIT_SOURCES=$H/agentkit KIT_RS=$WR "$KL/kit" self-update > "$P/o" 2>&1; echo $? > "$P/rc" ) &
+i=0; until grep -q '^start' "$IL" 2>/dev/null || [ $i -ge 100 ]; do sleep 0.1; i=$((i + 1)); done
+pkill -KILL -f "^$RS self-update" ; wait
+check "kit self-update, kit-rs killed during install.sh: said, bash waited for that install.sh, then did it again (one at a time), updated, kit-rs placed" '[ "$(cat "$P/rc")" = 0 ] && [ "$(awk "{ print \$1 }" "$IL" | paste -sd, -)" = start,end,start,end ] && grep -qF "kit: kit-rs 做 self-update 時沒做完（結束碼 137），改用 bash 再做一次" "$P/o" && grep -qF "kit-rs 放好了" "$P/o" && [ "$(cat "$KL/VERSION")" = 0.1.1 ] && [ ! -e "$KL/.install.pid" ]'
 [ -z "${KIT_RS_LOG:-}" ] || cat "$FALL" >> "$KIT_RS_LOG"
 finish

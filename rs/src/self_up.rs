@@ -85,7 +85,7 @@ impl Up {
     fn approved_sha(&self, n: &[u8]) -> Option<B> {
         self.approved.as_ref()?.iter().find_map(|l| {
             let x: Vec<&[u8]> = l.split(|c| matches!(c, b' ' | b'\t')).filter(|w| !w.is_empty()).collect();
-            (x[0] == n).then(|| x[1].to_vec())
+            (x.first() == Some(&n)).then(|| x.get(1).map(|v| v.to_vec())).flatten()
         })
     }
 
@@ -304,7 +304,18 @@ pub fn main() -> i32 {
     if !rev.is_empty() {
         a.extend_from_slice(&[b"--rev", &rev]);
     }
-    if !Command::new("sh").args(a.iter().map(|x| bp(x))).status().is_ok_and(|s| s.success()) {
+    // its pid kept while it runs: kit-rs killed meanwhile, unix/kit waits for it before bash does it all again (not two at once)
+    let pf = bp(&cat(&[&lib, b"/.install.pid"]));
+    let ok = match Command::new("sh").args(a.iter().map(|x| bp(x))).spawn() {
+        Ok(mut ch) => {
+            let _ = std::fs::write(&pf, format!("{}\n", ch.id()));
+            let r = ch.wait().is_ok_and(|s| s.success());
+            let _ = std::fs::remove_file(&pf);
+            r
+        }
+        Err(_) => false,
+    };
+    if !ok {
         die("重新安裝失敗".as_bytes());
     }
     let now = read(&cat(&[&lib, b"/.rev"])).unwrap_or_default();
