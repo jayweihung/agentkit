@@ -5952,7 +5952,7 @@ function Pend-Far($rest) { # $true: kit pending REST forwarded to office.conf's 
             if ($a -ceq '--') { for (; $i -lt $rest.Count; $i++) { $fw.Add($rest[$i]) }; break }
             $fw.Add($a)
         }
-    } elseif ($sub -cin 'done', 'answer', 'sign-message', 'undo') {
+    } elseif ($sub -cin 'done', 'notify', 'answer', 'sign-message', 'undo') {
         $id = ''
         for ($i = 0; $i -lt $rest.Count; $i++) { $a = $rest[$i]; if ($a -ceq '--json') { continue }; if ($a -cin '--sig', '--at', '--host', '--from') { $i++; continue }; if ($a -cne '--') { $id = $a }; break }
         if ($id -cnotmatch '^[A-Za-z0-9_-][A-Za-z0-9._-]*\z') { return $false }   # (usage: said here)
@@ -5970,11 +5970,11 @@ function Pend-Far($rest) { # $true: kit pending REST forwarded to office.conf's 
 function Cmd-Pending($rest) { # kit pending | kit pending add "<what>" [--id ID] [--pid PID | --keep] [--choice C]... [--task N] [--sign | --fyi] [--say S [--in TAB]] [--blocking] | kit
     # pending done ID | kit pending answer ID <answer> [--sig SIG [--at EPOCH] [--host HOST]] [--json] | kit pending undo ID [--json] |
     # kit pending sign-message ID <answer> [--at EPOCH] [--host HOST] [--json]
-    $use = '用法：kit pending | kit pending add "在等你什麼" [--id 名字] [--pid 程式編號 | --keep] [--choice 選項]... [--task 編號 | --no-task 為什麼] [--sign | --fyi] [--say "你要打的那一句" [--in 格子]] [--blocking] [--by-hand 為什麼] [--then "按了之後會怎樣"] [--replaces 舊題名] [--default 選項 [--after 24h]] | kit pending done <名字> | kit pending answer <名字> <你的回答> [--from desktop|phone|terminal] [--sig 簽章 [--at 時間] [--host 主機]] [--json] | kit pending undo <名字> [--from desktop|phone|terminal] [--json] | kit pending --json | kit pending sign-message <名字> <你的回答> [--at 時間] [--host 主機] [--json]'
+    $use = '用法：kit pending | kit pending add "在等你什麼" [--id 名字] [--pid 程式編號 | --keep] [--choice 選項]... [--task 編號 | --no-task 為什麼] [--sign | --fyi] [--say "你要打的那一句" [--in 格子]] [--blocking] [--by-hand 為什麼] [--then "按了之後會怎樣"] [--replaces 舊題名] [--default 選項 [--after 24h]] | kit pending done <名字> | kit pending notify <名字> [--json] | kit pending answer <名字> <你的回答> [--from desktop|phone|terminal] [--sig 簽章 [--at 時間] [--host 主機]] [--json] | kit pending undo <名字> [--from desktop|phone|terminal] [--json] | kit pending --json | kit pending sign-message <名字> <你的回答> [--at 時間] [--host 主機] [--json]'
     $rest = @($rest | Where-Object { $null -ne $_ }); $sub = if ($rest.Count -gt 0) { [string]$rest[0] } else { '' }
     $rest = @(if ($rest.Count -gt 1) { $rest[1..($rest.Count - 1)] })
     if ($sub -ceq 'list') { $sub = '' }                                 # (kit pending list: as kit pending, t10v)
-    if ($sub -cin 'add', 'done', 'undo', 'answer', 'sign-message') { $use = '用法：' + ((@(($use.Substring(3) -split ' \| kit ') | ForEach-Object { if ($_.StartsWith('kit ', [StringComparison]::Ordinal)) { $_ } else { "kit $_" } } | Where-Object { $_.StartsWith("kit pending $sub ", [StringComparison]::Ordinal) })) -join ' | ') }   # a usage error: that one's usage only (t10v)
+    if ($sub -cin 'add', 'done', 'notify', 'undo', 'answer', 'sign-message') { $use = '用法：' + ((@(($use.Substring(3) -split ' \| kit ') | ForEach-Object { if ($_.StartsWith('kit ', [StringComparison]::Ordinal)) { $_ } else { "kit $_" } } | Where-Object { $_.StartsWith("kit pending $sub ", [StringComparison]::Ordinal) })) -join ' | ') }   # a usage error: that one's usage only (t10v)
     $from = [string]$env:KIT_ANSWER_FROM
     if ($sub -ceq '--json') {                                         # the items that wait (as status --json has them), the answers of the last day
         $script:JsonOut = $true; if ($rest.Count) { Die-C usage $use }
@@ -6012,6 +6012,15 @@ function Cmd-Pending($rest) { # kit pending | kit pending add "<what>" [--id ID]
             $op = $env:KIT_EVENT_PROG; $env:KIT_EVENT_PROG = '1'   # taken back, not answered: kept on who waits for it (progress), no one woken as if it came (as unix/kit, #152)
             try { $null = Cmd-Event @('ask', $id, 'withdrawn', '--note', "題目收掉了，沒回答（kit pending done，$w）") } catch { } finally { $env:KIT_EVENT_PROG = $op; $script:JsonOut = $sv[0]; $script:Quiet = $sv[1]; $script:WarnOff = $sv[2]; $script:DieThrow = $sv[3] } }
         else { Say "（沒有 $id 這一項）" }
+        return
+    }
+    if ($sub -ceq 'notify') {                                           # (#295) its notice again, under a new id: the desktop's and phone's 送到手機 (as unix/kit)
+        $id = ''; foreach ($a in $rest) { if ([string]$a -ceq '--json') { $script:JsonOut = $true } elseif ($id) { Die-C usage $use } else { $id = [string]$a } }
+        if ($id -cnotmatch '^[A-Za-z0-9_-][A-Za-z0-9._-]*\z') { Die-C usage $use }
+        $r = Pend-Read $id; if (-not $r) { Die-C not_found "沒有 ${id} 這一項（打 kit pending 看有哪些）" }
+        $sent = Has-Command 'hc'; $ht = Here-Tab
+        Pend-Notice $id ([string][DateTimeOffset]::UtcNow.ToUnixTimeSeconds()) (Pend-Task $id ([string]$r[2]) $null) ([string]$r[3]) $ht
+        if ($script:JsonOut) { Out-Json ('{"id": ' + (Json-S $id) + ', "notified": ' + $(if ($sent) { 'true' } else { 'false' }) + '}') } elseif ($sent) { Say "再提醒一次了：$id" } else { Say "這台沒有 hc，提醒送不出去：$id" }
         return
     }
     if ($sub -ceq 'undo') {                                           # take an answer back within PendUndo seconds (as unix/kit)

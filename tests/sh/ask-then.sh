@@ -24,6 +24,7 @@ o1=$(kit pending 2>&1); kit pending --json > "$T/p.json" 2>/dev/null
 e1=$(kit pending add --no-task t "x" --id q5 --keep --then "" 2>&1); r5=$?
 check "pending add --then: kept with the question (a TAB then line), 按了之後 in kit pending, then in --json (null without); empty: usage" '[ $r1 -eq 0 ] && grep -qx "	then	新版會在 5 分鐘內上線" "$PD/q1" && printf "%s\n" "$o1" | grep -A3 "^q1：" | grep -qxF "  按了之後：新版會在 5 分鐘內上線" && mj "$T/p.json" "p={x[\"id\"]: x for x in d[\"pending\"]}; assert p[\"q1\"][\"then\"]==\"新版會在 5 分鐘內上線\" and p[\"q2\"][\"then\"] is None and list(p[\"q1\"])[-4]==\"then\", p" && [ $r5 -ne 0 ] && [ ! -e "$PD/q5" ]'
 s1=$(mj "$T/p.json" "print([x[\"since\"] for x in d[\"pending\"] if x[\"id\"]==\"q1\"][0])")
+cp "$FH/doc" "$T/doc1"
 check "pending add: a question for jay writes Herdr's notice.kit-ask (on stdin: id@since, 有一件要你做, the question cut to 80, card, ask); --fyi: not" '[ "$(grep -c "^doc set notice.kit-ask -$" "$FH/log")" = 3 ] && python3 -Ic "
 import json,sys
 d=[json.loads(l) for l in open(sys.argv[1]) if l.strip()]
@@ -35,6 +36,24 @@ if [ -n "$PWSH" ]; then : > "$FH/log"; : > "$FH/doc"
     check "kit.ps1 pending add --then: the same line, field, kit pending line; the notice.kit-ask doc" 'grep -qx "	then	PS 版會上線" "$PD/w1" && printf "%s\n" "$o2" | grep -qxF "  按了之後：PS 版會上線" && mj "$T/pp.json" "p={x[\"id\"]: x for x in d[\"pending\"]}; assert p[\"w1\"][\"then\"]==\"PS 版會上線\" and p[\"q2\"][\"then\"] is None and p[\"q1\"][\"then\"]==\"新版會在 5 分鐘內上線\", p" && grep -qx "doc set notice.kit-ask -" "$FH/log" && mj "$FH/doc" "assert d[\"title\"]==\"有 4 件要你做\" and d[\"ask\"]==\"w1\" and d[\"body\"]==\"要你同意：PS 上線\" and d[\"task\"] is None and d[\"id\"].startswith(\"w1@\"), d"'
     kit pending done w1 >/dev/null 2>&1
 fi
+# #152 action 60: two or more asked in 10 minutes: 「有 N 件要你做」; the cards' machine's core (tasks=) and the asking tab's too. #295: kit pending notify
+nt() { # nt KIT... : in a config of its own (tasks=cards1): a question kept here, one from another machine's tab; notify n1, --json, no such one
+    : > "$FH/log"; : > "$FH/doc"; rm -rf "$T/ntc"; mkdir -p "$T/ntc"; printf 'machine=me1\ntasks=cards1\n' > "$T/ntc/office.conf"
+    ( export AGENTKIT_CONFIG="$T/ntc" KIT_TASKS_HERE=1
+      "$@" pending add --no-task t "要你同意：留在這台" --id n1 --keep --choice 好 >/dev/null 2>&1
+      KIT_TAB=far1/t3 "$@" pending add --no-task t "要你同意：別台問的" --id n2 --keep --choice 好 >/dev/null 2>&1
+      "$@" pending notify n1 2>&1; echo "rc=$?"; "$@" pending notify n1 --json 2>&1; "$@" pending notify nosuch >/dev/null 2>&1; echo "rc=$?" )
+    grep "^doc set" "$FH/log"; python3 -Ic "import json,sys
+for l in open(sys.argv[1]):
+    if l.strip(): d=json.loads(l); print(d[\"title\"], d[\"ask\"], d[\"id\"].split(\"@\")[0])" "$FH/doc"; }
+n1=$(nt kit)
+check "pending add: 2 or more in 10 minutes 有 N 件要你做 (a --fyi not counted); tasks=: the cards' machine's core too, a far tab's: its machine's; notify ID: written again (#152 action 60, #295)" 'python3 -Ic "
+import json,sys
+d=[json.loads(l) for l in open(sys.argv[1]) if l.strip()]
+assert [x[\"title\"] for x in d[:3]]==[\"有一件要你做\", \"有 2 件要你做\", \"有 3 件要你做\"], d" "$T/doc1" && [ "$n1" = "$(printf "%s\n" "再提醒一次了：n1" "rc=0" "{\"id\": \"n1\", \"notified\": true}" "rc=1" "doc set notice.kit-ask -" "doc set notice.kit-ask - --on cards1" "doc set notice.kit-ask -" "doc set notice.kit-ask - --on cards1" "doc set notice.kit-ask - --on far1" "doc set notice.kit-ask -" "doc set notice.kit-ask - --on cards1" "doc set notice.kit-ask -" "doc set notice.kit-ask - --on cards1" "有一件要你做 n1 n1" "有一件要你做 n1 n1" "有 2 件要你做 n2 n2" "有 2 件要你做 n2 n2" "有 2 件要你做 n2 n2" "有 2 件要你做 n1 n1" "有 2 件要你做 n1 n1" "有 2 件要你做 n1 n1" "有 2 件要你做 n1 n1")" ] || { printf "%s\n" "$n1" >&2; false; }'
+if [ -n "$PWSH" ]; then n2=$(nt kps)
+    check "kit.ps1 pending 有 N 件, tasks= and far tab cores, notify: the same" '[ "$n2" = "$n1" ] || { diff <(printf "%s\n" "$n1") <(printf "%s\n" "$n2") >&2; false; }'; fi
+
 # the Stop hook: its last words (the transcript) name question ids, or ask jay with no question of this tab open
 mkdir -p "$KC/tabs/t9"; printf 'agent\tops\n' > "$KC/tabs/t9/tab.tsv"
 said() { python3 -Ic "import json,sys; print(json.dumps({'type':'assistant','message':{'content':[{'type':'text','text':sys.argv[1]}]}}, ensure_ascii=False, separators=(',', ':')))" "$1" > "$T/tr.jsonl"; }

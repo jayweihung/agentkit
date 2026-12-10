@@ -19,5 +19,6 @@ task done: kit pending done of the card's open questions: kit-rs runs unix/kit's
 task meet|goal|shot|stopcheck|page|mine|sendcheck|check-commit: not in kit-rs
 pending add|answer|done: not in kit-rs
 kit pending add: notice.kit-ask also written to the cards' machine core (office.conf tasks=) and the asking far tab's machine (hc doc set --on); 2 or more asked in 10 minutes: 「有 N 件要你做」 (#152 action 60)
+kit pending notify ID: the notice written again under a new id (#295)
 event: not in kit-rs
 self-update: kit-rs of the commit installed taken from ~/src/kit-rs.git's kit-rs, its sha256 checked against approved.txt (approvals: the kit-rs line naming that commit) or its SHA256SUMS, else none and why (state rs why)

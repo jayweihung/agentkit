@@ -4293,7 +4293,7 @@ pend_far() { # pend_far ARGS... : kit pending ARGS forwarded to office.conf's ta
                 esac
             done
             set -- ${fw[@]+"${fw[@]}"};;
-        done|answer|sign-message|undo)
+        done|notify|answer|sign-message|undo)
             while [ $i -lt ${#v[@]} ]; do case ${v[$i]} in --json) i=$((i + 1));; --sig|--at|--host|--from) i=$((i + 2));; --) break;; *) id=${v[$i]}; break;; esac; done
             case $id in ""|.*|*[!A-Za-z0-9._-]*) return 1;; esac                # (usage: said here)
             if [ "$sub" = undo ]; then [ ! -e "$PEND_DIR/.answered/$id" ] || return 1; else [ ! -e "$PEND_DIR/$id" ] || return 1; fi   # kept here: here
@@ -4312,12 +4312,12 @@ pend_far() { # pend_far ARGS... : kit pending ARGS forwarded to office.conf's ta
 cmd_pending() { # kit pending | kit pending add "<what>" [--id ID] [--pid PID | --keep] [--choice C]... [--task N] [--sign | --fyi] [--say S [--in TAB]] [--blocking] | kit
     # pending done ID | kit pending answer ID <answer> [--sig SIG [--at EPOCH] [--host HOST]] [--json] | kit pending undo ID [--json] |
     # kit pending sign-message ID <answer> [--at EPOCH] [--host HOST] [--json]
-    local use="用法：kit pending | kit pending add \"在等你什麼\" [--id 名字] [--pid 程式編號 | --keep] [--choice 選項]... [--task 編號 | --no-task 為什麼] [--sign | --fyi] [--say \"你要打的那一句\" [--in 格子]] [--blocking] [--by-hand 為什麼] [--then \"按了之後會怎樣\"] [--replaces 舊題名] [--default 選項 [--after 24h]] [--page 說明頁]... | kit pending done <名字> | kit pending answer <名字> <你的回答> [--from desktop|phone|terminal] [--sig 簽章 [--at 時間] [--host 主機]] [--json] | kit pending undo <名字> [--from desktop|phone|terminal] [--json] | kit pending --json | kit pending sign-message <名字> <你的回答> [--at 時間] [--host 主機] [--json]"
+    local use="用法：kit pending | kit pending add \"在等你什麼\" [--id 名字] [--pid 程式編號 | --keep] [--choice 選項]... [--task 編號 | --no-task 為什麼] [--sign | --fyi] [--say \"你要打的那一句\" [--in 格子]] [--blocking] [--by-hand 為什麼] [--then \"按了之後會怎樣\"] [--replaces 舊題名] [--default 選項 [--after 24h]] [--page 說明頁]... | kit pending done <名字> | kit pending notify <名字> [--json] | kit pending answer <名字> <你的回答> [--from desktop|phone|terminal] [--sig 簽章 [--at 時間] [--host 主機]] [--json] | kit pending undo <名字> [--from desktop|phone|terminal] [--json] | kit pending --json | kit pending sign-message <名字> <你的回答> [--at 時間] [--host 主機] [--json]"
     local sub=${1:-} id="" pid="" keep="" text="" a since new="" n=0 c ch="" json="" sent=false tk="" sign="" fyi="" sig="" at="" host="" msg f from=${KIT_ANSWER_FROM:-} sy="" tin="" blk="" df="" af="" PG="" stp="" sn=0 ck="" ckw="" o0 fi asks lab tk gt bh="" th="" rpl="" rw="" nt=""
     [ $# -eq 0 ] || shift
     [ "$sub" != list ] || sub=""                                       # (kit pending list: as kit pending, t10v)
     [ "$sub" != --json ] || { json=1; json_mode; sub=""; [ $# -eq 0 ] || die_c usage "$use"; }
-    case $sub in add|done|undo|answer|sign-message) use="用法：$(printf '%s\n' "${use#用法：}" | awk '{ gsub(/ \| kit /, "\nkit "); print }' | grep "^kit pending $sub " | awk 'NR > 1 { printf " | " } { printf "%s", $0 }')";; esac   # a usage error: that one's usage only (t10v)
+    case $sub in add|done|notify|undo|answer|sign-message) use="用法：$(printf '%s\n' "${use#用法：}" | awk '{ gsub(/ \| kit /, "\nkit "); print }' | grep "^kit pending $sub " | awk 'NR > 1 { printf " | " } { printf "%s", $0 }')";; esac   # a usage error: that one's usage only (t10v)
     case $sub in
         "")
             pend_prune
@@ -4354,6 +4354,16 @@ cmd_pending() { # kit pending | kit pending add "<what>" [--id ID] [--pid PID | 
                 # link2 → link3 → link6 woke the waiters as if the key was there); the waiter's stopcheck lists it (等的 ask:<it> 不是待答題)
                 ( JSON_OUT=; KIT_EVENT_PROG=1 cmd_event ask "$1" withdrawn --note "題目收掉了，沒回答（kit pending done，${w:-不是在格子裡收的：面板、手機或終端機}）" ) >/dev/null 2>&1 3>/dev/null || true
             else say "（沒有 $1 這一項）"; fi
+            return 0;;
+        notify)                                                         # (#295) its notice again, under a new id: the desktop's and phone's 送到手機
+            for a in "$@"; do [ "$a" = --json ] && { json=1; json_mode; }; done
+            while [ $# -gt 0 ]; do case $1 in --json) shift;; *) [ -z "$id" ] || die_c usage "$use"; id=$1; shift;; esac; done
+            case $id in ""|.*|*[!A-Za-z0-9._-]*) die_c usage "$use";; esac
+            pend_read "$id" || die_c not_found "沒有 ${id} 這一項（打 kit pending 看有哪些）"
+            command -v hc >/dev/null 2>&1 && sent=true; here_tab
+            pend_notice "$id" "$(date +%s)" "$(pend_task "$id" "$P_AT")" "$P_WHAT"
+            if [ -n "$json" ]; then printf '{"id": %s, "notified": %s}\n' "$(json_s "$id")" "$sent" >&3
+            elif [ $sent = true ]; then say "再提醒一次了：${id}"; else say "這台沒有 hc，提醒送不出去：${id}"; fi
             return 0;;
         undo)                                                           # take an answer back within PEND_UNDO seconds
             for a in "$@"; do [ "$a" = --json ] && { json=1; json_mode; }; done
