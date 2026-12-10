@@ -49,6 +49,10 @@ KitJ office patrol --json; $j = J
 Check 'office patrol --json: taken and quiet 2h (idle), asked 1h ago (ask), an action whose after are done 2h (act); not a new one' { $rc -eq 0 -and (@($j.stuck | ForEach-Object { "$($_.id):$($_.why):$($_.text)" }) -join ',') -ceq '7:idle:卡住的,7:ask:要你決定,7:act:二' -and $j.stuck[0].since -eq $o * 1000 }
 Kit office patrol
 Check 'office patrol: one line each' { $out -ceq "#7 很久沒有動靜（3 小時前起）：卡住的`n#7 問的事還沒有回（3 小時前起）：要你決定`n#7 等的行動都做完了還沒開始（3 小時前起）：二" }
+# #286: patrol did not run for ~3 h (the Mac down): not counted, nothing stuck; the gap in down.tsv (as tests/sh/office.sh)
+W "$OF/conf/patrol.beat" "$($o + 60)`n"; Kit office patrol; $dw = ReadT "$OF/conf/down.tsv"
+Check 'office patrol: the hours patrol did not run are not counted: nothing stuck; down.tsv has the gap' { $out -ceq '（沒有卡住的任務）' -and $dw.Split("`t")[0] -ceq "$($o + 60)" }
+Remove-Item -LiteralPath "$OF/conf/down.tsv", "$OF/conf/patrol.beat" -ErrorAction SilentlyContinue
 KitJ office patrol --idle 600 --json; $j = J
 Check 'office patrol --idle MIN: the idle window (an ask: one hour still)' { (@($j.stuck | ForEach-Object { $_.why }) -join ',') -ceq 'ask' }
 $env:PATH = $withHc; Kit office patrol --nudge --json; $j = J; $env:PATH = $noHc   # (Kit: stdout and stderr, only the JSON)

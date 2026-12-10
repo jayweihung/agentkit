@@ -50,6 +50,10 @@ out=$(ok patrol --json 2>/dev/null); rc=$?
 check "office patrol --json: taken and quiet 2h (idle), asked 1h ago (ask), an action whose after are done 2h (act); not new, done or lively ones" '[ $rc -eq 0 ] && printf "%s" "$out" | mj /dev/stdin "assert d=={\"stuck\":[{\"id\":7,\"why\":\"idle\",\"since\":${o}000,\"text\":\"卡住的\",\"nudged\":0,\"escalated\":False},{\"id\":7,\"why\":\"ask\",\"since\":${o}000,\"text\":\"要你決定\",\"nudged\":0,\"escalated\":False},{\"id\":7,\"why\":\"act\",\"since\":${o}000,\"text\":\"二\",\"nudged\":0,\"escalated\":False}],\"unwired\":[],\"repeats\":[]}, d"'
 out=$(ok patrol 2>&1)
 check "office patrol: one line each" '[ "$out" = "$(printf "#7 很久沒有動靜（3 小時前起）：卡住的\n#7 問的事還沒有回（3 小時前起）：要你決定\n#7 等的行動都做完了還沒開始（3 小時前起）：二")" ]'
+# #286: patrol did not run for ~3 h (the Mac down): that time is not counted, nothing is stuck; the gap is kept in down.tsv
+printf '%s\n' $((o + 60)) > "$OF/conf/patrol.beat"; out=$(ok patrol 2>&1); dw=$(cat "$OF/conf/down.tsv" 2>/dev/null)
+check "office patrol: the 3 hours patrol did not run (patrol.beat older than KIT_DOWN_GAP) are not counted: nothing stuck; down.tsv has the gap" '[ "$out" = "（沒有卡住的任務）" ] && [ "$(printf "%s" "$dw" | cut -f1)" = "$((o + 60))" ]'
+rm -f "$OF/conf/down.tsv" "$OF/conf/patrol.beat"
 # kit office mine: what waits on you, one list (#171): the question (no choices: turn), the card's stuck lines as one, a red CI
 cp "$TD/events.tsv" "$OF/ev0" 2>/dev/null || : > "$OF/ev0"
 printf '%s\tci\taaaa1111\tfail\t紅了\trepo1\tt9\n%s\tci\tbbbb2222\tok\t綠\trepo2\tt9\n' $r $r >> "$TD/events.tsv"

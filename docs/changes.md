@@ -4,6 +4,11 @@
 更新：`kit self-update`，再 `kit sync`；終端機程式整個關掉重開。
 **每台跑 agent 的電腦或主機都要更新**（例如連到的 Linux），不然那台的 agent 用不到新功能。
 
+## 0.32.41（2026-12-10）
+
+- **Mac 停機的時間不算卡住**（#286：12/10 03:10 Mac 當機，停在開機登入畫面 8 小時，回來時 16 張卡全被算成卡住）：`kit office patrol` 每次跑都記一下時間（`patrol.beat`）；兩次之間隔超過 30 分鐘（`KIT_DOWN_GAP` 秒），就把那段記進 `down.tsv`。之後判斷「很久沒有動靜」「派了沒人動」「等的事過了預計時間」「問的事還沒回」「會議等回覆」時，扣掉那段時間，等待的預計時間也往後延。等到某個時間（`--wait time:`）的照舊到時間就叫。
+- **Mac 上的編譯和長測試要排鎖、只用省電核心**（同一次當機的原因：半夜幾個 build 和測試一起跑，沒風扇的 Mac 過熱、WindowServer 120 秒沒回應）：Claude 的 PreToolUse hook 在 macOS 上擋下沒套 `lockf -k ~/.cache/qt-app/mac-heavy.lock taskpolicy -b` 的 cargo build/test、gradle、xcodebuild、`npm run build`、pwsh 跑 tests/、`tests/run.sh`、`node tests/…`，說怎麼改。只寫在字串裡的（例如 grep "cargo build"）不擋。
+
 ## 0.32.40（2026-12-10）
 
 更新後要做：每台 `kit self-update`，再 `kit sync`（放卡片的那台一定要，巡邏在那台跑）。電腦 Kit 面板和手機改用 `kit status --json --lite --with patrol,mine --since-hash <上次的>` 一支拿齊（先看 `kit api` 至少 1.67）。0.32.39 沒有單獨出版，它的內容在這版最下面。

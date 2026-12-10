@@ -6312,7 +6312,7 @@ function Ask-Agents { # the agent names an ask: can wait for: each tab's agent h
 }
 function Task-Cards([string]$mode, $ids, [bool]$all = $false, [int]$max = 0, [string]$find = '', [string]$wake = '', [long]$idle = 7200, [string[]]$left = @('', '', ''), [string[]]$evq = @('', '', '')) { # as unix/kit's TASK_AWK (the same modes; left: @(tab, agent, the task its tab.tsv has); evq: @(event kind, its key, the kinds ever sent ,a,b,))
     $actidle = [long]$(if ([string]$env:TASK_ACTIDLE -cmatch '^[0-9]{1,9}\z') { $env:TASK_ACTIDLE } else { 1800 })   # an action given, not moved: nudged after (#93)
-    $cnt = 0; $live = New-Dict 'long'; $now = [DateTimeOffset]::UtcNow.ToUnixTimeSeconds()                                  # the cards: the items that still wait (id: since)
+    $cnt = 0; $live = New-Dict 'long'; $now = [DateTimeOffset]::UtcNow.ToUnixTimeSeconds(); $dw = if ($mode -ceq 'patrol') { Down-Win } else { $null }                                  # the cards: the items that still wait (id: since)
     $aa = if ($mode -ceq 'left') { ' ' + (Ask-Agents) + ' ' } else { '' }                                                       # ask: the agents it can wait for (#188)
     $lk = @{}   # each item's kind (#259 for_you): q a question for you, v 驗收, f --fyi
     if ($mode -cin 'json', 'show', 'status', 'patrol', 'left', 'line', 'autodone') { foreach ($x in @(Pend-Ids)) { $r = Pend-Read $x; if ($r) { $live[$x] = [long]$(if ($r[2] -match '^[0-9]+\z') { $r[2] } else { 0 })
@@ -6395,6 +6395,7 @@ function Task-Cards([string]$mode, $ids, [bool]$all = $false, [int]$max = 0, [st
         }
         $wkd = { param($j) $w = [string]$wk["$j"]; $x = $w.IndexOf(':'); if ($x -lt 0) { '' } else { $w.Substring(0, $x) } }   # an action's wait: its kind, its key, its state
         $wky = { param($j) $w = [string]$wk["$j"]; $w.Substring($w.IndexOf(':') + 1) }
+        $lost = { param($t) if (-not $dw) { return [long]0 }; $a = [Math]::Max([long]$t, $dw[0]); $z = [Math]::Min($now, $dw[1]); if ($z -gt $a) { [long]($z - $a) } else { [long]0 } }   # (#286: of t..now, the time patrol did not run: not counted)
         $wdue = { param($j) if (-not $we["$j"]) { return '' }; $d = [long]$we["$j"]   # when it is overdue: its eta; running (kit event progress): the eta window again from then, if later
             if ($wp.ContainsKey("$j") -and $wpr["$j"] -cin 'running', 'queued' -and [long]$wp["$j"] + $d - [long]$ws["$j"] -gt $d) { $d = [long]$wp["$j"] + $d - [long]$ws["$j"] }; [string]$d }
         $wst = { param($j) if (-not $wk.ContainsKey("$j")) { '' } elseif ($wm.ContainsKey("$j")) { 'met' } elseif ($we["$j"] -and $now -ge [long](& $wdue $j)) { 'over' } else { 'wait' } }
@@ -6436,20 +6437,20 @@ function Task-Cards([string]$mode, $ids, [bool]$all = $false, [int]$max = 0, [st
             $pz = { param($w, $s, $x, $z, $y, $iw) $kk = "巡邏：$z，現在卡在哪？"; "$id" + $US + $w + $US + $s + $US + $x + $US + $z + $US + $(if ($pt.ContainsKey($kk) -and $now - $pt[$kk] -lt $(if ($iw) { $iw } else { $idle })) { '1' } else { '0' }) + $US + (Dict-Get $pc $kk 0) + $US + (Note-Ago "$s") + $US + $y }
             $aw = $false; for ($j = 1; $j -le $ci.Count; $j++) { if ($dn.ContainsKey("$j")) { continue }; $az = @((Task-Af $ev[$ci[$j - 1]][5]).Split(',') | Where-Object { $_ -and -not $dn.ContainsKey($_) }).Count   # (waiting for another action not done: a wait too; t1cy #77)
                 if ((& $wst $j) -cne 'wait' -and -not $az) { $aw = $false; break }; $aw = $true }   # every action not done waits for its event (not met nor overdue): not idle
-            if ($st -cne 'new' -and $now - $lt -ge $idle -and -not $aw) { & $pz 'idle' $lt $ti '很久沒有動靜' }
-            if ($a1 -ge 0 -and $now - $a1 -ge 3600) { & $pz 'ask' $a1 $x1 '問的事還沒有回' }
-            if ($qa -ge 0 -and $now - [long]$ev[$qa][0] -ge 600) { & $pz 'user' $ev[$qa][0] $ev[$qa][4] '站長問的話還沒回' $ev[$qa][5] 600 }   # user: you wait for it, ten minutes (extra: whom it was sent to)
+            if ($st -cne 'new' -and $now - $lt - (& $lost $lt) -ge $idle -and -not $aw) { & $pz 'idle' $lt $ti '很久沒有動靜' }
+            if ($a1 -ge 0 -and $now - $a1 - (& $lost $a1) -ge 3600) { & $pz 'ask' $a1 $x1 '問的事還沒有回' }
+            if ($qa -ge 0 -and $now - [long]$ev[$qa][0] - (& $lost $ev[$qa][0]) -ge 600) { & $pz 'user' $ev[$qa][0] $ev[$qa][4] '站長問的話還沒回' $ev[$qa][5] 600 }   # user: you wait for it, ten minutes (extra: whom it was sent to)
             $b = [long]-1; $bx = ''
             for ($j = 1; $j -le $ci.Count; $j++) {
                 $e = $ev[$ci[$j - 1]]; $a2 = Task-Af $e[5]; if ($dn.ContainsKey("$j") -or -not $a2 -or (& $wst $j) -ceq 'wait') { continue }   # (it waits for its own event: not idle; as unix/kit)
                 $t = [long]0; foreach ($x in $a2.Split(',')) { $kk = [string][long]$x; if (-not $dn.ContainsKey($kk)) { $t = -1; break }; if ($dt[$kk] -gt $t) { $t = $dt[$kk] } }
-                if ($t -gt 0 -and $now - $t -ge $idle -and ($b -lt 0 -or $t -lt $b)) { $b = $t; $bx = [string]$e[4]; $bo = Task-Ax $e[5]; if (-not $bo) { $bo = [string]$e[3] } }
+                if ($t -gt 0 -and $now - $t - (& $lost $t) -ge $idle -and ($b -lt 0 -or $t -lt $b)) { $b = $t; $bx = [string]$e[4]; $bo = Task-Ax $e[5]; if (-not $bo) { $bo = [string]$e[3] } }
             }
             if ($b -ge 0) { & $pz 'act' $b $bx '等的行動都做完了還沒開始' $bo }   # extra: whose it is (its --agent, else the tab that wrote it)
-            $b = [long]-1; $bk = 0; for ($j = 1; $j -le $ci.Count; $j++) { $v = $nsx[$j]; if ($v[0] -ceq 'idle' -and -not (Task-Af $ev[$ci[$j - 1]][5]) -and $now - [long]$v[1] -ge $actidle -and ($b -lt 0 -or [long]$v[1] -lt $b)) { $b = [long]$v[1]; $bx = [string]$ev[$ci[$j - 1]][4]; $bo = [string]$v[2]; $bk = $j } }   # given, not moved for ACTIDLE (#93: 30 min)
+            $b = [long]-1; $bk = 0; for ($j = 1; $j -le $ci.Count; $j++) { $v = $nsx[$j]; if ($v[0] -ceq 'idle' -and -not (Task-Af $ev[$ci[$j - 1]][5]) -and $now - [long]$v[1] - (& $lost $v[1]) -ge $actidle -and ($b -lt 0 -or [long]$v[1] -lt $b)) { $b = [long]$v[1]; $bx = [string]$ev[$ci[$j - 1]][4]; $bo = [string]$v[2]; $bk = $j } }   # given, not moved for ACTIDLE (#93: 30 min)
             if ($b -ge 0) { & $pz 'act' $b $bx "行動 #$bk 派了還沒動" $bo $actidle }
             $b = [long]-1; $bx = ''; $by = ''                              # meet: the oldest open one still waiting for a reply, IDLE since it began
-            for ($j = 1; $j -le $mi.Count; $j++) { $e = $ev[$mi[$j - 1]]; if (-not $me.ContainsKey("$j") -and [string]$e[4] -cne '分工' -and $mw[$j] -and $now - [long]$e[0] -ge $idle -and ($b -lt 0 -or [long]$e[0] -lt $b)) { $b = [long]$e[0]; $bx = [string]$e[4]; $by = "$j|" + $mw[$j] } }
+            for ($j = 1; $j -le $mi.Count; $j++) { $e = $ev[$mi[$j - 1]]; if (-not $me.ContainsKey("$j") -and [string]$e[4] -cne '分工' -and $mw[$j] -and $now - [long]$e[0] - (& $lost $e[0]) -ge $idle -and ($b -lt 0 -or [long]$e[0] -lt $b)) { $b = [long]$e[0]; $bx = [string]$e[4]; $by = "$j|" + $mw[$j] } }
             if ($b -ge 0) { & $pz 'meet' $b $bx '會議等回覆' $by }
             for ($j = 1; $j -le $ci.Count; $j++) { $e = $ev[$ci[$j - 1]]; $ag = Task-Ax $e[5]; if (-not $dn.ContainsKey("$j") -and $ag -and -not ($wk.ContainsKey("$j") -and -not $wm.ContainsKey("$j") -and ([string]$wk["$j"]).StartsWith('ask:', [StringComparison]::Ordinal))) { & $pz 'assigned' ([long]$e[0]) $e[4] "行動 #$j 派給的 $ag 叫不醒（叫不到，或那格沒有 agent 在跑），請重開那格或改派" $ag } }   # (patrol: kept when it is not live)
             for ($j = 1; $j -le $ci.Count; $j++) {                         # waits: a time come, past the eta (nudged once a wait), a kind never sent
@@ -6458,7 +6459,7 @@ function Task-Cards([string]$mode, $ids, [bool]$all = $false, [int]$max = 0, [st
                 if ($x -ceq 'time') { if ($now -ge [long]$we["$j"]) { "$id" + $US + 'timeup' + $US + $j + $US + (& $wto $e) + $US + $e[4] + $US + $ch + $US + (& $wky $j) }; continue }
                 if (-not $evq[2].Contains(",$x,")) { "$id" + $US + 'unwired' + $US + $x }
                 $du = & $wdue $j
-                if ($du -and $now -ge [long]$du) {
+                if ($du -and $now -ge [long]$du + (& $lost $ws["$j"])) {
                     $kk = "巡邏：等 $($wk["$j"]) 過了預計時間（行動 #$j），現在卡在哪？"; $bo = Task-Ax $e[5]; if (-not $bo) { $bo = [string]$e[3] }
                     "$id" + $US + 'overdue' + $US + $du + $US + $e[4] + $US + "等 $($wk["$j"]) 過了預計時間（行動 #$j）" + $US + $(if ($pt.ContainsKey($kk) -and $pt[$kk] -ge [long]$ws["$j"]) { '1' } else { '0' }) + $US + (Dict-Get $pc $kk 0) + $US + (Note-Ago $du) + $US + $bo + $US + $j + $US + $wk["$j"] + $US + [string][Math]::Floor(($now - [long]$du) / 60)
                 }
@@ -6637,6 +6638,15 @@ function Task-Proof([string]$pf, [string]$use) { # the --proof of a done (one li
     }
     if (-not $g -and $b.Count) { Proof-No ('還不能標做完：' + ($b -join '、') + '；綠了再標') }
     Task-Text $pf $use $PendMax $true
+}
+function Down-Win { # @(from, to) of the last time patrol did not run for KIT_DOWN_GAP s (as unix/kit's down_win; #286), the last 2 days only; else $null
+    $b = Join-Path $KitConf 'patrol.beat'; $f = Join-Path $KitConf 'down.tsv'; $n = [DateTimeOffset]::UtcNow.ToUnixTimeSeconds()
+    $gap = [long]$(if ([string]$env:KIT_DOWN_GAP -cmatch '^[0-9]{1,9}\z') { $env:KIT_DOWN_GAP } else { 1800 })
+    $t = ''; try { $t = ([IO.File]::ReadAllText($b)).Trim() } catch {}
+    if ($t -cmatch '^[0-9]{1,12}\z' -and $n - [long]$t -ge $gap) { [IO.File]::AppendAllText($f, "$t`t$n`n", $Utf8) }
+    try { [IO.File]::WriteAllText("$b.tmp", "$n`n", $Utf8); Move-Item -LiteralPath "$b.tmp" -Destination $b -Force } catch {}
+    $l = ''; try { $l = @([IO.File]::ReadAllLines($f, $Utf8) | Where-Object { $_ })[-1] } catch {}
+    $c = ([string]$l).Split("`t"); if ($c.Count -ge 2 -and $c[1] -cmatch '^[0-9]+\z' -and [long]$c[1] -gt $n - 172800) { return @([long]$c[0], [long]$c[1]) }; return $null
 }
 function Task-Asks { # @(id, time, N) of every ask line in the task files (as unix/kit's task_asks)
     foreach ($n in @(Task-Ids)) { foreach ($l in [IO.File]::ReadAllText((Join-Path $TaskDir "$n.tsv"), $Utf8).Split("`n")) { $c = $l.Split("`t"); if ($c.Count -ge 6 -and $c[1] -ceq 'ask' -and $c[0] -cmatch '^[0-9]+\z') { , @($c[5], [long]$c[0], [string]$n) } } }

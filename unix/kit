@@ -4664,6 +4664,7 @@ function nask(x,   i) { if ((x in live) || x ~ /(^|\/)t[0-9][0-9a-z]*$/ || index
     for (i = 1; i <= n; i++) if (K[i] == "ask" && E[i] == x) return 0; return 1 }                                          # not a tab, not an agent known, not a question on this card ever
 function wkd(j) { return substr(wk[j], 1, index(wk[j], ":") - 1) }   # the wait of an action: its kind, its key, its state
 function wky(j) { return substr(wk[j], index(wk[j], ":") + 1) }
+function lost(t,   a, b) { if (down == "") return 0; split(down, DW, "\t"); a = t + 0 > DW[1] + 0 ? t + 0 : DW[1] + 0; b = now + 0 < DW[2] + 0 ? now + 0 : DW[2] + 0; return b > a ? b - a : 0 }   # (#286: of t..now, the time patrol did not run: not counted)
 function wdue(j,   d) { if (we[j] == "") return ""; d = we[j] + 0   # when it is overdue: its eta; running (kit event progress): the eta window again from then, if later
     if ((j in wp) && (wpr[j] == "running" || wpr[j] == "queued") && wp[j] + d - ws[j] > d) d = wp[j] + d - ws[j]; return d }   # (queued too: a CI line before it, #188)
 function wst(j) { return !(j in wk) ? "" : (j in wm) ? "met" : (we[j] != "" && now >= wdue(j)) ? "over" : "wait" }
@@ -4778,23 +4779,23 @@ function flush(   i, j, k, st, ti, ch, go, ve, wy, bd, pv, ls, last, sd, since, 
         # idle: taken, nothing for IDLE seconds (not when every action not done waits for its event, not met nor overdue); ask: the oldest still waiting, an hour; act: the oldest whose after are all done, IDLE since the last
         x = 0; for (j = 1; j <= nc; j++) if (!dn[j]) { aq = af(E[ci[j]]); az = 0; if (aq != "") { an = split(aq, AQ, ","); for (ay = 1; ay <= an; ay++) if (!dn[AQ[ay] + 0]) az = 1 }   # (waiting for another action not done: a wait too; t1cy #77)
             if (wst(j) != "wait" && !az) { x = 0; break }; x = 1 }
-        if (st != "new" && now - lt >= idle && !x) pz("idle", lt, ti, "很久沒有動靜")
-        if (a1 != "" && now - a1 >= 3600) pz("ask", a1, x1, "問的事還沒有回")
-        if (qa && now - T[qa] >= 600) pz("user", T[qa], X[qa], "站長問的話還沒回", E[qa], 600)   # user: you wait for it, ten minutes (extra: whom it was sent to)
+        if (st != "new" && now - lt - lost(lt) >= idle && !x) pz("idle", lt, ti, "很久沒有動靜")
+        if (a1 != "" && now - a1 - lost(a1) >= 3600) pz("ask", a1, x1, "問的事還沒有回")
+        if (qa && now - T[qa] - lost(T[qa]) >= 600) pz("user", T[qa], X[qa], "站長問的話還沒回", E[qa], 600)   # user: you wait for it, ten minutes (extra: whom it was sent to)
         for (j = 1; j <= nc; j++) { i = ci[j]; a2 = af(E[i]); if (dn[j] || a2 == "" || wst(j) == "wait") continue   # (it waits for its own event: not idle)
             nw = split(a2, W, ","); t = 0; for (x = 1; x <= nw; x++) { if (!dn[W[x] + 0]) { t = -1; break }; if (dt[W[x] + 0] > t) t = dt[W[x] + 0] }
-            if (t > 0 && now - t >= idle && (b == "" || t < b)) { b = t; bx = X[i]; bo = ax(E[i]) != "" ? ax(E[i]) : B[i] } }
+            if (t > 0 && now - t - lost(t) >= idle && (b == "" || t < b)) { b = t; bx = X[i]; bo = ax(E[i]) != "" ? ax(E[i]) : B[i] } }
         if (b != "") pz("act", b, bx, "等的行動都做完了還沒開始", bo)   # extra: whose it is (its --agent, else the tab that wrote it)
-        b = ""; for (j = 1; j <= nc; j++) if (nst[j] == "idle" && af(E[ci[j]]) == "" && now - nsi[j] >= actidle && (b == "" || nsi[j] < b)) { b = nsi[j]; bx = X[ci[j]]; bo = nown[j]; bk = j }   # given, not moved for ACTIDLE (#93: 30 min)
+        b = ""; for (j = 1; j <= nc; j++) if (nst[j] == "idle" && af(E[ci[j]]) == "" && now - nsi[j] - lost(nsi[j]) >= actidle && (b == "" || nsi[j] < b)) { b = nsi[j]; bx = X[ci[j]]; bo = nown[j]; bk = j }   # given, not moved for ACTIDLE (#93: 30 min)
         if (b != "") pz("act", b, bx, "行動 #" bk " 派了還沒動", bo, actidle)
-        for (j = 1; j <= nm; j++) { i = mi[j]; if (!(j in me) && X[i] != "分工" && mw[j] != "" && now - T[i] >= idle && (mb == "" || T[i] + 0 < mb)) { mb = T[i] + 0; mx = X[i]; my = j "|" mw[j] } }
+        for (j = 1; j <= nm; j++) { i = mi[j]; if (!(j in me) && X[i] != "分工" && mw[j] != "" && now - T[i] - lost(T[i]) >= idle && (mb == "" || T[i] + 0 < mb)) { mb = T[i] + 0; mx = X[i]; my = j "|" mw[j] } }
         if (mb != "") pz("meet", mb, mx, "會議等回覆", my)   # meet: the oldest open one still waiting for a reply, IDLE since it began
         for (j = 1; j <= nc; j++) { i = ci[j]; ag = ax(E[i]); if (!dn[j] && ag != "" && !((j in wk) && !(j in wm) && wk[j] ~ /^ask:/)) pz("assigned", T[i] + 0, X[i], "行動 #" j " 派給的 " ag " 叫不醒（叫不到，或那格沒有 agent 在跑），請重開那格或改派", ag) }   # (patrol: kept when it is not live)
         for (j = 1; j <= nc; j++) { i = ci[j]; if (dn[j] || !(j in wk) || (j in wm)) continue   # waits: a time come, past the eta (nudged once a wait), a kind never sent
             x = wkd(j)
             if (x == "time") { if (now >= we[j] + 0) print id "\037timeup\037" j "\037" wto(i, on, ord, no) "\037" X[i] "\037" ch "\037" wky(j); continue }
             if (!index(evs, "," x ",")) print id "\037unwired\037" x
-            if ((t = wdue(j)) != "" && now >= t) { k = "巡邏：等 " wk[j] " 過了預計時間（行動 #" j "），現在卡在哪？"
+            if ((t = wdue(j)) != "" && now >= t + lost(ws[j])) { k = "巡邏：等 " wk[j] " 過了預計時間（行動 #" j "），現在卡在哪？"
                 print id "\037overdue\037" t "\037" X[i] "\037等 " wk[j] " 過了預計時間（行動 #" j "）\037" ((k in pt) && pt[k] >= ws[j] ? 1 : 0) "\037" (pc[k] + 0) "\037" ago(t) "\037" (ax(E[i]) != "" ? ax(E[i]) : B[i]) "\037" j "\037" wk[j] "\037" int((now - t) / 60) } }
         if (gc != "" && now >= gv(2) + 0) pz("goal_overdue", gv(2) + 0, gv(4), "目標卡過了期限還沒達成（負責 " gv(1) "）", gv(1))   # kit task goal: past its due, the card not done
         return }
@@ -4891,7 +4892,16 @@ $k
 EOF2
         [ $# -gt 0 ] || return 0; fi;; esac
     case $m in json|show|status|patrol|left|line|autodone) p=$(pend_ids | while IFS= read -r id; do pend_read "$id" || continue; k=q; case $P_WHAT in (驗收*) k=v;; esac; [ -z "$P_FYI" ] || k=f; printf '%s\t%s\t%s\n' "$id" "${P_AT:-0}" "$k"; done);; esac   # (q: a question for you, v: 驗收, f: --fyi; #259 for_you)
-    TASK_PEND=$p LC_ALL=C awk -v mode="$m" -v now="$(date +%s)" -v all="${TASK_ALL:-}" -v max="${TASK_MAX:-0}" -v wake="${TASK_WAKE:-}" -v idle="${TASK_IDLE:-7200}" -v actidle="${TASK_ACTIDLE:-1800}" -v tz="$(date +%z)" -v mach="$(office_get machine)" "$TASK_AWK" "$@"
+    local dw=""; [ "$m" != patrol ] || dw=$(down_win)
+    TASK_PEND=$p LC_ALL=C awk -v down="$dw" -v mode="$m" -v now="$(date +%s)" -v all="${TASK_ALL:-}" -v max="${TASK_MAX:-0}" -v wake="${TASK_WAKE:-}" -v idle="${TASK_IDLE:-7200}" -v actidle="${TASK_ACTIDLE:-1800}" -v tz="$(date +%z)" -v mach="$(office_get machine)" "$TASK_AWK" "$@"
+}
+down_win() { # down_win : "from TAB to" of the last time patrol didn't run for KIT_DOWN_GAP s (the Mac off, asleep, or Herdr not running:
+    # nobody could move a card), the last 2 days only; patrol beats ($KIT_CONF/patrol.beat) and records a gap in down.tsv (#286: 12/10 03:10
+    # the Mac panicked and sat at the login 8 h; every wait and card on it came back "stuck")
+    local b="$KIT_CONF/patrol.beat" f="$KIT_CONF/down.tsv" t n; n=$(date +%s)
+    t=$(cat "$b" 2>/dev/null); case $t in ''|*[!0-9]*) ;; *) [ $((n - t)) -lt "${KIT_DOWN_GAP:-1800}" ] || printf '%s\t%s\n' "$t" "$n" >> "$f";; esac
+    printf '%s\n' "$n" > "$b.$$" 2>/dev/null && mv -f "$b.$$" "$b" 2>/dev/null
+    tail -n 1 "$f" 2>/dev/null | awk -F'\t' -v n="$n" '$2 + 0 > n - 172800 { print $1 "\t" $2 }'
 }
 task_asks() { # "id TAB time TAB N" of every ask line in the task files
     local n; set --; for n in $(task_ids); do set -- "$@" "$TASK_DIR/$n.tsv"; done   # (one awk for them all)
@@ -5397,6 +5407,14 @@ HC_SEND_AT='{ s = $0; sub(/\r$/, "", s); L = length(s)
     if (np) { hn = np; hk = 0; np = 0 } }
 END { exit !f }'
 PLUGIN_INSTALL_RE='(^|[;&|(`]|then |do )[[:space:]]*(claude[[:space:]]+(plugin[[:space:]]+(install|add|marketplace[[:space:]]+add)|mcp[[:space:]]+add)|codex[[:space:]]+plugin[[:space:]]+add|omp[[:space:]]+(plugin|skill)[[:space:]]+install)([[:space:]]|$)'   # (as kit.ps1's)
+# a heavy job on the Mac (builds, long test runs) started as a command (12/10 03:10: several at once, load 23-28, the fanless Mac
+# overheated, WindowServer stopped answering and the Mac panicked; ci-first): only under the lock on the efficiency cores
+MAC_HEAVY_RE='(^|[;&|(`]|then |do )[[:space:]]*((cargo[[:space:]]+(build|test|run|check|clippy|bench|install)|(\./)?gradlew?|xcodebuild|npm[[:space:]]+run[[:space:]]+build|(bash[[:space:]]+)?(\./)?tests/run\.sh)([[:space:]]|$)|pwsh[[:space:]][^;&|]*tests/|node[[:space:]]+tests/)'
+mac_heavy() { # mac_heavy CMD : succeeds when CMD starts a heavy job on the Mac without the lock and taskpolicy -b
+    [ "${KIT_UNAME:-$(uname -s)}" = Darwin ] || return 1
+    case $1 in *mac-heavy.lock*taskpolicy*-b*) return 1;; *mac-heavy.lock*) return 0;; esac   # (the lock alone: the cores too)
+    printf '%s\n' "$1" | grep -qE "$MAC_HEAVY_RE"
+}
 # The first hc send of a command: "ADDRESS TAB MESSAGE" (its quotes off; options skipped), the whole command one record
 HC_SEND_MSG='{ s = $0; if (!match(s, /(^|[;&|(`[:space:]])hc[ \t]+send[ \t]+/)) exit 1; s = substr(s, RSTART + RLENGTH)
     while (match(s, /^[^ \t]+[ \t]+/)) { t = substr(s, 1, RLENGTH); sub(/[ \t]+$/, "", t); s = substr(s, RLENGTH + 1)
@@ -5434,6 +5452,9 @@ task_sendcheck() { # task_sendcheck claude|deny INPUT : what the hook says about
     # installing a plugin, MCP or skill around kit (kit-only): refused, told the kit way (#246 12/9: a tab's claude plugin install stopped every open Claude)
     if printf '%s\n' "$cmd" | grep -qE "$PLUGIN_INSTALL_RE"; then
         printf '{"hookSpecificOutput": {"hookEventName": "PreToolUse", "permissionDecision": "deny", "permissionDecisionReason": %s}}\n' "$(json_s "裝外掛、MCP、skill 只能走 kit：別人寫的用 kit collect <原作者 repo> --to <來源> 再 kit add plugin|skill <名字>，MCP 用 kit new mcp --config；直接裝會讓每個開著的 Claude 停下來問要不要開（#246 12/9）")"; return 0; fi
+    if mac_heavy "$cmd"; then
+        printf '{"hookSpecificOutput": {"hookEventName": "PreToolUse", "permissionDecision": "deny", "permissionDecisionReason": %s}}\n' "$(json_s "Mac 上的編譯和長測試要排鎖、只用省電核心：lockf -k ~/.cache/qt-app/mac-heavy.lock taskpolicy -b <這個指令>（cargo 加 -j 2，gradle 加 --max-workers=2；有 cd 就先 cd 再接 lockf）。12/10 半夜幾個一起跑，沒風扇的 Mac 過熱、WindowServer 沒回應，整台當機重開（ci-first）；能交給 CI 的就推 ci")"; return 0
+    fi
     printf '%s' "$cmd" | LC_ALL=C awk "$HC_SEND_AT" || return 0
     here_tab
     case $cmd in *"[#"*|*"[無卡]"*) send_log own; send_dup "$cmd"; return 0;; esac   # [#channel #N], [#channel] (a reply), [無卡] (said: no card): fine (kept: kit office metrics)
