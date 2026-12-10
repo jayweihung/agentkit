@@ -664,9 +664,8 @@ skills_plan() { # skills_plan DIR STATEKIND : what sync_skills will do with the 
 
 sync_skills() { # sync_skills DIR STATEKIND : copy wanted skills (names on stdin) into DIR, as skills_plan says
     # kit-rs's (sync_skills.rs, #291) when it is there; 3 (nothing written or said): bash's, sync_skills_sh
-    local names rs=3; names=$(cat)
-    if [ -z "${KIT_RS_CHECK:-}" ] && rs_ok; then QUIET=${QUIET:-} ONLY=${ONLY:-} ALL=${ALL:-} FORCE=${FORCE:-} KIT_RS_SH=$0 "$RS_BIN" sync-skills "$1" "$2" <<< "$names"; rs=$?; fi
-    [ $rs != 3 ] || sync_skills_sh "$1" "$2" <<< "$names"
+    local names; names=$(cat)
+    rs_sync sync-skills "$1" "$2" <<< "$names" || sync_skills_sh "$1" "$2" <<< "$names"
 }
 sync_skills_sh() { # (sync_skills's, bash)
     local dir=$1 kind=$2 names act n sum p dst b
@@ -718,9 +717,8 @@ sync_mcp_json() { # sync_mcp_json FILE STATEKIND : wanted MCP names on stdin -> 
     # A server the user already has under that name (not kit's) is never replaced, so never removed either.
     # state.tsv changes only after FILE was written: if that fails, the next sync tries again.
     # kit-rs's (sync_mcp.rs, #291) when it is there; 3 (nothing written or said): bash's, sync_mcp_json_sh
-    local names rs=3; names=$(cat)
-    if [ -z "${KIT_RS_CHECK:-}" ] && rs_ok; then QUIET=${QUIET:-} ONLY=${ONLY:-} ALL=${ALL:-} KIT_RS_SH=$0 "$RS_BIN" sync-mcp-json "$1" "$2" <<< "$names"; rs=$?; fi
-    [ $rs != 3 ] || sync_mcp_json_sh "$1" "$2" <<< "$names"
+    local names; names=$(cat)
+    rs_sync sync-mcp-json "$1" "$2" <<< "$names" || sync_mcp_json_sh "$1" "$2" <<< "$names"
 }
 sync_mcp_json_sh() { # (sync_mcp_json's, bash)
     local f=$1 kind=$2 names n p k sum ops old sets="" dels=""
@@ -1434,8 +1432,7 @@ apply_claude() {
     sync_blocks "$plan"
 
     # ~/.claude/settings.json: kit-rs's (claude.rs, #291) when it is there; 3 (nothing written or said): bash's
-    local rs=3; if [ -z "${KIT_RS_CHECK:-}" ] && rs_ok; then KIT_COMPACT=$compact FORCE=${FORCE:-} KIT_RS_SH=$0 "$RS_BIN" claude-settings; rs=$?; fi
-    [ $rs != 3 ] || claude_settings_sh "$compact"
+    KIT_COMPACT=$compact rs_sync claude-settings || claude_settings_sh "$compact"
     ver_record                                               # (the folders' too: kit writes them before this)
 }
 
@@ -4402,6 +4399,17 @@ rs_own() { # rs_own ARGS... : kit ARGS done by kit-rs, its words and errors stra
     # ci-template, usage, decisions verify); 1: not (no kit-rs of this commit; it said 3: nothing written or said yet)
     local s; rs_ok || return 1
     KIT_LIB=$KIT_LIB "$RS_BIN" "$@"; s=$?; [ $s = 3 ] && return 1; exit $s
+}
+rs_sync() { # rs_sync ARGS... : a part of kit sync done by kit-rs ARGS (stdin, QUIET ONLY ALL FORCE as the caller has them), its words
+    # straight out; 1: bash does that part: no kit-rs of this commit, KIT_RS_CHECK, it said 3 (nothing written or said), or it
+    # crashed (a panic's 101, a signal's 128 and up: said; kit-rs writes a file whole, a temporary one renamed, so bash finds
+    # each as it was or as kit-rs finished it)
+    local s
+    [ -z "${KIT_RS_CHECK:-}" ] && rs_ok || return 1
+    QUIET=${QUIET:-} ONLY=${ONLY:-} ALL=${ALL:-} FORCE=${FORCE:-} KIT_RS_SH=$0 "$RS_BIN" "$@"; s=$?
+    [ $s = 3 ] && return 1
+    if [ $s = 101 ] || [ $s -ge 128 ]; then warn "kit-rs 做 $1 時當掉了（結束碼 $s），改用 bash 再做一次"; return 1; fi
+    return 0
 }
 rs_stop() { # rs_stop HOOK JSON HIN : kit task stopcheck by kit-rs (#291), after the side actions bash did; RS_O what it printed, RS_SAID
     # (--hook, a transcript to read): said_nudge and what comes after it are bash's, RS_O "K LF the block". Another exit: kit ends with it
