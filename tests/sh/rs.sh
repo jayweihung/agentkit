@@ -697,11 +697,11 @@ check "kit sync: each kit-rs part gives what bash does its own way back to bash 
 # ---------- kit-rs crashing in a kit sync part (a panic's 101, killed by a signal: 128+): said, bash does that part again ----------
 CR="$T/cr"; mkdir -p "$CR/fake" "$CR/src/skills/s1" "$CR/src/mcp"; printf -- '---\nname: s1\ndescription: one\n---\n' > "$CR/src/skills/s1/SKILL.md"
 printf 'command: node\n' > "$CR/src/mcp/m.yaml"; printf 'name: cr\nrequired:\n  skills: [s1]\n  mcps: [m]\n  tools:\n    deny: [WebFetch]\n' > "$CR/src/kit.yaml"
-printf '#!/bin/sh\ncase $1 in --commit) echo %s;; sync-skills) cat > /dev/null; echo half; exit 101;; claude-settings) kill -9 $$;; *) exit 3;; esac\n' "$REV" > "$CR/fake/kit-rs"; chmod +x "$CR/fake/kit-rs"
+printf '#!/bin/sh\ncase $1 in --commit) echo %s;; sync-skills) cat > /dev/null; echo half; exit 101;; claude-settings) kill -9 $$;; sync-rules) cat > /dev/null; exit 1;; *) exit 3;; esac\n' "$REV" > "$CR/fake/kit-rs"; chmod +x "$CR/fake/kit-rs"
 for w in f b; do mkdir -p "$CR/$w/home/.claude" "$CR/$w/conf"; printf 'sources:\n  - %s\n' "$CR/src" > "$CR/$w/conf/machine.yaml"; done
 cr() { ( cd "$T" && HOME=$CR/$1/home AGENTKIT_CONFIG=$CR/$1/conf KIT_RS=$2 "$KIT" sync 2>&1; echo ".$?" ) | sed "s#$CR/$1#W#g"; }
 crf() { ( cd "$CR/$1" && ls -R home/.claude && cat home/.claude/settings.json && grep -v '^ver	\|^seen	' conf/state.tsv ) 2>&1 | sed "s#$CR/$1#W#g"; }
 x=$(cr f "$CR/fake/kit-rs"); y=$(cr b off)
-check "kit sync: kit-rs crashing (sync-skills 101, claude-settings killed) said, bash does that part again: the same files" '[ "$(printf "%s\n" "$x" | grep -v "當掉了\|^half$\|Killed")" = "$y" ] && grep -q "kit-rs 做 sync-skills 時當掉了（結束碼 101）" <<< "$x" && grep -q "kit-rs 做 claude-settings 時當掉了（結束碼 137）" <<< "$x" && [ "$(crf f)" = "$(crf b)" ] && grep -q WebFetch "$CR/f/home/.claude/settings.json"'
+check "kit sync: kit-rs crashing (sync-skills 101, claude-settings killed) or ending 1 (sync-rules) said, bash does that part again: the same files" '[ "$(printf "%s\n" "$x" | grep -v "當掉了\|沒做完\|^half$\|Killed")" = "$y" ] && grep -q "kit-rs 做 sync-skills 時當掉了（結束碼 101）" <<< "$x" && grep -q "kit-rs 做 claude-settings 時當掉了（結束碼 137）" <<< "$x" && grep -q "kit-rs 做 sync-rules 時沒做完（結束碼 1）" <<< "$x" && [ "$(crf f)" = "$(crf b)" ] && grep -q WebFetch "$CR/f/home/.claude/settings.json"'
 
 finish

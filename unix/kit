@@ -4437,15 +4437,17 @@ rs_own() { # rs_own ARGS... : kit ARGS done by kit-rs, its words and errors stra
     KIT_LIB=$KIT_LIB "$RS_BIN" "$@"; s=$?; [ $s = 3 ] && return 1; exit $s
 }
 rs_sync() { # rs_sync ARGS... : a part of kit sync done by kit-rs ARGS (stdin, QUIET ONLY ALL FORCE as the caller has them), its words
-    # straight out; 1: bash does that part: no kit-rs of this commit, KIT_RS_CHECK, it said 3 (nothing written or said), or it
-    # crashed (a panic's 101, a signal's 128 and up: said; kit-rs writes a file whole, a temporary one renamed, so bash finds
-    # each as it was or as kit-rs finished it)
+    # straight out. 0 only: done. 1: bash does that part: no kit-rs of this commit, KIT_RS_CHECK, it said 3 (nothing written or
+    # said), or any other code (a panic's 101, a signal's 128 and up: crashed; anything else: not done), said. kit-rs writes a
+    # file whole (a temporary one renamed) and, once it has written one, finishes the part (what failed is left for next time),
+    # so bash finds each file as it was or as kit-rs finished it. (None of kit-rs's sync parts ends 1 or 2 on purpose.)
     local s
     [ -z "${KIT_RS_CHECK:-}" ] && rs_ok || return 1
     QUIET=${QUIET:-} ONLY=${ONLY:-} ALL=${ALL:-} FORCE=${FORCE:-} KIT_RS_SH=$0 "$RS_BIN" "$@"; s=$?
-    [ $s = 3 ] && return 1
-    if [ $s = 101 ] || [ $s -ge 128 ]; then warn "kit-rs 做 $1 時當掉了（結束碼 ${s}），改用 bash 再做一次"; return 1; fi
-    return 0
+    case $s in 0) return 0;; 3) return 1;; esac
+    if [ $s = 101 ] || [ $s -ge 128 ]; then warn "kit-rs 做 $1 時當掉了（結束碼 ${s}），改用 bash 再做一次"
+    else warn "kit-rs 做 $1 時沒做完（結束碼 ${s}），改用 bash 再做一次"; fi
+    return 1
 }
 rs_stop() { # rs_stop HOOK JSON HIN : kit task stopcheck by kit-rs (#291), after the side actions bash did; RS_O what it printed, RS_SAID
     # (--hook, a transcript to read): said_nudge and what comes after it are bash's, RS_O "K LF the block". Another exit: kit ends with it
