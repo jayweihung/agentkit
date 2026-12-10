@@ -121,8 +121,13 @@ fn main() {
     if !raw.is_empty() && matches!(raw[0].as_slice(), b"check" | b"check-dirs") {
         std::process::exit(if raw[0] == b"check" { kit_rs::check::main(&raw[1..]) } else { kit_rs::check::dirs_main(&raw[1..]) }); // kit check, check_dirs (check.rs)
     }
-    if raw.len() >= 2 && raw[0] == b"tab" && raw[1] == b"show" {
-        std::process::exit(kit_rs::agents::tab_show_main(&raw[2..])); // kit tab show --json (agents.rs); 3: bash's
+    if !raw.is_empty() && raw[0] == b"tab" && raw.get(1).is_none_or(|x| x != b"list") {
+        let (sub, rest): (&[u8], &[Vec<u8>]) = if raw.len() >= 2 { (&raw[1], &raw[2..]) } else { (b"", &[]) };
+        std::process::exit(match sub {
+            b"bind" => kit_rs::agents::tab_bind_main(rest),
+            b"resume" => kit_rs::agents::tab_resume_main(rest),
+            _ => kit_rs::agents::tab_main(sub, rest),
+        }); // kit tab show, rm, keep, bind, resume (agents.rs); 3: bash's
     }
     if !raw.is_empty() && raw[0] == b"agents" {
         std::process::exit(kit_rs::agents::agents_main(&raw[1..])); // kit agents --json (agents.rs); 3: --open, bash's

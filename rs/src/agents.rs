@@ -170,46 +170,104 @@ fn read3(l: &[u8]) -> [B; 3] {
     o
 }
 
-/// kit tab show ID --json : 0, 1 (its error said); 3: bash's (its text, words it says itself)
-pub fn tab_show_main(a: &[B]) -> i32 {
+const TUSE: &str = "用法：kit tab list [--json] | kit tab show <分頁> [--json] | kit tab bind <agent> [--tab <分頁>] | kit tab resume <分頁> [--json] | kit tab rm <分頁>... | kit tab keep [<分頁>...]";
+const NOT_INIT: &str = "還沒設定：先打  kit init <網址或資料夾>";
+
+/// tab_ok ID : its message when not a tab id (letters, digits, . _ -, 1 to 64, not first . or -)
+fn tab_bad(x: &[u8]) -> Option<B> {
+    if x.is_empty() || x[0] == b'.' || x[0] == b'-' || !x.iter().all(|c| c.is_ascii_alphanumeric() || b"._-".contains(c)) {
+        return Some(cat(&["分頁名稱只能有英文字母、數字、. _ -（不能用 . 或 - 開頭）：".as_bytes(), x]));
+    }
+    (x.len() > 64).then(|| cat(&["分頁名稱太長（最多 64 個字）：".as_bytes(), x]))
+}
+/// tab_get TABDIR KEY : its first KEY line's value
+fn tget(d: &[u8], key: &[u8]) -> B {
+    lines(d)
+        .find_map(|l| {
+            let mut f = l.split(|&c| c == b'\t');
+            (f.next() == Some(key)).then(|| f.next().unwrap_or(b"").to_vec())
+        })
+        .unwrap_or_default()
+}
+/// tab_alive : its pid= runs (kill -0)
+fn tab_alive(d: &[u8]) -> bool {
+    let p = tget(d, b"pid");
+    !p.is_empty() && (p == b"0" || crate::pending::alive(&p))
+}
+fn say(json: bool, m: &[u8]) {
+    if env("QUIET").is_empty() {
+        put(json, &cat(&[m, b"\n"]));
+    }
+}
+
+/// kit tab show|rm|keep|SUB ARGS (cmd_tab, but list, bind, resume): its exit code; 3: bash's (nothing said or written)
+pub fn tab_main(sub: &[u8], a: &[B]) -> i32 {
     let mut json = false;
     let mut ids: Vec<&B> = Vec::new();
     for x in a {
         if x == b"--json" {
             json = true;
-        } else if x.starts_with(b"-") || x.is_empty() || x[0] == b'.' || x.len() > 64 || !x.iter().all(|c| c.is_ascii_alphanumeric() || b"._-".contains(c)) {
-            return fallback("tab-odd"); // (usage, a bad name: bash says it)
+        } else if x.starts_with(b"-") {
+            return die(false, "usage", TUSE.as_bytes());
+        } else if let Some(m) = tab_bad(x) {
+            return die(false, "usage", &m);
         } else {
             ids.push(x);
         }
     }
-    if !json {
-        return fallback("tab-odd");
-    }
-    sh::json_out(true);
+    sh::json_out(json);
     let k = crate::Kit::from_env();
     if !k.conf.join("machine.yaml").is_file() {
-        return die(true, "not_init", "還沒設定：先打  kit init <網址或資料夾>".as_bytes());
+        return die(json, "not_init", NOT_INIT.as_bytes());
+    }
+    let tabs = k.conf.join("tabs");
+    match sub {
+        b"show" => {}
+        b"rm" => {
+            if ids.is_empty() {
+                return die(json, "usage", TUSE.as_bytes());
+            }
+            let mut n = 0;
+            for id in ids {
+                let t = tabs.join(bp(id));
+                if t.is_dir() && std::fs::remove_dir_all(&t).is_ok() {
+                    n += 1;
+                }
+            }
+            say(json, format!("kit：清掉 {n} 個分頁").as_bytes());
+            return 0;
+        }
+        b"keep" => {
+            // every other tab whose tool no longer runs goes
+            let mut v: Vec<B> = std::fs::read_dir(&tabs).map(|r| r.flatten().map(|e| e.file_name().into_encoded_bytes()).filter(|x| !x.starts_with(b".")).collect()).unwrap_or_default();
+            v.sort();
+            let mut n = 0;
+            for id in v {
+                let t = tabs.join(bp(&id));
+                if !t.is_dir() || ids.iter().any(|x| **x == id) || tab_alive(&std::fs::read(t.join("tab.tsv")).unwrap_or_default()) {
+                    continue;
+                }
+                if std::fs::remove_dir_all(&t).is_ok() {
+                    n += 1;
+                }
+            }
+            say(json, format!("kit：清掉 {n} 個分頁").as_bytes());
+            return 0;
+        }
+        _ => return die(json, "usage", TUSE.as_bytes()),
     }
     if ids.len() != 1 {
-        return fallback("tab-odd");
+        return die(json, "usage", TUSE.as_bytes());
     }
     let id = ids[0];
-    let td = k.conf.join("tabs").join(bp(id));
+    let td = tabs.join(bp(id));
     let Ok(d) = std::fs::read(td.join("tab.tsv")) else {
         if td.join("tab.tsv").is_file() {
             return fallback("tab-odd");
         }
-        return die(true, "no_tab", &cat(&["沒有分頁 ".as_bytes(), id, "（kit open --tab 開過、還沒清掉的才有）".as_bytes()]));
+        return die(json, "no_tab", &cat(&["沒有分頁 ".as_bytes(), id, "（kit open --tab 開過、還沒清掉的才有）".as_bytes()]));
     };
-    let get = |key: &[u8]| -> B {
-        lines(&d)
-            .find_map(|l| {
-                let mut f = l.split(|&c| c == b'\t');
-                (f.next() == Some(key)).then(|| f.next().unwrap_or(b"").to_vec())
-            })
-            .unwrap_or_default()
-    };
+    let get = |key: &[u8]| tget(&d, key);
     let Some((ver, api)) = crate::tabs::version_api() else { return fallback("tab-odd") };
     let mut ck = Ck::from_env();
     let Ok(acct) = ck.wanted() else { return fallback("tab-odd") };
@@ -225,33 +283,326 @@ pub fn tab_show_main(a: &[B]) -> i32 {
         return fallback("tab-odd"); // (a source's yaml bash reads in its own way: its errors said)
     }
     let (tool, ag) = (get(b"tool"), get(b"agent"));
+    let items: Vec<[B; 3]> = lines(&d)
+        .filter_map(|l| {
+            let f: Vec<&[u8]> = l.split(|&c| c == b'\t').collect();
+            (f[0] == b"item").then(|| read3(&cat(&[f.get(1).copied().unwrap_or(b""), b"\t", f.get(2).copied().unwrap_or(b""), b"\t", f.get(3).copied().unwrap_or(b"")])))
+        })
+        .filter(|x| !x[0].is_empty())
+        .collect();
+    let below = |kd: &[u8], nm: &[u8]| -> &'static [u8] {
+        let kn = cat(&[kd, b":", nm]);
+        if acct.contains(&kn) { b"account" } else if fi.contains(&kn) { b"folder" } else { b"" }
+    };
+    if !json {
+        let mut o = B::new();
+        let q = !env("QUIET").is_empty();
+        let mut sy = |m: B| if !q { o.extend_from_slice(&cat(&[&m, b"\n"])) };
+        sy(cat(&["分頁 ".as_bytes(), id, "：".as_bytes(), &tool, &if ag.is_empty() { B::new() } else { cat(&["，從 agent ".as_bytes(), &ag, " 開".as_bytes()]) }, "，在 ".as_bytes(), &dir]));
+        sy("這個分頁的（只有它有，分頁關掉就清掉）：".as_bytes().to_vec());
+        for [kd, nm, from] in &items {
+            let b = below(kd, nm);
+            sy(cat(&[b"  ", kd, b" ", nm, &if from == b"agent" { cat(&["（".as_bytes(), &ag, " 帶的）".as_bytes()]) } else { B::new() }, if b.is_empty() { b"" } else { "（下面一層也有，開的時候不帶）".as_bytes() }]));
+        }
+        let lst = |o: &mut B, v: &[B]| for x in v.iter().filter(|x| !x.iter().all(|c| matches!(c, b' ' | b'\t'))) { o.extend_from_slice(&cat(&[b"  ", x, b"\n"])) };
+        if !fo.is_empty() {
+            if !q {
+                o.extend_from_slice(&cat(&[&fo, " 的（kit add --dir 改）：\n".as_bytes()]));
+            }
+            lst(&mut o, &fi);
+        }
+        if !q {
+            o.extend_from_slice("整個帳號的（kit add 改）：\n".as_bytes());
+        }
+        lst(&mut o, &acct);
+        put(false, &o);
+        return 0;
+    }
     let mut out = B::new();
-    for l in lines(&d) {
-        let f: Vec<&[u8]> = l.split(|&c| c == b'\t').collect();
-        if f[0] != b"item" {
-            continue;
-        }
-        let [kd, nm, from] = read3(&cat(&[f.get(1).copied().unwrap_or(b""), b"\t", f.get(2).copied().unwrap_or(b""), b"\t", f.get(3).copied().unwrap_or(b"")]));
-        if kd.is_empty() {
-            continue;
-        }
-        let kn = cat(&[&kd, b":", &nm]);
-        let below: &[u8] = if acct.contains(&kn) { b"account" } else if fi.contains(&kn) { b"folder" } else { b"" };
+    for [kd, nm, from] in &items {
         let restart = !(tool == b"claude" && kd == b"skill");
         if !out.is_empty() {
             out.push(b',');
         }
-        out.extend_from_slice(&cat(&[b"\n  {\"kind\": ", &json_s(&kd), b", \"name\": ", &json_s(&nm), b", \"from\": ", &json_s(&from), b", \"below\": ", &tab_null(below), b", \"restart\": ", if restart { b"true" } else { b"false" }, b"}"]));
+        out.extend_from_slice(&cat(&[b"\n  {\"kind\": ", &json_s(kd), b", \"name\": ", &json_s(nm), b", \"from\": ", &json_s(from), b", \"below\": ", &tab_null(below(kd, nm)), b", \"restart\": ", if restart { b"true" } else { b"false" }, b"}"]));
     }
     let made = get(b"made");
-    let p = get(b"pid");
-    let live = !p.is_empty() && (p == b"0" || crate::pending::alive(&p));
+    let live = tab_alive(&d);
     let o = cat(&[
         b"{\"kit\": ", &json_s(&ver), b", \"api\": ", &json_s(&api), b", \"tab\": ", &json_s(id), b", \"tool\": ", &tab_null(&tool), b", \"agent\": ", &tab_null(&ag),
         b", \"dir\": ", &tab_null(&dir), b", \"made\": ", if made.is_empty() { b"0" } else { &made }, b", \"live\": ", if live { b"true" } else { b"false" }, b",\n \"items\": [", &out,
         if out.is_empty() { b"" } else { b"\n " }, b"],\n \"folder\": {\"dir\": ", &tab_null(&fo), b", \"items\": [", &tab_kinds(&fi), b"]},\n \"account\": [", &tab_kinds(&acct), b"]}\n",
     ]);
     put(false, &o);
+    0
+}
+
+/// claude_session PID DIR's id: what the status line kept, ~/.claude/sessions/<pid>.json, the daemon's roster, else the newest
+/// transcript of its folder changed since it started; None: none (or not a valid id)
+fn claude_sid(conf: &Path, pid: i64, dir: &[u8]) -> Option<B> {
+    let cd = crate::hooks::claude_dir();
+    let (mut sid, mut cwd) = (B::new(), B::new());
+    if let Ok(j) = std::fs::read(conf.join(format!("ctx/claude-{pid}.json"))) {
+        sid = crate::hooks::str_of(b"session", &j);
+        cwd = crate::hooks::unjs(&crate::hooks::str_of(b"cwd", &j));
+    }
+    if sid.is_empty() {
+        if let Ok(j) = std::fs::read(cd.join(format!("sessions/{pid}.json"))) {
+            sid = crate::hooks::str_of(b"sessionId", &j);
+            cwd = crate::hooks::unjs(&crate::hooks::str_of(b"cwd", &j));
+        }
+    }
+    if sid.is_empty() {
+        if let Ok(j) = std::fs::read(cd.join("daemon/roster.json")) {
+            let mut w: std::collections::BTreeMap<B, [B; 4]> = std::collections::BTreeMap::new();
+            for (k, v) in sh::leaves(&j) {
+                if k.len() == 3 && k[0] == b"workers" {
+                    let i = match k[2].as_slice() { b"pid" => 0, b"replPid" => 1, b"sessionId" => 2, b"cwd" => 3, _ => continue };
+                    w.entry(k[1].clone()).or_default()[i] = v.into_iter().filter(|&c| c != b'"').collect();
+                }
+            }
+            let ps = pid.to_string().into_bytes();
+            let hits: Vec<&[B; 4]> = w.values().filter(|x| x[0] == ps || x[1] == ps).collect();
+            if hits.len() > 1 {
+                return Some(b"\x00".to_vec()); // (awk's for-in order: bash's own way)
+            }
+            if let Some(x) = hits.first() {
+                sid = x[2].clone();
+                cwd = crate::hooks::unjs(&x[3]);
+            }
+        }
+    }
+    if cwd.is_empty() {
+        cwd = dir.to_vec();
+    }
+    if sid.is_empty() && !cwd.is_empty() {
+        let name: B = cwd.iter().map(|&c| if c.is_ascii_alphanumeric() { c } else { b'-' }).collect();
+        let d = cd.join("projects").join(bp(&name));
+        let e = sh::cmd_out("ps", &["-o", "etime=", "-p", &pid.to_string()]).unwrap_or_default();
+        let e: B = e.into_iter().filter(|c| !c.is_ascii_whitespace()).collect();
+        if d.is_dir() && !e.is_empty() {
+            let p: Vec<i64> = e.split(|&c| c == b'-' || c == b':').map(|x| sh::s(x).parse().unwrap_or(0)).collect();
+            let secs = match p.len() { 4 => p[0] * 86400 + p[1] * 3600 + p[2] * 60 + p[3], 3 => p[0] * 3600 + p[1] * 60 + p[2], 2 => p[0] * 60 + p[1], _ => 0 };
+            let mins = secs / 60 + 2;
+            let mut best: Option<(std::time::SystemTime, B)> = None;
+            for x in std::fs::read_dir(&d).into_iter().flatten().flatten() {
+                let nm = x.file_name().into_encoded_bytes();
+                let Ok(m) = x.metadata() else { continue };
+                let Ok(t) = m.modified() else { continue };
+                if !nm.ends_with(b".jsonl") || t.elapsed().map_or(0, |a| a.as_secs() as i64) >= mins * 60 {
+                    continue;
+                }
+                if best.as_ref().is_none_or(|b| t > b.0 || (t == b.0 && nm < b.1)) {
+                    best = Some((t, nm));
+                }
+            }
+            if let Some((_, nm)) = best {
+                sid = nm[..nm.len() - 6].to_vec();
+            }
+        }
+    }
+    (!sid.is_empty() && sid.iter().all(|c| c.is_ascii_alphanumeric() || *c == b'_' || *c == b'-')).then_some(sid)
+}
+
+/// cp -Rn SRC/. DST/ : what DST does not have yet (its own kept)
+fn copy_n(src: &Path, dst: &Path) {
+    for e in std::fs::read_dir(src).into_iter().flatten().flatten() {
+        let (s, d) = (e.path(), dst.join(e.file_name()));
+        let Ok(ft) = e.file_type() else { continue };
+        if ft.is_dir() {
+            if !d.exists() && std::fs::create_dir(&d).is_err() {
+                continue;
+            }
+            if d.is_dir() {
+                copy_n(&s, &d);
+            }
+        } else if std::fs::symlink_metadata(&d).is_err() {
+            #[cfg(unix)]
+            if ft.is_symlink() {
+                if let Ok(t) = std::fs::read_link(&s) {
+                    let _ = std::os::unix::fs::symlink(t, &d);
+                }
+                continue;
+            }
+            let _ = std::fs::copy(&s, &d);
+        }
+    }
+}
+
+/// kit tab bind AGENT [--tab ID] : its exit code; 3: bash's (nothing written)
+pub fn tab_bind_main(a: &[B]) -> i32 {
+    let use_ = "用法：kit tab bind <agent> [--tab <分頁>]".as_bytes();
+    if a.iter().any(|x| x.contains(&b'\\')) {
+        return fallback("tab-odd"); // (awk -v reads its escapes)
+    }
+    let Some(ag) = a.first() else { return die(false, "usage", use_) };
+    let mut id = env("KIT_TAB");
+    if id.is_empty() {
+        id = env("HC_TERMINAL_ID");
+    }
+    match a.get(1).map(|x| x.as_slice()) {
+        Some(b"--tab") => {
+            if a.len() != 3 {
+                return die(false, "usage", use_);
+            }
+            id = a[2].clone();
+        }
+        None | Some(b"") => {}
+        _ => return die(false, "usage", use_),
+    }
+    if id.is_empty() {
+        return die(false, "no_tab", "不知道是哪一格：在 Herdr 的格子裡跑，或用 --tab 指定".as_bytes());
+    }
+    if let Some(m) = tab_bad(&id) {
+        return die(false, "usage", &m);
+    }
+    let k = crate::Kit::from_env();
+    if !k.conf.join("machine.yaml").is_file() {
+        return die(false, "not_init", NOT_INIT.as_bytes());
+    }
+    let mut ck = Ck::from_env();
+    let found = if sh::valid_name(ag) {
+        match ck.find_item(b"agent", ag) {
+            Ok(f) => f.is_some(),
+            Err(_) => return fallback("tab-odd"),
+        }
+    } else {
+        false
+    };
+    if !ck.err.is_empty() {
+        return fallback("tab-odd");
+    }
+    if !found {
+        return die(false, "no_agent", &cat(&["找不到 agent ".as_bytes(), ag, "（打 kit agents 看有哪些）".as_bytes()]));
+    }
+    // the agent above this kit, its folder, its Claude conversation (worked out first: bash's own way, nothing written yet)
+    let mut sets: Vec<(&[u8], B)> = Vec::new();
+    if let Some((pid, tool)) = sh::agent_pid(crate::hooks::kit_pid()) {
+        let cwd = sh::proc_cwd(pid.to_string().as_bytes());
+        sets.push((b"tool", tool.as_bytes().to_vec()));
+        sets.push((b"pid", pid.to_string().into_bytes()));
+        sets.push((b"dir", cwd.clone()));
+        if tool == "claude" {
+            match claude_sid(&k.conf, pid, &cwd) {
+                Some(x) if x == b"\x00" => return fallback("tab-odd"),
+                Some(x) => sets.push((b"session", x)),
+                None => {}
+            }
+        }
+    }
+    if sets.iter().any(|(_, v)| v.contains(&b'\\') || v.contains(&b'\n')) {
+        return fallback("tab-odd");
+    }
+    let sh0 = sh::Sh::new(k.conf.clone());
+    let t = sh0.tab_dir(&id);
+    if std::fs::create_dir_all(&t).is_err() {
+        return die(false, "error", &cat(&["沒辦法建立 ".as_bytes(), &sh::pb(&t)]));
+    }
+    if !t.join("tab.tsv").is_file() {
+        let _ = std::fs::write(t.join("tab.tsv"), format!("agent\t\nmade\t{}\n", sh0.now()));
+    }
+    sh0.tab_set(&id, b"agent", ag);
+    for (key, v) in &sets {
+        sh0.tab_set(&id, key, v);
+    }
+    let m = k.conf.join("memory").join(bp(ag));
+    if std::fs::create_dir_all(&m).is_err() {
+        return die(false, "error", &cat(&["沒辦法建立 ".as_bytes(), &sh::pb(&m)]));
+    }
+    if t.join("memory").is_dir() {
+        copy_n(&t.join("memory"), &m); // the tab's memory joins the agent's: the agent's own files win, the tab keeps its copy
+    }
+    sh0.tab_set(&id, b"memory", &sh::pb(&m));
+    say(false, &cat(&["kit：分頁 ".as_bytes(), &id, " 現在是 ".as_bytes(), ag, "：進度和要你同意的事記在 ".as_bytes(), ag, " 下，重開也還在；這格的 Claude 下次開起來用 ".as_bytes(), ag, " 的記憶".as_bytes()]));
+    0
+}
+
+/// kit tab resume TAB [--json] : its exit code; 3: bash's
+pub fn tab_resume_main(a: &[B]) -> i32 {
+    let use_ = "用法：kit tab resume <分頁> [--json]".as_bytes();
+    let (mut json, mut id) = (false, None::<&B>);
+    for x in a {
+        if x == b"--json" {
+            json = true;
+        } else if x.starts_with(b"-") || id.is_some() {
+            return die(false, "usage", use_);
+        } else {
+            id = Some(x);
+        }
+    }
+    let Some(id) = id else { return die(false, "usage", use_) };
+    sh::json_out(json);
+    if sh::far_tab(id) {
+        let i = id.iter().position(|&c| c == b'/').unwrap_or(0);
+        return die(json, "usage", &cat(&["kit tab resume 只接這台的分頁：到那台跑（hc exec --on ".as_bytes(), &id[..i], " -- kit tab resume ".as_bytes(), &id[i + 1..], "）".as_bytes()]));
+    }
+    if let Some(m) = tab_bad(id) {
+        return die(json, "usage", &m);
+    }
+    let k = crate::Kit::from_env();
+    if !k.conf.join("machine.yaml").is_file() {
+        return die(json, "not_init", NOT_INIT.as_bytes());
+    }
+    let sh0 = sh::Sh::new(k.conf.clone());
+    let t = sh0.tab_dir(id);
+    let d = std::fs::read(t.join("tab.tsv")).unwrap_or_default();
+    let (tool, mut sid) = (tget(&d, b"tool"), tget(&d, b"session"));
+    if !t.join("tab.tsv").is_file() {
+        return die(json, "no_tab", &cat(&["沒有分頁 ".as_bytes(), id, "（kit open --tab 開過、還沒清掉的才有）".as_bytes()]));
+    }
+    if !tool.is_empty() && tool != b"claude" {
+        return die(json, "no_session", &cat(&["分頁 ".as_bytes(), id, " 上次開的是 ".as_bytes(), &tool, "，kit 只接回 Claude 的對話：自己在那一格打 kit open ".as_bytes(), &tool, " --tab-env HC_TERMINAL_ID，再用 ".as_bytes(), &tool, " 自己的方式接回".as_bytes()]));
+    }
+    let ok = |x: &[u8]| !x.is_empty() && x.iter().all(|c| c.is_ascii_alphanumeric() || *c == b'_' || *c == b'-');
+    let hc = sh0.hc_path().is_some();
+    if !ok(&sid) && hc {
+        // none kept: the --resume <id> its program, or the tab itself, was started with (hc get)
+        let (_, o, _) = sh0.hc(&[b"get", id, b"--json"]);
+        let (mut s, mut p): ([B; 2], [bool; 2]) = Default::default();
+        for (kk, v) in sh::leaves(&o) {
+            let w = if kk.first().is_some_and(|x| x == b"argv") { 0 } else if kk.len() >= 2 && kk[0] == b"foreground" && kk[1] == b"argv" { 1 } else { continue };
+            let v: B = v.into_iter().filter(|&c| c != b'"').collect();
+            if p[w] {
+                s[w] = v.clone();
+            }
+            p[w] = v == b"--resume" || v == b"-r";
+        }
+        sid = if !s[1].is_empty() { s[1].clone() } else { s[0].clone() };
+    }
+    if !ok(&sid) {
+        return die(json, "no_session", &cat(&["kit 沒記到分頁 ".as_bytes(), id, " 的 Claude 對話（kit 0.32.7 以前開的，或不是 kit open 開的）：自己在那一格打 kit open claude --tab-env HC_TERMINAL_ID -- --resume，從清單挑".as_bytes()]));
+    }
+    if !hc {
+        return die(json, "unreachable", &cat(&["這台沒有 hc：沒辦法在分頁 ".as_bytes(), id, " 打字".as_bytes()]));
+    }
+    let st = crate::office::tab_states(&[&sh::s(id)]);
+    if st.ends_with(b"\tlive\n") {
+        return die(json, "live", &cat(&["分頁 ".as_bytes(), id, " 的 agent 還在跑：不用接回".as_bytes()]));
+    }
+    if st.ends_with(b"\tgone\n") {
+        return die(json, "not_found", &cat(&["Herdr 沒有分頁 ".as_bytes(), id, "（關掉了？）".as_bytes()]));
+    }
+    let mut line = cat(&[b"kit open claude --tab-env HC_TERMINAL_ID -- --resume ", &sid]);
+    let dir = tget(&d, b"dir");
+    // in the folder it last ran in, not wherever the tab's shell is (#223)
+    if dir.starts_with(b"/") && dir != env("HOME") && std::fs::metadata(bp(&dir)).is_ok_and(|m| m.is_dir()) {
+        let q: B = dir.iter().flat_map(|&c| if c == b'\'' { b"'\\''".to_vec() } else { vec![c] }).collect();
+        line = cat(&[b"cd '", &q, b"' && ", &line]);
+    }
+    let sent = {
+        let mut c = std::process::Command::new(sh0.hc_path().unwrap());
+        c.args(["send", "--force"]).arg(bp(id)).arg(bp(&line)).env_remove("HC_TERMINAL_ID");
+        c.stdin(std::process::Stdio::null()).stdout(std::process::Stdio::null()).stderr(std::process::Stdio::null()).status().is_ok_and(|s| s.success())
+    };
+    if !sent {
+        return die(json, "unreachable", &cat(&["打不進分頁 ".as_bytes(), id, "（hc send 失敗）：自己在那一格打 ".as_bytes(), &line]));
+    }
+    if json {
+        let Some((ver, api)) = crate::tabs::version_api() else { return 0 };
+        put(false, &cat(&[b"{\"kit\": ", &json_s(&ver), b", \"api\": ", &json_s(&api), b", \"tab\": ", &json_s(id), b", \"tool\": \"claude\", \"session\": ", &json_s(&sid), b", \"typed\": ", &json_s(&line), b"}\n"]));
+    } else {
+        say(false, &cat(&["kit：在分頁 ".as_bytes(), id, " 打了 ".as_bytes(), &line]));
+    }
     0
 }
 

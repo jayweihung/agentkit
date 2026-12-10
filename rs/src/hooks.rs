@@ -25,7 +25,7 @@ pub(crate) fn chomp(mut b: B) -> B {
     }
     b
 }
-fn claude_dir() -> PathBuf {
+pub(crate) fn claude_dir() -> PathBuf {
     match std::env::var_os("CLAUDE_CONFIG_DIR").filter(|v| !v.is_empty()) {
         Some(v) => PathBuf::from(v),
         None => PathBuf::from(std::env::var_os("HOME").unwrap_or_default()).join(".claude"),
@@ -950,7 +950,7 @@ fn ctx_read_lines(f: &Path, more: impl Fn(&[u8], bool) -> bool) -> (B, bool) {
     }
 }
 /// unjs : a JSON string's text as it is (\\ \" \/)
-fn unjs(x: &[u8]) -> B {
+pub(crate) fn unjs(x: &[u8]) -> B {
     let rep = |v: B, a: &[u8], b: &[u8]| -> B {
         let mut o = B::new();
         let mut i = 0;

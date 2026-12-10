@@ -27,6 +27,8 @@ case "$*" in *--help) echo "usage: --ttl --queue"; exit 0;; esac
 case "$1 $2" in
     "get t7"|"get t8") echo '{"pid": 41, "foreground": {"name": "claude", "pid": 42}, "cwd": "/w", "status": "idle"}'; exit 0;;
     "get tb") echo '{"pid": 43, "status": "working"}'; exit 0;;
+    "get ts4"|"get ts5") echo '{"foreground": {"name": "-zsh", "argv": ["/bin/zsh", "-li"]}, "argv": ["/bin/zsh", "kit", "open", "claude", "--", "--resume", "from-argv-1"]}'; exit 0;;
+    "get ts7") echo '{"foreground": {"name": "claude"}}'; exit 0;;
     get*) exit 3;;
     "put t8") echo '{"ok": true, "path": "/remote/inbox/a.txt"}'; exit 0;;
     "put "*) exit 1;;
@@ -86,6 +88,14 @@ mkdir -p "$S0/tabs/ts1" "$S0/tabs/ts2" "$S0/tabs/ts3"
 { printf 'tool\tclaude\nagent\tgerrit\ndir\t%s\nmade\t1796600000\npid\t0\n' "$P/work/proj/sub"; printf 'item\tskill\ts1\tagent\nitem\trule\tsecurity\t\nitem\tskill\ts2\tyou\nitem\tmcp\tm1\tagent\n'; } > "$S0/tabs/ts1/tab.tsv"
 { printf 'tool\tcodex\ndir\t%s\npid\t999999999\n' "$P/work/old"; printf 'item\tplugin\tpg\tyou\nitem\t\tx\ty\n'; } > "$S0/tabs/ts2/tab.tsv"
 printf 'tool\tomp\ndir\t/nonexistent/x\n' > "$S0/tabs/ts3/tab.tsv"
+# (kit tab bind, resume: tabs with a session kept, one without, one hc says still runs Claude; a tab's memory and its agent's; a
+# Claude above kit (a script by that name) whose folder's newest transcript is its conversation)
+mkdir -p "$S0/tabs/ts4" "$S0/tabs/ts5" "$S0/tabs/ts6" "$S0/tabs/ts7" "$S0/tabs/ts1/memory/sub" "$S0/memory/gerrit"
+printf 'tool\tclaude\nsession\tabc-1\ndir\t%s\n' "$P/work/proj" > "$S0/tabs/ts4/tab.tsv"; printf "tool\tclaude\ndir\t%s\n" "$HOME" > "$S0/tabs/ts5/tab.tsv"
+printf 'tool\tclaude\nsession\tx-6\n' > "$S0/tabs/ts6/tab.tsv"; printf 'tool\tclaude\nsession\ty-7\ndir\t/nonexistent\n' > "$S0/tabs/ts7/tab.tsv"
+echo tab > "$S0/tabs/ts1/memory/a.md"; echo tab2 > "$S0/tabs/ts1/memory/sub/c.md"; echo agent > "$S0/memory/gerrit/a.md"
+mkdir -p "$T/fakebin"; printf '#!/bin/sh\n"$@"\n' > "$T/fakebin/claude"; chmod +x "$T/fakebin/claude"
+CTR="$HOME/.claude/projects/$(printf '%s' "$T/files" | sed 's|[^A-Za-z0-9]|-|g')"; mkdir -p "$CTR"
 
 # ---------- the steps: "ENV;ENV|ARGS" (NOTAB: no tab; CONF=k=v: office.conf's k= that from this step on; DAY=N: N days later) ----------
 STEPS=(
@@ -226,19 +236,55 @@ STEPS=(
 "NOTAB|agent|nobody|delete"
 "NOTAB|agent|x|y|z|w|v"
 "NOTAB|agents|--json"
+"NOTAB|tab|show|ts1"
+"QUIET=1|tab|show|ts1"
+"NOTAB|tab|show|ts3"
+"NOTAB|tab|show|nosuch"
+"NOTAB|tab|show"
+"NOTAB|tab|show|.bad"
+"NOTAB|tab|show|a|b|--json"
+"RM=machine.yaml|tab|rm|ts3"
+"NOTAB|tab|rm|--json"
+"NOTAB|tab|rm|ts3|nosuch|ts3"
+"NOTAB|tab|rm|-x"
+"KIT_TAB=ts1|tab|bind|gerrit"
+"NOTAB|tab|bind|blocky|--tab|ts9"
+"NOTAB|tab|bind|nope|--tab|ts9"
+"NOTAB|tab|bind|Bad|--tab|ts9"
+"NOTAB|tab|bind|gerrit"
+"NOTAB|tab|bind|gerrit|--tab"
+"NOTAB|tab|bind|gerrit|x"
+"NOTAB|tab|bind"
+"NOTAB|tab|bind|gerrit|--tab|.bad"
+"RM=machine.yaml|tab|bind|gerrit|--tab|ts9"
+"CLAUDE=1;KIT_TAB=ts8|tab|bind|gerrit"
+"NOTAB|tab|resume|ts4"
+"NOTAB|tab|resume|ts5|--json"
+"NOTAB|tab|resume|ts1|--json"
+"NOTAB|tab|resume|ts2|--json"
+"NOTAB|tab|resume|ts6|--json"
+"NOTAB|tab|resume|ts7"
+"NOTAB|tab|resume|nosuch|--json"
+"NOTAB|tab|resume|home/t5|--json"
+"NOTAB|tab|resume"
+"NOTAB|tab|resume|a|b"
+"NOTAB|tab|resume|-x|--json"
+"HC_TERMINAL_ID=t99|tab|resume|ts4|--json"
+"NOTAB|tab|keep|ts1|t7|--json"
+"NOTAB|tab|keep"
 )
 ZS=(Asia/Taipei UTC America/Los_Angeles)
 SR="$T/osr"; cp -R "$S0" "$SR"
 runk() { # runk MODE I ENVS ARGS... : one step on a copy of $SR at $P (MODE b: bash alone; r: kit-rs), its out, err, code in $T/o.MODE, its state $T/s.MODE
-    local m=$1 i=$2 e=$3 ev=() x now=$((B0 + 1000 + i * 37)) path="$F:$PATH"; shift 3
+    local m=$1 i=$2 e=$3 ev=() x now=$((B0 + 1000 + i * 37)) path="$F:$PATH" cl=""; shift 3
     [ "$e" = NOTAB ] || IFS=';' read -r -a ev <<< "$e"
     rm -rf "$P"; cp -R "$SR" "$P"; : > "$T/hc.$m"
     for x in ${ev[@]+"${ev[@]}"}; do case $x in
         RM=*) rm -f "$P/${x#RM=}";; MKDIR=*) mkdir -p "$P/${x#MKDIR=}";; APPR=*) echo "approvals: $T/appr" >> "$P/machine.yaml";;
         CONF=*) x=${x#CONF=}; { grep -v "^${x%%=*}=" "$P/office.conf"; printf '%s\n' "$x"; } > "$P/oc" && mv "$P/oc" "$P/office.conf";;
-        DAY=*) now=$((now + ${x#DAY=} * 86400));; esac; done
+        DAY=*) now=$((now + ${x#DAY=} * 86400));; CLAUDE=*) cl="$T/fakebin/claude"; touch "$CTR/sess-1.jsonl";; esac; done
     ( cd "$T/files" && env -u KIT_TAB -u HC_TERMINAL_ID ${ev[@]+"${ev[@]}"} AGENTKIT_CONFIG="$P" HCLOG="$T/hc.$m" KIT_RS_NOW=$now TZ=${ZS[$((i % 3))]} PATH="$path" \
-        KIT_RS=$( [ $m = b ] && echo off || echo "$F/kit-rs") "$KIT" "$@" > "$T/o.$m" 2> "$T/e.$m"; echo $? > "$T/c.$m" )
+        KIT_RS=$( [ $m = b ] && echo off || echo "$F/kit-rs") $cl "$KIT" "$@" > "$T/o.$m" 2> "$T/e.$m"; echo $? > "$T/c.$m" )
     case $e in *MKDIR=*) for x in ${ev[@]+"${ev[@]}"}; do case $x in MKDIR=*) rmdir "$P/${x#MKDIR=}";; esac; done;; esac   # (not left for the next steps)
     rm -rf "$T/s.$m"; mv "$P" "$T/s.$m"
 }
@@ -256,9 +302,9 @@ for st in "${STEPS[@]}"; do
     rm -rf "$SR"; mv "$T/s.b" "$SR"
 done
 nb=$(awk '$1 == 3' "$T/rs-exit" | wc -l | tr -d ' ')
-echo "kit-rs office, channel, tab show, agents: ${#STEPS[@]} steps against bash, $nd differ; kit-rs said 3 to $nb"
+echo "kit-rs office, channel, tab, agents: ${#STEPS[@]} steps against bash, $nd differ; kit-rs said 3 to $nb"
 check "kit office say, report, metrics, kit channel set, join, leave, say, kit tab show --json, kit agents --json, kit agent: kit-rs the bytes bash leaves (out, err, exit, hc's log, the state; ${#STEPS[@]} steps, $nd differ)" '[ $nd = 0 ]'
-check "kit-rs did them itself (but a report's text bash reads in its own way: NUL, a wide space at a line's end; kit tab show's text, no tab or a bad one; kit agents --open)" '[ "$(grep -c "^3 " "$T/rs-exit")" = 6 ] && [ "$(grep -cE "^[0-9]+ (office (say|report|metrics)|channel (set|join|leave|say)|tab show|agents .*|agent .*)$" "$T/rs-exit")" = ${#STEPS[@]} ]'
+check "kit-rs did them itself (but a report's text bash reads in its own way: NUL, a wide space at a line's end; kit agents --open)" '[ "$(grep -c "^3 " "$T/rs-exit")" = 3 ] && [ "$(grep -cE "^[0-9]+ (office (say|report|metrics)|channel (set|join|leave|say)|tab.*|agents .*|agent .*)$" "$T/rs-exit")" = ${#STEPS[@]} ]'
 check "the morning report: kept, yesterday's commits with a card, the split meetings talked, the dropped actions; metrics measured once a day" 'grep -q "^-早報$" "$SR/notes/tasks/report.txt" && [ -s "$SR/notes/tasks/commits-2026-12-07.tsv" ] && grep -q "^x	2	3$" "$SR/notes/tasks/commits-2026-12-07.tsv" && grep -q "^2026-12-07	commit	" "$SR/office-metrics.tsv"'
 # (#305) 新的一句話 to the supervisor typed now, on an hc with tiers (bash's queued: the step's hc log compared on one without)
 rm -rf "$P"; cp -R "$S0" "$P"
@@ -272,4 +318,9 @@ rm -rf "$P"; cp -R "$S0" "$P"
 x=$(cd "$T/files" && AGENTKIT_CONFIG="$P" PATH="$F:$PATH" KIT_RS="$F/kit-rs" "$KIT" tab show ts1 --json 2>&1); y=$(cd "$T/files" && AGENTKIT_CONFIG="$P" PATH="$F:$PATH" KIT_RS="$F/kit-rs" "$KIT" agents --json 2>&1)
 check "kit tab show --json by kit-rs: an item the account has too, one the folder has (the placed agent's, not the ones taken out, then its own), the account's" 'printf "%s" "$x" | grep -qF "\"name\": \"s1\", \"from\": \"agent\", \"below\": \"account\"" && printf "%s" "$x" | grep -qF "\"name\": \"m1\", \"from\": \"agent\", \"below\": \"folder\"" && printf "%s" "$x" | grep -qF "\"folder\": {\"dir\": \"$P/work/proj\", \"items\": [{\"kind\": \"skill\", \"name\": \"s2\"}, {\"kind\": \"mcp\", \"name\": \"m1\"}, {\"kind\": \"skill\", \"name\": \"s1\"}, {\"kind\": \"rule\", \"name\": \"security\"}]}"'
 check "kit agents --json by kit-rs: each agent's git state (new, changed, none), its lists, its prompt" 'printf "%s" "$y" | grep -qF "{\"name\": \"fresh\", \"description\": \"\", \"source\": \"team\", \"path\": \"$P/src/team/agents/fresh.md\", \"git\": \"new\"" && printf "%s" "$y" | grep -qF "\"path\": \"$P/src/team/agents/crlf.md\", \"git\": \"changed\"" && printf "%s" "$y" | grep -qF "\"rules\": [\"gerrit-flow\", \"nope\"], \"skills\": [\"s2\"], \"mcp\": [\"m1\"], \"plugins\": [], \"tools_only\": [\"Read\", \"Grep\"], \"tools_deny\": [\"Bash\"]," && printf "%s" "$y" | grep -qF "\"prompt\": \"You are\\tthe helper.\"}"'
+# kit tab bind by kit-rs under a Claude (a script by that name): its tool, pid, folder, the conversation (its folder's newest transcript); the
+# tab's memory joins the agent's, the agent's own kept
+rm -rf "$P"; cp -R "$S0" "$P"; touch "$CTR/sess-1.jsonl"
+( cd "$T/files" && KIT_TAB=ts1 AGENTKIT_CONFIG="$P" PATH="$F:$PATH" KIT_RS="$F/kit-rs" "$T/fakebin/claude" "$KIT" tab bind gerrit >/dev/null 2>&1 )
+check "kit tab bind by kit-rs under a Claude: tool, pid, dir, session in tab.tsv; the tab's memory joins the agent's" 'grep -qx "tool	claude" "$P/tabs/ts1/tab.tsv" && grep -qx "session	sess-1" "$P/tabs/ts1/tab.tsv" && grep -qx "dir	$T/files" "$P/tabs/ts1/tab.tsv" && grep -qx "memory	$P/memory/gerrit" "$P/tabs/ts1/tab.tsv" && grep -qx agent "$P/memory/gerrit/a.md" && grep -qx tab2 "$P/memory/gerrit/sub/c.md" && tail -n 1 "$T/rs-exit" | grep -q "^0 tab bind"'
 finish
