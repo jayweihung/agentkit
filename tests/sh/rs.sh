@@ -2,8 +2,8 @@
 . "$(dirname "$0")/../lib.sh"
 # ---------- kit-rs (#291): kit's read commands in Rust print the very bytes bash prints ----------
 # kit-rs built here (or $KIT_RS); no cargo: skipped. Fixed time (a fake date for bash, KIT_RS_NOW for kit-rs) in three time
-# zones over cards with every kind of line and bad ones; then the task, list-json and api sections again with KIT_RS_CHECK=1
-# (bash and kit-rs both run, any difference logged).
+# zones over cards with every kind of line and bad ones. (The task, list-json and api sections run with KIT_RS_CHECK=1 in
+# tests/run.sh itself: bash and kit-rs both, any difference a failure there.)
 RSD="$HERE/../rs"
 REV=$(cat "$HERE/../unix/.rev" 2>/dev/null || git -C "$HERE/.." rev-parse HEAD)   # this kit's commit, as rs_ok takes it
 if [ -n "${KIT_RS:-}" ] && [ -x "$KIT_RS" ]; then RS=$KIT_RS
@@ -141,11 +141,4 @@ printf '#!/bin/sh\n[ "$1" = --commit ] && { echo %s; exit 0; }\necho "{\\"tasks\
 a=$(AGENTKIT_CONFIG=$C KIT_RS=$T/badrs KIT_RS_CHECK=1 KIT_RS_CHECK_LOG=$T/bad.log "$KIT" task list --json 2>"$T/bad.err")
 check "KIT_RS_CHECK=1: a difference said on stderr and in the log; bash's printed" '[ "$a" = "$b" ] && grep -q "not the same as bash" "$T/bad.err" && grep -q "^DIFF" "$T/bad.log"'
 
-# ---------- the task, list-json and api sections again, kit-rs checked against bash on every list, show, pending ----------
-L="$T/rs-check.log"; : > "$L"
-for s in task list-json api; do KIT_RS=$RS KIT_RS_CHECK=1 KIT_RS_CHECK_LOG=$L bash "$HERE/sh/$s.sh" > "$T/rs-$s.out" 2>&1; done
-ns=$(grep -c '^same' "$L"); nf=$(grep -c '^DIFF' "$L")
-echo "kit-rs: sections with KIT_RS_CHECK=1: $ns the same, $nf not ($(grep -o '^same.kit [a-z]* [a-z-]*' "$L" | sort | uniq -c | awk '{ printf "%s%s %s %s", (n++ ? ", " : ""), $1, $4, $5 }')); their own: $(for s in task list-json api; do printf '%s %s; ' "$s" "$(tail -n 1 "$T/rs-$s.out")"; done)"
-[ "$nf" = 0 ] || grep -A3 '^DIFF' "$L" | head -40
-check "task, list-json, api sections with KIT_RS_CHECK=1: kit-rs the same as bash every time ($ns the same, $nf not)" '[ "$nf" = 0 ] && [ "$ns" -gt 20 ] && grep -q "^same${HT}kit task show" "$L" && grep -q "^same${HT}kit pending --json" "$L" && grep -q "^same${HT}kit task list --status" "$L"'
 finish

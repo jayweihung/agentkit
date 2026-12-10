@@ -67,7 +67,10 @@ kps() { "$PWSH" -NoProfile -File "$HERE/../windows/kit.ps1" "$@"; }
 # capped SECS CMD... : CMD, stopped after SECS seconds (then 124)
 capped() { local s=$1 p w rc; shift; "$@" & p=$!; { sleep "$s"; kill "$p"; } >/dev/null 2>&1 & w=$!; wait "$p"; rc=$?; { kill "$w"; wait "$w"; } 2>/dev/null; [ $rc -lt 128 ] || rc=124; return $rc; }
 # the last line of a section: tests/run.sh adds these up
-finish() { echo "kit: $pass passed, $fail failed"; [ $fail -eq 0 ]; }
+# (tests/run.sh's KIT_RS_CHECK: kit-rs run next to bash on every read of this section; any difference, a failure here)
+finish() { if [ -n "${KIT_RS_CHECK:-}" ] && [ -n "${KIT_RS_CHECK_LOG:-}" ]; then RSDIFF=$(grep -A3 '^DIFF' "$KIT_RS_CHECK_LOG" 2>/dev/null | head -n 40)
+        check "KIT_RS_CHECK=1: kit-rs the same as bash on every read ($(grep -c '^same' "$KIT_RS_CHECK_LOG" 2>/dev/null) the same)" '[ -z "$RSDIFF" ]'; fi
+    echo "kit: $pass passed, $fail failed"; [ $fail -eq 0 ]; }
 
 # ---------- fixture sources ----------
 TP="$T/third-party"; TEAM="$T/team"

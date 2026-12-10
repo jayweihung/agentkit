@@ -105,4 +105,4 @@ task office mech : unix/kit:task_* unix/kit:cmd_task unix/kit:chan_* unix/kit:cm
     windows/kit.ps1:Event-* windows/kit.ps1:Cmd-Event
 office : unix/kit:office_* unix/kit:cmd_office windows/kit.ps1:Office-* windows/kit.ps1:Cmd-Office
 ask-then task : unix/kit:said_nudge windows/kit.ps1:Said-Nudge
-rs rs-write : rs/* unix/kit:rs_try unix/kit:rs_run tests/sh/rs.sh tests/sh/rs-write.sh
+rs rs-write task list-json api : rs/* unix/kit:rs_try unix/kit:rs_run tests/sh/rs.sh tests/sh/rs-write.sh
