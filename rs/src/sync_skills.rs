@@ -194,14 +194,21 @@ pub fn main(a: &[B]) -> i32 {
 }
 
 fn run(a: &[B]) -> R<()> {
-    use std::io::{Read, Write};
+    use std::io::Read;
     let [dir, kind] = a else { return Err(C) };
+    let mut si = B::new();
+    std::io::stdin().read_to_end(&mut si).map_err(|_| C)?;
+    sync(dir, kind, si)
+}
+
+/// sync_skills DIR STATEKIND, the names (SI: as on its stdin)
+pub(crate) fn sync(dir: &[u8], kind: &[u8], mut si: B) -> R<()> {
+    use std::io::Write;
+    let dir = &dir.to_vec();
     let k = crate::Kit::from_env();
     let mut ck = Ck::from_env();
     let st = State::from_conf(&k.conf);
     let quiet = !env("QUIET").is_empty();
-    let mut si = B::new();
-    std::io::stdin().read_to_end(&mut si).map_err(|_| C)?;
     while si.last() == Some(&b'\n') {
         si.pop();
     }

@@ -89,7 +89,7 @@ fn version_in(s: &[u8]) -> B {
 }
 
 /// claude_mcp_ok : this machine's Claude takes kit's MCP as a plugin (told once when it is too old)
-fn mcp_ok(p: &Paths, st: &State) -> bool {
+pub(crate) fn mcp_ok(p: &Paths, st: &State) -> bool {
     if crate::sh::in_path("claude").is_none() {
         return false;
     }
@@ -104,19 +104,26 @@ fn mcp_ok(p: &Paths, st: &State) -> bool {
     false
 }
 
-/// claude_mcp_put mcp FILE (the account's) : names -> kit's plugin kit-mcp; false: not done (Claude keeps them the old way)
-fn put(p: &Paths, st: &State, ck: &mut Ck, f: &[u8], names: &[B]) -> R<bool> {
-    let pn: &[u8] = b"kit-mcp";
+/// claude_mcp_put OLDKIND FILE [DIR] : names -> kit's plugin for Claude (the account's kit-mcp, or DIR's kit-mcp-<cksum>,
+/// installed with Claude's local scope there); false: not done (Claude keeps them the old way)
+pub(crate) fn put(p: &Paths, st: &State, ck: &mut Ck, f: &[u8], names: &[B], dir: Option<&[u8]>) -> R<bool> {
+    let dk = |k: &[u8]| dir.map_or(k.to_vec(), |d| cat(&[b"dir:", d, b":", k]));
+    let pn: B = dir.map_or(b"kit-mcp".to_vec(), |d| format!("kit-mcp-{:x}", crate::list::cksum(d).0).into_bytes());
+    let pn = pn.as_slice();
+    let at = cat(&[pn, b"@kit"]);
+    let (okk, kind) = (dk(b"mcp"), dk(b"mcp.claude"));
+    let kind = kind.as_slice();
+    let scope: &[u8] = if dir.is_some() { b"local" } else { b"user" };
+    let mf = dir.map(crate::sync_dirs::claude_local);
     let r = cat(&[&p.conf, b"/plugins"]);
     let d = cat(&[&r, b"/", pn]);
-    let kind: &[u8] = b"mcp.claude";
     let mut body: Vec<(B, B)> = Vec::new();
     let cur = std::fs::read(bp(f)).ok().filter(|_| is_file(f)).and_then(|x| crate::json::Doc::parse(&x).ok());
     for n in names {
         let Some(pth) = crate::sync_files::item_file(ck, st, &p.conf, b"mcp", n)? else { continue };
         let mut said = Vec::new();
         let Some(k) = crate::sync_mcp::mcp_json(&pth, n, &bp(&p.conf), &mut said)? else { continue };
-        if st.get(b"mcp", n).is_empty() && cur.as_ref().is_some_and(|x| x.get(&cat(&[b"mcpServers.", n]), b"").is_some()) {
+        if st.get(&okk, n).is_empty() && cur.as_ref().is_some_and(|x| x.get(&cat(&[b"mcpServers.", n]), b"").is_some()) {
             let key = cat(&[f, b"#mcp.", n]);
             if st.get(b"skipped", &key).is_empty() {
                 warn(&cat(&[f, " 已經有自己的 MCP ".as_bytes(), n, "，不是 kit 放的，kit 不動它（只提醒這一次）".as_bytes()]));
@@ -127,18 +134,25 @@ fn put(p: &Paths, st: &State, ck: &mut Ck, f: &[u8], names: &[B]) -> R<bool> {
         body.push((n.clone(), k));
     }
     let ip = cat(&[&p.claude_dir, b"/plugins/installed_plugins.json"]);
-    let on = std::fs::read(bp(&ip)).is_ok_and(|x| crate::sh::index_of(&x, b"\"kit-mcp@kit\"").is_some());
+    let on = std::fs::read(bp(&ip)).is_ok_and(|x| crate::sh::index_of(&x, &cat(&[b"\"", &at, b"\""])).is_some());
     if body.is_empty() {
         if !on && st.list(kind).is_empty() && !is_dir(&d) {
             return Ok(true);
         }
-        if on && !crate::sync_plugins::run_tool(None, &[b"claude", b"plugin", b"uninstall", b"kit-mcp@kit", b"--scope", b"user"]) {
+        if on && !crate::sync_plugins::run_tool(dir, &[b"claude", b"plugin", b"uninstall", &at, b"--scope", scope]) {
             return Ok(false);
         }
         let _ = std::fs::remove_dir_all(bp(&d));
         crate::sync_plugins::market(st, &r, &st.list(b"plugin"));
         for n in st.list(kind) {
             st.del(kind, &n);
+        }
+        if let Some(mf) = &mf {
+            crate::sync_dirs::prune_empty(mf, &[b"enabledPlugins"]);
+            crate::sync_dirs::drop_made(st, mf);
+            if let Some(x) = bp(mf).parent() {
+                let _ = std::fs::remove_dir(x);
+            }
         }
         return Ok(true);
     }
@@ -164,12 +178,22 @@ fn put(p: &Paths, st: &State, ck: &mut Ck, f: &[u8], names: &[B]) -> R<bool> {
         return Ok(false);
     }
     if !on {
+        if let Some(mf) = &mf {
+            if std::fs::symlink_metadata(bp(mf)).is_err() {
+                st.set(b"made", mf, Some(b"1"));
+            }
+        }
         let rt = crate::sync_plugins::run_tool;
         let ok = rt(None, &[b"claude", b"plugin", b"marketplace", b"add", &r, b"--scope", b"user"])
             && rt(None, &[b"claude", b"plugin", b"marketplace", b"update", b"kit"])
-            && rt(None, &[b"claude", b"plugin", b"install", b"kit-mcp@kit", b"--scope", b"user"])
+            && rt(dir, &[b"claude", b"plugin", b"install", &at, b"--scope", scope])
             && {
-                let _ = Command::new("claude").args(["plugin", "update", "kit-mcp@kit", "--scope", "user", "-y"]).stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null()).status();
+                let mut c = Command::new("claude");
+                c.args(["plugin", "update"]).arg(bp(&at)).args(["--scope", if dir.is_some() { "local" } else { "user" }, "-y"]);
+                if let Some(x) = dir {
+                    c.current_dir(bp(x));
+                }
+                let _ = c.stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null()).status();
                 crate::sync_plugins::chmod_gw(&cat(&[&p.claude_dir, b"/plugins/cache/kit/", pn]));
                 true
             };
@@ -247,12 +271,12 @@ fn run() -> R<()> {
     let f = p.claude_json.clone();
     let ok = mcp_ok(&p, &st);
     let nl = cat(&[&names.join(&b'\n'), b"\n"]);
-    if ok && put(&p, &st, &mut ck, &f, &names)? {
+    if ok && put(&p, &st, &mut ck, &f, &names, None)? {
         crate::sync_mcp::sync(&f, b"mcp", b"")?;
     } else {
         crate::sync_mcp::sync(&f, b"mcp", &nl)?;
         if !st.list(b"mcp.claude").is_empty() {
-            put(&p, &st, &mut ck, &f, &[])?;
+            put(&p, &st, &mut ck, &f, &[], None)?;
         }
     }
     st.set(b"claude_mcp", b"account", Some(if ok && st.list(b"mcp").is_empty() { b"plugin" } else { b"config" }));

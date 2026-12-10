@@ -87,6 +87,9 @@ pub(crate) struct Out {
     st: State,
 }
 impl Out {
+    pub(crate) fn new(st: State) -> Out {
+        Out { err: B::new(), told: Vec::new(), st }
+    }
     /// codex_told KEY TEXT
     fn told(&mut self, key: &[u8], m: &[u8]) {
         let k = cat(&[b"codex-mcp:", key]);

@@ -773,4 +773,50 @@ x=$(vi r "$RS"); y=$(vi b off); [ "$x" = "$y" ] && [ "$(vif r)" = "$(vif b)" ] |
 [ -z "${KIT_RS_LOG:-}" ] || cat "$T/vr.fall" >> "$KIT_RS_LOG"
 check "kit sync: state.tsv's ver lines by kit-rs (a committed and a changed skill, rules, MCP, a folder's own, Codex, omp), wanted, the team's compact (its warning), kit init's sources: bash's" '[ $er = 0 ] && ! grep -q "^sync-odd" "$T/vr.fall"'
 
+
+# ---------- kit sync's folders with their own (rs/src/sync_dirs.rs, kit-rs sync-dir: apply_dir): rules, skills, MCP (kit's plugin
+# for the folder, or .mcp.json allowed and trusted), the team's MCP denies in .claude/settings.local.json, plugins, Codex's and
+# omp's, a placed agent made plain; the same words and files as bash's ----------
+DR="$T/dr"; mkdir -p "$DR/src/rules" "$DR/src/skills/s1" "$DR/src/mcp" "$DR/src/agents" "$DR/src/plugins/p1/.claude-plugin" "$DR/bin"; : > "$T/dr.fall"
+echo r1 > "$DR/src/rules/r1.md"; echo r2 > "$DR/src/rules/r2.md"; printf -- '---\nname: s1\ndescription: d\n---\n' > "$DR/src/skills/s1/SKILL.md"; echo '{"name": "p1"}' > "$DR/src/plugins/p1/.claude-plugin/plugin.json"
+printf 'command: node\nargs: [a.js]\nenv:\n  T: "${DR_TOKEN_UNSET}"\n' > "$DR/src/mcp/a.yaml"; printf -- '---\nname: ag\nrules: [r1]\nskills: [s1]\n---\nbody\n' > "$DR/src/agents/ag.md"
+printf 'name: dr\nrequired:\n  tools:\n    deny: [mcp__a__x, WebFetch, "Bash(rm -rf:*)"]\n' > "$DR/src/kit.yaml"
+cat > "$DR/bin/claude" <<'SH'
+#!/bin/sh
+[ "$1" = --version ] && { cat "$HOME/claude.ver"; exit 0; }
+echo "claude $* ($(basename "$PWD"))" >> "$HOME/tools.log"; f=$HOME/.claude/plugins/installed_plugins.json; mkdir -p "${f%/*}"; [ -f "$f" ] || echo '{}' > "$f"
+case "$*" in "plugin install "*) n=${3%@kit}; grep -q "\"$n@kit\"" "$f" || echo "{\"plugins\": {\"$n@kit\": [{}]} , \"was\": $(cat "$f")}" > "$f";; "plugin uninstall "*) echo '{}' > "$f";; esac
+SH
+printf '#!/bin/sh\necho "omp $* ($(basename "$PWD"))" >> "$HOME/tools.log"\n' > "$DR/bin/omp"; chmod +x "$DR/bin/claude" "$DR/bin/omp"
+drw() { rm -rf "$DR/$1"; mkdir -p "$DR/$1/home/.claude" "$DR/$1/home/.codex" "$DR/$1/home/.omp/agent" "$DR/$1/conf" "$DR/$1/d1" "$DR/$1/d2"
+    printf 'sources:\n  - %s\n' "$DR/src" > "$DR/$1/conf/machine.yaml"; echo '{}' > "$DR/$1/home/.claude.json"; echo "2.1.400 (Claude Code)" > "$DR/$1/home/claude.ver"
+    printf 'rule:r2\nskill:s1\nmcp:a\nplugin:p1\n' > "$DR/$1/d1/.agentkit"; printf 'agent:ag\nrule:r2\n' > "$DR/$1/d2/.agentkit"; printf '%s\n%s\n' "$DR/$1/d1" "$DR/$1/d2" > "$DR/$1/conf/dirs"; }
+dr() { ( cd "$T" && PATH=$DR/bin:$PATH HOME=$DR/$1/home AGENTKIT_CONFIG=$DR/$1/conf KIT_RS=$2 KIT_RS_LOG=$T/dr.fall "$KIT" sync 2>&1; echo ".$?" ) | sed "s#$DR/$1#W#g"; }
+drf() { ( cd "$DR/$1" && for f in d1/.agentkit d1/CLAUDE.md d1/AGENTS.md d1/.mcp.json d1/.claude/settings.local.json d1/.codex/config.toml d2/.agentkit d2/CLAUDE.md home/.claude.json home/tools.log conf/dirs; do echo "== $f"; cat "$f" 2>/dev/null; done
+    ls -R d1 d2; grep -v 'ver	\|^seen	' conf/state.tsv ) 2>&1 | sed "s#$DR/$1#W#g; s/kit-mcp-[0-9a-f]*/kit-mcp-X/g"; }   # (the folder's plugin: named from its path)
+drw r; drw b; er=0; all=
+for step in 1 2 3 4; do
+    case $step in 2) for w in r b; do echo "2.1.9 (Claude Code)" > "$DR/$w/home/claude.ver"; done;;
+        3) for w in r b; do printf 'rule:r2\n' > "$DR/$w/d1/.agentkit"; done;;
+        4) for w in r b; do rm -f "$DR/$w/d1/.agentkit"; done;; esac
+    x=$(dr r "$RS" | sed 's/kit-mcp-[0-9a-f]*/kit-mcp-X/g'); y=$(dr b off | sed 's/kit-mcp-[0-9a-f]*/kit-mcp-X/g'); all="$all$x"
+    [ "$x" = "$y" ] && [ "$(drf r)" = "$(drf b)" ] || { er=$((er + 1)); printf '  kit sync folders step %s:\n' $step; diff <(printf '%s\n' "$y" "$(drf b)") <(printf '%s\n' "$x" "$(drf r)") | head -40; }
+    [ $step != 1 ] || grep -q 'mcp__plugin_kit-mcp-' "$DR/r/d1/.claude/settings.local.json" || { er=$((er + 1)); echo "  step 1: no deny rule for the folder's MCP plugin"; }
+done
+grep -q "沒做完\|當掉了" <<< "$all" && { er=$((er + 1)); echo "  kit-rs said 4 or crashed"; }
+check "kit sync: folders with their own by kit-rs (sync-dir), the same as bash's (kit's MCP plugin and the team's denies there, Claude too old: allowed and trusted, taken out, the folder gone, a placed agent made plain)" '[ $er = 0 ] && ! grep -q "^sync-" "$T/dr.fall" && ( for w in "不再是 agent ag" "→ claude（kit 的外掛 kit-mcp-" "Claude 信任這個資料夾了" "plugin p1 → claude"; do grep -qF "$w" <<< "$all" || exit 1; done )'
+# kit-rs killed after its N-th file in a folder: bash does the folder again; its deny rules never less than bash's, the file JSON.
+# (Killed after .mcp.json was written but before state.tsv says the server is kit's: bash and kit-rs take it as yours from then
+# on, kit's plugin for the folder not installed: then only that plugin's forms of the rules may be missing, never wider.)
+drk() { [ -z "$(grep "^dir:$DR/r/d1:mcp.claude	" "$DR/r/conf/state.tsv")" ] && [ -z "$(LC_ALL=C comm -23 <(drl b) <(drl r) | grep -v '^"mcp__plugin_kit-mcp-X_')" ]; }
+drl() { "$RS" json-awk leaves "$DR/$1/d1/.claude/settings.local.json" 2>/dev/null | grep '^permissions	deny	' | cut -f4 | sed 's/kit-mcp-[0-9a-f]*/kit-mcp-X/' | LC_ALL=C sort; }
+drw b; dr b off > /dev/null; er=0; nn=0
+for n in 1 2 3 4 5 6 8; do
+    drw r; x=$(KIT_TEST=1 KIT_RS_TEST_PANIC_AFTER=$n dr r "$RS"); grep -q "當掉了" <<< "$x" && nn=$((nn + 1))
+    f="$DR/r/d1/.claude/settings.local.json"; { [ ! -e "$f" ] || "$RS" json-awk leaves "$f" > /dev/null; } && { [ -z "$(LC_ALL=C comm -23 <(drl b) <(drl r))" ] || drk; } || { er=$((er + 1)); echo "  N=$n: deny rules less than bash's, or not JSON"; diff <(drl b) <(drl r); }
+    dr r "$RS" > /dev/null; [ -z "$(LC_ALL=C comm -23 <(drl b) <(drl r))" ] || drk || { er=$((er + 1)); echo "  N=$n then a kit sync: deny rules less than bash's"; }
+done
+check "kit sync: kit-rs killed after its N-th file in a folder (N 1 to 8): bash does it again, the folder's deny rules never less than bash's, settings.local.json JSON, then and after the next kit sync" '[ $er = 0 ] && [ $nn -ge 3 ]'
+[ -z "${KIT_RS_LOG:-}" ] || cat "$T/dr.fall" >> "$KIT_RS_LOG"
+
 finish

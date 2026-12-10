@@ -359,7 +359,7 @@ fn py_hint(ck: &mut Ck, conf: &[u8], skills: &[B]) -> R<B> {
 }
 
 /// rules_body import|inline : the text for the instructions file (warnings in err)
-fn rules_body(ck: &mut Ck, st: &State, conf: &[u8], rules: &[B], import: bool, err: &mut B) -> R<B> {
+pub(crate) fn rules_body(ck: &mut Ck, st: &State, conf: &[u8], rules: &[B], import: bool, err: &mut B) -> R<B> {
     let mut o = B::new();
     for n in rules {
         if n.is_empty() {

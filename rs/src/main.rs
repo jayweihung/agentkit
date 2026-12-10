@@ -93,6 +93,9 @@ fn main() {
     if raw.len() == 1 && raw[0] == b"sync-claude-mcp" {
         std::process::exit(kit_rs::sync_cmcp::main()); // kit sync's MCP for Claude: kit's plugin or ~/.claude.json (sync_cmcp.rs), for unix/kit's apply_claude
     }
+    if raw.len() == 2 && raw[0] == b"sync-dir" {
+        std::process::exit(kit_rs::sync_dirs::dir_main(&raw[1..])); // kit sync's folder with its own (sync_dirs.rs), for unix/kit's apply_dirs
+    }
     if raw.len() == 1 && raw[0] == b"ver-record" {
         std::process::exit(kit_rs::sync_ver::main()); // kit sync's version record in state.tsv (sync_ver.rs), for unix/kit's ver_record
     }

@@ -2075,7 +2075,8 @@ dir_plugins() { # dir_plugins DIR : the folder's plugins installed (again when k
         esac
     done
 }
-apply_dir() { # apply_dir DIR : the folder's .agentkit -> the tools' files in it
+apply_dir() { rs_sync sync-dir "$1" || apply_dir_sh "$1"; }   # kit-rs's (sync_dirs.rs, #291); 3 (nothing written or said) or not done: bash's
+apply_dir_sh() { # apply_dir DIR : the folder's .agentkit -> the tools' files in it
     local dir=$1 want rules skills mcps d cdeny=""
     dir_unplace "$dir"
     want=$(dir_items "$dir")
