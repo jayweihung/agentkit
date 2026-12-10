@@ -48,8 +48,19 @@ Copy-Item -Path (Join-Path $src 'tools\*.yaml') -Destination $tl -Force
 $old = Join-Path $lib 'herdr'   # panel files kit 0.2 kept in its own folder (nothing outside it is touched); can go after 0.4.0
 if (Test-Path -LiteralPath $old) { Remove-Item -LiteralPath $old -Recurse -Force }
 Copy-Item -LiteralPath (Join-Path $src 'windows\kit.cmd') -Destination (Join-Path $dest 'kit.cmd') -Force
-# Git Bash (the shell Claude Code runs commands in on Windows) finds kit.exe by name, not kit.cmd: a sh kit for it
-[IO.File]::WriteAllText((Join-Path $dest 'kit'), "#!/bin/sh`nexec powershell.exe -NoProfile -ExecutionPolicy Bypass -File `"`$(cygpath -w `"`${0%/*}/lib/kit.ps1`")`" `"`$@`"`n", (New-Object Text.UTF8Encoding $false))
+# Git Bash (the shell Claude Code runs commands in on Windows) finds kit.exe by name, not kit.cmd: a sh kit for it. kit task
+# list --json, task stopcheck --json, pending --json (#291): lib/kit-rs.exe of this commit, no PowerShell (as kit.cmd)
+$shKit = @'
+#!/bin/sh
+d=${0%/*}/lib
+case $#:$* in 3:"task list --json"|3:"task stopcheck --json"|2:"pending --json")
+    if [ -z "${KIT_RS:-}${KIT_RS_CHECK:-}" ] && [ -f "$d/kit-rs.exe" ] && r=$(cat "$d/.rev" 2>/dev/null) && [ -n "$r" ] && [ "$("$d/kit-rs.exe" --commit 2>/dev/null)" = "$r" ]; then
+        unset KIT_RS_TOP; HOME=$USERPROFILE AGENTKIT_CONFIG=${AGENTKIT_CONFIG:-$USERPROFILE/.config/agentkit} "$d/kit-rs.exe" "$@"; c=$?; [ $c = 3 ] || exit $c
+    fi;;
+esac
+exec powershell.exe -NoProfile -ExecutionPolicy Bypass -File "$(cygpath -w "$d/kit.ps1")" "$@"
+'@
+[IO.File]::WriteAllText((Join-Path $dest 'kit'), ($shKit -replace "`r`n", "`n") + "`n", (New-Object Text.UTF8Encoding $false))
 [IO.File]::WriteAllText((Join-Path $lib '.repo'), $repo, (New-Object Text.UTF8Encoding $false))   # where kit self-update pulls from
 if (-not $Rev) { $Rev = "$(git -C $repo rev-parse -q --verify HEAD 2>$null)".Trim() }
 $rf = Join-Path $lib '.rev'                # the commit installed (kit self-update)
