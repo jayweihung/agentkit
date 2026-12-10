@@ -4748,6 +4748,32 @@ task_label() { # task_label : (#305, an hc with label) the cards this tab is on,
 rs_status_tasks() { TASK_MAX=$TASK_STATUS_MAX task_list status; }   # (kit status --json's tasks, bash)
 rs_patrol() { task_list patrol; }   # (kit office patrol's and mine's cards, bash; TASK_DOWN: down_win's, run first)
 rs_autodone() { task_list autodone; }
+rs_hc_status() { local o t g; for o in $RS_HO; do t=$(task_agent_tab "$o") || t=$(addr_here "$o"); g=$(hc get "$t" --json 2>/dev/null </dev/null) || continue   # (held_nudge's, bash: "owner US tab US status US status_ms", hc took it)
+    printf '%s\037%s\037%s\n' "$o" "$t" "$(printf '%s\n' "$g" | LC_ALL=C awk -f "$KIT_LIB/json.awk" -v leaves=1 2>/dev/null | LC_ALL=C awk -F'\t' '$1 == "status" && NF == 2 { s = $2; gsub(/"/, "", s) } $1 == "status_ms" && NF == 2 { m = $2 } END { print s "\037" m }')"; done; }
+rs_split_due() { local late=${1-late}   # (split_due's scan, bash: late (kit-rs has it too), "": this tab's; sorted)
+    LC_ALL=C awk -F'\t' -v t="${H_TAB:-}" -v late="$late" -v now="$(date +%s)" '
+        function fl() { if (d && !dn && (late ? now - d >= 600 : tb == t && t != "")) print id "\t" ag "\t" tb }
+        FNR == 1 { if (NR > 1) fl(); id = FILENAME; sub(/.*\//, "", id); sub(/\.tsv$/, "", id); d = dn = 0 }
+        $1 !~ /^[0-9]+$/ || NF < 5 { next }
+        $2 == "splitdue" { d = $1 + 0; ag = $3; tb = $4 }
+        $2 == "splitend" || $2 == "meet" && $5 == "分工" { d = 0 }
+        $2 == "done" || $2 == "set" && $6 == "state" { dn = $2 == "done" || $5 == "done" }
+        END { if (NR) fl() }' "$TASK_DIR"/[0-9]*.tsv 2>/dev/null | LC_ALL=C sort; }
+rs_event_cards() { ( cd "$TASK_DIR" 2>/dev/null && LC_ALL=C awk -F'\t' 'function fl() { if (e && !d) { sub(/\.tsv$/, "", n); print n } } FNR == 1 { fl(); n = FILENAME; e = d = 0 } $1 !~ /^[0-9]+$/ || NF < 5 { next }
+                $2 == "set" && $6 == "event" { e = 1 } $2 == "done" || $2 == "set" && $6 == "state" { d = $2 == "done" || $5 == "done" } END { fl() }' [1-9]*.tsv 2>/dev/null ) | LC_ALL=C sort; }   # (kit office patrol's scans, bash; kit-rs's office scan: the same, sorted)
+rs_done_cards() { set -- "$TASK_DIR"/[0-9]*.tsv; [ -f "$1" ] || { echo " "; return 0; }
+    LC_ALL=C awk -F'\t' 'FNR == 1 { if (d) print f; f = FILENAME; sub(/.*\//, "", f); sub(/\.tsv$/, "", f); d = 0 }
+        $2 == "done" || $2 == "set" && $6 == "state" { d = $2 == "done" || $5 == "done" } END { if (d) print f }' "$@" | LC_ALL=C sort | awk 'BEGIN { printf " " } { printf "%s ", $0 } END { print "" }'; }
+rs_boss_cands() { set -- "$TASK_DIR"/[0-9]*.tsv; [ -f "$1" ] || return 0
+    LC_ALL=C awk -F'\t' -v now="$(date +%s)" -v age="$TAKE_AGE" 'function fl(   w, j) { if (id == "") return; for (w in on) return; for (j in ag) if (ag[j]) return; if (!d && !gc && s != "" && now - s >= age) print id "\t" s }
+        FNR == 1 { fl(); id = FILENAME; sub(/.*\//, "", id); sub(/\.tsv$/, "", id); if (id !~ /^[0-9]+$/) id = ""; s = ""; d = gc = k = 0; split("", on); split("", ag) }
+        $1 !~ /^[0-9]+$/ || NF < 5 { next }
+        $2 == "new" { s = $1 } $2 == "done" || $2 == "set" && $6 == "state" { d = $2 == "done" || $5 == "done" }
+        $2 == "take" || $2 == "off" || $2 == "from" { w = $3 != "" ? $3 : "@" $4; if ($2 == "off") delete on[w]; else on[w] = 1 }
+        $2 == "act" { o = $6; ag[++k] = sub(/^[^|]*[|]/, "", o) && o != "" } $2 == "give" { g = $6; if (index(g, "|")) ag[substr(g, 1, index(g, "|") - 1) + 0] = 1 }
+        $2 == "actdone" { delete ag[$6 + 0] } $2 == "set" && $6 == "goalcard" { gc = 1 }
+        END { fl() }' "$@" | sort -n; }
+rs_tab_states() { local a; printf '%s\n' "$RS_TS" | while IFS= read -r a; do [ -z "$a" ] || printf '%s\t%s\n' "$a" "$(tab_state "$a")"; done; }   # (kit office patrol's, bash: RS_TS one a line)
 rs_chans() { chan_list json | awk 'NF { printf "%s%s", (n++ ? ", " : ""), $0 }'; }   # (kit status's channels, bash)
 
 # ---------- kit task: a task card the agents (and you) work on together ----------
@@ -5350,14 +5376,7 @@ split_due() { # split_due [late] : the splits due (task_split) not opened yet, c
     # any ten minutes old (a tool with no Stop hook), as the tab that took it
     [ -d "$TASK_DIR" ] || return 0
     local id ag tb
-    LC_ALL=C awk -F'\t' -v t="${H_TAB:-}" -v late="${1:-}" -v now="$(date +%s)" '
-        function fl() { if (d && !dn && (late ? now - d >= 600 : tb == t && t != "")) print id "\t" ag "\t" tb }
-        FNR == 1 { if (NR > 1) fl(); id = FILENAME; sub(/.*\//, "", id); sub(/\.tsv$/, "", id); d = dn = 0 }
-        $1 !~ /^[0-9]+$/ || NF < 5 { next }
-        $2 == "splitdue" { d = $1 + 0; ag = $3; tb = $4 }
-        $2 == "splitend" || $2 == "meet" && $5 == "分工" { d = 0 }
-        $2 == "done" || $2 == "set" && $6 == "state" { dn = $2 == "done" || $5 == "done" }
-        END { if (NR) fl() }' "$TASK_DIR"/[0-9]*.tsv 2>/dev/null | while IFS="$TAB" read -r id ag tb; do
+    { if [ -n "${1:-}" ]; then rs_part rs_split_due office split-due; else rs_split_due ""; fi; } | while IFS="$TAB" read -r id ag tb; do   # (late, kit office patrol's: kit-rs reads the cards)
         [ -n "$id" ] || continue
         ( TN=$id; TF="$TASK_DIR/$id.tsv"; H_AGENT=$ag; H_TAB=$tb; split_open ) || :
     done
@@ -6838,11 +6857,9 @@ held_nudge() { # held_nudge HELD : "id US held US k US owner US text" lines; eac
     [ -n "$1" ] && command -v hc >/dev/null 2>&1 || return 0
     office_boss || OB=""; now=$(date +%s)
     [ ! -f "$f" ] || { printf '%s\n' "$1" | awk -F"$US" 'NF { print $4 }' | LC_ALL=C awk -F'\t' 'NR == FNR { h[$1] = 1; next } $1 in h' - "$f" > "$f.tmp" && mv "$f.tmp" "$f"; }   # (one that holds none now: counted from 0 again)
-    for o in $(printf '%s\n' "$1" | awk -F"$US" 'NF { print $4 }' | LC_ALL=C sort -u); do
-        t=$(task_agent_tab "$o") || t=$(addr_here "$o")
-        g=$(hc get "$t" --json 2>/dev/null </dev/null) || continue
-        g=$(printf '%s\n' "$g" | LC_ALL=C awk -f "$KIT_LIB/json.awk" -v leaves=1 2>/dev/null | LC_ALL=C awk -F'\t' '$1 == "status" && NF == 2 { s = $2; gsub(/"/, "", s) } $1 == "status_ms" && NF == 2 { m = $2 } END { print s " " m }')
-        s=${g% *}; sm=${g#* }; case $s in done|idle) ;; *) continue;; esac
+    RS_HO=$(printf '%s\n' "$1" | awk -F"$US" 'NF { print $4 }' | LC_ALL=C sort -u); g=$(rs_part rs_hc_status office hc-status $RS_HO)   # (kit-rs: their hc get at once)
+    while IFS=$US read -r o t s sm <&4; do                                  # (fd 4: the sends below keep stdin)
+        [ -n "$o" ] || continue; case $s in done|idle) ;; *) continue;; esac
         case $sm in ""|*[!0-9]*) continue;; esac; sm=$((sm / 1000)); [ $((now - sm)) -ge "$HELD_IDLE" ] || continue
         read -r l c <<EOF3
 $(awk -F'\t' -v o="$o" '$1 == o { l = $2; c = $3 } END { print l + 0, c + 0 }' "$f" 2>/dev/null)
@@ -6858,7 +6875,9 @@ EOF3
             x="巡邏：你停了 $(( (now - sm) / 60 )) 分，卡上還有 ${n} 項派給你、沒在等東西的行動：${x}。做完 kit task act N K done --proof 標掉，不做的 kit task act N K drop --why \"為什麼不做\" 收掉（會通知派的格），要等的掛 --wait"
             tell_send "$t" "$x" "held:$o" >/dev/null 2>&1 || :; say "叫醒 ${o}：停了 $(( (now - sm) / 60 )) 分，${n} 項沒在等東西"
         fi
-    done
+    done 4<<EOF4
+$g
+EOF4
 }
 TAKE_AGE=${KIT_TAKE_AGE:-14400}   # seconds: a card no tab took this long after it was opened goes to the supervisor
 boss_take() { # boss_take : each card not done that no tab has on it (nor an open action given to a tab, nor a goal owner) TAKE_AGE after it was opened: the supervisor takes it and is told
@@ -6866,15 +6885,7 @@ boss_take() { # boss_take : each card not done that no tab has on it (nor an ope
     local id x t now
     office_boss || return 0
     now=$(date +%s)
-    set -- "$TASK_DIR"/[0-9]*.tsv; [ -f "$1" ] || return 0
-    LC_ALL=C awk -F'\t' -v now="$now" -v age="$TAKE_AGE" 'function fl(   w, j) { if (id == "") return; for (w in on) return; for (j in ag) if (ag[j]) return; if (!d && !gc && s != "" && now - s >= age) print id "\t" s }
-        FNR == 1 { fl(); id = FILENAME; sub(/.*\//, "", id); sub(/\.tsv$/, "", id); if (id !~ /^[0-9]+$/) id = ""; s = ""; d = gc = k = 0; split("", on); split("", ag) }
-        $1 !~ /^[0-9]+$/ || NF < 5 { next }
-        $2 == "new" { s = $1 } $2 == "done" || $2 == "set" && $6 == "state" { d = $2 == "done" || $5 == "done" }
-        $2 == "take" || $2 == "off" || $2 == "from" { w = $3 != "" ? $3 : "@" $4; if ($2 == "off") delete on[w]; else on[w] = 1 }
-        $2 == "act" { o = $6; ag[++k] = sub(/^[^|]*[|]/, "", o) && o != "" } $2 == "give" { g = $6; if (index(g, "|")) ag[substr(g, 1, index(g, "|") - 1) + 0] = 1 }
-        $2 == "actdone" { delete ag[$6 + 0] } $2 == "set" && $6 == "goalcard" { gc = 1 }
-        END { fl() }' "$@" | sort -n | while IFS=$TAB read -r id x; do   # (#198: an open action given to a tab, a goal card: someone has it, not handed to the boss; one awk for all the cards)
+    rs_part rs_boss_cands office scan take | while IFS=$TAB read -r id x; do   # (#198: an open action given to a tab, a goal card: someone has it, not handed to the boss; one awk for all the cards)
         ( TN=$id; TF="$TASK_DIR/$id.tsv"; t=$(task_agent_tab "$OB") || t=""
           task_add take "" "" "$OB" "$t"; [ -z "$t" ] || task_take_tab "$t" "$TN"
           ( TASK_KEY=task:$TN:boss cmd_task say "$TN" --to "$OB" "巡邏：這張卡 $(note_ago "$x")開的，到現在都沒有人接，交給主管接：派給該做的格，或不做了收掉" ) >/dev/null 2>&1   # (its own subshell: kit-rs writing it ends that one, rs_run)
@@ -6992,8 +7003,7 @@ cmd_office() { # kit office say "一句話" [--channel C] [--tab TAB] [--by-owne
             start_stuck                                                   # (an agent stuck at its first prompt: a question for jay saying where)
             start_limit                                                   # (agents out of Claude usage: one question for jay, which and until when)
             review_fallback                                               # (the reviewer stuck at a prompt: its reviews to reviewer.backup=, #275)
-            for x in $(cd "$TASK_DIR" 2>/dev/null && LC_ALL=C awk -F'\t' 'function fl() { if (e && !d) { sub(/\.tsv$/, "", n); print n } } FNR == 1 { fl(); n = FILENAME; e = d = 0 } $1 !~ /^[0-9]+$/ || NF < 5 { next }
-                $2 == "set" && $6 == "event" { e = 1 } $2 == "done" || $2 == "set" && $6 == "state" { d = $2 == "done" || $5 == "done" } END { fl() }' [1-9]*.tsv 2>/dev/null); do   # an event card (not done: event_close leaves those) whose PR merged: closed first, not handed to the supervisor (#258)
+            for x in $(rs_part rs_event_cards office scan event); do   # an event card (not done: event_close leaves those) whose PR merged: closed first, not handed to the supervisor (#258)
                 case $x in *[!0-9]*) continue;; esac; TN=$x; TF="$TASK_DIR/$x.tsv"; here_tab
                 ! event_close || say "任務 #${TN} 自動收了：${ECP}"
             done
@@ -7023,7 +7033,7 @@ EOF2
             as=$(printf '%s\n' "$out" | awk -F"$US" '$2 == "assigned"'); hd=$(printf '%s\n' "$out" | awk -F"$US" '$2 == "held"')
             out=$(printf '%s\n' "$out" | awk -F"$US" '$2 != "timeup" && $2 != "unwired" && $2 != "splitx" && $2 != "assigned" && $2 != "repeat" && $2 != "held"')
             if [ -n "$as" ]; then                                         # an action given to a name no agent answers: who it went to can't be woken
-                ls=$(printf '%s\n' "$as" | awk -F"$US" 'NF && !s[$9]++ { print $9 }' | while IFS= read -r a; do printf '%s\t%s\n' "$a" "$(tab_state "$a")"; done)
+                RS_TS=$(printf '%s\n' "$as" | awk -F"$US" 'NF && $9 != "" && !s[$9]++ { print $9 }'); ls=$(rs_part rs_tab_states office tab-state $RS_TS)   # (kit-rs: their hc get at once)
                 # (#249) not live for 10 minutes (seen by an earlier patrol too), not a tab restarting that moment: since when, in .notlive
                 nl="$TASK_DIR/.notlive"; [ -f "$nl" ] || : > "$nl"; ls=$(KIT_LS=$ls awk -F'\t' -v OFS='\t' -v now="$(date +%s)" 'BEGIN { n = split(ENVIRON["KIT_LS"], L, "\n"); for (i = 1; i <= n; i++) { split(L[i], P, "\t"); if (P[1] != "") S[P[1]] = P[2] } }
                     $1 in S && S[$1] != "live" { F[$1] = $2 } END { for (a in S) { t = S[a] == "live" ? "" : (a in F ? F[a] : now); print a, S[a], t } }' "$nl" 2>/dev/null </dev/null || printf '%s\n' "$ls")
@@ -7035,8 +7045,7 @@ EOF2
             rca_check "$out"                                              # the same way stuck on 3 cards or more: a card to find the root cause
             boss_take                                                     # a card no one took in 4 hours: the supervisor takes it
             held_nudge "$hd"                                              # a tab stopped half an hour with actions not waiting for anything: woken
-            dc=$(set -- "$TASK_DIR"/[0-9]*.tsv; [ -f "$1" ] && LC_ALL=C awk -F'\t' 'FNR == 1 { if (d) printf " %s", f; f = FILENAME; sub(/.*\//, "", f); sub(/\.tsv$/, "", f); d = 0 }
-                $2 == "done" || $2 == "set" && $6 == "state" { d = $2 == "done" || $5 == "done" } END { if (d) printf " %s", f; print " " }' "$@")   # (the cards done: their [#ch #N] posts are no one's to answer)
+            dc=$(rs_part rs_done_cards office scan done)   # (the cards done: their [#ch #N] posts are no one's to answer)
             co=$(for f in "$CHAN_DIR"/*.tsv; do x=${f##*/}; x=${x%.tsv}; [ -f "$f" ] && valid_name "$x" && chan_cards patrol "$x" -v idle=$((idle * 60)) -v dc="${dc:- }"; done)   # channel questions no one answered
             if [ -n "$json" ]; then
                 while IFS=$US read -r id why s x z r nd ag my wk wkey wo; do

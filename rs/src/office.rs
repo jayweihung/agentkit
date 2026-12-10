@@ -878,3 +878,242 @@ pub fn show_main(a: &[&str]) -> i32 {
     sh::put(false, &o);
     0
 }
+
+/// hc get TAB --json of each tab at once: (exit code, stdout); no hc: none
+fn hc_gets(sh: &sh::Sh, ts: &[B]) -> Option<Vec<(Option<i32>, B)>> {
+    let hc = sh.hc_path()?;
+    Some(std::thread::scope(|s| {
+        let hs: Vec<_> = ts
+            .iter()
+            .map(|t| {
+                let hc = &hc;
+                s.spawn(move || {
+                    use std::os::unix::ffi::OsStrExt;
+                    let o = std::process::Command::new(hc).arg("get").arg(std::ffi::OsStr::from_bytes(t)).arg("--json").stdin(std::process::Stdio::null()).stderr(std::process::Stdio::null()).output();
+                    match o {
+                        Ok(o) => (o.status.code(), o.stdout),
+                        Err(_) => (Some(127), B::new()),
+                    }
+                })
+            })
+            .collect();
+        hs.into_iter().map(|h| h.join().unwrap_or((Some(1), B::new()))).collect()
+    }))
+}
+
+/// task_agent_tab NAME, else addr_here NAME: its tab
+fn tab_of(sh: &sh::Sh, n: &str) -> B {
+    sh.agent_tab(n.as_bytes()).unwrap_or_else(|| sh.addr_here(n.as_bytes()))
+}
+
+/// tab_state of each NAME at once (kit office patrol's actions given to a name no agent answers): "NAME TAB live|shell|gone"
+/// lines; live: its tab runs something not a shell (or hc can't tell), shell: only its shell, gone: hc knows no such tab (3, 4)
+pub fn tab_states(names: &[&str]) -> B {
+    let sh = sh::Sh::new(Kit::from_env().conf);
+    let ts: Vec<B> = names.iter().map(|n| tab_of(&sh, n)).collect();
+    let Some(g) = hc_gets(&sh, &ts) else { return names.iter().flat_map(|n| format!("{n}\tlive\n").into_bytes()).collect() };
+    let mut o = B::new();
+    for (n, (c, out)) in names.iter().zip(g) {
+        let st = match c {
+            Some(0) => {
+                let mut f = B::new();
+                for (p, v) in sh::leaves(&out) {
+                    if p.len() == 2 && p[0] == b"foreground" && p[1] == b"name" {
+                        f = v.into_iter().filter(|&c| c != b'"').collect();
+                    }
+                }
+                let f = f.strip_prefix(b"-").unwrap_or(&f);
+                if matches!(f, b"zsh" | b"bash" | b"sh" | b"dash" | b"fish" | b"pwsh" | b"pwsh.exe" | b"powershell" | b"powershell.exe" | b"cmd.exe") { "shell" } else { "live" }
+            }
+            Some(3 | 4) => "gone",
+            _ => "live",
+        };
+        o.extend_from_slice(format!("{n}\t{st}\n").as_bytes());
+    }
+    o
+}
+
+/// held_nudge's hc get of each owner's tab at once: "OWNER US TAB US status US status_ms" of the ones hc answered
+pub fn hc_status(names: &[&str]) -> B {
+    let sh = sh::Sh::new(Kit::from_env().conf);
+    let ts: Vec<B> = names.iter().map(|n| tab_of(&sh, n)).collect();
+    let mut o = B::new();
+    for ((n, t), (c, out)) in names.iter().zip(&ts).zip(hc_gets(&sh, &ts).unwrap_or_default()) {
+        if c != Some(0) {
+            continue;
+        }
+        let (mut s, mut m) = (B::new(), B::new());
+        for (p, v) in sh::leaves(&out) {
+            if p.len() == 1 && p[0] == b"status" {
+                s = v.into_iter().filter(|&c| c != b'"').collect();
+            } else if p.len() == 1 && p[0] == b"status_ms" {
+                m = v;
+            }
+        }
+        o.extend_from_slice(&[n.as_bytes(), b"\x1f", t, b"\x1f", &s, b"\x1f", &m, b"\n"].concat());
+    }
+    o
+}
+
+/// split_due late's scan (kit office patrol): "id TAB agent TAB tab" of each card ([0-9]*.tsv) whose split-work meeting has been
+/// due ten minutes (a splitdue line, no splitend or 分工 meeting after it) and is not done; sorted
+pub fn split_due_scan() -> B {
+    let k = Kit::from_env();
+    let now = k.now;
+    let mut v: Vec<B> = Vec::new();
+    let Ok(r) = std::fs::read_dir(k.task_dir()) else { return B::new() };
+    let (mut ag, mut tb) = (B::new(), B::new()); // (awk's: kept from a card before when this one has no splitdue line)
+    let mut names: Vec<B> = r.filter_map(|e| e.ok()).map(|e| e.file_name().into_encoded_bytes()).filter(|n| n.first().is_some_and(u8::is_ascii_digit) && n.ends_with(b".tsv")).collect();
+    names.sort();
+    for name in names {
+        let d = std::fs::read(k.task_dir().join(sh::p(&name))).unwrap_or_default();
+        if d.is_empty() {
+            continue;
+        }
+        let (mut due, mut dn) = (0f64, false);
+        for l in lines(&d) {
+            let f = fields(l, b'\t');
+            if !sh::digits(fi(&f, 1)) || f.len() < 5 {
+                continue;
+            }
+            match fi(&f, 2) {
+                b"splitdue" => {
+                    due = num(fi(&f, 1));
+                    ag = fi(&f, 3).to_vec();
+                    tb = fi(&f, 4).to_vec();
+                }
+                b"splitend" => due = 0.0,
+                b"meet" if fi(&f, 5) == "分工".as_bytes() => due = 0.0,
+                b"done" => dn = true,
+                b"set" if fi(&f, 6) == b"state" => dn = fi(&f, 5) == b"done",
+                _ => {}
+            }
+        }
+        if due != 0.0 && !dn && now - due >= 600.0 {
+            v.push([&name[..name.len() - 4], b"\t", &ag, b"\t", &tb, b"\n"].concat());
+        }
+    }
+    v.sort();
+    v.concat()
+}
+
+/// The task folder's files whose name starts with FIRST and ends .tsv (unix/kit's globs [0-9]*.tsv, [1-9]*.tsv), not empty:
+/// (name less .tsv, bytes), in byte order
+fn cards_glob(k: &Kit, first: std::ops::RangeInclusive<u8>) -> Vec<(B, B)> {
+    let Ok(r) = std::fs::read_dir(k.task_dir()) else { return Vec::new() };
+    let mut v: Vec<(B, B)> = r
+        .filter_map(|e| e.ok())
+        .filter_map(|e| {
+            let n = e.file_name().into_encoded_bytes();
+            let s = n.strip_suffix(b".tsv")?.to_vec();
+            (s.first().is_some_and(|c| first.contains(c))).then(|| (s, std::fs::read(e.path()).unwrap_or_default()))
+        })
+        .filter(|(_, d)| !d.is_empty())
+        .collect();
+    v.sort();
+    v
+}
+/// a card's done (its done line, a set state line after it)
+fn done_of(d: &[u8], strict: bool) -> bool {
+    let mut dn = false;
+    for l in lines(d) {
+        let f = fields(l, b'\t');
+        if strict && (!sh::digits(fi(&f, 1)) || f.len() < 5) {
+            continue;
+        }
+        if fi(&f, 2) == b"done" {
+            dn = true;
+        } else if fi(&f, 2) == b"set" && fi(&f, 6) == b"state" {
+            dn = fi(&f, 5) == b"done";
+        }
+    }
+    dn
+}
+
+/// kit office patrol's scans of every card (rs_part; unix/kit's bash sorts the same): done (" N N " of the cards done), event (the
+/// event cards not done, a line each), take (boss_take's: "id TAB opened" of each card not done no tab has TAKE_AGE after it opened)
+pub fn scan(what: &str) -> Option<B> {
+    let k = Kit::from_env();
+    match what {
+        "done" => {
+            let mut o = B::new();
+            for (n, d) in cards_glob(&k, b'0'..=b'9') {
+                if done_of(&d, false) {
+                    o.extend_from_slice(&[b" ", &n[..]].concat());
+                }
+            }
+            o.extend_from_slice(b" \n");
+            Some(o)
+        }
+        "event" => {
+            let mut o = B::new();
+            for (n, d) in cards_glob(&k, b'1'..=b'9') {
+                let ev = lines(&d).any(|l| {
+                    let f = fields(l, b'\t');
+                    sh::digits(fi(&f, 1)) && f.len() >= 5 && fi(&f, 2) == b"set" && fi(&f, 6) == b"event"
+                });
+                if ev && !done_of(&d, true) {
+                    o.extend_from_slice(&[&n[..], b"\n"].concat());
+                }
+            }
+            Some(o)
+        }
+        "take" => {
+            let age = std::env::var("KIT_TAKE_AGE").ok().filter(|v| !v.is_empty()).map_or(14400.0, |v| num(v.as_bytes()));
+            let mut v: Vec<(f64, B)> = Vec::new();
+            for (id, d) in cards_glob(&k, b'0'..=b'9') {
+                if !sh::digits(&id) {
+                    continue;
+                }
+                let (mut s, mut dn, mut gc, mut kk): (B, bool, bool, i64) = (B::new(), false, false, 0);
+                let mut on: std::collections::HashSet<B> = Default::default();
+                let mut ag: HashMap<String, bool> = HashMap::new();
+                for l in lines(&d) {
+                    let f = fields(l, b'\t');
+                    if !sh::digits(fi(&f, 1)) || f.len() < 5 {
+                        continue;
+                    }
+                    let kd = fi(&f, 2);
+                    if kd == b"new" {
+                        s = fi(&f, 1).to_vec();
+                    }
+                    if kd == b"done" || (kd == b"set" && fi(&f, 6) == b"state") {
+                        dn = kd == b"done" || fi(&f, 5) == b"done";
+                    }
+                    if matches!(kd, b"take" | b"off" | b"from") {
+                        let w = if !fi(&f, 3).is_empty() { fi(&f, 3).to_vec() } else { [b"@", fi(&f, 4)].concat() };
+                        if kd == b"off" {
+                            on.remove(&w);
+                        } else {
+                            on.insert(w);
+                        }
+                    }
+                    if kd == b"act" {
+                        kk += 1;
+                        let o = fi(&f, 6);
+                        let given = o.iter().position(|&c| c == b'|').is_some_and(|p| p + 1 < o.len());
+                        ag.insert(kk.to_string(), given);
+                    }
+                    if kd == b"give" {
+                        let g = fi(&f, 6);
+                        if let Some(p) = g.iter().position(|&c| c == b'|') {
+                            ag.insert(awk::fmt(num(&g[..p])), true);
+                        }
+                    }
+                    if kd == b"actdone" {
+                        ag.remove(&awk::fmt(num(fi(&f, 6))));
+                    }
+                    if kd == b"set" && fi(&f, 6) == b"goalcard" {
+                        gc = true;
+                    }
+                }
+                if on.is_empty() && !ag.values().any(|&x| x) && !dn && !gc && !s.is_empty() && k.now - num(&s) >= age {
+                    v.push((num(&id), [&id[..], b"\t", &s, b"\n"].concat()));
+                }
+            }
+            v.sort_by(|a, b| a.0.partial_cmp(&b.0).unwrap_or(std::cmp::Ordering::Equal).then(a.1.cmp(&b.1)));
+            Some(v.into_iter().flat_map(|x| x.1).collect())
+        }
+        _ => None,
+    }
+}

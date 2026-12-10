@@ -102,6 +102,10 @@ fn main() {
         }
         ["channel", "show", rest @ ..] => std::process::exit(kit_rs::office::show_main(rest)),
         ["channel", "list", rest @ ..] => std::process::exit(kit_rs::office::channel_main(rest)),
+        ["office", "scan", w] => out(&kit_rs::office::scan(w).unwrap_or_else(|| std::process::exit(kit_rs::task_w::fallback("office-usage")))),
+        ["office", "split-due"] => out(&kit_rs::office::split_due_scan()), // (kit office patrol's split_due late, rs_part)
+        ["office", "hc-status", rest @ ..] => out(&kit_rs::office::hc_status(rest)), // (held_nudge's, rs_part)
+        ["office", "tab-state", rest @ ..] => out(&kit_rs::office::tab_states(rest)), // (kit office patrol's, rs_part: all at once)
         ["office", "mine", rest @ ..] => std::process::exit(kit_rs::office::mine_main(rest)),
         ["task", "list", "--autodone"] => out(&Kit::from_env().task_autodone()),
         ["task", "list", "--status"] => out(&Kit::from_env().task_status(false)),
