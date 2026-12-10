@@ -5,4 +5,18 @@
 now=$({ grep -oE "^cmd_[a-z_0-9]+\(\)" "$HERE/../unix/kit" | sed 's/()//'; grep -oE "^function Cmd-[A-Za-z0-9-]+" "$HERE/../windows/kit.ps1" | sed 's/function //'; } | LC_ALL=C sort -u)
 new=$(printf '%s\n' "$now" | LC_ALL=C comm -23 - "$HERE/bash-frozen.txt")
 check "no new command in bash or kit.ps1 (new ones are written in Rust): ${new:-none}" '[ -z "$new" ]'
+# ---------- (#291) a commit that changes unix/kit changes rs/ or tests/rs-todo.txt too: a bash change is in Rust, or said not yet ----------
+# Since RS_SINCE (the commits before: checked by hand, aa95333's Rust was in bfeddcf). Fine: only comments, blank lines or the
+# KIT_VERSION line; tests/bash-frozen.txt changed (a new command let through); "Rust: 不用" in its message (said here).
+RS_SINCE=e195fc1; R="$HERE/.."
+if git -C "$R" merge-base --is-ancestor "$RS_SINCE" HEAD 2>/dev/null; then
+    bad=""
+    for c in $(git -C "$R" rev-list --no-merges "$RS_SINCE..HEAD" -- unix/kit); do
+        git -C "$R" diff-tree --no-commit-id --name-only -r "$c" | grep -qE '^(rs/|tests/rs-todo\.txt$|tests/bash-frozen\.txt$)' && continue
+        git -C "$R" show --format= -U0 "$c" -- unix/kit | grep -E '^[-+]' | grep -vE '^(\+\+\+|---) ' | grep -vqE '^[-+][[:space:]]*(#|$)|^[-+]KIT_VERSION=' || continue
+        if git -C "$R" log -1 --format=%B "$c" | grep -q 'Rust: 不用'; then echo "Rust: 不用：$(git -C "$R" log -1 --format='%h %s' "$c")"; continue; fi
+        bad="$bad $(git -C "$R" log -1 --format=%h "$c")"
+    done
+    check "each commit since $RS_SINCE that changes unix/kit changes rs/ or tests/rs-todo.txt too (or only comments, the version; Rust: 不用 in its message)${bad:+; not:$bad}" '[ -z "$bad" ]'
+else echo "unix/kit commits and Rust: not a git checkout with $RS_SINCE in it: not checked"; fi
 finish

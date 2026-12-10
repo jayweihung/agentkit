@@ -8,9 +8,8 @@ fn out(b: &[u8]) -> ! {
     let _ = o.write_all(b).and_then(|_| o.flush());
     std::process::exit(0)
 }
-fn not_here(why: &str) -> ! {
-    eprintln!("kit-rs: {why}");
-    std::process::exit(3)
+fn not_here(code: &'static str) -> ! {
+    std::process::exit(kit_rs::task_w::fallback(code))
 }
 
 fn main() {
@@ -38,12 +37,12 @@ fn main() {
                         match rest[i] {
                             "--find" => find = v,
                             "--state" if matches!(v, "new" | "doing" | "review" | "verify" | "done") => lst = v,
-                            "--since" => lsn = since_arg(k.now, v).unwrap_or_else(|| not_here("--since")),
-                            _ => not_here("usage"),
+                            "--since" => lsn = since_arg(k.now, v).unwrap_or_else(|| not_here("read-since")),
+                            _ => not_here("read-usage"),
                         }
                         i += 1;
                     }
-                    _ => not_here("usage"),
+                    _ => not_here("read-usage"),
                 }
                 i += 1;
             }
@@ -56,21 +55,21 @@ fn main() {
                     "--json" => json = true,
                     "--all" => {}
                     v if n.is_none() && !v.is_empty() && v.len() <= 9 && v.bytes().all(|c| c.is_ascii_digit()) => n = Some(v),
-                    _ => not_here("usage"),
+                    _ => not_here("read-usage"),
                 }
             }
-            let (Some(n), true) = (n, json) else { not_here("usage") };
+            let (Some(n), true) = (n, json) else { not_here("read-usage") };
             let n = n.trim_start_matches('0');
             let n = if n.is_empty() { "0" } else { n };
             match Kit::from_env().task_show(n.as_bytes()) {
                 Some(o) => out(&o),
-                None => not_here("no such card"),
+                None => not_here("read-no-card"),
             }
         }
         ["task", "list", "--status"] => out(&Kit::from_env().task_status(false)),
         ["task", "list", "--status", "--lite"] => out(&Kit::from_env().task_status(true)),
         ["pending", "--lines"] => out(&Kit::from_env().pending_lines()),
         ["pending", "--json"] => out(&Kit::from_env().pending_json()),
-        _ => not_here("usage: kit-rs --commit | task list [--json] [--all] [--find X] [--state S] [--since D] | task show N --json | pending --json | task say|act|new|take|set|done ...; kit status's parts: task list --status [--lite] | pending --lines"),
+        _ => not_here("read-usage"),
     }
 }

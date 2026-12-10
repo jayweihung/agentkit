@@ -16,7 +16,19 @@ macro_rules! bb {
 
 pub enum Stop {
     Die(&'static str, B),
-    Bail,
+    /// not done here: its code (a line of tests/rs-todo.txt starts with [code]) appended to KIT_RS_LOG
+    Bail(&'static str),
+}
+/// exit 3 (unix/kit does it): CODE and the command on a line of KIT_RS_LOG, when set (the test runner counts them, #291)
+pub fn fallback(code: &str) -> i32 {
+    if let Some(f) = std::env::var_os("KIT_RS_LOG").filter(|v| !v.is_empty()) {
+        use std::io::Write;
+        let a: Vec<String> = std::env::args().skip(1).take(2).collect();
+        if let Ok(mut o) = std::fs::OpenOptions::new().create(true).append(true).open(f) {
+            let _ = writeln!(o, "{code}\t{}", a.join(" "));
+        }
+    }
+    3
 }
 type R<T> = Result<T, Stop>;
 fn die<T>(code: &'static str, m: B) -> R<T> {
@@ -358,7 +370,7 @@ pub fn main(args: &[B]) -> i32 {
     let mut r = Run::new(&sh, !env("QUIET").is_empty(), false);
     match r.task(args) {
         Ok(()) => 0,
-        Err(Stop::Bail) => 3,
+        Err(Stop::Bail(c)) => fallback(c),
         Err(Stop::Die(c, m)) => {
             put(true, &bb!("kit: ", m, "\n"));
             if r.json {
@@ -379,7 +391,7 @@ pub fn pending_main(args: &[B]) -> i32 {
     let mut r = Run::new(&sh, !env("QUIET").is_empty(), false);
     match r.pending_done(args) {
         Ok(()) => 0,
-        Err(Stop::Bail) => 3,
+        Err(Stop::Bail(c)) => fallback(c),
         Err(Stop::Die(_, m)) => {
             put(true, &bb!("kit: ", m, "\n"));
             1
@@ -1039,10 +1051,10 @@ impl<'a> Run<'a> {
         }
         let here = !env("KIT_TASKS_HERE").is_empty();
         if !here && (!task_on.is_empty() || !self.sh.office_get("tasks").is_empty()) {
-            return Err(Stop::Bail);
+            return Err(Stop::Bail("far-cards"));
         }
         if here && env("KIT_SHOT_IN") == b"1" {
-            return Err(Stop::Bail);
+            return Err(Stop::Bail("shot-in"));
         }
         self.here_tab()?;
         for x in &pre {
@@ -1066,7 +1078,7 @@ impl<'a> Run<'a> {
                         self.flags.push(match x.as_slice() { b"--private" => "priv", b"--by-owner" => "bown", b"--off" => "off", b"--all" => "all", _ => "met" });
                         continue;
                     }
-                    (b"set", b"--from" | b"--file" | b"--read" | b"--how" | b"--machine" | b"--tree") => return Err(Stop::Bail), // (a sha's set: bash's)
+                    (b"set", b"--from" | b"--file" | b"--read" | b"--how" | b"--machine" | b"--tree") => return Err(Stop::Bail("set-sha")), // (a sha's set: bash's)
                     (b"new", b"--channel" | b"--from-msg" | b"--to") => {
                         let v = arg(&mut it)?;
                         match x.as_slice() {
@@ -1173,7 +1185,7 @@ impl<'a> Run<'a> {
             if let Some(x) = self.wt.strip_prefix(b"review:") {
                 if x.is_empty() || !x.iter().all(u8::is_ascii_hexdigit) {
                     // (#275) a file sent for review: its whole sha256, read here (one not there: bash says so, in its own words)
-                    let Ok(fh) = std::fs::File::open(p(x)) else { return Err(Stop::Bail) };
+                    let Ok(fh) = std::fs::File::open(p(x)) else { return Err(Stop::Bail("review-file")) };
                     let h = sha256_of(fh);
                     self.rvf = last_part(x).to_vec();
                     self.wt = bb!("review:", &h[..h.len().min(64)]);
@@ -1187,7 +1199,7 @@ impl<'a> Run<'a> {
             b"take" => self.take_cmd(),
             b"set" => self.set_cmd(),
             b"done" => self.done_cmd(),
-            _ => Err(Stop::Bail),
+            _ => Err(Stop::Bail("usage")),
         }
     }
 
@@ -1200,7 +1212,7 @@ impl<'a> Run<'a> {
         if t.is_empty() && env("KIT_TAB_PARENTS") != b"0" && env("KIT_TASKS_HERE").is_empty() {
             match std::env::var_os("KIT_RS_TOP") {
                 Some(v) => t = v.into_encoded_bytes(),
-                None => return Err(Stop::Bail),
+                None => return Err(Stop::Bail("no-tab")),
             }
         }
         self.hagent = B::new();
@@ -1868,7 +1880,7 @@ impl<'a> Run<'a> {
             let args = vec![b"act".to_vec(), self.tn.clone(), office_cut(tx, 300), b"--agent".to_vec(), a.clone()];
             match sub.task(&args) {
                 Ok(()) => {}
-                Err(Stop::Bail) => {
+                Err(Stop::Bail(_)) => {
                     // (not done here: bash's own, as it runs it)
                     let r: Vec<&[u8]> = args[1..].iter().map(|x| x.as_slice()).collect();
                     if !self.kit(&[&[b"task".as_slice(), b"act"][..], &r].concat(), &[("QUIET", b"1"), ("KIT_RS", b"off")]) {
@@ -2064,7 +2076,7 @@ impl<'a> Run<'a> {
                 }
             }
             if !open.is_empty() {
-                return Err(Stop::Bail);
+                return Err(Stop::Bail("split-meeting"));
             }
         }
         let (np, p2, dd) = (self.np, self.p2.clone(), self.dd);
@@ -2422,7 +2434,7 @@ impl<'a> Run<'a> {
     }
     fn new_cmd(&mut self, w0: &[u8]) -> R<()> {
         if !self.fm.is_empty() {
-            return Err(Stop::Bail); // (--from-msg: a channel's message, bash's)
+            return Err(Stop::Bail("from-msg")); // (--from-msg: a channel's message, bash's)
         }
         let (tx, _) = self.task_text(w0, PEND_MAX, false)?;
         let (ch, to) = (self.ch.clone(), self.to.clone());
@@ -2673,7 +2685,7 @@ impl<'a> Run<'a> {
             }
             b"title" => self.task_text(&w2, PEND_MAX, false)?.0,
             b"goal" | b"verify" | b"why" | b"bounds" => self.task_text(&w2, TASK_MAX, false)?.0,
-            b"sent" | b"reviewed" | b"live" => return Err(Stop::Bail), // (a sha, a file's hash, git: bash's)
+            b"sent" | b"reviewed" | b"live" => return Err(Stop::Bail("set-sha")), // (a sha, a file's hash, git: bash's)
             _ => return usage(),
         };
         self.add(b"set", &tx, &p2, None, b"")?;

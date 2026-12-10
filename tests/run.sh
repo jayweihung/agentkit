@@ -16,6 +16,7 @@ if [ "${1:-}" = --one ]; then
         task|list-json|api) [ -z "${KIT_RS_BUILT:-}" ] || export KIT_RS=$KIT_RS_BUILT KIT_RS_CHECK=1 KIT_RS_CHECK_LOG="$3/$2.rslog";;
         rs|rs-write) [ -z "${KIT_RS_BUILT:-}" ] || export KIT_RS=$KIT_RS_BUILT;;
     esac
+    case $2 in rs|rs-write|task|list-json|api) export KIT_RS_LOG="$3/$2.rsfall";; esac   # (kit-rs's exit 3: its code a line, counted below)
     s=$(date +%s); bash "$HERE/sh/$2.sh" > "$3/$2.out" 2>&1; rc=$?; t=$(( $(date +%s) - s ))
     echo "$rc $t" > "$3/$2.rc"
     r=$(awk '/^kit: [0-9]+ passed, [0-9]+ failed$/ { p = $2; f = $4 } END { if (p == "") print "stopped"; else if (f > 0) print f " failed"; else print "ok" }' "$3/$2.out")
@@ -146,6 +147,16 @@ if [ -n "${KIT_RS_BUILT:-}" ] && [ "$(printf '%s\n' $run | grep -cxE 'task|list-
     echo "kit-rs: task, list-json, api with KIT_RS_CHECK=1: $ns the same, $nf not ($(grep -o '^same.kit [a-z]* [a-z-]*' "$L" | sort | uniq -c | awk '{ printf "%s%s %s %s", (n++ ? ", " : ""), $1, $4, $5 }'))"
     if [ "$ns" -gt 20 ] && grep -q "^same.kit task show" "$L" && grep -q "^same.kit pending --json" "$L" && grep -q "^same.kit task list --status" "$L"; then pass=$((pass+1))
     else echo "FAIL: [run] kit-rs checked against bash too few times, or not on task show, pending --json, task list --status ($ns the same)"; fail=$((fail+1)); fi
+fi
+# kit-rs's fallbacks to bash (exit 3, KIT_RS_LOG: "code TAB command"): each code a [code] line of tests/rs-todo.txt, and each
+# [code] line fell back at least once (none: it is done in Rust, the line goes) (#291)
+if [ -n "${KIT_RS_BUILT:-}" ] && [ "$(printf '%s\n' $run | grep -cxE 'rs|rs-write|task|list-json|api')" = 5 ]; then
+    F="$O/rs-fallback.log"; cat "$O"/*.rsfall > "$F" 2>/dev/null; TD="$HERE/rs-todo.txt"
+    echo "kit-rs: 退給 bash 的 $(cut -f1 "$F" | sort -u | grep -c .) 種：$(cut -f1 "$F" | sort | uniq -c | awk '{ printf "%s%s %s 次", (n++ ? "、" : ""), $2, $1 }')"
+    nt=$(cut -f1 "$F" | sort -u | while read -r c; do grep -q "^\[$c\] " "$TD" || echo "$c"; done | paste -sd' ' -)
+    ng=$(sed -n 's/^\[\([a-z0-9-]*\)\] .*/\1/p' "$TD" | sort -u | while read -r c; do grep -q "^$c	" "$F" || echo "$c"; done | paste -sd' ' -)
+    if [ -z "$nt$ng" ]; then pass=$((pass+1))
+    else echo "FAIL: [run] kit-rs fallbacks and tests/rs-todo.txt: ${nt:+not in rs-todo: $nt}${nt:+${ng:+; }}${ng:+in rs-todo, never fell back (done in Rust: take the line out): $ng}"; fail=$((fail+1)); fi
 fi
 echo "slowest: $(for s in $run; do echo "$(cut -d' ' -f2 "$O/$s.rc" 2>/dev/null) $s"; done | sort -rn | head -n 5 | awk '{ printf "%s%s %ss", (NR > 1 ? ", " : ""), $2, $1 }'); all: $(( $(date +%s) - start ))s"
 echo "kit: $pass passed, $fail failed"

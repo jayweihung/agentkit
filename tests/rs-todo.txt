@@ -1,6 +1,7 @@
 # What bash does that kit-rs does not do yet (#291), one line each: "<command>: <what>". Where kit-rs runs a command,
 # these cases are left to bash (kit-rs exits 3 before it writes or says anything); a line goes once kit-rs does it byte for
-# byte (tests/sh/rs.sh, tests/sh/rs-write.sh).
+# byte (tests/sh/rs.sh, tests/sh/rs-write.sh). A line kit-rs falls back on (exit 3) starts with its code, [code]: the test
+# runner counts each code kit-rs logs (KIT_RS_LOG) and is red on a code with no line here, or a [code] line that never fell back.
 kit pending add: a question for jay with no card (no --task, no card the tab took) is refused unless --no-task "why"; the why kept as a TAB notask line (0.32.42)
 kit pending add: a 要你按/做/同意 whose only way is --page (no --step --open, no link, no choice but 做好了) is refused unless --by-hand (0.32.42, #152 action 48)
 kit pending: the list puts "#N 卡名：" before a question on a card and "  沒有卡：<why>" after one with --no-task (0.32.42)
@@ -8,12 +9,11 @@ kit pending add: Herdr's notice.kit-ask body starts with "#N 卡名：" when the
 kit office mine: a question on a card reads "#N 卡名：<question>" in the text list (0.32.42)
 kit office patrol: office.conf reviewer= stuck at a prompt or not live for KIT_REVIEW_STUCK minutes: its open actions given to reviewer.backup=, told when it is back (0.32.42, #275)
 kit pending add: a question needs --task or --no-task only when asked from an agent's tab (HC_TERMINAL_ID set); scripts outside a tab are not refused (0.32.42)
-task say|act|new|take|set|done: the cards on another machine (office.conf tasks=, --on <machine>, TASK_ON): task_far over hc exec
-task say|act: --shot bytes sent from another machine (KIT_SHOT_IN=1, base64 on stdin)
-task say|act|new|take|set|done: kit-rs run with no KIT_TAB, HC_TERMINAL_ID or KIT_RS_TOP (unix/kit passes a parent's tab as KIT_RS_TOP)
-task act: --agent while this tab's 分工 meeting is open: the meeting settled (meetend, meet_unqueue, split_chan)
-task new: --from-msg (a channel's message quoted on the card, chan_reply)
-task set: sent|reviewed|live, --from, --file, --read, --how, --machine, --tree (task_shas: git, a file's hash)
+[far-cards] task say|act|new|take|set|done: the cards on another machine (office.conf tasks=, --on <machine>, TASK_ON): task_far over hc exec
+[shot-in] task say|act: --shot bytes sent from another machine (KIT_SHOT_IN=1, base64 on stdin)
+[split-meeting] task act: --agent while this tab's 分工 meeting is open: the meeting settled (meetend, meet_unqueue, split_chan)
+[from-msg] task new: --from-msg (a channel's message quoted on the card, chan_reply)
+[set-sha] task set: sent|reviewed|live, --from, --file, --read, --how, --machine, --tree (task_shas: git, a file's hash)
 task say|act: kit event ask|review|act (task_ask_met, task_review_met, an act: wait met by a done or drop): kit-rs runs unix/kit's kit event
 task done: kit pending done of the card's open questions: kit-rs runs unix/kit's kit pending done
 task meet|goal|shot|stopcheck|page|mine|sendcheck|check-commit: not in kit-rs
@@ -22,3 +22,6 @@ kit pending add: notice.kit-ask also written to the cards' machine core (office.
 kit pending notify ID: the notice written again under a new id (#295)
 event: not in kit-rs
 self-update: kit-rs of the commit installed taken from ~/src/kit-rs.git's kit-rs, its sha256 checked against approved.txt (approvals: the kit-rs line naming that commit) or its SHA256SUMS, else none and why (state rs why)
+[review-file] task act: --wait review:<a file> that is not there: bash says so in its own words
+[read-no-card] task show N --json: no such card (bash says so)
+[read-usage] task list|show, pending: words kit-rs does not take (bash says them)
