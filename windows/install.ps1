@@ -49,11 +49,12 @@ $old = Join-Path $lib 'herdr'   # panel files kit 0.2 kept in its own folder (no
 if (Test-Path -LiteralPath $old) { Remove-Item -LiteralPath $old -Recurse -Force }
 Copy-Item -LiteralPath (Join-Path $src 'windows\kit.cmd') -Destination (Join-Path $dest 'kit.cmd') -Force
 # Git Bash (the shell Claude Code runs commands in on Windows) finds kit.exe by name, not kit.cmd: a sh kit for it. kit task
-# list --json, task stopcheck --json, pending --json (#291): lib/kit-rs.exe of this commit, no PowerShell (as kit.cmd)
+# list|show|mine, task stopcheck --json, pending --json, channel list|show (#291): lib/kit-rs.exe of this commit, no
+# PowerShell (as kit.cmd)
 $shKit = @'
 #!/bin/sh
 d=${0%/*}/lib
-case $#:$* in 3:"task list --json"|3:"task stopcheck --json"|2:"pending --json")
+case $#:$1:${2:-}:${3:-} in *:task:list:*|*:task:show:*|*:task:mine:*|*:channel:list:*|*:channel:show:*|3:task:stopcheck:--json|2:pending:--json:)
     if [ -z "${KIT_RS:-}${KIT_RS_CHECK:-}" ] && [ -f "$d/kit-rs.exe" ] && r=$(cat "$d/.rev" 2>/dev/null) && [ -n "$r" ] && [ "$("$d/kit-rs.exe" --commit 2>/dev/null)" = "$r" ]; then
         unset KIT_RS_TOP; HOME=$USERPROFILE AGENTKIT_CONFIG=${AGENTKIT_CONFIG:-$USERPROFILE/.config/agentkit} "$d/kit-rs.exe" "$@"; c=$?; [ $c = 3 ] || exit $c
     fi;;

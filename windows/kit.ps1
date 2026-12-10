@@ -13188,11 +13188,14 @@ kit - 管理 AI 寫程式工具的 rule、skill、MCP 和 agent
 # ---------- main ----------
 $cmd = if ($args.Count -gt 0) { [string]$args[0] } else { '' }
 $rest = if ($args.Count -gt 1) { @($args[1..($args.Count - 1)]) } else { @() }
-# kit task list --json, kit task stopcheck --json, kit pending --json (#291): kit-rs.exe of this commit does them (next to
-# kit.ps1, put there by kit self-update; tests: KIT_RS), as unix/kit hands them to kit-rs. Not there, not this commit's,
-# or it said 3 (cards on another machine, no tab here): kit.ps1's own below. KIT_RS=off: never
+# kit task list|show|mine ..., kit task stopcheck --json, kit pending --json, kit channel list|show ... (#291; the same in
+# kit.cmd, the sh kit install.ps1 writes, tests/lib.ps1): kit-rs.exe of this commit does them (next to kit.ps1, put there
+# by kit self-update; tests: KIT_RS), as unix/kit hands them to kit-rs. Not there, not this commit's, or it said 3 (cards
+# on another machine, no tab here): kit.ps1's own below. KIT_RS=off: never
 $rsa = @($args | ForEach-Object { [string]$_ })
-if ($env:KIT_RS -cne 'off' -and -not $env:KIT_RS_CHECK -and ($rsa -join "`t") -cin "task`tlist`t--json", "task`tstopcheck`t--json", "pending`t--json") {
+function Rs-Hands($a) { $n = @($a).Count; $j = @($a) -join "`t"
+    ($n -ge 2 -and $a[0] -ceq 'task' -and $a[1] -cin 'list', 'show', 'mine') -or $j -ceq "task`tstopcheck`t--json" -or $j -ceq "pending`t--json" -or ($n -ge 2 -and $a[0] -ceq 'channel' -and $a[1] -cin 'list', 'show') }
+if ($env:KIT_RS -cne 'off' -and -not $env:KIT_RS_CHECK -and (Rs-Hands $rsa)) {
     $rsb = if ($env:KIT_RS) { $env:KIT_RS } else { Join-Path $KitLib 'kit-rs.exe' }
     $rsf = Join-Path $KitLib '.rev'
     $rsc = if (Test-Path -LiteralPath $rsf -PathType Leaf) { (Read-Text $rsf).Trim() } else { "$(Git-Q -C $KitLib rev-parse HEAD)".Trim() }

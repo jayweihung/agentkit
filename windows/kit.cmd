@@ -1,16 +1,21 @@
 @echo off
 rem kit for Windows: runs lib\kit.ps1 (kept out of PATH so PowerShell never runs the .ps1 directly). Works from cmd and PowerShell.
-rem kit task list --json, kit task stopcheck --json, kit pending --json (#291): lib\kit-rs.exe of this commit (kit self-update
-rem put it there) without starting PowerShell, as kit.ps1 hands them over; not there, not this commit's, or it said 3: kit.ps1
+rem kit task list|show|mine ..., kit task stopcheck --json, kit pending --json, kit channel list|show ... (#291; as kit.ps1
+rem hands them over): lib\kit-rs.exe of this commit (kit self-update put it there) without starting PowerShell; not there,
+rem not this commit's, or it said 3: kit.ps1
 setlocal
 if defined KIT_RS goto ps
 if defined KIT_RS_CHECK goto ps
-if /i not "%~1"=="task" if /i not "%~1"=="pending" goto ps
 if not exist "%~dp0lib\kit-rs.exe" goto ps
-set "KIT_RS_ARGS=%~1 %~2"
-if "%~1"=="task" set "KIT_RS_ARGS=%~1 %~2 %~3"
-if not "%KIT_RS_ARGS%"=="task list --json" if not "%KIT_RS_ARGS%"=="task stopcheck --json" if not "%KIT_RS_ARGS%"=="pending --json" goto ps
-if "%~1"=="task" (if not "%~4"=="" goto ps) else (if not "%~3"=="" goto ps)
+if "%~1"=="task" if "%~2"=="list" goto rs
+if "%~1"=="task" if "%~2"=="show" goto rs
+if "%~1"=="task" if "%~2"=="mine" goto rs
+if "%~1"=="channel" if "%~2"=="list" goto rs
+if "%~1"=="channel" if "%~2"=="show" goto rs
+if "%~1"=="task" if "%~2"=="stopcheck" if "%~3"=="--json" if "%~4"=="" goto rs
+if "%~1"=="pending" if "%~2"=="--json" if "%~3"=="" goto rs
+goto ps
+:rs
 set "KIT_RS_REV="
 set "KIT_RS_HAS="
 for /f "usebackq delims=" %%r in ("%~dp0lib\.rev") do if not defined KIT_RS_REV set "KIT_RS_REV=%%r"

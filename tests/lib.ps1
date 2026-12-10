@@ -40,11 +40,32 @@ function Set-Home([string]$h) {
     if ($OnWindows) { [void](New-Item -ItemType Directory -Force -Path (Join-Path $h 'AppData\Local')) }
     $env:HOME = $h; $env:USERPROFILE = $h; $script:H = $h
 }
+# kit-rs.exe (#291): KIT_RS (not off) a kit-rs that says this repo's HEAD: what kit.cmd hands to it (Rs-Hands, kit.ps1's) runs
+# it straight, as an installed kit does (no PowerShell started for it); it says 3: kit.ps1 as before. Only the repo's kit.ps1
+$script:RepoKit = $Kit; $script:RsExe = ''
+if ($env:KIT_RS -and $env:KIT_RS -cne 'off' -and -not $env:KIT_RS_CHECK -and (Test-Path -LiteralPath $env:KIT_RS -PathType Leaf)) {
+    $rc0 = "$(& git -C $Repo rev-parse HEAD 2>$null)".Trim(); $rv0 = "$(& $env:KIT_RS --commit 2>$null)".Trim()
+    if ($rc0 -and $rv0 -ceq $rc0) { $script:RsExe = $env:KIT_RS }
+}
+function Rs-Hands($a) { $n = @($a).Count; $j = @($a) -join "`t"   # (as kit.ps1's)
+    ($n -ge 2 -and $a[0] -ceq 'task' -and $a[1] -cin 'list', 'show', 'mine') -or $j -ceq "task`tstopcheck`t--json" -or $j -ceq "pending`t--json" -or ($n -ge 2 -and $a[0] -ceq 'channel' -and $a[1] -cin 'list', 'show') }
+function Rs-Run([bool]$err, $a) { # kit-rs.exe A (its env as kit.cmd sets it): $true when it did it (out, rc set), $false when it said 3
+    $a = @($a | ForEach-Object { [string]$_ })
+    if (-not ($script:RsExe -and $Kit -ceq $script:RepoKit -and (Rs-Hands $a))) { return $false }
+    $keep = @{}; foreach ($k in 'HOME', 'AGENTKIT_CONFIG', 'KIT_RS_TOP') { $keep[$k] = [Environment]::GetEnvironmentVariable($k) }
+    if ($OnWindows) { $env:HOME = $env:USERPROFILE }; if (-not $env:AGENTKIT_CONFIG) { $env:AGENTKIT_CONFIG = Join-Path $env:HOME '.config/agentkit' }; Remove-Item env:KIT_RS_TOP -ErrorAction SilentlyContinue
+    try { $o = if ($err) { & $script:RsExe @a 2>&1 | ForEach-Object { "$_" } } else { & $script:RsExe @a 2>$null | ForEach-Object { "$_" } }; $r = $LASTEXITCODE }
+    finally { foreach ($k in $keep.Keys) { [Environment]::SetEnvironmentVariable($k, $keep[$k]) } }
+    if ($r -eq 3) { return $false }
+    $script:out = @($o) -join "`n"; $script:rc = $r; $true
+}
 function Kit {   # run kit in a new process; output (stdout+stderr) in $script:out, exit code in $script:rc
+    if (Rs-Run $true $args) { return }
     $script:out = (& $Exe -NoProfile -ExecutionPolicy Bypass -File $Kit @args 2>&1 | ForEach-Object { "$_" }) -join "`n"
     $script:rc = $LASTEXITCODE
 }
 function KitJ {   # kit's stdout only (what programs read), in $script:out; exit code in $script:rc
+    if (Rs-Run $false $args) { return }
     $script:out = (& $Exe -NoProfile -ExecutionPolicy Bypass -File $Kit @args 2>$null | ForEach-Object { "$_" }) -join "`n"
     $script:rc = $LASTEXITCODE
 }
