@@ -402,4 +402,23 @@ printf 'sources:\n  - ""\n' > "$LB/machine.yaml"; x=$(lt r "$RS"); y=$(lt b off)
 check "kit list: a source line bash reads its own way: kit-rs says 3 (list-odd), bash's" '[ "$x" = "$y" ] && grep -q "^list-odd" "$T/lt.fall"'
 [ -z "${KIT_RS_LOG:-}" ] || cat "$T/lt.fall" >> "$KIT_RS_LOG"
 
+# ---------- json.awk in Rust (rs/src/json.rs): every way kit reads and edits JSON with it, the same bytes, errors, exits ----------
+JD="$T/jd"; mkdir -p "$JD"; JA="$HERE/../unix/json.awk"
+printf '{"a": 1, "b": [true, null, -1.5e3, {"c": "x\\"y", "d": []}], "e": {}, "a": 2}\n' > "$JD/1.json"
+printf '\357\273\277{\r\n  "k": "v",\r\n  "n": {"m": [1,2]}\r\n}\r\n' > "$JD/2.json"
+printf '["s", "t\\\\", {"u": {"v": "w"}}]' > "$JD/3.json"; : > "$JD/4.json"; printf '"just a string"' > "$JD/5.json"
+printf '{"a": 1,}\n' > "$JD/e1.json"; printf '{"a": "open\n' > "$JD/e2.json"; printf '{"a": tru}\n' > "$JD/e3.json"; printf '{"a": 1} 2\n' > "$JD/e4.json"
+printf '{"a": "x\\"' > "$JD/e5.json"; printf '{"a" 1}' > "$JD/e6.json"; printf '[1 2]' > "$JD/e7.json"; printf '{"x.y": {"z": 1}, "hooks": {"Stop": [{"command": "kit"}]}}\n' > "$JD/6.json"
+printf 'set\tn.new.deep\t{"q": [1, "r"]}\nset\ta\t"s"\ndel\tb\ndel\tn.m\ndel\tnope.x\naddstr\tl\tone "two"\naddstr\tl\tone "two"\naddstr\tl\tthree\nrmstr\tl\tthree\nrmstr\tmissing\tx\naddjson\tj\t{"command": "kit sync --hook"}\naddjson\tj\t{"command":"kit sync --hook"}\nrmjson\tnone\t1\n\n' > "$JD/ops1"
+printf 'rmjson\thooks.Stop\t{"command": "kit"}\naddjson\thooks.Stop\t[1]\n' > "$JD/ops2"; printf 'set\ta.b\t1\n' > "$JD/ops3"; printf 'addstr\ta\tx\n' > "$JD/ops4"
+printf 'bogus\ta\t1\n' > "$JD/ops5"; printf 'set\tz\t{"a": }\n' > "$JD/ops6"; printf 'set\tz\t1 2\n' > "$JD/ops7"
+er=0; n=0
+for f in "$JD"/*.json; do for m in "" leaves keys_top "keys=b" "keys=n" "get=a" "get=b.4" "get=n.m" "get=x.y" "get=hooks.Stop" "ops=$JD/ops1" "ops=$JD/ops2" "ops=$JD/ops3" "ops=$JD/ops4" "ops=$JD/ops5" "ops=$JD/ops6" "ops=$JD/ops7"; do
+    set -- ${m:+-v "$m"}; case $m in keys_top|leaves) set -- -v "$m=1";; esac
+    x=$(LC_ALL=C awk -f "$JA" "$@" "$f" 2>&1; echo ".$?"); y=$("$RS" json-awk ${m:+"$m"} "$f" 2>&1; echo ".$?"); n=$((n + 1))
+    [ "$x" = "$y" ] || { er=$((er + 1)); [ $er -gt 4 ] || printf '  json.awk %s %s:\n%s\n---\n%s\n' "$m" "${f##*/}" "$x" "$y"; }
+done; done
+x=$(LC_ALL=C awk -f "$JA" -v get=x.y/z -v sep=/ "$JD/6.json"; echo ".$?"); y=$("$RS" json-awk get=x.y/z sep=/ "$JD/6.json"; echo ".$?"); [ "$x" = "$y" ] || er=$((er + 1))
+check "json.rs: json.awk's bytes, errors and exits for every mode and op ($n tried)" '[ $er = 0 ]'
+
 finish
