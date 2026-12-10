@@ -79,9 +79,9 @@ cp "$OF/ev0" "$TD/events.tsv"; rm -f "$TD/mine-cleared.tsv"
 out=$(ok patrol --idle 600 --json 2>/dev/null); o2=$(ok patrol --idle 1 --json 2>/dev/null)
 check "office patrol --idle MIN: the idle window (an ask: one hour still)" 'printf "%s" "$out" | mj /dev/stdin "assert [x[\"why\"] for x in d[\"stuck\"]]==[\"ask\"]" && printf "%s" "$o2" | mj /dev/stdin "assert [(x[\"id\"], x[\"why\"]) for x in d[\"stuck\"]]==[(8,\"idle\"),(7,\"idle\"),(7,\"ask\"),(7,\"act\")]"'
 : > "$FHC/log"; out=$(PATH="$FHC:$PATH" ok patrol --nudge --json 2>&1)
-check "office patrol --nudge --json: only the JSON (stderr too: what the nudges say is not printed); said to the takers through kit task say (a reply line each), [#channel #N] 巡邏：; ask (waits on you): listed, not said" 'printf "%s" "$out" | mj /dev/stdin "assert len(d[\"stuck\"])==3" && [ "$(wc -l < "$FHC/log" | tr -d " ")" = 2 ] && grep -qxE "send --json --queue --key task:7:patrol --ttl [0-9]+ t7 \[#office #7\] 巡邏：很久沒有動靜，現在卡在哪？" "$FHC/log" && ! grep -q "問的事還沒有回" "$FHC/log" && grep -qF " t7 [#office #7] 巡邏：等的行動都做完了還沒開始，現在卡在哪？" "$FHC/log" && [ "$(grep -c "	reply			巡邏：" "$TD/7.tsv")" = 2 ] && ! grep -q "巡邏：問的事還沒有回" "$TD/7.tsv"'
+check "office patrol --nudge --json: only the JSON (stderr too: what the nudges say is not printed); said to the takers through kit task say (a reply line each), [#channel #N] 巡邏：; ask (waits on jay, #335): not stuck, not said" 'printf "%s" "$out" | mj /dev/stdin "assert len(d[\"stuck\"])==2 and all(x[\"why\"]!=\"ask\" for x in d[\"stuck\"])" && [ "$(wc -l < "$FHC/log" | tr -d " ")" = 2 ] && grep -qxE "send --json --queue --key task:7:patrol --ttl [0-9]+ t7 \[#office #7\] 巡邏：很久沒有動靜，現在卡在哪？" "$FHC/log" && ! grep -q "問的事還沒有回" "$FHC/log" && grep -qF " t7 [#office #7] 巡邏：等的行動都做完了還沒開始，現在卡在哪？" "$FHC/log" && [ "$(grep -c "	reply			巡邏：" "$TD/7.tsv")" = 2 ] && ! grep -q "巡邏：問的事還沒有回" "$TD/7.tsv"'
 : > "$FHC/log"; out=$(PATH="$FHC:$PATH" ok patrol --nudge 2>&1)
-check "office patrol --nudge again within the idle window: still listed (a patrol is no sign of life), not said again" '[ "$(printf "%s\n" "$out" | grep -c "^#7 ")" = 3 ] && [ ! -s "$FHC/log" ] && [ "$(grep -c "	巡邏：" "$TD/7.tsv")" = 2 ]'
+check "office patrol --nudge again within the idle window: still listed (a patrol is no sign of life), not said again" '[ "$(printf "%s\n" "$out" | grep -c "^#7 ")" = 2 ] && [ ! -s "$FHC/log" ] && [ "$(grep -c "	巡邏：" "$TD/7.tsv")" = 2 ]'
 printf '%s' '{"terminals":[{"address":"far9/t1p","agent":"claude-code","cwd":"/srv/x","state":"live","status":"blocked","turn":0,"where":"主機 / 5"},{"address":"t8","agent":"claude-code","state":"live","status":"blocked","turn":3,"where":"y"}]}' > "$FHC/ls.json"
 for k in 1 2; do PATH="$FHC:$PATH" KIT_STUCK_MIN=0 ok patrol >/dev/null 2>&1; done
 PSF="$OF/conf/notes/pending/stuck-far9-t1p"; s1=$(cat "$PSF" 2>/dev/null); s8=$( [ -e "$OF/conf/notes/pending/stuck-t8" ] && echo y )
@@ -105,17 +105,17 @@ check "api: 1.68; help has kit office" '[ "$(kit api)" = 1.68 ] && kit help 2>&1
 if [ -n "$PWSH" ]; then
     for c in "patrol" "patrol --json" "patrol --idle 1 --json" "patrol --idle 600" "patrol --idle x --json" "patrol extra" "say --json" "say x --channel Bad --json"; do
         # shellcheck disable=SC2086
-        a=$(ok $c 2>&1); b=$(op $c 2>&1)
+        a=$(KIT_RS_AS_BASH=1 ok $c 2>&1); b=$(op $c 2>&1)   # (kit.ps1 as kit before #335: a card waiting for jay listed as stuck)
         check "kit.ps1 office $c: the same as kit" '[ -n "$a" ] && [ "$a" = "$b" ]'
     done
     b=$(op mine --json 2>&1); rb=$?
     check "kit.ps1 office mine: only forwarded to the cards' machine; here (no tasks=): usage" '[ $rb -ne 0 ] && case $b in *放卡片的那台*) true;; *) false;; esac'
-    a=$(AGENTKIT_CONFIG="$OF/conf" "$KIT" status --json 2>/dev/null | at0); b=$(AGENTKIT_CONFIG="$OF/conf" kps status --json 2>/dev/null | at0)
+    a=$(KIT_RS_AS_BASH=1 AGENTKIT_CONFIG="$OF/conf" "$KIT" status --json 2>/dev/null | at0); b=$(AGENTKIT_CONFIG="$OF/conf" kps status --json 2>/dev/null | at0)
     check "kit.ps1 status --json: the same office" '[ -n "$a" ] && [ "$a" = "$b" ]'
-    a=$(AGENTKIT_CONFIG="$OF/conf" "$KIT" status --json --fields tasks,channels,pending 2>/dev/null | at0); b=$(AGENTKIT_CONFIG="$OF/conf" kps status --json --fields tasks,channels,pending 2>/dev/null | at0)
+    a=$(KIT_RS_AS_BASH=1 AGENTKIT_CONFIG="$OF/conf" "$KIT" status --json --fields tasks,channels,pending 2>/dev/null | at0); b=$(AGENTKIT_CONFIG="$OF/conf" kps status --json --fields tasks,channels,pending 2>/dev/null | at0)
     check "kit.ps1 status --json --fields: the same blocks" '[ -n "$a" ] && [ "$a" = "$b" ]'
     printf 'boss=lead\n' > "$OF/conf/office.conf"
-    a=$(AGENTKIT_CONFIG="$OF/conf" "$KIT" status --json 2>/dev/null | at0); b=$(AGENTKIT_CONFIG="$OF/conf" kps status --json 2>/dev/null | at0); c=$(op say "PS 沒有主管格" 2>&1)
+    a=$(KIT_RS_AS_BASH=1 AGENTKIT_CONFIG="$OF/conf" "$KIT" status --json 2>/dev/null | at0); b=$(AGENTKIT_CONFIG="$OF/conf" kps status --json 2>/dev/null | at0); c=$(op say "PS 沒有主管格" 2>&1)
     check "kit.ps1 status --json, say: a boss with no tab, the same" '[ -n "$a" ] && [ "$a" = "$b" ] && [ "$c" = "$(printf "開了任務 #11：PS 沒有主管格\n還沒有主管格（office.conf 的 boss=）")" ]'
     rm -f "$OF/conf/office.conf"
     : > "$FHC/log"; S3="改：$S"; out=$(PATH="$FHC:$PATH" op say "$S3" --json 2>/dev/null)
