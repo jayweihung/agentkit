@@ -868,6 +868,7 @@ impl W<'_> {
                         return Ok(false);
                     };
                     // tmp + rename as bash's yaml_list_add: a crash mid-write never leaves a list with the block gone
+                    crate::sync_files::clear_tmp(&bp(g), b".tmp.");
                     let tmp = bp(&cat(&[g, format!(".tmp.{}", std::process::id()).as_bytes()]));
                     let put = std::fs::write(&tmp, &x).and_then(|_| std::fs::rename(&tmp, bp(g))).is_ok();
                     if put {
@@ -936,6 +937,7 @@ impl W<'_> {
                 if pv != b"has" && is_file(g) {
                     let d = std::fs::read(bp(g)).unwrap_or_default();
                     let n2 = yaml_list_rm(&d, b"disabledExtensions", &cat(&[b"skill:", n]));
+                    crate::sync_files::clear_tmp(&bp(g), b".tmp.");
                     let tmp = bp(&cat(&[g, format!(".tmp.{}", std::process::id()).as_bytes()]));
                     if std::fs::write(&tmp, &n2).is_ok() && std::fs::rename(&tmp, bp(g)).is_ok() {
                         crate::sync_files::wrote();
@@ -1060,6 +1062,7 @@ fn sync_run() -> R<()> {
     // a new row written before kit turns it off, an old one taken out once put back; the last write in bash's order
     let mut cur: Vec<B> = old.iter().filter(|r| !r[0].is_empty()).map(|r| r.join(&b'\t')).collect();
     let keep = |cur: &[B]| {
+        crate::sync_files::clear_tmp(&bp(&bf), b".rs");
         let t = bp(&cat(&[&bf, format!(".rs{}", std::process::id()).as_bytes()]));
         let d: B = cur.iter().flat_map(|l| cat(&[l, b"\n"])).collect();
         if std::fs::write(&t, &d).and_then(|_| std::fs::rename(&t, bp(&bf))).is_ok() {
@@ -1117,6 +1120,7 @@ fn sync_run() -> R<()> {
     if out.is_empty() {
         let _ = std::fs::remove_file(bp(&bf));
     } else {
+        crate::sync_files::clear_tmp(&bp(&bf), b".rs");
         let t = bp(&cat(&[&bf, format!(".rs{}", std::process::id()).as_bytes()]));
         match std::fs::write(&t, &out).and_then(|_| std::fs::rename(&t, bp(&bf))) {
             Ok(()) => crate::sync_files::wrote(),

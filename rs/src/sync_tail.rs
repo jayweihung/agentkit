@@ -160,6 +160,7 @@ fn run() -> R<()> {
         if let Some(dd) = st.0.parent() {
             let _ = std::fs::create_dir_all(dd);
         }
+        crate::sync_files::clear_tmp(&st.0, b".rs");
         let t = std::path::PathBuf::from(format!("{}.rs{}", st.0.display(), std::process::id()));
         if std::fs::write(&t, &o).and_then(|_| std::fs::rename(&t, &st.0)).is_ok() {
             crate::sync_files::wrote(); // (else as bash's state_set: left for next time)

@@ -183,6 +183,7 @@ fn run() -> R<()> {
         }
         // copied next to it and renamed: a crash leaves the old copy or the new one, never half of one (kit's hash would
         // say it is the source's)
+        crate::sync_files::clear_copies(&bp(&r)); // (a crash's: an older run's pid)
         let tmp = cat(&[&r, b"/.", n, format!(".kit-rs{}", std::process::id()).as_bytes()]);
         let ok = std::fs::create_dir_all(bp(&r)).is_ok()
             && {

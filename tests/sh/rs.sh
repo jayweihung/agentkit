@@ -722,6 +722,16 @@ done
 check "kit sync: kit-rs killed after its N-th file (N 1 to 9): settings.json JSON and still a link, deny rules, hooks and what kit holds back never less than bash's, then and after the next kit sync" '[ $er = 0 ] && [ $nn -ge 3 ]'
 check "kit sync: a settings.json that is a link (dotfiles): kit's file renamed onto the one it points at, the link kept, nothing left next to it (bash's json_edit and kit-rs)" '[ -L "$PZ/b/home/.claude/settings.json" ] && [ -L "$PZ/r/home/.claude/settings.json" ] && grep -q WebFetch "$PZ/b/dots/settings.json" && grep -q WebFetch "$PZ/r/dots/settings.json" && [ "$(ls -A "$PZ/b/dots" "$PZ/r/dots" | grep -c "kit\.")" = 0 ]'
 
+# ---------- a crash's leftovers (an older kit-rs's pid, over a minute old) cleared before kit-rs copies or writes; nothing else ----------
+LO="$T/lo"; mkdir -p "$LO/src/skills/s1" "$LO/src/plugins/p1/.claude-plugin" "$LO/conf" "$LO/home/.claude/skills"
+printf -- '---\nname: s1\ndescription: d\n---\n' > "$LO/src/skills/s1/SKILL.md"; echo '{"name": "p1"}' > "$LO/src/plugins/p1/.claude-plugin/plugin.json"
+printf 'name: lo\nrequired:\n  skills: [s1]\n  plugins: [p1]\n' > "$LO/src/kit.yaml"; printf 'sources:\n  - %s\n' "$LO/src" > "$LO/conf/machine.yaml"
+mkdir -p "$LO/home/.claude/skills/.s1.kit-rs12345/x" "$LO/home/.claude/skills/.s1.kit-rs999" "$LO/conf/plugins/.p1.kit-rs4242" "$LO/home/.claude/skills/.keep.kit-rsx" "$LO/home/.claude/skills/mine.kit-rs1"
+: > "$LO/conf/state.tsv.rs777"; : > "$LO/conf/state.tsv.rs.bak"; printf '{}\n' > "$LO/home/.claude/settings.json"; : > "$LO/home/.claude/settings.json.kit.rs31"
+touch -t 202601010000 "$LO/home/.claude/skills/.s1.kit-rs12345" "$LO/conf/plugins/.p1.kit-rs4242" "$LO/home/.claude/skills/.keep.kit-rsx" "$LO/home/.claude/skills/mine.kit-rs1" "$LO/conf/state.tsv.rs777" "$LO/conf/state.tsv.rs.bak" "$LO/home/.claude/settings.json.kit.rs31"
+( cd "$T" && HOME=$LO/home AGENTKIT_CONFIG=$LO/conf KIT_RS=$RS "$KIT" sync > /dev/null 2>&1 )
+check "kit sync: a crash's leftovers (.<name>.kit-rs<pid>, <file>.rs<pid>, <file>.kit.rs<pid>, over a minute old) cleared; a new one (another kit-rs's) and other names kept" '[ ! -e "$LO/home/.claude/skills/.s1.kit-rs12345" ] && [ ! -e "$LO/conf/plugins/.p1.kit-rs4242" ] && [ ! -e "$LO/conf/state.tsv.rs777" ] && [ ! -e "$LO/home/.claude/settings.json.kit.rs31" ] && [ -d "$LO/home/.claude/skills/.s1.kit-rs999" ] && [ -d "$LO/home/.claude/skills/.keep.kit-rsx" ] && [ -d "$LO/home/.claude/skills/mine.kit-rs1" ] && [ -e "$LO/conf/state.tsv.rs.bak" ] && [ -f "$LO/home/.claude/skills/s1/SKILL.md" ] && [ -d "$LO/conf/plugins/p1" ]'
+
 # ---------- kit-rs crashing in a kit sync part (a panic's 101, killed by a signal: 128+): said, bash does that part again ----------
 CR="$T/cr"; mkdir -p "$CR/fake" "$CR/src/skills/s1" "$CR/src/mcp"; printf -- '---\nname: s1\ndescription: one\n---\n' > "$CR/src/skills/s1/SKILL.md"
 printf 'command: node\n' > "$CR/src/mcp/m.yaml"; printf 'name: cr\nrequired:\n  skills: [s1]\n  mcps: [m]\n  tools:\n    deny: [WebFetch]\n' > "$CR/src/kit.yaml"

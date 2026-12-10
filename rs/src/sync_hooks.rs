@@ -251,6 +251,7 @@ fn run() -> R<()> {
         if !(is_file(&rd) && std::fs::read(bp(&rd)).map(chomp).ok() == Some(want.clone())) {
             let _ = std::fs::create_dir_all(bp(&cat(&[&p.conf, b"/ctx"])));
             // tmp + rename: a half-written list would hold back less than the team's deny (codex-guard reads it)
+            crate::sync_files::clear_tmp(&bp(&rd), b".tmp.");
             let tmp = bp(&cat(&[&rd, format!(".tmp.{}", std::process::id()).as_bytes()]));
             if std::fs::write(&tmp, cat(&[&want, b"\n"])).is_ok() && std::fs::rename(&tmp, bp(&rd)).is_ok() {
                 crate::sync_files::wrote();

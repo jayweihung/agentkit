@@ -259,6 +259,7 @@ fn run(a: &[B]) -> R<()> {
                 }
                 // cp -R next to it (a dot folder the tools skip), then drop_caches (Python's caches out, only you can write it),
                 // then renamed: a crash leaves the old copy or the new one, never half of one
+                crate::sync_files::clear_copies(&bp(d)); // (a crash's: an older run's pid)
                 let tmp = bp(&cat(&[d, b"/.", &n, format!(".kit-rs{}", std::process::id()).as_bytes()]));
                 rm_rf(&tmp);
                 let copied = ok(Command::new("cp").arg("-R").arg(bp(&p)).arg(&tmp))

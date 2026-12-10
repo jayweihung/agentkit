@@ -178,6 +178,7 @@ impl State {
         if let Some(v) = v {
             o.extend_from_slice(&cat(&[k, b"\t", n, b"\t", v, b"\n"]));
         }
+        crate::sync_files::clear_tmp(&self.0, b".rs");
         let t = PathBuf::from(format!("{}.rs{}", self.0.display(), std::process::id()));
         let ok = std::fs::write(&t, &o).is_ok() && std::fs::rename(&t, &self.0).is_ok();
         if ok {

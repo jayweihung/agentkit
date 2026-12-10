@@ -191,10 +191,42 @@ pub(crate) fn file_real(p: &Path) -> PathBuf {
     }
     f
 }
+/// made over a minute ago (another kit-rs still at it is left alone)
+fn stale(e: &std::fs::DirEntry) -> bool {
+    std::fs::symlink_metadata(e.path()).and_then(|m| m.modified()).ok().and_then(|t| t.elapsed().ok()).is_some_and(|a| a.as_secs() > 60)
+}
+/// a crash's leftovers: in DIR, each folder or file named "." NAME ".kit-rs" PID (kit-rs's copies of a skill or plugin) made over a
+/// minute ago; its pid differs each run, so a later one never reuses the name. Only that form, nothing else touched
+pub(crate) fn clear_copies(dir: &Path) {
+    let Ok(rd) = std::fs::read_dir(dir) else { return };
+    for e in rd.flatten() {
+        let n = e.file_name().into_encoded_bytes();
+        let Some(i) = n.windows(7).rposition(|w| w == b".kit-rs") else { continue };
+        if n.first() == Some(&b'.') && i > 1 && n.len() > i + 7 && n[i + 7..].iter().all(u8::is_ascii_digit) && stale(&e) {
+            let p = e.path();
+            let _ = if std::fs::symlink_metadata(&p).is_ok_and(|m| m.is_dir()) { std::fs::remove_dir_all(&p) } else { std::fs::remove_file(&p) };
+        }
+    }
+}
+/// a crash's leftovers next to FILE: its name, MID (kit-rs's: ".kit.rs", ".rs", ".tmp."), then a pid, made over a minute ago;
+/// nothing else touched
+pub(crate) fn clear_tmp(f: &Path, mid: &[u8]) {
+    let (Some(d), Some(b)) = (f.parent(), f.file_name()) else { return };
+    let pre = cat(&[b.as_encoded_bytes(), mid]);
+    let d = if d.as_os_str().is_empty() { Path::new(".") } else { d };
+    let Ok(rd) = std::fs::read_dir(d) else { return };
+    for e in rd.flatten() {
+        let n = e.file_name().into_encoded_bytes();
+        if n.len() > pre.len() && n.starts_with(&pre) && n[pre.len()..].iter().all(u8::is_ascii_digit) && e.file_type().is_ok_and(|t| t.is_file()) && stale(&e) {
+            let _ = std::fs::remove_file(e.path());
+        }
+    }
+}
 /// FILE's new bytes, whole: a temporary file next to the real one (a link followed: dotfiles), its permissions, renamed onto
 /// it; a crash leaves the file as it was or as written, never half
 pub(crate) fn put_whole(p: &Path, data: &[u8]) -> std::io::Result<()> {
     let rp = file_real(p);
+    clear_tmp(&rp, b".kit.rs");
     let t = PathBuf::from(format!("{}.kit.rs{}", rp.display(), std::process::id()));
     std::fs::write(&t, data)?;
     if let Ok(m) = std::fs::metadata(&rp) {
