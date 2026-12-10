@@ -1,0 +1,151 @@
+#!/usr/bin/env bash
+. "$(dirname "$0")/../lib.sh"
+# ---------- kit-rs (#291): kit's read commands in Rust print the very bytes bash prints ----------
+# kit-rs built here (or $KIT_RS); no cargo: skipped. Fixed time (a fake date for bash, KIT_RS_NOW for kit-rs) in three time
+# zones over cards with every kind of line and bad ones; then the task, list-json and api sections again with KIT_RS_CHECK=1
+# (bash and kit-rs both run, any difference logged).
+RSD="$HERE/../rs"
+REV=$(cat "$HERE/../unix/.rev" 2>/dev/null || git -C "$HERE/.." rev-parse HEAD)   # this kit's commit, as rs_ok takes it
+if [ -n "${KIT_RS:-}" ] && [ -x "$KIT_RS" ]; then RS=$KIT_RS
+elif command -v cargo >/dev/null 2>&1; then
+    RH=$(eval echo "~$(id -un)")   # (lib.sh moved HOME: cargo's own folders are the user's)
+    ( cd "$RSD" && CARGO_HOME=${CARGO_HOME:-$RH/.cargo} RUSTUP_HOME=${RUSTUP_HOME:-$RH/.rustup} KIT_COMMIT=$REV cargo build --release -q -j 2 ) || { echo "FAIL: kit-rs did not build"; fail=$((fail + 1)); finish; exit; }
+    RS="$RSD/target/release/kit-rs"
+else echo "kit-rs: no cargo here: skipped"; finish; exit; fi
+check "kit-rs --commit: this kit's commit" '[ "$("$RS" --commit)" = "$REV" ]'
+
+# ---------- fixed time: cards with every kind of line, questions, answers ----------
+C="$T/rsconf"; TD="$C/notes/tasks"; PD="$C/notes/pending"; mkdir -p "$TD" "$PD" "$T/fakedate"
+printf '#!/bin/sh\nif [ "$1" = +%%s ] && [ -n "$KIT_RS_NOW" ]; then echo "$KIT_RS_NOW"; else exec /bin/date "$@"; fi\n' > "$T/fakedate/date"; chmod +x "$T/fakedate/date"
+B0=1796700000; HT=$'\t'
+tl() { local IFS=$HT; printf '%s\n' "$*"; }   # tl TIME KIND AGENT TAB TEXT [EXTRA [PROOF]] : one card line
+t() { printf '%s' $((B0 + $1)); }
+{ tl "$(t 0)" new "" "" "大卡：每一種行 \"引號\" \\ 反斜線" herdr
+  tl "$(t 10)" take dev t2 "" ""
+  tl "$(t 11)" take "" home/t1h "" ""
+  tl "$(t 12)" from rev "" "" ""
+  tl "$(t 20)" set "" "" "目標一句" goal; tl "$(t 21)" set "" "" "跑 tests" verify; tl "$(t 22)" set "" "" "因為" why; tl "$(t 23)" set "" "" "不動 core" bounds
+  tl "$(t 30)" act dev t2 "第一件" "|"
+  tl "$(t 31)" act dev t2 "第二件，等第一件" "1|rev"
+  tl "$(t 32)" act "" "" "第三件 等 CI" "|"
+  tl "$(t 33)" act dev t2 "第四件 waits for a question" "1,2|"
+  tl "$(t 34)" act dev t2 "第五件 等 t9 回" "|home/t9"
+  tl "$(t 35)" act "" t2 "第六件：時間到" "|"
+  tl "$(t 36)" give "" "" "" "3|ops"
+  tl "$(t 40)" wait dev t2 "ci:0123456789abcdef" "3|$(t 4000)"
+  tl "$(t 41)" prog "" "" "跑了一半" "3|running"
+  tl "$(t 42)" wait dev t2 "ask:dbw-9" "4|"
+  tl "$(t 43)" wait dev t2 "ask:t9" "5|"
+  tl "$(t 44)" wait dev t2 "time:$(t 7200)" "6|$(t 7200)"
+  tl "$(t 50)" reply dev t2 "我在做第一件" ""
+  tl "$(t 51)" reply "" home/t9 "好了，第五件的答案很長很長很長很長很長很長很長很長很長很長很長很長很長很長很長很長很長很長很長很長" ""
+  tl "$(t 52)" fyi "" "" "站長問：進度？" "dev"
+  tl "$(t 53)" notice "" "" "事件：ci 0123456 queued 排隊" ""
+  tl "$(t 54)" notice "" "" "事件：ci 0123456 running 在跑" ""
+  tl "$(t 55)" notice "" "" "事件：ci 0123456 綠" ""
+  tl "$(t 56)" reply "" t2 "巡邏：第一件，現在卡在哪？" ""
+  tl "$(t 60)" actdone dev t2 "第一件" 1 "測過 #1"
+  tl "$(t 61)" met "" "" "綠了" "3|ok"
+  tl "$(t 62)" page "" t2 "/x/y/1210-說明.html" mac
+  tl "$(t 63)" page "" t2 "https://example.com/a/b/?q=1#z" ""
+  tl "$(t 63)" page "" t2 "/x/y/1210-說明.html" mac
+  tl "$(t 64)" shot dev t2 "a.png" "2|1234"
+  tl "$(t 65)" shot dev "" "b.png" "|99"
+  tl "$(t 70)" meet "" t2 "分工" "dev,rev,,home/t9"
+  tl "$(t 71)" reply dev t2 "我做 A" ""
+  tl "$(t 72)" act rev "" "我做 B" "|"
+  tl "$(t 73)" meetstep "" "" "2" 1; tl "$(t 74)" meetopt "" "" "做法甲" 1; tl "$(t 75)" meetopt "" "" "做法乙" 1; tl "$(t 76)" meetrec "" "" "2" 1
+  tl "$(t 77)" meet "" t2 "要不要換" "dev,qa"
+  tl "$(t 78)" meetend "" "" "換" 2
+  tl "$(t 80)" set "" "" "abc1234 tree1 - - read" sent
+  tl "$(t 81)" set "" "" "abc1234def tree1" reviewed
+  tl "$(t 82)" set "" "" "abc1234 tree1 - - read" live:m1
+  tl "$(t 83)" set "" "" "file:deadbeef" live:m2
+  tl "$(t 84)" set "" "" "abc12 - fff9 tree1" live
+  tl "$(t 90)" ask dev t2 "要你同意" "dbw-9"
+  tl "$(t 91)" ask dev t2 "驗收" "accept-9"
+  tl "$(t 92)" ask dev t2 "看就好" "fyi-9"
+  tl "$(t 93)" ask dev t2 "舊題" "gone-9"
+  tl "$(t 94)" note dev t2 "一行$(printf '\037')兩行" ""
+  tl "$(t 95)" hc dev t2 "hc 訊息" "t7"
+} > "$TD/1.tsv"
+{ tl "$(t 100)" new "" "" "做完的卡" ops; tl "$(t 101)" act dev t2 "一件" "|"; tl "$(t 102)" actdone dev t2 "一件" 1; tl "$(t 103)" done dev t2 "下次早點" "" "測過"; } > "$TD/2.tsv"
+{ tl "$(t 200)" new dev t2 "私人的卡" ""; tl "$(t 201)" set "" "" 1 private; tl "$(t 202)" act dev t2 "秘密" "|"; tl "$(t 203)" reply dev t2 "秘密的話" ""; } > "$TD/3.tsv"
+{ tl "$(t 300)" new "" "" "目標超標：合併 59.9" ops; tl "$(t 301)" set "" "" "dev|$(t 3600)|12/10 12:00|合併 ≤ 30" goalcard; tl "$(t 302)" set "" "" review state; tl "$(t 303)" ask "" "" "擋目標" "goal-q"; } > "$TD/4.tsv"
+{ tl "$(t 400)" new "" "" "根因：壞資料的卡" ""   # bad data: a cut line, an unknown kind, cut UTF-8, CR, no new line at the end
+  printf '%s\t%s\n' "$(t 401)" act
+  tl "$(t 402)" frobnicate dev t2 "不知道的動詞" "x"
+  printf '%s\tact\tdev\tt2\t\344\270\255\346\226\207\344\270\t|\n' "$(t 403)"
+  printf '%s\treply\tdev\tt2\t\377\376 bad bytes \200\t\n' "$(t 404)"
+  printf 'notatime\treply\tdev\tt2\tskipped\t\n'
+  printf '%s\twait\tdev\tt2\tci:abc\t1|\r\n' "$(t 405)"
+  printf '%s\tmeetstep\t\t\t1.5\t1\n' "$(t 406)"
+  printf '%s\tset\t\t\tdoing\tstate' "$(t 407)"; } > "$TD/5.tsv"
+: > "$TD/6.tsv"
+{ tl "$(t 500)" reply dev t2 "沒有 new 的卡" ""; } > "$TD/7.tsv"
+{ tl "$(t 600)" new "" "" "舊的卡" infra; tl "$(t 601)" take dev t2 "" ""; tl "$(t 602)" act dev t2 "沒動" "|"; } > "$TD/10.tsv"
+{ tl "$(t 700)" new "" "" "等 t9 回" herdr; tl "$(t 701)" act dev t2 "問 t9" "|"; tl "$(t 702)" wait dev t2 "ask:t9" "1|"
+  tl "$(t 703)" reply "" home/t9 "回了，這是一句超過四十個字的回覆，看 kit 會不會在四十個字的地方切掉它，後面還有字" ""; } > "$TD/11.tsv"
+cp "$TD/2.tsv" "$TD/02.tsv"   # (not a card's name: left out)
+pq() { local f="$PD/$1"; shift; printf '%s\n' "$@" > "$f"; }   # pq ID LINE... : a question file
+pq dbw-9 "" "" /w "$(t 89)" "要你同意：寫正式資料庫" "1 2 x3" t2 dev 是 否 "${HT}sign" "${HT}say${HT}好" "${HT}in${HT}t2" "${HT}blocking"
+pq accept-9 "" "" /w "$(t 90)" "驗收：大卡" "12 07" t2 dev 通過 要改 "${HT}default${HT}通過" "${HT}auto${HT}$(t 86400)" "${HT}page${HT}/x/驗收.html" "${HT}page${HT}mac:/y/z.htm" "${HT}page${HT}https://e.com/p/" "${HT}then${HT}合併"
+pq fyi-9 "" "" "" "$(t 91)" "看一下 \"這個\"${HT}有 tab" "" "" dev "${HT}fyi" "${HT}step${HT}打開${HT}kit x${HT}${HT}/a/b.html" "${HT}step${HT}只有字" "${HT}check${HT}true" "${HT}checkres${HT}fail${HT}12${HT}還沒" "${HT}checkwhat${HT}看檔案"
+pq goal-q "" "" "" "$(t 300)" "目標卡上的題" "" "" dev
+pq dead-1 "x" 999999 "" "$(t 5)" "程式已經不在" "" "" ""
+pq empty-1 "" "" "" "$(t 5)" "" "" "" dev
+pq x.tmp "" "" "" "$(t 5)" "暫存" "" "" dev
+{ printf '%s\tdbw-1\t問\t是\th\tt2\tdev\t\tSIG\tphone\tjay\n' "$(t 100)"; printf '%s\tq2\t問二\t否\th\t\t\t\t\t\t\n' "$(t 200)"; printf 'bad\tline\n'; printf '%s\told\t很舊\t是\th\n' $((B0 - 90000)); } > "$C/decisions.log"
+printf 'machine=rsm\n' > "$C/office.conf"
+
+FX="$T/fakedate:$PATH"
+nd=0; nc=0
+cmpk() { # cmpk TZ NOW ARGS... : bash's kit and kit-rs, the same bytes
+    local a b
+    a=$(cd "$T" && AGENTKIT_CONFIG=$C KIT_RS=off KIT_RS_NOW=$2 TZ=$1 PATH=$FX "$KIT" "${@:3}" 2>/dev/null; echo .)
+    b=$(cd "$T" && AGENTKIT_CONFIG=$C KIT_RS_NOW=$2 TZ=$1 PATH=$FX "$RS" "${@:3}" 2>/dev/null; echo .)
+    nc=$((nc + 1)); [ "$a" = "$b" ] && return 0
+    nd=$((nd + 1)); echo "  differs ($1, now $2): kit ${*:3}"; RA=$a; RB=$b; check_diff RA RB
+}
+cmps() { # cmps TZ NOW ARGS... : kit status ARGS, bash alone and with kit-rs's tasks and pending, the same bytes
+    local a b
+    a=$(cd "$T" && AGENTKIT_CONFIG=$C KIT_RS=off KIT_RS_NOW=$2 TZ=$1 PATH=$FX "$KIT" status "${@:3}" 2>/dev/null; echo .)
+    b=$(cd "$T" && AGENTKIT_CONFIG=$C KIT_RS=$RS KIT_RS_NOW=$2 TZ=$1 PATH=$FX "$KIT" status "${@:3}" 2>/dev/null; echo .)
+    nc=$((nc + 1)); [ "$a" = "$b" ] && return 0
+    nd=$((nd + 1)); echo "  differs ($1, now $2): kit status ${*:3}"; RA=$a; RB=$b; check_diff RA RB
+}
+for z in Asia/Taipei UTC America/Los_Angeles; do
+    for n in 100 4000 7300 90000 400000; do
+        now=$((B0 + n))
+        cmpk "$z" $now pending --json
+        cmpk "$z" $now task list --json; cmpk "$z" $now task list --json --all; cmpk "$z" $now task list
+        cmpk "$z" $now task list --json --find 第五; cmpk "$z" $now task list --json --state review; cmpk "$z" $now task list --json --since 2h
+        for c in 1 2 3 4 5 7 10 11; do cmpk "$z" $now task show $c --json; done
+        cmps "$z" $now --json --fields tasks,pending; cmps "$z" $now --json --fields tasks --lite
+    done
+done
+echo "kit-rs: fixed time: $nc compared, $nd differ"
+check "fixed time, 3 time zones: task list, show, pending, status's tasks and pending: kit-rs the same bytes as bash ($nc compared, $nd differ)" '[ $nd = 0 ] && [ $nc -gt 100 ]'
+o=$(cd "$T" && AGENTKIT_CONFIG=$C TZ=UTC KIT_RS_NOW=$((B0 + 4000)) "$RS" task show 11 --json)
+check "kit-rs: cut UTF-8 and bad bytes kept as they are, the stuck line with the reply's time here" 'printf "%s" "$o" | grep -qF "等 t9 回（dev，t9 $(TZ=UTC date -r $((B0 + 703)) +%H:%M 2>/dev/null || TZ=UTC date -d @$((B0 + 703)) +%H:%M) 回了：" && LC_ALL=C grep -q "$(printf "\377\376")" <(AGENTKIT_CONFIG=$C "$RS" task show 5 --json)'
+o=$(AGENTKIT_CONFIG=$C "$RS" task show 99 --json 2>/dev/null); r=$?
+check "kit-rs: no such card, a word it does not take: exit 3 (bash says it)" '[ $r = 3 ] && [ -z "$o" ] && { AGENTKIT_CONFIG=$C "$RS" task frob >/dev/null 2>&1; [ $? = 3 ]; }'
+
+# ---------- the switch in unix/kit: kit-rs of this commit only; KIT_RS=off; KIT_RS_CHECK ----------
+a=$(AGENTKIT_CONFIG=$C KIT_RS=$RS KIT_RS_CHECK=1 KIT_RS_CHECK_LOG=$T/one.log "$KIT" task list --json 2>"$T/one.err")
+check "KIT_RS_CHECK=1: both ran, the same, said in the log" '[ -n "$a" ] && grep -q "^same${HT}kit task list --json" "$T/one.log" && [ ! -s "$T/one.err" ]'
+printf '#!/bin/sh\n[ "$1" = --commit ] && { echo 0000000; exit 0; }\necho "{\\"tasks\\": [\\"wrong\\"]}"\n' > "$T/oldrs"; chmod +x "$T/oldrs"
+a=$(AGENTKIT_CONFIG=$C KIT_RS=$T/oldrs "$KIT" task list --json 2>/dev/null); b=$(AGENTKIT_CONFIG=$C KIT_RS=off "$KIT" task list --json 2>/dev/null)
+check "a kit-rs of another commit: not used (bash)" '[ "$a" = "$b" ] && ! printf "%s" "$a" | grep -q wrong'
+printf '#!/bin/sh\n[ "$1" = --commit ] && { echo %s; exit 0; }\necho "{\\"tasks\\": [\\"wrong\\"]}"\n' "$REV" > "$T/badrs"; chmod +x "$T/badrs"
+a=$(AGENTKIT_CONFIG=$C KIT_RS=$T/badrs KIT_RS_CHECK=1 KIT_RS_CHECK_LOG=$T/bad.log "$KIT" task list --json 2>"$T/bad.err")
+check "KIT_RS_CHECK=1: a difference said on stderr and in the log; bash's printed" '[ "$a" = "$b" ] && grep -q "not the same as bash" "$T/bad.err" && grep -q "^DIFF" "$T/bad.log"'
+
+# ---------- the task, list-json and api sections again, kit-rs checked against bash on every list, show, pending ----------
+L="$T/rs-check.log"; : > "$L"
+for s in task list-json api; do KIT_RS=$RS KIT_RS_CHECK=1 KIT_RS_CHECK_LOG=$L bash "$HERE/sh/$s.sh" > "$T/rs-$s.out" 2>&1; done
+ns=$(grep -c '^same' "$L"); nf=$(grep -c '^DIFF' "$L")
+echo "kit-rs: sections with KIT_RS_CHECK=1: $ns the same, $nf not ($(grep -o '^same.kit [a-z]* [a-z-]*' "$L" | sort | uniq -c | awk '{ printf "%s%s %s %s", (n++ ? ", " : ""), $1, $4, $5 }')); their own: $(for s in task list-json api; do printf '%s %s; ' "$s" "$(tail -n 1 "$T/rs-$s.out")"; done)"
+[ "$nf" = 0 ] || grep -A3 '^DIFF' "$L" | head -40
+check "task, list-json, api sections with KIT_RS_CHECK=1: kit-rs the same as bash every time ($ns the same, $nf not)" '[ "$nf" = 0 ] && [ "$ns" -gt 20 ] && grep -q "^same${HT}kit task show" "$L" && grep -q "^same${HT}kit pending --json" "$L" && grep -q "^same${HT}kit task list --status" "$L"'
+finish
