@@ -20,14 +20,14 @@ KIT_LIB=$(cd "$(dirname "$0")" && pwd)
 # this file (reading it: most of a write's time); not there, or it said 3: bash below (no tab: rs_run asks it again, a
 # parent's tab found). No tab: KIT_RS_TOP unset, kit-rs says 3 unless told not to look (kit event: not asked here). take,
 # done (task_label after), pending done (pend_far first), kit event with no tab: rs_run only. The reads kit-rs has (task
-# list, show, stopcheck --json, pending, pending --json) too, but not with KIT_RS_CHECK (rs_try runs bash too and
+# list, show, stopcheck --json, pending, pending --json, office mine) too, but not with KIT_RS_CHECK (rs_try runs bash too and
 # compares); the cards on another machine: kit-rs forwards it too (task_far over hc exec). kit task sendcheck (the PreToolUse hook,
 # each Bash command) and check-commit (git's commit-msg hook): kit-rs, KIT_RS_CHECK too (sendcheck reads stdin: never 3).
 RS_3=
 case ${1:-}:${2:-}:${KIT_RS:-} in
     *:off) ;;
-    task:say:*|task:act:*|task:new:*|task:set:*|task:list:*|task:show:*|task:mine:*|task:page:*|task:stopcheck:*|task:sendcheck:*|task:check-commit:*|pending::*|pending:--json:*|event:*) RS_BIN=${KIT_RS:-$KIT_LIB/kit-rs}
-        case $1:${2:-}:${3:-}:$#:${KIT_RS_CHECK:-} in task:say:*|task:act:*|task:new:*|task:set:*|task:sendcheck:*|task:check-commit:*|task:stopcheck:--json:3:|task:list:*:|task:show:*:|task:mine:*:|task:page:*:|pending:*:|event:*) ;; *) RS_BIN=;; esac
+    task:say:*|task:act:*|task:new:*|task:set:*|task:list:*|task:show:*|task:mine:*|task:page:*|task:stopcheck:*|task:sendcheck:*|task:check-commit:*|pending::*|pending:--json:*|event:*|office:mine:*) RS_BIN=${KIT_RS:-$KIT_LIB/kit-rs}
+        case $1:${2:-}:${3:-}:$#:${KIT_RS_CHECK:-} in task:say:*|task:act:*|task:new:*|task:set:*|task:sendcheck:*|task:check-commit:*|task:stopcheck:--json:3:|task:list:*:|task:show:*:|task:mine:*:|task:page:*:|pending:*:|event:*|office:mine:*:) ;; *) RS_BIN=;; esac
         [ "$1" != event ] || [ -n "${KIT_TAB:-${HC_TERMINAL_ID:-}}" ] || RS_BIN=
         [ -n "$RS_BIN" ] && [ -x "$RS_BIN" ] && { RS_C=$(cat "$KIT_LIB/.rev" 2>/dev/null) || RS_C=$(git -C "$KIT_LIB" rev-parse HEAD 2>/dev/null); } &&
             [ -n "$RS_C" ] && [ "$("$RS_BIN" --commit 2>/dev/null)" = "$RS_C" ] || RS_BIN=
@@ -6758,7 +6758,7 @@ office_mine() {
     dw=$(down_win); st=$(TASK_MINE=1 TASK_IDLE=$((idle * 60)) TASK_EVS=",$(event_kinds)" TASK_DOWN=$dw rs_part rs_patrol task list --patrol | LC_ALL=C awk -F"$US" '   # one per card for you (for_you not none): its oldest; ask (a question to you) is in pending
         $2 == "timeup" || $2 == "unwired" || $2 == "splitx" || $2 == "assigned" || $2 == "repeat" || $2 == "held" || $2 == "ask" || $1 == "" { next }
         { n[$1]++; if (!($1 in s) || $3 < s[$1]) { s[$1] = $3; t[$1] = $5 "：" $4; w[$1] = $9; sub(/^[0-9]+\|/, "", w[$1]) } }   # (a meeting: "N|its tabs")
-        END { for (i in n) printf "stuck\037stuck:%s:%s\037%s\037%s\037%s\037%s\037\"n\": %d\n", i, s[i], i, s[i], w[i], t[i], n[i] }')
+        END { for (i in n) printf "stuck\037stuck:%s:%s\037%s\037%s\037%s\037%s\037\"n\": %d\n", i, s[i], i, s[i], w[i], t[i], n[i] }' | LC_ALL=C sort)
     now=$(date +%s)
     rd=$( [ -f "$TASK_DIR/events.tsv" ] && tail -n 3000 "$TASK_DIR/events.tsv" | LC_ALL=C awk -F'\t' -v now="$now" '   # each repo (else who sent it): its newest finished run
         # shortcut: a repo is its events'"'"' repo field, else the sender (app-ci sends qt-app'"'"'s main and its PRs as one); a field per branch if that ever matters
@@ -6766,8 +6766,8 @@ office_mine() {
         function q(s) { gsub(/\\/, "\\\\", s); gsub(/"/, "\\\"", s); return "\"" s "\"" }
         END { for (g in L) { split(L[g], F, "\t"); if (F[4] != "fail" || now - F[1] >= 86400) continue
             p = index(F[5], "："); st = p ? substr(F[5], p + 3) : ""   # app-ci'"'"'s text: "#5654 CI 紅（e02026a）：② Backend Unit Test 2/2 沒過"
-            printf "ci\037ci:%s\037\037%s\037%s\037%s\037\"repo\": %s, \"step\": %s\037%s\n", substr(F[3], 1, 12), F[1], F[7], F[5], q(g), (st != "" ? q(st) : "null"), st } }')
-    rp=$(mine_replies)
+            printf "ci\037ci:%s\037\037%s\037%s\037%s\037\"repo\": %s, \"step\": %s\037%s\n", substr(F[3], 1, 12), F[1], F[7], F[5], q(g), (st != "" ? q(st) : "null"), st } }' | LC_ALL=C sort)
+    rp=$(mine_replies | LC_ALL=C sort)                                 # (sorted, rd and st too: awk's for-in order is its own; kit-rs sorts the same)
     cm=$(set -- "$TASK_DIR"/[0-9]*.tsv; [ -f "$1" ] && LC_ALL=C awk -F'\t' 'FNR == 1 { f = FILENAME; sub(/.*\//, "", f); sub(/\.tsv$/, "", f); print f "\t" $6 "\t" $5 }' "$@")
     { printf '%s\n' "$cm" | sed 's/^/C\t/'; [ ! -f "$f" ] || sed 's/^/X\t/' "$f"; printf '%s\n%s\n%s\n%s\n' "$in" "$rp" "$st" "$rd"; } | LC_ALL=C awk -F"$US" -v j="$json" -v now="$now" '
         function q(s) { gsub(/\\/, "\\\\", s); gsub(/"/, "\\\"", s); gsub(/[\001-\037]/, " ", s); return "\"" s "\"" }
@@ -6779,7 +6779,7 @@ office_mine() {
         { k = $1; c = $3; m++; K[m] = k; ch = c != "" ? CH[c] : ""
           if (k == "ask" || k == "turn") { N[k]++; if (!O[k] || $4 < O[k]) O[k] = $4; if (k == "turn" && now - $4 > 86400) OD++ }
           if (k == "stuck") { N[k]++; if (!O[k] || $4 < O[k]) { O[k] = $4; OI = c } }
-          if (k == "ci") { N[k]++; if ($4 >= RT) { RT = $4; RS = $8 } }
+          if (k == "ci") { N[k]++; if ($4 >= RT) { RT = $4; RQ = $8 } }
           if (k == "reply") N[k]++
           if (ch != "" && (k == "ask" || k == "turn" || k == "stuck")) { if (!(ch in CA)) { cn++; CN[cn] = ch }; if (k == "stuck") CS[ch]++; else CA[ch]++ }
           if (j) J[m] = "{\"id\": " q($2) ", \"kind\": \"" k "\", \"card\": " (c != "" ? c : "null") ", \"title\": " qn(c != "" ? TI[c] : "") ", \"channel\": " qn(ch) ", \"text\": " q($6) ", \"who\": " qn($5) ", \"at\": " $4 "000, " $7 "}"
@@ -6791,7 +6791,7 @@ office_mine() {
           printf "{\"items\": ["; s = ""
           for (o = 0; o < 5; o++) for (i = 1; i <= m; i++) if (K[i] == (o == 0 ? "ask" : o == 1 ? "turn" : o == 2 ? "reply" : o == 3 ? "ci" : "stuck")) { printf "%s%s", s, J[i]; s = ", " }
           printf "], \"counts\": {\"ask\": {\"n\": %d, \"oldest\": %s}, \"turn\": {\"n\": %d, \"overdue\": %d, \"oldest\": %s}, \"stuck\": {\"n\": %d, \"oldest\": %s, \"card\": %s}, \"red\": {\"n\": %d, \"step\": %s}, \"reply\": {\"n\": %d}}, \"channels\": [", \
-            N["ask"], (O["ask"] ? O["ask"] "000" : "null"), N["turn"], OD, (O["turn"] ? O["turn"] "000" : "null"), N["stuck"], (O["stuck"] ? O["stuck"] "000" : "null"), (OI != "" ? OI : "null"), N["ci"], qn(RS), N["reply"]
+            N["ask"], (O["ask"] ? O["ask"] "000" : "null"), N["turn"], OD, (O["turn"] ? O["turn"] "000" : "null"), N["stuck"], (O["stuck"] ? O["stuck"] "000" : "null"), (OI != "" ? OI : "null"), N["ci"], qn(RQ), N["reply"]
           for (i = 1; i <= cn; i++) printf "%s{\"channel\": %s, \"waits\": %d, \"stuck\": %d}", (i > 1 ? ", " : ""), q(CN[i]), CA[CN[i]], CS[CN[i]]
           print "]}" }' | if [ -n "$json" ]; then cat >&3; else cat; fi
 }
@@ -6979,7 +6979,7 @@ cmd_office() { # kit office say "一句話" [--channel C] [--tab TAB] [--by-owne
                 say "開了任務 #${TN}：$ti"
                 if [ -n "$t" ]; then say "交給主管 ${OB}（${t}）$( [ $ok = true ] && echo '，送到了' || echo '，沒送到')"; else say "還沒有主管格（office.conf 的 boss=）"; fi
             fi;;
-        mine) office_mine;;
+        mine) [ -n "$mc" ] || rs_try office mine ${ml:+--cleared} ${json:+--json}; office_mine;;   # (#291: kit-rs, kit status --with mine too; --clear: bash)
         patrol)
             THIS_M=$(this_machine)                                        # (asked for each tab and action below)
             metrics_take                                                  # (once a day: yesterday's numbers)

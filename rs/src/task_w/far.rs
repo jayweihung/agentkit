@@ -282,6 +282,30 @@ pub fn far_stopcheck(sh: &Sh, json: bool) -> Result<Vec<B>, i32> {
     }
 }
 
+/// kit ARGS on the cards' machine (kit office mine, kit channel list|show: cmd_office's, cmd_channel's far part), what it printed
+/// here with a new line; the exit code (its words said)
+pub fn far_kit(sh: &Sh, args: &[B], json: bool) -> i32 {
+    let mut r = Run::new(sh, !env("QUIET").is_empty(), false);
+    r.json = json;
+    match r.task_far(args, None) {
+        Ok(o) => {
+            if !o.is_empty() {
+                put(false, &bb!(o, "\n"));
+            }
+            0
+        }
+        Err(Stop::Bail(c)) => fallback(c),
+        Err(Stop::Exit(c)) => c,
+        Err(Stop::Die(c, m)) => {
+            put(true, &bb!("kit: ", m, "\n"));
+            if json {
+                put(false, &bb!("{\"error\": {\"code\": ", json_s(c.as_bytes()), ", \"message\": ", json_s(&m), "}}\n"));
+            }
+            1
+        }
+    }
+}
+
 /// kit task mine on the cards' machine, its words not said (as $0 task mine 2>/dev/null); none: it failed
 pub fn far_mine(sh: &Sh) -> Option<B> {
     let mut r = Run::new(sh, true, true);

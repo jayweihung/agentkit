@@ -50,6 +50,15 @@ fn main() {
     }
     let a: Vec<String> = std::env::args().skip(1).collect();
     let a: Vec<&str> = a.iter().map(|s| s.as_str()).collect();
+    // kit office mine, kit channel list|show: on the cards' machine (cmd_office's, cmd_channel's far part), its words printed here
+    if matches!(a.as_slice(), ["office", "mine", ..]) && std::env::var_os("KIT_TASKS_HERE").map_or(true, |v| v.is_empty()) {
+        let sh = kit_rs::sh::Sh::new(Kit::from_env().conf);
+        if !sh.office_get("tasks").is_empty() {
+            let json = a.iter().take_while(|x| **x != "--").any(|x| *x == "--json");
+            let args: Vec<Vec<u8>> = a.iter().map(|x| x.as_bytes().to_vec()).collect();
+            std::process::exit(kit_rs::task_w::far::far_kit(&sh, &args, json));
+        }
+    }
     // the cards on another machine (office.conf tasks=, TASK_ON; KIT_TASKS_HERE: asked from there): bash forwards it (unix/kit
     // hands these over before it looks, #291; task list --status, pending --lines: kit status's parts, this machine's own)
     let read = matches!(a.as_slice(), ["pending"] | ["pending", "--json"]);
@@ -82,6 +91,7 @@ fn main() {
             let p = kit_rs::card::Patrol { idle: sec("TASK_IDLE", 7200.0), actidle: sec("TASK_ACTIDLE", 1800.0), evs: env("TASK_EVS").into_bytes(), down, mine: !env("TASK_MINE").is_empty() };
             out(&Kit::from_env().task_patrol(&p))
         }
+        ["office", "mine", rest @ ..] => std::process::exit(kit_rs::office::mine_main(rest)),
         ["task", "list", "--autodone"] => out(&Kit::from_env().task_autodone()),
         ["task", "list", "--status"] => out(&Kit::from_env().task_status(false)),
         ["task", "list", "--status", "--lite"] => out(&Kit::from_env().task_status(true)),

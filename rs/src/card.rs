@@ -1125,6 +1125,11 @@ impl Card {
         (c.now - b >= 7200.0).then(|| cat(&[&self.id, b"\x1f", &cc(&cat(&["自動收：行動都做完 2 小時，".as_bytes(), &x]), 95)]))
     }
 
+    /// TASK_AWK's chan (kit channel list): its channel and state, done cards too; a card with no new line: none.
+    pub fn chan(&self) -> Option<(&[u8], &[u8])> {
+        (!self.lines.is_empty() && !self.since.is_empty()).then(|| (&self.ch[..], &self.st[..]))
+    }
+
     /// TASK_AWK's patrol (kit office patrol, kit office mine with P.mine): "id US why US ..." lines (see TASK_AWK's comment);
     /// a done card or one with no new line: none.
     pub fn patrol(&self, c: &Ctx, p: &Patrol) -> Vec<B> {

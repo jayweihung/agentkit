@@ -163,6 +163,21 @@ for z in Asia/Taipei UTC; do
 done
 rm -f "$C/patrol.beat" "$C/down.tsv"
 check "kit office patrol, mine: with kit-rs's cards the same output and files as bash alone ($nc compared, $nd differ)" '[ $nd = 0 ] && [ $nc = 32 ]'
+# kit office mine in kit-rs (#291): a red run a repo (the newest finished, a day back), a tab's reply after an answer from the
+# App, one cleared, --cleared; --clear, a word it does not take, a --default whose time came (90000): kit-rs says 3, bash does it
+{ tl "$(t 60)" ci abc1234def5678 fail "#12 CI 紅（abc1234）：② Unit 2/2 沒過" repo1 app-ci; tl "$(t 61)" ci k2 ok "綠" repo2 app-ci
+  tl "$(t 62)" ci k3 fail "沒有冒號" "" sender9; tl "$(t 63)" ci k4 fail "又紅：\"x\"" repo3 app-ci; tl "$(t 64)" deploy x ok y "" ""; } > "$TD/events.tsv"
+cp "$C/decisions.log" "$T/dec.keep"; printf '%s\tdbw-9\t問\t是\th\tt2\tdev\t\t\tdesktop\tjay\n' "$(t 40)" >> "$C/decisions.log"
+printf '%s\tt2\tci:k3\n' "$(t 70)" > "$TD/mine-cleared.tsv"
+nd=0; nc=0; printf '%s\n' $((B0 + 50)) > "$C/patrol.beat"
+for z in Asia/Taipei UTC; do
+    for n in 100 4000 90000; do
+        for a in "--json" "" "--cleared" "--cleared --json"; do cmpp "$z" $((B0 + n)) office mine $a; done
+    done
+done
+cmpp UTC $((B0 + 100)) office mine --clear ci:k2; cmpp UTC $((B0 + 100)) office mine --json --frob
+rm -f "$C/patrol.beat" "$C/down.tsv" "$TD/events.tsv" "$TD/mine-cleared.tsv"; cp "$T/dec.keep" "$C/decisions.log"
+check "kit office mine (kit-rs): the same output and files as bash alone, the list, --json, --cleared, --clear ($nc compared, $nd differ)" '[ $nd = 0 ] && [ $nc = 26 ]'
 o=$(cd "$T" && AGENTKIT_CONFIG=$C TZ=UTC KIT_RS_NOW=$((B0 + 4000)) "$RS" task show 11 --json)
 check "kit-rs: cut UTF-8 and bad bytes kept as they are, the stuck line with the reply's time here" 'printf "%s" "$o" | grep -qF "等 t9 回（dev，t9 $(TZ=UTC date -r $((B0 + 703)) +%H:%M 2>/dev/null || TZ=UTC date -d @$((B0 + 703)) +%H:%M) 回了：" && LC_ALL=C grep -q "$(printf "\377\376")" <(AGENTKIT_CONFIG=$C "$RS" task show 5 --json)'
 o=$(AGENTKIT_CONFIG=$C "$RS" task show 99 --json 2>/dev/null); r=$?
@@ -247,14 +262,15 @@ check "KIT_RS_CHECK=1: a difference said on stderr and in the log; bash's printe
 
 # ---------- unix/kit hands the reads to kit-rs before it reads the rest of itself (#291); the cards elsewhere: kit-rs forwards them ----------
 printf '#!/bin/sh\n[ "$1" = --commit ] || echo "${KIT_RS_SH:+early} $*" >> "%s"\n"%s" "$@"; s=$?\n[ "$1" = --commit ] || echo "exit $s" >> "%s"\nexit $s\n' "$T/rsw.log" "$RS" "$T/rsw.log" > "$T/rsw"; chmod +x "$T/rsw"
-er=0; for a in "task list --json" "task list" "task show 1 --json" "pending --json" "pending" "task stopcheck --json"; do
+er=0; for a in "task list --json" "task list" "task show 1 --json" "pending --json" "pending" "task stopcheck --json" "office mine --json" "office mine"; do
     : > "$T/rsw.log"; x=$(cd "$T" && AGENTKIT_CONFIG=$C KIT_RS=$T/rsw KIT_TAB=t2 KIT_RS_NOW=$((B0 + 4000)) PATH=$FX "$KIT" $a 2>&1; echo ".$?")
     y=$(cd "$T" && AGENTKIT_CONFIG=$C KIT_RS=off KIT_TAB=t2 KIT_RS_NOW=$((B0 + 4000)) PATH=$FX "$KIT" $a 2>&1; echo ".$?")
     [ "$x" = "$y" ] && [ "$(cat "$T/rsw.log")" = "$(printf 'early %s\nexit 0' "$a")" ] || { er=$((er + 1)); echo "  not early or not the same: kit $a: $(cat "$T/rsw.log")"; }
 done
-check "unix/kit: task list, show, stopcheck --json, pending (--json): kit-rs first, once, the same bytes as bash" '[ $er = 0 ]'
+rm -f "$C/patrol.beat" "$C/down.tsv"
+check "unix/kit: task list, show, stopcheck --json, pending (--json), office mine: kit-rs first, once, the same bytes as bash" '[ $er = 0 ]'
 cp "$C/office.conf" "$T/office.keep"; printf 'tasks=far1\n' >> "$C/office.conf"; er=0
-for a in "task list --json" "task show 1 --json" "pending --json" "pending" "task stopcheck --json" "TASK_ON task list --json" "--on task list --json"; do
+for a in "task list --json" "task show 1 --json" "pending --json" "pending" "task stopcheck --json" "office mine --json" "TASK_ON task list --json" "--on task list --json"; do
     : > "$T/rsw.log"; set -- $a; e=""; case $1 in TASK_ON) e=far2; shift;; --on) shift; set -- "$@" --on far2;; esac
     [ -z "$e" ] || cp "$T/office.keep" "$C/office.conf"
     x=$(cd "$T" && AGENTKIT_CONFIG=$C TASK_ON=$e KIT_RS=$T/rsw KIT_TAB=t2 PATH=$FX "$KIT" "$@" 2>&1; echo ".$?")

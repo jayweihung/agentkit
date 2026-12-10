@@ -2,7 +2,6 @@
 # these cases are left to bash (kit-rs exits 3 before it writes or says anything); a line goes once kit-rs does it byte for
 # byte (tests/sh/rs.sh, tests/sh/rs-write.sh). A line kit-rs falls back on (exit 3) starts with its code, [code]: the test
 # runner counts each code kit-rs logs (KIT_RS_LOG) and is red on a code with no line here, or a [code] line that never fell back.
-kit office mine: a question on a card reads "#N 卡名：<question>" in the text list (0.32.42); kit office mine is not in kit-rs (only the patrol mode of TASK_AWK it reads the cards with is, #291; the channels, the questions are not): the prefix goes with it
 kit office patrol: the rest of it (side actions, boss_take with its one awk for all the cards, rca_check, the wakes and nudges; made faster in bash for #291) is not in kit-rs, only its card scan (TASK_AWK patrol, autodone)
 kit office patrol: office.conf reviewer= stuck at a prompt or not live for KIT_REVIEW_STUCK minutes: its open actions given to reviewer.backup=, told when it is back (0.32.42, #275)
 pending answer --sig: root's pinned key file there but not readable: kit-rs exits 3 (sig-keys; not in the tests: no root's key file there)
@@ -13,3 +12,6 @@ task stopcheck: what it does besides the list stays unix/kit's, around kit-rs: b
 [usage-odd] usage: omp's numbers missing or 4 minutes old (bash asks omp again in the background; find -mmin rounds differently here and there), the newest Codex session 6 to 7 days old (find -mtime the same), two newest in the same second (ls -t), a folder of sessions too big for one ls (xargs), NUL bytes, a link for the sessions folder or omp-usage.json (find -P)
 [decisions-odd] decisions verify: a line's time with a 0 first or past 15 digits (note_ago's $(( ))), NUL bytes, glob characters in --pub (for k in $pub), a key file or decisions.log it cannot read
 describe, approve, export-self, run, install-deps, install-tool, init, uninstall, self-update: not in kit-rs (they lean on kit sync's sources, items and the tools' files; self-update's kit-rs and its sha256 check stay bash's, the line above)
+[mine-clear] office mine --clear: kept by bash (kit-rs says 3; kit-rs has the list, --json, --cleared)
+[mine-expire] office mine: a question's --default whose time came: bash answers it (pend_expire) and lists the rest
+[office-usage] office mine: words kit-rs does not take (bash says them)
