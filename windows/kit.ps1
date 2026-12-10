@@ -6763,11 +6763,11 @@ function Task-SayAct([string]$n, [string]$f, [string]$tx, $ht) { # what was just
     }
     $null
 }
-function Review-Clean([string]$tx, [int]$p, [int]$w) { # (#305) the word of W chars at P of TX is said, not waited for or asked: none of 等 請 待 要 才 會 能 先 不 沒 未 in its clause before it, none of 前 後 嗎 再 才 right after (spaces and 了 skipped) (as kit-rs's clean_at)
+function Review-Clean([string]$tx, [int]$p, [int]$w) { # (#305) the word of W chars at P of TX is said, not waited for or asked: none of 等 請 待 要 才 會 能 先 不 沒 未 in its clause before it, none of 前 後 嗎 再 才 的 right after (spaces and 了 skipped) (as kit-rs's clean_at)
     $h = $tx.Substring(0, $p); $s = 0; foreach ($sep in @('，', '。', '；', '！', ',', ';', '!', "`n")) { $i = $h.LastIndexOf($sep, [StringComparison]::Ordinal); if ($i -ge 0 -and $i + $sep.Length -gt $s) { $s = $i + $sep.Length } }
     if ($h.Substring($s) -cmatch '[等請待要才會能先不沒未]') { return $false }
     $a = $tx.Substring($p + $w); while ($a.StartsWith(' ') -or $a.StartsWith('了')) { $a = $a.Substring(1) }
-    -not ($a -cmatch '^[前後嗎再才]')
+    -not ($a -cmatch '^[前後嗎再才的]')
 }
 function Task-ReviewMet([string]$n, [string]$f, [string]$tx, [string]$from) { # what was just said on card N (file F) names exactly one sha an open action here waits
     # review:<it> for (7 to 40 hex, either one a prefix of the other) and says it passed or not: kit event review <it> ok|fail (the words its note),

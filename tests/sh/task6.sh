@@ -50,16 +50,16 @@ rvc() { # rvc KIT... : 「<sha> 給過（…），對。不過請確認」 ok (#
     # 給過前, 不會給過: no verdict (t1h 12/11: a pass read wrong is worse)
     rm -rf "$RV"; mkdir -p "$RV/w"
     ( cd "$RV/w"; export AGENTKIT_CONFIG="$RV/conf" PATH="$FHC:$PATH"; unset HC_TERMINAL_ID KIT_TAB
-      for i in 1 2 3 4 5 6 7; do KIT_TAB=t31 "$@" task new "審 $i" >/dev/null 2>&1; KIT_TAB=t31 "$@" task act $i "等審查" --wait review:82571fa4cc >/dev/null 2>&1; done
+      for i in 1 2 3 4 5 6 7 8; do KIT_TAB=t31 "$@" task new "審 $i" >/dev/null 2>&1; KIT_TAB=t31 "$@" task act $i "等審查" --wait review:82571fa4cc >/dev/null 2>&1; done
       KIT_TAB=t32 "$@" task say 1 "#5792 新頭 82571fa4 給過（紀錄在檔裡），對。不過請確認 PR 已推到 82571fa4" >/dev/null 2>&1
       KIT_TAB=t32 "$@" task say 2 "82571fa4 看了，還不過" >/dev/null 2>&1
       KIT_TAB=t32 "$@" task say 3 "82571fa4 給過了嗎？" >/dev/null 2>&1; KIT_TAB=t32 "$@" task say 4 "等 t1h 給過 82571fa4 再合" >/dev/null 2>&1
       KIT_TAB=t32 "$@" task say 5 "請 t1h 給過 82571fa4" >/dev/null 2>&1; KIT_TAB=t32 "$@" task say 6 "82571fa4 給過前請先 rebase" >/dev/null 2>&1
-      KIT_TAB=t32 "$@" task say 7 "不會給過 82571fa4" >/dev/null 2>&1
-      for i in 1 2 3 4 5 6 7; do awk -F'\t' -v i=$i '$2 == "met" { print i, $6 }' "$AGENTKIT_CONFIG/notes/tasks/$i.tsv"; done )
+      KIT_TAB=t32 "$@" task say 7 "不會給過 82571fa4" >/dev/null 2>&1; KIT_TAB=t32 "$@" task say 8 "82571fa4 給過的那版有 bug，要改" >/dev/null 2>&1
+      for i in 1 2 3 4 5 6 7 8; do awk -F'\t' -v i=$i '$2 == "met" { print i, $6 }' "$AGENTKIT_CONFIG/notes/tasks/$i.tsv"; done )
 }
 rc1=$(rvc "$KIT")
-check "review verdict: 「<sha> 給過…不過…」 ok, 「還不過」 fail; 給過了嗎？, 等…給過, 請…給過, 給過前, 不會給過: none (#305)" '[ "$rc1" = "$(printf "1 1|ok\n2 1|fail")" ]'
+check "review verdict: 「<sha> 給過…不過…」 ok, 「還不過」 fail; 給過了嗎？, 等…給過, 請…給過, 給過前, 不會給過: none; 給過的那版…要改: fail (#305)" '[ "$rc1" = "$(printf "1 1|ok\n2 1|fail\n8 1|fail")" ]'
 if [ -n "$PWSH" ]; then rc2=$(rvc "$PWSH" -NoProfile -File "$HERE/../windows/kit.ps1")
     check "kit.ps1 review verdict 不過: the same (#305)" '[ "$rc2" = "$rc1" ]'; fi
 # ---------- kit event ci … ok: the commit's Action: K marked done on its Task: card; kit task check-commit checks Action: (卡 #71 行動 16) ----------

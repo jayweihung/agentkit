@@ -4250,7 +4250,7 @@ mod t {
         assert!(explicit_ok("給過 82571FA4".as_bytes(), k) && explicit_ok("82571fa給過".as_bytes(), k));
         assert!(!explicit_ok("不給過 82571fa4".as_bytes(), k) && !explicit_ok("82571fa4 退一點，改好我就給過".as_bytes(), k));
         assert!(!explicit_ok("1234567aa 給過".as_bytes(), k));
-        for x in ["等 t1h 給過 82571fa4 再合", "請 t1h 給過 82571fa4", "82571fa4 給過前請先 rebase", "不會給過 82571fa4", "82571fa4 給過後再推"] {
+        for x in ["等 t1h 給過 82571fa4 再合", "請 t1h 給過 82571fa4", "82571fa4 給過前請先 rebase", "不會給過 82571fa4", "82571fa4 給過後再推", "82571fa4 給過的那版有 bug"] {
             assert!(!explicit_ok(x.as_bytes(), k) && !clean_word(x.as_bytes(), "給過".as_bytes()), "{x}");
         }
         assert!(clean_word("看過了，可以合".as_bytes(), "可以".as_bytes()) && !clean_word("改好才可以合".as_bytes(), "可以".as_bytes()));
@@ -4270,7 +4270,7 @@ fn clause_before(tx: &[u8], p: usize) -> &[u8] {
     &h[s..]
 }
 /// (#305) word W at byte P of TX is said, not waited for or asked: nothing of 等 請 待 要 才 會 能 先 不 沒 未 in its clause before it,
-/// none of 前 後 嗎 再 才 right after it (spaces and 了 skipped)
+/// none of 前 後 嗎 再 才 的 right after it (spaces and 了 skipped)
 fn clean_at(tx: &[u8], p: usize, w: usize) -> bool {
     let c = clause_before(tx, p);
     if ["等", "請", "待", "要", "才", "會", "能", "先", "不", "沒", "未"].iter().any(|b| has(c, b.as_bytes())) {
@@ -4286,7 +4286,7 @@ fn clean_at(tx: &[u8], p: usize, w: usize) -> bool {
             break;
         }
     }
-    !["前", "後", "嗎", "再", "才"].iter().any(|b| a.starts_with(b.as_bytes()))
+    !["前", "後", "嗎", "再", "才", "的"].iter().any(|b| a.starts_with(b.as_bytes()))
 }
 /// (#305) TX has word W somewhere it is said (clean_at)
 fn clean_word(tx: &[u8], w: &[u8]) -> bool {
