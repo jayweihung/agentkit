@@ -176,8 +176,8 @@ runh() { # runh b|r STEP_N STDIN SETTINGS ARGS... : one step in state folder $T/
     for f in "$S"/ctx/detail-[0-9]*.json; do [ -f "$f" ] && mv "$f" "$S/ctx/detail-P"; done
 }
 rm -rf "$T/sr"; cp -R "$S0" "$T/sr"
-# gh FILE... : their bytes' sha256 (12), this run's folder T as "T", this machine's name as "H", status's user and hash (T in it) as U, X; sd : the state folder's (each file's path and bytes)
-gh() { perl -0777 -pe 's/\Q$ENV{T}\E/T/g; s/(?<![A-Za-z0-9.-])\Q$ENV{KH}\E(?![A-Za-z0-9.-])/H/g; s/"user": "[^"]*"/"user": "U"/g; s/"hash": "[0-9a-f]*"/"hash": "X"/g' "$@" | { sha256sum 2>/dev/null || shasum -a 256; } | cut -c1-12; }
+# gh FILE... : their bytes' sha256 (12), this run's folder T as "T", this machine's name as "H", status's user, hash (T in it), kit and api version as U, X, V; sd : the state folder's (each file's path and bytes)
+gh() { perl -0777 -pe 's/\Q$ENV{T}\E/T/g; s/(?<![A-Za-z0-9.-])\Q$ENV{KH}\E(?![A-Za-z0-9.-])/H/g; s/"user": "[^"]*"/"user": "U"/g; s/"hash": "[0-9a-f]*"/"hash": "X"/g; s/^  "(kit|api)": "[0-9.]*",$/  "$1": "V",/mg' "$@" | { sha256sum 2>/dev/null || shasum -a 256; } | cut -c1-12; }
 sd() { ( cd "$T/sr" && find . -type f | LC_ALL=C sort | while IFS= read -r x; do printf '%s\n' "$x"; gh "$x"; done ) | gh; }
 KH=$(hostname -s 2>/dev/null || uname -n); export T KH; RG="$HERE/sh/rs-hooks-gold.txt"; : > "$T/hgold"
 i=0
