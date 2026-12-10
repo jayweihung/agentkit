@@ -14,6 +14,7 @@ pub mod pend_ans;
 pub mod rest;
 pub mod push;
 pub mod sh;
+pub mod status;
 pub mod stop;
 pub mod task_w;
 

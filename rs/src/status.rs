@@ -1,0 +1,622 @@
+//! kit status --json in Rust (#291): what the Kit panel and the phone ask every few seconds, the same bytes as unix/kit's
+//! cmd_status. unix/kit hands it over before it reads the rest of itself. Exit 3 (nothing printed): words it does not take
+//! (bash says them), approvals (machine.yaml approvals=: signed lists, root's kind of account).
+//! --with patrol,mine: kit office patrol|mine --json run as unix/kit (its own process), as bash runs cmd_office for them.
+
+use crate::card::Card;
+use crate::sh::*;
+use crate::task_w::fallback;
+use crate::Kit;
+use std::path::{Path, PathBuf};
+use std::process::{Command, Stdio};
+
+fn env(k: &str) -> B {
+    std::env::var_os(k).map(|v| v.into_encoded_bytes()).unwrap_or_default()
+}
+/// $(cat FILE): its bytes, the new lines at the end off; none when it is not there
+fn cat_file(f: &Path) -> Option<B> {
+    std::fs::read(f).ok().map(chomp)
+}
+fn chomp(mut b: B) -> B {
+    while b.last() == Some(&b'\n') {
+        b.pop();
+    }
+    b
+}
+/// awk's NF: some field (not only blanks)
+fn nf(l: &[u8]) -> bool {
+    l.iter().any(|&c| !matches!(c, b' ' | b'\t'))
+}
+fn or_null(x: &[u8]) -> B {
+    if x.is_empty() {
+        b"null".to_vec()
+    } else {
+        json_s(x)
+    }
+}
+/// chan_list's q: \ and " escaped, control bytes out
+fn q(s: &[u8]) -> B {
+    let mut o = vec![b'"'];
+    for &c in s {
+        match c {
+            b'\\' => o.extend_from_slice(b"\\\\"),
+            b'"' => o.extend_from_slice(b"\\\""),
+            0..=0x1f => {}
+            _ => o.push(c),
+        }
+    }
+    o.push(b'"');
+    o
+}
+/// "\n    a,\n    b\n  " of the lines with something in them (kit status's lists)
+fn items(lines: &[u8]) -> B {
+    let mut o = B::new();
+    let mut n = 0;
+    for l in lines.split(|&c| c == b'\n').filter(|l| nf(l)) {
+        o.extend_from_slice(if n > 0 { b",\n    " } else { b"\n    " });
+        o.extend_from_slice(l);
+        n += 1;
+    }
+    if n > 0 {
+        o.extend_from_slice(b"\n  ");
+    }
+    o
+}
+fn git(d: &Path, a: &[&str]) -> Option<B> {
+    let o = Command::new("git").arg("-C").arg(d).args(a).stdin(Stdio::null()).stderr(Stdio::null()).output().ok()?;
+    o.status.success().then(|| chomp(o.stdout))
+}
+/// head_sha DIR : HEAD when DIR is a git clone
+fn head_sha(d: &Path) -> B {
+    if !d.join(".git").exists() {
+        return B::new();
+    }
+    git(d, &["rev-parse", "-q", "--verify", "HEAD"]).unwrap_or_default()
+}
+/// basename X [.git]
+fn basename(x: &[u8], suf: &[u8]) -> B {
+    let mut s = x;
+    while s.len() > 1 && s.last() == Some(&b'/') {
+        s = &s[..s.len() - 1];
+    }
+    if s == b"/" {
+        return s.to_vec();
+    }
+    let b = &s[s.iter().rposition(|&c| c == b'/').map_or(0, |i| i + 1)..];
+    match b.strip_suffix(suf) {
+        Some(r) if !r.is_empty() && !suf.is_empty() => r.to_vec(),
+        _ => b.to_vec(),
+    }
+}
+/// is_url : scheme://..., user@host:path, host:path (git's scp form; C: a drive)
+fn is_url(x: &[u8]) -> bool {
+    if index_of(x, b"://").is_some() || x.iter().position(|&c| c == b'@').is_some_and(|a| x[a + 1..].contains(&b':')) {
+        return true;
+    }
+    let drive = x.len() >= 2 && x[0].is_ascii_alphabetic() && x[1] == b':' && (x.len() == 2 || matches!(x[2], b'\\' | b'/'));
+    if drive || x.starts_with(b"/") || x.starts_with(b"./") || x.starts_with(b"../") || x.starts_with(b"~") {
+        return false;
+    }
+    match x.iter().position(|&c| c == b':') {
+        Some(i) => i > 0 && !x[..i].contains(&b'/'),
+        None => false,
+    }
+}
+/// url_safe : a URL without user:password@
+fn url_safe(x: &[u8]) -> B {
+    if x.first().is_some_and(|c| c.is_ascii_alphabetic()) {
+        let k = x.iter().take_while(|&&c| c.is_ascii_alphanumeric() || b"+.-".contains(&c)).count();
+        if x[k..].starts_with(b"://") {
+            let h = k + 3;
+            let u = x[h..].iter().take_while(|&&c| c != b'/' && c != b'@').count();
+            if x.get(h + u) == Some(&b'@') {
+                return cat(&[&x[..h], &x[h + u + 1..]]);
+            }
+        }
+    }
+    x.to_vec()
+}
+
+struct St {
+    kit: Kit,
+    sh: Sh,
+    lib: PathBuf,
+    now: i64,
+    lite: bool,
+    fl: Option<B>,
+    yaml: std::cell::OnceCell<(B, B)>,
+}
+
+impl St {
+    fn want(&self, x: &str) -> bool {
+        match &self.fl {
+            None => true,
+            Some(f) if f.is_empty() => true,
+            Some(f) => index_of(&cat(&[b",", f, b","]), format!(",{x},").as_bytes()).is_some(),
+        }
+    }
+    /// yget machine.yaml KEY (yaml.awk, as bash runs it): (its lines, what it said on stderr)
+    fn yget(&self, k: &[u8]) -> (B, B) {
+        let (out, err) = self.yaml.get_or_init(|| {
+            let f = self.kit.conf.join("machine.yaml");
+            if !f.is_file() {
+                return (B::new(), B::new());
+            }
+            Command::new("awk").env("LC_ALL", "C").arg("-f").arg(self.lib.join("yaml.awk")).arg(&f).stdin(Stdio::null()).output().map_or((B::new(), B::new()), |o| (o.stdout, o.stderr))
+        });
+        let mut v = B::new();
+        for l in lines(out) {
+            let t = l.iter().position(|&c| c == b'\t');
+            let p = &l[..t.unwrap_or(l.len())];
+            if p == k || p == cat(&[k, b"[]"]).as_slice() {
+                v.extend_from_slice(t.map_or(&b""[..], |t| &l[t + 1..]));
+                v.push(b'\n');
+            }
+        }
+        (chomp(v), err.clone())
+    }
+
+    /// chan_list json: each channel office.conf names or a card has, by name
+    fn channels(&self) -> B {
+        let (ob, _) = self.sh.boss();
+        let conf = std::fs::read(self.kit.conf.join("office.conf")).unwrap_or_default();
+        // chan_conf: "name TAB repos TAB agents TAB lead" (a key twice: the first), sorted
+        let mut seen: Vec<(B, B)> = Vec::new();
+        let mut vals: Vec<((B, B), B)> = Vec::new();
+        for l in lines(&conf) {
+            let l = l.strip_suffix(b"\r").unwrap_or(l);
+            let Some(r) = l.strip_prefix(b"channel.") else { continue };
+            let nl = r.iter().take_while(|&&c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == b'-').count();
+            if nl == 0 || r[0] == b'-' || r.get(nl) != Some(&b'.') {
+                continue;
+            }
+            let (n, rest) = (&r[..nl], &r[nl + 1..]);
+            let Some(f) = [&b"repos"[..], b"agents", b"lead"].into_iter().find(|f| rest.starts_with(f) && rest.get(f.len()) == Some(&b'=')) else { continue };
+            let key = (n.to_vec(), f.to_vec());
+            if vals.iter().any(|(k, _)| *k == key) {
+                continue;
+            }
+            vals.push((key, rest[f.len() + 1..].to_vec()));
+            if !seen.iter().any(|(x, _)| x == n) {
+                seen.push((n.to_vec(), B::new()));
+            }
+        }
+        let get = |n: &[u8], f: &[u8]| vals.iter().find(|(k, _)| k.0 == n && k.1 == f).map(|x| x.1.clone()).unwrap_or_default();
+        let mut cc: Vec<B> = seen.iter().map(|(n, _)| cat(&[n, b"\t", &get(n, b"repos"), b"\t", &get(n, b"agents"), b"\t", &get(n, b"lead")])).collect();
+        cc.sort();
+        // the records chan_list's awk reads: c (conf), t (each card's channel and state), l (each lead's tab)
+        let mut recs: Vec<B> = cc.iter().map(|l| cat(&[b"c\t", l])).collect();
+        for (n, d) in self.kit.task_files() {
+            if let Some((ch, st)) = Card::from_bytes(&n, &d).chan() {
+                recs.push(cat(&[b"t\t", &ch, b"\t", &st]));
+            }
+        }
+        let mut leads: Vec<B> = Vec::new();
+        for l in cc.iter().map(|l| l.as_slice()).chain(std::iter::once(&b"\x00"[..])) {
+            let x = if l == b"\x00" {
+                ob.clone()
+            } else {
+                let f: Vec<&[u8]> = l.split(|&c| c == b'\t').collect();
+                let mut x = if f.get(3).is_some_and(|v| !v.is_empty()) { f[3] } else { f.get(2).copied().unwrap_or(b"") };
+                if let Some(i) = x.iter().position(|&c| c == b',') {
+                    x = &x[..i];
+                }
+                if x.is_empty() {
+                    ob.clone()
+                } else {
+                    x.to_vec()
+                }
+            };
+            if nf(&x) && !x.contains(&b'\n') && !leads.contains(&x) {
+                leads.push(x);
+            }
+        }
+        for x in &leads {
+            if let Some(t) = self.sh.agent_tab(x) {
+                recs.push(cat(&[b"l\t", x, b"\t", &t]));
+            }
+        }
+        // the awk: by channel
+        let mut names: Vec<B> = Vec::new();
+        let (mut cf, mut lt): (Vec<(B, [B; 3])>, Vec<(B, B)>) = (Vec::new(), Vec::new());
+        let mut cnt: Vec<((B, B), i64)> = Vec::new();
+        for r in &recs {
+            let f: Vec<&[u8]> = r.split(|&c| c == b'\t').collect();
+            let g = |i: usize| f.get(i).copied().unwrap_or(b"").to_vec();
+            match f[0] {
+                b"c" => {
+                    cf.retain(|x| x.0 != g(1));
+                    cf.push((g(1), [g(2), g(3), g(4)]));
+                    if !names.contains(&g(1)) {
+                        names.push(g(1));
+                    }
+                }
+                b"t" if !g(1).is_empty() => {
+                    if !names.contains(&g(1)) {
+                        names.push(g(1));
+                    }
+                    match cnt.iter_mut().find(|x| x.0 == (g(1), g(2))) {
+                        Some(x) => x.1 += 1,
+                        None => cnt.push(((g(1), g(2)), 1)),
+                    }
+                }
+                b"l" => {
+                    lt.retain(|x| x.0 != g(1));
+                    lt.push((g(1), g(2)));
+                }
+                _ => {}
+            }
+        }
+        let arr = |s: &[u8]| {
+            let mut o = b"[".to_vec();
+            let mut n = 0;
+            for a in s.split(|&c| c == b',').filter(|a| !a.is_empty() && !s.is_empty()) {
+                if n > 0 {
+                    o.extend_from_slice(b", ");
+                }
+                o.extend_from_slice(&q(a));
+                n += 1;
+            }
+            o.push(b']');
+            o
+        };
+        let mut out: Vec<B> = Vec::new();
+        for c in &names {
+            let conf = cf.iter().find(|x| &x.0 == c);
+            let (r, g, l) = conf.map_or((B::new(), B::new(), B::new()), |x| (x.1[0].clone(), x.1[1].clone(), x.1[2].clone()));
+            let mut ld = if l.is_empty() { g.clone() } else { l };
+            if let Some(i) = ld.iter().position(|&x| x == b',') {
+                ld.truncate(i);
+            }
+            if ld.is_empty() {
+                ld = ob.clone();
+            }
+            let mut t = B::new();
+            for (i, st) in ["new", "doing", "review", "verify", "done"].iter().enumerate() {
+                let k = cnt.iter().find(|x| x.0 .0 == *c && x.0 .1 == st.as_bytes()).map_or(0, |x| x.1);
+                t.extend_from_slice(format!("{}\"{st}\": {k}", if i > 0 { ", " } else { "" }).as_bytes());
+            }
+            let ltab = lt.iter().find(|x| x.0 == ld).map_or(b"null".to_vec(), |x| q(&x.1));
+            let o = cat(&[
+                b"{\"name\": ",
+                &q(c),
+                b", \"repos\": ",
+                &arr(&r),
+                b", \"agents\": ",
+                &arr(&g),
+                b", \"configured\": ",
+                if conf.is_some() { b"true" } else { b"false" },
+                b", \"tasks\": {",
+                &t,
+                b"}, \"lead\": ",
+                &q(&ld),
+                b", \"lead_tab\": ",
+                &ltab,
+                b"}",
+            ]);
+            out.push(cat(&[c, b"\t", &o]));
+        }
+        out.sort();
+        let mut o = B::new();
+        for l in &out {
+            let x = &l[l.iter().position(|&c| c == b'\t').unwrap() + 1..];
+            if !nf(x) {
+                continue;
+            }
+            if !o.is_empty() {
+                o.extend_from_slice(b", ");
+            }
+            o.extend_from_slice(x);
+        }
+        o
+    }
+
+    /// hold_conf, and hold_now: inside it (one it cannot read: inside too)
+    fn hold(&self) -> (B, bool) {
+        let h = self.sh.office_get("hold");
+        let h: Vec<&[u8]> = h.split(|&c| matches!(c, b' ' | b'\t')).filter(|w| !w.is_empty()).collect();
+        let h = h.join(&b' ');
+        if h.is_empty() {
+            return (h, false);
+        }
+        let t = &h[..h.iter().position(|&c| c == b' ').unwrap_or(h.len())];
+        let mut d = &h[t.len()..];
+        d = d.strip_prefix(b" ").unwrap_or(d);
+        let d: &[u8] = if d.is_empty() { b"1-5" } else { d };
+        let hm = |x: &[u8]| x.len() == 5 && x[2] == b':' && ((x[0] <= b'1' && x[0].is_ascii_digit() && x[1].is_ascii_digit()) || (x[0] == b'2' && (b'0'..=b'3').contains(&x[1]))) && (b'0'..=b'5').contains(&x[3]) && x[4].is_ascii_digit();
+        let tok = t.len() == 11 && t[5] == b'-' && hm(&t[..5]) && hm(&t[6..]);
+        let dok = d.len() == 3 && d[1] == b'-' && (b'1'..=b'7').contains(&d[0]) && (b'1'..=b'7').contains(&d[2]);
+        if !tok || !dok {
+            return (h.clone(), true);
+        }
+        let n: i64 = date(&["+%u"]).unwrap_or_default().trim().parse().unwrap_or(0);
+        let (a, b) = ((d[0] - b'0') as i64, (d[2] - b'0') as i64);
+        let day = if a <= b { n >= a && n <= b } else { n >= a || n <= b };
+        if !day {
+            return (h.clone(), false);
+        }
+        let n = date(&["+%H:%M"]).unwrap_or_default().into_bytes();
+        let (a, b) = (&t[..5], &t[6..]);
+        let n = n.as_slice();
+        let inside = if a > b { n >= a || n <= b } else { n >= a && n <= b };
+        (h.clone(), inside)
+    }
+
+    /// relaunch_json: the agents to start again (relaunch.tsv, their program still there); none inside hold=
+    fn relaunch(&self, held: bool) -> B {
+        let Ok(d) = std::fs::read(self.kit.conf.join("relaunch.tsv")) else { return B::new() };
+        if held {
+            return B::new();
+        }
+        let mut o = B::new();
+        let mut rest = d.as_slice();
+        while let Some(e) = rest.iter().position(|&c| c == b'\n') {
+            let l = &rest[..e];
+            rest = &rest[e + 1..];
+            // IFS=TAB read -r a t w p: tabs at the ends off, a run of them one break, the last one takes the rest
+            let mut f: Vec<B> = Vec::new();
+            let mut s = l;
+            while s.first() == Some(&b'\t') {
+                s = &s[1..];
+            }
+            for k in 0..4 {
+                if k == 3 {
+                    let mut e = s.len();
+                    while e > 0 && s[e - 1] == b'\t' {
+                        e -= 1;
+                    }
+                    f.push(s[..e].to_vec());
+                    break;
+                }
+                let i = s.iter().position(|&c| c == b'\t').unwrap_or(s.len());
+                f.push(s[..i].to_vec());
+                s = &s[i..];
+                while s.first() == Some(&b'\t') {
+                    s = &s[1..];
+                }
+            }
+            let l: Vec<B> = f.into_iter().map(|x| x.into_iter().filter(|&c| c != 0).collect()).collect();
+            if l[0].is_empty() {
+                continue;
+            }
+            if !l[3].is_empty() && !Command::new("kill").arg("-0").arg(s_(&l[3])).stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null()).status().is_ok_and(|x| x.success()) {
+                continue;
+            }
+            if !o.is_empty() {
+                o.extend_from_slice(b", ");
+            }
+            o.extend_from_slice(&cat(&[b"{\"address\": ", &json_s(&l[0]), b", \"tool\": ", &json_s(&l[1]), b", \"what\": ", &json_s(&l[2]), b"}"]));
+        }
+        o
+    }
+
+    /// compact_json: the 自動壓縮 states of the last 30 minutes
+    fn compact(&self) -> B {
+        let Ok(d) = std::fs::read(self.kit.conf.join("compact.tsv")) else { return B::new() };
+        let mut o = B::new();
+        for l in lines(&d) {
+            let f: Vec<&[u8]> = l.split(|&c| c == b'\t').collect();
+            if f.len() >= 3 && digits(f[2]) && self.now as f64 - crate::awk::num(f[2]) <= 1800.0 {
+                if !o.is_empty() {
+                    o.extend_from_slice(b", ");
+                }
+                o.extend_from_slice(&cat(&[b"{\"address\": \"", f[0], b"\", \"state\": \"", f[1], b"\", \"at\": ", f[2], b"}"]));
+            }
+        }
+        o
+    }
+
+    fn build(&self, with: &[B]) -> B {
+        let ver = cat_file(&self.lib.join("VERSION")).or_else(|| cat_file(&self.lib.join("../VERSION"))).unwrap_or_else(|| b"dev".to_vec());
+        let user = cmd_out("id", &["-un"]).unwrap_or_default();
+        let mut o = cat(&[b"{\n  \"kit\": ", &json_s(&ver), b",\n  \"api\": ", &json_s(&api()), b",\n  \"user\": ", &json_s(&user), b",\n  \"at\": ", self.now.to_string().as_bytes()]);
+        if self.want("self") {
+            let mut sf = b"null".to_vec();
+            let repo = cat_file(&self.lib.join(".repo")).unwrap_or_default();
+            if !repo.is_empty() {
+                let rp = p(&repo);
+                let mut name = basename(&repo, b"");
+                if rp.join(".git").exists() {
+                    if let Some(u) = git(&rp, &["remote", "get-url", "origin"]).filter(|u| !u.is_empty()) {
+                        name = basename(&u, b".git");
+                    }
+                }
+                let c = cat_file(&self.lib.join(".rev")).unwrap_or_else(|| head_sha(&rp));
+                sf = cat(&[b"{\"name\": ", &json_s(&name), b", \"commit\": ", &or_null(&c), b", \"approved\": null}"]);
+            }
+            o.extend_from_slice(&cat(&[b",\n  \"self\": ", &sf]));
+        }
+        if self.want("approvals") {
+            o.extend_from_slice(b",\n  \"approvals\": null");
+        }
+        if self.want("pending") {
+            o.extend_from_slice(&cat(&[b",\n  \"pending\": [", &items(&self.kit.pending_lines()), b"]"]));
+        }
+        if self.want("tasks") {
+            o.extend_from_slice(&cat(&[b",\n  \"tasks\": [", &items(&self.kit.task_status(self.lite)), b"]"]));
+        }
+        if self.want("office") {
+            let (ob, ok) = self.sh.boss();
+            let t = if ok { self.sh.agent_tab(&ob).unwrap_or_default() } else { B::new() };
+            o.extend_from_slice(&cat(&[b",\n  \"office\": {\"boss\": ", &json_s(&ob), b", \"tab\": ", &or_null(&t), b"}"]));
+        }
+        if self.want("channels") {
+            o.extend_from_slice(&cat(&[b",\n  \"channels\": [", &self.channels(), b"]"]));
+        }
+        if self.want("sources") {
+            let (src, err) = self.yget(b"sources");
+            put(true, &err);
+            o.extend_from_slice(b",\n  \"sources\": [");
+            let mut first = true;
+            let ksrc = match std::env::var_os("AGENTKIT_SOURCES").filter(|v| !v.is_empty()) {
+                Some(v) => PathBuf::from(v),
+                None => PathBuf::from(std::env::var_os("HOME").unwrap_or_default()).join("agentkit"),
+            };
+            for s in src.split(|&c| c == b'\n').filter(|s| !s.is_empty()) {
+                if !first {
+                    o.push(b',');
+                }
+                first = false;
+                let name = basename(s, b".git");
+                let d0 = if is_url(s) { ksrc.join(p(&name)) } else { p(s) };
+                let d = std::fs::canonicalize(&d0).ok().filter(|x| x.is_dir()).unwrap_or(d0);
+                o.extend_from_slice(&cat(&[
+                    b"\n    {\"name\": ",
+                    &json_s(&name),
+                    b", \"source\": ",
+                    &json_s(&url_safe(s)),
+                    b", \"dir\": ",
+                    &json_s(&pb(&d)),
+                    b", \"commit\": ",
+                    &or_null(&head_sha(&d)),
+                    b", \"approved\": null}",
+                ]));
+            }
+            o.extend_from_slice(if first { b"]" } else { b"\n  ]" });
+        }
+        if self.want("answered") {
+            let log = std::fs::read(self.kit.conf.join("decisions.log")).unwrap_or_default();
+            o.extend_from_slice(&cat(&[b",\n  \"answered\": [", &crate::pending::answered(&log, self.now as f64), b"]"]));
+        }
+        if self.want("relaunch") {
+            let (h, held) = self.hold();
+            o.extend_from_slice(&cat(&[b",\n  \"hold\": ", &if held { json_s(&h) } else { b"null".to_vec() }]));
+            o.extend_from_slice(&cat(&[b",\n  \"relaunch\": [", &self.relaunch(held), b"]"]));
+        }
+        if self.want("compact") {
+            o.extend_from_slice(&cat(&[b",\n  \"compact\": [", &self.compact(), b"]"]));
+        }
+        for w in with {
+            o.extend_from_slice(&cat(&[b",\n  \"", w, b"\": "]));
+            let h = office_json(w, self.lite);
+            o.extend_from_slice(if h.is_empty() { b"null" } else { &h });
+        }
+        o.extend_from_slice(b"\n}\n");
+        o
+    }
+}
+fn s_(b: &[u8]) -> String {
+    s(b)
+}
+
+/// kit office patrol|mine --json (unix/kit, KIT_RS_SH): its output, else nothing
+fn office_json(w: &[u8], lite: bool) -> B {
+    use std::os::unix::ffi::OsStrExt;
+    let k = std::env::var_os("KIT_RS_SH").filter(|v| !v.is_empty()).unwrap_or_else(|| "kit".into());
+    let mut c = Command::new(k);
+    c.arg("office").arg(std::ffi::OsStr::from_bytes(w)).arg("--json").stdin(Stdio::null()).stderr(Stdio::null());
+    if lite {
+        c.env("TASK_LITE", "1");
+    }
+    c.output().map(|o| chomp(o.stdout)).unwrap_or_default()
+}
+
+/// KIT_API: unix/kit's (KIT_RS_SH), its line near the top
+fn api() -> B {
+    let f = std::env::var_os("KIT_RS_SH").filter(|v| !v.is_empty()).map(PathBuf::from);
+    let d = f.and_then(|f| std::fs::read(f).ok()).unwrap_or_default();
+    for l in d.split(|&c| c == b'\n').take(400) {
+        if let Some(v) = l.strip_prefix(b"KIT_API=") {
+            return v.iter().take_while(|&&c| !matches!(c, b' ' | b'\t' | b'\r')).copied().collect();
+        }
+    }
+    B::new()
+}
+
+/// sha256 of stdin's first 16 (str_hash: sha256sum, else shasum -a 256)
+fn str_hash(b: &[u8]) -> B {
+    use std::io::Write;
+    let (c, a): (&str, &[&str]) = if in_path("sha256sum").is_some() { ("sha256sum", &[]) } else { ("shasum", &["-a", "256"]) };
+    let Ok(mut ch) = Command::new(c).args(a).stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::null()).spawn() else { return B::new() };
+    if let Some(mut i) = ch.stdin.take() {
+        let _ = i.write_all(b);
+    }
+    let o = ch.wait_with_output().map(|o| o.stdout).unwrap_or_default();
+    o.split(|&c| c == b'\n').next().unwrap_or(b"").iter().take(16).copied().collect()
+}
+
+/// kit status ARGS (the words after status): its exit code; 3: bash's
+pub fn main(args: &[B]) -> i32 {
+    let (mut js, mut lite, mut fl, mut wi, mut since) = (false, !env("TASK_LITE").is_empty(), None::<B>, B::new(), None::<B>);
+    let mut i = 0;
+    while i < args.len() {
+        match args[i].as_slice() {
+            b"--json" => js = true,
+            b"--lite" => lite = true,
+            b"--fields" | b"--with" | b"--since-hash" if i + 1 < args.len() => {
+                let v = args[i + 1].clone();
+                match args[i].as_slice() {
+                    b"--fields" => fl = Some(v),
+                    b"--with" => wi = v,
+                    _ => since = Some(v),
+                }
+                i += 1;
+            }
+            _ => return fallback("status-usage"),
+        }
+        i += 1;
+    }
+    let words = |x: &[u8]| -> Vec<B> { x.split(|&c| matches!(c, b',' | b' ' | b'\t' | b'\n')).filter(|w| !w.is_empty()).map(|w| w.to_vec()).collect() };
+    let glob = |x: &[u8]| x.iter().any(|c| b"*?[".contains(c));
+    if !js || glob(&wi) || fl.as_deref().is_some_and(glob) {
+        return fallback("status-usage");
+    }
+    let mut with: Vec<B> = Vec::new();
+    for w in words(&wi) {
+        if w != b"patrol" && w != b"mine" {
+            return fallback("status-usage");
+        }
+        if !with.contains(&w) {
+            with.push(w);
+        }
+    }
+    const BLOCKS: [&[u8]; 10] = [b"self", b"approvals", b"pending", b"tasks", b"office", b"channels", b"sources", b"answered", b"relaunch", b"compact"];
+    if fl.as_deref().is_some_and(|f| words(f).iter().any(|w| !BLOCKS.contains(&w.as_slice()))) {
+        return fallback("status-usage");
+    }
+    let kit = Kit::from_env();
+    let sh = Sh::new(kit.conf.clone());
+    let lib = std::env::var_os("KIT_RS_LIB").filter(|v| !v.is_empty()).map(PathBuf::from).unwrap_or_else(|| {
+        std::env::var_os("KIT_RS_SH").map(PathBuf::from).and_then(|f| f.parent().map(|p| p.to_path_buf())).unwrap_or_default()
+    });
+    let now = sh.now();
+    let st = St { kit, sh, lib, now, lite, fl, yaml: std::cell::OnceCell::new() };
+    if !st.yget(b"approvals").0.is_empty() {
+        return fallback("status-approvals");
+    }
+    let o = st.build(&with);
+    match since {
+        None => put(false, &o),
+        Some(sh) => {
+            let o = chomp(o);
+            let mut h = B::new();
+            for l in o.split(|&c| c == b'\n').filter(|l| !l.starts_with(b"  \"at\": ")) {
+                h.extend_from_slice(l);
+                h.push(b'\n');
+            }
+            let h = str_hash(&h);
+            if h == sh {
+                put(false, &cat(&[b"{\"same\": true, \"hash\": \"", &h, b"\"}\n"]));
+            } else {
+                let body = o.strip_suffix(b"\n}").unwrap_or(&o);
+                put(false, &cat(&[body, b",\n  \"hash\": \"", &h, b"\"\n}\n"]));
+            }
+        }
+    }
+    0
+}
+
+#[cfg(test)]
+mod t {
+    use super::*;
+    #[test]
+    fn small() {
+        assert!(is_url(b"https://x/y.git") && is_url(b"git@h:a/b") && is_url(b"h:a/b") && !is_url(b"/a/b") && !is_url(b"C:/x") && !is_url(b"a/b:c") && !is_url(b"~/x"));
+        assert_eq!(url_safe(b"https://u:p@h/x"), b"https://h/x".to_vec());
+        assert_eq!(url_safe(b"git@h:x"), b"git@h:x".to_vec());
+        assert_eq!(basename(b"https://h/a/kit.git", b".git"), b"kit".to_vec());
+        assert_eq!(basename(b"/a/b/", b""), b"b".to_vec());
+        assert_eq!(basename(b".git", b".git"), b".git".to_vec());
+        assert_eq!(items(b"a\n \nb\n"), b"\n    a,\n    b\n  ".to_vec());
+    }
+}

@@ -62,6 +62,7 @@ fn main() {
         Some(b"statusline") => std::process::exit(kit_rs::hooks::statusline_main()),
         Some(b"subagent-hook") => std::process::exit(kit_rs::hooks::subagent_main()),
         Some(b"handoff-hook") => std::process::exit(kit_rs::hooks::handoff_main()),
+        Some(b"status") => std::process::exit(kit_rs::status::main(&raw[1..])), // kit status --json (status.rs)
         _ => {}
     }
     let a: Vec<String> = std::env::args().skip(1).collect();

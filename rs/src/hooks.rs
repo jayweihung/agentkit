@@ -435,8 +435,65 @@ pub fn subagent_main() -> i32 {
         }
     }
     let note = str_of(b"agent_type", &inp);
-    let _ = kit_cmd(&[b"event", b"on", &k, b"done", b"--note", &note]).status();
+    let f = str_of(b"agent_transcript_path", &inp);
+    let r: &[u8] = if f.is_empty() { b"done" } else { std::fs::read(p(&f)).map_or(&b"done"[..], |d| sub_state(&d)) };
+    let mut c = kit_cmd(&[b"event", b"on", &k, r, b"--note", &note]);
+    if r != b"done" {
+        c.env("KIT_EVENT_PROG", "1"); // (kept as its progress, no one woken)
+    }
+    let _ = c.status();
     0
+}
+
+/// SUBAGENT_AWK : a sub-agent's transcript: "done" (its last reply hands back, or nothing it started in the background still
+/// running), else "paused"
+fn sub_state(d: &[u8]) -> &'static [u8] {
+    let mut a: &[u8] = b"";
+    let mut run: Vec<B> = Vec::new();
+    let id = |x: &[u8]| -> Option<B> { let e = x.iter().position(|&c| c == b'"').unwrap_or(x.len()); let v = &x[..e]; (!v.is_empty() && v.iter().all(|c| c.is_ascii_lowercase() || c.is_ascii_digit())).then(|| v.to_vec()) };
+    for l in lines(d) {
+        if index_of(l, b"\"type\":\"assistant\"").is_some() {
+            a = l;
+            continue;
+        }
+        for pat in [&b"\"backgroundTaskId\":\""[..], b"\"status\":\"async_launched\",\"agentId\":\""] {
+            let mut s = l;
+            while let Some(i) = index_of(s, pat) {
+                s = &s[i + pat.len()..];
+                if let Some(x) = id(s) {
+                    if !run.contains(&x) {
+                        run.push(x);
+                    }
+                }
+            }
+        }
+        let mut s = l;
+        while let Some(i) = index_of(s, b"<task-id>") {
+            s = &s[i + 9..];
+            let Some(e) = index_of(s, b"</task-id>") else { break };
+            let x = &s[..e];
+            let mut t = &s[e + 10..];
+            if let Some(j) = index_of(t, b"<task-id>") {
+                t = &t[..j];
+            }
+            if !x.is_empty() && x.iter().all(|c| c.is_ascii_lowercase() || c.is_ascii_digit()) && index_of(t, b"<status>").is_some() {
+                run.retain(|r| r != x);
+            }
+        }
+        let mut s = l;
+        while let Some(i) = index_of(s, b"stopped task: ") {
+            s = &s[i + 14..];
+            let n = s.iter().take_while(|c| c.is_ascii_lowercase() || c.is_ascii_digit()).count();
+            if n > 0 {
+                run.retain(|r| r != &s[..n]);
+            }
+        }
+    }
+    if index_of(a, b"\"name\":\"SubagentHandback\"").is_some() || run.is_empty() {
+        b"done"
+    } else {
+        b"paused"
+    }
 }
 
 /// unix/kit ARGS (KIT_RS_SH), its words not kept

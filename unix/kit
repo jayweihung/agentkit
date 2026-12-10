@@ -37,15 +37,16 @@ case ${1:-}:${2:-}:${KIT_RS:-} in
             case $1:${2:-} in task:say|task:act|task:new|task:set|event:*) ;; *) RS_3=;; esac   # (a read kit-rs said 3 to: rs_try asks it again, and it says 3 again)
             KIT_RS_SH=$0 "$RS_BIN" "$@"; RS_C=$?; [ $RS_C = 3 ] || exit $RS_C; fi;;   # (RS_3: rs_run's would be the same)
 esac
-# kit statusline, subagent-hook, handoff-hook (#291): Claude runs them on every update of its status line, every prompt,
-# every sub-agent: kit-rs of this commit, before bash reads the rest. handoff-hook's stdin kept: kit-rs said 3 (an omp
-# session), bash reads it again
+# kit statusline, subagent-hook, handoff-hook, status (#291): Claude runs them on every update of its status line, every
+# prompt, every sub-agent; the Kit panel and the phone kit status --json every few seconds: kit-rs of this commit, before
+# bash reads the rest. handoff-hook's stdin kept: kit-rs said 3 (an omp session), bash reads it again
 case ${1:-}:${KIT_RS:-} in
     *:off) ;;
-    statusline:*|subagent-hook:*|handoff-hook:*) RS_BIN=${KIT_RS:-$KIT_LIB/kit-rs}
+    statusline:*|subagent-hook:*|handoff-hook:*|status:*) RS_BIN=${KIT_RS:-$KIT_LIB/kit-rs}
         [ -x "$RS_BIN" ] && { RS_C=$(cat "$KIT_LIB/.rev" 2>/dev/null) || RS_C=$(git -C "$KIT_LIB" rev-parse HEAD 2>/dev/null); } &&
             [ -n "$RS_C" ] && [ "$("$RS_BIN" --commit 2>/dev/null)" = "$RS_C" ] || RS_BIN=
         if [ -z "$RS_BIN" ]; then :
+        elif [ "$1" = status ]; then KIT_RS_SH=$0 KIT_RS_LIB=$KIT_LIB "$RS_BIN" "$@"; RS_C=$?; [ $RS_C = 3 ] || exit $RS_C
         elif [ "$1" = handoff-hook ]; then RS_IN=$(cat); KIT_RS_SH=$0 "$RS_BIN" "$@" <<< "$RS_IN"; RS_C=$?; [ $RS_C = 3 ] || exit $RS_C; exec <<< "$RS_IN"
         else KIT_RS_SH=$0 "$RS_BIN" "$@"; exit $?; fi;;
 esac
@@ -2753,14 +2754,28 @@ EOF
     else printf '%s\n' "${name:-Claude}"; fi
 }
 HANDOFF_AT="80 90"   # the context's % at which Claude is told (once each) to write HANDOFF.md before going on
+# A sub-agent's transcript (agent_transcript_path): "done" when it handed back (its last reply calls SubagentHandback), else
+# "paused" while work it started in the background (a Bash command's backgroundTaskId, an Agent launched async) has no
+# <task-id> notice with a <status> (or TaskStop's "stopped task:") yet: Claude Code runs SubagentStop each time a sub-agent
+# ends a turn, a sub-agent waiting for its own background work too (#152 action 70). Else (no transcript: as before) done.
+SUBAGENT_AWK='index($0, "\"type\":\"assistant\"") { a = $0; next }
+    { s = $0; while ((i = index(s, "\"backgroundTaskId\":\""))) { s = substr(s, i + 20); x = s; sub(/".*/, "", x); if (x ~ /^[a-z0-9]+$/) r[x] = 1 }
+      s = $0; while ((i = index(s, "\"status\":\"async_launched\",\"agentId\":\""))) { s = substr(s, i + 37); x = s; sub(/".*/, "", x); if (x ~ /^[a-z0-9]+$/) r[x] = 1 }
+      s = $0; while ((i = index(s, "<task-id>"))) { s = substr(s, i + 9); e = index(s, "</task-id>"); if (!e) break
+          x = substr(s, 1, e - 1); t = substr(s, e + 10); j = index(t, "<task-id>"); if (j) t = substr(t, 1, j - 1); if (x ~ /^[a-z0-9]+$/ && index(t, "<status>")) delete r[x] }
+      s = $0; while ((i = index(s, "stopped task: "))) { s = substr(s, i + 14); if (match(s, /^[a-z0-9]+/)) delete r[substr(s, 1, RLENGTH)] } }
+    END { if (index(a, "\"name\":\"SubagentHandback\"")) { print "done"; exit } for (x in r) { print "paused"; exit } print "done" }'
 cmd_subagent_hook() { # Claude's SubagentStop hook: kit event on subagent-<its agent_id> done, so an action that waits for a sub-agent
-    # working in the background (--wait on:subagent-<agentId the Agent tool gave>) is woken. Says nothing (that would keep the sub-agent going)
-    local in k
+    # working in the background (--wait on:subagent-<agentId the Agent tool gave>) is woken; paused (SUBAGENT_AWK): kept as its
+    # progress, no one woken. Says nothing (that would keep the sub-agent going)
+    local in k f r
     in=$(cat); k=$(str_of agent_id "$in" | tr 'A-Z' 'a-z' | tr -cd 'a-z0-9-'); [ -n "$k" ] || return 0
     k=subagent-$k; k=${k:0:40}                                   # (on:'s key: a-z 0-9 -, 40 at most)
     if [ -z "$(office_get tasks)" ] || [ -n "${KIT_TASKS_HERE:-}" ]; then   # the cards here and none waits for it: not even kept (each sub-agent of each tab)
         [ -n "$(TASK_EVK=on TASK_EVKEY=$k task_list event 2>/dev/null)" ] || return 0; fi
-    ( JSON_OUT=; QUIET=1; cmd_event on "$k" done --note "$(str_of agent_type "$in")" ) >/dev/null 2>&1 3>/dev/null </dev/null || :
+    f=$(str_of agent_transcript_path "$in"); r=done
+    [ -n "$f" ] && [ -f "$f" ] && [ -r "$f" ] && r=$(LC_ALL=C awk "$SUBAGENT_AWK" "$f" 2>/dev/null) && [ -n "$r" ] || r=done
+    ( JSON_OUT=; QUIET=1; [ "$r" = done ] || KIT_EVENT_PROG=1; cmd_event on "$k" "$r" --note "$(str_of agent_type "$in")" ) >/dev/null 2>&1 3>/dev/null </dev/null || :
 }
 cmd_handoff_hook() { # Claude's (and Codex's) UserPromptSubmit hook: what handoff_ctx and card_nudge have to say, as one context
     local in t n

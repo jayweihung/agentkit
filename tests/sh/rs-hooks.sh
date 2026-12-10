@@ -31,6 +31,27 @@ printf '{"type":"event_msg","payload":{"type":"token_count","info":{"total_token
 mkdir -p "$S0/x/.codex/sessions"; cp "$S0/rollout.jsonl" "$S0/x/.codex/sessions/rollout-1.jsonl"
 mkdir -p "$S0/home/.omp/agent/sessions"; printf '{}\n' > "$S0/home/.omp/agent/sessions/o.jsonl"
 
+# kit status --json: channels, cards in them, a question, answers, relaunch and compact lists, sources (a clone, a URL)
+mkdir -p "$S0/notes/pending" "$T/src1" "$T/srcs"; ( cd "$T/src1" && git init -q && git -c user.email=a@b -c user.name=a commit -q --allow-empty -m x ) 2>/dev/null
+printf 'machine=hm\nboss=boss\nchannel.herdr.repos=kit,herdr\nchannel.herdr.agents=dev,qa\nchannel.ops.lead=t7\nchannel.ops.lead=x\nchannel.a-b.agents=\n' > "$S0/office.conf"
+printf 'agent\tboss\n' > "$S0/tabs/t7/tab.tsv"
+{ printf '%s\tnew\t\t\t別的頻道\tnew-ch\n' $((B0 + 5)); printf '%s\tdone\t\t\t好了\t\t測過\n' $((B0 + 7)); } > "$S0/notes/tasks/2.tsv"
+printf '%s\tnew\t\t\t沒頻道\t\n' $((B0 + 6)) > "$S0/notes/tasks/3.tsv"
+printf '%s\n' "" "" "" "$B0" "要你同意：q1" "" "" dev > "$S0/notes/pending/q1"
+printf '%s\tq9\t問題\t好\thm\tt7\tdev\t\t\tdesktop\n' $((B0 + 500)) > "$S0/decisions.log"
+printf 'home/t3\tclaude\trule\t\nt9\tcodex\t\tskill\t999999\nt8\t\tclaude\tx\n' > "$S0/relaunch.tsv"
+printf 't7\tsent\t%s\nt8\tdone\t%s\nbad\n' $((B0 + 2000)) $B0 > "$S0/compact.tsv"
+printf 'sources:\n  - %s\n  - https://u:p@example.com/x/lib.git\nadded: []\n' "$T/src1" > "$S0/machine.yaml"
+# sub-agents' transcripts (SubagentStop's agent_transcript_path): one waiting for its background command (paused), one that
+# handed back with a command still running (done), one whose command's notice came (done)
+TR="$T/tr"; mkdir -p "$TR"; A='{"type":"assistant","message":{"content":[{"type":"text","text":"x"}],"stop_reason":"end_turn"}}'
+BG='{"type":"user","toolUseResult":{"stdout":"","backgroundTaskId":"bq1"}}'; AG='{"type":"user","toolUseResult":{"isAsync":true,"status":"async_launched","agentId":"ag2"}}'
+printf '%s\n' "$BG" "$AG" '{"type":"user","message":{"content":"<task-id>bq1</task-id>\\n<status>completed</status>"}}' "$A" > "$TR/p.jsonl"
+printf '%s\n' "$BG" '{"type":"assistant","message":{"content":[{"type":"tool_use","id":"t","name":"SubagentHandback","input":{}}]}}' '{"type":"user","message":{"content":[{"type":"tool_result"}]}}' > "$TR/h.jsonl"
+printf '%s\n' "$BG" "$AG" '{"type":"user","message":{"content":"<task-id>bq1</task-id><status>failed</status> <task-id>ag2</task-id><status>completed</status>"}}' "$A" > "$TR/n.jsonl"
+printf '%s\n' "$BG" '{"type":"user","message":{"content":"Successfully stopped task: bq1 <task-id>zz</task-id>"}}' "$A" > "$TR/s.jsonl"
+{ printf '%s\tnew\tdev\tt7\t子 agent 的卡\therdr\n' $((B0 + 50)); for x in p1 h1 n1 s1; do printf '%s\tact\tdev\tt7\t等 %s\t|\n' $((B0 + 51)) $x; done
+  k=0; for x in p1 h1 n1 s1; do k=$((k + 1)); printf '%s\twait\tdev\tt7\ton:subagent-%s\t%s|\n' $((B0 + 52)) $x $k; done; } > "$S0/notes/tasks/4.tsv"
 SL='{"session_id":"abc-1","transcript_path":"/t/x.jsonl","cwd":"/w","model":{"id":"claude-opus-5-5","display_name":"Opus 5.5"},"workspace":{"project_dir":"/p d"},"context_window":{"context_window_size":400000,"current_usage":{"input_tokens":2,"output_tokens":9,"cache_creation_input_tokens":1146,"cache_read_input_tokens":338452},"used_percentage":84.9},"rate_limits":{"five_hour":{"used_percentage":40.6,"resets_at":1794700000},"seven_day":{"used_percentage":100}}}'
 STEPS=(   # what is on stdin | settings.json (- none) | the command and its words
     "$SL|-|statusline"
@@ -54,7 +75,27 @@ STEPS=(   # what is on stdin | settings.json (- none) | the command and its word
     "{\"session_id\":\"om-1\",\"transcript_path\":\"$S0/home/.omp/agent/sessions/o.jsonl\",\"prompt\":\"hi\"}|-|handoff-hook"
     '{"session_id":"h-1","prompt":"<hc from=\"t9\">[#herdr #1] 我做好了\n第二行</hc> <hc from=\"bad name\">[#x #1] 不算</hc><hc from=\"t3\">沒標卡</hc>"}|-|handoff-hook'
     '{"session_id":"h-2","prompt":"x <hc from=\"home/t2\">[#ops #1] 另一則\t</hc>"}|-|handoff-hook'
+    '|-|status --json'
+    '|-|status --json --lite --fields tasks,channels,office'
+    '|-|status --json --fields self,approvals,pending,sources,answered,relaunch,compact'
+    '|-|status --json --fields tasks, office'
+    '|-|status --json --since-hash 0'
+    '|-|status --json --with mine,mine'
+    '|-|sethold 00:00-23:59 1-7'
+    '|-|status --json --fields relaunch'
+    '|-|sethold 09:00-09:01'
+    '|-|status --json --fields relaunch'
+    '|-|sethold bad'
+    '|-|status --json --fields relaunch'
+    '|-|status'
+    '|-|status --json --fields nope'
+    '|-|setappr'
+    '|-|status --json --fields tasks'
     '{"agent_id":"A1B2","agent_type":"Explore"}|-|subagent-hook'
+    "{\"agent_id\":\"p1\",\"agent_type\":\"x\",\"agent_transcript_path\":\"$TR/p.jsonl\"}|-|subagent-hook"
+    "{\"agent_id\":\"h1\",\"agent_type\":\"x\",\"agent_transcript_path\":\"$TR/h.jsonl\"}|-|subagent-hook"
+    "{\"agent_id\":\"n1\",\"agent_type\":\"x\",\"agent_transcript_path\":\"$TR/n.jsonl\"}|-|subagent-hook"
+    "{\"agent_id\":\"s1\",\"agent_type\":\"x\",\"agent_transcript_path\":\"$TR/s.jsonl\"}|-|subagent-hook"
     '{"agent_id":"zz9","agent_type":"x"}|-|subagent-hook'
     '{"agent_type":"x"}|-|subagent-hook'
 )
@@ -62,7 +103,7 @@ runh() { # runh b|r STEP_N STDIN SETTINGS ARGS... : one step in state folder $T/
     local w=$1 i=$2 in=$3 st=$4 S="$T/s$1"; shift 4
     [ "$st" = - ] && rm -f "$S/home/.claude/settings.json" || printf '%s\n' "$st" > "$S/home/.claude/settings.json"
     printf '%s' "$in" > "$T/in"
-    ( export AGENTKIT_CONFIG="$S" HOME="$S/home" IN="$T/in" PATH="$F:$PATH" KIT_RS_NOW=$((B0 + 100 * i)) HC_TERMINAL_ID=t7 KIT_TAB_PARENTS=0
+    ( export AGENTKIT_CONFIG="$S" HOME="$S/home" AGENTKIT_SOURCES="$T/srcs" IN="$T/in" PATH="$F:$PATH" KIT_RS_NOW=$((B0 + 100 * i)) HC_TERMINAL_ID=t7 KIT_TAB_PARENTS=0
       if [ $w = b ]; then export KIT_RS=off; else export KIT_RS="$F/kit-rs"; fi
       "$F/claude" "$@" > "$T/o.$w" 2> "$T/e.$w"; echo $? > "$T/c.$w"
       case $in in *"<hc from"*) sleep 2;; esac )   # (card_hc's kit task say: in the background)
@@ -73,17 +114,21 @@ rm -rf "$T/sb" "$T/sr"; cp -R "$S0" "$T/sb"; cp -R "$S0" "$T/sr"
 i=0; nc=0; nd=0
 for st in "${STEPS[@]}"; do
     i=$((i + 1)); in=${st%|*|*}; r=${st#"$in|"}; s=${r%%|*}; a=${r#*|}
+    case $a in setappr) for x in sb sr; do printf 'approvals: %s/nope\nsigners: %s/nope\n' "$T" "$T" >> "$T/$x/machine.yaml"; done; continue;; esac
+    case $a in sethold*) for x in sb sr; do printf 'hold=%s\n' "${a#sethold }" >> "$T/$x/office.conf"; done; continue;; esac
     runh b $i "$in" "$s" $a; runh r $i "$in" "$s" $a
     for x in o e c; do nc=$((nc + 1)); cmp -s "$T/$x.b" "$T/$x.r" || { nd=$((nd + 1)); echo "  step $i ($a $in): $x differs"; diff "$T/$x.b" "$T/$x.r" | head -6; }; done
     nc=$((nc + 1)); d=$(diff -r "$T/sb" "$T/sr" 2>&1) || { nd=$((nd + 1)); echo "  step $i ($a $in): state differs"; printf '%s\n' "$d" | head -12; rm -rf "$T/sr"; cp -R "$T/sb" "$T/sr"; }
     cp "$T/o.b" "$T/out.$i"; cp "$T/sr/ctx/claude-P" "$T/kept.$i" 2>/dev/null
 done
-nrs=$(awk '$1 == 0 && $2 ~ /^(statusline|handoff-hook|subagent-hook)$/' "$T/rs-exit" | wc -l | tr -d ' '); nb=$(awk '$1 == 3' "$T/rs-exit" | wc -l | tr -d ' ')
+nrs=$(awk '$1 == 0 && $2 ~ /^(statusline|handoff-hook|subagent-hook|status)$/' "$T/rs-exit" | wc -l | tr -d ' '); nb=$(awk '$1 == 3' "$T/rs-exit" | wc -l | tr -d ' ')
 echo "kit-rs hooks: ${#STEPS[@]} steps, $nc compared, $nd differ; kit-rs did $nrs, left $nb to bash (exit 3)"
 check "statusline, handoff-hook, subagent-hook: kit-rs the same bytes as bash: out, err, exit code, the state folder ($nc compared, $nd differ)" '[ $nd = 0 ] && [ $nc -ge 90 ]'
-check "kit-rs did them all itself but the omp session's handoff-hook" '[ "$nrs" -ge $(( ${#STEPS[@]} - 1 )) ] && [ "$nb" = 1 ] && grep -q "^3 handoff-hook" "$T/rs-exit" && [ "$(grep -c "^0 subagent-hook" "$T/rs-exit")" = 3 ]'
+check "kit-rs did them all itself but the omp session's handoff-hook and status's usage (no --json, a block it does not have, a word too many) and approvals" '[ "$nrs" -ge 40 ] && [ "$nb" = 5 ] && grep -q "^3 handoff-hook" "$T/rs-exit" && [ "$(grep -c "^3 status" "$T/rs-exit")" = 4 ] && [ "$(grep -c "^0 subagent-hook" "$T/rs-exit")" = 7 ]'
+check "status --json: the channels (conf and cards), sources, relaunch (a gone pid out), compact, answered, hold" 'o=$(cat "$T"/out.*); echo "$o" | grep -qF "{\"name\": \"herdr\", \"repos\": [\"kit\", \"herdr\"], \"agents\": [\"dev\", \"qa\"], \"configured\": true" && echo "$o" | grep -qF "\"name\": \"new-ch\"" && echo "$o" | grep -qF "\"source\": \"https://example.com/x/lib.git\"" && echo "$o" | grep -qF "{\"address\": \"home/t3\", \"tool\": \"claude\", \"what\": \"rule\"}" && ! echo "$o" | grep -qF "\"address\": \"t9\"" && echo "$o" | grep -qF "\"hold\": \"00:00-23:59 1-7\"" && echo "$o" | grep -qF "\"hash\": \"" && echo "$o" | grep -qF "\"mine\": {"'
 check "statusline: the line, the numbers kept" 'grep -qF "Opus 5.5 · context 85%（339k / 400k）" "$T/out.1" && grep -qF "\"used\": 339600, \"window\": 400000, \"pct\": 85" "$T/kept.1"'
 check "handoff-hook: told once at 80 %, a nudge for the user's words, Codex's rollout" 'grep -qF "context is 85% full" "$T/out.13" && [ ! -s "$T/out.14" ] && grep -qF "open a card for it first" "$T/out.15" && [ ! -s "$T/out.16" ] && grep -qF "context is 84% full (220k of 258k tokens)" "$T/out.17"'
 check "handoff-hook: the hc messages naming a card kept on it (not a bad name, not one with no card)" 'grep -q "	hc	.*我做好了 第二行" "$T/sr/notes/tasks/1.tsv" && grep -q "	hc	.*另一則" "$T/sr/notes/tasks/1.tsv" && ! grep -q "不算\|沒標卡" "$T/sr/notes/tasks/1.tsv"'
 check "subagent-hook: the action waiting on that sub-agent met" 'grep -q "	met	" "$T/sr/notes/tasks/1.tsv"'
+check "subagent-hook: a sub-agent waiting for its own background work (no handback, a command not done): progress, its wait not met; handed back, or nothing still running: met (#152 action 70)" 'grep -q "	prog	.*	1|paused$" "$T/sr/notes/tasks/4.tsv" && ! grep -q "	met	.*	1|" "$T/sr/notes/tasks/4.tsv" && grep -q "	met	.*	2|done$" "$T/sr/notes/tasks/4.tsv" && grep -q "	met	.*	3|done$" "$T/sr/notes/tasks/4.tsv" && grep -q "	met	.*	4|done$" "$T/sr/notes/tasks/4.tsv" && grep -q "	on	subagent-p1	paused	" "$T/sr/notes/tasks/events.tsv"'
 finish
