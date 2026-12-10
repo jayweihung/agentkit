@@ -69,6 +69,12 @@ fn main() {
     if raw.len() == 1 && raw[0] == b"claude-settings" {
         std::process::exit(kit_rs::claude::settings_main()); // kit sync's ~/.claude/settings.json (claude.rs), for unix/kit's apply_claude
     }
+    if raw.len() == 3 && raw[0] == b"sync-skills" {
+        std::process::exit(kit_rs::sync_skills::main(&raw[1..])); // kit sync's skills (sync_skills.rs), for unix/kit's sync_skills
+    }
+    if raw.len() == 3 && raw[0] == b"sync-mcp-json" {
+        std::process::exit(kit_rs::sync_mcp::main(&raw[1..])); // kit sync's MCP in a tool's JSON (sync_mcp.rs), for unix/kit's sync_mcp_json
+    }
     if !raw.is_empty() && raw[0] == b"json-awk" {
         std::process::exit(kit_rs::json::main(&raw[1..])); // unix/json.awk's reading, printing and ops (json.rs), for the tests and kit-rs itself
     }

@@ -663,6 +663,12 @@ skills_plan() { # skills_plan DIR STATEKIND : what sync_skills will do with the 
 }
 
 sync_skills() { # sync_skills DIR STATEKIND : copy wanted skills (names on stdin) into DIR, as skills_plan says
+    # kit-rs's (sync_skills.rs, #291) when it is there; 3 (nothing written or said): bash's, sync_skills_sh
+    local names rs=3; names=$(cat)
+    if [ -z "${KIT_RS_CHECK:-}" ] && rs_ok; then QUIET=${QUIET:-} ONLY=${ONLY:-} ALL=${ALL:-} FORCE=${FORCE:-} KIT_RS_SH=$0 "$RS_BIN" sync-skills "$1" "$2" <<< "$names"; rs=$?; fi
+    [ $rs != 3 ] || sync_skills_sh "$1" "$2" <<< "$names"
+}
+sync_skills_sh() { # (sync_skills's, bash)
     local dir=$1 kind=$2 names act n sum p dst b
     names=$(cat)
     [ -n "$names" ] && mkdir -p "$dir"
@@ -711,6 +717,12 @@ backup_skill() { # backup_skill DST NAME : move a hand-edited skill copy to kit'
 sync_mcp_json() { # sync_mcp_json FILE STATEKIND : wanted MCP names on stdin -> FILE's mcpServers
     # A server the user already has under that name (not kit's) is never replaced, so never removed either.
     # state.tsv changes only after FILE was written: if that fails, the next sync tries again.
+    # kit-rs's (sync_mcp.rs, #291) when it is there; 3 (nothing written or said): bash's, sync_mcp_json_sh
+    local names rs=3; names=$(cat)
+    if [ -z "${KIT_RS_CHECK:-}" ] && rs_ok; then QUIET=${QUIET:-} ONLY=${ONLY:-} ALL=${ALL:-} KIT_RS_SH=$0 "$RS_BIN" sync-mcp-json "$1" "$2" <<< "$names"; rs=$?; fi
+    [ $rs != 3 ] || sync_mcp_json_sh "$1" "$2" <<< "$names"
+}
+sync_mcp_json_sh() { # (sync_mcp_json's, bash)
     local f=$1 kind=$2 names n p k sum ops old sets="" dels=""
     names=$(cat); ops=$(mktemp "${TMPDIR:-/tmp}/kit-ops.XXXXXX")
     for n in $names; do

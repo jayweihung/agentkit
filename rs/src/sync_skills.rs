@@ -1,0 +1,306 @@
+//! kit sync's skills (unix/kit's skills_plan and sync_skills DIR STATEKIND, names on stdin): each wanted skill's folder
+//! copied into DIR as the plan says (add, update, same, held, missing, foreign, takeover, modified, replace, remove, keep,
+//! drop), a hand-edited copy backed up first (backup_skill), the packages kit installed linked in (link_deps), state.tsv
+//! as bash writes it. The plan is worked out before anything is said or written: a name bash would split or glob, or a
+//! machine.yaml with an error, is exit 3 (bash's). Copying and Python's caches go through cp, find and chmod as bash's do.
+use crate::card::B;
+use crate::check::Ck;
+use crate::items::State;
+use std::path::{Path, PathBuf};
+use std::process::{Command, Stdio};
+
+type R<T> = Result<T, &'static str>;
+const C: &str = "sync-skills";
+
+fn cat(a: &[&[u8]]) -> B {
+    a.concat()
+}
+fn env(k: &str) -> B {
+    std::env::var_os(k).map(|v| v.into_encoded_bytes()).unwrap_or_default()
+}
+fn bp(b: &[u8]) -> PathBuf {
+    PathBuf::from(unsafe { std::ffi::OsStr::from_encoded_bytes_unchecked(b) })
+}
+fn pb(p: &Path) -> B {
+    p.as_os_str().as_encoded_bytes().to_vec()
+}
+fn is_dir(p: &Path) -> bool {
+    std::fs::metadata(p).is_ok_and(|m| m.is_dir())
+}
+/// a word bash's unquoted $names keeps as it is (no blanks, no glob, not an option to grep)
+fn plain(n: &[u8]) -> bool {
+    !n.is_empty() && n[0] != b'-' && !n.iter().any(|c| b" \t\n*?[".contains(c))
+}
+
+/// dir_hash DIR : cksum of "./FILE CRC LEN" lines (find -type f, not .DS_Store nor Python's caches, sorted bytewise)
+pub fn dir_hash(d: &Path) -> B {
+    fn walk(d: &Path, rel: &[u8], out: &mut Vec<B>) {
+        let Ok(rd) = std::fs::read_dir(d) else { return };
+        for e in rd.flatten() {
+            let Ok(t) = e.file_type() else { continue };
+            let name = e.file_name().into_encoded_bytes();
+            let r = cat(&[rel, b"/", &name]);
+            if t.is_dir() {
+                walk(&e.path(), &r, out);
+            } else if t.is_file() && name != b".DS_Store" {
+                out.push(r);
+            }
+        }
+    }
+    fn cache(p: &[u8]) -> bool {
+        p.ends_with(b".pyc") || p.ends_with(b".pyo") || p.split(|&c| c == b'/').any(|x| x == b"__pycache__")
+    }
+    let mut fs = Vec::new();
+    if is_dir(d) {
+        walk(d, b".", &mut fs);
+    }
+    fs.retain(|f| !cache(f));
+    fs.sort();
+    let mut all = B::new();
+    for f in fs {
+        let p = d.join(bp(&f[2..]));
+        let data = std::fs::read(&p).unwrap_or_default();
+        let (c, n) = crate::list::cksum(&data);
+        all.extend_from_slice(&cat(&[&f, b" ", c.to_string().as_bytes(), b" ", n.to_string().as_bytes(), b"\n"]));
+    }
+    crate::list::cksum(&all).0.to_string().into_bytes()
+}
+
+/// skills_plan's rows: (ACTION, NAME, SUM, SOURCE)
+fn plan(ck: &mut Ck, st: &State, dir: &[u8], kind: &[u8], names: &[B], lines: &[B]) -> R<Vec<(&'static str, B, B, B)>> {
+    let (only, all, force) = (env("ONLY"), env("ALL"), !env("FORCE").is_empty());
+    let mut rows = Vec::new();
+    for n in names {
+        let p = ck.find_item(b"skill", n)?;
+        if !ck.err.is_empty() {
+            return Err(C); // (a machine.yaml bash says its error about at each find_item)
+        }
+        let Some(p) = p else {
+            rows.push(("missing", n.clone(), B::new(), B::new()));
+            continue;
+        };
+        let dst = bp(&cat(&[dir, b"/", n]));
+        let old = st.get(kind, n);
+        let takes = if !only.is_empty() { only == cat(&[b"skill:", n]) } else { !all.is_empty() && st.get(b"held", &cat(&[b"skill:", n])).is_empty() };
+        if !old.is_empty() && is_dir(&dst) && !takes {
+            rows.push(("held", n.clone(), old, B::new()));
+            continue;
+        }
+        let p = p[..p.iter().rposition(|&c| c == b'/').unwrap_or(0)].to_vec();
+        let h = dir_hash(&bp(&p));
+        if dst.exists() && old.is_empty() {
+            let tracked = Command::new("git").arg("-C").arg(&dst).arg("ls-files").stdin(Stdio::null()).stderr(Stdio::null()).output().is_ok_and(|o| o.stdout.first().is_some_and(|&c| c != b'\n'));
+            rows.push(if tracked { ("foreign", n.clone(), B::new(), B::new()) } else { ("takeover", n.clone(), h, p) });
+            continue;
+        }
+        if !old.is_empty() && is_dir(&dst) {
+            let cur = dir_hash(&dst);
+            if cur != old && cur != h {
+                rows.push(if force { ("replace", n.clone(), cat(&[&cur, b" ", &h]), p) } else { ("modified", n.clone(), cur, B::new()) });
+                continue;
+            }
+        }
+        let act = if h == old && is_dir(&dst) {
+            "same"
+        } else if !old.is_empty() && is_dir(&dst) {
+            "update"
+        } else {
+            "add"
+        };
+        rows.push((act, n.clone(), h, p));
+    }
+    for n in st.list(kind) {
+        if lines.contains(&n) {
+            continue;
+        }
+        let dst = bp(&cat(&[dir, b"/", &n]));
+        let old = st.get(kind, &n);
+        let cur = is_dir(&dst).then(|| dir_hash(&dst)).filter(|c| *c != old);
+        rows.push(match cur {
+            Some(c) => (if force { "drop" } else { "keep" }, n, c, B::new()),
+            None => ("remove", n, old, B::new()),
+        });
+    }
+    Ok(rows)
+}
+
+fn rm_rf(p: &Path) {
+    match std::fs::symlink_metadata(p) {
+        Ok(m) if m.is_dir() => {
+            let _ = std::fs::remove_dir_all(p);
+        }
+        Ok(_) => {
+            let _ = std::fs::remove_file(p);
+        }
+        Err(_) => {}
+    }
+}
+fn ok(c: &mut Command) -> bool {
+    c.stdin(Stdio::null()).status().is_ok_and(|s| s.success())
+}
+/// backup_skill DST NAME : the copy moved to kit's backups; where
+fn backup(conf: &Path, dst: &Path, n: &[u8]) -> Option<PathBuf> {
+    let d = conf.join("backups/skills");
+    let t = crate::sh::date(&["+%Y%m%d-%H%M%S"]).unwrap_or_default();
+    let t = t.trim_end();
+    let base = cat(&[n, b"-", t.as_bytes()]);
+    let mut b = d.join(bp(&base));
+    let mut i = 1;
+    while std::fs::symlink_metadata(&b).is_ok() {
+        b = d.join(bp(&cat(&[&base, b"-", i.to_string().as_bytes()])));
+        i += 1;
+    }
+    for x in ["node_modules", ".venv"] {
+        let l = dst.join(x);
+        if std::fs::symlink_metadata(&l).is_ok_and(|m| m.file_type().is_symlink()) {
+            let _ = std::fs::remove_file(&l);
+        }
+    }
+    (std::fs::create_dir_all(&d).is_ok() && ok(Command::new("mv").arg(dst).arg(&b))).then_some(b)
+}
+/// link_deps NAME DST : the packages kit installed for the skill, linked into its copy
+fn link_deps(conf: &Path, n: &[u8], dst: &Path) {
+    let same = |a: &Path, b: &Path| matches!((std::fs::read(a), std::fs::read(b)), (Ok(x), Ok(y)) if x == y);
+    let free = |l: &Path| !(l.exists() && !std::fs::symlink_metadata(l).is_ok_and(|m| m.file_type().is_symlink()));
+    let link = |to: &Path, l: &Path| {
+        if std::fs::symlink_metadata(l).is_ok_and(|m| m.file_type().is_symlink()) {
+            let _ = std::fs::remove_file(l);
+        }
+        let _ = std::os::unix::fs::symlink(to, l);
+    };
+    let s = conf.join("deps").join(bp(n));
+    let fresh = is_dir(&s.join("node_modules"))
+        && same(&dst.join("package.json"), &s.join(".kit-src/package.json"))
+        && if dst.join("package-lock.json").is_file() { same(&dst.join("package-lock.json"), &s.join(".kit-src/package-lock.json")) } else { !s.join(".kit-src/package-lock.json").is_file() };
+    if dst.join("package.json").is_file() && fresh && free(&dst.join("node_modules")) {
+        link(&s.join("node_modules"), &dst.join("node_modules"));
+    }
+    let s = conf.join("pydeps").join(bp(n));
+    let py = std::fs::metadata(s.join("venv/bin/python")).is_ok_and(|m| {
+        use std::os::unix::fs::PermissionsExt;
+        m.is_file() && m.permissions().mode() & 0o111 != 0
+    });
+    if dst.join("requirements.txt").is_file() && py && same(&dst.join("requirements.txt"), &s.join(".kit-src/requirements.txt")) && free(&dst.join(".venv")) {
+        link(&s.join("venv"), &dst.join(".venv"));
+    }
+}
+
+/// kit-rs sync-skills DIR STATEKIND (names on stdin; env ONLY, ALL, FORCE, QUIET as bash has them)
+pub fn main(a: &[B]) -> i32 {
+    match run(a) {
+        Ok(()) => 0,
+        Err(c) => crate::task_w::fallback(c),
+    }
+}
+
+fn run(a: &[B]) -> R<()> {
+    use std::io::{Read, Write};
+    let [dir, kind] = a else { return Err(C) };
+    let k = crate::Kit::from_env();
+    let mut ck = Ck::from_env();
+    let st = State::from_conf(&k.conf);
+    let quiet = !env("QUIET").is_empty();
+    let mut si = B::new();
+    std::io::stdin().read_to_end(&mut si).map_err(|_| C)?;
+    while si.last() == Some(&b'\n') {
+        si.pop();
+    }
+    let lines: Vec<B> = si.split(|&c| c == b'\n').map(|x| x.to_vec()).collect();
+    let names: Vec<B> = lines.iter().filter(|x| !x.is_empty()).cloned().collect();
+    if !names.iter().all(|n| plain(n)) || !st.list(kind).iter().all(|n| plain(n)) {
+        return Err(C);
+    }
+    let rows = plan(&mut ck, &st, dir, kind, &names, &lines)?;
+    if !si.is_empty() && std::fs::create_dir_all(bp(dir)).is_err() {
+        return Err(C);
+    }
+    let say = |m: &[u8]| {
+        if !quiet {
+            let mut o = std::io::stdout().lock();
+            let _ = o.write_all(&cat(&[m, b"\n"])).and_then(|_| o.flush());
+        }
+    };
+    let warn = |m: &[u8]| {
+        let _ = std::io::stderr().lock().write_all(&cat(&[b"kit: ", m, b"\n"]));
+    };
+    let d = dir.as_slice();
+    for (act, n, mut sum, p) in rows {
+        let dst = bp(&cat(&[d, b"/", &n]));
+        let db = pb(&dst);
+        if act != "foreign" && act != "missing" {
+            st.del(b"skipped", &db);
+        }
+        match act {
+            "missing" => warn(&cat(&[b"skill ", &n, b" not found in any source"])),
+            "foreign" => {
+                if st.get(b"skipped", &db).is_empty() {
+                    warn(&cat(&[&db, " 已經存在，不是 kit 放的，跳過（只提醒這一次）".as_bytes()]));
+                    st.set(b"skipped", &db, Some(b"1"));
+                }
+            }
+            "modified" => warn(&cat(&[b"skill ", &n, "（".as_bytes(), d, "）被手動改過，跳過（kit sync --force 會蓋掉，你改的會先備份）".as_bytes()])),
+            "same" | "held" => link_deps(&k.conf, &n, &dst),
+            "add" | "update" | "replace" | "takeover" => {
+                if act == "replace" {
+                    let Some(b) = backup(&k.conf, &dst, &n) else {
+                        warn(&cat(&["沒辦法備份你改過的 skill ".as_bytes(), &n, "（".as_bytes(), d, "），沒有蓋掉".as_bytes()]));
+                        continue;
+                    };
+                    say(&cat(&["  你改過的 skill ".as_bytes(), &n, " 備份在 ".as_bytes(), &pb(&b)]));
+                    if let Some(i) = sum.iter().position(|&c| c == b' ') {
+                        sum = sum[i + 1..].to_vec();
+                    }
+                } else if act == "takeover" {
+                    let Some(b) = backup(&k.conf, &dst, &n) else {
+                        warn(&cat(&[&db, " 不是 kit 放的，沒辦法備份，沒有換成 kit 的".as_bytes()]));
+                        continue;
+                    };
+                    say(&cat(&["  ".as_bytes(), &db, " 不是 kit 放的：備份在 ".as_bytes(), &pb(&b), "，換成 kit 的".as_bytes()]));
+                }
+                rm_rf(&dst);
+                // cp -R, then drop_caches (Python's caches out, only you can write it)
+                let copied = ok(Command::new("cp").arg("-R").arg(bp(&p)).arg(&dst))
+                    && {
+                        let _ = Command::new("find").arg(&dst).args(["(", "-name", "__pycache__", "-o", "-name", "*.py[co]", ")", "-prune", "-exec", "rm", "-rf", "{}", "+"]).stdin(Stdio::null()).status();
+                        let _ = Command::new("chmod").args(["-R", "go-w"]).arg(&dst).stdin(Stdio::null()).stderr(Stdio::null()).status();
+                        true
+                    };
+                if !copied {
+                    warn(&cat(&["沒辦法複製 skill ".as_bytes(), &n, " 到 ".as_bytes(), d]));
+                    rm_rf(&dst);
+                    continue;
+                }
+                st.set(kind, &n, Some(&sum));
+                say(&cat(&[b"  skill ", &n, " → ".as_bytes(), d]));
+                link_deps(&k.conf, &n, &dst);
+            }
+            "drop" => {
+                let Some(b) = backup(&k.conf, &dst, &n) else {
+                    warn(&cat(&["沒辦法備份你改過的 skill ".as_bytes(), &n, "（".as_bytes(), d, "），沒有刪".as_bytes()]));
+                    continue;
+                };
+                say(&cat(&[b"  removed skill ", &n, " ← ".as_bytes(), d, "（你改過的那份備份在 ".as_bytes(), &pb(&b), "）".as_bytes()]));
+                st.del(kind, &n);
+            }
+            "keep" => {
+                warn(&cat(&[b"skill ", &n, "（".as_bytes(), d, "）被手動改過，沒有刪；kit 之後不再管它，不要了請自己刪".as_bytes()]));
+                st.del(kind, &n);
+            }
+            _ => {
+                rm_rf(&dst);
+                st.del(kind, &n);
+                say(&cat(&[b"  removed skill ", &n, " ← ".as_bytes(), d]));
+            }
+        }
+    }
+    Ok(())
+}
+
+#[cfg(test)]
+mod t {
+    #[test]
+    fn plain_words() {
+        assert!(super::plain(b"my-skill"));
+        assert!(!super::plain(b"a b") && !super::plain(b"x*") && !super::plain(b"-x") && !super::plain(b""));
+    }
+}

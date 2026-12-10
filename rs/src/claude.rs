@@ -50,19 +50,21 @@ fn hook_json(lib: &Path, args: &[u8], t: &[u8]) -> B {
     cat(&[b"{\"hooks\":[{\"type\":\"command\",\"command\":", &json_str(&cmd), b",\"timeout\":", t, b"}]}"])
 }
 /// json_get FILE PATH | tr -d CHARS ; nothing when the file is not there or not JSON to json.awk
-fn get_tr(f: &Path, p: &[u8], del: &[u8]) -> B {
+pub(crate) fn get_tr(f: &Path, p: &[u8], del: &[u8]) -> B {
     let Ok(d) = std::fs::read(f) else { return B::new() };
     let Ok(doc) = Doc::parse(&d) else { return B::new() };
     doc.get(p, b"").unwrap_or_default().into_iter().filter(|c| !del.contains(c)).collect()
 }
 
 /// json_edit FILE OPS : in memory (the file read again before it is written: changed meanwhile, tried again as bash does)
-struct Edit {
-    f: PathBuf,
+pub(crate) struct Edit {
+    pub f: PathBuf,
+    /// kit-rs's exit-3 code when it cannot
+    pub code: &'static str,
 }
 impl Edit {
     /// the new bytes, or None: json.awk would refuse (bash dies there)
-    fn result(d: &[u8], ops: &[u8]) -> Option<B> {
+    pub fn result(d: &[u8], ops: &[u8]) -> Option<B> {
         let mut doc = Doc::parse(d).ok()?;
         doc.apply_ops(ops, b"").ok()?;
         let out = doc.to_bytes();
@@ -70,20 +72,20 @@ impl Edit {
         Some(out)
     }
     /// write it as json_edit does: {} first when there is none, the backup of the file as it was, tmp + rename (or through a link)
-    fn apply(&self, ops: &[u8]) -> R<()> {
+    pub fn apply(&self, ops: &[u8]) -> R<()> {
         use std::os::unix::fs::PermissionsExt;
         let mut new = false;
         if !self.f.is_file() {
             if let Some(p) = self.f.parent() {
                 let _ = std::fs::create_dir_all(p);
             }
-            std::fs::write(&self.f, b"{}\n").map_err(|_| "sync-claude")?;
+            std::fs::write(&self.f, b"{}\n").map_err(|_| self.code)?;
             new = true;
         }
         for _ in 0..5 {
-            let snap = std::fs::read(&self.f).map_err(|_| "sync-claude")?;
-            let meta = std::fs::metadata(&self.f).map_err(|_| "sync-claude")?;
-            let out = Self::result(&snap, ops).ok_or("sync-claude")?;
+            let snap = std::fs::read(&self.f).map_err(|_| self.code)?;
+            let meta = std::fs::metadata(&self.f).map_err(|_| self.code)?;
+            let out = Self::result(&snap, ops).ok_or(self.code)?;
             if std::fs::read(&self.f).ok().as_deref() == Some(&snap[..]) {
                 let bk = PathBuf::from(format!("{}.kit-backup", self.f.display()));
                 if !new && std::fs::symlink_metadata(&bk).is_err() {
@@ -95,18 +97,18 @@ impl Edit {
                     }
                 }
                 if std::fs::symlink_metadata(&self.f).is_ok_and(|m| m.file_type().is_symlink()) {
-                    std::fs::write(&self.f, &out).map_err(|_| "sync-claude")?;
+                    std::fs::write(&self.f, &out).map_err(|_| self.code)?;
                 } else {
                     let t = PathBuf::from(format!("{}.kit.rs{}", self.f.display(), std::process::id()));
-                    std::fs::write(&t, &out).map_err(|_| "sync-claude")?;
+                    std::fs::write(&t, &out).map_err(|_| self.code)?;
                     let _ = std::fs::set_permissions(&t, std::fs::Permissions::from_mode(meta.permissions().mode()));
-                    std::fs::rename(&t, &self.f).map_err(|_| "sync-claude")?;
+                    std::fs::rename(&t, &self.f).map_err(|_| self.code)?;
                 }
                 return Ok(());
             }
             std::thread::sleep(std::time::Duration::from_secs(1));
         }
-        Err("sync-claude")
+        Err(self.code)
     }
 }
 
@@ -253,7 +255,7 @@ fn run() -> R<()> {
         sets.push((b"compact".to_vec(), b"claude".to_vec(), None));
     }
     // the edit (bash dies on one json.awk refuses: bash's, before anything here)
-    let ed = Edit { f: sf.clone() };
+    let ed = Edit { f: sf.clone(), code: "sync-claude" };
     if !ops.is_empty() {
         let cur = std::fs::read(&sf).unwrap_or_else(|_| b"{}\n".to_vec());
         Edit::result(&cur, &ops).ok_or("sync-claude")?;

@@ -1,0 +1,246 @@
+//! kit sync's MCP servers in a tool's JSON (unix/kit's sync_mcp_json FILE STATEKIND, names on stdin): each wanted MCP's yaml
+//! (kit's copy in store/, item_file) made the tool's entry (mcp_json), set in FILE's mcpServers where it changed, the ones kit
+//! put and no longer wanted taken out; one json_edit (claude.rs's Edit), mcpServers pruned when empty, state.tsv after.
+//! Worked out before anything is said or written: what bash would say its own way (a yaml error, a name bash splits or
+//! globs, a package kit installed for it, an edit json.awk refuses) is exit 3, bash's.
+use crate::card::B;
+use crate::check::{is_file, yaml, Ck};
+use crate::claude::{get_tr, json_str, Edit};
+use crate::items::State;
+use std::path::PathBuf;
+
+type R<T> = Result<T, &'static str>;
+const C: &str = "sync-mcp";
+
+fn cat(a: &[&[u8]]) -> B {
+    a.concat()
+}
+fn env(k: &str) -> B {
+    std::env::var_os(k).map(|v| v.into_encoded_bytes()).unwrap_or_default()
+}
+fn bp(b: &[u8]) -> PathBuf {
+    PathBuf::from(unsafe { std::ffi::OsStr::from_encoded_bytes_unchecked(b) })
+}
+/// a word bash's unquoted $names keeps as it is (no blanks, no glob, not an option to grep)
+fn plain(n: &[u8]) -> bool {
+    !n.is_empty() && n[0] != b'-' && !n.iter().any(|c| b" \t\n*?[".contains(c))
+}
+fn chomp(mut v: B) -> B {
+    while v.last() == Some(&b'\n') {
+        v.pop();
+    }
+    v
+}
+/// lines of yaml.awk's output for FILE (an error: bash says it, its own way)
+fn ylines(f: &[u8]) -> R<Vec<B>> {
+    let data = std::fs::read(bp(f)).unwrap_or_default();
+    let (l, e) = yaml(f, &data, false);
+    if e.is_some() {
+        return Err(C);
+    }
+    Ok(l)
+}
+fn yget(l: &[B], key: &[u8]) -> Vec<B> {
+    let k2 = cat(&[key, b"[]"]);
+    l.iter()
+        .filter_map(|x| {
+            let t = x.iter().position(|&c| c == b'\t')?;
+            (x[..t] == *key || x[..t] == *k2).then(|| x[t + 1..].to_vec())
+        })
+        .collect()
+}
+/// mcp_home: ${HOME} in it made this machine's home
+fn home(x: &[u8], h: &[u8]) -> B {
+    let mut o = B::new();
+    let mut i = 0;
+    while i < x.len() {
+        if x[i..].starts_with(b"${HOME}") {
+            o.extend_from_slice(h);
+            i += 7;
+        } else {
+            o.push(x[i]);
+            i += 1;
+        }
+    }
+    o
+}
+/// mcp_map_json FILE KEY : ,"KEY":{..} when the yaml has that map
+fn map_json(l: &[B], key: &[u8]) -> B {
+    let p = cat(&[key, b"."]);
+    let mut kv = Vec::new();
+    for x in l {
+        let t = x.iter().position(|&c| c == b'\t').unwrap_or(x.len());
+        if !x[..t].starts_with(&p) {
+            continue;
+        }
+        let k = x[p.len()..t].to_vec();
+        let mut v = if t < x.len() { &x[t + 1..] } else { &b""[..] };
+        while v.first() == Some(&b'\t') {
+            v = &v[1..];
+        }
+        while v.last() == Some(&b'\t') {
+            v = &v[..v.len() - 1];
+        }
+        kv.push((k, v.to_vec()));
+    }
+    if kv.is_empty() {
+        return B::new();
+    }
+    let body: Vec<B> = kv.iter().map(|(k, v)| cat(&[&json_str(k), b":", &json_str(v)])).collect();
+    cat(&[b",\"", key, b"\":{", &body.join(&b','), b"}"])
+}
+
+/// mcp_json FILE NAME : the tool's entry, or None (said in out, as bash's warn)
+fn mcp_json(f: &[u8], name: &[u8], conf: &std::path::Path, out: &mut Vec<(bool, B)>) -> R<Option<B>> {
+    let l = ylines(f)?;
+    let t = yget(&l, b"type").into_iter().next().filter(|t| !t.is_empty()).unwrap_or(b"stdio".to_vec());
+    match &t[..] {
+        b"http" | b"sse" => {
+            let a = yget(&l, b"url").into_iter().next().unwrap_or_default();
+            if a.is_empty() {
+                out.push((true, cat(&[b"kit: ", f, b" has no url\n"])));
+                return Ok(None);
+            }
+            return Ok(Some(cat(&[b"{\"type\":\"", &t, b"\",\"url\":", &json_str(&a), &map_json(&l, b"headers"), b"}"])));
+        }
+        b"stdio" => {}
+        _ => {
+            out.push((true, cat(&[b"kit: ", f, "：type 只能是 stdio、http 或 sse\n".as_bytes()])));
+            return Ok(None);
+        }
+    }
+    // mcp_run: a package kit installed (kit install-deps) runs from mcp-deps/NAME: bash's (mcp.awk, the package's files)
+    if conf.join("mcp-deps").join(bp(name)).exists() {
+        return Err(C);
+    }
+    let h = env("HOME");
+    let mut run = B::new();
+    for x in yget(&l, b"command").into_iter().take(1).chain(yget(&l, b"args")) {
+        run.extend_from_slice(&home(&x, &h));
+        run.push(b'\n');
+    }
+    let run = chomp(run);
+    let mut ls = run.split(|&c| c == b'\n');
+    let cmd = ls.next().unwrap_or(b"");
+    if cmd.is_empty() {
+        out.push((true, cat(&[b"kit: ", f, b" has no command\n"])));
+        return Ok(None);
+    }
+    let args: Vec<B> = ls.filter(|a| !a.is_empty()).map(json_str).collect();
+    Ok(Some(cat(&[b"{\"command\":", &json_str(cmd), b",\"args\":[", &args.join(&b','), b"]", &map_json(&l, b"env"), b"}"])))
+}
+
+/// kit-rs sync-mcp-json FILE STATEKIND (names on stdin; env ONLY, ALL, QUIET as bash has them)
+pub fn main(a: &[B]) -> i32 {
+    match run(a) {
+        Ok(()) => 0,
+        Err(c) => crate::task_w::fallback(c),
+    }
+}
+
+fn run(a: &[B]) -> R<()> {
+    use std::io::{Read, Write};
+    let [f, kind] = a else { return Err(C) };
+    let k = crate::Kit::from_env();
+    let mut ck = Ck::from_env();
+    let st = State::from_conf(&k.conf);
+    let quiet = !env("QUIET").is_empty();
+    let (only, all) = (env("ONLY"), env("ALL"));
+    let mut si = B::new();
+    std::io::stdin().read_to_end(&mut si).map_err(|_| C)?;
+    let names: Vec<B> = si.split(|c| b" \t\n".contains(c)).filter(|x| !x.is_empty()).map(|x| x.to_vec()).collect();
+    let have = st.list(kind);
+    if !names.iter().chain(have.iter()).all(|n| plain(n)) {
+        return Err(C);
+    }
+    let fp = bp(f);
+    let cur: Option<crate::json::Doc> = std::fs::read(&fp).ok().and_then(|d| crate::json::Doc::parse(&d).ok());
+    let mut out: Vec<(bool, B)> = Vec::new();
+    let say = |o: &mut Vec<(bool, B)>, m: B| {
+        if !quiet {
+            o.push((false, cat(&[&m, b"\n"])));
+        }
+    };
+    let mut ops = B::new();
+    let (mut sets, mut dels, mut skipped) = (Vec::new(), Vec::new(), Vec::new());
+    for n in &names {
+        // item_file mcp NAME: kit's copy in store/ (the source's when this sync takes it)
+        let p = ck.find_item(b"mcp", n)?;
+        if !ck.err.is_empty() {
+            return Err(C); // (a machine.yaml bash says its error about at each find_item)
+        }
+        let Some(p) = p else {
+            out.push((true, cat(&[b"kit: mcp ", n, b" not found in any source\n"])));
+            continue;
+        };
+        let base = p.rsplit(|&c| c == b'/').next().unwrap_or(b"");
+        let s = cat(&[k.conf.as_os_str().as_encoded_bytes(), b"/store/mcp/", base]);
+        let takes = if !only.is_empty() { only == cat(&[b"mcp:", n]) } else { !all.is_empty() && st.get(b"held", &cat(&[b"mcp:", n])).is_empty() };
+        if !is_file(&s) || takes {
+            let sp = bp(&s);
+            let tmp = PathBuf::from(format!("{}.{}", sp.display(), std::process::id()));
+            let ok = sp.parent().is_some_and(|d| std::fs::create_dir_all(d).is_ok()) && std::fs::copy(bp(&p), &tmp).is_ok() && std::fs::rename(&tmp, &sp).is_ok();
+            if !ok {
+                let _ = std::fs::remove_file(&tmp);
+                return Err(C);
+            }
+        }
+        let Some(j) = mcp_json(&s, n, &k.conf, &mut out)? else { continue };
+        let sum = crate::list::cksum(&j).0.to_string().into_bytes();
+        let old = st.get(kind, n);
+        if old == sum {
+            continue;
+        }
+        if old.is_empty() && cur.as_ref().is_some_and(|d| d.get(&cat(&[b"mcpServers.", n]), b"").is_some()) {
+            let key = cat(&[f, b"#mcp.", n]);
+            if st.get(b"skipped", &key).is_empty() {
+                out.push((true, cat(&[b"kit: ", f, " 已經有自己的 MCP ".as_bytes(), n, "，不是 kit 放的，kit 不動它（只提醒這一次）\n".as_bytes()])));
+                skipped.push(key);
+            }
+            continue;
+        }
+        ops.extend_from_slice(&cat(&[b"set\tmcpServers.", n, b"\t", &j, b"\n"]));
+        sets.push((n.clone(), sum));
+        say(&mut out, cat(&[b"  mcp ", n, " → ".as_bytes(), f]));
+    }
+    for n in &have {
+        if names.contains(n) {
+            continue;
+        }
+        ops.extend_from_slice(&cat(&[b"del\tmcpServers.", n, b"\n"]));
+        dels.push(n.clone());
+        say(&mut out, cat(&[b"  removed mcp ", n, " ← ".as_bytes(), f]));
+    }
+    let ed = Edit { f: fp.clone(), code: C };
+    if !ops.is_empty() {
+        let d = std::fs::read(&fp).unwrap_or_else(|_| b"{}\n".to_vec());
+        Edit::result(&d, &ops).ok_or(C)?;
+    }
+    // said, in bash's order; then written
+    for (e, m) in &out {
+        if *e {
+            let _ = std::io::stderr().lock().write_all(m);
+        } else {
+            let mut o = std::io::stdout().lock();
+            let _ = o.write_all(m).and_then(|_| o.flush());
+        }
+    }
+    for key in &skipped {
+        st.set(b"skipped", key, Some(b"1"));
+    }
+    if !ops.is_empty() {
+        ed.apply(&ops)?;
+        let v = get_tr(&fp, b"mcpServers", b" \n");
+        if v == b"[]" || v == b"{}" {
+            ed.apply(b"del\tmcpServers\n")?;
+        }
+        for (n, sum) in &sets {
+            st.set(kind, n, Some(sum));
+            st.del(b"skipped", &cat(&[f, b"#mcp.", n]));
+        }
+        for n in &dels {
+            st.del(kind, n);
+        }
+    }
+    Ok(())
+}

@@ -25,6 +25,8 @@ pub mod stop;
 pub mod tabs;
 pub mod agents;
 pub mod sync;
+pub mod sync_mcp;
+pub mod sync_skills;
 pub mod task_w;
 
 use card::{Card, Ctx, Mode, B};

@@ -482,4 +482,49 @@ done
 check "kit sync: deny rules with blanks and * kept one a line (not \"removed deny Bash(git\" every sync), taken out whole; kit-rs the same" '[ $er = 0 ] && ! grep -q "^sync-claude" "$T/cs.fall"'
 [ -z "${KIT_RS_LOG:-}" ] || cat "$T/cs.fall" >> "$KIT_RS_LOG"
 
+# ---------- kit sync's MCP in the tools' JSON (rs/src/sync_mcp.rs: sync_mcp_json): ~/.claude.json, omp's mcp.json ----------
+SM="$T/sm"; mkdir -p "$SM/src/mcp"; : > "$T/sm.fall"
+printf 'command: node\nargs: ["${HOME}/x.js", --flag, "a \\"q\\""]\nenv:\n  K: v\n  T: "${TOKEN}"\n' > "$SM/src/mcp/a.yaml"
+printf 'type: http\nurl: https://e.example/mcp\nheaders:\n  Authorization: "Bearer ${T}"\n' > "$SM/src/mcp/h.yaml"
+printf 'type: ws\nurl: x\n' > "$SM/src/mcp/bad.yaml"; printf 'description: none\n' > "$SM/src/mcp/nocmd.yaml"; printf 'command: mine\n' > "$SM/src/mcp/mine.yaml"
+smy() { printf 'name: sm\nrequired:\n  mcps: [%s]\n' "$1" > "$SM/src/kit.yaml"; }
+for w in r b; do mkdir -p "$SM/$w/home/.omp/agent" "$SM/$w/conf"; printf 'sources:\n  - %s\n' "$SM/src" > "$SM/$w/conf/machine.yaml"
+    printf '{"mcpServers": {"mine": {"command": "own"}}, "x": 1}\n' > "$SM/$w/home/.claude.json"; done
+sm() { ( cd "$T" && HOME=$SM/$1/home AGENTKIT_CONFIG=$SM/$1/conf KIT_RS=$2 KIT_RS_LOG=$T/sm.fall "$KIT" sync "${@:3}" 2>&1; echo ".$?" ) | sed "s#$SM/$1#W#g"; }
+smf() { for f in home/.claude.json home/.claude.json.kit-backup home/.omp/agent/mcp.json conf/state.tsv; do echo "== $f"; sed "s#$SM/$1#W#g" "$SM/$1/$f" 2>/dev/null | grep -v '^ver	\|^seen	' | sed 's/^\(mcp[.a-z]*	a	\).*/\1(its home in it)/'; done; ls -R "$SM/$1/conf/store" 2>/dev/null | sed "s#$SM/$1#W#g"; }
+er=0; for step in 1 2 3 4; do
+    case $step in 1) smy 'a, h, bad, nocmd, mine, ghost';; 2) ;; 3) smy 'h, mine'; printf 'url: https://e.example/v2\ntype: http\n' > "$SM/src/mcp/h.yaml";; 4) smy '';; esac
+    x=$(sm r "$RS" $( [ $step != 3 ] || echo --force )); y=$(sm b off $( [ $step != 3 ] || echo --force ))
+    [ "$x" = "$y" ] && [ "$(smf r)" = "$(smf b)" ] || { er=$((er + 1)); printf '  kit sync mcp step %s:\n' $step; diff <(printf '%s\n' "$x$(smf r)") <(printf '%s\n' "$y$(smf b)") | head -40; }
+done
+check "kit sync: MCP in ~/.claude.json and omp's mcp.json by kit-rs, the same as bash's (stdio, http, a bad one, yours, missing, taken out)" '[ $er = 0 ] && ! grep -q "^sync-mcp" "$T/sm.fall" && grep -q "removed mcp h" <<< "$y"'
+printf 'type: http\nurl: [x\n' > "$SM/src/mcp/h.yaml"; smy h; x=$(sm r "$RS"); y=$(sm b off)
+check "kit sync: an MCP yaml with an error: kit-rs says 3 (sync-mcp), bash's" '[ "$x" = "$y" ] && [ "$(smf r)" = "$(smf b)" ] && grep -q "^sync-mcp" "$T/sm.fall"'
+[ -z "${KIT_RS_LOG:-}" ] || cat "$T/sm.fall" >> "$KIT_RS_LOG"
+
+# ---------- kit sync's skills (rs/src/sync_skills.rs: skills_plan, sync_skills, backup_skill, link_deps): the same folders, words, state ----------
+SK="$T/sk"; mkdir -p "$SK/src/skills/s1/__pycache__" "$SK/src/skills/s2" "$SK/src/skills/f1" "$SK/src/skills/dp"; : > "$T/sk.fall"
+printf -- '---\nname: s1\ndescription: one\n---\n' > "$SK/src/skills/s1/SKILL.md"; echo 'print(1)' > "$SK/src/skills/s1/run.py"; echo x > "$SK/src/skills/s1/__pycache__/run.pyc"
+printf -- '---\nname: s2\ndescription: two\n---\n' > "$SK/src/skills/s2/SKILL.md"; cp "$SK/src/skills/s2/SKILL.md" "$SK/src/skills/f1/SKILL.md"
+cp "$SK/src/skills/s2/SKILL.md" "$SK/src/skills/dp/SKILL.md"; echo '{"dependencies": {"x": "1"}}' > "$SK/src/skills/dp/package.json"; echo 'req==1' > "$SK/src/skills/dp/requirements.txt"
+sky() { printf 'name: sk\nrequired:\n  skills: [%s]\n' "$1" > "$SK/src/kit.yaml"; }
+for w in r b; do mkdir -p "$SK/$w/home/.omp/agent" "$SK/$w/home/.claude/skills/s2" "$SK/$w/home/.claude/skills/f1" "$SK/$w/conf/deps/dp/node_modules" "$SK/$w/conf/deps/dp/.kit-src" "$SK/$w/conf/pydeps/dp/venv/bin" "$SK/$w/conf/pydeps/dp/.kit-src"
+    printf 'sources:\n  - %s\n' "$SK/src" > "$SK/$w/conf/machine.yaml"; echo mine > "$SK/$w/home/.claude/skills/s2/old.txt"
+    echo own > "$SK/$w/home/.claude/skills/f1/x"; git -C "$SK/$w/home/.claude/skills/f1" init -q; git -C "$SK/$w/home/.claude/skills/f1" add x
+    cp "$SK/src/skills/dp/package.json" "$SK/$w/conf/deps/dp/.kit-src/"; cp "$SK/src/skills/dp/requirements.txt" "$SK/$w/conf/pydeps/dp/.kit-src/"
+    printf '#!/bin/sh\n' > "$SK/$w/conf/pydeps/dp/venv/bin/python"; chmod +x "$SK/$w/conf/pydeps/dp/venv/bin/python"; done
+sk() { ( cd "$T" && HOME=$SK/$1/home AGENTKIT_CONFIG=$SK/$1/conf KIT_RS=$2 KIT_RS_LOG=$T/sk.fall "$KIT" sync "${@:3}" 2>&1; echo ".$?" ) | sed "s#$SK/$1#W#g; s#-20[0-9]\{6\}-[0-9]\{6\}#-TS#g"; }
+skf() { ( cd "$SK/$1" && ls -lR home/.claude/skills home/.agents/skills conf/backups 2>/dev/null | awk '{ print $1, $NF }' | sed "s#$SK/$1#W#g; s#-20[0-9]\{6\}-[0-9]\{6\}#-TS#g"
+    grep -v '^ver	\|^seen	' conf/state.tsv | sed "s#$SK/$1#W#g" ); }
+er=0; for step in 1 2 3 4 5; do
+    case $step in 1) sky 's1, s2, f1, dp, ghost';;
+        2) for w in r b; do echo mod >> "$SK/$w/home/.claude/skills/s1/SKILL.md"; done; echo v2 >> "$SK/src/skills/s2/SKILL.md";;
+        4) for w in r b; do echo mod2 >> "$SK/$w/home/.claude/skills/s1/SKILL.md"; echo mod >> "$SK/$w/home/.agents/skills/s1/SKILL.md" 2>/dev/null; done; sky 'f1, dp';; esac
+    x=$(sk r "$RS" $( [ $step != 3 ] || echo --force )); y=$(sk b off $( [ $step != 3 ] || echo --force ))
+    all="${all:-}$x"
+    [ "$x" = "$y" ] && [ "$(skf r)" = "$(skf b)" ] || { er=$((er + 1)); printf '  kit sync skills step %s:\n' $step; diff <(printf '%s\n' "$x$(skf r)") <(printf '%s\n' "$y$(skf b)") | head -40; }
+done
+check "kit sync: skills by kit-rs, the same as bash's (add, takeover, foreign, missing, modified, update, --force's replace, keep, remove, the packages linked)" '[ $er = 0 ] && ! grep -q "^sync-skills" "$T/sk.fall" && ( for w in "不是 kit 放的：備份在" "已經存在，不是 kit 放的" "被手動改過，跳過" "你改過的 skill s1 備份在" "沒有刪" "removed skill s2" "skill ghost not found"; do grep -qF "$w" <<< "$all" || exit 1; done ) && [ -L "$SK/r/home/.claude/skills/dp/node_modules" ] && [ -L "$SK/r/home/.claude/skills/dp/.venv" ] && [ ! -e "$SK/r/home/.claude/skills/s1/__pycache__" ]'
+[ -z "${KIT_RS_LOG:-}" ] || cat "$T/sk.fall" >> "$KIT_RS_LOG"
+
 finish
