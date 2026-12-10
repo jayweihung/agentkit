@@ -4,7 +4,7 @@
 # kit-rs built here (or $KIT_RS); no cargo: skipped. One run of steps, twice from the same state at the same path: bash alone
 # (KIT_RS=off), then kit-rs through unix/kit; each step at a fixed time (a fake date, KIT_RS_NOW) in one of three time zones,
 # a fake hc that logs what it is asked. After each step: its stdout, stderr and exit code, the hc log and the whole state
-# folder (cards, shots, events, proof warnings) compared. Then the task and mech sections with kit-rs doing the writes.
+# folder (cards, shots, events, proof warnings) compared. (The task and mech sections, kit-rs writing: their own run, tests/run.sh.)
 RSD="$HERE/../rs"
 REV=$(cat "$HERE/../unix/.rev" 2>/dev/null || git -C "$HERE/.." rev-parse HEAD)
 if [ -n "${KIT_RS:-}" ] && [ -x "$KIT_RS" ]; then RS=$KIT_RS
@@ -245,15 +245,9 @@ printf '#!/bin/sh\nprintf "%%s\\n" "$*" >> "%s"\n' "$T/ev.log" > "$F/evlog"; chm
 check "a review key of 64 (a file's sha256): an 8-hex 給過 does not meet it, all 64 do" 'grep -qx "8: 0" "$T/ev.n" && grep -qx "event review $H64 ok --note $H64 給過" "$T/ev.log"'
 check "the shots copied, the proof warnings kept, the nested act from 等 home/t5 審" '[ -n "$(ls "$T/sr/notes/tasks/1.shots" 2>/dev/null)" ] && [ -s "$T/sr/notes/tasks/proof-warn.tsv" ] && grep -q "	act	dev	t7	好了，等 home/t5 審	|home/t5$" "$T/sr/notes/tasks/1.tsv"'
 
-# ---------- KIT_RS_CHECK: writes stay bash's (both can't write); no kit-rs of this commit: bash ----------
+# ---------- KIT_RS_CHECK (tests/run.sh's task section): kit-rs writes there too (both can't write) ----------
 : > "$T/rs-exit"; rm -rf "$P"; cp -R "$S0" "$P"
 ( cd "$T/files" && KIT_TAB=t7 AGENTKIT_CONFIG="$P" HCLOG="$T/hc.x" PATH="$FX" KIT_RS="$F/kit-rs" KIT_RS_CHECK=1 "$KIT" task act 1 "check 模式" >/dev/null 2>&1 )
-check "KIT_RS_CHECK=1: a write is bash's (kit-rs not asked)" '! grep -q " task " "$T/rs-exit" && grep -q "check 模式" "$P/notes/tasks/1.tsv"'
-
-# ---------- the task and mech sections with kit-rs writing (their own checks: kit-rs did what bash did) ----------
-for s in task mech; do KIT_RS="$F/kit-rs" bash "$HERE/sh/$s.sh" > "$T/rsw-$s.out" 2>&1; done
-nw=$(awk '$1 != 3 && $2 == "task"' "$T/rs-exit" | wc -l | tr -d ' ')
-echo "kit-rs writes in the task and mech sections: $nw done by kit-rs; $(for s in task mech; do printf '%s %s; ' "$s" "$(tail -n 1 "$T/rsw-$s.out")"; done)"
-grep '^FAIL' "$T/rsw-task.out" "$T/rsw-mech.out" | head -20
-check "task and mech sections, kit-rs writing say and act: all pass ($nw writes by kit-rs)" 'tail -n 1 "$T/rsw-task.out" | grep -q " 0 failed" && tail -n 1 "$T/rsw-mech.out" | grep -q " 0 failed" && [ "$nw" -gt 20 ]'
+check "KIT_RS_CHECK=1: a write is kit-rs's" 'grep -q "^0 task act" "$T/rs-exit" && grep -q "check 模式" "$P/notes/tasks/1.tsv"'
+# (the task and mech sections' own run has kit-rs write, tests/run.sh; bash's writes: the steps above, and a run with no kit-rs)
 finish
