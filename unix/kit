@@ -8175,10 +8175,10 @@ task_ask_met() { # task_ask_met : this tab replied on card $TN ($TF): its action
     # in $ans (--answers K,...), else the ones whose waiter (who set the wait, or the action's owner) is in $to (--to), met (answered, the reply
     # as the note), woken: kit event ask, this card only; neither: progress on each (#152 action 64: not met by that cell closing its own actions)
     local k n w
-    for k in $(LC_ALL=C awk -F'\t' -v a="$H_AGENT" -v t="$H_TAB" 'BEGIN { u = t; sub(/^.*\//, "", u) }
+    for k in $(LC_ALL=C awk -F'\t' -v a="$H_AGENT" -v t="$H_TAB" -v m="$(this_machine)" 'BEGIN { u = t; sub(/^.*\//, "", u) }
         $1 ~ /^[0-9]+$/ && NF >= 5 { split($6, P, "|"); j = P[1] + 0
             if ($2 == "wait") W[j] = index($5, "ask:") == 1 ? substr($5, 5) : ""; else if ($2 == "met" || $2 == "actdone") delete W[j] }
-        END { for (j in W) { x = W[j]; if (x != "" && (x == a || x == t || x == u) && !s[x]++) print x } }' "$TF"); do
+        END { for (j in W) { x = W[j]; if (x != "" && (x == a || x == t || x == u || x == m "/" u) && !s[x]++) print x } }' "$TF"); do   # (m/u: this machine by office.conf'"'"'s name, as other cells address it, #152)
         n=$TX; [ "$(printf '%s' "$n" | wc -c | tr -d ' ')" -le 200 ] || n="回覆在卡上"   # (an event's note is short)
         # --answers K: those actions answered (woken); a reply without it is progress, kept on the wait, no one woken ("合併了、等部署"
         # woke t1d6 each time for an answer that came hours later, #152)

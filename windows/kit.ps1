@@ -6740,7 +6740,7 @@ function Task-AskMet([string]$n, [string]$f, [string]$tx, $ht, [string]$ans = ''
         elseif ($e[1] -ceq 'give') { if ($pp.Count -gt 1) { $O[$jn] = $pp[1] } }
         elseif ($e[1] -ceq 'wait') { $W[$j] = if ($e[4].StartsWith('ask:', [StringComparison]::Ordinal)) { $e[4].Substring(4) } else { '' }; $WA[$jn] = @($e[4], $e[2], $e[3]) } elseif ($e[1] -cin 'met', 'actdone') { $W.Remove($j); $WA.Remove($jn) } }
     $done = @{}
-    foreach ($x in $W.Values) { if (-not $x -or $done.ContainsKey($x) -or -not ($x -ceq $ht[1] -or $x -ceq $ht[0] -or $x -ceq $u)) { continue }; $done[$x] = 1
+    foreach ($x in $W.Values) { if (-not $x -or $done.ContainsKey($x) -or -not ($x -ceq $ht[1] -or $x -ceq $ht[0] -or $x -ceq $u -or $x -ceq ((This-Machine) + '/' + $u))) { continue }; $done[$x] = 1
         $nt = if ([Text.Encoding]::UTF8.GetByteCount($tx) -le 200) { $tx } else { '回覆在卡上' }   # (an event's note is short)
         $w = $ans; if (-not $w -and $to) { $tl = $to.Split(','); $w = @(1..$c | Where-Object { $a = $WA["$_"]; $a -and $a[0] -ceq "ask:$x" -and @($a[1], $a[2], $O["$_"] | Where-Object { $y = $_; @($tl | Where-Object { Cell-Same $y $_ }).Count }).Count }) -join ',' }   # (--to the one waiting: its answer)
         $q = $script:Quiet; $script:Quiet = $true; $old = @($env:KIT_EVENT_CARD, $env:KIT_EVENT_ACTS, $env:KIT_EVENT_PROG); $env:KIT_EVENT_CARD = $n

@@ -2432,7 +2432,8 @@ impl<'a> Run<'a> {
         let tw = |c: &[u8]| tl.iter().any(|t| cell_same(c, t));
         let mut seen: Vec<B> = Vec::new();
         for x in w.into_values() {
-            if !x.is_empty() && (x == self.hagent || x == self.htab || x == u) && !seen.contains(&x) {
+            // (machine/tab by office.conf's machine name, as other cells address it, #152)
+            if !x.is_empty() && (x == self.hagent || x == self.htab || x == u || x == bb!(&self.sh.this_machine(), "/", &u)) && !seen.contains(&x) {
                 seen.push(x);
             }
         }

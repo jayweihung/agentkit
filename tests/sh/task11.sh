@@ -69,9 +69,11 @@ e8() { rm -rf "$EO"; mkdir -p "$EO/w"
       KIT_TAB=t2 "$@" task say 1 "還在改" >/dev/null 2>&1; mt progress
       KIT_TAB=t2 "$@" task say 1 "手機好了" --answers 2 >/dev/null 2>&1; mt answers
       KIT_TAB=t2 "$@" task say 1 "桌機好了" --to home/t3 >/dev/null 2>&1; mt to-owner
-      KIT_TAB=t2 "$@" task say 1 "平板也好了" --to t1 >/dev/null 2>&1; mt to-waiter ) }
+      KIT_TAB=t2 "$@" task say 1 "平板也好了" --to t1 >/dev/null 2>&1; mt to-waiter
+      printf 'machine=mac1\n' >> "$EO/conf/office.conf"   # ask:<this machine by office.conf's name>/t2 is t2 here (#152)
+      KIT_TAB=t1 "$@" task act 1 "看手錶" --wait ask:mac1/t2 >/dev/null 2>&1; KIT_TAB=t2 "$@" task say 1 "手錶好了" --answers 5 >/dev/null 2>&1; mt alias ) }
 o8=$(e8 "$KIT")
-check "ask:<cell>: not met by that cell closing its own action, nor a reply with neither --answers nor --to; met by --answers K, --to the action's owner or who set the wait (#152 action 64)" '[ "$o8" = "$(printf "%s\n" "done: " "progress: " "answers: 2|answered " "to-owner: 2|answered 4|answered " "to-waiter: 2|answered 4|answered 3|answered ")" ] || { printf "%s\n" "$o8" >&2; false; }'
+check "ask:<cell>: not met by that cell closing its own action, nor a reply with neither --answers nor --to; met by --answers K, --to the action's owner or who set the wait (#152 action 64); ask:<this machine>/<tab> is that tab" '[ "$o8" = "$(printf "%s\n" "done: " "progress: " "answers: 2|answered " "to-owner: 2|answered 4|answered " "to-waiter: 2|answered 4|answered 3|answered " "alias: 2|answered 4|answered 3|answered 5|answered ")" ] || { printf "%s\n" "$o8" >&2; false; }'
 if [ -n "$PWSH" ]; then o9=$(e8 "$PWSH" -NoProfile -File "$HERE/../windows/kit.ps1")
     check "kit.ps1 ask:<cell> met only by its reply: the same" '[ "$o9" = "$o8" ]'
 fi
