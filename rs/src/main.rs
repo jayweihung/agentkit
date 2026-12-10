@@ -38,6 +38,10 @@ fn main() {
     if raw.len() >= 2 && raw[0] == b"office" && raw[1] == b"part" {
         std::process::exit(kit_rs::task_w::patrol::part_main(&raw[2..])); // kit office patrol's parts that write (unix/kit's rs_did); 3: bash's
     }
+    #[cfg(unix)]
+    if raw.len() >= 2 && raw[0] == b"office" && matches!(raw[1].as_slice(), b"say" | b"report" | b"metrics") {
+        std::process::exit(kit_rs::task_w::office_w::main(&raw[1], &raw[2..])); // writes (and the morning report, the numbers): its words straight out; 3: bash's
+    }
     if raw.len() >= 2 && raw[0] == b"channel" && raw[1] == b"reply" {
         std::process::exit(kit_rs::task_w::chan::reply_main(&raw[2..])); // a write: its words straight out; 3: bash's
     }

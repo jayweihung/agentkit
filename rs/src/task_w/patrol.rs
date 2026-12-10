@@ -39,7 +39,7 @@ fn stdin_all() -> B {
     b
 }
 /// note_ago EPOCH (bash's integer arithmetic)
-fn note_ago(now: i64, t: &[u8]) -> B {
+pub(crate) fn note_ago(now: i64, t: &[u8]) -> B {
     let d = now - n10(t);
     if d < 60 {
         "剛剛".as_bytes().to_vec()

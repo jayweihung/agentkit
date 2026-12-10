@@ -17,6 +17,8 @@ mod ev;
 pub mod chan;
 pub mod far;
 pub mod meet;
+#[cfg(unix)]
+pub mod office_w;
 pub mod patrol;
 #[cfg_attr(windows, allow(dead_code))] // (kit office patrol: unix only, kit.ps1 does it on Windows)
 pub mod metrics;

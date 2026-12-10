@@ -64,38 +64,18 @@ fn task_ids(td: &std::path::Path) -> Vec<B> {
 /// metric_raw on the cards' machine: "commit TAB sha TAB 1|0 TAB tab" each commit yesterday in the channel repos here, "send TAB tab
 /// TAB own TAB auto TAB deny" each tab's hc messages yesterday (office-sends.tsv)
 fn metric_raw(sh: &Sh, mday: &[u8], mb: i64) -> B {
-    let k = crate::Kit { conf: sh.conf.clone(), now: 0.0 };
-    let home = std::env::var_os("HOME").map(|v| v.into_encoded_bytes()).unwrap_or_default();
-    let mut seen = HashSet::new();
-    let mut repos = Vec::new();
-    for (_, [r, _, _]) in crate::office::chan_conf(&k) {
-        for x in r.split(|&c| c == b',') {
-            if !x.iter().all(|c| c.is_ascii_whitespace()) && seen.insert(x.to_vec()) {
-                repos.extend(x.split(|c| b" \t\n".contains(c)).filter(|w| !w.is_empty()).map(|w| w.to_vec()));
-            }
-        }
-    }
     let mut all = B::new();
-    for r in repos {
-        if !valid_name(&r) {
-            continue;
-        }
-        for pre in ["/", "/src/", "/code/", "/git/", "/projects/"] {
-            let d = bb!(home, pre, r);
-            if !p(&bb!(d, "/.git")).exists() {
-                continue;
-            }
-            let today = date(&["+%Y-%m-%d"]).unwrap_or_default();
-            let o = Command::new("git")
-                .arg("-C")
-                .arg(p(&d))
-                .args(["log", "--all", "--no-merges", &format!("--since={} 00:00", s(mday)), &format!("--until={today} 00:00"), "--format=%x01%H%n%B"])
-                .stdin(Stdio::null())
-                .stderr(Stdio::null())
-                .output();
-            if let Ok(o) = o {
-                all.extend_from_slice(&o.stdout);
-            }
+    for (_, d) in commit_repos(sh).unwrap_or_default() {
+        let today = date(&["+%Y-%m-%d"]).unwrap_or_default();
+        let o = Command::new("git")
+            .arg("-C")
+            .arg(p(&d))
+            .args(["log", "--all", "--no-merges", &format!("--since={} 00:00", s(mday)), &format!("--until={today} 00:00"), "--format=%x01%H%n%B"])
+            .stdin(Stdio::null())
+            .stderr(Stdio::null())
+            .output();
+        if let Ok(o) = o {
+            all.extend_from_slice(&o.stdout);
         }
     }
     let mut o = B::new();
@@ -646,6 +626,323 @@ pub(crate) fn goals_check(r: &mut Run) {
         r.warn(bb!("寫不進 ", pb(&f)));
     }
     unlock(&f);
+}
+
+/// commit_repos : (name, folder) of each channel repo (kit channel's repos=) found here (~/NAME, ~/src/NAME, ~/code/NAME, ~/git/NAME,
+/// ~/projects/NAME). The cards on another machine (tasks=): its channels, asked once a day ($KIT_CONF/cache/chan-repos, kit
+/// channel list --json through unix/kit); None: no unix/kit to ask it (KIT_RS_SH)
+pub(crate) fn commit_repos(sh: &Sh) -> Option<Vec<(B, B)>> {
+    let home = std::env::var_os("HOME").map(|v| v.into_encoded_bytes()).unwrap_or_default();
+    let mut ls: Vec<B> = Vec::new();
+    if sh.office_get("tasks").is_empty() || !env("KIT_TASKS_HERE").is_empty() {
+        let k = crate::Kit { conf: sh.conf.clone(), now: 0.0 };
+        for (_, [r, _, _]) in crate::office::chan_conf(&k) {
+            ls.extend(r.split(|&c| c == b',').map(|x| x.to_vec()));
+        }
+    } else {
+        let f = sh.conf.join("cache/chan-repos");
+        let fresh = f.metadata().and_then(|m| m.modified()).ok().and_then(|t| t.elapsed().ok()).is_some_and(|d| d.as_secs() < 1440 * 60);
+        if !fresh {
+            let k = env("KIT_RS_SH");
+            if k.is_empty() {
+                return None;
+            }
+            let _ = std::fs::create_dir_all(sh.conf.join("cache"));
+            let o = Command::new(p(&k)).args(["channel", "list", "--json"]).stdin(Stdio::null()).stderr(Stdio::null()).output().map(|o| o.stdout).unwrap_or_default();
+            let mut w = B::new();
+            let mut i = 0;
+            while let Some(j) = index_of(&o[i..], b"\"repos\": [") {
+                let st = i + j + 10;
+                let Some(e) = o[st..].iter().position(|&c| c == b']') else { break };
+                let x = &o[st..st + e];
+                let qs: Vec<usize> = x.iter().enumerate().filter(|(_, &c)| c == b'"').map(|(k, _)| k).collect();
+                for q in qs.chunks(2).filter(|q| q.len() == 2) {
+                    w.extend_from_slice(&x[q[0] + 1..q[1]]);
+                    w.push(b'\n');
+                }
+                i = st + e + 1;
+            }
+            let tmp = PathBuf::from(format!("{}.{}", f.display(), std::process::id()));
+            if std::fs::write(&tmp, &w).is_ok() {
+                let _ = std::fs::rename(&tmp, &f);
+            }
+        }
+        ls = lines(&std::fs::read(&f).unwrap_or_default()).map(|l| l.to_vec()).collect();
+    }
+    let mut seen = HashSet::new();
+    let mut v = Vec::new();
+    for x in ls {
+        if x.iter().all(|c| c.is_ascii_whitespace()) || !seen.insert(x.clone()) {
+            continue;
+        }
+        for r in x.split(|c| b" \t\n".contains(c)).filter(|w| !w.is_empty()) {
+            if !valid_name(r) {
+                continue;
+            }
+            for pre in ["/", "/src/", "/code/", "/git/", "/projects/"] {
+                let d = bb!(home, pre, r);
+                if p(&bb!(d, "/.git")).exists() {
+                    v.push((r.to_vec(), d));
+                }
+            }
+        }
+    }
+    Some(v)
+}
+
+/// kit office metrics --raw : this machine's part of yesterday (metric_raw; asked by the cards' machine)
+pub(crate) fn metric_raw_here(sh: &Sh) -> R<B> {
+    let (mday, mb) = metric_day();
+    if mday.is_empty() {
+        return Ok(B::new());
+    }
+    commit_repos(sh).ok_or(Stop::Bail("metrics-odd"))?;
+    Ok(metric_raw(sh, &mday, mb))
+}
+
+/// awk's FIELD < V, FIELD >= V (a field that looks like a number: as numbers; else as strings)
+fn fcmp(f: &[u8], v: f64) -> std::cmp::Ordering {
+    if awk_numeric(f) {
+        awk::num(f).partial_cmp(&v).unwrap_or(std::cmp::Ordering::Equal)
+    } else {
+        f.cmp(awk::fmt(v).as_bytes())
+    }
+}
+/// metrics_show's q(): \ and " escaped
+fn qm(x: &[u8]) -> B {
+    let mut o = b"\"".to_vec();
+    for &c in x {
+        if c == b'\\' || c == b'"' {
+            o.push(b'\\');
+        }
+        o.push(c);
+    }
+    o.push(b'"');
+    o
+}
+
+/// metrics_show text|json|line DAYS : office-metrics.tsv for people, as JSON, or the morning report's line (yesterday's); its
+/// new line at the end gone. Bail: kit.yaml's targets bash reads in its own way
+pub(crate) fn metrics_show(r: &Run, mode: &str, days: i64) -> R<B> {
+    let d = std::fs::read(r.sh.conf.join("office-metrics.tsv")).unwrap_or_default();
+    let (yd, _) = metric_day();
+    let tg = metric_targets().ok_or(Stop::Bail("metrics-odd"))?;
+    struct Row {
+        y: B,
+        a: B,
+        c: B,
+        w: B,
+    }
+    let mut dl: Vec<B> = Vec::new();
+    let mut v: HashMap<(B, B), Row> = HashMap::new();
+    let mut mo: HashMap<(B, B), Vec<B>> = HashMap::new();
+    let mut ul: HashMap<B, Vec<B>> = HashMap::new();
+    for l in lines(&d) {
+        let f: Vec<&[u8]> = if l.is_empty() { Vec::new() } else { l.split(|&c| c == b'\t').collect() };
+        if f.len() < 5 {
+            continue;
+        }
+        if !dl.iter().any(|x| x == f[0]) {
+            dl.push(f[0].to_vec());
+        }
+        v.insert((f[0].to_vec(), f[1].to_vec()), Row { y: f[2].to_vec(), a: f[3].to_vec(), c: f[4].to_vec(), w: fd(&f, 5).to_vec() });
+        if let Some(i) = f[1].iter().position(|&c| c == b'@') {
+            let (x, m) = (f[1][i + 1..].to_vec(), f[1][..i].to_vec());
+            mo.entry((f[0].to_vec(), m)).or_default().push(x.clone());
+            let u = ul.entry(f[0].to_vec()).or_default();
+            if f[2] == b"-" && !u.contains(&x) {
+                u.push(x);
+            }
+        }
+    }
+    dl.sort(); // (a stable insertion sort, as bash's awk)
+    let nd = dl.len() as i64;
+    let dd: B = dl.last().cloned().unwrap_or_default();
+    let f0 = (nd - days + 1).max(1);
+    let get = |x: &[u8], m: &[u8]| v.get(&(x.to_vec(), m.to_vec()));
+    let dig = |a: &[u8]| digits(a);
+    let ok = |x: &[u8], m: &[u8]| get(x, m).is_some_and(|w| dig(&w.a) && awk::num(&w.a) > 0.0);
+    let num = |x: &[u8]| n(awk::fmt(awk::num(x)));
+    let mut o = B::new();
+    if mode == "line" {
+        if dd.is_empty() || dd != yd {
+            return Ok(o);
+        }
+        let (mut t, mut h) = (B::new(), false);
+        for (i, m) in METRICS.iter().enumerate() {
+            if !ok(&dd, m.as_bytes()) {
+                continue;
+            }
+            h = true;
+            let c = &get(&dd, m.as_bytes()).unwrap().c;
+            if fcmp(c, tg[i] as f64).is_lt() {
+                t.extend_from_slice(&bb!(if t.is_empty() { "" } else { "、" }, metric_label(m), " ", c, "%"));
+            }
+        }
+        if h {
+            o = if t.is_empty() { "昨天的指標都到目標了".as_bytes().to_vec() } else { bb!("昨天的指標沒到目標：", t, "（kit office metrics 看）") };
+        }
+        return Ok(o);
+    }
+    let range = || (f0..=nd).map(|j| dl[j as usize - 1].clone());
+    if mode == "json" {
+        o.extend_from_slice(&bb!("{\"date\": ", if dd.is_empty() { b"null".to_vec() } else { qm(&dd) }, ", \"days\": ", n(days), ", \"metrics\": ["));
+        for (i, m) in METRICS.iter().enumerate() {
+            let mb = m.as_bytes();
+            let w = get(&dd, mb);
+            let k = w.is_some_and(|w| dig(&w.a));
+            let pk = ok(&dd, mb);
+            let nul = || b"null".to_vec();
+            o.extend_from_slice(&bb!(
+                if i > 0 { ", " } else { "" },
+                "{\"name\": ", qm(mb), ", \"label\": ", qm(metric_label(m).as_bytes()),
+                ", \"yes\": ", if k { num(&w.unwrap().y) } else { nul() },
+                ", \"all\": ", if k { num(&w.unwrap().a) } else { nul() },
+                ", \"pct\": ", if pk { num(&w.unwrap().c) } else { nul() },
+                ", \"target\": ", n(tg[i]),
+                ", \"ok\": ", if pk { if fcmp(&w.unwrap().c, tg[i] as f64).is_ge() { b"true".to_vec() } else { b"false".to_vec() } } else { nul() },
+                ", \"miss\": ["
+            ));
+            if k && !w.unwrap().w.is_empty() {
+                for (j, t) in w.unwrap().w.split(|&c| c == b',').enumerate() {
+                    let x = "×".as_bytes();
+                    let mut cut = t.len();
+                    if let Some(p) = (0..t.len()).rev().find(|&p| t[p..].starts_with(x)) {
+                        if p + 2 < t.len() && t[p + 2..].iter().all(|c| c.is_ascii_digit()) {
+                            cut = p;
+                        }
+                    }
+                    let rest = &t[cut..];
+                    let rest = rest.strip_prefix(x).unwrap_or(rest);
+                    o.extend_from_slice(&bb!(if j > 0 { ", " } else { "" }, "{\"who\": ", qm(&t[..cut]), ", \"n\": ", n(awk::num(rest) as i64), "}"));
+                }
+            }
+            o.extend_from_slice(b"], \"machines\": [");
+            if !dd.is_empty() {
+                for (j, x) in mo.get(&(dd.clone(), mb.to_vec())).into_iter().flatten().enumerate() {
+                    let xm = bb!(mb, "@", x);
+                    let w = get(&dd, &xm);
+                    let k = w.is_some_and(|w| dig(&w.a));
+                    o.extend_from_slice(&bb!(
+                        if j > 0 { ", " } else { "" },
+                        "{\"machine\": ", qm(x),
+                        ", \"yes\": ", if k { num(&w.unwrap().y) } else { b"null".to_vec() },
+                        ", \"all\": ", if k { num(&w.unwrap().a) } else { b"null".to_vec() },
+                        ", \"pct\": ", if ok(&dd, &xm) { num(&w.unwrap().c) } else { b"null".to_vec() },
+                        "}"
+                    ));
+                }
+            }
+            o.extend_from_slice(b"], \"trend\": [");
+            for (j, x) in range().enumerate() {
+                o.extend_from_slice(&bb!(if j > 0 { ", " } else { "" }, "{\"date\": ", qm(&x), ", \"pct\": ", if ok(&x, mb) { num(&get(&x, mb).unwrap().c) } else { b"null".to_vec() }, "}"));
+            }
+            o.extend_from_slice(b"]}");
+        }
+        o.extend_from_slice(b"], \"unmeasured\": [");
+        if !dd.is_empty() {
+            for (j, x) in ul.get(&dd).into_iter().flatten().enumerate() {
+                o.extend_from_slice(&bb!(if j > 0 { ", " } else { "" }, qm(x)));
+            }
+        }
+        o.extend_from_slice(b"]}");
+        return Ok(o);
+    }
+    if dd.is_empty() {
+        return Ok("（還沒有量過：放卡片的那台跑 kit office patrol、report 或 metrics 時，每天量一次前一天的）".as_bytes().to_vec());
+    }
+    let dot = |x: &[u8]| replace_all(x, b",", "、".as_bytes());
+    o.extend_from_slice(&bb!("辦公室指標（", dd, " 的）"));
+    for (i, m) in METRICS.iter().enumerate() {
+        let mb = m.as_bytes();
+        if !ok(&dd, mb) {
+            o.extend_from_slice(&bb!("\n", metric_label(m), "：沒有資料（目標 ", n(tg[i]), "%）"));
+        } else {
+            let w = get(&dd, mb).unwrap();
+            let x = dot(&w.w);
+            let tail = if fcmp(&w.c, tg[i] as f64).is_ge() { "，到了".as_bytes().to_vec() } else { bb!("，沒到", if x.is_empty() { B::new() } else { bb!("：", x) }) };
+            o.extend_from_slice(&bb!("\n", metric_label(m), "：", w.c, "%（", w.y, "/", w.a, "），目標 ", n(tg[i]), "%", tail));
+        }
+        let mut t = B::new();
+        for x in mo.get(&(dd.clone(), mb.to_vec())).into_iter().flatten() {
+            let xm = bb!(mb, "@", x);
+            let w = get(&dd, &xm);
+            let st = if ok(&dd, &xm) {
+                let w = w.unwrap();
+                bb!(w.c, "%（", w.y, "/", w.a, "）")
+            } else if w.is_some_and(|w| w.y == b"-") {
+                "沒量到".as_bytes().to_vec()
+            } else {
+                "沒有資料".as_bytes().to_vec()
+            };
+            t.extend_from_slice(&bb!(if t.is_empty() { "" } else { "、" }, x, " ", st));
+        }
+        if !t.is_empty() {
+            o.extend_from_slice(&bb!("\n  各台：", t));
+        }
+        let mut t = B::new();
+        for x in range() {
+            let pc = if ok(&x, mb) { bb!(get(&x, mb).unwrap().c, "%") } else { b"-".to_vec() };
+            t.extend_from_slice(&bb!(if t.is_empty() { "" } else { "、" }, awk::substr(&x, 6, None), " ", pc));
+        }
+        o.extend_from_slice(&bb!("\n  近 ", n(nd - f0 + 1), " 天：", t));
+    }
+    if let Some(u) = ul.get(&dd).filter(|u| !u.is_empty()) {
+        o.extend_from_slice(&bb!("\n沒量到：", u.join("、".as_bytes()), "（連不到那台，不算 0）"));
+    }
+    Ok(o)
+}
+
+/// goals_show text|json : the goal numbers last read (office-goals.tsv) for office.conf's goal.<key>= lines; text: its lines (each
+/// with its new line), JSON: the items
+pub(crate) fn goals_show(r: &Run, json: bool) -> B {
+    let d = std::fs::read(r.sh.conf.join("office-goals.tsv")).unwrap_or_default();
+    let mut at = B::new();
+    let mut vv: HashMap<B, (B, B)> = HashMap::new();
+    let mut got = false;
+    for l in lines(&d) {
+        let f: Vec<&[u8]> = l.split(|&c| c == b'\t').collect();
+        if f[0] == b"at" {
+            if !got {
+                at = fd(&f, 2).to_vec();
+                got = true;
+            }
+        } else {
+            vv.insert(f[0].to_vec(), (fd(&f, 1).to_vec(), fd(&f, 3).to_vec()));
+        }
+    }
+    let hm = if at.is_empty() { B::new() } else { wait_hm(&at) };
+    let mut o = B::new();
+    for (i, [k, mx, ow, lb]) in goal_conf(r.sh).iter().enumerate() {
+        let (v, c) = vv.get(k).cloned().unwrap_or_default();
+        let under = !v.is_empty() && awk::num(&v) <= awk::num(mx);
+        if json {
+            o.extend_from_slice(&bb!(
+                if i > 0 { ", " } else { "" },
+                "{\"key\": ", qm(k), ", \"label\": ", qm(lb),
+                ", \"value\": ", if v.is_empty() { b"null".to_vec() } else { v.clone() },
+                ", \"max\": ", mx,
+                ", \"ok\": ", if v.is_empty() { "null" } else if under { "true" } else { "false" },
+                ", \"owner\": ", qm(ow),
+                ", \"card\": ", if c.is_empty() { b"null".to_vec() } else { c.clone() },
+                ", \"at\": ", if at.is_empty() { b"null".to_vec() } else { bb!(at, "000") },
+                "}"
+            ));
+            continue;
+        }
+        if i == 0 {
+            o.extend_from_slice(&bb!("目標數字（", if hm.is_empty() { "還沒量到".as_bytes().to_vec() } else { bb!(hm, " 量") }, "）\n"));
+        }
+        o.extend_from_slice(&bb!(
+            lb, "：", if v.is_empty() { "沒量到".as_bytes().to_vec() } else { v.clone() },
+            "，上限 ", mx,
+            if v.is_empty() { "" } else if under { "，到了" } else { "，沒到" },
+            "，負責 ", ow,
+            if c.is_empty() { B::new() } else { bb!("，任務 #", c) },
+            "\n"
+        ));
+    }
+    o
 }
 
 #[cfg(test)]
