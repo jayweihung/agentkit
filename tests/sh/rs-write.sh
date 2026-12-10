@@ -1,10 +1,11 @@
 #!/usr/bin/env bash
 . "$(dirname "$0")/../lib.sh"
-# ---------- kit-rs (#291) writes: kit task say and act by kit-rs leave the very bytes bash leaves ----------
-# kit-rs built here (or $KIT_RS); no cargo: skipped. One run of steps, twice from the same state at the same path: bash alone
-# (KIT_RS=off), then kit-rs through unix/kit; each step at a fixed time (a fake date, KIT_RS_NOW) in one of three time zones,
-# a fake hc that logs what it is asked. After each step: its stdout, stderr and exit code, the hc log and the whole state
-# folder (cards, shots, events, proof warnings) compared. (The task and mech sections, kit-rs writing: their own run, tests/run.sh.)
+# ---------- kit-rs (#291) writes: kit task, kit pending, kit event by kit-rs leave the very bytes bash left ----------
+# kit-rs built here (or $KIT_RS); no cargo: skipped. One run of steps through unix/kit; each step at a fixed time (a fake date,
+# KIT_RS_NOW) in one of three time zones, a fake hc that logs what it is asked. After each step: its stdout, stderr and exit
+# code, the hc log and the whole state folder (cards, shots, events, proof warnings) against what bash did there (kit task and
+# kit pending have no bash any more: tests/sh/rs-write-gold.txt keeps a sha256 of each, from when bash and kit-rs were checked
+# the same, byte for byte; KIT_RS_GOLD=make: written there).
 RSD="$HERE/../rs"
 REV=$(cat "$HERE/../unix/.rev" 2>/dev/null || git -C "$HERE/.." rev-parse HEAD)
 if [ -n "${KIT_RS:-}" ] && [ -x "$KIT_RS" ]; then RS=$KIT_RS
@@ -422,7 +423,7 @@ STEPS=(
 "KIT_TAB=t8|channel|reply|ops|02|--|-前面有橫線"
 )
 ZS=(Asia/Taipei UTC America/Los_Angeles)
-P="$T/wstate"; SB="$T/sb"; SR="$T/sr"; cp -R "$S0" "$SB"; cp -R "$S0" "$SR"
+P="$T/wstate"; SR="$T/sr"; cp -R "$S0" "$SR"
 runk() { # runk MODE I ENVS ARGS... : one step on $P, its out, err, code in $T/o.MODE
     local m=$1 i=$2 e=$3 ev=() hi=/dev/null cd="$T/files" x; shift 3
     case $e in NOTAB) ;; BIG) x="$T/s$m/notes/tasks/events.tsv"; { printf '%s\tci\tf00\tok\t\t\t\n' $(seq 1 5001); cat "$x"; } > "$x.n" && mv "$x.n" "$x";; *) IFS=';' read -r -a ev <<< "$e";; esac   # (BIG: events.tsv over 5000 lines, the oldest made up: the newest 4000 kept)
@@ -431,24 +432,29 @@ runk() { # runk MODE I ENVS ARGS... : one step on $P, its out, err, code in $T/o
     rm -rf "$P"; cp -R "$T/s$m" "$P"; : > "$T/hc.$m"
     for x in ${ev[@]+"${ev[@]}"}; do case $x in CONF=*) printf '%s\n' "${x#CONF=}" | tr ',' '\n' >> "$P/office.conf";; esac; done   # (CONF=k=v,k=v: office.conf lines from this step on)
     ( cd "$cd" && env -u KIT_TAB -u HC_TERMINAL_ID ${ev[@]+"${ev[@]}"} AGENTKIT_CONFIG="$P" HCLOG="$T/hc.$m" KIT_RS_NOW=$((B0 + 1000 + i * 37)) TZ=${ZS[$((i % 3))]} PATH="$FX" \
-        KIT_RS=$( [ "$m" = b ] && echo off || echo "$F/kit-rs") "$KIT" "$@" < "$hi" > "$T/o.$m" 2> "$T/e.$m"; echo $? > "$T/c.$m" )
+        KIT_RS="$F/kit-rs" "$KIT" "$@" < "$hi" > "$T/o.$m" 2> "$T/e.$m"; echo $? > "$T/c.$m" )
     for x in "$P"/notes/pending/*; do [ -f "$x" ] && awk 'NR == 6 { gsub(/[0-9]+/, "N") } { print }' "$x" > "$x.n" && mv "$x.n" "$x"; done   # (its processes: not the same ones)
     rm -rf "$T/s$m"; mv "$P" "$T/s$m"
 }
-nc=0; nd=0; i=0
+# gh FILE... : their bytes' sha256 (12), this run's folder T as "T", this machine's name as "H"; sd : the state folder's (each file's path and bytes)
+gh() { perl -0777 -pe 's/\Q$ENV{T}\E/T/g; s/(?<![A-Za-z0-9.-])\Q$ENV{KH}\E(?![A-Za-z0-9.-])/H/g' "$@" | { sha256sum 2>/dev/null || shasum -a 256; } | cut -c1-12; }
+sd() { ( cd "$T/sr" && find . -type f | LC_ALL=C sort | while IFS= read -r x; do printf '%s\n' "$x"; gh "$x"; done ) | gh; }
+KH=$(hostname -s 2>/dev/null || uname -n); export T KH; RG="$HERE/sh/rs-write-gold.txt"; : > "$T/wgold"; i=0
 for st in "${STEPS[@]}"; do
     i=$((i + 1)); IFS='|' read -r -a a <<< "$st"; e=${a[0]}; a=("${a[@]:1}")
-    runk b $i "$e" "${a[@]}"; runk r $i "$e" "${a[@]}"
+    runk r $i "$e" "${a[@]}"
     case $st in *"|stopcheck|--hook"*) cat "$T/o.r" >> "$T/hook.out";; esac
     case $st in *"|sendcheck|"*) cat "$T/o.r" >> "$T/sendcheck.out";; esac
-    for x in b r; do { grep -v '^get ' "$T/hc.$x"; grep '^get ' "$T/hc.$x" | LC_ALL=C sort; } > "$T/hcs.$x"; done   # (kit-rs asks hc get of several tabs at once: their order its own)
-    for x in o e c hcs; do nc=$((nc + 1)); cmp -s "$T/$x.b" "$T/$x.r" || { nd=$((nd + 1)); echo "  step $i ($st): $x differs"; diff "$T/$x.b" "$T/$x.r" | head -8; }; done
-    nc=$((nc + 1)); d=$(diff -r "$T/sb" "$T/sr" 2>&1) || { nd=$((nd + 1)); echo "  step $i ($st): state differs"; printf '%s\n' "$d" | head -12; cp -R "$T/sb/." "$T/sr/"; }   # (one difference reported once)
+    { grep -v '^get ' "$T/hc.r"; grep '^get ' "$T/hc.r" | LC_ALL=C sort; } > "$T/hcs.r"   # (kit-rs asks hc get of several tabs at once: their order its own)
+    printf '%s\tout %s err %s exit %s hc %s state %s\n' "$i" "$(gh "$T/o.r")" "$(gh "$T/e.r")" "$(cat "$T/c.r")" "$(gh "$T/hcs.r")" "$(sd)" >> "$T/wgold"
 done
+[ "${KIT_RS_GOLD:-}" != make ] || cp "$T/wgold" "$RG"
+nc=$(wc -l < "$T/wgold" | tr -d ' '); gd=$(diff "$RG" "$T/wgold" 2>&1 | grep '^[<>]'); nd=$(printf '%s' "$gd" | grep -c '^>')
+[ -z "$gd" ] || printf '%s\n' "$gd" | head -n 20 | while IFS= read -r x; do n=${x#[<>] }; n=${n%%"$HT"*}; echo "  step $n (${STEPS[$((n - 1))]:-}): ${x%%"$HT"*} ${x#*"$HT"}"; done
 nrs=$(awk '$1 != 3 && $2 != "event"' "$T/rs-exit" | wc -l | tr -d ' '); nb=$(awk '$1 == 3' "$T/rs-exit" | wc -l | tr -d ' ')
 nev=$(printf '%s\n' "${STEPS[@]}" | grep -c '^[^|]*|event|'); nre=$(awk '$1 != 3 && $2 == "event"' "$T/rs-exit" | wc -l | tr -d ' ')   # (kit event: kit-rs's own, #291)
-echo "kit-rs writes: ${#STEPS[@]} steps, $nc compared, $nd differ; kit-rs did $nrs, left $nb to bash (exit 3)"
-check "task say/act steps: kit-rs the same bytes as bash: out, err, exit code, hc's log, the state folder ($nc compared, $nd differ)" '[ $nd = 0 ] && [ $nc -gt 300 ]'
+echo "kit-rs writes: ${#STEPS[@]} steps, $nc against the bytes bash left, $nd differ; kit-rs did $nrs, said 3 to $nb"
+check "kit task, pending, event steps: kit-rs the bytes bash left: out, err, exit code, hc's log, the state folder (rs-write-gold.txt; $nc steps, $nd differ)" '[ -f "$RG" ] && [ -z "$gd" ] && [ $nc = ${#STEPS[@]} ]'
 check "stopcheck --hook by kit-rs: what is left blocks once, commits with no card block (2: one naming this tab, one with none), said_nudge after kit-rs (exit 4) blocks" 'grep -q "這格還有任務上的事沒做完：" "$T/hook.out" && grep -q "這一輪 commit 了 2 個" "$T/hook.out" && grep -q "要站長做的事掛成題目" "$T/hook.out" && grep -q "^4 task stopcheck" "$T/rs-exit" && grep -q "^stopat	" "$T/sr/tabs/t6/tab.tsv"'
 check "kit-rs did them itself (a parent's tab, a 驗收 passed whose actions move to a new card: bash)" '[ "$nrs" -ge $(( ${#STEPS[@]} - nev - 8 )) ] && [ "$nb" -le 3 ]'
 check "kit task sendcheck, check-commit by kit-rs (none left to bash): the hc sends logged, one with a card put in front, one sent with kit task say refused" '! grep -q "^3 task sendcheck" "$T/rs-exit" && grep -q "^0 task check-commit" "$T/rs-exit" && grep -q "	t4	auto$" "$T/sr/office-sends.tsv" && grep -q "updatedInput" "$T/sendcheck.out" && grep -q "已經用卡片送到了" "$T/sendcheck.out"'

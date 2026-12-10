@@ -1,9 +1,11 @@
 #!/usr/bin/env bash
 . "$(dirname "$0")/../lib.sh"
 # ---------- kit-rs (#291): Claude's status line and hooks (kit statusline, handoff-hook, subagent-hook) ----------
-# kit-rs built here (or $KIT_RS); no cargo: skipped. Each step twice from the same state: bash alone (KIT_RS=off), then
-# kit-rs through unix/kit (it hands them over before bash reads the rest), under a process named claude; a fixed time (a fake
-# date, KIT_RS_NOW). Its stdout, stderr, exit code and the whole state folder compared (the Claude process's pid made P).
+# kit-rs built here (or $KIT_RS); no cargo: skipped. Each step through unix/kit with kit-rs (it hands them over before bash
+# reads the rest), under a process named claude; a fixed time (a fake date, KIT_RS_NOW). Its stdout, stderr, exit code and the
+# whole state folder (the Claude process's pid made P) against what bash did there: the hooks write cards through kit task, which
+# has no bash any more (#291), so tests/sh/rs-hooks-gold.txt keeps a sha256 of each, from when bash alone and kit-rs were checked
+# the same byte for byte (KIT_RS_GOLD=make: written there).
 RSD="$HERE/../rs"
 REV=$(cat "$HERE/../unix/.rev" 2>/dev/null || git -C "$HERE/.." rev-parse HEAD)
 if [ -n "${KIT_RS:-}" ] && [ -x "$KIT_RS" ]; then RS=$KIT_RS
@@ -40,7 +42,7 @@ mkdir -p "$S0/x/.codex/sessions"; cp "$S0/rollout.jsonl" "$S0/x/.codex/sessions/
 mkdir -p "$S0/home/.omp/agent/sessions"; printf '{}\n' > "$S0/home/.omp/agent/sessions/o.jsonl"
 
 # kit status --json: channels, cards in them, a question, answers, relaunch and compact lists, sources (a clone, a URL)
-mkdir -p "$S0/notes/pending" "$T/src1" "$T/srcs"; ( cd "$T/src1" && git init -q && git -c user.email=a@b -c user.name=a commit -q --allow-empty -m x ) 2>/dev/null
+mkdir -p "$S0/notes/pending" "$T/src1" "$T/srcs"; ( cd "$T/src1" && git init -q && GIT_AUTHOR_DATE=@1796700000 GIT_COMMITTER_DATE=@1796700000 git -c user.email=a@b -c user.name=a commit -q --allow-empty -m x ) 2>/dev/null   # (its commit fixed: status --json's, kept in rs-hooks-gold.txt)
 printf 'machine=hm\nboss=boss\nchannel.herdr.repos=kit,herdr\nchannel.herdr.agents=dev,qa\nchannel.ops.lead=t7\nchannel.ops.lead=x\nchannel.a-b.agents=\n' > "$S0/office.conf"
 printf 'agent\tboss\n' > "$S0/tabs/t7/tab.tsv"
 { printf '%s\tnew\t\t\t別的頻道\tnew-ch\n' $((B0 + 5)); printf '%s\tdone\t\t\t好了\t\t測過\n' $((B0 + 7)); } > "$S0/notes/tasks/2.tsv"
@@ -173,22 +175,28 @@ runh() { # runh b|r STEP_N STDIN SETTINGS ARGS... : one step in state folder $T/
     for f in "$S"/ctx/claude-[0-9]*.json; do [ -f "$f" ] && sed 's/"pid": [0-9]*/"pid": P/' "$f" > "$S/ctx/claude-P" && rm -f "$f"; done
     for f in "$S"/ctx/detail-[0-9]*.json; do [ -f "$f" ] && mv "$f" "$S/ctx/detail-P"; done
 }
-rm -rf "$T/sb" "$T/sr"; cp -R "$S0" "$T/sb"; cp -R "$S0" "$T/sr"
-i=0; nc=0; nd=0
+rm -rf "$T/sr"; cp -R "$S0" "$T/sr"
+# gh FILE... : their bytes' sha256 (12), this run's folder T as "T", this machine's name as "H", status's user and hash (T in it) as U, X; sd : the state folder's (each file's path and bytes)
+gh() { perl -0777 -pe 's/\Q$ENV{T}\E/T/g; s/(?<![A-Za-z0-9.-])\Q$ENV{KH}\E(?![A-Za-z0-9.-])/H/g; s/"user": "[^"]*"/"user": "U"/g; s/"hash": "[0-9a-f]*"/"hash": "X"/g' "$@" | { sha256sum 2>/dev/null || shasum -a 256; } | cut -c1-12; }
+sd() { ( cd "$T/sr" && find . -type f | LC_ALL=C sort | while IFS= read -r x; do printf '%s\n' "$x"; gh "$x"; done ) | gh; }
+KH=$(hostname -s 2>/dev/null || uname -n); export T KH; RG="$HERE/sh/rs-hooks-gold.txt"; : > "$T/hgold"
+i=0
 for st in "${STEPS[@]}"; do
     i=$((i + 1)); in=${st%|*|*}; r=${st#"$in|"}; s=${r%%|*}; a=${r#*|}
-    case $a in setdetail) for x in sb sr; do printf '{"tool": "claude", "at": %s, "cats": []}\n' $((B0 + 100 * (i + 1) - 10)) > "$T/$x/ctx/detail-1.json"; done; continue;; esac
-    case $a in rmdeny) rm -f "$T/sb/ctx/required-deny.txt" "$T/sr/ctx/required-deny.txt"; continue;; esac
-    case $a in setappr) for x in sb sr; do printf 'approvals: %s/nope\nsigners: %s/nope\n' "$T" "$T" >> "$T/$x/machine.yaml"; done; continue;; esac
-    case $a in sethold*) for x in sb sr; do printf 'hold=%s\n' "${a#sethold }" >> "$T/$x/office.conf"; done; continue;; esac
-    runh b $i "$in" "$s" $a; runh r $i "$in" "$s" $a
-    for x in o e c; do nc=$((nc + 1)); cmp -s "$T/$x.b" "$T/$x.r" || { nd=$((nd + 1)); echo "  step $i ($a $in): $x differs"; diff "$T/$x.b" "$T/$x.r" | head -6; }; done
-    nc=$((nc + 1)); d=$(diff -r "$T/sb" "$T/sr" 2>&1) || { nd=$((nd + 1)); echo "  step $i ($a $in): state differs"; printf '%s\n' "$d" | head -12; rm -rf "$T/sr"; cp -R "$T/sb" "$T/sr"; }
-    cp "$T/o.b" "$T/out.$i"; cp "$T/sr/ctx/claude-P" "$T/kept.$i" 2>/dev/null
+    case $a in setdetail) for x in sr; do printf '{"tool": "claude", "at": %s, "cats": []}\n' $((B0 + 100 * (i + 1) - 10)) > "$T/$x/ctx/detail-1.json"; done; continue;; esac
+    case $a in rmdeny) rm -f "$T/sr/ctx/required-deny.txt"; continue;; esac
+    case $a in setappr) for x in sr; do printf 'approvals: %s/nope\nsigners: %s/nope\n' "$T" "$T" >> "$T/$x/machine.yaml"; done; continue;; esac
+    case $a in sethold*) for x in sr; do printf 'hold=%s\n' "${a#sethold }" >> "$T/$x/office.conf"; done; continue;; esac
+    runh r $i "$in" "$s" $a
+    printf '%s\tout %s err %s exit %s state %s\n' "$i" "$(gh "$T/o.r")" "$(gh "$T/e.r")" "$(cat "$T/c.r")" "$(sd)" >> "$T/hgold"
+    cp "$T/o.r" "$T/out.$i"; cp "$T/sr/ctx/claude-P" "$T/kept.$i" 2>/dev/null
 done
+[ "${KIT_RS_GOLD:-}" != make ] || cp "$T/hgold" "$RG"
+nc=$(wc -l < "$T/hgold" | tr -d ' '); gd=$(diff "$RG" "$T/hgold" 2>&1 | grep '^[<>]'); nd=$(printf '%s' "$gd" | grep -c '^>')
+[ -z "$gd" ] || printf '%s\n' "$gd" | head -n 20 | sed 's/^/  /'
 nrs=$(awk '$1 == 0 && $2 ~ /^(statusline|handoff-hook|subagent-hook|status)$/' "$T/rs-exit" | wc -l | tr -d ' '); nb=$(awk '$1 == 3' "$T/rs-exit" | wc -l | tr -d ' ')
-echo "kit-rs hooks: ${#STEPS[@]} steps, $nc compared, $nd differ; kit-rs did $nrs, left $nb to bash (exit 3)"
-check "statusline, handoff-hook, subagent-hook: kit-rs the same bytes as bash: out, err, exit code, the state folder ($nc compared, $nd differ)" '[ $nd = 0 ] && [ $nc -ge 90 ]'
+echo "kit-rs hooks: ${#STEPS[@]} steps, $nc against the bytes bash left, $nd differ; kit-rs did $nrs, left $nb to bash (exit 3)"
+check "statusline, handoff-hook, subagent-hook: kit-rs the bytes bash left: out, err, exit code, the state folder (rs-hooks-gold.txt; $nc steps, $nd differ)" '[ -f "$RG" ] && [ -z "$gd" ] && [ $nc -ge 70 ]'
 check "kit-rs did them all itself but the omp session's handoff-hook, status's usage (no --json, a block it does not have, a word too many) and approvals, context and note but the panel's" '[ "$nrs" -ge 44 ] && [ "$nb" = 11 ] && grep -q "^3 handoff-hook" "$T/rs-exit" && [ "$(grep -c "^0 codex-guard" "$T/rs-exit")" = 6 ] && grep -q "^3 codex-guard" "$T/rs-exit" && [ "$(grep -c "^3 status" "$T/rs-exit")" = 4 ] && [ "$(grep -c "^3 context" "$T/rs-exit")" = 2 ] && [ "$(grep -c "^0 context" "$T/rs-exit")" = 7 ] && [ "$(grep -c "^0 note" "$T/rs-exit")" -ge 15 ] && [ "$(grep -c "^0 subagent-hook" "$T/rs-exit")" = 7 ]'
 check "context: the status line's numbers, the window settings.json sets, compacted since and stopped at the limit; note --pid --json: a note, its tab's card; none" 'o=$(cat "$T"/out.*); echo "$o" | grep -qxF "{\"tool\": \"claude\", \"used\": 339600, \"window\": 400000, \"pct\": 85, \"source\": \"statusline\", \"model\": \"claude-opus-5-5\"}" && echo "$o" | grep -qxF "{\"tool\": \"claude\", \"used\": 339600, \"window\": 300000, \"pct\": 100, \"source\": \"statusline\", \"model\": \"claude-opus-5-5\"}" && echo "$o" | grep -qxF "{\"tool\": \"claude\", \"used\": 12345, \"window\": 200000, \"pct\": 6, \"source\": \"compacted\", \"model\": \"m\", \"limit\": {\"until\": 1794016800000, \"kind\": \"five_hour\"}}" && echo "$o" | grep -qF "{\"pid\": 999999, \"session\": null, \"tool\": \"claude\", \"dir\": \"/w d\", \"at\": 1796700009, \"text\": \"做了一件；下一步\\n第二行\", \"tab\": \"t7\", \"agent\": \"dev\", \"task\": 12}" && echo "$o" | grep -qF "{\"pid\": 999998, \"session\": null, \"tool\": null"'
 check "context: a Codex's rollout (Codex's way of counting), a Claude's own transcript, a detail kept a minute" 'o=$(cat "$T"/out.*); echo "$o" | grep -qxF "{\"tool\": \"codex\", \"used\": 120000, \"window\": 258400, \"pct\": 44, \"source\": \"rollout\", \"model\": \"gpt-6\"}" && echo "$o" | grep -qxF "{\"tool\": \"claude\", \"used\": 50010, \"window\": 200000, \"pct\": 25, \"source\": \"transcript\", \"model\": \"claude-sonnet-4-5\"}" && echo "$o" | grep -qF "\"cats\": []"'

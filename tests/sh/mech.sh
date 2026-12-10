@@ -183,6 +183,7 @@ if [ -n "$PWSH" ]; then v2=$(kp event on buildy done 2>&1); check "kit.ps1: the 
 
 # ---------- this kit older than the newest signed one: stopcheck says so (t1d6: a Mac on 0.32.33 a day) ----------
 IN="$T/inst"; mkdir -p "$IN/unix" "$T/ksrc" "$T/appr" "$T/kc"; cp -R "$HERE/../unix/." "$IN/unix/"; cp "$HERE/../VERSION" "$IN/"
+[ -f "$IN/unix/.rev" ] || git -C "$HERE/.." rev-parse HEAD > "$IN/unix/.rev"   # (installed: its commit, kit-rs's: kit task is kit-rs's only)
 git -C "$T/ksrc" init -q; echo 99.0.0 > "$T/ksrc/VERSION"; git -C "$T/ksrc" add VERSION; git -C "$T/ksrc" -c user.name=t -c user.email=t@t commit -qm v; git -C "$T/ksrc" remote add origin https://example.com/me/agentkit.git
 printf '%s\n' "$T/ksrc" > "$IN/unix/.repo"; printf 'serial: 1\nagentkit %s\n' "$(git -C "$T/ksrc" rev-parse HEAD)" > "$T/appr/approved.txt"; printf 'approvals: %s\n' "$T/appr" > "$T/kc/machine.yaml"
 b1=$(cd "$T" && AGENTKIT_CONFIG="$T/kc" "$IN/unix/kit" task stopcheck 2>&1)

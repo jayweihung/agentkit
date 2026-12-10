@@ -2,8 +2,8 @@
 . "$(dirname "$0")/../lib.sh"
 # ---------- kit-rs (#291): kit's read commands in Rust print the very bytes bash prints ----------
 # kit-rs built here (or $KIT_RS); no cargo: skipped. Fixed time (a fake date for bash, KIT_RS_NOW for kit-rs) in three time
-# zones over cards with every kind of line and bad ones. (The task, list-json and api sections run with KIT_RS_CHECK=1 in
-# tests/run.sh itself: bash and kit-rs both, any difference a failure there.)
+# zones over cards with every kind of line and bad ones. kit task and kit pending have no bash any more: what bash printed for
+# them here is kept in tests/sh/rs-gold.txt (a sha256 each), kit-rs checked against that.
 RSD="$HERE/../rs"
 REV=$(cat "$HERE/../unix/.rev" 2>/dev/null || git -C "$HERE/.." rev-parse HEAD)   # this kit's commit, as rs_ok takes it
 if [ -n "${KIT_RS:-}" ] && [ -x "$KIT_RS" ]; then RS=$KIT_RS
@@ -122,6 +122,13 @@ cmpk() { # cmpk TZ NOW ARGS... : bash's kit and kit-rs, the same bytes
     nc=$((nc + 1)); [ "$a" = "$b" ] && return 0
     nd=$((nd + 1)); echo "  differs ($1, now $2): kit ${*:3}"; RA=$a; RB=$b; check_diff RA RB
 }
+RG="$HERE/sh/rs-gold.txt"; : > "$T/gold"; KH=$(hostname -s 2>/dev/null || uname -n)   # (this machine's name: "H")
+goldk() { # goldk TZ NOW ARGS... : kit-rs's bytes for kit ARGS, their sha256 a line in $T/gold (checked against tests/sh/rs-gold.txt:
+    # what bash printed, the same bytes then; KIT_RS_GOLD=make: written there)
+    local o h; o=$(cd "$T" && AGENTKIT_CONFIG=$C KIT_RS_NOW=$2 TZ=$1 PATH=$FX "$RS" "${@:3}" 2>/dev/null; echo ".$?"); o=${o//$T/T}   # (T: this run's folder)
+    h=$(printf '%s' "$o" | KH=$KH perl -0777 -pe 's/(?<![A-Za-z0-9.-])\Q$ENV{KH}\E(?![A-Za-z0-9.-])/H/g' | { sha256sum 2>/dev/null || shasum -a 256; } | cut -c1-64)
+    printf '%s %s tab=%s %s\t%s\n' "$1" "$(($2 - B0))" "${KIT_TAB-}" "${*:3}" "$h" >> "$T/gold"
+}
 cmps() { # cmps TZ NOW ARGS... : kit status ARGS, bash alone and with kit-rs's tasks and pending, the same bytes
     local a b
     a=$(cd "$T" && AGENTKIT_CONFIG=$C KIT_RS=off KIT_RS_NOW=$2 TZ=$1 PATH=$FX "$KIT" status "${@:3}" 2>/dev/null; echo .)
@@ -132,24 +139,27 @@ cmps() { # cmps TZ NOW ARGS... : kit status ARGS, bash alone and with kit-rs's t
 for z in Asia/Taipei UTC America/Los_Angeles; do
     for n in 100 4000 7300 90000 400000; do
         now=$((B0 + n))
-        cmpk "$z" $now pending --json
-        cmpk "$z" $now pending
-        cmpk "$z" $now task list --json; cmpk "$z" $now task list --json --all; cmpk "$z" $now task list
-        cmpk "$z" $now task list --json --find 第五; cmpk "$z" $now task list --json --state review; cmpk "$z" $now task list --json --since 2h
-        for c in 1 2 3 4 5 7 10 11; do cmpk "$z" $now task show $c --json; done
+        goldk "$z" $now pending --json
+        goldk "$z" $now pending
+        goldk "$z" $now task list --json; goldk "$z" $now task list --json --all; goldk "$z" $now task list
+        goldk "$z" $now task list --json --find 第五; goldk "$z" $now task list --json --state review; goldk "$z" $now task list --json --since 2h
+        for c in 1 2 3 4 5 7 10 11; do goldk "$z" $now task show $c --json; done
         cmps "$z" $now --json --fields tasks,pending; cmps "$z" $now --json --fields tasks --lite
-        for tb in t2 t3 home/t9; do KIT_TAB=$tb KIT_AGENT=dev9 cmpk "$z" $now task stopcheck; KIT_TAB=$tb cmpk "$z" $now task stopcheck --json; done
-        HC_TERMINAL_ID= KIT_TAB= KIT_TAB_PARENTS=0 cmpk "$z" $now task stopcheck --json
+        for tb in t2 t3 home/t9; do KIT_TAB=$tb KIT_AGENT=dev9 goldk "$z" $now task stopcheck; KIT_TAB=$tb goldk "$z" $now task stopcheck --json; done
+        HC_TERMINAL_ID= KIT_TAB= KIT_TAB_PARENTS=0 goldk "$z" $now task stopcheck --json
     done
 done
-echo "kit-rs: fixed time: $nc compared, $nd differ"
-check "fixed time, 3 time zones: task list, show, pending (--json and the list), stopcheck, status's tasks and pending: kit-rs the same bytes as bash ($nc compared, $nd differ)" '[ $nd = 0 ] && [ $nc -gt 100 ]'
-# kit office patrol and mine (#291: kit-rs's patrol and autodone of the cards): on two copies, bash alone and with kit-rs, the
-# same output and the same files after (a down window: the patrol beat long ago)
+[ "${KIT_RS_GOLD:-}" != make ] || cp "$T/gold" "$RG"
+ng=$(wc -l < "$T/gold" | tr -d ' '); gd=$(diff "$RG" "$T/gold" 2>&1 | grep '^[<>]' | head -n 10)
+echo "kit-rs: fixed time: $nc compared, $nd differ; $ng against the bytes bash printed"
+check "fixed time, 3 time zones: task list, show, pending (--json and the list), stopcheck: kit-rs the bytes bash printed (rs-gold.txt, $ng); status's tasks and pending: the same as bash ($nc compared, $nd differ)" '[ $nd = 0 ] && [ $nc = 30 ] && [ "$ng" -gt 300 ] && [ -f "$RG" ] && [ -z "$gd" ]'
+# kit office patrol and mine (#291: kit-rs's patrol and autodone of the cards): on two copies, bash's reads (KIT_RS_CHECK: bash's
+# printed, kit-rs's compared; its kit task, kit pending: kit-rs's) and kit-rs's, the same output and the same files after (a down
+# window: the patrol beat long ago)
 cmpp() { # cmpp TZ NOW ARGS... : kit ARGS on two copies of the state
     local a b
     rm -rf "$T/pa" "$T/pb"; cp -R "$C" "$T/pa"; cp -R "$C" "$T/pb"
-    a=$(cd "$T" && AGENTKIT_CONFIG=$T/pa KIT_RS=off KIT_RS_NOW=$2 TZ=$1 PATH=$FX "$KIT" "${@:3}" 2>&1; echo ".$?"); a=${a//$T\/pa/X}
+    a=$(cd "$T" && AGENTKIT_CONFIG=$T/pa KIT_RS=$RS KIT_RS_CHECK=1 KIT_RS_NOW=$2 TZ=$1 PATH=$FX "$KIT" "${@:3}" 2>&1; echo ".$?"); a=${a//$T\/pa/X}
     b=$(cd "$T" && AGENTKIT_CONFIG=$T/pb KIT_RS=$RS KIT_RS_NOW=$2 TZ=$1 PATH=$FX "$KIT" "${@:3}" 2>&1; echo ".$?"); b=${b//$T\/pb/X}
     nc=$((nc + 1)); [ "$a" = "$b" ] && diff -r "$T/pa" "$T/pb" >/dev/null && return 0
     nd=$((nd + 1)); echo "  differs ($1, now $2): kit ${*:3}"; diff -r "$T/pa" "$T/pb" | head -n 10; RA=$a; RB=$b; check_diff RA RB
@@ -275,36 +285,44 @@ n3=$(grep -c '^3 ' "$T/rr.log"); nk=$(grep -vc '^3 ' "$T/rr.log")
 check "kit-rs did them itself ($nk), bash only the odd ones ($n3: a number for an address, a file there or an option for ci-template, a time with a 0 first)" '[ "$nk" -ge 25 ] && [ "$n3" -ge 3 ] && [ "$n3" -le 4 ] && grep -q "^3 compact" "$T/rr.log" && grep -q "^3 ci-template" "$T/rr.log"'
 check "kit-rs leaves to bash: compact.tsv a folder, omp's numbers 15 minutes old (bash asks again)" '[ "$(cat "$T/rr.dir")" = 3 ] && [ "$(cat "$T/rr.omp")" = 3 ]'
 
-# ---------- the switch in unix/kit: kit-rs of this commit only; KIT_RS=off; KIT_RS_CHECK ----------
-a=$(AGENTKIT_CONFIG=$C KIT_RS=$RS KIT_RS_CHECK=1 KIT_RS_CHECK_LOG=$T/one.log "$KIT" task list --json 2>"$T/one.err")
-check "KIT_RS_CHECK=1: both ran, the same, said in the log" '[ -n "$a" ] && grep -q "^same${HT}kit task list --json" "$T/one.log" && [ ! -s "$T/one.err" ]'
+# ---------- the switch in unix/kit: kit-rs of this commit only; KIT_RS=off; KIT_RS_CHECK (kit channel list: still bash's too) ----------
+a=$(AGENTKIT_CONFIG=$C KIT_RS=$RS KIT_RS_CHECK=1 KIT_RS_CHECK_LOG=$T/one.log "$KIT" channel list --json 2>"$T/one.err")
+check "KIT_RS_CHECK=1: both ran, the same, said in the log" '[ -n "$a" ] && grep -q "^same${HT}kit channel list --json" "$T/one.log" && [ ! -s "$T/one.err" ]'
 printf '#!/bin/sh\n[ "$1" = --commit ] && { echo 0000000; exit 0; }\necho "{\\"tasks\\": [\\"wrong\\"]}"\n' > "$T/oldrs"; chmod +x "$T/oldrs"
-a=$(AGENTKIT_CONFIG=$C KIT_RS=$T/oldrs "$KIT" task list --json 2>/dev/null); b=$(AGENTKIT_CONFIG=$C KIT_RS=off "$KIT" task list --json 2>/dev/null)
+a=$(AGENTKIT_CONFIG=$C KIT_RS=$T/oldrs "$KIT" channel list --json 2>/dev/null); b=$(AGENTKIT_CONFIG=$C KIT_RS=off "$KIT" channel list --json 2>/dev/null)
 check "a kit-rs of another commit: not used (bash)" '[ "$a" = "$b" ] && ! printf "%s" "$a" | grep -q wrong'
 printf '#!/bin/sh\n[ "$1" = --commit ] && { echo %s; exit 0; }\necho "{\\"tasks\\": [\\"wrong\\"]}"\n' "$REV" > "$T/badrs"; chmod +x "$T/badrs"
-a=$(AGENTKIT_CONFIG=$C KIT_RS=$T/badrs KIT_RS_CHECK=1 KIT_RS_CHECK_LOG=$T/bad.log "$KIT" task list --json 2>"$T/bad.err")
+a=$(AGENTKIT_CONFIG=$C KIT_RS=$T/badrs KIT_RS_CHECK=1 KIT_RS_CHECK_LOG=$T/bad.log "$KIT" channel list --json 2>"$T/bad.err")
 check "KIT_RS_CHECK=1: a difference said on stderr and in the log; bash's printed" '[ "$a" = "$b" ] && grep -q "not the same as bash" "$T/bad.err" && grep -q "^DIFF" "$T/bad.log"'
+# kit task, kit pending: kit-rs's only (#291, their bash went): none of this commit (another one, KIT_RS=off), or one that says 3
+printf '#!/bin/sh\n[ "$1" = --commit ] && { echo %s; exit 0; }\nexit 3\n' "$REV" > "$T/rs3"; chmod +x "$T/rs3"
+x=$(AGENTKIT_CONFIG=$C KIT_RS=$T/oldrs "$KIT" task list 2>&1; echo ".$?"); y=$(AGENTKIT_CONFIG=$C KIT_RS=off "$KIT" pending 2>&1; echo ".$?")
+z=$(AGENTKIT_CONFIG=$C KIT_RS=off KIT_TAB=t2 "$KIT" task stopcheck 2>&1; echo ".$?"); j=$(AGENTKIT_CONFIG=$C KIT_RS=off "$KIT" pending --json 2>/dev/null; echo ".$?")
+w=$(AGENTKIT_CONFIG=$C KIT_RS=$T/rs3 KIT_TAB=t2 "$KIT" task say 1 x 2>&1; echo ".$?")
+check "kit task, kit pending with no kit-rs of this commit: kit self-update said, exit 1 (--json: the error as JSON too); kit-rs said 3: said so" '[ "$x" = "$(printf "kit: 這台沒有新版 kit（kit-rs），先跑 kit self-update\n.1")" ] && [ "$y" = "$x" ] && [ "$z" = "$x" ] && [ "$j" = "$(printf "{\"error\": {\"code\": \"no-kit-rs\", \"message\": \"這台沒有新版 kit（kit-rs），先跑 kit self-update\"}}\n.1")" ] && [ "$w" = "$(printf "kit: kit-rs 沒做 kit task say（它退回給 bash，bash 版已經拿掉了）：先跑 kit self-update，還是這樣就回報\n.1")" ]'
 
 # ---------- unix/kit hands the reads to kit-rs before it reads the rest of itself (#291); the cards elsewhere: kit-rs forwards them ----------
 printf '#!/bin/sh\n[ "$1" = --commit ] || echo "${KIT_RS_SH:+early} $*" >> "%s"\n"%s" "$@"; s=$?\n[ "$1" = --commit ] || echo "exit $s" >> "%s"\nexit $s\n' "$T/rsw.log" "$RS" "$T/rsw.log" > "$T/rsw"; chmod +x "$T/rsw"
 er=0; for a in "task list --json" "task list" "task show 1 --json" "pending --json" "pending" "task stopcheck --json" "office mine --json" "office mine" "channel list --json"; do
     : > "$T/rsw.log"; x=$(cd "$T" && AGENTKIT_CONFIG=$C KIT_RS=$T/rsw KIT_TAB=t2 KIT_RS_NOW=$((B0 + 4000)) PATH=$FX "$KIT" $a 2>&1; echo ".$?")
-    y=$(cd "$T" && AGENTKIT_CONFIG=$C KIT_RS=off KIT_TAB=t2 KIT_RS_NOW=$((B0 + 4000)) PATH=$FX "$KIT" $a 2>&1; echo ".$?")
+    yr=off; case $a in task*|pending*) yr=$RS;; esac   # (kit task, kit pending: kit-rs's only; bash's bytes: rs-gold.txt above)
+    y=$(cd "$T" && AGENTKIT_CONFIG=$C KIT_RS=$yr KIT_TAB=t2 KIT_RS_NOW=$((B0 + 4000)) PATH=$FX "$KIT" $a 2>&1; echo ".$?")
     [ "$x" = "$y" ] && [ "$(cat "$T/rsw.log")" = "$(printf 'early %s\nexit 0' "$a")" ] || { er=$((er + 1)); echo "  not early or not the same: kit $a: $(cat "$T/rsw.log")"; }
 done
 rm -f "$C/patrol.beat" "$C/down.tsv"
-check "unix/kit: task list, show, stopcheck --json, pending (--json), office mine: kit-rs first, once, the same bytes as bash" '[ $er = 0 ]'
+check "unix/kit: task list, show, stopcheck --json, pending (--json), office mine: kit-rs first, once, the same bytes as bash (task, pending: as kit-rs through unix/kit)" '[ $er = 0 ]'
 cp "$C/office.conf" "$T/office.keep"; printf 'tasks=far1\n' >> "$C/office.conf"; er=0
 for a in "task list --json" "task show 1 --json" "pending --json" "pending" "task stopcheck --json" "office mine --json" "channel list" "TASK_ON task list --json" "--on task list --json"; do
     : > "$T/rsw.log"; set -- $a; e=""; case $1 in TASK_ON) e=far2; shift;; --on) shift; set -- "$@" --on far2;; esac
     [ -z "$e" ] || cp "$T/office.keep" "$C/office.conf"
     x=$(cd "$T" && AGENTKIT_CONFIG=$C TASK_ON=$e KIT_RS=$T/rsw KIT_TAB=t2 PATH=$FX "$KIT" "$@" 2>&1; echo ".$?")
-    y=$(cd "$T" && AGENTKIT_CONFIG=$C TASK_ON=$e KIT_RS=off KIT_TAB=t2 PATH=$FX "$KIT" "$@" 2>&1; echo ".$?")
+    yr=off; case $1 in task|pending) yr=$RS;; esac
+    y=$(cd "$T" && AGENTKIT_CONFIG=$C TASK_ON=$e KIT_RS=$yr KIT_TAB=t2 PATH=$FX "$KIT" "$@" 2>&1; echo ".$?")
     [ -z "$e" ] || printf 'tasks=far1\n' >> "$C/office.conf"
     [ "$x" = "$y" ] && [ "$(head -n 1 "$T/rsw.log" | cut -c1-6)" = "early " ] && [ "$(sed -n 2p "$T/rsw.log")" != "exit 3" ] || { er=$((er + 1)); echo "  kit-rs said 3, or not as bash: kit $a: $(cat "$T/rsw.log")"; printf '  bash:   %s\n  kit-rs: %s\n' "$y" "$x"; }
 done
 cp "$T/office.keep" "$C/office.conf"
-check "the cards on another machine (tasks=, TASK_ON, --on): kit-rs forwards them itself (task_far), the same bytes as bash" '[ $er = 0 ]'
+check "the cards on another machine (tasks=, TASK_ON, --on): kit-rs forwards them itself (task_far), the same bytes as bash (task, pending: as kit-rs through unix/kit)" '[ $er = 0 ]'
 
 # ---------- kit check (rs/src/check.rs, #291): its problems in bash's words and order, on stderr; check_dirs (push, new, collect) too ----------
 CK="$T/ck"; CK2="$T/ck2"; CC="$T/ckconf"

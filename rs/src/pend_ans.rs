@@ -649,7 +649,11 @@ fn sig_check(r: &Run, msg: &[u8], sig: &[u8], at: &[u8]) -> R<()> {
     if d == i64::MIN || d.abs() > 600 {
         return die("stale-sig", "簽章的時間跟現在差超過 10 分鐘，不收（同一個簽章不能再用）：請重新按指紋簽".into());
     }
-    let Ok(keys) = std::fs::read(f) else { return Err(Stop::Bail("sig-keys")) }; // (bash says why it could not read it, in its own words)
+    // (not readable: none of its keys, as bash's read of it was; why said first)
+    let keys = std::fs::read(f).unwrap_or_else(|e| {
+        put(true, &bb!("kit: ", SIGN_PUB_PINNED, ": ", e.to_string(), "\n"));
+        B::new()
+    });
     let keys: Vec<&[u8]> = keys.split_inclusive(|&c| c == b'\n').filter(|l| l.ends_with(b"\n")).collect(); // (read: a last line with no new line not read)
     for k in keys {
         let k: B = k.iter().copied().filter(|&c| !matches!(c, b' ' | b'\r' | b'\n' | 0)).collect();
