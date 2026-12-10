@@ -113,6 +113,14 @@ printf 'name: team\ncollect_sources: [file://%s/up, "file://%s/nothere/"]\n' "$P
   printf '\n'
   printf 'last\tfile://%s/up\tskills/foo\t-\t%s\tMIT\t2026-01-01' "$P" "$V1"; } > "$TS/third_party.lock"
 printf 'name: plain\nmaintainers: [someone-else]\n' > "$PS/kit.yaml"; printf 'x\tfile://%s/up\tskills/foo\t-\t%s\n' "$P" "$V1" > "$PS/third_party.lock"
+# (kit new --from: a skill folder with what kit takes and leaves; a rule, an MCP, an agent as files)
+FX="$T/gfrom"; mkdir -p "$FX/sk/scripts/__pycache__" "$FX/sk/ref" "$FX/sk/.git" "$FX/plainsk" "$FX/files"
+printf -- '---\nname: sk\ndescription: from a folder\n---\nRun scripts/go.sh\n' > "$FX/sk/SKILL.md"; echo r > "$FX/sk/ref/more.md"; echo s > "$FX/sk/scripts/go.sh"
+echo c > "$FX/sk/scripts/__pycache__/x.pyc"; echo l > "$FX/sk/LICENSE"; echo r > "$FX/sk/README.md"; echo g > "$FX/sk/.git/HEAD"; echo d > "$FX/sk/data.json"
+ln -s ref/more.md "$FX/sk/linked.md"; echo x > "$FX/sk/.DS_Store"
+printf -- '---\nname: plainsk\ndescription: no scripts\n---\nx\n' > "$FX/plainsk/SKILL.md"; mkdir -p "$FX/plainsk/scripts"; echo s > "$FX/plainsk/scripts/a.sh"
+printf '# A rule from a file\n' > "$FX/files/fr.md"; printf '# Another\n' > "$FX/files/fr2.md"; printf 'command: x\n' > "$FX/files/mm.yaml"; printf 'command: x\n' > "$FX/files/mm.txt"
+ln -s fr.md "$FX/files/lk.md"
 SR="$T/gsr"; cp -R "$S0" "$SR"
 
 # ---------- the steps: "ENV;ENV|ARGS" (CD=dir: run there, in the state; RM=f, PUT=f: a file of the state taken out, made empty) ----------
@@ -163,7 +171,18 @@ STEPS=(
 "-|new|rule|a|--force"
 "CD=work/withkit|new|skill|local"
 "RM=conf/machine.yaml|new|rule|x"
-"-|new|skill|x|--from|$T"
+"-|new|skill|sk|--from|$FX/sk"
+"-|new|skill|plainsk|--from|$FX/plainsk|--to|plain"
+"-|new|skill|nosk|--from|$FX/files"
+"-|new|rule|fr|--from|$FX/files/fr.md"
+"-|new|rule|fr2|--from|$FX/files"
+"-|new|mcp|mm|--from|$FX/files/mm.txt"
+"-|new|mcp|mm|--from|$FX/files"
+"-|new|agent|ag2|--from|$FX/files"
+"-|new|rule|lk|--from|$FX/files/lk.md"
+"-|new|rule|nf|--from|$FX/none"
+"-|new|rule|url|--from|https://example.com/x.git"
+"-|new|rule|em|--from|"
 "-|new|mcp|x|--config|$T/none"
 "-|new|mcp|--look"
 "HOME=$HP|files|--pid|4242|--tool|claude|--dir|$PTP|--json"
@@ -243,8 +262,9 @@ done
 nb=$(awk '$1 == 3' "$T/rs-exit" | wc -l | tr -d ' ')
 echo "kit-rs describe, new, tools, files, used, outdated, list: ${#STEPS[@]} steps against bash, $nd differ; kit-rs said 3 to $nb"
 check "kit describe, new, tools, files, used, outdated, list: kit-rs the bytes bash leaves (out, err, exit, the state; ${#STEPS[@]} steps, $nd differ)" '[ $nd = 0 ]'
-check "kit-rs did them itself (but a rule bash greps its way, --from, --config, --look, a --version with NUL, omp, a Claude the daemon knows, outdated --diff)" '[ "$nb" = 8 ] && [ "$(grep -cE "^[0-9]+ (describe|new|tools|files|used|outdated|list)( |$)" "$T/rs-exit")" = ${#STEPS[@]} ]'
+check "kit-rs did them itself (but a rule bash greps its way, --config, --look, a --version with NUL, omp, a Claude the daemon knows, outdated --diff)" '[ "$nb" = 7 ] && [ "$(grep -cE "^[0-9]+ (describe|new|tools|files|used|outdated|list)( |$)" "$T/rs-exit")" = ${#STEPS[@]} ]'
 check "kit describe by kit-rs: written for this very description, sorted, the others kept" 'grep -q "^skill:s1	[0-9a-f]\{12\}	又一次$" "$SR/src/team/descriptions-zh.txt" && grep -q "^rule:x	y$" "$SR/src/team/descriptions-zh.txt" && [ "$(LC_ALL=C sort "$SR/src/team/descriptions-zh.txt")" = "$(cat "$SR/src/team/descriptions-zh.txt")" ]'
+check "kit new --from by kit-rs: a skill's .md and (named in it) scripts/, not LICENSE, README, .git, links, caches; its hash in state.tsv" '[ -f "$SR/src/team/skills/sk/ref/more.md" ] && [ -f "$SR/src/team/skills/sk/scripts/go.sh" ] && [ ! -e "$SR/src/team/skills/sk/LICENSE" ] && [ ! -e "$SR/src/team/skills/sk/linked.md" ] && [ ! -e "$SR/src/team/skills/sk/scripts/__pycache__" ] && [ ! -e "$SR/src/plain/skills/plainsk/scripts" ] && grep -q "^from	skill:sk@$P/src/team	[0-9]" "$SR/conf/state.tsv"'
 check "kit new by kit-rs: the skeletons where kit.yaml is, in the first source, in --to's" '[ -f "$SR/src/team/skills/fresh/SKILL.md" ] && [ -f "$SR/src/plain/rules/p2.md" ] && [ -f "$SR/work/withkit/skills/local/SKILL.md" ] && grep -q "^description: （這個 MCP 做什麼" "$SR/src/team/mcp/fresh.yaml"'
 # kit files, kit used by kit-rs (the steps above: the same as bash): what they say
 rm -rf "$P"; cp -R "$SR" "$P"

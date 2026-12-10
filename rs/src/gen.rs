@@ -284,7 +284,7 @@ pub fn new_main(a: &[B]) -> i32 {
                     return die(if x == b"--from" { "--from 後面要接資料夾" } else { "--to 後面要接來源" }.as_bytes());
                 }
                 if x == b"--from" {
-                    from = Some(a[i + 1].clone());
+                    from = Some(a[i + 1].clone()).filter(|f| !f.is_empty()); // (FROM empty: the skeleton)
                 } else {
                     to = a[i + 1].clone();
                 }
@@ -358,8 +358,8 @@ pub fn new_main(a: &[B]) -> i32 {
             Err(_) => return fallback("new-odd"),
         }
     }
-    if from.is_some() {
-        return fallback("new-odd"); // (stage_from, put_item: bash's)
+    if let Some(from) = from {
+        return new_from(&mut ck, &kind, &name, &from, &dir, &dst);
     }
     let body: B = match kind.as_slice() {
         b"rule" => cat(&[b"# ", &name, "\n\n（在這裡寫規則，一條一行。）\n".as_bytes()]),
@@ -377,19 +377,168 @@ pub fn new_main(a: &[B]) -> i32 {
         return die(&cat(&["沒辦法寫 ".as_bytes(), &dst]));
     }
     say(&cat(&["已建立 ".as_bytes(), dst.strip_prefix(&cat(&[&dir, b"/"])[..]).unwrap_or(&dst), "（在 ".as_bytes(), base(&dir), "），打開它寫內容".as_bytes()]));
-    // check_dirs DIR, its words not said: problems, a warning (a case kit-rs leaves to bash: bash's kit check, KIT_RS=off)
-    let bad = match ck.check_dirs(&[dir.clone()]) {
+    new_check(&mut ck, &dir);
+    0
+}
+
+/// CACHE_RE: a Python cache (__pycache__ a part of its path, .pyc, .pyo)
+fn cache(p: &[u8]) -> bool {
+    p.ends_with(b".pyc") || p.ends_with(b".pyo") || p.split(|&c| c == b'/').any(|x| x == b"__pycache__")
+}
+/// find DIR (-name .git -prune: GIT) -type f|l : the paths below DIR, DIR's own words first; None: one bash reads its way (a new line)
+fn find_files(d: &[u8], git: bool, links: bool, out: &mut Vec<B>) -> Option<()> {
+    let r = std::fs::read_dir(bp(d)).ok()?;
+    for e in r.flatten() {
+        let n = e.file_name().into_encoded_bytes();
+        if n.contains(&b'\n') {
+            return None;
+        }
+        let p = cat(&[d, b"/", &n]);
+        let ft = e.file_type().ok()?;
+        if git && n == b".git" {
+            continue;
+        }
+        if ft.is_dir() {
+            find_files(&p, git, links, out)?;
+        } else if ft.is_file() || (links && ft.is_symlink()) {
+            out.push(p);
+        }
+    }
+    Some(())
+}
+/// dir_hash DIR : cksum of "./path CRC SIZE" lines, each file (not .DS_Store, not a Python cache), sorted
+fn dir_hash(d: &[u8]) -> Option<B> {
+    let mut v: Vec<B> = Vec::new();
+    find_files(d, false, false, &mut v)?;
+    let mut rel: Vec<B> = v.into_iter().map(|p| cat(&[b".", &p[d.len()..]])).filter(|r| base(r) != b".DS_Store" && !cache(r)).collect();
+    rel.sort();
+    let mut all = B::new();
+    for r in rel {
+        let data = std::fs::read(bp(&cat(&[d, &r[1..]]))).ok()?;
+        let (c, n) = crate::list::cksum(&data);
+        all.extend_from_slice(&cat(&[&r, b" ", c.to_string().as_bytes(), b" ", n.to_string().as_bytes(), b"\n"]));
+    }
+    Some(crate::list::cksum(&all).0.to_string().into_bytes())
+}
+/// kit new KIND NAME --from FROM : stage_from (what kit takes from a local folder or file), put_item, its hash in state.tsv
+fn new_from(ck: &mut Ck, kind: &[u8], name: &[u8], from0: &[u8], dir: &[u8], dst: &[u8]) -> i32 {
+    if crate::check::is_url(from0) {
+        return die("--from 只吃本機的資料夾或檔案（先自己 git clone 到暫存資料夾）".as_bytes());
+    }
+    if std::fs::metadata(bp(from0)).is_err() {
+        return die(&cat(&["找不到 ".as_bytes(), from0]));
+    }
+    let isdir = std::fs::metadata(bp(from0)).is_ok_and(|m| m.is_dir());
+    let from = if isdir {
+        match crate::check::real_dir(from0) {
+            Some(d) => d,
+            None => return fallback("new-odd"),
+        }
+    } else {
+        from0.to_vec()
+    };
+    // what goes in: (path in the item's folder or "", its bytes)
+    let mut put: Vec<(B, B)> = Vec::new();
+    let mut warned = B::new();
+    if kind == b"skill" {
+        if !isdir || !is_file(&cat(&[&from, b"/SKILL.md"])) {
+            return die(&cat(&[&from, " 要是有 SKILL.md 的資料夾".as_bytes()]));
+        }
+        let scripts = std::fs::read(bp(&cat(&[&from, b"/SKILL.md"]))).is_ok_and(|d| sh::index_of(&d, b"scripts/").is_some());
+        let mut fs = Vec::new();
+        if find_files(&from, true, true, &mut fs).is_none() {
+            return fallback("new-odd");
+        }
+        let mut fs: Vec<B> = fs.into_iter().filter(|f| !cache(f)).collect();
+        fs.sort();
+        let mut skipped = 0;
+        for f in fs {
+            let rel = f[from.len() + 1..].to_vec();
+            let sl = cat(&[b"/", &rel]);
+            if sh::index_of(&sl, b"/.git/").is_some() || sl.ends_with(b"/.DS_Store") {
+                continue;
+            }
+            let b = base(&rel);
+            if [&b"LICENSE"[..], b"LICENCE", b"COPYING", b"README", b"CHANGELOG"].iter().any(|w| b.starts_with(w)) {
+                skipped += 1;
+                continue;
+            }
+            if std::fs::symlink_metadata(bp(&f)).is_ok_and(|m| m.file_type().is_symlink()) {
+                skipped += 1;
+                continue;
+            }
+            if rel.starts_with(b"scripts/") {
+                if !scripts {
+                    skipped += 1;
+                    continue;
+                }
+            } else if !rel.ends_with(b".md") {
+                skipped += 1;
+                continue;
+            }
+            let Ok(data) = std::fs::read(bp(&f)) else { return fallback("new-odd") };
+            put.push((rel, data));
+        }
+        if skipped > 0 {
+            warned = cat(&["kit: 跳過 ".as_bytes(), skipped.to_string().as_bytes(), " 個檔案（只帶 .md".as_bytes(), if scripts { "、scripts/".as_bytes() } else { b"" }, "；不帶 LICENSE、README、.git）\n".as_bytes()]);
+        }
+    } else {
+        let ext: &[u8] = if kind == b"mcp" { b"yaml" } else { b"md" };
+        let f = if isdir { cat(&[&from, b"/", name, b".", ext]) } else { from.clone() };
+        let link = std::fs::symlink_metadata(bp(&f)).is_ok_and(|m| m.file_type().is_symlink());
+        if !is_file(&f) || link {
+            return die(&cat(&[&from, " 要是一個 .".as_bytes(), ext, " 檔（或有 ".as_bytes(), name, b".", ext, " 的資料夾）".as_bytes()]));
+        }
+        if !f.ends_with(&cat(&[b".", ext])) {
+            return die(&cat(&[&f, " 要是 .".as_bytes(), ext, " 檔".as_bytes()]));
+        }
+        let Ok(data) = std::fs::read(bp(&f)) else { return fallback("new-odd") };
+        put.push((B::new(), data));
+    }
+    put_err(&warned);
+    // put_item: the skill's folder replaced by what was taken, or the file
+    let ok = if kind == b"skill" {
+        let sd = &dst[..dst.len() - b"/SKILL.md".len()];
+        let _ = std::fs::remove_dir_all(bp(sd));
+        std::fs::create_dir_all(bp(sd)).is_ok()
+            && put.iter().all(|(rel, data)| {
+                let p = cat(&[sd, b"/", rel]);
+                let parent = &p[..p.iter().rposition(|&c| c == b'/').unwrap_or(0)];
+                std::fs::create_dir_all(bp(parent)).is_ok() && std::fs::write(bp(&p), data).is_ok()
+            })
+    } else {
+        let parent = &dst[..dst.iter().rposition(|&c| c == b'/').unwrap_or(0)];
+        std::fs::create_dir_all(bp(parent)).is_ok() && std::fs::write(bp(dst), &put[0].1).is_ok()
+    };
+    if !ok {
+        return die(&cat(&["沒辦法寫 ".as_bytes(), dst])); // shortcut: bash's cp says its own words here (a folder it cannot write), rare
+    }
+    let h = if kind == b"skill" { dir_hash(&dst[..dst.len() - b"/SKILL.md".len()]) } else { std::fs::read(bp(dst)).ok().map(|d| crate::list::cksum(&d).0.to_string().into_bytes()) };
+    let st = crate::items::State::from_conf(&crate::Kit::from_env().conf);
+    st.set(b"from", &cat(&[kind, b":", name, b"@", dir]), Some(&h.unwrap_or_default()));
+    say(&cat(&["已從 ".as_bytes(), from0, " 帶進 ".as_bytes(), dst.strip_prefix(&cat(&[dir, b"/"])[..]).unwrap_or(dst), "（在 ".as_bytes(), base(dir), "）".as_bytes()]));
+    say(&cat(&["記得刪掉暫存的資料夾：".as_bytes(), from0]));
+    new_check(ck, dir);
+    0
+}
+fn put_err(b: &[u8]) {
+    if !b.is_empty() {
+        put(true, b);
+    }
+}
+/// check_dirs DIR, its words not said: problems, a warning (a case kit-rs leaves to bash: bash's kit check, KIT_RS=off)
+fn new_check(ck: &mut Ck, dir: &[u8]) {
+    let bad = match ck.check_dirs(&[dir.to_vec()]) {
         Ok(()) => ck.probs > 0,
         Err(_) => {
             let sh = env("KIT_RS_SH");
             sh.is_empty()
-                || !Command::new(bp(&sh)).arg("check").arg(bp(&dir)).env("KIT_RS", "off").stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null()).status().is_ok_and(|s| s.success())
+                || !Command::new(bp(&sh)).arg("check").arg(bp(dir)).env("KIT_RS", "off").stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null()).status().is_ok_and(|s| s.success())
         }
     };
     if bad {
         warn("kit check 有問題，送出前請先打  kit check  看看".as_bytes());
     }
-    0
 }
 
 // ---------- kit tools ----------
