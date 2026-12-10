@@ -441,7 +441,7 @@ fn run() -> R<()> {
             let _ = std::fs::remove_file(bp(&lastf));
         } else {
             let _ = std::fs::create_dir_all(bp(&p.conf));
-            std::fs::write(bp(&lastf), cat(&[&blk, b"\n"])).map_err(|_| C)?;
+            crate::sync_files::put_whole(&bp(&lastf), &cat(&[&blk, b"\n"])).map_err(|_| C)?;
         }
     }
     // codex_top, after: Codex's file as kit's block left it

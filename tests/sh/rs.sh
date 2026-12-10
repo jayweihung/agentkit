@@ -694,6 +694,34 @@ er=0; for c in sync-codex sync-hooks sync-plugins sync-cmcp sync-tail sync-block
 done
 check "kit sync: each kit-rs part gives what bash does its own way back to bash (sync-codex, -hooks, -plugins, -cmcp, -tail, -blocks), the same words and files" '[ $er = 0 ]'
 
+# ---------- kit-rs killed after its N-th file (KIT_TEST=1 KIT_RS_TEST_PANIC_AFTER=N, each kit-rs part counts its own): bash
+# does the part again; never wider than bash alone (the deny rules, kit's hooks, what kit holds back all there), settings.json
+# always JSON, then and after the next kit sync ----------
+PZ="$T/pz"; mkdir -p "$PZ/src/rules" "$PZ/src/skills/s1" "$PZ/src/skills/s2" "$PZ/src/mcp"; : > "$T/pz.fall"
+echo r > "$PZ/src/rules/r.md"; for i in 1 2; do printf -- '---\nname: s%s\ndescription: d\n---\n' $i > "$PZ/src/skills/s$i/SKILL.md"; done
+printf 'command: node\nargs: [a.js]\n' > "$PZ/src/mcp/a.yaml"; printf 'command: node\nargs: [b.js]\n' > "$PZ/src/mcp/b.yaml"
+printf 'name: pz\ncompact: 70\nrequired:\n  rules: [r]\n  skills: [s1, s2]\n  mcps: [a, b]\n  tools:\n    deny: [WebFetch, mcp__a__x, "Bash(rm -rf:*)"]\n' > "$PZ/src/kit.yaml"
+pzw() { rm -rf "$PZ/$1"; mkdir -p "$PZ/$1/home/.claude/skills/foreign" "$PZ/$1/home/.codex/skills/cx" "$PZ/$1/home/.omp/agent" "$PZ/$1/conf" "$PZ/$1/dots"
+    printf 'sources:\n  - %s\n' "$PZ/src" > "$PZ/$1/conf/machine.yaml"; printf -- '---\nname: foreign\n---\n' > "$PZ/$1/home/.claude/skills/foreign/SKILL.md"
+    printf -- '---\nname: cx\n---\n' > "$PZ/$1/home/.codex/skills/cx/SKILL.md"
+    printf '{\n  "permissions": {"deny": ["Read(./.env)"]},\n  "env": {"X": "1"}\n}\n' > "$PZ/$1/dots/settings.json"; ln -s ../../dots/settings.json "$PZ/$1/home/.claude/settings.json"; }
+pz() { ( cd "$T" && HOME=$PZ/$1/home AGENTKIT_CONFIG=$PZ/$1/conf KIT_RS=$2 KIT_RS_LOG=$T/pz.fall "$KIT" sync 2>&1; echo ".$?" ) | sed "s#$PZ/$1#W#g"; }
+pzl() { "$RS" json-awk leaves "$PZ/$1/dots/settings.json" | grep -E "$2" | sed 's/^\([a-zA-Z]*\)	\([a-zA-Z]*\)	[0-9]*	/\1	\2	/' | sed "s#$PZ/$1#W#g" | LC_ALL=C sort; }   # (an array's index taken out)
+pzw b; pz b off > /dev/null; er=0; nn=0
+pzc() { # pzc N WHEN : r's settings.json JSON and still a link; its deny rules, hooks, what kit turns off and blocked.tsv not less than bash's
+    "$RS" json-awk leaves "$PZ/r/dots/settings.json" > /dev/null 2>&1 && [ -L "$PZ/r/home/.claude/settings.json" ] || { er=$((er + 1)); echo "  N=$1 $2: settings.json not JSON (or no longer a link)"; }
+    for k in '^permissions	deny	' '^hooks	' '^skillOverrides	'; do
+        [ -z "$(LC_ALL=C comm -23 <(pzl b "$k") <(pzl r "$k"))" ] || { er=$((er + 1)); echo "  N=$1 $2: $k less than bash's:"; LC_ALL=C comm -23 <(pzl b "$k") <(pzl r "$k") | head -5; }
+    done
+    [ -z "$(LC_ALL=C comm -23 <(cut -f1-7 "$PZ/b/conf/blocked.tsv" | LC_ALL=C sort) <(cut -f1-7 "$PZ/r/conf/blocked.tsv" 2>/dev/null | sed "s#$PZ/r#$PZ/b#g" | LC_ALL=C sort))" ] || { er=$((er + 1)); echo "  N=$1 $2: blocked.tsv less than bash's"; }
+}
+for n in 1 2 3 4 6 9; do
+    pzw r; x=$(KIT_TEST=1 KIT_RS_TEST_PANIC_AFTER=$n pz r "$RS"); grep -q "當掉了" <<< "$x" && nn=$((nn + 1))
+    pzc $n crashed; pz r "$RS" > /dev/null; pzc $n "then a kit sync"
+done
+check "kit sync: kit-rs killed after its N-th file (N 1 to 9): settings.json JSON and still a link, deny rules, hooks and what kit holds back never less than bash's, then and after the next kit sync" '[ $er = 0 ] && [ $nn -ge 3 ]'
+check "kit sync: a settings.json that is a link (dotfiles): kit's file renamed onto the one it points at, the link kept, nothing left next to it (bash's json_edit and kit-rs)" '[ -L "$PZ/b/home/.claude/settings.json" ] && [ -L "$PZ/r/home/.claude/settings.json" ] && grep -q WebFetch "$PZ/b/dots/settings.json" && grep -q WebFetch "$PZ/r/dots/settings.json" && [ "$(ls -A "$PZ/b/dots" "$PZ/r/dots" | grep -c "kit\.")" = 0 ]'
+
 # ---------- kit-rs crashing in a kit sync part (a panic's 101, killed by a signal: 128+): said, bash does that part again ----------
 CR="$T/cr"; mkdir -p "$CR/fake" "$CR/src/skills/s1" "$CR/src/mcp"; printf -- '---\nname: s1\ndescription: one\n---\n' > "$CR/src/skills/s1/SKILL.md"
 printf 'command: node\n' > "$CR/src/mcp/m.yaml"; printf 'name: cr\nrequired:\n  skills: [s1]\n  mcps: [m]\n  tools:\n    deny: [WebFetch]\n' > "$CR/src/kit.yaml"

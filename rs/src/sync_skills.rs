@@ -257,16 +257,20 @@ fn run(a: &[B]) -> R<()> {
                     };
                     say(&cat(&["  ".as_bytes(), &db, " 不是 kit 放的：備份在 ".as_bytes(), &pb(&b), "，換成 kit 的".as_bytes()]));
                 }
-                rm_rf(&dst);
-                // cp -R, then drop_caches (Python's caches out, only you can write it)
-                let copied = ok(Command::new("cp").arg("-R").arg(bp(&p)).arg(&dst))
+                // cp -R next to it (a dot folder the tools skip), then drop_caches (Python's caches out, only you can write it),
+                // then renamed: a crash leaves the old copy or the new one, never half of one
+                let tmp = bp(&cat(&[d, b"/.", &n, format!(".kit-rs{}", std::process::id()).as_bytes()]));
+                rm_rf(&tmp);
+                let copied = ok(Command::new("cp").arg("-R").arg(bp(&p)).arg(&tmp))
                     && {
-                        let _ = Command::new("find").arg(&dst).args(["(", "-name", "__pycache__", "-o", "-name", "*.py[co]", ")", "-prune", "-exec", "rm", "-rf", "{}", "+"]).stdin(Stdio::null()).status();
-                        let _ = Command::new("chmod").args(["-R", "go-w"]).arg(&dst).stdin(Stdio::null()).stderr(Stdio::null()).status();
-                        true
+                        let _ = Command::new("find").arg(&tmp).args(["(", "-name", "__pycache__", "-o", "-name", "*.py[co]", ")", "-prune", "-exec", "rm", "-rf", "{}", "+"]).stdin(Stdio::null()).status();
+                        let _ = Command::new("chmod").args(["-R", "go-w"]).arg(&tmp).stdin(Stdio::null()).stderr(Stdio::null()).status();
+                        rm_rf(&dst);
+                        std::fs::rename(&tmp, &dst).is_ok()
                     };
                 if !copied {
                     warn(&cat(&["沒辦法複製 skill ".as_bytes(), &n, " 到 ".as_bytes(), d]));
+                    rm_rf(&tmp);
                     rm_rf(&dst);
                     continue;
                 }

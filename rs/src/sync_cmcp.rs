@@ -153,8 +153,8 @@ fn put(p: &Paths, st: &State, ck: &mut Ck, f: &[u8], names: &[B]) -> R<bool> {
     let mj = cat(&[&d, b"/.mcp.json"]);
     if std::fs::read(bp(&mj)).map(chomp).ok().as_deref() != Some(&new[..]) {
         let sum = crate::list::cksum(&new).0.to_string().into_bytes();
-        let ok = std::fs::write(bp(&mj), cat(&[&new, b"\n"])).is_ok()
-            && std::fs::write(bp(&cat(&[&d, b"/.claude-plugin/plugin.json"])), cat(&[b"{\"name\":\"", pn, b"\",\"version\":\"", &sum, b"\",\"description\":\"kit: MCP servers for Claude\"}\n"])).is_ok();
+        let ok = crate::sync_files::put_whole(&bp(&mj), &cat(&[&new, b"\n"])).is_ok()
+            && crate::sync_files::put_whole(&bp(&cat(&[&d, b"/.claude-plugin/plugin.json"])), &cat(&[b"{\"name\":\"", pn, b"\",\"version\":\"", &sum, b"\",\"description\":\"kit: MCP servers for Claude\"}\n"])).is_ok();
         if !ok {
             return Ok(false);
         }

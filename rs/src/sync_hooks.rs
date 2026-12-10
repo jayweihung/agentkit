@@ -252,8 +252,8 @@ fn run() -> R<()> {
             let _ = std::fs::create_dir_all(bp(&cat(&[&p.conf, b"/ctx"])));
             // tmp + rename: a half-written list would hold back less than the team's deny (codex-guard reads it)
             let tmp = bp(&cat(&[&rd, format!(".tmp.{}", std::process::id()).as_bytes()]));
-            if std::fs::write(&tmp, cat(&[&want, b"\n"])).is_ok() {
-                let _ = std::fs::rename(&tmp, bp(&rd));
+            if std::fs::write(&tmp, cat(&[&want, b"\n"])).is_ok() && std::fs::rename(&tmp, bp(&rd)).is_ok() {
+                crate::sync_files::wrote();
             }
         }
     }

@@ -179,7 +179,11 @@ impl State {
             o.extend_from_slice(&cat(&[k, b"\t", n, b"\t", v, b"\n"]));
         }
         let t = PathBuf::from(format!("{}.rs{}", self.0.display(), std::process::id()));
-        std::fs::write(&t, &o).is_ok() && std::fs::rename(&t, &self.0).is_ok()
+        let ok = std::fs::write(&t, &o).is_ok() && std::fs::rename(&t, &self.0).is_ok();
+        if ok {
+            crate::sync_files::wrote();
+        }
+        ok
     }
     pub fn del(&self, k: &[u8], n: &[u8]) -> bool {
         self.0.is_file() && self.set(k, n, None)

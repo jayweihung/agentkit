@@ -869,9 +869,12 @@ impl W<'_> {
                     };
                     // tmp + rename as bash's yaml_list_add: a crash mid-write never leaves a list with the block gone
                     let tmp = bp(&cat(&[g, format!(".tmp.{}", std::process::id()).as_bytes()]));
-                    std::fs::write(&tmp, &x).and_then(|_| std::fs::rename(&tmp, bp(g))).map_err(|_| C)?;
+                    let put = std::fs::write(&tmp, &x).and_then(|_| std::fs::rename(&tmp, bp(g))).is_ok();
+                    if put {
+                        crate::sync_files::wrote();
+                    }
                     let (l, _) = crate::check::yaml(g, &x, false);
-                    if !crate::sync_mcp::yget(&l, b"disabledExtensions").contains(&v) {
+                    if !put || !crate::sync_mcp::yget(&l, b"disabledExtensions").contains(&v) {
                         let _ = std::io::stderr().lock().write_all(&cat(&["kit: 加進 ".as_bytes(), g, " 的 disabledExtensions 沒成功，請自己把 ".as_bytes(), &v, " 加進去\n".as_bytes()]));
                         return Ok(false);
                     }
@@ -934,8 +937,8 @@ impl W<'_> {
                     let d = std::fs::read(bp(g)).unwrap_or_default();
                     let n2 = yaml_list_rm(&d, b"disabledExtensions", &cat(&[b"skill:", n]));
                     let tmp = bp(&cat(&[g, format!(".tmp.{}", std::process::id()).as_bytes()]));
-                    if std::fs::write(&tmp, &n2).is_ok() {
-                        let _ = std::fs::rename(&tmp, bp(g));
+                    if std::fs::write(&tmp, &n2).is_ok() && std::fs::rename(&tmp, bp(g)).is_ok() {
+                        crate::sync_files::wrote();
                     }
                 }
                 let empty = std::fs::metadata(bp(g)).map(|m| m.len() == 0).unwrap_or(true);
@@ -1053,6 +1056,16 @@ fn sync_run() -> R<()> {
     let has = |t: &[u8], k: &[u8], n: &[u8], g: &[u8]| plan.iter().any(|r| r[0] == t && r[1] == k && r[2] == n && r.get(6).map(|x| &x[..]) == Some(g));
     let mut out = B::new();
     let (mut new, mut back, mut gone) = (B::new(), B::new(), B::new());
+    // blocked.tsv kept true as it goes (a crash, or bash after it, still knows what was there before kit turned it off):
+    // a new row written before kit turns it off, an old one taken out once put back; the last write in bash's order
+    let mut cur: Vec<B> = old.iter().filter(|r| !r[0].is_empty()).map(|r| r.join(&b'\t')).collect();
+    let keep = |cur: &[B]| {
+        let t = bp(&cat(&[&bf, format!(".rs{}", std::process::id()).as_bytes()]));
+        let d: B = cur.iter().flat_map(|l| cat(&[l, b"\n"])).collect();
+        if std::fs::write(&t, &d).and_then(|_| std::fs::rename(&t, bp(&bf))).is_ok() {
+            crate::sync_files::wrote();
+        }
+    };
     for r in &old {
         if r.len() < 8 || r[0].is_empty() {
             continue;
@@ -1061,7 +1074,11 @@ fn sync_run() -> R<()> {
         if has(t, k, n, g) {
             continue;
         }
-        if w.undo(t, k, n, g, v)? {
+        // (from here on, written: an edit that fails is that row's, kept for next time as bash does, never a 3)
+        if w.undo(t, k, n, g, v).unwrap_or(false) {
+            let j = r.join(&b'\t');
+            cur.retain(|x| *x != j);
+            keep(&cur);
             let l = cat(&[&say_line(&p, t, k, n, pth), b"\n"]);
             if still_there(pth, n) {
                 back.extend_from_slice(&l);
@@ -1077,14 +1094,18 @@ fn sync_run() -> R<()> {
         let prev = old.iter().find(|o| o.len() >= 8 && o[0] == *t && o[1] == *k && o[2] == *n && o[6] == *g).map(|o| o[7].clone());
         let v = match prev {
             Some(v) => {
-                if !w.bdo(t, k, n, g, false)? {
+                if !w.bdo(t, k, n, g, false).unwrap_or(false) {
                     continue;
                 }
                 v
             }
             None => {
                 let v = w.was(t, k, n, g);
-                if !w.bdo(t, k, n, g, true)? {
+                let j = cat(&[&r[..7].join(&b'\t'), b"\t", &v]);
+                cur.push(j.clone());
+                keep(&cur);
+                if !w.bdo(t, k, n, g, true).unwrap_or(false) {
+                    cur.retain(|x| *x != j);
                     continue;
                 }
                 new.extend_from_slice(&cat(&[&say_line(&p, t, k, n, pth), b"\n"]));
@@ -1097,7 +1118,13 @@ fn sync_run() -> R<()> {
         let _ = std::fs::remove_file(bp(&bf));
     } else {
         let t = bp(&cat(&[&bf, format!(".rs{}", std::process::id()).as_bytes()]));
-        std::fs::write(&t, &out).and_then(|_| std::fs::rename(&t, bp(&bf))).map_err(|_| C)?;
+        match std::fs::write(&t, &out).and_then(|_| std::fs::rename(&t, bp(&bf))) {
+            Ok(()) => crate::sync_files::wrote(),
+            Err(e) => {
+                let _ = std::fs::remove_file(&t);
+                let _ = writeln!(std::io::stderr(), "kit: 寫不進 {}：{e}", String::from_utf8_lossy(&bf));
+            }
+        }
     }
     let say = |m: B| {
         if env("QUIET").is_empty() {

@@ -89,8 +89,8 @@ pub(crate) fn market(st: &State, r: &[u8], names: &[B]) -> bool {
     if std::fs::create_dir_all(bp(&cat(&[r, b"/.claude-plugin"]))).is_err() || std::fs::create_dir_all(bp(&cat(&[r, b"/.agents/plugins"]))).is_err() {
         return false;
     }
-    std::fs::write(bp(&cat(&[r, b"/.claude-plugin/marketplace.json"])), cat(&[b"{\"name\":\"kit\",\"owner\":{\"name\":\"kit\"},\"plugins\":[", &c.join(&b','), b"]}\n"])).is_ok()
-        && std::fs::write(bp(&cat(&[r, b"/.agents/plugins/marketplace.json"])), cat(&[b"{\"name\":\"kit\",\"interface\":{\"displayName\":\"kit\"},\"plugins\":[", &a.join(&b','), b"]}\n"])).is_ok()
+    crate::sync_files::put_whole(&bp(&cat(&[r, b"/.claude-plugin/marketplace.json"])), &cat(&[b"{\"name\":\"kit\",\"owner\":{\"name\":\"kit\"},\"plugins\":[", &c.join(&b','), b"]}\n"])).is_ok()
+        && crate::sync_files::put_whole(&bp(&cat(&[r, b"/.agents/plugins/marketplace.json"])), &cat(&[b"{\"name\":\"kit\",\"interface\":{\"displayName\":\"kit\"},\"plugins\":[", &a.join(&b','), b"]}\n"])).is_ok()
 }
 
 /// kit-rs sync-plugins (the wanted plugin names on stdin)
@@ -181,18 +181,23 @@ fn run() -> R<()> {
         if *h == st.get(b"plugin", n) && is_dir(&dst) {
             continue;
         }
+        // copied next to it and renamed: a crash leaves the old copy or the new one, never half of one (kit's hash would
+        // say it is the source's)
+        let tmp = cat(&[&r, b"/.", n, format!(".kit-rs{}", std::process::id()).as_bytes()]);
         let ok = std::fs::create_dir_all(bp(&r)).is_ok()
             && {
-                let _ = std::fs::remove_dir_all(bp(&dst));
-                quiet(Command::new("cp").arg("-R").arg(bp(d)).arg(bp(&dst)))
+                let _ = std::fs::remove_dir_all(bp(&tmp));
+                quiet(Command::new("cp").arg("-R").arg(bp(d)).arg(bp(&tmp)))
             }
             && {
-                let _ = Command::new("find").arg(bp(&dst)).args(["(", "-name", "__pycache__", "-o", "-name", "*.py[co]", ")", "-prune", "-exec", "rm", "-rf", "{}", "+"]).stdin(Stdio::null()).status();
-                chmod_gw(&dst);
-                true
+                let _ = Command::new("find").arg(bp(&tmp)).args(["(", "-name", "__pycache__", "-o", "-name", "*.py[co]", ")", "-prune", "-exec", "rm", "-rf", "{}", "+"]).stdin(Stdio::null()).status();
+                chmod_gw(&tmp);
+                let _ = std::fs::remove_dir_all(bp(&dst));
+                std::fs::rename(bp(&tmp), bp(&dst)).is_ok()
             };
         if !ok {
             warn(&cat(&["沒辦法複製外掛 ".as_bytes(), n, " 到 ".as_bytes(), &r]));
+            let _ = std::fs::remove_dir_all(bp(&tmp));
             let _ = std::fs::remove_dir_all(bp(&dst));
             continue;
         }
@@ -263,7 +268,7 @@ fn run() -> R<()> {
         let last = std::fs::read(bp(&lastf)).ok().filter(|_| crate::check::is_file(&lastf));
         let new = chomp(last.clone().unwrap_or_default());
         if let Some(n) = crate::sync_codex::keep(&cfg, last.as_deref(), &new) {
-            crate::sync_files::block_write(&cfg, &n)?;
+            let _ = crate::sync_files::block_write(&cfg, &n); // (written already: a failure here is left for next time, never a 3)
         }
     }
     for n in st.list(b"plugin") {

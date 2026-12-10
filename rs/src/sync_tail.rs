@@ -161,7 +161,9 @@ fn run() -> R<()> {
             let _ = std::fs::create_dir_all(dd);
         }
         let t = std::path::PathBuf::from(format!("{}.rs{}", st.0.display(), std::process::id()));
-        std::fs::write(&t, &o).and_then(|_| std::fs::rename(&t, &st.0)).map_err(|_| C)?;
+        if std::fs::write(&t, &o).and_then(|_| std::fs::rename(&t, &st.0)).is_ok() {
+            crate::sync_files::wrote(); // (else as bash's state_set: left for next time)
+        }
     }
     if nag {
         if need.is_empty() {
