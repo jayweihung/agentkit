@@ -369,7 +369,49 @@ pub fn main(args: &[B]) -> i32 {
     }
 }
 
+/// kit pending done ID (#291 step 3): the question taken back, as unix/kit's cmd_pending done; 3: not its (unix/kit does it)
+pub fn pending_main(args: &[B]) -> i32 {
+    let conf = match std::env::var_os("AGENTKIT_CONFIG").filter(|v| !v.is_empty()) {
+        Some(v) => PathBuf::from(v),
+        None => PathBuf::from(std::env::var_os("HOME").unwrap_or_default()).join(".config/agentkit"),
+    };
+    let sh = Sh::new(conf);
+    let mut r = Run::new(&sh, !env("QUIET").is_empty(), false);
+    match r.pending_done(args) {
+        Ok(()) => 0,
+        Err(Stop::Bail) => 3,
+        Err(Stop::Die(_, m)) => {
+            put(true, &bb!("kit: ", m, "\n"));
+            1
+        }
+    }
+}
+
 impl<'a> Run<'a> {
+    fn pending_done(&mut self, a: &[B]) -> R<()> {
+        let id = match a {
+            [x] if !x.is_empty() && x[0] != b'.' && x.iter().all(|&c| c.is_ascii_alphanumeric() || b"._-".contains(&c)) => x.clone(),
+            _ => return die("usage", "用法：kit pending done <名字>".into()),
+        };
+        let f = self.pd.join(p(&id));
+        if !f.is_file() {
+            self.say(bb!("（沒有 ", id, " 這一項）"));
+            return Ok(());
+        }
+        // (the tab before anything goes: a parent's tab not found here is unix/kit's)
+        self.here_tab()?;
+        if std::fs::remove_file(&f).is_err() {
+            return die("no-write", bb!("寫不進 ", self.pd.as_os_str().as_encoded_bytes()));
+        }
+        self.say(bb!("拿掉了：", id));
+        let mut w: Vec<B> = [self.htab.clone(), self.hagent.clone(), env("KIT_ANSWER_FROM")].into_iter().filter(|x| !x.is_empty()).collect();
+        if w.is_empty() {
+            w.push("不是在格子裡收的：面板、手機或終端機".into());
+        }
+        // taken back, not answered: progress on who waits for it, no one woken as if it came (#152)
+        self.event(&[b"ask", &id, b"withdrawn", b"--note", &bb!("題目收掉了，沒回答（kit pending done，", w.join(&b" "[..]), "）")], &[("KIT_EVENT_PROG", b"1"), ("JSON_OUT", b"")]);
+        Ok(())
+    }
     fn new(sh: &'a Sh, quiet: bool, silent: bool) -> Run<'a> {
         let td = sh.conf.join("notes/tasks");
         let pd = sh.conf.join("notes/pending");

@@ -18,6 +18,9 @@ fn main() {
     if raw.len() >= 2 && raw[0] == b"task" && matches!(raw[1].as_slice(), b"say" | b"act" | b"new" | b"take" | b"set" | b"done") {
         std::process::exit(kit_rs::task_w::main(&raw[1..])); // a write: its words straight out; 3: not done (unix/kit does it)
     }
+    if raw.len() >= 2 && raw[0] == b"pending" && raw[1] == b"done" {
+        std::process::exit(kit_rs::task_w::pending_main(&raw[2..]));
+    }
     let a: Vec<String> = std::env::args().skip(1).collect();
     let a: Vec<&str> = a.iter().map(|s| s.as_str()).collect();
     match a.as_slice() {

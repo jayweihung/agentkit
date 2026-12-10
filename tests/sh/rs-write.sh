@@ -209,15 +209,21 @@ STEPS=(
 "KIT_TAB=t7|act|10|6|done|--proof|截了圖看過|--shot|a.png"
 "KIT_TAB=t7|act|10|7|done|--proof|kit 0.32.43 好了，答 accept-999"
 "KIT_TAB=t7|act|10|8|done|--proof|做好了，沒問題"
+"KIT_TAB=t7|pending|done|nosuch"
+"KIT_TAB=t7|pending|done|.x"
+"KIT_TAB=t7|pending|done|q1|q2"
+"KIT_TAB=t7|pending|done|q1"
+"NOTAB|pending|done|q1"
 )
 ZS=(Asia/Taipei UTC America/Los_Angeles)
 P="$T/wstate"; SB="$T/sb"; SR="$T/sr"; cp -R "$S0" "$SB"; cp -R "$S0" "$SR"
 runk() { # runk MODE I ENVS ARGS... : one step on $P, its out, err, code in $T/o.MODE
     local m=$1 i=$2 e=$3 ev=(); shift 3
     case $e in NOTAB) ;; *) IFS=';' read -r -a ev <<< "$e";; esac
+    [ "$1" = pending ] || set -- task "$@"                            # (a step is kit task ..., or kit pending ...)
     rm -rf "$P"; cp -R "$T/s$m" "$P"; : > "$T/hc.$m"
     ( cd "$T/files" && env -u KIT_TAB -u HC_TERMINAL_ID ${ev[@]+"${ev[@]}"} AGENTKIT_CONFIG="$P" HCLOG="$T/hc.$m" KIT_RS_NOW=$((B0 + 1000 + i * 37)) TZ=${ZS[$((i % 3))]} PATH="$FX" \
-        KIT_RS=$( [ "$m" = b ] && echo off || echo "$F/kit-rs") "$KIT" task "$@" > "$T/o.$m" 2> "$T/e.$m"; echo $? > "$T/c.$m" )
+        KIT_RS=$( [ "$m" = b ] && echo off || echo "$F/kit-rs") "$KIT" "$@" > "$T/o.$m" 2> "$T/e.$m"; echo $? > "$T/c.$m" )
     rm -rf "$T/s$m"; mv "$P" "$T/s$m"
 }
 nc=0; nd=0; i=0

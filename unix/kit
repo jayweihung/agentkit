@@ -4346,6 +4346,7 @@ cmd_pending() { # kit pending | kit pending add "<what>" [--id ID] [--pid PID | 
             [ -n "$(pend_ids)" ] || echo "（沒有在等你的事）"
             return 0;;
         done)
+            rs_run pending done "$@"                                     # (#291: kit-rs takes it back, when it is there)
             [ $# -eq 1 ] || die_c usage "$use"
             case $1 in ""|.*|*[!A-Za-z0-9._-]*) die_c usage "$use";; esac
             if [ -f "$PEND_DIR/$1" ]; then rm -f "$PEND_DIR/$1" || die_c no-write "寫不進 $PEND_DIR"; say "拿掉了：$1"
@@ -4686,7 +4687,7 @@ rs_part() { # rs_part FN ARGS... : kit-rs ARGS's output, else FN's (bash, the sa
     [ -z "${KIT_RS_CHECK:-}" ] || { b=$("$f"; echo .); rs_cmp "${b%.}" "$@"; }
     printf '%s' "$RS_O"
 }
-rs_run() { # rs_run ARGS... : a write (kit task say, act, new, take, set, done) done by kit-rs, its words straight out, and kit ends with its code; 1: not
+rs_run() { # rs_run ARGS... : a write (kit task say, act, new, take, set, done; kit pending done) done by kit-rs, its words straight out, and kit ends with its code; 1: not
     # done (no kit-rs of this commit; KIT_RS_CHECK: bash writes, the two can't both; kit-rs said 3: not its, nothing written)
     local s
     [ -z "${KIT_RS_CHECK:-}" ] && rs_ok || return 1
