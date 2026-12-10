@@ -4402,7 +4402,7 @@ unchecked_redo() { # (kit task stopcheck, kit-rs back) this tab's commits let th
         if [ "$o" != "$me" ] || [ -z "$f" ]; then printf '%s\t%s\t%s\t%s\t%s\n' "$t" "$r" "$l" "$w" "$o" >> "$UNCHECKED"; continue; fi
         c=$(git -C "$r" log -n 200 --format='%H%x09%ct%x09%s' 2>/dev/null | awk -F'\t' -v s="$l" -v t="$t" '$2 + 60 >= t + 0 && $3 == s { print $1; exit }')
         if [ -z "$c" ] || ! git -C "$r" log -1 --format=%B "$c" > "$f" 2>/dev/null; then
-            [ $((now - ${t:-0})) -gt 86400 ] || printf '%s\t%s\t%s\t%s\t%s\n' "$t" "$r" "$l" "$w" "$o" >> "$UNCHECKED"; continue; fi
+            case $t in ""|*[!0-9]*) t=0;; esac; [ $((now - t)) -gt 86400 ] || printf '%s\t%s\t%s\t%s\t%s\n' "$t" "$r" "$l" "$w" "$o" >> "$UNCHECKED"; continue; fi
         w=$(cd "$r" && "$RS_BIN" task check-commit "$f" 2>&1 >/dev/null) || UB="$UB${UB:+$LF}${r##*/} ${c:0:7}「${l}」：${w#kit: }"
     done < "$u"
     tail -n +$((n + 1)) "$u" >> "$UNCHECKED" 2>/dev/null   # (a line added to it while it was read)
