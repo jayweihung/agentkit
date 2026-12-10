@@ -4633,6 +4633,14 @@ rs_try() { # rs_try ARGS... : kit ARGS done by kit-rs (printed, fd 3 with --json
     if [ -n "$JSON_OUT" ]; then printf '%s' "$RS_O" >&3; else printf '%s' "$RS_O"; fi
     exit $s
 }
+rs_part() { # rs_part FN ARGS... : kit-rs ARGS's output, else FN's (bash, the same); KIT_RS_CHECK=1: FN's, the two compared
+    local f=$1 b; shift
+    rs_ok && RS_O=$("$RS_BIN" "$@" && echo .) || { "$f"; return; }; RS_O=${RS_O%.}
+    [ -z "${KIT_RS_CHECK:-}" ] || { b=$("$f"; echo .); rs_cmp "${b%.}" "$@"; }
+    printf '%s' "$RS_O"
+}
+rs_status_tasks() { TASK_MAX=$TASK_STATUS_MAX task_list status; }   # (kit status --json's tasks, bash)
+
 # ---------- kit task: a task card the agents (and you) work on together ----------
 # One file a task, $NOTE_DIR/tasks/<N>.tsv (in the notes folder: Codex's sandbox can write it), only appended to, one
 # line an event: time TAB kind TAB agent TAB tab TAB text TAB extra (agent, tab: where it was run; both empty: you):
@@ -11073,6 +11081,7 @@ cmd_status() {
         esac; shift
     done
     [ -n "$js" ] || die_c usage "$u"
+    rs_ok || :                                                 # (#291: once, before the subshells that use it)
     if [ -n "$sh" ]; then                                      # the same as the caller's last (its "at" aside): only that said
         o=$(cmd_status --json ${a[@]+"${a[@]}"}) || return
         h=$(printf '%s' "$o" | grep -v '^  "at": ' | str_hash)
@@ -11108,14 +11117,14 @@ cmd_status() {
 $(m_sources)
 EOF
         fi
-        one=$(pend_json); [ -z "$one" ] || pend="$pend$one$LF"   # what agents (or services) here wait on the owner for
+        one=$(rs_part pend_json pending --lines); [ -z "$one" ] || pend="$pend$one$LF"   # what agents (or services) here wait on the owner for
     fi
     printf '{\n  "kit": %s,\n  "api": %s,\n  "user": %s,\n  "at": %s' "$(json_s "$KIT_VERSION")" "$(json_s "$KIT_API")" "$(json_s "$(id -un)")" "$(date +%s)"
     ! want self || printf ',\n  "self": %s' "$self"
     ! want approvals || printf ',\n  "approvals": %s' "$approvals"
     ! want pending || printf ',\n  "pending": [%s]' "$(printf '%s' "$pend" | awk 'NF { printf "%s\n    %s", (n++ ? "," : ""), $0 } END { if (n) printf "\n  " }')"
     if want tasks; then
-        one=$(TASK_MAX=$TASK_STATUS_MAX task_list status)      # the tasks not done yet, newest first
+        one=$(rs_part rs_status_tasks task list --status ${TASK_LITE:+--lite})   # the tasks not done yet, newest first
         printf ',\n  "tasks": [%s]' "$(printf '%s\n' "$one" | awk 'NF { printf "%s\n    %s", (n++ ? "," : ""), $0 } END { if (n) printf "\n  " }')"
     fi
     if want office; then
