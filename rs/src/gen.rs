@@ -482,6 +482,14 @@ mod probe {
     }
 }
 
+/// clt_stub PATH (prog_path's): a Mac's install stub for git or python3
+pub fn clt_stub_pub(p: &[u8]) -> bool {
+    #[cfg(unix)]
+    return probe::clt_stub(&tool_os(), p);
+    #[cfg(not(unix))]
+    return { let _ = p; false };
+}
+
 /// grep -oE '[0-9]+(\.[0-9]+)+' | head -n 1
 fn first_version(s: &[u8]) -> B {
     for l in s.split(|&c| c == b'\n') {

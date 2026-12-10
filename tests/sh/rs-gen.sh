@@ -45,6 +45,55 @@ printf 'name: x\n' > "$TS/tools/Bad_Name.yaml"; printf 'name: node\ninstall:\n  
 printf 'name: frob2\nbin: [frob]\n' > "$PS/tools/frob2.yaml"
 printf 'name: here\n' > "$S0/work/withkit/kit.yaml"
 printf 'sources:\n  - %s\n  - %s\n' "$P/src/team" "$P/src/plain" > "$S0/conf/machine.yaml"
+# (kit files, kit used: a Claude with a sub-agent, turns and uses; Codex patches and uses; omp; a Claude only the daemon knows)
+H="$S0/home"; HP="$P/home"; PT="$S0/work/pt"; PTP="$P/work/pt"; mkdir -p "$PT/sub" "$H/.claude/sessions" "$TS/plugins/pt/.claude-plugin" "$TS/plugins/pt/skills/pt-review"
+printf '{"name":"pt"}\n' > "$TS/plugins/pt/.claude-plugin/plugin.json"; printf -- '---\nname: pt-review\ndescription: r\n---\nx\n' > "$TS/plugins/pt/skills/pt-review/SKILL.md"
+for f in a b c d e f g old; do echo x > "$PT/$f.txt"; done
+SID=0a1b2c3d-9999-4444-3333-444455556666; PD="$H/.claude/projects/$(printf '%s' "$PTP" | sed 's|[^A-Za-z0-9]|-|g')"; mkdir -p "$PD/$SID/subagents"
+printf '{"pid":4242,"sessionId":"%s","cwd":"%s"}\n' "$SID" "$PTP" > "$H/.claude/sessions/4242.json"
+cu() { printf '{"parentUuid":"p","isSidechain":false,"promptId":"i","type":"user","message":{"role":"user","content":%s},"uuid":"u","timestamp":"2026-11-13T%s"%s}\n' "$1" "$2" "${3:-}"; }
+ca() { printf '{"parentUuid":"p","isSidechain":false,"message":{"content":[%s]},"type":"assistant","uuid":"u","timestamp":"2026-11-13T%s"}\n' "$1" "$2"; }
+tu() { printf '{"type":"tool_use","id":"x","name":"%s","input":{"file_path":"%s"}}' "$1" "$2"; }
+mu() { printf '{"type":"tool_use","id":"x","name":"mcp__%s","input":{}}' "$1"; }
+{   ca "$(tu Read "$PTP/old.txt")" 00:30:00.000Z
+    cu '"<system-reminder>\nSECRET\n</system-reminder>\n  第一個  問題\n\n請看 \"q\" 和 \\ 這個"' 01:00:00.500Z
+    ca "$(tu Read "$PTP/a.txt"),$(tu Edit b.txt),{\"type\":\"tool_use\",\"id\":\"n\",\"name\":\"NotebookEdit\",\"input\":{\"notebook_path\":\"./sub/./nb.ipynb\"}}" 01:00:05.000Z
+    cu '[{"tool_use_id":"x","type":"tool_result","content":[{"type":"text","text":"SECRET"}]}]' 01:00:06.000Z
+    printf '{"type":"api-request","messages":[{"type":"assistant","content":[%s]}]}\n' "$(tu Write "$PTP/api.txt")"
+    cu '"SECRET meta"' 01:20:00.000Z ',"isMeta":true'
+    cu '"<command-name>/model</command-name>"' 01:25:00.000Z
+    cu '[{"type":"text","text":"[Request interrupted by user]"}]' 01:26:00.000Z
+    ca "$(tu Write c.txt)" 01:30:00.000Z
+    cu '[{"type":"image","source":{"type":"base64","data":"AAAA"}},{"type":"text","text":"<hc from=\"home/t1p\">一二三四五六七八九十一二三四五六七八九十一二三四五六七八九十</hc>"}]' 02:00:00.000+08:00
+    ca "$(tu Edit "$PTP/a.txt"),$(tu Write "$PTP/gone.txt"),$(tu Read "$PTP/gone2.txt"),$(tu Write "~/x.txt")" 02:00:10.000Z
+    cu '"x"' 03:00:00.000Z
+    cu '"line1\u0007\n\n\tline2\b   end \u00e9\ud83d\ude00 第一第二第三第四第五第六第七第八第九第十"' 04:00:00.000Z
+    cu '[{"type":"text","text":"Base directory for this skill: /h/.claude/skills/brainstorming/\n\n# B"}]' 04:00:01.000Z ',"isMeta":true'
+    ca "$(mu kit-ping__ping),$(mu plugin_kit-mcp-ab12_srv__go),$(mu plugin_kit-mcp_two__go),$(tu Read d.txt)" 04:00:30.000Z
+    printf 'not json at all\n\n'
+} > "$PD/$SID.jsonl"
+{   printf '{"isSidechain":true,"agentId":"y","type":"user","message":{"role":"user","content":"sub prompt"},"timestamp":"2026-11-13T01:10:00.000Z"}\n'
+    printf '{"isSidechain":true,"message":{"content":[{"id":"s1","input":{"file_path":"%s/e.txt"},"name":"Read","type":"tool_use"}]},"type":"assistant","timestamp":"2026-11-13T01:10:00.000Z"}\n' "$PTP"
+    printf '{"isSidechain":true,"agentId":"z","type":"user","message":{"role":"user","content":[{"type":"text","text":"Base directory for this skill: /h/.claude/plugins/cache/kit/pt/1.0/skills/pt-review\\n\\nx"}]},"isMeta":true,"timestamp":"2026-11-13T02:30:00.000Z"}\n'
+    printf '{"isSidechain":true,"message":{"content":[%s]},"type":"assistant","timestamp":"2026-11-13T04:00:00.000Z"}\n' "$(tu Read "$PTP/f.txt")"
+} > "$PD/$SID/subagents/agent-y.jsonl"
+touch -d '2026-11-13 05:00' "$PD/$SID/subagents/agent-y.jsonl" 2>/dev/null || touch -t 202611130500 "$PD/$SID/subagents/agent-y.jsonl"
+( cd "$PT" && git init -q && git add -A && git -c user.name=a -c user.email=a@a commit -qm x && git mv old.txt old2.txt && echo y >> b.txt && echo n > new.txt )
+mkdir -p "$H/.codex/sessions/2026/11/13" "$PT/cx"; RO="$H/.codex/sessions/2026/11/13/rollout-2026-11-13T05-00-00-c9.jsonl"
+{   printf '{"timestamp":"2026-11-13T05:00:00.000Z","type":"session_meta","payload":{"id":"c9","cwd":"%s/cx"}}\n' "$PTP"
+    printf '{"timestamp":"2026-11-13T05:00:00.200Z","type":"event_msg","payload":{"type":"user_message","message":"<environment_context>SECRET</environment_context>","kind":"environment_context"}}\n'
+    printf '{"timestamp":"2026-11-13T05:00:01.000Z","type":"event_msg","payload":{"type":"user_message","message":"fix it","images":[]}}\n'
+    printf '{"timestamp":"2026-11-13T05:00:01.001Z","type":"event_msg","payload":{"type":"item_completed","item":{"type":"UserMessage","id":"m","content":[{"type":"text","text":"fix it"}]}}}\n'
+    printf '{"type":"response_item","payload":{"type":"custom_tool_call","name":"apply_patch","input":"*** Begin Patch\\n*** Update File: a.txt\\n@@\\n-x\\n+SECRET\\n*** End Patch\\n","call_id":"c1"}}\n'
+    printf '{"type":"response_item","payload":{"type":"function_call","name":"shell","arguments":"{\\"command\\":[\\"apply_patch\\",\\"*** Begin Patch\\\\n*** Add File: %s/cx/new.txt\\\\n+x\\\\n*** Update File: sub/c.txt\\\\n*** Move to: sub/c2.txt\\\\n*** End Patch\\\\n\\"]}","call_id":"c2"}}\n' "$PTP"
+    printf '{"type":"response_item","payload":{"type":"custom_tool_call","name":"exec","input":"cat /h/.codex/skills/pt-review/SKILL.md; wc /h/.agents/skills/foo/SKILL.md /h/skills/pt-review/SKILL.md","call_id":"c5"}}\n'
+    printf '{"type":"event_msg","payload":{"type":"item_completed","item":{"type":"FileChange","id":"e1","changes":{"%s/cx/nb.ipynb":{"type":"update","unified_diff":"\\"x\\":{\\"type\\":\\"add\\"} SECRET","move_path":null},"%s/cx/g.txt":{"type":"add","content":"SECRET"}},"status":"completed"}}}\n' "$PTP" "$PTP"
+    printf '{"type":"event_msg","payload":{"type":"patch_apply_end","call_id":"c4","changes":{"%s/cx/d.txt":{"delete":{"content":"SECRET"}},"x":{"path":"%s/cx/p.txt","kind":{"type":"add"}},"y":{"move_path":"%s/cx/m.txt"}}}}\n' "$PTP" "$PTP" "$PTP"
+    printf '{"type":"event_msg","payload":{"type":"item_completed","item":{"type":"McpToolCall","id":"m1","server":"kit-ping","tool":"ping"}}}\n'
+    printf '{"type":"event_msg","payload":{"type":"mcp_tool_call_end","call_id":"m2","invocation":{"server":"old-srv","tool":"t"}}}\n'
+    printf '{"timestamp":"2026-11-13T05:10:00.000Z","type":"event_msg","payload":{"type":"item_completed","item":{"type":"UserMessage","id":"n","content":[{"type":"text","text":"再來\\n一個"}]}}}\n'
+} > "$RO"
+mkdir -p "$H/.omp/agent/sessions/z"; printf '{"type":"session","version":3,"id":"s8","cwd":"%s/om"}\n' "$PTP" > "$H/.omp/agent/sessions/z/s8.jsonl"
 SR="$T/gsr"; cp -R "$S0" "$SR"
 
 # ---------- the steps: "ENV;ENV|ARGS" (CD=dir: run there, in the state; RM=f, PUT=f: a file of the state taken out, made empty) ----------
@@ -98,6 +147,27 @@ STEPS=(
 "-|new|skill|x|--from|$T"
 "-|new|mcp|x|--config|$T/none"
 "-|new|mcp|--look"
+"HOME=$HP|files|--pid|4242|--tool|claude|--dir|$PTP|--json"
+"HOME=$HP|files|--pid|4242|--tool|claude|--dir|$PTP"
+"HOME=$HP|files|--pid|4242|--tool|claude|--dir|$PTP|--git|--json"
+"HOME=$HP;KIT_CTX_TAIL=700|files|--pid|4242|--tool|claude-code|--dir|$PTP|--json"
+"HOME=$HP|used|--pid|4242|--tool|claude|--dir|$PTP|--json"
+"HOME=$HP|used|--pid|4242|--tool|claude|--dir|$PTP"
+"HOME=$HP|files|--pid|1|--tool|codex|--dir|$PTP/cx|--json"
+"HOME=$HP|files|--pid|1|--tool|codex|--dir|$PTP/cx"
+"HOME=$HP|used|--pid|1|--tool|codex|--dir|$PTP/cx|--json"
+"HOME=$HP|files|--pid|1|--tool|codex|--dir|$PTP/sub|--git|--json"
+"HOME=$HP|files|--pid|1|--tool|claude|--dir|$T|--json"
+"HOME=$HP|used|--pid|1|--tool|claude|--dir|$T"
+"HOME=$HP|files|--pid|1|--tool|vim|--dir|$PTP|--json"
+"HOME=$HP|files|--pid|1|--tool|vim|--dir|$PTP"
+"HOME=$HP|files|--json"
+"HOME=$HP|files|--pid"
+"HOME=$HP|files|--pid|1|--what|--json"
+"HOME=$HP|used|--pid|x1"
+"HOME=$HP|used|--pid|1|--git"
+"HOME=$HP|files|--pid|1|--tool|omp|--dir|$PTP/om|--json"
+"HOME=$HP;ROSTER=1|files|--pid|5555|--tool|claude|--json"
 "-|tools"
 "KIT_OS=mac|tools"
 "KIT_OS=windows|tools"
@@ -111,9 +181,10 @@ runk() { # runk MODE I ENVS ARGS... : one step on a copy of $SR at $P (MODE b: b
     for x in ${ev[@]+"${ev[@]}"}; do case $x in
         RM=*) rm -f "$P/${x#RM=}";; PUT=*) : > "$P/${x#PUT=}";; CD=*) cd="$P/${x#CD=}";;
         BADZH=*) printf 'skill:s1\tdeadbeef0000\t舊的\r\nskill:s1\tbad\nrule:x\ty\n' > "$P/src/team/descriptions-zh.txt";;
+        ROSTER=*) mkdir -p "$P/home/.claude/daemon"; printf '{"workers":[{"pid":5555,"sessionId":"%s","cwd":"%s"}]}\n' "$SID" "$PTP" > "$P/home/.claude/daemon/roster.json";;
         BADRULE=*) printf '# caf\351\n' > "$P/src/team/rules/latin1.md";;
         NUL=*) printf 'name: nulv\nbin: [nulv]\n' > "$P/src/team/tools/nulv.yaml"; cp "$F/nulv" "$FB/nulv";; esac; done
-    local ee=(); for x in ${ev[@]+"${ev[@]}"}; do case $x in RM=*|PUT=*|CD=*|BADZH=*|BADRULE=*|NUL=*) ;; *) ee+=("$x");; esac; done
+    local ee=(); for x in ${ev[@]+"${ev[@]}"}; do case $x in RM=*|PUT=*|CD=*|BADZH=*|BADRULE=*|NUL=*|ROSTER=*) ;; *) ee+=("$x");; esac; done
     ( cd "$cd" && env -u KIT_TAB -u HC_TERMINAL_ID ${ee[@]+"${ee[@]}"} AGENTKIT_CONFIG="$P/conf" PATH="$path" \
         KIT_RS=$( [ $m = b ] && echo off || echo "$F/kit-rs") "$KIT" "$@" > "$T/o.$m" 2> "$T/e.$m"; echo $? > "$T/c.$m" )
     rm -rf "$T/s.$m"; mv "$P" "$T/s.$m"
@@ -129,13 +200,20 @@ for st in "${STEPS[@]}"; do
         for x in o e c; do cmp -s "$T/$x.b" "$T/$x.r" || { echo "    $x: bash | kit-rs"; diff "$T/$x.b" "$T/$x.r" | head -n 8 | sed 's/^/      /'; }; done
         diff -r "$T/s.b" "$T/s.r" | head -n 10 | sed 's/^/    /'
     fi
-    for x in ${e//;/ }; do case $x in RM=*|PUT=*) x=${x#*=}; cp -p "$SR/$x" "$T/s.b/$x";; BADRULE=*) rm "$T/s.b/src/team/rules/latin1.md";; esac; done   # (not left for the next steps)
+    for x in ${e//;/ }; do case $x in RM=*|PUT=*) x=${x#*=}; cp -p "$SR/$x" "$T/s.b/$x";; BADRULE=*) rm "$T/s.b/src/team/rules/latin1.md";; ROSTER=*) rm -r "$T/s.b/home/.claude/daemon";; esac; done   # (not left for the next steps)
     rm -f "$FB/nulv"; rm -rf "$SR"; mv "$T/s.b" "$SR"
 done
 nb=$(awk '$1 == 3' "$T/rs-exit" | wc -l | tr -d ' ')
-echo "kit-rs describe, new, tools: ${#STEPS[@]} steps against bash, $nd differ; kit-rs said 3 to $nb"
-check "kit describe, kit new, kit tools: kit-rs the bytes bash leaves (out, err, exit, the state; ${#STEPS[@]} steps, $nd differ)" '[ $nd = 0 ]'
-check "kit-rs did them itself (but machine.yaml empty, a rule bash greps its way, --from, --config, --look, a --version with NUL)" '[ "$nb" = 5 ] && [ "$(grep -cE "^[0-9]+ (describe|new|tools)( |$)" "$T/rs-exit")" = ${#STEPS[@]} ]'
+echo "kit-rs describe, new, tools, files, used: ${#STEPS[@]} steps against bash, $nd differ; kit-rs said 3 to $nb"
+check "kit describe, new, tools, files, used: kit-rs the bytes bash leaves (out, err, exit, the state; ${#STEPS[@]} steps, $nd differ)" '[ $nd = 0 ]'
+check "kit-rs did them itself (but a rule bash greps its way, --from, --config, --look, a --version with NUL, omp, a Claude the daemon knows)" '[ "$nb" = 7 ] && [ "$(grep -cE "^[0-9]+ (describe|new|tools|files|used)( |$)" "$T/rs-exit")" = ${#STEPS[@]} ]'
 check "kit describe by kit-rs: written for this very description, sorted, the others kept" 'grep -q "^skill:s1	[0-9a-f]\{12\}	又一次$" "$SR/src/team/descriptions-zh.txt" && grep -q "^rule:x	y$" "$SR/src/team/descriptions-zh.txt" && [ "$(LC_ALL=C sort "$SR/src/team/descriptions-zh.txt")" = "$(cat "$SR/src/team/descriptions-zh.txt")" ]'
 check "kit new by kit-rs: the skeletons where kit.yaml is, in the first source, in --to's" '[ -f "$SR/src/team/skills/fresh/SKILL.md" ] && [ -f "$SR/src/plain/rules/p2.md" ] && [ -f "$SR/work/withkit/skills/local/SKILL.md" ] && grep -q "^description: （這個 MCP 做什麼" "$SR/src/team/mcp/fresh.yaml"'
+# kit files, kit used by kit-rs (the steps above: the same as bash): what they say
+rm -rf "$P"; cp -R "$SR" "$P"
+kr() { ( cd "$T" && HOME="$HP" AGENTKIT_CONFIG="$P/conf" PATH="$F:$FB:$PATH" KIT_RS="$F/kit-rs" "$KIT" "$@" 2>&1 ); }
+x=$(kr files --pid 4242 --tool claude --dir "$PTP" --json); y=$(kr used --pid 4242 --tool claude --dir "$PTP" --json); z=$(kr files --pid 1 --tool codex --dir "$PTP/cx" --json)
+check "kit files by kit-rs: turns newest first (a sub-agent's in the turn it ran in, one without files left out), their words cut at 30 (a low surrogate not counted)" 'printf "%s" "$x" | grep -qF "\"turns\": [{\"n\": 4, \"at\": \"2026-11-13T04:00:00Z\", \"text\": \"line1 line2 end \\u00e9\\ud83d\\ude00 第一第二第三第四第五第…\"" && printf "%s" "$x" | grep -qF "{\"n\": 2, \"at\": \"2026-11-12T18:00:00Z\", \"text\": \"hc home/t1p：一二三四五六七八九十一二三四五六七八…\""'
+check "kit used by kit-rs: a plugin's skill, MCP servers (plugin_kit-mcp off)" 'printf "%s" "$y" | grep -qF "{\"name\": \"pt-review\", \"plugin\": \"pt\", \"count\": 1, \"turn\": 1}" && printf "%s" "$y" | grep -qF "{\"name\": \"srv\", \"count\": 1, \"turn\": 3}" && printf "%s" "$y" | grep -qF "{\"name\": \"two\","'
+check "kit files (codex) by kit-rs: patches, FileChange items, patch_apply events" 'printf "%s" "$z" | grep -qF "$PTP/cx/m.txt" && printf "%s" "$z" | grep -qF "$PTP/cx/p.txt" && printf "%s" "$z" | grep -qF "\"path\": \"$PTP/cx/new.txt\", \"tag\": \"write\""'
 finish

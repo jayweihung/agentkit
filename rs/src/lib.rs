@@ -15,6 +15,7 @@ pub mod claude;
 pub mod list;
 pub mod hold;
 pub mod gen;
+pub mod files;
 pub mod os;
 pub mod hooks;
 pub mod note;

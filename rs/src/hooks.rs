@@ -1067,7 +1067,7 @@ fn codex_dir() -> PathBuf {
     }
 }
 /// codex_rollout DIR PID : the rollout that Codex has open, else the newest started in DIR (7 days, 40 at most)
-fn codex_rollout(dir: &[u8], pid: &[u8]) -> Option<PathBuf> {
+pub(crate) fn codex_rollout(dir: &[u8], pid: &[u8]) -> Option<PathBuf> {
     let sd = codex_dir().join("sessions");
     if !sd.is_dir() {
         return None;
