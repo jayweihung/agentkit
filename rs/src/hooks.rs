@@ -792,6 +792,288 @@ pub fn handoff_main() -> i32 {
     0
 }
 
+// ---------- kit context --pid (Claude with kit's status line), kit note --pid --json: what the Kit panel asks for each agent ----------
+
+/// agent_guess's tool: TOOL, else from the process's command (claude|codex|omp)
+fn guess_tool(pid: &[u8]) -> B {
+    let a = cmd_out("ps", &["-o", "args=", "-p", &s(pid)]).unwrap_or_default();
+    let w: Vec<&[u8]> = a.split(|c| matches!(c, b' ' | b'\t' | b'\n')).filter(|w| !w.is_empty()).collect();
+    let w1 = w.first().copied().unwrap_or(b"");
+    let x = cat(&[&w1[w1.iter().rposition(|&c| c == b'/').map_or(0, |i| i + 1)..], b":", w.get(1).copied().unwrap_or(b"")]);
+    let after = |t: &[u8]| x.iter().position(|&c| c == b':').is_some_and(|i| index_of(&x[i..], t).is_some());
+    for t in [&b"claude"[..], b"codex", b"omp"] {
+        if x.starts_with(t) || after(t) {
+            return t.to_vec();
+        }
+    }
+    B::new()
+}
+/// other_user PID : the user of a process under PID that is not this one
+fn other_user(top: &[u8]) -> B {
+    let me = cmd_out("id", &["-un"]).unwrap_or_default();
+    let o = cmd_out("ps", &["-A", "-o", "user=", "-o", "pid=", "-o", "ppid=", "-o", "comm="]).unwrap_or_default();
+    let mut t: Vec<(B, B, B)> = Vec::new();
+    for l in o.split(|&c| c == b'\n') {
+        let f: Vec<&[u8]> = l.split(|c| matches!(c, b' ' | b'\t')).filter(|w| !w.is_empty()).collect();
+        if f.len() < 3 || !digits(f[1]) {
+            continue;
+        }
+        let c = f.get(3).copied().unwrap_or(b"");
+        if c == b"ps" || c.ends_with(b"/ps") || (c.starts_with(b"(") && c.ends_with(b")")) {
+            continue;
+        }
+        t.retain(|x| x.1 != f[1]);
+        t.push((f[0].to_vec(), f[1].to_vec(), f[2].to_vec()));
+    }
+    for x in &t {
+        let mut y = x.1.clone();
+        for _ in 0..64 {
+            if y == top {
+                break;
+            }
+            match t.iter().find(|z| z.1 == y) {
+                Some(z) => y = z.2.clone(),
+                None => break,
+            }
+        }
+        if y == top && x.1 != top && x.0 != me {
+            return x.0.clone();
+        }
+    }
+    B::new()
+}
+fn alive(p: &[u8]) -> bool {
+    Command::new("kill").arg("-0").arg(s(p)).stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null()).status().is_ok_and(|x| x.success())
+}
+/// claude_parked PID : the worker of the background job a front end shows, else PID
+fn claude_parked(pid: &[u8]) -> B {
+    let d = claude_dir().join("sessions");
+    let j = std::fs::read(d.join(format!("{}.json", s(pid)))).map(|x| str_of(b"parkedJobId", &chomp(x))).unwrap_or_default();
+    if j.is_empty() || !j.iter().all(|c| c.is_ascii_alphanumeric() || *c == b'_' || *c == b'-') {
+        return pid.to_vec();
+    }
+    let mut fs: Vec<PathBuf> = std::fs::read_dir(&d).map(|r| r.flatten().map(|e| e.path()).filter(|p| p.extension().is_some_and(|x| x == "json")).collect()).unwrap_or_default();
+    fs.sort();
+    for f in fs {
+        let Ok(x) = std::fs::read(&f) else { continue };
+        let hit = x.split(|&c| c == b'\n').any(|l| (0..l.len()).any(|i| gkey_at(l, i, b"jobId").is_some_and(|q| l[q..].starts_with(&cat(&[b"\"", &j, b"\""])))));
+        if !hit {
+            continue;
+        }
+        let w = pb(&f.with_extension(""));
+        let w = w[w.iter().rposition(|&c| c == b'/').map_or(0, |i| i + 1)..].to_vec();
+        return if digits(&w) && cmd_out("ps", &["-p", &s(&w)]).is_some() { w } else { pid.to_vec() };
+    }
+    pid.to_vec()
+}
+/// ctx_scan FILE (the last BYTES): its lines, and whether it was cut
+fn tail_lines(f: &Path, lim: u64) -> (B, bool) {
+    use std::io::{Seek, SeekFrom};
+    let Ok(mut h) = std::fs::File::open(f) else { return (B::new(), false) };
+    let size = h.metadata().map(|m| m.len()).unwrap_or(0);
+    let cut = lim > 0 && size > lim;
+    if cut {
+        let _ = h.seek(SeekFrom::Start(size - lim));
+    }
+    let mut b = B::new();
+    let _ = h.read_to_end(&mut b);
+    (b, cut)
+}
+/// CLAUDE_LAST_AWK over the last 1 MB: (which, the last reply with usage, the last compaction)
+fn claude_last(t: &Path) -> (B, B, B) {
+    let (b, cut) = tail_lines(t, 1048576);
+    let (mut a, mut c, mut an, mut cn) = (&b""[..], &b""[..], 0, 0);
+    for (i, l) in lines(&b).enumerate() {
+        if cut && i == 0 {
+            continue;
+        }
+        if index_of(l, b"\"type\":\"assistant\"").is_some() && index_of(l, b"\"usage\"").is_some() && index_of(l, b"\"model\":\"<synthetic>\"").is_none() {
+            a = l;
+            an = i + 1;
+        }
+        if index_of(l, b"\"compact_boundary\"").is_some() {
+            c = l;
+            cn = i + 1;
+        }
+    }
+    let w: &[u8] = if cn > an { b"cut" } else if an > 0 { b"reply" } else if cut { b"more" } else { b"" };
+    (w.to_vec(), a.to_vec(), c.to_vec())
+}
+/// claude_limit TRANSCRIPT : "UNTIL KIND" when that Claude stopped at its usage limit
+fn claude_limit(t: &[u8]) -> Option<(B, B)> {
+    let f = p(t);
+    if t.is_empty() || !f.is_file() {
+        return None;
+    }
+    let (b, _) = tail_lines(&f, 1048576);
+    let (mut l, mut ln, mut an) = (&b""[..], 0, 0);
+    for (i, x) in lines(&b).enumerate() {
+        if index_of(x, b"\"apiError\":\"usage_limit_reached\"").is_some() {
+            l = x;
+            ln = i + 1;
+            continue;
+        }
+        if index_of(x, b"\"isMeta\":true").is_some() {
+            continue;
+        }
+        if index_of(x, b"\"type\":\"assistant\"").is_some() || index_of(x, b"\"type\":\"user\"").is_some() {
+            an = i + 1;
+        }
+    }
+    if ln == 0 || ln < an {
+        return None;
+    }
+    let (mut q, mut r) = (0, None);
+    while let Some(i) = index_of(&l[q..], b"\"resetsAt\":") {
+        let v = &l[q + i + 11..];
+        let d = v.iter().take_while(|c| c.is_ascii_digit()).count();
+        if d > 0 {
+            r = Some(v[..d].to_vec());
+            break;
+        }
+        q += i + 1;
+    }
+    let r = r?;
+    let mut k = b"limit".to_vec();
+    let mut q = 0;
+    while let Some(j) = index_of(&l[q..], b"\"rateLimitType\":\"") {
+        let v = &l[q + j + 17..];
+        let n = v.iter().take_while(|c| c.is_ascii_alphanumeric() || **c == b'_').count();
+        if n > 0 && v.get(n) == Some(&b'"') {
+            k = v[..n].to_vec();
+            break;
+        }
+        q += j + 1;
+    }
+    Some((r, k))
+}
+/// ctx_json TOOL USED WINDOW SOURCE MODEL (LIMIT)
+fn ctx_json(tool: &[u8], u: &[u8], w: &[u8], src: &[u8], m: &[u8], lim: Option<(B, B)>) -> B {
+    let mut pct = b"null".to_vec();
+    if !u.is_empty() && !w.is_empty() && n(w) > 0.0 {
+        let (uu, ww) = (n(u) as i64, n(w) as i64);
+        pct = ((uu * 100 + ww / 2) / ww).min(100).to_string().into_bytes();
+    }
+    let nl = |x: &[u8]| if x.is_empty() { b"null".to_vec() } else { x.to_vec() };
+    let l = lim.map_or(B::new(), |(r, k)| cat(&[b", \"limit\": {\"until\": ", &r, b"000, \"kind\": ", &json_s(&k), b"}"]));
+    cat(&[b"{\"tool\": ", &json_s(tool), b", \"used\": ", &nl(u), b", \"window\": ", &nl(w), b", \"pct\": ", &pct, b", \"source\": ", &json_s(src), b", \"model\": ", &json_s(m), &l, b"}\n"])
+}
+
+/// kit context --pid PID [--tool T] [--dir D] : a Claude with kit's status line numbers; the rest: bash's
+pub fn context_main(args: &[B]) -> i32 {
+    let (mut pid, mut tool) = (B::new(), B::new());
+    let mut i = 0;
+    while i < args.len() {
+        match args[i].as_slice() {
+            b"--pid" | b"--tool" | b"--dir" if i + 1 < args.len() => {
+                match args[i].as_slice() {
+                    b"--pid" => pid = args[i + 1].clone(),
+                    b"--tool" => tool = args[i + 1].clone(),
+                    _ => {}
+                }
+                i += 2;
+            }
+            b"--detail" | b"--fresh" => return fallback("context-other"),
+            _ => return fallback("context-other"),
+        }
+    }
+    if !digits(&pid) {
+        return fallback("context-other");
+    }
+    if tool.is_empty() {
+        tool = guess_tool(&pid);
+    }
+    match tool.as_slice() {
+        b"claude-code" => tool = b"claude".to_vec(),
+        b"pi" => tool = b"omp".to_vec(),
+        _ => {}
+    }
+    if tool != b"claude" {
+        return fallback("context-other");
+    }
+    if pid != b"1" && !other_user(&pid).is_empty() {
+        return fallback("context-other");
+    }
+    let ctx = Kit::from_env().conf.join("ctx");
+    let pk = claude_parked(&pid);
+    if !ctx.join(format!("claude-{}.json", s(&pk))).is_file() {
+        return fallback("context-other"); // (claude_where, the folder's newest transcript: bash's)
+    }
+    // the kept numbers (and details) of processes that are gone
+    let mut fs: Vec<PathBuf> = std::fs::read_dir(&ctx).map(|r| r.flatten().map(|e| e.path()).collect()).unwrap_or_default();
+    fs.sort();
+    for x in fs {
+        let nm = x.file_name().map(|v| v.as_encoded_bytes().to_vec()).unwrap_or_default();
+        let Some(r) = nm.strip_prefix(b"claude-").or_else(|| nm.strip_prefix(b"detail-")) else { continue };
+        let Some(q) = r.strip_suffix(b".json") else { continue };
+        if !x.is_file() || !digits(q) || q == pid.as_slice() || alive(q) {
+            continue;
+        }
+        let _ = std::fs::remove_file(&x);
+    }
+    let f = ctx.join(format!("claude-{}.json", s(&pk)));
+    let Ok(j) = std::fs::read(&f) else { return fallback("context-other") };
+    let j = chomp(j);
+    let u = num_of(b"used", &j);
+    let m = str_of(b"model", &j);
+    let mut w = setting_window(&m);
+    if w.is_empty() {
+        w = num_of(b"window", &j);
+    }
+    let t = str_of(b"transcript", &j);
+    let tf = p(&t);
+    let (which, _, cb) = if tf.is_file() { claude_last(&tf) } else { (B::new(), B::new(), B::new()) };
+    let out = if which == b"cut" { ctx_json(b"claude", &num_of(b"postTokens", &cb), &w, b"compacted", &m, claude_limit(&t)) } else { ctx_json(b"claude", &u, &w, b"statusline", &m, claude_limit(&t)) };
+    put(false, &out);
+    0
+}
+
+/// kit note --pid PID --json : that process's note (a Codex's thread: bash's)
+pub fn note_main(args: &[B]) -> i32 {
+    let a: Vec<&[u8]> = args.iter().map(|x| x.as_slice()).collect();
+    let pid = match a.as_slice() {
+        [b"--pid", p, b"--json"] | [b"--json", b"--pid", p] => p.to_vec(),
+        _ => return fallback("note-other"),
+    };
+    if !digits(&pid) {
+        return fallback("note-other");
+    }
+    let conf = Kit::from_env().conf;
+    let sh = Sh::new(conf.clone());
+    let f = conf.join("notes").join(s(&pid));
+    let mut got: Option<Vec<B>> = None;
+    if f.is_file() {
+        let d = std::fs::read(&f).unwrap_or_default();
+        let ls: Vec<&[u8]> = lines(&d).collect();
+        let st = proc_start(&pid);
+        if st.is_empty() || ls.first().copied().unwrap_or(b"") == st.as_slice() {
+            let l2: Vec<&[u8]> = ls.get(1).copied().unwrap_or(b"").split(|&c| c == b'\t').collect();
+            let text = chomp(ls.iter().skip(4).map(|l| cat(&[l, b"\n"])).collect::<Vec<B>>().concat());
+            if !text.is_empty() {
+                let g = |i: usize| if l2.len() > 1 { l2.get(i).copied().unwrap_or(b"").to_vec() } else { B::new() };
+                got = Some(vec![l2[0].to_vec(), g(1), g(2), ls.get(2).copied().unwrap_or(b"").to_vec(), ls.get(3).copied().unwrap_or(b"").to_vec(), text]);
+            }
+        }
+    }
+    let o = match got {
+        Some(v) => {
+            let tn = |x: &[u8]| if x.is_empty() { b"null".to_vec() } else { json_s(x) };
+            let tk = if v[1].is_empty() { B::new() } else { sh.tab_get(&v[1], b"task") };
+            let tk: B = if digits(&tk) { let t = tk.iter().skip_while(|&&c| c == b'0').copied().collect::<B>(); if t.is_empty() { b"0".to_vec() } else { t } } else { b"null".to_vec() };
+            let at: &[u8] = if v[4].is_empty() { b"null" } else { &v[4] };
+            cat(&[b"{\"pid\": ", &pid, b", \"session\": null, \"tool\": ", &json_s(&v[0]), b", \"dir\": ", &json_s(&v[3]), b", \"at\": ", at, b", \"text\": ", &json_s(&v[5]), b", \"tab\": ", &tn(&v[1]), b", \"agent\": ", &tn(&v[2]), b", \"task\": ", &tk, b"}\n"])
+        }
+        None => {
+            if guess_tool(&pid) == b"codex" {
+                return fallback("note-other");
+            }
+            cat(&[b"{\"pid\": ", &pid, b", \"session\": null, \"tool\": null, \"dir\": null, \"at\": null, \"text\": null, \"tab\": null, \"agent\": null, \"task\": null}\n"])
+        }
+    };
+    put(false, &o);
+    0
+}
+
 #[cfg(test)]
 mod t {
     use super::*;
