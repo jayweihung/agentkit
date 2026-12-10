@@ -47,9 +47,9 @@ printf '%s\tnew\t\t\t做完了\t\n%s\ttake\tdev\tt7\t\t\n%s\tdone\t\t\t下次\t\
 awk -F'\t' -v o=$o 'BEGIN { OFS = "\t" } $2 == "ask" { $1 = o } 1' "$TD/7.tsv" > "$OF/x" && mv "$OF/x" "$TD/7.tsv"
 awk -v o=$o 'NR == 4 { $0 = o } 1' "$OF/conf/notes/pending/q1" > "$OF/x" && mv "$OF/x" "$OF/conf/notes/pending/q1"
 out=$(ok patrol --json 2>/dev/null); rc=$?
-check "office patrol --json: taken and quiet 2h (idle), asked 1h ago (ask), an action whose after are done 2h (act); not new, done or lively ones" '[ $rc -eq 0 ] && printf "%s" "$out" | mj /dev/stdin "assert d=={\"stuck\":[{\"id\":7,\"why\":\"idle\",\"since\":${o}000,\"text\":\"卡住的\",\"nudged\":0,\"escalated\":False},{\"id\":7,\"why\":\"ask\",\"since\":${o}000,\"text\":\"要你決定\",\"nudged\":0,\"escalated\":False},{\"id\":7,\"why\":\"act\",\"since\":${o}000,\"text\":\"二\",\"nudged\":0,\"escalated\":False}],\"unwired\":[],\"repeats\":[]}, d"'
+check "office patrol --json: taken and quiet 2h (idle), an action whose after are done 2h (act); not new, done or lively ones, nor one asked of jay 1h ago (#335: it waits on jay)" '[ $rc -eq 0 ] && printf "%s" "$out" | mj /dev/stdin "assert d=={\"stuck\":[{\"id\":7,\"why\":\"idle\",\"since\":${o}000,\"text\":\"卡住的\",\"nudged\":0,\"escalated\":False},{\"id\":7,\"why\":\"act\",\"since\":${o}000,\"text\":\"二\",\"nudged\":0,\"escalated\":False}],\"unwired\":[],\"repeats\":[]}, d"'
 out=$(ok patrol 2>&1)
-check "office patrol: one line each" '[ "$out" = "$(printf "#7 很久沒有動靜（3 小時前起）：卡住的\n#7 問的事還沒有回（3 小時前起）：要你決定\n#7 等的行動都做完了還沒開始（3 小時前起）：二")" ]'
+check "office patrol: one line each" '[ "$out" = "$(printf "#7 很久沒有動靜（3 小時前起）：卡住的\n#7 等的行動都做完了還沒開始（3 小時前起）：二")" ]'
 # #286: patrol did not run for ~3 h (the Mac down): that time is not counted, nothing is stuck; the gap is kept in down.tsv
 printf '%s\n' $((o + 60)) > "$OF/conf/patrol.beat"; out=$(ok patrol 2>&1); dw=$(cat "$OF/conf/down.tsv" 2>/dev/null)
 check "office patrol: the 3 hours patrol did not run (patrol.beat older than KIT_DOWN_GAP) are not counted: nothing stuck; down.tsv has the gap" '[ "$out" = "（沒有卡住的任務）" ] && [ "$(printf "%s" "$dw" | cut -f1)" = "$((o + 60))" ]'
@@ -77,7 +77,7 @@ printf '%s\tci\tcccc3333\tok\t綠了\trepo1\tt9\n' $r >> "$TD/events.tsv"
 check "office mine: a repo green again: not red" 'ok mine --json 2>/dev/null | mj /dev/stdin "assert d[\"counts\"][\"red\"][\"n\"]==0, d"'
 cp "$OF/ev0" "$TD/events.tsv"; rm -f "$TD/mine-cleared.tsv"
 out=$(ok patrol --idle 600 --json 2>/dev/null); o2=$(ok patrol --idle 1 --json 2>/dev/null)
-check "office patrol --idle MIN: the idle window (an ask: one hour still)" 'printf "%s" "$out" | mj /dev/stdin "assert [x[\"why\"] for x in d[\"stuck\"]]==[\"ask\"]" && printf "%s" "$o2" | mj /dev/stdin "assert [(x[\"id\"], x[\"why\"]) for x in d[\"stuck\"]]==[(8,\"idle\"),(7,\"idle\"),(7,\"ask\"),(7,\"act\")]"'
+check "office patrol --idle MIN: the idle window (an ask of jay: not stuck, #335)" 'printf "%s" "$out" | mj /dev/stdin "assert [x[\"why\"] for x in d[\"stuck\"]]==[]" && printf "%s" "$o2" | mj /dev/stdin "assert [(x[\"id\"], x[\"why\"]) for x in d[\"stuck\"]]==[(8,\"idle\"),(7,\"idle\"),(7,\"act\")]"'
 : > "$FHC/log"; out=$(PATH="$FHC:$PATH" ok patrol --nudge --json 2>&1)
 check "office patrol --nudge --json: only the JSON (stderr too: what the nudges say is not printed); said to the takers through kit task say (a reply line each), [#channel #N] 巡邏：; ask (waits on jay, #335): not stuck, not said" 'printf "%s" "$out" | mj /dev/stdin "assert len(d[\"stuck\"])==2 and all(x[\"why\"]!=\"ask\" for x in d[\"stuck\"])" && [ "$(wc -l < "$FHC/log" | tr -d " ")" = 2 ] && grep -qxE "send --json --queue --key task:7:patrol --ttl [0-9]+ t7 \[#office #7\] 巡邏：很久沒有動靜，現在卡在哪？" "$FHC/log" && ! grep -q "問的事還沒有回" "$FHC/log" && grep -qF " t7 [#office #7] 巡邏：等的行動都做完了還沒開始，現在卡在哪？" "$FHC/log" && [ "$(grep -c "	reply			巡邏：" "$TD/7.tsv")" = 2 ] && ! grep -q "巡邏：問的事還沒有回" "$TD/7.tsv"'
 : > "$FHC/log"; out=$(PATH="$FHC:$PATH" ok patrol --nudge 2>&1)
