@@ -13,8 +13,9 @@ try { [Console]::OutputEncoding = [Text.Encoding]::UTF8 } catch { }
 $Here = Split-Path -Parent $PSCommandPath
 $Root = Split-Path -Parent $Here
 $Exe = (Get-Process -Id $PID).Path
-# the slowest first (measured), so the run is not left waiting on one started last
-$Slow = @('task2', 'task', 'task3', 'place', 'plugins', 'basics', 'dir', 'tools', 'list-json', 'hook', 'mcp', 'push-direct', 'context', 'authoring', 'agents', 'push', 'files')
+# the slowest first (measured on win-build with Windows PowerShell 5.1, 41fd13b: task2 229 s ... agents 43 s; the rest under 40 s),
+# so the run is not left waiting on one started last (8 at once there: 358 s in the old order, 335 s in this one)
+$Slow = @('task2', 'task', 'basics', 'plugins', 'dir', 'office', 'review', 'task3', 'hook', 'list-json', 'mcp', 'tools', 'context', 'push-direct', 'collect', 'only-kit', 'push', 'signed', 'push-auto', 'tell', 'authoring', 'place', 'agents')
 $All = @(Get-ChildItem -LiteralPath (Join-Path $Here 'ps') -Filter '*.ps1' | Sort-Object Name | ForEach-Object { $_.BaseName })
 if ($List) { $All | ForEach-Object { [Console]::WriteLine($_) }; exit 0 }
 if ($Jobs -le 0) { $Jobs = [Environment]::ProcessorCount }
