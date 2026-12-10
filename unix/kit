@@ -42,11 +42,11 @@ esac
 # kit note --pid --json for each agent: kit-rs of this commit, before bash reads the rest (context, note: 3 but the panel's). handoff-hook's and codex-guard's stdin kept: kit-rs said 3 (an omp session; no required-deny.txt), bash reads it again
 case ${1:-}:${KIT_RS:-} in
     *:off) ;;
-    statusline:*|subagent-hook:*|handoff-hook:*|codex-guard:*|status:*|context:*|note:*) RS_BIN=${KIT_RS:-$KIT_LIB/kit-rs}
+    statusline:*|subagent-hook:*|handoff-hook:*|codex-guard:*|status:*|context:*|note:*|hold:*) RS_BIN=${KIT_RS:-$KIT_LIB/kit-rs}
         [ -x "$RS_BIN" ] && { RS_C=$(cat "$KIT_LIB/.rev" 2>/dev/null) || RS_C=$(git -C "$KIT_LIB" rev-parse HEAD 2>/dev/null); } &&
             [ -n "$RS_C" ] && [ "$("$RS_BIN" --commit 2>/dev/null)" = "$RS_C" ] || RS_BIN=
         if [ -z "$RS_BIN" ]; then :
-        elif [ "$1" = status ] || [ "$1" = context ] || [ "$1" = note ]; then   # (KIT_RS_CHECK: bash's, its parts compared, rs_part)
+        elif [ "$1" = status ] || [ "$1" = context ] || [ "$1" = note ] || [ "$1" = hold ]; then   # (KIT_RS_CHECK: bash's, its parts compared, rs_part)
             [ -n "${KIT_RS_CHECK:-}" ] || { KIT_RS_SH=$0 KIT_RS_LIB=$KIT_LIB "$RS_BIN" "$@"; RS_C=$?; [ $RS_C = 3 ] || exit $RS_C; }
         elif [ "$1" = handoff-hook ] || [ "$1" = codex-guard ]; then RS_IN=$(cat); KIT_RS_SH=$0 "$RS_BIN" "$@" <<< "$RS_IN"; RS_C=$?; [ $RS_C = 3 ] || exit $RS_C; exec <<< "$RS_IN"
         else KIT_RS_SH=$0 "$RS_BIN" "$@"; exit $?; fi;;

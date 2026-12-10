@@ -117,6 +117,40 @@ fn url_safe(x: &[u8]) -> B {
     x.to_vec()
 }
 
+/// yget machine.yaml KEY (yaml.awk in LIB, as bash runs it): its values, a line each, and what it said on stderr
+pub(crate) fn yget(conf: &Path, lib: &Path, k: &[u8]) -> (B, B) {
+    let f = conf.join("machine.yaml");
+    if !f.is_file() {
+        return (B::new(), B::new());
+    }
+    let (out, err) = Command::new("awk").env("LC_ALL", "C").arg("-f").arg(lib.join("yaml.awk")).arg(&f).stdin(Stdio::null()).output().map_or((B::new(), B::new()), |o| (o.stdout, o.stderr));
+    let mut v = B::new();
+    for l in lines(&out) {
+        let t = l.iter().position(|&c| c == b'\t');
+        let p = &l[..t.unwrap_or(l.len())];
+        if p == k || p == cat(&[k, b"[]"]).as_slice() {
+            v.extend_from_slice(t.map_or(&b""[..], |t| &l[t + 1..]));
+            v.push(b'\n');
+        }
+    }
+    (chomp(v), err)
+}
+/// src_dir SOURCE : its checkout (a URL: under AGENTKIT_SOURCES, ~/agentkit), links resolved
+pub(crate) fn src_dir(src: &[u8]) -> PathBuf {
+    let ksrc = match std::env::var_os("AGENTKIT_SOURCES").filter(|v| !v.is_empty()) {
+        Some(v) => PathBuf::from(v),
+        None => PathBuf::from(std::env::var_os("HOME").unwrap_or_default()).join("agentkit"),
+    };
+    let d0 = if is_url(src) { ksrc.join(p(&basename(src, b".git"))) } else { p(src) };
+    std::fs::canonicalize(&d0).ok().filter(|x| x.is_dir()).unwrap_or(d0)
+}
+/// KIT_LIB: unix/kit's folder (KIT_RS_LIB, else KIT_RS_SH's)
+pub(crate) fn kit_lib() -> PathBuf {
+    std::env::var_os("KIT_RS_LIB").filter(|v| !v.is_empty()).map(PathBuf::from).unwrap_or_else(|| {
+        std::env::var_os("KIT_RS_SH").map(PathBuf::from).and_then(|f| f.parent().map(|p| p.to_path_buf())).unwrap_or_default()
+    })
+}
+
 struct St {
     kit: Kit,
     sh: Sh,

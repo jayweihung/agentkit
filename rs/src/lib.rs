@@ -8,6 +8,7 @@ pub mod hook;
 pub mod office;
 pub mod check;
 pub mod list;
+pub mod hold;
 pub mod hooks;
 pub mod note;
 pub mod pending;
