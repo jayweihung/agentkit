@@ -20,7 +20,8 @@ if [ "${1:-}" = --one ]; then
     case $2 in   # kit-rs (#291), built once below: these sections' reads checked against bash's (KIT_RS_CHECK, a log each)
         task|task[0-9]*|list-json|api) [ -z "${KIT_RS_BUILT:-}" ] || export KIT_RS=$KIT_RS_BUILT KIT_RS_CHECK=1 KIT_RS_CHECK_LOG="$3/$2.rslog";;
         authoring|mcp|push|push-direct|collect|review) [ -z "${KIT_RS_BUILT:-}" ] || export KIT_RS=$KIT_RS_BUILT KIT_RS_CHECK=1 KIT_RS_CHECK_LOG="$3/$2.rslog";;   # (kit check, push, new, collect: check_dirs both ways)
-        rs|rs-write|mech) [ -z "${KIT_RS_BUILT:-}" ] || export KIT_RS=$KIT_RS_BUILT;;   # (task*, mech: kit-rs writes say, act, ...; bash's: rs-write's steps)
+        rs|rs-write|mech) [ -z "${KIT_RS_BUILT:-}" ] || export KIT_RS=$KIT_RS_BUILT;;
+        unsent) [ -z "${KIT_RS_BUILT:-}" ] || export KIT_RS=$KIT_RS_BUILT;;   # (kit list --json: kit-rs gives the one kept, reminds of the sources not sent)   # (task*, mech: kit-rs writes say, act, ...; bash's: rs-write's steps)
     esac
     case $2 in rs|rs-write|task|task[0-9]*|mech|list-json|api) export KIT_RS_LOG="$3/$2.rsfall";; esac   # (kit-rs's exit 3: its code a line, counted below)
     s=$(date +%s); bash "$HERE/sh/$2.sh" > "$3/$2.out" 2>&1; rc=$?; t=$(( $(date +%s) - s ))

@@ -16,3 +16,4 @@ describe, approve, export-self, run, install-deps, install-tool, init, uninstall
 [mine-expire] office mine: a question's --default whose time came: bash answers it (pend_expire) and lists the rest
 [office-usage] office mine, channel list|show: words kit-rs does not take (bash says them)
 [check-odd] kit check, check_dirs: what bash reads in its own way (a name with a new line, a source folder with a space or *?[, a reference with . [ ] * ^ $ \, a word bash would glob against files here, more than one name twice, a folder it cannot read, no mcp.awk next to unix/kit)
+[list-json] kit list --json: worked out by bash (cmd_list_json, list_fields for --fields, its errors); kit-rs gives the one list_cached kept, when nothing it reads changed since

@@ -326,4 +326,16 @@ b.md"; rm -f "$T/ck.fall"; x=$(cd "$T" && AGENTKIT_CONFIG=$CC KIT_RS=$RS KIT_RS_
 check "kit check: a file name with a new line: kit-rs says 3 (check-odd), bash's" '[ "$x" = "$y" ] && grep -q "^check-odd" "$T/ck.fall"'
 [ -z "${KIT_RS_LOG:-}" ] || cat "$T/ck.fall" >> "$KIT_RS_LOG"
 
+# ---------- kit list --json (rs/src/list.rs): the one unix/kit kept (list_cached) when nothing it reads changed; else bash's ----------
+# (LW: the wrapper's files, not in T: T is a folder above --dir's, which list_cached watches)
+LS="$T/lsconf"; LW="$T/lsw"; mkdir -p "$LS" "$LW"; printf 'sources:\n  - %s\n' "$CK2" > "$LS/machine.yaml"; : > "$LW/ls.fall"
+printf '#!/bin/sh\nif [ "$1" = --commit ]; then [ -f "%s" ] && echo %s || echo 0000000; exit 0; fi\necho "${KIT_RS_SH:+early} $*" >> "%s"\n"%s" "$@"; s=$?\necho "exit $s" >> "%s"\nexit $s\n' "$LW/rson" "$REV" "$LW/rsl.log" "$RS" "$LW/rsl.log" > "$LW/rsl"; chmod +x "$LW/rsl"
+lj() { ( cd "$T" && AGENTKIT_CONFIG=$LS KIT_RS=$LW/rsl KIT_RS_LOG=$LW/ls.fall "$KIT" list --json "$@" 2>&1; echo ".$?" ); }
+rm -f "$LW/rson"; a=$(lj); b=$(lj --dir "$CK2/rules/..")
+touch "$LW/rson"; : > "$LW/rsl.log"; x=$(lj); y=$(lj --dir "$CK2/rules/.."); L=$(cat "$LW/rsl.log")
+check "kit list --json: the one kept, from kit-rs (early, exit 0), the same bytes; --dir too (a folder above it changed, TMPDIR: 3, bash's)" '[ "$a" = "$x" ] && [ "$b" = "$y" ] && case $L in "$(printf "early list --json\nexit 0\nearly list --json --dir %s\nexit " "$CK2/rules/..")"[03]) true;; *) false;; esac'
+sleep 1; echo z > "$CK2/rules/new.md"; : > "$LW/rsl.log"; x=$(lj); rm -f "$LW/rson"; z=$(lj); L=$(cat "$LW/rsl.log")
+check "kit list --json: a source changed: kit-rs says 3 (list-json), bash works it out" '[ "$x" = "$z" ] && [ "$L" = "$(printf "early list --json\nexit 3")" ] && printf "%s" "$x" | grep -q "\"name\": \"new\"" && grep -q "^list-json" "$LW/ls.fall"'
+[ -z "${KIT_RS_LOG:-}" ] || cat "$LW/ls.fall" >> "$KIT_RS_LOG"
+
 finish

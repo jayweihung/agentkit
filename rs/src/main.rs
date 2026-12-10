@@ -48,6 +48,9 @@ fn main() {
     if !raw.is_empty() && matches!(raw[0].as_slice(), b"compact" | b"ci-template" | b"usage" | b"decisions") {
         std::process::exit(kit_rs::rest::main(&raw)); // its words and errors straight out (unix/kit's rs_own); 3: bash's
     }
+    if !raw.is_empty() && raw[0] == b"list" {
+        std::process::exit(kit_rs::list::main(&raw[1..])); // kit list --json: the cached one (list.rs); 3: bash works it out
+    }
     if !raw.is_empty() && matches!(raw[0].as_slice(), b"check" | b"check-dirs") {
         std::process::exit(if raw[0] == b"check" { kit_rs::check::main(&raw[1..]) } else { kit_rs::check::dirs_main(&raw[1..]) }); // kit check, check_dirs (check.rs)
     }

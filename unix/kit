@@ -23,12 +23,13 @@ KIT_LIB=$(cd "$(dirname "$0")" && pwd)
 # list, show, stopcheck --json, pending, pending --json, office mine, channel list|show) too, but not with KIT_RS_CHECK (rs_try runs bash too and
 # compares); the cards on another machine: kit-rs forwards it too (task_far over hc exec). kit task sendcheck (the PreToolUse hook,
 # each Bash command) and check-commit (git's commit-msg hook): kit-rs, KIT_RS_CHECK too (sendcheck reads stdin: never 3).
-# kit check too (check_dirs: kit-rs's).
+# kit check too (check_dirs: kit-rs's), and kit list --json when the one list_cached kept is still good (kit-rs says 3
+# otherwise).
 RS_3=
 case ${1:-}:${2:-}:${KIT_RS:-} in
     *:off) ;;
-    task:say:*|task:act:*|task:new:*|task:set:*|task:list:*|task:show:*|task:mine:*|task:page:*|task:stopcheck:*|task:sendcheck:*|task:check-commit:*|pending::*|pending:--json:*|event:*|office:mine:*|channel:list:*|channel:show:*|check:*) RS_BIN=${KIT_RS:-$KIT_LIB/kit-rs}
-        case $1:${2:-}:${3:-}:$#:${KIT_RS_CHECK:-} in task:say:*|task:act:*|task:new:*|task:set:*|task:sendcheck:*|task:check-commit:*|task:stopcheck:--json:3:|task:list:*:|task:show:*:|task:mine:*:|task:page:*:|pending:*:|event:*|office:mine:*:|channel:list:*:|channel:show:*:|check:*:) ;; *) RS_BIN=;; esac
+    task:say:*|task:act:*|task:new:*|task:set:*|task:list:*|task:show:*|task:mine:*|task:page:*|task:stopcheck:*|task:sendcheck:*|task:check-commit:*|pending::*|pending:--json:*|event:*|office:mine:*|channel:list:*|channel:show:*|check:*|list:--json:*) RS_BIN=${KIT_RS:-$KIT_LIB/kit-rs}
+        case $1:${2:-}:${3:-}:$#:${KIT_RS_CHECK:-} in task:say:*|task:act:*|task:new:*|task:set:*|task:sendcheck:*|task:check-commit:*|task:stopcheck:--json:3:|task:list:*:|task:show:*:|task:mine:*:|task:page:*:|pending:*:|event:*|office:mine:*:|channel:list:*:|channel:show:*:|check:*:|list:--json:*:) ;; *) RS_BIN=;; esac
         [ "$1" != event ] || [ -n "${KIT_TAB:-${HC_TERMINAL_ID:-}}" ] || RS_BIN=
         [ -n "$RS_BIN" ] && [ -x "$RS_BIN" ] && { RS_C=$(cat "$KIT_LIB/.rev" 2>/dev/null) || RS_C=$(git -C "$KIT_LIB" rev-parse HEAD 2>/dev/null); } &&
             [ -n "$RS_C" ] && [ "$("$RS_BIN" --commit 2>/dev/null)" = "$RS_C" ] || RS_BIN=
