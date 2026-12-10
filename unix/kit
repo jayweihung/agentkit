@@ -21,7 +21,7 @@ KIT_LIB=$(cd "$(dirname "$0")" && pwd)
 # parent's tab found). No tab: KIT_RS_TOP unset, kit-rs says 3 unless told not to look (kit event: not asked here). take,
 # done (task_label after), pending done (pend_far first), kit event with no tab: rs_run only. The reads kit-rs has (task
 # list, show, stopcheck --json, pending, pending --json) too, but not with KIT_RS_CHECK (rs_try runs bash too and
-# compares); the cards on another machine: kit-rs says 3 (far-cards), bash forwards it. kit task sendcheck (the PreToolUse hook,
+# compares); the cards on another machine: kit-rs forwards it too (task_far over hc exec). kit task sendcheck (the PreToolUse hook,
 # each Bash command) and check-commit (git's commit-msg hook): kit-rs, KIT_RS_CHECK too (sendcheck reads stdin: never 3).
 RS_3=
 case ${1:-}:${2:-}:${KIT_RS:-} in

@@ -179,7 +179,7 @@ printf '#!/bin/sh\n[ "$1" = --commit ] && { echo %s; exit 0; }\necho "{\\"tasks\
 a=$(AGENTKIT_CONFIG=$C KIT_RS=$T/badrs KIT_RS_CHECK=1 KIT_RS_CHECK_LOG=$T/bad.log "$KIT" task list --json 2>"$T/bad.err")
 check "KIT_RS_CHECK=1: a difference said on stderr and in the log; bash's printed" '[ "$a" = "$b" ] && grep -q "not the same as bash" "$T/bad.err" && grep -q "^DIFF" "$T/bad.log"'
 
-# ---------- unix/kit hands the reads to kit-rs before it reads the rest of itself (#291); the cards elsewhere: bash forwards ----------
+# ---------- unix/kit hands the reads to kit-rs before it reads the rest of itself (#291); the cards elsewhere: kit-rs forwards them ----------
 printf '#!/bin/sh\n[ "$1" = --commit ] || echo "${KIT_RS_SH:+early} $*" >> "%s"\n"%s" "$@"; s=$?\n[ "$1" = --commit ] || echo "exit $s" >> "%s"\nexit $s\n' "$T/rsw.log" "$RS" "$T/rsw.log" > "$T/rsw"; chmod +x "$T/rsw"
 er=0; for a in "task list --json" "task list" "task show 1 --json" "pending --json" "pending" "task stopcheck --json"; do
     : > "$T/rsw.log"; x=$(cd "$T" && AGENTKIT_CONFIG=$C KIT_RS=$T/rsw KIT_TAB=t2 KIT_RS_NOW=$((B0 + 4000)) PATH=$FX "$KIT" $a 2>&1; echo ".$?")
@@ -194,9 +194,9 @@ for a in "task list --json" "task show 1 --json" "pending --json" "pending" "tas
     x=$(cd "$T" && AGENTKIT_CONFIG=$C TASK_ON=$e KIT_RS=$T/rsw KIT_TAB=t2 PATH=$FX "$KIT" "$@" 2>&1; echo ".$?")
     y=$(cd "$T" && AGENTKIT_CONFIG=$C TASK_ON=$e KIT_RS=off KIT_TAB=t2 PATH=$FX "$KIT" "$@" 2>&1; echo ".$?")
     [ -z "$e" ] || printf 'tasks=far1\n' >> "$C/office.conf"
-    [ "$x" = "$y" ] && [ "$(head -n 1 "$T/rsw.log" | cut -c1-6)" = "early " ] && [ "$(sed -n 2p "$T/rsw.log")" = "exit 3" ] || { er=$((er + 1)); echo "  kit-rs did it, or not as bash: kit $a: $(cat "$T/rsw.log")"; }
+    [ "$x" = "$y" ] && [ "$(head -n 1 "$T/rsw.log" | cut -c1-6)" = "early " ] && [ "$(sed -n 2p "$T/rsw.log")" != "exit 3" ] || { er=$((er + 1)); echo "  kit-rs said 3, or not as bash: kit $a: $(cat "$T/rsw.log")"; printf '  bash:   %s\n  kit-rs: %s\n' "$y" "$x"; }
 done
 cp "$T/office.keep" "$C/office.conf"
-check "the cards on another machine (tasks=, TASK_ON, --on): kit-rs says 3, bash forwards them as before" '[ $er = 0 ]'
+check "the cards on another machine (tasks=, TASK_ON, --on): kit-rs forwards them itself (task_far), the same bytes as bash" '[ $er = 0 ]'
 
 finish
