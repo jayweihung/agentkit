@@ -1,0 +1,353 @@
+//! kit task stopcheck in Rust (#291 step 4): what is left for this tab, the same bytes as unix/kit's; --hook (Claude's Stop
+//! hook): the same tab.tsv (stopat, stopcheck) and the same block.
+//! unix/kit runs it after its own side actions (pend_expire, pend_autocheck, push_auto_bg, herdr_state idle, herdr_said) and
+//! does what comes after: kit_behind (the text list), herdr_state working (a block). Exit 4 (--hook, a transcript to read):
+//! said_nudge and the rest are bash's, stdout "K LF the block line" (K: what is left, tab.tsv's stopcheck). Exit 3 (nothing
+//! written): the cards on another machine, a split meeting due here or one no one answered (split_due, split_close: bash).
+
+use crate::card::{Card, Here, B};
+use crate::sh::*;
+use crate::task_w::fallback;
+use crate::Kit;
+use std::io::Read;
+
+const US: u8 = 0x1f;
+
+/// kit task stopcheck [--hook] [--json] (ARGS: the words after stopcheck): its exit code; 3: not done here, 4: said_nudge is bash's.
+pub fn main(args: &[B]) -> i32 {
+    let (mut hook, mut json) = (false, false);
+    for a in args {
+        match a.as_slice() {
+            b"--hook" => hook = true,
+            b"--json" => json = true,
+            _ => return fallback("read-usage"),
+        }
+    }
+    let kit = Kit::from_env();
+    let sh = Sh::new(kit.conf.clone());
+    let env = |k: &str| std::env::var_os(k).map(|v| v.into_encoded_bytes()).unwrap_or_default();
+    if env("KIT_TASKS_HERE").is_empty() && !(env("TASK_ON").is_empty() && sh.office_get("tasks").is_empty()) {
+        return fallback("far-cards");
+    }
+    let mut hin = B::new();
+    if hook {
+        let _ = std::io::stdin().read_to_end(&mut hin);
+    }
+    let Some((htab, hagent)) = sh.here_tab() else { return fallback("no-tab") };
+    let hhave = if far_tab(&htab) { env("KIT_TAB_TASK") } else { sh.tab_get(&htab, b"task") };
+    let mut h = Here { htab, hagent, hhave, agents: B::new(), mach: sh.office_get("machine") };
+    let mut out: Vec<B> = Vec::new();
+    if !h.htab.is_empty() {
+        if split_due(&kit, &h.htab) {
+            return fallback("split-due");
+        }
+        h.agents = sh.ask_agents();
+        let c = kit.ctx();
+        for (n, d) in kit.task_files() {
+            out.extend(Card::from_bytes(&n, &d).left(&c, &h, false));
+        }
+        out.extend(chan_left(&kit, &h));
+        if out.iter().any(|l| l.split(|&c| c == US).nth(1) == Some(b"splitx")) {
+            return fallback("split-close");
+        }
+    }
+    // what is left, for people (x: the ones whose wait came first) and as JSON (a); k: tab.tsv's stopcheck
+    let (mut a, mut k, mut x, mut xm) = (B::new(), B::new(), Vec::<B>::new(), Vec::<B>::new());
+    for l in &out {
+        let f: Vec<&[u8]> = l.splitn(5, |&c| c == US).collect();
+        let g = |i: usize| f.get(i).copied().unwrap_or(b"");
+        let (j, t, ag, w, sfx) = (g(0), g(1), g(2), g(3), g(4));
+        if j.is_empty() {
+            continue;
+        }
+        let (w2, js): (B, B) = match t {
+            b"act" => (cat(&["任務 #".as_bytes(), j, " 還有：行動 #".as_bytes(), ag, b" ", w, sfx]), cat(&[b"{\"id\": ", j, b", \"kind\": \"act\", \"k\": ", ag, b", \"text\": ", &json_s(w), b"}"])),
+            b"meet" => (cat(&["任務 #".as_bytes(), j, " 會議 #".as_bytes(), ag, " 等你回覆：".as_bytes(), w]), cat(&[b"{\"id\": ", j, b", \"kind\": \"meet\", \"m\": ", ag, b", \"text\": ", &json_s(w), b"}"])),
+            b"split" => (
+                cat(&["任務 #".as_bytes(), j, " 先在 #".as_bytes(), w, " 講好分工：kit task meet ".as_bytes(), j, " --close \"誰做什麼\"".as_bytes()]),
+                cat(&[b"{\"id\": ", j, b", \"kind\": \"split\", \"m\": ", ag, b", \"channel\": ", &json_s(w), b"}"]),
+            ),
+            b"splitq" => (
+                cat(&[b"#", w, b" #", j, " 在問分工，回一句：kit task act ".as_bytes(), j, " \"…\" --agent <你> 接一塊，或 kit task say ".as_bytes(), j, " --kind reply '…'".as_bytes()]),
+                cat(&[b"{\"id\": ", j, b", \"kind\": \"splitq\", \"m\": ", ag, b", \"channel\": ", &json_s(w), b"}"]),
+            ),
+            b"user" => (
+                cat(&["任務 #".as_bytes(), j, " 站長問的話還沒回：".as_bytes(), w, "（回：kit task say ".as_bytes(), j, " --kind reply '…'）".as_bytes()]),
+                cat(&[b"{\"id\": ", j, b", \"kind\": \"user\", \"text\": ", &json_s(w), b"}"]),
+            ),
+            b"goal" => (cat(&["目標卡 #".as_bytes(), j, " 還沒達成：".as_bytes(), w, "（期限 ".as_bytes(), sfx, "）".as_bytes()]), cat(&[b"{\"id\": ", j, b", \"kind\": \"goal\", \"text\": ", &json_s(w), b"}"])),
+            b"chan" => (
+                cat(&["頻道 #".as_bytes(), j, " 站長問的還沒回（訊息 #".as_bytes(), ag, "）：".as_bytes(), w, "（回：kit channel reply ".as_bytes(), j, b" ", ag, " '…'）".as_bytes()]),
+                cat(&[b"{\"id\": null, \"kind\": \"chan\", \"channel\": ", &json_s(j), b", \"msg\": ", ag, b", \"text\": ", &json_s(w), b"}"]),
+            ),
+            _ => continue,
+        };
+        if !a.is_empty() {
+            a.extend_from_slice(b", ");
+        }
+        a.extend_from_slice(&js);
+        if !k.is_empty() {
+            k.push(b',');
+        }
+        k.extend_from_slice(&cat(&[j, b":", t, b":", ag]));
+        let came = t == b"act" && ((sfx.starts_with("（等的 ".as_bytes()) && index_of(&sfx["（等的 ".len()..], " 到了".as_bytes()).is_some()) || sfx == "（等的時間到了）".as_bytes());
+        if came {
+            xm.push(cat(&["先做（等的到了）：".as_bytes(), &w2]));
+        } else {
+            x.push(w2);
+        }
+    }
+    xm.extend(x);
+    let x = xm;
+    if !hook {
+        if json {
+            put(false, &cat(&[b"{\"left\": [", &a, b"]}\n"]));
+        } else if !x.is_empty() {
+            put(false, &cat(&[&x.join(&b'\n'), b"\n"]));
+        }
+        return 0;
+    }
+    // --hook: block once for each set of what is left (tab.tsv's stopcheck)
+    if h.htab.is_empty() {
+        return 0;
+    }
+    let tsv = sh.tab_dir(&h.htab).join("tab.tsv");
+    let active = hook_active(&hin);
+    if tsv.is_file() {
+        let s0 = sh.tab_get(&h.htab, b"stopat");
+        sh.tab_set(&h.htab, b"stopat", sh.now().to_string().as_bytes());
+        if k.is_empty() && !s0.is_empty() && !active {
+            let n = stop_commits(&s0, &h.htab);
+            if n > 0 && mine(&kit, &h).is_empty() {
+                put(false, &block(format!("這一輪 commit 了 {n} 個，可是這格沒有接著還沒做完的任務卡：先 kit task new \"…\" --channel <頻道> 或 kit task take N，讓做的事對到卡（commit 訊息最後加 Task: N）").as_bytes()));
+                return 0;
+            }
+        }
+    }
+    let bl = if k.is_empty() { B::new() } else { left_block(&x, &k) };
+    if !active && tsv.is_file() && transcript(&hin).is_some_and(|t| p(&t).is_file()) {
+        put(false, &cat(&[&k, b"\n", &bl]));
+        return 4;
+    }
+    if sh.tab_get(&h.htab, b"stopcheck") == k || !(tsv.is_file() && sh.tab_set(&h.htab, b"stopcheck", &k) && sh.tab_get(&h.htab, b"stopcheck") == k) || k.is_empty() {
+        return 0;
+    }
+    put(false, &bl);
+    0
+}
+
+/// {"decision": "block", "reason": TEXT} and a new line
+fn block(r: &[u8]) -> B {
+    cat(&[b"{\"decision\": \"block\", \"reason\": ", &json_s(r), b"}\n"])
+}
+
+/// The block for what is left (X its lines for people, K tab.tsv's key).
+fn left_block(x: &[B], k: &[u8]) -> B {
+    let x = x.join("；".as_bytes());
+    let w: &[u8] = if x.ends_with("。".as_bytes()) || x.ends_with("！".as_bytes()) || x.ends_with("？".as_bytes()) { b"" } else { "。".as_bytes() };
+    let ck = cat(&[b",", k]);
+    let uw: &[u8] = if index_of(&ck, b":user:").is_some() || index_of(&ck, b":chan:").is_some() { "站長問的先回（kit task say N --kind reply、kit channel reply 頻道 編號）；".as_bytes() } else { b"" };
+    block(&cat(&[
+        "這格還有任務上的事沒做完：".as_bytes(),
+        &x,
+        w,
+        "做完用 kit task act N k done --proof \"跑了什麼、看到什麼\" 標掉（目標卡：做到完成條件，kit task done N … --proof …）；".as_bytes(),
+        uw,
+        "真的要等，用 kit task act N k --wait 種類:鍵 記下等什麼（ci:<sha>、pr:<號碼>、review:<sha>、ask:<題名或格>、time:<HH:MM>、on:subagent-<Agent 工具給的 agentId>（背景助手做完自動到）、on:<名字>（背景 shell 指令後面加 ; kit event on <名字> done）；到了 kit 叫醒你），等別人就用 kit task say N 說等誰，再停。不用等的事直接做，不要拿 time: 當佔位。".as_bytes(),
+    ]))
+}
+
+/// grep -q '"stop_hook_active": *true' (a line of it)
+fn hook_active(hin: &[u8]) -> bool {
+    let k = b"\"stop_hook_active\":";
+    let mut s = hin;
+    while let Some(i) = index_of(s, k) {
+        let r = &s[i + k.len()..];
+        let r = &r[r.iter().position(|&c| c != b' ').unwrap_or(r.len())..];
+        if r.starts_with(b"true") {
+            return true;
+        }
+        s = &s[i + 1..];
+    }
+    false
+}
+
+/// str_of transcript_path : the first "transcript_path" : "<value>" on a line (its raw value), none when not there or empty
+fn transcript(hin: &[u8]) -> Option<B> {
+    let sp = |c: u8| matches!(c, b' ' | b'\t' | b'\r' | 0x0b | 0x0c);
+    for l in hin.split(|&c| c == b'\n') {
+        let mut s = l;
+        while let Some(i) = index_of(s, b"\"transcript_path\"") {
+            let mut r = &s[i + 17..];
+            r = &r[r.iter().position(|&c| !sp(c)).unwrap_or(r.len())..];
+            if let Some(r) = r.strip_prefix(b":") {
+                let r = &r[r.iter().position(|&c| !sp(c)).unwrap_or(r.len())..];
+                if let Some(r) = r.strip_prefix(b"\"") {
+                    if let Some(e) = r.iter().position(|&c| c == b'"') {
+                        return Some(r[..e].to_vec()).filter(|v| !v.is_empty());
+                    }
+                }
+            }
+            s = &s[i + 1..];
+        }
+    }
+    None
+}
+
+/// split_due's test: a split due (a splitdue line, no splitend nor meeting 分工 after it) on a card not done, this tab's.
+fn split_due(kit: &Kit, htab: &[u8]) -> bool {
+    let Ok(r) = std::fs::read_dir(kit.task_dir()) else { return false };
+    r.filter_map(|e| e.ok()).any(|e| {
+        let nm = e.file_name().into_encoded_bytes();
+        if !nm.first().is_some_and(u8::is_ascii_digit) || !nm.ends_with(b".tsv") {
+            return false;
+        }
+        let d = std::fs::read(e.path()).unwrap_or_default();
+        let (mut due, mut tb, mut dn) = (0.0, B::new(), false);
+        for l in lines(&d) {
+            let f: Vec<&[u8]> = l.split(|&c| c == b'\t').collect();
+            if f.len() < 5 || !digits(f[0]) {
+                continue;
+            }
+            let x = |i: usize| f.get(i).copied().unwrap_or(b"");
+            if f[1] == b"splitdue" {
+                due = crate::awk::num(f[0]);
+                tb = f[3].to_vec();
+            }
+            if f[1] == b"splitend" || (f[1] == b"meet" && f[4] == "分工".as_bytes()) {
+                due = 0.0;
+            }
+            if f[1] == b"done" || (f[1] == b"set" && x(5) == b"state") {
+                dn = f[1] == b"done" || f[4] == b"done";
+            }
+        }
+        due != 0.0 && !dn && tb == htab
+    })
+}
+
+/// CHAN_AWK's left over each channel here (by name): your words in it sent to this tab or its agent, not answered yet.
+/// shortcut: the channels in byte order, as bash's glob has them in the C locale and on a Mac; another locale may sort - differently
+fn chan_left(kit: &Kit, h: &Here) -> Vec<B> {
+    let d = kit.conf.join("notes/channels");
+    let mut names: Vec<B> = std::fs::read_dir(&d)
+        .map(|r| r.filter_map(|e| e.ok()).map(|e| e.file_name().into_encoded_bytes()).filter_map(|n| n.strip_suffix(b".tsv").map(|x| x.to_vec())).collect())
+        .unwrap_or_default();
+    names.sort_by(|a, b| cat(&[a, b".tsv"]).cmp(&cat(&[b, b".tsv"])));
+    let mut o = Vec::new();
+    for ch in names {
+        let f = d.join(p(&cat(&[&ch, b".tsv"])));
+        if !valid_name(&ch) || !f.is_file() {
+            continue;
+        }
+        let data = std::fs::read(&f).unwrap_or_default();
+        let key = |x: &[u8]| crate::awk::key(x);
+        let mut said: Vec<(&[u8], &[u8], &[u8], &[u8])> = Vec::new(); // say|reply: kind, agent, tab, text
+        let mut an = std::collections::HashSet::new();
+        let mut dl: std::collections::HashMap<i64, (&[u8], &[u8])> = std::collections::HashMap::new();
+        for l in lines(&data) {
+            let f: Vec<&[u8]> = l.split(|&c| c == b'\t').collect();
+            if f.len() < 5 || !digits(f[0]) {
+                continue;
+            }
+            let e = f.get(5).copied().unwrap_or(b"");
+            match f[1] {
+                b"nudge" => {}
+                b"deliver" => {
+                    if let Some(i) = key(e) {
+                        dl.insert(i, (f[2], f[3]));
+                    }
+                }
+                b"say" | b"reply" => {
+                    said.push((f[1], f[2], f[3], f[4]));
+                    if f[1] == b"reply" {
+                        if let Some(i) = key(e) {
+                            an.insert(i);
+                        }
+                    } else if split_made(f[4]) {
+                        an.insert(said.len() as i64);
+                    }
+                }
+                _ => {}
+            }
+        }
+        for (i, &(k, a, b, x)) in said.iter().enumerate() {
+            let i = i as i64 + 1;
+            let to = dl.get(&i);
+            if k == b"say" && a.is_empty() && b.is_empty() && !an.contains(&i) && to.is_some_and(|(t, tb)| (!t.is_empty() && *t == h.hagent.as_slice()) || (!tb.is_empty() && *tb == h.htab.as_slice())) {
+                o.push(cat(&[&ch, b"\x1fchan\x1f", i.to_string().as_bytes(), b"\x1f", x]));
+            }
+        }
+    }
+    o
+}
+
+/// $5 ~ /^\[#[^] ]+ #[0-9]+\] 開工：/ && index($5, "。分工："): split_open said the split made already (no one is to answer it)
+fn split_made(x: &[u8]) -> bool {
+    let Some(r) = x.strip_prefix(b"[#") else { return false };
+    let Some(sp) = r.iter().position(|&c| c == b']' || c == b' ') else { return false };
+    if sp == 0 || r[sp] != b' ' {
+        return false;
+    }
+    let Some(r) = r[sp..].strip_prefix(b" #") else { return false };
+    let nd = r.iter().take_while(|c| c.is_ascii_digit()).count();
+    nd > 0 && r[nd..].starts_with("] 開工：".as_bytes()) && index_of(x, "。分工：".as_bytes()).is_some()
+}
+
+/// stop_commits SINCE : how many commits HEAD here has after then with no card (Task: N), not naming another tab (Herdr:)
+fn stop_commits(s0: &[u8], htab: &[u8]) -> i64 {
+    let o = std::process::Command::new("git")
+        .args(["log", "HEAD", &format!("--since=@{}", s(s0)), "--format=%x01%ct%n%B"])
+        .stdin(std::process::Stdio::null())
+        .stderr(std::process::Stdio::null())
+        .output()
+        .map(|o| o.stdout)
+        .unwrap_or_default();
+    let t0 = crate::awk::num(s0);
+    let mut c = 0;
+    for r in o.split(|&c| c == 1) {
+        if !r.iter().any(|c| !matches!(c, b' ' | b'\t' | b'\n')) {
+            continue;
+        }
+        let l: Vec<&[u8]> = r.split(|&c| c == b'\n').collect();
+        if crate::awk::num(l[0]) <= t0 {
+            continue;
+        }
+        let mut on = true;
+        for x in &l {
+            if let Some(t) = x.strip_prefix(b"Herdr:") {
+                let t = &t[t.iter().position(|&c| c != b' ' && c != b'\t').unwrap_or(t.len())..];
+                if t.is_empty() {
+                    continue;
+                }
+                let e = t.iter().rposition(|&c| !matches!(c, b' ' | b'\t' | b'\r')).map_or(0, |e| e + 1);
+                let t = &t[..e];
+                let t = &t[t.iter().rposition(|&c| c == b'/').map_or(0, |i| i + 1)..];
+                on = t == htab;
+            }
+        }
+        if l.iter().any(|x| x.strip_prefix(b"Task:").is_some_and(|t| t.iter().find(|&&c| c != b' ' && c != b'\t').is_some_and(u8::is_ascii_digit))) {
+            on = false;
+        }
+        c += on as i64;
+    }
+    c
+}
+
+/// kit task mine's lines (the cards this tab is on, not done)
+fn mine(kit: &Kit, h: &Here) -> Vec<B> {
+    let c = crate::card::Ctx::new(kit.now);
+    kit.task_files().iter().flat_map(|(n, d)| Card::from_bytes(n, d).left(&c, h, true)).collect()
+}
+
+#[cfg(test)]
+mod t {
+    use super::*;
+    #[test]
+    fn small() {
+        assert!(hook_active(b"{\"x\": 1,\n\"stop_hook_active\":   true}") && !hook_active(b"{\"stop_hook_active\": false}"));
+        assert_eq!(transcript(b"{\"transcript_path\" : \"/a/b.jsonl\"}"), Some(b"/a/b.jsonl".to_vec()));
+        assert_eq!(transcript(b"{\"transcript_path\": \"\"}"), None);
+        assert!(split_made("[#split #3] 開工：卡。分工：做後端（dev62）".as_bytes()) && !split_made("[#split #3] 開工：卡。請回".as_bytes()));
+        assert!(!split_made("[# #3] 開工：x。分工：".as_bytes()));
+    }
+}

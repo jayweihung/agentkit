@@ -154,6 +154,17 @@ impl Ctx {
     }
 }
 
+/// Who asks (kit task stopcheck, mine): the tab, its agent, the card its tab.tsv names, the agent names an ask: can wait for
+/// (ask_agents), office.conf's machine=.
+#[derive(Default)]
+pub struct Here {
+    pub htab: B,
+    pub hagent: B,
+    pub hhave: B,
+    pub agents: B,
+    pub mach: B,
+}
+
 #[derive(Clone, Copy, PartialEq)]
 pub enum Mode {
     Json,
@@ -577,6 +588,30 @@ impl Card {
         }
     }
 
+    /// wdue(): when action J's wait is overdue: its eta; running (kit event progress): the eta window again from then, if later.
+    fn wdue(&self, j: i64) -> Option<f64> {
+        let w = self.wk.get(&j)?;
+        if w.eta.is_empty() {
+            return None;
+        }
+        let mut d = num(&w.eta);
+        if let Some((pt, pr, _)) = &w.prog {
+            if (pr == b"running" || pr == b"queued") && pt + d - w.since > d {
+                d = pt + d - w.since;
+            }
+        }
+        Some(d)
+    }
+    /// wst(): action J's wait: "", met, over, wait.
+    fn wst(&self, j: i64, now: f64) -> &'static [u8] {
+        match self.wk.get(&j) {
+            None => b"",
+            Some(w) if w.met.is_some() => b"met",
+            Some(w) if !w.eta.is_empty() && self.wdue(j).is_some_and(|d| now >= d) => b"over",
+            Some(_) => b"wait",
+        }
+    }
+
     fn l(&self, i: usize) -> &Line {
         &self.lines[i - 1]
     }
@@ -641,6 +676,165 @@ impl Card {
                     w.met.is_none() && &w.key[..c] == kd && if matches!(kd, b"ci" | b"scratch" | b"review") { index(y, key) == 1 || index(key, y) == 1 } else { y == key }
                 })
         })
+    }
+
+    /// TASK_AWK's left (kit task stopcheck: what is left for this tab, "id US kind US ..." lines, a meeting 分工 to close as splitx
+    /// first) and mine (the cards this tab is on: "id US channel US title"); a done card or one with no new line: none.
+    pub fn left(&self, c: &Ctx, h: &Here, mine: bool) -> Vec<B> {
+        let mut o: Vec<B> = Vec::new();
+        let n = self.lines.len();
+        if n == 0 || self.since.is_empty() || self.st == b"done" {
+            return o;
+        }
+        let now = c.now;
+        let id = &self.id;
+        let us = |p: &[&[u8]]| p.join(&0x1f_u8);
+        let has = |list: &[u8], x: &[u8]| index(&cat(&[b",", list, b","]), &cat(&[b",", x, b","])) > 0;
+        let gm = |x: &[u8]| !x.is_empty() && (x == h.hagent.as_slice() || x == h.htab.as_slice());
+        let dn = |j: i64| self.dn.contains_key(&j);
+        let ad = |w: &[u8]| key(w).is_some_and(|x| self.dn.contains_key(&x) && !self.dr.contains(&x));
+        // meetings: who replied (rp), who not (mw)
+        let nm = self.mi.len();
+        let (mut rp, mut mw) = (vec![0usize; nm + 1], vec![B::new(); nm + 1]);
+        for j in 1..=nm {
+            let i = self.mi[j - 1];
+            let mm = self.l(i);
+            let ee = self.me.get(&(j as i64)).copied().unwrap_or(n + 1);
+            for gx in awk::split1(&mm.e, b',') {
+                let ok = (i + 1..ee).any(|t| {
+                    let lt = self.l(t);
+                    (lt.k == b"reply" || (lt.k == b"act" && mm.x == "分工".as_bytes())) && (lt.a == gx || lt.b == gx) && !patrol(&lt.x)
+                });
+                if ok {
+                    rp[j] += 1;
+                } else {
+                    if !mw[j].is_empty() {
+                        mw[j].push(b',');
+                    }
+                    mw[j].extend_from_slice(gx);
+                }
+            }
+            if !mine && mm.x == "分工".as_bytes() && !self.me.contains_key(&(j as i64)) && rp[j] == 0 && now - mm.tn() >= 600.0 {
+                o.push(us(&[id, b"splitx", j.to_string().as_bytes(), &self.ch]));
+            }
+        }
+        let mut ok = !h.htab.is_empty() && *id == h.hhave;
+        for k in &self.ord {
+            if let Some(&j) = self.on.get(k) {
+                if !h.htab.is_empty() && self.l(j).b == h.htab {
+                    ok = true;
+                }
+            }
+        }
+        let nc = self.ci.len();
+        if mine {
+            ok = ok || (1..=nc).any(|j| {
+                let ag = ax(&self.l(self.ci[j - 1]).e);
+                !dn(j as i64) && !ag.is_empty() && (ag == h.hagent.as_slice() || ag == h.htab.as_slice())
+            });
+            if ok {
+                o.push(us(&[id, &self.ch, &self.ti]));
+            }
+            return o;
+        }
+        for j in 1..=nc {
+            let li = self.l(self.ci[j - 1]);
+            let ag = ax(&li.e);
+            let jk = j as i64;
+            if dn(jk) || if !ag.is_empty() { ag != h.hagent.as_slice() && ag != h.htab.as_slice() } else { !ok || li.b != h.htab } {
+                continue;
+            }
+            if !awk::split1(af(&li.e), b',').into_iter().all(ad) {
+                continue;
+            }
+            let js = j.to_string();
+            let y = self.wst(jk, now);
+            let w = self.wk.get(&jk);
+            let sfx: B = if y == b"wait" {
+                let w = w.map(|w| w.key.as_slice()).unwrap_or(b"");
+                let (kd, ky) = (wkd(w), wky(w));
+                let gone = |x: &[u8]| {
+                    !(c.live.contains_key(x) || is_tab(x) || index(&cat(&[b" ", &h.agents, b" "]), &cat(&[b" ", x, b" "])) > 0)
+                        && !self.asks.iter().any(|&i| self.l(i).e == x)
+                };
+                let wpr = self.wk.get(&jk).and_then(|w| w.prog.as_ref()).map(|p| p.1.as_slice());
+                if kd == b"ask" && (gone(ky) || (!c.live.contains_key(ky) && matches!(wpr, Some(b"withdrawn" | b"replaced")))) {
+                    o.push(us(&[id, b"act", js.as_bytes(), &li.x, &cat(&["（等的 ask:".as_bytes(), ky, " 不是待答題，也不是哪一格或 agent：等不到。做完就標 done，還要等就改等別的）".as_bytes()])]));
+                }
+                continue;
+            } else if y == b"met" {
+                let w = w.unwrap();
+                let (_, wr, wn) = w.met.as_ref().unwrap();
+                let wn: B = if wn.is_empty() { B::new() } else { cat(&["，".as_bytes(), wn]) };
+                cat(&["（等的 ".as_bytes(), &self.wsh(c, h, &w.key), " 到了：".as_bytes(), wr, &wn, "）".as_bytes()])
+            } else if y == b"over" {
+                let w = &w.unwrap().key;
+                if wkd(w) == b"time" { "（等的時間到了）".into() } else { cat(&["（等的 ".as_bytes(), w, " 過了預計時間還沒到）".as_bytes()]) }
+            } else if index(&li.x, "等".as_bytes()) > 0 || index(&li.x.to_ascii_lowercase(), b"wait") > 0 {
+                format!("（要等什麼就用 kit task act {} {} --wait 種類:鍵 記下來，到了會叫醒你）", String::from_utf8_lossy(id), j).into_bytes()
+            } else {
+                B::new()
+            };
+            o.push(us(&[id, b"act", js.as_bytes(), &li.x, &sfx]));
+        }
+        if ok && !h.hagent.is_empty() {
+            for j in 1..=nm {
+                let x = &self.l(self.mi[j - 1]).x;
+                if !self.me.contains_key(&(j as i64)) && x != "分工".as_bytes() && has(&mw[j], &h.hagent) {
+                    o.push(us(&[id, b"meet", j.to_string().as_bytes(), x]));
+                }
+            }
+        }
+        for j in 1..=nm {
+            let mm = self.l(self.mi[j - 1]);
+            if self.me.contains_key(&(j as i64)) || mm.x != "分工".as_bytes() || (rp[j] == 0 && now - mm.tn() >= 600.0) {
+                continue;
+            }
+            if mm.b == h.htab && !h.htab.is_empty() {
+                o.push(us(&[id, b"split", j.to_string().as_bytes(), &self.ch]));
+            } else if !h.hagent.is_empty() && has(&mw[j], &h.hagent) {
+                o.push(us(&[id, b"splitq", j.to_string().as_bytes(), &self.ch]));
+            }
+        }
+        for i in self.la + 1..=n {
+            let e = &self.l(i).e;
+            if self.uq.contains(&i) && ((has(e, &h.hagent) && !h.hagent.is_empty()) || (has(e, &h.htab) && !h.htab.is_empty())) {
+                o.push(us(&[id, b"user", b"0", &self.l(i).x]));
+                break;
+            }
+        }
+        if gm(&gv(&self.gc, 1)) {
+            let t = (1..=nc).any(|j| {
+                let li = self.l(self.ci[j - 1]);
+                let ag = ax(&li.e);
+                !dn(j as i64) && self.wst(j as i64, now) == b"wait" && if !ag.is_empty() { gm(ag) } else { gm(&li.a) || gm(&li.b) }
+            });
+            if !t {
+                o.push(us(&[id, b"goal", b"0", &gv(&self.gc, 4), &gv(&self.gc, 3)]));
+            }
+        }
+        o
+    }
+
+    /// wsh(): a wait for people (wait_show): time:M/D HH:MM here, ask:<machine>/<tab>, #N 行動 K 做完.
+    fn wsh(&self, c: &Ctx, h: &Here, w: &[u8]) -> B {
+        let dig = |x: &[u8]| !x.is_empty() && x.iter().all(u8::is_ascii_digit);
+        if let Some(t) = w.strip_prefix(b"time:").filter(|t| dig(t)) {
+            return cat(&[b"time:", mdhm(num(t), c.tzo()).as_bytes()]);
+        }
+        if let Some(t) = w.strip_prefix(b"ask:") {
+            if !h.mach.is_empty() && t.first() == Some(&b't') && t.get(1).is_some_and(u8::is_ascii_digit) && t[1..].iter().all(|c| c.is_ascii_digit() || c.is_ascii_lowercase()) {
+                return cat(&[b"ask:", &h.mach, b"/", t]);
+            }
+        }
+        if let Some(t) = w.strip_prefix(b"act:") {
+            if let Some(p) = t.iter().position(|&c| c == b'#') {
+                if dig(&t[..p]) && dig(&t[p + 1..]) {
+                    return cat(&[b"#", &t[..p], " 行動 ".as_bytes(), &t[p + 1..], " 做完".as_bytes()]);
+                }
+            }
+        }
+        w.to_vec()
     }
 
     /// The card as TASK_AWK prints it in MODE (one line, its new line included), or none (left out).
@@ -708,19 +902,6 @@ impl Card {
         let mut nxd: Vec<B> = vec![B::new(); nc + 1];
         let mut nnx: Vec<Option<f64>> = vec![None; nc + 1];
         let mut nap: Vec<usize> = vec![0; nc + 1];
-        let wdue = |j: usize| -> Option<f64> {
-            let w = self.wk.get(&(j as i64))?;
-            if w.eta.is_empty() {
-                return None;
-            }
-            let mut d = num(&w.eta);
-            if let Some((pt, pr, _)) = &w.prog {
-                if (pr == b"running" || pr == b"queued") && pt + d - w.since > d {
-                    d = pt + d - w.since;
-                }
-            }
-            Some(d)
-        };
         for j in 1..=nc {
             let i = self.ci[j - 1];
             let li = self.l(i);
@@ -763,7 +944,7 @@ impl Card {
                 nst[j] = b"waiting";
                 nsi[j] = w.since;
                 nwk[j] = w.key.clone();
-                nnx[j] = if wkd(&w.key) == b"time" { Some(num(wky(&w.key))) } else { wdue(j) };
+                nnx[j] = if wkd(&w.key) == b"time" { Some(num(wky(&w.key))) } else { self.wdue(j as i64) };
                 let y = wky(&w.key);
                 if wkd(&w.key) == b"ask" && !c.live.contains_key(y) {
                     for t in i + 1..=n {
@@ -1354,6 +1535,17 @@ fn du(d: f64) -> String {
 fn hm(t: f64, tzo: f64) -> String {
     let s = (t + tzo) % 86400.0;
     format!("{:02}:{:02}", awk::int(s / 3600.0) as i64, awk::int((s % 3600.0) / 60.0) as i64)
+}
+
+/// M/D HH:MM here (TASK_AWK's mdhm: days to a date, civil_from_days).
+fn mdhm(t: f64, tzo: f64) -> String {
+    let i = awk::int;
+    let z = i((t + tzo) / 86400.0) + 719468.0;
+    let e = z - i(z / 146097.0) * 146097.0;
+    let y = i((e - i(e / 1460.0) + i(e / 36524.0) - i(e / 146096.0)) / 365.0);
+    let d = e - (365.0 * y + i(y / 4.0) - i(y / 100.0));
+    let m = i((5.0 * d + 2.0) / 153.0);
+    format!("{}/{} {}", fmt(if m < 10.0 { m + 3.0 } else { m - 9.0 }), fmt(d - i((153.0 * m + 2.0) / 5.0) + 1.0), hm(t, tzo))
 }
 
 #[cfg(test)]

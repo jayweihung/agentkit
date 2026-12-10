@@ -4709,6 +4709,17 @@ rs_run() { # rs_run ARGS... : a write (kit task say, act, new, take, set, done; 
     else tab_of_parents; KIT_RS_TOP=${TOP:-} KIT_RS_SH=$0 "$RS_BIN" "$@"; fi; s=$?   # (a parent's tab: here_tab's, found here)
     [ $s = 3 ] && return 1; [ $s != 0 ] || case $1:$2 in task:take|task:done) task_label;; esac; exit $s   # (Herdr's label: hc, here)
 }
+rs_stop() { # rs_stop HOOK JSON HIN : kit task stopcheck by kit-rs (#291), after the side actions bash did; RS_O what it printed, RS_SAID
+    # (--hook, a transcript to read): said_nudge and what comes after it are bash's, RS_O "K LF the block". 1: not (bash does it:
+    # a split meeting to open or close; KIT_RS_CHECK: --hook is bash's, the list and --json compared and bash's printed)
+    local s b
+    RS_SAID=""; rs_ok || return 1
+    [ -z "${KIT_RS_CHECK:-}" ] || [ -z "$1" ] || return 1
+    RS_O=$(printf '%s' "$3" | KIT_RS_TOP=${TOP:-} "$RS_BIN" task stopcheck ${1:+--hook} ${2:+--json}; s=$?; echo .; exit $s); s=$?; RS_O=${RS_O%.}
+    case $s in 0) ;; 4) RS_SAID=1;; *) return 1;; esac
+    [ -z "${KIT_RS_CHECK:-}" ] || { b=$(QUIET=1 KIT_RS=off "$0" task stopcheck ${2:+--json} 2>/dev/null 3>&1; echo .); rs_cmp "${b%.}" task stopcheck ${2:+--json}; }
+    return 0
+}
 task_label() { # task_label : (#305, an hc with label) the cards this tab is on, not done, as its Herdr label task=<N,N> (none: task=,
     # cleared), after kit task take, take --off, done: its queue knows which messages are on its cards (cards on another machine: not here)
     here_tab; [ -n "$H_TAB" ] && ! far_tab "$H_TAB" && { [ -n "${KIT_TASKS_HERE:-}" ] || [ -z "$(office_get tasks)" ]; } && command -v hc >/dev/null 2>&1 && hc_has label K=V || return 0
@@ -5921,7 +5932,7 @@ goals_show() { # goals_show text|json : the goal numbers last read (office-goals
 }
 cmd_task() { # kit task new|list|show|say|set|take|done|act|meet|stopcheck ... (README: kit task)
     local use="用法：kit task new \"一句話\" [--channel 頻道 [--from-msg 訊息編號]] [--to agent] [--private] [--by-owner] [--json] | kit task list [--all] [--find 字] [--state new|doing|review|verify|done] [--since 2h] [--json] | kit task show <編號> [--all] [--json] | kit task shot <編號> <截圖名> [--base64|--path] | kit task say <編號> \"話\" [--kind reply|fyi|notice] [--answers 行動,行動] [--page 說明頁]... [--shot 圖檔]... [--to agent]... [--on 機器] [--json] | kit task set <編號> state|channel|title|goal|verify|why|bounds <值> | kit task set <編號> sent|reviewed|live [sha|--file 檔|--read repo或檔] [--from sha] [--machine 機器] [--on 機器] | kit task take <編號> [--off] | kit task done <編號> \"下次怎麼改\" --proof \"跑了什麼、看到什麼\" [--all] | kit task goal <編號> --owner agent --due HH:MM|\"YYYY-MM-DD HH:MM\" --when \"完成條件\" | kit task act <編號> \"行動\" [--agent agent] [--after 行動編號]... [--wait 種類:鍵 [--eta 分鐘]] [--json] | kit task act <編號> <行動編號> --wait 種類:鍵 [--eta 分鐘] [--json] | kit task act <編號> <行動編號> done --proof \"跑了什麼、看到什麼\" [--shot 圖檔]... [--json] | kit task act <編號> <行動編號> drop --why \"為什麼不做\" [--json] | kit task act <編號> <行動編號> --agent agent [--json] | kit task meet <編號> --with agent,agent... \"題目\" [--json] | kit task meet <編號> --close \"結論\" [--json] | kit task meet <編號> [--step 1-4] [--option \"做法\"]... [--recommend 第幾個] [--json] | kit task stopcheck [--hook] [--json]"
-    local PG="" SH="" SHB="" SHIN="" SHN=0 TFI="" sm="" cw="" cl="" kown="" bown="" sub=${1:-} json="" hook="" hin="" s0="" uw="" all="" find="" ch="" to="" priv="" kind=reply ans="" off="" dd="" np=0 mst="" mop="" mrc="" p1="" p2="" p3="" w0="" w1="" w2="" a t out w tabs="" sent="" fail="" aft="" nk k j x ag ok wi="" cl="" far="" args wt="" eta="" sfx fm="" uq="" on="" f fb="" mc="" tre="" fr="" ff="" rd="" hw="" pf="" og="" od="" ow="" rv="" lst="" lsn="" sf="" aa=null AA_TO="" AA_K="" RVF="" wy="" pre=()
+    local PG="" SH="" SHB="" SHIN="" SHN=0 TFI="" sm="" cw="" cl="" kown="" bown="" sub=${1:-} json="" hook="" hin="" s0="" uw="" xb="" xm="" all="" find="" ch="" to="" priv="" kind=reply ans="" off="" dd="" np=0 mst="" mop="" mrc="" p1="" p2="" p3="" w0="" w1="" w2="" a t out w tabs="" sent="" fail="" aft="" nk k j x ag ok wi="" cl="" far="" args wt="" eta="" sfx fm="" uq="" on="" f fb="" mc="" tre="" fr="" ff="" rd="" hw="" pf="" og="" od="" ow="" rv="" lst="" lsn="" sf="" aa=null AA_TO="" AA_K="" RVF="" wy="" pre=()
     [ $# -eq 0 ] || shift
     case $sub in say|act|new|take|set|done) rs_run task "$sub" "$@";; esac   # (#291: kit-rs writes it, when it is there)
     [ "$sub" != check-commit ] || { task_check_commit "$@"; return; }
@@ -6364,7 +6375,16 @@ EOF2
             [ -z "$hook" ] || push_auto_bg >/dev/null 2>&1 || true        # (what agents left in the sources: sent in the background, #252)
             [ -z "$hook" ] || herdr_state idle                           # (blocked below: working again)
             [ -z "$hook" ] || herdr_said "$hin"                          # (its last words on its terminal: the office's tab page, #171)
-            here_tab; out=""
+            here_tab; out=""; k=""; xb=""
+            if [ -z "$far" ] && rs_stop "$hook" "$json" "$hin"; then         # (#291: kit-rs, after the side actions above)
+                if [ -z "$RS_SAID" ]; then
+                    if [ -n "$hook" ]; then [ -z "$RS_O" ] || herdr_state working; printf '%s' "$RS_O"
+                    elif [ -n "$json" ]; then printf '%s' "$RS_O" >&3
+                    else printf '%s' "$RS_O"; kit_behind; [ -z "$KB" ] || say "$KB"; fi
+                    return 0
+                fi
+                k=${RS_O%%"$LF"*}; xb=${RS_O#*"$LF"}; xb=${xb%"$LF"}; t=$(tab_dir "$H_TAB")   # (said_nudge reads the transcript: here)
+            else
             [ -z "$H_TAB" ] || [ -n "$far" ] || split_due                  # (a split meeting due on a card this tab took: opened now, or not needed)
             if [ -z "$H_TAB" ]; then :
             elif [ -n "$far" ]; then task_far task stopcheck                    # its lines there, back to "id US kind US k US text"
@@ -6374,7 +6394,7 @@ EOF2
             else out=$(TASK_AGENTS=$(ask_agents) TASK_TAB=$H_TAB TASK_AGENT=$H_AGENT TASK_HAVE=$(if far_tab "$H_TAB"; then printf '%s' "${KIT_TAB_TASK:-}"; else tab_get "$(tab_dir "$H_TAB")" task; fi) task_list left
                 for f in "$CHAN_DIR"/*.tsv; do x=${f##*/}; x=${x%.tsv}; [ -f "$f" ] && valid_name "$x" && chan_cards left "$x" -v htab="$H_TAB" -v hagent="$H_AGENT"; done); fi   # your channel questions sent to it
             printf '%s\n' "$out" | split_close >/dev/null                    # split work no one answered in ten minutes: closed, not left
-            a=""; k=""; x=""; xm=""
+            a=""; x=""; xm=""
             while IFS=$US read -r j t ag w sfx; do
                 [ -n "$j" ] || continue
                 case $t in
@@ -6393,24 +6413,29 @@ EOF2
 $out
 EOF2
             x="$xm${xm:+${x:+$LF}}$x"
-            if [ -n "$hook" ]; then                                     # block once for each set of what is left (tab.tsv's stopcheck)
-                [ -n "$H_TAB" ] || return 0
-                t=$(tab_dir "$H_TAB")
-                if [ -f "$t/tab.tsv" ]; then                            # this round (since the last stop): commits here, no card -> block once
-                    s0=$(tab_get "$t" stopat); tab_set "$t" stopat "$(date +%s)" 2>/dev/null   # shortcut: a tab's first stop only notes the time (its first round not checked)
-                    if [ -z "$k" ] && [ -n "$s0" ] && ! printf '%s' "$hin" | grep -q '"stop_hook_active": *true' && s0=$(stop_commits "$s0") && [ "$s0" -gt 0 ] && w=$("$0" task mine 2>/dev/null) && [ -z "$w" ]; then
-                        herdr_state working; printf '{"decision": "block", "reason": %s}\n' "$(json_s "這一輪 commit 了 ${s0} 個，可是這格沒有接著還沒做完的任務卡：先 kit task new \"…\" --channel <頻道> 或 kit task take N，讓做的事對到卡（commit 訊息最後加 Task: N）")"; return 0; fi
-                fi
-                said_nudge "$hin" "$t" && return 0                       # (#256: its last words list question names, or ask jay with no question open)
-                [ "$(tab_get "$t" stopcheck)" != "$k" ] || return 0
-                [ -f "$t/tab.tsv" ] && tab_set "$t" stopcheck "$k" 2>/dev/null && [ "$(tab_get "$t" stopcheck)" = "$k" ] || return 0   # (not kept: no block, or it would block every time)
-                [ -n "$k" ] || return 0
+            if [ -z "$hook" ]; then
+                if [ -n "$json" ]; then printf '{"left": [%s]}\n' "$a" >&3
+                else [ -z "$x" ] || printf '%s\n' "$x"; kit_behind; [ -z "$KB" ] || say "$KB"; fi
+                return 0
+            fi
+            [ -n "$H_TAB" ] || return 0                                 # block once for each set of what is left (tab.tsv's stopcheck)
+            t=$(tab_dir "$H_TAB")
+            if [ -f "$t/tab.tsv" ]; then                                # this round (since the last stop): commits here, no card -> block once
+                s0=$(tab_get "$t" stopat); tab_set "$t" stopat "$(date +%s)" 2>/dev/null   # shortcut: a tab's first stop only notes the time (its first round not checked)
+                if [ -z "$k" ] && [ -n "$s0" ] && ! printf '%s' "$hin" | grep -q '"stop_hook_active": *true' && s0=$(stop_commits "$s0") && [ "$s0" -gt 0 ] && w=$("$0" task mine 2>/dev/null) && [ -z "$w" ]; then
+                    herdr_state working; printf '{"decision": "block", "reason": %s}\n' "$(json_s "這一輪 commit 了 ${s0} 個，可是這格沒有接著還沒做完的任務卡：先 kit task new \"…\" --channel <頻道> 或 kit task take N，讓做的事對到卡（commit 訊息最後加 Task: N）")"; return 0; fi
+            fi
+            if [ -n "$k" ]; then
                 x=$(printf '%s\n' "$x" | awk '{ printf "%s%s", (NR > 1 ? "；" : ""), $0 }'); case $x in *。|*！|*？) w="";; *) w="。";; esac
                 case ",$k" in *:user:*|*:chan:*) uw="站長問的先回（kit task say N --kind reply、kit channel reply 頻道 編號）；";; *) uw="";; esac   # (only when yours are left)
-                herdr_state working; printf '{"decision": "block", "reason": %s}\n' "$(json_s "這格還有任務上的事沒做完：${x}${w}做完用 kit task act N k done --proof \"跑了什麼、看到什麼\" 標掉（目標卡：做到完成條件，kit task done N … --proof …）；${uw}真的要等，用 kit task act N k --wait 種類:鍵 記下等什麼（ci:<sha>、pr:<號碼>、review:<sha>、ask:<題名或格>、time:<HH:MM>、on:subagent-<Agent 工具給的 agentId>（背景助手做完自動到）、on:<名字>（背景 shell 指令後面加 ; kit event on <名字> done）；到了 kit 叫醒你），等別人就用 kit task say N 說等誰，再停。不用等的事直接做，不要拿 time: 當佔位。")"
-            elif [ -n "$json" ]; then printf '{"left": [%s]}\n' "$a" >&3
-            elif [ -n "$x" ]; then printf '%s\n' "$x"; fi
-            [ -n "$hook$json" ] || { kit_behind; [ -z "$KB" ] || say "$KB"; };;
+                xb=$(printf '{"decision": "block", "reason": %s}' "$(json_s "這格還有任務上的事沒做完：${x}${w}做完用 kit task act N k done --proof \"跑了什麼、看到什麼\" 標掉（目標卡：做到完成條件，kit task done N … --proof …）；${uw}真的要等，用 kit task act N k --wait 種類:鍵 記下等什麼（ci:<sha>、pr:<號碼>、review:<sha>、ask:<題名或格>、time:<HH:MM>、on:subagent-<Agent 工具給的 agentId>（背景助手做完自動到）、on:<名字>（背景 shell 指令後面加 ; kit event on <名字> done）；到了 kit 叫醒你），等別人就用 kit task say N 說等誰，再停。不用等的事直接做，不要拿 time: 當佔位。")")
+            fi
+            fi
+            said_nudge "$hin" "$t" && return 0                       # (#256: its last words list question names, or ask jay with no question open)
+            [ "$(tab_get "$t" stopcheck)" != "$k" ] || return 0
+            [ -f "$t/tab.tsv" ] && tab_set "$t" stopcheck "$k" 2>/dev/null && [ "$(tab_get "$t" stopcheck)" = "$k" ] || return 0   # (not kept: no block, or it would block every time)
+            [ -n "$k" ] || return 0
+            herdr_state working; printf '%s\n' "$xb";;
         *) die_c usage "$use";;
     esac
 }

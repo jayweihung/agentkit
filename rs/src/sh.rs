@@ -106,6 +106,51 @@ impl Sh {
         B::new()
     }
 
+    /// here_tab : (H_TAB, H_AGENT), the tab this runs in (KIT_TAB, else HC_TERMINAL_ID, else a parent's: KIT_RS_TOP, unix/kit
+    /// looked it up) and its agent; none: a parent's tab not looked up (unix/kit does it)
+    pub fn here_tab(&self) -> Option<(B, B)> {
+        let env = |k: &str| std::env::var_os(k).map(|v| v.into_encoded_bytes()).unwrap_or_default();
+        let mut t = env("KIT_TAB");
+        if t.is_empty() {
+            t = env("HC_TERMINAL_ID");
+        }
+        if t.is_empty() && env("KIT_TAB_PARENTS") != b"0" && env("KIT_TASKS_HERE").is_empty() {
+            t = std::env::var_os("KIT_RS_TOP")?.into_encoded_bytes();
+        }
+        if far_tab(&t) {
+            let a = env("KIT_AGENT");
+            return Some((t, if valid_name(&a) { a } else { B::new() }));
+        }
+        if t.is_empty() || t[0] == b'.' || t[0] == b'-' || t.iter().any(|&c| !(c.is_ascii_alphanumeric() || b"._-".contains(&c))) {
+            return Some((B::new(), B::new()));
+        }
+        let a = self.tab_get(&t, b"agent");
+        Some((t, a))
+    }
+
+    /// tab_set TABDIR KEY VALUE : its first KEY line made KEY TAB VALUE (others of that key out), else one added; false: not written
+    pub fn tab_set(&self, t: &[u8], k: &[u8], v: &[u8]) -> bool {
+        let f = self.tab_dir(t).join("tab.tsv");
+        let Ok(d) = std::fs::read(&f) else { return false };
+        let (mut o, mut done) = (B::new(), false);
+        for l in lines(&d) {
+            if l.split(|&c| c == b'\t').next() == Some(k) {
+                if !done {
+                    o.extend_from_slice(&cat(&[k, b"\t", v, b"\n"]));
+                }
+                done = true;
+                continue;
+            }
+            o.extend_from_slice(l);
+            o.push(b'\n');
+        }
+        if !done {
+            o.extend_from_slice(&cat(&[k, b"\t", v, b"\n"]));
+        }
+        let tmp = self.tab_dir(t).join(format!("tab.tsv.{}", std::process::id()));
+        std::fs::write(&tmp, &o).is_ok() && std::fs::rename(&tmp, &f).is_ok()
+    }
+
     /// The tabs' folders here, by name (ls: no dot ones).
     fn tab_names(&self) -> Vec<B> {
         let mut v: Vec<B> = std::fs::read_dir(self.conf.join("tabs"))

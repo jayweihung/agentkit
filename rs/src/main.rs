@@ -1,4 +1,4 @@
-//! kit-rs: what unix/kit runs instead of its own bash for a few commands (it checks --commit first): reads, and kit task say/act/new/take/set/done.
+//! kit-rs: what unix/kit runs instead of its own bash for a few commands (it checks --commit first): reads, kit task say/act/new/take/set/done, and kit task stopcheck.
 //! Exit 3: not done here (unix/kit then does it itself).
 use kit_rs::{since_arg, Kit};
 use std::io::Write;
@@ -16,6 +16,9 @@ fn main() {
     let raw: Vec<Vec<u8>> = std::env::args_os().skip(1).map(|a| a.into_encoded_bytes()).collect();
     if raw.len() >= 2 && raw[0] == b"task" && matches!(raw[1].as_slice(), b"say" | b"act" | b"new" | b"take" | b"set" | b"done") {
         std::process::exit(kit_rs::task_w::main(&raw[1..])); // a write: its words straight out; 3: not done (unix/kit does it)
+    }
+    if raw.len() >= 2 && raw[0] == b"task" && raw[1] == b"stopcheck" {
+        std::process::exit(kit_rs::stop::main(&raw[2..])); // 4: said_nudge left to unix/kit (stop.rs)
     }
     if raw.len() >= 2 && raw[0] == b"pending" && raw[1] == b"done" {
         std::process::exit(kit_rs::task_w::pending_main(&raw[2..]));

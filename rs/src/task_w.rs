@@ -1205,29 +1205,9 @@ impl<'a> Run<'a> {
 
     /// here_tab : the tab this runs in (KIT_TAB, else HC_TERMINAL_ID, else a parent's: KIT_RS_TOP from unix/kit) and its agent
     fn here_tab(&mut self) -> R<()> {
-        let mut t = env("KIT_TAB");
-        if t.is_empty() {
-            t = env("HC_TERMINAL_ID");
-        }
-        if t.is_empty() && env("KIT_TAB_PARENTS") != b"0" && env("KIT_TASKS_HERE").is_empty() {
-            match std::env::var_os("KIT_RS_TOP") {
-                Some(v) => t = v.into_encoded_bytes(),
-                None => return Err(Stop::Bail("no-tab")),
-            }
-        }
-        self.hagent = B::new();
-        if far_tab(&t) {
-            let a = env("KIT_AGENT");
-            self.hagent = if valid_name(&a) { a } else { B::new() };
-            self.htab = t;
-            return Ok(());
-        }
-        if t.is_empty() || t[0] == b'.' || t[0] == b'-' || t.iter().any(|&c| !(c.is_ascii_alphanumeric() || b"._-".contains(&c))) {
-            self.htab = B::new();
-            return Ok(());
-        }
-        self.hagent = self.sh.tab_get(&t, b"agent");
+        let (t, a) = self.sh.here_tab().ok_or(Stop::Bail("no-tab"))?;
         self.htab = t;
+        self.hagent = a;
         Ok(())
     }
 

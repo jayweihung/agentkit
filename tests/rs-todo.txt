@@ -16,12 +16,15 @@ kit pending add: a question needs --task or --no-task only when asked from an ag
 [set-sha] task set: sent|reviewed|live, --from, --file, --read, --how, --machine, --tree (task_shas: git, a file's hash)
 task say|act: kit event ask|review|act (task_ask_met, task_review_met, an act: wait met by a done or drop): kit-rs runs unix/kit's kit event
 task done: kit pending done of the card's open questions: kit-rs runs unix/kit's kit pending done
-task meet|goal|shot|stopcheck|page|mine|sendcheck|check-commit: not in kit-rs
+task meet|goal|shot|page|mine|sendcheck|check-commit: not in kit-rs
 pending add|answer|undo|sign-message|notify: not in kit-rs (pending done is)
 kit pending add: notice.kit-ask also written to the cards' machine core (office.conf tasks=) and the asking far tab's machine (hc doc set --on); 2 or more asked in 10 minutes: 「有 N 件要你做」 (#152 action 60)
 kit pending notify ID: the notice written again under a new id (#295)
 event: not in kit-rs
 self-update: kit-rs of the commit installed taken from ~/src/kit-rs.git's kit-rs, its sha256 checked against approved.txt (approvals: the kit-rs line naming that commit) or its SHA256SUMS, else none and why (state rs why)
+[split-due] task stopcheck: a split meeting due on a card this tab took (split_due: split_open asks the channel's members over hc, the channel told)
+[split-close] task stopcheck: a meeting 分工 no one answered in ten minutes (split_close: meetend, meet_unqueue, split_chan)
+task stopcheck: what it does besides the list stays unix/kit's, around kit-rs: before it pend_expire, pend_autocheck, push_auto_bg, herdr_state idle, herdr_said; after it kit_behind (the text list), herdr_state working (a block) and, with a transcript to read (kit-rs exit 4), said_nudge and the stopcheck key
 [review-file] task act: --wait review:<a file> that is not there: bash says so in its own words
 [read-no-card] task show N --json: no such card (bash says so)
 [read-usage] task list|show, pending: words kit-rs does not take (bash says them)

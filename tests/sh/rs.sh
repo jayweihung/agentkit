@@ -97,6 +97,14 @@ pq empty-1 "" "" "" "$(t 5)" "" "" "" dev
 pq x.tmp "" "" "" "$(t 5)" "暫存" "" "" dev
 { printf '%s\tdbw-1\t問\t是\th\tt2\tdev\t\tSIG\tphone\tjay\n' "$(t 100)"; printf '%s\tq2\t問二\t否\th\t\t\t\t\t\t\n' "$(t 200)"; printf 'bad\tline\n'; printf '%s\told\t很舊\t是\th\n' $((B0 - 90000)); } > "$C/decisions.log"
 printf 'machine=rsm\n' > "$C/office.conf"
+mkdir -p "$C/tabs/t2" "$C/tabs/t3" "$C/notes/channels"; printf 'agent\tdev\ntask\t10\n' > "$C/tabs/t2/tab.tsv"; printf 'agent\trev\n' > "$C/tabs/t3/tab.tsv"
+{ tl "$(t 10)" say "" "" "可以了嗎" ""; tl "$(t 11)" deliver dev t2 sent 1; tl "$(t 12)" say "" "" "[#qt-app #3] 開工：x。分工：做後端（dev）" ""; tl "$(t 13)" deliver dev t2 sent 2
+  tl "$(t 14)" say "" "" "第三個" ""; tl "$(t 15)" deliver rev t3 queued 3; tl "$(t 16)" say dev t2 "agent 說的" ""; tl "$(t 17)" deliver dev t2 sent 4
+  tl "$(t 18)" reply dev t2 "回 1" 1; tl "$(t 19)" say "" "" "第六" ""; tl "$(t 20)" deliver "" t2 sent 6; tl "$(t 21)" nudge "" "" "" 6; } > "$C/notes/channels/qt-app.tsv"
+{ tl "$(t 30)" say "" "" "ops 的問題" ""; tl "$(t 31)" deliver dev "" sent 1.0; } > "$C/notes/channels/ops.tsv"; cp "$C/notes/channels/ops.tsv" "$C/notes/channels/Bad.tsv"
+{ tl "$(t 800)" new "" "" "開會的卡" ops; tl "$(t 801)" take dev t2 "" ""; tl "$(t 802)" meet "" t2 "要不要改" "dev,qa"; tl "$(t 803)" act dev t2 "看 wait 的" "|"
+  tl "$(t 804)" act dev t2 "等 X" "|"; tl "$(t 805)" wait dev t2 "ask:gone-x" "2|"; tl "$(t 806)" act rev t3 "等 t3 回" "|"; tl "$(t 807)" wait rev t3 "act:5#1" "3|$(t 900)"
+  tl "$(t 808)" met "" "" "好了" "3|done"; tl "$(t 809)" act "" "" "給 rev" "|rev"; tl "$(t 810)" wait "" "" "ask:dbw-9" "4|"; tl "$(t 811)" prog "" "" "撤了" "4|withdrawn"; } > "$TD/12.tsv"
 
 FX="$T/fakedate:$PATH"
 nd=0; nc=0
@@ -122,10 +130,12 @@ for z in Asia/Taipei UTC America/Los_Angeles; do
         cmpk "$z" $now task list --json --find 第五; cmpk "$z" $now task list --json --state review; cmpk "$z" $now task list --json --since 2h
         for c in 1 2 3 4 5 7 10 11; do cmpk "$z" $now task show $c --json; done
         cmps "$z" $now --json --fields tasks,pending; cmps "$z" $now --json --fields tasks --lite
+        for tb in t2 t3 home/t9; do KIT_TAB=$tb KIT_AGENT=dev9 cmpk "$z" $now task stopcheck; KIT_TAB=$tb cmpk "$z" $now task stopcheck --json; done
+        HC_TERMINAL_ID= KIT_TAB= KIT_TAB_PARENTS=0 cmpk "$z" $now task stopcheck --json
     done
 done
 echo "kit-rs: fixed time: $nc compared, $nd differ"
-check "fixed time, 3 time zones: task list, show, pending, status's tasks and pending: kit-rs the same bytes as bash ($nc compared, $nd differ)" '[ $nd = 0 ] && [ $nc -gt 100 ]'
+check "fixed time, 3 time zones: task list, show, pending, stopcheck, status's tasks and pending: kit-rs the same bytes as bash ($nc compared, $nd differ)" '[ $nd = 0 ] && [ $nc -gt 100 ]'
 o=$(cd "$T" && AGENTKIT_CONFIG=$C TZ=UTC KIT_RS_NOW=$((B0 + 4000)) "$RS" task show 11 --json)
 check "kit-rs: cut UTF-8 and bad bytes kept as they are, the stuck line with the reply's time here" 'printf "%s" "$o" | grep -qF "等 t9 回（dev，t9 $(TZ=UTC date -r $((B0 + 703)) +%H:%M 2>/dev/null || TZ=UTC date -d @$((B0 + 703)) +%H:%M) 回了：" && LC_ALL=C grep -q "$(printf "\377\376")" <(AGENTKIT_CONFIG=$C "$RS" task show 5 --json)'
 o=$(AGENTKIT_CONFIG=$C "$RS" task show 99 --json 2>/dev/null); r=$?

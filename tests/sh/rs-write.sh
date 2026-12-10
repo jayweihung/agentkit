@@ -41,6 +41,7 @@ FX="$F:$PATH"
 # ---------- the state: cards, tabs, a question, events, pages, files to give ----------
 S0="$T/wstate0"; TD="$S0/notes/tasks"; mkdir -p "$TD" "$S0/notes/pending" "$S0/tabs/t7" "$S0/tabs/t8" "$S0/tabs/t9" "$T/files"
 printf 'agent\tdev\n' > "$S0/tabs/t7/tab.tsv"; printf 'agent\tqa\n' > "$S0/tabs/t8/tab.tsv"; printf 'agent\t\n' > "$S0/tabs/t9/tab.tsv"
+mkdir -p "$S0/tabs/t6"; printf 'agent\t\nx\ty\n' > "$S0/tabs/t6/tab.tsv"
 printf 'machine=rsm\nboss=boss\nchannel.herdr.lead=lead1\nchannel.herdr.agents=dev,qa,lead1,qa\nchannel.ops.repos=x,files\n' > "$S0/office.conf"
 printf '%s\n' "" "" "" "1796700000" "要你同意：q1" "" "" dev > "$S0/notes/pending/q1"
 B0=1796700000; HT=$'\t'
@@ -69,6 +70,12 @@ PGD="$HOME/.config/herdr-app/mods/agent-page/.pages/t7"; mkdir -p "$PGD"; echo '
 echo '<html></html>' > "$T/files/草圖.html"
 printf '\211PNG\r\n\032\n\0\0\0\rIHDRxx' > "$T/files/a.png"; printf 'not a picture' > "$T/files/b.png"; cp "$T/files/a.png" "$T/files/c.jpg"
 LONG=$(printf '很長的一段話，%.0s' $(seq 1 120))
+# the Stop hook's input (HIN=a|b|c): plain, right after a block, with a transcript that asks jay; a repository with commits after the
+# steps' stops (CD=repo): one with no card, one naming this tab, one with a card, one another tab's (stop_commits)
+printf '{"session_id":"s","stop_hook_active":false}' > "$T/files/hin-a.json"; printf '{"session_id":"s","stop_hook_active": true}' > "$T/files/hin-b.json"
+printf '{"session_id":"s","transcript_path":"%s","stop_hook_active":false}' "$T/files/tr.jsonl" > "$T/files/hin-c.json"
+printf '%s\n' '{"type":"assistant","message":{"content":[{"type":"text","text":"還在等你決定：要不要合併？"}]}}' > "$T/files/tr.jsonl"
+mkdir -p "$T/repo"; ( cd "$T/repo" && git init -q && for m in "沒有卡" "Herdr: rsm/t6" "有卡"$'\n\n'"Task: 3" "別格的"$'\n\n'"Herdr: rsm/t7"; do GIT_COMMITTER_DATE="@$((B0 + 100000))" GIT_AUTHOR_DATE="@$((B0 + 100000))" git -c user.name=t -c user.email=t@t commit -q --allow-empty -m "$m"; done )
 
 # ---------- the steps: "ENV;ENV|ARGS" (ARGS split at | too, after the first); NOTAB: no tab at all ----------
 STEPS=(
@@ -214,28 +221,52 @@ STEPS=(
 "KIT_TAB=t7|pending|done|q1|q2"
 "KIT_TAB=t7|pending|done|q1"
 "NOTAB|pending|done|q1"
+"KIT_TAB=t7|stopcheck"
+"KIT_TAB=t7|stopcheck|--json"
+"KIT_TAB=t8|stopcheck"
+"KIT_TAB=t9|stopcheck|--json"
+"NOTAB|stopcheck|--json"
+"KIT_TAB=t7|stopcheck|x"
+"KIT_TAB=t7;HIN=a|stopcheck|--hook"
+"KIT_TAB=t7;HIN=a|stopcheck|--hook"
+"KIT_TAB=t7;HIN=b|stopcheck|--hook"
+"KIT_TAB=t7;HIN=c|stopcheck|--hook"
+"KIT_TAB=t8;HIN=c|stopcheck|--hook"
+"KIT_TAB=t8;HIN=c|stopcheck|--hook"
+"KIT_TAB=t9;HIN=a|stopcheck|--hook"
+"KIT_TAB=t6;HIN=a|stopcheck|--hook"
+"KIT_TAB=t6;HIN=b;CD=repo|stopcheck|--hook"
+"KIT_TAB=t6;HIN=a;CD=repo|stopcheck|--hook"
+"KIT_TAB=t6;HIN=c;CD=repo|stopcheck|--hook"
+"HIN=a|stopcheck|--hook"
+"KIT_TAB=t7|new|分工的新卡|--channel|herdr"
+"KIT_TAB=t7;HIN=a|stopcheck|--hook"
+"KIT_TAB=t8;HIN=a|stopcheck|--hook|--json"
 )
 ZS=(Asia/Taipei UTC America/Los_Angeles)
 P="$T/wstate"; SB="$T/sb"; SR="$T/sr"; cp -R "$S0" "$SB"; cp -R "$S0" "$SR"
 runk() { # runk MODE I ENVS ARGS... : one step on $P, its out, err, code in $T/o.MODE
-    local m=$1 i=$2 e=$3 ev=(); shift 3
+    local m=$1 i=$2 e=$3 ev=() hi=/dev/null cd="$T/files" x; shift 3
     case $e in NOTAB) ;; *) IFS=';' read -r -a ev <<< "$e";; esac
+    for x in ${ev[@]+"${ev[@]}"}; do case $x in HIN=*) hi="$T/files/hin-${x#HIN=}.json";; CD=*) cd="$T/${x#CD=}";; esac; done   # (the Stop hook's input, the folder it runs in)
     [ "$1" = pending ] || set -- task "$@"                            # (a step is kit task ..., or kit pending ...)
     rm -rf "$P"; cp -R "$T/s$m" "$P"; : > "$T/hc.$m"
-    ( cd "$T/files" && env -u KIT_TAB -u HC_TERMINAL_ID ${ev[@]+"${ev[@]}"} AGENTKIT_CONFIG="$P" HCLOG="$T/hc.$m" KIT_RS_NOW=$((B0 + 1000 + i * 37)) TZ=${ZS[$((i % 3))]} PATH="$FX" \
-        KIT_RS=$( [ "$m" = b ] && echo off || echo "$F/kit-rs") "$KIT" "$@" > "$T/o.$m" 2> "$T/e.$m"; echo $? > "$T/c.$m" )
+    ( cd "$cd" && env -u KIT_TAB -u HC_TERMINAL_ID ${ev[@]+"${ev[@]}"} AGENTKIT_CONFIG="$P" HCLOG="$T/hc.$m" KIT_RS_NOW=$((B0 + 1000 + i * 37)) TZ=${ZS[$((i % 3))]} PATH="$FX" \
+        KIT_RS=$( [ "$m" = b ] && echo off || echo "$F/kit-rs") "$KIT" "$@" < "$hi" > "$T/o.$m" 2> "$T/e.$m"; echo $? > "$T/c.$m" )
     rm -rf "$T/s$m"; mv "$P" "$T/s$m"
 }
 nc=0; nd=0; i=0
 for st in "${STEPS[@]}"; do
     i=$((i + 1)); IFS='|' read -r -a a <<< "$st"; e=${a[0]}; a=("${a[@]:1}")
     runk b $i "$e" "${a[@]}"; runk r $i "$e" "${a[@]}"
+    case $st in *"|stopcheck|--hook"*) cat "$T/o.r" >> "$T/hook.out";; esac
     for x in o e c hc; do nc=$((nc + 1)); cmp -s "$T/$x.b" "$T/$x.r" || { nd=$((nd + 1)); echo "  step $i ($st): $x differs"; diff "$T/$x.b" "$T/$x.r" | head -8; }; done
     nc=$((nc + 1)); d=$(diff -r "$T/sb" "$T/sr" 2>&1) || { nd=$((nd + 1)); echo "  step $i ($st): state differs"; printf '%s\n' "$d" | head -12; cp -R "$T/sb/." "$T/sr/"; }   # (one difference reported once)
 done
 nrs=$(awk '$1 != 3' "$T/rs-exit" | wc -l | tr -d ' '); nb=$(awk '$1 == 3' "$T/rs-exit" | wc -l | tr -d ' ')
 echo "kit-rs writes: ${#STEPS[@]} steps, $nc compared, $nd differ; kit-rs did $nrs, left $nb to bash (exit 3)"
 check "task say/act steps: kit-rs the same bytes as bash: out, err, exit code, hc's log, the state folder ($nc compared, $nd differ)" '[ $nd = 0 ] && [ $nc -gt 300 ]'
+check "stopcheck --hook by kit-rs: what is left blocks once, commits with no card block (2: one naming this tab, one with none), said_nudge after kit-rs (exit 4) blocks" 'grep -q "這格還有任務上的事沒做完：" "$T/hook.out" && grep -q "這一輪 commit 了 2 個" "$T/hook.out" && grep -q "要站長做的事掛成題目" "$T/hook.out" && grep -q "^4 task stopcheck" "$T/rs-exit" && grep -q "^stopat	" "$T/sr/tabs/t6/tab.tsv"'
 check "kit-rs did most of them itself (a far card, a parent's tab, an open split meeting, new --from-msg, set sent: bash)" '[ "$nrs" -ge $(( ${#STEPS[@]} - 8 )) ] && [ "$nb" -ge 3 ]'
 check "kit-rs ran kit event back for an answer and a review (events.tsv, met lines), as bash does" 'grep -q "	ask	t8	answered	" "$T/sr/notes/tasks/events.tsv" && grep -q "	review	abc1234def	ok	" "$T/sr/notes/tasks/events.tsv"'
 check "act:<card>#<action>: met by that action done (kit event act), one done before the wait met at once" 'grep -q "	act	5#1	done	" "$T/sr/notes/tasks/events.tsv" && grep -q "	met	.*設等待前就做完了：#1 行動 1 做完" "$T/sr/notes/tasks/1.tsv" && grep -q "	met	.*設等待前就做完了：#1 行動 5 做完	.*|drop$" "$T/sr/notes/tasks/1.tsv"'
