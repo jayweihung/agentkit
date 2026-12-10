@@ -10322,7 +10322,7 @@ cmd_approve() { # kit approve [<approvals repo>] <source clone>... [--key <ssh k
     fi
     { echo "# agentkit approvals - signed with kit approve; do not edit by hand"
       echo "serial: $serial"
-      LC_ALL=C sort "$tmp"; } > "$f"
+      LC_ALL=C sort "$tmp"; } 2>/dev/null > "$f" || { rm -f "$tmp"; die "沒辦法寫 ${f}，沒有簽章也沒有 commit"; }   # (not the old list signed again)
     rm -f "$tmp" "$f.sig"
     ssh-keygen -Y sign -q -f "$key" -n agentkit "$f" || die "簽章失敗"
     git -C "$dir" add approved.txt approved.txt.sig && git -C "$dir" commit -q -m "approve serial $serial" || die "commit 失敗"

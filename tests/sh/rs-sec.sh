@@ -244,6 +244,8 @@ acase s08 s08 "$AP/appr" "$AP/srcA" --key "$K/key" --yes
 acase sx sx "$AP/appr" "$AP/srcA" --key "$K/key" --yes
 acase crlf crlf "$AP/appr" "$AP/srcA" --key "$K/key" --yes
 CDPATH=$AP acase cdpath none "$AP/appr" "$AP/srcA" --key "$K/key" --yes
+rof() { printf 'serial: 3\nsrcB 2222\n' > "$AP/appr/approved.txt"; git -C "$AP/appr" add -A; git -C "$AP/appr" commit -qm old; chmod 444 "$AP/appr/approved.txt"; }
+[ "$(id -u)" = 0 ] || acase readonly rof "$AP/appr" "$AP/srcA" --key "$K/key" --yes
 if command -v setsid >/dev/null 2>&1; then AHOW=setsid acase notty none "$AP/appr" "$AP/srcA" --key "$K/key"; else echo "skip: no setsid (kit approve with no terminal)"; fi
 if script --version 2>&1 | grep -q util-linux; then AHOW=y acase tty-yes none "$AP/appr" "$AP/srcA" --key "$K/key"; AHOW=n acase tty-no none "$AP/appr" "$AP/srcA" --key "$K/key"
 else echo "skip: no util-linux script (kit approve answered on a terminal)"; fi
@@ -254,6 +256,7 @@ check "kit approve by kit-rs: signed (the signature checks out), committed, the 
     ar relative | grep -qxF "$(printf "sign\tkey\t%s" "$K/key")" && ar changed | grep -qxF "serial: 2" && ar changed | grep -q "four" && ar push | grep -qF "推上去了"'
 check "kit approve by kit-rs: stops (exit 1, nothing signed) on uncommitted changes, no clone, no key, a key that is not one, a commit refused, no terminal or not yes" '
     for c in dirty notclone nokey keyarg keymissing apprnotgit usage usage1 badkey hook pushfail $(command -v setsid >/dev/null && echo notty); do ar $c | grep -q "^== rc 1" || { echo "  $c"; exit 1; }; done &&
+    { [ "$(id -u)" = 0 ] || { ar readonly | grep -q "^== rc 1" && ar readonly | grep -qF "kit: 沒辦法寫 $AP/appr/approved.txt，沒有簽章也沒有 commit" && ar readonly | grep -qx "== sig  " && ar readonly | grep -qxF "serial: 3"; }; } &&
     ar dirty | grep -qF "有還沒 commit 的改動" && ar badkey | grep -qF "kit: 簽章失敗" && ar hook | grep -qF "kit: commit 失敗" && ar pushfail | grep -qF "但推不上去" && ar unpushed | grep -qF "還沒 push 到任何遠端"'
 check "kit approve: kit-rs gives bash only a serial its \$(( )) reads its own way (08, x7, a CR after it) and CDPATH" '[ "$(grep -c "^approve-odd" "$FALL")" = 4 ]'
 [ -z "${KIT_RS_LOG:-}" ] || cat "$FALL" >> "$KIT_RS_LOG"

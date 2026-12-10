@@ -247,7 +247,9 @@ pub fn main(a: &[B]) -> i32 {
         o.extend_from_slice(l);
         o.push(b'\n');
     }
-    let _ = std::fs::write(bp(&f), &o);
+    if std::fs::write(bp(&f), &o).is_err() {
+        return die(&cat(&["沒辦法寫 ".as_bytes(), &f, "，沒有簽章也沒有 commit".as_bytes()])); // (not the old list signed again)
+    }
     let _ = std::fs::remove_file(bp(&cat(&[&f, b".sig"])));
     if !run("ssh-keygen", &[b"-Y", b"sign", b"-q", b"-f", &key, b"-n", b"agentkit", &f], true) {
         return die("簽章失敗".as_bytes());
