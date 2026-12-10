@@ -21,7 +21,7 @@ check "export-self keeps tests, .gitattributes, .gitignore, kit" '[ -f "$EX/test
 if git -C "$HERE/.." rev-parse --git-dir >/dev/null 2>&1; then
     mkdir -p "$T/exhome"; out=$(HOME="$T/exhome" "$KIT" export-self "$T/exself" 2>&1); rc=$?
     check "export-self: kit's own repo exports (nothing in it names GitHub)" '[ $rc -eq 0 ] && [ -f "$T/exself/VERSION" ] || { echo "$out" | grep "export-self:" | head -n 5; false; }'
-    check "export-self: kit's own repo exports only kit (no screen program's add-ons)" '[ "$(cd "$T/exself" && ls -A | LC_ALL=C sort | tr "\n" " ")" = ".gitattributes .gitignore INSTALL.md README.md VERSION docs templates tests tools unix windows " ]'
+    check "export-self: kit's own repo exports only kit (no screen program's add-ons)" '[ "$(cd "$T/exself" && ls -A | LC_ALL=C sort | tr "\n" " ")" = ".gitattributes .gitignore INSTALL.md README.md VERSION docs rs templates tests tools unix windows " ]'
 fi
 check "export-self leaves out untracked files" '[ ! -e "$EX/untracked.md" ]'
 check "export-self writes VERSION" '[ "$(cat "$EX/VERSION")" = 0.4.0+gitea.12 ]'
