@@ -4,6 +4,17 @@
 更新：`kit self-update`，再 `kit sync`；終端機程式整個關掉重開。
 **每台跑 agent 的電腦或主機都要更新**（例如連到的 Linux），不然那台的 agent 用不到新功能。
 
+## 0.32.47（2026-12-11）
+
+更新後要做：每台（Mac、Linux）`kit self-update`、`kit sync`。Windows 照舊由 kit.ps1 做這些（kit-rs.exe 也一起更新）。有用核准紀錄（approvals=）的帳號（例如 root），更新後照常 `kit sync` 就好，不用重簽。
+
+- **辦公室指令交給 kit-rs（#291）**：`kit office say`、`report`、`metrics`（含 `--raw`）、`kit channel set`／`join`／`leave`／`say`、`kit tab show`、`kit agents`、`kit agent`（add、rm、delete）都改由 kit-rs 做，寫的檔案、送的訊息、印的字跟舊版 bash 逐字一樣。「新的一句話」送主管、頻道的「站長問」改成馬上送。
+- **kit sync 大部分交給 kit-rs（#291）**：CLAUDE.md／AGENTS.md、skill、各工具的 MCP、Codex 的 config.toml、Codex 和 omp 的鉤子、外掛、settings.json、只能透過 kit 的封鎖，還有抓來源（git pull／clone、引用的來源、核准版本）和 `--dry-run`／`--expect` 的清單，都由 kit-rs 做。編譯機量：一次 kit sync 2.9 秒→0.27 秒。還在 bash 的：各資料夾自己的（kit add --dir）、版本紀錄。
+- **kit push 交給 kit-rs（#291）**：送出（開 PR 或 push: direct 直接推）、`--dry-run`、`--json` 全部由 kit-rs 做，git 和 curl 的呼叫、印的字跟 bash 一樣。`kit push --dry-run` 128 ms→14 ms。另外兩點：KIT_GITEA_API 是 http:// 時會提醒 token 用明文送出（只提醒，不擋）；上次 push 被強制結束留下的暫存資料夾（裡面有 Gitea token），下次 push 會先清掉（只清自己的、超過一分鐘的 kit-push.*）。
+- **核准紀錄更安全（資安）**：驗過 approved.txt 的簽章之後，kit 只用剛剛驗過的那份內容，不再回頭重讀檔案；以前驗完到讀取之間如果有人換掉檔案，可能用到沒簽過的清單。bash 和 kit-rs 都改了，`kit status --json` 的核准清單也是。
+- **settings.json 是捷徑時不再寫穿**：dotfiles 把 ~/.claude/settings.json 做成捷徑的話，kit 以前直接改捷徑指到的檔，改到一半當掉會留下壞掉的 JSON（團隊的禁止規則就失效）。現在先寫暫存檔、整份換上去，捷徑留著。
+- **kit-rs 當掉時由 bash 補做**：kit sync 的某一段 kit-rs 當掉（或被強制結束），bash 會把那段再做一次並說一聲；每個檔都是整份換上，補做的範圍不會比原本大。上次當掉留下的暫存複本，下次 sync 會清掉（只清超過一分鐘、而且裡面最近一分鐘都沒動過的）。
+
 ## 0.32.46（2026-12-10）
 
 更新後要做：每台（Mac、Linux、Windows 都要）`kit self-update`、`kit sync`。Windows 這版起也放新版 kit 的執行檔 kit-rs.exe（核對過 sha256 才用），放不了就照舊全用 kit.ps1。要通知分級，那台的 hc 要是新版；舊的 hc 照舊送，不會漏。
