@@ -446,6 +446,9 @@ pub fn pending_main(args: &[B]) -> i32 {
         None => PathBuf::from(std::env::var_os("HOME").unwrap_or_default()).join(".config/agentkit"),
     };
     let sh = Sh::new(conf);
+    if pend_far_ps(&sh) && matches!(args, [x] if !sh.conf.join("notes/pending").join(p(x)).is_file()) {
+        return 3;
+    }
     let mut r = Run::new(&sh, !env("QUIET").is_empty(), false);
     match r.pending_done(args) {
         Ok(()) => 0,
@@ -523,6 +526,9 @@ pub fn add_main(args: &[B]) -> i32 {
         None => PathBuf::from(std::env::var_os("HOME").unwrap_or_default()).join(".config/agentkit"),
     };
     let sh = Sh::new(conf);
+    if pend_far_ps(&sh) {
+        return 3;
+    }
     let mut r = Run::new(&sh, !env("QUIET").is_empty(), false);
     match r.pending_add(args) {
         Ok(()) => 0,
@@ -533,6 +539,13 @@ pub fn add_main(args: &[B]) -> i32 {
             1
         }
     }
+}
+
+/// kit pending add|done handed over by kit.ps1 (kit.cmd, Git Bash's kit: KIT_RS_PS1) with the questions on office.conf's tasks=
+/// machine: 3, kit.ps1's Pend-Far forwards it there (unix/kit's pend_far did before it got here). 3 not logged (fallback):
+/// only kit.ps1's tests reach it off Windows, so tests/rs-todo.txt could not list it for both runs, with pwsh and without
+fn pend_far_ps(sh: &Sh) -> bool {
+    !env("KIT_RS_PS1").is_empty() && env("KIT_TASKS_HERE").is_empty() && !sh.office_get("tasks").is_empty()
 }
 
 /// tr '\t\r\n' '   ' | sed 's/^ *//; s/ *$//'
@@ -1780,10 +1793,12 @@ impl<'a> Run<'a> {
     fn kit_io(&self, args: &[&[u8]], envs: &[(&str, &[u8])], err: bool) -> bool {
         use crate::os::OsStrExt;
         let k = std::env::var_os("KIT_RS_SH").filter(|v| !v.is_empty()).unwrap_or_else(|| "kit".into());
-        // (Windows: the kit.ps1 that handed this over, KIT_RS_PS1; kit there is a .cmd Command::new does not find)
-        let mut c = match std::env::var_os("KIT_RS_PS1").filter(|v| cfg!(windows) && !v.is_empty()) {
+        // (the kit.ps1 that handed this over, KIT_RS_PS1: on Windows kit is a .cmd Command::new does not find; elsewhere
+        // (kit.ps1 under pwsh, its tests) the kit on PATH is not that one; unix/kit's KIT_RS_SH first there)
+        let ps1 = std::env::var_os("KIT_RS_PS1").filter(|v| !v.is_empty() && (cfg!(windows) || std::env::var_os("KIT_RS_SH").is_none_or(|s| s.is_empty())));
+        let mut c = match ps1 {
             Some(ps1) => {
-                let mut c = Command::new("powershell");
+                let mut c = Command::new(if cfg!(windows) { "powershell" } else { "pwsh" });
                 c.args(["-NoProfile", "-ExecutionPolicy", "Bypass", "-File"]).arg(ps1);
                 c
             }
