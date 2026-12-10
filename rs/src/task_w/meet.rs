@@ -326,7 +326,7 @@ impl<'a> Run<'a> {
         self.sh.conf.join("notes/channels").join(p(&bb!(ch, ".tsv")))
     }
     /// CHAN_AWK's messages (say and reply lines) of channel CH: (kind, agent, tab, text) each
-    fn chan_msgs(&self, ch: &[u8]) -> Vec<(B, B, B, B)> {
+    pub(super) fn chan_msgs(&self, ch: &[u8]) -> Vec<(B, B, B, B)> {
         let d = std::fs::read(self.chan_file(ch)).unwrap_or_default();
         lines(&d)
             .filter_map(|l| {
@@ -347,7 +347,7 @@ impl<'a> Run<'a> {
         Ok(m[n10(id) as usize - 1].clone())
     }
     /// a line on channel CH's log (task_add there, as this tab)
-    fn chan_add(&mut self, ch: &[u8], kind: &[u8], text: &[u8], extra: &[u8]) -> R<()> {
+    pub(super) fn chan_add(&mut self, ch: &[u8], kind: &[u8], text: &[u8], extra: &[u8]) -> R<()> {
         let _ = std::fs::create_dir_all(self.sh.conf.join("notes/channels"));
         let cf = self.chan_file(ch);
         let tf = std::mem::replace(&mut self.tf, cf);

@@ -30,6 +30,9 @@ fn main() {
     if raw.len() >= 2 && raw[0] == b"task" && raw[1] == b"stopcheck" {
         std::process::exit(kit_rs::stop::main(&raw[2..])); // 4: said_nudge left to unix/kit (stop.rs)
     }
+    if raw.len() >= 2 && raw[0] == b"channel" && raw[1] == b"reply" {
+        std::process::exit(kit_rs::task_w::chan::reply_main(&raw[2..])); // a write: its words straight out; 3: bash's
+    }
     if !raw.is_empty() && raw[0] == b"event" {
         std::process::exit(kit_rs::task_w::event_main(&raw[1..]));
     }

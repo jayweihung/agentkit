@@ -73,6 +73,7 @@ mkdir -p "$S0/notes/pending/.answered"; printf '%s\n' "$((B0 + 100000))" "好的
 H64=$(printf 'x' | { sha256sum 2>/dev/null || shasum -a 256; } | cut -c1-64)
 { tl "$(t 65)" new dev t7 "審檔的卡" ""; tl "$(t 66)" act dev t7 "等審檔" "|"; tl "$(t 67)" wait dev t7 "review:$H64" "1|"; } > "$TD/7.tsv"
 printf 'x' > "$T/files/審.html"
+mkdir -p "$S0/notes/channels"; { tl "$(t 80)" say dev t7 "問 1" ""; tl "$(t 81)" say "" "" "站長問" ""; tl "$(t 82)" say qa "" "qa 問" ""; } > "$S0/notes/channels/ops.tsv"   # (kit channel reply)
 # kit event (#291): a card whose actions wait for each kind (11), a repository whose commits name card 4's actions (Action:)
 { tl "$(t 120)" new dev t7 "事件的卡" herdr; tl "$(t 121)" take dev t7 "" ""; k=0
   for w in "等 ci|ci:feed1234" "等 on|on:ev-1" "等 rebase|ci:dada1111|qa" "等上線|deploy:31" "等 PR|pr:41" "等卡住的 PR|pr:51" "等審|review:5eed5eed" "等 q9|ask:q9" "等 build|on:build-9"; do
@@ -397,6 +398,13 @@ STEPS=(
 "KIT_TAB=t7|check-commit|nofile"
 "KIT_TAB=t7;KIT_CI=1|check-commit|c2"
 "BIG|event|on|big-1|done"
+"KIT_TAB=t8|channel|reply|ops|1|好的，我來"
+"KIT_TAB=t7|channel|reply|ops|1|--json|自己回"
+"KIT_TAB=t9|channel|reply|ops|3|回 qa|--json"
+"KIT_TAB=t7|channel|reply|ops|2|回站長"
+"KIT_TAB=t7|channel|reply|ops|99|沒有這則"
+"KIT_TAB=t7|channel|reply|ops|x|--json|編號錯"
+"KIT_TAB=t8|channel|reply|ops|02|--|-前面有橫線"
 )
 ZS=(Asia/Taipei UTC America/Los_Angeles)
 P="$T/wstate"; SB="$T/sb"; SR="$T/sr"; cp -R "$S0" "$SB"; cp -R "$S0" "$SR"
@@ -404,7 +412,7 @@ runk() { # runk MODE I ENVS ARGS... : one step on $P, its out, err, code in $T/o
     local m=$1 i=$2 e=$3 ev=() hi=/dev/null cd="$T/files" x; shift 3
     case $e in NOTAB) ;; BIG) x="$T/s$m/notes/tasks/events.tsv"; { printf '%s\tci\tf00\tok\t\t\t\n' $(seq 1 5001); cat "$x"; } > "$x.n" && mv "$x.n" "$x";; *) IFS=';' read -r -a ev <<< "$e";; esac   # (BIG: events.tsv over 5000 lines, the oldest made up: the newest 4000 kept)
     for x in ${ev[@]+"${ev[@]}"}; do case $x in HIN=*) hi="$T/files/hin-${x#HIN=}.json";; CD=*) cd="$T/${x#CD=}";; esac; done   # (the Stop hook's input, the folder it runs in)
-    case $1 in pending|event) ;; *) set -- task "$@";; esac           # (a step is kit task ..., kit pending ... or kit event ...)
+    case $1 in pending|event|channel) ;; *) set -- task "$@";; esac           # (a step is kit task ..., kit pending ... or kit event ...)
     rm -rf "$P"; cp -R "$T/s$m" "$P"; : > "$T/hc.$m"
     ( cd "$cd" && env -u KIT_TAB -u HC_TERMINAL_ID ${ev[@]+"${ev[@]}"} AGENTKIT_CONFIG="$P" HCLOG="$T/hc.$m" KIT_RS_NOW=$((B0 + 1000 + i * 37)) TZ=${ZS[$((i % 3))]} PATH="$FX" \
         KIT_RS=$( [ "$m" = b ] && echo off || echo "$F/kit-rs") "$KIT" "$@" < "$hi" > "$T/o.$m" 2> "$T/e.$m"; echo $? > "$T/c.$m" )

@@ -14,6 +14,7 @@ macro_rules! bb {
 }
 
 mod ev;
+pub mod chan;
 pub mod far;
 pub mod meet;
 pub use ev::event_main;
