@@ -5,7 +5,7 @@
 kit office mine: a question on a card reads "#N 卡名：<question>" in the text list (0.32.42); kit office mine is not in kit-rs (only the patrol mode of TASK_AWK it reads the cards with is, #291; the channels, the questions are not): the prefix goes with it
 kit office patrol: the rest of it (side actions, boss_take with its one awk for all the cards, rca_check, the wakes and nudges; made faster in bash for #291) is not in kit-rs, only its card scan (TASK_AWK patrol, autodone)
 kit office patrol: office.conf reviewer= stuck at a prompt or not live for KIT_REVIEW_STUCK minutes: its open actions given to reviewer.backup=, told when it is back (0.32.42, #275)
-[far-cards] task say|act|new|take|set|done, event: the cards on another machine (office.conf tasks=, --on <machine>, TASK_ON): task_far over hc exec
+[far-cards] task say|act|new|take|set|done, event, and the reads unix/kit hands over first (task list, show, stopcheck --json, pending, pending --json): the cards on another machine (office.conf tasks=, --on <machine>, TASK_ON): task_far (pend_far) over hc exec
 [shot-in] task say|act: --shot bytes sent from another machine (KIT_SHOT_IN=1, base64 on stdin)
 [split-meeting] task act: --agent while this tab's 分工 meeting is open: the meeting settled (meetend, meet_unqueue, split_chan)
 [from-msg] task new: --from-msg (a channel's message quoted on the card, chan_reply)
@@ -20,3 +20,4 @@ task stopcheck: what it does besides the list stays unix/kit's, around kit-rs: b
 [review-file] task act: --wait review:<a file> that is not there: bash says so in its own words
 [read-no-card] task show N --json: no such card (bash says so)
 [read-usage] task list|show, pending: words kit-rs does not take (bash says them)
+[read-since] task list --since: not N followed by m, h or d (bash says so; unix/kit hands task list to kit-rs before it looks)

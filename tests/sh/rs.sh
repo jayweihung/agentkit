@@ -178,4 +178,24 @@ printf '#!/bin/sh\n[ "$1" = --commit ] && { echo %s; exit 0; }\necho "{\\"tasks\
 a=$(AGENTKIT_CONFIG=$C KIT_RS=$T/badrs KIT_RS_CHECK=1 KIT_RS_CHECK_LOG=$T/bad.log "$KIT" task list --json 2>"$T/bad.err")
 check "KIT_RS_CHECK=1: a difference said on stderr and in the log; bash's printed" '[ "$a" = "$b" ] && grep -q "not the same as bash" "$T/bad.err" && grep -q "^DIFF" "$T/bad.log"'
 
+# ---------- unix/kit hands the reads to kit-rs before it reads the rest of itself (#291); the cards elsewhere: bash forwards ----------
+printf '#!/bin/sh\n[ "$1" = --commit ] || echo "${KIT_RS_SH:+early} $*" >> "%s"\n"%s" "$@"; s=$?\n[ "$1" = --commit ] || echo "exit $s" >> "%s"\nexit $s\n' "$T/rsw.log" "$RS" "$T/rsw.log" > "$T/rsw"; chmod +x "$T/rsw"
+er=0; for a in "task list --json" "task list" "task show 1 --json" "pending --json" "pending" "task stopcheck --json"; do
+    : > "$T/rsw.log"; x=$(cd "$T" && AGENTKIT_CONFIG=$C KIT_RS=$T/rsw KIT_TAB=t2 KIT_RS_NOW=$((B0 + 4000)) PATH=$FX "$KIT" $a 2>&1; echo ".$?")
+    y=$(cd "$T" && AGENTKIT_CONFIG=$C KIT_RS=off KIT_TAB=t2 KIT_RS_NOW=$((B0 + 4000)) PATH=$FX "$KIT" $a 2>&1; echo ".$?")
+    [ "$x" = "$y" ] && [ "$(cat "$T/rsw.log")" = "$(printf 'early %s\nexit 0' "$a")" ] || { er=$((er + 1)); echo "  not early or not the same: kit $a: $(cat "$T/rsw.log")"; }
+done
+check "unix/kit: task list, show, stopcheck --json, pending (--json): kit-rs first, once, the same bytes as bash" '[ $er = 0 ]'
+cp "$C/office.conf" "$T/office.keep"; printf 'tasks=far1\n' >> "$C/office.conf"; er=0
+for a in "task list --json" "task show 1 --json" "pending --json" "pending" "task stopcheck --json" "TASK_ON task list --json" "--on task list --json"; do
+    : > "$T/rsw.log"; set -- $a; e=""; case $1 in TASK_ON) e=far2; shift;; --on) shift; set -- "$@" --on far2;; esac
+    [ -z "$e" ] || cp "$T/office.keep" "$C/office.conf"
+    x=$(cd "$T" && AGENTKIT_CONFIG=$C TASK_ON=$e KIT_RS=$T/rsw KIT_TAB=t2 PATH=$FX "$KIT" "$@" 2>&1; echo ".$?")
+    y=$(cd "$T" && AGENTKIT_CONFIG=$C TASK_ON=$e KIT_RS=off KIT_TAB=t2 PATH=$FX "$KIT" "$@" 2>&1; echo ".$?")
+    [ -z "$e" ] || printf 'tasks=far1\n' >> "$C/office.conf"
+    [ "$x" = "$y" ] && [ "$(head -n 1 "$T/rsw.log" | cut -c1-6)" = "early " ] && [ "$(sed -n 2p "$T/rsw.log")" = "exit 3" ] || { er=$((er + 1)); echo "  kit-rs did it, or not as bash: kit $a: $(cat "$T/rsw.log")"; }
+done
+cp "$T/office.keep" "$C/office.conf"
+check "the cards on another machine (tasks=, TASK_ON, --on): kit-rs says 3, bash forwards them as before" '[ $er = 0 ]'
+
 finish

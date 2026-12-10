@@ -136,6 +136,18 @@ impl Kit {
         Some(Card::from_bytes(n, &d).render(&c, Mode::Show).unwrap_or_default())
     }
 
+    /// pend_prune: the questions whose agent is gone (or with no question) taken out, as unix/kit does before its list.
+    pub fn pend_prune(self) -> Kit {
+        let d = self.pend_dir();
+        let items = pending::read_all(&d);
+        for x in pending::ids(&d) {
+            if !items.iter().any(|p| p.id == x) {
+                let _ = std::fs::remove_file(d.join(sh::p(&x)));
+            }
+        }
+        self
+    }
+
     /// pend_json: a line a question that waits (kit status --json's pending has them too).
     pub fn pending_lines(&self) -> B {
         let items = pending::read_all(&self.pend_dir());

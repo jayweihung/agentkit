@@ -34,6 +34,15 @@ fn main() {
     }
     let a: Vec<String> = std::env::args().skip(1).collect();
     let a: Vec<&str> = a.iter().map(|s| s.as_str()).collect();
+    // the cards on another machine (office.conf tasks=, TASK_ON; KIT_TASKS_HERE: asked from there): bash forwards it (unix/kit
+    // hands these over before it looks, #291; task list --status, pending --lines: kit status's parts, this machine's own)
+    let read = matches!(a.as_slice(), ["task", "list" | "show", ..] | ["pending"] | ["pending", "--json"]) && !a.iter().any(|x| matches!(*x, "--status" | "--patrol" | "--autodone"));
+    if read && std::env::var_os("KIT_TASKS_HERE").map_or(true, |v| v.is_empty()) {
+        let on = a[0] == "task" && std::env::var_os("TASK_ON").is_some_and(|v| !v.is_empty());
+        if on || !kit_rs::sh::Sh::new(Kit::from_env().conf).office_get("tasks").is_empty() {
+            not_here("far-cards")
+        }
+    }
     match a.as_slice() {
         ["--commit"] => out(format!("{}\n", env!("KIT_COMMIT")).as_bytes()),
         // kit office patrol's and mine's (unix/kit's TASK_AWK patrol, autodone): TASK_IDLE, TASK_ACTIDLE, TASK_EVS, TASK_DOWN (down_win: from TAB to), TASK_MINE
@@ -91,8 +100,8 @@ fn main() {
         ["task", "list", "--status"] => out(&Kit::from_env().task_status(false)),
         ["task", "list", "--status", "--lite"] => out(&Kit::from_env().task_status(true)),
         ["pending", "--lines"] => out(&Kit::from_env().pending_lines()),
-        ["pending", "--json"] => out(&Kit::from_env().pending_json()),
-        ["pending"] => out(&Kit::from_env().pending_text()),
+        ["pending", "--json"] => out(&Kit::from_env().pend_prune().pending_json()),
+        ["pending"] => out(&Kit::from_env().pend_prune().pending_text()),
         _ => not_here("read-usage"),
     }
 }

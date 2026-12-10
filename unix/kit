@@ -19,15 +19,19 @@ KIT_LIB=$(cd "$(dirname "$0")" && pwd)
 # kit task say|act|new|set, kit event in a tab (#291): kit-rs of this commit (rs_ok) does it before bash reads the rest of
 # this file (reading it: most of a write's time); not there, or it said 3: bash below (no tab: rs_run asks it again, a
 # parent's tab found). No tab: KIT_RS_TOP unset, kit-rs says 3 unless told not to look (kit event: not asked here). take,
-# done (task_label after), pending done (pend_far first), kit event with no tab: rs_run only.
+# done (task_label after), pending done (pend_far first), kit event with no tab: rs_run only. The reads kit-rs has (task
+# list, show, stopcheck --json, pending, pending --json) too, but not with KIT_RS_CHECK (rs_try runs bash too and
+# compares); the cards on another machine: kit-rs says 3 (far-cards), bash forwards it.
 RS_3=
 case ${1:-}:${2:-}:${KIT_RS:-} in
     *:off) ;;
-    task:say:*|task:act:*|task:new:*|task:set:*|event:*) RS_BIN=${KIT_RS:-$KIT_LIB/kit-rs}
+    task:say:*|task:act:*|task:new:*|task:set:*|task:list:*|task:show:*|task:stopcheck:*|pending::*|pending:--json:*|event:*) RS_BIN=${KIT_RS:-$KIT_LIB/kit-rs}
+        case $1:${2:-}:${3:-}:$#:${KIT_RS_CHECK:-} in task:say:*|task:act:*|task:new:*|task:set:*|task:stopcheck:--json:3:|task:list:*:|task:show:*:|pending:*:|event:*) ;; *) RS_BIN=;; esac
         [ "$1" != event ] || [ -n "${KIT_TAB:-${HC_TERMINAL_ID:-}}" ] || RS_BIN=
-        [ -x "$RS_BIN" ] && { RS_C=$(cat "$KIT_LIB/.rev" 2>/dev/null) || RS_C=$(git -C "$KIT_LIB" rev-parse HEAD 2>/dev/null); } &&
+        [ -n "$RS_BIN" ] && [ -x "$RS_BIN" ] && { RS_C=$(cat "$KIT_LIB/.rev" 2>/dev/null) || RS_C=$(git -C "$KIT_LIB" rev-parse HEAD 2>/dev/null); } &&
             [ -n "$RS_C" ] && [ "$("$RS_BIN" --commit 2>/dev/null)" = "$RS_C" ] || RS_BIN=
         if [ -n "$RS_BIN" ]; then [ -n "${KIT_TAB:-${HC_TERMINAL_ID:-}}" ] && RS_3=1 || unset KIT_RS_TOP
+            case $1:${2:-} in task:say|task:act|task:new|task:set|event:*) ;; *) RS_3=;; esac   # (a read kit-rs said 3 to: rs_try asks it again, and it says 3 again)
             KIT_RS_SH=$0 "$RS_BIN" "$@"; RS_C=$?; [ $RS_C = 3 ] || exit $RS_C; fi;;   # (RS_3: rs_run's would be the same)
 esac
 KIT_VERSION=$(cat "$KIT_LIB/VERSION" 2>/dev/null || cat "$KIT_LIB/../VERSION" 2>/dev/null || echo dev)
