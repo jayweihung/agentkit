@@ -1,0 +1,17 @@
+# 一個 MCP server。兩種寫法選一種，另一種刪掉。
+# 密碼、token 不要寫在這裡：寫成 ${變數名}，值放在每台電腦自己的環境變數。
+# 別人給的設定（JSON、claude mcp add …）：存成檔案，用  kit new mcp --config 檔案  帶進來比較快。
+
+description: （這個 MCP 做什麼：Kit 面板會顯示這一行）
+
+# 1. 在這台電腦跑一個程式：
+command: （啟動 MCP server 的程式，例如 npx 或 uvx）
+args: []
+# env:
+#   API_TOKEN: ${API_TOKEN}
+
+# 2. 連到一個網址（把上面的 command、args、env 刪掉，打開下面幾行）：
+# type: http          # 或 sse
+# url: https://mcp.example.com/mcp
+# headers:
+#   Authorization: Bearer ${API_TOKEN}

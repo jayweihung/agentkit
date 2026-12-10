@@ -143,6 +143,9 @@ fn main() {
     if !raw.is_empty() && raw[0] == b"agent" {
         std::process::exit(kit_rs::agents::agent_main(&raw[1..])); // kit agent NAME add|rm|delete, a write (agents.rs); 3: bash's
     }
+    if !raw.is_empty() && matches!(raw[0].as_slice(), b"describe" | b"new" | b"tools") {
+        std::process::exit(kit_rs::gen::main(&raw)); // kit describe, new, tools (gen.rs); 3: bash's
+    }
     // Claude's status line and hooks (hooks.rs): what they hand over on stdin, their words straight out
     match raw.first().map(|x| x.as_slice()) {
         Some(b"statusline") => std::process::exit(kit_rs::hooks::statusline_main()),
