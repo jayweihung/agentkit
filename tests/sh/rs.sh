@@ -468,8 +468,18 @@ er=0; for step in 1 2 3 4; do
     x=$(cs r "$RS"); y=$(cs b off); [ "$x" = "$y" ] && [ "$(csf r)" = "$(csf b)" ] || { er=$((er + 1)); printf '  kit sync step %s:\n%s\n---\n%s\n' $step "$x$(csf r)" "$y$(csf b)" | head -60; }
 done
 check "kit sync: ~/.claude/settings.json by kit-rs, the same as bash's (file, backup, words, state.tsv; a rule taken out, a statusLine removed)" '[ $er = 0 ] && ! grep -q "^sync-claude" "$T/cs.fall" && grep -q "task sendcheck --hook" "$CS/r/home/.claude/settings.json"'
-printf 'deny\tBash(rm -rf *)\t1\n' >> "$CS/r/conf/state.tsv"; printf 'deny\tBash(rm -rf *)\t1\n' >> "$CS/b/conf/state.tsv"; x=$(cs r "$RS"); y=$(cs b off)
-check "kit sync: a deny rule kit keeps with a blank: kit-rs says 3 (sync-claude), bash's" '[ "$x" = "$y" ] && [ "$(csf r)" = "$(csf b)" ] && grep -q "^sync-claude" "$T/cs.fall"'
+# deny rules with blanks and * : one a line both ways (bash split them on blanks: "removed deny Bash(git" every kit sync)
+printf 'name: cs\nrequired:\n  rules: [r1]\n  tools:\n    deny: [WebFetch, "Bash(git push --force)", "Bash(rm -rf *)"]\n' > "$CS/src/kit.yaml"
+er=0; for step in 1 2 3; do
+    [ $step != 3 ] || printf 'name: cs\nrequired:\n  rules: [r1]\n  tools:\n    deny: [WebFetch]\n' > "$CS/src/kit.yaml"
+    x=$(cs r "$RS"); y=$(cs b off); [ "$x" = "$y" ] && [ "$(csf r)" = "$(csf b)" ] || { er=$((er + 1)); printf '  kit sync deny step %s:\n%s\n---\n%s\n' $step "$x$(csf r)" "$y$(csf b)" | head -60; }
+    case $step in
+        1) grep -q '"Bash(rm -rf \*)"' "$CS/b/home/.claude/settings.json" || er=$((er + 1));;
+        2) case $y in *"removed deny"*) er=$((er + 1));; esac;;
+        3) printf '%s\n' "$y" | grep -qxF '  removed deny Bash(git push --force)' && ! grep -q 'Bash(' "$CS/b/home/.claude/settings.json" "$CS/b/conf/state.tsv" || er=$((er + 1));;
+    esac
+done
+check "kit sync: deny rules with blanks and * kept one a line (not \"removed deny Bash(git\" every sync), taken out whole; kit-rs the same" '[ $er = 0 ] && ! grep -q "^sync-claude" "$T/cs.fall"'
 [ -z "${KIT_RS_LOG:-}" ] || cat "$T/cs.fall" >> "$KIT_RS_LOG"
 
 finish

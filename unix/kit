@@ -1443,11 +1443,14 @@ claude_settings_sh() { # claude_settings_sh COMPACT : (apply_claude's) the team'
     done <<EOF
 $deny
 EOF
-    for n in $(state_list deny); do
-        printf '%s\n' "$deny" | grep -qxF "$n" && continue
+    while IFS= read -r n; do                                 # (one a line: a rule may have blanks or * in it)
+        [ -n "$n" ] || continue
+        printf '%s\n' "$deny" | grep -qxF -- "$n" && continue
         printf 'rmstr\tpermissions.deny\t%s\n' "$n" >> "$ops"; del="$del$n
 "; say "  removed deny $n"
-    done
+    done <<EOF
+$(state_list deny)
+EOF
     # update automatically when Claude starts -> settings.json hooks.SessionStart; the context nearly full -> tell the
     # agent to write HANDOFF.md first (hooks.UserPromptSubmit); about to stop with work left on a task it took -> say so,
     # once for each set of what is left (hooks.Stop: kit task stopcheck --hook); hc send to another tab names the card

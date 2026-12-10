@@ -1,7 +1,6 @@
 //! kit sync's ~/.claude/settings.json (apply_claude's part after the plugins, unix/kit's claude_settings): the team's tool deny
 //! rules, kit's five hooks, its statusLine and the team's compact, written in one json_edit (json.rs) with its backup, the empty
-//! ones pruned, state.tsv after. Worked out in memory first: anything bash would say in its own way (a deny rule bash splits on
-//! blanks or globs, an edit json.awk refuses, a file that keeps changing) is exit 3 before a byte is written or said.
+//! ones pruned, state.tsv after. Worked out in memory first: anything bash would say in its own way (an edit json.awk refuses, a file that keeps changing) is exit 3 before a byte is written or said.
 use crate::card::B;
 use crate::check::Ck;
 use crate::items::State;
@@ -181,12 +180,9 @@ fn run() -> R<()> {
         add.push(n.clone());
         say(&mut out, &cat(&[b"  deny ", n]));
     }
-    // for n in $(state_list deny): its words (a rule with a blank, a glob character or a - first: bash's own way)
+    // the ones kit put that the sources no longer want (one a line: a rule may have blanks or * in it)
     for n in st.list(b"deny") {
-        if n.iter().any(|c| b" \t*?[".contains(c)) || n.first() == Some(&b'-') || n.is_empty() {
-            return Err("sync-claude");
-        }
-        if deny.contains(&n) {
+        if n.is_empty() || deny.contains(&n) {
             continue;
         }
         ops.extend_from_slice(&cat(&[b"rmstr\tpermissions.deny\t", &n, b"\n"]));
