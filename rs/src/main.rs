@@ -156,6 +156,10 @@ fn main() {
     if !raw.is_empty() && raw[0] == b"sync" {
         std::process::exit(kit_rs::sync::hook_main(&raw[1..])); // kit sync --hook with nothing to sync (sync.rs); 3: bash's
     }
+    #[cfg(unix)]
+    if !raw.is_empty() && raw[0] == b"collect" {
+        std::process::exit(kit_rs::collect::main(&raw[1..])); // kit collect, a write (collect.rs); 3: bash's
+    }
     if !raw.is_empty() && raw[0] == b"push" {
         std::process::exit(kit_rs::push::main(&raw[1..])); // kit push --status (push.rs); 3: the rest of kit push is bash's
     }

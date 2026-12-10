@@ -16,6 +16,8 @@ pub mod items;
 pub mod json;
 pub mod check;
 pub mod claude;
+#[cfg(unix)]
+pub mod collect;
 pub mod list;
 pub mod hold;
 pub mod gen;

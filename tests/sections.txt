@@ -48,7 +48,7 @@ note context : unix/kit:note_read unix/kit:codex_thread_of unix/kit:note_find un
     windows/kit.ps1:Note-Json windows/kit.ps1:Note-Ago windows/kit.ps1:Cmd-Note windows/kit.ps1:Pend-Prune
     windows/kit.ps1:Cmd-Pending
 note task task2 task3 task4 task5 task6 task7 task8 task9 task10 task11 task12 : unix/kit:dec_* unix/kit:cmd_decisions windows/kit.ps1:Dec-* windows/kit.ps1:Cmd-Decisions
-collect plugins : unix/kit:commit_day unix/kit:collect_dates unix/kit:url_id unix/kit:collect_allowed
+collect plugins rs-col : unix/kit:commit_day unix/kit:collect_dates unix/kit:url_id unix/kit:collect_allowed
     unix/kit:is_maintainer unix/kit:check_maintainer unix/kit:license_kind unix/kit:lock_get unix/kit:lock_set
     unix/kit:skill_dirs unix/kit:collect_license unix/kit:collect_scan unix/kit:remote_sha unix/kit:collect_cache
     unix/kit:collect_cached unix/kit:collect_keep unix/kit:web_repo unix/kit:cmd_collect unix/kit:collect_plugin
@@ -107,5 +107,5 @@ task task2 task3 task4 task5 task6 task7 task8 task9 task10 task11 task12 office
     windows/kit.ps1:Event-* windows/kit.ps1:Cmd-Event
 office : unix/kit:office_* unix/kit:cmd_office windows/kit.ps1:Office-* windows/kit.ps1:Cmd-Office
 ask-then task task2 task3 task4 task5 task6 task7 task8 task9 task10 task11 task12 : unix/kit:said_nudge windows/kit.ps1:Said-Nudge
-rs rs-write rs-office rs-push rs-src rs-sec rs-uni rs-tool rs-gen rs-addrm task task2 task3 task4 task5 task6 task7 task8 task9 task10 task11 task12 mech list-json api : rs/* unix/kit:rs_try unix/kit:rs_run tests/sh/rs.sh tests/sh/rs-write.sh tests/sh/rs-push.sh tests/sh/rs-src.sh tests/sh/rs-sec.sh tests/sh/rs-gold.txt tests/sh/rs-write-gold.txt
+rs rs-write rs-office rs-push rs-src rs-sec rs-uni rs-tool rs-col rs-gen rs-addrm task task2 task3 task4 task5 task6 task7 task8 task9 task10 task11 task12 mech list-json api : rs/* unix/kit:rs_try unix/kit:rs_run tests/sh/rs.sh tests/sh/rs-write.sh tests/sh/rs-push.sh tests/sh/rs-src.sh tests/sh/rs-sec.sh tests/sh/rs-gold.txt tests/sh/rs-write-gold.txt
 rs-hooks : tests/sh/rs-hooks-gold.txt
