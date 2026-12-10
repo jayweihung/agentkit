@@ -65,7 +65,7 @@ tree() { [ -d "$1" ] || return 0; ( cd "$1" && find . -print | LC_ALL=C sort | w
 state() {
     { echo "== rc $(cat "$P/rc")"; echo "== stdout"; nz < "$P/o"; echo "== stderr"; nz < "$P/e"
       echo "== src"; tree "$S"; echo "== src2"; tree "$P/src2"; echo "== lock"; cat "$S/third_party.lock" 2>/dev/null
-      echo "== cache"; ls "$C/cache/collect" 2>/dev/null; echo "== tmp"; ls -A "$P/tmp" | nz
+      echo "== cache"; ls "$C/cache/collect" 2>/dev/null; echo "== tmp"; ls -A "$P/tmp" | nz; echo "== outside"; ls "$P/victim" "$P/pwned" 2>&1 | sed "s#$P/##"
     } > "$R/$1"
 }
 n_case=0; bad=""; did=""; n_odd=0
@@ -187,8 +187,15 @@ case_ todir srcs "file://$U/foo" --to "$S" --look
 ODD=1 case_ odd_num none "file://$U/foo" --name 123
 oddlic() { mkdir -p "$U/ol"; sk "$U/ol" ol; printf "$MIT" > "$U/ol/LICENSE.md"; echo 'GNU GENERAL PUBLIC LICENSE' > "$U/ol/LICENSE-MIT"; mkrepo ol; }
 ODD=1 case_ odd_lic oddlic "file://$U/ol"
-oddskip() { plugagain; perl -pi -e 's#hooks/band.json,hooks/band#../x#' "$S/third_party.lock"; }
-ODD=1 case_ odd_skip oddskip up
+# the lock is the source's (a PR may change it): a skip that leaves the plugin, a URL git takes for an option: refused, nothing
+# removed outside (bash's rm -rf "$tmp/out/../../../victim" took $P/victim before), nothing run
+lockskip() { plugagain; echo keep > "$P/victim"; perl -pi -e 's#hooks/band.json,hooks/band#hooks/band,../../../victim#' "$S/third_party.lock"; }
+case_ lock_skip lockskip up
+lockskip2() { plugagain; perl -pi -e 's#hooks/band.json,hooks/band#,hooks#' "$S/third_party.lock"; }; case_ lock_skip_empty lockskip2 up
+lockskip3() { plugagain; perl -pi -e 's#hooks/band.json,hooks/band#/etc#' "$S/third_party.lock"; }; case_ lock_skip_abs lockskip3 up
+lockurl() { plugagain; perl -pi -e "s#\tfile://[^\t]*#\t--upload-pack=touch $P/pwned#" "$S/third_party.lock"; }; case_ lock_url lockurl up
+datesdash() { dates; printf 'y\t--upload-pack=touch %s/pwned\t.\t-\tabc\tMIT\t2020-01-01\nw\tfile://%s/foo\t.\t-\t--upload-pack=touch %s/pwned\tMIT\t2020-01-01\n' "$P" "$U" "$P" >> "$S/third_party.lock"; }
+case_ dates_dash datesdash --dates
 hookstr() { perl -pi -e 's#"hooks": \[[^]]*\]#"hooks": "./hooks/a.json"#' "$U/plug/.claude-plugin/plugin.json"; git -C "$U/plug" commit -qam s; }
 ODD=1 case_ odd_hookstr hookstr "file://$U/plug" --skip hooks/band
 globsrc() { printf 'name: src\ncollect_sources: [file://%s/*]\n' "$U" > "$S/kit.yaml"; }
@@ -213,6 +220,11 @@ check "kit collect by kit-rs: a plugin with --skip (out of plugin.json too), no 
     r plug_again | grep -q "^./plugins/up/hooks/band.json.new " && r plug | grep -q "^./plugins/up/omp-ext/x.js "'
 check "kit collect --dates by kit-rs: filled, nothing to fill, an author gone or refused (said; --look: its error on stdout)" '
     r dates | grep -qF "補了 1 個日期" && r dates_none | grep -qF "補了 0 個日期" && r dates_gone | grep -qF "foo：問不到" && r dates_hostlook | grep -qF "{\"error\": {\"code\": \"host_not_allowed\""'
+check "kit collect (bash and kit-rs): a lock's skip with .., empty or from /, a lock's URL or commit starting with -: refused (exit 1), nothing removed outside, nothing run" '
+    for c in lock_skip lock_skip_empty lock_skip_abs lock_url; do r $c | grep -q "^== rc 1" && r $c | grep -qF "什麼都沒收；請修好那一行" || { echo "  $c"; exit 1; }; done &&
+    r lock_skip | grep -qx victim && grep -qx victim "$R/lock_skip-bash" && r lock_skip | grep -qF "kit: src 的 third_party.lock 裡 up 的 skip（hooks/band,../../../victim）不對" &&
+    r lock_url | grep -qF "的網址 --upload-pack=touch $P/pwned 不對（不能以 - 開頭）" && r dates_dash | grep -qF "y：問不到" && r dates_dash | grep -qF "w：問不到" &&
+    ! grep -q "^pwned" "$R/lock_url-bash" "$R/lock_url-rs" "$R/dates_dash-bash" "$R/dates_dash-rs"'
 check "kit collect by kit-rs: the kept download used (nothing downloaded), a new commit downloaded, one an hour old taken away" '
     ! r again | grep -q 下載 && r again_new | grep -q 下載 && ! r stale | grep -qx 0123abc && r stale | grep -qx fresh'
 [ -z "${KIT_RS_LOG:-}" ] || cat "$FALL" >> "$KIT_RS_LOG"

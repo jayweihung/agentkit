@@ -9790,7 +9790,7 @@ collect_dates() { # collect_dates DIR : kit collect --dates: the upstream date o
         d=$(printf '%s\n' "$line" | cut -f 9); [ -z "$d" ] || [ "$d" = - ] || continue
         n=${line%%"$TAB"*}; url=$(printf '%s\n' "$line" | cut -f 2); sha=$(printf '%s\n' "$line" | cut -f 5)
         d=""
-        if collect_allowed "$url" "$dir" && ( PUSH_DIR=$dir check_host "$url" ) 2>/dev/null; then
+        if [ "${url#-}" = "$url" ] && [ "${sha#-}" = "$sha" ] && collect_allowed "$url" "$dir" && ( PUSH_DIR=$dir check_host "$url" ) 2>/dev/null; then   # (- first: an option to git fetch)
             rm -rf "$tmp/r"; git init -q "$tmp/r" 2>/dev/null &&
                 git_safe -C "$tmp/r" -c protocol.file.allow=always fetch -q --depth 1 --filter=blob:none --no-tags "$url" "$sha" 2>/dev/null &&
                 d=$(git -C "$tmp/r" log -1 --format=%cd --date=short FETCH_HEAD 2>/dev/null)
@@ -9969,6 +9969,10 @@ cmd_collect() { # kit collect <url|name> [--path P] [--name N] [--ref R] [--to S
         [ -n "$path" ] || path=$(printf '%s' "$line" | cut -f3)
         [ -n "$ref" ] || ref=$(printf '%s' "$line" | cut -f4); [ "$ref" = - ] && ref=""
         [ -n "$skip" ] || skip=$(printf '%s' "$line" | cut -f8); [ "$skip" = - ] && skip=""
+        # the lock is the source's (a PR may change it): a URL git would take for an option, a skip that leaves the plugin
+        # (rm -rf "$tmp/out/$x" below) stop it before anything is downloaded or removed
+        case $url in -*) die "$(basename "$dir") 的 third_party.lock 裡 ${arg} 的網址 $url 不對（不能以 - 開頭），什麼都沒收；請修好那一行";; esac
+        [ -z "$skip" ] || case ",$skip," in *,,*|*,/*|*..*) die "$(basename "$dir") 的 third_party.lock 裡 ${arg} 的 skip（${skip}）不對（要是外掛裡的相對路徑：不能空、不能以 / 開頭、不能有 ..），什麼都沒收；請修好那一行";; esac
     fi
     [ "$path" = . ] && path=""
     # collect_sources: who may be collected from. --allow adds this author to it, only in your own source (push: direct);

@@ -1075,7 +1075,6 @@ impl Col {
         self.pre(Some(&dir))?;
         self.check_maintainer(&dir)?;
         let mut url;
-        let mut from_lock = false;
         if is_url(&arg) {
             url = arg.clone();
             if non_ascii(&url) {
@@ -1106,25 +1105,29 @@ impl Col {
             if rf.is_empty() {
                 rf = cut_f(&line, 4);
             }
+            if rf == b"-" {
+                rf.clear();
+            }
             if skip.is_empty() {
                 skip = cut_f(&line, 8);
-                from_lock = true;
             }
-        }
-        if rf == b"-" {
-            rf.clear();
-        }
-        if skip == b"-" {
-            skip.clear();
+            if skip == b"-" {
+                skip.clear();
+            }
+            // the lock is the source's (a PR may change it): a URL git would take for an option, a skip that leaves the
+            // plugin (rm -rf of tmp/out/<skip>) stop it before anything is downloaded or removed
+            if url.first() == Some(&b'-') {
+                return self.die("error", &cat(&[&basename(&dir), " 的 third_party.lock 裡 ".as_bytes(), &arg, " 的網址 ".as_bytes(), &url, " 不對（不能以 - 開頭），什麼都沒收；請修好那一行".as_bytes()]));
+            }
+            let w = cat(&[b",", &skip, b","]);
+            if !skip.is_empty() && (has(&w, b",,") || has(&w, b",/") || has(&w, b"..")) {
+                return self.die("error", &cat(&[&basename(&dir), " 的 third_party.lock 裡 ".as_bytes(), &arg, " 的 skip（".as_bytes(), &skip, "）不對（要是外掛裡的相對路徑：不能空、不能以 / 開頭、不能有 ..），什麼都沒收；請修好那一行".as_bytes()]));
+            }
         }
         if non_ascii(&url) || rf.contains(&b'\\') {
             return self.odd();
         }
-        // a lock's skip bash reads its own way (for x in $skip globs; rm -rf "$tmp/out/$x" with a .. leaves tmp/out)
-        if from_lock && !skip.is_empty() && skip.split(|&c| c == b',').any(|x| x.is_empty() || x[0] == b'/' || has(x, b"..") || x.ends_with(b"/")) {
-            return self.odd();
-        }
-        if !skip.is_empty() && skip.split(|&c| c == b',').any(|x| glob_ch(x) || has(x, b"//") || x.iter().any(|c| b"\\]^$".contains(c)) || x == b"." || x.starts_with(b"./") || has(x, b"/./") || x.ends_with(b"/.")) {
+        if !skip.is_empty() && skip.split(|&c| c == b',').any(|x| glob_ch(x) || x.ends_with(b"/") || has(x, b"//") || x.iter().any(|c| b"\\]^$".contains(c)) || x == b"." || x.starts_with(b"./") || has(x, b"/./") || x.ends_with(b"/.")) {
             return self.odd();
         }
         if path == b"." {
@@ -1630,7 +1633,7 @@ impl Col {
             let n = l.split(|&c| c == b'\t').next().unwrap_or(b"").to_vec();
             let (url, sha) = (cut_f(l, 2), cut_f(l, 5));
             let mut day = B::new();
-            if self.allowed(&url, dir) && self.host_sub(&url, dir) {
+            if url.first() != Some(&b'-') && sha.first() != Some(&b'-') && self.allowed(&url, dir) && self.host_sub(&url, dir) {
                 rm_rf(&r);
                 let init = Self::git_cmd(&[b"init", b"-q", &r]).stdin(Stdio::inherit()).stdout(Stdio::null()).stderr(Stdio::null()).status().is_ok_and(|s| s.success());
                 if init {
