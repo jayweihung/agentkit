@@ -55,6 +55,8 @@ pub mod sync_tail;
 pub mod task_w;
 #[cfg(unix)]
 pub mod uninstall;
+#[cfg(unix)]
+pub mod tool;
 
 use card::{Card, Ctx, Mode, B};
 use std::path::PathBuf;

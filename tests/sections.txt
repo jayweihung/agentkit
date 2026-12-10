@@ -77,7 +77,7 @@ list-json : unix/kit:has_cjk unix/kit:cmd_describe windows/kit.ps1:Item-Src wind
 agents api : unix/kit:git_state unix/kit:cmd_agents unix/kit:agents_json unix/kit:fm_set_list unix/kit:cmd_agent
     windows/kit.ps1:Git-State windows/kit.ps1:Agent-Body windows/kit.ps1:Cmd-Agents windows/kit.ps1:Fm-SetList
     windows/kit.ps1:Cmd-Agent
-tools mcp : unix/kit:tool_title unix/kit:tool_cmd unix/kit:cmd_tools unix/kit:cmd_install_tool unix/kit:install_npm
+tools mcp rs-tool : unix/kit:tool_title unix/kit:tool_cmd unix/kit:cmd_tools unix/kit:cmd_install_tool unix/kit:install_npm
     unix/kit:install_pip unix/kit:link_copies unix/kit:mcp_install unix/kit:cmd_install_deps
     windows/kit.ps1:Mcp-Install windows/kit.ps1:Tool-Cmd windows/kit.ps1:Cmd-Tools windows/kit.ps1:Cmd-InstallTool
     windows/kit.ps1:Remove-Store windows/kit.ps1:Install-Npm windows/kit.ps1:Pip-Back windows/kit.ps1:Install-Pip
@@ -107,5 +107,5 @@ task task2 task3 task4 task5 task6 task7 task8 task9 task10 task11 task12 office
     windows/kit.ps1:Event-* windows/kit.ps1:Cmd-Event
 office : unix/kit:office_* unix/kit:cmd_office windows/kit.ps1:Office-* windows/kit.ps1:Cmd-Office
 ask-then task task2 task3 task4 task5 task6 task7 task8 task9 task10 task11 task12 : unix/kit:said_nudge windows/kit.ps1:Said-Nudge
-rs rs-write rs-office rs-push rs-src rs-sec rs-uni rs-gen rs-addrm task task2 task3 task4 task5 task6 task7 task8 task9 task10 task11 task12 mech list-json api : rs/* unix/kit:rs_try unix/kit:rs_run tests/sh/rs.sh tests/sh/rs-write.sh tests/sh/rs-push.sh tests/sh/rs-src.sh tests/sh/rs-sec.sh tests/sh/rs-gold.txt tests/sh/rs-write-gold.txt
+rs rs-write rs-office rs-push rs-src rs-sec rs-uni rs-tool rs-gen rs-addrm task task2 task3 task4 task5 task6 task7 task8 task9 task10 task11 task12 mech list-json api : rs/* unix/kit:rs_try unix/kit:rs_run tests/sh/rs.sh tests/sh/rs-write.sh tests/sh/rs-push.sh tests/sh/rs-src.sh tests/sh/rs-sec.sh tests/sh/rs-gold.txt tests/sh/rs-write-gold.txt
 rs-hooks : tests/sh/rs-hooks-gold.txt
