@@ -35,6 +35,17 @@ rb1=$(rvb "$KIT")
 check "review verdict: 「退一點，改好我就給過」 and 「審過，退一點」 fail, 「b870cff 給過」 ok (#234)" '[ "$rb1" = "$(printf "1 1|fail\n2 1|fail\n3 1|ok")" ]'
 if [ -n "$PWSH" ]; then rb2=$(rvb "$PWSH" -NoProfile -File "$HERE/../windows/kit.ps1")
     check "kit.ps1 review verdict 退, 改好: the same (#234)" '[ "$rb2" = "$rb1" ]'; fi
+# #152 (kit-rs): with office.conf reviewer= set, only a reviewer's verdict counts: reviewer=, reviewer.backup=, a cell given 「審…」
+# here; not the one whose action waits for that review (even the backup: its author passing on 「t6 給過」), not anyone else
+if [ -n "${KIT_RS:-}" ]; then
+    rr=$( rm -rf "$RV"; mkdir -p "$RV/w" "$RV/conf"; printf 'reviewer=t6\nreviewer.backup=t3\n' > "$RV/conf/office.conf"
+        cd "$RV/w"; export AGENTKIT_CONFIG="$RV/conf" PATH="$FHC:$PATH"; unset HC_TERMINAL_ID KIT_TAB
+        for i in 1 2; do KIT_TAB=t3 "$KIT" task new "PR $i" >/dev/null 2>&1; KIT_TAB=t3 "$KIT" task act $i "送審" --wait review:abcdef1234 >/dev/null 2>&1; done
+        KIT_TAB=t3 "$KIT" task say 1 "t6 給過 abcdef12 新頭" 2>&1; KIT_TAB=t5 "$KIT" task say 1 "abcdef12 給過" >/dev/null 2>&1
+        KIT_TAB=t3 "$KIT" task act 1 "審 abcdef12" --agent t4 >/dev/null 2>&1; KIT_TAB=t4 "$KIT" task say 1 "abcdef12 給過" 2>&1; KIT_TAB=t6 "$KIT" task say 2 "abcdef12 要改" 2>&1
+        for i in 1 2; do awk -F'\t' -v i=$i '$2 == "met" { print i, $6 }' "$AGENTKIT_CONFIG/notes/tasks/$i.tsv"; done )
+    check "reviewer= set: the author's 「t6 給過」 (it the backup too) and another cell's: not a verdict, said why; the cell given 「審…」 here, the reviewer: woken (#152)" '[ "$(printf "%s\n" "$rr" | grep -c "^沒記成審查：t3 不是審查的格")" = 1 ] && [ "$(printf "%s\n" "$rr" | grep "^[12] ")" = "$(printf "1 1|ok\n2 1|fail")" ] && printf "%s\n" "$rr" | grep -q "^記下審查：abcdef12 給過 → 叫醒 t3（行動 1）$" || { printf "%s\n" "$rr" >&2; false; }'
+fi
 # ---------- kit event ci … ok: the commit's Action: K marked done on its Task: card; kit task check-commit checks Action: (卡 #71 行動 16) ----------
 AR="$T/actrepo"; git init -q "$AR"; F3="$TK/fhc3"; mkdir -p "$F3" "$TK/afar"; printf 'tasks=store\nmachine=far1\n' > "$TK/afar/office.conf"
 printf '#!/bin/sh\nprintf "%%s\\n" "$*" >> "%s/log"\n' "$F3" > "$F3/hc"; chmod +x "$F3/hc"

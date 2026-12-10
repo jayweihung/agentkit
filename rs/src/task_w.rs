@@ -2386,10 +2386,10 @@ impl<'a> Run<'a> {
         let rv = if matches!(kx, b"notice" | b"note") || key.ends_with(b":patrol") {
             B::new()
         } else if kx == b"hc" {
-            self.review_met(&tx, &to.clone())
+            self.review_met(&tx, &to.clone(), &[to.clone()])
         } else {
             let sp = if self.hagent.is_empty() { self.htab.clone() } else { self.hagent.clone() };
-            self.review_met(&tx, &sp)
+            self.review_met(&tx, &sp, &[self.htab.clone(), self.hagent.clone()])
         };
         let (mut sent, mut fail, mut tabs, mut fb) = (Vec::<B>::new(), false, Vec::<B>::new(), B::new());
         if !sys {
@@ -2691,7 +2691,7 @@ impl<'a> Run<'a> {
         }
     }
     /// task_review_met SPEAKER : the words name the one sha an open action waits review:<it> for and say it passed or not: kit event review; the line to say
-    fn review_met(&self, tx: &[u8], speaker: &[u8]) -> B {
+    fn review_met(&self, tx: &[u8], speaker: &[u8], who: &[B]) -> B {
         let o: Vec<(i64, B, B, B)> = self.task_open().into_iter().filter(|x| x.2.starts_with(b"review:")).collect();
         if o.is_empty() {
             return B::new();
@@ -2739,12 +2739,34 @@ impl<'a> Run<'a> {
                 }
             }
         }
+        if !self.reviewer_ok(who, &k, &o) {
+            return bb!("沒記成審查：", speaker, " 不是審查的格（office.conf 的 reviewer=、reviewer.backup=，或卡上「審…」的行動派給的格），或是在等這個審查的人");
+        }
         if !self.event(&[b"review", &k, res, b"--note", &office_cut(tx, 200)], &[("QUIET", b"1"), ("KIT_EVENT_CARD", &self.tn), ("KIT_EVENT_FROM", speaker)]) {
             return B::new();
         }
         let rk = bb!("review:", k);
         let w: Vec<B> = o.iter().filter(|x| x.2 == rk).map(|x| bb!(if x.1.is_empty() { "你".as_bytes().to_vec() } else { x.1.clone() }, "（行動 ", n(x.0), "）")).collect();
         bb!("記下審查：", &k[..k.len().min(8)], " ", if res == b"ok" { "給過" } else { "要改" }, " → 叫醒 ", w.join("、".as_bytes()))
+    }
+    /// (#152) who may say on the card that review K passed or not, once office.conf names a reviewer: it, reviewer.backup=, or
+    /// a cell given an open action here starting 審 or 再審 (one not waiting review: itself); never the one whose open action
+    /// waits for that review (its author, or one passing on another's word). No reviewer= set: anyone, as before.
+    fn reviewer_ok(&self, who: &[B], k: &[u8], o: &[(i64, B, B, B)]) -> bool {
+        let rv = self.sh.office_get("reviewer");
+        if rv.is_empty() {
+            return true;
+        }
+        let same = |x: &[u8]| who.iter().any(|w| cell_same(w, x));
+        let rk = bb!("review:", k);
+        if o.iter().any(|x| x.2 == rk && same(&x.1)) {
+            return false;
+        }
+        let mut ok = vec![rv, self.sh.office_get("reviewer.backup")];
+        let tabs: Vec<B> = ok.iter().filter_map(|x| self.sh.agent_tab(x)).collect();
+        ok.extend(tabs);
+        ok.extend(self.task_open().into_iter().filter(|x| !x.2.starts_with(b"review:") && (x.3.starts_with("審".as_bytes()) || x.3.starts_with("再審".as_bytes()))).map(|x| x.1));
+        ok.iter().any(|x| same(x))
     }
     /// task_say_act : what was said waits for or asks a cell (等 <它> 審|回、請 <它>、給 <它> 審) with no open action here: an action for it
     fn say_act(&self, tx: &[u8]) -> Option<(B, i64)> {
