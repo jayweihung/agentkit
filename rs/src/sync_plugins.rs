@@ -13,7 +13,7 @@ use std::process::{Command, Stdio};
 
 const C: &str = "sync-plugins";
 
-fn plain(n: &[u8]) -> bool {
+pub(crate) fn plain(n: &[u8]) -> bool {
     !n.is_empty() && n[0] != b'-' && !n.iter().any(|c| b" \t\n*?[".contains(c))
 }
 fn warn(m: &[u8]) {

@@ -60,6 +60,7 @@ collect plugins : unix/kit:commit_day unix/kit:collect_dates unix/kit:url_id uni
     windows/kit.ps1:Cmd-Collect windows/kit.ps1:Collect-Plugin windows/kit.ps1:Outdated-Json
     windows/kit.ps1:Cmd-Outdated
 signed plugins rs-sec : unix/kit:cmd_approve
+uninstall install only-kit kit-mcp plugins codex context rs-uni : unix/kit:cmd_uninstall
 export-self rs-sec : unix/kit:kit_repo unix/kit:export_skip unix/kit:mask_paths unix/kit:install_md unix/kit:cmd_export_self
     windows/kit.ps1:Kit-Repo windows/kit.ps1:Export-Skip windows/kit.ps1:Install-Md windows/kit.ps1:Mask-Path
     windows/kit.ps1:Cmd-ExportSelf
@@ -106,5 +107,5 @@ task task2 task3 task4 task5 task6 task7 task8 task9 task10 task11 task12 office
     windows/kit.ps1:Event-* windows/kit.ps1:Cmd-Event
 office : unix/kit:office_* unix/kit:cmd_office windows/kit.ps1:Office-* windows/kit.ps1:Cmd-Office
 ask-then task task2 task3 task4 task5 task6 task7 task8 task9 task10 task11 task12 : unix/kit:said_nudge windows/kit.ps1:Said-Nudge
-rs rs-write rs-office rs-push rs-src rs-sec rs-gen rs-addrm task task2 task3 task4 task5 task6 task7 task8 task9 task10 task11 task12 mech list-json api : rs/* unix/kit:rs_try unix/kit:rs_run tests/sh/rs.sh tests/sh/rs-write.sh tests/sh/rs-push.sh tests/sh/rs-src.sh tests/sh/rs-sec.sh tests/sh/rs-gold.txt tests/sh/rs-write-gold.txt
+rs rs-write rs-office rs-push rs-src rs-sec rs-uni rs-gen rs-addrm task task2 task3 task4 task5 task6 task7 task8 task9 task10 task11 task12 mech list-json api : rs/* unix/kit:rs_try unix/kit:rs_run tests/sh/rs.sh tests/sh/rs-write.sh tests/sh/rs-push.sh tests/sh/rs-src.sh tests/sh/rs-sec.sh tests/sh/rs-gold.txt tests/sh/rs-write-gold.txt
 rs-hooks : tests/sh/rs-hooks-gold.txt

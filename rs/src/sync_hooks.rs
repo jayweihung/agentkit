@@ -209,12 +209,7 @@ fn run() -> R<()> {
     }
     // omp_compact's reading
     let omp_bin = crate::sh::in_path("omp");
-    let ocur: B = if omp && omp_bin.is_some() {
-        let v = ck.yget(&cat(&[&p.omp_dir, b"/config.yml"]), b"compaction.thresholdPercent").join(&b'\n');
-        chomp(v.into_iter().filter(|c| !b"\"' \r".contains(c)).collect())
-    } else {
-        B::new()
-    };
+    let ocur: B = if omp && omp_bin.is_some() { omp_cur(&mut ck, &p) } else { B::new() };
     if !ck.err.is_empty() {
         return Err(C);
     }
@@ -267,36 +262,46 @@ fn run() -> R<()> {
             st.set(b"told", b"omp-hook", Some(b"1"));
         }
     }
-    // omp_compact
     if let (true, Some(ob)) = (omp, omp_bin) {
-        let old = st.get(b"compact", b"omp");
-        let omp_cfg = |a: &[&str]| Command::new(&ob).arg("config").args(a).stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null()).status().is_ok_and(|s| s.success());
-        if !ocur.is_empty() && ocur != old {
-            if !old.is_empty() {
-                st.del(b"compact", b"omp");
-            }
-            if !compact.is_empty() && ocur != compact && st.get(b"told", b"compact-omp").is_empty() {
-                warn(&cat(&["omp 的 config.yml 已經有自己的 compaction.thresholdPercent（".as_bytes(), &ocur, "）：kit 不動它（團隊設的是 ".as_bytes(), &compact, "）".as_bytes()]));
-                st.set(b"told", b"compact-omp", Some(b"1"));
-            }
-        } else if !compact.is_empty() {
-            if ocur != compact {
-                let c = String::from_utf8_lossy(&compact).into_owned();
-                if omp_cfg(&["set", "compaction.thresholdPercent", &c]) {
-                    st.set(b"compact", b"omp", Some(&compact));
-                } else {
-                    warn(&cat(&[b"omp config set compaction.thresholdPercent ", &compact, " 沒有成功".as_bytes()]));
-                }
-            }
-        } else if !ocur.is_empty() {
-            if omp_cfg(&["reset", "compaction.thresholdPercent"]) {
-                st.del(b"compact", b"omp");
-            }
-        } else if !old.is_empty() {
-            st.del(b"compact", b"omp");
-        }
+        omp_compact(&st, &ob, &ocur, &compact);
     }
     Ok(())
+}
+
+/// omp_compact's reading: omp's compaction.thresholdPercent (yget | tr -d "\"' \r"; an error in config.yml: in ck.err)
+pub(crate) fn omp_cur(ck: &mut Ck, p: &Paths) -> B {
+    let v = ck.yget(&cat(&[&p.omp_dir, b"/config.yml"]), b"compaction.thresholdPercent").join(&b'\n');
+    chomp(v.into_iter().filter(|c| !b"\"' \r".contains(c)).collect())
+}
+/// omp_compact COMPACT (omp at OB, its value now OCUR): the team's compact -> omp's compaction.thresholdPercent, written by
+/// omp config set / reset only when it changes; a value kit did not write is yours
+pub(crate) fn omp_compact(st: &State, ob: &std::path::Path, ocur: &[u8], compact: &[u8]) {
+    let old = st.get(b"compact", b"omp");
+    let omp_cfg = |a: &[&str]| Command::new(ob).arg("config").args(a).stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null()).status().is_ok_and(|s| s.success());
+    if !ocur.is_empty() && ocur != old {
+        if !old.is_empty() {
+            st.del(b"compact", b"omp");
+        }
+        if !compact.is_empty() && ocur != compact && st.get(b"told", b"compact-omp").is_empty() {
+            warn(&cat(&["omp 的 config.yml 已經有自己的 compaction.thresholdPercent（".as_bytes(), ocur, "）：kit 不動它（團隊設的是 ".as_bytes(), compact, "）".as_bytes()]));
+            st.set(b"told", b"compact-omp", Some(b"1"));
+        }
+    } else if !compact.is_empty() {
+        if ocur != compact {
+            let c = String::from_utf8_lossy(compact).into_owned();
+            if omp_cfg(&["set", "compaction.thresholdPercent", &c]) {
+                st.set(b"compact", b"omp", Some(compact));
+            } else {
+                warn(&cat(&[b"omp config set compaction.thresholdPercent ", compact, " 沒有成功".as_bytes()]));
+            }
+        }
+    } else if !ocur.is_empty() {
+        if omp_cfg(&["reset", "compaction.thresholdPercent"]) {
+            st.del(b"compact", b"omp");
+        }
+    } else if !old.is_empty() {
+        st.del(b"compact", b"omp");
+    }
 }
 
 /// kit_pending_ask ID TEXT : kit pending add ... --keep --no-task (its words to nowhere), then said

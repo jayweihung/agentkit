@@ -128,6 +128,10 @@ fn main() {
         std::process::exit(kit_rs::approve::main(&raw[1..])); // handed over at the top of unix/kit (approve.rs); 3: bash's
     }
     #[cfg(unix)]
+    if !raw.is_empty() && raw[0] == b"uninstall" {
+        std::process::exit(kit_rs::uninstall::main(&raw[1..])); // handed over at the top of unix/kit (uninstall.rs); 3: bash's
+    }
+    #[cfg(unix)]
     if !raw.is_empty() && raw[0] == b"self-update" {
         std::process::exit(kit_rs::self_up::main()); // handed over at the top of unix/kit (self_up.rs); 5: unix/kit ends 1; 3: bash's
     }

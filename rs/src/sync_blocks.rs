@@ -673,7 +673,7 @@ fn scan(p: &Paths, st: &State) -> Vec<[B; 8]> {
     s.rows
 }
 /// plugin_kits TOOL
-fn plugin_kits(st: &State, t: &[u8]) -> Vec<B> {
+pub(crate) fn plugin_kits(st: &State, t: &[u8]) -> Vec<B> {
     let d = std::fs::read(&st.0).unwrap_or_default();
     let tk = cat(&[b"plugin.", t]);
     let mut o: Vec<B> = Vec::new();
@@ -966,17 +966,7 @@ impl W<'_> {
             _ => {}
         }
         if g.ends_with(b".json") {
-            // drop_made
-            if !self.st.get(b"made", g).is_empty() {
-                if is_file(g) && std::fs::read(bp(g)).map(|d| d.into_iter().filter(|c| !b" \t\r\n".contains(c)).collect::<B>() == b"{}").unwrap_or(false) {
-                    let _ = std::fs::remove_file(bp(g));
-                    let _ = std::fs::remove_file(bp(&cat(&[g, b".kit-backup"])));
-                    self.st.del(b"made", g);
-                }
-                if !is_file(g) {
-                    self.st.del(b"made", g);
-                }
-            }
+            drop_made(self.st, g);
         }
         if g.ends_with(b"/.claude/settings.local.json") && !is_file(g) {
             let _ = std::fs::remove_dir(bp(&g[..g.len() - b"/settings.local.json".len()]));
@@ -998,7 +988,7 @@ pub fn sync_main() -> i32 {
 }
 
 /// read -r a b c ... (IFS TAB): fields, the last one the rest; tabs around each taken off
-fn read_tab(l: &[u8], n: usize) -> Vec<B> {
+pub(crate) fn read_tab(l: &[u8], n: usize) -> Vec<B> {
     let mut r = l;
     let mut o = Vec::new();
     for i in 0..n {
@@ -1027,16 +1017,14 @@ fn read_tab(l: &[u8], n: usize) -> Vec<B> {
     o
 }
 
-fn sync_run() -> R<()> {
-    let p = Paths::from_env();
-    let st = State::from_conf(&bp(&p.conf));
-    let plan_s = env("KIT_PLAN");
-    let plan: Vec<Vec<B>> = crate::sh::lines(&plan_s).map(|l| read_tab(l, 7)).filter(|r| !r[0].is_empty()).collect();
-    let bf = cat(&[&p.conf, b"/blocked.tsv"]);
-    let old_s = chomp(std::fs::read(bp(&bf)).unwrap_or_default());
-    let old: Vec<Vec<B>> = if old_s.is_empty() { Vec::new() } else { old_s.split(|&c| c == b'\n').map(|l| read_tab(l, 8)).collect() };
-    // what bash would do its own way: a settings file json.awk cannot read, a yaml with an error (said), a list kit cannot add to
-    let mut ck = Ck::from_env();
+/// blocked.tsv's rows (read -r, IFS TAB, 8 fields)
+fn old_rows(bf: &[u8]) -> Vec<Vec<B>> {
+    let old_s = chomp(std::fs::read(bp(bf)).unwrap_or_default());
+    if old_s.is_empty() { Vec::new() } else { old_s.split(|&c| c == b'\n').map(|l| read_tab(l, 8)).collect() }
+}
+/// what bash would do its own way, on PLAN's rows and blocked.tsv's: a settings file json.awk cannot read, a yaml with an
+/// error (said), a list kit cannot add to: Err before anything is written
+fn odd(plan: &[Vec<B>], old: &[Vec<B>], ck: &mut Ck) -> R<()> {
     for r in plan.iter().chain(old.iter()) {
         let g = r.get(6).cloned().unwrap_or_default();
         if g.ends_with(b".json") && is_file(&g) && doc(&g).is_none() {
@@ -1053,6 +1041,37 @@ fn sync_run() -> R<()> {
     if !ck.err.is_empty() {
         return Err(C);
     }
+    Ok(())
+}
+/// sync_blocks "" (kit uninstall): true when kit-rs's sync-blocks would say 3 on blocked.tsv as it is
+#[cfg(unix)]
+pub(crate) fn blocked_odd(conf: &[u8]) -> bool {
+    odd(&[], &old_rows(&cat(&[conf, b"/blocked.tsv"])), &mut Ck::from_env()).is_err()
+}
+/// drop_made FILE : a JSON file kit made that is empty again goes away
+pub(crate) fn drop_made(st: &State, g: &[u8]) {
+    if st.get(b"made", g).is_empty() {
+        return;
+    }
+    if is_file(g) && std::fs::read(bp(g)).map(|d| d.into_iter().filter(|c| !b" \t\r\n".contains(c)).collect::<B>() == b"{}").unwrap_or(false) {
+        let _ = std::fs::remove_file(bp(g));
+        let _ = std::fs::remove_file(bp(&cat(&[g, b".kit-backup"])));
+        st.del(b"made", g);
+    }
+    if !is_file(g) {
+        st.del(b"made", g);
+    }
+}
+
+fn sync_run() -> R<()> {
+    let p = Paths::from_env();
+    let st = State::from_conf(&bp(&p.conf));
+    let plan_s = env("KIT_PLAN");
+    let plan: Vec<Vec<B>> = crate::sh::lines(&plan_s).map(|l| read_tab(l, 7)).filter(|r| !r[0].is_empty()).collect();
+    let bf = cat(&[&p.conf, b"/blocked.tsv"]);
+    let old = old_rows(&bf);
+    let mut ck = Ck::from_env();
+    odd(&plan, &old, &mut ck)?;
     let _ = std::fs::create_dir_all(bp(&p.conf));
     let mut w = W { st: &st, ck };
     let has = |t: &[u8], k: &[u8], n: &[u8], g: &[u8]| plan.iter().any(|r| r[0] == t && r[1] == k && r[2] == n && r.get(6).map(|x| &x[..]) == Some(g));
