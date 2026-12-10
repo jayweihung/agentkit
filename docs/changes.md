@@ -4,6 +4,14 @@
 更新：`kit self-update`，再 `kit sync`；終端機程式整個關掉重開。
 **每台跑 agent 的電腦或主機都要更新**（例如連到的 Linux），不然那台的 agent 用不到新功能。
 
+## 0.32.43（2026-12-10）
+
+更新後要做：`kit self-update`（這版起各台會放新版 kit 的執行檔 kit-rs，核對過 sha256 才用）、`kit sync`。沒有 kit-rs 的那台照舊全用 bash，行為一樣。
+
+- **kit 搬到 Rust（#291）**：這些指令改由 kit-rs 做，輸出跟 bash 逐字一樣，只是快：`kit task` 全部（say、act、new、take、set、done、list、show、mine、page、meet、goal、shot、stopcheck、sendcheck、check-commit，別台的卡也是）、`kit pending` 全部（列表、add、notify、done、answer、undo、sign-message）、`kit event`、`kit office patrol` 的卡片掃描、`kit compact`、`kit ci-template`、`kit usage`、`kit decisions verify`。每輪都跑的（stopcheck、sendcheck 這個每次 Bash 前的鉤子、task say／act）在 unix/kit 一開頭就交給 kit-rs，不先讀完整支 bash：例如 stopcheck 1.27 秒→0.22 秒、task mine 72→7 ms、sendcheck 40→4 ms（編譯機）。
+- **`--wait ask:<機器>/<格>` 認得本機在 office.conf 的名字**（#152）：別格寫 `ask:<這台的名字>/<格>` 等這台的某格，那格回答會算到，不再一直被催。
+- **測試**（#314）：task 段拆成 12 段同時跑；同一份程式碼已經過的段，重跑時沿用（CI 一輪被停掉再跑，只跑沒過的）。
+
 ## 0.32.42（2026-12-10）
 
 更新後要做：放卡片的那台 `kit self-update`、`kit sync`（巡邏在那台跑）。手機和面板要顯示題目的卡名，先看 `kit api` 至少 1.68。要用審查備援的，在那台的 `office.conf` 加 `reviewer=<主審的格>`、`reviewer.backup=<備援的格>`。
