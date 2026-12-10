@@ -121,6 +121,13 @@ ln -s ref/more.md "$FX/sk/linked.md"; echo x > "$FX/sk/.DS_Store"
 printf -- '---\nname: plainsk\ndescription: no scripts\n---\nx\n' > "$FX/plainsk/SKILL.md"; mkdir -p "$FX/plainsk/scripts"; echo s > "$FX/plainsk/scripts/a.sh"
 printf '# A rule from a file\n' > "$FX/files/fr.md"; printf '# Another\n' > "$FX/files/fr2.md"; printf 'command: x\n' > "$FX/files/mm.yaml"; printf 'command: x\n' > "$FX/files/mm.txt"
 ln -s fr.md "$FX/files/lk.md"
+# (kit new mcp --config: pasted setups; a fake npm that says the newest versions)
+printf '#!/bin/sh\n[ "$1" = view ] || exit 1\ncase $2 in *@^1) printf "%%s\\n" "r@1.2.0 '"'"'1.2.0'"'"'" "r@1.10.1 '"'"'1.10.1'"'"'" "r@1.10.1-rc.1 '"'"'1.10.1-rc.1'"'"'";; *@nope) ;; *) echo 9.8.7;; esac\n' > "$FB/npm"; chmod +x "$FB/npm"
+MC="$T/gmcp"; mkdir -p "$MC"
+printf '{"mcpServers": {"GitHub Server": {"command": "npx", "args": ["-y", "@acme/server-gh"], "env": {"GITHUB_TOKEN": "ghp_Zq7Lm2Xc9Vb4Nn8Kk3Jj6Hh1", "LOG": "info"}},\n "web": {"type": "http", "url": "https://mcp.example.com/mcp", "headers": {"Authorization": "Bearer tokVal-9f8e7d"}}}}\n' > "$MC/two.json"
+printf '\xef\xbb\xbf# a comment\nclaude mcp add ranged -- npx -y rng-srv@^1\n' > "$MC/c1.txt"; printf 'claude mcp add gone -- npx -y gone-srv@nope\n' > "$MC/c2.txt"
+printf '{"mcpServers": {"a": {"command": "x"}, ' > "$MC/bad.json"; printf '  \n# only\n' > "$MC/empty.txt"
+printf '[mcp_servers.tomly]\ncommand = "uvx"\nargs = ["tomly-srv==1.0.0"]\n' > "$MC/c4.toml"
 SR="$T/gsr"; cp -R "$S0" "$SR"
 
 # ---------- the steps: "ENV;ENV|ARGS" (CD=dir: run there, in the state; RM=f, PUT=f: a file of the state taken out, made empty) ----------
@@ -184,6 +191,23 @@ STEPS=(
 "-|new|rule|url|--from|https://example.com/x.git"
 "-|new|rule|em|--from|"
 "-|new|mcp|x|--config|$T/none"
+"-|new|mcp|--config|$MC/two.json|--look"
+"-|new|mcp|github-server|--config|$MC/two.json|--look"
+"-|new|mcp|github-server|--config|$MC/two.json"
+"-|new|mcp|github-server|--config|$MC/two.json"
+"-|new|mcp|github-server|--config|$MC/two.json|--look"
+"-|new|mcp|web|--config|$MC/two.json|--to|plain"
+"-|new|mcp|nope|--config|$MC/two.json|--look"
+"-|new|mcp|--config|$MC/c1.txt"
+"-|new|mcp|--config|$MC/c2.txt|--look"
+"-|new|mcp|--config|$MC/c4.toml"
+"-|new|mcp|--config|$MC/bad.json|--look"
+"-|new|mcp|--config|$MC/empty.txt"
+"-|new|mcp|Bad|--config|$MC/c4.toml|--look"
+"-|new|mcp|x|--config|$MC/c4.toml|--to|nosuch|--look"
+"-|new|rule|x|--config|$MC/c4.toml"
+"-|new|rule|x|--look"
+"-|new|rule|x|--from|--look"
 "-|new|mcp|--look"
 "HOME=$HP|files|--pid|4242|--tool|claude|--dir|$PTP|--json"
 "HOME=$HP|files|--pid|4242|--tool|claude|--dir|$PTP"
@@ -262,7 +286,7 @@ done
 nb=$(awk '$1 == 3' "$T/rs-exit" | wc -l | tr -d ' ')
 echo "kit-rs describe, new, tools, files, used, outdated, list: ${#STEPS[@]} steps against bash, $nd differ; kit-rs said 3 to $nb"
 check "kit describe, new, tools, files, used, outdated, list: kit-rs the bytes bash leaves (out, err, exit, the state; ${#STEPS[@]} steps, $nd differ)" '[ $nd = 0 ]'
-check "kit-rs did them itself (but a rule bash greps its way, --config, --look, a --version with NUL, omp, a Claude the daemon knows, outdated --diff)" '[ "$nb" = 7 ] && [ "$(grep -cE "^[0-9]+ (describe|new|tools|files|used|outdated|list)( |$)" "$T/rs-exit")" = ${#STEPS[@]} ]'
+check "kit-rs did them itself (but a rule bash greps its way, --look taken as a value, a --version with NUL, omp, a Claude the daemon knows, outdated --diff)" '[ "$nb" = 6 ] && [ "$(grep -cE "^[0-9]+ (describe|new|tools|files|used|outdated|list)( |$)" "$T/rs-exit")" = ${#STEPS[@]} ]'
 check "kit describe by kit-rs: written for this very description, sorted, the others kept" 'grep -q "^skill:s1	[0-9a-f]\{12\}	又一次$" "$SR/src/team/descriptions-zh.txt" && grep -q "^rule:x	y$" "$SR/src/team/descriptions-zh.txt" && [ "$(LC_ALL=C sort "$SR/src/team/descriptions-zh.txt")" = "$(cat "$SR/src/team/descriptions-zh.txt")" ]'
 check "kit new --from by kit-rs: a skill's .md and (named in it) scripts/, not LICENSE, README, .git, links, caches; its hash in state.tsv" '[ -f "$SR/src/team/skills/sk/ref/more.md" ] && [ -f "$SR/src/team/skills/sk/scripts/go.sh" ] && [ ! -e "$SR/src/team/skills/sk/LICENSE" ] && [ ! -e "$SR/src/team/skills/sk/linked.md" ] && [ ! -e "$SR/src/team/skills/sk/scripts/__pycache__" ] && [ ! -e "$SR/src/plain/skills/plainsk/scripts" ] && grep -q "^from	skill:sk@$P/src/team	[0-9]" "$SR/conf/state.tsv"'
 check "kit new by kit-rs: the skeletons where kit.yaml is, in the first source, in --to's" '[ -f "$SR/src/team/skills/fresh/SKILL.md" ] && [ -f "$SR/src/plain/rules/p2.md" ] && [ -f "$SR/work/withkit/skills/local/SKILL.md" ] && grep -q "^description: （這個 MCP 做什麼" "$SR/src/team/mcp/fresh.yaml"'

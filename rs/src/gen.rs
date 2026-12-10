@@ -269,19 +269,56 @@ pub fn describe_main(a: &[B]) -> i32 {
 // ---------- kit new ----------
 const KINDS: [&[u8]; 4] = [b"rule", b"skill", b"mcp", b"agent"];
 
-/// kit new KIND NAME [--to T] : the skeleton (--from, --config, --look: 3, bash's)
-pub fn new_main(a: &[B]) -> i32 {
-    if a.iter().any(|x| x == b"--look" || x.contains(&b'\n')) {
-        return fallback("new-odd"); // (--look: its JSON; a new line: grep -F's patterns)
+/// die_c CODE M with kit new's --look (json_mode: its error JSON on stdout too; EXTRA after the message)
+fn die_j(json: bool, code: &str, m: &[u8], extra: &[u8]) -> i32 {
+    put(true, &cat(&[b"kit: ", m, b"\n"]));
+    if json {
+        put(false, &cat(&[b"{\"error\": {\"code\": ", &sh::json_s(code.as_bytes()), b", \"message\": ", &sh::json_s(m), extra, b"}}\n"]));
     }
-    let (mut kind, mut name, mut from, mut to, mut config) = (B::new(), B::new(), None::<B>, B::new(), None::<B>);
+    1
+}
+/// target_dir TO: --to a source's name or a folder, else the folder here with kit.yaml, else the first source; Err: its exit (3: bash's)
+fn target_dir(ck: &mut Ck, to: &[u8], json: bool) -> Result<B, i32> {
+    let machine = ck.machine.is_file();
+    if !to.is_empty() {
+        let srcs = if machine { ck.src_dirs_pub().map_err(|_| 3)? } else { Vec::new() };
+        if !ck.err.is_empty() {
+            return Err(3);
+        }
+        if let Some(d) = srcs.into_iter().find(|d| !d.is_empty() && base(d) == to) {
+            return Ok(d);
+        }
+        if !std::fs::metadata(bp(to)).is_ok_and(|m| m.is_dir()) {
+            return Err(die_j(json, "no_source", &cat(&["找不到 --to ".as_bytes(), to, "（要是來源名字或資料夾）".as_bytes()]), b""));
+        }
+        return crate::check::real_dir(to).ok_or(3);
+    }
+    if is_file(b"./kit.yaml") {
+        return Ok(sh::pb(&std::env::current_dir().unwrap_or_default()));
+    }
+    if !machine {
+        return Err(die_j(json, "not_init", "還沒設定：先打  kit init <網址或資料夾>".as_bytes(), b""));
+    }
+    match ck.src_dirs_pub() {
+        Ok(s) if ck.err.is_empty() && s.first().is_some_and(|d| !d.is_empty()) => Ok(s[0].clone()),
+        _ => Err(3),
+    }
+}
+
+/// kit new KIND NAME [--from F] [--to T] | kit new mcp [NAME] --config FILE|- [--to T] [--look]
+pub fn new_main(a: &[B]) -> i32 {
+    if a.iter().any(|x| x.contains(&b'\n')) {
+        return fallback("new-odd"); // (a new line: grep -F's patterns)
+    }
+    let json = a.iter().any(|x| x == b"--look"); // (json_mode, before the words are read)
+    let (mut kind, mut name, mut from, mut to, mut config, mut look) = (B::new(), B::new(), None::<B>, B::new(), None::<B>, false);
     let mut i = 0;
     while i < a.len() {
         let x = &a[i];
         match x.as_slice() {
             b"--from" | b"--to" => {
                 if i + 1 >= a.len() {
-                    return die(if x == b"--from" { "--from 後面要接資料夾" } else { "--to 後面要接來源" }.as_bytes());
+                    return die_j(json, "error", if x == b"--from" { "--from 後面要接資料夾" } else { "--to 後面要接來源" }.as_bytes(), b"");
                 }
                 if x == b"--from" {
                     from = Some(a[i + 1].clone()).filter(|f| !f.is_empty()); // (FROM empty: the skeleton)
@@ -292,10 +329,14 @@ pub fn new_main(a: &[B]) -> i32 {
             }
             b"--config" => {
                 if i + 1 >= a.len() {
-                    return die("--config 後面要接檔案（或 - 從標準輸入讀）".as_bytes());
+                    return die_j(json, "usage", "--config 後面要接檔案（或 - 從標準輸入讀）".as_bytes(), b"");
                 }
                 config = Some(a[i + 1].clone());
                 i += 2;
+            }
+            b"--look" => {
+                look = true;
+                i += 1;
             }
             b"--force" => i += 1,
             _ => {
@@ -304,14 +345,27 @@ pub fn new_main(a: &[B]) -> i32 {
                 } else if name.is_empty() {
                     name = x.clone();
                 } else {
-                    return die(&cat(&["多了一個參數：".as_bytes(), x]));
+                    return die_j(json, "usage", &cat(&["多了一個參數：".as_bytes(), x]), b"");
                 }
                 i += 1;
             }
         }
     }
-    if config.is_some_and(|c| !c.is_empty()) {
-        return fallback("new-odd"); // (mcp_new_config: bash's)
+    if json && !look {
+        return fallback("new-odd"); // (--look taken as a value: json_mode with no JSON, its words on stderr)
+    }
+    let mut ck = Ck::from_env();
+    if let Some(c) = config.filter(|c| !c.is_empty()) {
+        if kind != b"mcp" || from.is_some() {
+            return die_j(json, "usage", "用法：kit new mcp [名字] --config 檔案|- [--to 來源] [--look]".as_bytes(), b"");
+        }
+        #[cfg(unix)]
+        return mcp_new_config(&mut ck, &name, &c, &to, look);
+        #[cfg(not(unix))]
+        return { let _ = c; fallback("new-odd") };
+    }
+    if look {
+        return die_j(json, "usage", "--look 要和 --config 一起用：kit new mcp [名字] --config 檔案 --look".as_bytes(), b"");
     }
     if kind.is_empty() || name.is_empty() {
         return die("用法：kit new rule|skill|mcp|agent <名字> [--from 本機資料夾] [--to 來源]".as_bytes());
@@ -319,32 +373,11 @@ pub fn new_main(a: &[B]) -> i32 {
     if !sh::valid_name(&name) {
         return die(&cat(&["名字只能用小寫英文、數字和 -：".as_bytes(), &name]));
     }
-    let mut ck = Ck::from_env();
     let machine = ck.machine.is_file();
-    // target_dir: --to a source's name or a folder, else the folder here with kit.yaml, else the first source
-    let dir = if !to.is_empty() {
-        let srcs = if machine { ck.src_dirs_pub() } else { Ok(Vec::new()) };
-        let Ok(srcs) = srcs.map_err(|_| ()).and_then(|s| if ck.err.is_empty() { Ok(s) } else { Err(()) }) else { return fallback("new-odd") };
-        match srcs.into_iter().find(|d| !d.is_empty() && base(d) == &to[..]) {
-            Some(d) => d,
-            None => {
-                if !std::fs::metadata(bp(&to)).is_ok_and(|m| m.is_dir()) {
-                    return die(&cat(&["找不到 --to ".as_bytes(), &to, "（要是來源名字或資料夾）".as_bytes()]));
-                }
-                let Some(d) = crate::check::real_dir(&to) else { return fallback("new-odd") };
-                d
-            }
-        }
-    } else if is_file(b"./kit.yaml") {
-        sh::pb(&std::env::current_dir().unwrap_or_default())
-    } else {
-        if !machine {
-            return die("還沒設定：先打  kit init <網址或資料夾>".as_bytes());
-        }
-        match ck.src_dirs_pub() {
-            Ok(s) if ck.err.is_empty() && s.first().is_some_and(|d| !d.is_empty()) => s[0].clone(),
-            _ => return fallback("new-odd"),
-        }
+    let dir = match target_dir(&mut ck, &to, false) {
+        Ok(d) => d,
+        Err(3) => return fallback("new-odd"),
+        Err(c) => return c,
     };
     let dst = item_path(&dir, &kind, &name).unwrap_or_default();
     if std::fs::metadata(bp(&dst)).is_ok() {
@@ -379,6 +412,387 @@ pub fn new_main(a: &[B]) -> i32 {
     say(&cat(&["已建立 ".as_bytes(), dst.strip_prefix(&cat(&[&dir, b"/"])[..]).unwrap_or(&dst), "（在 ".as_bytes(), base(&dir), "），打開它寫內容".as_bytes()]));
     new_check(&mut ck, &dir);
     0
+}
+
+// ---------- kit new mcp --config (mcp_new_config) ----------
+/// mcp_lines OUT TYPE : those lines, without the type (a line of only the type: as it is, awk's sub found no tab)
+fn mcp_lines(out: &[u8], t: &[u8]) -> Vec<B> {
+    sh::lines(out)
+        .filter(|l| l.split(|&c| c == b'\t').next() == Some(t))
+        .map(|l| match l.iter().position(|&c| c == b'\t') { Some(i) => l[i + 1..].to_vec(), None => l.to_vec() })
+        .collect()
+}
+fn json_arr(v: &[B]) -> B {
+    let x: Vec<B> = v.iter().filter(|x| !x.is_empty()).map(|x| sh::json_s(x)).collect();
+    cat(&[b"[", &x.join(&b", "[..]), b"]"])
+}
+/// ver_top : version lines (1.2.3, or pkg@1.2.3 '1.2.3') -> the highest (a release before its pre-releases)
+fn ver_top(o: &[u8]) -> B {
+    let (mut top, mut best) = (B::new(), B::new());
+    for l in sh::lines(o) {
+        let v: B = l.split(|c| b" \t".contains(c)).filter(|x| !x.is_empty()).last().unwrap_or(b"").iter().copied().filter(|&c| c != b'\'').collect();
+        let d = |s: &[u8]| s.iter().take_while(|c| c.is_ascii_digit()).count();
+        let (a1, r1) = (d(&v), &v[d(&v)..]);
+        let ok = a1 > 0 && r1.first() == Some(&b'.') && d(&r1[1..]) > 0 && r1[1 + d(&r1[1..])..].first() == Some(&b'.') && d(&r1[2 + d(&r1[1..])..]) > 0;
+        if !ok {
+            continue;
+        }
+        let (k, p) = match v.iter().position(|&c| c == b'-' || c == b'+') { Some(i) => (&v[..i], &v[i..]), None => (&v[..], &b""[..]) };
+        let n: Vec<u128> = k.split(|&c| c == b'.').take(3).map(|x| std::str::from_utf8(&x[..d(x)]).ok().and_then(|y| y.parse().ok()).unwrap_or(0)).collect();
+        let g = |i: usize| n.get(i).copied().unwrap_or(0);
+        let key = cat(&[format!("{:09}.{:09}.{:09}.", g(0), g(1), g(2)).as_bytes(), &if p.starts_with(b"-") { cat(&[b"0", p]) } else { b"1".to_vec() }]);
+        if top.is_empty() || key > top {
+            top = key;
+            best = v.clone();
+        }
+    }
+    best
+}
+#[cfg(unix)]
+fn npm_view(stage: &std::path::Path, pkg: &[u8]) -> B {
+    use std::os::unix::process::CommandExt;
+    extern "C" {
+        fn kill(pid: i32, sig: i32) -> i32;
+    }
+    if sh::in_path("npm").is_none() {
+        return B::new();
+    }
+    let Ok(mut c) = Command::new("npm").arg("view").arg(bp(pkg)).arg("version").current_dir(stage).stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::null()).process_group(0).spawn() else { return B::new() };
+    let pid = c.id() as i32;
+    let mut so = c.stdout.take();
+    let rd = std::thread::spawn(move || {
+        let mut v = B::new();
+        if let Some(s) = so.as_mut() {
+            use std::io::Read;
+            let _ = s.read_to_end(&mut v);
+        }
+        v
+    });
+    let end = std::time::Instant::now() + std::time::Duration::from_secs(30);
+    loop {
+        if let Ok(Some(_)) = c.try_wait() {
+            break;
+        }
+        if std::time::Instant::now() >= end {
+            unsafe { kill(-pid, 15) };
+            std::thread::sleep(std::time::Duration::from_secs(1));
+            unsafe { kill(-pid, 9) };
+            let _ = c.wait();
+            break;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(50));
+    }
+    ver_top(&rd.join().unwrap_or_default())
+}
+/// url_host : a URL's host, lower case
+fn url_host(u: &[u8]) -> B {
+    let mut s = u;
+    if s.first().is_some_and(u8::is_ascii_alphabetic) {
+        let k = s.iter().take_while(|c| c.is_ascii_alphanumeric() || b"+.-".contains(c)).count();
+        if s[k..].starts_with(b"://") {
+            s = &s[k + 3..];
+        }
+    }
+    if let Some(i) = s.iter().position(|&c| c == b'@' || c == b'/') {
+        if s[i] == b'@' {
+            s = &s[i + 1..];
+        }
+    }
+    let e = s.iter().position(|&c| c == b':' || c == b'/').unwrap_or(s.len());
+    s[..e].to_ascii_lowercase()
+}
+/// mcp_latest npm|pip PKG[@RANGE] : its newest version (matching RANGE); empty when kit cannot tell; None: bash's way
+#[cfg(unix)]
+fn mcp_latest(ck: &mut Ck, stage: &std::path::Path, kind: &[u8], pkg: &[u8], err: &mut B) -> Option<B> {
+    let v = match kind {
+        b"npm" => npm_view(stage, pkg),
+        b"pip" => {
+            if sh::in_path("curl").is_none() {
+                return Some(B::new());
+            }
+            let base_u = env("KIT_PYPI_URL");
+            let base_u = if base_u.is_empty() { b"https://pypi.org/pypi".to_vec() } else { base_u };
+            let base_u = base_u.strip_suffix(b"/").unwrap_or(&base_u).to_vec();
+            let p = &pkg[..pkg.iter().position(|&c| c == b'[').unwrap_or(pkg.len())];
+            let u = cat(&[&base_u, b"/", p, b"/json"]);
+            let h = url_host(&u);
+            // allowed_hosts: each source's kit.yaml allowed_hosts, lower case, once each
+            let mut hosts: Vec<B> = Vec::new();
+            if ck.machine.is_file() {
+                for d in ck.src_dirs_pub().ok()? {
+                    for x in ck.yget(&cat(&[&d, b"/kit.yaml"]), b"allowed_hosts") {
+                        let x = x.to_ascii_lowercase();
+                        if x.iter().any(|c| !b" \t".contains(c)) && !hosts.contains(&x) {
+                            hosts.push(x);
+                        }
+                    }
+                }
+            }
+            if !ck.err.is_empty() {
+                return None;
+            }
+            if !hosts.is_empty() && !hosts.contains(&h) {
+                err.extend_from_slice(&cat(&[b"kit: ", &h, " 不在 allowed_hosts：不查最新版本\n".as_bytes()]));
+                return Some(B::new());
+            }
+            let o = Command::new("curl").args(["-fsSL", "--max-time", "20"]).arg(bp(&u)).stdin(Stdio::null()).stderr(Stdio::null()).output().ok();
+            match o {
+                Some(o) if o.status.success() => {
+                    let g = crate::json::Doc::parse(&o.stdout).ok().and_then(|d| d.get(b"info.version", b"")).unwrap_or_default();
+                    chomp(g.into_iter().filter(|&c| c != b'"').collect())
+                }
+                _ => B::new(),
+            }
+        }
+        _ => B::new(),
+    };
+    // grep -E '^[0-9][0-9A-Za-z.+!-]*$' | head -n 1
+    Some(
+        sh::lines(&cat(&[&v, b"\n"]))
+            .find(|l| l.first().is_some_and(u8::is_ascii_digit) && l.iter().all(|c| c.is_ascii_alphanumeric() || b".+!-".contains(c)))
+            .map(|l| l.to_vec())
+            .unwrap_or_default(),
+    )
+}
+/// mcp.awk -v mode=FORM -v name=NAME [-v pin=V] IN : its lines (as $(...) has them)
+fn mcp_awk(lib: &std::path::Path, form: &str, name: &[u8], pin: Option<&[u8]>, input: &std::path::Path) -> Option<B> {
+    let mut c = Command::new("awk");
+    c.env("LC_ALL", "C").arg("-f").arg(lib.join("mcp.awk")).args(["-v", &format!("mode={form}"), "-v"]).arg(bp(&cat(&[b"name=", name])));
+    if let Some(p) = pin {
+        c.arg("-v").arg(bp(&cat(&[b"pin=", p])));
+    }
+    let o = c.arg(input).stdin(Stdio::null()).stderr(Stdio::inherit()).output().ok()?;
+    Some(chomp(o.stdout))
+}
+/// mcp_paste_err OUT : mcp.awk stopped (an E line): kit stops with its code (the servers' names too)
+fn mcp_paste_err(out: &[u8], json: bool) -> Option<i32> {
+    if !out.starts_with(b"E\t") {
+        return None;
+    }
+    let first = out.split(|&c| c == b'\n').next().unwrap_or(b"");
+    let code = first.split(|&c| c == b'\t').nth(1).unwrap_or(b"").to_vec();
+    let mut msg = {
+        let r = &first[2..];
+        match r.iter().position(|&c| c == b'\t') { Some(i) => r[i + 1..].to_vec(), None => first.to_vec() }
+    };
+    let names: Vec<B> = sh::lines(out).filter_map(|l| {
+        let mut f = l.split(|&c| c == b'\t');
+        (f.next() == Some(b"L")).then(|| f.next().unwrap_or(b"").to_vec())
+    }).collect();
+    let mut names = names;
+    while names.last().is_some_and(|n| n.is_empty()) {
+        names.pop(); // ($(...): the empty ones at its end gone)
+    }
+    let mut extra = B::new();
+    if !names.is_empty() {
+        extra = cat(&[b", \"servers\": ", &json_arr(&names)]);
+        msg = cat(&[&msg, "：".as_bytes(), &names.join("、".as_bytes())]);
+    }
+    let code = if code.is_empty() { "error".to_string() } else { String::from_utf8_lossy(&code).into_owned() };
+    Some(die_j(json, &code, &msg, &extra))
+}
+#[cfg(unix)]
+fn mcp_new_config(ck: &mut Ck, name: &[u8], config: &[u8], to: &[u8], look: bool) -> i32 {
+    use std::os::unix::fs::PermissionsExt;
+    let json = look;
+    if !name.is_empty() && !sh::valid_name(name) {
+        return die_j(json, "bad_name", &cat(&["名字只能用小寫英文、數字和 -：".as_bytes(), name]), b"");
+    }
+    let Some(lib) = ck.lib.clone() else { return fallback("new-odd") };
+    let tmp = std::env::temp_dir().join(format!("kit-mcp.rs{}", std::process::id()));
+    if std::fs::create_dir_all(&tmp).is_err() || std::fs::set_permissions(&tmp, std::fs::Permissions::from_mode(0o700)).is_err() {
+        return fallback("new-odd");
+    }
+    let r = mcp_new_in(ck, &lib, &tmp, name, config, to, json);
+    let _ = std::fs::remove_dir_all(&tmp);
+    r
+}
+#[cfg(unix)]
+fn mcp_new_in(ck: &mut Ck, lib: &std::path::Path, tmp: &std::path::Path, name: &[u8], config: &[u8], to: &[u8], json: bool) -> i32 {
+    // the paste (a BOM off its first line, each line ending in a new line), from stdin or the file
+    let raw = if config == b"-" {
+        let mut v = B::new();
+        use std::io::Read;
+        let _ = std::io::stdin().read_to_end(&mut v);
+        v
+    } else {
+        if !is_file(config) {
+            return die_j(json, "usage", &cat(&["找不到 ".as_bytes(), config]), b"");
+        }
+        match std::fs::read(bp(config)) {
+            Ok(d) => d,
+            Err(_) => return fallback("new-odd"),
+        }
+    };
+    if raw.contains(&0) {
+        return fallback("new-odd");
+    }
+    let raw = raw.strip_prefix(b"\xef\xbb\xbf").unwrap_or(&raw);
+    let mut paste = B::new();
+    for l in sh::lines(raw) {
+        paste.extend_from_slice(l);
+        paste.push(b'\n');
+    }
+    // its first character that is not blank, # lines left out: { JSON, [ TOML, else a command
+    let first = sh::lines(&paste)
+        .filter(|l| {
+            let t = &l[l.iter().position(|c| !b" \t\r".contains(c)).unwrap_or(l.len())..];
+            !t.starts_with(b"#")
+        })
+        .flat_map(|l| l.iter().copied().filter(|c| !b" \t\r".contains(c)))
+        .next();
+    let input = tmp.join("in");
+    let form = match first {
+        None => return die_j(json, "bad_config", "貼上的內容是空的".as_bytes(), b""),
+        Some(b'{') => {
+            let Ok(d) = crate::json::Doc::parse(&paste) else { return die_j(json, "bad_config", "JSON 讀不懂（是不是少了括號、逗號或引號？）".as_bytes(), b"") };
+            if std::fs::write(&input, d.leaves()).is_err() {
+                return fallback("new-odd");
+            }
+            "json"
+        }
+        Some(c) => {
+            if std::fs::write(&input, &paste).is_err() {
+                return fallback("new-odd");
+            }
+            if c == b'[' { "toml" } else { "cmd" }
+        }
+    };
+    let Some(mut out) = mcp_awk(lib, form, name, None, &input) else { return fallback("new-odd") };
+    if let Some(c) = mcp_paste_err(&out, json) {
+        return c;
+    }
+    let p1 = |out: &[u8]| -> Vec<B> {
+        let mut f: Vec<B> = mcp_lines(out, b"P").into_iter().next().unwrap_or_default().splitn(7, |&c| c == b'\t').map(|x| x.to_vec()).collect();
+        f.resize(7, B::new());
+        f
+    };
+    let mut err = B::new();
+    let mut notes = B::new();
+    let f = p1(&out);
+    let (kind, pkg, ver, bad) = (f[0].clone(), f[1].clone(), f[2].clone(), f[6].clone());
+    if !kind.is_empty() && !pkg.is_empty() && ver.is_empty() && bad.is_empty() {
+        let w = mcp_lines(&out, b"G").into_iter().next().unwrap_or_default();
+        let q = if w.is_empty() { pkg.clone() } else { cat(&[&pkg, b"@", &w]) };
+        let Some(v) = mcp_latest(ck, tmp, &kind, &q, &mut err) else { return fallback("new-odd") };
+        put(true, &std::mem::take(&mut err));
+        if !v.is_empty() {
+            let Some(o2) = mcp_awk(lib, form, name, Some(&v), &input) else { return fallback("new-odd") };
+            out = o2;
+            if let Some(c) = mcp_paste_err(&out, json) {
+                return c;
+            }
+        } else if !w.is_empty() {
+            notes = cat(&["查不到 ".as_bytes(), &pkg, " 符合 ".as_bytes(), &w, " 的版本（沒網路，或沒有 npm？）：先不固定版本，照原本寫的 @".as_bytes(), &w, " 在每次啟動時下載".as_bytes()]);
+        } else {
+            notes = cat(&["查不到 ".as_bytes(), &pkg, " 的最新版本（沒網路，或沒有 ".as_bytes(), if kind == b"npm" { b"npm" } else { b"curl" }, "？）：先不固定版本，每次啟動時下載最新的".as_bytes()]);
+        }
+    }
+    let n = mcp_lines(&out, b"N").into_iter().next().unwrap_or_default();
+    let t = mcp_lines(&out, b"T").into_iter().next().unwrap_or_default();
+    let dir = match target_dir(ck, to, json) {
+        Ok(d) => d,
+        Err(3) => return fallback("new-odd"),
+        Err(c) => return c,
+    };
+    let mut dst = item_path(&dir, b"mcp", &n).unwrap_or_default();
+    let mut exists = std::fs::metadata(bp(&dst)).is_ok();
+    if ck.machine.is_file() {
+        match ck.find_item(b"mcp", &n) {
+            Ok(_) if !ck.err.is_empty() => return fallback("new-odd"),
+            Ok(Some(f)) => {
+                exists = true;
+                dst = f;
+            }
+            Ok(None) => {}
+            Err(_) => return fallback("new-odd"),
+        }
+    }
+    let ys = mcp_lines(&out, b"Y");
+    let mut yaml = B::new();
+    for (i, y) in ys.iter().enumerate() {
+        if i > 0 {
+            yaml.push(b'\n');
+        }
+        yaml.extend_from_slice(y);
+    }
+    let yaml = cat(&[&chomp(yaml), b"\n"]);
+    if json {
+        let up = |p: &[u8]| -> B { p[..p.iter().rposition(|&c| c == b'/').unwrap_or(0)].to_vec() };
+        let src = up(&up(&dst));
+        let src = if src.is_empty() { b".".to_vec() } else { src };
+        let secrets: Vec<B> = mcp_lines(&out, b"X")
+            .into_iter()
+            .map(|l| {
+                let (w, x) = read2(&l);
+                cat(&[b"{\"where\": ", &sh::json_s(&w), b", \"var\": ", &sh::json_s(&x), b"}"])
+            })
+            .collect();
+        let pk: B = mcp_lines(&out, b"P")
+            .into_iter()
+            .map(|l| {
+                let mut f: Vec<B> = l.splitn(7, |&c| c == b'\t').map(|x| x.to_vec()).collect();
+                f.resize(7, B::new());
+                let j = sh::json_s;
+                cat(&[b"{\"kind\": ", &j(&f[0]), b", \"package\": ", &j(&f[1]), b", \"version\": ", &j(&f[2]), b", \"bad\": ", &j(&f[6]), b"}"])
+            })
+            .collect::<Vec<B>>()
+            .concat();
+        let mut ws = mcp_lines(&out, b"W");
+        if !notes.is_empty() {
+            ws.push(notes);
+        }
+        let j = sh::json_s;
+        put(false, &cat(&[
+            b"{\"name\": ", &j(&n), b", \"source\": ", &j(base(&src)), b", \"path\": ", &j(&dst), b", \"exists\": ", if exists { b"true" } else { b"false" },
+            b", \"type\": ", &j(&t), b", \"yaml\": ", &j(&yaml), b", \"secrets\": [", &secrets.join(&b", "[..]), b"], \"vars\": ", &json_arr(&mcp_lines(&out, b"V")),
+            b", \"requires\": ", &json_arr(&mcp_lines(&out, b"R")), b", \"packages\": [", &pk, b"], \"warnings\": ", &json_arr(&ws), b"}\n",
+        ]));
+        return 0;
+    }
+    if exists {
+        return die_j(false, "exists", &cat(&["已經有 mcp:".as_bytes(), &n, "（".as_bytes(), &dst, "）：換個名字（kit new mcp 新名字 --config …），或先刪掉它".as_bytes()]), b"");
+    }
+    let parent = &dst[..dst.iter().rposition(|&c| c == b'/').unwrap_or(0)];
+    let body: B = ys.iter().flat_map(|y| cat(&[y, b"\n"])).collect();
+    if std::fs::create_dir_all(bp(parent)).is_err() || std::fs::write(bp(&dst), &body).is_err() {
+        let _ = std::fs::remove_file(bp(&dst));
+        return die(&cat(&["沒辦法寫 ".as_bytes(), &dst]));
+    }
+    say(&cat(&["已建立 ".as_bytes(), dst.strip_prefix(&cat(&[&dir, b"/"])[..]).unwrap_or(&dst), "（在 ".as_bytes(), base(&dir), "）".as_bytes()]));
+    for l in mcp_lines(&out, b"X") {
+        let (w, x) = read2(&l);
+        say(&cat(&[b"  ", &w, " 像是密碼或 token：檔案裡寫成 ${".as_bytes(), &x, "}（值沒有寫進去）".as_bytes()]));
+    }
+    let v = mcp_lines(&out, b"V").join("、".as_bytes());
+    if !v.is_empty() {
+        say(&cat(&["  每台電腦要先設定環境變數：".as_bytes(), &v]));
+    }
+    for w in mcp_lines(&out, b"W") {
+        warn(&w);
+    }
+    if !notes.is_empty() {
+        warn(&notes);
+    }
+    let f = p1(&out);
+    if !f[0].is_empty() && !f[2].is_empty() && f[6].is_empty() {
+        say(&cat(&["  套件 ".as_bytes(), &f[1], " 固定在 ".as_bytes(), &f[2], " 版。先裝好（不然每次啟動時下載）：kit install-deps mcp ".as_bytes(), &n]));
+    }
+    say(&cat(&["要用它：kit add mcp ".as_bytes(), &n]));
+    new_check(ck, &dir);
+    0
+}
+/// IFS=TAB read -r w x : the first word, the rest (tabs at either end off)
+fn read2(l: &[u8]) -> (B, B) {
+    let t = &l[l.iter().position(|&c| c != b'\t').unwrap_or(l.len())..];
+    let t = &t[..t.iter().rposition(|&c| c != b'\t').map_or(0, |x| x + 1)];
+    match t.iter().position(|&c| c == b'\t') {
+        Some(i) => {
+            let r = &t[i..];
+            (t[..i].to_vec(), r[r.iter().position(|&c| c != b'\t').unwrap_or(r.len())..].to_vec())
+        }
+        None => (t.to_vec(), B::new()),
+    }
 }
 
 /// CACHE_RE: a Python cache (__pycache__ a part of its path, .pyc, .pyo)
