@@ -92,6 +92,19 @@ check "event no action waits for: who took the card and the cell in a pr event n
 check "event cards: PR merged later, merged before it opened (not handed to the supervisor), CI green found by patrol: done with 自動收 proof (#258)" 'printf "%s\n" "$e71" | grep -q "^  任務 #2 收了：PR #9 merged HH:MM（自動收）$" && printf "%s\n" "$e71" | grep -q "^  沒有行動在等：開了任務 #3，PR 已經合併了，收了：PR #11 merged HH:MM（自動收）$" && printf "%s\n" "$e71" | grep -q "^任務 #4 自動收了：CI 3333ccc 綠 HH:MM（自動收）$" && [ "$(printf "%s\n" "$e71" | sed -n "/^#3$/,/^#4$/p" | grep -c "^act[^d]")" = 0 ] && [ "$(printf "%s\n" "$e71" | grep -c "^done	自動收		")" = 3 ]'
 if [ -n "$PWSH" ]; then e72=$(e7 "$PWSH" -NoProfile -File "$HERE/../windows/kit.ps1")
     check "kit.ps1 #257 #258 say, ask done, event wake, event cards: the same" 'same "$e71" "$e72"'; fi
+# #152 action 71 (kit-rs): 「請 t2 …」 said, then the same tab gives t2 an action itself: the one kit added from the words dropped
+# (not one another tab gives, not one that waits for something)
+if [ -n "${KIT_RS:-}" ]; then
+    rm -rf "$EK"; mkdir -p "$EK/conf/tabs/t2" "$EK/w"; printf 'agent\trev\n' > "$EK/conf/tabs/t2/tab.tsv"
+    e73=$( cd "$EK/w"; export AGENTKIT_CONFIG="$EK/conf" PATH="$FHC:$PATH"; unset HC_TERMINAL_ID KIT_TAB
+        KIT_TAB=t1 "$KIT" task new "改 parser" >/dev/null 2>&1; KIT_TAB=t1 "$KIT" task say 1 "v2 好了，請 t2 再看一次" >/dev/null 2>&1
+        KIT_TAB=t1 "$KIT" task act 1 "再審 v2" --agent t2 2>&1; KIT_TAB=t1 "$KIT" task say 1 "請 t2 看 PR #6" >/dev/null 2>&1
+        KIT_TAB=t3 "$KIT" task act 1 "t3 給的" --agent t2 >/dev/null 2>&1; KIT_TAB=t1 "$KIT" task say 1 "請 t4 看 PR #7" >/dev/null 2>&1
+        KIT_TAB=t1 "$KIT" task act 1 4 --wait on:x >/dev/null 2>&1; KIT_TAB=t1 "$KIT" task act 1 "看 PR #7" --agent t4 >/dev/null 2>&1
+        cut -f2,5,6,7 "$AGENTKIT_CONFIG/notes/tasks/1.tsv" | grep -E '^(act|actdone)' )
+    check "said 「請 t2 …」, then the same tab gives t2 one: kit's own from the words dropped, said so (#152 action 71)" 'printf "%s\n" "$e73" | grep -q "^（行動 #1 是 kit 從你剛說的話補給 t2 的，跟這項重複：收掉了）$" && printf "%s\n" "$e73" | grep -q "^actdone	v2 好了，請 t2 再看一次	1	不做：跟行動 #2 重複（kit 從說的話自動補的）$"'
+    check "not dropped: one another tab gives, one that waits for something (#152 action 71)" '[ "$(printf "%s\n" "$e73" | grep -c "^actdone")" = 1 ] || { printf "%s\n" "$e73" >&2; false; }'
+fi
 ad() { # ad KIT... : t1's action 1 waits ask:home/t2 since 2 hours ago; t2 said something an hour ago (41 characters); the card's stuck, that action's since minus now (s)
     rm -rf "$EK"; mkdir -p "$EK/conf/notes/tasks" "$EK/w"; n=$(date +%s)
     printf '%s\tnew\t\tt1\t等審\t\n%s\tact\t\tt1\t合併\t|\n%s\twait\t\tt1\task:home/t2\t1|\n%s\treply\trev\tt2\t一二三四五六七八九十一二三四五六七八九十一二三四五六七八九十一二三四五六七八九十多\t\n' $((n - 7300)) $((n - 7300)) $((n - 7200)) $((n - 3600)) > "$EK/conf/notes/tasks/1.tsv"

@@ -2949,6 +2949,31 @@ impl<'a> Run<'a> {
         let kk = bb!(",", n(k), ",");
         (1..=a.len() as i64).filter(|j| !dn.contains(j) && has(&bb!(",", a[*j as usize - 1], ","), &kk)).collect()
     }
+    /// (#152 action 71) the action kit added for TO from what this tab said in the last hour (say_act: an act line right after
+    /// its reply, within seconds, its words), still open, waiting for nothing: this tab giving TO one itself (K) makes it a duplicate
+    fn said_dup(&self, to: &[u8], k: i64) -> Option<i64> {
+        let d = self.data();
+        let now = self.sh.now();
+        let (mut c, mut prev, mut auto) = (0i64, None::<(B, B, B, B)>, Vec::<i64>::new());
+        for l in lines(&d) {
+            let (f, ok) = fields(l);
+            if !ok {
+                continue;
+            }
+            if f[1] == b"act" {
+                c += 1;
+                let t = f[4];
+                let said = prev.as_ref().is_some_and(|(ts, kd, tb, x)| {
+                    (0..=5).contains(&(crate::awk::num(f[0]) as i64 - crate::awk::num(ts) as i64)) && matches!(kd.as_slice(), b"reply" | b"fyi") && tb.as_slice() == f[3] && !t.is_empty() && x.starts_with(&t[..t.len().min(60)])
+                });
+                if said && f[3] == self.htab.as_slice() && now - (crate::awk::num(f[0]) as i64) < 3600 {
+                    auto.push(c);
+                }
+            }
+            prev = Some((f[0].to_vec(), f[1].to_vec(), f[3].to_vec(), f[4].to_vec()));
+        }
+        self.task_open().into_iter().find(|(j, o, w, _)| *j != k && auto.contains(j) && w.is_empty() && cell_same(o, to)).map(|x| x.0)
+    }
     fn act_new(&mut self, nk: i64) -> R<()> {
         let (np, p2, dd) = (self.np, self.p2.clone(), self.dd);
         if np >= 3 && !dd && digits(&p2) && !(p2.len() > 9 || n10(&p2) < 1 || n10(&p2) > nk) {
@@ -2994,6 +3019,11 @@ impl<'a> Run<'a> {
             }
         }
         self.add(b"act", &tx, &bb!(ks, "|", to), None, b"")?;
+        let dup = if to.is_empty() { None } else { self.said_dup(&to, nk + 1) };
+        if let Some(j) = dup {
+            self.add(b"actdone", &self.act_text(j), &n(j), None, &bb!("不做：跟行動 #", n(nk + 1), " 重複（kit 從說的話自動補的）"))?;
+            self.unqueue(&[bb!("task:", self.tn, ":act:", n(j))]);
+        }
         let d = self.data();
         let mut dn = false;
         for l in lines(&d) {
@@ -3047,6 +3077,9 @@ impl<'a> Run<'a> {
             let a = if ks.is_empty() { B::new() } else { bb!("（等 #", replace_all(&ks, b",", "、#".as_bytes()), " 做完）") };
             let w = if self.wt.is_empty() { B::new() } else { bb!("（等 ", self.wait_show(&bb!(self.wkind, ":", self.wkey)), self.wsay, "）") };
             self.say(bb!("任務 #", self.tn, " 記下行動 #", n(nk + 1), "：", tx, a, w));
+            if let Some(j) = dup {
+                self.say(bb!("（行動 #", n(j), " 是 kit 從你剛說的話補給 ", to, " 的，跟這項重複：收掉了）"));
+            }
             if sm.is_some() {
                 self.say(bb!("分工會議收了：", tx, "（", to, "）"));
             }
