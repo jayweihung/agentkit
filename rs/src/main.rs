@@ -79,7 +79,6 @@ fn main() {
         ["pending", "--lines"] => out(&Kit::from_env().pending_lines()),
         ["pending", "--json"] => out(&Kit::from_env().pend_prune().pending_json()),
         ["pending"] | ["pending", "list", ..] => out(&Kit::from_env().pend_prune().pending_text()),
-        ["pending", "answer" | "undo" | "sign-message", ..] => std::process::exit(3), // (unix/kit's, not handed over)
         ["pending", ..] => {
             // a word kit pending does not take: its usage (--json: on stdout too, as JSON)
             let m = include_str!("pending_use.txt");

@@ -380,7 +380,7 @@ nev=$(printf '%s\n' "${STEPS[@]}" | grep -c '^[^|]*|event|'); nre=$(awk '$1 != 3
 echo "kit-rs writes: ${#STEPS[@]} steps, $nc compared, $nd differ; kit-rs did $nrs, left $nb to bash (exit 3)"
 check "task say/act steps: kit-rs the same bytes as bash: out, err, exit code, hc's log, the state folder ($nc compared, $nd differ)" '[ $nd = 0 ] && [ $nc -gt 300 ]'
 check "stopcheck --hook by kit-rs: what is left blocks once, commits with no card block (2: one naming this tab, one with none), said_nudge after kit-rs (exit 4) blocks" 'grep -q "這格還有任務上的事沒做完：" "$T/hook.out" && grep -q "這一輪 commit 了 2 個" "$T/hook.out" && grep -q "要站長做的事掛成題目" "$T/hook.out" && grep -q "^4 task stopcheck" "$T/rs-exit" && grep -q "^stopat	" "$T/sr/tabs/t6/tab.tsv"'
-check "kit-rs did most of them itself (a far card, a parent's tab, an open split meeting, new --from-msg, set sent: bash)" '[ "$nrs" -ge $(( ${#STEPS[@]} - nev - 8 )) ] && [ "$nb" -ge 3 ]'
+check "kit-rs did them itself (a parent's tab, a 驗收 passed whose actions move to a new card: bash)" '[ "$nrs" -ge $(( ${#STEPS[@]} - nev - 8 )) ] && [ "$nb" -le 3 ]'
 check "kit-rs did every kit event step itself ($nev steps, $nre by kit-rs, none left to bash)" '[ "$nre" -ge "$nev" ] && ! grep -q "^3 event" "$T/rs-exit"'
 check "kit event by kit-rs: events.tsv past 5000 lines cut to the newest 4000, a review met, a red no one waits for a card for the supervisor, closed when its PR merged" '[ "$(wc -l < "$T/sr/notes/tasks/events.tsv" | tr -d " ")" = 4000 ] && grep -q "	review	5eed5eed	ok	看過了	qa	t8$" "$T/sr/notes/tasks/events.tsv" && grep -q "	on	big-1	done	" "$T/sr/notes/tasks/events.tsv" && cat "$T/sr/notes/tasks"/1[2-9].tsv | grep -q "	done	.*	自動收		PR #61 merged .*（自動收）$"'
 

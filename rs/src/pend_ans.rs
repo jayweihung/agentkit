@@ -6,6 +6,7 @@
 use crate::pending::{self, Item};
 use crate::sh::*;
 use crate::task_w::{die, fallback, json_or_null, norm, Run, Stop, R};
+use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 
@@ -268,9 +269,6 @@ fn answer(r: &mut Run, sm: bool, a: &[B]) -> R<()> {
     r.here_tab()?; // where it was answered from: kept with it (a parent's tab not found here: unix/kit's, before anything is done)
     // (#259) his 通過 on a card's 驗收 closes the card; its open actions not his go to a new card: unix/kit's pend_accept
     let acc = on && text == "通過".as_bytes() && pi.what.starts_with("驗收".as_bytes()) && !card_done(&std::fs::read(&r.tf).unwrap_or_default());
-    if acc && card_moves(&std::fs::read(&r.tf).unwrap_or_default()) {
-        return Err(Stop::Bail("accept-move"));
-    }
     if !sig.is_empty() {
         sig_check(r, &msg, &sig, &at)?; // (refused before anything is kept, #177)
     }
@@ -401,23 +399,38 @@ fn card_done(d: &[u8]) -> bool {
     }
     done
 }
-/// pend_accept's x not empty: an open action whose owner (given to, else its agent, else its tab) is not jay
-fn card_moves(d: &[u8]) -> bool {
-    let (mut k, mut own, mut ex) = (0i64, std::collections::HashMap::<i64, B>::new(), std::collections::HashMap::<i64, B>::new());
-    let mut open = std::collections::HashSet::new();
+
+/// what pend_accept moves: the open actions not jay's (owner: its --agent, else who wrote it), "k, agent, tab, after (renumbered),
+/// extra, wait, eta, owner, text" each
+fn moves(d: &[u8]) -> Vec<[B; 9]> {
+    let (mut k, mut a, mut b, mut tx, mut af, mut ex) = (0i64, HashMap::<i64, B>::new(), HashMap::<i64, B>::new(), HashMap::<i64, B>::new(), HashMap::<i64, B>::new(), HashMap::<i64, B>::new());
+    let (mut w, mut e) = (HashMap::<i64, B>::new(), HashMap::<i64, B>::new());
+    let mut open = std::collections::BTreeSet::new();
     for f in card_lines(d) {
         let x = fld(&f, 5);
         let mut pp = x.split(|&c| c == b'|');
         let j = crate::awk::num(pp.next().unwrap_or_default()) as i64;
+        let p2 = pp.next().unwrap_or_default().to_vec();
         match f[1] {
             b"act" => {
                 k += 1;
-                own.insert(k, if !f[2].is_empty() { f[2].to_vec() } else { f[3].to_vec() });
-                ex.insert(k, x.iter().position(|&c| c == b'|').map_or(B::new(), |q| x[q + 1..].to_vec()));
+                tx.insert(k, f[4].to_vec());
+                a.insert(k, f[2].to_vec());
+                b.insert(k, f[3].to_vec());
+                let q = x.iter().position(|&c| c == b'|');
+                af.insert(k, q.map_or(x.to_vec(), |q| x[..q].to_vec()));
+                ex.insert(k, q.map_or(B::new(), |q| x[q + 1..].to_vec()));
                 open.insert(k);
             }
             b"give" => {
-                ex.insert(j, pp.next().unwrap_or_default().to_vec());
+                ex.insert(j, p2);
+            }
+            b"wait" => {
+                w.insert(j, f[4].to_vec());
+                e.insert(j, p2);
+            }
+            b"met" => {
+                w.remove(&j);
             }
             b"actdone" => {
                 open.remove(&j);
@@ -425,23 +438,112 @@ fn card_moves(d: &[u8]) -> bool {
             _ => {}
         }
     }
-    (1..=k).any(|i| {
-        let e = ex.get(&i).filter(|e| !e.is_empty()).or(own.get(&i)).cloned().unwrap_or_default();
-        open.contains(&i) && !e.is_empty() && e != b"jay"
-    })
+    let g = |m: &HashMap<i64, B>, i: i64| m.get(&i).cloned().unwrap_or_default();
+    let ow = |i: i64| [g(&ex, i), g(&a, i), g(&b, i)].into_iter().find(|x| !x.is_empty()).unwrap_or_default();
+    let mut nw = HashMap::new();
+    for i in 1..=k {
+        if open.contains(&i) && !ow(i).is_empty() && ow(i) != b"jay" {
+            let m = nw.len() as i64 + 1;
+            nw.insert(i, m);
+        }
+    }
+    (1..=k)
+        .filter(|i| nw.contains_key(i))
+        .map(|i| {
+            let af2: Vec<B> = g(&af, i).split(|&c| c == b',').filter_map(|x| nw.get(&(crate::awk::num(x) as i64)).map(|v| n(v))).collect();
+            let (wt, et) = if w.contains_key(&i) { (g(&w, i), g(&e, i)) } else { (B::new(), B::new()) };
+            [n(i), g(&a, i), g(&b, i), af2.join(&b","[..]), g(&ex, i), wt, et, ow(i), g(&tx, i)]
+        })
+        .collect()
 }
 
-/// pend_accept with nothing to move: the card closed (kit task done --all), as unix/kit does
+/// pend_accept : (#259) jay answered 通過 to card N's 驗收 question ID: its open actions not his move to a new card 「#N 的後續：
+/// <its title, 30 characters>」 (same channel, takers, owner, text, wait), their owners told the new numbers; the card done now
 fn accept(r: &mut Run, id: &[u8]) -> R<()> {
-    let o = r.tn.clone();
-    r.notice("站長驗收通過，這張收了".as_bytes(), b"")?;
+    let (o, of) = (r.tn.clone(), r.tf.clone());
+    let d = std::fs::read(&of).unwrap_or_default();
+    let x = moves(&d);
+    let (ch, tk) = r.tabs();
+    let (mut m, mut c, mut w) = (B::new(), 0, Vec::<(B, B)>::new());
+    if !x.is_empty() {
+        let mut ti = B::new();
+        for f in card_lines(&d) {
+            if f[1] == b"new" || (f[1] == b"set" && fld(&f, 5) == b"title") {
+                ti = f[4].to_vec();
+            }
+        }
+        let ti = uhead(&ti, 30);
+        let ow = x[0][7].clone();
+        let title = bb!("#", o, " 的後續：", ti);
+        let tab_like = (ow.first() == Some(&b't') && ow.get(1).is_some_and(u8::is_ascii_digit)) || ow.contains(&b'/');
+        if tab_like {
+            r.task_make_as(&title, &ch, Some((b"", &ow)))?;
+        } else {
+            r.task_make_as(&title, &ch, Some((&ow, b"")))?;
+        }
+        m = r.tn.clone();
+        for (t, a) in &tk {
+            if !t.is_empty() || !a.is_empty() {
+                r.add(b"take", b"", b"", Some((a, t)), b"")?;
+            }
+        }
+        for [k, a, b, af, ex, wt, eta, ow, tx] in &x {
+            c += 1;
+            r.add(b"act", tx, &bb!(af, "|", ex), Some((a, b)), b"")?;
+            if !wt.is_empty() {
+                r.add(b"wait", wt, &bb!(n(c), "|", eta), Some((b"", b"")), b"")?;
+            }
+            w.push((ow.clone(), bb!("#", k, "→#", n(c))));
+        }
+        r.notice(&bb!("從 #", o, " 搬過來：站長驗收通過 ", id, "，那張收了"), b"")?;
+    }
+    r.tn = o.clone();
+    r.tf = of;
+    let mv = if m.is_empty() { B::new() } else { bb!("；還沒做完的 ", n(c), " 項搬到 #", m) };
+    r.notice(&bb!("站長驗收通過，這張收了", mv), b"")?;
     let pf = bb!("站長驗收通過：", id, "（#", o, " 的驗收題）");
     if !r.kit(&[b"task", b"done", &o, "站長驗收通過".as_bytes(), b"--proof", &pf, b"--all"], &[("JSON_OUT", b""), ("QUIET", b"1"), ("KIT_TASKS_HERE", b"1")]) {
         r.warn(bb!("#", o, " 沒收成（站長驗收通過 ", id, "）"));
         return Ok(());
     }
-    r.say(bb!("#", o, " 站長驗收通過，收卡了"));
+    r.say(bb!("#", o, " 站長驗收通過，收卡了", mv));
+    if m.is_empty() {
+        return Ok(());
+    }
+    for (t, _) in &tk {
+        if !t.is_empty() {
+            r.take_tab_pub(t, &m);
+        }
+    }
+    let mut seen: Vec<&B> = Vec::new();
+    for (ow, _) in &w {
+        if ow.is_empty() || seen.contains(&ow) {
+            continue;
+        }
+        seen.push(ow);
+        let t = if ow.contains(&b'/') { Some(ow.clone()) } else { r.sh.agent_tab(ow) };
+        let Some(t) = t else { continue };
+        if t == r.htab {
+            continue;
+        }
+        let pl: Vec<B> = w.iter().filter(|x| &x.0 == ow).map(|x| x.1.clone()).collect();
+        let chs = if ch.is_empty() { B::new() } else { bb!(ch, " #") };
+        if r.sh.hc_path().is_some() {
+            r.sh.tell_send(&t, &bb!("[#", chs, m, "] 站長驗收通過 #", o, "，那張收了；你還沒做完的行動搬到 #", m, "（", pl.join("、".as_bytes()), "），之後用 kit task act ", m, " <新編號> …"), Some(&bb!("task:", m, ":moved")), None);
+        }
+    }
     Ok(())
+}
+
+/// OPEN_AWK's uhead : its first N characters (UTF-8, by the lead byte)
+fn uhead(s: &[u8], k: usize) -> B {
+    let (mut i, mut c) = (0, 0);
+    while i < s.len() && c < k {
+        let b = s[i];
+        i += if b < 0x80 { 1 } else if b < 0xe0 { 2 } else if b < 0xf0 { 3 } else { 4 };
+        c += 1;
+    }
+    s[..i.min(s.len())].to_vec()
 }
 
 /// pend_check : the question's --check run (10 s at most, in its folder), its result kept on it (checkres); Err: why not passed
@@ -625,9 +727,9 @@ mod t {
     #[test]
     fn small() {
         let c = b"1\tnew\tdev\tt7\tx\t\n2\tact\tdev\tt7\ta\t|\n3\tact\t\t\tb\t|jay\n4\tact\tdev\tt7\tc\t|\n5\tactdone\tdev\tt7\t\t3\n";
-        assert!(card_moves(c) && !card_done(c));
+        assert!(!moves(c).is_empty() && !card_done(c));
         let c2 = b"1\tact\tdev\tt7\ta\t|jay\n2\tact\tjay\t\tb\t|\n3\tgive\t\t\t\t1|jay\n";
-        assert!(!card_moves(c2));
+        assert!(moves(c2).is_empty());
         assert!(card_done(b"1\tdone\ta\tb\tc\t\n") && !card_done(b"1\tdone\ta\tb\tc\t\n2\tset\ta\tb\tdoing\tstate\n"));
         assert_eq!(cut200(&[b'a'; 300]).len(), 200);
     }

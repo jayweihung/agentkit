@@ -1993,8 +1993,18 @@ impl<'a> Run<'a> {
                 if x.is_empty() || !x.iter().all(u8::is_ascii_hexdigit) {
                     // (#275) a file sent for review: its whole sha256, read here (file_hash)
                     let fh = std::fs::metadata(p(x)).ok().filter(|m| m.is_file()).and_then(|_| std::fs::File::open(p(x)).ok());
-                    let Some(fh) = fh else { return die("not_found", bb!("沒有這個檔（或讀不了）：", x)) };
-                    let h = sha256_of(fh);
+                    let h = match fh {
+                        Some(fh) => sha256_of(fh),
+                        None => {
+                            // (bash: file_hash died in its $(...) only: said, and review: with no key goes on to wait_key's words)
+                            let m = bb!("沒有這個檔（或讀不了）：", x);
+                            put(true, &bb!("kit: ", m, "\n"));
+                            if self.json {
+                                put(false, &bb!("{\"error\": {\"code\": \"not_found\", \"message\": ", json_s(&m), "}}\n"));
+                            }
+                            B::new()
+                        }
+                    };
                     self.rvf = last_part(x).to_vec();
                     self.wt = bb!("review:", &h[..h.len().min(64)]);
                     for k in 0..args.len().saturating_sub(1) {
@@ -3351,6 +3361,10 @@ impl<'a> Run<'a> {
     /// task_make TITLE CHANNEL : TN TF, a new card and its new line (the next number, taken with O_EXCL as set -C does, the next
     /// one when another took it)
     fn task_make(&mut self, tx: &[u8], tc: &[u8]) -> R<()> {
+        self.task_make_as(tx, tc, None)
+    }
+    /// task_make TITLE CHANNEL AGENT TAB : the new line as theirs (WHO), CHANNEL as it is
+    pub(crate) fn task_make_as(&mut self, tx: &[u8], tc: &[u8], who: Option<(&[u8], &[u8])>) -> R<()> {
         let nd = || die::<()>("no-write", bb!("寫不進 ", pb(&self.td)));
         if std::fs::create_dir_all(&self.td).is_err() {
             return nd();
@@ -3382,7 +3396,10 @@ impl<'a> Run<'a> {
         }
         self.tn = n(n0);
         self.tf = self.td.join(format!("{n0}.tsv"));
-        self.add(b"new", tx, tc, None, b"")
+        self.add(b"new", tx, tc, who, b"")
+    }
+    pub(crate) fn take_tab_pub(&self, tab: &[u8], v: &[u8]) {
+        self.take_tab(tab, v)
     }
     /// task_chan : this folder's channel (the first whose repos= has its git repo), else the repo's name
     fn task_chan(&self) -> B {

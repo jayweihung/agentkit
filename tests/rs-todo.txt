@@ -6,7 +6,6 @@ kit office mine: a question on a card reads "#N 卡名：<question>" in the text
 kit office patrol: the rest of it (side actions, boss_take with its one awk for all the cards, rca_check, the wakes and nudges; made faster in bash for #291) is not in kit-rs, only its card scan (TASK_AWK patrol, autodone)
 kit office patrol: office.conf reviewer= stuck at a prompt or not live for KIT_REVIEW_STUCK minutes: its open actions given to reviewer.backup=, told when it is back (0.32.42, #275)
 task sendcheck|check-commit: not in kit-rs
-[accept-move] pending answer: 通過 to a card's 驗收 question whose open actions are not jay's (pend_accept: they move to a new card 「#N 的後續」, its takers, the owners told)
 pending answer --sig: root's pinned key file there but not readable: kit-rs exits 3 (sig-keys; not in the tests: no root's key file there)
 self-update: kit-rs of the commit installed taken from ~/src/kit-rs.git's kit-rs, its sha256 checked against approved.txt (approvals: the kit-rs line naming that commit) or its SHA256SUMS, else none and why (state rs why)
 task stopcheck: what it does besides the list stays unix/kit's, around kit-rs: before it pend_expire, pend_autocheck, push_auto_bg, herdr_state idle, herdr_said; after it kit_behind (the text list), herdr_state working (a block) and, with a transcript to read (kit-rs exit 4), said_nudge and the stopcheck key
