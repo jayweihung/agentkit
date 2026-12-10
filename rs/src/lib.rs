@@ -25,6 +25,8 @@ pub mod pending;
 pub mod pend_ans;
 pub mod rest;
 #[cfg(unix)]
+pub mod export_self;
+#[cfg(unix)]
 pub mod self_up;
 pub mod push;
 #[cfg(unix)]

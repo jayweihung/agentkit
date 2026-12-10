@@ -30,7 +30,7 @@ fn words(b: &[u8]) -> Vec<B> {
     b.split(|&c| ws(c)).filter(|w| !w.is_empty()).map(|w| w.to_vec()).collect()
 }
 /// awk's records: the lines, the last one without its new line too
-fn recs(d: &[u8]) -> Vec<&[u8]> {
+pub(crate) fn recs(d: &[u8]) -> Vec<&[u8]> {
     if d.is_empty() {
         return Vec::new();
     }
@@ -48,7 +48,7 @@ fn lower(s: &[u8]) -> B {
 fn has(h: &[u8], n: &[u8]) -> bool {
     n.is_empty() || h.windows(n.len()).any(|w| w == n)
 }
-fn has_ci(h: &[u8], n: &[u8]) -> bool {
+pub(crate) fn has_ci(h: &[u8], n: &[u8]) -> bool {
     n.is_empty() || h.windows(n.len()).any(|w| w.eq_ignore_ascii_case(n))
 }
 fn base(p: &[u8]) -> &[u8] {
@@ -264,7 +264,7 @@ fn is_dir(p: &[u8]) -> bool {
 }
 
 /// grep -I (LC_ALL=C): binary when a NUL comes in what it reads first (BSD grep 32 KiB, GNU 96 KiB), or before its first line ends
-fn binary(d: &[u8]) -> bool {
+pub(crate) fn binary(d: &[u8]) -> bool {
     let first: usize = if cfg!(target_os = "macos") { 32768 } else { 98304 };
     let e = match d.iter().position(|&c| c != b'\n') {
         Some(p) => d[p..].iter().position(|&c| c == b'\n').map_or(d.len(), |q| p + q),
@@ -475,7 +475,7 @@ impl Ck {
         for (k, v) in dup {
             self.problem(&cat(&["名字重複：".as_bytes(), &k, " 在".as_bytes(), &v]));
         }
-        let pw = self.private_words()?;
+        let pw = self.private_words(&[])?;
         for d in dirs {
             let d = d.as_slice();
             if !is_dir(d) {
@@ -661,7 +661,7 @@ impl Ck {
             // URLs only to content_hosts (when the source lists them)
             let hosts = self.hosts(d, false)?;
             if !hosts.is_empty() {
-                for (path, lines) in grep_files(d, false) {
+                for (path, lines) in grep_files(d, false, true) {
                     for (no, l) in lines {
                         for u in urls(&l) {
                             let line = cat(&[&path, b":", no.to_string().as_bytes(), b":", &u]);
@@ -682,7 +682,7 @@ impl Ck {
             }
             // private words (only the place, never the word); not in a source its kit.yaml calls private
             if !pw.is_empty() && self.yval_quiet(&ky, b"private") != b"true" {
-                for (path, lines) in grep_files(d, true) {
+                for (path, lines) in grep_files(d, true, true) {
                     for (no, l) in lines {
                         if pw.iter().any(|w| has_ci(&l, w)) {
                             let line = cat(&[&path, b":", no.to_string().as_bytes()]);
@@ -728,14 +728,17 @@ impl Ck {
         self.err.truncate(n);
         v
     }
-    /// private_words: nonblank lines of the private word lists (this machine, the sources), # and on taken off, trimmed, once each
-    fn private_words(&mut self) -> R<Vec<B>> {
+    /// private_words [DIR...]: nonblank lines of the private word lists (this machine, the sources, DIRs), # and on taken off, trimmed, once each
+    pub(crate) fn private_words(&mut self, more: &[B]) -> R<Vec<B>> {
         let k = crate::Kit::from_env();
         let mut all = std::fs::read(k.conf.join("private-words.txt")).unwrap_or_default();
         if self.have_machine() {
             for d in self.src_dirs()? {
                 all.extend(std::fs::read(bp(&cat(&[&d, b"/private-words.txt"]))).unwrap_or_default());
             }
+        }
+        for d in more {
+            all.extend(std::fs::read(bp(&cat(&[d, b"/private-words.txt"]))).unwrap_or_default());
         }
         let mut out: Vec<B> = Vec::new();
         for l in recs(&all) {
@@ -868,21 +871,21 @@ fn cached(rel: &[u8]) -> bool {
     rel.split(|&c| c == b'/').any(|p| p == b"__pycache__") || rel.ends_with(b".pyc") || rel.ends_with(b".pyo")
 }
 /// grep -rnI[iF] … --exclude-dir=.git --exclude-dir=__pycache__ --exclude='*.py[co]' [--exclude=private-words.txt] DIR:
-/// each file it reads (in its order) and its lines (numbered from 1)
-fn grep_files(d: &[u8], pw: bool) -> Vec<(B, Vec<(usize, B)>)> {
+/// each file it reads (in its order) and its lines (numbered from 1); EX false: none of those --exclude (kit export-self's)
+pub(crate) fn grep_files(d: &[u8], pw: bool, ex: bool) -> Vec<(B, Vec<(usize, B)>)> {
     let mut out = Vec::new();
-    fn go(dir: &[u8], pw: bool, out: &mut Vec<(B, Vec<(usize, B)>)>) {
+    fn go(dir: &[u8], pw: bool, ex: bool, out: &mut Vec<(B, Vec<(usize, B)>)>) {
         let Ok(r) = std::fs::read_dir(bp(dir)) else { return };
         for e in r.filter_map(|e| e.ok()) {
             let n = e.file_name().into_encoded_bytes();
             let p = cat(&[dir, b"/", &n]);
             let Ok(m) = std::fs::symlink_metadata(bp(&p)) else { continue };
             if m.is_dir() {
-                if n != b".git" && n != b"__pycache__" {
-                    go(&p, pw, out);
+                if !ex || (n != b".git" && n != b"__pycache__") {
+                    go(&p, pw, ex, out);
                 }
             } else if m.is_file() {
-                if n.ends_with(b".pyc") || n.ends_with(b".pyo") || (pw && n == b"private-words.txt") {
+                if ex && (n.ends_with(b".pyc") || n.ends_with(b".pyo") || (pw && n == b"private-words.txt")) {
                     continue;
                 }
                 let data = std::fs::read(bp(&p)).unwrap_or_default();
@@ -894,7 +897,7 @@ fn grep_files(d: &[u8], pw: bool) -> Vec<(B, Vec<(usize, B)>)> {
             }
         }
     }
-    go(d, pw, &mut out);
+    go(d, pw, ex, &mut out);
     out
 }
 #[derive(Default)]

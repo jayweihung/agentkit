@@ -54,7 +54,7 @@ fn fields(l: &[u8]) -> Vec<&[u8]> {
     l.split(|c| matches!(c, b' ' | b'\t')).filter(|w| !w.is_empty()).collect()
 }
 /// $(cd DIR && pwd): the logical path, . and .. taken off as bash's cd does; None: not a folder there
-fn cd_pwd(d: &[u8]) -> Option<B> {
+pub(crate) fn cd_pwd(d: &[u8]) -> Option<B> {
     let full = if d.first() == Some(&b'/') { d.to_vec() } else { cat(&[&crate::sh::pwd(), b"/", d]) };
     let mut v: Vec<&[u8]> = Vec::new();
     for x in full.split(|&c| c == b'/') {

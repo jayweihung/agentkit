@@ -259,5 +259,77 @@ check "kit approve by kit-rs: stops (exit 1, nothing signed) on uncommitted chan
     { [ "$(id -u)" = 0 ] || { ar readonly | grep -q "^== rc 1" && ar readonly | grep -qF "kit: 沒辦法寫 $AP/appr/approved.txt，沒有簽章也沒有 commit" && ar readonly | grep -qx "== sig  " && ar readonly | grep -qxF "serial: 3"; }; } &&
     ar dirty | grep -qF "有還沒 commit 的改動" && ar badkey | grep -qF "kit: 簽章失敗" && ar hook | grep -qF "kit: commit 失敗" && ar pushfail | grep -qF "但推不上去" && ar unpushed | grep -qF "還沒 push 到任何遠端"'
 check "kit approve: kit-rs gives bash only a serial its \$(( )) reads its own way (08, x7, a CR after it) and CDPATH" '[ "$(grep -c "^approve-odd" "$FALL")" = 4 ]'
+
+# ---------- kit export-self in kit-rs (#291, rs/src/export_self.rs): cmd_export_self ----------
+# A fake kit repo (unix/kit and windows/kit.ps1 in it), each case set up twice; export-self run by bash and by kit-rs (a kit-rs
+# that says it is the commit unix/kit expects); its words, exit code and the folder written (each file, its mode) compared.
+EP="$T/ex"; ER="$T/exres"; mkdir -p "$ER"; EH="$EP/home"; FK="$EP/fk"
+EW="$T/exwrap"; printf '#!/bin/sh\n[ "$*" = --commit ] && { printf "%%s\\n" "$EXPECT_C"; exit 0; }\nexec "%s" "$@"\n' "$RS" > "$EW"; chmod 755 "$EW"
+ebase() { mkdir -p "$EH/.config/agentkit" "$FK/unix" "$FK/windows" "$FK/.github/workflows" "$FK/tests" "$FK/docs"
+    printf '# mine\nTopSecretName\n' > "$EH/.config/agentkit/private-words.txt"
+    cp "$HERE/../unix/kit" "$HERE/../unix/json.awk" "$HERE/../unix/yaml.awk" "$HERE/../unix/mcp.awk" "$FK/unix/"; cp "$HERE/../windows/kit.ps1" "$FK/windows/"
+    echo 0.3.0 > "$FK/VERSION"; echo "# kit" > "$FK/README.md"; echo notes > "$FK/CHANGELOG.md"; echo MIT > "$FK/LICENSE"; echo "on: push" > "$FK/.github/workflows/ci.yml"
+    echo "echo test" > "$FK/tests/t.sh"; chmod 755 "$FK/tests/t.sh"; echo "* text=auto" > "$FK/.gitattributes"; echo guide > "$FK/docs/guide.md"; echo repoword > "$FK/private-words.txt"
+    gi "$FK"; git -C "$FK" -c core.safecrlf=false add -A; git -C "$FK" commit -qm x; echo "not tracked" > "$FK/untracked.md"; }
+fkc() { git -C "$FK" -c core.safecrlf=false add -A; git -C "$FK" commit -qm y; }
+gh='github''.com'
+e_ghword() { echo "see https://$gh/x" >> "$FK/docs/guide.md"; echo "a:b" > "$FK/docs/c:d.md"; echo "noreply"".GITHUB" >> "$FK/docs/c:d.md"; fkc; }
+e_ghname() { echo x > "$FK/docs/My-GitHub""UserContent-notes.md"; fkc; }
+e_private() { echo "by TopSecretName" > "$FK/tests/t.sh"; echo x > "$FK/docs/my-repoword.md"; printf 'a\0b' > "$FK/docs/logo.png"; echo x > "$FK/docs/tool.EXE"; fkc; }
+e_srcword() { mkdir -p "$EP/src1"; printf 'name: s\n' > "$EP/src1/kit.yaml"; echo SourceWord > "$EP/src1/private-words.txt"; printf 'sources:\n  - %s\nadded: []\nremoved: []\n' "$EP/src1" > "$EH/.config/agentkit/machine.yaml"; echo "a sourceword here" >> "$FK/README.md"; fkc; }
+e_link() { ln -s README.md "$FK/docs/link.md"; fkc; git -C "$FK" update-index --add --cacheinfo "160000,$(git -C "$FK" rev-parse HEAD),sub"; git -C "$FK" commit -qm sub; }
+e_gone() { rm "$FK/docs/guide.md"; echo changed >> "$FK/README.md"; }
+e_notempty() { mkdir -p "$EP/out"; echo x > "$EP/out/f"; }
+e_file() { echo x > "$EP/out"; }
+e_link2() { mkdir -p "$EP/empty"; ln -s "$EP/empty" "$EP/out"; }
+e_emptydir() { mkdir -p "$EP/out"; }
+e_nogit() { e_inst; rm -rf "$FK/.git"; }
+e_norepo() { rm -f "$FK/windows/kit.ps1"; fkc; }
+e_inst() { mkdir -p "$EP/inst"; cp "$HERE/../unix/kit" "$HERE/../unix/json.awk" "$HERE/../unix/yaml.awk" "$HERE/../unix/mcp.awk" "$EP/inst/"; echo "$FK" > "$EP/inst/.repo"; echo 0123abc > "$EP/inst/.rev"; KX="$EP/inst/kit"; }
+estate() { { echo "== rc $(cat "$EP/rc")"; echo "== stdout"; cat "$EP/o"; echo "== stderr"; cat "$EP/e"; echo "== out"
+      [ ! -e "$EP/out" ] || ( cd "$EP/out" 2>/dev/null && find . | LC_ALL=C sort | while IFS= read -r f; do printf '%s %s %s\n' "$f" "$(ls -ld "$f" | cut -c1-10)" "$( [ -f "$f" ] && cksum < "$f")"; done ); } > "$ER/$1"; }
+ne=0; ebad=""
+ecase() { # ecase NAME SETUP ARGS... (export-self ARGS; the folder: $EP/out)
+    local name=$1 setup=$2 side ec; shift 2
+    for side in off "$EW"; do
+        rm -rf "$EP"; mkdir -p "$EP"; KX="$FK/unix/kit"; ebase; $setup
+        ec=$(cat "$(dirname "$KX")/.rev" 2>/dev/null || git -C "$(dirname "$KX")" rev-parse HEAD 2>/dev/null)
+        ( cd "$EP" && HOME=$EH KIT_RS=$side EXPECT_C=$ec KIT_RS_LOG=$FALL "$KX" export-self "$@" > "$EP/o" 2> "$EP/e"; echo $? > "$EP/rc" )
+        estate "$name-$([ "$side" = off ] && echo bash || echo rs)"
+    done
+    ne=$((ne + 1))
+    cmp -s "$ER/$name-bash" "$ER/$name-rs" || { ebad="$ebad $name"; echo "  $name:"; diff "$ER/$name-bash" "$ER/$name-rs" | head -n 30; }
+}
+ecase ok none "$EP/out" --version 0.4.0+gitea.12
+ecase noversion none out
+ecase gone e_gone "$EP/out"
+ecase emptydir e_emptydir "$EP/out/"
+ecase ghword e_ghword "$EP/out"
+ecase ghname e_ghname "$EP/out"
+ecase private e_private "$EP/out"
+ecase srcword e_srcword "$EP/out"
+ecase link e_link "$EP/out"
+ecase notempty e_notempty "$EP/out"
+ecase file e_file "$EP/out"
+ecase link2 e_link2 "$EP/out"
+ecase nogit e_nogit "$EP/out"
+ecase norepo e_norepo "$EP/out"
+ecase inst e_inst "$EP/out"
+ecase usage none
+ecase usage2 none "$EP/out" "$EP/more"
+ecase usage3 none --frob
+ecase usage4 none "$EP/out" --version
+ecase badver none "$EP/out" --version "a b"
+ecase odd-ver none "$EP/out" --version "版"
+CDPATH=$EP ecase odd-cdpath none out
+check "kit export-self: kit-rs the same as bash in all $ne cases (words, exit code, the folder: each file and its mode)" '[ -z "$ebad" ]'
+xr() { cat "$ER/$1-rs"; }
+check "kit export-self by kit-rs: exported (VERSION, INSTALL.md, the modes), refused on GitHub, private words, links, submodules, binaries (the folder taken away)" '
+    xr ok | grep -qF "kit：已匯出 " && xr ok | grep -q "^./tests/t.sh -rwxr-xr-x" && xr ok | grep -q "^./INSTALL.md " && ! xr ok | grep -q "LICENSE\|CHANGELOG\|private-words\|github" &&
+    xr ghword | grep -qF "docs/guide.md:2: 有 GitHub 的字" && xr ghword | grep -qxF "kit export-self: docs/c:d.md: 有 GitHub 的字" && xr ghname | grep -qF "docs/<不公開>: 檔名有 GitHub 的字" &&
+    xr private | grep -qF "tests/t.sh:1: 有不該公開的字" && xr private | grep -qF "docs/logo.png: 只能放文字檔" && xr private | grep -qF "docs/tool.EXE: 不能放執行檔或壓縮檔" && ! xr private | grep -qi "topsecret\|repoword" &&
+    xr srcword | grep -qF "README.md:2: 有不該公開的字" && xr link | grep -qF "docs/link.md: 不能放捷徑（symlink）" && xr link | grep -qF "sub: 不能用 git submodule" &&
+    for c in ghword ghname private srcword link; do xr $c | grep -q "^== rc 1" && [ "$(xr $c | sed -n "/^== out/,\$p" | wc -l)" = 1 ] || exit 1; done'
+check "kit export-self: kit-rs gives bash only a version past ASCII and CDPATH" '[ "$(grep -c "^export-odd" "$FALL")" = 2 ]'
 [ -z "${KIT_RS_LOG:-}" ] || cat "$FALL" >> "$KIT_RS_LOG"
 finish
