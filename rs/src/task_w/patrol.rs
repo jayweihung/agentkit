@@ -75,7 +75,7 @@ pub fn part_main(args: &[B]) -> i32 {
     let a1 = args.get(1).map(|x| x.as_slice()).unwrap_or(b"");
     let c = part(&sh, &mut r, args.first().map(|x| x.as_slice()).unwrap_or(b""), a1);
     // the parts bash runs in its own shell (not a pipe's subshell): what hc_has, tell_send learned goes back to it (KIT_RS_HC, rs_did)
-    if matches!(args.first().map(|x| x.as_slice()), Some(b"held" | b"pend-howto" | b"pend-expire" | b"start-stuck" | b"start-limit" | b"review-fallback" | b"event-close" | b"repeat")) {
+    if matches!(args.first().map(|x| x.as_slice()), Some(b"held" | b"pend-howto" | b"pend-expire" | b"pend-autocheck" | b"start-stuck" | b"start-limit" | b"review-fallback" | b"event-close" | b"repeat")) {
         if let Some(f) = std::env::var_os("KIT_RS_HC").filter(|v| !v.is_empty()) {
             let (h, t) = sh.hc_learned();
             let _ = std::fs::write(f, format!("{h}\n{t}\n"));
@@ -162,6 +162,27 @@ fn part<'a>(sh: &'a Sh, r: &mut Run<'a>, name: &[u8], a1: &[u8]) -> i32 {
         Some(b"start-stuck") => start_stuck(r, &stdin_all()),
         Some(b"start-limit") => start_limit(r, &stdin_all()),
         Some(b"review-fallback") => review_fallback(r),
+        Some(b"pend-autocheck") => {
+            // the questions with a --check (not --sign) last checked PEND_CHECK_SEC ago: run; passed: answered 做好了 from check
+            let sec = num_env("KIT_PEND_CHECK_SEC", 300);
+            for p in crate::pending::read_all(&r.pd.clone()) {
+                let raw = std::fs::read(r.pd.join(s(&p.id))).unwrap_or_default();
+                if !lines(&raw).any(|l| l.starts_with(b"\tcheck\t")) || p.sign || p.check.is_empty() {
+                    continue;
+                }
+                let l = p.chkres.split(|&c| c == b'\t').nth(1).unwrap_or(b"");
+                let l = l.strip_suffix(b"000").unwrap_or(l);
+                let l = if digits(l) { n10(l) } else { 0 };
+                if sh.now() - l < sec || crate::pend_ans::pend_check(r, &p).is_err() {
+                    continue;
+                }
+                if r.kit_sub(&[b"pending", b"answer", &p.id, b"--", "做好了".as_bytes()], &[("KIT_ANSWER_FROM", b"check"), ("-KIT_TASKS_HERE", b"")], false, false) == 0 {
+                    let w: &[u8] = if p.chkwhat.is_empty() { "做好了".as_bytes() } else { &p.chkwhat };
+                    r.say(bb!(p.id, " 檢查過了（", w, "）：當成你答「做好了」"));
+                }
+            }
+            0
+        }
         Some(b"assigned") => {
             put(false, &assigned(r, &stdin_all()));
             0

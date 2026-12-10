@@ -5996,7 +5996,7 @@ cmd_office() { # kit office say "一句話" [--channel C] [--tab TAB] [--by-owne
         patrol)
             THIS_M=$(this_machine)                                        # (asked for each tab and action below)
             metrics_take                                                  # (once a day: yesterday's numbers)
-            if [ -n "$json" ]; then { rs_did office part pend-expire || pend_expire; pend_autocheck; rs_did office part pend-howto || pend_howto; } >/dev/null 2>&1; else rs_did office part pend-expire || pend_expire; pend_autocheck; rs_did office part pend-howto || pend_howto; fi   # (a question's --default whose time came, a --check that passes: answered; an old 要你做 with no way to do it: its tab told)
+            if [ -n "$json" ]; then { rs_did office part pend-expire || pend_expire; rs_did office part pend-autocheck || pend_autocheck; rs_did office part pend-howto || pend_howto; } >/dev/null 2>&1; else rs_did office part pend-expire || pend_expire; rs_did office part pend-autocheck || pend_autocheck; rs_did office part pend-howto || pend_howto; fi   # (a question's --default whose time came, a --check that passes: answered; an old 要你做 with no way to do it: its tab told)
             [ -z "$json" ] || QUIET=1                                    # --json: only the JSON, not what the wakes and nudges say (warnings still on stderr)
             goals_check                                                   # (the goal numbers: at most once in 5 minutes)
             ! command -v hc >/dev/null 2>&1 || HC_LS=$(rs_part rs_hc_ls office hc-ls)   # (one hc ls for start_stuck and start_limit; kit-rs reads it)

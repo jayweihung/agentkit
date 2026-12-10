@@ -548,7 +548,7 @@ fn uhead(s: &[u8], k: usize) -> B {
 }
 
 /// pend_check : the question's --check run (10 s at most, in its folder), its result kept on it (checkres); Err: why not passed
-fn pend_check(r: &Run, pi: &Item) -> Result<(), B> {
+pub(crate) fn pend_check(r: &Run, pi: &Item) -> Result<(), B> {
     let f = r.pd.join(p(&pi.id));
     let res = |st: &[u8], why: &[u8]| {
         // pend_checkres : its checkres line replaced (the item gone: nothing)

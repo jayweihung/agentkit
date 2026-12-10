@@ -412,13 +412,14 @@ STEPS=(
 "KIT_TAB=t7|check-commit|nofile"
 "KIT_TAB=t7;KIT_CI=1|check-commit|c2"
 "KIT_TAB=t7|pending|add|要你決定：預設的題|--id|dq1|--choice|好|--choice|不要|--default|好|--after|1m|--task|5"
+"KIT_TAB=t7|pending|add|要你做：檢查的題|--id|ck1|--step|按一下|--check|true|--check-what|檔案在了|--task|5"
 "KIT_TAB=t8|act|5|等到時間|--wait|time:$((B0 + 2000))"
 "KIT_TAB=t7|act|5|給 lead1 的事|--agent|lead1"
 "KIT_TAB=t7|say|5|再跑一次整套測試看看"
 "KIT_TAB=t8|say|5|再跑一次整套測試看看"
 "KIT_TAB=t7|say|5|再跑一次整套測試看看"
 "CONF=reviewer=gone1,reviewer.backup=qa|office|patrol"
-"KIT_HELD_IDLE=60|office|patrol|--nudge"
+"KIT_HELD_IDLE=60;KIT_PEND_CHECK_SEC=0|office|patrol|--nudge"
 "KIT_RCA_MIN=2;KIT_RCA_AGE=3600;KIT_REVIEW_STUCK=1|office|patrol|--json|--nudge|--idle|1"
 "KIT_TAB=t7|office|patrol|--nudge"
 "KIT_TAB=t7;KIT_RCA_MIN=1;KIT_RCA_AGE=3600;KIT_TAKE_AGE=60;KIT_STUCK_MIN=1|office|patrol|--nudge|--idle|1"
@@ -477,7 +478,7 @@ check "kit task sendcheck, check-commit by kit-rs (none left to bash): the hc se
 check "kit-rs did every kit event step itself ($nev steps, $nre by kit-rs, none left to bash)" '[ "$nre" -ge "$nev" ] && ! grep -q "^3 event" "$T/rs-exit"'
 check "kit event by kit-rs: events.tsv past 5000 lines cut to the newest 4000, a review met, a red no one waits for a card for the supervisor, closed when its PR merged" '[ "$(wc -l < "$T/sr/notes/tasks/events.tsv" | tr -d " ")" = 4000 ] && grep -q "	review	5eed5eed	ok	看過了	qa	t8$" "$T/sr/notes/tasks/events.tsv" && grep -q "	on	big-1	done	" "$T/sr/notes/tasks/events.tsv" && cat "$T/sr/notes/tasks"/1[2-9].tsv | grep -q "	done	.*	自動收		PR #61 merged .*（自動收）$"'
 
-check "kit office patrol's parts by kit-rs (rs_did), as bash: a time come (met), 做成機制, a root-cause card, the supervisor took one, held, a default answered, a question with no way to do it, stuck at a prompt, out of usage, the reviewer's actions to the backup" 'grep -q "	met	.*|time$" "$T/sr/notes/tasks/5.tsv" && grep -q "	act	.*	做成機制：" "$T/sr/notes/tasks/5.tsv" && cat "$T/sr/notes/tasks"/*.tsv | grep -q "	new	.*	根因：" && cat "$T/sr/notes/tasks"/*.tsv | grep -q "	take	boss	" && [ -s "$T/sr/notes/tasks/held.tsv" ] && [ -f "$T/sr/notes/pending/.answered/dq1" ] && [ -f "$T/sr/notes/stuck/howto-h1" ] && [ -f "$T/sr/notes/pending/stuck-t9" ] && [ -f "$T/sr/notes/pending/limit" ] && grep -q "	give	.*|qa$" "$T/sr/notes/tasks/3.tsv" && [ -s "$T/sr/notes/stuck/review-moved" ]'
+check "kit office patrol's parts by kit-rs (rs_did), as bash: a time come (met), 做成機制, a root-cause card, the supervisor took one, held, a default answered, a question with no way to do it, stuck at a prompt, out of usage, the reviewer's actions to the backup" 'grep -q "	met	.*|time$" "$T/sr/notes/tasks/5.tsv" && grep -q "	act	.*	做成機制：" "$T/sr/notes/tasks/5.tsv" && cat "$T/sr/notes/tasks"/*.tsv | grep -q "	new	.*	根因：" && cat "$T/sr/notes/tasks"/*.tsv | grep -q "	take	boss	" && [ -s "$T/sr/notes/tasks/held.tsv" ] && [ -f "$T/sr/notes/pending/.answered/dq1" ] && [ -f "$T/sr/notes/pending/.answered/ck1" ] && [ -f "$T/sr/notes/stuck/howto-h1" ] && [ -f "$T/sr/notes/pending/stuck-t9" ] && [ -f "$T/sr/notes/pending/limit" ] && grep -q "	give	.*|qa$" "$T/sr/notes/tasks/3.tsv" && [ -s "$T/sr/notes/stuck/review-moved" ]'
 ta="$T/hc.tall"; ua="$T/hc.uall"; na="$T/hc.nall"; touch "$ta" "$ua" "$na"
 check "an hc with tiers (#305): patrol's reminders --digest; 站長's answer, a channel reply, 站長問 --now; take, done: label task=" 'grep -q "^send --json --digest .*巡邏：" "$ta" && grep -q "^send --json --digest .*站長不知道怎麼做" "$ta" && grep -q "^send --now .*\[你的回答\]" "$ta" && grep -q "^send --json --now .* 回你的 #" "$ta" && grep -q "^send --json --now .*站長問：" "$ta" && grep -q "^label t[0-9]* task=" "$ta" && ! grep -q "^send --json --queue .*巡邏：" "$ta" || { grep -a -E "^(send|label)" "$ta" | grep -a -E "digest|now|label" | cut -c1-120 >&2; false; }'
 check "an hc whose send does not take the tiers (#305): each one sent again as before (queued; 站長's answer plain)" 'grep -q "^send --json --digest .*巡邏：" "$ua" && grep -q "^send --json --queue --key held:.*巡邏：" "$ua" && grep -q "^send --now .*\[你的回答\]" "$ua" && grep -q "^send t[0-9]* \[你的回答\]" "$ua" && grep -q "^send --json --queue --key chan:.* 回你的 #" "$ua" || { grep -a -E "^send" "$ua" | cut -c1-120 >&2; false; }'
