@@ -4720,6 +4720,7 @@ function gv(n,   s, i, p) { s = gc; for (i = 1; i < n; i++) { if (!(p = index(s,
     if (n < 4 && (p = index(s, "|"))) s = substr(s, 1, p - 1); return s }
 function gm(x) { return x != "" && (x == hagent || x == htab) }   # an owner or --agent: this tab or its agent
 function ago(t,   d) { d = now - t; return d < 60 ? "剛剛" : d < 3600 ? int(d / 60) " 分鐘前" : d < 86400 ? int(d / 3600) " 小時前" : int(d / 86400) " 天前" }
+function ad(x, D) { return D[x] && !(x in dr) }   # an action an after waits for: done (D: dn; dropped: not, #152 action 59)
 function af(e,   p) { p = index(e, "|"); return p && substr(e, 1, p - 1) ~ /^[0-9]+(,[0-9]+)*$/ ? substr(e, 1, p - 1) : "" }   # act: after
 function ax(e,   p) { p = index(e, "|"); return p ? substr(e, p + 1) : "" }                                                # act: --agent
 function wtx(x,   p, k, y, l) { if (index(x, "after:") == 1) { y = substr(x, 7); gsub(/,/, "、#", y); return " #" y " 做完" }   # a wait for people, after 等 (as the Kit panel waitText,
@@ -4772,7 +4773,7 @@ function flush(   i, j, k, st, ti, ch, go, ve, wy, bd, pv, ls, last, sd, since, 
     split("", uq); la = 0; qa = 0; fq = 0; fv = 0; fo = 0; fe = 0   # for_you: questions for you, 驗收, you opened it, its new line had no agent nor tab
     hs = ""; hr = ""; hts = ""; htr = ""; nl = 0; split("", LS); split("", LT); split("", LF); split("", LFT); split("", LH); split("", LO); hhs = ""; hhr = ""; split("", mst); split("", mo); split("", mon); split("", mrc); split("", mr)
     gc = ""; lp = ""; pgs = ""; split("", pgu); split("", dp); st = "new"; hit = find == ""; split("", pt); split("", pc); nm = 0; split("", mi); split("", me); mb = ""; split("", wk); split("", ws); split("", we); split("", wm); split("", wr); split("", wn); split("", wp); split("", wpr); split("", wpn)
-    split("", gt); split("", nown); split("", nl2); split("", nst); split("", nsi); split("", nwk); split("", nnx); split("", nap); shj = ""; split("", sht)
+    split("", gt); split("", nown); split("", nl2); split("", nst); split("", nsi); split("", nwk); split("", nnx); split("", nap); shj = ""; split("", sht); split("", dr); split("", nxd)
     for (i = 1; i <= n; i++) {
         if (find != "" && index(X[i], find)) hit = 1
         if ((K[i] == "reply" || K[i] == "notice") && index(X[i], "巡邏：") == 1) { pt[X[i]] = T[i] + 0; pc[X[i]]++   # (a patrol is not a sign of life; pc: in a row)
@@ -4794,7 +4795,9 @@ function flush(   i, j, k, st, ti, ch, go, ve, wy, bd, pv, ls, last, sd, since, 
         else if (K[i] == "act") ci[++nc] = i
         else if (K[i] == "give" && (gp = index(E[i], "|"))) { k = substr(E[i], 1, gp - 1) + 0   # act N K --agent X: action K given to X (every ax() after this sees X)
             if (k >= 1 && k <= nc) { x = E[ci[k]]; t = index(x, "|"); E[ci[k]] = (t ? substr(x, 1, t - 1) : x) "|" substr(E[i], gp + 1); gt[k] = T[i] + 0 } }
-        else if (K[i] == "actdone") { dn[E[i] + 0] = 1; dt[E[i] + 0] = T[i] + 0; dp[E[i] + 0] = PF[i] }
+        else if (K[i] == "actdone") { dn[E[i] + 0] = 1; dt[E[i] + 0] = T[i] + 0; dp[E[i] + 0] = PF[i]; if (index(PF[i], "不做：") == 1) dr[E[i] + 0] = 1; else delete dr[E[i] + 0] }   # (dr: dropped, not done: an action after it waits on, #152 action 59)
+        else if (K[i] == "after" && (gp = index(E[i], "|"))) { k = substr(E[i], 1, gp - 1) + 0   # act N K --after J: what action K waits for, J now
+            if (k >= 1 && k <= nc) { x = E[ci[k]]; t = index(x, "|"); E[ci[k]] = substr(E[i], gp + 1) "|" (t ? substr(x, t + 1) : "") } }
         else if (K[i] == "shot" && (gp = index(E[i], "|"))) { k = substr(E[i], 1, gp - 1); if (k != "") sht[k + 0] = sht[k + 0] "\n  截圖：" X[i]   # (#234) a screenshot: on its action (k), else on the word before it
             shj = shj (shj != "" ? ", " : "") "{\"name\": " q(X[i]) ", \"at\": " T[i] "000, \"act\": " (k != "" ? k + 0 : "null") ", \"by\": " qn(A[i] != "" ? A[i] : B[i]) ", \"bytes\": " (substr(E[i], gp + 1) + 0) "}" }
         else if (K[i] == "meet") mi[++nm] = i
@@ -4816,16 +4819,16 @@ function flush(   i, j, k, st, ti, ch, go, ve, wy, bd, pv, ls, last, sd, since, 
     for (j = 1; j <= nc; j++) { i = ci[j]; x = ax(E[i]); nown[j] = x != "" ? x : A[i] != "" ? A[i] : B[i]; jbt = x != "" ? "" : B[i]; jt0 = (j in gt) ? gt[j] : T[i] + 0
         for (t = i + 1; t <= n; t++) if ((K[t] == "reply" || K[t] == "fyi" || K[t] == "notice" || K[t] == "wait") && T[t] + 0 >= jt0 && index(X[t], "巡邏：") != 1 &&
             ((A[t] != "" && A[t] == nown[j]) || (B[t] != "" && (B[t] == nown[j] || B[t] == jbt)))) nl2[j] = t
-        a2 = af(E[i]); x = ""; jm = split(a2, AF, ","); for (t = 1; t <= jm; t++) if (!dn[AF[t] + 0]) x = x (x != "" ? "," : "") "#" AF[t]
+        a2 = af(E[i]); x = ""; xd = ""; jm = split(a2, AF, ","); for (t = 1; t <= jm; t++) if (!ad(AF[t] + 0, dn)) { x = x (x != "" ? "," : "") "#" AF[t]; if ((AF[t] + 0) in dr) xd = xd (xd != "" ? "、" : "") "#" AF[t] }
         if (dn[j]) { nst[j] = "done"; nsi[j] = dt[j] }
         else if ((j in wk) && !(j in wm)) { nst[j] = "waiting"; nsi[j] = ws[j]; nwk[j] = wk[j]; nnx[j] = wkd(j) == "time" ? wky(j) + 0 : wdue(j)
             if (wkd(j) == "ask" && !(wky(j) in live)) for (t = i + 1; t <= n; t++) if ((K[t] == "reply" || K[t] == "fyi" || K[t] == "note") && T[t] + 0 >= ws[j] && index(X[t], "巡邏：") != 1 && (sc(A[t], wky(j)) || sc(B[t], wky(j)))) { nap[j] = t; nsi[j] = T[t] + 0 } }   # (#257: the cell it waits for said something here since: that, and stuck from then)
-        else if (x != "") { nst[j] = "waiting"; nsi[j] = jt0; nwk[j] = "after:" x }
+        else if (x != "") { nst[j] = "waiting"; nsi[j] = jt0; nwk[j] = "after:" x; nxd[j] = xd }
         else if (nl2[j] || (j in wm)) { nst[j] = "doing"; nsi[j] = nl2[j] && T[nl2[j]] + 0 > wm[j] + 0 ? T[nl2[j]] + 0 : wm[j] + 0 }
         else { nst[j] = "idle"; nsi[j] = jt0 } }
     sw = ""; sy = 0; if (st != "done") for (j = 1; j <= nc; j++) if (nst[j] == "idle" || nst[j] == "waiting") {   # the card: where it is stuck now (its first action not done nor moving)
         sy = nown[j] == "" || index(nwk[j], "ask:") == 1 && (substr(nwk[j], 5) in live)   # sy: on jay (his action, or a question of his: kit pending) — else on a tab or a program (#240: 等 CI showed as 卡在)
-        sw = "行動 #" j (nst[j] == "idle" ? " 還沒動" : " 等" wtx(nwk[j])) "（" (nown[j] != "" ? nown[j] : "你") "，" ((j in nap) ? wky(j) " " hm(T[nap[j]]) " 回了：" cc(X[nap[j]], 40) : du(nsi[j])) "）"; break }
+        sw = "行動 #" j (nst[j] == "idle" ? " 還沒動" : nxd[j] != "" ? " 在等：" nxd[j] " 已取消，要改接" : " 等" wtx(nwk[j])) "（" (nown[j] != "" ? nown[j] : "你") "，" ((j in nap) ? wky(j) " " hm(T[nap[j]]) " 回了：" cc(X[nap[j]], 40) : du(nsi[j])) "）"; break }
     if (since == "" || !hit || (mode ~ /^(json|line|status|patrol|left|event|page|mine|autodone)$/ && !all && st == "done") || (mode ~ /^(json|line)$/ && (lst != "" && st != lst || lsn != "" && T[n] + 0 < lsn + 0)) || (max && ++cnt > max)) return   # (lst, lsn: kit task list --state, --since; t4yj #152)
     if (mode == "autodone") { if (fy != "none" || st != "doing" || nk || ve != "" || !nc) return   # (#259) a card not for you, every action done 2 hours, no 驗證: "id US proof"
         b = 0; x = ""; for (j = 1; j <= nc; j++) { if (!dn[j]) return; if (dt[j] > b) b = dt[j]; x = x (j > 1 ? "；" : "") "#" j " " cc(dp[j], 60) }
@@ -4846,13 +4849,13 @@ function flush(   i, j, k, st, ti, ch, go, ve, wy, bd, pv, ls, last, sd, since, 
             x = nz(X[i]); if (length(x) < 7) continue; if (!(x in rc)) { rf[x] = i; ro[++nr] = x }; rc[x]++ }
         for (j = 1; j <= nr; j++) { x = ro[j]; if (rc[x] >= 3 && !(("做成機制：" ct(X[rf[x]])) in hv)) print id "\037repeat\037" rc[x] "\037" ct(X[rf[x]]) "\037" ow }
         # idle: taken, nothing for IDLE seconds (not when every action not done waits for its event, not met nor overdue); ask: the oldest still waiting, an hour; act: the oldest whose after are all done, IDLE since the last
-        x = 0; for (j = 1; j <= nc; j++) if (!dn[j]) { aq = af(E[ci[j]]); az = 0; if (aq != "") { an = split(aq, AQ, ","); for (ay = 1; ay <= an; ay++) if (!dn[AQ[ay] + 0]) az = 1 }   # (waiting for another action not done: a wait too; t1cy #77)
+        x = 0; for (j = 1; j <= nc; j++) if (!dn[j]) { aq = af(E[ci[j]]); az = 0; if (aq != "") { an = split(aq, AQ, ","); for (ay = 1; ay <= an; ay++) if (!ad(AQ[ay] + 0, dn)) az = 1 }   # (waiting for another action not done: a wait too; t1cy #77)
             if (wst(j) != "wait" && !az) { x = 0; break }; x = 1 }
         if (st != "new" && now - lt - lost(lt) >= idle && !x) pz("idle", lt, ti, "很久沒有動靜")
         if (a1 != "" && now - a1 - lost(a1) >= 3600) pz("ask", a1, x1, "問的事還沒有回")
         if (qa && now - T[qa] - lost(T[qa]) >= 600) pz("user", T[qa], X[qa], "站長問的話還沒回", E[qa], 600)   # user: you wait for it, ten minutes (extra: whom it was sent to)
         for (j = 1; j <= nc; j++) { i = ci[j]; a2 = af(E[i]); if (dn[j] || a2 == "" || wst(j) == "wait") continue   # (it waits for its own event: not idle)
-            nw = split(a2, W, ","); t = 0; for (x = 1; x <= nw; x++) { if (!dn[W[x] + 0]) { t = -1; break }; if (dt[W[x] + 0] > t) t = dt[W[x] + 0] }
+            nw = split(a2, W, ","); t = 0; for (x = 1; x <= nw; x++) { if (!ad(W[x] + 0, dn)) { t = -1; break }; if (dt[W[x] + 0] > t) t = dt[W[x] + 0] }
             if (t > 0 && now - t - lost(t) >= idle && (b == "" || t < b)) { b = t; bx = X[i]; bo = ax(E[i]) != "" ? ax(E[i]) : B[i] } }
         if (b != "") pz("act", b, bx, "等的行動都做完了還沒開始", bo)   # extra: whose it is (its --agent, else the tab that wrote it)
         b = ""; for (j = 1; j <= nc; j++) if (nst[j] == "idle" && af(E[ci[j]]) == "" && now - nsi[j] - lost(nsi[j]) >= actidle && (b == "" || nsi[j] < b)) { b = nsi[j]; bx = X[ci[j]]; bo = nown[j]; bk = j }   # given, not moved for ACTIDLE (#93: 30 min)
@@ -4880,7 +4883,7 @@ function flush(   i, j, k, st, ti, ch, go, ve, wy, bd, pv, ls, last, sd, since, 
         if (mode == "mine") { for (j = 1; j <= nc && !ok; j++) { ag = ax(E[ci[j]]); if (!dn[j] && ag != "" && (ag == hagent || ag == htab)) ok = 1 }   # mine: the cards this tab is on (took, or an action of its own not done): "id US channel US title"
             if (ok) print id "\037" ch "\037" ti; return }
         for (j = 1; j <= nc; j++) { i = ci[j]; ag = ax(E[i]); if ((dn[j] && mode == "left") || (ag != "" ? ag != hagent && ag != htab : !ok || B[i] != htab)) continue   # (a card another tab took: its --agent only)
-            a2 = af(E[i]); t = 1; nw = a2 != "" ? split(a2, W, ",") : 0; for (x = 1; x <= nw; x++) if (!dn[W[x] + 0]) t = 0
+            a2 = af(E[i]); t = 1; nw = a2 != "" ? split(a2, W, ",") : 0; for (x = 1; x <= nw; x++) if (!ad(W[x] + 0, dn)) t = 0
             if (mode == "page") { print id "\037" j "\037" (dn[j] ? "done" : !t ? "todo" : wst(j) == "wait" ? "wait" : "doing") "\037" X[i] "\037" ch "\037" (dn[j] ? dt[j] : 0) "\037" ((j in wk) && !(j in wm) ? wk[j] : ""); continue }
             if (!t) continue; y = wst(j)
             if (y == "wait") { if (mode == "left" && wkd(j) == "ask" && (nask(wky(j)) || !(wky(j) in live) && (j in wp) && wpr[j] ~ /^(withdrawn|replaced)$/)) print id "\037act\037" j "\037" X[i] "\037（等的 ask:" wky(j) " 不是待答題，也不是哪一格或 agent：等不到。做完就標 done，還要等就改等別的）"   # (#188: ask:kill-old-scratch waited 20 hours for a question never asked)
@@ -4895,7 +4898,7 @@ function flush(   i, j, k, st, ti, ch, go, ve, wy, bd, pv, ls, last, sd, since, 
         return }
     if (mode == "wake") { print ch
         for (j = 1; j <= nc; j++) { i = ci[j]; a2 = af(E[i]); if (dn[j] || !index("," a2 ",", "," wake ",")) continue
-            nw = split(a2, W, ","); ok = 1; for (x = 1; x <= nw; x++) if (!dn[W[x] + 0]) ok = 0
+            nw = split(a2, W, ","); ok = 1; for (x = 1; x <= nw; x++) if (!ad(W[x] + 0, dn)) ok = 0
             if (ok) print j "\037" wto(i, on, ord, no) "\037" X[i] }
         return }
     if (mode == "event") { for (j = 1; j <= nc; j++) { i = ci[j]; if (dn[j] || !(j in wk) || (j in wm) || wkd(j) != evk) continue
@@ -4916,7 +4919,7 @@ function flush(   i, j, k, st, ti, ch, go, ve, wy, bd, pv, ls, last, sd, since, 
                 if (hr != "" && lse(lm) != "true") lbx = lbx (lbx != "" ? "、" : "") (lm != "" ? lm " " : "") }
             print "送審：" (hs != "" ? substr(bare(hs), 1, 7) : "—") "　審查 OK：" (hr != "" ? substr(bare(hr), 1, 7) : "—") "　實際裝的：" (ltx != "" ? ltx : "—") (eqk(hs, hts, hr, htr) == "true" && lsame() && lbx == "" ? "（三個一樣）" : eqk(hs, hts, hr, htr) == "true" ? "（送審和審查一樣" (lbx != "" ? "；" lbx "裝的不一樣" : "") "）" : "") }
         for (j = 1; j <= nc; j++) { i = ci[j]; a2 = af(E[i]); ag = ax(E[i]) != "" ? ax(E[i]) : A[i] != "" ? A[i] : B[i] != "" ? B[i] : "你"; gsub(/,/, "、#", a2)
-            print "行動 #" j "：" X[i] "（" ag (a2 != "" ? "，等 #" a2 : "") ((j in wk) ? "，等 " wsh(wk[j]) ((j in wm) ? "（到了：" wr[j] "）" : (j in wp) ? "（" (wpn[j] != "" ? wpn[j] : wpr[j]) "；" ago(wp[j]) "）" : "") : "") (dn[j] ? "，做完了" (dp[j] != "" ? "，驗證過：" dp[j] : "") : "") "）" sht[j] }
+            print "行動 #" j "：" X[i] "（" ag (a2 != "" ? "，等 #" a2 : "") (nxd[j] != "" ? "，在等：" nxd[j] " 已取消，要改接" : "") ((j in wk) ? "，等 " wsh(wk[j]) ((j in wm) ? "（到了：" wr[j] "）" : (j in wp) ? "（" (wpn[j] != "" ? wpn[j] : wpr[j]) "；" ago(wp[j]) "）" : "") : "") (dn[j] ? "，做完了" (dp[j] != "" ? "，驗證過：" dp[j] : "") : "") "）" sht[j] }
         for (j = 1; j <= nm; j++) { i = mi[j]; a2 = E[i]; gsub(/,/, "、", a2); print "會議 #" j "：" X[i] "（" a2 "；回了 " rp[j] "/" mg[j] ((j in mst) ? "；第 " mst[j] " 步" : "") ((j in me) ? "；已結論" : "") "）"
             for (x = 1; x <= mon[j]; x++) print "  做法 " x "：" mo[j, x] (mrc[j] == x ? "（主管建議）" : "")
             if (j in me) print "  結論：" X[me[j]] }
@@ -6149,6 +6152,9 @@ EOF5
                 out=$(TASK_WAKE=$k task_cards wake "$TF"); ch=${out%%"$LF"*}
                 case $out in *"$LF"*) out=${out#*"$LF"};; *) out="";; esac
                 [ -n "$json" ] || if [ "$p3" = drop ]; then say "任務 #${TN} 的行動 #${k} 收掉了（${TPF}）：$TX"; else say "任務 #${TN} 的行動 #${k} 做完了：$TX"; fi
+                [ "$p3" != drop ] || [ -n "$json" ] || for j in $(LC_ALL=C awk -F'\t' -v k="$k" '$1 ~ /^[0-9]+$/ && NF >= 5 { split($6, P, "|"); if ($2 == "act") A[++n] = P[1]; else if ($2 == "after" && P[1] + 0 >= 1 && P[1] + 0 <= n) A[P[1] + 0] = P[2]; else if ($2 == "actdone") D[$6 + 0] = 1 }
+                    END { for (j = 1; j <= n; j++) if (!(j in D) && index("," A[j] ",", "," k ",")) print j }' "$TF"); do   # who waits --after it: not woken by a drop, said how to wait for another (#152 action 59)
+                    say "  行動 #${j} 在等 #${k}，#${k} 收掉了不會叫醒它：改接別的行動用 kit task act ${TN} ${j} --after <行動>"; done
                 a=""
                 while IFS=$US read -r j ag t x; do                      # each action woken: a notice line, then hc
                     [ -n "$j" ] || continue
@@ -6170,6 +6176,15 @@ $(LC_ALL=C awk -F'\t' -v US="$US" '$1 ~ /^[0-9]+$/ && NF >= 5 && ($2 == "take" |
     if ($2 == "off") delete on[w]; else { if (!(w in s)) { s[w] = 1; o[++n] = w }; on[w] = $3 US $4 } } END { for (i = 1; i <= n; i++) if (o[i] in on) print on[o[i]] }' "$TF")
 EOF4
                 [ -z "$json" ] || printf '{"id": %s, "k": %s, "woken": [%s]}\n' "$TN" "$k" "$a" >&3
+            elif [ $np = 2 ] && [ -n "$aft" ] && [ -z "$wt$dd$to" ] && case $p2 in ""|*[!0-9]*) false;; esac; then   # K --after J: action K waits for J now (one it waited for dropped, #152 action 59)
+                [ ${#p2} -le 9 ] && [ $((10#$p2)) -ge 1 ] && [ $((10#$p2)) -le "$nk" ] || die_c not_found "任務 #${TN} 沒有行動 #${p2}"
+                k=$((10#$p2)); j=""
+                ! LC_ALL=C awk -F'\t' -v k="$k" '$1 ~ /^[0-9]+$/ && NF >= 5 && $2 == "actdone" && $6 + 0 == k { f = 1 } END { exit !f }' "$TF" || die_c exists "任務 #${TN} 的行動 #${k} 已經做完了"
+                for x in $aft; do [ ${#x} -le 9 ] || die_c not_found "任務 #${TN} 沒有行動 #${x}"; x=$((10#$x)); [ $x != $k ] || die_c usage "行動不能等自己（它是 #${x}）"
+                    [ $x -ge 1 ] && [ $x -le "$nk" ] || die_c not_found "任務 #${TN} 沒有行動 #${x}"; case ",$j," in *",$x,"*) ;; *) j="$j${j:+,}$x";; esac; done
+                TX=$(LC_ALL=C awk -F'\t' -v k="$k" '$1 ~ /^[0-9]+$/ && NF >= 5 && $2 == "act" && ++n == k { print $5; exit }' "$TF")
+                here_tab; task_add after "$TX" "$k|$j"
+                if [ -n "$json" ]; then printf '{"id": %s, "k": %s}\n' "$TN" "$k" >&3; else say "任務 #${TN} 的行動 #${k} 改等 #${j//,/、#} 做完：${TX}"; fi
             elif [ $np = 2 ] && [ -n "$to" ] && [ -z "$wt$dd$aft" ] && case $p2 in ""|*[!0-9]*) false;; esac; then   # K --agent X: action K given to X
                 [ ${#p2} -le 9 ] && [ $((10#$p2)) -ge 1 ] && [ $((10#$p2)) -le "$nk" ] || die_c not_found "任務 #${TN} 沒有行動 #${p2}"
                 k=$((10#$p2))
@@ -11661,6 +11676,8 @@ kit - 管理 AI 寫程式工具的 rule、skill、MCP 和 agent
                                     行動做完了（--proof 一定要給，附證據）：等它的行動（沒有別的要等了）會被叫醒
   kit task act <編號> <行動編號> --agent agent [--json]
                                     改派：還沒做完的行動改給別人，叫醒他
+  kit task act <編號> <行動編號> --after 行動編號... [--json]
+                                    改接：還沒做完的行動改等別的行動做完（它等的被收掉時用）
   kit task meet <編號> --with agent,agent... "題目" [--json]
                                     開會：把題目送給那幾個 agent，請它們用 kit task say 回看法（1 到 6 個）
   kit task meet <編號> --close "結論" [--json]

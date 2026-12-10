@@ -1791,6 +1791,8 @@ impl<'a> Run<'a> {
             }
         } else if np == 3 && (p3 == b"done" || p3 == b"drop") && !dd {
             self.act_done_cmd(nk)?;
+        } else if np == 2 && !self.aft.is_empty() && self.wt.is_empty() && !dd && self.to.is_empty() && p2d {
+            self.act_after(nk, &p2)?;
         } else if np == 2 && !self.to.is_empty() && self.wt.is_empty() && !dd && self.aft.is_empty() && p2d {
             // K --agent X: action K given to X
             if !in_range(&p2) {
@@ -1821,6 +1823,69 @@ impl<'a> Run<'a> {
         Ok(())
     }
 
+    /// K --after J: action K waits for J now (one it waited for dropped, #152 action 59)
+    fn act_after(&mut self, nk: i64, p2: &[u8]) -> R<()> {
+        if !(p2.len() <= 9 && n10(p2) >= 1 && n10(p2) <= nk) {
+            return die("not_found", bb!("任務 #", self.tn, " 沒有行動 #", p2));
+        }
+        let k = n10(p2);
+        if self.act_done(k) {
+            return die("exists", bb!("任務 #", self.tn, " 的行動 #", n(k), " 已經做完了"));
+        }
+        let mut j: Vec<i64> = Vec::new();
+        for x in self.aft.clone() {
+            if x.len() > 9 {
+                return die("not_found", bb!("任務 #", self.tn, " 沒有行動 #", x));
+            }
+            let v = n10(&x);
+            if v == k {
+                return die("usage", bb!("行動不能等自己（它是 #", n(v), "）"));
+            }
+            if v < 1 || v > nk {
+                return die("not_found", bb!("任務 #", self.tn, " 沒有行動 #", n(v)));
+            }
+            if !j.contains(&v) {
+                j.push(v);
+            }
+        }
+        let tx = self.act_text(k);
+        let js = |sep: &str| j.iter().map(|v| v.to_string()).collect::<Vec<_>>().join(sep);
+        self.add(b"after", &tx, &bb!(n(k), "|", js(",")), None, b"")?;
+        if self.json {
+            self.out_json(bb!("{\"id\": ", self.tn, ", \"k\": ", n(k), "}"));
+        } else {
+            self.say(bb!("任務 #", self.tn, " 的行動 #", n(k), " 改等 #", js("、#"), " 做完：", tx));
+        }
+        Ok(())
+    }
+    /// the actions not done that wait --after K (an after line applied)
+    fn after_waiters(&self, k: i64) -> Vec<i64> {
+        let d = self.data();
+        let (mut a, mut dn): (Vec<B>, std::collections::HashSet<i64>) = (Vec::new(), Default::default());
+        for l in lines(&d) {
+            let (f, ok) = fields(l);
+            if !ok {
+                continue;
+            }
+            let e = fd(&f, 5);
+            match f[1] {
+                b"act" => a.push(pbar(e, 1).to_vec()),
+                b"after" => {
+                    if let Some(x) = k0(pbar(e, 1)).filter(|x| *x >= 1 && *x <= a.len() as i64) {
+                        a[x as usize - 1] = pbar(e, 2).to_vec();
+                    }
+                }
+                b"actdone" => {
+                    if let Some(x) = k0(e) {
+                        dn.insert(x);
+                    }
+                }
+                _ => {}
+            }
+        }
+        let kk = bb!(",", n(k), ",");
+        (1..=a.len() as i64).filter(|j| !dn.contains(j) && has(&bb!(",", a[*j as usize - 1], ","), &kk)).collect()
+    }
     fn act_new(&mut self, nk: i64) -> R<()> {
         // a split-work meeting this tab opened and still open, settled by handing a piece out: not here (split_chan)
         if !self.to.is_empty() && !self.htab.is_empty() {
@@ -2043,6 +2108,9 @@ impl<'a> Run<'a> {
         if !self.json {
             if drop {
                 self.say(bb!("任務 #", self.tn, " 的行動 #", n(k), " 收掉了（", tpf, "）：", tx));
+                for j in self.after_waiters(k) {
+                    self.say(bb!("  行動 #", n(j), " 在等 #", n(k), "，#", n(k), " 收掉了不會叫醒它：改接別的行動用 kit task act ", self.tn, " ", n(j), " --after <行動>"));
+                }
             } else {
                 self.say(bb!("任務 #", self.tn, " 的行動 #", n(k), " 做完了：", tx));
             }

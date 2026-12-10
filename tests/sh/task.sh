@@ -1706,4 +1706,22 @@ if [ -n "$PWSH" ]; then ec2=$(ec "$PWSH" -NoProfile -File "$HERE/../windows/kit.
 eb1=$(eb)
 check "reviewer= stuck past KIT_REVIEW_STUCK: patrol gives its open action (not others) to reviewer.backup=, a notice on the card, once; back live: told once (#275)" '[ "$eb1" = "$(printf "%s\n" "live: 0" "first seen: 0" "1|t9" "notice" "again: 1" 1)" ]'
 
+# ---------- #152 action 59: a dropped action does not wake the ones --after it; it says who waits, act N K --after J re-points ----------
+ed() { # ed KIT... : 3 after 1, 2 after 1; 1 dropped (no wake, the hint); 2 shown 在等；3 re-pointed to 4; 4 done wakes 3, not 2
+    rm -rf "$EA/w" "$EA/conf" "$EA/log"; mkdir -p "$EA/w"
+    ( cd "$EA/w"; export AGENTKIT_CONFIG="$EA/conf" PATH="$EA/bin:$PATH"; unset HC_TERMINAL_ID KIT_TAB
+      KIT_TAB=t1 "$@" task new "改接" >/dev/null 2>&1; KIT_TAB=t1 "$@" task act 1 "舊做法" >/dev/null 2>&1
+      KIT_TAB=t1 "$@" task act 1 "接著甲" --after 1 >/dev/null 2>&1; KIT_TAB=t1 "$@" task act 1 "接著乙" --after 1 >/dev/null 2>&1
+      KIT_TAB=t1 "$@" task act 1 1 drop --why "需求取消，站長說不要了，改用新做法" 2>&1
+      KIT_TAB=t1 "$@" task show 1 2>/dev/null | grep '^行動 #2'
+      KIT_TAB=t1 "$@" task act 1 "新做法" >/dev/null 2>&1; KIT_TAB=t1 "$@" task act 1 3 --after 4 2>&1; KIT_TAB=t1 "$@" task act 1 3 --after 3 2>&1; echo "rc=$?"
+      : > "$EA/log"; KIT_TAB=t1 "$@" task act 1 4 done --proof "做好了 #12" 2>&1 | grep -c '輪到行動 #3'; grep -c '輪到你了' "$EA/log" ) 2>&1 | shn
+}
+ed1=$(ed "$KIT")
+ed0=$(printf '%s\n' "  這張卡還沒人接：記成 t1 接（做它的行動）" "任務 #1 的行動 #1 收掉了（不做：需求取消，站長說不要了，改用新做法）：舊做法" "  行動 #2 在等 #1，#1 收掉了不會叫醒它：改接別的行動用 kit task act 1 2 --after <行動>" "  行動 #3 在等 #1，#1 收掉了不會叫醒它：改接別的行動用 kit task act 1 3 --after <行動>" \
+    "行動 #2：接著甲（t1，等 #1，在等：#1 已取消，要改接）" "任務 #1 的行動 #3 改等 #4 做完：接著乙" "kit: 行動不能等自己（它是 #3）" "rc=1" 1 1)
+check "a drop wakes no one --after it, says who waits and how to re-point; show: 在等：#1 已取消，要改接; act N K --after J re-points, J done wakes K (#152 action 59)" 'same "$ed1" "$ed0"'
+if [ -n "$PWSH" ]; then ed2=$(ed "$PWSH" -NoProfile -File "$HERE/../windows/kit.ps1")
+    check "kit.ps1 drop, after, re-point: the same (#152 action 59)" 'same "$ed2" "$ed1"'; fi
+
 finish

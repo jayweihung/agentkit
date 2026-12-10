@@ -6346,7 +6346,7 @@ function Task-Cards([string]$mode, $ids, [bool]$all = $false, [int]$max = 0, [st
         $n = $ev.Count; if ($n -eq 0) { continue }
         $gc = ''; $lp = ''; $dp = @{}; $st = 'new'; $hit = -not $find; $ti = ''; $ch = ''; $go = ''; $ve = ''; $wy = ''; $bd = ''; $pv = $false; $ls = ''; $last = -1; $sd = -1; $since = ''; $pgs = New-List; $pgu = @{}
         $fq = 0; $fv = 0; $fob = $false; $fe = $false   # for_you: questions for you, 驗收, you opened it, its new line had no agent nor tab
-        $on = New-Dict 'int'; $ord = New-List; $ak = New-List; $ci = New-List 'int'; $dn = New-Dict 'bool'; $dt = New-Dict 'long'; $pt = New-Dict 'long'; $pc = New-Dict 'int'; $lt = [long]0; $a1 = [long]-1; $x1 = ''; $uq = New-Dict 'bool'; $la = -1
+        $on = New-Dict 'int'; $ord = New-List; $ak = New-List; $ci = New-List 'int'; $dn = New-Dict 'bool'; $dr = New-Dict 'bool'; $nxd = @{}; $dt = New-Dict 'long'; $pt = New-Dict 'long'; $pc = New-Dict 'int'; $lt = [long]0; $a1 = [long]-1; $x1 = ''; $uq = New-Dict 'bool'; $la = -1
         $hs = ''; $hr = ''; $hts = ''; $htr = ''; $lvO = New-List; $lvS = [Collections.Generic.Dictionary[string, string]]::new(); $lvT = [Collections.Generic.Dictionary[string, string]]::new(); $lvF = [Collections.Generic.Dictionary[string, string]]::new(); $lvFT = [Collections.Generic.Dictionary[string, string]]::new(); $lvH = [Collections.Generic.Dictionary[string, string]]::new(); $hhs = ''; $hhr = ''; $mst = @{}; $mo = @{}; $mrc = @{}   # the 3 shas; meetings' step, options (by m: a list), the one recommended
         $shj = New-List; $sht = @{}   # (#234) the screenshots: JSON, and each action's for the text
         $mi = New-List 'int'; $me = New-Dict 'int'; $wk = @{}; $ws = @{}; $we = @{}; $wm = @{}; $wr = @{}; $wn = @{}; $wp = @{}; $wpr = @{}; $wpn = @{}; $gtm = @{}   # the actions' waits (by k); gtm: when an action was given again
@@ -6378,7 +6378,11 @@ function Task-Cards([string]$mode, $ids, [bool]$all = $false, [int]$max = 0, [st
             elseif ($k -ceq 'shot' -and ($gp = ([string]$e[5]).IndexOf('|')) -ge 0) { $kk = ([string]$e[5]).Substring(0, $gp); if ($kk -cmatch '^[0-9]+\z') { $kk = [string][long]$kk; $sht[$kk] += "`n  截圖：$($e[4])" } else { $kk = '' }   # (#234) a screenshot: on its action (k), else on the word before it
                 $sby = if ($e[2]) { [string]$e[2] } else { [string]$e[3] }; $sb2 = ([string]$e[5]).Substring($gp + 1)
                 $shj.Add('{"name": ' + (Task-Q $e[4]) + ', "at": ' + $e[0] + '000, "act": ' + $(if ($kk) { $kk } else { 'null' }) + ', "by": ' + (Task-Qn $sby) + ', "bytes": ' + $(if ($sb2 -cmatch '^[0-9]{1,15}\z') { [string][long]$sb2 } else { '0' }) + '}') }
-            elseif ($k -ceq 'actdone') { $kk = $(if ([string]$e[5] -cmatch '^[0-9]+\z') { [string][long]$e[5] } else { '0' }); $dn[$kk] = $true; $dt[$kk] = [long]$e[0]; $dp[$kk] = $(if ($e.Count -gt 6) { [string]$e[6] } else { '' }) }
+            elseif ($k -ceq 'actdone') { $kk = $(if ([string]$e[5] -cmatch '^[0-9]+\z') { [string][long]$e[5] } else { '0' }); $dn[$kk] = $true; $dt[$kk] = [long]$e[0]; $dp[$kk] = $(if ($e.Count -gt 6) { [string]$e[6] } else { '' }); if ($dp[$kk].StartsWith('不做：', [StringComparison]::Ordinal)) { $dr[$kk] = $true } else { [void]$dr.Remove($kk) } }   # ($dr: dropped, not done for an action after it, #152 action 59)
+            elseif ($k -ceq 'after' -and ([string]$e[5]).IndexOf('|') -gt 0) {   # act N K --after J: what action K waits for, J now
+                $gp = ([string]$e[5]).IndexOf('|'); $gk = ([string]$e[5]).Substring(0, $gp)
+                if ($gk -cmatch '^[0-9]{1,9}\z' -and [long]$gk -ge 1 -and [long]$gk -le $ci.Count) { $ga = $ev[$ci[[int]$gk - 1]]; $gx = [string]$ga[5]; $gt = $gx.IndexOf('|')
+                    $ga[5] = ([string]$e[5]).Substring($gp + 1) + '|' + $(if ($gt -ge 0) { $gx.Substring($gt + 1) } else { '' }) } }
             elseif ($k -ceq 'meet') { $mi.Add($i) }
             elseif (($k -ceq 'wait' -or $k -ceq 'met' -or $k -ceq 'prog') -and ($gp = ([string]$e[5]).IndexOf('|')) -ge 0) {
                 $kk = ([string]$e[5]).Substring(0, $gp); $kk = $(if ($kk -cmatch '^[0-9]+\z') { [string][long]$kk } else { '0' }); $rv = ([string]$e[5]).Substring($gp + 1)
@@ -6431,19 +6435,19 @@ function Task-Cards([string]$mode, $ids, [bool]$all = $false, [int]$max = 0, [st
         for ($j = 1; $j -le $ci.Count; $j++) { $i = $ci[$j - 1]; $e = $ev[$i]; $x = Task-Ax $e[5]; $ow = $(if ($x) { $x } elseif ($e[2]) { [string]$e[2] } else { [string]$e[3] }); $bt = $(if ($x) { '' } else { [string]$e[3] })
             $t0 = $(if ($gtm.ContainsKey("$j")) { [long]$gtm["$j"] } else { [long]$e[0] }); $l = -1; $ap = -1
             for ($t = $i + 1; $t -lt $n; $t++) { $c = $ev[$t]; if ([string]$c[1] -cin 'reply', 'fyi', 'notice', 'wait' -and [long]$c[0] -ge $t0 -and -not ([string]$c[4]).StartsWith('巡邏：', [StringComparison]::Ordinal) -and (($c[2] -and [string]$c[2] -ceq $ow) -or ($c[3] -and ([string]$c[3] -ceq $ow -or [string]$c[3] -ceq $bt)))) { $l = $t } }
-            $px = ''; foreach ($y in @((Task-Af $e[5]).Split(',') | Where-Object { $_ })) { if (-not $dn.ContainsKey([string][long]$y)) { $px += $(if ($px) { ',' }) + '#' + $y } }
+            $px = ''; $xd = ''; foreach ($y in @((Task-Af $e[5]).Split(',') | Where-Object { $_ })) { $yk = [string][long]$y; if (-not $dn.ContainsKey($yk) -or $dr.ContainsKey($yk)) { $px += $(if ($px) { ',' }) + '#' + $y; if ($dr.ContainsKey($yk)) { $xd += $(if ($xd) { '、' }) + '#' + $y } } }
             $wt = ''; $nx = ''
             if ($dn.ContainsKey("$j")) { $sn = 'done'; $si = [long]$dt["$j"] }
             elseif ($wk.ContainsKey("$j") -and -not $wm.ContainsKey("$j")) { $sn = 'waiting'; $si = [long]$ws["$j"]; $wt = [string]$wk["$j"]; $nx = $(if ((& $wkd $j) -ceq 'time') { [string][long](& $wky $j) } else { & $wdue $j })
                 $ay = & $wky $j; if ((& $wkd $j) -ceq 'ask' -and -not $live.ContainsKey($ay)) { for ($t = $i + 1; $t -lt $n; $t++) { $c = $ev[$t]; if ([string]$c[1] -cin 'reply', 'fyi', 'note' -and [long]$c[0] -ge [long]$ws["$j"] -and -not ([string]$c[4]).StartsWith('巡邏：', [StringComparison]::Ordinal) -and ((Cell-Same ([string]$c[2]) $ay) -or (Cell-Same ([string]$c[3]) $ay))) { $ap = $t; $si = [long]$c[0] } } } }   # (#257: the cell it waits for said something here since: that, and stuck from then)
-            elseif ($px) { $sn = 'waiting'; $si = $t0; $wt = "after:$px" }
+            elseif ($px) { $sn = 'waiting'; $si = $t0; $wt = "after:$px"; if ($xd) { $nxd[$j] = $xd } }
             elseif ($l -ge 0 -or $wm.ContainsKey("$j")) { $sn = 'doing'; $a = $(if ($l -ge 0) { [long]$ev[$l][0] } else { [long]0 }); $b = $(if ($wm.ContainsKey("$j")) { [long]$wm["$j"] } else { [long]0 }); $si = [Math]::Max($a, $b) }
             else { $sn = 'idle'; $si = $t0 }
             $nsx[$j] = @($sn, $si, $ow)
             $nw[$j] = '{"state": ' + (Task-Q $sn) + ', "who": ' + (Task-Qn $ow) + ', "since": ' + $si + '000, "wait": ' + (Task-Qn $wt) + ', "next": ' + $(if ($nx) { "$([long]$nx)000" } else { 'null' }) + ', "last": ' + $(if ($l -ge 0) { '{"at": ' + $ev[$l][0] + '000, "who": ' + (Task-Q $(if ($ev[$l][2]) { $ev[$l][2] } else { $ev[$l][3] })) + ', "text": ' + (Task-Q $ev[$l][4]) + '}' } else { 'null' }) + '}'
             if (-not $sw -and $st -cne 'done' -and ($sn -ceq 'idle' -or $sn -ceq 'waiting')) { $d = $now - $si
                 $sy = -not $ow -or ($wt.StartsWith('ask:', [StringComparison]::Ordinal) -and $live.ContainsKey($wt.Substring(4)))   # on jay (as unix/kit's sy, #240)
-                $sw = '行動 #' + $j + $(if ($sn -ceq 'idle') { ' 還沒動' } else { ' 等' + (Wait-Text $wt $live $now) }) + '（' + $(if ($ow) { $ow } else { '你' }) + '，' + $(if ($ap -ge 0) { $y = ([string]$ev[$ap][4]).Replace([string][char]31, ' '); "$ay $(Wait-Hm $ev[$ap][0]) 回了：" + $(if ($y.Length -gt 40) { $y.Substring(0, 40) + '…' } else { $y }) } elseif ($d -lt 60) { '不到 1 分鐘' } elseif ($d -lt 3600) { "$([Math]::Floor($d / 60)) 分鐘" } elseif ($d -lt 86400) { "$([Math]::Floor($d / 3600)) 小時" } else { "$([Math]::Floor($d / 86400)) 天" }) + '）' } }
+                $sw = '行動 #' + $j + $(if ($sn -ceq 'idle') { ' 還沒動' } elseif ($nxd[$j]) { " 在等：$($nxd[$j]) 已取消，要改接" } else { ' 等' + (Wait-Text $wt $live $now) }) + '（' + $(if ($ow) { $ow } else { '你' }) + '，' + $(if ($ap -ge 0) { $y = ([string]$ev[$ap][4]).Replace([string][char]31, ' '); "$ay $(Wait-Hm $ev[$ap][0]) 回了：" + $(if ($y.Length -gt 40) { $y.Substring(0, 40) + '…' } else { $y }) } elseif ($d -lt 60) { '不到 1 分鐘' } elseif ($d -lt 3600) { "$([Math]::Floor($d / 60)) 分鐘" } elseif ($d -lt 86400) { "$([Math]::Floor($d / 3600)) 小時" } else { "$([Math]::Floor($d / 86400)) 天" }) + '）' } }
         if ($mode -ceq 'patrol' -and $env:TASK_MINE -and $fy -ceq 'none') { return }   # (kit office mine: a card not for jay is the supervisor's, not his 找我的; 01:18 #77)
         if ($mode -ceq 'patrol') {   # "id US why US since US text US why for people US patrolled within idle US nudged in a row US ago" (as unix/kit's)
             if ($st -cne 'done') { foreach ($j in @($nsx.Keys | Sort-Object)) { $q = $nsx[$j]; if ($q[0] -cin 'doing', 'idle' -and $q[2]) { "$id" + $US + 'held' + $US + $j + $US + $q[2] + $US + [string]$ev[$ci[$j - 1]][4] } } }   # what each one holds, not waiting (Held-Nudge)
@@ -6457,7 +6461,7 @@ function Task-Cards([string]$mode, $ids, [bool]$all = $false, [int]$max = 0, [st
                 $x = Task-Nz $x; if ($Utf8.GetByteCount($x) -lt 7) { continue }; if (-not $rc.ContainsKey($x)) { $rf[$x] = $i; $ro.Add($x); $rc[$x] = 0 }; $rc[$x] = $rc[$x] + 1 }
             foreach ($x in $ro) { $t = Office-Cut ([string]$ev[$rf[$x]][4]); if ($rc[$x] -ge 3 -and -not $hv.ContainsKey("做成機制：$t")) { "$id" + $US + 'repeat' + $US + $rc[$x] + $US + $t + $US + $ow } }
             $pz = { param($w, $s, $x, $z, $y, $iw) $kk = "巡邏：$z，現在卡在哪？"; "$id" + $US + $w + $US + $s + $US + $x + $US + $z + $US + $(if ($pt.ContainsKey($kk) -and $now - $pt[$kk] -lt $(if ($iw) { $iw } else { $idle })) { '1' } else { '0' }) + $US + (Dict-Get $pc $kk 0) + $US + (Note-Ago "$s") + $US + $y }
-            $aw = $false; for ($j = 1; $j -le $ci.Count; $j++) { if ($dn.ContainsKey("$j")) { continue }; $az = @((Task-Af $ev[$ci[$j - 1]][5]).Split(',') | Where-Object { $_ -and -not $dn.ContainsKey($_) }).Count   # (waiting for another action not done: a wait too; t1cy #77)
+            $aw = $false; for ($j = 1; $j -le $ci.Count; $j++) { if ($dn.ContainsKey("$j")) { continue }; $az = @((Task-Af $ev[$ci[$j - 1]][5]).Split(',') | Where-Object { $_ -and (-not $dn.ContainsKey($_) -or $dr.ContainsKey($_)) }).Count   # (waiting for another action not done: a wait too; t1cy #77)
                 if ((& $wst $j) -cne 'wait' -and -not $az) { $aw = $false; break }; $aw = $true }   # every action not done waits for its event (not met nor overdue): not idle
             if ($st -cne 'new' -and $now - $lt - (& $lost $lt) -ge $idle -and -not $aw) { & $pz 'idle' $lt $ti '很久沒有動靜' }
             if ($a1 -ge 0 -and $now - $a1 - (& $lost $a1) -ge 3600) { & $pz 'ask' $a1 $x1 '問的事還沒有回' }
@@ -6465,7 +6469,7 @@ function Task-Cards([string]$mode, $ids, [bool]$all = $false, [int]$max = 0, [st
             $b = [long]-1; $bx = ''
             for ($j = 1; $j -le $ci.Count; $j++) {
                 $e = $ev[$ci[$j - 1]]; $a2 = Task-Af $e[5]; if ($dn.ContainsKey("$j") -or -not $a2 -or (& $wst $j) -ceq 'wait') { continue }   # (it waits for its own event: not idle; as unix/kit)
-                $t = [long]0; foreach ($x in $a2.Split(',')) { $kk = [string][long]$x; if (-not $dn.ContainsKey($kk)) { $t = -1; break }; if ($dt[$kk] -gt $t) { $t = $dt[$kk] } }
+                $t = [long]0; foreach ($x in $a2.Split(',')) { $kk = [string][long]$x; if (-not $dn.ContainsKey($kk) -or $dr.ContainsKey($kk)) { $t = -1; break }; if ($dt[$kk] -gt $t) { $t = $dt[$kk] } }
                 if ($t -gt 0 -and $now - $t - (& $lost $t) -ge $idle -and ($b -lt 0 -or $t -lt $b)) { $b = $t; $bx = [string]$e[4]; $bo = Task-Ax $e[5]; if (-not $bo) { $bo = [string]$e[3] } }
             }
             if ($b -ge 0) { & $pz 'act' $b $bx '等的行動都做完了還沒開始' $bo }   # extra: whose it is (its --agent, else the tab that wrote it)
@@ -6508,7 +6512,7 @@ function Task-Cards([string]$mode, $ids, [bool]$all = $false, [int]$max = 0, [st
                 $e = $ev[$ci[$j - 1]]; $ag = Task-Ax $e[5]
                 if (($dn.ContainsKey("$j") -and $mode -ceq 'left') -or $(if ($ag) { $ag -cne $left[1] -and $ag -cne $left[0] } else { -not $ok -or $e[3] -cne $left[0] })) { continue }   # (a card another tab took: its --agent only)
                 $a2 = Task-Af $e[5]
-                $ready = -not ($a2 -and @($a2.Split(',') | Where-Object { -not $dn.ContainsKey([string][long]$_) }).Count -gt 0)
+                $ready = -not ($a2 -and @($a2.Split(',') | Where-Object { -not $dn.ContainsKey([string][long]$_) -or $dr.ContainsKey([string][long]$_) }).Count -gt 0)
                 if ($mode -ceq 'page') { "$id" + $US + $j + $US + $(if ($dn.ContainsKey("$j")) { 'done' } elseif (-not $ready) { 'todo' } elseif ((& $wst $j) -ceq 'wait') { 'wait' } else { 'doing' }) + $US + $e[4] + $US + $ch + $US + $(if ($dn.ContainsKey("$j")) { $dt["$j"] } else { 0 }) + $US + $(if ($wk.ContainsKey("$j") -and -not $wm.ContainsKey("$j")) { $wk["$j"] }); continue }
                 if (-not $ready) { continue }
                 $y = & $wst $j
@@ -6535,7 +6539,7 @@ function Task-Cards([string]$mode, $ids, [bool]$all = $false, [int]$max = 0, [st
             for ($j = 1; $j -le $ci.Count; $j++) {
                 $e = $ev[$ci[$j - 1]]; $a2 = Task-Af $e[5]
                 if ($dn.ContainsKey("$j") -or -not (",$a2,").Contains(",$wake,")) { continue }
-                if (@($a2.Split(',') | Where-Object { -not $dn.ContainsKey([string][long]$_) }).Count -gt 0) { continue }
+                if (@($a2.Split(',') | Where-Object { -not $dn.ContainsKey([string][long]$_) -or $dr.ContainsKey([string][long]$_) }).Count -gt 0) { continue }
                 "$j" + $US + (& $wto $e) + $US + $e[4]
             }
             continue
@@ -6566,7 +6570,7 @@ function Task-Cards([string]$mode, $ids, [bool]$all = $false, [int]$max = 0, [st
                 $b1 = Task-Bare $hs; $b2 = Task-Bare $hr; '送審：' + $(if ($b1) { $b1.Substring(0, [Math]::Min(7, $b1.Length)) } else { '—' }) + '　審查 OK：' + $(if ($b2) { $b2.Substring(0, [Math]::Min(7, $b2.Length)) } else { '—' }) + '　實際裝的：' + $(if ($ltx) { $ltx } else { '—' }) + $(if ($shOk -and $shAll -and -not $lbx) { '（三個一樣）' } elseif ($shOk) { '（送審和審查一樣' + $(if ($lbx) { "；${lbx}裝的不一樣" }) + '）' }) }
             for ($j = 1; $j -le $ci.Count; $j++) {
                 $e = $ev[$ci[$j - 1]]; $a2 = Task-Af $e[5]; $ag = Task-Ax $e[5]; if (-not $ag) { $ag = $(if ($e[2]) { $e[2] } elseif ($e[3]) { $e[3] } else { '你' }) }
-                '行動 #' + $j + '：' + $e[4] + '（' + $ag + $(if ($a2) { '，等 #' + $a2.Replace(',', '、#') }) + $(if ($wk.ContainsKey("$j")) { '，等 ' + (Wait-Show $wk["$j"]) + $(if ($wm.ContainsKey("$j")) { '（到了：' + $wr["$j"] + '）' } elseif ($wp.ContainsKey("$j")) { '（' + $(if ($wpn["$j"]) { $wpn["$j"] } else { $wpr["$j"] }) + '；' + (Note-Ago $wp["$j"]) + '）' }) }) + $(if ($dn.ContainsKey("$j")) { '，做完了' + $(if ($dp["$j"]) { '，驗證過：' + $dp["$j"] }) }) + '）' + $sht["$j"]
+                '行動 #' + $j + '：' + $e[4] + '（' + $ag + $(if ($a2) { '，等 #' + $a2.Replace(',', '、#') }) + $(if ($nxd[$j]) { '，在等：' + $nxd[$j] + ' 已取消，要改接' }) + $(if ($wk.ContainsKey("$j")) { '，等 ' + (Wait-Show $wk["$j"]) + $(if ($wm.ContainsKey("$j")) { '（到了：' + $wr["$j"] + '）' } elseif ($wp.ContainsKey("$j")) { '（' + $(if ($wpn["$j"]) { $wpn["$j"] } else { $wpr["$j"] }) + '；' + (Note-Ago $wp["$j"]) + '）' }) }) + $(if ($dn.ContainsKey("$j")) { '，做完了' + $(if ($dp["$j"]) { '，驗證過：' + $dp["$j"] }) }) + '）' + $sht["$j"]
             }
             for ($j = 1; $j -le $mi.Count; $j++) { $e = $ev[$mi[$j - 1]]; '會議 #' + $j + '：' + $e[4] + '（' + ([string]$e[5]).Replace(',', '、') + '；回了 ' + $rp[$j] + '/' + $mg[$j] + $(if ($mst.ContainsKey("$j")) { '；第 ' + $mst["$j"] + ' 步' }) + $(if ($me.ContainsKey("$j")) { '；已結論' }) + '）'
                 if ($mo.ContainsKey("$j")) { for ($x = 1; $x -le $mo["$j"].Count; $x++) { '  做法 ' + $x + '：' + $mo["$j"][$x - 1] + $(if ($mrc["$j"] -ceq "$x") { '（主管建議）' }) } }
@@ -8605,6 +8609,13 @@ function Cmd-Task($rest) { # kit task new|list|show|say|set|take|done|act|meet|s
                         if (Has-Command 'hc') { [void](Tell-Send $wt "[#$($tn[0])] $who 把你寫的行動 #$k 標成做完了：$tx（不對就說一聲、再開一項）" "task:$($tn[0]):closed:$k") } } }
                 $out = @(Task-Cards 'wake' @($tn[0]) $false 0 '' "$k"); $ch = if ($out.Count -gt 0) { [string]$out[0] } else { '' }
                 if (-not $json) { if ($drop) { Say "任務 #$($tn[0]) 的行動 #$k 收掉了（$tp）：$tx" } else { Say "任務 #$($tn[0]) 的行動 #$k 做完了：$tx" } }
+                if ($drop -and -not $json) {   # who waits --after it: not woken by a drop, said how to wait for another (#152 action 59; as unix/kit)
+                    $aa = @{}; $an = 0; $ad0 = @{}
+                    foreach ($l in $lines) { $pp = ([string]$l[5]).Split('|'); if ($l[1] -ceq 'act') { $an++; $aa[$an] = $pp[0] }
+                        elseif ($l[1] -ceq 'after' -and $pp.Count -gt 1 -and $pp[0] -cmatch '^[0-9]{1,9}\z' -and [long]$pp[0] -ge 1 -and [long]$pp[0] -le $an) { $aa[[int][long]$pp[0]] = $pp[1] }
+                        elseif ($l[1] -ceq 'actdone' -and $l[5] -cmatch '^[0-9]+\z') { $ad0["$([long]$l[5])"] = 1 } }
+                    for ($j = 1; $j -le $an; $j++) { if (-not $ad0.ContainsKey("$j") -and (",$($aa[$j]),").Contains(",$k,")) { Say "  行動 #$j 在等 #$k，#$k 收掉了不會叫醒它：改接別的行動用 kit task act $($tn[0]) $j --after <行動>" } }
+                }
                 $woke = New-List
                 foreach ($x in @(if ($out.Count -gt 1) { $out[1..($out.Count - 1)] })) {   # each action woken: a notice line, then hc
                     $c = ([string]$x).Split([char]31); $j = $c[0]; $ag = $c[1]; $t = $c[2]; $xt = $c[3]
@@ -8626,6 +8637,15 @@ function Cmd-Task($rest) { # kit task new|list|show|say|set|take|done|act|meet|s
                         if (-not $json) { Say ("  行動都做完了：告訴接卡的 $who" + $(if ($wk[1]) { "（送給 $($wk[0])）" } else { '（沒送到）' })) } }
                 }
                 if ($json) { Out-Json ('{"id": ' + $tn[0] + ', "k": ' + $k + ', "woken": [' + ($woke.ToArray() -join ', ') + ']}') }
+            } elseif ($np -eq 2 -and $aft.Count -gt 0 -and -not $wt -and -not $dd -and -not $to -and $p[1] -cmatch '^[0-9]+\z') {   # K --after J: action K waits for J now (one it waited for dropped, #152 action 59; as unix/kit)
+                if ($p[1].Length -gt 9 -or [long]$p[1] -lt 1 -or [long]$p[1] -gt $nk) { Die-C not_found "任務 #$($tn[0]) 沒有行動 #$($p[1])" }
+                $k = [long]$p[1]
+                if (@($lines | Where-Object { $_[1] -ceq 'actdone' -and $_[5] -cmatch '^[0-9]+\z' -and [long]$_[5] -eq $k }).Count -gt 0) { Die-C exists "任務 #$($tn[0]) 的行動 #$k 已經做完了" }
+                $jl = New-Object System.Collections.Generic.List[string]
+                foreach ($x in $aft) { if ($x.Length -gt 9) { Die-C not_found "任務 #$($tn[0]) 沒有行動 #$x" }; $v = [long]$x; if ($v -eq $k) { Die-C usage "行動不能等自己（它是 #$v）" }
+                    if ($v -lt 1 -or $v -gt $nk) { Die-C not_found "任務 #$($tn[0]) 沒有行動 #$v" }; if (-not $jl.Contains("$v")) { $jl.Add("$v") } }
+                $tx = [string]$acts[$k - 1][4]; $ht = Here-Tab; Task-Add $tn[1] 'after' $tx "$k|$($jl -join ',')" $ht[1] $ht[0]
+                if ($json) { Out-Json ('{"id": ' + $tn[0] + ', "k": ' + $k + '}') } else { Say "任務 #$($tn[0]) 的行動 #$k 改等 #$($jl -join '、#') 做完：$tx" }
             } elseif ($np -eq 2 -and $to -and -not $wt -and -not $dd -and $aft.Count -eq 0 -and $p[1] -cmatch '^[0-9]+\z') {   # K --agent X: action K given to X
                 if ($p[1].Length -gt 9 -or [long]$p[1] -lt 1 -or [long]$p[1] -gt $nk) { Die-C not_found "任務 #$($tn[0]) 沒有行動 #$($p[1])" }
                 $k = [long]$p[1]
@@ -13002,6 +13022,8 @@ kit - 管理 AI 寫程式工具的 rule、skill、MCP 和 agent
                                     行動做完了（--proof 一定要給，附證據）：等它的行動（沒有別的要等了）會被叫醒
   kit task act <編號> <行動編號> --agent agent [--json]
                                     改派：還沒做完的行動改給別人，叫醒他
+  kit task act <編號> <行動編號> --after 行動編號... [--json]
+                                    改接：還沒做完的行動改等別的行動做完（它等的被收掉時用）
   kit task meet <編號> --with agent,agent... "題目" [--json]
                                     開會：把題目送給那幾個 agent，請它們用 kit task say 回看法（1 到 6 個）
   kit task meet <編號> --close "結論" [--json]

@@ -103,6 +103,7 @@ pub struct Card {
     ci: Vec<usize>,
     gt: HashMap<i64, f64>,
     dn: HashMap<i64, f64>, // done: its time
+    dr: HashSet<i64>,      // dropped: an action after it still waits (#152 action 59)
     shj: B,
     mi: Vec<usize>,
     me: HashMap<i64, usize>,
@@ -316,6 +317,7 @@ impl Card {
             ci: Vec::new(),
             gt: HashMap::new(),
             dn: HashMap::new(),
+            dr: HashSet::new(),
             shj: B::new(),
             mi: Vec::new(),
             me: HashMap::new(),
@@ -488,6 +490,24 @@ impl Card {
                 if let Some(kk) = key(e) {
                     self.dn.insert(kk, l.tn());
                     self.dp.insert(kk, l.pf.clone());
+                    if starts(&l.pf, "不做：".as_bytes()) {
+                        self.dr.insert(kk);
+                    } else {
+                        self.dr.remove(&kk);
+                    }
+                }
+            }
+            b"after" if bar > 0 => {
+                // act N K --after J: what action K waits for, J now
+                let kv = num(before);
+                if kv >= 1.0 && kv <= self.ci.len() as f64 {
+                    let ai = self.ci[kv as usize - 1];
+                    let newe = {
+                        let old = &self.lines[ai - 1].e;
+                        let p = index(old, b"|");
+                        cat(&[after, b"|", if p > 0 { &old[p..] } else { b"" }])
+                    };
+                    self.lines[ai - 1].e = newe;
                 }
             }
             b"shot" if bar > 0 => {
@@ -599,7 +619,7 @@ impl Card {
             if self.dn.contains_key(&(j as i64)) || index(&cat(&[b",", a2, b","]), &cat(&[b",", k, b","])) == 0 {
                 continue;
             }
-            if awk::split1(a2, b',').iter().all(|w| key(w).is_some_and(|x| self.dn.contains_key(&x))) {
+            if awk::split1(a2, b',').iter().all(|w| key(w).is_some_and(|x| self.dn.contains_key(&x) && !self.dr.contains(&x))) {
                 let (ag, t) = self.wto(i);
                 v.push((j, ag, t, self.l(i).x.clone()));
             }
@@ -679,11 +699,13 @@ impl Card {
         // each action now
         let nc = self.ci.len();
         let dn = |j: i64| self.dn.contains_key(&j);
+        let ad = |j: i64| self.dn.contains_key(&j) && !self.dr.contains(&j); // (an after on a dropped one: not met)
         let mut nown: Vec<B> = vec![B::new(); nc + 1];
         let mut nl2 = vec![0usize; nc + 1];
         let mut nst: Vec<&[u8]> = vec![b""; nc + 1];
         let mut nsi = vec![0f64; nc + 1];
         let mut nwk: Vec<B> = vec![B::new(); nc + 1];
+        let mut nxd: Vec<B> = vec![B::new(); nc + 1];
         let mut nnx: Vec<Option<f64>> = vec![None; nc + 1];
         let mut nap: Vec<usize> = vec![0; nc + 1];
         let wdue = |j: usize| -> Option<f64> {
@@ -716,14 +738,21 @@ impl Card {
                     nl2[j] = t;
                 }
             }
-            let mut xs = B::new();
+            let (mut xs, mut xd) = (B::new(), B::new());
             for a in awk::split1(af(&li.e), b',') {
-                if !awk::key(a).map_or(false, dn) {
+                if !awk::key(a).map_or(false, ad) {
                     if !xs.is_empty() {
                         xs.push(b',');
                     }
                     xs.push(b'#');
                     xs.extend_from_slice(a);
+                    if awk::key(a).is_some_and(|x| self.dr.contains(&x)) {
+                        if !xd.is_empty() {
+                            xd.extend_from_slice("、".as_bytes());
+                        }
+                        xd.push(b'#');
+                        xd.extend_from_slice(a);
+                    }
                 }
             }
             let w = self.wk.get(&(j as i64));
@@ -753,6 +782,7 @@ impl Card {
                 nst[j] = b"waiting";
                 nsi[j] = jt0;
                 nwk[j] = cat(&[b"after:", &xs]);
+                nxd[j] = xd;
             } else if nl2[j] > 0 || w.map_or(false, |w| w.met.is_some()) {
                 nst[j] = b"doing";
                 let wm = w.and_then(|w| w.met.as_ref()).map_or(0.0, |m| m.0);
@@ -771,6 +801,10 @@ impl Card {
                     sw = format!("行動 #{}", j).into_bytes();
                     if nst[j] == b"idle" {
                         sw.extend_from_slice(" 還沒動".as_bytes());
+                    } else if !nxd[j].is_empty() {
+                        sw.extend_from_slice(" 在等：".as_bytes());
+                        sw.extend_from_slice(&nxd[j]);
+                        sw.extend_from_slice(" 已取消，要改接".as_bytes());
                     } else {
                         sw.extend_from_slice(" 等".as_bytes());
                         sw.extend_from_slice(&self.wtx(c, &nwk[j]));
