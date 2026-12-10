@@ -28,3 +28,4 @@ kit sync, add, rm, new, collect, push (sending, --dry-run), files, open, used, t
 [codex-deny] codex-guard: no ctx/required-deny.txt (kit sync keeps it) but a machine.yaml: required_deny (each source's kit.yaml): unix/kit reads the hook's stdin again
 [hold-other] hold: words it does not take, no machine.yaml, an item no source has, state.tsv it cannot write (bash says why)
 [list-odd] kit list (the text one): a source line bash reads in its own way (empty, a word it would glob), no mcp.awk next to unix/kit, not set up (bash says it)
+task check-commit: no kit-rs of this commit, or it dies (not 0, 1, 2): unix/kit lets the commit through (a warning, a line in unchecked-commits.tsv with its tab); kit task stopcheck (text, or --hook with nothing else to block) checks that tab's by kit-rs once it is back, the others written back (unchecked_redo)

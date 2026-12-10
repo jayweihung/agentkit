@@ -18,7 +18,7 @@ KIT_LIB=$(cd "$(dirname "$0")" && pwd)
 [ -f "$KIT_LIB/json.awk" ] || KIT_LIB=$(cd "$(dirname "$(readlink "$0" 2>/dev/null || echo "$0")")" && pwd)
 # kit task, kit pending (#291: kit-rs's only, their bash went), kit event in a tab: kit-rs of this commit (rs_ok) does it
 # before bash reads the rest of this file (reading it: most of a write's time); not there, or it said 3: bash below (cmd_task,
-# cmd_pending: rs_run asks it again, a parent's tab found; still not: rs_gone says why).
+# cmd_pending: rs_run asks it again, a parent's tab found; still not: rs_gone says why; check-commit lets the commit through).
 # No tab: KIT_RS_TOP unset, kit-rs says 3 unless told not to look (kit event: not asked here). task take, done (task_label
 # after), task stopcheck but --json alone (bash's side actions around it), pending's writes (pend_far first), kit event with no
 # tab: rs_run only. office mine, channel list|show, tab list too, but not with KIT_RS_CHECK (rs_try runs bash too and compares).
@@ -35,7 +35,7 @@ case ${1:-}:${2:-}:${KIT_RS:-} in
             [ -n "$RS_C" ] && [ "$("$RS_BIN" --commit 2>/dev/null)" = "$RS_C" ] || RS_BIN=
         if [ -n "$RS_BIN" ]; then [ -n "${KIT_TAB:-${HC_TERMINAL_ID:-}}" ] && RS_3=1 || unset KIT_RS_TOP
             case $1:${2:-} in task:say|task:act|task:new|task:set|event:*) ;; *) RS_3=;; esac   # (another kit-rs said 3 to: rs_run or rs_try asks it again, a parent's tab found)
-            KIT_RS_SH=$0 "$RS_BIN" "$@"; RS_C=$?; [ $RS_C = 3 ] || exit $RS_C; fi;;   # (RS_3: rs_run's would be the same)
+            KIT_RS_SH=$0 "$RS_BIN" "$@"; RS_C=$?; [ $RS_C = 3 ] || { [ "$1:${2:-}" = task:check-commit ] && [ $RS_C -gt 2 ]; } || exit $RS_C; fi;;   # (RS_3: rs_run's would be the same; check-commit, kit-rs broken: cmd_task lets it through)
 esac
 # kit statusline, subagent-hook, handoff-hook, codex-guard, status, context, note (#291): Claude runs them on every update of
 # its status line, every prompt, every sub-agent, Codex codex-guard before each command; the Kit panel and the phone kit status --json every few seconds, kit context --pid and
@@ -57,11 +57,12 @@ KIT_VERSION=$(cat "$KIT_LIB/VERSION" 2>/dev/null || cat "$KIT_LIB/../VERSION" 2>
 KIT_API=1.68
 # 1: kit task, kit pending are kit-rs's only (#291, no bash for them): kit self-update does not go to such a version unless
 # its kit-rs can be placed (rs_place check), kit stays as it is then
-KIT_NEEDS_RS=0
+KIT_NEEDS_RS=1
 KIT_CONF=${AGENTKIT_CONFIG:-$HOME/.config/agentkit}
 KIT_SRC=${AGENTKIT_SOURCES:-$HOME/agentkit}
 MACHINE="$KIT_CONF/machine.yaml"
 STATE="$KIT_CONF/state.tsv"
+UNCHECKED="$KIT_CONF/unchecked-commits.tsv"   # (#291) commits kit task check-commit let through unchecked (no kit-rs): unchecked_add
 FORCE=   # only kit sync --force sets it (never taken from the environment)
 THIS_M=   # this_machine's, when kit office patrol kept it
 if [ -n "${CLAUDE_CONFIG_DIR:-}" ]; then
@@ -4384,10 +4385,33 @@ rs_stop() { # rs_stop HOOK JSON HIN : kit task stopcheck by kit-rs (#291), after
     RS_O=$(printf '%s' "$3" | KIT_RS_TOP=${TOP:-} "$RS_BIN" task stopcheck ${1:+--hook} ${2:+--json}; s=$?; echo .; exit $s); s=$?; RS_O=${RS_O%.}
     case $s in 0) ;; 4) RS_SAID=1;; 3) rs_gone task stopcheck;; *) if [ -n "$JSON_OUT" ]; then printf '%s' "$RS_O" >&3; else printf '%s' "$RS_O"; fi; exit $s;; esac
 }
+uc_who() { printf '%s' "${KIT_TAB:-${HC_TERMINAL_ID:-$(id -un 2>/dev/null)}}"; }   # the tab (else the account) a commit was let through in
+unchecked_add() { # unchecked_add MSGFILE WHY : (#291) a commit kit task check-commit let through unchecked, a line in $UNCHECKED (one for
+    # the machine): time TAB its repo TAB its message's first line TAB why TAB the tab (uc_who)
+    local l; l=$(sed -n '/^[^#]/{p;q;}' "$1" 2>/dev/null | tr '\t' ' ')
+    mkdir -p "$KIT_CONF" 2>/dev/null; printf '%s\t%s\t%s\t%s\t%s\n' "$(date +%s)" "$(git rev-parse --show-toplevel 2>/dev/null || pwd)" "$l" "$2" "$(uc_who)" >> "$UNCHECKED" 2>/dev/null || :
+}
+unchecked_redo() { # (kit task stopcheck, kit-rs back) this tab's commits let through unchecked, checked now by kit-rs (found by its first
+    # line, made then or after); UB: the ones it refuses, "repo sha「line」：why" a line. The file moved aside first (one added
+    # meanwhile: in a new one); what is not this tab's, or not found yet (a day at most: amended, never made), written back
+    local t r l w o c f u n=0 me now; UB=""; [ -s "$UNCHECKED" ] && rs_ok || return 0
+    u="$UNCHECKED.$$"; mv -f "$UNCHECKED" "$u" 2>/dev/null || return 0; f=$(mktemp "${TMPDIR:-/tmp}/kit-uc.XXXXXX") || f=""
+    me=$(uc_who); now=$(date +%s)
+    while IFS=$TAB read -r t r l w o; do
+        n=$((n + 1))
+        if [ "$o" != "$me" ] || [ -z "$f" ]; then printf '%s\t%s\t%s\t%s\t%s\n' "$t" "$r" "$l" "$w" "$o" >> "$UNCHECKED"; continue; fi
+        c=$(git -C "$r" log -n 200 --format='%H%x09%ct%x09%s' 2>/dev/null | awk -F'\t' -v s="$l" -v t="$t" '$2 + 60 >= t + 0 && $3 == s { print $1; exit }')
+        if [ -z "$c" ] || ! git -C "$r" log -1 --format=%B "$c" > "$f" 2>/dev/null; then
+            [ $((now - ${t:-0})) -gt 86400 ] || printf '%s\t%s\t%s\t%s\t%s\n' "$t" "$r" "$l" "$w" "$o" >> "$UNCHECKED"; continue; fi
+        w=$(cd "$r" && "$RS_BIN" task check-commit "$f" 2>&1 >/dev/null) || UB="$UB${UB:+$LF}${r##*/} ${c:0:7}「${l}」：${w#kit: }"
+    done < "$u"
+    tail -n +$((n + 1)) "$u" >> "$UNCHECKED" 2>/dev/null   # (a line added to it while it was read)
+    rm -f "$f" "$u"; [ -s "$UNCHECKED" ] || rm -f "$UNCHECKED"
+}
 rs_gone() { # rs_gone ARGS... : (#291) kit task, kit pending are kit-rs's only (their bash went): rs_run did not run it, kit ends saying why
     local a; for a in "$@"; do [ "$a" = -- ] && break; [ "$a" = --json ] && { [ -n "$JSON_OUT" ] || json_mode; break; }; done
-    rs_ok || die_c no-kit-rs "這台沒有新版 kit（kit-rs），先跑 kit self-update"
-    die_c no-kit-rs "kit-rs 沒做 kit ${1:-} ${2:-}（它退回給 bash，bash 版已經拿掉了）：先跑 kit self-update，還是這樣就回報"
+    rs_ok || die_c no-kit-rs "這台沒有新版 kit（kit-rs），先跑 kit self-update；還是不行就找 kit 的負責格"
+    die_c no-kit-rs "kit-rs 沒做 kit ${1:-} ${2:-}（它退回給 bash，bash 版已經拿掉了）：先跑 kit self-update；還是不行就找 kit 的負責格"
 }
 task_label() { # task_label : (#305, an hc with label) the cards this tab is on, not done, as its Herdr label task=<N,N> (none: task=,
     # cleared), after kit task take, take --off, done: its queue knows which messages are on its cards (cards on another machine: not here)
@@ -5435,6 +5459,11 @@ goals_show() { # goals_show text|json : the goal numbers last read (office-goals
 cmd_task() { # kit task new|list|show|say|set|take|done|act|meet|goal|shot|page|mine|sendcheck|check-commit ... (README: kit task):
     # kit-rs's (#291; the bash ones went); kit task stopcheck [--hook] [--json]: kit-rs's list, bash's side actions around it
     local hook="" json="" a hin k xb t
+    if [ "${1:-}" = check-commit ]; then   # (git's commit-msg hook: a check of the flow, not a gate: kit-rs not there or broken, let through)
+        if rs_ok; then KIT_RS_SH=$0 "$RS_BIN" task "$@"; RS_C=$?; [ $RS_C -gt 2 ] || return $RS_C; fi
+        unchecked_add "${2:-}" "$( [ -n "${RS_BIN:-}" ] && echo "kit-rs 壞了（結束碼 ${RS_C}）" || echo "沒有這一版的 kit-rs")"
+        warn "這台的新版 kit 不在（kit-rs 沒有或壞了），這次沒檢查任務；跑 kit self-update"; return 0
+    fi
     [ "${1:-}" = stopcheck ] || { rs_run task "$@"; rs_gone task "$@"; }
     for a in "${@:2}"; do case $a in --hook) hook=1;; --json) json=1;; *) rs_run task "$@"; rs_gone task "$@";; esac; done   # (another word: kit-rs's usage)
     [ -z "$json" ] || json_mode
@@ -5444,10 +5473,12 @@ cmd_task() { # kit task new|list|show|say|set|take|done|act|meet|goal|shot|page|
     [ -z "$hook" ] || herdr_state idle                           # (blocked below: working again)
     [ -z "$hook" ] || herdr_said "$hin"                          # (its last words on its terminal: the office's tab page, #171)
     here_tab; rs_stop "$hook" "$json" "$hin"                     # (kit-rs, after the side actions above; the cards on another machine too)
+    UB=""; [ -n "$json$RS_SAID" ] || { [ -n "$hook" ] && [ -n "$RS_O" ]; } || unchecked_redo   # (a block already: the next stop)
     if [ -z "$RS_SAID" ]; then
-        if [ -n "$hook" ]; then [ -z "$RS_O" ] || herdr_state working; printf '%s' "$RS_O"
+        if [ -n "$hook" ] && [ -n "$UB" ]; then herdr_state working; printf '{"decision": "block", "reason": %s}\n' "$(json_s "kit-rs 不在時放行的 commit，補查任務沒過：${UB//$LF/；}。改好 commit 訊息（Task: N）或補開卡")"
+        elif [ -n "$hook" ]; then [ -z "$RS_O" ] || herdr_state working; printf '%s' "$RS_O"
         elif [ -n "$json" ]; then printf '%s' "$RS_O" >&3
-        else printf '%s' "$RS_O"; kit_behind; [ -z "$KB" ] || say "$KB"; fi
+        else printf '%s' "$RS_O"; [ -z "$UB" ] || say "kit-rs 不在時放行的 commit，補查任務沒過：$LF$UB"; kit_behind; [ -z "$KB" ] || say "$KB"; fi
         return 0
     fi
     k=${RS_O%%"$LF"*}; xb=${RS_O#*"$LF"}; xb=${xb%"$LF"}; t=$(tab_dir "$H_TAB")   # (said_nudge reads the transcript: here)

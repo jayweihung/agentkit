@@ -299,7 +299,22 @@ printf '#!/bin/sh\n[ "$1" = --commit ] && { echo %s; exit 0; }\nexit 3\n' "$REV"
 x=$(AGENTKIT_CONFIG=$C KIT_RS=$T/oldrs "$KIT" task list 2>&1; echo ".$?"); y=$(AGENTKIT_CONFIG=$C KIT_RS=off "$KIT" pending 2>&1; echo ".$?")
 z=$(AGENTKIT_CONFIG=$C KIT_RS=off KIT_TAB=t2 "$KIT" task stopcheck 2>&1; echo ".$?"); j=$(AGENTKIT_CONFIG=$C KIT_RS=off "$KIT" pending --json 2>/dev/null; echo ".$?")
 w=$(AGENTKIT_CONFIG=$C KIT_RS=$T/rs3 KIT_TAB=t2 "$KIT" task say 1 x 2>&1; echo ".$?")
-check "kit task, kit pending with no kit-rs of this commit: kit self-update said, exit 1 (--json: the error as JSON too); kit-rs said 3: said so" '[ "$x" = "$(printf "kit: 這台沒有新版 kit（kit-rs），先跑 kit self-update\n.1")" ] && [ "$y" = "$x" ] && [ "$z" = "$x" ] && [ "$j" = "$(printf "{\"error\": {\"code\": \"no-kit-rs\", \"message\": \"這台沒有新版 kit（kit-rs），先跑 kit self-update\"}}\n.1")" ] && [ "$w" = "$(printf "kit: kit-rs 沒做 kit task say（它退回給 bash，bash 版已經拿掉了）：先跑 kit self-update，還是這樣就回報\n.1")" ]'
+check "kit task, kit pending with no kit-rs of this commit: kit self-update said, exit 1 (--json: the error as JSON too); kit-rs said 3: said so" '[ "$x" = "$(printf "kit: 這台沒有新版 kit（kit-rs），先跑 kit self-update；還是不行就找 kit 的負責格\n.1")" ] && [ "$y" = "$x" ] && [ "$z" = "$x" ] && [ "$j" = "$(printf "{\"error\": {\"code\": \"no-kit-rs\", \"message\": \"這台沒有新版 kit（kit-rs），先跑 kit self-update；還是不行就找 kit 的負責格\"}}\n.1")" ] && [ "$w" = "$(printf "kit: kit-rs 沒做 kit task say（它退回給 bash，bash 版已經拿掉了）：先跑 kit self-update；還是不行就找 kit 的負責格\n.1")" ]'
+# kit task check-commit (git's commit-msg hook): kit-rs not there or broken (it dies): a warning, the commit let through, kept in
+# unchecked-commits.tsv with its tab; kit-rs back: kit task stopcheck checks this tab's (the one with no card said), another tab's
+# left, one added while it reads (another tab's hook then) kept
+UR="$T/ucrepo"; git init -q "$UR"; printf '#!/bin/sh\n[ "$1" = --commit ] && { echo %s; exit 0; }\nexit 139\n' "$REV" > "$T/rscrash"; chmod +x "$T/rscrash"
+printf 'no card here\n' > "$T/cm-none"; printf 'has a card\n\nTask: 1\n' > "$T/cm-one"; printf 'other tab\n' > "$T/cm-other"
+cc=$(cd "$UR" && AGENTKIT_CONFIG=$C KIT_TAB=t3 KIT_RS=off "$KIT" task check-commit "$T/cm-none" 2>&1; echo ".$?"); cx=$(cd "$UR" && AGENTKIT_CONFIG=$C KIT_TAB=t3 KIT_RS=$T/rscrash "$KIT" task check-commit "$T/cm-one" 2>&1; echo ".$?")
+( cd "$UR" && AGENTKIT_CONFIG=$C KIT_TAB=t2 KIT_RS=off "$KIT" task check-commit "$T/cm-other" >/dev/null 2>&1 )
+cr=$(cd "$UR" && AGENTKIT_CONFIG=$C KIT_RS=$RS "$KIT" task check-commit "$T/cm-none" >/dev/null 2>&1; echo $?)
+check "kit task check-commit with no kit-rs, or one that dies: warned, let through (exit 0), kept in unchecked-commits.tsv with its tab; with kit-rs: no card refused" '[ "$cc" = "$(printf "kit: 這台的新版 kit 不在（kit-rs 沒有或壞了），這次沒檢查任務；跑 kit self-update\n.0")" ] && [ "$cx" = "$cc" ] && [ "$cr" = 1 ] && [ "$(cut -f2- "$C/unchecked-commits.tsv")" = "$(printf "%s\tno card here\t沒有這一版的 kit-rs\tt3\n%s\thas a card\tkit-rs 壞了（結束碼 139）\tt3\n%s\tother tab\t沒有這一版的 kit-rs\tt2" "$UR" "$UR" "$UR")" ]'
+for m in cm-none cm-one cm-other; do git -C "$UR" -c user.name=t -c user.email=t@t commit -q --allow-empty -F "$T/$m"; done
+printf '#!/bin/sh\nif [ "$1 $2" = "task check-commit" ] && [ ! -e "%s.done" ]; then : > "%s.done"; printf "%%s\\t%%s\\tlate one\\tx\\tt9\\n" "$(date +%%s)" "%s" >> "%s"; fi\nexec "%s" "$@"\n' "$T/rsadd" "$T/rsadd" "$UR" "$C/unchecked-commits.tsv" "$RS" > "$T/rsadd"; chmod +x "$T/rsadd"   # (t9's hook, while t3 checks)
+us=$(cd "$UR" && AGENTKIT_CONFIG=$C KIT_RS=$T/rsadd KIT_TAB=t3 "$KIT" task stopcheck 2>&1)
+check "kit-rs back: kit task stopcheck checks this tab's commits let through (the one with no card said); another tab's left, one added meanwhile kept" 'printf "%s\n" "$us" | grep -qF "kit-rs 不在時放行的 commit，補查任務沒過：" && printf "%s\n" "$us" | grep -q "^ucrepo [0-9a-f]\{7\}「no card here」：" && ! printf "%s\n" "$us" | grep -q "has a card\|other tab" && [ -e "$T/rsadd.done" ] && [ "$(cut -f3,5 "$C/unchecked-commits.tsv" | LC_ALL=C sort)" = "$(printf "late one\tt9\nother tab\tt2")" ]'
+rm -f "$C/unchecked-commits.tsv"
+
 
 # ---------- unix/kit hands the reads to kit-rs before it reads the rest of itself (#291); the cards elsewhere: kit-rs forwards them ----------
 printf '#!/bin/sh\n[ "$1" = --commit ] || echo "${KIT_RS_SH:+early} $*" >> "%s"\n"%s" "$@"; s=$?\n[ "$1" = --commit ] || echo "exit $s" >> "%s"\nexit $s\n' "$T/rsw.log" "$RS" "$T/rsw.log" > "$T/rsw"; chmod +x "$T/rsw"
