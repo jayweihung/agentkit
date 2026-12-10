@@ -188,7 +188,7 @@ impl Run<'_> {
     /// ( ENVS cmd_X ARGS ) in a subshell: kit-rs ARGS (DIRECT: it does all bash would; else not tried), else unix/kit's (it said
     /// 3); its words straight out (QUIET as this one's) or not kept; its exit code
     fn kit_sub(&self, args: &[&[u8]], envs: &[(&str, &[u8])], keep: bool, direct: bool) -> i32 {
-        use std::os::unix::ffi::OsStrExt;
+        use crate::os::OsStrExt;
         let run = |prog: std::ffi::OsString| {
             let mut c = Command::new(prog);
             for a in args {
