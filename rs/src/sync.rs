@@ -14,7 +14,7 @@ fn num(b: &[u8]) -> i64 {
 
 /// bash's $PPID: the parent of the unix/kit that ran this (KIT_RS_SH), else this one's parent
 fn bash_ppid() -> i64 {
-    let me = std::os::unix::process::parent_id() as i64;
+    let me = crate::os::parent_id() as i64;
     if env("KIT_RS_SH").is_empty() {
         return me;
     }
@@ -166,7 +166,7 @@ fn tab_session(sh: &Sh) {
 
 /// find STAMP -mmin +10 : more than 10 minutes old (BSD find: the minutes rounded up; GNU: more than 600 s)
 fn older_10min(p: &Path, now: f64) -> bool {
-    use std::os::unix::fs::MetadataExt;
+    use crate::os::MetadataExt;
     let Ok(m) = std::fs::symlink_metadata(p) else { return false };
     if cfg!(target_os = "macos") {
         (now as i64 - m.mtime() + 59).div_euclid(60) > 10

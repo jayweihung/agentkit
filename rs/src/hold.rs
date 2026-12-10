@@ -9,7 +9,6 @@ use std::path::Path;
 
 /// state_set / state_del KIND NAME [DETAIL]: its lines of that kind and name out, DETAIL's added; a temp file moved over it
 fn state_put(st: &Path, k: &[u8], n: &[u8], v: Option<&[u8]>) -> bool {
-    use std::os::unix::fs::PermissionsExt;
     if v.is_none() && !st.is_file() {
         return true;
     }
@@ -27,7 +26,7 @@ fn state_put(st: &Path, k: &[u8], n: &[u8], v: Option<&[u8]>) -> bool {
         o.extend_from_slice(&cat(&[k, b"\t", n, b"\t", v, b"\n"]));
     }
     let t = st.with_extension(format!("tsv.{}", std::process::id()));
-    std::fs::write(&t, &o).is_ok() && std::fs::set_permissions(&t, std::fs::Permissions::from_mode(0o600)).is_ok() && std::fs::rename(&t, st).is_ok()
+    std::fs::write(&t, &o).is_ok() && crate::os::private(&t) && std::fs::rename(&t, st).is_ok()
 }
 
 pub fn main(args: &[B]) -> i32 {

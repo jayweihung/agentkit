@@ -145,8 +145,14 @@ fn json_get(d: &[u8], key: &[u8]) -> Option<Option<B>> {
     None
 }
 
+#[cfg(unix)]
 extern "C" {
     fn kill(pid: i32, sig: i32) -> i32;
+}
+/// (Windows: no kill -0; a push there is kit.ps1's)
+#[cfg(windows)]
+unsafe fn kill(_: i32, _: i32) -> i32 {
+    -1
 }
 /// push_live FILE [NOW] : that push still runs (not done, its kit alive); with NOW: and its beat at most 45 s old
 fn push_live(d: &[u8], now: Option<i64>) -> bool {
@@ -257,7 +263,7 @@ fn status(to: B, json: bool) -> i32 {
 
 /// find F [-prune] -mmin -10 : changed in the last 10 minutes (BSD find: the minutes rounded up; GNU: less than 600 s)
 fn in_10min(p: &std::path::Path, now: f64) -> bool {
-    use std::os::unix::fs::MetadataExt;
+    use crate::os::MetadataExt;
     let Ok(m) = std::fs::symlink_metadata(p) else { return false };
     if cfg!(target_os = "macos") {
         let age = now as i64 - m.mtime();

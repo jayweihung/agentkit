@@ -119,12 +119,18 @@ pub fn alive(pid: &[u8]) -> bool {
     kill0(pid)
 }
 
+/// [ -w DIR ] (Windows: not read-only)
+#[cfg(windows)]
+pub fn writable(d: &Path) -> bool {
+    std::fs::metadata(d).is_ok_and(|m| !m.permissions().readonly())
+}
 /// [ -w DIR ]
+#[cfg(unix)]
 pub fn writable(d: &Path) -> bool {
     extern "C" {
         fn access(p: *const std::os::raw::c_char, m: i32) -> i32;
     }
-    use std::os::unix::ffi::OsStrExt;
+    use crate::os::OsStrExt;
     let Ok(c) = std::ffi::CString::new(d.as_os_str().as_bytes()) else { return false };
     unsafe { access(c.as_ptr(), 2) == 0 }
 }
@@ -139,9 +145,9 @@ fn kill0(pid: &[u8]) -> bool {
         _ => false,
     }
 }
-#[cfg(not(unix))]
-fn kill0(_: &[u8]) -> bool {
-    false
+#[cfg(windows)]
+fn kill0(pid: &[u8]) -> bool {
+    std::str::from_utf8(pid).ok().and_then(|s| s.parse::<u32>().ok()).is_some_and(|p| p > 0 && crate::os::proc_alive(p))
 }
 
 /// The items pend_read takes (a question, its process alive when it has one and no agent), in pend_ids' order.
@@ -161,6 +167,14 @@ pub fn read_all(dir: &Path) -> Vec<Item> {
         .filter(|p| p.iter().all(u8::is_ascii_digit))
         .map(|p| String::from_utf8_lossy(p).into_owned())
         .collect();
+    #[cfg(windows)]
+    for p in &num_pids {
+        // (kit.ps1's Proc-Start there: its UTC start, as pending add wrote it)
+        if let Some(st) = p.parse::<u32>().ok().and_then(crate::os::proc_start) {
+            start.insert(p.trim_start_matches('0').to_string().into_bytes(), st.into_bytes());
+        }
+    }
+    #[cfg(unix)]
     if !num_pids.is_empty() {
         if let Ok(o) = std::process::Command::new("ps").args(["-o", "pid=,lstart=", "-p", &num_pids.join(",")]).stderr(std::process::Stdio::null()).output() {
             for l in o.stdout.split(|&c| c == b'\n') {
@@ -199,7 +213,7 @@ trait FromBytes {
 impl FromBytes for std::ffi::OsStr {
     #[cfg(unix)]
     fn from_bytes_compat(b: &[u8]) -> &std::ffi::OsStr {
-        use std::os::unix::ffi::OsStrExt;
+        use crate::os::OsStrExt;
         std::ffi::OsStr::from_bytes(b)
     }
     #[cfg(not(unix))]
@@ -408,6 +422,11 @@ pub fn cards_index(files: &[(B, B)]) -> Cards {
     Cards { asks, goal, meta }
 }
 
+#[cfg(windows)]
+pub(crate) fn host() -> B {
+    std::env::var("COMPUTERNAME").unwrap_or_default().into_bytes() // (kit.ps1's Host-Short)
+}
+#[cfg(unix)]
 pub(crate) fn host() -> B {
     let run = |c: &str, a: &[&str]| {
         std::process::Command::new(c).args(a).stderr(std::process::Stdio::null()).output().ok().filter(|o| o.status.success()).map(|o| o.stdout)

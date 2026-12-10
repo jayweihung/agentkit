@@ -142,7 +142,7 @@ fn ci_template(a: &[B]) -> i32 {
             return fallback("ci-template-odd");
         }
         use std::io::Write;
-        use std::os::unix::fs::{OpenOptionsExt, PermissionsExt};
+        use crate::os::{OpenOptionsExt, PermissionsExt};
         let mode = f.metadata().map(|m| m.permissions().mode() & 0o777).unwrap_or(0o644);
         let Ok(mut w) = std::fs::OpenOptions::new().write(true).create_new(true).mode(mode).open(&t) else { return fallback("ci-template-odd") };
         if w.write_all(&d).is_err() {
@@ -265,7 +265,7 @@ fn newest_rollout(d: &Path, now: i64) -> Result<Option<PathBuf>, ()> {
             if !m.is_file() || n.len() < 14 || !n.starts_with(b"rollout-") || !n.ends_with(b".jsonl") {
                 continue;
             }
-            use std::os::unix::fs::MetadataExt;
+            use crate::os::MetadataExt;
             bytes += p.as_os_str().len() + 1;
             all.push((m.mtime(), m.mtime_nsec() as u32, p));
         }
@@ -501,7 +501,7 @@ fn decisions(a: &[B]) -> i32 {
 /// run C ARGS with IN on stdin: its stdout (None: it could not start); its exit status
 fn pipe(c: &str, args: &[&[u8]], input: &[u8]) -> (Option<B>, bool) {
     use std::io::Write;
-    use std::os::unix::ffi::OsStrExt;
+    use crate::os::OsStrExt;
     let a: Vec<&std::ffi::OsStr> = args.iter().map(|x| std::ffi::OsStr::from_bytes(x)).collect();
     let Ok(mut ch) = Command::new(c).args(&a).stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::null()).spawn() else { return (None, false) };
     let mut i = ch.stdin.take();
@@ -531,7 +531,7 @@ fn dec_check(msg: &[u8], sig: &[u8], key: &[u8]) -> i32 {
     let tmp = std::env::var_os("TMPDIR").filter(|v| !v.is_empty()).map(PathBuf::from).unwrap_or_else(|| PathBuf::from("/tmp"));
     let Some(d) = (0..100).find_map(|i| {
         let d = tmp.join(format!("kit-sig.{}{}{}", std::process::id(), now() % 100000, i));
-        use std::os::unix::fs::DirBuilderExt;
+        use crate::os::DirBuilderExt;
         std::fs::DirBuilder::new().mode(0o700).create(&d).ok().map(|_| d)
     }) else {
         return 2;

@@ -888,7 +888,7 @@ fn hc_gets(sh: &sh::Sh, ts: &[B]) -> Option<Vec<(Option<i32>, B)>> {
             .map(|t| {
                 let hc = &hc;
                 s.spawn(move || {
-                    use std::os::unix::ffi::OsStrExt;
+                    use crate::os::OsStrExt;
                     let o = std::process::Command::new(hc).arg("get").arg(std::ffi::OsStr::from_bytes(t)).arg("--json").stdin(std::process::Stdio::null()).stderr(std::process::Stdio::null()).output();
                     match o {
                         Ok(o) => (o.status.code(), o.stdout),

@@ -2,7 +2,7 @@
 //! since: what a screen like the Kit panel asks every few minutes. Anything else (not there, changed, --fields, words bash
 //! says no to): exit 3 before a byte is written, and unix/kit works it out (cmd_list_json) and keeps it for the next time.
 use crate::card::B;
-use std::os::unix::fs::MetadataExt;
+use crate::os::MetadataExt;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 
@@ -217,7 +217,7 @@ pub fn main(a: &[B]) -> i32 {
 
 // ---------- kit list (the text one, cmd_list) ----------
 fn is_x(p: &Path) -> bool {
-    use std::os::unix::fs::PermissionsExt;
+    use crate::os::PermissionsExt;
     std::fs::metadata(p).is_ok_and(|m| m.permissions().mode() & 0o111 != 0)
 }
 /// mcp_npm_bin PKGDIR [BIN] : the file its package.json "bin" names (BIN, or its own name, or the only one)

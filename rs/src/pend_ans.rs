@@ -606,9 +606,12 @@ fn pend_check(r: &Run, pi: &Item) -> Result<(), B> {
     }
 }
 fn code(st: std::process::ExitStatus) -> i32 {
-    use std::os::unix::process::ExitStatusExt;
+    use crate::os::ExitStatusExt;
     st.code().unwrap_or_else(|| 128 + st.signal().unwrap_or(0))
 }
+#[cfg(windows)]
+fn term(_: u32) {} // (kit.ps1 answers there: kit-rs's pending answer says 3 on Windows)
+#[cfg(unix)]
 fn term(pid: u32) {
     extern "C" {
         fn kill(pid: i32, sig: i32) -> i32;
@@ -635,7 +638,7 @@ fn cut200(l: &[u8]) -> B {
 
 /// pend_sig_check MSG SIG AT : the answer's signature checked against root's pinned keys before it is kept (#177), else refused
 fn sig_check(r: &Run, msg: &[u8], sig: &[u8], at: &[u8]) -> R<()> {
-    use std::os::unix::fs::MetadataExt;
+    use crate::os::MetadataExt;
     let f = Path::new(SIGN_PUB_PINNED);
     let dir = f.parent().unwrap_or(Path::new("/"));
     let root = |x: &Path| std::fs::symlink_metadata(x).is_ok_and(|m| m.uid() == 0);
@@ -672,7 +675,7 @@ fn sig_check(r: &Run, msg: &[u8], sig: &[u8], at: &[u8]) -> R<()> {
 /// run C ARGS with IN on stdin : (ok, stdout)
 fn pipe(c: &Path, args: &[&[u8]], input: &[u8]) -> (bool, B) {
     use std::io::Write as _;
-    use std::os::unix::ffi::OsStrExt;
+    use crate::os::OsStrExt;
     let mut cmd = Command::new(c);
     for a in args {
         cmd.arg(std::ffi::OsStr::from_bytes(a));
@@ -693,7 +696,7 @@ fn dec_check(msg: &[u8], sig: &[u8], key: &[u8]) -> i32 {
     let tmp = std::env::var_os("TMPDIR").filter(|v| !v.is_empty()).map_or(PathBuf::from("/tmp"), PathBuf::from);
     let d = tmp.join(format!("kit-sig.{}.{}", std::process::id(), std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |t| t.as_nanos())));
     {
-        use std::os::unix::fs::DirBuilderExt;
+        use crate::os::DirBuilderExt;
         if std::fs::DirBuilder::new().mode(0o700).create(&d).is_err() {
             return 2;
         }

@@ -391,7 +391,7 @@ struct ShaOpt {
 
 /// git ARGS here (or in DIR), its stdout without the new line at its end; it failed: none
 fn git(dir: Option<&[u8]>, a: &[&[u8]]) -> Option<B> {
-    use std::os::unix::ffi::OsStrExt;
+    use crate::os::OsStrExt;
     let mut c = Command::new("git");
     if let Some(d) = dir {
         c.arg("-C").arg(std::ffi::OsStr::from_bytes(d));
@@ -873,7 +873,7 @@ impl<'a> Run<'a> {
                 rpl = B::new();
             }
         }
-        let me = s(&env("KIT_RS_PID")).parse::<i64>().unwrap_or(std::os::unix::process::parent_id() as i64); // (unix/kit's $$, rs_run)
+        let me = s(&env("KIT_RS_PID")).parse::<i64>().unwrap_or(crate::os::parent_id() as i64); // (unix/kit's $$, rs_run)
         if !id.is_empty() {
             if id.len() > 64 || id[0] == b'.' || !id.iter().all(|&c| c.is_ascii_alphanumeric() || b"._-".contains(&c)) {
                 return usage();
@@ -1764,7 +1764,7 @@ impl<'a> Run<'a> {
     }
     /// kit(), its stderr this one's when ERR (and not silent)
     fn kit_io(&self, args: &[&[u8]], envs: &[(&str, &[u8])], err: bool) -> bool {
-        use std::os::unix::ffi::OsStrExt;
+        use crate::os::OsStrExt;
         let k = std::env::var_os("KIT_RS_SH").filter(|v| !v.is_empty()).unwrap_or_else(|| "kit".into());
         let mut c = Command::new(k);
         for a in args {

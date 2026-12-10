@@ -3,7 +3,7 @@
 
 use std::cell::{Cell, OnceCell, RefCell};
 use std::io::Write;
-use std::os::unix::ffi::OsStrExt;
+use crate::os::OsStrExt;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 
@@ -459,9 +459,10 @@ pub fn far_tab(s: &[u8]) -> bool {
 
 /// command -v NAME
 pub fn in_path(n: &str) -> Option<PathBuf> {
-    use std::os::unix::fs::PermissionsExt;
+    use crate::os::PermissionsExt;
     let path = std::env::var_os("PATH")?;
-    std::env::split_paths(&path).map(|d| d.join(n)).find(|f| f.metadata().is_ok_and(|m| m.is_file() && m.permissions().mode() & 0o111 != 0))
+    let n = if cfg!(windows) { format!("{n}.exe") } else { n.to_string() }; // (Windows: what Command::new(NAME) runs)
+    std::env::split_paths(&path).map(|d| d.join(&n)).find(|f| f.metadata().is_ok_and(|m| m.is_file() && m.permissions().mode() & 0o111 != 0))
 }
 
 /// $(CMD ARGS 2>/dev/null): its output, the new lines at its end taken off; none when it failed.
@@ -523,16 +524,21 @@ pub fn office_cut(x: &[u8], m: usize) -> B {
 
 /// $PWD as bash has it (the logical path, when it is this folder), else the folder.
 pub fn pwd() -> B {
-    use std::os::unix::fs::MetadataExt;
     let cur = std::env::current_dir().unwrap_or_default();
     if let Some(v) = std::env::var_os("PWD") {
         let pv = PathBuf::from(&v);
+        #[cfg(unix)]
         if pv.is_absolute() {
+            use std::os::unix::fs::MetadataExt;
             if let (Ok(a), Ok(b)) = (pv.metadata(), cur.metadata()) {
                 if a.dev() == b.dev() && a.ino() == b.ino() {
                     return v.into_encoded_bytes();
                 }
             }
+        }
+        #[cfg(windows)]
+        if pv.is_absolute() && pv.canonicalize().is_ok_and(|a| cur.canonicalize().is_ok_and(|b| a == b)) {
+            return v.into_encoded_bytes();
         }
     }
     pb(&cur)

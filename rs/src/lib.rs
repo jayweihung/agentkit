@@ -11,6 +11,7 @@ pub mod json;
 pub mod check;
 pub mod list;
 pub mod hold;
+pub mod os;
 pub mod hooks;
 pub mod note;
 pub mod pending;

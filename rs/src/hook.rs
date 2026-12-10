@@ -550,7 +550,7 @@ fn here(sh: &Sh) -> (B, B) {
     if let Some(h) = sh.here_tab() {
         return h;
     }
-    use std::os::unix::ffi::OsStrExt;
+    use crate::os::OsStrExt;
     std::env::set_var("KIT_RS_TOP", std::ffi::OsStr::from_bytes(&top_of_parents()));
     sh.here_tab().unwrap_or_default()
 }
@@ -558,7 +558,7 @@ fn here(sh: &Sh) -> (B, B) {
 /// tab_of_parents : the KIT_TAB or HC_TERMINAL_ID of the nearest parent on a terminal that has one (12 at most, from the
 /// parent of the unix/kit that ran this)
 pub(crate) fn top_of_parents() -> B {
-    let me = std::os::unix::process::parent_id() as i64;
+    let me = crate::os::parent_id() as i64;
     let mut p = if env("KIT_RS_SH").is_empty() { me } else { cmd_out("ps", &["-o", "ppid=", "-p", &me.to_string()]).map_or(0, |v| crate::awk::num(&v) as i64) };
     let mut i = 0;
     while i < 12 && p > 1 {

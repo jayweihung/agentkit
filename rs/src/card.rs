@@ -219,6 +219,9 @@ impl Ctx {
     }
     /// The UTC offset here in seconds (`date +%z`, as kit gives awk; asked only when a card needs it).
     fn tzo(&self) -> f64 {
+        #[cfg(windows)]
+        return *self.tzo.get_or_init(|| crate::os::utc_offset() as f64); // (no date there: Windows' own)
+        #[cfg(unix)]
         *self.tzo.get_or_init(|| {
             let o = std::process::Command::new("date").arg("+%z").output().map(|o| o.stdout).unwrap_or_default();
             let tz = o.split(|&c| c == b'\n').next().unwrap_or(&[]);

@@ -33,7 +33,7 @@ fn claude_dir() -> PathBuf {
 }
 /// unix/kit's $$: the bash that ran this (KIT_RS_PID, else this one's parent)
 pub(crate) fn kit_pid() -> i64 {
-    s(&env("KIT_RS_PID")).parse::<i64>().unwrap_or(std::os::unix::process::parent_id() as i64)
+    s(&env("KIT_RS_PID")).parse::<i64>().unwrap_or(crate::os::parent_id() as i64)
 }
 
 // ---------- awk's match() on what Claude hands over (LC_ALL=C), [ \t\r\n] its blanks ----------
@@ -498,7 +498,7 @@ fn sub_state(d: &[u8]) -> &'static [u8] {
 
 /// unix/kit ARGS (KIT_RS_SH), its words not kept
 fn kit_cmd(args: &[&[u8]]) -> Command {
-    use std::os::unix::ffi::OsStrExt;
+    use crate::os::OsStrExt;
     let k = std::env::var_os("KIT_RS_SH").filter(|v| !v.is_empty()).unwrap_or_else(|| "kit".into());
     let mut c = Command::new(k);
     for a in args {

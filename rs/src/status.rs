@@ -535,7 +535,7 @@ fn s_(b: &[u8]) -> String {
 
 /// kit office patrol|mine --json (unix/kit, KIT_RS_SH): its output, else nothing
 fn office_json(w: &[u8], lite: bool) -> B {
-    use std::os::unix::ffi::OsStrExt;
+    use crate::os::OsStrExt;
     let k = std::env::var_os("KIT_RS_SH").filter(|v| !v.is_empty()).unwrap_or_else(|| "kit".into());
     let mut c = Command::new(k);
     c.arg("office").arg(std::ffi::OsStr::from_bytes(w)).arg("--json").stdin(Stdio::null()).stderr(Stdio::null());
