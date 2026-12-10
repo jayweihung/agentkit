@@ -2651,7 +2651,6 @@ impl<'a> Run<'a> {
     /// actions), or progress on each (#152 action 64)
     fn ask_met(&self, tx: &[u8], to: &[u8]) {
         let d = self.data();
-        let u = last_part(&self.htab).to_vec();
         let mut w: std::collections::BTreeMap<i64, B> = Default::default();
         // each action's owner (its --agent, else the tab that wrote it), each open wait's (text, agent, tab)
         let (mut o, mut wa): (Vec<B>, std::collections::BTreeMap<i64, (B, B, B)>) = (vec![B::new()], Default::default());
@@ -2684,8 +2683,7 @@ impl<'a> Run<'a> {
         let tw = |c: &[u8]| tl.iter().any(|t| cell_same(c, t));
         let mut seen: Vec<B> = Vec::new();
         for x in w.into_values() {
-            // (machine/tab by office.conf's machine name, as other cells address it, #152)
-            if !x.is_empty() && (x == self.hagent || x == self.htab || x == u || x == bb!(&self.sh.this_machine(), "/", &u)) && !seen.contains(&x) {
+            if crate::card::ask_me(&x, &self.hagent, &self.htab, &self.sh.this_machine()) && !seen.contains(&x) {
                 seen.push(x);
             }
         }

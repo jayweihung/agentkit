@@ -40,6 +40,12 @@ const PATROL: &[u8] = "巡邏：".as_bytes();
 fn patrol(x: &[u8]) -> bool {
     starts(x, PATROL)
 }
+/// an ask: key X is this tab (its agent, the tab, its own name, or <this machine>/<its name> as other cells address it, #152):
+/// task_ask_met's test (kit task say), kit task stopcheck's asked
+pub fn ask_me(x: &[u8], hagent: &[u8], htab: &[u8], mach: &[u8]) -> bool {
+    let u = &htab[htab.iter().rposition(|&c| c == b'/').map_or(0, |p| p + 1)..];
+    !x.is_empty() && (x == hagent || x == htab || x == u || x == cat(&[mach, b"/", u]).as_slice())
+}
 /// `B ~ /(^|\/)t[0-9][0-9a-z]*$/`: a tab's own name (t2, home/t1d).
 pub fn is_tab(b: &[u8]) -> bool {
     let s = match b.iter().rposition(|&c| c == b'/') {
@@ -757,6 +763,24 @@ impl Card {
 
     /// TASK_AWK's left (kit task stopcheck: what is left for this tab, "id US kind US ..." lines, a meeting 分工 to close as splitx
     /// first) and mine (the cards this tab is on: "id US channel US title"); a done card or one with no new line: none.
+    /// kit task stopcheck --json's asked (#341): the actions not done that wait --wait ask:<this tab> (ask_me), not met yet: "id US
+    /// k US who waits (its --agent, else the tab that wrote it) US text" each; a done card: none
+    pub fn asked(&self, h: &Here, mach: &[u8]) -> Vec<B> {
+        if self.lines.is_empty() || self.since.is_empty() || self.st == b"done" || h.htab.is_empty() {
+            return Vec::new();
+        }
+        (1..=self.ci.len())
+            .filter(|&j| !self.dn.contains_key(&(j as i64)))
+            .filter(|&j| self.wk.get(&(j as i64)).is_some_and(|w| w.met.is_none() && wkd(&w.key) == b"ask" && ask_me(wky(&w.key), &h.hagent, &h.htab, mach)))
+            .map(|j| {
+                let li = self.l(self.ci[j - 1]);
+                let ag = ax(&li.e);
+                let who: &[u8] = if !ag.is_empty() { ag } else if !li.b.is_empty() { &li.b } else { &li.a };
+                [&self.id[..], j.to_string().as_bytes(), who, &li.x].join(&0x1f_u8)
+            })
+            .collect()
+    }
+
     pub fn left(&self, c: &Ctx, h: &Here, mine: bool) -> Vec<B> {
         let mut o: Vec<B> = Vec::new();
         let n = self.lines.len();
@@ -1333,7 +1357,10 @@ impl Card {
         if let Some((t, j)) = b {
             pz(&mut o, b"meet", fmt(t).as_bytes(), t, &self.l(self.mi[j - 1]).x, "會議等回覆".as_bytes(), &cat(&[j.to_string().as_bytes(), b"|", &mw[j]]), 0.0);
         }
-        // assigned: an action given to someone (kept: the patrol checks whether it can be woken)
+        // assigned: an action given to someone (kept: the patrol checks whether it can be woken). (#341, not KIT_RS_AS_BASH) one
+        // waiting for a time still to come or an event (on:): a last field w, only a tab gone (hc knows no such tab or machine)
+        // counts; an action waiting ask:<a tab> gone: the same, to the supervisor to give it to another
+        let ww = |j: i64| nb && self.wk.get(&j).is_some_and(|w| w.met.is_none() && matches!(wkd(&w.key), b"time" | b"on")) && self.wst(j, now) == b"wait";
         for j in 1..=nc {
             let li = self.l(self.ci[j - 1]);
             let ag = ax(&li.e);
@@ -1341,6 +1368,14 @@ impl Card {
             if !dn(j as i64) && !ag.is_empty() && !w.is_some_and(|w| w.met.is_none() && starts(&w.key, b"ask:")) {
                 let z = cat(&[format!("行動 #{} 派給的 ", j).as_bytes(), ag, " 叫不醒（叫不到，或那格沒有 agent 在跑），請重開那格或改派".as_bytes()]);
                 pz(&mut o, b"assigned", fmt(li.tn()).as_bytes(), li.tn(), &li.x, &z, ag, 0.0);
+                if ww(j as i64) {
+                    o.last_mut().unwrap().extend_from_slice(b"\x1fw");
+                }
+            }
+            if let Some(w) = w.filter(|w| nb && !dn(j as i64) && w.met.is_none() && wkd(&w.key) == b"ask" && is_tab(wky(&w.key)) && !jw(j as i64)) {
+                let z = cat(&[format!("行動 #{} 等的 ", j).as_bytes(), wky(&w.key), " 已經不在（叫不到那格），請改派或改等別格".as_bytes()]);
+                pz(&mut o, b"assigned", fmt(w.since).as_bytes(), w.since, &li.x, &z, wky(&w.key), 0.0);
+                o.last_mut().unwrap().extend_from_slice(b"\x1fw");
             }
         }
         // waits: a time come, past the eta, a kind never sent

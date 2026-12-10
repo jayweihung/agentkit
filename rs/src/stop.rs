@@ -48,18 +48,35 @@ pub fn main(args: &[B]) -> i32 {
     let hhave = if far_tab(&htab) { env("KIT_TAB_TASK") } else { sh.tab_get(&htab, b"task") };
     let mut h = Here { htab, hagent, hhave, agents: B::new(), mach: sh.office_get("machine") };
     let mut out: Vec<B> = Vec::new();
+    // (#341, --json, not KIT_RS_AS_BASH) asked: the actions on cards that wait --wait ask:<this tab>, not answered yet; not left
+    // (the Stop hook does not block on them), for a program that wakes this tab (setup 538); none: no "asked" at all
+    let ask = json && !hook && std::env::var_os("KIT_RS_AS_BASH").is_none_or(|v| v.is_empty());
+    let mut asked = B::new();
     if far {
         // the cards on another machine: its stopcheck lines for this tab, read back (task_far)
         match crate::task_w::far::far_stopcheck(&sh, json) {
             Ok(o) => out = o,
             Err(c) => return c,
         }
+        if ask {
+            asked = crate::task_w::far::far_asked(&sh);
+        }
     } else if !h.htab.is_empty() {
         crate::task_w::meet::split_due(&sh, &h.htab); // (a split meeting due on a card this tab took: opened now, or not needed)
         h.agents = sh.ask_agents();
         let c = kit.ctx();
+        let m = if ask { sh.this_machine() } else { B::new() };
         for (n, d) in kit.task_files() {
-            out.extend(Card::from_bytes(&n, &d).left(&c, &h, false));
+            let cd = Card::from_bytes(&n, &d);
+            out.extend(cd.left(&c, &h, false));
+            for l in if ask { cd.asked(&h, &m) } else { Vec::new() } {
+                let f: Vec<&[u8]> = l.splitn(4, |&c| c == US).collect();
+                let g = |i: usize| f.get(i).copied().unwrap_or(b"");
+                if !asked.is_empty() {
+                    asked.extend_from_slice(b", ");
+                }
+                asked.extend_from_slice(&cat(&[b"{\"id\": ", g(0), b", \"k\": ", g(1), b", \"agent\": ", &json_s(g(2)), b", \"text\": ", &json_s(g(3)), b"}"]));
+            }
         }
         out.extend(chan_left(&kit, &h));
         crate::task_w::meet::split_close(&sh, &out); // (split work no one answered in ten minutes: closed, not left)
@@ -114,7 +131,8 @@ pub fn main(args: &[B]) -> i32 {
     let x = xm;
     if !hook {
         if json {
-            put(false, &cat(&[b"{\"left\": [", &a, b"]}\n"]));
+            let ak = if asked.is_empty() { B::new() } else { cat(&[b", \"asked\": [", &asked, b"]"]) };
+            put(false, &cat(&[b"{\"left\": [", &a, b"]", &ak, b"}\n"]));
         } else if !x.is_empty() {
             put(false, &cat(&[&x.join(&b'\n'), b"\n"]));
         }

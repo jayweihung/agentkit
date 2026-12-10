@@ -286,6 +286,18 @@ pub fn far_stopcheck(sh: &Sh, json: bool) -> Result<Vec<B>, i32> {
     }
 }
 
+/// (#341) kit task stopcheck --json's asked on the cards' machine (far_stopcheck reads its lines, which have no asked): the items
+/// of its "asked" array as it printed them; none, or it failed: empty
+pub fn far_asked(sh: &Sh) -> B {
+    let mut r = Run::new(sh, true, true);
+    let o = r.task_far(&[b"task".to_vec(), b"stopcheck".to_vec(), b"--json".to_vec()], None).unwrap_or_default();
+    let k = b", \"asked\": [";
+    match (o.windows(k.len()).position(|w| w == k), o.strip_suffix(b"]}")) {
+        (Some(i), Some(x)) if i + k.len() <= x.len() => x[i + k.len()..].to_vec(),
+        _ => B::new(),
+    }
+}
+
 /// kit ARGS on the cards' machine (kit office mine, kit channel list|show: cmd_office's, cmd_channel's far part), what it printed
 /// here with a new line; the exit code (its words said)
 pub fn far_kit(sh: &Sh, args: &[B], json: bool) -> i32 {

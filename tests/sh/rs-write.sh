@@ -509,6 +509,30 @@ printf '%s\n' "" "" "" "$(t 100)" "要你決定：要不要買" "" t7 dev > "$P/
 check "#335: a card waiting for a question to jay (an ask on it, an action's --wait ask: past its eta): jaywait, not stuck (no idle, ask, overdue); kit office mine counts it apart" 'grep -q "^20.jaywait.jq1.$(t 100)$" "$T/jw.patrol" && ! grep -qE "^20.(idle|ask|overdue|act)" "$T/jw.patrol" && grep -qE "^等站長 [0-9]+ 題、最久 5 小時（卡上在等你答的題，不算卡住）$" "$T/jw.mine"'
 check "#335: the question taken back (pending done): the tab that wrote the action woken to see whether to close it" 'grep -q "	notice	.*	事件：ask jq1 收掉了，沒有回答 → 叫醒派它的 t7（行動 1）" "$P/notes/tasks/20.tsv" && grep -q "^send .*t7.*行動 #1 等的 ask:jq1 收掉了，沒有回答" "$T/hc.j"'
 
+# ---------- (#341, kit-rs only) waits for a time still to come or an event: not stuck; a tab gone: to the supervisor; stopcheck --json's asked ----------
+rm -rf "$P"; cp -R "$S0" "$P"; fu=$(t 90000)
+mj() { python3 -c "import json,sys;d=json.load(open(sys.argv[1]));exec(sys.argv[2])" "$@"; }
+{ tl "$(t 100)" new dev t7 "排好的卡" herdr; tl "$(t 101)" take dev t7 "" ""
+  tl "$(t 102)" act dev t7 "到點再做" "|t9"; tl "$(t 103)" wait dev t7 "time:$fu" "1|$fu"
+  tl "$(t 104)" act dev t7 "跑完再看" "|t9"; tl "$(t 105)" wait dev t7 "on:big-run" "2|"
+  tl "$(t 106)" act dev t7 "等 home/t66 回" "|"; tl "$(t 107)" wait dev t7 "ask:home/t66" "3|"
+  tl "$(t 108)" act dev t7 "到點給退役格" "|t66"; tl "$(t 109)" wait dev t7 "time:$fu" "4|$fu"; } > "$P/notes/tasks/22.tsv"
+{ tl "$(t 110)" new qa t8 "問 t7 的卡" herdr; tl "$(t 111)" take qa t8 "" ""; tl "$(t 112)" act qa t8 "等 t7 說可以" "|"; tl "$(t 113)" wait qa t8 "ask:t7" "1|"; } > "$P/notes/tasks/21.tsv"
+printf 't9\t%s\nt66\t%s\nhome/t66\t%s\n' "$(t 100)" "$(t 100)" "$(t 100)" > "$P/notes/tasks/.notlive"   # (not live since long before: the 10 minutes passed)
+rm -rf "$P.b"; cp -R "$P" "$P.b"
+( cd "$T/files" && unset KIT_RS_AS_BASH; export HCLOG="$T/hc.w" PATH="$FX" KIT_RS_SH=/nonexistent KIT_RS_NOW=$((B0 + 20000)); : > "$HCLOG"
+  AGENTKIT_CONFIG="$P" "$RS" task list --patrol > "$T/w41.patrol" 2>&1
+  AGENTKIT_CONFIG="$P" "$RS" office patrol --json > "$T/w41.json" 2>/dev/null; echo "$?" > "$T/w41.rc"
+  AGENTKIT_CONFIG="$P.b" KIT_RS_AS_BASH=1 "$RS" office patrol --json > "$T/w41b.json" 2>/dev/null
+  export AGENTKIT_CONFIG="$P"
+  KIT_TAB=t7 "$RS" task stopcheck --json > "$T/ak.1" 2>&1; KIT_TAB=t7 "$RS" task stopcheck > "$T/ak.t" 2>&1
+  KIT_TAB=t7 "$RS" task say 21 "可以" --answers 1 >/dev/null 2>&1; KIT_TAB=t7 "$RS" task stopcheck --json > "$T/ak.2" 2>&1
+  KIT_TAB=t8 "$RS" task stopcheck --json > "$T/ak.3" 2>&1; KIT_TAB=t8 KIT_RS_AS_BASH=1 "$RS" task stopcheck --json > "$T/ak.4" 2>&1 )
+check "#341: actions waiting for a time still to come (time:) or an event (on:): the card not stuck (no idle, act); one given to a tab with no agent (t9) not handed over for it" '! grep -qE "^22.(idle|act|overdue)" "$T/w41.patrol" && [ "$(cat "$T/w41.rc")" = 0 ] && mj "$T/w41.json" "s=[(x[\"why\"],x[\"text\"]) for x in d[\"stuck\"] if x[\"id\"]==22]; assert (\"no_agent\",\"到點再做\") not in s and (\"no_agent\",\"跑完再看\") not in s, s"'
+check "#341: a tab gone (hc knows no such tab): the action given to it (even waiting for a time) and the one waiting ask:<it> to the supervisor to give to another" 'mj "$T/w41.json" "s=sorted(x[\"text\"] for x in d[\"stuck\"] if x[\"id\"]==22 and x[\"why\"]==\"unreachable\"); assert s==[\"到點給退役格\",\"等 home/t66 回\"], s"'
+check "#341: KIT_RS_AS_BASH=1 (as bash, kit.ps1): t9 waiting for its time listed as no agent, nothing for ask:<a tab gone>" 'mj "$T/w41b.json" "s=sorted((x[\"why\"],x[\"text\"]) for x in d[\"stuck\"] if x[\"id\"]==22); assert (\"no_agent\",\"到點再做\") in s and (\"unreachable\",\"等 home/t66 回\") not in s, s"'
+check "#341: stopcheck --json: asked lists the actions waiting --wait ask:<this tab> (not in left, the text the same); answered with --answers: gone; KIT_RS_AS_BASH=1: no asked" 'mj "$T/ak.1" "assert d[\"asked\"]==[{\"id\":21,\"k\":1,\"agent\":\"t8\",\"text\":\"等 t7 說可以\"}] and all(x[\"id\"]!=21 for x in d[\"left\"]), d" && ! grep -q "#21" "$T/ak.t" && mj "$T/ak.2" "assert \"asked\" not in d, d" && mj "$T/ak.3" "assert {\"id\":1,\"k\":5,\"agent\":\"t7\",\"text\":\"等 t8 回\"} in d[\"asked\"], d" && mj "$T/ak.4" "assert list(d)==[\"left\"], d"'
+
 # ---------- KIT_RS_CHECK (tests/run.sh's task section): kit-rs writes there too (both can't write) ----------
 : > "$T/rs-exit"; rm -rf "$P"; cp -R "$S0" "$P"
 ( cd "$T/files" && KIT_TAB=t7 AGENTKIT_CONFIG="$P" HCLOG="$T/hc.x" PATH="$FX" KIT_RS="$F/kit-rs" KIT_RS_CHECK=1 "$KIT" task act 1 "check 模式" >/dev/null 2>&1 )

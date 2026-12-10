@@ -846,10 +846,11 @@ fn assigned(r: &mut Run, as_: &[u8]) -> B {
     for x in &rows {
         let a = fd(x, 8);
         let Some((_, s0, t)) = ls.iter().find(|(b, ..)| b == a) else { continue };
-        if s0.is_empty() || s0 == b"live" || t.is_empty() || now - n10(t) < 600 {
+        // (#341) w: an action waiting for a time still to come or an event, or for an answer from that tab: only a tab gone counts
+        if s0.is_empty() || s0 == b"live" || t.is_empty() || now - n10(t) < 600 || (fd(x, 9) == b"w" && s0 != b"gone") {
             continue;
         }
-        let mut y: Vec<B> = x.iter().map(|f| f.to_vec()).collect();
+        let mut y: Vec<B> = x.iter().take(9).map(|f| f.to_vec()).collect();
         if y.len() < 2 {
             continue;
         }
