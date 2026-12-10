@@ -7,6 +7,7 @@ pub mod card;
 pub mod hook;
 pub mod pending;
 pub mod pend_ans;
+pub mod rest;
 pub mod sh;
 pub mod stop;
 pub mod task_w;

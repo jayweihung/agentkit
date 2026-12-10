@@ -3047,6 +3047,7 @@ omp_usage_refresh() { # in the background: ask omp, keep the numbers (one at a t
 }
 cmd_usage() { # kit usage : the account's plan usage, Claude, Codex and omp (JSON)
     local c="" x="" o="" f
+    rs_own usage "$@"
     [ $# -eq 0 ] || [ "$*" = --json ] || die "用法：kit usage"
     [ -f "$CTX_DIR/claude-usage.json" ] && c=$(head -n 1 "$CTX_DIR/claude-usage.json" 2>/dev/null)
     case $c in "{"*"}") ;; *) c=null;; esac
@@ -4635,6 +4636,7 @@ EOF
 # ---------- kit decisions verify: the signed answers in decisions.log, checked against the pinned public key ----------
 cmd_decisions() { # kit decisions verify [--pub B64|@FILE] [--json] : exit 1 when one is signed wrong or not signed
     local use="用法：kit decisions verify [--pub <公鑰 base64|@檔案>] [--json]" json="" pub="" pinned=false f a t id q an h tb ag tk sg n=0 ok=0 bad="" js="" why r k
+    rs_own decisions "$@"
     [ "${1:-}" = verify ] || die_c usage "$use"; shift
     for a in "$@"; do [ "$a" = --json ] && { json=1; json_mode; break; }; done
     while [ $# -gt 0 ]; do
@@ -4719,6 +4721,11 @@ rs_run() { # rs_run ARGS... : a write (kit task say, act, new, take, set, done; 
     if [ -n "${KIT_TAB:-${HC_TERMINAL_ID:-}}" ]; then QUIET=${QUIET:-} KIT_RS_PID=$$ KIT_RS_SH=$0 "$RS_BIN" "$@"
     else tab_of_parents; QUIET=${QUIET:-} KIT_RS_TOP=${TOP:-} KIT_RS_PID=$$ KIT_RS_SH=$0 "$RS_BIN" "$@"; fi; s=$?   # (a parent's tab: here_tab's, found here; $$: kit pending add's processes; QUIET: the caller's, exported or not, as bash's say reads it)
     [ $s = 3 ] && return 1; [ $s != 0 ] || case $1:$2 in task:take|task:done) task_label;; esac; exit $s   # (Herdr's label: hc, here)
+}
+rs_own() { # rs_own ARGS... : kit ARGS done by kit-rs, its words and errors straight out, and kit ends with its code (kit compact,
+    # ci-template, usage, decisions verify); 1: not (no kit-rs of this commit; it said 3: nothing written or said yet)
+    local s; rs_ok || return 1
+    KIT_LIB=$KIT_LIB "$RS_BIN" "$@"; s=$?; [ $s = 3 ] && return 1; exit $s
 }
 rs_stop() { # rs_stop HOOK JSON HIN : kit task stopcheck by kit-rs (#291), after the side actions bash did; RS_O what it printed, RS_SAID
     # (--hook, a transcript to read): said_nudge and what comes after it are bash's, RS_O "K LF the block". 1: not (bash does it:
@@ -8257,6 +8264,7 @@ task_evkeys() { # task_evkeys all|K... : the hc keys an event woke those actions
 COMPACTS="$KIT_CONF/compact.tsv"                     # the Kit panel's 自動壓縮 per agent: "address TAB queued|sent|done TAB when (epoch)"; older than 30 minutes: gone
 cmd_compact() { # kit compact ADDRESS queued|sent|done|clear : the Kit panel says where its 自動壓縮 of that agent is, for every screen (kit status --json "compact")
     local use="用法：kit compact <位址> queued|sent|done|clear" now
+    rs_own compact "$@"
     [ $# -eq 2 ] || die_c usage "$use"
     case $1 in ""|*[[:space:]\"\\]*) die_c usage "$use";; esac
     case $2 in queued|sent|done|clear) ;; *) die_c usage "$use";; esac
@@ -10341,6 +10349,7 @@ cmd_export_self() {
 }
 cmd_ci_template() { # print (or write to FILE) the Gitea Actions workflow that runs kit check --ci on pull requests
     local f
+    rs_own ci-template "$@"
     for f in "$KIT_LIB/templates/gitea-kit-check.yaml" "$KIT_LIB/../templates/gitea-kit-check.yaml"; do
         [ -f "$f" ] || continue
         if [ -n "${1:-}" ]; then mkdir -p "$(dirname "$1")" && cp "$f" "$1" && say "已寫到 $1"; else cat "$f"; fi

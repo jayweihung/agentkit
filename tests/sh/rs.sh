@@ -169,6 +169,72 @@ o=$(AGENTKIT_CONFIG=$C "$RS" task show 99 --json 2>/dev/null); r=$?
 e=$(AGENTKIT_CONFIG=$C "$RS" task frob 2>&1 >/dev/null); r2=$?
 check "kit-rs: no such card, a word kit task does not take: bash's words, exit 1" '[ $r = 1 ] && [ "$o" = "{\"error\": {\"code\": \"not_found\", \"message\": \"沒有任務 #99（打 kit task list 看有哪些）\"}}" ] && [ $r2 = 1 ] && [ "$e" = "kit: $(cat "$RSD/src/task_use.txt")" ]'
 
+# ---------- kit compact, ci-template, usage, decisions verify: kit-rs first (rs_own), the bytes bash prints and writes ----------
+# The same state twice: bash alone, then kit-rs through unix/kit (a wrapper logs its exit codes; 3: bash did it). Out, err, exit
+# code and the folder compared. No omp, no herdr-sign on PATH (usage: omp's numbers asked again in the background; decisions: openssl)
+RR="$T/rrest"; mkdir -p "$RR/conf/ctx" "$RR/home" "$RR/w"
+NOX=$(printf '%s\n' "$PATH" | tr : '\n' | while IFS= read -r d; do [ -x "$d/omp" ] || [ -x "$d/herdr-sign" ] || printf '%s:' "$d"; done)
+printf '#!/bin/sh\n"%s" "$@"; s=$?\n[ "$1" = --commit ] || echo "$s $1" >> "%s"\nexit $s\n' "$RS" "$T/rr.log" > "$T/rrw"; chmod +x "$T/rrw"; : > "$T/rr.log"
+cmpr() { # cmpr [VAR=X...] -- ARGS... : kit ARGS in $RR/w, bash alone and with kit-rs
+    local e=() a b; while [ "$1" != -- ]; do e+=("$1"); shift; done; shift
+    rm -rf "$T/ra" "$T/rb"; cp -Rp "$RR" "$T/ra"; cp -Rp "$RR" "$T/rb"
+    a=$(cd "$T/ra/w" && env ${e[@]+"${e[@]}"} HOME=$T/ra/home AGENTKIT_CONFIG=$T/ra/conf KIT_RS=off KIT_RS_NOW=$((B0 + 5000)) PATH="$T/fakedate:$NOX" "$KIT" "$@" 2>&1; echo ".$?"); a=${a//$T\/ra/X}
+    b=$(cd "$T/rb/w" && env ${e[@]+"${e[@]}"} HOME=$T/rb/home AGENTKIT_CONFIG=$T/rb/conf KIT_RS=$T/rrw KIT_RS_NOW=$((B0 + 5000)) PATH="$T/fakedate:$NOX" "$KIT" "$@" 2>&1; echo ".$?"); b=${b//$T\/rb/X}
+    nc=$((nc + 1)); [ "$a" = "$b" ] && diff -r "$T/ra" "$T/rb" >/dev/null && return 0
+    nd=$((nd + 1)); echo "  differs: kit $*"; diff -r "$T/ra" "$T/rb" | head -n 10; RA=$a; RB=$b; check_diff RA RB
+}
+nc=0; nd=0
+{ printf 't7\tsent\t%s\n' $((B0 + 4000)); printf 'old\tdone\t%s\n' $((B0 + 1000)); printf '\nshort\tx\n'; printf 'home/t5\tqueued\t%s\n' $((B0 + 3300)); printf 'edge\tdone\t%s\r\n' $((B0 + 3200)); printf 'last\tqueued\t%s' $((B0 + 4900)); } > "$RR/conf/compact.tsv"
+for a in "t7 queued" "home/t5 clear" "new done" "t9 clear" "t7 sent extra" "t7" "t7 bogus" "a\"b done" "a\\b done" "5 done"; do cmpr -- compact $a; done
+cmpr -- compact "" done; cmpr -- compact "a b" done; cmpr -- compact "$(printf 'a\tb')" done
+rm -f "$RR/conf/compact.tsv"; cmpr -- compact t7 queued; rm -rf "$RR/conf"; cmpr -- compact t7 done; mkdir -p "$RR/conf/ctx"
+mkdir -p "$RR/conf/compact.tsv"; ( cd "$RR/w" && AGENTKIT_CONFIG=$RR/conf "$RS" compact t7 done >/dev/null 2>&1; echo $? > "$T/rr.dir" ); rmdir "$RR/conf/compact.tsv"
+cmpr -- ci-template; cmpr -- ci-template "" x; cmpr -- ci-template out/sub/ci.yaml; cmpr QUIET=1 -- ci-template ci.yaml; cmpr -- ci-template -x
+: > "$RR/w/there.yaml"; cmpr -- ci-template there.yaml; rm -f "$RR/w/there.yaml"
+cmpr -- usage; cmpr -- usage --json; cmpr -- usage --json x; cmpr -- usage x
+printf '{"five_hour": 12}\nsecond line\n' > "$RR/conf/ctx/claude-usage.json"; cmpr -- usage
+CS="$RR/home/.codex/sessions/2026/12/10"; mkdir -p "$CS" "$RR/home/.codex/sessions/2026/11/01"
+tz() { touch -t "$(/bin/date -d "@$1" +%Y%m%d%H%M.%S 2>/dev/null || /bin/date -r "$1" +%Y%m%d%H%M.%S)" "$2"; }
+RL='{"type":"event_msg","payload":{"info":null,"rate_limits":{"primary":{"used_percent":12.5,"window_minutes":300,"resets_at":1796703600},"secondary":{"used_percent":3.49,"window_minutes":10080,"resets_at":1797000000}}}}'
+{ echo "$RL"; echo '{"rate_limits":{"primary":{"used_percent":99}},"used_percent":1}'; echo '{"type":"x"}'; } > "$CS/rollout-new.jsonl"
+echo '{"rate_limits":{"primary":{"used_percent":50.0}},"x":"used_percent"}' > "$CS/rollout-old.jsonl"; tz $(( $(/bin/date +%s) - 7200 )) "$CS/rollout-old.jsonl"
+echo "$RL" > "$RR/home/.codex/sessions/2026/11/01/rollout-gone.jsonl"; tz $(( $(/bin/date +%s) - 10 * 86400 )) "$RR/home/.codex/sessions/2026/11/01/rollout-gone.jsonl"
+cmpr -- usage
+printf '%s\n' "$RL" '{"rate_limits":{"primary":{"window_minutes":5,"used_percent":.},"secondary":{"used_percent":"7"}},"used_percent":0}' > "$CS/rollout-new.jsonl"; cmpr -- usage
+{ echo "$RL"; head -c 1100000 /dev/zero | tr '\0' 'y'; echo; } > "$CS/rollout-new.jsonl"; cmpr -- usage
+{ head -c 1100000 /dev/zero | tr '\0' 'y'; echo "$RL"; } > "$CS/rollout-new.jsonl"; cmpr -- usage
+mkdir -p "$RR/home/.omp"; printf '{"anthropic": {"at": 1, "windows": []}}\n' > "$RR/conf/ctx/omp-usage.json"; cmpr -- usage
+tz $(( $(/bin/date +%s) - 900 )) "$RR/conf/ctx/omp-usage.json"; ( cd "$RR/w" && HOME=$RR/home AGENTKIT_CONFIG=$RR/conf PATH="$NOX" "$RS" usage > "$T/rr.omp" 2>&1; echo $? >> "$T/rr.omp" )
+rm -rf "$RR/home/.omp" "$RR/conf/ctx/omp-usage.json"
+if command -v openssl >/dev/null; then
+    openssl ecparam -name prime256v1 -genkey -noout -out "$T/rk.pem" 2>/dev/null
+    rpub=$(openssl ec -in "$T/rk.pem" -pubout -outform DER 2>/dev/null | tail -c 65 | openssl base64 -A)
+    other=$(openssl ecparam -name prime256v1 -genkey -noout 2>/dev/null | openssl ec -pubout -outform DER 2>/dev/null | tail -c 65 | openssl base64 -A)
+    rsg() { printf 'herdr-decision-v1\n%s\n%s\n%s\n%s\n%s\n%s' "$@" | openssl dgst -sha256 -sign "$T/rk.pem" | openssl base64 -A; }
+    DL="$RR/conf/decisions.log"
+    { printf '%s\ts1\t要你同意：買 100 股\t買\tmac1\tt7\t\t-\t%s\tterminal\t\n' $((B0 + 100)) "$(rsg s1 - "要你同意：買 100 股" 買 $((B0 + 100)) mac1)"
+      printf '%s\ts2\t換金鑰 "引號" \\ 反斜線\t好\tmac1\t\t\t12\t%s\tterminal\t\n' $((B0 + 200)) "$(rsg s2 12 '換金鑰 "引號" \ 反斜線' 好 $((B0 + 200)) mac1)"
+      printf '%s\ts3\t改過的\t不買\tmac1\t\t\t-\t%s\tterminal\t\n' $((B0 + 300)) "$(rsg s3 - 改過的 買 $((B0 + 300)) mac1)"
+      printf '%s\ts4\t沒簽的\t下\tphone\t\t\t-\t\n' $((B0 - 90000))
+      printf '%s\tq1\t沒要簽\t好\tbox\tt7\tdev\t\t\tdesktop\t\n' $((B0 + 400))
+      printf '\ts5\t沒時間\t好\tbox\t\t\t-\tAAAA\n'; printf 'short\tline\n'; printf '%s\ts6\t壞簽章\t好\tmac1\t\t\t-\tAAAA\r\n' $((B0 + 4990)); } > "$DL"
+    printf '%s\r\n\n %s\n' "$other" "$rpub" > "$RR/w/two.pub"
+    o=$(cd "$RR/w" && HOME=$RR/home AGENTKIT_CONFIG=$RR/conf KIT_RS_NOW=$((B0 + 5000)) PATH=$NOX "$RS" decisions verify --pub "$rpub" --json 2>/dev/null)
+    check "kit-rs decisions verify (openssl): two good, one changed, made-up and unsigned ones bad or missing" 'printf "%s" "$o" | grep -q "^{\"pinned\": false, \"checked\": 5, \"ok\": 2, \"bad\": \[{\"id\": \"s3\", .*\"why\": \"bad\"}, {\"id\": \"s4\", .*\"why\": \"missing\"}, {\"id\": \"s6\", .*\"why\": \"bad\"}\]}$"'
+    for a in "--pub $rpub" "--pub $rpub --json" "--json --pub @two.pub" "--pub @two.pub" "--pub $other --json" "--pub @nope.pub --json" "--pub abc --json" "--pub" "--pub --json" "--frob" "--json --frob"; do cmpr -- decisions verify $a; done
+    cmpr -- decisions; cmpr -- decisions --json; cmpr -- decisions verify --pub " " --json; cmpr -- decisions verify --pub "$rpub $other"; cmpr -- decisions verify --pub "$(printf '\n\n')"
+    cmpr -- decisions verify --json; mkdir -p "$RR/home/.config/herdr-app/sign"; echo "$rpub" > "$RR/home/.config/herdr-app/sign/pub.txt"; cmpr -- decisions verify; cmpr -- decisions verify --json
+    rm -rf "$RR/home/.config/herdr-app"
+    mv "$DL" "$T/dl.keep"; cmpr -- decisions verify --pub "$rpub"; head -n 1 "$T/dl.keep" > "$DL"; cmpr -- decisions verify --pub "$rpub" --json
+    a=$(PATH=/nowhere AGENTKIT_CONFIG=$RR/conf "$RS" decisions verify --pub "$rpub" --json 2>&1; echo ".$?"); b=$(env PATH=/nowhere AGENTKIT_CONFIG=$RR/conf KIT_RS=off /bin/bash "$KIT" decisions verify --pub "$rpub" --json 2>&1 | grep -v 'command not found'; echo ".${PIPESTATUS[0]}")
+    check "kit-rs decisions verify with nothing to verify with: bash's no-verifier, byte for byte" '[ "$a" = "$b" ] && printf "%s" "$a" | grep -q "no-verifier"'
+    printf '0%s\ts7\t零開頭\t好\tmac1\t\t\t-\tAAAA\n' $((B0 + 1)) >> "$DL"; cmpr -- decisions verify --pub "$rpub"
+fi
+check "kit compact, ci-template, usage, decisions verify: kit-rs the same out, err, exit code and files as bash ($nc compared, $nd differ)" '[ $nd = 0 ] && [ $nc -ge 30 ]'
+n3=$(grep -c '^3 ' "$T/rr.log"); nk=$(grep -vc '^3 ' "$T/rr.log")
+check "kit-rs did them itself ($nk), bash only the odd ones ($n3: a number for an address, a file there or an option for ci-template, a time with a 0 first)" '[ "$nk" -ge 25 ] && [ "$n3" -ge 3 ] && [ "$n3" -le 4 ] && grep -q "^3 compact" "$T/rr.log" && grep -q "^3 ci-template" "$T/rr.log"'
+check "kit-rs leaves to bash: compact.tsv a folder, omp's numbers 15 minutes old (bash asks again)" '[ "$(cat "$T/rr.dir")" = 3 ] && [ "$(cat "$T/rr.omp")" = 3 ]'
+
 # ---------- the switch in unix/kit: kit-rs of this commit only; KIT_RS=off; KIT_RS_CHECK ----------
 a=$(AGENTKIT_CONFIG=$C KIT_RS=$RS KIT_RS_CHECK=1 KIT_RS_CHECK_LOG=$T/one.log "$KIT" task list --json 2>"$T/one.err")
 check "KIT_RS_CHECK=1: both ran, the same, said in the log" '[ -n "$a" ] && grep -q "^same${HT}kit task list --json" "$T/one.log" && [ ! -s "$T/one.err" ]'

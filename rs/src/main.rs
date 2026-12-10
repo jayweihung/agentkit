@@ -45,6 +45,9 @@ fn main() {
     if raw.len() >= 2 && raw[0] == b"pending" && raw[1] == b"done" {
         std::process::exit(kit_rs::task_w::pending_main(&raw[2..]));
     }
+    if !raw.is_empty() && matches!(raw[0].as_slice(), b"compact" | b"ci-template" | b"usage" | b"decisions") {
+        std::process::exit(kit_rs::rest::main(&raw)); // its words and errors straight out (unix/kit's rs_own); 3: bash's
+    }
     let a: Vec<String> = std::env::args().skip(1).collect();
     let a: Vec<&str> = a.iter().map(|s| s.as_str()).collect();
     // the cards on another machine (office.conf tasks=, TASK_ON; KIT_TASKS_HERE: asked from there): bash forwards it (unix/kit
