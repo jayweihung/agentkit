@@ -256,7 +256,7 @@ fn npm_bin(lib: &Path, dir: &[u8], want: &[u8]) -> bool {
     bp(&cat(&[dir, b"/", s])).is_file()
 }
 /// mcp_installed NAME KIND PACKAGE VERSION BIN : kit installed exactly this
-fn mcp_installed(conf: &Path, lib: &Path, f: &[B]) -> bool {
+pub(crate) fn mcp_installed(conf: &Path, lib: &Path, f: &[B]) -> bool {
     let g = |i: usize| f.get(i).cloned().unwrap_or_default();
     let (n, kind, pkg, ver, bin) = (g(0), g(1), g(2), g(3), g(4));
     let st = cat(&[conf.as_os_str().as_encoded_bytes(), b"/mcp-deps/", &n]);

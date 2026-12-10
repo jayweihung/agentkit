@@ -159,7 +159,7 @@ fn backup(conf: &Path, dst: &Path, n: &[u8]) -> Option<PathBuf> {
     (std::fs::create_dir_all(&d).is_ok() && ok(Command::new("mv").arg(dst).arg(&b))).then_some(b)
 }
 /// link_deps NAME DST : the packages kit installed for the skill, linked into its copy
-fn link_deps(conf: &Path, n: &[u8], dst: &Path) {
+pub(crate) fn link_deps(conf: &Path, n: &[u8], dst: &Path) {
     let same = |a: &Path, b: &Path| matches!((std::fs::read(a), std::fs::read(b)), (Ok(x), Ok(y)) if x == y);
     let free = |l: &Path| !(l.exists() && !std::fs::symlink_metadata(l).is_ok_and(|m| m.file_type().is_symlink()));
     let link = |to: &Path, l: &Path| {

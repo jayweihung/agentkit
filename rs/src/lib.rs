@@ -8,6 +8,8 @@ pub mod addrm;
 pub mod approve;
 pub mod awk;
 pub mod card;
+#[cfg(unix)]
+pub mod deps;
 pub mod hook;
 pub mod office;
 pub mod items;

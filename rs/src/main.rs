@@ -140,6 +140,10 @@ fn main() {
         std::process::exit(kit_rs::tool::main(&raw[1..])); // handed over at the top of unix/kit (tool.rs); 3: bash's
     }
     #[cfg(unix)]
+    if !raw.is_empty() && raw[0] == b"install-deps" {
+        std::process::exit(kit_rs::deps::main(&raw[1..])); // handed over at the top of unix/kit (deps.rs); 4, 6: unix/kit does kit sync's part after it; 3: bash's
+    }
+    #[cfg(unix)]
     if raw.len() == 1 && raw[0] == b"sync-fetch" {
         std::process::exit(kit_rs::sync_src::fetch_main()); // kit sync's sources: fetched, then add_includes (sync_src.rs), for unix/kit's rs_fetch
     }
