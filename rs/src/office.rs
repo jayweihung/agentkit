@@ -293,7 +293,10 @@ pub fn mine_main(a: &[&str]) -> i32 {
     let (mut json, mut cleared) = (false, false);
     for x in a {
         match *x {
-            "--json" => json = true,
+            "--json" => {
+                json = true;
+                crate::sh::json_out(true);
+            }
             "--cleared" => cleared = true,
             "--clear" => return fallback("mine-clear"),
             _ => return fallback("office-usage"),
@@ -684,7 +687,10 @@ pub fn channel_main(a: &[&str]) -> i32 {
     let mut i = 0;
     while i < a.len() {
         match a[i] {
-            "--json" => json = true,
+            "--json" => {
+                json = true;
+                crate::sh::json_out(true);
+            }
             "--status" => status = true,
             "--agent" if i + 1 < a.len() && (sh::valid_name(a[i + 1].as_bytes()) || sh::far_tab(a[i + 1].as_bytes())) => {
                 who = a[i + 1];
@@ -834,7 +840,10 @@ pub fn show_main(a: &[&str]) -> i32 {
     let mut i = 0;
     while i < a.len() {
         match a[i] {
-            "--json" => json = true,
+            "--json" => {
+                json = true;
+                crate::sh::json_out(true);
+            }
             "--limit" if i + 1 < a.len() && !a[i + 1].is_empty() && a[i + 1].len() <= 6 && a[i + 1].bytes().all(|c| c.is_ascii_digit()) => {
                 lim = sh::n10(a[i + 1].as_bytes());
                 i += 1;

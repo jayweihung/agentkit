@@ -20,12 +20,16 @@ pub fn main(args: &[B]) -> i32 {
     for a in args {
         match a.as_slice() {
             b"--hook" => hook = true,
-            b"--json" => json = true,
+            b"--json" => {
+                json = true;
+                crate::sh::json_out(true);
+            }
             _ => {
                 // a word stopcheck does not take: kit task's usage (--json: on stdout too)
                 let m = include_str!("task_use.txt").as_bytes();
                 put(true, &cat(&[b"kit: ", m, b"\n"]));
                 if args.iter().take_while(|a| a.as_slice() != b"--").any(|a| a == b"--json") {
+                    crate::sh::json_out(true);
                     put(false, &cat(&[b"{\"error\": {\"code\": \"usage\", \"message\": ", &json_s(m), b"}}\n"]));
                 }
                 return 1;

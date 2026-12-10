@@ -457,6 +457,7 @@ pub fn notify_main(args: &[B]) -> i32 {
     let sh = Sh::new(conf);
     let mut r = Run::new(&sh, !env("QUIET").is_empty(), false);
     r.json = args.iter().any(|a| a == b"--json");
+    crate::sh::json_out(r.json);
     match r.pending_notify(args) {
         Ok(()) => 0,
         Err(Stop::Bail(c)) => fallback(c),
@@ -1832,6 +1833,7 @@ impl<'a> Run<'a> {
             }
             if x == b"--json" {
                 self.json = true;
+                crate::sh::json_out(true);
                 break;
             }
         }

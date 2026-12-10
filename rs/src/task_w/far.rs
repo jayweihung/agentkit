@@ -270,6 +270,7 @@ fn task_repo() -> B {
 pub fn far_stopcheck(sh: &Sh, json: bool) -> Result<Vec<B>, i32> {
     let mut r = Run::new(sh, !env("QUIET").is_empty(), false);
     r.json = json;
+    crate::sh::json_out(json);
     let res = r.here_tab().and_then(|_| if r.htab.is_empty() { Ok(B::new()) } else { r.task_far(&[b"task".to_vec(), b"stopcheck".to_vec()], None) });
     match res {
         Ok(o) => Ok(lines(&o).filter_map(far_left).collect()),
@@ -290,6 +291,7 @@ pub fn far_stopcheck(sh: &Sh, json: bool) -> Result<Vec<B>, i32> {
 pub fn far_kit(sh: &Sh, args: &[B], json: bool) -> i32 {
     let mut r = Run::new(sh, !env("QUIET").is_empty(), false);
     r.json = json;
+    crate::sh::json_out(json);
     match r.task_far(args, None) {
         Ok(o) => {
             if !o.is_empty() {
@@ -320,6 +322,7 @@ pub fn far_mine(sh: &Sh) -> Option<B> {
 pub fn far_show(sh: &Sh, n: &[u8]) -> Result<B, B> {
     let mut r = Run::new(sh, true, true);
     r.json = true;
+    crate::sh::json_out(true);
     match r.task_far(&[b"task".to_vec(), b"show".to_vec(), n.to_vec(), b"--json".to_vec()], None) {
         Ok(o) => Ok(o),
         Err(Stop::Die(c, m)) => Err(bb!("{\"error\": {\"code\": ", json_s(c.as_bytes()), ", \"message\": ", json_s(&m), "}}")),
@@ -332,6 +335,7 @@ pub fn far_show(sh: &Sh, n: &[u8]) -> Result<B, B> {
 pub fn far_pending(sh: &Sh, json: bool) -> Result<B, i32> {
     let mut r = Run::new(sh, true, false);
     r.json = json;
+    crate::sh::json_out(json);
     let a: Vec<B> = if json { vec![b"pending".to_vec(), b"--json".to_vec()] } else { vec![b"pending".to_vec()] };
     match r.task_far(&a, None) {
         Ok(o) => Ok(o),

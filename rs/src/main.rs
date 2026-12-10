@@ -102,6 +102,7 @@ fn main() {
         if !sh.office_get("tasks").is_empty() {
             // pend_far: the questions are with the cards: their list there; the text one: this machine's own after it
             let json = a.len() == 2;
+            kit_rs::sh::json_out(json);
             let o = kit_rs::task_w::far::far_pending(&sh, json).unwrap_or_else(|c| std::process::exit(c));
             let mut b = if o.is_empty() { Vec::new() } else { [&o[..], b"\n"].concat() };
             if !json {
@@ -139,7 +140,10 @@ fn main() {
         ["task", "list", "--status"] => out(&Kit::from_env().task_status(false)),
         ["task", "list", "--status", "--lite"] => out(&Kit::from_env().task_status(true)),
         ["pending", "--lines"] => out(&Kit::from_env().pending_lines()),
-        ["pending", "--json"] => out(&Kit::from_env().pend_prune().pending_json()),
+        ["pending", "--json"] => {
+            kit_rs::sh::json_out(true);
+            out(&Kit::from_env().pend_prune().pending_json())
+        }
         ["pending"] | ["pending", "list", ..] => out(&Kit::from_env().pend_prune().pending_text()),
         ["pending", ..] => {
             // a word kit pending does not take: its usage (--json: on stdout too, as JSON)

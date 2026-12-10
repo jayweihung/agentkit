@@ -479,13 +479,9 @@ pub fn far_tab(s: &[u8]) -> bool {
 pub fn in_path(n: &str) -> Option<PathBuf> {
     use crate::os::PermissionsExt;
     let path = std::env::var_os("PATH")?;
-    // (Windows: NAME with each PATHEXT ending in turn, folder by folder, as cmd finds it: hc.exe; the tests' hc.cmd)
-    let names: Vec<String> = if cfg!(windows) {
-        std::env::var("PATHEXT").unwrap_or_else(|_| ".COM;.EXE;.BAT;.CMD".into()).split(';').filter(|e| !e.is_empty()).map(|e| format!("{n}{}", e.to_ascii_lowercase())).collect()
-    } else {
-        vec![n.to_string()]
-    };
-    std::env::split_paths(&path).find_map(|d| names.iter().map(|x| d.join(x)).find(|f| f.metadata().is_ok_and(|m| m.is_file() && m.permissions().mode() & 0o111 != 0)))
+    // (Windows: NAME.exe in any folder first; only when there is none, NAME.cmd: the tests' fake hc, its words through cmd.exe)
+    let names: &[String] = &if cfg!(windows) { vec![format!("{n}.exe"), format!("{n}.cmd")] } else { vec![n.to_string()] };
+    names.iter().find_map(|x| std::env::split_paths(&path).map(|d| d.join(x)).find(|f| f.metadata().is_ok_and(|m| m.is_file() && m.permissions().mode() & 0o111 != 0)))
 }
 
 /// $(CMD ARGS 2>/dev/null): its output, the new lines at its end taken off; none when it failed.
@@ -687,10 +683,17 @@ pub fn put(err: bool, b: &[u8]) {
     }
 }
 
-/// Windows: kit.ps1 ends each line with CR LF ([Console]::WriteLine) on stderr, and on stdout but for --json: the same
-/// here. Elsewhere B as it is.
+static JSON_OUT: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+/// The command's own parse found --json (its stdout is JSON): crlf leaves stdout as it is.
+pub fn json_out(on: bool) {
+    if on {
+        JSON_OUT.store(true, std::sync::atomic::Ordering::Relaxed);
+    }
+}
+/// Windows: kit.ps1 ends each line with CR LF ([Console]::WriteLine) on stderr, and on stdout but for --json (json_out):
+/// the same here. Elsewhere B as it is.
 pub fn crlf(err: bool, b: &[u8]) -> std::borrow::Cow<'_, [u8]> {
-    if !cfg!(windows) || (!err && std::env::args_os().skip(1).take_while(|a| a != "--").any(|a| a == "--json")) {
+    if !cfg!(windows) || (!err && JSON_OUT.load(std::sync::atomic::Ordering::Relaxed)) {
         return std::borrow::Cow::Borrowed(b);
     }
     let mut o = Vec::with_capacity(b.len() + 16);

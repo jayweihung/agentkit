@@ -41,6 +41,7 @@ pub fn reply_main(args: &[B]) -> i32 {
     }
     let mut r = Run::new(&sh, !env("QUIET").is_empty(), false);
     r.json = json;
+    crate::sh::json_out(json);
     match reply(&mut r, w[0], w[1], &w3) {
         Ok(()) => 0,
         Err(Stop::Bail(c)) => fallback(c),

@@ -33,6 +33,7 @@ pub fn event_main(args: &[B]) -> i32 {
     let sh = Sh::new(conf);
     let mut r = Run::new(&sh, !env("QUIET").is_empty(), false);
     r.json = args.iter().any(|a| a == b"--json");
+    crate::sh::json_out(r.json);
     match r.event_cmd(args, &opt(&[])) {
         Ok(()) => 0,
         Err(Stop::Bail(c)) => fallback(c),
