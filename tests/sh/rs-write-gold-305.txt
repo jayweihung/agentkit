@@ -12,9 +12,9 @@
 218	kit pending answer, 驗收: [你的回答] --now
 219	kit pending answer, 驗收: [你的回答] --now
 220	kit pending answer: [你的回答] --now
-296	kit office patrol: held (巡邏：你停了) and pend-howto --digest; a default answered --now
-297	kit office patrol --nudge: 巡邏：…現在卡在哪？ --digest
+297	kit office patrol: held (巡邏：你停了) and pend-howto --digest; a default answered --now
 298	kit office patrol --nudge: 巡邏：…現在卡在哪？ --digest
-300	kit office patrol --nudge: 巡邏：…現在卡在哪？ --digest
-302	kit channel reply: 回你的 #1 --now
-304	kit channel reply: 回你的 #3 --now
+299	kit office patrol --nudge: 巡邏：…現在卡在哪？ --digest
+301	kit office patrol --nudge: 巡邏：…現在卡在哪？ --digest
+303	kit channel reply: 回你的 #1 --now
+305	kit channel reply: 回你的 #3 --now

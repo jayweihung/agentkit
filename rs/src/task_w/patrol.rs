@@ -202,15 +202,18 @@ fn part<'a>(sh: &'a Sh, r: &mut Run<'a>, name: &[u8], a1: &[u8], inp: Option<&[u
     }
 }
 
+#[cfg(unix)]
 extern "C" {
     fn dup(fd: i32) -> i32;
     fn dup2(a: i32, b: i32) -> i32;
     fn close(fd: i32) -> i32;
 }
+#[cfg(unix)]
 fn flush() {
     use std::io::Write;
     let _ = std::io::stdout().lock().flush();
 }
+#[cfg(unix)]
 /// lines of OUT (fields US) whose second field is (or with NOT: is not) one of KINDS, as $(printf '%s\n' "$out" | awk ...)
 fn pick(out: &[u8], kinds: &[&[u8]], not: bool) -> B {
     let mut o = B::new();
@@ -225,6 +228,7 @@ fn pick(out: &[u8], kinds: &[&[u8]], not: bool) -> B {
     }
     o
 }
+#[cfg(unix)]
 fn chomp(mut b: B) -> B {
     while b.last() == Some(&b'\n') {
         b.pop();
@@ -232,6 +236,12 @@ fn chomp(mut b: B) -> B {
     b
 }
 
+/// (Windows: kit.ps1 does kit office patrol itself, it does not hand it over)
+#[cfg(windows)]
+pub fn patrol_main(_: &[B]) -> i32 {
+    fallback("office-usage")
+}
+#[cfg(unix)]
 /// kit office patrol [--nudge] [--idle MIN] [--json] (unix/kit's cmd_office patrol, all of it, handed over first): 3: not done
 /// (words it does not take, metrics' sources read in bash's own way), nothing written or said
 pub fn patrol_main(args: &[B]) -> i32 {
@@ -256,7 +266,7 @@ pub fn patrol_main(args: &[B]) -> i32 {
     };
     let sh = Sh::new(conf);
     if env("KIT_RS_PID").is_empty() {
-        std::env::set_var("KIT_RS_PID", std::os::unix::process::parent_id().to_string()); // (unix/kit's $$, as rs_did gives it)
+        std::env::set_var("KIT_RS_PID", crate::os::parent_id().to_string()); // (unix/kit's $$, as rs_did gives it)
     }
     if sh.here_tab().is_none() {
         use std::os::unix::ffi::OsStrExt;
