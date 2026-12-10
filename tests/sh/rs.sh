@@ -178,6 +178,18 @@ done
 cmpp UTC $((B0 + 100)) office mine --clear ci:k2; cmpp UTC $((B0 + 100)) office mine --json --frob
 rm -f "$C/patrol.beat" "$C/down.tsv" "$TD/events.tsv" "$TD/mine-cleared.tsv"; cp "$T/dec.keep" "$C/decisions.log"
 check "kit office mine (kit-rs): the same output and files as bash alone, the list, --json, --cleared, --clear ($nc compared, $nd differ)" '[ $nd = 0 ] && [ $nc = 26 ]'
+# kit channel list in kit-rs (#291): office.conf's channels (a key twice: the first; CR; a bad name not one) and the cards'
+cp "$C/office.conf" "$T/office.keep2"
+printf 'channel.qt-app.repos=qt-app,herdr-jay\nchannel.qt-app.agents=dev,t3\r\nchannel.ops.agents=rev,,dev\nchannel.ops.lead=t2\nchannel.qt-app.repos=again\nchannel.Bad.repos=x\nchannel.empty.lead=\nchannel.q"x.repos=a\\b\nboss=rev\n' >> "$C/office.conf"
+nd=0; nc=0
+for a in "" "--json" "--agent dev" "--json --agent rev" "--agent home/t9 --json" "--agent Bad"; do cmpk UTC $((B0 + 4000)) channel list $a; done
+cmps UTC $((B0 + 4000)) --json --fields channels; cmps UTC $((B0 + 4000)) --json --fields tasks,channels
+{ tl "$(t 22)" say dev t2 "附檔的 \"x\"" "/a/b/c.png$(printf '\037')C:\\x\\y.txt" t9; tl "$(t 23)" say "" t2 "[#qt-app #3] 開工：做。分工：dev 做" ""
+  tl "$(t 24)" reply "" "" "回 1.5" 1.5; tl "$(t 25)" deliver dev t2 failed 7; } >> "$C/notes/channels/qt-app.tsv"
+for n in 30 4000 90000; do for c in qt-app ops empty none; do cmpk UTC $((B0 + n)) channel show $c --json; cmpk UTC $((B0 + n)) channel show $c; done; done
+cmpk UTC $((B0 + 4000)) channel show qt-app --limit 2 --json; cmpk UTC $((B0 + 4000)) channel show qt-app --limit 0; cmpk UTC $((B0 + 4000)) channel show qt-app --limit x
+cp "$T/office.keep2" "$C/office.conf"; cmpk UTC $((B0 + 4000)) channel list --json; cmpk UTC $((B0 + 4000)) channel list
+check "kit channel list, show (kit-rs), kit status's channels: the same bytes as bash ($nc compared, $nd differ)" '[ $nd = 0 ] && [ $nc = 37 ]'
 o=$(cd "$T" && AGENTKIT_CONFIG=$C TZ=UTC KIT_RS_NOW=$((B0 + 4000)) "$RS" task show 11 --json)
 check "kit-rs: cut UTF-8 and bad bytes kept as they are, the stuck line with the reply's time here" 'printf "%s" "$o" | grep -qF "等 t9 回（dev，t9 $(TZ=UTC date -r $((B0 + 703)) +%H:%M 2>/dev/null || TZ=UTC date -d @$((B0 + 703)) +%H:%M) 回了：" && LC_ALL=C grep -q "$(printf "\377\376")" <(AGENTKIT_CONFIG=$C "$RS" task show 5 --json)'
 o=$(AGENTKIT_CONFIG=$C "$RS" task show 99 --json 2>/dev/null); r=$?
@@ -262,7 +274,7 @@ check "KIT_RS_CHECK=1: a difference said on stderr and in the log; bash's printe
 
 # ---------- unix/kit hands the reads to kit-rs before it reads the rest of itself (#291); the cards elsewhere: kit-rs forwards them ----------
 printf '#!/bin/sh\n[ "$1" = --commit ] || echo "${KIT_RS_SH:+early} $*" >> "%s"\n"%s" "$@"; s=$?\n[ "$1" = --commit ] || echo "exit $s" >> "%s"\nexit $s\n' "$T/rsw.log" "$RS" "$T/rsw.log" > "$T/rsw"; chmod +x "$T/rsw"
-er=0; for a in "task list --json" "task list" "task show 1 --json" "pending --json" "pending" "task stopcheck --json" "office mine --json" "office mine"; do
+er=0; for a in "task list --json" "task list" "task show 1 --json" "pending --json" "pending" "task stopcheck --json" "office mine --json" "office mine" "channel list --json"; do
     : > "$T/rsw.log"; x=$(cd "$T" && AGENTKIT_CONFIG=$C KIT_RS=$T/rsw KIT_TAB=t2 KIT_RS_NOW=$((B0 + 4000)) PATH=$FX "$KIT" $a 2>&1; echo ".$?")
     y=$(cd "$T" && AGENTKIT_CONFIG=$C KIT_RS=off KIT_TAB=t2 KIT_RS_NOW=$((B0 + 4000)) PATH=$FX "$KIT" $a 2>&1; echo ".$?")
     [ "$x" = "$y" ] && [ "$(cat "$T/rsw.log")" = "$(printf 'early %s\nexit 0' "$a")" ] || { er=$((er + 1)); echo "  not early or not the same: kit $a: $(cat "$T/rsw.log")"; }
@@ -270,7 +282,7 @@ done
 rm -f "$C/patrol.beat" "$C/down.tsv"
 check "unix/kit: task list, show, stopcheck --json, pending (--json), office mine: kit-rs first, once, the same bytes as bash" '[ $er = 0 ]'
 cp "$C/office.conf" "$T/office.keep"; printf 'tasks=far1\n' >> "$C/office.conf"; er=0
-for a in "task list --json" "task show 1 --json" "pending --json" "pending" "task stopcheck --json" "office mine --json" "TASK_ON task list --json" "--on task list --json"; do
+for a in "task list --json" "task show 1 --json" "pending --json" "pending" "task stopcheck --json" "office mine --json" "channel list" "TASK_ON task list --json" "--on task list --json"; do
     : > "$T/rsw.log"; set -- $a; e=""; case $1 in TASK_ON) e=far2; shift;; --on) shift; set -- "$@" --on far2;; esac
     [ -z "$e" ] || cp "$T/office.keep" "$C/office.conf"
     x=$(cd "$T" && AGENTKIT_CONFIG=$C TASK_ON=$e KIT_RS=$T/rsw KIT_TAB=t2 PATH=$FX "$KIT" "$@" 2>&1; echo ".$?")

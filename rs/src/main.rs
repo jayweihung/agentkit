@@ -51,7 +51,7 @@ fn main() {
     let a: Vec<String> = std::env::args().skip(1).collect();
     let a: Vec<&str> = a.iter().map(|s| s.as_str()).collect();
     // kit office mine, kit channel list|show: on the cards' machine (cmd_office's, cmd_channel's far part), its words printed here
-    if matches!(a.as_slice(), ["office", "mine", ..]) && std::env::var_os("KIT_TASKS_HERE").map_or(true, |v| v.is_empty()) {
+    if matches!(a.as_slice(), ["office", "mine", ..] | ["channel", "list" | "show", ..]) && !a.contains(&"--status") && std::env::var_os("KIT_TASKS_HERE").map_or(true, |v| v.is_empty()) {
         let sh = kit_rs::sh::Sh::new(Kit::from_env().conf);
         if !sh.office_get("tasks").is_empty() {
             let json = a.iter().take_while(|x| **x != "--").any(|x| *x == "--json");
@@ -91,6 +91,8 @@ fn main() {
             let p = kit_rs::card::Patrol { idle: sec("TASK_IDLE", 7200.0), actidle: sec("TASK_ACTIDLE", 1800.0), evs: env("TASK_EVS").into_bytes(), down, mine: !env("TASK_MINE").is_empty() };
             out(&Kit::from_env().task_patrol(&p))
         }
+        ["channel", "show", rest @ ..] => std::process::exit(kit_rs::office::show_main(rest)),
+        ["channel", "list", rest @ ..] => std::process::exit(kit_rs::office::channel_main(rest)),
         ["office", "mine", rest @ ..] => std::process::exit(kit_rs::office::mine_main(rest)),
         ["task", "list", "--autodone"] => out(&Kit::from_env().task_autodone()),
         ["task", "list", "--status"] => out(&Kit::from_env().task_status(false)),

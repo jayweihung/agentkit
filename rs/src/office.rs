@@ -541,3 +541,340 @@ mod t {
     }
 }
 
+/// chan_conf : "name -> (repos, agents, lead)" of each channel office.conf names (a key twice: the first), by name
+pub fn chan_conf(k: &Kit) -> std::collections::BTreeMap<B, [B; 3]> {
+    let mut m: std::collections::BTreeMap<B, [B; 3]> = std::collections::BTreeMap::new();
+    let mut seen: std::collections::HashSet<(B, usize)> = std::collections::HashSet::new();
+    let d = std::fs::read(k.conf.join("office.conf")).unwrap_or_default();
+    for l in lines(&d) {
+        let l = l.strip_suffix(b"\r").unwrap_or(l);
+        let Some(r) = l.strip_prefix(b"channel.") else { continue };
+        let n = r.iter().take_while(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || **c == b'-').count();
+        if n == 0 || r[0] == b'-' || r.get(n) != Some(&b'.') {
+            continue;
+        }
+        let rest = &r[n + 1..];
+        let Some((i, kl)) = [&b"repos="[..], b"agents=", b"lead="].iter().enumerate().find(|(_, x)| rest.starts_with(x)).map(|(i, x)| (i, x.len())) else { continue };
+        if !seen.insert((r[..n].to_vec(), i)) {
+            continue;
+        }
+        m.entry(r[..n].to_vec()).or_default()[i] = rest[kl..].to_vec();
+    }
+    m
+}
+
+/// q() of chan_list: \ and " escaped, control bytes dropped
+fn qd(o: &mut B, s: &[u8]) {
+    o.push(b'"');
+    for &c in s {
+        match c {
+            b'\\' => o.extend_from_slice(b"\\\\"),
+            b'"' => o.extend_from_slice(b"\\\""),
+            1..=0x1f => {}
+            _ => o.push(c),
+        }
+    }
+    o.push(b'"');
+}
+
+/// chan_list json|line [AGENT] : each channel office.conf names or a card has (done ones too), by name, a line each
+pub fn chan_list(k: &Kit, json: bool, who: &[u8]) -> Vec<B> {
+    let sh = sh::Sh::new(k.conf.clone());
+    let boss = sh.boss().0;
+    let conf = chan_conf(k);
+    let first = |s: &[u8]| s.split(|&c| c == b',').next().unwrap_or(b"").to_vec();
+    let mut lt: HashMap<B, B> = HashMap::new();
+    if json {
+        let mut ls: Vec<B> = conf.values().map(|v| first(if !v[2].is_empty() { &v[2] } else { &v[1] })).map(|x| if x.is_empty() { boss.clone() } else { x }).collect();
+        ls.push(boss.clone());
+        for x in ls {
+            if !x.is_empty() && !lt.contains_key(&x) {
+                if let Some(t) = sh.agent_tab(&x) {
+                    lt.insert(x, t);
+                }
+            }
+        }
+    }
+    let mut s: std::collections::BTreeSet<B> = conf.keys().cloned().collect();
+    let mut n: HashMap<(B, B), i64> = HashMap::new();
+    for (id, d) in k.task_files() {
+        let c = crate::card::Card::from_bytes(&id, &d);
+        if let Some((ch, st)) = c.chan() {
+            if !ch.is_empty() {
+                s.insert(ch.to_vec());
+                *n.entry((ch.to_vec(), st.to_vec())).or_default() += 1;
+            }
+        }
+    }
+    let sts: [&[u8]; 5] = [b"new", b"doing", b"review", b"verify", b"done"];
+    let empty: [B; 3] = Default::default();
+    let mut v: Vec<B> = Vec::new();
+    for c in s {
+        let (cf, g) = (conf.get(&c), conf.get(&c).unwrap_or(&empty));
+        if !who.is_empty() && sh::index_of(&[b",", &g[1][..], b","].concat(), &[b",", who, b","].concat()).is_none() {
+            continue;
+        }
+        let mut ld = first(if !g[2].is_empty() { &g[2] } else { &g[1] });
+        if ld.is_empty() {
+            ld = boss.clone();
+        }
+        let arr = |s: &[u8], w: bool| -> B {
+            let items: Vec<&[u8]> = s.split(|&c| c == b',').filter(|x| !x.is_empty()).collect();
+            if w {
+                return if items.is_empty() { "（沒有）".as_bytes().to_vec() } else { items.join("、".as_bytes()) };
+            }
+            let mut o = B::from(&b"["[..]);
+            for (i, x) in items.iter().enumerate() {
+                if i > 0 {
+                    o.extend_from_slice(b", ");
+                }
+                qd(&mut o, x);
+            }
+            o.push(b']');
+            o
+        };
+        let cnt = |st: &[u8]| n.get(&(c.clone(), st.to_vec())).copied().unwrap_or(0);
+        let mut o = B::new();
+        if json {
+            o.extend_from_slice(b"{\"name\": ");
+            qd(&mut o, &c);
+            o.extend_from_slice(b", \"repos\": ");
+            o.extend_from_slice(&arr(&g[0], false));
+            o.extend_from_slice(b", \"agents\": ");
+            o.extend_from_slice(&arr(&g[1], false));
+            o.extend_from_slice(if cf.is_some() { b", \"configured\": true" } else { b", \"configured\": false" });
+            o.extend_from_slice(b", \"tasks\": {");
+            for (i, st) in sts.iter().enumerate() {
+                o.extend_from_slice(format!("{}\"{}\": {}", if i > 0 { ", " } else { "" }, sh::s(st), cnt(st)).as_bytes());
+            }
+            o.extend_from_slice(b"}, \"lead\": ");
+            qd(&mut o, &ld);
+            o.extend_from_slice(b", \"lead_tab\": ");
+            match lt.get(&ld) {
+                Some(t) => qd(&mut o, t),
+                None => o.extend_from_slice(b"null"),
+            }
+            o.push(b'}');
+        } else {
+            o.push(b'#');
+            o.extend_from_slice(&c);
+            if cf.is_some() {
+                o.extend_from_slice("　repo：".as_bytes());
+                o.extend_from_slice(&arr(&g[0], true));
+                o.extend_from_slice("　成員：".as_bytes());
+                o.extend_from_slice(&arr(&g[1], true));
+            } else {
+                o.extend_from_slice("（還沒設定）".as_bytes());
+            }
+            o.extend_from_slice("　負責：".as_bytes());
+            o.extend_from_slice(&ld);
+            o.extend_from_slice("　任務：".as_bytes());
+            let t: Vec<B> = sts.iter().filter(|st| cnt(st) != 0).map(|st| [*st, b" ", cnt(st).to_string().as_bytes()].concat()).collect();
+            o.extend_from_slice(&if t.is_empty() { "沒有".as_bytes().to_vec() } else { t.join("、".as_bytes()) });
+        }
+        v.push([&c[..], b"\t", &o].concat());
+    }
+    v.sort();
+    v.into_iter().map(|l| l[l.iter().position(|&c| c == b'\t').unwrap() + 1..].to_vec()).collect()
+}
+
+/// kit channel list [--agent A] [--json] | kit channel list --status (kit status's channels: the items, ", " between)
+pub fn channel_main(a: &[&str]) -> i32 {
+    let (mut json, mut status, mut who) = (false, false, "");
+    let mut i = 0;
+    while i < a.len() {
+        match a[i] {
+            "--json" => json = true,
+            "--status" => status = true,
+            "--agent" if i + 1 < a.len() && (sh::valid_name(a[i + 1].as_bytes()) || sh::far_tab(a[i + 1].as_bytes())) => {
+                who = a[i + 1];
+                i += 1;
+            }
+            _ => return fallback("office-usage"),
+        }
+        i += 1;
+    }
+    let k = Kit::from_env();
+    let l = chan_list(&k, json || status, who.as_bytes());
+    let o = if status {
+        l.join(&b", "[..])
+    } else if json {
+        [b"{\"channels\": [", &l.join(&b", "[..])[..], b"]}\n"].concat()
+    } else if l.is_empty() {
+        "（沒有頻道）\n".as_bytes().to_vec()
+    } else {
+        l.iter().flat_map(|x| [&x[..], b"\n"].concat()).collect()
+    };
+    sh::put(false, &o);
+    0
+}
+
+/// chan_lead NAME : who answers in that channel: its lead=, else the first of its agents=, else the supervisor
+fn chan_lead(k: &Kit, sh: &sh::Sh, nm: &[u8]) -> B {
+    let x = chan_conf(k).get(nm).map(|v| (if !v[2].is_empty() { &v[2] } else { &v[1] }).split(|&c| c == b',').next().unwrap_or(b"").to_vec()).unwrap_or_default();
+    if x.is_empty() { sh.boss().0 } else { x }
+}
+
+/// CHAN_AWK json|text over a channel's log: its newest LIM messages, a line each
+fn chan_msgs(d: &[u8], json: bool, lim: i64, now: i64) -> Vec<B> {
+    struct M<'a> { t: &'a [u8], k: &'a [u8], a: &'a [u8], b: &'a [u8], x: &'a [u8], e: &'a [u8], fo: &'a [u8] }
+    let key = |s: &[u8]| awk::fmt(num(s));
+    let (mut m, mut an, mut dst): (Vec<M>, std::collections::HashSet<String>, HashMap<String, (&[u8], &[u8], &[u8])>) = (Vec::new(), Default::default(), HashMap::new());
+    for l in lines(d) {
+        let f = fields(l, b'\t');
+        if !sh::digits(fi(&f, 1)) || f.len() < 5 {
+            continue;
+        }
+        match fi(&f, 2) {
+            b"nudge" => continue,
+            b"deliver" => {
+                dst.insert(key(fi(&f, 6)), (fi(&f, 3), fi(&f, 4), fi(&f, 5)));
+                continue;
+            }
+            b"say" | b"reply" => {}
+            _ => continue,
+        }
+        m.push(M { t: fi(&f, 1), k: fi(&f, 2), a: fi(&f, 3), b: fi(&f, 4), x: fi(&f, 5), e: fi(&f, 6), fo: fi(&f, 7) });
+        let n = m.len();
+        if fi(&f, 2) == b"reply" {
+            an.insert(key(fi(&f, 6)));
+        }
+        if fi(&f, 2) == b"say" && split_said(fi(&f, 5)) {
+            an.insert(n.to_string());
+        }
+    }
+    let n = m.len() as i64;
+    let start = if n > lim { n - lim + 1 } else { 1 };
+    let mut v = Vec::new();
+    for i in start.max(1)..=n {
+        let x = &m[(i - 1) as usize];
+        let is = i.to_string();
+        let by: &[u8] = if !x.a.is_empty() { x.a } else { x.b };
+        let files: Vec<&[u8]> = if x.k == b"say" && !x.e.is_empty() { x.e.split(|&c| c == US).collect() } else { Vec::new() };
+        let base = |p: &[u8]| p[p.iter().rposition(|&c| c == b'/' || c == b'\\').map_or(0, |q| q + 1)..].to_vec();
+        let mut o = B::new();
+        if json {
+            o.extend_from_slice(format!("{{\"id\": {i}, \"from\": ").as_bytes());
+            if by.is_empty() { o.extend_from_slice(b"null") } else { qd(&mut o, by) }
+            o.extend_from_slice(b", \"tab\": ");
+            if x.b.is_empty() { o.extend_from_slice(b"null") } else { qd(&mut o, x.b) }
+            o.extend_from_slice(b", \"at\": ");
+            o.extend_from_slice(x.t);
+            o.extend_from_slice(b"000, \"text\": ");
+            qd(&mut o, x.x);
+            o.extend_from_slice(b", \"reply_to\": ");
+            if x.k == b"reply" { o.extend_from_slice(awk::fmt(num(x.e)).as_bytes()) } else { o.extend_from_slice(b"null") }
+            o.extend_from_slice(if an.contains(&is) { b", \"answered\": true, \"files\": [" } else { b", \"answered\": false, \"files\": [" });
+            for (j, p) in files.iter().enumerate() {
+                if j > 0 { o.extend_from_slice(b", ") }
+                o.extend_from_slice(b"{\"name\": ");
+                qd(&mut o, &base(p));
+                o.extend_from_slice(b", \"path\": ");
+                qd(&mut o, p);
+                o.push(b'}');
+            }
+            o.extend_from_slice(b"], \"delivered\": ");
+            match dst.get(&is) {
+                None => o.extend_from_slice(b"null"),
+                Some((to, tb, st)) => {
+                    o.extend_from_slice(b"{\"to\": ");
+                    if to.is_empty() { o.extend_from_slice(b"null") } else { qd(&mut o, to) }
+                    o.extend_from_slice(b", \"tab\": ");
+                    if tb.is_empty() { o.extend_from_slice(b"null") } else { qd(&mut o, tb) }
+                    o.extend_from_slice(b", \"state\": ");
+                    qd(&mut o, if an.contains(&is) { b"answered" } else { st });
+                    o.push(b'}');
+                }
+            }
+            o.extend_from_slice(b", \"for\": ");
+            if x.fo.is_empty() { o.extend_from_slice(b"null") } else { qd(&mut o, x.fo) }
+            o.push(b'}');
+        } else {
+            let d = now as f64 - num(x.t);
+            let ago = if d < 60.0 { "剛剛".to_string() } else if d < 3600.0 { format!("{} 分鐘前", awk::fmt(awk::int(d / 60.0))) } else if d < 86400.0 { format!("{} 小時前", awk::fmt(awk::int(d / 3600.0))) } else { format!("{} 天前", awk::fmt(awk::int(d / 86400.0))) };
+            o.extend_from_slice(format!("#{i} ").as_bytes());
+            o.extend_from_slice(if by.is_empty() { "你".as_bytes() } else { by });
+            if !x.fo.is_empty() {
+                o.extend_from_slice(&[ "（代 ".as_bytes(), x.fo, "）".as_bytes()].concat());
+            }
+            o.extend_from_slice("（".as_bytes());
+            o.extend_from_slice(ago.as_bytes());
+            if x.k == b"reply" {
+                o.extend_from_slice(&["，回 #".as_bytes(), x.e].concat());
+            } else if !an.contains(&is) {
+                o.extend_from_slice("，還沒回".as_bytes());
+            }
+            o.extend_from_slice("）：".as_bytes());
+            o.extend_from_slice(x.x);
+            if !files.is_empty() {
+                let b: Vec<B> = files.iter().map(|p| base(p)).collect();
+                o.extend_from_slice(&["（附檔：".as_bytes(), &b.join("、".as_bytes()), "）".as_bytes()].concat());
+            }
+        }
+        v.push(o);
+    }
+    v
+}
+
+/// "[#ch #N] 開工：…。分工：…": split_open's post (the split made already, said, no one to answer it)
+fn split_said(x: &[u8]) -> bool {
+    let Some(r) = x.strip_prefix(b"[#") else { return false };
+    let n = r.iter().take_while(|&&c| c != b']' && c != b' ').count();
+    if n == 0 || !r[n..].starts_with(b" #") {
+        return false;
+    }
+    let r = &r[n + 2..];
+    let d = r.iter().take_while(|c| c.is_ascii_digit()).count();
+    d > 0 && r[d..].starts_with("] 開工：".as_bytes()) && sh::index_of(x, "。分工：".as_bytes()).is_some()
+}
+
+/// kit channel show NAME [--limit N] [--json]
+pub fn show_main(a: &[&str]) -> i32 {
+    let (mut json, mut lim, mut nm): (bool, i64, Option<&str>) = (false, 50, None);
+    let mut i = 0;
+    while i < a.len() {
+        match a[i] {
+            "--json" => json = true,
+            "--limit" if i + 1 < a.len() && !a[i + 1].is_empty() && a[i + 1].len() <= 6 && a[i + 1].bytes().all(|c| c.is_ascii_digit()) => {
+                lim = sh::n10(a[i + 1].as_bytes());
+                i += 1;
+            }
+            x if nm.is_none() && !x.starts_with('-') && sh::valid_name(x.as_bytes()) => nm = Some(x),
+            _ => return fallback("office-usage"),
+        }
+        i += 1;
+    }
+    let Some(nm) = nm else { return fallback("office-usage") };
+    let k = Kit::from_env();
+    let sh = sh::Sh::new(k.conf.clone());
+    let cl = chan_lead(&k, &sh, nm.as_bytes());
+    let d = std::fs::read(k.conf.join("notes/channels").join(format!("{nm}.tsv"))).unwrap_or_default();
+    let x = chan_msgs(&d, json, lim, k.now as i64);
+    let o = if json {
+        let mut o = B::from(&b"{\"channel\": "[..]);
+        o.extend_from_slice(&sh::json_s(nm.as_bytes()));
+        o.extend_from_slice(b", \"lead\": ");
+        o.extend_from_slice(&sh::json_s(&cl));
+        o.extend_from_slice(b", \"lead_tab\": ");
+        match sh.agent_tab(&cl).filter(|t| !t.is_empty()) {
+            Some(t) => o.extend_from_slice(&sh::json_s(&t)),
+            None => o.extend_from_slice(b"null"),
+        }
+        o.extend_from_slice(b", \"messages\": [");
+        o.extend_from_slice(&x.join(&b", "[..]));
+        o.extend_from_slice(b"]}\n");
+        o
+    } else {
+        let mut o = ["#".as_bytes(), nm.as_bytes(), "　負責：".as_bytes(), &cl, b"\n"].concat();
+        if x.is_empty() {
+            o.extend_from_slice("（還沒有人說話）\n".as_bytes());
+        }
+        for l in x {
+            o.extend_from_slice(&l);
+            o.push(b'\n');
+        }
+        o
+    };
+    sh::put(false, &o);
+    0
+}

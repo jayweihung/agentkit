@@ -14,4 +14,4 @@ task stopcheck: what it does besides the list stays unix/kit's, around kit-rs: b
 describe, approve, export-self, run, install-deps, install-tool, init, uninstall, self-update: not in kit-rs (they lean on kit sync's sources, items and the tools' files; self-update's kit-rs and its sha256 check stay bash's, the line above)
 [mine-clear] office mine --clear: kept by bash (kit-rs says 3; kit-rs has the list, --json, --cleared)
 [mine-expire] office mine: a question's --default whose time came: bash answers it (pend_expire) and lists the rest
-[office-usage] office mine: words kit-rs does not take (bash says them)
+[office-usage] office mine, channel list|show: words kit-rs does not take (bash says them)

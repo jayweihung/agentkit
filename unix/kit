@@ -20,14 +20,14 @@ KIT_LIB=$(cd "$(dirname "$0")" && pwd)
 # this file (reading it: most of a write's time); not there, or it said 3: bash below (no tab: rs_run asks it again, a
 # parent's tab found). No tab: KIT_RS_TOP unset, kit-rs says 3 unless told not to look (kit event: not asked here). take,
 # done (task_label after), pending done (pend_far first), kit event with no tab: rs_run only. The reads kit-rs has (task
-# list, show, stopcheck --json, pending, pending --json, office mine) too, but not with KIT_RS_CHECK (rs_try runs bash too and
+# list, show, stopcheck --json, pending, pending --json, office mine, channel list|show) too, but not with KIT_RS_CHECK (rs_try runs bash too and
 # compares); the cards on another machine: kit-rs forwards it too (task_far over hc exec). kit task sendcheck (the PreToolUse hook,
 # each Bash command) and check-commit (git's commit-msg hook): kit-rs, KIT_RS_CHECK too (sendcheck reads stdin: never 3).
 RS_3=
 case ${1:-}:${2:-}:${KIT_RS:-} in
     *:off) ;;
-    task:say:*|task:act:*|task:new:*|task:set:*|task:list:*|task:show:*|task:mine:*|task:page:*|task:stopcheck:*|task:sendcheck:*|task:check-commit:*|pending::*|pending:--json:*|event:*|office:mine:*) RS_BIN=${KIT_RS:-$KIT_LIB/kit-rs}
-        case $1:${2:-}:${3:-}:$#:${KIT_RS_CHECK:-} in task:say:*|task:act:*|task:new:*|task:set:*|task:sendcheck:*|task:check-commit:*|task:stopcheck:--json:3:|task:list:*:|task:show:*:|task:mine:*:|task:page:*:|pending:*:|event:*|office:mine:*:) ;; *) RS_BIN=;; esac
+    task:say:*|task:act:*|task:new:*|task:set:*|task:list:*|task:show:*|task:mine:*|task:page:*|task:stopcheck:*|task:sendcheck:*|task:check-commit:*|pending::*|pending:--json:*|event:*|office:mine:*|channel:list:*|channel:show:*) RS_BIN=${KIT_RS:-$KIT_LIB/kit-rs}
+        case $1:${2:-}:${3:-}:$#:${KIT_RS_CHECK:-} in task:say:*|task:act:*|task:new:*|task:set:*|task:sendcheck:*|task:check-commit:*|task:stopcheck:--json:3:|task:list:*:|task:show:*:|task:mine:*:|task:page:*:|pending:*:|event:*|office:mine:*:|channel:list:*:|channel:show:*:) ;; *) RS_BIN=;; esac
         [ "$1" != event ] || [ -n "${KIT_TAB:-${HC_TERMINAL_ID:-}}" ] || RS_BIN=
         [ -n "$RS_BIN" ] && [ -x "$RS_BIN" ] && { RS_C=$(cat "$KIT_LIB/.rev" 2>/dev/null) || RS_C=$(git -C "$KIT_LIB" rev-parse HEAD 2>/dev/null); } &&
             [ -n "$RS_C" ] && [ "$("$RS_BIN" --commit 2>/dev/null)" = "$RS_C" ] || RS_BIN=
@@ -4746,6 +4746,7 @@ task_label() { # task_label : (#305, an hc with label) the cards this tab is on,
 rs_status_tasks() { TASK_MAX=$TASK_STATUS_MAX task_list status; }   # (kit status --json's tasks, bash)
 rs_patrol() { task_list patrol; }   # (kit office patrol's and mine's cards, bash; TASK_DOWN: down_win's, run first)
 rs_autodone() { task_list autodone; }
+rs_chans() { chan_list json | awk 'NF { printf "%s%s", (n++ ? ", " : ""), $0 }'; }   # (kit status's channels, bash)
 
 # ---------- kit task: a task card the agents (and you) work on together ----------
 # One file a task, $NOTE_DIR/tasks/<N>.tsv (in the notes folder: Codex's sandbox can write it), only appended to, one
@@ -7226,6 +7227,7 @@ cmd_channel() { # kit channel list [--agent A] [--json] | set NAME [--repo R]...
     case $sub in
         list)
             [ $np = 0 ] || die_c usage "$use"
+            rs_try channel list ${ag:+--agent "$ag"} ${json:+--json}          # (#291: kit-rs)
             x=$(chan_list "$( [ -n "$json" ] && echo json || echo line)" "$ag")
             if [ -n "$json" ]; then printf '{"channels": [%s]}\n' "$(printf '%s\n' "$x" | awk 'NF { printf "%s%s", (n++ ? ", " : ""), $0 }')" >&3
             elif [ -n "$x" ]; then printf '%s\n' "$x"; else echo "（沒有頻道）"; fi;;
@@ -7285,6 +7287,7 @@ EOF2
         show)
             [ $np = 1 ] || die_c usage "$use"
             valid_name "$nm" || die_c usage "頻道名稱只能有小寫英文字母、數字、-：$nm"
+            rs_try channel show "$nm" --limit "$lim" ${json:+--json}            # (#291: kit-rs)
             chan_lead "$nm"; x=$(chan_cards "$( [ -n "$json" ] && echo json || echo text)" "$nm" -v lim="$lim")
             if [ -n "$json" ]; then printf '{"channel": %s, "lead": %s, "lead_tab": %s, "messages": [%s]}\n' "$(json_s "$nm")" "$(json_s "$CL")" "$(json_or_null "$(task_agent_tab "$CL")")" "$(printf '%s\n' "$x" | awk 'NF { printf "%s%s", (n++ ? ", " : ""), $0 }')" >&3
             else echo "#${nm}　負責：${CL}"; if [ -n "$x" ]; then printf '%s\n' "$x"; else echo "（還沒有人說話）"; fi; fi;;
@@ -11375,7 +11378,7 @@ EOF
         office_boss && s=$(task_agent_tab "$OB") || s=""        # the supervisor (kit office) and its tab
         printf ',\n  "office": {"boss": %s, "tab": %s}' "$(json_s "$OB")" "$(json_or_null "$s")"
     fi
-    ! want channels || printf ',\n  "channels": [%s]' "$(chan_list json | awk 'NF { printf "%s%s", (n++ ? ", " : ""), $0 }')"   # as kit channel list --json has them
+    ! want channels || printf ',\n  "channels": [%s]' "$(rs_part rs_chans channel list --status)"   # as kit channel list --json has them
     if want sources; then
         printf ',\n  "sources": ['
         while IFS= read -r s; do
