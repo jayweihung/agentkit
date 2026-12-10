@@ -130,7 +130,7 @@ lg() { # lg KIT... : a say of 1600 bytes, a --proof of 400: what is kept, the no
     rm -rf "$T/lg"; mkdir -p "$T/lg/c" "$T/lg/w"
     ( cd "$T/lg/w"; export AGENTKIT_CONFIG="$T/lg/c"; "$@" task new "長的" >/dev/null 2>&1; "$@" task act 1 "寫長的" >/dev/null 2>&1
       "$@" task say 1 "$(printf '長%.0s' $(seq 1 533))尾" 2>&1; "$@" task act 1 1 done --proof "看了 /etc/hosts $(printf '證%.0s' $(seq 1 130))" 2>&1
-      cut -f2,5 "$T/lg/c/notes/tasks/1.tsv" | awk -F'\t' '{ print $1, length($2), substr($2, length($2) - 17) }' )
+      cut -f2,5 "$T/lg/c/notes/tasks/1.tsv" | LC_ALL=C awk -F'\t' '{ print $1, length($2), substr($2, length($2) - 17) }' )
 }
 g1=$(lg "$KIT")
 check "say over 1500 bytes, --proof over 300: kept cut with …（全文另存）, the whole a notice after it, said once each" '[ "$(printf "%s\n" "$g1" | grep -c "全文另存成卡上一則")" = 2 ] && printf "%s\n" "$g1" | grep -qx "reply 1500 （全文另存）" && printf "%s\n" "$g1" | grep -qx "notice [0-9]* 長長長長長尾" && printf "%s\n" "$g1" | grep -q "^notice 4[0-9][0-9] 證證證證證證$" && awk -F"\t" "\$2 == \"actdone\" { exit !(length(\$7) <= 300 && \$7 ~ /全文另存）$/) }" "$T/lg/c/notes/tasks/1.tsv"'

@@ -76,7 +76,7 @@ check "status --json writes nothing (state.tsv and the rest of HOME the same)" '
 out=$(AGENTKIT_CONFIG="$T/noconf" kit status --json 2>/dev/null); rc=$?
 check "status --json before kit init: exit 0, sources [], approvals null" '[ $rc -eq 0 ] && echo "$out" | grep -qxF "  \"sources\": []," && echo "$out" | grep -qxF "  \"answered\": []," && echo "$out" | grep -qxF "  \"relaunch\": []," && echo "$out" | grep -qxF "  \"compact\": []" && echo "$out" | grep -qxF "  \"approvals\": null," && [ ! -e "$T/noconf" ]'
 out=$(kit status 2>/dev/null); rc=$?
-check "status without --json: usage error as JSON" '[ $rc -ne 0 ] && [ "$out" = "{\"error\": {\"code\": \"usage\", \"message\": \"用法：kit status --json [--fields self,approvals,pending,tasks,office,channels,sources,answered,relaunch,compact]\"}}" ]'
+check "status without --json: usage error as JSON" '[ $rc -ne 0 ] && [ "$out" = "{\"error\": {\"code\": \"usage\", \"message\": \"用法：kit status --json [--fields self,approvals,pending,tasks,office,channels,sources,answered,relaunch,compact] [--lite] [--since-hash 上次的 hash] [--with patrol,mine]\"}}" ]'
 if [ -n "$PWSH" ]; then
     at0() { sed -E 's/^  "at": [0-9]+,$/  "at": 0,/'; }
     check "status --json: kit.ps1 prints the same" '[ "$(kps status --json 2>/dev/null | at0)" = "$(at0 < "$T/status.json")" ]'
