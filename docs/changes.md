@@ -9,6 +9,9 @@
 更新後要做：`kit self-update`、`kit sync`。
 
 - **再多幾個指令交給 kit-rs（#291）**：`kit office mine`（面板的「找我的」）、`kit channel list`／`show`、`kit check`（私人字眼檢查，kit push、new、collect 也用它）、`kit list --json`（面板讀清單，快取有效時）、`kit push --status`（面板每 2 秒問一次）。輸出跟 bash 逐字一樣。編譯機量：`kit check` 3804 個檔 16 秒→0.04 秒、`office mine --json` 0.52→0.05 秒、`channel list --json` 0.34→0.02 秒。
+- **hook、狀態列、面板常問的也交給 kit-rs（#291）**：`kit statusline`、`handoff-hook`、`subagent-hook`、`kit status --json`（含 `--lite`、`--fields`、`--since-hash`）、`kit context`、`kit note`（寫進度、`--page`、`--history`）、`kit codex-guard`、`kit hold`、`kit tab list`、`kit channel reply`、`kit push --auto`、`kit sync --hook`（不用同步時）、`kit list`（文字版）。編譯機量：`kit status --json --lite` 0.90→0.05 秒、`kit list` 約 1.7→0.02 秒、`kit tab list --json`（7 格）0.29→0.016 秒。
+- **巡邏變快**：`kit office patrol` 最慢的幾段（每格狀態改成同時問、掃全部任務改用 Rust 讀）交給 kit-rs；`hc ls` 從兩次合成一次。
+- **子助手停下來等自己的背景工作，不再當成做完**：`subagent-hook` 看對話紀錄，最後沒有交回、又有背景工作沒結束的，記成「暫停」，不叫醒等它的行動（#152 行動 70）。
 - **修 bash 的一個錯**：`kit office mine` 沒有 CI 紅燈時，`step` 欄位印成空白而不是 null；兩個 repo 紅時第二個讀錯（awk 的 RS 是列分隔符號，被拿來當變數）。
 
 ## 0.32.43（2026-12-10）
