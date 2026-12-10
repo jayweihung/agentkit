@@ -32,7 +32,7 @@ pub fn json_str(x: &[u8]) -> B {
     o
 }
 /// the kit the tools run: ~/.local/bin/kit, else KIT_LIB's
-fn kit_path(lib: &Path) -> B {
+pub(crate) fn kit_path(lib: &Path) -> B {
     let k = cat(&[&env("HOME"), b"/.local/bin/kit"]);
     let ex = std::fs::metadata(bp(&k)).is_ok_and(|m| {
         use std::os::unix::fs::PermissionsExt;
@@ -45,7 +45,7 @@ fn kit_path(lib: &Path) -> B {
     }
 }
 /// hook_json [ARGS TIMEOUT]
-fn hook_json(lib: &Path, args: &[u8], t: &[u8]) -> B {
+pub(crate) fn hook_json(lib: &Path, args: &[u8], t: &[u8]) -> B {
     let cmd = cat(&[b"'", &kit_path(lib), b"' ", args]);
     cat(&[b"{\"hooks\":[{\"type\":\"command\",\"command\":", &json_str(&cmd), b",\"timeout\":", t, b"}]}"])
 }

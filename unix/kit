@@ -1427,9 +1427,8 @@ apply_claude() {
     compact=$(team_compact)
     # Codex's config.toml: kit-rs's (sync_codex.rs, #291) when it is there; 3 (nothing written or said): bash's
     if has_codex; then KIT_PLAN=$plan KIT_COMPACT=$compact rs_sync sync-codex <<< "$mcps" || codex_config_sh "$plan" "$compact" <<< "$mcps"; fi
-    has_codex && codex_hooks                                 # the same two hooks as Claude's, for Codex and omp
-    has_omp && omp_hook
-    has_omp && omp_compact "$compact"
+    # the same two hooks as Claude's, for Codex and omp; omp's compact: kit-rs's (sync_hooks.rs, #291); 3: bash's
+    KIT_COMPACT=$compact rs_sync sync-hooks || tool_hooks_sh "$compact"
     sync_plugins <<< "$plugins"
     sync_blocks "$plan"
 
@@ -1552,6 +1551,12 @@ codex_hook_json() { # codex_hook_json EVENT : kit's entry for that event
         UserPromptSubmit) hook_json handoff-hook 5;;
         PreToolUse) printf '{"matcher":"Bash|apply_patch",%s' "$(hook_json codex-guard 10 | cut -c2-)";;
     esac
+}
+tool_hooks_sh() { # tool_hooks_sh COMPACT : (apply_claude's, bash) Codex's hooks, omp's hook and compact
+    has_codex && codex_hooks
+    has_omp && omp_hook
+    has_omp && omp_compact "$1"
+    return 0
 }
 codex_hooks() {
     local f="$CODEX_DIR/hooks.json" ops e hj old changed=""

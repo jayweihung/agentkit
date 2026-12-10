@@ -27,6 +27,7 @@ pub mod agents;
 pub mod sync;
 pub mod sync_codex;
 pub mod sync_files;
+pub mod sync_hooks;
 pub mod sync_mcp;
 pub mod sync_skills;
 pub mod task_w;

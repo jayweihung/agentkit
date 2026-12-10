@@ -574,6 +574,25 @@ done
 check "kit sync: Codex's config.toml by kit-rs, the same as bash's (stdio, http, sse, yours, a deny, trust, sandbox, a skill off, compact, Codex's tables moved out, a begin with no end)" '[ $er = 0 ] && ! grep -q "^sync-" "$T/cx.fall" && for w in "搬到那段外面" "已經有自己的 mcp_servers.own" "不能用 SSE" "找不到結束標記" "model_post_turn_compact_threshold_percent：kit 不動它" "project_root_markers：請自己加上"; do grep -qF "$w" <<< "$all" || exit 1; done'
 [ -z "${KIT_RS_LOG:-}" ] || cat "$T/cx.fall" >> "$KIT_RS_LOG"
 
+# ---------- kit sync's hooks for Codex and omp (rs/src/sync_hooks.rs: codex_hooks, codex_own_trust, omp_hook, omp_compact) ----------
+HX="$T/hx"; mkdir -p "$HX/src/rules" "$HX/bin"; : > "$T/hx.fall"; echo r > "$HX/src/rules/r.md"   # (a source with no items: bash's ver_scan has no rows file)
+printf '#!/bin/sh\n[ "$1" = app-server ] || exit 1\nwhile IFS= read -r l; do case $l in *\x27"id":2\x27*) s=untrusted; [ -f "$HOME/trusted" ] && s=trusted; printf \x27{"id":2,"result":{"data":[{"hooks":[{"key":"a","source":"user","command":"x sync --hook","trustStatus":"%%s"}]}]}}\\n\x27 $s;; esac; done\n' > "$HX/bin/codex"
+printf '#!/bin/sh\nf=$HOME/.omp/agent/config.yml; echo "omp $*" >> $HOME/omp.log\ncase $2 in set) printf "compaction:\\n  thresholdPercent: %%s\\n" "$4" > $f;; reset) rm -f $f;; esac\n' > "$HX/bin/omp"; chmod +x "$HX/bin/codex" "$HX/bin/omp"
+hxy() { printf 'name: hx\n%srequired:\n  tools:\n    deny: [mcp__a__x, Read]\n' "$1" > "$HX/src/kit.yaml"; }
+for w in r b; do mkdir -p "$HX/$w/home/.codex" "$HX/$w/home/.omp/agent" "$HX/$w/conf"; printf 'sources:\n  - %s\n' "$HX/src" > "$HX/$w/conf/machine.yaml"; done
+hx() { ( cd "$T" && PATH=$HX/bin:$PATH HOME=$HX/$1/home AGENTKIT_CONFIG=$HX/$1/conf KIT_RS=$2 KIT_RS_LOG=$T/hx.fall "$KIT" sync "${@:3}" 2>&1; echo ".$?" ) | sed "s#$HX/$1#W#g"; }
+hxf() { for f in home/.codex/hooks.json home/.omp/agent/hooks/pre/kit.js home/.omp/agent/config.yml home/omp.log conf/ctx/required-deny.txt conf/state.tsv; do echo "== $f"; [ -f "$HX/$1/$f" ] && sed "s#$HX/$1#W#g" "$HX/$1/$f" | grep -v '^ver	\|^seen	'; done; ls "$HX/$1/conf/notes/pending" 2>&1 | sed "s#$HX/$1#W#g"; }
+er=0; all=; for step in 1 2 3 4; do
+    case $step in 1) hxy $'compact: 70\n';; 2) for w in r b; do : > "$HX/$w/home/trusted"; done;;
+        3) for w in r b; do printf 'compaction:\n  thresholdPercent: 50\n' > "$HX/$w/home/.omp/agent/config.yml"; printf '// mine\n' > "$HX/$w/home/.omp/agent/hooks/pre/kit.js"; done; hxy $'compact: 60\n';;
+        4) hxy ''; for w in r b; do rm -f "$HX/$w/home/.omp/agent/hooks/pre/kit.js" "$HX/$w/home/.omp/agent/config.yml"; done;; esac
+    x=$(hx r "$RS"); y=$(hx b off)
+    [ "$x" = "$y" ] && [ "$(hxf r)" = "$(hxf b)" ] || { er=$((er + 1)); printf '  kit sync hooks step %s:\n' $step; diff <(printf '%s\n' "$x$(hxf r)") <(printf '%s\n' "$y$(hxf b)") | head -40; }
+    all="$all$x"; [ $step != 1 ] || { grep -q codex-guard "$HX/r/home/.codex/hooks.json" && grep -q '"mcp__a__x", "Read"' "$HX/r/home/.omp/agent/hooks/pre/kit.js" && [ -f "$HX/r/conf/notes/pending/codex-hooks" ]; } || er=$((er + 1))
+done
+check "kit sync: Codex's hooks.json, its trust, omp's hook and compact by kit-rs, the same as bash's (new, trusted, your own kit.js, your own compact)" '[ $er = 0 ] && ! grep -q "^sync-" "$T/hx.fall" && for w in "在 Codex 打 /hooks" "是你自己的檔" "已經有自己的 compaction.thresholdPercent（50）"; do grep -qF "$w" <<< "$all" || exit 1; done && [ ! -f "$HX/r/conf/notes/pending/codex-hooks" ]'
+[ -z "${KIT_RS_LOG:-}" ] || cat "$T/hx.fall" >> "$KIT_RS_LOG"
+
 # ---------- kit-rs crashing in a kit sync part (a panic's 101, killed by a signal: 128+): said, bash does that part again ----------
 CR="$T/cr"; mkdir -p "$CR/fake" "$CR/src/skills/s1" "$CR/src/mcp"; printf -- '---\nname: s1\ndescription: one\n---\n' > "$CR/src/skills/s1/SKILL.md"
 printf 'command: node\n' > "$CR/src/mcp/m.yaml"; printf 'name: cr\nrequired:\n  skills: [s1]\n  mcps: [m]\n  tools:\n    deny: [WebFetch]\n' > "$CR/src/kit.yaml"
