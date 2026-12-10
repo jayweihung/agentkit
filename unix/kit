@@ -10349,7 +10349,10 @@ cmd_status() {
         if [ -f "$f" ] && [ -f "$f.sig" ] && [ -f "$M_SIGNERS" ] && approvals_sig_ok "$f"; then
             valid=true; appr=$(printf '%s\n' "$APPR_TEXT" | awk 'NF == 2 && $1 !~ /^#/ && $1 != "serial:"')   # (the copy the signature was checked against)
         fi
-        approvals="{\"serial\": $(json_uint "$(awk '{ sub(/\r$/, "") } $1 == "serial:" { print $2; exit }' "$f" 2>/dev/null)"), \"used\": $(json_uint "$(state_get approvals serial)"), \"valid\": $valid}"
+        # serial: a good list's from the copy its signature was checked against (APPR_TEXT); one that is not good, shown as the file says
+        local sr; if [ "$valid" = true ]; then sr=$(printf '%s\n' "$APPR_TEXT" | awk '$1 == "serial:" { print $2; exit }')
+        else sr=$(awk '{ sub(/\r$/, "") } $1 == "serial:" { print $2; exit }' "$f" 2>/dev/null); fi
+        approvals="{\"serial\": $(json_uint "$sr"), \"used\": $(json_uint "$(state_get approvals serial)"), \"valid\": $valid}"
     fi
     local pend="" one
     repo=""; { want self || want pending; } && repo=$(cat "$KIT_LIB/.repo" 2>/dev/null)   # kit's own clone (the one kit self-update pulls); its commit: the one installed (.rev)
