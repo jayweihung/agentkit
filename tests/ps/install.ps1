@@ -54,6 +54,24 @@ $v1 = "$(G -C $U rev-parse HEAD)"; $up = "$(G -C $U rev-parse --abbrev-ref '@{u}
 $o = (& $Exe -NoProfile -ExecutionPolicy Bypass -File (Join-Path $T 'inst3/lib/kit.ps1') self-update 2>&1 | ForEach-Object { "$_" }) -join "`n"
 Remove-Item env:AGENTKIT_HOME
 Check 'self-update installs upstream''s commit, counts the clone''s own, leaves the clone alone' { (ReadT (Join-Path $T 'inst3/lib/VERSION')).Trim() -ceq '0.1.1' -and $o.Contains("已更新到 0.1.1（$(G -C $R rev-parse --short=12 HEAD)）") -and $o.Contains("     裝的是 $up 那一版；本機 clone 比它多 1 個 commit 沒裝") -and "$(G -C $U rev-parse HEAD)" -ceq $v1 -and (ReadT (Join-Path $T 'inst3/lib/.rev')).Trim() -ceq "$(G -C $R rev-parse HEAD)" }
+# kit self-update's kit-rs.exe (#291, as unix/kit's rs_place): only ~/src/kit-rs.git's kit-rs of this commit, its sha256 the
+# record's (here SHA256SUMS: no approvals) and it saying that commit itself; else none, and why
+$pa = $env:PROCESSOR_ARCHITECTURE; if (-not $OnWindows) { $env:PROCESSOR_ARCHITECTURE = 'AMD64' }
+Check 'self-update: no ~/src/kit-rs.git: no kit-rs.exe, why said' { -not (Test-Path (Join-Path $T 'inst3/lib/kit-rs.exe')) -and ($OnWindows -eq $false -or $o.Contains('kit：沒放 kit-rs（這台的 ~/src/kit-rs.git 沒有 kit-rs（CI 還沒放過）），照舊全用 PowerShell')) }
+function RsUp([string]$sum) {   # upstream one commit on; ~/src/kit-rs.git's kit-rs built from it (a file that is no exe), SHA256SUMS: SUM ('' its real one)
+    W (Join-Path $R 'VERSION') "0.1.$((Get-Random) % 1000 + 2)`n"; G -C $R commit -qam vx
+    $kw = Join-Path $T "kw$(Get-Random)"; $kb = Join-Path $H 'src/kit-rs.git'; Remove-Item -Recurse -Force -LiteralPath $kb -ErrorAction SilentlyContinue
+    W "$kw/COMMIT" "$(G -C $R rev-parse HEAD)`n"; W "$kw/kit-rs-windows-x86_64" "not an exe`n"
+    if (-not $sum) { $sum = ([BitConverter]::ToString([Security.Cryptography.SHA256]::Create().ComputeHash([IO.File]::ReadAllBytes("$kw/kit-rs-windows-x86_64")))).Replace('-', '').ToLowerInvariant() }
+    W "$kw/SHA256SUMS" "$sum  kit-rs-windows-x86_64`n"
+    G init -q --bare $kb; G --git-dir=$kb --work-tree=$kw add -A; G --git-dir=$kb --work-tree=$kw commit -qm built; G --git-dir=$kb branch -f kit-rs HEAD
+    $env:AGENTKIT_HOME = Join-Path $T 'inst3'
+    $script:o = (& $Exe -NoProfile -ExecutionPolicy Bypass -File (Join-Path $T 'inst3/lib/kit.ps1') self-update 2>&1 | ForEach-Object { "$_" }) -join "`n"
+    Remove-Item env:AGENTKIT_HOME
+}
+RsUp ('0' * 64); $o1 = $o; RsUp ''; $o2 = $o
+if ($null -eq $pa) { Remove-Item env:PROCESSOR_ARCHITECTURE -ErrorAction SilentlyContinue } else { $env:PROCESSOR_ARCHITECTURE = $pa }
+Check 'self-update: kit-rs whose sha256 is not SHA256SUMS'', or that does not run: not placed, why said' { $o1.Contains('kit：沒放 kit-rs（kit-rs-windows-x86_64 的 sha256 ') -and $o1.Contains(' 跟SHA256SUMS的 000000000000 不一樣），照舊全用 PowerShell') -and $o2.Contains('kit：沒放 kit-rs（kit-rs-windows-x86_64 在這台跑不起來，或說它不是這一版），照舊全用 PowerShell') -and -not (Test-Path (Join-Path $T 'inst3/lib/kit-rs.exe')) -and -not (Test-Path (Join-Path $T 'inst3/lib/kit-rs.new.exe')) }
 if ($pathKey) { $now = [string]$pathKey.GetValue('Path', '', [Microsoft.Win32.RegistryValueOptions]::DoNotExpandEnvironmentNames)
     Check 'install.ps1 adds its folder to the user PATH' { $now -like "*$(Join-Path $T 'inst')*" } }
 

@@ -11081,6 +11081,38 @@ function Cmd-Uninstall($rest) {
         Say 'kit：kit 本身也移除了'
     }
 }
+function Rs-Place([string]$c) { # kit self-update's kit-rs.exe (#291), as unix/kit's rs_place: CI keeps ~/src/kit-rs.git, its kit-rs
+    # branch: COMMIT, kit-rs-<os>-<cpu>, SHA256SUMS. kit-rs-windows-x86_64 goes next to kit.ps1 (kit-rs.exe) only when it was
+    # built from C, its sha256 (computed here) is the record's (with approvals: the signed approved.txt's, whose kit-rs line
+    # names C; else SHA256SUMS) and it says C itself. Else none (kit.ps1 does everything), and why: said, kept as state rs why
+    $dst = Join-Path $KitLib 'kit-rs.exe'; $t = Join-Path $KitLib 'kit-rs.new.exe'; $g = Join-Path $UserHome 'src/kit-rs.git'; $why = ''; $w = ''
+    $old = $ErrorActionPreference; $ErrorActionPreference = 'Continue'
+    try {
+        if ((Test-Path -LiteralPath $dst -PathType Leaf) -and "$(& $dst --commit 2>$null)".Trim() -ceq $c) { return }   # (placed by an earlier self-update)
+        $p = if ($env:PROCESSOR_ARCHITECTURE -ceq 'AMD64' -or $env:PROCESSOR_ARCHITEW6432 -ceq 'AMD64') { 'windows-x86_64' } else { '' }
+        $f = "kit-rs-$p"; $rc = "$(& git --git-dir=$g show kit-rs:COMMIT 2>$null)".Trim()
+        if (-not $p) { $why = "這台（Windows $($env:PROCESSOR_ARCHITECTURE)）沒有 kit-rs" }
+        elseif (-not $rc) { $why = '這台的 ~/src/kit-rs.git 沒有 kit-rs（CI 還沒放過）' }
+        elseif ($rc -cne $c) { $why = "~/src/kit-rs.git 的 kit-rs 是 $(Short-Sha $rc) 編的，不是這一版" }
+        elseif (M-Approvals) { if ("$(Approved-Sha 'kit-rs')" -ceq $c) { $w = "$(Approved-Sha $f)" } else { $why = "核准紀錄沒有這一版的 $f" } }
+        else {
+            foreach ($l in @(& git --git-dir=$g show kit-rs:SHA256SUMS 2>$null)) { $x = @("$l".TrimEnd("`r") -split '\s+'); if ($x.Count -ge 2 -and $x[1] -ceq $f) { $w = $x[0]; break } }
+            if (-not $w) { $why = "kit-rs 的 SHA256SUMS 沒有 $f" }
+        }
+        if (-not $why) {   # (the bytes as git has them: not through PowerShell's text pipeline)
+            $psi = New-Object Diagnostics.ProcessStartInfo 'git'; $psi.Arguments = "--git-dir=`"$g`" cat-file blob kit-rs:$f"; $psi.UseShellExecute = $false; $psi.RedirectStandardOutput = $true
+            try { $pr = [Diagnostics.Process]::Start($psi); $fs = [IO.File]::Create($t); try { $pr.StandardOutput.BaseStream.CopyTo($fs) } finally { $fs.Close() }; $pr.WaitForExit(); if ($pr.ExitCode -ne 0) { $why = "kit-rs 裡沒有 $f" } } catch { $why = "kit-rs 裡沒有 $f" }
+        }
+        if (-not $why) {
+            $s = ([BitConverter]::ToString([Security.Cryptography.SHA256]::Create().ComputeHash([IO.File]::ReadAllBytes($t)))).Replace('-', '').ToLowerInvariant()
+            if ($s -cne $w) { $why = "$f 的 sha256 $(Short-Sha $s) 跟$(if (M-Approvals) { '核准紀錄' } else { 'SHA256SUMS' })的 $(Short-Sha $w) 不一樣" }
+            elseif ("$(& $t --commit 2>$null)".Trim() -cne $c) { $why = "$f 在這台跑不起來，或說它不是這一版" }
+        }
+        if (-not $why) { try { Move-Item -LiteralPath $t -Destination $dst -Force -ErrorAction Stop } catch { $why = 'kit-rs.exe 正在用，換不掉（下次 kit self-update 再放）' } }
+        if (-not $why) { State-Del 'rs' 'why'; Say "kit：kit-rs 放好了（${f}，sha256 對過$(if (M-Approvals) { '核准紀錄' } else { 'SHA256SUMS' })）" }
+        else { Remove-Item -LiteralPath $dst -Force -ErrorAction SilentlyContinue; State-Set 'rs' 'why' $why; Say "kit：沒放 kit-rs（${why}），照舊全用 PowerShell" }
+    } finally { $ErrorActionPreference = $old; Remove-Item -LiteralPath $t -Force -ErrorAction SilentlyContinue }
+}
 function Cmd-SelfUpdate { # reinstall kit: the approved commit (approvals), else what the clone's upstream has (as unix/kit's cmd_self_update)
     if ($env:KIT_HOLD_OK -cne '1' -and (Hold-Now)) { Die-C held "現在在 office.conf 的 hold=$(Hold-Conf) 裡（例如盤中）：不更新 kit，時段過了再跑（真的要現在更新：KIT_HOLD_OK=1）" }
     $rp = Join-Path $KitLib '.repo'
@@ -11117,6 +11149,7 @@ function Cmd-SelfUpdate { # reinstall kit: the approved commit (approvals), else
     $n12 = if ($now.Length -gt 12) { $now.Substring(0, 12) } else { $now }
     if ($before -and $before -ceq $now) { Say "kit：已經是最新（$ver，$n12）" } else { Say "kit：已更新到 $ver（$n12）" }
     if ($rev) { Say "     裝的是 $up 那一版；本機 clone 比它多 $ahead 個 commit 沒裝" }
+    if ($now) { Rs-Place $now }
 }
 # ---------- authoring: new / diff / update (local folders only, never the network) ----------
 $script:Kinds = @('rule', 'skill', 'mcp', 'agent')
@@ -13155,6 +13188,22 @@ kit - 管理 AI 寫程式工具的 rule、skill、MCP 和 agent
 # ---------- main ----------
 $cmd = if ($args.Count -gt 0) { [string]$args[0] } else { '' }
 $rest = if ($args.Count -gt 1) { @($args[1..($args.Count - 1)]) } else { @() }
+# kit task list --json, kit task stopcheck --json, kit pending --json (#291): kit-rs.exe of this commit does them (next to
+# kit.ps1, put there by kit self-update; tests: KIT_RS), as unix/kit hands them to kit-rs. Not there, not this commit's,
+# or it said 3 (cards on another machine, no tab here): kit.ps1's own below. KIT_RS=off: never
+$rsa = @($args | ForEach-Object { [string]$_ })
+if ($env:KIT_RS -cne 'off' -and -not $env:KIT_RS_CHECK -and ($rsa -join "`t") -cin "task`tlist`t--json", "task`tstopcheck`t--json", "pending`t--json") {
+    $rsb = if ($env:KIT_RS) { $env:KIT_RS } else { Join-Path $KitLib 'kit-rs.exe' }
+    $rsf = Join-Path $KitLib '.rev'
+    $rsc = if (Test-Path -LiteralPath $rsf -PathType Leaf) { (Read-Text $rsf).Trim() } else { "$(Git-Q -C $KitLib rev-parse HEAD)".Trim() }
+    $rsv = ''; if ($rsc -and (Test-Path -LiteralPath $rsb -PathType Leaf)) { $old = $ErrorActionPreference; $ErrorActionPreference = 'Continue'; try { $rsv = "$(& $rsb --commit 2>$null)".Trim() } catch { } finally { $ErrorActionPreference = $old } }
+    if ($rsv -and $rsv -ceq $rsc) {
+        $rse = @{}; foreach ($k in 'HOME', 'AGENTKIT_CONFIG', 'KIT_RS_PID', 'KIT_RS_TOP') { $rse[$k] = [Environment]::GetEnvironmentVariable($k) }
+        $env:HOME = $UserHome; $env:AGENTKIT_CONFIG = $KitConf; $env:KIT_RS_PID = "$PID"; Remove-Item env:KIT_RS_TOP -ErrorAction SilentlyContinue   # (kit-rs's paths: kit.ps1's)
+        $ErrorActionPreference = 'Continue'; & $rsb @rsa; $rsx = $LASTEXITCODE; $ErrorActionPreference = 'Stop'; if ($rsx -ne 3) { exit $rsx }
+        foreach ($k in $rse.Keys) { [Environment]::SetEnvironmentVariable($k, $rse[$k]) }
+    }
+}
 # programs read JSON: list/agents/push/files --json, status, and collect/new --look print only JSON on stdout (errors too)
 # kit add / rm / sync tell the open agents what changed for them (Tell-After); --no-tell: not this time, --json: who was told
 if (@('add', 'rm', 'remove', 'sync') -ccontains $cmd) {

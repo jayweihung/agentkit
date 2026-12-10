@@ -78,6 +78,9 @@ impl<'a> Run<'a> {
     /// exit 1; hc could not run it there: unreachable (nothing written, here either)
     pub(super) fn task_far(&mut self, args: &[B], tfi: Option<&std::path::Path>) -> R<B> {
         use crate::os::OsStrExt;
+        if cfg!(windows) {
+            return Err(Stop::Bail("far-win")); // (kit.ps1's Task-Far there: its own words for the tab, the user, the repo)
+        }
         let m = if self.ton.is_empty() { self.sh.office_get("tasks") } else { self.ton.clone() };
         let me = self.sh.office_get("machine");
         let bad = |x: &[u8]| x.is_empty() || x[0] == b'.' || x[0] == b'-' || x.iter().any(|&c| !(c.is_ascii_alphanumeric() || b"._-".contains(&c)));
