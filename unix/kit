@@ -39,6 +39,7 @@ KIT_SRC=${AGENTKIT_SOURCES:-$HOME/agentkit}
 MACHINE="$KIT_CONF/machine.yaml"
 STATE="$KIT_CONF/state.tsv"
 FORCE=   # only kit sync --force sets it (never taken from the environment)
+THIS_M=   # this_machine's, when kit office patrol kept it
 if [ -n "${CLAUDE_CONFIG_DIR:-}" ]; then
     CLAUDE_DIR=$CLAUDE_CONFIG_DIR; CLAUDE_JSON=$CLAUDE_CONFIG_DIR/.claude.json
 else
@@ -5167,7 +5168,8 @@ far_tab() { # far_tab NAME : 0 when NAME is <machine>/<tab>, a tab on another ma
     [ ${#1} -le 128 ]
 }
 addr_here() { # addr_here A[,B...] : each <this machine>/<tab> as <tab>, its name here (#152: hc here does not know its own name: "unreachable")
-    local m; m=$(this_machine); printf '%s\n' "$1" | awk -v m="$m/" 'BEGIN { FS = OFS = "," } { for (i = 1; i <= NF; i++) if (index($i, m) == 1 && length($i) > length(m)) $i = substr($i, length(m) + 1); print }'
+    local m; m=$(this_machine); case $1 in *,*) ;; "$m"/?*) printf '%s\n' "${1#"$m"/}"; return;; *) printf '%s\n' "$1"; return;; esac   # (one: no awk)
+    printf '%s\n' "$1" | awk -v m="$m/" 'BEGIN { FS = OFS = "," } { for (i = 1; i <= NF; i++) if (index($i, m) == 1 && length($i) > length(m)) $i = substr($i, length(m) + 1); print }'
 }
 task_who() { valid_name "$1" || far_tab "$1"; }   # task_who NAME : an agent's name, or a tab on another machine (--to, --agent)
 task_owner() { case $1 in jay|*/jay|站長) die_c usage "行動不能派給站長（${1}）：要站長做的事掛成題目，kit pending add \"…\" --task ${TN}";; esac; }   # task_owner AGENT : an action given to the owner is refused (#152 action 63: never woken)
@@ -5491,7 +5493,7 @@ task_shas() { # task_shas sent|reviewed|live : S1 T1 (the sha, its tree; --file:
     if [ -n "$fr" ]; then task_sha "$fr"; F1=$TSHA; FT1=$TTREE; case $F1 in file:*) die_c usage "--from 只能是 commit：$fr";; esac; fi
     [ "$1" != live ] || mc=${mc:-$(this_machine)}
 }
-this_machine() { local m; m=$(office_get machine); printf '%s\n' "${m:-$(hostname -s 2>/dev/null || uname -n)}"; }   # office.conf's machine=, else the host name
+this_machine() { local m=$THIS_M; [ -n "$m" ] || m=$(office_get machine); printf '%s\n' "${m:-$(hostname -s 2>/dev/null || uname -n)}"; }   # office.conf's machine=, else the host name (THIS_M: kept by kit office patrol, asked many times)
 sha_tree() { git rev-parse --verify --quiet "$1^{tree}" 2>/dev/null || :; }   # sha_tree SHA : its tree, git here (not known: empty)
 # ---------- commits on a task card: kit task check-commit (git's commit-msg hook, kit sync puts it in each channel repo) ----------
 task_check_commit() { # task_check_commit MSGFILE : the message names a card not done (a line Task: N; Action: K: actions there not done); merge, revert, fixup, KIT_CI=1: let through.
@@ -6803,7 +6805,7 @@ rca_check() { # rca_check PATROL_OUT : cards stuck in one channel (not yours to 
         ( task_make "根因：${ch:+#$ch 的 }${n} 張卡卡住超過 $((RCA_AGE / 3600)) 小時（${z}）" "$ch"
           task_add act "找共同的根因、改成機制：${ids}（${z}），最久 $(note_ago "$old")。寫出為什麼一直卡（缺什麼程式、規則、派工、人），改掉讓下次不會再卡，做完 --proof 附改了什麼；只是一張張催不算" "|$OB"
           printf '%s\t%s\t%s\n' "$k" "$TN" "$now" >> "$f"
-          TASK_KEY=task:$TN:rca cmd_task say "$TN" --to "$OB" "巡邏：${ch:+#$ch 的 }${n} 張卡卡住超過 $((RCA_AGE / 3600)) 小時（${z}），開了這張找共同的根因（不是一張張催）" >/dev/null 2>&1
+          ( TASK_KEY=task:$TN:rca cmd_task say "$TN" --to "$OB" "巡邏：${ch:+#$ch 的 }${n} 張卡卡住超過 $((RCA_AGE / 3600)) 小時（${z}），開了這張找共同的根因（不是一張張催）" ) >/dev/null 2>&1   # (its own subshell: kit-rs writing it ends that one, rs_run)
           say "開了任務 #${TN} 找根因：${ch:+#$ch }${n} 張卡（${z}）" )
     done
 }
@@ -6843,17 +6845,18 @@ boss_take() { # boss_take : each card not done that no tab has on it (nor an ope
     local id x t now
     office_boss || return 0
     now=$(date +%s)
-    for id in $(cd "$TASK_DIR" 2>/dev/null && ls 2>/dev/null | sed -n 's/^\([0-9][0-9]*\)\.tsv$/\1/p' | sort -n); do
-        x=$(LC_ALL=C awk -F'\t' -v now="$now" -v age="$TAKE_AGE" '$1 !~ /^[0-9]+$/ || NF < 5 { next }
-            $2 == "new" { s = $1 } $2 == "done" || $2 == "set" && $6 == "state" { d = $2 == "done" || $5 == "done" }
-            $2 == "take" || $2 == "off" || $2 == "from" { w = $3 != "" ? $3 : "@" $4; if ($2 == "off") delete on[w]; else on[w] = 1 }
-            $2 == "act" { o = $6; ag[++k] = sub(/^[^|]*[|]/, "", o) && o != "" } $2 == "give" { g = $6; if (index(g, "|")) ag[substr(g, 1, index(g, "|") - 1) + 0] = 1 }
-            $2 == "actdone" { delete ag[$6 + 0] } $2 == "set" && $6 == "goalcard" { gc = 1 }
-            END { for (w in on) exit; for (j in ag) if (ag[j]) exit; if (!d && !gc && s != "" && now - s >= age) print s }' "$TASK_DIR/$id.tsv")   # (#198: an open action given to a tab, a goal card: someone has it, not handed to the boss)
-        [ -n "$x" ] || continue
+    set -- "$TASK_DIR"/[0-9]*.tsv; [ -f "$1" ] || return 0
+    LC_ALL=C awk -F'\t' -v now="$now" -v age="$TAKE_AGE" 'function fl(   w, j) { if (id == "") return; for (w in on) return; for (j in ag) if (ag[j]) return; if (!d && !gc && s != "" && now - s >= age) print id "\t" s }
+        FNR == 1 { fl(); id = FILENAME; sub(/.*\//, "", id); sub(/\.tsv$/, "", id); if (id !~ /^[0-9]+$/) id = ""; s = ""; d = gc = k = 0; split("", on); split("", ag) }
+        $1 !~ /^[0-9]+$/ || NF < 5 { next }
+        $2 == "new" { s = $1 } $2 == "done" || $2 == "set" && $6 == "state" { d = $2 == "done" || $5 == "done" }
+        $2 == "take" || $2 == "off" || $2 == "from" { w = $3 != "" ? $3 : "@" $4; if ($2 == "off") delete on[w]; else on[w] = 1 }
+        $2 == "act" { o = $6; ag[++k] = sub(/^[^|]*[|]/, "", o) && o != "" } $2 == "give" { g = $6; if (index(g, "|")) ag[substr(g, 1, index(g, "|") - 1) + 0] = 1 }
+        $2 == "actdone" { delete ag[$6 + 0] } $2 == "set" && $6 == "goalcard" { gc = 1 }
+        END { fl() }' "$@" | sort -n | while IFS=$TAB read -r id x; do   # (#198: an open action given to a tab, a goal card: someone has it, not handed to the boss; one awk for all the cards)
         ( TN=$id; TF="$TASK_DIR/$id.tsv"; t=$(task_agent_tab "$OB") || t=""
           task_add take "" "" "$OB" "$t"; [ -z "$t" ] || task_take_tab "$t" "$TN"
-          TASK_KEY=task:$TN:boss cmd_task say "$TN" --to "$OB" "巡邏：這張卡 $(note_ago "$x")開的，到現在都沒有人接，交給主管接：派給該做的格，或不做了收掉" >/dev/null 2>&1
+          ( TASK_KEY=task:$TN:boss cmd_task say "$TN" --to "$OB" "巡邏：這張卡 $(note_ago "$x")開的，到現在都沒有人接，交給主管接：派給該做的格，或不做了收掉" ) >/dev/null 2>&1   # (its own subshell: kit-rs writing it ends that one, rs_run)
           say "任務 #${TN} $(note_ago "$x")開的，沒人接：交給 ${OB}" )
     done
 }
@@ -6960,6 +6963,7 @@ cmd_office() { # kit office say "一句話" [--channel C] [--tab TAB] [--by-owne
             fi;;
         mine) office_mine;;
         patrol)
+            THIS_M=$(this_machine)                                        # (asked for each tab and action below)
             metrics_take                                                  # (once a day: yesterday's numbers)
             if [ -n "$json" ]; then { pend_expire; pend_autocheck; pend_howto; } >/dev/null 2>&1; else pend_expire; pend_autocheck; pend_howto; fi   # (a question's --default whose time came, a --check that passes: answered; an old 要你做 with no way to do it: its tab told)
             [ -z "$json" ] || QUIET=1                                    # --json: only the JSON, not what the wakes and nudges say (warnings still on stderr)
@@ -6967,7 +6971,8 @@ cmd_office() { # kit office say "一句話" [--channel C] [--tab TAB] [--by-owne
             start_stuck                                                   # (an agent stuck at its first prompt: a question for jay saying where)
             start_limit                                                   # (agents out of Claude usage: one question for jay, which and until when)
             review_fallback                                               # (the reviewer stuck at a prompt: its reviews to reviewer.backup=, #275)
-            for x in $(cd "$TASK_DIR" 2>/dev/null && LC_ALL=C awk -F'\t' '$2 == "set" && $6 == "event" && !s[FILENAME]++ { n = FILENAME; sub(/\.tsv$/, "", n); print n }' [1-9]*.tsv 2>/dev/null); do   # an event card whose PR merged: closed first, not handed to the supervisor (#258)
+            for x in $(cd "$TASK_DIR" 2>/dev/null && LC_ALL=C awk -F'\t' 'function fl() { if (e && !d) { sub(/\.tsv$/, "", n); print n } } FNR == 1 { fl(); n = FILENAME; e = d = 0 } $1 !~ /^[0-9]+$/ || NF < 5 { next }
+                $2 == "set" && $6 == "event" { e = 1 } $2 == "done" || $2 == "set" && $6 == "state" { d = $2 == "done" || $5 == "done" } END { fl() }' [1-9]*.tsv 2>/dev/null); do   # an event card (not done: event_close leaves those) whose PR merged: closed first, not handed to the supervisor (#258)
                 case $x in *[!0-9]*) continue;; esac; TN=$x; TF="$TASK_DIR/$x.tsv"; here_tab
                 ! event_close || say "任務 #${TN} 自動收了：${ECP}"
             done
