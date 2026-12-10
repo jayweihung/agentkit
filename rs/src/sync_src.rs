@@ -249,8 +249,9 @@ impl Src {
     }
 
     // ---------- signed approvals: read and checked, as bash does ----------
-    /// approvals_sig_ok FILE: FILE.sig a good signature of FILE (CR taken out of both) by the signers file
-    fn sig_ok(&self, f: &[u8]) -> bool {
+    /// approvals_sig_ok FILE: FILE.sig a good signature of FILE (CR taken out of both) by the signers file; the bytes that were
+    /// checked (the caller reads those, not FILE again: it could be swapped in between)
+    fn sig_ok(&self, f: &[u8]) -> Option<B> {
         let td = { let t = env("TMPDIR"); if t.is_empty() { b"/tmp".to_vec() } else { t } };
         let mut t = None;
         for n in 0..100u32 {
@@ -261,17 +262,17 @@ impl Src {
                 break;
             }
         }
-        let Some(t) = t else { return false };
+        let Some(t) = t else { return None };
         let nocr = |p: &[u8]| std::fs::read(bp(p)).map(|d| d.into_iter().filter(|&c| c != b'\r').collect::<B>());
         let (tf, ts) = (t.join("f"), t.join("f.sig"));
-        let mut ok = false;
+        let mut ok = None;
         if let (Ok(a), Ok(b)) = (nocr(f), nocr(&cat(&[f, b".sig"]))) {
-            if std::fs::write(&tf, a).is_ok() && std::fs::write(&ts, b).is_ok() {
+            if std::fs::write(&tf, &a).is_ok() && std::fs::write(&ts, b).is_ok() {
                 let tsb = ts.as_os_str().as_encoded_bytes().to_vec();
                 let out = self.run("ssh-keygen", &[b"-Y", b"find-principals", b"-s", &tsb, b"-f", &self.signers], Err::Null, true, None).1;
                 let p = out.split(|&c| c == b'\n').next().unwrap_or(b"").to_vec();
                 if !p.is_empty() {
-                    ok = self.run("ssh-keygen", &[b"-Y", b"verify", b"-f", &self.signers, b"-I", &p, b"-n", b"agentkit", b"-s", &tsb], Err::Null, true, Some(&tf)).0;
+                    ok = self.run("ssh-keygen", &[b"-Y", b"verify", b"-f", &self.signers, b"-I", &p, b"-n", b"agentkit", b"-s", &tsb], Err::Null, true, Some(&tf)).0.then_some(a);
                 }
             }
         }
@@ -307,12 +308,13 @@ impl Src {
             self.warn(&cat(&["找不到 signers 檔：".as_bytes(), &self.signers]));
             return None;
         }
-        if !self.sig_ok(&f) {
+        let Some(data) = self.sig_ok(&f) else {
             self.warn("核准紀錄的簽章不對，不換版本（有人改過 approved.txt？）".as_bytes());
             return None;
-        }
-        let data = std::fs::read(bp(&f)).unwrap_or_default();
-        let ls: Vec<B> = crate::sh::lines(&data).map(|l| l.strip_suffix(b"\r").unwrap_or(l).to_vec()).collect();
+        };
+        // ($(cat) of the checked copy: its new lines at the end taken off)
+        let data = chomp(data);
+        let ls: Vec<B> = crate::sh::lines(&data).map(|l| l.to_vec()).collect();
         let serial = ls.iter().find_map(|l| { let x = fields(l); (x.first() == Some(&&b"serial:"[..])).then(|| x.get(1).map(|v| v.to_vec()).unwrap_or_default()) }).unwrap_or_default();
         let old = self.state.get(b"approvals", b"serial");
         if serial.is_empty() || !serial.iter().all(u8::is_ascii_digit) {

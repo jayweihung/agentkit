@@ -17,6 +17,13 @@ unset KIT_RS
 export GIT_AUTHOR_DATE='1700000000 +0000' GIT_COMMITTER_DATE='1700000000 +0000' GIT_AUTHOR_NAME=t GIT_AUTHOR_EMAIL=t@t GIT_COMMITTER_NAME=t GIT_COMMITTER_EMAIL=t@t
 P="$T/sc"; R="$T/sres"; FALL="$T/src.fall"; : > "$FALL"; mkdir -p "$R"
 # the key that signs the approvals, made once (a new one each case would sign differently)
+# an ssh-keygen that, once a signature checks out, swaps approved.txt for SWAP_FROM (a list nobody signed): kit must read the
+# bytes it checked, not the file again
+SK="$T/swapbin"; mkdir -p "$SK"; printf '#!/bin/sh
+"%s" "$@"; s=$?
+[ "$1 $2 $s" != "-Y verify 0" ] || [ ! -f "${SWAP_FROM:-/nonexistent}" ] || cp "$SWAP_FROM" "$SWAP_TO"
+exit $s
+' "$(command -v ssh-keygen)" > "$SK/ssh-keygen"; chmod +x "$SK/ssh-keygen"; export PATH="$SK:$PATH"
 K="$T/skey"; mkdir -p "$K"; ssh-keygen -q -t ed25519 -N '' -C approver -f "$K/key"; ssh-keygen -q -t ed25519 -N '' -C other -f "$K/bad"
 printf 'jay namespaces="agentkit" %s\n' "$(cat "$K/key.pub")" > "$K/allowed_signers"
 
@@ -52,7 +59,7 @@ n_case=0; bad=""
 case_() {
     local name=$1 setup=$2 side; shift 2
     for side in off "$RS"; do
-        rm -rf "$P"; mkdir -p "$P"; unset APPR SIGNERS; base; $setup
+        rm -rf "$P"; mkdir -p "$P"; unset APPR SIGNERS SWAP_FROM SWAP_TO; base; $setup
         local a=() x; for x; do [ "$x" = @HASH ] && x=$(cat "$P/hash"); a+=("$x"); done
         ( cd "$P" && ks "$side" "${a[@]}" > "$P/o" 2> "$P/e"; echo $? > "$P/rc" )
         state "$name-$([ "$side" = off ] && echo bash || echo rs)"
@@ -80,6 +87,8 @@ held() { synced; HOME=$H KIT_RS=off "$KIT" hold skill sa >/dev/null 2>&1; echo v
 hashed() { newer; ( cd "$P" && ks off --dry-run 2>/dev/null ) | sed -n 's/.*--expect \([0-9]*\).*/\1/p' > "$P/hash"; }
 gone() { synced; printf 'name: A\nallowed_hosts: [gitea.example]\ninclude: [%s/localC, file://%s/up/D.git]\n' "$P" "$P" > "$P/w/A/kit.yaml"; git -C "$P/w/A" commit -qam nosa; git -C "$P/w/A" push -q origin main 2>/dev/null; echo mine >> "$H/.claude/skills/sa/SKILL.md"; }
 regdir() { synced; printf '%s\n' "$P/proj" > "$C/dirs"; }
+swapped() { appr; synced; upc A "unapproved"; sed "s/^A .*/A $(git -C "$P/w/A" rev-parse HEAD)/" "$P/w/appr/approved.txt" > "$P/forged.txt"
+    export SWAP_FROM=$P/forged.txt SWAP_TO=$H/agentkit/.approvals/approved.txt; }
 oddserial() { appr; mkdir -p "$C"; printf 'approvals\tserial\tx7\n' > "$C/state.tsv"; }
 
 case_ first none
@@ -104,6 +113,9 @@ case_ badkey badkey
 case_ nosigners nosigners
 case_ older older
 case_ oddserial oddserial
+case_ swapped swapped
+V1=$(git -C "$P/sign/A" rev-parse HEAD)
+check "kit sync: approved.txt swapped after its signature was checked: the list read is the one checked (bash and kit-rs), A stays at its approved commit" 'grep -qx "A $(sed -n "s/^A //p" "$P/forged.txt")" "$H/agentkit/.approvals/approved.txt" && ( for f in "$R/swapped-bash" "$R/swapped-rs"; do grep -qx "$V1" "$f" && ! grep -q "A 換到核准的版本" "$f" || exit 1; done )'
 case_ modified modified --dry-run
 case_ modified-force modified --force --dry-run
 case_ held held --dry-run

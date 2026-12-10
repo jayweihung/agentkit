@@ -664,8 +664,27 @@ fn odd_name(n: &[u8]) -> bool {
 }
 
 /// kit push [--to SOURCE] [--dry-run] [--json], once its words are read (push::main)
+/// a kit push killed (SIGKILL: no clean-up) leaves its temp folder, the Gitea token in it: TMPDIR's kit-push.* folders of
+/// this user over a minute old go (find -maxdepth 1 -name 'kit-push.*' -type d -user $(id -u) -mmin +1, as unix/kit's)
+fn clear_stale() {
+    extern "C" {
+        fn getuid() -> u32;
+    }
+    let t = env("TMPDIR");
+    let Ok(rd) = std::fs::read_dir(bp(if t.is_empty() { b"/tmp" } else { &t })) else { return };
+    let me = unsafe { getuid() };
+    for e in rd.flatten() {
+        let n = e.file_name().into_encoded_bytes();
+        let Ok(m) = std::fs::symlink_metadata(e.path()) else { continue };
+        if n.starts_with(b"kit-push.") && m.is_dir() && m.uid() == me && m.modified().ok().and_then(|x| x.elapsed().ok()).is_some_and(|a| a.as_secs() > 60) {
+            let _ = std::fs::remove_dir_all(e.path());
+        }
+    }
+}
+
 pub fn send(to: &[u8], dry: bool, json: bool) -> i32 {
     let odd = || crate::task_w::fallback("push-odd");
+    clear_stale();
     let lw = env("KIT_LOCK_WAIT");
     let max: i64 = if lw.is_empty() { 60 } else {
         let ok = { let d = lw.strip_prefix(b"-").unwrap_or(&lw); !d.is_empty() && d.len() < 18 && d.iter().all(u8::is_ascii_digit) };
@@ -998,6 +1017,9 @@ pub fn send(to: &[u8], dry: bool, json: bool) -> i32 {
     if !tok.is_empty() && !api.is_empty() && !token_to {
         p.say(&cat(&["kit.yaml 的 allowed_hosts 沒有列 ".as_bytes(), &url_host(&origin), "，kit 不把 Gitea token 送過去；PR 請自己開（或設 KIT_GITEA_API）".as_bytes()]));
     } else if !tok.is_empty() && !api.is_empty() {
+        if api.len() >= 7 && api[..7].eq_ignore_ascii_case(b"http://") {
+            p.warn("KIT_GITEA_API 是 http://：Gitea token 會用明文送出（能用 https:// 就改用）".as_bytes());
+        }
         let code = pr_open(&mut p, &tok, &api, &owner_repo, &items, &msg, &b, &into);
         tok.iter_mut().for_each(|c| *c = 0);
         if code.len() == 3 && code[0] == b'2' && !p.pj_pr.is_empty() {

@@ -54,7 +54,7 @@ skill() { mkdir -p "$W/skills/$1"; printf -- '---\nname: %s\ndescription: p\n---
 state() {
     { echo "== rc $(cat "$P/rc")"; echo "== stdout"; cat "$P/o"; echo "== stderr"; cat "$P/e"
       echo "== progress"; for f in "$C"/push/*.json; do [ -f "$f" ] || continue; echo "${f##*/}"; sed -E 's/"(started|beat)": [0-9]+/"\1": T/g; s/"pid": [0-9]+/"pid": P/' "$f"; done
-      echo "== lock $([ -e "$C/sync.lock" ] && echo there)"; echo "== tmp $(ls "$P/tmp" | grep -c .)"
+      echo "== lock $([ -e "$C/sync.lock" ] && echo there)"; echo "== tmp $(ls "$P/tmp" | tr '\n' ' ')"
       for g in "$W" "$O" ${EXTRA_REPOS:-}; do echo "== $g"; git -C "$g" for-each-ref --format='%(refname) %(objectname)' 2>&1
           [ "$g" != "$W" ] || { git -C "$W" symbolic-ref -q HEAD; git -C "$W" status --porcelain; }; done
       echo "== curl"; cat "$P/curl.log" 2>/dev/null
@@ -105,6 +105,8 @@ nobranch() { direct; git -c init.defaultBranch=main init -q --bare "$P/three.git
 dfail() { direct; printf '#!/bin/sh\necho no >&2\nexit 1\n' > "$R2/hooks/pre-receive"; chmod +x "$R2/hooks/pre-receive"; }
 evil() { direct; git -C "$W" config "url.https://evil.example/.pushInsteadOf" "$P/"; }
 detached() { direct; git -C "$W" checkout -q --detach; }
+stale() { skill pfoo; for d in kit-push.old kit-push.new other.old; do mkdir -p "$P/tmp/$d"; echo "Authorization: token x" > "$P/tmp/$d/h"; done
+    touch -t 202001010000 "$P/tmp/kit-push.old" "$P/tmp/other.old"; }
 named() { skill pfoo; printf 'sources:\n  - %s\n' "$W" > "$C/machine.yaml"; }
 
 case_ none none
@@ -127,6 +129,8 @@ KIT_GITEA_API=http://gitea.example/api/v1 KIT_GITEA_TOKEN=fake-tok-123 FAKE_CODE
 KIT_GITEA_API=http://gitea.example/api/v1 KIT_GITEA_TOKEN=fake-tok-123 FAKE_CODE=000 case_ send-none send --json
 KIT_GITEA_API=http://gitea.example/api/v1 KIT_GITEA_TOKEN=fake-tok-123 FAKE_BODY='{"html_url": {"a": 1}}' case_ send-obj send
 KIT_GITEA_API=https://elsewhere.example/api/v1 KIT_GITEA_TOKEN=fake-tok-123 case_ api-host send
+KIT_GITEA_API=https://gitea.example/api/v1 KIT_GITEA_TOKEN=fake-tok-123 case_ send-https send
+case_ stale stale --dry-run
 case_ taken taken
 case_ tokfile tokfile
 case_ tokfile6 tokfile6 --json
@@ -159,9 +163,11 @@ CD=$T case_ to-notgit none --to "$T/pc/remote"
 CD=$T case_ not-init none --dry-run --json
 for a in "--to" "--bogus" "--force" "--status --dry-run" "--auto --to x --json" "--to --json"; do case_ "usage-$a" none $a; done
 check "kit push: kit-rs the same bytes as bash in all $n_case cases (said, written, sent, the PR asked for)" '[ -z "$bad" ]'
-check "kit push: the token never said or kept, curl reads it from a file only it can (600 in a 700 folder), gone after" '! sed -n "/^== stdout/,/^== curl/p" "$R/send-token-rs" | grep -q fake-tok && grep -q "^== h (-rw-------)" "$R/send-token-rs" && grep -q "^== the folder (drwx------)" "$R/send-token-rs" && grep -q "^== tmp 0" "$R/send-token-rs"'
-check "kit push: interrupted while curl ran: 被中斷了, exit 130, temp folder and lock gone (kit-rs)" 'grep -q "^== rc 130" "$R/killed-rs" && grep -q "被中斷了" "$R/killed-rs" && grep -q "^== tmp 0" "$R/killed-rs" && grep -qx "== lock " "$R/killed-rs"'
+check "kit push: the token never said or kept, curl reads it from a file only it can (600 in a 700 folder), gone after" '! sed -n "/^== stdout/,/^== curl/p" "$R/send-token-rs" | grep -q fake-tok && grep -q "^== h (-rw-------)" "$R/send-token-rs" && grep -q "^== the folder (drwx------)" "$R/send-token-rs" && grep -qx "== tmp " "$R/send-token-rs"'
+check "kit push: interrupted while curl ran: 被中斷了, exit 130, temp folder and lock gone (kit-rs)" 'grep -q "^== rc 130" "$R/killed-rs" && grep -q "被中斷了" "$R/killed-rs" && grep -qx "== tmp " "$R/killed-rs" && grep -qx "== lock " "$R/killed-rs"'
 check "kit push: sent by kit-rs (branch on origin, PR asked for)" 'grep -q "refs/heads/kit/base-pnew-pfoo-$DAY " "$R/send-token-rs" && grep -q "已開 PR：http://gitea.example/acme/team/pulls/1" "$R/send-token-rs"'
+check "kit push: a token sent over http:// said (KIT_GITEA_API), not over https://" 'grep -q "Gitea token 會用明文送出" "$R/send-token-rs" && ! grep -q "明文" "$R/send-https-rs" && grep -q "已開 PR" "$R/send-https-rs"'
+check "kit push: a killed push's temp folder (kit-push.*, over a minute old) cleared first; a new one and other names kept" 'grep -qx "== tmp kit-push.new other.old " "$R/stale-rs" && grep -qx "== tmp kit-push.new other.old " "$R/stale-bash"'
 check "kit push: a name kit-rs gives back (push-odd), bash does it" 'grep -q "^push-odd	push --dry-run" "$FALL"'
 [ -z "${KIT_RS_LOG:-}" ] || cat "$FALL" >> "$KIT_RS_LOG"
 finish
