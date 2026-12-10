@@ -13222,7 +13222,8 @@ if ($env:KIT_RS -cne 'off' -and -not $env:KIT_RS_CHECK -and (Rs-Hands $rsa)) {
     if ($rsv -and $rsv -ceq $rsc) {
         $rse = @{}; foreach ($k in 'HOME', 'AGENTKIT_CONFIG', 'KIT_RS_PID', 'KIT_RS_TOP', 'KIT_RS_PS1') { $rse[$k] = [Environment]::GetEnvironmentVariable($k) }
         $env:HOME = $UserHome; $env:AGENTKIT_CONFIG = $KitConf; $env:KIT_RS_PID = "$PID"; $env:KIT_RS_PS1 = $PSCommandPath; Remove-Item env:KIT_RS_TOP -ErrorAction SilentlyContinue   # (kit-rs's paths: kit.ps1's; KIT_RS_PS1: the kit it runs itself)
-        $ErrorActionPreference = 'Continue'; & $rsb @rsa; $rsx = $LASTEXITCODE; $ErrorActionPreference = 'Stop'; if ($rsx -ne 3) { exit $rsx }
+        $rsq = if ($script:HcLegacy) { @($rsa | ForEach-Object { [regex]::Replace($_, '(\\*)"', '$1$1\"') }) } else { $rsa }   # (a " inside an argument: as Hc-Out)
+        $ErrorActionPreference = 'Continue'; & $rsb @rsq; $rsx = $LASTEXITCODE; $ErrorActionPreference = 'Stop'; if ($rsx -ne 3) { exit $rsx }
         foreach ($k in $rse.Keys) { [Environment]::SetEnvironmentVariable($k, $rse[$k]) }
     }
 }
