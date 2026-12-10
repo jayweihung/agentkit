@@ -63,6 +63,11 @@ printf '%s\n' "$BG" '{"type":"user","message":{"content":"Successfully stopped t
 mkdir -p "$S0/notes"; printf '%s\n' "" "claude	t7	dev" "/w d" $((B0 + 9)) "做了一件；下一步" "第二行" > "$S0/notes/999999"; printf 'task\t0012\n' >> "$S0/tabs/t7/tab.tsv"
 printf '%s\n' '{"type":"assistant","message":{"model":"m","usage":{"input_tokens":5}}}' '{"type":"system","subtype":"compact_boundary","compactMetadata":{"postTokens":12345}}' \
     '{"type":"assistant","apiError":"usage_limit_reached","message":{"model":"<synthetic>"},"apiErrorParams":{"rate_limit_info":{"resetsAt":1794016800,"rateLimitType":"five_hour"}}}' > "$TR/c.jsonl"
+# kit context's other ways: a Codex's rollout (its folder), a Claude's own transcript (sessions/<pid>.json), a detail kept a minute
+CR="$S0/home/.codex/sessions/2026/12/10"; mkdir -p "$CR" "$S0/home/.claude/sessions" "$S0/home/.claude/projects/-p-q"
+printf '%s\n' '{"type":"session_meta","payload":{"cwd":"/cx"},"cwd":"/cx"}' '{"type":"turn_context","payload":{"model":"gpt-6"}}' '{"type":"event_msg","payload":{"type":"token_count","info":{"last_token_usage":{"total_tokens":120000},"model_context_window":258400}}}' > "$CR/rollout-2026-12-10-x.jsonl"
+printf '{"sessionId":"s1","cwd":"/p q"}\n' > "$S0/home/.claude/sessions/1.json"
+printf '%s\n' '{"type":"assistant","message":{"model":"claude-sonnet-4-5","usage":{"input_tokens":10,"cache_read_input_tokens":50000}}}' > "$S0/home/.claude/projects/-p-q/s1.jsonl"
 mkdir -p "$S0/home/.config/herdr-app/mods/agent-page"   # (kit note's status.json: pages/<tab>)
 printf 'Bash(git push:*)\nWrite\n' > "$S0/ctx/required-deny.txt"   # (kit sync keeps it for kit codex-guard)
 SL='{"session_id":"abc-1","transcript_path":"/t/x.jsonl","cwd":"/w","model":{"id":"claude-opus-5-5","display_name":"Opus 5.5"},"workspace":{"project_dir":"/p d"},"context_window":{"context_window_size":400000,"current_usage":{"input_tokens":2,"output_tokens":9,"cache_creation_input_tokens":1146,"cache_read_input_tokens":338452},"used_percentage":84.9},"rate_limits":{"five_hour":{"used_percentage":40.6,"resets_at":1794700000},"seven_day":{"used_percentage":100}}}'
@@ -95,6 +100,10 @@ STEPS=(   # what is on stdin | settings.json (- none) | the command and its word
     "$SL|-|context --pid PID --tool codex"
     "$SL|-|context --pid PID --tool claude --detail"
     '|-|context --pid 1x'
+    '|-|context --pid PID --tool codex --dir /cx'
+    '|-|context --pid 1 --tool claude --dir /x'
+    '|-|setdetail'
+    '|-|context --pid 1 --tool claude --detail'
     '|-|note --pid 999999 --json'
     '|-|note --json --pid 999998'
     '|-|note --pid 999999'
@@ -162,6 +171,7 @@ rm -rf "$T/sb" "$T/sr"; cp -R "$S0" "$T/sb"; cp -R "$S0" "$T/sr"
 i=0; nc=0; nd=0
 for st in "${STEPS[@]}"; do
     i=$((i + 1)); in=${st%|*|*}; r=${st#"$in|"}; s=${r%%|*}; a=${r#*|}
+    case $a in setdetail) for x in sb sr; do printf '{"tool": "claude", "at": %s, "cats": []}\n' $((B0 + 100 * (i + 1) - 10)) > "$T/$x/ctx/detail-1.json"; done; continue;; esac
     case $a in rmdeny) rm -f "$T/sb/ctx/required-deny.txt" "$T/sr/ctx/required-deny.txt"; continue;; esac
     case $a in setappr) for x in sb sr; do printf 'approvals: %s/nope\nsigners: %s/nope\n' "$T" "$T" >> "$T/$x/machine.yaml"; done; continue;; esac
     case $a in sethold*) for x in sb sr; do printf 'hold=%s\n' "${a#sethold }" >> "$T/$x/office.conf"; done; continue;; esac
@@ -173,8 +183,9 @@ done
 nrs=$(awk '$1 == 0 && $2 ~ /^(statusline|handoff-hook|subagent-hook|status)$/' "$T/rs-exit" | wc -l | tr -d ' '); nb=$(awk '$1 == 3' "$T/rs-exit" | wc -l | tr -d ' ')
 echo "kit-rs hooks: ${#STEPS[@]} steps, $nc compared, $nd differ; kit-rs did $nrs, left $nb to bash (exit 3)"
 check "statusline, handoff-hook, subagent-hook: kit-rs the same bytes as bash: out, err, exit code, the state folder ($nc compared, $nd differ)" '[ $nd = 0 ] && [ $nc -ge 90 ]'
-check "kit-rs did them all itself but the omp session's handoff-hook, status's usage (no --json, a block it does not have, a word too many) and approvals, context and note but the panel's" '[ "$nrs" -ge 44 ] && [ "$nb" = 10 ] && grep -q "^3 handoff-hook" "$T/rs-exit" && [ "$(grep -c "^0 codex-guard" "$T/rs-exit")" = 6 ] && grep -q "^3 codex-guard" "$T/rs-exit" && [ "$(grep -c "^3 status" "$T/rs-exit")" = 4 ] && [ "$(grep -c "^3 context" "$T/rs-exit")" = 3 ] && [ "$(grep -c "^0 context" "$T/rs-exit")" = 3 ] && [ "$(grep -c "^0 note" "$T/rs-exit")" -ge 15 ] && [ "$(grep -c "^0 subagent-hook" "$T/rs-exit")" = 7 ]'
+check "kit-rs did them all itself but the omp session's handoff-hook, status's usage (no --json, a block it does not have, a word too many) and approvals, context and note but the panel's" '[ "$nrs" -ge 44 ] && [ "$nb" = 9 ] && grep -q "^3 handoff-hook" "$T/rs-exit" && [ "$(grep -c "^0 codex-guard" "$T/rs-exit")" = 6 ] && grep -q "^3 codex-guard" "$T/rs-exit" && [ "$(grep -c "^3 status" "$T/rs-exit")" = 4 ] && [ "$(grep -c "^3 context" "$T/rs-exit")" = 2 ] && [ "$(grep -c "^0 context" "$T/rs-exit")" = 7 ] && [ "$(grep -c "^0 note" "$T/rs-exit")" -ge 15 ] && [ "$(grep -c "^0 subagent-hook" "$T/rs-exit")" = 7 ]'
 check "context: the status line's numbers, the window settings.json sets, compacted since and stopped at the limit; note --pid --json: a note, its tab's card; none" 'o=$(cat "$T"/out.*); echo "$o" | grep -qxF "{\"tool\": \"claude\", \"used\": 339600, \"window\": 400000, \"pct\": 85, \"source\": \"statusline\", \"model\": \"claude-opus-5-5\"}" && echo "$o" | grep -qxF "{\"tool\": \"claude\", \"used\": 339600, \"window\": 300000, \"pct\": 100, \"source\": \"statusline\", \"model\": \"claude-opus-5-5\"}" && echo "$o" | grep -qxF "{\"tool\": \"claude\", \"used\": 12345, \"window\": 200000, \"pct\": 6, \"source\": \"compacted\", \"model\": \"m\", \"limit\": {\"until\": 1794016800000, \"kind\": \"five_hour\"}}" && echo "$o" | grep -qF "{\"pid\": 999999, \"session\": null, \"tool\": \"claude\", \"dir\": \"/w d\", \"at\": 1796700009, \"text\": \"做了一件；下一步\\n第二行\", \"tab\": \"t7\", \"agent\": \"dev\", \"task\": 12}" && echo "$o" | grep -qF "{\"pid\": 999998, \"session\": null, \"tool\": null"'
+check "context: a Codex's rollout (Codex's way of counting), a Claude's own transcript, a detail kept a minute" 'o=$(cat "$T"/out.*); echo "$o" | grep -qxF "{\"tool\": \"codex\", \"used\": 120000, \"window\": 258400, \"pct\": 44, \"source\": \"rollout\", \"model\": \"gpt-6\"}" && echo "$o" | grep -qxF "{\"tool\": \"claude\", \"used\": 50010, \"window\": 200000, \"pct\": 25, \"source\": \"transcript\", \"model\": \"claude-sonnet-4-5\"}" && echo "$o" | grep -qF "\"cats\": []"'
 check "note: written (its file, history, the card's note line, the tab's status.json by kit), read back, the history, cleared" 'o=$(cat "$T"/out.*); grep -q "	note	boss	t7	第二件	$" "$T/sr/notes/tasks/1.tsv" && grep -q "第三件" "$T/sr/notes/history.tsv" && grep -qF "\"by\": \"kit\"" "$T/sr/home/.config/herdr-app/mods/agent-page/pages/t7/status.json" && echo "$o" | grep -qF "進度記下了" && echo "$o" | grep -qF "\"file\": \"S/home/.config/herdr-app/mods/agent-page/pages/t7/status.json\"" && echo "$o" | grep -qF "還沒寫過進度" && echo "$o" | grep -qF "\"notes\": [{\"pid\": P"'
 check "status --json: the channels (conf and cards), sources, relaunch (a gone pid out), compact, answered, hold" 'o=$(cat "$T"/out.*); echo "$o" | grep -qF "{\"name\": \"herdr\", \"repos\": [\"kit\", \"herdr\"], \"agents\": [\"dev\", \"qa\"], \"configured\": true" && echo "$o" | grep -qF "\"name\": \"new-ch\"" && echo "$o" | grep -qF "\"source\": \"https://example.com/x/lib.git\"" && echo "$o" | grep -qF "{\"address\": \"home/t3\", \"tool\": \"claude\", \"what\": \"rule\"}" && ! echo "$o" | grep -qF "\"address\": \"t9\"" && echo "$o" | grep -qF "\"hold\": \"00:00-23:59 1-7\"" && echo "$o" | grep -qF "\"hash\": \"" && echo "$o" | grep -qF "\"mine\": {"'
 check "statusline: the line, the numbers kept" 'grep -qF "Opus 5.5 · context 85%（339k / 400k）" "$T/out.1" && grep -qF "\"used\": 339600, \"window\": 400000, \"pct\": 85" "$T/kept.1"'

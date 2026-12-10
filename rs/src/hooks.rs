@@ -879,26 +879,6 @@ fn tail_lines(f: &Path, lim: u64) -> (B, bool) {
     let _ = h.read_to_end(&mut b);
     (b, cut)
 }
-/// CLAUDE_LAST_AWK over the last 1 MB: (which, the last reply with usage, the last compaction)
-fn claude_last(t: &Path) -> (B, B, B) {
-    let (b, cut) = tail_lines(t, 1048576);
-    let (mut a, mut c, mut an, mut cn) = (&b""[..], &b""[..], 0, 0);
-    for (i, l) in lines(&b).enumerate() {
-        if cut && i == 0 {
-            continue;
-        }
-        if index_of(l, b"\"type\":\"assistant\"").is_some() && index_of(l, b"\"usage\"").is_some() && index_of(l, b"\"model\":\"<synthetic>\"").is_none() {
-            a = l;
-            an = i + 1;
-        }
-        if index_of(l, b"\"compact_boundary\"").is_some() {
-            c = l;
-            cn = i + 1;
-        }
-    }
-    let w: &[u8] = if cn > an { b"cut" } else if an > 0 { b"reply" } else if cut { b"more" } else { b"" };
-    (w.to_vec(), a.to_vec(), c.to_vec())
-}
 /// claude_limit TRANSCRIPT : "UNTIL KIND" when that Claude stopped at its usage limit
 fn claude_limit(t: &[u8]) -> Option<(B, B)> {
     let f = p(t);
@@ -959,23 +939,293 @@ fn ctx_json(tool: &[u8], u: &[u8], w: &[u8], src: &[u8], m: &[u8], lim: Option<(
     cat(&[b"{\"tool\": ", &json_s(tool), b", \"used\": ", &nl(u), b", \"window\": ", &nl(w), b", \"pct\": ", &pct, b", \"source\": ", &json_s(src), b", \"model\": ", &json_s(m), &l, b"}\n"])
 }
 
-/// kit context --pid PID [--tool T] [--dir D] : a Claude with kit's status line numbers; the rest: bash's
+/// ctx_read FILE AWK (CTX_TAIL, all of it when that part had nothing): the lines read and whether cut
+fn ctx_read_lines(f: &Path, more: impl Fn(&[u8], bool) -> bool) -> (B, bool) {
+    let lim: u64 = s(&env("KIT_CTX_TAIL")).parse().unwrap_or(8388608);
+    let (b, cut) = tail_lines(f, lim);
+    if more(&b, cut) {
+        tail_lines(f, 0)
+    } else {
+        (b, cut)
+    }
+}
+/// unjs : a JSON string's text as it is (\\ \" \/)
+fn unjs(x: &[u8]) -> B {
+    let rep = |v: B, a: &[u8], b: &[u8]| -> B {
+        let mut o = B::new();
+        let mut i = 0;
+        while i < v.len() {
+            if v[i..].starts_with(a) {
+                o.extend_from_slice(b);
+                i += a.len();
+            } else {
+                o.push(v[i]);
+                i += 1;
+            }
+        }
+        o
+    };
+    rep(rep(rep(x.to_vec(), b"\\\\", b"\\"), b"\\\"", b"\""), b"\\/", b"/")
+}
+/// CLAUDE_LAST_AWK over LINES (cut: its first line skipped)
+fn claude_last_of(b: &[u8], cut: bool) -> (B, B, B) {
+    let (mut a, mut c, mut an, mut cn) = (&b""[..], &b""[..], 0, 0);
+    for (i, l) in lines(b).enumerate() {
+        if cut && i == 0 {
+            continue;
+        }
+        if index_of(l, b"\"type\":\"assistant\"").is_some() && index_of(l, b"\"usage\"").is_some() && index_of(l, b"\"model\":\"<synthetic>\"").is_none() {
+            a = l;
+            an = i + 1;
+        }
+        if index_of(l, b"\"compact_boundary\"").is_some() {
+            c = l;
+            cn = i + 1;
+        }
+    }
+    let w: &[u8] = if cn > an { b"cut" } else if an > 0 { b"reply" } else if cut { b"more" } else { b"" };
+    (w.to_vec(), a.to_vec(), c.to_vec())
+}
+/// the first "K":<digits or .> (match(s, /"K":[0-9.]+/))
+fn num_after(s: &[u8], k: &[u8], dot: bool) -> Option<B> {
+    let pat = cat(&[b"\"", k, b"\":"]);
+    let mut q = 0;
+    while let Some(i) = index_of(&s[q..], &pat) {
+        let v = &s[q + i + pat.len()..];
+        let n = v.iter().take_while(|c| c.is_ascii_digit() || (dot && **c == b'.')).count();
+        if n > 0 {
+            return Some(v[..n].to_vec());
+        }
+        q += i + 1;
+    }
+    None
+}
+/// CODEX_LIMIT_AWK over the last 1 MB : "UNTIL KIND" when that Codex stopped at its plan's limit
+fn codex_limit(f: &Path) -> Option<(B, B)> {
+    let (b, _) = tail_lines(f, 1048576);
+    let (mut l, mut ln, mut an) = (&b""[..], 0, 0);
+    for (i, x) in lines(&b).enumerate() {
+        if index_of(x, b"\"rate_limits\":{").is_some() {
+            let reached = index_of(x, b"\"rate_limit_reached_type\":\"rate_limit_reached\"").is_some() || {
+                let pat = b"\"rate_limit_reached_type\":\"";
+                let mut q = 0;
+                let mut hit = false;
+                while let Some(j) = index_of(&x[q..], pat) {
+                    let v = &x[q + j + pat.len()..];
+                    let n = v.iter().take_while(|c| c.is_ascii_lowercase() || **c == b'_').count();
+                    if v[..n].ends_with(b"usage_limit_reached") && v.get(n) == Some(&b'"') {
+                        hit = true;
+                        break;
+                    }
+                    q += j + 1;
+                }
+                hit
+            };
+            if reached {
+                l = x;
+                ln = i + 1;
+            } else {
+                an = i + 1;
+            }
+            continue;
+        }
+        if index_of(x, b"\"type\":\"task_started\"").is_some() || index_of(x, b"\"type\":\"user_message\"").is_some() {
+            an = i + 1;
+        }
+    }
+    if ln == 0 || ln < an {
+        return None;
+    }
+    let r = &l[index_of(l, b"\"rate_limits\":{")?..];
+    let (mut bp, mut bt, mut bm) = (-1.0f64, B::new(), 0.0f64);
+    for w in [&b"primary"[..], b"secondary"] {
+        let k = cat(&[b"\"", w, b"\":{"]);
+        let Some(p) = index_of(r, &k) else { continue };
+        let mut o = &r[p + k.len()..];
+        if let Some(e) = o.iter().position(|&c| c == b'}') {
+            o = &o[..e];
+        }
+        let Some(t) = num_after(o, b"resets_at", false) else { continue };
+        let pc = num_after(o, b"used_percent", true).map_or(0.0, |v| crate::awk::num(&v));
+        let mi = num_after(o, b"window_minutes", false).map_or(0.0, |v| crate::awk::num(&v));
+        if pc > bp || (pc == bp && crate::awk::num(&t) > crate::awk::num(&bt)) {
+            bp = pc;
+            bt = t;
+            bm = mi;
+        }
+    }
+    if bp < 0.0 {
+        return None;
+    }
+    let k: &[u8] = if bm == 300.0 { b"five_hour" } else if bm == 10080.0 { b"seven_day" } else if (40000.0..=45000.0).contains(&bm) { b"monthly" } else { b"limit" };
+    Some((bt, k.to_vec()))
+}
+fn codex_dir() -> PathBuf {
+    match std::env::var_os("CODEX_HOME").filter(|v| !v.is_empty()) {
+        Some(v) => PathBuf::from(v),
+        None => PathBuf::from(std::env::var_os("HOME").unwrap_or_default()).join(".codex"),
+    }
+}
+/// codex_rollout DIR PID : the rollout that Codex has open, else the newest started in DIR (7 days, 40 at most)
+fn codex_rollout(dir: &[u8], pid: &[u8]) -> Option<PathBuf> {
+    let sd = codex_dir().join("sessions");
+    if !sd.is_dir() {
+        return None;
+    }
+    // grep -m 1 '/sessions/.*/rollout-[^/]*\.jsonl$'
+    let is_ro = |l: &[u8]| {
+        let base = &l[l.iter().rposition(|&c| c == b'/').map_or(0, |i| i + 1)..];
+        base.len() < l.len() && base.starts_with(b"rollout-") && base.ends_with(b".jsonl") && index_of(&l[..l.len() - base.len() - 1], b"/sessions/").is_some()
+    };
+    if digits(pid) {
+        let fd = PathBuf::from(format!("/proc/{}/fd", s(pid)));
+        let open: Vec<B> = if fd.is_dir() {
+            let mut v: Vec<PathBuf> = std::fs::read_dir(&fd).map(|r| r.flatten().map(|e| e.path()).collect()).unwrap_or_default();
+            v.sort();
+            v.iter().filter_map(|x| std::fs::read_link(x).ok()).map(|x| pb(&x)).collect()
+        } else if in_path("lsof").is_some() {
+            cmd_out("lsof", &["-n", "-P", "-b", "-w", "-a", "-p", &s(pid), "-d", "^txt,^mem", "-Fn"]).unwrap_or_default().split(|&c| c == b'\n').filter_map(|l| l.strip_prefix(b"n").map(|x| x.to_vec())).collect()
+        } else {
+            Vec::new()
+        };
+        if let Some(f) = open.iter().find(|l| is_ro(l)) {
+            let f = p(f);
+            if f.is_file() {
+                return Some(f);
+            }
+        }
+    }
+    if dir.is_empty() {
+        return None;
+    }
+    let want = cat(&[b"\"cwd\":", &json_s(dir)]);
+    let mut fs: Vec<(std::time::SystemTime, PathBuf)> = Vec::new();
+    let now = std::time::SystemTime::now();
+    let mut stack = vec![sd];
+    while let Some(d) = stack.pop() {
+        let Ok(r) = std::fs::read_dir(&d) else { continue };
+        for e in r.flatten() {
+            let Ok(ft) = e.file_type() else { continue };
+            let path = e.path();
+            if ft.is_dir() {
+                stack.push(path);
+            } else if ft.is_file() {
+                let nm = e.file_name().into_encoded_bytes();
+                let Ok(m) = e.metadata().and_then(|m| m.modified()) else { continue };
+                let age = now.duration_since(m).map_or(0, |a| a.as_secs() / 86400);
+                if nm.starts_with(b"rollout-") && nm.ends_with(b".jsonl") && age < 7 {
+                    fs.push((m, path));
+                }
+            }
+        }
+    }
+    fs.sort_by(|a, b| b.0.cmp(&a.0).then_with(|| a.1.cmp(&b.1)));
+    for (_, f) in fs.into_iter().take(40) {
+        let (b, _) = tail_lines(&f, 0);
+        let first = b.split(|&c| c == b'\n').next().unwrap_or(b"");
+        if index_of(first, &want).is_some() {
+            return Some(f);
+        }
+    }
+    None
+}
+/// codex_ctx DIR PID
+fn codex_ctx(dir: &[u8], pid: &[u8]) -> B {
+    let Some(f) = codex_rollout(dir, pid) else { return ctx_json(b"codex", b"", b"", b"", b"", None) };
+    let scan = |b: &[u8], cut: bool| -> (bool, B, B) {
+        let (mut t, mut c) = (&b""[..], &b""[..]);
+        for (i, l) in lines(b).enumerate() {
+            if cut && i == 0 {
+                continue;
+            }
+            if index_of(l, b"\"token_count\"").is_some() && index_of(l, b"\"last_token_usage\"").is_some() {
+                t = l;
+            }
+            if index_of(l, b"\"turn_context\"").is_some() {
+                c = l;
+            }
+        }
+        ((t.is_empty() || c.is_empty()) && cut, t.to_vec(), c.to_vec())
+    };
+    let (b, cut) = ctx_read_lines(&f, |b, cut| scan(b, cut).0);
+    let (_, line, c) = scan(&b, cut);
+    let m = str_of(b"model", &c);
+    let lim = codex_limit(&f);
+    if line.is_empty() {
+        return ctx_json(b"codex", b"", b"", b"rollout", &m, lim);
+    }
+    let u = num_of(b"total_tokens", &after_key(b"last_token_usage", &line));
+    let w = num_of(b"model_context_window", &line);
+    let mut o = ctx_json(b"codex", &u, &w, b"rollout", &m, lim.clone());
+    if !u.is_empty() && !w.is_empty() {
+        let pc = codex_pct(n(&u) as i64, n(&w) as i64).min(100).to_string();
+        let l = lim.map_or(B::new(), |(r, k)| cat(&[b", \"limit\": {\"until\": ", &r, b"000, \"kind\": ", &json_s(&k), b"}"]));
+        o = cat(&[b"{\"tool\": \"codex\", \"used\": ", &u, b", \"window\": ", &w, b", \"pct\": ", pc.as_bytes(), b", \"source\": \"rollout\", \"model\": ", &json_s(&m), &l, b"}\n"]);
+    }
+    o
+}
+/// claude_ctx's second way (no status line numbers): its own session's transcript (~/.claude/sessions/<pid>.json); None: bash's
+fn claude_transcript(pid: &[u8], dir: &[u8]) -> Option<B> {
+    let cd = claude_dir();
+    let j = chomp(std::fs::read(cd.join("sessions").join(format!("{}.json", s(pid)))).ok()?);
+    let sid = str_of(b"sessionId", &j);
+    let mut cwd = unjs(&str_of(b"cwd", &j));
+    if sid.is_empty() || !sid.iter().all(|c| c.is_ascii_alphanumeric() || *c == b'_' || *c == b'-') {
+        return None;
+    }
+    if cwd.is_empty() {
+        cwd = dir.to_vec();
+    }
+    if !cwd.is_ascii() {
+        return None; // (sed's [^A-Za-z0-9] in the locale's characters)
+    }
+    let mg: B = cwd.iter().map(|&c| if c.is_ascii_alphanumeric() { c } else { b'-' }).collect();
+    let t = cd.join("projects").join(s(&mg)).join(format!("{}.jsonl", s(&sid)));
+    if !t.is_file() {
+        return None; // (the folder's newest: ls -t)
+    }
+    let lim = claude_limit(&pb(&t));
+    let (b, cut) = ctx_read_lines(&t, |b, cut| claude_last_of(b, cut).0 == b"more");
+    let (which, line, cb) = claude_last_of(&b, cut);
+    let m = str_of(b"model", &line);
+    let mut w = setting_window(&m);
+    if w.is_empty() {
+        let mm = m.as_slice();
+        let big = mm.ends_with(b"[1m]") || [&b"opus-5"[..], b"opus-4-7", b"opus-4-8", b"sonnet-5", b"fable", b"mythos", b"haiku-5"].iter().any(|k| index_of(mm, k).is_some());
+        w = if big { b"1000000".to_vec() } else if mm.starts_with(b"claude-") || mm.starts_with(b"anthropic/") { b"200000".to_vec() } else { B::new() };
+    }
+    if which == b"cut" {
+        return Some(ctx_json(b"claude", &num_of(b"postTokens", &cb), &w, b"transcript", &m, lim));
+    }
+    if line.is_empty() {
+        return Some(ctx_json(b"claude", b"", b"", b"transcript", b"", lim));
+    }
+    let j = after_key(b"usage", &line);
+    let u = n(&num_of(b"input_tokens", &j)) + n(&num_of(b"cache_creation_input_tokens", &j)) + n(&num_of(b"cache_read_input_tokens", &j));
+    Some(ctx_json(b"claude", (u as i64).to_string().as_bytes(), &w, b"transcript", &m, lim))
+}
+
+/// kit context --pid PID [--tool T] [--dir D] [--detail [--fresh]]; 3: bash's (omp, another user's agent, a detail to work out)
 pub fn context_main(args: &[B]) -> i32 {
-    let (mut pid, mut tool) = (B::new(), B::new());
+    let (mut pid, mut tool, mut dir, mut detail, mut fresh) = (B::new(), B::new(), B::new(), false, false);
     let mut i = 0;
     while i < args.len() {
         match args[i].as_slice() {
             b"--pid" | b"--tool" | b"--dir" if i + 1 < args.len() => {
+                let v = args[i + 1].clone();
                 match args[i].as_slice() {
-                    b"--pid" => pid = args[i + 1].clone(),
-                    b"--tool" => tool = args[i + 1].clone(),
-                    _ => {}
+                    b"--pid" => pid = v,
+                    b"--tool" => tool = v,
+                    _ => dir = v,
                 }
                 i += 2;
+                continue;
             }
-            b"--detail" | b"--fresh" => return fallback("context-other"),
+            b"--detail" => detail = true,
+            b"--fresh" => fresh = true,
             _ => return fallback("context-other"),
         }
+        i += 1;
     }
     if !digits(&pid) {
         return fallback("context-other");
@@ -988,17 +1238,11 @@ pub fn context_main(args: &[B]) -> i32 {
         b"pi" => tool = b"omp".to_vec(),
         _ => {}
     }
-    if tool != b"claude" {
+    if tool == b"omp" || (pid != b"1" && !other_user(&pid).is_empty()) {
         return fallback("context-other");
     }
-    if pid != b"1" && !other_user(&pid).is_empty() {
-        return fallback("context-other");
-    }
+    let dir = || if dir.is_empty() { proc_cwd(&pid) } else { dir.clone() };
     let ctx = Kit::from_env().conf.join("ctx");
-    let pk = claude_parked(&pid);
-    if !ctx.join(format!("claude-{}.json", s(&pk))).is_file() {
-        return fallback("context-other"); // (claude_where, the folder's newest transcript: bash's)
-    }
     // the kept numbers (and details) of processes that are gone
     let mut fs: Vec<PathBuf> = std::fs::read_dir(&ctx).map(|r| r.flatten().map(|e| e.path()).collect()).unwrap_or_default();
     fs.sort();
@@ -1011,19 +1255,54 @@ pub fn context_main(args: &[B]) -> i32 {
         }
         let _ = std::fs::remove_file(&x);
     }
-    let f = ctx.join(format!("claude-{}.json", s(&pk)));
-    let Ok(j) = std::fs::read(&f) else { return fallback("context-other") };
-    let j = chomp(j);
-    let u = num_of(b"used", &j);
-    let m = str_of(b"model", &j);
-    let mut w = setting_window(&m);
-    if w.is_empty() {
-        w = num_of(b"window", &j);
+    let pk = if tool == b"claude" { claude_parked(&pid) } else { pid.clone() };
+    if detail {
+        // ctx_detail: the one kept a minute (KIT_CTX_DETAIL_TTL), else worked out (bash's)
+        let ttl: i64 = s(&env("KIT_CTX_DETAIL_TTL")).parse().unwrap_or(60);
+        let now = Sh::new(Kit::from_env().conf).now();
+        if !fresh {
+            if let Ok(j) = std::fs::read(ctx.join(format!("detail-{}.json", s(&pk)))) {
+                let j = chomp(j);
+                let at = num_of(b"at", &j);
+                let d = now - n(&at) as i64;
+                if !at.is_empty() && d < ttl && d >= 0 && str_of(b"tool", &j) == tool {
+                    put(false, &cat(&[&j, b"\n"]));
+                    return 0;
+                }
+            }
+        }
+        return fallback("context-other");
     }
-    let t = str_of(b"transcript", &j);
-    let tf = p(&t);
-    let (which, _, cb) = if tf.is_file() { claude_last(&tf) } else { (B::new(), B::new(), B::new()) };
-    let out = if which == b"cut" { ctx_json(b"claude", &num_of(b"postTokens", &cb), &w, b"compacted", &m, claude_limit(&t)) } else { ctx_json(b"claude", &u, &w, b"statusline", &m, claude_limit(&t)) };
+    let out = match tool.as_slice() {
+        b"claude" => {
+            let f = ctx.join(format!("claude-{}.json", s(&pk)));
+            match std::fs::read(&f) {
+                Ok(j) => {
+                    let j = chomp(j);
+                    let u = num_of(b"used", &j);
+                    let m = str_of(b"model", &j);
+                    let mut w = setting_window(&m);
+                    if w.is_empty() {
+                        w = num_of(b"window", &j);
+                    }
+                    let t = str_of(b"transcript", &j);
+                    let tf = p(&t);
+                    let (which, _, cb) = if tf.is_file() { let (b, cut) = tail_lines(&tf, 1048576); claude_last_of(&b, cut) } else { (B::new(), B::new(), B::new()) };
+                    if which == b"cut" {
+                        ctx_json(b"claude", &num_of(b"postTokens", &cb), &w, b"compacted", &m, claude_limit(&t))
+                    } else {
+                        ctx_json(b"claude", &u, &w, b"statusline", &m, claude_limit(&t))
+                    }
+                }
+                Err(_) => match claude_transcript(&pk, &dir()) {
+                    Some(o) => o,
+                    None => return fallback("context-other"), // (the daemon's roster, the folder's newest transcript: bash's)
+                },
+            }
+        }
+        b"codex" => codex_ctx(&dir(), &pk),
+        _ => ctx_json(b"", b"", b"", b"", b"", None),
+    };
     put(false, &out);
     0
 }
