@@ -19,6 +19,8 @@ pub mod pending;
 pub mod pend_ans;
 pub mod rest;
 pub mod push;
+#[cfg(unix)]
+pub mod push_send;
 pub mod sh;
 pub mod status;
 pub mod stop;

@@ -1,5 +1,5 @@
 //! kit push --status [--to SOURCE] [--json] (unix/kit's push_status): each push's progress, read only (the panel asks every
-//! 2 s). The rest of kit push is bash's: exit 3 (tests/rs-todo.txt [push-args]).
+//! 2 s); kit push --auto (push_auto); the words kit push takes. The sending itself: push_send.rs.
 use crate::card::B;
 use std::path::PathBuf;
 
@@ -9,7 +9,7 @@ fn cat(a: &[&[u8]]) -> B {
 
 /// json.awk -v get=KEY FILE, a key at the top: Some(its raw text) when it is a string, number, true, false or null;
 /// Some(None) when it is an object or array; None: not there, or the file is not JSON to json.awk
-fn json_get(d: &[u8], key: &[u8]) -> Option<Option<B>> {
+pub(crate) fn json_get(d: &[u8], key: &[u8]) -> Option<Option<B>> {
     let d = d.strip_prefix(b"\xef\xbb\xbf").unwrap_or(d);
     let mut t: Vec<&[u8]> = Vec::new();
     let mut i = 0;
@@ -166,36 +166,57 @@ fn push_live(d: &[u8], now: Option<i64>) -> bool {
         && now.map_or(true, |now| digits(&b) && num(&b).is_some_and(|b| now as i128 * 1000 - b <= 45000))
 }
 
-/// kit-rs push --status [--to SOURCE] [--json] | --auto [--force] [--json]
+/// die_c CODE MSG before anything else was done (no progress file, no lock): said, and with --json on stdout too; 1
+pub(crate) fn die_now(json: bool, code: &str, m: &[u8]) -> i32 {
+    crate::sh::put(true, &cat(&[b"kit: ", m, b"\n"]));
+    if json {
+        crate::sh::json_out(true);
+        crate::sh::put(false, &cat(&[b"{\"error\": {\"code\": ", &crate::sh::json_s(code.as_bytes()), b", \"message\": ", &crate::sh::json_s(m), b"}}\n"]));
+    }
+    1
+}
+
+/// kit-rs push [--to SOURCE] [--dry-run] [--json] | --status [--to SOURCE] [--json] | --auto [--force] [--json] (cmd_push's
+/// words, its usage errors too); the sending: push_send.rs
 pub fn main(a: &[B]) -> i32 {
-    let no = || crate::task_w::fallback("push-args");
-    let (mut to, mut st, mut auto, mut force, mut json) = (None, false, false, false, false);
+    let json = a.iter().any(|x| x == b"--json"); // (unix/kit's json_mode: any --json, a --to's too)
+    let usage = |m: &str| die_now(json, "usage", m.as_bytes());
+    let u = "用法：kit push [--to 來源] [--dry-run] [--json] | kit push --status [--to 來源] [--json] | kit push --auto [--force] [--json]";
+    let (mut to, mut dry, mut st, mut auto, mut force) = (B::new(), false, false, false, false);
     let mut i = 0;
     while i < a.len() {
         match a[i].as_slice() {
-            b"--to" if i + 1 < a.len() => {
-                to = Some(a[i + 1].clone());
+            b"--to" => {
+                let Some(t) = a.get(i + 1) else { return usage("--to 後面要接來源") };
+                to = t.clone();
                 i += 1;
             }
+            b"--dry-run" => dry = true,
             b"--status" => st = true,
             b"--auto" => auto = true,
             b"--force" => force = true,
-            b"--json" => json = true,
-            _ => return no(), // (--dry-run, kit push itself, words bash says no to)
+            b"--json" => {}
+            _ => return usage(u),
         }
         i += 1;
     }
-    if st && !auto && !force {
-        return status(to.unwrap_or_default(), json);
+    if st {
+        return if dry || auto || force { usage(u) } else { status(to, json) };
     }
-    if auto && !st && to.is_none() {
-        return auto_main(force, json);
+    if auto {
+        return if dry || !to.is_empty() { usage(u) } else { auto_main(force, json) };
     }
-    no()
+    if force {
+        return usage(u);
+    }
+    #[cfg(unix)]
+    return crate::push_send::send(&to, dry, json);
+    #[cfg(windows)]
+    crate::task_w::fallback("push-odd") // (kit.ps1 sends on Windows)
 }
 
 fn status(to: B, json: bool) -> i32 {
-    let no = || crate::task_w::fallback("push-args");
+    let no = || crate::task_w::fallback("push-odd");
     let k = crate::Kit::from_env();
     let now = k.now as i64;
     let mut n = to;
@@ -273,16 +294,16 @@ fn in_10min(p: &std::path::Path, now: f64) -> bool {
     }
 }
 /// ITEM_RE: the files kit push sends
-fn item_file(f: &[u8]) -> bool {
+pub(crate) fn item_file(f: &[u8]) -> bool {
     let one = |s: &[u8], pre: &[u8], suf: &[u8]| s.strip_prefix(pre).and_then(|x| x.strip_suffix(suf)).is_some_and(|x| !x.is_empty() && !x.contains(&b'/'));
     let two = |s: &[u8], pre: &[u8]| s.strip_prefix(pre).and_then(|x| x.iter().position(|&c| c == b'/').map(|i| (i, x))).is_some_and(|(i, x)| i > 0 && i + 1 < x.len());
     one(f, b"rules/", b".md") || two(f, b"skills/") || two(f, b"plugins/") || one(f, b"mcp/", b".yaml") || one(f, b"agents/", b".md") || f == b"third_party.lock" || f == b"descriptions-zh.txt"
 }
-fn git(d: &[u8], a: &[&str]) -> Option<std::process::Output> {
+pub(crate) fn git(d: &[u8], a: &[&str]) -> Option<std::process::Output> {
     std::process::Command::new("git").args(a).current_dir(PathBuf::from(unsafe { std::ffi::OsStr::from_encoded_bytes_unchecked(d) })).stdin(std::process::Stdio::null()).stderr(std::process::Stdio::null()).output().ok()
 }
 /// collect_only_yaml (in D): kit.yaml differs from the last commit only in collect_sources
-fn collect_only_yaml(d: &[u8]) -> bool {
+pub(crate) fn collect_only_yaml(d: &[u8]) -> bool {
     fn strip(x: &[u8]) -> B {
         let (mut o, mut s) = (B::new(), false);
         let body = x.strip_suffix(b"\n").unwrap_or(x);
@@ -346,7 +367,7 @@ fn send_files(d: &[u8]) -> Vec<B> {
 /// one sent by unix/kit's own kit push --to (KIT_RS_SH), as bash does
 fn auto_main(force: bool, json: bool) -> i32 {
     use std::io::Write;
-    let Some(sh) = std::env::var_os("KIT_RS_SH").filter(|v| !v.is_empty()) else { return crate::task_w::fallback("push-args") };
+    let Some(sh) = std::env::var_os("KIT_RS_SH").filter(|v| !v.is_empty()) else { return crate::task_w::fallback("push-odd") };
     let k = crate::Kit::from_env();
     let quiet = std::env::var_os("QUIET").is_some_and(|v| !v.is_empty());
     let say = |m: &[u8]| {
@@ -375,12 +396,12 @@ fn auto_main(force: bool, json: bool) -> i32 {
         return 0;
     }
     if !k.conf.join("machine.yaml").is_file() {
-        return crate::task_w::fallback("push-args"); // (need_init: bash says it)
+        return die_now(json, "not_init", "還沒設定：先打  kit init <網址或資料夾>".as_bytes());
     }
     let mut ck = crate::check::Ck::from_env();
-    let Ok(dirs) = ck.src_dirs_pub() else { return crate::task_w::fallback("push-args") };
+    let Ok(dirs) = ck.src_dirs_pub() else { return crate::task_w::fallback("push-odd") };
     if std::fs::create_dir_all(&pst).and_then(|_| std::fs::write(&stamp, b"")).is_err() {
-        return crate::task_w::fallback("push-args"); // (bash says it cannot write there)
+        return die_now(json, "error", &cat(&["寫不進 ".as_bytes(), pst.as_os_str().as_encoded_bytes()]));
     }
     let _ = std::io::stderr().lock().write_all(&ck.err);
     let tmp = std::env::temp_dir().join(format!("kit-auto.{}", std::process::id()));

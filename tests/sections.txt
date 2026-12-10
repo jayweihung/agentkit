@@ -63,12 +63,12 @@ signed plugins : unix/kit:cmd_approve
 export-self : unix/kit:kit_repo unix/kit:export_skip unix/kit:mask_paths unix/kit:install_md unix/kit:cmd_export_self
     windows/kit.ps1:Kit-Repo windows/kit.ps1:Export-Skip windows/kit.ps1:Install-Md windows/kit.ps1:Mask-Path
     windows/kit.ps1:Cmd-ExportSelf
-push push-direct push-auto review : unix/kit:push_urls unix/kit:check_push_urls unix/kit:url_path unix/kit:push_items
+push push-direct push-auto review rs-push : unix/kit:push_urls unix/kit:check_push_urls unix/kit:url_path unix/kit:push_items
     unix/kit:git_add_commit unix/kit:author_check unix/kit:token_file_ok unix/kit:push_direct unix/kit:push_json
     unix/kit:cmd_push windows/kit.ps1:Push-Urls windows/kit.ps1:Check-PushUrls windows/kit.ps1:Url-Path
     windows/kit.ps1:Push-Items windows/kit.ps1:Git-AddCommit windows/kit.ps1:Author-Check windows/kit.ps1:Rev-Count
     windows/kit.ps1:Push-Direct windows/kit.ps1:Push-Json windows/kit.ps1:Cmd-Push
-push-auto : unix/kit:push_st unix/kit:push_beat unix/kit:push_live unix/kit:push_status unix/kit:push_auto unix/kit:push_auto_bg
+push-auto rs-push : unix/kit:push_st unix/kit:push_beat unix/kit:push_live unix/kit:push_status unix/kit:push_auto unix/kit:push_auto_bg
     windows/kit.ps1:Push-St windows/kit.ps1:Push-Beat windows/kit.ps1:Push-Live windows/kit.ps1:Push-Status
     windows/kit.ps1:Push-Auto windows/kit.ps1:Push-AutoBg
 list-json : unix/kit:has_cjk unix/kit:cmd_describe windows/kit.ps1:Item-Src windows/kit.ps1:Has-Cjk
@@ -106,5 +106,5 @@ task task2 task3 task4 task5 task6 task7 task8 task9 task10 task11 task12 office
     windows/kit.ps1:Event-* windows/kit.ps1:Cmd-Event
 office : unix/kit:office_* unix/kit:cmd_office windows/kit.ps1:Office-* windows/kit.ps1:Cmd-Office
 ask-then task task2 task3 task4 task5 task6 task7 task8 task9 task10 task11 task12 : unix/kit:said_nudge windows/kit.ps1:Said-Nudge
-rs rs-write rs-office task task2 task3 task4 task5 task6 task7 task8 task9 task10 task11 task12 mech list-json api : rs/* unix/kit:rs_try unix/kit:rs_run tests/sh/rs.sh tests/sh/rs-write.sh tests/sh/rs-gold.txt tests/sh/rs-write-gold.txt
+rs rs-write rs-office rs-push task task2 task3 task4 task5 task6 task7 task8 task9 task10 task11 task12 mech list-json api : rs/* unix/kit:rs_try unix/kit:rs_run tests/sh/rs.sh tests/sh/rs-write.sh tests/sh/rs-push.sh tests/sh/rs-gold.txt tests/sh/rs-write-gold.txt
 rs-hooks : tests/sh/rs-hooks-gold.txt

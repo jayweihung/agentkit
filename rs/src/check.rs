@@ -816,7 +816,7 @@ fn read3(s: &[u8]) -> (B, B, B) {
     (a, b, t.to_vec())
 }
 /// url_host: the scheme, user@, and from : or / on taken off, lower case
-fn url_host(u: &[u8]) -> B {
+pub(crate) fn url_host(u: &[u8]) -> B {
     let mut s = u;
     // ^[A-Za-z][A-Za-z0-9+.-]*://
     if s.first().is_some_and(|c| c.is_ascii_alphabetic()) {

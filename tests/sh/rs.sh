@@ -398,7 +398,7 @@ for d in 1 2; do for a in "--status --json" "--status" "--status --to b --json" 
 x=$(pr "$RS" --status --json)
 check "kit push --status: kit-rs the same bytes as bash (done, running, stalled, not JSON, --to)" '[ $er = 0 ] && printf "%s" "$x" | grep -q "\"source\": \"b\".*\"stalled\": false" && printf "%s" "$x" | grep -q "\"source\": \"c\".*\"stalled\": true"'
 x=$(pr "$RS" --status --auto); y=$(pr off --status --auto)
-check "kit push --status --auto: kit-rs says 3 (push-args), bash says how to use it" '[ "$x" = "$y" ] && grep -q "^push-args" "$T/ps.fall"'
+check "kit push --status --auto: kit-rs says how to use it, as bash" '[ "$x" = "$y" ] && ! grep -q "push --status --auto" "$T/ps.fall"'
 [ -z "${KIT_RS_LOG:-}" ] || cat "$T/ps.fall" >> "$KIT_RS_LOG"
 
 # ---------- kit push --auto (rs/src/push.rs): at most every 10 minutes, the same words; each source sent by unix/kit's kit push ----------
@@ -409,7 +409,7 @@ er=0; for a in "--auto --force --json" "--auto --json" "--auto" "--auto --force"
 x=$(pa "$RS" --auto --json)
 check "kit push --auto: kit-rs the same as bash (throttled, nothing to send, --force)" '[ $er = 0 ] && printf "%s" "$x" | grep -qx "{\"throttled\": true, \"sources\": \[\]}"'
 x=$(pa "$RS" --auto --to x); y=$(pa off --auto --to x)
-check "kit push --auto --to: kit-rs says 3 (push-args), bash says how to use it" '[ "$x" = "$y" ] && grep -q "^push-args" "$T/pa.fall"'
+check "kit push --auto --to: kit-rs says how to use it, as bash" '[ "$x" = "$y" ] && ! grep -q "push --auto" "$T/pa.fall"'
 [ -z "${KIT_RS_LOG:-}" ] || cat "$T/pa.fall" >> "$KIT_RS_LOG"
 
 # ---------- kit sync --hook (rs/src/sync.rs): nothing to sync (synced in the last 10 minutes, not set up): kit-rs; a sync due: bash ----------
