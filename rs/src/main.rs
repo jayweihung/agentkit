@@ -57,6 +57,13 @@ fn main() {
     if !raw.is_empty() && matches!(raw[0].as_slice(), b"check" | b"check-dirs") {
         std::process::exit(if raw[0] == b"check" { kit_rs::check::main(&raw[1..]) } else { kit_rs::check::dirs_main(&raw[1..]) }); // kit check, check_dirs (check.rs)
     }
+    // Claude's status line and hooks (hooks.rs): what they hand over on stdin, their words straight out
+    match raw.first().map(|x| x.as_slice()) {
+        Some(b"statusline") => std::process::exit(kit_rs::hooks::statusline_main()),
+        Some(b"subagent-hook") => std::process::exit(kit_rs::hooks::subagent_main()),
+        Some(b"handoff-hook") => std::process::exit(kit_rs::hooks::handoff_main()),
+        _ => {}
+    }
     let a: Vec<String> = std::env::args().skip(1).collect();
     let a: Vec<&str> = a.iter().map(|s| s.as_str()).collect();
     // kit office mine, kit channel list|show: on the cards' machine (cmd_office's, cmd_channel's far part), its words printed here

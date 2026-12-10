@@ -8,6 +8,7 @@ pub mod hook;
 pub mod office;
 pub mod check;
 pub mod list;
+pub mod hooks;
 pub mod pending;
 pub mod pend_ans;
 pub mod rest;

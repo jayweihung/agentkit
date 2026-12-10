@@ -19,3 +19,4 @@ describe, approve, export-self, run, install-deps, install-tool, init, uninstall
 [list-json] kit list --json: worked out by bash (cmd_list_json, list_fields for --fields, its errors); kit-rs gives the one list_cached kept, when nothing it reads changed since
 [push-args] kit push: sending, --auto, --dry-run and its usage errors are bash's (kit-rs does --status only)
 kit sync, add, rm, new, collect, push (sending, --auto, --dry-run), files, open, used, tools, outdated, diff, update; kit list (text, --fields, working --json out: cmd_list_json): not in kit-rs (kit check, check_dirs, kit list --json from its cache, kit push --status are)
+[omp-handoff] handoff-hook: an omp session's transcript (omp_ctx: its session's numbers, omp_window's sqlite3): unix/kit reads the hook's stdin again

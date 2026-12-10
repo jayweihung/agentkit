@@ -1,0 +1,759 @@
+//! Claude's (and Codex's) hooks and status line in Rust (#291): kit statusline, kit subagent-hook, kit handoff-hook; the same
+//! bytes out and the same files as unix/kit's. unix/kit hands them over before it reads the rest of itself (they run on every
+//! update of the status line, every prompt, every sub-agent). Exit 3 (nothing said or written): an omp session (handoff-hook).
+
+use crate::card::Card;
+use crate::sh::*;
+use crate::task_w::fallback;
+use crate::Kit;
+use std::io::Read;
+use std::path::{Path, PathBuf};
+use std::process::{Command, Stdio};
+
+fn env(k: &str) -> B {
+    std::env::var_os(k).map(|v| v.into_encoded_bytes()).unwrap_or_default()
+}
+fn stdin_all() -> B {
+    let mut b = B::new();
+    let _ = std::io::stdin().read_to_end(&mut b);
+    b
+}
+/// $(...): the new lines at the end taken off
+fn chomp(mut b: B) -> B {
+    while b.last() == Some(&b'\n') {
+        b.pop();
+    }
+    b
+}
+fn claude_dir() -> PathBuf {
+    match std::env::var_os("CLAUDE_CONFIG_DIR").filter(|v| !v.is_empty()) {
+        Some(v) => PathBuf::from(v),
+        None => PathBuf::from(std::env::var_os("HOME").unwrap_or_default()).join(".claude"),
+    }
+}
+/// unix/kit's $$: the bash that ran this (KIT_RS_PID, else this one's parent)
+fn kit_pid() -> i64 {
+    s(&env("KIT_RS_PID")).parse::<i64>().unwrap_or(std::os::unix::process::parent_id() as i64)
+}
+
+// ---------- awk's match() on what Claude hands over (LC_ALL=C), [ \t\r\n] its blanks ----------
+fn aws(c: u8) -> bool {
+    matches!(c, b' ' | b'\t' | b'\r' | b'\n')
+}
+/// "K"[ \t\r\n]*:[ \t\r\n]* at i: where its match ends
+fn key_at(s: &[u8], i: usize, k: &[u8]) -> Option<usize> {
+    let r = &s[i..];
+    if r.len() < k.len() + 2 || r[0] != b'"' || &r[1..1 + k.len()] != k || r[1 + k.len()] != b'"' {
+        return None;
+    }
+    let mut q = i + k.len() + 2;
+    while q < s.len() && aws(s[q]) {
+        q += 1;
+    }
+    if s.get(q) != Some(&b':') {
+        return None;
+    }
+    q += 1;
+    while q < s.len() && aws(s[q]) {
+        q += 1;
+    }
+    Some(q)
+}
+/// the leftmost "K": whose value F takes: F's result
+fn first<T>(s: &[u8], k: &[u8], f: impl Fn(usize) -> Option<T>) -> Option<T> {
+    (0..s.len()).find_map(|i| key_at(s, i, k).and_then(&f))
+}
+fn digits_at(s: &[u8], q: usize) -> usize {
+    s[q..].iter().take_while(|c| c.is_ascii_digit()).count()
+}
+/// after(s, k): the text after the last "K":, else all of it
+fn after<'a>(s: &'a [u8], k: &[u8]) -> &'a [u8] {
+    let (mut p, mut i) = (None, 0);
+    while i < s.len() {
+        match key_at(s, i, k) {
+            Some(e) => {
+                p = Some(e);
+                i = e;
+            }
+            None => i += 1,
+        }
+    }
+    p.map_or(s, |p| &s[p..])
+}
+/// num(s, k): the digits of the first "K": followed by some
+fn num(s: &[u8], k: &[u8]) -> B {
+    first(s, k, |q| {
+        let n = digits_at(s, q);
+        (n > 0).then(|| s[q..q + n].to_vec())
+    })
+    .unwrap_or_default()
+}
+/// str(s, k): the first "K": "..." (no escapes: up to the next ")
+fn str_(s: &[u8], k: &[u8]) -> B {
+    first(s, k, |q| {
+        if s.get(q) != Some(&b'"') {
+            return None;
+        }
+        let e = s[q + 1..].iter().position(|&c| c == b'"')?;
+        Some(s[q + 1..q + 1 + e].to_vec())
+    })
+    .unwrap_or_default()
+}
+/// "used_percentage": N[.N] (the first) as sprintf("%d", v + 0.5)
+fn pct_of(s: &[u8]) -> B {
+    first(s, b"used_percentage", |q| {
+        let mut n = digits_at(s, q);
+        if n == 0 {
+            return None;
+        }
+        if s.get(q + n) == Some(&b'.') && digits_at(s, q + n + 1) > 0 {
+            n += 1 + digits_at(s, q + n + 1);
+        }
+        let v: f64 = std::str::from_utf8(&s[q..q + n]).ok()?.parse().ok()?;
+        Some(((v + 0.5) as i64).to_string().into_bytes())
+    })
+    .unwrap_or_default()
+}
+fn n(b: &[u8]) -> f64 {
+    crate::awk::num(b)
+}
+
+// ---------- grep -oE on each line (str_of, num_of): [[:space:]] without the new line ----------
+fn gsp(c: u8) -> bool {
+    matches!(c, b' ' | b'\t' | b'\r' | 0x0b | 0x0c)
+}
+fn gkey_at(l: &[u8], i: usize, k: &[u8]) -> Option<usize> {
+    let r = &l[i..];
+    if r.len() < k.len() + 2 || r[0] != b'"' || &r[1..1 + k.len()] != k || r[1 + k.len()] != b'"' {
+        return None;
+    }
+    let mut q = i + k.len() + 2;
+    while q < l.len() && gsp(l[q]) {
+        q += 1;
+    }
+    if l.get(q) != Some(&b':') {
+        return None;
+    }
+    q += 1;
+    while q < l.len() && gsp(l[q]) {
+        q += 1;
+    }
+    Some(q)
+}
+/// str_of KEY JSON : the first "KEY": "value" on a line, its value
+pub fn str_of(k: &[u8], j: &[u8]) -> B {
+    for l in j.split(|&c| c == b'\n') {
+        for i in 0..l.len() {
+            if let Some(q) = gkey_at(l, i, k) {
+                if l.get(q) == Some(&b'"') {
+                    if let Some(e) = l[q + 1..].iter().position(|&c| c == b'"') {
+                        return l[q + 1..q + 1 + e].to_vec();
+                    }
+                }
+            }
+        }
+    }
+    B::new()
+}
+/// num_of KEY JSON : the first "KEY": N on a line, its whole part
+pub fn num_of(k: &[u8], j: &[u8]) -> B {
+    for l in j.split(|&c| c == b'\n') {
+        for i in 0..l.len() {
+            if let Some(q) = gkey_at(l, i, k) {
+                let d = l[q..].iter().take_while(|c| c.is_ascii_digit()).count();
+                if d > 0 {
+                    return l[q..q + d].to_vec();
+                }
+            }
+        }
+    }
+    B::new()
+}
+/// after_key KEY TEXT : each line from after its last "KEY": (sed's greedy .*)
+fn after_key(k: &[u8], t: &[u8]) -> B {
+    let mut o = B::new();
+    for (x, l) in t.split(|&c| c == b'\n').enumerate() {
+        if x > 0 {
+            o.push(b'\n');
+        }
+        let e = (0..l.len()).rev().find_map(|i| gkey_at(l, i, k));
+        o.extend_from_slice(e.map_or(l, |e| &l[e..]));
+    }
+    o
+}
+
+// ---------- settings.json (json_get) ----------
+/// json_get FILE PATH | tr -d '" ' : the leaf at PATH (keys joined by .); an object or array there: "{" (not a number)
+fn json_get_leaf(leaves: &[(Vec<B>, B)], path: &[u8]) -> B {
+    let want: Vec<&[u8]> = path.split(|&c| c == b'.').collect();
+    for (k, v) in leaves {
+        if k.len() >= want.len() && k.iter().zip(&want).all(|(a, b)| a.as_slice() == *b) {
+            return if k.len() == want.len() { v.iter().copied().filter(|&c| c != b'"' && c != b' ').collect() } else { b"{".to_vec() };
+        }
+    }
+    B::new()
+}
+/// setting_window MODEL : the window settings.json's autoCompactWindow sets for it (modelSettings.<model>, else the top one)
+fn setting_window(model: &[u8]) -> B {
+    let Ok(j) = std::fs::read(claude_dir().join("settings.json")) else { return B::new() };
+    let m = model.strip_suffix(b"[1m]").unwrap_or(model);
+    let l = leaves(&j);
+    let mut w = json_get_leaf(&l, &cat(&[b"modelSettings.", m, b".autoCompactWindow"]));
+    if w.is_empty() {
+        w = json_get_leaf(&l, b"autoCompactWindow");
+    }
+    if digits(&w) {
+        w
+    } else {
+        B::new()
+    }
+}
+
+// ---------- processes ----------
+/// claude_pid : the Claude above unix/kit's parent (8 at most)
+fn claude_pid() -> Option<i64> {
+    let t = ps_table();
+    let top = s(&env("KIT_PROC_TOP")).parse::<i64>().unwrap_or(0);
+    let me = kit_pid();
+    let mut p = t.iter().find(|x| x.0 == me)?.1;
+    for _ in 0..8 {
+        if p <= 1 {
+            break;
+        }
+        let r = t.iter().find(|x| x.0 == p)?;
+        if matches!(r.2.as_slice(), b"claude" | b"claude.exe") || matches!(r.3.as_slice(), b"claude" | b"claude.js" | b"cli.js") {
+            return Some(p);
+        }
+        p = if p == top { 0 } else { r.1 };
+    }
+    None
+}
+/// unix/kit's $PPID
+fn kit_ppid() -> i64 {
+    cmd_out("ps", &["-o", "ppid=", "-p", &kit_pid().to_string()]).map(|v| n(&v) as i64).unwrap_or(0)
+}
+fn tty_of(p: i64) -> B {
+    let t: B = cmd_out("ps", &["-o", "tty=", "-p", &p.to_string()]).unwrap_or_default().into_iter().filter(|&c| c != b' ').collect();
+    if matches!(t.as_slice(), b"" | b"?" | b"??") {
+        B::new()
+    } else {
+        t
+    }
+}
+/// tab_of_parents : the KIT_TAB or HC_TERMINAL_ID of the nearest parent on a terminal that has one
+fn tab_of_parents() -> B {
+    if env("KIT_TAB_PARENTS") == b"0" || !env("KIT_TASKS_HERE").is_empty() {
+        return B::new();
+    }
+    let mut p = kit_ppid();
+    for _ in 0..12 {
+        if p <= 1 {
+            break;
+        }
+        if !tty_of(p).is_empty() {
+            let e = proc_env(p.to_string().as_bytes());
+            let get = |k: &[u8]| e.split(|&c| c == b'\n').find_map(|l| l.strip_prefix(k).map(|v| v.to_vec())).unwrap_or_default();
+            let mut t = get(b"KIT_TAB=");
+            if t.is_empty() {
+                t = get(b"HC_TERMINAL_ID=");
+            }
+            if !t.is_empty() {
+                return t;
+            }
+        }
+        p = proc_ppid(p);
+    }
+    B::new()
+}
+
+struct Top(Option<B>);
+impl Top {
+    fn get(&mut self) -> B {
+        self.0.get_or_insert_with(tab_of_parents).clone()
+    }
+}
+
+/// herdr_state STATE : Claude's state to Herdr (OSC 7501 on the terminal of the first parent that has one)
+fn herdr_state(st: &str, top: &mut Top) {
+    if env("CLAUDECODE") != b"1" || (env("HC_TERMINAL_ID").is_empty() && top.get().is_empty()) {
+        return;
+    }
+    let (mut p, mut t) = (kit_ppid(), B::new());
+    for _ in 0..6 {
+        if p <= 1 {
+            break;
+        }
+        t = tty_of(p);
+        if !t.is_empty() {
+            break;
+        }
+        p = proc_ppid(p);
+    }
+    if t.is_empty() {
+        return;
+    }
+    let dev = crate::sh::p(&cat(&[b"/dev/", &t]));
+    if let Ok(mut f) = std::fs::OpenOptions::new().write(true).open(dev) {
+        use std::io::Write;
+        let _ = write!(f, "\x1b]7501;state={st}:app=claude-code\x1b\\");
+    }
+}
+/// mkdir -p DIR; printf ... > DIR/.NAME.$$ && mv -f it DIR/NAME (errors: nothing)
+fn put_file(dir: &Path, tmp: &str, name: &str, b: &[u8]) {
+    if std::fs::create_dir_all(dir).is_err() {
+        return;
+    }
+    let t = dir.join(tmp);
+    if std::fs::write(&t, b).is_ok() {
+        let _ = std::fs::rename(&t, dir.join(name));
+    }
+}
+
+/// kit statusline : what Claude's statusLine runs (stdin: what Claude hands over)
+pub fn statusline_main() -> i32 {
+    let mut j = B::new();
+    let raw = stdin_all();
+    for l in lines(&raw) {
+        j.extend_from_slice(l);
+        j.push(b'\n');
+    }
+    let j = j.as_slice();
+    let mut pct = pct_of(j);
+    let mut u = B::new();
+    if let Some(i) = index_of(j, b"\"current_usage\"") {
+        if j[i..].contains(&b'{') {
+            let c = after(j, b"current_usage");
+            if !c.starts_with(b"null") {
+                let v = n(&num(c, b"input_tokens")) + n(&num(c, b"cache_creation_input_tokens")) + n(&num(c, b"cache_read_input_tokens"));
+                u = (v as i64).to_string().into_bytes();
+            }
+        }
+    }
+    let mut d = str_(j, b"project_dir");
+    if d.is_empty() {
+        d = str_(j, b"cwd");
+    }
+    let mut lim = B::new();
+    if index_of(j, b"\"rate_limits\"").is_some() {
+        let r = after(j, b"rate_limits");
+        let mut ws = B::new();
+        for (w, m) in [(&b"five_hour"[..], "300"), (&b"seven_day"[..], "10080")] {
+            if index_of(r, &cat(&[b"\"", w, b"\""])).is_none() {
+                continue;
+            }
+            let mut o = after(r, w);
+            if let Some(e) = o.iter().position(|&c| c == b'}') {
+                o = &o[..e];
+            }
+            let p = pct_of(o);
+            let t = num(o, b"resets_at");
+            if p.is_empty() {
+                continue;
+            }
+            if !ws.is_empty() {
+                ws.extend_from_slice(b", ");
+            }
+            let rs: B = if t.is_empty() { b"null".to_vec() } else { cat(&[&t, b"000"]) };
+            ws.extend_from_slice(&cat(&[b"{\"id\": \"", w, b"\", \"pct\": ", &p, b", \"minutes\": ", m.as_bytes(), b", \"resets_at\": ", &rs, b"}"]));
+        }
+        if !ws.is_empty() {
+            let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs()).unwrap_or(0); // (awk's srand(): the clock, not the tests' date)
+            lim = cat(&[format!("{{\"at\": {now}000, \"windows\": [").as_bytes(), &ws, b"]}"]);
+        }
+    }
+    let mut w = num(j, b"context_window_size");
+    let sid = str_(j, b"session_id");
+    let model = str_(after(j, b"model"), b"id");
+    let name = str_(j, b"display_name");
+    let tp = str_(j, b"transcript_path");
+    // (bash reads them back with IFS=US read: a field holding a US or a new line would shift them; JSON has neither)
+    let ctx = Kit::from_env().conf.join("ctx");
+    let me = std::process::id();
+    if let Some(pid) = claude_pid() {
+        let or_null = |x: &B| if x.is_empty() { b"null".to_vec() } else { x.clone() };
+        let b = cat(&[
+            format!("{{\"pid\": {pid}, \"session\": ").as_bytes(),
+            &json_s(&sid),
+            b", \"used\": ",
+            &or_null(&u),
+            b", \"window\": ",
+            &or_null(&w),
+            b", \"pct\": ",
+            &or_null(&pct),
+            b", \"model\": ",
+            &json_s(&model),
+            b", \"transcript\": \"",
+            &tp,
+            b"\", \"cwd\": \"",
+            &d,
+            b"\"}\n",
+        ]);
+        put_file(&ctx, &format!(".claude-{pid}.{me}"), &format!("claude-{pid}.json"), &b);
+    }
+    if !lim.is_empty() {
+        put_file(&ctx, &format!(".claude-usage.{me}"), "claude-usage.json", &cat(&[&lim, b"\n"]));
+    }
+    let st = std::fs::read(claude_dir().join("settings.json")).unwrap_or_default();
+    if index_of(&st, b"autoCompactWindow").is_some() {
+        let sw = setting_window(&model);
+        if !sw.is_empty() && sw != w && !u.is_empty() {
+            w = sw;
+            let (uu, ww) = (n(&u) as i64, n(&w) as i64);
+            if ww != 0 {
+                pct = ((uu * 100 + ww / 2) / ww).to_string().into_bytes();
+            }
+        }
+    }
+    if pct.is_empty() && !u.is_empty() && !w.is_empty() && n(&w) > 0.0 {
+        let (uu, ww) = (n(&u) as i64, n(&w) as i64);
+        pct = ((uu * 100 + ww / 2) / ww).to_string().into_bytes();
+    }
+    let name: &[u8] = if name.is_empty() { b"Claude" } else { &name };
+    let out = if !pct.is_empty() && !w.is_empty() {
+        cat(&[name, " · context ".as_bytes(), &pct, "%（".as_bytes(), (n(&u) as i64 / 1000).to_string().as_bytes(), "k / ".as_bytes(), (n(&w) as i64 / 1000).to_string().as_bytes(), "k）\n".as_bytes()])
+    } else {
+        cat(&[name, b"\n"])
+    };
+    put(false, &out);
+    0
+}
+
+/// kit subagent-hook : Claude's SubagentStop: kit event on subagent-<its agent_id> done when an action waits for it (says nothing)
+pub fn subagent_main() -> i32 {
+    let inp = chomp(stdin_all());
+    let k: B = str_of(b"agent_id", &inp).iter().map(|c| c.to_ascii_lowercase()).filter(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || *c == b'-').collect();
+    if k.is_empty() {
+        return 0;
+    }
+    let mut k = cat(&[b"subagent-", &k]);
+    k.truncate(40);
+    let kit = Kit::from_env();
+    if Sh::new(kit.conf.clone()).office_get("tasks").is_empty() || !env("KIT_TASKS_HERE").is_empty() {
+        // the cards here and none waits for it: not even kept
+        if !kit.task_files().iter().any(|(n, d)| Card::from_bytes(n, d).waits_on(b"on", &k)) {
+            return 0;
+        }
+    }
+    let note = str_of(b"agent_type", &inp);
+    let _ = kit_cmd(&[b"event", b"on", &k, b"done", b"--note", &note]).status();
+    0
+}
+
+/// unix/kit ARGS (KIT_RS_SH), its words not kept
+fn kit_cmd(args: &[&[u8]]) -> Command {
+    use std::os::unix::ffi::OsStrExt;
+    let k = std::env::var_os("KIT_RS_SH").filter(|v| !v.is_empty()).unwrap_or_else(|| "kit".into());
+    let mut c = Command::new(k);
+    for a in args {
+        c.arg(std::ffi::OsStr::from_bytes(a));
+    }
+    c.stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null());
+    c
+}
+
+const HANDOFF_AT: [i64; 2] = [80, 90];
+
+/// handoff_ctx (not omp's: handoff_main): (used, window, pct) when it is to be said (the mark written)
+fn handoff_nums(inp: &[u8], ctx: &Path) -> Option<(i64, i64, i64)> {
+    let sid: B = str_of(b"session_id", inp).into_iter().filter(|c| c.is_ascii_alphanumeric() || *c == b'-').collect();
+    let tp = str_of(b"transcript_path", inp);
+    // (case: */.codex/sessions/*|*/sessions/*/rollout-*.jsonl)
+    let codex = index_of(&tp, b"/.codex/sessions/").is_some()
+        || index_of(&tp, b"/sessions/").is_some_and(|i| index_of(&tp[i + 10..], b"/rollout-").is_some_and(|r| tp.len() >= i + 10 + r + 9 + 6 && tp.ends_with(b".jsonl")));
+    let (u, w, pct, pid);
+    if codex {
+        let f = p(&tp);
+        if !f.is_file() {
+            return None;
+        }
+        pid = sid.clone();
+        let line = ctx_scan_last(&f);
+        let uu = num_of(b"total_tokens", &after_key(b"last_token_usage", &line));
+        let ww = num_of(b"model_context_window", &line);
+        if uu.is_empty() || ww.is_empty() || n(&ww) <= 0.0 {
+            return None;
+        }
+        (u, w) = (n(&uu) as i64, n(&ww) as i64);
+        pct = codex_pct(u, w);
+    } else {
+        let Some(cp) = claude_pid() else { return None };
+        pid = cp.to_string().into_bytes();
+        let Ok(j) = std::fs::read(ctx.join(format!("claude-{cp}.json"))) else { return None };
+        let j = chomp(j);
+        let uu = num_of(b"used", &j);
+        let mut ww = setting_window(&str_of(b"model", &j));
+        if ww.is_empty() {
+            ww = num_of(b"window", &j);
+        }
+        if uu.is_empty() || ww.is_empty() || n(&ww) <= 0.0 {
+            return None;
+        }
+        (u, w) = (n(&uu) as i64, n(&ww) as i64);
+        pct = (u * 100 + w / 2) / w;
+    }
+    let mark = ctx.join(s(&cat(&[b"handoff-", if sid.is_empty() { &pid } else { &sid }])));
+    let lvl = HANDOFF_AT.iter().filter(|&&a| pct >= a).last().copied().unwrap_or(0);
+    if lvl == 0 {
+        let _ = std::fs::remove_file(&mark);
+        return None;
+    }
+    if let Ok(t) = std::fs::read(&mark) {
+        let t = s(&chomp(t));
+        let t = if t.is_empty() { "0".to_string() } else { t };
+        if t.trim().parse::<i64>().is_ok_and(|t| t >= lvl) {
+            return None;
+        }
+    }
+    let _ = std::fs::create_dir_all(ctx);
+    if std::fs::write(&mark, format!("{lvl}\n")).is_err() {
+        return None;
+    }
+    old_marks(ctx, 7);
+    Some((u, w, pct))
+}
+/// find DIR -name 'handoff-*' -mtime +DAYS -exec rm -f {} +
+fn old_marks(d: &Path, days: u64) {
+    let Ok(r) = std::fs::read_dir(d) else { return };
+    let now = std::time::SystemTime::now();
+    for e in r.flatten() {
+        let Ok(m) = e.metadata() else { continue };
+        if m.is_dir() {
+            old_marks(&e.path(), days);
+            continue;
+        }
+        let age = m.modified().ok().and_then(|t| now.duration_since(t).ok()).map_or(0, |a| a.as_secs() / 86400);
+        if e.file_name().as_encoded_bytes().starts_with(b"handoff-") && age > days {
+            let _ = std::fs::remove_file(e.path());
+        }
+    }
+}
+/// ctx_scan FILE 'index($0, "\"token_count\"") && index($0, "\"last_token_usage\"") { t = $0 } END { print t }' (the last 8 MB)
+fn ctx_scan_last(f: &Path) -> B {
+    use std::io::{Seek, SeekFrom};
+    let lim: u64 = s(&env("KIT_CTX_TAIL")).parse().unwrap_or(8388608);
+    let Ok(mut h) = std::fs::File::open(f) else { return B::new() };
+    let size = h.metadata().map(|m| m.len()).unwrap_or(0);
+    if lim > 0 && size > lim {
+        let _ = h.seek(SeekFrom::Start(size - lim));
+    }
+    let mut b = B::new();
+    let _ = h.read_to_end(&mut b);
+    lines(&b).filter(|l| index_of(l, b"\"token_count\"").is_some() && index_of(l, b"\"last_token_usage\"").is_some()).last().map(|l| l.to_vec()).unwrap_or_default()
+}
+/// codex_pct USED WINDOW : Codex's own "% context left" as % used (12000 tokens its baseline)
+fn codex_pct(u: i64, w: i64) -> i64 {
+    let b = 12000;
+    if w <= b {
+        return 100;
+    }
+    let e = w - b;
+    let used = if u > b { u - b } else { 0 };
+    let rem = if e > used { e - used } else { 0 };
+    100 - (rem * 100 + e / 2) / e
+}
+
+/// card_nudge : the user's own words in a kit tab, once an hour: a new thing gets its own card
+fn card_nudge(inp: &[u8], sh: &Sh) -> B {
+    let id = env("HC_TERMINAL_ID");
+    if id.is_empty() || id[0] == b'.' || id[0] == b'-' || !id.iter().all(|&c| c.is_ascii_alphanumeric() || b"._-".contains(&c)) {
+        return B::new();
+    }
+    let pr = str_of(b"prompt", inp);
+    if pr.is_empty() || pr.starts_with(b"<") || pr.starts_with("（".as_bytes()) || pr.starts_with(b"[") || pr.starts_with(b"/") {
+        return B::new();
+    }
+    if !sh.tab_dir(&id).join("tab.tsv").is_file() {
+        return B::new();
+    }
+    let now = sh.now();
+    let m = sh.tab_get(&id, b"cardnudge");
+    if digits(&m) && now - (n(&m) as i64) < 3600 {
+        return B::new();
+    }
+    if !sh.tab_set(&id, b"cardnudge", now.to_string().as_bytes()) {
+        return B::new();
+    }
+    "kit: the user just typed this. If it is a new problem or a new thing to do, open a card for it first (kit task new \"…\" --channel <channel>) instead of adding it to a card about something else: one card for one thing. If it belongs to a card you are on, go on.".as_bytes().to_vec()
+}
+
+/// json_unq RAW : the text of a JSON string (\uXXXX: the ASCII ones; others left as they are)
+fn json_unq(r: &[u8]) -> B {
+    let k = r.iter().take_while(|&&c| aws(c)).count();
+    let mut s = if r.get(k) == Some(&b'"') { &r[k + 1..] } else { r };
+    let e = s.len() - s.iter().rev().take_while(|&&c| aws(c)).count();
+    if e > 0 && s[e - 1] == b'"' {
+        s = &s[..e - 1];
+    }
+    let (mut o, mut i) = (B::new(), 0);
+    while let Some(b) = s[i..].iter().position(|&c| c == b'\\') {
+        o.extend_from_slice(&s[i..i + b]);
+        let x = i + b;
+        let c = s.get(x + 1).copied();
+        match c {
+            Some(b'n') => o.push(b'\n'),
+            Some(b't') => o.push(b'\t'),
+            Some(b'r') => o.push(b'\r'),
+            Some(b'u') => {
+                let h: B = s[(x + 2).min(s.len())..(x + 6).min(s.len())].iter().map(|c| c.to_ascii_lowercase()).collect();
+                let mut v: i64 = 0;
+                for k in 0..4 {
+                    let d = h.get(k).and_then(|c| b"0123456789abcdef".iter().position(|x| x == c)).map_or(-1, |p| p as i64);
+                    v = v * 16 + d;
+                }
+                if (32..127).contains(&v) {
+                    o.push(v as u8);
+                } else {
+                    o.extend_from_slice(b"\\u");
+                    o.extend_from_slice(&h);
+                }
+                i = (x + 6).min(s.len());
+                continue;
+            }
+            Some(c) => o.push(c),
+            None => {}
+        }
+        i = (x + 2).min(s.len());
+    }
+    o.extend_from_slice(&s[i..]);
+    o
+}
+
+/// card_hc : each hc message in the prompt naming a card ([#ch #N] ...) kept on card N (kit task say --kind hc, in the background)
+fn card_hc(inp: &[u8], sh: &Sh, top: &mut Top) {
+    if index_of(inp, b"<hc from=\\\"").is_none() {
+        return;
+    }
+    let raw = leaves(inp).into_iter().find(|(k, _)| k.len() == 1 && k[0] == b"prompt").map(|x| x.1).unwrap_or_default();
+    let pr = json_unq(&raw);
+    // here_tab: H_TAB (KIT_TAB, HC_TERMINAL_ID, a parent's), none when it is not a tab's name
+    let mut t = env("KIT_TAB");
+    if t.is_empty() {
+        t = env("HC_TERMINAL_ID");
+    }
+    if t.is_empty() {
+        t = top.get();
+    }
+    let name = |t: &[u8]| !t.is_empty() && t[0] != b'.' && t[0] != b'-' && t.iter().all(|&c| c.is_ascii_alphanumeric() || b"._-".contains(&c));
+    if !far_tab(&t) && !name(&t) {
+        return;
+    }
+    let me = if !env("KIT_TASKS_HERE").is_empty() || sh.office_get("tasks").is_empty() { B::new() } else { sh.office_get("machine") };
+    let sep = b"<hc from=\"";
+    let mut recs: Vec<&[u8]> = Vec::new();
+    let mut i = 0;
+    while let Some(x) = index_of(&pr[i..], sep) {
+        recs.push(&pr[i..i + x]);
+        i += x + sep.len();
+    }
+    recs.push(&pr[i..]);
+    for r in recs.into_iter().skip(1) {
+        let f = &r[..r.iter().position(|&c| c == b'"').unwrap_or(r.len())];
+        let mut b: &[u8] = r.iter().position(|&c| c == b'>').map_or(r, |g| &r[g + 1..]);
+        if let Some(e) = index_of(b, b"</hc>") {
+            b = &b[..e];
+        }
+        let mut bb = B::new();
+        let mut k = 0;
+        while k < b.len() {
+            if matches!(b[k], b'\t' | b'\r' | b'\n') {
+                while k < b.len() && matches!(b[k], b'\t' | b'\r' | b'\n') {
+                    k += 1;
+                }
+                bb.push(b' ');
+            } else {
+                bb.push(b[k]);
+                k += 1;
+            }
+        }
+        while bb.last() == Some(&b' ') {
+            bb.pop();
+        }
+        if f.is_empty() || !f.iter().all(|&c| c.is_ascii_alphanumeric() || b"._/-".contains(&c)) {
+            continue;
+        }
+        // ^\[#[^] ]+ #[0-9]+\]
+        let Some(m) = card_tag(&bb) else { continue };
+        let tag = &bb[..m];
+        let sp = (0..tag.len().saturating_sub(1)).rev().find(|&q| tag[q] == b' ' && tag[q + 1] == b'#').unwrap();
+        let num = &tag[sp + 2..tag.len() - 1];
+        let w = &bb[..bb.len().min(1400)];
+        let to = if f.contains(&b'/') || me.is_empty() { f.to_vec() } else { cat(&[&me, b"/", f]) };
+        let _ = kit_cmd(&[b"task", b"say", num, b"--kind", b"hc", b"--to", &to, b"--", w]).spawn();
+    }
+}
+/// match(b, /^\[#[^] ]+ #[0-9]+\]/): its length
+fn card_tag(b: &[u8]) -> Option<usize> {
+    if !b.starts_with(b"[#") {
+        return None;
+    }
+    let c = b[2..].iter().take_while(|&&c| c != b']' && c != b' ').count();
+    if c == 0 {
+        return None;
+    }
+    let mut q = 2 + c;
+    if b.get(q) != Some(&b' ') || b.get(q + 1) != Some(&b'#') {
+        return None;
+    }
+    q += 2;
+    let d = b[q..].iter().take_while(|c| c.is_ascii_digit()).count();
+    if d == 0 || b.get(q + d) != Some(&b']') {
+        return None;
+    }
+    Some(q + d + 1)
+}
+
+/// kit handoff-hook : Claude's (and Codex's) UserPromptSubmit: the context nearly full, a new thing's card, as one context
+pub fn handoff_main() -> i32 {
+    let inp = chomp(stdin_all());
+    let kit = Kit::from_env();
+    let ctx = kit.conf.join("ctx");
+    // (an omp session: bash's, before anything is said or written)
+    let tp = str_of(b"transcript_path", &inp);
+    let omp = match std::env::var_os("PI_CODING_AGENT_DIR").filter(|v| !v.is_empty()) {
+        Some(v) => v.into_encoded_bytes(),
+        None => cat(&[&env("HOME"), b"/.omp/agent"]),
+    };
+    if index_of(&tp, b"/.omp/agent/sessions/").is_some() || tp.starts_with(&cat(&[&omp, b"/sessions/"])) {
+        return fallback("omp-handoff");
+    }
+    let sh = Sh::new(kit.conf.clone());
+    let mut top = Top(None);
+    herdr_state("working", &mut top);
+    let mut t = match handoff_nums(&inp, &ctx) {
+        Some((u, w, pct)) => format!("kit: this conversation's context is {pct}% full ({}k of {}k tokens). Before the next step: write or update HANDOFF.md in the project folder (what is done, what is next, open questions, how to check it), run kit note with where you are and what is next, and tell the user, in their language, that the context is nearly full: a new session can carry on from HANDOFF.md and kit note --history, or they can /compact. Then go on with what the user asked.", u / 1000, w / 1000).into_bytes(),
+        _ => B::new(),
+    };
+    let nd = card_nudge(&inp, &sh);
+    if !t.is_empty() && !nd.is_empty() {
+        t.push(b' ');
+    }
+    t.extend_from_slice(&nd);
+    card_hc(&inp, &sh, &mut top);
+    if !t.is_empty() {
+        put(false, &cat(&[b"{\"hookSpecificOutput\":{\"hookEventName\":\"UserPromptSubmit\",\"additionalContext\":", &json_s(&t), b"}}\n"]));
+    }
+    0
+}
+
+#[cfg(test)]
+mod t {
+    use super::*;
+    #[test]
+    fn small() {
+        let j = br#"{"model": {"id": "m1"}, "x": {"model" : "m2", "id":"i2"}, "used_percentage": 12.5, "n": 7}"#;
+        assert_eq!(after(j, b"model"), &br#""m2", "id":"i2"}, "used_percentage": 12.5, "n": 7}"#[..]);
+        assert_eq!(str_(after(j, b"model"), b"id"), b"i2".to_vec());
+        assert_eq!(pct_of(j), b"13".to_vec());
+        assert_eq!(num(j, b"n"), b"7".to_vec());
+        assert_eq!(str_of(b"a", b"{\"a\" :\n\"x\"}\n{\"a\": \"y\"}"), b"y".to_vec());
+        assert_eq!(num_of(b"used", br#"{"used": 12.9, "used": 3}"#), b"12".to_vec());
+        assert_eq!(after_key(b"k", br#"{"k": 1, "k": {"t": 2}}"#), br#"{"t": 2}}"#.to_vec());
+        assert_eq!(json_unq(br#" "a\"b\n\u0041\u4e2d" "#), b"a\"b\nA\\u4e2d".to_vec());
+        assert_eq!(card_tag(b"[#herdr #12] hi"), Some(12));
+        assert_eq!(card_tag(b"[#herdr] hi"), None);
+        assert_eq!(codex_pct(100000, 200000), 47);
+        let l = leaves(br#"{"modelSettings": {"m": {"autoCompactWindow": "400000"}}, "autoCompactWindow": {"a": 1}}"#);
+        assert_eq!(json_get_leaf(&l, b"modelSettings.m.autoCompactWindow"), b"400000".to_vec());
+        assert_eq!(json_get_leaf(&l, b"autoCompactWindow"), b"{".to_vec());
+    }
+}
