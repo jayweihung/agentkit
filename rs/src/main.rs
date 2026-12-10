@@ -96,6 +96,10 @@ fn main() {
     if raw.len() == 1 && raw[0] == b"sync-tail" {
         std::process::exit(kit_rs::sync_tail::main()); // kit sync's end: commit hooks, what is new, seen, version_nag (sync_tail.rs), for unix/kit's cmd_sync
     }
+    #[cfg(unix)]
+    if raw.len() == 1 && raw[0] == b"sync-fetch" {
+        std::process::exit(kit_rs::sync_src::fetch_main()); // kit sync's sources: fetched, then add_includes (sync_src.rs), for unix/kit's rs_fetch
+    }
     if raw.len() == 1 && raw[0] == b"sync-rules" {
         std::process::exit(kit_rs::sync_files::rules_main()); // kit sync's CLAUDE.md, Codex's and omp's AGENTS.md (sync_files.rs), for unix/kit's apply_rules
     }

@@ -1,0 +1,104 @@
+#!/usr/bin/env bash
+. "$(dirname "$0")/../lib.sh"
+# ---------- kit sync's sources in kit-rs (#291, rs/src/sync_src.rs): fetch_source, the signed approvals, add_includes ----------
+# Each case is set up from nothing twice in the same folders (fixed commit dates: the same commits), then kit sync run once by
+# bash (KIT_RS=off) and once with kit-rs; its stdout, stderr and exit code, machine.yaml, state.tsv's approvals line and each
+# clone's commit and status compared. kit-rs built here (or $KIT_RS); no cargo: skipped.
+RSD="$HERE/../rs"
+REV=$(cat "$HERE/../unix/.rev" 2>/dev/null || git -C "$HERE/.." rev-parse HEAD)
+if [ -n "${KIT_RS:-}" ] && [ -x "$KIT_RS" ]; then RS=$KIT_RS
+elif command -v cargo >/dev/null 2>&1; then
+    RH=$(eval echo "~$(id -un)")
+    ( cd "$RSD" && CARGO_HOME=${CARGO_HOME:-$RH/.cargo} RUSTUP_HOME=${RUSTUP_HOME:-$RH/.rustup} KIT_COMMIT=$REV cargo build --release -q -j 2 ) || { echo "FAIL: kit-rs did not build"; fail=$((fail + 1)); finish; exit; }
+    RS="$RSD/target/release/kit-rs"
+else echo "kit-rs: no cargo here: skipped"; finish; exit; fi
+unset KIT_RS
+
+export GIT_AUTHOR_DATE='1700000000 +0000' GIT_COMMITTER_DATE='1700000000 +0000' GIT_AUTHOR_NAME=t GIT_AUTHOR_EMAIL=t@t GIT_COMMITTER_NAME=t GIT_COMMITTER_EMAIL=t@t
+P="$T/sc"; R="$T/sres"; FALL="$T/src.fall"; : > "$FALL"; mkdir -p "$R"
+# the key that signs the approvals, made once (a new one each case would sign differently)
+K="$T/skey"; mkdir -p "$K"; ssh-keygen -q -t ed25519 -N '' -C approver -f "$K/key"; ssh-keygen -q -t ed25519 -N '' -C other -f "$K/bad"
+printf 'jay namespaces="agentkit" %s\n' "$(cat "$K/key.pub")" > "$K/allowed_signers"
+
+# up NAME KITYAML : a bare repo P/up/NAME.git with kit.yaml and a rule; its work copy P/w/NAME
+up() { mkdir -p "$P/w/$1/rules"; printf '%b' "$2" > "$P/w/$1/kit.yaml"; echo "Rule of $1." > "$P/w/$1/rules/r-$1.md"
+    git -C "$P/w/$1" init -q -b main 2>/dev/null || { git -C "$P/w/$1" init -q && git -C "$P/w/$1" checkout -q -b main; }
+    git -C "$P/w/$1" add -A; git -C "$P/w/$1" commit -qm v1; git clone -q --bare "$P/w/$1" "$P/up/$1.git"; git -C "$P/w/$1" remote add origin "$P/up/$1.git"; }
+upc() { echo "$2" >> "$P/w/$1/rules/r-$1.md"; git -C "$P/w/$1" commit -qam "$2"; git -C "$P/w/$1" push -q origin main 2>/dev/null; }
+# machine SOURCE... : machine.yaml listing them (APPR: approvals= and signers= too)
+machine() { mkdir -p "$C"; { echo "# written by kit - use kit add / kit rm instead of editing"; echo "sources:            # earlier sources win when names repeat"
+    for s; do echo "  - $s"; done; echo "added: []"; echo "removed: []    # kit rm; sync will not add these back"
+    [ -z "${APPR:-}" ] || printf '# only signed, approved versions of the sources are used (kit approve)\napprovals: file://%s/up/appr.git\nsigners: %s\n' "$P" "${SIGNERS:-$K/allowed_signers}"; } > "$C/machine.yaml"; }
+base() { H="$P/home"; C="$H/.config/agentkit"; mkdir -p "$H" "$P/up" "$P/w"
+    up A "name: A\nallowed_hosts: [gitea.example]\ninclude: [$P/localC, file://$P/up/D.git]\n"
+    up D "name: D\ninclude: [file://$P/up/E.git]\n"; up E "name: E\n"
+    mkdir -p "$P/localC/rules"; printf 'name: C\n' > "$P/localC/kit.yaml"; echo "Rule C." > "$P/localC/rules/r-c.md"
+    machine "file://$P/up/A.git"; }
+ks() { HOME=$H KIT_RS=$1 KIT_RS_LOG=$FALL "$KIT" sync "${@:2}"; }
+# approvals: a repo the approver signs (kit approve, bash's), A's and D's commits in it
+appr() { mkdir -p "$P/w/appr"; git -C "$P/w/appr" init -q; git -C "$P/w/appr" commit -q --allow-empty -m start; git clone -q --bare "$P/w/appr" "$P/up/appr.git"
+    git -C "$P/w/appr" remote add origin "$P/up/appr.git"
+    for s in A D E; do git clone -q "$P/up/$s.git" "$P/sign/$s"; done
+    KIT_RS=off "$KIT" approve "$P/w/appr" "$P/sign/A" "$P/sign/D" "$P/sign/E" --key "$K/key" --yes >/dev/null 2>&1
+    git -C "$P/w/appr" push -q origin HEAD 2>/dev/null; APPR=1 machine "file://$P/up/A.git"; }
+state() {
+    { echo "== rc $(cat "$P/rc")"; echo "== stdout"; cat "$P/o"; echo "== stderr"; cat "$P/e"; echo "== machine.yaml"; cat "$C/machine.yaml" 2>/dev/null
+      echo "== state"; grep '^approvals' "$C/state.tsv" 2>/dev/null
+      for d in "$H/agentkit"/* "$H/agentkit/.approvals"; do [ -d "$d" ] || continue; echo "== ${d##*/}"; git -C "$d" rev-parse HEAD 2>&1; git -C "$d" status --porcelain 2>&1; done
+    } > "$R/$1"
+}
+n_case=0; bad=""
+case_() {
+    local name=$1 setup=$2 side; shift 2
+    for side in off "$RS"; do
+        rm -rf "$P"; mkdir -p "$P"; unset APPR SIGNERS; base; $setup
+        ( cd "$P" && ks "$side" "$@" > "$P/o" 2> "$P/e"; echo $? > "$P/rc" )
+        state "$name-$([ "$side" = off ] && echo bash || echo rs)"
+    done
+    n_case=$((n_case + 1))
+    cmp -s "$R/$name-bash" "$R/$name-rs" || { bad="$bad $name"; echo "  $name (kit sync $*):"; diff "$R/$name-bash" "$R/$name-rs" | head -n 30; }
+}
+none() { :; }
+synced() { ( cd "$P" && ks off >/dev/null 2>&1 ); }
+newer() { synced; upc A "v2 of A"; upc E "v2 of E"; }
+diverged() { synced; upc A "v2 of A"; echo mine >> "$H/agentkit/A/rules/r-A.md"; git -C "$H/agentkit/A" commit -qam mine; }
+dirty() { synced; upc A "v2 of A"; echo mine >> "$H/agentkit/A/rules/r-A.md"; }
+nosrc() { machine "file://$P/up/A.git" "file://$P/up/missing.git"; }
+nodir() { machine "$P/nowhere" "file://$P/up/A.git"; }
+host() { synced; machine "file://$P/up/A.git" "https://evil.example/x.git"; }
+signed() { appr; }
+signed2() { appr; synced; upc A "unapproved"; }
+unappr() { appr; up F "name: F\n"; APPR=1 machine "file://$P/up/A.git" "file://$P/up/F.git"; }
+forged() { appr; synced; upc A "unapproved"; ( cd "$P/w/appr" && sed -i.b 's/^serial: .*/serial: 9/' approved.txt && rm -f approved.txt.b && git commit -qam forged && git push -q origin HEAD 2>/dev/null ); }
+badkey() { appr; synced; ( cd "$P/w/appr" && rm -f approved.txt.sig && ssh-keygen -Y sign -q -f "$K/bad" -n agentkit approved.txt && git add -A && git commit -qm bad && git push -q origin HEAD 2>/dev/null ); }
+nosigners() { appr; SIGNERS=$P/none APPR=1 machine "file://$P/up/A.git"; }
+older() { appr; mkdir -p "$C"; printf 'approvals\tserial\t7\n' > "$C/state.tsv"; }
+oddserial() { appr; mkdir -p "$C"; printf 'approvals\tserial\tx7\n' > "$C/state.tsv"; }
+
+case_ first none
+case_ first-json none --json
+case_ dry none --dry-run
+QUIET=1 case_ quiet none
+case_ newer newer
+case_ diverged diverged
+case_ dirty dirty
+case_ nosrc nosrc
+case_ nosrc-json nosrc --json
+case_ nodir nodir
+case_ nodir-json nodir --json
+case_ host host
+case_ host-json host --json
+case_ signed signed
+case_ signed2 signed2
+case_ unappr unappr
+case_ unappr-json unappr --json
+case_ forged forged
+case_ badkey badkey
+case_ nosigners nosigners
+case_ older older
+case_ oddserial oddserial
+check "kit sync's sources: kit-rs the same as bash in all $n_case cases (fetched, the approved commits, the includes added, its words)" '[ -z "$bad" ]'
+check "kit sync's sources: kit-rs did them (the includes' chain added, the approved commit taken), bash only where it gives it back" 'grep -q "加了來源 file://$P/up/E.git" "$R/first-rs" && grep -q "換到核准的版本" "$R/signed-rs" && [ "$(grep -c "^sync-src" "$FALL")" = 1 ]'
+check "kit sync's sources: a forged list and another key refused by kit-rs too (the source stays)" 'grep -q "簽章不對" "$R/forged-rs" && grep -q "簽章不對" "$R/badkey-rs"'
+[ -z "${KIT_RS_LOG:-}" ] || cat "$FALL" >> "$KIT_RS_LOG"
+finish

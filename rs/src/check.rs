@@ -276,7 +276,7 @@ fn binary(d: &[u8]) -> bool {
 // ---------- check ----------
 pub struct Ck {
     pub(crate) machine: PathBuf,
-    src: B,
+    pub(crate) src: B,
     pub(crate) lib: Option<PathBuf>,
     ci: bool,
     tag: B,
@@ -950,7 +950,7 @@ pub fn is_url(s: &[u8]) -> bool {
     }
 }
 /// basename X .git
-fn src_name(s: &[u8]) -> &[u8] {
+pub(crate) fn src_name(s: &[u8]) -> &[u8] {
     let b = base(s);
     match b.strip_suffix(b".git") {
         Some(x) if !x.is_empty() => x,

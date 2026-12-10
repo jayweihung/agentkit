@@ -21,6 +21,8 @@ pub mod rest;
 pub mod push;
 #[cfg(unix)]
 pub mod push_send;
+#[cfg(unix)]
+pub mod sync_src;
 pub mod sh;
 pub mod status;
 pub mod stop;

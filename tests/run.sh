@@ -22,7 +22,7 @@ if [ "${1:-}" = --one ]; then
         authoring|mcp|push|push-direct|collect|review) [ -z "${KIT_RS_BUILT:-}" ] || export KIT_RS_CHECK=1 KIT_RS_CHECK_LOG="$3/$2.rslog";;   # (kit check, push, new, collect: check_dirs both ways)
     esac
     case $2 in rs|rs-write|rs-office|rs-hooks) export KIT_RS_AS_BASH=1;; esac   # (kit-rs as bash's: what only kit-rs does, #335 patrol's jaywait, left out where the two are compared)
-    case $2 in rs|rs-write|rs-office|rs-hooks|rs-push|task|task[0-9]*|mech|list-json|api) export KIT_RS_LOG="$3/$2.rsfall";; esac   # (kit-rs's exit 3: its code a line, counted below)
+    case $2 in rs|rs-write|rs-office|rs-hooks|rs-push|rs-src|task|task[0-9]*|mech|list-json|api) export KIT_RS_LOG="$3/$2.rsfall";; esac   # (kit-rs's exit 3: its code a line, counted below)
     s=$(date +%s); bash "$HERE/sh/$2.sh" > "$3/$2.out" 2>&1; rc=$?; t=$(( $(date +%s) - s ))
     echo "$rc $t" > "$3/$2.rc"
     r=$(awk '/^kit: [0-9]+ passed, [0-9]+ failed$/ { p = $2; f = $4 } END { if (p == "") print "stopped"; else if (f > 0) print f " failed"; else print "ok" }' "$3/$2.out")
@@ -159,7 +159,7 @@ for s in $run; do
 done
 # kit-rs's fallbacks to bash (exit 3, KIT_RS_LOG: "code TAB command"): each code a [code] line of tests/rs-todo.txt, and each
 # [code] line fell back at least once (none: it is done in Rust, the line goes) (#291)
-RF='rs|rs-write|rs-office|rs-push|task[0-9]*|list-json|api'
+RF='rs|rs-write|rs-office|rs-push|rs-src|task[0-9]*|list-json|api'
 if [ -n "${KIT_RS_BUILT:-}" ] && [ "$(printf '%s\n' $run | grep -cxE "$RF")" = "$(all | grep -cxE "$RF")" ]; then
     F="$O/rs-fallback.log"; cat "$O"/*.rsfall > "$F" 2>/dev/null; TD="$HERE/rs-todo.txt"
     echo "kit-rs: 退給 bash 的 $(cut -f1 "$F" | sort -u | grep -c .) 種：$(cut -f1 "$F" | sort | uniq -c | awk '{ printf "%s%s %s 次", (n++ ? "、" : ""), $2, $1 }')"
