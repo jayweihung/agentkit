@@ -20,7 +20,7 @@ KIT_LIB=$(cd "$(dirname "$0")" && pwd)
 # this file (reading it: most of a write's time); not there, or it said 3: bash below (no tab: rs_run asks it again, a
 # parent's tab found). No tab: KIT_RS_TOP unset, kit-rs says 3 unless told not to look (kit event: not asked here). take,
 # done (task_label after), pending done (pend_far first), kit event with no tab: rs_run only. The reads kit-rs has (task
-# list, show, stopcheck --json, pending, pending --json, office mine, channel list|show) too, but not with KIT_RS_CHECK (rs_try runs bash too and
+# list, show, stopcheck --json, pending, pending --json, office mine, channel list|show, tab list) too, but not with KIT_RS_CHECK (rs_try runs bash too and
 # compares); the cards on another machine: kit-rs forwards it too (task_far over hc exec). kit task sendcheck (the PreToolUse hook,
 # each Bash command) and check-commit (git's commit-msg hook): kit-rs, KIT_RS_CHECK too (sendcheck reads stdin: never 3).
 # kit check too (check_dirs: kit-rs's), and kit list --json when the one list_cached kept is still good (kit-rs says 3
@@ -28,8 +28,8 @@ KIT_LIB=$(cd "$(dirname "$0")" && pwd)
 RS_3=
 case ${1:-}:${2:-}:${KIT_RS:-} in
     *:off) ;;
-    task:say:*|task:act:*|task:new:*|task:set:*|task:list:*|task:show:*|task:mine:*|task:page:*|task:stopcheck:*|task:sendcheck:*|task:check-commit:*|pending::*|pending:--json:*|event:*|office:mine:*|channel:list:*|channel:show:*|check:*|list:--json:*|push:--status:*) RS_BIN=${KIT_RS:-$KIT_LIB/kit-rs}
-        case $1:${2:-}:${3:-}:$#:${KIT_RS_CHECK:-} in task:say:*|task:act:*|task:new:*|task:set:*|task:sendcheck:*|task:check-commit:*|task:stopcheck:--json:3:|task:list:*:|task:show:*:|task:mine:*:|task:page:*:|pending:*:|event:*|office:mine:*:|channel:list:*:|channel:show:*:|check:*:|list:--json:*:|push:--status:*:) ;; *) RS_BIN=;; esac
+    task:say:*|task:act:*|task:new:*|task:set:*|task:list:*|task:show:*|task:mine:*|task:page:*|task:stopcheck:*|task:sendcheck:*|task:check-commit:*|pending::*|pending:--json:*|event:*|office:mine:*|channel:list:*|channel:show:*|tab:list:*|check:*|list:--json:*|push:--status:*) RS_BIN=${KIT_RS:-$KIT_LIB/kit-rs}
+        case $1:${2:-}:${3:-}:$#:${KIT_RS_CHECK:-} in task:say:*|task:act:*|task:new:*|task:set:*|task:sendcheck:*|task:check-commit:*|task:stopcheck:--json:3:|task:list:*:|task:show:*:|task:mine:*:|task:page:*:|pending:*:|event:*|office:mine:*:|channel:list:*:|channel:show:*:|tab:list:*:|check:*:|list:--json:*:|push:--status:*:) ;; *) RS_BIN=;; esac
         [ "$1" != event ] || [ -n "${KIT_TAB:-${HC_TERMINAL_ID:-}}" ] || RS_BIN=
         [ -n "$RS_BIN" ] && [ -x "$RS_BIN" ] && { RS_C=$(cat "$KIT_LIB/.rev" 2>/dev/null) || RS_C=$(git -C "$KIT_LIB" rev-parse HEAD 2>/dev/null); } &&
             [ -n "$RS_C" ] && [ "$("$RS_BIN" --commit 2>/dev/null)" = "$RS_C" ] || RS_BIN=
@@ -4801,6 +4801,12 @@ rs_boss_cands() { set -- "$TASK_DIR"/[0-9]*.tsv; [ -f "$1" ] || return 0
         $2 == "act" { o = $6; ag[++k] = sub(/^[^|]*[|]/, "", o) && o != "" } $2 == "give" { g = $6; if (index(g, "|")) ag[substr(g, 1, index(g, "|") - 1) + 0] = 1 }
         $2 == "actdone" { delete ag[$6 + 0] } $2 == "set" && $6 == "goalcard" { gc = 1 }
         END { fl() }' "$@" | sort -n; }
+# (kit office patrol's one hc ls, bash: "address US agent US state US status US turn US where US cwd")
+rs_hc_ls() { hc ls --json 2>/dev/null </dev/null | LC_ALL=C awk -f "$KIT_LIB/json.awk" -v leaves=1 2>/dev/null | LC_ALL=C awk -F'\t' "$HC_UNQ"'
+    $1 == "terminals" && NF == 4 { i = $2 + 0; if (i > n) n = i; v = unq($4); gsub(/[\t\r\n\037]/, " ", v)
+        if ($3 == "address") a[i] = v; else if ($3 == "agent") g[i] = v; else if ($3 == "state") s[i] = v; else if ($3 == "status") t[i] = v
+        else if ($3 == "turn") u[i] = v; else if ($3 == "where") w[i] = v; else if ($3 == "cwd") c[i] = v }
+    END { for (i = 0; i <= n; i++) if (a[i] != "") print a[i] "\037" g[i] "\037" s[i] "\037" t[i] "\037" u[i] "\037" w[i] "\037" c[i] }'; }
 rs_tab_states() { local a; printf '%s\n' "$RS_TS" | while IFS= read -r a; do [ -z "$a" ] || printf '%s\t%s\n' "$a" "$(tab_state "$a")"; done; }   # (kit office patrol's, bash: RS_TS one a line)
 rs_chans() { chan_list json | awk 'NF { printf "%s%s", (n++ ? ", " : ""), $0 }'; }   # (kit status's channels, bash)
 
@@ -7028,6 +7034,7 @@ cmd_office() { # kit office say "一句話" [--channel C] [--tab TAB] [--by-owne
             if [ -n "$json" ]; then { pend_expire; pend_autocheck; pend_howto; } >/dev/null 2>&1; else pend_expire; pend_autocheck; pend_howto; fi   # (a question's --default whose time came, a --check that passes: answered; an old 要你做 with no way to do it: its tab told)
             [ -z "$json" ] || QUIET=1                                    # --json: only the JSON, not what the wakes and nudges say (warnings still on stderr)
             goals_check                                                   # (the goal numbers: at most once in 5 minutes)
+            ! command -v hc >/dev/null 2>&1 || HC_LS=$(rs_part rs_hc_ls office hc-ls)   # (one hc ls for start_stuck and start_limit; kit-rs reads it)
             start_stuck                                                   # (an agent stuck at its first prompt: a question for jay saying where)
             start_limit                                                   # (agents out of Claude usage: one question for jay, which and until when)
             review_fallback                                               # (the reviewer stuck at a prompt: its reviews to reviewer.backup=, #275)
@@ -7980,12 +7987,7 @@ start_stuck() { # (kit office patrol, unix only: kit.ps1 has no hc ls patrol) an
     command -v hc >/dev/null 2>&1 || return 0
     local d="$NOTE_DIR/stuck" now a g w c id f t
     now=$(date +%s); mkdir -p "$d" 2>/dev/null || return 0
-    hc ls --json 2>/dev/null </dev/null | LC_ALL=C awk -f "$KIT_LIB/json.awk" -v leaves=1 2>/dev/null | LC_ALL=C awk -F'\t' "$HC_UNQ"'
-        $1 == "terminals" && NF == 4 { i = $2 + 0; if (i > n) n = i; v = unq($4); gsub(/[\t\r\n]/, " ", v)
-            if ($3 == "address") a[i] = v; else if ($3 == "agent") g[i] = v; else if ($3 == "state") s[i] = v
-            else if ($3 == "status") t[i] = v; else if ($3 == "turn") u[i] = v; else if ($3 == "where") w[i] = v; else if ($3 == "cwd") c[i] = v }
-        END { for (i = 0; i <= n; i++) if (a[i] != "" && s[i] == "live" && t[i] == "blocked" && g[i] ~ /^(claude-code|claude|codex|omp|pi)$/)
-            print a[i] "\t" g[i] "\t" w[i] "\t" c[i] "\t" u[i] + 0 }' > "$d/.all" || return 0
+    printf '%s\n' "${HC_LS-$(rs_hc_ls)}" | LC_ALL=C awk -F"$US" '$3 == "live" && $4 == "blocked" && $2 ~ /^(claude-code|claude|codex|omp|pi)$/ { print $1 "\t" $2 "\t" $6 "\t" $7 "\t" $5 + 0 }' > "$d/.all" || return 0   # (HC_LS: kit office patrol's one hc ls)
     while IFS=$TAB read -r a g w c t; do                              # turn 0, or a resumed one (its turns go on) whose prompt hc says is the trust one (#213: t1h restarted in ~ at turn 1193)
         [ "$t" = 0 ] || hc get "$a" --json 2>/dev/null </dev/null | grep -qi '"msg": *"[^"]*trust' || continue
         printf '%s\t%s\t%s\t%s\n' "$a" "$g" "$w" "$c"
@@ -8016,10 +8018,7 @@ start_limit() { # (kit office patrol, unix only) agents whose Claude says its us
     command -v hc >/dev/null 2>&1 || return 0
     local d="$NOTE_DIR/stuck" id=limit a m l="" r="" t
     mkdir -p "$d" 2>/dev/null || return 0
-    for a in $(hc ls --json 2>/dev/null </dev/null | LC_ALL=C awk -f "$KIT_LIB/json.awk" -v leaves=1 2>/dev/null | LC_ALL=C awk -F'\t' "$HC_UNQ"'
-        $1 == "terminals" && NF == 4 { i = $2 + 0; if (i > n) n = i; v = unq($4)
-            if ($3 == "address") a[i] = v; else if ($3 == "state") s[i] = v; else if ($3 == "status") t[i] = v }
-        END { for (i = 0; i <= n; i++) if (a[i] ~ /^[A-Za-z0-9._\/-]+$/ && s[i] == "live" && t[i] == "error") print a[i] }'); do
+    for a in $(printf '%s\n' "${HC_LS-$(rs_hc_ls)}" | LC_ALL=C awk -F"$US" '$1 ~ /^[A-Za-z0-9._\/-]+$/ && $3 == "live" && $4 == "error" { print $1 }'); do
         m=$(hc get "$a" --json 2>/dev/null </dev/null | LC_ALL=C sed -n 's/.*"msg": *"\([^"]*\)".*/\1/p' | head -n 1)
         case $m in *[Ll]imit*) l="$l${l:+、}$a"; [ -n "$r" ] || r=$(printf '%s' "$m" | sed -n 's/.*resets *\(.*\)$/\1/p');; esac
     done
@@ -9694,6 +9693,7 @@ cmd_tab() { # kit tab list [--json] | show ID [--json] | bind AGENT [--tab ID] |
     case $sub in
     list)
         [ -z "$ids" ] || die_c usage "$use"
+        KIT_RS_SH=$0 rs_try tab list ${json:+--json}                      # (#291: kit-rs)
         out=""; first=1
         for t in "$KIT_CONF"/tabs/*/; do
             t=${t%/}; [ -f "$t/tab.tsv" ] || continue; id=${t##*/}

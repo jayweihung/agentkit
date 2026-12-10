@@ -190,6 +190,18 @@ for n in 30 4000 90000; do for c in qt-app ops empty none; do cmpk UTC $((B0 + n
 cmpk UTC $((B0 + 4000)) channel show qt-app --limit 2 --json; cmpk UTC $((B0 + 4000)) channel show qt-app --limit 0; cmpk UTC $((B0 + 4000)) channel show qt-app --limit x
 cp "$T/office.keep2" "$C/office.conf"; cmpk UTC $((B0 + 4000)) channel list --json; cmpk UTC $((B0 + 4000)) channel list
 check "kit channel list, show (kit-rs), kit status's channels: the same bytes as bash ($nc compared, $nd differ)" '[ $nd = 0 ] && [ $nc = 37 ]'
+# kit tab list in kit-rs (#291): the tabs kit opened, live or not (kill -0), items; KIT_VERSION and KIT_API read from unix/kit
+TC="$T/tabconf"; mkdir -p "$TC/tabs/t2" "$TC/tabs/t10" "$TC/tabs/home" "$TC/tabs/.x" "$TC/tabs/a b"; : > "$TC/machine.yaml"
+printf 'tool\tclaude\nagent\tdev\ndir\t/w/a "q"\nmade\t1796700000\npid\t%s\nitem\trule\tr1\tagent\nitem\tskill\ts1\ttab\nagent\tother\n' $$ > "$TC/tabs/t2/tab.tsv"
+printf 'tool\tcodex\npid\t999999\n' > "$TC/tabs/t10/tab.tsv"; printf 'tool\tomp\n' > "$TC/tabs/a b/tab.tsv"; printf 'tool\tx\n' > "$TC/tabs/.x/tab.tsv"
+nd=0; nc=0
+for a in "" "--json" "--bogus" "t2"; do
+    x=$(cd "$T" && AGENTKIT_CONFIG=$TC KIT_RS=off "$KIT" tab list $a 2>&1; echo ".$?"); y=$(cd "$T" && AGENTKIT_CONFIG=$TC KIT_RS=$RS "$KIT" tab list $a 2>&1; echo ".$?")
+    nc=$((nc + 1)); [ "$x" = "$y" ] || { nd=$((nd + 1)); echo "  differs: kit tab list $a"; RA=$x; RB=$y; check_diff RA RB; }
+done
+x=$(cd "$T" && AGENTKIT_CONFIG=$TC KIT_RS=off "$KIT" tab list --json); y=$(cd "$T" && AGENTKIT_CONFIG=$TC KIT_RS_SH=$KIT "$RS" tab list --json); nc=$((nc + 1)); [ "$x" = "$y" ] || nd=$((nd + 1))
+rm "$TC/machine.yaml"; x=$(cd "$T" && AGENTKIT_CONFIG=$TC KIT_RS=off "$KIT" tab list --json 2>&1); y=$(cd "$T" && AGENTKIT_CONFIG=$TC KIT_RS=$RS "$KIT" tab list --json 2>&1); nc=$((nc + 1)); [ "$x" = "$y" ] || nd=$((nd + 1))
+check "kit tab list (kit-rs): the same bytes as bash ($nc compared, $nd differ)" '[ $nd = 0 ] && [ $nc = 6 ]'
 o=$(cd "$T" && AGENTKIT_CONFIG=$C TZ=UTC KIT_RS_NOW=$((B0 + 4000)) "$RS" task show 11 --json)
 check "kit-rs: cut UTF-8 and bad bytes kept as they are, the stuck line with the reply's time here" 'printf "%s" "$o" | grep -qF "等 t9 回（dev，t9 $(TZ=UTC date -r $((B0 + 703)) +%H:%M 2>/dev/null || TZ=UTC date -d @$((B0 + 703)) +%H:%M) 回了：" && LC_ALL=C grep -q "$(printf "\377\376")" <(AGENTKIT_CONFIG=$C "$RS" task show 5 --json)'
 o=$(AGENTKIT_CONFIG=$C "$RS" task show 99 --json 2>/dev/null); r=$?

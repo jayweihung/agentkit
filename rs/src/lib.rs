@@ -16,6 +16,7 @@ pub mod push;
 pub mod sh;
 pub mod status;
 pub mod stop;
+pub mod tabs;
 pub mod task_w;
 
 use card::{Card, Ctx, Mode, B};

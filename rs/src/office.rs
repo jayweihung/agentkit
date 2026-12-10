@@ -1117,3 +1117,47 @@ pub fn scan(what: &str) -> Option<B> {
         _ => None,
     }
 }
+
+/// HC_UNQ's unq: a JSON value's text as kit's awk reads it (a string unquoted, \n \t \r made those, \X X; null: empty)
+fn unq(s: &[u8]) -> B {
+    if !s.starts_with(b"\"") {
+        return if s == b"null" { B::new() } else { s.to_vec() };
+    }
+    let s = if s.len() >= 2 { &s[1..s.len() - 1] } else { &s[..0] };
+    let mut o = B::new();
+    let mut i = 0;
+    while i < s.len() {
+        let mut c = s[i];
+        if c == b'\\' {
+            i += 1;
+            c = match s.get(i) {
+                Some(b'n') => b'\n',
+                Some(b't') => b'\t',
+                Some(b'r') => b'\r',
+                Some(&x) => x,
+                None => break,
+            };
+        }
+        o.push(c);
+        i += 1;
+    }
+    o
+}
+
+/// kit office patrol's hc ls, once for start_stuck and start_limit: "address US agent US state US status US turn US where US cwd" of
+/// each terminal with an address (TAB, CR, LF, US made spaces), in hc's order
+pub fn hc_ls() -> B {
+    let sh = sh::Sh::new(Kit::from_env().conf);
+    let (_, out, _) = sh.hc(&[b"ls", b"--json"]);
+    let keys: [&[u8]; 7] = [b"address", b"agent", b"state", b"status", b"turn", b"where", b"cwd"];
+    let mut rows: std::collections::BTreeMap<i64, [B; 7]> = std::collections::BTreeMap::new();
+    for (p, v) in sh::leaves(&out) {
+        if p.len() != 3 || p[0] != b"terminals" {
+            continue;
+        }
+        let Some(j) = keys.iter().position(|k| *k == p[2].as_slice()) else { continue };
+        let v: B = unq(&v).into_iter().map(|c| if matches!(c, b'\t' | b'\r' | b'\n' | 0x1f) { b' ' } else { c }).collect();
+        rows.entry(num(&p[1]) as i64).or_default()[j] = v;
+    }
+    rows.values().filter(|r| !r[0].is_empty()).flat_map(|r| [r.join(&b"\x1f"[..]), b"\n".to_vec()].concat()).collect()
+}

@@ -1,0 +1,104 @@
+//! kit tab list (#291): the tabs kit opened ($KIT_CONF/tabs/<id>/tab.tsv), the bytes unix/kit's cmd_tab list prints.
+
+use crate::sh::{self, json_s, lines, B};
+use crate::task_w::fallback;
+use std::path::PathBuf;
+
+/// KIT_LIB as unix/kit works it out from $0 (KIT_RS_SH): its folder, else the folder of what it links to
+fn kit_lib() -> Option<PathBuf> {
+    let s = std::env::var_os("KIT_RS_SH").filter(|v| !v.is_empty())?;
+    let p = PathBuf::from(s);
+    let d = p.parent().map(|d| if d.as_os_str().is_empty() { PathBuf::from(".") } else { d.to_path_buf() })?;
+    if d.join("json.awk").is_file() {
+        return Some(d);
+    }
+    let l = std::fs::read_link(&p).ok().map(|t| if t.is_absolute() { t } else { d.join(t) }).unwrap_or(p);
+    l.parent().map(|d| d.to_path_buf())
+}
+/// KIT_VERSION, KIT_API of that unix/kit
+pub fn version_api() -> Option<(B, B)> {
+    let lib = kit_lib()?;
+    let mut v = std::fs::read(lib.join("VERSION")).or_else(|_| std::fs::read(lib.join("../VERSION"))).unwrap_or_else(|_| b"dev".to_vec());
+    while v.last() == Some(&b'\n') {
+        v.pop();
+    }
+    let me = std::fs::read(std::env::var_os("KIT_RS_SH")?).ok()?;
+    let api = lines(&me).find_map(|l| l.strip_prefix(b"KIT_API=").map(|x| x.to_vec()))?;
+    Some((v, api))
+}
+
+/// tab_get TABDIR KEY : the first KEY line's value
+fn get(d: &[u8], k: &[u8]) -> B {
+    lines(d).find_map(|l| {
+        let mut f = l.split(|&c| c == b'\t');
+        (f.next() == Some(k)).then(|| f.next().unwrap_or(b"").to_vec())
+    })
+    .unwrap_or_default()
+}
+/// kill -0 PID (0: this process group, there)
+fn alive(p: &[u8]) -> bool {
+    !p.is_empty() && (p == b"0" || crate::pending::alive(p))
+}
+fn null_or(o: &mut B, s: &[u8]) {
+    if s.is_empty() {
+        o.extend_from_slice(b"null");
+    } else {
+        o.extend_from_slice(&json_s(s));
+    }
+}
+
+/// kit tab list [--json]: 0 done; 3: not here (words it does not take, kit not set up)
+pub fn list_main(a: &[&str]) -> i32 {
+    let mut json = false;
+    for x in a {
+        match *x {
+            "--json" => json = true,
+            _ => return fallback("tab-odd"),
+        }
+    }
+    let k = crate::Kit::from_env();
+    if !k.conf.join("machine.yaml").is_file() {
+        return fallback("tab-odd");
+    }
+    let Some((ver, api)) = (if json { version_api() } else { Some((B::new(), B::new())) }) else { return fallback("tab-odd") };
+    let mut ids: Vec<B> = std::fs::read_dir(k.conf.join("tabs"))
+        .map(|r| r.filter_map(|e| e.ok()).filter(|e| e.path().is_dir()).map(|e| e.file_name().into_encoded_bytes()).filter(|n| !n.starts_with(b".")).collect())
+        .unwrap_or_default();
+    ids.sort();
+    let (mut o, mut out) = (B::new(), B::new());
+    for id in ids {
+        let f = k.conf.join("tabs").join(sh::p(&id)).join("tab.tsv");
+        if !f.is_file() {
+            continue;
+        }
+        let d = std::fs::read(&f).unwrap_or_default();
+        let n = lines(&d).filter(|l| l.split(|&c| c == b'\t').next() == Some(b"item")).count();
+        let live = alive(&get(&d, b"pid"));
+        if json {
+            if !out.is_empty() {
+                out.push(b',');
+            }
+            out.extend_from_slice(b"\n  {\"tab\": ");
+            out.extend_from_slice(&json_s(&id));
+            for (key, lab) in [(&b"tool"[..], &b"tool"[..]), (b"agent", b"agent"), (b"dir", b"dir")] {
+                out.extend_from_slice(&[b", \"", lab, b"\": "].concat());
+                null_or(&mut out, &get(&d, key));
+            }
+            let m = get(&d, b"made");
+            out.extend_from_slice(b", \"made\": ");
+            out.extend_from_slice(if m.is_empty() { b"0" } else { &m });
+            out.extend_from_slice(format!(", \"live\": {live}, \"items\": {n}}}").as_bytes());
+        } else {
+            let ag = get(&d, b"agent");
+            o.extend_from_slice(&[&id[..], b"\t", &get(&d, b"tool"), b"\t", if ag.is_empty() { b"-" } else { &ag }, b"\t", &get(&d, b"dir"), b"\t"].concat());
+            o.extend_from_slice(format!("{n} 項{}\n", if live { "" } else { "（沒在跑）" }).as_bytes());
+        }
+    }
+    if json {
+        let nl: &[u8] = if out.is_empty() { b"" } else { b"\n" };
+        let parts: [&[u8]; 8] = [b"{\"kit\": ", &json_s(&ver), b", \"api\": ", &json_s(&api), b", \"tabs\": [", &out, nl, b"]}\n"];
+        o = parts.concat();
+    }
+    sh::put(false, &o);
+    0
+}
