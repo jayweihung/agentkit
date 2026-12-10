@@ -4558,12 +4558,24 @@ cmd_pending() { # kit pending | kit pending add "<what>" [--id ID] [--pid PID | 
         > "$PEND_DIR/$id.tmp" && mv "$PEND_DIR/$id.tmp" "$PEND_DIR/$id" || die_c no-write "寫不進 $PEND_DIR"
     task_here "$tk"; [ -z "$TN" ] || task_add ask "$text" "$id"          # the task (--task, else the tab's): an ask line
     # (#256) a notice in Herdr where the item is kept (the cards' machine, forwarded there): the phone and Herdr say 有一件要你做 from it
-    [ -n "$fyi" ] || [ -z "$new" ] || ! command -v hc >/dev/null 2>&1 || printf '{"id": %s, "title": "有一件要你做", "body": %s, "task": %s, "ask": %s}' "$(json_s "$id@${since}000")" \
-        "$(json_s "$(printf '%s\n' "$(pend_prefix "$TN")$text" | LC_ALL=C awk "$OPEN_AWK"'{ print ucut($0, 80) }')")" "${TN:-null}" "$(json_s "$id")" 2>/dev/null |
-        hc doc set notice.kit-ask - >/dev/null 2>&1 || :            # (on stdin: a Windows command line would lose the quotes; an hc without doc: nothing)
+    [ -n "$fyi" ] || [ -z "$new" ] || pend_notice "$id" "$since" "$TN" "$text"
     RPN=0; [ -z "$rpl" ] || pend_replace "$rpl" "$id"
     # only this one said (t1d6 #152: another question's words printed with it looked like an error; the same thing asked twice: --replaces)
     say "記下了：${id}（等到了跑 kit pending done ${id}）$( [ -z "$rpl" ] || printf '；取代 %s：收掉了，等它的 %s 個行動改等 %s%s' "$rpl" "$RPN" "$id" "${RPT:+，已告訴 $RPT}")"
+}
+pend_notice() { # pend_notice ID SINCE CARD TEXT : (#256) the notice in Herdr the phone and Herdr say 要你做 from: on this core, the cards'
+    # machine's (office.conf tasks=, when another) and the asking tab's (an add forwarded here); 2 or more asked in the last 10 minutes:
+    # 「有 N 件要你做」, not one written over another (#152 action 60). On stdin: a Windows command line would lose the quotes; no hc, no doc: nothing
+    local n j m me s=""
+    command -v hc >/dev/null 2>&1 || return 0
+    n=$(for m in $(pend_ids); do pend_read "$m" && [ -z "$P_FYI" ] && [ "${P_AT:-0}" -ge $(( $(date +%s) - 600 )) ] && echo; done | wc -l | tr -d ' ')
+    j=$(printf '{"id": %s, "title": %s, "body": %s, "task": %s, "ask": %s}' "$(json_s "$1@${2}000")" "$(json_s "$( [ "$n" -ge 2 ] && printf '有 %s 件要你做' "$n" || printf '有一件要你做')")" \
+        "$(json_s "$(printf '%s\n' "$(pend_prefix "$3")$4" | LC_ALL=C awk "$OPEN_AWK"'{ print ucut($0, 80) }')")" "${3:-null}" "$(json_s "$1")" 2>/dev/null)
+    me=$(office_get machine)
+    for m in "" $(office_get tasks) $(! far_tab "${H_TAB:-}" || printf '%s' "${H_TAB%%/*}"); do
+        case " $s $me " in *" $m "*) [ -z "$m" ] || continue;; esac; s="$s $m"   # (each core once; this machine by its name: here)
+        printf '%s' "$j" | hc doc set notice.kit-ask - ${m:+--on "$m"} >/dev/null 2>&1 || :
+    done
 }
 pend_replace() { # pend_replace OLD NEW : question OLD taken back for NEW (kit pending add --replaces, 「取代 OLD」): the actions waiting
     # ask:OLD wait ask:NEW (a notice on each card), the tab that asked OLD told; RPN how many moved, RPT that tab when told (t1d6, t1d, home/t1

@@ -5917,6 +5917,20 @@ function Dec-Check([string]$msg, [string]$sig, [string]$pub) { # 0 the signature
     } catch { return 2 }
     if ($ec.VerifyData($Utf8.GetBytes($msg), $rs, [System.Security.Cryptography.HashAlgorithmName]::SHA256)) { 0 } else { 1 }
 }
+function Pend-Notice([string]$id, [string]$since, [string]$tn, [string]$text, $ht) { # (#256) the notice in Herdr the phone and Herdr say 要你做 from: this core, the cards' machine's
+    # (office.conf tasks=, when another) and the asking tab's; 2 or more asked in the last 10 minutes: 「有 N 件要你做」 (#152 action 60; as unix/kit's pend_notice)
+    if (-not (Has-Command 'hc')) { return }
+    $lim = [DateTimeOffset]::UtcNow.ToUnixTimeSeconds() - 600; $n = 0
+    foreach ($x in @(Pend-Ids)) { $r = Pend-Read $x; if ($r -and -not $r[9] -and [string]$r[2] -cmatch '^[0-9]+\z' -and [long]$r[2] -ge $lim) { $n++ } }
+    $j = '{"id": ' + (Json-S "$id@${since}000") + ', "title": ' + (Json-S $(if ($n -ge 2) { "有 $n 件要你做" } else { '有一件要你做' })) + ', "body": ' + (Json-S (Open-Cut ((Pend-Prefix $tn) + $text) 80)) + ', "task": ' + $(if ($tn) { $tn } else { 'null' }) + ', "ask": ' + (Json-S $id) + '}'
+    $me = Office-Get 'machine'; $seen = @('', $me)
+    $eap = $ErrorActionPreference; $ErrorActionPreference = 'Continue'; $script:OutputEncoding = $Utf8   # (on stdin, as UTF-8: a Windows command line would lose the quotes)
+    try { $j | & hc doc set notice.kit-ask - *> $null } catch { }
+    foreach ($m in @((Office-Get 'tasks'), $(if ($ht -and (Far-Tab ([string]$ht[0]))) { ([string]$ht[0]).Split('/')[0] }))) {
+        if (-not $m -or $seen -ccontains $m) { continue }; $seen += $m
+        try { $j | & hc doc set notice.kit-ask - --on $m *> $null } catch { } }
+    $ErrorActionPreference = $eap
+}
 function Pend-Far($rest) { # $true: kit pending REST forwarded to office.conf's tasks= machine (Task-Far), with the cards; $false: run it here
     # (as unix/kit's pend_far; its comment says more)
     if ($env:KIT_TASKS_HERE -or -not (Office-Get 'tasks')) { return $false }
@@ -6210,11 +6224,7 @@ function Cmd-Pending($rest) { # kit pending | kit pending add "<what>" [--id ID]
     try { Write-Text "$f.tmp" ($(if ($cpid) { Proc-Start $cpid } else { '' }) + "`n$cpid`n$dir`n$since`n$text`n$up`n$($ht[0])`n$($ht[1])`n" + (@($ch.ToArray() | ForEach-Object { "$_`n" }) -join '') + $(if ($sign) { "`tsign`n" }) + $(if ($fyi) { "`tfyi`n" }) + $(if ($sy) { "`tsay`t$sy`n" }) + $(if ($tin) { "`tin`t$tin`n" }) + $(if ($blk) { "`tblocking`n" }) + $(if ($df) { "`tdefault`t$df`n`tauto`t$au`n" }) + (@($pgs | ForEach-Object { "`tpage`t$_`n" }) -join '') + (@($stp.ToArray() | ForEach-Object { "`tstep`t$($_ -join "`t")`n" }) -join '') + $(if ($ck) { "`tcheck`t$ck`n" }) + $(if ($ckw) { "`tcheckwhat`t$ckw`n" }) + $(if ($thn) { "`tthen`t$thn`n" }) + $(if ($nt) { "`tnotask`t$nt`n" })); Move-Over "$f.tmp" $f }
     catch { Die-C no-write "寫不進 $PendDir" }
     $th = Task-Here $tk $ht[0]; if ($th) { Task-Add $th[1] 'ask' $text $id $ht[1] $ht[0] }   # the task (--task, else the tab's): an ask line
-    if (-not $fyi -and -not $old -and (Has-Command 'hc')) {          # (#256, as unix/kit; the same item again: no new notice) a notice in Herdr where the item is kept: the phone and Herdr say 有一件要你做 from it
-        $j = '{"id": ' + (Json-S "$id@${since}000") + ', "title": "有一件要你做", "body": ' + (Json-S (Open-Cut ((Pend-Prefix $(if ($th) { [string]$th[0] } else { '' })) + $text) 80)) + ', "task": ' + $(if ($th) { [string]$th[0] } else { 'null' }) + ', "ask": ' + (Json-S $id) + '}'
-        $eap = $ErrorActionPreference; $ErrorActionPreference = 'Continue'; $script:OutputEncoding = $Utf8   # (on stdin, as UTF-8: a Windows command line would lose the quotes)
-        try { $j | & hc doc set notice.kit-ask - *> $null } catch { } finally { $ErrorActionPreference = $eap }
-    }
+    if (-not $fyi -and -not $old) { Pend-Notice $id $since $(if ($th) { [string]$th[0] } else { '' }) $text $ht }   # (#256, as unix/kit; the same item again: no new notice)
     $rp = if ($rpl) { Pend-Replace $rpl $id $ht } else { $null }
     # only this one said (t1d6 #152: another question's words printed with it looked like an error; the same thing asked twice: --replaces)
     Say ("記下了：${id}（等到了跑 kit pending done ${id}）" + $(if ($rp) { "；取代 ${rpl}：收掉了，等它的 $($rp[0]) 個行動改等 $id" + $(if ($rp[1]) { "，已告訴 $($rp[1])" }) }))

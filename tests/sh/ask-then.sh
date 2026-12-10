@@ -32,10 +32,9 @@ assert d[1][\"ask\"]==\"q2\" and d[1][\"task\"] is None, d[1]
 assert d[2][\"ask\"]==\"q4\" and len(d[2][\"body\"])==80 and d[2][\"body\"].endswith(\"字…\"), d[2]" "$FH/doc" "$s1" "$c"'
 if [ -n "$PWSH" ]; then : > "$FH/log"; : > "$FH/doc"
     kps pending add --no-task t "要你同意：PS 上線" --id w1 --keep --choice 好 --then "PS 版會上線" >/dev/null 2>&1; o2=$(kps pending 2>&1); kps pending --json > "$T/pp.json" 2>/dev/null
-    check "kit.ps1 pending add --then: the same line, field, kit pending line; the notice.kit-ask doc" 'grep -qx "	then	PS 版會上線" "$PD/w1" && printf "%s\n" "$o2" | grep -qxF "  按了之後：PS 版會上線" && mj "$T/pp.json" "p={x[\"id\"]: x for x in d[\"pending\"]}; assert p[\"w1\"][\"then\"]==\"PS 版會上線\" and p[\"q2\"][\"then\"] is None and p[\"q1\"][\"then\"]==\"新版會在 5 分鐘內上線\", p" && grep -qx "doc set notice.kit-ask -" "$FH/log" && mj "$FH/doc" "assert d[\"title\"]==\"有一件要你做\" and d[\"ask\"]==\"w1\" and d[\"body\"]==\"要你同意：PS 上線\" and d[\"task\"] is None and d[\"id\"].startswith(\"w1@\"), d"'
+    check "kit.ps1 pending add --then: the same line, field, kit pending line; the notice.kit-ask doc" 'grep -qx "	then	PS 版會上線" "$PD/w1" && printf "%s\n" "$o2" | grep -qxF "  按了之後：PS 版會上線" && mj "$T/pp.json" "p={x[\"id\"]: x for x in d[\"pending\"]}; assert p[\"w1\"][\"then\"]==\"PS 版會上線\" and p[\"q2\"][\"then\"] is None and p[\"q1\"][\"then\"]==\"新版會在 5 分鐘內上線\", p" && grep -qx "doc set notice.kit-ask -" "$FH/log" && mj "$FH/doc" "assert d[\"title\"]==\"有 4 件要你做\" and d[\"ask\"]==\"w1\" and d[\"body\"]==\"要你同意：PS 上線\" and d[\"task\"] is None and d[\"id\"].startswith(\"w1@\"), d"'
     kit pending done w1 >/dev/null 2>&1
 fi
-
 # the Stop hook: its last words (the transcript) name question ids, or ask jay with no question of this tab open
 mkdir -p "$KC/tabs/t9"; printf 'agent\tops\n' > "$KC/tabs/t9/tab.tsv"
 said() { python3 -Ic "import json,sys; print(json.dumps({'type':'assistant','message':{'content':[{'type':'text','text':sys.argv[1]}]}}, ensure_ascii=False, separators=(',', ':')))" "$1" > "$T/tr.jsonl"; }
