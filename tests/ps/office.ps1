@@ -43,7 +43,7 @@ Check 'status --json: no office.conf: boss and its bound tab' { $st.office.boss 
 $now = [DateTimeOffset]::UtcNow.ToUnixTimeSeconds(); $o = $now - 10800
 W "$TD/7.tsv" "$o`tnew`t`t`t卡住的`toffice`n$o`ttake`tdev`tt7`t`t`n$o`tact`t`t`t一`t|`n$o`tact`tdev`tt7`t二`t1|`n$o`tactdone`t`t`t一`t1`n$o`task`tdev`tt7`t要你決定`tq1`n"
 W "$TD/8.tsv" "$o`tnew`t`t`t沒人接`t`n"
-Kit pending add --keep --id q1 '要你決定'   # (its ask line: in 7.tsv above)
+Kit pending add --no-task t --keep --id q1 '要你決定'   # (its ask line: in 7.tsv above)
 $pf = Join-Path $OF 'conf/notes/pending/q1'; $pl = (ReadT $pf).Split("`n"); $pl[3] = "$o"; W $pf ($pl -join "`n")
 KitJ office patrol --json; $j = J
 Check 'office patrol --json: taken and quiet 2h (idle), asked 1h ago (ask), an action whose after are done 2h (act); not a new one' { $rc -eq 0 -and (@($j.stuck | ForEach-Object { "$($_.id):$($_.why):$($_.text)" }) -join ',') -ceq '7:idle:卡住的,7:ask:要你決定,7:act:二' -and $j.stuck[0].since -eq $o * 1000 }
@@ -63,7 +63,7 @@ KitJ office patrol --idle x --json; $r1 = $rc; $j1 = J
 Kit office patrol extra; $r2 = $rc
 Check 'office patrol: --idle not digits, a word: refused' { $r1 -ne 0 -and $j1.error.code -ceq 'usage' -and $r2 -ne 0 }
 Kit api
-Check 'api: 1.67' { $out -ceq '1.67' }
+Check 'api: 1.68' { $out -ceq '1.68' }
 $env:PATH = $withHc; Kit office say '登入頁改好了。'; $env:PATH = $noHc
 Check 'office say: a sentence already ending in 。: no second 。' { (@(Log) -join "`n").Contains('] 新的一句話：登入頁改好了。照辦公室流程：') }
 # patrol: a meeting waiting for replies (kit 0.27.0, kit api 1.32)

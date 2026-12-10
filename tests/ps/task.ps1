@@ -68,18 +68,18 @@ Kit note --task 99 x; $r4 = $rc; $o4 = $out
 Remove-Item env:CODEX_THREAD_ID
 Check 'note: the tab''s task, or --task: a note line there; --json: task at the end; a task not there: refused' { (Keys $j1).EndsWith(',tab,agent,task') -and $j1.task -eq 1 -and $j2.task -eq 3 -and $null -eq $j3.task -and (ReadT "$TD/1.tsv").Contains("`tnote`tdev`tt7`t改好了`t") -and (ReadT "$TD/3.tsv").Contains("`tnote`tdev`tt7`t第二件`t") -and $r4 -ne 0 -and $o4.Contains('沒有任務 #99') }
 $env:HC_TERMINAL_ID = 't7'
-Kit pending add --keep --id a1 '要你同意：上線'
+Kit pending add --no-task t --keep --id a1 '要你同意：上線'
 Kit pending add --keep --id a2 --task 3 '要你看：私事'
 Remove-Item env:HC_TERMINAL_ID
-Kit pending add --keep --id a3 '沒有任務的'
+Kit pending add --no-task t --keep --id a3 '沒有任務的'
 KitJ status --json; $j = J
 $p = @{}; foreach ($x in @($j.pending)) { $p[$x.id] = $x }; $t = @{}; foreach ($x in @($j.tasks)) { $t[[string]$x.id] = $x }
-Check 'pending add: the tab''s task, or --task: an ask line; status --json: pending task at the end, the cards'' asks' { (ReadT "$TD/1.tsv").Contains("`task`tdev`tt7`t要你同意：上線`ta1`n") -and (Keys $p['a1']).EndsWith(',choices,task,sign,fyi,say,in,blocking,default,auto_at,pages,steps,check,check_result,then') -and $p['a1'].task -eq 1 -and $p['a2'].task -eq 3 -and $null -eq $p['a3'].task -and (@($t['1'].asks) -join ',') -ceq 'a1' -and (@($t['3'].asks) -join ',') -ceq 'a2' }
+Check 'pending add: the tab''s task, or --task: an ask line; status --json: pending task at the end, the cards'' asks' { (ReadT "$TD/1.tsv").Contains("`task`tdev`tt7`t要你同意：上線`ta1`n") -and (Keys $p['a1']).EndsWith(',choices,task,sign,fyi,say,in,blocking,default,auto_at,pages,steps,check,check_result,then,task_title,task_channel,no_task') -and $p['a1'].task -eq 1 -and $p['a2'].task -eq 3 -and $null -eq $p['a3'].task -and (@($t['1'].asks) -join ',') -ceq 'a1' -and (@($t['3'].asks) -join ',') -ceq 'a2' }
 Kit pending add --keep --id v1 --task 3 '驗收：一'; Kit pending add --keep --id v2 --task 3 '驗收：二'; $o6 = $out; $r6 = $rc
 Kit pending add --keep --id v3 --task 3 '要你按：信任資料夾'; Kit pending add --keep --id v4 --task 3 '要你按：信任資料夾（另一格）'; $o7 = $out
 Kit pending add --keep --id v5 --task 3 '要你同意：別的事'
 $pd = Join-Path $TK 'conf/notes/pending'
-Kit pending add --keep --id s1 '要你同意：我不能審自己的 PR'; $r8 = $rc; Kit pending add --keep --id s2 '驗收：不能審自己的 PR 不再掛給你'; $r9 = $rc
+Kit pending add --no-task t --keep --id s1 '要你同意：我不能審自己的 PR'; $r8 = $rc; Kit pending add --no-task t --keep --id s2 '驗收：不能審自己的 PR 不再掛給你'; $r9 = $rc
 Check 'pending add: asking jay because a cell can''t review its own PR: refused; an acceptance ask that only names it: posted (#224)' { $r8 -ne 0 -and -not (Test-Path -LiteralPath (Join-Path $pd 's1')) -and $r9 -eq 0 -and (Test-Path -LiteralPath (Join-Path $pd 's2')) }
 KitJ task new '做完又加' --json; $dq = ($out | ConvertFrom-Json).id; Kit task done $dq 'x' --proof '#1'; Kit task act $dq '還有一件'; $d1 = $out; KitJ task show $dq --json; $d2 = $out | ConvertFrom-Json
 Check 'task act on a card already done: back to doing, said on the card and to the caller (#223)' { $d2.state -ceq 'doing' -and $d1.Contains('改回 doing') -and (ReadT (Join-Path $TD "$dq.tsv")).Contains('改回 doing') }
@@ -133,11 +133,11 @@ Remove-Item env:HC_TERMINAL_ID, env:KIT_TAB, env:CODEX_THREAD_ID -ErrorAction Si
 $spub = 'BCr68IH9reNoM5LoYHqp0riE0WxIOBhgmKMsQCS53RJpUCsCI9f01kNL86AtzYZBnT3rdcNN2mkJGDHUB9G7uA4='
 $ssig = 'MEYCIQCbit6UHyiup6VWWseZbB4d1wNW8oFiqYqHGruGuROMHAIhAOMvNO2zz3uGoMv85uyVpGfdWLK20a4tFBFHGzVysvIK'
 $PF = Join-Path $TK 'conf/notes/pending/s1'; $DL = Join-Path $TK 'conf/decisions.log'
-Kit pending add --keep --id s1 --sign '要你同意：買 100 股'
+Kit pending add --no-task t --keep --id s1 --sign '要你同意：買 100 股'
 KitJ status --json; $j = J; $p = @($j.pending | Where-Object { $_.id -ceq 's1' })
 Kit pending; $o1 = $out
 KitJ pending answer s1 買 --json; $r2 = $rc; $j2 = J
-Check 'pending add --sign: a TAB sign line, sign true in status --json (before fyi, last), said in the list; no --sig: need-sig, kept' { (ReadT $PF).EndsWith("`n`tsign`n") -and $p[0].sign -eq $true -and (Keys $p[0]).EndsWith(',task,sign,fyi,say,in,blocking,default,auto_at,pages,steps,check,check_result,then') -and $o1.Contains('  要按指紋簽（手機或 Mac）') -and $r2 -ne 0 -and $j2.error.code -ceq 'need-sig' -and (Test-Path -LiteralPath $PF) }
+Check 'pending add --sign: a TAB sign line, sign true in status --json (before fyi, last), said in the list; no --sig: need-sig, kept' { (ReadT $PF).Contains("`n`tsign`n") -and $p[0].sign -eq $true -and (Keys $p[0]).EndsWith(',task,sign,fyi,say,in,blocking,default,auto_at,pages,steps,check,check_result,then,task_title,task_channel,no_task') -and $o1.Contains('  要按指紋簽（手機或 Mac）') -and $r2 -ne 0 -and $j2.error.code -ceq 'need-sig' -and (Test-Path -LiteralPath $PF) }
 KitJ pending sign-message s1 ' 買 ' --at 1765000000 --host mac1 --json; $r1 = $rc; $j1 = J
 Check 'pending sign-message (kit api 1.35): the message herdr-sign signs, the time and host it was built with; the item kept' { $r1 -eq 0 -and $j1.message -ceq "herdr-decision-v1`ns1`n-`n要你同意：買 100 股`n買`n1765000000`nmac1" -and $j1.at -eq 1765000000 -and $j1.host -ceq 'mac1' -and (Test-Path -LiteralPath $PF) }
 W "$H/.config/herdr-app/sign/pub.txt" "$spub`n"
@@ -165,7 +165,7 @@ KitJ task new '等事件' --json; $e = (J).id
 $env:HC_TERMINAL_ID = 't6'; Kit task take $e
 KitJ task act $e 'CI 綠了就合併' --wait ci:34F3AC7DEADBEEF --json; $j1 = J
 Kit task act $e 'PR 合併後部署'; Kit task act $e 2 --wait pr:5550 --eta 5; $o2 = $out
-$env:KIT_TAB = 't6'; Kit pending add --keep --id q9 '要不要上線'; Remove-Item env:KIT_TAB   # (the question is there: a wait still to come, #188 lists one for no question; first: an ask: no one answers is refused, 0.32.40)
+$env:KIT_TAB = 't6'; Kit pending add --no-task t --keep --id q9 '要不要上線'; Remove-Item env:KIT_TAB   # (the question is there: a wait still to come, #188 lists one for no question; first: an ask: no one answers is refused, 0.32.40)
 Kit task act $e '等回答' --wait ask:q9; Kit task act $e '等 qa 看完'
 Kit task act $e '審查過了就發' --wait review:ABCDEF1234567 --eta 30
 Kit task stopcheck; $o3 = $out; Remove-Item env:HC_TERMINAL_ID
@@ -200,7 +200,7 @@ $el = @((ReadT "$TD/events.tsv").TrimEnd("`n").Split("`n"))
 Check 'event: kept, the wait met (a met line, a notice), woken; a shorter sha meets a longer wait; no match: matched []' { $j.key -ceq '34f3ac7deadbeef0011' -and @($j.matched).Count -eq 1 -and $j.matched[0].id -eq $e -and $j.matched[0].k -eq 1 -and $j.matched[0].agent -ceq 'ci6' -and $j.matched[0].tab -ceq 't6' -and $j.matched[0].sent -eq $true -and (ReadT "$TD/$e.tsv").Contains("`tmet`t`t`t全綠`t1|ok`n") -and (ReadT "$TD/$e.tsv").Contains("`tnotice`t`t`t事件：ci 34f3ac7 綠 → 叫醒 ci6（行動 1）`tci6`n") -and (@(Log) -join "`n").Contains("t6 [#my-repo #$e] 等的事到了：ci 34f3ac7 綠（全綠） → 行動 #1：CI 綠了就合併") -and $o2 -ceq "記下事件：review abcdef1 綠`n  任務 #$e 行動 #5（ci6）：審查過了就發（送給 t6）" -and @($j3.matched).Count -eq 0 -and $el[-1].Split("`t")[1] -ceq 'pr' -and $el[-3].Split("`t")[2] -ceq '34f3ac7deadbeef0011' }
 KitJ task show $e --json; $j = J; $env:HC_TERMINAL_ID = 't6'; Kit task stopcheck; $o2 = $out; Remove-Item env:HC_TERMINAL_ID
 Check 'task show --json: met at, result, note; stopcheck: a met wait blocks' { (Keys $j.acts[0].wait.met) -ceq 'at,result,note' -and $j.acts[0].wait.met.result -ceq 'ok' -and $j.acts[0].wait.met.note -ceq '全綠' -and $j.acts[0].done -eq $false -and $o2.Contains("任務 #$e 還有：行動 #1 CI 綠了就合併（等的 ci:34f3ac7deadbeef 到了：ok，全綠）") }
-$env:KIT_TAB = 't6'; Kit pending add --keep --id q9 '要不要上線'; Remove-Item env:KIT_TAB
+$env:KIT_TAB = 't6'; Kit pending add --no-task t --keep --id q9 '要不要上線'; Remove-Item env:KIT_TAB
 $env:PATH = $withHc; Kit pending answer q9 '上線'; $env:PATH = $noHc
 Check 'pending answer: the action waiting on it (--wait ask:ID): met, woken' { (ReadT "$TD/$e.tsv").Contains("`tmet`t`t`t上線`t3|answered`n") -and (@(Log) -join "`n").Contains("t6 [#my-repo #$e] 等的事到了：ask q9 answered（上線） → 行動 #3：等回答") }
 $n0 = (ReadT "$TD/$e.tsv").Length; $n1 = (ReadT "$TD/events.tsv").Length; $bad = 0
@@ -280,13 +280,13 @@ Set-Content -LiteralPath (Join-Path $FH 'log') -Value $null; $env:PATH = $withHc
 Check 'task say: a " in the words kept and reaches hc whole (PowerShell 5.1 cut it)' { (ReadT "$TD/$u.tsv").Contains("`t說 `"好`" 吧`t") -and (@(Log) -join "`n").Contains('站長問：說 "好" 吧（回：') }
 # ---------- pending --fyi, an answer taken back within 10 seconds; the 3 shas on a card; a meeting's step, options, members (kit 0.32.0, kit api 1.46) ----------
 $DL = Join-Path $TK 'conf/decisions.log'; $AF = Join-Path $TK 'conf/notes/pending/.answered/f1'
-Kit pending add --keep --id f1 --fyi '看一下早報'; $o0 = $out
-Kit pending add --keep --id f2 --fyi --sign '兩個都給'; $r1 = $rc
+Kit pending add --no-task t --keep --id f1 --fyi '看一下早報'; $o0 = $out
+Kit pending add --no-task t --keep --id f2 --fyi --sign '兩個都給'; $r1 = $rc
 KitJ status --json; $p = @((J).pending | Where-Object { $_.id -ceq 'f1' })
 Kit pending; $o1 = $out
 KitJ pending answer f1 看過了 --json; $j2 = J
 KitJ pending undo f1 --json; $r3 = $rc; $j3 = J
-Check 'pending add --fyi: a TAB fyi line, fyi true, 看就好 in the list (not with --sign); answer --json undo 10 s on; undo: back, 收回 in decisions.log' { (ReadT (Join-Path $TK 'conf/notes/pending/f1')).EndsWith("`n`tfyi`n") -and $r1 -ne 0 -and $p[0].fyi -eq $true -and $o1.Contains('  看就好') -and $j2.undo -gt 1e12 -and $r3 -eq 0 -and $j3.undone -ceq '看過了' -and (Test-Path -LiteralPath (Join-Path $TK 'conf/notes/pending/f1')) -and -not (Test-Path -LiteralPath $AF) -and (@((ReadT $DL).TrimEnd("`n").Split("`n"))[-2..-1] | ForEach-Object { $_.Split("`t")[3] }) -join '|' -ceq '看過了|收回：看過了' }
+Check 'pending add --fyi: a TAB fyi line, fyi true, 看就好 in the list (not with --sign); answer --json undo 10 s on; undo: back, 收回 in decisions.log' { (ReadT (Join-Path $TK 'conf/notes/pending/f1')).Contains("`n`tfyi`n") -and $r1 -ne 0 -and $p[0].fyi -eq $true -and $o1.Contains('  看就好') -and $j2.undo -gt 1e12 -and $r3 -eq 0 -and $j3.undone -ceq '看過了' -and (Test-Path -LiteralPath (Join-Path $TK 'conf/notes/pending/f1')) -and -not (Test-Path -LiteralPath $AF) -and (@((ReadT $DL).TrimEnd("`n").Split("`n"))[-2..-1] | ForEach-Object { $_.Split("`t")[3] }) -join '|' -ceq '看過了|收回：看過了' }
 KitJ pending answer f1 好 --json
 $l = @((ReadT $AF).Split("`n")); $l[0] = [string]([DateTimeOffset]::UtcNow.ToUnixTimeSeconds() - 11); W $AF ($l -join "`n")
 KitJ pending undo f1 --json; $r4 = $rc; $j4 = J
@@ -335,5 +335,14 @@ $pd = Join-Path $TK 'conf/notes/pending'; $old = [DateTimeOffset]::UtcNow.ToUnix
 W "$pd/ho" "`n`n`n$old`n要你做：把金鑰放進去`n`nt7`n`n做好了`n"; W "$pd/hl" "`n`n`n$old`n要你做：打開 https://x.example/a`n`nt7`n`n做好了`n"
 $env:PATH = $withHc; Kit office patrol; $o2 = $out; Kit office patrol; $o3 = $out; $env:PATH = $noHc
 Check '#259 patrol: an old 要你做 with no way to do it: its tab told once a day; one with a link: not' { $o2.Contains('題目 ho 沒寫怎麼做：提醒了 t7') -and -not $o2.Contains('題目 hl') -and -not $o3.Contains('沒寫怎麼做') -and @(Log | Where-Object { $_.Contains('題目 ho『要你做：把金鑰放進去』站長不知道怎麼做') }).Count -eq 1 }
+# ---------- 0.32.42: a question on card N carries that card's title and channel in kit pending --json (#283) ----------
+KitJ task new '手機上的卡' --channel ops --json; $u = (J).id
+Kit pending add --keep --id tt283 --task $u '要你同意：手機上看得到卡名' --choice 可以 --choice 不行
+KitJ pending --json; $p283 = @((J).pending | Where-Object { $_.id -ceq 'tt283' })
+Check '#283 pending --json: task_title and task_channel from its card' { $p283.Count -eq 1 -and $p283[0].task -eq $u -and $p283[0].task_title -ceq '手機上的卡' -and $p283[0].task_channel -ceq 'ops' }
+Kit pending add --keep --id nt1 '要你決定：沒說哪張卡' --choice 好; $r1 = $rc; $o1 = $out
+Kit pending add --keep --id nt2 --no-task '整台機器的事' '要你決定：整台的' --choice 好; $r2 = $rc
+Kit pending; $o3 = $out
+Check 'pending add for jay with no card: refused (--task / --no-task); --task: posted, #N 卡名： in kit pending; --no-task: posted, its why shown' { $r1 -ne 0 -and $o1.Contains('--task <卡號>') -and -not (Test-Path -LiteralPath (Join-Path $TK 'conf/notes/pending/nt1')) -and $r2 -eq 0 -and $o3.Contains("tt283：#$u 手機上的卡：要你同意：手機上看得到卡名（") -and $o3.Contains('  沒有卡：整台機器的事') }
 Pop-Location
 } finally { Done }

@@ -34,7 +34,7 @@ out=$(kit push --auto --json 2>/dev/null); rc=$?
 check "push --auto: at most every 10 minutes" '[ $rc -eq 0 ] && [ "$out" = "{\"throttled\": true, \"sources\": []}" ]'
 touch -t 202001010000 rules/mine.md
 # waiting for the owner to let a file through (the commit hook's ask): left, nothing approved
-kit pending add "要你同意：放行 work 的 1 個檔案" --id allow-work >/dev/null 2>&1
+kit pending add --no-task t "要你同意：放行 work 的 1 個檔案" --id allow-work >/dev/null 2>&1
 out=$(kit push --auto --force --json 2>/dev/null)
 check "push --auto: a source waiting for the owner's 放行 is left" 'echo "$out" | grep -qF "\"result\": \"skipped\", \"why\": \"等站長放行檔案（kit pending 的 allow-work）\"" && [ "$(git rev-parse HEAD)" = "$h" ]'
 kit pending done allow-work >/dev/null 2>&1

@@ -13,8 +13,8 @@ exit 0
 if ($OnWindows) { W "$FH/bin/hc.cmd" "@`"$Exe`" -NoProfile -ExecutionPolicy Bypass -File `"$FH\fake.ps1`" %1`r`n" }
 else { W "$FH/bin/hc" "#!/bin/sh`nexec '$Exe' -NoProfile -File '$FH/fake.ps1' `"`$@`"`n"; & chmod +x "$FH/bin/hc" }
 $env:FH = $FH; $env:PATH = (Join-Path $FH 'bin') + $sep + $env:PATH
-Kit pending add '要你同意：上線新版' --id q1 --keep --choice 好 --then '新版會在 5 分鐘內上線'; $r1 = $rc
-Kit pending add '要你看：沒寫按了之後' --id q2 --keep --choice 好
+Kit pending add --no-task t '要你同意：上線新版' --id q1 --keep --choice 好 --then '新版會在 5 分鐘內上線'; $r1 = $rc
+Kit pending add --no-task t '要你看：沒寫按了之後' --id q2 --keep --choice 好
 Kit pending; $o1 = $out
 KitJ pending --json; $p = @{}; foreach ($x in @(($out | ConvertFrom-Json).pending)) { $p[$x.id] = $x }
 Check 'pending add --then: a TAB then line, 按了之後 in kit pending, then in --json (null without)' { $r1 -eq 0 -and (ReadT "$PD/q1").Contains("`tthen`t新版會在 5 分鐘內上線`n") -and $o1.Contains('  按了之後：新版會在 5 分鐘內上線') -and $p['q1'].then -ceq '新版會在 5 分鐘內上線' -and $null -eq $p['q2'].then }

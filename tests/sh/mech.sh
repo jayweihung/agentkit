@@ -83,7 +83,7 @@ rp() { # rp KIT... : t8 asks q-old, t7's action waits for it; pending done of an
       : > "$FHC/log"; "$@" pending done q-gone 2>&1; echo "sent: $(grep -c "^send" "$FHC/log")"
       : > "$FHC/log"; KIT_TAB=t7 "$@" pending add "要你同意：建金鑰（新連結）" --id q-new --keep --task 1 --replaces q-old 2>&1; grep "^send" "$FHC/log" | sed 's/--key [^ ]* //'
       [ -e "$T/rp/notes/pending/q-old" ] && echo "q-old still there"
-      KIT_TAB=t7 "$@" pending add "要你同意：x" --id q-x --keep --replaces nope 2>&1; echo "rc=$?"
+      KIT_TAB=t7 "$@" pending add --no-task t "要你同意：x" --id q-x --keep --replaces nope 2>&1; echo "rc=$?"
       "$@" task show 1 --json 2>/dev/null | mj /dev/stdin "print([(a['k'], a['wait'] and a['wait']['kind'] + ':' + a['wait']['key'], a['now']['state']) for a in d['acts']])" )
 }
 r1=$(rp "$KIT")

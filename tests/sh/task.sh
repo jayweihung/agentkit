@@ -66,7 +66,7 @@ cp "$TK/c2" "$TD/2.tsv"
 cp "$TD/2.tsv" "$TK/c2p"; PGD="$HOME/.config/herdr-app/mods/agent-page/.pages/t5"; mkdir -p "$PGD"; echo '<p>稿</p>' > "$PGD/1208-1950-三分頁設計稿.html"; echo x > "$W/草圖.html"
 : > "$FHC/log"; o1=$(PATH="$FHC:$PATH" tk say 2 "看說明頁「1208-1950-三分頁設計稿」" --page 草圖.html --to far1/t5 --json 2>&1); r1=$?; e1=$(tk say 2 x --page nope.html 2>&1); r2=$?
 check "task say --page: the card's pages (given, then named; each once), a far tab gets them by hc put; a file not there: not_found" '[ $r1 -eq 0 ] && tk show 2 --json 2>/dev/null | mj /dev/stdin "p=d[\"pages\"]; assert [(x[\"title\"], x[\"machine\"]) for x in p]==[(\"草圖\", None), (\"1208-1950-三分頁設計稿\", None)] and p[0][\"path\"].endswith(\"/My.Repo/草圖.html\"), p" && grep -q "^put far1/t5 .*草圖.html" "$FHC/log" && [ $r2 -ne 0 ] && case $e1 in *沒有這個檔*) true;; *) false;; esac'
-( cd "$W" && AGENTKIT_CONFIG="$TK/conf" "$KIT" pending add --keep --id pg1 "要你看：說明頁 1208-1950-三分頁設計稿" --page "far1:/home/x/稿.html" --page "https://example.com/d/mock/?v=2" ) >/dev/null 2>&1
+( cd "$W" && AGENTKIT_CONFIG="$TK/conf" "$KIT" pending add --no-task t --keep --id pg1 "要你看：說明頁 1208-1950-三分頁設計稿" --page "far1:/home/x/稿.html" --page "https://example.com/d/mock/?v=2" ) >/dev/null 2>&1
 check "pending add --page: pages in status --json (another machine's: <machine>:<path>; a web address: url, path null), and the named one" 'AGENTKIT_CONFIG="$TK/conf" "$KIT" status --json 2>/dev/null | mj /dev/stdin "p=[x for x in d[\"pending\"] if x[\"id\"]==\"pg1\"][0][\"pages\"]; assert [(x[\"title\"], x[\"machine\"], x[\"path\"], x[\"url\"]) for x in p][:2]==[(\"稿\", \"far1\", \"/home/x/稿.html\", None), (\"mock\", None, None, \"https://example.com/d/mock/?v=2\")] and p[2][\"title\"]==\"1208-1950-三分頁設計稿\", p"'
 if [ -n "$PWSH" ]; then a=$(AGENTKIT_CONFIG="$TK/conf" "$KIT" status --json --fields pending 2>/dev/null | grep -v '"at"'); b=$(AGENTKIT_CONFIG="$TK/conf" "$PWSH" -NoProfile -File "$HERE/../windows/kit.ps1" status --json --fields pending 2>/dev/null | grep -v '"at"')
     check "kit.ps1 status --json: the same pending pages (a file here, another machine's, a web address, a named one)" '[ -n "$a" ] && [ "$a" = "$b" ]'; fi
@@ -94,14 +94,14 @@ o4=$(ck note --task 99 x 2>&1); r4=$?; o5=$(ck note --task 1 2>&1); r5=$?
 check "note: the tab's task, or --task: a note line there (two lines kept); --json: task at the end" 'printf "%s" "$out" | mj /dev/stdin "assert list(d)[-1]==\"task\" and d[\"task\"]==1" && printf "%s" "$o2" | mj /dev/stdin "assert d[\"task\"]==1 and d[\"tab\"]==\"t8\"" && printf "%s" "$o3" | mj /dev/stdin "assert d[\"task\"] is None" && [ "$(grep -c "	note	" "$TD/1.tsv")" = 2 ] && ! grep -q "	note	" "$TD/3.tsv" && grep -q "	note	dev	t7	改好了；下一步跑測試	$" "$TD/1.tsv" && tk show 1 --json 2>/dev/null | mj /dev/stdin "assert d[\"thread\"][-1][\"text\"]==\"第二件\\n目標：測試\" and d[\"thread\"][-1][\"kind\"]==\"note\"" && [ $r4 -ne 0 ] && echo "$o4" | grep -q "沒有任務 #99" && [ $r5 -ne 0 ]'
 check "note: history.tsv as before (7 fields)" '[ -z "$(awk -F"\t" "NF != 7" "$TK/conf/notes/history.tsv")" ]'
 pk() { ( cd "$W" && AGENTKIT_CONFIG="$TK/conf" "$KIT" pending "$@" ); }
-HC_TERMINAL_ID=t7 pk add --keep --id a1 "要你同意：上線" >/dev/null 2>&1
+HC_TERMINAL_ID=t7 pk add --no-task t --keep --id a1 "要你同意：上線" >/dev/null 2>&1
 HC_TERMINAL_ID=t7 pk add --keep --id a2 --task 3 "要你看：私事" >/dev/null 2>&1
-pk add --keep --id a3 "沒有任務的" >/dev/null 2>&1
-HC_TERMINAL_ID=t7 pk add --keep --id a4 "等一下就拿掉" >/dev/null 2>&1
+pk add --no-task t --keep --id a3 "沒有任務的" >/dev/null 2>&1
+HC_TERMINAL_ID=t7 pk add --no-task t --keep --id a4 "等一下就拿掉" >/dev/null 2>&1
 o4=$(pk add --keep --id a5 --task 99 x 2>&1); r4=$?
 AGENTKIT_CONFIG="$TK/conf" "$KIT" status --json > "$TK/st2.json" 2>/dev/null
 check "pending add: the tab's task, or --task: an ask line; status --json: pending task (then sign) at the end, the cards' asks" '[ "$(grep "	ask	" "$TD/1.tsv" | cut -f2-6)" = "$(printf "ask	dev	t7	要你同意：上線	a1
-ask	dev	t7	等一下就拿掉	a4")" ] && grep -q "	ask	dev	t7	要你看：私事	a2$" "$TD/3.tsv" && [ ! -f "$TK/conf/notes/pending/a5" ] && [ $r4 -ne 0 ] && mj "$TK/st2.json" "p={x[\"id\"]: x for x in d[\"pending\"]}; assert list(p[\"a1\"])[-13:]==[\"task\",\"sign\",\"fyi\",\"say\",\"in\",\"blocking\",\"default\",\"auto_at\",\"pages\",\"steps\",\"check\",\"check_result\",\"then\"] and p[\"a1\"][\"task\"]==1 and p[\"a2\"][\"task\"]==3 and p[\"a3\"][\"task\"] is None; t={x[\"id\"]: x for x in d[\"tasks\"]}; assert t[1][\"asks\"]==[\"a1\",\"a4\"] and t[3][\"asks\"]==[\"a2\"]"'
+ask	dev	t7	等一下就拿掉	a4")" ] && grep -q "	ask	dev	t7	要你看：私事	a2$" "$TD/3.tsv" && [ ! -f "$TK/conf/notes/pending/a5" ] && [ $r4 -ne 0 ] && mj "$TK/st2.json" "p={x[\"id\"]: x for x in d[\"pending\"]}; assert list(p[\"a1\"])[-16:]==[\"task\",\"sign\",\"fyi\",\"say\",\"in\",\"blocking\",\"default\",\"auto_at\",\"pages\",\"steps\",\"check\",\"check_result\",\"then\",\"task_title\",\"task_channel\",\"no_task\"] and p[\"a1\"][\"task\"]==1 and p[\"a2\"][\"task\"]==3 and p[\"a3\"][\"task\"] is None; t={x[\"id\"]: x for x in d[\"tasks\"]}; assert t[1][\"asks\"]==[\"a1\",\"a4\"] and t[3][\"asks\"]==[\"a2\"]"'
 o5=$(pk add --keep --id v1 --task 3 "驗收：一" 2>&1); o6=$(pk add --keep --id v2 --task 3 "驗收：二" 2>&1); r6=$?
 pk add --keep --id v3 --task 3 "要你按：信任資料夾" >/dev/null 2>&1; o7=$(pk add --keep --id v4 --task 3 "要你按：信任資料夾（另一格）" 2>&1)
 pk add --keep --id v5 --task 3 "要你同意：別的事" >/dev/null 2>&1
@@ -111,7 +111,7 @@ o1=$(PATH="$FHC:$PATH" pk answer a1 "好，上吧" 2>&1); r1=$?
 pk done a4 >/dev/null 2>&1
 # "later": kit keeps whole seconds, so a1 again in the second of its old ask line would still be that task's; wait past it
 at=$(awk -F"\t" '$2 == "ask" && $6 == "a1" { t = $1 } END { print t + 0 }' "$TD/1.tsv"); while [ "$(date +%s)" -le "$at" ]; do sleep 0.2; done
-pk add --keep --id a1 "同一個名字，沒有任務" >/dev/null 2>&1
+pk add --no-task t --keep --id a1 "同一個名字，沒有任務" >/dev/null 2>&1
 check "pending answer: an answer line in the task; answered, done: not in asks; the same id again later: not that task" '[ $r1 -eq 0 ] && grep -q "	answer	.*	好，上吧	a1$" "$TD/1.tsv" && tk show 1 --json 2>/dev/null | mj /dev/stdin "assert d[\"asks\"]==[]" && tk show 3 --json 2>/dev/null | mj /dev/stdin "assert d[\"asks\"]==[\"a2\"]" && AGENTKIT_CONFIG="$TK/conf" "$KIT" status --json 2>/dev/null | mj /dev/stdin "assert [x[\"task\"] for x in d[\"pending\"] if x[\"id\"]==\"a1\"]==[None]"'
 : > "$FHC/log"; PATH="$FHC:$PATH" tk say 1 "再一次" >/dev/null 2>&1; PATH="$FHC:$PATH" tk say 1 "再一次" >/dev/null 2>&1
 check "task say: the same words twice: two keys, both sent" '[ "$(grep -c " t7 \[#my-repo #1\] 站長問：再一次（" "$FHC/log")" = 2 ] && [ "$(cut -d" " -f5 "$FHC/log" | sort -u | wc -l | tr -d " ")" = 2 ]'
@@ -165,7 +165,7 @@ check "task meet: a bad or empty agent name, 7 agents, no --with, too long, no t
 tk meet 3 --with qa "私下開會" >/dev/null 2>&1
 check "status --json: a private one's meets: []; show: there" 'AGENTKIT_CONFIG="$TK/conf" "$KIT" status --json 2>/dev/null | mj /dev/stdin "t={x[\"id\"]: x for x in d[\"tasks\"]}; assert t[3][\"meets\"]==[] and [x[\"m\"] for x in t[1][\"meets\"]]==[1,2]" && tk show 3 --json 2>/dev/null | mj /dev/stdin "assert [x[\"topic\"] for x in d[\"meets\"]]==[\"私下開會\"]"'
 check "help: kit task meet" 'kit help 2>&1 | grep -q "^  kit task meet <編號> --with " && kit help 2>&1 | grep -q "^  kit task meet <編號> --close "'
-check "api: 1.67" '[ "$(kit api)" = 1.67 ]'
+check "api: 1.68" '[ "$(kit api)" = 1.68 ]'
 if [ -n "$PWSH" ]; then
     for c in "list" "list --all" "list --json" "list --all --find parser --json" "show 1" "show 1 --json" "show 2" "show 3 --json" "act 1 2 done --proof 測過#1 --json" "act 1 7 done --proof 測過#1 --json" "act 1 x --after 6 --json" "act 1 x --after 9" "meet 1 --close x --json" "meet 1 --with Bad x" "meet 1 --with a,b,c,d,e,f,g x --json" "meet 1 --with a,,b x" "meet 1 x"; do
         # shellcheck disable=SC2086
@@ -177,7 +177,7 @@ if [ -n "$PWSH" ]; then
     a=$( ( cd "$W" && CODEX_THREAD_ID=th1 AGENTKIT_CONFIG="$TK/conf" "$KIT" note --json ) 2>/dev/null); b=$( ( cd "$W" && CODEX_THREAD_ID=th1 AGENTKIT_CONFIG="$TK/conf" kps note --json ) 2>/dev/null)
     check "kit.ps1 note --json: the same task (the tab's now)" '[ -n "$a" ] && same "$a" "$b"'
     out=$( ( cd "$W" && CODEX_THREAD_ID=th2 HC_TERMINAL_ID=t8 AGENTKIT_CONFIG="$TK/conf" kps note --json --task 1 "PS 的進度" ) 2>/dev/null)
-    ( cd "$W" && HC_TERMINAL_ID=t8 AGENTKIT_CONFIG="$TK/conf" kps pending add --keep --id p1 "PS 問的" ) >/dev/null 2>&1
+    ( cd "$W" && HC_TERMINAL_ID=t8 AGENTKIT_CONFIG="$TK/conf" kps pending add --no-task t --keep --id p1 "PS 問的" ) >/dev/null 2>&1
     o2=$(tk show 3 --json 2>/dev/null)
     check "kit.ps1 note --task, pending add: a note line, an ask line (the tab's task), the same files kit reads" 'printf "%s" "$out" | mj /dev/stdin "assert list(d)[-1]==\"task\" and d[\"task\"]==1" && grep -q "	note	qa	t8	PS 的進度	$" "$TD/1.tsv" && printf "%s" "$o2" | mj /dev/stdin "assert d[\"asks\"]==[\"a2\",\"p1\"]" && AGENTKIT_CONFIG="$TK/conf" "$KIT" status --json 2>/dev/null | mj /dev/stdin "assert [x[\"task\"] for x in d[\"pending\"] if x[\"id\"]==\"p1\"]==[3]"'
     ( cd "$W" && PATH="$FHC:$PATH" AGENTKIT_CONFIG="$TK/conf" kps pending answer p1 "PS 答的" ) >/dev/null 2>&1
@@ -353,19 +353,19 @@ printf 'tasks=store\nmachine=far1\n' > "$FAR/office.conf"; : > "$F2/log"; : > "$
 pq=$(tk new "遠端的題目" --json 2>/dev/null | mj /dev/stdin "print(d[\"id\"])"); PQ="$TK/conf/notes/pending"
 o1=$(fk "$KIT" pending add --by-hand t "要你同意：遠端" --id fq1 --task "$pq" --pid $$ --choice 好 --choice 不要 --say 好 --in t5 2>&1); r1=$?
 o2=$(fk "$KIT" pending 2>&1); o3=$(fk "$KIT" pending --json 2>/dev/null)
-check "far pending add --task N: kept on the tasks= machine (an ask line on its card; far1/t5, dev5; --in t5: far1/t5; --pid not passed on: no program or folder there), nothing here; listed here from there (--json too)" '[ $r1 -eq 0 ] && [ -f "$PQ/fq1" ] && [ ! -e "$FAR/notes/pending/fq1" ] && grep -q "	ask	dev5	far1/t5	要你同意：遠端	fq1$" "$TD/$pq.tsv" && grep -qx "exec --on store .* -- kit pending add --by-hand t 要你同意：遠端 --id fq1 --task $pq --choice 好 --choice 不要 --say 好 --in far1/t5" "$F2/log" && echo "$o2" | grep -qx "fq1：要你同意：遠端（剛剛，dev5）" && printf "%s" "$o3" | mj /dev/stdin "x=[p for p in d[\"pending\"] if p[\"id\"]==\"fq1\"][0]; assert (x[\"tab\"],x[\"agent\"],x[\"task\"],x[\"pid\"],x[\"dir\"],x[\"up\"],x[\"in\"])==(\"far1/t5\",\"dev5\",$pq,None,None,[],\"far1/t5\"), x"'
+check "far pending add --task N: kept on the tasks= machine (an ask line on its card; far1/t5, dev5; --in t5: far1/t5; --pid not passed on: no program or folder there), nothing here; listed here from there (--json too)" '[ $r1 -eq 0 ] && [ -f "$PQ/fq1" ] && [ ! -e "$FAR/notes/pending/fq1" ] && grep -q "	ask	dev5	far1/t5	要你同意：遠端	fq1$" "$TD/$pq.tsv" && grep -qx "exec --on store .* -- kit pending add --by-hand t 要你同意：遠端 --id fq1 --task $pq --choice 好 --choice 不要 --say 好 --in far1/t5" "$F2/log" && echo "$o2" | grep -qx "fq1：#$pq 遠端的題目：要你同意：遠端（剛剛，dev5）" && printf "%s" "$o3" | mj /dev/stdin "x=[p for p in d[\"pending\"] if p[\"id\"]==\"fq1\"][0]; assert (x[\"tab\"],x[\"agent\"],x[\"task\"],x[\"pid\"],x[\"dir\"],x[\"up\"],x[\"in\"])==(\"far1/t5\",\"dev5\",$pq,None,None,[],\"far1/t5\"), x"'
 ( cd "$W" && PATH="$FHC:$PATH" AGENTKIT_CONFIG="$TK/conf" "$KIT" pending answer fq1 好 --from desktop ) >/dev/null 2>&1; o4=$(fk "$KIT" pending --json 2>/dev/null)
 check "far pending answered on the tasks= machine: told to far1/t5 over hc there, on its card; gone from the list here; decisions.log there only" 'grep -qF "far1/t5 [你的回答] 要你同意：遠端：好" "$FHC/log" && grep -q "	answer	.*	好	fq1$" "$TD/$pq.tsv" && printf "%s" "$o4" | mj /dev/stdin "assert \"fq1\" not in [p[\"id\"] for p in d[\"pending\"]] and (d[\"answered\"][0][\"id\"],d[\"answered\"][0][\"tab\"])==(\"fq1\",\"far1/t5\"), d" && grep -q "	fq1	要你同意：遠端	好	" "$TK/conf/decisions.log" && [ ! -e "$FAR/decisions.log" ]'
-fk "$KIT" pending add "第二題" --id fq2 --keep >/dev/null 2>&1; fk "$KIT" pending add "第三題" --id fq3 >/dev/null 2>&1; : > "$F2/log"
+fk "$KIT" pending add --no-task t "第二題" --id fq2 --keep >/dev/null 2>&1; fk "$KIT" pending add --no-task t "第三題" --id fq3 >/dev/null 2>&1; : > "$F2/log"
 o5=$( cd "$W" && PATH="$F2:$PATH" HC_TERMINAL_ID=t5 KIT_ANSWER_FROM=phone AGENTKIT_CONFIG="$FAR" "$KIT" pending answer fq2 可以 --json 2>/dev/null); r5=$?
 o6=$(fk "$KIT" pending undo fq2 --json 2>/dev/null); r6=$?; fk "$KIT" pending done fq3 >/dev/null 2>&1
 check "far pending answer, undo, done: run on the tasks= machine (KIT_ANSWER_FROM passed on as --from, kept there as terminal: not that App; answered from far1/t5); nothing kept here" '[ $r5 -eq 0 ] && printf "%s" "$o5" | mj /dev/stdin "assert (d[\"id\"],d[\"from\"],d[\"tab\"])==(\"fq2\",\"terminal\",\"far1/t5\"), d" && grep -qx "exec --on store .* -- kit pending answer --from phone fq2 可以 --json" "$F2/log" && [ $r6 -eq 0 ] && printf "%s" "$o6" | mj /dev/stdin "assert d[\"undone\"]==\"可以\", d" && [ -f "$PQ/fq2" ] && [ ! -e "$PQ/fq3" ] && tail -n 1 "$TK/conf/decisions.log" | grep -q "	fq2	第二題	收回：可以	" && [ ! -d "$FAR/notes/pending" ]'
-o7=$(fk "$KIT" pending add "換真券商" --id real-fx --keep 2>&1); r7=$?; fk "$KIT" pending add "要你簽：遠端" --id fq4 --keep --sign >/dev/null 2>&1
+o7=$(fk "$KIT" pending add --no-task t "換真券商" --id real-fx --keep 2>&1); r7=$?; fk "$KIT" pending add --no-task t "要你簽：遠端" --id fq4 --keep --sign >/dev/null 2>&1
 fk "$KIT" pending sign-message fq4 買 --at 1765000000 --host mac1 > "$TK/fsm" 2>/dev/null; ( cd "$W" && AGENTKIT_CONFIG="$TK/conf" "$KIT" pending sign-message fq4 買 --at 1765000000 --host mac1 ) > "$TK/hsm" 2>/dev/null
 o8=$(fk "$KIT" pending answer fq4 買 2>&1); r8=$?
 check "far pending: the checks run there (real- needs --sign; a --sign one needs the Mac's signature); sign-message: the same bytes as there" '[ $r7 -ne 0 ] && echo "$o7" | grep -q "real- 開頭的題目要站長本人答" && [ ! -e "$PQ/real-fx" ] && [ -s "$TK/fsm" ] && cmp -s "$TK/fsm" "$TK/hsm" && [ $r8 -ne 0 ] && echo "$o8" | grep -q "要按指紋簽（手機或 Mac" && [ -f "$PQ/fq4" ]'
-fk "$KIT" pending add "驗收：遠端" --id fq5 --keep --choice 通過 --choice 要改 --default 通過 >/dev/null 2>&1; sed "s/^	auto	.*/	auto	1000/" "$PQ/fq5" > "$PQ/fq5.x" && mv "$PQ/fq5.x" "$PQ/fq5"
-( cd "$W" && KIT_TASKS_HERE=1 AGENTKIT_CONFIG="$FAR" "$KIT" pending add "這台自己的" --id own1 --keep ) >/dev/null 2>&1
+fk "$KIT" pending add --no-task t "驗收：遠端" --id fq5 --keep --choice 通過 --choice 要改 --default 通過 >/dev/null 2>&1; sed "s/^	auto	.*/	auto	1000/" "$PQ/fq5" > "$PQ/fq5.x" && mv "$PQ/fq5.x" "$PQ/fq5"
+( cd "$W" && KIT_TASKS_HERE=1 AGENTKIT_CONFIG="$FAR" "$KIT" pending add --no-task t "這台自己的" --id own1 --keep ) >/dev/null 2>&1
 echo '{}' | fk "$KIT" task stopcheck --hook >/dev/null 2>&1; o9=$(fk "$KIT" pending 2>&1)
 fk "$KIT" pending done own1 >/dev/null 2>&1; mkdir -p "$TK/fh/.config/herdr-app/mods/agent-page" "$TK/fbin"; printf '#!/bin/sh\n"$@"\n' > "$TK/fbin/claude"; chmod +x "$TK/fbin/claude"   # (kit note needs an agent above it)
 fk env HOME="$TK/fh" "$TK/fbin/claude" "$KIT" note --page >/dev/null 2>&1
@@ -377,11 +377,11 @@ check "far note --task N: the note line on the card there (as far1/t5), not \"no
 if [ -n "$PWSH" ]; then
     : > "$F2/log"; : > "$FHC/log"
     o1=$(fk "${PK[@]}" pending add --by-hand t "PS 遠端" --id fp1 --task "$pq" --pid $$ --choice 好 --say 好 --in t5 2>&1); r1=$?; o2=$(fk "${PK[@]}" pending --json 2>/dev/null)
-    ( cd "$W" && KIT_TASKS_HERE=1 AGENTKIT_CONFIG="$FAR" "$KIT" pending add "這台自己的" --id own2 --keep ) >/dev/null 2>&1; o3=$(fk "${PK[@]}" pending 2>&1); fk "${PK[@]}" pending done own2 >/dev/null 2>&1
+    ( cd "$W" && KIT_TASKS_HERE=1 AGENTKIT_CONFIG="$FAR" "$KIT" pending add --no-task t "這台自己的" --id own2 --keep ) >/dev/null 2>&1; o3=$(fk "${PK[@]}" pending 2>&1); fk "${PK[@]}" pending done own2 >/dev/null 2>&1
     o4=$( cd "$W" && PATH="$F2:$PATH" HC_TERMINAL_ID=t5 KIT_ANSWER_FROM=phone AGENTKIT_CONFIG="$FAR" "${PK[@]}" pending answer fp1 好 --json 2>/dev/null); r4=$?
-    fk "${PK[@]}" pending sign-message fq4 買 --at 1765000000 --host mac1 > "$TK/psm" 2>/dev/null; o5=$(fk "${PK[@]}" pending add "換真券商" --id real-fp --keep 2>&1); r5=$?
+    fk "${PK[@]}" pending sign-message fq4 買 --at 1765000000 --host mac1 > "$TK/psm" 2>/dev/null; o5=$(fk "${PK[@]}" pending add --no-task t "換真券商" --id real-fp --keep 2>&1); r5=$?
     mkdir -p "$TK/fh2/.config/herdr-app/mods/agent-page"; fk env HOME="$TK/fh2" "$TK/fbin/claude" "${PK[@]}" note --page >/dev/null 2>&1
-    check "kit.ps1 far pending: add (--task, --in, --pid), list (--json; this machine's own), answer (--from), sign-message, the checks, note --page: the same, run on the tasks= machine" '[ $r1 -eq 0 ] && [ ! -e "$FAR/notes/pending/fp1" ] && grep -qx "exec --on store .* -- kit pending add --by-hand t PS 遠端 --id fp1 --task $pq --choice 好 --say 好 --in far1/t5" "$F2/log" && printf "%s" "$o2" | mj /dev/stdin "x=[p for p in d[\"pending\"] if p[\"id\"]==\"fp1\"][0]; assert (x[\"tab\"],x[\"agent\"],x[\"task\"],x[\"pid\"],x[\"dir\"],x[\"in\"])==(\"far1/t5\",\"dev5\",$pq,None,None,\"far1/t5\"), x" && echo "$o3" | grep -qx "fp1：PS 遠端（剛剛，dev5）" && echo "$o3" | grep -q "^own2：這台自己的" && [ ! -e "$FAR/notes/pending/own2" ] && [ $r4 -eq 0 ] && printf "%s" "$o4" | mj /dev/stdin "assert (d[\"id\"],d[\"from\"],d[\"tab\"])==(\"fp1\",\"terminal\",\"far1/t5\"), d" && [ ! -e "$PQ/fp1" ] && grep -qF "far1/t5 [你的回答] PS 遠端：好" "$FHC/log" && cmp -s "$TK/fsm" "$TK/psm" && [ $r5 -ne 0 ] && echo "$o5" | grep -q "real- 開頭的題目要站長本人答" && mj "$TK/fh2/.config/herdr-app/mods/agent-page/pages/t5/status.json" "assert [w[\"cmd\"] for w in d[\"waiting\"]]==[\"kit pending answer fq5 …\",\"kit pending answer fq4 …\",\"kit pending answer fq2 …\"], d"'
+    check "kit.ps1 far pending: add (--task, --in, --pid), list (--json; this machine's own), answer (--from), sign-message, the checks, note --page: the same, run on the tasks= machine" '[ $r1 -eq 0 ] && [ ! -e "$FAR/notes/pending/fp1" ] && grep -qx "exec --on store .* -- kit pending add --by-hand t PS 遠端 --id fp1 --task $pq --choice 好 --say 好 --in far1/t5" "$F2/log" && printf "%s" "$o2" | mj /dev/stdin "x=[p for p in d[\"pending\"] if p[\"id\"]==\"fp1\"][0]; assert (x[\"tab\"],x[\"agent\"],x[\"task\"],x[\"pid\"],x[\"dir\"],x[\"in\"])==(\"far1/t5\",\"dev5\",$pq,None,None,\"far1/t5\"), x" && echo "$o3" | grep -qx "fp1：#$pq 遠端的題目：PS 遠端（剛剛，dev5）" && echo "$o3" | grep -q "^own2：這台自己的" && [ ! -e "$FAR/notes/pending/own2" ] && [ $r4 -eq 0 ] && printf "%s" "$o4" | mj /dev/stdin "assert (d[\"id\"],d[\"from\"],d[\"tab\"])==(\"fp1\",\"terminal\",\"far1/t5\"), d" && [ ! -e "$PQ/fp1" ] && grep -qF "far1/t5 [你的回答] PS 遠端：好" "$FHC/log" && cmp -s "$TK/fsm" "$TK/psm" && [ $r5 -ne 0 ] && echo "$o5" | grep -q "real- 開頭的題目要站長本人答" && mj "$TK/fh2/.config/herdr-app/mods/agent-page/pages/t5/status.json" "assert [w[\"cmd\"] for w in d[\"waiting\"]]==[\"kit pending answer fq5 …\",\"kit pending answer fq4 …\",\"kit pending answer fq2 …\"], d"'
 fi
 for x in fq2 fq4 fq5; do ( cd "$W" && AGENTKIT_CONFIG="$TK/conf" "$KIT" pending done $x ) >/dev/null 2>&1; done
 # ---------- kit channel on another machine: run where the cards are; this folder's repo mapped to its channel there (kit 0.30.0, kit api 1.37) ----------
@@ -400,7 +400,7 @@ w6() { ( cd "$W" && HC_TERMINAL_ID=t6 AGENTKIT_CONFIG="$TK/conf" "$@" ); }
 e=$(tk new "等事件" --channel my-repo --json 2>/dev/null | mj /dev/stdin "print(d[\"id\"])"); w6 "$KIT" task take "$e" >/dev/null 2>&1
 o1=$(w6 "$KIT" task act "$e" "CI 綠了就合併" --wait ci:34F3AC7DEADBEEF --json 2>/dev/null)
 o2=$(w6 "$KIT" task act "$e" "PR 合併後部署" 2>&1); o3=$(w6 "$KIT" task act "$e" 2 --wait pr:5550 --eta 5 2>&1)
-( cd "$W" && KIT_TAB=t6 AGENTKIT_CONFIG="$TK/conf" "$KIT" pending add --keep --id q9 "要不要上線" ) >/dev/null 2>&1   # (the question is there: a wait still to come, #188 lists one for no question; first: an ask: no one answers is refused, 0.32.40)
+( cd "$W" && KIT_TAB=t6 AGENTKIT_CONFIG="$TK/conf" "$KIT" pending add --no-task t --keep --id q9 "要不要上線" ) >/dev/null 2>&1   # (the question is there: a wait still to come, #188 lists one for no question; first: an ask: no one answers is refused, 0.32.40)
 w6 "$KIT" task act "$e" "等回答" --wait ask:q9 >/dev/null 2>&1; w6 "$KIT" task act "$e" "等 qa 看完" >/dev/null 2>&1
 w6 "$KIT" task act "$e" "審查過了就發" --wait review:ABCDEF1234567 --eta 30 >/dev/null 2>&1
 ws=$(grep "	wait	" "$TD/$e.tsv" | cut -f5); wd=$(grep "	wait	" "$TD/$e.tsv" | awk -F'\t' '{ split($6, a, "|"); print a[1] ":" (a[2] == "" ? "none" : a[2] - $1) }')
@@ -448,7 +448,7 @@ tk act "$ra" 9 --agent qa >/dev/null 2>&1; rn=$?; tk act "$ra" 1 done --proof �
 check "act N K --agent X: given to X (a give line), X woken over hc, stopcheck: X has it, the old one not; K missing: not found; done: refused" 'printf "%s" "$ro" | mj /dev/stdin "assert d[\"k\"]==1 and d[\"agent\"]==\"qa\", d" && printf "%s" "$rs" | mj /dev/stdin "assert d[\"acts\"][0][\"agent\"]==\"qa\", d" && grep -qE " t8 \[#([a-z0-9-]+ #)?$ra\] 行動 #1 改給你了：修測試" "$FHC/log" && grep -q "	give	" "$TD/$ra.tsv" && printf "%s" "$r8" | grep -q "#$ra" && ! printf "%s" "$r7" | grep -q "#$ra" && [ $rn -ne 0 ] && [ $rd -ne 0 ]'
 out=$(tk show "$e" --json 2>/dev/null); o1=$(w6 "$KIT" task stopcheck 2>&1)
 check "task show --json: met at, result, note; stopcheck: a met wait blocks (do the thing)" 'printf "%s" "$out" | mj /dev/stdin "a=d[\"acts\"]; m=a[0][\"wait\"][\"met\"]; assert list(m)==[\"at\",\"result\",\"note\"] and m[\"result\"]==\"ok\" and m[\"note\"]==\"全綠\" and a[4][\"wait\"][\"met\"][\"note\"] is None and a[0][\"done\"] is False" && printf "%s\n" "$o1" | grep -qx "先做（等的到了）：任務 #$e 還有：行動 #1 CI 綠了就合併（等的 ci:34f3ac7deadbeef 到了：ok，全綠）" && ! printf "%s\n" "$o1" | grep -q "任務 #$e 還有：行動 #2 "'
-: > "$FHC/log"; ( cd "$W" && KIT_TAB=t6 AGENTKIT_CONFIG="$TK/conf" "$KIT" pending add --keep --id q9 "要不要上線" ) >/dev/null 2>&1
+: > "$FHC/log"; ( cd "$W" && KIT_TAB=t6 AGENTKIT_CONFIG="$TK/conf" "$KIT" pending add --no-task t --keep --id q9 "要不要上線" ) >/dev/null 2>&1
 ( cd "$W" && PATH="$FHC:$PATH" AGENTKIT_CONFIG="$TK/conf" "$KIT" pending answer q9 上線 ) >/dev/null 2>&1
 check "pending answer: an action waiting on it (--wait ask:ID): met (answered, the answer as note), woken" '[ "$(grep "	met	" "$TD/$e.tsv" | cut -f5,6 | tail -n 1)" = "$(printf "上線\t3|answered")" ] && grep -qF " t6 [#my-repo #$e] 等的事到了：ask q9 answered（上線） → 行動 #3：等回答" "$FHC/log"'
 n0=$(wc -l < "$TD/$e.tsv"); n1=$(wc -l < "$TD/events.tsv")
@@ -500,7 +500,7 @@ kg() { ( cd "$W" && PATH="$FHG:$PATH" AGENTKIT_CONFIG="$TK/cg" "$@" ); }
 ug=$(kg "$KIT" task new "叫不醒" --json 2>/dev/null | mj /dev/stdin "print(d[\"id\"])"); kg "$KIT" task act "$ug" "給幽靈" --agent ghost-x >/dev/null 2>&1; printf '%s\tact\t\t\t給 shell 格\t|t55\n' "$(date +%s)" >> "$TK/cg/notes/tasks/$ug.tsv";   # (act --agent t55 is refused now, #185: an older card's)
  kg "$KIT" task act "$ug" "給連不上的" --agent far-y >/dev/null 2>&1
 printf 'ghost-x\t%s\nt55\t%s\n' $(( $(date +%s) - 700 )) $(( $(date +%s) - 700 )) > "$TK/cg/notes/tasks/.notlive"   # (#249: not live for 10 minutes already)
-kg "$KIT" pending add --keep --id q249 "要你同意：x" >/dev/null 2>&1; kg "$KIT" task act "$ug" "等站長" --agent ghost-q --wait ask:q249 >/dev/null 2>&1
+kg "$KIT" pending add --no-task t --keep --id q249 "要你同意：x" >/dev/null 2>&1; kg "$KIT" task act "$ug" "等站長" --agent ghost-q --wait ask:q249 >/dev/null 2>&1
 uo=$(kg "$KIT" office patrol --json 2>/dev/null); kg "$KIT" office patrol --nudge >/dev/null 2>&1
 sed -i.bak '/^t55	/d' "$TK/cg/notes/tasks/.notlive"; u2=$(kg "$KIT" office patrol --json 2>/dev/null)
 printf 'ghost-x\t%s\nt55\t%s\n' $(( $(date +%s) - 700 )) $(( $(date +%s) - 700 )) > "$TK/cg/notes/tasks/.notlive"   # (back as it was, for kit.ps1 below)
@@ -805,30 +805,30 @@ check "task say --to twice: one line on the card for both (0.32.40, t1d6; was re
 n0=$(date +%s); for x in "queued — 沒有行動在等" "running — 沒有行動在等" "紅 — 沒有行動在等" "綠 → 叫醒 t1（行動 1）"; do printf '%s\tnotice\thome/x\t\t事件：ci abc1234 %s\t\n' "$n0" "$x" >> "$GC/notes/tasks/$dq.tsv"; done
 f1=$(gk task show "$dq" --json 2>/dev/null); f2=$(gk task show "$dq" 2>/dev/null)
 sq=$(gk task new "誰的事" --json 2>/dev/null | mj /dev/stdin "print(d[\"id\"])"); gk task act "$sq" "等 CI" --agent dev7 --wait ci:abc1234 >/dev/null 2>&1; y1=$(gk task show "$sq" --json 2>/dev/null)
-gk pending add --keep --id yq1 "要你同意：試" >/dev/null 2>&1; gk task act "$sq" 1 --wait ask:yq1 >/dev/null 2>&1; y2=$(gk task show "$sq" --json 2>/dev/null)
+gk pending add --no-task t --keep --id yq1 "要你同意：試" >/dev/null 2>&1; gk task act "$sq" 1 --wait ask:yq1 >/dev/null 2>&1; y2=$(gk task show "$sq" --json 2>/dev/null)
 sr=$(gk task new "你的事" --json 2>/dev/null | mj /dev/stdin "print(d[\"id\"])"); gk task act "$sr" "你來做" >/dev/null 2>&1; y3=$(gk task show "$sr" --json 2>/dev/null)
 check "task show --json stuck_you: an action waiting for CI is not on you; one waiting for your question (kit pending), or one nobody has, is (#240: 等 CI showed as 卡在)" 'printf "%s" "$y1" | mj /dev/stdin "assert d[\"stuck\"].startswith(\"行動 #1 等\") and d[\"stuck_you\"] is False, d[\"stuck\"]" && printf "%s" "$y2" | mj /dev/stdin "assert d[\"stuck_you\"] is True, d[\"stuck\"]" && printf "%s" "$y3" | mj /dev/stdin "assert d[\"stuck_you\"] is True, d[\"stuck\"]"'
-b1=$(gk pending add --keep --id b152a "要你做：在 App 按一鍵授權" 2>&1); rb1=$?; gk pending add --keep --id b152b "要你做：在 App 按一鍵授權" --step "開 home/t2 給的連結，按同意" >/dev/null 2>&1; rb2=$?; gk pending add --keep --id b152c "要你做：開 https://example.com/ok 按同意" >/dev/null 2>&1; rb3=$?
+b1=$(gk pending add --no-task t --keep --id b152a "要你做：在 App 按一鍵授權" 2>&1); rb1=$?; gk pending add --no-task t --keep --id b152b "要你做：在 App 按一鍵授權" --step "開 home/t2 給的連結，按同意" >/dev/null 2>&1; rb2=$?; gk pending add --no-task t --keep --id b152c "要你做：開 https://example.com/ok 按同意" >/dev/null 2>&1; rb3=$?
 check "pending add 要你做 with no way to do it (no --step, --say, page or link): refused, says how; with a step or a link: posted (#152: 在 App 按一鍵 was a link and a page)" '[ $rb1 -ne 0 ] && echo "$b1" | grep -q "要寫怎麼做" && [ ! -e "$GC/notes/pending/b152a" ] && [ $rb2 -eq 0 ] && [ $rb3 -eq 0 ]'
-h1=$(gk pending add --keep --id h248a "要你做：建金鑰" --step "開 home 終端機" --copy "kit key link" --step "瀏覽器按同意" --step "60 秒內把那行貼回" 2>&1); rh1=$?
-h2=$(gk pending add --keep --id h248b "要你做：授權交易測試" --step "打開這個網址按同意" --open "https://example.test/ok" 2>&1); rh2=$?
-h3=$(gk pending add --keep --id h248c "要你做：改 BIOS" --by-hand "要人在主機前" --step "開機按 F2" --step "改 C-state" --step "存檔重開" 2>&1); rh3=$?
-h4=$(gk pending add --keep --id h248d "要你同意：推 ci" --say "允許 kit push" 2>&1); rh4=$?
+h1=$(gk pending add --no-task t --keep --id h248a "要你做：建金鑰" --step "開 home 終端機" --copy "kit key link" --step "瀏覽器按同意" --step "60 秒內把那行貼回" 2>&1); rh1=$?
+h2=$(gk pending add --no-task t --keep --id h248b "要你做：授權交易測試" --step "打開這個網址按同意" --open "https://example.test/ok" 2>&1); rh2=$?
+h3=$(gk pending add --no-task t --keep --id h248c "要你做：改 BIOS" --by-hand "要人在主機前" --step "開機按 F2" --step "改 C-state" --step "存檔重開" 2>&1); rh3=$?
+h4=$(gk pending add --no-task t --keep --id h248d "要你同意：推 ci" --say "允許 kit push" 2>&1); rh4=$?
 check "pending add by jay's hands: more than 2 steps, a command for him to paste (--copy, --say), a paste back against the clock: refused, says one link or button / --by-hand; one link: posted; --by-hand: posted (#248)" '[ $rh1 -ne 0 ] && case $h1 in *"3 步"*"要他貼指令"*"要他限時貼回"*"--by-hand"*) true;; *) false;; esac && [ $rh2 = 0 ] && [ $rh3 = 0 ] && [ $rh4 -ne 0 ] && [ -e "$GC/notes/pending/h248b" ] && [ ! -e "$GC/notes/pending/h248a" ]'
 if [ -n "$PWSH" ]; then
     gp() { ( cd "$W" && unset HC_TERMINAL_ID KIT_TAB && AGENTKIT_CONFIG="$GC" "$PWSH" -NoProfile -File "$HERE/../windows/kit.ps1" "$@" ); }
-    p1=$(gp pending add --keep --id h248p "要你做：建金鑰" --step "開 home 終端機" --copy "kit key link" --step "瀏覽器按同意" --step "60 秒內把那行貼回" 2>&1); rp1=$?
-    gp pending add --keep --id h248q "要你做：改 BIOS" --by-hand "要人在主機前" --step "a" --step "b" --step "c" >/dev/null 2>&1; rp2=$?
+    p1=$(gp pending add --no-task t --keep --id h248p "要你做：建金鑰" --step "開 home 終端機" --copy "kit key link" --step "瀏覽器按同意" --step "60 秒內把那行貼回" 2>&1); rp1=$?
+    gp pending add --no-task t --keep --id h248q "要你做：改 BIOS" --by-hand "要人在主機前" --step "a" --step "b" --step "c" >/dev/null 2>&1; rp2=$?
     check "kit.ps1 pending add by jay's hands: the same (#248)" 'same "$p1" "$h1" && [ $rp1 -ne 0 ] && [ $rp2 = 0 ]'
 fi
-gk pending add --keep --id w251a "要你同意：a" >/dev/null 2>&1; gk pending done w251a >/dev/null 2>&1; w1=$(tail -n 1 "$GC/notes/tasks/events.tsv")
-gk pending add --keep --id w251b "要你同意：b" >/dev/null 2>&1; ( cd "$W" && KIT_TAB=t77 AGENTKIT_CONFIG="$GC" "$KIT" pending done w251b ) >/dev/null 2>&1; w2=$(tail -n 1 "$GC/notes/tasks/events.tsv")
+gk pending add --no-task t --keep --id w251a "要你同意：a" >/dev/null 2>&1; gk pending done w251a >/dev/null 2>&1; w1=$(tail -n 1 "$GC/notes/tasks/events.tsv")
+gk pending add --no-task t --keep --id w251b "要你同意：b" >/dev/null 2>&1; ( cd "$W" && KIT_TAB=t77 AGENTKIT_CONFIG="$GC" "$KIT" pending done w251b ) >/dev/null 2>&1; w2=$(tail -n 1 "$GC/notes/tasks/events.tsv")
 check "pending done: the event says who closed it: the tab (KIT_TAB / HC_TERMINAL_ID) and agent, else not in a tab (the panel, the phone, a terminal) (#251)" 'case $w1 in *w251a*withdrawn*"不是在格子裡收的"*) true;; *) false;; esac && case $w2 in *w251b*withdrawn*"t77"*) true;; *) false;; esac'
 cq=$(gk task new "收卡帶走題" --json 2>/dev/null | mj /dev/stdin "print(d[\"id\"])"); gk pending add --keep --id c152a --task "$cq" "要你同意：舊題" >/dev/null 2>&1; gk pending add --keep --id c152v --task "$cq" "驗收：做好了" --choice 通過 --choice 要改 >/dev/null 2>&1
 printf '%s\treply\t\t\t帳務也要對好\t\n' "$(date +%s)" >> "$GC/notes/tasks/$cq.tsv"
 d1=$(gk task done "$cq" "x" --proof "#1" 2>&1); rd1=$?; e1=$( [ -e "$GC/notes/pending/c152a" ] && echo y ); d2=$(gk task done "$cq" "x" --proof "#1 對帳過" --met 2>&1); rd2=$?
 check "task done: jay's own 也要 on the card listed, refused without --met (#152: 帳務也要對好 left out of 完成條件); with it: done, its open questions go with it, its 驗收 stays" '[ $rd1 -ne 0 ] && echo "$d1" | grep -q "站長在卡上要求過：「帳務也要對好」" && [ "$e1" = y ] && [ $rd2 -eq 0 ] && echo "$d2" | grep -q "跟著收了：c152a" && [ ! -e "$GC/notes/pending/c152a" ] && [ -e "$GC/notes/pending/c152v" ]'
-gk pending add --keep --id a152a "要你同意：甲" >/dev/null 2>&1; a1=$( ( cd "$W" && AGENTKIT_CONFIG="$GC" KIT_TAB=t77 "$KIT" pending add --keep --id a152b "要你同意：乙" ) 2>&1); a2=$( ( cd "$W" && AGENTKIT_CONFIG="$GC" KIT_TAB=t77 "$KIT" pending add --keep --id a152c "要你同意：丙" ) 2>&1)
+gk pending add --no-task t --keep --id a152a "要你同意：甲" >/dev/null 2>&1; a1=$( ( cd "$W" && AGENTKIT_CONFIG="$GC" KIT_TAB=t77 "$KIT" pending add --no-task t --keep --id a152b "要你同意：乙" ) 2>&1); a2=$( ( cd "$W" && AGENTKIT_CONFIG="$GC" KIT_TAB=t77 "$KIT" pending add --no-task t --keep --id a152c "要你同意：丙" ) 2>&1)
 check "pending add: only the one added said, not the tab's other questions (0.32.40, t1d6: looked like an error; the same thing twice: --replaces)" '[ "$a1" = "記下了：a152b（等到了跑 kit pending done a152b）" ] && [ "$a2" = "記下了：a152c（等到了跑 kit pending done a152c）" ]'
 check "task show: event notices of one CI run (事件：ci <sha> …): queued and running told again later go, its results (紅, 綠) stay (#171)" 'printf "%s" "$f1" | mj /dev/stdin "e=[x[\"text\"] for x in d[\"thread\"] if x[\"text\"].startswith(\"事件：ci abc1234\")]; assert e==[\"事件：ci abc1234 紅 — 沒有行動在等\",\"事件：ci abc1234 綠 → 叫醒 t1（行動 1）\"], e" && [ "$(printf "%s\n" "$f2" | grep -c "事件：ci abc1234")" = 2 ]'
 if [ -n "$PWSH" ]; then f3=$( ( cd "$W" && unset HC_TERMINAL_ID KIT_TAB && AGENTKIT_CONFIG="$GC" "$PWSH" -NoProfile -File "$HERE/../windows/kit.ps1" task show "$dq" --json ) 2>/dev/null); f4=$( ( cd "$W" && unset HC_TERMINAL_ID KIT_TAB && AGENTKIT_CONFIG="$GC" "$PWSH" -NoProfile -File "$HERE/../windows/kit.ps1" task show "$dq" ) 2>/dev/null)
@@ -874,20 +874,20 @@ if [ -n "$PWSH" ]; then
 fi
 # ---------- kit pending add --default C [--after 24h]: no one answers by then, kit answers it (from auto); patrol and stopcheck --hook look (kit 0.32.11, kit api 1.57) ----------
 PD2="$TK/conf/notes/pending"; tk_p() { ( cd "$W" && AGENTKIT_CONFIG="$TK/conf" "$KIT" pending "$@" ); }
-tk_p add "驗收 A" --id dfa --keep --choice 通過 --choice 要改 --default 通過 --after 2m >/dev/null 2>&1; d0=$?
-x1=$(tk_p add x --id dfx --keep --choice a --default b 2>&1); y1=$?; x2=$(tk_p add x --id dfx --keep --after 2h 2>&1); y2=$?; x3=$(tk_p add x --id dfx --keep --choice a --default a --sign 2>&1); y3=$?; x4=$(tk_p add x --id dfx --keep --choice a --default a --after 3d 2>&1); y4=$?
+tk_p add --no-task t "驗收 A" --id dfa --keep --choice 通過 --choice 要改 --default 通過 --after 2m >/dev/null 2>&1; d0=$?
+x1=$(tk_p add --no-task t x --id dfx --keep --choice a --default b 2>&1); y1=$?; x2=$(tk_p add --no-task t x --id dfx --keep --after 2h 2>&1); y2=$?; x3=$(tk_p add --no-task t x --id dfx --keep --choice a --default a --sign 2>&1); y3=$?; x4=$(tk_p add --no-task t x --id dfx --keep --choice a --default a --after 3d 2>&1); y4=$?
 dj=$(tk_p --json 2>/dev/null); dl=$(tk_p 2>&1)
 sed "s/^	auto	.*/	auto	1000/" "$PD2/dfa" > "$PD2/dfa.x" && mv "$PD2/dfa.x" "$PD2/dfa"; echo '{}' | tk stopcheck --hook >/dev/null 2>&1
 check "pending add --default: the choice and its time kept, listed, in --json (default, auto_at ms); a default not a choice, --after alone, --sign, 3d: usage; its time come: stopcheck --hook answers it from auto (decisions.log), the item gone" '[ $d0 = 0 ] && [ $y1 -ne 0 ] && [ $y2 -ne 0 ] && [ $y3 -ne 0 ] && [ $y4 -ne 0 ] && [ ! -f "$PD2/dfx" ] &&
     printf "%s" "$dj" | mj /dev/stdin "import time; x=[p for p in d[\"pending\"] if p[\"id\"]==\"dfa\"][0]; assert x[\"default\"]==\"通過\" and 0 < x[\"auto_at\"] - time.time()*1000 <= 121000, x" &&
     printf "%s\n" "$dl" | grep -q "沒人按就照「通過」" && [ ! -f "$PD2/dfa" ] && tail -n 1 "$TK/conf/decisions.log" | awk -F"\t" "\$2 == \"dfa\" && \$4 == \"通過\" && \$10 == \"auto\" { f = 1 } END { exit !f }"'
 # only jay himself answers these prefixes (home/t2, #95): real- key- secret- dbw- del- money- sec- need --sign
-s1=$(tk_p add "換真券商" --id real-broker --keep 2>&1); z1=$?; tk_p add "換真券商" --id real-broker2 --keep --sign >/dev/null 2>&1; z2=$?; tk_p add "一般的" --id realistic --keep >/dev/null 2>&1; z3=$?
+s1=$(tk_p add --no-task t "換真券商" --id real-broker --keep 2>&1); z1=$?; tk_p add --no-task t "換真券商" --id real-broker2 --keep --sign >/dev/null 2>&1; z2=$?; tk_p add --no-task t "一般的" --id realistic --keep >/dev/null 2>&1; z3=$?
 check "pending add: a real-/key-/…- id without --sign: usage (what the prefixes are); with --sign: kept; realistic (no dash): kept" '[ $z1 -ne 0 ] && echo "$s1" | grep -q "real- 開頭的題目要站長本人答：加 --sign" && [ ! -f "$PD2/real-broker" ] && [ $z2 = 0 ] && [ -f "$PD2/real-broker2" ] && [ $z3 = 0 ]'
-if [ -n "$PWSH" ]; then s2=$( cd "$W" && AGENTKIT_CONFIG="$TK/conf" "$PWSH" -NoProfile -File "$HERE/../windows/kit.ps1" pending add "改防火牆" --id sec-fw --keep 2>&1); z4=$?
+if [ -n "$PWSH" ]; then s2=$( cd "$W" && AGENTKIT_CONFIG="$TK/conf" "$PWSH" -NoProfile -File "$HERE/../windows/kit.ps1" pending add --no-task t "改防火牆" --id sec-fw --keep 2>&1); z4=$?
     check "kit.ps1 pending add: the same prefix rule" '[ $z4 -ne 0 ] && echo "$s2" | grep -q "sec- 開頭的題目要站長本人答：加 --sign" && [ ! -f "$PD2/sec-fw" ]'; fi
 if [ -n "$PWSH" ]; then
-    tk_p add "驗收 B" --id dfb --keep --choice 通過 --choice 要改 --default 通過 >/dev/null 2>&1; a=$(tk_p --json 2>/dev/null); b=$( cd "$W" && AGENTKIT_CONFIG="$TK/conf" "$PWSH" -NoProfile -File "$HERE/../windows/kit.ps1" pending --json 2>/dev/null )
+    tk_p add --no-task t "驗收 B" --id dfb --keep --choice 通過 --choice 要改 --default 通過 >/dev/null 2>&1; a=$(tk_p --json 2>/dev/null); b=$( cd "$W" && AGENTKIT_CONFIG="$TK/conf" "$PWSH" -NoProfile -File "$HERE/../windows/kit.ps1" pending --json 2>/dev/null )
     sed "s/^	auto	.*/	auto	1000/" "$PD2/dfb" > "$PD2/dfb.x" && mv "$PD2/dfb.x" "$PD2/dfb"; echo '{}' | tp stopcheck --hook >/dev/null 2>&1
     check "kit.ps1 pending --default: the same JSON; stopcheck --hook answers it from auto" '[ -n "$a" ] && same "$a" "$b" && [ ! -f "$PD2/dfb" ] && tail -n 1 "$TK/conf/decisions.log" | awk -F"\t" "\$2 == \"dfb\" && \$10 == \"auto\" { f = 1 } END { exit !f }"'
 fi
@@ -1054,7 +1054,7 @@ PF="$T/pfrom"
 pfq() { # pfq KIT... : three questions answered (forwarded desktop, here phone, a --default due), decisions.log's from column
     rm -rf "$PF"; mkdir -p "$PF/conf" "$PF/w"; printf 'machine=pm\n' > "$PF/conf/office.conf"
     ( cd "$PF/w"; export AGENTKIT_CONFIG="$PF/conf" PATH="$FHC:$PATH"; unset HC_TERMINAL_ID   # (a fake hc: nothing sent for real)
-      "$@" pending add "轉送來的" --id fw1 --keep; "$@" pending add "這台的" --id own1 --keep; "$@" pending add "預設的" --id df1 --keep --choice 好 --default 好 --after 1m
+      "$@" pending add --no-task t "轉送來的" --id fw1 --keep; "$@" pending add --no-task t "這台的" --id own1 --keep; "$@" pending add --no-task t "預設的" --id df1 --keep --choice 好 --default 好 --after 1m
       d=$(find "$PF/conf" -type f -name df1 | head -n 1); awk -F'\t' -v OFS='\t' '$2 == "auto" { $3 = 1 } 1' "$d" > "$d.x" && mv "$d.x" "$d"   # (its time already came)
       KIT_TASKS_HERE=1 "$@" pending answer fw1 --from desktop -- 好; "$@" pending answer own1 --from phone -- 好; KIT_TASKS_HERE=1 "$@" office patrol > "$PF/patrol" 2>&1 ) >/dev/null 2>&1
     cut -f2,10 "$PF/conf/decisions.log" 2>/dev/null | LC_ALL=C sort
@@ -1172,7 +1172,7 @@ story188() { # story188 KIT... : stopcheck as t82 at each step, the notice (C5: 
     local x o out=""; t5() { ( cd "$W" && AGENTKIT_CONFIG="$C5" PATH="$FH5:$PATH" "$@" ); }
     x=$(t5 "$@" task new "188 卡" --json 2>/dev/null | mj /dev/stdin "print(d[\"id\"])")
     ( export HC_TERMINAL_ID=t82; t5 "$@" task take "$x"
-      t5 "$@" pending add "會撤掉的題" --id no-such-q --keep; t5 "$@" task act "$x" "等沒有的題" --wait ask:no-such-q; t5 "$@" pending done no-such-q; t5 "$@" task act "$x" "等 dev 回" --wait ask:dev
+      t5 "$@" pending add --no-task t "會撤掉的題" --id no-such-q --keep; t5 "$@" task act "$x" "等沒有的題" --wait ask:no-such-q; t5 "$@" pending done no-such-q; t5 "$@" task act "$x" "等 dev 回" --wait ask:dev
       t5 "$@" task act "$x" "等 CI" --wait ci:abcdef1; t5 "$@" task act "$x" "等排隊的 CI" --wait ci:bcdef12 --eta 1 ) >/dev/null 2>&1
     python3 - "$C5/notes/tasks/$x.tsv" <<'PY'
 import sys,time
@@ -1290,10 +1290,10 @@ storydo() { # storydo KIT... : a 要你做 with steps and a check: its JSON, 做
     rm -f "$fl"; x=$(t5 "$@" task new "do 卡" --json 2>/dev/null | mj /dev/stdin "print(d[\"id\"])")
     t5 "$@" task take "$x" >/dev/null 2>&1
     t5 "$@" pending add --by-hand t "要你做：建 flag" --id do198 --keep --task "$x" --step "到終端機貼上" --copy "touch flag" --note "建一個空檔" --step "看說明" --open "https://example.com/do.html" --check "test -f '$fl' || { echo 還沒有 flag 檔; exit 1; }" --check-what "flag 檔在不在" >/dev/null 2>&1
-    t5 "$@" pending add "請你看一下" --id do198b --keep >/dev/null 2>&1
-    t5 "$@" pending add "選一個" --id do198c --keep --choice A --choice B >/dev/null 2>&1
-    t5 "$@" pending add --by-hand t "x" --id do198d --keep --copy "y" >/dev/null 2>&1 || echo "copy-before-step refused"
-    t5 "$@" pending add "x" --id do198e --keep --check-what "y" >/dev/null 2>&1 || echo "check-what-alone refused"
+    t5 "$@" pending add --no-task t "請你看一下" --id do198b --keep >/dev/null 2>&1
+    t5 "$@" pending add --no-task t "選一個" --id do198c --keep --choice A --choice B >/dev/null 2>&1
+    t5 "$@" pending add --no-task t --by-hand t "x" --id do198d --keep --copy "y" >/dev/null 2>&1 || echo "copy-before-step refused"
+    t5 "$@" pending add --no-task t "x" --id do198e --keep --check-what "y" >/dev/null 2>&1 || echo "check-what-alone refused"
     t5 "$@" task act "$x" "建好 flag 之後接著做" --wait ask:do198 >/dev/null 2>&1
     t5 "$@" pending --json 2>/dev/null | mj /dev/stdin "
 for p in sorted([p for p in d['pending'] if p['id'].startswith('do198')], key=lambda p: p['id']):
@@ -1353,7 +1353,7 @@ WA="$T/waitact"
 wa() { # wa KIT... : a card, action 1 done, action 2 after it waiting ask:x; patrol --json's act lines for it
     rm -rf "$WA"; mkdir -p "$WA/conf" "$WA/w"
     ( cd "$WA/w"; export AGENTKIT_CONFIG="$WA/conf" PATH="$FHC:$PATH"; unset HC_TERMINAL_ID; "$@" task new "等放行" >/dev/null 2>&1; "$@" task act 1 "先審" >/dev/null 2>&1
-      "$@" pending add "放行嗎" --id x --keep >/dev/null 2>&1; "$@" task act 1 "放行後推" --after 1 --wait ask:x >/dev/null 2>&1; "$@" task act 1 1 done --proof "#1 審過" >/dev/null 2>&1
+      "$@" pending add --no-task t "放行嗎" --id x --keep >/dev/null 2>&1; "$@" task act 1 "放行後推" --after 1 --wait ask:x >/dev/null 2>&1; "$@" task act 1 1 done --proof "#1 審過" >/dev/null 2>&1
       "$@" office patrol --json --idle 0 2>/dev/null ) | mj /dev/stdin "print([s[\"why\"] for s in d[\"stuck\"] if s[\"why\"] == \"act\"])"
 }
 wa1=$(wa "$KIT")
@@ -1362,7 +1362,7 @@ if [ -n "$PWSH" ]; then wa2=$(wa "$PWSH" -NoProfile -File "$HERE/../windows/kit.
     check "kit.ps1 office patrol: the same" '[ "$wa2" = "[]" ]'; fi
 aw() { # aw KIT... : action 1 waits ask:t9 (a tab), action 2 ask:qid (a pending question here); what the fake hc took
     rm -rf "$WA"; mkdir -p "$WA/conf" "$WA/w"; : > "$FHC/log"
-    ( cd "$WA/w"; export AGENTKIT_CONFIG="$WA/conf" PATH="$FHC:$PATH"; unset HC_TERMINAL_ID; "$@" task new "等人回" >/dev/null 2>&1; "$@" pending add "要你定" --id qid >/dev/null 2>&1
+    ( cd "$WA/w"; export AGENTKIT_CONFIG="$WA/conf" PATH="$FHC:$PATH"; unset HC_TERMINAL_ID; "$@" task new "等人回" >/dev/null 2>&1; "$@" pending add --no-task t "要你定" --id qid >/dev/null 2>&1
       "$@" task act 1 "等 t9 說用哪個" --wait ask:t9 >/dev/null 2>&1; "$@" task act 1 "等站長" --wait ask:qid >/dev/null 2>&1 ); cat "$FHC/log"
 }
 aw1=$(aw "$KIT")
@@ -1567,7 +1567,7 @@ check "#261 --wait ci:<sha>: its result, then queued again (a rerun): waits for 
 任務 #1 記下行動 #1：等重跑（等 ci:abc1234，預計 40 分鐘內）
 任務 #1 記下行動 #2：等下一次（等 ci:def5678，預計 40 分鐘內，等下一次結果（之前的不算））
 任務 #1 記下行動 #3：等舊的（等 ci:def5678；已經紅了（HH:MM），不用等，現在就做（重跑同一個 sha：--wait ci:def5678@next 等下一次結果））
-kit: 不對的鍵：pr:3@next（ci、scratch、review：7 到 40 位的 sha；pr、deploy：PR 號碼；ask：kit pending 的名字、agent、格子或 <機器>/<格>；on：小寫英文字母、數字、-，最多 40 個字；time：HH:MM、明天 HH:MM、12/10 HH:MM、2026-12-10 HH:MM 或 Unix 秒）
+kit: 不對的鍵：pr:3@next（ci、scratch、review：7 到 40 位的 sha；pr、deploy：PR 號碼；ask：kit pending 的名字、agent、格子或 <機器>/<格>；on：小寫英文字母、數字、-，最多 40 個字；act：<卡>#<行動>（同一張卡 #<行動>）；time：HH:MM、明天 HH:MM、12/10 HH:MM、2026-12-10 HH:MM 或 Unix 秒）
 rc=1
 before: met	設等待前就到了：ci def5678 紅（HH:MM）	3|fail
 met	設等待前就到了：ci def5678 紅（HH:MM）	3|fail
@@ -1645,5 +1645,64 @@ check "ask:<cell>: another tab closing that cell's action does not meet it; the 
 if [ -n "$PWSH" ]; then o9=$(e8 "$PWSH" -NoProfile -File "$HERE/../windows/kit.ps1")
     check "kit.ps1 ask:<cell> met only by its own done: the same" '[ "$o9" = "$o8" ]'
 fi
+
+# ---------- 0.32.42: --wait act:<card>#<action> met by that action done or dropped, not a reply (#152 action 49); --wait review:<a file> its sha256, the reviewer stuck: its review to reviewer.backup= (#275); a 要你按 whose only way is a page: refused (#152 action 48) ----------
+EA="$T/ev49"; mkdir -p "$EA/bin"
+printf '#!/bin/sh\ncase "$*" in *--help) echo "--ttl"; exit 0;; esac\ncase $1 in ls) echo {}; exit;; get) [ "$2" = t2 ] && [ -f "%s/blocked" ] && s=blocked || s=idle; echo "{\\"pid\\": 1, \\"status\\": {\\"state\\": \\"$s\\"}, \\"foreground\\": {\\"name\\": \\"claude\\"}}"; exit;; esac\nprintf "%%s\\n" "$*" >> "%s/log"\necho "{\\"queued\\":true}"\n' "$EA" "$EA" > "$EA/bin/hc"; chmod +x "$EA/bin/hc"
+ea() { # ea KIT... : waits on another action; then a file sent for review; then pending adds whose only way is a page (each rc)
+    rm -rf "$EA/w" "$EA/conf" "$EA/log"; mkdir -p "$EA/w"
+    ( cd "$EA/w"; export AGENTKIT_CONFIG="$EA/conf" PATH="$EA/bin:$PATH"; unset HC_TERMINAL_ID KIT_TAB
+      KIT_TAB=t1 "$@" task new "首頁" >/dev/null 2>&1; KIT_TAB=t1 "$@" task act 1 "改手機" --agent t2 >/dev/null 2>&1
+      KIT_TAB=t1 "$@" task new "別張" >/dev/null 2>&1; KIT_TAB=t1 "$@" task act 2 "等首頁改好" --wait act:1#1 >/dev/null 2>&1; KIT_TAB=t1 "$@" task act 1 "看手機" --wait act:#1 >/dev/null 2>&1
+      KIT_TAB=t1 "$@" task show 2 2>/dev/null | grep -c "等 #1 行動 1 做完"
+      KIT_TAB=t2 "$@" task say 1 --kind reply "接了、在做" >/dev/null 2>&1
+      echo "reply: $(cat "$AGENTKIT_CONFIG/notes/tasks/1.tsv" "$AGENTKIT_CONFIG/notes/tasks/2.tsv" | awk -F'\t' '$2 == "met"' | wc -l | tr -d ' ')"
+      KIT_TAB=t2 "$@" task act 1 1 done --proof "做好了 https://example.com/m" >/dev/null 2>&1
+      for i in 1 2; do awk -F'\t' -v i=$i '$2 == "met" { print i, $6 }' "$AGENTKIT_CONFIG/notes/tasks/$i.tsv"; done
+      KIT_TAB=t1 "$@" task act 2 "x" --wait act:9#1 >/dev/null 2>&1 || echo "no card: refused"
+      KIT_TAB=t1 "$@" task act 1 "第三" --agent t2 >/dev/null 2>&1; KIT_TAB=t1 "$@" task act 2 "等第三" --wait act:1#3 >/dev/null 2>&1
+      KIT_TAB=t2 "$@" task act 1 3 drop --why "首頁改版取消，這項併進別張卡一起做" >/dev/null 2>&1
+      KIT_TAB=t1 "$@" task act 2 "晚到的" --wait act:1#1 >/dev/null 2>&1
+      awk -F'\t' '$2 == "met" { print 2, $6 }' "$AGENTKIT_CONFIG/notes/tasks/2.tsv"
+      printf 'x' > a.html; KIT_TAB=t1 "$@" task new "審檔" >/dev/null 2>&1; KIT_TAB=t1 "$@" task act 3 "等審" --wait review:a.html >/dev/null 2>&1
+      KIT_TAB=t1 "$@" task act 3 "等審 2" --wait review:nope.html >/dev/null 2>&1 || echo "no file: refused"
+      h=$(printf 'x' | shasum -a 256 | cut -c1-8); grep -c "	set	.*	$h	sent$" "$AGENTKIT_CONFIG/notes/tasks/3.tsv"; grep -c "回「$h 給過」" "$AGENTKIT_CONFIG/notes/tasks/3.tsv"
+      KIT_TAB=t9 "$@" task say 3 "給過" >/dev/null 2>&1; KIT_TAB=t9 "$@" task say 3 "$h 給過" >/dev/null 2>&1; awk -F'\t' '$2 == "met" { print 3, $6 }' "$AGENTKIT_CONFIG/notes/tasks/3.tsv"
+      for x in "要你按：打開說明頁按裡面的鈕|" "要你按：打開說明頁按裡面的鈕|--by-hand|只有他的帳號能登" "要你按：打開說明頁按裡面的鈕|--step|按同意|--open|https://example.com/p.html" "要你同意：說明頁的做法|--choice|可以|--choice|不行" "要你看：說明頁的設計稿|"; do
+          IFS='|' read -r t a b c d e <<< "$x"
+          if o=$("$@" pending add --no-task t --keep "$t" --page https://example.com/p.html ${a:+"$a"} ${b:+"$b"} ${c:+"$c"} ${d:+"$d"} ${e:+"$e"} 2>&1); then printf 'ok '; else printf 'no '; fi; case $o in *"做成 --step"*) printf 'msg ';; esac
+      done; echo )
+}
+ea1=$(ea "$KIT")
+ea0=$(printf '%s\n' 1 "reply: 0" "1 2|done" "2 1|done" "no card: refused" "2 1|done" "2 2|drop" "2 3|done" "no file: refused" 1 1 "3 1|ok" "no msg ok ok ok ok ")
+check "--wait act:<card>#<action> (act:#K this card): 等 #N 行動 k 做完; a reply does not meet it, its done (done) or drop (drop) does, one done before the wait now; no such action: refused; --wait review:<file>: its sha256 sent on the card, only a 給過 naming it passes; 要你按 with only a page: refused, --by-hand, --step --open, choices, 要你看: posted" 'same "$ea1" "$ea0"'
+if [ -n "$PWSH" ]; then ea2=$(ea "$PWSH" -NoProfile -File "$HERE/../windows/kit.ps1")
+    check "kit.ps1 act: waits, review:<file>, 要你按 with only a page: the same" 'same "$ea2" "$ea1"'; fi
+eb() { # eb : reviewer=t2 stuck (hc: blocked): patrol gives its open action to reviewer.backup=t9, says so on the card; t2 back: told once
+    rm -rf "$EA/w" "$EA/conf" "$EA/log" "$EA/blocked"; mkdir -p "$EA/w" "$EA/conf"; printf 'reviewer=t2\nreviewer.backup=t9\n' > "$EA/conf/office.conf"
+    ( cd "$EA/w"; export AGENTKIT_CONFIG="$EA/conf" PATH="$EA/bin:$PATH" KIT_REVIEW_STUCK=0; unset HC_TERMINAL_ID KIT_TAB
+      KIT_TAB=t1 "$KIT" task new "審 PR" >/dev/null 2>&1; KIT_TAB=t1 "$KIT" task act 1 "請 t2 審 abc1234" --agent t2 >/dev/null 2>&1; KIT_TAB=t1 "$KIT" task act 1 "自己的" >/dev/null 2>&1
+      "$KIT" office patrol >/dev/null 2>&1; echo "live: $(grep -c '	give	' "$AGENTKIT_CONFIG/notes/tasks/1.tsv")"
+      : > "$EA/blocked"; "$KIT" office patrol >/dev/null 2>&1; echo "first seen: $(grep -c '	give	' "$AGENTKIT_CONFIG/notes/tasks/1.tsv")"
+      "$KIT" office patrol >/dev/null 2>&1; awk -F'\t' '$2 == "give" { print $6 } $2 == "notice" && index($5, "巡邏：審查格 t2") { print "notice" }' "$AGENTKIT_CONFIG/notes/tasks/1.tsv"
+      "$KIT" office patrol >/dev/null 2>&1; echo "again: $(grep -c '	give	' "$AGENTKIT_CONFIG/notes/tasks/1.tsv")"
+      rm -f "$EA/blocked"; "$KIT" office patrol >/dev/null 2>&1; "$KIT" office patrol >/dev/null 2>&1; grep -c "^send .*review-back.* t2 .*改給 t9：#1 行動 1" "$EA/log" )
+}
+ec() { # ec KIT... : a question on card 1 (title, channel) and one on no card: task_title, task_channel in kit pending --json (#283)
+    rm -rf "$EA/w" "$EA/conf"; mkdir -p "$EA/w"
+    ( cd "$EA/w"; export AGENTKIT_CONFIG="$EA/conf" PATH="$EA/bin:$PATH"; unset HC_TERMINAL_ID KIT_TAB
+      "$@" task new "手機上的卡" --channel ops >/dev/null 2>&1; "$@" task set 1 title "改過的卡名" >/dev/null 2>&1
+      "$@" pending add --keep --id tt1 --task 1 "要你同意：看得到卡名" --choice 可以 --choice 不行 >/dev/null 2>&1; "$@" pending add --no-task t --keep --id tt2 "要你同意：沒有卡" --choice 可以 >/dev/null 2>&1
+      "$@" pending --json 2>/dev/null | python3 -Ic "import json,sys;d=json.load(sys.stdin);print(sorted((p['id'],p['task'],p['task_title'],p['task_channel'],p['no_task']) for p in d['pending']))"
+      o=$("$@" pending add --keep --id tt3 "要你決定：哪張卡都不是" --choice 好 2>&1) && echo "no card: posted" || case $o in *"--task <卡號>"*"--no-task"*) echo "no card: refused";; *) echo "no card: other";; esac
+      "$@" pending add --keep --id tt4 --task 1 --no-task "兩個都給" "要你決定：x" --choice 好 >/dev/null 2>&1 || echo "both: refused"
+      o=$("$@" pending 2>/dev/null); printf '%s\n' "$o" | grep "^tt1："; printf '%s\n' "$o" | grep -x "  沒有卡：t" )
+}
+ec1=$(ec "$KIT")
+check "pending --json: a question on a card has task_title, task_channel from it (the newest title); none: null (#283); a question for jay with no card (no --task, no taken card): refused, says --task / --no-task; --no-task: posted, its why shown; both: refused; kit pending: #N 卡名： in front" '[ "$(printf "%s\n" "$ec1" | sed -n 1p)" = "[('"'"'tt1'"'"', 1, '"'"'改過的卡名'"'"', '"'"'ops'"'"', None), ('"'"'tt2'"'"', None, None, None, '"'"'t'"'"')]" ] && [ "$(printf "%s\n" "$ec1" | sed -n 2,3p)" = "$(printf "no card: refused\nboth: refused")" ] && printf "%s\n" "$ec1" | grep -q "^tt1：#1 改過的卡名：要你同意：看得到卡名（" && printf "%s\n" "$ec1" | grep -qx "  沒有卡：t"'
+if [ -n "$PWSH" ]; then ec2=$(ec "$PWSH" -NoProfile -File "$HERE/../windows/kit.ps1")
+    check "kit.ps1 pending --json task_title, task_channel: the same (#283)" '[ "$ec2" = "$ec1" ]'; fi
+eb1=$(eb)
+check "reviewer= stuck past KIT_REVIEW_STUCK: patrol gives its open action (not others) to reviewer.backup=, a notice on the card, once; back live: told once (#275)" '[ "$eb1" = "$(printf "%s\n" "live: 0" "first seen: 0" "1|t9" "notice" "again: 1" 1)" ]'
 
 finish

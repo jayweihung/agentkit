@@ -41,7 +41,7 @@ $a = Agents; KitJ status --json --fields relaunch; $rl = @(($out | ConvertFrom-J
 Check 'tell: kit add mcp: Claude and Codex need a relaunch; relaunch=auto: not asked, kit status --json lists them; omp /reload-plugins' {
     $a['t1'].need -ceq 'relaunch' -and $a['t2'].need -ceq 'relaunch' -and $a['t3'].need -ceq 'reload' -and @(Log | Where-Object { $_.StartsWith('send') }).Count -eq 1 -and
     -not (Test-Path "$H/.config/agentkit/notes/pending/relaunch") -and (@($rl | ForEach-Object { "$($_.address):$($_.tool):$($_.what)" }) -join ',') -ceq 't1:claude:MCP,t2:codex:MCP' }
-Kit pending add '舊的' --id relaunch --keep; Kit sync
+Kit pending add --no-task t '舊的' --id relaunch --keep; Kit sync
 Check 'tell: kit sync, relaunch=auto: a relaunch question still there taken off' { -not (Test-Path "$H/.config/agentkit/notes/pending/relaunch") }
 Add-Content -LiteralPath "$H/.config/agentkit/office.conf" -Value 'relaunch=ask'
 KitJ rm mcp tm --json; KitJ add mcp tm --json

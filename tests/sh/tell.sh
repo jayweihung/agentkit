@@ -57,7 +57,7 @@ run() { # run TAG COMMAND
         hv="$hv$(mj "$T/$tag-hv.json" "print(d[\"hold\"], len(d[\"relaunch\"]))")|"
         { grep -v '^hold=' "$H/.config/agentkit/office.conf" || :; } > "$T/$tag-oc"; cat "$T/$tag-oc" > "$H/.config/agentkit/office.conf"; done
     check "$tag: hold= with spaces at the ends and between, past midnight, past Sunday: held; one kit cannot read: held too (it says so)" '[ "$hv" = "00:00-23:59 1-7 0|23:59-23:58 1-7 0|00:00-23:59 7-6 0|8:30-13:40 0|" ]'
-    $k pending add "舊的" --id relaunch --keep >/dev/null 2>&1; $k sync >/dev/null 2>&1
+    $k pending add --no-task t "舊的" --id relaunch --keep >/dev/null 2>&1; $k sync >/dev/null 2>&1
     check "$tag: kit sync, relaunch=auto: a relaunch question still there taken off" '[ ! -e "$H/.config/agentkit/notes/pending/relaunch" ]'
     printf 'relaunch=ask\n' >> "$H/.config/agentkit/office.conf"
     : > "$FH/log"

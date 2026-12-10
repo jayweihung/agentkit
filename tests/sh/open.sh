@@ -47,7 +47,7 @@ printf '{"type":"session","version":3,"id":"s7","timestamp":"2026-11-26T00:00:00
 printf '{"type":"custom","customType":"tool_execution_start","data":{"toolCallId":"c1","toolName":"bash","startedAt":1,"args":{"command":"npm run build\\nx"}}}\n{"type":"message","message":{"role":"toolResult","toolCallId":"c1","details":{"async":{"state":"running","jobId":"j1","type":"bash"},"timeoutSeconds":0},"timestamp":"%s"}}\n' "$(date -u +%Y-%m-%dT%H:%M:%S.000Z)" >> "$O/2026-11-26T00-00-00_s7.jsonl"
 printf '{"type":"message","message":{"role":"assistant","content":[{"type":"text","text":"建好了，要我部署嗎？"}]}}\n' >> "$O/2026-11-26T00-00-00_s7.jsonl"
 printf '{"type":"session_init","task":"x","agent":"task"}\n' > "$O/2026-11-26T00-00-00_s7/sub1.jsonl"
-kit pending add "要你同意：上線" --id deploy --pid $P4 >/dev/null 2>&1
+kit pending add --no-task t "要你同意：上線" --id deploy --pid $P4 >/dev/null 2>&1
 check "open: kit pending add for t4's agent" '[ -f "$HOME/.config/agentkit/notes/pending/deploy" ]'
 kit agents --open --json > "$T/o.json" 2>"$T/o.err"; rc=$?
 check "open: kit agents --open --json: every open agent here (not m/t9 on another machine, not t10 with no agent)" '[ $rc -eq 0 ] && mj "$T/o.json" "assert [a[\"address\"] for a in d[\"agents\"]] == [\"t1\", \"t2\", \"t3\", \"t4\", \"t5\", \"t6\", \"t7\", \"t8\"], d; assert [a[\"tool\"] for a in d[\"agents\"]] == [\"claude\"] * 4 + [\"codex\"] * 2 + [\"omp\", \"claude\"]"'

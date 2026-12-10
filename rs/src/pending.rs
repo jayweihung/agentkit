@@ -31,6 +31,7 @@ pub struct Item {
     pub chkwhat: B,
     pub chkres: B,
     pub then: B,
+    pub notask: B,
 }
 
 /// pend_read's fields of one file's bytes (its process not looked at: `alive` does that).
@@ -86,6 +87,8 @@ pub fn parse(id: &[u8], data: &[u8]) -> Item {
                     p.chkres = v;
                 } else if let Some(v) = rest(b"then") {
                     p.then = v;
+                } else if let Some(v) = rest(b"notask") {
+                    p.notask = v;
                 } else if l.is_empty() || l[0] == b'\t' {
                 } else {
                     p.choices.push(l);
@@ -333,14 +336,19 @@ fn cut(s: &[u8]) -> (&[u8], &[u8]) {
 pub struct Cards {
     pub asks: HashMap<B, (B, B)>,
     pub goal: std::collections::HashSet<B>,
+    /// pend_index's PEND_CARDS: each card's title (its new line, a set title after it) and channel (new, set channel); a card with
+    /// neither a new nor a set title line: none (#283)
+    pub meta: HashMap<B, (B, B)>,
 }
 
 /// From the task files (newest card first, as task_ids lists them): their bytes.
 pub fn cards_index(files: &[(B, B)]) -> Cards {
     let mut asks: HashMap<B, (B, B)> = HashMap::new();
     let mut goal = std::collections::HashSet::new();
+    let mut meta: HashMap<B, (B, B)> = HashMap::new();
     for (n, data) in files {
         let (mut g, mut d) = (false, false);
+        let (mut ti, mut ch, mut has): (B, B, bool) = (B::new(), B::new(), false);
         let mut dd: &[u8] = data;
         if dd.last() == Some(&b'\n') {
             dd = &dd[..dd.len() - 1];
@@ -361,6 +369,16 @@ pub fn cards_index(files: &[(B, B)]) -> Cards {
             if fi(1) == b"set" && fi(5) == b"goalcard" {
                 g = true;
             }
+            if fi(1) == b"new" {
+                ti = fi(4).to_vec();
+                ch = fi(5).to_vec();
+                has = true;
+            } else if fi(1) == b"set" && fi(5) == b"title" {
+                ti = fi(4).to_vec();
+                has = true;
+            } else if fi(1) == b"set" && fi(5) == b"channel" {
+                ch = fi(4).to_vec();
+            }
             if fi(1) == b"done" || (fi(1) == b"set" && fi(5) == b"state" && fi(4) == b"done") {
                 d = true;
             }
@@ -368,8 +386,11 @@ pub fn cards_index(files: &[(B, B)]) -> Cards {
         if g && !d {
             goal.insert(n.clone());
         }
+        if has {
+            meta.insert(n.clone(), (ti, ch));
+        }
     }
-    Cards { asks, goal }
+    Cards { asks, goal, meta }
 }
 
 fn host() -> B {
@@ -502,6 +523,20 @@ pub fn json(items: &[Item], cards: &Cards) -> B {
         }
         s(o, ", \"then\": ");
         jsvn(o, &p.then);
+        // (#283) its card's title and channel; --no-task's why
+        let mt = k.and_then(|k| cards.meta.get(k.to_string().as_bytes()));
+        s(o, ", \"task_title\": ");
+        match mt {
+            Some((t, _)) => jsv(o, t),
+            None => s(o, "null"),
+        }
+        s(o, ", \"task_channel\": ");
+        match mt {
+            Some((_, c)) => jsvn(o, c),
+            None => s(o, "null"),
+        }
+        s(o, ", \"no_task\": ");
+        jsvn(o, &p.notask);
         s(o, "}\n");
     }
     out

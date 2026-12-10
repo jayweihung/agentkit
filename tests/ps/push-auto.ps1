@@ -36,7 +36,7 @@ Check 'push --auto: at most every 10 minutes' { $rc -eq 0 -and $out -ceq '{"thro
 function Old($f) { (Get-Item -LiteralPath $f).LastWriteTime = (Get-Date).AddHours(-1) }
 Old "$DW/rules/mine.md"
 # waiting for the owner to let a file through (the commit hook's ask): left, nothing approved
-Kit pending add '要你同意：放行 work 的 1 個檔案' --id allow-work
+Kit pending add --no-task t '要你同意：放行 work 的 1 個檔案' --id allow-work
 KitJ push --auto --force --json
 Check "push --auto: a source waiting for the owner's 放行 is left" { $out.Contains('"result": "skipped", "why": "等站長放行檔案（kit pending 的 allow-work）"') -and (& git -C $DW rev-parse HEAD) -eq $h0 }
 Kit pending done allow-work
