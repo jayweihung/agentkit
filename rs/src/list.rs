@@ -215,6 +215,174 @@ pub fn main(a: &[B]) -> i32 {
     }
 }
 
+// ---------- kit list (the text one, cmd_list) ----------
+fn is_x(p: &Path) -> bool {
+    use std::os::unix::fs::PermissionsExt;
+    std::fs::metadata(p).is_ok_and(|m| m.permissions().mode() & 0o111 != 0)
+}
+/// mcp_npm_bin PKGDIR [BIN] : the file its package.json "bin" names (BIN, or its own name, or the only one)
+fn npm_bin(lib: &Path, dir: &[u8], want: &[u8]) -> bool {
+    let o = Command::new("awk").env("LC_ALL", "C").arg("-f").arg(lib.join("json.awk")).args(["-v", "leaves=1"]).arg(bp(&cat(&[dir, b"/package.json"])))
+        .stdin(Stdio::null()).stderr(Stdio::null()).output().map(|o| o.stdout).unwrap_or_default();
+    let own = dir.rsplit(|&c| c == b'/').next().unwrap_or(dir);
+    let (mut s, mut kv): (B, Vec<(B, B)>) = (B::new(), Vec::new());
+    for l in crate::sh::lines(&o) {
+        let f: Vec<&[u8]> = l.split(|&c| c == b'\t').collect();
+        if f[0] == b"bin" && f.len() == 2 {
+            s = f[1].to_vec();
+        }
+        if f[0] == b"bin" && f.len() == 3 {
+            kv.push((f[1].to_vec(), f[2].to_vec()));
+        }
+    }
+    if s.is_empty() {
+        for (k, v) in &kv {
+            if k == want || (want.is_empty() && k == own) {
+                s = v.clone();
+            }
+        }
+        if s.is_empty() && kv.len() == 1 && want.is_empty() {
+            s = kv[0].1.clone();
+        }
+    }
+    if !(s.len() >= 3 && s[0] == b'"' && s[s.len() - 1] == b'"' && !s[1..s.len() - 1].iter().any(|&c| c == b'"' || c == b'\\')) {
+        return false;
+    }
+    let mut s = &s[1..s.len() - 1];
+    s = s.strip_prefix(b"./").unwrap_or(s);
+    if s.first() == Some(&b'/') || s.split(|&c| c == b'/').any(|p| p == b"..") {
+        return false;
+    }
+    bp(&cat(&[dir, b"/", s])).is_file()
+}
+/// mcp_installed NAME KIND PACKAGE VERSION BIN : kit installed exactly this
+fn mcp_installed(conf: &Path, lib: &Path, f: &[B]) -> bool {
+    let g = |i: usize| f.get(i).cloned().unwrap_or_default();
+    let (n, kind, pkg, ver, bin) = (g(0), g(1), g(2), g(3), g(4));
+    let st = cat(&[conf.as_os_str().as_encoded_bytes(), b"/mcp-deps/", &n]);
+    if ver.is_empty() {
+        return false;
+    }
+    let read = |x: &[u8]| {
+        let mut v = std::fs::read(bp(&cat(&[&st, x]))).unwrap_or_default();
+        while v.last() == Some(&b'\n') {
+            v.pop();
+        }
+        v
+    };
+    let js = |x: &[u8]| -> B {
+        let mut o = vec![b'"'];
+        for &c in x {
+            match c {
+                b'\\' => o.extend_from_slice(b"\\\\"),
+                b'"' => o.extend_from_slice(b"\\\""),
+                b'\t' => o.extend_from_slice(b"\\t"),
+                _ => o.push(c),
+            }
+        }
+        o.push(b'"');
+        o
+    };
+    match kind.as_slice() {
+        b"npm" => {
+            bp(&cat(&[&st, b"/node_modules"])).is_dir()
+                && read(b"/.kit-src/package.json") == cat(&[b"{\"name\": \"kit-mcp-", &n, b"\", \"private\": true, \"dependencies\": {", &js(&pkg), b": ", &js(&ver), b"}}"])
+                && npm_bin(lib, &cat(&[&st, b"/node_modules/", &pkg]), &bin)
+        }
+        b"pip" => is_x(&bp(&cat(&[&st, b"/venv/bin/python"]))) && read(b"/.kit-src/requirements.txt") == cat(&[&pkg, b"==", &ver]) && is_x(&bp(&cat(&[&st, b"/venv/bin/", &bin]))),
+        _ => false,
+    }
+}
+
+/// kit-rs list (no words): the items, marked (* in use, R required, N new), the MCP downloaded at each start, the legend,
+/// where it writes, and once the newer kit the sources want
+pub fn text_main() -> i32 {
+    use std::io::Write;
+    let no = || crate::task_w::fallback("list-odd");
+    let k = crate::Kit::from_env();
+    let mut ck = crate::check::Ck::from_env();
+    if !ck.machine.is_file() {
+        return no(); // (need_init: bash says it)
+    }
+    let Some(lib) = ck.lib.clone() else { return no() };
+    let st = crate::items::State::from_conf(&k.conf);
+    let (Ok(want), Ok(req), Ok(all)) = (ck.wanted(), ck.required_items(), ck.available()) else { return no() };
+    let quiet = std::env::var_os("QUIET").is_some_and(|v| !v.is_empty());
+    let mut out = B::new();
+    for i in &all {
+        let mut mark: B = b"  ".to_vec();
+        if want.contains(i) {
+            mark = b"* ".to_vec();
+        }
+        if req.contains(i) {
+            mark = b"R ".to_vec();
+        }
+        if i.starts_with(b"agent:") {
+            mark = b"  ".to_vec();
+        }
+        if st.get(b"seen", i).is_empty() {
+            mark.pop();
+            mark.push(b'N');
+        }
+        out.extend_from_slice(&cat(&[&mark, b" ", i, b"\n"]));
+    }
+    let say = |o: &mut B, m: &[u8]| {
+        if !quiet {
+            o.extend_from_slice(m);
+            o.push(b'\n');
+        }
+    };
+    // an MCP in use whose package is downloaded at each start (kit can install it once)
+    let names: Vec<B> = want.iter().filter_map(|l| l.strip_prefix(b"mcp:")).flat_map(|n| n.split(|c| matches!(c, b' ' | b'\t' | b'\n')).filter(|w| !w.is_empty()).map(|w| w.to_vec()).collect::<Vec<B>>()).collect();
+    for n in names {
+        if n.iter().any(|c| b"*?[".contains(c)) {
+            return no();
+        }
+        let Ok(p) = ck.find_item(b"mcp", &n) else { return no() };
+        let Some(p) = p else { continue };
+        let mn = p.rsplit(|&c| c == b'/').next().unwrap_or(&p);
+        let mn = mn.strip_suffix(b".yaml").unwrap_or(mn).to_vec();
+        let Ok(o) = ck.mcp_info(&p, &mn, true) else { return no() };
+        let pl = crate::sh::lines(&o).find(|l| l.starts_with(b"P\t")).map(|l| l[2..].to_vec()).unwrap_or_default();
+        let mut f: Vec<B> = pl.splitn(7, |&c| c == b'\t').map(|x| x.to_vec()).collect();
+        f.resize(7, B::new());
+        let (kind, pkg, ver, bin, bad) = (&f[0], &f[1], &f[2], &f[4], &f[6]);
+        if kind.is_empty() || mcp_installed(&k.conf, &lib, &[n.clone(), kind.clone(), pkg.clone(), ver.clone(), bin.clone()]) {
+            continue;
+        }
+        if !ver.is_empty() && bad.is_empty() {
+            say(&mut out, &cat(&[b"   mcp:", &n, " 每次啟動時下載 ".as_bytes(), pkg, "（先裝好：kit install-deps mcp ".as_bytes(), &n, "）".as_bytes()]));
+        } else {
+            say(&mut out, &cat(&[b"   mcp:", &n, " 每次啟動時下載 ".as_bytes(), if pkg.is_empty() { "它的套件".as_bytes() } else { pkg }]));
+        }
+    }
+    say(&mut out, b"");
+    say(&mut out, "* 在用   R 團隊必備   N 新的   agent 用  kit run <名字>  開".as_bytes());
+    let envb = |x: &str| std::env::var_os(x).map(|v| v.into_encoded_bytes()).filter(|v| !v.is_empty());
+    let home = envb("HOME").unwrap_or_default();
+    let codex = bp(&envb("CODEX_HOME").unwrap_or_else(|| cat(&[&home, b"/.codex"]))).is_dir() || crate::sh::in_path("codex").is_some();
+    let omp = bp(&envb("PI_CODING_AGENT_DIR").unwrap_or_else(|| cat(&[&home, b"/.omp/agent"]))).is_dir() || bp(&cat(&[&home, b"/.omp"])).is_dir() || crate::sh::in_path("omp").is_some();
+    let t = cat(&[b"Claude", if codex { "、Codex".as_bytes() } else { b"" }, if omp { "、omp".as_bytes() } else { b"" }]);
+    say(&mut out, &cat(&["寫到：".as_bytes(), &t]));
+    // version_nag
+    if !quiet && envb("NO_NAG").is_none() {
+        let have = crate::items::kit_version(&ck.lib);
+        let Ok(need) = ck.wanted_version(&have) else { return no() };
+        if need.is_empty() {
+            if !st.get(b"nag", b"kit_version").is_empty() {
+                st.del(b"nag", b"kit_version");
+            }
+        } else if st.get(b"nag", b"kit_version") != cat(&[&need, b" ", &have]) {
+            say(&mut out, &cat(&["kit：團隊要 kit ".as_bytes(), &need, " 以上，你的是 ".as_bytes(), &have, "。請打  kit self-update".as_bytes()]));
+            st.set(b"nag", b"kit_version", Some(&cat(&[&need, b" ", &have])));
+        }
+    }
+    let _ = std::io::stderr().lock().write_all(&ck.err);
+    let mut so = std::io::stdout().lock();
+    let _ = so.write_all(&out).and_then(|_| so.flush());
+    0
+}
+
 #[cfg(test)]
 mod t {
     #[test]

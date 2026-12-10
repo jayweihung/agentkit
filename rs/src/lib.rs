@@ -6,6 +6,7 @@ pub mod awk;
 pub mod card;
 pub mod hook;
 pub mod office;
+pub mod items;
 pub mod check;
 pub mod list;
 pub mod hold;

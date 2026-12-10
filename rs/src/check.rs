@@ -242,7 +242,7 @@ pub(crate) fn coll_sort(v: &mut [B]) {
     }
 }
 /// "$d"/SUB/*SUFFIX (then REST after the *): the matches, in bash's order (not .names); bash keeps those [ -f ] (or a folder: dir)
-fn glob(d: &[u8], sub: &str, suffix: &str, rest: &str) -> Vec<B> {
+pub(crate) fn glob(d: &[u8], sub: &str, suffix: &str, rest: &str) -> Vec<B> {
     let dir = cat(&[d, b"/", sub.as_bytes()]);
     let mut v: Vec<B> = match std::fs::read_dir(bp(&dir)) {
         Ok(r) => r
@@ -256,7 +256,7 @@ fn glob(d: &[u8], sub: &str, suffix: &str, rest: &str) -> Vec<B> {
     coll_sort(&mut v);
     v
 }
-fn is_file(p: &[u8]) -> bool {
+pub(crate) fn is_file(p: &[u8]) -> bool {
     std::fs::metadata(bp(p)).is_ok_and(|m| m.is_file())
 }
 fn is_dir(p: &[u8]) -> bool {
@@ -275,9 +275,9 @@ fn binary(d: &[u8]) -> bool {
 
 // ---------- check ----------
 pub struct Ck {
-    machine: PathBuf,
+    pub(crate) machine: PathBuf,
     src: B,
-    lib: Option<PathBuf>,
+    pub(crate) lib: Option<PathBuf>,
     ci: bool,
     tag: B,
     pub err: B,
@@ -317,7 +317,7 @@ impl Ck {
         self.err.extend_from_slice(&cat(&[b"kit: ", m, b"\n"]));
     }
     /// yget FILE KEY (its yaml error said, each time, as bash's)
-    fn yget(&mut self, f: &[u8], key: &[u8]) -> Vec<B> {
+    pub(crate) fn yget(&mut self, f: &[u8], key: &[u8]) -> Vec<B> {
         let Ok(data) = std::fs::read(bp(f)) else { return Vec::new() };
         if !is_file(f) {
             return Vec::new();
@@ -343,7 +343,7 @@ impl Ck {
         pb(&self.machine)
     }
     /// src_dirs (its lines)
-    fn src_dirs(&mut self) -> R<Vec<B>> {
+    pub(crate) fn src_dirs(&mut self) -> R<Vec<B>> {
         let m = self.m_file();
         let mut v = Vec::new();
         for s in self.yget(&m, b"sources") {
@@ -739,9 +739,23 @@ impl Ck {
     }
     /// mcp_info FILE 2>/dev/null | its X lines' "where TAB var": yaml.awk's lines through mcp.awk (the awk bash runs)
     fn mcp_x(&mut self, f: &[u8], name: &[u8]) -> R<Vec<B>> {
+        let o = self.mcp_info(f, name, false)?;
+        Ok(recs(&o)
+            .into_iter()
+            .filter_map(|l| {
+                let mut p = l.split(|&c| c == b'\t');
+                (p.next()? == b"X").then(|| cat(&[p.next().unwrap_or(b""), b"\t", p.next().unwrap_or(b"")]))
+            })
+            .collect())
+    }
+    /// mcp_info FILE : yaml.awk's lines through mcp.awk -v mode=yaml (the awk bash runs); SAY: yaml.awk's error said (in err)
+    pub(crate) fn mcp_info(&mut self, f: &[u8], name: &[u8], say: bool) -> R<B> {
         let Some(lib) = self.lib.clone() else { return Err("check-odd") };
         let data = std::fs::read(bp(f)).unwrap_or_default();
-        let (lines, _) = yaml(f, &data, false);
+        let (lines, e) = yaml(f, &data, false);
+        if let (true, Some(e)) = (say, e) {
+            self.err.extend_from_slice(&e);
+        }
         let mut input = B::new();
         for l in lines {
             input.extend_from_slice(&l);
@@ -755,14 +769,7 @@ impl Ck {
             let mut si = ch.stdin.take().unwrap();
             let _ = si.write_all(&input);
         }
-        let o = ch.wait_with_output().map_err(|_| "check-odd")?.stdout;
-        Ok(recs(&o)
-            .into_iter()
-            .filter_map(|l| {
-                let mut p = l.split(|&c| c == b'\t');
-                (p.next()? == b"X").then(|| cat(&[p.next().unwrap_or(b""), b"\t", p.next().unwrap_or(b"")]))
-            })
-            .collect())
+        Ok(ch.wait_with_output().map_err(|_| "check-odd")?.stdout)
     }
 }
 

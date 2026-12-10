@@ -58,7 +58,7 @@ fn main() {
         std::process::exit(kit_rs::push::main(&raw[1..])); // kit push --status (push.rs); 3: the rest of kit push is bash's
     }
     if !raw.is_empty() && raw[0] == b"list" {
-        std::process::exit(kit_rs::list::main(&raw[1..])); // kit list --json: the cached one (list.rs); 3: bash works it out
+        std::process::exit(if raw.len() == 1 { kit_rs::list::text_main() } else { kit_rs::list::main(&raw[1..]) }); // kit list (text); --json: the cached one (list.rs); 3: bash works it out
     }
     if !raw.is_empty() && matches!(raw[0].as_slice(), b"check" | b"check-dirs") {
         std::process::exit(if raw[0] == b"check" { kit_rs::check::main(&raw[1..]) } else { kit_rs::check::dirs_main(&raw[1..]) }); // kit check, check_dirs (check.rs)

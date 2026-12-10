@@ -19,7 +19,7 @@ describe, approve, export-self, run, install-deps, install-tool, init, uninstall
 [list-json] kit list --json: worked out by bash (cmd_list_json, list_fields for --fields, its errors); kit-rs gives the one list_cached kept, when nothing it reads changed since
 [push-args] kit push: sending, --dry-run and its usage errors are bash's (kit-rs does --status and --auto; --auto has unix/kit's own kit push --to send each source)
 [sync] kit sync: all of it bash's (fetch, includes, the folders, Claude's, Codex's and omp's files, hooks, the tools' MCP); kit-rs does kit sync --hook when there is nothing to sync (synced in the last 10 minutes, or not set up)
-kit sync, add, rm, new, collect, push (sending, --dry-run), files, open, used, tools, outdated, diff, update; kit list (text, --fields, working --json out: cmd_list_json): not in kit-rs (kit check, check_dirs, kit list --json from its cache, kit push --status and --auto are)
+kit sync, add, rm, new, collect, push (sending, --dry-run), files, open, used, tools, outdated, diff, update; kit list --fields and working --json out (cmd_list_json): not in kit-rs (kit check, check_dirs, kit list (text) and --json from its cache, kit push --status and --auto, kit sync --hook with nothing to sync are)
 [omp-handoff] handoff-hook: an omp session's transcript (omp_ctx: its session's numbers, omp_window's sqlite3): unix/kit reads the hook's stdin again
 [status-usage] status: words kit-rs does not take (no --json, a block or --with it does not have; bash says them)
 [status-approvals] status: machine.yaml approvals= (approvals_sig_ok's ssh-keygen, sign_pending's git, the approved commits): bash
@@ -28,3 +28,4 @@ kit sync, add, rm, new, collect, push (sending, --dry-run), files, open, used, t
 [tab-odd] tab list: words kit-rs does not take, kit not set up, no unix/kit beside it to read KIT_VERSION and KIT_API from (bash says them)
 [codex-deny] codex-guard: no ctx/required-deny.txt (kit sync keeps it) but a machine.yaml: required_deny (each source's kit.yaml): unix/kit reads the hook's stdin again
 [hold-other] hold: words it does not take, no machine.yaml, an item no source has, state.tsv it cannot write (bash says why)
+[list-odd] kit list (the text one): a source line bash reads in its own way (empty, a word it would glob), no mcp.awk next to unix/kit, not set up (bash says it)

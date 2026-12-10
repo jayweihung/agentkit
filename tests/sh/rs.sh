@@ -388,4 +388,18 @@ touch -t 202001010000 "$SY/last-sync"; x=$(sy "$RS"); sleep 1; rmdir "$SY/sync.l
 check "kit sync --hook: a sync due: kit-rs says 3 (sync), bash starts it" '[ "$x" = ".0" ] && grep -q "^sync" "$T/sy.fall" && [ -n "$(find "$SY/last-sync" -mmin -5)" ]'
 [ -z "${KIT_RS_LOG:-}" ] || cat "$T/sy.fall" >> "$KIT_RS_LOG"
 
+# ---------- kit list, the text one (rs/src/list.rs on rs/src/items.rs: available, wanted, required, find_item, state.tsv) ----------
+LB="$T/ltbase"; LT="$T/ltsrc"; mkdir -p "$LB" "$LT/mcp" "$LT/rules" "$LT/agents"; : > "$T/lt.fall"
+printf 'command: npx\nargs: [-y, "@acme/srv@1.2.3"]\n' > "$LT/mcp/np.yaml"; printf 'command: uvx\nargs: [thing]\n' > "$LT/mcp/uv.yaml"; echo r > "$LT/rules/zz.md"
+printf -- '---\nname: ag\ndescription: d\n---\n' > "$LT/agents/ag.md"
+printf 'name: lt\nkit_version: 99.1.0\nrequired:\n  rules: [zz]\n' > "$LT/kit.yaml"
+printf 'sources:\n  - %s\n  - %s\nadded: [mcp:np, mcp:uv, rule:dup, "mcp:np"]\nremoved: [rule:dup]\n' "$LT" "$CK2" > "$LB/machine.yaml"; printf 'seen\trule:zz\t1\n' > "$LB/state.tsv"
+lt() { rm -rf "$T/lt-$1"; cp -R "$LB" "$T/lt-$1"; ( cd "$T" && AGENTKIT_CONFIG=$T/lt-$1 KIT_RS=$2 KIT_RS_LOG=$T/lt.fall "$KIT" list 2>&1; echo ".$?" ); }
+er=0; x=$(lt r "$RS"); y=$(lt b off); [ "$x" = "$y" ] && cmp -s "$T/lt-r/state.tsv" "$T/lt-b/state.tsv" || er=$((er + 1))
+x2=$(lt r "$RS"); printf 'nag\tkit_version\t99.1.0 x\n' >> "$LB/state.tsv"; x3=$(lt r "$RS"); y3=$(lt b off); [ "$x3" = "$y3" ] && cmp -s "$T/lt-r/state.tsv" "$T/lt-b/state.tsv" || er=$((er + 1))
+check "kit list: kit-rs the same as bash (marks, the MCP downloaded each start, the newer kit asked once, state.tsv)" '[ $er = 0 ] && [ ! -s "$T/lt.fall" ] && printf "%s" "$x" | grep -q "^R  rule:zz$" && printf "%s" "$x" | grep -q "mcp:np 每次啟動時下載"'
+printf 'sources:\n  - ""\n' > "$LB/machine.yaml"; x=$(lt r "$RS"); y=$(lt b off)
+check "kit list: a source line bash reads its own way: kit-rs says 3 (list-odd), bash's" '[ "$x" = "$y" ] && grep -q "^list-odd" "$T/lt.fall"'
+[ -z "${KIT_RS_LOG:-}" ] || cat "$T/lt.fall" >> "$KIT_RS_LOG"
+
 finish
