@@ -280,7 +280,7 @@ impl<'a> Run<'a> {
 
     /// event_close : this card, opened for an event (its set "kind:key" event lines), not done: its PR merged or deployed, or its
     /// CI green after it opened (events.tsv), and no open action but EVENT_AUTO_ACT: done, the proof「PR #N merged 21:12（自動收）」
-    fn event_close(&mut self) -> R<Option<B>> {
+    pub(super) fn event_close(&mut self) -> R<Option<B>> {
         let ev = self.td.join("events.tsv");
         if !ev.is_file() {
             return Ok(None);

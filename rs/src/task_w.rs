@@ -17,6 +17,7 @@ mod ev;
 pub mod chan;
 pub mod far;
 pub mod meet;
+pub mod patrol;
 pub use ev::event_main;
 
 pub enum Stop {

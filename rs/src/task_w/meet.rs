@@ -403,7 +403,7 @@ impl<'a> Run<'a> {
     /// split_open : the card's due split (task_split), as the tab that took it (this Run's): a meeting 分工 with the channel's
     /// other members and a line in the channel; made already (an action naming who does it): no meeting, the channel hears who
     /// does what; held already, an event's card, no one else: none. Then a splitend line, but for the meeting
-    fn split_open(&mut self) -> R<()> {
+    pub(super) fn split_open(&mut self) -> R<()> {
         let ch = self.chan();
         let a = if ch.is_empty() { Vec::new() } else { self.split_members(&ch, &self.hagent.clone()) };
         let d = self.data();

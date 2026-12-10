@@ -1,0 +1,1018 @@
+//! kit office patrol's parts that write (#291): unix/kit's cmd_office patrol hands each one over (rs_did) with what it worked
+//! out on stdin, and does it itself when kit-rs says 3 (nothing written or said). The same lines, files, hc messages and words
+//! as its bash: the times waited for (timeup), split_close, split_due late, the repeats, rca_check, boss_take, held_nudge, the
+//! channel questions no one answered (chan_cards patrol) and the nudges.
+
+use super::*;
+use crate::awk;
+
+const US: u8 = 0x1f;
+
+/// bash's IFS=$US read -r of N names: the first N-1 fields, the rest in the last (one delimiter at its end dropped when it is
+/// the only one left)
+fn rd(l: &[u8], nv: usize) -> Vec<B> {
+    let mut v = Vec::new();
+    let mut r = l;
+    while v.len() + 1 < nv {
+        match r.iter().position(|&c| c == US) {
+            Some(i) => {
+                v.push(r[..i].to_vec());
+                r = &r[i + 1..];
+            }
+            None => {
+                v.push(r.to_vec());
+                r = &r[r.len()..];
+            }
+        }
+    }
+    let mut last = r.to_vec();
+    if last.last() == Some(&US) && !last[..last.len() - 1].contains(&US) {
+        last.pop();
+    }
+    v.push(last);
+    v
+}
+fn stdin_all() -> B {
+    use std::io::Read;
+    let mut b = B::new();
+    let _ = std::io::stdin().read_to_end(&mut b);
+    b
+}
+/// note_ago EPOCH (bash's integer arithmetic)
+fn note_ago(now: i64, t: &[u8]) -> B {
+    let d = now - n10(t);
+    if d < 60 {
+        "剛剛".as_bytes().to_vec()
+    } else if d < 3600 {
+        bb!(n(d / 60), " 分鐘前")
+    } else if d < 86400 {
+        bb!(n(d / 3600), " 小時前")
+    } else {
+        bb!(n(d / 86400), " 天前")
+    }
+}
+fn num_env(k: &str, d: i64) -> i64 {
+    let v = env(k);
+    if v.is_empty() {
+        d
+    } else {
+        n10(&v)
+    }
+}
+
+/// kit-rs office part NAME [ARGS] (unix/kit's rs_did): its exit code; 3: not done here, nothing written or said
+pub fn part_main(args: &[B]) -> i32 {
+    let conf = match std::env::var_os("AGENTKIT_CONFIG").filter(|v| !v.is_empty()) {
+        Some(v) => PathBuf::from(v),
+        None => PathBuf::from(std::env::var_os("HOME").unwrap_or_default()).join(".config/agentkit"),
+    };
+    let sh = Sh::new(conf);
+    let mut r = Run::new(&sh, !env("QUIET").is_empty(), false);
+    // (a read, split_due's own tabs: no tab of this one asked; rs_part gives no parent's)
+    if !matches!(args.first().map(|x| x.as_slice()), Some(b"chan-scan" | b"split-late")) && r.here_tab().is_err() {
+        return fallback("patrol-tab");
+    }
+    let a1 = args.get(1).map(|x| x.as_slice()).unwrap_or(b"");
+    let c = part(&sh, &mut r, args.first().map(|x| x.as_slice()).unwrap_or(b""), a1);
+    // the parts bash runs in its own shell (not a pipe's subshell): what hc_has, tell_send learned goes back to it (KIT_RS_HC, rs_did)
+    if matches!(args.first().map(|x| x.as_slice()), Some(b"held" | b"pend-howto" | b"pend-expire" | b"start-stuck" | b"start-limit" | b"review-fallback" | b"event-close" | b"repeat")) {
+        if let Some(f) = std::env::var_os("KIT_RS_HC").filter(|v| !v.is_empty()) {
+            let (h, t) = sh.hc_learned();
+            let _ = std::fs::write(f, format!("{h}\n{t}\n"));
+        }
+    }
+    c
+}
+
+fn part<'a>(sh: &'a Sh, r: &mut Run<'a>, name: &[u8], a1: &[u8]) -> i32 {
+    match Some(name) {
+        Some(b"timeup") => timeup(r, &stdin_all()),
+        Some(b"split-close") => {
+            for l in lines(&stdin_all()) {
+                let f = rd(l, 5);
+                if f[1] != b"splitx" {
+                    continue;
+                }
+                meet::split_close(sh, &[l.to_vec()]);
+                r.say(bb!("任務 #", f[0], " 的分工會議十分鐘沒人回：照原計畫收了"));
+            }
+            0
+        }
+        Some(b"split-late") => {
+            for l in lines(&crate::office::split_due_scan()) {
+                let f: Vec<&[u8]> = l.split(|&c| c == b'\t').collect();
+                if fd(&f, 0).is_empty() {
+                    continue;
+                }
+                let mut q = Run::new(sh, true, false);
+                q.tn = fd(&f, 0).to_vec();
+                q.tf = q.td.join(format!("{}.tsv", s(fd(&f, 0))));
+                q.hagent = fd(&f, 1).to_vec();
+                q.htab = fd(&f, 2).to_vec();
+                let _ = q.split_open();
+            }
+            0
+        }
+        Some(b"event-close") => {
+            // an event card (not done) whose PR merged: closed first, not handed to the supervisor (#258)
+            for id in lines(&crate::office::scan("event").unwrap_or_default()) {
+                if !digits(id) {
+                    continue;
+                }
+                r.on_card(id);
+                if let Ok(Some(ecp)) = r.event_close() {
+                    r.say(bb!("任務 #", r.tn, " 自動收了：", ecp));
+                }
+            }
+            0
+        }
+        Some(b"autodone") => {
+            // (#259) a card not for jay, every action done 2 hours, no 驗證: closed, jay not woken
+            for l in lines(&crate::Kit::from_env().task_autodone()) {
+                let f = rd(l, 2);
+                if !digits(&f[0]) {
+                    continue;
+                }
+                if r.kit_sub(&[b"task", b"done", &f[0], "內部卡做完自動收".as_bytes(), b"--proof", &f[1]], &[("QUIET", b"1")], false, false) == 0 {
+                    r.say(bb!("任務 #", f[0], " 自動收了：", f[1]));
+                }
+            }
+            0
+        }
+        Some(b"pend-expire") => {
+            // the questions with a --default whose time came: answered with it, from auto
+            let pd = r.pd.clone();
+            let now = sh.now();
+            for p in crate::pending::read_all(&pd) {
+                let raw = std::fs::read(pd.join(s(&p.id))).unwrap_or_default();
+                if !lines(&raw).any(|l| l.starts_with(b"\tauto\t")) || p.def.is_empty() {
+                    continue;
+                }
+                let at = if p.auto.is_empty() { Some(0) } else { std::str::from_utf8(&p.auto).ok().and_then(|x| x.trim().parse::<i64>().ok()) };
+                if !at.is_some_and(|a| a <= now) {
+                    continue;
+                }
+                if r.kit_sub(&[b"pending", b"answer", &p.id, b"--", &p.def], &[("KIT_ANSWER_FROM", b"auto"), ("-KIT_TASKS_HERE", b"")], false, false) == 0 {
+                    r.say(bb!(p.id, " 沒人按，時間到照預設答「", p.def, "」"));
+                }
+            }
+            0
+        }
+        Some(b"pend-howto") => pend_howto(r),
+        Some(b"start-stuck") => start_stuck(r, &stdin_all()),
+        Some(b"start-limit") => start_limit(r, &stdin_all()),
+        Some(b"review-fallback") => review_fallback(r),
+        Some(b"repeat") => repeat(r, &stdin_all()),
+        Some(b"rca") => rca(r, &stdin_all()),
+        Some(b"boss-take") => boss_take(r),
+        Some(b"held") => held(r, &stdin_all()),
+        Some(b"chan-scan") => {
+            put(false, &chan_scan(r, n10(a1)));
+            0
+        }
+        Some(b"nudge") => nudge(r, n10(a1), &stdin_all()),
+        _ => fallback("office-usage"),
+    }
+}
+
+impl Run<'_> {
+    fn on_card(&mut self, id: &[u8]) {
+        self.tn = id.to_vec();
+        self.tf = self.td.join(format!("{}.tsv", s(id)));
+    }
+    /// ( TASK_KEY=KEY [TELL_TTL=..] cmd_task say ARGS ) : kit_sub's
+    fn say_sub(&self, key: &[u8], args: &[&[u8]], keep: bool) -> i32 {
+        let a: Vec<&[u8]> = [&b"task"[..], b"say"].into_iter().chain(args.iter().copied()).collect();
+        self.kit_sub(&a, &[("TASK_KEY", key)], keep, true)
+    }
+    /// ( ENVS cmd_X ARGS ) in a subshell: kit-rs ARGS (DIRECT: it does all bash would; else not tried), else unix/kit's (it said
+    /// 3); its words straight out (QUIET as this one's) or not kept; its exit code
+    fn kit_sub(&self, args: &[&[u8]], envs: &[(&str, &[u8])], keep: bool, direct: bool) -> i32 {
+        use std::os::unix::ffi::OsStrExt;
+        let run = |prog: std::ffi::OsString| {
+            let mut c = Command::new(prog);
+            for a in args {
+                c.arg(std::ffi::OsStr::from_bytes(a));
+            }
+            for (k, v) in envs {
+                match k.strip_prefix('-') {
+                    Some(k) => c.env_remove(k), // -NAME: unset
+                    None => c.env(k, std::ffi::OsStr::from_bytes(v)),
+                };
+            }
+            let (h, t) = self.sh.hc_learned();
+            c.env("HC_HAS", h).env("TELL_HC", t).env_remove("KIT_RS_HC").stdin(Stdio::null()); // (a subshell's: what this run learned)
+            if !keep {
+                c.stdout(Stdio::null()).stderr(Stdio::null());
+            }
+            c.status().ok().and_then(|s| s.code()).unwrap_or(1)
+        };
+        if direct {
+            let c = run(std::env::current_exe().map(|p| p.into_os_string()).unwrap_or_default());
+            if c != 3 {
+                return c;
+            }
+        }
+        run(std::env::var_os("KIT_RS_SH").filter(|v| !v.is_empty()).unwrap_or_else(|| "kit".into()))
+    }
+}
+
+/// the longest of TEXTS that fits a question (PEND_MAX bytes)
+fn fits(ts: Vec<B>) -> Option<B> {
+    ts.into_iter().find(|t| t.len() <= PEND_MAX)
+}
+/// grep -qi '"msg": *"[^"]*trust'
+fn msg_trust(o: &[u8]) -> bool {
+    let l = o.to_ascii_lowercase();
+    let hit = lines(&l).any(|x| {
+        let mut i = 0;
+        while let Some(p) = index_of(&x[i..], b"\"msg\":") {
+            let mut j = i + p + 6;
+            while x.get(j) == Some(&b' ') {
+                j += 1;
+            }
+            if x.get(j) == Some(&b'"') {
+                let v = &x[j + 1..];
+                let e = v.iter().position(|&c| c == b'"').unwrap_or(v.len());
+                if index_of(&v[..e], b"trust").is_some() {
+                    return true;
+                }
+            }
+            i += p + 1;
+        }
+        false
+    });
+    hit
+}
+/// sed -n 's/.*"msg": *"\([^"]*\)".*/\1/p' | head -n 1
+fn msg_of(o: &[u8]) -> B {
+    for x in lines(o) {
+        let mut best = None;
+        let mut i = 0;
+        while let Some(p) = index_of(&x[i..], b"\"msg\":") {
+            let mut j = i + p + 6;
+            while x.get(j) == Some(&b' ') {
+                j += 1;
+            }
+            if x.get(j) == Some(&b'"') {
+                let v = &x[j + 1..];
+                if let Some(e) = v.iter().position(|&c| c == b'"') {
+                    best = Some(v[..e].to_vec());
+                }
+            }
+            i += p + 1;
+        }
+        if let Some(b) = best {
+            return b;
+        }
+    }
+    B::new()
+}
+
+/// start_stuck: an agent stopped at its first prompt STUCK_MIN minutes: a question for jay saying where; gone when it moves on
+fn start_stuck(r: &mut Run, ls: &[u8]) -> i32 {
+    if !r.hc_here() {
+        return 0;
+    }
+    let d = r.sh.conf.join("notes/stuck");
+    let now = r.sh.now();
+    if std::fs::create_dir_all(&d).is_err() {
+        return 0;
+    }
+    let mut all = B::new();
+    for l in lines(ls) {
+        let f: Vec<&[u8]> = l.split(|&c| c == US).collect();
+        if fd(&f, 2) == b"live" && fd(&f, 3) == b"blocked" && matches!(fd(&f, 1), b"claude-code" | b"claude" | b"codex" | b"omp" | b"pi") {
+            all.extend_from_slice(&bb!(fd(&f, 0), "\t", fd(&f, 1), "\t", fd(&f, 5), "\t", fd(&f, 6), "\t", awk::fmt(awk::num(fd(&f, 4))), "\n"));
+        }
+    }
+    if std::fs::write(d.join(".all"), &all).is_err() {
+        return 0;
+    }
+    let mut nw = B::new();
+    for l in lines(&all) {
+        let f: Vec<&[u8]> = l.splitn(5, |&c| c == b'\t').collect();
+        if fd(&f, 4) != b"0" && !msg_trust(&r.sh.hc(&[b"get", fd(&f, 0), b"--json"]).1) {
+            continue;
+        }
+        nw.extend_from_slice(&bb!(fd(&f, 0), "\t", fd(&f, 1), "\t", fd(&f, 2), "\t", fd(&f, 3), "\n"));
+    }
+    let _ = std::fs::write(d.join(".now"), &nw);
+    let smin = num_env("KIT_STUCK_MIN", 3);
+    let idof = |a: &[u8]| -> B { bb!("stuck-", a.iter().map(|&c| if c.is_ascii_alphanumeric() || b"._\n-".contains(&c) { c } else { b'-' }).collect::<B>()) };
+    for l in lines(&nw) {
+        let f: Vec<&[u8]> = l.splitn(4, |&c| c == b'\t').collect();
+        let (a, g, c) = (fd(&f, 0), fd(&f, 1), fd(&f, 3));
+        if a.is_empty() {
+            continue;
+        }
+        let id = idof(a);
+        let fp = d.join(s(&id));
+        if !fp.is_file() {
+            let _ = std::fs::write(&fp, bb!(n(now), "\n"));
+            continue;
+        }
+        let t = std::fs::read(&fp).unwrap_or_default();
+        let t = t.strip_suffix(b"\n").unwrap_or(&t);
+        let t = if digits(t) { n10(t) } else { now };
+        if now - t < smin * 60 || r.pd.join(s(&id)).is_file() {
+            continue;
+        }
+        let cq: &[u8] = if c.is_empty() { b"?" } else { c };
+        let Some(t) = fits(vec![bb!("要你按：", a, " 的 ", g, " 開起來就停在第一個提示，多半是「信任這個資料夾嗎」（", cq, "）"), bb!("要你按：", a, " 的 ", g, " 停在第一個提示（多半是信任資料夾）"), bb!("要你按：", a, " 停在第一個提示")]) else { continue };
+        let at = bb!("hc attach ", a);
+        let args: Vec<&[u8]> = vec![b"pending", b"add", b"--keep", b"--id", &id, &t, b"--no-task", "一格停在信任提示，不屬於哪張卡".as_bytes(), b"--by-hand", "只有站長能按信任提示".as_bytes(), b"--step", "在任一個終端機貼上這行，接到那一格".as_bytes(), b"--copy", &at, b"--step", "看畫面選 Yes（不該信任就選 No 或關掉那格）".as_bytes(), b"--step", "按 Ctrl+\\ 離開，回到原本的終端機；那格動了這題會自己收掉".as_bytes(), b"--then", "那格會接著開工，這題自己收掉".as_bytes()];
+        if r.kit_sub(&args, &[("QUIET", b"1")], false, true) != 0 {
+            r.warn(bb!("沒掛成 ", id, " 的題（", a, " 停在第一個提示）"));
+        }
+    }
+    let keep: Vec<B> = lines(&nw).map(|l| idof(l.split(|&c| c == b'\t').next().unwrap_or(b""))).collect();
+    let mut names: Vec<B> = std::fs::read_dir(&d).map(|it| it.flatten().map(|e| e.file_name().into_encoded_bytes()).filter(|x| x.starts_with(b"stuck-")).collect()).unwrap_or_default();
+    names.sort();
+    for id in names {
+        let fp = d.join(s(&id));
+        if !fp.is_file() || keep.contains(&id) {
+            continue;
+        }
+        let _ = std::fs::remove_file(&fp);
+        if r.pd.join(s(&id)).is_file() {
+            r.kit_sub(&[b"pending", b"done", &id], &[("QUIET", b"1")], false, true);
+        }
+    }
+    0
+}
+
+/// start_limit: agents whose Claude says its usage limit is hit: one question listing them, asked again when the list changes
+fn start_limit(r: &mut Run, ls: &[u8]) -> i32 {
+    if !r.hc_here() {
+        return 0;
+    }
+    let d = r.sh.conf.join("notes/stuck");
+    if std::fs::create_dir_all(&d).is_err() {
+        return 0;
+    }
+    let (mut l, mut rs) = (B::new(), B::new());
+    for x in lines(ls) {
+        let f: Vec<&[u8]> = x.split(|&c| c == US).collect();
+        let a = fd(&f, 0);
+        if a.is_empty() || !a.iter().all(|&c| c.is_ascii_alphanumeric() || b"._/-".contains(&c)) || fd(&f, 2) != b"live" || fd(&f, 3) != b"error" {
+            continue;
+        }
+        let m = msg_of(&r.sh.hc(&[b"get", a, b"--json"]).1);
+        if index_of(&m, b"limit").is_some() || index_of(&m, b"Limit").is_some() {
+            if !l.is_empty() {
+                l.extend_from_slice("、".as_bytes());
+            }
+            l.extend_from_slice(a);
+            if rs.is_empty() {
+                if let Some(p) = (0..m.len()).rev().find(|&i| m[i..].starts_with(b"resets")) {
+                    let v = &m[p + 6..];
+                    rs = v[v.iter().position(|&c| c != b' ').unwrap_or(v.len())..].to_vec();
+                }
+            }
+        }
+    }
+    let lf = d.join("limit");
+    let old = std::fs::read(&lf).unwrap_or_default();
+    let mut o: &[u8] = &old;
+    while o.last() == Some(&b'\n') {
+        o = &o[..o.len() - 1];
+    }
+    if l == o {
+        return 0;
+    }
+    let _ = std::fs::write(&lf, &l);
+    if r.pd.join("limit").is_file() {
+        r.kit_sub(&[b"pending", b"done", b"limit"], &[("QUIET", b"1")], false, true);
+    }
+    if l.is_empty() {
+        return 0;
+    }
+    let first = index_of(&l, "、".as_bytes()).map(|i| l[..i].to_vec()).unwrap_or_else(|| l.clone());
+    let rq: B = if rs.is_empty() { "恢復時間看那格".as_bytes().to_vec() } else { rs.clone() };
+    let Some(t) = fits(vec![bb!("要你知道：", l, " 的 Claude 用完額度停了（", rq, "）"), bb!("要你知道：", l, " 的 Claude 用完額度停了"), bb!("要你知道：有格的 Claude 用完額度停了（", first, " 等）")]) else { return 0 };
+    let args: Vec<&[u8]> = vec![b"pending", b"add", b"--keep", b"--id", b"limit", &t, b"--no-task", "Claude 額度用完，不屬於哪張卡".as_bytes(), b"--by-hand", "換帳號登入只能站長做".as_bytes(), b"--step", "要它們馬上接著做：在那台任一格的 Claude 打 /login 換帳號（同一台的格共用登入）".as_bytes(), b"--step", "回到停住的格打「繼續」；有跳出選項框的，選不花錢的那個".as_bytes(), b"--step", "不換也行：時間到它們自己能再動，這題會自己收掉".as_bytes(), b"--then", "停住的格接著做；不換的話額度恢復後它們自己動".as_bytes()];
+    if r.kit_sub(&args, &[("QUIET", b"1")], false, true) != 0 {
+        r.warn(bb!("沒掛成 limit 的題（", l, " 用完額度）"));
+    }
+    0
+}
+
+/// review_fallback: office.conf reviewer= stopped at a prompt or not live KIT_REVIEW_STUCK minutes: its open actions here given to
+/// reviewer.backup=, said on each card; told which went when it is live again (#275)
+fn review_fallback(r: &mut Run) -> i32 {
+    let (rv, bk) = (r.sh.office_get("reviewer"), r.sh.office_get("reviewer.backup"));
+    if rv.is_empty() || bk.is_empty() || cell_same(&rv, &bk) || !r.hc_here() {
+        return 0;
+    }
+    let d = r.sh.conf.join("notes/stuck");
+    if std::fs::create_dir_all(&d).is_err() {
+        return 0;
+    }
+    let (f, m, now) = (d.join("review-stuck"), d.join("review-moved"), r.sh.now());
+    let t = r.sh.agent_tab(&rv).unwrap_or_else(|| r.sh.addr_here(&rv));
+    let mut st = B::new();
+    for (k, v) in leaves(&r.sh.hc(&[b"get", &t, b"--json"]).1) {
+        if (k.len() == 2 && k[0] == b"status" && k[1] == b"state") || (k.len() == 1 && k[0] == b"status") {
+            st = v.into_iter().filter(|&c| c != b'"').collect();
+        }
+    }
+    if st != b"blocked" && crate::office::tab_states(&[&s(&rv)]).ends_with(b"\tlive\n") {
+        let _ = std::fs::remove_file(&f);
+        let md = std::fs::read(&m).unwrap_or_default();
+        if md.is_empty() {
+            return 0;
+        }
+        let x = lines(&md).map(|l| { let p: Vec<&[u8]> = l.split(|&c| c == b'\t').collect(); bb!("#", fd(&p, 0), " 行動 ", fd(&p, 1)) }).collect::<Vec<_>>().join("、".as_bytes());
+        let _ = std::fs::remove_file(&m);
+        if !r.sh.tell_send(&t, &bb!("你停住的時候，kit 把要你審的改給 ", bk, "：", x, "。回來了就看卡上，還要補的直接在卡上說"), Some(b"review-back"), None) {
+            r.warn(bb!("沒送到 ", rv, "（審查改給 ", bk, " 的事）"));
+        }
+        return 0;
+    }
+    if !f.is_file() {
+        let _ = std::fs::write(&f, bb!(n(now), "\n"));
+        return 0;
+    }
+    let x = std::fs::read(&f).unwrap_or_default();
+    let x = x.strip_suffix(b"\n").unwrap_or(&x);
+    let x = if digits(x) { n10(x) } else { now };
+    let rmin = num_env("KIT_REVIEW_STUCK", 10);
+    if now - x < rmin * 60 {
+        return 0;
+    }
+    let mut ids: Vec<i64> = std::fs::read_dir(&r.td).map(|it| it.flatten().filter_map(|e| {
+        let nm = e.file_name().into_encoded_bytes();
+        let id = nm.strip_suffix(b".tsv")?.to_vec();
+        (digits(&id) && id[0] != b'0').then(|| n10(&id))
+    }).collect()).unwrap_or_default();
+    ids.sort_by(|a, b| b.cmp(a));
+    for id in ids {
+        let nb = n(id);
+        r.on_card(&nb);
+        let data = r.data();
+        let mut dn = false;
+        let mut o: std::collections::BTreeMap<i64, B> = Default::default();
+        let mut a = 0;
+        for l in lines(&data) {
+            let (f, ok) = fields(l);
+            if !ok {
+                continue;
+            }
+            let e = fd(&f, 5);
+            let j = awk::num(e.split(|&c| c == b'|').next().unwrap_or(b"")) as i64;
+            match f[1] {
+                b"done" => dn = true,
+                b"set" if e == b"state" => dn = f[4] == b"done",
+                b"act" => {
+                    a += 1;
+                    if let Some(i) = e.iter().position(|&c| c == b'|') {
+                        if i + 1 < e.len() {
+                            o.insert(a, e[i + 1..].to_vec());
+                        }
+                    }
+                }
+                b"give" => {
+                    o.insert(j, e.split(|&c| c == b'|').nth(1).unwrap_or(b"").to_vec());
+                }
+                b"actdone" => {
+                    o.remove(&j);
+                }
+                _ => {}
+            }
+        }
+        if dn {
+            continue;
+        }
+        // shortcut: awk's for (i in o) order is its own; here by number (one action a card, as a rule)
+        let ks: Vec<i64> = o.iter().filter(|(_, w)| cell_same(w, &rv)).map(|(k, _)| *k).collect();
+        for k in ks {
+            let kb = n(k);
+            let env: [(&str, &[u8]); 4] = [("QUIET", b"1"), ("KIT_TAB", b""), ("HC_TERMINAL_ID", b""), ("KIT_TAB_PARENTS", b"0")];
+            if r.kit_sub(&[b"task", b"act", &nb, &kb, b"--agent", &bk], &env, false, true) != 0 {
+                r.warn(bb!("任務 #", nb, " 行動 #", kb, " 沒改給 ", bk));
+                continue;
+            }
+            r.on_card(&nb);
+            let _ = r.add(b"notice", &bb!("巡邏：審查格 ", rv, " 停在提示或沒在跑超過 ", n(rmin), " 分鐘，行動 #", kb, " 改給備援 ", bk, "（#275）"), b"", Some((b"", b"")), b"");
+            {
+                use std::io::Write as _;
+                if let Ok(mut h) = std::fs::OpenOptions::new().append(true).create(true).open(&m) {
+                    let _ = h.write_all(&bb!(nb, "\t", kb, "\n"));
+                }
+            }
+            r.say(bb!("任務 #", nb, " 行動 #", kb, "：", rv, " 停住了，改給 ", bk, " 審"));
+        }
+    }
+    0
+}
+
+/// OPEN_AWK's uhead: the first N characters (by their first byte)
+fn uhead(x: &[u8], nc: usize) -> &[u8] {
+    let (mut i, mut k) = (0usize, 0usize);
+    while i < x.len() && k < nc {
+        let b = x[i];
+        i += if b < 0x80 { 1 } else if b < 0xe0 { 2 } else if b < 0xf0 { 3 } else { 4 };
+        k += 1;
+    }
+    &x[..i.min(x.len())]
+}
+
+/// pend_howto: a 要你做 question a day old with no way to do it: the tab that asked told to add one or close it, once a day
+fn pend_howto(r: &mut Run) -> i32 {
+    if !r.hc_here() {
+        return 0;
+    }
+    let d = r.sh.conf.join("notes/stuck");
+    let now = r.sh.now();
+    if std::fs::create_dir_all(&d).is_err() {
+        return 0;
+    }
+    for p in crate::pending::read_all(&r.pd) {
+        if !p.what.starts_with("要你做".as_bytes()) || index_of(&p.what, b"http://").is_some() || index_of(&p.what, b"https://").is_some() {
+            continue;
+        }
+        let at = if p.at.is_empty() { now } else { n10(&p.at) };
+        if !(p.steps.is_empty() && p.pages.is_empty() && p.say.is_empty()) || now - at < 86400 {
+            continue;
+        }
+        let f = d.join(format!("howto-{}", s(&p.id)));
+        let t0 = std::fs::read(&f).unwrap_or_default();
+        let t0 = t0.strip_suffix(b"\n").unwrap_or(&t0);
+        let t0 = if digits(t0) { n10(t0) } else { 0 };
+        if now - t0 < 86400 {
+            continue;
+        }
+        let mut t = p.tab.clone();
+        if t.is_empty() && !p.agent.is_empty() {
+            t = r.sh.agent_tab(&p.agent).unwrap_or_default();
+        }
+        if t.is_empty() {
+            continue;
+        }
+        let w = uhead(&p.what, 40);
+        let id = &p.id;
+        if !r.sh.tell_send(&t, &bb!("題目 ", id, "『", w, "』站長不知道怎麼做：補一個按了就打開的連結或步驟（kit pending add --id ", id, " … --step/--open），不用他做了就 kit pending done ", id), Some(&bb!("pend:howto:", id)), Some("86400")) {
+            continue;
+        }
+        let _ = std::fs::write(&f, bb!(n(now), "\n"));
+        r.say(bb!("題目 ", id, " 沒寫怎麼做：提醒了 ", t));
+    }
+    if let Ok(it) = std::fs::read_dir(&d) {
+        for e in it.flatten() {
+            let nm = e.file_name().into_encoded_bytes();
+            if let Some(id) = nm.strip_prefix(b"howto-") {
+                if e.path().is_file() && !r.pd.join(s(id)).is_file() {
+                    let _ = std::fs::remove_file(e.path());
+                }
+            }
+        }
+    }
+    0
+}
+
+/// the times waited for that came: met, woken (task_wake1)
+fn timeup(r: &mut Run, out: &[u8]) -> i32 {
+    for l in lines(out) {
+        let f = rd(l, 8);
+        if f[1] != b"timeup" {
+            continue;
+        }
+        let (id, j, ag, t, x, ch, k) = (&f[0], &f[2], &f[3], &f[4], &f[5], &f[6], &f[7]);
+        r.on_card(id);
+        if r.add(b"met", b"", &bb!(j, "|time"), None, b"").is_err() {
+            return 1;
+        }
+        let who: &[u8] = if !ag.is_empty() { ag } else if !t.is_empty() { t } else { "你".as_bytes() };
+        let chs = if ch.is_empty() { B::new() } else { bb!(ch, " #") };
+        let hm = wait_hm(k);
+        let msg = bb!("[#", chs, r.tn, "] 等的時間到了（", hm, "）→ 行動 #", j, "：", x);
+        let key = bb!("task:", r.tn, ":act:", j);
+        if r.wake1(ag, t, &bb!("事件：time ", hm, " 到了 → 叫醒 ", who, "（行動 ", j, "）"), &msg, &key).is_err() {
+            return 1;
+        }
+        let w2: &[u8] = if !ag.is_empty() { ag } else if !r.wtab.is_empty() { &r.wtab } else { "你".as_bytes() };
+        let tail: &[u8] = if r.wok { b"" } else { "（沒送到）".as_bytes() };
+        r.say(bb!("任務 #", r.tn, " 行動 #", j, " 等的時間到了：叫醒 ", w2, tail));
+    }
+    0
+}
+
+/// the same thing done 3 times: an action 做成機制 for who took the card
+fn repeat(r: &mut Run, rp: &[u8]) -> i32 {
+    for l in lines(rp) {
+        let f = rd(l, 5);
+        if f[0].is_empty() {
+            continue;
+        }
+        let (k, x, ow) = (&f[2], &f[3], &f[4]);
+        r.on_card(&f[0]);
+        if r.add(b"act", &bb!("做成機制：", x), &bb!("|", ow), None, b"").is_err() || r.notice(&bb!("巡邏：同一件事做了 ", k, " 次：", x, " → 加了行動『做成機制』"), b"").is_err() {
+            return 1;
+        }
+        r.say(bb!("任務 #", f[0], " 同一件事做了 ", k, " 次：", x, "→ 加了行動『做成機制』"));
+    }
+    0
+}
+
+/// rca_check: cards stuck in one channel RCA_MIN or more, each RCA_AGE or longer: a card for the supervisor to find the cause
+fn rca(r: &mut Run, out: &[u8]) -> i32 {
+    let (ob, ok) = r.sh.boss();
+    if !ok {
+        return 0;
+    }
+    let now = r.sh.now();
+    let (age, min) = (num_env("KIT_RCA_AGE", 14400), num_env("KIT_RCA_MIN", 3));
+    let rf = r.td.join("rca.tsv");
+    let rd0 = std::fs::read(&rf).unwrap_or_default();
+    let rcards: Vec<&[u8]> = lines(&rd0).map(|l| l.split(|&c| c == b'\t').nth(1).unwrap_or(b"")).collect();
+    let wname = |w: &[u8]| -> B {
+        match w {
+            b"idle" => "很久沒有動靜".into(),
+            b"act" => "派了的行動沒人動".into(),
+            b"overdue" => "等的事過了預計時間".into(),
+            b"meet" => "會議等回覆".into(),
+            b"user" => "站長問的還沒回".into(),
+            b"no_agent" | b"unreachable" => "派給叫不到的格".into(),
+            b"goal_overdue" => "目標過了期限".into(),
+            _ => w.to_vec(),
+        }
+    };
+    // by channel: cards (ids, in order), reasons (in order, cards each), the oldest since
+    struct G {
+        cards: Vec<B>,
+        ws: Vec<(B, Vec<B>)>,
+        old: B,
+    }
+    let mut ch_of: std::collections::HashMap<B, B> = Default::default();
+    let mut gs: Vec<(B, G)> = Vec::new();
+    for l in lines(out) {
+        let f: Vec<&[u8]> = l.split(|&c| c == US).collect();
+        let (id, why, s3) = (fd(&f, 0), fd(&f, 1), fd(&f, 2));
+        if id.is_empty() || rcards.contains(&id) || matches!(why, b"ask" | b"timeup" | b"unwired" | b"splitx" | b"assigned" | b"repeat") || (now as f64) - awk::num(s3) < age as f64 {
+            continue;
+        }
+        let k = ch_of
+            .entry(id.to_vec())
+            .or_insert_with(|| {
+                let d = std::fs::read(r.td.join(format!("{}.tsv", s(id)))).unwrap_or_default();
+let c = lines(&d).next().unwrap_or(b"").split(|&c| c == b'\t').nth(5).unwrap_or(b"").to_vec();
+                c
+            })
+            .clone();
+        let w = wname(why);
+        let gi = match gs.iter().position(|(c, _)| *c == k) {
+            Some(i) => i,
+            None => {
+                gs.push((k.clone(), G { cards: Vec::new(), ws: Vec::new(), old: s3.to_vec() }));
+                gs.len() - 1
+            }
+        };
+        let g = &mut gs[gi].1;
+        if !g.cards.iter().any(|c| c == id) {
+            g.cards.push(id.to_vec());
+        }
+        match g.ws.iter_mut().find(|(x, _)| *x == w) {
+            Some((_, c)) => {
+                if !c.iter().any(|c| c == id) {
+                    c.push(id.to_vec());
+                }
+            }
+            None => g.ws.push((w, vec![id.to_vec()])),
+        }
+        if awk::num(s3) < awk::num(&g.old) {
+            g.old = s3.to_vec();
+        }
+    }
+    let mut rows: Vec<(B, usize, B, B, B)> = Vec::new();
+    for (k, g) in &gs {
+        if k.is_empty() || (g.cards.len() as i64) < min {
+            continue;
+        }
+        let ids = g.cards.iter().map(|c| bb!("#", c)).collect::<Vec<_>>().join(&b' ');
+        let z = g.ws.iter().map(|(w, c)| bb!(w, " ", n(c.len()), " 張")).collect::<Vec<_>>().join("、".as_bytes());
+        rows.push((k.clone(), g.cards.len(), ids, z, g.old.clone()));
+    }
+    rows.sort_by(|a, b| bb!(a.0, [US], n(a.1), [US], a.2, [US], a.3, [US], a.4).cmp(&bb!(b.0, [US], n(b.1), [US], b.2, [US], b.3, [US], b.4)));
+    for (k, cnt, ids, z, old) in rows {
+        let rl = std::fs::read(&rf).unwrap_or_default();
+        let last = lines(&rl).filter(|l| l.split(|&c| c == b'\t').next() == Some(&k[..])).last().map(|l| l.split(|&c| c == b'\t').nth(1).unwrap_or(b"").to_vec());
+        if let Some(c) = last.filter(|c| !c.is_empty()) {
+            let d = std::fs::read(r.td.join(format!("{}.tsv", s(&c)))).unwrap_or_default();
+            let mut x = B::new();
+            for l in lines(&d) {
+                let f: Vec<&[u8]> = l.split(|&c| c == b'\t').collect();
+                if fd(&f, 1) == b"done" || (fd(&f, 1) == b"set" && fd(&f, 5) == b"state" && fd(&f, 4) == b"done") {
+                    x = fd(&f, 0).to_vec();
+                }
+            }
+            if x.is_empty() || now - n10(&x) < 43200 {
+                continue;
+            }
+        }
+        let tc = k.clone();
+        let chp = if k.is_empty() { B::new() } else { bb!("#", k, " 的 ") };
+        let hrs = n(age / 3600);
+        if r.task_make(&bb!("根因：", chp, n(cnt), " 張卡卡住超過 ", hrs, " 小時（", z, "）"), &tc).is_err() {
+            continue;
+        }
+        if r.add(b"act", &bb!("找共同的根因、改成機制：", ids, "（", z, "），最久 ", note_ago(now, &old), "。寫出為什麼一直卡（缺什麼程式、規則、派工、人），改掉讓下次不會再卡，做完 --proof 附改了什麼；只是一張張催不算"), &bb!("|", ob), None, b"").is_err() {
+            continue;
+        }
+        {
+            use std::io::Write as _;
+            if let Ok(mut f) = std::fs::OpenOptions::new().append(true).create(true).open(&rf) {
+                let _ = f.write_all(&bb!(k, "\t", r.tn, "\t", n(now), "\n"));
+            }
+        }
+        let tn = r.tn.clone();
+        r.say_sub(&bb!("task:", tn, ":rca"), &[&tn, b"--to", &ob, &bb!("巡邏：", chp, n(cnt), " 張卡卡住超過 ", hrs, " 小時（", z, "），開了這張找共同的根因（不是一張張催）")], false);
+        let chs = if k.is_empty() { B::new() } else { bb!("#", k, " ") };
+        r.say(bb!("開了任務 #", tn, " 找根因：", chs, n(cnt), " 張卡（", z, "）"));
+    }
+    0
+}
+
+/// boss_take: each card no tab has on it TAKE_AGE after it was opened: the supervisor takes it and is told
+fn boss_take(r: &mut Run) -> i32 {
+    let (ob, ok) = r.sh.boss();
+    if !ok {
+        return 0;
+    }
+    let now = r.sh.now();
+    for l in lines(&crate::office::scan("take").unwrap_or_default()) {
+        let f: Vec<&[u8]> = l.split(|&c| c == b'\t').collect();
+        let (id, x) = (fd(&f, 0), fd(&f, 1));
+        r.on_card(id);
+        let t = r.sh.agent_tab(&ob).unwrap_or_default();
+        if r.add(b"take", b"", b"", Some((&ob, &t)), b"").is_err() {
+            continue;
+        }
+        if !t.is_empty() {
+            r.take_tab(&t, id);
+        }
+        let ago = note_ago(now, x);
+        r.say_sub(&bb!("task:", id, ":boss"), &[id, b"--to", &ob, &bb!("巡邏：這張卡 ", ago, "開的，到現在都沒有人接，交給主管接：派給該做的格，或不做了收掉")], false);
+        r.say(bb!("任務 #", id, " ", ago, "開的，沒人接：交給 ", ob));
+    }
+    0
+}
+
+/// held_nudge: each owner whose tab stopped HELD_IDLE or longer with actions not waiting for anything: told (twice: the supervisor)
+fn held(r: &mut Run, hd: &[u8]) -> i32 {
+    if hd.iter().all(|&c| c == b'\n') || !r.hc_here() {
+        return 0;
+    }
+    let (ob, ok) = r.sh.boss();
+    let ob = if ok { ob } else { B::new() };
+    let now = r.sh.now();
+    let f = r.td.join("held.tsv");
+    let rows: Vec<Vec<&[u8]>> = lines(hd).filter(|l| !l.is_empty()).map(|l| l.split(|&c| c == US).collect()).collect();
+    if f.exists() {
+        let d = std::fs::read(&f).unwrap_or_default();
+        let mut o = B::new();
+        for l in lines(&d) {
+            let k = l.split(|&c| c == b'\t').next().unwrap_or(b"");
+            if rows.iter().any(|x| fd(x, 3) == k) {
+                o.extend_from_slice(&bb!(l, "\n"));
+            }
+        }
+        let tmp = r.td.join("held.tsv.tmp");
+        if std::fs::write(&tmp, &o).is_ok() {
+            let _ = std::fs::rename(&tmp, &f);
+        }
+    }
+    let mut ow: Vec<B> = rows.iter().map(|x| fd(x, 3).to_vec()).collect();
+    ow.sort();
+    ow.dedup();
+    let names: Vec<String> = ow.iter().map(|o| String::from_utf8_lossy(o).into_owned()).collect();
+    let nr: Vec<&str> = names.iter().map(|x| x.as_str()).collect();
+    let hold = std::env::var("KIT_HELD_IDLE").ok().and_then(|v| v.parse::<i64>().ok()).unwrap_or(1800);
+    for l in lines(&crate::office::hc_status(&nr)) {
+        let g = rd(l, 4);
+        let (o, t, st, sm) = (&g[0], &g[1], &g[2], &g[3]);
+        if o.is_empty() || !matches!(st.as_slice(), b"done" | b"idle") || !digits(sm) {
+            continue;
+        }
+        let sm = n10(sm) / 1000;
+        if now - sm < hold {
+            continue;
+        }
+        let d = std::fs::read(&f).unwrap_or_default();
+        let (mut lt, mut c) = (0i64, 0i64);
+        for x in lines(&d) {
+            let p: Vec<&[u8]> = x.split(|&c| c == b'\t').collect();
+            if fd(&p, 0) == &o[..] {
+                lt = awk::num(fd(&p, 1)) as i64;
+                c = awk::num(fd(&p, 2)) as i64;
+            }
+        }
+        if now - lt < 3600 {
+            continue;
+        }
+        let mine: Vec<&Vec<&[u8]>> = rows.iter().filter(|x| fd(x, 3) == &o[..]).collect();
+        let cnt = mine.len();
+        let mut x = B::new();
+        for (i, y) in mine.iter().take(5).enumerate() {
+            if i > 0 {
+                x.extend_from_slice("；".as_bytes());
+            }
+            x.extend_from_slice(&bb!("#", fd(y, 0), " 行動 ", fd(y, 2), "：", fd(y, 4)));
+        }
+        if cnt > 5 {
+            x.extend_from_slice(&bb!("；還有 ", n(cnt - 5), " 項"));
+        }
+        let _ = std::fs::create_dir_all(&r.td);
+        {
+            use std::io::Write as _;
+            if let Ok(mut h) = std::fs::OpenOptions::new().append(true).create(true).open(&f) {
+                let _ = h.write_all(&bb!(o, "\t", n(now), "\t", n(c + 1), "\n"));
+            }
+        }
+        let m = n((now - sm) / 60);
+        if c >= 2 && !ob.is_empty() && *o != ob {
+            let w = bb!("巡邏：", o, " 停了 ", m, " 分，手上 ", n(cnt), " 項沒在等東西的行動，叫了兩次沒動：請改派或收卡（", x, "）");
+            let to = r.sh.agent_tab(&ob).unwrap_or_else(|| ob.clone());
+            r.sh.tell_send(&to, &w, Some(&bb!("held:boss:", o)), None);
+            r.say(bb!(o, " 停著叫不動：交給 ", ob, "（", n(cnt), " 項）"));
+        } else {
+            let w = bb!("巡邏：你停了 ", m, " 分，卡上還有 ", n(cnt), " 項派給你、沒在等東西的行動：", x, "。做完 kit task act N K done --proof 標掉，不做的 kit task act N K drop --why \"為什麼不做\" 收掉（會通知派的格），要等的掛 --wait");
+            r.sh.tell_send(t, &w, Some(&bb!("held:", o)), None);
+            r.say(bb!("叫醒 ", o, "：停了 ", m, " 分，", n(cnt), " 項沒在等東西"));
+        }
+    }
+    0
+}
+
+/// CHAN_AWK patrol over each channel's log: "channel US id US since US text US nudged within the window US nudges US ago US who
+/// asked" of each question no one answered IDLE (you asked: ten minutes) or longer, not a post of a card done
+fn chan_scan(r: &Run, idle: i64) -> B {
+    let dc = crate::office::scan("done").unwrap_or_default();
+    let dc = dc.strip_suffix(b"\n").unwrap_or(&dc).to_vec();
+    let cd = r.sh.conf.join("notes/channels");
+    let mut names: Vec<B> = std::fs::read_dir(&cd)
+        .map(|it| it.filter_map(|e| e.ok()).filter_map(|e| e.file_name().into_encoded_bytes().strip_suffix(b".tsv").map(|x| x.to_vec())).collect())
+        .unwrap_or_default();
+    // shortcut: bash's glob sorts by the locale's collation; bytes here (names are a-z 0-9 -: the same but for - in en_US)
+    names.sort();
+    let now = r.sh.now() as f64;
+    let key = |s: &[u8]| awk::fmt(awk::num(s));
+    let mut o = B::new();
+    for ch in names {
+        let f = cd.join(format!("{}.tsv", s(&ch)));
+        if !f.is_file() || !valid_name(&ch) {
+            continue;
+        }
+        let d = std::fs::read(&f).unwrap_or_default();
+        let (mut nn, mut nl, mut an): (std::collections::HashMap<String, i64>, std::collections::HashMap<String, f64>, std::collections::HashSet<String>) = Default::default();
+        let mut m: Vec<Vec<&[u8]>> = Vec::new();
+        for l in lines(&d) {
+            let x: Vec<&[u8]> = l.split(|&c| c == b'\t').collect();
+            if !digits(fd(&x, 0)) || x.len() < 5 {
+                continue;
+            }
+            match fd(&x, 1) {
+                b"nudge" => {
+                    *nn.entry(key(fd(&x, 5))).or_default() += 1;
+                    nl.insert(key(fd(&x, 5)), awk::num(fd(&x, 0)));
+                    continue;
+                }
+                b"say" | b"reply" => {}
+                _ => continue,
+            }
+            m.push(x.clone());
+            if fd(&x, 1) == b"reply" {
+                an.insert(key(fd(&x, 5)));
+            }
+            if fd(&x, 1) == b"say" && crate::office::split_said(fd(&x, 4)) {
+                an.insert(m.len().to_string());
+            }
+        }
+        for (i, x) in m.iter().enumerate() {
+            let is = (i + 1).to_string();
+            let by: &[u8] = if !fd(x, 2).is_empty() { fd(x, 2) } else { fd(x, 3) };
+            let w = if by.is_empty() { 600.0 } else { idle as f64 };
+            let t = awk::num(fd(x, 0));
+            if fd(x, 1) != b"say" || an.contains(&is) || now - t < w || index_of(&dc, &bb!(" ", card_no(fd(x, 4)), " ")).is_some() {
+                continue;
+            }
+            let r1 = nl.get(&is).is_some_and(|&v| now - v < w);
+            let d = now - t;
+            let ago = if d < 60.0 { "剛剛".to_string() } else if d < 3600.0 { format!("{} 分鐘前", awk::fmt(awk::int(d / 60.0))) } else if d < 86400.0 { format!("{} 小時前", awk::fmt(awk::int(d / 3600.0))) } else { format!("{} 天前", awk::fmt(awk::int(d / 86400.0))) };
+            o.extend_from_slice(&bb!(ch, [US], is, [US], fd(x, 0), [US], fd(x, 4), [US], if r1 { "1" } else { "0" }, [US], n(nn.get(&is).copied().unwrap_or(0)), [US], ago, [US], by, "\n"));
+        }
+    }
+    o
+}
+/// CHAN_AWK's cn: "[#ch #N] ..." its N, else -
+fn card_no(x: &[u8]) -> B {
+    if let Some(r) = x.strip_prefix(b"[#") {
+        let k = r.iter().take_while(|&&c| c != b']' && c != b' ').count();
+        if k > 0 && r[k..].starts_with(b" #") {
+            let q = &r[k + 2..];
+            let d = q.iter().take_while(|c| c.is_ascii_digit()).count();
+            if d > 0 && q.get(d) == Some(&b']') {
+                return q[..d].to_vec();
+            }
+        }
+    }
+    b"-".to_vec()
+}
+
+/// --nudge: each channel question to its lead (nudged twice: the supervisor), each card to who should move it, through kit task say
+fn nudge(r: &mut Run, idle: i64, out: &[u8]) -> i32 {
+    let ttl = n(idle * 60);
+    std::env::set_var("TELL_TTL", s(&ttl));
+    let (ob, bok) = r.sh.boss();
+    let co = chan_scan(r, idle * 60);
+    for l in lines(&co) {
+        let f = rd(l, 8);
+        let (ch, id, x, rr, nd) = (&f[0], &f[1], &f[3], &f[4], &f[5]);
+        if rr != b"0" {
+            continue;
+        }
+        let cl = chan_lead(r, ch);
+        let (mut a, mut w) = (cl.clone(), bb!("巡邏：#", ch, " 的問題還沒回：", x, "（回：kit channel reply ", ch, " ", id, " '…'）"));
+        if n10(nd) >= 2 && bok {
+            a = ob.clone();
+            w = bb!("巡邏：#", ch, " 的問題 #", id, " 提醒 ", cl, " ", nd, " 次都沒動（", x, "），請改派或決定");
+        }
+        if r.chan_add(ch, b"nudge", &w, id).is_err() {
+            continue;
+        }
+        let t = r.sh.agent_tab(&a);
+        match t {
+            Some(t) if r.hc_here() && r.sh.tell_send(&t, &w, Some(&bb!("chan:", ch, ":", id)), Some(&s(&ttl))) => r.say(bb!("#", ch, " 的問題 #", id, "：提醒 ", a, "（", t, "）")),
+            _ => r.warn(bb!("#", ch, " 的問題 #", id, "：沒送到 ", a)),
+        }
+    }
+    if out.iter().all(|&c| c == b'\n') {
+        return 0;
+    }
+    let mut last = 0;
+    for l in lines(out) {
+        let f = rd(l, 12);
+        let (id, why, x, z, rr, nd, my) = (&f[0], &f[1], &f[3], &f[4], &f[5], &f[6], &f[8]);
+        if rr != b"0" || why == b"ask" {
+            last = 0;
+            continue;
+        }
+        let key = bb!("task:", id, ":patrol");
+        let q = bb!("巡邏：", z, "，現在卡在哪？");
+        last = if why == b"meet" {
+            let (m, ags) = match my.iter().position(|&c| c == b'|') {
+                Some(i) => (my[..i].to_vec(), my[i + 1..].to_vec()),
+                None => (my.clone(), my.clone()),
+            };
+            let mut go = || -> R<()> {
+                r.task_n(id)?;
+                r.notice(&q, &ags)?;
+                let al: Vec<B> = ags.split(|&c| c == b',').filter(|g| !g.is_empty()).map(|g| g.to_vec()).collect();
+                let (_, ml) = r.meet_send(x, &al);
+                r.say(bb!("任務 #", r.tn, " 會議 #", m, " 再問一次：", x));
+                r.say(ml);
+                Ok(())
+            };
+            match go() {
+                Ok(()) => 0,
+                Err(Stop::Die(_, m)) => {
+                    r.warn(m);
+                    1
+                }
+                Err(_) => 1,
+            }
+        } else if matches!(why.as_slice(), b"unreachable" | b"no_agent" | b"goal_overdue") && bok {
+            r.say_sub(&key, &[id, b"--to", &ob, &q], true)
+        } else if matches!(why.as_slice(), b"act" | b"overdue") && !my.is_empty() && !crate::office::tab_states(&[&s(my)]).ends_with(b"\tlive\n") && bok {
+            r.say_sub(&key, &[id, b"--to", &ob, &q], true)
+        } else if n10(nd) >= 2 && bok {
+            let who: &[u8] = if my.is_empty() { "接的人".as_bytes() } else { my };
+            r.say_sub(&key, &[id, b"--to", &ob, &bb!("巡邏：#", id, " 提醒 ", who, " ", nd, " 次都沒動（", z, "：", x, "），請改派或決定")], true)
+        } else if matches!(why.as_slice(), b"act" | b"overdue" | b"user") && !my.is_empty() {
+            r.say_sub(&key, &[id, b"--to", my, &q], true)
+        } else {
+            r.say_sub(&key, &[id, &q], true)
+        };
+    }
+    last
+}
+
+/// chan_lead NAME : its lead=, else the first of its agents=, else the supervisor
+fn chan_lead(r: &Run, ch: &[u8]) -> B {
+    let k = crate::Kit { conf: r.sh.conf.clone(), now: 0.0 };
+    crate::office::chan_lead(&k, r.sh, ch)
+}
+
+#[cfg(test)]
+mod t {
+    use super::*;
+    #[test]
+    fn read_us() {
+        assert_eq!(rd(b"1\x1f2\x1f", 3), vec![b"1".to_vec(), b"2".to_vec(), b"".to_vec()]);
+        assert_eq!(rd(b"1\x1f2\x1f3\x1f", 2), vec![b"1".to_vec(), b"2\x1f3\x1f".to_vec()]);
+        assert_eq!(rd(b"1\x1f2\x1f", 2), vec![b"1".to_vec(), b"2".to_vec()]);
+        assert_eq!(rd(b"1\x1f\x1f", 2), vec![b"1".to_vec(), b"".to_vec()]);
+        assert_eq!(card_no("[#ops #12] 開工：x".as_bytes()), b"12".to_vec());
+        assert_eq!(card_no(b"[#ops] x"), b"-".to_vec());
+    }
+}

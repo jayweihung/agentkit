@@ -26,7 +26,10 @@ case "$*" in *--help) echo "usage: --ttl --queue --digest --now"; exit 0;; esac
 case "$1 $2" in
     "machine ls") echo '{"machines": [{"name": "off", "state": "disconnected"}, {"name": "home", "state": "connected"}]}'; exit 0;;
     "get t9") echo '{"foreground": {"name": "bash"}}'; exit 0;;
-    "get t7"|"get t8"|"get home/t5"|"get home/t77"|"get lead1") echo '{"foreground": {"name": "claude"}}'; exit 0;;
+    "ls --json") echo '{"terminals": [{"address": "t9", "agent": "claude", "state": "live", "status": "blocked", "turn": 0, "where": "w", "cwd": "/x"}, {"address": "home/t5", "agent": "claude", "state": "live", "status": "error", "turn": 3}]}'; exit 0;;
+    "get home/t5") echo '{"foreground": {"name": "claude"}, "msg": "You have hit your limit · resets 3am"}'; exit 0;;
+    "get lead1") echo '{"foreground": {"name": "claude"}, "status": "idle", "status_ms": 1796700000000}'; exit 0;;
+    "get t7"|"get t8"|"get home/t77") echo '{"foreground": {"name": "claude"}}'; exit 0;;
     get*) exit 3;;
     "put "*) echo '{"ok": true, "path": "/remote/inbox/page.html"}'; exit 0;;
     "send "*) echo '{"queued":true}'; exit 0;;
@@ -45,6 +48,7 @@ printf 'agent\tdev\n' > "$S0/tabs/t7/tab.tsv"; printf 'agent\tqa\n' > "$S0/tabs/
 mkdir -p "$S0/tabs/t6"; printf 'agent\t\nx\ty\n' > "$S0/tabs/t6/tab.tsv"
 printf 'machine=rsm\nboss=boss\nchannel.herdr.lead=lead1\nchannel.herdr.agents=dev,qa,lead1,qa\nchannel.ops.repos=x,files\n' > "$S0/office.conf"
 printf '%s\n' "" "" "" "1796700000" "要你同意：q1" "" "" dev > "$S0/notes/pending/q1"
+printf '%s\n' "" "" "" "1796600000" "要你做：去按那個按鈕" "" t7 dev > "$S0/notes/pending/h1"   # (a day old, no way to do it: kit office patrol's pend_howto)
 B0=1796700000; HT=$'\t'
 tl() { local IFS=$HT; printf '%s\n' "$*"; }
 t() { printf '%s' $((B0 + $1)); }
@@ -54,7 +58,7 @@ t() { printf '%s' $((B0 + $1)); }
   tl "$(t 7)" act dev t7 "等 t8 回" "|"; tl "$(t 8)" wait dev t7 "ask:t8" "5|"
   tl "$(t 9)" act dev t7 "等 CI" "|"; tl "$(t 10)" reply "" t8 "我看看" ""; tl "$(t 11)" ask dev t7 "要你同意" "q1"; } > "$TD/1.tsv"
 { tl "$(t 20)" new dev t7 "做完的卡" ""; tl "$(t 21)" take dev t7 "" ""; tl "$(t 22)" done dev t7 "下次早點" "" "測過"; } > "$TD/2.tsv"
-{ tl "$(t 30)" new "" "" "沒人接的卡" herdr; tl "$(t 31)" act "" "" "給 t8 的" "|t8"; } > "$TD/3.tsv"
+{ tl "$(t 30)" new "" "" "沒人接的卡" herdr; tl "$(t 31)" act "" "" "給 t8 的" "|t8"; tl "$(t 32)" act "" "" "審查一下" "|gone1"; } > "$TD/3.tsv"
 { tl "$(t 40)" new dev t7 "分工的卡" herdr; tl "$(t 41)" take dev t7 "" ""; tl "$(t 42)" meet "" t7 "分工" "qa,lead1"; tl "$(t 43)" act dev t7 "一件" "|"; } > "$TD/4.tsv"
 { tl "$(t 50)" new qa t8 "qa 接的卡" ""; tl "$(t 51)" take qa t8 "" ""; tl "$(t 52)" act dev t7 "最後一件" "|"; } > "$TD/5.tsv"
 { tl "$(t 60)" new dev t7 "給遠端的卡" ""; tl "$(t 61)" act dev t7 "給 home/t5" "|home/t5"; tl "$(t 62)" act dev t7 "不是它的" "|"; tl "$(t 63)" reply "" "" "記得要測 Windows" ""; } > "$TD/6.tsv"
@@ -397,6 +401,17 @@ STEPS=(
 "KIT_TAB=t7|check-commit"
 "KIT_TAB=t7|check-commit|nofile"
 "KIT_TAB=t7;KIT_CI=1|check-commit|c2"
+"KIT_TAB=t7|pending|add|要你決定：預設的題|--id|dq1|--choice|好|--choice|不要|--default|好|--after|1m|--task|5"
+"KIT_TAB=t8|act|5|等到時間|--wait|time:$((B0 + 2000))"
+"KIT_TAB=t7|act|5|給 lead1 的事|--agent|lead1"
+"KIT_TAB=t7|say|5|再跑一次整套測試看看"
+"KIT_TAB=t8|say|5|再跑一次整套測試看看"
+"KIT_TAB=t7|say|5|再跑一次整套測試看看"
+"CONF=reviewer=gone1,reviewer.backup=qa|office|patrol"
+"KIT_HELD_IDLE=60|office|patrol|--nudge"
+"KIT_RCA_MIN=2;KIT_RCA_AGE=3600;KIT_REVIEW_STUCK=1|office|patrol|--json|--nudge|--idle|1"
+"KIT_TAB=t7|office|patrol|--nudge"
+"KIT_TAB=t7;KIT_RCA_MIN=1;KIT_RCA_AGE=3600;KIT_TAKE_AGE=60;KIT_STUCK_MIN=1|office|patrol|--nudge|--idle|1"
 "BIG|event|on|big-1|done"
 "KIT_TAB=t8|channel|reply|ops|1|好的，我來"
 "KIT_TAB=t7|channel|reply|ops|1|--json|自己回"
@@ -412,8 +427,9 @@ runk() { # runk MODE I ENVS ARGS... : one step on $P, its out, err, code in $T/o
     local m=$1 i=$2 e=$3 ev=() hi=/dev/null cd="$T/files" x; shift 3
     case $e in NOTAB) ;; BIG) x="$T/s$m/notes/tasks/events.tsv"; { printf '%s\tci\tf00\tok\t\t\t\n' $(seq 1 5001); cat "$x"; } > "$x.n" && mv "$x.n" "$x";; *) IFS=';' read -r -a ev <<< "$e";; esac   # (BIG: events.tsv over 5000 lines, the oldest made up: the newest 4000 kept)
     for x in ${ev[@]+"${ev[@]}"}; do case $x in HIN=*) hi="$T/files/hin-${x#HIN=}.json";; CD=*) cd="$T/${x#CD=}";; esac; done   # (the Stop hook's input, the folder it runs in)
-    case $1 in pending|event|channel) ;; *) set -- task "$@";; esac           # (a step is kit task ..., kit pending ... or kit event ...)
+    case $1 in pending|event|channel|office) ;; *) set -- task "$@";; esac    # (a step is kit task ..., kit pending, event, channel or office ...)
     rm -rf "$P"; cp -R "$T/s$m" "$P"; : > "$T/hc.$m"
+    for x in ${ev[@]+"${ev[@]}"}; do case $x in CONF=*) printf '%s\n' "${x#CONF=}" | tr ',' '\n' >> "$P/office.conf";; esac; done   # (CONF=k=v,k=v: office.conf lines from this step on)
     ( cd "$cd" && env -u KIT_TAB -u HC_TERMINAL_ID ${ev[@]+"${ev[@]}"} AGENTKIT_CONFIG="$P" HCLOG="$T/hc.$m" KIT_RS_NOW=$((B0 + 1000 + i * 37)) TZ=${ZS[$((i % 3))]} PATH="$FX" \
         KIT_RS=$( [ "$m" = b ] && echo off || echo "$F/kit-rs") "$KIT" "$@" < "$hi" > "$T/o.$m" 2> "$T/e.$m"; echo $? > "$T/c.$m" )
     for x in "$P"/notes/pending/*; do [ -f "$x" ] && awk 'NR == 6 { gsub(/[0-9]+/, "N") } { print }' "$x" > "$x.n" && mv "$x.n" "$x"; done   # (its processes: not the same ones)
@@ -425,7 +441,8 @@ for st in "${STEPS[@]}"; do
     runk b $i "$e" "${a[@]}"; runk r $i "$e" "${a[@]}"
     case $st in *"|stopcheck|--hook"*) cat "$T/o.r" >> "$T/hook.out";; esac
     case $st in *"|sendcheck|"*) cat "$T/o.r" >> "$T/sendcheck.out";; esac
-    for x in o e c hc; do nc=$((nc + 1)); cmp -s "$T/$x.b" "$T/$x.r" || { nd=$((nd + 1)); echo "  step $i ($st): $x differs"; diff "$T/$x.b" "$T/$x.r" | head -8; }; done
+    for x in b r; do { grep -v '^get ' "$T/hc.$x"; grep '^get ' "$T/hc.$x" | LC_ALL=C sort; } > "$T/hcs.$x"; done   # (kit-rs asks hc get of several tabs at once: their order its own)
+    for x in o e c hcs; do nc=$((nc + 1)); cmp -s "$T/$x.b" "$T/$x.r" || { nd=$((nd + 1)); echo "  step $i ($st): $x differs"; diff "$T/$x.b" "$T/$x.r" | head -8; }; done
     nc=$((nc + 1)); d=$(diff -r "$T/sb" "$T/sr" 2>&1) || { nd=$((nd + 1)); echo "  step $i ($st): state differs"; printf '%s\n' "$d" | head -12; cp -R "$T/sb/." "$T/sr/"; }   # (one difference reported once)
 done
 nrs=$(awk '$1 != 3 && $2 != "event"' "$T/rs-exit" | wc -l | tr -d ' '); nb=$(awk '$1 == 3' "$T/rs-exit" | wc -l | tr -d ' ')
@@ -438,6 +455,7 @@ check "kit task sendcheck, check-commit by kit-rs (none left to bash): the hc se
 check "kit-rs did every kit event step itself ($nev steps, $nre by kit-rs, none left to bash)" '[ "$nre" -ge "$nev" ] && ! grep -q "^3 event" "$T/rs-exit"'
 check "kit event by kit-rs: events.tsv past 5000 lines cut to the newest 4000, a review met, a red no one waits for a card for the supervisor, closed when its PR merged" '[ "$(wc -l < "$T/sr/notes/tasks/events.tsv" | tr -d " ")" = 4000 ] && grep -q "	review	5eed5eed	ok	看過了	qa	t8$" "$T/sr/notes/tasks/events.tsv" && grep -q "	on	big-1	done	" "$T/sr/notes/tasks/events.tsv" && cat "$T/sr/notes/tasks"/1[2-9].tsv | grep -q "	done	.*	自動收		PR #61 merged .*（自動收）$"'
 
+check "kit office patrol's parts by kit-rs (rs_did), as bash: a time come (met), 做成機制, a root-cause card, the supervisor took one, held, a default answered, a question with no way to do it, stuck at a prompt, out of usage, the reviewer's actions to the backup" 'grep -q "	met	.*|time$" "$T/sr/notes/tasks/5.tsv" && grep -q "	act	.*	做成機制：" "$T/sr/notes/tasks/5.tsv" && cat "$T/sr/notes/tasks"/*.tsv | grep -q "	new	.*	根因：" && cat "$T/sr/notes/tasks"/*.tsv | grep -q "	take	boss	" && [ -s "$T/sr/notes/tasks/held.tsv" ] && [ -f "$T/sr/notes/pending/.answered/dq1" ] && [ -f "$T/sr/notes/stuck/howto-h1" ] && [ -f "$T/sr/notes/pending/stuck-t9" ] && [ -f "$T/sr/notes/pending/limit" ] && grep -q "	give	.*|qa$" "$T/sr/notes/tasks/3.tsv" && [ -s "$T/sr/notes/stuck/review-moved" ]'
 check "kit-rs did kit event itself for an answer and a review (events.tsv, met lines), as bash does" 'grep -q "	ask	t8	answered	" "$T/sr/notes/tasks/events.tsv" && grep -q "	review	abc1234def	ok	" "$T/sr/notes/tasks/events.tsv"'
 check "act:<card>#<action>: met by that action done (kit event act), one done before the wait met at once" 'grep -q "	act	5#1	done	" "$T/sr/notes/tasks/events.tsv" && grep -q "	met	.*設等待前就做完了：#1 行動 1 做完" "$T/sr/notes/tasks/1.tsv" && grep -q "	met	.*設等待前就做完了：#1 行動 5 做完	.*|drop$" "$T/sr/notes/tasks/1.tsv"'
 # a 64-hex review key (a file's sha256): an 8-hex 給過 does not meet it, all 64 do (kit-rs alone; no unix/kit to run: kit event is its own)

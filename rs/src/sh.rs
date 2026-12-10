@@ -52,6 +52,11 @@ impl Sh {
         }
     }
 
+    /// what hc_has and tell_send learned this run: (HC_HAS, TELL_HC), as bash keeps them
+    pub fn hc_learned(&self) -> (String, &'static str) {
+        (self.has.borrow().clone(), if self.tell_old.get() { "old" } else { "" })
+    }
+
     /// date +%s: KIT_RS_NOW (the tests' clock, their fake date gives bash the same), else the clock.
     pub fn now(&self) -> i64 {
         std::env::var("KIT_RS_NOW").ok().and_then(|v| v.parse::<f64>().ok()).map(|v| v as i64).unwrap_or_else(|| {

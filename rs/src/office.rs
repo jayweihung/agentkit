@@ -710,7 +710,7 @@ pub fn channel_main(a: &[&str]) -> i32 {
 }
 
 /// chan_lead NAME : who answers in that channel: its lead=, else the first of its agents=, else the supervisor
-fn chan_lead(k: &Kit, sh: &sh::Sh, nm: &[u8]) -> B {
+pub(crate) fn chan_lead(k: &Kit, sh: &sh::Sh, nm: &[u8]) -> B {
     let x = chan_conf(k).get(nm).map(|v| (if !v[2].is_empty() { &v[2] } else { &v[1] }).split(|&c| c == b',').next().unwrap_or(b"").to_vec()).unwrap_or_default();
     if x.is_empty() { sh.boss().0 } else { x }
 }
@@ -817,7 +817,7 @@ fn chan_msgs(d: &[u8], json: bool, lim: i64, now: i64) -> Vec<B> {
 }
 
 /// "[#ch #N] 開工：…。分工：…": split_open's post (the split made already, said, no one to answer it)
-fn split_said(x: &[u8]) -> bool {
+pub(crate) fn split_said(x: &[u8]) -> bool {
     let Some(r) = x.strip_prefix(b"[#") else { return false };
     let n = r.iter().take_while(|&&c| c != b']' && c != b' ').count();
     if n == 0 || !r[n..].starts_with(b" #") {

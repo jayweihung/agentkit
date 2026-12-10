@@ -4756,6 +4756,16 @@ rs_run() { # rs_run ARGS... : a write (kit task say, act, new, take, set, done; 
     else tab_of_parents; QUIET=${QUIET:-} KIT_RS_TOP=${TOP:-} KIT_RS_PID=$$ KIT_RS_SH=$0 "$RS_BIN" "$@"; fi; s=$?   # (a parent's tab: here_tab's, found here; $$: kit pending add's processes; QUIET: the caller's, exported or not, as bash's say reads it)
     [ $s = 3 ] && return 1; [ $s != 0 ] || case $1:$2 in task:take|task:done) task_label;; esac; exit $s   # (Herdr's label: hc, here)
 }
+rs_did() { # rs_did ARGS... : a part of kit office patrol that writes, done by kit-rs (stdin its, its words straight out, RS_S its exit
+    # code; KIT_RS_CHECK too: both can't write, tests/sh/rs-write.sh compares); 1: not done (no kit-rs of this commit, or it said 3: nothing written or said)
+    # (HC_HAS, TELL_HC: what this run's hc_has and tell_send learned, given and taken back, KIT_RS_HC)
+    local h="${TMPDIR:-/tmp}/kit-rs-hc.$$"
+    rs_ok || return 1
+    if [ -n "${KIT_TAB:-${HC_TERMINAL_ID:-}}" ]; then HC_HAS=${HC_HAS:-} TELL_HC=${TELL_HC:-} KIT_RS_HC=$h QUIET=${QUIET:-} KIT_RS_PID=$$ KIT_RS_SH=$0 "$RS_BIN" "$@"
+    else tab_of_parents; HC_HAS=${HC_HAS:-} TELL_HC=${TELL_HC:-} KIT_RS_HC=$h QUIET=${QUIET:-} KIT_RS_TOP=${TOP:-} KIT_RS_PID=$$ KIT_RS_SH=$0 "$RS_BIN" "$@"; fi; RS_S=$?
+    [ ! -f "$h" ] || { { IFS= read -r HC_HAS; IFS= read -r TELL_HC; } < "$h"; rm -f "$h"; }
+    [ $RS_S != 3 ]
+}
 rs_own() { # rs_own ARGS... : kit ARGS done by kit-rs, its words and errors straight out, and kit ends with its code (kit compact,
     # ci-template, usage, decisions verify); 1: not (no kit-rs of this commit; it said 3: nothing written or said yet)
     local s; rs_ok || return 1
@@ -4812,6 +4822,7 @@ rs_hc_ls() { hc ls --json 2>/dev/null </dev/null | LC_ALL=C awk -f "$KIT_LIB/jso
         else if ($3 == "turn") u[i] = v; else if ($3 == "where") w[i] = v; else if ($3 == "cwd") c[i] = v }
     END { for (i = 0; i <= n; i++) if (a[i] != "") print a[i] "\037" g[i] "\037" s[i] "\037" t[i] "\037" u[i] "\037" w[i] "\037" c[i] }'; }
 rs_tab_states() { local a; printf '%s\n' "$RS_TS" | while IFS= read -r a; do [ -z "$a" ] || printf '%s\t%s\n' "$a" "$(tab_state "$a")"; done; }   # (kit office patrol's, bash: RS_TS one a line)
+rs_chan_co() { local f x; for f in "$CHAN_DIR"/*.tsv; do x=${f##*/}; x=${x%.tsv}; [ -f "$f" ] && valid_name "$x" && chan_cards patrol "$x" -v idle=$((idle * 60)) -v dc="${dc:- }"; done; }   # (kit office patrol's channel questions, bash: its idle, dc)
 rs_chans() { chan_list json | awk 'NF { printf "%s%s", (n++ ? ", " : ""), $0 }'; }   # (kit status's channels, bash)
 
 # ---------- kit task: a task card the agents (and you) work on together ----------
@@ -6906,7 +6917,7 @@ EOF3
         n=$(printf '%s\n' "$1" | awk -F"$US" -v o="$o" '$4 == o' | wc -l | tr -d ' ')
         x=$(printf '%s\n' "$1" | awk -F"$US" -v o="$o" '$4 == o { if (++k <= 5) printf "%s#%s 行動 %s：%s", (k > 1 ? "；" : ""), $1, $3, $5 } END { if (k > 5) printf "；還有 %d 項", k - 5 }')
         mkdir -p "$TASK_DIR" 2>/dev/null; printf '%s\t%s\t%s\n' "$o" "$now" "$((c + 1))" >> "$f"
-        if [ "$c" -ge 2 ] && [ -n "$OB" ] && [ "$o" != "$OB" ]; then
+        if [ "${c:-0}" -ge 2 ] && [ -n "$OB" ] && [ "$o" != "$OB" ]; then   # (no held.tsv yet: awk said nothing)
             x="巡邏：${o} 停了 $(( (now - sm) / 60 )) 分，手上 ${n} 項沒在等東西的行動，叫了兩次沒動：請改派或收卡（${x}）"
             tell_send "$(task_agent_tab "$OB" || printf '%s' "$OB")" "$x" "held:boss:$o" >/dev/null 2>&1 || :; say "${o} 停著叫不動：交給 ${OB}（${n} 項）"
         else
@@ -7035,31 +7046,32 @@ cmd_office() { # kit office say "一句話" [--channel C] [--tab TAB] [--by-owne
         patrol)
             THIS_M=$(this_machine)                                        # (asked for each tab and action below)
             metrics_take                                                  # (once a day: yesterday's numbers)
-            if [ -n "$json" ]; then { pend_expire; pend_autocheck; pend_howto; } >/dev/null 2>&1; else pend_expire; pend_autocheck; pend_howto; fi   # (a question's --default whose time came, a --check that passes: answered; an old 要你做 with no way to do it: its tab told)
+            if [ -n "$json" ]; then { rs_did office part pend-expire || pend_expire; pend_autocheck; rs_did office part pend-howto || pend_howto; } >/dev/null 2>&1; else rs_did office part pend-expire || pend_expire; pend_autocheck; rs_did office part pend-howto || pend_howto; fi   # (a question's --default whose time came, a --check that passes: answered; an old 要你做 with no way to do it: its tab told)
             [ -z "$json" ] || QUIET=1                                    # --json: only the JSON, not what the wakes and nudges say (warnings still on stderr)
             goals_check                                                   # (the goal numbers: at most once in 5 minutes)
             ! command -v hc >/dev/null 2>&1 || HC_LS=$(rs_part rs_hc_ls office hc-ls)   # (one hc ls for start_stuck and start_limit; kit-rs reads it)
-            start_stuck                                                   # (an agent stuck at its first prompt: a question for jay saying where)
-            start_limit                                                   # (agents out of Claude usage: one question for jay, which and until when)
-            review_fallback                                               # (the reviewer stuck at a prompt: its reviews to reviewer.backup=, #275)
-            for x in $(rs_part rs_event_cards office scan event); do   # an event card (not done: event_close leaves those) whose PR merged: closed first, not handed to the supervisor (#258)
+            rs_did office part start-stuck <<< "${HC_LS-}" || start_stuck   # (an agent stuck at its first prompt: a question for jay saying where)
+            rs_did office part start-limit <<< "${HC_LS-}" || start_limit   # (agents out of Claude usage: one question for jay, which and until when)
+            rs_did office part review-fallback || review_fallback         # (the reviewer stuck at a prompt: its reviews to reviewer.backup=, #275)
+            rs_did office part event-close || for x in $(rs_part rs_event_cards office scan event); do   # an event card (not done: event_close leaves those) whose PR merged: closed first, not handed to the supervisor (#258)
                 case $x in *[!0-9]*) continue;; esac; TN=$x; TF="$TASK_DIR/$x.tsv"; here_tab
                 ! event_close || say "任務 #${TN} 自動收了：${ECP}"
             done
-            rs_part rs_autodone task list --autodone | while IFS=$US read -r x y; do   # (#259) a card not for jay, every action done 2 hours, no 驗證: closed, jay not woken
+            rs_did office part autodone || rs_part rs_autodone task list --autodone | while IFS=$US read -r x y; do   # (#259) a card not for jay, every action done 2 hours, no 驗證: closed, jay not woken
                 case $x in ""|*[!0-9]*) continue;; esac
                 ( JSON_OUT=; QUIET=1 cmd_task done "$x" "內部卡做完自動收" --proof "$y" ) >/dev/null 2>&1 3>/dev/null && say "任務 #${x} 自動收了：${y}"
             done
             dw=$(down_win); out=$(TASK_IDLE=$((idle * 60)) TASK_EVS=",$(event_kinds)" TASK_DOWN=$dw rs_part rs_patrol task list --patrol)
             uw=$(printf '%s\n' "$out" | awk -F"$US" '$2 == "unwired" && !s[$3]++ { print $3 }' | LC_ALL=C sort)
-            printf '%s\n' "$out" | awk -F"$US" '$2 == "timeup"' | while IFS=$US read -r id why j ag t x ch k; do   # a time waited for came: met, woken
+            rs_did office part timeup <<< "$out" || printf '%s\n' "$out" | awk -F"$US" '$2 == "timeup"' | while IFS=$US read -r id why j ag t x ch k; do   # a time waited for came: met, woken
                 TN=$id; TF="$TASK_DIR/$id.tsv"; here_tab; task_add met "" "$j|time"
                 task_wake1 "$ag" "$t" "事件：time $(wait_hm "$k") 到了 → 叫醒 ${ag:-${t:-你}}（行動 ${j}）" "[#${ch:+$ch #}$TN] 等的時間到了（$(wait_hm "$k")）→ 行動 #${j}：${x}" "task:${TN}:act:${j}"
                 say "任務 #${TN} 行動 #${j} 等的時間到了：叫醒 ${ag:-${WT:-你}}$( [ $WOK = true ] || echo '（沒送到）')"
             done
-            printf '%s\n' "$out" | split_close                              # split work no one answered: closed
-            split_due late                                                # a split due ten minutes and its taker never stopped (no Stop hook): opened as that tab
+            rs_did office part split-close <<< "$out" || printf '%s\n' "$out" | split_close   # split work no one answered: closed
+            rs_did office part split-late || split_due late                                                # a split due ten minutes and its taker never stopped (no Stop hook): opened as that tab
             rp=$(printf '%s\n' "$out" | awk -F"$US" '$2 == "repeat"')
+            if rs_did office part repeat <<< "$rp"; then rj=$(c=; while IFS=$US read -r id why k x ow; do [ -n "$id" ] || continue; printf '%s{"id": %s, "text": %s, "count": %s}' "${c:+, }" "$id" "$(json_s "$x")" "$k"; c=1; done <<< "$rp"); else
             while IFS=$US read -r id why k x ow; do                       # the same thing done 3 times: an action 做成機制 for who took the card (once)
                 [ -n "$id" ] || continue
                 TN=$id; TF="$TASK_DIR/$id.tsv"; here_tab
@@ -7069,6 +7081,7 @@ cmd_office() { # kit office say "一句話" [--channel C] [--tab TAB] [--by-owne
             done <<EOF2
 $rp
 EOF2
+            fi
             as=$(printf '%s\n' "$out" | awk -F"$US" '$2 == "assigned"'); hd=$(printf '%s\n' "$out" | awk -F"$US" '$2 == "held"')
             out=$(printf '%s\n' "$out" | awk -F"$US" '$2 != "timeup" && $2 != "unwired" && $2 != "splitx" && $2 != "assigned" && $2 != "repeat" && $2 != "held"')
             if [ -n "$as" ]; then                                         # an action given to a name no agent answers: who it went to can't be woken
@@ -7081,11 +7094,11 @@ EOF2
                     NF && S[$9] != "" && S[$9] != "live" && F[$9] != "" && now - F[$9] >= 600 { $2 = S[$9] == "gone" ? "unreachable" : "no_agent"; print }')
                 [ -z "$as" ] || out="${out:+$out$LF}$as"
             fi
-            rca_check "$out"                                              # the same way stuck on 3 cards or more: a card to find the root cause
-            boss_take                                                     # a card no one took in 4 hours: the supervisor takes it
-            held_nudge "$hd"                                              # a tab stopped half an hour with actions not waiting for anything: woken
+            rs_did office part rca <<< "$out" || rca_check "$out"         # the same way stuck on 3 cards or more: a card to find the root cause
+            rs_did office part boss-take || boss_take                     # a card no one took in 4 hours: the supervisor takes it
+            { [ -n "$hd" ] && rs_did office part held <<< "$hd"; } || held_nudge "$hd"   # a tab stopped half an hour with actions not waiting for anything: woken
             dc=$(rs_part rs_done_cards office scan done)   # (the cards done: their [#ch #N] posts are no one's to answer)
-            co=$(for f in "$CHAN_DIR"/*.tsv; do x=${f##*/}; x=${x%.tsv}; [ -f "$f" ] && valid_name "$x" && chan_cards patrol "$x" -v idle=$((idle * 60)) -v dc="${dc:- }"; done)   # channel questions no one answered
+            co=$(rs_part rs_chan_co office part chan-scan $((idle * 60)))   # channel questions no one answered
             if [ -n "$json" ]; then
                 while IFS=$US read -r id why s x z r nd ag my wk wkey wo; do
                     [ -n "$id" ] || continue
@@ -7110,6 +7123,7 @@ EOF2
                 [ -z "$uw" ] || say "還沒接上的事件：$(printf '%s\n' "$uw" | awk '{ printf "%s%s", (NR > 1 ? "、" : ""), $0 }')（有行動在等，kit event 卻從沒收過這種）"
             fi
             [ -n "$nudge" ] || return 0
+            ! rs_did office part nudge "$idle" <<< "$out" || return $RS_S
             [ -z "$co" ] || printf '%s\n' "$co" | while IFS=$US read -r ch id s x r nd z my; do   # a channel question: to its lead; nudged twice already: to the supervisor
                 [ "$r" = 0 ] || continue
                 chan_lead "$ch"; a=$CL; w="巡邏：#${ch} 的問題還沒回：${x}（回：kit channel reply ${ch} ${id} '…'）"

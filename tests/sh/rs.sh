@@ -158,11 +158,12 @@ nd=0; nc=0; printf '%s\n' $((B0 + 50)) > "$C/patrol.beat"
 for z in Asia/Taipei UTC; do
     for n in 100 4000 7300 90000; do
         cmpp "$z" $((B0 + n)) office patrol --json; cmpp "$z" $((B0 + n)) office patrol; cmpp "$z" $((B0 + n)) office patrol --json --idle 1
+        cmpp "$z" $((B0 + n)) office patrol --nudge; cmpp "$z" $((B0 + n)) office patrol --json --nudge --idle 1   # (kit-rs's parts that write, rs_did)
         cmpp "$z" $((B0 + n)) office mine --json
     done
 done
 rm -f "$C/patrol.beat" "$C/down.tsv"
-check "kit office patrol, mine: with kit-rs's cards the same output and files as bash alone ($nc compared, $nd differ)" '[ $nd = 0 ] && [ $nc = 32 ]'
+check "kit office patrol (--nudge too), mine: with kit-rs's cards and parts the same output and files as bash alone ($nc compared, $nd differ)" '[ $nd = 0 ] && [ $nc = 48 ]'
 # kit office mine in kit-rs (#291): a red run a repo (the newest finished, a day back), a tab's reply after an answer from the
 # App, one cleared, --cleared; --clear, a word it does not take, a --default whose time came (90000): kit-rs says 3, bash does it
 { tl "$(t 60)" ci abc1234def5678 fail "#12 CI 紅（abc1234）：② Unit 2/2 沒過" repo1 app-ci; tl "$(t 61)" ci k2 ok "綠" repo2 app-ci
