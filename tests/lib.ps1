@@ -15,6 +15,7 @@ $U8 = New-Object System.Text.UTF8Encoding $false
 $T = Join-Path ([IO.Path]::GetTempPath()) ('kit-test.' + [IO.Path]::GetRandomFileName())
 [void](New-Item -ItemType Directory -Force -Path $T)
 if (-not $OnWindows) { $T = "$(& /bin/sh -c 'cd "$1" && pwd -P' sh $T)".Trim() }   # links resolved, as kit names source folders (macOS: /var is /private/var)
+$script:KitTestDir = Split-Path -Leaf $T   # (Check's file names: a test may set its own $T, t18 #152 saw System.Collections.Hashtable-1-o3.txt)
 $script:pass = 0; $script:fail = 0
 
 function W([string]$path, [string]$text) { [void](New-Item -ItemType Directory -Force -Path (Split-Path -Parent $path)); [IO.File]::WriteAllText($path, $text, $U8) }
@@ -28,7 +29,7 @@ function Check([string]$name, [scriptblock]$test) {
             $x = try { $o = Get-Variable -Name $v -Scope Script -ValueOnly -ErrorAction Stop; if ($null -eq $o) { '<null>' } elseif ($o -is [string]) { $o } else { ($o | ConvertTo-Json -Compress -Depth 4) } } catch { '<unset>' }
             $x = ([string]$x) -replace "`r?`n", '⏎'; [Console]::WriteLine("  `$$v=" + $x.Substring(0, [Math]::Min(400, $x.Length)))
             if ($x.Length -gt 400) {   # the whole value in a file kept after the run, its path said (t18 #152: #259's value cut, rerun by hand to see it)
-                $vd = Join-Path ([IO.Path]::GetTempPath()) 'kit-test-vals'; $vf = Join-Path $vd ("$(Split-Path -Leaf $T)-$($script:fail)-$v.txt")
+                $vd = Join-Path ([IO.Path]::GetTempPath()) 'kit-test-vals'; $vf = Join-Path $vd ("$($script:KitTestDir)-$($script:fail)-$v.txt")
                 try { [void](New-Item -ItemType Directory -Force -Path $vd); [IO.File]::WriteAllText($vf, ($x -replace '⏎', "`n"), $U8); [Console]::WriteLine("    （完整的值：$vf）") } catch { } }
         }
     }
