@@ -1724,4 +1724,20 @@ check "a drop wakes no one --after it, says who waits and how to re-point; show:
 if [ -n "$PWSH" ]; then ed2=$(ed "$PWSH" -NoProfile -File "$HERE/../windows/kit.ps1")
     check "kit.ps1 drop, after, re-point: the same (#152 action 59)" 'same "$ed2" "$ed1"'; fi
 
+# ---------- #152 action 63: an action given to the owner is refused (kit pending add --task N); <machine>/<tab> that machine lacks, another has ----------
+EO="$T/ev63"; mkdir -p "$EO/bin"
+printf '#!/bin/sh\ncase "$1 $2" in "get far1/t3") exit 3;; "get t3") echo "{}"; exit 0;; "machine ls") echo "{\\"machines\\": []}"; exit 0;; esac\nexit 0\n' > "$EO/bin/hc"; chmod +x "$EO/bin/hc"
+eo() { # eo KIT... : --agent jay, home/jay, 站長, far1/t3 (far1 has no t3, here has): each refused; K --agent jay too
+    rm -rf "$EO/w" "$EO/conf"; mkdir -p "$EO/w"
+    ( cd "$EO/w"; export AGENTKIT_CONFIG="$EO/conf" PATH="$EO/bin:$PATH"; unset HC_TERMINAL_ID KIT_TAB
+      KIT_TAB=t1 "$@" task new "派工" >/dev/null 2>&1
+      for a in jay home/jay 站長 far1/t3; do KIT_TAB=t1 "$@" task act 1 "給 $a" --agent "$a" 2>&1; echo "rc=$?"; done
+      KIT_TAB=t1 "$@" task act 1 "先開一件" >/dev/null 2>&1; KIT_TAB=t1 "$@" task act 1 1 --agent jay 2>&1; echo "rc=$?" )
+}
+eo1=$(eo "$KIT"); o='kit: 行動不能派給站長（%s）：要站長做的事掛成題目，kit pending add "…" --task 1\nrc=1\n'
+eo0=$(printf "$o$o$o" jay home/jay 站長; printf '%s\n' "kit: 叫不到 far1/t3：這台的 hc 沒有這一格，是不是 t3？（別台的格子寫 機器/格子）" "rc=1"; printf "$o" jay)
+check "--agent the owner (jay, <machine>/jay, 站長): refused, kit pending add --task N said; <machine>/<tab> that machine has not, here has: refused, the address said (#152 action 63)" '[ "$eo1" = "$eo0" ]'
+if [ -n "$PWSH" ]; then eo2=$(eo "$PWSH" -NoProfile -File "$HERE/../windows/kit.ps1")
+    check "kit.ps1 --agent the owner, a far tab its machine lacks: the same (#152 action 63)" '[ "$eo2" = "$eo1" ]'; fi
+
 finish

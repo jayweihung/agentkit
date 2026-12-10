@@ -5106,9 +5106,22 @@ addr_here() { # addr_here A[,B...] : each <this machine>/<tab> as <tab>, its nam
     local m; m=$(this_machine); printf '%s\n' "$1" | awk -v m="$m/" 'BEGIN { FS = OFS = "," } { for (i = 1; i <= NF; i++) if (index($i, m) == 1 && length($i) > length(m)) $i = substr($i, length(m) + 1); print }'
 }
 task_who() { valid_name "$1" || far_tab "$1"; }   # task_who NAME : an agent's name, or a tab on another machine (--to, --agent)
+task_owner() { case $1 in jay|*/jay|站長) die_c usage "行動不能派給站長（${1}）：要站長做的事掛成題目，kit pending add \"…\" --task ${TN}";; esac; }   # task_owner AGENT : an action given to the owner is refused (#152 action 63: never woken)
 task_reach() { # task_reach NAME : 1 when NAME is a bare tab id (t2, t1d) hc here does not know (no hc: 0); KR_HINT "，是不是 <machine>/NAME？"
-    # when a connected machine has it. Agent and role names, <machine>/<tab>: 0 (shortcut: <machine>/<tab> not asked, upgrade if typos there bite)
-    local m; KR_HINT=""
+    # when a connected machine has it. Agent and role names: 0. <machine>/<tab id>: 1 only when that machine says it has no such tab and
+    # this one or another connected one has it (#152 action 63: home/t1d6 was the Mac's t1d6), KR_HINT that address
+    local m r t; KR_HINT=""
+    case $1 in */t[0-9]*) far_tab "$1" || return 0; t=${1#*/}; case $t in *[!0-9a-z]*) return 0;; esac
+        command -v hc >/dev/null 2>&1 || return 0
+        hc get "$1" --json >/dev/null 2>&1 </dev/null; r=$?; [ $r = 3 ] || return 0
+        hc get "$t" --json >/dev/null 2>&1 </dev/null && { KR_HINT="，是不是 ${t}？"; return 1; }
+        for m in $(hc machine ls --json 2>/dev/null </dev/null | LC_ALL=C awk -f "$KIT_LIB/json.awk" -v leaves=1 2>/dev/null | LC_ALL=C awk -F'\t' '
+            $1 == "machines" && $3 == "name" { gsub(/"/, "", $4); n[$2 + 0] = $4; if ($2 + 0 > k) k = $2 + 0 }
+            $1 == "machines" && $3 == "state" { s[$2 + 0] = $4 }
+            END { for (i = 0; i <= k; i++) if ((i in n) && s[i] == "\"connected\"" && n[i] ~ /^[A-Za-z0-9._-]+$/) print n[i] }'); do
+            [ "$m" != "${1%%/*}" ] && hc get "$m/$t" --json >/dev/null 2>&1 </dev/null && { KR_HINT="，是不是 ${m}/${t}？"; return 1; }
+        done
+        return 0;; esac
     case $1 in */*|t[!0-9]*|[!t]*|t) return 0;; esac
     command -v hc >/dev/null 2>&1 || return 0
     task_agent_tab "$1" >/dev/null || hc get "$1" --json >/dev/null 2>&1 </dev/null || {
@@ -6190,6 +6203,7 @@ EOF4
                 k=$((10#$p2))
                 ! LC_ALL=C awk -F'\t' -v k="$k" '$1 ~ /^[0-9]+$/ && NF >= 5 && $2 == "actdone" && $6 + 0 == k { f = 1 } END { exit !f }' "$TF" ||
                     die_c exists "任務 #${TN} 的行動 #${k} 已經做完了"
+                task_owner "$to"
                 task_who "$to" || die_c usage "agent 名稱只能有小寫英文字母、數字、-（別台的格子：機器/格子）：$to"
                 task_reach "$to" || die_c usage "叫不到 ${to}：這台的 hc 沒有這一格${KR_HINT}（別台的格子寫 機器/格子）"
                 ! task_shell "$to" || die_c usage "${to} 那格沒有 agent 在跑（只有 shell），派了沒人做：改派別格，或先在那格開 agent"
@@ -6210,6 +6224,7 @@ EOF4
                     fi
                     die_c usage "行動的內容只有數字（${TX}）：任務 #${TN} 沒有行動 #${TX}；要開新行動，寫要做什麼";;
                 esac
+                [ -z "$to" ] || task_owner "$to"
                 [ -z "$to" ] || task_who "$to" || die_c usage "agent 名稱只能有小寫英文字母、數字、-（別台的格子：機器/格子）：$to"
                 [ -z "$to" ] || task_reach "$to" || die_c usage "叫不到 ${to}：這台的 hc 沒有這一格${KR_HINT}（別台的格子寫 機器/格子）"
                 [ -z "$to" ] || ! task_shell "$to" || die_c usage "${to} 那格沒有 agent 在跑（只有 shell），派了沒人做：改派別格，或先在那格開 agent"

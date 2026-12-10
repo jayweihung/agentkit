@@ -616,12 +616,40 @@ impl<'a> Run<'a> {
     }
     /// task_reach NAME : a bare tab id hc here does not know: Err(the hint)
     fn task_reach(&self, x: &[u8]) -> Result<(), B> {
+        if let Some(sl) = x.iter().position(|&c| c == b'/') {
+            // <machine>/<tab id>: refused only when that machine has no such tab and here or another connected one has it (#152 action 63)
+            let (m, t) = (&x[..sl], &x[sl + 1..]);
+            if !(far_tab(x) && t.first() == Some(&b't') && t.get(1).is_some_and(u8::is_ascii_digit) && t.iter().all(|c| c.is_ascii_digit() || c.is_ascii_lowercase())) {
+                return Ok(());
+            }
+            if self.sh.hc_path().is_none() || self.sh.hc_code(&[b"get", x, b"--json"]) != 3 {
+                return Ok(());
+            }
+            if self.sh.hc(&[b"get", t, b"--json"]).0 {
+                return Err(bb!("，是不是 ", t, "？"));
+            }
+            for (mm, st) in self.machines() {
+                if st == b"\"connected\"" && !mm.is_empty() && mm.iter().all(|&c| c.is_ascii_alphanumeric() || b"._-".contains(&c)) && mm != m && self.sh.hc(&[b"get", &bb!(mm, "/", t), b"--json"]).0 {
+                    return Err(bb!("，是不是 ", mm, "/", t, "？"));
+                }
+            }
+            return Ok(());
+        }
         if x.contains(&b'/') || x.first() != Some(&b't') || x.len() == 1 || !x[1].is_ascii_digit() {
             return Ok(());
         }
         if self.sh.hc_path().is_none() || self.sh.agent_tab(x).is_some() || self.sh.hc(&[b"get", x, b"--json"]).0 {
             return Ok(());
         }
+        for (m, st) in &self.machines() {
+            if st == b"\"connected\"" && !m.is_empty() && m.iter().all(|&c| c.is_ascii_alphanumeric() || b"._-".contains(&c)) && self.sh.hc(&[b"get", &bb!(m, "/", x), b"--json"]).0 {
+                return Err(bb!("，是不是 ", m, "/", x, "？"));
+            }
+        }
+        Err(B::new())
+    }
+    /// hc machine ls --json: (name, raw state) of each, in its order
+    fn machines(&self) -> Vec<(B, B)> {
         let (_, o, _) = self.sh.hc(&[b"machine", b"ls", b"--json"]);
         let mut nm: std::collections::BTreeMap<i64, (B, B)> = Default::default();
         for (p, v) in leaves(&o) {
@@ -634,12 +662,14 @@ impl<'a> Run<'a> {
                 }
             }
         }
-        for (m, st) in nm.values() {
-            if st == b"\"connected\"" && !m.is_empty() && m.iter().all(|&c| c.is_ascii_alphanumeric() || b"._-".contains(&c)) && self.sh.hc(&[b"get", &bb!(m, "/", x), b"--json"]).0 {
-                return Err(bb!("，是不是 ", m, "/", x, "？"));
-            }
+        nm.into_values().collect()
+    }
+    /// task_owner AGENT : an action given to the owner is refused (#152 action 63: never woken)
+    fn owner_or_die(&self, x: &[u8]) -> R<()> {
+        if x == b"jay" || x.ends_with(b"/jay") || x == "站長".as_bytes() {
+            return die("usage", bb!("行動不能派給站長（", x, "）：要站長做的事掛成題目，kit pending add \"…\" --task ", self.tn));
         }
-        Err(B::new())
+        Ok(())
     }
     fn reach_or_die(&self, x: &[u8], ask: bool) -> R<()> {
         match self.task_reach(x) {
@@ -1803,6 +1833,7 @@ impl<'a> Run<'a> {
                 return die("exists", bb!("任務 #", self.tn, " 的行動 #", n(k), " 已經做完了"));
             }
             let to = self.to.clone();
+            self.owner_or_die(&to)?;
             Self::who_or_die(&to)?;
             self.reach_or_die(&to, false)?;
             self.shell_or_die(&to)?;
@@ -1923,6 +1954,7 @@ impl<'a> Run<'a> {
         }
         let to = self.to.clone();
         if !to.is_empty() {
+            self.owner_or_die(&to)?;
             Self::who_or_die(&to)?;
             self.reach_or_die(&to, false)?;
             self.shell_or_die(&to)?;

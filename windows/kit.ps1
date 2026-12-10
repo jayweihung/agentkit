@@ -6779,9 +6779,22 @@ function Tab-State([string]$n) { # live (its tab runs something not a shell), sh
     $nm = if ($fg -and $fg.Value -and $fg.Value.PSObject.Properties['name']) { [string]$fg.Value.name } else { '' }
     if ($nm -match '^-?(zsh|bash|sh|dash|fish|pwsh|pwsh\.exe|powershell|powershell\.exe|cmd\.exe)$') { 'shell' } else { 'live' }
 }
+function Task-Owner([string]$n, $tn) { if ($n -ceq 'jay' -or $n.EndsWith('/jay', [StringComparison]::Ordinal) -or $n -ceq '站長') { Die-C usage "行動不能派給站長（${n}）：要站長做的事掛成題目，kit pending add `"…`" --task $tn" } }   # an action given to the owner is refused (#152 action 63; as unix/kit)
 function Task-Reach([string]$n) { # $false when N is a bare tab id (t2, t1d) hc here does not know (no hc: $true); $script:KrHint "，是不是 <machine>/N？"
     # when a connected machine has it. Agent and role names, <machine>/<tab>: $true (as unix/kit's task_reach)
     $script:KrHint = ''
+    if ($n -cmatch '^[^/]+/t[0-9][0-9a-z]*\z' -and (Far-Tab $n)) {   # <machine>/<tab id>: refused only when that machine has no such tab and here or another connected one has it (#152 action 63; as unix/kit)
+        if (-not @(Get-Command hc -CommandType Application -ErrorAction SilentlyContinue).Count) { return $true }
+        $null = Hc-Out @('get', $n, '--json'); if ($script:HcRc -ne 3) { return $true }
+        $t = $n.Substring($n.IndexOf('/') + 1)
+        $null = Hc-Out @('get', $t, '--json'); if ($script:HcRc -eq 0) { $script:KrHint = "，是不是 ${t}？"; return $false }
+        $j = Hc-Json @('machine', 'ls', '--json')
+        foreach ($m in @(if ($j) { $j.machines })) {
+            if ($m.state -ne 'connected' -or "$($m.name)" -notmatch '^[A-Za-z0-9._-]+$' -or "$($m.name)" -ceq $n.Substring(0, $n.IndexOf('/'))) { continue }
+            $null = Hc-Out @('get', "$($m.name)/$t", '--json'); if ($script:HcRc -eq 0) { $script:KrHint = "，是不是 $($m.name)/${t}？"; return $false }
+        }
+        return $true
+    }
     if ($n -cnotmatch '^t[0-9]' -or $n.Contains('/')) { return $true }
     if (-not @(Get-Command hc -CommandType Application -ErrorAction SilentlyContinue).Count) { return $true }
     if (Task-AgentTab $n) { return $true }
@@ -8650,6 +8663,7 @@ function Cmd-Task($rest) { # kit task new|list|show|say|set|take|done|act|meet|s
                 if ($p[1].Length -gt 9 -or [long]$p[1] -lt 1 -or [long]$p[1] -gt $nk) { Die-C not_found "任務 #$($tn[0]) 沒有行動 #$($p[1])" }
                 $k = [long]$p[1]
                 if (@($lines | Where-Object { $_[1] -ceq 'actdone' -and $_[5] -cmatch '^[0-9]+\z' -and [long]$_[5] -eq $k }).Count -gt 0) { Die-C exists "任務 #$($tn[0]) 的行動 #$k 已經做完了" }
+                Task-Owner $to $tn[0]
                 if (-not (Task-Who $to)) { Die-C usage "agent 名稱只能有小寫英文字母、數字、-（別台的格子：機器/格子）：$to" }
                 if (-not (Task-Reach $to)) { Die-C usage "叫不到 ${to}：這台的 hc 沒有這一格$($script:KrHint)（別台的格子寫 機器/格子）" }
                 if (Task-Shell $to) { Die-C usage "${to} 那格沒有 agent 在跑（只有 shell），派了沒人做：改派別格，或先在那格開 agent" }
@@ -8668,6 +8682,7 @@ function Cmd-Task($rest) { # kit task new|list|show|say|set|take|done|act|meet|s
                     if ($tx.Length -le 9 -and [long]$tx -ge 1 -and [long]$tx -le $nk) { Die-C usage "行動 #$([long]$tx) 已經有了：要標做完用 kit task act $($tn[0]) $([long]$tx) done --proof `"跑了什麼、看到什麼`"；要等什麼用 --wait；真的要開內容是數字的行動，加引號以外的字" }
                     Die-C usage "行動的內容只有數字（$tx）：任務 #$($tn[0]) 沒有行動 #$tx；要開新行動，寫要做什麼"
                 }
+                if ($to) { Task-Owner $to $tn[0] }
                 if ($to -and -not (Task-Who $to)) { Die-C usage "agent 名稱只能有小寫英文字母、數字、-（別台的格子：機器/格子）：$to" }
                 if ($to -and -not (Task-Reach $to)) { Die-C usage "叫不到 ${to}：這台的 hc 沒有這一格$($script:KrHint)（別台的格子寫 機器/格子）" }
                 if ($to -and (Task-Shell $to)) { Die-C usage "${to} 那格沒有 agent 在跑（只有 shell），派了沒人做：改派別格，或先在那格開 agent" }
