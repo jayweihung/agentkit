@@ -1,0 +1,325 @@
+//! The cards on another machine (#291): office.conf tasks=<that machine> (or --on, TASK_ON): kit task, kit event and the
+//! questions' list run there over hc exec as this tab (unix/kit's task_far, pend_far, cmd_task's far part), what was read or
+//! hashed here sent with them (a sha's tree, a page here, a --shot's bytes).
+
+use super::*;
+
+/// a stopcheck line of the cards' machine back to TASK_AWK's left form (bash's sed in cmd_task stopcheck): "id US kind US k US text [US due]"
+pub fn far_left(l: &[u8]) -> Option<B> {
+    let us = |p: &[&[u8]]| p.join(&0x1f_u8);
+    let digs = |x: &[u8]| x.iter().take_while(|c| c.is_ascii_digit()).count();
+    let chn = |x: &[u8]| x.iter().take_while(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || **c == b'-').count();
+    let rfind = |x: &[u8], t: &[u8]| (0..=x.len().saturating_sub(t.len())).rev().find(|&i| x[i..].starts_with(t));
+    let u = |s: &'static str| s.as_bytes();
+    if let Some(r) = l.strip_prefix(u("任務 #")) {
+        let n = &r[..digs(r)];
+        let r = &r[n.len()..];
+        if let Some(r) = r.strip_prefix(u(" 還有：行動 #")) {
+            let k = &r[..digs(r)];
+            if let Some(t) = r[k.len()..].strip_prefix(b" ") {
+                return Some(us(&[n, b"act", k, t]));
+            }
+        }
+        if let Some(r) = r.strip_prefix(u(" 會議 #")) {
+            let k = &r[..digs(r)];
+            if let Some(t) = r[k.len()..].strip_prefix(u(" 等你回覆：")) {
+                return Some(us(&[n, b"meet", k, t]));
+            }
+        }
+        if let Some(r) = r.strip_prefix(u(" 先在 #")) {
+            let c = &r[..chn(r)];
+            if r[c.len()..].starts_with(u(" 講好分工：")) {
+                return Some(us(&[n, b"split", b"0", c]));
+            }
+        }
+        if let Some(r) = r.strip_prefix(u(" 站長問的話還沒回：")) {
+            if let Some(i) = rfind(r, u("（回：kit task say ")) {
+                return Some(us(&[n, b"user", b"0", &r[..i]]));
+            }
+        }
+        return None;
+    }
+    if let Some(r) = l.strip_prefix(b"#") {
+        let c = &r[..chn(r)];
+        if let Some(r) = r[c.len()..].strip_prefix(b" #") {
+            let n = &r[..digs(r)];
+            if r[n.len()..].starts_with(u(" 在問分工，")) {
+                return Some(us(&[n, b"splitq", b"0", c]));
+            }
+        }
+        return None;
+    }
+    if let Some(r) = l.strip_prefix(u("頻道 #")) {
+        let c = &r[..chn(r)];
+        if let Some(r) = r[c.len()..].strip_prefix(u(" 站長問的還沒回（訊息 #")) {
+            let m = &r[..digs(r)];
+            if let Some(r) = r[m.len()..].strip_prefix(u("）：")) {
+                if let Some(i) = rfind(r, u("（回：kit channel reply ")) {
+                    return Some(us(&[c, b"chan", m, &r[..i]]));
+                }
+            }
+        }
+        return None;
+    }
+    if let Some(r) = l.strip_prefix(u("目標卡 #")) {
+        let n = &r[..digs(r)];
+        let r = r[n.len()..].strip_prefix(u(" 還沒達成："))?;
+        let r = r.strip_suffix(u("）"))?;
+        let i = rfind(r, u("（期限 "))?;
+        return Some(us(&[n, b"goal", b"0", &r[..i], &r[i + u("（期限 ").len()..]]));
+    }
+    None
+}
+
+impl<'a> Run<'a> {
+    /// task_far ARGS : kit ARGS on office.conf's tasks= machine (TASK_ON first) as this tab (KIT_TAB <machine=>/<tab>, KIT_AGENT,
+    /// KIT_TAB_TASK its tab.tsv's task; KIT_REPO this folder's git repo; KIT_TASKS_HERE: not forwarded again; TFI: fed to it,
+    /// KIT_SHOT_IN=1): what it printed (its new lines at the end gone), what it said on stderr passed on. Its own error: its output,
+    /// exit 1; hc could not run it there: unreachable (nothing written, here either)
+    pub(super) fn task_far(&mut self, args: &[B], tfi: Option<&std::path::Path>) -> R<B> {
+        use std::os::unix::ffi::OsStrExt;
+        let m = if self.ton.is_empty() { self.sh.office_get("tasks") } else { self.ton.clone() };
+        let me = self.sh.office_get("machine");
+        let bad = |x: &[u8]| x.is_empty() || x[0] == b'.' || x[0] == b'-' || x.iter().any(|&c| !(c.is_ascii_alphanumeric() || b"._-".contains(&c)));
+        if bad(&m) && !m.is_empty() {
+            return die("usage", bb!("office.conf 的 tasks= 只能是 hc 的機器名稱：", m));
+        }
+        if me.is_empty() {
+            return die("usage", bb!("office.conf 有 tasks=", m, "，還要寫 machine=<", m, " 的 hc 叫這台什麼>"));
+        }
+        if bad(&me) {
+            return die("usage", bb!("office.conf 的 machine= 只能是 hc 的機器名稱：", me));
+        }
+        let Some(hc) = self.sh.hc_path() else { return die("unreachable", bb!("任務卡在 ", m, "，這台沒有 hc：沒寫到")) };
+        self.here_tab()?;
+        let tk = if self.htab.is_empty() { B::new() } else { self.sh.tab_get(&self.htab, b"task") };
+        let rp = task_repo();
+        let mut ft = self.htab.clone();
+        if ft.is_empty() {
+            // no tab here (a root shell, a script): its user on this machine, so the card says who wrote it, not 你
+            ft = cmd_out("id", &["-un"]).unwrap_or_default().into_iter().map(|c| if c.is_ascii_alphanumeric() || b"._\n-".contains(&c) { c } else { b'_' }).collect();
+            if ft.first().is_some_and(|&c| c == b'.' || c == b'-') {
+                ft.clear();
+            }
+        }
+        let mut c = Command::new(hc);
+        c.args(["exec", "--on"]).arg(std::ffi::OsStr::from_bytes(&m)).args(["--timeout", "60"]);
+        if tfi.is_some() {
+            c.arg("-i");
+        }
+        c.args(["--env", "KIT_TASKS_HERE=1"]);
+        if tfi.is_some() {
+            c.args(["--env", "KIT_SHOT_IN=1"]);
+        }
+        let mut env_arg = |k: &str, v: &[u8]| {
+            if !v.is_empty() {
+                c.arg("--env").arg(std::ffi::OsStr::from_bytes(&bb!(k, "=", v)));
+            }
+        };
+        env_arg("KIT_TAB", &if ft.is_empty() { B::new() } else { bb!(me, "/", ft) });
+        env_arg("KIT_AGENT", &self.hagent);
+        env_arg("KIT_TAB_TASK", &tk);
+        env_arg("KIT_REPO", &rp);
+        c.args(["--", "kit"]);
+        for a in args {
+            c.arg(std::ffi::OsStr::from_bytes(a));
+        }
+        match tfi.and_then(|f| std::fs::File::open(f).ok()) {
+            Some(f) => c.stdin(f),
+            None => c.stdin(Stdio::null()),
+        };
+        let o = c.stdout(Stdio::piped()).stderr(Stdio::piped()).output();
+        let (r, mut out, e) = match o {
+            Ok(o) => (o.status.code().unwrap_or(128 + 15), o.stdout, o.stderr),
+            Err(_) => (127, B::new(), B::new()),
+        };
+        while out.last() == Some(&b'\n') {
+            out.pop();
+        }
+        if r == 0 || (r == 1 && lines(&e).any(|l| l.starts_with(b"kit: "))) {
+            if !self.silent {
+                put(true, &e);
+            }
+            if r == 0 {
+                return Ok(out);
+            }
+            if !out.is_empty() && !self.silent {
+                put(false, &bb!(out, "\n"));
+            }
+            return Err(Stop::Exit(1));
+        }
+        let x: B = e.iter().take(300).map(|&c| if c == b'\n' { b' ' } else { c }).collect();
+        let x = if x.is_empty() { B::new() } else { bb!("：", x) };
+        die("unreachable", bb!("連不到放任務卡的 ", m, "（hc exec 結束碼 ", n(r), x, "）：這次沒寫到，這台也沒記"))
+    }
+
+    /// cmd_task's far part: kit task SUB ARGS on the cards' machine (set sent|reviewed|live: the sha, its tree, a file's hash read
+    /// here; say --page: a page here as <this machine>:<path>; --shot: its bytes on hc exec's stdin), its output printed; take, done:
+    /// this tab's tab.tsv here says its task
+    pub(super) fn far_task(&mut self, su: &[u8], mut args: Vec<B>) -> R<()> {
+        let p2 = self.p2.clone();
+        if su == b"set" && self.np <= 3 && matches!(p2.as_slice(), b"sent" | b"reviewed" | b"live") && (self.so.rd.is_empty() || self.ton.is_empty()) {
+            let (s1, t1, f1, ft1, how) = self.task_shas(&p2)?;
+            args = vec![self.p1.clone(), p2.clone(), if t1.is_empty() { s1 } else { bb!(s1, ":", t1) }];
+            if !f1.is_empty() {
+                args.extend([b"--from".to_vec(), if ft1.is_empty() { f1 } else { bb!(f1, ":", ft1) }]);
+            }
+            if p2 == b"live" {
+                args.extend([b"--machine".to_vec(), self.so.mc.clone()]);
+            }
+            if !how.is_empty() {
+                args.extend([b"--how".to_vec(), how]);
+            }
+        }
+        if su == b"say" && !self.pg.is_empty() {
+            // a page here: this machine's, there
+            let x = std::mem::take(&mut args);
+            let mut k = 0;
+            while k < x.len() {
+                if x[k] == b"--page" {
+                    k += 2;
+                    continue;
+                }
+                args.push(x[k].clone());
+                k += 1;
+            }
+            let me = self.sh.office_get("machine");
+            for t in self.pg.clone() {
+                let keep = t.starts_with(b"http://") || t.starts_with(b"https://") || mach_path(&t);
+                args.extend([b"--page".to_vec(), if keep { t } else { bb!(me, ":", t) }]);
+            }
+        }
+        let mut tfi: Option<PathBuf> = None;
+        if !self.shots.is_empty() {
+            // the images here: their bytes on hc exec's stdin (base64, a line each), their names in the words
+            let x = std::mem::take(&mut args);
+            let mut k = 0;
+            while k < x.len() {
+                if x[k] == b"--" {
+                    args.extend_from_slice(&x[k..]);
+                    break;
+                }
+                if x[k] == b"--shot" {
+                    k += 2;
+                    continue;
+                }
+                args.push(x[k].clone());
+                k += 1;
+            }
+            let t = std::env::var_os("TMPDIR").filter(|v| !v.is_empty()).map(PathBuf::from).unwrap_or_else(|| "/tmp".into());
+            let f = (0..100).map(|i| t.join(format!("kit-shot.{}{}", std::process::id(), i))).find(|f| std::fs::OpenOptions::new().write(true).create_new(true).open(f).is_ok());
+            let Some(f) = f else { return die("no-write", "寫不進暫存檔".into()) };
+            let mut body = B::new();
+            let mut pre: Vec<B> = Vec::new();
+            for sp in &self.shots {
+                pre.extend([b"--shot".to_vec(), shot_base(sp)]);
+                body.extend_from_slice(&meet::b64(&std::fs::read(p(sp)).unwrap_or_default()));
+                body.push(b'\n');
+            }
+            let _ = std::fs::write(&f, &body);
+            pre.extend(args);
+            args = pre;
+            tfi = Some(f);
+        }
+        let mut a = vec![b"task".to_vec(), su.to_vec()];
+        a.extend(args);
+        let r = self.task_far(&a, tfi.as_deref());
+        if let Some(f) = tfi {
+            let _ = std::fs::remove_file(f);
+        }
+        let out = r?;
+        if !out.is_empty() {
+            put(false, &bb!(out, "\n"));
+        }
+        if (su == b"take" || su == b"done") && !self.htab.is_empty() && !self.p1.is_empty() {
+            let k = n(n10(&self.p1));
+            let ht = self.htab.clone();
+            if su == b"take" && !self.flag("off") {
+                self.take_tab(&ht, &k);
+            } else if self.sh.tab_get(&ht, b"task") == k {
+                self.take_tab(&ht, b"");
+            }
+        }
+        Ok(())
+    }
+}
+
+/// task_repo : this folder's git repo's name, as a channel name (none: empty)
+fn task_repo() -> B {
+    let Some(c) = cmd_out("git", &["rev-parse", "--show-toplevel"]) else { return B::new() };
+    let b = last_part(&c).to_ascii_lowercase();
+    // tr -cs 'a-z0-9\n-' '-' (a run of other bytes: one -), then the -s at both ends gone
+    let mut o = B::new();
+    for &ch in &b {
+        let x = if ch.is_ascii_lowercase() || ch.is_ascii_digit() || ch == b'\n' || ch == b'-' { ch } else { b'-' };
+        if !(x == b'-' && o.last() == Some(&b'-')) {
+            o.push(x);
+        }
+    }
+    let s0 = o.iter().position(|&c| c != b'-').unwrap_or(o.len());
+    let e = o.iter().rposition(|&c| c != b'-').map_or(s0, |e| e + 1);
+    o[s0..e.max(s0)].to_vec()
+}
+
+/// kit task stopcheck's far part: the cards' machine's stopcheck lines for this tab, as TASK_AWK's left lines; Err: the exit code
+/// (its words said)
+pub fn far_stopcheck(sh: &Sh, json: bool) -> Result<Vec<B>, i32> {
+    let mut r = Run::new(sh, !env("QUIET").is_empty(), false);
+    r.json = json;
+    let res = r.here_tab().and_then(|_| if r.htab.is_empty() { Ok(B::new()) } else { r.task_far(&[b"task".to_vec(), b"stopcheck".to_vec()], None) });
+    match res {
+        Ok(o) => Ok(lines(&o).filter_map(far_left).collect()),
+        Err(Stop::Bail(c)) => Err(fallback(c)),
+        Err(Stop::Exit(c)) => Err(c),
+        Err(Stop::Die(c, m)) => {
+            put(true, &bb!("kit: ", m, "\n"));
+            if json {
+                put(false, &bb!("{\"error\": {\"code\": ", json_s(c.as_bytes()), ", \"message\": ", json_s(&m), "}}\n"));
+            }
+            Err(1)
+        }
+    }
+}
+
+/// kit task mine on the cards' machine, its words not said (as $0 task mine 2>/dev/null); none: it failed
+pub fn far_mine(sh: &Sh) -> Option<B> {
+    let mut r = Run::new(sh, true, true);
+    r.task_far(&[b"task".to_vec(), b"mine".to_vec()], None).ok()
+}
+
+/// pend_far for kit pending [--json] (the questions are with the cards): its list there; the text one: this machine's own
+/// after it (【這台（host）的】); Err: the exit code (its words said)
+pub fn far_pending(sh: &Sh, json: bool) -> Result<B, i32> {
+    let mut r = Run::new(sh, true, false);
+    r.json = json;
+    let a: Vec<B> = if json { vec![b"pending".to_vec(), b"--json".to_vec()] } else { vec![b"pending".to_vec()] };
+    match r.task_far(&a, None) {
+        Ok(o) => Ok(o),
+        Err(Stop::Bail(c)) => Err(fallback(c)),
+        Err(Stop::Exit(c)) => Err(c),
+        Err(Stop::Die(c, m)) => {
+            put(true, &bb!("kit: ", m, "\n"));
+            if json {
+                put(false, &bb!("{\"error\": {\"code\": ", json_s(c.as_bytes()), ", \"message\": ", json_s(&m), "}}\n"));
+            }
+            Err(1)
+        }
+    }
+}
+
+#[cfg(test)]
+mod t {
+    use super::*;
+    #[test]
+    fn left() {
+        let us = |s: &str| s.replace('|', "\x1f").into_bytes();
+        assert_eq!(far_left("任務 #12 還有：行動 #3 做事（等的時間到了）".as_bytes()), Some(us("12|act|3|做事（等的時間到了）")));
+        assert_eq!(far_left("任務 #12 會議 #2 等你回覆：題目".as_bytes()), Some(us("12|meet|2|題目")));
+        assert_eq!(far_left("任務 #12 先在 #ch-1 講好分工：kit task meet 12 --close \"誰做什麼\"".as_bytes()), Some(us("12|split|0|ch-1")));
+        assert_eq!(far_left("#ch #4 在問分工，回一句：…".as_bytes()), Some(us("4|splitq|0|ch")));
+        assert_eq!(far_left("任務 #5 站長問的話還沒回：a（回：kit task say x）b（回：kit task say 5 --kind reply '…'）".as_bytes()), Some(us("5|user|0|a（回：kit task say x）b")));
+        assert_eq!(far_left("頻道 #c 站長問的還沒回（訊息 #7）：問（回：kit channel reply c 7 '…'）".as_bytes()), Some(us("c|chan|7|問")));
+        assert_eq!(far_left("目標卡 #9 還沒達成：做到（期限 2026-12-10 18:00）".as_bytes()), Some(us("9|goal|0|做到|2026-12-10 18:00")));
+        assert_eq!(far_left("先做（等的到了）：任務 #1 還有：行動 #1 x".as_bytes()), None);
+    }
+}

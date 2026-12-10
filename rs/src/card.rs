@@ -890,6 +890,216 @@ impl Card {
         o
     }
 
+    /// TASK_AWK's text (kit task show N): the card for people; ALL (--all, TASK_SHOWALL): the split meeting's replies too
+    pub fn text(&self, c: &Ctx, h: &Here, all: bool) -> Option<B> {
+        let n = self.lines.len();
+        if n == 0 || self.since.is_empty() {
+            return None;
+        }
+        let now = c.now;
+        let st = self.state(c);
+        let mut o = B::new();
+        let mut pl = |p: &[&[u8]]| {
+            for x in p {
+                o.extend_from_slice(x);
+            }
+            o.push(b'\n');
+        };
+        let u = |s: &'static str| s.as_bytes();
+        fn or<'x>(a: &'x [u8], b: &'x [u8]) -> &'x [u8] {
+            if a.is_empty() { b } else { a }
+        }
+        // who took it (for people: the agent, else the tab)
+        let (mut agt, mut sn) = (B::new(), HashSet::<&[u8]>::new());
+        for kk in &self.ord {
+            let Some(&j) = self.on.get(kk) else { continue };
+            let lj = self.l(j);
+            let k2 = or(&lj.a, &lj.b);
+            if sn.insert(k2) {
+                if !agt.is_empty() {
+                    agt.extend_from_slice(u("、"));
+                }
+                agt.extend_from_slice(k2);
+            }
+        }
+        pl(&[b"#", &self.id, b" ", &self.ti]);
+        let chs = if self.ch.is_empty() { B::new() } else { cat(&[u("　頻道：#"), &self.ch]) };
+        pl(&[u("狀態："), &self.st, &chs, u("　接的："), or(&agt, u("還沒有人"))]);
+        if !self.go.is_empty() {
+            pl(&[u("目標："), &self.go]);
+        }
+        if !self.gc.is_empty() {
+            pl(&[u("目標卡：負責 "), &gv(&self.gc, 1), u("，期限 "), &gv(&self.gc, 3), u("，完成條件 "), &gv(&self.gc, 4)]);
+        }
+        for (v, w) in [(&self.wy, "為什麼："), (&self.bd, "邊界："), (&self.ve, "驗證："), (&self.ls, "下次怎麼改："), (&self.lp, "驗證過：")] {
+            if !v.is_empty() {
+                pl(&[u(w), v]);
+            }
+        }
+        let [hs, hts, _] = &self.hs;
+        let [hr, htr, _] = &self.hr;
+        if !hs.is_empty() || !hr.is_empty() || !self.lo.is_empty() {
+            let lse = |m: &Live| if !m.f.is_empty() { eqk(&m.f, &m.ft, hr, htr) } else { eqk(&m.s, &m.t, hr, htr) };
+            let (mut ltx, mut lbx) = (B::new(), B::new());
+            let (mut lsame, mut r) = (true, 0);
+            for (j, lm) in self.lo.iter().enumerate() {
+                let v = &self.lv[lm];
+                if j > 0 {
+                    ltx.extend_from_slice(u("、"));
+                }
+                let lm_ = if lm.is_empty() { B::new() } else { cat(&[lm, b" "]) };
+                ltx.extend_from_slice(&lm_);
+                ltx.extend_from_slice(substr(bare(&v.s), 1, Some(7)));
+                if v.h != b"read" {
+                    ltx.extend_from_slice(u("（回報）"));
+                }
+                if !hr.is_empty() && lse(v) != "true" {
+                    if !lbx.is_empty() {
+                        lbx.extend_from_slice(u("、"));
+                    }
+                    lbx.extend_from_slice(&lm_);
+                }
+                if v.h == b"read" && lsame {
+                    if lse(v) != "true" {
+                        lsame = false;
+                    } else {
+                        r += 1;
+                    }
+                }
+            }
+            let lsame = lsame && r > 0;
+            let okk = eqk(hs, hts, hr, htr) == "true";
+            let tail: B = if okk && lsame && lbx.is_empty() {
+                u("（三個一樣）").to_vec()
+            } else if okk {
+                cat(&[u("（送審和審查一樣"), &if lbx.is_empty() { B::new() } else { cat(&[u("；"), &lbx, u("裝的不一樣")]) }, u("）")])
+            } else {
+                B::new()
+            };
+            let sh7 = |x: &[u8]| if x.is_empty() { u("—").to_vec() } else { substr(bare(x), 1, Some(7)).to_vec() };
+            pl(&[u("送審："), &sh7(hs), u("　審查 OK："), &sh7(hr), u("　實際裝的："), or(&ltx, u("—")), &tail]);
+        }
+        for j in 1..=self.ci.len() {
+            let jk = j as i64;
+            let li = self.l(self.ci[j - 1]);
+            let a2: B = af(&li.e).iter().flat_map(|&ch| if ch == b',' { u("、#").to_vec() } else { vec![ch] }).collect();
+            let ag = or(or(or(ax(&li.e), &li.a), &li.b), u("你"));
+            let mut x = cat(&[u("行動 #"), j.to_string().as_bytes(), u("："), &li.x, u("（"), ag]);
+            if !a2.is_empty() {
+                x.extend_from_slice(&cat(&[u("，等 #"), &a2]));
+            }
+            if !st.nxd[j].is_empty() {
+                x.extend_from_slice(&cat(&[u("，在等："), &st.nxd[j], u(" 已取消，要改接")]));
+            }
+            if let Some(w) = self.wk.get(&jk) {
+                x.extend_from_slice(&cat(&[u("，等 "), &self.wsh(c, h, &w.key)]));
+                if let Some((_, wr, _)) = &w.met {
+                    x.extend_from_slice(&cat(&[u("（到了："), wr, u("）")]));
+                } else if let Some((t, wpr, wpn)) = &w.prog {
+                    x.extend_from_slice(&cat(&[u("（"), or(wpn, wpr), u("；"), ago(now - t).as_bytes(), u("）")]));
+                }
+            }
+            if self.dn.contains_key(&jk) {
+                x.extend_from_slice(u("，做完了"));
+                if let Some(d) = self.dp.get(&jk).filter(|d| !d.is_empty()) {
+                    x.extend_from_slice(&cat(&[u("，驗證過："), d]));
+                }
+            }
+            x.extend_from_slice(u("）"));
+            for l in &self.lines {
+                let p = index(&l.e, b"|");
+                if l.k == b"shot" && p > 1 && num(&l.e[..p - 1]) == j as f64 {
+                    x.extend_from_slice(&cat(&[u("\n  截圖："), &l.x]));
+                }
+            }
+            pl(&[&x]);
+        }
+        // meetings: who replied (a reply of theirs before its end, not a patrol); a 分工 meeting's replies folded (MRL)
+        let mut mrl: HashSet<usize> = HashSet::new();
+        for j in 1..=self.mi.len() {
+            let jk = j as i64;
+            let i = self.mi[j - 1];
+            let mm = self.l(i);
+            let ee = self.me.get(&jk).copied().unwrap_or(n + 1);
+            let g = awk::split1(&mm.e, b',');
+            let mut rp = 0;
+            for gx in &g {
+                let mut ok = false;
+                for t in i + 1..ee {
+                    let lt = self.l(t);
+                    if (lt.k == b"reply" || (lt.k == b"act" && mm.x == u("分工"))) && (lt.a == *gx || lt.b == *gx) && !patrol(&lt.x) {
+                        ok = true;
+                        if lt.k == b"reply" && mm.x == u("分工") {
+                            mrl.insert(t);
+                        }
+                    }
+                }
+                rp += ok as usize;
+            }
+            let a2: B = mm.e.iter().flat_map(|&ch| if ch == b',' { u("、").to_vec() } else { vec![ch] }).collect();
+            let stp = self.mst.get(&jk).map_or(B::new(), |v| cat(&[u("；第 "), fmt(*v).as_bytes(), u(" 步")]));
+            let end: &[u8] = if self.me.contains_key(&jk) { u("；已結論") } else { b"" };
+            pl(&[u("會議 #"), j.to_string().as_bytes(), u("："), &mm.x, u("（"), &a2, u("；回了 "), rp.to_string().as_bytes(), b"/", g.len().to_string().as_bytes(), &stp, end, u("）")]);
+            let rec = self.mrc.get(&jk).copied();
+            for (t, ot) in self.mo.get(&jk).map_or(&[][..], |v| v).iter().enumerate() {
+                pl(&[u("  做法 "), (t + 1).to_string().as_bytes(), u("："), ot, if rec == Some((t + 1) as f64) { u("（主管建議）") } else { b"" }]);
+            }
+            if let Some(&k) = self.me.get(&jk) {
+                pl(&[u("  結論："), &self.l(k).x]);
+            }
+        }
+        if !all && !mrl.is_empty() {
+            pl(&[b"  ", mrl.len().to_string().as_bytes(), u(" 則分工會議回覆（kit task show "), &self.id, u(" --all 看全部）")]);
+        }
+        for i in 1..=n {
+            if mrl.contains(&i) && !all {
+                continue;
+            }
+            let l = self.l(i);
+            let ag = ago(now - l.tn());
+            if l.k == b"reply" || l.k == b"fyi" || (l.k == b"notice" && !self.later(i)) {
+                let kd = if l.k == b"reply" { B::new() } else { cat(&[u("（"), &l.k, u("）")]) };
+                pl(&[b"  ", ag.as_bytes(), b" ", or(or(&l.a, &l.b), u("你")), &kd, u("："), &l.x]);
+            } else if l.k == b"hc" {
+                pl(&[b"  ", ag.as_bytes(), b" ", &l.e, u(" → "), or(&l.b, &l.a), u("（hc）："), &l.x]);
+            } else if l.k == b"shot" && index(&l.e, b"|") == 1 {
+                pl(&[u("    截圖："), &l.x]);
+            }
+        }
+        Some(o)
+    }
+
+    /// TASK_AWK's page (kit task page, kit note --page): this tab's actions, done ones too, "id US k US done|todo|wait|doing US
+    /// text US channel US done at US waits for" each
+    pub fn page(&self, c: &Ctx, h: &Here) -> Vec<B> {
+        let mut o: Vec<B> = Vec::new();
+        if self.lines.is_empty() || self.since.is_empty() || self.st == b"done" {
+            return o;
+        }
+        let mut ok = !h.htab.is_empty() && self.id == h.hhave;
+        for k in &self.ord {
+            if let Some(&j) = self.on.get(k) {
+                ok |= !h.htab.is_empty() && self.l(j).b == h.htab;
+            }
+        }
+        let ad = |w: &[u8]| key(w).is_some_and(|x| self.dn.contains_key(&x) && !self.dr.contains(&x));
+        for j in 1..=self.ci.len() {
+            let li = self.l(self.ci[j - 1]);
+            let ag = ax(&li.e);
+            let jk = j as i64;
+            if if !ag.is_empty() { ag != h.hagent.as_slice() && ag != h.htab.as_slice() } else { !ok || li.b != h.htab } {
+                continue;
+            }
+            let t = awk::split1(af(&li.e), b',').into_iter().all(ad);
+            let dt = self.dn.get(&jk);
+            let st: &[u8] = if dt.is_some() { b"done" } else if !t { b"todo" } else if self.wst(jk, c.now) == b"wait" { b"wait" } else { b"doing" };
+            let wk = self.wk.get(&jk).filter(|w| w.met.is_none()).map(|w| w.key.as_slice()).unwrap_or(b"");
+            let dt = awk::fmt(dt.copied().unwrap_or(0.0));
+            o.push([self.id.as_slice(), j.to_string().as_bytes(), st, &li.x, &self.ch, dt.as_bytes(), wk].join(&0x1f_u8));
+        }
+        o
+    }
+
     /// TASK_AWK's autodone (#259): a card not for you, doing, no question, no 驗證, every action done 2 hours: "id US proof".
     pub fn autodone(&self, c: &Ctx) -> Option<B> {
         if self.lines.is_empty() || self.since.is_empty() || (!c.all && self.st == b"done") {

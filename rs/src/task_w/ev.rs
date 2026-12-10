@@ -36,6 +36,7 @@ pub fn event_main(args: &[B]) -> i32 {
     match r.event_cmd(args, &opt(&[])) {
         Ok(()) => 0,
         Err(Stop::Bail(c)) => fallback(c),
+        Err(Stop::Exit(c)) => c,
         Err(Stop::Die(c, m)) => {
             put(true, &bb!("kit: ", m, "\n"));
             if r.json {
@@ -176,7 +177,7 @@ impl<'a> Run<'a> {
         let mut r = Run::new(&sh, true, true);
         match r.event_cmd(&a, o) {
             Ok(()) => true,
-            Err(Stop::Die(..)) => false,
+            Err(Stop::Die(..) | Stop::Exit(_)) => false,
             Err(Stop::Bail(_)) => {
                 let one = |b: bool| if b { b"1".as_slice() } else { b"".as_slice() };
                 let e = [("KIT_EVENT_PROG", one(o.prog)), ("KIT_EVENT_CARD", &o.card[..]), ("KIT_EVENT_ACTS", &o.acts[..]), ("KIT_EVENT_FROM", &o.from[..]), ("KIT_EVENT_SUB", one(o.sub))];
@@ -576,7 +577,20 @@ impl<'a> Run<'a> {
             }
         }
         if env("KIT_TASKS_HERE").is_empty() && !self.sh.office_get("tasks").is_empty() {
-            return Err(Stop::Bail("far-cards")); // the cards are on another machine: kit event there (task_far)
+            // the cards are on another machine: kit event there (task_far), the commit's Task:, Action: read here with it
+            let mut fa = vec![b"event".to_vec()];
+            fa.extend(a.iter().cloned());
+            if !tt.is_empty() {
+                fa.extend([b"--task".to_vec(), tt]);
+            }
+            if !ta.is_empty() {
+                fa.extend([b"--action".to_vec(), ta]);
+            }
+            let o = self.task_far(&fa, None)?;
+            if !o.is_empty() {
+                put(false, &bb!(o, "\n"));
+            }
+            return Ok(());
         }
         if tk.is_empty() {
             tk = tt;

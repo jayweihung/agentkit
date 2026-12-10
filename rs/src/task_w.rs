@@ -1,9 +1,8 @@
-//! kit task say, act, new, take, set, done in Rust: the same lines appended to the same card file (a plain append, as bash's >>), the same hc
-//! messages, the same words on stdout and stderr and the same exit code as unix/kit's cmd_task.
-//! What it does not do itself (kit event: an ask answered, a review's verdict) it runs as bash does, through kit event
-//! (KIT_RS_SH, the unix/kit that ran this). Not done here (Bail, exit 3, before anything is written or said): the cards on
-//! another machine (task_far), --shot bytes sent from there, a tab only a parent process knows, a split-work meeting
-//! settled by --agent, new --from-msg, set sent|reviewed|live.
+//! kit task in Rust: say, act, new, take, set, done, list, show, mine, page, meet, goal, shot (stopcheck: stop.rs): the same lines
+//! appended to the same card file (a plain append, as bash's >>), the same hc messages, the same words on stdout and stderr and
+//! the same exit code as unix/kit's cmd_task. What it does not do itself (kit event: an ask answered, a review's verdict) it
+//! runs as bash does, through kit event (KIT_RS_SH, the unix/kit that ran this). Not done here (Bail, exit 3, before anything
+//! is written or said): the cards on another machine (task_far), a tab only a parent process knows.
 
 use crate::card::Card;
 use crate::sh::*;
@@ -15,12 +14,16 @@ macro_rules! bb {
 }
 
 mod ev;
+pub mod far;
+pub mod meet;
 pub use ev::event_main;
 
 pub enum Stop {
     Die(&'static str, B),
     /// not done here: its code (a line of tests/rs-todo.txt starts with [code]) appended to KIT_RS_LOG
     Bail(&'static str),
+    /// done, its words said already: that exit code (the cards' machine's own error, task_far)
+    Exit(i32),
 }
 /// exit 3 (unix/kit does it): CODE and the command on a line of KIT_RS_LOG, when set (the test runner counts them, #291)
 pub fn fallback(code: &str) -> i32 {
@@ -363,6 +366,41 @@ pub struct Run<'a> {
     wok: bool,
     /// task_wake1's TELL_TIER (#305): "", digest or now
     tier: &'static str,
+    /// kit task set N sent|reviewed|live's --from, --file, --read, --how, --machine, --tree
+    so: ShaOpt,
+    /// --shot bytes sent from another machine (KIT_SHOT_IN=1): the folder they are put in, stdin's lines, how many taken
+    shin: Option<(PathBuf, B)>,
+    shn: usize,
+    /// TASK_ON, or --on's machine: where task_far sends it (empty: office.conf's tasks=)
+    ton: B,
+}
+
+#[derive(Default)]
+struct ShaOpt {
+    fr: B,
+    ff: B,
+    rd: B,
+    hw: B,
+    mc: B,
+    tre: B,
+}
+
+/// git ARGS here (or in DIR), its stdout without the new line at its end; it failed: none
+fn git(dir: Option<&[u8]>, a: &[&[u8]]) -> Option<B> {
+    use std::os::unix::ffi::OsStrExt;
+    let mut c = Command::new("git");
+    if let Some(d) = dir {
+        c.arg("-C").arg(std::ffi::OsStr::from_bytes(d));
+    }
+    for x in a {
+        c.arg(std::ffi::OsStr::from_bytes(x));
+    }
+    let o = c.stdin(Stdio::null()).stderr(Stdio::null()).output().ok()?;
+    let mut v = o.stdout;
+    while v.last() == Some(&b'\n') {
+        v.pop();
+    }
+    o.status.success().then_some(v)
 }
 
 /// kit task say|act ARGS (ARGS: the words after task) as unix/kit's cmd_task: its exit code; 3: not done here (nothing written).
@@ -376,6 +414,7 @@ pub fn main(args: &[B]) -> i32 {
     match r.task(args) {
         Ok(()) => 0,
         Err(Stop::Bail(c)) => fallback(c),
+        Err(Stop::Exit(c)) => c,
         Err(Stop::Die(c, m)) => {
             put(true, &bb!("kit: ", m, "\n"));
             if r.json {
@@ -397,6 +436,7 @@ pub fn pending_main(args: &[B]) -> i32 {
     match r.pending_done(args) {
         Ok(()) => 0,
         Err(Stop::Bail(c)) => fallback(c),
+        Err(Stop::Exit(c)) => c,
         Err(Stop::Die(_, m)) => {
             put(true, &bb!("kit: ", m, "\n"));
             1
@@ -416,6 +456,7 @@ pub fn notify_main(args: &[B]) -> i32 {
     match r.pending_notify(args) {
         Ok(()) => 0,
         Err(Stop::Bail(c)) => fallback(c),
+        Err(Stop::Exit(c)) => c,
         Err(Stop::Die(c, m)) => {
             put(true, &bb!("kit: ", m, "\n"));
             if r.json {
@@ -471,6 +512,7 @@ pub fn add_main(args: &[B]) -> i32 {
     match r.pending_add(args) {
         Ok(()) => 0,
         Err(Stop::Bail(c)) => fallback(c),
+        Err(Stop::Exit(c)) => c,
         Err(Stop::Die(_, m)) => {
             put(true, &bb!("kit: ", m, "\n"));
             1
@@ -1142,6 +1184,10 @@ impl<'a> Run<'a> {
             wtab: B::new(),
             wok: false,
             tier: "",
+            so: ShaOpt::default(),
+            shin: None,
+            shn: 0,
+            ton: env("TASK_ON"),
         }
     }
 
@@ -1476,6 +1522,32 @@ impl<'a> Run<'a> {
     /// shot_arg FILE
     fn shot_arg(&mut self, v: &[u8]) -> R<()> {
         let mut pth = v.to_vec();
+        if env("KIT_SHOT_IN") == b"1" && !env("KIT_TASKS_HERE").is_empty() {
+            // sent by task_far: V is its name, its bytes the next base64 line on stdin
+            let nw = || die::<()>("no-write", "寫不進暫存檔".into());
+            if self.shin.is_none() {
+                use std::io::Read;
+                let t = std::env::var_os("TMPDIR").filter(|v| !v.is_empty()).map(PathBuf::from).unwrap_or_else(|| "/tmp".into());
+                let d = (0..100).map(|i| t.join(format!("kit-shot.{}{}", std::process::id(), i))).find(|d| std::fs::create_dir(d).is_ok());
+                let Some(d) = d else { return nw() };
+                let mut b = B::new();
+                let _ = std::io::stdin().read_to_end(&mut b);
+                self.shin = Some((d, b));
+            }
+            self.shn += 1;
+            let (d, b) = self.shin.as_ref().unwrap();
+            let dn = d.join(self.shn.to_string());
+            if std::fs::create_dir_all(&dn).is_err() {
+                return nw();
+            }
+            let f = dn.join(p(&shot_base(v)));
+            let l = b.split(|&c| c == b'\n').nth(self.shn - 1).unwrap_or(b"");
+            match meet::unb64(l) {
+                Some(x) if std::fs::write(&f, &x).is_ok() => {}
+                _ => return die("usage", bb!("--shot 收到的圖壞了：", last_part(v))),
+            }
+            pth = pb(&f);
+        }
         if !pth.starts_with(b"/") {
             pth = bb!(pwd(), "/", pth);
         }
@@ -1547,6 +1619,9 @@ impl<'a> Run<'a> {
             let sz = dst.metadata().map(|m| m.len()).unwrap_or(0);
             let kk: &[u8] = if k == b"say" { b"" } else { k };
             self.add(b"shot", &b, &bb!(kk, "|", n(sz)), None, b"")?;
+        }
+        if let Some((d, _)) = self.shin.take() {
+            let _ = std::fs::remove_dir_all(d);
         }
         Ok(())
     }
@@ -1727,14 +1802,14 @@ impl<'a> Run<'a> {
         if !on.is_empty() && on != self.sh.office_get("machine") {
             task_on = on.clone();
         }
-        let here = !env("KIT_TASKS_HERE").is_empty();
-        if !here && (!task_on.is_empty() || !self.sh.office_get("tasks").is_empty()) {
-            return Err(Stop::Bail("far-cards"));
+        // the cards on another machine: kit task there (after the words are checked here)
+        let far = env("KIT_TASKS_HERE").is_empty() && (!task_on.is_empty() || !self.sh.office_get("tasks").is_empty());
+        self.ton = task_on; // (--on: task_far's machine)
+        let mut args = pre.clone();
+        let su = sub.as_slice();
+        if matches!(su, b"say" | b"act" | b"new" | b"take" | b"set" | b"done" | b"mine" | b"page" | b"meet" | b"goal") {
+            self.here_tab()?; // (the reads: no tab needed)
         }
-        if here && env("KIT_SHOT_IN") == b"1" {
-            return Err(Stop::Bail("shot-in"));
-        }
-        self.here_tab()?;
         for x in &pre {
             if x == b"--" {
                 break;
@@ -1744,19 +1819,73 @@ impl<'a> Run<'a> {
                 break;
             }
         }
-        let su = sub.as_slice();
+        let (mut lst, mut lsn, mut find) = (B::new(), B::new(), B::new());
+        let (mut og, mut od, mut ow, mut sm, mut cl, mut wi, mut mst, mut mop, mut mrc) = (B::new(), B::new(), B::new(), B::new(), false, B::new(), B::new(), Vec::<B>::new(), B::new());
         let mut w0 = B::new();
         let mut it = pre.into_iter();
         while let Some(x) = it.next() {
             if !self.dd {
                 let arg = |it: &mut std::vec::IntoIter<B>| -> R<B> { it.next().ok_or(()).or_else(|_| usage()) };
                 match (su, x.as_slice()) {
-                    (b"say" | b"act" | b"new", b"--json") => continue,
+                    (b"say" | b"act" | b"new" | b"list" | b"show" | b"page" | b"meet", b"--json") => continue,
+                    (b"meet", b"--close") => {
+                        cl = true;
+                        continue;
+                    }
+                    (b"meet", b"--step" | b"--option" | b"--recommend" | b"--with") | (b"goal", b"--owner" | b"--due" | b"--when") => {
+                        let v = arg(&mut it)?;
+                        match x.as_slice() {
+                            b"--step" => mst = v,
+                            b"--recommend" => mrc = v,
+                            b"--option" => mop.push(self.task_text(&v, PEND_MAX, false)?.0),
+                            b"--with" => wi = self.sh.addr_here(&v),
+                            b"--owner" => og = self.sh.addr_here(&v),
+                            b"--due" => od = v,
+                            _ => ow = v,
+                        }
+                        continue;
+                    }
+                    (b"shot", b"--base64" | b"--path") => {
+                        sm = x[2..].to_vec();
+                        continue;
+                    }
+                    (b"list" | b"show", b"--all") => {
+                        self.flags.push("all");
+                        continue;
+                    }
+                    (b"list", b"--state" | b"--since" | b"--find") => {
+                        let v = arg(&mut it)?;
+                        match x.as_slice() {
+                            b"--state" if !matches!(v.as_slice(), b"new" | b"doing" | b"review" | b"verify" | b"done") => return die("usage", bb!("--state 只能是 new、doing、review、verify、done：", v)),
+                            b"--state" => lst = v,
+                            b"--since" => match std::str::from_utf8(&v).ok().and_then(|x| crate::since_arg(self.sh.now() as f64, x)) {
+                                Some(t) => lsn = t.into_bytes(),
+                                None => return die("usage", bb!("--since 寫成 分鐘m、小時h 或 天d（例如 2h）：", v)),
+                            },
+                            _ => find = v,
+                        }
+                        continue;
+                    }
                     (b"new", b"--private") | (b"new", b"--by-owner") | (b"take", b"--off") | (b"done", b"--all") | (b"done", b"--met") => {
                         self.flags.push(match x.as_slice() { b"--private" => "priv", b"--by-owner" => "bown", b"--off" => "off", b"--all" => "all", _ => "met" });
                         continue;
                     }
-                    (b"set", b"--from" | b"--file" | b"--read" | b"--how" | b"--machine" | b"--tree") => return Err(Stop::Bail("set-sha")), // (a sha's set: bash's)
+                    (b"set", b"--from" | b"--file" | b"--read" | b"--how" | b"--machine" | b"--tree") => {
+                        let v = arg(&mut it)?;
+                        let bad_m = v.is_empty() || v[0] == b'.' || v[0] == b'-' || v.iter().any(|&c| !(c.is_ascii_alphanumeric() || b"._-".contains(&c)));
+                        match x.as_slice() {
+                            b"--from" => self.so.fr = v,
+                            b"--file" => self.so.ff = v,
+                            b"--read" => self.so.rd = v,
+                            b"--how" if v != b"read" => return die("usage", "--how 只能是 read".into()),
+                            b"--how" => self.so.hw = v,
+                            b"--machine" if bad_m => return die("usage", bb!("--machine 只能是機器名稱：", v)),
+                            b"--machine" => self.so.mc = v,
+                            _ if v.is_empty() || v.iter().any(|&c| !(c.is_ascii_digit() || (b'a'..=b'f').contains(&c))) => return die("usage", bb!("tree 只能是十六進位：", v)),
+                            _ => self.so.tre = v,
+                        }
+                        continue;
+                    }
                     (b"new", b"--channel" | b"--from-msg" | b"--to") => {
                         let v = arg(&mut it)?;
                         match x.as_slice() {
@@ -1862,13 +1991,22 @@ impl<'a> Run<'a> {
         if su == b"act" {
             if let Some(x) = self.wt.strip_prefix(b"review:") {
                 if x.is_empty() || !x.iter().all(u8::is_ascii_hexdigit) {
-                    // (#275) a file sent for review: its whole sha256, read here (one not there: bash says so, in its own words)
-                    let Ok(fh) = std::fs::File::open(p(x)) else { return Err(Stop::Bail("review-file")) };
+                    // (#275) a file sent for review: its whole sha256, read here (file_hash)
+                    let fh = std::fs::metadata(p(x)).ok().filter(|m| m.is_file()).and_then(|_| std::fs::File::open(p(x)).ok());
+                    let Some(fh) = fh else { return die("not_found", bb!("沒有這個檔（或讀不了）：", x)) };
                     let h = sha256_of(fh);
                     self.rvf = last_part(x).to_vec();
                     self.wt = bb!("review:", &h[..h.len().min(64)]);
+                    for k in 0..args.len().saturating_sub(1) {
+                        if args[k] == b"--wait" {
+                            args[k + 1] = self.wt.clone();
+                        }
+                    }
                 }
             }
+        }
+        if far {
+            return self.far_task(su, args);
         }
         match su {
             b"say" => self.say_cmd(),
@@ -1877,7 +2015,66 @@ impl<'a> Run<'a> {
             b"take" => self.take_cmd(),
             b"set" => self.set_cmd(),
             b"done" => self.done_cmd(),
-            _ => Err(Stop::Bail("usage")),
+            b"list" => {
+                if self.np != 0 {
+                    return usage();
+                }
+                let k = crate::Kit::from_env();
+                put(false, &k.task_list(self.json, self.flag("all"), &find, &lst, &lsn));
+                Ok(())
+            }
+            b"show" => {
+                if self.np != 1 {
+                    return usage();
+                }
+                let p1 = self.p1.clone();
+                self.task_n(&p1)?;
+                let k = crate::Kit::from_env();
+                if self.json {
+                    put(false, &k.task_show(&self.tn).unwrap_or_default());
+                } else {
+                    let h = crate::card::Here { mach: self.sh.office_get("machine"), ..Default::default() };
+                    put(false, &self.card().text(&crate::card::Ctx::new(k.now), &h, self.flag("all")).unwrap_or_default());
+                }
+                Ok(())
+            }
+            b"goal" => self.goal_cmd(&og, &od, &ow),
+            b"shot" => self.shot_cmd(&sm),
+            b"meet" => {
+                // (a meeting's agents: "a,b," as bash reads them, its trailing commas gone)
+                let w = wi.iter().rposition(|&c| c != b',').map_or(&wi[..0], |e| &wi[..e + 1]).to_vec();
+                let w = if wi.is_empty() { wi.clone() } else { w };
+                self.meet_cmd(cl, &w, &mst, &mop, &mrc)
+            }
+            b"mine" | b"page" => {
+                if su == b"mine" && self.np != 0 {
+                    return usage();
+                }
+                if self.htab.is_empty() {
+                    return Ok(());
+                }
+                let k = crate::Kit::from_env();
+                let hhave = if far_tab(&self.htab) { env("KIT_TAB_TASK") } else { self.sh.tab_get(&self.htab, b"task") };
+                let h = crate::card::Here { htab: self.htab.clone(), hagent: self.hagent.clone(), hhave, ..Default::default() };
+                let mut o = B::new();
+                if su == b"mine" {
+                    for l in crate::stop::mine(&k, &h) {
+                        o.extend(l.iter().map(|&c| if c == 0x1f { b'\t' } else { c }));
+                        o.push(b'\n');
+                    }
+                } else {
+                    let c = crate::card::Ctx::new(k.now);
+                    for (n, d) in k.task_files() {
+                        for l in Card::from_bytes(&n, &d).page(&c, &h) {
+                            o.extend_from_slice(&l);
+                            o.push(b'\n');
+                        }
+                    }
+                }
+                put(self.json, &o); // (page --json: bash's json_mode sent it to stderr)
+                Ok(())
+            }
+            _ => usage(),
         }
     }
 
@@ -2717,27 +2914,6 @@ impl<'a> Run<'a> {
         (1..=a.len() as i64).filter(|j| !dn.contains(j) && has(&bb!(",", a[*j as usize - 1], ","), &kk)).collect()
     }
     fn act_new(&mut self, nk: i64) -> R<()> {
-        // a split-work meeting this tab opened and still open, settled by handing a piece out: not here (split_chan)
-        if !self.to.is_empty() && !self.htab.is_empty() {
-            let d = self.data();
-            let (mut mn, mut open) = (0i64, std::collections::BTreeSet::<i64>::new());
-            for l in lines(&d) {
-                let (f, ok) = fields(l);
-                if ok && f[1] == b"meet" {
-                    mn += 1;
-                    if f[4] == "分工".as_bytes() && f[3] == self.htab.as_slice() {
-                        open.insert(mn);
-                    }
-                } else if ok && f[1] == b"meetend" {
-                    if let Some(j) = k0(fd(&f, 5)) {
-                        open.remove(&j);
-                    }
-                }
-            }
-            if !open.is_empty() {
-                return Err(Stop::Bail("split-meeting"));
-            }
-        }
         let (np, p2, dd) = (self.np, self.p2.clone(), self.dd);
         if np >= 3 && !dd && digits(&p2) && !(p2.len() > 9 || n10(&p2) < 1 || n10(&p2) > nk) {
             let v = n(n10(&p2));
@@ -2800,6 +2976,30 @@ impl<'a> Run<'a> {
         if no > many {
             self.warn(bb!("提醒：任務 #", self.tn, " 已有 ", n(no), " 個沒做完的行動；跟這張卡不同的事，請 kit task new 另開一張（一件事一張卡，#90）"));
         }
+        // the taker hands a piece out: its open split-work meeting (task_split) is settled
+        let mut sm = None;
+        if !to.is_empty() && !self.htab.is_empty() {
+            let d = self.data();
+            let (mut mn, mut open) = (0i64, std::collections::BTreeSet::<i64>::new());
+            for l in lines(&d) {
+                let (f, ok) = fields(l);
+                if ok && f[1] == b"meet" {
+                    mn += 1;
+                    if f[4] == "分工".as_bytes() && f[3] == self.htab.as_slice() {
+                        open.insert(mn);
+                    }
+                } else if ok && f[1] == b"meetend" {
+                    open.remove(&n10(fd(&f, 5)));
+                }
+            }
+            sm = open.into_iter().next();
+        }
+        if let Some(m) = sm {
+            self.add(b"meetend", &bb!(tx, "（", to, "）"), &n(m), None, b"")?;
+            self.meet_unqueue(m);
+            let (ch, tn) = (self.chan(), self.tn.clone());
+            self.split_chan(&ch, &tn, &bb!("分工：", tx, "（", to, "）"));
+        }
         self.wsay = B::new();
         if !self.wt.is_empty() {
             self.task_wait(nk + 1)?;
@@ -2811,6 +3011,9 @@ impl<'a> Run<'a> {
             let a = if ks.is_empty() { B::new() } else { bb!("（等 #", replace_all(&ks, b",", "、#".as_bytes()), " 做完）") };
             let w = if self.wt.is_empty() { B::new() } else { bb!("（等 ", self.wait_show(&bb!(self.wkind, ":", self.wkey)), self.wsay, "）") };
             self.say(bb!("任務 #", self.tn, " 記下行動 #", n(nk + 1), "：", tx, a, w));
+            if sm.is_some() {
+                self.say(bb!("分工會議收了：", tx, "（", to, "）"));
+            }
         }
         Ok(())
     }
@@ -3092,11 +3295,8 @@ impl<'a> Run<'a> {
         self.flags.contains(&f)
     }
     fn new_cmd(&mut self, w0: &[u8]) -> R<()> {
-        if !self.fm.is_empty() {
-            return Err(Stop::Bail("from-msg")); // (--from-msg: a channel's message, bash's)
-        }
         let (tx, _) = self.task_text(w0, PEND_MAX, false)?;
-        let (ch, to) = (self.ch.clone(), self.to.clone());
+        let (ch, to, fm) = (self.ch.clone(), self.to.clone(), self.fm.clone());
         if !ch.is_empty() && !valid_name(&ch) {
             return die("usage", bb!("頻道名稱只能有小寫英文字母、數字、-：", ch));
         }
@@ -3104,8 +3304,24 @@ impl<'a> Run<'a> {
             Self::who_or_die(&to)?;
             self.reach_or_die(&to, false)?;
         }
-        let tc = if !ch.is_empty() { ch } else { self.task_chan() };
+        // --from-msg: a channel's question made a card (checked before anything is written)
+        let cm = if fm.is_empty() {
+            None
+        } else if ch.is_empty() {
+            return die("usage", "--from-msg 要跟 --channel 一起給（哪個頻道的訊息）".into());
+        } else {
+            Some(self.chan_msg(&ch, &fm)?)
+        };
+        let tc = if !ch.is_empty() { ch.clone() } else { self.task_chan() };
         self.task_make(&tx, &tc)?;
+        if let Some(m) = &cm {
+            let who = if !m.1.is_empty() { m.1.clone() } else if !m.2.is_empty() { m.2.clone() } else { "使用者".as_bytes().to_vec() };
+            let id = n(n10(&fm));
+            self.add(b"reply", &bb!("「", m.3, "」（#", ch, " 的訊息 #", id, "，", who, " 說的）"), b"", None, b"")?;
+            let tf = self.tf.clone();
+            self.chan_reply(&ch, &id, &bb!("開成任務 #", self.tn), m)?;
+            self.tf = tf;
+        }
         if self.flag("priv") {
             self.add(b"set", b"1", b"private", None, b"")?;
         }
@@ -3118,7 +3334,7 @@ impl<'a> Run<'a> {
             if !t.is_empty() {
                 self.take_tab(&t, &self.tn.clone());
             }
-        } else {
+        } else if cm.is_none() {
             self.task_split()?;
         }
         if self.json {
@@ -3244,13 +3460,7 @@ impl<'a> Run<'a> {
         if ch.is_empty() {
             return Ok(());
         }
-        let ag = self.chan_conf().into_iter().find(|x| x.0 == ch).map(|x| x.2).unwrap_or_default();
-        let mut a: Vec<B> = Vec::new();
-        for x in ag.split(|&c| c == b',') {
-            if x.iter().any(|&c| !is_space(c)) && x != self.hagent.as_slice() && !a.iter().any(|y| y == x) && a.len() < 6 {
-                a.push(x.to_vec());
-            }
-        }
+        let a = self.split_members(&ch, &self.hagent);
         if a.is_empty() {
             return Ok(());
         }
@@ -3348,12 +3558,119 @@ impl<'a> Run<'a> {
             }
             b"title" => self.task_text(&w2, PEND_MAX, false)?.0,
             b"goal" | b"verify" | b"why" | b"bounds" => self.task_text(&w2, TASK_MAX, false)?.0,
-            b"sent" | b"reviewed" | b"live" => return Err(Stop::Bail("set-sha")), // (a sha, a file's hash, git: bash's)
+            b"sent" | b"reviewed" | b"live" => {
+                if self.np > 3 {
+                    return usage();
+                }
+                let (s1, t1, f1, ft1, how) = self.task_shas(&p2)?;
+                let mut tx = s1.clone();
+                if !t1.is_empty() || !f1.is_empty() || !how.is_empty() {
+                    tx = bb!(tx, " ", if t1.is_empty() { b"-".to_vec() } else { t1 });
+                }
+                if !f1.is_empty() || !how.is_empty() {
+                    tx = bb!(tx, " ", if f1.is_empty() { b"-".to_vec() } else { f1 }, " ", if ft1.is_empty() { b"-".to_vec() } else { ft1 });
+                }
+                if !how.is_empty() {
+                    tx = bb!(tx, " ", how);
+                }
+                if p2 == b"live" {
+                    let mc = self.so.mc.clone();
+                    self.add(b"set", &tx, &bb!("live:", mc), None, b"")?;
+                    self.say(bb!("任務 #", self.tn, " 的 live（", mc, "）改成：", s1));
+                } else {
+                    self.add(b"set", &tx, &p2, None, b"")?;
+                    self.say(bb!("任務 #", self.tn, " 的 ", p2, " 改成：", s1));
+                }
+                return Ok(());
+            }
             _ => return usage(),
         };
         self.add(b"set", &tx, &p2, None, b"")?;
         self.say(bb!("任務 #", self.tn, " 的 ", p2, " 改成：", tx));
         Ok(())
+    }
+    /// task_sha [SHA] : (TSHA, TTREE): a commit (7 to 40 hex; none: this folder's git HEAD), the whole sha when git here knows it
+    /// (SHA:TREE: that tree); file:<hex>: a file's sha256, file:<its first 8>, no tree
+    fn task_sha(v: &[u8]) -> R<(B, B)> {
+        if let Some(h) = v.strip_prefix(b"file:") {
+            if h.is_empty() || !h.iter().all(u8::is_ascii_hexdigit) {
+                return die("usage", bb!("file: 後面只能是十六進位：", h));
+            }
+            if h.len() < 8 {
+                return die("usage", bb!("file: 後面至少 8 位：", h));
+            }
+            return Ok((bb!("file:", h[..8].to_ascii_lowercase()), B::new()));
+        }
+        let (mut v, t) = match v.iter().position(|&c| c == b':') {
+            Some(i) => {
+                let t = v[i + 1..].to_vec();
+                if t.is_empty() || t.iter().any(|&c| !(c.is_ascii_digit() || (b'a'..=b'f').contains(&c))) {
+                    return die("usage", bb!("tree 只能是十六進位：", t));
+                }
+                (v[..i].to_vec(), t)
+            }
+            None => (v.to_vec(), B::new()),
+        };
+        if v.is_empty() {
+            v = git(None, &[b"rev-parse", b"HEAD"]).ok_or(()).or_else(|_| die("no-git", "這個資料夾不在 git repo 裡：給 sha（kit task set N sent <sha>）".into()))?;
+        }
+        if !v.iter().all(u8::is_ascii_hexdigit) || v.len() < 7 || v.len() > 40 {
+            return die("usage", bb!("sha 只能是 7 到 40 位的十六進位：", v));
+        }
+        let f = git(None, &[b"rev-parse", b"--verify", b"--quiet", &bb!(v, "^{commit}")]).unwrap_or_default();
+        let sha = if f.is_empty() { v } else { f }.to_ascii_lowercase();
+        let tree = if t.is_empty() { git(None, &[b"rev-parse", b"--verify", b"--quiet", &bb!(sha, "^{tree}")]).unwrap_or_default() } else { t };
+        Ok((sha, tree))
+    }
+    /// task_shas sent|reviewed|live : (S1, T1, F1, FT1, HOW), so.mc this machine for live when none
+    fn task_shas(&mut self, what: &[u8]) -> R<(B, B, B, B, B)> {
+        let so = &mut self.so;
+        if !(so.mc.is_empty() && so.fr.is_empty() && so.rd.is_empty()) && what != b"live" {
+            return die("usage", "--machine、--from、--read 只給 live".into());
+        }
+        let mut how = so.hw.clone();
+        let mut p3 = self.p3.clone();
+        if !so.rd.is_empty() {
+            if !p3.is_empty() {
+                return die("usage", "給了 --read 就不給 sha".into());
+            }
+            if !so.ff.is_empty() {
+                return die("usage", "--read 不能跟 --file 一起".into());
+            }
+            how = b"read".to_vec();
+            if std::fs::metadata(p(&so.rd)).is_ok_and(|m| m.is_dir()) {
+                let h = git(Some(&so.rd), &[b"rev-parse", b"--verify", b"--quiet", b"HEAD"]).filter(|h| !h.is_empty());
+                let Some(h) = h else { return die("no-git", bb!("不是 git repo（或還沒有 commit）：", so.rd)) };
+                p3 = bb!(h, ":", git(Some(&so.rd), &[b"rev-parse", b"HEAD^{tree}"]).unwrap_or_default());
+            } else {
+                so.ff = so.rd.clone();
+            }
+        }
+        if !so.ff.is_empty() {
+            if !p3.is_empty() {
+                return die("usage", "給了 --file 就不給 sha".into());
+            }
+            if !so.fr.is_empty() {
+                return die("usage", "--file 不能跟 --from 一起".into());
+            }
+            let fh = std::fs::metadata(p(&so.ff)).ok().filter(|m| m.is_file()).and_then(|_| std::fs::File::open(p(&so.ff)).ok());
+            let Some(fh) = fh else { return die("not_found", bb!("沒有這個檔（或讀不了）：", so.ff)) };
+            let h = sha256_of(fh);
+            p3 = bb!("file:", &h[..h.len().min(8)]);
+        }
+        let (s1, tt) = Self::task_sha(&p3)?;
+        let t1 = if so.tre.is_empty() { tt } else { so.tre.clone() };
+        let (mut f1, mut ft1) = (B::new(), B::new());
+        if !so.fr.is_empty() {
+            (f1, ft1) = Self::task_sha(&so.fr)?;
+            if f1.starts_with(b"file:") {
+                return die("usage", bb!("--from 只能是 commit：", so.fr));
+            }
+        }
+        if what == b"live" && so.mc.is_empty() {
+            so.mc = self.sh.this_machine();
+        }
+        Ok((s1, t1, f1, ft1, how))
     }
     fn done_cmd(&mut self) -> R<()> {
         let p1 = self.p1.clone();
@@ -3399,8 +3716,8 @@ impl<'a> Run<'a> {
             if k.iter().any(|&c| !(c.is_ascii_alphanumeric() || b"._-".contains(&c))) || !self.pd.join(p(&k)).is_file() {
                 continue;
             }
-            if self.kit(&[b"pending", b"done", &k], &[("QUIET", b"1")]) {
-                yq.push(k);
+            if Run::new(self.sh, true, true).pending_done(std::slice::from_ref(&k)).is_ok() {
+                yq.push(k); // (as bash's ( QUIET=1 cmd_pending done K ) >/dev/null 2>&1)
             }
         }
         let mut keys = vec![bb!("task:", self.tn, ":patrol")];

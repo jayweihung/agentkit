@@ -1,6 +1,6 @@
 //! kit-rs: what unix/kit runs instead of its own bash for a few commands (it checks --commit first): reads, kit task say/act/new/take/set/done, kit task stopcheck, kit pending add/done/notify and kit event.
 //! Exit 3: not done here (unix/kit then does it itself).
-use kit_rs::{since_arg, Kit};
+use kit_rs::Kit;
 use std::io::Write;
 
 fn out(b: &[u8]) -> ! {
@@ -8,14 +8,18 @@ fn out(b: &[u8]) -> ! {
     let _ = o.write_all(b).and_then(|_| o.flush());
     std::process::exit(0)
 }
-fn not_here(code: &'static str) -> ! {
-    std::process::exit(kit_rs::task_w::fallback(code))
+fn out_code(b: &[u8], c: i32) -> ! {
+    let mut o = std::io::stdout().lock();
+    let _ = o.write_all(b).and_then(|_| o.flush());
+    std::process::exit(c)
 }
 
 fn main() {
     let raw: Vec<Vec<u8>> = std::env::args_os().skip(1).map(|a| a.into_encoded_bytes()).collect();
-    if raw.len() >= 2 && raw[0] == b"task" && matches!(raw[1].as_slice(), b"say" | b"act" | b"new" | b"take" | b"set" | b"done") {
-        std::process::exit(kit_rs::task_w::main(&raw[1..])); // a write: its words straight out; 3: not done (unix/kit does it)
+    // (kit status's, kit office patrol's own forms of task list: below)
+    let special = matches!(raw.iter().map(|x| x.as_slice()).collect::<Vec<_>>().as_slice(), [b"task", b"list", b"--patrol" | b"--autodone" | b"--status"] | [b"task", b"list", b"--status", b"--lite"]);
+    if !raw.is_empty() && raw[0] == b"task" && !special && !(raw.len() >= 2 && matches!(raw[1].as_slice(), b"stopcheck" | b"sendcheck" | b"check-commit")) {
+        std::process::exit(kit_rs::task_w::main(&raw[1..])); // its words straight out; 3: not done (unix/kit does it)
     }
     if raw.len() >= 2 && raw[0] == b"task" && raw[1] == b"stopcheck" {
         std::process::exit(kit_rs::stop::main(&raw[2..])); // 4: said_nudge left to unix/kit (stop.rs)
@@ -36,11 +40,23 @@ fn main() {
     let a: Vec<&str> = a.iter().map(|s| s.as_str()).collect();
     // the cards on another machine (office.conf tasks=, TASK_ON; KIT_TASKS_HERE: asked from there): bash forwards it (unix/kit
     // hands these over before it looks, #291; task list --status, pending --lines: kit status's parts, this machine's own)
-    let read = matches!(a.as_slice(), ["task", "list" | "show", ..] | ["pending"] | ["pending", "--json"]) && !a.iter().any(|x| matches!(*x, "--status" | "--patrol" | "--autodone"));
+    let read = matches!(a.as_slice(), ["pending"] | ["pending", "--json"]);
     if read && std::env::var_os("KIT_TASKS_HERE").map_or(true, |v| v.is_empty()) {
-        let on = a[0] == "task" && std::env::var_os("TASK_ON").is_some_and(|v| !v.is_empty());
-        if on || !kit_rs::sh::Sh::new(Kit::from_env().conf).office_get("tasks").is_empty() {
-            not_here("far-cards")
+        let sh = kit_rs::sh::Sh::new(Kit::from_env().conf);
+        if !sh.office_get("tasks").is_empty() {
+            // pend_far: the questions are with the cards: their list there; the text one: this machine's own after it
+            let json = a.len() == 2;
+            let o = kit_rs::task_w::far::far_pending(&sh, json).unwrap_or_else(|c| std::process::exit(c));
+            let mut b = if o.is_empty() { Vec::new() } else { [&o[..], b"\n"].concat() };
+            if !json {
+                let k = Kit::from_env().pend_prune();
+                if !kit_rs::pending::ids(&k.pend_dir()).is_empty() {
+                    let h = kit_rs::sh::cmd_out("hostname", &["-s"]).or_else(|| kit_rs::sh::cmd_out("uname", &["-n"])).unwrap_or_default();
+                    b.extend_from_slice(&["【這台（".as_bytes(), &h, "）的】\n".as_bytes()].concat());
+                    b.extend_from_slice(&k.pending_text());
+                }
+            }
+            out(&b)
         }
     }
     match a.as_slice() {
@@ -55,53 +71,22 @@ fn main() {
             out(&Kit::from_env().task_patrol(&p))
         }
         ["task", "list", "--autodone"] => out(&Kit::from_env().task_autodone()),
-        ["task", "list", rest @ ..] if !rest.contains(&"--status") => {
-            let k = Kit::from_env();
-            let (mut json, mut all, mut find, mut lst, mut lsn) = (false, false, "", "", String::new());
-            let mut i = 0;
-            while i < rest.len() {
-                match rest[i] {
-                    "--json" => json = true,
-                    "--all" => all = true,
-                    "--find" | "--state" | "--since" if i + 1 < rest.len() => {
-                        let v = rest[i + 1];
-                        match rest[i] {
-                            "--find" => find = v,
-                            "--state" if matches!(v, "new" | "doing" | "review" | "verify" | "done") => lst = v,
-                            "--since" => lsn = since_arg(k.now, v).unwrap_or_else(|| not_here("read-since")),
-                            _ => not_here("read-usage"),
-                        }
-                        i += 1;
-                    }
-                    _ => not_here("read-usage"),
-                }
-                i += 1;
-            }
-            out(&k.task_list(json, all, find.as_bytes(), lst.as_bytes(), lsn.as_bytes()))
-        }
-        ["task", "show", rest @ ..] => {
-            let (mut n, mut json) = (None, false);
-            for x in rest {
-                match *x {
-                    "--json" => json = true,
-                    "--all" => {}
-                    v if n.is_none() && !v.is_empty() && v.len() <= 9 && v.bytes().all(|c| c.is_ascii_digit()) => n = Some(v),
-                    _ => not_here("read-usage"),
-                }
-            }
-            let (Some(n), true) = (n, json) else { not_here("read-usage") };
-            let n = n.trim_start_matches('0');
-            let n = if n.is_empty() { "0" } else { n };
-            match Kit::from_env().task_show(n.as_bytes()) {
-                Some(o) => out(&o),
-                None => not_here("read-no-card"),
-            }
-        }
         ["task", "list", "--status"] => out(&Kit::from_env().task_status(false)),
         ["task", "list", "--status", "--lite"] => out(&Kit::from_env().task_status(true)),
         ["pending", "--lines"] => out(&Kit::from_env().pending_lines()),
         ["pending", "--json"] => out(&Kit::from_env().pend_prune().pending_json()),
-        ["pending"] => out(&Kit::from_env().pend_prune().pending_text()),
-        _ => not_here("read-usage"),
+        ["pending"] | ["pending", "list", ..] => out(&Kit::from_env().pend_prune().pending_text()),
+        ["pending", "answer" | "undo" | "sign-message", ..] => std::process::exit(3), // (unix/kit's, not handed over)
+        ["pending", ..] => {
+            // a word kit pending does not take: its usage (--json: on stdout too, as JSON)
+            let m = include_str!("pending_use.txt");
+            eprintln!("kit: {m}");
+            if a.get(1) == Some(&"--json") {
+                let j = |x: &str| String::from_utf8_lossy(&kit_rs::sh::json_s(x.as_bytes())).into_owned();
+                out_code(format!("{{\"error\": {{\"code\": \"usage\", \"message\": {}}}}}\n", j(m)).as_bytes(), 1)
+            }
+            std::process::exit(1)
+        }
+        _ => std::process::exit(3), // (nothing unix/kit hands over)
     }
 }

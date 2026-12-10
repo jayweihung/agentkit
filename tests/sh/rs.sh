@@ -166,7 +166,8 @@ check "kit office patrol, mine: with kit-rs's cards the same output and files as
 o=$(cd "$T" && AGENTKIT_CONFIG=$C TZ=UTC KIT_RS_NOW=$((B0 + 4000)) "$RS" task show 11 --json)
 check "kit-rs: cut UTF-8 and bad bytes kept as they are, the stuck line with the reply's time here" 'printf "%s" "$o" | grep -qF "等 t9 回（dev，t9 $(TZ=UTC date -r $((B0 + 703)) +%H:%M 2>/dev/null || TZ=UTC date -d @$((B0 + 703)) +%H:%M) 回了：" && LC_ALL=C grep -q "$(printf "\377\376")" <(AGENTKIT_CONFIG=$C "$RS" task show 5 --json)'
 o=$(AGENTKIT_CONFIG=$C "$RS" task show 99 --json 2>/dev/null); r=$?
-check "kit-rs: no such card, a word it does not take: exit 3 (bash says it)" '[ $r = 3 ] && [ -z "$o" ] && { AGENTKIT_CONFIG=$C "$RS" task frob >/dev/null 2>&1; [ $? = 3 ]; }'
+e=$(AGENTKIT_CONFIG=$C "$RS" task frob 2>&1 >/dev/null); r2=$?
+check "kit-rs: no such card, a word kit task does not take: bash's words, exit 1" '[ $r = 1 ] && [ "$o" = "{\"error\": {\"code\": \"not_found\", \"message\": \"沒有任務 #99（打 kit task list 看有哪些）\"}}" ] && [ $r2 = 1 ] && [ "$e" = "kit: $(cat "$RSD/src/task_use.txt")" ]'
 
 # ---------- the switch in unix/kit: kit-rs of this commit only; KIT_RS=off; KIT_RS_CHECK ----------
 a=$(AGENTKIT_CONFIG=$C KIT_RS=$RS KIT_RS_CHECK=1 KIT_RS_CHECK_LOG=$T/one.log "$KIT" task list --json 2>"$T/one.err")

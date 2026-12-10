@@ -3,7 +3,8 @@
 //! unix/kit runs it after its own side actions (pend_expire, pend_autocheck, push_auto_bg, herdr_state idle, herdr_said) and
 //! does what comes after: kit_behind (the text list), herdr_state working (a block). Exit 4 (--hook, a transcript to read):
 //! said_nudge and the rest are bash's, stdout "K LF the block line" (K: what is left, tab.tsv's stopcheck). Exit 3 (nothing
-//! written): the cards on another machine, a split meeting due here or one no one answered (split_due, split_close: bash).
+//! written): a tab only a parent process knows. The cards on another machine: its stopcheck there (task_far). A split meeting due on a card this tab took is opened first, one no one answered in
+//! ten minutes closed (task_w::meet).
 
 use crate::card::{Card, Here, B};
 use crate::sh::*;
@@ -20,15 +21,21 @@ pub fn main(args: &[B]) -> i32 {
         match a.as_slice() {
             b"--hook" => hook = true,
             b"--json" => json = true,
-            _ => return fallback("read-usage"),
+            _ => {
+                // a word stopcheck does not take: kit task's usage (--json: on stdout too)
+                let m = include_str!("task_use.txt").as_bytes();
+                put(true, &cat(&[b"kit: ", m, b"\n"]));
+                if args.iter().take_while(|a| a.as_slice() != b"--").any(|a| a == b"--json") {
+                    put(false, &cat(&[b"{\"error\": {\"code\": \"usage\", \"message\": ", &json_s(m), b"}}\n"]));
+                }
+                return 1;
+            }
         }
     }
     let kit = Kit::from_env();
     let sh = Sh::new(kit.conf.clone());
     let env = |k: &str| std::env::var_os(k).map(|v| v.into_encoded_bytes()).unwrap_or_default();
-    if env("KIT_TASKS_HERE").is_empty() && !(env("TASK_ON").is_empty() && sh.office_get("tasks").is_empty()) {
-        return fallback("far-cards");
-    }
+    let far = env("KIT_TASKS_HERE").is_empty() && !(env("TASK_ON").is_empty() && sh.office_get("tasks").is_empty());
     let mut hin = B::new();
     if hook {
         let _ = std::io::stdin().read_to_end(&mut hin);
@@ -37,19 +44,21 @@ pub fn main(args: &[B]) -> i32 {
     let hhave = if far_tab(&htab) { env("KIT_TAB_TASK") } else { sh.tab_get(&htab, b"task") };
     let mut h = Here { htab, hagent, hhave, agents: B::new(), mach: sh.office_get("machine") };
     let mut out: Vec<B> = Vec::new();
-    if !h.htab.is_empty() {
-        if split_due(&kit, &h.htab) {
-            return fallback("split-due");
+    if far {
+        // the cards on another machine: its stopcheck lines for this tab, read back (task_far)
+        match crate::task_w::far::far_stopcheck(&sh, json) {
+            Ok(o) => out = o,
+            Err(c) => return c,
         }
+    } else if !h.htab.is_empty() {
+        crate::task_w::meet::split_due(&sh, &h.htab); // (a split meeting due on a card this tab took: opened now, or not needed)
         h.agents = sh.ask_agents();
         let c = kit.ctx();
         for (n, d) in kit.task_files() {
             out.extend(Card::from_bytes(&n, &d).left(&c, &h, false));
         }
         out.extend(chan_left(&kit, &h));
-        if out.iter().any(|l| l.split(|&c| c == US).nth(1) == Some(b"splitx")) {
-            return fallback("split-close");
-        }
+        crate::task_w::meet::split_close(&sh, &out); // (split work no one answered in ten minutes: closed, not left)
     }
     // what is left, for people (x: the ones whose wait came first) and as JSON (a); k: tab.tsv's stopcheck
     let (mut a, mut k, mut x, mut xm) = (B::new(), B::new(), Vec::<B>::new(), Vec::<B>::new());
@@ -118,7 +127,8 @@ pub fn main(args: &[B]) -> i32 {
         sh.tab_set(&h.htab, b"stopat", sh.now().to_string().as_bytes());
         if k.is_empty() && !s0.is_empty() && !active {
             let n = stop_commits(&s0, &h.htab);
-            if n > 0 && mine(&kit, &h).is_empty() {
+            let none = || if far { crate::task_w::far::far_mine(&sh).is_some_and(|o| o.is_empty()) } else { mine(&kit, &h).is_empty() };
+            if n > 0 && none() {
                 put(false, &block(format!("這一輪 commit 了 {n} 個，可是這格沒有接著還沒做完的任務卡：先 kit task new \"…\" --channel <頻道> 或 kit task take N，讓做的事對到卡（commit 訊息最後加 Task: N）").as_bytes()));
                 return 0;
             }
@@ -194,36 +204,6 @@ fn transcript(hin: &[u8]) -> Option<B> {
     None
 }
 
-/// split_due's test: a split due (a splitdue line, no splitend nor meeting 分工 after it) on a card not done, this tab's.
-fn split_due(kit: &Kit, htab: &[u8]) -> bool {
-    let Ok(r) = std::fs::read_dir(kit.task_dir()) else { return false };
-    r.filter_map(|e| e.ok()).any(|e| {
-        let nm = e.file_name().into_encoded_bytes();
-        if !nm.first().is_some_and(u8::is_ascii_digit) || !nm.ends_with(b".tsv") {
-            return false;
-        }
-        let d = std::fs::read(e.path()).unwrap_or_default();
-        let (mut due, mut tb, mut dn) = (0.0, B::new(), false);
-        for l in lines(&d) {
-            let f: Vec<&[u8]> = l.split(|&c| c == b'\t').collect();
-            if f.len() < 5 || !digits(f[0]) {
-                continue;
-            }
-            let x = |i: usize| f.get(i).copied().unwrap_or(b"");
-            if f[1] == b"splitdue" {
-                due = crate::awk::num(f[0]);
-                tb = f[3].to_vec();
-            }
-            if f[1] == b"splitend" || (f[1] == b"meet" && f[4] == "分工".as_bytes()) {
-                due = 0.0;
-            }
-            if f[1] == b"done" || (f[1] == b"set" && x(5) == b"state") {
-                dn = f[1] == b"done" || f[4] == b"done";
-            }
-        }
-        due != 0.0 && !dn && tb == htab
-    })
-}
 
 /// CHAN_AWK's left over each channel here (by name): your words in it sent to this tab or its agent, not answered yet.
 /// shortcut: the channels in byte order, as bash's glob has them in the C locale and on a Mac; another locale may sort - differently
@@ -334,7 +314,7 @@ fn stop_commits(s0: &[u8], htab: &[u8]) -> i64 {
 }
 
 /// kit task mine's lines (the cards this tab is on, not done)
-fn mine(kit: &Kit, h: &Here) -> Vec<B> {
+pub fn mine(kit: &Kit, h: &Here) -> Vec<B> {
     let c = crate::card::Ctx::new(kit.now);
     kit.task_files().iter().flat_map(|(n, d)| Card::from_bytes(n, d).left(&c, h, true)).collect()
 }
