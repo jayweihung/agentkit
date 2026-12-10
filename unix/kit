@@ -5277,10 +5277,10 @@ split_close() { # split_close : each "id US splitx US m US channel" line on stdi
 }
 wait_key() { # wait_key KIND KEY : WKEY, the key as kept (a sha in lowercase; time: unix seconds, HH:MM the next one today or
     # tomorrow, 今天|明天 HH:MM, M/D HH:MM this year, YYYY-MM-DD HH:MM; here), else usage (what a sender or an agent hands kit: checked here, not trusted)
-    local re1='^[0-9]{9,11}$' re2='^([01]?[0-9]|2[0-3]):([0-5][0-9])$' re3='^([0-9]{4})[-/]([0-9]{1,2})[-/]([0-9]{1,2})[ T]+([01]?[0-9]|2[0-3]):([0-5][0-9])$' re4='^([0-9]{1,2})/([0-9]{1,2}) +([01]?[0-9]|2[0-3]):([0-5][0-9])$' n h m d x bad="不對的鍵：$1:$2（ci、scratch、review：7 到 40 位的 sha；pr、deploy：PR 號碼；ask：kit pending 的名字、agent、格子或 <機器>/<格>；on：小寫英文字母、數字、-，最多 40 個字；act：<卡>#<行動>（同一張卡 #<行動>）；time：HH:MM、明天 HH:MM、12/10 15:30、2026-12-10 15:30 或 Unix 秒）"
+    local re1='^[0-9]{9,11}$' re2='^([01]?[0-9]|2[0-3]):([0-5][0-9])$' re3='^([0-9]{4})[-/]([0-9]{1,2})[-/]([0-9]{1,2})[ T]+([01]?[0-9]|2[0-3]):([0-5][0-9])$' re4='^([0-9]{1,2})/([0-9]{1,2}) +([01]?[0-9]|2[0-3]):([0-5][0-9])$' n h m d x bad="不對的鍵：$1:$2（ci、scratch、review：7 到 40 位的 sha，或檔案的整串 sha256（64 位）；pr、deploy：PR 號碼；ask：kit pending 的名字、agent、格子或 <機器>/<格>；on：小寫英文字母、數字、-，最多 40 個字；act：<卡>#<行動>（同一張卡 #<行動>）；time：HH:MM、明天 HH:MM、12/10 15:30、2026-12-10 15:30 或 Unix 秒）"
     WKEY=$2
     case $1 in
-        ci|scratch|review) case $2 in ""|*[!0-9a-fA-F]*) die_c usage "$bad";; esac; [ ${#2} -ge 7 ] && [ ${#2} -le 40 ] || die_c usage "$bad"
+        ci|scratch|review) case $2 in ""|*[!0-9a-fA-F]*) die_c usage "$bad";; esac; [ ${#2} -ge 7 ] && { [ ${#2} -le 40 ] || { [ "$1" = review ] && [ ${#2} -eq 64 ]; }; } || die_c usage "$bad"   # (review: a file's whole sha256 too, 0.32.42)
             WKEY=$(printf '%s' "$2" | tr 'A-F' 'a-f');;
         pr|deploy) case $2 in ""|0*|*[!0-9]*) die_c usage "$bad";; esac; [ ${#2} -le 9 ] || die_c usage "$bad";;   # (deploy: that PR live, kit event pr N deployed)
         ask) WKEY=$(addr_here "$2"); far_tab "$2" || case $2 in ""|.*|*[!A-Za-z0-9._-]*) die_c usage "$bad";; esac; [ ${#2} -le 64 ] || die_c usage "$bad";;   # (<machine>/<tab>: a tab there)

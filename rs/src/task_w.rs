@@ -2624,11 +2624,11 @@ impl<'a> Run<'a> {
     /// wait_key KIND KEY : wkey, the key as kept
     fn wait_key(&mut self, key: &[u8]) -> R<()> {
         let kind = self.wkind.clone();
-        let bad = || die::<()>("usage", bb!("不對的鍵：", kind, ":", key, "（ci、scratch、review：7 到 40 位的 sha；pr、deploy：PR 號碼；ask：kit pending 的名字、agent、格子或 <機器>/<格>；on：小寫英文字母、數字、-，最多 40 個字；act：<卡>#<行動>（同一張卡 #<行動>）；time：HH:MM、明天 HH:MM、12/10 15:30、2026-12-10 15:30 或 Unix 秒）"));
+        let bad = || die::<()>("usage", bb!("不對的鍵：", kind, ":", key, "（ci、scratch、review：7 到 40 位的 sha，或檔案的整串 sha256（64 位）；pr、deploy：PR 號碼；ask：kit pending 的名字、agent、格子或 <機器>/<格>；on：小寫英文字母、數字、-，最多 40 個字；act：<卡>#<行動>（同一張卡 #<行動>）；time：HH:MM、明天 HH:MM、12/10 15:30、2026-12-10 15:30 或 Unix 秒）"));
         self.wkey = key.to_vec();
         match kind.as_slice() {
             b"ci" | b"scratch" | b"review" => {
-                if key.is_empty() || !key.iter().all(u8::is_ascii_hexdigit) || key.len() < 7 || key.len() > 40 {
+                if key.is_empty() || !key.iter().all(u8::is_ascii_hexdigit) || key.len() < 7 || (key.len() > 40 && !(kind.as_slice() == b"review" && key.len() == 64)) {
                     return bad();
                 }
                 self.wkey = key.iter().map(|&c| if (b'A'..=b'F').contains(&c) { c + 32 } else { c }).collect();

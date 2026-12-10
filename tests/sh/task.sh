@@ -1567,7 +1567,7 @@ check "#261 --wait ci:<sha>: its result, then queued again (a rerun): waits for 
 任務 #1 記下行動 #1：等重跑（等 ci:abc1234，預計 40 分鐘內）
 任務 #1 記下行動 #2：等下一次（等 ci:def5678，預計 40 分鐘內，等下一次結果（之前的不算））
 任務 #1 記下行動 #3：等舊的（等 ci:def5678；已經紅了（HH:MM），不用等，現在就做（重跑同一個 sha：--wait ci:def5678@next 等下一次結果））
-kit: 不對的鍵：pr:3@next（ci、scratch、review：7 到 40 位的 sha；pr、deploy：PR 號碼；ask：kit pending 的名字、agent、格子或 <機器>/<格>；on：小寫英文字母、數字、-，最多 40 個字；act：<卡>#<行動>（同一張卡 #<行動>）；time：HH:MM、明天 HH:MM、12/10 HH:MM、2026-12-10 HH:MM 或 Unix 秒）
+kit: 不對的鍵：pr:3@next（ci、scratch、review：7 到 40 位的 sha，或檔案的整串 sha256（64 位）；pr、deploy：PR 號碼；ask：kit pending 的名字、agent、格子或 <機器>/<格>；on：小寫英文字母、數字、-，最多 40 個字；act：<卡>#<行動>（同一張卡 #<行動>）；time：HH:MM、明天 HH:MM、12/10 HH:MM、2026-12-10 HH:MM 或 Unix 秒）
 rc=1
 before: met	設等待前就到了：ci def5678 紅（HH:MM）	3|fail
 met	設等待前就到了：ci def5678 紅（HH:MM）	3|fail
