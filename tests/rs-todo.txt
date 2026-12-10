@@ -2,8 +2,8 @@
 # these cases are left to bash (kit-rs exits 3 before it writes or says anything); a line goes once kit-rs does it byte for
 # byte (tests/sh/rs.sh, tests/sh/rs-write.sh). A line kit-rs falls back on (exit 3) starts with its code, [code]: the test
 # runner counts each code kit-rs logs (KIT_RS_LOG) and is red on a code with no line here, or a [code] line that never fell back.
-kit office patrol: metrics_take, goals_check and what it prints (the text, --json) are bash's, and so is the command itself (kit-rs does its scans, rs_part, and its parts that write, rs_did: timeup, split-close, split-late, repeat, rca, boss-take, held, chan-scan, nudge, event-close, autodone, pend-expire, pend-autocheck, pend-howto, assigned, start-stuck, start-limit, review-fallback)
-office part: a part of kit office patrol that writes, with no tab kit-rs can tell (no KIT_RS_TOP from rs_did): bash does that part
+office patrol: improve_task= set and a source or its kit.yaml bash reads in its own way (its errors said each time it reads targets:): kit-rs exits 3 (metrics-odd; not in the tests), bash measures and prints it all
+office part: a part of kit office patrol that writes (bash's patrol, when kit-rs said 3 to all of it), with no tab kit-rs can tell (no KIT_RS_TOP from rs_did): bash does that part
 self-update: kit-rs of the commit installed taken from ~/src/kit-rs.git's kit-rs, its sha256 checked against approved.txt (approvals: the kit-rs line naming that commit) or its SHA256SUMS, else none and why (state rs why); a version marked KIT_NEEDS_RS=1 not gone to unless its kit-rs can be placed (rs_place check)
 task stopcheck: what it does besides the list stays unix/kit's, around kit-rs: before it pend_expire, pend_autocheck, push_auto_bg, herdr_state idle, herdr_said; after it kit_behind (the text list), herdr_state working (a block) and, with a transcript to read (kit-rs exit 4), said_nudge and the stopcheck key
 [compact-odd] compact: an address past ASCII (bash's [[:space:]] is the locale's) or one awk takes for a number ($1 != a compares numbers then), a time awk reads as hex, inf or nan, compact.tsv not a file kit-rs can read and replace (the shell's own words)
@@ -13,7 +13,7 @@ task stopcheck: what it does besides the list stays unix/kit's, around kit-rs: b
 describe, approve, export-self, run, install-deps, install-tool, init, uninstall, self-update: not in kit-rs (they lean on kit sync's sources, items and the tools' files; self-update's kit-rs and its sha256 check stay bash's, the line above)
 [mine-clear] office mine --clear: kept by bash (kit-rs says 3; kit-rs has the list, --json, --cleared)
 [mine-expire] office mine: a question's --default whose time came: bash answers it (pend_expire) and lists the rest
-[office-usage] office mine, channel list|show: words kit-rs does not take (bash says them)
+[office-usage] office mine, patrol, channel list|show: words kit-rs does not take (bash says them)
 [check-odd] kit check, check_dirs: what bash reads in its own way (a name with a new line, a source folder with a space or *?[, a reference with . [ ] * ^ $ \, a word bash would glob against files here, more than one name twice, a folder it cannot read, no mcp.awk next to unix/kit)
 [list-json] kit list --json: worked out by bash (cmd_list_json, list_fields for --fields, its errors); kit-rs gives the one list_cached kept, when nothing it reads changed since
 [push-args] kit push: sending, --dry-run and its usage errors are bash's (kit-rs does --status and --auto; --auto has unix/kit's own kit push --to send each source)

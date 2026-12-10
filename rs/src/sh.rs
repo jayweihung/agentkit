@@ -57,6 +57,12 @@ impl Sh {
         (self.has.borrow().clone(), if self.tell_old.get() { "old" } else { "" })
     }
 
+    /// what hc_has and tell_send knew before (a part bash runs in a subshell: what it learned is not kept)
+    pub fn hc_restore(&self, h: (String, &'static str)) {
+        *self.has.borrow_mut() = h.0;
+        self.tell_old.set(h.1 == "old");
+    }
+
     /// date +%s: KIT_RS_NOW (the tests' clock, their fake date gives bash the same), else the clock.
     pub fn now(&self) -> i64 {
         std::env::var("KIT_RS_NOW").ok().and_then(|v| v.parse::<f64>().ok()).map(|v| v as i64).unwrap_or_else(|| {

@@ -73,7 +73,7 @@ pub fn part_main(args: &[B]) -> i32 {
         return fallback("patrol-tab");
     }
     let a1 = args.get(1).map(|x| x.as_slice()).unwrap_or(b"");
-    let c = part(&sh, &mut r, args.first().map(|x| x.as_slice()).unwrap_or(b""), a1);
+    let c = part(&sh, &mut r, args.first().map(|x| x.as_slice()).unwrap_or(b""), a1, None);
     // the parts bash runs in its own shell (not a pipe's subshell): what hc_has, tell_send learned goes back to it (KIT_RS_HC, rs_did)
     if matches!(args.first().map(|x| x.as_slice()), Some(b"held" | b"pend-howto" | b"pend-expire" | b"pend-autocheck" | b"start-stuck" | b"start-limit" | b"review-fallback" | b"event-close" | b"repeat")) {
         if let Some(f) = std::env::var_os("KIT_RS_HC").filter(|v| !v.is_empty()) {
@@ -84,7 +84,9 @@ pub fn part_main(args: &[B]) -> i32 {
     c
 }
 
-fn part<'a>(sh: &'a Sh, r: &mut Run<'a>, name: &[u8], a1: &[u8]) -> i32 {
+/// a part (rs_did's NAME): what bash hands it on stdin is INP (none: read stdin)
+fn part<'a>(sh: &'a Sh, r: &mut Run<'a>, name: &[u8], a1: &[u8], inp: Option<&[u8]>) -> i32 {
+    let stdin_all = || inp.map(|x| x.to_vec()).unwrap_or_else(stdin_all);
     match Some(name) {
         Some(b"timeup") => timeup(r, &stdin_all()),
         Some(b"split-close") => {
@@ -200,8 +202,248 @@ fn part<'a>(sh: &'a Sh, r: &mut Run<'a>, name: &[u8], a1: &[u8]) -> i32 {
     }
 }
 
+extern "C" {
+    fn dup(fd: i32) -> i32;
+    fn dup2(a: i32, b: i32) -> i32;
+    fn close(fd: i32) -> i32;
+}
+fn flush() {
+    use std::io::Write;
+    let _ = std::io::stdout().lock().flush();
+}
+/// lines of OUT (fields US) whose second field is (or with NOT: is not) one of KINDS, as $(printf '%s\n' "$out" | awk ...)
+fn pick(out: &[u8], kinds: &[&[u8]], not: bool) -> B {
+    let mut o = B::new();
+    for l in out.split(|&c| c == b'\n') {
+        let k = l.split(|&c| c == US).nth(1).unwrap_or(b"");
+        if kinds.contains(&k) != not {
+            o.extend_from_slice(&bb!(l, "\n"));
+        }
+    }
+    while o.last() == Some(&b'\n') {
+        o.pop();
+    }
+    o
+}
+fn chomp(mut b: B) -> B {
+    while b.last() == Some(&b'\n') {
+        b.pop();
+    }
+    b
+}
+
+/// kit office patrol [--nudge] [--idle MIN] [--json] (unix/kit's cmd_office patrol, all of it, handed over first): 3: not done
+/// (words it does not take, metrics' sources read in bash's own way), nothing written or said
+pub fn patrol_main(args: &[B]) -> i32 {
+    let (mut json, mut nudge, mut idle) = (false, false, 120i64);
+    json |= args.iter().take_while(|a| *a != b"--").any(|a| a == b"--json");
+    let mut i = 0;
+    while i < args.len() {
+        match args[i].as_slice() {
+            b"--json" => {}
+            b"--nudge" => nudge = true,
+            b"--idle" if i + 1 < args.len() && digits(&args[i + 1]) && args[i + 1].len() <= 6 => {
+                i += 1;
+                idle = n10(&args[i]);
+            }
+            _ => return fallback("office-usage"),
+        }
+        i += 1;
+    }
+    let conf = match std::env::var_os("AGENTKIT_CONFIG").filter(|v| !v.is_empty()) {
+        Some(v) => PathBuf::from(v),
+        None => PathBuf::from(std::env::var_os("HOME").unwrap_or_default()).join(".config/agentkit"),
+    };
+    let sh = Sh::new(conf);
+    if env("KIT_RS_PID").is_empty() {
+        std::env::set_var("KIT_RS_PID", std::os::unix::process::parent_id().to_string()); // (unix/kit's $$, as rs_did gives it)
+    }
+    if sh.here_tab().is_none() {
+        use std::os::unix::ffi::OsStrExt;
+        std::env::set_var("KIT_RS_TOP", std::ffi::OsStr::from_bytes(&crate::hook::top_of_parents()));
+    }
+    let mut quiet = !env("QUIET").is_empty();
+    let fd3 = if json {
+        flush();
+        unsafe {
+            let s = dup(1);
+            dup2(2, 1);
+            s
+        }
+    } else {
+        -1
+    };
+    let mk = |q: bool| {
+        let mut r = Run::new(&sh, q, false);
+        let _ = r.here_tab();
+        r
+    };
+    let run = |name: &[u8], a1: &[u8], inp: Option<&[u8]>, q: bool| {
+        let mut r = mk(q);
+        part(&sh, &mut r, name, a1, inp)
+    };
+    // a part bash runs in a pipe's subshell: what hc_has and tell_send learned there is not kept
+    let sub = |name: &[u8], inp: Option<&[u8]>, q: bool| {
+        let h = sh.hc_learned();
+        let c = run(name, b"", inp, q);
+        sh.hc_restore(h);
+        c
+    };
+    if let Err(c) = super::metrics::metrics_take(&mut mk(quiet)) {
+        if fd3 >= 0 {
+            unsafe {
+                dup2(fd3, 1);
+            }
+        }
+        return fallback(c);
+    }
+    let pend = || {
+        for x in [&b"pend-expire"[..], b"pend-autocheck", b"pend-howto"] {
+            run(x, b"", None, quiet);
+        }
+    };
+    if json {
+        // (their words and warnings: nowhere, >/dev/null 2>&1)
+        flush();
+        let nul = std::fs::OpenOptions::new().write(true).open("/dev/null").ok();
+        use std::os::fd::AsRawFd;
+        let (o, e) = unsafe { (dup(1), dup(2)) };
+        if let Some(f) = &nul {
+            unsafe {
+                dup2(f.as_raw_fd(), 1);
+                dup2(f.as_raw_fd(), 2);
+            }
+        }
+        pend();
+        flush();
+        unsafe {
+            dup2(o, 1);
+            dup2(e, 2);
+            close(o);
+            close(e);
+        }
+        quiet = true;
+        std::env::set_var("QUIET", "1");
+    } else {
+        pend();
+    }
+    super::metrics::goals_check(&mut mk(quiet));
+    let ls = if sh.hc_path().is_some() { chomp(crate::office::hc_ls()) } else { B::new() };
+    let ls = bb!(ls, "\n");
+    run(b"start-stuck", b"", Some(&ls), quiet);
+    run(b"start-limit", b"", Some(&ls), quiet);
+    run(b"review-fallback", b"", None, quiet);
+    run(b"event-close", b"", None, quiet);
+    sub(b"autodone", None, quiet);
+    let k = crate::Kit::from_env();
+    let dw = String::from_utf8_lossy(&crate::office::down_win(&k)).into_owned();
+    let sec = |x: &str, d: f64| s(&env(x)).parse::<f64>().unwrap_or(d);
+    let pt = crate::card::Patrol { idle: (idle * 60) as f64, actidle: sec("TASK_ACTIDLE", 1800.0), evs: bb!(",", crate::office::event_kinds(&k)), down: dw.split_once('\t').map(|(a, b)| (awk::num(a.as_bytes()), awk::num(b.as_bytes()))), mine: !env("TASK_MINE").is_empty() };
+    let mut out = chomp(k.task_patrol(&pt));
+    let mut uw: Vec<B> = Vec::new();
+    for l in out.split(|&c| c == b'\n') {
+        let f: Vec<&[u8]> = l.split(|&c| c == US).collect();
+        if fd(&f, 1) == b"unwired" && !uw.iter().any(|x| x == fd(&f, 2)) {
+            uw.push(fd(&f, 2).to_vec());
+        }
+    }
+    uw.sort();
+    let uw = chomp(uw.join(&b'\n'));
+    let o1 = bb!(out, "\n");
+    sub(b"timeup", Some(&o1), quiet);
+    sub(b"split-close", Some(&o1), quiet);
+    run(b"split-late", b"", None, quiet);
+    let rp = pick(&out, &[b"repeat"], false);
+    run(b"repeat", b"", Some(&bb!(rp, "\n")), quiet);
+    let mut rj = B::new();
+    for l in rp.split(|&c| c == b'\n') {
+        let f = rd(l, 5);
+        if f[0].is_empty() {
+            continue;
+        }
+        rj.extend_from_slice(&bb!(if rj.is_empty() { "" } else { ", " }, "{\"id\": ", f[0], ", \"text\": ", json_s(&f[3]), ", \"count\": ", f[2], "}"));
+    }
+    let as_ = pick(&out, &[b"assigned"], false);
+    let hd = pick(&out, &[b"held"], false);
+    out = pick(&out, &[b"timeup", b"unwired", b"splitx", b"assigned", b"repeat", b"held"], true);
+    if !as_.is_empty() {
+        let h = sh.hc_learned();
+        let x = chomp(assigned(&mut mk(quiet), &bb!(as_, "\n")));
+        sh.hc_restore(h);
+        if !x.is_empty() {
+            out = if out.is_empty() { x } else { bb!(out, "\n", x) };
+        }
+    }
+    run(b"rca", b"", Some(&bb!(out, "\n")), quiet);
+    run(b"boss-take", b"", None, quiet);
+    if !hd.is_empty() {
+        run(b"held", b"", Some(&bb!(hd, "\n")), quiet);
+    }
+    let co = chomp(chan_scan(&mk(quiet), idle * 60));
+    let r = mk(quiet);
+    if json {
+        let mut js = B::new();
+        for l in out.split(|&c| c == b'\n') {
+            let f = rd(l, 12);
+            if f[0].is_empty() {
+                continue;
+            }
+            let (id, why, sn, x, nd, wk, wkey, wo) = (&f[0], &f[1], &f[2], &f[3], &f[6], &f[9], &f[10], &f[11]);
+            js.extend_from_slice(&bb!(if js.is_empty() { "" } else { ", " }, "{\"id\": ", id, ", \"why\": \"", why, "\", \"since\": ", sn, "000, \"text\": ", json_s(x)));
+            if why == b"overdue" {
+                js.extend_from_slice(&bb!(", \"k\": ", wk, ", \"wait\": ", json_s(wkey), ", \"over\": ", wo));
+            }
+            let esc = !matches!(why.as_slice(), b"ask" | b"meet") && digits(nd) && n10(nd) >= 2;
+            js.extend_from_slice(&bb!(", \"nudged\": ", nd, ", \"escalated\": ", if esc { "true" } else { "false" }, "}"));
+        }
+        for l in co.split(|&c| c == b'\n') {
+            let f = rd(l, 8);
+            if f[0].is_empty() {
+                continue;
+            }
+            let (ch, id, sn, x, nd) = (&f[0], &f[1], &f[2], &f[3], &f[5]);
+            let esc = digits(nd) && n10(nd) >= 2;
+            js.extend_from_slice(&bb!(if js.is_empty() { "" } else { ", " }, "{\"id\": null, \"why\": \"channel\", \"since\": ", sn, "000, \"text\": ", json_s(x), ", \"channel\": ", json_s(ch), ", \"msg\": ", id, ", \"lead\": ", json_s(&chan_lead(&r, ch)), ", \"nudged\": ", nd, ", \"escalated\": ", if esc { "true" } else { "false" }, "}"));
+        }
+        let mut ua = b"[".to_vec();
+        for (i, u) in uw.split(|&c| c == b'\n').filter(|u| !u.is_empty()).enumerate() {
+            ua.extend_from_slice(&bb!(if i > 0 { ", " } else { "" }, json_s(u)));
+        }
+        ua.push(b']');
+        flush();
+        use std::io::Write;
+        use std::os::fd::FromRawFd;
+        let mut f3 = unsafe { std::fs::File::from_raw_fd(fd3) };
+        let _ = f3.write_all(&bb!("{\"stuck\": [", js, "], \"unwired\": ", ua, ", \"repeats\": [", rj, "]}\n"));
+    } else {
+        if out.is_empty() && co.is_empty() {
+            r.say("（沒有卡住的任務）".as_bytes().to_vec());
+        } else {
+            if !out.is_empty() {
+                for l in out.split(|&c| c == b'\n') {
+                    let f = rd(l, 12);
+                    r.say(bb!("#", f[0], " ", f[4], "（", f[7], "起）：", f[3]));
+                }
+            }
+            if !co.is_empty() {
+                for l in co.split(|&c| c == b'\n') {
+                    let f = rd(l, 8);
+                    r.say(bb!("#", f[0], " 的問題 #", f[1], " 還沒回（", f[6], "起，負責 ", chan_lead(&r, &f[0]), "）：", f[3]));
+                }
+            }
+        }
+        if !uw.is_empty() {
+            r.say(bb!("還沒接上的事件：", uw.split(|&c| c == b'\n').collect::<Vec<_>>().join("、".as_bytes()), "（有行動在等，kit event 卻從沒收過這種）"));
+        }
+    }
+    if !nudge {
+        return 0;
+    }
+    run(b"nudge", &n(idle), Some(&bb!(out, "\n")), quiet)
+}
+
 impl Run<'_> {
-    fn on_card(&mut self, id: &[u8]) {
+    pub(crate) fn on_card(&mut self, id: &[u8]) {
         self.tn = id.to_vec();
         self.tf = self.td.join(format!("{}.tsv", s(id)));
     }
@@ -213,6 +455,10 @@ impl Run<'_> {
     /// ( ENVS cmd_X ARGS ) in a subshell: kit-rs ARGS (DIRECT: it does all bash would; else not tried), else unix/kit's (it said
     /// 3); its words straight out (QUIET as this one's) or not kept; its exit code
     fn kit_sub(&self, args: &[&[u8]], envs: &[(&str, &[u8])], keep: bool, direct: bool) -> i32 {
+        self.kit_sub_io(args, envs, keep, keep, direct)
+    }
+    /// kit_sub, its stdout (OUT) and stderr (ERR) each kept or not
+    pub(crate) fn kit_sub_io(&self, args: &[&[u8]], envs: &[(&str, &[u8])], out: bool, err: bool, direct: bool) -> i32 {
         use crate::os::OsStrExt;
         let run = |prog: std::ffi::OsString| {
             let mut c = Command::new(prog);
@@ -227,8 +473,11 @@ impl Run<'_> {
             }
             let (h, t) = self.sh.hc_learned();
             c.env("HC_HAS", h).env("TELL_HC", t).env_remove("KIT_RS_HC").stdin(Stdio::null()); // (a subshell's: what this run learned)
-            if !keep {
-                c.stdout(Stdio::null()).stderr(Stdio::null());
+            if !out {
+                c.stdout(Stdio::null());
+            }
+            if !err {
+                c.stderr(Stdio::null());
             }
             c.status().ok().and_then(|s| s.code()).unwrap_or(1)
         };
