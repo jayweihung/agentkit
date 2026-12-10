@@ -4,16 +4,14 @@
 # runner counts each code kit-rs logs (KIT_RS_LOG) and is red on a code with no line here, or a [code] line that never fell back.
 kit office mine: a question on a card reads "#N 卡名：<question>" in the text list (0.32.42); kit office mine is not in kit-rs at all (the patrol mode of TASK_AWK, the channels, the questions): the prefix goes with it
 kit office patrol: office.conf reviewer= stuck at a prompt or not live for KIT_REVIEW_STUCK minutes: its open actions given to reviewer.backup=, told when it is back (0.32.42, #275)
-[far-cards] task say|act|new|take|set|done: the cards on another machine (office.conf tasks=, --on <machine>, TASK_ON): task_far over hc exec
+[far-cards] task say|act|new|take|set|done, event: the cards on another machine (office.conf tasks=, --on <machine>, TASK_ON): task_far over hc exec
 [shot-in] task say|act: --shot bytes sent from another machine (KIT_SHOT_IN=1, base64 on stdin)
 [split-meeting] task act: --agent while this tab's 分工 meeting is open: the meeting settled (meetend, meet_unqueue, split_chan)
 [from-msg] task new: --from-msg (a channel's message quoted on the card, chan_reply)
 [set-sha] task set: sent|reviewed|live, --from, --file, --read, --how, --machine, --tree (task_shas: git, a file's hash)
-task say|act: kit event ask|review|act (task_ask_met, task_review_met, an act: wait met by a done or drop): kit-rs runs unix/kit's kit event
 task done: kit pending done of the card's open questions: kit-rs runs unix/kit's kit pending done
 task meet|goal|shot|page|mine|sendcheck|check-commit: not in kit-rs
 pending answer|undo|sign-message: not in kit-rs (pending done, add, notify and the list are)
-event: not in kit-rs
 self-update: kit-rs of the commit installed taken from ~/src/kit-rs.git's kit-rs, its sha256 checked against approved.txt (approvals: the kit-rs line naming that commit) or its SHA256SUMS, else none and why (state rs why)
 [split-due] task stopcheck: a split meeting due on a card this tab took (split_due: split_open asks the channel's members over hc, the channel told)
 [split-close] task stopcheck: a meeting 分工 no one answered in ten minutes (split_close: meetend, meet_unqueue, split_chan)

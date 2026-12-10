@@ -1,0 +1,887 @@
+//! kit event (#291 step 4): unix/kit's cmd_event and what it leans on (event_card, event_close, event_wake, on_waits), the
+//! same lines in events.tsv and on the cards, the same hc messages (task_wake1 in their tier, #305), the same words.
+//! Not done here (exit 3, before anything is written): the cards on another machine (office.conf tasks=).
+//! What it runs as unix/kit does, a kit of its own: kit task act N K done (a commit's Action: K, CI green), kit office say.
+
+use super::*;
+
+const USE: &str = "用法：kit event ci|scratch|pr|deploy|review|ask|on|act <鍵> <結果> [--note \"說明\"] [--task 編號] [--channel 頻道] [--pr 號碼] [--covers sha,sha] [--action 行動,行動] [--into sha] [--json]";
+/// the action kit gives the supervisor on a card it opened for a red
+const EVENT_AUTO_ACT: &str = "看誰該修、派下去（CI 紅沒人在等）";
+
+/// what cmd_event reads from its caller (bash: the variables of the subshell it runs in, else the environment)
+#[derive(Default, Clone)]
+pub(super) struct Opt {
+    prog: bool,
+    card: B,
+    acts: B,
+    from: B,
+    sub: bool,
+}
+/// Opt of ENVS, else of the environment
+pub(super) fn opt(envs: &[(&str, &[u8])]) -> Opt {
+    let g = |k: &str| envs.iter().find(|(a, _)| *a == k).map(|(_, v)| v.to_vec()).unwrap_or_else(|| env(k));
+    Opt { prog: !g("KIT_EVENT_PROG").is_empty(), card: g("KIT_EVENT_CARD"), acts: g("KIT_EVENT_ACTS"), from: g("KIT_EVENT_FROM"), sub: !g("KIT_EVENT_SUB").is_empty() }
+}
+
+/// kit event ARGS : unix/kit's cmd_event; 3: not done here (unix/kit does it)
+pub fn event_main(args: &[B]) -> i32 {
+    let conf = match std::env::var_os("AGENTKIT_CONFIG").filter(|v| !v.is_empty()) {
+        Some(v) => PathBuf::from(v),
+        None => PathBuf::from(std::env::var_os("HOME").unwrap_or_default()).join(".config/agentkit"),
+    };
+    let sh = Sh::new(conf);
+    let mut r = Run::new(&sh, !env("QUIET").is_empty(), false);
+    r.json = args.iter().any(|a| a == b"--json");
+    match r.event_cmd(args, &opt(&[])) {
+        Ok(()) => 0,
+        Err(Stop::Bail(c)) => fallback(c),
+        Err(Stop::Die(c, m)) => {
+            put(true, &bb!("kit: ", m, "\n"));
+            if r.json {
+                put(false, &bb!("{\"error\": {\"code\": ", json_s(c.as_bytes()), ", \"message\": ", json_s(&m), "}}\n"));
+            }
+            1
+        }
+    }
+}
+
+/// one action an event meets: card, action, agent, tab, its text, the card's channel
+struct Hit {
+    id: B,
+    j: i64,
+    ag: B,
+    t: B,
+    x: B,
+    ch: B,
+}
+
+/// act_list TEXT : its action numbers (1 to 4 digits; , # blanks between), each once, comma-joined, the first 10; false: a word
+/// that is not one, or more than 10
+fn act_list(t: &[u8]) -> (B, bool) {
+    let (mut o, mut bad, mut seen, mut c) = (B::new(), false, Vec::<i64>::new(), 0);
+    for w in t.split(|&c| matches!(c, b',' | b'#' | b'\r' | b'\t' | b' ' | b'\n')).filter(|w| !w.is_empty()) {
+        if !digits(w) || w.len() > 4 || n10(w) < 1 {
+            bad = true;
+            continue;
+        }
+        let k = n10(w);
+        if seen.contains(&k) {
+            continue;
+        }
+        seen.push(k);
+        c += 1;
+        if c > 10 {
+            bad = true;
+        } else {
+            if !o.is_empty() {
+                o.push(b',');
+            }
+            o.extend_from_slice(&n(k));
+        }
+    }
+    (o, !bad)
+}
+
+/// commit_trail SHA : (CT, CA) its Task: trailer (a number), its Action: numbers (the good ones); git here (not known: empty)
+fn commit_trail(sha: &[u8]) -> (B, B) {
+    let tr = |k: &str| cmd_out("git", &["log", "-1", &format!("--format=%(trailers:key={k},valueonly)"), &s(sha), "--"]).unwrap_or_default();
+    let t = tr("Task");
+    let ct = lines(&t).map(|l| l.iter().filter(|&&c| c != b' ' && c != b'\r').copied().collect::<B>()).find(|l| digits(l) && l.len() <= 9).unwrap_or_default();
+    (ct, act_list(&tr("Action")).0)
+}
+
+/// sed 's/.*[Tt]ask: *\([0-9][0-9]*\).*/\1/p' | head -n 1 : the last "Task: N" of the first line that has one
+fn task_in(note: &[u8]) -> B {
+    for l in note.split(|&c| c == b'\n') {
+        for p in (0..l.len()).rev() {
+            if !matches!(l[p], b'T' | b't') || !l[p + 1..].starts_with(b"ask:") {
+                continue;
+            }
+            let mut q = p + 5;
+            while l.get(q) == Some(&b' ') {
+                q += 1;
+            }
+            let e = q + l[q..].iter().take_while(|c| c.is_ascii_digit()).count();
+            if e > q {
+                return l[q..e].to_vec();
+            }
+        }
+    }
+    B::new()
+}
+
+/// grep -oE '(^|[^A-Za-z0-9_/-])([a-z0-9][a-z0-9_-]*/)?t[0-9][0-9a-z]*' | sed -E 's/^[^a-z0-9]//' : the cells a note names (t2, home/t2)
+fn cells_in(x: &[u8]) -> Vec<B> {
+    let word = |c: u8| c.is_ascii_alphanumeric() || c == b'_' || c == b'/' || c == b'-';
+    let lw = |c: u8| c.is_ascii_lowercase() || c.is_ascii_digit();
+    let mut o = Vec::new();
+    for l in x.split(|&c| c == b'\n') {
+        // the body at Q: its end, the longer of with and without the <machine>/ in front
+        let tt = |q: usize| (l.get(q) == Some(&b't') && l.get(q + 1).is_some_and(u8::is_ascii_digit)).then(|| q + 2 + l[q + 2..].iter().take_while(|&&c| lw(c)).count());
+        let body = |q: usize| {
+            let pre = l.get(q).is_some_and(|&c| lw(c)).then(|| q + 1 + l[q + 1..].iter().take_while(|&&c| lw(c) || c == b'_' || c == b'-').count()).filter(|&e| l.get(e) == Some(&b'/')).and_then(|e| tt(e + 1));
+            pre.or_else(|| tt(q))
+        };
+        let mut i = 0;
+        while i < l.len() {
+            // at the line's start (^), else after a character not of a name (taken by the match, cut off by sed)
+            let m = if i == 0 { body(0).map(|e| (0, e)) } else { None }.or_else(|| (!word(l[i])).then(|| body(i + 1).map(|e| (i + 1, e))).flatten());
+            match m {
+                Some((s0, e)) => {
+                    o.push(l[s0..e].to_vec());
+                    i = e;
+                }
+                None => i += 1,
+            }
+        }
+    }
+    o
+}
+
+/// the card files have a done line or state done, as task_cards reads them (more than one: those left out)
+fn card_done(d: &[u8]) -> bool {
+    let mut dn = false;
+    for l in lines(d) {
+        let (f, ok) = fields(l);
+        if ok && (f[1] == b"done" || (f[1] == b"set" && fd(&f, 5) == b"state")) {
+            dn = f[1] == b"done" || f[4] == b"done";
+        }
+    }
+    dn
+}
+
+/// a key KIND waits for, met by Y (ci, scratch, review: either one a prefix of the other)
+fn key_is(kd: &[u8], x: &[u8], y: &[u8]) -> bool {
+    if matches!(kd, b"ci" | b"scratch" | b"review") {
+        crate::awk::index(x, y) == 1 || crate::awk::index(y, x) == 1
+    } else {
+        x == y
+    }
+}
+
+fn first7(x: &[u8]) -> &[u8] {
+    &x[..x.len().min(7)]
+}
+
+impl<'a> Run<'a> {
+    /// task_ids with their bytes, newest first
+    fn cards(&self) -> Vec<(B, B)> {
+        crate::Kit { conf: self.sh.conf.clone(), now: 0.0 }.task_files()
+    }
+    /// kit event ARGS run here as in a subshell (quiet, its words not kept); not done here: unix/kit's (O as its variables)
+    pub(super) fn event_run(&self, args: &[&[u8]], o: &Opt) -> bool {
+        let a: Vec<B> = args.iter().map(|x| x.to_vec()).collect();
+        let sh = self.sh.clone(); // (bash's subshell: hc_has asked again after it)
+        let mut r = Run::new(&sh, true, true);
+        match r.event_cmd(&a, o) {
+            Ok(()) => true,
+            Err(Stop::Die(..)) => false,
+            Err(Stop::Bail(_)) => {
+                let one = |b: bool| if b { b"1".as_slice() } else { b"".as_slice() };
+                let e = [("KIT_EVENT_PROG", one(o.prog)), ("KIT_EVENT_CARD", &o.card[..]), ("KIT_EVENT_ACTS", &o.acts[..]), ("KIT_EVENT_FROM", &o.from[..]), ("KIT_EVENT_SUB", one(o.sub))];
+                self.kit(&[&[b"event".as_slice()][..], args].concat(), &e)
+            }
+        }
+    }
+
+    /// the actions not done that wait for KIND:KEY, every card (task_list event), newest card first
+    fn ev_list(&self, kd: &[u8], key: &[u8]) -> Vec<Hit> {
+        let fs = self.cards();
+        let many = fs.len() > 1;
+        let mut o = Vec::new();
+        for (id, d) in &fs {
+            if many && card_done(d) {
+                continue;
+            }
+            let c = Card::from_bytes(id, d);
+            let ch = c.tabs().map(|t| t.0).unwrap_or_default();
+            for (j, ag, t, x) in c.event_acts(kd, key) {
+                o.push(Hit { id: id.clone(), j: j as i64, ag, t, x, ch: ch.clone() });
+            }
+        }
+        o
+    }
+
+    /// on_waits : the on:<name> waits not met on cards not done, "name（#N 行動 k）" 、 between, newest cards first, 10 at most
+    fn on_waits(&self) -> B {
+        let mut o = B::new();
+        let mut c = 0;
+        for (id, d) in self.cards() {
+            let (mut dn, mut k) = (false, 0i64);
+            let mut w: std::collections::BTreeMap<i64, B> = Default::default();
+            let mut dd: std::collections::HashSet<i64> = Default::default();
+            for l in lines(&d) {
+                let (f, ok) = fields(l);
+                if !ok {
+                    continue;
+                }
+                let p1 = crate::awk::num(pbar(fd(&f, 5), 1)) as i64;
+                match f[1] {
+                    b"act" => k += 1,
+                    b"done" => dn = true,
+                    b"set" if fd(&f, 5) == b"state" => dn = f[4] == b"done",
+                    b"wait" => {
+                        if let Some(x) = f[4].strip_prefix(b"on:") {
+                            w.insert(p1, x.to_vec());
+                        } else {
+                            w.remove(&p1);
+                        }
+                    }
+                    b"met" => {
+                        w.remove(&p1);
+                    }
+                    b"actdone" => {
+                        dd.insert(crate::awk::num(fd(&f, 5)) as i64);
+                    }
+                    _ => {}
+                }
+            }
+            if dn {
+                continue;
+            }
+            for j in 1..=k {
+                if let Some(x) = w.get(&j).filter(|_| !dd.contains(&j)) {
+                    c += 1;
+                    if c <= 10 {
+                        o.extend_from_slice(&bb!(if c > 1 { "、" } else { "" }, x, "（#", id, " 行動 ", n(j), "）"));
+                    }
+                }
+            }
+        }
+        o
+    }
+
+    /// event_card KIND KEY TASK NOTE : the card an event no action waited for is about: TASK, else the "Task: N" in NOTE, else the
+    /// newest card that ever waited for KIND:KEY or was opened for it
+    fn event_card(&self, kd: &[u8], key: &[u8], tk: &[u8], note: &[u8]) -> Option<B> {
+        for c in [tk.to_vec(), task_in(note)] {
+            if !digits(&c) || c.len() > 9 {
+                continue;
+            }
+            let c = n(n10(&c));
+            if std::fs::metadata(self.td.join(format!("{}.tsv", s(&c)))).is_ok_and(|m| m.len() > 0) {
+                return Some(c);
+            }
+        }
+        let p = bb!(kd, ":");
+        for (id, d) in self.cards() {
+            let hit = lines(&d).any(|l| {
+                let f: Vec<&[u8]> = l.split(|&c| c == b'\t').collect();
+                (fd(&f, 1) == b"wait" || (fd(&f, 1) == b"set" && fd(&f, 5) == b"event")) && fd(&f, 4).starts_with(&p) && key_is(kd, &fd(&f, 4)[p.len()..], key)
+            });
+            if hit {
+                return Some(id);
+            }
+        }
+        None
+    }
+
+    /// event_close : this card, opened for an event (its set "kind:key" event lines), not done: its PR merged or deployed, or its
+    /// CI green after it opened (events.tsv), and no open action but EVENT_AUTO_ACT: done, the proof「PR #N merged 21:12（自動收）」
+    fn event_close(&mut self) -> R<Option<B>> {
+        let ev = self.td.join("events.tsv");
+        if !ev.is_file() {
+            return Ok(None);
+        }
+        let d = self.data();
+        let (mut t0, mut dn, mut ks) = (0.0f64, false, Vec::<B>::new());
+        for l in lines(&d) {
+            let (f, ok) = fields(l);
+            if !ok {
+                continue;
+            }
+            if f[1] == b"new" {
+                t0 = crate::awk::num(f[0]);
+            } else if f[1] == b"done" {
+                dn = true;
+            } else if f[1] == b"set" && fd(&f, 5) == b"state" {
+                dn = f[4] == b"done";
+            } else if f[1] == b"set" && fd(&f, 5) == b"event" && !ks.contains(&f[4].to_vec()) {
+                ks.push(f[4].to_vec());
+            }
+        }
+        // shortcut: awk's for (k in K) order is its own; here the order they were set (a card has one or two keys)
+        let (mut pm, mut cm): (Vec<(B, B)>, Vec<(B, B)>) = (Vec::new(), Vec::new());
+        let e = std::fs::read(&ev).unwrap_or_default();
+        for l in lines(&e) {
+            let f: Vec<&[u8]> = l.split(|&c| c == b'\t').collect();
+            for k in &ks {
+                let p = k.iter().position(|&c| c == b':');
+                let (kd, y) = match p {
+                    Some(p) => (&k[..p], &k[p + 1..]),
+                    None => (&k[..0], &k[..]),
+                };
+                if matches!(kd, b"pr" | b"deploy") && fd(&f, 1) == kd && fd(&f, 2) == y && matches!(fd(&f, 3), b"merged" | b"deployed") {
+                    if !pm.iter().any(|(a, _)| a == y) {
+                        pm.push((y.to_vec(), bb!(fd(&f, 3), " ", fd(&f, 0))));
+                    }
+                } else if matches!(kd, b"ci" | b"scratch") && fd(&f, 1) == kd && crate::awk::num(fd(&f, 0)) >= t0 && key_is(kd, fd(&f, 2), y) && matches!(fd(&f, 3), b"ok" | b"fail") {
+                    let v = bb!(fd(&f, 3), " ", fd(&f, 0));
+                    match cm.iter_mut().find(|(a, _)| a == y) {
+                        Some(x) => x.1 = v,
+                        None => cm.push((y.to_vec(), v)),
+                    }
+                }
+            }
+        }
+        if dn {
+            return Ok(None);
+        }
+        let x = if let Some((y, v)) = pm.first() {
+            bb!("PR #", y, " ", v)
+        } else if let Some((y, v)) = cm.iter().find(|(_, v)| v.starts_with(b"ok ")) {
+            bb!("CI ", first7(y), " 綠 ", &v[3..])
+        } else {
+            return Ok(None);
+        };
+        let open = self.task_open();
+        if open.iter().any(|(_, _, _, t)| t != EVENT_AUTO_ACT.as_bytes()) {
+            return Ok(None);
+        }
+        let sp = x.iter().rposition(|&c| c == b' ').unwrap_or(0);
+        let ecp = bb!(&x[..sp], " ", wait_hm(&x[sp + 1..]), "（自動收）");
+        for (k, ..) in open {
+            self.add(b"actdone", EVENT_AUTO_ACT.as_bytes(), &n(k), None, &ecp)?;
+        }
+        self.add(b"done", "自動收".as_bytes(), b"", None, &ecp)?;
+        Ok(Some(ecp))
+    }
+
+    /// event_wake : an event no action waited for, its notice on this card: who took the card, and a pr event's cells its note
+    /// names, told what came and what to do; once a key and cell in 2 hours; not a green CI
+    #[allow(clippy::too_many_arguments)]
+    fn event_wake(&mut self, note: &[u8], kd: &[u8], rs: &[u8], wkey: &[u8], dk: &[u8], w: &[u8], et: &'static str) -> R<()> {
+        if matches!(kd, b"ci" | b"scratch") && rs == b"ok" {
+            return Ok(());
+        }
+        let d = self.data();
+        let p = bb!(kd, ":");
+        let (mut wt, mut dd) = (std::collections::HashSet::<i64>::new(), std::collections::HashSet::<i64>::new());
+        for l in lines(&d) {
+            let f: Vec<&[u8]> = l.split(|&c| c == b'\t').collect();
+            if f.len() < 6 || !digits(f[0]) {
+                continue;
+            }
+            let p1 = crate::awk::num(pbar(f[5], 1)) as i64;
+            if f[1] == b"actdone" {
+                dd.insert(p1);
+            }
+            if f[1] == b"wait" && f[4].starts_with(&p) && key_is(kd, &f[4][p.len()..], wkey) {
+                wt.insert(p1);
+            }
+        }
+        // an action that waited for it is done already: late, kept only (a red after it: news, still told)
+        if let Some(x) = (1..=9999).find(|j| wt.contains(j) && dd.contains(j)) {
+            if rs != b"fail" {
+                if !self.json {
+                    self.say(bb!("  行動 #", n(x), " 等的就是它，已經做完了：只記下來，不叫醒"));
+                }
+                return Ok(());
+            }
+        }
+        let (ch, mut ts) = self.tabs();
+        if kd == b"pr" {
+            ts.extend(cells_in(note).into_iter().map(|c| (B::new(), c)));
+        }
+        let mut seen = bb!(" ", self.htab, " ");
+        for (t, ag) in ts {
+            if t.is_empty() && ag.is_empty() {
+                continue;
+            }
+            let t = if t.is_empty() {
+                match self.sh.agent_tab(&ag) {
+                    Some(t) => t,
+                    None => continue,
+                }
+            } else {
+                t
+            };
+            if has(&seen, &bb!(" ", t, " ")) {
+                continue;
+            }
+            seen.extend_from_slice(&bb!(t, " "));
+            let who = if ag.is_empty() { &t } else { &ag };
+            let nt = bb!("叫醒 ", who, "：", kd, " ", dk, " ", w, " 沒有行動在等");
+            let now = self.sh.now() as f64;
+            let dt = self.data();
+            if lines(&dt).any(|l| {
+                let f: Vec<&[u8]> = l.split(|&c| c == b'\t').collect();
+                fd(&f, 1) == b"notice" && fd(&f, 4) == nt.as_slice() && now - crate::awk::num(fd(&f, 0)) < 7200.0
+            }) {
+                continue;
+            }
+            let tag = self.tag(&ch);
+            let msg = bb!(tag, " 事件：", kd, " ", dk, " ", w, if note.is_empty() { B::new() } else { bb!("（", note, "）") }, "，卡上沒有行動在等它。看要做什麼：輪到你的就做，要等就 kit task act ", self.tn, " \"…\" --wait ", kd, ":", wkey, "，要別格做就 kit task act ", self.tn, " \"…\" --agent <格>，不用做了就收卡");
+            let key = bb!("task:", self.tn, ":event:", kd, ":", wkey, ":none");
+            self.tier = et;
+            let r = self.wake1(&ag, &t, &nt, &msg, &key);
+            self.tier = "";
+            r?;
+            if !self.json {
+                let x = if self.wok { bb!("（送給 ", self.wtab, "）") } else { "（沒送到）".into() };
+                self.say(bb!("  叫醒 ", who, x));
+            }
+        }
+        Ok(())
+    }
+
+    /// kit event KIND KEY RESULT [--note …] [--task N] [--channel C] [--pr N] [--covers SHA,…] [--action K,…] [--into SHA] [--json]:
+    /// a line in events.tsv, then each open action waiting for it met (or progress) and woken; none: said where it belongs
+    pub(super) fn event_cmd(&mut self, a: &[B], o: &Opt) -> R<()> {
+        let u = || die::<()>("usage", USE.into());
+        let json = self.json;
+        let (mut kd, mut ky, mut rs, mut note, mut tk, mut ec, mut pn, mut cv, mut ac, mut iv) = (B::new(), B::new(), B::new(), B::new(), B::new(), B::new(), B::new(), B::new(), B::new(), B::new());
+        let (mut nx, mut np) = ("", 0);
+        for x in a {
+            if !nx.is_empty() {
+                let v = x.clone();
+                match nx {
+                    "note" => note = v,
+                    "task" => tk = v,
+                    "channel" => ec = v,
+                    "pr" => pn = v,
+                    "covers" => cv = v,
+                    "action" => ac = v,
+                    _ => iv = v,
+                }
+                nx = "";
+                continue;
+            }
+            match x.as_slice() {
+                b"--json" => {}
+                b"--note" => nx = "note",
+                b"--task" => nx = "task",
+                b"--channel" => nx = "channel",
+                b"--pr" => nx = "pr",
+                b"--covers" => nx = "covers",
+                b"--action" => nx = "action",
+                b"--into" => nx = "into",
+                _ if x.first() == Some(&b'-') => return u(),
+                _ => {
+                    match np {
+                        0 => kd = x.clone(),
+                        1 => ky = x.clone(),
+                        2 => rs = x.clone(),
+                        _ => return u(),
+                    }
+                    np += 1;
+                }
+            }
+        }
+        if !nx.is_empty() || np != 3 {
+            return u();
+        }
+        if !matches!(kd.as_slice(), b"ci" | b"scratch" | b"pr" | b"deploy" | b"review" | b"ask" | b"on" | b"act") {
+            return die("usage", bb!("事件的種類只能是 ci、scratch、pr、deploy、review、ask、on、act：", kd));
+        }
+        self.wkind = kd.clone();
+        self.wait_key(&ky)?;
+        let wkey = self.wkey.clone();
+        if kd == b"act" && wkey.starts_with(b"#") {
+            return die("usage", "act 事件要寫卡號：<卡>#<行動>".into());
+        }
+        if !(rs.first().is_some_and(u8::is_ascii_lowercase) && rs.iter().all(|&c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == b'_' || c == b'-')) {
+            rs.clear();
+        }
+        if rs.is_empty() || rs.len() > 20 {
+            return die("usage", "結果只能有小寫英文字母、數字、_、-，最多 20 個字（例如 ok、fail、merged、answered）".into());
+        }
+        if !note.is_empty() {
+            if norm(&note).is_empty() {
+                return u();
+            }
+            note = self.task_text(&note, PEND_MAX, false)?.0;
+        }
+        if !pn.is_empty() {
+            if kd != b"ci" {
+                return die("usage", "--pr 只給 ci 事件用".into());
+            }
+            if pn[0] == b'0' || !digits(&pn) {
+                return die("usage", bb!("--pr 只能是 PR 號碼：", pn));
+            }
+            if pn.len() > 9 {
+                return die("usage", bb!("--pr 太長：", pn));
+            }
+        }
+        if !tk.is_empty() {
+            if !digits(&tk) {
+                return die("usage", bb!("任務編號只能是數字：", tk));
+            }
+            if tk.len() > 9 {
+                return die("usage", bb!("任務編號太長：", tk));
+            }
+        }
+        if !ec.is_empty() && !valid_name(&ec) {
+            return die("usage", bb!("頻道名稱只能有小寫英文字母、數字、-：", ec));
+        }
+        // --covers: older commits CI did not test alone, in this run (who waits for them: woken by it)
+        let (mut cs, mut cw) = (Vec::<B>::new(), B::new());
+        if !cv.is_empty() {
+            if kd != b"ci" {
+                return die("usage", "--covers 只給 ci 事件用".into());
+            }
+            let bad = || die::<()>("usage", bb!("--covers 要 1 到 50 個 sha（用 , 隔開）：", cv));
+            if cv.iter().any(|&c| !(c.is_ascii_hexdigit() || c == b',')) {
+                return bad();
+            }
+            for x in cv.split(|&c| c == b',').filter(|x| !x.is_empty()) {
+                self.wait_key(x)?;
+                if !cw.is_empty() {
+                    cw.extend_from_slice("、".as_bytes());
+                }
+                cw.extend_from_slice(first7(&self.wkey));
+                cs.push(self.wkey.clone());
+            }
+            if cs.is_empty() || cs.len() > 50 {
+                return bad();
+            }
+            self.wkey = wkey.clone();
+        }
+        // --into NEW: the branch's commit OLD became NEW (rebased, force-pushed): who waits for OLD waits for NEW (#188)
+        let mut ik = B::new();
+        if !iv.is_empty() {
+            if !(matches!(kd.as_slice(), b"ci" | b"scratch") && rs == b"merged") {
+                return die("usage", "--into 只給 ci、scratch 的 merged 用（舊 sha 換成新 sha）".into());
+            }
+            self.wait_key(&iv)?;
+            ik = std::mem::replace(&mut self.wkey, wkey.clone());
+            if ik == wkey {
+                return die("usage", bb!("--into 跟原本的 sha 一樣：", iv));
+            }
+        }
+        // --action K,K: the commit's Action: (green: done), from the machine that read it
+        if !ac.is_empty() {
+            if kd != b"ci" {
+                return die("usage", "--action 只給 ci 事件用".into());
+            }
+            let bad = || die::<()>("usage", bb!("--action 只能是行動編號（用 , 隔開，最多 10 個）：", ac));
+            if ac.iter().any(|&c| !(c.is_ascii_digit() || c == b',')) {
+                return bad();
+            }
+            match act_list(&ac) {
+                (x, true) if !x.is_empty() => ac = x,
+                _ => return bad(),
+            }
+        }
+        // the commit's Task: N (and Action: K), when this folder's repo has it
+        let (mut tt, mut ta) = (B::new(), B::new());
+        if matches!(kd.as_slice(), b"ci" | b"scratch" | b"review") && (tk.is_empty() || (kd == b"ci" && ac.is_empty())) {
+            let (ct, ca) = commit_trail(&wkey);
+            if tk.is_empty() {
+                tt = ct.clone();
+            }
+            if !(ct.is_empty() || kd != b"ci" || !ac.is_empty() || (!tk.is_empty() && n10(&tk) != n10(&ct))) {
+                ta = ca;
+            }
+        }
+        if env("KIT_TASKS_HERE").is_empty() && !self.sh.office_get("tasks").is_empty() {
+            return Err(Stop::Bail("far-cards")); // the cards are on another machine: kit event there (task_far)
+        }
+        if tk.is_empty() {
+            tk = tt;
+        }
+        if ac.is_empty() {
+            ac = ta;
+        }
+        // (the tab before anything is written: a parent's tab not looked up is unix/kit's)
+        self.here_tab()?;
+        // who waits for deploy:N (the release only, not CI or the merge) is woken too
+        let mut dw = false;
+        if kd == b"pr" && rs == b"deployed" && !o.sub {
+            dw = !self.ev_list(b"deploy", &wkey).is_empty();
+            let mut a2: Vec<&[u8]> = vec![b"deploy", &wkey, b"deployed"];
+            if !note.is_empty() {
+                a2.extend_from_slice(&[b"--note", &note]);
+            }
+            if !tk.is_empty() {
+                a2.extend_from_slice(&[b"--task", &tk]);
+            }
+            self.event_run(&a2, &Opt { sub: true, ..o.clone() });
+        }
+        // CI's progress (queued, running, merged into another run): not the end; a verdict, an answer, red: woken now (#305)
+        let pg = o.prog || (matches!(kd.as_slice(), b"ci" | b"scratch") && matches!(rs.as_slice(), b"queued" | b"running" | b"merged"));
+        let et = if kd == b"review" || (kd == b"ask" && rs == b"answered") || (matches!(kd.as_slice(), b"ci" | b"scratch") && rs == b"fail") { "now" } else { "digest" };
+        let nd = kd == b"pr" && matches!(rs.as_slice(), b"blocked" | b"stale"); // a PR stuck: wake who waits, keep waiting
+        let ev = self.td.join("events.tsv");
+        if std::fs::create_dir_all(&self.td).is_err() || !self.td.is_dir() {
+            return die("no-write", bb!("寫不進 ", pb(&self.td)));
+        }
+        let mut l = bb!(n(self.sh.now()), "\t", kd, "\t", wkey, "\t", rs, "\t", note, "\t", self.hagent, "\t", self.htab);
+        if !o.from.is_empty() {
+            let h = cmd_out("hostname", &["-s"]).or_else(|| cmd_out("uname", &["-n"])).unwrap_or_default();
+            l.extend_from_slice(&bb!("\t", o.from, "\t", h));
+        }
+        l.push(b'\n');
+        {
+            use std::io::Write as _;
+            if !std::fs::OpenOptions::new().append(true).create(true).open(&ev).and_then(|mut f| f.write_all(&l)).is_ok() {
+                return die("no-write", bb!("寫不進 ", pb(&ev)));
+            }
+        }
+        // kept: the newest 4000
+        let e = std::fs::read(&ev).unwrap_or_default();
+        if e.iter().filter(|&&c| c == b'\n').count() > 5000 {
+            let nl: Vec<usize> = e.iter().enumerate().filter(|(_, &c)| c == b'\n').map(|(i, _)| i).collect();
+            let from = if e.last() == Some(&b'\n') { nl[nl.len() - 4001] + 1 } else { nl[nl.len() - 4000] + 1 };
+            let tmp = self.td.join("events.tmp");
+            if std::fs::write(&tmp, &e[from..]).is_ok() {
+                let _ = std::fs::rename(&tmp, &ev);
+            }
+        }
+        let mut out = self.ev_list(&kd, &wkey);
+        for x in &cs {
+            out.extend(self.ev_list(b"ci", x));
+        }
+        if !cs.is_empty() {
+            let mut seen = std::collections::HashSet::new();
+            out.retain(|h| seen.insert((h.id.clone(), h.j)));
+        }
+        if !o.card.is_empty() {
+            out.retain(|h| h.id == o.card);
+        }
+        if !o.acts.is_empty() {
+            let a = bb!(",", o.acts, ",");
+            out.retain(|h| has(&a, &bb!(",", n(h.j), ",")));
+        }
+        // --pr N: the PR's CI ended: who waits for pr:N is woken too (the wait stays: merged ends it)
+        let mut pw: Vec<(B, i64)> = Vec::new();
+        if !pn.is_empty() && !pg {
+            let p = self.ev_list(b"pr", &pn);
+            pw = p.iter().map(|h| (h.id.clone(), h.j)).collect();
+            out.extend(p);
+        }
+        let dk: B = match kd.as_slice() {
+            b"ci" | b"scratch" | b"review" => first7(&wkey).to_vec(),
+            b"act" => {
+                let h = wkey.iter().position(|&c| c == b'#').unwrap_or(0);
+                bb!("#", &wkey[..h], " 行動 ", &wkey[h + 1..])
+            }
+            _ => wkey.clone(),
+        };
+        let w = event_word(&rs);
+        if !json {
+            self.say(bb!("記下事件：", kd, " ", dk, " ", w));
+        }
+        let jn = |id: &[u8], k: i64, ag: &[u8], t: &[u8], sent: bool| bb!("{\"id\": ", id, ", \"k\": ", n(k), ", \"agent\": ", json_or_null(ag), ", \"tab\": ", json_or_null(t), ", \"sent\": ", if sent { "true" } else { "false" });
+        let mut js: Vec<B> = Vec::new();
+        let mut gw: Vec<Hit> = Vec::new();
+        for h in out {
+            self.tn = h.id.clone();
+            self.tf = self.td.join(format!("{}.tsv", s(&h.id)));
+            let who = if !h.ag.is_empty() { h.ag.clone() } else if !h.t.is_empty() { h.t.clone() } else { "你".into() };
+            if !ik.is_empty() {
+                // --into: the wait moves to the new sha (a notice on the card; its result already in: met now)
+                self.wkind = kd.clone();
+                self.wkey = ik.clone();
+                self.weta = Some(60);
+                self.wnext = false;
+                self.task_wait(h.j)?;
+                self.wkey = wkey.clone();
+                self.notice(&bb!("行動 #", n(h.j), " 等的 ", kd, ":", first7(&wkey), " 換成 ", first7(&ik), "（rebase 或 force push），改等 ", kd, ":", first7(&ik)), b"")?;
+                js.push(bb!(jn(&h.id, h.j, &h.ag, &h.t, false), ", \"into\": \"", ik, "\"}"));
+                if !json {
+                    self.say(bb!("  任務 #", self.tn, " 行動 #", n(h.j), "（", who, "）：", h.x, "→ 改等 ", kd, " ", first7(&ik)));
+                }
+                continue;
+            } else if pg {
+                // progress: kept on the wait (a prog line), no thread line, no one woken
+                self.add(b"prog", &note, &bb!(n(h.j), "|", rs), None, b"")?;
+                js.push(bb!(jn(&h.id, h.j, &h.ag, &h.t, false), "}"));
+                if !json {
+                    self.say(bb!("  任務 #", self.tn, " 行動 #", n(h.j), "（", who, "）：", h.x, "（記下進度）"));
+                }
+                continue;
+            }
+            let k = if nd || pw.iter().any(|(i, j)| *i == h.id && *j == h.j) { b"prog".as_slice() } else { b"met".as_slice() };
+            self.add(k, &note, &bb!(n(h.j), "|", rs), None, b"")?;
+            if kd == b"review" && rs == b"ok" {
+                self.add(b"set", &bb!(wkey, tree_sp(&wkey)), b"reviewed", None, b"")?;
+            }
+            gw.push(h);
+        }
+        // the actions of one card woken in one tab: one message (one key: the event's, a newer one of it replaces it)
+        let mut gs: Vec<(usize, Vec<i64>, B, B)> = Vec::new(); // (its first in gw, the actions, channel, "#j：text；…")
+        for (i, h) in gw.iter().enumerate() {
+            let x = bb!("#", n(h.j), "：", h.x);
+            match gs.iter_mut().find(|g| gw[g.0].id == h.id && gw[g.0].ag == h.ag && gw[g.0].t == h.t) {
+                Some(g) => {
+                    g.1.push(h.j);
+                    g.2 = h.ch.clone();
+                    g.3 = bb!(g.3, "；", x);
+                }
+                None => gs.push((i, vec![h.j], h.ch.clone(), x)),
+            }
+        }
+        for (i, jj, ch, x) in gs {
+            let (id, ag, t) = (gw[i].id.clone(), gw[i].ag.clone(), gw[i].t.clone());
+            self.tn = id.clone();
+            self.tf = self.td.join(format!("{}.tsv", s(&id)));
+            let jl: Vec<B> = jj.iter().map(|&j| n(j)).collect();
+            let hn: B = if kd == b"ci" && rs == b"ok" {
+                if jj.len() > 1 {
+                    bb!("。做完的照樣標：kit task act ", self.tn, " <行動> done --proof 'ci ", dk, " 綠：<看到什麼>'")
+                } else {
+                    bb!("。做完了就標：kit task act ", self.tn, " ", jl[0], " done --proof 'ci ", dk, " 綠：<看到什麼>'")
+                }
+            } else {
+                B::new()
+            };
+            let who = if !ag.is_empty() { ag.clone() } else if !t.is_empty() { t.clone() } else { "你".into() };
+            let nt = bb!("事件：", kd, " ", dk, " ", w, " → 叫醒 ", who, "（行動 ", jl.join("、".as_bytes()), "）");
+            let tag = self.tag(&ch);
+            let msg = bb!(tag, " 等的事到了：", kd, " ", dk, " ", w, if cw.is_empty() { B::new() } else { bb!("（一起測了 ", cw, "）") }, if note.is_empty() { B::new() } else { bb!("（", note, "）") }, " → 行動 ", x, hn);
+            let key = bb!("task:", self.tn, ":event:", kd, ":", wkey);
+            self.tier = et;
+            let r = self.wake1(&ag, &t, &nt, &msg, &key);
+            self.tier = "";
+            r?;
+            for &k in &jj {
+                js.push(bb!(jn(&id, k, &ag, &self.wtab, self.wok), "}"));
+                if !json {
+                    let who = if !ag.is_empty() { ag.clone() } else if !self.wtab.is_empty() { self.wtab.clone() } else { "你".into() };
+                    let tx = gw.iter().find(|h| h.id == id && h.j == k).map(|h| h.x.clone()).unwrap_or_default();
+                    let sent = if self.wok { bb!("（送給 ", self.wtab, "）") } else { "（沒送到）".into() };
+                    self.say(bb!("  任務 #", self.tn, " 行動 #", n(k), "（", who, "）：", tx, sent));
+                }
+            }
+        }
+        // green: the commit's Action: K (and each --covers one's own Task:, Action:) done, as kit task act N K done
+        let mut md = false;
+        if kd == b"ci" && rs == b"ok" {
+            for x in std::iter::once(&wkey).chain(cs.iter()) {
+                let (t, a, pf) = if *x == wkey { (tk.clone(), ac.clone(), B::from("commit")) } else {
+                    let (ct, ca) = commit_trail(x);
+                    (ct, ca, bb!("一起測的 ", first7(x)))
+                };
+                if !digits(&t) {
+                    continue;
+                }
+                for k in a.split(|&c| c == b',').filter(|k| !k.is_empty()) {
+                    let pr = bb!("CI ", dk, " 全綠（", pf, " 寫 Action: ", k, "）");
+                    if !self.kit(&[b"task", b"act", &t, k, b"done", b"--proof", &pr], &[("KIT_TAB", b""), ("HC_TERMINAL_ID", b""), ("KIT_TAB_PARENTS", b"0"), ("QUIET", b"1"), ("JSON_OUT", b"")]) {
+                        continue;
+                    }
+                    md = true;
+                    if !json {
+                        self.say(bb!("  任務 #", n(n10(&t)), " 行動 #", k, " 做完了（commit 寫 Action: ", k, "，CI 綠）"));
+                    }
+                }
+            }
+        }
+        let (mut po, mut op): (B, bool) = (b"null".to_vec(), false);
+        if js.is_empty() && pg {
+            if !json {
+                self.say("  沒有行動在等：只記下來".into());
+            }
+        } else if js.is_empty() && (o.sub || dw || md) {
+            // (deploy from pr deployed: the pr event says it; it woke deploy:N; an Action: marked done: not "none")
+        } else if js.is_empty() {
+            // none waited: said where it belongs, not only kept
+            if kd == b"on" && !json {
+                let x = self.on_waits();
+                self.say(bb!("  卡上正在等的 on: ", if x.is_empty() { "（沒有）".as_bytes().to_vec() } else { bb!(x, "（名字不一樣就是拼錯了，照卡上的再送一次）") }));
+            }
+            let mut x = bb!("事件：", kd, " ", dk, " ", w, if note.is_empty() { b" ".to_vec() } else { bb!("（", note, "）") }, "— 沒有行動在等");
+            if !tk.is_empty() && !std::fs::metadata(self.td.join(format!("{}.tsv", n10(&tk)))).is_ok_and(|m| m.len() > 0) {
+                self.warn(bb!("沒有任務 #", n(n10(&tk)), "，改找別的"));
+            }
+            if let Some(id) = self.event_card(&kd, &wkey, &tk, &note) {
+                self.tn = id.clone();
+                self.tf = self.td.join(format!("{}.tsv", s(&id)));
+                self.notice(&x, b"")?;
+                po = bb!("\"card:", id, "\"");
+                if kd == b"review" && rs == b"ok" {
+                    self.add(b"set", &bb!(wkey, tree_sp(&wkey)), b"reviewed", None, b"")?;
+                }
+                if !json {
+                    self.say(bb!("  沒有行動在等：記在任務 #", id));
+                }
+                match self.event_close()? {
+                    Some(ecp) => {
+                        if !json {
+                            self.say(bb!("  任務 #", id, " 收了：", ecp));
+                        }
+                    }
+                    None => self.event_wake(&note, &kd, &rs, &wkey, &dk, &w, et)?,
+                }
+            } else if rs == b"fail" && !ec.is_empty() {
+                // a red no one waits for: a card the supervisor owns (a channel line is no one's)
+                let t0: &[u8] = if kd == b"ci" { b"CI" } else { &kd };
+                let nm = office_cut(&bb!(t0, " 紅：", first7(&wkey), if note.is_empty() { B::new() } else { bb!(" ", note) }), 80);
+                self.task_make(&nm, &ec)?;
+                self.add(b"set", &bb!(kd, ":", wkey), b"event", None, b"")?;
+                if !pn.is_empty() {
+                    self.add(b"set", &bb!("pr:", pn), b"event", None, b"")?;
+                }
+                self.add(b"reply", if note.is_empty() { &x } else { &note }, b"", None, b"")?;
+                po = bb!("\"card:", self.tn, "\"");
+                op = true;
+                if let Some(ecp) = self.event_close()? {
+                    if !json {
+                        self.say(bb!("  沒有行動在等：開了任務 #", self.tn, "，PR 已經合併了，收了：", ecp));
+                    }
+                } else {
+                    let (ob, ok) = self.sh.boss();
+                    let (ob, t) = if ok {
+                        let t = self.sh.agent_tab(&ob).unwrap_or_default();
+                        self.add(b"take", b"", b"", Some((&ob, &t)), b"")?;
+                        if !t.is_empty() {
+                            self.take_tab(&t, &self.tn.clone());
+                        }
+                        (ob, t)
+                    } else {
+                        (B::new(), B::new())
+                    };
+                    self.add(b"act", EVENT_AUTO_ACT.as_bytes(), &bb!("|", ob), None, b"")?;
+                    if !ob.is_empty() && !t.is_empty() {
+                        let nl = self.data().iter().filter(|&&c| c == b'\n').count();
+                        let tag = self.tag(&ec);
+                        let m = bb!(tag, " 沒人在等的紅：", nm, "。看誰該修、派下去（kit task act ", self.tn, " … --agent …；kit task say ", self.tn, " --to …）。");
+                        let key = bb!("task:", self.tn, ":", n(self.tt), ":", n(nl));
+                        if !(self.hc_here() && self.sh.tell_tier("now", &t, &m, Some(&key), None)) {
+                            self.warn(bb!("沒送到 ", t, "（已經記在任務 #", self.tn, " 了）"));
+                        }
+                    }
+                    if !json {
+                        self.say(bb!("  沒有行動在等：開了任務 #", self.tn, if ob.is_empty() { B::new() } else { bb!("，交給主管 ", ob) }));
+                    }
+                }
+            } else if !ec.is_empty() {
+                if x.len() > PEND_MAX {
+                    x = bb!("事件：", kd, " ", dk, " ", w, " — 沒有行動在等");
+                }
+                // shortcut: kit office say is unix/kit's (a kit of its own); when it stops, its words only (bash's --json error line not)
+                if !self.kit_io(&[b"office", b"say", b"--channel", &ec, b"--", &x], &[("QUIET", b"1")], true) {
+                    if self.silent {
+                        return die("office", B::new());
+                    }
+                    std::process::exit(1);
+                }
+                po = bb!("\"channel:", ec, "\"");
+                if !json {
+                    self.say(bb!("  沒有行動在等：在頻道 #", ec, " 跟主管說了"));
+                }
+            } else if !json {
+                self.say("  沒有行動在等，也找不到相關的任務：只記下來".into());
+            }
+        }
+        if json {
+            self.out_json(bb!("{\"kind\": ", json_s(&kd), ", \"key\": ", json_s(&wkey), ", \"result\": ", json_s(&rs), ", \"matched\": [", js.join(&b", "[..]), "], \"posted\": ", po, ", \"opened\": ", if op { "true" } else { "false" }, "}"));
+        }
+        Ok(())
+    }
+}
+
+#[cfg(test)]
+mod t {
+    use super::*;
+    #[test]
+    fn small() {
+        assert_eq!(cells_in("PR #3 by t2，home/t16q 看過；x/t3 tt4 at5 t6的".as_bytes()), vec![b"t2".to_vec(), b"home/t16q".to_vec(), b"x/t3".to_vec(), b"t6".to_vec()]);
+        assert_eq!(cells_in(b"t2/t3 a-t4 (t5)"), vec![b"t2/t3".to_vec(), b"t5".to_vec()]);
+        assert_eq!(task_in(b"see Task: 12 and task:7x"), b"7".to_vec());
+        assert_eq!(act_list(b"1,#2 2 3"), (b"1,2,3".to_vec(), true));
+        assert_eq!(act_list(b"1,x,0"), (b"1".to_vec(), false));
+    }
+}

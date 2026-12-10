@@ -29,6 +29,8 @@ pub fn n10(s: &[u8]) -> i64 {
     s.iter().fold(0i64, |a, &c| a.saturating_mul(10).saturating_add((c - b'0') as i64))
 }
 
+/// (Clone: a subshell's, what was asked before it kept, what it asks not told back)
+#[derive(Clone)]
 pub struct Sh {
     pub conf: PathBuf,
     office: OnceCell<B>,

@@ -1,4 +1,4 @@
-//! kit-rs: what unix/kit runs instead of its own bash for a few commands (it checks --commit first): reads, kit task say/act/new/take/set/done, and kit task stopcheck.
+//! kit-rs: what unix/kit runs instead of its own bash for a few commands (it checks --commit first): reads, kit task say/act/new/take/set/done, kit task stopcheck, kit pending add/done/notify and kit event.
 //! Exit 3: not done here (unix/kit then does it itself).
 use kit_rs::{since_arg, Kit};
 use std::io::Write;
@@ -19,6 +19,9 @@ fn main() {
     }
     if raw.len() >= 2 && raw[0] == b"task" && raw[1] == b"stopcheck" {
         std::process::exit(kit_rs::stop::main(&raw[2..])); // 4: said_nudge left to unix/kit (stop.rs)
+    }
+    if !raw.is_empty() && raw[0] == b"event" {
+        std::process::exit(kit_rs::task_w::event_main(&raw[1..]));
     }
     if raw.len() >= 2 && raw[0] == b"pending" && raw[1] == b"add" {
         std::process::exit(kit_rs::task_w::add_main(&raw[2..]));

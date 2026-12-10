@@ -66,6 +66,12 @@ printf '%s\taccept-251\t驗收 #10\t通過\tbox\tt7\tdev\t\t\tdesktop\t\n' "$(t 
 H64=$(printf 'x' | { sha256sum 2>/dev/null || shasum -a 256; } | cut -c1-64)
 { tl "$(t 65)" new dev t7 "審檔的卡" ""; tl "$(t 66)" act dev t7 "等審檔" "|"; tl "$(t 67)" wait dev t7 "review:$H64" "1|"; } > "$TD/7.tsv"
 printf 'x' > "$T/files/審.html"
+# kit event (#291): a card whose actions wait for each kind (11), a repository whose commits name card 4's actions (Action:)
+{ tl "$(t 120)" new dev t7 "事件的卡" herdr; tl "$(t 121)" take dev t7 "" ""; k=0
+  for w in "等 ci|ci:feed1234" "等 on|on:ev-1" "等 rebase|ci:dada1111|qa" "等上線|deploy:31" "等 PR|pr:41" "等卡住的 PR|pr:51" "等審|review:5eed5eed" "等 q9|ask:q9" "等 build|on:build-9"; do
+      k=$((k + 1)); IFS='|' read -r x y z <<< "$w"; tl "$(t $((121 + k * 2)))" act dev t7 "$x" "|$z"; tl "$(t $((122 + k * 2)))" wait dev t7 "$y" "$k|"; done; } > "$TD/11.tsv"
+mkdir -p "$T/repo2"; ( cd "$T/repo2" && git init -q && for m in "B"$'\n\n'"Task: 4"$'\n'"Action: 2" "A"$'\n\n'"Task: 4"$'\n'"Action: 1"; do GIT_COMMITTER_DATE="@$B0" GIT_AUTHOR_DATE="@$B0" git -c user.name=t -c user.email=t@t commit -q --allow-empty -m "$m"; done )
+SA=$(git -C "$T/repo2" rev-parse HEAD); SB=$(git -C "$T/repo2" rev-parse HEAD~1)
 { printf '%s\tci\tdeadbee1deadbee1\tok\t\t\t\n' "$(t 70)"; printf '%s\tci\tcafe1234\tfail\t\t\t\n' "$(t 71)"; printf '%s\tci\tbeef5678\trunning\t\t\t\n' "$(t 72)"; } > "$TD/events.tsv"
 PGD="$HOME/.config/herdr-app/mods/agent-page/.pages/t7"; mkdir -p "$PGD"; echo '<html></html>' > "$PGD/1210-1200-三分頁設計稿.html"
 echo '<html></html>' > "$T/files/草圖.html"
@@ -280,14 +286,51 @@ STEPS=(
 "KIT_TAB=t7|pending|notify"
 "KIT_TAB=t7;HIN=a|stopcheck|--hook"
 "NOTAB|pending"
+"NOTAB|event|ci|feed1234|running"
+"NOTAB|event|ci|FEED1234AA|ok|--note|全綠 Task: 11"
+"NOTAB|event|ci|feed1234|ok|--json"
+"KIT_TAB=t9|event|on|ev-1|done"
+"NOTAB|event|on|ev-2|done"
+"KIT_TAB=t7;KIT_EVENT_CARD=11;KIT_EVENT_ACTS=9|event|on|build-9|done"
+"NOTAB|event|on|ev-2|done"
+"NOTAB|event|ci|dada1111|merged|--into|dada2222|--json"
+"NOTAB|event|ci|dada2222|ok"
+"NOTAB|event|pr|31|deployed|--note|上線了"
+"NOTAB|event|ci|beefcafe|fail|--pr|41"
+"NOTAB|event|pr|51|blocked"
+"KIT_TAB=t8|event|review|5eed5eed|ok|--note|看過了"
+"KIT_TAB=t7;KIT_EVENT_FROM=desktop|event|ask|q9|answered|--note|好"
+"NOTAB|event|review|abc1234|ok|--task|11"
+"NOTAB|event|pr|12|stale|--task|11|--note|請 t9 和 home/t5 看 PR"
+"NOTAB|event|pr|12|stale|--task|11|--note|請 t9 和 home/t5 看 PR"
+"NOTAB|event|ci|0badc0de|fail|--channel|ops|--note|紅了|--pr|61"
+"NOTAB|event|pr|61|merged"
+"NOTAB|event|ci|0badc0de|ok"
+"NOTAB|event|deploy|77|deployed|--channel|ops"
+"CD=repo2|event|ci|$SA|ok|--covers|$SB"
+"NOTAB|event|act|11#1|done"
+"KIT_TAB=t7;KIT_EVENT_PROG=1|event|ask|t8|answered"
+"NOTAB|event|ci|feed1234|ok|--covers|dada2222,beefcafe|--action|1"
+"NOTAB|event|ci|abcdef12|ok|--task|99"
+"NOTAB|event|act|#1|done"
+"NOTAB|event|ci|xyz|ok"
+"NOTAB|event|bogus|1|ok"
+"NOTAB|event|ci|abcdef12|OK"
+"NOTAB|event|ci|abcdef12|ok|--pr|05"
+"NOTAB|event|pr|3|merged|--covers|abcdef12"
+"NOTAB|event|ci|abcdef12|ok|--action|x|--json"
+"NOTAB|event|ci|abcdef12|ok|--note|   "
+"NOTAB|event|ci|abcdef12|ok|extra"
+"NOTAB|event|ci|abcdef12|merged|--into|ABCDEF12"
+"BIG|event|on|big-1|done"
 )
 ZS=(Asia/Taipei UTC America/Los_Angeles)
 P="$T/wstate"; SB="$T/sb"; SR="$T/sr"; cp -R "$S0" "$SB"; cp -R "$S0" "$SR"
 runk() { # runk MODE I ENVS ARGS... : one step on $P, its out, err, code in $T/o.MODE
     local m=$1 i=$2 e=$3 ev=() hi=/dev/null cd="$T/files" x; shift 3
-    case $e in NOTAB) ;; *) IFS=';' read -r -a ev <<< "$e";; esac
+    case $e in NOTAB) ;; BIG) x="$T/s$m/notes/tasks/events.tsv"; { printf '%s\tci\tf00\tok\t\t\t\n' $(seq 1 5001); cat "$x"; } > "$x.n" && mv "$x.n" "$x";; *) IFS=';' read -r -a ev <<< "$e";; esac   # (BIG: events.tsv over 5000 lines, the oldest made up: the newest 4000 kept)
     for x in ${ev[@]+"${ev[@]}"}; do case $x in HIN=*) hi="$T/files/hin-${x#HIN=}.json";; CD=*) cd="$T/${x#CD=}";; esac; done   # (the Stop hook's input, the folder it runs in)
-    [ "$1" = pending ] || set -- task "$@"                            # (a step is kit task ..., or kit pending ...)
+    case $1 in pending|event) ;; *) set -- task "$@";; esac           # (a step is kit task ..., kit pending ... or kit event ...)
     rm -rf "$P"; cp -R "$T/s$m" "$P"; : > "$T/hc.$m"
     ( cd "$cd" && env -u KIT_TAB -u HC_TERMINAL_ID ${ev[@]+"${ev[@]}"} AGENTKIT_CONFIG="$P" HCLOG="$T/hc.$m" KIT_RS_NOW=$((B0 + 1000 + i * 37)) TZ=${ZS[$((i % 3))]} PATH="$FX" \
         KIT_RS=$( [ "$m" = b ] && echo off || echo "$F/kit-rs") "$KIT" "$@" < "$hi" > "$T/o.$m" 2> "$T/e.$m"; echo $? > "$T/c.$m" )
@@ -302,17 +345,21 @@ for st in "${STEPS[@]}"; do
     for x in o e c hc; do nc=$((nc + 1)); cmp -s "$T/$x.b" "$T/$x.r" || { nd=$((nd + 1)); echo "  step $i ($st): $x differs"; diff "$T/$x.b" "$T/$x.r" | head -8; }; done
     nc=$((nc + 1)); d=$(diff -r "$T/sb" "$T/sr" 2>&1) || { nd=$((nd + 1)); echo "  step $i ($st): state differs"; printf '%s\n' "$d" | head -12; cp -R "$T/sb/." "$T/sr/"; }   # (one difference reported once)
 done
-nrs=$(awk '$1 != 3' "$T/rs-exit" | wc -l | tr -d ' '); nb=$(awk '$1 == 3' "$T/rs-exit" | wc -l | tr -d ' ')
+nrs=$(awk '$1 != 3 && $2 != "event"' "$T/rs-exit" | wc -l | tr -d ' '); nb=$(awk '$1 == 3' "$T/rs-exit" | wc -l | tr -d ' ')
+nev=$(printf '%s\n' "${STEPS[@]}" | grep -c '^[^|]*|event|'); nre=$(awk '$1 != 3 && $2 == "event"' "$T/rs-exit" | wc -l | tr -d ' ')   # (kit event: kit-rs's own, #291)
 echo "kit-rs writes: ${#STEPS[@]} steps, $nc compared, $nd differ; kit-rs did $nrs, left $nb to bash (exit 3)"
 check "task say/act steps: kit-rs the same bytes as bash: out, err, exit code, hc's log, the state folder ($nc compared, $nd differ)" '[ $nd = 0 ] && [ $nc -gt 300 ]'
 check "stopcheck --hook by kit-rs: what is left blocks once, commits with no card block (2: one naming this tab, one with none), said_nudge after kit-rs (exit 4) blocks" 'grep -q "這格還有任務上的事沒做完：" "$T/hook.out" && grep -q "這一輪 commit 了 2 個" "$T/hook.out" && grep -q "要站長做的事掛成題目" "$T/hook.out" && grep -q "^4 task stopcheck" "$T/rs-exit" && grep -q "^stopat	" "$T/sr/tabs/t6/tab.tsv"'
-check "kit-rs did most of them itself (a far card, a parent's tab, an open split meeting, new --from-msg, set sent: bash)" '[ "$nrs" -ge $(( ${#STEPS[@]} - 8 )) ] && [ "$nb" -ge 3 ]'
-check "kit-rs ran kit event back for an answer and a review (events.tsv, met lines), as bash does" 'grep -q "	ask	t8	answered	" "$T/sr/notes/tasks/events.tsv" && grep -q "	review	abc1234def	ok	" "$T/sr/notes/tasks/events.tsv"'
+check "kit-rs did most of them itself (a far card, a parent's tab, an open split meeting, new --from-msg, set sent: bash)" '[ "$nrs" -ge $(( ${#STEPS[@]} - nev - 8 )) ] && [ "$nb" -ge 3 ]'
+check "kit-rs did every kit event step itself ($nev steps, $nre by kit-rs, none left to bash)" '[ "$nre" -ge "$nev" ] && ! grep -q "^3 event" "$T/rs-exit"'
+check "kit event by kit-rs: events.tsv past 5000 lines cut to the newest 4000, a review met, a red no one waits for a card for the supervisor, closed when its PR merged" '[ "$(wc -l < "$T/sr/notes/tasks/events.tsv" | tr -d " ")" = 4000 ] && grep -q "	review	5eed5eed	ok	看過了	qa	t8$" "$T/sr/notes/tasks/events.tsv" && grep -q "	on	big-1	done	" "$T/sr/notes/tasks/events.tsv" && cat "$T/sr/notes/tasks"/1[2-9].tsv | grep -q "	done	.*	自動收		PR #61 merged .*（自動收）$"'
+
+check "kit-rs did kit event itself for an answer and a review (events.tsv, met lines), as bash does" 'grep -q "	ask	t8	answered	" "$T/sr/notes/tasks/events.tsv" && grep -q "	review	abc1234def	ok	" "$T/sr/notes/tasks/events.tsv"'
 check "act:<card>#<action>: met by that action done (kit event act), one done before the wait met at once" 'grep -q "	act	5#1	done	" "$T/sr/notes/tasks/events.tsv" && grep -q "	met	.*設等待前就做完了：#1 行動 1 做完" "$T/sr/notes/tasks/1.tsv" && grep -q "	met	.*設等待前就做完了：#1 行動 5 做完	.*|drop$" "$T/sr/notes/tasks/1.tsv"'
-# a 64-hex review key (a file's sha256): an 8-hex 給過 does not meet it, all 64 do (kit-rs alone, kit event logged)
-printf '#!/bin/sh\nprintf "%%s\\n" "$*" >> "%s"\n' "$T/ev.log" > "$F/evlog"; chmod +x "$F/evlog"; : > "$T/ev.log"; rm -rf "$P"; cp -R "$S0" "$P"
-( cd "$T/files" && export KIT_TAB=t8 AGENTKIT_CONFIG="$P" HCLOG="$T/hc.x" PATH="$FX" KIT_RS_SH="$F/evlog"; "$RS" task say 7 "${H64:0:8} 給過" >/dev/null 2>&1; echo "8: $(wc -l < "$T/ev.log" | tr -d ' ')" > "$T/ev.n"; "$RS" task say 7 "$H64 給過" >/dev/null 2>&1 )
-check "a review key of 64 (a file's sha256): an 8-hex 給過 does not meet it, all 64 do" 'grep -qx "8: 0" "$T/ev.n" && grep -qx "event review $H64 ok --note $H64 給過" "$T/ev.log"'
+# a 64-hex review key (a file's sha256): an 8-hex 給過 does not meet it, all 64 do (kit-rs alone; no unix/kit to run: kit event is its own)
+rm -rf "$P"; cp -R "$S0" "$P"
+( cd "$T/files" && export KIT_TAB=t8 AGENTKIT_CONFIG="$P" HCLOG="$T/hc.x" PATH="$FX" KIT_RS_SH=/nonexistent; "$RS" task say 7 "${H64:0:8} 給過" >/dev/null 2>&1; echo "8: $(grep -c "	review	" "$P/notes/tasks/events.tsv")" > "$T/ev.n"; "$RS" task say 7 "$H64 給過" >/dev/null 2>&1 )
+check "a review key of 64 (a file's sha256): an 8-hex 給過 does not meet it, all 64 do" 'grep -qx "8: 0" "$T/ev.n" && grep -q "	review	$H64	ok	$H64 給過	qa	t8	" "$P/notes/tasks/events.tsv" && grep -q "	met	qa	t8	$H64 給過	1|ok$" "$P/notes/tasks/7.tsv"'
 check "the shots copied, the proof warnings kept, the nested act from 等 home/t5 審" '[ -n "$(ls "$T/sr/notes/tasks/1.shots" 2>/dev/null)" ] && [ -s "$T/sr/notes/tasks/proof-warn.tsv" ] && grep -q "	act	dev	t7	好了，等 home/t5 審	|home/t5$" "$T/sr/notes/tasks/1.tsv"'
 
 # ---------- KIT_RS_CHECK (tests/run.sh's task section): kit-rs writes there too (both can't write) ----------

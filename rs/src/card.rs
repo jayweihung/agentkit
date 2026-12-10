@@ -847,6 +847,29 @@ impl Card {
             .collect()
     }
 
+    /// TASK_AWK's event (TASK_EVK, TASK_EVKEY): (j, agent, tab, text) of each action not done that waits for KIND:KEY, not met (ci,
+    /// scratch, review: either key a prefix of the other); a done card is in (task_cards leaves it out when there are more); no new line: none
+    pub fn event_acts(&self, kd: &[u8], key: &[u8]) -> Vec<(usize, B, B, B)> {
+        if self.since.is_empty() {
+            return Vec::new();
+        }
+        let sha = matches!(kd, b"ci" | b"scratch" | b"review");
+        (1..=self.ci.len())
+            .filter(|&j| {
+                !self.dn.contains_key(&(j as i64))
+                    && self.wk.get(&(j as i64)).is_some_and(|w| {
+                        let x = wky(&w.key);
+                        w.met.is_none() && wkd(&w.key) == kd && if sha { index(x, key) == 1 || index(key, x) == 1 } else { x == key }
+                    })
+            })
+            .map(|j| {
+                let i = self.ci[j - 1];
+                let (ag, t) = self.wto(i);
+                (j, ag, t, self.l(i).x.clone())
+            })
+            .collect()
+    }
+
     /// The card as TASK_AWK prints it in MODE (one line, its new line included), or none (left out).
     pub fn render(&self, c: &Ctx, mode: Mode) -> Option<B> {
         let n = self.lines.len();

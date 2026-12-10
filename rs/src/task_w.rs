@@ -14,6 +14,9 @@ macro_rules! bb {
     ($($x:expr),* $(,)?) => {{ let mut v: Vec<u8> = Vec::new(); $( v.extend_from_slice(AsRef::<[u8]>::as_ref(&$x)); )* v }};
 }
 
+mod ev;
+pub use ev::event_main;
+
 pub enum Stop {
     Die(&'static str, B),
     /// not done here: its code (a line of tests/rs-todo.txt starts with [code]) appended to KIT_RS_LOG
@@ -358,6 +361,8 @@ pub struct Run<'a> {
     wsay: B,
     wtab: B,
     wok: bool,
+    /// task_wake1's TELL_TIER (#305): "", digest or now
+    tier: &'static str,
 }
 
 /// kit task say|act ARGS (ARGS: the words after task) as unix/kit's cmd_task: its exit code; 3: not done here (nothing written).
@@ -1136,6 +1141,7 @@ impl<'a> Run<'a> {
             wsay: B::new(),
             wtab: B::new(),
             wok: false,
+            tier: "",
         }
     }
 
@@ -1659,7 +1665,7 @@ impl<'a> Run<'a> {
         }
         self.notice(nt, ag)?;
         if !self.wtab.is_empty() {
-            if self.hc_here() && self.sh.tell_send(&self.wtab, msg, Some(key), Some("21600")) {
+            if self.hc_here() && self.sh.tell_tier(self.tier, &self.wtab, msg, Some(key), Some("21600")) {
                 self.wok = true;
             } else {
                 self.warn(bb!("沒送到 ", self.wtab, "（已經記在任務 #", self.tn, " 了）"));
@@ -1667,12 +1673,17 @@ impl<'a> Run<'a> {
         }
         Ok(())
     }
-    /// kit event ARGS run as bash runs cmd_event in a subshell (its words not kept); false: it failed
+    /// kit event ARGS as bash runs cmd_event in a subshell (its words not kept; ENVS: the caller's KIT_EVENT_*), here (ev.rs);
+    /// what is not done here: unix/kit's kit event. false: it failed
     fn event(&self, args: &[&[u8]], envs: &[(&str, &[u8])]) -> bool {
-        self.kit(&[&[b"event".as_slice()][..], args].concat(), envs)
+        self.event_run(args, &ev::opt(envs))
     }
     /// unix/kit ARGS (KIT_RS_SH: the one that ran this), its words not kept
     fn kit(&self, args: &[&[u8]], envs: &[(&str, &[u8])]) -> bool {
+        self.kit_io(args, envs, false)
+    }
+    /// kit(), its stderr this one's when ERR (and not silent)
+    fn kit_io(&self, args: &[&[u8]], envs: &[(&str, &[u8])], err: bool) -> bool {
         use std::os::unix::ffi::OsStrExt;
         let k = std::env::var_os("KIT_RS_SH").filter(|v| !v.is_empty()).unwrap_or_else(|| "kit".into());
         let mut c = Command::new(k);
@@ -1682,7 +1693,7 @@ impl<'a> Run<'a> {
         for (k, v) in envs {
             c.env(k, std::ffi::OsStr::from_bytes(v));
         }
-        c.stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null()).status().is_ok_and(|s| s.success())
+        c.stdin(Stdio::null()).stdout(Stdio::null()).stderr(if err && !self.silent { Stdio::inherit() } else { Stdio::null() }).status().is_ok_and(|s| s.success())
     }
 
     // ---------- the words typed (cmd_task's loop) ----------
@@ -3092,8 +3103,37 @@ impl<'a> Run<'a> {
             Self::who_or_die(&to)?;
             self.reach_or_die(&to, false)?;
         }
-        // task_make: the next number, taken with O_EXCL (set -C), the next one when another took it
         let tc = if !ch.is_empty() { ch } else { self.task_chan() };
+        self.task_make(&tx, &tc)?;
+        if self.flag("priv") {
+            self.add(b"set", b"1", b"private", None, b"")?;
+        }
+        if self.flag("bown") {
+            self.add(b"set", b"1", b"byowner", None, b"")?;
+        }
+        if !to.is_empty() {
+            let t = self.sh.agent_tab(&to).unwrap_or_default();
+            self.add(b"take", b"", b"", Some((&to, &t)), b"")?;
+            if !t.is_empty() {
+                self.take_tab(&t, &self.tn.clone());
+            }
+        } else {
+            self.task_split()?;
+        }
+        if self.json {
+            let k = crate::Kit::from_env();
+            put(false, &k.task_show(&self.tn).unwrap_or_default());
+        } else {
+            self.say(bb!("開了任務 #", self.tn, "：", tx));
+            if !self.split.is_empty() {
+                self.say(self.split.clone());
+            }
+        }
+        Ok(())
+    }
+    /// task_make TITLE CHANNEL : TN TF, a new card and its new line (the next number, taken with O_EXCL as set -C does, the next
+    /// one when another took it)
+    fn task_make(&mut self, tx: &[u8], tc: &[u8]) -> R<()> {
         let nd = || die::<()>("no-write", bb!("寫不進 ", pb(&self.td)));
         if std::fs::create_dir_all(&self.td).is_err() {
             return nd();
@@ -3125,32 +3165,7 @@ impl<'a> Run<'a> {
         }
         self.tn = n(n0);
         self.tf = self.td.join(format!("{n0}.tsv"));
-        self.add(b"new", &tx, &tc, None, b"")?;
-        if self.flag("priv") {
-            self.add(b"set", b"1", b"private", None, b"")?;
-        }
-        if self.flag("bown") {
-            self.add(b"set", b"1", b"byowner", None, b"")?;
-        }
-        if !to.is_empty() {
-            let t = self.sh.agent_tab(&to).unwrap_or_default();
-            self.add(b"take", b"", b"", Some((&to, &t)), b"")?;
-            if !t.is_empty() {
-                self.take_tab(&t, &self.tn.clone());
-            }
-        } else {
-            self.task_split()?;
-        }
-        if self.json {
-            let k = crate::Kit::from_env();
-            put(false, &k.task_show(&self.tn).unwrap_or_default());
-        } else {
-            self.say(bb!("開了任務 #", self.tn, "：", tx));
-            if !self.split.is_empty() {
-                self.say(self.split.clone());
-            }
-        }
-        Ok(())
+        self.add(b"new", tx, tc, None, b"")
     }
     /// task_chan : this folder's channel (the first whose repos= has its git repo), else the repo's name
     fn task_chan(&self) -> B {
@@ -3634,14 +3649,7 @@ impl<'a> Run<'a> {
             // (#152 action 65: its answer came; the same ask again waits for nothing new)
             self.wsay.extend_from_slice("；它剛回過，要等的是哪件？改用 --wait act:#k 或 time:".as_bytes());
         }
-        let tree = |k: &[u8]| -> B {
-            let t = cmd_out("git", &["rev-parse", "--verify", "--quiet", &format!("{}^{{tree}}", s(k))]).unwrap_or_default();
-            if t.is_empty() {
-                B::new()
-            } else {
-                bb!(" ", t)
-            }
-        };
+        let tree = tree_sp;
         if self.wkind == b"review" {
             let wk2 = self.wkey.clone();
             self.add(b"set", &bb!(wk2, tree(&wk2)), b"sent", None, b"")?;
@@ -3740,6 +3748,16 @@ impl<'a> Run<'a> {
         let who = if !self.hagent.is_empty() { self.hagent.clone() } else if !self.htab.is_empty() { self.htab.clone() } else { "有人".into() };
         let tag = self.tag(&ch);
         self.wake1(b"", &t, &bb!("告訴 ", wk, "：行動 #", n(k), " 在等它回"), &bb!(tag, " ", who, " 在等你回（行動 #", n(k), "）：", x, "（回答時：kit task say ", self.tn, " --kind reply --answers ", n(k), " \"…\"；只回進度不加 --answers）"), &bb!("task:", self.tn, ":ask:", n(k)))
+    }
+}
+
+/// " <tree>" of SHA (sha_tree, git here), else nothing: a reviewed or sent line's text after the sha
+fn tree_sp(k: &[u8]) -> B {
+    let t = cmd_out("git", &["rev-parse", "--verify", "--quiet", &format!("{}^{{tree}}", s(k))]).unwrap_or_default();
+    if t.is_empty() {
+        B::new()
+    } else {
+        bb!(" ", t)
     }
 }
 
