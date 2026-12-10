@@ -373,6 +373,8 @@ pub struct Run<'a> {
     shn: usize,
     /// TASK_ON, or --on's machine: where task_far sends it (empty: office.conf's tasks=)
     ton: B,
+    /// what the cards' machine printed last (task_far's TFO)
+    tfo: B,
 }
 
 #[derive(Default)]
@@ -529,7 +531,7 @@ pub(crate) fn norm(x: &[u8]) -> B {
 }
 
 /// awk -v VAR=X : X with awk's escapes taken (\\ \" \/ \n \t \r \a \b \f \v, octal); another: kept as it is
-fn awk_v(x: &[u8]) -> B {
+pub(crate) fn awk_v(x: &[u8]) -> B {
     let mut o = B::new();
     let mut i = 0;
     while i < x.len() {
@@ -1188,6 +1190,7 @@ impl<'a> Run<'a> {
             shin: None,
             shn: 0,
             ton: env("TASK_ON"),
+            tfo: B::new(),
         }
     }
 
@@ -3402,7 +3405,7 @@ impl<'a> Run<'a> {
         self.take_tab(tab, v)
     }
     /// task_chan : this folder's channel (the first whose repos= has its git repo), else the repo's name
-    fn task_chan(&self) -> B {
+    pub(crate) fn task_chan(&self) -> B {
         let mut r = env("KIT_REPO");
         if !valid_name(&r) {
             let Some(top) = cmd_out("git", &["rev-parse", "--show-toplevel"]) else { return B::new() };
@@ -4104,7 +4107,7 @@ fn sha256_of(f: std::fs::File) -> B {
 }
 
 /// str_of KEY JSON : the first "KEY": "value" string's value
-fn str_of(k: &[u8], j: &[u8]) -> B {
+pub(crate) fn str_of(k: &[u8], j: &[u8]) -> B {
     let pat = bb!("\"", k, "\"");
     let mut i = 0;
     while let Some(pz) = index_of(&j[i..], &pat) {

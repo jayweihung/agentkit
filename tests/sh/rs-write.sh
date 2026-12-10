@@ -89,6 +89,19 @@ LONG=$(printf '很長的一段話，%.0s' $(seq 1 120))
 printf '{"session_id":"s","stop_hook_active":false}' > "$T/files/hin-a.json"; printf '{"session_id":"s","stop_hook_active": true}' > "$T/files/hin-b.json"
 printf '{"session_id":"s","transcript_path":"%s","stop_hook_active":false}' "$T/files/tr.jsonl" > "$T/files/hin-c.json"
 printf '%s\n' '{"type":"assistant","message":{"content":[{"type":"text","text":"還在等你決定：要不要合併？"}]}}' > "$T/files/tr.jsonl"
+# kit task sendcheck's input (HIN=s0..s7): not Bash, an hc send with no card named, one naming card 1, one to another machine,
+# a heavy build, a plugin install, #N, hc send only in a heredoc and quotes; tabs t3 (card 7: no channel), t4 (card 3), t5 (none)
+hk() { printf '{"tool_name":"%s","tool_input":{"command":%s,"description":"送","timeout":5000,"run_in_background":false}}' "$1" "$2" > "$T/files/hin-$3.json"; }
+hk Read '"x"' s0; hk Bash '"cd x && hc send --key k t2 \"請修 x\""' s1; hk Bash '"hc send qa '"'"'[#herdr #1] 再看一下'"'"'"' s2
+hk Bash '"hc send home/t5 \"[#herdr #6] 看一下\""' s3; hk Bash '"cd rs && car''go build -q"' s4; hk Bash '"claude plugin install x@y"' s5
+hk Bash '"hc send t2 \"#12 好了\""' s6; hk Bash '"cat <<'"'"'EOF'"'"'\nhc send t2 x\nEOF\necho '"'"'hc send t2 y'"'"' # hc send t2 z"' s7
+for x in 3:7 4:3 5:; do mkdir -p "$S0/tabs/t${x%:*}"; printf 'agent\t\ntask\t%s\n' "${x#*:}" > "$S0/tabs/t${x%:*}/tab.tsv"; done
+# kit task check-commit's messages (c1..c10): Task: 1 with the trailers, none, a merge, no such card, a card done, task: written
+# wrong, Task: in its own paragraph, Action: 1 and 2, Action: 99, Action: x (a Task: after the scissors line not read)
+cm() { printf "$2" > "$T/files/$1"; }
+cm c1 'fix\n\nTask: 1\nCo-Authored-By: a <b@c>\n'; cm c2 'fix\n# Task: 1\n'; cm c3 'Merge branch x\n'; cm c4 'fix\n\nTask: 999\n'
+cm c5 'fix\n\nTask: 2\n'; cm c6 'fix\n\ntask: 1\n'; cm c7 'fix\n\nTask: 1\n\nCo-Authored-By: a <b@c>\n'; cm c8 'fix\n\nTask: #1\nAction: 1, #2\n'
+cm c9 'fix\n\nTask: 1\nAction: 99\n'; cm c10 'fix\n\nTask: 1\nAction: x\n# ------------------------ >8 ------------------------\nTask: 999\n'
 mkdir -p "$T/repo"; ( cd "$T/repo" && git init -q && for m in "沒有卡" "Herdr: rsm/t6" "有卡"$'\n\n'"Task: 3" "別格的"$'\n\n'"Herdr: rsm/t7"; do GIT_COMMITTER_DATE="@$((B0 + 100000))" GIT_AUTHOR_DATE="@$((B0 + 100000))" git -c user.name=t -c user.email=t@t commit -q --allow-empty -m "$m"; done )
 
 # ---------- the steps: "ENV;ENV|ARGS" (ARGS split at | too, after the first); NOTAB: no tab at all ----------
@@ -352,6 +365,37 @@ STEPS=(
 "NOTAB|event|ci|abcdef12|ok|--note|   "
 "NOTAB|event|ci|abcdef12|ok|extra"
 "NOTAB|event|ci|abcdef12|merged|--into|ABCDEF12"
+"KIT_TAB=t7;HIN=s0|sendcheck|--hook"
+"KIT_TAB=t7;HIN=s1|sendcheck|--hook"
+"KIT_TAB=t4;HIN=s1|sendcheck|--hook"
+"KIT_TAB=t4;HIN=s1|sendcheck|--deny"
+"KIT_TAB=t3;HIN=s1|sendcheck|--hook"
+"KIT_TAB=t5;HIN=s1|sendcheck|--hook"
+"HIN=s1|sendcheck|--hook"
+"KIT_TAB=t7|say|1|再看一下|--kind|fyi|--to|qa"
+"KIT_TAB=t7;HIN=s2|sendcheck|--hook"
+"KIT_TAB=t8;HIN=s2|sendcheck|--hook"
+"KIT_TAB=t7;HIN=s3|sendcheck|--hook"
+"KIT_TAB=t7;KIT_UNAME=Darwin;HIN=s4|sendcheck|--hook"
+"KIT_TAB=t7;KIT_UNAME=Linux;HIN=s4|sendcheck|--hook"
+"KIT_TAB=t7;HIN=s5|sendcheck|--deny"
+"KIT_TAB=t7;HIN=s6|sendcheck|--hook"
+"KIT_TAB=t7;HIN=s7|sendcheck|--hook"
+"KIT_TAB=t7|sendcheck|--bogus"
+"KIT_TAB=t7|check-commit|c1"
+"KIT_TAB=t7;CD=repo|check-commit|$T/files/c2"
+"KIT_TAB=t7|check-commit|c2"
+"KIT_TAB=t7|check-commit|c3"
+"KIT_TAB=t7|check-commit|c4"
+"KIT_TAB=t7|check-commit|c5"
+"KIT_TAB=t7|check-commit|c6"
+"KIT_TAB=t7|check-commit|c7"
+"KIT_TAB=t7|check-commit|c8"
+"KIT_TAB=t7|check-commit|c9"
+"KIT_TAB=t7|check-commit|c10"
+"KIT_TAB=t7|check-commit"
+"KIT_TAB=t7|check-commit|nofile"
+"KIT_TAB=t7;KIT_CI=1|check-commit|c2"
 "BIG|event|on|big-1|done"
 )
 ZS=(Asia/Taipei UTC America/Los_Angeles)
@@ -372,6 +416,7 @@ for st in "${STEPS[@]}"; do
     i=$((i + 1)); IFS='|' read -r -a a <<< "$st"; e=${a[0]}; a=("${a[@]:1}")
     runk b $i "$e" "${a[@]}"; runk r $i "$e" "${a[@]}"
     case $st in *"|stopcheck|--hook"*) cat "$T/o.r" >> "$T/hook.out";; esac
+    case $st in *"|sendcheck|"*) cat "$T/o.r" >> "$T/sendcheck.out";; esac
     for x in o e c hc; do nc=$((nc + 1)); cmp -s "$T/$x.b" "$T/$x.r" || { nd=$((nd + 1)); echo "  step $i ($st): $x differs"; diff "$T/$x.b" "$T/$x.r" | head -8; }; done
     nc=$((nc + 1)); d=$(diff -r "$T/sb" "$T/sr" 2>&1) || { nd=$((nd + 1)); echo "  step $i ($st): state differs"; printf '%s\n' "$d" | head -12; cp -R "$T/sb/." "$T/sr/"; }   # (one difference reported once)
 done
@@ -381,6 +426,7 @@ echo "kit-rs writes: ${#STEPS[@]} steps, $nc compared, $nd differ; kit-rs did $n
 check "task say/act steps: kit-rs the same bytes as bash: out, err, exit code, hc's log, the state folder ($nc compared, $nd differ)" '[ $nd = 0 ] && [ $nc -gt 300 ]'
 check "stopcheck --hook by kit-rs: what is left blocks once, commits with no card block (2: one naming this tab, one with none), said_nudge after kit-rs (exit 4) blocks" 'grep -q "這格還有任務上的事沒做完：" "$T/hook.out" && grep -q "這一輪 commit 了 2 個" "$T/hook.out" && grep -q "要站長做的事掛成題目" "$T/hook.out" && grep -q "^4 task stopcheck" "$T/rs-exit" && grep -q "^stopat	" "$T/sr/tabs/t6/tab.tsv"'
 check "kit-rs did them itself (a parent's tab, a 驗收 passed whose actions move to a new card: bash)" '[ "$nrs" -ge $(( ${#STEPS[@]} - nev - 8 )) ] && [ "$nb" -le 3 ]'
+check "kit task sendcheck, check-commit by kit-rs (none left to bash): the hc sends logged, one with a card put in front, one sent with kit task say refused" '! grep -q "^3 task sendcheck" "$T/rs-exit" && grep -q "^0 task check-commit" "$T/rs-exit" && grep -q "	t4	auto$" "$T/sr/office-sends.tsv" && grep -q "updatedInput" "$T/sendcheck.out" && grep -q "已經用卡片送到了" "$T/sendcheck.out"'
 check "kit-rs did every kit event step itself ($nev steps, $nre by kit-rs, none left to bash)" '[ "$nre" -ge "$nev" ] && ! grep -q "^3 event" "$T/rs-exit"'
 check "kit event by kit-rs: events.tsv past 5000 lines cut to the newest 4000, a review met, a red no one waits for a card for the supervisor, closed when its PR merged" '[ "$(wc -l < "$T/sr/notes/tasks/events.tsv" | tr -d " ")" = 4000 ] && grep -q "	review	5eed5eed	ok	看過了	qa	t8$" "$T/sr/notes/tasks/events.tsv" && grep -q "	on	big-1	done	" "$T/sr/notes/tasks/events.tsv" && cat "$T/sr/notes/tasks"/1[2-9].tsv | grep -q "	done	.*	自動收		PR #61 merged .*（自動收）$"'
 

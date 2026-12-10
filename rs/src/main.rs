@@ -21,6 +21,12 @@ fn main() {
     if !raw.is_empty() && raw[0] == b"task" && !special && !(raw.len() >= 2 && matches!(raw[1].as_slice(), b"stopcheck" | b"sendcheck" | b"check-commit")) {
         std::process::exit(kit_rs::task_w::main(&raw[1..])); // its words straight out; 3: not done (unix/kit does it)
     }
+    if raw.len() >= 2 && raw[0] == b"task" && raw[1] == b"sendcheck" {
+        std::process::exit(kit_rs::hook::sendcheck_main(&raw[2..])); // the PreToolUse hook, each Bash command (hook.rs)
+    }
+    if raw.len() >= 2 && raw[0] == b"task" && raw[1] == b"check-commit" {
+        std::process::exit(kit_rs::hook::check_commit_main(&raw[2..])); // git's commit-msg hook; 3: the cards on another machine
+    }
     if raw.len() >= 2 && raw[0] == b"task" && raw[1] == b"stopcheck" {
         std::process::exit(kit_rs::stop::main(&raw[2..])); // 4: said_nudge left to unix/kit (stop.rs)
     }

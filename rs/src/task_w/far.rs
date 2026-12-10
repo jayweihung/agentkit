@@ -136,6 +136,7 @@ impl<'a> Run<'a> {
         while out.last() == Some(&b'\n') {
             out.pop();
         }
+        self.tfo = out.clone();
         if r == 0 || (r == 1 && lines(&e).any(|l| l.starts_with(b"kit: "))) {
             if !self.silent {
                 put(true, &e);
@@ -285,6 +286,18 @@ pub fn far_stopcheck(sh: &Sh, json: bool) -> Result<Vec<B>, i32> {
 pub fn far_mine(sh: &Sh) -> Option<B> {
     let mut r = Run::new(sh, true, true);
     r.task_far(&[b"task".to_vec(), b"mine".to_vec()], None).ok()
+}
+
+/// kit task show N --json on the cards' machine, as $0 task show N --json 2>/dev/null takes it: its output; Err: what it printed
+/// when it failed (its error JSON)
+pub fn far_show(sh: &Sh, n: &[u8]) -> Result<B, B> {
+    let mut r = Run::new(sh, true, true);
+    r.json = true;
+    match r.task_far(&[b"task".to_vec(), b"show".to_vec(), n.to_vec(), b"--json".to_vec()], None) {
+        Ok(o) => Ok(o),
+        Err(Stop::Die(c, m)) => Err(bb!("{\"error\": {\"code\": ", json_s(c.as_bytes()), ", \"message\": ", json_s(&m), "}}")),
+        Err(_) => Err(std::mem::take(&mut r.tfo)),
+    }
 }
 
 /// pend_far for kit pending [--json] (the questions are with the cards): its list there; the text one: this machine's own

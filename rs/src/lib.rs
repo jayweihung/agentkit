@@ -1,9 +1,10 @@
 //! kit in Rust: the same bytes unix/kit prints and writes, for the same files and the same time.
 //! card: a task card folded (TASK_AWK); pending: the questions; this file: the commands put together.
-//! task_w: kit task say, act, new, take, set, done (writes); stop: kit task stopcheck; sh: what they lean on (office.conf, tabs, hc, date).
+//! task_w: kit task say, act, new, take, set, done (writes); stop: kit task stopcheck; hook: kit task sendcheck, check-commit; sh: what they lean on (office.conf, tabs, hc, date).
 
 pub mod awk;
 pub mod card;
+pub mod hook;
 pub mod pending;
 pub mod pend_ans;
 pub mod sh;

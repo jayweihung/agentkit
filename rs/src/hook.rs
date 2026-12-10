@@ -1,0 +1,897 @@
+//! kit task sendcheck --hook|--deny (the PreToolUse hook: every Bash command Claude or Codex runs) and kit task check-commit
+//! (git's commit-msg hook) in Rust (#291): the same bytes as unix/kit's task_sendcheck and task_check_commit, which unix/kit
+//! hands over before it reads the rest of itself. sendcheck never says 3 (it read stdin): the cards on another machine are asked
+//! as bash asks them (unix/kit task mine), a parent's tab looked up here (tab_of_parents). check-commit: the cards on another
+//! machine asked there (task_far).
+
+use crate::card::Here;
+use crate::sh::*;
+use crate::task_w::{awk_v, str_of, Run};
+use crate::Kit;
+use std::io::Read;
+
+fn env(k: &str) -> B {
+    std::env::var_os(k).map(|v| v.into_encoded_bytes()).unwrap_or_default()
+}
+/// [[:space:]] (ASCII)
+fn sp(c: u8) -> bool {
+    matches!(c, b' ' | b'\t' | b'\n' | 0x0b | 0x0c | b'\r')
+}
+fn bl(c: u8) -> bool {
+    c == b' ' || c == b'\t'
+}
+/// the length of the run at the start of r whose bytes pass f
+fn run(r: &[u8], f: impl Fn(u8) -> bool) -> usize {
+    r.iter().position(|&c| !f(c)).unwrap_or(r.len())
+}
+/// $(...): its new lines at the end taken off
+fn chomp(mut v: B) -> B {
+    while v.last() == Some(&b'\n') {
+        v.pop();
+    }
+    v
+}
+/// the cards on another machine (office.conf tasks=, TASK_ON; KIT_TASKS_HERE: asked from there)
+fn far_cards(sh: &Sh) -> bool {
+    env("KIT_TASKS_HERE").is_empty() && !(env("TASK_ON").is_empty() && sh.office_get("tasks").is_empty())
+}
+fn die(m: &[u8]) -> i32 {
+    put(true, &cat(&[b"kit: ", m, b"\n"]));
+    1
+}
+
+// ---------- the regular expressions unix/kit greps a command with (std only: no regex crate) ----------
+
+/// grep -E '(^|[;&|(`]|then |do )[[:space:]]*CORE' on one line: CORE(r) at a command's start
+fn at_start(l: &[u8], core: &dyn Fn(&[u8]) -> bool) -> bool {
+    let try_at = |k: usize| core(&l[k + run(&l[k..], sp)..]);
+    if try_at(0) {
+        return true;
+    }
+    (0..l.len()).any(|i| {
+        (b";&|(`".contains(&l[i]) && try_at(i + 1)) || (l[i..].starts_with(b"then ") && try_at(i + 5)) || (l[i..].starts_with(b"do ") && try_at(i + 3))
+    })
+}
+/// W at r's start, then: the rest
+fn w<'a>(r: &'a [u8], x: &str) -> Option<&'a [u8]> {
+    r.strip_prefix(x.as_bytes())
+}
+/// [[:space:]]+
+fn s1(r: &[u8]) -> Option<&[u8]> {
+    let n = run(r, sp);
+    (n > 0).then(|| &r[n..])
+}
+/// ([[:space:]]|$)
+fn end(r: Option<&[u8]>) -> bool {
+    r.is_some_and(|r| r.first().map_or(true, |&c| sp(c)))
+}
+/// a word of X then ([[:space:]]|$)
+fn one_of(r: Option<&[u8]>, xs: &[&str]) -> bool {
+    r.is_some_and(|r| xs.iter().any(|x| end(w(r, x))))
+}
+
+/// PLUGIN_INSTALL_RE's: claude plugin install|add|marketplace add, claude mcp add, codex plugin add, omp plugin|skill install
+fn plugin_core(r: &[u8]) -> bool {
+    if let Some(r) = w(r, "claude").and_then(s1) {
+        if let Some(r) = w(r, "plugin").and_then(s1) {
+            return one_of(Some(r), &["install", "add"]) || end(w(r, "marketplace").and_then(s1).and_then(|r| w(r, "add")));
+        }
+        return end(w(r, "mcp").and_then(s1).and_then(|r| w(r, "add")));
+    }
+    if let Some(r) = w(r, "codex").and_then(s1) {
+        return end(w(r, "plugin").and_then(s1).and_then(|r| w(r, "add")));
+    }
+    let r = w(r, "omp").and_then(s1);
+    [w(r.unwrap_or(b"\0"), "plugin"), w(r.unwrap_or(b"\0"), "skill")].into_iter().any(|x| end(x.and_then(s1).and_then(|r| w(r, "install"))))
+}
+
+/// (\./)? : r, and r after ./
+fn dot(r: &[u8]) -> Vec<&[u8]> {
+    std::iter::once(r).chain(w(r, "./")).collect()
+}
+/// MAC_HEAVY_RE's: cargo build|test|..., gradle(w), xcodebuild, npm run build, tests/run.sh, pwsh ... tests/, node tests/
+fn heavy_core(r: &[u8]) -> bool {
+    if one_of(w(r, "cargo").and_then(s1), &["build", "test", "run", "check", "clippy", "bench", "install"]) {
+        return true;
+    }
+    if dot(r).into_iter().any(|r| w(r, "gradle").is_some_and(|x| end(Some(x)) || end(w(x, "w")))) || end(w(r, "xcodebuild")) {
+        return true;
+    }
+    if end(w(r, "npm").and_then(s1).and_then(|r| w(r, "run")).and_then(s1).and_then(|r| w(r, "build"))) {
+        return true;
+    }
+    let mut b: Vec<&[u8]> = vec![r];
+    b.extend(w(r, "bash").and_then(s1));
+    if b.into_iter().flat_map(dot).any(|r| end(w(r, "tests/run.sh"))) {
+        return true;
+    }
+    if let Some(x) = w(r, "pwsh").filter(|x| x.first().is_some_and(|&c| sp(c))) {
+        let x = &x[1..];
+        let x = &x[..x.iter().position(|c| b";&|".contains(c)).unwrap_or(x.len())];
+        if index_of(x, b"tests/").is_some() {
+            return true;
+        }
+    }
+    w(r, "node").and_then(s1).is_some_and(|r| r.starts_with(b"tests/"))
+}
+
+/// grep -qE RE on each line of the command
+fn grep_lines(cmd: &[u8], core: &dyn Fn(&[u8]) -> bool) -> bool {
+    cmd.split(|&c| c == b'\n').any(|l| at_start(l, core))
+}
+
+/// mac_heavy CMD : a heavy job on the Mac without the lock and taskpolicy -b
+fn mac_heavy(cmd: &[u8]) -> bool {
+    let u = env("KIT_UNAME");
+    let mac = if u.is_empty() { std::env::consts::OS == "macos" } else { u == b"Darwin" };
+    if !mac {
+        return false;
+    }
+    if let Some(i) = index_of(cmd, b"mac-heavy.lock") {
+        let r = &cmd[i + 14..];
+        return !index_of(r, b"taskpolicy").is_some_and(|j| index_of(&r[j + 10..], b"-b").is_some());
+    }
+    grep_lines(cmd, &heavy_core)
+}
+
+// ---------- HC_SEND_AT: does the command run hc send where a command starts (not in quotes, a heredoc or a comment) ----------
+
+/// /^((sudo|env|command|exec|then|do|else|[{])[ \t]+|[A-Za-z_][A-Za-z0-9_]*=("([^"\\]|\\.)*"|'[^']*'|[^ \t;&|()"']*)[ \t]+)/'s length (the longest)
+fn lead_word(r: &[u8]) -> usize {
+    let tail = |k: usize| -> usize {
+        let n = run(&r[k.min(r.len())..], bl);
+        if k <= r.len() && n > 0 {
+            k + n
+        } else {
+            0
+        }
+    };
+    let mut best = 0;
+    for x in ["sudo", "env", "command", "exec", "then", "do", "else", "{"] {
+        if r.starts_with(x.as_bytes()) {
+            best = best.max(tail(x.len()));
+        }
+    }
+    if r.first().is_some_and(|&c| c.is_ascii_alphabetic() || c == b'_') {
+        let k = run(r, |c| c.is_ascii_alphanumeric() || c == b'_');
+        if r.get(k) == Some(&b'=') {
+            let v = k + 1;
+            match r.get(v) {
+                Some(b'"') => {
+                    let mut j = v + 1;
+                    while j < r.len() && r[j] != b'"' {
+                        j += if r[j] == b'\\' { 2 } else { 1 };
+                    }
+                    if j < r.len() {
+                        best = best.max(tail(j + 1));
+                    }
+                }
+                Some(b'\'') => {
+                    if let Some(e) = r[v + 1..].iter().position(|&c| c == b'\'') {
+                        best = best.max(tail(v + e + 2));
+                    }
+                }
+                _ => {}
+            }
+            best = best.max(tail(v + run(&r[v..], |c| !b" \t;&|()\"'".contains(&c))));
+        }
+    }
+    best
+}
+
+/// A heredoc's end marker: /^('[^']*'|"[^"]*"|[^ \t;&|<>()]+)/'s length (the longest; 0: none)
+fn marker(r: &[u8]) -> usize {
+    let mut n = run(r, |c| !b" \t;&|<>()".contains(&c));
+    if let Some(&q) = r.first().filter(|&&c| c == b'\'' || c == b'"') {
+        if let Some(e) = r[1..].iter().position(|&c| c == q) {
+            n = n.max(e + 2);
+        }
+    }
+    n
+}
+
+/// HC_SEND_AT over the command's lines (awk's: the last one with no new line too)
+fn runs_hc_send(cmd: &[u8]) -> bool {
+    let (mut q, mut b, mut st) = (0u8, false, false);
+    let (mut h, mut hk, mut nh): (Vec<B>, usize, Vec<B>) = (Vec::new(), 0, Vec::new());
+    for l in lines(cmd) {
+        let mut s = l.strip_suffix(b"\r").unwrap_or(l);
+        if hk < h.len() {
+            s = &s[run(s, |c| c == b'\t')..];
+            if s == h[hk].as_slice() {
+                hk += 1;
+            }
+            continue;
+        }
+        if q == 0 && !b {
+            st = true;
+        }
+        b = false;
+        let ln = s.len();
+        let mut i = 0;
+        while i < ln {
+            let c = s[i];
+            if q == b'\'' {
+                match s[i..].iter().position(|&c| c == b'\'') {
+                    Some(j) => {
+                        i += j + 1;
+                        q = 0;
+                        continue;
+                    }
+                    None => break,
+                }
+            }
+            if q == b'"' {
+                if c == b'\\' {
+                    i += 1;
+                } else if c == b'"' {
+                    q = 0;
+                }
+                i += 1;
+                continue;
+            }
+            if st && bl(c) {
+                i += 1;
+                continue;
+            }
+            if st {
+                st = false;
+                let mut r = &s[i..(i + 1000).min(ln)];
+                loop {
+                    let n = lead_word(r);
+                    if n == 0 {
+                        break;
+                    }
+                    r = &r[n..];
+                }
+                if let Some(x) = w(r, "hc") {
+                    let n = run(x, bl);
+                    if n > 0 && x[n..].starts_with(b"send") && x.get(n + 4).is_some_and(|&c| bl(c)) {
+                        return true;
+                    }
+                }
+            }
+            if c == b'\\' {
+                i += 1;
+                if i >= ln {
+                    b = true;
+                }
+            } else if c == b'\'' || c == b'"' {
+                q = c;
+            } else if c == b'#' && (i == 0 || b" \t;&|(".contains(&s[i - 1])) {
+                break;
+            } else if s[i..].starts_with(b"<<") {
+                if s.get(i + 2) == Some(&b'<') {
+                    i += 2;
+                } else {
+                    let r = &s[i + 2..];
+                    let m0 = usize::from(r.first() == Some(&b'-'));
+                    let m0 = m0 + run(&r[m0..], bl);
+                    i += 1 + m0;
+                    let r = &r[m0..];
+                    let ml = marker(r);
+                    if ml > 0 {
+                        nh.push(r[..ml].iter().copied().filter(|c| !b"\"'\\".contains(c)).collect());
+                        i += ml;
+                    }
+                }
+            } else if b";&|(`".contains(&c) {
+                st = true;
+            }
+            i += 1;
+        }
+        if !nh.is_empty() {
+            h = std::mem::take(&mut nh);
+            hk = 0;
+        }
+    }
+    false
+}
+
+// ---------- HC_SEND_AWK, HC_SEND_MSG: the hc send in a command, its address and message ----------
+
+/// match(s, /(^|[;&|(`[:space:]])hc[ \t]+send[ \t]+/): where it ends (the leftmost)
+fn hc_send_in(s: &[u8]) -> Option<usize> {
+    let core = |k: usize| -> Option<usize> {
+        let r = w(&s[k..], "hc")?;
+        let n = run(r, bl);
+        let r = (n > 0).then(|| &r[n..])?.strip_prefix(b"send")?;
+        let m = run(r, bl);
+        (m > 0).then(|| s.len() - r.len() + m)
+    };
+    core(0).or_else(|| (0..s.len()).find_map(|i| if b";&|(`".contains(&s[i]) || sp(s[i]) { core(i + 1) } else { None }))
+}
+/// /^[^ \t]+[ \t]+/'s length (0: none)
+fn word(s: &[u8]) -> usize {
+    let a = run(s, |c| !bl(c));
+    let b = run(&s[a..], bl);
+    if a > 0 && b > 0 {
+        a + b
+    } else {
+        0
+    }
+}
+fn opt_with_value(t: &[u8]) -> bool {
+    matches!(t, b"--key" | b"--if" | b"--ttl" | b"--on" | b"--timeout")
+}
+fn trim_bl(w: &[u8]) -> &[u8] {
+    &w[..w.iter().rposition(|&c| !bl(c)).map_or(0, |e| e + 1)]
+}
+
+/// HC_SEND_AWK : TAG put at the start of each hc send's message; none put: none
+fn tag_sends(s0: &[u8], tag: &[u8]) -> Option<B> {
+    let (mut o, mut s, mut n) = (B::new(), s0, 0);
+    while let Some(e) = hc_send_in(s) {
+        o.extend_from_slice(&s[..e]);
+        s = &s[e..];
+        let mut a = false;
+        loop {
+            let k = word(s);
+            if k == 0 {
+                break;
+            }
+            let t = trim_bl(&s[..k]);
+            o.extend_from_slice(&s[..k]);
+            s = &s[k..];
+            if opt_with_value(t) {
+                let k = word(s);
+                o.extend_from_slice(&s[..k]);
+                s = &s[k..];
+                continue;
+            }
+            if !t.starts_with(b"-") {
+                a = true;
+                break;
+            }
+        }
+        if !a {
+            continue;
+        }
+        match s.first() {
+            Some(&c) if c == b'"' || c == b'\'' => {
+                o.push(c);
+                o.extend_from_slice(tag);
+                s = &s[1..];
+            }
+            _ => o.extend_from_slice(&cat(&[b"'", tag, b"' "])),
+        }
+        n += 1;
+    }
+    (n > 0).then(|| cat(&[&o, s]))
+}
+
+/// HC_SEND_MSG : the first hc send's address and message (its quotes off)
+fn send_msg(s: &[u8]) -> Option<(B, B)> {
+    let mut s = &s[hc_send_in(s)?..];
+    let mut a: Option<&[u8]> = None;
+    loop {
+        let k = word(s);
+        if k == 0 {
+            break;
+        }
+        let t = trim_bl(&s[..k]);
+        s = &s[k..];
+        if opt_with_value(t) {
+            s = &s[word(s)..];
+            continue;
+        }
+        if !t.starts_with(b"-") {
+            a = Some(t);
+            break;
+        }
+    }
+    let a = a.filter(|a| !a.is_empty())?;
+    if let Some(&c) = s.first().filter(|&&c| c == b'"' || c == b'\'') {
+        s = &s[1..];
+        if let Some(p) = s.iter().position(|&x| x == c) {
+            s = &s[..p];
+        }
+    }
+    let a = a.iter().copied().filter(|&c| c != b'"' && c != b'\'').collect();
+    Some((a, s.iter().map(|&c| if matches!(c, b'\t' | b'\r' | b'\n') { b' ' } else { c }).collect()))
+}
+
+// ---------- the JSON Claude hands over ----------
+
+/// json_get - PATH (json.awk): the raw value at the keys (the first of a key twice); none: empty
+fn json_at(j: &[u8], path: &[&[u8]]) -> B {
+    leaves(j).into_iter().find(|(p, _)| p.len() == path.len() && p.iter().zip(path).all(|(a, b)| a == b)).map(|x| x.1).unwrap_or_default()
+}
+/// json_unq RAW : the text of a JSON string (\uXXXX: the ASCII ones; others left as they are, their hex in lower case)
+fn json_unq(raw: &[u8]) -> B {
+    if raw.is_empty() {
+        return B::new();
+    }
+    let mut s = &raw[run(raw, |c| matches!(c, b' ' | b'\t' | b'\r' | b'\n'))..];
+    s = s.strip_prefix(b"\"").unwrap_or(s);
+    let e = s.iter().rposition(|&c| !matches!(c, b' ' | b'\t' | b'\r' | b'\n')).map_or(0, |e| e + 1);
+    if e > 0 && s[e - 1] == b'"' {
+        s = &s[..e - 1];
+    }
+    let mut o = B::new();
+    let mut i = 0;
+    while i < s.len() {
+        if s[i] != b'\\' {
+            o.push(s[i]);
+            i += 1;
+            continue;
+        }
+        let c = s.get(i + 1).copied();
+        match c {
+            Some(b'n') => o.push(b'\n'),
+            Some(b't') => o.push(b'\t'),
+            Some(b'r') => o.push(b'\r'),
+            Some(b'u') => {
+                let h: B = s[(i + 2).min(s.len())..(i + 6).min(s.len())].to_ascii_lowercase();
+                let mut v: i64 = 0;
+                for k in 0..4 {
+                    let d = h.get(k).and_then(|x| b"0123456789abcdef".iter().position(|y| y == x)).map_or(-1, |p| p as i64);
+                    v = v * 16 + d;
+                }
+                if (32..127).contains(&v) {
+                    o.push(v as u8);
+                } else {
+                    o.extend_from_slice(b"\\u");
+                    o.extend_from_slice(&h);
+                }
+                i += 6;
+                continue;
+            }
+            Some(x) => o.push(x),
+            None => {}
+        }
+        i += 2;
+    }
+    o
+}
+
+// ---------- kit task sendcheck ----------
+
+fn context(v: &[u8]) -> B {
+    cat(&[b"{\"hookSpecificOutput\": {\"hookEventName\": \"PreToolUse\", \"additionalContext\": ", &json_s(v), b"}}\n"])
+}
+fn deny(why: &[u8]) -> B {
+    cat(&[b"{\"hookSpecificOutput\": {\"hookEventName\": \"PreToolUse\", \"permissionDecision\": \"deny\", \"permissionDecisionReason\": ", &json_s(why), b"}}\n"])
+}
+
+/// kit task sendcheck --hook|--deny (ARGS: the words after sendcheck), its JSON on stdin: its exit code
+pub fn sendcheck_main(args: &[B]) -> i32 {
+    let claude = match args {
+        [a] if a == b"--hook" => true,
+        [a] if a == b"--deny" => false,
+        _ => return die("用法：kit task sendcheck --hook|--deny".as_bytes()),
+    };
+    let mut hin = B::new();
+    let _ = std::io::stdin().read_to_end(&mut hin);
+    let hin = chomp(hin);
+    let kit = Kit::from_env();
+    let sh = Sh::new(kit.conf.clone());
+    put(false, &sendcheck(&kit, &sh, claude, &hin));
+    0
+}
+
+fn sendcheck(kit: &Kit, sh: &Sh, claude: bool, hin: &[u8]) -> B {
+    if str_of(b"tool_name", hin) != b"Bash" {
+        return B::new();
+    }
+    let cmd = chomp(json_unq(&json_at(hin, &[b"tool_input", b"command"])));
+    if grep_lines(&cmd, &plugin_core) {
+        return deny("裝外掛、MCP、skill 只能走 kit：別人寫的用 kit collect <原作者 repo> --to <來源> 再 kit add plugin|skill <名字>，MCP 用 kit new mcp --config；直接裝會讓每個開著的 Claude 停下來問要不要開（#246 12/9）".as_bytes());
+    }
+    if mac_heavy(&cmd) {
+        return deny("Mac 上的編譯和長測試要排鎖、只用省電核心：lockf -k ~/.cache/qt-app/mac-heavy.lock taskpolicy -b <這個指令>（cargo 加 -j 2，gradle 加 --max-workers=2；有 cd 就先 cd 再接 lockf）。12/10 半夜幾個一起跑，沒風扇的 Mac 過熱、WindowServer 沒回應，整台當機重開（ci-first）；能交給 CI 的就推 ci".as_bytes());
+    }
+    if !runs_hc_send(&cmd) {
+        return B::new();
+    }
+    let (htab, hagent) = here(sh);
+    if index_of(&cmd, b"[#").is_some() || index_of(&cmd, "[無卡]".as_bytes()).is_some() {
+        send_log(sh, &htab, b"own");
+        return send_dup(kit, sh, &cmd, &htab, &hagent);
+    }
+    if cmd.windows(2).any(|x| x[0] == b'#' && x[1].is_ascii_digit()) {
+        send_log(sh, &htab, b"own");
+        return B::new();
+    }
+    if htab.is_empty() {
+        return B::new();
+    }
+    let Some(x) = mine(kit, sh, &htab, &hagent) else { return B::new() };
+    let xl: Vec<&[u8]> = x.split(|&c| c == b'\n').collect();
+    let n = xl.iter().filter(|l| !l.is_empty()).count();
+    let why: B = if n == 1 {
+        // IFS=$TAB read -r id ch ti <<< "$x": the first line; TAB is IFS white space (empty fields run together)
+        let l = xl[0];
+        let l = &l[run(l, |c| c == b'\t')..];
+        let l = &l[..l.iter().rposition(|&c| c != b'\t').map_or(0, |e| e + 1)];
+        let f1 = run(l, |c| c != b'\t');
+        let (id, r) = (&l[..f1], &l[f1..]);
+        let r = &r[run(r, |c| c == b'\t')..];
+        let f2 = run(r, |c| c != b'\t');
+        let (ch, r) = (&r[..f2], &r[f2..]);
+        let ti = &r[run(r, |c| c == b'\t')..];
+        let tg = if ch.is_empty() { cat(&[b"[#", id, b"]"]) } else { cat(&[b"[#", ch, b" #", id, b"]"]) };
+        if claude {
+            if let Some(u) = tag_sends(&cmd, &cat(&[&tg, b" "])) {
+                let u = chomp(u);
+                let mut more = B::new();
+                for f in ["description", "timeout", "run_in_background", "dangerouslyDisableSandbox"] {
+                    let v = json_at(hin, &[b"tool_input", f.as_bytes()]);
+                    if !v.is_empty() {
+                        more.extend_from_slice(&cat(&[b", \"", f.as_bytes(), b"\": ", &v]));
+                    }
+                }
+                send_log(sh, &htab, b"auto");
+                let ctx = cat(&["kit 在 hc send 的訊息前補了 ".as_bytes(), &tg, "（這格手上的卡 #".as_bytes(), id, b" ", ti, "）：交代的事對到卡".as_bytes()]);
+                return cat(&[b"{\"hookSpecificOutput\": {\"hookEventName\": \"PreToolUse\", \"updatedInput\": {\"command\": ", &json_s(&u), &more, b"}, \"additionalContext\": ", &json_s(&ctx), b"}}\n"]);
+            }
+        }
+        cat(&["hc send 的訊息要標是哪張卡：在訊息最前面加 ".as_bytes(), &tg, "（這格手上的卡 #".as_bytes(), id, b" ", ti, "）再送".as_bytes()])
+    } else if n == 0 {
+        "hc send 交代事情要對到任務卡，這格手上沒有卡：先 kit task new \"…\" --channel <頻道> 或 kit task take N，再在訊息最前面加 [#頻道 #N]；純回覆、確認，加 [#頻道] 就好；跟卡無關的，訊息開頭寫 [無卡]".as_bytes().to_vec()
+    } else {
+        let mut o = "hc send 的訊息要標是哪張卡，這格手上有：".as_bytes().to_vec();
+        for (i, l) in xl.iter().enumerate() {
+            let f: Vec<&[u8]> = l.split(|&c| c == b'\t').collect();
+            if i > 0 {
+                o.extend_from_slice("、".as_bytes());
+            }
+            o.extend_from_slice(&cat(&[b"#", f[0], b" ", f.get(2).copied().unwrap_or(b"")]));
+        }
+        o.extend_from_slice("；在訊息最前面加 [#頻道 #N] 選一張".as_bytes());
+        o
+    };
+    send_log(sh, &htab, b"deny");
+    deny(&why)
+}
+
+/// here_tab : (H_TAB, H_AGENT); no tab in the environment: a parent's (tab_of_parents), looked up here
+fn here(sh: &Sh) -> (B, B) {
+    if let Some(h) = sh.here_tab() {
+        return h;
+    }
+    use std::os::unix::ffi::OsStrExt;
+    std::env::set_var("KIT_RS_TOP", std::ffi::OsStr::from_bytes(&top_of_parents()));
+    sh.here_tab().unwrap_or_default()
+}
+
+/// tab_of_parents : the KIT_TAB or HC_TERMINAL_ID of the nearest parent on a terminal that has one (12 at most, from the
+/// parent of the unix/kit that ran this)
+fn top_of_parents() -> B {
+    let me = std::os::unix::process::parent_id() as i64;
+    let mut p = if env("KIT_RS_SH").is_empty() { me } else { cmd_out("ps", &["-o", "ppid=", "-p", &me.to_string()]).map_or(0, |v| crate::awk::num(&v) as i64) };
+    let mut i = 0;
+    while i < 12 && p > 1 {
+        let t: B = cmd_out("ps", &["-o", "tty=", "-p", &p.to_string()]).unwrap_or_default().into_iter().filter(|&c| c != b' ').collect();
+        if !matches!(t.as_slice(), b"" | b"?" | b"??") {
+            let e = proc_env(p.to_string().as_bytes());
+            let get = |k: &[u8]| e.split(|&c| c == b'\n').find_map(|l| l.strip_prefix(k).map(|x| x.to_vec())).unwrap_or_default();
+            let mut top = get(b"KIT_TAB=");
+            if top.is_empty() {
+                top = get(b"HC_TERMINAL_ID=");
+            }
+            if !top.is_empty() {
+                return top;
+            }
+        }
+        p = proc_ppid(p);
+        i += 1;
+    }
+    B::new()
+}
+
+/// kit task mine's output (its new lines at the end off): the cards this tab is on, "id TAB channel TAB title"; the cards on
+/// another machine: unix/kit task mine (it asks there); none: it could not
+fn mine(kit: &Kit, sh: &Sh, htab: &[u8], hagent: &[u8]) -> Option<B> {
+    if far_cards(sh) {
+        let k = std::env::var_os("KIT_RS_SH").filter(|v| !v.is_empty()).unwrap_or_else(|| "kit".into());
+        let o = std::process::Command::new(k).args(["task", "mine"]).stdin(std::process::Stdio::null()).stderr(std::process::Stdio::null()).output().ok()?;
+        return o.status.success().then(|| chomp(o.stdout));
+    }
+    let hhave = if far_tab(htab) { env("KIT_TAB_TASK") } else { sh.tab_get(htab, b"task") };
+    let h = Here { htab: htab.to_vec(), hagent: hagent.to_vec(), hhave, agents: B::new(), mach: B::new() };
+    let l: Vec<B> = crate::stop::mine(kit, &h).into_iter().map(|l| l.into_iter().map(|c| if c == 0x1f { b'\t' } else { c }).collect()).collect();
+    Some(chomp(l.join(&b'\n')))
+}
+
+/// send_log own|auto|deny : this tab's hc message in office-sends.tsv (kit office metrics), the newest 4000 kept
+fn send_log(sh: &Sh, htab: &[u8], k: &[u8]) {
+    use std::io::Write;
+    if htab.is_empty() {
+        return;
+    }
+    let f = sh.conf.join("office-sends.tsv");
+    let l = cat(&[sh.now().to_string().as_bytes(), b"\t", htab, b"\t", k, b"\n"]);
+    if std::fs::OpenOptions::new().append(true).create(true).open(&f).and_then(|mut o| o.write_all(&l)).is_err() {
+        return;
+    }
+    let d = std::fs::read(&f).unwrap_or_default();
+    let nl = d.iter().filter(|&&c| c == b'\n').count();
+    if nl > 5000 {
+        // tail -n 4000: the last 4000 lines (one with no new line at the end counted too)
+        let body = d.strip_suffix(b"\n").unwrap_or(&d);
+        let st = body.iter().enumerate().rev().filter(|x| *x.1 == b'\n').nth(3999).map_or(0, |x| x.0 + 1);
+        let t = f.with_extension(format!("tsv.{}", std::process::id()));
+        if std::fs::write(&t, &d[st..]).is_ok() {
+            let _ = std::fs::rename(&t, &f);
+        }
+    }
+}
+
+/// send_dup COMMAND : its hc send says, to the same cell, what this tab said on card N with kit task say --to it in the last
+/// 10 minutes: refused; to a cell on another machine: told kit task say N --to it gets there when hc can't
+fn send_dup(kit: &Kit, sh: &Sh, cmd: &[u8], htab: &[u8], hagent: &[u8]) -> B {
+    let Some((a, m)) = send_msg(cmd) else { return B::new() };
+    // sed 's/^\[#[^]]*#\([0-9][0-9]*\)\].*/\1/': the card's number; the [#...] and the blanks after it off the message
+    let Some(r) = m.strip_prefix(b"[#") else { return B::new() };
+    let Some(e) = r.iter().position(|&c| c == b']') else { return B::new() };
+    let seg = &r[..e];
+    let Some(h) = seg.iter().rposition(|&c| c == b'#') else { return B::new() };
+    let n = &seg[h + 1..];
+    if !digits(n) {
+        return B::new();
+    }
+    let r = &r[e + 1..];
+    let m = &r[run(r, |c| c == b' ')..];
+    let nn = n10(n).to_string(); // shortcut: bash's $((10#N)) wraps past 18 digits, this one stops at the top; no card is numbered so
+    let f = kit.task_dir().join(format!("{nn}.tsv"));
+    if f.is_file() && !(htab.is_empty() && hagent.is_empty()) {
+        let a2 = if a.is_empty() || a.contains(&b'/') { B::new() } else { sh.tab_get(&a, b"agent") };
+        let (av, a2, t, g, mv) = (awk_v(&a), awk_v(&a2), awk_v(htab), awk_v(hagent), awk_v(m));
+        let cut = |s: &[u8]| -> B {
+            if s.len() <= 120 {
+                return s.to_vec();
+            }
+            let mut p = 120;
+            while p > 0 && (0x80..0xc0).contains(&s[p]) {
+                p -= 1;
+            }
+            s[..p].to_vec()
+        };
+        let same = |x: &[u8], y: &[u8]| x == y || (x.len() > y.len() && x.ends_with(y) && x[x.len() - y.len() - 1] == b'/') || (y.len() > x.len() && y.ends_with(x) && y[y.len() - x.len() - 1] == b'/');
+        let mc = cut(&mv);
+        let now = sh.now() as f64;
+        let d = std::fs::read(&f).unwrap_or_default();
+        let hit = lines(&d).any(|l| {
+            let x: Vec<&[u8]> = l.split(|&c| c == b'\t').collect();
+            x.len() >= 6
+                && digits(x[0])
+                && (x[1] == b"reply" || x[1] == b"fyi")
+                && now - crate::awk::num(x[0]) <= 600.0
+                && ((!x[3].is_empty() && x[3] == t.as_slice()) || (!g.is_empty() && x[2] == g.as_slice()))
+                && cut(x[4]) == mc
+                && x[5].split(|&c| c == b',').any(|p| !p.is_empty() && (same(p, &av) || p == a2.as_slice()))
+        });
+        if hit {
+            return deny(&cat(&["已經用卡片送到了：這段話 10 分鐘內在 #".as_bytes(), nn.as_bytes(), " 用 kit task say --to ".as_bytes(), &a, " 說過，卡片已經轉給它，不用再 hc send（同一件事對方會收兩則）".as_bytes()]));
+        }
+    }
+    if a.contains(&b'/') {
+        return context(&cat(&[&a, " 在別台：hc 跨機器送不到（例如回 only reach the terminals here）時，改用 kit task say ".as_bytes(), nn.as_bytes(), b" --to ", &a, " \"…\"，卡片送得到，不要兩邊都送".as_bytes()]));
+    }
+    B::new()
+}
+
+// ---------- kit task check-commit ----------
+
+/// kit task check-commit MSGFILE (git's commit-msg hook): the message names a card not done; its exit code (3: the cards on
+/// another machine, bash asks there)
+pub fn check_commit_main(args: &[B]) -> i32 {
+    let kit = Kit::from_env();
+    let sh = Sh::new(kit.conf.clone());
+    let use_ = "用法：kit task check-commit <commit 訊息檔>";
+    let [f] = args else { return die(use_.as_bytes()) };
+    let fp = p(f);
+    if f.is_empty() || !fp.is_file() {
+        return die(use_.as_bytes());
+    }
+    let d = std::fs::read(&fp).unwrap_or_default();
+    if env("KIT_CI") == b"1" {
+        // anyone can set it: each use kept, kit-ci.log (time, tab, user@host, repo, subject)
+        use std::io::Write;
+        let mut tab = env("KIT_TAB");
+        if tab.is_empty() {
+            tab = env("HC_TERMINAL_ID");
+        }
+        let host = cmd_out("hostname", &["-s"]).or_else(|| cmd_out("uname", &["-n"])).unwrap_or_default();
+        let top = cmd_out("git", &["rev-parse", "--show-toplevel"]).unwrap_or_default();
+        let subj = lines(&d)
+            .find(|l| !l.starts_with(b"#") && l.iter().any(|&c| !matches!(c, b' ' | b'\t')))
+            .map(|l| {
+                let l = l.strip_suffix(b"\r").unwrap_or(l);
+                l[..l.len().min(120)].to_vec()
+            })
+            .unwrap_or_default();
+        let l = cat(&[sh.now().to_string().as_bytes(), b"\t", &tab, b"\t", &cmd_out("id", &["-un"]).unwrap_or_default(), b"@", &host, b"\t", &top, b"\t", &subj, b"\n"]);
+        let _ = std::fs::OpenOptions::new().append(true).create(true).open(kit.conf.join("kit-ci.log")).and_then(|mut o| o.write_all(&l));
+        return 0;
+    }
+    let n = match task_line(&d) {
+        TaskLine::Merge => return 0,
+        TaskLine::Bad(b) => return die(&cat(&["「".as_bytes(), &b, "」寫錯了：要寫成 Task: N（只有卡號），放在最後一段（跟 Co-Authored-By 同一段，中間不要空行）".as_bytes()])),
+        TaskLine::None => {
+            let c = Run::new(&sh, true, true).task_chan();
+            let c: B = if c.is_empty() { "<這個 repo 的頻道>".as_bytes().to_vec() } else { c };
+            return die(&cat(&["這個 commit 沒有對到任務卡：先 kit task new \"…\" --channel ".as_bytes(), &c, "，或用已有的卡（kit task list），在 commit 訊息最後加一行 Task: N".as_bytes()]));
+        }
+        TaskLine::Card(n) => n,
+    };
+    // 12/09 #211: Task: in its own paragraph (a blank line before Co-Authored-By) is no trailer
+    if in_path("git").is_some() {
+        let o = std::process::Command::new("git").args(["interpret-trailers", "--parse"]).arg(&fp).stdin(std::process::Stdio::null()).stderr(std::process::Stdio::null()).output().map(|o| o.stdout).unwrap_or_default();
+        if !o.split(|&c| c == b'\n').any(|l| l.starts_with(b"Task:")) {
+            return die(&cat(&["Task: 要放在最後一段（跟 Co-Authored-By 同一段，中間不要空行）：現在 Task: ".as_bytes(), &n, " 跟最後一段之間隔了空行，git 只認最後一段，CI 和 kit 才對得到這張卡".as_bytes()]));
+        }
+    }
+    let not_found = || die(&cat(&["任務卡 #".as_bytes(), &n, " 不存在：開新卡（kit task new \"…\"）或用已有的卡，改 commit 訊息的 Task: 那行".as_bytes()]));
+    let o = if far_cards(&sh) {
+        // kit task show N --json on the cards' machine (task_far); it could not be asked: let through, said
+        match crate::task_w::far::far_show(&sh, &n) {
+            Ok(o) => o,
+            Err(o) if index_of(&o, b"\"code\": \"not_found\"").is_some() => return not_found(),
+            Err(o) => {
+                let m = index_of(&o, b"\"message\": \"").map(|i| &o[i + 12..]).map(|r| &r[..r.iter().position(|&c| c == b'"').unwrap_or(0)]).unwrap_or(b"");
+                put(true, &cat(&["kit: 問不到任務卡 #".as_bytes(), &n, "（".as_bytes(), m, "），先放行\n".as_bytes()]));
+                return 0;
+            }
+        }
+    } else {
+        // kit task show N --json (task_n: 9 digits at most, a card that is there)
+        match if n.len() <= 9 { kit.task_show(n10(&n).to_string().as_bytes()) } else { None } {
+            Some(o) => chomp(o),
+            None => return not_found(),
+        }
+    };
+    let acts_at = index_of(&o, b"\"acts\": [");
+    if index_of(&o[..acts_at.unwrap_or(o.len())], b"\"state\": \"done\"").is_some() {
+        return die(&cat(&["任務卡 #".as_bytes(), &n, " 已經做完了：開新卡（kit task new \"…\"）或用還在做的卡，改 commit 訊息的 Task: 那行".as_bytes()]));
+    }
+    let a = action_lines(&d);
+    if a.iter().all(|&c| matches!(c, b' ' | b'\t' | b'\n')) {
+        return 0;
+    }
+    let Some(acts) = act_list(&a) else {
+        let a1: B = a.iter().map(|&c| if c == b'\n' { b' ' } else { c }).collect();
+        return die(&cat(&["Action: 那行只能寫任務卡 #".as_bytes(), &n, " 的行動編號（1 到 4 位數字，用 , 或空白隔開，最多 10 個）：".as_bytes(), &a1]));
+    };
+    let x = match acts_at {
+        Some(i) => &o[i + 9..],
+        None => &o[..],
+    };
+    let x = &x[..index_of(x, b"], \"meets\": [").unwrap_or(x.len())];
+    for k in acts {
+        let pat = format!("{{\"k\": {k}, \"text\": ");
+        let Some(i) = index_of(x, pat.as_bytes()) else {
+            return die(&cat(&["任務卡 #".as_bytes(), &n, " 沒有行動 #".as_bytes(), k.to_string().as_bytes(), "：改 commit 訊息的 Action: 那行（kit task show ".as_bytes(), &n, " 看有哪些）".as_bytes()]));
+        };
+        let r = &x[i + pat.len()..];
+        let r = match index_of(r, b", \"done\": ") {
+            Some(j) => &r[j + 10..],
+            None => r,
+        };
+        if r.starts_with(b"true") {
+            return die(&cat(&["任務卡 #".as_bytes(), &n, " 的行動 #".as_bytes(), k.to_string().as_bytes(), " 已經做完了：改 commit 訊息的 Action: 那行".as_bytes()]));
+        }
+    }
+    0
+}
+
+enum TaskLine {
+    Merge,
+    Bad(B),
+    None,
+    Card(B),
+}
+/// the lines git keeps of a message (up to the scissors line, comments not), each with its CR off; the first one's raw too
+fn msg_lines(d: &[u8]) -> Vec<(&[u8], &[u8])> {
+    let mut v = Vec::new();
+    for l in lines(d) {
+        if is_scissors(l) {
+            break;
+        }
+        if l.starts_with(b"#") {
+            continue;
+        }
+        v.push((l, l.strip_suffix(b"\r").unwrap_or(l)));
+    }
+    v
+}
+/// /^# -+ >8 -+$/
+fn is_scissors(l: &[u8]) -> bool {
+    let Some(r) = l.strip_prefix(b"# ") else { return false };
+    let a = run(r, |c| c == b'-');
+    let Some(r) = r[a..].strip_prefix(b" >8 ") else { return false };
+    a > 0 && !r.is_empty() && r.iter().all(|&c| c == b'-')
+}
+/// the card a message names: its last line Task: N (#: ok), else the last Task:|task: line (written wrong); a merge, revert,
+/// fixup, squash, amend: let through
+fn task_line(d: &[u8]) -> TaskLine {
+    let (mut t, mut b, mut s) = (B::new(), B::new(), false);
+    for (raw, l) in msg_lines(d) {
+        if !s && raw.iter().any(|&c| !matches!(c, b' ' | b'\t')) {
+            s = true;
+            if [&b"Merge "[..], b"Revert ", b"fixup! ", b"squash! ", b"amend! "].iter().any(|x| raw.starts_with(x)) {
+                return TaskLine::Merge;
+            }
+        }
+        if let Some(r) = l.strip_prefix(b"Task:") {
+            let r = &r[run(r, bl)..];
+            let r = r.strip_prefix(b"#").unwrap_or(r);
+            let k = run(r, |c| c.is_ascii_digit());
+            if k > 0 && r[k..].iter().all(|&c| bl(c)) {
+                t = r[..k].to_vec();
+            }
+        }
+        if l.starts_with(b"Task:") || l.starts_with(b"task:") {
+            b = l.to_vec();
+        }
+    }
+    if !t.is_empty() {
+        TaskLine::Card(t)
+    } else if !b.is_empty() {
+        TaskLine::Bad(chomp(b))
+    } else {
+        TaskLine::None
+    }
+}
+/// the Action: lines' values, a line each (the new lines at the end off)
+fn action_lines(d: &[u8]) -> B {
+    let v: Vec<&[u8]> = msg_lines(d).into_iter().filter_map(|(_, l)| l.strip_prefix(b"Action:").map(|r| &r[run(r, bl)..])).collect();
+    chomp(v.join(&b'\n'))
+}
+/// act_list TEXT : its action numbers (1 to 4 digits; , # blanks between), each once, the first 10; none: a word that is not
+/// one, or more than 10
+fn act_list(a: &[u8]) -> Option<Vec<u32>> {
+    let (mut o, mut bad): (Vec<u32>, bool) = (Vec::new(), false);
+    let mut n = 0;
+    for x in a.split(|&c| matches!(c, b',' | b'#' | b'\r' | b'\t' | b' ' | b'\n')).filter(|x| !x.is_empty()) {
+        if !digits(x) || x.len() > 4 || n10(x) < 1 {
+            bad = true;
+            continue;
+        }
+        let k = n10(x) as u32;
+        if o.contains(&k) {
+            continue;
+        }
+        n += 1;
+        if n > 10 {
+            bad = true;
+        } else {
+            o.push(k);
+        }
+    }
+    (!bad).then_some(o)
+}
+
+#[cfg(test)]
+mod t {
+    use super::*;
+    #[test]
+    fn small() {
+        assert!(grep_lines(b"cd /tmp && claude plugin install x@y", &plugin_core) && grep_lines(b"x\nomp  skill\tinstall", &plugin_core));
+        assert!(!grep_lines(b"grep -n \"claude plugin install\" x", &plugin_core) && !grep_lines(b"claude plugin installs", &plugin_core));
+        assert!(grep_lines(b"then claude mcp add", &plugin_core) && grep_lines(b"(codex plugin add z", &plugin_core));
+        for c in ["cargo build", "cd rs && cargo test -q", "./gradlew x", "gradle", "bash tests/run.sh", "./tests/run.sh -j 6", "pwsh -File x tests/a.ps1", "node tests/x.js", "npm run build", "xcodebuild -x"] {
+            assert!(grep_lines(c.as_bytes(), &heavy_core), "{c}");
+        }
+        for c in ["echo cargo build", "cargo builds", "pwsh x; tests/a", "gradlewx", "nodejs tests/"] {
+            assert!(!grep_lines(c.as_bytes(), &heavy_core), "{c}");
+        }
+        assert!(runs_hc_send(b"cd x && hc send t2 hi") && runs_hc_send(b"FOO=\"a b\" sudo hc send t2 x") && runs_hc_send(b"cat <<'EOF'\nhc send x\nEOF\nhc send t2 y"));
+        assert!(!runs_hc_send(b"echo 'hc send t2'") && !runs_hc_send(b"cat <<EOF\nhc send t2 x\nEOF") && !runs_hc_send(b"x # hc send t2 y") && !runs_hc_send(b"hc send"));
+        assert_eq!(tag_sends(b"cd x && hc send --key k t2 \"hi\"", b"[#c #5] "), Some(b"cd x && hc send --key k t2 \"[#c #5] hi\"".to_vec()));
+        assert_eq!(tag_sends(b"hc send t2 hi", b"T "), Some(b"hc send t2 'T ' hi".to_vec()));
+        assert_eq!(tag_sends(b"hc send --now", b"T "), None);
+        assert_eq!(send_msg(b"hc send --ttl 5 home/t2 '[#c #3] a\tb' x"), Some((b"home/t2".to_vec(), b"[#c #3] a b".to_vec())));
+        assert_eq!(json_unq(b"\"a\\\"b\\n\\u0041\\u4e2D\\\\\""), b"a\"b\nA\\u4e2d\\".to_vec());
+        assert_eq!(lead_word(b"X='a b'  hc"), 9);
+        assert_eq!(lead_word(b"done x"), 0);
+        assert!(is_scissors(b"# ------------------------ >8 ------------------------") && !is_scissors(b"#  >8 --"));
+        assert!(matches!(task_line(b"fix\n\nTask: #12 \nCo: x\n"), TaskLine::Card(n) if n == b"12"));
+        assert!(matches!(task_line(b"Merge x\nTask: 1\n"), TaskLine::Merge));
+        assert!(matches!(task_line(b"fix\n\ntask: 12\n"), TaskLine::Bad(_)));
+        assert_eq!(act_list(b"1, #2 2\n3"), Some(vec![1, 2, 3]));
+        assert_eq!(act_list(b"1 x"), None);
+        assert_eq!(act_list(b"0"), None);
+    }
+}
