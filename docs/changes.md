@@ -4,6 +4,13 @@
 更新：`kit self-update`，再 `kit sync`；終端機程式整個關掉重開。
 **每台跑 agent 的電腦或主機都要更新**（例如連到的 Linux），不然那台的 agent 用不到新功能。
 
+## 0.32.45（2026-12-10）
+
+更新後要做：`kit self-update`、`kit sync`。這版起 `kit task`、`kit pending` 只有新版 kit（kit-rs）在做；`kit self-update` 會先確認這台放得下核對過的 kit-rs，放不下就停在舊版、說原因。
+
+- **舊版 kit 的 `kit task`、`kit pending` 拿掉（#291）**：unix/kit 少了約 1200 行。測試不再兩版比對，改成跟錄下的舊版輸出（sha256）比，CI 少跑一半。
+- **kit-rs 不見時的退路**：commit 鉤子照樣放行，記在 `unchecked-commits.tsv`（每行記是哪一格），下次那格跑 `kit task stopcheck` 時補查；`kit self-update` 會把 kit-rs 放回來。
+
 ## 0.32.44（2026-12-10）
 
 更新後要做：`kit self-update`、`kit sync`。
