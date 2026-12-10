@@ -515,8 +515,8 @@ for w in r b; do mkdir -p "$SK/$w/home/.omp/agent" "$SK/$w/home/.claude/skills/s
     echo own > "$SK/$w/home/.claude/skills/f1/x"; git -C "$SK/$w/home/.claude/skills/f1" init -q; git -C "$SK/$w/home/.claude/skills/f1" add x
     cp "$SK/src/skills/dp/package.json" "$SK/$w/conf/deps/dp/.kit-src/"; cp "$SK/src/skills/dp/requirements.txt" "$SK/$w/conf/pydeps/dp/.kit-src/"
     printf '#!/bin/sh\n' > "$SK/$w/conf/pydeps/dp/venv/bin/python"; chmod +x "$SK/$w/conf/pydeps/dp/venv/bin/python"; done
-sk() { ( cd "$T" && HOME=$SK/$1/home AGENTKIT_CONFIG=$SK/$1/conf KIT_RS=$2 KIT_RS_LOG=$T/sk.fall "$KIT" sync "${@:3}" 2>&1; echo ".$?" ) | sed "s#$SK/$1#W#g; s#-20[0-9]\{6\}-[0-9]\{6\}#-TS#g"; }
-skf() { ( cd "$SK/$1" && ls -lR home/.claude/skills home/.agents/skills conf/backups 2>/dev/null | awk '{ print $1, $NF }' | sed "s#$SK/$1#W#g; s#-20[0-9]\{6\}-[0-9]\{6\}#-TS#g"
+sk() { ( cd "$T" && HOME=$SK/$1/home AGENTKIT_CONFIG=$SK/$1/conf KIT_RS=$2 KIT_RS_LOG=$T/sk.fall "$KIT" sync "${@:3}" 2>&1; echo ".$?" ) | sed "s#$SK/$1#W#g; s#-20[0-9]\{6\}-[0-9]\{6\}\(-[0-9]*\)\{0,1\}#-TS#g"; }
+skf() { ( cd "$SK/$1" && ls -lR home/.claude/skills home/.agents/skills conf/backups 2>/dev/null | awk '{ print $1, $NF }' | sed "s#$SK/$1#W#g; s#-20[0-9]\{6\}-[0-9]\{6\}\(-[0-9]*\)\{0,1\}#-TS#g"
     grep -v '^ver	\|^seen	' conf/state.tsv | sed "s#$SK/$1#W#g" ); }
 er=0; for step in 1 2 3 4 5; do
     case $step in 1) sky 's1, s2, f1, dp, ghost';;
