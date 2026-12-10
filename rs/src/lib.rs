@@ -9,6 +9,7 @@ pub mod office;
 pub mod items;
 pub mod json;
 pub mod check;
+pub mod claude;
 pub mod list;
 pub mod hold;
 pub mod os;

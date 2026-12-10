@@ -295,7 +295,20 @@ impl Ck {
             let p = bp(&s);
             let d = p.parent().map(|d| if d.as_os_str().is_empty() { PathBuf::from(".") } else { d.to_path_buf() })?;
             if d.join("json.awk").is_file() {
-                return Some(d);
+                // KIT_LIB=$(cd "$(dirname "$0")" && pwd): the logical path, . and .. taken off as bash's cd does
+                let full = if d.is_absolute() { pb(&d) } else { cat(&[&crate::sh::pwd(), b"/", &pb(&d)]) };
+                let mut v: Vec<&[u8]> = Vec::new();
+                for x in full.split(|&c| c == b'/') {
+                    match x {
+                        b"" | b"." => {}
+                        b".." => {
+                            v.pop();
+                        }
+                        _ => v.push(x),
+                    }
+                }
+                let l = bp(&cat(&[b"/", &v.join(&b'/')]));
+                return Some(if l.join("json.awk").is_file() { l } else { d });
             }
             std::fs::canonicalize(&p).ok()?.parent().map(|d| d.to_path_buf()).filter(|d| d.join("json.awk").is_file())
         });

@@ -1421,6 +1421,15 @@ apply_claude() {
     sync_plugins <<< "$plugins"
     sync_blocks "$plan"
 
+    # ~/.claude/settings.json: kit-rs's (claude.rs, #291) when it is there; 3 (nothing written or said): bash's
+    local rs=3; if [ -z "${KIT_RS_CHECK:-}" ] && rs_ok; then KIT_COMPACT=$compact FORCE=${FORCE:-} KIT_RS_SH=$0 "$RS_BIN" claude-settings; rs=$?; fi
+    [ $rs != 3 ] || claude_settings_sh "$compact"
+    ver_record                                               # (the folders' too: kit writes them before this)
+}
+
+claude_settings_sh() { # claude_settings_sh COMPACT : (apply_claude's) the team's deny rules, kit's hooks, its statusLine and the team's
+    # compact in ~/.claude/settings.json, state.tsv after (kit-rs's claude.rs does the same)
+    local compact=$1 n ops
     ops=$(mktemp "${TMPDIR:-/tmp}/kit-ops.XXXXXX")
     # tool deny rules -> ~/.claude/settings.json
     # (one you already have is yours: kit does not count it as its own, so never takes it out)
@@ -1514,7 +1523,6 @@ EOF
         [ "$hj5" = "$old5" ] || state_set hook SubagentStop "$hj5"
     fi
     rm -f "$ops"
-    ver_record                                               # (the folders' too: kit writes them before this)
 }
 
 hook_json() { # hook_json [ARGS TIMEOUT] : a hook entry kit adds to settings.json (default: SessionStart's, kit sync --hook)

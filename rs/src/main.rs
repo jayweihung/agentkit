@@ -66,6 +66,9 @@ fn main() {
     if !raw.is_empty() && matches!(raw[0].as_slice(), b"compact" | b"ci-template" | b"usage" | b"decisions") {
         std::process::exit(kit_rs::rest::main(&raw)); // its words and errors straight out (unix/kit's rs_own); 3: bash's
     }
+    if raw.len() == 1 && raw[0] == b"claude-settings" {
+        std::process::exit(kit_rs::claude::settings_main()); // kit sync's ~/.claude/settings.json (claude.rs), for unix/kit's apply_claude
+    }
     if !raw.is_empty() && raw[0] == b"json-awk" {
         std::process::exit(kit_rs::json::main(&raw[1..])); // unix/json.awk's reading, printing and ops (json.rs), for the tests and kit-rs itself
     }

@@ -455,4 +455,21 @@ done; done
 x=$(LC_ALL=C awk -f "$JA" -v get=x.y/z -v sep=/ "$JD/6.json"; echo ".$?"); y=$("$RS" json-awk get=x.y/z sep=/ "$JD/6.json"; echo ".$?"); [ "$x" = "$y" ] || er=$((er + 1))
 check "json.rs: json.awk's bytes, errors and exits for every mode and op ($n tried)" '[ $er = 0 ]'
 
+# ---------- kit sync's ~/.claude/settings.json (rs/src/claude.rs): deny rules, hooks, statusLine, compact; the same file, words, state ----------
+CS="$T/cs"; mkdir -p "$CS/src/rules"; echo r > "$CS/src/rules/r1.md"; : > "$T/cs.fall"
+printf 'name: cs\ncompact: 70\nrequired:\n  rules: [r1]\n  tools:\n    deny: [mcp__gerrit__submit, "Read(./secret.txt)", WebFetch]\n' > "$CS/src/kit.yaml"
+for w in r b; do mkdir -p "$CS/$w/home/.claude" "$CS/$w/conf"; printf 'sources:\n  - %s\n' "$CS/src" > "$CS/$w/conf/machine.yaml"
+    printf '{\n  "permissions": {"deny": ["WebFetch"], "allow": []},\n  "env": {"X": "1"}\n}\n' > "$CS/$w/home/.claude/settings.json"; done
+cs() { ( cd "$T" && HOME=$CS/$1/home AGENTKIT_CONFIG=$CS/$1/conf KIT_RS=$2 KIT_RS_LOG=$T/cs.fall "$KIT" sync "${@:3}" 2>&1; echo ".$?" ) | sed "s#$CS/$1#W#g"; }
+csf() { for f in home/.claude/settings.json home/.claude/settings.json.kit-backup conf/state.tsv; do echo "== $f"; sed "s#$CS/$1#W#g" "$CS/$1/$f" 2>/dev/null | grep -v '^ver	\|^seen	'; done; }
+er=0; for step in 1 2 3 4; do
+    case $step in 3) for w in r b; do printf 'name: cs\nrequired:\n  rules: [r1]\n  tools:\n    deny: [WebFetch]\n' > "$CS/src/kit.yaml"; done;;
+        4) printf 'del\tstatusLine\n' > "$CS/ops"; for w in r b; do f="$CS/$w/home/.claude/settings.json"; LC_ALL=C awk -f "$HERE/../unix/json.awk" -v ops="$CS/ops" "$f" > "$f.n" && mv "$f.n" "$f"; done;; esac
+    x=$(cs r "$RS"); y=$(cs b off); [ "$x" = "$y" ] && [ "$(csf r)" = "$(csf b)" ] || { er=$((er + 1)); printf '  kit sync step %s:\n%s\n---\n%s\n' $step "$x$(csf r)" "$y$(csf b)" | head -60; }
+done
+check "kit sync: ~/.claude/settings.json by kit-rs, the same as bash's (file, backup, words, state.tsv; a rule taken out, a statusLine removed)" '[ $er = 0 ] && ! grep -q "^sync-claude" "$T/cs.fall" && grep -q "task sendcheck --hook" "$CS/r/home/.claude/settings.json"'
+printf 'deny\tBash(rm -rf *)\t1\n' >> "$CS/r/conf/state.tsv"; printf 'deny\tBash(rm -rf *)\t1\n' >> "$CS/b/conf/state.tsv"; x=$(cs r "$RS"); y=$(cs b off)
+check "kit sync: a deny rule kit keeps with a blank: kit-rs says 3 (sync-claude), bash's" '[ "$x" = "$y" ] && [ "$(csf r)" = "$(csf b)" ] && grep -q "^sync-claude" "$T/cs.fall"'
+[ -z "${KIT_RS_LOG:-}" ] || cat "$T/cs.fall" >> "$KIT_RS_LOG"
+
 finish
