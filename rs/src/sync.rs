@@ -1,0 +1,192 @@
+//! kit sync --hook (Claude's SessionStart hook, sync_hook) when there is nothing to sync: synced in the last 10 minutes (or not
+//! set up). The warning when this Claude saves no transcript (transcript_check), its session in its tab (tab_session), Herdr told
+//! it is idle (herdr_state idle), as unix/kit does them. A sync due: exit 3 before anything, unix/kit does it all.
+use crate::card::B;
+use crate::sh::{cmd_out, proc_env, proc_ppid, Sh};
+use std::path::Path;
+
+fn env(k: &str) -> B {
+    std::env::var_os(k).map(|v| v.into_encoded_bytes()).unwrap_or_default()
+}
+fn num(b: &[u8]) -> i64 {
+    crate::awk::num(b) as i64
+}
+
+/// bash's $PPID: the parent of the unix/kit that ran this (KIT_RS_SH), else this one's parent
+fn bash_ppid() -> i64 {
+    let me = std::os::unix::process::parent_id() as i64;
+    if env("KIT_RS_SH").is_empty() {
+        return me;
+    }
+    cmd_out("ps", &["-o", "ppid=", "-p", &me.to_string()]).map_or(0, |v| num(&v))
+}
+/// ps -o comm= -p P, its last part after /
+fn comm(p: i64) -> B {
+    let c = cmd_out("ps", &["-o", "comm=", "-p", &p.to_string()]).unwrap_or_default();
+    c[c.iter().rposition(|&x| x == b'/').map_or(0, |i| i + 1)..].to_vec()
+}
+/// the claude above (6 at most, from bash's $PPID): its pid
+fn claude_above() -> Option<i64> {
+    let (mut p, mut i) = (bash_ppid(), 0);
+    let mut c = B::new();
+    while i < 6 && p > 1 {
+        c = comm(p);
+        if c == b"claude" {
+            break;
+        }
+        p = proc_ppid(p);
+        i += 1;
+    }
+    (c == b"claude").then_some(p)
+}
+
+const NO_TRANSCRIPT: &str = r#"{"systemMessage":"⚠ 這個 session 沒有在存對話紀錄：關掉之後 /resume 找不回來。請先叫它寫交接檔，再用會存檔的方式重開（env -u CLAUDE_CODE_CHILD_SESSION CLAUDE_CODE_FORCE_SESSION_PERSISTENCE=1 claude）。","hookSpecificOutput":{"hookEventName":"SessionStart","additionalContext":"WARNING: transcript saving is OFF for this session (the claude process was started with CLAUDE_CODE_CHILD_SESSION=1 and without CLAUDE_CODE_FORCE_SESSION_PERSISTENCE=1). If the user closes it, the conversation is lost and cannot be resumed. Tell the user this in your first reply (in Traditional Chinese), commit work often, and before the user closes it write a HANDOFF.md. Any Claude you launch yourself (in a new terminal or pane) must be started with: env -u CLAUDE_CODE_CHILD_SESSION CLAUDE_CODE_FORCE_SESSION_PERSISTENCE=1 claude ..."}}
+"#;
+
+/// transcript_check : the SessionStart JSON (a warning) when the claude above saves no transcript
+fn transcript_check() {
+    if env("KIT_TRANSCRIPT_CHECK") == b"0" {
+        return;
+    }
+    let cd = env("CLAUDE_CONFIG_DIR");
+    let cd = if cd.is_empty() { [env("HOME"), b"/.claude".to_vec()].concat() } else { cd };
+    let st = std::fs::read(Path::new(&String::from_utf8_lossy(&cd).into_owned()).join("settings.json")).unwrap_or_default();
+    if st.windows(16).any(|w| w == b"transcript-check") {
+        return;
+    }
+    let Some(p) = claude_above() else { return };
+    let e = proc_env(p.to_string().as_bytes());
+    let has = |x: &[u8]| e.split(|&c| c == b'\n').any(|l| l == x);
+    if !has(b"CLAUDE_CODE_CHILD_SESSION=1") || has(b"CLAUDE_CODE_FORCE_SESSION_PERSISTENCE=1") {
+        return;
+    }
+    use std::io::Write;
+    let mut o = std::io::stdout().lock();
+    let _ = o.write_all(NO_TRANSCRIPT.as_bytes()).and_then(|_| o.flush());
+}
+
+/// IFS= read -r -t 2 -d '' : stdin up to a NUL or its end, 2 seconds at most (what came by then)
+fn read_stdin() -> B {
+    use std::io::Read;
+    use std::sync::{Arc, Mutex};
+    let buf = Arc::new(Mutex::new(B::new()));
+    let b2 = buf.clone();
+    let (tx, rx) = std::sync::mpsc::channel();
+    std::thread::spawn(move || {
+        let mut i = std::io::stdin().lock();
+        let mut c = [0u8; 4096];
+        loop {
+            match i.read(&mut c) {
+                Ok(0) | Err(_) => break,
+                Ok(n) => {
+                    let mut g = b2.lock().unwrap();
+                    if let Some(z) = c[..n].iter().position(|&x| x == 0) {
+                        g.extend_from_slice(&c[..z]);
+                        break;
+                    }
+                    g.extend_from_slice(&c[..n]);
+                }
+            }
+        }
+        let _ = tx.send(());
+    });
+    let _ = rx.recv_timeout(std::time::Duration::from_secs(2));
+    let g = buf.lock().unwrap();
+    g.clone()
+}
+
+/// herdr_state idle : Herdr told (OSC 7501) on the terminal of the first parent that has one
+fn herdr_idle() {
+    if env("CLAUDECODE") != b"1" {
+        return;
+    }
+    // (tab_of_parents: none with KIT_TAB_PARENTS=0 or KIT_TASKS_HERE)
+    if env("HC_TERMINAL_ID").is_empty() && (env("KIT_TAB_PARENTS") == b"0" || !env("KIT_TASKS_HERE").is_empty() || crate::hook::top_of_parents().is_empty()) {
+        return;
+    }
+    let (mut p, mut i) = (bash_ppid(), 0);
+    let mut t = B::new();
+    while i < 6 && p > 1 {
+        t = cmd_out("ps", &["-o", "tty=", "-p", &p.to_string()]).unwrap_or_default().into_iter().filter(|&c| c != b' ').collect();
+        if matches!(t.as_slice(), b"" | b"?" | b"??") {
+            t.clear();
+            p = proc_ppid(p);
+            i += 1;
+        } else {
+            break;
+        }
+    }
+    if t.is_empty() {
+        return;
+    }
+    let dev = format!("/dev/{}", String::from_utf8_lossy(&t));
+    if let Ok(mut f) = std::fs::OpenOptions::new().append(true).open(&dev) {
+        use std::io::Write;
+        let _ = f.write_all(b"\x1b]7501;state=idle:app=claude-code\x1b\\");
+    }
+}
+
+/// tab_session : the session_id of Claude's SessionStart JSON (stdin) in the tab.tsv of the tab whose agent this claude is
+fn tab_session(sh: &Sh) {
+    let mut id = env("KIT_TAB");
+    if id.is_empty() {
+        id = env("HC_TERMINAL_ID");
+    }
+    if id.is_empty() || id[0] == b'.' || id[0] == b'-' || id.iter().any(|&c| !(c.is_ascii_alphanumeric() || b"._-".contains(&c))) {
+        return;
+    }
+    let q = sh.tab_get(&id, b"pid");
+    if q.is_empty() || sh.tab_get(&id, b"tool") != b"claude" {
+        return;
+    }
+    let Some(mut p) = claude_above() else { return };
+    loop {
+        if p.to_string().as_bytes() == q.as_slice() {
+            break;
+        }
+        let i = proc_ppid(p);
+        if i.to_string().as_bytes() == q.as_slice() {
+            break;
+        }
+        if !(i > 1 && comm(i) == b"claude") {
+            return;
+        }
+        p = i;
+    }
+    let j = read_stdin();
+    if crate::task_w::str_of(b"source", &j) != b"compact" {
+        herdr_idle();
+    }
+    let s = crate::task_w::str_of(b"session_id", &j);
+    if s.is_empty() || s.iter().any(|&c| !(c.is_ascii_alphanumeric() || c == b'_' || c == b'-')) {
+        return;
+    }
+    sh.tab_set(&id, b"session", &s);
+}
+
+/// find STAMP -mmin +10 : more than 10 minutes old (BSD find: the minutes rounded up; GNU: more than 600 s)
+fn older_10min(p: &Path, now: f64) -> bool {
+    use std::os::unix::fs::MetadataExt;
+    let Ok(m) = std::fs::symlink_metadata(p) else { return false };
+    if cfg!(target_os = "macos") {
+        (now as i64 - m.mtime() + 59).div_euclid(60) > 10
+    } else {
+        now - (m.mtime() as f64 + m.mtime_nsec() as f64 / 1e9) > 600.0
+    }
+}
+
+/// kit-rs sync --hook
+pub fn hook_main(a: &[B]) -> i32 {
+    let k = crate::Kit::from_env();
+    if a.first().map(|x| x.as_slice()) != Some(b"--hook") {
+        return crate::task_w::fallback("sync");
+    }
+    let stamp = k.conf.join("last-sync");
+    let set_up = k.conf.join("machine.yaml").is_file();
+    if set_up && !(stamp.is_file() && !older_10min(&stamp, k.now)) {
+        return crate::task_w::fallback("sync"); // (a sync due: unix/kit's, all of it)
+    }
+    transcript_check();
+    tab_session(&Sh::new(k.conf.clone()));
+    0
+}

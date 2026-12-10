@@ -557,7 +557,7 @@ fn here(sh: &Sh) -> (B, B) {
 
 /// tab_of_parents : the KIT_TAB or HC_TERMINAL_ID of the nearest parent on a terminal that has one (12 at most, from the
 /// parent of the unix/kit that ran this)
-fn top_of_parents() -> B {
+pub(crate) fn top_of_parents() -> B {
     let me = std::os::unix::process::parent_id() as i64;
     let mut p = if env("KIT_RS_SH").is_empty() { me } else { cmd_out("ps", &["-o", "ppid=", "-p", &me.to_string()]).map_or(0, |v| crate::awk::num(&v) as i64) };
     let mut i = 0;

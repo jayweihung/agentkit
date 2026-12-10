@@ -378,4 +378,14 @@ x=$(pa "$RS" --auto --to x); y=$(pa off --auto --to x)
 check "kit push --auto --to: kit-rs says 3 (push-args), bash says how to use it" '[ "$x" = "$y" ] && grep -q "^push-args" "$T/pa.fall"'
 [ -z "${KIT_RS_LOG:-}" ] || cat "$T/pa.fall" >> "$KIT_RS_LOG"
 
+# ---------- kit sync --hook (rs/src/sync.rs): nothing to sync (synced in the last 10 minutes, not set up): kit-rs; a sync due: bash ----------
+SY="$T/syconf"; mkdir -p "$SY/tabs/t9"; : > "$T/sy.fall"; printf 'tool\tclaude\npid\t1\n' > "$SY/tabs/t9/tab.tsv"
+sy() { ( cd "$T" && printf '{"session_id":"s-1","source":"startup"}' | AGENTKIT_CONFIG=$SY KIT_RS=$1 KIT_RS_LOG=$T/sy.fall KIT_TAB=t9 KIT_TRANSCRIPT_CHECK=1 "$KIT" sync --hook 2>&1; echo ".$?" ); }
+er=0; x=$(sy "$RS"); y=$(sy off); [ "$x" = "$y" ] || er=$((er + 1))
+printf 'sources: []\n' > "$SY/machine.yaml"; touch "$SY/last-sync"; x=$(sy "$RS"); y=$(sy off); [ "$x" = "$y" ] || er=$((er + 1))
+check "kit sync --hook: not set up, synced just now: kit-rs, the same as bash (nothing said, exit 0)" '[ $er = 0 ] && [ "$x" = ".0" ] && [ ! -s "$T/sy.fall" ]'
+touch -t 202001010000 "$SY/last-sync"; x=$(sy "$RS"); sleep 1; rmdir "$SY/sync.lock" 2>/dev/null
+check "kit sync --hook: a sync due: kit-rs says 3 (sync), bash starts it" '[ "$x" = ".0" ] && grep -q "^sync" "$T/sy.fall" && [ -n "$(find "$SY/last-sync" -mmin -5)" ]'
+[ -z "${KIT_RS_LOG:-}" ] || cat "$T/sy.fall" >> "$KIT_RS_LOG"
+
 finish
