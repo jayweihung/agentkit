@@ -1,0 +1,169 @@
+#!/usr/bin/env bash
+. "$(dirname "$0")/../lib.sh"
+# ---------- kit self-update in kit-rs (#291, rs/src/self_up.rs): cmd_self_update and rs_place ----------
+# Each case is set up from nothing twice in the same folders (fixed commit dates: the same commits), then the installed kit's
+# self-update run once by bash (KIT_RS=off) and once by kit-rs (KIT_RS: a kit-rs that says it is the commit installed, as
+# the one CI places would); its stdout, stderr and exit code, the files installed (kit, VERSION, .rev, kit-rs and its mode),
+# state.tsv, the clone's commit and status compared. Every check that can stop it: the hold, no clone, a host not allowed,
+# the signed list (forged, another key, older, stale, swapped after its check, no line for kit), the version that needs
+# kit-rs, and kit-rs's own (another commit, sha256 not the record's, not in kit-rs.git, says another commit, no kit-rs for
+# this machine). kit-rs built here (or $KIT_RS); no cargo: skipped.
+RSD="$HERE/../rs"
+REV=$(cat "$HERE/../unix/.rev" 2>/dev/null || git -C "$HERE/.." rev-parse HEAD)
+if [ -n "${KIT_RS:-}" ] && [ -x "$KIT_RS" ]; then RS=$KIT_RS
+elif command -v cargo >/dev/null 2>&1; then
+    RH=$(eval echo "~$(id -un)")
+    ( cd "$RSD" && CARGO_HOME=${CARGO_HOME:-$RH/.cargo} RUSTUP_HOME=${RUSTUP_HOME:-$RH/.rustup} KIT_COMMIT=$REV cargo build --release -q -j 2 ) || { echo "FAIL: kit-rs did not build"; fail=$((fail + 1)); finish; exit; }
+    RS="$RSD/target/release/kit-rs"
+else echo "kit-rs: no cargo here: skipped"; finish; exit; fi
+unset KIT_RS KIT_RS_CHECK
+case $(uname -s)-$(uname -m) in Linux-x86_64) RP=linux-x86_64;; Darwin-arm64) RP=darwin-aarch64;; *) echo "kit-rs: no kit-rs for this machine: skipped"; finish; exit;; esac
+
+export GIT_AUTHOR_DATE='1700000000 +0000' GIT_COMMITTER_DATE='1700000000 +0000' GIT_AUTHOR_NAME=t GIT_AUTHOR_EMAIL=t@t GIT_COMMITTER_NAME=t GIT_COMMITTER_EMAIL=t@t
+P="$T/su"; R="$T/sures"; FALL="$T/su.fall"; : > "$FALL"; mkdir -p "$R"
+H="$P/home"; C="$H/.config/agentkit"; KL="$H/.local/share/agentkit"; CL="$H/src/agentkit"
+# kit-rs as the one CI would place for the commit installed: says that commit (.rev), does the rest as the kit-rs built here
+WR="$T/rswrap"; printf '#!/bin/sh\n[ "$*" = --commit ] && { cat "%s/.rev"; exit 0; }\nexec "%s" "$@"\n' "$KL" "$RS" > "$WR"; chmod 755 "$WR"
+# an ssh-keygen that, once a signature checks out, swaps approved.txt for SWAP_FROM (a list nobody signed)
+SK="$T/swapbin"; mkdir -p "$SK"; printf '#!/bin/sh
+"%s" "$@"; s=$?
+[ "$1 $2 $s" != "-Y verify 0" ] || [ ! -f "${SWAP_FROM:-/nonexistent}" ] || cp "$SWAP_FROM" "$SWAP_TO"
+exit $s
+' "$(command -v ssh-keygen)" > "$SK/ssh-keygen"; chmod +x "$SK/ssh-keygen"; export PATH="$SK:$PATH"
+# a uname for a machine kit-rs is not built for
+FU="$T/fakeuname"; mkdir -p "$FU"; printf '#!/bin/sh\ncase $1 in -s|"") echo Plan9;; -m) echo mips;; esac\n' > "$FU/uname"; chmod +x "$FU/uname"
+K="$T/skey"; mkdir -p "$K"; ssh-keygen -q -t ed25519 -N '' -C approver -f "$K/key"; ssh-keygen -q -t ed25519 -N '' -C other -f "$K/bad"
+printf 'jay namespaces="agentkit" %s\n' "$(cat "$K/key.pub")" > "$K/allowed_signers"
+s256() { if command -v sha256sum >/dev/null 2>&1; then sha256sum < "$1"; else shasum -a 256 < "$1"; fi | cut -d' ' -f1; }
+gi() { git -C "$1" init -q -b main 2>/dev/null || { git -C "$1" init -q && git -C "$1" checkout -q -b main; }; }
+
+# machine [EXTRA] : machine.yaml, one source (a folder whose kit.yaml allows gitea.example), EXTRA lines after
+machine() { mkdir -p "$C"; printf '# written by kit - use kit add / kit rm instead of editing\nsources:\n  - %s/srcL\nadded: []\nremoved: []\n%s' "$P" "${1:-}" > "$C/machine.yaml"; }
+# base: kit 0.1.0 (K1) in an upstream repo, cloned to ~/src/agentkit and installed from there
+base() { mkdir -p "$H" "$P/up" "$P/w/agentkit" "$P/srcL"
+    cp -R "$HERE/../unix" "$HERE/../templates" "$HERE/../tools" "$P/w/agentkit/"; echo 0.1.0 > "$P/w/agentkit/VERSION"
+    gi "$P/w/agentkit"; git -C "$P/w/agentkit" add -A; git -C "$P/w/agentkit" commit -qm v1
+    git clone -q --bare "$P/w/agentkit" "$P/up/agentkit.git"; git -C "$P/w/agentkit" remote add origin "$P/up/agentkit.git"
+    git clone -q "file://$P/up/agentkit.git" "$CL" 2>/dev/null; : > "$H/.bashrc"
+    HOME=$H PATH="$H/.local/bin:$PATH" sh "$CL/unix/install.sh" --quiet >/dev/null 2>&1
+    printf 'name: L\nallowed_hosts: [gitea.example]\n' > "$P/srcL/kit.yaml"; machine
+    K1=$(git -C "$P/w/agentkit" rev-parse HEAD); }
+# v2 [NEEDS] : kit 0.1.1 (K2) pushed upstream, KIT_NEEDS_RS=NEEDS (1)
+v2() { perl -pi -e "s/^KIT_NEEDS_RS=.*/KIT_NEEDS_RS=${1:-1}/" "$P/w/agentkit/unix/kit"; echo 0.1.1 > "$P/w/agentkit/VERSION"
+    git -C "$P/w/agentkit" commit -qam v2; git -C "$P/w/agentkit" push -q origin main 2>/dev/null; K2=$(git -C "$P/w/agentkit" rev-parse HEAD); }
+# krs COMMIT [SAYS] [SUM] : ~/src/kit-rs.git's kit-rs: COMMIT, kit-rs-<this machine> saying SAYS (COMMIT), SHA256SUMS with SUM
+# (its sha256; none: no line); NOFILE=1: no kit-rs-<this machine> in it
+krs() { local d="$P/krs"; rm -rf "$d"; mkdir -p "$d"; echo "$1" > "$d/COMMIT"
+    printf '#!/bin/sh\necho %s\n' "${2:-$1}" > "$d/kit-rs-$RP"; chmod 755 "$d/kit-rs-$RP"; KS=$(s256 "$d/kit-rs-$RP")
+    case ${3:-} in none) printf 'abc  kit-rs-other\n';; *) printf '%s  kit-rs-%s\n' "${3:-$KS}" "$RP";; esac > "$d/SHA256SUMS"
+    [ -z "${NOFILE:-}" ] || rm -f "$d/kit-rs-$RP"
+    [ -d "$H/src/kit-rs.git" ] || git init -q --bare "$H/src/kit-rs.git"
+    gi "$d"; git -C "$d" add -A; git -C "$d" commit -qm kit-rs; git -C "$d" push -q -f "$H/src/kit-rs.git" HEAD:refs/heads/kit-rs; }
+# placed COMMIT : a kit-rs of COMMIT next to kit already
+placed() { printf '#!/bin/sh\necho %s\n' "$1" > "$KL/kit-rs"; chmod 755 "$KL/kit-rs"; }
+# alist SERIAL LINE... : the approvals repo's approved.txt (signed with KEYF, $K/key), pushed; machine.yaml uses it
+alist() { local a="$P/w/appr" s=$1; shift
+    [ -d "$a/.git" ] || { mkdir -p "$a"; gi "$a"; git -C "$a" commit -q --allow-empty -m start; git clone -q --bare "$a" "$P/up/appr.git"; git -C "$a" remote add origin "$P/up/appr.git"; }
+    { echo "# agentkit approvals - signed with kit approve; do not edit by hand"; echo "serial: $s"; printf '%s\n' "$@"; } > "$a/approved.txt"
+    rm -f "$a/approved.txt.sig"; ssh-keygen -Y sign -q -f "${KEYF:-$K/key}" -n agentkit "$a/approved.txt"
+    git -C "$a" add -A; git -C "$a" commit -qm "serial $s"; git -C "$a" push -q origin main 2>/dev/null
+    machine "$(printf 'approvals: file://%s/up/appr.git\nsigners: %s\n' "$P" "${SIGNERS:-$K/allowed_signers}")"; }
+state() {
+    { echo "== rc $(cat "$P/rc")"; echo "== stdout"; cat "$P/o"; echo "== stderr"; cat "$P/e"
+      echo "== installed"; for f in kit VERSION .rev .repo kit-rs kit-rs.new; do [ -e "$KL/$f" ] && echo "$f $(ls -l "$KL/$f" | cut -c1-10) $(cksum < "$KL/$f")"; done
+      echo "== state"; cat "$C/state.tsv" 2>/dev/null
+      echo "== clone"; git -C "$CL" rev-parse HEAD 2>&1; git -C "$CL" status --porcelain 2>&1
+      [ ! -d "$H/agentkit/.approvals" ] || { echo "== approvals"; git -C "$H/agentkit/.approvals" rev-parse HEAD 2>&1; }
+    } > "$R/$1"
+}
+n_case=0; bad=""
+case_() {
+    local name=$1 setup=$2 side
+    for side in off "$WR"; do
+        rm -rf "$P"; mkdir -p "$P"; unset SWAP_FROM SWAP_TO XPATH KEYF SIGNERS NOFILE HOLD_OK; base; $setup
+        ( cd "$P" && HOME=$H AGENTKIT_CONFIG=$C AGENTKIT_SOURCES=$H/agentkit KIT_RS=$side KIT_RS_LOG=$FALL KIT_HOLD_OK=${HOLD_OK:-} PATH="${XPATH:+$XPATH:}$PATH" \
+            "$KL/kit" self-update > "$P/o" 2> "$P/e"; echo $? > "$P/rc" )
+        state "$name-$([ "$side" = off ] && echo bash || echo rs)"
+    done
+    n_case=$((n_case + 1))
+    cmp -s "$R/$name-bash" "$R/$name-rs" || { bad="$bad $name"; echo "  $name:"; diff "$R/$name-bash" "$R/$name-rs" | head -n 30; }
+}
+# upstream, no approvals
+newer() { v2; krs "$K2"; }
+newer_nokrs() { v2; }
+newer0_nokrs() { v2 0; }
+other() { v2; krs 1111111111111111111111111111111111111111; }
+other0() { v2 0; krs 1111111111111111111111111111111111111111; placed old; }
+badsum() { v2; krs "$K2" "$K2" 0123456789012345678901234567890123456789012345678901234567890123; }
+badsum0() { v2 0; krs "$K2" "$K2" 0123456789012345678901234567890123456789012345678901234567890123; }
+nosum() { v2; krs "$K2" "$K2" none; }
+nofile() { v2; NOFILE=1 krs "$K2"; }
+lies() { v2; krs "$K2" 2222222222222222222222222222222222222222; }
+lies0() { v2 0; krs "$K2" 2222222222222222222222222222222222222222; }
+other_uname() { v2; krs "$K2"; XPATH=$FU; }
+latest() { krs "$K1"; placed "$K1"; }
+latest_place() { krs "$K1"; }
+ahead() { v2; krs "$K2"; echo x > "$CL/x"; git -C "$CL" add x; git -C "$CL" commit -qm local; }
+noup() { git -C "$CL" branch -q --unset-upstream; krs "$K1"; }
+norepo() { rm -f "$KL/.repo"; }
+noclone() { echo "$P/nowhere" > "$KL/.repo"; }
+held() { v2; krs "$K2"; printf 'hold=00:00-23:59 1-7\n' > "$C/office.conf"; }
+held_odd() { v2; krs "$K2"; printf 'hold=  25:00-x \n' > "$C/office.conf"; }
+held_ok() { held; HOLD_OK=1; }
+host() { v2; krs "$K2"; git -C "$CL" remote set-url origin https://evil.example/agentkit.git; }
+host_rewrite() { signed; machine "$(printf 'approvals: https://gitea.example/appr.git\nsigners: %s\n' "$K/allowed_signers")"; printf '[url "https://other.example/"]\n\tinsteadOf = https://gitea.example/\n' > "$H/.gitconfig"; }
+fetchfail() { v2; krs "$K2"; mv "$P/up/agentkit.git" "$P/up/gone.git"; }
+oldinstall() { v2; krs "$K2"; perl -pi -e 's/REV=\$2; shift 2/shift 2/' "$CL/unix/install.sh"; }
+installfail() { v2; krs "$K2"; printf 'exit 1\n' > "$CL/unix/install.sh"; }
+machine_odd() { v2; krs "$K2"; printf 'sources: [x\n' > "$C/machine.yaml"; }
+nomachine() { v2; krs "$K2"; rm -f "$C/machine.yaml"; }
+# signed approvals: the kit's commit (agentkit), its kit-rs (kit-rs COMMIT, kit-rs-<this machine> SHA256)
+signed() { v2; krs "$K2"; alist 1 "agentkit $K2" "kit-rs $K2" "kit-rs-$RP $KS"; }
+signed_nokit() { v2; krs "$K2"; alist 1 "other $K2" "kit-rs $K2" "kit-rs-$RP $KS"; }
+signed_rsline() { v2; krs "$K2"; alist 1 "agentkit $K2" "kit-rs $K1" "kit-rs-$RP $KS"; }
+signed_nosha() { v2; krs "$K2"; alist 1 "agentkit $K2" "kit-rs $K2"; }
+signed_badsha() { v2; krs "$K2"; alist 1 "agentkit $K2" "kit-rs $K2" "kit-rs-$RP 0123456789012345678901234567890123456789012345678901234567890123"; }
+signed_badsha0() { v2 0; krs "$K2"; alist 1 "agentkit $K2" "kit-rs $K2" "kit-rs-$RP 0123456789012345678901234567890123456789012345678901234567890123"; }
+signed_changed() { v2; krs "$K2"; alist 1 "agentkit $K2" "kit-rs $K2" "kit-rs-$RP $KS"; krs "$K2" "$K2
+# changed after it was signed"; }
+forged() { signed; ( cd "$P/w/appr" && perl -pi -e 's/^serial: .*/serial: 9/' approved.txt && git commit -qam forged && git push -q origin main 2>/dev/null ); }
+badkey() { v2; krs "$K2"; KEYF=$K/bad alist 1 "agentkit $K2" "kit-rs $K2" "kit-rs-$RP $KS"; }
+nosigners() { v2; krs "$K2"; SIGNERS=$P/none alist 1 "agentkit $K2" "kit-rs $K2" "kit-rs-$RP $KS"; }
+older() { signed; printf 'approvals\tserial\t7\n' > "$C/state.tsv"; }
+oddserial() { signed; printf 'approvals\tserial\tx7\n' > "$C/state.tsv"; }
+stale() { signed; git clone -q "file://$P/up/appr.git" "$H/agentkit/.approvals"; mv "$P/up/appr.git" "$P/up/appr-gone.git"; }
+noorigin() { signed; git -C "$CL" remote remove origin; }
+notfound() { v2; krs "$K2"; alist 1 "agentkit 3333333333333333333333333333333333333333" "kit-rs $K2" "kit-rs-$RP $KS"; }
+swapped() { signed; sed "s/^agentkit .*/agentkit $K1/" "$P/w/appr/approved.txt" > "$P/forged.txt"; export SWAP_FROM=$P/forged.txt SWAP_TO=$H/agentkit/.approvals/approved.txt; }
+signed_latest() { krs "$K1"; alist 1 "agentkit $K1" "kit-rs $K1" "kit-rs-$RP $KS"; }
+
+for c in newer newer_nokrs newer0_nokrs other other0 badsum badsum0 nosum nofile lies lies0 other_uname latest latest_place ahead noup \
+    norepo noclone held held_odd held_ok host host_rewrite fetchfail oldinstall installfail machine_odd nomachine \
+    signed signed_nokit signed_rsline signed_nosha signed_badsha signed_badsha0 signed_changed forged badkey nosigners older oddserial stale \
+    noorigin notfound swapped signed_latest; do case_ "$c" "$c"; done
+check "kit self-update: kit-rs the same as bash in all $n_case cases (words, exit code, what is installed, kit-rs placed or not, state.tsv, the clone)" '[ -z "$bad" ]'
+r() { cat "$R/$1-rs"; }
+check "kit self-update by kit-rs: updated and kit-rs placed (SHA256SUMS; signed: the record), the approved commit checked out" 'r newer | grep -qF "kit：kit-rs 放好了（kit-rs-$RP，sha256 對過SHA256SUMS）" && r newer | grep -q "^== rc 0" && r signed | grep -qF "sha256 對過核准紀錄" && r signed | grep -qx "$K2"'
+check "kit self-update by kit-rs: a version that needs kit-rs is not gone to without its own kit-rs (each reason said), kit as it was, exit 1" '
+    for c in newer_nokrs other badsum nosum nofile lies other_uname signed_rsline signed_nosha signed_badsha signed_changed; do r $c | grep -q "^== rc 1" && r $c | grep -qF "kit: 不更新到 ${K2:0:12}：" && r $c | grep -qx "VERSION .* $(echo 0.1.0 | cksum)" || { echo "  $c"; exit 1; }; done'
+check "kit self-update by kit-rs: a sha256 not as SHA256SUMS or the record says, another commit, not there, says another commit, no kit-rs here: said why" '
+    r badsum | grep -qF "跟SHA256SUMS的 012345678901 不一樣" && r signed_badsha | grep -qF "跟核准紀錄的 012345678901 不一樣" && r signed_changed | grep -qF "跟核准紀錄的 " &&
+    r other | grep -qF "是 111111111111 編的" && r nofile | grep -qF "kit-rs 裡沒有 kit-rs-$RP" && r lies | grep -qF "在這台跑不起來，或說它不是這一版" && r other_uname | grep -qF "這台（Plan9 mips）沒有 kit-rs" &&
+    r signed_rsline | grep -qF "核准紀錄沒有這一版的 kit-rs-$RP" && r nosum | grep -qF "kit-rs 的 SHA256SUMS 沒有 kit-rs-$RP"'
+check "kit self-update by kit-rs: a version that does not need kit-rs: updated, kit-rs not placed (the old one taken away), why kept in state.tsv" '
+    r other0 | grep -qF "沒放 kit-rs（~/src/kit-rs.git 的 kit-rs 是 111111111111 編的，不是這一版），照舊全用 bash" && ! r other0 | grep -q "^kit-rs " && r other0 | grep -q "^rs	why	" && r badsum0 | grep -q "^== rc 0" && r signed_badsha0 | grep -qF "沒放 kit-rs（kit-rs-$RP 的 sha256 "'
+check "kit self-update by kit-rs: the signed list forged, by another key, older, no signers, not pulled, no line for kit: not updated" '
+    for c in forged badkey older nosigners stale signed_nokit noorigin notfound; do r $c | grep -q "^== rc 1" && r $c | grep -qx "VERSION .* $(echo 0.1.0 | cksum)" || { echo "  $c"; exit 1; }; done &&
+    r forged | grep -qF "簽章不對" && r badkey | grep -qF "簽章不對" && r older | grep -qF "比上次用的舊" && r stale | grep -qF "沒辦法更新核准紀錄，不知道有沒有新核准的版本" && r signed_nokit | grep -qF "kit 本身（agentkit）沒有有效的核准，不更新"'
+check "kit self-update by kit-rs: approved.txt swapped after its signature was checked: the list checked is the one used (the signed commit installed)" 'r swapped | grep -qx "$K2" && r swapped | grep -qx "VERSION .* $(echo 0.1.1 | cksum)"'
+check "kit self-update by kit-rs: held (office.conf hold=; one it cannot read too, said), a host not allowed (exit 1), no clone: refused before anything" '
+    r held | grep -qF "kit: 現在在 office.conf 的 hold=00:00-23:59 1-7 裡（例如盤中）" && r held_odd | grep -qF "hold= 看不懂" && r held_ok | grep -q "^== rc 0" &&
+    r host | grep -qF "kit: evil.example 不在允許的主機清單：gitea.example" && r host | grep -q "^== rc 1" && r host_rewrite | grep -qF "kit: git 設定把網址改到 other.example，不在允許的主機清單" && r host_rewrite | grep -q "^== rc 1" && r norepo | grep -qF "不知道 kit 是從哪個 clone 裝的"'
+check "kit self-update: kit-rs did it, bash only where kit-rs gives it back (machine.yaml with an error, a serial kept that is not a number)" '[ "$(cut -f1 "$FALL" | sort | uniq -c | awk "{ print \$1, \$2 }")" = "2 selfup-odd" ]'
+# a kit-rs that stops another way (a crash): said, and bash does it all again (the way to a fixed kit stays open)
+CR="$T/rscrash"; printf '#!/bin/sh\n[ "$*" = --commit ] && { cat "%s/.rev"; exit 0; }\nexit 101\n' "$KL" > "$CR"; chmod 755 "$CR"
+rm -rf "$P"; mkdir -p "$P"; base; newer
+out=$(cd "$P" && HOME=$H AGENTKIT_CONFIG=$C AGENTKIT_SOURCES=$H/agentkit KIT_RS=$CR "$KL/kit" self-update 2>&1); rc=$?
+check "kit self-update, kit-rs crashed: said, bash did it again (updated, kit-rs placed)" '[ $rc = 0 ] && [ "$(printf "%s\n" "$out" | head -n 1)" = "kit: kit-rs 做 self-update 時沒做完（結束碼 101），改用 bash 再做一次" ] && printf "%s" "$out" | grep -qF "kit-rs 放好了" && [ "$(cat "$KL/VERSION")" = 0.1.1 ]'
+[ -z "${KIT_RS_LOG:-}" ] || cat "$FALL" >> "$KIT_RS_LOG"
+finish

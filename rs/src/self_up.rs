@@ -1,0 +1,326 @@
+//! kit self-update in Rust (#291): unix/kit's cmd_self_update and rs_place, the same words, git calls and files. kit is
+//! installed again from its clone (the approved commit with signed approvals: the list read and its signature checked by
+//! sync_src.rs's Src, as kit sync does; else what the clone's upstream has, else its HEAD), never to a version whose kit task
+//! is kit-rs's only (KIT_NEEDS_RS=1) unless that version's kit-rs can be placed; then the kit-rs of the commit installed is
+//! placed only when it was built from that commit, its sha256 (worked out here) is the record's (approvals: the signed
+//! approved.txt's kit-rs line naming the commit; else ~/src/kit-rs.git's SHA256SUMS) and it says that commit itself.
+//! unix/kit hands it over at its top (KIT_RS_LIB: its KIT_LIB). Exit 0; 1: stopped (said); 5: Src stopped it (unix/kit
+//! ends 1); 3 (nothing said or done): bash's.
+use crate::card::B;
+use crate::check::{src_name, Ck};
+use crate::sync_src::{Err as E, Src};
+use std::io::Write;
+use std::path::PathBuf;
+use std::process::{Command, Stdio};
+
+fn cat(a: &[&[u8]]) -> B {
+    a.concat()
+}
+fn bp(b: &[u8]) -> PathBuf {
+    PathBuf::from(unsafe { std::ffi::OsStr::from_encoded_bytes_unchecked(b) })
+}
+fn env(n: &str) -> B {
+    std::env::var_os(n).map(|v| v.into_encoded_bytes()).unwrap_or_default()
+}
+fn chomp(mut v: B) -> B {
+    while v.last() == Some(&b'\n') {
+        v.pop();
+    }
+    v
+}
+/// $(cat FILE 2>/dev/null): None when cat fails
+fn read(p: &[u8]) -> Option<B> {
+    std::fs::read(bp(p)).ok().map(chomp)
+}
+/// ${V:0:12}: characters in a UTF-8 locale (bash's), else bytes
+fn cut12(v: &[u8]) -> &[u8] {
+    if !v.is_ascii() {
+        let loc = [env("LC_ALL"), env("LC_CTYPE"), env("LANG")].into_iter().find(|x| !x.is_empty()).unwrap_or_default().to_ascii_lowercase();
+        if let (true, Ok(s)) = (crate::sh::index_of(&loc, b"utf-8").is_some() || crate::sh::index_of(&loc, b"utf8").is_some(), std::str::from_utf8(v)) {
+            return s.char_indices().nth(12).map_or(v, |(i, _)| &v[..i]);
+        }
+    }
+    &v[..v.len().min(12)]
+}
+fn say(m: &[u8]) {
+    if env("QUIET").is_empty() {
+        let mut o = std::io::stdout().lock();
+        let _ = o.write_all(&cat(&[m, b"\n"])).and_then(|_| o.flush());
+    }
+}
+fn warn(m: &[u8]) {
+    let _ = std::io::stderr().lock().write_all(&cat(&[b"kit: ", m, b"\n"]));
+}
+/// die (no --json here): said, kit ends 1
+fn die(m: &[u8]) -> ! {
+    warn(m);
+    std::process::exit(1)
+}
+/// PROG ARGS: stdout taken (its new lines at the end off), stderr shown or not
+fn run(prog: &[u8], a: &[&[u8]], show: bool) -> (bool, B) {
+    let mut c = Command::new(bp(prog));
+    for x in a {
+        c.arg(bp(x));
+    }
+    c.stdin(Stdio::inherit()).stderr(if show { Stdio::inherit() } else { Stdio::null() });
+    match c.output() {
+        Ok(o) => (o.status.success(), chomp(o.stdout)),
+        Err(_) => (false, B::new()),
+    }
+}
+
+struct Up {
+    lib: B,
+    src: Src,
+    /// the approved list read once (bash: read_approvals, APPROVED kept), None: no approvals or no good list
+    approved: Option<Vec<B>>,
+    approvals: bool,
+}
+
+impl Up {
+    fn version(&self) -> B {
+        read(&cat(&[&self.lib, b"/VERSION"])).unwrap_or_default()
+    }
+    /// approved_sha NAME (the list read once)
+    fn approved_sha(&self, n: &[u8]) -> Option<B> {
+        self.approved.as_ref()?.iter().find_map(|l| {
+            let x: Vec<&[u8]> = l.split(|c| matches!(c, b' ' | b'\t')).filter(|w| !w.is_empty()).collect();
+            (x[0] == n).then(|| x[1].to_vec())
+        })
+    }
+
+    /// rs_place COMMIT [check]: Ok when placed (or could be); check: nothing placed, taken away or said, Err(why) when not
+    fn place(&self, c1: &[u8], check: bool) -> Result<(), B> {
+        let g = cat(&[&env("HOME"), b"/src/kit-rs.git"]);
+        let gd = cat(&[b"--git-dir=", &g]);
+        let kr = cat(&[&self.lib, b"/kit-rs"]);
+        let t = cat(&[&self.lib, b"/kit-rs.new"]);
+        if is_exec(&kr) && run(&kr, &[b"--commit"], false).1 == c1 {
+            return Ok(()); // (placed by an earlier self-update)
+        }
+        let un = |a: &[u8]| run(b"uname", &[a], true).1;
+        let p: &[u8] = match (un(b"-s").as_slice(), un(b"-m").as_slice()) {
+            (b"Linux", b"x86_64") => b"linux-x86_64",
+            (b"Darwin", b"arm64") => b"darwin-aarch64",
+            _ => b"",
+        };
+        let f = cat(&[b"kit-rs-", p]);
+        let c: B = chomp(run(b"git", &[&gd, b"show", b"kit-rs:COMMIT"], false).1.into_iter().filter(|&x| x != b'\r').collect());
+        let (rec, mut w, mut why): (&[u8], B, B) = (if self.approvals { "核准紀錄".as_bytes() } else { b"SHA256SUMS" }, B::new(), B::new());
+        if p.is_empty() {
+            why = cat(&["這台（".as_bytes(), &un(b"-s"), b" ", &un(b"-m"), "）沒有 kit-rs".as_bytes()]);
+        } else if c.is_empty() {
+            why = "這台的 ~/src/kit-rs.git 沒有 kit-rs（CI 還沒放過）".as_bytes().to_vec();
+        } else if c != c1 {
+            why = cat(&["~/src/kit-rs.git 的 kit-rs 是 ".as_bytes(), cut12(&c), " 編的，不是這一版".as_bytes()]);
+        } else if self.approvals {
+            match (self.approved_sha(b"kit-rs").as_deref() == Some(c1), self.approved_sha(&f)) {
+                (true, Some(x)) => w = x,
+                _ => why = cat(&["核准紀錄沒有這一版的 ".as_bytes(), &f]),
+            }
+        } else {
+            let s = run(b"git", &[&gd, b"show", b"kit-rs:SHA256SUMS"], false).1;
+            w = crate::sh::lines(&s)
+                .find_map(|l| {
+                    let l = l.strip_suffix(b"\r").unwrap_or(l);
+                    let x: Vec<&[u8]> = l.split(|c| matches!(c, b' ' | b'\t')).filter(|w| !w.is_empty()).collect();
+                    (x.len() >= 2 && x[1] == f.as_slice()).then(|| x[0].to_vec())
+                })
+                .unwrap_or_default();
+            if w.is_empty() {
+                why = cat(&["kit-rs 的 SHA256SUMS 沒有 ".as_bytes(), &f]);
+            }
+        }
+        if why.is_empty() {
+            // git cat-file blob kit-rs:F > T (T made even when git fails, as the shell's > does; closed before it runs)
+            let ok = std::fs::File::create(bp(&t)).is_ok_and(|o| {
+                let mut cmd = Command::new("git");
+                cmd.arg(bp(&gd)).args(["cat-file", "blob"]).arg(bp(&cat(&[b"kit-rs:", &f]))).stdin(Stdio::inherit()).stdout(o).stderr(Stdio::null());
+                cmd.status().is_ok_and(|s| s.success())
+            });
+            if !ok {
+                why = cat(&["kit-rs 裡沒有 ".as_bytes(), &f]);
+            }
+        }
+        if why.is_empty() {
+            let s = file_hash(&t);
+            if s != w {
+                why = cat(&[&f, " 的 sha256 ".as_bytes(), cut12(&s), " 跟".as_bytes(), rec, "的 ".as_bytes(), cut12(&w), " 不一樣".as_bytes()]);
+            } else {
+                use std::os::unix::fs::PermissionsExt;
+                let _ = std::fs::set_permissions(bp(&t), std::fs::Permissions::from_mode(0o755));
+                if run(&t, &[b"--commit"], false).1 != c1 {
+                    why = cat(&[&f, " 在這台跑不起來，或說它不是這一版".as_bytes()]);
+                }
+            }
+        }
+        if check {
+            let _ = std::fs::remove_file(bp(&t));
+            return if why.is_empty() { Ok(()) } else { Err(why) };
+        }
+        let st = crate::items::State::from_conf(&crate::Kit::from_env().conf);
+        if why.is_empty() {
+            let _ = std::fs::rename(bp(&t), bp(&kr));
+            st.set(b"rs", b"why", None);
+            say(&cat(&["kit：kit-rs 放好了（".as_bytes(), &f, "，sha256 對過".as_bytes(), rec, "）".as_bytes()]));
+            Ok(())
+        } else {
+            let _ = std::fs::remove_file(bp(&t));
+            let _ = std::fs::remove_file(bp(&kr));
+            st.set(b"rs", b"why", Some(&why));
+            say(&cat(&["kit：沒放 kit-rs（".as_bytes(), &why, "），照舊全用 bash".as_bytes()]));
+            Err(why)
+        }
+    }
+}
+
+/// [ -x FILE ]
+fn is_exec(p: &[u8]) -> bool {
+    use std::os::unix::ffi::OsStrExt;
+    let c = std::ffi::CString::new(std::ffi::OsStr::from_bytes(p).as_bytes()).unwrap_or_default();
+    extern "C" {
+        fn access(path: *const std::os::raw::c_char, mode: i32) -> i32;
+    }
+    unsafe { access(c.as_ptr(), 1) == 0 }
+}
+
+/// file_hash PATH 64 (sha256sum, else shasum -a 256; one it cannot read: die_c not_found)
+fn file_hash(p: &[u8]) -> B {
+    let f = match std::fs::File::open(bp(p)) {
+        Ok(f) if bp(p).is_file() => f,
+        _ => die(&cat(&["沒有這個檔（或讀不了）：".as_bytes(), p])),
+    };
+    let (c, a): (&str, &[&str]) = if crate::sh::in_path("sha256sum").is_some() { ("sha256sum", &[]) } else { ("shasum", &["-a", "256"]) };
+    let o = Command::new(c).args(a).stdin(f).stderr(Stdio::inherit()).output().map(|o| o.stdout).unwrap_or_default();
+    let l = o.split(|&c| c == b'\n').next().unwrap_or(b"");
+    l[..l.len().min(64)].to_vec()
+}
+
+/// kit-rs self-update (unix/kit's cmd_self_update)
+pub fn main() -> i32 {
+    let odd = || crate::task_w::fallback("selfup-odd");
+    let lib = env("KIT_RS_LIB");
+    if lib.is_empty() {
+        return odd();
+    }
+    // what bash reads in its own way, before anything is said: machine.yaml with an error or an empty source line, a
+    // serial kept that is not a number, NUL bytes in .repo or .rev, a .rev past ASCII (cut by bash's locale)
+    let k = crate::Kit::from_env();
+    let mut ck = Ck::from_env();
+    let m = ck.machine.as_os_str().as_encoded_bytes().to_vec();
+    let (mut appr, mut sign) = (B::new(), B::new());
+    if ck.machine.is_file() {
+        appr = chomp(ck.yget(&m, b"approvals").join(&b'\n'));
+        sign = chomp(ck.yget(&m, b"signers").join(&b'\n'));
+        if ck.src_dirs_pub().is_err() || !ck.err.is_empty() {
+            return odd();
+        }
+    }
+    let old = crate::items::State::from_conf(&k.conf).get(b"approvals", b"serial");
+    if !appr.is_empty() && (!old.iter().all(u8::is_ascii_digit) || old.len() > 18) {
+        return odd();
+    }
+    let rev_file = std::fs::read(bp(&cat(&[&lib, b"/.rev"]))).ok();
+    let repo_file = std::fs::read(bp(&cat(&[&lib, b"/.repo"]))).ok();
+    if [&rev_file, &repo_file].iter().any(|x| x.as_ref().is_some_and(|d| d.contains(&0))) || rev_file.as_ref().is_some_and(|d| !d.is_ascii()) {
+        return odd();
+    }
+
+    if env("KIT_HOLD_OK") != b"1" {
+        let (h, inside, unread) = crate::status::hold_now(&crate::sh::Sh::new(k.conf.clone()));
+        if unread {
+            warn(&cat(&["office.conf 的 hold= 看不懂（寫 HH:MM-HH:MM，可加 1-5），當成在時段裡（不重開、不更新）：".as_bytes(), &h]));
+        }
+        if inside {
+            die(&cat(&["現在在 office.conf 的 hold=".as_bytes(), &h, " 裡（例如盤中）：不更新 kit，時段過了再跑（真的要現在更新：KIT_HOLD_OK=1）".as_bytes()]));
+        }
+    }
+    let Some(repo) = repo_file.map(chomp) else { die("不知道 kit 是從哪個 clone 裝的；請到 clone 裡 git pull 後重跑 unix/install.sh".as_bytes()) };
+    if !bp(&cat(&[&repo, b"/.git"])).is_dir() {
+        die(&cat(&["找不到 clone：".as_bytes(), &repo]));
+    }
+    let approvals = !appr.is_empty();
+    let mut u = Up { lib: lib.clone(), src: Src::for_self(appr, sign), approved: None, approvals };
+    let (ok, url, _) = u.src.git(&[b"-C", &repo, b"remote", b"get-url", b"origin"], E::Null);
+    if ok {
+        let _ = u.src.check_host(&url);
+    }
+    let before = match rev_file {
+        Some(b) => chomp(b),
+        None => u.src.git(&[b"-C", &repo, b"rev-parse", b"HEAD"], E::Null).1,
+    };
+    let (mut rev, mut up, mut ahead) = (B::new(), B::new(), b"0".to_vec());
+    if approvals {
+        if url.is_empty() {
+            die(&cat(&[&repo, " 沒有 origin".as_bytes()]));
+        }
+        u.approved = u.src.read_approvals(); // (here, once: a stale pull must be known)
+        let n = src_name(&url).to_vec();
+        let Some(sha) = u.approved_sha(&n) else { die(&cat(&["kit 本身（".as_bytes(), &n, "）沒有有效的核准，不更新".as_bytes()])) };
+        // an old list says nothing about newer approvals: a failure, not "already the latest" (a schedule reads the code)
+        if u.src.stale.get() {
+            die(&cat(&["沒辦法更新核准紀錄，不知道有沒有新核准的版本；kit 維持 ".as_bytes(), &u.version()]));
+        }
+        if !u.src.git_safe(&[b"-C", &repo, b"fetch", b"-q", b"--no-recurse-submodules", b"origin"], E::Show).0 {
+            die(&cat(&["沒辦法 fetch ".as_bytes(), &repo]));
+        }
+        if !run(b"git", &[b"-C", &repo, b"-c", b"advice.detachedHead=false", b"checkout", b"-q", b"-f", b"--detach", &sha], true).0 {
+            die(&cat(&["找不到核准的版本 ".as_bytes(), &sha]));
+        }
+    } else if let (true, x) = run(b"git", &[b"-C", &repo, b"rev-parse", b"-q", b"--abbrev-ref", b"--symbolic-full-name", b"@{u}"], false) {
+        up = x;
+    }
+    if !approvals && !up.is_empty() {
+        // a dev clone runs ahead of upstream with commits CI has not passed yet: install upstream's commit, the clone untouched
+        if !u.src.git_safe(&[b"-C", &repo, b"fetch", b"-q", b"--no-recurse-submodules"], E::Show).0 {
+            die(&cat(&["沒辦法 fetch ".as_bytes(), &repo, "（沒網路？）".as_bytes()]));
+        }
+        let (ok, r) = run(b"git", &[b"-C", &repo, b"rev-parse", b"@{u}"], true);
+        if !ok {
+            die(&cat(&["找不到 ".as_bytes(), &up]));
+        }
+        rev = r;
+        if let (true, a) = run(b"git", &[b"-C", &repo, b"rev-list", b"--count", b"@{u}..HEAD"], false) {
+            ahead = a;
+        }
+    } else if !approvals {
+        say(&cat(&["kit：".as_bytes(), &repo, " 現在的分支沒有 upstream，裝的是本機的 HEAD（可能有還沒過 CI 的 commit）".as_bytes()]));
+    }
+    // (#291) a version whose kit task, kit pending are kit-rs's only: not gone to without its kit-rs; kit as it is, why said
+    let head = if rev.is_empty() { b"HEAD".to_vec() } else { rev.clone() };
+    let (ok, to) = run(b"git", &[b"-C", &repo, b"rev-parse", b"-q", b"--verify", &cat(&[&head, b"^{commit}"])], false);
+    let to = if ok { to } else { B::new() };
+    if !to.is_empty() && to != before {
+        let k = run(b"git", &[b"-C", &repo, b"show", &cat(&[&to, b":unix/kit"])], false).1;
+        if k.split(|&c| c == b'\n').any(|l| l.starts_with(b"KIT_NEEDS_RS=1")) {
+            if let Err(why) = u.place(&to, true) {
+                die(&cat(&["不更新到 ".as_bytes(), cut12(&to), "：那一版的 kit task、kit pending 只有新版 kit（kit-rs），可是它的 kit-rs 放不上來（".as_bytes(), &why, "）；kit 維持 ".as_bytes(), &u.version(), "（".as_bytes(), cut12(&before), "）".as_bytes()]));
+            }
+        }
+    }
+    let mut a: Vec<&[u8]> = vec![&repo, b"/unix/install.sh"];
+    let inst = a.concat();
+    a = vec![&inst, b"--quiet"];
+    if !rev.is_empty() {
+        a.extend_from_slice(&[b"--rev", &rev]);
+    }
+    if !Command::new("sh").args(a.iter().map(|x| bp(x))).status().is_ok_and(|s| s.success()) {
+        die("重新安裝失敗".as_bytes());
+    }
+    let now = read(&cat(&[&lib, b"/.rev"])).unwrap_or_default();
+    if !rev.is_empty() && now != rev {
+        die(&cat(&[&repo, " 的 unix/install.sh 太舊，不認得 --rev（裝的不是 ".as_bytes(), &up, "）；請到 clone 裡 git pull 後重跑 unix/install.sh".as_bytes()]));
+    }
+    if !before.is_empty() && before == now {
+        say(&cat(&["kit：已經是最新（".as_bytes(), &u.version(), "，".as_bytes(), cut12(&now), "）".as_bytes()]));
+    } else {
+        say(&cat(&["kit：已更新到 ".as_bytes(), &u.version(), "（".as_bytes(), cut12(&now), "）".as_bytes()]));
+    }
+    if !rev.is_empty() {
+        say(&cat(&["     裝的是 ".as_bytes(), &up, " 那一版；本機 clone 比它多 ".as_bytes(), &ahead, " 個 commit 沒裝".as_bytes()]));
+    }
+    if !now.is_empty() {
+        let _ = u.place(&now, false);
+    }
+    0
+}

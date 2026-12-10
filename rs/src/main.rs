@@ -100,6 +100,10 @@ fn main() {
         std::process::exit(kit_rs::sync_plan::main(&raw[1..])); // kit sync --dry-run's words, --expect's hash (sync_plan.rs), for unix/kit's cmd_sync
     }
     #[cfg(unix)]
+    if !raw.is_empty() && raw[0] == b"self-update" {
+        std::process::exit(kit_rs::self_up::main()); // handed over at the top of unix/kit (self_up.rs); 5: unix/kit ends 1; 3: bash's
+    }
+    #[cfg(unix)]
     if raw.len() == 1 && raw[0] == b"sync-fetch" {
         std::process::exit(kit_rs::sync_src::fetch_main()); // kit sync's sources: fetched, then add_includes (sync_src.rs), for unix/kit's rs_fetch
     }

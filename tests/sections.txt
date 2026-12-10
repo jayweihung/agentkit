@@ -92,8 +92,8 @@ authoring agents push push-direct review mcp : unix/kit:cmd_check windows/kit.ps
 place : unix/kit:dir_unplace windows/kit.ps1:Dir-Unplace
 hook place : unix/kit:json_unq unix/kit:codex_guard_says unix/kit:cmd_codex_guard windows/kit.ps1:Codex-GuardSays
     windows/kit.ps1:Cmd-CodexGuard
-install hook : unix/kit:cmd_self_update unix/kit:cmd_ci_template windows/kit.ps1:Cmd-SelfUpdate
-install signed : unix/kit:rs_place
+install hook rs-sec : unix/kit:cmd_self_update unix/kit:cmd_ci_template windows/kit.ps1:Cmd-SelfUpdate
+install signed rs-sec : unix/kit:rs_place
     windows/kit.ps1:Cmd-CiTemplate
 hold dry-run : unix/kit:is_held unix/kit:cmd_hold unix/kit:cmd_sync_only windows/kit.ps1:Is-Held windows/kit.ps1:Cmd-Hold
     windows/kit.ps1:Cmd-SyncOnly
@@ -106,5 +106,5 @@ task task2 task3 task4 task5 task6 task7 task8 task9 task10 task11 task12 office
     windows/kit.ps1:Event-* windows/kit.ps1:Cmd-Event
 office : unix/kit:office_* unix/kit:cmd_office windows/kit.ps1:Office-* windows/kit.ps1:Cmd-Office
 ask-then task task2 task3 task4 task5 task6 task7 task8 task9 task10 task11 task12 : unix/kit:said_nudge windows/kit.ps1:Said-Nudge
-rs rs-write rs-office rs-push rs-src task task2 task3 task4 task5 task6 task7 task8 task9 task10 task11 task12 mech list-json api : rs/* unix/kit:rs_try unix/kit:rs_run tests/sh/rs.sh tests/sh/rs-write.sh tests/sh/rs-push.sh tests/sh/rs-src.sh tests/sh/rs-gold.txt tests/sh/rs-write-gold.txt
+rs rs-write rs-office rs-push rs-src rs-sec task task2 task3 task4 task5 task6 task7 task8 task9 task10 task11 task12 mech list-json api : rs/* unix/kit:rs_try unix/kit:rs_run tests/sh/rs.sh tests/sh/rs-write.sh tests/sh/rs-push.sh tests/sh/rs-src.sh tests/sh/rs-sec.sh tests/sh/rs-gold.txt tests/sh/rs-write-gold.txt
 rs-hooks : tests/sh/rs-hooks-gold.txt

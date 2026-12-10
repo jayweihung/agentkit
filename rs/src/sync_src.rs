@@ -82,13 +82,13 @@ fn git_err(e: &[u8]) -> B {
     ls[ls.len().saturating_sub(3)..].iter().map(|l| cat(&[b"    ", l, b"\n"])).collect::<Vec<_>>().concat()
 }
 
-enum Err {
+pub(crate) enum Err {
     Null,
     Show,
     Keep,
 }
 
-struct Src {
+pub(crate) struct Src {
     machine: B,
     src: B,
     conf: B,
@@ -100,9 +100,29 @@ struct Src {
     state: State,
     /// approved_sha runs in a subshell in bash: a die there ends only it (said, its code), DIE_CODE not kept
     sub: bool,
+    /// APPROVALS_STALE: the approvals repo could not be pulled (the list read is the last one; kit self-update stops on it)
+    pub(crate) stale: std::cell::Cell<bool>,
 }
 
 impl Src {
+    /// for kit self-update (self_up.rs): machine.yaml's approvals= and signers= as bash read them when it started
+    pub(crate) fn for_self(approvals: B, signers: B) -> Src {
+        let k = crate::Kit::from_env();
+        let ck = crate::check::Ck::from_env();
+        Src {
+            machine: ck.machine.as_os_str().as_encoded_bytes().to_vec(),
+            src: ck.src.clone(),
+            conf: k.conf.as_os_str().as_encoded_bytes().to_vec(),
+            approvals,
+            signers,
+            json: false,
+            quiet: !env("QUIET").is_empty(),
+            init: false,
+            state: State::from_conf(&k.conf),
+            sub: false,
+            stale: std::cell::Cell::new(false),
+        }
+    }
     fn say(&self, m: &[u8]) {
         if !self.quiet {
             let mut o = std::io::stdout().lock();
@@ -181,11 +201,11 @@ impl Src {
             Err(_) => (false, B::new(), B::new()),
         }
     }
-    fn git(&self, a: &[&[u8]], e: Err) -> (bool, B, B) {
+    pub(crate) fn git(&self, a: &[&[u8]], e: Err) -> (bool, B, B) {
         self.run("git", a, e, true, None)
     }
     /// git_safe (its stdout as it is)
-    fn git_safe(&self, a: &[&[u8]], e: Err) -> (bool, B) {
+    pub(crate) fn git_safe(&self, a: &[&[u8]], e: Err) -> (bool, B) {
         let mut c = Command::new("git");
         for x in a {
             c.arg(unsafe { std::ffi::OsStr::from_encoded_bytes_unchecked(x) });
@@ -224,7 +244,7 @@ impl Src {
         out
     }
     /// check_host URL
-    fn check_host(&self, url: &[u8]) -> Result<(), ()> {
+    pub(crate) fn check_host(&self, url: &[u8]) -> Result<(), ()> {
         if !is_url(url) {
             return Ok(());
         }
@@ -280,13 +300,14 @@ impl Src {
         ok
     }
     /// read_approvals: the approved "name sha" lines; None: no good signed list (said why)
-    fn read_approvals(&self) -> Option<Vec<B>> {
+    pub(crate) fn read_approvals(&self) -> Option<Vec<B>> {
         let d;
         if is_url(&self.approvals) {
             self.check_host(&self.approvals).ok()?;
             d = cat(&[&self.src, b"/.approvals"]);
             if is_dir(&cat(&[&d, b"/.git"])) {
                 if !self.git_safe(&[b"-C", &d, b"pull", b"--ff-only", b"-q", b"--no-recurse-submodules"], Err::Show).0 {
+                    self.stale.set(true);
                     self.warn("沒辦法更新核准紀錄（沒網路？）".as_bytes());
                 }
             } else {
@@ -506,6 +527,7 @@ pub fn fetch_main() -> i32 {
         init: !env("KIT_INIT").is_empty(),
         state: State::from_conf(&k.conf),
         sub: false,
+        stale: std::cell::Cell::new(false),
     };
     // what bash reads in its own way, before anything: machine.yaml with an error or an empty source line, a serial kept
     // that is not a number ([ -lt ]'s own words)

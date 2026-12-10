@@ -347,33 +347,8 @@ impl St {
 
     /// hold_conf, and hold_now: inside it (one it cannot read: inside too)
     fn hold(&self) -> (B, bool) {
-        let h = self.sh.office_get("hold");
-        let h: Vec<&[u8]> = h.split(|&c| matches!(c, b' ' | b'\t')).filter(|w| !w.is_empty()).collect();
-        let h = h.join(&b' ');
-        if h.is_empty() {
-            return (h, false);
-        }
-        let t = &h[..h.iter().position(|&c| c == b' ').unwrap_or(h.len())];
-        let mut d = &h[t.len()..];
-        d = d.strip_prefix(b" ").unwrap_or(d);
-        let d: &[u8] = if d.is_empty() { b"1-5" } else { d };
-        let hm = |x: &[u8]| x.len() == 5 && x[2] == b':' && ((x[0] <= b'1' && x[0].is_ascii_digit() && x[1].is_ascii_digit()) || (x[0] == b'2' && (b'0'..=b'3').contains(&x[1]))) && (b'0'..=b'5').contains(&x[3]) && x[4].is_ascii_digit();
-        let tok = t.len() == 11 && t[5] == b'-' && hm(&t[..5]) && hm(&t[6..]);
-        let dok = d.len() == 3 && d[1] == b'-' && (b'1'..=b'7').contains(&d[0]) && (b'1'..=b'7').contains(&d[2]);
-        if !tok || !dok {
-            return (h.clone(), true);
-        }
-        let n: i64 = date(&["+%u"]).unwrap_or_default().trim().parse().unwrap_or(0);
-        let (a, b) = ((d[0] - b'0') as i64, (d[2] - b'0') as i64);
-        let day = if a <= b { n >= a && n <= b } else { n >= a || n <= b };
-        if !day {
-            return (h.clone(), false);
-        }
-        let n = date(&["+%H:%M"]).unwrap_or_default().into_bytes();
-        let (a, b) = (&t[..5], &t[6..]);
-        let n = n.as_slice();
-        let inside = if a > b { n >= a || n <= b } else { n >= a && n <= b };
-        (h.clone(), inside)
+        let (h, inside, _) = hold_now(&self.sh);
+        (h, inside)
     }
 
     /// relaunch_json: the agents to start again (relaunch.tsv, their program still there); none inside hold=
@@ -638,6 +613,37 @@ pub fn main(args: &[B]) -> i32 {
         }
     }
     0
+}
+
+/// hold_conf, and hold_now: inside it (one it cannot read: inside too, and said so: the third)
+pub(crate) fn hold_now(sh: &Sh) -> (B, bool, bool) {
+    let h = sh.office_get("hold");
+    let h: Vec<&[u8]> = h.split(|&c| matches!(c, b' ' | b'\t')).filter(|w| !w.is_empty()).collect();
+    let h = h.join(&b' ');
+    if h.is_empty() {
+        return (h, false, false);
+    }
+    let t = &h[..h.iter().position(|&c| c == b' ').unwrap_or(h.len())];
+    let mut d = &h[t.len()..];
+    d = d.strip_prefix(b" ").unwrap_or(d);
+    let d: &[u8] = if d.is_empty() { b"1-5" } else { d };
+    let hm = |x: &[u8]| x.len() == 5 && x[2] == b':' && ((x[0] <= b'1' && x[0].is_ascii_digit() && x[1].is_ascii_digit()) || (x[0] == b'2' && (b'0'..=b'3').contains(&x[1]))) && (b'0'..=b'5').contains(&x[3]) && x[4].is_ascii_digit();
+    let tok = t.len() == 11 && t[5] == b'-' && hm(&t[..5]) && hm(&t[6..]);
+    let dok = d.len() == 3 && d[1] == b'-' && (b'1'..=b'7').contains(&d[0]) && (b'1'..=b'7').contains(&d[2]);
+    if !tok || !dok {
+        return (h.clone(), true, true);
+    }
+    let n: i64 = date(&["+%u"]).unwrap_or_default().trim().parse().unwrap_or(0);
+    let (a, b) = ((d[0] - b'0') as i64, (d[2] - b'0') as i64);
+    let day = if a <= b { n >= a && n <= b } else { n >= a || n <= b };
+    if !day {
+        return (h.clone(), false, false);
+    }
+    let n = date(&["+%H:%M"]).unwrap_or_default().into_bytes();
+    let (a, b) = (&t[..5], &t[6..]);
+    let n = n.as_slice();
+    let inside = if a > b { n >= a || n <= b } else { n >= a && n <= b };
+    (h.clone(), inside, false)
 }
 
 #[cfg(test)]
