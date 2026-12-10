@@ -6631,7 +6631,7 @@ function Task-Add([string]$f, [string]$kind, [string]$text, [string]$extra, [str
     try { [IO.File]::AppendAllText($f, "$($script:TaskAt)`t$kind`t$ag`t$tb`t$text`t$extra$(if ($pf) { "`t$pf" })`n", $Utf8) } catch { Die-C no-write "寫不進 $f" }
 }
 $script:ProofHow = '要附查得到的證據：commit（repo@sha 也行）、#號碼（PR、CI 那一輪，owner/repo#PR 也行）、網址、或檔案路徑（截圖、CI 日誌；別台的寫 機器:/路徑），例如 --proof "跑了 X，看到 Y：abc1234 CI 綠"'
-$script:PfLast = ''; $script:ProofBlock = $false   # false: a proof short of evidence is said (提醒), not refused (t6f, t18: one day of warnings first) (as unix/kit's PROOF_BLOCK)
+$script:PfLast = ''; $script:PfCard = ''; $script:ProofBlock = $false   # false: a proof short of evidence is said (提醒), not refused (t6f, t18: one day of warnings first) (as unix/kit's PROOF_BLOCK)
 function Task-Fold($ev) { # the indexes of event notices told again later (事件：ci <sha> …, the same kind and key): queued or running ones told again later go; results (綠, 紅) all stay (as unix/kit's later, #171)
     $k = @{}; $f = @{}
     for ($i = @($ev).Count - 1; $i -ge 0; $i--) { $e = $ev[$i]; if ([string]$e[1] -cne 'notice' -or -not ([string]$e[4]).StartsWith('事件：', [StringComparison]::Ordinal)) { continue }
@@ -6640,7 +6640,7 @@ function Task-Fold($ev) { # the indexes of event notices told again later (事�
     $f
 }
 function Proof-No([string]$m) { if ($script:ProofBlock) { Die-C usage $m }; if (-not $script:WarnOff) { [Console]::Error.WriteLine("kit: 提醒（之後會擋下）：$m") }
-    try { [IO.File]::AppendAllText((Join-Path $TaskDir 'proof-warn.tsv'), ("$([DateTimeOffset]::UtcNow.ToUnixTimeSeconds())`t`t$env:KIT_TAB`t$m`t$($script:PfLast)" -replace "[`r`n]", ' ') + "`n", $Utf8) } catch { } }   # (#79: what would be refused, counted where it was typed before ProofBlock; shortcut: no card number here, the tab and proof say which, add it if the count needs it)   # (as unix/kit's proof_no; WarnOff: a call whose stderr is not shown)
+    try { [IO.File]::AppendAllText((Join-Path $TaskDir 'proof-warn.tsv'), ("$([DateTimeOffset]::UtcNow.ToUnixTimeSeconds())`t$($script:PfCard)`t$(if ($env:KIT_TAB) { $env:KIT_TAB } else { $env:HC_TERMINAL_ID })`t$m`t$($script:PfLast)" -replace "[`r`n]", ' ') + "`n", $Utf8) } catch { } }   # (#79: what would be refused, counted where it was typed before ProofBlock; the card: Task-N's, else the first word, as unix/kit's TN, p1)   # (as unix/kit's proof_no; WarnOff: a call whose stderr is not shown)
 function Proof-Shas([string]$pf) { # its words that look like a commit (7 to 40 hex, a digit and a letter in it) (as unix/kit's proof_shas)
     @([regex]::Matches($pf, '[0-9A-Za-z]+') | ForEach-Object { $_.Value } | Where-Object { $_.Length -ge 7 -and $_.Length -le 40 -and $_ -cmatch '^[0-9a-f]+\z' -and $_ -match '[0-9]' -and $_ -cmatch '[a-f]' })
 }
@@ -7649,7 +7649,7 @@ function Task-TakeTab([string]$id, [string]$n) { # the tab's tab.tsv says task N
 function Task-N([string]$s) { # @(number, file) of that task (digits only; one that is there)
     if ($s -cnotmatch '^[0-9]+\z') { Die-C usage "任務編號只能是數字：$s" }
     if ($s.Length -gt 9) { Die-C not_found "沒有任務 #${s}（打 kit task list 看有哪些）" }
-    $n = [string][long]$s; $f = Join-Path $TaskDir "$n.tsv"
+    $n = [string][long]$s; $f = Join-Path $TaskDir "$n.tsv"; $script:PfCard = $n
     if (-not (Test-Path -LiteralPath $f -PathType Leaf) -or (Get-Item -LiteralPath $f).Length -eq 0) { Die-C not_found "沒有任務 #${n}（打 kit task list 看有哪些）" }
     , @($n, $f)
 }
@@ -8408,7 +8408,7 @@ function Cmd-Task($rest) { # kit task new|list|show|say|set|take|done|act|meet|s
     if ($null -ne $wy -and -not ($np -eq 3 -and $p[2] -ceq 'drop')) { Die-C usage $use }   # --why: only on a drop
     if ($script:SH.Count -and $sub -cne 'say' -and -not ($sub -ceq 'act' -and $np -eq 3 -and $p[2] -ceq 'done')) { Die-C usage '--shot 只給 kit task act N K done 和 kit task say' }
     if ($sub -ceq 'act' -and $np -eq 3 -and $p[2] -ceq 'drop' -and -not $dd) { $wyt = Task-Why ([string]$wy) $use }   # (a drop: its reason checked here, before it is sent to the cards' machine)
-    if ($null -ne $pf) { Proof-Ev $pf }                                 # (its files: here, before it is sent to the cards' machine)
+    if ($null -ne $pf) { $script:PfCard = if ($np -gt 0) { [string]$p[0] } else { '' }; Proof-Ev $pf }   # (its files: here, before it is sent to the cards' machine)
     $script:Rvf = ''
     if ($sub -ceq 'act' -and $wt -cmatch '^review:(.*)\z' -and $Matches[1] -cnotmatch '^[0-9a-fA-F]+\z') {   # (#275) --wait review:<a file>: its whole sha256 (64; t1h 12/10), read here; a 給過 has to name it (as unix/kit)
         $x = $Matches[1]; $fp = [IO.Path]::Combine((Get-Location).Path, $x); if (-not $x -or -not (Test-Path -LiteralPath $fp -PathType Leaf)) { Die-C not_found "沒有這個檔（或讀不了）：$x" }
