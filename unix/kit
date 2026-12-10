@@ -4664,6 +4664,14 @@ rs_part() { # rs_part FN ARGS... : kit-rs ARGS's output, else FN's (bash, the sa
     [ -z "${KIT_RS_CHECK:-}" ] || { b=$("$f"; echo .); rs_cmp "${b%.}" "$@"; }
     printf '%s' "$RS_O"
 }
+rs_run() { # rs_run ARGS... : a write (kit task say, act, new, take, set, done) done by kit-rs, its words straight out, and kit ends with its code; 1: not
+    # done (no kit-rs of this commit; KIT_RS_CHECK: bash writes, the two can't both; kit-rs said 3: not its, nothing written)
+    local s
+    [ -z "${KIT_RS_CHECK:-}" ] && rs_ok || return 1
+    if [ -n "${KIT_TAB:-${HC_TERMINAL_ID:-}}" ]; then KIT_RS_SH=$0 "$RS_BIN" "$@"
+    else tab_of_parents; KIT_RS_TOP=${TOP:-} KIT_RS_SH=$0 "$RS_BIN" "$@"; fi; s=$?   # (a parent's tab: here_tab's, found here)
+    [ $s = 3 ] && return 1; exit $s
+}
 rs_status_tasks() { TASK_MAX=$TASK_STATUS_MAX task_list status; }   # (kit status --json's tasks, bash)
 
 # ---------- kit task: a task card the agents (and you) work on together ----------
@@ -5845,6 +5853,7 @@ cmd_task() { # kit task new|list|show|say|set|take|done|act|meet|stopcheck ... (
     local use="用法：kit task new \"一句話\" [--channel 頻道 [--from-msg 訊息編號]] [--to agent] [--private] [--by-owner] [--json] | kit task list [--all] [--find 字] [--state new|doing|review|verify|done] [--since 2h] [--json] | kit task show <編號> [--all] [--json] | kit task shot <編號> <截圖名> [--base64|--path] | kit task say <編號> \"話\" [--kind reply|fyi|notice] [--answers 行動,行動] [--page 說明頁]... [--shot 圖檔]... [--to agent]... [--on 機器] [--json] | kit task set <編號> state|channel|title|goal|verify|why|bounds <值> | kit task set <編號> sent|reviewed|live [sha|--file 檔|--read repo或檔] [--from sha] [--machine 機器] [--on 機器] | kit task take <編號> [--off] | kit task done <編號> \"下次怎麼改\" --proof \"跑了什麼、看到什麼\" [--all] | kit task goal <編號> --owner agent --due HH:MM|\"YYYY-MM-DD HH:MM\" --when \"完成條件\" | kit task act <編號> \"行動\" [--agent agent] [--after 行動編號]... [--wait 種類:鍵 [--eta 分鐘]] [--json] | kit task act <編號> <行動編號> --wait 種類:鍵 [--eta 分鐘] [--json] | kit task act <編號> <行動編號> done --proof \"跑了什麼、看到什麼\" [--shot 圖檔]... [--json] | kit task act <編號> <行動編號> drop --why \"為什麼不做\" [--json] | kit task act <編號> <行動編號> --agent agent [--json] | kit task meet <編號> --with agent,agent... \"題目\" [--json] | kit task meet <編號> --close \"結論\" [--json] | kit task meet <編號> [--step 1-4] [--option \"做法\"]... [--recommend 第幾個] [--json] | kit task stopcheck [--hook] [--json]"
     local PG="" SH="" SHB="" SHIN="" SHN=0 TFI="" sm="" cw="" cl="" kown="" bown="" sub=${1:-} json="" hook="" hin="" s0="" uw="" all="" find="" ch="" to="" priv="" kind=reply ans="" off="" dd="" np=0 mst="" mop="" mrc="" p1="" p2="" p3="" w0="" w1="" w2="" a t out w tabs="" sent="" fail="" aft="" nk k j x ag ok wi="" cl="" far="" args wt="" eta="" sfx fm="" uq="" on="" f fb="" mc="" tre="" fr="" ff="" rd="" hw="" pf="" og="" od="" ow="" rv="" lst="" lsn="" sf="" aa=null AA_TO="" AA_K="" RVF="" wy="" pre=()
     [ $# -eq 0 ] || shift
+    case $sub in say|act|new|take|set|done) rs_run task "$sub" "$@";; esac   # (#291: kit-rs writes it, when it is there)
     [ "$sub" != check-commit ] || { task_check_commit "$@"; return; }
     [ "$sub" != sendcheck ] || { case $* in --hook) x=claude;; --deny) x=deny;; *) die_c usage "用法：kit task sendcheck --hook|--deny";; esac; task_sendcheck "$x" "$(cat)"; return; }
     while [ $# -gt 0 ]; do case $1 in --) pre+=("$@"); break;; --on) [ $# -ge 2 ] || die_c usage "$use"; on=$2; shift 2;; *) pre+=("$1"); shift;; esac; done   # --on M: the cards are on M (a tab there asked you)

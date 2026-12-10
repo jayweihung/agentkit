@@ -1,4 +1,4 @@
-//! kit-rs: what unix/kit runs instead of its own bash for a few read commands (it checks --commit first).
+//! kit-rs: what unix/kit runs instead of its own bash for a few commands (it checks --commit first): reads, and kit task say/act/new/take/set/done.
 //! Exit 3: not done here (unix/kit then does it itself).
 use kit_rs::{since_arg, Kit};
 use std::io::Write;
@@ -14,6 +14,10 @@ fn not_here(why: &str) -> ! {
 }
 
 fn main() {
+    let raw: Vec<Vec<u8>> = std::env::args_os().skip(1).map(|a| a.into_encoded_bytes()).collect();
+    if raw.len() >= 2 && raw[0] == b"task" && matches!(raw[1].as_slice(), b"say" | b"act" | b"new" | b"take" | b"set" | b"done") {
+        std::process::exit(kit_rs::task_w::main(&raw[1..])); // a write: its words straight out; 3: not done (unix/kit does it)
+    }
     let a: Vec<String> = std::env::args().skip(1).collect();
     let a: Vec<&str> = a.iter().map(|s| s.as_str()).collect();
     match a.as_slice() {
@@ -64,6 +68,6 @@ fn main() {
         ["task", "list", "--status", "--lite"] => out(&Kit::from_env().task_status(true)),
         ["pending", "--lines"] => out(&Kit::from_env().pending_lines()),
         ["pending", "--json"] => out(&Kit::from_env().pending_json()),
-        _ => not_here("usage: kit-rs --commit | task list [--json] [--all] [--find X] [--state S] [--since D] | task show N --json | pending --json; kit status's parts: task list --status [--lite] | pending --lines"),
+        _ => not_here("usage: kit-rs --commit | task list [--json] [--all] [--find X] [--state S] [--since D] | task show N --json | pending --json | task say|act|new|take|set|done ...; kit status's parts: task list --status [--lite] | pending --lines"),
     }
 }

@@ -2,7 +2,7 @@
 name = "kit-rs"
 version = "0.1.0"
 edition = "2021"
-description = "kit's read commands in Rust (task list/show, pending), byte for byte as unix/kit prints them"
+description = "kit in Rust (task list, show, say, act, new, take, set, done; pending), byte for byte as unix/kit prints and writes them"
 license = "MIT"
 
 [lib]

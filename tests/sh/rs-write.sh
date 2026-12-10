@@ -1,0 +1,194 @@
+#!/usr/bin/env bash
+. "$(dirname "$0")/../lib.sh"
+# ---------- kit-rs (#291) writes: kit task say and act by kit-rs leave the very bytes bash leaves ----------
+# kit-rs built here (or $KIT_RS); no cargo: skipped. One run of steps, twice from the same state at the same path: bash alone
+# (KIT_RS=off), then kit-rs through unix/kit; each step at a fixed time (a fake date, KIT_RS_NOW) in one of three time zones,
+# a fake hc that logs what it is asked. After each step: its stdout, stderr and exit code, the hc log and the whole state
+# folder (cards, shots, events, proof warnings) compared. Then the task and mech sections with kit-rs doing the writes.
+RSD="$HERE/../rs"
+REV=$(cat "$HERE/../unix/.rev" 2>/dev/null || git -C "$HERE/.." rev-parse HEAD)
+if [ -n "${KIT_RS:-}" ] && [ -x "$KIT_RS" ]; then RS=$KIT_RS
+elif command -v cargo >/dev/null 2>&1; then
+    RH=$(eval echo "~$(id -un)")
+    ( cd "$RSD" && CARGO_HOME=${CARGO_HOME:-$RH/.cargo} RUSTUP_HOME=${RUSTUP_HOME:-$RH/.rustup} KIT_COMMIT=$REV cargo build --release -q -j 2 ) || { echo "FAIL: kit-rs did not build"; fail=$((fail + 1)); finish; exit; }
+    RS="$RSD/target/release/kit-rs"
+else echo "kit-rs: no cargo here: skipped"; finish; exit; fi
+unset KIT_RS
+
+# ---------- the fakes: date at KIT_RS_NOW (any +format), hc that logs; kit-rs wrapped to count what it did ----------
+F="$T/wfake"; mkdir -p "$F"
+if /bin/date -d @0 +%s >/dev/null 2>&1; then DA='-d @$KIT_RS_NOW'; else DA='-r $KIT_RS_NOW'; fi
+printf '#!/bin/sh\ncase "$1" in +*) [ -n "$KIT_RS_NOW" ] && exec /bin/date %s "$@";; esac\nexec /bin/date "$@"\n' "$DA" > "$F/date"
+cat > "$F/hc" <<'SH'
+#!/bin/sh
+printf '%s\n' "$*" >> "$HCLOG"
+case "$*" in *--help) echo "usage: --ttl --queue"; exit 0;; esac
+case "$1 $2" in
+    "machine ls") echo '{"machines": [{"name": "off", "state": "disconnected"}, {"name": "home", "state": "connected"}]}'; exit 0;;
+    "get t9") echo '{"foreground": {"name": "bash"}}'; exit 0;;
+    "get t7"|"get t8"|"get home/t5"|"get home/t77"|"get lead1") echo '{"foreground": {"name": "claude"}}'; exit 0;;
+    get*) exit 3;;
+    "put "*) echo '{"ok": true, "path": "/remote/inbox/page.html"}'; exit 0;;
+    "send "*) echo '{"queued":true}'; exit 0;;
+    "exec "*) echo 'hc: not connected' >&2; exit 5;;
+esac
+exit 0
+SH
+printf '#!/bin/sh\n"%s" "$@"; s=$?\n[ "$1" = --commit ] || echo "$s $1 $2" >> "%s"\nexit $s\n' "$RS" "$T/rs-exit" > "$F/kit-rs"
+chmod +x "$F/date" "$F/hc" "$F/kit-rs"; : > "$T/rs-exit"
+FX="$F:$PATH"
+
+# ---------- the state: cards, tabs, a question, events, pages, files to give ----------
+S0="$T/wstate0"; TD="$S0/notes/tasks"; mkdir -p "$TD" "$S0/notes/pending" "$S0/tabs/t7" "$S0/tabs/t8" "$S0/tabs/t9" "$T/files"
+printf 'agent\tdev\n' > "$S0/tabs/t7/tab.tsv"; printf 'agent\tqa\n' > "$S0/tabs/t8/tab.tsv"; printf 'agent\t\n' > "$S0/tabs/t9/tab.tsv"
+printf 'machine=rsm\nboss=boss\nchannel.herdr.lead=lead1\nchannel.herdr.agents=dev,qa,lead1,qa\nchannel.ops.repos=x,files\n' > "$S0/office.conf"
+printf '%s\n' "" "" "" "1796700000" "要你同意：q1" "" "" dev > "$S0/notes/pending/q1"
+B0=1796700000; HT=$'\t'
+tl() { local IFS=$HT; printf '%s\n' "$*"; }
+t() { printf '%s' $((B0 + $1)); }
+{ tl "$(t 0)" new dev t7 "大卡" herdr; tl "$(t 1)" take dev t7 "" ""
+  tl "$(t 2)" act dev t7 "寫程式" "|"; tl "$(t 3)" act dev t7 "上線" "1|"; tl "$(t 4)" act dev t7 "通知 qa" "1|qa"
+  tl "$(t 5)" act "" t8 "審查" "|"; tl "$(t 6)" wait "" t8 "review:abc1234def" "4|$(t 9000)"
+  tl "$(t 7)" act dev t7 "等 t8 回" "|"; tl "$(t 8)" wait dev t7 "ask:t8" "5|"
+  tl "$(t 9)" act dev t7 "等 CI" "|"; tl "$(t 10)" reply "" t8 "我看看" ""; tl "$(t 11)" ask dev t7 "要你同意" "q1"; } > "$TD/1.tsv"
+{ tl "$(t 20)" new dev t7 "做完的卡" ""; tl "$(t 21)" take dev t7 "" ""; tl "$(t 22)" done dev t7 "下次早點" "" "測過"; } > "$TD/2.tsv"
+{ tl "$(t 30)" new "" "" "沒人接的卡" herdr; tl "$(t 31)" act "" "" "給 t8 的" "|t8"; } > "$TD/3.tsv"
+{ tl "$(t 40)" new dev t7 "分工的卡" herdr; tl "$(t 41)" take dev t7 "" ""; tl "$(t 42)" meet "" t7 "分工" "qa,lead1"; tl "$(t 43)" act dev t7 "一件" "|"; } > "$TD/4.tsv"
+{ tl "$(t 50)" new qa t8 "qa 接的卡" ""; tl "$(t 51)" take qa t8 "" ""; tl "$(t 52)" act dev t7 "最後一件" "|"; } > "$TD/5.tsv"
+{ tl "$(t 60)" new dev t7 "給遠端的卡" ""; tl "$(t 61)" act dev t7 "給 home/t5" "|home/t5"; tl "$(t 62)" act dev t7 "不是它的" "|"; tl "$(t 63)" reply "" "" "記得要測 Windows" ""; } > "$TD/6.tsv"
+{ printf '%s\tci\tdeadbee1deadbee1\tok\t\t\t\n' "$(t 70)"; printf '%s\tci\tcafe1234\tfail\t\t\t\n' "$(t 71)"; printf '%s\tci\tbeef5678\trunning\t\t\t\n' "$(t 72)"; } > "$TD/events.tsv"
+PGD="$HOME/.config/herdr-app/mods/agent-page/.pages/t7"; mkdir -p "$PGD"; echo '<html></html>' > "$PGD/1210-1200-三分頁設計稿.html"
+echo '<html></html>' > "$T/files/草圖.html"
+printf '\211PNG\r\n\032\n\0\0\0\rIHDRxx' > "$T/files/a.png"; printf 'not a picture' > "$T/files/b.png"; cp "$T/files/a.png" "$T/files/c.jpg"
+LONG=$(printf '很長的一段話，%.0s' $(seq 1 120))
+
+# ---------- the steps: "ENV;ENV|ARGS" (ARGS split at | too, after the first); NOTAB: no tab at all ----------
+STEPS=(
+"KIT_TAB=t7|say|1|進度：寫好一半"
+"KIT_TAB=t7|say|1|看一下|--kind|fyi|--to|qa"
+"NOTAB|say|1|站長問的，好了嗎"
+"NOTAB|say|3|沒人接的卡，誰做"
+"KIT_TAB=t7|say|1|給你|--to|t77"
+"KIT_TAB=t7|say|1|給你|--to|t78"
+"KIT_TAB=t7|say|1|x|--kind|bad"
+"KIT_TAB=t7|say|99|x"
+"KIT_TAB=t7|say|1|$LONG"
+"KIT_TAB=t7|say|1|說明頁 三分頁設計稿 有新版|--page|草圖.html|--json"
+"KIT_TAB=t7|say|1|截圖|--shot|a.png|--json"
+"KIT_TAB=t7|say|1|截圖|--shot|b.png"
+"KIT_TAB=t8|say|1|abc1234 給過，可以合"
+"KIT_TAB=t8|say|1|我回了|--answers|5"
+"KIT_TAB=t7|say|1|好了，等 home/t5 審"
+"KIT_TAB=t7|say|1|--to"
+"KIT_TAB=t7|say|1|hello|--on|othermachine"
+"KIT_TAB=t7|say|1|事件說的|--kind|notice"
+"KIT_TAB=t7|say|1|--|-開頭的話"
+"KIT_TAB=t7|say|1|看看？|--kind|fyi|--to|dev,qa,dev|--json"
+"KIT_TAB=t7|say|1|x|--answers|1,,2"
+"KIT_TAB=home/t5;KIT_AGENT=dev5;KIT_TASKS_HERE=1|say|1|從遠端說的，給 home/t5 看 說明頁 三分頁設計稿|--page|草圖.html"
+"KIT_TAB=t7|say|1|給遠端的頁|--to|home/t5|--page|草圖.html"
+"KIT_TAB=t7|act|1|新的行動|--json"
+"KIT_TAB=t7|act|1|接著做|--after|1|--after|2|--agent|qa"
+"KIT_TAB=t7|act|1|等 ci 的|--wait|ci:deadbee1"
+"KIT_TAB=t7|act|1|6|--wait|ci:cafe1234"
+"KIT_TAB=t7|act|1|6|--wait|time:15:30"
+"KIT_TAB=t7|act|1|6|--wait|ask:t8|--eta|10"
+"KIT_TAB=t7|act|1|6|--wait|pr:12|--eta|abc"
+"KIT_TAB=t7|act|1|6|--wait|bogus"
+"KIT_TAB=t7|act|1|6|--wait|ask:nosuchname"
+"KIT_TAB=t7|act|1|6|--wait|ask:t77"
+"KIT_TAB=t7|act|1|1|done|--proof|測過 deadbee1：CI 綠"
+"KIT_TAB=t8|act|1|4|done|--proof|看過了 /nonexistent/file.png"
+"KIT_TAB=t7|act|1|5|drop|--why|跟 #3 重複，那邊做了"
+"KIT_TAB=t7|act|1|3|drop|--why|不做了"
+"KIT_TAB=t7|act|1|2|--agent|t9"
+"KIT_TAB=t7|act|1|2|--agent|qa|--json"
+"KIT_TAB=t7|act|2|做完的卡又加"
+"KIT_TAB=t7|act|1|上線！"
+"KIT_TAB=t7|act|1|7"
+"KIT_TAB=t7|act|1|2|3|x"
+"KIT_TAB=t8|act|3|1|done|--proof|#12 測過"
+"KIT_TAB=t7|act|4|給 qa 的|--agent|qa"
+"KIT_TAB=t7|act|1|等自己|--after|99"
+"KIT_TAB=t7|act|1|x|--eta|5"
+"KIT_TAB=t7|act|1|x|--proof|y"
+"KIT_TAB=t7|act|1|2|done"
+"KIT_TAB=t7|act|1|2|done|--proof|x cafe1234|--shot|c.jpg|--json"
+"KIT_TAB=t7|act|1|99|done|--proof|x|--json"
+"KIT_TAB=t7|act|1|1|done|--proof|again abc1234"
+"KIT_TAB=t7|act|1|明天的事|--wait|time:明天 09:00"
+"KIT_TAB=t7|act|1|審查 wait|--wait|review:abc1234"
+"KIT_TAB=t7|act|1|日期|--wait|time:2026-12-31 23:59"
+"KIT_TAB=t7|act|1|壞日期|--wait|time:2026-02-30 10:00"
+"KIT_TAB=t7|act|5|1|done|--proof|做完 /etc/hosts"
+"KIT_TAB=home/t5;KIT_AGENT=dev5;KIT_TASKS_HERE=1|act|6|2|done|--proof|x"
+"KIT_TAB=home/t5;KIT_AGENT=dev5;KIT_TASKS_HERE=1|act|6|1|done|--proof|做了 rsm:/x/y.log"
+"KIT_TAB=t7|act|1|再一件，請 qa 看|--wait|on:build-1"
+"KIT_TAB=t7|act|1|12|--wait|ci:deadbee1"
+"KIT_TAB=t8|say|1|還要改：abc1234 不給過"
+"KIT_TAB=t7|act|1|一件--|--|--x"
+"NOTAB|act|1|沒有格的人加的"
+"KIT_TAB=t7|new|新的卡|--channel|herdr|--json"
+"KIT_TAB=t7|new|給 qa 的卡|--to|qa"
+"KIT_TAB=t7|new|私人的|--private"
+"NOTAB|new|站長開的|--by-owner|--channel|herdr"
+"KIT_TAB=t7|new|x|--channel|Bad"
+"KIT_TAB=t7|new|x|--from-msg|3|--channel|herdr"
+"KIT_TAB=t7|new|x|--to|qa|--to|dev"
+"KIT_TAB=t7|new|$LONG"
+"KIT_TAB=t8|take|1"
+"KIT_TAB=t8|take|4"
+"KIT_TAB=t8|take|1|--off"
+"NOTAB|take|1"
+"KIT_TAB=t7|take|1|2"
+"KIT_TAB=t9|take|7"
+"KIT_TAB=t7|set|1|state|review"
+"KIT_TAB=t7|set|1|state|bogus"
+"KIT_TAB=t7|set|1|goal|做到 X，而且 Y"
+"KIT_TAB=t7|set|1|channel|ops"
+"KIT_TAB=t7|set|1|title|新標題"
+"KIT_TAB=t7|set|1|sent|abc1234"
+"KIT_TAB=t7|set|1|frob|x"
+"KIT_TAB=t7|done|1|下次早點|--proof|x"
+"KIT_TAB=t7|done|6|下次早點|--proof|測過 deadbee1|--all"
+"KIT_TAB=t7|done|1|下次早點|--proof|測過 deadbee1：CI 綠 #12|--all"
+"KIT_TAB=t7|done|1|x|--json"
+"KIT_TAB=t7|done|3|y"
+"KIT_TAB=t7|done|99|y|--proof|x"
+)
+ZS=(Asia/Taipei UTC America/Los_Angeles)
+P="$T/wstate"; SB="$T/sb"; SR="$T/sr"; cp -R "$S0" "$SB"; cp -R "$S0" "$SR"
+runk() { # runk MODE I ENVS ARGS... : one step on $P, its out, err, code in $T/o.MODE
+    local m=$1 i=$2 e=$3 ev=(); shift 3
+    case $e in NOTAB) ;; *) IFS=';' read -r -a ev <<< "$e";; esac
+    rm -rf "$P"; cp -R "$T/s$m" "$P"; : > "$T/hc.$m"
+    ( cd "$T/files" && env -u KIT_TAB -u HC_TERMINAL_ID ${ev[@]+"${ev[@]}"} AGENTKIT_CONFIG="$P" HCLOG="$T/hc.$m" KIT_RS_NOW=$((B0 + 1000 + i * 37)) TZ=${ZS[$((i % 3))]} PATH="$FX" \
+        KIT_RS=$( [ "$m" = b ] && echo off || echo "$F/kit-rs") "$KIT" task "$@" > "$T/o.$m" 2> "$T/e.$m"; echo $? > "$T/c.$m" )
+    rm -rf "$T/s$m"; mv "$P" "$T/s$m"
+}
+nc=0; nd=0; i=0
+for st in "${STEPS[@]}"; do
+    i=$((i + 1)); IFS='|' read -r -a a <<< "$st"; e=${a[0]}; a=("${a[@]:1}")
+    runk b $i "$e" "${a[@]}"; runk r $i "$e" "${a[@]}"
+    for x in o e c hc; do nc=$((nc + 1)); cmp -s "$T/$x.b" "$T/$x.r" || { nd=$((nd + 1)); echo "  step $i ($st): $x differs"; diff "$T/$x.b" "$T/$x.r" | head -8; }; done
+    nc=$((nc + 1)); d=$(diff -r "$T/sb" "$T/sr" 2>&1) || { nd=$((nd + 1)); echo "  step $i ($st): state differs"; printf '%s\n' "$d" | head -12; cp -R "$T/sb/." "$T/sr/"; }   # (one difference reported once)
+done
+nrs=$(awk '$1 != 3' "$T/rs-exit" | wc -l | tr -d ' '); nb=$(awk '$1 == 3' "$T/rs-exit" | wc -l | tr -d ' ')
+echo "kit-rs writes: ${#STEPS[@]} steps, $nc compared, $nd differ; kit-rs did $nrs, left $nb to bash (exit 3)"
+check "task say/act steps: kit-rs the same bytes as bash: out, err, exit code, hc's log, the state folder ($nc compared, $nd differ)" '[ $nd = 0 ] && [ $nc -gt 300 ]'
+check "kit-rs did most of them itself (a far card, a parent's tab, an open split meeting, new --from-msg, set sent: bash)" '[ "$nrs" -ge $(( ${#STEPS[@]} - 8 )) ] && [ "$nb" -ge 3 ]'
+check "kit-rs ran kit event back for an answer and a review (events.tsv, met lines), as bash does" 'grep -q "	ask	t8	answered	" "$T/sr/notes/tasks/events.tsv" && grep -q "	review	abc1234def	ok	" "$T/sr/notes/tasks/events.tsv"'
+check "the shots copied, the proof warnings kept, the nested act from 等 home/t5 審" '[ -n "$(ls "$T/sr/notes/tasks/1.shots" 2>/dev/null)" ] && [ -s "$T/sr/notes/tasks/proof-warn.tsv" ] && grep -q "	act	dev	t7	好了，等 home/t5 審	|home/t5$" "$T/sr/notes/tasks/1.tsv"'
+
+# ---------- KIT_RS_CHECK: writes stay bash's (both can't write); no kit-rs of this commit: bash ----------
+: > "$T/rs-exit"; rm -rf "$P"; cp -R "$S0" "$P"
+( cd "$T/files" && KIT_TAB=t7 AGENTKIT_CONFIG="$P" HCLOG="$T/hc.x" PATH="$FX" KIT_RS="$F/kit-rs" KIT_RS_CHECK=1 "$KIT" task act 1 "check 模式" >/dev/null 2>&1 )
+check "KIT_RS_CHECK=1: a write is bash's (kit-rs not asked)" '! grep -q " task " "$T/rs-exit" && grep -q "check 模式" "$P/notes/tasks/1.tsv"'
+
+# ---------- the task and mech sections with kit-rs writing (their own checks: kit-rs did what bash did) ----------
+for s in task mech; do KIT_RS="$F/kit-rs" bash "$HERE/sh/$s.sh" > "$T/rsw-$s.out" 2>&1; done
+nw=$(awk '$1 != 3 && $2 == "task"' "$T/rs-exit" | wc -l | tr -d ' ')
+echo "kit-rs writes in the task and mech sections: $nw done by kit-rs; $(for s in task mech; do printf '%s %s; ' "$s" "$(tail -n 1 "$T/rsw-$s.out")"; done)"
+grep '^FAIL' "$T/rsw-task.out" "$T/rsw-mech.out" | head -20
+check "task and mech sections, kit-rs writing say and act: all pass ($nw writes by kit-rs)" 'tail -n 1 "$T/rsw-task.out" | grep -q " 0 failed" && tail -n 1 "$T/rsw-mech.out" | grep -q " 0 failed" && [ "$nw" -gt 20 ]'
+finish

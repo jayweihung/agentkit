@@ -561,6 +561,52 @@ impl Card {
         &self.lines[i - 1]
     }
 
+    /// TASK_AWK's tabs: the channel, then (tab, agent) of each that has it, in the order they first took it; none: no new line.
+    pub fn tabs(&self) -> Option<(B, Vec<(B, B)>)> {
+        if self.since.is_empty() {
+            return None;
+        }
+        let v = self.ord.iter().filter_map(|k| self.on.get(k)).map(|&j| (self.l(j).b.clone(), self.l(j).a.clone())).collect();
+        Some((self.ch.clone(), v))
+    }
+
+    /// TASK_AWK's wto: whom action line i wakes, (agent, tab): its own tab when no --agent, else the one its agent took it in.
+    fn wto(&self, i: usize) -> (B, B) {
+        let l = self.l(i);
+        let mut ag = ax(&l.e).to_vec();
+        let mut t = if ag.is_empty() { l.b.clone() } else { B::new() };
+        if ag.is_empty() {
+            ag = l.a.clone();
+        }
+        if t.is_empty() && !ag.is_empty() {
+            if let Some(o) = self.ord.iter().filter_map(|k| self.on.get(k)).map(|&j| self.l(j)).find(|o| o.a == ag && !o.b.is_empty()) {
+                t = o.b.clone();
+            }
+        }
+        (ag, t)
+    }
+
+    /// TASK_AWK's wake (TASK_WAKE=K): the channel, then (j, agent, tab, text) of each action not done that waits for K and
+    /// only for done ones; none: no new line.
+    pub fn wake(&self, k: &[u8]) -> Option<(B, Vec<(usize, B, B, B)>)> {
+        if self.since.is_empty() {
+            return None;
+        }
+        let mut v = Vec::new();
+        for (jj, &i) in self.ci.iter().enumerate() {
+            let j = jj + 1;
+            let a2 = af(&self.l(i).e);
+            if self.dn.contains_key(&(j as i64)) || index(&cat(&[b",", a2, b","]), &cat(&[b",", k, b","])) == 0 {
+                continue;
+            }
+            if awk::split1(a2, b',').iter().all(|w| key(w).is_some_and(|x| self.dn.contains_key(&x))) {
+                let (ag, t) = self.wto(i);
+                v.push((j, ag, t, self.l(i).x.clone()));
+            }
+        }
+        Some((self.ch.clone(), v))
+    }
+
     /// The card as TASK_AWK prints it in MODE (one line, its new line included), or none (left out).
     pub fn render(&self, c: &Ctx, mode: Mode) -> Option<B> {
         let n = self.lines.len();

@@ -1,0 +1,516 @@
+//! What unix/kit's writes lean on, done the way its bash does: office.conf, the tabs' tab.tsv, hc, date, JSON strings.
+//! Other programs (hc, date, git, hostname) are run as bash runs them, so what they see and do is the same.
+
+use std::cell::{Cell, OnceCell, RefCell};
+use std::io::Write;
+use std::os::unix::ffi::OsStrExt;
+use std::path::{Path, PathBuf};
+use std::process::{Command, Stdio};
+
+pub type B = Vec<u8>;
+
+pub fn s(b: &[u8]) -> String {
+    String::from_utf8_lossy(b).into_owned()
+}
+pub fn p(b: &[u8]) -> PathBuf {
+    PathBuf::from(std::ffi::OsStr::from_bytes(b))
+}
+pub fn pb(p: &Path) -> B {
+    p.as_os_str().as_encoded_bytes().to_vec()
+}
+pub fn cat(parts: &[&[u8]]) -> B {
+    parts.concat()
+}
+pub fn digits(s: &[u8]) -> bool {
+    !s.is_empty() && s.iter().all(u8::is_ascii_digit)
+}
+/// $((10#N)) of digits (9 at most, checked by the caller).
+pub fn n10(s: &[u8]) -> i64 {
+    s.iter().fold(0i64, |a, &c| a.saturating_mul(10).saturating_add((c - b'0') as i64))
+}
+
+pub struct Sh {
+    pub conf: PathBuf,
+    office: OnceCell<B>,
+    mach: OnceCell<B>,
+    hc: OnceCell<Option<PathBuf>>,
+    has: RefCell<String>,
+    tell_old: Cell<bool>,
+}
+
+impl Sh {
+    pub fn new(conf: PathBuf) -> Sh {
+        Sh {
+            conf,
+            office: OnceCell::new(),
+            mach: OnceCell::new(),
+            hc: OnceCell::new(),
+            has: RefCell::new(std::env::var("HC_HAS").unwrap_or_default()),
+            tell_old: Cell::new(std::env::var("TELL_HC").is_ok_and(|v| v == "old")),
+        }
+    }
+
+    /// date +%s: KIT_RS_NOW (the tests' clock, their fake date gives bash the same), else the clock.
+    pub fn now(&self) -> i64 {
+        std::env::var("KIT_RS_NOW").ok().and_then(|v| v.parse::<f64>().ok()).map(|v| v as i64).unwrap_or_else(|| {
+            std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs() as i64).unwrap_or(0)
+        })
+    }
+
+    /// office_get KEY : office.conf's KEY= value (the first; a CR at its end taken off).
+    pub fn office_get(&self, k: &str) -> B {
+        let d = self.office.get_or_init(|| std::fs::read(self.conf.join("office.conf")).unwrap_or_default());
+        let k = format!("{k}=");
+        for l in d.split(|&c| c == b'\n') {
+            let l = l.strip_suffix(b"\r").unwrap_or(l);
+            if l.starts_with(k.as_bytes()) {
+                return l[k.len()..].to_vec();
+            }
+        }
+        B::new()
+    }
+
+    /// this_machine : office.conf's machine=, else the host name.
+    pub fn this_machine(&self) -> B {
+        self.mach
+            .get_or_init(|| {
+                let m = self.office_get("machine");
+                if !m.is_empty() {
+                    return m;
+                }
+                cmd_out("hostname", &["-s"]).or_else(|| cmd_out("uname", &["-n"])).unwrap_or_default()
+            })
+            .clone()
+    }
+
+    /// addr_here A[,B...] : each <this machine>/<tab> as <tab>.
+    pub fn addr_here(&self, a: &[u8]) -> B {
+        let m = cat(&[&self.this_machine(), b"/"]);
+        let v: Vec<B> = a.split(|&c| c == b',').map(|x| if x.starts_with(&m) && x.len() > m.len() { x[m.len()..].to_vec() } else { x.to_vec() }).collect();
+        v.join(&b","[..])
+    }
+
+    pub fn tab_dir(&self, t: &[u8]) -> PathBuf {
+        self.conf.join("tabs").join(p(t))
+    }
+
+    /// tab_get TABDIR KEY : the first KEY line's value.
+    pub fn tab_get(&self, t: &[u8], k: &[u8]) -> B {
+        let d = std::fs::read(self.tab_dir(t).join("tab.tsv")).unwrap_or_default();
+        for l in lines(&d) {
+            let f: Vec<&[u8]> = l.split(|&c| c == b'\t').collect();
+            if f[0] == k {
+                return f.get(1).map(|x| x.to_vec()).unwrap_or_default();
+            }
+        }
+        B::new()
+    }
+
+    /// The tabs' folders here, by name (ls: no dot ones).
+    fn tab_names(&self) -> Vec<B> {
+        let mut v: Vec<B> = std::fs::read_dir(self.conf.join("tabs"))
+            .map(|r| r.filter_map(|e| e.ok()).map(|e| e.file_name().into_encoded_bytes()).filter(|n| !n.starts_with(b".")).collect())
+            .unwrap_or_default();
+        v.sort();
+        v
+    }
+
+    /// task_agent_tab AGENT : the first tab (by name) bound to that agent; none: AGENT itself when it is a tab.
+    pub fn agent_tab(&self, a0: &[u8]) -> Option<B> {
+        if a0.is_empty() {
+            return None;
+        }
+        let a = self.addr_here(a0);
+        for d in self.tab_names() {
+            let f = self.conf.join("tabs").join(p(&d)).join("tab.tsv");
+            let Ok(x) = std::fs::read(&f) else { continue };
+            if !f.is_file() {
+                continue;
+            }
+            if agent_of(&x).is_some_and(|v| v == a) {
+                return Some(d);
+            }
+        }
+        if a != a0 {
+            return Some(a);
+        }
+        if far_tab(&a) || (!a.starts_with(b".") && !a.starts_with(b"-") && !a.is_empty() && a.iter().all(|&c| c.is_ascii_alphanumeric() || b"._-".contains(&c)) && self.tab_dir(&a).join("tab.tsv").is_file()) {
+            return Some(a);
+        }
+        None
+    }
+
+    /// office_boss : OB, the supervisor's agent name (boss); false when office.conf names one that is not a valid name.
+    pub fn boss(&self) -> (B, bool) {
+        let mut o = self.office_get("boss");
+        if o.is_empty() {
+            o = b"boss".to_vec();
+        }
+        let ok = valid_name(&o);
+        (o, ok)
+    }
+
+    /// ask_agents : the agent names an ask: can wait for (each tab's agent, the supervisor, each channel's lead), sorted, a space after each.
+    pub fn ask_agents(&self) -> B {
+        let mut v: Vec<B> = Vec::new();
+        for d in self.tab_names() {
+            let f = self.conf.join("tabs").join(p(&d)).join("tab.tsv");
+            if !f.is_file() {
+                continue;
+            }
+            let x = std::fs::read(&f).unwrap_or_default();
+            if let Some(g) = agent_of(&x) {
+                v.push(g);
+            }
+        }
+        let (ob, ok) = self.boss();
+        if ok {
+            v.push(ob);
+        }
+        let d = self.office.get_or_init(|| std::fs::read(self.conf.join("office.conf")).unwrap_or_default());
+        for l in lines(d) {
+            // /^channel\.[a-z0-9-]+\.lead=/ { print $2 } (-F=)
+            if let Some(r) = l.strip_prefix(b"channel.") {
+                if let Some(e) = r.iter().position(|&c| c == b'.') {
+                    let nm = &r[..e];
+                    if !nm.is_empty() && nm.iter().all(|&c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == b'-') && r[e..].starts_with(b".lead=") {
+                        v.push(l.split(|&c| c == b'=').nth(1).unwrap_or(b"").to_vec());
+                    }
+                }
+            }
+        }
+        v.sort();
+        v.dedup();
+        let mut o = B::new();
+        for x in v {
+            o.extend_from_slice(&x);
+            o.push(b' ');
+        }
+        o
+    }
+
+    /// command -v hc
+    pub fn hc_path(&self) -> Option<PathBuf> {
+        self.hc.get_or_init(|| in_path("hc")).clone()
+    }
+
+    /// hc ARGS... </dev/null : (ok, stdout, stderr)
+    pub fn hc(&self, args: &[&[u8]]) -> (bool, B, B) {
+        let Some(h) = self.hc_path() else { return (false, B::new(), B::new()) };
+        let mut c = Command::new(h);
+        for a in args {
+            c.arg(std::ffi::OsStr::from_bytes(a));
+        }
+        match c.stdin(Stdio::null()).output() {
+            Ok(o) => (o.status.success(), o.stdout, o.stderr),
+            Err(_) => (false, B::new(), B::new()),
+        }
+    }
+    /// hc ARGS... with its exit code (none: -1).
+    pub fn hc_code(&self, args: &[&[u8]]) -> i32 {
+        let Some(h) = self.hc_path() else { return -1 };
+        let mut c = Command::new(h);
+        for a in args {
+            c.arg(std::ffi::OsStr::from_bytes(a));
+        }
+        c.stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null()).status().ok().and_then(|s| s.code()).unwrap_or(-1)
+    }
+
+    /// hc_has SUB [FLAG] : this hc has that subcommand (FLAG: that flag in its help), asked once.
+    pub fn hc_has(&self, sub: &str, flag: &str) -> bool {
+        let k = format!("{sub}{flag}");
+        let h = format!(" {} ", self.has.borrow());
+        if h.contains(&format!(" +{k} ")) {
+            return true;
+        }
+        if h.contains(&format!(" -{k} ")) {
+            return false;
+        }
+        let r = if flag.is_empty() {
+            self.hc(&[sub.as_bytes(), b"--help"]).0
+        } else {
+            let (_, o, _) = self.hc(&[sub.as_bytes(), b"--help"]);
+            index_of(&o, flag.as_bytes()).is_some()
+        };
+        let mut b = self.has.borrow_mut();
+        let cur = b.clone();
+        *b = format!("{cur} {}{k}", if r { "+" } else { "-" });
+        r
+    }
+
+    /// tell_send ADDRESS TEXT [KEY [TTL]] : true when hc took it (queued, or, an old hc, typed when it is idle).
+    pub fn tell_send(&self, to: &[u8], text: &[u8], key: Option<&[u8]>, ttl: Option<&str>) -> bool {
+        let k: B = if text == b"/reload-plugins" { b"reload".to_vec() } else { key.map(|k| k.to_vec()).filter(|k| !k.is_empty()).unwrap_or_else(|| cat(&[b"reload:", text])) };
+        let m: B = match key.filter(|k| !k.is_empty()) {
+            Some(_) => cat(&[date(&["+%H:%M"]).unwrap_or_default().as_bytes(), b" ", text]),
+            None => text.to_vec(),
+        };
+        let mut t: Option<String> = ttl.map(|s| s.to_string()).or_else(|| std::env::var("TELL_TTL").ok());
+        if let Some(x) = &t {
+            if x.is_empty() || x == "0" || !x.bytes().all(|c| c.is_ascii_digit()) || !self.hc_has("send", "--ttl") {
+                t = None;
+            }
+        }
+        if !self.tell_old.get() {
+            let mut a: Vec<&[u8]> = vec![b"send", b"--json", b"--queue", b"--key", &k];
+            if let Some(x) = &t {
+                a.push(b"--ttl");
+                a.push(x.as_bytes());
+            }
+            a.push(to);
+            a.push(&m);
+            let (ok, o, e) = self.hc(&a);
+            let o = cat(&[&o, &e]);
+            if ok && index_of(&o, b"\"queued\":true").is_some() {
+                return true;
+            }
+            if index_of(&o, b"--queue").is_some() {
+                self.tell_old.set(true);
+            } else {
+                return false;
+            }
+        }
+        self.hc_code(&[b"send", b"--json", b"--if", b"idle", to, &m]) == 0
+    }
+}
+
+
+/// a tab.tsv's first agent line's value
+fn agent_of(x: &[u8]) -> Option<B> {
+    for l in lines(x) {
+        let mut f = l.split(|&c| c == b'\t');
+        if f.next() == Some(b"agent") {
+            return Some(f.next().unwrap_or(b"").to_vec());
+        }
+    }
+    None
+}
+
+/// The lines awk reads (the last one too when it has no new line).
+pub fn lines(d: &[u8]) -> impl Iterator<Item = &[u8]> {
+    let d = d.strip_suffix(b"\n").unwrap_or(d);
+    let e = d.is_empty();
+    d.split(|&c| c == b'\n').filter(move |_| !e)
+}
+
+pub fn index_of(s: &[u8], t: &[u8]) -> Option<usize> {
+    if t.is_empty() || t.len() > s.len() {
+        return None;
+    }
+    s.windows(t.len()).position(|w| w == t)
+}
+
+/// valid_name : lower-case letters, digits, -, not first -.
+pub fn valid_name(s: &[u8]) -> bool {
+    !s.is_empty() && s[0] != b'-' && s.iter().all(|&c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == b'-')
+}
+
+/// far_tab NAME : <machine>/<tab>, a tab on another machine.
+pub fn far_tab(s: &[u8]) -> bool {
+    let Some(i) = s.iter().position(|&c| c == b'/') else { return false };
+    let (m, t) = (&s[..i], &s[i + 1..]);
+    let ok = |x: &[u8]| x.iter().all(|&c| c.is_ascii_alphanumeric() || b"._-".contains(&c));
+    !m.is_empty() && !t.is_empty() && !b"./-".contains(&m[0]) && !b"./-".contains(&t[0]) && ok(m) && ok(t) && s.len() <= 128
+}
+
+/// command -v NAME
+pub fn in_path(n: &str) -> Option<PathBuf> {
+    use std::os::unix::fs::PermissionsExt;
+    let path = std::env::var_os("PATH")?;
+    std::env::split_paths(&path).map(|d| d.join(n)).find(|f| f.metadata().is_ok_and(|m| m.is_file() && m.permissions().mode() & 0o111 != 0))
+}
+
+/// $(CMD ARGS 2>/dev/null): its output, the new lines at its end taken off; none when it failed.
+pub fn cmd_out(c: &str, a: &[&str]) -> Option<B> {
+    let o = Command::new(c).args(a).stdin(Stdio::null()).stderr(Stdio::null()).output().ok()?;
+    if !o.status.success() {
+        return None;
+    }
+    let mut v = o.stdout;
+    while v.last() == Some(&b'\n') {
+        v.pop();
+    }
+    Some(v)
+}
+
+/// date ARGS (as bash runs it: the date on PATH, the time zone here).
+pub fn date(a: &[&str]) -> Option<String> {
+    cmd_out("date", a).map(|v| s(&v))
+}
+/// date -d @T FMT || date -r T FMT
+pub fn date_at(t: i64, fmt: &str) -> Option<String> {
+    date(&["-d", &format!("@{t}"), fmt]).or_else(|| date(&["-r", &t.to_string(), fmt]))
+}
+
+/// json_s : a JSON string (\ " TAB LF CR escaped, other control bytes dropped).
+pub fn json_s(x: &[u8]) -> B {
+    let mut o = vec![b'"'];
+    for &c in x {
+        match c {
+            b'\\' => o.extend_from_slice(b"\\\\"),
+            b'"' => o.extend_from_slice(b"\\\""),
+            b'\t' => o.extend_from_slice(b"\\t"),
+            b'\n' => o.extend_from_slice(b"\\n"),
+            b'\r' => o.extend_from_slice(b"\\r"),
+            0..=0x1f => {}
+            _ => o.push(c),
+        }
+    }
+    o.push(b'"');
+    o
+}
+
+/// office_cut TEXT MAX : its first MAX bytes (each line), not cutting a character in two.
+pub fn office_cut(x: &[u8], m: usize) -> B {
+    let mut o = B::new();
+    for l in x.split(|&c| c == b'\n') {
+        let mut s = l;
+        if s.len() > m {
+            let mut p = m + 1;
+            while p > 1 && (0x80..0xc0).contains(&s[p - 1]) {
+                p -= 1;
+            }
+            s = &s[..p - 1];
+        }
+        o.extend_from_slice(s);
+    }
+    o
+}
+
+/// $PWD as bash has it (the logical path, when it is this folder), else the folder.
+pub fn pwd() -> B {
+    use std::os::unix::fs::MetadataExt;
+    let cur = std::env::current_dir().unwrap_or_default();
+    if let Some(v) = std::env::var_os("PWD") {
+        let pv = PathBuf::from(&v);
+        if pv.is_absolute() {
+            if let (Ok(a), Ok(b)) = (pv.metadata(), cur.metadata()) {
+                if a.dev() == b.dev() && a.ino() == b.ino() {
+                    return v.into_encoded_bytes();
+                }
+            }
+        }
+    }
+    pb(&cur)
+}
+
+/// What json.awk -v leaves=1 prints: each value that is not an object or array, its keys (or item numbers from 1) and its raw text.
+pub fn leaves(j: &[u8]) -> Vec<(Vec<B>, B)> {
+    struct P<'a> {
+        s: &'a [u8],
+        i: usize,
+        o: Vec<(Vec<B>, B)>,
+    }
+    impl P<'_> {
+        fn ws(&mut self) {
+            while self.i < self.s.len() && matches!(self.s[self.i], b' ' | b'\t' | b'\n' | b'\r') {
+                self.i += 1;
+            }
+        }
+        fn str(&mut self) -> Option<B> {
+            let st = self.i;
+            self.i += 1;
+            while self.i < self.s.len() && self.s[self.i] != b'"' {
+                if self.s[self.i] == b'\\' {
+                    self.i += 1;
+                }
+                self.i += 1;
+            }
+            if self.i >= self.s.len() {
+                return None;
+            }
+            self.i += 1;
+            Some(self.s[st..self.i].to_vec())
+        }
+        fn val(&mut self, path: &mut Vec<B>) -> Option<()> {
+            self.ws();
+            let c = *self.s.get(self.i)?;
+            match c {
+                b'{' | b'[' => {
+                    self.i += 1;
+                    let mut n = 0;
+                    loop {
+                        self.ws();
+                        if self.s.get(self.i) == Some(&if c == b'{' { b'}' } else { b']' }) {
+                            self.i += 1;
+                            break;
+                        }
+                        if n > 0 {
+                            if self.s.get(self.i) != Some(&b',') {
+                                return None;
+                            }
+                            self.i += 1;
+                            self.ws();
+                        }
+                        n += 1;
+                        if c == b'{' {
+                            if self.s.get(self.i) != Some(&b'"') {
+                                return None;
+                            }
+                            let k = self.str()?;
+                            self.ws();
+                            if self.s.get(self.i) != Some(&b':') {
+                                return None;
+                            }
+                            self.i += 1;
+                            path.push(k[1..k.len() - 1].to_vec());
+                        } else {
+                            path.push(n.to_string().into_bytes());
+                        }
+                        self.val(path)?;
+                        path.pop();
+                    }
+                    if n == 0 {
+                        self.o.push((path.clone(), if c == b'{' { b"{}".to_vec() } else { b"[]".to_vec() }));
+                    }
+                }
+                b'"' => {
+                    let v = self.str()?;
+                    self.o.push((path.clone(), v));
+                }
+                _ => {
+                    let st = self.i;
+                    while self.i < self.s.len() && !matches!(self.s[self.i], b',' | b'}' | b']' | b' ' | b'\t' | b'\n' | b'\r') {
+                        self.i += 1;
+                    }
+                    if st == self.i {
+                        return None;
+                    }
+                    self.o.push((path.clone(), self.s[st..self.i].to_vec()));
+                }
+            }
+            Some(())
+        }
+    }
+    let mut x = P { s: j, i: 0, o: Vec::new() };
+    let mut path = Vec::new();
+    if x.val(&mut path).is_none() {
+        return Vec::new();
+    }
+    x.o
+}
+
+/// Write all of b to stdout or stderr (errors ignored, as printf's).
+pub fn put(err: bool, b: &[u8]) {
+    if err {
+        let _ = std::io::stderr().lock().write_all(b);
+    } else {
+        let mut o = std::io::stdout().lock();
+        let _ = o.write_all(b).and_then(|_| o.flush());
+    }
+}
+
+#[cfg(test)]
+mod t {
+    use super::*;
+    #[test]
+    fn small() {
+        assert_eq!(office_cut("中文字".as_bytes(), 4), "中".as_bytes());
+        assert_eq!(json_s(b"a\"b\\\t\x01"), b"\"a\\\"b\\\\\\t\"".to_vec());
+        assert!(far_tab(b"home/t2") && !far_tab(b"t2") && !far_tab(b"/t2") && !far_tab(b"a/b/c"));
+        let l = leaves(br#"{"foreground": {"name": "bash"}, "machines": [{"name": "h", "state": "connected"}], "e": []}"#);
+        assert_eq!(l[0], (vec![b"foreground".to_vec(), b"name".to_vec()], b"\"bash\"".to_vec()));
+        assert_eq!(l[1].0, vec![b"machines".to_vec(), b"1".to_vec(), b"name".to_vec()]);
+        assert_eq!(l[3], (vec![b"e".to_vec()], b"[]".to_vec()));
+    }
+}

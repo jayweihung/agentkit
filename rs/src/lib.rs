@@ -1,9 +1,12 @@
-//! kit's read commands in Rust: the same bytes unix/kit prints, for the same files and the same time.
+//! kit in Rust: the same bytes unix/kit prints and writes, for the same files and the same time.
 //! card: a task card folded (TASK_AWK); pending: the questions; this file: the commands put together.
+//! task_w: kit task say, act, new, take, set, done (writes); sh: what they lean on (office.conf, tabs, hc, date).
 
 pub mod awk;
 pub mod card;
 pub mod pending;
+pub mod sh;
+pub mod task_w;
 
 use card::{Card, Ctx, Mode, B};
 use std::path::PathBuf;
