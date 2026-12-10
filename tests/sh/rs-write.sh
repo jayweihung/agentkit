@@ -19,7 +19,8 @@ unset KIT_RS
 # ---------- the fakes: date at KIT_RS_NOW (any +format), hc that logs; kit-rs wrapped to count what it did ----------
 F="$T/wfake"; mkdir -p "$F"
 if /bin/date -d @0 +%s >/dev/null 2>&1; then DA='-d @$KIT_RS_NOW'; else DA='-r $KIT_RS_NOW'; fi
-printf '#!/bin/sh\ncase "$1" in +*) [ -n "$KIT_RS_NOW" ] && exec /bin/date %s "$@";; esac\nexec /bin/date "$@"\n' "$DA" > "$F/date"
+# (yesterday too, -v-1d and -d yesterday: kit office patrol's metric_day; else the day the tests run)
+printf '#!/bin/sh\ncase "$1" in +*) [ -n "$KIT_RS_NOW" ] && exec /bin/date %s "$@";; -v-1d) [ -n "$KIT_RS_NOW" ] && { shift; KIT_RS_NOW=$((KIT_RS_NOW - 86400)); exec /bin/date %s "$@"; };; -d) [ -n "$KIT_RS_NOW" ] && [ "$2" = yesterday ] && { shift 2; KIT_RS_NOW=$((KIT_RS_NOW - 86400)); exec /bin/date %s "$@"; };; esac\nexec /bin/date "$@"\n' "$DA" "$DA" "$DA" > "$F/date"
 cat > "$F/hc" <<'SH'
 #!/bin/sh
 printf '%s\n' "$*" >> "$HCLOG"
@@ -448,7 +449,7 @@ runk() { # runk MODE I ENVS ARGS... : one step on $P, its out, err, code in $T/o
     rm -rf "$P"; cp -R "$T/s$m" "$P"; : > "$T/hc.$m"
     for x in ${ev[@]+"${ev[@]}"}; do case $x in CONF=*) printf '%s\n' "${x#CONF=}" | tr ',' '\n' >> "$P/office.conf";; esac; done   # (CONF=k=v,k=v: office.conf lines from this step on)
     ( cd "$cd" && env -u KIT_TAB -u HC_TERMINAL_ID ${ev[@]+"${ev[@]}"} AGENTKIT_CONFIG="$P" HCLOG="$T/hc.$m" KIT_RS_NOW=$((B0 + 1000 + i * 37)) TZ=${ZS[$((i % 3))]} PATH="$FX" \
-        KIT_RS=$(case $m in [tun]) echo "$RS";; *) echo "$F/kit-rs";; esac) PATH=$(case $m in t) echo "$FT:$FX";; u) echo "$FU:$FX";; n) echo "$FN:$FX";; *) echo "$FX";; esac) "$KIT" "$@" < "$hi" > "$T/o.$m" 2> "$T/e.$m"; echo $? > "$T/c.$m" )
+        KIT_RS=$(case $m in ([tun]) echo "$RS";; (*) echo "$F/kit-rs";; esac) PATH=$(case $m in (t) echo "$FT:$FX";; (u) echo "$FU:$FX";; (n) echo "$FN:$FX";; (*) echo "$FX";; esac) "$KIT" "$@" < "$hi" > "$T/o.$m" 2> "$T/e.$m"; echo $? > "$T/c.$m" )
     for x in "$P"/notes/pending/*; do [ -f "$x" ] && awk 'NR == 6 { gsub(/[0-9]+/, "N") } { print }' "$x" > "$x.n" && mv "$x.n" "$x"; done   # (its processes: not the same ones)
     rm -rf "$T/s$m"; mv "$P" "$T/s$m"
 }
