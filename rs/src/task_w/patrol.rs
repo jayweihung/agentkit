@@ -162,6 +162,10 @@ fn part<'a>(sh: &'a Sh, r: &mut Run<'a>, name: &[u8], a1: &[u8]) -> i32 {
         Some(b"start-stuck") => start_stuck(r, &stdin_all()),
         Some(b"start-limit") => start_limit(r, &stdin_all()),
         Some(b"review-fallback") => review_fallback(r),
+        Some(b"assigned") => {
+            put(false, &assigned(r, &stdin_all()));
+            0
+        }
         Some(b"repeat") => repeat(r, &stdin_all()),
         Some(b"rca") => rca(r, &stdin_all()),
         Some(b"boss-take") => boss_take(r),
@@ -505,6 +509,75 @@ fn review_fallback(r: &mut Run) -> i32 {
         }
     }
     0
+}
+
+/// the actions given to a name no agent answers (patrol's assigned lines): the ones whose tab is not live 10 minutes or more (seen
+/// by an earlier patrol too: since when, in .notlive), why made unreachable (hc knows no such tab) or no_agent
+fn assigned(r: &mut Run, as_: &[u8]) -> B {
+    let rows: Vec<Vec<&[u8]>> = lines(as_).filter(|l| !l.is_empty()).map(|l| l.split(|&c| c == US).collect()).collect();
+    let mut names: Vec<String> = Vec::new();
+    for x in &rows {
+        let a = String::from_utf8_lossy(fd(x, 8)).into_owned();
+        if !a.is_empty() && !names.contains(&a) {
+            names.push(a);
+        }
+    }
+    let nr: Vec<&str> = names.iter().map(|x| x.as_str()).collect();
+    let st = crate::office::tab_states(&nr);
+    let sm: Vec<(B, B)> = lines(&st).filter_map(|l| {
+        let p: Vec<&[u8]> = l.split(|&c| c == b'\t').collect();
+        (!fd(&p, 0).is_empty()).then(|| (fd(&p, 0).to_vec(), fd(&p, 1).to_vec()))
+    }).collect();
+    let nl = r.td.join(".notlive");
+    if !nl.is_file() {
+        let _ = std::fs::write(&nl, b"");
+    }
+    let old = std::fs::read(&nl).unwrap_or_default();
+    let now = r.sh.now();
+    let mut ls: Vec<(B, B, B)> = Vec::new();
+    let mut seen: Vec<&B> = Vec::new();
+    for (a, s0) in sm.iter().rev() {
+        // (S[a] the last line's, as awk's array)
+        if seen.contains(&a) {
+            continue;
+        }
+        seen.push(a);
+        let t = if s0 == b"live" {
+            B::new()
+        } else {
+            lines(&old).filter_map(|l| { let p: Vec<&[u8]> = l.split(|&c| c == b'\t').collect(); (fd(&p, 0) == &a[..]).then(|| fd(&p, 1).to_vec()) }).last().unwrap_or_else(|| n(now))
+        };
+        ls.push((a.clone(), s0.clone(), t));
+    }
+    let mut lt: Vec<B> = ls.iter().map(|(a, s0, t)| bb!(a, "\t", s0, "\t", t)).collect();
+    lt.sort();
+    let mut body = B::new();
+    for l in &lt {
+        let p: Vec<&[u8]> = l.split(|&c| c == b'\t').collect();
+        if !fd(&p, 2).is_empty() {
+            body.extend_from_slice(&bb!(fd(&p, 0), "\t", fd(&p, 2), "\n"));
+        }
+    }
+    let tmp = r.td.join(".notlive.tmp");
+    if std::fs::write(&tmp, &body).is_ok() {
+        let _ = std::fs::rename(&tmp, &nl);
+    }
+    let mut o = B::new();
+    for x in &rows {
+        let a = fd(x, 8);
+        let Some((_, s0, t)) = ls.iter().find(|(b, ..)| b == a) else { continue };
+        if s0.is_empty() || s0 == b"live" || t.is_empty() || now - n10(t) < 600 {
+            continue;
+        }
+        let mut y: Vec<B> = x.iter().map(|f| f.to_vec()).collect();
+        if y.len() < 2 {
+            continue;
+        }
+        y[1] = if s0 == b"gone" { b"unreachable".to_vec() } else { b"no_agent".to_vec() };
+        o.extend_from_slice(&y.join(&[US][..]));
+        o.push(b'\n');
+    }
+    o
 }
 
 /// OPEN_AWK's uhead: the first N characters (by their first byte)

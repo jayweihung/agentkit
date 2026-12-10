@@ -6034,11 +6034,13 @@ EOF2
             fi
             as=$(printf '%s\n' "$out" | awk -F"$US" '$2 == "assigned"'); hd=$(printf '%s\n' "$out" | awk -F"$US" '$2 == "held"')
             out=$(printf '%s\n' "$out" | awk -F"$US" '$2 != "timeup" && $2 != "unwired" && $2 != "splitx" && $2 != "assigned" && $2 != "repeat" && $2 != "held"')
-            if [ -n "$as" ]; then                                         # an action given to a name no agent answers: who it went to can't be woken
+            if [ -n "$as" ] && x=$(rs_did office part assigned <<< "$as"); then as=$x; [ -z "$as" ] || out="${out:+$out$LF}$as"   # (#291: kit-rs, the same .notlive)
+            elif [ -n "$as" ]; then                                       # an action given to a name no agent answers: who it went to can't be woken
                 RS_TS=$(printf '%s\n' "$as" | awk -F"$US" 'NF && $9 != "" && !s[$9]++ { print $9 }'); ls=$(rs_part rs_tab_states office tab-state $RS_TS)   # (kit-rs: their hc get at once)
                 # (#249) not live for 10 minutes (seen by an earlier patrol too), not a tab restarting that moment: since when, in .notlive
                 nl="$TASK_DIR/.notlive"; [ -f "$nl" ] || : > "$nl"; ls=$(KIT_LS=$ls awk -F'\t' -v OFS='\t' -v now="$(date +%s)" 'BEGIN { n = split(ENVIRON["KIT_LS"], L, "\n"); for (i = 1; i <= n; i++) { split(L[i], P, "\t"); if (P[1] != "") S[P[1]] = P[2] } }
                     $1 in S && S[$1] != "live" { F[$1] = $2 } END { for (a in S) { t = S[a] == "live" ? "" : (a in F ? F[a] : now); print a, S[a], t } }' "$nl" 2>/dev/null </dev/null || printf '%s\n' "$ls")
+                ls=$(printf '%s\n' "$ls" | LC_ALL=C sort)                   # (awk's for-in order is its own: .notlive the same each time)
                 printf '%s\n' "$ls" | awk -F'\t' -v OFS='\t' '$3 != "" { print $1, $3 }' > "$nl.tmp" 2>/dev/null && mv "$nl.tmp" "$nl"
                 as=$(printf '%s\n' "$as" | KIT_LS=$ls awk -F"$US" -v OFS="$US" -v now="$(date +%s)" 'BEGIN { n = split(ENVIRON["KIT_LS"], L, "\n"); for (i = 1; i <= n; i++) { split(L[i], P, "\t"); S[P[1]] = P[2]; F[P[1]] = P[3] } }
                     NF && S[$9] != "" && S[$9] != "live" && F[$9] != "" && now - F[$9] >= 600 { $2 = S[$9] == "gone" ? "unreachable" : "no_agent"; print }')
