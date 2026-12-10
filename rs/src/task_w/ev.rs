@@ -681,6 +681,9 @@ impl<'a> Run<'a> {
         let jn = |id: &[u8], k: i64, ag: &[u8], t: &[u8], sent: bool| bb!("{\"id\": ", id, ", \"k\": ", n(k), ", \"agent\": ", json_or_null(ag), ", \"tab\": ", json_or_null(t), ", \"sent\": ", if sent { "true" } else { "false" });
         let mut js: Vec<B> = Vec::new();
         let mut gw: Vec<Hit> = Vec::new();
+        // (#335) a question taken back (pending done), a PR closed: whoever wrote the action woken too, to see whether to close it
+        let gone = env("KIT_RS_AS_BASH").is_empty() && ((kd == b"ask" && matches!(rs.as_slice(), b"withdrawn" | b"replaced")) || (kd == b"pr" && rs == b"closed"));
+        let mut gn: Vec<(B, i64, B, B)> = Vec::new();
         for h in out {
             self.tn = h.id.clone();
             self.tf = self.td.join(format!("{}.tsv", s(&h.id)));
@@ -702,6 +705,9 @@ impl<'a> Run<'a> {
             } else if pg {
                 // progress: kept on the wait (a prog line), no thread line, no one woken
                 self.add(b"prog", &note, &bb!(n(h.j), "|", rs), None, b"")?;
+                if gone {
+                    gn.push((h.id.clone(), h.j, h.x.clone(), h.ch.clone()));
+                }
                 js.push(bb!(jn(&h.id, h.j, &h.ag, &h.t, false), "}"));
                 if !json {
                     self.say(bb!("  任務 #", self.tn, " 行動 #", n(h.j), "（", who, "）：", h.x, "（記下進度）"));
@@ -712,6 +718,9 @@ impl<'a> Run<'a> {
             self.add(k, &note, &bb!(n(h.j), "|", rs), None, b"")?;
             if kd == b"review" && rs == b"ok" {
                 self.add(b"set", &bb!(wkey, tree_sp(&wkey)), b"reviewed", None, b"")?;
+            }
+            if gone {
+                gn.push((h.id.clone(), h.j, h.x.clone(), h.ch.clone()));
             }
             gw.push(h);
         }
@@ -759,6 +768,25 @@ impl<'a> Run<'a> {
                     let sent = if self.wok { bb!("（送給 ", self.wtab, "）") } else { "（沒送到）".into() };
                     self.say(bb!("  任務 #", self.tn, " 行動 #", n(k), "（", who, "）：", tx, sent));
                 }
+            }
+        }
+        for (id, j, x, ch) in gn {
+            self.tn = id.clone();
+            self.tf = self.td.join(format!("{}.tsv", s(&id)));
+            let Some((_, t)) = self.drop_told(j).into_iter().next().filter(|(_, t)| !t.is_empty()) else { continue };
+            if gw.iter().any(|h| h.id == id && h.j == j && h.t == t) {
+                continue; // (woken above already)
+            }
+            let what = if kd == b"ask" { "收掉了，沒有回答" } else { "關了，沒有合併" };
+            let ag = self.sh.tab_get(&t, b"agent");
+            let nt = bb!("事件：", kd, " ", dk, " ", what, " → 叫醒派它的 ", t, "（行動 ", n(j), "）");
+            let msg = bb!(self.tag(&ch), " 行動 #", n(j), " 等的 ", kd, ":", wkey, " ", what, "：", x, "。重看要不要收掉：不做了 kit task act ", id, " ", n(j), " drop --why '…'；還要做就改等別的（kit task act ", id, " ", n(j), " --wait …）");
+            self.tier = "now";
+            let r = self.wake1(&ag, &t, &nt, &msg, &bb!("task:", id, ":act:", n(j), ":gone"));
+            self.tier = "";
+            r?;
+            if !json {
+                self.say(bb!("  任務 #", id, " 行動 #", n(j), "：", kd, ":", dk, " ", what, "，叫醒派它的 ", t, if self.wok { "".as_bytes() } else { "（沒送到）".as_bytes() }));
             }
         }
         // green: the commit's Action: K (and each --covers one's own Task:, Action:) done, as kit task act N K done

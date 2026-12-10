@@ -21,6 +21,7 @@ if [ "${1:-}" = --one ]; then
     case $2 in   # these sections' check_dirs checked against bash's (KIT_RS_CHECK, a log each)
         authoring|mcp|push|push-direct|collect|review) [ -z "${KIT_RS_BUILT:-}" ] || export KIT_RS_CHECK=1 KIT_RS_CHECK_LOG="$3/$2.rslog";;   # (kit check, push, new, collect: check_dirs both ways)
     esac
+    case $2 in rs|rs-write) export KIT_RS_AS_BASH=1;; esac   # (kit-rs as bash's: what only kit-rs does, #335 patrol's jaywait, left out where the two are compared)
     case $2 in rs|rs-write|rs-hooks|task|task[0-9]*|mech|list-json|api) export KIT_RS_LOG="$3/$2.rsfall";; esac   # (kit-rs's exit 3: its code a line, counted below)
     s=$(date +%s); bash "$HERE/sh/$2.sh" > "$3/$2.out" 2>&1; rc=$?; t=$(( $(date +%s) - s ))
     echo "$rc $t" > "$3/$2.rc"

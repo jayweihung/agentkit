@@ -1172,6 +1172,10 @@ impl Card {
         let nc = self.ci.len();
         let dn = |j: i64| self.dn.contains_key(&j);
         let ad = |w: &[u8]| key(w).is_some_and(|x| self.dn.contains_key(&x) && !self.dr.contains(&x));
+        // (#335) an action waiting for a question jay has to answer (--wait ask:<a question still asked>): not stuck, jaywait
+        // (KIT_RS_AS_BASH: as bash's TASK_AWK, for the tests that compare the two)
+        let nb = std::env::var_os("KIT_RS_AS_BASH").is_none_or(|v| v.is_empty());
+        let jw = |j: i64| nb && self.wk.get(&j).is_some_and(|w| w.met.is_none() && wkd(&w.key) == b"ask" && c.live.contains_key(wky(&w.key)));
         let pz = |o: &mut Vec<B>, w: &[u8], s: &[u8], sv: f64, x: &[u8], z: &[u8], y: &[u8], iw: f64| {
             let k = cat(&[PATROL, z, "，現在卡在哪？".as_bytes()]);
             let within = pt.get(&k).is_some_and(|&t| now - t < if iw != 0.0 { iw } else { idle });
@@ -1243,7 +1247,7 @@ impl Card {
         for j in 1..=nc {
             if !dn(j as i64) {
                 let az = awk::split1(af(&self.l(self.ci[j - 1]).e), b',').into_iter().any(|w| !ad(w));
-                if self.wst(j as i64, now) != b"wait" && !az {
+                if self.wst(j as i64, now) != b"wait" && !az && !jw(j as i64) {
                     x = false;
                     break;
                 }
@@ -1253,9 +1257,26 @@ impl Card {
         if self.st != b"new" && now - lt - lost(lt) >= idle && !x {
             pz(&mut o, b"idle", fmt(lt).as_bytes(), lt, &self.ti, "很久沒有動靜".as_bytes(), b"", 0.0);
         }
-        if let Some(a1) = st.a1 {
+        // (#335) the questions to jay it waits for, asked on it (still asked) or an action's --wait ask:<it>: "id US jaywait US
+        // question US since", not stuck (kit office report, mine count them)
+        if let Some(a1) = st.a1.filter(|_| !nb) {
             if now - a1 - lost(a1) >= 3600.0 {
                 pz(&mut o, b"ask", fmt(a1).as_bytes(), a1, &st.x1, "問的事還沒有回".as_bytes(), b"", 0.0);
+            }
+        }
+        let mut jq: Vec<&[u8]> = Vec::new();
+        for &i in self.asks.iter().filter(|_| nb) {
+            jq.push(&self.l(i).e);
+        }
+        for j in 1..=nc {
+            if !dn(j as i64) && jw(j as i64) {
+                jq.push(wky(&self.wk[&(j as i64)].key));
+            }
+        }
+        let mut seen: HashSet<&[u8]> = HashSet::new();
+        for q in jq {
+            if let Some((since, _)) = c.live.get(q).filter(|_| seen.insert(q)) {
+                o.push(us(&[id, b"jaywait", q, fmt(*since).as_bytes()]));
             }
         }
         if st.qa > 0 {
@@ -1293,7 +1314,7 @@ impl Card {
         }
         let mut b: Option<(f64, usize)> = None;
         for j in 1..=nc {
-            if st.nst[j] == b"idle" && af(&self.l(self.ci[j - 1]).e).is_empty() && now - st.nsi[j] - lost(st.nsi[j]) >= p.actidle && b.map_or(true, |b| st.nsi[j] < b.0) {
+            if st.nst[j] == b"idle" && !jw(j as i64) && af(&self.l(self.ci[j - 1]).e).is_empty() && now - st.nsi[j] - lost(st.nsi[j]) >= p.actidle && b.map_or(true, |b| st.nsi[j] < b.0) {
                 b = Some((st.nsi[j], j));
             }
         }
@@ -1339,7 +1360,7 @@ impl Card {
             if x != b"act" && index(&p.evs, &cat(&[b",", x, b","])) == 0 {
                 o.push(us(&[id, b"unwired", x]));
             }
-            if let Some(t) = self.wdue(j as i64).filter(|&t| now >= t + lost(w.since)) {
+            if let Some(t) = self.wdue(j as i64).filter(|&t| now >= t + lost(w.since) && !jw(j as i64)) {
                 let z = cat(&["等 ".as_bytes(), &w.key, format!(" 過了預計時間（行動 #{}）", j).as_bytes()]);
                 let k = cat(&[PATROL, &z, "，現在卡在哪？".as_bytes()]);
                 let ag = ax(&li.e);

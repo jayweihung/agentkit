@@ -184,7 +184,7 @@ fn metric_cards(k: &crate::Kit, mb: i64) -> B {
     let mut st = b",".to_vec();
     for l in lines(&k.task_patrol(&pt)) {
         let f: Vec<&[u8]> = l.split(|&c| c == US).collect();
-        if !fd(&f, 0).is_empty() && !matches!(fd(&f, 1), b"timeup" | b"unwired" | b"splitx" | b"assigned" | b"repeat" | b"held") {
+        if !fd(&f, 0).is_empty() && !matches!(fd(&f, 1), b"timeup" | b"unwired" | b"splitx" | b"assigned" | b"repeat" | b"held" | b"jaywait") {
             st.extend_from_slice(&bb!(fd(&f, 0), ","));
         }
     }

@@ -159,7 +159,7 @@ fn stuck(out: &[u8]) -> Vec<B> {
     for l in lines(out) {
         let f = fields(l, US);
         let (id, why) = (fi(&f, 1), fi(&f, 2));
-        if id.is_empty() || matches!(why, b"timeup" | b"unwired" | b"splitx" | b"assigned" | b"repeat" | b"held" | b"ask") {
+        if id.is_empty() || matches!(why, b"timeup" | b"unwired" | b"splitx" | b"assigned" | b"repeat" | b"held" | b"ask" | b"jaywait") {
             continue;
         }
         let e = m.entry(id.to_vec()).or_insert((0, B::new(), B::new(), B::new()));
@@ -178,6 +178,20 @@ fn stuck(out: &[u8]) -> Vec<B> {
         .collect();
     v.sort();
     v
+}
+
+/// (#335) the patrol's jaywait lines (cards waiting for questions jay has to answer, not stuck): 等站長 N 題、最久 H 小時; none: nothing
+pub fn jaywait(out: &[u8], now: i64) -> Option<B> {
+    let mut q: HashMap<B, f64> = HashMap::new();
+    for l in lines(out) {
+        let f = fields(l, US);
+        if fi(&f, 2) == b"jaywait" {
+            q.insert(fi(&f, 3).to_vec(), num(fi(&f, 4)));
+        }
+    }
+    let old = q.values().cloned().fold(f64::INFINITY, f64::min);
+    let h = ((now as f64 - old) / 3600.0).max(0.0) as i64;
+    (!q.is_empty() && std::env::var_os("KIT_RS_AS_BASH").is_none_or(|v| v.is_empty())).then(|| format!("等站長 {} 題、最久 {}", q.len(), if h < 1 { "不到 1 小時".to_string() } else { format!("{h} 小時") }).into_bytes())
 }
 
 /// each repo (else who sent it): its newest finished CI run, when it is red and less than a day old
@@ -363,14 +377,15 @@ pub fn mine_main(a: &[&str]) -> i32 {
     let down = std::str::from_utf8(&dw).ok().and_then(|s| s.split_once('\t')).map(|(a, b)| (num(a.as_bytes()), num(b.as_bytes())));
     let actidle = std::env::var("TASK_ACTIDLE").ok().and_then(|v| v.parse::<f64>().ok()).unwrap_or(1800.0);
     let p = Patrol { idle: 7200.0, actidle, evs: [b",", &event_kinds(&k)[..]].concat(), down, mine: true };
-    all.extend(stuck(&k.task_patrol(&p)));
+    let pt = k.task_patrol(&p);
+    all.extend(stuck(&pt));
     all.extend(red(&k, now));
     let hd = heads(&k);
     let cl: std::collections::HashSet<B> = lines(&std::fs::read(&cf).unwrap_or_default()).map(|l| fi(&fields(l, b'\t'), 3).to_vec()).collect();
-    out(&all, &hd, &cl, json, now)
+    out(&all, &hd, &cl, json, now, jaywait(&pt, now))
 }
 
-fn out(all: &[B], hd: &HashMap<B, (B, B)>, cl: &std::collections::HashSet<B>, json: bool, now: i64) -> i32 {
+fn out(all: &[B], hd: &HashMap<B, (B, B)>, cl: &std::collections::HashSet<B>, json: bool, now: i64, jw: Option<B>) -> i32 {
     let kinds: [&[u8]; 5] = [b"ask", b"turn", b"reply", b"ci", b"stuck"];
     let mut n: HashMap<&[u8], i64> = HashMap::new();
     let mut old: HashMap<&[u8], B> = HashMap::new();
@@ -490,6 +505,9 @@ fn out(all: &[B], hd: &HashMap<B, (B, B)>, cl: &std::collections::HashSet<B>, js
     let mut o = B::new();
     if !json {
         o.extend_from_slice(format!("等你答 {}、要你做 {}（逾期 {}）、回你 {}、卡住 {}、CI 紅 {}\n", g(b"ask"), g(b"turn"), od, g(b"reply"), g(b"stuck"), g(b"ci")).as_bytes());
+        if let Some(w) = &jw {
+            o.extend_from_slice(&[&w[..], "（卡上在等你答的題，不算卡住）\n".as_bytes()].concat()); // (#335)
+        }
         for x in &ordered {
             o.extend_from_slice(x);
             o.push(b'\n');

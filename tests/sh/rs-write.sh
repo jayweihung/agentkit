@@ -498,6 +498,16 @@ rm -rf "$P"; cp -R "$S0" "$P"
 check "a review key of 64 (a file's sha256): an 8-hex 給過 does not meet it, all 64 do" 'grep -qx "8: 0" "$T/ev.n" && grep -q "	review	$H64	ok	$H64 給過	qa	t8	" "$P/notes/tasks/events.tsv" && grep -q "	met	qa	t8	$H64 給過	1|ok$" "$P/notes/tasks/7.tsv"'
 check "the shots copied, the proof warnings kept, the nested act from 等 home/t5 審" '[ -n "$(ls "$T/sr/notes/tasks/1.shots" 2>/dev/null)" ] && [ -s "$T/sr/notes/tasks/proof-warn.tsv" ] && grep -q "	act	dev	t7	好了，等 home/t5 審	|home/t5$" "$T/sr/notes/tasks/1.tsv"'
 
+# ---------- (#335, kit-rs only) a card waiting for a question to jay: not stuck, counted apart; the question taken back: who wrote the action woken ----------
+rm -rf "$P"; cp -R "$S0" "$P"
+printf '%s\n' "" "" "" "$(t 100)" "要你決定：要不要買" "" t7 dev > "$P/notes/pending/jq1"
+{ tl "$(t 100)" new dev t7 "等站長的卡" herdr; tl "$(t 101)" take dev t7 "" ""; tl "$(t 102)" act dev t7 "等站長決定再做" "|"
+  tl "$(t 103)" wait dev t7 "ask:jq1" "1|$(t 200)"; tl "$(t 104)" ask dev t7 "要你決定：要不要買" "jq1"; } > "$P/notes/tasks/20.tsv"
+( cd "$T/files" && unset KIT_RS_AS_BASH; export AGENTKIT_CONFIG="$P" HCLOG="$T/hc.j" PATH="$FX" KIT_RS_SH=/nonexistent KIT_RS_NOW=$((B0 + 20000)); : > "$HCLOG"
+  "$RS" task list --patrol > "$T/jw.patrol" 2>&1; "$RS" office mine > "$T/jw.mine" 2>&1; KIT_TAB=t8 "$RS" pending done jq1 > "$T/jw.done" 2>&1 )
+check "#335: a card waiting for a question to jay (an ask on it, an action's --wait ask: past its eta): jaywait, not stuck (no idle, ask, overdue); kit office mine counts it apart" 'grep -q "^20.jaywait.jq1.$(t 100)$" "$T/jw.patrol" && ! grep -qE "^20.(idle|ask|overdue|act)" "$T/jw.patrol" && grep -qE "^等站長 [0-9]+ 題、最久 5 小時（卡上在等你答的題，不算卡住）$" "$T/jw.mine"'
+check "#335: the question taken back (pending done): the tab that wrote the action woken to see whether to close it" 'grep -q "	notice	.*	事件：ask jq1 收掉了，沒有回答 → 叫醒派它的 t7（行動 1）" "$P/notes/tasks/20.tsv" && grep -q "^send .*t7.*行動 #1 等的 ask:jq1 收掉了，沒有回答" "$T/hc.j"'
+
 # ---------- KIT_RS_CHECK (tests/run.sh's task section): kit-rs writes there too (both can't write) ----------
 : > "$T/rs-exit"; rm -rf "$P"; cp -R "$S0" "$P"
 ( cd "$T/files" && KIT_TAB=t7 AGENTKIT_CONFIG="$P" HCLOG="$T/hc.x" PATH="$FX" KIT_RS="$F/kit-rs" KIT_RS_CHECK=1 "$KIT" task act 1 "check 模式" >/dev/null 2>&1 )

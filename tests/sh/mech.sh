@@ -87,7 +87,7 @@ rp() { # rp KIT... : t8 asks q-old, t7's action waits for it; pending done of an
       KIT_TAB=t7 "$@" pending add --no-task t "要你同意：x" --id q-x --keep --replaces nope 2>&1; echo "rc=$?"
       "$@" task show 1 --json 2>/dev/null | mj /dev/stdin "print([(a['k'], a['wait'] and a['wait']['kind'] + ':' + a['wait']['key'], a['now']['state']) for a in d['acts']])" )
 }
-r1=$(rp "$KIT")
+r1=$(KIT_RS_AS_BASH=1 rp "$KIT")   # (as kit.ps1 does it: kit-rs's own wake of who wrote the action, #335, is tests/sh/rs-write.sh's)
 x1=$(cat <<'EOF'
 記下了：q-gone（等到了跑 kit pending done q-gone）
 拿掉了：q-gone

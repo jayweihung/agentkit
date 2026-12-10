@@ -365,7 +365,7 @@ pub fn patrol_main(args: &[B]) -> i32 {
     }
     let as_ = pick(&out, &[b"assigned"], false);
     let hd = pick(&out, &[b"held"], false);
-    out = pick(&out, &[b"timeup", b"unwired", b"splitx", b"assigned", b"repeat", b"held"], true);
+    out = pick(&out, &[b"timeup", b"unwired", b"splitx", b"assigned", b"repeat", b"held", b"jaywait"], true);
     if !as_.is_empty() {
         let h = sh.hc_learned();
         let x = chomp(assigned(&mut mk(quiet), &bb!(as_, "\n")));
