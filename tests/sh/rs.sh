@@ -480,6 +480,8 @@ er=0; for step in 1 2 3; do
     esac
 done
 check "kit sync: deny rules with blanks and * kept one a line (not \"removed deny Bash(git\" every sync), taken out whole; kit-rs the same" '[ $er = 0 ] && ! grep -q "^sync-claude" "$T/cs.fall"'
+for w in r b; do rm -rf "$CS/$w/conf/state.tsv"; printf '{"permissions": ' > "$CS/$w/home/.claude/settings.json"; done; x=$(cs r "$RS"); y=$(cs b off)
+check "kit sync: a settings.json json.awk cannot read: kit-rs says 3 (sync-claude), bash's (it stops, nothing changed)" '[ "$x" = "$y" ] && [ "$(csf r)" = "$(csf b)" ] && grep -q "^sync-claude" "$T/cs.fall"'
 [ -z "${KIT_RS_LOG:-}" ] || cat "$T/cs.fall" >> "$KIT_RS_LOG"
 
 # ---------- kit sync's MCP in the tools' JSON (rs/src/sync_mcp.rs: sync_mcp_json): ~/.claude.json, omp's mcp.json ----------
@@ -525,6 +527,8 @@ er=0; for step in 1 2 3 4 5; do
     [ "$x" = "$y" ] && [ "$(skf r)" = "$(skf b)" ] || { er=$((er + 1)); printf '  kit sync skills step %s:\n' $step; diff <(printf '%s\n' "$x$(skf r)") <(printf '%s\n' "$y$(skf b)") | head -40; }
 done
 check "kit sync: skills by kit-rs, the same as bash's (add, takeover, foreign, missing, modified, update, --force's replace, keep, remove, the packages linked)" '[ $er = 0 ] && ! grep -q "^sync-skills" "$T/sk.fall" && ( for w in "不是 kit 放的：備份在" "已經存在，不是 kit 放的" "被手動改過，跳過" "你改過的 skill s1 備份在" "沒有刪" "removed skill s2" "skill ghost not found"; do grep -qF "$w" <<< "$all" || exit 1; done ) && [ -L "$SK/r/home/.claude/skills/dp/node_modules" ] && [ -L "$SK/r/home/.claude/skills/dp/.venv" ] && [ ! -e "$SK/r/home/.claude/skills/s1/__pycache__" ]'
+sky '"s1 s2"'; x=$(sk r "$RS"); y=$(sk b off)
+check "kit sync: a skill name with a blank (bash splits it): kit-rs says 3 (sync-skills), bash's" '[ "$x" = "$y" ] && [ "$(skf r)" = "$(skf b)" ] && grep -q "^sync-skills" "$T/sk.fall"'
 [ -z "${KIT_RS_LOG:-}" ] || cat "$T/sk.fall" >> "$KIT_RS_LOG"
 
 finish
