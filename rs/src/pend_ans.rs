@@ -51,6 +51,7 @@ pub fn main(sub: &[u8], args: &[B]) -> i32 {
     match res {
         Ok(()) => 0,
         Err(Stop::Bail(c)) => fallback(c),
+        Err(Stop::Exit(c)) => c,
         Err(Stop::Die(c, m)) => {
             put(true, &bb!("kit: ", m, "\n"));
             if r.json {

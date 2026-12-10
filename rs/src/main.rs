@@ -25,7 +25,7 @@ fn main() {
         std::process::exit(kit_rs::hook::sendcheck_main(&raw[2..])); // the PreToolUse hook, each Bash command (hook.rs)
     }
     if raw.len() >= 2 && raw[0] == b"task" && raw[1] == b"check-commit" {
-        std::process::exit(kit_rs::hook::check_commit_main(&raw[2..])); // git's commit-msg hook; 3: the cards on another machine
+        std::process::exit(kit_rs::hook::check_commit_main(&raw[2..])); // git's commit-msg hook (the cards on another machine: asked there)
     }
     if raw.len() >= 2 && raw[0] == b"task" && raw[1] == b"stopcheck" {
         std::process::exit(kit_rs::stop::main(&raw[2..])); // 4: said_nudge left to unix/kit (stop.rs)
