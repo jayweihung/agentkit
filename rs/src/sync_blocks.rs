@@ -867,7 +867,9 @@ impl W<'_> {
                         let _ = std::io::stderr().lock().write_all(&cat(&["kit: 看不懂 ".as_bytes(), g, " 的 disabledExtensions，請自己把 ".as_bytes(), &v, " 加進去\n".as_bytes()]));
                         return Ok(false);
                     };
-                    std::fs::write(bp(g), &x).map_err(|_| C)?;
+                    // tmp + rename as bash's yaml_list_add: a crash mid-write never leaves a list with the block gone
+                    let tmp = bp(&cat(&[g, format!(".tmp.{}", std::process::id()).as_bytes()]));
+                    std::fs::write(&tmp, &x).and_then(|_| std::fs::rename(&tmp, bp(g))).map_err(|_| C)?;
                     let (l, _) = crate::check::yaml(g, &x, false);
                     if !crate::sync_mcp::yget(&l, b"disabledExtensions").contains(&v) {
                         let _ = std::io::stderr().lock().write_all(&cat(&["kit: 加進 ".as_bytes(), g, " 的 disabledExtensions 沒成功，請自己把 ".as_bytes(), &v, " 加進去\n".as_bytes()]));

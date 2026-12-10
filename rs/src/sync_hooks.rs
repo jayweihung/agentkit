@@ -250,7 +250,11 @@ fn run() -> R<()> {
         let want = deny.join(&b'\n');
         if !(is_file(&rd) && std::fs::read(bp(&rd)).map(chomp).ok() == Some(want.clone())) {
             let _ = std::fs::create_dir_all(bp(&cat(&[&p.conf, b"/ctx"])));
-            let _ = std::fs::write(bp(&rd), cat(&[&want, b"\n"]));
+            // tmp + rename: a half-written list would hold back less than the team's deny (codex-guard reads it)
+            let tmp = bp(&cat(&[&rd, format!(".tmp.{}", std::process::id()).as_bytes()]));
+            if std::fs::write(&tmp, cat(&[&want, b"\n"])).is_ok() {
+                let _ = std::fs::rename(&tmp, bp(&rd));
+            }
         }
     }
     if let Some(js) = js {
