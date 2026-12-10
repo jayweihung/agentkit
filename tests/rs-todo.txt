@@ -4,5 +4,6 @@ kit pending: the list puts "#N 卡名：" before a question on a card and "  沒
 kit pending add: Herdr's notice.kit-ask body starts with "#N 卡名：" when the question is on a card (0.32.42)
 kit office mine: a question on a card reads "#N 卡名：<question>" in the text list (0.32.42)
 kit task act --wait act:<card>#<action> (act:#K this card): met when that action is done or dropped (kit event act N#K done|drop, sent from the actdone path); text and stopcheck show 等 #N 行動 k 做完; not listed as unwired (0.32.42, #152 action 49)
-kit task act --wait review:<file>: the file's sha256 (first 8) as the key, a notice on the card naming it (0.32.42, #275)
+kit task act --wait review:<file>: the file's whole sha256 (64) as the key, a notice on the card naming it; a 給過 for a 64-hex key names all 64 (0.32.42, #275)
 kit office patrol: office.conf reviewer= stuck at a prompt or not live for KIT_REVIEW_STUCK minutes: its open actions given to reviewer.backup=, told when it is back (0.32.42, #275)
+kit pending add: a question needs --task or --no-task only when asked from an agent's tab (HC_TERMINAL_ID set); scripts outside a tab are not refused (0.32.42)

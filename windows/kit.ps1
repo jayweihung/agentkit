@@ -6189,7 +6189,7 @@ function Cmd-Pending($rest) { # kit pending | kit pending add "<what>" [--id ID]
     $own = -not $cpid
     if (-not $cpid -and -not $keep -and -not (Far-Tab ([string]$env:KIT_TAB))) { $ap = Agent-Pid; if ($ap) { $cpid = [string]$ap[0] } }   # none found (a service, Codex's sandbox), a tab on another machine (Pend-Far; no folder or processes here): kept until done
     $ht = if ($own) { Here-Tab } else { Here-Tab $cpid }
-    if (-not $nt -and -not (Task-Here $tk $ht[0])) { Die-C usage '要站長決定的題要寫是哪張卡：加 --task <卡號>（這個決定屬於哪張卡）；真的沒有卡（例如整台機器的事），加 --no-task "為什麼"' }   # (jay 12/10, as unix/kit: --task N, or the card this tab took)
+    if (-not $nt -and $env:HC_TERMINAL_ID -and -not (Task-Here $tk $ht[0])) { Die-C usage '要站長決定的題要寫是哪張卡：加 --task <卡號>（這個決定屬於哪張卡）；真的沒有卡（例如整台機器的事），加 --no-task "為什麼"' }   # (jay 12/10, as unix/kit: --task N, or the card this tab took)
     try { Ensure-Dir $PendDir } catch { }
     if (-not (Test-Path -LiteralPath $PendDir -PathType Container)) { Die-C no-write "寫不進 $PendDir" }
     Pend-Prune
@@ -6750,8 +6750,8 @@ function Task-ReviewMet([string]$n, [string]$f, [string]$tx, [string]$from) { # 
     $o = New-List object; foreach ($c in @(Task-Open $f)) { if ($c[2].StartsWith('review:', [StringComparison]::Ordinal)) { $o.Add($c) } }
     if ($o.Count -eq 0) { return '' }
     $K = @{}
-    foreach ($m in [regex]::Matches($tx, '[0-9A-Za-z]+')) { $h = $m.Value.ToLowerInvariant(); if ($h.Length -lt 7 -or $h.Length -gt 40 -or $h -cmatch '[^0-9a-f]') { continue }
-        foreach ($c in $o) { $w = $c[2].Substring(7); if ($w.StartsWith($h, [StringComparison]::Ordinal) -or $h.StartsWith($w, [StringComparison]::Ordinal)) { $K[$w] = 1 } } }
+    foreach ($m in [regex]::Matches($tx, '[0-9A-Za-z]+')) { $h = $m.Value.ToLowerInvariant(); if ($h.Length -lt 7 -or $h.Length -gt 64 -or $h -cmatch '[^0-9a-f]') { continue }
+        foreach ($c in $o) { $w = $c[2].Substring(7); if ($(if ($w.Length -eq 64) { $h -ceq $w } else { $w.StartsWith($h, [StringComparison]::Ordinal) -or $h.StartsWith($w, [StringComparison]::Ordinal) })) { $K[$w] = 1 } } }   # (a file sent for review: its whole sha256 only)
     if ($K.Count -ne 1) { return '' }                                    # (two different ones named: which passed is not clear, none sent)
     $k = @($K.Keys)[0]
     if ($tx -cmatch '^(\[[^\]]*\] )?巡邏：') { return '' }   # kit's own patrol, not a verdict (as unix/kit)
@@ -7776,7 +7776,7 @@ function Task-Wait([string]$f, [string]$k, $w, $ht) { # a wait line for action K
     Task-Add $f 'wait' "$($w[0]):$($w[1])" "$k|$dl" $ht[1] $ht[0] "$now"   # the line's time and the eta from one clock read
     if ($om -and $mm) { Task-Add $f 'notice' "行動 #$k 等的 $(Wait-Show $om) 到了，改等 $(Wait-Show "$($w[0]):$($w[1])")" '' $ht[1] $ht[0] }   # (#188: what came, passed over with a new wait: seen on the card)
     if ($w[0] -ceq 'review') { Task-Add $f 'set' (Task-ShaT $w[1]) 'sent' $ht[1] $ht[0] }   # waiting for a review of it: the sha sent for review
-    if ($w[0] -ceq 'review' -and $script:Rvf) { Task-Add $f 'notice' "送審的檔 $($script:Rvf) 的 sha256 前 8 碼是 $($w[1])：審的格回「$($w[1]) 給過」才算過（#275）" '' $ht[1] $ht[0] }
+    if ($w[0] -ceq 'review' -and $script:Rvf) { Task-Add $f 'notice' "送審的檔 $($script:Rvf) 的 sha256 是 $($w[1])：審的格回「$($w[1]) 給過」（整串 64 碼）才算過（#275）" '' $ht[1] $ht[0] }
     if ($w[0] -ceq 'act') {                                            # that action done before this wait: met now (its drop: drop) (as unix/kit)
         $ap = $w[1].Split('#'); $af0 = Join-Path $TaskDir "$($ap[0]).tsv"
         if (Test-Path -LiteralPath $af0 -PathType Leaf) { foreach ($l in [IO.File]::ReadAllLines($af0, $Utf8)) { $c = $l.Split("`t"); if ($c.Count -ge 6 -and $c[0] -cmatch '^[0-9]+\z' -and $c[1] -ceq 'actdone' -and $c[5] -cmatch '^[0-9]+\z' -and [long]$c[5] -eq [long]$ap[1]) {
@@ -8373,10 +8373,10 @@ function Cmd-Task($rest) { # kit task new|list|show|say|set|take|done|act|meet|s
     if ($sub -ceq 'act' -and $np -eq 3 -and $p[2] -ceq 'drop' -and -not $dd) { $wyt = Task-Why ([string]$wy) $use }   # (a drop: its reason checked here, before it is sent to the cards' machine)
     if ($null -ne $pf) { Proof-Ev $pf }                                 # (its files: here, before it is sent to the cards' machine)
     $script:Rvf = ''
-    if ($sub -ceq 'act' -and $wt -cmatch '^review:(.*)\z' -and $Matches[1] -cnotmatch '^[0-9a-fA-F]+\z') {   # (#275) --wait review:<a file>: its sha256 (the first 8), read here; a 給過 has to name it (as unix/kit)
+    if ($sub -ceq 'act' -and $wt -cmatch '^review:(.*)\z' -and $Matches[1] -cnotmatch '^[0-9a-fA-F]+\z') {   # (#275) --wait review:<a file>: its whole sha256 (64; t1h 12/10), read here; a 給過 has to name it (as unix/kit)
         $x = $Matches[1]; $fp = [IO.Path]::Combine((Get-Location).Path, $x); if (-not $x -or -not (Test-Path -LiteralPath $fp -PathType Leaf)) { Die-C not_found "沒有這個檔（或讀不了）：$x" }
         try { $hb = [Security.Cryptography.SHA256]::Create().ComputeHash([IO.File]::ReadAllBytes($fp)) } catch { Die-C not_found "沒有這個檔（或讀不了）：$x" }
-        $wt = 'review:' + (-join ($hb[0..3] | ForEach-Object { $_.ToString('x2') })); $script:Rvf = Split-Path -Leaf $x
+        $wt = 'review:' + (-join ($hb | ForEach-Object { $_.ToString('x2') })); $script:Rvf = Split-Path -Leaf $x
         for ($k = 0; $k -lt $rest.Count - 1; $k++) { if ([string]$rest[$k] -ceq '--wait') { $rest[$k + 1] = $wt } } }
     if ($on -and $on -cne (Office-Get 'machine')) { $script:TaskOn = $on }   # (--on this machine itself: here)
     $far = -not $env:KIT_TASKS_HERE -and ($script:TaskOn -or (Office-Get 'tasks'))   # the cards are on another machine: kit task there

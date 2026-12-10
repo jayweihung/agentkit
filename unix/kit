@@ -4540,7 +4540,7 @@ cmd_pending() { # kit pending | kit pending add "<what>" [--id ID] [--pid PID | 
     elif [ -z "$keep" ] && ! far_tab "${KIT_TAB:-}"; then a=$(agent_pid); pid=${a%% *}; fi    # none found (a service, Codex's sandbox), a tab on another machine (pend_far; no folder or processes here): kept until done
     if [ -n "${a:-}" ] || [ -z "$pid" ]; then here_tab; else here_tab "$pid"; fi
     # (jay 12/10: 「要我決定，至少說是哪個任務」) a question for jay names its card: --task N, or the card this tab took; none: --no-task "why"
-    [ -n "$nt" ] || { task_here "$tk"; [ -n "$TN" ]; } || die_c usage "要站長決定的題要寫是哪張卡：加 --task <卡號>（這個決定屬於哪張卡）；真的沒有卡（例如整台機器的事），加 --no-task \"為什麼\""
+    [ -n "$nt" ] || [ -z "${HC_TERMINAL_ID:-}" ] || { task_here "$tk"; [ -n "$TN" ]; } || die_c usage "要站長決定的題要寫是哪張卡：加 --task <卡號>（這個決定屬於哪張卡）；真的沒有卡（例如整台機器的事），加 --no-task \"為什麼\""
     mkdir -p "$PEND_DIR" 2>/dev/null; [ -w "$PEND_DIR" ] || die_c no-write "寫不進 $PEND_DIR"
     pend_prune
     case $text in ?*：*) lab=${text%%：*};; 驗收*) lab=驗收;; *) lab="";; esac   # its label: 驗收, 要你按, 要你同意 … (before the first ：)
@@ -5354,7 +5354,7 @@ task_wait() { # task_wait K : a wait line for action K on $TF (wait_spec's WKIND
     TT_AT=$now task_add wait "$WKIND:$WKEY" "$1|$dl"   # the line's time and the eta from one clock read
     [ -z "$om" ] || task_add notice "行動 #$1 等的 $(wait_show "$om") 到了，改等 $(wait_show "$WKIND:$WKEY")" ""   # (#188: what came, passed over with a new wait: seen on the card)
     [ "$WKIND" != review ] || task_add set "$WKEY$(t=$(sha_tree "$WKEY"); printf '%s' "${t:+ $t}")" sent                # waiting for a review of it: the sha sent for review
-    [ "$WKIND" != review ] || [ -z "${RVF:-}" ] || task_add notice "送審的檔 ${RVF} 的 sha256 前 8 碼是 ${WKEY}：審的格回「${WKEY} 給過」才算過（#275）" ""
+    [ "$WKIND" != review ] || [ -z "${RVF:-}" ] || task_add notice "送審的檔 ${RVF} 的 sha256 是 ${WKEY}：審的格回「${WKEY} 給過」（整串 64 碼）才算過（#275）" ""
     if [ "$WKIND" = act ]; then                                        # that action done before this wait: met now (its drop: drop)
         local r; r=$(LC_ALL=C awk -F'\t' -v k="${WKEY#*#}" '$1 ~ /^[0-9]+$/ && NF >= 5 && $2 == "actdone" && $6 + 0 == k { print (index($7, "不做：") == 1 ? "drop" : "done") " " $1; exit }' "$TASK_DIR/${WKEY%%#*}.tsv" 2>/dev/null)
         [ -z "$r" ] || { task_add met "設等待前就做完了：$(wait_show "act:$WKEY")" "$1|${r% *}"; WSAY="；已經$( [ "${r% *}" = drop ] && echo 收掉 || echo 做完)了（$(wait_hm "${r#* }")），不用等，現在就做"; }
@@ -5383,9 +5383,9 @@ task_sha() { # task_sha [SHA] : TSHA, a commit (7 to 40 hex; none: this folder's
     TSHA=$(printf '%s' "${f:-$v}" | tr 'A-F' 'a-f'); TTREE=${t:-$(sha_tree "$TSHA")}
 }
 str_hash() { if command -v sha256sum >/dev/null 2>&1; then sha256sum; else shasum -a 256; fi | cut -c1-16; }   # str_hash : stdin's sha256, its first 16
-file_hash() { # file_hash PATH : the first 8 of its sha256
+file_hash() { # file_hash PATH [N] : the first N (8) of its sha256
     [ -f "$1" ] && [ -r "$1" ] || die_c not_found "沒有這個檔（或讀不了）：$1"
-    if command -v sha256sum >/dev/null 2>&1; then sha256sum < "$1"; else shasum -a 256 < "$1"; fi | cut -c1-8
+    if command -v sha256sum >/dev/null 2>&1; then sha256sum < "$1"; else shasum -a 256 < "$1"; fi | cut -c1-"${2:-8}"
 }
 task_shas() { # task_shas sent|reviewed|live : S1 T1 (the sha, its tree; --file: file:<hash>), F1 FT1 (--from: the PR head squashed into it), mc (live: this machine when none),
     # HOW (read: kit read it itself, --read a repo or a file; else empty: reported)
@@ -5895,8 +5895,8 @@ cmd_task() { # kit task new|list|show|say|set|take|done|act|meet|stopcheck ... (
     [ -z "$SH" ] || [ "$sub" = say ] || { [ "$sub" = act ] && [ $np = 3 ] && [ "$p3" = done ]; } || die_c usage "--shot 只給 kit task act N K done 和 kit task say"
     [ "$sub:$np:$p3:$dd" != act:3:drop: ] || task_why "$wy"         # (a drop: its reason checked here, before it is sent to the cards' machine)
     [ -z "$pf" ] || proof_ev "$pf"                                   # (its files: here, before it is sent to the cards' machine)
-    case $sub:$wt in act:review:*) x=${wt#review:}; case $x in ""|*[!0-9a-fA-F]*)   # (#275) --wait review:<a file>: its sha256 (the first 8), read here; a 給過 has to name it
-        wt=review:$(file_hash "$x"); RVF=${x##*/}; k=0; while [ $k -lt ${#args[@]} ]; do [ "${args[$k]}" != --wait ] || args[$((k + 1))]=$wt; k=$((k + 1)); done;; esac;; esac
+    case $sub:$wt in act:review:*) x=${wt#review:}; case $x in ""|*[!0-9a-fA-F]*)   # (#275) --wait review:<a file>: its whole sha256, read here; a 給過 has to name all 64 (t1h 12/10: 8 can be forged in minutes)
+        wt=review:$(file_hash "$x" 64); RVF=${x##*/}; k=0; while [ $k -lt ${#args[@]} ]; do [ "${args[$k]}" != --wait ] || args[$((k + 1))]=$wt; k=$((k + 1)); done;; esac;; esac
     [ -z "$on" ] || [ "$on" = "$(office_get machine)" ] || TASK_ON=$on       # (--on this machine itself: here)
     [ -n "${KIT_TASKS_HERE:-}" ] || [ -z "${TASK_ON:-}$(office_get tasks)" ] || far=1   # the cards are on another machine: kit task there
     if [ -n "$far" ] && [ "$sub" != stopcheck ]; then
@@ -8085,7 +8085,7 @@ task_review_met() { # task_review_met SPEAKER : what was just said on card $TN (
     o=$(task_open | awk -F'\t' 'index($3, "review:") == 1')
     [ -n "$o" ] || return 0
     k=$(printf '%s\n' "$TX" | LC_ALL=C grep -oE '[0-9A-Za-z]+' | tr 'A-F' 'a-f' | LC_ALL=C awk -v w="$(printf '%s\n' "$o" | cut -f3 | cut -c8- | tr '\n' ' ')" '
-        BEGIN { n = split(w, W, " ") } length($0) >= 7 && length($0) <= 40 && !/[^0-9a-f]/ { for (i = 1; i <= n; i++) if (index(W[i], $0) == 1 || index($0, W[i]) == 1) K[W[i]] = 1 }
+        BEGIN { n = split(w, W, " ") } length($0) >= 7 && length($0) <= 64 && !/[^0-9a-f]/ { for (i = 1; i <= n; i++) if (length(W[i]) == 64 ? $0 == W[i] : (index(W[i], $0) == 1 || index($0, W[i]) == 1)) K[W[i]] = 1 }   # (a file sent for review: its whole sha256 only)
         END { for (x in K) { c++; y = x }; if (c == 1) print y }')   # (two different ones named: which passed is not clear, none sent)
     [ -n "$k" ] || return 0
     case $TX in 巡邏：*|"["*"] 巡邏："*) return 0;; esac                            # kit's own patrol ("等 review:<sha> 過了預計時間"), not a verdict

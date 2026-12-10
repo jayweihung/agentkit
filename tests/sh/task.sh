@@ -1666,8 +1666,8 @@ ea() { # ea KIT... : waits on another action; then a file sent for review; then 
       awk -F'\t' '$2 == "met" { print 2, $6 }' "$AGENTKIT_CONFIG/notes/tasks/2.tsv"
       printf 'x' > a.html; KIT_TAB=t1 "$@" task new "審檔" >/dev/null 2>&1; KIT_TAB=t1 "$@" task act 3 "等審" --wait review:a.html >/dev/null 2>&1
       KIT_TAB=t1 "$@" task act 3 "等審 2" --wait review:nope.html >/dev/null 2>&1 || echo "no file: refused"
-      h=$(printf 'x' | shasum -a 256 | cut -c1-8); grep -c "	set	.*	$h	sent$" "$AGENTKIT_CONFIG/notes/tasks/3.tsv"; grep -c "回「$h 給過」" "$AGENTKIT_CONFIG/notes/tasks/3.tsv"
-      KIT_TAB=t9 "$@" task say 3 "給過" >/dev/null 2>&1; KIT_TAB=t9 "$@" task say 3 "$h 給過" >/dev/null 2>&1; awk -F'\t' '$2 == "met" { print 3, $6 }' "$AGENTKIT_CONFIG/notes/tasks/3.tsv"
+      h=$(printf 'x' | shasum -a 256 | cut -c1-64); grep -c "	set	.*	$h	sent$" "$AGENTKIT_CONFIG/notes/tasks/3.tsv"; grep -c "回「$h 給過」" "$AGENTKIT_CONFIG/notes/tasks/3.tsv"
+      KIT_TAB=t9 "$@" task say 3 "給過" >/dev/null 2>&1; KIT_TAB=t9 "$@" task say 3 "${h:0:8} 給過" >/dev/null 2>&1; KIT_TAB=t9 "$@" task say 3 "$h 給過" >/dev/null 2>&1; awk -F'\t' '$2 == "met" { print 3, $6 }' "$AGENTKIT_CONFIG/notes/tasks/3.tsv"
       for x in "要你按：打開說明頁按裡面的鈕|" "要你按：打開說明頁按裡面的鈕|--by-hand|只有他的帳號能登" "要你按：打開說明頁按裡面的鈕|--step|按同意|--open|https://example.com/p.html" "要你同意：說明頁的做法|--choice|可以|--choice|不行" "要你看：說明頁的設計稿|"; do
           IFS='|' read -r t a b c d e <<< "$x"
           if o=$("$@" pending add --no-task t --keep "$t" --page https://example.com/p.html ${a:+"$a"} ${b:+"$b"} ${c:+"$c"} ${d:+"$d"} ${e:+"$e"} 2>&1); then printf 'ok '; else printf 'no '; fi; case $o in *"做成 --step"*) printf 'msg ';; esac
@@ -1675,7 +1675,7 @@ ea() { # ea KIT... : waits on another action; then a file sent for review; then 
 }
 ea1=$(ea "$KIT")
 ea0=$(printf '%s\n' 1 "reply: 0" "1 2|done" "2 1|done" "no card: refused" "2 1|done" "2 2|drop" "2 3|done" "no file: refused" 1 1 "3 1|ok" "no msg ok ok ok ok ")
-check "--wait act:<card>#<action> (act:#K this card): 等 #N 行動 k 做完; a reply does not meet it, its done (done) or drop (drop) does, one done before the wait now; no such action: refused; --wait review:<file>: its sha256 sent on the card, only a 給過 naming it passes; 要你按 with only a page: refused, --by-hand, --step --open, choices, 要你看: posted" 'same "$ea1" "$ea0"'
+check "--wait act:<card>#<action> (act:#K this card): 等 #N 行動 k 做完; a reply does not meet it, its done (done) or drop (drop) does, one done before the wait now; no such action: refused; --wait review:<file>: its whole sha256 sent on the card, only a 給過 naming all 64 (not 8) passes; 要你按 with only a page: refused, --by-hand, --step --open, choices, 要你看: posted" 'same "$ea1" "$ea0"'
 if [ -n "$PWSH" ]; then ea2=$(ea "$PWSH" -NoProfile -File "$HERE/../windows/kit.ps1")
     check "kit.ps1 act: waits, review:<file>, 要你按 with only a page: the same" 'same "$ea2" "$ea1"'; fi
 eb() { # eb : reviewer=t2 stuck (hc: blocked): patrol gives its open action to reviewer.backup=t9, says so on the card; t2 back: told once
@@ -1694,12 +1694,13 @@ ec() { # ec KIT... : a question on card 1 (title, channel) and one on no card: t
       "$@" task new "手機上的卡" --channel ops >/dev/null 2>&1; "$@" task set 1 title "改過的卡名" >/dev/null 2>&1
       "$@" pending add --keep --id tt1 --task 1 "要你同意：看得到卡名" --choice 可以 --choice 不行 >/dev/null 2>&1; "$@" pending add --no-task t --keep --id tt2 "要你同意：沒有卡" --choice 可以 >/dev/null 2>&1
       "$@" pending --json 2>/dev/null | python3 -Ic "import json,sys;d=json.load(sys.stdin);print(sorted((p['id'],p['task'],p['task_title'],p['task_channel'],p['no_task']) for p in d['pending']))"
-      o=$("$@" pending add --keep --id tt3 "要你決定：哪張卡都不是" --choice 好 2>&1) && echo "no card: posted" || case $o in *"--task <卡號>"*"--no-task"*) echo "no card: refused";; *) echo "no card: other";; esac
+      o=$(HC_TERMINAL_ID=t9 "$@" pending add --keep --id tt3 "要你決定：哪張卡都不是" --choice 好 2>&1) && echo "no card: posted" || case $o in *"--task <卡號>"*"--no-task"*) echo "no card: refused";; *) echo "no card: other";; esac
       "$@" pending add --keep --id tt4 --task 1 --no-task "兩個都給" "要你決定：x" --choice 好 >/dev/null 2>&1 || echo "both: refused"
+      "$@" pending add --keep --id tt5 "要你決定：腳本掛的（不在格裡）" --choice 好 >/dev/null 2>&1 && echo "script: posted"; "$@" pending done tt5 >/dev/null 2>&1
       o=$("$@" pending 2>/dev/null); printf '%s\n' "$o" | grep "^tt1："; printf '%s\n' "$o" | grep -x "  沒有卡：t" )
 }
 ec1=$(ec "$KIT")
-check "pending --json: a question on a card has task_title, task_channel from it (the newest title); none: null (#283); a question for jay with no card (no --task, no taken card): refused, says --task / --no-task; --no-task: posted, its why shown; both: refused; kit pending: #N 卡名： in front" '[ "$(printf "%s\n" "$ec1" | sed -n 1p)" = "[('"'"'tt1'"'"', 1, '"'"'改過的卡名'"'"', '"'"'ops'"'"', None), ('"'"'tt2'"'"', None, None, None, '"'"'t'"'"')]" ] && [ "$(printf "%s\n" "$ec1" | sed -n 2,3p)" = "$(printf "no card: refused\nboth: refused")" ] && printf "%s\n" "$ec1" | grep -q "^tt1：#1 改過的卡名：要你同意：看得到卡名（" && printf "%s\n" "$ec1" | grep -qx "  沒有卡：t"'
+check "pending --json: a question on a card has task_title, task_channel from it (the newest title); none: null (#283); a question for jay with no card (no --task, no taken card) from an agent's tab: refused (a script outside a tab: posted), says --task / --no-task; --no-task: posted, its why shown; both: refused; kit pending: #N 卡名： in front" '[ "$(printf "%s\n" "$ec1" | sed -n 1p)" = "[('"'"'tt1'"'"', 1, '"'"'改過的卡名'"'"', '"'"'ops'"'"', None), ('"'"'tt2'"'"', None, None, None, '"'"'t'"'"')]" ] && [ "$(printf "%s\n" "$ec1" | sed -n 2,4p)" = "$(printf "no card: refused\nboth: refused\nscript: posted")" ] && printf "%s\n" "$ec1" | grep -q "^tt1：#1 改過的卡名：要你同意：看得到卡名（" && printf "%s\n" "$ec1" | grep -qx "  沒有卡：t"'
 if [ -n "$PWSH" ]; then ec2=$(ec "$PWSH" -NoProfile -File "$HERE/../windows/kit.ps1")
     check "kit.ps1 pending --json task_title, task_channel: the same (#283)" '[ "$ec2" = "$ec1" ]'; fi
 eb1=$(eb)
