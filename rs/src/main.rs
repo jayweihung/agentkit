@@ -42,6 +42,9 @@ fn main() {
     if raw.len() >= 2 && raw[0] == b"office" && matches!(raw[1].as_slice(), b"say" | b"report" | b"metrics") {
         std::process::exit(kit_rs::task_w::office_w::main(&raw[1], &raw[2..])); // writes (and the morning report, the numbers): its words straight out; 3: bash's
     }
+    if raw.len() >= 2 && raw[0] == b"channel" && matches!(raw[1].as_slice(), b"set" | b"join" | b"leave" | b"say") {
+        std::process::exit(kit_rs::task_w::chan::chan_main(&raw[1], &raw[2..])); // writes: their words straight out; 3: bash's
+    }
     if raw.len() >= 2 && raw[0] == b"channel" && raw[1] == b"reply" {
         std::process::exit(kit_rs::task_w::chan::reply_main(&raw[2..])); // a write: its words straight out; 3: bash's
     }

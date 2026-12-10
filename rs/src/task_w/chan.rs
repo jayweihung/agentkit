@@ -87,3 +87,395 @@ fn reply(r: &mut Run, nm: &[u8], p2: &[u8], w3: &[u8]) -> R<()> {
     }
     Ok(())
 }
+
+const CUSE: &str = "用法：kit channel list [--agent agent] [--json] | kit channel set <頻道> [--repo repo]... [--agent agent]... [--lead agent] [--json] | kit channel join|leave <頻道> --agent agent... [--json] | kit channel say <頻道> \"一句話\" [--file 路徑]... [--for 格子] [--json] | kit channel reply <頻道> <訊息編號> \"回答\" [--json] | kit channel show <頻道> [--limit 則數] [--json]";
+fn cusage<T>() -> R<T> {
+    die("usage", CUSE.as_bytes().to_vec())
+}
+
+/// chan_add LIST LIST : a,b + b,c = a,b,c (each once, blank ones out)
+fn list_add(a: &[u8], b: &[u8]) -> B {
+    let mut v: Vec<&[u8]> = Vec::new();
+    for x in a.split(|&c| c == b',' || c == b'\n').chain(b.split(|&c| c == b',' || c == b'\n')) {
+        if !blank(x) && !v.contains(&x) {
+            v.push(x);
+        }
+    }
+    v.join(&b',')
+}
+/// chan_del LIST LIST : a,b,c - b = a,c
+fn list_del(a: &[u8], d: &[u8]) -> B {
+    let x = bb!(",", d, ",");
+    a.split(|&c| c == b',' || c == b'\n').filter(|y| !blank(y) && !has(&x, &bb!(",", y, ","))).collect::<Vec<_>>().join(&b',')
+}
+
+/// kit channel set|join|leave|say ARGS (the words after it): its exit code; 3: not done here (nothing written or said)
+pub fn chan_main(sub: &[u8], args: &[B]) -> i32 {
+    let conf = match std::env::var_os("AGENTKIT_CONFIG").filter(|v| !v.is_empty()) {
+        Some(v) => PathBuf::from(v),
+        None => PathBuf::from(std::env::var_os("HOME").unwrap_or_default()).join(".config/agentkit"),
+    };
+    let sh = Sh::new(conf);
+    let json = args.iter().take_while(|a| a.as_slice() != b"--").any(|a| a == b"--json");
+    if env("KIT_TASKS_HERE").is_empty() && !sh.office_get("tasks").is_empty() {
+        // the channels live with the cards: kit channel there
+        let a: Vec<B> = [b"channel".to_vec(), sub.to_vec()].into_iter().chain(args.iter().cloned()).collect();
+        return far::far_kit(&sh, &a, json);
+    }
+    if sub == b"say" && sh.here_tab().is_none() {
+        #[cfg(unix)]
+        {
+            use std::os::unix::ffi::OsStrExt;
+            std::env::set_var("KIT_RS_TOP", std::ffi::OsStr::from_bytes(&crate::hook::top_of_parents()));
+        }
+    }
+    let mut r = Run::new(&sh, !env("QUIET").is_empty(), false);
+    r.json = json;
+    crate::sh::json_out(json);
+    match chan_cmd(&mut r, sub, args) {
+        Ok(()) => 0,
+        Err(Stop::Bail(c)) => fallback(c),
+        Err(Stop::Exit(c)) => c,
+        Err(Stop::Die(c, m)) => {
+            put(true, &bb!("kit: ", m, "\n"));
+            if json {
+                put(false, &bb!("{\"error\": {\"code\": ", json_s(c.as_bytes()), ", \"message\": ", json_s(&m), "}}\n"));
+            }
+            1
+        }
+    }
+}
+
+fn chan_cmd(r: &mut Run, sub: &[u8], args: &[B]) -> R<()> {
+    let (mut dd, mut np) = (false, 0);
+    let (mut nm, mut w2) = (B::new(), B::new());
+    let (mut rp, mut ag, mut ld, mut fl, mut fo) = (B::new(), B::new(), B::new(), B::new(), B::new());
+    let (mut ra, mut lg) = (false, false);
+    let who_ok = |x: &[u8]| Run::task_who(x);
+    let mut i = 0;
+    while i < args.len() {
+        let a = args[i].as_slice();
+        i += 1;
+        let next = args.get(i).cloned();
+        if !dd {
+            match (sub, a) {
+                (_, b"--json") => continue,
+                (b"say", b"--") => {
+                    dd = true;
+                    continue;
+                }
+                (b"say", b"--file") => {
+                    let f = next.unwrap_or_default();
+                    let m = std::fs::metadata(p(&f));
+                    if args.get(i).is_none() || !m.is_ok_and(|m| m.is_file()) || std::fs::File::open(p(&f)).is_err() {
+                        return die("not_found", bb!("沒有這個檔（或讀不了）：", f));
+                    }
+                    if f.iter().any(|&c| c == 0x1f || c == b'\t' || c == b'\n') {
+                        return die("usage", bb!("檔名不能有 tab、換行：", f));
+                    }
+                    let x = if f.starts_with(b"/") { f } else { bb!(pwd(), "/", f) };
+                    if !fl.is_empty() {
+                        fl.push(0x1f);
+                    }
+                    fl.extend_from_slice(&x);
+                    i += 1;
+                    continue;
+                }
+                (b"set", b"--repo") => {
+                    let x = next.unwrap_or_default();
+                    if args.get(i).is_none() || !valid_name(&x) {
+                        return die("usage", bb!("repo 名稱只能有小寫英文字母、數字、-（git repo 資料夾的名字）：", x));
+                    }
+                    rp = list_add(&rp, &x);
+                    ra = true;
+                    i += 1;
+                    continue;
+                }
+                (b"say", b"--for") => {
+                    let x = next.unwrap_or_default();
+                    let tab = !x.is_empty() && x[0] != b'.' && x[0] != b'-' && x.iter().all(|&c| c.is_ascii_alphanumeric() || b"._-".contains(&c)) && x.len() <= 64;
+                    if args.get(i).is_none() || !(who_ok(&x) || tab) {
+                        return die("usage", bb!("--for 只能是格子、機器/格子或 agent 名稱：", x));
+                    }
+                    fo = x;
+                    i += 1;
+                    continue;
+                }
+                (b"set", b"--lead") => {
+                    let x = next.unwrap_or_default();
+                    if args.get(i).is_none() || !who_ok(&x) {
+                        return die("usage", bb!("agent 只能是 agent 名稱、格子或 機器/格子：", x));
+                    }
+                    ld = x;
+                    lg = true;
+                    i += 1;
+                    continue;
+                }
+                (b"set" | b"join" | b"leave", b"--agent") => {
+                    let x = next.unwrap_or_default();
+                    if args.get(i).is_none() || !who_ok(&x) {
+                        return die("usage", bb!("agent 只能是 agent 名稱、格子或 機器/格子：", x));
+                    }
+                    ag = list_add(&ag, &x);
+                    ra = true;
+                    i += 1;
+                    continue;
+                }
+                (_, x) if x.starts_with(b"-") => return cusage(),
+                _ => {}
+            }
+        }
+        np += 1;
+        if np == 1 {
+            nm = a.to_vec();
+        }
+        if np >= 2 {
+            if !w2.is_empty() {
+                w2.push(b' ');
+            }
+            w2.extend_from_slice(a);
+        }
+    }
+    if sub != b"say" {
+        if np != 1 {
+            return cusage();
+        }
+        if !valid_name(&nm) {
+            return die("usage", bb!("頻道名稱只能有小寫英文字母、數字、-：", nm));
+        }
+        if sub != b"set" && ag.is_empty() {
+            return cusage();
+        }
+        let k = crate::Kit { conf: r.sh.conf.clone(), now: 0.0 };
+        let x = crate::office::chan_conf(&k).get(&nm).cloned();
+        let [xr, xa, xl] = x.clone().unwrap_or_default();
+        let mut cur = xa;
+        if ld.is_empty() {
+            ld = xl;
+        }
+        match sub {
+            b"set" => {
+                if ra || !lg {
+                    cur = ag.clone();
+                } else {
+                    rp = xr;
+                }
+            }
+            b"join" => {
+                rp = xr;
+                cur = list_add(&cur, &ag);
+            }
+            _ => {
+                if x.is_none() {
+                    return die("not_found", bb!("沒有頻道 #", nm, "（打 kit channel list 看有哪些）"));
+                }
+                rp = xr;
+                cur = list_del(&cur, &ag);
+            }
+        }
+        chan_put(r, &nm, &rp, &cur, &ld)?;
+        if r.json {
+            let pre = bb!("{\"name\": \"", nm, "\",");
+            for l in crate::office::chan_list(&k, true, b"") {
+                if has(&l, &pre) {
+                    r.out_json(l);
+                }
+            }
+            return Ok(());
+        }
+        let dot = |x: &[u8]| if x.is_empty() { "（沒有）".as_bytes().to_vec() } else { replace_all(x, b",", "、".as_bytes()) };
+        r.say(bb!("頻道 #", nm, "：repo ", dot(&rp), "；成員 ", dot(&cur)));
+        return Ok(());
+    }
+    // say: a question in the channel: kept, then to the one who answers
+    if np < 2 {
+        return cusage();
+    }
+    if !valid_name(&nm) {
+        return die("usage", bb!("頻道名稱只能有小寫英文字母、數字、-：", nm));
+    }
+    if blank(&w2) {
+        return cusage();
+    }
+    let (tx, _) = r.task_text(&w2, TASK_MAX, false)?;
+    let k = crate::Kit { conf: r.sh.conf.clone(), now: 0.0 };
+    let cl = crate::office::chan_lead(&k, r.sh, &nm);
+    // (for a in $(…): the names split at blanks; a glob character: bash's own way)
+    let mut names: Vec<B> = Vec::new();
+    let mut src = vec![cl.clone()];
+    if !fl.is_empty() {
+        src.extend(crate::office::chan_conf(&k).get(&nm).map(|v| v[1].split(|&c| c == b',').map(|x| x.to_vec()).collect::<Vec<_>>()).unwrap_or_default());
+    }
+    let mut seen: Vec<B> = Vec::new();
+    for x in src {
+        if blank(&x) || seen.contains(&x) {
+            continue;
+        }
+        seen.push(x.clone());
+        for w in x.split(|c| b" \t\n".contains(c)).filter(|w| !w.is_empty()) {
+            if w.iter().any(|c| b"*?[".contains(c)) {
+                return Err(Stop::Bail("office-usage"));
+            }
+            names.push(w.to_vec());
+        }
+    }
+    r.here_tab()?;
+    let extra = if fo.is_empty() { fl.clone() } else { bb!(fl, "\t", fo) };
+    r.chan_add(&nm, b"say", &tx, &extra)?;
+    let id = n(r.chan_msgs(&nm).len());
+    let (mut lt, mut x, mut ok) = (B::new(), b"failed".to_vec(), false);
+    let me: B = if !r.hagent.is_empty() { r.hagent.clone() } else if !r.htab.is_empty() { r.htab.clone() } else { "使用者".as_bytes().to_vec() };
+    let key = bb!("chan:", nm, ":", id);
+    for a in &names {
+        let Some(t) = r.sh.agent_tab(a) else {
+            if *a == cl {
+                r.warn(bb!("負責 #", nm, " 的 ", cl, " 沒有格子：記下了，沒送（kit tab bind，或 kit channel set ", nm, " --lead …）"));
+            } else {
+                r.warn(bb!("#", nm, " 的 ", a, " 沒有格子：沒送"));
+            }
+            continue;
+        };
+        if *a == cl {
+            lt = t.clone();
+        }
+        if t == r.htab {
+            continue;
+        }
+        let mut w = B::new();
+        for f in fl.split(|&c| c == 0x1f).filter(|f| !f.is_empty()) {
+            let pth = if r.hc_here() { put_path(&r.sh.hc(&[b"put", &t, f]).1) } else { B::new() };
+            if !pth.is_empty() {
+                if !w.is_empty() {
+                    w.extend_from_slice("、".as_bytes());
+                }
+                w.extend_from_slice(&pth);
+            } else {
+                r.warn(bb!("沒把 ", last_part(f), " 送到 ", t, "（hc put）"));
+            }
+        }
+        let msg = bb!(
+            "[#", nm, "] ", me,
+            if fo.is_empty() { B::new() } else { bb!("（代 ", fo, "）") },
+            " 問：", tx,
+            if w.is_empty() { B::new() } else { bb!("（附檔：", w, "）") },
+            "（回：kit channel reply ", nm, " ", id, " '…'）"
+        );
+        let cs = chan_send(r, &t, &msg, &key, "");
+        if cs != b"failed" {
+            if *a == cl {
+                ok = true;
+            }
+        } else {
+            r.warn(bb!("沒送到 ", t, "（已經記在 #", nm, " 了）"));
+        }
+        if *a == cl {
+            x = cs;
+        }
+    }
+    let (mut ag, mut t) = (cl.clone(), lt.clone());
+    chan_add_as(r, &nm, &x, &id, &cl, &lt)?; // where it went (kept: show --json's delivered)
+    let (ob, bok) = r.sh.boss();
+    if x == b"failed" && r.hagent.is_empty() && r.htab.is_empty() && bok && ob != cl {
+        // yours and the lead did not get it: to the supervisor now, not at the patrol
+        ag = ob.clone();
+        t = r.sh.agent_tab(&ob).unwrap_or_default();
+        x = if !t.is_empty() {
+            // (#305: typed now, even while it works)
+            chan_send(r, &t, &bb!("[#", nm, "] 站長問：", tx, "（負責的 ", cl, " 沒收到，請你回或轉給人；回：kit channel reply ", nm, " ", id, " '…'）"), &key, "now")
+        } else {
+            b"failed".to_vec()
+        };
+        chan_add_as(r, &nm, &x, &id, &ob, &t)?;
+    }
+    if r.json {
+        r.out_json(bb!("{\"channel\": ", json_s(&nm), ", \"id\": ", id, ", \"lead\": ", json_s(&cl), ", \"sent\": ", if ok { "true" } else { "false" }, ", \"delivered\": {\"to\": ", json_s(&ag), ", \"tab\": ", json_or_null(&t), ", \"state\": \"", x, "\"}}"));
+    } else {
+        let s1 = if ok { bb!("，送到了（", lt, if x == b"queued" { "，對方在忙，排隊中" } else { "" }, "）") } else { "，沒送到".as_bytes().to_vec() };
+        let s2 = if ag == cl { B::new() } else if x == b"failed" { bb!("，也沒送到主管 ", ag) } else { bb!("，改送主管 ", ag, "（", t, "）") };
+        r.say(bb!("記在 #", nm, "（訊息 #", id, "），負責的是 ", cl, s1, s2));
+    }
+    Ok(())
+}
+
+/// a deliver line on channel NM's log: STATE, the message's ID, as A and T's (task_add deliver STATE ID A T)
+fn chan_add_as(r: &mut Run, nm: &[u8], st: &[u8], id: &[u8], a: &[u8], t: &[u8]) -> R<()> {
+    let cf = r.sh.conf.join("notes/channels").join(p(&bb!(nm, ".tsv")));
+    let tf = std::mem::replace(&mut r.tf, cf);
+    let x = r.add(b"deliver", st, id, Some((a, t)), b"");
+    r.tf = tf;
+    x
+}
+
+/// sed -n 's/.*"path": *"\([^"]*\)".*/\1/p' | head -n 1 : the path hc put says it put the file at
+fn put_path(o: &[u8]) -> B {
+    for l in o.split(|&c| c == b'\n') {
+        let mut best: Option<B> = None;
+        let mut i = 0;
+        while let Some(j) = index_of(&l[i..], b"\"path\":") {
+            let st = i + j + 7;
+            let k = st + l[st..].iter().take_while(|&&c| c == b' ').count();
+            if l.get(k) == Some(&b'"') {
+                if let Some(e) = l[k + 1..].iter().position(|&c| c == b'"') {
+                    best = Some(l[k + 1..k + 1 + e].to_vec());
+                }
+            }
+            i = st;
+        }
+        if let Some(b) = best {
+            return b;
+        }
+    }
+    B::new()
+}
+
+/// chan_send TAB TEXT KEY TIER : sent (it was idle: typed now), queued (busy: typed when its turn ends), failed (no such tab, hc not
+/// there or did not take it)
+fn chan_send(r: &Run, t: &[u8], m: &[u8], key: &[u8], tier: &str) -> B {
+    if !r.hc_here() {
+        return b"failed".to_vec();
+    }
+    let (_, o, _) = r.sh.hc(&[b"get", t, b"--json"]);
+    let (mut pid, mut st) = (B::new(), B::new());
+    for (k, v) in crate::sh::leaves(&o) {
+        if k.len() == 1 && k[0] == b"pid" {
+            pid = v;
+        } else if (k.len() == 2 && k[0] == b"status" && k[1] == b"state") || (k.len() == 1 && k[0] == b"status") {
+            st = crate::office::unq(&v);
+        }
+    }
+    if pid.is_empty() || !r.sh.tell_tier(tier, t, m, Some(key), None) {
+        return b"failed".to_vec();
+    }
+    if st == b"working" || st == b"busy" {
+        b"queued".to_vec()
+    } else {
+        b"sent".to_vec()
+    }
+}
+
+/// kit channel set|join|leave : office.conf's channel.NAME lines (the other lines kept as they are; no LEAD: no lead= line)
+fn chan_put(r: &Run, nm: &[u8], rp: &[u8], ag: &[u8], ld: &[u8]) -> R<()> {
+    let f = r.sh.conf.join("office.conf");
+    let _ = std::fs::create_dir_all(&r.sh.conf);
+    let mut o = B::new();
+    if let Ok(d) = std::fs::read(&f) {
+        let pf = bb!("channel.", nm, ".");
+        for l in lines(&d) {
+            let x = l.strip_suffix(b"\r").unwrap_or(l);
+            if [&b"repos="[..], b"agents=", b"lead="].iter().any(|k| x.starts_with(&bb!(pf, k))) {
+                continue;
+            }
+            o.extend_from_slice(&bb!(l, "\n"));
+        }
+    }
+    o.extend_from_slice(&bb!("channel.", nm, ".repos=", rp, "\nchannel.", nm, ".agents=", ag, "\n"));
+    if !ld.is_empty() {
+        o.extend_from_slice(&bb!("channel.", nm, ".lead=", ld, "\n"));
+    }
+    let tmp = PathBuf::from(format!("{}.{}", f.display(), std::process::id()));
+    if std::fs::write(&tmp, &o).and_then(|_| std::fs::rename(&tmp, &f)).is_err() {
+        let _ = std::fs::remove_file(&tmp);
+        return die("no-write", bb!("寫不進 ", pb(&f)));
+    }
+    Ok(())
+}

@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 . "$(dirname "$0")/../lib.sh"
-# ---------- kit-rs (#291): kit office say, report, metrics leave the very bytes bash leaves ----------
+# ---------- kit-rs (#291): kit office say, report, metrics, kit channel set, join, leave, say leave the very bytes bash leaves ----------
 # kit-rs built here (or $KIT_RS); no cargo: skipped. Each step twice from the same state, through unix/kit: bash alone (KIT_RS=off)
 # and with kit-rs (handed over first), at a fixed time (a fake date, KIT_RS_NOW) in one of three time zones, a fake hc that logs
 # what it is asked: their stdout, stderr, exit code, hc's log and the whole state folder the same. The next step goes on from
@@ -27,7 +27,7 @@ case "$1 $2" in
     "get t7"|"get t8") echo '{"pid": 41, "foreground": {"name": "claude", "pid": 42}, "cwd": "/w", "status": "idle"}'; exit 0;;
     "get tb") echo '{"pid": 43, "status": "working"}'; exit 0;;
     get*) exit 3;;
-    "put t8 "*) echo '{"ok": true, "path": "/remote/inbox/a.txt"}'; exit 0;;
+    "put t8") echo '{"ok": true, "path": "/remote/inbox/a.txt"}'; exit 0;;
     "put "*) exit 1;;
     "send --json"*) case "$*" in *" t9 "*) echo 'error' >&2; exit 1;; esac; echo '{"queued":true}'; exit 0;;
     "exec "*) echo 'hc: not connected' >&2; exit 5;;
@@ -44,6 +44,8 @@ tl() { local IFS=$HT; printf '%s\n' "$*"; }
 S0="$T/ostate0"; TD="$S0/notes/tasks"; mkdir -p "$TD" "$S0/tabs/t7" "$S0/tabs/t8" "$S0/tabs/tb" "$S0/tabs/t9" "$T/files"
 printf 'agent\tdev\n' > "$S0/tabs/t7/tab.tsv"; printf 'agent\tqa\n' > "$S0/tabs/t8/tab.tsv"; printf 'agent\tboss\n' > "$S0/tabs/tb/tab.tsv"; printf 'agent\tboss9\n' > "$S0/tabs/t9/tab.tsv"
 printf 'machine=rsm\nboss=boss\nchannel.ops.repos=x,files\nchannel.ops.agents=dev,qa\nchannel.herdr.lead=qa\nchannel.herdr.agents=dev,rsm2/t3\n' > "$S0/office.conf"
+printf 'channel.crlf.agents=dev\r\nchannel.crlf.repos=a\r\n' >> "$S0/office.conf"
+mkdir -p "$S0/notes/channels"; { tl $((B0 - 100)) say dev t7 "舊問題" ""; tl $((B0 - 90)) reply qa t8 "回了" 1; tl $((B0 - 80)) deliver dev t7 sent 1; } > "$S0/notes/channels/ops.tsv"
 printf 'goal.build_min=20 dev 建置分鐘\ngoal.red=5 qa 紅燈數\ngoal.none=3 qa 沒量的\n' >> "$S0/office.conf"
 { tl "$Y0" new dev t7 "分工的卡" ops; tl $((Y0 + 1)) take dev t7 "" ""; tl $((Y0 + 2)) meet "" t7 "分工" "qa,dev"; tl $((Y0 + 3)) reply qa t8 "我做 A" ""
   tl $((Y0 + 4)) meet "" t7 "分工" "qa"; tl $((Y0 + 5)) meetend "" "" "好" 2; tl $((Y0 + 6)) reply qa t8 "晚了" ""
@@ -62,7 +64,7 @@ mkdir -p "$HOME/src/x"; ( cd "$HOME/src/x" && git init -q && for m in "A"$'\n\n'
     GIT_COMMITTER_DATE="@$((Y0 + 60))" GIT_AUTHOR_DATE="@$((Y0 + 60))" git -c user.name=t -c user.email=t@t commit -q --allow-empty -m "$m"; done )
 printf '早報第一行   \n\n第二行\t\n\n\n' > "$T/files/rep.txt"; printf '  \n\t\n' > "$T/files/blank.txt"; head -c 16001 /dev/zero | tr '\0' x > "$T/files/big.txt"
 printf 'a\0b\n' > "$T/files/nul.txt"; printf '行尾全形空白\343\200\200\n' > "$T/files/wide.txt"
-LONG=$(printf '很長的一段話，%.0s' $(seq 1 40))
+LONG=$(printf '很長的一段話，%.0s' $(seq 1 40)); LONG2=$(printf '很長的一段話，%.0s' $(seq 1 90))
 
 # ---------- the steps: "ENV;ENV|ARGS" (NOTAB: no tab; CONF=k=v: office.conf's k= that from this step on; DAY=N: N days later) ----------
 STEPS=(
@@ -123,6 +125,48 @@ STEPS=(
 "KIT_TAB=t7;CONF=tasks=far1|office|metrics|--days|3"
 "CONF=tasks=far1|office|metrics|--raw"
 "CONF=tasks=far1;KIT_TASKS_HERE=1|office|metrics|--raw"
+"KIT_TAB=t7|channel|say|ops|問 qa 一件事"
+"KIT_TAB=t8|channel|say|ops|qa 問 dev"
+"NOTAB|channel|say|ops|站長問的|--json"
+"NOTAB|channel|say|lonely|沒人的頻道"
+"CONF=channel.nolead.agents=ghost|channel|say|nolead|沒格子的負責人|--json"
+"CONF=channel.nolead.agents=ghost|channel|say|nolead|沒格子的負責人"
+"KIT_TAB=t8;CONF=channel.nolead.agents=ghost|channel|say|nolead|格子問的"
+"KIT_TAB=t7|channel|say|herdr|附檔|--file|rep.txt|--file|$T/files/blank.txt"
+"KIT_TAB=tb|channel|say|herdr|給 qa 的檔|--file|rep.txt|--json"
+"KIT_TAB=t7|channel|say|ops|代問|--for|t9|--json"
+"KIT_TAB=t7|channel|say|ops|代問|--for|home/t5"
+"KIT_TAB=t7|channel|say|ops|x|--file|nofile"
+"KIT_TAB=t7|channel|say|ops|x|--file"
+"KIT_TAB=t7|channel|say|ops|x|--for|.bad|--json"
+"KIT_TAB=t7|channel|say|ops"
+"KIT_TAB=t7|channel|say|ops|   "
+"KIT_TAB=t7|channel|say|Bad|x"
+"KIT_TAB=t7|channel|say|ops|--|-x 開頭|--json"
+"KIT_TAB=t7|channel|say|ops|x|--frob"
+"KIT_TAB=t7|channel|say|ops|$LONG2"
+"KIT_TAB=t9|channel|say|lonely|送不到的負責人"
+"KIT_TAB=t7;CONF=tasks=far1|channel|say|ops|遠端的頻道|--file|rep.txt"
+"NOTAB|channel|set|newch|--repo|r1|--repo|r2|--agent|dev|--agent|qa|--agent|dev"
+"NOTAB|channel|set|newch|--lead|qa|--json"
+"NOTAB|channel|set|newch|--lead|t8"
+"NOTAB|channel|set|newch"
+"NOTAB|channel|set|newch|--repo|Bad"
+"NOTAB|channel|set|newch|--agent|.x|--json"
+"NOTAB|channel|set|newch|--lead"
+"NOTAB|channel|set|Bad"
+"NOTAB|channel|set"
+"NOTAB|channel|set|a|b"
+"NOTAB|channel|set|ops|--lead|home/t5|--json"
+"NOTAB|channel|set|crlf|--agent|qa"
+"NOTAB|channel|set|ops|--|x"
+"NOTAB|channel|join|ops|--agent|t9|--agent|dev"
+"NOTAB|channel|join|ops"
+"NOTAB|channel|join|newch2|--agent|qa|--json"
+"NOTAB|channel|leave|ops|--agent|dev"
+"NOTAB|channel|leave|nosuch|--agent|qa"
+"NOTAB|channel|leave|ops|--agent|qa|--agent|t9|--json"
+"CONF=tasks=far1|channel|join|ops|--agent|qa"
 )
 ZS=(Asia/Taipei UTC America/Los_Angeles)
 P="$T/ostate"; SR="$T/osr"; cp -R "$S0" "$SR"
@@ -140,8 +184,8 @@ runk() { # runk MODE I ENVS ARGS... : one step on a copy of $SR at $P (MODE b: b
 nd=0; i=0
 for st in "${STEPS[@]}"; do
     i=$((i + 1)); IFS='|' read -r -a a <<< "$st"; e=${a[0]}; a=("${a[@]:1}")
-    runk b $i "$e" "${a[@]}"; k0=$(grep -c "^[0-9]* office" "$T/rs-exit"); runk r $i "$e" "${a[@]}"
-    [ "$(grep -c "^[0-9]* office" "$T/rs-exit")" -gt "$k0" ] || echo "  step $i ($st): not kit-rs's"
+    runk b $i "$e" "${a[@]}"; k0=$(grep -cE "^[0-9]* (office|channel) ${a[1]}" "$T/rs-exit"); runk r $i "$e" "${a[@]}"
+    [ "$(grep -cE "^[0-9]* (office|channel) ${a[1]}" "$T/rs-exit")" -gt "$k0" ] || echo "  step $i ($st): not kit-rs's"
     for x in b r; do grep -vx 'send --help' "$T/hc.$x" > "$T/hc.$x.n"; mv "$T/hc.$x.n" "$T/hc.$x"; done   # (kit-rs asks whether hc has --now: 新的一句話's tier, #305)
     if ! cmp -s "$T/o.b" "$T/o.r" || ! cmp -s "$T/e.b" "$T/e.r" || ! cmp -s "$T/c.b" "$T/c.r" || ! cmp -s "$T/hc.b" "$T/hc.r" || ! diff -r "$T/s.b" "$T/s.r" >/dev/null; then
         nd=$((nd + 1)); echo "  step $i differs ($st):"
@@ -151,12 +195,15 @@ for st in "${STEPS[@]}"; do
     rm -rf "$SR"; mv "$T/s.b" "$SR"
 done
 nb=$(awk '$1 == 3' "$T/rs-exit" | wc -l | tr -d ' ')
-echo "kit-rs office: ${#STEPS[@]} steps against bash, $nd differ; kit-rs said 3 to $nb"
-check "kit office say, report, metrics: kit-rs the bytes bash leaves (out, err, exit, hc's log, the state; ${#STEPS[@]} steps, $nd differ)" '[ $nd = 0 ]'
-check "kit-rs did them itself (but a report's text bash reads in its own way: NUL, a wide space at a line's end)" '[ "$(grep -c "^3 office" "$T/rs-exit")" = 2 ] && [ "$(grep -c "^[0-9]* office" "$T/rs-exit")" = ${#STEPS[@]} ]'
+echo "kit-rs office, channel: ${#STEPS[@]} steps against bash, $nd differ; kit-rs said 3 to $nb"
+check "kit office say, report, metrics, kit channel set, join, leave, say: kit-rs the bytes bash leaves (out, err, exit, hc's log, the state; ${#STEPS[@]} steps, $nd differ)" '[ $nd = 0 ]'
+check "kit-rs did them itself (but a report's text bash reads in its own way: NUL, a wide space at a line's end)" '[ "$(grep -c "^3 " "$T/rs-exit")" = 2 ] && [ "$(grep -cE "^[0-9]+ (office (say|report|metrics)|channel (set|join|leave|say))$" "$T/rs-exit")" = ${#STEPS[@]} ]'
 check "the morning report: kept, yesterday's commits with a card, the split meetings talked, the dropped actions; metrics measured once a day" 'grep -q "^-早報$" "$SR/notes/tasks/report.txt" && [ -s "$SR/notes/tasks/commits-2026-12-07.tsv" ] && grep -q "^x	2	3$" "$SR/notes/tasks/commits-2026-12-07.tsv" && grep -q "^2026-12-07	commit	" "$SR/office-metrics.tsv"'
 # (#305) 新的一句話 to the supervisor typed now, on an hc with tiers (bash's queued: the step's hc log compared on one without)
 rm -rf "$P"; cp -R "$S0" "$P"
 ( cd "$T/files" && KIT_TAB=t7 AGENTKIT_CONFIG="$P" HCLOG="$T/hc.now" KIT_RS_NOW=$B0 PATH="$FT:$F:$PATH" KIT_RS="$F/kit-rs" "$KIT" office say "分級" >/dev/null 2>&1 )
-check "kit office say by kit-rs: 新的一句話 to the supervisor --now on an hc with tiers (#305)" 'grep -q "^send --json --now tb .*新的一句話：分級。" "$T/hc.now"'
+printf 'channel.nolead.agents=ghost\n' >> "$P/office.conf"
+( cd "$T/files" && AGENTKIT_CONFIG="$P" HCLOG="$T/hc.now" KIT_RS_NOW=$B0 PATH="$FT:$F:$PATH" KIT_RS="$F/kit-rs" "$KIT" channel say nolead "沒人收" >/dev/null 2>&1
+  KIT_TAB=t7 AGENTKIT_CONFIG="$P" HCLOG="$T/hc.now" KIT_RS_NOW=$B0 PATH="$FT:$F:$PATH" KIT_RS="$F/kit-rs" "$KIT" channel say herdr "看檔" --file rep.txt >/dev/null 2>&1 )
+check "kit office say by kit-rs: 新的一句話 to the supervisor --now on an hc with tiers; kit channel say: 站長問 --now, a question to a cell queued as it was (#305), its file put there" 'grep -q "^send --json --now tb .*新的一句話：分級。" "$T/hc.now" && grep -q "^send --json --now tb .*站長問：沒人收" "$T/hc.now" && grep -q "^send --json --queue --key chan:herdr:1 t8 .*附檔：/remote/inbox/a.txt" "$T/hc.now" && grep -q "^put t8 $T/files/rep.txt$" "$T/hc.now" || { cut -c1-150 "$T/hc.now" >&2; false; }'
 finish

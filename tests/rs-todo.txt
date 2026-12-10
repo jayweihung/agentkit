@@ -14,7 +14,7 @@ describe, approve, export-self, run, install-deps, install-tool, init, uninstall
 [report-odd] office report: a text bash reads in its own way (NUL bytes, a line ending in a space past ASCII that sed's [[:space:]] may take in its locale, a folder for --file)
 [mine-clear] office mine --clear: kept by bash (kit-rs says 3; kit-rs has the list, --json, --cleared)
 [mine-expire] office mine: a question's --default whose time came: bash answers it (pend_expire) and lists the rest
-[office-usage] office mine, patrol, channel list|show: words kit-rs does not take (bash says them)
+[office-usage] office mine, patrol, channel list|show: words kit-rs does not take (bash says them); channel say: a member's name with a glob character (bash's for a in $(…) globs it)
 [check-odd] kit check, check_dirs: what bash reads in its own way (a name with a new line, a source folder with a space or *?[, a reference with . [ ] * ^ $ \, a word bash would glob against files here, more than one name twice, a folder it cannot read, no mcp.awk next to unix/kit)
 [list-json] kit list --json: worked out by bash (cmd_list_json, list_fields for --fields, its errors); kit-rs gives the one list_cached kept, when nothing it reads changed since
 [push-args] kit push: sending, --dry-run and its usage errors are bash's (kit-rs does --status and --auto; --auto has unix/kit's own kit push --to send each source)
@@ -30,4 +30,4 @@ kit sync, add, rm, new, collect, push (sending, --dry-run), files, open, used, t
 [hold-other] hold: words it does not take, no machine.yaml, an item no source has, state.tsv it cannot write (bash says why)
 [list-odd] kit list (the text one): a source line bash reads in its own way (empty, a word it would glob), no mcp.awk next to unix/kit, not set up (bash says it)
 task check-commit: no kit-rs of this commit, or it dies (not 0, 1, 2): unix/kit lets the commit through (a warning, a line in unchecked-commits.tsv with its tab); kit task stopcheck (text, or --hook with nothing else to block) checks that tab's by kit-rs once it is back, the others written back (unchecked_redo)
-hc send tiers (#305), the sends only bash has: when moved, kit channel's 站長問 --now (kit office say's 新的一句話 to the supervisor: kit-rs's, --now); kit channel's question to a cell as it is (an agent's message); tell_after's 「kit 剛從…拿掉…」 notices --digest (its /reload-plugins stays queued: a command typed in, not a notice to fold)
+hc send tiers (#305), the sends only bash has (kit office say's 新的一句話 to the supervisor and kit channel say's 站長問: kit-rs's, --now; its question to a cell as it is, an agent's message): tell_after's 「kit 剛從…拿掉…」 notices --digest (its /reload-plugins stays queued: a command typed in, not a notice to fold)

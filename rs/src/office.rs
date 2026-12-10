@@ -1146,7 +1146,7 @@ pub fn scan(what: &str) -> Option<B> {
 }
 
 /// HC_UNQ's unq: a JSON value's text as kit's awk reads it (a string unquoted, \n \t \r made those, \X X; null: empty)
-fn unq(s: &[u8]) -> B {
+pub(crate) fn unq(s: &[u8]) -> B {
     if !s.starts_with(b"\"") {
         return if s == b"null" { B::new() } else { s.to_vec() };
     }
