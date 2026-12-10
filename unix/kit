@@ -5355,6 +5355,9 @@ task_askwho() { # task_askwho K : action K waits ask:<a tab or agent>: that one 
     [ "$WKIND" = ask ] && [ ! -e "$PEND_DIR/$WKEY" ] || return 0
     t=$(task_agent_tab "$WKEY") || case $WKEY in t[0-9]*[!0-9a-z]*) return 0;; t[0-9]*) t=$WKEY;; *) return 0;; esac
     [ "$t" != "${H_TAB:-}" ] || return 0
+    x=$(LC_ALL=C awk -F'\t' -v k="$1" -v w="ask:$WKEY" -v t=$(( $(date +%s) - 3600 )) '$1 ~ /^[0-9]+$/ && NF >= 5 && $2 == "wait" { split($6, P, "|")
+        if (P[1] + 0 == k && $5 == w) { if (c && p >= t) y = 1; c = 1; p = $1 + 0 } } END { if (y) print 1 }' "$TF")
+    [ -z "$x" ] || return 0                                            # (the same wait set again within the hour: told then, not again; #152 action 65)
     x=$(LC_ALL=C awk -F'\t' -v k="$1" '$1 ~ /^[0-9]+$/ && NF >= 5 && $2 == "act" && ++n == k { print $5; exit }' "$TF")
     ch=$(task_cards tabs "$TF" | head -n 1)
     task_wake1 "" "$t" "告訴 ${WKEY}：行動 #$1 在等它回" "[#${ch:+$ch #}$TN] ${H_AGENT:-${H_TAB:-有人}} 在等你回（行動 #$1）：${x}（回答時：kit task say $TN --kind reply --answers $1 \"…\"；只回進度不加 --answers）" "task:${TN}:ask:$1"
@@ -5377,6 +5380,7 @@ task_wait() { # task_wait K : a wait line for action K on $TF (wait_spec's WKIND
     local om; om=$(LC_ALL=C awk -F'\t' -v k="$1" '$1 ~ /^[0-9]+$/ && NF >= 5 { split($6, P, "|") } $2 == "wait" && P[1] + 0 == k { w = $5; m = 0 } $2 == "met" && P[1] + 0 == k { m = 1 } END { if (m && w != "") print w }' "$TF")
     TT_AT=$now task_add wait "$WKIND:$WKEY" "$1|$dl"   # the line's time and the eta from one clock read
     [ -z "$om" ] || task_add notice "行動 #$1 等的 $(wait_show "$om") 到了，改等 $(wait_show "$WKIND:$WKEY")" ""   # (#188: what came, passed over with a new wait: seen on the card)
+    [ "$WKIND" != ask ] || [ "$om" != "$WKIND:$WKEY" ] || WSAY="${WSAY}；它剛回過，要等的是哪件？改用 --wait act:#k 或 time:"   # (#152 action 65: its answer came; the same ask again waits for nothing new)
     [ "$WKIND" != review ] || task_add set "$WKEY$(t=$(sha_tree "$WKEY"); printf '%s' "${t:+ $t}")" sent                # waiting for a review of it: the sha sent for review
     [ "$WKIND" != review ] || [ -z "${RVF:-}" ] || task_add notice "送審的檔 ${RVF} 的 sha256 是 ${WKEY}：審的格回「${WKEY} 給過」（整串 64 碼）才算過（#275）" ""
     if [ "$WKIND" = act ]; then                                        # that action done before this wait: met now (its drop: drop)

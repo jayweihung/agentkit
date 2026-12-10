@@ -1649,6 +1649,17 @@ check "ask:<cell>: not met by that cell closing its own action, nor a reply with
 if [ -n "$PWSH" ]; then o9=$(e8 "$PWSH" -NoProfile -File "$HERE/../windows/kit.ps1")
     check "kit.ps1 ask:<cell> met only by its reply: the same" '[ "$o9" = "$o8" ]'
 fi
+# ---------- #152 action 65: the same ask:<cell> set again within the hour: not told again; set again after its answer: said ----------
+e9() { rm -rf "$EO"; mkdir -p "$EO/w"; : > "$FHC/log"
+    ( cd "$EO/w"; export AGENTKIT_CONFIG="$EO/conf" PATH="$FHC:$PATH"; unset HC_TERMINAL_ID KIT_TAB
+      KIT_TAB=t1 "$@" task new "首頁" >/dev/null 2>&1
+      KIT_TAB=t1 "$@" task act 1 "看手機" --wait ask:t2 >/dev/null 2>&1; KIT_TAB=t1 "$@" task act 1 1 --wait ask:t2 >/dev/null 2>&1; grep -c "在等你回" "$FHC/log"
+      KIT_TAB=t2 "$@" task say 1 "好了" --answers 1 >/dev/null 2>&1; KIT_TAB=t1 "$@" task act 1 1 --wait ask:t2 2>&1 | grep -c "；它剛回過，要等的是哪件？改用 --wait act:#k 或 time:"
+      KIT_TAB=t1 "$@" task act 1 1 --wait ask:t2 2>&1 | grep -c "它剛回過"; grep -c "在等你回" "$FHC/log" ) }
+oa=$(e9 "$KIT")
+check "ask:<cell> set again within the hour: told once; set again after its answer: 它剛回過 said once (#152 action 65)" '[ "$oa" = "$(printf "%s\n" 1 1 0 1)" ] || { printf "%s\n" "$oa" >&2; false; }'
+if [ -n "$PWSH" ]; then ob=$(e9 "$PWSH" -NoProfile -File "$HERE/../windows/kit.ps1")
+    check "kit.ps1 ask:<cell> set again: the same (#152 action 65)" '[ "$ob" = "$oa" ]'; fi
 # ---------- #152 action 59: a dropped action does not wake the ones --after it; it says who waits, act N K --after J re-points ----------
 ed() { # ed KIT... : 3 after 1, 2 after 1; 1 dropped (no wake, the hint); 2 shown 在等；3 re-pointed to 4; 4 done wakes 3, not 2
     rm -rf "$EA/w" "$EA/conf" "$EA/log"; mkdir -p "$EA/w"

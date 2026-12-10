@@ -2872,6 +2872,10 @@ impl<'a> Run<'a> {
         if !om.is_empty() {
             self.notice(&bb!("行動 #", n(k), " 等的 ", self.wait_show(&om), " 到了，改等 ", self.wait_show(&wk)), b"")?;
         }
+        if self.wkind == b"ask" && om == wk {
+            // (#152 action 65: its answer came; the same ask again waits for nothing new)
+            self.wsay.extend_from_slice("；它剛回過，要等的是哪件？改用 --wait act:#k 或 time:".as_bytes());
+        }
         let tree = |k: &[u8]| -> B {
             let t = cmd_out("git", &["rev-parse", "--verify", "--quiet", &format!("{}^{{tree}}", s(k))]).unwrap_or_default();
             if t.is_empty() {
@@ -2955,6 +2959,22 @@ impl<'a> Run<'a> {
             }
         };
         if t == self.htab {
+            return Ok(());
+        }
+        // (the same wait set again within the hour: told then, not again; #152 action 65)
+        let (w, lim, d) = (bb!("ask:", wk), self.sh.now() - 3600, self.data());
+        let (mut c, mut pt, mut y) = (false, 0i64, false);
+        for l in lines(&d) {
+            let (f, ok) = fields(l);
+            if ok && f[1] == b"wait" && crate::awk::num(pbar(fd(&f, 5), 1)) == k as f64 && f[4] == w.as_slice() {
+                if c && pt >= lim {
+                    y = true;
+                }
+                c = true;
+                pt = crate::awk::num(f[0]) as i64;
+            }
+        }
+        if y {
             return Ok(());
         }
         let x = self.act_text(k);

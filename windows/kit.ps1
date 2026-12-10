@@ -7780,6 +7780,7 @@ function Task-Wait([string]$f, [string]$k, $w, $ht) { # a wait line for action K
         if ($p0 -cnotmatch '^[0-9]+\z' -or [long]$p0 -ne [long]$k) { continue }; if ($c[1] -ceq 'wait') { $om = $c[4]; $mm = $false } elseif ($c[1] -ceq 'met') { $mm = $true } }
     Task-Add $f 'wait' "$($w[0]):$($w[1])" "$k|$dl" $ht[1] $ht[0] "$now"   # the line's time and the eta from one clock read
     if ($om -and $mm) { Task-Add $f 'notice' "行動 #$k 等的 $(Wait-Show $om) 到了，改等 $(Wait-Show "$($w[0]):$($w[1])")" '' $ht[1] $ht[0] }   # (#188: what came, passed over with a new wait: seen on the card)
+    if ($om -and $mm -and $w[0] -ceq 'ask' -and $om -ceq "ask:$($w[1])") { $s += '；它剛回過，要等的是哪件？改用 --wait act:#k 或 time:' }   # (#152 action 65, as unix/kit)
     if ($w[0] -ceq 'review') { Task-Add $f 'set' (Task-ShaT $w[1]) 'sent' $ht[1] $ht[0] }   # waiting for a review of it: the sha sent for review
     if ($w[0] -ceq 'review' -and $script:Rvf) { Task-Add $f 'notice' "送審的檔 $($script:Rvf) 的 sha256 是 $($w[1])：審的格回「$($w[1]) 給過」（整串 64 碼）才算過（#275）" '' $ht[1] $ht[0] }
     if ($w[0] -ceq 'act') {                                            # that action done before this wait: met now (its drop: drop) (as unix/kit)
@@ -7836,6 +7837,9 @@ function Task-AskWho([string]$n, [string]$f, [string]$k, $w, $ht) { # action K w
     $t = Task-AgentTab $w[1]
     if (-not $t) { if ($w[1] -cmatch '^t[0-9][0-9a-z]*\z') { $t = $w[1] } else { return } }
     if ($t -ceq $ht[0]) { return }
+    $c0 = $false; $p0 = 0L; $y = $false; $t0 = [DateTimeOffset]::UtcNow.ToUnixTimeSeconds() - 3600
+    foreach ($l in [IO.File]::ReadAllLines($f, $Utf8)) { $c = $l.Split("`t"); if ($c.Count -ge 6 -and $c[0] -cmatch '^[0-9]+\z' -and $c[1] -ceq 'wait' -and $c[4] -ceq "ask:$($w[1])" -and $c[5].Split('|')[0] -cmatch '^[0-9]+\z' -and [long]$c[5].Split('|')[0] -eq [long]$k) { if ($c0 -and $p0 -ge $t0) { $y = $true }; $c0 = $true; $p0 = [long]$c[0] } }
+    if ($y) { return }                                                 # (the same wait set again within the hour: told then, not again; #152 action 65, as unix/kit)
     $x = ''; $j = 0; foreach ($l in [IO.File]::ReadAllLines($f, $Utf8)) { $c = $l.Split("`t"); if ($c.Count -ge 5 -and $c[0] -cmatch '^[0-9]+\z' -and $c[1] -ceq 'act') { $j++; if ("$j" -ceq $k) { $x = $c[4]; break } } }
     $out = @(Task-Cards 'tabs' @($n)); $ch = if ($out.Count -gt 0) { [string]$out[0] } else { '' }
     $who = if ($ht[1]) { $ht[1] } elseif ($ht[0]) { $ht[0] } else { '有人' }

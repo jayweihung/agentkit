@@ -196,6 +196,9 @@ STEPS=(
 "KIT_TAB=t8|say|9|還在看"
 "KIT_TAB=t8|say|9|給 t9 的|--to|home/t9"
 "KIT_TAB=t8|say|9|給 dev 的|--to|dev,qa"
+"KIT_TAB=t7|act|9|1|--wait|ask:t8"
+"KIT_TAB=t7|act|9|1|--wait|ask:t8"
+"KIT_TAB=t7|act|9|1|--wait|ask:t8|--json"
 )
 ZS=(Asia/Taipei UTC America/Los_Angeles)
 P="$T/wstate"; SB="$T/sb"; SR="$T/sr"; cp -R "$S0" "$SB"; cp -R "$S0" "$SR"
