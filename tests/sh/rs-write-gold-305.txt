@@ -1,0 +1,20 @@
+# tests/sh/rs-write.sh's steps whose hc log is not bash's any more, on purpose (#305: kit's own hc sends in tiers, kit-rs only).
+# Their out, err, exit code and state folder are still checked against rs-write-gold.txt; the hc's sha256 is not, and has to
+# differ from it (else the line goes). Step number, then what kit-rs sends now that bash sent queued or plain.
+3	站長問 (say with no tab) --now
+143	the split meeting's 開會：分工 --now (kit task stopcheck)
+162	the split meeting's 開會：分工 --now (stopcheck --hook)
+208	kit pending answer: [你的回答] to the asker, 站長答了 to the card's others --now
+211	kit pending undo: [收回回答] --now
+213	kit pending answer: [你的回答] --now
+214	kit pending answer: [你的回答], 站長答了 to the card's others --now
+217	kit pending answer (a default): [沒人按，時間到照預設], 站長答了 --now
+218	kit pending answer, 驗收: [你的回答] --now
+219	kit pending answer, 驗收: [你的回答] --now
+220	kit pending answer: [你的回答] --now
+296	kit office patrol: held (巡邏：你停了) and pend-howto --digest; a default answered --now
+297	kit office patrol --nudge: 巡邏：…現在卡在哪？ --digest
+298	kit office patrol --nudge: 巡邏：…現在卡在哪？ --digest
+300	kit office patrol --nudge: 巡邏：…現在卡在哪？ --digest
+302	kit channel reply: 回你的 #1 --now
+304	kit channel reply: 回你的 #3 --now

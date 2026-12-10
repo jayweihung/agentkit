@@ -19,8 +19,8 @@ KIT_LIB=$(cd "$(dirname "$0")" && pwd)
 # kit task, kit pending (#291: kit-rs's only, their bash went), kit event in a tab: kit-rs of this commit (rs_ok) does it
 # before bash reads the rest of this file (reading it: most of a write's time); not there, or it said 3: bash below (cmd_task,
 # cmd_pending: rs_run asks it again, a parent's tab found; still not: rs_gone says why; check-commit lets the commit through).
-# No tab: KIT_RS_TOP unset, kit-rs says 3 unless told not to look (kit event: not asked here). task take, done (task_label
-# after), task stopcheck but --json alone (bash's side actions around it), pending's writes (pend_far first), kit event with no
+# No tab: KIT_RS_TOP unset, kit-rs says 3 unless told not to look (kit event: not asked here). task take and done too (kit-rs
+# sets Herdr's label task=, #305). task stopcheck but --json alone (bash's side actions around it), pending's writes (pend_far first), kit event with no
 # tab: rs_run only. office mine, channel list|show, tab list too, but not with KIT_RS_CHECK (rs_try runs bash too and compares).
 # kit channel reply. kit check too (check_dirs: kit-rs's), and kit list --json when the one list_cached kept is still good
 # (kit-rs says 3 otherwise), and kit push --status (the panel asks every 2 s) and --auto (each time Claude stops), and kit
@@ -29,12 +29,12 @@ RS_3=
 case ${1:-}:${2:-}:${KIT_RS:-} in
     *:off) ;;
     task:*|pending::*|pending:--json:*|event:*|office:mine:*|channel:list:*|channel:show:*|channel:reply:*|tab:list:*|check:*|list:--json:*|push:--status:*|push:--auto:*|sync:--hook:*|list::*) RS_BIN=${KIT_RS:-$KIT_LIB/kit-rs}
-        case $1:${2:-}:${3:-}:$#:${KIT_RS_CHECK:-} in task:stopcheck:--json:3:*) ;; task:take:*|task:done:*|task:stopcheck:*) RS_BIN=;; task:*|pending:*|channel:reply:*|event:*|office:mine:*:|channel:list:*:|channel:show:*:|tab:list:*:|check:*:|list:--json:*:|push:--status:*:|push:--auto:*:|sync:--hook:*:|list::*:) ;; *) RS_BIN=;; esac
+        case $1:${2:-}:${3:-}:$#:${KIT_RS_CHECK:-} in task:stopcheck:--json:3:*) ;; task:stopcheck:*) RS_BIN=;; task:*|pending:*|channel:reply:*|event:*|office:mine:*:|channel:list:*:|channel:show:*:|tab:list:*:|check:*:|list:--json:*:|push:--status:*:|push:--auto:*:|sync:--hook:*:|list::*:) ;; *) RS_BIN=;; esac
         [ "$1" != event ] || [ -n "${KIT_TAB:-${HC_TERMINAL_ID:-}}" ] || RS_BIN=
         [ -n "$RS_BIN" ] && [ -x "$RS_BIN" ] && { RS_C=$(cat "$KIT_LIB/.rev" 2>/dev/null) || RS_C=$(git -C "$KIT_LIB" rev-parse HEAD 2>/dev/null); } &&
             [ -n "$RS_C" ] && [ "$("$RS_BIN" --commit 2>/dev/null)" = "$RS_C" ] || RS_BIN=
         if [ -n "$RS_BIN" ]; then [ -n "${KIT_TAB:-${HC_TERMINAL_ID:-}}" ] && RS_3=1 || unset KIT_RS_TOP
-            case $1:${2:-} in task:say|task:act|task:new|task:set|event:*) ;; *) RS_3=;; esac   # (another kit-rs said 3 to: rs_run or rs_try asks it again, a parent's tab found)
+            case $1:${2:-} in task:say|task:act|task:new|task:set|task:take|task:done|event:*) ;; *) RS_3=;; esac   # (another kit-rs said 3 to: rs_run or rs_try asks it again, a parent's tab found)
             KIT_RS_SH=$0 "$RS_BIN" "$@"; RS_C=$?; [ $RS_C = 3 ] || { [ "$1:${2:-}" = task:check-commit ] && [ $RS_C -gt 2 ]; } || exit $RS_C; fi;;   # (RS_3: rs_run's would be the same; check-commit, kit-rs broken: cmd_task lets it through)
 esac
 # kit statusline, subagent-hook, handoff-hook, codex-guard, status, context, note (#291): Claude runs them on every update of
@@ -4361,7 +4361,7 @@ rs_run() { # rs_run ARGS... : a write (kit task say, act, new, take, set, done; 
     [ -z "${RS_3:-}" ] && rs_ok || return 1
     if [ -n "${KIT_TAB:-${HC_TERMINAL_ID:-}}" ]; then QUIET=${QUIET:-} KIT_RS_PID=$$ KIT_RS_SH=$0 "$RS_BIN" "$@"
     else tab_of_parents; QUIET=${QUIET:-} KIT_RS_TOP=${TOP:-} KIT_RS_PID=$$ KIT_RS_SH=$0 "$RS_BIN" "$@"; fi; s=$?   # (a parent's tab: here_tab's, found here; $$: kit pending add's processes; QUIET: the caller's, exported or not, as bash's say reads it)
-    [ $s = 3 ] && return 1; [ $s != 0 ] || case $1:$2 in task:take|task:done) task_label;; esac; exit $s   # (Herdr's label: hc, here)
+    [ $s = 3 ] && return 1; exit $s   # (take, done: kit-rs sets Herdr's label task=)
 }
 rs_did() { # rs_did ARGS... : a part of kit office patrol that writes, done by kit-rs (stdin its, its words straight out, RS_S its exit
     # code; KIT_RS_CHECK too: both can't write, tests/sh/rs-write.sh compares); 1: not done (no kit-rs of this commit, or it said 3: nothing written or said)
@@ -4412,11 +4412,6 @@ rs_gone() { # rs_gone ARGS... : (#291) kit task, kit pending are kit-rs's only (
     local a; for a in "$@"; do [ "$a" = -- ] && break; [ "$a" = --json ] && { [ -n "$JSON_OUT" ] || json_mode; break; }; done
     rs_ok || die_c no-kit-rs "這台沒有新版 kit（kit-rs），先跑 kit self-update；還是不行就找 kit 的負責格"
     die_c no-kit-rs "kit-rs 沒做 kit ${1:-} ${2:-}（它退回給 bash，bash 版已經拿掉了）：先跑 kit self-update；還是不行就找 kit 的負責格"
-}
-task_label() { # task_label : (#305, an hc with label) the cards this tab is on, not done, as its Herdr label task=<N,N> (none: task=,
-    # cleared), after kit task take, take --off, done: its queue knows which messages are on its cards (cards on another machine: not here)
-    here_tab; [ -n "$H_TAB" ] && ! far_tab "$H_TAB" && { [ -n "${KIT_TASKS_HERE:-}" ] || [ -z "$(office_get tasks)" ]; } && command -v hc >/dev/null 2>&1 && hc_has label K=V || return 0
-    hc label "$H_TAB" "task=$(TASK_TAB=$H_TAB TASK_AGENT=$H_AGENT TASK_HAVE=$(tab_get "$(tab_dir "$H_TAB")" task) task_list mine | cut -d"$US" -f1 | paste -sd, -)" >/dev/null 2>&1 </dev/null || :
 }
 rs_status_tasks() { TASK_MAX=$TASK_STATUS_MAX task_list status; }   # (kit status --json's tasks, bash)
 rs_patrol() { task_list patrol; }   # (kit office patrol's and mine's cards, bash; TASK_DOWN: down_win's, run first)
@@ -10875,7 +10870,7 @@ case ${1:-} in
     describe)  shift; cmd_describe "$@";;
     pending)   shift; pend_far "$@" || cmd_pending "$@";;
     decisions) shift; cmd_decisions "$@";;
-    task)      shift; cmd_task "$@"; s=$?; [ $s != 0 ] || case ${1:-} in take|done) task_label;; esac; exit $s;;
+    task)      shift; cmd_task "$@"; exit $?;;
     office)    shift; cmd_office "$@";;
     channel)   shift; cmd_channel "$@";;
     event)     shift; rs_run event "$@"; cmd_event "$@";;      # (#291: kit-rs, when it is there)

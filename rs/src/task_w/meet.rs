@@ -236,7 +236,7 @@ impl<'a> Run<'a> {
             + 1;
         let aj = a.join(&b","[..]);
         self.add(b"meet", &tx, &aj, None, b"")?;
-        let (ms, ml) = self.meet_send(&tx, &a);
+        let (ms, ml) = self.meet_send(&tx, &a, "now");
         if self.json {
             self.out_json(bb!("{\"id\": ", self.tn, ", \"meet\": ", n(k), ", \"sent\": [", ms, "]}"));
         } else {
@@ -261,8 +261,8 @@ impl<'a> Run<'a> {
         None
     }
     /// task_meet_send TOPIC AGENTS : the meeting's question over hc to each agent's tab (the one it took the card in, else its
-    /// bound one; not this tab), keyed by the card's last line: (MS, the JSON items; ML, a line each)
-    pub(super) fn meet_send(&self, topic: &[u8], agents: &[B]) -> (B, B) {
+    /// bound one; not this tab), keyed by the card's last line, in TIER (#305: a meeting called, now; patrol asking again, "": queued): (MS, the JSON items; ML, a line each)
+    pub(super) fn meet_send(&self, topic: &[u8], agents: &[B], tier: &str) -> (B, B) {
         let (ch, tabs) = self.tabs();
         let lc = self.data().iter().filter(|&&c| c == b'\n').count();
         let k = bb!("task:", self.tn, ":", n(self.tt), ":", n(lc));
@@ -274,7 +274,7 @@ impl<'a> Run<'a> {
             if !t.is_empty() && t != self.htab {
                 let chs = if ch.is_empty() { B::new() } else { bb!(ch, " #") };
                 let msg = bb!("[#", chs, self.tn, "] 開會：", topic, xe, "請用 kit task say ", self.tn, self.task_on(&t), " --kind reply 回你的看法（一兩句，有選項就列選項和你建議哪個）。");
-                if self.hc_here() && self.sh.tell_send(&t, &msg, Some(&k), None) {
+                if self.hc_here() && self.sh.tell_tier(tier, &t, &msg, Some(&k), None) {
                     ok = true;
                 } else {
                     self.warn(bb!("沒送到 ", t, "（已經記在任務 #", self.tn, " 了）"));
@@ -367,7 +367,7 @@ impl<'a> Run<'a> {
             return Ok(());
         }
         let who = if !self.hagent.is_empty() { self.hagent.clone() } else if !self.htab.is_empty() { self.htab.clone() } else { "使用者".as_bytes().to_vec() };
-        if !(self.hc_here() && self.sh.tell_send(&t, &bb!("[#", ch, "] ", who, " 回你的 #", id, "：", text), Some(&bb!("chan:", ch, ":", n(cr))), None)) {
+        if !(self.hc_here() && self.sh.tell_tier("now", &t, &bb!("[#", ch, "] ", who, " 回你的 #", id, "：", text), Some(&bb!("chan:", ch, ":", n(cr))), None)) {
             self.warn(bb!("沒送到 ", t, "（回答已經記在 #", ch, " 了）"));
         }
         Ok(())
@@ -440,7 +440,7 @@ impl<'a> Run<'a> {
         }
         let aj = a.join(&b","[..]);
         self.add(b"meet", "分工".as_bytes(), &aj, None, b"")?;
-        self.meet_send("分工".as_bytes(), &a);
+        self.meet_send("分工".as_bytes(), &a, "now");
         let _ = self.chan_add(&ch, b"say", &bb!("[#", ch, " #", tn, "] 開工：", ti, "。請回自己接哪塊：kit task act ", tn, " \"…\" --agent <你>，或 kit task say ", tn, " --kind reply 回意見"), b"");
         Ok(())
     }

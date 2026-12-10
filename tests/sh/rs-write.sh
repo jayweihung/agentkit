@@ -42,6 +42,15 @@ SH
 printf '#!/bin/sh\n"%s" "$@"; s=$?\n[ "$1" = --commit ] || echo "$s $1 $2" >> "%s"\nexit $s\n' "$RS" "$T/rs-exit" > "$F/kit-rs"
 chmod +x "$F/date" "$F/hc" "$F/kit-rs"; : > "$T/rs-exit"
 FX="$F:$PATH"
+# (#305) the steps against the gold on the hc above (as bash's were); kit-rs again on some steps, from the same state, with one
+# that has the tiers and label (FT), one whose help names them but whose send does not take them (FU: as an hc without), and an
+# old one without them (FN)
+FT="$T/wfake-t"; FU="$T/wfake-u"; FN="$T/wfake-n"; mkdir -p "$FT" "$FU" "$FN"
+sed 's/echo "usage: --ttl --queue --digest --now"/echo "usage: --ttl --queue --digest --now K=V"/' "$F/hc" > "$FT/hc"
+sed -e 's/echo "usage: --ttl --queue --digest --now"/echo "usage: --ttl --queue --digest --now K=V"/' -e '2a\
+case "$*" in "send --json --digest "*|"send --json --now "*|"send --now "*) echo "error: unexpected argument '"'"'--x'"'"' found" >\&2; exit 2;; esac' "$F/hc" > "$FU/hc"
+sed 's/echo "usage: --ttl --queue --digest --now"/echo "usage: --ttl --queue"/' "$F/hc" > "$FN/hc"
+chmod +x "$FT/hc" "$FU/hc" "$FN/hc"
 
 # ---------- the state: cards, tabs, a question, events, pages, files to give ----------
 S0="$T/wstate0"; TD="$S0/notes/tasks"; mkdir -p "$TD" "$S0/notes/pending" "$S0/tabs/t7" "$S0/tabs/t8" "$S0/tabs/t9" "$T/files"
@@ -432,7 +441,7 @@ runk() { # runk MODE I ENVS ARGS... : one step on $P, its out, err, code in $T/o
     rm -rf "$P"; cp -R "$T/s$m" "$P"; : > "$T/hc.$m"
     for x in ${ev[@]+"${ev[@]}"}; do case $x in CONF=*) printf '%s\n' "${x#CONF=}" | tr ',' '\n' >> "$P/office.conf";; esac; done   # (CONF=k=v,k=v: office.conf lines from this step on)
     ( cd "$cd" && env -u KIT_TAB -u HC_TERMINAL_ID ${ev[@]+"${ev[@]}"} AGENTKIT_CONFIG="$P" HCLOG="$T/hc.$m" KIT_RS_NOW=$((B0 + 1000 + i * 37)) TZ=${ZS[$((i % 3))]} PATH="$FX" \
-        KIT_RS="$F/kit-rs" "$KIT" "$@" < "$hi" > "$T/o.$m" 2> "$T/e.$m"; echo $? > "$T/c.$m" )
+        KIT_RS=$(case $m in [tun]) echo "$RS";; *) echo "$F/kit-rs";; esac) PATH=$(case $m in t) echo "$FT:$FX";; u) echo "$FU:$FX";; n) echo "$FN:$FX";; *) echo "$FX";; esac) "$KIT" "$@" < "$hi" > "$T/o.$m" 2> "$T/e.$m"; echo $? > "$T/c.$m" )
     for x in "$P"/notes/pending/*; do [ -f "$x" ] && awk 'NR == 6 { gsub(/[0-9]+/, "N") } { print }' "$x" > "$x.n" && mv "$x.n" "$x"; done   # (its processes: not the same ones)
     rm -rf "$T/s$m"; mv "$P" "$T/s$m"
 }
@@ -442,6 +451,8 @@ sd() { ( cd "$T/sr" && find . -type f | LC_ALL=C sort | while IFS= read -r x; do
 KH=$(hostname -s 2>/dev/null || uname -n); export T KH; RG="$HERE/sh/rs-write-gold.txt"; : > "$T/wgold"; i=0
 for st in "${STEPS[@]}"; do
     i=$((i + 1)); IFS='|' read -r -a a <<< "$st"; e=${a[0]}; a=("${a[@]:1}")
+    case $st in *"|patrol"*|*"|new|"*|*"|channel|reply|"*|*"|pending|answer|"*|*"|pending|undo|"*|*"|pending|add|"*|*"|take|"*|*"|done|"*|"NOTAB|say|"*)   # (#305: the tiers, kit-rs alone)
+        for m in t u n; do rm -rf "$T/s$m"; cp -R "$T/sr" "$T/s$m"; runk $m $i "$e" "${a[@]}"; cat "$T/hc.$m" >> "$T/hc.${m}all"; done;; esac
     runk r $i "$e" "${a[@]}"
     case $st in *"|stopcheck|--hook"*) cat "$T/o.r" >> "$T/hook.out";; esac
     case $st in *"|sendcheck|"*) cat "$T/o.r" >> "$T/sendcheck.out";; esac
@@ -449,12 +460,17 @@ for st in "${STEPS[@]}"; do
     printf '%s\tout %s err %s exit %s hc %s state %s\n' "$i" "$(gh "$T/o.r")" "$(gh "$T/e.r")" "$(cat "$T/c.r")" "$(gh "$T/hcs.r")" "$(sd)" >> "$T/wgold"
 done
 [ "${KIT_RS_GOLD:-}" != make ] || cp "$T/wgold" "$RG"
-nc=$(wc -l < "$T/wgold" | tr -d ' '); gd=$(diff "$RG" "$T/wgold" 2>&1 | grep '^[<>]'); nd=$(printf '%s' "$gd" | grep -c '^>')
+# (#305) the steps whose hc log changed on purpose since the gold (rs-write-gold-305.txt: kit's own sends there now --digest or
+# --now): their hc's sha256 left out, the rest compared; each has to differ from the gold still (else its line is stale)
+RX="$HERE/sh/rs-write-gold-305.txt"
+gm() { awk -F'\t' -v x="$RX" 'BEGIN { while ((getline l < x) > 0) { split(l, f, "\t"); if (f[1] ~ /^[0-9]+$/) m[f[1]] = 1 } } ($1 in m) { sub(/ hc [0-9a-f]+ /, " hc (#305) ") } { print }' "$1"; }
+gs=$(awk -F'\t' 'FILENAME == ARGV[1] { if ($1 ~ /^[0-9]+$/) m[$1] = 1; next } FILENAME == ARGV[2] { g[$1] = $2; next } ($1 in m) && g[$1] == $2 { print $1 }' "$RX" "$RG" "$T/wgold" | paste -sd' ' -)
+nc=$(wc -l < "$T/wgold" | tr -d ' '); gd=$(diff <(gm "$RG") <(gm "$T/wgold") 2>&1 | grep '^[<>]'); nd=$(printf '%s' "$gd" | grep -c '^>')
 [ -z "$gd" ] || printf '%s\n' "$gd" | head -n 20 | while IFS= read -r x; do n=${x#[<>] }; n=${n%%"$HT"*}; echo "  step $n (${STEPS[$((n - 1))]:-}): ${x%%"$HT"*} ${x#*"$HT"}"; done
 nrs=$(awk '$1 != 3 && $2 != "event"' "$T/rs-exit" | wc -l | tr -d ' '); nb=$(awk '$1 == 3' "$T/rs-exit" | wc -l | tr -d ' ')
 nev=$(printf '%s\n' "${STEPS[@]}" | grep -c '^[^|]*|event|'); nre=$(awk '$1 != 3 && $2 == "event"' "$T/rs-exit" | wc -l | tr -d ' ')   # (kit event: kit-rs's own, #291)
 echo "kit-rs writes: ${#STEPS[@]} steps, $nc against the bytes bash left, $nd differ; kit-rs did $nrs, said 3 to $nb"
-check "kit task, pending, event steps: kit-rs the bytes bash left: out, err, exit code, hc's log, the state folder (rs-write-gold.txt; $nc steps, $nd differ)" '[ -f "$RG" ] && [ -z "$gd" ] && [ $nc = ${#STEPS[@]} ]'
+check "kit task, pending, event steps: kit-rs the bytes bash left: out, err, exit code, hc's log, the state folder (rs-write-gold.txt; $nc steps, $nd differ; hc changed on purpose: rs-write-gold-305.txt${gs:+, the same as the gold now: $gs})" '[ -f "$RG" ] && [ -z "$gd" ] && [ -z "$gs" ] && [ $nc = ${#STEPS[@]} ]'
 check "stopcheck --hook by kit-rs: what is left blocks once, commits with no card block (2: one naming this tab, one with none), said_nudge after kit-rs (exit 4) blocks" 'grep -q "這格還有任務上的事沒做完：" "$T/hook.out" && grep -q "這一輪 commit 了 2 個" "$T/hook.out" && grep -q "要站長做的事掛成題目" "$T/hook.out" && grep -q "^4 task stopcheck" "$T/rs-exit" && grep -q "^stopat	" "$T/sr/tabs/t6/tab.tsv"'
 check "kit-rs did them itself (a parent's tab, a 驗收 passed whose actions move to a new card: bash)" '[ "$nrs" -ge $(( ${#STEPS[@]} - nev - 8 )) ] && [ "$nb" -le 3 ]'
 check "kit task sendcheck, check-commit by kit-rs (none left to bash): the hc sends logged, one with a card put in front, one sent with kit task say refused" '! grep -q "^3 task sendcheck" "$T/rs-exit" && grep -q "^0 task check-commit" "$T/rs-exit" && grep -q "	t4	auto$" "$T/sr/office-sends.tsv" && grep -q "updatedInput" "$T/sendcheck.out" && grep -q "已經用卡片送到了" "$T/sendcheck.out"'
@@ -462,6 +478,10 @@ check "kit-rs did every kit event step itself ($nev steps, $nre by kit-rs, none 
 check "kit event by kit-rs: events.tsv past 5000 lines cut to the newest 4000, a review met, a red no one waits for a card for the supervisor, closed when its PR merged" '[ "$(wc -l < "$T/sr/notes/tasks/events.tsv" | tr -d " ")" = 4000 ] && grep -q "	review	5eed5eed	ok	看過了	qa	t8$" "$T/sr/notes/tasks/events.tsv" && grep -q "	on	big-1	done	" "$T/sr/notes/tasks/events.tsv" && cat "$T/sr/notes/tasks"/1[2-9].tsv | grep -q "	done	.*	自動收		PR #61 merged .*（自動收）$"'
 
 check "kit office patrol's parts by kit-rs (rs_did), as bash: a time come (met), 做成機制, a root-cause card, the supervisor took one, held, a default answered, a question with no way to do it, stuck at a prompt, out of usage, the reviewer's actions to the backup" 'grep -q "	met	.*|time$" "$T/sr/notes/tasks/5.tsv" && grep -q "	act	.*	做成機制：" "$T/sr/notes/tasks/5.tsv" && cat "$T/sr/notes/tasks"/*.tsv | grep -q "	new	.*	根因：" && cat "$T/sr/notes/tasks"/*.tsv | grep -q "	take	boss	" && [ -s "$T/sr/notes/tasks/held.tsv" ] && [ -f "$T/sr/notes/pending/.answered/dq1" ] && [ -f "$T/sr/notes/stuck/howto-h1" ] && [ -f "$T/sr/notes/pending/stuck-t9" ] && [ -f "$T/sr/notes/pending/limit" ] && grep -q "	give	.*|qa$" "$T/sr/notes/tasks/3.tsv" && [ -s "$T/sr/notes/stuck/review-moved" ]'
+ta="$T/hc.tall"; ua="$T/hc.uall"; na="$T/hc.nall"; touch "$ta" "$ua" "$na"
+check "an hc with tiers (#305): patrol's reminders --digest; 站長's answer, a channel reply, 站長問 --now; take, done: label task=" 'grep -q "^send --json --digest .*巡邏：" "$ta" && grep -q "^send --json --digest .*站長不知道怎麼做" "$ta" && grep -q "^send --now .*\[你的回答\]" "$ta" && grep -q "^send --json --now .* 回你的 #" "$ta" && grep -q "^send --json --now .*站長問：" "$ta" && grep -q "^label t[0-9]* task=" "$ta" && ! grep -q "^send --json --queue .*巡邏：" "$ta" || { grep -a -E "^(send|label)" "$ta" | grep -a -E "digest|now|label" | cut -c1-120 >&2; false; }'
+check "an hc whose send does not take the tiers (#305): each one sent again as before (queued; 站長's answer plain)" 'grep -q "^send --json --digest .*巡邏：" "$ua" && grep -q "^send --json --queue --key held:.*巡邏：" "$ua" && grep -q "^send --now .*\[你的回答\]" "$ua" && grep -q "^send t[0-9]* \[你的回答\]" "$ua" && grep -q "^send --json --queue --key chan:.* 回你的 #" "$ua" || { grep -a -E "^send" "$ua" | cut -c1-120 >&2; false; }'
+check "an hc without tiers (#305): nothing sent --digest or --now, sent as before (queued; 站長's answer plain); no label" '! grep -q -e "^send --json --digest" -e "^send --json --now" -e "^send --now" -e "^label t" "$na" && grep -q "^send --json --queue --key held:.*巡邏：" "$na" && grep -q "^send t[0-9]* \[你的回答\]" "$na" && grep -q "^send --json --queue --key chan:.* 回你的 #" "$na" || { grep -a -E "^(send|label)" "$na" | cut -c1-120 >&2; false; }'
 check "kit-rs did kit event itself for an answer and a review (events.tsv, met lines), as bash does" 'grep -q "	ask	t8	answered	" "$T/sr/notes/tasks/events.tsv" && grep -q "	review	abc1234def	ok	" "$T/sr/notes/tasks/events.tsv"'
 check "act:<card>#<action>: met by that action done (kit event act), one done before the wait met at once" 'grep -q "	act	5#1	done	" "$T/sr/notes/tasks/events.tsv" && grep -q "	met	.*設等待前就做完了：#1 行動 1 做完" "$T/sr/notes/tasks/1.tsv" && grep -q "	met	.*設等待前就做完了：#1 行動 5 做完	.*|drop$" "$T/sr/notes/tasks/1.tsv"'
 # a 64-hex review key (a file's sha256): an 8-hex 給過 does not meet it, all 64 do (kit-rs alone; no unix/kit to run: kit event is its own)

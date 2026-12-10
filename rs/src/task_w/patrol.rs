@@ -183,7 +183,7 @@ impl Run<'_> {
     /// ( TASK_KEY=KEY [TELL_TTL=..] cmd_task say ARGS ) : kit_sub's
     fn say_sub(&self, key: &[u8], args: &[&[u8]], keep: bool) -> i32 {
         let a: Vec<&[u8]> = [&b"task"[..], b"say"].into_iter().chain(args.iter().copied()).collect();
-        self.kit_sub(&a, &[("TASK_KEY", key)], keep, true)
+        self.kit_sub(&a, &[("TASK_KEY", key), ("TELL_TIER", b"digest")], keep, true) // (#305: patrol's question, a notice)
     }
     /// ( ENVS cmd_X ARGS ) in a subshell: kit-rs ARGS (DIRECT: it does all bash would; else not tried), else unix/kit's (it said
     /// 3); its words straight out (QUIET as this one's) or not kept; its exit code
@@ -425,7 +425,7 @@ fn review_fallback(r: &mut Run) -> i32 {
         }
         let x = lines(&md).map(|l| { let p: Vec<&[u8]> = l.split(|&c| c == b'\t').collect(); bb!("#", fd(&p, 0), " 行動 ", fd(&p, 1)) }).collect::<Vec<_>>().join("、".as_bytes());
         let _ = std::fs::remove_file(&m);
-        if !r.sh.tell_send(&t, &bb!("你停住的時候，kit 把要你審的改給 ", bk, "：", x, "。回來了就看卡上，還要補的直接在卡上說"), Some(b"review-back"), None) {
+        if !r.sh.tell_tier("digest", &t, &bb!("你停住的時候，kit 把要你審的改給 ", bk, "：", x, "。回來了就看卡上，還要補的直接在卡上說"), Some(b"review-back"), None) {
             r.warn(bb!("沒送到 ", rv, "（審查改給 ", bk, " 的事）"));
         }
         return 0;
@@ -552,7 +552,7 @@ fn pend_howto(r: &mut Run) -> i32 {
         }
         let w = uhead(&p.what, 40);
         let id = &p.id;
-        if !r.sh.tell_send(&t, &bb!("題目 ", id, "『", w, "』站長不知道怎麼做：補一個按了就打開的連結或步驟（kit pending add --id ", id, " … --step/--open），不用他做了就 kit pending done ", id), Some(&bb!("pend:howto:", id)), Some("86400")) {
+        if !r.sh.tell_tier("digest", &t, &bb!("題目 ", id, "『", w, "』站長不知道怎麼做：補一個按了就打開的連結或步驟（kit pending add --id ", id, " … --step/--open），不用他做了就 kit pending done ", id), Some(&bb!("pend:howto:", id)), Some("86400")) {
             continue;
         }
         let _ = std::fs::write(&f, bb!(n(now), "\n"));
@@ -833,11 +833,11 @@ fn held(r: &mut Run, hd: &[u8]) -> i32 {
         if c >= 2 && !ob.is_empty() && *o != ob {
             let w = bb!("巡邏：", o, " 停了 ", m, " 分，手上 ", n(cnt), " 項沒在等東西的行動，叫了兩次沒動：請改派或收卡（", x, "）");
             let to = r.sh.agent_tab(&ob).unwrap_or_else(|| ob.clone());
-            r.sh.tell_send(&to, &w, Some(&bb!("held:boss:", o)), None);
+            r.sh.tell_tier("digest", &to, &w, Some(&bb!("held:boss:", o)), None);
             r.say(bb!(o, " 停著叫不動：交給 ", ob, "（", n(cnt), " 項）"));
         } else {
             let w = bb!("巡邏：你停了 ", m, " 分，卡上還有 ", n(cnt), " 項派給你、沒在等東西的行動：", x, "。做完 kit task act N K done --proof 標掉，不做的 kit task act N K drop --why \"為什麼不做\" 收掉（會通知派的格），要等的掛 --wait");
-            r.sh.tell_send(t, &w, Some(&bb!("held:", o)), None);
+            r.sh.tell_tier("digest", t, &w, Some(&bb!("held:", o)), None);
             r.say(bb!("叫醒 ", o, "：停了 ", m, " 分，", n(cnt), " 項沒在等東西"));
         }
     }
@@ -942,7 +942,7 @@ fn nudge(r: &mut Run, idle: i64, out: &[u8]) -> i32 {
         }
         let t = r.sh.agent_tab(&a);
         match t {
-            Some(t) if r.hc_here() && r.sh.tell_send(&t, &w, Some(&bb!("chan:", ch, ":", id)), Some(&s(&ttl))) => r.say(bb!("#", ch, " 的問題 #", id, "：提醒 ", a, "（", t, "）")),
+            Some(t) if r.hc_here() && r.sh.tell_tier("digest", &t, &w, Some(&bb!("chan:", ch, ":", id)), Some(&s(&ttl))) => r.say(bb!("#", ch, " 的問題 #", id, "：提醒 ", a, "（", t, "）")),
             _ => r.warn(bb!("#", ch, " 的問題 #", id, "：沒送到 ", a)),
         }
     }
@@ -968,7 +968,7 @@ fn nudge(r: &mut Run, idle: i64, out: &[u8]) -> i32 {
                 r.task_n(id)?;
                 r.notice(&q, &ags)?;
                 let al: Vec<B> = ags.split(|&c| c == b',').filter(|g| !g.is_empty()).map(|g| g.to_vec()).collect();
-                let (_, ml) = r.meet_send(x, &al);
+                let (_, ml) = r.meet_send(x, &al, "");
                 r.say(bb!("任務 #", r.tn, " 會議 #", m, " 再問一次：", x));
                 r.say(ml);
                 Ok(())

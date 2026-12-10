@@ -32,6 +32,11 @@ o5=$(tr5 "$KIT")
 check "an hc with tiers: 標成做完了 and event notices --digest, a review verdict --now; take, take --off, done: hc label <tab> task=<its cards, newest first> (#305)" '[ "$o5" = "$(printf "%s\n" "label t1 task=1" "label t1 task=2,1" "label t1 task=2" "send --json --digest" "send --json --now" "send --json --digest" "label t1 task=")" ] || { printf "%s\n" "$o5" >&2; false; }'
 if [ -n "$PWSH" ]; then o6=$(tr5 "$PWSH" -NoProfile -File "$HERE/../windows/kit.ps1")
     check "kit.ps1 tiers and labels: the same (#305)" '[ "$o6" = "$o5" ]'; fi
+if [ -n "${KIT_RS:-}" ]; then   # (kit-rs: a meeting called --now, #305)
+    mt=$( rm -rf "$ET/w" "$ET/conf"; mkdir -p "$ET/w" "$ET/conf/tabs/t2"; printf 'agent\trev\n' > "$ET/conf/tabs/t2/tab.tsv"; : > "$ET/log"
+        cd "$ET/w"; export AGENTKIT_CONFIG="$ET/conf" PATH="$ET/bin:$PATH"; unset HC_TERMINAL_ID KIT_TAB
+        KIT_TAB=t1 "$KIT" task new "定案" >/dev/null 2>&1; KIT_TAB=t1 "$KIT" task meet 1 "用哪個做法" --with rev >/dev/null 2>&1; grep "^send" "$ET/log" | cut -d" " -f1-4 )
+    check "kit task meet: the meeting's question --now (#305)" '[ "$mt" = "send --json --now t2" ]'; fi
 
 # ---------- 0.32.42: --wait act:<card>#<action> met by that action done or dropped, not a reply (#152 action 49); --wait review:<a file> its sha256, the reviewer stuck: its review to reviewer.backup= (#275); a 要你按 whose only way is a page: refused (#152 action 48) ----------
 EA="$T/ev49"; mkdir -p "$EA/bin"

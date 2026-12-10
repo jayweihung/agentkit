@@ -291,6 +291,16 @@ impl Sh {
         r
     }
 
+    /// hc send --now ADDRESS TEXT (#305: typed now, even while it works): (ok, stdout, stderr); an hc without tiers, a plain hc send
+    pub fn send_now(&self, to: &[u8], m: &[u8]) -> (bool, B, B) {
+        if self.hc_has("send", "--now") {
+            let r = self.hc(&[b"send", b"--now", to, m]);
+            if r.0 || index_of(&r.2, b"unexpected argument").is_none() {
+                return r;
+            }
+        }
+        self.hc(&[b"send", to, m])
+    }
     /// tell_send ADDRESS TEXT [KEY [TTL]] : true when hc took it (queued, or, an old hc, typed when it is idle).
     pub fn tell_send(&self, to: &[u8], text: &[u8], key: Option<&[u8]>, ttl: Option<&str>) -> bool {
         self.tell_tier("", to, text, key, ttl)
@@ -309,7 +319,10 @@ impl Sh {
             }
         }
         if !tier.is_empty() && self.hc_has("send", &format!("--{tier}")) {
-            return self.hc(&[b"send", b"--json", format!("--{tier}").as_bytes(), to, &m]).0;
+            let (ok, _, e) = self.hc(&[b"send", b"--json", format!("--{tier}").as_bytes(), to, &m]);
+            if ok || index_of(&e, b"unexpected argument").is_none() {
+                return ok;
+            } // (its help names the tier, its send does not take it: as an hc without tiers)
         }
         if !self.tell_old.get() {
             let mut a: Vec<&[u8]> = vec![b"send", b"--json", b"--queue", b"--key", &k];

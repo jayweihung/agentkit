@@ -83,9 +83,9 @@ fn card_of(r: &mut Run, p: &Item) -> bool {
     !r.tn.is_empty() && r.tf.metadata().is_ok_and(|m| m.len() > 0)
 }
 
-/// hc send TAB MSG : (sent, what it said on failure: stdout and stderr, the new lines at the end taken off)
+/// hc send TAB MSG, --now (#305: 站長's answer, even while it works): (sent, what it said on failure: stdout and stderr, the new lines at the end taken off)
 fn hc_send(r: &Run, t: &[u8], m: &[u8]) -> (bool, B) {
-    let (ok, o, e) = r.sh.hc(&[b"send", t, m]);
+    let (ok, o, e) = r.sh.send_now(t, m);
     let mut a = bb!(o, e);
     while a.last() == Some(&b'\n') {
         a.pop();
@@ -386,7 +386,7 @@ fn tell_card(r: &Run, pi: &Item, id: &[u8], text: &[u8], pfrom: &[u8]) {
         if t == pi.tab || t == r.htab {
             continue;
         }
-        r.sh.tell_send(&t, &msg, Some(&bb!("task:", r.tn, ":answer:", id)), None);
+        r.sh.tell_tier("now", &t, &msg, Some(&bb!("task:", r.tn, ":answer:", id)), None);
     }
 }
 
@@ -530,7 +530,7 @@ fn accept(r: &mut Run, id: &[u8]) -> R<()> {
         let pl: Vec<B> = w.iter().filter(|x| &x.0 == ow).map(|x| x.1.clone()).collect();
         let chs = if ch.is_empty() { B::new() } else { bb!(ch, " #") };
         if r.sh.hc_path().is_some() {
-            r.sh.tell_send(&t, &bb!("[#", chs, m, "] 站長驗收通過 #", o, "，那張收了；你還沒做完的行動搬到 #", m, "（", pl.join("、".as_bytes()), "），之後用 kit task act ", m, " <新編號> …"), Some(&bb!("task:", m, ":moved")), None);
+            r.sh.tell_tier("now", &t, &bb!("[#", chs, m, "] 站長驗收通過 #", o, "，那張收了；你還沒做完的行動搬到 #", m, "（", pl.join("、".as_bytes()), "），之後用 kit task act ", m, " <新編號> …"), Some(&bb!("task:", m, ":moved")), None);
         }
     }
     Ok(())

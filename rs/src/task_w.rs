@@ -86,6 +86,14 @@ fn pbar(x: &[u8], i: usize) -> &[u8] {
 fn k0(x: &[u8]) -> Option<i64> {
     crate::awk::key(x)
 }
+/// TELL_TIER (#305, as bash's tell_send reads it): digest or now, else ""
+fn tell_tier_env() -> &'static str {
+    match env("TELL_TIER").as_slice() {
+        b"digest" => "digest",
+        b"now" => "now",
+        _ => "",
+    }
+}
 fn cell_same(a: &[u8], b: &[u8]) -> bool {
     let cut = |x: &[u8]| -> B { after_slash(x).to_vec() };
     !a.is_empty() && !b.is_empty() && (a == b || cut(a) == b || a == cut(b).as_slice())
@@ -1069,7 +1077,7 @@ impl<'a> Run<'a> {
         }
         self.event(&[b"ask", o, b"replaced", b"--note", &bb!("換成 ", nw)], &[("KIT_EVENT_PROG", b"1"), ("JSON_OUT", b"")]);
         let who: B = if !self.hagent.is_empty() { self.hagent.clone() } else if !self.htab.is_empty() { self.htab.clone() } else { "有人".into() };
-        if !ot.is_empty() && !cell_same(&ot, &self.htab) && self.sh.hc_path().is_some() && self.sh.tell_send(&ot, &bb!("[題目換了] 你掛的 ", o, "（", ow, "）被 ", who, " 換成 ", nw, "，舊的收掉了；等它的行動改等 ", nw), Some(&bb!("pend:replaced:", o)), None) {
+        if !ot.is_empty() && !cell_same(&ot, &self.htab) && self.sh.hc_path().is_some() && self.sh.tell_tier("digest", &ot, &bb!("[題目換了] 你掛的 ", o, "（", ow, "）被 ", who, " 換成 ", nw, "，舊的收掉了；等它的行動改等 ", nw), Some(&bb!("pend:replaced:", o)), None) {
             return Ok((k, ot));
         }
         Ok((k, B::new()))
@@ -2040,9 +2048,9 @@ impl<'a> Run<'a> {
             b"say" => self.say_cmd(),
             b"act" => self.act_cmd(),
             b"new" => self.new_cmd(&w0),
-            b"take" => self.take_cmd(),
+            b"take" => self.take_cmd().map(|()| self.label()),
             b"set" => self.set_cmd(),
-            b"done" => self.done_cmd(),
+            b"done" => self.done_cmd().map(|()| self.label()),
             b"list" => {
                 if self.np != 0 {
                     return usage();
@@ -2456,7 +2464,7 @@ impl<'a> Run<'a> {
                         }
                     }
                 }
-                if self.hc_here() && self.sh.tell_send(&t, &bb!(self.tag(&ch), " ", x), Some(&key), None) {
+                if self.hc_here() && self.sh.tell_tier(if uq { "now" } else { tell_tier_env() }, &t, &bb!(self.tag(&ch), " ", x), Some(&key), None) {
                     sent.push(t);
                 } else {
                     fail = true;
@@ -2469,7 +2477,7 @@ impl<'a> Run<'a> {
                     if let Some(t) = self.sh.agent_tab(&ob) {
                         if t != self.htab && self.hc_here() {
                             let m = bb!(self.tag(&ch), " 站長問：", tx, "（", to, " 沒收到，請你回或轉給人；回：kit task say ", self.tn, self.task_on(&t), " --kind reply '…'）");
-                            if self.sh.tell_send(&t, &m, Some(&bb!(key, ":boss")), None) {
+                            if self.sh.tell_tier("now", &t, &m, Some(&bb!(key, ":boss")), None) {
                                 self.notice(&bb!("沒送到 ", to, "，改送主管 ", ob, "（", t, "）"), &ob)?;
                                 fb = ob;
                             }
@@ -3545,6 +3553,17 @@ impl<'a> Run<'a> {
         if !ok {
             self.warn(bb!("寫不進 ", pb(&d), "/tab.tsv"));
         }
+    }
+    /// task_label (#305, an hc with label): after take, take --off, done, the cards this tab is on, not done, as its Herdr label
+    /// task=<N,N> (none: task=, cleared): hc types a message whose [#ch #N] names one of them now, even while it works
+    fn label(&self) {
+        if self.htab.is_empty() || far_tab(&self.htab) || !self.hc_here() || !self.sh.hc_has("label", "K=V") {
+            return;
+        }
+        let h = crate::card::Here { htab: self.htab.clone(), hagent: self.hagent.clone(), hhave: self.sh.tab_get(&self.htab, b"task"), ..Default::default() };
+        let mine = crate::stop::mine(&crate::Kit::from_env(), &h);
+        let ns: Vec<&[u8]> = mine.iter().map(|l| l.split(|&c| c == 0x1f).next().unwrap_or_default()).collect();
+        self.sh.hc_code(&[b"label", &self.htab, &bb!("task=", ns.join(&b","[..]))]);
     }
     fn take_cmd(&mut self) -> R<()> {
         if self.np != 1 {

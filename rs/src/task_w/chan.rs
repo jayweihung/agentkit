@@ -73,7 +73,7 @@ fn reply(r: &mut Run, nm: &[u8], p2: &[u8], w3: &[u8]) -> R<()> {
     let mut ok = false;
     if !t.is_empty() {
         let who = if !r.hagent.is_empty() { r.hagent.clone() } else if !r.htab.is_empty() { r.htab.clone() } else { "使用者".as_bytes().to_vec() };
-        ok = r.hc_here() && r.sh.tell_send(&t, &bb!("[#", nm, "] ", who, " 回你的 #", id, "：", tx), Some(&bb!("chan:", nm, ":", cr)), None);
+        ok = r.hc_here() && r.sh.tell_tier("now", &t, &bb!("[#", nm, "] ", who, " 回你的 #", id, "：", tx), Some(&bb!("chan:", nm, ":", cr)), None);
         if !ok {
             r.warn(bb!("沒送到 ", t, "（回答已經記在 #", nm, " 了）"));
         }
