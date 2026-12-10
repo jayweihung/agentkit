@@ -134,14 +134,14 @@ if printf '%s\n' $run | grep -qxE 'task[0-9]*|list-json|api|rs|rs-write|mech'; t
     elif command -v cargo >/dev/null 2>&1 && ( cd "$HERE/../rs" && KIT_COMMIT=$(cat "$HERE/../unix/.rev" 2>/dev/null || git -C "$HERE/.." rev-parse HEAD) cargo build --release -q -j 2 ); then
         export KIT_RS_BUILT="$HERE/../rs/target/release/kit-rs"; fi
 fi
-# KEEP (#314): the sections that passed on this very code (git tree, kit-rs or not) in the last day, under ~/.cache/kit-tests:
+# KEEP (#314): the sections that passed on this very code (git tree, kit-rs or not, pwsh or not) in the last day, under ~/.cache/kit-tests:
 # not run again (a CI run stopped half way and rerun goes on where it was). Not with uncommitted changes, nor KIT_TEST_KEEP=off.
 case ${KIT_TEST_KEEP:-} in
     off) KIT_TEST_KEEP=;;
     *) KIT_TEST_KEEP=; r=$(cd "$HERE/.." && pwd)
        if t=$(git -C "$r" rev-parse -q --verify 'HEAD^{tree}' 2>/dev/null) && [ -z "$(git -C "$r" status --porcelain --untracked-files=no 2>/dev/null)" ]; then
            k="${XDG_CACHE_HOME:-$HOME/.cache}/kit-tests"; mkdir -p "$k" 2>/dev/null && find "$k" -mindepth 1 -maxdepth 1 -mtime +0 -exec rm -rf {} + 2>/dev/null
-           KIT_TEST_KEEP="$k/$t-$([ -n "${KIT_RS_BUILT:-}" ] && echo rs || echo bash)"
+           KIT_TEST_KEEP="$k/$t-$([ -n "${KIT_RS_BUILT:-}" ] && echo rs || echo bash)-$(command -v pwsh >/dev/null 2>&1 && echo ps || echo nops)"   # (a section's checks differ with pwsh there: kit.ps1 compared)
        fi;;
 esac
 export KIT_TEST_KEEP
