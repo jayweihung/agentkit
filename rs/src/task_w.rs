@@ -1263,10 +1263,67 @@ impl<'a> Run<'a> {
                 i = e;
             }
         }
-        if !ok {
+        if !ok && !self.proof_more(pf, &t) {
             self.proof_no(bb!("只寫一句話不算驗證：", PROOF_HOW));
         }
         Ok(())
+    }
+    /// the other evidence proof_ev takes (#79 action 29): a --shot, a GitHub run id (run 48309121273), <machine>:<path>, a version and
+    /// 出版/released, a page's file name (agent-page), an answered question's id (decisions.log). T: PF with its fullwidth punctuation spaces
+    fn proof_more(&self, pf: &[u8], t: &[u8]) -> bool {
+        let dg = |x: &[u8], i: usize| -> usize { x[i.min(x.len())..].iter().take_while(|c| c.is_ascii_digit()).count() };
+        let pw = |c: u8| c.is_ascii_alphanumeric() || b"._-".contains(&c);
+        if !self.shots.is_empty() {
+            return true;
+        }
+        for i in 0..pf.len() {
+            // [Rr]un[ #:]*[0-9]{8,}
+            if pf[i..].starts_with(b"run") || pf[i..].starts_with(b"Run") {
+                let j = i + 3 + pf[i + 3..].iter().take_while(|c| b" #:".contains(c)).count();
+                if dg(pf, j) >= 8 {
+                    return true;
+                }
+            }
+            // [A-Za-z0-9_-]:(~/|[A-Za-z0-9._-]+/)
+            if pf[i] == b':' && i > 0 && (pf[i - 1].is_ascii_alphanumeric() || b"_-".contains(&pf[i - 1])) {
+                let r = &pf[i + 1..];
+                let w = r.iter().take_while(|&&c| pw(c)).count();
+                if r.starts_with(b"~/") || (w > 0 && r.get(w) == Some(&b'/')) {
+                    return true;
+                }
+            }
+        }
+        // ([0-9]+\.[0-9]+\.[0-9]+|v[0-9]+\.[0-9]+) and 出版|發布|發佈|release (any case)
+        let ver = (0..pf.len()).any(|i| {
+            let a = dg(pf, i);
+            if a > 0 && pf.get(i + a) == Some(&b'.') {
+                let b = dg(pf, i + a + 1);
+                if b > 0 && pf.get(i + a + 1 + b) == Some(&b'.') && dg(pf, i + a + b + 2) > 0 {
+                    return true;
+                }
+            }
+            let v = if pf[i] == b'v' { dg(pf, i + 1) } else { 0 };
+            v > 0 && pf.get(i + 1 + v) == Some(&b'.') && dg(pf, i + v + 2) > 0
+        });
+        let lo = pf.to_ascii_lowercase();
+        if ver && ["出版", "發布", "發佈", "release"].iter().any(|w| lo.windows(w.len()).any(|x| x == w.as_bytes())) {
+            return true;
+        }
+        // [^[:space:]/()]+\.html? : a page's file name in some tab's folder
+        let dir = PathBuf::from(std::env::var_os("HOME").unwrap_or_default()).join(".config/herdr-app/mods/agent-page/.pages");
+        let tabs: Vec<PathBuf> = std::fs::read_dir(&dir).map(|r| r.filter_map(|e| e.ok()).map(|e| e.path()).filter(|x| x.is_dir()).collect()).unwrap_or_default();
+        for run in t.split(|&c| is_space(c) || b"/()".contains(&c)) {
+            if let Some(q) = (1..run.len()).rev().find(|&q| run[q..].starts_with(b".htm")) {
+                let e = if run.get(q + 4) == Some(&b'l') { q + 5 } else { q + 4 };
+                if tabs.iter().any(|d| d.join(p(&run[..e])).is_file()) {
+                    return true;
+                }
+            }
+        }
+        // [A-Za-z0-9][A-Za-z0-9._-]{2,} : an answered question's id
+        let ws: Vec<&[u8]> = pf.split(|&c| !pw(c)).filter_map(|r| r.iter().position(u8::is_ascii_alphanumeric).map(|s| &r[s..])).filter(|w| w.len() >= 3).collect();
+        let d = std::fs::read(self.sh.conf.join("decisions.log")).unwrap_or_default();
+        !ws.is_empty() && lines(&d).any(|l| l.split(|&c| c == b'\t').nth(1).is_some_and(|x| ws.contains(&x)))
     }
     /// task_proof : TPF, TPFULL (a commit CI here knows red or running: said)
     fn task_proof(&self) -> R<(B, B)> {

@@ -6640,6 +6640,14 @@ function Proof-Ev([string]$pf) { # empty: usage; else Proof-No unless it points 
         for ($q = 0; $q -lt 2 -and -not (Test-Path -LiteralPath $f); $q++) { $f = $f -replace '[).,;:]\z', '' }
         if (-not (Test-Path -LiteralPath $f)) { Proof-No "--proof 裡的檔案找不到：$f（證據要是真的在的檔案；別台的寫 機器:/路徑）"; return }
     }
+    # also (#79 action 29, as unix/kit): a --shot, a GitHub run id, <machine>:<path>, a version and 出版/released, a page's file name, an answered question's id (decisions.log)
+    if (@($script:SH).Count) { $ok = $true }
+    if (-not $ok -and $pf -cmatch '[Rr]un[ #:]*[0-9]{8,}|[A-Za-z0-9_-]:(~/|[A-Za-z0-9._-]+/)') { $ok = $true }
+    if (-not $ok -and $pf -cmatch '[0-9]+\.[0-9]+\.[0-9]+|v[0-9]+\.[0-9]+' -and $pf -match '出版|發布|發佈|release') { $ok = $true }
+    if (-not $ok) { foreach ($m in [regex]::Matches($t, '[^\s/()]+\.html?')) { foreach ($d in @(Get-ChildItem -LiteralPath $script:PageDir -Directory -ErrorAction SilentlyContinue)) { if (Test-Path -LiteralPath (Join-Path $d.FullName $m.Value) -PathType Leaf) { $ok = $true } } } }
+    $dl = Join-Path $KitConf 'decisions.log'
+    if (-not $ok -and (Test-Path -LiteralPath $dl -PathType Leaf)) { $w = [Collections.Generic.HashSet[string]]::new([StringComparer]::Ordinal); foreach ($m in [regex]::Matches($pf, '[A-Za-z0-9][A-Za-z0-9._-]{2,}')) { [void]$w.Add($m.Value) }
+        foreach ($l in [IO.File]::ReadAllLines($dl, $Utf8)) { $c = $l.Split("`t"); if ($c.Count -gt 1 -and $w.Contains($c[1])) { $ok = $true; break } } }
     if (-not $ok) { Proof-No ('只寫一句話不算驗證：' + $script:ProofHow) }
 }
 $script:DropMin = 10   # a drop's reason: bytes left once the lazy words and punctuation are out (as unix/kit)

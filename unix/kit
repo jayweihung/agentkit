@@ -5041,6 +5041,14 @@ proof_ev() { # proof_ev PROOF : empty: usage; else proof_no unless it points at 
     done <<EOF2
 $(printf ' %s\n' "$1" | sed 's/（/ /g; s/）/ /g; s/，/ /g; s/。/ /g; s/、/ /g; s/；/ /g; s/：/ /g; s/「/ /g; s/」/ /g' | grep -oE '[[:space:](](~/|/[^/[:space:]]+/)[^[:space:]]*')
 EOF2
+    # also (#79 action 29): a --shot, a GitHub run id (run 48309121273), <machine>:<path>, a version and 出版/released, a page's file name
+    # (agent-page), an answered question's id (decisions.log: 「站長答 accept-251：通過」)
+    [ -z "$SH" ] || ok=1
+    [ -n "$ok" ] || ! printf '%s' "$1" | LC_ALL=C grep -qE '[Rr]un[ #:]*[0-9]{8,}|[A-Za-z0-9_-]:(~/|[A-Za-z0-9._-]+/)' || ok=1
+    [ -n "$ok" ] || ! printf '%s' "$1" | LC_ALL=C grep -qE '[0-9]+\.[0-9]+\.[0-9]+|v[0-9]+\.[0-9]+' || ! printf '%s' "$1" | grep -qiE '出版|發布|發佈|release' || ok=1
+    [ -n "$ok" ] || for p in $(printf ' %s\n' "$1" | sed 's/（/ /g; s/）/ /g; s/，/ /g; s/。/ /g; s/、/ /g; s/；/ /g; s/：/ /g; s/「/ /g; s/」/ /g' | LC_ALL=C grep -oE '[^[:space:]/()]+\.html?'); do
+        for q in "$PAGE_DIR"/*/; do [ ! -f "$q$p" ] || ok=1; done; done
+    [ -n "$ok" ] || ! printf '%s\n' "$1" | LC_ALL=C grep -oE '[A-Za-z0-9][A-Za-z0-9._-]{2,}' | LC_ALL=C awk -F'\t' 'NR == FNR { w[$0]; next } ($2 in w) { f = 1; exit } END { exit !f }' - "$KIT_CONF/decisions.log" 2>/dev/null || ok=1
     [ -n "$ok" ] || proof_no "只寫一句話不算驗證：$PROOF_HOW"
 }
 task_full() { # task_full TEXT WHAT : TEXT after its "：" not empty (a cut --proof, say): the whole as a notice on $TF, said (#152)

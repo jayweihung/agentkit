@@ -1660,6 +1660,18 @@ oa=$(e9 "$KIT")
 check "ask:<cell> set again within the hour: told once; set again after its answer: 它剛回過 said once (#152 action 65)" '[ "$oa" = "$(printf "%s\n" 1 1 0 1)" ] || { printf "%s\n" "$oa" >&2; false; }'
 if [ -n "$PWSH" ]; then ob=$(e9 "$PWSH" -NoProfile -File "$HERE/../windows/kit.ps1")
     check "kit.ps1 ask:<cell> set again: the same (#152 action 65)" '[ "$ob" = "$oa" ]'; fi
+# ---------- #79 action 29: more kinds of evidence in --proof (still a warning only) ----------
+pv() { rm -rf "$EO"; mkdir -p "$EO/w" "$EO/home/.config/herdr-app/mods/agent-page/.pages/t1" "$EO/conf"; : > "$EO/home/.config/herdr-app/mods/agent-page/.pages/t1/1210-0000-證據頁.html"
+    printf '1796700000\taccept-251\t驗收\t通過\tbox\tt1\tdev\t\t\tdesktop\t\n' > "$EO/conf/decisions.log"; printf '\211PNG\r\n\032\n\0\0\0\rIHDRxx' > "$EO/w/a.png"
+    ( cd "$EO/w"; export AGENTKIT_CONFIG="$EO/conf" HOME="$EO/home" PATH="$FHC:$PATH"; unset HC_TERMINAL_ID KIT_TAB; export KIT_TAB=t1
+      "$@" task new "證據" >/dev/null 2>&1; for i in 1 2 3 4 5 6 7 8 9; do "$@" task act 1 "第 $i 件" >/dev/null 2>&1; done; i=0
+      for pf in "站長答 accept-251：通過" "看了 run 48309121273 全綠" "寫在 home:notes/x.md" "kit 0.32.43 出版了" "v1.2 released" "寫在說明頁 1210-0000-證據頁.html，請看" "kit 0.32.43 好了，答 accept-999" "做好了，沒問題"; do
+          i=$((i + 1)); printf '%s ' "$("$@" task act 1 $i done --proof "$pf" 2>&1 | grep -c 提醒)"; done
+      printf '%s\n' "$("$@" task act 1 9 done --proof "截了圖看過" --shot a.png 2>&1 | grep -c 提醒)" ) }
+pv1=$(pv "$KIT")
+check "--proof: an answered question's id, a GitHub run id, <machine>:<path>, a version and 出版/released, a page's file name, --shot are evidence; a version alone, an unanswered id, words: 提醒 (#79 action 29)" '[ "$pv1" = "0 0 0 0 0 0 1 1 0" ] || { printf "%s\n" "$pv1" >&2; false; }'
+if [ -n "$PWSH" ]; then pv2=$(pv "$PWSH" -NoProfile -File "$HERE/../windows/kit.ps1")
+    check "kit.ps1 --proof evidence: the same (#79 action 29)" '[ "$pv2" = "$pv1" ]'; fi
 # ---------- #152 action 59: a dropped action does not wake the ones --after it; it says who waits, act N K --after J re-points ----------
 ed() { # ed KIT... : 3 after 1, 2 after 1; 1 dropped (no wake, the hint); 2 shown 在等；3 re-pointed to 4; 4 done wakes 3, not 2
     rm -rf "$EA/w" "$EA/conf" "$EA/log"; mkdir -p "$EA/w"
