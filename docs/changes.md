@@ -4,6 +4,13 @@
 更新：`kit self-update`，再 `kit sync`；終端機程式整個關掉重開。
 **每台跑 agent 的電腦或主機都要更新**（例如連到的 Linux），不然那台的 agent 用不到新功能。
 
+## 0.32.44（2026-12-10）
+
+更新後要做：`kit self-update`、`kit sync`。
+
+- **再多幾個指令交給 kit-rs（#291）**：`kit office mine`（面板的「找我的」）、`kit channel list`／`show`、`kit check`（私人字眼檢查，kit push、new、collect 也用它）、`kit list --json`（面板讀清單，快取有效時）、`kit push --status`（面板每 2 秒問一次）。輸出跟 bash 逐字一樣。編譯機量：`kit check` 3804 個檔 16 秒→0.04 秒、`office mine --json` 0.52→0.05 秒、`channel list --json` 0.34→0.02 秒。
+- **修 bash 的一個錯**：`kit office mine` 沒有 CI 紅燈時，`step` 欄位印成空白而不是 null；兩個 repo 紅時第二個讀錯（awk 的 RS 是列分隔符號，被拿來當變數）。
+
 ## 0.32.43（2026-12-10）
 
 更新後要做：`kit self-update`（這版起各台會放新版 kit 的執行檔 kit-rs，核對過 sha256 才用）、`kit sync`。沒有 kit-rs 的那台照舊全用 bash，行為一樣。
