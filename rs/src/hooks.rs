@@ -10,7 +10,7 @@ use std::io::Read;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 
-fn env(k: &str) -> B {
+pub(crate) fn env(k: &str) -> B {
     std::env::var_os(k).map(|v| v.into_encoded_bytes()).unwrap_or_default()
 }
 fn stdin_all() -> B {
@@ -19,7 +19,7 @@ fn stdin_all() -> B {
     b
 }
 /// $(...): the new lines at the end taken off
-fn chomp(mut b: B) -> B {
+pub(crate) fn chomp(mut b: B) -> B {
     while b.last() == Some(&b'\n') {
         b.pop();
     }
@@ -32,7 +32,7 @@ fn claude_dir() -> PathBuf {
     }
 }
 /// unix/kit's $$: the bash that ran this (KIT_RS_PID, else this one's parent)
-fn kit_pid() -> i64 {
+pub(crate) fn kit_pid() -> i64 {
     s(&env("KIT_RS_PID")).parse::<i64>().unwrap_or(std::os::unix::process::parent_id() as i64)
 }
 
@@ -241,7 +241,7 @@ fn tty_of(p: i64) -> B {
     }
 }
 /// tab_of_parents : the KIT_TAB or HC_TERMINAL_ID of the nearest parent on a terminal that has one
-fn tab_of_parents() -> B {
+pub(crate) fn tab_of_parents() -> B {
     if env("KIT_TAB_PARENTS") == b"0" || !env("KIT_TASKS_HERE").is_empty() {
         return B::new();
     }
@@ -795,7 +795,7 @@ pub fn handoff_main() -> i32 {
 // ---------- kit context --pid (Claude with kit's status line), kit note --pid --json: what the Kit panel asks for each agent ----------
 
 /// agent_guess's tool: TOOL, else from the process's command (claude|codex|omp)
-fn guess_tool(pid: &[u8]) -> B {
+pub(crate) fn guess_tool(pid: &[u8]) -> B {
     let a = cmd_out("ps", &["-o", "args=", "-p", &s(pid)]).unwrap_or_default();
     let w: Vec<&[u8]> = a.split(|c| matches!(c, b' ' | b'\t' | b'\n')).filter(|w| !w.is_empty()).collect();
     let w1 = w.first().copied().unwrap_or(b"");
@@ -1025,52 +1025,6 @@ pub fn context_main(args: &[B]) -> i32 {
     let (which, _, cb) = if tf.is_file() { claude_last(&tf) } else { (B::new(), B::new(), B::new()) };
     let out = if which == b"cut" { ctx_json(b"claude", &num_of(b"postTokens", &cb), &w, b"compacted", &m, claude_limit(&t)) } else { ctx_json(b"claude", &u, &w, b"statusline", &m, claude_limit(&t)) };
     put(false, &out);
-    0
-}
-
-/// kit note --pid PID --json : that process's note (a Codex's thread: bash's)
-pub fn note_main(args: &[B]) -> i32 {
-    let a: Vec<&[u8]> = args.iter().map(|x| x.as_slice()).collect();
-    let pid = match a.as_slice() {
-        [b"--pid", p, b"--json"] | [b"--json", b"--pid", p] => p.to_vec(),
-        _ => return fallback("note-other"),
-    };
-    if !digits(&pid) {
-        return fallback("note-other");
-    }
-    let conf = Kit::from_env().conf;
-    let sh = Sh::new(conf.clone());
-    let f = conf.join("notes").join(s(&pid));
-    let mut got: Option<Vec<B>> = None;
-    if f.is_file() {
-        let d = std::fs::read(&f).unwrap_or_default();
-        let ls: Vec<&[u8]> = lines(&d).collect();
-        let st = proc_start(&pid);
-        if st.is_empty() || ls.first().copied().unwrap_or(b"") == st.as_slice() {
-            let l2: Vec<&[u8]> = ls.get(1).copied().unwrap_or(b"").split(|&c| c == b'\t').collect();
-            let text = chomp(ls.iter().skip(4).map(|l| cat(&[l, b"\n"])).collect::<Vec<B>>().concat());
-            if !text.is_empty() {
-                let g = |i: usize| if l2.len() > 1 { l2.get(i).copied().unwrap_or(b"").to_vec() } else { B::new() };
-                got = Some(vec![l2[0].to_vec(), g(1), g(2), ls.get(2).copied().unwrap_or(b"").to_vec(), ls.get(3).copied().unwrap_or(b"").to_vec(), text]);
-            }
-        }
-    }
-    let o = match got {
-        Some(v) => {
-            let tn = |x: &[u8]| if x.is_empty() { b"null".to_vec() } else { json_s(x) };
-            let tk = if v[1].is_empty() { B::new() } else { sh.tab_get(&v[1], b"task") };
-            let tk: B = if digits(&tk) { let t = tk.iter().skip_while(|&&c| c == b'0').copied().collect::<B>(); if t.is_empty() { b"0".to_vec() } else { t } } else { b"null".to_vec() };
-            let at: &[u8] = if v[4].is_empty() { b"null" } else { &v[4] };
-            cat(&[b"{\"pid\": ", &pid, b", \"session\": null, \"tool\": ", &json_s(&v[0]), b", \"dir\": ", &json_s(&v[3]), b", \"at\": ", at, b", \"text\": ", &json_s(&v[5]), b", \"tab\": ", &tn(&v[1]), b", \"agent\": ", &tn(&v[2]), b", \"task\": ", &tk, b"}\n"])
-        }
-        None => {
-            if guess_tool(&pid) == b"codex" {
-                return fallback("note-other");
-            }
-            cat(&[b"{\"pid\": ", &pid, b", \"session\": null, \"tool\": null, \"dir\": null, \"at\": null, \"text\": null, \"tab\": null, \"agent\": null, \"task\": null}\n"])
-        }
-    };
-    put(false, &o);
     0
 }
 

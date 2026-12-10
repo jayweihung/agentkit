@@ -67,7 +67,7 @@ fn main() {
         Some(b"handoff-hook") => std::process::exit(kit_rs::hooks::handoff_main()),
         Some(b"codex-guard") => std::process::exit(kit_rs::hooks::codex_guard_main()), // Codex's PreToolUse hook; 3: no ctx/required-deny.txt
         Some(b"context") => std::process::exit(kit_rs::hooks::context_main(&raw[1..])), // the Kit panel's, each agent: 3 but a Claude with kit's status line
-        Some(b"note") => std::process::exit(kit_rs::hooks::note_main(&raw[1..])), // only --pid N --json (the panel's); 3 otherwise
+        Some(b"note") => std::process::exit(kit_rs::note::main(&raw[1..])), // kit note (note.rs); 3: a Codex's thread, the cards elsewhere, bash's errors
         Some(b"status") => std::process::exit(kit_rs::status::main(&raw[1..])), // kit status --json (status.rs)
         _ => {}
     }

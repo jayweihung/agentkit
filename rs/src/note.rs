@@ -1,0 +1,607 @@
+//! kit note in Rust (#291): each agent writes its one-line progress every step; the Kit panel reads it (--pid N --json).
+//! The same bytes and files as unix/kit's cmd_note, note_page (the tab's agent-page status.json) and the card's note line.
+//! Exit 3 (nothing written or said): words it does not take or bash's own errors, a Codex in its sandbox (CODEX_THREAD_ID, a
+//! thread's note), the cards on another machine (office.conf tasks=), approvals (kit_behind), no agent found.
+
+use crate::card::{Card, Ctx, Here};
+use crate::hooks::{chomp, env, guess_tool, kit_pid, tab_of_parents};
+use crate::sh::*;
+use crate::task_w::fallback;
+use crate::Kit;
+use std::path::{Path, PathBuf};
+
+const US: u8 = 0x1f;
+const NOTE_MAX: usize = 1000;
+const NOTE_KEEP: usize = 500;
+
+fn tab_ok(t: &[u8]) -> bool {
+    !t.is_empty() && t[0] != b'.' && t[0] != b'-' && t.iter().all(|&c| c.is_ascii_alphanumeric() || b"._-".contains(&c))
+}
+fn tab_null(x: &[u8]) -> B {
+    if x.is_empty() {
+        b"null".to_vec()
+    } else {
+        json_s(x)
+    }
+}
+fn json_uint(n: &[u8]) -> B {
+    if !digits(n) {
+        return b"null".to_vec();
+    }
+    let t: B = n.iter().skip_while(|&&c| c == b'0').copied().collect();
+    if t.is_empty() {
+        b"0".to_vec()
+    } else {
+        t
+    }
+}
+/// IFS=TAB read -r A B ...: tabs at the ends off, a run of them one break, the last takes the rest (N fields)
+fn read_tabs(l: &[u8], n: usize) -> Vec<B> {
+    let mut s = l;
+    while s.first() == Some(&b'\t') {
+        s = &s[1..];
+    }
+    let mut f = Vec::new();
+    for k in 0..n {
+        if k == n - 1 {
+            let mut e = s.len();
+            while e > 0 && s[e - 1] == b'\t' {
+                e -= 1;
+            }
+            f.push(s[..e].to_vec());
+            break;
+        }
+        let i = s.iter().position(|&c| c == b'\t').unwrap_or(s.len());
+        f.push(s[..i].to_vec());
+        s = &s[i..];
+        while s.first() == Some(&b'\t') {
+            s = &s[1..];
+        }
+    }
+    f
+}
+/// note_ago EPOCH
+fn ago(now: i64, at: &[u8]) -> String {
+    let d = now - s(at).parse::<i64>().unwrap_or(0);
+    if d < 60 {
+        "剛剛".into()
+    } else if d < 3600 {
+        format!("{} 分鐘前", d / 60)
+    } else if d < 86400 {
+        format!("{} 小時前", d / 3600)
+    } else {
+        format!("{} 天前", d / 86400)
+    }
+}
+/// pid_alive: every process ps lists (another user's too)
+fn live_pids() -> Vec<B> {
+    cmd_out("ps", &["-A", "-o", "pid="]).unwrap_or_default().split(|&c| c == b'\n').map(|l| crate::awk::words(l).concat()).filter(|x| !x.is_empty()).collect()
+}
+fn num_key(p: &[u8]) -> B {
+    let t: B = p.iter().skip_while(|&&c| c == b'0').copied().collect();
+    if t.is_empty() {
+        b"0".to_vec()
+    } else {
+        t
+    }
+}
+
+/// a note file's fields: tool, tab, agent, dir, at, text (note_read: none, or the pid reused)
+fn note_read(nd: &Path, key: &[u8]) -> Option<[B; 6]> {
+    let f = nd.join(s(key));
+    if !f.is_file() {
+        return None;
+    }
+    let d = std::fs::read(&f).ok()?;
+    let ls: Vec<&[u8]> = lines(&d).collect();
+    if digits(key) {
+        let st = proc_start(key);
+        if !st.is_empty() && ls.first().copied().unwrap_or(b"") != st.as_slice() {
+            return None;
+        }
+    }
+    let l2: Vec<&[u8]> = ls.get(1).copied().unwrap_or(b"").split(|&c| c == b'\t').collect();
+    let g = |i: usize| if l2.len() > 1 { l2.get(i).copied().unwrap_or(b"").to_vec() } else { B::new() };
+    let text = chomp(ls.iter().skip(4).map(|l| cat(&[l, b"\n"])).collect::<Vec<B>>().concat());
+    if text.is_empty() {
+        return None;
+    }
+    Some([l2[0].to_vec(), g(1), g(2), ls.get(2).copied().unwrap_or(b"").to_vec(), ls.get(3).copied().unwrap_or(b"").to_vec(), text])
+}
+
+struct N {
+    kit: Kit,
+    sh: Sh,
+    nd: PathBuf,
+    now: i64,
+    htab: B,
+    hagent: B,
+}
+
+impl N {
+    /// here_tab [PID]
+    fn here_tab(&mut self, pid: Option<&[u8]>) {
+        let mut a = B::new();
+        let mut t = match pid {
+            Some(p) => {
+                let e = proc_env(p);
+                let get = |k: &[u8]| e.split(|&c| c == b'\n').find_map(|l| l.strip_prefix(k).map(|v| v.to_vec())).unwrap_or_default();
+                let t = get(b"KIT_TAB=");
+                if t.is_empty() {
+                    get(b"HC_TERMINAL_ID=")
+                } else {
+                    t
+                }
+            }
+            None => {
+                let mut t = env("KIT_TAB");
+                if t.is_empty() {
+                    t = env("HC_TERMINAL_ID");
+                }
+                if t.is_empty() {
+                    t = tab_of_parents();
+                }
+                if far_tab(&t) {
+                    let k = env("KIT_AGENT");
+                    self.htab = t;
+                    self.hagent = if valid_name(&k) { k } else { B::new() };
+                    return;
+                }
+                t
+            }
+        };
+        if tab_ok(&t) {
+            a = self.sh.tab_get(&t, b"agent");
+        } else {
+            t.clear();
+        }
+        self.htab = t;
+        self.hagent = a;
+    }
+
+    /// note_json PID [TASK]
+    fn json(&self, pid: &[u8], tk: Option<&[u8]>) -> B {
+        match note_read(&self.nd, pid) {
+            Some(v) => {
+                let t = match tk {
+                    Some(t) => t.to_vec(),
+                    None if v[1].is_empty() => B::new(),
+                    None => self.sh.tab_get(&v[1], b"task"),
+                };
+                let at: &[u8] = if v[4].is_empty() { b"null" } else { &v[4] };
+                cat(&[b"{\"pid\": ", pid, b", \"session\": null, \"tool\": ", &json_s(&v[0]), b", \"dir\": ", &json_s(&v[3]), b", \"at\": ", at, b", \"text\": ", &json_s(&v[5]), b", \"tab\": ", &tab_null(&v[1]), b", \"agent\": ", &tab_null(&v[2]), b", \"task\": ", &json_uint(&t), b"}"])
+            }
+            None => cat(&[b"{\"pid\": ", pid, b", \"session\": null, \"tool\": null, \"dir\": null, \"at\": null, \"text\": null, \"tab\": null, \"agent\": null, \"task\": null}"]),
+        }
+    }
+
+    /// note_page FORCE TEXT DIR : this tab's agent-page status.json; its path, else none
+    fn page(&self, force: bool, text: &[u8], dir: &[u8], ptab: &[u8]) -> Option<PathBuf> {
+        let b = PathBuf::from(std::env::var_os("HOME").unwrap_or_default()).join(".config/herdr-app/mods/agent-page");
+        if self.htab.is_empty() || far_tab(&self.htab) || !b.is_dir() {
+            return None;
+        }
+        let d = b.join(if b.join("main.js").is_file() { ".pages" } else { "pages" }).join(s(&self.htab));
+        let np = d.join("status.json");
+        if !force && np.is_file() && index_of(&std::fs::read(&np).unwrap_or_default(), b"\"by\": \"kit\"").is_none() {
+            return None;
+        }
+        // waiting: what this tab asked you, newest first
+        let mut w = B::new();
+        for p in crate::pending::read_all(&self.kit.pend_dir()) {
+            if p.tab != self.htab {
+                continue;
+            }
+            let x = cat(&[b"{\"text\": ", &json_s(&p.what), b", \"cmd\": ", &json_s(&cat(&[b"kit pending answer ", &p.id, " …".as_bytes()])), b"}"]);
+            w = if w.is_empty() { x } else { cat(&[&x, b", ", &w]) };
+        }
+        // the card actions it has (kit task page: the tab this runs in)
+        let (mut dg, mut td, mut pj) = (B::new(), B::new(), B::new());
+        let mut dn: Vec<(f64, B)> = Vec::new();
+        for l in self.page_lines(ptab) {
+            let f: Vec<&[u8]> = l.splitn(7, |&c| c == US).collect();
+            let g = |i: usize| f.get(i).copied().unwrap_or(b"");
+            let (id, k, st, x, ch, t, wk) = (g(0), g(1), g(2), g(3), g(4), g(5), g(6));
+            if id.is_empty() {
+                continue;
+            }
+            let x = cat(&[b"#", id, " 行動 ".as_bytes(), k, "：".as_bytes(), x]);
+            let ch: B = if ch.is_empty() { B::new() } else { cat(&[b"#", ch]) };
+            let proj = if ch.is_empty() { cat(&["任務 #".as_bytes(), id]) } else { ch.clone() };
+            match st {
+                b"done" => {
+                    let day = if t.is_empty() { String::new() } else { date_at(n(t), "+%F").unwrap_or_default() };
+                    dn.push((crate::awk::num(t), cat(&[t, &[US], b"{\"text\": ", &json_s(&x), b", \"project\": ", &json_s(&proj), b", \"date\": ", &json_s(day.as_bytes()), b"}"])));
+                }
+                b"todo" => {
+                    if !td.is_empty() {
+                        td.extend_from_slice(b", ");
+                    }
+                    td.extend_from_slice(&cat(&[b"{\"text\": ", &json_s(&x), b", \"project\": ", &json_s(&proj), b"}"]));
+                }
+                _ => {
+                    let x = if wk.is_empty() { x } else { cat(&[&x, "（等 ".as_bytes(), wk, "）".as_bytes()]) };
+                    if !dg.is_empty() {
+                        dg.extend_from_slice(b", ");
+                    }
+                    dg.extend_from_slice(&cat(&[b"{\"text\": ", &json_s(&x), b", \"project\": ", &json_s(&proj), b"}"]));
+                }
+            }
+            if st != b"done" && pj.is_empty() {
+                pj = proj;
+            }
+        }
+        if !text.is_empty() {
+            let first = &text[..text.iter().position(|&c| c == b'\n').unwrap_or(text.len())];
+            let p = if pj.is_empty() { dir[dir.iter().rposition(|&c| c == b'/').map_or(0, |i| i + 1)..].to_vec() } else { pj };
+            let x = cat(&[b"{\"text\": ", &json_s(first), b", \"project\": ", &json_s(&p), b"}"]);
+            dg = if dg.is_empty() { x } else { cat(&[&x, b", ", &dg]) };
+        }
+        // done: newest 20 (sort -t US -k1,1nr: the same time, the whole line backwards)
+        dn.reverse(); // (they were put first one by one: the page's order backwards)
+        dn.sort_by(|a, b| b.0.partial_cmp(&a.0).unwrap_or(std::cmp::Ordering::Equal).then_with(|| b.1.cmp(&a.1)));
+        let dn: Vec<B> = dn.into_iter().take(20).map(|(_, l)| l[l.iter().position(|&c| c == US).unwrap() + 1..].to_vec()).collect();
+        let dn = dn.join(&b", "[..]);
+        let mut ti = text.split(|&c| c == b'\n').nth(1).unwrap_or(b"").to_vec();
+        if ti.is_empty() {
+            ti = if self.hagent.is_empty() { self.htab.clone() } else { self.hagent.clone() };
+        }
+        std::fs::create_dir_all(&d).ok()?;
+        let mut up = date(&["+%Y-%m-%dT%H:%M:%S%z"]).unwrap_or_default();
+        if up.len() >= 2 {
+            up.insert(up.len() - 2, ':');
+        }
+        let o = cat(&[b"{\"title\": ", &json_s(&ti), b", \"updated\": ", &json_s(up.as_bytes()), b", \"by\": \"kit\", \"waiting\": [", &w, b"], \"doing\": [", &dg, b"], \"todo\": [", &td, b"], \"done\": [", &dn, b"]}\n"]);
+        let tmp = d.join("status.json.tmp");
+        (std::fs::write(&tmp, &o).is_ok() && std::fs::rename(&tmp, &np).is_ok()).then_some(np)
+    }
+
+    /// kit task page's lines (the tab this runs in: KIT_TAB, HC_TERMINAL_ID, a parent's)
+    fn page_lines(&self, ptab: &[u8]) -> Vec<B> {
+        let t = ptab.to_vec();
+        let (t, a) = if far_tab(&t) {
+            let k = env("KIT_AGENT");
+            (t, if valid_name(&k) { k } else { B::new() })
+        } else if tab_ok(&t) {
+            let a = self.sh.tab_get(&t, b"agent");
+            (t, a)
+        } else {
+            return Vec::new();
+        };
+        let hhave = if far_tab(&t) { env("KIT_TAB_TASK") } else { self.sh.tab_get(&t, b"task") };
+        let h = Here { htab: t, hagent: a, hhave, ..Default::default() };
+        let c = Ctx::new(self.kit.now);
+        let mut o = Vec::new();
+        for (n, d) in self.kit.task_files() {
+            o.extend(Card::from_bytes(&n, &d).page(&c, &h));
+        }
+        o
+    }
+}
+fn n(b: &[u8]) -> i64 {
+    crate::awk::num(b) as i64
+}
+
+/// kit note ARGS (the words after note): its exit code; 3: bash's
+pub fn main(args: &[B]) -> i32 {
+    let (mut ag, mut pid, mut dir, mut tk, mut text) = (None::<B>, B::new(), B::new(), None::<B>, B::new());
+    let (mut json, mut clear, mut hist, mut pg, mut ntab) = (false, false, false, false, None::<B>);
+    let mut i = 0;
+    while i < args.len() {
+        let a = args[i].as_slice();
+        match a {
+            b"--pid" | b"--dir" | b"--agent" | b"--task" | b"--tab" if i + 1 < args.len() => {
+                let v = args[i + 1].clone();
+                match a {
+                    b"--pid" => pid = v,
+                    b"--dir" => dir = v,
+                    b"--task" => tk = Some(v),
+                    b"--agent" => ag = Some(v),
+                    _ => {
+                        if v.is_empty() || v[0] == b'.' || v[0] == b'-' || !v.iter().all(|&c| c.is_ascii_alphanumeric() || b"._/-".contains(&c)) {
+                            return fallback("note-other");
+                        }
+                        ntab = Some(v);
+                    }
+                }
+                i += 2;
+                continue;
+            }
+            b"--json" => json = true,
+            b"--clear" => clear = true,
+            b"--history" => hist = true,
+            b"--page" => pg = true,
+            b"--" => {
+                for x in &args[i + 1..] {
+                    if !text.is_empty() {
+                        text.push(b' ');
+                    }
+                    text.extend_from_slice(x);
+                }
+                break;
+            }
+            _ if a.starts_with(b"-") => return fallback("note-other"),
+            _ => {
+                if !text.is_empty() {
+                    text.push(b' ');
+                }
+                text.extend_from_slice(a);
+            }
+        }
+        i += 1;
+    }
+    if !pid.is_empty() && !digits(&pid) {
+        return fallback("note-other");
+    }
+    let ag = ag.unwrap_or_default();
+    if !ag.is_empty() && !(hist && dir.is_empty()) {
+        return fallback("note-other");
+    }
+    let kit = Kit::from_env();
+    let sh = Sh::new(kit.conf.clone());
+    let far = env("KIT_TASKS_HERE").is_empty() && !sh.office_get("tasks").is_empty();
+    if let Some(t) = &tk {
+        // --task: only when writing; a card that is there (task_n)
+        if text.is_empty() || hist || clear || !digits(t) || t.len() > 9 || far {
+            return fallback("note-other");
+        }
+    }
+    if pg && (hist || clear || !ag.is_empty() || !dir.is_empty()) {
+        return fallback("note-other");
+    }
+    if let Some(t) = &ntab {
+        std::env::set_var("KIT_TAB", s(t)); // (--tab: this tab, whatever the process says; kit task page reads it too)
+    }
+    let nd = kit.conf.join("notes");
+    let now = Sh::new(kit.conf.clone()).now();
+    let mut st = N { kit, sh, nd, now, htab: B::new(), hagent: B::new() };
+    let mut tool = B::new();
+    let mut found = false; // (the agent above: here_tab of this one, else of the pid's start environment)
+    if pid.is_empty() && dir.is_empty() && ag.is_empty() {
+        match agent_pid(kit_pid()) {
+            Some((p, t)) => {
+                pid = p.to_string().into_bytes();
+                tool = t.as_bytes().to_vec();
+                found = true;
+            }
+            None if !env("CODEX_THREAD_ID").is_empty() => {
+                if !hist {
+                    return fallback("note-other"); // (a Codex in its sandbox: its thread's note)
+                }
+            }
+            None if !hist => return fallback("note-other"),
+            None => {}
+        }
+    }
+    if hist {
+        let mut d = dir.clone();
+        if ag.is_empty() {
+            if d.is_empty() && !pid.is_empty() {
+                d = proc_cwd(&pid);
+            }
+            if d.is_empty() {
+                d = pwd();
+            }
+        }
+        let h = std::fs::read(st.nd.join("history.tsv")).unwrap_or_default();
+        let mut ls: Vec<&[u8]> = lines(&h)
+            .filter(|l| {
+                let f: Vec<&[u8]> = l.split(|&c| c == b'\t').collect();
+                let g = |i: usize| f.get(i).copied().unwrap_or(b"");
+                if ag.is_empty() {
+                    g(3) == d.as_slice()
+                } else {
+                    g(6) == ag.as_slice()
+                }
+            })
+            .collect();
+        let k = ls.len().saturating_sub(20);
+        ls.drain(..k);
+        ls.reverse();
+        let mut o = B::new();
+        if json {
+            o = if ag.is_empty() { cat(&[b"{\"dir\": ", &json_s(&d), b", \"notes\": ["]) } else { cat(&[b"{\"agent\": ", &json_s(&ag), b", \"notes\": ["]) };
+            for (j, l) in ls.iter().enumerate() {
+                let f = read_tabs(l, 7);
+                if j > 0 {
+                    o.extend_from_slice(b", ");
+                }
+                let a = match f[1].strip_prefix(b"codex-") {
+                    Some(x) => cat(&[b"null, \"session\": ", &json_s(x)]),
+                    None => cat(&[&f[1], b", \"session\": null"]),
+                };
+                let x = chomp(f[4].iter().map(|&c| if c == US { b'\n' } else { c }).collect());
+                o.extend_from_slice(&cat(&[b"{\"pid\": ", &a, b", \"tool\": ", &json_s(&f[2]), b", \"dir\": ", &json_s(&f[3]), b", \"at\": ", &f[0], b", \"text\": ", &json_s(&x), b", \"tab\": ", &tab_null(&f[5]), b", \"agent\": ", &tab_null(&f[6]), b"}"]));
+            }
+            o.extend_from_slice(b"]}\n");
+        } else if ls.is_empty() {
+            o = cat(&["（".as_bytes(), if ag.is_empty() { &d } else { &ag }, " 還沒有人寫過進度）\n".as_bytes()]);
+        } else {
+            for l in &ls {
+                let f = read_tabs(l, 7);
+                let p = f[1].strip_prefix(b"codex-").unwrap_or(&f[1]);
+                let tb = if f[5].is_empty() { B::new() } else { cat(&["，格子 ".as_bytes(), &f[5]]) };
+                let rl = if f[6].is_empty() { B::new() } else { cat(&["，".as_bytes(), &f[6]]) };
+                o.extend_from_slice(&cat(&[ago(st.now, &f[0]).as_bytes(), "（".as_bytes(), &f[2], b" ", p, &tb, &rl, "）\n".as_bytes()]));
+                let x: B = f[4].iter().map(|&c| if c == US { b'\n' } else { c }).collect();
+                for t in lines(&cat(&[&x, b"\n"])) {
+                    o.extend_from_slice(&cat(&[b"  ", t, b"\n"]));
+                }
+            }
+        }
+        put(false, &o);
+        return 0;
+    }
+    if pid.is_empty() {
+        return fallback("note-other");
+    }
+    let say = |b: &[u8]| put(json, &cat(&[b, b"\n"])); // (--json: the words on stderr)
+    if clear {
+        let _ = std::fs::remove_file(st.nd.join(s(&pid)));
+        say("進度清掉了".as_bytes());
+        return 0;
+    }
+    let ptab = || -> B {
+        let mut t = env("KIT_TAB");
+        if t.is_empty() {
+            t = env("HC_TERMINAL_ID");
+        }
+        if t.is_empty() {
+            t = tab_of_parents();
+        }
+        t
+    };
+    if text.is_empty() && pg {
+        if far {
+            return fallback("note-other");
+        }
+        let got = note_read(&st.nd, &pid);
+        if got.is_none() && guess_tool(&pid) == b"codex" {
+            return fallback("note-other");
+        }
+        st.here_tab(if found { None } else { Some(&pid) });
+        let (t, d) = got.map_or((B::new(), pwd()), |v| (v[5].clone(), if v[3].is_empty() { pwd() } else { v[3].clone() }));
+        match st.page(true, &t, &d, &ptab()) {
+            Some(np) => {
+                if json {
+                    put(false, &cat(&[b"{\"file\": ", &json_s(&pb(&np)), b"}\n"]));
+                } else {
+                    say(&cat(&["說明頁進度寫好了：".as_bytes(), &pb(&np)]));
+                }
+                0
+            }
+            None => fallback("note-other"), // (bash says why)
+        }
+    } else if text.is_empty() {
+        if note_read(&st.nd, &pid).is_none() && guess_tool(&pid) == b"codex" {
+            return fallback("note-other");
+        }
+        if json {
+            put(false, &cat(&[&st.json(&pid, None), b"\n"]));
+        } else {
+            match note_read(&st.nd, &pid) {
+                Some(v) => put(false, &cat(&[&v[5], "\n（".as_bytes(), ago(st.now, &v[4]).as_bytes(), "）\n".as_bytes()])),
+                None => put(false, "（還沒寫過進度）\n".as_bytes()),
+            }
+        }
+        0
+    } else {
+        // write: one or two lines, each trimmed, a TAB made a space
+        let t: B = text.iter().map(|&c| if c == b'\t' || c == b'\r' { b' ' } else { c }).collect();
+        let ls: Vec<B> = t
+            .split(|&c| c == b'\n')
+            .map(|l| {
+                let a = l.iter().take_while(|&&c| c == b' ').count();
+                let e = l.len() - l[a..].iter().rev().take_while(|&&c| c == b' ').count();
+                l[a..e].to_vec()
+            })
+            .filter(|l| !l.is_empty())
+            .collect();
+        let text = ls.join(&b'\n');
+        if text.is_empty() || ls.len() > 2 || text.len() > NOTE_MAX || far {
+            return fallback("note-other");
+        }
+        if !json && std::fs::read(st.kit.conf.join("machine.yaml")).is_ok_and(|m| index_of(&m, b"approvals").is_some()) {
+            return fallback("note-other"); // (kit_behind: the newest signed kit)
+        }
+        let live = live_pids();
+        if !live.contains(&num_key(&pid)) {
+            return fallback("note-other");
+        }
+        if tool.is_empty() {
+            tool = guess_tool(&pid);
+        }
+        let mut d = proc_cwd(&pid);
+        if d.is_empty() {
+            d = pwd();
+        }
+        // a task to put it on, checked before anything is written (task_n)
+        let tn_given = tk.as_ref().map(|t| num_key(t));
+        if let Some(t) = &tn_given {
+            if std::fs::metadata(st.kit.task_dir().join(format!("{}.tsv", s(t)))).map_or(true, |m| !m.is_file() || m.len() == 0) {
+                return fallback("note-other");
+            }
+        }
+        st.here_tab(if found { None } else { Some(&pid) });
+        if let Some(t) = &ntab {
+            st.htab = t.clone();
+            if !far_tab(t) {
+                st.hagent = st.sh.tab_get(t, b"agent");
+            }
+        }
+        let _ = std::fs::create_dir_all(&st.nd);
+        let wr = std::fs::metadata(&st.nd).is_ok_and(|m| m.is_dir() && !m.permissions().readonly());
+        if !wr {
+            return fallback("note-other");
+        }
+        // notes of processes that are gone (history keeps them); Codex threads: a week
+        if let Ok(r) = std::fs::read_dir(&st.nd) {
+            let mut fs: Vec<(B, PathBuf)> = r.flatten().map(|e| (e.file_name().into_encoded_bytes(), e.path())).collect();
+            fs.sort();
+            for (nm, p) in fs {
+                if digits(&nm) && !live.contains(&num_key(&nm)) {
+                    let _ = std::fs::remove_file(&p);
+                } else if nm.starts_with(b"codex-") && p.is_file() {
+                    let age = std::fs::metadata(&p).ok().and_then(|m| m.modified().ok()).and_then(|t| std::time::SystemTime::now().duration_since(t).ok()).map_or(0, |a| a.as_secs() / 86400);
+                    if age > 7 {
+                        let _ = std::fs::remove_file(&p);
+                    }
+                }
+            }
+        }
+        let a = st.now.to_string().into_bytes();
+        let body = cat(&[&proc_start(&pid), b"\n", &tool, b"\t", &st.htab, b"\t", &st.hagent, b"\n", &d, b"\n", &a, b"\n", &text, b"\n"]);
+        let f = st.nd.join(s(&pid));
+        let tmp = st.nd.join(format!("{}.tmp", s(&pid)));
+        if std::fs::write(&tmp, &body).is_err() || std::fs::rename(&tmp, &f).is_err() {
+            return fallback("note-other");
+        }
+        let tu: B = text.iter().map(|&c| if c == b'\n' { US } else { c }).collect();
+        let hf = st.nd.join("history.tsv");
+        {
+            use std::io::Write;
+            if let Ok(mut h) = std::fs::OpenOptions::new().create(true).append(true).open(&hf) {
+                let _ = h.write_all(&cat(&[&a, b"\t", &pid, b"\t", &tool, b"\t", &d, b"\t", &tu, b"\t", &st.htab, b"\t", &st.hagent, b"\n"]));
+            }
+        }
+        let hd = std::fs::read(&hf).unwrap_or_default();
+        let nl = hd.iter().filter(|&&c| c == b'\n').count();
+        if nl > NOTE_KEEP + 100 {
+            let ls: Vec<&[u8]> = lines(&hd).collect();
+            let keep = ls[ls.len().saturating_sub(NOTE_KEEP)..].iter().map(|l| cat(&[l, b"\n"])).collect::<Vec<B>>().concat();
+            let t = st.nd.join("history.tmp");
+            if std::fs::write(&t, &keep).is_ok() {
+                let _ = std::fs::rename(&t, &hf);
+            }
+        }
+        // the task (--task, else the tab's) gets it too
+        let tn: B = match tn_given {
+            Some(t) => t,
+            None if st.htab.is_empty() => B::new(),
+            None => {
+                let t = if far_tab(&st.htab) { env("KIT_TAB_TASK") } else { st.sh.tab_get(&st.htab, b"task") };
+                let ok = digits(&t) && std::fs::metadata(st.kit.task_dir().join(format!("{}.tsv", s(&t)))).is_ok_and(|m| m.len() > 0);
+                if ok {
+                    t
+                } else {
+                    B::new()
+                }
+            }
+        };
+        if !tn.is_empty() {
+            use std::io::Write;
+            if let Ok(mut c) = std::fs::OpenOptions::new().append(true).open(st.kit.task_dir().join(format!("{}.tsv", s(&tn)))) {
+                let _ = c.write_all(&cat(&[&a, b"\tnote\t", &st.hagent, b"\t", &st.htab, b"\t", &tu, b"\t\n"]));
+            }
+        }
+        if st.page(pg, &text, &d, &ptab()).is_none() && pg {
+            put(true, "kit: 寫不了說明頁的 status.json（要在 Herdr 的格子裡跑）\n".as_bytes());
+        }
+        if json {
+            put(false, &cat(&[&st.json(&pid, Some(&tn)), b"\n"]));
+        } else {
+            say("進度記下了".as_bytes());
+        }
+        0
+    }
+}

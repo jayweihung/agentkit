@@ -23,6 +23,6 @@ kit sync, add, rm, new, collect, push (sending, --auto, --dry-run), files, open,
 [status-usage] status: words kit-rs does not take (no --json, a block or --with it does not have; bash says them)
 [status-approvals] status: machine.yaml approvals= (approvals_sig_ok's ssh-keygen, sign_pending's git, the approved commits): bash
 [context-other] context: not a Claude with kit's status line numbers (claude-<pid>.json): --detail, Codex, omp, the transcript only (claude_where), an agent run as another user: bash
-[note-other] note: all but --pid N --json (the Kit panel's read): writing, --page, --history, --clear, a Codex's thread: bash
+[note-other] note: a Codex in its sandbox (CODEX_THREAD_ID, its thread's note), the cards on another machine (tasks=), approvals (kit_behind), no agent found, and the words or errors bash says itself: bash
 [tab-odd] tab list: words kit-rs does not take, kit not set up, no unix/kit beside it to read KIT_VERSION and KIT_API from (bash says them)
 [codex-deny] codex-guard: no ctx/required-deny.txt (kit sync keeps it) but a machine.yaml: required_deny (each source's kit.yaml): unix/kit reads the hook's stdin again
