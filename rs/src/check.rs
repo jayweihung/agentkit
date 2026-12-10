@@ -1,0 +1,1056 @@
+//! kit check (cmd_check) and check_dirs (kit push, new and collect run it too): the same problems, in the same order,
+//! with the same words as unix/kit's. Exit 3 (nothing said yet): a case bash does in its own way (tests/rs-todo.txt [check-…]).
+use crate::card::B;
+use std::path::{Path, PathBuf};
+use std::process::{Command, Stdio};
+
+type R<T> = Result<T, &'static str>;
+
+fn cat(a: &[&[u8]]) -> B {
+    a.concat()
+}
+fn pb(p: &Path) -> B {
+    p.as_os_str().as_encoded_bytes().to_vec()
+}
+fn bp(b: &[u8]) -> PathBuf {
+    PathBuf::from(unsafe { std::ffi::OsStr::from_encoded_bytes_unchecked(b) })
+}
+fn ws(c: u8) -> bool {
+    matches!(c, b' ' | b'\t' | b'\n')
+}
+/// $(…): the new lines at its end taken off
+fn chomp(mut v: B) -> B {
+    while v.last() == Some(&b'\n') {
+        v.pop();
+    }
+    v
+}
+/// unquoted $(…) in a for: its words (IFS: space, tab, new line)
+fn words(b: &[u8]) -> Vec<B> {
+    b.split(|&c| ws(c)).filter(|w| !w.is_empty()).map(|w| w.to_vec()).collect()
+}
+/// awk's records: the lines, the last one without its new line too
+fn recs(d: &[u8]) -> Vec<&[u8]> {
+    if d.is_empty() {
+        return Vec::new();
+    }
+    let d = d.strip_suffix(b"\n").unwrap_or(d);
+    d.split(|&c| c == b'\n').collect()
+}
+fn trim_st(s: &[u8]) -> &[u8] {
+    let a = s.iter().position(|&c| c != b' ' && c != b'\t').unwrap_or(s.len());
+    let e = s.iter().rposition(|&c| c != b' ' && c != b'\t').map_or(a, |i| i + 1);
+    &s[a..e.max(a)]
+}
+fn lower(s: &[u8]) -> B {
+    s.to_ascii_lowercase()
+}
+fn has(h: &[u8], n: &[u8]) -> bool {
+    n.is_empty() || h.windows(n.len()).any(|w| w == n)
+}
+fn has_ci(h: &[u8], n: &[u8]) -> bool {
+    n.is_empty() || h.windows(n.len()).any(|w| w.eq_ignore_ascii_case(n))
+}
+fn base(p: &[u8]) -> &[u8] {
+    let p = p.strip_suffix(b"/").unwrap_or(p);
+    p.rsplit(|&c| c == b'/').next().unwrap_or(p)
+}
+fn strip_pre<'a>(s: &'a [u8], p: &[u8]) -> &'a [u8] {
+    s.strip_prefix(p).unwrap_or(s)
+}
+
+// ---------- yaml.awk ----------
+/// yaml.awk FILE (frontmatter: -v frontmatter=1): its "path TAB value" lines, and its error line (it stopped there, exit 2)
+pub fn yaml(name: &[u8], data: &[u8], frontmatter: bool) -> (Vec<B>, Option<B>) {
+    let mut out: Vec<B> = Vec::new();
+    let (mut ind_s, mut key_s): (Vec<usize>, Vec<B>) = (Vec::new(), Vec::new());
+    let (mut in_block, mut block_ind, mut block_path, mut block_text) = (false, 0usize, B::new(), B::new());
+    let mut fm_state = if frontmatter { 0 } else { 1 };
+    let unquote = |s: &[u8]| -> B {
+        if s.len() >= 2 && ((s[0] == b'"' && s[s.len() - 1] == b'"') || (s[0] == b'\'' && s[s.len() - 1] == b'\'')) {
+            s[1..s.len() - 1].to_vec()
+        } else {
+            s.to_vec()
+        }
+    };
+    let lead = |s: &[u8]| s.iter().take_while(|&&c| c == b' ').count();
+    let blank = |s: &[u8]| s.iter().all(|&c| c == b' ' || c == b'\t');
+    let err = |n: usize, m: &str| Some(cat(&[b"yaml: ", name, format!(":{n}: {m}\n").as_bytes()]));
+    let mut fail = None;
+    'recs: for (i, l0) in recs(data).into_iter().enumerate() {
+        let fnr = i + 1;
+        let line = l0.strip_suffix(b"\r").unwrap_or(l0);
+        if in_block {
+            if blank(line) || lead(line) > block_ind {
+                let t = trim_st(line);
+                if !t.is_empty() {
+                    if !block_text.is_empty() {
+                        block_text.push(b' ');
+                    }
+                    block_text.extend_from_slice(t);
+                }
+                continue;
+            }
+            out.push(cat(&[&block_path, b"\t", &block_text]));
+            in_block = false;
+        }
+        if frontmatter {
+            if line == b"---" {
+                fm_state += 1;
+                if fm_state == 2 {
+                    break 'recs;
+                }
+                continue;
+            }
+            if fm_state == 0 {
+                if blank(line) {
+                    continue;
+                }
+                fail = err(fnr, "expected --- at top");
+                break;
+            }
+        }
+        // ^[ \t]*(#.*)?$ : blank, or a comment
+        if line.iter().find(|&&c| c != b' ' && c != b'\t').map_or(true, |&c| c == b'#') {
+            continue;
+        }
+        let line = strip_comment(line);
+        let ind = lead(line);
+        let text = &line[ind..];
+        while !ind_s.is_empty() && ind <= *ind_s.last().unwrap() {
+            ind_s.pop();
+            key_s.pop();
+        }
+        let path_at = |k: &Vec<B>| k.last().cloned().unwrap_or_default();
+        if text.starts_with(b"- ") || text == b"-" {
+            let item: &[u8] = if text == b"-" { b"" } else { &text[2..] };
+            out.push(cat(&[&path_at(&key_s), b"[]\t", &unquote(trim_st(item))]));
+            continue;
+        }
+        let Some(c) = text.iter().position(|&c| c == b':') else {
+            fail = err(fnr, "expected key: value");
+            break;
+        };
+        let key = trim_st(&text[..c]);
+        let val = trim_st(&text[c + 1..]);
+        let p = if key_s.is_empty() { key.to_vec() } else { cat(&[&path_at(&key_s), b".", key]) };
+        if val.is_empty() {
+            ind_s.push(ind);
+            key_s.push(p);
+        } else if block_head(val) {
+            in_block = true;
+            block_ind = ind;
+            block_path = p;
+            block_text.clear();
+        } else if val[0] == b'[' {
+            if val[val.len() - 1] != b']' || val.len() == 1 {
+                fail = err(fnr, "list must end with ]");
+                break;
+            }
+            flow_list(&mut out, &p, &val[1..val.len() - 1], &unquote);
+        } else {
+            out.push(cat(&[&p, b"\t", &unquote(val)]));
+        }
+    }
+    if fail.is_none() && in_block {
+        out.push(cat(&[&block_path, b"\t", &block_text]));
+    }
+    (out, fail)
+}
+/// ^[|>][-+]?[0-9]?$
+fn block_head(v: &[u8]) -> bool {
+    let mut i = 1;
+    if v.is_empty() || !matches!(v[0], b'|' | b'>') {
+        return false;
+    }
+    if i < v.len() && matches!(v[i], b'-' | b'+') {
+        i += 1;
+    }
+    if i < v.len() && v[i].is_ascii_digit() {
+        i += 1;
+    }
+    i == v.len()
+}
+fn strip_comment(s: &[u8]) -> &[u8] {
+    let mut q = 0u8;
+    for i in 0..s.len() {
+        let c = s[i];
+        if q != 0 {
+            if c == q {
+                q = 0;
+            }
+            continue;
+        }
+        if c == b'"' || c == b'\'' {
+            q = c;
+            continue;
+        }
+        if c == b'#' && (i == 0 || s[i - 1] == b' ' || s[i - 1] == b'\t') {
+            return &s[..i];
+        }
+    }
+    s
+}
+fn flow_list(out: &mut Vec<B>, p: &[u8], body: &[u8], unquote: &dyn Fn(&[u8]) -> B) {
+    if trim_st(body).is_empty() {
+        return;
+    }
+    let (mut q, mut cur) = (0u8, B::new());
+    for &c in body {
+        if q != 0 {
+            cur.push(c);
+            if c == q {
+                q = 0;
+            }
+            continue;
+        }
+        if c == b'"' || c == b'\'' {
+            q = c;
+            cur.push(c);
+            continue;
+        }
+        if c == b',' {
+            out.push(cat(&[p, b"[]\t", &unquote(trim_st(&cur))]));
+            cur.clear();
+            continue;
+        }
+        cur.push(c);
+    }
+    if !trim_st(&cur).is_empty() {
+        out.push(cat(&[p, b"[]\t", &unquote(trim_st(&cur))]));
+    }
+}
+
+// ---------- the glob order: bash sorts what a * matched with strcoll ----------
+extern "C" {
+    fn setlocale(cat: i32, loc: *const std::ffi::c_char) -> *mut std::ffi::c_char;
+    fn strcoll(a: *const std::ffi::c_char, b: *const std::ffi::c_char) -> i32;
+}
+#[cfg(target_os = "macos")]
+const LC_COLLATE: i32 = 1;
+#[cfg(not(target_os = "macos"))]
+const LC_COLLATE: i32 = 3;
+pub(crate) fn coll_sort(v: &mut [B]) {
+    static L: std::sync::Once = std::sync::Once::new();
+    L.call_once(|| unsafe {
+        setlocale(LC_COLLATE, c"".as_ptr());
+    });
+    let mut cs: Vec<(std::ffi::CString, B)> = v.iter().map(|x| (std::ffi::CString::new(x.clone()).unwrap_or_default(), x.clone())).collect();
+    cs.sort_by(|a, b| unsafe { strcoll(a.0.as_ptr(), b.0.as_ptr()) }.cmp(&0));
+    for (i, (_, x)) in cs.into_iter().enumerate() {
+        v[i] = x;
+    }
+}
+/// "$d"/SUB/*SUFFIX (then REST after the *): the matches, in bash's order (not .names); bash keeps those [ -f ] (or a folder: dir)
+fn glob(d: &[u8], sub: &str, suffix: &str, rest: &str) -> Vec<B> {
+    let dir = cat(&[d, b"/", sub.as_bytes()]);
+    let mut v: Vec<B> = match std::fs::read_dir(bp(&dir)) {
+        Ok(r) => r
+            .filter_map(|e| e.ok())
+            .map(|e| e.file_name().into_encoded_bytes())
+            .filter(|n| n.first() != Some(&b'.') && n.ends_with(suffix.as_bytes()))
+            .map(|n| cat(&[&dir, b"/", &n, rest.as_bytes()]))
+            .collect(),
+        Err(_) => Vec::new(),
+    };
+    coll_sort(&mut v);
+    v
+}
+fn is_file(p: &[u8]) -> bool {
+    std::fs::metadata(bp(p)).is_ok_and(|m| m.is_file())
+}
+fn is_dir(p: &[u8]) -> bool {
+    std::fs::metadata(bp(p)).is_ok_and(|m| m.is_dir())
+}
+
+/// grep -I (LC_ALL=C): binary when a NUL comes in what it reads first (BSD grep 32 KiB, GNU 96 KiB), or before its first line ends
+fn binary(d: &[u8]) -> bool {
+    let first: usize = if cfg!(target_os = "macos") { 32768 } else { 98304 };
+    let e = match d.iter().position(|&c| c != b'\n') {
+        Some(p) => d[p..].iter().position(|&c| c == b'\n').map_or(d.len(), |q| p + q),
+        None => 0,
+    };
+    d[..d.len().min(first.max(e))].contains(&0)
+}
+
+// ---------- check ----------
+pub struct Ck {
+    machine: PathBuf,
+    src: B,
+    lib: Option<PathBuf>,
+    ci: bool,
+    tag: B,
+    pub err: B,
+    pub probs: usize,
+}
+
+impl Ck {
+    pub fn from_env() -> Ck {
+        let k = crate::Kit::from_env();
+        let env = |n: &str| std::env::var_os(n).map(|v| v.into_encoded_bytes()).filter(|v| !v.is_empty());
+        let home = env("HOME").unwrap_or_default();
+        let src = env("AGENTKIT_SOURCES").unwrap_or_else(|| cat(&[&home, b"/agentkit"]));
+        // KIT_LIB as unix/kit works it out from $0 (KIT_RS_SH): mcp.awk there
+        let lib = env("KIT_RS_SH").and_then(|s| {
+            let p = bp(&s);
+            let d = p.parent().map(|d| if d.as_os_str().is_empty() { PathBuf::from(".") } else { d.to_path_buf() })?;
+            if d.join("json.awk").is_file() {
+                return Some(d);
+            }
+            std::fs::canonicalize(&p).ok()?.parent().map(|d| d.to_path_buf()).filter(|d| d.join("json.awk").is_file())
+        });
+        Ck {
+            machine: k.conf.join("machine.yaml"),
+            src,
+            lib,
+            ci: env("CHECK_CI").is_some(),
+            tag: env("PROBLEM_TAG").unwrap_or_else(|| b"kit check".to_vec()),
+            err: B::new(),
+            probs: 0,
+        }
+    }
+    fn problem(&mut self, m: &[u8]) {
+        self.probs += 1 + m.iter().filter(|&&c| c == b'\n').count();
+        self.err.extend_from_slice(&cat(&[&self.tag, b": ", m, b"\n"]));
+    }
+    fn warn(&mut self, m: &[u8]) {
+        self.err.extend_from_slice(&cat(&[b"kit: ", m, b"\n"]));
+    }
+    /// yget FILE KEY (its yaml error said, each time, as bash's)
+    fn yget(&mut self, f: &[u8], key: &[u8]) -> Vec<B> {
+        let Ok(data) = std::fs::read(bp(f)) else { return Vec::new() };
+        if !is_file(f) {
+            return Vec::new();
+        }
+        let (lines, e) = yaml(f, &data, false);
+        if let Some(e) = e {
+            self.err.extend_from_slice(&e);
+        }
+        let k2 = cat(&[key, b"[]"]);
+        lines
+            .into_iter()
+            .filter_map(|l| {
+                let t = l.iter().position(|&c| c == b'\t')?;
+                (l[..t] == *key || l[..t] == *k2).then(|| l[t + 1..].to_vec())
+            })
+            .collect()
+    }
+    /// $(yget FILE KEY)
+    fn yval(&mut self, f: &[u8], key: &[u8]) -> B {
+        chomp(self.yget(f, key).join(&b'\n'))
+    }
+    fn m_file(&self) -> B {
+        pb(&self.machine)
+    }
+    /// src_dirs (its lines)
+    fn src_dirs(&mut self) -> R<Vec<B>> {
+        let m = self.m_file();
+        let mut v = Vec::new();
+        for s in self.yget(&m, b"sources") {
+            if s.is_empty() {
+                return Err("check-odd");
+            }
+            let d = if is_url(&s) { cat(&[&self.src, b"/", src_name(&s)]) } else { s };
+            v.push(real_dir(&d).unwrap_or(d));
+        }
+        Ok(v)
+    }
+    fn have_machine(&self) -> bool {
+        self.machine.is_file()
+    }
+    /// $(hosts lines … | tr A-Z a-z | awk 'NF && !seen[$0]++')
+    fn hosts(&mut self, d: &[u8], allowed: bool) -> R<Vec<B>> {
+        let mut raw: Vec<B> = Vec::new();
+        let ky = cat(&[d, b"/kit.yaml"]);
+        if allowed {
+            raw.extend(self.yget(&ky, b"allowed_hosts"));
+        }
+        raw.extend(self.yget(&ky, b"content_hosts"));
+        if self.have_machine() {
+            for v in self.src_dirs()? {
+                let ky = cat(&[&v, b"/kit.yaml"]);
+                if allowed {
+                    raw.extend(self.yget(&ky, b"allowed_hosts"));
+                }
+                raw.extend(self.yget(&ky, b"content_hosts"));
+            }
+        }
+        let mut out: Vec<B> = Vec::new();
+        for l in raw.join(&b'\n').split(|&c| c == b'\n') {
+            let l = lower(l);
+            if l.iter().any(|&c| !ws(c)) && !out.contains(&l) {
+                out.push(l);
+            }
+        }
+        Ok(out)
+    }
+
+    /// check_dirs DIR... : the problems counted (self.probs), said in self.err
+    pub fn check_dirs(&mut self, dirs: &[B]) -> R<()> {
+        // every item name, from the folders checked and the configured sources
+        let mut all: Vec<B> = dirs.to_vec();
+        if self.have_machine() {
+            for d in self.src_dirs()? {
+                if d.iter().any(|&c| ws(c) || matches!(c, b'*' | b'?' | b'[')) {
+                    return Err("check-odd");
+                }
+                all.push(d);
+            }
+        }
+        let mut names: Vec<(B, B)> = Vec::new();
+        for d in &all {
+            if !is_dir(d) {
+                continue;
+            }
+            let mut add = |k: &str, n: &[u8]| {
+                let x = (cat(&[k.as_bytes(), b":", n]), d.clone());
+                if !names.contains(&x) {
+                    names.push(x);
+                }
+            };
+            for f in glob(d, "rules", ".md", "") {
+                if is_file(&f) {
+                    add("rule", base(&f).strip_suffix(b".md").unwrap_or(base(&f)));
+                }
+            }
+            for f in glob(d, "skills", "", "/SKILL.md") {
+                if is_file(&f) {
+                    add("skill", base(&f[..f.len() - 9]));
+                }
+            }
+            for f in glob(d, "mcp", ".yaml", "") {
+                if is_file(&f) {
+                    add("mcp", base(&f).strip_suffix(b".yaml").unwrap_or(base(&f)));
+                }
+            }
+            for f in glob(d, "agents", ".md", "") {
+                if is_file(&f) {
+                    add("agent", base(&f).strip_suffix(b".md").unwrap_or(base(&f)));
+                }
+            }
+            for f in glob(d, "plugins", "", "/.claude-plugin/plugin.json") {
+                if is_file(&f) {
+                    add("plugin", base(&f[..f.len() - 27]));
+                }
+            }
+        }
+        let has_name = |k: &str, r: &[u8]| -> R<bool> {
+            if r.iter().any(|c| b".[]*^$\\".contains(c)) {
+                return Err("check-odd"); // (bash greps the name as a pattern)
+            }
+            let w = cat(&[k.as_bytes(), b":", r]);
+            Ok(names.iter().any(|(n, _)| *n == w))
+        };
+        // the same name in two places (awk's for (k in c): its order, one such name only here)
+        let mut dup: Vec<(B, B)> = Vec::new();
+        for (n, _) in &names {
+            if dup.iter().any(|(k, _)| k == n) {
+                continue;
+            }
+            let ds: Vec<&B> = names.iter().filter(|(m, _)| m == n).map(|(_, d)| d).collect();
+            if ds.len() > 1 {
+                dup.push((n.clone(), ds.iter().flat_map(|d| cat(&[b" ", d])).collect()));
+            }
+        }
+        if dup.len() > 1 {
+            return Err("check-odd");
+        }
+        for (k, v) in dup {
+            self.problem(&cat(&["名字重複：".as_bytes(), &k, " 在".as_bytes(), &v]));
+        }
+        let pw = self.private_words()?;
+        for d in dirs {
+            let d = d.as_slice();
+            if !is_dir(d) {
+                self.problem(&cat(&["找不到資料夾 ".as_bytes(), d]));
+                continue;
+            }
+            let mhosts = self.hosts(d, true)?;
+            let dpre = cat(&[d, b"/"]);
+            // format of each item
+            let mut fs = glob(d, "skills", "", "/SKILL.md");
+            fs.extend(glob(d, "agents", ".md", ""));
+            for f in fs {
+                if !is_file(&f) {
+                    continue;
+                }
+                let rel = strip_pre(&f, &dpre).to_vec();
+                let n: B = if f.ends_with(b"/SKILL.md") { base(&f[..f.len() - 9]).to_vec() } else { base(&f).strip_suffix(b".md").unwrap_or(base(&f)).to_vec() };
+                if !crate::sh::valid_name(&n) {
+                    self.problem(&cat(&[&rel, ": 名字只能用小寫英文、數字和 -".as_bytes()]));
+                }
+                let data = std::fs::read(bp(&f)).unwrap_or_default();
+                let first: B = data.split(|&c| c == b'\n').next().unwrap_or(b"").iter().copied().filter(|&c| c != 0 && c != b'\r').collect();
+                let fm = if first == b"---" {
+                    let (l, e) = yaml(&f, &data, true);
+                    e.is_none().then_some(l)
+                } else {
+                    None
+                };
+                let Some(fm) = fm else {
+                    self.problem(&cat(&[&rel, ": 開頭要有 --- 包起來的 name、description".as_bytes()]));
+                    continue;
+                };
+                let fv = |k: &[u8]| -> B {
+                    let k2 = cat(&[k, b"[]\t"]);
+                    let k1 = cat(&[k, b"\t"]);
+                    chomp(fm.iter().filter_map(|l| if l.starts_with(&k1) { Some(l[k1.len()..].to_vec()) } else if l.starts_with(&k2) { Some(l[k2.len()..].to_vec()) } else { None }).collect::<Vec<B>>().join(&b'\n'))
+                };
+                if fv(b"name") != n {
+                    self.problem(&cat(&[&rel, ": name 要寫 ".as_bytes(), &n]));
+                }
+                if fv(b"description").is_empty() {
+                    self.problem(&cat(&[&rel, ": 少了 description".as_bytes()]));
+                }
+                if has(&f, b"/agents/") {
+                    for (k, v) in [("rule", "rules"), ("skill", "skills"), ("mcp", "mcp"), ("plugin", "plugins")] {
+                        for r in words(&fv(v.as_bytes())) {
+                            no_glob(&r)?;
+                            if !has_name(k, &r)? {
+                                self.problem(&cat(&[&rel, ": 找不到 ".as_bytes(), k.as_bytes(), b":", &r]));
+                            }
+                        }
+                    }
+                }
+            }
+            for f in glob(d, "plugins", "", "/") {
+                if !is_file(&cat(&[&f, b".claude-plugin/plugin.json"])) {
+                    continue;
+                }
+                let rel = strip_pre(&f, &dpre).to_vec();
+                if !crate::sh::valid_name(base(&f)) {
+                    self.problem(&cat(&[rel.strip_suffix(b"/").unwrap_or(&rel), ": 名字只能用小寫英文、數字和 -".as_bytes()]));
+                }
+            }
+            for f in glob(d, "rules", ".md", "") {
+                if !is_file(&f) {
+                    continue;
+                }
+                let rel = strip_pre(&f, &dpre).to_vec();
+                if !crate::sh::valid_name(base(&f).strip_suffix(b".md").unwrap_or(base(&f))) {
+                    self.problem(&cat(&[&rel, ": 名字只能用小寫英文、數字和 -".as_bytes()]));
+                }
+                if std::fs::metadata(bp(&f)).map_or(0, |m| m.len()) == 0 {
+                    self.problem(&cat(&[&rel, ": 是空的".as_bytes()]));
+                }
+            }
+            for f in glob(d, "mcp", ".yaml", "") {
+                if !is_file(&f) {
+                    continue;
+                }
+                let rel = strip_pre(&f, &dpre).to_vec();
+                let n = base(&f).strip_suffix(b".yaml").unwrap_or(base(&f)).to_vec();
+                if !crate::sh::valid_name(&n) {
+                    self.problem(&cat(&[&rel, ": 名字只能用小寫英文、數字和 -".as_bytes()]));
+                }
+                let t = self.yget(&f, b"type").into_iter().next().unwrap_or_default();
+                match if t.is_empty() { &b"stdio"[..] } else { &t[..] } {
+                    b"stdio" => {
+                        if self.yval(&f, b"command").is_empty() {
+                            self.problem(&cat(&[&rel, ": 少了 command".as_bytes()]));
+                        }
+                    }
+                    b"http" | b"sse" => {
+                        if self.yval(&f, b"url").is_empty() {
+                            self.problem(&cat(&[&rel, ": 少了 url".as_bytes()]));
+                        }
+                        if !self.yval(&f, b"command").is_empty() {
+                            self.problem(&cat(&[&rel, ": 有 type: http 或 sse（網址的 MCP）就不要 command".as_bytes()]));
+                        }
+                    }
+                    _ => self.problem(&cat(&[&rel, ": type 只能是 stdio、http 或 sse".as_bytes()])),
+                }
+                // a secret written in the source (the value is never printed): it goes in an environment variable
+                for x in self.mcp_x(&f, &n)? {
+                    // while IFS=TAB read -r w v
+                    let t = |s: &[u8]| -> B { let a = s.iter().position(|&c| c != b'\t').unwrap_or(s.len()); let e = s.iter().rposition(|&c| c != b'\t').map_or(a, |i| i + 1); s[a..e.max(a)].to_vec() };
+                    let x = t(&x);
+                    let (w, v) = match x.iter().position(|&c| c == b'\t') {
+                        Some(i) => (x[..i].to_vec(), t(&x[i..])),
+                        None => (x.clone(), B::new()),
+                    };
+                    let (w, v) = (&w[..], &v[..]);
+                    self.problem(&cat(&[&rel, b": ", w, " 看起來是密碼或 token，不能寫在來源裡：改成 ${".as_bytes(), v, "}，值放在每台電腦自己的環境變數".as_bytes()]));
+                }
+                let mut vs = words(&self.yval(&f, b"command"));
+                vs.extend(words(&self.yval(&f, b"args")));
+                for v in vs {
+                    no_glob(&v)?;
+                    if v.starts_with(b"git+") || v.starts_with(b"github:") || v.starts_with(b"git@") {
+                        self.problem(&cat(&[&rel, ": MCP 只能從公司允許的套件來源裝，不能用 ".as_bytes(), &v, " 這種寫法".as_bytes()]));
+                    } else if let Some(i) = crate::sh::index_of(&v, b"://") {
+                        let mut h = &v[i + 3..];
+                        if let Some(a) = h.iter().position(|&c| c == b'@' || c == b'/') {
+                            if h[a] == b'@' {
+                                h = &h[a + 1..];
+                            }
+                        }
+                        let h = lower(&h[..h.iter().position(|c| b":/?#".contains(c)).unwrap_or(h.len())]);
+                        let ok = if h.is_empty() { mhosts.is_empty() } else { mhosts.contains(&h) };
+                        if !ok {
+                            self.problem(&cat(&[&rel, ": MCP 只能從公司允許的套件來源裝：".as_bytes(), &h, " 不在 allowed_hosts 或 content_hosts".as_bytes()]));
+                        }
+                    }
+                }
+            }
+            let ky = cat(&[d, b"/kit.yaml"]);
+            if is_file(&ky) {
+                let m = self.yval(&ky, b"push");
+                if !(m.is_empty() || m == b"pr" || m == b"direct") {
+                    self.problem("kit.yaml: push 只能是 pr 或 direct".as_bytes());
+                }
+                for k in ["rule", "skill", "mcp", "plugin"] {
+                    let mut refs = words(&self.yval(&ky, format!("required.{k}s").as_bytes()));
+                    refs.extend(words(&self.yval(&ky, format!("recommended.{k}s").as_bytes())));
+                    for r in refs {
+                        no_glob(&r)?;
+                        if has_name(k, &r)? {
+                            continue;
+                        }
+                        if self.ci && !self.yval(&ky, b"include").is_empty() {
+                            self.warn(&cat(&[b"kit.yaml: ", k.as_bytes(), b":", &r, " 不在這個 repo（應該在 include 的來源）".as_bytes()]));
+                        } else {
+                            self.problem(&cat(&["kit.yaml: 找不到 ".as_bytes(), k.as_bytes(), b":", &r]));
+                        }
+                    }
+                }
+            }
+            // files: no git inside, no links, text only
+            let mut w = Walk::default();
+            w.walk(&bp(d), b"", 1, false)?;
+            let mut lines: Vec<B> = Vec::new();
+            for (rel, link, file) in &w.a {
+                if cached(rel) {
+                    continue;
+                }
+                if *link {
+                    lines.push(cat(&[rel, ": 不能放捷徑（symlink）".as_bytes()]));
+                } else if *file {
+                    if base(rel) == b".gitmodules" {
+                        lines.push(cat(&[rel, ": 不能用 git submodule".as_bytes()]));
+                    }
+                    let data = std::fs::read(bp(&cat(&[&dpre, rel]))).unwrap_or_default();
+                    if !data.is_empty() && binary(&data) {
+                        lines.push(cat(&[rel, ": 只能放文字檔".as_bytes()]));
+                    }
+                }
+            }
+            for g in &w.git {
+                lines.push(cat(&[g, ": 裡面不能有別的 git repo".as_bytes()]));
+            }
+            for l in lines {
+                self.problem(&l);
+            }
+            // URLs only to content_hosts (when the source lists them)
+            let hosts = self.hosts(d, false)?;
+            if !hosts.is_empty() {
+                for (path, lines) in grep_files(d, false) {
+                    for (no, l) in lines {
+                        for u in urls(&l) {
+                            let line = cat(&[&path, b":", no.to_string().as_bytes(), b":", &u]);
+                            let v = line.splitn(3, |&c| c == b':').nth(2).unwrap_or(b""); // ${line#*:*:}
+                            let h = url_host(v);
+                            if hosts.contains(&h) {
+                                continue;
+                            }
+                            // echo "${line%%:*}" "$(… | cut -d: -f2)" "$h" | while read -r f n h
+                            let f1 = line.split(|&c| c == b':').next().unwrap_or(b"");
+                            let f2 = line.split(|&c| c == b':').nth(1).unwrap_or(b"");
+                            let e = cat(&[f1, b" ", f2, b" ", &h]);
+                            let (f, n, h) = read3(&e);
+                            self.problem(&cat(&[strip_pre(&f, &dpre), b":", &n, ": 網址 ".as_bytes(), &h, " 不在 content_hosts".as_bytes()]));
+                        }
+                    }
+                }
+            }
+            // private words (only the place, never the word); not in a source its kit.yaml calls private
+            if !pw.is_empty() && self.yval_quiet(&ky, b"private") != b"true" {
+                for (path, lines) in grep_files(d, true) {
+                    for (no, l) in lines {
+                        if pw.iter().any(|w| has_ci(&l, w)) {
+                            let line = cat(&[&path, b":", no.to_string().as_bytes()]);
+                            self.problem(&cat(&[strip_pre(&line, &dpre), ": 有不該公開的字".as_bytes()]));
+                        }
+                    }
+                }
+                for (rel, _, _) in &w.a {
+                    if !cached(rel) && pw.iter().any(|w| has_ci(rel, w)) {
+                        self.problem(&cat(&[rel, ": 檔名有不該公開的字".as_bytes()]));
+                    }
+                }
+            }
+            // --ci: commit author emails
+            if self.ci && is_dir(&cat(&[d, b"/.git"])) {
+                let v = self.yval(&ky, b"author_domains");
+                if !v.is_empty() {
+                    let range = match std::env::var("KIT_CI_BASE").ok().filter(|s| !s.is_empty()) {
+                        Some(b) => format!("{b}..HEAD"),
+                        None => "-1".into(),
+                    };
+                    let o = Command::new("git").arg("-C").arg(bp(d)).args(["log", "--format=%h %ae", &range]).stdin(Stdio::null()).stderr(Stdio::null()).output();
+                    let o = o.map(|o| o.stdout).unwrap_or_default();
+                    for l in recs(&o) {
+                        // while read -r h line
+                        let t = trim_ifs(l);
+                        let i = t.iter().position(|&c| ws(c)).unwrap_or(t.len());
+                        let (h, rest) = (t[..i].to_vec(), trim_ifs(&t[i..]).to_vec());
+                        let dom = rest.rsplit(|&c| c == b'@').next().unwrap_or(&rest).to_vec();
+                        if !v.split(|&c| c == b'\n').any(|x| x.eq_ignore_ascii_case(&dom)) {
+                            self.problem(&cat(&[b"commit ", &h, ": 作者 email 不是公司網域".as_bytes()]));
+                        }
+                    }
+                }
+            }
+        }
+        Ok(())
+    }
+    /// $(yget FILE KEY 2>/dev/null)
+    fn yval_quiet(&mut self, f: &[u8], key: &[u8]) -> B {
+        let n = self.err.len();
+        let v = self.yval(f, key);
+        self.err.truncate(n);
+        v
+    }
+    /// private_words: nonblank lines of the private word lists (this machine, the sources), # and on taken off, trimmed, once each
+    fn private_words(&mut self) -> R<Vec<B>> {
+        let k = crate::Kit::from_env();
+        let mut all = std::fs::read(k.conf.join("private-words.txt")).unwrap_or_default();
+        if self.have_machine() {
+            for d in self.src_dirs()? {
+                all.extend(std::fs::read(bp(&cat(&[&d, b"/private-words.txt"]))).unwrap_or_default());
+            }
+        }
+        let mut out: Vec<B> = Vec::new();
+        for l in recs(&all) {
+            let l = &l[..l.iter().position(|&c| c == b'#').unwrap_or(l.len())];
+            let sp = |c: &u8| matches!(c, b' ' | b'\t' | b'\n' | 0x0b | 0x0c | b'\r');
+            let a = l.iter().position(|c| !sp(c)).unwrap_or(l.len());
+            let e = l.iter().rposition(|c| !sp(c)).map_or(a, |i| i + 1);
+            let l = l[a..e.max(a)].to_vec();
+            if l.iter().any(|&c| !ws(c)) && !out.contains(&l) {
+                out.push(l);
+            }
+        }
+        Ok(out)
+    }
+    /// mcp_info FILE 2>/dev/null | its X lines' "where TAB var": yaml.awk's lines through mcp.awk (the awk bash runs)
+    fn mcp_x(&mut self, f: &[u8], name: &[u8]) -> R<Vec<B>> {
+        let Some(lib) = self.lib.clone() else { return Err("check-odd") };
+        let data = std::fs::read(bp(f)).unwrap_or_default();
+        let (lines, _) = yaml(f, &data, false);
+        let mut input = B::new();
+        for l in lines {
+            input.extend_from_slice(&l);
+            input.push(b'\n');
+        }
+        let mut c = Command::new("awk");
+        c.env("LC_ALL", "C").arg("-f").arg(lib.join("mcp.awk")).args(["-v", "mode=yaml", "-v"]).arg(bp(&cat(&[b"name=", name])));
+        let mut ch = c.stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::null()).spawn().map_err(|_| "check-odd")?;
+        {
+            use std::io::Write;
+            let mut si = ch.stdin.take().unwrap();
+            let _ = si.write_all(&input);
+        }
+        let o = ch.wait_with_output().map_err(|_| "check-odd")?.stdout;
+        Ok(recs(&o)
+            .into_iter()
+            .filter_map(|l| {
+                let mut p = l.split(|&c| c == b'\t');
+                (p.next()? == b"X").then(|| cat(&[p.next().unwrap_or(b""), b"\t", p.next().unwrap_or(b"")]))
+            })
+            .collect())
+    }
+}
+
+fn no_glob(w: &[u8]) -> R<()> {
+    // (an unquoted word bash would match against the files here: only when no folder it names is missing)
+    if let Some(g) = w.iter().position(|c| b"*?[".contains(c)) {
+        match w[..g].iter().rposition(|&c| c == b'/') {
+            Some(s) if !is_dir(&w[..s.max(1)]) => Ok(()),
+            _ => Err("check-odd"),
+        }
+    } else {
+        Ok(())
+    }
+}
+fn trim_ifs(s: &[u8]) -> &[u8] {
+    let a = s.iter().position(|&c| !ws(c)).unwrap_or(s.len());
+    let e = s.iter().rposition(|&c| !ws(c)).map_or(a, |i| i + 1);
+    &s[a..e.max(a)]
+}
+/// read -r a b c (IFS default): the first two words, the rest
+fn read3(s: &[u8]) -> (B, B, B) {
+    let mut t = trim_ifs(s);
+    let w = |t: &mut &[u8]| -> B {
+        let i = t.iter().position(|&c| ws(c)).unwrap_or(t.len());
+        let x = t[..i].to_vec();
+        *t = trim_ifs(&t[i..]);
+        x
+    };
+    let a = w(&mut t);
+    let b = w(&mut t);
+    (a, b, t.to_vec())
+}
+/// url_host: the scheme, user@, and from : or / on taken off, lower case
+fn url_host(u: &[u8]) -> B {
+    let mut s = u;
+    // ^[A-Za-z][A-Za-z0-9+.-]*://
+    if s.first().is_some_and(|c| c.is_ascii_alphabetic()) {
+        let i = 1 + s[1..].iter().take_while(|c| c.is_ascii_alphanumeric() || b"+.-".contains(c)).count();
+        if s[i..].starts_with(b"://") {
+            s = &s[i + 3..];
+        }
+    }
+    if let Some(a) = s.iter().position(|&c| c == b'@' || c == b'/') {
+        if s[a] == b'@' {
+            s = &s[a + 1..];
+        }
+    }
+    lower(&s[..s.iter().position(|c| b":/".contains(c)).unwrap_or(s.len())])
+}
+/// grep -oE '(https?|ssh|git)://[^][ "<>()`']+|git@[A-Za-z0-9.-]+:' on one line: the matches, leftmost longest
+fn urls(l: &[u8]) -> Vec<B> {
+    let mut out = Vec::new();
+    let mut i = 0;
+    let rest = |c: u8| !b"[] \"<>()`'".contains(&c);
+    while i < l.len() {
+        let s = &l[i..];
+        let mut m = 0;
+        for p in [&b"https://"[..], b"http://", b"ssh://", b"git://"] {
+            if s.starts_with(p) {
+                let n = s[p.len()..].iter().take_while(|&&c| rest(c)).count();
+                if n > 0 {
+                    m = m.max(p.len() + n);
+                }
+            }
+        }
+        if s.starts_with(b"git@") {
+            let n = s[4..].iter().take_while(|c| c.is_ascii_alphanumeric() || b".-".contains(c)).count();
+            if n > 0 && s.get(4 + n) == Some(&b':') {
+                m = m.max(4 + n + 1);
+            }
+        }
+        if m > 0 {
+            out.push(s[..m].to_vec());
+            i += m;
+        } else {
+            i += 1;
+        }
+    }
+    out
+}
+/// a Python cache (CACHE_RE): __pycache__ a part of its path, or .pyc / .pyo
+fn cached(rel: &[u8]) -> bool {
+    rel.split(|&c| c == b'/').any(|p| p == b"__pycache__") || rel.ends_with(b".pyc") || rel.ends_with(b".pyo")
+}
+/// grep -rnI[iF] … --exclude-dir=.git --exclude-dir=__pycache__ --exclude='*.py[co]' [--exclude=private-words.txt] DIR:
+/// each file it reads (in its order) and its lines (numbered from 1)
+fn grep_files(d: &[u8], pw: bool) -> Vec<(B, Vec<(usize, B)>)> {
+    let mut out = Vec::new();
+    fn go(dir: &[u8], pw: bool, out: &mut Vec<(B, Vec<(usize, B)>)>) {
+        let Ok(r) = std::fs::read_dir(bp(dir)) else { return };
+        for e in r.filter_map(|e| e.ok()) {
+            let n = e.file_name().into_encoded_bytes();
+            let p = cat(&[dir, b"/", &n]);
+            let Ok(m) = std::fs::symlink_metadata(bp(&p)) else { continue };
+            if m.is_dir() {
+                if n != b".git" && n != b"__pycache__" {
+                    go(&p, pw, out);
+                }
+            } else if m.is_file() {
+                if n.ends_with(b".pyc") || n.ends_with(b".pyo") || (pw && n == b"private-words.txt") {
+                    continue;
+                }
+                let data = std::fs::read(bp(&p)).unwrap_or_default();
+                if binary(&data) {
+                    continue;
+                }
+                let ls: Vec<(usize, B)> = recs(&data).into_iter().enumerate().map(|(i, l)| (i + 1, l.to_vec())).collect();
+                out.push((p, ls));
+            }
+        }
+    }
+    go(d, pw, &mut out);
+    out
+}
+#[derive(Default)]
+struct Walk {
+    /// find . -mindepth 1 \( -name .git -prune -o -print \): (path, a link, a file)
+    a: Vec<(B, bool, bool)>,
+    /// find . -mindepth 2 -name .git
+    git: Vec<B>,
+}
+impl Walk {
+    fn walk(&mut self, dir: &Path, pre: &[u8], depth: usize, in_git: bool) -> R<()> {
+        let r = std::fs::read_dir(dir).map_err(|_| "check-odd")?;
+        for e in r {
+            let e = e.map_err(|_| "check-odd")?;
+            let n = e.file_name().into_encoded_bytes();
+            if n.contains(&b'\n') {
+                return Err("check-odd");
+            }
+            let rel = cat(&[pre, &n]);
+            let m = std::fs::symlink_metadata(e.path()).map_err(|_| "check-odd")?;
+            let git = in_git || n == b".git";
+            if n == b".git" && depth >= 2 {
+                self.git.push(rel.clone());
+            }
+            if !git {
+                self.a.push((rel.clone(), m.file_type().is_symlink(), m.is_file()));
+            }
+            if m.is_dir() {
+                self.walk(&e.path(), &cat(&[&rel, b"/"]), depth + 1, git)?;
+            }
+        }
+        Ok(())
+    }
+}
+
+/// is_url: scheme://…, user@host:path, host:path (not C:, a path)
+pub fn is_url(s: &[u8]) -> bool {
+    if crate::sh::index_of(s, b"://").is_some() {
+        return true;
+    }
+    if let Some(a) = s.iter().position(|&c| c == b'@') {
+        if s[a + 1..].contains(&b':') {
+            return true;
+        }
+    }
+    let drive = s.len() >= 2 && s[0].is_ascii_alphabetic() && s[1] == b':' && (s.len() == 2 || s[2] == b'\\' || s[2] == b'/');
+    if drive || s.starts_with(b"/") || s.starts_with(b"./") || s.starts_with(b"../") || s.starts_with(b"~") {
+        return false;
+    }
+    match s.iter().position(|&c| c == b':') {
+        Some(i) => !(i == 0 || s[..i].contains(&b'/')),
+        None => false,
+    }
+}
+/// basename X .git
+fn src_name(s: &[u8]) -> &[u8] {
+    let b = base(s);
+    match b.strip_suffix(b".git") {
+        Some(x) if !x.is_empty() => x,
+        _ => b,
+    }
+}
+/// real_dir: (CDPATH= cd DIR && pwd -P)
+pub fn real_dir(d: &[u8]) -> Option<B> {
+    if d.is_empty() {
+        return None;
+    }
+    let p = bp(d);
+    // (bash's cd: a .. taken off the logical path first)
+    let lp = if d.split(|&c| c == b'/').any(|x| x == b"..") {
+        let mut v: Vec<&[u8]> = Vec::new();
+        let pwd = crate::sh::pwd();
+        let full = if d[0] == b'/' { d.to_vec() } else { cat(&[&pwd, b"/", d]) };
+        for x in full.split(|&c| c == b'/') {
+            match x {
+                b"" | b"." => {}
+                b".." => {
+                    v.pop();
+                }
+                _ => v.push(x),
+            }
+        }
+        Some(bp(&cat(&[b"/", &v.join(&b'/')])))
+    } else {
+        None
+    };
+    for q in lp.iter().chain(std::iter::once(&p)) {
+        if q.is_dir() {
+            if let Ok(c) = std::fs::canonicalize(q) {
+                return Some(pb(&c));
+            }
+        }
+    }
+    None
+}
+
+fn put(o: &[u8], e: &[u8]) {
+    use std::io::Write;
+    let _ = std::io::stderr().lock().write_all(e);
+    let mut so = std::io::stdout().lock();
+    let _ = so.write_all(o).and_then(|_| so.flush());
+}
+
+/// kit-rs check-dirs DIR... (check_dirs, for unix/kit): the problems said on stderr, their count on stdout
+pub fn dirs_main(a: &[B]) -> i32 {
+    let mut c = Ck::from_env();
+    match c.check_dirs(a) {
+        Ok(()) => {
+            put(format!("{}\n", c.probs).as_bytes(), &c.err);
+            0
+        }
+        Err(code) => crate::task_w::fallback(code),
+    }
+}
+
+/// kit-rs check [--ci] [DIR...] (cmd_check)
+pub fn main(a: &[B]) -> i32 {
+    let mut c = Ck::from_env();
+    let mut dirs: Vec<B> = Vec::new();
+    for x in a {
+        if x == b"--ci" {
+            c.ci = true;
+        } else if x.first() == Some(&b'-') {
+            put(b"", &cat(&["kit: 不認得 ".as_bytes(), x, b"\n"]));
+            return 1;
+        } else {
+            dirs.push(real_dir(x).unwrap_or_else(|| x.clone()));
+        }
+    }
+    if dirs.is_empty() {
+        if Path::new("./kit.yaml").is_file() || c.ci {
+            dirs.push(pb(&std::env::current_dir().unwrap_or_default()));
+        } else {
+            if !c.have_machine() {
+                put(b"", "kit: 還沒設定：先打  kit init <網址或資料夾>\n".as_bytes());
+                return 1;
+            }
+            match c.src_dirs() {
+                Ok(v) if v.is_empty() => dirs.push(B::new()),
+                Ok(v) => dirs = v,
+                Err(code) => return crate::task_w::fallback(code),
+            }
+        }
+    }
+    if let Err(code) = c.check_dirs(&dirs) {
+        return crate::task_w::fallback(code);
+    }
+    if c.probs == 0 {
+        let quiet = std::env::var_os("QUIET").is_some_and(|v| !v.is_empty());
+        let o = if quiet { String::new() } else { format!("kit check：沒問題（{} 個來源）\n", dirs.len()) };
+        put(o.as_bytes(), &c.err);
+        0
+    } else {
+        let e = cat(&[&c.err, format!("kit check：{} 個問題\n", c.probs).as_bytes()]);
+        put(b"", &e);
+        1
+    }
+}
+
+#[cfg(test)]
+mod t {
+    use super::*;
+    #[test]
+    fn yaml_like_awk() {
+        let (l, e) = yaml(b"f", b"a: 1 # c\nb:\n  - x\n  - 'y z'\nc: [p, \"q, r\", ]\nd: |\n  one\n  two\ne:\n  f: g\n", false);
+        assert!(e.is_none());
+        let s: Vec<String> = l.iter().map(|x| String::from_utf8_lossy(x).into()).collect();
+        assert_eq!(s, ["a\t1", "b[]\tx", "b[]\ty z", "c[]\tp", "c[]\tq, r", "d\tone two", "e.f\tg"]);
+        let (_, e) = yaml(b"f", b"a: 1\nnope\n", false);
+        assert_eq!(e.unwrap(), b"yaml: f:2: expected key: value\n");
+        let (l, e) = yaml(b"f", b"---\nname: x\n---\nbody: no\n", true);
+        assert!(e.is_none());
+        assert_eq!(l, vec![b"name\tx".to_vec()]);
+    }
+    #[test]
+    fn url_parts() {
+        assert_eq!(urls(b"see https://A.com/x) and git@h.io:r.git"), vec![b"https://A.com/x".to_vec(), b"git@h.io:".to_vec()]);
+        assert_eq!(url_host(b"https://u:p@A.com:8/x"), b"a.com");
+        assert_eq!(url_host(b"git@h.io:"), b"h.io");
+        assert!(is_url(b"git@x:y") && is_url(b"h:p") && !is_url(b"/a:b") && !is_url(b"C:/x"));
+        assert!(binary(b"a\0b") && !binary(b"text\n") && !binary(b""));
+    }
+}

@@ -6,6 +6,7 @@ pub mod awk;
 pub mod card;
 pub mod hook;
 pub mod office;
+pub mod check;
 pub mod pending;
 pub mod pend_ans;
 pub mod rest;

@@ -293,4 +293,37 @@ done
 cp "$T/office.keep" "$C/office.conf"
 check "the cards on another machine (tasks=, TASK_ON, --on): kit-rs forwards them itself (task_far), the same bytes as bash" '[ $er = 0 ]'
 
+# ---------- kit check (rs/src/check.rs, #291): its problems in bash's words and order, on stderr; check_dirs (push, new, collect) too ----------
+CK="$T/ck"; CK2="$T/ck2"; CC="$T/ckconf"
+mkdir -p "$CK/rules" "$CK/skills/Bad_Name" "$CK/skills/nofm" "$CK/skills/ok" "$CK/agents" "$CK/mcp" "$CK/plugins/P_x/.claude-plugin" "$CK/sub/inner/.git" "$CK/s/__pycache__" "$CK2/rules" "$CC"
+: > "$CK/rules/empty.md"; echo x > "$CK/rules/Up.md"; echo x > "$CK/rules/A-b.md"; echo x > "$CK/rules/Ab.md"; echo x > "$CK/rules/dup.md"; echo y > "$CK2/rules/dup.md"
+printf 'see https://Evil.example/a) and git@gh.example:x and ssh://ok.example/y\nThe SeCrEtWord here\n' > "$CK/rules/web.md"
+printf -- '---\nname: other\n---\nbody\n' > "$CK/skills/Bad_Name/SKILL.md"; printf 'no header\n' > "$CK/skills/nofm/SKILL.md"
+printf -- '---\r\nname: ok\r\ndescription: |\r\n  two\r\n  lines\r\n---\r\n' > "$CK/skills/ok/SKILL.md"
+printf -- '---\nname: a1\ndescription: d\nrules: [nope, dup]\nskills: [ok, gone]\nmcp: [s]\n---\n' > "$CK/agents/a1.md"
+printf -- '---\nname: a2\ndescription: [unclosed\n---\n' > "$CK/agents/a2.md"
+printf 'type: http\ncommand: x\n' > "$CK/mcp/web.yaml"; printf 'type: foo\n' > "$CK/mcp/bad.yaml"
+printf 'args: [git+https://g.example/x, "https://Pkg.example/simple", github:a/b]\nurl: https://u:hunter2@ok.example/x\n' > "$CK/mcp/s.yaml"
+printf 'command: npx\nnot a yaml line\n' > "$CK/mcp/broken.yaml"
+echo '{}' > "$CK/plugins/P_x/.claude-plugin/plugin.json"
+printf 'push: sideways\ncontent_hosts: [ok.example, OK2.example]\nallowed_hosts: [pkg.example]\nrequired:\n  rules: [dup, missing]\nrecommended:\n  skills: [ok, nah]\ninclude: [elsewhere]\nauthor_domains: [corp.example]\n' > "$CK/kit.yaml"
+printf '\0\1\2' > "$CK/logo.bin"; printf '\0\1' > "$CK/s/__pycache__/x.pyc"; ln -s /etc/hosts "$CK/link.md"; echo "[submodule]" > "$CK/.gitmodules"; echo x > "$CK/secretword-notes.md"
+printf 'name: ck2\ncontent_hosts: [more.example]\n' > "$CK2/kit.yaml"
+printf 'sources:\n  - %s\n  - %s\n' "$CK" "$CK2" > "$CC/machine.yaml"; printf '# words\n  SecretWord  \n\nhunter2 # pw\n' > "$CC/private-words.txt"
+git -C "$CK" init -q && git -C "$CK" add -A && git -C "$CK" -c user.name=b -c user.email=b@CORP.example commit -qm x && git -C "$CK" -c user.name=a -c user.email=me@Home.example commit -q --allow-empty -m y
+ckr() { local w=$1; shift; ( cd "${CKD:-$T}" && AGENTKIT_CONFIG=$CC KIT_RS=$w "$KIT" check "$@" 2>"$T/ck.err"; echo ".$?" ); cat "$T/ck.err"; }
+er=0; for a in "$CK" "--ci $CK" "" "--ci" "$CK2" "$CK $CK2 $T/none" "-x"; do
+    : > "$T/rsw.log"; x=$(ckr "$T/rsw" $a); y=$(ckr off $a)
+    [ "$x" = "$y" ] && [ "$(head -n 1 "$T/rsw.log" | cut -c1-6)" = "early " ] || { er=$((er + 1)); echo "  kit check $a: not the same, or not kit-rs's: $(cat "$T/rsw.log")"; printf '%s\n---\n%s\n' "$x" "$y" | head -n 60; }
+done
+x=$(CKD=$CK ckr "$RS" --ci); y=$(CKD=$CK ckr off --ci); z=$(cd "$T" && AGENTKIT_CONFIG=$T/noconf KIT_RS=$RS "$KIT" check 2>&1; echo ".$?")
+check "kit check: kit-rs first, the same problems, words, order and exit as bash (names, front matter, MCP, kit.yaml, files, URLs, private words, --ci)" '[ $er = 0 ] && [ "$x" = "$y" ] && [ "$z" = "$(printf "kit: 還沒設定：先打  kit init <網址或資料夾>\n.1")" ]'
+check "kit check: the problems there are all found" 'ckr "$RS" "$CK" | grep -q "^kit check：[2-9][0-9] 個問題"'
+rm -f "$T/ck.log"; x=$(cd "$T" && AGENTKIT_CONFIG=$CC KIT_RS=$RS KIT_RS_CHECK=1 KIT_RS_CHECK_LOG=$T/ck.log "$KIT" check "$CK" 2>&1)
+check "KIT_RS_CHECK=1: check_dirs both ways, the same, said in the log" 'grep -q "^same${HT}kit check-dirs $CK" "$T/ck.log" && ! printf "%s" "$x" | grep -q "not the same"'
+mkdir -p "$T/odd"; : > "$T/odd/a
+b.md"; rm -f "$T/ck.fall"; x=$(cd "$T" && AGENTKIT_CONFIG=$CC KIT_RS=$RS KIT_RS_LOG=$T/ck.fall "$KIT" check "$T/odd" 2>&1; echo ".$?"); y=$(cd "$T" && AGENTKIT_CONFIG=$CC KIT_RS=off "$KIT" check "$T/odd" 2>&1; echo ".$?")
+check "kit check: a file name with a new line: kit-rs says 3 (check-odd), bash's" '[ "$x" = "$y" ] && grep -q "^check-odd" "$T/ck.fall"'
+[ -z "${KIT_RS_LOG:-}" ] || cat "$T/ck.fall" >> "$KIT_RS_LOG"
+
 finish

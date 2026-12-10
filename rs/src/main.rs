@@ -48,6 +48,9 @@ fn main() {
     if !raw.is_empty() && matches!(raw[0].as_slice(), b"compact" | b"ci-template" | b"usage" | b"decisions") {
         std::process::exit(kit_rs::rest::main(&raw)); // its words and errors straight out (unix/kit's rs_own); 3: bash's
     }
+    if !raw.is_empty() && matches!(raw[0].as_slice(), b"check" | b"check-dirs") {
+        std::process::exit(if raw[0] == b"check" { kit_rs::check::main(&raw[1..]) } else { kit_rs::check::dirs_main(&raw[1..]) }); // kit check, check_dirs (check.rs)
+    }
     let a: Vec<String> = std::env::args().skip(1).collect();
     let a: Vec<&str> = a.iter().map(|s| s.as_str()).collect();
     // kit office mine, kit channel list|show: on the cards' machine (cmd_office's, cmd_channel's far part), its words printed here
