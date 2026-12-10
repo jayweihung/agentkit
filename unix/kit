@@ -26,12 +26,12 @@ KIT_LIB=$(cd "$(dirname "$0")" && pwd)
 # (kit-rs says 3 otherwise), and kit push --status (the panel asks every 2 s) and --auto (each time Claude stops), and kit
 # sync --hook when there is nothing to sync (each time Claude starts), and kit list (the text one), and kit office patrol (a write:
 # all of it, its parts too; no tab: kit-rs looks for a parent's itself), kit office say, report, metrics and kit channel set, join,
-# leave, say (the same).
+# leave, say (the same), kit agent (a write: the lock kit-rs's). kit tab show and kit agents (--json) as tab list.
 RS_3=
 case ${1:-}:${2:-}:${KIT_RS:-} in
     *:off) ;;
-    task:*|pending::*|pending:--json:*|event:*|office:mine:*|office:patrol:*|office:say:*|office:report:*|office:metrics:*|channel:list:*|channel:show:*|channel:reply:*|channel:set:*|channel:join:*|channel:leave:*|channel:say:*|tab:list:*|check:*|list:--json:*|push:--status:*|push:--auto:*|sync:--hook:*|list::*) RS_BIN=${KIT_RS:-$KIT_LIB/kit-rs}
-        case $1:${2:-}:${3:-}:$#:${KIT_RS_CHECK:-} in task:stopcheck:--json:3:*) ;; task:stopcheck:*) RS_BIN=;; task:*|pending:*|channel:reply:*|channel:set:*|channel:join:*|channel:leave:*|channel:say:*|office:patrol:*|office:say:*|office:report:*|office:metrics:*|event:*|office:mine:*:|channel:list:*:|channel:show:*:|tab:list:*:|check:*:|list:--json:*:|push:--status:*:|push:--auto:*:|sync:--hook:*:|list::*:) ;; *) RS_BIN=;; esac
+    task:*|pending::*|pending:--json:*|event:*|office:mine:*|office:patrol:*|office:say:*|office:report:*|office:metrics:*|channel:list:*|channel:show:*|channel:reply:*|channel:set:*|channel:join:*|channel:leave:*|channel:say:*|tab:list:*|tab:show:*|agents:*|agent:*|check:*|list:--json:*|push:--status:*|push:--auto:*|sync:--hook:*|list::*) RS_BIN=${KIT_RS:-$KIT_LIB/kit-rs}
+        case $1:${2:-}:${3:-}:$#:${KIT_RS_CHECK:-} in task:stopcheck:--json:3:*) ;; task:stopcheck:*) RS_BIN=;; task:*|pending:*|channel:reply:*|channel:set:*|channel:join:*|channel:leave:*|channel:say:*|office:patrol:*|office:say:*|office:report:*|office:metrics:*|agent:*|event:*|office:mine:*:|channel:list:*:|channel:show:*:|tab:list:*:|tab:show:*:|agents:*:|check:*:|list:--json:*:|push:--status:*:|push:--auto:*:|sync:--hook:*:|list::*:) ;; *) RS_BIN=;; esac
         [ "$1" != event ] || [ -n "${KIT_TAB:-${HC_TERMINAL_ID:-}}" ] || RS_BIN=
         [ -n "$RS_BIN" ] && [ -x "$RS_BIN" ] && { RS_C=$(cat "$KIT_LIB/.rev" 2>/dev/null) || RS_C=$(git -C "$KIT_LIB" rev-parse HEAD 2>/dev/null); } &&
             [ -n "$RS_C" ] && [ "$("$RS_BIN" --commit 2>/dev/null)" = "$RS_C" ] || RS_BIN=

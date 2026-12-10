@@ -81,6 +81,15 @@ fn main() {
     if !raw.is_empty() && matches!(raw[0].as_slice(), b"check" | b"check-dirs") {
         std::process::exit(if raw[0] == b"check" { kit_rs::check::main(&raw[1..]) } else { kit_rs::check::dirs_main(&raw[1..]) }); // kit check, check_dirs (check.rs)
     }
+    if raw.len() >= 2 && raw[0] == b"tab" && raw[1] == b"show" {
+        std::process::exit(kit_rs::agents::tab_show_main(&raw[2..])); // kit tab show --json (agents.rs); 3: bash's
+    }
+    if !raw.is_empty() && raw[0] == b"agents" {
+        std::process::exit(kit_rs::agents::agents_main(&raw[1..])); // kit agents --json (agents.rs); 3: --open, bash's
+    }
+    if !raw.is_empty() && raw[0] == b"agent" {
+        std::process::exit(kit_rs::agents::agent_main(&raw[1..])); // kit agent NAME add|rm|delete, a write (agents.rs); 3: bash's
+    }
     // Claude's status line and hooks (hooks.rs): what they hand over on stdin, their words straight out
     match raw.first().map(|x| x.as_slice()) {
         Some(b"statusline") => std::process::exit(kit_rs::hooks::statusline_main()),

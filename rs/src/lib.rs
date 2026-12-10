@@ -22,6 +22,7 @@ pub mod sh;
 pub mod status;
 pub mod stop;
 pub mod tabs;
+pub mod agents;
 pub mod sync;
 pub mod task_w;
 
