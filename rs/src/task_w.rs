@@ -2719,19 +2719,16 @@ impl<'a> Run<'a> {
         if tx.starts_with(pat) || (tx.starts_with(b"[") && has(tx, &bb!("] ", pat))) {
             return B::new();
         }
-        let mut r = tx.to_vec();
-        if has(&r, "嗎".as_bytes()) || has(&r, "？".as_bytes()) || has(&r, b"?") {
-            r = replace_all(&r, "可以".as_bytes(), b"");
-        }
-        // (#305, t1h 12/10) 「<sha> 給過」「給過 <sha>」 said outright: ok, whatever else the line says (「…給過，對。不過…」: 不過 there is "but");
-        // a bare 不過 is "but", so only 審不過 / 還不過 fail
-        let plain = explicit_ok(tx, &k);
+        // (#305, t1h 12/11) a pass read wrong is worse than a fail read wrong: a question (嗎 ？ ?) is never a pass; 給過 / 通過 / 可以
+        // count only where nothing in their clause waits for or asks it (等 請 待 要 才 會 能 先 不 沒 未 before, 前 後 嗎 再 才 right after);
+        // 「<sha> 給過」 or 「給過 <sha>」 said so: ok whatever else the line says (「…給過，對。不過…」); a bare 不過 is "but"
+        let q = has(tx, "嗎".as_bytes()) || has(tx, "？".as_bytes()) || has(tx, b"?");
         let fails = ["要改", "不給過", "審不過", "還不過", "沒過", "退", "不行", "不可以", "沒通過", "不通過", "未通過", "不能放", "先別", "別合", "不要合", "改好", "再改"];
-        let res: &[u8] = if plain {
+        let res: &[u8] = if !q && explicit_ok(tx, &k) {
             b"ok"
-        } else if fails.iter().any(|f| has(&r, f.as_bytes())) {
+        } else if fails.iter().any(|f| has(tx, f.as_bytes())) {
             b"fail"
-        } else if ["給過", "通過", "可以"].iter().any(|f| has(&r, f.as_bytes())) || r.windows(4).any(|w| w.eq_ignore_ascii_case(b"lgtm")) {
+        } else if !q && (["給過", "通過", "可以"].iter().any(|f| clean_word(tx, f.as_bytes())) || tx.windows(4).any(|w| w.eq_ignore_ascii_case(b"lgtm"))) {
             b"ok"
         } else {
             return B::new();
@@ -2754,7 +2751,12 @@ impl<'a> Run<'a> {
         }
         let rk = bb!("review:", k);
         let w: Vec<B> = o.iter().filter(|x| x.2 == rk).map(|x| bb!(if x.1.is_empty() { "你".as_bytes().to_vec() } else { x.1.clone() }, "（行動 ", n(x.0), "）")).collect();
-        bb!("記下審查：", &k[..k.len().min(8)], " ", if res == b"ok" { "給過" } else { "要改" }, " → 叫醒 ", w.join("、".as_bytes()))
+        let mut m = bb!("記下審查：", &k[..k.len().min(8)], " ", if res == b"ok" { "給過" } else { "要改" }, " → 叫醒 ", w.join("、".as_bytes()));
+        if res != b"ok" {
+            // (#305) a 要改 read wrong: what puts it right
+            m.extend_from_slice(&bb!("\n（讀錯了、其實給過：被叫醒的格重新 kit task act ", self.tn, " <行動> --wait review:", &k[..k.len().min(8)], "，審查的格再說一次「", &k[..k.len().min(8)], " 給過」）"));
+        }
+        m
     }
     /// (#152) who may say on the card that review K passed or not, once office.conf names a reviewer: it, reviewer.backup=, or
     /// a cell given an open action here starting 審 or 再審 (one not waiting review: itself); never the one whose open action
@@ -4248,10 +4250,49 @@ mod t {
         assert!(explicit_ok("給過 82571FA4".as_bytes(), k) && explicit_ok("82571fa給過".as_bytes(), k));
         assert!(!explicit_ok("不給過 82571fa4".as_bytes(), k) && !explicit_ok("82571fa4 退一點，改好我就給過".as_bytes(), k));
         assert!(!explicit_ok("1234567aa 給過".as_bytes(), k));
+        for x in ["等 t1h 給過 82571fa4 再合", "請 t1h 給過 82571fa4", "82571fa4 給過前請先 rebase", "不會給過 82571fa4", "82571fa4 給過後再推"] {
+            assert!(!explicit_ok(x.as_bytes(), k) && !clean_word(x.as_bytes(), "給過".as_bytes()), "{x}");
+        }
+        assert!(clean_word("看過了，可以合".as_bytes(), "可以".as_bytes()) && !clean_word("改好才可以合".as_bytes(), "可以".as_bytes()));
     }
 }
 
-/// (#305) TX says 「<sha> 給過」 or 「給過 <sha>」 (spaces between allowed; not 不給過 / 沒給過) of a sha that is K or a prefix either way
+/// (#305) the clause that ends at byte P of TX (from the last ， 。 ； , ; ！ ! or line start)
+fn clause_before(tx: &[u8], p: usize) -> &[u8] {
+    let h = &tx[..p];
+    let mut s = 0;
+    for sep in ["，", "。", "；", "！", ",", ";", "!", "\n"] {
+        let sb = sep.as_bytes();
+        if let Some(i) = h.windows(sb.len()).rposition(|w| w == sb) {
+            s = s.max(i + sb.len());
+        }
+    }
+    &h[s..]
+}
+/// (#305) word W at byte P of TX is said, not waited for or asked: nothing of 等 請 待 要 才 會 能 先 不 沒 未 in its clause before it,
+/// none of 前 後 嗎 再 才 right after it (spaces and 了 skipped)
+fn clean_at(tx: &[u8], p: usize, w: usize) -> bool {
+    let c = clause_before(tx, p);
+    if ["等", "請", "待", "要", "才", "會", "能", "先", "不", "沒", "未"].iter().any(|b| has(c, b.as_bytes())) {
+        return false;
+    }
+    let mut a = &tx[p + w..];
+    loop {
+        if let Some(x) = a.strip_prefix(b" ") {
+            a = x;
+        } else if let Some(x) = a.strip_prefix("了".as_bytes()) {
+            a = x;
+        } else {
+            break;
+        }
+    }
+    !["前", "後", "嗎", "再", "才"].iter().any(|b| a.starts_with(b.as_bytes()))
+}
+/// (#305) TX has word W somewhere it is said (clean_at)
+fn clean_word(tx: &[u8], w: &[u8]) -> bool {
+    tx.windows(w.len()).enumerate().any(|(i, x)| x == w && clean_at(tx, i, w.len()))
+}
+/// (#305) TX says 「<sha> 給過」 or 「給過 <sha>」 (spaces between allowed), that 給過 clean_at, of a sha that is K or a prefix either way
 fn explicit_ok(tx: &[u8], k: &[u8]) -> bool {
     let g = "給過".as_bytes();
     let mut i = 0;
@@ -4272,18 +4313,15 @@ fn explicit_ok(tx: &[u8], k: &[u8]) -> bool {
         while a < tx.len() && tx[a] == b' ' {
             a += 1;
         }
-        if tx[a..].starts_with(g) {
+        if tx[a..].starts_with(g) && clean_at(tx, a, g.len()) {
             return true;
         }
         let mut b = s;
         while b > 0 && tx[b - 1] == b' ' {
             b -= 1;
         }
-        if tx[..b].ends_with(g) {
-            let p = &tx[..b - g.len()];
-            if !p.ends_with("不".as_bytes()) && !p.ends_with("沒".as_bytes()) {
-                return true;
-            }
+        if tx[..b].ends_with(g) && clean_at(tx, b - g.len(), g.len()) {
+            return true;
         }
     }
     false

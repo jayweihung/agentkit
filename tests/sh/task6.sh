@@ -20,7 +20,7 @@ rvq() { # rvq KIT... : cards each with an action waiting review:abcdef1234, a re
       cut -f2-5,8 "$AGENTKIT_CONFIG/notes/tasks/events.tsv" )
 }
 rv1=$(rvq "$KIT")
-rv0=$(printf "%s\n" "記在任務 #1 了（送給 t31）" "記下審查：abcdef12 給過 → 叫醒 rv（行動 1）" "記在任務 #2 了（送給 t31）" "記下審查：abcdef12 要改 → 叫醒 rv（行動 1）" "記在任務 #3 了（送給 t31）" "記在任務 #4 了（送給 t31）" "記在任務 #4 了（送給 t31）" "記在任務 #4 了（送給 t31）" "記在任務 #5 了" "記下審查：abcdef12 給過 → 叫醒 rv（行動 1）" "記在任務 #6 了（送給 t31）" "記在任務 #7 了" "{\"id\":8,\"kind\":\"reply\",\"sent\":true,\"to\":[\"t31\"],\"asked\":null,\"auto_act\":null}" "記在任務 #1 了（送給 t31）" "1 met 1|ok" "1 reviewed abcdef1234" "2 met 1|fail" "5 met 1|ok" "5 reviewed abcdef1234" "6 reviewed abcdef1234" "8 met 1|ok" "8 reviewed abcdef1234" "review	abcdef1234	ok	abcdef12 給過，可以發	rvw" "review	abcdef1234	fail	ABCDEF12 要改：少了測試	rvw" "review	abcdef1234	ok	[#x #5] abcdef1234 lgtm	rvw" "review	abcdef1234	ok	abcdef12 給過	rvw")
+rv0=$(printf "%s\n" "記在任務 #1 了（送給 t31）" "記下審查：abcdef12 給過 → 叫醒 rv（行動 1）" "記在任務 #2 了（送給 t31）" "記下審查：abcdef12 要改 → 叫醒 rv（行動 1）" "（讀錯了、其實給過：被叫醒的格重新 kit task act 2 <行動> --wait review:abcdef12，審查的格再說一次「abcdef12 給過」）" "記在任務 #3 了（送給 t31）" "記在任務 #4 了（送給 t31）" "記在任務 #4 了（送給 t31）" "記在任務 #4 了（送給 t31）" "記在任務 #5 了" "記下審查：abcdef12 給過 → 叫醒 rv（行動 1）" "記在任務 #6 了（送給 t31）" "記在任務 #7 了" "{\"id\":8,\"kind\":\"reply\",\"sent\":true,\"to\":[\"t31\"],\"asked\":null,\"auto_act\":null}" "記在任務 #1 了（送給 t31）" "1 met 1|ok" "1 reviewed abcdef1234" "2 met 1|fail" "5 met 1|ok" "5 reviewed abcdef1234" "6 reviewed abcdef1234" "8 met 1|ok" "8 reviewed abcdef1234" "review	abcdef1234	ok	abcdef12 給過，可以發	rvw" "review	abcdef1234	fail	ABCDEF12 要改：少了測試	rvw" "review	abcdef1234	ok	[#x #5] abcdef1234 lgtm	rvw" "review	abcdef1234	ok	abcdef12 給過	rvw")
 check "task say \"<sha> 給過\": the one action waiting review:<sha> woken (met, reviewed), \"要改\": fail; two shas, no verdict, kit's patrol (過了預計時間), a question (可以合嗎？), already reviewed, notice: nothing; kind hc too (from: who sent it); --json: no extra line" '[ "$rv1" = "$rv0" ]'
 if [ -n "$PWSH" ]; then rv2=$(rvq "$PWSH" -NoProfile -File "$HERE/../windows/kit.ps1")
     check "kit.ps1 task say \"<sha> 給過\": the same" 'same "$rv2" "$rv1"'; fi
@@ -46,16 +46,20 @@ if [ -n "${KIT_RS:-}" ]; then
         for i in 1 2; do awk -F'\t' -v i=$i '$2 == "met" { print i, $6 }' "$AGENTKIT_CONFIG/notes/tasks/$i.tsv"; done )
     check "reviewer= set: the author's 「t6 給過」 (it the backup too) and another cell's: not a verdict, said why; the cell given 「審…」 here, the reviewer: woken (#152)" '[ "$(printf "%s\n" "$rr" | grep -c "^沒記成審查：t3 不是審查的格")" = 1 ] && [ "$(printf "%s\n" "$rr" | grep "^[12] ")" = "$(printf "1 1|ok\n2 1|fail")" ] && printf "%s\n" "$rr" | grep -q "^記下審查：abcdef12 給過 → 叫醒 t3（行動 1）$" || { printf "%s\n" "$rr" >&2; false; }'
 fi
-rvc() { # rvc KIT... : 「<sha> 給過（…），對。不過請確認」 ok (#305: 不過 is "but"); 「<sha> 看了，還不過」 fail
+rvc() { # rvc KIT... : 「<sha> 給過（…），對。不過請確認」 ok (#305: 不過 is "but"); 「<sha> 看了，還不過」 fail; a question, waited for, asked for,
+    # 給過前, 不會給過: no verdict (t1h 12/11: a pass read wrong is worse)
     rm -rf "$RV"; mkdir -p "$RV/w"
     ( cd "$RV/w"; export AGENTKIT_CONFIG="$RV/conf" PATH="$FHC:$PATH"; unset HC_TERMINAL_ID KIT_TAB
-      for i in 1 2; do KIT_TAB=t31 "$@" task new "審 $i" >/dev/null 2>&1; KIT_TAB=t31 "$@" task act $i "等審查" --wait review:82571fa4cc >/dev/null 2>&1; done
+      for i in 1 2 3 4 5 6 7; do KIT_TAB=t31 "$@" task new "審 $i" >/dev/null 2>&1; KIT_TAB=t31 "$@" task act $i "等審查" --wait review:82571fa4cc >/dev/null 2>&1; done
       KIT_TAB=t32 "$@" task say 1 "#5792 新頭 82571fa4 給過（紀錄在檔裡），對。不過請確認 PR 已推到 82571fa4" >/dev/null 2>&1
       KIT_TAB=t32 "$@" task say 2 "82571fa4 看了，還不過" >/dev/null 2>&1
-      for i in 1 2; do awk -F'\t' -v i=$i '$2 == "met" { print i, $6 }' "$AGENTKIT_CONFIG/notes/tasks/$i.tsv"; done )
+      KIT_TAB=t32 "$@" task say 3 "82571fa4 給過了嗎？" >/dev/null 2>&1; KIT_TAB=t32 "$@" task say 4 "等 t1h 給過 82571fa4 再合" >/dev/null 2>&1
+      KIT_TAB=t32 "$@" task say 5 "請 t1h 給過 82571fa4" >/dev/null 2>&1; KIT_TAB=t32 "$@" task say 6 "82571fa4 給過前請先 rebase" >/dev/null 2>&1
+      KIT_TAB=t32 "$@" task say 7 "不會給過 82571fa4" >/dev/null 2>&1
+      for i in 1 2 3 4 5 6 7; do awk -F'\t' -v i=$i '$2 == "met" { print i, $6 }' "$AGENTKIT_CONFIG/notes/tasks/$i.tsv"; done )
 }
 rc1=$(rvc "$KIT")
-check "review verdict: 「<sha> 給過…不過…」 ok, 「<sha> 看了，還不過」 fail (#305)" '[ "$rc1" = "$(printf "1 1|ok\n2 1|fail")" ]'
+check "review verdict: 「<sha> 給過…不過…」 ok, 「還不過」 fail; 給過了嗎？, 等…給過, 請…給過, 給過前, 不會給過: none (#305)" '[ "$rc1" = "$(printf "1 1|ok\n2 1|fail")" ]'
 if [ -n "$PWSH" ]; then rc2=$(rvc "$PWSH" -NoProfile -File "$HERE/../windows/kit.ps1")
     check "kit.ps1 review verdict 不過: the same (#305)" '[ "$rc2" = "$rc1" ]'; fi
 # ---------- kit event ci … ok: the commit's Action: K marked done on its Task: card; kit task check-commit checks Action: (卡 #71 行動 16) ----------

@@ -6763,6 +6763,12 @@ function Task-SayAct([string]$n, [string]$f, [string]$tx, $ht) { # what was just
     }
     $null
 }
+function Review-Clean([string]$tx, [int]$p, [int]$w) { # (#305) the word of W chars at P of TX is said, not waited for or asked: none of 等 請 待 要 才 會 能 先 不 沒 未 in its clause before it, none of 前 後 嗎 再 才 right after (spaces and 了 skipped) (as kit-rs's clean_at)
+    $h = $tx.Substring(0, $p); $s = 0; foreach ($sep in @('，', '。', '；', '！', ',', ';', '!', "`n")) { $i = $h.LastIndexOf($sep, [StringComparison]::Ordinal); if ($i -ge 0 -and $i + $sep.Length -gt $s) { $s = $i + $sep.Length } }
+    if ($h.Substring($s) -cmatch '[等請待要才會能先不沒未]') { return $false }
+    $a = $tx.Substring($p + $w); while ($a.StartsWith(' ') -or $a.StartsWith('了')) { $a = $a.Substring(1) }
+    -not ($a -cmatch '^[前後嗎再才]')
+}
 function Task-ReviewMet([string]$n, [string]$f, [string]$tx, [string]$from) { # what was just said on card N (file F) names exactly one sha an open action here waits
     # review:<it> for (7 to 40 hex, either one a prefix of the other) and says it passed or not: kit event review <it> ok|fail (the words its note),
     # this card only; the line to say, else '' (as unix/kit's task_review_met; #152 action 30)
@@ -6774,13 +6780,17 @@ function Task-ReviewMet([string]$n, [string]$f, [string]$tx, [string]$from) { # 
     if ($K.Count -ne 1) { return '' }                                    # (two different ones named: which passed is not clear, none sent)
     $k = @($K.Keys)[0]
     if ($tx -cmatch '^(\[[^\]]*\] )?巡邏：') { return '' }   # kit's own patrol, not a verdict (as unix/kit)
-    $t = if ($tx -match '嗎|？|\?') { $tx.Replace('可以', '') } else { $tx }   # a question's 可以 is asked, not said (as unix/kit)
-    $x = $false   # (#305) 「<sha> 給過」「給過 <sha>」 said outright: ok whatever else the line says; a bare 不過 is "but" (as kit-rs's explicit_ok)
-    foreach ($m in [regex]::Matches($tx, '[0-9A-Za-z]+')) { $h = $m.Value.ToLowerInvariant(); if ($h.Length -lt 7 -or $h.Length -gt 64 -or $h -cmatch '[^0-9a-f]') { continue }
+    # (#305, t1h 12/11) a pass read wrong is worse: a question is never a pass; 給過 / 通過 / 可以 count only said, not waited for or asked
+    # (Review-Clean); 「<sha> 給過」「給過 <sha>」 said so: ok whatever else the line says; a bare 不過 is "but" (as kit-rs)
+    $q = $tx -match '嗎|？|\?'; $x = $false
+    if (-not $q) { foreach ($m in [regex]::Matches($tx, '[0-9A-Za-z]+')) { $h = $m.Value.ToLowerInvariant(); if ($h.Length -lt 7 -or $h.Length -gt 64 -or $h -cmatch '[^0-9a-f]') { continue }
         if (-not ($k.StartsWith($h, [StringComparison]::Ordinal) -or $h.StartsWith($k, [StringComparison]::Ordinal))) { continue }
-        $af = $tx.Substring($m.Index + $m.Length).TrimStart(' '); $bf = $tx.Substring(0, $m.Index).TrimEnd(' ')
-        if ($af.StartsWith('給過', [StringComparison]::Ordinal) -or ($bf.EndsWith('給過', [StringComparison]::Ordinal) -and $bf -cnotmatch '[不沒]給過\z')) { $x = $true } }
-    $r = if ($x) { 'ok' } elseif ($t -cmatch '要改|不給過|審不過|還不過|沒過|退|不行|不可以|沒通過|不通過|未通過|不能放|先別|別合|不要合|改好|再改') { 'fail' } elseif ($t -match '給過|通過|可以|lgtm') { 'ok' } else { '' }   # (not 過了: 過了預計時間)
+        $a = $m.Index + $m.Length; while ($a -lt $tx.Length -and $tx[$a] -eq ' ') { $a++ }
+        if ($tx.Substring($a).StartsWith('給過', [StringComparison]::Ordinal) -and (Review-Clean $tx $a 2)) { $x = $true }
+        $b = $m.Index; while ($b -gt 0 -and $tx[$b - 1] -eq ' ') { $b-- }
+        if ($tx.Substring(0, $b).EndsWith('給過', [StringComparison]::Ordinal) -and (Review-Clean $tx ($b - 2) 2)) { $x = $true } } }
+    $okw = $false; if (-not $q) { foreach ($w in @('給過', '通過', '可以')) { $i = $tx.IndexOf($w, [StringComparison]::Ordinal); while ($i -ge 0) { if (Review-Clean $tx $i $w.Length) { $okw = $true }; $i = $tx.IndexOf($w, $i + 1, [StringComparison]::Ordinal) } }; if ($tx -match 'lgtm') { $okw = $true } }
+    $r = if ($x) { 'ok' } elseif ($tx -cmatch '要改|不給過|審不過|還不過|沒過|退|不行|不可以|沒通過|不通過|未通過|不能放|先別|別合|不要合|改好|再改') { 'fail' } elseif ($okw) { 'ok' } else { '' }   # (not 過了: 過了預計時間)
     if (-not $r) { return '' }
     foreach ($l in [IO.File]::ReadAllLines($f, $Utf8)) { $e = $l.Split("`t"); if ($e.Count -lt 6 -or $e[0] -cnotmatch '^[0-9]+\z' -or $e[1] -cne 'set' -or $e[5] -cne 'reviewed') { continue }
         $y = $e[4].Split(' ')[0]; if ($y.StartsWith($k, [StringComparison]::Ordinal) -or $k.StartsWith($y, [StringComparison]::Ordinal)) { return '' } }
@@ -6788,7 +6798,8 @@ function Task-ReviewMet([string]$n, [string]$f, [string]$tx, [string]$from) { # 
     $env:KIT_EVENT_FROM = $from; $env:KIT_EVENT_CARD = $n
     try { $null = Cmd-Event @('review', $k, $r, '--note', (Office-Cut $tx 200)) } catch { return '' } finally { $script:JsonOut = $sv[0]; $script:Quiet = $sv[1]; $script:WarnOff = $sv[2]; $script:DieThrow = $sv[3]; $env:KIT_EVENT_FROM = $sv[4]; $env:KIT_EVENT_CARD = $sv[5] }
     $w = (@(foreach ($c in $o) { if ($c[2] -ceq "review:$k") { "$(if ($c[1]) { $c[1] } else { '你' })（行動 $($c[0])）" } }) -join '、')
-    "記下審查：$($k.Substring(0, [Math]::Min(8, $k.Length))) $(if ($r -ceq 'ok') { '給過' } else { '要改' }) → 叫醒 $w"
+    $k8 = $k.Substring(0, [Math]::Min(8, $k.Length))
+    "記下審查：$k8 $(if ($r -ceq 'ok') { '給過' } else { '要改' }) → 叫醒 $w" + $(if ($r -cne 'ok') { "`n（讀錯了、其實給過：被叫醒的格重新 kit task act $n <行動> --wait review:$k8，審查的格再說一次「$k8 給過」）" } else { '' })   # (#305) a 要改 read wrong: what puts it right
 }
 function Tab-State([string]$n) { # live (its tab runs something not a shell), shell (only its shell), gone (kit binds no tab to it, hc knows none: exit 3, 4); no hc, or hc can't tell: live (as unix/kit's tab_state)
     if (-not @(Get-Command hc -CommandType Application -ErrorAction SilentlyContinue).Count) { return 'live' }
