@@ -1074,6 +1074,129 @@ pub fn note_main(args: &[B]) -> i32 {
     0
 }
 
+// ---------- kit codex-guard: Codex's PreToolUse hook (each shell command, each patch) ----------
+
+fn gtrim(s: &[u8]) -> &[u8] {
+    let ws = |c: &u8| matches!(c, b' ' | b'\t' | b'\r' | b'\n');
+    let a = s.iter().take_while(|c| ws(c)).count();
+    let e = s.len() - s[a..].iter().rev().take_while(|c| ws(c)).count();
+    &s[a..e]
+}
+/// cmd ~ /(^|\n)\*\*\* K File:/
+fn patch_has(cmd: &[u8], ks: &[&[u8]]) -> bool {
+    ks.iter().any(|k| {
+        let t = cat(&[b"*** ", k, b" File:"]);
+        cmd.starts_with(&t) || index_of(cmd, &cat(&[b"\n", &t])).is_some()
+    })
+}
+/// CODEX_GUARD_AWK : why Codex may not (empty: it may)
+fn codex_guard_says(tool: &[u8], cmd: &[u8], only: &[u8], deny: &[u8]) -> B {
+    let only: Vec<&[u8]> = only.split(|&c| c == b',' || c == b'\n').map(gtrim).filter(|o| !o.is_empty()).collect();
+    let lim = !only.is_empty();
+    let has = |x: &[u8]| only.contains(&x);
+    let d: Vec<&[u8]> = if deny.is_empty() { Vec::new() } else { deny.split(|&c| c == b'\n').collect() };
+    let not_allowed = |d: &[u8]| cat(&[b"kit: ", d, b" is not allowed (tools.deny)"]);
+    if tool == b"apply_patch" {
+        let add = patch_has(cmd, &[b"Add"]);
+        let chg = patch_has(cmd, &[b"Update", b"Delete"]);
+        if lim && add && !has(b"Write") {
+            return b"kit: this agent does not use Write (tools.only): no new files".to_vec();
+        }
+        if lim && chg && !has(b"Edit") && !has(b"MultiEdit") {
+            return b"kit: this agent does not use Edit (tools.only): no changing files".to_vec();
+        }
+        for x in &d {
+            let x = gtrim(x);
+            let t = x.strip_suffix(b"(*)").or_else(|| x.strip_suffix(b"()")).unwrap_or(x);
+            if (add && t == b"Write") || (chg && (t == b"Edit" || t == b"MultiEdit")) {
+                return not_allowed(x);
+            }
+        }
+        return B::new();
+    }
+    if tool != b"Bash" {
+        return B::new();
+    }
+    if lim && !has(b"Bash") {
+        return b"kit: this agent does not use Bash (tools.only)".to_vec();
+    }
+    // the pieces: split at && || ; | & new lines ( ) `
+    let mut pieces: Vec<B> = vec![B::new()];
+    let mut i = 0;
+    while i < cmd.len() {
+        let two = &cmd[i..(i + 2).min(cmd.len())];
+        if two == b"&&" || two == b"||" {
+            pieces.push(B::new());
+            i += 2;
+        } else if b";|&\n()`".contains(&cmd[i]) {
+            pieces.push(B::new());
+            i += 1;
+        } else {
+            pieces.last_mut().unwrap().push(cmd[i]);
+            i += 1;
+        }
+    }
+    if cmd.is_empty() {
+        pieces.clear();
+    }
+    for x in &d {
+        let x = gtrim(x);
+        if matches!(x, b"Bash" | b"Bash()" | b"Bash(*)") {
+            return not_allowed(x);
+        }
+        if !(x.len() > 6 && x.starts_with(b"Bash(") && x.ends_with(b")")) {
+            continue;
+        }
+        let mut spec = &x[5..x.len() - 1];
+        let pre = spec.ends_with(b":*");
+        if pre {
+            spec = &spec[..spec.len() - 2];
+        }
+        if pieces.iter().any(|p| {
+            let p = gtrim(p);
+            if pre {
+                !spec.is_empty() && p.starts_with(spec)
+            } else {
+                p == spec
+            }
+        }) {
+            return not_allowed(x);
+        }
+    }
+    B::new()
+}
+
+/// kit codex-guard : what Codex hands over on stdin; tools.only and tools.deny, then sendcheck (hc send names the card)
+pub fn codex_guard_main() -> i32 {
+    let inp = chomp(stdin_all());
+    let tool = str_of(b"tool_name", &inp);
+    if tool != b"Bash" && tool != b"apply_patch" {
+        return 0;
+    }
+    let kit = Kit::from_env();
+    let rd = kit.conf.join("ctx/required-deny.txt");
+    let deny = if rd.is_file() {
+        chomp(std::fs::read(&rd).unwrap_or_default())
+    } else if kit.conf.join("machine.yaml").is_file() {
+        return fallback("codex-deny"); // (required_deny: each source's kit.yaml; kit sync keeps it in ctx/required-deny.txt)
+    } else {
+        B::new()
+    };
+    let cmd = chomp(crate::hook::json_unq(&crate::hook::json_at(&inp, &[b"tool_input", b"command"])));
+    let mut why = codex_guard_says(&tool, &cmd, b"", &deny);
+    let (o, d) = (env("KIT_CODEX_ONLY"), env("KIT_CODEX_DENY"));
+    if why.is_empty() && !(o.is_empty() && d.is_empty()) {
+        why = codex_guard_says(&tool, &cmd, &o, &d);
+    }
+    if why.is_empty() {
+        let sh = Sh::new(kit.conf.clone());
+        put(false, &crate::hook::sendcheck(&kit, &sh, false, &inp));
+        return 0;
+    }
+    put(false, &crate::hook::deny(&why));
+    0
+}
+
 #[cfg(test)]
 mod t {
     use super::*;
@@ -1091,6 +1214,12 @@ mod t {
         assert_eq!(card_tag(b"[#herdr #12] hi"), Some(12));
         assert_eq!(card_tag(b"[#herdr] hi"), None);
         assert_eq!(codex_pct(100000, 200000), 47);
+        assert_eq!(codex_guard_says(b"Bash", b"ls && git push origin", b"", b"Bash(git push:*)"), b"kit: Bash(git push:*) is not allowed (tools.deny)".to_vec());
+        assert!(codex_guard_says(b"Bash", b"git pushx", b"", b"Bash(git push)").is_empty());
+        assert_eq!(codex_guard_says(b"apply_patch", b"*** Begin Patch
+*** Add File: a", b"Edit", b""), b"kit: this agent does not use Write (tools.only): no new files".to_vec());
+        assert_eq!(codex_guard_says(b"apply_patch", b"x
+*** Update File: a", b"", b" Edit(*) "), b"kit: Edit(*) is not allowed (tools.deny)".to_vec());
         let l = leaves(br#"{"modelSettings": {"m": {"autoCompactWindow": "400000"}}, "autoCompactWindow": {"a": 1}}"#);
         assert_eq!(json_get_leaf(&l, b"modelSettings.m.autoCompactWindow"), b"400000".to_vec());
         assert_eq!(json_get_leaf(&l, b"autoCompactWindow"), b"{".to_vec());

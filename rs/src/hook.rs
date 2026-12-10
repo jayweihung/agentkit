@@ -394,11 +394,11 @@ fn send_msg(s: &[u8]) -> Option<(B, B)> {
 // ---------- the JSON Claude hands over ----------
 
 /// json_get - PATH (json.awk): the raw value at the keys (the first of a key twice); none: empty
-fn json_at(j: &[u8], path: &[&[u8]]) -> B {
+pub(crate) fn json_at(j: &[u8], path: &[&[u8]]) -> B {
     leaves(j).into_iter().find(|(p, _)| p.len() == path.len() && p.iter().zip(path).all(|(a, b)| a == b)).map(|x| x.1).unwrap_or_default()
 }
 /// json_unq RAW : the text of a JSON string (\uXXXX: the ASCII ones; others left as they are, their hex in lower case)
-fn json_unq(raw: &[u8]) -> B {
+pub(crate) fn json_unq(raw: &[u8]) -> B {
     if raw.is_empty() {
         return B::new();
     }
@@ -450,7 +450,7 @@ fn json_unq(raw: &[u8]) -> B {
 fn context(v: &[u8]) -> B {
     cat(&[b"{\"hookSpecificOutput\": {\"hookEventName\": \"PreToolUse\", \"additionalContext\": ", &json_s(v), b"}}\n"])
 }
-fn deny(why: &[u8]) -> B {
+pub(crate) fn deny(why: &[u8]) -> B {
     cat(&[b"{\"hookSpecificOutput\": {\"hookEventName\": \"PreToolUse\", \"permissionDecision\": \"deny\", \"permissionDecisionReason\": ", &json_s(why), b"}}\n"])
 }
 
@@ -470,7 +470,7 @@ pub fn sendcheck_main(args: &[B]) -> i32 {
     0
 }
 
-fn sendcheck(kit: &Kit, sh: &Sh, claude: bool, hin: &[u8]) -> B {
+pub(crate) fn sendcheck(kit: &Kit, sh: &Sh, claude: bool, hin: &[u8]) -> B {
     if str_of(b"tool_name", hin) != b"Bash" {
         return B::new();
     }

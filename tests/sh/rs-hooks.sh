@@ -63,6 +63,7 @@ printf '%s\n' "$BG" '{"type":"user","message":{"content":"Successfully stopped t
 mkdir -p "$S0/notes"; printf '%s\n' "" "claude	t7	dev" "/w d" $((B0 + 9)) "做了一件；下一步" "第二行" > "$S0/notes/999999"; printf 'task\t0012\n' >> "$S0/tabs/t7/tab.tsv"
 printf '%s\n' '{"type":"assistant","message":{"model":"m","usage":{"input_tokens":5}}}' '{"type":"system","subtype":"compact_boundary","compactMetadata":{"postTokens":12345}}' \
     '{"type":"assistant","apiError":"usage_limit_reached","message":{"model":"<synthetic>"},"apiErrorParams":{"rate_limit_info":{"resetsAt":1794016800,"rateLimitType":"five_hour"}}}' > "$TR/c.jsonl"
+printf 'Bash(git push:*)\nWrite\n' > "$S0/ctx/required-deny.txt"   # (kit sync keeps it for kit codex-guard)
 SL='{"session_id":"abc-1","transcript_path":"/t/x.jsonl","cwd":"/w","model":{"id":"claude-opus-5-5","display_name":"Opus 5.5"},"workspace":{"project_dir":"/p d"},"context_window":{"context_window_size":400000,"current_usage":{"input_tokens":2,"output_tokens":9,"cache_creation_input_tokens":1146,"cache_read_input_tokens":338452},"used_percentage":84.9},"rate_limits":{"five_hour":{"used_percentage":40.6,"resets_at":1794700000},"seven_day":{"used_percentage":100}}}'
 STEPS=(   # what is on stdin | settings.json (- none) | the command and its words
     "$SL|-|statusline"
@@ -111,6 +112,14 @@ STEPS=(   # what is on stdin | settings.json (- none) | the command and its word
     '|-|status --json --fields nope'
     '|-|setappr'
     '|-|status --json --fields tasks'
+    '{"tool_name":"Bash","tool_input":{"command":"ls && git push origin main"}}|-|codex-guard'
+    '{"tool_name":"Bash","tool_input":{"command":"ls -la\ncd x"}}|-|codex-guard'
+    '{"tool_name":"Bash","tool_input":{"command":"hc send t9 \"做好了\""}}|-|codex-guard'
+    '{"tool_name":"apply_patch","tool_input":{"command":"*** Begin Patch\n*** Add File: a.txt\n+x\n*** End Patch"}}|-|codex-guard'
+    '{"tool_name":"apply_patch","tool_input":{"command":"*** Begin Patch\n*** Update File: a.txt\n*** End Patch"}}|-|codex-guard'
+    '{"tool_name":"Read","tool_input":{"path":"x"}}|-|codex-guard'
+    '|-|rmdeny'
+    '{"tool_name":"Bash","tool_input":{"command":"git push"}}|-|codex-guard'
     '{"agent_id":"A1B2","agent_type":"Explore"}|-|subagent-hook'
     "{\"agent_id\":\"p1\",\"agent_type\":\"x\",\"agent_transcript_path\":\"$TR/p.jsonl\"}|-|subagent-hook"
     "{\"agent_id\":\"h1\",\"agent_type\":\"x\",\"agent_transcript_path\":\"$TR/h.jsonl\"}|-|subagent-hook"
@@ -136,6 +145,7 @@ rm -rf "$T/sb" "$T/sr"; cp -R "$S0" "$T/sb"; cp -R "$S0" "$T/sr"
 i=0; nc=0; nd=0
 for st in "${STEPS[@]}"; do
     i=$((i + 1)); in=${st%|*|*}; r=${st#"$in|"}; s=${r%%|*}; a=${r#*|}
+    case $a in rmdeny) rm -f "$T/sb/ctx/required-deny.txt" "$T/sr/ctx/required-deny.txt"; continue;; esac
     case $a in setappr) for x in sb sr; do printf 'approvals: %s/nope\nsigners: %s/nope\n' "$T" "$T" >> "$T/$x/machine.yaml"; done; continue;; esac
     case $a in sethold*) for x in sb sr; do printf 'hold=%s\n' "${a#sethold }" >> "$T/$x/office.conf"; done; continue;; esac
     runh b $i "$in" "$s" $a; runh r $i "$in" "$s" $a
@@ -146,12 +156,13 @@ done
 nrs=$(awk '$1 == 0 && $2 ~ /^(statusline|handoff-hook|subagent-hook|status)$/' "$T/rs-exit" | wc -l | tr -d ' '); nb=$(awk '$1 == 3' "$T/rs-exit" | wc -l | tr -d ' ')
 echo "kit-rs hooks: ${#STEPS[@]} steps, $nc compared, $nd differ; kit-rs did $nrs, left $nb to bash (exit 3)"
 check "statusline, handoff-hook, subagent-hook: kit-rs the same bytes as bash: out, err, exit code, the state folder ($nc compared, $nd differ)" '[ $nd = 0 ] && [ $nc -ge 90 ]'
-check "kit-rs did them all itself but the omp session's handoff-hook, status's usage (no --json, a block it does not have, a word too many) and approvals, context and note but the panel's" '[ "$nrs" -ge 44 ] && [ "$nb" = 9 ] && grep -q "^3 handoff-hook" "$T/rs-exit" && [ "$(grep -c "^3 status" "$T/rs-exit")" = 4 ] && [ "$(grep -c "^3 context" "$T/rs-exit")" = 3 ] && [ "$(grep -c "^0 context" "$T/rs-exit")" = 3 ] && [ "$(grep -c "^0 note" "$T/rs-exit")" = 2 ] && [ "$(grep -c "^0 subagent-hook" "$T/rs-exit")" = 7 ]'
+check "kit-rs did them all itself but the omp session's handoff-hook, status's usage (no --json, a block it does not have, a word too many) and approvals, context and note but the panel's" '[ "$nrs" -ge 44 ] && [ "$nb" = 10 ] && grep -q "^3 handoff-hook" "$T/rs-exit" && [ "$(grep -c "^0 codex-guard" "$T/rs-exit")" = 6 ] && grep -q "^3 codex-guard" "$T/rs-exit" && [ "$(grep -c "^3 status" "$T/rs-exit")" = 4 ] && [ "$(grep -c "^3 context" "$T/rs-exit")" = 3 ] && [ "$(grep -c "^0 context" "$T/rs-exit")" = 3 ] && [ "$(grep -c "^0 note" "$T/rs-exit")" = 2 ] && [ "$(grep -c "^0 subagent-hook" "$T/rs-exit")" = 7 ]'
 check "context: the status line's numbers, the window settings.json sets, compacted since and stopped at the limit; note --pid --json: a note, its tab's card; none" 'o=$(cat "$T"/out.*); echo "$o" | grep -qxF "{\"tool\": \"claude\", \"used\": 339600, \"window\": 400000, \"pct\": 85, \"source\": \"statusline\", \"model\": \"claude-opus-5-5\"}" && echo "$o" | grep -qxF "{\"tool\": \"claude\", \"used\": 339600, \"window\": 300000, \"pct\": 100, \"source\": \"statusline\", \"model\": \"claude-opus-5-5\"}" && echo "$o" | grep -qxF "{\"tool\": \"claude\", \"used\": 12345, \"window\": 200000, \"pct\": 6, \"source\": \"compacted\", \"model\": \"m\", \"limit\": {\"until\": 1794016800000, \"kind\": \"five_hour\"}}" && echo "$o" | grep -qF "{\"pid\": 999999, \"session\": null, \"tool\": \"claude\", \"dir\": \"/w d\", \"at\": 1796700009, \"text\": \"做了一件；下一步\\n第二行\", \"tab\": \"t7\", \"agent\": \"dev\", \"task\": 12}" && echo "$o" | grep -qF "{\"pid\": 999998, \"session\": null, \"tool\": null"'
 check "status --json: the channels (conf and cards), sources, relaunch (a gone pid out), compact, answered, hold" 'o=$(cat "$T"/out.*); echo "$o" | grep -qF "{\"name\": \"herdr\", \"repos\": [\"kit\", \"herdr\"], \"agents\": [\"dev\", \"qa\"], \"configured\": true" && echo "$o" | grep -qF "\"name\": \"new-ch\"" && echo "$o" | grep -qF "\"source\": \"https://example.com/x/lib.git\"" && echo "$o" | grep -qF "{\"address\": \"home/t3\", \"tool\": \"claude\", \"what\": \"rule\"}" && ! echo "$o" | grep -qF "\"address\": \"t9\"" && echo "$o" | grep -qF "\"hold\": \"00:00-23:59 1-7\"" && echo "$o" | grep -qF "\"hash\": \"" && echo "$o" | grep -qF "\"mine\": {"'
 check "statusline: the line, the numbers kept" 'grep -qF "Opus 5.5 · context 85%（339k / 400k）" "$T/out.1" && grep -qF "\"used\": 339600, \"window\": 400000, \"pct\": 85" "$T/kept.1"'
 check "handoff-hook: told once at 80 %, a nudge for the user's words, Codex's rollout" 'grep -qF "context is 85% full" "$T/out.13" && [ ! -s "$T/out.14" ] && grep -qF "open a card for it first" "$T/out.15" && [ ! -s "$T/out.16" ] && grep -qF "context is 84% full (220k of 258k tokens)" "$T/out.17"'
 check "handoff-hook: the hc messages naming a card kept on it (not a bad name, not one with no card)" 'grep -q "	hc	.*我做好了 第二行" "$T/sr/notes/tasks/1.tsv" && grep -q "	hc	.*另一則" "$T/sr/notes/tasks/1.tsv" && ! grep -q "不算\|沒標卡" "$T/sr/notes/tasks/1.tsv"'
+check "codex-guard: tools.deny a piece at a time (git push after &&), Write: no new file; hc send with no card: sendcheck's deny; the rest: nothing" 'o=$(cat "$T"/out.*); echo "$o" | grep -qF "kit: Bash(git push:*) is not allowed (tools.deny)" && echo "$o" | grep -qF "kit: Write is not allowed (tools.deny)" && echo "$o" | grep -qF "hc send" && [ "$(echo "$o" | grep -c "permissionDecision")" -ge 3 ]'
 check "subagent-hook: the action waiting on that sub-agent met" 'grep -q "	met	" "$T/sr/notes/tasks/1.tsv"'
 check "subagent-hook: a sub-agent waiting for its own background work (no handback, a command not done): progress, its wait not met; handed back, or nothing still running: met (#152 action 70)" 'grep -q "	prog	.*	1|paused$" "$T/sr/notes/tasks/4.tsv" && ! grep -q "	met	.*	1|" "$T/sr/notes/tasks/4.tsv" && grep -q "	met	.*	2|done$" "$T/sr/notes/tasks/4.tsv" && grep -q "	met	.*	3|done$" "$T/sr/notes/tasks/4.tsv" && grep -q "	met	.*	4|done$" "$T/sr/notes/tasks/4.tsv" && grep -q "	on	subagent-p1	paused	" "$T/sr/notes/tasks/events.tsv"'
 finish
