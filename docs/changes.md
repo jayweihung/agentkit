@@ -4,6 +4,18 @@
 更新：`kit self-update`，再 `kit sync`；終端機程式整個關掉重開。
 **每台跑 agent 的電腦或主機都要更新**（例如連到的 Linux），不然那台的 agent 用不到新功能。
 
+## 0.32.46（2026-12-10）
+
+更新後要做：每台（Mac、Linux、Windows 都要）`kit self-update`、`kit sync`。Windows 這版起也放新版 kit 的執行檔 kit-rs.exe（核對過 sha256 才用），放不了就照舊全用 kit.ps1。要通知分級，那台的 hc 要是新版；舊的 hc 照舊送，不會漏。
+
+- **巡邏整支交給 kit-rs（#291）**：`kit office patrol` 從頭到尾都由 kit-rs 做，包括每天量一次的辦公室指標、目標數字的讀取（超標開卡、回到上限內 2 小時自動結卡）、印出來的清單和 `--json`。輸出跟舊版 bash 逐字一樣。
+- **等站長答題的不算卡住（#335）**：卡上問站長的題，或行動寫了 `--wait ask:<題名>` 在等站長答，巡邏不再把它當成卡住、不再催接的人。「找我的」多一行「等站長 N 題、最久 H 小時」。題被收掉（`kit pending done`）或等的 PR 關了，會叫醒寫那個行動的格，請它重看要不要收掉。
+- **通知分級（#305）**：巡邏的提醒、「題目換了」改成彙整送（不打斷正在做事的格）；站長的回答、頻道回覆、開會、站長問改成馬上送。`kit task take`、`done` 會順便更新 Herdr 那格的標籤 `task=`。
+- **自動補的行動不再重複（#152 行動 71）**：kit 從「請 X …」自動加的行動，同一格一小時內自己也派給 X，就收掉自動加的那筆。
+- **給過只認審查格（#152）**：office.conf 有設 `reviewer=` 時，卡上的「<sha> 給過」「要改」只算審查格說的，別格說的不算。
+- **Windows 也用 kit-rs（#291）**：kit.ps1、kit.cmd、Git Bash 的 kit 把 `kit task`（act、say、set、new、list、show、mine）、`kit pending`（add、done、`--json`）、`kit event`、`kit channel list`／`show`、`task stopcheck --json` 交給 kit-rs.exe；換行、找 hc 的順序都照 Windows 的習慣。
+- **測試**：hooks 的對照錄檔不再跟著版本號變（升版不會讓 CI 紅）；寫入步驟的對照錄檔重錄過（在舊版 bash 還在、兩版逐字一樣的那一版錄）。
+
 ## 0.32.45（2026-12-10）
 
 更新後要做：`kit self-update`、`kit sync`。這版起 `kit task`、`kit pending` 只有新版 kit（kit-rs）在做；`kit self-update` 會先確認這台放得下核對過的 kit-rs，放不下就停在舊版、說原因。
