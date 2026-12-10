@@ -67,7 +67,7 @@ pub fn dir_hash(d: &Path) -> B {
 }
 
 /// skills_plan's rows: (ACTION, NAME, SUM, SOURCE)
-fn plan(ck: &mut Ck, st: &State, dir: &[u8], kind: &[u8], names: &[B], lines: &[B]) -> R<Vec<(&'static str, B, B, B)>> {
+pub(crate) fn plan(ck: &mut Ck, st: &State, dir: &[u8], kind: &[u8], names: &[B], lines: &[B]) -> R<Vec<(&'static str, B, B, B)>> {
     let (only, all, force) = (env("ONLY"), env("ALL"), !env("FORCE").is_empty());
     let mut rows = Vec::new();
     for n in names {

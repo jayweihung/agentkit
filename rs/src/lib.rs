@@ -23,6 +23,7 @@ pub mod push;
 pub mod push_send;
 #[cfg(unix)]
 pub mod sync_src;
+pub mod sync_plan;
 pub mod sh;
 pub mod status;
 pub mod stop;

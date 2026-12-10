@@ -30,7 +30,8 @@ machine() { mkdir -p "$C"; { echo "# written by kit - use kit add / kit rm inste
     for s; do echo "  - $s"; done; echo "added: []"; echo "removed: []    # kit rm; sync will not add these back"
     [ -z "${APPR:-}" ] || printf '# only signed, approved versions of the sources are used (kit approve)\napprovals: file://%s/up/appr.git\nsigners: %s\n' "$P" "${SIGNERS:-$K/allowed_signers}"; } > "$C/machine.yaml"; }
 base() { H="$P/home"; C="$H/.config/agentkit"; mkdir -p "$H" "$P/up" "$P/w"
-    up A "name: A\nallowed_hosts: [gitea.example]\ninclude: [$P/localC, file://$P/up/D.git]\n"
+    mkdir -p "$P/w/A/skills/sa"; printf -- '---\nname: sa\ndescription: a skill\n---\nv1\n' > "$P/w/A/skills/sa/SKILL.md"
+    up A "name: A\nallowed_hosts: [gitea.example]\ninclude: [$P/localC, file://$P/up/D.git]\nrequired:\n  skills: [sa]\n"
     up D "name: D\ninclude: [file://$P/up/E.git]\n"; up E "name: E\n"
     mkdir -p "$P/localC/rules"; printf 'name: C\n' > "$P/localC/kit.yaml"; echo "Rule C." > "$P/localC/rules/r-c.md"
     machine "file://$P/up/A.git"; }
@@ -52,7 +53,8 @@ case_() {
     local name=$1 setup=$2 side; shift 2
     for side in off "$RS"; do
         rm -rf "$P"; mkdir -p "$P"; unset APPR SIGNERS; base; $setup
-        ( cd "$P" && ks "$side" "$@" > "$P/o" 2> "$P/e"; echo $? > "$P/rc" )
+        local a=() x; for x; do [ "$x" = @HASH ] && x=$(cat "$P/hash"); a+=("$x"); done
+        ( cd "$P" && ks "$side" "${a[@]}" > "$P/o" 2> "$P/e"; echo $? > "$P/rc" )
         state "$name-$([ "$side" = off ] && echo bash || echo rs)"
     done
     n_case=$((n_case + 1))
@@ -73,6 +75,11 @@ forged() { appr; synced; upc A "unapproved"; ( cd "$P/w/appr" && sed -i.b 's/^se
 badkey() { appr; synced; ( cd "$P/w/appr" && rm -f approved.txt.sig && ssh-keygen -Y sign -q -f "$K/bad" -n agentkit approved.txt && git add -A && git commit -qm bad && git push -q origin HEAD 2>/dev/null ); }
 nosigners() { appr; SIGNERS=$P/none APPR=1 machine "file://$P/up/A.git"; }
 older() { appr; mkdir -p "$C"; printf 'approvals\tserial\t7\n' > "$C/state.tsv"; }
+modified() { synced; echo mine >> "$H/.claude/skills/sa/SKILL.md"; }
+held() { synced; HOME=$H KIT_RS=off "$KIT" hold skill sa >/dev/null 2>&1; echo v2 >> "$P/w/A/skills/sa/SKILL.md"; git -C "$P/w/A" commit -qam sa2; git -C "$P/w/A" push -q origin main 2>/dev/null; }
+hashed() { newer; ( cd "$P" && ks off --dry-run 2>/dev/null ) | sed -n 's/.*--expect \([0-9]*\).*/\1/p' > "$P/hash"; }
+gone() { synced; printf 'name: A\nallowed_hosts: [gitea.example]\ninclude: [%s/localC, file://%s/up/D.git]\n' "$P" "$P" > "$P/w/A/kit.yaml"; git -C "$P/w/A" commit -qam nosa; git -C "$P/w/A" push -q origin main 2>/dev/null; echo mine >> "$H/.claude/skills/sa/SKILL.md"; }
+regdir() { synced; printf '%s\n' "$P/proj" > "$C/dirs"; }
 oddserial() { appr; mkdir -p "$C"; printf 'approvals\tserial\tx7\n' > "$C/state.tsv"; }
 
 case_ first none
@@ -97,8 +104,19 @@ case_ badkey badkey
 case_ nosigners nosigners
 case_ older older
 case_ oddserial oddserial
+case_ modified modified --dry-run
+case_ modified-force modified --force --dry-run
+case_ held held --dry-run
+case_ held-all held
+case_ gone gone --dry-run
+case_ gone-force gone --dry-run --force
+case_ expect hashed --expect @HASH
+case_ expect-bad hashed --expect 123
+case_ expect-bad-json hashed --expect 123 --json
+case_ regdir regdir --dry-run
 check "kit sync's sources: kit-rs the same as bash in all $n_case cases (fetched, the approved commits, the includes added, its words)" '[ -z "$bad" ]'
 check "kit sync's sources: kit-rs did them (the includes' chain added, the approved commit taken), bash only where it gives it back" 'grep -q "加了來源 file://$P/up/E.git" "$R/first-rs" && grep -q "換到核准的版本" "$R/signed-rs" && [ "$(grep -c "^sync-src" "$FALL")" = 1 ]'
+check "kit sync --dry-run and --expect: kit-rs's list and hash (a skill you changed, one held, one not wanted any more), bash's only with a folder of its own" 'grep -q "你改過：跳過" "$R/modified-rs" && grep -q "固定在這一版" "$R/held-rs" && grep -q "不再要了，但你改過" "$R/gone-rs" && grep -q "^== rc 0" "$R/expect-rs" && grep -q "plan-changed" "$R/expect-bad-json-rs" && [ "$(grep -c "^sync-plan" "$FALL")" = 1 ]'
 check "kit sync's sources: a forged list and another key refused by kit-rs too (the source stays)" 'grep -q "簽章不對" "$R/forged-rs" && grep -q "簽章不對" "$R/badkey-rs"'
 [ -z "${KIT_RS_LOG:-}" ] || cat "$FALL" >> "$KIT_RS_LOG"
 finish

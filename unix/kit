@@ -7389,8 +7389,8 @@ cmd_sync() { # kit sync [--force] [--dry-run | --expect HASH]
     local s dry=${1:-} expect=${2:-}
     [ "$dry" = dry ] && dry_sources
     rs_fetch || { while IFS= read -r s; do [ -z "$s" ] || fetch_source "$s"; done <<< "$(m_sources)"; add_includes; }   # kit-rs's (sync_src.rs, #291); 1: bash's
-    [ "$dry" = dry ] && { sync_dry_run; return 0; }
-    if [ -n "$expect" ] && [ "$(plan_hash "$(plan_all)")" != "$expect" ]; then
+    [ "$dry" = dry ] && { KIT_RS_SRC=$KIT_SRC KIT_RS_MACHINE=$MACHINE rs_sync sync-plan || sync_dry_run; return 0; }   # kit-rs's (sync_plan.rs, #291); 1: bash's
+    if [ -n "$expect" ] && [ "$(KIT_RS_SRC=$KIT_SRC KIT_RS_MACHINE=$MACHINE rs_sync sync-plan --hash || plan_hash "$(plan_all)")" != "$expect" ]; then
         die_c plan-changed "skill 的清單跟 --dry-run 那時候不一樣了（來源更新了，或你改了某個 skill）：什麼都沒改。再打一次  kit sync$([ -z "${FORCE:-}" ] || printf ' --force') --dry-run  看新的清單"
     fi
     apply_dirs                                               # first: a folder that is gone leaves the list Codex's trust comes from
