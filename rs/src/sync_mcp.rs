@@ -91,7 +91,7 @@ fn map_json(l: &[B], key: &[u8]) -> B {
 }
 
 /// mcp_json FILE NAME : the tool's entry, or None (said in out, as bash's warn)
-fn mcp_json(f: &[u8], name: &[u8], conf: &std::path::Path, out: &mut Vec<(bool, B)>) -> R<Option<B>> {
+pub(crate) fn mcp_json(f: &[u8], name: &[u8], conf: &std::path::Path, out: &mut Vec<(bool, B)>) -> R<Option<B>> {
     let l = ylines(f)?;
     let t = yget(&l, b"type").into_iter().next().filter(|t| !t.is_empty()).unwrap_or(b"stdio".to_vec());
     match &t[..] {
@@ -139,15 +139,21 @@ pub fn main(a: &[B]) -> i32 {
 }
 
 fn run(a: &[B]) -> R<()> {
-    use std::io::{Read, Write};
+    use std::io::Read;
     let [f, kind] = a else { return Err(C) };
+    let mut si = B::new();
+    std::io::stdin().read_to_end(&mut si).map_err(|_| C)?;
+    sync(f, kind, &si)
+}
+
+/// sync_mcp_json FILE STATEKIND, the names (SI: as on its stdin)
+pub(crate) fn sync(f: &[u8], kind: &[u8], si: &[u8]) -> R<()> {
+    use std::io::Write;
     let k = crate::Kit::from_env();
     let mut ck = Ck::from_env();
     let st = State::from_conf(&k.conf);
     let quiet = !env("QUIET").is_empty();
     let (only, all) = (env("ONLY"), env("ALL"));
-    let mut si = B::new();
-    std::io::stdin().read_to_end(&mut si).map_err(|_| C)?;
     let names: Vec<B> = si.split(|c| b" \t\n".contains(c)).filter(|x| !x.is_empty()).map(|x| x.to_vec()).collect();
     let have = st.list(kind);
     if !names.iter().chain(have.iter()).all(|n| plain(n)) {

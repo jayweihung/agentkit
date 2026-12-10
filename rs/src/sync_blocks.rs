@@ -867,7 +867,7 @@ impl W<'_> {
                         let _ = std::io::stderr().lock().write_all(&cat(&["kit: 看不懂 ".as_bytes(), g, " 的 disabledExtensions，請自己把 ".as_bytes(), &v, " 加進去\n".as_bytes()]));
                         return Ok(false);
                     };
-                    std::fs::write(bp(g), &x).map_err(|_| "sync-write")?;
+                    std::fs::write(bp(g), &x).map_err(|_| C)?;
                     let (l, _) = crate::check::yaml(g, &x, false);
                     if !crate::sync_mcp::yget(&l, b"disabledExtensions").contains(&v) {
                         let _ = std::io::stderr().lock().write_all(&cat(&["kit: 加進 ".as_bytes(), g, " 的 disabledExtensions 沒成功，請自己把 ".as_bytes(), &v, " 加進去\n".as_bytes()]));
@@ -1095,7 +1095,7 @@ fn sync_run() -> R<()> {
         let _ = std::fs::remove_file(bp(&bf));
     } else {
         let t = bp(&cat(&[&bf, format!(".rs{}", std::process::id()).as_bytes()]));
-        std::fs::write(&t, &out).and_then(|_| std::fs::rename(&t, bp(&bf))).map_err(|_| "sync-write")?;
+        std::fs::write(&t, &out).and_then(|_| std::fs::rename(&t, bp(&bf))).map_err(|_| C)?;
     }
     let say = |m: B| {
         if env("QUIET").is_empty() {

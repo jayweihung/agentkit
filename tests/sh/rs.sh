@@ -633,6 +633,67 @@ done
 check "kit sync: only-through-kit by kit-rs, the same as bash's (skills, MCP and plugins of each tool and a folder, a tracked one the company's, turned off, put back when gone)" '[ $er = 0 ] && ! grep -q "^sync-" "$T/bx.fall" && ( for w in "已經讓工具不載入" "Claude skill foreign" "不用再擋" "Codex mcp cm"; do grep -qF "$w" <<< "$all" || exit 1; done ) && grep -q "	fs	" "$BX/r/conf/blocked.tsv" && grep -q "	pc	" "$BX/r/conf/blocked.tsv" && ! grep -q "	tr	" "$BX/r/conf/blocked.tsv"'
 [ -z "${KIT_RS_LOG:-}" ] || cat "$T/bx.fall" >> "$KIT_RS_LOG"
 
+# ---------- kit sync's MCP for Claude (rs/src/sync_cmcp.rs: claude_mcp_ok, claude_mcp_put, sync_mcp_json, mcp_vars_warn) ----------
+QX="$T/qx"; mkdir -p "$QX/src/mcp" "$QX/bin"; : > "$T/qx.fall"
+printf 'command: node\nargs: [a.js]\nenv:\n  T: "${QX_TOKEN_UNSET}"\n' > "$QX/src/mcp/a.yaml"; printf 'command: m\n' > "$QX/src/mcp/mine.yaml"; printf 'name: qx\nrequired:\n  mcps: [a, mine]\n' > "$QX/src/kit.yaml"
+cat > "$QX/bin/claude" <<'SH'
+#!/bin/sh
+[ "$1" = --version ] && { cat "$HOME/claude.ver"; exit 0; }
+echo "claude $*" >> "$HOME/tools.log"; f=$HOME/.claude/plugins/installed_plugins.json; mkdir -p "${f%/*}"
+case "$*" in "plugin install kit-mcp@kit"*) echo '{"plugins": {"kit-mcp@kit": [{}]}}' > "$f";; "plugin uninstall kit-mcp@kit"*) echo '{"plugins": {}}' > "$f";; esac
+SH
+chmod +x "$QX/bin/claude"
+for w in r b; do mkdir -p "$QX/$w/home/.claude" "$QX/$w/conf"; printf 'sources:\n  - %s\n' "$QX/src" > "$QX/$w/conf/machine.yaml"; printf '{"mcpServers": {"mine": {"command": "own"}}}\n' > "$QX/$w/home/.claude.json"; done
+qx() { ( cd "$T" && PATH=$QX/bin:$PATH HOME=$QX/$1/home AGENTKIT_CONFIG=$QX/$1/conf KIT_RS=$2 KIT_RS_LOG=$T/qx.fall "$KIT" sync "${@:3}" 2>&1; echo ".$?" ) | sed "s#$QX/$1#W#g"; }
+qxf() { ( cd "$QX/$1" && for f in home/.claude.json conf/plugins/kit-mcp/.mcp.json conf/plugins/kit-mcp/.claude-plugin/plugin.json conf/plugins/.claude-plugin/marketplace.json home/tools.log; do echo "== $f"; cat "$f" 2>/dev/null; done; grep -v '^ver	\|^seen	' conf/state.tsv ) | sed "s#$QX/$1#W#g"; }
+er=0; all=; for step in 1 2 3 4; do
+    v=2.1.400; [ $step != 2 ] || v=2.1.9; for w in r b; do echo "$v (Claude Code)" > "$QX/$w/home/claude.ver"; done
+    [ $step != 4 ] || printf 'name: qx\n' > "$QX/src/kit.yaml"
+    x=$(qx r "$RS"); y=$(qx b off)
+    [ "$x" = "$y" ] && [ "$(qxf r)" = "$(qxf b)" ] || { er=$((er + 1)); printf '  kit sync claude mcp step %s:\n' $step; diff <(printf '%s\n' "$x$(qxf r)") <(printf '%s\n' "$y$(qxf b)") | head -40; }
+    all="$all$x"; [ $step != 1 ] || grep -q '"a":{"command"' "$QX/r/conf/plugins/kit-mcp/.mcp.json" || er=$((er + 1))
+done
+check "kit sync: Claude's MCP by kit-rs, the same as bash's (kit's plugin, Claude too old: ~/.claude.json, back, yours left, a variable not set)" '[ $er = 0 ] && ! grep -q "^sync-" "$T/qx.fall" && ( for w in "→ claude（kit 的外掛 kit-mcp" "比 2.1.330 舊" "已經有自己的 MCP mine" "QX_TOKEN_UNSET"; do grep -qF "$w" <<< "$all" || exit 1; done )'
+[ -z "${KIT_RS_LOG:-}" ] || cat "$T/qx.fall" >> "$KIT_RS_LOG"
+
+# ---------- kit sync's end (rs/src/sync_tail.rs: commit_hooks_put, what is new, seen_all, version_nag) ----------
+TX="$T/tx"; mkdir -p "$TX/src/rules"; : > "$T/tx.fall"; echo r > "$TX/src/rules/r.md"; echo s > "$TX/src/rules/s.md"; printf 'name: tx\nkit_version: 99.1.0\nrequired:\n  rules: [r]\n' > "$TX/src/kit.yaml"
+for w in r b; do H="$TX/$w/home"; mkdir -p "$TX/$w/conf" "$H/src/repo1" "$H/repo2" "$H/code/repo3"; printf 'sources:\n  - %s\n' "$TX/src" > "$TX/$w/conf/machine.yaml"
+    printf 'channel.dev.repos=repo1,repo2\nchannel.ops.repos=repo3, bad_name\nchannel.dev.repos=ignored\n' > "$TX/$w/conf/office.conf"
+    for r in src/repo1 repo2 code/repo3; do git -C "$H/$r" init -q; done; printf '#!/bin/sh\nexit 0\n' > "$H/repo2/.git/hooks/commit-msg"
+    mkdir -p "$H/code/repo3/hk"; echo x > "$H/code/repo3/hk/commit-msg"; git -C "$H/code/repo3" config core.hooksPath hk; git -C "$H/code/repo3" add hk; done
+tx() { ( cd "$T" && HOME=$TX/$1/home AGENTKIT_CONFIG=$TX/$1/conf KIT_RS=$2 KIT_RS_LOG=$T/tx.fall "$KIT" sync "${@:3}" 2>&1; echo ".$?" ) | sed "s#$TX/$1#W#g"; }
+txf() { ( cd "$TX/$1/home" && ls -l src/repo1/.git/hooks/commit-msg* repo2/.git/hooks/commit-msg* code/repo3/hk | awk '{ print $1, $NF }'; cat src/repo1/.git/hooks/commit-msg; grep -v '^ver	\|:ver	' ../conf/state.tsv ) 2>&1 | sed "s#$TX/$1#W#g"; }
+er=0; all=; for step in 1 2 3; do
+    case $step in 2) echo t > "$TX/src/rules/t.md";; 3) printf 'name: tx\nrequired:\n  rules: [r]\n' > "$TX/src/kit.yaml";; esac
+    x=$(tx r "$RS"); y=$(tx b off)
+    [ "$x" = "$y" ] && [ "$(txf r)" = "$(txf b)" ] || { er=$((er + 1)); printf '  kit sync end step %s:\n' $step; diff <(printf '%s\n' "$x$(txf r)") <(printf '%s\n' "$y$(txf b)") | head -40; }
+    all="$all$x"
+done
+check "kit sync: its end by kit-rs, the same as bash's (commit hooks: new, one moved to .pre-kit, one in git; what is new; the version nag once, then gone)" '[ $er = 0 ] && ! grep -q "^sync-" "$T/tx.fall" && ( for w in "repo1 的 commit 要對到任務卡" "commit-msg 鉤子在 git 裡" "新： rule:t" "團隊要 kit 99.1.0 以上"; do grep -qF "$w" <<< "$all" || exit 1; done ) && [ -f "$TX/r/home/repo2/.git/hooks/commit-msg.pre-kit" ] && ! grep -q "^nag	" "$TX/r/conf/state.tsv"'
+[ -z "${KIT_RS_LOG:-}" ] || cat "$T/tx.fall" >> "$KIT_RS_LOG"
+
+# ---------- kit sync's parts that kit-rs gives back to bash (exit 3): the same words and files, the code in KIT_RS_LOG ----------
+FB="$T/fb"; mkdir -p "$FB/src/rules" "$FB/src/mcp" "$FB/bin"; : > "$T/fb.fall"; echo r > "$FB/src/rules/r.md"; printf 'command: x\n' > "$FB/src/mcp/a.b.yaml"
+printf '#!/bin/sh\nexit 0\n' > "$FB/bin/omp"; chmod +x "$FB/bin/omp"
+fbf() { ( cd "$FB/$1" && for f in home/.codex/config.toml home/.claude/settings.json conf/blocked.tsv; do echo "== $f"; cat "$f" 2>/dev/null; done; grep -v '^ver	\|^seen	\|:ver	' conf/state.tsv ) | sed "s#$FB/$1#W#g"; }
+fb() { ( cd "$T" && PATH=$FB/bin:$PATH HOME=$FB/$1/home AGENTKIT_CONFIG=$FB/$1/conf KIT_RS=$2 KIT_RS_LOG=$T/fb.fall "$KIT" sync 2>&1; echo ".$?" ) | sed "s#$FB/$1#W#g"; }
+for w in r b; do mkdir -p "$FB/$w/home/.codex" "$FB/$w/home/.omp/agent" "$FB/$w/conf"; printf 'sources:\n  - %s\n' "$FB/src" > "$FB/$w/conf/machine.yaml"; done
+er=0; for c in sync-codex sync-hooks sync-plugins sync-cmcp sync-tail sync-blocks; do
+    case $c in
+        sync-codex) printf 'name: fb\nrequired:\n  rules: [r]\n  mcps: [a.b]\n' > "$FB/src/kit.yaml";;   # (a name bash reads as a pattern)
+        sync-hooks) printf 'name: fb\nrequired:\n  rules: [r]\n' > "$FB/src/kit.yaml"; for w in r b; do printf 'compaction: [x\n' > "$FB/$w/home/.omp/agent/config.yml"; done;;
+        sync-plugins) for w in r b; do rm -f "$FB/$w/home/.omp/agent/config.yml"; done; printf 'name: fb\nrequired:\n  plugins: ["p q"]\n' > "$FB/src/kit.yaml";;
+        sync-cmcp) printf 'name: fb\nrequired:\n  mcps: ["m*"]\n' > "$FB/src/kit.yaml";;
+        sync-tail) printf 'name: fb\nrequired:\n  rules: [r]\n' > "$FB/src/kit.yaml"; for w in r b; do printf 'tasks=elsewhere\nmachine=here\n' > "$FB/$w/conf/office.conf"; done;;
+        sync-blocks) for w in r b; do rm -f "$FB/$w/conf/office.conf"; mkdir -p "$FB/$w/home/.claude/skills/foreign"; printf -- '---\nname: foreign\n---\n' > "$FB/$w/home/.claude/skills/foreign/SKILL.md"; printf '{"x": [1,\n' > "$FB/$w/home/.claude/settings.json"; done;;
+    esac
+    : > "$T/fb.fall"; x=$(fb r "$RS"); y=$(fb b off)
+    [ "$x" = "$y" ] && [ "$(fbf r)" = "$(fbf b)" ] && grep -q "^$c	" "$T/fb.fall" || { er=$((er + 1)); printf '  kit sync %s:\n' $c; cat "$T/fb.fall"; diff <(printf '%s\n' "$x$(fbf r)") <(printf '%s\n' "$y$(fbf b)") | head -30; }
+    [ -z "${KIT_RS_LOG:-}" ] || cat "$T/fb.fall" >> "$KIT_RS_LOG"
+done
+check "kit sync: each kit-rs part gives what bash does its own way back to bash (sync-codex, -hooks, -plugins, -cmcp, -tail, -blocks), the same words and files" '[ $er = 0 ]'
+
 # ---------- kit-rs crashing in a kit sync part (a panic's 101, killed by a signal: 128+): said, bash does that part again ----------
 CR="$T/cr"; mkdir -p "$CR/fake" "$CR/src/skills/s1" "$CR/src/mcp"; printf -- '---\nname: s1\ndescription: one\n---\n' > "$CR/src/skills/s1/SKILL.md"
 printf 'command: node\n' > "$CR/src/mcp/m.yaml"; printf 'name: cr\nrequired:\n  skills: [s1]\n  mcps: [m]\n  tools:\n    deny: [WebFetch]\n' > "$CR/src/kit.yaml"

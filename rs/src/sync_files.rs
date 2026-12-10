@@ -192,23 +192,23 @@ pub(crate) fn block_write(f: &[u8], new: &[u8]) -> R<()> {
         return Ok(());
     }
     if std::fs::symlink_metadata(&p).is_ok_and(|m| m.file_type().is_symlink()) {
-        return std::fs::write(&p, new).map_err(|_| "sync-write");
+        return std::fs::write(&p, new).map_err(|_| "sync-odd");
     }
     if new.is_empty() {
         let _ = std::fs::remove_file(&p);
         return Ok(());
     }
     if let Some(d) = p.parent() {
-        std::fs::create_dir_all(d).map_err(|_| "sync-write")?;
+        std::fs::create_dir_all(d).map_err(|_| "sync-odd")?;
     }
     let t = PathBuf::from(format!("{}.kit.rs{}", p.display(), std::process::id()));
-    std::fs::write(&t, new).map_err(|_| "sync-write")?;
+    std::fs::write(&t, new).map_err(|_| "sync-odd")?;
     if let Ok(m) = std::fs::metadata(&p) {
         let _ = std::fs::set_permissions(&t, std::fs::Permissions::from_mode(m.permissions().mode()));
     }
     std::fs::rename(&t, &p).map_err(|_| {
         let _ = std::fs::remove_file(&t);
-        "sync-write"
+        "sync-odd"
     })
 }
 

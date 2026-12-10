@@ -32,7 +32,7 @@ fn quiet(c: &mut Command) -> bool {
     c.stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null()).status().is_ok_and(|s| s.success())
 }
 /// plugin_run TOOL ARGS... (DIR: run there): its words kept; not done: said, with its last two lines
-fn run_tool(dir: Option<&[u8]>, a: &[&[u8]]) -> bool {
+pub(crate) fn run_tool(dir: Option<&[u8]>, a: &[&[u8]]) -> bool {
     // PLUGIN_SAID=$("$@" 2>&1): both streams in one, as they come
     let mut c = Command::new("sh");
     c.arg("-c").arg("exec \"$@\" 2>&1").arg("sh").args(a.iter().map(|x| os(x))).stdin(Stdio::null());
@@ -60,12 +60,12 @@ fn run_tool(dir: Option<&[u8]>, a: &[&[u8]]) -> bool {
     warn(&cat(&[&h, " 沒成功：".as_bytes(), &tail]));
     false
 }
-fn chmod_gw(p: &[u8]) {
+pub(crate) fn chmod_gw(p: &[u8]) {
     let _ = Command::new("chmod").args(["-R", "go-w"]).arg(bp(p)).stdin(Stdio::null()).stderr(Stdio::null()).status();
 }
 
 /// plugin_market NAMES : kit's marketplace lists them
-fn market(st: &State, r: &[u8], names: &[B]) -> bool {
+pub(crate) fn market(st: &State, r: &[u8], names: &[B]) -> bool {
     let mut c: Vec<B> = Vec::new();
     let mut ds: Vec<B> = vec![cat(&[r, b"/kit-mcp"])];
     let mut more: Vec<B> = std::fs::read_dir(bp(r))

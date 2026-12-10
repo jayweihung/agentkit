@@ -26,12 +26,14 @@ pub mod tabs;
 pub mod agents;
 pub mod sync;
 pub mod sync_blocks;
+pub mod sync_cmcp;
 pub mod sync_codex;
 pub mod sync_files;
 pub mod sync_hooks;
 pub mod sync_mcp;
 pub mod sync_plugins;
 pub mod sync_skills;
+pub mod sync_tail;
 pub mod task_w;
 
 use card::{Card, Ctx, Mode, B};

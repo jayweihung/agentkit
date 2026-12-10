@@ -1423,13 +1423,7 @@ apply_claude() {
     # kit-mcp (kit's from before in ~/.claude.json go once it is installed), else in ~/.claude.json
     apply_rules "$want"
     sync_skills "$CLAUDE_DIR/skills" skill <<< "$skills"
-    if claude_mcp_ok && claude_mcp_put mcp "$CLAUDE_JSON" <<< "$mcps"; then sync_mcp_json "$CLAUDE_JSON" mcp < /dev/null
-    else
-        sync_mcp_json "$CLAUDE_JSON" mcp <<< "$mcps"
-        [ -z "$(state_list mcp.claude)" ] || claude_mcp_put mcp "$CLAUDE_JSON" < /dev/null
-    fi
-    if claude_mcp_ok && [ -z "$(state_list mcp)" ]; then state_set claude_mcp account plugin; else state_set claude_mcp account config; fi
-    mcp_vars_warn <<< "$mcps"
+    rs_sync sync-claude-mcp <<< "$mcps" || claude_mcp_sh "$mcps"   # kit-rs's (sync_cmcp.rs, #291); 3: bash's
 
     # Codex and omp share ~/.agents/skills
     if has_codex || has_omp; then sync_skills "$AGENTS_SKILLS" skill.agents <<< "$skills"; fi
@@ -1450,6 +1444,15 @@ apply_claude() {
     ver_record                                               # (the folders' too: kit writes them before this)
 }
 
+claude_mcp_sh() { # claude_mcp_sh MCPS : (apply_claude's, bash) kit's MCP for Claude: kit's plugin, else ~/.claude.json
+    if claude_mcp_ok && claude_mcp_put mcp "$CLAUDE_JSON" <<< "$1"; then sync_mcp_json "$CLAUDE_JSON" mcp < /dev/null
+    else
+        sync_mcp_json "$CLAUDE_JSON" mcp <<< "$1"
+        [ -z "$(state_list mcp.claude)" ] || claude_mcp_put mcp "$CLAUDE_JSON" < /dev/null
+    fi
+    if claude_mcp_ok && [ -z "$(state_list mcp)" ]; then state_set claude_mcp account plugin; else state_set claude_mcp account config; fi
+    mcp_vars_warn <<< "$1"
+}
 claude_settings_sh() { # claude_settings_sh COMPACT : (apply_claude's) the team's deny rules, kit's hooks, its statusLine and the team's
     # compact in ~/.claude/settings.json, state.tsv after (kit-rs's claude.rs does the same)
     local compact=$1 n ops
@@ -4433,7 +4436,7 @@ rs_sync() { # rs_sync ARGS... : a part of kit sync done by kit-rs ARGS (stdin, Q
     [ -z "${KIT_RS_CHECK:-}" ] && rs_ok || return 1
     QUIET=${QUIET:-} ONLY=${ONLY:-} ALL=${ALL:-} FORCE=${FORCE:-} KIT_RS_SH=$0 "$RS_BIN" "$@"; s=$?
     [ $s = 3 ] && return 1
-    if [ $s = 101 ] || [ $s -ge 128 ]; then warn "kit-rs 做 $1 時當掉了（結束碼 $s），改用 bash 再做一次"; return 1; fi
+    if [ $s = 101 ] || [ $s -ge 128 ]; then warn "kit-rs 做 $1 時當掉了（結束碼 ${s}），改用 bash 再做一次"; return 1; fi
     return 0
 }
 rs_stop() { # rs_stop HOOK JSON HIN : kit task stopcheck by kit-rs (#291), after the side actions bash did; RS_O what it printed, RS_SAID
@@ -7371,9 +7374,12 @@ cmd_sync() { # kit sync [--force] [--dry-run | --expect HASH]
     fi
     apply_dirs                                               # first: a folder that is gone leaves the list Codex's trust comes from
     apply_claude
+    rs_sync sync-tail || sync_tail_sh                        # kit-rs's (sync_tail.rs, #291); 3: bash's
+}
+sync_tail_sh() { # (cmd_sync's end, bash)
     commit_hooks_put                                         # each channel repo here: its commits name a task card
     [ "$(office_get relaunch)" = ask ] || kit_pending_done relaunch   # relaunch=auto: not asked (kit status --json's relaunch instead)
-    local new=""
+    local new="" i
     for i in $(available); do [ -n "$(state_get seen "$i")" ] || new="$new $i"; done
     [ -n "$new" ] && say "kit：新：$new  （要用就 kit add <種類> <名字>）"
     seen_all
