@@ -399,6 +399,128 @@ pub fn pending_main(args: &[B]) -> i32 {
     }
 }
 
+/// kit pending notify ID [--json] (#291 step 4): the question's notice in Herdr again, under a new id; 3: not its
+pub fn notify_main(args: &[B]) -> i32 {
+    let conf = match std::env::var_os("AGENTKIT_CONFIG").filter(|v| !v.is_empty()) {
+        Some(v) => PathBuf::from(v),
+        None => PathBuf::from(std::env::var_os("HOME").unwrap_or_default()).join(".config/agentkit"),
+    };
+    let sh = Sh::new(conf);
+    let mut r = Run::new(&sh, !env("QUIET").is_empty(), false);
+    r.json = args.iter().any(|a| a == b"--json");
+    match r.pending_notify(args) {
+        Ok(()) => 0,
+        Err(Stop::Bail(c)) => fallback(c),
+        Err(Stop::Die(c, m)) => {
+            put(true, &bb!("kit: ", m, "\n"));
+            if r.json {
+                put(false, &bb!("{\"error\": {\"code\": ", json_s(c.as_bytes()), ", \"message\": ", json_s(&m), "}}\n"));
+            }
+            1
+        }
+    }
+}
+
+/// ucut (OPEN_AWK): blanks made one space, ends trimmed, its first N-1 characters and … when it has more than N
+pub fn ucut(s0: &[u8], n: usize) -> B {
+    let mut s = B::new();
+    for &c in s0 {
+        let bl = matches!(c, b' ' | b'\t' | b'\r' | b'\n' | 0x0c | 0x0b);
+        if bl {
+            if s.last() != Some(&b' ') {
+                s.push(b' ');
+            }
+        } else {
+            s.push(c);
+        }
+    }
+    if s.first() == Some(&b' ') {
+        s.remove(0);
+    }
+    if s.last() == Some(&b' ') {
+        s.pop();
+    }
+    let (mut i, mut k, mut m) = (0usize, 0usize, 0usize);
+    while i < s.len() {
+        k += 1;
+        if k == n {
+            m = i;
+        }
+        let b = s[i];
+        i += if b < 0x80 { 1 } else if b < 0xe0 { 2 } else if b < 0xf0 { 3 } else { 4 };
+    }
+    if k <= n {
+        return s;
+    }
+    bb!(&s[..m], "…")
+}
+
+/// kit pending add ... (#291 step 4): the question kept, its card told, Herdr's notice; 3: not its (unix/kit does it)
+pub fn add_main(args: &[B]) -> i32 {
+    let conf = match std::env::var_os("AGENTKIT_CONFIG").filter(|v| !v.is_empty()) {
+        Some(v) => PathBuf::from(v),
+        None => PathBuf::from(std::env::var_os("HOME").unwrap_or_default()).join(".config/agentkit"),
+    };
+    let sh = Sh::new(conf);
+    let mut r = Run::new(&sh, !env("QUIET").is_empty(), false);
+    match r.pending_add(args) {
+        Ok(()) => 0,
+        Err(Stop::Bail(c)) => fallback(c),
+        Err(Stop::Die(_, m)) => {
+            put(true, &bb!("kit: ", m, "\n"));
+            1
+        }
+    }
+}
+
+/// tr '\t\r\n' '   ' | sed 's/^ *//; s/ *$//'
+fn norm(x: &[u8]) -> B {
+    let x: B = x.iter().map(|&c| if matches!(c, b'\t' | b'\r' | b'\n') { b' ' } else { c }).collect();
+    let a = x.iter().position(|&c| c != b' ').unwrap_or(x.len());
+    let b = x.iter().rposition(|&c| c != b' ').map_or(a, |e| e + 1);
+    x[a..b.max(a)].to_vec()
+}
+
+/// awk -v VAR=X : X with awk's escapes taken (\\ \" \/ \n \t \r \a \b \f \v, octal); another: kept as it is
+fn awk_v(x: &[u8]) -> B {
+    let mut o = B::new();
+    let mut i = 0;
+    while i < x.len() {
+        if x[i] != b'\\' || i + 1 >= x.len() {
+            o.push(x[i]);
+            i += 1;
+            continue;
+        }
+        let c = x[i + 1];
+        i += 2;
+        match c {
+            b'\\' | b'"' | b'/' => o.push(c),
+            b'n' => o.push(b'\n'),
+            b't' => o.push(b'\t'),
+            b'r' => o.push(b'\r'),
+            b'a' => o.push(7),
+            b'b' => o.push(8),
+            b'f' => o.push(12),
+            b'v' => o.push(11),
+            b'0'..=b'7' => {
+                let mut v = (c - b'0') as u32;
+                let mut k = 1;
+                while k < 3 && i < x.len() && (b'0'..=b'7').contains(&x[i]) {
+                    v = v * 8 + (x[i] - b'0') as u32;
+                    i += 1;
+                    k += 1;
+                }
+                o.push(v as u8);
+            }
+            _ => {
+                o.push(b'\\');
+                o.push(c);
+            }
+        }
+    }
+    o
+}
+
 impl<'a> Run<'a> {
     fn pending_done(&mut self, a: &[B]) -> R<()> {
         let id = match a {
@@ -424,6 +546,551 @@ impl<'a> Run<'a> {
         self.event(&[b"ask", &id, b"withdrawn", b"--note", &bb!("題目收掉了，沒回答（kit pending done，", w.join(&b" "[..]), "）")], &[("KIT_EVENT_PROG", b"1"), ("JSON_OUT", b"")]);
         Ok(())
     }
+    fn pending_add(&mut self, a: &[B]) -> R<()> {
+        const USE: &str = "用法：kit pending add \"在等你什麼\" [--id 名字] [--pid 程式編號 | --keep] [--choice 選項]... [--task 編號 | --no-task 為什麼] [--sign | --fyi] [--say \"你要打的那一句\" [--in 格子]] [--blocking] [--by-hand 為什麼] [--then \"按了之後會怎樣\"] [--replaces 舊題名] [--default 選項 [--after 24h]] [--page 說明頁]...";
+        let usage = || die::<()>("usage", USE.into());
+        let tl = |c: &'static str, m: &str| die::<()>(c, m.as_bytes().to_vec());
+        let (mut id, mut pid, mut tk, mut rpl, mut text, mut ch) = (B::new(), B::new(), B::new(), B::new(), B::new(), Vec::<B>::new());
+        let (mut keep, mut sign, mut fyi, mut blk) = (false, false, false, false);
+        let (mut bh, mut nt, mut th, mut df, mut af, mut sy, mut tin, mut ck, mut ckw) = (B::new(), B::new(), B::new(), B::new(), B::new(), B::new(), B::new(), B::new(), B::new());
+        let mut stp: Vec<[B; 4]> = Vec::new();
+        let mut i = 0;
+        let add = |t: &mut B, w: &[u8]| {
+            if !t.is_empty() {
+                t.push(b' ');
+            }
+            t.extend_from_slice(w);
+        };
+        while i < a.len() {
+            let f = a[i].as_slice();
+            let v = a.get(i + 1);
+            let need = matches!(
+                f,
+                b"--id" | b"--pid" | b"--task" | b"--replaces" | b"--by-hand" | b"--no-task" | b"--page" | b"--then" | b"--default" | b"--after" | b"--say" | b"--in" | b"--step" | b"--copy" | b"--note" | b"--open" | b"--check" | b"--check-what" | b"--choice"
+            );
+            if need && v.is_none() {
+                return usage();
+            }
+            let v = v.map(|x| x.as_slice()).unwrap_or(b"");
+            match f {
+                b"--id" => id = v.to_vec(),
+                b"--task" => tk = v.to_vec(),
+                b"--replaces" => rpl = v.to_vec(),
+                b"--pid" => pid = v.to_vec(),
+                b"--keep" | b"--sign" | b"--fyi" | b"--blocking" => {
+                    match f {
+                        b"--keep" => keep = true,
+                        b"--sign" => sign = true,
+                        b"--fyi" => fyi = true,
+                        _ => blk = true,
+                    }
+                    i += 1;
+                    continue;
+                }
+                b"--by-hand" | b"--no-task" | b"--then" | b"--default" | b"--say" => {
+                    let c = norm(v);
+                    if c.is_empty() {
+                        return usage();
+                    }
+                    match f {
+                        b"--by-hand" => bh = c,
+                        b"--no-task" => {
+                            if c.len() > PEND_MAX {
+                                return tl("too-long", "--no-task 太長（最多 300 bytes）");
+                            }
+                            nt = c
+                        }
+                        b"--then" => {
+                            if c.len() > PEND_MAX {
+                                return tl("too-long", "--then 太長（最多 300 bytes）：一句話說按了之後會怎樣");
+                            }
+                            th = c
+                        }
+                        b"--default" => df = c,
+                        _ => sy = c,
+                    }
+                }
+                b"--after" => af = v.to_vec(),
+                b"--in" => tin = v.to_vec(),
+                b"--page" => self.page_arg(v)?,
+                b"--step" | b"--copy" | b"--note" | b"--open" | b"--check" | b"--check-what" => {
+                    let mut c = norm(v);
+                    if c.is_empty() {
+                        return usage();
+                    }
+                    if c.len() > PEND_MAX {
+                        return die("too-long", bb!(f, " 太長（最多 300 bytes）"));
+                    }
+                    match f {
+                        b"--step" => {
+                            if stp.len() >= 8 {
+                                return tl("usage", "最多 8 步");
+                            }
+                            stp.push([c, B::new(), B::new(), B::new()]);
+                        }
+                        b"--check" => ck = c,
+                        b"--check-what" => ckw = c,
+                        _ => {
+                            if stp.is_empty() {
+                                return die("usage", bb!(f, " 要接在一個 --step 後面（那一步的）"));
+                            }
+                            if f == b"--open" {
+                                let o0 = std::mem::take(&mut self.pg);
+                                let r = self.page_arg(v);
+                                c = std::mem::replace(&mut self.pg, o0).pop().unwrap_or_default();
+                                r?;
+                            }
+                            let k = match f {
+                                b"--copy" => 1,
+                                b"--note" => 2,
+                                _ => 3,
+                            };
+                            stp.last_mut().unwrap()[k] = awk_v(&c);
+                        }
+                    }
+                }
+                b"--choice" => {
+                    let c = norm(v);
+                    if c.is_empty() {
+                        return usage();
+                    }
+                    if c.len() > 80 {
+                        return die("too-long", bb!("選項太長（最多 80 bytes）：", c));
+                    }
+                    if ch.len() >= 6 {
+                        return tl("usage", "最多 6 個選項");
+                    }
+                    ch.push(c);
+                }
+                b"--" => {
+                    for w in &a[i + 1..] {
+                        add(&mut text, w);
+                    }
+                    break;
+                }
+                _ if f.starts_with(b"-") => return usage(),
+                _ => {
+                    add(&mut text, f);
+                    i += 1;
+                    continue;
+                }
+            }
+            i += 2;
+        }
+        let text = norm(&text);
+        if text.is_empty() {
+            return usage();
+        }
+        if text.len() > PEND_MAX {
+            return tl("too-long", "太長（最多 300 bytes）：一句話說在等什麼就好");
+        }
+        if !pid.iter().all(u8::is_ascii_digit) || (keep && !pid.is_empty()) || (sign && fyi) {
+            return usage();
+        }
+        if !tk.is_empty() && !nt.is_empty() {
+            return tl("usage", "--task 和 --no-task 只能給一個");
+        }
+        if sy.len() > PEND_MAX {
+            return tl("too-long", "--say 太長（最多 300 bytes）：只寫要打的那一句");
+        }
+        if !tin.is_empty() && sy.is_empty() {
+            return tl("usage", "--in 要跟 --say 一起給（到哪一格打那一句）");
+        }
+        let mut pg: Vec<B> = Vec::new();
+        for x in std::mem::take(&mut self.pg).into_iter().chain(self.page_find(&text)) {
+            if !x.iter().all(|c| matches!(c, b' ' | b'\t')) && !pg.contains(&x) && pg.len() < 4 {
+                pg.push(x);
+            }
+        }
+        if !tin.is_empty() && !Self::task_who(&tin) && !(tin[0] != b'.' && tin[0] != b'-' && tin.iter().all(|&c| c.is_ascii_alphanumeric() || b"._-".contains(&c)) && tin.len() <= 64) {
+            return die("usage", bb!("--in 只能是格子、機器/格子或 agent 名稱：", tin));
+        }
+        if !af.is_empty() && df.is_empty() {
+            return tl("usage", "--after 要跟 --default 一起給（時間到照哪個選項答）");
+        }
+        if !ckw.is_empty() && ck.is_empty() {
+            return tl("usage", "--check-what 要跟 --check 一起給（檢查在看什麼）");
+        }
+        // (#253) the word the question asks for (回「X」) is a button
+        let mut rx = B::new();
+        for (o, c) in [("回「", "」"), ("回『", "』"), ("回\"", "\"")] {
+            if let Some(i) = index_of(&text, o.as_bytes()) {
+                let r = &text[i + o.len()..];
+                if let Some(j) = index_of(r, c.as_bytes()) {
+                    if j >= 1 && j < 37 {
+                        rx = r[..j].to_vec();
+                        break;
+                    }
+                }
+            }
+        }
+        if !rx.is_empty() && !fyi && !ch.contains(&rx) {
+            ch.insert(0, rx);
+        }
+        let starts = |x: &str| text.starts_with(x.as_bytes());
+        let has_ = |x: &str| index_of(&text, x.as_bytes()).is_some();
+        if ch.is_empty() && !fyi && (!stp.is_empty() || !ck.is_empty() || starts("要你做") || starts("請你")) {
+            ch.push("做好了".into());
+        }
+        let wild = |a: &str, b: &str| index_of(&text, a.as_bytes()).is_some_and(|i| index_of(&text[i + a.len()..], b.as_bytes()).is_some());
+        if !starts("驗收") && (has_("審自己") || has_("自己的 PR") || has_("自己的PR") || has_("自己開的 PR") || has_("自己開的PR") || wild("approve", "own") || wild("review", "own")) {
+            return tl("self-review", "不能審、放行自己開的 PR 不用問站長：請別格開同一支 PR（kit task act <卡> \"重開這支 PR\" --agent <別格>），由你來審，或交給 t1h／t2 審");
+        }
+        if starts("要你做") && stp.is_empty() && sy.is_empty() && pg.is_empty() && !has_("http://") && !has_("https://") {
+            return tl("usage", "「要你做」要寫怎麼做：每一步一個 --step（要打的加 --copy \"指令\"，要開的加 --open 網址或說明頁），或把連結寫在題目裡");
+        }
+        if !fyi && bh.is_empty() && (!stp.is_empty() || !sy.is_empty() || starts("要你做")) {
+            let mut x: Vec<String> = Vec::new();
+            if stp.len() > 2 {
+                x.push(format!("{} 步", stp.len()));
+            }
+            if !sy.is_empty() || stp.iter().any(|t| !t[1].is_empty()) {
+                x.push("要他貼指令".into());
+            }
+            let all = bb!(text, " ", sy, " ", stp.iter().map(|t| bb!(t.join(&b'\t'), "\n")).collect::<Vec<B>>().concat());
+            if ["秒內", "限時", "貼回"].iter().any(|w| index_of(&all, w.as_bytes()).is_some()) {
+                x.push("要他限時貼回".into());
+            }
+            if !x.is_empty() {
+                return die("usage", format!("站長親手做的題要簡單（現在：{}）：改成一個連結或一個按鈕——指令由 kit 或你的格在背景跑，他只要打開一個網址（--open）或按一下，做好了用 --check 自動偵測；真的只能他親手做（改 BIOS、要他的管理員密碼），加 --by-hand \"為什麼\"", x.join("、")).into_bytes());
+            }
+        }
+        if !fyi && bh.is_empty() && !pg.is_empty() && (ch.is_empty() || ch == ["做好了".as_bytes().to_vec()]) && stp.iter().all(|t| t[3].is_empty()) && !(starts("要你看") || has_("http://") || has_("https://")) && (starts("要你") || starts("請你")) {
+            return tl("usage", "把要他按的連結做成 --step \"…\" --open <網址>，不要叫他去說明頁裡找");
+        }
+        if ["real-", "key-", "secret-", "dbw-", "del-", "money-", "sec-"].iter().any(|x| id.starts_with(x.as_bytes())) && !sign {
+            let pre = &id[..id.iter().position(|&c| c == b'-').unwrap()];
+            return die("usage", bb!(pre, "- 開頭的題目要站長本人答：加 --sign（指紋簽章）。這些前綴是真錢（real-）、金鑰密碼（key-、secret-）、正式資料庫寫入（dbw-）、刪找不回的資料（del-）、花錢（money-）、放寬資安（sec-）"));
+        }
+        let mut auto = B::new();
+        if !df.is_empty() {
+            if sign {
+                return tl("usage", "--sign 的題目不能有預設：要站長本人簽");
+            }
+            if !ch.contains(&df) {
+                return die("usage", bb!("--default 要是其中一個 --choice：", df));
+            }
+            let a0: B = if af.is_empty() { b"24h".to_vec() } else { af.clone() };
+            let bad = || die::<()>("usage", bb!("--after 寫成 小時h 或 分鐘m（例如 24h、90m）：", af));
+            let (num, u) = a0.split_at(a0.len() - 1);
+            if !(matches!(u, b"h" | b"m") && num.first().is_some_and(|c| (b'1'..=b'9').contains(c)) && digits(num)) {
+                return bad();
+            }
+            let secs = if num.len() > 12 { i64::MAX } else { n10(num) * if u == b"h" { 3600 } else { 60 } };
+            if secs > 2592000 {
+                return die("usage", bb!("--after 最多 30 天：", af));
+            }
+            auto = n(self.sh.now() + secs);
+        }
+        if !tk.is_empty() {
+            let tf = (self.tn.clone(), self.tf.clone());
+            self.task_n(&tk)?;
+            (self.tn, self.tf) = tf;
+        }
+        let rw = !rpl.is_empty();
+        if rpl.is_empty() {
+            // sed -n 's/.*取代 *「*\([A-Za-z0-9][A-Za-z0-9._-]*\).*/\1/p' (LC_ALL=C): the last 取代 followed by 「 and a name
+            let k = "取代".as_bytes();
+            let mut at = text.len();
+            while let Some(i) = text[..at].windows(k.len()).rposition(|w| w == k) {
+                let mut r = &text[i + k.len()..];
+                while r.first() == Some(&b' ') {
+                    r = &r[1..];
+                }
+                // (C locale: 「* is E3 80 and any number of 8C after them)
+                let ok = r.starts_with(b"\xe3\x80");
+                if ok {
+                    r = &r[2..];
+                    while r.first() == Some(&0x8c) {
+                        r = &r[1..];
+                    }
+                }
+                if ok && r.first().is_some_and(u8::is_ascii_alphanumeric) {
+                    let e = r.iter().position(|&c| !(c.is_ascii_alphanumeric() || b"._-".contains(&c))).unwrap_or(r.len());
+                    rpl = r[..e].to_vec();
+                    break;
+                }
+                at = i + k.len() - 1;
+            }
+        }
+        if !rpl.is_empty() {
+            let ok = rpl[0] != b'.' && rpl.iter().all(|&c| c.is_ascii_alphanumeric() || b"._-".contains(&c)) && rpl != id && self.pd.join(p(&rpl)).is_file();
+            if !ok {
+                if rw {
+                    return die("not_found", bb!("--replaces：沒有 ", rpl, " 這一題在等（kit pending 看有哪些）"));
+                }
+                rpl = B::new();
+            }
+        }
+        let me = s(&env("KIT_RS_PID")).parse::<i64>().unwrap_or(std::os::unix::process::parent_id() as i64); // (unix/kit's $$, rs_run)
+        if !id.is_empty() {
+            if id.len() > 64 || id[0] == b'.' || !id.iter().all(|&c| c.is_ascii_alphanumeric() || b"._-".contains(&c)) {
+                return usage();
+            }
+        } else {
+            id = bb!(n(self.sh.now()), "-", n(me));
+        }
+        let mut found = false;
+        if !pid.is_empty() {
+            if !crate::pending::alive(&pid) {
+                return die("no-agent", bb!("沒有這個程序：", pid));
+            }
+        } else if !keep && !far_tab(&env("KIT_TAB")) {
+            if let Some((ap, _)) = agent_pid(me) {
+                pid = n(ap);
+                found = true;
+            }
+        }
+        if found || pid.is_empty() {
+            self.here_tab()?;
+        } else {
+            // here_tab PID: the tab of that process's start environment
+            let e = proc_env(&pid);
+            let get = |k: &[u8]| lines(&e).find_map(|l| l.strip_prefix(k).map(|x| x.to_vec())).unwrap_or_default();
+            let mut t = get(b"KIT_TAB=");
+            if t.is_empty() {
+                t = get(b"HC_TERMINAL_ID=");
+            }
+            if t.is_empty() || t[0] == b'.' || t[0] == b'-' || !t.iter().all(|&c| c.is_ascii_alphanumeric() || b"._-".contains(&c)) {
+                self.htab = B::new();
+                self.hagent = B::new();
+            } else {
+                self.hagent = self.sh.tab_get(&t, b"agent");
+                self.htab = t;
+            }
+        }
+        // (jay 12/10) a question for jay names its card: --task N, or the card this tab took; none: --no-task "why"
+        let tn = if !tk.is_empty() { n(n10(&tk)) } else { self.tab_card() };
+        if nt.is_empty() && !env("HC_TERMINAL_ID").is_empty() && tn.is_empty() {
+            return tl("usage", "要站長決定的題要寫是哪張卡：加 --task <卡號>（這個決定屬於哪張卡）；真的沒有卡（例如整台機器的事），加 --no-task \"為什麼\"");
+        }
+        let _ = std::fs::create_dir_all(&self.pd);
+        let w = std::fs::metadata(&self.pd).is_ok_and(|m| m.is_dir()) && crate::pending::writable(&self.pd);
+        if !w {
+            return die("no-write", bb!("寫不進 ", pb(&self.pd)));
+        }
+        // pend_prune: the ones whose agent is gone (or no question) out
+        let items = crate::pending::read_all(&self.pd);
+        for x in crate::pending::ids(&self.pd) {
+            if !items.iter().any(|p| p.id == x) {
+                let _ = std::fs::remove_file(self.pd.join(p(&x)));
+            }
+        }
+        let lab: B = match index_of(&text, "：".as_bytes()) {
+            Some(i) if i > 0 => text[..i].to_vec(),
+            _ if starts("驗收") => "驗收".into(),
+            _ => B::new(),
+        };
+        let files = crate::Kit { conf: self.sh.conf.clone(), now: 0.0 }.task_files();
+        let cards = crate::pending::cards_index(&files);
+        if !tk.is_empty() && !lab.is_empty() {
+            // one ask per card and label (#152)
+            for x in &items {
+                if x.id != id && x.id != rpl && x.what.starts_with(&lab) && crate::pending::task_of(x, &cards).unwrap_or_default() == tk {
+                    self.say(bb!("#", tk, " 已經有一題「", lab, "」", x.id, " 在等站長，沒有再掛一題（要等它就 --wait ask:", x.id, "；要換內容：kit pending done ", x.id, " 再掛）"));
+                    return Ok(());
+                }
+            }
+        }
+        let old = items.iter().find(|x| x.id == id);
+        let (since, new) = match old {
+            Some(x) => (x.at.clone(), false),
+            None => (n(self.sh.now()), true),
+        };
+        let far = far_tab(&self.htab);
+        let mut o = B::new();
+        o.extend_from_slice(&bb!(if pid.is_empty() { B::new() } else { proc_start(&pid) }, "\n", pid, "\n"));
+        o.extend_from_slice(&if !pid.is_empty() { proc_cwd(&pid) } else if !far { pwd() } else { B::new() });
+        let up = if far {
+            B::new()
+        } else if !pid.is_empty() {
+            proc_up(n10(&pid))
+        } else {
+            proc_up(cmd_out("ps", &["-o", "ppid=", "-p", &me.to_string()]).map(|v| crate::awk::num(&v) as i64).unwrap_or(0))
+        };
+        o.extend_from_slice(&bb!("\n", since, "\n", text, "\n", up, "\n", self.htab, "\n", self.hagent, "\n"));
+        for c in &ch {
+            o.extend_from_slice(&bb!(c, "\n"));
+        }
+        let fl = |o: &mut B, k: &str, v: &[u8]| o.extend_from_slice(&bb!("\t", k, "\t", v, "\n"));
+        if sign {
+            o.extend_from_slice(b"\tsign\n");
+        }
+        if fyi {
+            o.extend_from_slice(b"\tfyi\n");
+        }
+        if !sy.is_empty() {
+            fl(&mut o, "say", &sy);
+        }
+        if !tin.is_empty() {
+            fl(&mut o, "in", &tin);
+        }
+        if blk {
+            o.extend_from_slice(b"\tblocking\n");
+        }
+        if !df.is_empty() {
+            fl(&mut o, "default", &df);
+            fl(&mut o, "auto", &auto);
+        }
+        for x in &pg {
+            fl(&mut o, "page", x);
+        }
+        for t in &stp {
+            fl(&mut o, "step", &t.join(&b'\t'));
+        }
+        if !ck.is_empty() {
+            fl(&mut o, "check", &ck);
+        }
+        if !ckw.is_empty() {
+            fl(&mut o, "checkwhat", &ckw);
+        }
+        if !th.is_empty() {
+            fl(&mut o, "then", &th);
+        }
+        if !nt.is_empty() {
+            fl(&mut o, "notask", &nt);
+        }
+        let f = self.pd.join(p(&id));
+        let tmp = self.pd.join(p(&bb!(id, ".tmp")));
+        if std::fs::write(&tmp, &o).is_err() || std::fs::rename(&tmp, &f).is_err() {
+            return die("no-write", bb!("寫不進 ", pb(&self.pd)));
+        }
+        if !tn.is_empty() && self.td.join(format!("{}.tsv", s(&tn))).metadata().is_ok_and(|m| m.len() > 0) {
+            self.tn = tn.clone();
+            self.tf = self.td.join(format!("{}.tsv", s(&tn)));
+            self.add(b"ask", &text, &id, None, b"")?;
+        } else {
+            self.tn = B::new();
+        }
+        if !fyi && new {
+            let items = crate::pending::read_all(&self.pd);
+            let tn = self.tn.clone();
+            self.pend_notice(&items, &id, n10(&since), &tn, &text, &cards);
+        }
+        let (mut rpn, mut rpt) = (0, B::new());
+        if !rpl.is_empty() {
+            (rpn, rpt) = self.pend_replace(&rpl, &id)?;
+        }
+        let tail: B = if rpl.is_empty() { B::new() } else { bb!("；取代 ", rpl, "：收掉了，等它的 ", n(rpn), " 個行動改等 ", id, if rpt.is_empty() { B::new() } else { bb!("，已告訴 ", rpt) }) };
+        self.say(bb!("記下了：", id, "（等到了跑 kit pending done ", id, "）", tail));
+        Ok(())
+    }
+
+    /// the card this tab took (tab.tsv's task; a tab on another machine: KIT_TAB_TASK), one that is there; none: empty
+    fn tab_card(&self) -> B {
+        if self.htab.is_empty() {
+            return B::new();
+        }
+        let t = if far_tab(&self.htab) { env("KIT_TAB_TASK") } else { self.sh.tab_get(&self.htab, b"task") };
+        if !digits(&t) || !self.td.join(format!("{}.tsv", s(&t))).metadata().is_ok_and(|m| m.len() > 0) {
+            return B::new();
+        }
+        t
+    }
+
+    /// pend_replace OLD NEW : OLD taken back for NEW, the actions waiting ask:OLD wait ask:NEW (a notice each), the tab that asked OLD
+    /// told: (how many moved, that tab when told)
+    fn pend_replace(&mut self, o: &[u8], nw: &[u8]) -> R<(usize, B)> {
+        let items = crate::pending::read_all(&self.pd);
+        let Some(x) = items.iter().find(|x| x.id == o) else { return Ok((0, B::new())) };
+        let (ot, ow) = (x.tab.clone(), x.what.clone());
+        if std::fs::remove_file(self.pd.join(p(o))).is_err() {
+            return Ok((0, B::new()));
+        }
+        let mut k = 0;
+        let files = crate::Kit { conf: self.sh.conf.clone(), now: 0.0 }.task_files();
+        for (cn, d) in &files {
+            for j in Card::from_bytes(cn, d).waiting(b"ask", o) {
+                self.tn = cn.clone();
+                self.tf = self.td.join(format!("{}.tsv", s(cn)));
+                self.wkind = b"ask".to_vec();
+                self.wkey = nw.to_vec();
+                self.weta = None;
+                self.wnext = false;
+                self.task_wait(j as i64)?;
+                self.notice(&bb!("行動 #", n(j), " 等的題 ", o, " 換成 ", nw, "，改等 ask:", nw), b"")?;
+                k += 1;
+            }
+        }
+        self.event(&[b"ask", o, b"replaced", b"--note", &bb!("換成 ", nw)], &[("KIT_EVENT_PROG", b"1"), ("JSON_OUT", b"")]);
+        let who: B = if !self.hagent.is_empty() { self.hagent.clone() } else if !self.htab.is_empty() { self.htab.clone() } else { "有人".into() };
+        if !ot.is_empty() && !cell_same(&ot, &self.htab) && self.sh.hc_path().is_some() && self.sh.tell_send(&ot, &bb!("[題目換了] 你掛的 ", o, "（", ow, "）被 ", who, " 換成 ", nw, "，舊的收掉了；等它的行動改等 ", nw), Some(&bb!("pend:replaced:", o)), None) {
+            return Ok((k, ot));
+        }
+        Ok((k, B::new()))
+    }
+
+    fn pending_notify(&mut self, a: &[B]) -> R<()> {
+        let use_ = || die::<()>("usage", "用法：kit pending notify <名字> [--json]".into());
+        let mut id: Option<&B> = None;
+        for x in a.iter().filter(|x| x.as_slice() != b"--json") {
+            if id.is_some() {
+                return use_();
+            }
+            id = Some(x);
+        }
+        let id = id.cloned().unwrap_or_default();
+        if id.is_empty() || id[0] == b'.' || !id.iter().all(|&c| c.is_ascii_alphanumeric() || b"._-".contains(&c)) {
+            return use_();
+        }
+        let items = crate::pending::read_all(&self.pd);
+        let Some(p) = items.iter().find(|p| p.id == id) else { return die("not_found", bb!("沒有 ", id, " 這一項（打 kit pending 看有哪些）")) };
+        let sent = self.sh.hc_path().is_some();
+        self.here_tab()?;
+        let cards = crate::pending::cards_index(&crate::Kit { conf: self.sh.conf.clone(), now: 0.0 }.task_files());
+        let tk = crate::pending::task_of(p, &cards).unwrap_or_default();
+        self.pend_notice(&items, &id, self.sh.now(), &tk, &p.what, &cards);
+        if self.json {
+            self.out_json(bb!("{\"id\": ", json_s(&id), ", \"notified\": ", if sent { "true" } else { "false" }, "}"));
+        } else if sent {
+            self.say(bb!("再提醒一次了：", id));
+        } else {
+            self.say(bb!("這台沒有 hc，提醒送不出去：", id));
+        }
+        Ok(())
+    }
+
+    /// pend_notice ID SINCE CARD TEXT : (#256) the notice in Herdr the phone and Herdr say 要你做 from: on this core, the cards'
+    /// machine's (office.conf tasks=) and the asking tab's (an add forwarded here); 2 or more asked in the last 10 minutes: 有 N 件要你做
+    fn pend_notice(&self, items: &[crate::pending::Item], id: &[u8], since: i64, tk: &[u8], text: &[u8], cards: &crate::pending::Cards) {
+        if self.sh.hc_path().is_none() {
+            return;
+        }
+        let now = self.sh.now();
+        let nn = items.iter().filter(|p| !p.fyi && n10(if p.at.is_empty() { b"0" } else { &p.at }) >= now - 600 && digits(if p.at.is_empty() { b"0" } else { &p.at })).count();
+        let title: B = if nn >= 2 { format!("有 {nn} 件要你做").into_bytes() } else { "有一件要你做".into() };
+        let j = bb!(
+            "{\"id\": ", json_s(&bb!(id, "@", n(since), "000")), ", \"title\": ", json_s(&title), ", \"body\": ", json_s(&ucut(&bb!(crate::pending::prefix(tk, cards), text), 80)),
+            ", \"task\": ", if tk.is_empty() { b"null".to_vec() } else { tk.to_vec() }, ", \"ask\": ", json_s(id), "}"
+        );
+        let me = self.sh.office_get("machine");
+        let mut ms: Vec<B> = vec![B::new()];
+        ms.extend(self.sh.office_get("tasks").split(|c| matches!(c, b' ' | b'\t' | b'\n')).filter(|w| !w.is_empty()).map(|w| w.to_vec()));
+        if far_tab(&self.htab) {
+            ms.push(self.htab[..self.htab.iter().position(|&c| c == b'/').unwrap()].to_vec());
+        }
+        let mut seen: Vec<B> = Vec::new();
+        for m in ms {
+            if !m.is_empty() && (seen.contains(&m) || m == me) {
+                continue;
+            }
+            seen.push(m.clone());
+            let Some(h) = self.sh.hc_path() else { return };
+            let mut c = Command::new(h);
+            c.args(["doc", "set", "notice.kit-ask", "-"]);
+            if !m.is_empty() {
+                c.arg("--on").arg(p(&m));
+            }
+            if let Ok(mut ch) = c.stdin(Stdio::piped()).stdout(Stdio::null()).stderr(Stdio::null()).spawn() {
+                use std::io::Write as _;
+                if let Some(mut i) = ch.stdin.take() {
+                    let _ = i.write_all(&j);
+                }
+                let _ = ch.wait();
+            }
+        }
+    }
+
     fn new(sh: &'a Sh, quiet: bool, silent: bool) -> Run<'a> {
         let td = sh.conf.join("notes/tasks");
         let pd = sh.conf.join("notes/pending");

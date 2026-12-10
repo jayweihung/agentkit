@@ -114,6 +114,21 @@ pub fn ids(dir: &Path) -> Vec<B> {
     v
 }
 
+/// kill -0 PID
+pub fn alive(pid: &[u8]) -> bool {
+    kill0(pid)
+}
+
+/// [ -w DIR ]
+pub fn writable(d: &Path) -> bool {
+    extern "C" {
+        fn access(p: *const std::os::raw::c_char, m: i32) -> i32;
+    }
+    use std::os::unix::ffi::OsStrExt;
+    let Ok(c) = std::ffi::CString::new(d.as_os_str().as_bytes()) else { return false };
+    unsafe { access(c.as_ptr(), 2) == 0 }
+}
+
 #[cfg(unix)]
 fn kill0(pid: &[u8]) -> bool {
     extern "C" {
@@ -404,6 +419,98 @@ fn host() -> B {
     h
 }
 
+/// pend_task: the card the question was asked on (its newest ask at or after the question)
+pub fn task_of(p: &Item, cards: &Cards) -> Option<B> {
+    cards.asks.get(&p.id).and_then(|(t, n)| {
+        let at: &[u8] = if p.at.is_empty() { b"0" } else { &p.at };
+        let ge = match (std::str::from_utf8(t).ok()?.parse::<i64>(), std::str::from_utf8(at).ok()?.trim().parse::<i64>()) {
+            (Ok(a), Ok(b)) => a >= b,
+            _ => false,
+        };
+        ge.then(|| n.clone())
+    })
+}
+
+/// pend_prefix N : "#N 卡名：" (none without a card)
+pub fn prefix(n: &[u8], cards: &Cards) -> B {
+    if !digits(n) {
+        return B::new();
+    }
+    let t = cards.meta.get(n).map(|m| m.0.as_slice()).unwrap_or(b"");
+    [b"#", n, b" ", t, "：".as_bytes()].concat()
+}
+
+/// kit pending's list (pend_prune done before): 卡住上線 then 不急, the newest first in each; each question's card, how long, who,
+/// where, and what goes with it
+pub fn text(items: &[Item], cards: &Cards, now: f64, any: bool) -> B {
+    let mut v: Vec<(bool, &Item, Option<B>)> = items
+        .iter()
+        .map(|p| {
+            let tk = task_of(p, cards);
+            (p.block || tk.as_ref().is_some_and(|k| cards.goal.contains(k)), p, tk)
+        })
+        .collect();
+    let at = |p: &Item| -> f64 { if p.at.is_empty() { 0.0 } else { num(&p.at) } };
+    v.sort_by(|a, b| b.0.cmp(&a.0).then(at(b.1).partial_cmp(&at(a.1)).unwrap_or(std::cmp::Ordering::Equal)).then(a.1.id.cmp(&b.1.id)));
+    let mut o = B::new();
+    let mut last: Option<bool> = None;
+    for (bl, p, tk) in v {
+        let s = |o: &mut B, t: &[&[u8]]| {
+            for x in t {
+                o.extend_from_slice(x);
+            }
+        };
+        if last != Some(bl) {
+            last = Some(bl);
+            s(&mut o, &[if bl { "【卡住上線】\n" } else { "【不急】\n" }.as_bytes()]);
+        }
+        let tk = tk.unwrap_or_default();
+        let d = now as i64 - if p.at.is_empty() { 0 } else { bnum(&p.at) };
+        let ago = crate::card::ago(d as f64);
+        s(&mut o, &[&p.id, "：".as_bytes(), &prefix(&tk, cards), &p.what, "（".as_bytes(), ago.as_bytes()]);
+        if !p.agent.is_empty() {
+            s(&mut o, &["，".as_bytes(), &p.agent]);
+        }
+        if !p.dir.is_empty() {
+            s(&mut o, &["，".as_bytes(), &p.dir]);
+        }
+        s(&mut o, &["）\n".as_bytes()]);
+        if cards.goal.contains(&tk) {
+            let t = cards.meta.get(&tk).map(|m| m.0.as_slice()).unwrap_or(b"");
+            s(&mut o, &["  擋住目標：#".as_bytes(), &tk, b" ", t, b"\n"]);
+        }
+        if !p.say.is_empty() {
+            let tin: B = if p.tin.is_empty() { B::new() } else { ["到 ".as_bytes(), &p.tin[..], b" "].concat() };
+            s(&mut o, &[b"  ", &tin, "打：".as_bytes(), &p.say, b"\n"]);
+        }
+        if !p.choices.is_empty() {
+            s(&mut o, &["  選項：".as_bytes(), &p.choices.join("｜".as_bytes()), b"\n"]);
+        }
+        if p.sign {
+            s(&mut o, &["  要按指紋簽（手機或 Mac）\n".as_bytes()]);
+        }
+        if p.fyi {
+            s(&mut o, &["  看就好\n".as_bytes()]);
+        }
+        if !p.then.is_empty() {
+            s(&mut o, &["  按了之後：".as_bytes(), &p.then, b"\n"]);
+        }
+        if !p.def.is_empty() {
+            let a = String::from_utf8_lossy(&p.auto).into_owned();
+            let run = |x: &[&str]| crate::sh::date(x);
+            let w = run(&["-r", &a, "+%m/%d %H:%M"]).or_else(|| run(&["-d", &format!("@{a}"), "+%m/%d %H:%M"])).unwrap_or_default();
+            s(&mut o, &[b"  ", w.as_bytes(), " 沒人按就照「".as_bytes(), &p.def, "」\n".as_bytes()]);
+        }
+        if !p.notask.is_empty() {
+            s(&mut o, &["  沒有卡：".as_bytes(), &p.notask, b"\n"]);
+        }
+    }
+    if !any {
+        o.extend_from_slice("（沒有在等你的事）\n".as_bytes());
+    }
+    o
+}
+
 /// pend_json: one {"kind": "owner", ...} a question, each ending in a new line.
 pub fn json(items: &[Item], cards: &Cards) -> B {
     let m = host();
@@ -441,16 +548,7 @@ pub fn json(items: &[Item], cards: &Cards) -> B {
             }
             jsv(o, c);
         }
-        // pend_task: the card the question was asked on (its newest ask at or after the question)
-        let tk: Option<B> = cards.asks.get(&p.id).and_then(|(t, n)| {
-            let at: &[u8] = if p.at.is_empty() { b"0" } else { &p.at };
-            let ge = match (std::str::from_utf8(t).ok()?.parse::<i64>(), std::str::from_utf8(at).ok()?.trim().parse::<i64>()) {
-                (Ok(a), Ok(b)) => a >= b,
-                _ => false,
-            };
-            ge.then(|| n.clone())
-        });
-        let k = tk.filter(|k| digits(k)).map(|k| bnum(&k));
+        let k = task_of(p, cards).filter(|k| digits(k)).map(|k| bnum(&k));
         s(o, "], \"task\": ");
         match k {
             Some(k) => s(o, &k.to_string()),

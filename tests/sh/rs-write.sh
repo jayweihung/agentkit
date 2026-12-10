@@ -30,6 +30,7 @@ case "$1 $2" in
     get*) exit 3;;
     "put "*) echo '{"ok": true, "path": "/remote/inbox/page.html"}'; exit 0;;
     "send "*) echo '{"queued":true}'; exit 0;;
+    "doc set") cat >> "$HCLOG"; echo >> "$HCLOG"; exit 0;;
     "exec "*) echo 'hc: not connected' >&2; exit 5;;
 esac
 exit 0
@@ -242,6 +243,43 @@ STEPS=(
 "KIT_TAB=t7|new|分工的新卡|--channel|herdr"
 "KIT_TAB=t7;HIN=a|stopcheck|--hook"
 "KIT_TAB=t8;HIN=a|stopcheck|--hook|--json"
+"KIT_TAB=t7|act|1|等 pa1|--wait|ask:pa1"
+"KIT_TAB=t7|pending|add|要你同意：合併 #1|--id|pa1|--task|1|--choice|好|--choice|不要"
+"KIT_TAB=t7|pending|add|要你同意：再問一次|--id|pa2|--task|1"
+"KIT_TAB=t7|pending|add|要你按：確認|--id|pa3"
+"HC_TERMINAL_ID=t8|pending|add|要你決定 X|--id|pa4"
+"HC_TERMINAL_ID=t9|pending|add|要你決定 Y|--id|pa5"
+"HC_TERMINAL_ID=t9|pending|add|整台的事|--id|pa6|--no-task|機器的事|--task|1"
+"HC_TERMINAL_ID=t6|pending|add|整台的事|--id|pa6|--no-task|  機器	的事 "
+"KIT_TAB=t7|pending|add|要你做：開設定|--id|pa7|--task|1"
+"KIT_TAB=t7|pending|add|要你做：開設定|--id|pa7|--task|1|--step|打開|--open|https://e.com/x|--step|按|--step|再按"
+"KIT_TAB=t7|pending|add|要你做：開設定|--id|pa7|--task|1|--step|貼上|--copy|printf 'a\\tb\\n'"
+"KIT_TAB=t7|pending|add|要你做：開設定|--id|pa7|--task|1|--step|打開|--open|https://e.com/x|--note|開了就好|--check|true|--check-what|看設定"
+"KIT_TAB=t7|pending|add|要你按說明頁的鈕|--id|pa8|--task|1|--page|草圖.html"
+"KIT_TAB=t7|pending|add|要你按說明頁的鈕|--id|pa8|--task|1|--page|草圖.html|--by-hand|只能他"
+"KIT_TAB=t7|pending|add|寫正式資料庫|--id|dbw-2|--task|1"
+"KIT_TAB=t7|pending|add|驗收：大卡，回「可以」就合|--id|pa9|--task|8|--default|可以|--after|90m|--then|合併"
+"KIT_TAB=t7|pending|add|驗收：大卡|--id|pa9b|--task|8|--default|通過|--choice|通過|--after|0m"
+"KIT_TAB=t7|pending|add|改問：取代「pa1」 這題|--id|pa10|--task|1"
+"KIT_TAB=t7|pending|add|x|--replaces|nosuch"
+"KIT_TAB=t7|pending|add|審自己的 PR 可以嗎|--id|pa11"
+"KIT_TAB=t7|pending|add|x|--pid|999999999"
+"KIT_TAB=t7|pending|add|x|--pid|12|--keep"
+"KIT_TAB=t7|pending|add|x|--after|5m"
+"KIT_TAB=t7|pending|add|x|--sign|--fyi"
+"KIT_TAB=t7|pending|add|--id|pa0"
+"KIT_TAB=t7|pending|add|要你看一下|--id|pa12|--fyi|--task|1|--say|kit x|--in|t8"
+"KIT_TAB=t7|pending|add|要你看一下|--id|pa14|--task|1|--say|kit x|--in|bad/x/y"
+"KIT_TAB=home/t5;KIT_AGENT=dev5;KIT_TASKS_HERE=1|pending|add|要你同意：遠端的|--id|pa13|--task|1"
+"KIT_TAB=t7|pending"
+"KIT_TAB=t7|pending|list"
+"KIT_TAB=t7|pending|--json"
+"KIT_TAB=t7|pending|notify|pa9"
+"KIT_TAB=t7|pending|notify|pa9|--json"
+"KIT_TAB=t7|pending|notify|nosuch|--json"
+"KIT_TAB=t7|pending|notify"
+"KIT_TAB=t7;HIN=a|stopcheck|--hook"
+"NOTAB|pending"
 )
 ZS=(Asia/Taipei UTC America/Los_Angeles)
 P="$T/wstate"; SB="$T/sb"; SR="$T/sr"; cp -R "$S0" "$SB"; cp -R "$S0" "$SR"
@@ -253,6 +291,7 @@ runk() { # runk MODE I ENVS ARGS... : one step on $P, its out, err, code in $T/o
     rm -rf "$P"; cp -R "$T/s$m" "$P"; : > "$T/hc.$m"
     ( cd "$cd" && env -u KIT_TAB -u HC_TERMINAL_ID ${ev[@]+"${ev[@]}"} AGENTKIT_CONFIG="$P" HCLOG="$T/hc.$m" KIT_RS_NOW=$((B0 + 1000 + i * 37)) TZ=${ZS[$((i % 3))]} PATH="$FX" \
         KIT_RS=$( [ "$m" = b ] && echo off || echo "$F/kit-rs") "$KIT" "$@" < "$hi" > "$T/o.$m" 2> "$T/e.$m"; echo $? > "$T/c.$m" )
+    for x in "$P"/notes/pending/*; do [ -f "$x" ] && awk 'NR == 6 { gsub(/[0-9]+/, "N") } { print }' "$x" > "$x.n" && mv "$x.n" "$x"; done   # (its processes: not the same ones)
     rm -rf "$T/s$m"; mv "$P" "$T/s$m"
 }
 nc=0; nd=0; i=0

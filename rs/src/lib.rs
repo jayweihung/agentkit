@@ -116,6 +116,13 @@ impl Kit {
         pending::json(&items, &pending::cards_index(&self.task_files()))
     }
 
+    /// kit pending: the list for people (unix/kit took out the ones whose agent is gone first, pend_prune).
+    pub fn pending_text(&self) -> B {
+        let items = pending::read_all(&self.pend_dir());
+        let any = !pending::ids(&self.pend_dir()).is_empty();
+        pending::text(&items, &pending::cards_index(&self.task_files()), self.now, any)
+    }
+
     /// kit pending --json (what waits now; the answers of the last day).
     pub fn pending_json(&self) -> B {
         let lines = self.pending_lines();

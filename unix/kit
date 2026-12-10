@@ -4319,7 +4319,7 @@ pend_far() { # pend_far ARGS... : kit pending ARGS forwarded to office.conf's ta
     elif [ "$sub" = sign-message ]; then printf '%s' "$TFO"                   # (the exact message: no newline at the end)
     else [ -z "$TFO" ] || printf '%s\n' "$TFO"; fi
     [ -z "$sub" ] || return 0
-    pend_prune; [ -z "$(pend_ids)" ] || { printf '【這台（%s）的】\n' "$(hostname -s 2>/dev/null || uname -n)"; cmd_pending; }   # kit's own asks here
+    pend_prune; [ -z "$(pend_ids)" ] || { printf '【這台（%s）的】\n' "$(hostname -s 2>/dev/null || uname -n)"; KIT_TASKS_HERE=1 cmd_pending; }   # kit's own asks here (KIT_TASKS_HERE: here only, kit-rs's list checked against that)
     return 0
 }
 cmd_pending() { # kit pending | kit pending add "<what>" [--id ID] [--pid PID | --keep] [--choice C]... [--task N] [--sign | --fyi] [--say S [--in TAB]] [--blocking] | kit
@@ -4339,6 +4339,7 @@ cmd_pending() { # kit pending | kit pending add "<what>" [--id ID] [--pid PID | 
                 printf '{"pending": [%s], "answered": [%s]}\n' "$(pend_json | awk 'NF { printf "%s%s", (n++ ? ", " : ""), $0 }')" "$(pend_answered)" >&3
                 return 0
             fi
+            rs_try pending                                              # (#291: kit-rs's list, when it is there)
             asks=$(task_asks); pend_index "$asks"
             pend_ids | while IFS= read -r id; do pend_read "$id" || continue; tk=$(pend_task "$id" "$P_AT" "$asks"); ! task_goalcard "$tk" >/dev/null || P_BLOCK=1
                 printf '%s\t%s\t%s\n' "${P_BLOCK:-0}" "${P_AT:-0}" "$id"; done |
@@ -4370,6 +4371,7 @@ cmd_pending() { # kit pending | kit pending add "<what>" [--id ID] [--pid PID | 
             else say "（沒有 $1 這一項）"; fi
             return 0;;
         notify)                                                         # (#295) its notice again, under a new id: the desktop's and phone's 送到手機
+            rs_run pending notify "$@"                                   # (#291: kit-rs, when it is there)
             for a in "$@"; do [ "$a" = --json ] && { json=1; json_mode; }; done
             while [ $# -gt 0 ]; do case $1 in --json) shift;; *) [ -z "$id" ] || die_c usage "$use"; id=$1; shift;; esac; done
             case $id in ""|.*|*[!A-Za-z0-9._-]*) die_c usage "$use";; esac
@@ -4460,7 +4462,7 @@ cmd_pending() { # kit pending | kit pending add "<what>" [--id ID] [--pid PID | 
             say "記下了你的回答：${id}$( [ $sent = true ] && printf '（已告訴 %s）' "$P_TAB")"
             [ -z "$json" ] || printf '{"id": %s, "answer": %s, "sent": %s, "undo": %s, "from": %s, "host": %s, "tab": %s}\n' "$(json_s "$id")" "$(json_s "$text")" "$sent" "$( [ -n "$f" ] && echo "${f}000" || echo null)" "$(json_s "$PFROM")" "$(json_s "$host")" "$(json_or_null "$H_TAB")" >&3
             return 0;;
-        add) ;;
+        add) rs_run pending add "$@";;                                  # (#291: kit-rs keeps it, when it is there)
         *) die_c usage "$use";;
     esac
     while [ $# -gt 0 ]; do
@@ -4705,8 +4707,8 @@ rs_run() { # rs_run ARGS... : a write (kit task say, act, new, take, set, done; 
     # both; tests/sh/rs-write.sh compares the two)
     local s
     [ -z "${RS_3:-}" ] && rs_ok || return 1
-    if [ -n "${KIT_TAB:-${HC_TERMINAL_ID:-}}" ]; then KIT_RS_SH=$0 "$RS_BIN" "$@"
-    else tab_of_parents; KIT_RS_TOP=${TOP:-} KIT_RS_SH=$0 "$RS_BIN" "$@"; fi; s=$?   # (a parent's tab: here_tab's, found here)
+    if [ -n "${KIT_TAB:-${HC_TERMINAL_ID:-}}" ]; then KIT_RS_PID=$$ KIT_RS_SH=$0 "$RS_BIN" "$@"
+    else tab_of_parents; KIT_RS_TOP=${TOP:-} KIT_RS_PID=$$ KIT_RS_SH=$0 "$RS_BIN" "$@"; fi; s=$?   # (a parent's tab: here_tab's, found here; $$: kit pending add's processes)
     [ $s = 3 ] && return 1; [ $s != 0 ] || case $1:$2 in task:take|task:done) task_label;; esac; exit $s   # (Herdr's label: hc, here)
 }
 rs_stop() { # rs_stop HOOK JSON HIN : kit task stopcheck by kit-rs (#291), after the side actions bash did; RS_O what it printed, RS_SAID

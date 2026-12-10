@@ -95,6 +95,7 @@ pq goal-q "" "" "" "$(t 300)" "目標卡上的題" "" "" dev
 pq dead-1 "x" 999999 "" "$(t 5)" "程式已經不在" "" "" ""
 pq empty-1 "" "" "" "$(t 5)" "" "" "" dev
 pq x.tmp "" "" "" "$(t 5)" "暫存" "" "" dev
+pq nt-1 "" "" "" "$(t 95)" "機器的事" "" "" dev "${HT}notask${HT}整台的事" "${HT}say${HT}kit x" "${HT}in${HT}t7" "${HT}then${HT}會重開"
 { printf '%s\tdbw-1\t問\t是\th\tt2\tdev\t\tSIG\tphone\tjay\n' "$(t 100)"; printf '%s\tq2\t問二\t否\th\t\t\t\t\t\t\n' "$(t 200)"; printf 'bad\tline\n'; printf '%s\told\t很舊\t是\th\n' $((B0 - 90000)); } > "$C/decisions.log"
 printf 'machine=rsm\n' > "$C/office.conf"
 mkdir -p "$C/tabs/t2" "$C/tabs/t3" "$C/notes/channels"; printf 'agent\tdev\ntask\t10\n' > "$C/tabs/t2/tab.tsv"; printf 'agent\trev\n' > "$C/tabs/t3/tab.tsv"
@@ -126,6 +127,7 @@ for z in Asia/Taipei UTC America/Los_Angeles; do
     for n in 100 4000 7300 90000 400000; do
         now=$((B0 + n))
         cmpk "$z" $now pending --json
+        cmpk "$z" $now pending
         cmpk "$z" $now task list --json; cmpk "$z" $now task list --json --all; cmpk "$z" $now task list
         cmpk "$z" $now task list --json --find 第五; cmpk "$z" $now task list --json --state review; cmpk "$z" $now task list --json --since 2h
         for c in 1 2 3 4 5 7 10 11; do cmpk "$z" $now task show $c --json; done
@@ -135,7 +137,7 @@ for z in Asia/Taipei UTC America/Los_Angeles; do
     done
 done
 echo "kit-rs: fixed time: $nc compared, $nd differ"
-check "fixed time, 3 time zones: task list, show, pending, stopcheck, status's tasks and pending: kit-rs the same bytes as bash ($nc compared, $nd differ)" '[ $nd = 0 ] && [ $nc -gt 100 ]'
+check "fixed time, 3 time zones: task list, show, pending (--json and the list), stopcheck, status's tasks and pending: kit-rs the same bytes as bash ($nc compared, $nd differ)" '[ $nd = 0 ] && [ $nc -gt 100 ]'
 o=$(cd "$T" && AGENTKIT_CONFIG=$C TZ=UTC KIT_RS_NOW=$((B0 + 4000)) "$RS" task show 11 --json)
 check "kit-rs: cut UTF-8 and bad bytes kept as they are, the stuck line with the reply's time here" 'printf "%s" "$o" | grep -qF "等 t9 回（dev，t9 $(TZ=UTC date -r $((B0 + 703)) +%H:%M 2>/dev/null || TZ=UTC date -d @$((B0 + 703)) +%H:%M) 回了：" && LC_ALL=C grep -q "$(printf "\377\376")" <(AGENTKIT_CONFIG=$C "$RS" task show 5 --json)'
 o=$(AGENTKIT_CONFIG=$C "$RS" task show 99 --json 2>/dev/null); r=$?

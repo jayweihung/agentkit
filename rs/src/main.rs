@@ -20,6 +20,12 @@ fn main() {
     if raw.len() >= 2 && raw[0] == b"task" && raw[1] == b"stopcheck" {
         std::process::exit(kit_rs::stop::main(&raw[2..])); // 4: said_nudge left to unix/kit (stop.rs)
     }
+    if raw.len() >= 2 && raw[0] == b"pending" && raw[1] == b"add" {
+        std::process::exit(kit_rs::task_w::add_main(&raw[2..]));
+    }
+    if raw.len() >= 2 && raw[0] == b"pending" && raw[1] == b"notify" {
+        std::process::exit(kit_rs::task_w::notify_main(&raw[2..]));
+    }
     if raw.len() >= 2 && raw[0] == b"pending" && raw[1] == b"done" {
         std::process::exit(kit_rs::task_w::pending_main(&raw[2..]));
     }
@@ -73,6 +79,7 @@ fn main() {
         ["task", "list", "--status", "--lite"] => out(&Kit::from_env().task_status(true)),
         ["pending", "--lines"] => out(&Kit::from_env().pending_lines()),
         ["pending", "--json"] => out(&Kit::from_env().pending_json()),
+        ["pending"] => out(&Kit::from_env().pending_text()),
         _ => not_here("read-usage"),
     }
 }

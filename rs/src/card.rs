@@ -837,6 +837,16 @@ impl Card {
         w.to_vec()
     }
 
+    /// TASK_AWK's event for KIND:KEY (a whole key): the actions not done that wait for it, not met; a done card: none
+    pub fn waiting(&self, kd: &[u8], key: &[u8]) -> Vec<usize> {
+        if self.since.is_empty() || self.st == b"done" {
+            return Vec::new();
+        }
+        (1..=self.ci.len())
+            .filter(|&j| !self.dn.contains_key(&(j as i64)) && self.wk.get(&(j as i64)).is_some_and(|w| w.met.is_none() && wkd(&w.key) == kd && wky(&w.key) == key))
+            .collect()
+    }
+
     /// The card as TASK_AWK prints it in MODE (one line, its new line included), or none (left out).
     pub fn render(&self, c: &Ctx, mode: Mode) -> Option<B> {
         let n = self.lines.len();

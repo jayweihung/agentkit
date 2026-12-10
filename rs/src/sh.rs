@@ -338,6 +338,91 @@ fn agent_of(x: &[u8]) -> Option<B> {
     None
 }
 
+/// ps -A -o pid= -o ppid= -o args=: (pid, ppid, the first two words of its command, their last part after /)
+pub fn ps_table() -> Vec<(i64, i64, B, B)> {
+    let o = cmd_out("ps", &["-A", "-o", "pid=", "-o", "ppid=", "-o", "args="]).or_else(|| cmd_out("ps", &["-o", "pid,ppid,args"])).unwrap_or_default();
+    let base = |x: &[u8]| x[x.iter().rposition(|&c| c == b'/').map_or(0, |i| i + 1)..].to_vec();
+    o.split(|&c| c == b'\n')
+        .filter_map(|l| {
+            let w: Vec<&[u8]> = l.split(|c| matches!(c, b' ' | b'\t')).filter(|w| !w.is_empty()).collect();
+            let pid = *w.first()?;
+            digits(pid).then(|| (n10(pid), crate::awk::num(w.get(1).copied().unwrap_or(b"")) as i64, base(w.get(2).copied().unwrap_or(b"")), base(w.get(3).copied().unwrap_or(b""))))
+        })
+        .collect()
+}
+
+/// agent_pid : the agent (claude, codex, omp) above PID's parent (PID: the unix/kit that ran this), "pid tool"
+pub fn agent_pid(me: i64) -> Option<(i64, &'static str)> {
+    let t = ps_table();
+    let top = std::env::var("KIT_PROC_TOP").ok().and_then(|v| v.parse::<i64>().ok()).unwrap_or(0);
+    let up = |p: i64| t.iter().find(|x| x.0 == p).map(|x| x.1);
+    let tool = |x: &[u8]| -> Option<&'static str> {
+        match x {
+            b"claude" | b"claude.exe" | b"claude.js" | b"cli.js" => Some("claude"),
+            b"codex" | b"codex.exe" | b"codex.js" => Some("codex"),
+            b"omp" | b"omp.exe" => Some("omp"),
+            _ => None,
+        }
+    };
+    let mut p = up(me).unwrap_or(0);
+    for _ in 0..12 {
+        if p <= 1 {
+            break;
+        }
+        let Some(r) = t.iter().find(|x| x.0 == p) else { break };
+        if let Some(tl) = tool(&r.2).or_else(|| tool(&r.3)) {
+            return Some((p, tl));
+        }
+        p = if p == top { 0 } else { r.1 };
+    }
+    None
+}
+
+/// proc_ppid PID (KIT_PROC_TOP: 0)
+pub fn proc_ppid(p: i64) -> i64 {
+    if std::env::var("KIT_PROC_TOP").ok().and_then(|v| v.parse::<i64>().ok()) == Some(p) {
+        return 0;
+    }
+    cmd_out("ps", &["-o", "ppid=", "-p", &p.to_string()]).map(|v| crate::awk::num(&v) as i64).unwrap_or(0)
+}
+
+/// proc_start PID : its start time as ps says it, blanks made one
+pub fn proc_start(p: &[u8]) -> B {
+    let o = cmd_out("ps", &["-o", "lstart=", "-p", &s(p)]).unwrap_or_default();
+    o.split(|&c| c == b'\n').map(|l| crate::awk::words(l).join(&b' ')).collect::<Vec<B>>().join(&b'\n')
+}
+
+/// proc_cwd PID : its folder (/proc, else lsof)
+pub fn proc_cwd(p: &[u8]) -> B {
+    let d = PathBuf::from(format!("/proc/{}", s(p)));
+    if d.is_dir() {
+        return std::fs::read_link(d.join("cwd")).map(|x| pb(&x)).unwrap_or_default();
+    }
+    let o = cmd_out("lsof", &["-a", "-p", &s(p), "-d", "cwd", "-Fn"]).unwrap_or_default();
+    o.split(|&c| c == b'\n').find_map(|l| l.strip_prefix(b"n").map(|x| x.to_vec())).unwrap_or_default()
+}
+
+/// proc_up PID : it and the ones above it, 12 at most
+pub fn proc_up(mut p: i64) -> B {
+    let mut v: Vec<String> = Vec::new();
+    while v.len() < 12 && p > 1 {
+        v.push(p.to_string());
+        p = proc_ppid(p);
+    }
+    v.join(" ").into_bytes()
+}
+
+/// proc_env PID : its start environment, VAR=value a line
+pub fn proc_env(p: &[u8]) -> B {
+    if let Ok(e) = std::fs::read(format!("/proc/{}/environ", s(p))) {
+        return e.iter().map(|&c| if c == 0 { b'\n' } else { c }).collect();
+    }
+    let a = cmd_out("ps", &["-ww", "-p", &s(p), "-o", "command="]).unwrap_or_default();
+    let e = cmd_out("ps", &["-E", "-ww", "-p", &s(p), "-o", "command="]).unwrap_or_default();
+    let r = e.strip_prefix(a.as_slice()).unwrap_or(&e);
+    r.iter().map(|&c| if c == b' ' { b'\n' } else { c }).collect()
+}
+
 /// The lines awk reads (the last one too when it has no new line).
 pub fn lines(d: &[u8]) -> impl Iterator<Item = &[u8]> {
     let d = d.strip_suffix(b"\n").unwrap_or(d);
