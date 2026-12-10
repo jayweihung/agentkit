@@ -29,6 +29,7 @@ pub mod status;
 pub mod stop;
 pub mod tabs;
 pub mod agents;
+pub mod open;
 pub mod sync;
 pub mod sync_blocks;
 pub mod sync_cmcp;

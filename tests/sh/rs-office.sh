@@ -221,6 +221,7 @@ STEPS=(
 "NOTAB|agent|gerrit|frob|skill|s1"
 "NOTAB|agent|gerrit|add|skill"
 "NOTAB|agent|nobody|add|skill|s1"
+"NOTAB|agent|nobody|add|skill|a\\b"
 "NOTAB|agent|blocky|rm|skill|s2"
 "NOTAB|agent|crlf|add|rule|security"
 "NOTAB|agent|nofm|add|rule|security"

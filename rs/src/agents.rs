@@ -651,11 +651,13 @@ fn fm_body(f: &[u8]) -> B {
     o
 }
 
-/// kit agents --json : 0, 1 (its error said); 3: bash's (--open, a source bash reads in its own way)
+/// kit agents --json | --open --json : 0, 1 (its error said); 3: bash's (a source bash reads in its own way)
 pub fn agents_main(a: &[B]) -> i32 {
     let json = a.iter().any(|x| x == b"--json");
-    if a.iter().any(|x| x == b"--open") {
-        return fallback("agents-odd");
+    if a.len() == 2 && json && a.iter().any(|x| x == b"--open") {
+        let Some((ver, _)) = crate::tabs::version_api() else { return fallback("agents-odd") };
+        put(false, &crate::open::open_json(&ver));
+        return 0;
     }
     sh::json_out(json);
     if !(a.len() == 1 && json) {

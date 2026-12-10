@@ -51,6 +51,8 @@ kit pending add --no-task t "要你同意：上線" --id deploy --pid $P4 >/dev/
 check "open: kit pending add for t4's agent" '[ -f "$HOME/.config/agentkit/notes/pending/deploy" ]'
 kit agents --open --json > "$T/o.json" 2>"$T/o.err"; rc=$?
 check "open: kit agents --open --json: every open agent here (not m/t9 on another machine, not t10 with no agent)" '[ $rc -eq 0 ] && mj "$T/o.json" "assert [a[\"address\"] for a in d[\"agents\"]] == [\"t1\", \"t2\", \"t3\", \"t4\", \"t5\", \"t6\", \"t7\", \"t8\"], d; assert [a[\"tool\"] for a in d[\"agents\"]] == [\"claude\"] * 4 + [\"codex\"] * 2 + [\"omp\", \"claude\"]"'
+KIT_RS=off kit agents --open --json > "$T/b.json" 2>/dev/null
+check "open: kit-rs (#291) prints bash's bytes (KIT_RS=off: unix/kit's own)" 'cmp -s "$T/o.json" "$T/b.json" || { diff "$T/b.json" "$T/o.json" >&2; false; }'
 a() { mj "$T/o.json" "a = {x[\"address\"]: x for x in d[\"agents\"]}[\"$1\"]; $2"; }
 check "open: done, its last words ask (the reply hook's said file): waiting since it stopped; its sub-agent running: busy" 'a t1 "assert a[\"waiting\"] == {\"since\": $m1, \"hot\": False, \"why\": \"要推上去嗎？\"} and a[\"busy\"] == \"子 agent 1 個\", a"'
 check "open: done but its background shell still runs (Claude Code: sh -c of its shell-snapshots): not waiting, busy says what runs" 'a t2 "assert a[\"waiting\"] is None and a[\"busy\"] == \"npm run dev\", a"'
