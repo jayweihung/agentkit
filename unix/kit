@@ -141,14 +141,22 @@ yaml()     { LC_ALL=C awk -f "$KIT_LIB/yaml.awk" "$@"; }
 # yget FILE PATH -> values (one per line) for PATH or PATH[]
 yget() { [ -f "$1" ] || return 0; yaml "$1" | awk -F'\t' -v p="$2" '$1 == p || $1 == p "[]" { sub(/^[^\t]*\t/, ""); print }'; }
 
+file_real() { # file_real FILE : FILE, or the file its links point at (each followed, as the system does; 40 at most)
+    local f=$1 l n=0
+    while [ -L "$f" ] && [ $n -lt 40 ]; do l=$(readlink "$f") || break; case $l in /*) f=$l;; *) f=$(dirname "$f")/$l;; esac; n=$((n + 1)); done
+    printf '%s\n' "$f"
+}
 json_edit() { # json_edit FILE OPSFILE [SEP] : edit FILE, keep a backup (SEP joins the keys of a PATH, not ".")
     # Other programs (a running Claude) may write FILE at any time, so:
     # edit a snapshot, and only swap the result in (atomic rename) if FILE did
     # not change meanwhile; otherwise try again.
-    local f=$1 ops=$2 snap tmp try new=0
+    local f=$1 ops=$2 snap tmp try new=0 rf
     [ -f "$f" ] || { mkdir -p "$(dirname "$f")"; printf '{}\n' > "$f"; new=1; }
-    snap=$(mktemp "$f.kit.XXXXXX") || die "cannot write next to $f"
-    tmp=$(mktemp "$f.kit.XXXXXX") || { rm -f "$snap"; die "cannot write next to $f"; }
+    # a link (dotfiles): the new file goes next to the one it points at and is renamed onto it, never written over in place
+    # (a crash half way left a settings.json that is not JSON: Claude reads none of it, the team's deny rules gone with it)
+    rf=$(file_real "$f")
+    snap=$(mktemp "$rf.kit.XXXXXX") || die "cannot write next to $f"
+    tmp=$(mktemp "$rf.kit.XXXXXX") || { rm -f "$snap"; die "cannot write next to $f"; }
     for try in 1 2 3 4 5; do
         cp -p "$f" "$snap" && cp -p "$f" "$tmp" || break     # tmp gets f's permissions
         if ! { LC_ALL=C awk -f "$KIT_LIB/json.awk" -v ops="$ops" -v sep="${3:-}" "$snap" > "$tmp" &&
@@ -158,7 +166,7 @@ json_edit() { # json_edit FILE OPSFILE [SEP] : edit FILE, keep a backup (SEP joi
         if cmp -s "$snap" "$f"; then
             # the backup is the file as it was before kit first changed it (later edits do not replace it)
             [ $new = 1 ] || [ -e "$f.kit-backup" ] || cp -p "$snap" "$f.kit-backup" 2>/dev/null
-            if [ -L "$f" ]; then cat "$tmp" > "$f"; rm -f "$tmp"; else mv -f "$tmp" "$f"; fi
+            mv -f "$tmp" "$rf"
             rm -f "$snap"; return 0
         fi
         sleep 1                                             # someone else wrote it; retry

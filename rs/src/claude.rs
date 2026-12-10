@@ -103,14 +103,9 @@ impl Edit {
                         }
                     }
                 }
-                if std::fs::symlink_metadata(&self.f).is_ok_and(|m| m.file_type().is_symlink()) {
-                    std::fs::write(&self.f, &out).map_err(|_| self.code)?;
-                } else {
-                    let t = PathBuf::from(format!("{}.kit.rs{}", self.f.display(), std::process::id()));
-                    std::fs::write(&t, &out).map_err(|_| self.code)?;
-                    let _ = std::fs::set_permissions(&t, std::fs::Permissions::from_mode(meta.permissions().mode()));
-                    std::fs::rename(&t, &self.f).map_err(|_| self.code)?;
-                }
+                // a link (dotfiles): renamed onto the file it points at, never written over in place (a crash half way: not JSON,
+                // Claude reads none of it, the team's deny rules gone with it)
+                crate::sync_files::put_whole(&self.f, &out).map_err(|_| self.code)?;
                 return Ok(());
             }
             std::thread::sleep(std::time::Duration::from_secs(1));

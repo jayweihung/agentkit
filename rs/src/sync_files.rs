@@ -179,10 +179,50 @@ pub(crate) fn block_plan(f: &[u8], b: &[u8], e: &[u8], body: &[u8], top: bool) -
         cat(&[b"kit: ", f, " 裡有 kit 的開始標記，但找不到結束標記（".as_bytes(), e, b"\xef\xbc\x89", more.as_bytes()])
     }))
 }
-/// replace_block's write: the same bytes: nothing; a link: written where it points; empty: the file gone; else a temporary
-/// one (the file's permissions) renamed. Err: it could not.
-pub(crate) fn block_write(f: &[u8], new: &[u8]) -> R<()> {
+/// file_real FILE : FILE, or the file its links point at (each followed; 40 at most)
+pub(crate) fn file_real(p: &Path) -> PathBuf {
+    let mut f = p.to_path_buf();
+    for _ in 0..40 {
+        if !std::fs::symlink_metadata(&f).is_ok_and(|m| m.file_type().is_symlink()) {
+            break;
+        }
+        let Ok(l) = std::fs::read_link(&f) else { break };
+        f = if l.is_absolute() { l } else { f.parent().map(|d| d.join(&l)).unwrap_or(l) };
+    }
+    f
+}
+/// FILE's new bytes, whole: a temporary file next to the real one (a link followed: dotfiles), its permissions, renamed onto
+/// it; a crash leaves the file as it was or as written, never half
+pub(crate) fn put_whole(p: &Path, data: &[u8]) -> std::io::Result<()> {
     use std::os::unix::fs::PermissionsExt;
+    let rp = file_real(p);
+    let t = PathBuf::from(format!("{}.kit.rs{}", rp.display(), std::process::id()));
+    std::fs::write(&t, data)?;
+    if let Ok(m) = std::fs::metadata(&rp) {
+        let _ = std::fs::set_permissions(&t, std::fs::Permissions::from_mode(m.permissions().mode()));
+    }
+    std::fs::rename(&t, &rp).inspect_err(|_| {
+        let _ = std::fs::remove_file(&t);
+    })?;
+    wrote();
+    Ok(())
+}
+/// the tests' crash point: with KIT_TEST=1 and KIT_RS_TEST_PANIC_AFTER=N, a panic right after this kit-rs wrote its N-th file
+/// (never read otherwise)
+pub(crate) fn wrote() {
+    use std::sync::atomic::{AtomicUsize, Ordering};
+    static N: AtomicUsize = AtomicUsize::new(0);
+    if std::env::var_os("KIT_TEST").is_some_and(|v| v == "1") {
+        if let Some(n) = std::env::var("KIT_RS_TEST_PANIC_AFTER").ok().and_then(|v| v.parse::<usize>().ok()) {
+            if N.fetch_add(1, Ordering::SeqCst) + 1 == n {
+                panic!("KIT_RS_TEST_PANIC_AFTER={n}: a test's crash");
+            }
+        }
+    }
+}
+/// replace_block's write: the same bytes: nothing; empty: the file gone (a link: the file it points at emptied); else
+/// put_whole. Err: it could not.
+pub(crate) fn block_write(f: &[u8], new: &[u8]) -> R<()> {
     let p = bp(f);
     let old = std::fs::read(&p).ok();
     if old.as_deref() == Some(new) {
@@ -191,25 +231,16 @@ pub(crate) fn block_write(f: &[u8], new: &[u8]) -> R<()> {
     if old.is_none() && new.is_empty() {
         return Ok(());
     }
-    if std::fs::symlink_metadata(&p).is_ok_and(|m| m.file_type().is_symlink()) {
-        return std::fs::write(&p, new).map_err(|_| "sync-odd");
-    }
-    if new.is_empty() {
+    let link = std::fs::symlink_metadata(&p).is_ok_and(|m| m.file_type().is_symlink());
+    if new.is_empty() && !link {
         let _ = std::fs::remove_file(&p);
+        wrote();
         return Ok(());
     }
-    if let Some(d) = p.parent() {
+    if let Some(d) = file_real(&p).parent() {
         std::fs::create_dir_all(d).map_err(|_| "sync-odd")?;
     }
-    let t = PathBuf::from(format!("{}.kit.rs{}", p.display(), std::process::id()));
-    std::fs::write(&t, new).map_err(|_| "sync-odd")?;
-    if let Ok(m) = std::fs::metadata(&p) {
-        let _ = std::fs::set_permissions(&t, std::fs::Permissions::from_mode(m.permissions().mode()));
-    }
-    std::fs::rename(&t, &p).map_err(|_| {
-        let _ = std::fs::remove_file(&t);
-        "sync-odd"
-    })
+    put_whole(&p, new).map_err(|_| "sync-odd")
 }
 
 /// toml_user FILE : FILE without kit's blocks (what the user wrote), lines
