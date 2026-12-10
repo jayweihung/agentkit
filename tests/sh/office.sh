@@ -141,7 +141,7 @@ check "office patrol: a meeting open the idle window with an agent not replied (
 if [ -n "$PWSH" ]; then
     for c in "patrol" "patrol --json"; do
         # shellcheck disable=SC2086
-        a=$(ok $c 2>&1); b=$(op $c 2>&1)
+        a=$(KIT_RS_AS_BASH=1 ok $c 2>&1); b=$(op $c 2>&1)   # (kit.ps1 as kit before #335)
         check "kit.ps1 office $c with a meeting: the same as kit" '[ -n "$a" ] && [ "$a" = "$b" ]'
     done
 fi
@@ -244,10 +244,10 @@ fi
 u=$(( $(ls "$TD" | sed -n 's/^\([0-9]*\)\.tsv$/\1/p' | sort -n | tail -n 1) + 1 )); m=$(( $(date +%s) - 1200 ))
 printf '%s\tnew\t\t\t問的卡\toffice\n%s\ttake\tdev\tt7\t\t\n%s\treply\t\t\t這個?\tdev\n' $m $m $m > "$TD/$u.tsv"
 age() { awk -F'\t' 'BEGIN { OFS = "\t" } { $1 = $1 - 900 } 1' "$TD/$u.tsv" > "$OF/x" && mv "$OF/x" "$TD/$u.tsv"; }
-out=$(ok patrol --json 2>/dev/null); [ -z "$PWSH" ] || o4=$(op patrol --json 2>/dev/null)
+out=$(ok patrol --json 2>/dev/null); [ -z "$PWSH" ] || { o4=$(op patrol --json 2>/dev/null); o5=$(KIT_RS_AS_BASH=1 ok patrol --json 2>/dev/null); }   # (kit.ps1 as kit before #335)
 : > "$FHC/log"; PATH="$FHC:$PATH" ok patrol --nudge >/dev/null 2>&1; o1=$(grep "#$u\]" "$FHC/log"); : > "$FHC/log"; PATH="$FHC:$PATH" ok patrol --nudge >/dev/null 2>&1; o2=$(grep "#$u\]" "$FHC/log")
 age; PATH="$FHC:$PATH" ok patrol --nudge >/dev/null 2>&1; age; : > "$FHC/log"; PATH="$FHC:$PATH" ok patrol --nudge >/dev/null 2>&1; o3=$(grep "#$u\]" "$FHC/log")
-check "office patrol: your question not answered 10 minutes: why user; --nudge: to whom it went, not again within 10 minutes, nudged twice: to the supervisor" 'printf "%s" "$out" | mj /dev/stdin "assert [x for x in d[\"stuck\"] if x[\"id\"]==$u]==[{\"id\":$u,\"why\":\"user\",\"since\":${m}000,\"text\":\"這個?\",\"nudged\":0,\"escalated\":False}], d" && printf "%s\n" "$o1" | grep -qxE "send --json --queue --key task:$u:patrol --ttl [0-9]+ t7 \[#office #$u\] 巡邏：站長問的話還沒回，現在卡在哪？" && [ -z "$o2" ] && printf "%s\n" "$o3" | grep -qxE "send --json --queue --key task:$u:patrol --ttl [0-9]+ t3 \[#office #$u\] 巡邏：#$u 提醒 dev 2 次都沒動（站長問的話還沒回：這個[?]），請改派或決定" && { [ -z "$PWSH" ] || [ "$o4" = "$out" ]; }'
+check "office patrol: your question not answered 10 minutes: why user; --nudge: to whom it went, not again within 10 minutes, nudged twice: to the supervisor" 'printf "%s" "$out" | mj /dev/stdin "assert [x for x in d[\"stuck\"] if x[\"id\"]==$u]==[{\"id\":$u,\"why\":\"user\",\"since\":${m}000,\"text\":\"這個?\",\"nudged\":0,\"escalated\":False}], d" && printf "%s\n" "$o1" | grep -qxE "send --json --queue --key task:$u:patrol --ttl [0-9]+ t7 \[#office #$u\] 巡邏：站長問的話還沒回，現在卡在哪？" && [ -z "$o2" ] && printf "%s\n" "$o3" | grep -qxE "send --json --queue --key task:$u:patrol --ttl [0-9]+ t3 \[#office #$u\] 巡邏：#$u 提醒 dev 2 次都沒動（站長問的話還沒回：這個[?]），請改派或決定" && { [ -z "$PWSH" ] || [ "$o4" = "$o5" ]; }'
 ( cd "$W" && HC_TERMINAL_ID=t7 AGENTKIT_CONFIG="$OF/conf" "$KIT" task say "$u" --kind reply "回了" ) >/dev/null 2>&1
 check "office patrol: answered (a word from the taker): not listed" 'ok patrol --json 2>/dev/null | mj /dev/stdin "assert all(x[\"id\"]!=$u for x in d[\"stuck\"])"'
 if [ -n "$PWSH" ]; then

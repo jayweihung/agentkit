@@ -100,7 +100,7 @@ rc=1
 EOF
 )
 check "pending add: only it said; pending done (taken back): no one woken; --replaces: the waits move to the new one, a notice, the asker of the old told; a name not waiting: not_found" 'same "$r1" "$x1"'
-if [ -n "$PWSH" ]; then r2=$(rp "$PWSH" -NoProfile -File "$HERE/../windows/kit.ps1"); check "kit.ps1 pending done, --replaces: the same" 'same "$r2" "$r1"'; fi
+if [ -n "$PWSH" ]; then r2=$(KIT_RS_AS_BASH=1 rp "$PWSH" -NoProfile -File "$HERE/../windows/kit.ps1"); check "kit.ps1 pending done, --replaces: the same" 'same "$r2" "$r1"'; fi
 o1=$(kc pending list 2>&1); r1=$?; o2=$(kc pending done 2>&1); o3=$(kc pending answer 2>&1)
 check "kit pending list: as kit pending; a usage error: that subcommand's usage only" '[ $r1 -eq 0 ] && [ "$o2" = "kit: 用法：kit pending done <名字>" ] && case $o3 in "kit: 用法：kit pending answer <名字> <你的回答> "*) ! printf "%s" "$o3" | grep -q "pending add";; *) false;; esac'
 if [ -n "$PWSH" ]; then p2=$(kp pending done 2>&1); p3=$(kp pending answer 2>&1); kp pending list >/dev/null 2>&1; q1=$?; check "kit.ps1 pending list, usage: the same" '[ $q1 -eq 0 ] && [ "$p2" = "$o2" ] && [ "$p3" = "$o3" ]'; fi
