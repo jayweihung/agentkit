@@ -736,11 +736,6 @@ impl Card {
         Some((self.ch.clone(), v))
     }
 
-    /// TASK_AWK's chan (kit channel list, kit status's channels): (channel, state), done ones too; none: no new line
-    pub fn chan(&self) -> Option<(B, B)> {
-        (!self.since.is_empty()).then(|| (self.ch.clone(), self.st.clone()))
-    }
-
     /// TASK_AWK's event (TASK_EVK, TASK_EVKEY), a card of many: some action not done waits for it, not met (a key not a sha: the
     /// whole key); a done card or one with no new line: none
     pub fn waits_on(&self, kd: &[u8], key: &[u8]) -> bool {
