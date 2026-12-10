@@ -367,4 +367,15 @@ x=$(pr "$RS" --status --auto); y=$(pr off --status --auto)
 check "kit push --status --auto: kit-rs says 3 (push-args), bash says how to use it" '[ "$x" = "$y" ] && grep -q "^push-args" "$T/ps.fall"'
 [ -z "${KIT_RS_LOG:-}" ] || cat "$T/ps.fall" >> "$KIT_RS_LOG"
 
+# ---------- kit push --auto (rs/src/push.rs): at most every 10 minutes, the same words; each source sent by unix/kit's kit push ----------
+PA="$T/paconf"; mkdir -p "$PA"; printf 'sources:\n  - %s\n' "$T/none-here" > "$PA/machine.yaml"; : > "$T/pa.fall"
+pa() { ( cd "$T" && AGENTKIT_CONFIG=$PA KIT_RS=$1 KIT_RS_LOG=$T/pa.fall "$KIT" push "${@:2}" 2>&1; echo ".$?" ); }
+er=0; for a in "--auto --force --json" "--auto --json" "--auto" "--auto --force" "--json --auto"; do
+    x=$(pa "$RS" $a); y=$(pa off $a); [ "$x" = "$y" ] || { er=$((er + 1)); printf '  kit push %s:\n%s\n---\n%s\n' "$a" "$x" "$y"; }; done
+x=$(pa "$RS" --auto --json)
+check "kit push --auto: kit-rs the same as bash (throttled, nothing to send, --force)" '[ $er = 0 ] && printf "%s" "$x" | grep -qx "{\"throttled\": true, \"sources\": \[\]}"'
+x=$(pa "$RS" --auto --to x); y=$(pa off --auto --to x)
+check "kit push --auto --to: kit-rs says 3 (push-args), bash says how to use it" '[ "$x" = "$y" ] && grep -q "^push-args" "$T/pa.fall"'
+[ -z "${KIT_RS_LOG:-}" ] || cat "$T/pa.fall" >> "$KIT_RS_LOG"
+
 finish

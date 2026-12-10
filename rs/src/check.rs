@@ -355,6 +355,10 @@ impl Ck {
         }
         Ok(v)
     }
+    /// src_dirs, for the others (its yaml errors in err)
+    pub fn src_dirs_pub(&mut self) -> R<Vec<B>> {
+        self.src_dirs()
+    }
     fn have_machine(&self) -> bool {
         self.machine.is_file()
     }
