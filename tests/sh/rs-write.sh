@@ -57,6 +57,8 @@ t() { printf '%s' $((B0 + $1)); }
 { tl "$(t 50)" new qa t8 "qa 接的卡" ""; tl "$(t 51)" take qa t8 "" ""; tl "$(t 52)" act dev t7 "最後一件" "|"; } > "$TD/5.tsv"
 { tl "$(t 60)" new dev t7 "給遠端的卡" ""; tl "$(t 61)" act dev t7 "給 home/t5" "|home/t5"; tl "$(t 62)" act dev t7 "不是它的" "|"; tl "$(t 63)" reply "" "" "記得要測 Windows" ""; } > "$TD/6.tsv"
 { tl "$(t 80)" new dev t7 "改接的卡" herdr; tl "$(t 81)" take dev t7 "" ""; tl "$(t 82)" act dev t7 "舊做法" "|"; tl "$(t 83)" act dev t7 "接著一" "1|"; tl "$(t 84)" act dev t7 "接著二" "1|qa"; } > "$TD/8.tsv"
+{ tl "$(t 90)" new dev t7 "問答的卡" herdr; tl "$(t 91)" take dev t7 "" ""; tl "$(t 92)" act dev t7 "問一" "|"; tl "$(t 93)" wait dev t7 "ask:t8" "1|"
+  tl "$(t 94)" act dev t7 "問二" "|t9"; tl "$(t 95)" wait dev t7 "ask:t8" "2|"; tl "$(t 96)" act dev t7 "問三" "|"; tl "$(t 97)" wait "" t9 "ask:t8" "3|"; tl "$(t 98)" act qa t8 "它自己的" "|"; } > "$TD/9.tsv"
 H64=$(printf 'x' | { sha256sum 2>/dev/null || shasum -a 256; } | cut -c1-64)
 { tl "$(t 65)" new dev t7 "審檔的卡" ""; tl "$(t 66)" act dev t7 "等審檔" "|"; tl "$(t 67)" wait dev t7 "review:$H64" "1|"; } > "$TD/7.tsv"
 printf 'x' > "$T/files/審.html"
@@ -190,6 +192,10 @@ STEPS=(
 "KIT_TAB=t7|done|1|x|--json"
 "KIT_TAB=t7|done|3|y"
 "KIT_TAB=t7|done|99|y|--proof|x"
+"KIT_TAB=t8|act|9|4|done|--proof|自己的不算回 #152"
+"KIT_TAB=t8|say|9|還在看"
+"KIT_TAB=t8|say|9|給 t9 的|--to|home/t9"
+"KIT_TAB=t8|say|9|給 dev 的|--to|dev,qa"
 )
 ZS=(Asia/Taipei UTC America/Los_Angeles)
 P="$T/wstate"; SB="$T/sb"; SR="$T/sr"; cp -R "$S0" "$SB"; cp -R "$S0" "$SR"

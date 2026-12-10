@@ -6703,34 +6703,22 @@ function Addr-Here([string]$a) { # each <this machine>/<tab> as <tab>, its name 
     $m = (This-Machine) + '/'; ($a.Split(',') | ForEach-Object { if ($_.StartsWith($m, [StringComparison]::Ordinal) -and $_.Length -gt $m.Length) { $_.Substring($m.Length) } else { $_ } }) -join ','
 }
 function Task-Who([string]$n) { (Valid-Name $n) -or (Far-Tab $n) }   # an agent's name, or a tab on another machine (--to, --agent)
-function Task-AskMet([string]$n, [string]$f, [string]$tx, $ht, [string]$ans = '') { # this tab replied on card N (file F): its actions waiting ask:<this agent | <machine>/<tab> | tab>
-    # met (answered, the reply as the note), woken: kit event ask, this card only (as unix/kit's task_ask_met)
+function Task-AskMet([string]$n, [string]$f, [string]$tx, $ht, [string]$ans = '', [string]$to = '') { # this tab replied on card N (file F): its actions waiting ask:<this agent | <machine>/<tab> | tab>
+    # in ANS, else the ones whose waiter (who set the wait, or the action's owner) is in TO, met (answered, the reply as the note), woken: kit event ask, this card only (as unix/kit's task_ask_met; #152 action 64)
     $u = $ht[0]; if ($u.Contains('/')) { $u = $u.Substring($u.LastIndexOf('/') + 1) }
-    $W = @{}
+    $W = @{}; $WA = @{}; $O = @{}; $c = 0
     foreach ($l in [IO.File]::ReadAllLines($f, $Utf8)) { $e = $l.Split("`t"); if ($e.Count -lt 6 -or $e[0] -cnotmatch '^[0-9]+\z') { continue }
-        $j = $e[5].Split('|')[0]
-        if ($e[1] -ceq 'wait') { $W[$j] = if ($e[4].StartsWith('ask:', [StringComparison]::Ordinal)) { $e[4].Substring(4) } else { '' } } elseif ($e[1] -cin 'met', 'actdone') { $W.Remove($j) } }
+        $pp = $e[5].Split('|'); $j = $pp[0]; $jn = [string][long]('0' + ($j -replace '[^0-9]', ''))
+        if ($e[1] -ceq 'act') { $c++; $x = $e[5].Substring($e[5].IndexOf('|') + 1); $O["$c"] = if ($x) { $x } else { $e[3] } }
+        elseif ($e[1] -ceq 'give') { if ($pp.Count -gt 1) { $O[$jn] = $pp[1] } }
+        elseif ($e[1] -ceq 'wait') { $W[$j] = if ($e[4].StartsWith('ask:', [StringComparison]::Ordinal)) { $e[4].Substring(4) } else { '' }; $WA[$jn] = @($e[4], $e[2], $e[3]) } elseif ($e[1] -cin 'met', 'actdone') { $W.Remove($j); $WA.Remove($jn) } }
     $done = @{}
     foreach ($x in $W.Values) { if (-not $x -or $done.ContainsKey($x) -or -not ($x -ceq $ht[1] -or $x -ceq $ht[0] -or $x -ceq $u)) { continue }; $done[$x] = 1
         $nt = if ([Text.Encoding]::UTF8.GetByteCount($tx) -le 200) { $tx } else { '回覆在卡上' }   # (an event's note is short)
+        $w = $ans; if (-not $w -and $to) { $tl = $to.Split(','); $w = @(1..$c | Where-Object { $a = $WA["$_"]; $a -and $a[0] -ceq "ask:$x" -and @($a[1], $a[2], $O["$_"] | Where-Object { $y = $_; @($tl | Where-Object { Cell-Same $y $_ }).Count }).Count }) -join ',' }   # (--to the one waiting: its answer)
         $q = $script:Quiet; $script:Quiet = $true; $old = @($env:KIT_EVENT_CARD, $env:KIT_EVENT_ACTS, $env:KIT_EVENT_PROG); $env:KIT_EVENT_CARD = $n
-        if ($ans) { $env:KIT_EVENT_ACTS = $ans; $rr = 'answered' } else { $env:KIT_EVENT_PROG = '1'; $rr = 'progress' }   # --answers K: those met; else progress (as unix/kit's)
+        if ($w) { $env:KIT_EVENT_ACTS = $w; $rr = 'answered' } else { $env:KIT_EVENT_PROG = '1'; $rr = 'progress' }   # --answers K or --to the waiter: those met; else progress (as unix/kit's)
         try { $null = Cmd-Event @('ask', $x, $rr, '--note', $nt) } catch { } finally { $env:KIT_EVENT_CARD = $old[0]; $env:KIT_EVENT_ACTS = $old[1]; $env:KIT_EVENT_PROG = $old[2]; $script:Quiet = $q } }
-}
-function Task-AskDone([string]$n, [string]$f, [long]$k, [string]$tx, $ht = $null) { # action K on card N (file F) just done: the open actions here waiting ask:<its owner (its --agent,
-    # else the tab that wrote it)> met as an answer, woken: kit event ask, this card only (as unix/kit's task_ask_done; #257)
-    $o = ''; $W = [ordered]@{}; $c = 0
-    foreach ($l in [IO.File]::ReadAllLines($f, $Utf8)) { $e = $l.Split("`t"); if ($e.Count -lt 5 -or $e[0] -cnotmatch '^[0-9]+\z') { continue }
-        $x6 = if ($e.Count -gt 5) { $e[5] } else { '' }; $pp = $x6.Split('|'); $j = [string][long]('0' + ($pp[0] -replace '[^0-9]', ''))
-        if ($e[1] -ceq 'act') { $c++; if ($c -eq $k) { $x = $x6.Substring($x6.IndexOf('|') + 1); $o = if ($x) { $x } else { $e[3] } } }
-        elseif ($e[1] -ceq 'give') { if ($j -ceq "$k" -and $pp.Count -gt 1) { $o = $pp[1] } }
-        elseif ($e[1] -ceq 'wait') { $W[$j] = if ($e[4].StartsWith('ask:', [StringComparison]::Ordinal)) { $e[4].Substring(4) } else { '' } } elseif ($e[1] -cin 'met', 'actdone') { $W.Remove($j) } }
-    $done = @{}
-    foreach ($x in @($W.Values)) { if (-not (Cell-Same $x $o) -or $done.ContainsKey($x)) { continue }; $done[$x] = 1
-        $h0 = if ($ht) { [string]$ht[0] } else { '' }; $h1 = if ($ht) { [string]$ht[1] } else { '' }
-        if (-not ((Cell-Same $x $h0) -or ($h1 -and $x -ceq $h1))) { continue }   # (12/10 #270: another tab closing its action is not its answer)
-        $q = $script:Quiet; $script:Quiet = $true; $old = $env:KIT_EVENT_CARD; $env:KIT_EVENT_CARD = $n
-        try { $null = Cmd-Event @('ask', $x, 'answered', '--note', (Office-Cut "$x 的行動 #$k 做完了：$tx" 200)) } catch { } finally { $env:KIT_EVENT_CARD = $old; $script:Quiet = $q } }
 }
 function Task-SayAct([string]$n, [string]$f, [string]$tx, $ht) { # what was just said on card N (file F) waits for or asks a cell (等 <它> 審|回、請 <它>、給 <它> 審) kit can find
     # (a tab, <machine>/<tab>, an agent or role), not the speaker, with no open action here: an action for it, the words (300 bytes); @(cell, k), else $null (as unix/kit's task_say_act; #257)
@@ -8467,7 +8455,7 @@ function Cmd-Task($rest) { # kit task new|list|show|say|set|take|done|act|meet|s
             Task-Shots $tn[0] $tn[1] 'say' $ht
             $pgs = @(if ($kind -cne 'notice') { Page-Union $script:PG.ToArray() (Page-Find $tx) } else { $script:PG.ToArray() })   # the pages it gives (--page) and names (說明頁 <name>): on the card (#180)
             foreach ($pp in $pgs) { if ($pp -cmatch '^https?://') { Task-Add $tn[1] 'page' $pp '' $ht[1] $ht[0] } elseif ($pp -cmatch '^([a-z0-9][a-z0-9-]+):(/|[A-Za-z]:)') { Task-Add $tn[1] 'page' $pp.Substring($Matches[1].Length + 1) $Matches[1] $ht[1] $ht[0] } else { Task-Add $tn[1] 'page' $pp '' $ht[1] $ht[0] } }
-            if ($kind -ceq 'reply') { Task-AskMet $tn[0] $tn[1] $tx $ht $ans }  # its answer: an action here waiting ask:<it> is met
+            if ($kind -ceq 'reply') { Task-AskMet $tn[0] $tn[1] $tx $ht $ans $to }  # its answer: an action here waiting ask:<it> is met
             $key = if ($script:TaskKey) { $script:TaskKey } else { "task:$($tn[0]):$($script:TaskAt):$(@([IO.File]::ReadAllLines($tn[1], $Utf8)).Count)" }   # hc's key: this line (the same words again are sent again); a patrol: task:N:patrol
             $rv = if ($kind -cin 'notice', 'note' -or $key.EndsWith(':patrol', [StringComparison]::Ordinal)) { '' } else { Task-ReviewMet $tn[0] $tn[1] $tx $(if ($kind -ceq 'hc') { $to } elseif ($ht[1]) { $ht[1] } else { $ht[0] }) }   # "<sha> 給過": who waits review:<sha> woken
             $sent = New-List; $fail = $false; $fb = ''
@@ -8599,7 +8587,6 @@ function Cmd-Task($rest) { # kit task new|list|show|say|set|take|done|act|meet|s
                     if (-not ($kown -and ($kown -ceq $ht[0] -or $kown -ceq $ht[0].Substring($ht[0].IndexOf('/') + 1) -or ($ht[1] -and $kown -ceq $ht[1])))) { Die-C usage "別台的格只能標派給自己的行動：行動 #$k 是 $(if ($kown) { $kown } else { '沒指定給誰' }) 的" }
                 }
                 Task-Add $tn[1] 'actdone' $tx "$k" $ht[1] $ht[0] '' $tp; Task-Full $tn[1] "行動 #$k 的驗證全文：$tpf" '--proof' $ht; Task-Shots $tn[0] $tn[1] "$k" $ht; Task-AutoTake $tn[1] $k $ht $json; Task-Unqueue $tn[0] $tn[1] (@("task:$($tn[0]):act:$k") + @(Task-EvKeys $tn[0] $tn[1] @("$k")))   # (its wake, what it waited for, still queued: not needed now)
-                if (-not $drop) { Task-AskDone $tn[0] $tn[1] $k $tx $ht }
                 $ax = "$($tn[0])#$k"; if (@(Task-Cards 'event' @(Task-Ids) $false 0 '' '' 7200 @('', '', '') @('act', $ax, '')).Count) {   # an action on a card waiting act:<this>: met (#152 action 49: not by a reply; as unix/kit)
                     $sv = @($script:JsonOut, $script:Quiet, $script:WarnOff, $script:DieThrow); $script:JsonOut = $false; $script:Quiet = $true; $script:WarnOff = $true; $script:DieThrow = $true
                     try { $null = Cmd-Event @('act', $ax, $(if ($drop) { 'drop' } else { 'done' }), '--note', (Office-Cut "#$($tn[0]) 行動 #${k}：$tx" 200)) } catch { } finally { $script:JsonOut = $sv[0]; $script:Quiet = $sv[1]; $script:WarnOff = $sv[2]; $script:DieThrow = $sv[3] } }

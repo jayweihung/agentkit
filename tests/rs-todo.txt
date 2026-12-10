@@ -14,7 +14,7 @@ task say|act|new|take|set|done: kit-rs run with no KIT_TAB, HC_TERMINAL_ID or KI
 task act: --agent while this tab's 分工 meeting is open: the meeting settled (meetend, meet_unqueue, split_chan)
 task new: --from-msg (a channel's message quoted on the card, chan_reply)
 task set: sent|reviewed|live, --from, --file, --read, --how, --machine, --tree (task_shas: git, a file's hash)
-task say|act: kit event ask|review|act (task_ask_met, task_review_met, task_ask_done, an act: wait met by a done or drop): kit-rs runs unix/kit's kit event
+task say|act: kit event ask|review|act (task_ask_met, task_review_met, an act: wait met by a done or drop): kit-rs runs unix/kit's kit event
 task done: kit pending done of the card's open questions: kit-rs runs unix/kit's kit pending done
 task meet|goal|shot|stopcheck|page|mine|sendcheck|check-commit: not in kit-rs
 pending add|answer|done: not in kit-rs

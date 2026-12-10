@@ -6140,7 +6140,6 @@ EOF
                 fi
                 TX=$(LC_ALL=C awk -F'\t' -v k="$k" '$1 ~ /^[0-9]+$/ && NF >= 5 && $2 == "act" && ++n == k { print $5; exit }' "$TF")
                 task_add actdone "$TX" "$k" "$H_AGENT" "$H_TAB" "$TPF"; task_full "行動 #${k} 的驗證全文：$TPFULL" --proof; task_shots "$k"; task_autotake "$k"; task_unqueue "task:${TN}:act:${k}" $(task_evkeys "$k")   # (its wake, what it waited for, still queued: not needed now)
-                [ "$p3" = drop ] || task_ask_done "$k"
                 x="$TN#$k"; [ -z "$(TASK_EVK=act TASK_EVKEY=$x task_list event 2>/dev/null)" ] ||   # an action on a card waiting act:<this>: met (#152 action 49: not by a reply)
                     ( JSON_OUT=; QUIET=1; cmd_event act "$x" "$p3" --note "$(office_cut "#${TN} 行動 #${k}：$TX" 200)" ) >/dev/null 2>&1 3>/dev/null </dev/null || :
                 # another tab wrote it and was on this card minutes ago: told at once (12/7: two tabs closed each other's as duplicates)
@@ -8077,8 +8076,9 @@ meet_unqueue() { # meet_unqueue M : meeting M of $TF closed: its question still 
     done
 }
 task_ask_met() { # task_ask_met : this tab replied on card $TN ($TF): its actions waiting ask:<this agent | <machine>/<tab> | tab>: the ones
-    # in $ans (--answers K,...) met (answered, the reply as the note), woken: kit event ask, this card only; none given: progress on each
-    local k n
+    # in $ans (--answers K,...), else the ones whose waiter (who set the wait, or the action's owner) is in $to (--to), met (answered, the reply
+    # as the note), woken: kit event ask, this card only; neither: progress on each (#152 action 64: not met by that cell closing its own actions)
+    local k n w
     for k in $(LC_ALL=C awk -F'\t' -v a="$H_AGENT" -v t="$H_TAB" 'BEGIN { u = t; sub(/^.*\//, "", u) }
         $1 ~ /^[0-9]+$/ && NF >= 5 { split($6, P, "|"); j = P[1] + 0
             if ($2 == "wait") W[j] = index($5, "ask:") == 1 ? substr($5, 5) : ""; else if ($2 == "met" || $2 == "actdone") delete W[j] }
@@ -8086,7 +8086,14 @@ task_ask_met() { # task_ask_met : this tab replied on card $TN ($TF): its action
         n=$TX; [ "$(printf '%s' "$n" | wc -c | tr -d ' ')" -le 200 ] || n="回覆在卡上"   # (an event's note is short)
         # --answers K: those actions answered (woken); a reply without it is progress, kept on the wait, no one woken ("合併了、等部署"
         # woke t1d6 each time for an answer that came hours later, #152)
-        if [ -n "$ans" ]; then ( KIT_EVENT_CARD=$TN; KIT_EVENT_ACTS=$ans; cmd_event ask "$k" answered --note "$n" ) >/dev/null 2>&1 || :
+        w=$ans; [ -n "$w" ] || [ -z "$to" ] || w=$(LC_ALL=C awk -F'\t' -v x="$k" -v to="$to" 'function cs(a, b,  c, d) { c = a; sub(/^[^\/]*\//, "", c); d = b; sub(/^[^\/]*\//, "", d); return a != "" && b != "" && (a == b || c == b || a == d) }
+            function tw(c,  i) { for (i = 1; i <= nt; i++) if (cs(c, T[i])) return 1; return 0 }
+            BEGIN { nt = split(to, T, ",") }
+            $1 ~ /^[0-9]+$/ && NF >= 5 { split($6, P, "|"); j = P[1] + 0
+                if ($2 == "act") { o = $6; sub(/^[^|]*\|/, "", o); O[++n] = o != "" ? o : $4 } else if ($2 == "give") O[j] = P[2]
+                else if ($2 == "wait") { W[j] = ($5 == "ask:" x); A[j] = $3; B[j] = $4 } else if ($2 == "met" || $2 == "actdone") delete W[j] }
+            END { for (j = 1; j <= n; j++) if (W[j] && (tw(A[j]) || tw(B[j]) || tw(O[j]))) printf "%s%s", (c++ ? "," : ""), j }' "$TF")   # (--to the one waiting: its answer)
+        if [ -n "$w" ]; then ( KIT_EVENT_CARD=$TN; KIT_EVENT_ACTS=$w; cmd_event ask "$k" answered --note "$n" ) >/dev/null 2>&1 || :
         else ( KIT_EVENT_CARD=$TN; KIT_EVENT_PROG=1; cmd_event ask "$k" progress --note "$n" ) >/dev/null 2>&1 || :; fi
     done
 }
@@ -8103,18 +8110,6 @@ task_say_act() { # task_say_act : what was just said on card $TN ($TF, $TX) wait
         x=$(LC_ALL=C awk -F'\t' '$1 ~ /^[0-9]+$/ && NF >= 5 && $2 == "act" { n++ } END { print n + 1 }' "$TF")
         ( QUIET=1; JSON_OUT=; cmd_task act "$TN" "$(office_cut "$TX" 300)" --agent "$a" ) >/dev/null 2>&1 3>/dev/null || continue
         AA_TO=$a; AA_K=$x; aa="{\"agent\": $(json_s "$a"), \"k\": $x}"; return 0
-    done
-}
-task_ask_done() { # task_ask_done K : action K on card $TN ($TF) just done: the open actions here waiting ask:<its owner (its --agent, else
-    # the tab that wrote it; t2 and home/t2 the same)> met as an answer, woken (kit event ask, this card only; #257: t2's review done, the author still 等 home/t2 回)
-    local x
-    for x in $(LC_ALL=C awk -F'\t' -v k="$1" 'function sc(a, b) { return a != "" && b != "" && (a == b || substr(a, length(a) - length(b)) == "/" b || substr(b, length(b) - length(a)) == "/" a) }
-        $1 ~ /^[0-9]+$/ && NF >= 5 { split($6, P, "|"); j = P[1] + 0
-            if ($2 == "act" && ++n == k) { o = $6; sub(/^[^|]*\|/, "", o); if (o == "") o = $4 } else if ($2 == "give" && j == k) o = P[2]
-            else if ($2 == "wait") W[j] = index($5, "ask:") == 1 ? substr($5, 5) : ""; else if ($2 == "met" || $2 == "actdone") delete W[j] }
-        END { for (j in W) { x = W[j]; if (sc(x, o) && !s[x]++) print x } }' "$TF"); do
-        cell_same "$x" "${H_TAB:-}" || { [ -n "${H_AGENT:-}" ] && [ "$x" = "$H_AGENT" ]; } || continue   # (12/10 #270: another tab closing its action is not its answer)
-        ( KIT_EVENT_CARD=$TN; cmd_event ask "$x" answered --note "$(office_cut "${x} 的行動 #${1} 做完了：$TX" 200)" ) >/dev/null 2>&1 3>/dev/null || :
     done
 }
 task_review_met() { # task_review_met SPEAKER : what was just said on card $TN ($TF, $TX) names exactly one sha an open action here

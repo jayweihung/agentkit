@@ -1371,7 +1371,7 @@ impl<'a> Run<'a> {
             }
         }
         if kx == b"reply" {
-            self.ask_met(&tx);
+            self.ask_met(&tx, &to);
         }
         let key = {
             let tk = env("TASK_KEY");
@@ -1626,23 +1626,41 @@ impl<'a> Run<'a> {
         v.sort_by(|a, b| b.0.cmp(&a.0).then(a.1.cmp(&b.1)));
         v.into_iter().take(3).map(|x| x.1).collect::<Vec<_>>().join("、".as_bytes())
     }
-    /// task_ask_met : this tab replied: its actions here waiting ask:<it> met (--answers K: those), or progress on each
-    fn ask_met(&self, tx: &[u8]) {
+    /// task_ask_met TO : this tab replied: its actions here waiting ask:<it> met (--answers K: those; else --to the one waiting: its
+    /// actions), or progress on each (#152 action 64)
+    fn ask_met(&self, tx: &[u8], to: &[u8]) {
         let d = self.data();
         let u = last_part(&self.htab).to_vec();
         let mut w: std::collections::BTreeMap<i64, B> = Default::default();
+        // each action's owner (its --agent, else the tab that wrote it), each open wait's (text, agent, tab)
+        let (mut o, mut wa): (Vec<B>, std::collections::BTreeMap<i64, (B, B, B)>) = (vec![B::new()], Default::default());
         for l in lines(&d) {
             let (f, ok) = fields(l);
             if !ok {
                 continue;
             }
-            let Some(j) = k0(pbar(fd(&f, 5), 1)) else { continue };
+            let e = fd(&f, 5);
+            let jj = k0(pbar(e, 1));
+            if f[1] == b"act" {
+                let x = after_bar(e);
+                o.push(if x.is_empty() { f[3].to_vec() } else { x.to_vec() });
+            } else if f[1] == b"give" {
+                let j = jj.unwrap_or(0);
+                if j >= 0 && (j as usize) < o.len() {
+                    o[j as usize] = pbar(e, 2).to_vec();
+                }
+            }
+            let Some(j) = jj else { continue };
             if f[1] == b"wait" {
                 w.insert(j, f[4].strip_prefix(b"ask:").map(|x| x.to_vec()).unwrap_or_default());
+                wa.insert(j, (f[4].to_vec(), f[2].to_vec(), f[3].to_vec()));
             } else if f[1] == b"met" || f[1] == b"actdone" {
                 w.remove(&j);
+                wa.remove(&j);
             }
         }
+        let tl: Vec<&[u8]> = to.split(|&c| c == b',').collect();
+        let tw = |c: &[u8]| tl.iter().any(|t| cell_same(c, t));
         let mut seen: Vec<B> = Vec::new();
         for x in w.into_values() {
             if !x.is_empty() && (x == self.hagent || x == self.htab || x == u) && !seen.contains(&x) {
@@ -1651,8 +1669,19 @@ impl<'a> Run<'a> {
         }
         for k in seen {
             let note: B = if tx.len() <= 200 { tx.to_vec() } else { "回覆在卡上".into() };
-            if !self.ans.is_empty() {
-                self.event(&[b"ask", &k, b"answered", b"--note", &note], &[("KIT_EVENT_CARD", &self.tn), ("KIT_EVENT_ACTS", &self.ans)]);
+            let mut ws = self.ans.clone();
+            if ws.is_empty() && !to.is_empty() {
+                // (--to the one waiting: its answer)
+                let mut v: Vec<B> = Vec::new();
+                for (j, (x, a, b)) in &wa {
+                    if *j >= 1 && (*j as usize) < o.len() && *x == bb!("ask:", k) && (tw(a) || tw(b) || tw(&o[*j as usize])) {
+                        v.push(n(*j));
+                    }
+                }
+                ws = v.join(&b","[..]);
+            }
+            if !ws.is_empty() {
+                self.event(&[b"ask", &k, b"answered", b"--note", &note], &[("KIT_EVENT_CARD", &self.tn), ("KIT_EVENT_ACTS", &ws)]);
             } else {
                 self.event(&[b"ask", &k, b"progress", b"--note", &note], &[("KIT_EVENT_CARD", &self.tn), ("KIT_EVENT_PROG", b"1")]);
             }
@@ -2075,9 +2104,6 @@ impl<'a> Run<'a> {
         let mut keys = vec![bb!("task:", self.tn, ":act:", n(k))];
         keys.extend(self.evkeys(&[k], false));
         self.unqueue(&keys);
-        if !drop {
-            self.ask_done(k, &tx);
-        }
         // an action on a card waiting act:<this>: met (kit event act, not by a reply)
         let x = bb!(self.tn, "#", n(k));
         if crate::Kit::from_env().task_files().iter().any(|(id, d)| Card::from_bytes(id, d).waits_on(b"act", &x)) {
@@ -2289,57 +2315,6 @@ impl<'a> Run<'a> {
             self.say(bb!("  這張卡還沒人接：記成 ", w, " 接（做它的行動）"));
         }
         Ok(())
-    }
-    /// task_ask_done K : action K just done: the open actions waiting ask:<its owner> met as an answer
-    fn ask_done(&self, k: i64, tx: &[u8]) {
-        let d = self.data();
-        let (mut c, mut o) = (0, B::new());
-        let mut w: std::collections::BTreeMap<i64, B> = Default::default();
-        for l in lines(&d) {
-            let (f, ok) = fields(l);
-            if !ok {
-                continue;
-            }
-            let e = fd(&f, 5);
-            let j = k0(pbar(e, 1));
-            match f[1] {
-                b"act" => {
-                    c += 1;
-                    if c == k {
-                        o = after_bar(e).to_vec();
-                        if o.is_empty() {
-                            o = f[3].to_vec();
-                        }
-                    }
-                }
-                b"give" if j == Some(k) => o = pbar(e, 2).to_vec(),
-                b"wait" => {
-                    if let Some(j) = j {
-                        w.insert(j, f[4].strip_prefix(b"ask:").map(|x| x.to_vec()).unwrap_or_default());
-                    }
-                }
-                b"met" | b"actdone" => {
-                    if let Some(j) = j {
-                        w.remove(&j);
-                    }
-                }
-                _ => {}
-            }
-        }
-        let sc = |a: &[u8], b: &[u8]| !a.is_empty() && !b.is_empty() && (a == b || a.ends_with(&bb!("/", b)) || b.ends_with(&bb!("/", a)));
-        let mut seen: Vec<B> = Vec::new();
-        for x in w.into_values() {
-            if sc(&x, &o) && !seen.contains(&x) {
-                seen.push(x);
-            }
-        }
-        for x in seen {
-            if !(cell_same(&x, &self.htab) || (!self.hagent.is_empty() && x == self.hagent)) {
-                continue;
-            }
-            let note = office_cut(&bb!(x, " 的行動 #", n(k), " 做完了：", tx), 200);
-            self.event(&[b"ask", &x, b"answered", b"--note", &note], &[("KIT_EVENT_CARD", &self.tn)]);
-        }
     }
 
     // ---------- kit task new, take, set, done ----------
