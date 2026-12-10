@@ -37,6 +37,8 @@ pub mod tabs;
 pub mod agents;
 pub mod open;
 pub mod sync;
+pub mod sync_dirs;
+pub mod sync_ver;
 pub mod sync_blocks;
 pub mod sync_cmcp;
 pub mod sync_codex;

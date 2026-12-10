@@ -190,3 +190,45 @@ pub fn hook_main(a: &[B]) -> i32 {
     tab_session(&Sh::new(k.conf.clone()));
     0
 }
+
+/// kit-rs sync-want : unix/kit's wanted (required, then added but not removed), a line each; 3: bash's (a yaml error: bash says it)
+pub fn want_main() -> i32 {
+    let mut ck = crate::check::Ck::from_env();
+    let Ok(v) = ck.wanted() else { return crate::task_w::fallback("sync-odd") };
+    if !ck.err.is_empty() {
+        return crate::task_w::fallback("sync-odd");
+    }
+    let o: B = v.iter().flat_map(|x| [x.as_slice(), b"\n"].concat()).collect();
+    crate::sh::put(false, &o);
+    0
+}
+
+/// kit-rs sync-compact : unix/kit's team_compact (kit.yaml compact: N, the first source that has one, 1 to 99; another value said)
+pub fn compact_main() -> i32 {
+    let mut ck = crate::check::Ck::from_env();
+    let Ok(ds) = ck.src_dirs_pub() else { return crate::task_w::fallback("sync-odd") };
+    let mut v: Option<B> = None;
+    for d in ds {
+        for x in ck.yget(&[d.as_slice(), b"/kit.yaml"].concat(), b"compact") {
+            // awk 'NF { print; exit }' (every source still read: its yaml errors said)
+            if v.is_none() && x.iter().any(|c| !matches!(c, b' ' | b'\t')) {
+                v = Some(x);
+            }
+        }
+    }
+    if !ck.err.is_empty() {
+        return crate::task_w::fallback("sync-odd");
+    }
+    let Some(v) = v else { return 0 };
+    let ok = match v.as_slice() {
+        [a] => (b'1'..=b'9').contains(a),
+        [a, b] => (b'1'..=b'9').contains(a) && b.is_ascii_digit(),
+        _ => false,
+    };
+    if ok {
+        crate::sh::put(false, &[v.as_slice(), b"\n"].concat());
+    } else {
+        crate::sh::put(true, &["kit: kit.yaml 的 compact 要是 1 到 99 的整數（對話用到幾 % 就壓縮），".as_bytes(), &v, " 不算：kit 不動各工具的設定\n".as_bytes()].concat());
+    }
+    0
+}

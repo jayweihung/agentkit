@@ -24,7 +24,7 @@ fn tab_null(s: &[u8]) -> B {
     }
 }
 /// a word bash's for x in $(…) would split or glob
-fn odd_word(x: &[u8]) -> bool {
+pub(crate) fn odd_word(x: &[u8]) -> bool {
     x.iter().any(|c| b" \t\n*?[".contains(c))
 }
 /// the stop of a command: "kit: M" on stderr (and, --json, its error on stdout), exit 1
@@ -37,7 +37,7 @@ fn die(json: bool, code: &str, m: &[u8]) -> i32 {
 }
 
 /// fm_of FILE : yaml.awk's frontmatter lines, and whether it read them all (its exit 0)
-fn fm_of(f: &[u8]) -> (Vec<B>, bool) {
+pub(crate) fn fm_of(f: &[u8]) -> (Vec<B>, bool) {
     match std::fs::read(bp(f)) {
         Ok(d) => {
             let (l, e) = yaml(f, &d, true);
@@ -47,7 +47,7 @@ fn fm_of(f: &[u8]) -> (Vec<B>, bool) {
     }
 }
 /// fm_val FM KEY : KEY's values
-fn fm_val(fm: &[B], k: &[u8]) -> Vec<B> {
+pub(crate) fn fm_val(fm: &[B], k: &[u8]) -> Vec<B> {
     let (a, b) = (cat(&[k, b"\t"]), cat(&[k, b"[]\t"]));
     fm.iter().filter_map(|l| if l.starts_with(&a) { Some(l[a.len()..].to_vec()) } else if l.starts_with(&b) { Some(l[b.len()..].to_vec()) } else { None }).collect()
 }

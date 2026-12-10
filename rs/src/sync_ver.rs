@@ -1,0 +1,402 @@
+//! kit sync's version record (unix/kit's ver_record, ver_targets, ver_scan's working-tree ids, mtimes): after kit wrote the
+//! tools' files, state.tsv's "ver" lines ("dir:<folder>:ver" for a folder's own) for what each tool has now, as bash writes
+//! them. Git is asked what bash asks it (ls-tree, ls-files, diff, hash-object). A path git quotes, a name bash would split
+//! or glob, a machine.yaml with an error: exit 3 (bash's).
+use crate::card::B;
+use crate::check::Ck;
+use crate::sync_dirs::{bp, dir_items, dirs_registered, words};
+use crate::sync_files::{records, Paths, BEGIN_MARK, TOML_BEGIN};
+use std::collections::{HashMap, HashSet};
+use std::process::{Command, Stdio};
+
+type R<T> = Result<T, &'static str>;
+const DIRS: [&str; 5] = ["rules", "skills", "mcp", "agents", "plugins"];
+
+fn cat(a: &[&[u8]]) -> B {
+    a.concat()
+}
+fn has(s: &[u8], t: &[u8]) -> bool {
+    crate::sh::index_of(s, t).is_some()
+}
+/// git -C DIR ARGS... (stdin: IN), its output; None: it failed
+fn git(d: &[u8], a: &[&str], input: Option<&[u8]>) -> Option<B> {
+    let mut c = Command::new("git");
+    c.arg("-C").arg(bp(d)).args(a).stderr(Stdio::null()).stdout(Stdio::piped());
+    c.stdin(if input.is_some() { Stdio::piped() } else { Stdio::null() });
+    let mut ch = c.spawn().ok()?;
+    if let Some(i) = input {
+        use std::io::Write;
+        let mut si = ch.stdin.take()?;
+        let i = i.to_vec();
+        std::thread::spawn(move || {
+            let _ = si.write_all(&i);
+        });
+    }
+    let o = ch.wait_with_output().ok()?;
+    o.status.success().then_some(o.stdout)
+}
+/// git's lines; a path it quoted (a blank, quote or control byte in it): Err
+fn glines(o: &[u8], path_at: usize) -> R<Vec<Vec<B>>> {
+    let mut v = Vec::new();
+    for l in records(o) {
+        let f: Vec<B> = l.split(|&c| c == b'\t').map(|x| x.to_vec()).collect();
+        if f.get(path_at).is_some_and(|p| p.first() == Some(&b'"')) {
+            return Err("sync-odd");
+        }
+        v.push(f);
+    }
+    Ok(v)
+}
+
+/// VER_KEY's key(P): its kind:name and its path in the item's folder ("" for a one-file item); None: not part of an item
+fn key(p: &[u8]) -> Option<(B, B)> {
+    let a: Vec<&[u8]> = p.split(|&c| c == b'/').collect();
+    let n = a.len();
+    let (k, rel): (B, B) = if n == 2 && a[0] == b"rules" && a[1].ends_with(b".md") {
+        (cat(&[b"rule:", &a[1][..a[1].len() - 3]]), B::new())
+    } else if n == 2 && a[0] == b"agents" && a[1].ends_with(b".md") {
+        (cat(&[b"agent:", &a[1][..a[1].len() - 3]]), B::new())
+    } else if n == 2 && a[0] == b"mcp" && a[1].ends_with(b".yaml") {
+        (cat(&[b"mcp:", &a[1][..a[1].len() - 5]]), B::new())
+    } else if n >= 3 && (a[0] == b"skills" || a[0] == b"plugins") {
+        let kind: &[u8] = if a[0] == b"skills" { b"skill:" } else { b"plugin:" };
+        (cat(&[kind, a[1]]), p[(a[0].len() + a[1].len() + 2).min(p.len())..].to_vec())
+    } else {
+        return None;
+    };
+    let ds = rel == b".DS_Store" || rel.ends_with(b"/.DS_Store");
+    let pyc = rel.starts_with(b"__pycache__/") || has(&rel, b"/__pycache__/") || rel.ends_with(b".pyc") || rel.ends_with(b".pyo");
+    (!ds && !pyc).then_some((k, rel))
+}
+
+/// ver_scan DIR, the part ver_record reads: each item's working-tree id (wtid)
+fn wtids(d: &[u8]) -> R<HashMap<B, B>> {
+    let dirs: Vec<&str> = DIRS.to_vec();
+    let qa = |a: &[&str]| -> Vec<String> { ["-c", "core.quotePath=false"].iter().chain(a).chain(["--"].iter()).chain(dirs.iter()).map(|s| s.to_string()).collect() };
+    let run = |a: Vec<String>| -> Option<B> { git(d, &a.iter().map(|s| s.as_str()).collect::<Vec<_>>(), None) };
+    let g = git(d, &["rev-parse", "-q", "--verify", "HEAD"], None).is_some();
+    let mut rows: Vec<(u8, B, B)> = Vec::new(); // (R|I|W, blob, path)
+    let mut dirty: HashSet<B> = HashSet::new();
+    let mut wt: Vec<B> = Vec::new();
+    if g {
+        let mut rf = "HEAD".to_string();
+        if let Some(u) = git(d, &["rev-parse", "-q", "--verify", "@{upstream}"], None) {
+            let u = String::from_utf8_lossy(&u).trim_end().to_string();
+            if git(d, &["merge-base", "--is-ancestor", "HEAD", &u], None).is_some() {
+                rf = u;
+            }
+        }
+        for f in glines(&run(qa(&["ls-tree", "-r", &rf])).unwrap_or_default(), 1)? {
+            let m: Vec<&[u8]> = f[0].split(|&c| c == b' ').collect();
+            rows.push((b'R', m.get(2).map(|x| x.to_vec()).unwrap_or_default(), f.get(1).cloned().unwrap_or_default()));
+        }
+        for f in glines(&run(qa(&["ls-files", "-s"])).unwrap_or_default(), 1)? {
+            let m: Vec<&[u8]> = f[0].split(|&c| c == b' ').collect();
+            rows.push((b'I', m.get(1).map(|x| x.to_vec()).unwrap_or_default(), f.get(1).cloned().unwrap_or_default()));
+        }
+        let mut ch = run(qa(&["diff", "--name-only", "--relative", "HEAD"])).unwrap_or_default();
+        ch.extend(run(qa(&["ls-files", "-o", "--exclude-standard"])).unwrap_or_default());
+        for f in glines(&ch, 0)? {
+            if let Some((k, _)) = key(&f[0]) {
+                dirty.insert(k);
+            }
+        }
+        let mut dp: Vec<String> = Vec::new();
+        for k in &dirty {
+            // awk -F: $1, $2 (a name with : in it: its first part, as bash's)
+            let f: Vec<&[u8]> = k.split(|&c| c == b':').collect();
+            let n = String::from_utf8_lossy(f.get(1).copied().unwrap_or(b"")).into_owned();
+            dp.push(match f[0] {
+                b"rule" => format!("rules/{n}.md"),
+                b"agent" => format!("agents/{n}.md"),
+                b"mcp" => format!("mcp/{n}.yaml"),
+                x => format!("{}s/{n}", String::from_utf8_lossy(x)),
+            });
+        }
+        if dp.iter().any(|x| x.bytes().any(|c| b" \t\n*?[".contains(&c))) {
+            return Err("sync-odd"); // ($dp unquoted: bash splits and globs it)
+        }
+        dp.sort();
+        if !dp.is_empty() {
+            let mut a: Vec<String> = ["-c", "core.quotePath=false", "ls-files", "-co", "--exclude-standard", "--"].iter().map(|s| s.to_string()).collect();
+            a.extend(dp);
+            for f in glines(&run(a).unwrap_or_default(), 0)? {
+                wt.push(f[0].clone());
+            }
+            wt.sort();
+            wt.dedup();
+        }
+    } else {
+        // cd DIR && find rules skills mcp agents plugins -type f | LC_ALL=C sort
+        fn walk(base: &std::path::Path, rel: &[u8], out: &mut Vec<B>) {
+            let Ok(rd) = std::fs::read_dir(base.join(bp(rel))) else { return };
+            for e in rd.flatten() {
+                let Ok(t) = e.file_type() else { continue };
+                let r = cat(&[rel, b"/", &e.file_name().into_encoded_bytes()]);
+                if t.is_dir() {
+                    walk(base, &r, out);
+                } else if t.is_file() {
+                    out.push(r);
+                }
+            }
+        }
+        for x in DIRS {
+            let p = bp(&cat(&[d, b"/", x.as_bytes()]));
+            if std::fs::symlink_metadata(&p).is_ok_and(|m| m.is_dir()) {
+                walk(&bp(d), x.as_bytes(), &mut wt);
+            } else if std::fs::symlink_metadata(&p).is_ok_and(|m| m.is_file()) {
+                wt.push(x.as_bytes().to_vec());
+            }
+        }
+        wt.sort();
+    }
+    let wt2: Vec<B> = wt.into_iter().filter(|p| bp(&cat(&[d, b"/", p])).is_file()).collect();
+    if wt2.iter().any(|p| p.contains(&b'\n')) {
+        return Err("sync-odd");
+    }
+    if !wt2.is_empty() {
+        let inp: B = wt2.iter().flat_map(|p| cat(&[p, b"\n"])).collect();
+        let h = git(d, &["hash-object", "--stdin-paths"], Some(&inp)).ok_or("sync-odd")?;
+        let h: Vec<&[u8]> = records(&h);
+        if h.len() != wt2.len() {
+            return Err("sync-odd");
+        }
+        for (b, p) in h.into_iter().zip(wt2) {
+            rows.push((b'W', b.to_vec(), p));
+        }
+    }
+    // one-file items: their blob's; a skill's or plugin's: the blob of its listing ("blob REL" lines, as the rows come)
+    let mut id: HashMap<(u8, B), B> = HashMap::new();
+    let mut ks: HashSet<B> = HashSet::new();
+    let mut order: Vec<(u8, B)> = Vec::new();
+    let mut ls: HashMap<(u8, B), B> = HashMap::new();
+    for (t, b, p) in &rows {
+        let Some((k, rel)) = key(p) else { continue };
+        ks.insert(k.clone());
+        if rel.is_empty() {
+            id.insert((*t, k), b[..b.len().min(8)].to_vec());
+        } else {
+            let e = ls.entry((*t, k.clone())).or_insert_with(|| {
+                order.push((*t, k));
+                B::new()
+            });
+            e.extend_from_slice(&cat(&[b, b" ", &rel, b"\n"]));
+        }
+    }
+    if !order.is_empty() {
+        let tmp = std::env::temp_dir().join(format!("kit-ver.rs{}", std::process::id()));
+        std::fs::create_dir_all(&tmp).map_err(|_| "sync-odd")?;
+        let mut inp = B::new();
+        for (i, o) in order.iter().enumerate() {
+            let f = tmp.join(format!("l{}", i + 1));
+            let _ = std::fs::write(&f, &ls[o]);
+            inp.extend_from_slice(&cat(&[f.as_os_str().as_encoded_bytes(), b"\n"]));
+        }
+        let h = git(b".", &["hash-object", "--no-filters", "--stdin-paths"], Some(&inp));
+        let _ = std::fs::remove_dir_all(&tmp);
+        let h = h.ok_or("sync-odd")?;
+        for (o, x) in order.into_iter().zip(records(&h)) {
+            id.insert(o, x[..x.len().min(8)].to_vec());
+        }
+    }
+    let mut w = HashMap::new();
+    for k in ks {
+        let t = if !g || dirty.contains(&k) { b'W' } else { b'I' };
+        let v = id.get(&(t, k.clone())).cloned().unwrap_or_default();
+        w.insert(k, v);
+    }
+    Ok(w)
+}
+
+/// ver_targets : what each tool has from kit, (verkind, tool:kind:name, mark, file)
+fn targets(ck: &mut Ck, p: &Paths, st: &[u8]) -> R<Vec<[B; 4]>> {
+    let (cx, om) = (p.has_codex(), p.has_omp());
+    let pr = cat(&[&p.conf, b"/plugins"]);
+    let mut o: Vec<[B; 4]> = Vec::new();
+    for l in records(st) {
+        let f: Vec<&[u8]> = l.split(|&c| c == b'\t').collect();
+        let (f2, f3) = (f.get(1).copied().unwrap_or(b""), f.get(2).copied().unwrap_or(b""));
+        let (mut k, mut s): (&[u8], &[u8]) = (f[0], b"");
+        if let Some(r) = f[0].strip_prefix(b"dir:") {
+            let i = r.iter().rposition(|&c| c == b':');
+            match i {
+                Some(i) => {
+                    s = &r[..i];
+                    k = &r[i + 1..];
+                }
+                None => {
+                    // match() found nothing: RSTART 0, k the whole of it, s ""
+                    k = r;
+                }
+            }
+        }
+        let v = if s.is_empty() { b"ver".to_vec() } else { cat(&[b"dir:", s, b":ver"]) };
+        let mut out = |t: &[u8], kk: &[u8], m: &[u8], path: B| o.push([v.clone(), cat(&[t, b":", kk, b":", f2]), m.to_vec(), path]);
+        match k {
+            b"skill" => out(b"claude", b"skill", f3, cat(&[&if s.is_empty() { cat(&[&p.claude_dir, b"/skills"]) } else { cat(&[s, b"/.claude/skills"]) }, b"/", f2])),
+            b"skill.agents" => {
+                let path = cat(&[&if s.is_empty() { cat(&[&p.home, b"/.agents/skills"]) } else { cat(&[s, b"/.agents/skills"]) }, b"/", f2]);
+                if cx {
+                    out(b"codex", b"skill", f3, path.clone());
+                }
+                if om {
+                    out(b"omp", b"skill", f3, path);
+                }
+            }
+            b"mcp" => {
+                out(b"claude", b"mcp", b"=", if s.is_empty() { p.claude_json.clone() } else { cat(&[s, b"/.mcp.json"]) });
+                if !s.is_empty() && om {
+                    out(b"omp", b"mcp", b"=", cat(&[s, b"/.mcp.json"]));
+                }
+            }
+            b"mcp.omp" if s.is_empty() => out(b"omp", b"mcp", b"=", cat(&[&p.omp_dir, b"/mcp.json"])),
+            b"mcp.claude" if s.is_empty() => out(b"claude", b"mcp", b"=", cat(&[&pr, b"/", f3, b"/.mcp.json"])),
+            b"plugin.claude" | b"plugin.codex" | b"plugin.omp" => out(&k[7..], b"plugin", f3, cat(&[&pr, b"/", f2])),
+            _ => {}
+        }
+    }
+    let w = ck.wanted()?;
+    let of = |pre: &[u8]| -> Vec<B> { w.iter().filter_map(|x| x.strip_prefix(pre).map(|y| y.to_vec())).collect() };
+    for n in words(&of(b"rule:"))? {
+        o.push([b"ver".to_vec(), cat(&[b"claude:rule:", &n]), b"=".to_vec(), cat(&[&p.claude_dir, b"/CLAUDE.md"])]);
+        if cx {
+            o.push([b"ver".to_vec(), cat(&[b"codex:rule:", &n]), b"=".to_vec(), cat(&[&p.codex_dir, b"/AGENTS.md"])]);
+        }
+        if om {
+            o.push([b"ver".to_vec(), cat(&[b"omp:rule:", &n]), b"=".to_vec(), cat(&[&p.omp_dir, b"/AGENTS.md"])]);
+        }
+    }
+    if cx {
+        for n in words(&of(b"mcp:"))? {
+            o.push([b"ver".to_vec(), cat(&[b"codex:mcp:", &n]), b"=".to_vec(), cat(&[&p.codex_dir, b"/config.toml"])]);
+        }
+    }
+    let marked = |f: &[u8], m: &[u8]| std::fs::read(bp(f)).is_ok_and(|d| has(&d, m));
+    for d in dirs_registered(&p.conf) {
+        if !bp(&d).is_dir() {
+            continue;
+        }
+        let v = cat(&[b"dir:", &d, b":ver"]);
+        for k in words(&dir_items(ck, &p.conf, &d)?)? {
+            let n = &k[k.iter().position(|&c| c == b':').map_or(0, |i| i + 1)..];
+            if k.starts_with(b"rule:") {
+                let (c, a) = (cat(&[&d, b"/CLAUDE.md"]), cat(&[&d, b"/AGENTS.md"]));
+                if marked(&c, BEGIN_MARK) {
+                    o.push([v.clone(), cat(&[b"claude:rule:", n]), b"=".to_vec(), c]);
+                }
+                if !marked(&a, BEGIN_MARK) {
+                    continue;
+                }
+                if cx {
+                    o.push([v.clone(), cat(&[b"codex:rule:", n]), b"=".to_vec(), a.clone()]);
+                }
+                if om {
+                    o.push([v.clone(), cat(&[b"omp:rule:", n]), b"=".to_vec(), a]);
+                }
+            } else if k.starts_with(b"mcp:") {
+                let t = cat(&[&d, b"/.codex/config.toml"]);
+                if marked(&t, TOML_BEGIN) {
+                    o.push([v.clone(), cat(&[b"codex:mcp:", n]), b"=".to_vec(), t]);
+                }
+            }
+        }
+    }
+    Ok(o)
+}
+
+fn ver_row(f0: &[u8]) -> bool {
+    f0 == b"ver" || (f0.starts_with(b"dir:") && f0.ends_with(b":ver") && f0.len() >= 8)
+}
+
+/// ver_record
+fn record() -> R<()> {
+    let p = Paths::from_env();
+    let stf = bp(&cat(&[&p.conf, b"/state.tsv"]));
+    let Ok(st) = std::fs::read(&stf) else { return Ok(()) };
+    let mut ck = Ck::from_env();
+    let mut old: HashMap<(B, B), B> = HashMap::new();
+    let mut any_old = false;
+    for l in records(&st) {
+        let f: Vec<&[u8]> = l.split(|&c| c == b'\t').collect();
+        if ver_row(f[0]) {
+            any_old = true;
+            let k = (f[0].to_vec(), f.get(1).map(|x| x.to_vec()).unwrap_or_default());
+            old.insert(k, f.get(2).map(|x| x.to_vec()).unwrap_or_default()); // (awk's: the last one)
+        }
+    }
+    let first = !any_old;
+    let rows = targets(&mut ck, &p, &st)?;
+    // what each item's version is: its source's working tree (the first source that has it), rules and MCP: kit's copy
+    let mut w: HashMap<B, B> = HashMap::new();
+    for d in ck.src_dirs_pub()? {
+        for (k, v) in wtids(&d)? {
+            w.entry(k).or_insert(v);
+        }
+    }
+    let store = cat(&[&p.conf, b"/store"]);
+    for (sub, ext, kind) in [(&b"rules"[..], &b".md"[..], &b"rule"[..]), (b"mcp", b".yaml", b"mcp")] {
+        let mut fs: Vec<B> = std::fs::read_dir(bp(&cat(&[&store, b"/", sub]))).into_iter().flatten().flatten()
+            .map(|e| e.file_name().into_encoded_bytes()).filter(|n| n.ends_with(ext) && n.first() != Some(&b'.')).collect();
+        fs.sort();
+        for n in fs {
+            let f = cat(&[&store, b"/", sub, b"/", &n]);
+            if !bp(&f).is_file() {
+                continue;
+            }
+            let Some(h) = git(b".", &["hash-object", "--", &String::from_utf8_lossy(&f)], None) else { continue };
+            let base = &n[..n.iter().rposition(|&c| c == b'.').unwrap_or(n.len())];
+            w.insert(cat(&[kind, b":", base]), h[..h.len().min(8)].to_vec());
+        }
+    }
+    if ck.err.len() > 0 {
+        return Err("sync-odd");
+    }
+    let mut mt: HashMap<B, i64> = HashMap::new();
+    if first {
+        use crate::os::MetadataExt;
+        for r in &rows {
+            if let Ok(m) = std::fs::symlink_metadata(bp(&r[3])) {
+                mt.insert(r[3].clone(), m.mtime());
+            }
+        }
+    }
+    let now = crate::sh::Sh::new(crate::Kit::from_env().conf).now();
+    let mut done: HashSet<(B, B)> = HashSet::new();
+    let mut new = B::new();
+    for [v, t, m, f] in rows {
+        if !done.insert((v.clone(), t.clone())) {
+            continue;
+        }
+        let k = &t[t.iter().position(|&c| c == b':').map_or(0, |i| i + 1)..];
+        let Some(wk) = w.get(k).filter(|x| !x.is_empty()) else { continue };
+        if let Some(o) = old.get(&(v.clone(), t.clone())) {
+            let of: Vec<&[u8]> = o.split(|c| matches!(c, b' ' | b'\t' | b'\n')).filter(|x| !x.is_empty()).collect();
+            if (m == b"=" && of.first().copied() == Some(wk.as_slice())) || (m != b"=" && of.get(2).copied().unwrap_or(b"") == m.as_slice()) {
+                new.extend_from_slice(&cat(&[&v, b"\t", &t, b"\t", o, b"\n"]));
+                continue;
+            }
+        }
+        let at = mt.get(&f).copied().filter(|_| first).unwrap_or(now);
+        new.extend_from_slice(&cat(&[&v, b"\t", &t, b"\t", wk, b" ", at.to_string().as_bytes(), b" ", &m, b"\n"]));
+    }
+    let mut out = B::new();
+    for l in records(&st) {
+        let f0 = &l[..l.iter().position(|&c| c == b'\t').unwrap_or(l.len())];
+        if !ver_row(f0) {
+            out.extend_from_slice(&cat(&[l, b"\n"]));
+        }
+    }
+    out.extend_from_slice(&new);
+    if !crate::items::State(stf).put(&out) {
+        return Err("sync-odd");
+    }
+    Ok(())
+}
+
+/// kit-rs ver-record : 0 done; 3: bash's (nothing written)
+pub fn main() -> i32 {
+    match record() {
+        Ok(()) => 0,
+        Err(c) => crate::task_w::fallback(c),
+    }
+}

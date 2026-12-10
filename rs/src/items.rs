@@ -178,9 +178,13 @@ impl State {
         if let Some(v) = v {
             o.extend_from_slice(&cat(&[k, b"\t", n, b"\t", v, b"\n"]));
         }
+        self.put(&o)
+    }
+    /// the whole of state.tsv: a temporary file renamed onto it
+    pub fn put(&self, o: &[u8]) -> bool {
         crate::sync_files::clear_tmp(&self.0, b".rs");
         let t = PathBuf::from(format!("{}.rs{}", self.0.display(), std::process::id()));
-        let ok = std::fs::write(&t, &o).is_ok() && std::fs::rename(&t, &self.0).is_ok();
+        let ok = std::fs::write(&t, o).is_ok() && std::fs::rename(&t, &self.0).is_ok();
         if ok {
             crate::sync_files::wrote();
         }

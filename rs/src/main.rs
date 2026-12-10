@@ -93,6 +93,15 @@ fn main() {
     if raw.len() == 1 && raw[0] == b"sync-claude-mcp" {
         std::process::exit(kit_rs::sync_cmcp::main()); // kit sync's MCP for Claude: kit's plugin or ~/.claude.json (sync_cmcp.rs), for unix/kit's apply_claude
     }
+    if raw.len() == 1 && raw[0] == b"ver-record" {
+        std::process::exit(kit_rs::sync_ver::main()); // kit sync's version record in state.tsv (sync_ver.rs), for unix/kit's ver_record
+    }
+    if raw.len() == 1 && raw[0] == b"sync-want" {
+        std::process::exit(kit_rs::sync::want_main()); // kit sync's wanted (items.rs), for unix/kit's wanted
+    }
+    if raw.len() == 1 && raw[0] == b"sync-compact" {
+        std::process::exit(kit_rs::sync::compact_main()); // kit sync's team_compact, for unix/kit's team_compact
+    }
     if raw.len() == 1 && raw[0] == b"sync-tail" {
         std::process::exit(kit_rs::sync_tail::main()); // kit sync's end: commit hooks, what is new, seen, version_nag (sync_tail.rs), for unix/kit's cmd_sync
     }

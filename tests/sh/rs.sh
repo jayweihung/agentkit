@@ -745,4 +745,32 @@ crf() { ( cd "$CR/$1" && ls -R home/.claude && cat home/.claude/settings.json &&
 x=$(cr f "$CR/fake/kit-rs"); y=$(cr b off)
 check "kit sync: kit-rs crashing (sync-skills 101, claude-settings killed) or ending 1 (sync-rules) said, bash does that part again: the same files" '[ "$(printf "%s\n" "$x" | grep -v "當掉了\|沒做完\|^half$\|Killed")" = "$y" ] && grep -q "kit-rs 做 sync-skills 時當掉了（結束碼 101）" <<< "$x" && grep -q "kit-rs 做 claude-settings 時當掉了（結束碼 137）" <<< "$x" && grep -q "kit-rs 做 sync-rules 時沒做完（結束碼 1）" <<< "$x" && [ "$(crf f)" = "$(crf b)" ] && grep -q WebFetch "$CR/f/home/.claude/settings.json"'
 
+
+# ---------- kit sync's version record (rs/src/sync_ver.rs), wanted and team_compact (sync.rs), kit init's sources (rs_fetch): the
+# same words, files and state.tsv ver lines as bash's (their times aside: when each file was written) ----------
+VR="$T/vr"; mkdir -p "$VR/src/rules" "$VR/src/skills/s1/sub" "$VR/src/mcp" "$VR/src/plugins/p1/.claude-plugin"; : > "$T/vr.fall"
+echo r1 > "$VR/src/rules/r1.md"; echo r2 > "$VR/src/rules/r2.md"; printf -- '---\nname: s1\ndescription: d\n---\n' > "$VR/src/skills/s1/SKILL.md"; echo x > "$VR/src/skills/s1/sub/x.txt"
+printf 'command: node\n' > "$VR/src/mcp/m.yaml"; printf 'command: node\n' > "$VR/src/mcp/m2.yaml"; echo '{"name": "p1"}' > "$VR/src/plugins/p1/.claude-plugin/plugin.json"
+printf 'name: vr\ncompact: 150\nrequired:\n  rules: [r1]\n  skills: [s1]\n  mcps: [m]\n' > "$VR/src/kit.yaml"
+( cd "$VR/src" && git init -q && git add -A && git -c user.name=t -c user.email=t@t commit -qm one )
+echo more >> "$VR/src/skills/s1/SKILL.md"; echo new > "$VR/src/skills/s1/new.txt"   # (changes not committed: the working tree's id)
+for w in r b; do mkdir -p "$VR/$w/home/.claude" "$VR/$w/home/.codex" "$VR/$w/home/.omp/agent" "$VR/$w/conf" "$VR/$w/d"
+    printf 'sources:\n  - %s\nadded:\n  - rule:r2\n  - mcp:m2\n' "$VR/src" > "$VR/$w/conf/machine.yaml"; printf 'rule:r2\nmcp:m2\nskill:s1\n' > "$VR/$w/d/.agentkit"; echo "$VR/$w/d" > "$VR/$w/conf/dirs"; done
+vr() { ( cd "$T" && HOME=$VR/$1/home AGENTKIT_CONFIG=$VR/$1/conf KIT_RS=$2 KIT_RS_LOG=$T/vr.fall "$KIT" "${@:3}" 2>&1; echo ".$?" ) | sed "s#$VR/$1#W#g"; }
+vrv() { grep 'ver	\|:ver	' "$VR/$1/conf/state.tsv" | sed "s#$VR/$1#W#g" | LC_ALL=C sort; }
+vrt() { vrv "$1" | awk -F'\t' -v OFS='\t' '{ split($3, a, " "); $3 = a[1] " T " a[3]; print }'; }   # (the time out)
+vrf() { vrt "$1"; ( cd "$VR/$1" && grep -v 'ver	\|^seen	' conf/state.tsv; cat d/CLAUDE.md d/.mcp.json home/.claude/CLAUDE.md ) 2>&1 | sed "s#$VR/$1#W#g"; }
+er=0; x=$(vr r "$RS" sync); y=$(vr b off sync); [ "$x" = "$y" ] && [ "$(vrf r)" = "$(vrf b)" ] || { er=$((er + 1)); diff <(printf '%s\n' "$y" "$(vrf b)") <(printf '%s\n' "$x" "$(vrf r)") | head -40; }
+grep -q "compact 要是 1 到 99" <<< "$x" && grep -q 'dir:W/d:ver	codex:rule:r2	' <<< "$(vrv r)" && grep -q '^ver	claude:skill:s1	' <<< "$(vrv r)" || { er=$((er + 1)); echo "  first sync: no warning or no ver lines"; }
+vrv r > "$T/vr.r1"; vrv b > "$T/vr.b1"
+( cd "$VR/src" && git add -A && git -c user.name=t -c user.email=t@t commit -qm two ); echo r1b > "$VR/src/rules/r1.md"   # (s1 committed, r1 changed: a new id; the rest kept, its time too)
+x=$(vr r "$RS" sync); y=$(vr b off sync); [ "$x" = "$y" ] && [ "$(vrf r)" = "$(vrf b)" ] || { er=$((er + 1)); diff <(printf '%s\n' "$y" "$(vrf b)") <(printf '%s\n' "$x" "$(vrf r)") | head -40; }
+[ "$(LC_ALL=C comm -12 "$T/vr.r1" <(vrv r) | wc -l)" = "$(LC_ALL=C comm -12 "$T/vr.b1" <(vrv b) | wc -l)" ] && [ "$(LC_ALL=C comm -12 "$T/vr.r1" <(vrv r) | wc -l)" -gt 3 ] || { er=$((er + 1)); echo "  second sync: kept ver lines differ"; }
+for w in r b; do rm -rf "$VR/$w/i"; mkdir -p "$VR/$w/i/conf" "$VR/$w/i/home"; done
+vi() { ( cd "$T" && HOME=$VR/$1/i/home AGENTKIT_CONFIG=$VR/$1/i/conf KIT_RS=$2 KIT_RS_LOG=$T/vr.fall "$KIT" init "$VR/src" 2>&1; echo ".$?" ) | sed "s#$VR/$1#W#g"; }
+vif() { ( cd "$VR/$1/i" && cat conf/machine.yaml && grep -v 'ver	\|^seen	' conf/state.tsv ) 2>&1 | sed "s#$VR/$1#W#g"; }
+x=$(vi r "$RS"); y=$(vi b off); [ "$x" = "$y" ] && [ "$(vif r)" = "$(vif b)" ] || { er=$((er + 1)); diff <(printf '%s\n' "$y" "$(vif b)") <(printf '%s\n' "$x" "$(vif r)") | head -20; }
+[ -z "${KIT_RS_LOG:-}" ] || cat "$T/vr.fall" >> "$KIT_RS_LOG"
+check "kit sync: state.tsv's ver lines by kit-rs (a committed and a changed skill, rules, MCP, a folder's own, Codex, omp), wanted, the team's compact (its warning), kit init's sources: bash's" '[ $er = 0 ] && ! grep -q "^sync-odd" "$T/vr.fall"'
+
 finish

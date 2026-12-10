@@ -463,13 +463,14 @@ recommended_items() {
     done | awk 'NF && !seen[$0]++'
 }
 required_deny() { src_dirs | while IFS= read -r d; do yget "$d/kit.yaml" required.tools.deny; done | awk 'NF && !seen[$0]++'; }
-team_compact() { # the team's compact (kit.yaml compact: N, the first source that has one): the tools compact the conversation
+team_compact() { rs_sync sync-compact || team_compact_sh; }   # kit-rs's (sync.rs, #291); 3: bash's
+team_compact_sh() { # the team's compact (kit.yaml compact: N, the first source that has one): the tools compact the conversation
     # at N% of the context window; nothing when no source has one (kit leaves the tools' own setting)
     local v; v=$(src_dirs | while IFS= read -r d; do yget "$d/kit.yaml" compact; done | awk 'NF { print; exit }')
     case $v in "") ;; [1-9]|[1-9][0-9]) echo "$v";; *) warn "kit.yaml 的 compact 要是 1 到 99 的整數（對話用到幾 % 就壓縮），$v 不算：kit 不動各工具的設定";; esac
 }
 
-wanted() { # required + added - removed(non-required)
+wanted() { # required + added - removed(non-required) (kit sync's: kit-rs's, sync.rs, #291)
     { required_items; m_added | grep -vxF -f <(m_removed; echo '##none##'); } | awk 'NF && !seen[$0]++'
 }
 
@@ -1431,7 +1432,7 @@ ${gone%"$LF"}"
 
 apply_claude() {
     local want n p dst h old ops k rules skills mcps plugins
-    want=$(wanted)
+    want=$(rs_sync sync-want || wanted)                       # kit-rs's (sync.rs, #291); 3: bash's
     rules=$(printf '%s\n' "$want" | sed -n 's/^rule://p')
     skills=$(printf '%s\n' "$want" | sed -n 's/^skill://p')
     mcps=$(printf '%s\n' "$want" | sed -n 's/^mcp://p')
@@ -6883,8 +6884,7 @@ cmd_init() {
 "
     done
     write_machine "$srcs" "" ""
-    while IFS= read -r s; do [ -z "$s" ] || fetch_source "$s"; done <<< "$(m_sources)"
-    add_includes
+    rs_fetch || { while IFS= read -r s; do [ -z "$s" ] || fetch_source "$s"; done <<< "$(m_sources)"; add_includes; }   # kit-rs's (sync_src.rs, #291); 1: bash's
     write_machine "$(m_sources)" "$(recommended_items)" ""
     say "kit：設定好 $(m_sources | wc -l | tr -d ' ') 個來源"
     apply_claude
@@ -7784,7 +7784,8 @@ $(dirs_registered)
 EOF
     return 0
 }
-ver_record() { # ver_record : after kit wrote the tools' files, the "ver" lines of state.tsv for what each tool has now
+ver_record() { rs_sync ver-record || ver_record_sh; }   # kit-rs's (sync_ver.rs, #291); 3: bash's
+ver_record_sh() { # ver_record : after kit wrote the tools' files, the "ver" lines of state.tsv for what each tool has now
     local t first="" rows x h k
     [ -f "$STATE" ] || return 0
     t=$(mktemp -d "${TMPDIR:-/tmp}/kit-verrec.XXXXXX") || return 0
