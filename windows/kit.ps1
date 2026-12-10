@@ -6775,10 +6775,15 @@ function Task-ReviewMet([string]$n, [string]$f, [string]$tx, [string]$from) { # 
     $k = @($K.Keys)[0]
     if ($tx -cmatch '^(\[[^\]]*\] )?巡邏：') { return '' }   # kit's own patrol, not a verdict (as unix/kit)
     $t = if ($tx -match '嗎|？|\?') { $tx.Replace('可以', '') } else { $tx }   # a question's 可以 is asked, not said (as unix/kit)
-    $r = if ($t -cmatch '要改|不給過|不過|沒過|退|不行|不可以|沒通過|不通過|未通過|不能放|先別|別合|不要合|改好|再改') { 'fail' } elseif ($t -match '給過|通過|可以|lgtm') { 'ok' } else { '' }   # (not 過了: 過了預計時間)
+    $x = $false   # (#305) 「<sha> 給過」「給過 <sha>」 said outright: ok whatever else the line says; a bare 不過 is "but" (as kit-rs's explicit_ok)
+    foreach ($m in [regex]::Matches($tx, '[0-9A-Za-z]+')) { $h = $m.Value.ToLowerInvariant(); if ($h.Length -lt 7 -or $h.Length -gt 64 -or $h -cmatch '[^0-9a-f]') { continue }
+        if (-not ($k.StartsWith($h, [StringComparison]::Ordinal) -or $h.StartsWith($k, [StringComparison]::Ordinal))) { continue }
+        $af = $tx.Substring($m.Index + $m.Length).TrimStart(' '); $bf = $tx.Substring(0, $m.Index).TrimEnd(' ')
+        if ($af.StartsWith('給過', [StringComparison]::Ordinal) -or ($bf.EndsWith('給過', [StringComparison]::Ordinal) -and $bf -cnotmatch '[不沒]給過\z')) { $x = $true } }
+    $r = if ($x) { 'ok' } elseif ($t -cmatch '要改|不給過|審不過|還不過|沒過|退|不行|不可以|沒通過|不通過|未通過|不能放|先別|別合|不要合|改好|再改') { 'fail' } elseif ($t -match '給過|通過|可以|lgtm') { 'ok' } else { '' }   # (not 過了: 過了預計時間)
     if (-not $r) { return '' }
     foreach ($l in [IO.File]::ReadAllLines($f, $Utf8)) { $e = $l.Split("`t"); if ($e.Count -lt 6 -or $e[0] -cnotmatch '^[0-9]+\z' -or $e[1] -cne 'set' -or $e[5] -cne 'reviewed') { continue }
-        $x = $e[4].Split(' ')[0]; if ($x.StartsWith($k, [StringComparison]::Ordinal) -or $k.StartsWith($x, [StringComparison]::Ordinal)) { return '' } }
+        $y = $e[4].Split(' ')[0]; if ($y.StartsWith($k, [StringComparison]::Ordinal) -or $k.StartsWith($y, [StringComparison]::Ordinal)) { return '' } }
     $sv = @($script:JsonOut, $script:Quiet, $script:WarnOff, $script:DieThrow, $env:KIT_EVENT_FROM, $env:KIT_EVENT_CARD); $script:JsonOut = $false; $script:Quiet = $true; $script:WarnOff = $true; $script:DieThrow = $true
     $env:KIT_EVENT_FROM = $from; $env:KIT_EVENT_CARD = $n
     try { $null = Cmd-Event @('review', $k, $r, '--note', (Office-Cut $tx 200)) } catch { return '' } finally { $script:JsonOut = $sv[0]; $script:Quiet = $sv[1]; $script:WarnOff = $sv[2]; $script:DieThrow = $sv[3]; $env:KIT_EVENT_FROM = $sv[4]; $env:KIT_EVENT_CARD = $sv[5] }

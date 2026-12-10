@@ -2723,8 +2723,13 @@ impl<'a> Run<'a> {
         if has(&r, "嗎".as_bytes()) || has(&r, "？".as_bytes()) || has(&r, b"?") {
             r = replace_all(&r, "可以".as_bytes(), b"");
         }
-        let fails = ["要改", "不給過", "不過", "沒過", "退", "不行", "不可以", "沒通過", "不通過", "未通過", "不能放", "先別", "別合", "不要合", "改好", "再改"];
-        let res: &[u8] = if fails.iter().any(|f| has(&r, f.as_bytes())) {
+        // (#305, t1h 12/10) 「<sha> 給過」「給過 <sha>」 said outright: ok, whatever else the line says (「…給過，對。不過…」: 不過 there is "but");
+        // a bare 不過 is "but", so only 審不過 / 還不過 fail
+        let plain = explicit_ok(tx, &k);
+        let fails = ["要改", "不給過", "審不過", "還不過", "沒過", "退", "不行", "不可以", "沒通過", "不通過", "未通過", "不能放", "先別", "別合", "不要合", "改好", "再改"];
+        let res: &[u8] = if plain {
+            b"ok"
+        } else if fails.iter().any(|f| has(&r, f.as_bytes())) {
             b"fail"
         } else if ["給過", "通過", "可以"].iter().any(|f| has(&r, f.as_bytes())) || r.windows(4).any(|w| w.eq_ignore_ascii_case(b"lgtm")) {
             b"ok"
@@ -4238,5 +4243,48 @@ mod t {
         assert_eq!(Run::ymd(b"12/10 15:30"), Some((-1, 12, 10, 15, 30)));
         assert_eq!(str_of(b"path", br#"{"ok": true, "path" : "/a/b"}"#), b"/a/b".to_vec());
         assert_eq!(shot_base(b"/x/.a b.png"), b"a_b.png".to_vec());
+        let k = b"82571fa4cc";
+        assert!(explicit_ok("#5792 新頭 82571fa4 給過（x），對。不過請確認".as_bytes(), k));
+        assert!(explicit_ok("給過 82571FA4".as_bytes(), k) && explicit_ok("82571fa給過".as_bytes(), k));
+        assert!(!explicit_ok("不給過 82571fa4".as_bytes(), k) && !explicit_ok("82571fa4 退一點，改好我就給過".as_bytes(), k));
+        assert!(!explicit_ok("1234567aa 給過".as_bytes(), k));
     }
+}
+
+/// (#305) TX says 「<sha> 給過」 or 「給過 <sha>」 (spaces between allowed; not 不給過 / 沒給過) of a sha that is K or a prefix either way
+fn explicit_ok(tx: &[u8], k: &[u8]) -> bool {
+    let g = "給過".as_bytes();
+    let mut i = 0;
+    while i < tx.len() {
+        if !tx[i].is_ascii_alphanumeric() {
+            i += 1;
+            continue;
+        }
+        let s = i;
+        while i < tx.len() && tx[i].is_ascii_alphanumeric() {
+            i += 1;
+        }
+        let w: B = tx[s..i].iter().map(|c| c.to_ascii_lowercase()).collect();
+        if w.len() < 7 || w.len() > 64 || !w.iter().all(|c| c.is_ascii_hexdigit()) || !(k.starts_with(&w) || w.starts_with(k)) {
+            continue;
+        }
+        let mut a = i;
+        while a < tx.len() && tx[a] == b' ' {
+            a += 1;
+        }
+        if tx[a..].starts_with(g) {
+            return true;
+        }
+        let mut b = s;
+        while b > 0 && tx[b - 1] == b' ' {
+            b -= 1;
+        }
+        if tx[..b].ends_with(g) {
+            let p = &tx[..b - g.len()];
+            if !p.ends_with("不".as_bytes()) && !p.ends_with("沒".as_bytes()) {
+                return true;
+            }
+        }
+    }
+    false
 }

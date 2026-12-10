@@ -46,6 +46,18 @@ if [ -n "${KIT_RS:-}" ]; then
         for i in 1 2; do awk -F'\t' -v i=$i '$2 == "met" { print i, $6 }' "$AGENTKIT_CONFIG/notes/tasks/$i.tsv"; done )
     check "reviewer= set: the author's 「t6 給過」 (it the backup too) and another cell's: not a verdict, said why; the cell given 「審…」 here, the reviewer: woken (#152)" '[ "$(printf "%s\n" "$rr" | grep -c "^沒記成審查：t3 不是審查的格")" = 1 ] && [ "$(printf "%s\n" "$rr" | grep "^[12] ")" = "$(printf "1 1|ok\n2 1|fail")" ] && printf "%s\n" "$rr" | grep -q "^記下審查：abcdef12 給過 → 叫醒 t3（行動 1）$" || { printf "%s\n" "$rr" >&2; false; }'
 fi
+rvc() { # rvc KIT... : 「<sha> 給過（…），對。不過請確認」 ok (#305: 不過 is "but"); 「<sha> 看了，還不過」 fail
+    rm -rf "$RV"; mkdir -p "$RV/w"
+    ( cd "$RV/w"; export AGENTKIT_CONFIG="$RV/conf" PATH="$FHC:$PATH"; unset HC_TERMINAL_ID KIT_TAB
+      for i in 1 2; do KIT_TAB=t31 "$@" task new "審 $i" >/dev/null 2>&1; KIT_TAB=t31 "$@" task act $i "等審查" --wait review:82571fa4cc >/dev/null 2>&1; done
+      KIT_TAB=t32 "$@" task say 1 "#5792 新頭 82571fa4 給過（紀錄在檔裡），對。不過請確認 PR 已推到 82571fa4" >/dev/null 2>&1
+      KIT_TAB=t32 "$@" task say 2 "82571fa4 看了，還不過" >/dev/null 2>&1
+      for i in 1 2; do awk -F'\t' -v i=$i '$2 == "met" { print i, $6 }' "$AGENTKIT_CONFIG/notes/tasks/$i.tsv"; done )
+}
+rc1=$(rvc "$KIT")
+check "review verdict: 「<sha> 給過…不過…」 ok, 「<sha> 看了，還不過」 fail (#305)" '[ "$rc1" = "$(printf "1 1|ok\n2 1|fail")" ]'
+if [ -n "$PWSH" ]; then rc2=$(rvc "$PWSH" -NoProfile -File "$HERE/../windows/kit.ps1")
+    check "kit.ps1 review verdict 不過: the same (#305)" '[ "$rc2" = "$rc1" ]'; fi
 # ---------- kit event ci … ok: the commit's Action: K marked done on its Task: card; kit task check-commit checks Action: (卡 #71 行動 16) ----------
 AR="$T/actrepo"; git init -q "$AR"; F3="$TK/fhc3"; mkdir -p "$F3" "$TK/afar"; printf 'tasks=store\nmachine=far1\n' > "$TK/afar/office.conf"
 printf '#!/bin/sh\nprintf "%%s\\n" "$*" >> "%s/log"\n' "$F3" > "$F3/hc"; chmod +x "$F3/hc"
