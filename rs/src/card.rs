@@ -607,6 +607,22 @@ impl Card {
         Some((self.ch.clone(), v))
     }
 
+    /// TASK_AWK's event (TASK_EVK, TASK_EVKEY), a card of many: some action not done waits for it, not met (a key not a sha: the
+    /// whole key); a done card or one with no new line: none
+    pub fn waits_on(&self, kd: &[u8], key: &[u8]) -> bool {
+        if self.since.is_empty() || self.st == b"done" {
+            return false;
+        }
+        (1..=self.ci.len() as i64).any(|j| {
+            !self.dn.contains_key(&j)
+                && self.wk.get(&j).is_some_and(|w| {
+                    let c = w.key.iter().position(|&c| c == b':').unwrap_or(w.key.len());
+                    let y = w.key.get(c + 1..).unwrap_or(b"");
+                    w.met.is_none() && &w.key[..c] == kd && if matches!(kd, b"ci" | b"scratch" | b"review") { index(y, key) == 1 || index(key, y) == 1 } else { y == key }
+                })
+        })
+    }
+
     /// The card as TASK_AWK prints it in MODE (one line, its new line included), or none (left out).
     pub fn render(&self, c: &Ctx, mode: Mode) -> Option<B> {
         let n = self.lines.len();

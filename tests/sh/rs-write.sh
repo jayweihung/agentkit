@@ -56,6 +56,9 @@ t() { printf '%s' $((B0 + $1)); }
 { tl "$(t 40)" new dev t7 "分工的卡" herdr; tl "$(t 41)" take dev t7 "" ""; tl "$(t 42)" meet "" t7 "分工" "qa,lead1"; tl "$(t 43)" act dev t7 "一件" "|"; } > "$TD/4.tsv"
 { tl "$(t 50)" new qa t8 "qa 接的卡" ""; tl "$(t 51)" take qa t8 "" ""; tl "$(t 52)" act dev t7 "最後一件" "|"; } > "$TD/5.tsv"
 { tl "$(t 60)" new dev t7 "給遠端的卡" ""; tl "$(t 61)" act dev t7 "給 home/t5" "|home/t5"; tl "$(t 62)" act dev t7 "不是它的" "|"; tl "$(t 63)" reply "" "" "記得要測 Windows" ""; } > "$TD/6.tsv"
+H64=$(printf 'x' | { sha256sum 2>/dev/null || shasum -a 256; } | cut -c1-64)
+{ tl "$(t 65)" new dev t7 "審檔的卡" ""; tl "$(t 66)" act dev t7 "等審檔" "|"; tl "$(t 67)" wait dev t7 "review:$H64" "1|"; } > "$TD/7.tsv"
+printf 'x' > "$T/files/審.html"
 { printf '%s\tci\tdeadbee1deadbee1\tok\t\t\t\n' "$(t 70)"; printf '%s\tci\tcafe1234\tfail\t\t\t\n' "$(t 71)"; printf '%s\tci\tbeef5678\trunning\t\t\t\n' "$(t 72)"; } > "$TD/events.tsv"
 PGD="$HOME/.config/herdr-app/mods/agent-page/.pages/t7"; mkdir -p "$PGD"; echo '<html></html>' > "$PGD/1210-1200-三分頁設計稿.html"
 echo '<html></html>' > "$T/files/草圖.html"
@@ -97,7 +100,19 @@ STEPS=(
 "KIT_TAB=t7|act|1|6|--wait|bogus"
 "KIT_TAB=t7|act|1|6|--wait|ask:nosuchname"
 "KIT_TAB=t7|act|1|6|--wait|ask:t77"
+"KIT_TAB=t7|act|1|等第五張|--wait|act:5#1"
+"KIT_TAB=t7|act|1|6|--wait|act:#2|--eta|30"
+"KIT_TAB=t7|act|1|x|--wait|act:9#1"
+"KIT_TAB=t7|act|1|x|--wait|act:1#99"
+"KIT_TAB=t7|act|1|x|--wait|act:abc"
+"KIT_TAB=t7|act|1|x|--wait|act:0#1"
+"KIT_TAB=t7|act|1|x|--wait|act:1#"
+"KIT_TAB=t7|act|1|審檔|--wait|review:審.html"
+"KIT_TAB=t7|act|1|審檔 2|--wait|review:nope.html"
+"KIT_TAB=t8|say|7|${H64:0:8} 給過"
+"KIT_TAB=t8|say|7|$H64 給過"
 "KIT_TAB=t7|act|1|1|done|--proof|測過 deadbee1：CI 綠"
+"KIT_TAB=t7|act|1|晚到的|--wait|act:1#1"
 "KIT_TAB=t8|act|1|4|done|--proof|看過了 /nonexistent/file.png"
 "KIT_TAB=t7|act|1|5|drop|--why|跟 #3 重複，那邊做了"
 "KIT_TAB=t7|act|1|3|drop|--why|不做了"
@@ -121,6 +136,7 @@ STEPS=(
 "KIT_TAB=t7|act|1|日期|--wait|time:2026-12-31 23:59"
 "KIT_TAB=t7|act|1|壞日期|--wait|time:2026-02-30 10:00"
 "KIT_TAB=t7|act|5|1|done|--proof|做完 /etc/hosts"
+"KIT_TAB=t7|act|1|等收掉的|--wait|act:#5"
 "KIT_TAB=home/t5;KIT_AGENT=dev5;KIT_TASKS_HERE=1|act|6|2|done|--proof|x"
 "KIT_TAB=home/t5;KIT_AGENT=dev5;KIT_TASKS_HERE=1|act|6|1|done|--proof|做了 rsm:/x/y.log"
 "KIT_TAB=t7|act|1|再一件，請 qa 看|--wait|on:build-1"
@@ -178,6 +194,11 @@ echo "kit-rs writes: ${#STEPS[@]} steps, $nc compared, $nd differ; kit-rs did $n
 check "task say/act steps: kit-rs the same bytes as bash: out, err, exit code, hc's log, the state folder ($nc compared, $nd differ)" '[ $nd = 0 ] && [ $nc -gt 300 ]'
 check "kit-rs did most of them itself (a far card, a parent's tab, an open split meeting, new --from-msg, set sent: bash)" '[ "$nrs" -ge $(( ${#STEPS[@]} - 8 )) ] && [ "$nb" -ge 3 ]'
 check "kit-rs ran kit event back for an answer and a review (events.tsv, met lines), as bash does" 'grep -q "	ask	t8	answered	" "$T/sr/notes/tasks/events.tsv" && grep -q "	review	abc1234def	ok	" "$T/sr/notes/tasks/events.tsv"'
+check "act:<card>#<action>: met by that action done (kit event act), one done before the wait met at once" 'grep -q "	act	5#1	done	" "$T/sr/notes/tasks/events.tsv" && grep -q "	met	.*設等待前就做完了：#1 行動 1 做完" "$T/sr/notes/tasks/1.tsv" && grep -q "	met	.*設等待前就做完了：#1 行動 5 做完	.*|drop$" "$T/sr/notes/tasks/1.tsv"'
+# a 64-hex review key (a file's sha256): an 8-hex 給過 does not meet it, all 64 do (kit-rs alone, kit event logged)
+printf '#!/bin/sh\nprintf "%%s\\n" "$*" >> "%s"\n' "$T/ev.log" > "$F/evlog"; chmod +x "$F/evlog"; : > "$T/ev.log"; rm -rf "$P"; cp -R "$S0" "$P"
+( cd "$T/files" && export KIT_TAB=t8 AGENTKIT_CONFIG="$P" HCLOG="$T/hc.x" PATH="$FX" KIT_RS_SH="$F/evlog"; "$RS" task say 7 "${H64:0:8} 給過" >/dev/null 2>&1; echo "8: $(wc -l < "$T/ev.log" | tr -d ' ')" > "$T/ev.n"; "$RS" task say 7 "$H64 給過" >/dev/null 2>&1 )
+check "a review key of 64 (a file's sha256): an 8-hex 給過 does not meet it, all 64 do" 'grep -qx "8: 0" "$T/ev.n" && grep -qx "event review $H64 ok --note $H64 給過" "$T/ev.log"'
 check "the shots copied, the proof warnings kept, the nested act from 等 home/t5 審" '[ -n "$(ls "$T/sr/notes/tasks/1.shots" 2>/dev/null)" ] && [ -s "$T/sr/notes/tasks/proof-warn.tsv" ] && grep -q "	act	dev	t7	好了，等 home/t5 審	|home/t5$" "$T/sr/notes/tasks/1.tsv"'
 
 # ---------- KIT_RS_CHECK: writes stay bash's (both can't write); no kit-rs of this commit: bash ----------

@@ -337,6 +337,7 @@ pub struct Run<'a> {
     w2: B,
     flags: Vec<&'static str>,
     split: B,
+    rvf: B,
     // a wait (wait_spec), a wake (task_wake1)
     wkind: B,
     wkey: B,
@@ -406,6 +407,7 @@ impl<'a> Run<'a> {
             w2: B::new(),
             flags: Vec::new(),
             split: B::new(),
+            rvf: B::new(),
             wkind: B::new(),
             wkey: B::new(),
             weta: None,
@@ -1095,6 +1097,17 @@ impl<'a> Run<'a> {
         if !self.pf.is_empty() {
             self.proof_ev()?;
         }
+        if su == b"act" {
+            if let Some(x) = self.wt.strip_prefix(b"review:") {
+                if x.is_empty() || !x.iter().all(u8::is_ascii_hexdigit) {
+                    // (#275) a file sent for review: its whole sha256, read here (one not there: bash says so, in its own words)
+                    let Ok(fh) = std::fs::File::open(p(x)) else { return Err(Stop::Bail) };
+                    let h = sha256_of(fh);
+                    self.rvf = last_part(x).to_vec();
+                    self.wt = bb!("review:", &h[..h.len().min(64)]);
+                }
+            }
+        }
         match su {
             b"say" => self.say_cmd(),
             b"act" => self.act_cmd(),
@@ -1625,9 +1638,10 @@ impl<'a> Run<'a> {
         let mut kk: Vec<B> = Vec::new();
         for w in tx.split(|c| !c.is_ascii_alphanumeric()) {
             let w: B = w.iter().map(|&c| if (b'A'..=b'F').contains(&c) { c + 32 } else { c }).collect();
-            if w.len() >= 7 && w.len() <= 40 && w.iter().all(|c| c.is_ascii_digit() || (b'a'..=b'f').contains(c)) {
+            if w.len() >= 7 && w.len() <= 64 && w.iter().all(|c| c.is_ascii_digit() || (b'a'..=b'f').contains(c)) {
                 for x in &ws {
-                    if (x.starts_with(&w) || w.starts_with(x)) && !kk.contains(x) {
+                    // (a file sent for review: its whole sha256 only)
+                    if (if x.len() == 64 { *x == w } else { x.starts_with(&w) || w.starts_with(x) }) && !kk.contains(x) {
                         kk.push(x.clone());
                     }
                 }
@@ -1720,6 +1734,22 @@ impl<'a> Run<'a> {
         }
         if !self.wt.is_empty() {
             self.wait_spec()?;
+            if self.wkind == b"act" {
+                // act:#K: this card; the card and its action there
+                if self.wkey.starts_with(b"#") {
+                    self.wkey = bb!(self.tn, self.wkey);
+                }
+                let h = self.wkey.iter().position(|&c| c == b'#').unwrap_or(0);
+                let (x, y) = (self.wkey[..h].to_vec(), self.wkey[h + 1..].to_vec());
+                let f = self.td.join(format!("{}.tsv", s(&x)));
+                let c = lines(&std::fs::read(&f).unwrap_or_default()).filter(|l| {
+                    let (f, ok) = fields(l);
+                    ok && f[1] == b"act"
+                }).count() as i64;
+                if !f.is_file() || c < n10(&y) {
+                    return die("not_found", bb!("等不到 act:", self.wkey, "：任務 #", x, " 沒有行動 #", y));
+                }
+            }
             if self.wkind == b"ask" {
                 let k = self.wkey.clone();
                 if k.first() == Some(&b't') && k.get(1).is_some_and(u8::is_ascii_digit) && k.iter().all(|c| c.is_ascii_digit() || c.is_ascii_lowercase()) && !self.pd.join(p(&k)).exists() {
@@ -1950,6 +1980,12 @@ impl<'a> Run<'a> {
         self.unqueue(&keys);
         if !drop {
             self.ask_done(k, &tx);
+        }
+        // an action on a card waiting act:<this>: met (kit event act, not by a reply)
+        let x = bb!(self.tn, "#", n(k));
+        if crate::Kit::from_env().task_files().iter().any(|(id, d)| Card::from_bytes(id, d).waits_on(b"act", &x)) {
+            let p3 = self.p3.clone();
+            self.event(&[b"act", &x, &p3, b"--note", &office_cut(&bb!("#", self.tn, " 行動 #", n(k), "：", tx), 200)], &[("QUIET", b"1")]);
         }
         // another tab wrote it and was on this card minutes ago: told
         let d = self.data();
@@ -2561,7 +2597,7 @@ impl<'a> Run<'a> {
             w.truncate(w.len() - 5);
         }
         let Some(c) = w.iter().position(|&c| c == b':') else {
-            return die("usage", bb!("--wait 要寫成 種類:鍵（ci:<sha>、pr:<號碼>、deploy:<PR 號碼>、review:<sha>、ask:<名字>、on:<名字>、time:<HH:MM、明天 HH:MM、12/10 15:30>）：", w));
+            return die("usage", bb!("--wait 要寫成 種類:鍵（ci:<sha>、pr:<號碼>、deploy:<PR 號碼>、review:<sha>、ask:<名字>、on:<名字>、act:<卡>#<行動>、time:<HH:MM、明天 HH:MM、12/10 15:30>）：", w));
         };
         self.wkind = w[..c].to_vec();
         let key = w[c + 1..].to_vec();
@@ -2588,7 +2624,7 @@ impl<'a> Run<'a> {
     /// wait_key KIND KEY : wkey, the key as kept
     fn wait_key(&mut self, key: &[u8]) -> R<()> {
         let kind = self.wkind.clone();
-        let bad = || die::<()>("usage", bb!("不對的鍵：", kind, ":", key, "（ci、scratch、review：7 到 40 位的 sha；pr、deploy：PR 號碼；ask：kit pending 的名字、agent、格子或 <機器>/<格>；on：小寫英文字母、數字、-，最多 40 個字；time：HH:MM、明天 HH:MM、12/10 15:30、2026-12-10 15:30 或 Unix 秒）"));
+        let bad = || die::<()>("usage", bb!("不對的鍵：", kind, ":", key, "（ci、scratch、review：7 到 40 位的 sha；pr、deploy：PR 號碼；ask：kit pending 的名字、agent、格子或 <機器>/<格>；on：小寫英文字母、數字、-，最多 40 個字；act：<卡>#<行動>（同一張卡 #<行動>）；time：HH:MM、明天 HH:MM、12/10 15:30、2026-12-10 15:30 或 Unix 秒）"));
         self.wkey = key.to_vec();
         match kind.as_slice() {
             b"ci" | b"scratch" | b"review" => {
@@ -2615,6 +2651,15 @@ impl<'a> Run<'a> {
                 if key.is_empty() || key.iter().any(|&c| !(c.is_ascii_lowercase() || c.is_ascii_digit() || c == b'-')) || key.len() > 40 {
                     return bad();
                 }
+            }
+            b"act" => {
+                // <card>#<action>, done or dropped; #<action>: this card (act_cmd adds it)
+                let Some(h) = key.iter().position(|&c| c == b'#') else { return bad() };
+                let (x, nn) = (&key[..h], &key[h + 1..]);
+                if x.iter().chain(nn).any(|c| !c.is_ascii_digit()) || nn.is_empty() || x.len() > 9 || nn.len() > 9 || n10(nn) < 1 || (!x.is_empty() && n10(x) < 1) {
+                    return bad();
+                }
+                self.wkey = bb!(if x.is_empty() { B::new() } else { n(n10(x)) }, "#", n(n10(nn)));
             }
             b"time" => {
                 let mut x = key;
@@ -2651,7 +2696,7 @@ impl<'a> Run<'a> {
                     return bad();
                 }
             }
-            _ => return die("usage", bb!("等的種類只能是 ci、scratch、pr、deploy、review、ask、on、time：", kind)),
+            _ => return die("usage", bb!("等的種類只能是 ci、scratch、pr、deploy、review、ask、on、act、time：", kind)),
         }
         Ok(())
     }
@@ -2706,6 +2751,11 @@ impl<'a> Run<'a> {
                 return bb!("ask:", if m.is_empty() { B::new() } else { bb!(m, "/") }, k);
             }
         }
+        if let Some(k) = w.strip_prefix(b"act:") {
+            if let Some(h) = k.iter().position(|&c| c == b'#') {
+                return bb!("#", &k[..h], " 行動 ", &k[h + 1..], " 做完");
+            }
+        }
         w.to_vec()
     }
     /// task_wait K : a wait line for action K (its eta), what came before it said; wsay
@@ -2758,6 +2808,25 @@ impl<'a> Run<'a> {
         if self.wkind == b"review" {
             let wk2 = self.wkey.clone();
             self.add(b"set", &bb!(wk2, tree(&wk2)), b"sent", None, b"")?;
+            if !self.rvf.is_empty() {
+                self.notice(&bb!("送審的檔 ", self.rvf, " 的 sha256 是 ", wk2, "：審的格回「", wk2, " 給過」（整串 64 碼）才算過（#275）"), b"")?;
+            }
+        }
+        if self.wkind == b"act" {
+            // that action done before this wait: met now (its drop: drop)
+            let h = self.wkey.iter().position(|&c| c == b'#').unwrap_or(0);
+            let (c, kk) = (self.wkey[..h].to_vec(), crate::awk::num(&self.wkey[h + 1..]));
+            let d = std::fs::read(self.td.join(format!("{}.tsv", s(&c)))).unwrap_or_default();
+            let r = lines(&d).find_map(|l| {
+                let (f, ok) = fields(l);
+                (ok && f[1] == b"actdone" && crate::awk::num(fd(&f, 5)) == kk).then(|| (if fd(&f, 6).starts_with("不做：".as_bytes()) { "drop" } else { "done" }, f[0].to_vec()))
+            });
+            if let Some((r, at)) = r {
+                let wk2 = bb!("act:", self.wkey);
+                self.add(b"met", &bb!("設等待前就做完了：", self.wait_show(&wk2)), &bb!(n(k), "|", r), None, b"")?;
+                self.wsay = bb!("；已經", if r == "drop" { "收掉" } else { "做完" }, "了（", wait_hm(&at), "），不用等，現在就做");
+            }
+            return Ok(());
         }
         if self.wnext {
             self.wsay = bb!(self.wsay, "，等下一次結果（之前的不算）");
@@ -2819,6 +2888,13 @@ impl<'a> Run<'a> {
         let tag = self.tag(&ch);
         self.wake1(b"", &t, &bb!("告訴 ", wk, "：行動 #", n(k), " 在等它回"), &bb!(tag, " ", who, " 在等你回（行動 #", n(k), "）：", x, "（回答時：kit task say ", self.tn, " --kind reply --answers ", n(k), " \"…\"；只回進度不加 --answers）"), &bb!("task:", self.tn, ":ask:", n(k)))
     }
+}
+
+/// sha256sum < FILE (else shasum -a 256): its hex, as bash's file_hash reads it
+fn sha256_of(f: std::fs::File) -> B {
+    let (c, a): (&str, &[&str]) = if in_path("sha256sum").is_some() { ("sha256sum", &[]) } else { ("shasum", &["-a", "256"]) };
+    let o = Command::new(c).args(a).stdin(f).stderr(Stdio::inherit()).output().map(|o| o.stdout).unwrap_or_default();
+    o.split(|&c| c == b'\n').next().unwrap_or(b"").to_vec()
 }
 
 /// str_of KEY JSON : the first "KEY": "value" string's value
