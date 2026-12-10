@@ -4,11 +4,13 @@ use kit_rs::Kit;
 use std::io::Write;
 
 fn out(b: &[u8]) -> ! {
+    let b = &*kit_rs::sh::crlf(false, b);
     let mut o = std::io::stdout().lock();
     let _ = o.write_all(b).and_then(|_| o.flush());
     std::process::exit(0)
 }
 fn out_code(b: &[u8], c: i32) -> ! {
+    let b = &*kit_rs::sh::crlf(false, b);
     let mut o = std::io::stdout().lock();
     let _ = o.write_all(b).and_then(|_| o.flush());
     std::process::exit(c)

@@ -1769,7 +1769,15 @@ impl<'a> Run<'a> {
     fn kit_io(&self, args: &[&[u8]], envs: &[(&str, &[u8])], err: bool) -> bool {
         use crate::os::OsStrExt;
         let k = std::env::var_os("KIT_RS_SH").filter(|v| !v.is_empty()).unwrap_or_else(|| "kit".into());
-        let mut c = Command::new(k);
+        // (Windows: the kit.ps1 that handed this over, KIT_RS_PS1; kit there is a .cmd Command::new does not find)
+        let mut c = match std::env::var_os("KIT_RS_PS1").filter(|v| cfg!(windows) && !v.is_empty()) {
+            Some(ps1) => {
+                let mut c = Command::new("powershell");
+                c.args(["-NoProfile", "-ExecutionPolicy", "Bypass", "-File"]).arg(ps1);
+                c
+            }
+            None => Command::new(k),
+        };
         for a in args {
             c.arg(std::ffi::OsStr::from_bytes(a));
         }

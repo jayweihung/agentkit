@@ -678,12 +678,29 @@ pub fn leaves(j: &[u8]) -> Vec<(Vec<B>, B)> {
 
 /// Write all of b to stdout or stderr (errors ignored, as printf's).
 pub fn put(err: bool, b: &[u8]) {
+    let b = &*crlf(err, b);
     if err {
         let _ = std::io::stderr().lock().write_all(b);
     } else {
         let mut o = std::io::stdout().lock();
         let _ = o.write_all(b).and_then(|_| o.flush());
     }
+}
+
+/// Windows: kit.ps1 ends each line with CR LF ([Console]::WriteLine) on stderr, and on stdout but for --json: the same
+/// here. Elsewhere B as it is.
+pub fn crlf(err: bool, b: &[u8]) -> std::borrow::Cow<'_, [u8]> {
+    if !cfg!(windows) || (!err && std::env::args_os().skip(1).take_while(|a| a != "--").any(|a| a == "--json")) {
+        return std::borrow::Cow::Borrowed(b);
+    }
+    let mut o = Vec::with_capacity(b.len() + 16);
+    for (i, &c) in b.iter().enumerate() {
+        if c == b'\n' && (i == 0 || b[i - 1] != b'\r') {
+            o.push(b'\r');
+        }
+        o.push(c);
+    }
+    std::borrow::Cow::Owned(o)
 }
 
 #[cfg(test)]
