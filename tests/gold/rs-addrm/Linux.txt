@@ -393,7 +393,7 @@ d work/w3
 @@gold step.9 1860
 == o
 == e
-@KIT@/tests/../unix/kit: line 6019: cd: @T@/astate/nosuch: No such file or directory
+@KIT@/tests/../unix/kit: line 5784: cd: @T@/astate/nosuch: No such file or directory
 kit: 找不到 
 == c
 1

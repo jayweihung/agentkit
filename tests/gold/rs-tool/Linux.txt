@@ -530,11 +530,11 @@ brew install node
 brew
 id
 
-@@gold case.44 170
+@@gold case.44 113
 == rc 1
 == stdout
 == stderr
-kit: kit 不知道怎麼裝 frob（打 kit tools 看有哪些；要加就在來源倉放 tools/frob.yaml）
+kit: KIT_PROBE_WAIT 要是秒數（只有數字）
 == calls
 == programs
 brew
@@ -551,25 +551,21 @@ kit: kit 不知道怎麼裝 frob（打 kit tools 看有哪些；要加就在來�
 brew
 id
 
-@@gold case.46 344
+@@gold case.46 164
 == rc 1
 == stdout
 == stderr
-yaml: @T@/tl/src/tools/frob.yaml:1: list must end with ]
-yaml: @T@/tl/src/tools/frob.yaml:1: list must end with ]
-yaml: @T@/tl/src/tools/frob.yaml:1: list must end with ]
-kit: 這台沒有可以用的安裝方式：請自己裝 frob（linux 的裝法寫在 @T@/tl/src/tools/frob.yaml）
+kit: 有一份 yaml 寫壞了，先修好再試：yaml: @T@/tl/src/tools/frob.yaml:1: list must end with ]
 == calls
 == programs
 brew
 id
 
-@@gold case.47 237
+@@gold case.47 179
 == rc 1
 == stdout
 == stderr
-yaml: @T@/tl/home/.config/agentkit/machine.yaml:1: list must end with ]
-kit: kit 不知道怎麼裝 frob（打 kit tools 看有哪些；要加就在來源倉放 tools/frob.yaml）
+kit: 有一份 yaml 寫壞了，先修好再試：yaml: @T@/tl/home/.config/agentkit/machine.yaml:1: list must end with ]
 == calls
 == programs
 brew
@@ -601,17 +597,14 @@ brew
 frob
 id
 
-@@gold case.50 202
-== rc 1
+@@gold case.50 88
+== rc 0
 == stdout
-kit：執行 brew install frob
+kit：這台已經有 frob 9.4
 == stderr
-kit: 裝完了，但還是找不到 frob：開一個新的終端機再試，或檢查 PATH
 == calls
-brew install frob
 == programs
 brew
-frob
 id
 
 @@gold case.51 173

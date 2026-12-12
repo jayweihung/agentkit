@@ -1937,13 +1937,14 @@ ab9ffa3da3db2e82491ac2938f4908e736e9469a
 ls: cannot access 'victim': No such file or directory
 ls: cannot access 'pwned': No such file or directory
 
-@@gold case.79 976
+@@gold case.79 1067
 == rc 0
 == stdout
 從 @T@/col/up/ol 下載…
 已收 skill:ol ← @T@/col/up/ol @ 056e77d1206b（授權 GPL）
 下一步：kit diff 看不到第三方的差異，請用 git diff 看；沒問題就  kit push  開 PR
 == stderr
+kit: 有好幾個授權檔（LICENSE-MIT LICENSE.md），用 LICENSE-MIT；請自己看過
 kit: GPL 類授權：改了再發布要公開原始碼，請確認可以用
 == src
 . drwxr-xr-x
@@ -2164,14 +2165,12 @@ ab9ffa3da3db2e82491ac2938f4908e736e9469a
 ls: cannot access 'victim': No such file or directory
 ls: cannot access 'pwned': No such file or directory
 
-@@gold case.85 488
+@@gold case.85 428
 == rc 1
 == stdout
 從 @T@/col/up/plug 下載…
 == stderr
-kit: 跳過非文字檔 bin.dat
-json.awk: hooks is not an array
-kit: 沒辦法更新 @T@/col/tmp/kit-collect.X/out/.claude-plugin/plugin.json（檔案沒有被改動）
+kit: 沒辦法把不收的（hooks/band）從 plugin.json 拿掉：它的 hooks 不是清單，或檔案寫壞了；不收
 == src
 . drwxr-xr-x
 ./kit.yaml -rw-r--r-- 2754720270 45
@@ -2180,12 +2179,93 @@ kit: 沒辦法更新 @T@/col/tmp/kit-collect.X/out/.claude-plugin/plugin.json（
 == cache
 305a728e17883b460663c1c0e513eab31311b09f
 == tmp
-kit-collect.X
 == outside
 ls: cannot access 'victim': No such file or directory
 ls: cannot access 'pwned': No such file or directory
 
-@@gold case.86 307
+@@gold case.86 402
+== rc 1
+== stdout
+從 @T@/col/up/plug 下載…
+== stderr
+kit: package.json 的 extensions 指到的資料夾名字不行：..\x5C\x5C..\x5C\x5Cx，不收
+== src
+. drwxr-xr-x
+./kit.yaml -rw-r--r-- 2754720270 45
+== src2
+== lock
+== cache
+86727d965028ed1bb3e8335b00021a7e1ce016bb
+== tmp
+== outside
+ls: cannot access 'victim': No such file or directory
+ls: cannot access 'pwned': No such file or directory
+
+@@gold case.87 384
+== rc 1
+== stdout
+從 @T@/col/up/plug 下載…
+== stderr
+kit: package.json 的 extensions 指到的資料夾名字不行：a:b，不收
+== src
+. drwxr-xr-x
+./kit.yaml -rw-r--r-- 2754720270 45
+== src2
+== lock
+== cache
+8f9c6f7b44f6168292226ed25be5ea0503d227dc
+== tmp
+== outside
+ls: cannot access 'victim': No such file or directory
+ls: cannot access 'pwned': No such file or directory
+
+@@gold case.88 1637
+== rc 1
+== stdout
+從 @T@/col/up/plug 下載…
+== stderr
+kit: 跳過非文字檔 bin.dat
+cp: no room
+cp: no room
+kit: 沒辦法複製到 @T@/col/src/plugins/up.kit-new，沒有收（原本的沒動）
+== src
+. drwxr-xr-x
+./kit.yaml -rw-r--r-- 2754720270 45
+./plugins drwxr-xr-x
+./plugins/up drwxr-xr-x
+./plugins/up/.claude-plugin drwxr-xr-x
+./plugins/up/.claude-plugin/plugin.json -rw-r--r-- 48040593 125
+./plugins/up/.mcp.json -rw-r--r-- 3586053867 3
+./plugins/up/LICENSE -rw-r--r-- 3536717234 63
+./plugins/up/agents drwxr-xr-x
+./plugins/up/agents/a.md -rw-r--r-- 2418082923 2
+./plugins/up/commands drwxr-xr-x
+./plugins/up/commands/c.md -rw-r--r-- 2475711845 2
+./plugins/up/hooks drwxr-xr-x
+./plugins/up/hooks/a.json -rw-r--r-- 3586053867 3
+./plugins/up/hooks/run.js -rw-r--r-- 1126097974 6
+./plugins/up/omp-ext drwxr-xr-x
+./plugins/up/omp-ext/x.js -rw-r--r-- 1592785977 4
+./plugins/up/package.json -rw-r--r-- 2719779792 119
+./plugins/up/pi-ext drwxr-xr-x
+./plugins/up/pi-ext/index.js -rw-r--r-- 3017835378 6
+./plugins/up/skills drwxr-xr-x
+./plugins/up/skills/one drwxr-xr-x
+./plugins/up/skills/one/SKILL.md -rw-r--r-- 1386811564 38
+./third_party.lock -rw-r--r-- 3046854120 221
+== src2
+== lock
+# third_party.lock - written by kit collect; name url path ref commit license date [skip] [upstream-date]
+up	file://@T@/col/up/plug	.	-	8f48f3ca620214f55dee4ec13bdd98a39f3e6b40	MIT	@DAY@	hooks/band.json,hooks/band	2023-11-14
+== cache
+8f48f3ca620214f55dee4ec13bdd98a39f3e6b40
+f71e95f08514896d723b7e16d088398f0691e063
+== tmp
+== outside
+ls: cannot access 'victim': No such file or directory
+ls: cannot access 'pwned': No such file or directory
+
+@@gold case.89 307
 == rc 1
 == stdout
 == stderr
@@ -2201,7 +2281,7 @@ kit: @T@/col/up/foo 不在 collect_sources（src/kit.yaml），不能收
 ls: cannot access 'victim': No such file or directory
 ls: cannot access 'pwned': No such file or directory
 
-@@gold case.87 1035
+@@gold case.90 1035
 == rc 0
 == stdout
 {"source": "src", "dir": "@T@/col/src", "push": "pr", "url": "file://@T@/col/up/foo", "ref": "", "id": "@T@/col/up/foo", "commit": "ab9ffa3da3db2e82491ac2938f4908e736e9469a", "allowed": true, "can_allow": false, "skills": [
@@ -2226,201 +2306,74 @@ ab9ffa3da3db2e82491ac2938f4908e736e9469a
 ls: cannot access 'victim': No such file or directory
 ls: cannot access 'pwned': No such file or directory
 
-@@gold case.88 1597
-== rc 0
+@@gold case.91 559
+== rc 1
 == stdout
-從 @T@/col/up/foo 下載…
-已收 skill:foo ← @T@/col/up/foo/skills/foo @ ab9ffa3da3db（授權 MIT）
-下一步：kit diff 看不到第三方的差異，請用 git diff 看；沒問題就  kit push  開 PR
 == stderr
 yaml: @T@/col/src/kit.yaml:3: expected key: value
 yaml: @T@/col/src/kit.yaml:3: expected key: value
 yaml: @T@/col/src/kit.yaml:3: expected key: value
 yaml: @T@/col/src/kit.yaml:3: expected key: value
 yaml: @T@/col/src/kit.yaml:3: expected key: value
-kit: 跳過捷徑 link.md
-kit: 跳過非文字檔 logo.png
-kit: 跳過非文字檔 nl.txt
-kit: 這個 skill 有會執行的檔案，送出前請看過：scripts/run.sh tool
-yaml: @T@/col/src/kit.yaml:3: expected key: value
+kit: 有一份 yaml 寫壞了（上面說是哪一份），先修好再收
 == src
 . drwxr-xr-x
 ./kit.yaml -rw-r--r-- 3251983392 50
-./skills drwxr-xr-x
-./skills/foo drwxr-xr-x
-./skills/foo/LICENSE -rw-r--r-- 3536717234 63
-./skills/foo/SKILL.md -rw-r--r-- 2892882468 61
-./skills/foo/empty.txt -rw-r--r-- 4294967295 0
-./skills/foo/scripts drwxr-xr-x
-./skills/foo/scripts/run.sh -rw-r--r-- 343717043 8
-./skills/foo/sub drwxr-xr-x
-./skills/foo/sub/s.md -rw-r--r-- 2384106773 2
-./skills/foo/tool -rwxr-xr-x 1501752681 10
-./third_party.lock -rw-r--r-- 1890421994 205
 == src2
 == lock
-# third_party.lock - written by kit collect; name url path ref commit license date [skip] [upstream-date]
-foo	file://@T@/col/up/foo	skills/foo	-	ab9ffa3da3db2e82491ac2938f4908e736e9469a	MIT	@DAY@	-	2023-11-14
 == cache
-ab9ffa3da3db2e82491ac2938f4908e736e9469a
 == tmp
 == outside
 ls: cannot access 'victim': No such file or directory
 ls: cannot access 'pwned': No such file or directory
 
-@@gold case.89 902
-== rc 0
+@@gold case.92 264
+== rc 1
 == stdout
-從 @T@/col/up/foo 下載…
-已收 skill:foo ← @T@/col/up/foo/skills/foo @ ab9ffa3da3db（授權 MIT）
-下一步：kit diff 看不到第三方的差異，請用 git diff 看；沒問題就  kit push  開 PR
 == stderr
-kit: 跳過捷徑 link.md
-kit: 跳過非文字檔 logo.png
-kit: 跳過非文字檔 nl.txt
-mkdir: cannot create directory ‘@T@/col/src/skills’: Permission denied
-cp: cannot create directory '@T@/col/src/skills/foo': No such file or directory
-@KIT@/tests/../unix/kit: line 8803: @T@/col/src/third_party.lock.tmp: Permission denied
-kit: 這個 skill 有會執行的檔案，送出前請看過：scripts/run.sh tool
+kit: 沒辦法寫 @T@/col/src
 == src
 . dr-xr-xr-x
 ./kit.yaml -rw-r--r-- 2754720270 45
 == src2
 == lock
 == cache
-ab9ffa3da3db2e82491ac2938f4908e736e9469a
 == tmp
 == outside
 ls: cannot access 'victim': No such file or directory
 ls: cannot access 'pwned': No such file or directory
 
-@@gold case.90 1005
-== rc 0
+@@gold case.93 291
+== rc 1
 == stdout
-從 @T@/col/up/foo 下載…
-已收 skill:foo ← @T@/col/up/foo/skills/foo @ ab9ffa3da3db（授權 MIT）
-下一步：kit diff 看不到第三方的差異，請用 git diff 看；沒問題就  kit push  開 PR
 == stderr
-kit: 跳過捷徑 link.md
-kit: 跳過非文字檔 logo.png
-kit: 跳過非文字檔 nl.txt
-cp: cannot create directory '@T@/col/src/skills/foo': Permission denied
-kit: 這個 skill 有會執行的檔案，送出前請看過：scripts/run.sh tool
+kit: 沒辦法寫 @T@/col/src/skills
 == src
 . drwxr-xr-x
 ./kit.yaml -rw-r--r-- 2754720270 45
 ./skills dr-xr-xr-x
-./third_party.lock -rw-r--r-- 1890421994 205
 == src2
 == lock
-# third_party.lock - written by kit collect; name url path ref commit license date [skip] [upstream-date]
-foo	file://@T@/col/up/foo	skills/foo	-	ab9ffa3da3db2e82491ac2938f4908e736e9469a	MIT	@DAY@	-	2023-11-14
 == cache
-ab9ffa3da3db2e82491ac2938f4908e736e9469a
 == tmp
 == outside
 ls: cannot access 'victim': No such file or directory
 ls: cannot access 'pwned': No such file or directory
 
-@@gold case.91 1488
-== rc 0
+@@gold case.94 993
+== rc 1
 == stdout
-已收 skill:foo ← @T@/col/up/foo/skills/foo @ ab9ffa3da3db（授權 MIT）
-下一步：kit diff 看不到第三方的差異，請用 git diff 看；沒問題就  kit push  開 PR
 == stderr
-kit: 跳過捷徑 link.md
-kit: 跳過非文字檔 logo.png
-kit: 跳過非文字檔 nl.txt
-rm: cannot remove '@T@/col/src/skills/foo/scripts/run.sh': Permission denied
-kit: 這個 skill 有會執行的檔案，送出前請看過：scripts/run.sh tool
-== src
-. drwxr-xr-x
-./kit.yaml -rw-r--r-- 2754720270 45
-./skills drwxr-xr-x
-./skills/foo drwxr-xr-x
-./skills/foo/out drwxr-xr-x
-./skills/foo/out/LICENSE -rw-r--r-- 3536717234 63
-./skills/foo/out/SKILL.md -rw-r--r-- 2892882468 61
-./skills/foo/out/empty.txt -rw-r--r-- 4294967295 0
-./skills/foo/out/scripts drwxr-xr-x
-./skills/foo/out/scripts/run.sh -rw-r--r-- 343717043 8
-./skills/foo/out/sub drwxr-xr-x
-./skills/foo/out/sub/s.md -rw-r--r-- 2384106773 2
-./skills/foo/out/tool -rwxr-xr-x 1501752681 10
-./skills/foo/scripts dr-xr-xr-x
-./skills/foo/scripts/run.sh -rw-r--r-- 343717043 8
-./third_party.lock -rw-r--r-- 1890421994 205
-== src2
-== lock
-# third_party.lock - written by kit collect; name url path ref commit license date [skip] [upstream-date]
-foo	file://@T@/col/up/foo	skills/foo	-	ab9ffa3da3db2e82491ac2938f4908e736e9469a	MIT	@DAY@	-	2023-11-14
-== cache
-ab9ffa3da3db2e82491ac2938f4908e736e9469a
-== tmp
-== outside
-ls: cannot access 'victim': No such file or directory
-ls: cannot access 'pwned': No such file or directory
-
-@@gold case.92 1488
-== rc 0
-== stdout
-已收 skill:foo ← @T@/col/up/foo/skills/foo @ ab9ffa3da3db（授權 MIT）
-下一步：kit diff 看不到第三方的差異，請用 git diff 看；沒問題就  kit push  開 PR
-== stderr
-kit: 跳過捷徑 link.md
-kit: 跳過非文字檔 logo.png
-kit: 跳過非文字檔 nl.txt
-rm: cannot remove '@T@/col/src/skills/foo/scripts/run.sh': Permission denied
-kit: 這個 skill 有會執行的檔案，送出前請看過：scripts/run.sh tool
-== src
-. drwxr-xr-x
-./kit.yaml -rw-r--r-- 2754720270 45
-./skills drwxr-xr-x
-./skills/foo drwxr-xr-x
-./skills/foo/out drwxr-xr-x
-./skills/foo/out/LICENSE -rw-r--r-- 3536717234 63
-./skills/foo/out/SKILL.md -rw-r--r-- 2892882468 61
-./skills/foo/out/empty.txt -rw-r--r-- 4294967295 0
-./skills/foo/out/scripts drwxr-xr-x
-./skills/foo/out/scripts/run.sh -rw-r--r-- 343717043 8
-./skills/foo/out/sub drwxr-xr-x
-./skills/foo/out/sub/s.md -rw-r--r-- 2384106773 2
-./skills/foo/out/tool -rwxr-xr-x 1501752681 10
-./skills/foo/scripts dr-xr-xr-x
-./skills/foo/scripts/run.sh -rw-r--r-- 343717043 8
-./third_party.lock -rw-r--r-- 1890421994 205
-== src2
-== lock
-# third_party.lock - written by kit collect; name url path ref commit license date [skip] [upstream-date]
-foo	file://@T@/col/up/foo	skills/foo	-	ab9ffa3da3db2e82491ac2938f4908e736e9469a	MIT	@DAY@	-	2023-11-14
-== cache
-ab9ffa3da3db2e82491ac2938f4908e736e9469a
-== tmp
-== outside
-ls: cannot access 'victim': No such file or directory
-ls: cannot access 'pwned': No such file or directory
-
-@@gold case.93 1401
-== rc 0
-== stdout
-從 @T@/col/up/foo 下載…
-已收 skill:foo ← @T@/col/up/foo/skills/foo @ ab9ffa3da3db（授權 MIT）
-下一步：kit diff 看不到第三方的差異，請用 git diff 看；沒問題就  kit push  開 PR
-== stderr
-mkdir: cannot create directory ‘@T@/col/home/.config/agentkit/cache/collect/ab9ffa3da3db2e82491ac2938f4908e736e9469a.PID’: Permission denied
-kit: 跳過捷徑 link.md
-kit: 跳過非文字檔 logo.png
-kit: 跳過非文字檔 nl.txt
-kit: 這個 skill 有會執行的檔案，送出前請看過：scripts/run.sh tool
+kit: 沒辦法換掉 @T@/col/src/skills/foo（裡面有不能寫的資料夾）
 == src
 . drwxr-xr-x
 ./kit.yaml -rw-r--r-- 2754720270 45
 ./skills drwxr-xr-x
 ./skills/foo drwxr-xr-x
 ./skills/foo/LICENSE -rw-r--r-- 3536717234 63
-./skills/foo/SKILL.md -rw-r--r-- 2892882468 61
+./skills/foo/SKILL.md -rw-r--r-- 3367265300 72
 ./skills/foo/empty.txt -rw-r--r-- 4294967295 0
-./skills/foo/scripts drwxr-xr-x
+./skills/foo/scripts dr-xr-xr-x
 ./skills/foo/scripts/run.sh -rw-r--r-- 343717043 8
 ./skills/foo/sub drwxr-xr-x
 ./skills/foo/sub/s.md -rw-r--r-- 2384106773 2
@@ -2431,18 +2384,63 @@ kit: 這個 skill 有會執行的檔案，送出前請看過：scripts/run.sh to
 # third_party.lock - written by kit collect; name url path ref commit license date [skip] [upstream-date]
 foo	file://@T@/col/up/foo	skills/foo	-	ab9ffa3da3db2e82491ac2938f4908e736e9469a	MIT	@DAY@	-	2023-11-14
 == cache
+ab9ffa3da3db2e82491ac2938f4908e736e9469a
 == tmp
 == outside
 ls: cannot access 'victim': No such file or directory
 ls: cannot access 'pwned': No such file or directory
 
-@@gold case.94 1032
-== rc 0
+@@gold case.95 993
+== rc 1
 == stdout
-  foo：2023-11-14
-kit：補了 1 個日期
 == stderr
-@KIT@/tests/../unix/kit: line 8803: @T@/col/src/third_party.lock.tmp: Permission denied
+kit: 沒辦法換掉 @T@/col/src/skills/foo（裡面有不能寫的資料夾）
+== src
+. drwxr-xr-x
+./kit.yaml -rw-r--r-- 2754720270 45
+./skills drwxr-xr-x
+./skills/foo drwxr-xr-x
+./skills/foo/LICENSE -rw-r--r-- 3536717234 63
+./skills/foo/SKILL.md -rw-r--r-- 3367265300 72
+./skills/foo/empty.txt -rw-r--r-- 4294967295 0
+./skills/foo/scripts dr-xr-xr-x
+./skills/foo/scripts/run.sh -rw-r--r-- 343717043 8
+./skills/foo/sub drwxr-xr-x
+./skills/foo/sub/s.md -rw-r--r-- 2384106773 2
+./skills/foo/tool -rwxr-xr-x 1501752681 10
+./third_party.lock -rw-r--r-- 1890421994 205
+== src2
+== lock
+# third_party.lock - written by kit collect; name url path ref commit license date [skip] [upstream-date]
+foo	file://@T@/col/up/foo	skills/foo	-	ab9ffa3da3db2e82491ac2938f4908e736e9469a	MIT	@DAY@	-	2023-11-14
+== cache
+ab9ffa3da3db2e82491ac2938f4908e736e9469a
+== tmp
+== outside
+ls: cannot access 'victim': No such file or directory
+ls: cannot access 'pwned': No such file or directory
+
+@@gold case.96 296
+== rc 1
+== stdout
+== stderr
+kit: 沒辦法寫 @T@/col/home/.config/agentkit/cache/collect
+== src
+. drwxr-xr-x
+./kit.yaml -rw-r--r-- 2754720270 45
+== src2
+== lock
+== cache
+== tmp
+== outside
+ls: cannot access 'victim': No such file or directory
+ls: cannot access 'pwned': No such file or directory
+
+@@gold case.97 930
+== rc 1
+== stdout
+== stderr
+kit: 沒辦法寫 @T@/col/src
 == src
 . dr-xr-xr-x
 ./kit.yaml -rw-r--r-- 2754720270 45

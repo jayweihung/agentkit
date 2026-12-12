@@ -851,11 +851,11 @@ kit: --look 要和 --config 一起用：kit new mcp [名字] --config 檔案 --l
 1d0
 < 
 
-@@gold side.80 112
-{"error": {"code": "error", "message": "找不到 --look"}}
+@@gold side.80 160
+{"error": {"code": "usage", "message": "--look 前面那個選項少了它的值"}}
 
 @@err
-kit: 找不到 --look
+kit: --look 前面那個選項少了它的值
 
 @@rc 1
 @@state
@@ -1674,7 +1674,7 @@ python   3.11.2       brew install python
 1d0
 < 
 
-@@gold side.145 513
+@@gold side.145 469
 frob     1.2.3        brew install frob
 nulv     （沒有） （這台沒有可以用的安裝方式）
 plainv   （沒有） python3 -m pip install --user --only-binary=:all: plainv-pkg
@@ -1685,7 +1685,6 @@ git      2.40.1       brew install git
 python   3.11.2       brew install python
 
 @@err
-grep: (standard input): binary file matches
 
 @@rc 0
 @@state

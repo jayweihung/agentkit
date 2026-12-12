@@ -1848,13 +1848,10 @@ src
 tmp
 victim
 
-@@gold case.46 955
+@@gold case.46 836
 == rc 1
 == stdout
 == stderr
-grep: unrecognized option '--bogus'
-Usage: grep [OPTION]... PATTERNS [FILE]...
-Try 'grep --help' for more information.
 kit: 名字只能用小寫英文、數字和 -：--bogus
 == src
 . drwxr-xr-x
@@ -1891,13 +1888,11 @@ src
 tmp
 victim
 
-@@gold case.47 963
-== rc 0
+@@gold case.47 901
+== rc 1
 == stdout
-一樣，沒有要更新的
 == stderr
-yaml: @T@/upd/home/.config/agentkit/machine.yaml:6: expected key: value
-kit: 跳過 6 個檔案（只帶 .md、scripts/；不帶 LICENSE、README、.git）
+kit: 有一份 yaml 寫壞了，先修好再試：yaml: @T@/upd/home/.config/agentkit/machine.yaml:6: expected key: value
 == src
 . drwxr-xr-x
 ./agents drwxr-xr-x
@@ -1933,96 +1928,11 @@ src
 tmp
 victim
 
-@@gold case.48 931
-== rc 0
+@@gold case.48 837
+== rc 1
 == stdout
-已更新 skills/foo/SKILL.md（在 src）。記得刪掉暫存的資料夾：@T@/upd/lib/skills/foo
 == stderr
-kit: 跳過 6 個檔案（只帶 .md、scripts/；不帶 LICENSE、README、.git）
-== src
-. drwxr-xr-x
-./agents drwxr-xr-x
-./agents/a.md -rwxr--r-- 1610251447 34
-./kit.yaml -rwxr--r-- 1692986306 10
-./mcp drwxr-xr-x
-./mcp/m.yaml -rwxr--r-- 357780752 13
-./rules drwxr-xr-x
-./rules/r.md -rwxr--r-- 2816449513 4
-./skills drwxr-xr-x
-./skills/foo drwxr-xr-x
-./skills/foo/SKILL.md -rwxr--r-- 3688218985 59
-./skills/foo/docs drwxr-xr-x
-./skills/foo/docs/a.md -rwxr--r-- 2526747376 2
-./skills/foo/docs/b.md -rwxr--r-- 2537797239 2
-== state
-from	rule:r@@T@/upd/src	2816449513
-from	mcp:m@@T@/upd/src	357780752
-from	agent:a@@T@/upd/src	1610251447
-from	skill:foo@@T@/upd/src	2117106876
-== tmp
-== outside
-. drwxr-xr-x
-./SKILL.md -rwxr--r-- 1730977194 53
-./keep -rwxr--r-- 704589907 5
-e
-home
-lib
-o
-rc
-src
-tmp
-victim
-
-@@gold case.49 1131
-== rc 0
-== stdout
-已更新 skills/foo/SKILL.md（在 src）。記得刪掉暫存的資料夾：@T@/upd/lib/skills/foo
-== stderr
-kit: 跳過 6 個檔案（只帶 .md、scripts/；不帶 LICENSE、README、.git）
-rm: cannot remove '@T@/upd/src/skills/foo/scripts/x.sh': Permission denied
-== src
-. drwxr-xr-x
-./agents drwxr-xr-x
-./agents/a.md -rwxr--r-- 1610251447 34
-./kit.yaml -rwxr--r-- 1692986306 10
-./mcp drwxr-xr-x
-./mcp/m.yaml -rwxr--r-- 357780752 13
-./rules drwxr-xr-x
-./rules/r.md -rwxr--r-- 2816449513 4
-./skills drwxr-xr-x
-./skills/foo drwxr-xr-x
-./skills/foo/foo drwxr-xr-x
-./skills/foo/foo/SKILL.md -rwxr--r-- 3688218985 59
-./skills/foo/foo/docs drwxr-xr-x
-./skills/foo/foo/docs/a.md -rwxr--r-- 2526747376 2
-./skills/foo/foo/docs/b.md -rwxr--r-- 2537797239 2
-./skills/foo/scripts drwxr-xr-x
-./skills/foo/scripts/x.sh -rwxr--r-- 343717043 8
-== state
-from	rule:r@@T@/upd/src	2816449513
-from	mcp:m@@T@/upd/src	357780752
-from	agent:a@@T@/upd/src	1610251447
-from	skill:foo@@T@/upd/src	1123787106
-== tmp
-== outside
-. drwxr-xr-x
-./SKILL.md -rwxr--r-- 1730977194 53
-./keep -rwxr--r-- 704589907 5
-e
-home
-lib
-o
-rc
-src
-tmp
-victim
-
-@@gold case.50 946
-== rc 0
-== stdout
-已更新 rules/r.md（在 src）。記得刪掉暫存的資料夾：@T@/upd/lib/rules/r.md
-== stderr
-cp: cannot create regular file '@T@/upd/src/rules/r.md': Permission denied
+kit: 沒辦法寫 @T@/upd/home/.config/agentkit/state.tsv
 == src
 . drwxr-xr-x
 ./agents drwxr-xr-x
@@ -2041,9 +1951,9 @@ cp: cannot create regular file '@T@/upd/src/rules/r.md': Permission denied
 ./skills/foo/scripts/x.sh -rwxr--r-- 343717043 8
 == state
 from	skill:foo@@T@/upd/src	2566607033
+from	rule:r@@T@/upd/src	2816449513
 from	mcp:m@@T@/upd/src	357780752
 from	agent:a@@T@/upd/src	1610251447
-from	rule:r@@T@/upd/src	2816449513
 == tmp
 == outside
 . drwxr-xr-x
@@ -2058,23 +1968,91 @@ src
 tmp
 victim
 
-@@gold case.51 1320
-== rc 0
+@@gold case.49 835
+== rc 1
 == stdout
-diff -ru -x __pycache__ -x '*.py[co]' @T@/upd/src/skills/foo/SKILL.md @T@/upd/tmp/kit-diff.X/foo/SKILL.md
---- @T@/upd/src/skills/foo/SKILL.md
-+++ @T@/upd/tmp/kit-diff.X/foo/SKILL.md
-@@ -3,3 +3,4 @@
- description: d
- ---
- Run scripts/x.sh
-+new line
-Only in @T@/upd/src/skills/foo/docs: a.md
-Only in @T@/upd/tmp/kit-diff.X/foo/docs: b.md
-Only in @T@/upd/src/skills/foo: scripts
 == stderr
-cp: cannot open '@T@/upd/lib/skills/foo/docs/a.md' for reading: Permission denied
-kit: 跳過 6 個檔案（只帶 .md、scripts/；不帶 LICENSE、README、.git）
+kit: 沒辦法讀或寫 @T@/upd/src/skills/foo/SKILL.md
+== src
+. drwxr-xr-x
+./agents drwxr-xr-x
+./agents/a.md -rwxr--r-- 1610251447 34
+./kit.yaml -rwxr--r-- 1692986306 10
+./mcp drwxr-xr-x
+./mcp/m.yaml -rwxr--r-- 357780752 13
+./rules drwxr-xr-x
+./rules/r.md -rwxr--r-- 2816449513 4
+./skills drwxr-xr-x
+./skills/foo drwxr-xr-x
+./skills/foo/SKILL.md -rwxr--r-- 715630395 50
+./skills/foo/docs drwxr-xr-x
+./skills/foo/docs/a.md -rwxr--r-- 2526747376 2
+./skills/foo/scripts drwxr-xr-x
+./skills/foo/scripts/x.sh -rwxr--r-- 343717043 8
+== state
+from	skill:foo@@T@/upd/src	2566607033
+from	rule:r@@T@/upd/src	2816449513
+from	mcp:m@@T@/upd/src	357780752
+from	agent:a@@T@/upd/src	1610251447
+== tmp
+== outside
+. drwxr-xr-x
+./SKILL.md -rwxr--r-- 1730977194 53
+./keep -rwxr--r-- 704589907 5
+e
+home
+lib
+o
+rc
+src
+tmp
+victim
+
+@@gold case.50 826
+== rc 1
+== stdout
+== stderr
+kit: 沒辦法讀或寫 @T@/upd/src/rules/r.md
+== src
+. drwxr-xr-x
+./agents drwxr-xr-x
+./agents/a.md -rwxr--r-- 1610251447 34
+./kit.yaml -rwxr--r-- 1692986306 10
+./mcp drwxr-xr-x
+./mcp/m.yaml -rwxr--r-- 357780752 13
+./rules drwxr-xr-x
+./rules/r.md -rwxr--r-- 2816449513 4
+./skills drwxr-xr-x
+./skills/foo drwxr-xr-x
+./skills/foo/SKILL.md -rwxr--r-- 715630395 50
+./skills/foo/docs drwxr-xr-x
+./skills/foo/docs/a.md -rwxr--r-- 2526747376 2
+./skills/foo/scripts drwxr-xr-x
+./skills/foo/scripts/x.sh -rwxr--r-- 343717043 8
+== state
+from	skill:foo@@T@/upd/src	2566607033
+from	rule:r@@T@/upd/src	2816449513
+from	mcp:m@@T@/upd/src	357780752
+from	agent:a@@T@/upd/src	1610251447
+== tmp
+== outside
+. drwxr-xr-x
+./SKILL.md -rwxr--r-- 1730977194 53
+./keep -rwxr--r-- 704589907 5
+e
+home
+lib
+o
+rc
+src
+tmp
+victim
+
+@@gold case.51 827
+== rc 1
+== stdout
+== stderr
+kit: 讀不到 @T@/upd/lib/skills/foo/docs/a.md
 == src
 . drwxr-xr-x
 ./agents drwxr-xr-x

@@ -338,7 +338,7 @@ kit: 早報太長（最多 16000 bytes）
 == o
 早報記下了（kit office report 看）
 == e
-@KIT@/tests/../unix/kit: line 5447: warning: command substitution: ignored null byte in input
+@KIT@/tests/../unix/kit: line 5212: warning: command substitution: ignored null byte in input
 == c
 0
 == hc

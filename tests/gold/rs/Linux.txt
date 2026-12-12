@@ -826,11 +826,6 @@ kit check: secretword-notes.md: 檔名有不該公開的字
 kit check: commit 7e834f9: 作者 email 不是公司網域
 kit check：33 個問題
 
-@@gold ckr.9 81
-kit check: 名字重複：rule:dup 在 @T@/ck @T@/ck2
-kit check：1 個問題
-.1
-
 @@gold cpf.1 60
 == conf/cxtrust
 plugin	p	791491929
@@ -2440,7 +2435,7 @@ W/conf/notes
   skill s1 → W/d1/.claude/skills
   mcp a → W/d1/.mcp.json
 kit: MCP a 要用環境變數 DR_TOKEN_UNSET，這台電腦還沒設定：設定好再重開 agent（只提醒這一次）
-  mcp a → claude（kit 的外掛 kit-mcp-dbed5e01：開著的 Claude 打 /reload-plugins 就生效）
+  mcp a → claude（kit 的外掛 kit-mcp-d558f98a：開著的 Claude 打 /reload-plugins 就生效）
   W/d1：Claude 信任這個資料夾了（kit 放的 MCP 開 Claude 就用，不會再問）
   plugin p1 → W/conf/plugins
   plugin p1 → claude（只有 W/d1）
@@ -2486,7 +2481,7 @@ kit: skill g*zz not found in any source
   skill s1 → W/d1/.claude/skills
   mcp a → W/d1/.mcp.json
 kit: MCP a 要用環境變數 DR_TOKEN_UNSET，這台電腦還沒設定：設定好再重開 agent（只提醒這一次）
-  mcp a → claude（kit 的外掛 kit-mcp-dbed5e01：開著的 Claude 打 /reload-plugins 就生效）
+  mcp a → claude（kit 的外掛 kit-mcp-d558f98a：開著的 Claude 打 /reload-plugins 就生效）
   W/d1：Claude 信任這個資料夾了（kit 放的 MCP 開 Claude 就用，不會再問）
   plugin p1 → W/conf/plugins
   plugin p1 → claude（只有 W/d1）
@@ -7652,7 +7647,7 @@ hook	SubagentStop	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit' subage
 told	claude-mcp-json	1
 claude_mcp	account	plugin
 
-@@gold qxf.5 2085
+@@gold qxf.5 2086
 == home/.claude.json
 {
   "mcpServers": {
@@ -7664,7 +7659,7 @@ claude_mcp	account	plugin
 == conf/plugins/kit-mcp/.mcp.json
 {"mcpServers":{"a":{"command":"node","args":["a.js"],"env":{"T":"${QX_TOKEN_UNSET}"}},"pk":{"command":"node","args":["W/conf/mcp-deps/pk/node_modules/@x/pk/cli.js"]}}}
 == conf/plugins/kit-mcp/.claude-plugin/plugin.json
-{"name":"kit-mcp","version":"320279613","description":"kit: MCP servers for Claude"}
+{"name":"kit-mcp","version":"2830014285","description":"kit: MCP servers for Claude"}
 == conf/plugins/.claude-plugin/marketplace.json
 {"name":"kit","owner":{"name":"kit"},"plugins":[{"name":"kit-mcp","source":"./kit-mcp"}]}
 == home/tools.log
@@ -7696,7 +7691,7 @@ mcp.claude	a	kit-mcp
 mcp.claude	pk	kit-mcp
 claude_mcp	account	plugin
 
-@@gold qxf.6 2085
+@@gold qxf.6 2086
 == home/.claude.json
 {
   "mcpServers": {
@@ -7708,7 +7703,7 @@ claude_mcp	account	plugin
 == conf/plugins/kit-mcp/.mcp.json
 {"mcpServers":{"a":{"command":"node","args":["a.js"],"env":{"T":"${QX_TOKEN_UNSET}"}},"pk":{"command":"node","args":["W/conf/mcp-deps/pk/node_modules/@x/pk/cli.js"]}}}
 == conf/plugins/kit-mcp/.claude-plugin/plugin.json
-{"name":"kit-mcp","version":"320279613","description":"kit: MCP servers for Claude"}
+{"name":"kit-mcp","version":"2830014285","description":"kit: MCP servers for Claude"}
 == conf/plugins/.claude-plugin/marketplace.json
 {"name":"kit","owner":{"name":"kit"},"plugins":[{"name":"kit-mcp","source":"./kit-mcp"}]}
 == home/tools.log
@@ -7944,11 +7939,9 @@ jobs:
 @@gold rr.19 3
 .0
 
-@@gold rr.20 142
-dirname: invalid option -- 'x'
-Try 'dirname --help' for more information.
-mkdir: cannot create directory ‘’: No such file or directory
-.0
+@@gold rr.20 64
+kit: 檔名不能用 - 開頭：-x（要用就寫成 ./-x）
+.1
 
 @@gold rr.21 24
 已寫到 there.yaml
@@ -8120,23 +8113,22 @@ kit: 這台不能驗（沒有 herdr-sign，也沒有 openssl）
 {"error": {"code": "no-verifier", "message": "這台不能驗（沒有 herdr-sign，也沒有 openssl）"}}
 .1
 
-@@gold rr.58 227
+@@gold rr.58 244
 簽章不對：s8（20795 天前，mac1）八進位 → 好
-沒有簽章：s9（剛剛，mac1）太長 → 好
+沒有簽章：s9（12345678901234567890123，mac1）太長 → 好
 簽章不對：s10（20795 天前，mac1）零 → 好
 簽過的決定 4 筆：對 1 筆，不對或沒簽 3 筆
 .1
 
-@@gold rr.59 367
-{"pinned": false, "checked": 4, "ok": 1, "bad": [{"id": "s8", "at": 123000, "host": "mac1", "question": "八進位", "answer": "好", "why": "bad"}, {"id": "s9", "at": 12345678901234567890123000, "host": "mac1", "question": "太長", "answer": "好", "why": "missing"}, {"id": "s10", "at": 0000, "host": "mac1", "question": "零", "answer": "好", "why": "bad"}]}
+@@gold rr.59 342
+{"pinned": false, "checked": 4, "ok": 1, "bad": [{"id": "s8", "at": 123000, "host": "mac1", "question": "八進位", "answer": "好", "why": "bad"}, {"id": "s9", "at": null, "host": "mac1", "question": "太長", "answer": "好", "why": "missing"}, {"id": "s10", "at": 0, "host": "mac1", "question": "零", "answer": "好", "why": "bad"}]}
 .1
 
-@@gold rr.60 393
-@KIT@/tests/../unix/kit: line 3945: 1796705000 - 01796700001: value too great for base (error token is "01796700001")
+@@gold rr.60 303
 簽章不對：s8（20795 天前，mac1）八進位 → 好
-沒有簽章：s9（剛剛，mac1）太長 → 好
+沒有簽章：s9（12345678901234567890123，mac1）太長 → 好
 簽章不對：s10（20795 天前，mac1）零 → 好
-簽章不對：s7（，mac1）零開頭 → 好
+簽章不對：s7（1 小時前，mac1）零開頭 → 好
 簽過的決定 5 筆：對 1 筆，不對或沒簽 4 筆
 .1
 
@@ -8191,7 +8183,7 @@ yaml: W/my conf/machine.yaml:3: list must end with ]
 yaml: W/my conf/machine.yaml:3: list must end with ]
 .0
 
-@@gold ru.6 733
+@@gold ru.6 811
 kit: skill p not found in any source
 kit: skill y not found in any source
 kit: skill pa not found in any source
@@ -8200,6 +8192,7 @@ kit: skill paconf not found in any source
 kit: skill pb not found in any source
 kit: skill ps.fall not found in any source
 kit: skill psconf not found in any source
+kit: skill pwt not found in any source
   removed skill py ← W/home/.claude/skills
 kit: skill p not found in any source
 kit: skill y not found in any source
@@ -8209,6 +8202,7 @@ kit: skill paconf not found in any source
 kit: skill pb not found in any source
 kit: skill ps.fall not found in any source
 kit: skill psconf not found in any source
+kit: skill pwt not found in any source
   removed skill py ← W/home/.agents/skills
 .0
 

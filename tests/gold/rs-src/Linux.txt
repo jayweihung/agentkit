@@ -634,7 +634,65 @@ approvals	serial	1
 == .approvals
 @C5@
 
-@@gold case.29 837
+@@gold case.29 565
+== rc 1
+== stdout
+== stderr
+kit: machine.yaml 的 approvals 讀不出值（那一行寫壞了？）：不換來源的版本；修好 machine.yaml 再 kit sync
+== machine.yaml
+# written by kit - use kit add / kit rm instead of editing
+sources:            # earlier sources win when names repeat
+  - file://@T@/sc/up/A.git
+  - file://@T@/sc/up/F.git
+added: []
+removed: []    # kit rm; sync will not add these back
+# only signed, approved versions of the sources are used (kit approve)
+"approvals": file://@T@/sc/up/appr.git
+signers: @T@/skey/allowed_signers
+== state
+
+@@gold case.30 591
+== rc 1
+== stdout
+kit：A 換到核准的版本 @CS1@
+== stderr
+kit: F 還沒核准，不能用（先在簽核的機器上 kit approve）
+== machine.yaml
+# written by kit - use kit add / kit rm instead of editing
+sources:            # earlier sources win when names repeat
+  - file://@T@/sc/up/A.git
+  - file://@T@/sc/up/F.git
+added: []
+removed: []    # kit rm; sync will not add these back
+# only signed, approved versions of the sources are used (kit approve)
+approvals : file://@T@/sc/up/appr.git
+signers: @T@/skey/allowed_signers
+== state
+approvals	serial	1
+== A
+@C1@
+== .approvals
+@C5@
+
+@@gold case.31 568
+== rc 1
+== stdout
+== stderr
+kit: machine.yaml 的 approvals 讀不出值（那一行寫壞了？）：不換來源的版本；修好 machine.yaml 再 kit sync
+== machine.yaml
+# written by kit - use kit add / kit rm instead of editing
+sources:            # earlier sources win when names repeat
+  - file://@T@/sc/up/A.git
+  - file://@T@/sc/up/F.git
+added: []
+removed: []    # kit rm; sync will not add these back
+# only signed, approved versions of the sources are used (kit approve)
+x:
+  approvals: file://@T@/sc/up/appr.git
+signers: @T@/skey/allowed_signers
+== state
+
+@@gold case.32 837
 == rc 0
 == stdout
 == stderr
@@ -666,7 +724,7 @@ approvals	serial	1
 @C5@
  M approved.txt
 
-@@gold case.30 638
+@@gold case.33 638
 == rc 0
 == stdout
 kit sync 會這樣改 skill（只看 skill；rule、MCP 等照常更新）：
@@ -690,7 +748,7 @@ removed: []    # kit rm; sync will not add these back
 == E
 @C3@
 
-@@gold case.31 640
+@@gold case.34 640
 == rc 0
 == stdout
 kit sync --force 會這樣改 skill（只看 skill；rule、MCP 等照常更新）：
@@ -714,81 +772,12 @@ removed: []    # kit rm; sync will not add these back
 == E
 @C3@
 
-@@gold case.32 629
+@@gold case.35 629
 == rc 0
 == stdout
 kit sync 會這樣改 skill（只看 skill；rule、MCP 等照常更新）：
   home/.claude/skills/sa：固定在這一版（kit hold）：不換
 清單的雜湊：@PLAN1@。要照這份做：kit sync --expect @PLAN1@（到時候清單變了就什麼都不改）
-== stderr
-== machine.yaml
-# written by kit - use kit add / kit rm instead of editing
-sources:            # earlier sources win when names repeat
-  - file://@T@/sc/up/A.git
-  - @T@/sc/localC
-  - file://@T@/sc/up/D.git
-  - file://@T@/sc/up/E.git
-added: []
-removed: []    # kit rm; sync will not add these back
-== state
-== A
-@C2@
-== D
-@C3@
-== E
-@C4@
-
-@@gold case.33 365
-== rc 0
-== stdout
-== stderr
-== machine.yaml
-# written by kit - use kit add / kit rm instead of editing
-sources:            # earlier sources win when names repeat
-  - file://@T@/sc/up/A.git
-  - @T@/sc/localC
-  - file://@T@/sc/up/D.git
-  - file://@T@/sc/up/E.git
-added: []
-removed: []    # kit rm; sync will not add these back
-== state
-== A
-@C1@
-== D
-@C3@
-== E
-@C4@
-
-@@gold case.34 639
-== rc 0
-== stdout
-kit sync 會這樣改 skill（只看 skill；rule、MCP 等照常更新）：
-  home/.claude/skills/sa：不再要了，但你改過：留著，之後歸你
-清單的雜湊：@PLAN1@。要照這份做：kit sync --expect @PLAN1@（到時候清單變了就什麼都不改）
-== stderr
-== machine.yaml
-# written by kit - use kit add / kit rm instead of editing
-sources:            # earlier sources win when names repeat
-  - file://@T@/sc/up/A.git
-  - @T@/sc/localC
-  - file://@T@/sc/up/D.git
-  - file://@T@/sc/up/E.git
-added: []
-removed: []    # kit rm; sync will not add these back
-== state
-== A
-@C2@
-== D
-@C3@
-== E
-@C4@
-
-@@gold case.35 637
-== rc 0
-== stdout
-kit sync --force 會這樣改 skill（只看 skill；rule、MCP 等照常更新）：
-  home/.claude/skills/sa：你改過的先備份，再拿掉
-清單的雜湊：@PLAN1@。要照這份做：kit sync --force --expect @PLAN1@（到時候清單變了就什麼都不改）
 == stderr
 == machine.yaml
 # written by kit - use kit add / kit rm instead of editing
@@ -828,7 +817,76 @@ removed: []    # kit rm; sync will not add these back
 == E
 @C4@
 
-@@gold case.37 539
+@@gold case.37 639
+== rc 0
+== stdout
+kit sync 會這樣改 skill（只看 skill；rule、MCP 等照常更新）：
+  home/.claude/skills/sa：不再要了，但你改過：留著，之後歸你
+清單的雜湊：@PLAN1@。要照這份做：kit sync --expect @PLAN1@（到時候清單變了就什麼都不改）
+== stderr
+== machine.yaml
+# written by kit - use kit add / kit rm instead of editing
+sources:            # earlier sources win when names repeat
+  - file://@T@/sc/up/A.git
+  - @T@/sc/localC
+  - file://@T@/sc/up/D.git
+  - file://@T@/sc/up/E.git
+added: []
+removed: []    # kit rm; sync will not add these back
+== state
+== A
+@C2@
+== D
+@C3@
+== E
+@C4@
+
+@@gold case.38 637
+== rc 0
+== stdout
+kit sync --force 會這樣改 skill（只看 skill；rule、MCP 等照常更新）：
+  home/.claude/skills/sa：你改過的先備份，再拿掉
+清單的雜湊：@PLAN1@。要照這份做：kit sync --force --expect @PLAN1@（到時候清單變了就什麼都不改）
+== stderr
+== machine.yaml
+# written by kit - use kit add / kit rm instead of editing
+sources:            # earlier sources win when names repeat
+  - file://@T@/sc/up/A.git
+  - @T@/sc/localC
+  - file://@T@/sc/up/D.git
+  - file://@T@/sc/up/E.git
+added: []
+removed: []    # kit rm; sync will not add these back
+== state
+== A
+@C2@
+== D
+@C3@
+== E
+@C4@
+
+@@gold case.39 365
+== rc 0
+== stdout
+== stderr
+== machine.yaml
+# written by kit - use kit add / kit rm instead of editing
+sources:            # earlier sources win when names repeat
+  - file://@T@/sc/up/A.git
+  - @T@/sc/localC
+  - file://@T@/sc/up/D.git
+  - file://@T@/sc/up/E.git
+added: []
+removed: []    # kit rm; sync will not add these back
+== state
+== A
+@C1@
+== D
+@C3@
+== E
+@C4@
+
+@@gold case.40 539
 == rc 1
 == stdout
 == stderr
@@ -850,7 +908,7 @@ removed: []    # kit rm; sync will not add these back
 == E
 @C4@
 
-@@gold case.38 758
+@@gold case.41 758
 == rc 1
 == stdout
 {"error": {"code": "plan-changed", "message": "skill 的清單跟 --dry-run 那時候不一樣了（來源更新了，或你改了某個 skill）：什麼都沒改。再打一次  kit sync --dry-run  看新的清單"}}
@@ -873,7 +931,7 @@ removed: []    # kit rm; sync will not add these back
 == E
 @C4@
 
-@@gold case.39 584
+@@gold case.42 584
 == rc 0
 == stdout
 kit sync 會這樣改 skill（只看 skill；rule、MCP 等照常更新）：
@@ -897,7 +955,7 @@ removed: []    # kit rm; sync will not add these back
 == E
 @C3@
 
-@@gold case.40 594
+@@gold case.43 594
 == rc 0
 == stdout
 kit sync 會這樣改 skill（只看 skill；rule、MCP 等照常更新）：
@@ -921,7 +979,7 @@ removed: []    # kit rm; sync will not add these back
 == E
 @C3@
 
-@@gold case.41 703
+@@gold case.44 703
 == rc 0
 == stdout
 kit sync 會這樣改 skill（只看 skill；rule、MCP 等照常更新）：
@@ -947,7 +1005,7 @@ added: ["skill:sa x", "skill:s*"]
 == E
 @C3@
 
-@@gold case.42 355
+@@gold case.45 355
 == rc 0
 == machine.yaml
 # written by kit - use kit add / kit rm instead of editing

@@ -119,14 +119,12 @@ compaction:
   thresholdPercent: 80
 
 
-@@gold case.2 469
+@@gold case.2 265
 == rc 0
 == stdout
 kit：已移除 kit 放進 Claude、Codex、omp 的東西（你自己的檔案沒動）
      來源的 clone 還留在 @T@/un/home/agentkit
 == stderr
-@KIT@/tests/../unix/kit: line 7716: @T@/un/home/.config/agentkit/state.tsv: No such file or directory
-@KIT@/tests/../unix/kit: line 7716: @T@/un/home/.config/agentkit/state.tsv: No such file or directory
 == tools
 == files
 D home drwxr-xr-x
@@ -2218,7 +2216,7 @@ codex	mcp	cxmine	account	-	T/un/home/.codex/config.toml	T/un/home/.codex/config.
 omp	mcp	ompmine	account	-	T/un/home/.omp/agent/mcp.json	T/un/home/.omp/agent/mcp.json	none
 
 
-@@gold case.15 3172
+@@gold case.15 3088
 == rc 0
 == stdout
 kit：已移除 kit 放進 Claude、Codex、omp 的東西（你自己的檔案沒動）
@@ -2226,13 +2224,9 @@ kit：已移除 kit 放進 Claude、Codex、omp 的東西（你自己的檔案�
 == stderr
 == tools
 claude plugin uninstall kit-mcp@kit --scope user
-claude plugin uninstall demo@kit --scope user
-codex plugin remove demo@kit
-omp plugin uninstall demo@kit --scope user
 claude plugin marketplace remove kit
 codex plugin marketplace remove kit
 omp plugin marketplace remove kit
-omp config reset compaction.thresholdPercent
 == files
 D home drwxr-xr-x
 D home/.agents drwxr-xr-x
@@ -2274,6 +2268,9 @@ D home/.omp/agent/hooks drwxr-xr-x
 D home/.omp/agent/hooks/pre drwxr-xr-x
 F home/.omp/agent/mcp.json -rw-r--r-- 3818100756 70
 F home/.omp/agent/mcp.json.kit-backup -rw-r--r-- 3818100756 70
+D proj drwxr-xr-x
+F proj/CLAUDE.md -rw-r--r-- 2922211461 13
+D proj2 drwxr-xr-x
 -- .claude/CLAUDE.md
 # My notes
 Be brief.
@@ -2339,12 +2336,314 @@ compaction:
   thresholdPercent: 80
 
 
-@@gold case.16 8705
+@@gold case.16 6276
 == rc 1
 == stdout
 == stderr
-json.awk: unexpected end
-kit: 沒辦法更新 @T@/un/home/.claude/settings.json（檔案沒有被改動）
+kit: @T@/un/proj2/.claude 是連到資料夾外面（或連不到）的連結，kit 不寫資料夾外面的檔：換成一般檔案或拿掉連結再試；這個資料夾沒動
+kit: 有的檔案 kit 沒辦法改（看上面），其他的已經拿掉；修好後再打一次  kit uninstall
+== tools
+claude plugin uninstall kit-mcp@kit --scope user
+claude plugin marketplace remove kit
+codex plugin marketplace remove kit
+omp plugin marketplace remove kit
+== files
+D dots drwxr-xr-x
+D home drwxr-xr-x
+D home/.agents drwxr-xr-x
+D home/.agents/skills drwxr-xr-x
+D home/.agents/skills/mine drwxr-xr-x
+F home/.agents/skills/mine/SKILL.md -rw-r--r-- 3838707841 36
+D home/.claude drwxr-xr-x
+F home/.claude.json -rw-r--r-- 912189494 90
+F home/.claude.json.kit-backup -rw-r--r-- 912189494 90
+F home/.claude/CLAUDE.md -rw-r--r-- 1245634735 21
+D home/.claude/plugins drwxr-xr-x
+F home/.claude/plugins/installed_plugins.json -rw-r--r-- 2703638872 53
+F home/.claude/settings.json -rw-r--r-- 3410835974 299
+F home/.claude/settings.json.kit-backup -rw-r--r-- 2908233332 268
+D home/.claude/skills drwxr-xr-x
+D home/.claude/skills/my-own drwxr-xr-x
+F home/.claude/skills/my-own/SKILL.md -rw-r--r-- 1224284186 38
+D home/.claude/skills/npxed drwxr-xr-x
+F home/.claude/skills/npxed/SKILL.md -rw-r--r-- 3661787910 37
+D home/.codex drwxr-xr-x
+F home/.codex/AGENTS.md -rw-r--r-- 2846920940 17
+F home/.codex/config.toml -rw-r--r-- 2610424867 52
+D home/.config drwxr-xr-x
+D home/.config/agentkit drwxr-xr-x
+D home/.config/agentkit/ctx drwxr-xr-x
+F home/.config/agentkit/ctx/required-deny.txt -rw-r--r-- 1248061379 27
+F home/.config/agentkit/dirs -rw------- 3342515790 11
+F home/.config/agentkit/machine.yaml -rw-r--r-- 2844578338 285
+D home/.config/agentkit/notes drwxr-xr-x
+D home/.config/agentkit/notes/pending drwxr-xr-x
+F home/.config/agentkit/notes/pending/codex-hooks (made by the setup: its time)
+F home/.config/agentkit/state.tsv (mode) 2535295398 2504
+D home/.config/agentkit/store drwxr-xr-x
+D home/.config/agentkit/store/mcp drwxr-xr-x
+F home/.config/agentkit/store/mcp/gerrit.yaml -rw-r--r-- 3565884583 197
+D home/.config/agentkit/store/rules drwxr-xr-x
+F home/.config/agentkit/store/rules/coding-style.md -rw-r--r-- 3632483551 14
+F home/.config/agentkit/store/rules/security.md -rw-r--r-- 3239761235 21
+D home/.omp drwxr-xr-x
+D home/.omp/agent drwxr-xr-x
+F home/.omp/agent/AGENTS.md -rw-r--r-- 2791513697 15
+F home/.omp/agent/config.yml -rw-r--r-- 572134558 47
+D home/.omp/agent/hooks drwxr-xr-x
+D home/.omp/agent/hooks/pre drwxr-xr-x
+F home/.omp/agent/mcp.json -rw-r--r-- 3818100756 70
+F home/.omp/agent/mcp.json.kit-backup -rw-r--r-- 3818100756 70
+D proj drwxr-xr-x
+F proj/CLAUDE.md -rw-r--r-- 2922211461 13
+D proj2 drwxr-xr-x
+F proj2/.agentkit -rw-r--r-- 3782823052 261
+L proj2/.claude -> @T@/un/dots
+F proj2/AGENTS.md -rw-r--r-- 2046670769 121
+F proj2/CLAUDE.md -rw-r--r-- 1570328951 128
+-- .claude/CLAUDE.md
+# My notes
+Be brief.
+
+-- .claude/settings.json
+{
+  "model": "opus",
+  "permissions": {
+    "deny": [
+      "Bash(rm -rf:*)"
+    ]
+  },
+  "hooks": {
+    "SessionStart": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "my-hook"
+          }
+        ]
+      }
+    ]
+  },
+  "env": {
+    "MINE": "1"
+  }
+}
+-- .claude.json
+{
+  "numStartups": 5,
+  "mcpServers": {
+    "selfmcp": {
+      "command": "x"
+    }
+  }
+}
+
+-- .codex/config.toml
+model = "o3"
+
+[mcp_servers.cxmine]
+command = "mine"
+
+-- .codex/AGENTS.md
+# my codex notes
+
+-- .omp/agent/AGENTS.md
+# my omp notes
+
+-- .omp/agent/mcp.json
+{
+  "mcpServers": {
+    "ompmine": {
+      "command": "y"
+    }
+  }
+}
+
+-- .omp/agent/config.yml
+theme: dark
+compaction:
+  thresholdPercent: 80
+
+-- .config/agentkit/state.tsv
+told	claude-mcp-json	1
+hook.codex	SessionStart	{"hooks":[{"type":"command","command":"'KIT/unix/kit' sync --hook","timeout":10}]}
+hook.codex	UserPromptSubmit	{"hooks":[{"type":"command","command":"'KIT/unix/kit' handoff-hook","timeout":5}]}
+hook.codex	PreToolUse	{"matcher":"Bash|apply_patch","hooks":[{"type":"command","command":"'KIT/unix/kit' codex-guard","timeout":10}]}
+told	codex-guard	1
+statusline	claude	{"type":"command","command":"'KIT/unix/kit' statusline","padding":0}
+deny	mcp__gerrit__submit_change	1
+hook	SessionStart	{"hooks":[{"type":"command","command":"'KIT/unix/kit' sync --hook","timeout":10}]}
+hook	UserPromptSubmit	{"hooks":[{"type":"command","command":"'KIT/unix/kit' handoff-hook","timeout":5}]}
+hook	Stop	{"hooks":[{"type":"command","command":"'KIT/unix/kit' task stopcheck --hook","timeout":10}]}
+hook	PreToolUse	{"matcher":"Bash","hooks":[{"type":"command","command":"'KIT/unix/kit' task sendcheck --hook","timeout":10}]}
+hook	SubagentStop	{"hooks":[{"type":"command","command":"'KIT/unix/kit' subagent-hook","timeout":10}]}
+seen	rule:coding-style	1
+seen	rule:gerrit-flow	1
+seen	rule:security	1
+seen	skill:gerrit-review	1
+seen	mcp:gerrit	1
+seen	agent:gerrit	1
+seen	skill:gerrit-workflow	1
+told	codex-mcp:gerrit:env:GERRIT_CONFIG	1
+claude_mcp	account	config
+hook.omp	kit.js	1
+ver	claude:skill:gerrit-workflow	6631dd84 NOW 2838561853
+ver	codex:skill:gerrit-workflow	6631dd84 NOW 2838561853
+ver	omp:skill:gerrit-workflow	6631dd84 NOW 2838561853
+ver	claude:skill:gerrit-review	513f35bd NOW 3045772746
+ver	codex:skill:gerrit-review	513f35bd NOW 3045772746
+ver	omp:skill:gerrit-review	513f35bd NOW 3045772746
+ver	claude:mcp:gerrit	0685dc37 NOW =
+ver	omp:mcp:gerrit	0685dc37 NOW =
+dir:T/un/proj:ver	claude:skill:gerrit-review	513f35bd NOW 3045772746
+dir:T/un/proj:ver	codex:skill:gerrit-review	513f35bd NOW 3045772746
+dir:T/un/proj:ver	omp:skill:gerrit-review	513f35bd NOW 3045772746
+ver	claude:rule:security	b03f0fb5 NOW =
+ver	codex:rule:security	b03f0fb5 NOW =
+ver	omp:rule:security	b03f0fb5 NOW =
+ver	claude:rule:coding-style	39ad4195 NOW =
+ver	codex:rule:coding-style	39ad4195 NOW =
+ver	omp:rule:coding-style	39ad4195 NOW =
+ver	codex:mcp:gerrit	0685dc37 NOW =
+dir:T/un/proj:ver	claude:rule:security	b03f0fb5 NOW =
+dir:T/un/proj:ver	codex:rule:security	b03f0fb5 NOW =
+dir:T/un/proj:ver	omp:rule:security	b03f0fb5 NOW =
+dir:T/un/proj2:ver	claude:rule:security	b03f0fb5 NOW =
+dir:T/un/proj2:ver	codex:rule:security	b03f0fb5 NOW =
+dir:T/un/proj2:ver	omp:rule:security	b03f0fb5 NOW =
+
+-- .config/agentkit/dirs
+T/un/proj2
+
+
+@@gold case.17 3190
+== rc 0
+== stdout
+kit：已移除 kit 放進 Claude、Codex、omp 的東西（你自己的檔案沒動）
+     來源的 clone 還留在 @T@/un/home/agentkit
+== stderr
+== tools
+claude plugin uninstall kit-mcp@kit --scope user
+claude plugin uninstall demo@kit --scope user
+codex plugin remove demo@kit
+omp plugin uninstall demo@kit --scope user
+claude plugin marketplace remove kit
+codex plugin marketplace remove kit
+omp plugin marketplace remove kit
+omp config reset compaction.thresholdPercent
+== files
+D home drwxr-xr-x
+D home/.agents drwxr-xr-x
+D home/.agents/skills drwxr-xr-x
+D home/.agents/skills/mine drwxr-xr-x
+F home/.agents/skills/mine/SKILL.md -rw-r--r-- 3838707841 36
+D home/.claude drwxr-xr-x
+F home/.claude.json -rw-r--r-- 912189494 90
+F home/.claude.json.kit-backup -rw-r--r-- 912189494 90
+F home/.claude/CLAUDE.md -rw-r--r-- 1245634735 21
+D home/.claude/plugins drwxr-xr-x
+F home/.claude/plugins/installed_plugins.json -rw-r--r-- 2703638872 53
+F home/.claude/settings.json -rw-r--r-- 3410835974 299
+F home/.claude/settings.json.kit-backup -rw-r--r-- 2908233332 268
+D home/.claude/skills drwxr-xr-x
+D home/.claude/skills/my-own drwxr-xr-x
+F home/.claude/skills/my-own/SKILL.md -rw-r--r-- 1224284186 38
+D home/.claude/skills/npxed drwxr-xr-x
+F home/.claude/skills/npxed/SKILL.md -rw-r--r-- 3661787910 37
+D home/.codex drwxr-xr-x
+F home/.codex/AGENTS.md -rw-r--r-- 2846920940 17
+F home/.codex/config.toml -rw-r--r-- 2610424867 52
+D home/.config drwxr-xr-x
+D home/.config/agentkit drwxr-xr-x
+D home/.config/agentkit/notes drwxr-xr-x
+D home/.config/agentkit/notes/pending drwxr-xr-x
+F home/.config/agentkit/notes/pending/codex-hooks (made by the setup: its time)
+D home/.config/agentkit/store drwxr-xr-x
+D home/.config/agentkit/store/mcp drwxr-xr-x
+F home/.config/agentkit/store/mcp/gerrit.yaml -rw-r--r-- 3565884583 197
+D home/.config/agentkit/store/rules drwxr-xr-x
+F home/.config/agentkit/store/rules/coding-style.md -rw-r--r-- 3632483551 14
+F home/.config/agentkit/store/rules/security.md -rw-r--r-- 3239761235 21
+D home/.omp drwxr-xr-x
+D home/.omp/agent drwxr-xr-x
+F home/.omp/agent/AGENTS.md -rw-r--r-- 2791513697 15
+F home/.omp/agent/config.yml -rw-r--r-- 572134558 47
+D home/.omp/agent/hooks drwxr-xr-x
+D home/.omp/agent/hooks/pre drwxr-xr-x
+F home/.omp/agent/mcp.json -rw-r--r-- 3818100756 70
+F home/.omp/agent/mcp.json.kit-backup -rw-r--r-- 3818100756 70
+D proj drwxr-xr-x
+-- .claude/CLAUDE.md
+# My notes
+Be brief.
+
+-- .claude/settings.json
+{
+  "model": "opus",
+  "permissions": {
+    "deny": [
+      "Bash(rm -rf:*)"
+    ]
+  },
+  "hooks": {
+    "SessionStart": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "my-hook"
+          }
+        ]
+      }
+    ]
+  },
+  "env": {
+    "MINE": "1"
+  }
+}
+-- .claude.json
+{
+  "numStartups": 5,
+  "mcpServers": {
+    "selfmcp": {
+      "command": "x"
+    }
+  }
+}
+
+-- .codex/config.toml
+model = "o3"
+
+[mcp_servers.cxmine]
+command = "mine"
+
+-- .codex/AGENTS.md
+# my codex notes
+
+-- .omp/agent/AGENTS.md
+# my omp notes
+
+-- .omp/agent/mcp.json
+{
+  "mcpServers": {
+    "ompmine": {
+      "command": "y"
+    }
+  }
+}
+
+-- .omp/agent/config.yml
+theme: dark
+compaction:
+  thresholdPercent: 80
+
+
+@@gold case.18 9816
+== rc 1
+== stdout
+== stderr
+kit: @T@/un/home/.config/agentkit/blocked.tsv 裡有一行 kit 讀不懂，或它指到的設定檔寫壞了。什麼都沒拿掉；修好後再打一次  kit uninstall
 == tools
 == files
 D home drwxr-xr-x
@@ -2360,7 +2659,7 @@ F home/.agents/skills/mine/SKILL.md -rw-r--r-- 3838707841 36
 D home/.claude drwxr-xr-x
 F home/.claude.json -rw-r--r-- 2040508422 349
 F home/.claude.json.kit-backup -rw-r--r-- 912189494 90
-F home/.claude/CLAUDE.md -rw-r--r-- 1245634735 21
+F home/.claude/CLAUDE.md -rw-r--r-- 570696760 206
 D home/.claude/plugins drwxr-xr-x
 F home/.claude/plugins/installed_plugins.json -rw-r--r-- 2703638872 53
 F home/.claude/settings.json -rw-r--r-- 793572905 11
@@ -2376,13 +2675,13 @@ F home/.claude/skills/my-own/SKILL.md -rw-r--r-- 1224284186 38
 D home/.claude/skills/npxed drwxr-xr-x
 F home/.claude/skills/npxed/SKILL.md -rw-r--r-- 3661787910 37
 D home/.codex drwxr-xr-x
-F home/.codex/AGENTS.md -rw-r--r-- 2846920940 17
-F home/.codex/config.toml -rw-r--r-- 857499218 68
+F home/.codex/AGENTS.md -rw-r--r-- 232285763 181
+F home/.codex/config.toml -rw-r--r-- 1344011171 539
 F home/.codex/hooks.json -rw-r--r-- 2605739431 685
 D home/.config drwxr-xr-x
 D home/.config/agentkit drwxr-xr-x
 F home/.config/agentkit/blocked.tsv -rw-r--r-- 3362370255 923
-F home/.config/agentkit/blocked.tsv.XXXXXX -rw------- 4294967295 0
+F home/.config/agentkit/codex-block.toml -rw-r--r-- 3538305865 408
 D home/.config/agentkit/ctx drwxr-xr-x
 F home/.config/agentkit/ctx/required-deny.txt -rw-r--r-- 1248061379 27
 F home/.config/agentkit/machine.yaml -rw-r--r-- 2844578338 285
@@ -2405,8 +2704,8 @@ F home/.config/agentkit/store/rules/coding-style.md -rw-r--r-- 3632483551 14
 F home/.config/agentkit/store/rules/security.md -rw-r--r-- 3239761235 21
 D home/.omp drwxr-xr-x
 D home/.omp/agent drwxr-xr-x
-F home/.omp/agent/AGENTS.md -rw-r--r-- 2791513697 15
-F home/.omp/agent/config.yml -rw-r--r-- 572134558 47
+F home/.omp/agent/AGENTS.md -rw-r--r-- 1196796261 179
+F home/.omp/agent/config.yml -rw-r--r-- 2936547357 107
 D home/.omp/agent/hooks drwxr-xr-x
 D home/.omp/agent/hooks/pre drwxr-xr-x
 F home/.omp/agent/hooks/pre/kit.js -rw-r--r-- 1251592958 4963
@@ -2415,6 +2714,11 @@ F home/.omp/agent/mcp.json.kit-backup -rw-r--r-- 3818100756 70
 -- .claude/CLAUDE.md
 # My notes
 Be brief.
+
+<!-- agentkit:begin (managed by kit, do not edit) -->
+@T/un/home/.config/agentkit/store/rules/security.md
+@T/un/home/.config/agentkit/store/rules/coding-style.md
+<!-- agentkit:end -->
 
 -- .claude/settings.json
 {"model": 
@@ -2447,8 +2751,33 @@ model = "o3"
 command = "mine"
 enabled = false
 
+# agentkit:begin (managed by kit, do not edit)
+[mcp_servers.gerrit]
+command = "uvx"
+args = ["--index-url", "https://pypi.example/simple", "gerrit-mcp-server==1.0"]
+default_tools_approval_mode = "approve"
+disabled_tools = ["submit_change"]
+
+[mcp_servers.gerrit.env]
+GERRIT_CONFIG = "${HOME}/.config/gerrit/gerrit_config.json"
+
+[sandbox_workspace_write]
+writable_roots = ["T/un/home/.config/agentkit/notes"]
+
+[[skills.config]]
+name = "mine"
+enabled = false
+# agentkit:end
+
 -- .codex/AGENTS.md
 # my codex notes
+
+<!-- agentkit:begin (managed by kit, do not edit) -->
+<!-- rule: security -->
+Never paste secrets.
+<!-- rule: coding-style -->
+Use 4 spaces.
+<!-- agentkit:end -->
 
 -- .codex/hooks.json
 {
@@ -2493,6 +2822,13 @@ enabled = false
 -- .omp/agent/AGENTS.md
 # my omp notes
 
+<!-- agentkit:begin (managed by kit, do not edit) -->
+<!-- rule: security -->
+Never paste secrets.
+<!-- rule: coding-style -->
+Use 4 spaces.
+<!-- agentkit:end -->
+
 -- .omp/agent/mcp.json
 {
   "mcpServers": {
@@ -2521,6 +2857,7 @@ enabled = false
 theme: dark
 compaction:
   thresholdPercent: 80
+disabledExtensions: [skill:my-own, skill:npxed, skill:mine]
 
 -- .config/agentkit/state.tsv
 skill	gerrit-workflow	2838561853
@@ -2588,521 +2925,49 @@ codex	mcp	cxmine	account	-	T/un/home/.codex/config.toml	T/un/home/.codex/config.
 omp	mcp	ompmine	account	-	T/un/home/.omp/agent/mcp.json	T/un/home/.omp/agent/mcp.json	none
 
 
-@@gold case.17 3172
-== rc 0
-== stdout
-kit：已移除 kit 放進 Claude、Codex、omp 的東西（你自己的檔案沒動）
-     來源的 clone 還留在 @T@/un/home/agentkit
-== stderr
-== tools
-claude plugin uninstall kit-mcp@kit --scope user
-claude plugin uninstall demo@kit --scope user
-codex plugin remove demo@kit
-omp plugin uninstall demo@kit --scope user
-claude plugin marketplace remove kit
-codex plugin marketplace remove kit
-omp plugin marketplace remove kit
-omp config reset compaction.thresholdPercent
-== files
-D home drwxr-xr-x
-D home/.agents drwxr-xr-x
-D home/.agents/skills drwxr-xr-x
-D home/.agents/skills/mine drwxr-xr-x
-F home/.agents/skills/mine/SKILL.md -rw-r--r-- 3838707841 36
-D home/.claude drwxr-xr-x
-F home/.claude.json -rw-r--r-- 912189494 90
-F home/.claude.json.kit-backup -rw-r--r-- 912189494 90
-F home/.claude/CLAUDE.md -rw-r--r-- 1245634735 21
-D home/.claude/plugins drwxr-xr-x
-F home/.claude/plugins/installed_plugins.json -rw-r--r-- 2703638872 53
-F home/.claude/settings.json -rw-r--r-- 3410835974 299
-F home/.claude/settings.json.kit-backup -rw-r--r-- 2908233332 268
-D home/.claude/skills drwxr-xr-x
-D home/.claude/skills/my-own drwxr-xr-x
-F home/.claude/skills/my-own/SKILL.md -rw-r--r-- 1224284186 38
-D home/.claude/skills/npxed drwxr-xr-x
-F home/.claude/skills/npxed/SKILL.md -rw-r--r-- 3661787910 37
-D home/.codex drwxr-xr-x
-F home/.codex/AGENTS.md -rw-r--r-- 2846920940 17
-F home/.codex/config.toml -rw-r--r-- 2610424867 52
-D home/.config drwxr-xr-x
-D home/.config/agentkit drwxr-xr-x
-D home/.config/agentkit/notes drwxr-xr-x
-D home/.config/agentkit/notes/pending drwxr-xr-x
-F home/.config/agentkit/notes/pending/codex-hooks (made by the setup: its time)
-D home/.config/agentkit/store drwxr-xr-x
-D home/.config/agentkit/store/mcp drwxr-xr-x
-F home/.config/agentkit/store/mcp/gerrit.yaml -rw-r--r-- 3565884583 197
-D home/.config/agentkit/store/rules drwxr-xr-x
-F home/.config/agentkit/store/rules/coding-style.md -rw-r--r-- 3632483551 14
-F home/.config/agentkit/store/rules/security.md -rw-r--r-- 3239761235 21
-D home/.omp drwxr-xr-x
-D home/.omp/agent drwxr-xr-x
-F home/.omp/agent/AGENTS.md -rw-r--r-- 2791513697 15
-F home/.omp/agent/config.yml -rw-r--r-- 572134558 47
-D home/.omp/agent/hooks drwxr-xr-x
-D home/.omp/agent/hooks/pre drwxr-xr-x
-F home/.omp/agent/mcp.json -rw-r--r-- 3818100756 70
-F home/.omp/agent/mcp.json.kit-backup -rw-r--r-- 3818100756 70
--- .claude/CLAUDE.md
-# My notes
-Be brief.
-
--- .claude/settings.json
-{
-  "model": "opus",
-  "permissions": {
-    "deny": [
-      "Bash(rm -rf:*)"
-    ]
-  },
-  "hooks": {
-    "SessionStart": [
-      {
-        "hooks": [
-          {
-            "type": "command",
-            "command": "my-hook"
-          }
-        ]
-      }
-    ]
-  },
-  "env": {
-    "MINE": "1"
-  }
-}
--- .claude.json
-{
-  "numStartups": 5,
-  "mcpServers": {
-    "selfmcp": {
-      "command": "x"
-    }
-  }
-}
-
--- .codex/config.toml
-model = "o3"
-
-[mcp_servers.cxmine]
-command = "mine"
-
--- .codex/AGENTS.md
-# my codex notes
-
--- .omp/agent/AGENTS.md
-# my omp notes
-
--- .omp/agent/mcp.json
-{
-  "mcpServers": {
-    "ompmine": {
-      "command": "y"
-    }
-  }
-}
-
--- .omp/agent/config.yml
-theme: dark
-compaction:
-  thresholdPercent: 80
-
-
-@@gold case.18 3160
-== rc 0
-== stdout
-kit：已移除 kit 放進 Claude、Codex、omp 的東西（你自己的檔案沒動）
-     來源的 clone 還留在 @T@/un/home/agentkit
-== stderr
-yaml: @T@/un/home/.omp/agent/config.yml:1: list must end with ]
-== tools
-claude plugin uninstall kit-mcp@kit --scope user
-claude plugin uninstall demo@kit --scope user
-codex plugin remove demo@kit
-omp plugin uninstall demo@kit --scope user
-claude plugin marketplace remove kit
-codex plugin marketplace remove kit
-omp plugin marketplace remove kit
-== files
-D home drwxr-xr-x
-D home/.agents drwxr-xr-x
-D home/.agents/skills drwxr-xr-x
-D home/.agents/skills/mine drwxr-xr-x
-F home/.agents/skills/mine/SKILL.md -rw-r--r-- 3838707841 36
-D home/.claude drwxr-xr-x
-F home/.claude.json -rw-r--r-- 912189494 90
-F home/.claude.json.kit-backup -rw-r--r-- 912189494 90
-F home/.claude/CLAUDE.md -rw-r--r-- 1245634735 21
-D home/.claude/plugins drwxr-xr-x
-F home/.claude/plugins/installed_plugins.json -rw-r--r-- 2703638872 53
-F home/.claude/settings.json -rw-r--r-- 3410835974 299
-F home/.claude/settings.json.kit-backup -rw-r--r-- 2908233332 268
-D home/.claude/skills drwxr-xr-x
-D home/.claude/skills/my-own drwxr-xr-x
-F home/.claude/skills/my-own/SKILL.md -rw-r--r-- 1224284186 38
-D home/.claude/skills/npxed drwxr-xr-x
-F home/.claude/skills/npxed/SKILL.md -rw-r--r-- 3661787910 37
-D home/.codex drwxr-xr-x
-F home/.codex/AGENTS.md -rw-r--r-- 2846920940 17
-F home/.codex/config.toml -rw-r--r-- 2610424867 52
-D home/.config drwxr-xr-x
-D home/.config/agentkit drwxr-xr-x
-D home/.config/agentkit/notes drwxr-xr-x
-D home/.config/agentkit/notes/pending drwxr-xr-x
-F home/.config/agentkit/notes/pending/codex-hooks (made by the setup: its time)
-D home/.config/agentkit/store drwxr-xr-x
-D home/.config/agentkit/store/mcp drwxr-xr-x
-F home/.config/agentkit/store/mcp/gerrit.yaml -rw-r--r-- 3565884583 197
-D home/.config/agentkit/store/rules drwxr-xr-x
-F home/.config/agentkit/store/rules/coding-style.md -rw-r--r-- 3632483551 14
-F home/.config/agentkit/store/rules/security.md -rw-r--r-- 3239761235 21
-D home/.omp drwxr-xr-x
-D home/.omp/agent drwxr-xr-x
-F home/.omp/agent/AGENTS.md -rw-r--r-- 2791513697 15
-F home/.omp/agent/config.yml -rw-r--r-- 3635079435 15
-D home/.omp/agent/hooks drwxr-xr-x
-D home/.omp/agent/hooks/pre drwxr-xr-x
-F home/.omp/agent/mcp.json -rw-r--r-- 3818100756 70
-F home/.omp/agent/mcp.json.kit-backup -rw-r--r-- 3818100756 70
--- .claude/CLAUDE.md
-# My notes
-Be brief.
-
--- .claude/settings.json
-{
-  "model": "opus",
-  "permissions": {
-    "deny": [
-      "Bash(rm -rf:*)"
-    ]
-  },
-  "hooks": {
-    "SessionStart": [
-      {
-        "hooks": [
-          {
-            "type": "command",
-            "command": "my-hook"
-          }
-        ]
-      }
-    ]
-  },
-  "env": {
-    "MINE": "1"
-  }
-}
--- .claude.json
-{
-  "numStartups": 5,
-  "mcpServers": {
-    "selfmcp": {
-      "command": "x"
-    }
-  }
-}
-
--- .codex/config.toml
-model = "o3"
-
-[mcp_servers.cxmine]
-command = "mine"
-
--- .codex/AGENTS.md
-# my codex notes
-
--- .omp/agent/AGENTS.md
-# my omp notes
-
--- .omp/agent/mcp.json
-{
-  "mcpServers": {
-    "ompmine": {
-      "command": "y"
-    }
-  }
-}
-
--- .omp/agent/config.yml
-compaction: [x
-
-
-@@gold case.19 3212
-== rc 0
-== stdout
-kit：已移除 kit 放進 Claude、Codex、omp 的東西（你自己的檔案沒動）
-     來源的 clone 還留在 @T@/un/home/agentkit
-== stderr
-== tools
-claude plugin uninstall kit-mcp@kit --scope user
-claude plugin uninstall demo@kit --scope user
-codex plugin remove demo@kit
-omp plugin uninstall demo@kit --scope user
-claude plugin marketplace remove kit
-codex plugin marketplace remove kit
-omp plugin marketplace remove kit
-omp config reset compaction.thresholdPercent
-== files
-D home drwxr-xr-x
-D home/.agents drwxr-xr-x
-D home/.agents/skills drwxr-xr-x
-D home/.agents/skills/mine drwxr-xr-x
-F home/.agents/skills/mine/SKILL.md -rw-r--r-- 3838707841 36
-D home/.claude drwxr-xr-x
-F home/.claude.json -rw-r--r-- 912189494 90
-F home/.claude.json.kit-backup -rw-r--r-- 912189494 90
-F home/.claude/CLAUDE.md -rw-r--r-- 1245634735 21
-D home/.claude/plugins drwxr-xr-x
-F home/.claude/plugins/installed_plugins.json -rw-r--r-- 2703638872 53
-F home/.claude/settings.json -rw-r--r-- 3410835974 299
-F home/.claude/settings.json.kit-backup -rw-r--r-- 2908233332 268
-D home/.claude/skills drwxr-xr-x
-D home/.claude/skills/my-own drwxr-xr-x
-F home/.claude/skills/my-own/SKILL.md -rw-r--r-- 1224284186 38
-D home/.claude/skills/npxed drwxr-xr-x
-F home/.claude/skills/npxed/SKILL.md -rw-r--r-- 3661787910 37
-D home/.codex drwxr-xr-x
-F home/.codex/AGENTS.md -rw-r--r-- 2846920940 17
-F home/.codex/config.toml -rw-r--r-- 2610424867 52
-D home/.config drwxr-xr-x
-D home/.config/agentkit drwxr-xr-x
-D home/.config/agentkit/notes drwxr-xr-x
-D home/.config/agentkit/notes/pending drwxr-xr-x
-F home/.config/agentkit/notes/pending/codex-hooks (made by the setup: its time)
-D home/.config/agentkit/store drwxr-xr-x
-D home/.config/agentkit/store/mcp drwxr-xr-x
-F home/.config/agentkit/store/mcp/gerrit.yaml -rw-r--r-- 3565884583 197
-D home/.config/agentkit/store/rules drwxr-xr-x
-F home/.config/agentkit/store/rules/coding-style.md -rw-r--r-- 3632483551 14
-F home/.config/agentkit/store/rules/security.md -rw-r--r-- 3239761235 21
-D home/.omp drwxr-xr-x
-D home/.omp/agent drwxr-xr-x
-F home/.omp/agent/AGENTS.md -rw-r--r-- 2791513697 15
-F home/.omp/agent/config.yml -rw-r--r-- 572134558 47
-D home/.omp/agent/hooks drwxr-xr-x
-D home/.omp/agent/hooks/pre drwxr-xr-x
-F home/.omp/agent/mcp.json -rw-r--r-- 3818100756 70
-F home/.omp/agent/mcp.json.kit-backup -rw-r--r-- 3818100756 70
-F home/bad.json -rw-r--r-- 3540306032 3
--- .claude/CLAUDE.md
-# My notes
-Be brief.
-
--- .claude/settings.json
-{
-  "model": "opus",
-  "permissions": {
-    "deny": [
-      "Bash(rm -rf:*)"
-    ]
-  },
-  "hooks": {
-    "SessionStart": [
-      {
-        "hooks": [
-          {
-            "type": "command",
-            "command": "my-hook"
-          }
-        ]
-      }
-    ]
-  },
-  "env": {
-    "MINE": "1"
-  }
-}
--- .claude.json
-{
-  "numStartups": 5,
-  "mcpServers": {
-    "selfmcp": {
-      "command": "x"
-    }
-  }
-}
-
--- .codex/config.toml
-model = "o3"
-
-[mcp_servers.cxmine]
-command = "mine"
-
--- .codex/AGENTS.md
-# my codex notes
-
--- .omp/agent/AGENTS.md
-# my omp notes
-
--- .omp/agent/mcp.json
-{
-  "mcpServers": {
-    "ompmine": {
-      "command": "y"
-    }
-  }
-}
-
--- .omp/agent/config.yml
-theme: dark
-compaction:
-  thresholdPercent: 80
-
-
-@@gold case.20 3172
-== rc 0
-== stdout
-kit：已移除 kit 放進 Claude、Codex、omp 的東西（你自己的檔案沒動）
-     來源的 clone 還留在 @T@/un/home/agentkit
-== stderr
-== tools
-claude plugin uninstall kit-mcp@kit --scope user
-claude plugin uninstall demo@kit --scope user
-codex plugin remove demo@kit
-omp plugin uninstall demo@kit --scope user
-claude plugin marketplace remove kit
-codex plugin marketplace remove kit
-omp plugin marketplace remove kit
-omp config reset compaction.thresholdPercent
-== files
-D home drwxr-xr-x
-D home/.agents drwxr-xr-x
-D home/.agents/skills drwxr-xr-x
-D home/.agents/skills/mine drwxr-xr-x
-F home/.agents/skills/mine/SKILL.md -rw-r--r-- 3838707841 36
-D home/.claude drwxr-xr-x
-F home/.claude.json -rw-r--r-- 912189494 90
-F home/.claude.json.kit-backup -rw-r--r-- 912189494 90
-F home/.claude/CLAUDE.md -rw-r--r-- 1245634735 21
-D home/.claude/plugins drwxr-xr-x
-F home/.claude/plugins/installed_plugins.json -rw-r--r-- 2703638872 53
-F home/.claude/settings.json -rw-r--r-- 3410835974 299
-F home/.claude/settings.json.kit-backup -rw-r--r-- 2908233332 268
-D home/.claude/skills drwxr-xr-x
-D home/.claude/skills/my-own drwxr-xr-x
-F home/.claude/skills/my-own/SKILL.md -rw-r--r-- 1224284186 38
-D home/.claude/skills/npxed drwxr-xr-x
-F home/.claude/skills/npxed/SKILL.md -rw-r--r-- 3661787910 37
-D home/.codex drwxr-xr-x
-F home/.codex/AGENTS.md -rw-r--r-- 2846920940 17
-F home/.codex/config.toml -rw-r--r-- 2610424867 52
-D home/.config drwxr-xr-x
-D home/.config/agentkit drwxr-xr-x
-D home/.config/agentkit/notes drwxr-xr-x
-D home/.config/agentkit/notes/pending drwxr-xr-x
-F home/.config/agentkit/notes/pending/codex-hooks (made by the setup: its time)
-D home/.config/agentkit/store drwxr-xr-x
-D home/.config/agentkit/store/mcp drwxr-xr-x
-F home/.config/agentkit/store/mcp/gerrit.yaml -rw-r--r-- 3565884583 197
-D home/.config/agentkit/store/rules drwxr-xr-x
-F home/.config/agentkit/store/rules/coding-style.md -rw-r--r-- 3632483551 14
-F home/.config/agentkit/store/rules/security.md -rw-r--r-- 3239761235 21
-D home/.omp drwxr-xr-x
-D home/.omp/agent drwxr-xr-x
-F home/.omp/agent/AGENTS.md -rw-r--r-- 2791513697 15
-F home/.omp/agent/config.yml -rw-r--r-- 572134558 47
-D home/.omp/agent/hooks drwxr-xr-x
-D home/.omp/agent/hooks/pre drwxr-xr-x
-F home/.omp/agent/mcp.json -rw-r--r-- 3818100756 70
-F home/.omp/agent/mcp.json.kit-backup -rw-r--r-- 3818100756 70
--- .claude/CLAUDE.md
-# My notes
-Be brief.
-
--- .claude/settings.json
-{
-  "model": "opus",
-  "permissions": {
-    "deny": [
-      "Bash(rm -rf:*)"
-    ]
-  },
-  "hooks": {
-    "SessionStart": [
-      {
-        "hooks": [
-          {
-            "type": "command",
-            "command": "my-hook"
-          }
-        ]
-      }
-    ]
-  },
-  "env": {
-    "MINE": "1"
-  }
-}
--- .claude.json
-{
-  "numStartups": 5,
-  "mcpServers": {
-    "selfmcp": {
-      "command": "x"
-    }
-  }
-}
-
--- .codex/config.toml
-model = "o3"
-
-[mcp_servers.cxmine]
-command = "mine"
-
--- .codex/AGENTS.md
-# my codex notes
-
--- .omp/agent/AGENTS.md
-# my omp notes
-
--- .omp/agent/mcp.json
-{
-  "mcpServers": {
-    "ompmine": {
-      "command": "y"
-    }
-  }
-}
-
--- .omp/agent/config.yml
-theme: dark
-compaction:
-  thresholdPercent: 80
-
-
-@@gold case.21 7971
+@@gold case.19 11464
 == rc 1
 == stdout
 == stderr
-json.awk: bad literal not
-kit: 沒辦法更新 @T@/un/home/.claude.json（檔案沒有被改動）
+kit: @T@/un/home/.config/agentkit/state.tsv 裡有一個名字不對：a*。什麼都沒拿掉；修好後再打一次  kit uninstall
 == tools
 == files
 D home drwxr-xr-x
 D home/.agents drwxr-xr-x
 D home/.agents/skills drwxr-xr-x
+D home/.agents/skills/gerrit-review drwxr-xr-x
+F home/.agents/skills/gerrit-review/SKILL.md -rw-r--r-- 3971269416 71
+D home/.agents/skills/gerrit-workflow drwxr-xr-x
+F home/.agents/skills/gerrit-workflow/LICENSE -rw-r--r-- 2142950986 11
+F home/.agents/skills/gerrit-workflow/SKILL.md -rw-r--r-- 2497505954 66
 D home/.agents/skills/mine drwxr-xr-x
 F home/.agents/skills/mine/SKILL.md -rw-r--r-- 3838707841 36
 D home/.claude drwxr-xr-x
-F home/.claude.json -rw-r--r-- 2035483443 9
+F home/.claude.json -rw-r--r-- 2040508422 349
 F home/.claude.json.kit-backup -rw-r--r-- 912189494 90
-F home/.claude/CLAUDE.md -rw-r--r-- 1245634735 21
+F home/.claude/CLAUDE.md -rw-r--r-- 570696760 206
 D home/.claude/plugins drwxr-xr-x
 F home/.claude/plugins/installed_plugins.json -rw-r--r-- 2703638872 53
-F home/.claude/settings.json -rw-r--r-- 622142930 1542
+F home/.claude/settings.json -rw-r--r-- 3880816802 1680
 F home/.claude/settings.json.kit-backup -rw-r--r-- 2908233332 268
 D home/.claude/skills drwxr-xr-x
+D home/.claude/skills/gerrit-review drwxr-xr-x
+F home/.claude/skills/gerrit-review/SKILL.md -rw-r--r-- 3971269416 71
+D home/.claude/skills/gerrit-workflow drwxr-xr-x
+F home/.claude/skills/gerrit-workflow/LICENSE -rw-r--r-- 2142950986 11
+F home/.claude/skills/gerrit-workflow/SKILL.md -rw-r--r-- 2497505954 66
 D home/.claude/skills/my-own drwxr-xr-x
 F home/.claude/skills/my-own/SKILL.md -rw-r--r-- 1224284186 38
 D home/.claude/skills/npxed drwxr-xr-x
 F home/.claude/skills/npxed/SKILL.md -rw-r--r-- 3661787910 37
 D home/.codex drwxr-xr-x
-F home/.codex/AGENTS.md -rw-r--r-- 2846920940 17
-F home/.codex/config.toml -rw-r--r-- 2610424867 52
+F home/.codex/AGENTS.md -rw-r--r-- 232285763 181
+F home/.codex/config.toml -rw-r--r-- 1344011171 539
 F home/.codex/hooks.json -rw-r--r-- 2605739431 685
 D home/.config drwxr-xr-x
 D home/.config/agentkit drwxr-xr-x
+F home/.config/agentkit/blocked.tsv -rw-r--r-- 3362370255 923
+F home/.config/agentkit/codex-block.toml -rw-r--r-- 3538305865 408
 D home/.config/agentkit/ctx drwxr-xr-x
 F home/.config/agentkit/ctx/required-deny.txt -rw-r--r-- 1248061379 27
 F home/.config/agentkit/machine.yaml -rw-r--r-- 2844578338 285
@@ -3116,7 +2981,7 @@ F home/.config/agentkit/plugins/demo/.claude-plugin/plugin.json -rw-r--r-- 59706
 D home/.config/agentkit/plugins/kit-mcp drwxr-xr-x
 D home/.config/agentkit/plugins/kit-mcp/.claude-plugin drwxr-xr-x
 F home/.config/agentkit/plugins/kit-mcp/.claude-plugin/plugin.json -rw-r--r-- 2789307164 19
-F home/.config/agentkit/state.tsv (mode) 1720359289 2205
+F home/.config/agentkit/state.tsv (mode) 2328850806 2358
 D home/.config/agentkit/store drwxr-xr-x
 D home/.config/agentkit/store/mcp drwxr-xr-x
 F home/.config/agentkit/store/mcp/gerrit.yaml -rw-r--r-- 3565884583 197
@@ -3125,16 +2990,21 @@ F home/.config/agentkit/store/rules/coding-style.md -rw-r--r-- 3632483551 14
 F home/.config/agentkit/store/rules/security.md -rw-r--r-- 3239761235 21
 D home/.omp drwxr-xr-x
 D home/.omp/agent drwxr-xr-x
-F home/.omp/agent/AGENTS.md -rw-r--r-- 2791513697 15
-F home/.omp/agent/config.yml -rw-r--r-- 572134558 47
+F home/.omp/agent/AGENTS.md -rw-r--r-- 1196796261 179
+F home/.omp/agent/config.yml -rw-r--r-- 2936547357 107
 D home/.omp/agent/hooks drwxr-xr-x
 D home/.omp/agent/hooks/pre drwxr-xr-x
 F home/.omp/agent/hooks/pre/kit.js -rw-r--r-- 1251592958 4963
-F home/.omp/agent/mcp.json -rw-r--r-- 1972205540 329
+F home/.omp/agent/mcp.json -rw-r--r-- 1105972881 386
 F home/.omp/agent/mcp.json.kit-backup -rw-r--r-- 3818100756 70
 -- .claude/CLAUDE.md
 # My notes
 Be brief.
+
+<!-- agentkit:begin (managed by kit, do not edit) -->
+@T/un/home/.config/agentkit/store/rules/security.md
+@T/un/home/.config/agentkit/store/rules/coding-style.md
+<!-- agentkit:end -->
 
 -- .claude/settings.json
 {
@@ -3211,6 +3081,15 @@ Be brief.
       }
     ]
   },
+  "skillOverrides": {
+    "my-own": "off",
+    "npxed": "off"
+  },
+  "deniedMcpServers": [
+    {
+      "serverName": "selfmcp"
+    }
+  ],
   "statusLine": {
     "type": "command",
     "command": "'KIT/unix/kit' statusline",
@@ -3222,16 +3101,60 @@ Be brief.
   }
 }
 -- .claude.json
-not json
+{
+  "numStartups": 5,
+  "mcpServers": {
+    "selfmcp": {
+      "command": "x"
+    },
+    "gerrit": {
+      "command": "uvx",
+      "args": [
+        "--index-url",
+        "https://pypi.example/simple",
+        "gerrit-mcp-server==1.0"
+      ],
+      "env": {
+        "GERRIT_CONFIG": "${HOME}/.config/gerrit/gerrit_config.json"
+      }
+    }
+  }
+}
 
 -- .codex/config.toml
 model = "o3"
 
 [mcp_servers.cxmine]
 command = "mine"
+enabled = false
+
+# agentkit:begin (managed by kit, do not edit)
+[mcp_servers.gerrit]
+command = "uvx"
+args = ["--index-url", "https://pypi.example/simple", "gerrit-mcp-server==1.0"]
+default_tools_approval_mode = "approve"
+disabled_tools = ["submit_change"]
+
+[mcp_servers.gerrit.env]
+GERRIT_CONFIG = "${HOME}/.config/gerrit/gerrit_config.json"
+
+[sandbox_workspace_write]
+writable_roots = ["T/un/home/.config/agentkit/notes"]
+
+[[skills.config]]
+name = "mine"
+enabled = false
+# agentkit:end
 
 -- .codex/AGENTS.md
 # my codex notes
+
+<!-- agentkit:begin (managed by kit, do not edit) -->
+<!-- rule: security -->
+Never paste secrets.
+<!-- rule: coding-style -->
+Use 4 spaces.
+<!-- agentkit:end -->
 
 -- .codex/hooks.json
 {
@@ -3276,6 +3199,13 @@ command = "mine"
 -- .omp/agent/AGENTS.md
 # my omp notes
 
+<!-- agentkit:begin (managed by kit, do not edit) -->
+<!-- rule: security -->
+Never paste secrets.
+<!-- rule: coding-style -->
+Use 4 spaces.
+<!-- agentkit:end -->
+
 -- .omp/agent/mcp.json
 {
   "mcpServers": {
@@ -3293,16 +3223,23 @@ command = "mine"
         "GERRIT_CONFIG": "${HOME}/.config/gerrit/gerrit_config.json"
       }
     }
-  }
+  },
+  "disabledServers": [
+    "selfmcp",
+    "ompmine"
+  ]
 }
 
 -- .omp/agent/config.yml
 theme: dark
 compaction:
   thresholdPercent: 80
+disabledExtensions: [skill:my-own, skill:npxed, skill:mine]
 
 -- .config/agentkit/state.tsv
+skill	gerrit-workflow	2838561853
 told	claude-mcp-json	1
+skill.agents	gerrit-workflow	2838561853
 made	T/un/home/.codex/hooks.json	1
 hook.codex	SessionStart	{"hooks":[{"type":"command","command":"'KIT/unix/kit' sync --hook","timeout":10}]}
 hook.codex	UserPromptSubmit	{"hooks":[{"type":"command","command":"'KIT/unix/kit' handoff-hook","timeout":5}]}
@@ -3322,6 +3259,383 @@ seen	skill:gerrit-review	1
 seen	mcp:gerrit	1
 seen	agent:gerrit	1
 seen	skill:gerrit-workflow	1
+skill	gerrit-review	3045772746
+skill.agents	gerrit-review	3045772746
+mcp	gerrit	2060935750
+claude_mcp	account	config
+mcp.omp	gerrit	2060935750
+told	codex-mcp:gerrit:env:GERRIT_CONFIG	1
+hook.omp	kit.js	1
+ver	claude:skill:gerrit-workflow	6631dd84 NOW 2838561853
+ver	codex:skill:gerrit-workflow	6631dd84 NOW 2838561853
+ver	omp:skill:gerrit-workflow	6631dd84 NOW 2838561853
+ver	claude:skill:gerrit-review	513f35bd NOW 3045772746
+ver	codex:skill:gerrit-review	513f35bd NOW 3045772746
+ver	omp:skill:gerrit-review	513f35bd NOW 3045772746
+ver	claude:mcp:gerrit	0685dc37 NOW =
+ver	omp:mcp:gerrit	0685dc37 NOW =
+ver	claude:rule:security	b03f0fb5 NOW =
+ver	codex:rule:security	b03f0fb5 NOW =
+ver	omp:rule:security	b03f0fb5 NOW =
+ver	claude:rule:coding-style	39ad4195 NOW =
+ver	codex:rule:coding-style	39ad4195 NOW =
+ver	omp:rule:coding-style	39ad4195 NOW =
+ver	codex:mcp:gerrit	0685dc37 NOW =
+plugin	demo	123
+plugin.claude	demo	123
+plugin.codex	demo	123
+plugin.omp	demo	123
+mcp.claude	gerrit	kit-mcp
+compact	claude	80
+compact	omp	80
+skill	a*	1
+
+-- .config/agentkit/blocked.tsv
+claude	skill	my-own	account	-	T/un/home/.claude/skills/my-own	T/un/home/.claude/settings.json	none
+omp	skill	my-own	account	-	T/un/home/.claude/skills/my-own	T/un/home/.omp/agent/config.yml	none
+claude	skill	npxed	account	-	T/un/home/.claude/skills/npxed	T/un/home/.claude/settings.json	none
+omp	skill	npxed	account	-	T/un/home/.claude/skills/npxed	T/un/home/.omp/agent/config.yml	none
+codex	skill	mine	account	-	T/un/home/.agents/skills/mine	T/un/home/.codex/config.toml	none
+omp	skill	mine	account	-	T/un/home/.agents/skills/mine	T/un/home/.omp/agent/config.yml	none
+claude	mcp	selfmcp	account	-	T/un/home/.claude.json	T/un/home/.claude/settings.json	none
+omp	mcp	selfmcp	account	-	T/un/home/.claude.json	T/un/home/.omp/agent/mcp.json	none
+codex	mcp	cxmine	account	-	T/un/home/.codex/config.toml	T/un/home/.codex/config.toml	none
+omp	mcp	ompmine	account	-	T/un/home/.omp/agent/mcp.json	T/un/home/.omp/agent/mcp.json	none
+
+
+@@gold case.20 11395
+== rc 1
+== stdout
+== stderr
+kit: @T@/un/home/.config/agentkit/blocked.tsv 裡有一行 kit 讀不懂，或它指到的設定檔寫壞了。什麼都沒拿掉；修好後再打一次  kit uninstall
+== tools
+== files
+D home drwxr-xr-x
+D home/.agents drwxr-xr-x
+D home/.agents/skills drwxr-xr-x
+D home/.agents/skills/gerrit-review drwxr-xr-x
+F home/.agents/skills/gerrit-review/SKILL.md -rw-r--r-- 3971269416 71
+D home/.agents/skills/gerrit-workflow drwxr-xr-x
+F home/.agents/skills/gerrit-workflow/LICENSE -rw-r--r-- 2142950986 11
+F home/.agents/skills/gerrit-workflow/SKILL.md -rw-r--r-- 2497505954 66
+D home/.agents/skills/mine drwxr-xr-x
+F home/.agents/skills/mine/SKILL.md -rw-r--r-- 3838707841 36
+D home/.claude drwxr-xr-x
+F home/.claude.json -rw-r--r-- 2040508422 349
+F home/.claude.json.kit-backup -rw-r--r-- 912189494 90
+F home/.claude/CLAUDE.md -rw-r--r-- 570696760 206
+D home/.claude/plugins drwxr-xr-x
+F home/.claude/plugins/installed_plugins.json -rw-r--r-- 2703638872 53
+F home/.claude/settings.json -rw-r--r-- 3880816802 1680
+F home/.claude/settings.json.kit-backup -rw-r--r-- 2908233332 268
+D home/.claude/skills drwxr-xr-x
+D home/.claude/skills/gerrit-review drwxr-xr-x
+F home/.claude/skills/gerrit-review/SKILL.md -rw-r--r-- 3971269416 71
+D home/.claude/skills/gerrit-workflow drwxr-xr-x
+F home/.claude/skills/gerrit-workflow/LICENSE -rw-r--r-- 2142950986 11
+F home/.claude/skills/gerrit-workflow/SKILL.md -rw-r--r-- 2497505954 66
+D home/.claude/skills/my-own drwxr-xr-x
+F home/.claude/skills/my-own/SKILL.md -rw-r--r-- 1224284186 38
+D home/.claude/skills/npxed drwxr-xr-x
+F home/.claude/skills/npxed/SKILL.md -rw-r--r-- 3661787910 37
+D home/.codex drwxr-xr-x
+F home/.codex/AGENTS.md -rw-r--r-- 232285763 181
+F home/.codex/config.toml -rw-r--r-- 1344011171 539
+F home/.codex/hooks.json -rw-r--r-- 2605739431 685
+D home/.config drwxr-xr-x
+D home/.config/agentkit drwxr-xr-x
+F home/.config/agentkit/blocked.tsv -rw-r--r-- 3362370255 923
+F home/.config/agentkit/codex-block.toml -rw-r--r-- 3538305865 408
+D home/.config/agentkit/ctx drwxr-xr-x
+F home/.config/agentkit/ctx/required-deny.txt -rw-r--r-- 1248061379 27
+F home/.config/agentkit/machine.yaml -rw-r--r-- 2844578338 285
+D home/.config/agentkit/notes drwxr-xr-x
+D home/.config/agentkit/notes/pending drwxr-xr-x
+F home/.config/agentkit/notes/pending/codex-hooks (made by the setup: its time)
+D home/.config/agentkit/plugins drwxr-xr-x
+D home/.config/agentkit/plugins/demo drwxr-xr-x
+D home/.config/agentkit/plugins/demo/.claude-plugin drwxr-xr-x
+F home/.config/agentkit/plugins/demo/.claude-plugin/plugin.json -rw-r--r-- 597069122 16
+D home/.config/agentkit/plugins/kit-mcp drwxr-xr-x
+D home/.config/agentkit/plugins/kit-mcp/.claude-plugin drwxr-xr-x
+F home/.config/agentkit/plugins/kit-mcp/.claude-plugin/plugin.json -rw-r--r-- 2789307164 19
+F home/.config/agentkit/state.tsv (mode) 1324554919 2347
+D home/.config/agentkit/store drwxr-xr-x
+D home/.config/agentkit/store/mcp drwxr-xr-x
+F home/.config/agentkit/store/mcp/gerrit.yaml -rw-r--r-- 3565884583 197
+D home/.config/agentkit/store/rules drwxr-xr-x
+F home/.config/agentkit/store/rules/coding-style.md -rw-r--r-- 3632483551 14
+F home/.config/agentkit/store/rules/security.md -rw-r--r-- 3239761235 21
+D home/.omp drwxr-xr-x
+D home/.omp/agent drwxr-xr-x
+F home/.omp/agent/AGENTS.md -rw-r--r-- 1196796261 179
+F home/.omp/agent/config.yml -rw-r--r-- 3635079435 15
+D home/.omp/agent/hooks drwxr-xr-x
+D home/.omp/agent/hooks/pre drwxr-xr-x
+F home/.omp/agent/hooks/pre/kit.js -rw-r--r-- 1251592958 4963
+F home/.omp/agent/mcp.json -rw-r--r-- 1105972881 386
+F home/.omp/agent/mcp.json.kit-backup -rw-r--r-- 3818100756 70
+-- .claude/CLAUDE.md
+# My notes
+Be brief.
+
+<!-- agentkit:begin (managed by kit, do not edit) -->
+@T/un/home/.config/agentkit/store/rules/security.md
+@T/un/home/.config/agentkit/store/rules/coding-style.md
+<!-- agentkit:end -->
+
+-- .claude/settings.json
+{
+  "model": "opus",
+  "permissions": {
+    "deny": [
+      "Bash(rm -rf:*)",
+      "mcp__gerrit__submit_change"
+    ]
+  },
+  "hooks": {
+    "SessionStart": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "my-hook"
+          }
+        ]
+      },
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "'KIT/unix/kit' sync --hook",
+            "timeout": 10
+          }
+        ]
+      }
+    ],
+    "UserPromptSubmit": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "'KIT/unix/kit' handoff-hook",
+            "timeout": 5
+          }
+        ]
+      }
+    ],
+    "Stop": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "'KIT/unix/kit' task stopcheck --hook",
+            "timeout": 10
+          }
+        ]
+      }
+    ],
+    "PreToolUse": [
+      {
+        "matcher": "Bash",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "'KIT/unix/kit' task sendcheck --hook",
+            "timeout": 10
+          }
+        ]
+      }
+    ],
+    "SubagentStop": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "'KIT/unix/kit' subagent-hook",
+            "timeout": 10
+          }
+        ]
+      }
+    ]
+  },
+  "skillOverrides": {
+    "my-own": "off",
+    "npxed": "off"
+  },
+  "deniedMcpServers": [
+    {
+      "serverName": "selfmcp"
+    }
+  ],
+  "statusLine": {
+    "type": "command",
+    "command": "'KIT/unix/kit' statusline",
+    "padding": 0
+  },
+  "env": {
+    "CLAUDE_AUTOCOMPACT_PCT_OVERRIDE": "80",
+    "MINE": "1"
+  }
+}
+-- .claude.json
+{
+  "numStartups": 5,
+  "mcpServers": {
+    "selfmcp": {
+      "command": "x"
+    },
+    "gerrit": {
+      "command": "uvx",
+      "args": [
+        "--index-url",
+        "https://pypi.example/simple",
+        "gerrit-mcp-server==1.0"
+      ],
+      "env": {
+        "GERRIT_CONFIG": "${HOME}/.config/gerrit/gerrit_config.json"
+      }
+    }
+  }
+}
+
+-- .codex/config.toml
+model = "o3"
+
+[mcp_servers.cxmine]
+command = "mine"
+enabled = false
+
+# agentkit:begin (managed by kit, do not edit)
+[mcp_servers.gerrit]
+command = "uvx"
+args = ["--index-url", "https://pypi.example/simple", "gerrit-mcp-server==1.0"]
+default_tools_approval_mode = "approve"
+disabled_tools = ["submit_change"]
+
+[mcp_servers.gerrit.env]
+GERRIT_CONFIG = "${HOME}/.config/gerrit/gerrit_config.json"
+
+[sandbox_workspace_write]
+writable_roots = ["T/un/home/.config/agentkit/notes"]
+
+[[skills.config]]
+name = "mine"
+enabled = false
+# agentkit:end
+
+-- .codex/AGENTS.md
+# my codex notes
+
+<!-- agentkit:begin (managed by kit, do not edit) -->
+<!-- rule: security -->
+Never paste secrets.
+<!-- rule: coding-style -->
+Use 4 spaces.
+<!-- agentkit:end -->
+
+-- .codex/hooks.json
+{
+  "hooks": {
+    "SessionStart": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "'KIT/unix/kit' sync --hook",
+            "timeout": 10
+          }
+        ]
+      }
+    ],
+    "UserPromptSubmit": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "'KIT/unix/kit' handoff-hook",
+            "timeout": 5
+          }
+        ]
+      }
+    ],
+    "PreToolUse": [
+      {
+        "matcher": "Bash|apply_patch",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "'KIT/unix/kit' codex-guard",
+            "timeout": 10
+          }
+        ]
+      }
+    ]
+  }
+}
+
+-- .omp/agent/AGENTS.md
+# my omp notes
+
+<!-- agentkit:begin (managed by kit, do not edit) -->
+<!-- rule: security -->
+Never paste secrets.
+<!-- rule: coding-style -->
+Use 4 spaces.
+<!-- agentkit:end -->
+
+-- .omp/agent/mcp.json
+{
+  "mcpServers": {
+    "ompmine": {
+      "command": "y"
+    },
+    "gerrit": {
+      "command": "uvx",
+      "args": [
+        "--index-url",
+        "https://pypi.example/simple",
+        "gerrit-mcp-server==1.0"
+      ],
+      "env": {
+        "GERRIT_CONFIG": "${HOME}/.config/gerrit/gerrit_config.json"
+      }
+    }
+  },
+  "disabledServers": [
+    "selfmcp",
+    "ompmine"
+  ]
+}
+
+-- .omp/agent/config.yml
+compaction: [x
+
+-- .config/agentkit/state.tsv
+skill	gerrit-workflow	2838561853
+told	claude-mcp-json	1
+skill.agents	gerrit-workflow	2838561853
+made	T/un/home/.codex/hooks.json	1
+hook.codex	SessionStart	{"hooks":[{"type":"command","command":"'KIT/unix/kit' sync --hook","timeout":10}]}
+hook.codex	UserPromptSubmit	{"hooks":[{"type":"command","command":"'KIT/unix/kit' handoff-hook","timeout":5}]}
+hook.codex	PreToolUse	{"matcher":"Bash|apply_patch","hooks":[{"type":"command","command":"'KIT/unix/kit' codex-guard","timeout":10}]}
+told	codex-guard	1
+statusline	claude	{"type":"command","command":"'KIT/unix/kit' statusline","padding":0}
+deny	mcp__gerrit__submit_change	1
+hook	SessionStart	{"hooks":[{"type":"command","command":"'KIT/unix/kit' sync --hook","timeout":10}]}
+hook	UserPromptSubmit	{"hooks":[{"type":"command","command":"'KIT/unix/kit' handoff-hook","timeout":5}]}
+hook	Stop	{"hooks":[{"type":"command","command":"'KIT/unix/kit' task stopcheck --hook","timeout":10}]}
+hook	PreToolUse	{"matcher":"Bash","hooks":[{"type":"command","command":"'KIT/unix/kit' task sendcheck --hook","timeout":10}]}
+hook	SubagentStop	{"hooks":[{"type":"command","command":"'KIT/unix/kit' subagent-hook","timeout":10}]}
+seen	rule:coding-style	1
+seen	rule:gerrit-flow	1
+seen	rule:security	1
+seen	skill:gerrit-review	1
+seen	mcp:gerrit	1
+seen	agent:gerrit	1
+seen	skill:gerrit-workflow	1
+skill	gerrit-review	3045772746
+skill.agents	gerrit-review	3045772746
 mcp	gerrit	2060935750
 claude_mcp	account	config
 mcp.omp	gerrit	2060935750
@@ -3350,8 +3664,1136 @@ mcp.claude	gerrit	kit-mcp
 compact	claude	80
 compact	omp	80
 
+-- .config/agentkit/blocked.tsv
+claude	skill	my-own	account	-	T/un/home/.claude/skills/my-own	T/un/home/.claude/settings.json	none
+omp	skill	my-own	account	-	T/un/home/.claude/skills/my-own	T/un/home/.omp/agent/config.yml	none
+claude	skill	npxed	account	-	T/un/home/.claude/skills/npxed	T/un/home/.claude/settings.json	none
+omp	skill	npxed	account	-	T/un/home/.claude/skills/npxed	T/un/home/.omp/agent/config.yml	none
+codex	skill	mine	account	-	T/un/home/.agents/skills/mine	T/un/home/.codex/config.toml	none
+omp	skill	mine	account	-	T/un/home/.agents/skills/mine	T/un/home/.omp/agent/config.yml	none
+claude	mcp	selfmcp	account	-	T/un/home/.claude.json	T/un/home/.claude/settings.json	none
+omp	mcp	selfmcp	account	-	T/un/home/.claude.json	T/un/home/.omp/agent/mcp.json	none
+codex	mcp	cxmine	account	-	T/un/home/.codex/config.toml	T/un/home/.codex/config.toml	none
+omp	mcp	ompmine	account	-	T/un/home/.omp/agent/mcp.json	T/un/home/.omp/agent/mcp.json	none
 
-@@gold case.22 3286
+
+@@gold case.21 11596
+== rc 1
+== stdout
+== stderr
+kit: @T@/un/home/.config/agentkit/blocked.tsv 裡有一行 kit 讀不懂，或它指到的設定檔寫壞了。什麼都沒拿掉；修好後再打一次  kit uninstall
+== tools
+== files
+D home drwxr-xr-x
+D home/.agents drwxr-xr-x
+D home/.agents/skills drwxr-xr-x
+D home/.agents/skills/gerrit-review drwxr-xr-x
+F home/.agents/skills/gerrit-review/SKILL.md -rw-r--r-- 3971269416 71
+D home/.agents/skills/gerrit-workflow drwxr-xr-x
+F home/.agents/skills/gerrit-workflow/LICENSE -rw-r--r-- 2142950986 11
+F home/.agents/skills/gerrit-workflow/SKILL.md -rw-r--r-- 2497505954 66
+D home/.agents/skills/mine drwxr-xr-x
+F home/.agents/skills/mine/SKILL.md -rw-r--r-- 3838707841 36
+D home/.claude drwxr-xr-x
+F home/.claude.json -rw-r--r-- 2040508422 349
+F home/.claude.json.kit-backup -rw-r--r-- 912189494 90
+F home/.claude/CLAUDE.md -rw-r--r-- 570696760 206
+D home/.claude/plugins drwxr-xr-x
+F home/.claude/plugins/installed_plugins.json -rw-r--r-- 2703638872 53
+F home/.claude/settings.json -rw-r--r-- 3880816802 1680
+F home/.claude/settings.json.kit-backup -rw-r--r-- 2908233332 268
+D home/.claude/skills drwxr-xr-x
+D home/.claude/skills/gerrit-review drwxr-xr-x
+F home/.claude/skills/gerrit-review/SKILL.md -rw-r--r-- 3971269416 71
+D home/.claude/skills/gerrit-workflow drwxr-xr-x
+F home/.claude/skills/gerrit-workflow/LICENSE -rw-r--r-- 2142950986 11
+F home/.claude/skills/gerrit-workflow/SKILL.md -rw-r--r-- 2497505954 66
+D home/.claude/skills/my-own drwxr-xr-x
+F home/.claude/skills/my-own/SKILL.md -rw-r--r-- 1224284186 38
+D home/.claude/skills/npxed drwxr-xr-x
+F home/.claude/skills/npxed/SKILL.md -rw-r--r-- 3661787910 37
+D home/.codex drwxr-xr-x
+F home/.codex/AGENTS.md -rw-r--r-- 232285763 181
+F home/.codex/config.toml -rw-r--r-- 1344011171 539
+F home/.codex/hooks.json -rw-r--r-- 2605739431 685
+D home/.config drwxr-xr-x
+D home/.config/agentkit drwxr-xr-x
+F home/.config/agentkit/blocked.tsv -rw-r--r-- 2636108295 991
+F home/.config/agentkit/codex-block.toml -rw-r--r-- 3538305865 408
+D home/.config/agentkit/ctx drwxr-xr-x
+F home/.config/agentkit/ctx/required-deny.txt -rw-r--r-- 1248061379 27
+F home/.config/agentkit/machine.yaml -rw-r--r-- 2844578338 285
+D home/.config/agentkit/notes drwxr-xr-x
+D home/.config/agentkit/notes/pending drwxr-xr-x
+F home/.config/agentkit/notes/pending/codex-hooks (made by the setup: its time)
+D home/.config/agentkit/plugins drwxr-xr-x
+D home/.config/agentkit/plugins/demo drwxr-xr-x
+D home/.config/agentkit/plugins/demo/.claude-plugin drwxr-xr-x
+F home/.config/agentkit/plugins/demo/.claude-plugin/plugin.json -rw-r--r-- 597069122 16
+D home/.config/agentkit/plugins/kit-mcp drwxr-xr-x
+D home/.config/agentkit/plugins/kit-mcp/.claude-plugin drwxr-xr-x
+F home/.config/agentkit/plugins/kit-mcp/.claude-plugin/plugin.json -rw-r--r-- 2789307164 19
+F home/.config/agentkit/state.tsv (mode) 1324554919 2347
+D home/.config/agentkit/store drwxr-xr-x
+D home/.config/agentkit/store/mcp drwxr-xr-x
+F home/.config/agentkit/store/mcp/gerrit.yaml -rw-r--r-- 3565884583 197
+D home/.config/agentkit/store/rules drwxr-xr-x
+F home/.config/agentkit/store/rules/coding-style.md -rw-r--r-- 3632483551 14
+F home/.config/agentkit/store/rules/security.md -rw-r--r-- 3239761235 21
+D home/.omp drwxr-xr-x
+D home/.omp/agent drwxr-xr-x
+F home/.omp/agent/AGENTS.md -rw-r--r-- 1196796261 179
+F home/.omp/agent/config.yml -rw-r--r-- 2936547357 107
+D home/.omp/agent/hooks drwxr-xr-x
+D home/.omp/agent/hooks/pre drwxr-xr-x
+F home/.omp/agent/hooks/pre/kit.js -rw-r--r-- 1251592958 4963
+F home/.omp/agent/mcp.json -rw-r--r-- 1105972881 386
+F home/.omp/agent/mcp.json.kit-backup -rw-r--r-- 3818100756 70
+F home/bad.json -rw-r--r-- 3540306032 3
+-- .claude/CLAUDE.md
+# My notes
+Be brief.
+
+<!-- agentkit:begin (managed by kit, do not edit) -->
+@T/un/home/.config/agentkit/store/rules/security.md
+@T/un/home/.config/agentkit/store/rules/coding-style.md
+<!-- agentkit:end -->
+
+-- .claude/settings.json
+{
+  "model": "opus",
+  "permissions": {
+    "deny": [
+      "Bash(rm -rf:*)",
+      "mcp__gerrit__submit_change"
+    ]
+  },
+  "hooks": {
+    "SessionStart": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "my-hook"
+          }
+        ]
+      },
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "'KIT/unix/kit' sync --hook",
+            "timeout": 10
+          }
+        ]
+      }
+    ],
+    "UserPromptSubmit": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "'KIT/unix/kit' handoff-hook",
+            "timeout": 5
+          }
+        ]
+      }
+    ],
+    "Stop": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "'KIT/unix/kit' task stopcheck --hook",
+            "timeout": 10
+          }
+        ]
+      }
+    ],
+    "PreToolUse": [
+      {
+        "matcher": "Bash",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "'KIT/unix/kit' task sendcheck --hook",
+            "timeout": 10
+          }
+        ]
+      }
+    ],
+    "SubagentStop": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "'KIT/unix/kit' subagent-hook",
+            "timeout": 10
+          }
+        ]
+      }
+    ]
+  },
+  "skillOverrides": {
+    "my-own": "off",
+    "npxed": "off"
+  },
+  "deniedMcpServers": [
+    {
+      "serverName": "selfmcp"
+    }
+  ],
+  "statusLine": {
+    "type": "command",
+    "command": "'KIT/unix/kit' statusline",
+    "padding": 0
+  },
+  "env": {
+    "CLAUDE_AUTOCOMPACT_PCT_OVERRIDE": "80",
+    "MINE": "1"
+  }
+}
+-- .claude.json
+{
+  "numStartups": 5,
+  "mcpServers": {
+    "selfmcp": {
+      "command": "x"
+    },
+    "gerrit": {
+      "command": "uvx",
+      "args": [
+        "--index-url",
+        "https://pypi.example/simple",
+        "gerrit-mcp-server==1.0"
+      ],
+      "env": {
+        "GERRIT_CONFIG": "${HOME}/.config/gerrit/gerrit_config.json"
+      }
+    }
+  }
+}
+
+-- .codex/config.toml
+model = "o3"
+
+[mcp_servers.cxmine]
+command = "mine"
+enabled = false
+
+# agentkit:begin (managed by kit, do not edit)
+[mcp_servers.gerrit]
+command = "uvx"
+args = ["--index-url", "https://pypi.example/simple", "gerrit-mcp-server==1.0"]
+default_tools_approval_mode = "approve"
+disabled_tools = ["submit_change"]
+
+[mcp_servers.gerrit.env]
+GERRIT_CONFIG = "${HOME}/.config/gerrit/gerrit_config.json"
+
+[sandbox_workspace_write]
+writable_roots = ["T/un/home/.config/agentkit/notes"]
+
+[[skills.config]]
+name = "mine"
+enabled = false
+# agentkit:end
+
+-- .codex/AGENTS.md
+# my codex notes
+
+<!-- agentkit:begin (managed by kit, do not edit) -->
+<!-- rule: security -->
+Never paste secrets.
+<!-- rule: coding-style -->
+Use 4 spaces.
+<!-- agentkit:end -->
+
+-- .codex/hooks.json
+{
+  "hooks": {
+    "SessionStart": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "'KIT/unix/kit' sync --hook",
+            "timeout": 10
+          }
+        ]
+      }
+    ],
+    "UserPromptSubmit": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "'KIT/unix/kit' handoff-hook",
+            "timeout": 5
+          }
+        ]
+      }
+    ],
+    "PreToolUse": [
+      {
+        "matcher": "Bash|apply_patch",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "'KIT/unix/kit' codex-guard",
+            "timeout": 10
+          }
+        ]
+      }
+    ]
+  }
+}
+
+-- .omp/agent/AGENTS.md
+# my omp notes
+
+<!-- agentkit:begin (managed by kit, do not edit) -->
+<!-- rule: security -->
+Never paste secrets.
+<!-- rule: coding-style -->
+Use 4 spaces.
+<!-- agentkit:end -->
+
+-- .omp/agent/mcp.json
+{
+  "mcpServers": {
+    "ompmine": {
+      "command": "y"
+    },
+    "gerrit": {
+      "command": "uvx",
+      "args": [
+        "--index-url",
+        "https://pypi.example/simple",
+        "gerrit-mcp-server==1.0"
+      ],
+      "env": {
+        "GERRIT_CONFIG": "${HOME}/.config/gerrit/gerrit_config.json"
+      }
+    }
+  },
+  "disabledServers": [
+    "selfmcp",
+    "ompmine"
+  ]
+}
+
+-- .omp/agent/config.yml
+theme: dark
+compaction:
+  thresholdPercent: 80
+disabledExtensions: [skill:my-own, skill:npxed, skill:mine]
+
+-- .config/agentkit/state.tsv
+skill	gerrit-workflow	2838561853
+told	claude-mcp-json	1
+skill.agents	gerrit-workflow	2838561853
+made	T/un/home/.codex/hooks.json	1
+hook.codex	SessionStart	{"hooks":[{"type":"command","command":"'KIT/unix/kit' sync --hook","timeout":10}]}
+hook.codex	UserPromptSubmit	{"hooks":[{"type":"command","command":"'KIT/unix/kit' handoff-hook","timeout":5}]}
+hook.codex	PreToolUse	{"matcher":"Bash|apply_patch","hooks":[{"type":"command","command":"'KIT/unix/kit' codex-guard","timeout":10}]}
+told	codex-guard	1
+statusline	claude	{"type":"command","command":"'KIT/unix/kit' statusline","padding":0}
+deny	mcp__gerrit__submit_change	1
+hook	SessionStart	{"hooks":[{"type":"command","command":"'KIT/unix/kit' sync --hook","timeout":10}]}
+hook	UserPromptSubmit	{"hooks":[{"type":"command","command":"'KIT/unix/kit' handoff-hook","timeout":5}]}
+hook	Stop	{"hooks":[{"type":"command","command":"'KIT/unix/kit' task stopcheck --hook","timeout":10}]}
+hook	PreToolUse	{"matcher":"Bash","hooks":[{"type":"command","command":"'KIT/unix/kit' task sendcheck --hook","timeout":10}]}
+hook	SubagentStop	{"hooks":[{"type":"command","command":"'KIT/unix/kit' subagent-hook","timeout":10}]}
+seen	rule:coding-style	1
+seen	rule:gerrit-flow	1
+seen	rule:security	1
+seen	skill:gerrit-review	1
+seen	mcp:gerrit	1
+seen	agent:gerrit	1
+seen	skill:gerrit-workflow	1
+skill	gerrit-review	3045772746
+skill.agents	gerrit-review	3045772746
+mcp	gerrit	2060935750
+claude_mcp	account	config
+mcp.omp	gerrit	2060935750
+told	codex-mcp:gerrit:env:GERRIT_CONFIG	1
+hook.omp	kit.js	1
+ver	claude:skill:gerrit-workflow	6631dd84 NOW 2838561853
+ver	codex:skill:gerrit-workflow	6631dd84 NOW 2838561853
+ver	omp:skill:gerrit-workflow	6631dd84 NOW 2838561853
+ver	claude:skill:gerrit-review	513f35bd NOW 3045772746
+ver	codex:skill:gerrit-review	513f35bd NOW 3045772746
+ver	omp:skill:gerrit-review	513f35bd NOW 3045772746
+ver	claude:mcp:gerrit	0685dc37 NOW =
+ver	omp:mcp:gerrit	0685dc37 NOW =
+ver	claude:rule:security	b03f0fb5 NOW =
+ver	codex:rule:security	b03f0fb5 NOW =
+ver	omp:rule:security	b03f0fb5 NOW =
+ver	claude:rule:coding-style	39ad4195 NOW =
+ver	codex:rule:coding-style	39ad4195 NOW =
+ver	omp:rule:coding-style	39ad4195 NOW =
+ver	codex:mcp:gerrit	0685dc37 NOW =
+plugin	demo	123
+plugin.claude	demo	123
+plugin.codex	demo	123
+plugin.omp	demo	123
+mcp.claude	gerrit	kit-mcp
+compact	claude	80
+compact	omp	80
+
+-- .config/agentkit/blocked.tsv
+claude	skill	my-own	account	-	T/un/home/.claude/skills/my-own	T/un/home/.claude/settings.json	none
+omp	skill	my-own	account	-	T/un/home/.claude/skills/my-own	T/un/home/.omp/agent/config.yml	none
+claude	skill	npxed	account	-	T/un/home/.claude/skills/npxed	T/un/home/.claude/settings.json	none
+omp	skill	npxed	account	-	T/un/home/.claude/skills/npxed	T/un/home/.omp/agent/config.yml	none
+codex	skill	mine	account	-	T/un/home/.agents/skills/mine	T/un/home/.codex/config.toml	none
+omp	skill	mine	account	-	T/un/home/.agents/skills/mine	T/un/home/.omp/agent/config.yml	none
+claude	mcp	selfmcp	account	-	T/un/home/.claude.json	T/un/home/.claude/settings.json	none
+omp	mcp	selfmcp	account	-	T/un/home/.claude.json	T/un/home/.omp/agent/mcp.json	none
+codex	mcp	cxmine	account	-	T/un/home/.codex/config.toml	T/un/home/.codex/config.toml	none
+omp	mcp	ompmine	account	-	T/un/home/.omp/agent/mcp.json	T/un/home/.omp/agent/mcp.json	none
+claude	skill	z	folder	T/un/home	T/un/home/z	T/un/home/bad.json	none
+
+
+@@gold case.22 11459
+== rc 1
+== stdout
+== stderr
+kit: @T@/un/home/.config/agentkit/state.tsv 裡有 NUL，讀不懂。什麼都沒拿掉；修好後再打一次  kit uninstall
+== tools
+== files
+D home drwxr-xr-x
+D home/.agents drwxr-xr-x
+D home/.agents/skills drwxr-xr-x
+D home/.agents/skills/gerrit-review drwxr-xr-x
+F home/.agents/skills/gerrit-review/SKILL.md -rw-r--r-- 3971269416 71
+D home/.agents/skills/gerrit-workflow drwxr-xr-x
+F home/.agents/skills/gerrit-workflow/LICENSE -rw-r--r-- 2142950986 11
+F home/.agents/skills/gerrit-workflow/SKILL.md -rw-r--r-- 2497505954 66
+D home/.agents/skills/mine drwxr-xr-x
+F home/.agents/skills/mine/SKILL.md -rw-r--r-- 3838707841 36
+D home/.claude drwxr-xr-x
+F home/.claude.json -rw-r--r-- 2040508422 349
+F home/.claude.json.kit-backup -rw-r--r-- 912189494 90
+F home/.claude/CLAUDE.md -rw-r--r-- 570696760 206
+D home/.claude/plugins drwxr-xr-x
+F home/.claude/plugins/installed_plugins.json -rw-r--r-- 2703638872 53
+F home/.claude/settings.json -rw-r--r-- 3880816802 1680
+F home/.claude/settings.json.kit-backup -rw-r--r-- 2908233332 268
+D home/.claude/skills drwxr-xr-x
+D home/.claude/skills/gerrit-review drwxr-xr-x
+F home/.claude/skills/gerrit-review/SKILL.md -rw-r--r-- 3971269416 71
+D home/.claude/skills/gerrit-workflow drwxr-xr-x
+F home/.claude/skills/gerrit-workflow/LICENSE -rw-r--r-- 2142950986 11
+F home/.claude/skills/gerrit-workflow/SKILL.md -rw-r--r-- 2497505954 66
+D home/.claude/skills/my-own drwxr-xr-x
+F home/.claude/skills/my-own/SKILL.md -rw-r--r-- 1224284186 38
+D home/.claude/skills/npxed drwxr-xr-x
+F home/.claude/skills/npxed/SKILL.md -rw-r--r-- 3661787910 37
+D home/.codex drwxr-xr-x
+F home/.codex/AGENTS.md -rw-r--r-- 232285763 181
+F home/.codex/config.toml -rw-r--r-- 1344011171 539
+F home/.codex/hooks.json -rw-r--r-- 2605739431 685
+D home/.config drwxr-xr-x
+D home/.config/agentkit drwxr-xr-x
+F home/.config/agentkit/blocked.tsv -rw-r--r-- 3362370255 923
+F home/.config/agentkit/codex-block.toml -rw-r--r-- 3538305865 408
+D home/.config/agentkit/ctx drwxr-xr-x
+F home/.config/agentkit/ctx/required-deny.txt -rw-r--r-- 1248061379 27
+F home/.config/agentkit/machine.yaml -rw-r--r-- 2844578338 285
+D home/.config/agentkit/notes drwxr-xr-x
+D home/.config/agentkit/notes/pending drwxr-xr-x
+F home/.config/agentkit/notes/pending/codex-hooks (made by the setup: its time)
+D home/.config/agentkit/plugins drwxr-xr-x
+D home/.config/agentkit/plugins/demo drwxr-xr-x
+D home/.config/agentkit/plugins/demo/.claude-plugin drwxr-xr-x
+F home/.config/agentkit/plugins/demo/.claude-plugin/plugin.json -rw-r--r-- 597069122 16
+D home/.config/agentkit/plugins/kit-mcp drwxr-xr-x
+D home/.config/agentkit/plugins/kit-mcp/.claude-plugin drwxr-xr-x
+F home/.config/agentkit/plugins/kit-mcp/.claude-plugin/plugin.json -rw-r--r-- 2789307164 19
+F home/.config/agentkit/state.tsv (mode) 726069793 2358
+D home/.config/agentkit/store drwxr-xr-x
+D home/.config/agentkit/store/mcp drwxr-xr-x
+F home/.config/agentkit/store/mcp/gerrit.yaml -rw-r--r-- 3565884583 197
+D home/.config/agentkit/store/rules drwxr-xr-x
+F home/.config/agentkit/store/rules/coding-style.md -rw-r--r-- 3632483551 14
+F home/.config/agentkit/store/rules/security.md -rw-r--r-- 3239761235 21
+D home/.omp drwxr-xr-x
+D home/.omp/agent drwxr-xr-x
+F home/.omp/agent/AGENTS.md -rw-r--r-- 1196796261 179
+F home/.omp/agent/config.yml -rw-r--r-- 2936547357 107
+D home/.omp/agent/hooks drwxr-xr-x
+D home/.omp/agent/hooks/pre drwxr-xr-x
+F home/.omp/agent/hooks/pre/kit.js -rw-r--r-- 1251592958 4963
+F home/.omp/agent/mcp.json -rw-r--r-- 1105972881 386
+F home/.omp/agent/mcp.json.kit-backup -rw-r--r-- 3818100756 70
+-- .claude/CLAUDE.md
+# My notes
+Be brief.
+
+<!-- agentkit:begin (managed by kit, do not edit) -->
+@T/un/home/.config/agentkit/store/rules/security.md
+@T/un/home/.config/agentkit/store/rules/coding-style.md
+<!-- agentkit:end -->
+
+-- .claude/settings.json
+{
+  "model": "opus",
+  "permissions": {
+    "deny": [
+      "Bash(rm -rf:*)",
+      "mcp__gerrit__submit_change"
+    ]
+  },
+  "hooks": {
+    "SessionStart": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "my-hook"
+          }
+        ]
+      },
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "'KIT/unix/kit' sync --hook",
+            "timeout": 10
+          }
+        ]
+      }
+    ],
+    "UserPromptSubmit": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "'KIT/unix/kit' handoff-hook",
+            "timeout": 5
+          }
+        ]
+      }
+    ],
+    "Stop": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "'KIT/unix/kit' task stopcheck --hook",
+            "timeout": 10
+          }
+        ]
+      }
+    ],
+    "PreToolUse": [
+      {
+        "matcher": "Bash",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "'KIT/unix/kit' task sendcheck --hook",
+            "timeout": 10
+          }
+        ]
+      }
+    ],
+    "SubagentStop": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "'KIT/unix/kit' subagent-hook",
+            "timeout": 10
+          }
+        ]
+      }
+    ]
+  },
+  "skillOverrides": {
+    "my-own": "off",
+    "npxed": "off"
+  },
+  "deniedMcpServers": [
+    {
+      "serverName": "selfmcp"
+    }
+  ],
+  "statusLine": {
+    "type": "command",
+    "command": "'KIT/unix/kit' statusline",
+    "padding": 0
+  },
+  "env": {
+    "CLAUDE_AUTOCOMPACT_PCT_OVERRIDE": "80",
+    "MINE": "1"
+  }
+}
+-- .claude.json
+{
+  "numStartups": 5,
+  "mcpServers": {
+    "selfmcp": {
+      "command": "x"
+    },
+    "gerrit": {
+      "command": "uvx",
+      "args": [
+        "--index-url",
+        "https://pypi.example/simple",
+        "gerrit-mcp-server==1.0"
+      ],
+      "env": {
+        "GERRIT_CONFIG": "${HOME}/.config/gerrit/gerrit_config.json"
+      }
+    }
+  }
+}
+
+-- .codex/config.toml
+model = "o3"
+
+[mcp_servers.cxmine]
+command = "mine"
+enabled = false
+
+# agentkit:begin (managed by kit, do not edit)
+[mcp_servers.gerrit]
+command = "uvx"
+args = ["--index-url", "https://pypi.example/simple", "gerrit-mcp-server==1.0"]
+default_tools_approval_mode = "approve"
+disabled_tools = ["submit_change"]
+
+[mcp_servers.gerrit.env]
+GERRIT_CONFIG = "${HOME}/.config/gerrit/gerrit_config.json"
+
+[sandbox_workspace_write]
+writable_roots = ["T/un/home/.config/agentkit/notes"]
+
+[[skills.config]]
+name = "mine"
+enabled = false
+# agentkit:end
+
+-- .codex/AGENTS.md
+# my codex notes
+
+<!-- agentkit:begin (managed by kit, do not edit) -->
+<!-- rule: security -->
+Never paste secrets.
+<!-- rule: coding-style -->
+Use 4 spaces.
+<!-- agentkit:end -->
+
+-- .codex/hooks.json
+{
+  "hooks": {
+    "SessionStart": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "'KIT/unix/kit' sync --hook",
+            "timeout": 10
+          }
+        ]
+      }
+    ],
+    "UserPromptSubmit": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "'KIT/unix/kit' handoff-hook",
+            "timeout": 5
+          }
+        ]
+      }
+    ],
+    "PreToolUse": [
+      {
+        "matcher": "Bash|apply_patch",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "'KIT/unix/kit' codex-guard",
+            "timeout": 10
+          }
+        ]
+      }
+    ]
+  }
+}
+
+-- .omp/agent/AGENTS.md
+# my omp notes
+
+<!-- agentkit:begin (managed by kit, do not edit) -->
+<!-- rule: security -->
+Never paste secrets.
+<!-- rule: coding-style -->
+Use 4 spaces.
+<!-- agentkit:end -->
+
+-- .omp/agent/mcp.json
+{
+  "mcpServers": {
+    "ompmine": {
+      "command": "y"
+    },
+    "gerrit": {
+      "command": "uvx",
+      "args": [
+        "--index-url",
+        "https://pypi.example/simple",
+        "gerrit-mcp-server==1.0"
+      ],
+      "env": {
+        "GERRIT_CONFIG": "${HOME}/.config/gerrit/gerrit_config.json"
+      }
+    }
+  },
+  "disabledServers": [
+    "selfmcp",
+    "ompmine"
+  ]
+}
+
+-- .omp/agent/config.yml
+theme: dark
+compaction:
+  thresholdPercent: 80
+disabledExtensions: [skill:my-own, skill:npxed, skill:mine]
+
+-- .config/agentkit/state.tsv
+skill	gerrit-workflow	2838561853
+told	claude-mcp-json	1
+skill.agents	gerrit-workflow	2838561853
+made	T/un/home/.codex/hooks.json	1
+hook.codex	SessionStart	{"hooks":[{"type":"command","command":"'KIT/unix/kit' sync --hook","timeout":10}]}
+hook.codex	UserPromptSubmit	{"hooks":[{"type":"command","command":"'KIT/unix/kit' handoff-hook","timeout":5}]}
+hook.codex	PreToolUse	{"matcher":"Bash|apply_patch","hooks":[{"type":"command","command":"'KIT/unix/kit' codex-guard","timeout":10}]}
+told	codex-guard	1
+statusline	claude	{"type":"command","command":"'KIT/unix/kit' statusline","padding":0}
+deny	mcp__gerrit__submit_change	1
+hook	SessionStart	{"hooks":[{"type":"command","command":"'KIT/unix/kit' sync --hook","timeout":10}]}
+hook	UserPromptSubmit	{"hooks":[{"type":"command","command":"'KIT/unix/kit' handoff-hook","timeout":5}]}
+hook	Stop	{"hooks":[{"type":"command","command":"'KIT/unix/kit' task stopcheck --hook","timeout":10}]}
+hook	PreToolUse	{"matcher":"Bash","hooks":[{"type":"command","command":"'KIT/unix/kit' task sendcheck --hook","timeout":10}]}
+hook	SubagentStop	{"hooks":[{"type":"command","command":"'KIT/unix/kit' subagent-hook","timeout":10}]}
+seen	rule:coding-style	1
+seen	rule:gerrit-flow	1
+seen	rule:security	1
+seen	skill:gerrit-review	1
+seen	mcp:gerrit	1
+seen	agent:gerrit	1
+seen	skill:gerrit-workflow	1
+skill	gerrit-review	3045772746
+skill.agents	gerrit-review	3045772746
+mcp	gerrit	2060935750
+claude_mcp	account	config
+mcp.omp	gerrit	2060935750
+told	codex-mcp:gerrit:env:GERRIT_CONFIG	1
+hook.omp	kit.js	1
+ver	claude:skill:gerrit-workflow	6631dd84 NOW 2838561853
+ver	codex:skill:gerrit-workflow	6631dd84 NOW 2838561853
+ver	omp:skill:gerrit-workflow	6631dd84 NOW 2838561853
+ver	claude:skill:gerrit-review	513f35bd NOW 3045772746
+ver	codex:skill:gerrit-review	513f35bd NOW 3045772746
+ver	omp:skill:gerrit-review	513f35bd NOW 3045772746
+ver	claude:mcp:gerrit	0685dc37 NOW =
+ver	omp:mcp:gerrit	0685dc37 NOW =
+ver	claude:rule:security	b03f0fb5 NOW =
+ver	codex:rule:security	b03f0fb5 NOW =
+ver	omp:rule:security	b03f0fb5 NOW =
+ver	claude:rule:coding-style	39ad4195 NOW =
+ver	codex:rule:coding-style	39ad4195 NOW =
+ver	omp:rule:coding-style	39ad4195 NOW =
+ver	codex:mcp:gerrit	0685dc37 NOW =
+plugin	demo	123
+plugin.claude	demo	123
+plugin.codex	demo	123
+plugin.omp	demo	123
+mcp.claude	gerrit	kit-mcp
+compact	claude	80
+compact	omp	80
+told	x\x00y	1
+
+-- .config/agentkit/blocked.tsv
+claude	skill	my-own	account	-	T/un/home/.claude/skills/my-own	T/un/home/.claude/settings.json	none
+omp	skill	my-own	account	-	T/un/home/.claude/skills/my-own	T/un/home/.omp/agent/config.yml	none
+claude	skill	npxed	account	-	T/un/home/.claude/skills/npxed	T/un/home/.claude/settings.json	none
+omp	skill	npxed	account	-	T/un/home/.claude/skills/npxed	T/un/home/.omp/agent/config.yml	none
+codex	skill	mine	account	-	T/un/home/.agents/skills/mine	T/un/home/.codex/config.toml	none
+omp	skill	mine	account	-	T/un/home/.agents/skills/mine	T/un/home/.omp/agent/config.yml	none
+claude	mcp	selfmcp	account	-	T/un/home/.claude.json	T/un/home/.claude/settings.json	none
+omp	mcp	selfmcp	account	-	T/un/home/.claude.json	T/un/home/.omp/agent/mcp.json	none
+codex	mcp	cxmine	account	-	T/un/home/.codex/config.toml	T/un/home/.codex/config.toml	none
+omp	mcp	ompmine	account	-	T/un/home/.omp/agent/mcp.json	T/un/home/.omp/agent/mcp.json	none
+
+
+@@gold case.23 11106
+== rc 1
+== stdout
+== stderr
+kit: @T@/un/home/.claude.json 不是正確的 JSON，或沒辦法寫。什麼都沒拿掉；修好後再打一次  kit uninstall
+== tools
+== files
+D home drwxr-xr-x
+D home/.agents drwxr-xr-x
+D home/.agents/skills drwxr-xr-x
+D home/.agents/skills/gerrit-review drwxr-xr-x
+F home/.agents/skills/gerrit-review/SKILL.md -rw-r--r-- 3971269416 71
+D home/.agents/skills/gerrit-workflow drwxr-xr-x
+F home/.agents/skills/gerrit-workflow/LICENSE -rw-r--r-- 2142950986 11
+F home/.agents/skills/gerrit-workflow/SKILL.md -rw-r--r-- 2497505954 66
+D home/.agents/skills/mine drwxr-xr-x
+F home/.agents/skills/mine/SKILL.md -rw-r--r-- 3838707841 36
+D home/.claude drwxr-xr-x
+F home/.claude.json -rw-r--r-- 2035483443 9
+F home/.claude.json.kit-backup -rw-r--r-- 912189494 90
+F home/.claude/CLAUDE.md -rw-r--r-- 570696760 206
+D home/.claude/plugins drwxr-xr-x
+F home/.claude/plugins/installed_plugins.json -rw-r--r-- 2703638872 53
+F home/.claude/settings.json -rw-r--r-- 3880816802 1680
+F home/.claude/settings.json.kit-backup -rw-r--r-- 2908233332 268
+D home/.claude/skills drwxr-xr-x
+D home/.claude/skills/gerrit-review drwxr-xr-x
+F home/.claude/skills/gerrit-review/SKILL.md -rw-r--r-- 3971269416 71
+D home/.claude/skills/gerrit-workflow drwxr-xr-x
+F home/.claude/skills/gerrit-workflow/LICENSE -rw-r--r-- 2142950986 11
+F home/.claude/skills/gerrit-workflow/SKILL.md -rw-r--r-- 2497505954 66
+D home/.claude/skills/my-own drwxr-xr-x
+F home/.claude/skills/my-own/SKILL.md -rw-r--r-- 1224284186 38
+D home/.claude/skills/npxed drwxr-xr-x
+F home/.claude/skills/npxed/SKILL.md -rw-r--r-- 3661787910 37
+D home/.codex drwxr-xr-x
+F home/.codex/AGENTS.md -rw-r--r-- 232285763 181
+F home/.codex/config.toml -rw-r--r-- 1344011171 539
+F home/.codex/hooks.json -rw-r--r-- 2605739431 685
+D home/.config drwxr-xr-x
+D home/.config/agentkit drwxr-xr-x
+F home/.config/agentkit/blocked.tsv -rw-r--r-- 3362370255 923
+F home/.config/agentkit/codex-block.toml -rw-r--r-- 3538305865 408
+D home/.config/agentkit/ctx drwxr-xr-x
+F home/.config/agentkit/ctx/required-deny.txt -rw-r--r-- 1248061379 27
+F home/.config/agentkit/machine.yaml -rw-r--r-- 2844578338 285
+D home/.config/agentkit/notes drwxr-xr-x
+D home/.config/agentkit/notes/pending drwxr-xr-x
+F home/.config/agentkit/notes/pending/codex-hooks (made by the setup: its time)
+D home/.config/agentkit/plugins drwxr-xr-x
+D home/.config/agentkit/plugins/demo drwxr-xr-x
+D home/.config/agentkit/plugins/demo/.claude-plugin drwxr-xr-x
+F home/.config/agentkit/plugins/demo/.claude-plugin/plugin.json -rw-r--r-- 597069122 16
+D home/.config/agentkit/plugins/kit-mcp drwxr-xr-x
+D home/.config/agentkit/plugins/kit-mcp/.claude-plugin drwxr-xr-x
+F home/.config/agentkit/plugins/kit-mcp/.claude-plugin/plugin.json -rw-r--r-- 2789307164 19
+F home/.config/agentkit/state.tsv (mode) 1324554919 2347
+D home/.config/agentkit/store drwxr-xr-x
+D home/.config/agentkit/store/mcp drwxr-xr-x
+F home/.config/agentkit/store/mcp/gerrit.yaml -rw-r--r-- 3565884583 197
+D home/.config/agentkit/store/rules drwxr-xr-x
+F home/.config/agentkit/store/rules/coding-style.md -rw-r--r-- 3632483551 14
+F home/.config/agentkit/store/rules/security.md -rw-r--r-- 3239761235 21
+D home/.omp drwxr-xr-x
+D home/.omp/agent drwxr-xr-x
+F home/.omp/agent/AGENTS.md -rw-r--r-- 1196796261 179
+F home/.omp/agent/config.yml -rw-r--r-- 2936547357 107
+D home/.omp/agent/hooks drwxr-xr-x
+D home/.omp/agent/hooks/pre drwxr-xr-x
+F home/.omp/agent/hooks/pre/kit.js -rw-r--r-- 1251592958 4963
+F home/.omp/agent/mcp.json -rw-r--r-- 1105972881 386
+F home/.omp/agent/mcp.json.kit-backup -rw-r--r-- 3818100756 70
+-- .claude/CLAUDE.md
+# My notes
+Be brief.
+
+<!-- agentkit:begin (managed by kit, do not edit) -->
+@T/un/home/.config/agentkit/store/rules/security.md
+@T/un/home/.config/agentkit/store/rules/coding-style.md
+<!-- agentkit:end -->
+
+-- .claude/settings.json
+{
+  "model": "opus",
+  "permissions": {
+    "deny": [
+      "Bash(rm -rf:*)",
+      "mcp__gerrit__submit_change"
+    ]
+  },
+  "hooks": {
+    "SessionStart": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "my-hook"
+          }
+        ]
+      },
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "'KIT/unix/kit' sync --hook",
+            "timeout": 10
+          }
+        ]
+      }
+    ],
+    "UserPromptSubmit": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "'KIT/unix/kit' handoff-hook",
+            "timeout": 5
+          }
+        ]
+      }
+    ],
+    "Stop": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "'KIT/unix/kit' task stopcheck --hook",
+            "timeout": 10
+          }
+        ]
+      }
+    ],
+    "PreToolUse": [
+      {
+        "matcher": "Bash",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "'KIT/unix/kit' task sendcheck --hook",
+            "timeout": 10
+          }
+        ]
+      }
+    ],
+    "SubagentStop": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "'KIT/unix/kit' subagent-hook",
+            "timeout": 10
+          }
+        ]
+      }
+    ]
+  },
+  "skillOverrides": {
+    "my-own": "off",
+    "npxed": "off"
+  },
+  "deniedMcpServers": [
+    {
+      "serverName": "selfmcp"
+    }
+  ],
+  "statusLine": {
+    "type": "command",
+    "command": "'KIT/unix/kit' statusline",
+    "padding": 0
+  },
+  "env": {
+    "CLAUDE_AUTOCOMPACT_PCT_OVERRIDE": "80",
+    "MINE": "1"
+  }
+}
+-- .claude.json
+not json
+
+-- .codex/config.toml
+model = "o3"
+
+[mcp_servers.cxmine]
+command = "mine"
+enabled = false
+
+# agentkit:begin (managed by kit, do not edit)
+[mcp_servers.gerrit]
+command = "uvx"
+args = ["--index-url", "https://pypi.example/simple", "gerrit-mcp-server==1.0"]
+default_tools_approval_mode = "approve"
+disabled_tools = ["submit_change"]
+
+[mcp_servers.gerrit.env]
+GERRIT_CONFIG = "${HOME}/.config/gerrit/gerrit_config.json"
+
+[sandbox_workspace_write]
+writable_roots = ["T/un/home/.config/agentkit/notes"]
+
+[[skills.config]]
+name = "mine"
+enabled = false
+# agentkit:end
+
+-- .codex/AGENTS.md
+# my codex notes
+
+<!-- agentkit:begin (managed by kit, do not edit) -->
+<!-- rule: security -->
+Never paste secrets.
+<!-- rule: coding-style -->
+Use 4 spaces.
+<!-- agentkit:end -->
+
+-- .codex/hooks.json
+{
+  "hooks": {
+    "SessionStart": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "'KIT/unix/kit' sync --hook",
+            "timeout": 10
+          }
+        ]
+      }
+    ],
+    "UserPromptSubmit": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "'KIT/unix/kit' handoff-hook",
+            "timeout": 5
+          }
+        ]
+      }
+    ],
+    "PreToolUse": [
+      {
+        "matcher": "Bash|apply_patch",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "'KIT/unix/kit' codex-guard",
+            "timeout": 10
+          }
+        ]
+      }
+    ]
+  }
+}
+
+-- .omp/agent/AGENTS.md
+# my omp notes
+
+<!-- agentkit:begin (managed by kit, do not edit) -->
+<!-- rule: security -->
+Never paste secrets.
+<!-- rule: coding-style -->
+Use 4 spaces.
+<!-- agentkit:end -->
+
+-- .omp/agent/mcp.json
+{
+  "mcpServers": {
+    "ompmine": {
+      "command": "y"
+    },
+    "gerrit": {
+      "command": "uvx",
+      "args": [
+        "--index-url",
+        "https://pypi.example/simple",
+        "gerrit-mcp-server==1.0"
+      ],
+      "env": {
+        "GERRIT_CONFIG": "${HOME}/.config/gerrit/gerrit_config.json"
+      }
+    }
+  },
+  "disabledServers": [
+    "selfmcp",
+    "ompmine"
+  ]
+}
+
+-- .omp/agent/config.yml
+theme: dark
+compaction:
+  thresholdPercent: 80
+disabledExtensions: [skill:my-own, skill:npxed, skill:mine]
+
+-- .config/agentkit/state.tsv
+skill	gerrit-workflow	2838561853
+told	claude-mcp-json	1
+skill.agents	gerrit-workflow	2838561853
+made	T/un/home/.codex/hooks.json	1
+hook.codex	SessionStart	{"hooks":[{"type":"command","command":"'KIT/unix/kit' sync --hook","timeout":10}]}
+hook.codex	UserPromptSubmit	{"hooks":[{"type":"command","command":"'KIT/unix/kit' handoff-hook","timeout":5}]}
+hook.codex	PreToolUse	{"matcher":"Bash|apply_patch","hooks":[{"type":"command","command":"'KIT/unix/kit' codex-guard","timeout":10}]}
+told	codex-guard	1
+statusline	claude	{"type":"command","command":"'KIT/unix/kit' statusline","padding":0}
+deny	mcp__gerrit__submit_change	1
+hook	SessionStart	{"hooks":[{"type":"command","command":"'KIT/unix/kit' sync --hook","timeout":10}]}
+hook	UserPromptSubmit	{"hooks":[{"type":"command","command":"'KIT/unix/kit' handoff-hook","timeout":5}]}
+hook	Stop	{"hooks":[{"type":"command","command":"'KIT/unix/kit' task stopcheck --hook","timeout":10}]}
+hook	PreToolUse	{"matcher":"Bash","hooks":[{"type":"command","command":"'KIT/unix/kit' task sendcheck --hook","timeout":10}]}
+hook	SubagentStop	{"hooks":[{"type":"command","command":"'KIT/unix/kit' subagent-hook","timeout":10}]}
+seen	rule:coding-style	1
+seen	rule:gerrit-flow	1
+seen	rule:security	1
+seen	skill:gerrit-review	1
+seen	mcp:gerrit	1
+seen	agent:gerrit	1
+seen	skill:gerrit-workflow	1
+skill	gerrit-review	3045772746
+skill.agents	gerrit-review	3045772746
+mcp	gerrit	2060935750
+claude_mcp	account	config
+mcp.omp	gerrit	2060935750
+told	codex-mcp:gerrit:env:GERRIT_CONFIG	1
+hook.omp	kit.js	1
+ver	claude:skill:gerrit-workflow	6631dd84 NOW 2838561853
+ver	codex:skill:gerrit-workflow	6631dd84 NOW 2838561853
+ver	omp:skill:gerrit-workflow	6631dd84 NOW 2838561853
+ver	claude:skill:gerrit-review	513f35bd NOW 3045772746
+ver	codex:skill:gerrit-review	513f35bd NOW 3045772746
+ver	omp:skill:gerrit-review	513f35bd NOW 3045772746
+ver	claude:mcp:gerrit	0685dc37 NOW =
+ver	omp:mcp:gerrit	0685dc37 NOW =
+ver	claude:rule:security	b03f0fb5 NOW =
+ver	codex:rule:security	b03f0fb5 NOW =
+ver	omp:rule:security	b03f0fb5 NOW =
+ver	claude:rule:coding-style	39ad4195 NOW =
+ver	codex:rule:coding-style	39ad4195 NOW =
+ver	omp:rule:coding-style	39ad4195 NOW =
+ver	codex:mcp:gerrit	0685dc37 NOW =
+plugin	demo	123
+plugin.claude	demo	123
+plugin.codex	demo	123
+plugin.omp	demo	123
+mcp.claude	gerrit	kit-mcp
+compact	claude	80
+compact	omp	80
+
+-- .config/agentkit/blocked.tsv
+claude	skill	my-own	account	-	T/un/home/.claude/skills/my-own	T/un/home/.claude/settings.json	none
+omp	skill	my-own	account	-	T/un/home/.claude/skills/my-own	T/un/home/.omp/agent/config.yml	none
+claude	skill	npxed	account	-	T/un/home/.claude/skills/npxed	T/un/home/.claude/settings.json	none
+omp	skill	npxed	account	-	T/un/home/.claude/skills/npxed	T/un/home/.omp/agent/config.yml	none
+codex	skill	mine	account	-	T/un/home/.agents/skills/mine	T/un/home/.codex/config.toml	none
+omp	skill	mine	account	-	T/un/home/.agents/skills/mine	T/un/home/.omp/agent/config.yml	none
+claude	mcp	selfmcp	account	-	T/un/home/.claude.json	T/un/home/.claude/settings.json	none
+omp	mcp	selfmcp	account	-	T/un/home/.claude.json	T/un/home/.omp/agent/mcp.json	none
+codex	mcp	cxmine	account	-	T/un/home/.codex/config.toml	T/un/home/.codex/config.toml	none
+omp	mcp	ompmine	account	-	T/un/home/.omp/agent/mcp.json	T/un/home/.omp/agent/mcp.json	none
+
+
+@@gold case.24 3286
 == rc 0
 == stdout
 kit：已移除 kit 放進 Claude、Codex、omp 的東西（你自己的檔案沒動）
@@ -3476,7 +4918,7 @@ compaction:
   thresholdPercent: 80
 
 
-@@gold case.23 3399
+@@gold case.25 3399
 == rc 0
 == stdout
 kit：已移除 kit 放進 Claude、Codex、omp 的東西（你自己的檔案沒動）
@@ -3603,33 +5045,35 @@ compaction:
   thresholdPercent: 80
 
 
-@@gold case.24 7456
+@@gold case.26 9642
 == rc 1
 == stdout
 == stderr
-mktemp: failed to create file via template ‘@T@/un/home/.codex/AGENTS.md.kit.XXXXXX’: Permission denied
-kit: 沒辦法在 @T@/un/home/.codex/AGENTS.md 旁邊寫暫存檔
-mktemp: failed to create file via template ‘@T@/un/home/.codex/config.toml.kit.XXXXXX’: Permission denied
-mktemp: failed to create file via template ‘@T@/un/home/.codex/config.toml.kit.XXXXXX’: Permission denied
-kit: 沒辦法在 @T@/un/home/.codex/config.toml 旁邊寫暫存檔
-mktemp: failed to create file via template ‘@T@/un/home/.codex/config.toml.kit.XXXXXX’: Permission denied
-kit: 沒辦法在 @T@/un/home/.codex/config.toml 旁邊寫暫存檔
-mktemp: failed to create file via template ‘@T@/un/home/.codex/hooks.json.kit.XXXXXX’: Permission denied
-kit: cannot write next to @T@/un/home/.codex/hooks.json
+kit: 沒辦法讀或寫 @T@/un/home/.codex/AGENTS.md。什麼都沒拿掉；修好後再打一次  kit uninstall
 == tools
 == files
 D home drwxr-xr-x
 D home/.agents drwxr-xr-x
 D home/.agents/skills drwxr-xr-x
+D home/.agents/skills/gerrit-review drwxr-xr-x
+F home/.agents/skills/gerrit-review/SKILL.md -rw-r--r-- 3971269416 71
+D home/.agents/skills/gerrit-workflow drwxr-xr-x
+F home/.agents/skills/gerrit-workflow/LICENSE -rw-r--r-- 2142950986 11
+F home/.agents/skills/gerrit-workflow/SKILL.md -rw-r--r-- 2497505954 66
 D home/.agents/skills/mine drwxr-xr-x
 F home/.agents/skills/mine/SKILL.md -rw-r--r-- 3838707841 36
 D home/.claude drwxr-xr-x
-F home/.claude.json -rw-r--r-- 912189494 90
+F home/.claude.json -rw-r--r-- 2040508422 349
 F home/.claude.json.kit-backup -rw-r--r-- 912189494 90
-F home/.claude/CLAUDE.md -rw-r--r-- 1245634735 21
-F home/.claude/settings.json -rw-r--r-- 963811508 406
+F home/.claude/CLAUDE.md -rw-r--r-- 570696760 206
+F home/.claude/settings.json -rw-r--r-- 1574256333 1604
 F home/.claude/settings.json.kit-backup -rw-r--r-- 2908233332 268
 D home/.claude/skills drwxr-xr-x
+D home/.claude/skills/gerrit-review drwxr-xr-x
+F home/.claude/skills/gerrit-review/SKILL.md -rw-r--r-- 3971269416 71
+D home/.claude/skills/gerrit-workflow drwxr-xr-x
+F home/.claude/skills/gerrit-workflow/LICENSE -rw-r--r-- 2142950986 11
+F home/.claude/skills/gerrit-workflow/SKILL.md -rw-r--r-- 2497505954 66
 D home/.claude/skills/my-own drwxr-xr-x
 F home/.claude/skills/my-own/SKILL.md -rw-r--r-- 1224284186 38
 D home/.claude/skills/npxed drwxr-xr-x
@@ -3647,7 +5091,7 @@ F home/.config/agentkit/machine.yaml -rw-r--r-- 2844578338 285
 D home/.config/agentkit/notes drwxr-xr-x
 D home/.config/agentkit/notes/pending drwxr-xr-x
 F home/.config/agentkit/notes/pending/codex-hooks (made by the setup: its time)
-F home/.config/agentkit/state.tsv (mode) 3027910380 2017
+F home/.config/agentkit/state.tsv (mode) 1231003107 2207
 D home/.config/agentkit/store drwxr-xr-x
 D home/.config/agentkit/store/mcp drwxr-xr-x
 F home/.config/agentkit/store/mcp/gerrit.yaml -rw-r--r-- 3565884583 197
@@ -3656,23 +5100,29 @@ F home/.config/agentkit/store/rules/coding-style.md -rw-r--r-- 3632483551 14
 F home/.config/agentkit/store/rules/security.md -rw-r--r-- 3239761235 21
 D home/.omp drwxr-xr-x
 D home/.omp/agent drwxr-xr-x
-F home/.omp/agent/AGENTS.md -rw-r--r-- 2791513697 15
+F home/.omp/agent/AGENTS.md -rw-r--r-- 1196796261 179
 F home/.omp/agent/config.yml -rw-r--r-- 2936547357 107
 D home/.omp/agent/hooks drwxr-xr-x
 D home/.omp/agent/hooks/pre drwxr-xr-x
 F home/.omp/agent/hooks/pre/kit.js -rw-r--r-- 1251592958 4963
-F home/.omp/agent/mcp.json -rw-r--r-- 3712273710 127
+F home/.omp/agent/mcp.json -rw-r--r-- 1105972881 386
 F home/.omp/agent/mcp.json.kit-backup -rw-r--r-- 3818100756 70
 -- .claude/CLAUDE.md
 # My notes
 Be brief.
+
+<!-- agentkit:begin (managed by kit, do not edit) -->
+@T/un/home/.config/agentkit/store/rules/security.md
+@T/un/home/.config/agentkit/store/rules/coding-style.md
+<!-- agentkit:end -->
 
 -- .claude/settings.json
 {
   "model": "opus",
   "permissions": {
     "deny": [
-      "Bash(rm -rf:*)"
+      "Bash(rm -rf:*)",
+      "mcp__gerrit__submit_change"
     ]
   },
   "hooks": {
@@ -3682,6 +5132,60 @@ Be brief.
           {
             "type": "command",
             "command": "my-hook"
+          }
+        ]
+      },
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "'KIT/unix/kit' sync --hook",
+            "timeout": 10
+          }
+        ]
+      }
+    ],
+    "UserPromptSubmit": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "'KIT/unix/kit' handoff-hook",
+            "timeout": 5
+          }
+        ]
+      }
+    ],
+    "Stop": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "'KIT/unix/kit' task stopcheck --hook",
+            "timeout": 10
+          }
+        ]
+      }
+    ],
+    "PreToolUse": [
+      {
+        "matcher": "Bash",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "'KIT/unix/kit' task sendcheck --hook",
+            "timeout": 10
+          }
+        ]
+      }
+    ],
+    "SubagentStop": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "'KIT/unix/kit' subagent-hook",
+            "timeout": 10
           }
         ]
       }
@@ -3695,7 +5199,12 @@ Be brief.
     {
       "serverName": "selfmcp"
     }
-  ]
+  ],
+  "statusLine": {
+    "type": "command",
+    "command": "'KIT/unix/kit' statusline",
+    "padding": 0
+  }
 }
 
 -- .claude.json
@@ -3704,6 +5213,17 @@ Be brief.
   "mcpServers": {
     "selfmcp": {
       "command": "x"
+    },
+    "gerrit": {
+      "command": "uvx",
+      "args": [
+        "--index-url",
+        "https://pypi.example/simple",
+        "gerrit-mcp-server==1.0"
+      ],
+      "env": {
+        "GERRIT_CONFIG": "${HOME}/.config/gerrit/gerrit_config.json"
+      }
     }
   }
 }
@@ -3786,11 +5306,29 @@ Use 4 spaces.
 -- .omp/agent/AGENTS.md
 # my omp notes
 
+<!-- agentkit:begin (managed by kit, do not edit) -->
+<!-- rule: security -->
+Never paste secrets.
+<!-- rule: coding-style -->
+Use 4 spaces.
+<!-- agentkit:end -->
+
 -- .omp/agent/mcp.json
 {
   "mcpServers": {
     "ompmine": {
       "command": "y"
+    },
+    "gerrit": {
+      "command": "uvx",
+      "args": [
+        "--index-url",
+        "https://pypi.example/simple",
+        "gerrit-mcp-server==1.0"
+      ],
+      "env": {
+        "GERRIT_CONFIG": "${HOME}/.config/gerrit/gerrit_config.json"
+      }
     }
   },
   "disabledServers": [
@@ -3806,7 +5344,9 @@ compaction:
 disabledExtensions: [skill:my-own, skill:npxed, skill:mine]
 
 -- .config/agentkit/state.tsv
+skill	gerrit-workflow	2838561853
 told	claude-mcp-json	1
+skill.agents	gerrit-workflow	2838561853
 made	T/un/home/.codex/hooks.json	1
 hook.codex	SessionStart	{"hooks":[{"type":"command","command":"'KIT/unix/kit' sync --hook","timeout":10}]}
 hook.codex	UserPromptSubmit	{"hooks":[{"type":"command","command":"'KIT/unix/kit' handoff-hook","timeout":5}]}
@@ -3826,7 +5366,11 @@ seen	skill:gerrit-review	1
 seen	mcp:gerrit	1
 seen	agent:gerrit	1
 seen	skill:gerrit-workflow	1
+skill	gerrit-review	3045772746
+skill.agents	gerrit-review	3045772746
+mcp	gerrit	2060935750
 claude_mcp	account	config
+mcp.omp	gerrit	2060935750
 told	codex-mcp:gerrit:env:GERRIT_CONFIG	1
 hook.omp	kit.js	1
 ver	claude:skill:gerrit-workflow	6631dd84 NOW 2838561853
