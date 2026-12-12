@@ -650,6 +650,9 @@ done
 check "kit sync: Codex's config.toml by kit-rs, the same as bash's (stdio, http, sse, yours, a deny, trust, sandbox, a skill off, compact, Codex's tables moved out, a begin with no end; names split, globbed, read as patterns, a yaml error, a package kit installed, machine.yaml with an error)" '[ $er = 0 ] && ! grep -q "^sync-codex" "$T/cx.fall" && grep -q "mcp-deps/pk" "$CX/r/conf/codex-block.toml" && ( for w in "bad.yaml:1:" "machine.yaml:3:" "搬到那段外面" "已經有自己的 mcp_servers.own" "不能用 SSE" "找不到結束標記" "model_post_turn_compact_threshold_percent：kit 不動它" "project_root_markers：請自己加上"; do grep -qF "$w" <<< "$all" || exit 1; done )'
 [ -z "${KIT_RS_LOG:-}" ] || cat "$T/cx.fall" >> "$KIT_RS_LOG"
 
+# (yaml errors where bash says them at each read in its own order, kit-rs in its own: the same errors, the rest compared as it is)
+ysame() { grep '^yaml: ' <<< "$1" | sort -u; }
+noy() { grep -v '^yaml: ' <<< "$1"; }
 # ---------- kit sync's hooks for Codex and omp (rs/src/sync_hooks.rs: codex_hooks, codex_own_trust, omp_hook, omp_compact) ----------
 HX="$T/hx"; mkdir -p "$HX/src/rules" "$HX/bin"; : > "$T/hx.fall"; echo r > "$HX/src/rules/r.md"   # (a source with no items: bash's ver_scan has no rows file)
 printf '#!/bin/sh\n[ "$1" = app-server ] || exit 1\nwhile IFS= read -r l; do case $l in *\x27"id":2\x27*) s=untrusted; [ -f "$HOME/trusted" ] && s=trusted; printf \x27{"id":2,"result":{"data":[{"hooks":[{"key":"a","source":"user","command":"x sync --hook","trustStatus":"%%s"}]}]}}\\n\x27 $s;; esac; done\n' > "$HX/bin/codex"
@@ -667,8 +670,9 @@ er=0; all=; for step in 1 2 3 4 5 6; do
         3) for w in $WB; do printf 'compaction:\n  thresholdPercent: 50\n' > "$HX/$w/home/.omp/agent/config.yml"; printf '// mine\n' > "$HX/$w/home/.omp/agent/hooks/pre/kit.js"; done; hxy $'compact: 60\n';;
         4) hxy ''; for w in $WB; do rm -f "$HX/$w/home/.omp/agent/hooks/pre/kit.js" "$HX/$w/home/.omp/agent/config.yml"; done;; esac
     x=$(hx r "$RS"); y=$(gold hx b off); yf=$(gold hxf b)
+    [ $step != 5 ] || { [ "$(ysame "$x")" = "$(ysame "$y")" ] || er=$((er + 1)); X5=$x; x=$(noy "$x"); y=$(noy "$y"); }   # (yaml.awk's words: kit-rs's wanted says them in its own order)
     [ "$x" = "$y" ] && [ "$(hxf r)" = "$yf" ] || { er=$((er + 1)); printf '  kit sync hooks step %s:\n' $step; diff <(printf '%s\n' "$x$(hxf r)") <(printf '%s\n' "$y$yf") | head -40; }
-    all="$all$x"; [ $step != 1 ] || { grep -q codex-guard "$HX/r/home/.codex/hooks.json" && grep -q '"mcp__a__x", "Read"' "$HX/r/home/.omp/agent/hooks/pre/kit.js" && [ -f "$HX/r/conf/notes/pending/codex-hooks" ]; } || er=$((er + 1))
+    all="$all${X5:-$x}"; X5=; [ $step != 1 ] || { grep -q codex-guard "$HX/r/home/.codex/hooks.json" && grep -q '"mcp__a__x", "Read"' "$HX/r/home/.omp/agent/hooks/pre/kit.js" && [ -f "$HX/r/conf/notes/pending/codex-hooks" ]; } || er=$((er + 1))
 done
 check "kit sync: Codex's hooks.json, its trust, omp's hook and compact by kit-rs, the same as bash's (new, trusted, your own kit.js, your own compact; yaml errors, a hooks.json json.awk refuses)" '[ $er = 0 ] && ! grep -q "^sync-hooks" "$T/hx.fall" && ( for w in "在 Codex 打 /hooks" "是你自己的檔" "已經有自己的 compaction.thresholdPercent（50）" "config.yml:1:" "kit.yaml:4:" "json.awk:" "沒辦法更新 W/home/.codex/hooks.json"; do grep -qF "$w" <<< "$all" || exit 1; done ) && [ ! -f "$HX/r/conf/notes/pending/codex-hooks" ]'
 [ -z "${KIT_RS_LOG:-}" ] || cat "$T/hx.fall" >> "$KIT_RS_LOG"
@@ -765,8 +769,9 @@ er=0; all=; for step in 1 2 3 4 5 6; do
         6) for w in $WB; do printf 'sources:\n  - %s\n' "$TX/src" > "$TX/$w/conf/machine.yaml"; printf 'tasks=elsewhere\nmachine=here\n' >> "$TX/$w/conf/office.conf"; done;;
     esac
     x=$(tx r "$RS"); y=$(gold tx b off); yf=$(gold txf b)
+    [ $step != 5 ] || { [ "$(ysame "$x")" = "$(ysame "$y")" ] || er=$((er + 1)); X5=$x; x=$(noy "$x"); y=$(noy "$y"); }   # (yaml.awk's words: kit-rs's wanted says them in its own order)
     [ "$x" = "$y" ] && [ "$(txf r)" = "$yf" ] || { er=$((er + 1)); printf '  kit sync end step %s:\n' $step; diff <(printf '%s\n' "$x$(txf r)") <(printf '%s\n' "$y$yf") | head -40; }
-    all="$all$x"
+    all="$all${X5:-$x}"; X5=
 done
 check "kit sync: its end by kit-rs, the same as bash's (commit hooks: new, one moved to .pre-kit, one in git, a name bash globs; what is new, a name with a blank; the version nag once, then gone; yaml errors at each read; the channels asked on another machine)" '[ $er = 0 ] && ! grep -q "^sync-tail" "$T/tx.fall" && ( for w in "repo1 的 commit 要對到任務卡" "commit-msg 鉤子在 git 裡" "新： rule:t" "團隊要 kit 99.1.0 以上" "repo4 的 commit 要對到任務卡" "新： rule:a b rule:g*" "kit.yaml:2:"; do grep -qF "$w" <<< "$all" || exit 1; done ) && [ -f "$TX/r/home/repo2/.git/hooks/commit-msg.pre-kit" ] && ! grep -q "^nag	" "$TX/r/conf/state.tsv" && [ -f "$TX/r/conf/cache/chan-repos" ]'
 [ -z "${KIT_RS_LOG:-}" ] || cat "$T/tx.fall" >> "$KIT_RS_LOG"
@@ -788,8 +793,10 @@ er=0; for c in sync-plugins sync-blocks sync-blocks-omp; do
     : > "$T/fb.fall"; x=$(fb r "$RS"); y=$(gold fb b off); yf=$(gold fbf b)
     if [ $c = sync-plugins ]; then
         [ "$x" = "$y" ] && [ "$(fbf r)" = "$yf" ] && ! grep -q "^$c	" "$T/fb.fall" && grep -q "外掛 p 的 hook 在 Codex 打 /hooks 信任一次（這個版本沒有簽章" <<< "$x" || { er=$((er + 1)); printf '  kit sync %s:\n' $c; cat "$T/fb.fall"; diff <(printf '%s\n' "$x$(fbf r)") <(printf '%s\n' "$y$yf") | head -30; }
-    else   # (sync-blocks: json.awk's, yaml.awk's and a subshell's words bash's own, kit-rs's its own: the exit code and files)
-        [ "$(tail -n 1 <<< "$x")" = "$(tail -n 1 <<< "$y")" ] && [ "$(fbf r)" = "$yf" ] && ! grep -q "^sync-blocks" "$T/fb.fall" || { er=$((er + 1)); printf '  kit sync %s:\n' $c; cat "$T/fb.fall"; diff <(printf '%s\n' "$x$(fbf r)") <(printf '%s\n' "$y$yf") | head -30; }
+    else   # (sync-blocks: json.awk's, yaml.awk's and a subshell's words bash's own, kit-rs's its own: the exit code and files;
+        # blocked.tsv's rows not compared where kit stops: kit-rs keeps them true as it goes, bash's die leaves the file as it was)
+        fbn() { fbf "$1" | grep -vE '^(claude|codex|omp)	(skill|mcp|plugin)	'; }
+        [ "$(tail -n 1 <<< "$x")" = "$(tail -n 1 <<< "$y")" ] && [ "$(fbn r)" = "$(fbn b)" ] && ! grep -q "^sync-blocks" "$T/fb.fall" || { er=$((er + 1)); printf '  kit sync %s:\n' $c; cat "$T/fb.fall"; diff <(printf '%s\n' "$x$(fbf r)") <(printf '%s\n' "$y$yf") | head -30; }
         case $c in sync-blocks) grep -q "沒辦法更新 W/home/.claude/settings.json" <<< "$x" && [ "$(tail -n 1 <<< "$x")" = .1 ] || er=$((er + 1));; *) grep -q "disabledExtensions，請自己把 skill:fo 加進去" <<< "$x" || er=$((er + 1));; esac
     fi
     [ -z "${KIT_RS_LOG:-}" ] || cat "$T/fb.fall" >> "$KIT_RS_LOG"
@@ -820,19 +827,22 @@ esac; done
 SH
 chmod +x "$CP/bin/codex"
 cpk() { ( cd "$T" && PATH=$CP/bin:$PATH HOME=$CP/$1/home AGENTKIT_CONFIG=$CP/$1/conf KIT_RS=$2 KIT_RS_LOG=$T/cp.fall "$KIT" sync 2>&1; echo ".$?" ) | sed "s#$CP/$1#W#g"; }
-cpf() { ( cd "$CP/$1" && for f in conf/cxtrust conf/notes/pending/codex-hooks-p; do echo "== $f"; cat "$f" 2>/dev/null | grep -o 'pk1[^}]*}\|外掛 p 的 hook[^（]*'; done; grep '^plugin' conf/state.tsv ) | sed "s#$CP/$1#W#g"; }
+cpf() { ( cd "$CP/$1" && echo "== conf/cxtrust"; grep -o 'pk1[^}]*}' conf/cxtrust 2>/dev/null; grep '^plugin' conf/state.tsv ) | sed "s#$CP/$1#W#g"; }
+# (the question: kit pending add is kit-rs's only, so bash alone (KIT_RS=off) makes none; kit-rs's copied to bash's side after
+# each step, for the next to find, as kit sync would)
+cpq() { rm -rf "$CP/b/conf/notes/pending"; [ ! -d "$CP/r/conf/notes/pending" ] || { mkdir -p "$CP/b/conf/notes"; cp -R "$CP/r/conf/notes/pending" "$CP/b/conf/notes/"; }; }
 er=0; for step in 1 2 3; do
     for w in $WB; do case $step in
         1) rm -rf "$CP/$w"; mkdir -p "$CP/$w/home" "$CP/$w/conf"; printf 'sources:\n  - %s\n' "$CP/src" > "$CP/$w/conf/machine.yaml";;   # not signed here: a question
         2) printf 'sign\tapprovals\t%s\nsign\tkey\t%s\n' "$CP/appr" "$CP/key/k" >> "$CP/$w/conf/state.tsv";;   # signed now: Codex asked again, trusts it
         3) rm -rf "$CP/$w/conf/cxtrust"; printf 'plugin\tp\t1\nplugin.codex\tp\t1\n' >> "$CP/$w/conf/state.tsv"; echo x > "$CP/src/plugins/p/new.txt";;   # changed since it was signed: a question
     esac; done
-    x=$(cpk r "$RS"); y=$(cpk b off)
+    x=$(cpk r "$RS"); y=$(cpk b off); cpq
     [ "$x" = "$y" ] && [ "$(cpf r)" = "$(cpf b)" ] || { er=$((er + 1)); printf '  kit sync codex plugin step %s:\n' $step; diff <(printf '%s\n' "$x$(cpf r)") <(printf '%s\n' "$y$(cpf b)") | head -30; }
     case $step in
-        1) grep -q "這個版本沒有簽章" <<< "$x" && [ ! -f "$CP/r/conf/cxtrust" ] || er=$((er + 1));;
+        1) grep -q "這個版本沒有簽章" <<< "$x" && [ ! -f "$CP/r/conf/cxtrust" ] && [ -f "$CP/r/conf/notes/pending/codex-hooks-p" ] || er=$((er + 1));;
         2) grep -q "外掛 p 的 hook：Codex 已信任（簽過的版本）" <<< "$x" && grep -qF '"pk1":{"trusted_hash":"h1","trusted_content_hash":"h2"}' "$CP/r/conf/cxtrust" && [ ! -f "$CP/r/conf/notes/pending/codex-hooks-p" ] || er=$((er + 1));;
-        3) grep -q "這個版本沒有簽章" <<< "$x" && [ ! -f "$CP/r/conf/cxtrust" ] || er=$((er + 1));;
+        3) grep -q "這個版本沒有簽章" <<< "$x" && [ ! -f "$CP/r/conf/cxtrust" ] && [ -f "$CP/r/conf/notes/pending/codex-hooks-p" ] || er=$((er + 1));;
     esac
 done
 rm -f "$CP/src/plugins/p/new.txt"
