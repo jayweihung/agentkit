@@ -354,13 +354,13 @@ pub fn main() -> i32 {
 }
 
 fn run() -> R<()> {
-    use crate::sync_files::{block_plan, block_write};
-    use std::io::{Read, Write};
+    use crate::sync_files::{block_plan, block_put};
+    use std::io::Write;
     let p = Paths::from_env();
     let mut ck = Ck::from_env();
     let st = State::from_conf(&bp(&p.conf));
     let mut si = B::new();
-    std::io::stdin().read_to_end(&mut si).map_err(|_| "sync-odd")?;
+    crate::sync_files::read_in("sync-codex", &mut si);
     let names = crate::check::bash_words(&si);
     let cfg = cat(&[&p.codex_dir, b"/config.toml"]);
     let ut = env("CODEX_USER_TOML");
@@ -417,8 +417,7 @@ fn run() -> R<()> {
     let lastf = cat(&[&p.conf, b"/codex-block.toml"]);
     let last = std::fs::read(bp(&lastf)).ok().filter(|_| is_file(&lastf));
     if let Some(n) = keep(&cfg, last.as_deref(), &blk) {
-        block_write(&cfg, &n)?;
-        if env("QUIET").is_empty() {
+        if block_put(&cfg, &n) && env("QUIET").is_empty() {
             let mut so = std::io::stdout().lock();
             let _ = so.write_all("kit：Codex 自己加在 kit 那段裡的設定（例如信任資料夾）搬到那段外面了，kit 更新時不會再洗掉\n".as_bytes()).and_then(|_| so.flush());
         }
@@ -429,17 +428,16 @@ fn run() -> R<()> {
             let _ = std::io::stderr().lock().write_all(&w);
             false
         }
-        Some(Ok(n)) => {
-            block_write(&cfg, &n)?;
-            true
-        }
+        Some(Ok(n)) => block_put(&cfg, &n), // (codex_block's replace_block || return 1: what kit wrote not kept)
     };
     if wrote {
         if blk.is_empty() {
             let _ = std::fs::remove_file(bp(&lastf));
         } else {
             let _ = std::fs::create_dir_all(bp(&p.conf));
-            crate::sync_files::put_whole(&bp(&lastf), &cat(&[&blk, b"\n"])).map_err(|_| "sync-odd")?;
+            if crate::sync_files::put_whole(&bp(&lastf), &cat(&[&blk, b"\n"])).is_err() {
+                crate::sync_files::cant_write(&lastf); // (bash's printf > "$CODEX_LAST": the shell's words, it goes on)
+            }
         }
     }
     // codex_top, after: Codex's file as kit's block left it
@@ -479,7 +477,9 @@ fn run() -> R<()> {
         Some(Err(w)) => {
             let _ = std::io::stderr().lock().write_all(&w);
         }
-        Some(Ok(n)) => block_write(&cfg, &n)?,
+        Some(Ok(n)) => {
+            block_put(&cfg, &n);
+        }
     }
     Ok(())
 }

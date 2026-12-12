@@ -58,18 +58,9 @@ pub(crate) fn placed_file(ck: &mut Ck, conf: &[u8], d: &[u8]) -> R<Option<B>> {
     let c = placed_copy(conf, d);
     Ok(crate::check::is_file(&c).then_some(c))
 }
-/// $(…) split as bash splits it: a word bash would glob is Err
+/// $(…) split and globbed as bash does (check.rs bash_words)
 pub(crate) fn words(v: &[B]) -> R<Vec<B>> {
-    let mut o = Vec::new();
-    for x in v {
-        for w in x.split(|c| matches!(c, b' ' | b'\t' | b'\n')).filter(|w| !w.is_empty()) {
-            if w.iter().any(|c| b"*?[".contains(c)) {
-                return Err("sync-odd");
-            }
-            o.push(w.to_vec());
-        }
-    }
-    Ok(o)
+    Ok(crate::check::bash_words(&v.join(&b'\n')))
 }
 /// agent_items FILE : the agent's rules, skills, MCP and plugins a source has, kind:name
 pub(crate) fn agent_items(ck: &mut Ck, f: &[u8]) -> R<Vec<B>> {
@@ -135,7 +126,7 @@ fn jget(f: &[u8], p: &[u8], sep: &[u8]) -> B {
 }
 /// json_edit FILE OPS [SEP] (Edit: kit's backup first, the file whole)
 fn edit(f: &[u8], ops: &[u8], sep: &[u8]) -> R<()> {
-    crate::claude::Edit { f: bp(f), code: "sync-odd" }.apply_sep(ops, sep)
+    crate::claude::Edit { f: bp(f), code: crate::claude::STOP }.apply_sep(ops, sep)
 }
 /// claude's folder scope file of DIR: the git repo's top, else DIR, /.claude/settings.local.json
 pub(crate) fn claude_local(d: &[u8]) -> B {
@@ -479,7 +470,7 @@ fn mcp_vars_warn(ck: &mut Ck, st: &State, names: &[B]) -> R<()> {
 }
 /// set_rules FILE import|inline : the rules between kit's marks
 fn set_rules(ck: &mut Ck, st: &State, conf: &[u8], f: &[u8], rules: &[B], import: bool) -> R<()> {
-    use crate::sync_files::{block_plan, block_write, BEGIN_MARK, END_MARK};
+    use crate::sync_files::{block_plan, BEGIN_MARK, END_MARK};
     let mut err = B::new();
     let body = crate::sync_files::chomp(crate::sync_files::rules_body(ck, st, conf, rules, import, &mut err)?);
     let _ = std::io::stderr().lock().write_all(&err);
@@ -489,7 +480,10 @@ fn set_rules(ck: &mut Ck, st: &State, conf: &[u8], f: &[u8], rules: &[B], import
             let _ = std::io::stderr().lock().write_all(&w);
             Ok(())
         }
-        Some(Ok(n)) => block_write(f, &n),
+        Some(Ok(n)) => {
+            crate::sync_files::block_put(f, &n);
+            Ok(())
+        }
     }
 }
 fn lines_in(v: &[B]) -> B {
@@ -508,7 +502,7 @@ fn apply_dir(d: &[u8]) -> Result<(), (&'static str, bool)> {
     let kinds: [&[u8]; 9] = [b"skill", b"skill.agents", b"mcp", b"mcp.claude", b"allow", b"off", b"plugin.claude", b"plugin.omp", b"plugin.codex"];
     let plain = |n: &[u8]| !n.is_empty() && n[0] != b'-' && !n.iter().any(|c| b" \t\n*?[".contains(c));
     let names_ok = want.iter().all(|x| plain(&x[x.iter().position(|&c| c == b':').map_or(0, |i| i + 1)..])) && kinds.iter().all(|k| st.list(&dk(d, k)).iter().all(|n| plain(n)));
-    if !names_ok || !ck.err.is_empty() {
+    if !names_ok {
         return Err(pre("sync-odd"));
     }
     let placed = dir_mark(d, b"agent");
@@ -519,7 +513,9 @@ fn apply_dir(d: &[u8]) -> Result<(), (&'static str, bool)> {
             rm(&f);
         } else {
             let head = "# kit：這個資料夾自己的規則、skill、MCP、外掛。只有在這裡（含子資料夾）開的 agent 會讀到，整個帳號和別的資料夾不受影響。\n# 用  kit add --dir <資料夾> 種類 名字  /  kit rm --dir …  改。\n";
-            crate::sync_files::put_whole(&bp(&f), &cat(&[head.as_bytes(), &want.join(&b'\n'), b"\n"])).map_err(|_| ("sync-odd", true))?;
+            if crate::sync_files::put_whole(&bp(&f), &cat(&[head.as_bytes(), &want.join(&b'\n'), b"\n"])).is_err() {
+                crate::sync_files::cant_write(&f); // (bash's printf >: the shell's words, it goes on)
+            }
         }
         rm(&placed_copy(&p.conf, d));
         st.del(b"told", &cat(&[b"placed:", d]));
@@ -591,13 +587,15 @@ fn apply_dir(d: &[u8]) -> Result<(), (&'static str, bool)> {
         for k in &o.told {
             st.set(b"told", k, Some(b"1"));
         }
-        use crate::sync_files::{block_plan, block_write, TOML_BEGIN, TOML_END};
+        use crate::sync_files::{block_plan, TOML_BEGIN, TOML_END};
         match block_plan(&ct, TOML_BEGIN, TOML_END, &crate::sync_files::chomp(blk), false) {
             None => {}
             Some(Err(w)) => {
                 let _ = std::io::stderr().lock().write_all(&w);
             }
-            Some(Ok(n)) => block_write(&ct, &n).map_err(go)?,
+            Some(Ok(n)) => {
+                crate::sync_files::block_put(&ct, &n);
+            }
         }
     }
     let _ = crate::sync_hooks::omp_hook_put(&cat(&[d, b"/.omp/hooks/pre/kit.js"]), b""); // the tool limits kit place put there go
@@ -612,7 +610,7 @@ fn apply_dir(d: &[u8]) -> Result<(), (&'static str, bool)> {
 
 /// kit-rs sync-dir DIR : 0 done; 3: bash's (nothing written or said); 4: not done (bash does the folder again)
 pub fn dir_main(a: &[B]) -> i32 {
-    let [d] = a else { return crate::task_w::fallback("sync-odd") };
+    let [d] = a else { crate::sync_files::bad_call("sync-dir") };
     match apply_dir(d) {
         Ok(()) => 0,
         Err((c, false)) => crate::task_w::fallback(c),

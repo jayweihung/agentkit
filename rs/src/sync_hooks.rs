@@ -54,7 +54,7 @@ pub(crate) fn omp_hook_js(lib: &std::path::Path, sync: &[u8], only: &[B], deny: 
     }
     Some(chomp(o))
 }
-/// omp_hook_put FILE WANT : false when FILE is your own; (the write's error: Err)
+/// omp_hook_put FILE WANT : false when FILE is your own, or could not be written (said)
 pub(crate) fn omp_hook_put(f: &[u8], want: &[u8]) -> R<bool> {
     if is_file(f) {
         let d = std::fs::read(bp(f)).unwrap_or_default();
@@ -72,8 +72,8 @@ pub(crate) fn omp_hook_put(f: &[u8], want: &[u8]) -> R<bool> {
         let _ = std::fs::remove_file(bp(f));
         return Ok(true);
     }
-    crate::sync_files::block_write(f, &cat(&[want, b"\n"]))?;
-    Ok(true)
+    // (bash's printf > "$f" failing: the shell's words, then it is taken as your own file)
+    Ok(crate::sync_files::block_put(f, &cat(&[want, b"\n"])))
 }
 /// codex_own_hooks : kit's own hooks in Codex's hooks/list answer, and how many it has not trusted
 fn own_hooks(a: &[u8]) -> (usize, usize) {
@@ -221,7 +221,7 @@ fn run() -> R<()> {
             if !is_file(&hf) {
                 st.set(b"made", &hf, Some(b"1"));
             }
-            let ed = Edit { f: bp(&hf), code: "sync-odd" };
+            let ed = Edit { f: bp(&hf), code: crate::claude::STOP };
             let cur = std::fs::read(bp(&hf)).unwrap_or_else(|_| b"{}\n".to_vec());
             if Edit::result(&cur, &ops).is_none() {
                 ed.refuse(&cur, &ops, b""); // (json.awk's words, then bash's die)

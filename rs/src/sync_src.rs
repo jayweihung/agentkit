@@ -326,8 +326,7 @@ impl Src {
             self.warn("核准紀錄沒有 serial".as_bytes());
             return None;
         }
-        // [ "$serial" -lt "$old" ] (old: digits, looked at first)
-        let num = |s: &[u8]| { let s = &s[s.iter().position(|&c| c != b'0').unwrap_or(s.len())..]; (s.len(), s.to_vec()) };
+        // [ "$serial" -lt "$old" ]
         // (old not a number, or either past 18 digits: [ ]'s own error in bash, then not older; said in kit-rs's words)
         let int = |s: &[u8]| std::str::from_utf8(s).ok().and_then(|x| x.trim_ascii().parse::<i64>().ok());
         if !old.is_empty() && (int(&old).is_none() || int(&serial).is_none()) {

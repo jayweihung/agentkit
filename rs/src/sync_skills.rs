@@ -202,10 +202,9 @@ pub fn main(a: &[B]) -> i32 {
 }
 
 fn run(a: &[B]) -> R<()> {
-    use std::io::Read;
-    let [dir, kind] = a else { return Err("sync-odd") };
+    let [dir, kind] = a else { crate::sync_files::bad_call("sync-skills") };
     let mut si = B::new();
-    std::io::stdin().read_to_end(&mut si).map_err(|_| "sync-odd")?;
+    crate::sync_files::read_in("sync-skills", &mut si);
     sync(dir, kind, si)
 }
 

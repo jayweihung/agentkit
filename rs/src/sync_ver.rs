@@ -186,11 +186,13 @@ fn wtids(d: &[u8]) -> R<HashMap<B, B>> {
     if !order.is_empty() {
         // a folder of its own, as mktemp -d makes one (a new name, 0700): never one already there, nor its links followed
         #[cfg(unix)]
-        let tmp = crate::collect::mktemp_d("kit-ver").map(|x| bp(&x)).ok_or("sync-odd")?;
+        let Some(tmp) = crate::collect::mktemp_d("kit-ver").map(|x| bp(&x)) else { return Err(NO_TMP) };
         #[cfg(not(unix))]
         let tmp = {
             let t = std::env::temp_dir().join(format!("kit-ver.rs{}", std::process::id())); // (the account's own %TEMP%)
-            std::fs::create_dir_all(&t).map_err(|_| "sync-odd")?;
+            if std::fs::create_dir_all(&t).is_err() {
+                return Err(NO_TMP);
+            }
             t
         };
         let mut inp = B::new();
@@ -355,9 +357,7 @@ fn record() -> R<()> {
             w.insert(cat(&[kind, b":", base]), h[..h.len().min(8)].to_vec());
         }
     }
-    if ck.err.len() > 0 {
-        return Err("sync-odd");
-    }
+    crate::sync_files::said(&mut ck);
     let mut mt: HashMap<B, i64> = HashMap::new();
     if first {
         use crate::os::MetadataExt;
@@ -394,16 +394,18 @@ fn record() -> R<()> {
         }
     }
     out.extend_from_slice(&new);
-    if !crate::items::State(stf).put(&out) {
-        return Err("sync-odd");
+    if !crate::items::State(stf.clone()).put(&out) {
+        crate::sync_files::stop(&cat(&["沒辦法寫 ".as_bytes(), &crate::sh::pb(&stf)])); // (bash: mktemp || die)
     }
     Ok(())
 }
 
+/// a temporary folder ver_record cannot make: nothing recorded, as bash's mktemp -d || return 0
+const NO_TMP: &str = "no-tmp";
 /// kit-rs ver-record : 0 done; 3: bash's (nothing written)
 pub fn main() -> i32 {
     match record() {
-        Ok(()) => 0,
+        Ok(()) | Err(NO_TMP) => 0,
         Err(c) => crate::task_w::fallback(c),
     }
 }

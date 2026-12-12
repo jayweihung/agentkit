@@ -108,12 +108,11 @@ pub fn main() -> i32 {
 }
 
 fn run() -> R<()> {
-    use std::io::Read;
     let p = Paths::from_env();
     let mut ck = Ck::from_env();
     let st = State::from_conf(&bp(&p.conf));
     let mut si = B::new();
-    std::io::stdin().read_to_end(&mut si).map_err(|_| "sync-odd")?;
+    crate::sync_files::read_in("sync-plugins", &mut si);
     let si = chomp(si);
     // (printf '%s\n' "$names" | grep -qxF -- "$n", "$all" the same: the lines as given)
     let lines: Vec<B> = si.split(|&c| c == b'\n').map(|x| x.to_vec()).collect();

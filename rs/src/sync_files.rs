@@ -298,9 +298,37 @@ pub(crate) fn block_write(f: &[u8], new: &[u8]) -> R<()> {
         return Ok(());
     }
     if let Some(d) = file_real(&p).parent() {
-        std::fs::create_dir_all(d).map_err(|_| "sync-odd")?;
+        std::fs::create_dir_all(d).map_err(|_| "not-written")?;
     }
-    put_whole(&p, new).map_err(|_| "sync-odd")
+    put_whole(&p, new).map_err(|_| "not-written") // (block_put says it; uninstall, sync_blocks: their own)
+}
+
+/// block_write for kit sync's parts: a file it cannot write said in kit-rs's words and left as it was (bash's replace_block:
+/// mktemp's or the shell's own words, then it goes on); false: not written
+pub(crate) fn block_put(f: &[u8], new: &[u8]) -> bool {
+    block_write(f, new).is_ok() || {
+        cant_write(f);
+        false
+    }
+}
+/// kit-rs run with arguments unix/kit never gives, or a stdin it cannot read: said, exit 1 (rs_sync: bash does that part)
+pub(crate) fn bad_call(part: &str) -> ! {
+    use std::io::Write;
+    let _ = std::io::stdout().flush();
+    let _ = std::io::stderr().lock().write_all(format!("kit: kit-rs {part}：參數或輸入不對（unix/kit 不會這樣叫它）\n").as_bytes());
+    std::process::exit(1)
+}
+/// stdin, whole (bad_call when it cannot be read)
+pub(crate) fn read_in(part: &str, si: &mut B) {
+    use std::io::Read;
+    if std::io::stdin().read_to_end(si).is_err() {
+        bad_call(part)
+    }
+}
+/// a file kit sync could not write, said (it goes on, the file as it was)
+pub(crate) fn cant_write(f: &[u8]) {
+    use std::io::Write;
+    let _ = std::io::stderr().lock().write_all(&cat(&["kit: 沒辦法寫 ".as_bytes(), f, "（資料夾或檔案不能寫）：這次沒有改它\n".as_bytes()]));
 }
 
 /// toml_user FILE : FILE without kit's blocks (what the user wrote), lines
@@ -333,10 +361,15 @@ pub(crate) fn takes(st: &State, k: &[u8], n: &[u8]) -> bool {
 /// item_file rule|mcp NAME : kit's copy in store/ (the source's copied there when this sync takes it); None: no source has it
 pub(crate) fn item_file(ck: &mut Ck, st: &State, conf: &[u8], k: &[u8], n: &[u8]) -> R<Option<B>> {
     let p = ck.find_item(k, n)?;
-    if !ck.err.is_empty() {
-        return Err("sync-odd"); // (a machine.yaml bash says its error about at each find_item)
-    }
+    said(ck); // (machine.yaml's errors: bash says them at each find_item)
     store_copy(st, conf, k, n, p, false)
+}
+/// what Ck read with an error (yaml.awk's words), said now
+pub(crate) fn said(ck: &mut Ck) {
+    use std::io::Write;
+    if !ck.err.is_empty() {
+        let _ = std::io::stderr().lock().write_all(&std::mem::take(&mut ck.err));
+    }
 }
 /// $(item_file KIND NAME 2>/dev/null): its errors not said (machine.yaml's; the store copy failing: the source's file)
 pub(crate) fn item_file_q(ck: &mut Ck, st: &State, conf: &[u8], k: &[u8], n: &[u8]) -> R<Option<B>> {
@@ -356,7 +389,9 @@ pub(crate) fn store_copy(st: &State, conf: &[u8], k: &[u8], n: &[u8], p: Option<
         if !ok {
             let _ = std::fs::remove_file(&tmp);
             if !quiet {
-                return Err("sync-odd");
+                // (bash: mkdir's or cp's words too)
+                use std::io::Write;
+                let _ = std::io::stderr().lock().write_all(&cat(&["kit: 沒辦法複製 ".as_bytes(), k, b" ", n, " 到 ".as_bytes(), conf, b"/store\n"]));
             }
             if !is_file(&s) {
                 return Ok(Some(p));
@@ -428,23 +463,19 @@ pub fn rules_main() -> i32 {
 }
 
 fn rules_run() -> R<()> {
-    use std::io::{Read, Write};
+    use std::io::Write;
     let p = Paths::from_env();
     let mut ck = Ck::from_env();
     let st = State::from_conf(&bp(&p.conf));
     let mut si = B::new();
-    std::io::stdin().read_to_end(&mut si).map_err(|_| "sync-odd")?;
+    read_in("sync-rules", &mut si);
     let si = chomp(si);
     let pick = |k: &[u8]| -> Vec<B> { si.split(|&c| c == b'\n').filter_map(|l| l.strip_prefix(k).map(|x| x.to_vec())).collect() };
     let (rules, skills) = (pick(b"rule:"), pick(b"skill:"));
     // py_hint $(... skill names): bash splits and globs them
-    if skills.iter().any(|n| n.iter().any(|c| b" \t*?[".contains(c))) {
-        return Err("sync-odd");
-    }
+    let skills = crate::check::bash_words(&skills.join(&b'\n'));
     let hint = py_hint(&mut ck, &p.conf, &skills)?;
-    if !ck.err.is_empty() {
-        return Err("sync-odd");
-    }
+    said(&mut ck);
     let mut files: Vec<(B, bool)> = vec![(cat(&[&p.claude_dir, b"/CLAUDE.md"]), true)];
     if p.has_codex() {
         files.push((cat(&[&p.codex_dir, b"/AGENTS.md"]), false));
@@ -462,12 +493,10 @@ fn rules_run() -> R<()> {
             Some(Ok(n)) => writes.push((f, n)),
         }
     }
-    if !ck.err.is_empty() {
-        return Err("sync-odd");
-    }
+    said(&mut ck);
     let _ = std::io::stderr().lock().write_all(&err);
     for (f, n) in writes {
-        block_write(&f, &n)?;
+        block_put(&f, &n);
     }
     Ok(())
 }

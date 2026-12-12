@@ -59,10 +59,18 @@ pub(crate) fn get_tr(f: &Path, p: &[u8], del: &[u8]) -> B {
 /// json_edit FILE OPS : in memory (the file read again before it is written: changed meanwhile, tried again as bash does)
 pub(crate) struct Edit {
     pub f: PathBuf,
-    /// kit-rs's exit-3 code when it cannot
+    /// kit-rs's exit-3 code when it cannot read or write the file; STOP: kit stops there, said (bash's json_edit dies)
     pub code: &'static str,
 }
+/// Edit's code for kit sync's parts: a file it cannot read or write stops kit as bash's json_edit's die does (its words kit-rs's)
+pub(crate) const STOP: &str = "stop";
 impl Edit {
+    fn fail(&self, e: std::io::Error) -> R<()> {
+        if self.code != STOP {
+            return Err(self.code);
+        }
+        crate::sync_files::stop(&cat(&["沒辦法寫 ".as_bytes(), self.f.as_os_str().as_encoded_bytes(), format!("（{e}）：檔案沒有被改動").as_bytes()]))
+    }
     /// the new bytes, or None: json.awk would refuse (bash dies there)
     pub fn result(d: &[u8], ops: &[u8]) -> Option<B> {
         Self::result_sep(d, ops, b"")
@@ -111,12 +119,16 @@ impl Edit {
             if let Some(p) = self.f.parent() {
                 let _ = std::fs::create_dir_all(p);
             }
-            std::fs::write(&self.f, b"{}\n").map_err(|_| self.code)?;
+            if let Err(e) = std::fs::write(&self.f, b"{}\n") {
+                return self.fail(e);
+            }
             new = true;
         }
         for _ in 0..5 {
-            let snap = std::fs::read(&self.f).map_err(|_| self.code)?;
-            let meta = std::fs::metadata(&self.f).map_err(|_| self.code)?;
+            let (snap, meta) = match std::fs::read(&self.f).and_then(|d| Ok((d, std::fs::metadata(&self.f)?))) {
+                Ok(x) => x,
+                Err(e) => return self.fail(e),
+            };
             let Some(out) = Self::result_sep(&snap, ops, sep) else { self.refuse(&snap, ops, sep) };
             if std::fs::read(&self.f).ok().as_deref() == Some(&snap[..]) {
                 let bk = PathBuf::from(format!("{}.kit-backup", self.f.display()));
@@ -130,8 +142,7 @@ impl Edit {
                 }
                 // a link (dotfiles): renamed onto the file it points at, never written over in place (a crash half way: not JSON,
                 // Claude reads none of it, the team's deny rules gone with it)
-                crate::sync_files::put_whole(&self.f, &out).map_err(|_| self.code)?;
-                return Ok(());
+                return crate::sync_files::put_whole(&self.f, &out).or_else(|e| self.fail(e));
             }
             std::thread::sleep(std::time::Duration::from_secs(1));
         }
@@ -293,7 +304,7 @@ fn run() -> R<()> {
         sets.push((b"compact".to_vec(), b"claude".to_vec(), None));
     }
     // the edit (one json.awk refuses: its words, then bash's die, after all of this is said)
-    let ed = Edit { f: sf.clone(), code: "sync-odd" };
+    let ed = Edit { f: sf.clone(), code: STOP };
     // said and written, in bash's order
     {
         let _ = std::io::stderr().lock().write_all(&ck.err);

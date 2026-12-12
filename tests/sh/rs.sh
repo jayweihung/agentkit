@@ -602,6 +602,18 @@ er=0; for step in 1 2 3 4; do
     [ $step != 1 ] || all=$x
 done
 check "kit sync: CLAUDE.md, Codex's and omp's AGENTS.md by kit-rs, the same as bash's (import with a blank in the path, inline, the python line, CRLF, a begin with no end, a rule missing, taken out)" '[ $er = 0 ] && ! grep -q "^sync-" "$T/ru.fall" && grep -q "找不到結束標記" <<< "$all" && grep -q "rule ghost not found" <<< "$all" && [ ! -e "$RU/r/home/.omp/agent/AGENTS.md" ]'
+# what bash says there in the shell's or yaml.awk's own way (machine.yaml with an error, skill names it splits and globs, a
+# folder kit cannot write in: CLAUDE.md left as it was, settings.json stops kit), kit-rs says in its own words: the exit code
+# and the files the same, never bash's
+rum() { for w in r b; do printf 'sources:\n  - %s\n%b' "$RU/src" "$1" > "$RU/$w/my conf/machine.yaml"; done; }
+er=0; for step in 1 2 3; do
+    case $step in 1) ruy 'r1' 'py'; rum 'added: [x\n';; 2) rum ''; ruy 'r2' '"p y", "p*"';; 3) ruy 'r1' ''; for w in r b; do chmod 555 "$RU/$w/home/.claude"; done;; esac
+    x=$(ru r "$RS"); y=$(ru b off)
+    [ "$(tail -n 1 <<< "$x")" = "$(tail -n 1 <<< "$y")" ] && [ "$(ruf r)" = "$(ruf b)" ] || { er=$((er + 1)); printf '  kit sync rules (own words) step %s:\n' $step; diff <(printf '%s\n' "$x$(ruf r)") <(printf '%s\n' "$y$(ruf b)") | head -40; }
+    case $step in 1) grep -q "machine.yaml:3:" <<< "$x" || er=$((er + 1));; 3) [ -w "$RU/r/home/.claude" ] || { [ "$(tail -n 1 <<< "$x")" = .1 ] && grep -q "沒辦法寫 W/home/.claude/CLAUDE.md" <<< "$x" || er=$((er + 1)); };; esac
+done
+for w in r b; do chmod 755 "$RU/$w/home/.claude"; done
+check "kit sync's rules and settings.json where bash says the shell's or yaml.awk's words (machine.yaml with an error, names split and globbed, a folder it cannot write in): kit-rs's own words, bash's exit code and files, never bash's" '[ $er = 0 ] && ! grep -q "^sync-" "$T/ru.fall"'
 [ -z "${KIT_RS_LOG:-}" ] || cat "$T/ru.fall" >> "$KIT_RS_LOG"
 
 # ---------- kit sync's Codex config.toml (rs/src/sync_codex.rs: codex_block, codex_keep, codex_mcp_toml, codex_trust, codex_sandbox, codex_skills_off, codex_top) ----------

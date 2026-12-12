@@ -188,10 +188,9 @@ pub fn main(a: &[B]) -> i32 {
 }
 
 fn run(a: &[B]) -> R<()> {
-    use std::io::Read;
-    let [f, kind] = a else { return Err("sync-odd") };
+    let [f, kind] = a else { crate::sync_files::bad_call("sync-mcp-json") };
     let mut si = B::new();
-    std::io::stdin().read_to_end(&mut si).map_err(|_| "sync-odd")?;
+    crate::sync_files::read_in("sync-mcp-json", &mut si);
     sync(f, kind, &si)
 }
 
@@ -280,7 +279,7 @@ pub(crate) fn sync(f: &[u8], kind: &[u8], si: &[u8]) -> R<()> {
         dels.push(n.clone());
         say(&mut out, cat(&[b"  removed mcp ", n, " ← ".as_bytes(), f]));
     }
-    let ed = Edit { f: fp.clone(), code: "sync-odd" };
+    let ed = Edit { f: fp.clone(), code: crate::claude::STOP };
     // said, in bash's order; then written (json.awk refusing the edit: its words, kit stops as bash's die)
     say_out(&mut out);
     for key in &skipped {

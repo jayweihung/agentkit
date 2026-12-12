@@ -211,9 +211,7 @@ pub fn hook_main(a: &[B]) -> i32 {
 pub fn want_main() -> i32 {
     let mut ck = crate::check::Ck::from_env();
     let Ok(v) = ck.wanted() else { return crate::task_w::fallback("sync-odd") };
-    if !ck.err.is_empty() {
-        return crate::task_w::fallback("sync-odd");
-    }
+    crate::sync_files::said(&mut ck); // (yaml.awk's words: bash says them where it reads)
     let o: B = v.iter().flat_map(|x| [x.as_slice(), b"\n"].concat()).collect();
     crate::sh::put(false, &o);
     0
@@ -232,9 +230,7 @@ pub fn compact_main() -> i32 {
             }
         }
     }
-    if !ck.err.is_empty() {
-        return crate::task_w::fallback("sync-odd");
-    }
+    crate::sync_files::said(&mut ck);
     let Some(v) = v else { return 0 };
     let ok = match v.as_slice() {
         [a] => (b'1'..=b'9').contains(a),

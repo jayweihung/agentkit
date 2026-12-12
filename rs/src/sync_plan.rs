@@ -33,18 +33,20 @@ pub fn main(a: &[B]) -> i32 {
     let hash = match a {
         [] => false,
         [x] if x == b"--hash" => true,
-        _ => return odd(),
+        _ => crate::sync_files::bad_call("sync-plan"),
     };
-    let (machine, src) = (env("KIT_RS_MACHINE"), env("KIT_RS_SRC"));
-    if machine.is_empty() || src.is_empty() {
-        return odd();
-    }
     let k = crate::Kit::from_env();
     let p = crate::sync_files::Paths::from_env();
     let conf = crate::sh::pb(&k.conf);
     let mut ck = Ck::from_env();
-    ck.machine = bp(&machine);
-    ck.src = src;
+    // (unix/kit's MACHINE and KIT_SRC; none given: kit-rs's own)
+    let (machine, src) = (env("KIT_RS_MACHINE"), env("KIT_RS_SRC"));
+    if !machine.is_empty() {
+        ck.machine = bp(&machine);
+    }
+    if !src.is_empty() {
+        ck.src = src;
+    }
     let st = State::from_conf(&k.conf);
     let said = |ck: &mut Ck| {
         if !ck.err.is_empty() {

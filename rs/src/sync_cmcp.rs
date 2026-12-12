@@ -220,13 +220,12 @@ pub fn main() -> i32 {
 }
 
 fn run() -> R<()> {
-    use std::io::Read;
     let p = Paths::from_env();
     let mut ck = Ck::from_env();
     ck.lib.clone().ok_or("check-odd")?;
     let st = State::from_conf(&bp(&p.conf));
     let mut si = B::new();
-    std::io::stdin().read_to_end(&mut si).map_err(|_| "sync-odd")?;
+    crate::sync_files::read_in("sync-claude-mcp", &mut si);
     let names = crate::check::bash_words(&si);
     let f = p.claude_json.clone();
     let ok = mcp_ok(&p, &st);
