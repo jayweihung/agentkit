@@ -857,6 +857,14 @@ pub(crate) fn take_lock(conf: &Path) -> Result<Option<PathBuf>, i32> {
     lock_mark(&l);
     Ok(Some(l))
 }
+/// let_held_go : the lock this kit took (take_lock: HELD), if any, given back: before a process::exit, which runs no Drop
+pub(crate) fn let_held_go() {
+    let p = HELD.load(std::sync::atomic::Ordering::SeqCst);
+    if !p.is_null() {
+        let l = sh::p(unsafe { std::ffi::CStr::from_ptr(p) }.to_bytes()).to_path_buf();
+        let_go(&l);
+    }
+}
 /// let_go LOCK : the lock taken (take_lock) given back
 pub(crate) fn let_go(l: &Path) {
     let p = HELD.swap(std::ptr::null_mut(), std::sync::atomic::Ordering::SeqCst);

@@ -240,6 +240,7 @@ pub(crate) fn stop(m: &[u8]) -> ! {
     use std::io::Write;
     let _ = std::io::stdout().flush();
     let _ = std::io::stderr().lock().write_all(&cat(&[b"kit: ", m, b"\n"]));
+    crate::agents::let_held_go(); // (kit's lock, if this kit holds it: process::exit runs no Drop)
     std::process::exit(5)
 }
 /// FILE's new bytes, whole: a temporary file next to the real one (a link followed: dotfiles), its permissions, renamed onto
@@ -316,6 +317,7 @@ pub(crate) fn bad_call(part: &str) -> ! {
     use std::io::Write;
     let _ = std::io::stdout().flush();
     let _ = std::io::stderr().lock().write_all(format!("kit: kit-rs {part}：參數或輸入不對（unix/kit 不會這樣叫它）\n").as_bytes());
+    crate::agents::let_held_go();
     std::process::exit(1)
 }
 /// stdin, whole (bad_call when it cannot be read)

@@ -83,6 +83,7 @@ side_() { local name=$1 setup=$2 x   # side_ NAME SETUP : one side of a case, it
     rm -rf "$P"; mkdir -p "$P"; unset SWAP_FROM SWAP_TO XPATH KEYF SIGNERS NOFILE HOLD_OK KSALL; base; $setup
     ( cd "$P" && HOME=$H AGENTKIT_CONFIG=$C AGENTKIT_SOURCES=$H/agentkit KIT_RS=$WR KIT_RS_LOG=$FALL KIT_HOLD_OK=${HOLD_OK:-} PATH="${XPATH:+$XPATH:}$PATH" \
         "$KL/kit" self-update > "$P/o" 2> "$P/e"; echo $? > "$P/rc" )
+    ls -d "$C/sync.lock" "$C/sync.lock.rs" > "$R/$name-lock" 2> /dev/null   # (kit's lock: given back however it ends, below)
     x=$name-rs; state "$x"; cat "$R/$x"; }
 n_case=0; bad=""; GS0=("${GSUB[@]}")
 case_() {
@@ -178,6 +179,8 @@ check "kit self-update by kit-rs: approved.txt swapped after its signature was c
 check "kit self-update by kit-rs: held (office.conf hold=; one it cannot read too, said), a host not allowed (exit 1), no clone: refused before anything" '
     r held | grep -qF "kit: 現在在 office.conf 的 hold=00:00-23:59 1-7 裡（例如盤中）" && r held_odd | grep -qF "hold= 看不懂" && r held_ok | grep -q "^== rc 0" &&
     r host | grep -qF "kit: evil.example 不在允許的主機清單：gitea.example" && r host | grep -q "^== rc 1" && r host_rewrite | grep -qF "kit: git 設定把網址改到 other.example，不在允許的主機清單" && r host_rewrite | grep -q "^== rc 1" && r norepo | grep -qF "不知道 kit 是從哪個 clone 裝的"'
+check "kit self-update by kit-rs: kit's lock (sync.lock, sync.lock.rs) given back however it ends: updated, held, a host not allowed (Src::die, t1h on 785bca2), no clone" '
+    for c in newer held host host_rewrite norepo; do [ -e "$R/$c-lock" ] && [ ! -s "$R/$c-lock" ] || { echo "  $c: $(cat "$R/$c-lock" 2>/dev/null)"; exit 1; }; done'
 check "kit self-update: none refused as an input kit does not take (machine.yaml with an error, a serial kept that is not a number: done, or said why)" '[ ! -s "$FALL" ]'
 # a kit-rs that crashes in kit self-update: said, with how to have a newer kit without it, which then does; kit as it was till then
 CR="$T/rscrash"; printf '#!/bin/sh\n[ "$*" = --commit ] && { cat "%s/.rev"; exit 0; }\nexit 101\n' "$KL" > "$CR"; chmod 755 "$CR"

@@ -148,7 +148,8 @@ impl Src {
         if self.sub {
             return Err(());
         }
-        // (kit self-update, in this process: kit ends 1; a part of kit sync: 5)
+        // (kit self-update, in this process: kit ends 1; a part of kit sync: 5) kit's lock, if this kit holds it, given back
+        crate::agents::let_held_go();
         std::process::exit(if std::env::var_os("KIT_RS_DIE1").is_some() { 1 } else { 5 })
     }
     fn ck(&self) -> Ck {
@@ -418,6 +419,7 @@ impl Src {
             if !ok {
                 self.warn(&cat(&["沒辦法 clone ".as_bytes(), &url_safe(s), "，git 說：".as_bytes()]));
                 self.err(&git_err(&e));
+                crate::agents::let_held_go();
                 std::process::exit(5);
             }
         }

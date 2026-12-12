@@ -50,14 +50,10 @@ fn say(m: &[u8]) {
 fn warn(m: &[u8]) {
     let _ = std::io::stderr().lock().write_all(&cat(&[b"kit: ", m, b"\n"]));
 }
-/// kit's lock while kit self-update has it (taken in main): given back by die too (process::exit runs no Drop)
-static LOCK: std::sync::OnceLock<PathBuf> = std::sync::OnceLock::new();
-/// die (no --json here): said, kit ends 1
+/// die (no --json here): said, kit's lock given back (taken in main; process::exit runs no Drop), kit ends 1
 fn die(m: &[u8]) -> ! {
     warn(m);
-    if let Some(l) = LOCK.get() {
-        crate::agents::let_go(l);
-    }
+    crate::agents::let_held_go();
     std::process::exit(1)
 }
 /// PROG ARGS: stdout taken (its new lines at the end off; Windows: CR LF too, as kit-rs.exe's own), stderr shown or not
@@ -335,12 +331,8 @@ pub fn main() -> i32 {
     }
     // one kit self-update at a time (kit's sync.lock, waited for): two at once checked out, installed and wrote kit-rs over
     // each other (12/13 win-build: four at once, one read a kit-rs.new.exe another had just taken away)
-    let held = match crate::agents::take_lock(&k.conf) {
-        Ok(l) => l,
-        Err(c) => return c,
-    };
-    if let Some(l) = held {
-        let _ = LOCK.set(l);
+    if let Err(c) = crate::agents::take_lock(&k.conf) {
+        return c;
     }
     let Some(repo) = repo_file.map(|x| if cfg!(windows) { x.trim_ascii().to_vec() } else { chomp(x) }) else { die(format!("不知道 kit 是從哪個 clone 裝的；請到 clone 裡 git pull 後重跑 {inst}").as_bytes()) };
     if !bp(&cat(&[&repo, b"/.git"])).is_dir() {
@@ -436,8 +428,6 @@ pub fn main() -> i32 {
     if !now.is_empty() {
         let _ = u.place(&now, false);
     }
-    if let Some(l) = LOCK.get() {
-        crate::agents::let_go(l);
-    }
+    crate::agents::let_held_go();
     0
 }
