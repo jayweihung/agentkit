@@ -18,6 +18,7 @@ pub mod chan;
 pub mod far;
 pub mod meet;
 pub mod office_w;
+#[cfg_attr(windows, allow(dead_code))] // (as metrics)
 pub mod patrol;
 pub mod metrics;
 pub use ev::event_main;
@@ -46,6 +47,15 @@ pub fn fallback(code: &str) -> i32 {
     3
 }
 pub(crate) type R<T> = Result<T, Stop>;
+/// kit's error words M (JSON: the error on stdout too), exit code 1 (bash's die_c)
+pub(crate) fn stop(json: bool, code: &str, m: &[u8]) -> i32 {
+    crate::sh::json_out(json);
+    put(true, &bb!("kit: ", m, "\n"));
+    if json {
+        put(false, &bb!("{\"error\": {\"code\": ", json_s(code.as_bytes()), ", \"message\": ", json_s(m), "}}\n"));
+    }
+    1
+}
 pub(crate) fn die<T>(code: &'static str, m: B) -> R<T> {
     Err(Stop::Die(code, m))
 }

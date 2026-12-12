@@ -14,7 +14,7 @@ install hook : templates/gitea-kit-check.yaml
 install review code : unix/install.sh
 install code win-hands : windows/install.ps1
 context : unix/kit:num_of unix/kit:after_key unix/kit:setting_window unix/kit:model_window unix/kit:model_size
-    unix/kit:claude_pid unix/kit:ctx_json unix/kit:claude_limit unix/kit:cmd_statusline unix/kit:cmd_handoff_hook
+    unix/kit:claude_pid unix/kit:ctx_json unix/kit:claude_limit unix/kit:cmd_handoff_hook
     unix/kit:ctx_read unix/kit:claude_ctx unix/kit:codex_pct unix/kit:codex_ctx unix/kit:omp_window unix/kit:omp_ctx
     unix/kit:cmd_context unix/kit:omp_usage_parse unix/kit:omp_usage_refresh unix/kit:cmd_usage unix/kit:ctx_stream
     unix/kit:ctx_big unix/kit:ctx_files unix/kit:ctx_up unix/kit:claude_probe unix/kit:claude_probe_rows
@@ -102,7 +102,7 @@ tell : unix/kit:tell_ver unix/kit:tell_send unix/kit:tell_after unix/kit:tool_ti
     windows/kit.ps1:Tell-Norm windows/kit.ps1:Tell-Need windows/kit.ps1:Tell-After windows/kit.ps1:Tool-TitleOf
 unsent : unix/kit:unsent_step windows/kit.ps1:Unsent-Step
 open : unix/kit:open_* windows/kit.ps1:Open-* windows/kit.ps1:Cmd-AgentsOpen
-task task2 task3 task4 task5 task6 task7 task8 task9 task10 task11 task12 office mech : unix/kit:task_* unix/kit:cmd_task unix/kit:chan_* unix/kit:cmd_channel unix/kit:wait_* unix/kit:event_* unix/kit:cmd_event
+task task2 task3 task4 task5 task6 task7 task8 task9 task10 task11 task12 office mech : unix/kit:task_* unix/kit:cmd_task unix/kit:chan_* unix/kit:wait_* unix/kit:event_*
     windows/kit.ps1:Task-* windows/kit.ps1:Cmd-Task windows/kit.ps1:Chan-* windows/kit.ps1:Cmd-Channel windows/kit.ps1:Wait-*
     windows/kit.ps1:Event-* windows/kit.ps1:Cmd-Event
 office : unix/kit:office_* unix/kit:cmd_office windows/kit.ps1:Office-* windows/kit.ps1:Cmd-Office

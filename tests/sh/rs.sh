@@ -126,7 +126,7 @@ mkdir -p "$C/tabs/t2" "$C/tabs/t3" "$C/notes/channels"; printf 'agent\tdev\ntask
 
 FX="$T/fakedate:$PATH"
 nd=0; nc=0
-kb() { cd "$T" && AGENTKIT_CONFIG=$C KIT_RS=off KIT_RS_NOW=$2 TZ=$1 PATH=$FX "$KIT" "${@:3}" 2>/dev/null; echo .; }   # (bash's side: gold)
+kb() { cd "$T" && AGENTKIT_CONFIG=$C KIT_RS=$( [ "$3" = channel ] && echo "$RS" || echo off) KIT_RS_NOW=$2 TZ=$1 PATH=$FX "$KIT" "${@:3}" 2>/dev/null; echo .; }   # (bash's side: gold; kit channel: its bash went, #357: made again by kit-rs)
 cmpk() { # cmpk TZ NOW ARGS... : bash's kit and kit-rs, the same bytes
     local a b
     a=$(gold kb "$@")
@@ -313,14 +313,15 @@ n3=$(grep -c '^3 ' "$T/rr.log"); nk=$(grep -vc '^3 ' "$T/rr.log")
 check "kit-rs did them itself ($nk), bash only the odd ones ($n3: a number for an address, a file there or an option for ci-template, a time with a 0 first)" '[ "$nk" -ge 25 ] && [ "$n3" -ge 3 ] && [ "$n3" -le 4 ] && grep -q "^3 compact" "$T/rr.log" && grep -q "^3 ci-template" "$T/rr.log"'
 check "kit-rs leaves to bash: compact.tsv a folder, omp's numbers 15 minutes old (bash asks again)" '[ "$(cat "$T/rr.dir")" = 3 ] && [ "$(cat "$T/rr.omp")" = 3 ]'
 
-# ---------- the switch in unix/kit: kit-rs of this commit only; KIT_RS=off; KIT_RS_CHECK (kit channel list: still bash's too) ----------
-a=$(AGENTKIT_CONFIG=$C KIT_RS=$RS KIT_RS_CHECK=1 KIT_RS_CHECK_LOG=$T/one.log "$KIT" channel list --json 2>"$T/one.err")
-check "KIT_RS_CHECK=1: both ran, the same, said in the log" '[ -n "$a" ] && grep -q "^same${HT}kit channel list --json" "$T/one.log" && [ ! -s "$T/one.err" ]'
+# ---------- the switch in unix/kit: kit-rs of this commit only; KIT_RS=off; KIT_RS_CHECK (kit tab list: still bash's too) ----------
+SWC="$T/swconf"; mkdir -p "$SWC/tabs/t2"; : > "$SWC/machine.yaml"; printf 'tool\tclaude\nagent\tdev\npid\t0\n' > "$SWC/tabs/t2/tab.tsv"
+a=$(AGENTKIT_CONFIG=$SWC KIT_RS=$RS KIT_RS_CHECK=1 KIT_RS_CHECK_LOG=$T/one.log "$KIT" tab list --json 2>"$T/one.err")
+check "KIT_RS_CHECK=1: both ran, the same, said in the log" '[ -n "$a" ] && grep -q "^same${HT}kit tab list --json" "$T/one.log" && [ ! -s "$T/one.err" ]'
 printf '#!/bin/sh\n[ "$1" = --commit ] && { echo 0000000; exit 0; }\necho "{\\"tasks\\": [\\"wrong\\"]}"\n' > "$T/oldrs"; chmod +x "$T/oldrs"
-a=$(AGENTKIT_CONFIG=$C KIT_RS=$T/oldrs "$KIT" channel list --json 2>/dev/null); b=$(AGENTKIT_CONFIG=$C KIT_RS=off "$KIT" channel list --json 2>/dev/null)
+a=$(AGENTKIT_CONFIG=$SWC KIT_RS=$T/oldrs "$KIT" tab list --json 2>/dev/null); b=$(AGENTKIT_CONFIG=$SWC KIT_RS=off "$KIT" tab list --json 2>/dev/null)
 check "a kit-rs of another commit: not used (bash)" '[ "$a" = "$b" ] && ! printf "%s" "$a" | grep -q wrong'
 printf '#!/bin/sh\n[ "$1" = --commit ] && { echo %s; exit 0; }\necho "{\\"tasks\\": [\\"wrong\\"]}"\n' "$REV" > "$T/badrs"; chmod +x "$T/badrs"
-a=$(AGENTKIT_CONFIG=$C KIT_RS=$T/badrs KIT_RS_CHECK=1 KIT_RS_CHECK_LOG=$T/bad.log "$KIT" channel list --json 2>"$T/bad.err")
+a=$(AGENTKIT_CONFIG=$SWC KIT_RS=$T/badrs KIT_RS_CHECK=1 KIT_RS_CHECK_LOG=$T/bad.log "$KIT" tab list --json 2>"$T/bad.err")
 check "KIT_RS_CHECK=1: a difference said on stderr and in the log; bash's printed" '[ "$a" = "$b" ] && grep -q "not the same as bash" "$T/bad.err" && grep -q "^DIFF" "$T/bad.log"'
 # kit task, kit pending: kit-rs's only (#291, their bash went): none of this commit (another one, KIT_RS=off), or one that says 3
 printf '#!/bin/sh\n[ "$1" = --commit ] && { echo %s; exit 0; }\nexit 3\n' "$REV" > "$T/rs3"; chmod +x "$T/rs3"
@@ -328,6 +329,28 @@ x=$(AGENTKIT_CONFIG=$C KIT_RS=$T/oldrs "$KIT" task list 2>&1; echo ".$?"); y=$(A
 z=$(AGENTKIT_CONFIG=$C KIT_RS=off KIT_TAB=t2 "$KIT" task stopcheck 2>&1; echo ".$?"); j=$(AGENTKIT_CONFIG=$C KIT_RS=off "$KIT" pending --json 2>/dev/null; echo ".$?")
 w=$(AGENTKIT_CONFIG=$C KIT_RS=$T/rs3 KIT_TAB=t2 "$KIT" task say 1 x 2>&1; echo ".$?")
 check "kit task, kit pending with no kit-rs of this commit: kit self-update said, exit 1 (--json: the error as JSON too); kit-rs said 3: said so" '[ "$x" = "$(printf "kit: 這台沒有新版 kit（kit-rs），先跑 kit self-update；還是不行就找 kit 的負責格\n.1")" ] && [ "$y" = "$x" ] && [ "$z" = "$x" ] && [ "$j" = "$(printf "{\"error\": {\"code\": \"no-kit-rs\", \"message\": \"這台沒有新版 kit（kit-rs），先跑 kit self-update；還是不行就找 kit 的負責格\"}}\n.1")" ] && [ "$w" = "$(printf "kit: kit-rs 沒做 kit task say（它退回給 bash，bash 版已經拿掉了）：先跑 kit self-update；還是不行就找 kit 的負責格\n.1")" ]'
+# (#357) the ones whose bash went after: the same words, nothing written; the status line says it (exit 0)
+g0=$(gtree "$C"); nw=""; for a in "event on x done" "subagent-hook" "channel set zz --agent dev" "channel join ops --agent dev" "channel leave ops --agent dev" "channel reply ops 1 x" "channel say ops x" "channel list" "channel show ops" "channel"; do
+    w=$(AGENTKIT_CONFIG=$C KIT_RS=off KIT_TAB=t2 "$KIT" $a 2>&1 </dev/null; echo ".$?"); [ "$w" = "$x" ] || nw="$nw [$a: $w]"; done
+w=$(AGENTKIT_CONFIG=$C KIT_RS=off "$KIT" statusline 2>&1 </dev/null; echo ".$?")
+check "kit event, subagent-hook, kit channel with no kit-rs: kit self-update said, exit 1, nothing written; statusline: said in the line${nw}" '[ -z "$nw" ] && [ "$(gtree "$C")" = "$g0" ] && [ "$w" = "$(printf "kit：這台沒有新版 kit（kit-rs），先跑 kit self-update\n.0")" ]'
+# the words kit channel does not take: kit-rs says them itself (bash's before)
+nw=""; while IFS='|' read -r a m; do w=$(AGENTKIT_CONFIG=$C KIT_RS=$RS KIT_TAB=t2 "$KIT" $a 2>/dev/null; echo ".$?"); case $w in "{\"error\": {\"code\": \"usage\", \"message\": \"$m"*.1) ;; *) nw="$nw [$a: $w]";; esac; done <<'EOF'
+channel reply --json|用法：kit channel list
+channel reply ops 1 --json|用法：kit channel list
+channel reply ops 1 x --frob --json|用法：kit channel list
+channel reply Bad 1 x --json|頻道名稱只能有小寫英文字母、數字、-：Bad
+channel frob --json|用法：kit channel list
+channel list x --json|用法：kit channel list
+channel list --json --agent .x|agent 只能是 agent 名稱、格子或 機器/格子：.x
+channel show --json|用法：kit channel list
+channel show a b --json|用法：kit channel list
+channel show Bad --json|頻道名稱只能有小寫英文字母、數字、-：Bad
+channel show ops --json --limit x|--limit 只能是數字：x
+channel show ops --json --limit 1234567|--limit 太大：1234567
+EOF
+w=$(AGENTKIT_CONFIG=$C KIT_RS=$RS KIT_TAB=t2 "$KIT" channel reply ops 1 "  " 2>&1; echo ".$?"); case $w in "kit: 用法：kit channel list"*.1) ;; *) nw="$nw [blank: $w]";; esac
+check "kit channel by kit-rs: words it does not take: usage (JSON too), exit 1, nothing written${nw}" '[ -z "$nw" ] && [ "$(gtree "$C")" = "$g0" ]'
 # kit task check-commit (git's commit-msg hook): kit-rs not there or broken (it dies): a warning, the commit let through, kept in
 # unchecked-commits.tsv with its tab; kit-rs back: kit task stopcheck checks this tab's (the one with no card said), another tab's
 # left, one added while it reads (another tab's hook then) kept
@@ -348,7 +371,7 @@ rm -f "$C/unchecked-commits.tsv"
 printf '#!/bin/sh\n[ "$1" = --commit ] || echo "${KIT_RS_SH:+early} $*" >> "%s"\n"%s" "$@"; s=$?\n[ "$1" = --commit ] || echo "exit $s" >> "%s"\nexit $s\n' "$T/rsw.log" "$RS" "$T/rsw.log" > "$T/rsw"; chmod +x "$T/rsw"
 er=0; for a in "task list --json" "task list" "task show 1 --json" "pending --json" "pending" "task stopcheck --json" "office mine --json" "office mine" "channel list --json"; do
     : > "$T/rsw.log"; x=$(cd "$T" && AGENTKIT_CONFIG=$C KIT_RS=$T/rsw KIT_TAB=t2 KIT_RS_NOW=$((B0 + 4000)) PATH=$FX "$KIT" $a 2>&1; echo ".$?")
-    yr=off; case $a in task*|pending*) yr=$RS;; esac   # (kit task, kit pending: kit-rs's only; bash's bytes: rs-gold.txt above)
+    yr=off; case $a in task*|pending*|channel*) yr=$RS;; esac   # (kit task, kit pending, kit channel: kit-rs's only; bash's bytes: rs-gold.txt, the gold above)
     ey() { cd "$T" && AGENTKIT_CONFIG=$C KIT_RS=$yr KIT_TAB=t2 KIT_RS_NOW=$((B0 + 4000)) PATH=$FX "$KIT" $a 2>&1; echo ".$?"; }
     if [ $yr = off ]; then y=$(gold @early ey); else y=$(ey); fi   # (bash's: gold)
     [ "$x" = "$y" ] && [ "$(cat "$T/rsw.log")" = "$(printf 'early %s\nexit 0' "$a")" ] || { er=$((er + 1)); echo "  not early or not the same: kit $a: $(cat "$T/rsw.log")"; }
@@ -360,7 +383,7 @@ for a in "task list --json" "task show 1 --json" "pending --json" "pending" "tas
     : > "$T/rsw.log"; set -- $a; e=""; case $1 in TASK_ON) e=far2; shift;; --on) shift; set -- "$@" --on far2;; esac
     [ -z "$e" ] || cp "$T/office.keep" "$C/office.conf"
     x=$(cd "$T" && AGENTKIT_CONFIG=$C TASK_ON=$e KIT_RS=$T/rsw KIT_TAB=t2 PATH=$FX "$KIT" "$@" 2>&1; echo ".$?")
-    yr=off; case $1 in task|pending) yr=$RS;; esac; args=("$@")
+    yr=off; case $1 in task|pending|channel) yr=$RS;; esac; args=("$@")
     ey() { cd "$T" && AGENTKIT_CONFIG=$C TASK_ON=$e KIT_RS=$yr KIT_TAB=t2 PATH=$FX "$KIT" "${args[@]}" 2>&1; echo ".$?"; }
     if [ $yr = off ]; then y=$(gold @early ey); else y=$(ey); fi
     [ -z "$e" ] || printf 'tasks=far1\n' >> "$C/office.conf"

@@ -4,7 +4,7 @@
 use crate::awk::{self, num};
 use crate::card::{Patrol, B};
 use crate::sh::{self, lines};
-use crate::task_w::fallback;
+use crate::task_w::{chan::CUSE, fallback};
 use crate::{pending, Kit};
 use std::collections::HashMap;
 
@@ -774,6 +774,11 @@ pub fn chan_list(k: &Kit, json: bool, who: &[u8]) -> Vec<B> {
     v.into_iter().map(|l| l[l.iter().position(|&c| c == b'\t').unwrap() + 1..].to_vec()).collect()
 }
 
+/// kit channel's words it does not take: said (A: the words, --json among them), 1
+pub fn cstop(a: &[&str], m: &str) -> i32 {
+    crate::task_w::stop(a.iter().take_while(|x| **x != "--").any(|x| *x == "--json"), "usage", m.as_bytes())
+}
+
 /// kit channel list [--agent A] [--json] | kit channel list --status (kit status's channels: the items, ", " between)
 pub fn channel_main(a: &[&str]) -> i32 {
     let (mut json, mut status, mut who) = (false, false, "");
@@ -785,11 +790,14 @@ pub fn channel_main(a: &[&str]) -> i32 {
                 crate::sh::json_out(true);
             }
             "--status" => status = true,
-            "--agent" if i + 1 < a.len() && (sh::valid_name(a[i + 1].as_bytes()) || sh::far_tab(a[i + 1].as_bytes())) => {
-                who = a[i + 1];
+            "--agent" => {
+                who = a.get(i + 1).copied().unwrap_or("");
+                if !(sh::valid_name(who.as_bytes()) || sh::far_tab(who.as_bytes())) {
+                    return cstop(a, &format!("agent 只能是 agent 名稱、格子或 機器/格子：{who}"));
+                }
                 i += 1;
             }
-            _ => return fallback("office-usage"),
+            _ => return cstop(a, CUSE),
         }
         i += 1;
     }
@@ -937,16 +945,26 @@ pub fn show_main(a: &[&str]) -> i32 {
                 json = true;
                 crate::sh::json_out(true);
             }
-            "--limit" if i + 1 < a.len() && !a[i + 1].is_empty() && a[i + 1].len() <= 6 && a[i + 1].bytes().all(|c| c.is_ascii_digit()) => {
-                lim = sh::n10(a[i + 1].as_bytes());
+            "--limit" => {
+                let v = a.get(i + 1).copied().unwrap_or("");
+                if v.is_empty() || !v.bytes().all(|c| c.is_ascii_digit()) {
+                    return cstop(a, &format!("--limit 只能是數字：{v}"));
+                }
+                if v.len() > 6 {
+                    return cstop(a, &format!("--limit 太大：{v}"));
+                }
+                lim = sh::n10(v.as_bytes());
                 i += 1;
             }
-            x if nm.is_none() && !x.starts_with('-') && sh::valid_name(x.as_bytes()) => nm = Some(x),
-            _ => return fallback("office-usage"),
+            x if nm.is_none() && !x.starts_with('-') => nm = Some(x),
+            _ => return cstop(a, CUSE),
         }
         i += 1;
     }
-    let Some(nm) = nm else { return fallback("office-usage") };
+    let Some(nm) = nm else { return cstop(a, CUSE) };
+    if !sh::valid_name(nm.as_bytes()) {
+        return cstop(a, &format!("頻道名稱只能有小寫英文字母、數字、-：{nm}"));
+    }
     let k = Kit::from_env();
     let sh = sh::Sh::new(k.conf.clone());
     let cl = chan_lead(&k, &sh, nm.as_bytes());

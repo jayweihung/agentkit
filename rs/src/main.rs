@@ -267,6 +267,7 @@ fn main() {
         }
         ["channel", "show", rest @ ..] => std::process::exit(kit_rs::office::show_main(rest)),
         ["channel", "list", rest @ ..] => std::process::exit(kit_rs::office::channel_main(rest)),
+        ["channel", rest @ ..] => std::process::exit(kit_rs::office::cstop(rest, kit_rs::task_w::chan::CUSE)), // (no such word)
         ["office", "scan", w] => out(&kit_rs::office::scan(w).unwrap_or_else(|| std::process::exit(kit_rs::task_w::fallback("office-usage")))),
         ["tab", "list", rest @ ..] => std::process::exit(kit_rs::tabs::list_main(rest)),
         ["office", "hc-ls"] => out(&kit_rs::office::hc_ls()), // (kit office patrol's start_stuck, start_limit: rs_part)

@@ -4481,7 +4481,11 @@ f work/w1/.claude/skills/s2/SKILL.md 8371513110b1806d129cfff8383fb86e7cdce817b9d
 @@ o
 
 @@ e
+<<<<<<< HEAD
 @KIT@/tests/../unix/kit: line 8736: exec: claude: not found
+=======
+@KIT@/tests/../unix/kit: line 7583: exec: claude: not found
+>>>>>>> 3eccb98 (unix/kit: kit event, statusline, subagent-hook and all of kit channel are kit-rs's only, their bash goes: about 600 lines, 32 functions. With no kit-rs of this commit: kit self-update said, exit 1, nothing written (statusline: said in Claude's status line, exit 0))
 
 @@ c
 127

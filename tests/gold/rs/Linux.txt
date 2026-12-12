@@ -2440,7 +2440,11 @@ W/conf/notes
   skill s1 → W/d1/.claude/skills
   mcp a → W/d1/.mcp.json
 kit: MCP a 要用環境變數 DR_TOKEN_UNSET，這台電腦還沒設定：設定好再重開 agent（只提醒這一次）
+<<<<<<< HEAD
   mcp a → claude（kit 的外掛 kit-mcp-e066723a：開著的 Claude 打 /reload-plugins 就生效）
+=======
+  mcp a → claude（kit 的外掛 kit-mcp-f5721ab5：開著的 Claude 打 /reload-plugins 就生效）
+>>>>>>> 3eccb98 (unix/kit: kit event, statusline, subagent-hook and all of kit channel are kit-rs's only, their bash goes: about 600 lines, 32 functions. With no kit-rs of this commit: kit self-update said, exit 1, nothing written (statusline: said in Claude's status line, exit 0))
   W/d1：Claude 信任這個資料夾了（kit 放的 MCP 開 Claude 就用，不會再問）
   plugin p1 → W/conf/plugins
   plugin p1 → claude（只有 W/d1）
@@ -2486,7 +2490,11 @@ kit: skill g*zz not found in any source
   skill s1 → W/d1/.claude/skills
   mcp a → W/d1/.mcp.json
 kit: MCP a 要用環境變數 DR_TOKEN_UNSET，這台電腦還沒設定：設定好再重開 agent（只提醒這一次）
+<<<<<<< HEAD
   mcp a → claude（kit 的外掛 kit-mcp-e066723a：開著的 Claude 打 /reload-plugins 就生效）
+=======
+  mcp a → claude（kit 的外掛 kit-mcp-f5721ab5：開著的 Claude 打 /reload-plugins 就生效）
+>>>>>>> 3eccb98 (unix/kit: kit event, statusline, subagent-hook and all of kit channel are kit-rs's only, their bash goes: about 600 lines, 32 functions. With no kit-rs of this commit: kit self-update said, exit 1, nothing written (statusline: said in Claude's status line, exit 0))
   W/d1：Claude 信任這個資料夾了（kit 放的 MCP 開 Claude 就用，不會再問）
   plugin p1 → W/conf/plugins
   plugin p1 → claude（只有 W/d1）
@@ -3054,17 +3062,9 @@ hook.omp	kit.js	1
 （清掉一則：kit office mine --clear <[] 裡的編號>）
 .0
 
-@@gold early.3 529
-{"channels": [{"name": "herdr", "repos": [], "agents": [], "configured": false, "tasks": {"new": 1, "doing": 1, "review": 0, "verify": 0, "done": 0}, "lead": "boss", "lead_tab": null}, {"name": "infra", "repos": [], "agents": [], "configured": false, "tasks": {"new": 0, "doing": 1, "review": 0, "verify": 0, "done": 0}, "lead": "boss", "lead_tab": null}, {"name": "ops", "repos": [], "agents": [], "configured": false, "tasks": {"new": 0, "doing": 3, "review": 1, "verify": 0, "done": 1}, "lead": "boss", "lead_tab": null}]}
-.0
-
-@@gold early.4 239
+@@gold early.3 239
 kit: 連不到放任務卡的 far1（hc exec 結束碼 1）：這次沒寫到，這台也沒記
 {"error": {"code": "unreachable", "message": "連不到放任務卡的 far1（hc exec 結束碼 1）：這次沒寫到，這台也沒記"}}
-.1
-
-@@gold early.5 99
-kit: 連不到放任務卡的 far1（hc exec 結束碼 1）：這次沒寫到，這台也沒記
 .1
 
 @@gold fb.1 402
@@ -7672,7 +7672,11 @@ claude_mcp	account	plugin
 == conf/plugins/kit-mcp/.mcp.json
 {"mcpServers":{"a":{"command":"node","args":["a.js"],"env":{"T":"${QX_TOKEN_UNSET}"}},"pk":{"command":"node","args":["W/conf/mcp-deps/pk/node_modules/@x/pk/cli.js"]}}}
 == conf/plugins/kit-mcp/.claude-plugin/plugin.json
+<<<<<<< HEAD
 {"name":"kit-mcp","version":"991588620","description":"kit: MCP servers for Claude"}
+=======
+{"name":"kit-mcp","version":"3062704492","description":"kit: MCP servers for Claude"}
+>>>>>>> 3eccb98 (unix/kit: kit event, statusline, subagent-hook and all of kit channel are kit-rs's only, their bash goes: about 600 lines, 32 functions. With no kit-rs of this commit: kit self-update said, exit 1, nothing written (statusline: said in Claude's status line, exit 0))
 == conf/plugins/.claude-plugin/marketplace.json
 {"name":"kit","owner":{"name":"kit"},"plugins":[{"name":"kit-mcp","source":"./kit-mcp"}]}
 == home/tools.log
@@ -7716,7 +7720,11 @@ claude_mcp	account	plugin
 == conf/plugins/kit-mcp/.mcp.json
 {"mcpServers":{"a":{"command":"node","args":["a.js"],"env":{"T":"${QX_TOKEN_UNSET}"}},"pk":{"command":"node","args":["W/conf/mcp-deps/pk/node_modules/@x/pk/cli.js"]}}}
 == conf/plugins/kit-mcp/.claude-plugin/plugin.json
+<<<<<<< HEAD
 {"name":"kit-mcp","version":"991588620","description":"kit: MCP servers for Claude"}
+=======
+{"name":"kit-mcp","version":"3062704492","description":"kit: MCP servers for Claude"}
+>>>>>>> 3eccb98 (unix/kit: kit event, statusline, subagent-hook and all of kit channel are kit-rs's only, their bash goes: about 600 lines, 32 functions. With no kit-rs of this commit: kit self-update said, exit 1, nothing written (statusline: said in Claude's status line, exit 0))
 == conf/plugins/.claude-plugin/marketplace.json
 {"name":"kit","owner":{"name":"kit"},"plugins":[{"name":"kit-mcp","source":"./kit-mcp"}]}
 == home/tools.log
@@ -8140,7 +8148,11 @@ kit: 這台不能驗（沒有 herdr-sign，也沒有 openssl）
 .1
 
 @@gold rr.60 393
+<<<<<<< HEAD
 @KIT@/tests/../unix/kit: line 4011: 1796705000 - 01796700001: value too great for base (error token is "01796700001")
+=======
+@KIT@/tests/../unix/kit: line 3943: 1796705000 - 01796700001: value too great for base (error token is "01796700001")
+>>>>>>> 3eccb98 (unix/kit: kit event, statusline, subagent-hook and all of kit channel are kit-rs's only, their bash goes: about 600 lines, 32 functions. With no kit-rs of this commit: kit self-update said, exit 1, nothing written (statusline: said in Claude's status line, exit 0))
 簽章不對：s8（20795 天前，mac1）八進位 → 好
 沒有簽章：s9（剛剛，mac1）太長 → 好
 簽章不對：s10（20795 天前，mac1）零 → 好
@@ -8629,7 +8641,7 @@ kit：這些不是 kit 放的、也不是公司的，已經讓工具不載入（
 @@gold sk.5 3
 .0
 
-@@gold sk.6 1380
+@@gold sk.6 1464
   W/home/.claude/skills/s1 不是 kit 放的：備份在 W/conf/backups/skills/s1-TS，換成 kit 的
   skill s1 → W/home/.claude/skills
   skill s2 → W/home/.claude/skills
@@ -8638,6 +8650,7 @@ kit: skill sk.fall not found in any source
 kit: skill sm not found in any source
 kit: skill sm.fall not found in any source
 kit: skill stubhc not found in any source
+kit: skill swconf not found in any source
 kit: skill sy.fall not found in any source
 kit: skill syconf not found in any source
 kit: skill ../skills/s2 not found in any source
@@ -8651,6 +8664,7 @@ kit: skill sk.fall not found in any source
 kit: skill sm not found in any source
 kit: skill sm.fall not found in any source
 kit: skill stubhc not found in any source
+kit: skill swconf not found in any source
 kit: skill sy.fall not found in any source
 kit: skill syconf not found in any source
 kit: skill ../skills/s2 not found in any source

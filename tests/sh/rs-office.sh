@@ -4,8 +4,10 @@
 # the very bytes bash leaves ----------
 # kit-rs built here (or $KIT_RS); no cargo: skipped. Each step twice from the same state, through unix/kit: bash alone (KIT_RS=off)
 # and with kit-rs (handed over first), at a fixed time (a fake date, KIT_RS_NOW) in one of three time zones, a fake hc that logs
-# what it is asked: their stdout, stderr, exit code, hc's log and the whole state folder the same. The next step goes on from
-# bash's state.
+# what it is asked: their stdout, stderr, exit code, hc's log and the whole state folder the same.
+# Bash's side is kept in tests/gold/rs-office/ (lib.sh's gold, #357), not run: its state as gtree's sha256s, so the next step goes
+# on from kit-rs's. KIT_GOLD=update makes it again: kit tab, agents, agent by bash; kit office and kit channel, whose bash is gone
+# (#357), by kit-rs (as rs-write.sh's: look at what changed in the gold).
 RSD="$HERE/../rs"
 REV=$(cat "$HERE/../unix/.rev" 2>/dev/null || git -C "$HERE/.." rev-parse HEAD)
 if [ -n "${KIT_RS:-}" ] && [ -x "$KIT_RS" ]; then RS=$KIT_RS
@@ -276,6 +278,7 @@ STEPS=(
 )
 ZS=(Asia/Taipei UTC America/Los_Angeles)
 SR="$T/osr"; cp -R "$S0" "$SR"
+GSUB=(PLACED "$(printf '%s' "$P/work/old" | cksum | awk '{ print $1 }')" "${GSUB[@]}")   # (a placed agent's file: its folder's cksum, in this run's T)
 runk() { # runk MODE I ENVS ARGS... : one step on a copy of $SR at $P (MODE b: bash alone; r: kit-rs), its out, err, code in $T/o.MODE, its state $T/s.MODE
     local m=$1 i=$2 e=$3 ev=() x now=$((B0 + 1000 + i * 37)) path="$F:$PATH" cl=""; shift 3
     [ "$e" = NOTAB ] || IFS=';' read -r -a ev <<< "$e"
@@ -285,22 +288,23 @@ runk() { # runk MODE I ENVS ARGS... : one step on a copy of $SR at $P (MODE b: b
         CONF=*) x=${x#CONF=}; { grep -v "^${x%%=*}=" "$P/office.conf"; printf '%s\n' "$x"; } > "$P/oc" && mv "$P/oc" "$P/office.conf";;
         DAY=*) now=$((now + ${x#DAY=} * 86400));; CLAUDE=*) cl="$T/fakebin/claude"; touch "$CTR/sess-1.jsonl";; esac; done
     ( cd "$T/files" && env -u KIT_TAB -u HC_TERMINAL_ID ${ev[@]+"${ev[@]}"} AGENTKIT_CONFIG="$P" HCLOG="$T/hc.$m" KIT_RS_NOW=$now TZ=${ZS[$((i % 3))]} PATH="$path" \
-        KIT_RS=$( [ $m = b ] && echo off || echo "$F/kit-rs") $cl "$KIT" "$@" > "$T/o.$m" 2> "$T/e.$m"; echo $? > "$T/c.$m" )
+        KIT_RS=$(case $m:$1 in b:tab|b:agents|b:agent) echo off;; *) echo "$F/kit-rs";; esac) $cl "$KIT" "$@" > "$T/o.$m" 2> "$T/e.$m"; echo $? > "$T/c.$m" )
     case $e in *MKDIR=*) for x in ${ev[@]+"${ev[@]}"}; do case $x in MKDIR=*) rmdir "$P/${x#MKDIR=}";; esac; done;; esac   # (not left for the next steps)
     rm -rf "$T/s.$m"; mv "$P" "$T/s.$m"
 }
-nd=0; i=0
+stree() { gtree "$1" | grep -Ev '^[a-z] (.*/)?\.git(/| |$)'; }
+# side M I ENVS ARGS... : runk, then its out, err, code, hc's log and what it changed in the state (gtree: each file's sha256, git's own left out)
+side() { local x; runk "$@"; for x in o e c; do echo "== $x"; cat "$T/$x.$1"; done
+    echo "== hc"; grep -vx 'send --help' "$T/hc.$1"; echo "== state"; stree "$T/s.$1" > "$T/t.$1"; diff "$T/t.was" "$T/t.$1" | grep '^[<>]'; }   # (kit-rs asks whether hc has --now: 新的一句話's tier, #305)
+nd=0; i=0; stree "$SR" > "$T/t.was"
 for st in "${STEPS[@]}"; do
     i=$((i + 1)); IFS='|' read -r -a a <<< "$st"; e=${a[0]}; a=("${a[@]:1}")
-    runk b $i "$e" "${a[@]}"; k0=$(wc -l < "$T/rs-exit"); runk r $i "$e" "${a[@]}"
+    k0=$(wc -l < "$T/rs-exit"); yr=$(side r $i "$e" "${a[@]}")
     tail -n +$((k0 + 1)) "$T/rs-exit" | grep -qE "^[0-9]+ ${a[0]}( |$)" || echo "  step $i ($st): not kit-rs's"
-    for x in b r; do grep -vx 'send --help' "$T/hc.$x" > "$T/hc.$x.n"; mv "$T/hc.$x.n" "$T/hc.$x"; done   # (kit-rs asks whether hc has --now: 新的一句話's tier, #305)
-    if ! cmp -s "$T/o.b" "$T/o.r" || ! cmp -s "$T/e.b" "$T/e.r" || ! cmp -s "$T/c.b" "$T/c.r" || ! cmp -s "$T/hc.b" "$T/hc.r" || ! diff -r -x .git "$T/s.b" "$T/s.r" >/dev/null; then
-        nd=$((nd + 1)); echo "  step $i differs ($st):"
-        for x in o e c hc; do cmp -s "$T/$x.b" "$T/$x.r" || { echo "    $x: bash | kit-rs"; diff "$T/$x.b" "$T/$x.r" | head -n 8 | sed 's/^/      /'; }; done
-        diff -r -x .git "$T/s.b" "$T/s.r" | head -n 10 | sed 's/^/    /'
-    fi
-    rm -rf "$SR"; mv "$T/s.b" "$SR"
+    k0=$(wc -l < "$T/rs-exit"); yb=$(gold @step side b $i "$e" "${a[@]}")   # (bash's: gold, #357)
+    head -n "$k0" "$T/rs-exit" > "$T/rs-exit.n"; mv "$T/rs-exit.n" "$T/rs-exit"   # (KIT_GOLD=update's kit-rs: not counted)
+    [ "$yb" = "$yr" ] || { nd=$((nd + 1)); echo "  step $i differs ($st): bash | kit-rs"; diff <(printf '%s\n' "$yb") <(printf '%s\n' "$yr") | head -n 16 | sed 's/^/    /'; }
+    rm -rf "$SR"; mv "$T/s.r" "$SR"; mv "$T/t.r" "$T/t.was"
 done
 nb=$(awk '$1 == 3' "$T/rs-exit" | wc -l | tr -d ' ')
 echo "kit-rs office, channel, tab, agents: ${#STEPS[@]} steps against bash, $nd differ; kit-rs said 3 to $nb"

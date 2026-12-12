@@ -45,7 +45,6 @@ cmd_add_rm
 cmd_agent
 cmd_agents
 cmd_approve
-cmd_channel
 cmd_check
 cmd_ci_template
 cmd_codex_guard
@@ -55,7 +54,6 @@ cmd_context
 cmd_decisions
 cmd_describe
 cmd_diff_update
-cmd_event
 cmd_export_self
 cmd_files
 cmd_handoff_hook
@@ -75,8 +73,6 @@ cmd_push
 cmd_run
 cmd_self_update
 cmd_status
-cmd_statusline
-cmd_subagent_hook
 cmd_sync
 cmd_tab
 cmd_task

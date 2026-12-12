@@ -3,7 +3,7 @@
 
 use super::*;
 
-/// kit channel reply ARGS (the words after reply): its exit code; 3: not done here (nothing written)
+/// kit channel reply ARGS (the words after reply): its exit code
 pub fn reply_main(args: &[B]) -> i32 {
     let conf = match std::env::var_os("AGENTKIT_CONFIG").filter(|v| !v.is_empty()) {
         Some(v) => PathBuf::from(v),
@@ -16,7 +16,8 @@ pub fn reply_main(args: &[B]) -> i32 {
         let a: Vec<B> = [b"channel".to_vec(), b"reply".to_vec()].into_iter().chain(args.iter().cloned()).collect();
         return far::far_kit(&sh, &a, json);
     }
-    // the words: --json anywhere before --, after -- words; another -word: usage (bash says it)
+    // the words: --json anywhere before --, after -- words; another -word: usage
+    let mut bad = false;
     let (mut dd, mut w): (bool, Vec<&[u8]>) = (false, Vec::new());
     for a in args {
         if !dd {
@@ -26,23 +27,22 @@ pub fn reply_main(args: &[B]) -> i32 {
                     dd = true;
                     continue;
                 }
-                x if x.starts_with(b"-") => return fallback("office-usage"),
+                x if x.starts_with(b"-") => bad = true,
                 _ => {}
             }
         }
         w.push(a);
     }
-    if w.len() < 3 || !valid_name(w[0]) {
-        return fallback("office-usage");
-    }
-    let w3 = w[2..].join(&b' ');
-    if w3.iter().all(|&c| matches!(c, b' ' | b'\t' | b'\r' | b'\n')) {
-        return fallback("office-usage");
-    }
     let mut r = Run::new(&sh, !env("QUIET").is_empty(), false);
     r.json = json;
     crate::sh::json_out(json);
-    match reply(&mut r, w[0], w[1], &w3) {
+    let res = match w[..] {
+        _ if bad || w.len() < 3 => cusage(),
+        [nm, ..] if !valid_name(nm) => die("usage", bb!("頻道名稱只能有小寫英文字母、數字、-：", nm)),
+        _ if w[2..].iter().all(|x| blank(x)) => cusage(),
+        _ => reply(&mut r, w[0], w[1], &w[2..].join(&b' ')),
+    };
+    match res {
         Ok(()) => 0,
         Err(Stop::Bail(c)) => fallback(c),
         Err(Stop::Exit(c)) => c,
@@ -88,7 +88,7 @@ fn reply(r: &mut Run, nm: &[u8], p2: &[u8], w3: &[u8]) -> R<()> {
     Ok(())
 }
 
-const CUSE: &str = "用法：kit channel list [--agent agent] [--json] | kit channel set <頻道> [--repo repo]... [--agent agent]... [--lead agent] [--json] | kit channel join|leave <頻道> --agent agent... [--json] | kit channel say <頻道> \"一句話\" [--file 路徑]... [--for 格子] [--json] | kit channel reply <頻道> <訊息編號> \"回答\" [--json] | kit channel show <頻道> [--limit 則數] [--json]";
+pub const CUSE: &str = "用法：kit channel list [--agent agent] [--json] | kit channel set <頻道> [--repo repo]... [--agent agent]... [--lead agent] [--json] | kit channel join|leave <頻道> --agent agent... [--json] | kit channel say <頻道> \"一句話\" [--file 路徑]... [--for 格子] [--json] | kit channel reply <頻道> <訊息編號> \"回答\" [--json] | kit channel show <頻道> [--limit 則數] [--json]";
 fn cusage<T>() -> R<T> {
     die("usage", CUSE.as_bytes().to_vec())
 }
@@ -109,7 +109,7 @@ fn list_del(a: &[u8], d: &[u8]) -> B {
     a.split(|&c| c == b',' || c == b'\n').filter(|y| !blank(y) && !has(&x, &bb!(",", y, ","))).collect::<Vec<_>>().join(&b',')
 }
 
-/// kit channel set|join|leave|say ARGS (the words after it): its exit code; 3: not done here (nothing written or said)
+/// kit channel set|join|leave|say ARGS (the words after it): its exit code
 pub fn chan_main(sub: &[u8], args: &[B]) -> i32 {
     let conf = match std::env::var_os("AGENTKIT_CONFIG").filter(|v| !v.is_empty()) {
         Some(v) => PathBuf::from(v),
@@ -302,7 +302,7 @@ fn chan_cmd(r: &mut Run, sub: &[u8], args: &[B]) -> R<()> {
     let (tx, _) = r.task_text(&w2, TASK_MAX, false)?;
     let k = crate::Kit { conf: r.sh.conf.clone(), now: 0.0 };
     let cl = crate::office::chan_lead(&k, r.sh, &nm);
-    // (for a in $(…): the names split at blanks; a glob character: bash's own way)
+    // (the names split at blanks)
     let mut names: Vec<B> = Vec::new();
     let mut src = vec![cl.clone()];
     if !fl.is_empty() {
@@ -315,9 +315,6 @@ fn chan_cmd(r: &mut Run, sub: &[u8], args: &[B]) -> R<()> {
         }
         seen.push(x.clone());
         for w in x.split(|c| b" \t\n".contains(c)).filter(|w| !w.is_empty()) {
-            if w.iter().any(|c| b"*?[".contains(c)) {
-                return Err(Stop::Bail("office-usage"));
-            }
             names.push(w.to_vec());
         }
     }
