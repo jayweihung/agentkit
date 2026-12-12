@@ -327,6 +327,15 @@ pub(crate) fn item_file(ck: &mut Ck, st: &State, conf: &[u8], k: &[u8], n: &[u8]
     if !ck.err.is_empty() {
         return Err("sync-odd"); // (a machine.yaml bash says its error about at each find_item)
     }
+    store_copy(st, conf, k, n, p, false)
+}
+/// $(item_file KIND NAME 2>/dev/null): its errors not said (machine.yaml's; the store copy failing: the source's file)
+pub(crate) fn item_file_q(ck: &mut Ck, st: &State, conf: &[u8], k: &[u8], n: &[u8]) -> R<Option<B>> {
+    let p = ck.find_item(k, n)?;
+    ck.err.clear();
+    store_copy(st, conf, k, n, p, true)
+}
+fn store_copy(st: &State, conf: &[u8], k: &[u8], n: &[u8], p: Option<B>, quiet: bool) -> R<Option<B>> {
     let Some(p) = p else { return Ok(None) };
     let base = p.rsplit(|&c| c == b'/').next().unwrap_or(b"");
     let sub: &[u8] = if k == b"rule" { b"rules" } else { k };
@@ -337,7 +346,12 @@ pub(crate) fn item_file(ck: &mut Ck, st: &State, conf: &[u8], k: &[u8], n: &[u8]
         let ok = sp.parent().is_some_and(|d| std::fs::create_dir_all(d).is_ok()) && std::fs::copy(bp(&p), &tmp).is_ok() && std::fs::rename(&tmp, &sp).is_ok();
         if !ok {
             let _ = std::fs::remove_file(&tmp);
-            return Err("sync-odd");
+            if !quiet {
+                return Err("sync-odd");
+            }
+            if !is_file(&s) {
+                return Ok(Some(p));
+            }
         }
     }
     Ok(Some(s))

@@ -1,7 +1,8 @@
 //! kit sync's MCP for Claude (apply_claude's part, unix/kit's claude_mcp_ok, claude_mcp_put, sync_mcp_json for ~/.claude.json,
 //! mcp_vars_warn): a Claude new enough takes kit's MCP as kit's plugin kit-mcp (its .mcp.json, kit's marketplace, claude
-//! plugin install), else they stay in ~/.claude.json. Worked out first: a name bash splits or globs, a package kit installed
-//! for one (mcp-deps), an MCP yaml or machine.yaml with an error, no unix/kit next to kit-rs is exit 3 (bash's).
+//! plugin install), else they stay in ~/.claude.json. As bash: the names as its for takes them (split, globbed), a package
+//! kit installed for one run from mcp-deps, machine.yaml's and an MCP yaml's errors said where bash says them (claude_mcp_put's
+//! not: 2>/dev/null).
 use crate::card::B;
 use crate::check::{is_file, Ck};
 use crate::items::State;
@@ -9,12 +10,8 @@ use crate::sync_files::{bp, cat, chomp, env, is_dir, Paths, R};
 use std::io::Write;
 use std::process::{Command, Stdio};
 
-const C: &str = "sync-cmcp";
 const MIN: &[u8] = b"2.1.330";
 
-fn plain(n: &[u8]) -> bool {
-    !n.is_empty() && n[0] != b'-' && !n.iter().any(|c| b" \t\n*?[".contains(c))
-}
 fn warn(m: &[u8]) {
     let _ = std::io::stderr().lock().write_all(&cat(&[b"kit: ", m, b"\n"]));
 }
@@ -120,7 +117,7 @@ pub(crate) fn put(p: &Paths, st: &State, ck: &mut Ck, f: &[u8], names: &[B], dir
     let mut body: Vec<(B, B)> = Vec::new();
     let cur = std::fs::read(bp(f)).ok().filter(|_| is_file(f)).and_then(|x| crate::json::Doc::parse(&x).ok());
     for n in names {
-        let Some(pth) = crate::sync_files::item_file(ck, st, &p.conf, b"mcp", n)? else { continue };
+        let Some(pth) = crate::sync_files::item_file_q(ck, st, &p.conf, b"mcp", n)? else { continue };
         let mut said = Vec::new();
         let Some(k) = crate::sync_mcp::mcp_json(&pth, n, &bp(&p.conf), &mut said)? else { continue };
         if st.get(&okk, n).is_empty() && cur.as_ref().is_some_and(|x| x.get(&cat(&[b"mcpServers.", n]), b"").is_some()) {
@@ -226,71 +223,46 @@ fn run() -> R<()> {
     use std::io::Read;
     let p = Paths::from_env();
     let mut ck = Ck::from_env();
-    ck.lib.clone().ok_or(C)?;
+    ck.lib.clone().ok_or("check-odd")?;
     let st = State::from_conf(&bp(&p.conf));
     let mut si = B::new();
-    std::io::stdin().read_to_end(&mut si).map_err(|_| C)?;
-    let names: Vec<B> = si.split(|c| b" \t\n".contains(c)).filter(|x| !x.is_empty()).map(|x| x.to_vec()).collect();
-    // what bash would do its own way: before anything is said or written
-    let lists: Vec<B> = [&b"mcp"[..], b"mcp.claude"].iter().flat_map(|k| st.list(k)).collect();
-    if !names.iter().chain(lists.iter()).all(|n| plain(n)) {
-        return Err(C);
-    }
-    let mut info: Vec<(B, B)> = Vec::new();
-    for n in &names {
-        if std::fs::symlink_metadata(bp(&cat(&[&p.conf, b"/mcp-deps/", n]))).is_ok() {
-            return Err(C);
-        }
-        if let Some(f) = ck.find_item(b"mcp", n)? {
-            let data = std::fs::read(bp(&f)).unwrap_or_default();
-            if crate::check::yaml(&f, &data, false).1.is_some() {
-                return Err(C);
-            }
-            info.push((n.clone(), f));
-        }
-    }
-    let mut vars: Vec<(B, B)> = Vec::new();
-    for (n, f) in &info {
-        let o = ck.mcp_info(f, n, true)?;
-        for l in crate::sh::lines(&o) {
-            let mut x = l.split(|&c| c == b'\t');
-            if x.next() == Some(b"V") {
-                // for v in $(...): split
-                for v in x.next().unwrap_or(b"").split(|c| b" \t".contains(c)).filter(|v| !v.is_empty()) {
-                    if v.iter().any(|c| b"*?[".contains(c)) {
-                        return Err(C);
-                    }
-                    vars.push((n.clone(), v.to_vec()));
-                }
-            }
-        }
-    }
-    if !ck.err.is_empty() {
-        return Err(C);
-    }
+    std::io::stdin().read_to_end(&mut si).map_err(|_| "sync-odd")?;
+    let names = crate::check::bash_words(&si);
     let f = p.claude_json.clone();
     let ok = mcp_ok(&p, &st);
-    let nl = cat(&[&names.join(&b'\n'), b"\n"]);
     if ok && put(&p, &st, &mut ck, &f, &names, None)? {
         crate::sync_mcp::sync(&f, b"mcp", b"")?;
     } else {
-        crate::sync_mcp::sync(&f, b"mcp", &nl)?;
+        crate::sync_mcp::sync(&f, b"mcp", &si)?;
         if !st.list(b"mcp.claude").is_empty() {
             put(&p, &st, &mut ck, &f, &[], None)?;
         }
     }
     st.set(b"claude_mcp", b"account", Some(if ok && st.list(b"mcp").is_empty() { b"plugin" } else { b"config" }));
-    // mcp_vars_warn
-    for (n, v) in vars {
-        let set = std::env::var_os(crate::sync_files::bp(&v)).is_some_and(|x| !x.is_empty());
-        let key = cat(&[b"var:", &v]);
-        if set {
-            if !st.get(b"told", &key).is_empty() {
-                st.del(b"told", &key);
+    // mcp_vars_warn: machine.yaml's and the yaml's errors said where bash reads them
+    let said = |ck: &mut Ck| {
+        if !ck.err.is_empty() {
+            let _ = std::io::stderr().lock().write_all(&std::mem::take(&mut ck.err));
+        }
+    };
+    for n in &names {
+        let fi = ck.find_item(b"mcp", n)?;
+        said(&mut ck);
+        let Some(fi) = fi else { continue };
+        let o = ck.mcp_info(&fi, n, true)?;
+        said(&mut ck);
+        let vs: B = crate::sh::lines(&o).filter_map(|l| l.strip_prefix(b"V\t")).flat_map(|v| cat(&[v.split(|&c| c == b'\t').next().unwrap_or(b""), b"\n"])).collect();
+        for v in crate::check::bash_words(&vs) {
+            let set = std::env::var_os(crate::sync_files::bp(&v)).is_some_and(|x| !x.is_empty());
+            let key = cat(&[b"var:", &v]);
+            if set {
+                if !st.get(b"told", &key).is_empty() {
+                    st.del(b"told", &key);
+                }
+            } else if st.get(b"told", &key).is_empty() {
+                warn(&cat(&[b"MCP ", n, " 要用環境變數 ".as_bytes(), &v, "，這台電腦還沒設定：設定好再重開 agent（只提醒這一次）".as_bytes()]));
+                st.set(b"told", &key, Some(b"1"));
             }
-        } else if st.get(b"told", &key).is_empty() {
-            warn(&cat(&[b"MCP ", &n, " 要用環境變數 ".as_bytes(), &v, "，這台電腦還沒設定：設定好再重開 agent（只提醒這一次）".as_bytes()]));
-            st.set(b"told", &key, Some(b"1"));
         }
     }
     Ok(())

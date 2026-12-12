@@ -672,14 +672,21 @@ chmod +x "$QX/bin/claude"
 for w in r b; do mkdir -p "$QX/$w/home/.claude" "$QX/$w/conf"; printf 'sources:\n  - %s\n' "$QX/src" > "$QX/$w/conf/machine.yaml"; printf '{"mcpServers": {"mine": {"command": "own"}}}\n' > "$QX/$w/home/.claude.json"; done
 qx() { ( cd "$T" && PATH=$QX/bin:$PATH HOME=$QX/$1/home AGENTKIT_CONFIG=$QX/$1/conf KIT_RS=$2 KIT_RS_LOG=$T/qx.fall "$KIT" sync "${@:3}" 2>&1; echo ".$?" ) | sed "s#$QX/$1#W#g"; }
 qxf() { ( cd "$QX/$1" && for f in home/.claude.json conf/plugins/kit-mcp/.mcp.json conf/plugins/kit-mcp/.claude-plugin/plugin.json conf/plugins/.claude-plugin/marketplace.json home/tools.log; do echo "== $f"; cat "$f" 2>/dev/null; done; grep -v '^ver	\|^seen	' conf/state.tsv ) | sed "s#$QX/$1#W#g"; }
-er=0; all=; for step in 1 2 3 4; do
+qxv() { sed 's/"version":"[0-9]*"/"version":"(its home in it)"/'; }   # (5, 6: .mcp.json names mcp-deps in each home: its cksum)
+# (5: names bash's for splits and globs, an MCP yaml with an error, a package kit installed for one; 6: machine.yaml with an error)
+printf 'command: npx\nargs: [-y, "@x/pk@1.2.3"]\n' > "$QX/src/mcp/pk.yaml"; printf 'command: [x\n' > "$QX/src/mcp/b.yaml"
+for w in r b; do D="$QX/$w/conf/mcp-deps/pk"; mkdir -p "$D/.kit-src" "$D/node_modules/@x/pk"; printf '{"name": "kit-mcp-pk", "private": true, "dependencies": {"@x/pk": "1.2.3"}}\n' > "$D/.kit-src/package.json"
+    printf '{"name": "@x/pk", "bin": {"pk": "cli.js"}}\n' > "$D/node_modules/@x/pk/package.json"; echo x > "$D/node_modules/@x/pk/cli.js"; done
+er=0; all=; for step in 1 2 3 4 5 6; do
     v=2.1.400; [ $step != 2 ] || v=2.1.9; for w in r b; do echo "$v (Claude Code)" > "$QX/$w/home/claude.ver"; done
     [ $step != 4 ] || printf 'name: qx\n' > "$QX/src/kit.yaml"
+    [ $step != 5 ] || printf 'name: qx\nrequired:\n  mcps: ["a b", "m*", pk]\n' > "$QX/src/kit.yaml"
+    [ $step != 6 ] || for w in r b; do printf 'sources:\n  - %s\nadded: [x\n' "$QX/src" > "$QX/$w/conf/machine.yaml"; done
     x=$(qx r "$RS"); y=$(qx b off)
-    [ "$x" = "$y" ] && [ "$(qxf r)" = "$(qxf b)" ] || { er=$((er + 1)); printf '  kit sync claude mcp step %s:\n' $step; diff <(printf '%s\n' "$x$(qxf r)") <(printf '%s\n' "$y$(qxf b)") | head -40; }
+    [ "$x" = "$y" ] && [ "$(qxf r | qxv)" = "$(qxf b | qxv)" ] || { er=$((er + 1)); printf '  kit sync claude mcp step %s:\n' $step; diff <(printf '%s\n' "$x$(qxf r)") <(printf '%s\n' "$y$(qxf b)") | head -40; }
     all="$all$x"; [ $step != 1 ] || grep -q '"a":{"command"' "$QX/r/conf/plugins/kit-mcp/.mcp.json" || er=$((er + 1))
 done
-check "kit sync: Claude's MCP by kit-rs, the same as bash's (kit's plugin, Claude too old: ~/.claude.json, back, yours left, a variable not set)" '[ $er = 0 ] && ! grep -q "^sync-" "$T/qx.fall" && ( for w in "→ claude（kit 的外掛 kit-mcp" "比 2.1.330 舊" "已經有自己的 MCP mine" "QX_TOKEN_UNSET"; do grep -qF "$w" <<< "$all" || exit 1; done )'
+check "kit sync: Claude's MCP by kit-rs, the same as bash's (kit's plugin, Claude too old: ~/.claude.json, back, yours left, a variable not set; names split and globbed, a yaml or machine.yaml with an error, a package kit installed)" '[ $er = 0 ] && ! grep -q "^sync-cmcp" "$T/qx.fall" && ( for w in "→ claude（kit 的外掛 kit-mcp" "比 2.1.330 舊" "已經有自己的 MCP mine" "QX_TOKEN_UNSET" "b.yaml:1:" "machine.yaml:3:"; do grep -qF "$w" <<< "$all" || { echo "  no: $w"; exit 1; }; done ) && grep -q "mcp-deps/pk" "$QX/r/conf/plugins/kit-mcp/.mcp.json"'
 [ -z "${KIT_RS_LOG:-}" ] || cat "$T/qx.fall" >> "$KIT_RS_LOG"
 
 # ---------- kit sync's end (rs/src/sync_tail.rs: commit_hooks_put, what is new, seen_all, version_nag) ----------
@@ -712,19 +719,18 @@ printf '#!/bin/sh\nexit 0\n' > "$FB/bin/omp"; chmod +x "$FB/bin/omp"
 fbf() { ( cd "$FB/$1" && for f in home/.codex/config.toml home/.claude/settings.json conf/blocked.tsv; do echo "== $f"; cat "$f" 2>/dev/null; done; grep -v '^ver	\|^seen	\|:ver	' conf/state.tsv ) | sed "s#$FB/$1#W#g"; }
 fb() { ( cd "$T" && PATH=$FB/bin:$PATH HOME=$FB/$1/home AGENTKIT_CONFIG=$FB/$1/conf KIT_RS=$2 KIT_RS_LOG=$T/fb.fall "$KIT" sync 2>&1; echo ".$?" ) | sed "s#$FB/$1#W#g"; }
 for w in r b; do mkdir -p "$FB/$w/home/.codex" "$FB/$w/home/.omp/agent" "$FB/$w/conf"; printf 'sources:\n  - %s\n' "$FB/src" > "$FB/$w/conf/machine.yaml"; done
-er=0; for c in sync-codex sync-hooks sync-plugins sync-cmcp sync-blocks; do
+er=0; for c in sync-codex sync-hooks sync-plugins sync-blocks; do
     case $c in
         sync-codex) printf 'name: fb\nrequired:\n  rules: [r]\n  mcps: [a.b]\n' > "$FB/src/kit.yaml";;   # (a name bash reads as a pattern)
         sync-hooks) printf 'name: fb\nrequired:\n  rules: [r]\n' > "$FB/src/kit.yaml"; for w in r b; do printf 'compaction: [x\n' > "$FB/$w/home/.omp/agent/config.yml"; done;;
         sync-plugins) for w in r b; do rm -f "$FB/$w/home/.omp/agent/config.yml"; done; printf 'name: fb\nrequired:\n  plugins: ["p q"]\n' > "$FB/src/kit.yaml";;
-        sync-cmcp) printf 'name: fb\nrequired:\n  mcps: ["m*"]\n' > "$FB/src/kit.yaml";;
         sync-blocks) for w in r b; do rm -f "$FB/$w/conf/office.conf"; mkdir -p "$FB/$w/home/.claude/skills/foreign"; printf -- '---\nname: foreign\n---\n' > "$FB/$w/home/.claude/skills/foreign/SKILL.md"; printf '{"x": [1,\n' > "$FB/$w/home/.claude/settings.json"; done;;
     esac
     : > "$T/fb.fall"; x=$(fb r "$RS"); y=$(fb b off)
     [ "$x" = "$y" ] && [ "$(fbf r)" = "$(fbf b)" ] && grep -q "^$c	" "$T/fb.fall" || { er=$((er + 1)); printf '  kit sync %s:\n' $c; cat "$T/fb.fall"; diff <(printf '%s\n' "$x$(fbf r)") <(printf '%s\n' "$y$(fbf b)") | head -30; }
     [ -z "${KIT_RS_LOG:-}" ] || cat "$T/fb.fall" >> "$KIT_RS_LOG"
 done
-check "kit sync: each kit-rs part gives what bash does its own way back to bash (sync-codex, -hooks, -plugins, -cmcp, -blocks), the same words and files" '[ $er = 0 ]'
+check "kit sync: each kit-rs part gives what bash does its own way back to bash (sync-codex, -hooks, -plugins, -blocks), the same words and files" '[ $er = 0 ]'
 
 # ---------- kit-rs killed after its N-th file (KIT_TEST=1 KIT_RS_TEST_PANIC_AFTER=N, each kit-rs part counts its own): bash
 # does the part again; never wider than bash alone (the deny rules, kit's hooks, what kit holds back all there), settings.json
