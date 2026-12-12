@@ -3,8 +3,7 @@
 //! commits), then run by kit-rs through the entry the old section's kit-rs side used (self-update: the installed kit, KIT_RS a
 //! kit-rs that says it is the commit installed; approve: unix/kit; export-self: the fake repo's or installed kit); its words,
 //! exit code and what it leaves compared with bash's, kept in tests/gold/rs-sec/ (#357): the commits, kit-rs's fakes' sha256,
-//! approve's signature and kit.ps1's cksum as @Cn@, @KSn@, @SIG@, @PS1@. Not here: the old section's two steps on bash
-//! doing self-update again after kit-rs crashed or was killed (bash's own way back, not kit-rs's).
+//! approve's signature and kit.ps1's cksum as @Cn@, @KSn@, @SIG@, @PS1@.
 #[path = "../rs_gold.rs"]
 mod g;
 #[cfg(unix)]
@@ -617,11 +616,18 @@ fn fetchfail(x: &mut Sec, t: &Ctx) {
     newer(x, t);
     let _ = std::fs::rename(x.p.join("up/agentkit.git"), x.p.join("up/gone.git"));
 }
+/// (a version from before install.sh's --repo: the clone's own install.sh is the one run)
+fn norepoopt(x: &Sec) {
+    let f = x.p.join("w/agentkit/unix/install.sh");
+    w(&f, rds(&f).split_inclusive('\n').filter(|l| !l.trim_start_matches([' ', '\t']).starts_with("--repo)") || !l.starts_with([' ', '\t'])).collect::<String>());
+}
 fn oldinstall(x: &mut Sec, t: &Ctx) {
+    norepoopt(x);
     newer(x, t);
     edit_lines(&x.cl.join("unix/install.sh"), |l| l.replacen("REV=$2; shift 2", "shift 2", 1));
 }
 fn installfail(x: &mut Sec, t: &Ctx) {
+    norepoopt(x);
     newer(x, t);
     w(x.cl.join("unix/install.sh"), "exit 1\n");
 }
@@ -956,8 +962,11 @@ pub fn run(t: &mut Ctx) {
     ];
     let mut rs: BTreeMap<String, String> = BTreeMap::new();
     let (mut n_case, mut bad) = (0, String::new());
+    let mut lock: BTreeMap<String, String> = BTreeMap::new();
     for (name, setup) in cases {
         let got = x.side(t, *setup);
+        // (kit's lock: given back however it ends, below)
+        lock.insert(name.to_string(), ["sync.lock", "sync.lock.rs"].iter().filter(|f| x.c.join(f).exists()).map(|f| s(&x.c.join(f))).collect::<Vec<_>>().join("\n"));
         let mut subs = gs0.clone();
         subs.extend(gold_commits(t, GENV, &x.commit_repos()));
         for (i, k) in x.ksall.iter().enumerate() {
@@ -974,6 +983,17 @@ pub fn run(t: &mut Ctx) {
         rs.insert(name.to_string(), String::from_utf8_lossy(&got).into_owned());
     }
     t.check(&format!("kit self-update: kit-rs the same as bash in all {n_case} cases (words, exit code, what is installed, kit-rs placed or not, state.tsv, the clone)"), bad.is_empty(), &[&bad]);
+    // a clone whose install.sh is older than the version gone to (nothing moves a clone): that version's own is run
+    fn oldclone(x: &mut Sec, t: &Ctx) {
+        newer(x, t);
+        w(x.cl.join("unix/install.sh"), "cp nothing-here /nowhere/ || exit 1\n");
+    }
+    let oc = String::from_utf8_lossy(&x.side(t, oldclone)).into_owned();
+    t.check(
+        "kit self-update: the new version's own install.sh, not the clone's (older, failing): updated, the clone as it was, no install.new.sh left",
+        oc.lines().any(|l| l == "== rc 0") && oc.contains("kit：已更新到 0.1.1") && oc.lines().any(|l| l == " M unix/install.sh") && !x.kl.join("install.new.sh").exists(),
+        &[&oc],
+    );
     let r = |n: &str| rs.get(n).cloned().unwrap_or_default();
     let has = |n: &str, s: &str| r(n).contains(s);
     let line = |n: &str, s: &str| r(n).lines().any(|l| l == s);
@@ -1050,14 +1070,47 @@ pub fn run(t: &mut Ctx) {
             && has("norepo", "不知道 kit 是從哪個 clone 裝的"),
         &[&r("held"), &r("host"), &r("host_rewrite"), &r("norepo")],
     );
-    // (cut -f1 | sort | uniq -c: each code given back to bash and how often)
+    let lk: Vec<String> = ["newer", "held", "host", "host_rewrite", "norepo"].iter().filter(|c| lock.get(**c).is_none_or(|l| !l.is_empty())).map(|c| format!("{c}: {}", lock.get(*c).cloned().unwrap_or_default())).collect();
+    t.check("kit self-update by kit-rs: kit's lock (sync.lock, sync.lock.rs) given back however it ends: updated, held, a host not allowed (Src::die, t1h on 785bca2), no clone", lk.is_empty(), &[&lk.join("; ")]);
     let fl = rds(&fall);
-    let mut cnt: BTreeMap<String, u32> = BTreeMap::new();
-    for l in fl.lines() {
-        *cnt.entry(l.split('\t').next().unwrap_or("").to_string()).or_default() += 1;
+    t.check("kit self-update: none refused as an input kit does not take (machine.yaml with an error, a serial kept that is not a number: done, or said why)", fl.is_empty(), &[&fl]);
+    // a kit-rs that crashes in kit self-update: said, with how to have a newer kit without it, which then does; kit as it was till then
+    let cr = td.join("rscrash");
+    w(&cr, format!("#!/bin/sh\n[ \"$*\" = --commit ] && {{ cat \"{}/.rev\"; exit 0; }}\nexit 101\n", s(&x.kl)));
+    chmod(&cr, 0o755);
+    x.reset();
+    x.base(t);
+    newer(&mut x, t);
+    let v0 = rds(x.kl.join("VERSION"));
+    let env = |c: &mut Command| {
+        c.current_dir(&x.p).env("HOME", &x.h).env("AGENTKIT_CONFIG", &x.c).env("AGENTKIT_SOURCES", x.h.join("agentkit"));
+    };
+    let mut c = x.c(t, x.kl.join("kit"));
+    c.arg("self-update").env("KIT_RS", &cr);
+    env(&mut c);
+    let (crc, mut out) = {
+        let r = run_in(c, &td.join(".o"));
+        (r.rc, String::from_utf8_lossy(&[r.out, r.err].concat()).into_owned())
+    };
+    while out.ends_with('\n') {
+        out.pop();
     }
-    let cs: Vec<String> = cnt.iter().map(|(k, n)| format!("{n} {k}")).collect();
-    t.check("kit self-update: kit-rs did it, bash only where kit-rs gives it back (machine.yaml with an error, a serial kept that is not a number)", cs.join("\n") == "3 selfup-odd", &[&fl]);
+    let v1 = rds(x.kl.join("VERSION"));
+    let cl = s(&x.cl);
+    let how = format!("git -C {cl} fetch && git -C {cl} show '@{{u}}:unix/install.sh' | sh -s -- --repo {cl} --rev '@{{u}}'");
+    w(x.cl.join("unix/install.sh"), "exit 1\n");
+    let mut c = x.c(t, "sh");
+    c.args(["-c", &how]);
+    env(&mut c);
+    merged(c, &td.join(".o"));
+    let mut kc = x.c(t, x.kl.join("kit-rs"));
+    kc.arg("--commit");
+    let kc = capture(kc);
+    t.check(
+        "kit self-update, kit-rs crashed: said (its exit code), kit as it was; the line it says puts the newer kit and its kit-rs there",
+        crc == 101 && out == format!("kit: kit-rs 做 self-update 時當掉了（結束碼 101）。換新版：{how}") && v1 == v0 && rds(x.kl.join("VERSION")) == "0.1.1\n" && kc == x.k2,
+        &[&crc.to_string(), &out, &v1, &kc],
+    );
 
     // ---------- kit status --json with approvals (rs/src/status.rs): the signed list here already, its serial, the approved
     // commits next to the ones in use, what waits for the signer ----------

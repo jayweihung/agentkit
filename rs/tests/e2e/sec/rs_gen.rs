@@ -698,8 +698,8 @@ pub fn run(t: &mut Ctx) {
         })
         .count();
     t.check(
-        "kit-rs did them itself (but files of omp, a Claude the daemon knows, list --json not set up, with words bash says no to, or the --pid of an omp, outdated --diff of a name awk takes for a number)",
-        nb == 6 && ours == n,
+        "kit-rs did them itself (files of omp, a Claude the daemon knows, list's --pid of an omp too)",
+        nb == 0 && ours == n,
         &[&ex],
     );
     let dz = rds(sr.join("src/team/descriptions-zh.txt"));

@@ -1067,13 +1067,12 @@ pub fn run(t: &mut Ctx) {
         &[&r("m_npm"), &r("m_pip"), &r("m_nobin")],
     );
     let fl = rds(&fall);
-    let mut kinds: Vec<&str> = fl.lines().map(|l| l.split('\t').next().unwrap_or("")).collect();
-    kinds.sort();
-    kinds.dedup();
+    let oc: Vec<&str> = ["o_wait", "o_py", "o_yaml", "o_mcp"].into_iter().filter(|c| !(starts(c, "== rc 1") && !r(c).lines().any(|l| l.starts_with("npm ") || l.contains("venv-python")))).collect();
+    let od: Vec<&str> = ["o_name", "o_cdpath", "o_dir"].into_iter().filter(|c| !starts(c, "== rc 0")).collect();
     t.check(
-        "kit install-deps: kit-rs did it, bash only where kit-rs gives it back (KIT_LOCK_WAIT, CDPATH, a name awk reads its own way, a folder with a backslash, a requirements.txt not UTF-8, a yaml error)",
-        fl.lines().filter(|l| l.starts_with("deps-odd\t")).count() == 7 && kinds.join(",") == "deps-odd",
-        &[&fl],
+        "kit install-deps: what kit does not take said, nothing installed (KIT_LOCK_WAIT not a number, a requirements.txt not UTF-8, a yaml error in machine.yaml or the MCP's); a name of digits, CDPATH, a folder with a backslash: done",
+        fl.is_empty() && has("o_wait", "KIT_LOCK_WAIT 要是秒數（只有數字）") && oc.is_empty() && od.is_empty(),
+        &[&fl, &oc.join(" "), &od.join(" ")],
     );
     rm_rf(&p);
 }

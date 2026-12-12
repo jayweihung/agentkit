@@ -892,7 +892,7 @@ pub fn run(t: &mut Ctx) {
     let lk_bad: Vec<&str> = ["lock_skip", "lock_skip_empty", "lock_skip_abs", "lock_url"].into_iter().filter(|c| !(rc(c, 1) && has(c, "什麼都沒收；請修好那一行"))).collect();
     let lsb = bash.get("lock_skip").cloned().unwrap_or_default();
     t.check(
-        "kit collect (bash and kit-rs): a lock's skip with .., empty or from /, a lock's URL or commit starting with -: refused (exit 1), nothing removed outside, nothing run",
+        "kit collect: a lock's skip with .., empty or from /, a lock's URL or commit starting with -: refused (exit 1), nothing removed outside, nothing run",
         lk_bad.is_empty()
             && line("lock_skip", "victim")
             && lsb.lines().any(|l| l == "victim")
@@ -910,7 +910,7 @@ pub fn run(t: &mut Ctx) {
     );
     let lb = bash.get("lic_link").cloned().unwrap_or_default();
     let ll = |x: &str| x.lines().any(|l| l.starts_with("== rc 1")) && x.contains("沒有 LICENSE，不知道能不能用，不收") && !x.lines().any(|l| l.starts_with("./skills/licl"));
-    t.check("kit collect (bash and kit-rs): a LICENSE that is a link: not taken (no LICENSE, refused, nothing copied)", ll(&lb) && ll(&r("lic_link")), &[&lb, &r("lic_link")]);
+    t.check("kit collect: a LICENSE that is a link: not taken (no LICENSE, refused, nothing copied)", ll(&lb) && ll(&r("lic_link")), &[&lb, &r("lic_link")]);
     t.check("kit collect by kit-rs: --look with yaml errors in kit.yaml: said as bash, JSON on stdout", has("yamlerr_look", "expected key: value") && rc("yamlerr_look", 0), &[&r("yamlerr_look")]);
     rm_rf(&p);
 }
