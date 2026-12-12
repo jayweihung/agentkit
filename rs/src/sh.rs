@@ -594,7 +594,8 @@ fn pathext_names(n: &str, pathext: Option<&str>) -> Vec<String> {
 /// The first folder in PATH's order holding one of NAMES (in their order) that OK takes: Windows' own way (a hc.cmd in an
 /// earlier folder before a hc.exe in a later one: the tests' fake hc)
 fn first_in(dirs: impl Iterator<Item = PathBuf>, names: &[String], ok: impl Fn(&Path) -> bool) -> Option<PathBuf> {
-    dirs.into_iter().find_map(|d| names.iter().map(|x| d.join(x)).find(|f| ok(f)))
+    // (Windows: an empty entry of PATH skipped: joined, it is the folder kit runs in, and a program left there would be taken)
+    dirs.into_iter().filter(|d| !(cfg!(windows) && d.as_os_str().is_empty())).find_map(|d| names.iter().map(|x| d.join(x)).find(|f| ok(f)))
 }
 
 /// $(CMD ARGS 2>/dev/null): its output, the new lines at its end taken off; none when it failed.
@@ -861,6 +862,10 @@ mod t {
         let has2 = |f: &Path| f == Path::new("/a/hc.cmd") || f == Path::new("/a/hc.exe");
         assert_eq!(first_in(["/a", "/b"].iter().map(PathBuf::from), &names, has2), Some(PathBuf::from("/a/hc.exe")));
         assert_eq!(pathext_names("hc", None), names);
+        // an empty entry of PATH: Windows skips it (a hc.exe in the folder kit runs in is not taken); unix: the folder, as the shell
+        let has3 = |f: &Path| f == Path::new("hc.exe") || f == Path::new("/b/hc.exe");
+        let want = if cfg!(windows) { "/b/hc.exe" } else { "hc.exe" };
+        assert_eq!(first_in(["", "/b"].iter().map(PathBuf::from), &names, has3), Some(PathBuf::from(want)));
     }
     #[test]
     fn small() {

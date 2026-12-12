@@ -141,6 +141,7 @@ fn win_which(n: &[u8], all: bool) -> Option<B> {
     let has = ext.split(';').any(|e| !e.is_empty() && n.to_ascii_lowercase().ends_with(&e.to_ascii_lowercase()));
     let names: Vec<String> = if has { vec![n.into()] } else { ext.split(';').filter(|e| !e.is_empty()).map(|e| format!("{n}{}", e.to_ascii_lowercase())).collect() };
     std::env::split_paths(&std::env::var_os("PATH")?)
+        .filter(|d| !d.as_os_str().is_empty()) // (an empty entry: the folder kit runs in, never looked in)
         .filter(|d| all || !d.to_string_lossy().to_ascii_lowercase().contains("windowsapps"))
         .find_map(|d| names.iter().map(|x| d.join(x)).find(|f| f.is_file()))
         .map(|f| f.into_os_string().into_encoded_bytes())

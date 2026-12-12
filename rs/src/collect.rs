@@ -1387,11 +1387,22 @@ impl Col {
             rm_rf(&new);
             return self.no(&["沒辦法複製到 ".as_bytes(), &new, "，沒有收（原本的沒動）".as_bytes()]);
         }
-        rm_rf(&dst);
+        // the one there moved aside first, taken away only once the new one is in its place (put back when it cannot be)
+        let old = cat(&[&dst, b".kit-old"]);
+        rm_rf(&old);
+        let had = std::fs::symlink_metadata(bp(&dst)).is_ok();
+        if had && std::fs::rename(bp(&dst), bp(&old)).is_err() {
+            rm_rf(&new);
+            return self.no(&["沒辦法換掉 ".as_bytes(), &dst, "，沒有收（原本的沒動）".as_bytes()]);
+        }
         if std::fs::rename(bp(&new), bp(&dst)).is_err() {
             rm_rf(&new);
-            return self.no(&["沒辦法換上 ".as_bytes(), &dst, "，沒有收".as_bytes()]);
+            if had {
+                let _ = std::fs::rename(bp(&old), bp(&dst));
+            }
+            return self.no(&["沒辦法換上 ".as_bytes(), &dst, "，沒有收（原本的沒動）".as_bytes()]);
         }
+        rm_rf(&old);
         let line = cat(&[&name, b"\t", &cx.url, b"\t", if cx.path.is_empty() { b"." } else { &cx.path }, b"\t", if cx.rf.is_empty() { b"-" } else { &cx.rf }, b"\t", &cx.sha, b"\t", kind.as_bytes(), b"\t", &today(), b"\t-\t", &commit_day(&cx.repo, &cx.sha)]);
         self.lock_set(&dir, &line);
         if let Some(t) = self.tmp.take() {
@@ -1598,11 +1609,22 @@ impl Col {
             rm_rf(&new);
             return self.no(&["沒辦法複製到 ".as_bytes(), &new, "，沒有收（原本的沒動）".as_bytes()]);
         }
-        rm_rf(&dst);
+        // the one there moved aside first, taken away only once the new one is in its place (put back when it cannot be)
+        let old = cat(&[&dst, b".kit-old"]);
+        rm_rf(&old);
+        let had = std::fs::symlink_metadata(bp(&dst)).is_ok();
+        if had && std::fs::rename(bp(&dst), bp(&old)).is_err() {
+            rm_rf(&new);
+            return self.no(&["沒辦法換掉 ".as_bytes(), &dst, "，沒有收（原本的沒動）".as_bytes()]);
+        }
         if std::fs::rename(bp(&new), bp(&dst)).is_err() {
             rm_rf(&new);
-            return self.no(&["沒辦法換上 ".as_bytes(), &dst, "，沒有收".as_bytes()]);
+            if had {
+                let _ = std::fs::rename(bp(&old), bp(&dst));
+            }
+            return self.no(&["沒辦法換上 ".as_bytes(), &dst, "，沒有收（原本的沒動）".as_bytes()]);
         }
+        rm_rf(&old);
         let line = cat(&[
             &n, b"\t", &cx.url, b"\t", if cx.path.is_empty() { b"." } else { &cx.path }, b"\t", if cx.rf.is_empty() { b"-" } else { &cx.rf }, b"\t", &cx.sha, b"\t", kind.as_bytes(), b"\t",
             &today(), b"\t", if cx.skip.is_empty() { b"-" } else { &cx.skip }, b"\t", &commit_day(&cx.repo, &cx.sha),
