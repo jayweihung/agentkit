@@ -608,15 +608,19 @@ hxy() { printf 'name: hx\n%srequired:\n  tools:\n    deny: [mcp__a__x, Read]\n' 
 for w in r b; do mkdir -p "$HX/$w/home/.codex" "$HX/$w/home/.omp/agent" "$HX/$w/conf"; printf 'sources:\n  - %s\n' "$HX/src" > "$HX/$w/conf/machine.yaml"; done
 hx() { ( cd "$T" && PATH=$HX/bin:$PATH HOME=$HX/$1/home AGENTKIT_CONFIG=$HX/$1/conf KIT_RS=$2 KIT_RS_LOG=$T/hx.fall "$KIT" sync "${@:3}" 2>&1; echo ".$?" ) | sed "s#$HX/$1#W#g"; }
 hxf() { for f in home/.codex/hooks.json home/.omp/agent/hooks/pre/kit.js home/.omp/agent/config.yml home/omp.log conf/ctx/required-deny.txt conf/state.tsv; do echo "== $f"; [ -f "$HX/$1/$f" ] && sed "s#$HX/$1#W#g" "$HX/$1/$f" | grep -v '^ver	\|^seen	'; done; }   # (the questions: kit pending add is kit-rs's only, so not with KIT_RS=off; kit-rs's checked below)
-er=0; all=; for step in 1 2 3 4; do
+# (5: machine.yaml, a kit.yaml and omp's config.yml with an error, said at each of bash's reads; 6: a hooks.json json.awk
+# cannot read: its words, kit stops)
+er=0; all=; for step in 1 2 3 4 5 6; do
     case $step in 1) hxy $'compact: 70\n';; 2) for w in r b; do : > "$HX/$w/home/trusted"; done;;
+        5) printf 'name: hx\nrequired:\n  tools:\n    deny: [a\n' > "$HX/src/kit.yaml"; for w in r b; do printf 'sources:\n  - %s\nadded: [x\n' "$HX/src" > "$HX/$w/conf/machine.yaml"; printf 'compaction: [x\n' > "$HX/$w/home/.omp/agent/config.yml"; done;;
+        6) hxy ''; for w in r b; do printf 'sources:\n  - %s\n' "$HX/src" > "$HX/$w/conf/machine.yaml"; rm -f "$HX/$w/home/.omp/agent/config.yml"; printf '{"hooks": [1,\n' > "$HX/$w/home/.codex/hooks.json"; sed -i.o '/^hook\.codex	/d' "$HX/$w/conf/state.tsv"; done;;
         3) for w in r b; do printf 'compaction:\n  thresholdPercent: 50\n' > "$HX/$w/home/.omp/agent/config.yml"; printf '// mine\n' > "$HX/$w/home/.omp/agent/hooks/pre/kit.js"; done; hxy $'compact: 60\n';;
         4) hxy ''; for w in r b; do rm -f "$HX/$w/home/.omp/agent/hooks/pre/kit.js" "$HX/$w/home/.omp/agent/config.yml"; done;; esac
     x=$(hx r "$RS"); y=$(hx b off)
     [ "$x" = "$y" ] && [ "$(hxf r)" = "$(hxf b)" ] || { er=$((er + 1)); printf '  kit sync hooks step %s:\n' $step; diff <(printf '%s\n' "$x$(hxf r)") <(printf '%s\n' "$y$(hxf b)") | head -40; }
     all="$all$x"; [ $step != 1 ] || { grep -q codex-guard "$HX/r/home/.codex/hooks.json" && grep -q '"mcp__a__x", "Read"' "$HX/r/home/.omp/agent/hooks/pre/kit.js" && [ -f "$HX/r/conf/notes/pending/codex-hooks" ]; } || er=$((er + 1))
 done
-check "kit sync: Codex's hooks.json, its trust, omp's hook and compact by kit-rs, the same as bash's (new, trusted, your own kit.js, your own compact)" '[ $er = 0 ] && ! grep -q "^sync-" "$T/hx.fall" && ( for w in "在 Codex 打 /hooks" "是你自己的檔" "已經有自己的 compaction.thresholdPercent（50）"; do grep -qF "$w" <<< "$all" || exit 1; done ) && [ ! -f "$HX/r/conf/notes/pending/codex-hooks" ]'
+check "kit sync: Codex's hooks.json, its trust, omp's hook and compact by kit-rs, the same as bash's (new, trusted, your own kit.js, your own compact; yaml errors, a hooks.json json.awk refuses)" '[ $er = 0 ] && ! grep -q "^sync-hooks" "$T/hx.fall" && ( for w in "在 Codex 打 /hooks" "是你自己的檔" "已經有自己的 compaction.thresholdPercent（50）" "config.yml:1:" "kit.yaml:4:" "json.awk:" "沒辦法更新 W/home/.codex/hooks.json"; do grep -qF "$w" <<< "$all" || exit 1; done ) && [ ! -f "$HX/r/conf/notes/pending/codex-hooks" ]'
 [ -z "${KIT_RS_LOG:-}" ] || cat "$T/hx.fall" >> "$KIT_RS_LOG"
 
 # ---------- kit sync's plugins (rs/src/sync_plugins.rs: plugin_copy, plugin_market, plugin_install, plugin_uninstall) ----------
@@ -719,10 +723,9 @@ printf '#!/bin/sh\nexit 0\n' > "$FB/bin/omp"; chmod +x "$FB/bin/omp"
 fbf() { ( cd "$FB/$1" && for f in home/.codex/config.toml home/.claude/settings.json conf/blocked.tsv; do echo "== $f"; cat "$f" 2>/dev/null; done; grep -v '^ver	\|^seen	\|:ver	' conf/state.tsv ) | sed "s#$FB/$1#W#g"; }
 fb() { ( cd "$T" && PATH=$FB/bin:$PATH HOME=$FB/$1/home AGENTKIT_CONFIG=$FB/$1/conf KIT_RS=$2 KIT_RS_LOG=$T/fb.fall "$KIT" sync 2>&1; echo ".$?" ) | sed "s#$FB/$1#W#g"; }
 for w in r b; do mkdir -p "$FB/$w/home/.codex" "$FB/$w/home/.omp/agent" "$FB/$w/conf"; printf 'sources:\n  - %s\n' "$FB/src" > "$FB/$w/conf/machine.yaml"; done
-er=0; for c in sync-codex sync-hooks sync-plugins sync-blocks; do
+er=0; for c in sync-codex sync-plugins sync-blocks; do
     case $c in
         sync-codex) printf 'name: fb\nrequired:\n  rules: [r]\n  mcps: [a.b]\n' > "$FB/src/kit.yaml";;   # (a name bash reads as a pattern)
-        sync-hooks) printf 'name: fb\nrequired:\n  rules: [r]\n' > "$FB/src/kit.yaml"; for w in r b; do printf 'compaction: [x\n' > "$FB/$w/home/.omp/agent/config.yml"; done;;
         sync-plugins) for w in r b; do rm -f "$FB/$w/home/.omp/agent/config.yml"; done; printf 'name: fb\nrequired:\n  plugins: ["p q"]\n' > "$FB/src/kit.yaml";;
         sync-blocks) for w in r b; do rm -f "$FB/$w/conf/office.conf"; mkdir -p "$FB/$w/home/.claude/skills/foreign"; printf -- '---\nname: foreign\n---\n' > "$FB/$w/home/.claude/skills/foreign/SKILL.md"; printf '{"x": [1,\n' > "$FB/$w/home/.claude/settings.json"; done;;
     esac
@@ -730,7 +733,7 @@ er=0; for c in sync-codex sync-hooks sync-plugins sync-blocks; do
     [ "$x" = "$y" ] && [ "$(fbf r)" = "$(fbf b)" ] && grep -q "^$c	" "$T/fb.fall" || { er=$((er + 1)); printf '  kit sync %s:\n' $c; cat "$T/fb.fall"; diff <(printf '%s\n' "$x$(fbf r)") <(printf '%s\n' "$y$(fbf b)") | head -30; }
     [ -z "${KIT_RS_LOG:-}" ] || cat "$T/fb.fall" >> "$KIT_RS_LOG"
 done
-check "kit sync: each kit-rs part gives what bash does its own way back to bash (sync-codex, -hooks, -plugins, -blocks), the same words and files" '[ $er = 0 ]'
+check "kit sync: each kit-rs part gives what bash does its own way back to bash (sync-codex, -plugins, -blocks), the same words and files" '[ $er = 0 ]'
 
 # ---------- kit-rs killed after its N-th file (KIT_TEST=1 KIT_RS_TEST_PANIC_AFTER=N, each kit-rs part counts its own): bash
 # does the part again; never wider than bash alone (the deny rules, kit's hooks, what kit holds back all there), settings.json

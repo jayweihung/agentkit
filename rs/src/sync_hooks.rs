@@ -1,9 +1,9 @@
 //! kit sync's hooks for Codex and omp (apply_claude's part, unix/kit's codex_hooks, omp_hook, omp_compact): kit's three
 //! entries in ~/.codex/hooks.json (one json_edit, state.tsv after), whether Codex trusts them (codex_own_trust: Codex's
 //! app-server asked, else a question once), the team's deny rules kept for kit codex-guard (ctx/required-deny.txt), omp's
-//! hook module (templates/omp-hook.txt) and the team's compact in omp's config (omp config set / reset). Worked out before
-//! anything is written or said: a machine.yaml or omp config.yml with an error, an edit json.awk refuses, no unix/kit next
-//! to kit-rs is exit 3 (bash's).
+//! hook module (templates/omp-hook.txt) and the team's compact in omp's config (omp config set / reset). As bash: the yaml
+//! errors of machine.yaml, the sources' kit.yaml and omp's config.yml said where bash reads them, no template: kit's kit.js
+//! taken out, an edit json.awk refuses: its words, kit stops (5).
 use crate::card::B;
 use crate::check::{is_file, Ck};
 use crate::claude::{hook_json, kit_path, Edit};
@@ -12,7 +12,6 @@ use crate::sync_files::{bp, cat, chomp, env, Paths, R};
 use std::io::Write;
 use std::process::{Command, Stdio};
 
-const C: &str = "sync-hooks";
 pub(crate) const OMP_HOOK_HEAD: &[u8] = b"// kit's omp hook: written by kit (agentkit); edits here are overwritten.";
 
 fn warn(m: &[u8]) {
@@ -177,11 +176,18 @@ pub fn main() -> i32 {
 fn run() -> R<()> {
     let p = Paths::from_env();
     let mut ck = Ck::from_env();
-    let lib = ck.lib.clone().ok_or(C)?;
+    let lib = ck.lib.clone().ok_or("check-odd")?;
     let st = State::from_conf(&bp(&p.conf));
     let compact = env("KIT_COMPACT");
     let (codex, omp) = (p.has_codex(), p.has_omp());
     let deny = crate::sync_codex::required_deny(&mut ck)?;
+    // (its yaml errors: said where bash's codex_hooks and omp_hook each run required_deny)
+    let e_deny = std::mem::take(&mut ck.err);
+    let said = |e: &[u8]| {
+        if !e.is_empty() {
+            let _ = std::io::stderr().lock().write_all(e);
+        }
+    };
     // codex_hooks's edit
     let hf = cat(&[&p.codex_dir, b"/hooks.json"]);
     let (mut ops, mut changed) = (B::new(), Vec::new());
@@ -202,29 +208,25 @@ fn run() -> R<()> {
             ops.extend_from_slice(&cat(&[b"addjson\thooks.", e, b"\t", &hj, b"\n"]));
             changed.push((e.to_vec(), hj));
         }
-        if !ops.is_empty() {
-            let cur = std::fs::read(bp(&hf)).ok().filter(|_| is_file(&hf)).unwrap_or_else(|| b"{}\n".to_vec());
-            Edit::result(&cur, &ops).ok_or(C)?;
-        }
     }
     // omp_compact's reading
     let omp_bin = crate::sh::in_path("omp");
     let ocur: B = if omp && omp_bin.is_some() { omp_cur(&mut ck, &p) } else { B::new() };
-    if !ck.err.is_empty() {
-        return Err(C);
-    }
-    let js = if omp {
-        Some(omp_hook_js(&lib, &hook_cmd(&lib, b"sync --hook"), &[], &deny, &hook_cmd(&lib, b"handoff-hook"), &hook_cmd(&lib, b"task sendcheck --deny")).ok_or(C)?)
-    } else {
-        None
-    };
+    let e_cfg = std::mem::take(&mut ck.err);
+    // (no templates/omp-hook.txt: bash's $(omp_hook_js …) is empty, kit's kit.js taken out)
+    let js = omp.then(|| omp_hook_js(&lib, &hook_cmd(&lib, b"sync --hook"), &[], &deny, &hook_cmd(&lib, b"handoff-hook"), &hook_cmd(&lib, b"task sendcheck --deny")).unwrap_or_default());
 
     if codex {
         if !changed.is_empty() {
             if !is_file(&hf) {
                 st.set(b"made", &hf, Some(b"1"));
             }
-            Edit { f: bp(&hf), code: C }.apply(&ops)?;
+            let ed = Edit { f: bp(&hf), code: "sync-odd" };
+            let cur = std::fs::read(bp(&hf)).unwrap_or_else(|_| b"{}\n".to_vec());
+            if Edit::result(&cur, &ops).is_none() {
+                ed.refuse(&cur, &ops, b""); // (json.awk's words, then bash's die)
+            }
+            ed.apply(&ops)?;
             for (e, hj) in &changed {
                 st.set(b"hook.codex", e, Some(hj));
             }
@@ -241,6 +243,7 @@ fn run() -> R<()> {
             }
         }
         // the team's tools.deny, kept for kit codex-guard
+        said(&e_deny);
         let rd = cat(&[&p.conf, b"/ctx/required-deny.txt"]);
         let want = deny.join(&b'\n');
         if !(is_file(&rd) && std::fs::read(bp(&rd)).map(chomp).ok() == Some(want.clone())) {
@@ -254,6 +257,7 @@ fn run() -> R<()> {
         }
     }
     if let Some(js) = js {
+        said(&e_deny);
         let f = cat(&[&p.omp_dir, b"/hooks/pre/kit.js"]);
         if omp_hook_put(&f, &js)? {
             st.set(b"hook.omp", b"kit.js", Some(b"1"));
@@ -263,6 +267,7 @@ fn run() -> R<()> {
         }
     }
     if let (true, Some(ob)) = (omp, omp_bin) {
+        said(&e_cfg);
         omp_compact(&st, &ob, &ocur, &compact);
     }
     Ok(())
