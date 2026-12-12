@@ -30,6 +30,7 @@ pub mod gen;
 pub mod files;
 pub mod os;
 pub mod hooks;
+pub mod ctx_detail;
 pub mod note;
 pub mod pending;
 pub mod pend_ans;

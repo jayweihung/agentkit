@@ -194,7 +194,7 @@ fn json_get_leaf(leaves: &[(Vec<B>, B)], path: &[u8]) -> B {
     B::new()
 }
 /// setting_window MODEL : the window settings.json's autoCompactWindow sets for it (modelSettings.<model>, else the top one)
-fn setting_window(model: &[u8]) -> B {
+pub(crate) fn setting_window(model: &[u8]) -> B {
     let Ok(j) = std::fs::read(claude_dir().join("settings.json")) else { return B::new() };
     let m = model.strip_suffix(b"[1m]").unwrap_or(model);
     let l = leaves(&j);
@@ -887,6 +887,11 @@ fn omp_dir() -> B {
         None => cat(&[&env("HOME"), b"/.omp/agent"]),
     }
 }
+/// kit context's line for an omp session (ctx_json of omp_nums; ctx_detail.rs's too)
+pub(crate) fn omp_ctx_json(f: &Path) -> B {
+    let (u, w, m) = omp_nums(f);
+    ctx_json(b"omp", &u, &w, b"session", &m, None)
+}
 /// an omp session's numbers (omp_ctx, kit context --tool omp): used, window (either empty: not known), its model; its last
 /// finished reply, the last compaction, the last model change, and like omp's own footer what came after that reply (its text at
 /// about 4 bytes a token, each image about 1600 tokens)
@@ -1167,6 +1172,7 @@ pub(crate) fn guess_tool(pid: &[u8]) -> B {
     B::new()
 }
 /// other_user PID : the user of a process under PID that is not this one
+#[cfg(unix)]
 pub(crate) fn other_user(top: &[u8]) -> B {
     let me = cmd_out("id", &["-un"]).unwrap_or_default();
     let o = cmd_out("ps", &["-A", "-o", "user=", "-o", "pid=", "-o", "ppid=", "-o", "comm="]).unwrap_or_default();
@@ -1290,7 +1296,7 @@ fn claude_limit(t: &[u8]) -> Option<(B, B)> {
     Some((r, k))
 }
 /// ctx_json TOOL USED WINDOW SOURCE MODEL (LIMIT)
-fn ctx_json(tool: &[u8], u: &[u8], w: &[u8], src: &[u8], m: &[u8], lim: Option<(B, B)>) -> B {
+pub(crate) fn ctx_json(tool: &[u8], u: &[u8], w: &[u8], src: &[u8], m: &[u8], lim: Option<(B, B)>) -> B {
     let mut pct = b"null".to_vec();
     if !u.is_empty() && !w.is_empty() && n(w) > 0.0 {
         let (uu, ww) = (n(u) as i64, n(w) as i64);
@@ -1349,7 +1355,7 @@ fn claude_last_of(b: &[u8], cut: bool) -> (B, B, B) {
     (w.to_vec(), a.to_vec(), c.to_vec())
 }
 /// the first "K":<digits or .> (match(s, /"K":[0-9.]+/))
-fn num_after(s: &[u8], k: &[u8], dot: bool) -> Option<B> {
+pub(crate) fn num_after(s: &[u8], k: &[u8], dot: bool) -> Option<B> {
     let pat = cat(&[b"\"", k, b"\":"]);
     let mut q = 0;
     while let Some(i) = index_of(&s[q..], &pat) {
@@ -1492,7 +1498,7 @@ pub(crate) fn codex_rollout(dir: &[u8], pid: &[u8]) -> Option<PathBuf> {
     None
 }
 /// codex_ctx DIR PID
-fn codex_ctx(dir: &[u8], pid: &[u8]) -> B {
+pub(crate) fn codex_ctx(dir: &[u8], pid: &[u8]) -> B {
     let Some(f) = codex_rollout(dir, pid) else { return ctx_json(b"codex", b"", b"", b"", b"", None) };
     let scan = |b: &[u8], cut: bool| -> (bool, B, B) {
         let (mut t, mut c) = (&b""[..], &b""[..]);
@@ -1527,6 +1533,7 @@ fn codex_ctx(dir: &[u8], pid: &[u8]) -> B {
     o
 }
 /// claude_ctx's second way (no status line numbers): its own session's transcript (~/.claude/sessions/<pid>.json); None: bash's
+#[cfg(unix)]
 fn claude_transcript(pid: &[u8], dir: &[u8]) -> Option<B> {
     let cd = claude_dir();
     let j = chomp(std::fs::read(cd.join("sessions").join(format!("{}.json", s(pid)))).ok()?);
@@ -1546,8 +1553,170 @@ fn claude_transcript(pid: &[u8], dir: &[u8]) -> Option<B> {
     if !t.is_file() {
         return None; // (the folder's newest: ls -t)
     }
-    let lim = claude_limit(&pb(&t));
-    let (b, cut) = ctx_read_lines(&t, |b, cut| claude_last_of(b, cut).0 == b"more");
+    Some(claude_from_transcript(&t))
+}
+/// kit.ps1's Claude-Record: the file the status line keeps for that Claude (none: no such file); on Windows also one of a
+/// process up to 3 levels under it (the pane's process may be a shell or cmd.exe that started Claude)
+pub(crate) fn claude_record(pid: &[u8]) -> Option<PathBuf> {
+    let ctx = Kit::from_env().conf.join("ctx");
+    let f = ctx.join(format!("claude-{}.json", s(pid)));
+    if f.is_file() || pid.is_empty() {
+        return Some(f).filter(|f| f.is_file());
+    }
+    #[cfg(windows)]
+    {
+        let any = std::fs::read_dir(&ctx).is_ok_and(|r| r.flatten().any(|e| e.file_name().to_string_lossy().starts_with("claude-") && e.file_name().to_string_lossy().ends_with(".json")));
+        if !any {
+            return None;
+        }
+        let t = crate::os::procs();
+        let mut level: Vec<u32> = s(pid).parse().into_iter().collect();
+        for _ in 0..3 {
+            let mut next = Vec::new();
+            for &q in &level {
+                for &(k, pp, _) in &t {
+                    if pp != q || k == q {
+                        continue;
+                    }
+                    let f = ctx.join(format!("claude-{k}.json"));
+                    if f.is_file() {
+                        return Some(f);
+                    }
+                    next.push(k);
+                }
+            }
+            level = next;
+        }
+    }
+    None
+}
+/// Claude names a folder's projects/<it>: each character but A-Za-z0-9 a - (kit.ps1: each UTF-16 unit, as Claude Code)
+pub(crate) fn claude_mangle(d: &[u8]) -> B {
+    let mut o = B::new();
+    for c in String::from_utf8_lossy(d).chars() {
+        if c.is_ascii_alphanumeric() {
+            o.push(c as u8);
+        } else {
+            o.extend(std::iter::repeat_n(b'-', c.len_utf16()));
+        }
+    }
+    o
+}
+fn sid_ok(x: &[u8]) -> bool {
+    !x.is_empty() && x.iter().all(|c| c.is_ascii_alphanumeric() || *c == b'_' || *c == b'-')
+}
+/// kit.ps1's Claude-Session: (id, folder, transcript) of the Claude Code in PID, the id checked: what the status line kept;
+/// else ~/.claude/sessions/<pid>.json (older Claude Code); else the daemon's roster (only pid / replPid / sessionId / cwd are
+/// read: it holds tokens too); else the newest transcript of its folder changed since it started
+pub(crate) fn claude_session(pid: &[u8], dir: &[u8]) -> Option<(B, B, B)> {
+    let (mut sid, mut cwd, mut tp) = (B::new(), B::new(), B::new());
+    if let Some(f) = claude_record(pid) {
+        let j = std::fs::read(&f).unwrap_or_default();
+        sid = str_of(b"session", &j);
+        cwd = unjs(&str_of(b"cwd", &j));
+        tp = unjs(&str_of(b"transcript", &j));
+    }
+    let cd = crate::ctx_detail::claude_home();
+    let sf = p(&crate::ctx_detail::join(&crate::ctx_detail::join(&cd, b"sessions"), &cat(&[pid, b".json"])));
+    if sid.is_empty() && sf.is_file() {
+        let j = std::fs::read(&sf).unwrap_or_default();
+        sid = str_of(b"sessionId", &j);
+        cwd = unjs(&str_of(b"cwd", &j));
+    }
+    let rf = p(&crate::ctx_detail::join(&crate::ctx_detail::join(&cd, b"daemon"), b"roster.json"));
+    if sid.is_empty() && rf.is_file() {
+        sid.clear();
+        cwd.clear();
+        let mut w: Vec<(B, Vec<(B, B)>)> = Vec::new();
+        for (k, v) in crate::sh::leaves(&std::fs::read(&rf).unwrap_or_default()) {
+            if k.len() != 3 || k[0] != b"workers" || ![&b"pid"[..], b"replPid", b"sessionId", b"cwd"].contains(&k[2].as_slice()) {
+                continue;
+            }
+            let v = v.strip_prefix(b"\"").unwrap_or(&v);
+            let v = v.strip_suffix(b"\"").unwrap_or(v).to_vec();
+            let i = match w.iter().position(|x| x.0 == k[1]) {
+                Some(i) => i,
+                None => {
+                    w.push((k[1].clone(), Vec::new()));
+                    w.len() - 1
+                }
+            };
+            let e = &mut w[i].1;
+            e.retain(|x| x.0 != k[2]);
+            e.push((k[2].clone(), v));
+        }
+        let get = |e: &[(B, B)], k: &[u8]| e.iter().find(|x| x.0 == k).map_or(B::new(), |x| x.1.clone());
+        if let Some((_, e)) = w.iter().find(|(_, e)| get(e, b"pid") == pid || get(e, b"replPid") == pid) {
+            sid = get(e, b"sessionId");
+            cwd = unjs(&get(e, b"cwd"));
+        }
+    }
+    if cwd.is_empty() {
+        cwd = dir.to_vec();
+    }
+    if sid.is_empty() && !cwd.is_empty() {
+        let d = p(&crate::ctx_detail::join(&crate::ctx_detail::join(&cd, b"projects"), &claude_mangle(&cwd)));
+        if let (Some(st), true) = (crate::ctx_detail::proc_started(pid), d.is_dir()) {
+            let now = std::time::SystemTime::now();
+            let secs = |t: std::time::SystemTime| t.duration_since(std::time::UNIX_EPOCH).map_or(0.0, |x| x.as_secs_f64());
+            let mins = ((secs(now) - st) / 60.0).floor() + 2.0;
+            if let Some(t) = newest_jsonl(&d, |m| ((secs(now) - secs(m)) / 60.0).ceil() < mins) {
+                sid = t.file_stem().map(|x| x.as_encoded_bytes().to_vec()).unwrap_or_default();
+                tp = pb(&t);
+            }
+        }
+    }
+    sid_ok(&sid).then_some((sid, cwd, tp))
+}
+/// the newest *.jsonl right in D whose time OK takes
+pub(crate) fn newest_jsonl(d: &Path, ok: impl Fn(std::time::SystemTime) -> bool) -> Option<PathBuf> {
+    let mut v: Vec<(std::time::SystemTime, PathBuf)> = std::fs::read_dir(d)
+        .ok()?
+        .flatten()
+        .filter(|e| e.file_name().as_encoded_bytes().ends_with(b".jsonl") && e.file_type().is_ok_and(|t| t.is_file()))
+        .filter_map(|e| Some((e.metadata().ok()?.modified().ok()?, e.path())))
+        .filter(|x| ok(x.0))
+        .collect();
+    v.sort_by(|a, b| b.0.cmp(&a.0).then_with(|| a.1.cmp(&b.1)));
+    v.into_iter().next().map(|x| x.1)
+}
+/// kit.ps1's Claude-Where: (id, folder, transcript) (transcript: only one under ~/.claude/projects that is there, else
+/// empty), none when there is no session
+pub(crate) fn claude_where(pid: &[u8], dir: &[u8]) -> Option<(B, B, B)> {
+    let (sid, mut cwd, mut tp) = claude_session(pid, dir)?;
+    if cwd.is_empty() {
+        cwd = dir.to_vec();
+    }
+    let pd = crate::ctx_detail::join(&crate::ctx_detail::claude_home(), b"projects");
+    if !crate::ctx_detail::under(&tp, &pd) || !tp.ends_with(b".jsonl") || !p(&tp).is_file() {
+        tp.clear();
+    }
+    if tp.is_empty() {
+        tp = crate::ctx_detail::join(&crate::ctx_detail::join(&pd, &claude_mangle(&cwd)), &cat(&[&sid, b".jsonl"]));
+    }
+    if !p(&tp).is_file() {
+        tp.clear();
+    }
+    Some((sid, cwd, tp))
+}
+/// That Claude's transcript (kit.ps1's Claude-Ctx): its own session's (claude_where), else the newest of its folder
+/// (projects/<DIR mangled>); none: neither
+pub(crate) fn claude_transcript_of(pid: &[u8], dir: &[u8]) -> Option<PathBuf> {
+    if !pid.is_empty() {
+        if let Some((_, _, t)) = claude_where(pid, dir).filter(|w| !w.2.is_empty()) {
+            return Some(p(&t));
+        }
+    }
+    if dir.is_empty() {
+        return None;
+    }
+    let d = p(&crate::ctx_detail::join(&crate::ctx_detail::join(&crate::ctx_detail::claude_home(), b"projects"), &claude_mangle(dir)));
+    newest_jsonl(&d, |_| true)
+}
+/// claude_ctx from a transcript: its last reply's usage (or what is left after its last compaction)
+pub(crate) fn claude_from_transcript(t: &Path) -> B {
+    let lim = claude_limit(&pb(t));
+    let (b, cut) = ctx_read_lines(t, |b, cut| claude_last_of(b, cut).0 == b"more");
     let (which, line, cb) = claude_last_of(&b, cut);
     let m = str_of(b"model", &line);
     let mut w = setting_window(&m);
@@ -1557,17 +1726,43 @@ fn claude_transcript(pid: &[u8], dir: &[u8]) -> Option<B> {
         w = if big { b"1000000".to_vec() } else if mm.starts_with(b"claude-") || mm.starts_with(b"anthropic/") { b"200000".to_vec() } else { B::new() };
     }
     if which == b"cut" {
-        return Some(ctx_json(b"claude", &num_of(b"postTokens", &cb), &w, b"transcript", &m, lim));
+        return ctx_json(b"claude", &num_of(b"postTokens", &cb), &w, b"transcript", &m, lim);
     }
     if line.is_empty() {
-        return Some(ctx_json(b"claude", b"", b"", b"transcript", b"", lim));
+        return ctx_json(b"claude", b"", b"", b"transcript", b"", lim);
     }
     let j = after_key(b"usage", &line);
     let u = n(&num_of(b"input_tokens", &j)) + n(&num_of(b"cache_creation_input_tokens", &j)) + n(&num_of(b"cache_read_input_tokens", &j));
-    Some(ctx_json(b"claude", (u as i64).to_string().as_bytes(), &w, b"transcript", &m, lim))
+    ctx_json(b"claude", (u as i64).to_string().as_bytes(), &w, b"transcript", &m, lim)
+}
+/// claude_ctx from what the status line kept (ctx/claude-<pid>.json): its numbers, or what is left after a compaction since
+pub(crate) fn claude_status(j: &[u8]) -> B {
+    let u = num_of(b"used", j);
+    let m = str_of(b"model", j);
+    let mut w = setting_window(&m);
+    if w.is_empty() {
+        w = num_of(b"window", j);
+    }
+    let t = str_of(b"transcript", j);
+    let tf = p(&t);
+    let (which, _, cb) = if tf.is_file() { let (b, cut) = tail_lines(&tf, 1048576); claude_last_of(&b, cut) } else { (B::new(), B::new(), B::new()) };
+    if which == b"cut" {
+        ctx_json(b"claude", &num_of(b"postTokens", &cb), &w, b"compacted", &m, claude_limit(&t))
+    } else {
+        ctx_json(b"claude", &u, &w, b"statusline", &m, claude_limit(&t))
+    }
 }
 
-/// kit context --pid PID [--tool T] [--dir D] [--detail [--fresh]]; 3: bash's (another user's agent, a detail to work out)
+/// kit context's words wrong: Windows, kit.ps1's usage (exit 1); unix: bash's
+fn context_use() -> i32 {
+    if cfg!(windows) {
+        put(true, "kit: 用法：kit context --pid <pid> [--tool claude|codex|omp] [--dir 資料夾] [--detail [--fresh]]\n".as_bytes());
+        return 1;
+    }
+    fallback("context-other")
+}
+/// kit context --pid PID [--tool T] [--dir D] [--detail [--fresh]]; 3 (unix): bash's (another user's agent, a detail to work
+/// out, a Claude with neither status line numbers nor its sessions file); Windows: all of it here (ctx_detail)
 pub fn context_main(args: &[B]) -> i32 {
     crate::sh::json_out(true); // (Windows: its JSON ends in LF, as kit.ps1's)
     let (mut pid, mut tool, mut dir, mut detail, mut fresh) = (B::new(), B::new(), B::new(), false, false);
@@ -1586,12 +1781,12 @@ pub fn context_main(args: &[B]) -> i32 {
             }
             b"--detail" => detail = true,
             b"--fresh" => fresh = true,
-            _ => return fallback("context-other"),
+            _ => return context_use(),
         }
         i += 1;
     }
     if !digits(&pid) {
-        return fallback("context-other");
+        return context_use();
     }
     if tool.is_empty() {
         tool = guess_tool(&pid);
@@ -1601,6 +1796,7 @@ pub fn context_main(args: &[B]) -> i32 {
         b"pi" => tool = b"omp".to_vec(),
         _ => {}
     }
+    #[cfg(unix)] // (Windows: kit.ps1's Other-User says none there)
     if pid != b"1" && !other_user(&pid).is_empty() {
         return fallback("context-other");
     }
@@ -1619,6 +1815,10 @@ pub fn context_main(args: &[B]) -> i32 {
         let _ = std::fs::remove_file(&x);
     }
     let pk = if tool == b"claude" { claude_parked(&pid) } else { pid.clone() };
+    #[cfg(windows)]
+    if detail {
+        return crate::ctx_detail::detail(&pk, &tool, &dir(), fresh);
+    }
     if detail {
         // ctx_detail: the one kept a minute (KIT_CTX_DETAIL_TTL), else worked out (bash's)
         let ttl: i64 = s(&env("KIT_CTX_DETAIL_TTL")).parse().unwrap_or(60);
@@ -1637,40 +1837,21 @@ pub fn context_main(args: &[B]) -> i32 {
         return fallback("context-other");
     }
     let out = match tool.as_slice() {
-        b"claude" => {
-            let f = ctx.join(format!("claude-{}.json", s(&pk)));
-            match std::fs::read(&f) {
-                Ok(j) => {
-                    let j = chomp(j);
-                    let u = num_of(b"used", &j);
-                    let m = str_of(b"model", &j);
-                    let mut w = setting_window(&m);
-                    if w.is_empty() {
-                        w = num_of(b"window", &j);
-                    }
-                    let t = str_of(b"transcript", &j);
-                    let tf = p(&t);
-                    let (which, _, cb) = if tf.is_file() { let (b, cut) = tail_lines(&tf, 1048576); claude_last_of(&b, cut) } else { (B::new(), B::new(), B::new()) };
-                    if which == b"cut" {
-                        ctx_json(b"claude", &num_of(b"postTokens", &cb), &w, b"compacted", &m, claude_limit(&t))
-                    } else {
-                        ctx_json(b"claude", &u, &w, b"statusline", &m, claude_limit(&t))
-                    }
-                }
-                Err(_) => match claude_transcript(&pk, &dir()) {
-                    Some(o) => o,
-                    None => return fallback("context-other"), // (the daemon's roster, the folder's newest transcript: bash's)
-                },
-            }
-        }
+        #[cfg(windows)]
+        b"claude" => crate::ctx_detail::claude_ctx(&pk, &dir()),
+        #[cfg(unix)]
+        b"claude" => match std::fs::read(ctx.join(format!("claude-{}.json", s(&pk)))) {
+            Ok(j) => claude_status(&chomp(j)),
+            Err(_) => match claude_transcript(&pk, &dir()) {
+                Some(o) => o,
+                None => return fallback("context-other"), // (the daemon's roster, the folder's newest transcript: bash's)
+            },
+        },
         b"codex" => codex_ctx(&dir(), &pk),
         b"omp" => {
             let now = Sh::new(Kit::from_env().conf).now();
             match crate::open::omp_session(&p(&omp_dir()), &pk, &dir(), now) {
-                Some(f) if f.is_file() => {
-                    let (u, w, m) = omp_nums(&f);
-                    ctx_json(b"omp", &u, &w, b"session", &m, None)
-                }
+                Some(f) if f.is_file() => omp_ctx_json(&f),
                 _ => ctx_json(b"omp", b"", b"", b"", b"", None),
             }
         }
