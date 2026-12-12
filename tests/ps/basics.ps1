@@ -110,6 +110,11 @@ $M = "$H/.config/agentkit/machine.yaml"; $m0 = ReadT $M; W $M ($m0 -replace '(?m
 Kit sync
 Check 'a skill named ..\x, ../x or x.: not found, nothing copied out of the skills folder' { -not (Test-Path "$H/.claude/out1") -and $out.Contains('skill ..\out1 not found') -and $out.Contains('skill ../out1 not found') -and $out.Contains('skill gerrit-workflow. not found') }
 W $M $m0; Remove-Item -Recurse -Force "$TEAM/out1"
+# state.tsv with such a name (kit put none there): kit sync --force neither deletes nor moves the folder beside skills/
+$SF = "$H/.config/agentkit/state.tsv"; $s0 = ReadT $SF; W "$H/.claude/out2/keep.txt" "mine`n"; [IO.File]::AppendAllText($SF, "skill`t../out2`t1`n")
+Kit sync --force   # (a copy changed by hand: --force moves it to the backups, drop)
+Check 'state.tsv: a skill named ../x is not removed (said), the folder beside skills/ kept' { (Test-Path "$H/.claude/out2/keep.txt") -and $out.Contains('state.tsv 裡的 skill「../out2」不是 skill 的名字') }
+W $SF $s0; Remove-Item -Recurse -Force "$H/.claude/out2"
 
 # ---------- list ----------
 Kit list

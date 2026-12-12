@@ -722,10 +722,12 @@ function Item-Src([string]$kind, [string]$name) { # the first source folder that
     foreach ($d in Src-Dirs) { if (Test-Path -LiteralPath (Item-Path $d $kind $name) -PathType Leaf) { return $d } }
     $null
 }
-function Find-Item([string]$kind, [string]$name) { # path in the first source that has it
-    # (a name that reaches out of the kind's folder: none, as unix/kit's find_item; on Windows \ is a separator too, and a . or
-    # blank at the end is dropped (x. is x): kit sync deletes "$dir\$n")
-    if ($name -cin '', '.', '..' -or $name.Contains('/') -or ($OnWindows -and ($name.Contains('\') -or $name -match '[. ]\z'))) { return $null }
+function Name-Out([string]$n) { # a name that reaches out of its kind's folder (kit sync deletes "$dir\$n"), as unix/kit's find_item and
+    # kit-rs's name_out: empty, . or .., a /; on Windows a \ too, and a . or blank at its end (Windows drops them: x. is x)
+    $n -cin '', '.', '..' -or $n.Contains('/') -or ($OnWindows -and ($n.Contains('\') -or $n -match '[. ]\z'))
+}
+function Find-Item([string]$kind, [string]$name) { # path in the first source that has it (none for Name-Out's)
+    if (Name-Out $name) { return $null }
     foreach ($d in Src-Dirs) { $p = Item-Path $d $kind $name; if (Test-Path -LiteralPath $p -PathType Leaf) { return $p } }
     $null
 }
@@ -1782,6 +1784,7 @@ function Sync-Skills([string]$dir, [string]$kind, $names) { # copy wanted skills
     if ($names.Count -gt 0) { Ensure-Dir $dir }
     foreach ($r in @(Skills-Plan $dir $kind $names)) {
         $n = $r.n; $dst = Join-Path $dir $n
+        if ($r.a -cin 'remove', 'drop' -and (Name-Out $n)) { Warn "state.tsv 裡的 skill「$n」不是 skill 的名字（$(if ($OnWindows) { '空的、.、..、有 / 或 \、結尾是 . 或空白' } else { '空的、.、.. 或有 /' })），沒有刪（$dir）"; continue }   # (never find_item's: Remove-Retry would reach out of the skills folder)
         if ($r.a -ne 'foreign' -and $r.a -ne 'missing' -and $null -ne (State-Get 'skipped' $dst)) { State-Del 'skipped' $dst }
         switch ($r.a) {
             'missing' { Warn "skill $n not found in any source" }
