@@ -11,7 +11,7 @@ fn copy(a: &Path, b: &Path) {
     std::fs::create_dir_all(b).unwrap();
     for e in std::fs::read_dir(a).unwrap().flatten() {
         let (p, q) = (e.path(), b.join(e.file_name()));
-        if p.is_dir() { copy(&p, &q) } else { drop(std::fs::copy(&p, &q).unwrap()) }
+        if p.is_dir() { copy(&p, &q) } else { std::fs::copy(&p, &q).unwrap(); }
     }
 }
 /// a ver line's time out: [dir:…:]ver TAB item TAB hash TIME …
