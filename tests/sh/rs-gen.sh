@@ -112,6 +112,7 @@ printf 'name: team\ncollect_sources: [file://%s/up, "file://%s/nothere/"]\n' "$P
   printf 'whole\tfile://%s/up\t.\t-\t%s\tMIT\t2026-01-01\n' "$P" "$V1"
   printf 'gone\tfile://%s/nothere/x\tx\t-\tabc\tMIT\t2026-01-01\n' "$P"
   printf 'na\thttps://example.com/x/y\tx\t-\tabc\tMIT\t2026-01-01\n'
+  printf 'evil\tfile://%s/up\tskills/foo\t-\t--output=%s/pwned-o\tMIT\t2026-01-01\n' "$P" "$P"   # (a commit git would take as an option: not asked)
   printf '\n'
   printf 'last\tfile://%s/up\tskills/foo\t-\t%s\tMIT\t2026-01-01' "$P" "$V1"; } > "$TS/third_party.lock"
 printf 'name: plain\nmaintainers: [someone-else]\n' > "$PS/kit.yaml"; printf 'x\tfile://%s/up\tskills/foo\t-\t%s\n' "$P" "$V1" > "$PS/third_party.lock"
@@ -309,4 +310,5 @@ check "kit used by kit-rs: a plugin's skill, MCP servers (plugin_kit-mcp off)" '
 check "kit files (codex) by kit-rs: patches, FileChange items, patch_apply events" 'printf "%s" "$z" | grep -qF "$PTP/cx/m.txt" && printf "%s" "$z" | grep -qF "$PTP/cx/p.txt" && printf "%s" "$z" | grep -qF "\"path\": \"$PTP/cx/new.txt\", \"tag\": \"write\""'
 w=$(kr outdated); oj=$(kr outdated --json)
 check "kit outdated by kit-rs: new, changed elsewhere, a tag, gone (its .git off: allowed), not in collect_sources; the last line with no new line not read" 'printf "%s" "$w" | grep -q "^  foo：有新版本 " && printf "%s" "$w" | grep -q "^  bar：最新（原作者改的是 repo 裡別的地方" && printf "%s" "$w" | grep -q "^kit: baz：連不到 " && printf "%s" "$w" | grep -q "^  tagged：最新（" && printf "%s" "$w" | grep -q "^  whole：有新版本" && printf "%s" "$w" | grep -q "^kit: gone：連不到 " && printf "%s" "$w" | grep -qF "kit: na：example.com/x/y 已經不在 collect_sources" && ! printf "%s" "$w" | grep -q last && printf "%s" "$oj" | grep -qF "\"name\": \"na\", \"url\": \"https://example.com/x/y\", \"path\": \"x\", \"ref\": \"\", \"commit\": \"abc\", \"now\": \"\", \"state\": \"skipped\""'
+check "kit outdated by kit-rs: a lock commit starting with - (git would take it as an option): not asked, said; --json: skipped" 'printf "%s" "$w" | grep -qF "kit: evil：third_party.lock 的網址或 commit 不能用" && printf "%s" "$oj" | grep -q "\"name\": \"evil\".*\"state\": \"skipped\"" && [ ! -e "$P/pwned-o" ]'
 finish

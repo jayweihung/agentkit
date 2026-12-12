@@ -977,14 +977,23 @@ fn tool_ok_name(n: &[u8]) -> bool {
 fn bin_ok(n: &[u8]) -> bool {
     !n.is_empty() && n[0].is_ascii_alphanumeric() && n.iter().all(|c| c.is_ascii_alphanumeric() || b"._+-".contains(c))
 }
-/// pkg_ok MANAGER PACKAGE : a plain package name for that manager
-fn pkg_ok(m: &[u8], p: &[u8]) -> bool {
-    let p = if m == b"scoop" && (p.starts_with(b"main/") || p.starts_with(b"extras/") || p.starts_with(b"versions/")) { &p[p.iter().position(|&c| c == b'/').unwrap_or(0) + 1..] } else { p };
-    if p.is_empty() || !p[0].is_ascii_alphanumeric() {
-        return false;
+
+/// pkg_ok MANAGER PACKAGE : a plain package name for that manager (brew: @ too; scoop: main/, extras/, versions/ before it)
+pub(crate) fn pkg_ok(m: &[u8], p: &[u8]) -> bool {
+    let mut p = p;
+    if m == b"scoop" {
+        for b in [&b"main/"[..], b"extras/", b"versions/"] {
+            if let Some(r) = p.strip_prefix(b) {
+                p = r;
+                break;
+            }
+        }
+    }
+    if p.is_empty() || !p[0].is_ascii_alphanumeric() || (m == b"apt" && (p.ends_with(b"-") || p.ends_with(b"+"))) {
+        return false; // (apt-get install -y foo- removes foo, as root)
     }
     let extra: &[u8] = if m == b"brew" { b"@._+-" } else { b"._+-" };
-    p.iter().all(|c| c.is_ascii_alphanumeric() || extra.contains(c))
+    p.iter().all(|&c| c.is_ascii_alphanumeric() || extra.contains(&c))
 }
 
 #[cfg(unix)]
@@ -1285,6 +1294,42 @@ impl Outd {
         }
         Some(false)
     }
+    /// outdated_ok URL COMMIT DIR : a lock line git may be asked about: neither starts with - (an option to git ls-remote,
+    /// fetch), a host DIR allows (its own allowed_hosts, else every source's and its; git's insteadOf too). None: bash's way
+    fn ok(&mut self, url: &[u8], sha: &[u8], d: &[u8]) -> Option<bool> {
+        if url.starts_with(b"-") || sha.starts_with(b"-") {
+            return Some(false);
+        }
+        if !crate::check::is_url(url) {
+            return Some(true);
+        }
+        let nf = |l: &B| l.iter().any(|c| !b" \t".contains(c));
+        let mut raw: Vec<B> = self.ck.yget(&cat(&[d, b"/kit.yaml"]), b"allowed_hosts").into_iter().filter(nf).collect();
+        if raw.is_empty() {
+            let mut ds = if self.ck.machine.is_file() { self.ck.src_dirs_pub().ok()? } else { Vec::new() };
+            ds.push(d.to_vec());
+            for x in ds {
+                raw.extend(self.ck.yget(&cat(&[&x, b"/kit.yaml"]), b"allowed_hosts"));
+            }
+        }
+        if !self.ck.err.is_empty() {
+            return None;
+        }
+        let mut hosts: Vec<B> = Vec::new();
+        for l in raw.join(&b'\n').split(|&c| c == b'\n').map(|l| l.to_ascii_lowercase()) {
+            if nf(&l) && !hosts.contains(&l) {
+                hosts.push(l);
+            }
+        }
+        if hosts.is_empty() {
+            return Some(true);
+        }
+        if !(url.len() >= 8 && url[..8].eq_ignore_ascii_case(b"file:///")) && !hosts.contains(&url_host(url)) {
+            return Some(false);
+        }
+        let real = self.git(&["ls-remote".as_ref(), "--get-url".as_ref(), bp(url).as_os_str()]).map(|o| chomp(o.stdout)).unwrap_or_default();
+        Some(real.is_empty() || real == url || !crate::check::is_url(&real) || hosts.contains(&url_host(&real)))
+    }
     /// remote_sha_once URL REF
     fn remote(&mut self, url: &[u8], r: &[u8]) -> B {
         if let Some(v) = self.shas.get(&(url.to_vec(), r.to_vec())) {
@@ -1324,6 +1369,9 @@ impl Outd {
     }
     /// same_tree URL OLD NOW PATH : PATH and the license files at the top the same in both commits
     fn same_tree(&self, url: &[u8], old: &[u8], now: &[u8], path: &[u8]) -> bool {
+        if [url, old, now].iter().any(|x| x.starts_with(b"-")) {
+            return false; // (git fetch would take it as an option)
+        }
         let g = self.tmp.join(crate::list::cksum(url).0.to_string());
         let gs = g.as_os_str();
         let ok = |o: Option<std::process::Output>| o.is_some_and(|o| o.status.success());
@@ -1504,6 +1552,11 @@ fn outdated_text(o: &mut Outd, dir: &[u8]) -> i32 {
             err.extend_from_slice(&cat(&[b"kit: ", n, "：".as_bytes(), &url_id(url), " 已經不在 collect_sources，不檢查\n".as_bytes()]));
             continue;
         }
+        let Some(ok) = o.ok(url, sha, dir) else { return fallback("outdated-odd") };
+        if !ok {
+            err.extend_from_slice(&cat(&[b"kit: ", n, "：third_party.lock 的網址或 commit 不能用（以 - 開頭，或主機不在允許的清單），不檢查\n".as_bytes()]));
+            continue;
+        }
         let rr: &[u8] = if r == b"-" { b"" } else { r };
         let now = o.remote(url, rr);
         if now.is_empty() {
@@ -1566,7 +1619,11 @@ fn outdated_json(o: &mut Outd, one: Option<B>) -> i32 {
             }
             let rr: &[u8] = if r == b"-" { b"" } else { r };
             let mut now = B::new();
-            let st: &[u8] = match o.allowed(url, &d) {
+            let ok = match o.allowed(url, &d) {
+                Some(true) => o.ok(url, sha, &d),
+                x => x,
+            };
+            let st: &[u8] = match ok {
                 None => return fallback("outdated-odd"),
                 Some(false) => b"skipped",
                 Some(true) => {
@@ -1610,6 +1667,6 @@ mod t {
         assert_eq!(super::url_id(b"https://u@git.example.org/a/b.git/"), b"git.example.org/a/b");
         assert_eq!(super::url_id(b"git@git.example.org:a/b.git"), b"git.example.org/a/b");
         assert_eq!(super::url_id(b"file:///tmp/up"), b"/tmp/up");
-        assert!(super::pkg_ok(b"brew", b"node@20") && !super::pkg_ok(b"apt", b"node@20") && super::pkg_ok(b"scoop", b"extras/x") && !super::pkg_ok(b"brew", b"u/t/x"));
+        assert!(pkg_ok(b"brew", b"node@20") && !pkg_ok(b"apt", b"node@20") && pkg_ok(b"scoop", b"extras/x") && !pkg_ok(b"brew", b"u/t/x"));
     }
 }

@@ -175,23 +175,7 @@ fn ok_name(n: &[u8]) -> bool {
 fn bin_ok(b: &[u8]) -> bool {
     !b.is_empty() && b[0].is_ascii_alphanumeric() && b.iter().all(|&c| c.is_ascii_alphanumeric() || b"._+-".contains(&c))
 }
-/// pkg_ok MANAGER PACKAGE : a plain package name for that manager (brew: @ too; scoop: main/, extras/, versions/ before it)
-fn pkg_ok(m: &[u8], p: &[u8]) -> bool {
-    let mut p = p;
-    if m == b"scoop" {
-        for b in [&b"main/"[..], b"extras/", b"versions/"] {
-            if let Some(r) = p.strip_prefix(b) {
-                p = r;
-                break;
-            }
-        }
-    }
-    if p.is_empty() || !p[0].is_ascii_alphanumeric() || (m == b"apt" && (p.ends_with(b"-") || p.ends_with(b"+"))) {
-        return false; // (apt-get install -y foo- removes foo, as root)
-    }
-    let extra: &[u8] = if m == b"brew" { b"@._+-" } else { b"._+-" };
-    p.iter().all(|&c| c.is_ascii_alphanumeric() || extra.contains(&c))
-}
+use crate::gen::pkg_ok;
 /// KIT_PROBE_WAIT (5): a number sleep takes as bash's does; None: one bash's sleep reads its own way
 fn probe_wait() -> Option<f64> {
     let w = env("KIT_PROBE_WAIT");
