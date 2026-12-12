@@ -101,7 +101,7 @@ Kit new rule linked --from "$T/linked.md" --to $LW
 Check 'kit new --from through a link: remembered under the folder with links resolved' { (ReadT $LS).Contains("from`trule:linked@$DWP`t") }
 W $LS ((ReadT $LS).Replace("from`trule:linked@$DWP`t", "from`trule:linked@$LW`t"))
 W "$T/linked.md" "Linked, newer.`n"
-Kit update rule linked --from "$T/linked.md" --to $LW
+Kit update rule linked --from "$T/linked.md" --to $LW; if ($rc -ne 0) { [Console]::WriteLine("  update ($rc): $out") }
 Check 'upgrade: kit update finds what kit new remembered under the link' { (ReadT $LS).Contains("from`trule:linked@$LW`t") -and $rc -eq 0 -and (ReadT "$DW/rules/linked.md").Contains('Linked, newer') }
 Remove-Item -Force "$DW/rules/linked.md"
 Set-Home $hSave

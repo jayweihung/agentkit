@@ -35,17 +35,19 @@ Own 'tab list, kit not set up' $true { $rc -eq 1 -and $out -ceq 'kit: 還沒設�
 Own 'tab list --json, kit not set up' $false { $rc -eq 1 -and $out -ceq '{"error": {"code": "not_init", "message": "還沒設定：先打  kit init <網址或資料夾>"}}' } tab list --json
 if ($null -eq $keep) { Remove-Item env:AGENTKIT_CONFIG } else { $env:AGENTKIT_CONFIG = $keep }
 # ---------- agents, agent ----------
+# (the odd inputs below: kit-rs.exe's own words since agents, describe and new are kit-rs's alone (d702df4f: their bash went, so no
+# fallback code is said for them any more), exit 1, nothing written)
 Own 'agents --json' $false { $rc -eq 0 -and $out -cmatch "^\{`n  `"kit`": `"$Ver`",`n  `"tools`": \[`"claude`"" -and $out.Contains('{"name": "gerrit", "description": "Gerrit helper", "source": "team"') } agents --json
 Own 'agents --open --json' $false { $rc -eq 0 -and $out.StartsWith('{') } agents --open --json
 $G = "$TEAM/agents/gerrit.md"; $g0 = ReadT $G
-Own 'agent add skill: a \ in its name, not taken' $true { (Odd 'agents-odd') -and (ReadT $G) -ceq $g0 } agent gerrit add skill 'x\y'
+Own 'agent add skill: a \ in its name, not taken' $true { $rc -eq 1 -and $out -ceq 'kit: 找不到 skill:x\y（kit 的來源裡沒有）' -and (ReadT $G) -ceq $g0 } agent gerrit add skill 'x\y'
 Own 'agent add skill (written)' $true { $rc -eq 0 -and $out.Contains('agent gerrit：加上 skill:gerrit-workflow') -and (ReadT $G).Contains('skills: [gerrit-review, gerrit-workflow]') } agent gerrit add skill gerrit-workflow
 W $G $g0
 # ---------- describe ----------
 $DZ = "$TEAM/descriptions-zh.txt"
 Own 'describe (written)' $true { $rc -eq 0 -and $out.StartsWith('已寫好 skill:gerrit-review 的中文說明') -and (ReadT $DZ) -cmatch "^skill:gerrit-review`t[^`t]+`t審查一個變更`n\z" } describe skill gerrit-review '審查一個變更'
 Remove-Item -LiteralPath $DZ; [void](New-Item -ItemType Directory -Path $DZ)
-Own 'describe: descriptions-zh.txt a folder, not taken' $true { (Odd 'describe-odd') -and @(Get-ChildItem -LiteralPath $DZ).Count -eq 0 } describe skill gerrit-review 'x'
+Own 'describe: descriptions-zh.txt a folder, not taken' $true { $rc -eq 1 -and $out.StartsWith('kit: ') -and $out.EndsWith('\descriptions-zh.txt 不是檔案，或讀不到') -and @(Get-ChildItem -LiteralPath $DZ).Count -eq 0 } describe skill gerrit-review 'x'
 Remove-Item -LiteralPath $DZ
 Own 'describe --todo' $true { $rc -eq 0 -and $out.Contains("skill:gerrit-review`treview a change") } describe --todo
 # ---------- new mcp --config (mcp.awk's reading in kit-rs.exe) ----------
@@ -65,7 +67,7 @@ W "$T/p.toml" "[mcp_servers.ww]`nurl = `"https://h.example/mcp`"`nbearer_token_e
 Own 'new mcp --config (config.toml, --look)' $false { $rc -eq 0 -and $out.Contains('"name": "ww"') -and $out.Contains('"type": "http"') -and $out.Contains('headers:\n  Authorization: \"Bearer ${WW_TOKEN}\"\n') } new mcp --config "$T/p.toml" --to team --look
 W "$T/bad.toml" "[[x]]`n"
 Own 'new mcp --config: a config.toml it cannot read' $true { $rc -eq 1 -and $out -ceq 'kit: config.toml 的 [[ ]] kit 看不懂' -and -not (Test-Path -LiteralPath "$TEAM/mcp/x.yaml") } new mcp --config "$T/bad.toml" --to team
-Own 'new: --look taken as --from''s value, not taken' $false { $rc -eq 1 -and $out.Contains('"code": "odd"') -and -not (Test-Path -LiteralPath "$TEAM/skills/zz") } new skill zz --from --look
+Own 'new: --look taken as --from''s value, not taken' $false { $rc -eq 1 -and $out -ceq '{"error": {"code": "usage", "message": "--look 前面那個選項少了它的值"}}' -and -not (Test-Path -LiteralPath "$TEAM/skills/zz") } new skill zz --from --look
 # ---------- tools (Windows' recipes, --version read) ----------
 $FB = Join-Path $T 'fakebin'; W "$FB/frob.cmd" "@echo frob version 2.5.1`r`n"
 W "$TEAM/tools/frob.yaml" "name: frob`ninstall:`n  windows: [winget Frob.Frob, scoop frob]`n  linux: [apt frob]`n"
