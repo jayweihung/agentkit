@@ -51,7 +51,7 @@ if ($env:KIT_RS -and $env:KIT_RS -cne 'off' -and -not $env:KIT_RS_CHECK -and (Te
 }
 function Rs-Hands($a) { $n = @($a).Count; $j = @($a) -join "`t"   # (as kit.ps1's)
     ($n -ge 2 -and $a[0] -ceq 'task' -and $a[1] -cin 'list', 'show', 'mine', 'act', 'say', 'set', 'new', 'sendcheck') -or $j -ceq "task`tstopcheck`t--json" -or $j -ceq "pending`t--json" -or ($n -ge 2 -and $a[0] -ceq 'channel' -and $a[1] -cin 'list', 'show') -or ($n -ge 2 -and $a[0] -ceq 'pending' -and $a[1] -cin 'add', 'done') -or ($n -ge 1 -and $a[0] -ceq 'event') -or
-    ($n -ge 1 -and $a[0] -cin 'statusline', 'subagent-hook') -or $j -ceq "sync`t--hook" }
+    ($n -ge 1 -and $a[0] -cin 'statusline', 'subagent-hook', 'note', 'context') -or $j -ceq "sync`t--hook" }
 function Rs-Run([bool]$err, $a) { # kit-rs.exe A (its env as kit.cmd sets it): $true when it did it (out, rc set), $false when it said 3
     $a = @($a | ForEach-Object { [string]$_ })
     if (-not ($script:RsExe -and $Kit -ceq $script:RepoKit -and (Rs-Hands $a))) { return $false }

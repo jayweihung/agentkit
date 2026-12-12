@@ -75,6 +75,9 @@ fn ago(now: i64, at: &[u8]) -> String {
 }
 /// pid_alive: every process ps lists (another user's too)
 fn live_pids() -> Vec<B> {
+    #[cfg(windows)]
+    return crate::os::procs().into_iter().map(|x| x.0.to_string().into_bytes()).collect(); // (no ps there: kit.ps1's Proc-Alive, every account's)
+    #[cfg(unix)]
     cmd_out("ps", &["-A", "-o", "pid="]).unwrap_or_default().split(|&c| c == b'\n').map(|l| crate::awk::words(l).concat()).filter(|x| !x.is_empty()).collect()
 }
 fn num_key(p: &[u8]) -> B {

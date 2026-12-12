@@ -814,6 +814,9 @@ pub fn handoff_main() -> i32 {
 
 /// agent_guess's tool: TOOL, else from the process's command (claude|codex|omp)
 pub(crate) fn guess_tool(pid: &[u8]) -> B {
+    #[cfg(windows)]
+    let a = crate::sh::ps_table().into_iter().find(|x| x.0.to_string().as_bytes() == pid).map_or(B::new(), |x| cat(&[&x.2, b" ", &x.3]));
+    #[cfg(unix)]
     let a = cmd_out("ps", &["-o", "args=", "-p", &s(pid)]).unwrap_or_default();
     let w: Vec<&[u8]> = a.split(|c| matches!(c, b' ' | b'\t' | b'\n')).filter(|w| !w.is_empty()).collect();
     let w1 = w.first().copied().unwrap_or(b"");
@@ -861,6 +864,9 @@ pub(crate) fn other_user(top: &[u8]) -> B {
     B::new()
 }
 fn alive(p: &[u8]) -> bool {
+    if cfg!(windows) {
+        return crate::pending::alive(p); // (no kill there: kit.ps1's Proc-Alive)
+    }
     Command::new("kill").arg("-0").arg(s(p)).stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null()).status().is_ok_and(|x| x.success())
 }
 /// claude_parked PID : the worker of the background job a front end shows, else PID
@@ -880,7 +886,8 @@ fn claude_parked(pid: &[u8]) -> B {
         }
         let w = pb(&f.with_extension(""));
         let w = w[w.iter().rposition(|&c| c == b'/').map_or(0, |i| i + 1)..].to_vec();
-        return if digits(&w) && cmd_out("ps", &["-p", &s(&w)]).is_some() { w } else { pid.to_vec() };
+        let up = if cfg!(windows) { crate::pending::alive(&w) } else { cmd_out("ps", &["-p", &s(&w)]).is_some() };
+        return if digits(&w) && up { w } else { pid.to_vec() };
     }
     pid.to_vec()
 }
@@ -1225,6 +1232,7 @@ fn claude_transcript(pid: &[u8], dir: &[u8]) -> Option<B> {
 
 /// kit context --pid PID [--tool T] [--dir D] [--detail [--fresh]]; 3: bash's (omp, another user's agent, a detail to work out)
 pub fn context_main(args: &[B]) -> i32 {
+    crate::sh::json_out(true); // (Windows: its JSON ends in LF, as kit.ps1's)
     let (mut pid, mut tool, mut dir, mut detail, mut fresh) = (B::new(), B::new(), B::new(), false, false);
     let mut i = 0;
     while i < args.len() {

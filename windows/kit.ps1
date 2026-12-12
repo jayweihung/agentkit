@@ -13236,7 +13236,7 @@ kit - 管理 AI 寫程式工具的 rule、skill、MCP 和 agent
 $cmd = if ($args.Count -gt 0) { [string]$args[0] } else { '' }
 $rest = if ($args.Count -gt 1) { @($args[1..($args.Count - 1)]) } else { @() }
 # kit task list|show|mine|act|say|set|new ..., kit task stopcheck --json, kit pending --json, kit pending add|done ..., kit event ...,
-# kit channel list|show ..., kit statusline, subagent-hook, sync --hook, task sendcheck (#291; the same in
+# kit channel list|show ..., kit statusline, subagent-hook, sync --hook, task sendcheck, note, context (#291; the same in
 # kit.cmd, the sh kit install.ps1 writes, tests/lib.ps1): kit-rs.exe of this commit does them (next to kit.ps1, put there
 # by kit self-update; tests: KIT_RS), as unix/kit hands them to kit-rs. Not there, not this commit's, or it said 3 (cards
 # on another machine, no tab here): kit.ps1's own below. KIT_RS=off: never. Not handoff-hook (kit.cmd's only): kit-rs says 3 to an
@@ -13244,7 +13244,7 @@ $rest = if ($args.Count -gt 1) { @($args[1..($args.Count - 1)]) } else { @() }
 $rsa = @($args | ForEach-Object { [string]$_ })
 function Rs-Hands($a) { $n = @($a).Count; $j = @($a) -join "`t"
     ($n -ge 2 -and $a[0] -ceq 'task' -and $a[1] -cin 'list', 'show', 'mine', 'act', 'say', 'set', 'new', 'sendcheck') -or $j -ceq "task`tstopcheck`t--json" -or $j -ceq "pending`t--json" -or ($n -ge 2 -and $a[0] -ceq 'channel' -and $a[1] -cin 'list', 'show') -or ($n -ge 2 -and $a[0] -ceq 'pending' -and $a[1] -cin 'add', 'done') -or ($n -ge 1 -and $a[0] -ceq 'event') -or
-    ($n -ge 1 -and $a[0] -cin 'statusline', 'subagent-hook') -or $j -ceq "sync`t--hook" }
+    ($n -ge 1 -and $a[0] -cin 'statusline', 'subagent-hook', 'note', 'context') -or $j -ceq "sync`t--hook" }
 if ($env:KIT_RS -cne 'off' -and -not $env:KIT_RS_CHECK -and (Rs-Hands $rsa)) {
     $rsb = if ($env:KIT_RS) { $env:KIT_RS } else { Join-Path $KitLib 'kit-rs.exe' }
     $rsf = Join-Path $KitLib '.rev'
