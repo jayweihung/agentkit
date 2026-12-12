@@ -435,14 +435,15 @@ x=$(pa "$RS" --auto --to x); y=$(gold pa off --auto --to x)
 check "kit push --auto --to: kit-rs says how to use it, as bash" '[ "$x" = "$y" ] && ! grep -q "push --auto" "$T/pa.fall"'
 [ -z "${KIT_RS_LOG:-}" ] || cat "$T/pa.fall" >> "$KIT_RS_LOG"
 
-# ---------- kit sync --hook (rs/src/sync.rs): nothing to sync (synced in the last 10 minutes, not set up): kit-rs; a sync due: bash ----------
+# ---------- kit sync --hook (rs/src/sync.rs): nothing to sync (synced in the last 10 minutes, not set up): kit-rs; a sync due: kit-rs
+# starts it in the background (unix/kit sync --hook-run: kit-rs's kit sync) ----------
 SY="$T/syconf"; mkdir -p "$SY/tabs/t9"; : > "$T/sy.fall"; printf 'tool\tclaude\npid\t1\n' > "$SY/tabs/t9/tab.tsv"
 sy() { ( cd "$T" && printf '{"session_id":"s-1","source":"startup"}' | AGENTKIT_CONFIG=$SY KIT_RS=$1 KIT_RS_LOG=$T/sy.fall KIT_TAB=t9 KIT_TRANSCRIPT_CHECK=1 "$KIT" sync --hook 2>&1; echo ".$?" ); }
 er=0; x=$(sy "$RS"); y=$(gold sy off); [ "$x" = "$y" ] || er=$((er + 1))
 printf 'sources: []\n' > "$SY/machine.yaml"; touch "$SY/last-sync"; x=$(sy "$RS"); y=$(gold sy off); [ "$x" = "$y" ] || er=$((er + 1))
 check "kit sync --hook: not set up, synced just now: kit-rs, the same as bash (nothing said, exit 0)" '[ $er = 0 ] && [ "$x" = ".0" ] && [ ! -s "$T/sy.fall" ]'
-touch -t 202001010000 "$SY/last-sync"; x=$(sy "$RS"); sleep 1; rmdir "$SY/sync.lock" 2>/dev/null
-check "kit sync --hook: a sync due: kit-rs says 3 (sync), bash starts it" '[ "$x" = ".0" ] && grep -q "^sync" "$T/sy.fall" && [ -n "$(find "$SY/last-sync" -mmin -5)" ]'
+touch -t 202001010000 "$SY/last-sync"; x=$(sy "$RS"); for i in $(seq 60); do [ ! -d "$SY/sync.lock" ] && grep -q "^== " "$SY/sync.log" 2>/dev/null && break; sleep 0.5; done
+check "kit sync --hook: a sync due: kit-rs takes the lock, touches last-sync and starts kit sync in the background (kit-rs's, never bash's), its words in sync.log, the lock given back" '[ "$x" = ".0" ] && [ ! -s "$T/sy.fall" ] && [ -n "$(find "$SY/last-sync" -mmin -5)" ] && [ ! -d "$SY/sync.lock" ] && grep -q "^== 20" "$SY/sync.log"'
 [ -z "${KIT_RS_LOG:-}" ] || cat "$T/sy.fall" >> "$KIT_RS_LOG"
 
 # ---------- kit list, the text one (rs/src/list.rs on rs/src/items.rs: available, wanted, required, find_item, state.tsv) ----------
@@ -964,13 +965,13 @@ for step in 1 2 3 4 5 6; do
         3) for w in $WB; do printf 'rule:r2\n' > "$DR/$w/d1/.agentkit"; done;;
         4) for w in $WB; do rm -f "$DR/$w/d1/.agentkit"; done;;
         5) for w in $WB; do printf 'rule:r2\nskill:-x\n' > "$DR/$w/d1/.agentkit"; printf '%s\n%s\n' "$DR/$w/d1" "$DR/$w/d2" > "$DR/$w/conf/dirs"; done;;   # (a name starting with -: kit-rs's, grep -- both ways)
-        6) for w in $WB; do printf 'rule:r2\nskill:g*zz\n' > "$DR/$w/d1/.agentkit"; done;; esac   # (a name bash's for would glob: bash's, [sync-odd])
+        6) for w in $WB; do printf 'rule:r2\nskill:g*zz\n' > "$DR/$w/d1/.agentkit"; done;; esac   # (a name bash's for would glob: bash's, all of kit sync, [sync-odd])
     x=$(dr r "$RS" | sed 's/kit-mcp-[0-9a-f]*/kit-mcp-X/g'); y=$(gold dr b off | sed 's/kit-mcp-[0-9a-f]*/kit-mcp-X/g'); yf=$(gold drf b); all="$all$x"
     [ "$x" = "$y" ] && [ "$(drf r)" = "$yf" ] || { er=$((er + 1)); printf '  kit sync folders step %s:\n' $step; diff <(printf '%s\n' "$y" "$yf") <(printf '%s\n' "$x" "$(drf r)") | head -40; }
     [ $step != 1 ] || grep -q 'mcp__plugin_kit-mcp-' "$DR/r/d1/.claude/settings.local.json" || { er=$((er + 1)); echo "  step 1: no deny rule for the folder's MCP plugin"; }
 done
 grep -q "沒做完\|當掉了" <<< "$all" && { er=$((er + 1)); echo "  kit-rs said 4 or crashed"; }
-check "kit sync: folders with their own by kit-rs (sync-dir), the same as bash's (kit's MCP plugin and the team's denies there, Claude too old: allowed and trusted, taken out, the folder gone, a placed agent made plain, a name starting with -; one bash would glob: given back to bash)" '[ $er = 0 ] && ! grep -v "^sync-odd	" "$T/dr.fall" | grep -q "^sync-" && grep -q "^sync-odd	" "$T/dr.fall" && ( for w in "不再是 agent ag" "→ claude（kit 的外掛 kit-mcp-" "Claude 信任這個資料夾了" "plugin p1 → claude"; do grep -qF "$w" <<< "$all" || exit 1; done )'
+check "kit sync: folders with their own by kit-rs (sync-dir), the same as bash's (kit's MCP plugin and the team's denies there, Claude too old: allowed and trusted, taken out, the folder gone, a placed agent made plain, a name starting with -; one bash would glob: given back to bash, all of kit sync)" '[ $er = 0 ] && ! grep -v "^sync-odd	" "$T/dr.fall" | grep -q "^sync-" && [ "$(grep -c "^sync-odd	sync$" "$T/dr.fall")" = 1 ] && ( for w in "不再是 agent ag" "→ claude（kit 的外掛 kit-mcp-" "Claude 信任這個資料夾了" "plugin p1 → claude"; do grep -qF "$w" <<< "$all" || exit 1; done )'
 # kit-rs killed after its N-th file in a folder: bash does the folder again; its deny rules never less than bash's, the file JSON.
 # (Killed after .mcp.json was written but before state.tsv says the server is kit's: bash and kit-rs take it as yours from then
 # on, kit's plugin for the folder not installed: then only that plugin's forms of the rules may be missing, never wider.)
@@ -984,5 +985,48 @@ for n in 1 2 3 4 5 6 8; do
 done
 check "kit sync: kit-rs killed after its N-th file in a folder (N 1 to 8): bash does it again, the folder's deny rules never less than bash's, settings.local.json JSON, then and after the next kit sync" '[ $er = 0 ] && [ $nn -ge 3 ]'
 [ -z "${KIT_RS_LOG:-}" ] || cat "$T/dr.fall" >> "$KIT_RS_LOG"
+
+# ---------- kit sync itself (rs/src/sync_run.rs): its words (usage, --only, not set up, --json, --no-tell), --dry-run's copy and list,
+# --expect, the folders gone from the list; a source fetched that bash would read its own way: bash does the rest (exit 4) ----------
+SW="$T/sw"; mkdir -p "$SW/src/rules" "$SW/src/skills/s1" "$SW/inc/rules" "$SW/inc/agents"; : > "$T/sw.fall"; echo r > "$SW/src/rules/r.md"
+printf -- '---\nname: s1\ndescription: d\n---\n' > "$SW/src/skills/s1/SKILL.md"; printf 'name: sw\nrequired:\n  rules: [r]\n  skills: [s1]\n' > "$SW/src/kit.yaml"
+echo g > "$SW/inc/rules/g*zz.md"; printf -- '---\nname: ag\nrules: [g*zz]\n---\nbody\n' > "$SW/inc/agents/ag.md"; printf 'name: inc\n' > "$SW/inc/kit.yaml"
+for w in $WB; do mkdir -p "$SW/$w/home/.claude" "$SW/$w/conf" "$SW/$w/gone" "$SW/$w/d" "$SW/$w/c0"; printf 'sources:\n  - %s\n' "$SW/src" > "$SW/$w/conf/machine.yaml"
+    printf '%s\n\n%s\n' "$SW/$w/gone" "$SW/$w/none" > "$SW/$w/conf/dirs"; done
+sw() { ( cd "$T" && HOME=$SW/$1/home AGENTKIT_CONFIG=$SW/$1/$2 KIT_RS=$3 KIT_RS_LOG=$T/sw.fall "$KIT" sync "${@:4}" 2>&1; echo ".$?" ) | sed "s#$SW/$1#W#g; s#sw/$1/#W/#g; s/雜湊：[0-9]*/雜湊：H/; s/--expect [0-9]*/--expect H/"; }   # (the list's hash: of the paths, W's own)
+swf() { ( cd "$SW/$1" && cat conf/dirs d/.agentkit; ls -R home/.claude d; grep -v 'ver	\|^seen	' conf/state.tsv ) 2>&1 | sed "s#$SW/$1#W#g"; }
+er=0; all=
+while IFS='|' read -r c a; do
+    x=$(sw r "$c" "$RS" $a); y=$(gold sw b "$c" off $a); yf=$(gold swf b); all="$all$x"
+    [ "$x" = "$y" ] && [ "$(swf r)" = "$yf" ] || { er=$((er + 1)); printf '  kit sync %s (%s):\n' "$a" "$c"; diff <(printf '%s\n' "$y" "$yf") <(printf '%s\n' "$x" "$(swf r)") | head -20; }
+done <<'EOF'
+c0|
+c0|--json
+c0|--only rule:r
+conf|--bogus
+conf|--only
+conf|--only rule
+conf|--only x:y
+conf|--only rule:ghost
+conf|--force --only rule:r
+conf|--expect
+conf|--dry-run --expect 1
+conf|--json --bogus
+conf|--dry-run
+conf|--force --dry-run --json
+conf|--expect 1
+conf|--only rule:r --json
+conf|--json
+conf|--no-tell
+conf|
+EOF
+x=$( cd "$T" && HOME=$SW/r/home AGENTKIT_CONFIG=$SW/r/conf KIT_RS=$RS "$KIT" sync --dry-run | sed -n 's/.*--expect \([0-9]*\)（.*/\1/p'); y=$(sw r conf "$RS" --expect "$x")
+[ -n "$x" ] && [ "$(tail -n 1 <<< "$y")" = .0 ] || { er=$((er + 1)); echo "  --expect the --dry-run's hash: $y"; }
+c=$(grep -c . "$T/sw.fall")
+for w in $WB; do printf 'agent:ag\n' > "$SW/$w/d/.agentkit"; printf '%s\n' "$SW/$w/d" >> "$SW/$w/conf/dirs"; printf 'name: sw\ninclude: [%s]\nrequired:\n  rules: [r]\n' "$SW/inc" > "$SW/src/kit.yaml"; done
+x=$(sw r conf "$RS"); y=$(gold sw b conf off); yf=$(gold swf b); all="$all$x"
+[ "$x" = "$y" ] && [ "$(swf r)" = "$yf" ] || { er=$((er + 1)); echo "  a source added that bash reads its own way:"; diff <(printf '%s\n' "$y" "$yf") <(printf '%s\n' "$x" "$(swf r)") | head -20; }
+check "kit sync by kit-rs, the same as bash's: usage, --only, not set up, --json, --dry-run (a copy of the sources), --expect, the folders gone from the list; a source fetched bash reads its own way: bash does the rest after it (4), the source added said once" '[ $er = 0 ] && [ "$c" = 0 ] && [ "$(grep -c "^sync-odd	sync$" "$T/sw.fall")" = 1 ] && [ "$(grep -c "加了來源" <<< "$x")" = 1 ] && grep -q "清單的雜湊" <<< "$all" && grep -q "不一樣了" <<< "$all" && grep -q "{\"kit\": " <<< "$all" && ! grep -q "W/gone" "$SW/r/conf/dirs"'
+[ -z "${KIT_RS_LOG:-}" ] || cat "$T/sw.fall" >> "$KIT_RS_LOG"
 
 finish

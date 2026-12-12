@@ -29,13 +29,13 @@ fn os(b: &[u8]) -> std::ffi::OsString {
     std::ffi::OsStr::from_bytes(b).to_os_string()
 }
 /// say : its words on stdout (--json: stderr, as json_mode's fd 1), not with QUIET
-fn say(json: bool, m: &[u8]) {
+pub(crate) fn say(json: bool, m: &[u8]) {
     if env("QUIET").is_empty() {
         put(json, &cat(&[m, b"\n"]));
     }
 }
 /// die, die_c : "kit: M" on stderr, --json: {"error": …} on stdout; exit 1
-fn die(json: bool, code: &str, m: &[u8]) -> i32 {
+pub(crate) fn die(json: bool, code: &str, m: &[u8]) -> i32 {
     put(true, &cat(&[b"kit: ", m, b"\n"]));
     if json {
         let j = crate::sh::json_s;
@@ -49,7 +49,7 @@ fn odd_word(x: &[u8]) -> bool {
 }
 
 /// sync.lock, as unix/kit takes it before kit init, add, rm (given back when kit-rs ends: bash's on_exit)
-struct Lock(Option<PathBuf>);
+pub(crate) struct Lock(Option<PathBuf>);
 impl Drop for Lock {
     fn drop(&mut self) {
         if let Some(l) = self.0.take() {
@@ -57,7 +57,7 @@ impl Drop for Lock {
         }
     }
 }
-fn lock(json: bool) -> Result<Lock, i32> {
+pub(crate) fn lock(json: bool) -> Result<Lock, i32> {
     let conf = crate::Kit::from_env().conf;
     match crate::agents::take_lock(&conf) {
         Ok(l) => Ok(Lock(l)),
@@ -85,6 +85,8 @@ fn done(o: std::process::Output) -> Result<B, i32> {
 pub(crate) struct Parts {
     /// --json: their stdout to stderr (json_mode's fd 1)
     pub json: bool,
+    /// what unix/kit's rs_sync gives each part besides (kit sync's ALL, ONLY, FORCE)
+    pub vars: Vec<(&'static str, B)>,
 }
 impl Parts {
     /// one part; IN: its stdin (bash's <<< "$x": x and a new line), else this one's; CAP: its stdout taken ($(…)); Err: not done (4)
@@ -92,6 +94,9 @@ impl Parts {
         let me = std::env::current_exe().map_err(|_| 4)?;
         let mut c = Command::new(me);
         c.args(a.iter().map(|x| os(x))).env("FORCE", "");
+        for (k, v) in &self.vars {
+            c.env(k, os(v));
+        }
         for (k, v) in envs {
             c.env(k, os(v));
         }
@@ -186,7 +191,7 @@ pub fn init_main(a: &[B]) -> i32 {
         return die(false, "error", &cat(&["沒辦法寫 ".as_bytes(), &machine]));
     }
     let ks = { let x = env("AGENTKIT_SOURCES"); if x.is_empty() { cat(&[&env("HOME"), b"/agentkit"]) } else { x } };
-    let parts = Parts { json: false };
+    let parts = Parts { json: false, vars: Vec::new() };
     // rs_fetch: 0 done; 5: it stopped kit (said); else bash's (the whole of kit init again)
     let me = match std::env::current_exe() { Ok(m) => m, Err(_) => return 4 };
     let f = Command::new(me).arg("sync-fetch").env("KIT_INIT", "1").env("JSON_OUT", "").env("KIT_RS_SRC", os(&ks)).env("KIT_RS_MACHINE", os(&machine))
@@ -419,7 +424,7 @@ pub fn add_rm_main(cmd: &[u8], raw: &[B]) -> i32 {
     if !KINDS.contains(&k.as_slice()) {
         return die(json, "error", "種類只能是 rule、skill、mcp、plugin".as_bytes());
     }
-    let parts = Parts { json };
+    let parts = Parts { json, vars: Vec::new() };
     let c = match dir.filter(|d| !d.is_empty()) {
         Some(d) => dir_add_rm(json, &parts, verb, d, root, k, &names[0]),
         None => acct_add_rm(json, &parts, &mut ck, verb, &conf, &machine, k, names),
@@ -580,7 +585,7 @@ fn dir_add_rm(json: bool, parts: &Parts, verb: &[u8], d: &[u8], root: Option<B>,
 
 // ---------- tell_after: each open agent here told what the change means for it ----------
 /// tell_ver : state.tsv's ver lines (the account's and each folder's), "KIND TAB NAME TAB VALUE"
-fn tell_ver(conf: &[u8]) -> Vec<B> {
+pub(crate) fn tell_ver(conf: &[u8]) -> Vec<B> {
     let d = std::fs::read(crate::sh::p(&cat(&[conf, b"/state.tsv"]))).unwrap_or_default();
     let mut o = Vec::new();
     for l in crate::sync_files::records(&d) {
@@ -663,7 +668,7 @@ fn list(v: &[B]) -> B {
 }
 
 /// tell_after add|rm (TELL_BEFORE: BEFORE): who is told what, kit pending relaunch or relaunch.tsv; --json: who was told
-fn tell_after(json: bool, tell: bool, verb: &[u8], conf: &[u8], before: &[B]) {
+pub(crate) fn tell_after(json: bool, tell: bool, verb: &[u8], conf: &[u8], before: &[B]) {
     let rows = tell_rows(before, &tell_ver(conf));
     let kc = crate::Kit::from_env();
     let sh = crate::sh::Sh::new(kc.conf.clone());

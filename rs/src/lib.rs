@@ -50,6 +50,8 @@ pub mod tabs;
 pub mod agents;
 pub mod open;
 pub mod sync;
+#[cfg(unix)]
+pub mod sync_run;
 pub mod sync_dirs;
 pub mod sync_ver;
 pub mod sync_blocks;

@@ -158,7 +158,11 @@ fn main() {
         std::process::exit(kit_rs::json::main(&raw[1..])); // unix/json.awk's reading, printing and ops (json.rs), for the tests and kit-rs itself
     }
     if !raw.is_empty() && raw[0] == b"sync" {
-        std::process::exit(kit_rs::sync::hook_main(&raw[1..])); // kit sync --hook with nothing to sync (sync.rs); 3: bash's
+        #[cfg(unix)]
+        if raw.get(1).is_none_or(|x| x != b"--hook") {
+            std::process::exit(kit_rs::sync_run::main(&raw[1..])); // kit sync, handed over at the top of unix/kit (sync_run.rs); 3, 4: bash's
+        }
+        std::process::exit(kit_rs::sync::hook_main(&raw[1..])); // kit sync --hook (sync.rs): a sync due started in the background; Windows: kit.ps1's
     }
     #[cfg(unix)]
     if !raw.is_empty() && matches!(raw[0].as_slice(), b"diff" | b"update") {

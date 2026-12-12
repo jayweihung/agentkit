@@ -1,6 +1,7 @@
-//! kit sync --hook (Claude's SessionStart hook, sync_hook) when there is nothing to sync: synced in the last 10 minutes (or not
-//! set up). The warning when this Claude saves no transcript (transcript_check), its session in its tab (tab_session), Herdr told
-//! it is idle (herdr_state idle), as unix/kit does them. A sync due: exit 3 before anything, unix/kit does it all.
+//! kit sync --hook (Claude's SessionStart hook, sync_hook): the warning when this Claude saves no transcript (transcript_check),
+//! its session in its tab (tab_session), Herdr told it is idle (herdr_state idle), as unix/kit does them; a sync due (not synced
+//! in the last 10 minutes): kit's lock taken, last-sync touched, and unix/kit's kit sync --hook-run started in the background
+//! (sync_run.rs: kit-rs's), its words in sync.log. Windows: a sync due is kit.ps1's (exit 3 before anything).
 use crate::card::B;
 use crate::sh::{cmd_out, proc_env, proc_ppid, Sh};
 use std::path::Path;
@@ -195,16 +196,49 @@ fn older_10min(p: &Path, now: f64) -> bool {
 pub fn hook_main(a: &[B]) -> i32 {
     let k = crate::Kit::from_env();
     if a.first().map(|x| x.as_slice()) != Some(b"--hook") {
-        return crate::task_w::fallback("sync");
+        return crate::task_w::fallback("sync-odd");
     }
     let stamp = k.conf.join("last-sync");
-    let set_up = k.conf.join("machine.yaml").is_file();
-    if set_up && !(stamp.is_file() && !older_10min(&stamp, k.now)) {
-        return crate::task_w::fallback("sync"); // (a sync due: unix/kit's, all of it)
+    let due = k.conf.join("machine.yaml").is_file() && !(stamp.is_file() && !older_10min(&stamp, k.now));
+    if due && (cfg!(windows) || a.len() > 1) {
+        return crate::task_w::fallback(if cfg!(windows) { "win-sync" } else { "sync-odd" }); // (kit.ps1's; words after --hook: bash's)
     }
     transcript_check();
     tab_session(&Sh::new(k.conf.clone()));
+    if due {
+        start_bg(&k);
+    }
     0
+}
+
+/// sync_hook's background sync: kit's lock (none: another sync is running), last-sync touched, sync.log kept short, then
+/// unix/kit sync --hook-run in the background, its words in sync.log after a "== time" line
+fn start_bg(k: &crate::Kit) {
+    let (lock, log) = (k.conf.join("sync.lock"), k.conf.join("sync.log"));
+    if lock.is_dir() && older_10min(&lock, k.now) {
+        let _ = std::fs::remove_dir(&lock);
+    }
+    if std::fs::create_dir(&lock).is_err() {
+        return;
+    }
+    let _ = std::fs::OpenOptions::new().create(true).append(true).open(k.conf.join("last-sync")).and_then(|f| f.set_modified(std::time::SystemTime::now()));
+    if std::fs::metadata(&log).is_ok_and(|m| m.is_file() && m.len() > 100000) {
+        let _ = std::fs::rename(&log, k.conf.join("sync.log.old"));
+    }
+    let sh = std::env::var_os("KIT_RS_SH").filter(|v| !v.is_empty());
+    let started = sh.zip(std::fs::OpenOptions::new().create(true).append(true).open(&log).ok()).is_some_and(|(sh, mut f)| {
+        use std::io::Write;
+        let d = cmd_out("date", &["+%Y-%m-%d %H:%M:%S"]).unwrap_or_default();
+        let _ = f.write_all(&[b"== ".as_slice(), &d, b"\n"].concat());
+        let Ok(e) = f.try_clone() else { return false };
+        let here = std::env::current_dir().unwrap_or_default();
+        std::process::Command::new(sh).args(["sync", "--hook-run"]).stdin(std::process::Stdio::null()).stdout(f).stderr(e)
+            .env("KIT_LOCKED", "1").env("KIT_HOOK_DIR", here).env("GIT_HTTP_LOW_SPEED_LIMIT", "1000").env("GIT_HTTP_LOW_SPEED_TIME", "20").env("NO_NAG", "1")
+            .spawn().is_ok()
+    });
+    if !started {
+        let _ = std::fs::remove_dir(&lock);
+    }
 }
 
 /// kit-rs sync-want : unix/kit's wanted (required, then added but not removed), a line each; 3: bash's (a yaml error: bash says it)

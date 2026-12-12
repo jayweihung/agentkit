@@ -95,6 +95,17 @@ case ${1:-}:${KIT_RS:-}:${KIT_RS_CHECK:-}:${KIT_RS_BACK:-} in
             [ -n "$RS_C" ] && [ "$("$RS_BIN" --commit 2>/dev/null)" = "$RS_C" ] && KIT_RS_SH=$0 KIT_RS_LIB=$KIT_LIB KIT_RS_BASH=$BASH exec "$RS_BIN" "$@";;
 esac
 unset KIT_RS_BACK
+# kit sync (#291, sync_run.rs; not --hook: above) the same way, not with KIT_RS_CHECK: its words and errors straight out, tell_after
+# too; 3 (nothing written or said): bash does all of it; 4 (the sources fetched, nothing else done): bash does the rest (RS_SYNC,
+# cmd_sync). sync --hook-run: the background sync kit-rs's sync --hook started (its lock taken there; bash's: given back at the end)
+RS_SYNC=
+case ${1:-}:${2:-}:${KIT_RS:-}:${KIT_RS_CHECK:-} in
+    *:*:off:*|*:*:*:?*|sync:--hook:*) ;;
+    sync:*) RS_BIN=${KIT_RS:-$KIT_LIB/kit-rs}
+        [ -x "$RS_BIN" ] && { RS_C=$(cat "$KIT_LIB/.rev" 2>/dev/null) || RS_C=$(git -C "$KIT_LIB" rev-parse HEAD 2>/dev/null); } &&
+            [ -n "$RS_C" ] && [ "$("$RS_BIN" --commit 2>/dev/null)" = "$RS_C" ] || RS_BIN=
+        if [ -n "$RS_BIN" ]; then KIT_RS_SH=$0 "$RS_BIN" "$@"; RS_C=$?; rs_unlock $RS_C; [ $RS_C = 3 ] || [ $RS_C = 4 ] || exit $RS_C; RS_SYNC=$RS_C; fi;;
+esac
 KIT_VERSION=$(cat "$KIT_LIB/VERSION" 2>/dev/null || cat "$KIT_LIB/../VERSION" 2>/dev/null || echo dev)
 # what programs read (kit api): MAJOR.MINOR; MAJOR +1 when something changes incompatibly, MINOR +1 when fields or
 # commands are added. kit.ps1 has the same.
@@ -7524,6 +7535,7 @@ cmd_sync() { # kit sync [--force] [--dry-run | --expect HASH]
     need_init
     local s dry=${1:-} expect=${2:-}
     [ "$dry" = dry ] && dry_sources
+    [ "$RS_SYNC" = 4 ] ||   # (kit-rs's kit sync fetched them already, sync_run.rs)
     rs_fetch || { while IFS= read -r s; do [ -z "$s" ] || fetch_source "$s"; done <<< "$(m_sources)"; add_includes; }   # kit-rs's (sync_src.rs, #291); 1: bash's
     [ "$dry" = dry ] && { KIT_RS_SRC=$KIT_SRC KIT_RS_MACHINE=$MACHINE rs_sync sync-plan || sync_dry_run; return 0; }   # kit-rs's (sync_plan.rs, #291); 1: bash's
     if [ -n "$expect" ] && [ "$(KIT_RS_SRC=$KIT_SRC KIT_RS_MACHINE=$MACHINE rs_sync sync-plan --hash || plan_hash "$(plan_all)")" != "$expect" ]; then
@@ -11080,6 +11092,7 @@ case ${1:-} in
     init)      shift; cmd_init "$@";;
     sync)      shift
                [ "${1:-}" = --hook ] && { sync_hook; cmd_sync; exit 0; }
+               [ "${1:-}" = --hook-run ] && { KIT_LOCK_MINE=1; cmd_sync; tell_after sync; exit 0; }   # (kit-rs's sync --hook started it, KIT_LOCKED: its lock, given back at the end)
                dry=; expect=
                while [ $# -gt 0 ]; do
                    case $1 in
