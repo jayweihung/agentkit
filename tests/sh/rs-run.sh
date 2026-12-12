@@ -111,7 +111,7 @@ STEPS=(
 # (env -i: kit's own KIT_* of tests/lib.sh, a PATH of the system's; this pid in the state as @PID@)
 # (named: not KIT_GOLD, KIT_TEST_KEEP, KIT_TEST_SIGINT, KIT_RS_BUILT, which differ from run to run and the tool logs its env;
 # KIT_RS_AS_BASH as tests/run.sh sets it here)
-KENV=(KIT_RS_AS_BASH=1); for x in KIT_TAB_PARENTS KIT_TRANSCRIPT_CHECK KIT_PROC_TOP KIT_PUSH_AUTO KIT_PS_RS; do [ -z "${!x+1}" ] || KENV+=("$x=${!x}"); done
+KENV=(KIT_RS_AS_BASH=1); for x in KIT_TAB_PARENTS KIT_TRANSCRIPT_CHECK KIT_PROC_TOP KIT_PUSH_AUTO; do [ -z "${!x+1}" ] || KENV+=("$x=${!x}"); done
 SYSP="$T/stubhc:/usr/local/bin:/usr/bin:/bin"; GSUB+=(PID "$$"); U0=$(id -un)
 SIGPIPE="perl -e \$SIG{PIPE}=q(DEFAULT);exec(@ARGV)||die"
 norm() { # norm DIR : pids, kit-run.XXXXXX, times made the same, kit-codex.XXXXXX left out
