@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 . "$(dirname "$0")/../lib.sh"
-# ---------- kit-rs (#291): kit init, kit add leave the very bytes bash leaves ----------
+# ---------- kit-rs (#291): kit init, kit add, kit rm leave the very bytes bash leaves ----------
 # kit-rs built here (or $KIT_RS); no cargo: skipped. Each step twice from the same state, through unix/kit: bash alone (KIT_RS=off)
 # and with kit-rs (handed over first): their stdout, stderr, exit code and the whole state folder (kit's own, the sources and the
 # home the tools read) the same, state.tsv's times aside (when each file was written), and the kit pending questions (bash
@@ -86,7 +86,26 @@ STEPS=(
 "HC=1|add|rule|r3"
 "HC=1|add|--dir|$P/work/w1|mcp|m1|--json"
 "HC=1;TELL_TIER=now|add|rule|r1"
-"DEPS=1|add|skill|s3"
+"DEPS=1;SNAP=1|add|skill|s3"
+"-|rm"
+"-|rm|rule"
+"-|rm|rule|r1"
+"-|rm|skill|s2"
+"-|remove|skill|s3|--json"
+"-|rm|skill|nosuch"
+"-|rm|mcp|m1"
+"-|rm|mcp|m1"
+"-|rm|mcp|m1|--json"
+"-|rm|--dir|$P/work/w1|mcp|m1"
+"-|rm|--dir|$P/work/w1|mcp|m1"
+"HC=1|rm|rule|r3"
+"HC=1|rm|plugin|p1|--json"
+"HC=1;QUIET=1|rm|--dir|$P/work/w1|rule|r2"
+"-|rm|--dir|$P/work/w1/sub|plugin|p1"
+"-|rm|--dir|$P/work/w1|skill|s2"
+"-|rm|--tab|t1|rule|r1"
+"-|rm|rule skill|x"
+"RM=conf/machine.yaml|rm|rule|r2"
 )
 # (a run started with SIGPIPE ignored: bash then says "write error: Broken pipe" where src_dirs | head stops early; kit runs with it as usual)
 SIGPIPE=; ! command -v perl >/dev/null 2>&1 || SIGPIPE="perl -e \$SIG{PIPE}=q(DEFAULT);exec(@ARGV)||die"
@@ -96,7 +115,7 @@ runk() { # runk MODE ENVS ARGS... : one step on a copy of $SR at $P (MODE b: bas
     rm -rf "$P"; cp -R "$SR" "$P"
     for x in ${ev[@]+"${ev[@]}"}; do case $x in RM=*) rm -f "$P/${x#RM=}";; CD=*) cd="$P/${x#CD=}";; HC=*) path="$HB:$path";; DEPS=*) mkdir -p "$P/conf/mcp-deps/m1";;
         PLACED=*) printf 'agent:ag\nrule:r2\n' > "$P/work/w2/.agentkit"; echo "$P/work/w2" >> "$P/conf/dirs";; esac; done
-    local ee=(); for x in ${ev[@]+"${ev[@]}"}; do case $x in RM=*|CD=*|HC=*|PLACED=*|DEPS=*) ;; *) ee+=("$x");; esac; done
+    local ee=(); for x in ${ev[@]+"${ev[@]}"}; do case $x in RM=*|CD=*|HC=*|PLACED=*|DEPS=*|SNAP=*) ;; *) ee+=("$x");; esac; done
     ( cd "$cd" && env -u KIT_TAB -u HC_TERMINAL_ID ${ee[@]+"${ee[@]}"} HC_P="$P" HC_FP=$$ HOME="$P/home" AGENTKIT_CONFIG="$P/conf" AGENTKIT_SOURCES="$P/kitsrc" PATH="$path" \
         KIT_RS=$( [ $m = b ] && echo off || echo "$F/kit-rs") $SIGPIPE "$KIT" "$@" > "$T/o.$m" 2> "$T/e.$m"; echo $? > "$T/c.$m" )
     # (state.tsv's times: when each file was written)
@@ -115,12 +134,15 @@ for st in "${STEPS[@]}"; do
     fi
     for x in ${e//;/ }; do case $x in RM=*) x=${x#*=}; [ ! -e "$SR/$x" ] || cp -p "$SR/$x" "$T/s.b/$x";; DEPS=*) rm -r "$T/s.b/conf/mcp-deps";; PLACED=*) rm -rf "$T/s.b/work/w2"; mkdir "$T/s.b/work/w2"; cp -p "$SR/conf/dirs" "$T/s.b/conf/dirs";; esac; done   # (not left for the next steps)
     rm -rf "$SR"; mv "$T/s.b" "$SR"
+    case ";$e;" in *";SNAP=1;"*) cp -R "$SR" "$T/snap";; esac   # (what kit add left, for the checks below)
 done
 n3=$(awk '($1 == 3 || $1 == 4) && $2 ~ /^(init|add|rm|remove)$/' "$T/rs-exit" | wc -l | tr -d ' ')
-echo "kit-rs init, add: ${#STEPS[@]} steps against bash, $nd differ; kit-rs said 3 or 4 to $n3: $(awk '($1 == 3 || $1 == 4) && $2 ~ /^(init|add|rm|remove)$/ { printf "%s%s %s %s", (n++ ? ", " : ""), $1, $2, $3 }' "$T/rs-exit")"
-check "kit init, add: kit-rs the bytes bash leaves (out, err, exit, the state and the home; ${#STEPS[@]} steps, $nd differ)" '[ $nd = 0 ]'
-check "kit-rs did them itself (but --approvals, a name with a /, --tab, kit place's folder, TELL_TIER: bash's; a part of kit sync bash's: 4, bash again)" '[ "$n3" = 8 ] && [ "$(grep -cE "^[0-9]+ (init|add)( |$)" "$T/rs-exit")" = ${#STEPS[@]} ]'
+echo "kit-rs init, add, rm: ${#STEPS[@]} steps against bash, $nd differ; kit-rs said 3 or 4 to $n3: $(awk '($1 == 3 || $1 == 4) && $2 ~ /^(init|add|rm|remove)$/ { printf "%s%s %s %s", (n++ ? ", " : ""), $1, $2, $3 }' "$T/rs-exit")"
+check "kit init, add, rm: kit-rs the bytes bash leaves (out, err, exit, the state and the home; ${#STEPS[@]} steps, $nd differ)" '[ $nd = 0 ]'
+check "kit-rs did them itself (but --approvals, a name with a /, --tab, kit place's folder, TELL_TIER: bash's; a part of kit sync bash's: 4, bash again)" '[ "$n3" = 10 ] && [ "$(grep -cE "^[0-9]+ (init|add|rm|remove)( |$)" "$T/rs-exit")" = ${#STEPS[@]} ]'
 check "kit init by kit-rs: the source, its rule in CLAUDE.md, all seen" 'grep -q "^  - $P/src/team$" "$SR/conf/machine.yaml" && grep -q "r1.md" "$SR/home/.claude/CLAUDE.md" && grep -q "^seen	agent:ag	1$" "$SR/conf/state.tsv"'
-check "kit add by kit-rs: the account's (machine.yaml), a folder's (.agentkit, the list of folders)" 'grep -q "^added: \[rule:r2, skill:s1, skill:s2, mcp:m1, rule:r1, plugin:p1, mcp:m2, rule:r3, skill:s3\]$" "$SR/conf/machine.yaml" && [ "$(grep -v "^#" "$SR/work/w1/.agentkit" | paste -sd " " -)" = "rule:r2 plugin:p1 skill:s2 mcp:m1" ] && [ "$(cat "$SR/conf/dirs")" = "$P/work/w1" ] || { cat "$SR/conf/machine.yaml" "$SR/work/w1/.agentkit" "$SR/conf/dirs"; false; }'
-check "kit add by kit-rs: the open agents told (hc send), relaunch.tsv" 'grep -q "^send --json --queue --key reload t2 /reload-plugins$" "$SR/hc.log" && grep -q "^send --json --queue --key reload:kit 剛把規則 r3 加到整個帳號" "$SR/hc.log" && grep -q "^t1	claude	MCP	$$$" "$SR/conf/relaunch.tsv"'
+check "kit add by kit-rs: the account's (machine.yaml), a folder's (.agentkit, the list of folders)" 'grep -q "^added: \[rule:r2, skill:s1, skill:s2, mcp:m1, rule:r1, plugin:p1, mcp:m2, rule:r3, skill:s3\]$" "$T/snap/conf/machine.yaml" && [ "$(grep -v "^#" "$T/snap/work/w1/.agentkit" | paste -sd " " -)" = "rule:r2 plugin:p1 skill:s2 mcp:m1" ] && [ "$(cat "$T/snap/conf/dirs")" = "$P/work/w1" ] || { cat "$T/snap/conf/machine.yaml" "$T/snap/work/w1/.agentkit" "$T/snap/conf/dirs"; false; }'
+check "kit add by kit-rs: the open agents told (hc send), relaunch.tsv" 'grep -q "^send --json --queue --key reload t2 /reload-plugins$" "$T/snap/hc.log" && grep -q "^send --json --queue --key reload:kit 剛把規則 r3 加到整個帳號" "$T/snap/hc.log" && grep -q "^t1	claude	MCP	$$$" "$T/snap/conf/relaunch.tsv"'
+check "kit rm by kit-rs: the account's (machine.yaml's removed), the folder's (its .agentkit and the list gone, nothing left)" 'grep -q "^removed: \[skill:s2, skill:s3, mcp:m1, rule:r3, plugin:p1\]" "$SR/conf/machine.yaml" && [ ! -e "$SR/work/w1/.agentkit" ] && [ ! -e "$SR/conf/dirs" ] || { cat "$SR/conf/machine.yaml"; false; }'
+check "kit rm by kit-rs: the open agents told what is gone" 'grep -q "^send --json --queue --key reload:kit 剛從整個帳號拿掉規則 r3：之後不用再照它做 t1 " "$SR/hc.log"'
 finish
