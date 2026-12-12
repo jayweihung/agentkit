@@ -8,6 +8,9 @@
 # the signed list (forged, another key, older, stale, swapped after its check, no line for kit), the version that needs
 # kit-rs, and kit-rs's own (another commit, sha256 not the record's, not in kit-rs.git, says another commit, no kit-rs for
 # this machine). kit-rs built here (or $KIT_RS); no cargo: skipped.
+# Bash's side of each case (self-update, approve, export-self) is kept in tests/gold/rs-sec/ (lib.sh's gold, #357), not run:
+# KIT_GOLD=update makes it again (unix/kit changed since: red). kit-rs's side runs first: the commits (this run's paths and
+# keys in them), kit-rs's fakes' sha256, approve's signature and kit.ps1's cksum taken out as @Cn@, @KSn@, @SIG@, @PS1@.
 RSD="$HERE/../rs"
 REV=$(cat "$HERE/../unix/.rev" 2>/dev/null || git -C "$HERE/.." rev-parse HEAD)
 if [ -n "${KIT_RS:-}" ] && [ -x "$KIT_RS" ]; then RS=$KIT_RS
@@ -16,7 +19,7 @@ elif command -v cargo >/dev/null 2>&1; then
     ( cd "$RSD" && CARGO_HOME=${CARGO_HOME:-$RH/.cargo} RUSTUP_HOME=${RUSTUP_HOME:-$RH/.rustup} KIT_COMMIT=$REV cargo build --release -q -j 2 ) || { echo "FAIL: kit-rs did not build"; fail=$((fail + 1)); finish; exit; }
     RS="$RSD/target/release/kit-rs"
 else echo "kit-rs: no cargo here: skipped"; finish; exit; fi
-unset KIT_RS KIT_RS_CHECK
+unset KIT_RS KIT_RS_CHECK; umask 022   # (the modes are in the gold: the same on every machine)
 case $(uname -s)-$(uname -m) in Linux-x86_64) RP=linux-x86_64;; Darwin-arm64) RP=darwin-aarch64;; *) echo "kit-rs: no kit-rs for this machine: skipped"; finish; exit;; esac
 
 export GIT_AUTHOR_DATE='1700000000 +0000' GIT_COMMITTER_DATE='1700000000 +0000' GIT_AUTHOR_NAME=t GIT_AUTHOR_EMAIL=t@t GIT_COMMITTER_NAME=t GIT_COMMITTER_EMAIL=t@t
@@ -54,7 +57,7 @@ v2() { perl -pi -e "s/^KIT_NEEDS_RS=.*/KIT_NEEDS_RS=${1:-1}/" "$P/w/agentkit/uni
 # krs COMMIT [SAYS] [SUM] : ~/src/kit-rs.git's kit-rs: COMMIT, kit-rs-<this machine> saying SAYS (COMMIT), SHA256SUMS with SUM
 # (its sha256; none: no line); NOFILE=1: no kit-rs-<this machine> in it
 krs() { local d="$P/krs"; rm -rf "$d"; mkdir -p "$d"; echo "$1" > "$d/COMMIT"
-    printf '#!/bin/sh\necho %s\n' "${2:-$1}" > "$d/kit-rs-$RP"; chmod 755 "$d/kit-rs-$RP"; KS=$(s256 "$d/kit-rs-$RP")
+    printf '#!/bin/sh\necho %s\n' "${2:-$1}" > "$d/kit-rs-$RP"; chmod 755 "$d/kit-rs-$RP"; KS=$(s256 "$d/kit-rs-$RP"); KSALL="${KSALL:-} $KS"
     case ${3:-} in none) printf 'abc  kit-rs-other\n';; *) printf '%s  kit-rs-%s\n' "${3:-$KS}" "$RP";; esac > "$d/SHA256SUMS"
     [ -z "${NOFILE:-}" ] || rm -f "$d/kit-rs-$RP"
     [ -d "$H/src/kit-rs.git" ] || git init -q --bare "$H/src/kit-rs.git"
@@ -70,21 +73,25 @@ alist() { local a="$P/w/appr" s=$1; shift
     machine "$(printf 'approvals: file://%s/up/appr.git\nsigners: %s\n' "$P" "${SIGNERS:-$K/allowed_signers}")"; }
 state() {
     { echo "== rc $(cat "$P/rc")"; echo "== stdout"; cat "$P/o"; echo "== stderr"; cat "$P/e"
-      echo "== installed"; for f in kit VERSION .rev .repo kit-rs kit-rs.new; do [ -e "$KL/$f" ] && echo "$f $(ls -l "$KL/$f" | cut -c1-10) $(cksum < "$KL/$f")"; done
+      echo "== installed"; for f in kit VERSION .rev .repo kit-rs kit-rs.new; do [ -e "$KL/$f" ] && echo "$f $(ls -l "$KL/$f" | cut -c1-10) $(case $f in kit|VERSION) cksum < "$KL/$f";; *) head -c 300 "$KL/$f" | tr '\n' '|';; esac)"; done   # (the others: a commit, a path, kit-rs's fakes)
       echo "== state"; cat "$C/state.tsv" 2>/dev/null
       echo "== clone"; git -C "$CL" rev-parse HEAD 2>&1; git -C "$CL" status --porcelain 2>&1
       [ ! -d "$H/agentkit/.approvals" ] || { echo "== approvals"; git -C "$H/agentkit/.approvals" rev-parse HEAD 2>&1; }
     } > "$R/$1"
 }
-n_case=0; bad=""
+side_() { local side=$1 name=$2 setup=$3 x   # side_ KIT_RS NAME SETUP : one side of a case, its state printed
+    rm -rf "$P"; mkdir -p "$P"; unset SWAP_FROM SWAP_TO XPATH KEYF SIGNERS NOFILE HOLD_OK KSALL; base; $setup
+    ( cd "$P" && HOME=$H AGENTKIT_CONFIG=$C AGENTKIT_SOURCES=$H/agentkit KIT_RS=$side KIT_RS_LOG=$FALL KIT_HOLD_OK=${HOLD_OK:-} PATH="${XPATH:+$XPATH:}$PATH" \
+        "$KL/kit" self-update > "$P/o" 2> "$P/e"; echo $? > "$P/rc" )
+    x=$name-$([ "$side" = off ] && echo bash || echo rs); state "$x"; cat "$R/$x"; }
+n_case=0; bad=""; GS0=("${GSUB[@]}")
 case_() {
-    local name=$1 setup=$2 side
-    for side in off "$WR"; do
-        rm -rf "$P"; mkdir -p "$P"; unset SWAP_FROM SWAP_TO XPATH KEYF SIGNERS NOFILE HOLD_OK; base; $setup
-        ( cd "$P" && HOME=$H AGENTKIT_CONFIG=$C AGENTKIT_SOURCES=$H/agentkit KIT_RS=$side KIT_RS_LOG=$FALL KIT_HOLD_OK=${HOLD_OK:-} PATH="${XPATH:+$XPATH:}$PATH" \
-            "$KL/kit" self-update > "$P/o" 2> "$P/e"; echo $? > "$P/rc" )
-        state "$name-$([ "$side" = off ] && echo bash || echo rs)"
-    done
+    local name=$1 setup=$2 x i=0
+    side_ "$WR" "$name" "$setup" > /dev/null
+    # (the commits (the kit copied from here, this run's paths and key in them) and kit-rs's fakes' sha256 (each krs): this run's, @Cn@, @KSn@)
+    GSUB=("${GS0[@]}"); gold_commits "$P"/up/*.git "$P"/w/* "$P/krs" "$H/src/kit-rs.git" "$CL" "$H/agentkit/.approvals"
+    for x in ${KSALL:-}; do i=$((i + 1)); GSUB+=(KS$i "$x" KSS$i "${x:0:12}"); done
+    gold @su side_ off "$name" "$setup" > "$R/$name-bash"   # (bash's: gold, #357)
     n_case=$((n_case + 1))
     cmp -s "$R/$name-bash" "$R/$name-rs" || { bad="$bad $name"; echo "  $name:"; diff "$R/$name-bash" "$R/$name-rs" | head -n 30; }
 }
@@ -185,7 +192,7 @@ abase() { mkdir -p "$AH" "$AC" "$AP/up"
     mkdir -p "$AP/appr"; gi "$AP/appr"; git -C "$AP/appr" commit -q --allow-empty -m start; git clone -q --bare "$AP/appr" "$AP/up/appr.git"
     git -C "$AP/appr" remote add origin "$AP/up/appr.git"; git -C "$AP/appr" fetch -q origin; git -C "$AP/appr" branch -q -u origin/main; }
 akit() { HOME=$AH AGENTKIT_CONFIG=$AC KIT_RS_LOG=$FALL "$KIT" approve "$@"; }
-once() { ( cd "$AP" && KIT_RS=off akit "$AP/appr" "$AP/srcA" --key "$K/key" --yes >/dev/null 2>&1 ); }
+once() { ( cd "$AP" && KIT_RS=$RS akit "$AP/appr" "$AP/srcA" --key "$K/key" --yes >/dev/null 2>&1 ); }
 newc() { echo "$2" >> "$AP/$1/f"; git -C "$AP/$1" commit -qam "$2"; }
 changed() { once; newc srcA three; newc srcA four; git -C "$AP/srcA" push -q origin main 2>/dev/null; }
 unpushed() { once; newc srcA three; }
@@ -202,16 +209,19 @@ astate() { { echo "== rc $(cat "$AP/rc")"; echo "== stdout"; cat "$AP/o"; echo "
       echo "== sig $(cksum 2>/dev/null < "$AP/appr/approved.txt.sig") $(ssh-keygen -Y verify -f "$K/allowed_signers" -I jay -n agentkit -s "$AP/appr/approved.txt.sig" 2>/dev/null < "$AP/appr/approved.txt" >/dev/null && echo good)"; echo "== commits"; git -C "$AP/appr" log --format=%s 2>&1; git -C "$AP/appr" status --porcelain
       echo "== pushed"; git --git-dir="$AP/up/appr.git" log --format=%s 2>&1; echo "== state"; grep '^sign' "$AC/state.tsv" 2>/dev/null; } > "$AR/$1"; }
 na=0; abad=""
+aside_() { local side=$1 name=$2 setup=$3; shift 3   # aside_ KIT_RS NAME SETUP ARGS... : one side of a case, its state printed
+    rm -rf "$AP"; mkdir -p "$AP"; abase; $setup
+    ( cd "${ACWD:-$AP}" && case ${AHOW:-} in
+        setsid) KIT_RS=$side setsid -w bash -c 'HOME=$0 AGENTKIT_CONFIG=$1 KIT_RS_LOG=$2 "$3" approve "${@:4}"' "$AH" "$AC" "$FALL" "$KIT" "$@" < /dev/null;;
+        y|n) { sleep 2; echo "$AHOW"; } | KIT_RS=$side script -qec "$(printf '%q ' env HOME="$AH" AGENTKIT_CONFIG="$AC" KIT_RS_LOG="$FALL" "$KIT" approve "$@")" /dev/null;;
+        *) KIT_RS=$side akit "$@";; esac > "$AP/o" 2> "$AP/e"; echo $? > "$AP/rc" )
+    astate "$name-$([ "$side" = off ] && echo bash || echo rs)"; cat "$AR/$name-$([ "$side" = off ] && echo bash || echo rs)"; }
 acase() { # acase NAME SETUP ARGS... (ACWD: the folder it runs in; AHOW: setsid, or y / n typed on a terminal (script))
-    local name=$1 setup=$2 side; shift 2
-    for side in off "$RS"; do
-        rm -rf "$AP"; mkdir -p "$AP"; abase; $setup
-        ( cd "${ACWD:-$AP}" && case ${AHOW:-} in
-            setsid) KIT_RS=$side setsid -w bash -c 'HOME=$0 AGENTKIT_CONFIG=$1 KIT_RS_LOG=$2 "$3" approve "${@:4}"' "$AH" "$AC" "$FALL" "$KIT" "$@" < /dev/null;;
-            y|n) { sleep 2; echo "$AHOW"; } | KIT_RS=$side script -qec "$(printf '%q ' env HOME="$AH" AGENTKIT_CONFIG="$AC" KIT_RS_LOG="$FALL" "$KIT" approve "$@")" /dev/null;;
-            *) KIT_RS=$side akit "$@";; esac > "$AP/o" 2> "$AP/e"; echo $? > "$AP/rc" )
-        astate "$name-$([ "$side" = off ] && echo bash || echo rs)"
-    done
+    local name=$1 setup=$2; shift 2
+    aside_ "$RS" "$name" "$setup" "$@" > /dev/null
+    # (the commits and the signature (this run's key): @Cn@, @SIG@)
+    GSUB=("${GS0[@]}"); gold_commits "$AP"/appr "$AP"/up/*.git "$AP"/src*; GSUB+=(SIG "$(cksum 2>/dev/null < "$AP/appr/approved.txt.sig")")
+    gold @ap aside_ off "$name" "$setup" "$@" > "$AR/$name-bash"   # (bash's: gold, #357)
     na=$((na + 1))
     cmp -s "$AR/$name-bash" "$AR/$name-rs" || { abad="$abad $name"; echo "  $name:"; diff "$AR/$name-bash" "$AR/$name-rs" | head -n 30; }
 }
@@ -289,14 +299,17 @@ e_inst() { mkdir -p "$EP/inst"; cp "$HERE/../unix/kit" "$HERE/../unix/json.awk" 
 estate() { { echo "== rc $(cat "$EP/rc")"; echo "== stdout"; cat "$EP/o"; echo "== stderr"; cat "$EP/e"; echo "== out"
       [ ! -e "$EP/out" ] || ( cd "$EP/out" 2>/dev/null && find . | LC_ALL=C sort | while IFS= read -r f; do printf '%s %s %s\n' "$f" "$(ls -ld "$f" | cut -c1-10)" "$( [ -f "$f" ] && cksum < "$f")"; done ); } > "$ER/$1"; }
 ne=0; ebad=""
+eside_() { local side=$1 name=$2 setup=$3 ec; shift 3   # eside_ KIT_RS NAME SETUP ARGS... : one side of a case, its state printed
+    rm -rf "$EP"; mkdir -p "$EP"; KX="$FK/unix/kit"; ebase; $setup
+    ec=$(cat "$(dirname "$KX")/.rev" 2>/dev/null || git -C "$(dirname "$KX")" rev-parse HEAD 2>/dev/null)
+    ( cd "$EP" && HOME=$EH KIT_RS=$side EXPECT_C=$ec KIT_RS_LOG=$FALL "$KX" export-self "$@" > "$EP/o" 2> "$EP/e"; echo $? > "$EP/rc" )
+    estate "$name-$([ "$side" = off ] && echo bash || echo rs)"; cat "$ER/$name-$([ "$side" = off ] && echo bash || echo rs)"; }
 ecase() { # ecase NAME SETUP ARGS... (export-self ARGS; the folder: $EP/out)
-    local name=$1 setup=$2 side ec; shift 2
-    for side in off "$EW"; do
-        rm -rf "$EP"; mkdir -p "$EP"; KX="$FK/unix/kit"; ebase; $setup
-        ec=$(cat "$(dirname "$KX")/.rev" 2>/dev/null || git -C "$(dirname "$KX")" rev-parse HEAD 2>/dev/null)
-        ( cd "$EP" && HOME=$EH KIT_RS=$side EXPECT_C=$ec KIT_RS_LOG=$FALL "$KX" export-self "$@" > "$EP/o" 2> "$EP/e"; echo $? > "$EP/rc" )
-        estate "$name-$([ "$side" = off ] && echo bash || echo rs)"
-    done
+    local name=$1 setup=$2; shift 2
+    eside_ "$EW" "$name" "$setup" "$@" > /dev/null
+    # (the fake kit repo's commits and the kit.ps1 copied into it: windows/kit.ps1 as it is now, @Cn@, @PS1@)
+    GSUB=("${GS0[@]}"); gold_commits "$FK"; GSUB+=(PS1 "$(cksum < "$HERE/../windows/kit.ps1")")
+    gold @ex eside_ off "$name" "$setup" "$@" > "$ER/$name-bash"   # (bash's: gold, #357)
     ne=$((ne + 1))
     cmp -s "$ER/$name-bash" "$ER/$name-rs" || { ebad="$ebad $name"; echo "  $name:"; diff "$ER/$name-bash" "$ER/$name-rs" | head -n 30; }
 }

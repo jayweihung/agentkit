@@ -1,0 +1,1688 @@
+@@gold ap.1 405
+== rc 0
+== stdout
+
+== srcA  第一次 → @CS3@
+2cb1add two of srcA
+7465815 one of srcA
+kit：已核准並簽章（serial 1）。下一步：git -C @T@/ap/appr push
+== stderr
+== approved.txt
+# agentkit approvals - signed with kit approve; do not edit by hand
+serial: 1
+srcA @C3@
+== sig @SIG@ good
+== commits
+approve serial 1
+start
+== pushed
+start
+== state
+sign	approvals	@T@/ap/appr
+sign	key	@T@/skey/key
+
+@@gold ap.2 394
+== rc 0
+== stdout
+
+== srcA  @CS4@ → @CS4@
+（沒有變）
+kit：已核准並簽章（serial 2）。下一步：git -C @T@/ap/appr push
+== stderr
+== approved.txt
+# agentkit approvals - signed with kit approve; do not edit by hand
+serial: 2
+srcA @C4@
+== sig @SIG@ good
+== commits
+approve serial 2
+approve serial 1
+start
+== pushed
+start
+== state
+sign	approvals	@T@/ap/appr
+sign	key	@T@/skey/key
+
+@@gold ap.3 448
+== rc 0
+== stdout
+
+== srcA  @CS6@ → @CS4@
+4943ca5 four
+b5d9f62 three
+ f | 2 ++
+ 1 file changed, 2 insertions(+)
+kit：已核准並簽章（serial 2）。下一步：git -C @T@/ap/appr push
+== stderr
+== approved.txt
+# agentkit approvals - signed with kit approve; do not edit by hand
+serial: 2
+srcA @C4@
+== sig @SIG@ good
+== commits
+approve serial 2
+approve serial 1
+start
+== pushed
+start
+== state
+sign	approvals	@T@/ap/appr
+sign	key	@T@/skey/key
+
+@@gold ap.4 481
+== rc 0
+== stdout
+
+== srcA  @CS4@ → @CS8@
+b5d9f62 three
+ f | 1 +
+ 1 file changed, 1 insertion(+)
+kit：已核准並簽章（serial 2）。下一步：git -C @T@/ap/appr push
+== stderr
+kit: srcA 的 @CS8@ 還沒 push 到任何遠端
+== approved.txt
+# agentkit approvals - signed with kit approve; do not edit by hand
+serial: 2
+srcA @C8@
+== sig @SIG@ good
+== commits
+approve serial 2
+approve serial 1
+start
+== pushed
+start
+== state
+sign	approvals	@T@/ap/appr
+sign	key	@T@/skey/key
+
+@@gold ap.5 537
+== rc 0
+== stdout
+
+== srcA  @CS4@ → @CS4@
+（沒有變）
+
+== srcB  第一次 → @CS6@
+b8c7bff two of srcB
+f89ccb2 one of srcB
+kit：已核准並簽章（serial 2），推上去了。用簽過版本的機器 kit sync 後就會用到
+== stderr
+== approved.txt
+# agentkit approvals - signed with kit approve; do not edit by hand
+serial: 2
+srcA @C4@
+srcB @C6@
+== sig @SIG@ good
+== commits
+approve serial 2
+approve serial 1
+start
+== pushed
+approve serial 2
+approve serial 1
+start
+== state
+sign	approvals	@T@/ap/appr
+sign	key	@T@/skey/key
+
+@@gold ap.6 447
+== rc 0
+== stdout
+
+== srcA  第一次 → @CS3@
+2cb1add two of srcA
+7465815 one of srcA
+
+== srcA  @CS3@ → @CS3@
+（沒有變）
+kit：已核准並簽章（serial 1）。下一步：git -C @T@/ap/appr push
+== stderr
+== approved.txt
+# agentkit approvals - signed with kit approve; do not edit by hand
+serial: 1
+srcA @C3@
+== sig @SIG@ good
+== commits
+approve serial 1
+start
+== pushed
+start
+== state
+sign	approvals	@T@/ap/appr
+sign	key	@T@/skey/key
+
+@@gold ap.7 139
+== rc 1
+== stdout
+== stderr
+kit: @T@/ap/srcA 有還沒 commit 的改動
+== approved.txt
+== sig  
+== commits
+start
+== pushed
+start
+== state
+
+@@gold ap.8 132
+== rc 1
+== stdout
+== stderr
+kit: @T@/ap/nothere 不是 git clone
+== approved.txt
+== sig  
+== commits
+start
+== pushed
+start
+== state
+
+@@gold ap.9 241
+== rc 1
+== stdout
+== stderr
+kit: 用法：kit approve [核准紀錄的 repo] <來源的 clone>... [--key ssh 金鑰] [--push]（核准紀錄和金鑰沒給就用上次的）
+== approved.txt
+== sig  
+== commits
+start
+== pushed
+start
+== state
+
+@@gold ap.10 142
+== rc 1
+== stdout
+== stderr
+kit: --key 後面要接簽章用的 ssh 金鑰
+== approved.txt
+== sig  
+== commits
+start
+== pushed
+start
+== state
+
+@@gold ap.11 129
+== rc 1
+== stdout
+== stderr
+kit: 找不到金鑰 @T@/ap/nokey
+== approved.txt
+== sig  
+== commits
+start
+== pushed
+start
+== state
+
+@@gold ap.12 153
+== rc 1
+== stdout
+== stderr
+kit: @T@/ap/up 要是一個 git repo（放核准紀錄）
+== approved.txt
+== sig  
+== commits
+start
+== pushed
+start
+== state
+
+@@gold ap.13 241
+== rc 1
+== stdout
+== stderr
+kit: 用法：kit approve [核准紀錄的 repo] <來源的 clone>... [--key ssh 金鑰] [--push]（核准紀錄和金鑰沒給就用上次的）
+== approved.txt
+== sig  
+== commits
+start
+== pushed
+start
+== state
+
+@@gold ap.14 241
+== rc 1
+== stdout
+== stderr
+kit: 用法：kit approve [核准紀錄的 repo] <來源的 clone>... [--key ssh 金鑰] [--push]（核准紀錄和金鑰沒給就用上次的）
+== approved.txt
+== sig  
+== commits
+start
+== pushed
+start
+== state
+
+@@gold ap.15 357
+== rc 1
+== stdout
+
+== srcA  第一次 → @CS2@
+2cb1add two of srcA
+7465815 one of srcA
+== stderr
+Couldn't load public key @T@/ap/badkey: No such file or directory\x0D
+kit: 簽章失敗
+== approved.txt
+# agentkit approvals - signed with kit approve; do not edit by hand
+serial: 1
+srcA @C2@
+== sig  
+== commits
+start
+?? approved.txt
+== pushed
+start
+== state
+
+@@gold ap.16 317
+== rc 1
+== stdout
+
+== srcA  第一次 → @CS2@
+2cb1add two of srcA
+7465815 one of srcA
+== stderr
+kit: commit 失敗
+== approved.txt
+# agentkit approvals - signed with kit approve; do not edit by hand
+serial: 1
+srcA @C2@
+== sig @SIG@ good
+== commits
+start
+A  approved.txt
+A  approved.txt.sig
+== pushed
+start
+== state
+
+@@gold ap.17 595
+== rc 1
+== stdout
+
+== srcA  @CS4@ → @CS4@
+（沒有變）
+== stderr
+fatal: '@T@/ap/up/nowhere.git' does not appear to be a git repository
+fatal: Could not read from remote repository.
+
+Please make sure you have the correct access rights
+and the repository exists.
+kit: 已簽好 serial 2，但推不上去：修好再打  git -C @T@/ap/appr push
+== approved.txt
+# agentkit approvals - signed with kit approve; do not edit by hand
+serial: 2
+srcA @C4@
+== sig @SIG@ good
+== commits
+approve serial 2
+approve serial 1
+start
+== pushed
+start
+== state
+sign	approvals	@T@/ap/appr
+sign	key	@T@/skey/key
+
+@@gold ap.18 442
+== rc 0
+== stdout
+
+== srcA  第一次 → @CS3@
+2cb1add two of srcA
+7465815 one of srcA
+kit：已核准並簽章（serial 8）。下一步：git -C @T@/ap/appr push
+== stderr
+== approved.txt
+# agentkit approvals - signed with kit approve; do not edit by hand
+serial: 8
+  srcB   abc
+kit-rs 0123456789abcdef
+srcA @C3@
+== sig @SIG@ good
+== commits
+approve serial 8
+start
+== pushed
+start
+== state
+sign	approvals	@T@/ap/appr
+sign	key	@T@/skey/key
+
+@@gold ap.19 496
+== rc 0
+== stdout
+
+== srcA  第一次 → @CS3@
+2cb1add two of srcA
+7465815 one of srcA
+kit：已核准並簽章（serial 7766279631452241920）。下一步：git -C @T@/ap/appr push
+== stderr
+== approved.txt
+# agentkit approvals - signed with kit approve; do not edit by hand
+serial: 7766279631452241920
+  srcB   abc
+kit-rs 0123456789abcdef
+srcA @C3@
+== sig @SIG@ good
+== commits
+approve serial 7766279631452241920
+start
+== pushed
+start
+== state
+sign	approvals	@T@/ap/appr
+sign	key	@T@/skey/key
+
+@@gold ap.20 442
+== rc 0
+== stdout
+
+== srcA  第一次 → @CS3@
+2cb1add two of srcA
+7465815 one of srcA
+kit：已核准並簽章（serial 1）。下一步：git -C @T@/ap/appr push
+== stderr
+== approved.txt
+# agentkit approvals - signed with kit approve; do not edit by hand
+serial: 1
+  srcB   abc
+kit-rs 0123456789abcdef
+srcA @C3@
+== sig @SIG@ good
+== commits
+approve serial 1
+start
+== pushed
+start
+== state
+sign	approvals	@T@/ap/appr
+sign	key	@T@/skey/key
+
+@@gold ap.21 422
+== rc 0
+== stdout
+
+== srcA  111111111111 → @CS3@
+2cb1add two of srcA
+7465815 one of srcA
+kit：已核准並簽章（serial 5）。下一步：git -C @T@/ap/appr push
+== stderr
+== approved.txt
+# agentkit approvals - signed with kit approve; do not edit by hand
+serial: 5
+srcA @C3@
+srcB 2222\x0D
+== sig @SIG@ good
+== commits
+approve serial 5
+start
+== pushed
+start
+== state
+sign	approvals	@T@/ap/appr
+sign	key	@T@/skey/key
+
+@@gold ap.22 781
+== rc 0
+== stdout
+
+== srcE  第一次 → HEAD
+kit：已核准並簽章（serial 1）。下一步：git -C @T@/ap/appr push
+== stderr
+fatal: ambiguous argument 'HEAD': unknown revision or path not in the working tree.
+Use '--' to separate paths from revisions, like this:
+'git <command> [<revision>...] -- [<file>...]'
+fatal: ambiguous argument 'HEAD': unknown revision or path not in the working tree.
+Use '--' to separate paths from revisions, like this:
+'git <command> [<revision>...] -- [<file>...]'
+kit: srcE 的 HEAD 還沒 push 到任何遠端
+== approved.txt
+# agentkit approvals - signed with kit approve; do not edit by hand
+serial: 1
+srcE HEAD
+== sig @SIG@ good
+== commits
+approve serial 1
+start
+== pushed
+start
+== state
+sign	approvals	@T@/ap/appr
+sign	key	@T@/skey/key
+
+@@gold ap.23 405
+== rc 0
+== stdout
+
+== srcA  第一次 → @CS3@
+2cb1add two of srcA
+7465815 one of srcA
+kit：已核准並簽章（serial 1）。下一步：git -C @T@/ap/appr push
+== stderr
+== approved.txt
+# agentkit approvals - signed with kit approve; do not edit by hand
+serial: 1
+srcA @C3@
+== sig @SIG@ good
+== commits
+approve serial 1
+start
+== pushed
+start
+== state
+sign	approvals	@T@/ap/appr
+sign	key	@T@/skey/key
+
+@@gold ap.24 401
+== rc 0
+== stdout
+
+== srcB  第一次 → @CS5@
+b8c7bff two of srcB
+f89ccb2 one of srcB
+kit：已核准並簽章（serial 1）。下一步：git -C ../appr push
+== stderr
+== approved.txt
+# agentkit approvals - signed with kit approve; do not edit by hand
+serial: 1
+srcB @C5@
+== sig @SIG@ good
+== commits
+approve serial 1
+start
+== pushed
+start
+== state
+sign	approvals	@T@/ap/appr
+sign	key	@T@/skey/key
+
+@@gold ap.25 273
+== rc 1
+== stdout
+== stderr
+@KIT@/tests/../unix/kit: line 10330: 08: value too great for base (error token is "08")
+== approved.txt
+# kept?
+serial: 08
+kit-rs 0123456789abcdef
+three fields here
+  srcB   abc
+== sig  
+== commits
+start
+?? approved.txt
+== pushed
+start
+== state
+
+@@gold ap.26 243
+== rc 1
+== stdout
+== stderr
+@KIT@/tests/../unix/kit: line 10330: x7: unbound variable
+== approved.txt
+# kept?
+serial: x7
+kit-rs 0123456789abcdef
+three fields here
+  srcB   abc
+== sig  
+== commits
+start
+?? approved.txt
+== pushed
+start
+== state
+
+@@gold ap.27 295
+== rc 1
+== stdout
+== stderr
+@KIT@/tests/../unix/kit: line 10330: 4\x0D + 1 : syntax error: invalid arithmetic operator (error token is "\x0D + 1 ")
+== approved.txt
+serial: 4\x0D
+srcA 1111111111111111111111111111111111111111\x0D
+== sig  
+== commits
+start
+?? approved.txt
+== pushed
+start
+== state
+
+@@gold ap.28 405
+== rc 0
+== stdout
+
+== srcA  第一次 → @CS3@
+2cb1add two of srcA
+7465815 one of srcA
+kit：已核准並簽章（serial 1）。下一步：git -C @T@/ap/appr push
+== stderr
+== approved.txt
+# agentkit approvals - signed with kit approve; do not edit by hand
+serial: 1
+srcA @C3@
+== sig @SIG@ good
+== commits
+approve serial 1
+start
+== pushed
+start
+== state
+sign	approvals	@T@/ap/appr
+sign	key	@T@/skey/key
+
+@@gold ap.29 263
+== rc 1
+== stdout
+
+== srcA  第一次 → @CS3@
+2cb1add two of srcA
+7465815 one of srcA
+== stderr
+kit: 沒辦法寫 @T@/ap/appr/approved.txt，沒有簽章也沒有 commit
+== approved.txt
+serial: 3
+srcB 2222
+== sig  
+== commits
+old
+start
+== pushed
+start
+== state
+
+@@gold ap.30 286
+== rc 1
+== stdout
+
+== srcA  第一次 → @CS2@
+2cb1add two of srcA
+7465815 one of srcA
+== stderr
+kit: 沒辦法在這裡問你（沒有終端機）。看過上面的內容、確定要核准，就加 --yes 再打一次
+== approved.txt
+== sig  
+== commits
+start
+== pushed
+start
+== state
+
+@@gold ap.31 497
+== rc 0
+== stdout
+\x0D
+== srcA  第一次 → @CS3@\x0D
+2cb1add (HEAD -> main, origin/main) two of srcA\x0D
+7465815 one of srcA\x0D
+\x0D
+核准上面這些版本？[y/N] y\x0D
+kit：已核准並簽章（serial 1）。下一步：git -C @T@/ap/appr push\x0D
+== stderr
+== approved.txt
+# agentkit approvals - signed with kit approve; do not edit by hand
+serial: 1
+srcA @C3@
+== sig @SIG@ good
+== commits
+approve serial 1
+start
+== pushed
+start
+== state
+sign	approvals	@T@/ap/appr
+sign	key	@T@/skey/key
+
+@@gold ap.32 275
+== rc 1
+== stdout
+\x0D
+== srcA  第一次 → @CS2@\x0D
+2cb1add (HEAD -> main, origin/main) two of srcA\x0D
+7465815 one of srcA\x0D
+\x0D
+核准上面這些版本？[y/N] n\x0D
+kit: 沒有核准\x0D
+== stderr
+== approved.txt
+== sig  
+== commits
+start
+== pushed
+start
+== state
+
+@@gold ex.1 810
+== rc 0
+== stdout
+kit：已匯出 11 個檔案到 @T@/ex/out（版本 0.4.0+gitea.12）
+下一步（在公司）：在 Gitea 的 agentkit repo clone 裡，刪掉 .git 以外的舊檔案，
+  放進這個資料夾的內容後 commit，訊息只寫：kit 0.4.0+gitea.12
+== stderr
+== out
+. drwxr-xr-x 
+./.gitattributes -rw-r--r-- 1810345474 12
+./INSTALL.md -rw-r--r-- 2837517494 804
+./README.md -rw-r--r-- 1755717344 6
+./VERSION -rw-r--r-- 227596197 15
+./docs drwxr-xr-x 
+./docs/guide.md -rw-r--r-- 63200946 6
+./tests drwxr-xr-x 
+./tests/t.sh -rwxr-xr-x 482404972 10
+./unix drwxr-xr-x 
+./unix/json.awk -rw-r--r-- 3870219762 11295
+./unix/kit -rwxr-xr-x 1391756254 873619
+./unix/mcp.awk -rw-r--r-- 2099058191 36489
+./unix/yaml.awk -rw-r--r-- 4262122763 4025
+./windows drwxr-xr-x 
+./windows/kit.ps1 -rw-r--r-- @PS1@
+
+@@gold ex.2 792
+== rc 0
+== stdout
+kit：已匯出 11 個檔案到 @T@/ex/out（版本 0.3.0）
+下一步（在公司）：在 Gitea 的 agentkit repo clone 裡，刪掉 .git 以外的舊檔案，
+  放進這個資料夾的內容後 commit，訊息只寫：kit 0.3.0
+== stderr
+== out
+. drwxr-xr-x 
+./.gitattributes -rw-r--r-- 1810345474 12
+./INSTALL.md -rw-r--r-- 2837517494 804
+./README.md -rw-r--r-- 1755717344 6
+./VERSION -rw-r--r-- 2763317881 6
+./docs drwxr-xr-x 
+./docs/guide.md -rw-r--r-- 63200946 6
+./tests drwxr-xr-x 
+./tests/t.sh -rwxr-xr-x 482404972 10
+./unix drwxr-xr-x 
+./unix/json.awk -rw-r--r-- 3870219762 11295
+./unix/kit -rwxr-xr-x 1391756254 873619
+./unix/mcp.awk -rw-r--r-- 2099058191 36489
+./unix/yaml.awk -rw-r--r-- 4262122763 4025
+./windows drwxr-xr-x 
+./windows/kit.ps1 -rw-r--r-- @PS1@
+
+@@gold ex.3 884
+== rc 0
+== stdout
+kit：已匯出 10 個檔案到 @T@/ex/out（版本 0.3.0）
+下一步（在公司）：在 Gitea 的 agentkit repo clone 裡，刪掉 .git 以外的舊檔案，
+  放進這個資料夾的內容後 commit，訊息只寫：kit 0.3.0
+== stderr
+kit: @T@/ex/fk 有還沒 commit 的改動，匯出的是資料夾裡現在的檔案
+kit: docs/guide.md 在 git 裡有、資料夾裡沒有，跳過
+== out
+. drwxr-xr-x 
+./.gitattributes -rw-r--r-- 1810345474 12
+./INSTALL.md -rw-r--r-- 2837517494 804
+./README.md -rw-r--r-- 2665621642 14
+./VERSION -rw-r--r-- 2763317881 6
+./tests drwxr-xr-x 
+./tests/t.sh -rwxr-xr-x 482404972 10
+./unix drwxr-xr-x 
+./unix/json.awk -rw-r--r-- 3870219762 11295
+./unix/kit -rwxr-xr-x 1391756254 873619
+./unix/mcp.awk -rw-r--r-- 2099058191 36489
+./unix/yaml.awk -rw-r--r-- 4262122763 4025
+./windows drwxr-xr-x 
+./windows/kit.ps1 -rw-r--r-- @PS1@
+
+@@gold ex.4 792
+== rc 0
+== stdout
+kit：已匯出 11 個檔案到 @T@/ex/out（版本 0.3.0）
+下一步（在公司）：在 Gitea 的 agentkit repo clone 裡，刪掉 .git 以外的舊檔案，
+  放進這個資料夾的內容後 commit，訊息只寫：kit 0.3.0
+== stderr
+== out
+. drwxr-xr-x 
+./.gitattributes -rw-r--r-- 1810345474 12
+./INSTALL.md -rw-r--r-- 2837517494 804
+./README.md -rw-r--r-- 1755717344 6
+./VERSION -rw-r--r-- 2763317881 6
+./docs drwxr-xr-x 
+./docs/guide.md -rw-r--r-- 63200946 6
+./tests drwxr-xr-x 
+./tests/t.sh -rwxr-xr-x 482404972 10
+./unix drwxr-xr-x 
+./unix/json.awk -rw-r--r-- 3870219762 11295
+./unix/kit -rwxr-xr-x 1391756254 873619
+./unix/mcp.awk -rw-r--r-- 2099058191 36489
+./unix/yaml.awk -rw-r--r-- 4262122763 4025
+./windows drwxr-xr-x 
+./windows/kit.ps1 -rw-r--r-- @PS1@
+
+@@gold ex.5 231
+== rc 1
+== stdout
+== stderr
+kit export-self: docs/guide.md:2: 有 GitHub 的字
+kit export-self: docs/c:d.md: 有 GitHub 的字
+kit: 匯出失敗：2 個問題，已刪掉 @T@/ex/out。在 kit 的 repo 改好再匯出一次
+== out
+
+@@gold ex.6 190
+== rc 1
+== stdout
+== stderr
+kit export-self: docs/<不公開>: 檔名有 GitHub 的字
+kit: 匯出失敗：1 個問題，已刪掉 @T@/ex/out。在 kit 的 repo 改好再匯出一次
+== out
+
+@@gold ex.7 361
+== rc 1
+== stdout
+== stderr
+kit export-self: docs/logo.png: 只能放文字檔
+kit export-self: docs/tool.EXE: 不能放執行檔或壓縮檔
+kit export-self: tests/t.sh:1: 有不該公開的字
+kit export-self: docs/<不公開>: 檔名有不該公開的字
+kit: 匯出失敗：4 個問題，已刪掉 @T@/ex/out。在 kit 的 repo 改好再匯出一次
+== out
+
+@@gold ex.8 183
+== rc 1
+== stdout
+== stderr
+kit export-self: README.md:2: 有不該公開的字
+kit: 匯出失敗：1 個問題，已刪掉 @T@/ex/out。在 kit 的 repo 改好再匯出一次
+== out
+
+@@gold ex.9 321
+== rc 1
+== stdout
+== stderr
+kit: @T@/ex/fk 有還沒 commit 的改動，匯出的是資料夾裡現在的檔案
+kit export-self: docs/link.md: 不能放捷徑（symlink）
+kit export-self: sub: 不能用 git submodule
+kit: 匯出失敗：2 個問題，已刪掉 @T@/ex/out。在 kit 的 repo 改好再匯出一次
+== out
+
+@@gold ex.10 154
+== rc 1
+== stdout
+== stderr
+kit: @T@/ex/out 已經存在而且不是空的；請給一個新的資料夾
+== out
+. drwxr-xr-x 
+./f -rw-r--r-- 2192966820 2
+
+@@gold ex.11 112
+== rc 1
+== stdout
+== stderr
+kit: @T@/ex/out 已經存在而且不是空的；請給一個新的資料夾
+== out
+
+@@gold ex.12 126
+== rc 1
+== stdout
+== stderr
+kit: @T@/ex/out 已經存在而且不是空的；請給一個新的資料夾
+== out
+. drwxr-xr-x 
+
+@@gold ex.13 66
+== rc 1
+== stdout
+== stderr
+kit: @T@/ex/fk 不是 git repo
+== out
+
+@@gold ex.14 119
+== rc 1
+== stdout
+== stderr
+kit: 找不到 kit 的原始碼（有 unix/kit 和 windows/kit.ps1 的 git clone）
+== out
+
+@@gold ex.15 792
+== rc 0
+== stdout
+kit：已匯出 11 個檔案到 @T@/ex/out（版本 0.3.0）
+下一步（在公司）：在 Gitea 的 agentkit repo clone 裡，刪掉 .git 以外的舊檔案，
+  放進這個資料夾的內容後 commit，訊息只寫：kit 0.3.0
+== stderr
+== out
+. drwxr-xr-x 
+./.gitattributes -rw-r--r-- 1810345474 12
+./INSTALL.md -rw-r--r-- 2837517494 804
+./README.md -rw-r--r-- 1755717344 6
+./VERSION -rw-r--r-- 2763317881 6
+./docs drwxr-xr-x 
+./docs/guide.md -rw-r--r-- 63200946 6
+./tests drwxr-xr-x 
+./tests/t.sh -rwxr-xr-x 482404972 10
+./unix drwxr-xr-x 
+./unix/json.awk -rw-r--r-- 3870219762 11295
+./unix/kit -rwxr-xr-x 1391756254 873619
+./unix/mcp.awk -rw-r--r-- 2099058191 36489
+./unix/yaml.awk -rw-r--r-- 4262122763 4025
+./windows drwxr-xr-x 
+./windows/kit.ps1 -rw-r--r-- @PS1@
+
+@@gold ex.16 98
+== rc 1
+== stdout
+== stderr
+kit: 用法：kit export-self <資料夾> [--version <版本>]
+== out
+
+@@gold ex.17 73
+== rc 1
+== stdout
+== stderr
+kit: 多了一個參數：@T@/ex/more
+== out
+
+@@gold ex.18 57
+== rc 1
+== stdout
+== stderr
+kit: 不認得 --frob
+== out
+
+@@gold ex.19 91
+== rc 1
+== stdout
+== stderr
+kit: --version 後面要接版本，例：0.2.0+gitea.1
+== out
+
+@@gold ex.20 88
+== rc 1
+== stdout
+== stderr
+kit: 版本只能用英文、數字和 . + - _：a b
+== out
+
+@@gold ex.21 88
+== rc 1
+== stdout
+== stderr
+kit: 版本只能用英文、數字和 . + - _：版
+== out
+
+@@gold ex.22 292
+== rc 0
+== stdout
+kit：已匯出 11 個檔案到 @T@/ex/out
+@T@/ex/out（版本 0.3.0）
+下一步（在公司）：在 Gitea 的 agentkit repo clone 裡，刪掉 .git 以外的舊檔案，
+  放進這個資料夾的內容後 commit，訊息只寫：kit 0.3.0
+== stderr
+== out
+. drwxr-xr-x 
+
+@@gold ex.23 792
+== rc 0
+== stdout
+kit：已匯出 11 個檔案到 @T@/ex/out（版本 0.3.0）
+下一步（在公司）：在 Gitea 的 agentkit repo clone 裡，刪掉 .git 以外的舊檔案，
+  放進這個資料夾的內容後 commit，訊息只寫：kit 0.3.0
+== stderr
+== out
+. drwxr-xr-x 
+./.gitattributes -rw-r--r-- 1810345474 12
+./INSTALL.md -rw-r--r-- 2837517494 804
+./README.md -rw-r--r-- 1755717344 6
+./VERSION -rw-r--r-- 2763317881 6
+./docs drwxr-xr-x 
+./docs/guide.md -rw-r--r-- 63200946 6
+./tests drwxr-xr-x 
+./tests/t.sh -rwxr-xr-x 482404972 10
+./unix drwxr-xr-x 
+./unix/json.awk -rw-r--r-- 3870219762 11295
+./unix/kit -rwxr-xr-x 1391756254 873619
+./unix/mcp.awk -rw-r--r-- 2099058191 36489
+./unix/yaml.awk -rw-r--r-- 4262122763 4025
+./windows drwxr-xr-x 
+./windows/kit.ps1 -rw-r--r-- @PS1@
+
+@@gold su.1 424
+== rc 0
+== stdout
+kit：已更新到 0.1.1（@CS1@）
+     裝的是 origin/main 那一版；本機 clone 比它多 0 個 commit 沒裝
+kit：kit-rs 放好了（kit-rs-linux-x86_64，sha256 對過SHA256SUMS）
+== stderr
+== installed
+kit -rwxr-xr-x 1391756254 873619
+VERSION -rw-r--r-- 930513380 6
+.rev -rw-r--r-- @C1@|
+.repo -rw-r--r-- @T@/su/home/src/agentkit|
+kit-rs -rwxr-xr-x #!/bin/sh|echo @C1@|
+== state
+== clone
+@C2@
+
+@@gold su.2 416
+== rc 1
+== stdout
+== stderr
+kit: 不更新到 @CS1@：那一版的 kit task、kit pending 只有新版 kit（kit-rs），可是它的 kit-rs 放不上來（這台的 ~/src/kit-rs.git 沒有 kit-rs（CI 還沒放過））；kit 維持 0.1.0（@CS2@）
+== installed
+kit -rwxr-xr-x 1391756254 873619
+VERSION -rw-r--r-- 917384547 6
+.rev -rw-r--r-- @C2@|
+.repo -rw-r--r-- @T@/su/home/src/agentkit|
+== state
+== clone
+@C2@
+
+@@gold su.3 487
+== rc 0
+== stdout
+kit：已更新到 0.1.1（@CS1@）
+     裝的是 origin/main 那一版；本機 clone 比它多 0 個 commit 沒裝
+kit：沒放 kit-rs（這台的 ~/src/kit-rs.git 沒有 kit-rs（CI 還沒放過）），照舊全用 bash
+== stderr
+== installed
+kit -rwxr-xr-x 1552467401 873619
+VERSION -rw-r--r-- 930513380 6
+.rev -rw-r--r-- @C1@|
+.repo -rw-r--r-- @T@/su/home/src/agentkit|
+== state
+rs	why	這台的 ~/src/kit-rs.git 沒有 kit-rs（CI 還沒放過）
+== clone
+@C2@
+
+@@gold su.4 424
+== rc 1
+== stdout
+== stderr
+kit: 不更新到 @CS1@：那一版的 kit task、kit pending 只有新版 kit（kit-rs），可是它的 kit-rs 放不上來（~/src/kit-rs.git 的 kit-rs 是 111111111111 編的，不是這一版）；kit 維持 0.1.0（@CS2@）
+== installed
+kit -rwxr-xr-x 1391756254 873619
+VERSION -rw-r--r-- 917384547 6
+.rev -rw-r--r-- @C2@|
+.repo -rw-r--r-- @T@/su/home/src/agentkit|
+== state
+== clone
+@C2@
+
+@@gold su.5 503
+== rc 0
+== stdout
+kit：已更新到 0.1.1（@CS1@）
+     裝的是 origin/main 那一版；本機 clone 比它多 0 個 commit 沒裝
+kit：沒放 kit-rs（~/src/kit-rs.git 的 kit-rs 是 111111111111 編的，不是這一版），照舊全用 bash
+== stderr
+== installed
+kit -rwxr-xr-x 1552467401 873619
+VERSION -rw-r--r-- 930513380 6
+.rev -rw-r--r-- @C1@|
+.repo -rw-r--r-- @T@/su/home/src/agentkit|
+== state
+rs	why	~/src/kit-rs.git 的 kit-rs 是 111111111111 編的，不是這一版
+== clone
+@C2@
+
+@@gold su.6 432
+== rc 1
+== stdout
+== stderr
+kit: 不更新到 @CS1@：那一版的 kit task、kit pending 只有新版 kit（kit-rs），可是它的 kit-rs 放不上來（kit-rs-linux-x86_64 的 sha256 @KSS1@ 跟SHA256SUMS的 012345678901 不一樣）；kit 維持 0.1.0（@CS2@）
+== installed
+kit -rwxr-xr-x 1391756254 873619
+VERSION -rw-r--r-- 917384547 6
+.rev -rw-r--r-- @C2@|
+.repo -rw-r--r-- @T@/su/home/src/agentkit|
+== state
+== clone
+@C2@
+
+@@gold su.7 519
+== rc 0
+== stdout
+kit：已更新到 0.1.1（@CS1@）
+     裝的是 origin/main 那一版；本機 clone 比它多 0 個 commit 沒裝
+kit：沒放 kit-rs（kit-rs-linux-x86_64 的 sha256 @KSS1@ 跟SHA256SUMS的 012345678901 不一樣），照舊全用 bash
+== stderr
+== installed
+kit -rwxr-xr-x 1552467401 873619
+VERSION -rw-r--r-- 930513380 6
+.rev -rw-r--r-- @C1@|
+.repo -rw-r--r-- @T@/su/home/src/agentkit|
+== state
+rs	why	kit-rs-linux-x86_64 的 sha256 @KSS1@ 跟SHA256SUMS的 012345678901 不一樣
+== clone
+@C2@
+
+@@gold su.8 403
+== rc 1
+== stdout
+== stderr
+kit: 不更新到 @CS1@：那一版的 kit task、kit pending 只有新版 kit（kit-rs），可是它的 kit-rs 放不上來（kit-rs 的 SHA256SUMS 沒有 kit-rs-linux-x86_64）；kit 維持 0.1.0（@CS2@）
+== installed
+kit -rwxr-xr-x 1391756254 873619
+VERSION -rw-r--r-- 917384547 6
+.rev -rw-r--r-- @C2@|
+.repo -rw-r--r-- @T@/su/home/src/agentkit|
+== state
+== clone
+@C2@
+
+@@gold su.9 391
+== rc 1
+== stdout
+== stderr
+kit: 不更新到 @CS1@：那一版的 kit task、kit pending 只有新版 kit（kit-rs），可是它的 kit-rs 放不上來（kit-rs 裡沒有 kit-rs-linux-x86_64）；kit 維持 0.1.0（@CS2@）
+== installed
+kit -rwxr-xr-x 1391756254 873619
+VERSION -rw-r--r-- 917384547 6
+.rev -rw-r--r-- @C2@|
+.repo -rw-r--r-- @T@/su/home/src/agentkit|
+== state
+== clone
+@C2@
+
+@@gold su.10 423
+== rc 1
+== stdout
+== stderr
+kit: 不更新到 @CS1@：那一版的 kit task、kit pending 只有新版 kit（kit-rs），可是它的 kit-rs 放不上來（kit-rs-linux-x86_64 在這台跑不起來，或說它不是這一版）；kit 維持 0.1.0（@CS2@）
+== installed
+kit -rwxr-xr-x 1391756254 873619
+VERSION -rw-r--r-- 917384547 6
+.rev -rw-r--r-- @C2@|
+.repo -rw-r--r-- @T@/su/home/src/agentkit|
+== state
+== clone
+@C2@
+
+@@gold su.11 501
+== rc 0
+== stdout
+kit：已更新到 0.1.1（@CS1@）
+     裝的是 origin/main 那一版；本機 clone 比它多 0 個 commit 沒裝
+kit：沒放 kit-rs（kit-rs-linux-x86_64 在這台跑不起來，或說它不是這一版），照舊全用 bash
+== stderr
+== installed
+kit -rwxr-xr-x 1552467401 873619
+VERSION -rw-r--r-- 930513380 6
+.rev -rw-r--r-- @C1@|
+.repo -rw-r--r-- @T@/su/home/src/agentkit|
+== state
+rs	why	kit-rs-linux-x86_64 在這台跑不起來，或說它不是這一版
+== clone
+@C2@
+
+@@gold su.12 390
+== rc 1
+== stdout
+== stderr
+kit: 不更新到 @CS1@：那一版的 kit task、kit pending 只有新版 kit（kit-rs），可是它的 kit-rs 放不上來（這台（Plan9 mips）沒有 kit-rs）；kit 維持 0.1.0（@CS2@）
+== installed
+kit -rwxr-xr-x 1391756254 873619
+VERSION -rw-r--r-- 917384547 6
+.rev -rw-r--r-- @C2@|
+.repo -rw-r--r-- @T@/su/home/src/agentkit|
+== state
+== clone
+@C2@
+
+@@gold su.13 355
+== rc 0
+== stdout
+kit：已經是最新（0.1.0，@CS1@）
+     裝的是 origin/main 那一版；本機 clone 比它多 0 個 commit 沒裝
+== stderr
+== installed
+kit -rwxr-xr-x 1391756254 873619
+VERSION -rw-r--r-- 917384547 6
+.rev -rw-r--r-- @C1@|
+.repo -rw-r--r-- @T@/su/home/src/agentkit|
+kit-rs -rwxr-xr-x #!/bin/sh|echo @C1@|
+== state
+== clone
+@C1@
+
+@@gold su.14 429
+== rc 0
+== stdout
+kit：已經是最新（0.1.0，@CS1@）
+     裝的是 origin/main 那一版；本機 clone 比它多 0 個 commit 沒裝
+kit：kit-rs 放好了（kit-rs-linux-x86_64，sha256 對過SHA256SUMS）
+== stderr
+== installed
+kit -rwxr-xr-x 1391756254 873619
+VERSION -rw-r--r-- 917384547 6
+.rev -rw-r--r-- @C1@|
+.repo -rw-r--r-- @T@/su/home/src/agentkit|
+kit-rs -rwxr-xr-x #!/bin/sh|echo @C1@|
+== state
+== clone
+@C1@
+
+@@gold su.15 424
+== rc 0
+== stdout
+kit：已更新到 0.1.1（@CS1@）
+     裝的是 origin/main 那一版；本機 clone 比它多 1 個 commit 沒裝
+kit：kit-rs 放好了（kit-rs-linux-x86_64，sha256 對過SHA256SUMS）
+== stderr
+== installed
+kit -rwxr-xr-x 1391756254 873619
+VERSION -rw-r--r-- 930513380 6
+.rev -rw-r--r-- @C1@|
+.repo -rw-r--r-- @T@/su/home/src/agentkit|
+kit-rs -rwxr-xr-x #!/bin/sh|echo @C1@|
+== state
+== clone
+@C4@
+
+@@gold su.16 473
+== rc 0
+== stdout
+kit：@T@/su/home/src/agentkit 現在的分支沒有 upstream，裝的是本機的 HEAD（可能有還沒過 CI 的 commit）
+kit：已經是最新（0.1.0，@CS1@）
+kit：kit-rs 放好了（kit-rs-linux-x86_64，sha256 對過SHA256SUMS）
+== stderr
+== installed
+kit -rwxr-xr-x 1391756254 873619
+VERSION -rw-r--r-- 917384547 6
+.rev -rw-r--r-- @C1@|
+.repo -rw-r--r-- @T@/su/home/src/agentkit|
+kit-rs -rwxr-xr-x #!/bin/sh|echo @C1@|
+== state
+== clone
+@C1@
+
+@@gold su.17 249
+== rc 1
+== stdout
+== stderr
+kit: 不知道 kit 是從哪個 clone 裝的；請到 clone 裡 git pull 後重跑 unix/install.sh
+== installed
+kit -rwxr-xr-x 1391756254 873619
+VERSION -rw-r--r-- 917384547 6
+.rev -rw-r--r-- @C1@|
+== state
+== clone
+@C1@
+
+@@gold su.18 221
+== rc 1
+== stdout
+== stderr
+kit: 找不到 clone：@T@/su/nowhere
+== installed
+kit -rwxr-xr-x 1391756254 873619
+VERSION -rw-r--r-- 917384547 6
+.rev -rw-r--r-- @C1@|
+.repo -rw-r--r-- @T@/su/nowhere|
+== state
+== clone
+@C1@
+
+@@gold su.19 347
+== rc 1
+== stdout
+== stderr
+kit: 現在在 office.conf 的 hold=00:00-23:59 1-7 裡（例如盤中）：不更新 kit，時段過了再跑（真的要現在更新：KIT_HOLD_OK=1）
+== installed
+kit -rwxr-xr-x 1391756254 873619
+VERSION -rw-r--r-- 917384547 6
+.rev -rw-r--r-- @C2@|
+.repo -rw-r--r-- @T@/su/home/src/agentkit|
+== state
+== clone
+@C2@
+
+@@gold su.20 468
+== rc 1
+== stdout
+== stderr
+kit: office.conf 的 hold= 看不懂（寫 HH:MM-HH:MM，可加 1-5），當成在時段裡（不重開、不更新）：25:00-x
+kit: 現在在 office.conf 的 hold=25:00-x 裡（例如盤中）：不更新 kit，時段過了再跑（真的要現在更新：KIT_HOLD_OK=1）
+== installed
+kit -rwxr-xr-x 1391756254 873619
+VERSION -rw-r--r-- 917384547 6
+.rev -rw-r--r-- @C2@|
+.repo -rw-r--r-- @T@/su/home/src/agentkit|
+== state
+== clone
+@C2@
+
+@@gold su.21 424
+== rc 0
+== stdout
+kit：已更新到 0.1.1（@CS1@）
+     裝的是 origin/main 那一版；本機 clone 比它多 0 個 commit 沒裝
+kit：kit-rs 放好了（kit-rs-linux-x86_64，sha256 對過SHA256SUMS）
+== stderr
+== installed
+kit -rwxr-xr-x 1391756254 873619
+VERSION -rw-r--r-- 930513380 6
+.rev -rw-r--r-- @C1@|
+.repo -rw-r--r-- @T@/su/home/src/agentkit|
+kit-rs -rwxr-xr-x #!/bin/sh|echo @C1@|
+== state
+== clone
+@C2@
+
+@@gold su.22 255
+== rc 1
+== stdout
+== stderr
+kit: evil.example 不在允許的主機清單：gitea.example
+== installed
+kit -rwxr-xr-x 1391756254 873619
+VERSION -rw-r--r-- 917384547 6
+.rev -rw-r--r-- @C2@|
+.repo -rw-r--r-- @T@/su/home/src/agentkit|
+== state
+== clone
+@C2@
+
+@@gold su.23 268
+== rc 1
+== stdout
+== stderr
+kit: git 設定把網址改到 other.example，不在允許的主機清單
+== installed
+kit -rwxr-xr-x 1391756254 873619
+VERSION -rw-r--r-- 917384547 6
+.rev -rw-r--r-- @C2@|
+.repo -rw-r--r-- @T@/su/home/src/agentkit|
+== state
+== clone
+@C2@
+
+@@gold su.24 454
+== rc 1
+== stdout
+== stderr
+fatal: '@T@/su/up/agentkit.git' does not appear to be a git repository
+fatal: Could not read from remote repository.
+
+Please make sure you have the correct access rights
+and the repository exists.
+kit: 沒辦法 fetch @T@/su/home/src/agentkit（沒網路？）
+== installed
+kit -rwxr-xr-x 1391756254 873619
+VERSION -rw-r--r-- 917384547 6
+.rev -rw-r--r-- @C2@|
+.repo -rw-r--r-- @T@/su/home/src/agentkit|
+== state
+== clone
+@C2@
+
+@@gold su.25 371
+== rc 1
+== stdout
+== stderr
+kit: @T@/su/home/src/agentkit 的 unix/install.sh 太舊，不認得 --rev（裝的不是 origin/main）；請到 clone 裡 git pull 後重跑 unix/install.sh
+== installed
+kit -rwxr-xr-x 1391756254 873619
+VERSION -rw-r--r-- 917384547 6
+.rev -rw-r--r-- @C2@|
+.repo -rw-r--r-- @T@/su/home/src/agentkit|
+== state
+== clone
+@C2@
+ M unix/install.sh
+
+@@gold su.26 236
+== rc 1
+== stdout
+== stderr
+kit: 重新安裝失敗
+== installed
+kit -rwxr-xr-x 1391756254 873619
+VERSION -rw-r--r-- 917384547 6
+.rev -rw-r--r-- @C2@|
+.repo -rw-r--r-- @T@/su/home/src/agentkit|
+== state
+== clone
+@C2@
+ M unix/install.sh
+
+@@gold su.27 496
+== rc 0
+== stdout
+kit：已更新到 0.1.1（@CS1@）
+     裝的是 origin/main 那一版；本機 clone 比它多 0 個 commit 沒裝
+kit：kit-rs 放好了（kit-rs-linux-x86_64，sha256 對過SHA256SUMS）
+== stderr
+yaml: @T@/su/home/.config/agentkit/machine.yaml:1: list must end with ]
+== installed
+kit -rwxr-xr-x 1391756254 873619
+VERSION -rw-r--r-- 930513380 6
+.rev -rw-r--r-- @C1@|
+.repo -rw-r--r-- @T@/su/home/src/agentkit|
+kit-rs -rwxr-xr-x #!/bin/sh|echo @C1@|
+== state
+== clone
+@C2@
+
+@@gold su.28 424
+== rc 0
+== stdout
+kit：已更新到 0.1.1（@CS1@）
+     裝的是 origin/main 那一版；本機 clone 比它多 0 個 commit 沒裝
+kit：kit-rs 放好了（kit-rs-linux-x86_64，sha256 對過SHA256SUMS）
+== stderr
+== installed
+kit -rwxr-xr-x 1391756254 873619
+VERSION -rw-r--r-- 930513380 6
+.rev -rw-r--r-- @C1@|
+.repo -rw-r--r-- @T@/su/home/src/agentkit|
+kit-rs -rwxr-xr-x #!/bin/sh|echo @C1@|
+== state
+== clone
+@C2@
+
+@@gold su.29 381
+== rc 0
+== stdout
+kit：已更新到 0.1.1（@CS1@）
+kit：kit-rs 放好了（kit-rs-linux-x86_64，sha256 對過核准紀錄）
+== stderr
+== installed
+kit -rwxr-xr-x 1391756254 873619
+VERSION -rw-r--r-- 930513380 6
+.rev -rw-r--r-- @C1@|
+.repo -rw-r--r-- @T@/su/home/src/agentkit|
+kit-rs -rwxr-xr-x #!/bin/sh|echo @C1@|
+== state
+approvals	serial	1
+== clone
+@C1@
+== approvals
+@C3@
+
+@@gold su.30 293
+== rc 1
+== stdout
+== stderr
+kit: kit 本身（agentkit）沒有有效的核准，不更新
+== installed
+kit -rwxr-xr-x 1391756254 873619
+VERSION -rw-r--r-- 917384547 6
+.rev -rw-r--r-- @C2@|
+.repo -rw-r--r-- @T@/su/home/src/agentkit|
+== state
+approvals	serial	1
+== clone
+@C2@
+== approvals
+@C3@
+
+@@gold su.31 442
+== rc 1
+== stdout
+== stderr
+kit: 不更新到 @CS1@：那一版的 kit task、kit pending 只有新版 kit（kit-rs），可是它的 kit-rs 放不上來（核准紀錄沒有這一版的 kit-rs-linux-x86_64）；kit 維持 0.1.0（@CS2@）
+== installed
+kit -rwxr-xr-x 1391756254 873619
+VERSION -rw-r--r-- 917384547 6
+.rev -rw-r--r-- @C2@|
+.repo -rw-r--r-- @T@/su/home/src/agentkit|
+== state
+approvals	serial	1
+== clone
+@C1@
+== approvals
+@C3@
+
+@@gold su.32 442
+== rc 1
+== stdout
+== stderr
+kit: 不更新到 @CS1@：那一版的 kit task、kit pending 只有新版 kit（kit-rs），可是它的 kit-rs 放不上來（核准紀錄沒有這一版的 kit-rs-linux-x86_64）；kit 維持 0.1.0（@CS2@）
+== installed
+kit -rwxr-xr-x 1391756254 873619
+VERSION -rw-r--r-- 917384547 6
+.rev -rw-r--r-- @C2@|
+.repo -rw-r--r-- @T@/su/home/src/agentkit|
+== state
+approvals	serial	1
+== clone
+@C1@
+== approvals
+@C3@
+
+@@gold su.33 471
+== rc 1
+== stdout
+== stderr
+kit: 不更新到 @CS1@：那一版的 kit task、kit pending 只有新版 kit（kit-rs），可是它的 kit-rs 放不上來（kit-rs-linux-x86_64 的 sha256 @KSS1@ 跟核准紀錄的 012345678901 不一樣）；kit 維持 0.1.0（@CS2@）
+== installed
+kit -rwxr-xr-x 1391756254 873619
+VERSION -rw-r--r-- 917384547 6
+.rev -rw-r--r-- @C2@|
+.repo -rw-r--r-- @T@/su/home/src/agentkit|
+== state
+approvals	serial	1
+== clone
+@C1@
+== approvals
+@C3@
+
+@@gold su.34 478
+== rc 0
+== stdout
+kit：已更新到 0.1.1（@CS1@）
+kit：沒放 kit-rs（kit-rs-linux-x86_64 的 sha256 @KSS1@ 跟核准紀錄的 012345678901 不一樣），照舊全用 bash
+== stderr
+== installed
+kit -rwxr-xr-x 1552467401 873619
+VERSION -rw-r--r-- 930513380 6
+.rev -rw-r--r-- @C1@|
+.repo -rw-r--r-- @T@/su/home/src/agentkit|
+== state
+approvals	serial	1
+rs	why	kit-rs-linux-x86_64 的 sha256 @KSS1@ 跟核准紀錄的 012345678901 不一樣
+== clone
+@C1@
+== approvals
+@C3@
+
+@@gold su.35 465
+== rc 1
+== stdout
+== stderr
+kit: 不更新到 @CS1@：那一版的 kit task、kit pending 只有新版 kit（kit-rs），可是它的 kit-rs 放不上來（kit-rs-linux-x86_64 的 sha256 @KSS2@ 跟核准紀錄的 @KSS1@ 不一樣）；kit 維持 0.1.0（@CS2@）
+== installed
+kit -rwxr-xr-x 1391756254 873619
+VERSION -rw-r--r-- 917384547 6
+.rev -rw-r--r-- @C2@|
+.repo -rw-r--r-- @T@/su/home/src/agentkit|
+== state
+approvals	serial	1
+== clone
+@C1@
+== approvals
+@C3@
+
+@@gold su.36 356
+== rc 1
+== stdout
+== stderr
+kit: 核准紀錄的簽章不對，不換版本（有人改過 approved.txt？）
+kit: kit 本身（agentkit）沒有有效的核准，不更新
+== installed
+kit -rwxr-xr-x 1391756254 873619
+VERSION -rw-r--r-- 917384547 6
+.rev -rw-r--r-- @C2@|
+.repo -rw-r--r-- @T@/su/home/src/agentkit|
+== state
+== clone
+@C2@
+== approvals
+@C3@
+
+@@gold su.37 356
+== rc 1
+== stdout
+== stderr
+kit: 核准紀錄的簽章不對，不換版本（有人改過 approved.txt？）
+kit: kit 本身（agentkit）沒有有效的核准，不更新
+== installed
+kit -rwxr-xr-x 1391756254 873619
+VERSION -rw-r--r-- 917384547 6
+.rev -rw-r--r-- @C2@|
+.repo -rw-r--r-- @T@/su/home/src/agentkit|
+== state
+== clone
+@C2@
+== approvals
+@C3@
+
+@@gold su.38 315
+== rc 1
+== stdout
+== stderr
+kit: 找不到 signers 檔：@T@/su/none
+kit: kit 本身（agentkit）沒有有效的核准，不更新
+== installed
+kit -rwxr-xr-x 1391756254 873619
+VERSION -rw-r--r-- 917384547 6
+.rev -rw-r--r-- @C2@|
+.repo -rw-r--r-- @T@/su/home/src/agentkit|
+== state
+== clone
+@C2@
+== approvals
+@C3@
+
+@@gold su.39 362
+== rc 1
+== stdout
+== stderr
+kit: 核准紀錄比上次用的舊（serial 1 < 7），不換版本
+kit: kit 本身（agentkit）沒有有效的核准，不更新
+== installed
+kit -rwxr-xr-x 1391756254 873619
+VERSION -rw-r--r-- 917384547 6
+.rev -rw-r--r-- @C2@|
+.repo -rw-r--r-- @T@/su/home/src/agentkit|
+== state
+approvals	serial	7
+== clone
+@C2@
+== approvals
+@C3@
+
+@@gold su.40 465
+== rc 0
+== stdout
+kit：已更新到 0.1.1（@CS1@）
+kit：kit-rs 放好了（kit-rs-linux-x86_64，sha256 對過核准紀錄）
+== stderr
+@T@/su/home/.local/share/agentkit/kit: line 397: [: x7: integer expression expected
+== installed
+kit -rwxr-xr-x 1391756254 873619
+VERSION -rw-r--r-- 930513380 6
+.rev -rw-r--r-- @C1@|
+.repo -rw-r--r-- @T@/su/home/src/agentkit|
+kit-rs -rwxr-xr-x #!/bin/sh|echo @C1@|
+== state
+approvals	serial	1
+== clone
+@C1@
+== approvals
+@C3@
+
+@@gold su.41 565
+== rc 1
+== stdout
+== stderr
+fatal: '@T@/su/up/appr.git' does not appear to be a git repository
+fatal: Could not read from remote repository.
+
+Please make sure you have the correct access rights
+and the repository exists.
+kit: 沒辦法更新核准紀錄（沒網路？）
+kit: 沒辦法更新核准紀錄，不知道有沒有新核准的版本；kit 維持 0.1.0
+== installed
+kit -rwxr-xr-x 1391756254 873619
+VERSION -rw-r--r-- 917384547 6
+.rev -rw-r--r-- @C2@|
+.repo -rw-r--r-- @T@/su/home/src/agentkit|
+== state
+approvals	serial	1
+== clone
+@C2@
+== approvals
+@C3@
+
+@@gold su.42 237
+== rc 1
+== stdout
+== stderr
+kit: @T@/su/home/src/agentkit 沒有 origin
+== installed
+kit -rwxr-xr-x 1391756254 873619
+VERSION -rw-r--r-- 917384547 6
+.rev -rw-r--r-- @C2@|
+.repo -rw-r--r-- @T@/su/home/src/agentkit|
+== state
+== clone
+@C2@
+
+@@gold su.43 374
+== rc 1
+== stdout
+== stderr
+fatal: reference is not a tree: 3333333333333333333333333333333333333333
+kit: 找不到核准的版本 3333333333333333333333333333333333333333
+== installed
+kit -rwxr-xr-x 1391756254 873619
+VERSION -rw-r--r-- 917384547 6
+.rev -rw-r--r-- @C2@|
+.repo -rw-r--r-- @T@/su/home/src/agentkit|
+== state
+approvals	serial	1
+== clone
+@C2@
+== approvals
+@C3@
+
+@@gold su.44 381
+== rc 0
+== stdout
+kit：已更新到 0.1.1（@CS1@）
+kit：kit-rs 放好了（kit-rs-linux-x86_64，sha256 對過核准紀錄）
+== stderr
+== installed
+kit -rwxr-xr-x 1391756254 873619
+VERSION -rw-r--r-- 930513380 6
+.rev -rw-r--r-- @C1@|
+.repo -rw-r--r-- @T@/su/home/src/agentkit|
+kit-rs -rwxr-xr-x #!/bin/sh|echo @C1@|
+== state
+approvals	serial	1
+== clone
+@C1@
+== approvals
+@C3@
+
+@@gold su.45 386
+== rc 0
+== stdout
+kit：已經是最新（0.1.0，@CS1@）
+kit：kit-rs 放好了（kit-rs-linux-x86_64，sha256 對過核准紀錄）
+== stderr
+== installed
+kit -rwxr-xr-x 1391756254 873619
+VERSION -rw-r--r-- 917384547 6
+.rev -rw-r--r-- @C1@|
+.repo -rw-r--r-- @T@/su/home/src/agentkit|
+kit-rs -rwxr-xr-x #!/bin/sh|echo @C1@|
+== state
+approvals	serial	1
+== clone
+@C1@
+== approvals
+@C2@
+
