@@ -616,6 +616,20 @@ er=0; for step in 1 2; do
 done
 for w in $WB; do rm -f "$SK/$w/home/.agents"; done
 check "kit sync: skill names with a blank or * (split, globbed as bash's for), one out of the skills folder (not found), a skills folder kit cannot make: kit-rs, the same as bash" '[ $er = 0 ] && ! grep -q "^sync-skills" "$T/sk.fall" && grep -qF "skill ../skills/s2 not found" <<< "$all" && grep -qF "沒辦法複製 skill dp 到" <<< "$all"'
+# a skills folder kit cannot write in, the old skills in it ones it can: rm -rf empties them but cannot take them out, so
+# never copied into them (<name>/<name>) nor kept in state.tsv as updated, and one not wanted any more stays in state.tsv,
+# said; kit-rs the same as bash. root writes there anyway: skipped
+if [ "$(id -u)" = 0 ]; then echo "kit sync, a skills folder it cannot write in: root writes anyway, skipped"; else
+for n in s3 s4; do mkdir -p "$SK/src/skills/$n"; printf -- '---\nname: %s\ndescription: d\n---\n' $n > "$SK/src/skills/$n/SKILL.md"; done
+er=0; for step in 1 2; do
+    case $step in 1) sky 'dp, s3, s4';; 2) echo v2 >> "$SK/src/skills/s3/SKILL.md"; sky 'dp, s3'; for w in $WB; do chmod a-w "$SK/$w/home/.claude/skills"; done;; esac
+    x=$(sk r "$RS"); y=$(gold sk b off); yf=$(gold skf b); all="$all$x"
+    [ "$x" = "$y" ] && [ "$(skf r)" = "$yf" ] || { er=$((er + 1)); printf '  kit sync skills, a folder it cannot write in, step %s:\n' $step; diff <(printf '%s\n' "$x$(skf r)") <(printf '%s\n' "$y$yf") | head -40; }
+    [ $step != 1 ] || h3=$(grep "^skill	s3	" "$SK/r/conf/state.tsv")
+done
+for w in $WB; do chmod u+w "$SK/$w/home/.claude/skills"; done
+check "kit sync: a skills folder kit cannot write in, the old skill in it one it can: not copied into it (<name>/<name>), state.tsv not changed, said (one not wanted any more too); kit-rs the same as bash" '[ $er = 0 ] && ! grep -q "^sync-skills" "$T/sk.fall" && grep -qF "沒辦法刪掉舊的 skill s3（W/home/.claude/skills），沒有更新" <<< "$all" && grep -qF "沒辦法刪掉 skill s4（W/home/.claude/skills）" <<< "$all" && [ ! -e "$SK/r/home/.claude/skills/s3/s3" ] && [ -n "$h3" ] && grep -qxF "$h3" "$SK/r/conf/state.tsv" && grep -q "^skill	s4	" "$SK/r/conf/state.tsv"'
+fi
 [ -z "${KIT_RS_LOG:-}" ] || cat "$T/sk.fall" >> "$KIT_RS_LOG"
 
 # ---------- kit sync's instruction files (rs/src/sync_files.rs: apply_rules, set_rules, replace_block): CLAUDE.md, Codex's and omp's AGENTS.md ----------

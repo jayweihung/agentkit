@@ -283,6 +283,11 @@ pub(crate) fn sync(dir: &[u8], kind: &[u8], mut si: B) -> R<()> {
                 if direct {
                     // (a folder kit cannot write in: rm, cp and their words as bash's, straight to the skill's folder)
                     rm(&dst);
+                    if std::fs::symlink_metadata(&dst).is_ok() {
+                        // (still there: a skills folder kit cannot write in; cp would put it in it, <name>/<name>)
+                        warn(&cat(&["沒辦法刪掉舊的 skill ".as_bytes(), &n, "（".as_bytes(), d, "），沒有更新".as_bytes()]));
+                        continue;
+                    }
                     if !ok(Command::new("cp").arg("-R").arg(bp(&p)).arg(&dst)) {
                         warn(&cat(&["沒辦法複製 skill ".as_bytes(), &n, " 到 ".as_bytes(), d]));
                         rm(&dst);
@@ -328,6 +333,10 @@ pub(crate) fn sync(dir: &[u8], kind: &[u8], mut si: B) -> R<()> {
                     let _ = Command::new("rm").arg("-rf").arg(&dst).stdin(Stdio::null()).status(); // (its own words, as bash's)
                 } else {
                     rm_rf(&dst);
+                }
+                if std::fs::symlink_metadata(&dst).is_ok() {
+                    warn(&cat(&["沒辦法刪掉 skill ".as_bytes(), &n, "（".as_bytes(), d, "）".as_bytes()]));
+                    continue;
                 }
                 st.del(kind, &n);
                 say(&cat(&[b"  removed skill ", &n, " ← ".as_bytes(), d]));
