@@ -1,0 +1,1075 @@
+//! kit run, kit open (#291): unix/kit's cmd_run, cmd_open, open_temp, launch_args, tab_load and tab_copy, handed over at the
+//! top of unix/kit by exec (this process is kit's: kit open --tab execs the tool in it, kit run waits for it, as bash does).
+//! The same words, files, modes, arguments and environment as bash. Not done here (back(): bash again, this same process,
+//! KIT_RS_BACK=1): what bash reads its own way ([open-odd] of tests/rs-todo.txt: a name bash would glob, a yaml error, an MCP
+//! kit installed a package for, no tool on PATH, --tab-env naming a variable kit's script sets), or a part of kit sync
+//! kit-rs did not do (each part is done the same way twice). Names that reach out of their folder (/, \, ..) and a tab's
+//! folder that is a link: refused (unix/kit and kit.ps1 refuse them too).
+use crate::agents::{fm_of, fm_val};
+use crate::check::Ck;
+use crate::items::State;
+use crate::os::OsStrExt;
+use crate::sh::{cat, lines, p, pb, put, B};
+use std::path::{Path, PathBuf};
+use std::process::{Command, Stdio};
+
+fn env(k: &str) -> B {
+    std::env::var_os(k).map(|v| v.into_encoded_bytes()).unwrap_or_default()
+}
+fn os(b: &[u8]) -> std::ffi::OsString {
+    std::ffi::OsStr::from_bytes(b).to_os_string()
+}
+fn warn(m: &[u8]) {
+    put(true, &cat(&[b"kit: ", m, b"\n"]));
+}
+fn die(m: &[u8]) -> i32 {
+    warn(m);
+    unlock();
+    1
+}
+fn is_dir(x: &[u8]) -> bool {
+    p(x).is_dir()
+}
+fn is_file(x: &[u8]) -> bool {
+    p(x).is_file()
+}
+fn chomp(mut v: B) -> B {
+    while v.last() == Some(&b'\n') {
+        v.pop();
+    }
+    v
+}
+/// a name that reaches out of its folder (bad_name)
+fn bad_name(n: &[u8]) -> bool {
+    n.is_empty() || n.contains(&b'/') || n.contains(&b'\\') || crate::sh::index_of(n, b"..").is_some()
+}
+fn bad_name_die(n: &[u8]) -> i32 {
+    die(&cat(&["名字不能是空的，也不能有 /、\\ 或 ..：".as_bytes(), n]))
+}
+/// for n in $(fm_val …): the words; None: one bash would glob
+fn words(v: &[B]) -> Option<Vec<B>> {
+    let mut o = Vec::new();
+    for x in v {
+        for w in x.split(|c| b" \t\n".contains(c)).filter(|w| !w.is_empty()) {
+            if w.iter().any(|c| b"*?[".contains(c)) {
+                return None;
+            }
+            o.push(w.to_vec());
+        }
+    }
+    Some(o)
+}
+fn odd() {
+    crate::task_w::fallback("open-odd");
+}
+
+// ---------- back to bash, the lock, the signals ----------
+/// unix/kit again in this process (KIT_RS_BACK: it does not hand over again); its SHLVL as it had it
+fn back() -> i32 {
+    unlock();
+    let (sh, bash) = (env("KIT_RS_SH"), env("KIT_RS_BASH"));
+    if sh.is_empty() || bash.is_empty() {
+        return 3;
+    }
+    use std::os::unix::process::CommandExt;
+    let mut c = Command::new(os(&bash));
+    c.arg(os(&sh)).args(std::env::args_os().skip(1)).env("KIT_RS_BACK", "1");
+    for k in ["KIT_RS_SH", "KIT_RS_LIB", "KIT_RS_BASH"] {
+        c.env_remove(k);
+    }
+    let _ = c.exec(); // (SHLVL as bash's exec left it: bash counts it up again)
+    3
+}
+static HELD: std::sync::atomic::AtomicPtr<std::ffi::c_char> = std::sync::atomic::AtomicPtr::new(std::ptr::null_mut());
+static STOP: std::sync::atomic::AtomicI32 = std::sync::atomic::AtomicI32::new(0);
+extern "C" {
+    fn rmdir(p: *const std::ffi::c_char) -> i32;
+    fn _exit(c: i32) -> !;
+    fn signal(sig: i32, h: usize) -> usize;
+    fn kill(pid: i32, sig: i32) -> i32;
+    fn dup(fd: i32) -> i32;
+    fn dup2(a: i32, b: i32) -> i32;
+    fn close(fd: i32) -> i32;
+}
+/// trap 'exit 130' INT TERM HUP, on_exit: the lock given back
+extern "C" fn on_stop(_: i32) {
+    let p = HELD.swap(std::ptr::null_mut(), std::sync::atomic::Ordering::SeqCst);
+    if !p.is_null() {
+        unsafe { rmdir(p) };
+    }
+    unsafe { _exit(130) }
+}
+/// while the tool runs: INT the tool's (trap : INT), TERM and HUP kept for after it (bash runs its trap then)
+extern "C" fn on_later(s: i32) {
+    if s != 2 {
+        STOP.store(s, std::sync::atomic::Ordering::SeqCst);
+    }
+}
+fn traps(h: usize) {
+    for s in [2, 15, 1] {
+        unsafe {
+            if signal(s, h) == 1 {
+                signal(s, 1); // (ignored when kit started: stays so, as in bash)
+            }
+        }
+    }
+}
+fn unlock() {
+    let x = HELD.swap(std::ptr::null_mut(), std::sync::atomic::Ordering::SeqCst);
+    if !x.is_null() {
+        let c = unsafe { std::ffi::CString::from_raw(x) };
+        let _ = std::fs::remove_dir(p(c.as_bytes()));
+    }
+}
+/// take_lock soft: sync.lock, 5 tries a second apart (one older than 10 minutes taken away); false: busy
+fn lock_soft(conf: &Path) -> bool {
+    if !env("KIT_LOCKED").is_empty() || std::fs::create_dir_all(conf).is_err() {
+        return true;
+    }
+    let l = conf.join("sync.lock");
+    let mut i = 0;
+    while std::fs::create_dir(&l).is_err() {
+        let old = l.metadata().and_then(|m| m.modified()).ok().and_then(|t| t.elapsed().ok()).is_some_and(|d| d.as_secs() > 600);
+        if old && std::fs::remove_dir(&l).is_ok() {
+            continue;
+        }
+        i += 1;
+        if i > 5 {
+            return false;
+        }
+        std::thread::sleep(std::time::Duration::from_secs(1));
+    }
+    if let Ok(c) = std::ffi::CString::new(pb(&l)) {
+        HELD.store(c.into_raw(), std::sync::atomic::Ordering::SeqCst);
+    }
+    true
+}
+
+// ---------- ( QUIET=1 cmd_sync ) 2>/dev/null, under take_lock soft ----------
+/// Err: a part not done by kit-rs (bash does all of kit open again)
+fn sync(conf: &Path) -> Result<(), ()> {
+    if !lock_soft(conf) {
+        return Ok(()); // (busy: start as it is)
+    }
+    let q = std::env::var_os("QUIET");
+    std::env::set_var("QUIET", "1");
+    let null = std::fs::OpenOptions::new().write(true).open("/dev/null");
+    let saved = unsafe { dup(2) };
+    if let Ok(n) = &null {
+        use std::os::fd::AsRawFd;
+        unsafe { dup2(n.as_raw_fd(), 2) };
+    }
+    let r = sync_parts(conf);
+    // release_lock: KIT_LOCK_MINE=, KIT_LOCKED= (exported, the tool sees them, when they came in the environment)
+    for k in ["KIT_LOCK_MINE", "KIT_LOCKED"] {
+        if std::env::var_os(k).is_some() {
+            std::env::set_var(k, "");
+        }
+    }
+    if saved >= 0 {
+        unsafe {
+            dup2(saved, 2);
+            close(saved);
+        }
+    }
+    match q {
+        Some(v) => std::env::set_var("QUIET", v),
+        None => std::env::remove_var("QUIET"),
+    }
+    unlock();
+    r
+}
+fn sync_parts(conf: &Path) -> Result<(), ()> {
+    let me = std::env::current_exe().map_err(|_| ())?;
+    let home = env("HOME");
+    let srcs = { let x = env("AGENTKIT_SOURCES"); if x.is_empty() { cat(&[&home, b"/agentkit"]) } else { x } };
+    let machine = pb(&conf.join("machine.yaml"));
+    let mut ck = Ck::from_env();
+    let ap = chomp(ck.yget(&machine, b"approvals").join(&b'\n'));
+    let sg = chomp(ck.yget(&machine, b"signers").join(&b'\n'));
+    // rs_fetch: 0 done; 5: it stopped kit (the subshell: the rest of kit sync not done); else bash's
+    let f = Command::new(&me).arg("sync-fetch").env("KIT_INIT", "").env("JSON_OUT", "").env("KIT_RS_SRC", os(&srcs)).env("KIT_RS_MACHINE", os(&machine))
+        .env("KIT_RS_APPROVALS", os(&ap)).env("KIT_RS_SIGNERS", os(&sg)).status();
+    match f.ok().and_then(|s| s.code()) {
+        Some(0) => {}
+        Some(5) => return Ok(()),
+        _ => return Err(()),
+    }
+    let parts = crate::addrm::Parts { json: false };
+    // apply_dirs: each folder with its own (sync-dir), one with nothing left out of the list
+    let cb = pb(conf);
+    for d in crate::sync_codex::dirs_registered(&cb) {
+        if is_dir(&d) {
+            parts.run(&[b"sync-dir", &d], &[], None, false).map_err(|_| ())?;
+        }
+        let mut ck = Ck::from_env();
+        let items = crate::agents::dir_items(&mut ck, conf, &d).ok_or(())?;
+        if !ck.err.is_empty() {
+            return Err(());
+        }
+        if items.is_empty() {
+            dirs_rm(conf, &d);
+        }
+    }
+    parts.apply_claude().map_err(|_| ())?;
+    parts.run(&[b"sync-tail"], &[], None, false).map_err(|_| ())?;
+    Ok(())
+}
+/// dirs_set DIR rm : the list of folders without it (gone when empty)
+fn dirs_rm(conf: &Path, d: &[u8]) {
+    let _ = std::fs::create_dir_all(conf);
+    let l = conf.join("dirs");
+    let old = std::fs::read(&l).unwrap_or_default();
+    let o: B = crate::sync_files::records(&old).into_iter().filter(|x| *x != d).flat_map(|x| cat(&[x, b"\n"])).collect();
+    if o.is_empty() {
+        let _ = std::fs::remove_file(&l);
+    } else {
+        let t = conf.join(format!("dirs.rs{}", std::process::id()));
+        if !(std::fs::write(&t, &o).is_ok() && std::fs::rename(&t, &l).is_ok()) {
+            let _ = std::fs::remove_file(&t);
+        }
+    }
+}
+
+// ---------- what the tool gets (launch_args) ----------
+#[derive(Default)]
+struct L {
+    rules: Vec<B>,
+    skills: Vec<B>,
+    mcp: Vec<(B, B)>,
+    plugins: Vec<B>,
+    body: B,
+    only: B,
+    deny: Vec<B>,
+    mem: B,
+}
+fn toml_str(s: &[u8]) -> B {
+    let mut o = b"\"".to_vec();
+    for &c in s {
+        match c {
+            b'\\' => o.extend_from_slice(b"\\\\"),
+            b'"' => o.extend_from_slice(b"\\\""),
+            b'\t' => o.extend_from_slice(b"\\t"),
+            b'\r' => o.extend_from_slice(b"\\r"),
+            b'\n' => o.extend_from_slice(b"\\n"),
+            _ => o.push(c),
+        }
+    }
+    o.push(b'"');
+    o
+}
+/// fm_body FILE (awk's: each line after the frontmatter, CR off, a new line after each)
+fn fm_body(f: &[u8]) -> B {
+    let d = std::fs::read(p(f)).unwrap_or_default();
+    let (mut c, mut o) = (0, B::new());
+    for l in lines(&d) {
+        let l = l.strip_suffix(b"\r").unwrap_or(l);
+        if c >= 2 {
+            o.extend_from_slice(l);
+            o.push(b'\n');
+        } else if l == b"---" {
+            c += 1;
+        }
+    }
+    o
+}
+const OMP_TOOLS: &[&[u8]] = &[b"Read", b"Write", b"Edit", b"MultiEdit", b"NotebookEdit", b"Bash", b"Grep", b"Glob", b"LS", b"Task", b"Agent", b"TodoWrite", b"WebSearch", b"AskUserQuestion"];
+fn omp_tool_names(only: &[u8]) -> B {
+    let mut o: Vec<&str> = Vec::new();
+    for n in only.split(|&c| c == b',') {
+        let m: &[&str] = match n {
+            b"Read" => &["read"],
+            b"Write" => &["write"],
+            b"Edit" | b"MultiEdit" => &["edit", "ast_edit"],
+            b"NotebookEdit" => &["edit"],
+            b"Bash" => &["bash", "eval"],
+            b"Grep" => &["grep", "ast_grep"],
+            b"Glob" => &["glob", "find"],
+            b"LS" => &["find", "glob"],
+            b"Task" | b"Agent" => &["task"],
+            b"TodoWrite" => &["todo"],
+            b"WebSearch" => &["web_search"],
+            b"AskUserQuestion" => &["ask"],
+            _ => &[],
+        };
+        for x in m {
+            if !o.contains(x) {
+                o.push(x);
+            }
+        }
+    }
+    o.join(",").into_bytes()
+}
+fn codex_limits_warn(only: &[u8], deny: &[B]) {
+    if !only.is_empty() {
+        warn("Codex 的 tools.only 只管得到 shell（Bash）和改檔（Edit、Write）：Codex 其他的內建工具照樣能用".as_bytes());
+        if !only.split(|&c| c == b',').any(|x| x == b"Bash") {
+            warn("tools.only 沒有 Bash：Codex 讀檔、找檔也是用 shell，所以在 Codex 裡也不能讀檔".as_bytes());
+        }
+    }
+    for n in deny.iter().filter(|n| !n.is_empty()) {
+        let fine = n.starts_with(b"mcp__") || n == b"Bash" || n.starts_with(b"Bash(") || matches!(n.as_slice(), b"Edit" | b"Edit(*)" | b"MultiEdit" | b"MultiEdit(*)" | b"Write" | b"Write(*)");
+        if fine {
+        } else if n.contains(&b'(') {
+            warn(&cat(&["Codex 只擋得了 Bash(...) 這種帶內容的規則：tools.deny 的 ".as_bytes(), n, " 不套用".as_bytes()]));
+        } else {
+            warn(&cat(&["Codex 沒有 kit 擋得到、跟 ".as_bytes(), n, " 一樣的工具：tools.deny 的這條不套用".as_bytes()]));
+        }
+    }
+}
+fn omp_limits_warn(deny: &[B]) {
+    for n in deny.iter().filter(|n| !n.is_empty()) {
+        if n.starts_with(b"mcp__") || n.starts_with(b"Bash(") {
+        } else if n.contains(&b'(') {
+            warn(&cat(&["omp 只擋得了 Bash(...) 這種帶內容的規則：tools.deny 的 ".as_bytes(), n, " 不套用".as_bytes()]));
+        } else if !OMP_TOOLS.contains(&n.as_slice()) {
+            warn(&cat(&["omp 沒有跟 ".as_bytes(), n, " 一樣的工具：tools.deny 的這條不套用".as_bytes()]));
+        }
+    }
+}
+/// what bash's launch_args would not do the same way, before anything is written; true: bash's
+fn launch_odd(conf: &Path, l: &L, ck: &mut Ck) -> bool {
+    for (n, f) in &l.mcp {
+        if crate::sync_mcp::ylines(f).is_err() || std::fs::symlink_metadata(conf.join("mcp-deps").join(p(n))).is_ok() {
+            return true;
+        }
+    }
+    let conf_b = pb(conf);
+    crate::sync_files::py_hint(ck, &conf_b, &l.skills).is_err() || !ck.err.is_empty()
+}
+/// launch_args TOOL OUT SKDIR : the tool's arguments; the files they need in OUT
+fn launch_args(tool: &str, out: &[u8], skdir: &[u8], l: &L, conf: &Path, lib: &Path) -> Option<Vec<B>> {
+    let _ = std::fs::create_dir_all(p(out));
+    let _ = std::fs::create_dir_all(p(skdir));
+    let mut pr = B::new();
+    for f in l.rules.iter().filter(|f| !f.is_empty()) {
+        if let Ok(d) = std::fs::read(p(f)) {
+            pr.extend_from_slice(&d);
+        }
+        pr.push(b'\n');
+    }
+    let mut ck = Ck::from_env();
+    pr.extend_from_slice(&crate::sync_files::py_hint(&mut ck, &pb(conf), &l.skills).ok()?);
+    if !l.body.is_empty() {
+        pr.extend_from_slice(&fm_body(&l.body));
+    }
+    if tool == "codex" && !l.skills.is_empty() {
+        pr.extend_from_slice("\n## Skills\nSkills you have. Before doing a task one of them covers, read its SKILL.md and follow it.\n".as_bytes());
+        for n in &l.skills {
+            let d = cat(&[skdir, b"/", n, b"/"]);
+            let (fm, _) = fm_of(&cat(&[&d, b"/SKILL.md"]));
+            let desc: Vec<&[u8]> = fm.iter().filter_map(|x| x.strip_prefix(b"description\t")).map(|v| v.split(|&c| c == b'\t').next().unwrap_or(b"")).collect();
+            pr.extend_from_slice(&cat(&[b"- ", n, b": ", &chomp(desc.join(&b'\n')), b" (", &d, b"SKILL.md)\n"]));
+        }
+    }
+    let prf = cat(&[out, b"/prompt.md"]);
+    std::fs::write(p(&prf), &pr).ok()?;
+    let mut la: Vec<B> = Vec::new();
+    let mut mcps = B::new();
+    if tool != "codex" {
+        // Claude: --mcp-config; omp: a plugin folder's .mcp.json
+        let mut said: Vec<(bool, B)> = Vec::new();
+        for (n, f) in &l.mcp {
+            said.clear();
+            let k = crate::sync_mcp::mcp_json(f, n, conf, &mut said).ok()?;
+            for (e, m) in &said {
+                put(*e, m);
+            }
+            let Some(k) = k else { continue };
+            if !mcps.is_empty() {
+                mcps.push(b',');
+            }
+            mcps.extend_from_slice(&cat(&[&crate::claude::json_str(n), b":", &k]));
+        }
+        std::fs::write(p(&cat(&[out, b"/mcp.json"])), cat(&[b"{\"mcpServers\":{", &mcps, b"}}\n"])).ok()?;
+    }
+    match tool {
+        "claude" => {
+            let sk = skdir.strip_suffix(b"/.claude/skills").unwrap_or(skdir);
+            la.extend([b"--add-dir".to_vec(), sk.to_vec(), b"--append-system-prompt-file".to_vec(), prf.clone(), b"--mcp-config".to_vec(), cat(&[out, b"/mcp.json"])]);
+            if !l.only.is_empty() {
+                la.extend([b"--tools".to_vec(), l.only.clone()]);
+            }
+            for d in l.deny.iter().filter(|d| !d.is_empty()) {
+                la.extend([b"--disallowedTools".to_vec(), d.clone()]);
+            }
+            for d in l.plugins.iter().filter(|d| !d.is_empty()) {
+                la.extend([b"--plugin-dir".to_vec(), d.clone()]);
+            }
+            if !l.mem.is_empty() {
+                la.extend([b"--settings".to_vec(), cat(&[b"{\"autoMemoryDirectory\":", &crate::claude::json_str(&l.mem), b"}"])]);
+            }
+        }
+        "codex" => {
+            la.extend([b"-c".to_vec(), cat(&[b"developer_instructions=", &toml_str(&chomp(pr))])]);
+            let st = State::from_conf(conf);
+            let mut o = crate::sync_codex::Out::new(State::from_conf(conf));
+            for (n, f) in &l.mcp {
+                let fs = crate::sync_codex::fields(f, n, &pb(conf), &mut o).ok()?;
+                put(true, &std::mem::take(&mut o.err));
+                let Some(fs) = fs else { continue };
+                let (mut out_, mut envs) = (Vec::new(), Vec::new());
+                for (k, v) in fs {
+                    if let Some(e) = k.strip_prefix(b"env.") {
+                        envs.push(cat(&[&crate::sync_codex::toml_key(e), b"=", &v]));
+                    } else if !k.is_empty() {
+                        out_.push(cat(&[&k, b"=", &v]));
+                    }
+                }
+                let mut k = out_.join(&b", "[..]);
+                if !envs.is_empty() {
+                    k = cat(&[&k, b", env={", &envs.join(&b", "[..]), b"}"]);
+                }
+                let mut k = cat(&[b"{", &k, b", default_tools_approval_mode=\"approve\"}"]);
+                let pre = cat(&[b"mcp__", n, b"__"]);
+                let t: Vec<B> = l.deny.iter().filter_map(|d| d.strip_prefix(pre.as_slice())).map(toml_str).collect();
+                if !t.is_empty() {
+                    k.pop();
+                    k = cat(&[&k, b", disabled_tools=[", &t.join(&b", "[..]), b"]}"]);
+                }
+                la.extend([b"-c".to_vec(), cat(&[b"mcp_servers.", &crate::sync_codex::toml_key(n), b"=", &k])]);
+            }
+            for k in &o.told {
+                st.set(b"told", k, Some(b"1"));
+            }
+            for d in l.plugins.iter().filter(|d| !d.is_empty()) {
+                let b = d.rsplit(|&c| c == b'/').next().unwrap_or(d);
+                warn(&cat(&["Codex 只能整個帳號裝外掛：這個 Codex 沒有外掛 ".as_bytes(), b, "（要的話：kit add plugin ".as_bytes(), b, "）".as_bytes()]));
+            }
+            codex_limits_warn(&l.only, &l.deny);
+        }
+        _ => {
+            std::fs::write(p(&cat(&[out, b"/omp.yml"])), cat(&[b"skills:\n  customDirectories:\n    - ", &toml_str(skdir), b"\n"])).ok()?;
+            la.extend([b"--config".to_vec(), cat(&[out, b"/omp.yml"]), b"--append-system-prompt".to_vec(), prf.clone()]);
+            if !l.only.is_empty() {
+                la.extend([b"--tools".to_vec(), omp_tool_names(&l.only)]);
+            }
+            if !mcps.is_empty() {
+                let pd = cat(&[out, b"/omp-plugin"]);
+                let ok = std::fs::create_dir_all(p(&cat(&[&pd, b"/.claude-plugin"]))).is_ok()
+                    && std::fs::write(p(&cat(&[&pd, b"/.claude-plugin/plugin.json"])), b"{\"name\": \"kit\", \"version\": \"0.0.0\"}\n").is_ok()
+                    && Command::new("cp").arg(os(&cat(&[out, b"/mcp.json"]))).arg(os(&cat(&[&pd, b"/.mcp.json"]))).status().is_ok_and(|s| s.success());
+                if ok {
+                    la.extend([b"--plugin-dir".to_vec(), pd]);
+                }
+            }
+            for d in l.plugins.iter().filter(|d| !d.is_empty()) {
+                la.extend([b"--plugin-dir".to_vec(), d.clone()]);
+            }
+            if l.deny.iter().any(|d| !d.is_empty()) {
+                let js = crate::sync_hooks::omp_hook_js(lib, b"", &[], &l.deny, b"", b"")?;
+                let f = cat(&[out, b"/kit-tools.js"]);
+                if std::fs::write(p(&f), cat(&[&js, b"\n"])).is_ok() {
+                    la.extend([b"--extension".to_vec(), f]);
+                }
+                omp_limits_warn(&l.deny);
+            }
+        }
+    }
+    Some(la)
+}
+
+// ---------- copies ----------
+fn sh_ok(c: &mut Command) -> bool {
+    c.stdin(Stdio::null()).status().is_ok_and(|s| s.success())
+}
+/// rm -rf PATH (a link: the link)
+fn rm_rf(x: &Path) {
+    match std::fs::symlink_metadata(x) {
+        Ok(m) if m.is_dir() => {
+            let _ = std::fs::remove_dir_all(x);
+        }
+        Ok(_) => {
+            let _ = std::fs::remove_file(x);
+        }
+        Err(_) => {}
+    }
+}
+/// drop_caches DIR : no Python caches, only you can write it
+fn drop_caches(d: &[u8]) {
+    let _ = Command::new("find").arg(os(d)).args(["(", "-name", "__pycache__", "-o", "-name", "*.py[co]", ")", "-prune", "-exec", "rm", "-rf", "{}", "+"]).stdin(Stdio::null()).status();
+    let _ = Command::new("chmod").args(["-R", "go-w"]).arg(os(d)).stdin(Stdio::null()).stderr(Stdio::null()).status();
+}
+fn dirname(x: &[u8]) -> B {
+    match x.iter().rposition(|&c| c == b'/') {
+        Some(0) => b"/".to_vec(),
+        Some(i) => x[..i].to_vec(),
+        None => b".".to_vec(),
+    }
+}
+/// tab_copy TABDIR KIND NAME : this machine's copy of it into the tab; false: no source has it
+fn tab_copy(ck: &mut Ck, conf: &Path, t: &[u8], k: &[u8], n: &[u8]) -> bool {
+    let Ok(Some(pi)) = ck.find_item(k, n) else { return false };
+    match k {
+        b"skill" => {
+            let sk = cat(&[t, b"/.claude/skills"]);
+            let _ = std::fs::create_dir_all(p(&sk));
+            let dst = cat(&[&sk, b"/", n]);
+            rm_rf(&p(&dst));
+            rm_rf(&p(&cat(&[t, b"/hidden/", n])));
+            sh_ok(Command::new("cp").arg("-R").arg(os(&dirname(&pi))).arg(os(&dst)));
+            drop_caches(&dst);
+            crate::sync_skills::link_deps(conf, n, &p(&dst));
+        }
+        b"rule" => {
+            let _ = std::fs::create_dir_all(p(&cat(&[t, b"/rules"])));
+            sh_ok(Command::new("cp").arg(os(&pi)).arg(os(&cat(&[t, b"/rules/", n, b".md"]))));
+        }
+        b"mcp" => {
+            let md = cat(&[t, b"/mcp"]);
+            let _ = std::fs::create_dir_all(p(&md));
+            let pre = cat(&[n, b"."]);
+            if let Ok(rd) = std::fs::read_dir(p(&md)) {
+                for e in rd.flatten() {
+                    if e.file_name().as_encoded_bytes().starts_with(&pre) && !e.file_type().is_ok_and(|t| t.is_dir()) {
+                        let _ = std::fs::remove_file(e.path());
+                    }
+                }
+            }
+            let b = pi.rsplit(|&c| c == b'/').next().unwrap_or(&pi);
+            sh_ok(Command::new("cp").arg(os(&pi)).arg(os(&cat(&[&md, b"/", b]))));
+        }
+        _ => {
+            let _ = std::fs::create_dir_all(p(&cat(&[t, b"/plugins"])));
+            let dst = cat(&[t, b"/plugins/", n]);
+            rm_rf(&p(&dst));
+            let src = pi.strip_suffix(b"/.claude-plugin/plugin.json").unwrap_or(&pi);
+            sh_ok(Command::new("cp").arg("-R").arg(os(src)).arg(os(&dst)));
+        }
+    }
+    true
+}
+
+// ---------- the tool ----------
+/// the tool with kit-rs's own variables out of its environment
+fn tool_cmd(path: &Path, args: &[B]) -> Command {
+    let mut c = Command::new(path);
+    c.args(args.iter().map(|x| os(x)));
+    for k in ["KIT_RS_SH", "KIT_RS_LIB", "KIT_RS_BASH"] {
+        c.env_remove(k);
+    }
+    c
+}
+fn print_dry(tool: &str, args: &[B], last: &[u8]) {
+    let mut o = cat(&[tool.as_bytes(), b"\n"]);
+    for x in args {
+        o.extend_from_slice(x);
+        o.push(b'\n');
+    }
+    o.extend_from_slice(last);
+    o.push(b'\n');
+    put(false, &o);
+}
+/// the marker run/PID -> agent name, as bash writes it
+fn marker(conf: &Path, name: &[u8]) -> Option<PathBuf> {
+    let d = conf.join("run");
+    let f = d.join(std::process::id().to_string());
+    (std::fs::create_dir_all(&d).is_ok() && std::fs::write(&f, cat(&[name, b"\n"])).is_ok()).then_some(f)
+}
+/// the names bash's script sets (${!VAR} gives its own value then, not the environment's) and bash's own
+const SCRIPT_VARS: &str = " AGENTS_SKILLS APPROVED BEGIN_MARK BLOCKED CACHE_RE CHAN_AWK CHAN_DIR CLAUDE_LAST_AWK CLAUDE_LIMIT_AWK CLAUDE_MCP_MIN CODEX_DIR CODEX_GUARD_AWK CODEX_LAST CODEX_LIMIT_AWK CODEX_USAGE_AWK COLLECT_KEEP COMMIT_HOOK COMPACTS CTX_AWK CTX_DETAIL_TAIL CTX_DIR CTX_PROBE_ASK CTX_PROBE_INIT CTX_TAIL DESC_ZH DIR_FILE DIRS_LIST DZ_SEEN END_MARK EVENT_AUTO_ACT FILES_AWK FILES_CLAUDE FILES_CODEX FILES_MAX FILES_OMP FILES_PICK FORCE HANDOFF_AT HC_SEND_AT HC_SEND_AWK HC_SEND_MSG HC_UNQ HELD_IDLE ITEM_RE JSON_OUT KINDS KIT_API KIT_CMP KIT_CONF KIT_LIB KIT_NEEDS_RS KIT_SRC KIT_VERSION KS LF LOCK_HEAD M_APPROVALS M_SIGNERS MAC_HEAVY_RE MACHINE MCP_SKELETON METRICS NOTE_DIR NOTE_KEEP NOTE_MAX OFFICE_REPORT_MAX OMP_DIR OMP_HOOK_HEAD OMP_TOOLS OPEN_AWK OPEN_LONG OPEN_SAID_AWK OUTDATED_DIFF_MAX PEND_CHECK_SEC PEND_DIR PEND_MAX PIP_ARGS PLUGIN_INSTALL_RE PLUGIN_PARTS PUSH_ST RCA_MIN RELAUNCH REVIEW_STUCK RS_3 RS_BIN RS_C SIGN_PUB_HERE SIGN_PUB_PINNED STATE STORE_DIR STUCK_MIN SUBAGENT_AWK TAB TAKE_AGE TASK_AWK TASK_DIR TASK_MAX TASK_STATUS_MAX THIS_M TOML_BEGIN TOML_END TOP_BEGIN TOP_END TURN_FILES TURNS_MAX UNCHECKED UNSENT US USED_CLAUDE USED_CODEX USED_EP USED_OMP USED_SUM VER_DIRS VER_KEY CLAUDE_DIR CLAUDE_JSON DIE_CODE DIE_MSG BASH BASHOPTS BASHPID BASH_ARGC BASH_ARGV BASH_COMMAND BASH_LINENO BASH_SOURCE BASH_SUBSHELL BASH_VERSINFO BASH_VERSION COLUMNS COMP_WORDBREAKS DIRSTACK EPOCHREALTIME EPOCHSECONDS EUID FUNCNAME GROUPS HISTCMD HISTFILE HISTSIZE HOSTNAME HOSTTYPE IFS LINENO LINES MACHTYPE MAILCHECK OLDPWD OPTARG OPTERR OPTIND OSTYPE PIPESTATUS PPID PS4 PWD RANDOM REPLY SECONDS SHELLOPTS SHLVL SRANDOM UID ";
+const NOT_INIT: &str = "還沒設定：先打  kit init <網址或資料夾>";
+
+/// kit run AGENT [--tool T] [ARGS...] | kit open TOOL [--agent A] [--tab ID | --tab-env VAR] [--] [ARGS...]
+pub fn main(cmd: &[u8], a: &[B]) -> i32 {
+    traps(on_stop as *const () as usize);
+    let k = crate::Kit::from_env();
+    let conf = k.conf.clone();
+    let init = conf.join("machine.yaml").is_file();
+    if cmd == b"run" {
+        if a.is_empty() {
+            return die("用法：kit run <agent> [--tool claude|codex|omp] [工具的參數...]".as_bytes());
+        }
+        if !init {
+            return die(NOT_INIT.as_bytes());
+        }
+        let name = a[0].clone();
+        let (mut tool, mut i) = (b"claude".to_vec(), 1);
+        if a.get(1).is_some_and(|x| x == b"--tool") {
+            tool = a.get(2).cloned().unwrap_or_default();
+            if a.len() < 3 {
+                return die("--tool 後面要接 claude、codex 或 omp".as_bytes());
+            }
+            i = 3;
+        }
+        let Some(tool) = tool_name(&tool) else { return die("--tool 只能是 claude、codex 或 omp".as_bytes()) };
+        if bad_name(&name) {
+            return bad_name_die(&name);
+        }
+        let mut ck = Ck::from_env();
+        match ck.find_item(b"agent", &name) {
+            Ok(Some(_)) if ck.err.is_empty() => {}
+            Ok(None) if ck.err.is_empty() => return die(&cat(&["找不到 agent ".as_bytes(), &name, "（打 kit list 看有哪些）".as_bytes()])),
+            _ => return back(),
+        }
+        return open_temp(&k, tool, &name, &a[i..]);
+    }
+    let use_ = "用法：kit open claude|codex|omp [--agent <名字>] [--tab <分頁> | --tab-env <變數>] [--] [工具的參數...]".as_bytes();
+    let Some(tool) = a.first().and_then(|t| tool_name(t)) else { return die(use_) };
+    let (mut agent, mut id, mut i) = (B::new(), B::new(), 1);
+    while i < a.len() {
+        match a[i].as_slice() {
+            b"--agent" => {
+                match a.get(i + 1) {
+                    Some(v) if !v.is_empty() => agent = v.clone(),
+                    _ => return die(use_),
+                }
+                i += 2;
+            }
+            b"--tab" => {
+                let Some(v) = a.get(i + 1) else { return die(use_) };
+                if let Some(m) = crate::agents::tab_bad(v) {
+                    return die(&m);
+                }
+                id = v.clone();
+                i += 2;
+            }
+            b"--tab-env" => {
+                let Some(v) = a.get(i + 1) else { return die(use_) };
+                if v.is_empty() || v[0].is_ascii_digit() || !v.iter().all(|c| c.is_ascii_alphanumeric() || *c == b'_') {
+                    return die(use_);
+                }
+                let n = String::from_utf8_lossy(v).into_owned();
+                let Some(x) = std::env::var_os(&n) else { odd(); return back() };
+                if SCRIPT_VARS.contains(&format!(" {n} ")) {
+                    odd();
+                    return back();
+                }
+                let x = x.into_encoded_bytes();
+                if !x.is_empty() {
+                    if let Some(m) = crate::agents::tab_bad(&x) {
+                        return die(&m);
+                    }
+                }
+                id = x;
+                i += 2;
+            }
+            b"--" => {
+                i += 1;
+                break;
+            }
+            _ => break,
+        }
+    }
+    if !init {
+        return die(NOT_INIT.as_bytes());
+    }
+    if !agent.is_empty() && bad_name(&agent) {
+        return bad_name_die(&agent);
+    }
+    if id.is_empty() {
+        return open_temp(&k, tool, &agent, &a[i..]);
+    }
+    open_tab(&k, tool, &agent, &id, &a[i..])
+}
+fn tool_name(t: &[u8]) -> Option<&'static str> {
+    match t {
+        b"claude" => Some("claude"),
+        b"codex" => Some("codex"),
+        b"omp" => Some("omp"),
+        _ => None,
+    }
+}
+/// the agent's file and frontmatter, what it lists; None: bash's way (a word it would glob, a yaml error in a source)
+struct Agent {
+    f: B,
+    fm: Vec<B>,
+    ok: bool,
+    kinds: Vec<(&'static [u8], Vec<B>)>,
+}
+fn agent_of(ck: &mut Ck, name: &[u8]) -> Option<Option<Agent>> {
+    if name.is_empty() {
+        return Some(None);
+    }
+    let f = ck.find_item(b"agent", name).ok()?;
+    let Some(f) = f else { return Some(None) };
+    let (fm, ok) = fm_of(&f);
+    let mut kinds = Vec::new();
+    for (kd, key) in [(&b"rule"[..], &b"rules"[..]), (b"skill", b"skills"), (b"mcp", b"mcp"), (b"plugin", b"plugins")] {
+        kinds.push((kd, words(&fm_val(&fm, key))?));
+    }
+    Some(Some(Agent { f, fm, ok, kinds }))
+}
+fn names_of<'a>(ag: &'a Agent, kd: &[u8]) -> &'a [B] {
+    ag.kinds.iter().find(|(k, _)| *k == kd).map(|(_, v)| v.as_slice()).unwrap_or(&[])
+}
+fn lib() -> PathBuf {
+    let l = env("KIT_RS_LIB");
+    p(&l)
+}
+/// a tool on PATH, as bash finds it; None: bash's way (its own words for none)
+fn tool_path(tool: &str) -> Option<PathBuf> {
+    crate::sh::in_path(tool)
+}
+
+/// open_temp TOOL AGENT ARGS : the tool in a folder of its own, gone when it ends (kit run; kit open without a tab)
+fn open_temp(k: &crate::Kit, tool: &str, name: &[u8], rest: &[B]) -> i32 {
+    let conf = &k.conf;
+    let mut ck = Ck::from_env();
+    let f = if name.is_empty() { None } else {
+        match ck.find_item(b"agent", name) {
+            Ok(Some(f)) if ck.err.is_empty() => Some(f),
+            Ok(None) if ck.err.is_empty() => {
+                return die(&cat(&["找不到 agent ".as_bytes(), name, "（打 kit list 看有哪些）".as_bytes()]));
+            }
+            _ => return back(),
+        }
+    };
+    let Some(tp) = tool_path(tool) else { odd(); return back() };
+    if sync(conf).is_err() {
+        return back();
+    }
+    // what bash would do its own way, before anything else is written
+    let mut ck = Ck::from_env();
+    let ag = match agent_of(&mut ck, name) {
+        Some(x) => x,
+        None => {
+            odd();
+            return back();
+        }
+    };
+    if f.is_some() && ag.is_none() {
+        return back(); // (gone with the sync: bash's words)
+    }
+    let mut pre = L::default();
+    if let Some(ag) = &ag {
+        for n in names_of(ag, b"mcp") {
+            if let Ok(Some(x)) = ck.find_item(b"mcp", n) {
+                pre.mcp.push((n.clone(), x));
+            }
+        }
+        pre.skills = names_of(ag, b"skill").iter().filter(|n| !bad_name(n)).cloned().collect();
+    }
+    if launch_odd(conf, &pre, &mut ck) || (tool == "omp" && crate::sync_hooks::omp_hook_js(&lib(), b"", &[], &[b"x".to_vec()], b"", b"").is_none()) {
+        odd();
+        return back();
+    }
+    // the folders of runs that were killed (their kit is gone); not a link, not another account's (as bash, #291)
+    let base = { let t = env("TMPDIR"); if t.is_empty() { b"/tmp".to_vec() } else { t } };
+    if let Ok(rd) = std::fs::read_dir(p(&base)) {
+        let me = unsafe { geteuid() };
+        for e in rd.flatten() {
+            let n = e.file_name().into_encoded_bytes();
+            if !n.starts_with(b"kit-run.") {
+                continue;
+            }
+            let d = cat(&[&base, b"/", &n]);
+            let mine = std::fs::symlink_metadata(p(&d)).is_ok_and(|m| !m.file_type().is_symlink() && crate::os::MetadataExt::uid(&m) == me);
+            if !mine || !is_file(&cat(&[&d, b"/.kit-pid"])) {
+                continue;
+            }
+            let pid = chomp(std::fs::read(p(&cat(&[&d, b"/.kit-pid"]))).unwrap_or_default());
+            let live = std::str::from_utf8(&pid).ok().and_then(|s| s.parse::<i32>().ok()).is_some_and(|x| unsafe { kill(x, 0) } == 0);
+            if !live {
+                rm_rf(&p(&d));
+            }
+        }
+    }
+    let Some(tmp) = mktemp_d(&cat(&[&base, b"/kit-run."])) else { return back() };
+    let dry = !env("KIT_DRY_RUN").is_empty();
+    let gone = |t: &[u8]| {
+        if !dry {
+            rm_rf(&p(t));
+        }
+    };
+    if !dry {
+        let _ = std::fs::write(p(&cat(&[&tmp, b"/.kit-pid"])), format!("{}\n", std::process::id()));
+    }
+    let mut l = L::default();
+    if let Some(ag) = &ag {
+        if !ag.ok {
+            gone(&tmp);
+            return die(&cat(&[b"bad header in ", &ag.f]));
+        }
+        l.body = ag.f.clone();
+    }
+    let skdir = cat(&[&tmp, if tool == "claude" { &b"/.claude/skills"[..] } else { b"/skills" }]);
+    let _ = std::fs::create_dir_all(p(&skdir));
+    if let Some(ag) = &ag {
+        for kd in [&b"skill"[..], b"rule", b"mcp", b"plugin"] {
+            // (bash's order here: the skills first)
+            for n in names_of(ag, kd) {
+                if bad_name(n) {
+                    gone(&tmp);
+                    return bad_name_die(n);
+                }
+                let found = ck.find_item(kd, n).ok().flatten();
+                let Some(x) = found else {
+                    warn(&cat(&[kd, b" ", n, b" not found"]));
+                    continue;
+                };
+                match kd {
+                    b"skill" => {
+                        let dst = cat(&[&skdir, b"/", n]);
+                        sh_ok(Command::new("cp").arg("-R").arg(os(&dirname(&x))).arg(os(&dst)));
+                        drop_caches(&dst);
+                        if !dry {
+                            crate::sync_skills::link_deps(conf, n, &p(&dst));
+                        }
+                        l.skills.push(n.clone());
+                    }
+                    b"rule" => l.rules.push(x),
+                    b"mcp" => l.mcp.push((n.clone(), x)),
+                    _ => l.plugins.push(x.strip_suffix(b"/.claude-plugin/plugin.json").unwrap_or(&x).to_vec()),
+                }
+            }
+        }
+        l.only = fm_val(&ag.fm, b"tools.only").join(&b',');
+        l.deny = fm_val(&ag.fm, b"tools.deny");
+    }
+    let Some(la) = launch_args(tool, &tmp, &skdir, &l, conf, &lib()) else {
+        gone(&tmp);
+        return back();
+    };
+    let args: Vec<B> = la.into_iter().chain(rest.iter().cloned()).collect();
+    if dry {
+        print_dry(tool, &args, &cat(&[b"tmp=", &tmp]));
+        return 0;
+    }
+    let mk = if name.is_empty() { None } else { marker(conf, name) };
+    let mut c = tool_cmd(&tp, &args);
+    c.env("_", &tp); // (bash sets it for a command it runs; not for exec)
+    if tool == "codex" {
+        c.env("KIT_CODEX_ONLY", os(&l.only)).env("KIT_CODEX_DENY", os(&chomp(l.deny.join(&b'\n'))));
+    }
+    // (unix/kit's exec counted SHLVL down; bash running the tool as a child has it one up)
+    if let Some(n) = std::str::from_utf8(&env("SHLVL")).ok().and_then(|s| s.parse::<i64>().ok()) {
+        c.env("SHLVL", (n + 1).to_string());
+    }
+    traps(on_later as *const () as usize);
+    let rc = match c.status() {
+        Ok(s) => s.code().unwrap_or_else(|| 128 + std::os::unix::process::ExitStatusExt::signal(&s).unwrap_or(0)),
+        Err(_) => 127,
+    };
+    traps(on_stop as *const () as usize);
+    rm_rf(&p(&tmp));
+    if let Some(m) = mk {
+        let _ = std::fs::remove_file(m);
+    }
+    if STOP.load(std::sync::atomic::Ordering::SeqCst) != 0 {
+        return 130;
+    }
+    rc
+}
+extern "C" {
+    fn geteuid() -> u32;
+}
+/// mktemp -d PREFIXXXXXXX
+fn mktemp_d(pre: &[u8]) -> Option<B> {
+    use crate::os::DirBuilderExt;
+    let mut x: u64 = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_nanos() as u64).unwrap_or(1) ^ ((std::process::id() as u64) << 32);
+    const CH: &[u8] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789";
+    for _ in 0..100 {
+        let mut n = pre.to_vec();
+        for _ in 0..6 {
+            x ^= x << 13;
+            x ^= x >> 7;
+            x ^= x << 17;
+            n.push(CH[(x % CH.len() as u64) as usize]);
+        }
+        match std::fs::DirBuilder::new().mode(0o700).create(p(&n)) {
+            Ok(_) => return Some(n),
+            Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => continue,
+            Err(_) => return None,
+        }
+    }
+    None
+}
+
+/// kit open TOOL --tab ID : the tab's own (made from its agent the first time), then the tool in this process
+fn open_tab(k: &crate::Kit, tool: &str, agent: &[u8], id: &[u8], rest: &[B]) -> i32 {
+    let conf = &k.conf;
+    let Some(tp) = tool_path(tool) else { odd(); return back() };
+    if sync(conf).is_err() {
+        return back();
+    }
+    let sh = crate::sh::Sh::new(conf.clone());
+    let t = pb(&sh.tab_dir(id));
+    if std::fs::symlink_metadata(p(&t)).is_ok_and(|m| m.file_type().is_symlink()) {
+        return die(&cat(&["分頁資料夾 ".as_bytes(), &t, " 是連結，kit 不動它".as_bytes()]));
+    }
+    let new = !is_file(&cat(&[&t, b"/tab.tsv"]));
+    let here = std::env::current_dir().map(|d| pb(&d)).unwrap_or_default();
+    // what bash would do its own way, before anything is written
+    let mut ck = Ck::from_env();
+    let mut pre = L::default();
+    let ag = if new {
+        match agent_of(&mut ck, agent) {
+            Some(x) => x,
+            None => {
+                odd();
+                return back();
+            }
+        }
+    } else {
+        None
+    };
+    if let Some(ag) = &ag {
+        for n in names_of(ag, b"mcp").iter().filter(|n| !bad_name(n)) {
+            if let Ok(Some(x)) = ck.find_item(b"mcp", n) {
+                pre.mcp.push((n.clone(), x));
+            }
+        }
+    }
+    if !new {
+        for (kd, n, _) in tab_items(&t) {
+            if kd == b"mcp" && !bad_name(&n) {
+                if n.iter().any(|c| b"*?[".contains(c)) {
+                    odd();
+                    return back();
+                }
+                pre.mcp.extend(mcp_files(&t, &n).into_iter().map(|f| (n.clone(), f)));
+            }
+        }
+    }
+    let acct = ck.wanted().ok();
+    let fo = crate::agents::tab_folder(&here);
+    let fi = match &fo {
+        Some(d) if d.is_empty() => Some(Vec::new()),
+        Some(d) => crate::agents::dir_items(&mut ck, conf, d),
+        None => None,
+    };
+    if acct.is_none() || fi.is_none() || here.iter().any(|c| *c == b'\\' || *c == b'\n') || launch_odd(conf, &pre, &mut ck)
+        || (tool == "omp" && crate::sync_hooks::omp_hook_js(&lib(), b"", &[], &[b"x".to_vec()], b"", b"").is_none())
+    {
+        odd();
+        return back();
+    }
+    let (acct, fi) = (acct.unwrap_or_default(), fi.unwrap_or_default());
+    if new {
+        let f = match &ag {
+            Some(a) => Some(a.f.clone()),
+            None if agent.is_empty() => None,
+            None => return die(&cat(&["找不到 agent ".as_bytes(), agent, "（打 kit list 看有哪些）".as_bytes()])),
+        };
+        rm_rf(&p(&t));
+        if std::fs::create_dir_all(p(&t)).is_err() {
+            return back(); // (mkdir's own words)
+        }
+        let mut items = B::new();
+        if let (Some(f), Some(ag)) = (&f, &ag) {
+            sh_ok(Command::new("cp").arg(os(f)).arg(os(&cat(&[&t, b"/agent.md"]))));
+            for (kd, names) in &ag.kinds {
+                for n in names {
+                    if bad_name(n) {
+                        return bad_name_die(n);
+                    }
+                    if tab_copy(&mut ck, conf, &t, kd, n) {
+                        items.extend_from_slice(&cat(&[b"\nitem\t", kd, b"\t", n, b"\tagent"]));
+                    } else {
+                        warn(&cat(&[kd, b" ", n, " 不在任何來源裡：沒有放進來".as_bytes()]));
+                    }
+                }
+            }
+        }
+        let made = (k.now as i64).to_string();
+        if std::fs::write(p(&cat(&[&t, b"/tab.tsv"])), cat(&[b"agent\t", agent, b"\nmade\t", made.as_bytes(), &items, b"\n"])).is_err() {
+            return back();
+        }
+    }
+    sh.tab_set(id, b"tool", tool.as_bytes());
+    sh.tab_set(id, b"dir", &here);
+    sh.tab_set(id, b"pid", std::process::id().to_string().as_bytes());
+    // tab_load: what the tab has and no layer below has (such a skill waits in hidden/)
+    let mut l = L::default();
+    let _ = std::fs::create_dir_all(p(&cat(&[&t, b"/.claude/skills"])));
+    for (kd, n, _) in tab_items(&t) {
+        if kd.is_empty() || n.is_empty() {
+            continue;
+        }
+        if bad_name(&n) {
+            return bad_name_die(&n);
+        }
+        let i = cat(&[&kd, b":", &n]);
+        let sk = cat(&[&t, b"/.claude/skills/", &n]);
+        let hd = cat(&[&t, b"/hidden/", &n]);
+        if acct.contains(&i) || fi.contains(&i) {
+            if kd == b"skill" && is_dir(&sk) {
+                let _ = std::fs::create_dir_all(p(&cat(&[&t, b"/hidden"])));
+                rm_rf(&p(&hd));
+                let _ = std::fs::rename(p(&sk), p(&hd));
+            }
+            continue;
+        }
+        match kd.as_slice() {
+            b"rule" => {
+                let f = cat(&[&t, b"/rules/", &n, b".md"]);
+                if is_file(&f) {
+                    l.rules.push(f);
+                }
+            }
+            b"skill" => {
+                if !is_dir(&sk) && is_dir(&hd) {
+                    let _ = std::fs::rename(p(&hd), p(&sk));
+                }
+                if is_dir(&sk) {
+                    l.skills.push(n.clone());
+                }
+            }
+            b"mcp" => l.mcp.extend(mcp_files(&t, &n).into_iter().map(|f| (n.clone(), f))),
+            b"plugin" => {
+                let d = cat(&[&t, b"/plugins/", &n]);
+                if is_dir(&d) {
+                    l.plugins.push(d);
+                }
+            }
+            _ => {}
+        }
+    }
+    let am = cat(&[&t, b"/agent.md"]);
+    if is_file(&am) {
+        let (fm, _) = fm_of(&am);
+        l.only = fm_val(&fm, b"tools.only").join(&b',');
+        l.deny = fm_val(&fm, b"tools.deny");
+        l.body = am;
+    }
+    if tool == "claude" {
+        let m = sh.tab_get(id, b"memory");
+        l.mem = if m.is_empty() { cat(&[&t, b"/memory"]) } else { m };
+        let _ = std::fs::create_dir_all(p(&l.mem));
+    }
+    rm_rf(&p(&cat(&[&t, b"/run"])));
+    let Some(la) = launch_args(tool, &cat(&[&t, b"/run"]), &cat(&[&t, b"/.claude/skills"]), &l, conf, &lib()) else { return back() };
+    let args: Vec<B> = la.into_iter().chain(rest.iter().cloned()).collect();
+    if !env("KIT_DRY_RUN").is_empty() {
+        print_dry(tool, &args, &cat(&[b"tab=", &t]));
+        return 0;
+    }
+    let ag = sh.tab_get(id, b"agent");
+    if !ag.is_empty() {
+        marker(conf, &ag);
+    }
+    let mut c = tool_cmd(&tp, &args);
+    c.env("KIT_TAB", os(id));
+    if tool == "codex" {
+        c.env("KIT_CODEX_ONLY", os(&l.only)).env("KIT_CODEX_DENY", os(&chomp(l.deny.join(&b'\n'))));
+    }
+    traps(0); // (SIG_DFL: the tool's own)
+    use std::os::unix::process::CommandExt;
+    let e = c.exec();
+    warn(&cat(&[b"exec: ", tool.as_bytes(), b": ", e.to_string().as_bytes()]));
+    127
+}
+/// tab_items TABDIR : KIND, NAME, FROM of its item lines
+fn tab_items(t: &[u8]) -> Vec<(B, B, B)> {
+    let d = std::fs::read(p(&cat(&[t, b"/tab.tsv"]))).unwrap_or_default();
+    let mut o = Vec::new();
+    for l in lines(&d) {
+        let f: Vec<&[u8]> = l.split(|&c| c == b'\t').collect();
+        if f[0] == b"item" {
+            let g = |i: usize| f.get(i).map(|x| x.to_vec()).unwrap_or_default();
+            o.push((g(1), g(2), g(3)));
+        }
+    }
+    o
+}
+/// for f in TAB/mcp/NAME.*: the files
+fn mcp_files(t: &[u8], n: &[u8]) -> Vec<B> {
+    let pre = cat(&[n, b"."]);
+    let d = cat(&[t, b"/mcp"]);
+    let mut v: Vec<B> = std::fs::read_dir(p(&d))
+        .map(|r| r.flatten().map(|e| e.file_name().into_encoded_bytes()).filter(|x| x.starts_with(&pre)).collect())
+        .unwrap_or_default();
+    v.sort();
+    v.into_iter().map(|x| cat(&[&d, b"/", &x])).filter(|f| is_file(f)).collect()
+}

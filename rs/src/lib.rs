@@ -33,6 +33,8 @@ pub mod rest;
 #[cfg(unix)]
 pub mod export_self;
 #[cfg(unix)]
+pub mod run;
+#[cfg(unix)]
 pub mod self_up;
 pub mod push;
 #[cfg(unix)]

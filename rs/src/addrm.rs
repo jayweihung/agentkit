@@ -88,7 +88,7 @@ pub(crate) struct Parts {
 }
 impl Parts {
     /// one part; IN: its stdin (bash's <<< "$x": x and a new line), else this one's; CAP: its stdout taken ($(…)); Err: not done (4)
-    fn run(&self, a: &[&[u8]], envs: &[(&str, &[u8])], input: Option<&[u8]>, cap: bool) -> Result<B, i32> {
+    pub(crate) fn run(&self, a: &[&[u8]], envs: &[(&str, &[u8])], input: Option<&[u8]>, cap: bool) -> Result<B, i32> {
         let me = std::env::current_exe().map_err(|_| 4)?;
         let mut c = Command::new(me);
         c.args(a.iter().map(|x| os(x))).env("FORCE", "");

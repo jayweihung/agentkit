@@ -408,7 +408,7 @@ pub(crate) fn store_copy(st: &State, conf: &[u8], k: &[u8], n: &[u8], p: Option<
 }
 
 /// py_hint SKILL... : the line for the instructions block, when kit has a venv for one of these skills
-fn py_hint(ck: &mut Ck, conf: &[u8], skills: &[B]) -> R<B> {
+pub(crate) fn py_hint(ck: &mut Ck, conf: &[u8], skills: &[B]) -> R<B> {
     for n in skills {
         if !is_dir(&cat(&[conf, b"/pydeps/", n, b"/venv"])) {
             continue;

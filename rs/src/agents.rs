@@ -58,7 +58,7 @@ fn json_arr(v: &[B]) -> B {
 }
 
 /// the folder a tab ran in, kit's own for it (dir_root: the nearest at or above it with .agentkit, not / or home); None: bash's way
-fn tab_folder(dir: &[u8]) -> Option<B> {
+pub(crate) fn tab_folder(dir: &[u8]) -> Option<B> {
     if !dir.starts_with(b"/") {
         return None; // (no dir, a relative one: cd's own way)
     }
@@ -100,7 +100,7 @@ fn placed_copy(conf: &Path, d: &[u8]) -> PathBuf {
     conf.join("placed").join(format!("{}.md", crate::list::cksum(d).0))
 }
 /// dir_items DIR : what the folder has: the placed agent's (less the ones you took out), then what you added; None: bash's way
-fn dir_items(ck: &mut Ck, conf: &Path, d: &[u8]) -> Option<Vec<B>> {
+pub(crate) fn dir_items(ck: &mut Ck, conf: &Path, d: &[u8]) -> Option<Vec<B>> {
     let dl = dir_lines(d, false);
     let nots: Vec<B> = dl.iter().filter_map(|l| l.strip_prefix(b"not:").map(|x| x.to_vec())).collect();
     let own: Vec<B> = dl.iter().filter(|l| !l.starts_with(b"not:")).cloned().collect();
@@ -174,7 +174,7 @@ const TUSE: &str = "用法：kit tab list [--json] | kit tab show <分頁> [--js
 const NOT_INIT: &str = "還沒設定：先打  kit init <網址或資料夾>";
 
 /// tab_ok ID : its message when not a tab id (letters, digits, . _ -, 1 to 64, not first . or -)
-fn tab_bad(x: &[u8]) -> Option<B> {
+pub(crate) fn tab_bad(x: &[u8]) -> Option<B> {
     if x.is_empty() || x[0] == b'.' || x[0] == b'-' || !x.iter().all(|c| c.is_ascii_alphanumeric() || b"._-".contains(c)) {
         return Some(cat(&["分頁名稱只能有英文字母、數字、. _ -（不能用 . 或 - 開頭）：".as_bytes(), x]));
     }

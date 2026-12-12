@@ -33,7 +33,7 @@ fn sp(l: &[u8]) -> &[u8] {
     &l[i..]
 }
 /// toml_key
-fn toml_key(k: &[u8]) -> B {
+pub(crate) fn toml_key(k: &[u8]) -> B {
     if k.is_empty() || !k.iter().all(|&c| c.is_ascii_alphanumeric() || c == b'_' || c == b'-') {
         json_str(k)
     } else {
@@ -115,7 +115,7 @@ fn map(l: &[B], key: &[u8]) -> Vec<(B, B)> {
     o
 }
 /// codex_mcp_fields FILE NAME json_str : KEY, VALUE pairs (env.K: its env); None: Codex cannot use it
-fn fields(f: &[u8], n: &[u8], conf: &[u8], o: &mut Out) -> R<Option<Vec<(B, B)>>> {
+pub(crate) fn fields(f: &[u8], n: &[u8], conf: &[u8], o: &mut Out) -> R<Option<Vec<(B, B)>>> {
     use crate::sync_mcp::{yget, yl};
     let (l, e) = yl(f);
     let said = |o: &mut Out| {

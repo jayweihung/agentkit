@@ -5,7 +5,7 @@
 #   <sections> : <files, or FILE:FUNCTION; * and ? match anything>   (a line starting with a space goes on)
 #   "-" for no section; "always" for every change
 export-self code : always
-tabs hook tools mcp : unix/kit:launch_args unix/kit:open_temp unix/kit:cmd_run unix/kit:cmd_open unix/kit:tab_* unix/kit:cmd_tab
+tabs hook tools mcp rs-run : unix/kit:launch_args unix/kit:open_temp unix/kit:cmd_run unix/kit:cmd_open unix/kit:tab_* unix/kit:cmd_tab
     windows/kit.ps1:New-Launch windows/kit.ps1:Launch-* windows/kit.ps1:Open-Temp windows/kit.ps1:Cmd-Run windows/kit.ps1:Cmd-Open
     windows/kit.ps1:Tab-* windows/kit.ps1:Cmd-Tab tests/sh/tabs.sh
 - : tests/json_test.sh
@@ -107,7 +107,7 @@ task task2 task3 task4 task5 task6 task7 task8 task9 task10 task11 task12 office
     windows/kit.ps1:Event-* windows/kit.ps1:Cmd-Event
 office : unix/kit:office_* unix/kit:cmd_office windows/kit.ps1:Office-* windows/kit.ps1:Cmd-Office
 ask-then task task2 task3 task4 task5 task6 task7 task8 task9 task10 task11 task12 : unix/kit:said_nudge windows/kit.ps1:Said-Nudge
-rs rs-write rs-office rs-push rs-src rs-sec rs-uni rs-tool rs-col rs-upd rs-gen rs-addrm level task task2 task3 task4 task5 task6 task7 task8 task9 task10 task11 task12 mech list-json api : rs/* unix/kit:rs_try unix/kit:rs_run tests/sh/rs.sh tests/sh/rs-write.sh tests/sh/rs-push.sh tests/sh/rs-src.sh tests/sh/rs-sec.sh tests/sh/rs-gold.txt tests/sh/rs-write-gold.txt
+rs rs-write rs-office rs-push rs-src rs-sec rs-uni rs-tool rs-col rs-upd rs-gen rs-addrm rs-run level task task2 task3 task4 task5 task6 task7 task8 task9 task10 task11 task12 mech list-json api : rs/* unix/kit:rs_try unix/kit:rs_run tests/sh/rs.sh tests/sh/rs-write.sh tests/sh/rs-push.sh tests/sh/rs-src.sh tests/sh/rs-sec.sh tests/sh/rs-gold.txt tests/sh/rs-write-gold.txt
 rs-hooks : tests/sh/rs-hooks-gold.txt
 rs : tests/gold/rs/*
 rs-push : tests/gold/rs-push/*

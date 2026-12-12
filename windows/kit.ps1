@@ -10736,6 +10736,10 @@ function Launch-Tool([string]$tool, $a, [string]$mark, [string]$name) { # start 
     if ($tool -eq 'codex') { $env:KIT_CODEX_ONLY = @($script:L.Only) -join ','; $env:KIT_CODEX_DENY = @($script:L.Deny) -join "`n" }
     & $tool @($a.ToArray())
 }
+function In-Name([string]$n) { # a name kit copies or deletes by stays in its folder (as unix/kit's in_name, #291)
+    if (-not $n -or $n.Contains('/') -or $n.Contains('\') -or $n.Contains('..')) { Die-C bad_name "名字不能是空的，也不能有 /、\ 或 ..：$n" }
+}
+function Is-Link([string]$p) { try { [bool]((Get-Item -LiteralPath $p -Force -ErrorAction Stop).Attributes -band [IO.FileAttributes]::ReparsePoint) } catch { $false } }
 function Cmd-Run($rest) {
     $rest = @($rest)
     if ($rest.Count -lt 1) { Die '用法：kit run <agent> [--tool claude|codex|omp] [工具的參數...]' }
@@ -10747,6 +10751,7 @@ function Cmd-Run($rest) {
         $tool = $extra[1]; $extra = @(if ($extra.Count -gt 2) { $extra[2..($extra.Count - 1)] })
     }
     if (@('claude', 'codex', 'omp') -notcontains $tool) { Die '--tool 只能是 claude、codex 或 omp' }
+    In-Name $name
     if (-not (Find-Item 'agent' $name)) { Die "找不到 agent ${name}（打 kit list 看有哪些）" }
     Open-Temp $tool $name $extra
 }
@@ -10759,7 +10764,7 @@ function Open-Temp([string]$tool, [string]$name, $extra) { # the tool in a folde
     # Folders of runs that were killed (their kit is gone) go now, their links (junctions) taken out first.
     foreach ($o in @(Get-ChildItem -LiteralPath ([IO.Path]::GetTempPath()) -Directory -Filter 'kit-run.*' -ErrorAction SilentlyContinue)) {
         $pf = Join-Path $o.FullName '.kit-pid'
-        if (-not (Test-Path -LiteralPath $pf -PathType Leaf)) { continue }
+        if ((Is-Link $o.FullName) -or -not (Test-Path -LiteralPath $pf -PathType Leaf)) { continue }   # (not a link: #291)
         $op = "$(Read-Text $pf)".Trim()
         if ($op -match '^[0-9]+$' -and -not (Get-Process -Id ([int]$op) -ErrorAction SilentlyContinue)) { try { Remove-Tree $o.FullName } catch { } }
     }
@@ -10774,14 +10779,14 @@ function Open-Temp([string]$tool, [string]$name, $extra) { # the tool in a folde
         if ($f) { try { $fm = Yaml-Lines $f -Frontmatter } catch { Die "bad header in $f" } }
         New-Launch; $script:L.Body = $f
         foreach ($n in YGet-From $fm 'skills') {
-            $p = Find-Item 'skill' $n; if (-not $p) { Warn "skill $n not found"; continue }
+            In-Name $n; $p = Find-Item 'skill' $n; if (-not $p) { Warn "skill $n not found"; continue }
             Copy-Item -LiteralPath (Split-Path -Parent $p) -Destination (Join-Path $skdir $n) -Recurse; Drop-Caches (Join-Path $skdir $n)
             if (-not $dry) { Link-Deps $n (Join-Path $skdir $n) }
             $script:L.Skills += $n
         }
-        foreach ($n in YGet-From $fm 'rules') { $p = Find-Item 'rule' $n; if ($p) { $script:L.Rules += $p } else { Warn "rule $n not found" } }
-        foreach ($n in YGet-From $fm 'mcp') { $p = Find-Item 'mcp' $n; if ($p) { $script:L.Mcp += , @($n, $p) } else { Warn "mcp $n not found" } }
-        foreach ($n in YGet-From $fm 'plugins') { $p = Find-Item 'plugin' $n; if ($p) { $script:L.Plugins += (Split-Path -Parent (Split-Path -Parent $p)) } else { Warn "plugin $n not found" } }
+        foreach ($n in YGet-From $fm 'rules') { In-Name $n; $p = Find-Item 'rule' $n; if ($p) { $script:L.Rules += $p } else { Warn "rule $n not found" } }
+        foreach ($n in YGet-From $fm 'mcp') { In-Name $n; $p = Find-Item 'mcp' $n; if ($p) { $script:L.Mcp += , @($n, $p) } else { Warn "mcp $n not found" } }
+        foreach ($n in YGet-From $fm 'plugins') { In-Name $n; $p = Find-Item 'plugin' $n; if ($p) { $script:L.Plugins += (Split-Path -Parent (Split-Path -Parent $p)) } else { Warn "plugin $n not found" } }
         $script:L.Only = @(YGet-From $fm 'tools.only'); $script:L.Deny = @(YGet-From $fm 'tools.deny')
         $a = Launch-Args $tool $tmp $skdir
         foreach ($x in @($extra)) { if ($null -ne $x) { $a.Add($x) } }
@@ -10855,7 +10860,7 @@ function Tab-Load([string]$tool, [string]$t) { # $script:L for what the tab has 
     New-Launch
     $sd = Join-Path $t '.claude/skills'; $hd = Join-Path $t 'hidden'; Ensure-Dir $sd
     foreach ($i in @(Tab-Items $t)) {
-        $k = $i[0]; $n = $i[1]
+        $k = $i[0]; $n = $i[1]; In-Name $n
         if (Tab-Below "${k}:$n" $acct $fi) {
             if ($k -eq 'skill' -and (Test-Path -LiteralPath (Join-Path $sd $n))) {
                 Ensure-Dir $hd; if (Test-Path -LiteralPath (Join-Path $hd $n)) { Remove-Tree (Join-Path $hd $n) }
@@ -10897,10 +10902,11 @@ function Cmd-Open($rest) { # kit open claude|codex|omp [--agent NAME] [--tab ID 
         else { break }   # the tool's own
     }
     $extra = @(if ($i -lt $rest.Count) { $rest[$i..($rest.Count - 1)] })
-    Need-Init
+    Need-Init; if ($agent) { In-Name $agent }
     if (-not $id) { Open-Temp $tool $agent $extra; return }
     if (Take-Lock -Soft) { $script:Quiet = $true; try { Cmd-Sync } catch { } finally { $script:Quiet = $false; Release-Lock } }   # busy (another kit is syncing): start as it is
     $t = Tab-Dir $id
+    if (Is-Link $t) { Die "分頁資料夾 $t 是連結，kit 不動它" }   # (never written through a link, #291)
     if (-not (Test-Path -LiteralPath (Join-Path $t 'tab.tsv') -PathType Leaf)) {   # a new tab: what its agent has (the agent decides only this)
         $f = ''; if ($agent) { $f = Find-Item 'agent' $agent; if (-not $f) { Die-C no_agent "找不到 agent ${agent}（打 kit list 看有哪些）" } }
         if (Test-Path -LiteralPath $t) { Remove-Tree $t }
@@ -10911,7 +10917,7 @@ function Cmd-Open($rest) { # kit open claude|codex|omp [--agent NAME] [--tab ID 
             $fm = @(); try { $fm = @(Yaml-Lines $f -Frontmatter) } catch { }
             foreach ($kk in @(@('rule', 'rules'), @('skill', 'skills'), @('mcp', 'mcp'), @('plugin', 'plugins'))) {
                 foreach ($n in @(YGet-From $fm $kk[1])) {
-                    if (Tab-Copy $t $kk[0] $n) { $ls += "item`t$($kk[0])`t$n`tagent" } else { Warn "$($kk[0]) $n 不在任何來源裡：沒有放進來" }
+                    In-Name $n; if (Tab-Copy $t $kk[0] $n) { $ls += "item`t$($kk[0])`t$n`tagent" } else { Warn "$($kk[0]) $n 不在任何來源裡：沒有放進來" }
                 }
             }
         }
@@ -10930,7 +10936,8 @@ function Cmd-Open($rest) { # kit open claude|codex|omp [--agent NAME] [--tab ID 
     exit $rc
 }
 function Tab-AddRm([string]$verb, [string]$id, [string]$k, [string]$n) { # only that tab has it, or no longer
-    Tab-Ok $id; $t = Tab-Dir $id; $i = "${k}:$n"
+    Tab-Ok $id; In-Name $n; $t = Tab-Dir $id; $i = "${k}:$n"
+    if (Is-Link $t) { Die "分頁資料夾 $t 是連結，kit 不動它" }
     if (-not (Test-Path -LiteralPath (Join-Path $t 'tab.tsv') -PathType Leaf)) { Die-C no_tab "沒有分頁 ${id}（kit open --tab 開過、還沒清掉的才有）" }
     $tool = Tab-Get $t 'tool'
     $when = if (Tab-Restart $tool $k) { '；重開這個分頁的 agent 才會換' } else { '；開著的 Claude 自己會讀到' }

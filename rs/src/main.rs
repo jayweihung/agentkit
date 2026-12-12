@@ -120,6 +120,10 @@ fn main() {
         std::process::exit(kit_rs::addrm::add_rm_main(&raw[0], &raw[1..])); // the same (addrm.rs), then tell_after; 3, 4: bash's
     }
     #[cfg(unix)]
+    if !raw.is_empty() && matches!(raw[0].as_slice(), b"run" | b"open") {
+        std::process::exit(kit_rs::run::main(&raw[0], &raw[1..])); // exec'd at the top of unix/kit (run.rs): the tool in this process; bash's: exec'd back
+    }
+    #[cfg(unix)]
     if !raw.is_empty() && raw[0] == b"export-self" {
         std::process::exit(kit_rs::export_self::main(&raw[1..])); // handed over at the top of unix/kit (export_self.rs); 3: bash's
     }

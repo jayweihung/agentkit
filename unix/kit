@@ -85,6 +85,16 @@ case ${1:-}:${KIT_RS:-}:${KIT_RS_CHECK:-} in
             [ -n "$RS_C" ] && [ "$("$RS_BIN" --commit 2>/dev/null)" = "$RS_C" ] &&
             { KIT_RS_SH=$0 "$RS_BIN" "$@"; RS_C=$?; rs_unlock $RS_C; [ $RS_C = 3 ] || [ $RS_C = 4 ] || exit $RS_C; };;
 esac
+# kit run, kit open (#291, run.rs): kit-rs of this commit in this very process (exec: kit open --tab execs the tool, kit run
+# waits for it, as bash does), not with KIT_RS_CHECK; what it leaves to bash, or a part of kit sync it did not do: it execs
+# this file again, KIT_RS_BACK=1 (bash does all of it)
+case ${1:-}:${KIT_RS:-}:${KIT_RS_CHECK:-}:${KIT_RS_BACK:-} in
+    *:off:*:*|*:*:?*:*|*:*:*:?*) ;;
+    run:*|open:*) RS_BIN=${KIT_RS:-$KIT_LIB/kit-rs}
+        [ -x "$RS_BIN" ] && { RS_C=$(cat "$KIT_LIB/.rev" 2>/dev/null) || RS_C=$(git -C "$KIT_LIB" rev-parse HEAD 2>/dev/null); } &&
+            [ -n "$RS_C" ] && [ "$("$RS_BIN" --commit 2>/dev/null)" = "$RS_C" ] && KIT_RS_SH=$0 KIT_RS_LIB=$KIT_LIB KIT_RS_BASH=$BASH exec "$RS_BIN" "$@";;
+esac
+unset KIT_RS_BACK
 KIT_VERSION=$(cat "$KIT_LIB/VERSION" 2>/dev/null || cat "$KIT_LIB/../VERSION" 2>/dev/null || echo dev)
 # what programs read (kit api): MAJOR.MINOR; MAJOR +1 when something changes incompatibly, MINOR +1 when fields or
 # commands are added. kit.ps1 has the same.
@@ -8471,7 +8481,7 @@ cmd_run() {
     local tool=claude
     if [ "${1:-}" = --tool ]; then tool=${2:-}; shift 2 || die "--tool 後面要接 claude、codex 或 omp"; fi
     case $tool in claude|codex|omp) ;; *) die "--tool 只能是 claude、codex 或 omp";; esac
-    find_item agent "$name" >/dev/null || die "找不到 agent ${name}（打 kit list 看有哪些）"
+    in_name "$name"; find_item agent "$name" >/dev/null || die "找不到 agent ${name}（打 kit list 看有哪些）"
     open_temp "$tool" "$name" "$@"
 }
 
@@ -8483,8 +8493,8 @@ open_temp() { # open_temp TOOL AGENT [ARGS...] : the tool in a folder of its own
 
     # the agent's folder, gone when kit ends (also on Ctrl-C); a dry run keeps it to look at, without kit's links in it.
     # Folders of runs that were killed (their kit is gone) go now.
-    for d in "${TMPDIR:-/tmp}"/kit-run.*; do
-        [ -f "$d/.kit-pid" ] && ! kill -0 "$(cat "$d/.kit-pid")" 2>/dev/null && rm -rf "${d:?}"
+    for d in "${TMPDIR:-/tmp}"/kit-run.*; do   # (not a link, not another account's: #291)
+        [ ! -L "$d" ] && [ -O "$d" ] && [ -f "$d/.kit-pid" ] && ! kill -0 "$(cat "$d/.kit-pid")" 2>/dev/null && rm -rf "${d:?}"
     done
     local tmp; tmp=$(mktemp -d "${TMPDIR:-/tmp}/kit-run.XXXXXX") || die "沒辦法建立暫存資料夾"
     [ -n "${KIT_DRY_RUN:-}" ] || { KIT_RUN_TMP=$tmp; echo $$ > "$tmp/.kit-pid"; }
@@ -8494,18 +8504,18 @@ open_temp() { # open_temp TOOL AGENT [ARGS...] : the tool in a folder of its own
     mkdir -p "$skdir"
     L_RULES=; L_SKILLS=; L_MCP=; L_PLUGINS=; L_BODY=$f; L_MEM=
     for n in $(fm_val "$fm" skills); do                     # the agent's skills, each in its own folder
-        p=$(find_item skill "$n") || { warn "skill $n not found"; continue; }
+        in_name "$n"; p=$(find_item skill "$n") || { warn "skill $n not found"; continue; }
         cp -R "$(dirname "$p")" "$skdir/$n"; drop_caches "$skdir/$n"; [ -n "${KIT_DRY_RUN:-}" ] || link_deps "$n" "$skdir/$n"
         L_SKILLS="$L_SKILLS $n"
     done
     for n in $(fm_val "$fm" rules); do
-        if p=$(find_item rule "$n"); then L_RULES="$L_RULES$p$LF"; else warn "rule $n not found"; fi
+        in_name "$n"; if p=$(find_item rule "$n"); then L_RULES="$L_RULES$p$LF"; else warn "rule $n not found"; fi
     done
     for n in $(fm_val "$fm" mcp); do
-        if p=$(find_item mcp "$n"); then L_MCP="$L_MCP$n$TAB$p$LF"; else warn "mcp $n not found"; fi
+        in_name "$n"; if p=$(find_item mcp "$n"); then L_MCP="$L_MCP$n$TAB$p$LF"; else warn "mcp $n not found"; fi
     done
     for n in $(fm_val "$fm" plugins); do
-        if p=$(find_item plugin "$n"); then L_PLUGINS="$L_PLUGINS${p%/.claude-plugin/plugin.json}$LF"; else warn "plugin $n not found"; fi
+        in_name "$n"; if p=$(find_item plugin "$n"); then L_PLUGINS="$L_PLUGINS${p%/.claude-plugin/plugin.json}$LF"; else warn "plugin $n not found"; fi
     done
     L_ONLY=$(fm_val "$fm" tools.only | paste -sd, -); L_DENY=$(fm_val "$fm" tools.deny)
     launch_args "$tool" "$tmp" "$skdir"
@@ -8576,6 +8586,7 @@ tab_load() { # tab_load TOOL TABDIR : L_* for what the tab has and no layer belo
     mkdir -p "$t/.claude/skills"
     while IFS="$TAB" read -r k n from; do
         [ -n "$k" ] && [ -n "$n" ] || continue
+        in_name "$n"
         if [ -n "$(tab_below "$t" "$k:$n" "$acct" "$fi")" ]; then
             if [ "$k" = skill ] && [ -d "$t/.claude/skills/$n" ]; then
                 mkdir -p "$t/hidden"; rm -rf "$t/hidden/$n"; mv "$t/.claude/skills/$n" "$t/hidden/$n"
@@ -8636,10 +8647,11 @@ cmd_open() { # kit open claude|codex|omp [--agent NAME] [--tab ID | --tab-env VA
             *) break;;                                       # the tool's own
         esac
     done
-    need_init
+    need_init; [ -z "$agent" ] || in_name "$agent"
     [ -n "$id" ] || { open_temp "$tool" "$agent" "$@"; return; }
     if take_lock soft; then ( QUIET=1 cmd_sync ) 2>/dev/null; release_lock; fi   # busy (another kit is syncing): start as it is
     t=$(tab_dir "$id")
+    [ ! -L "$t" ] || die "分頁資料夾 $t 是連結，kit 不動它"     # (never written through a link, #291)
     if [ ! -f "$t/tab.tsv" ]; then                           # a new tab: what its agent has (the agent decides only this)
         [ -z "$agent" ] || { f=$(find_item agent "$agent") || die_c no_agent "找不到 agent ${agent}（打 kit list 看有哪些）"; }
         rm -rf "${t:?}"; mkdir -p "$t" || die "沒辦法建立 $t"
@@ -8648,7 +8660,7 @@ cmd_open() { # kit open claude|codex|omp [--agent NAME] [--tab ID | --tab-env VA
             for a in rule:rules skill:skills mcp:mcp plugin:plugins; do
                 k=${a%%:*}
                 for n in $(fm_val "$fm" "${a#*:}"); do
-                    if tab_copy "$t" "$k" "$n"; then items="$items${LF}item$TAB$k$TAB$n${TAB}agent"
+                    in_name "$n"; if tab_copy "$t" "$k" "$n"; then items="$items${LF}item$TAB$k$TAB$n${TAB}agent"
                     else warn "$k $n 不在任何來源裡：沒有放進來"; fi
                 done
             done
@@ -8669,7 +8681,8 @@ cmd_open() { # kit open claude|codex|omp [--agent NAME] [--tab ID | --tab-env VA
 
 tab_add_rm() { # tab_add_rm add|rm ID KIND NAME : only that tab has it, or no longer
     local verb=$1 id=$2 k=$3 n=$4 i="$3:$4" t tool b when
-    tab_ok "$id"; t=$(tab_dir "$id")
+    tab_ok "$id"; in_name "$n"; t=$(tab_dir "$id")
+    [ ! -L "$t" ] || die "分頁資料夾 $t 是連結，kit 不動它"
     [ -f "$t/tab.tsv" ] || die_c no_tab "沒有分頁 ${id}（kit open --tab 開過、還沒清掉的才有）"
     tool=$(tab_get "$t" tool)
     when="；重開這個分頁的 agent 才會換"; tab_restart "$tool" "$k" || when="；開著的 Claude 自己會讀到"
@@ -8922,6 +8935,7 @@ cmd_self_update() { # reinstall kit: the approved commit (approvals), else what 
 
 # ---------- authoring: new / diff / update (local folders only, never the network) ----------
 valid_name() { case $1 in ""|-*|*[!a-z0-9-]*) return 1;; *) return 0;; esac; }
+in_name() { case $1 in ""|*/*|*\\*|*..*) die_c bad_name "名字不能是空的，也不能有 /、\\ 或 ..：$1";; esac; }   # in_name NAME : one kit copies or deletes by stays in its folder (#291)
 target_dir() { # where new/update write: --to <source name|folder>, else the folder you are in if it has kit.yaml, else the first source
     local d
     if [ -n "$1" ]; then
