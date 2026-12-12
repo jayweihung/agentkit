@@ -283,6 +283,9 @@ pub fn patrol_main(args: &[B]) -> i32 {
     } else {
         -1
     };
+    if std::env::var_os("KIT_RS_AS_BASH").is_none_or(|v| v.is_empty()) {
+        crate::agents::resume_fail_clear(&sh); // (#348 action 2: a resume that worked is not one more in a row)
+    }
     let mk = |q: bool| {
         let mut r = Run::new(&sh, q, false);
         let _ = r.here_tab();
@@ -929,7 +932,9 @@ fn usage(r: &mut Run, ls: &[u8]) -> (Vec<(B, B)>, Vec<B>) {
 /// (#348 action 2) Claude's which-account prompt on a screen: "Started as …", "Logged in as …", its first choice Exit Claude Code
 /// (Enter there drops to the shell)
 pub(crate) fn acct_screen(t: &[u8]) -> bool {
-    [&b"Started as"[..], b"Logged in as", b"Exit Claude Code"].iter().all(|w| index_of(t, w).is_some())
+    // each at the start of a line (spaces and the ❯ before it): a screen showing this code or a log is not the prompt
+    let starts = |w: &[u8]| lines(t).any(|l| l.trim_ascii_start().strip_prefix("❯".as_bytes()).unwrap_or(l.trim_ascii_start()).trim_ascii_start().starts_with(w));
+    [&b"Started as"[..], b"Logged in as", b"Exit Claude Code"].iter().all(|w| starts(w))
 }
 
 /// acct_ask from outside the patrol (kit tab resume): asked once (a question already there: true)

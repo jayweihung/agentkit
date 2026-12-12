@@ -592,7 +592,18 @@ tr6() { ( cd "$T/files" && unset KIT_RS_AS_BASH; export HCLOG="$T/hc.r" HS PATH=
 r2=$(tr6); r3=$(tr6); r4=$(tr6); n4=$(grep -c "^send --force t6 " "$T/hc.r"); r5=$(tr6); r6=$(tr6)
 check "#348 action 2: kit tab resume at the which-account prompt: nothing typed (account), jay asked; typed 3 times and still a shell: the 4th not typed (stuck), the supervisor told once" 'echo "$r1" | mj /dev/stdin "assert d[\"error\"][\"code\"]==\"account\", d" && [ -f "$P/notes/pending/acct-rsm-t6" ] && [ "$n4" = 3 ] && echo "$r5" | mj /dev/stdin "assert d[\"error\"][\"code\"]==\"stuck\", d" && echo "$r6" | mj /dev/stdin "assert d[\"error\"][\"code\"]==\"stuck\", d" && [ "$(grep -c "^send --force t6 " "$T/hc.r")" = 3 ] && [ "$(grep -c "^send --json --queue --key resume:t6 boss .*連續接回 3 次都沒接上" "$T/hc.r")" = 1 ]'
 printf '{"foreground": {"name": "claude"}}\n' > "$HS/get-t6"; r7=$(tr6); printf '{"foreground": {"name": "zsh"}}\n' > "$HS/get-t6"; r8=$(tr6)
-check "#348 action 2: running again (live): counted again from 0, typed again" 'echo "$r7" | mj /dev/stdin "assert d[\"error\"][\"code\"]==\"live\", d" && echo "$r8" | mj /dev/stdin "assert d[\"session\"]==\"abc-1\", d" && [ "$(cat "$P/tabs/t6/resume-fail")" = 1 ]'
+check "#348 action 2: running again (live): counted again from 0, typed again" 'echo "$r7" | mj /dev/stdin "assert d[\"error\"][\"code\"]==\"live\", d" && [ "$(grep -c "^send --force t6 " "$T/hc.r")" = 4 ] && [ "$(cut -f1 "$P/tabs/t6/resume-fail")" = 1 ]'
+tr6at() { ( cd "$T/files" && unset KIT_RS_AS_BASH; export HCLOG="$T/hc.r" HS PATH="$FL:$FX" KIT_RS_SH=/nonexistent AGENTKIT_CONFIG="$P" KIT_RS_NOW=$1; "$RS" tab resume t6 --json 2>/dev/null ) }
+fg6() { printf '{"foreground": {"name": "%s"}}\n' "$1" > "$HS/get-t6"; }
+# (t1h M1) each resume that worked (the patrol sees it live): the 4th is typed too; typed over 30 minutes after the last: not in a row
+rm -f "$P/tabs/t6/resume-fail"; : > "$T/hc.r"
+for i in 1 2 3; do tr6at $N0 > /dev/null; fg6 claude; pl $((N0 + 60)) > /dev/null 2>&1; fg6 zsh; done
+gone=0; [ -f "$P/tabs/t6/resume-fail" ] || gone=1; tr6at $N0 > /dev/null; n9=$(grep -c "^send --force t6 " "$T/hc.r")
+tr6at $N0 > /dev/null; tr6at $N0 > /dev/null; r10=$(tr6at $((N0 + 1801))); n10=$(grep -c "^send --force t6 " "$T/hc.r")
+check "#348 action 2: resumed and running 3 times (the patrol saw it live, resume-fail gone): the 4th typed too; 3 typed, the next 30 minutes later: typed (not in a row)" '[ $gone = 1 ] && [ "$n9" = 4 ] && [ "$n10" = 7 ] && [ "$(cut -f1 "$P/tabs/t6/resume-fail")" = 1 ]'
+# (t1h S1) the prompt's words not at a line's start (a screen showing code or a log): not the prompt
+printf '  grep "Started as" x; grep "Logged in as" y\n  echo "Exit Claude Code"\n' > "$HS/read-t6"; rm -f "$P/tabs/t6/resume-fail"; : > "$T/hc.r"; r11=$(tr6at $N0); rm -f "$HS/read-t6"
+check "#348 action 2: the words inside other lines (code, a log): not the which-account prompt, typed" '[ -z "$r11" ] && [ "$(grep -c "^send --force t6 " "$T/hc.r")" = 1 ]'
 
 # ---------- KIT_RS_CHECK (tests/run.sh's task section): kit-rs writes there too (both can't write) ----------
 : > "$T/rs-exit"; rm -rf "$P"; cp -R "$S0" "$P"

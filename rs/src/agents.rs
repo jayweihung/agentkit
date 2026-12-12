@@ -518,6 +518,30 @@ pub fn tab_bind_main(a: &[B]) -> i32 {
 }
 
 /// kit tab resume TAB [--json] : its exit code; 3: bash's
+/// (#348 action 2) how far apart two resumes may be and still be in a row
+const RESUME_ROW: i64 = 1800;
+/// resume-fail's count, 0 when its last typing is RESUME_ROW seconds old (or the line is not "<n>\t<epoch>")
+fn resume_count(f: &[u8], now: i64) -> i64 {
+    let mut it = f.trim_ascii().split(|&c| c == b'\t');
+    let (c, at) = (it.next().unwrap_or(b""), it.next().unwrap_or(b""));
+    if c.is_empty() || at.is_empty() || !c.iter().all(u8::is_ascii_digit) || !at.iter().all(u8::is_ascii_digit) || now - sh::n10(at) >= RESUME_ROW {
+        return 0;
+    }
+    sh::n10(c)
+}
+/// (#348 action 2) the patrol: each tab with a resume-fail whose agent runs again (live) counts from 0 (the file gone)
+#[cfg_attr(not(unix), allow(dead_code))] // (the patrol is unix's)
+pub(crate) fn resume_fail_clear(sh0: &crate::sh::Sh) {
+    let Ok(rd) = std::fs::read_dir(sh0.conf.join("tabs")) else { return };
+    for e in rd.flatten() {
+        let f = e.path().join("resume-fail");
+        let id = e.file_name();
+        let Some(id) = id.to_str() else { continue };
+        if f.is_file() && crate::office::tab_states(&[id]).ends_with(b"\tlive\n") {
+            let _ = std::fs::remove_file(&f);
+        }
+    }
+}
 pub fn tab_resume_main(a: &[B]) -> i32 {
     let use_ = "用法：kit tab resume <分頁> [--json]".as_bytes();
     let (mut json, mut id) = (false, None::<&B>);
@@ -599,14 +623,17 @@ pub fn tab_resume_main(a: &[B]) -> i32 {
         let q: B = dir.iter().flat_map(|&c| if c == b'\'' { b"'\\''".to_vec() } else { vec![c] }).collect();
         line = cat(&[b"cd '", &q, b"' && ", &line]);
     }
-    let nf = if nb { sh::n10(std::fs::read(&ff).unwrap_or_default().trim_ascii()) } else { 0 };
+    // resume-fail: "<times typed>\t<when last>"; typed over RESUME_ROW seconds ago: not in a row (a kit update, a restart:
+    // each resume that worked counts from 0 again; the patrol also takes it away when it sees the tab live, resume_fail_clear)
+    let now = sh0.now();
+    let nf = if nb { resume_count(&std::fs::read(&ff).unwrap_or_default(), now) } else { 0 };
     if nf >= 3 {
         let (ob, ok) = sh0.boss();
         if nf == 3 && ok {
             let to = sh0.agent_tab(&ob).unwrap_or_else(|| ob.clone());
             let m = cat(&["[接回] 分頁 ".as_bytes(), id, " 連續接回 3 次都沒接上（Claude 開起來又掉回 shell），kit 不再自動接回：請看那格（hc read ".as_bytes(), id, "）處理；那格的 agent 跑起來後 kit 重新算".as_bytes()]);
             if sh0.tell_tier("digest", &to, &m, Some(&cat(&[b"resume:", id])), None) {
-                let _ = std::fs::write(&ff, b"4\n");
+                let _ = std::fs::write(&ff, format!("4\t{now}\n"));
             }
         }
         return die(json, "stuck", &cat(&["分頁 ".as_bytes(), id, " 連續接回 3 次都沒接上：不再打字，交給主管 ".as_bytes(), &ob]));
@@ -617,7 +644,7 @@ pub fn tab_resume_main(a: &[B]) -> i32 {
         c.stdin(std::process::Stdio::null()).stdout(std::process::Stdio::null()).stderr(std::process::Stdio::null()).status().is_ok_and(|s| s.success())
     };
     if sent && nb {
-        let _ = std::fs::write(&ff, format!("{}\n", nf + 1));
+        let _ = std::fs::write(&ff, format!("{}\t{now}\n", nf + 1));
     }
     if !sent {
         return die(json, "unreachable", &cat(&["打不進分頁 ".as_bytes(), id, "（hc send 失敗）：自己在那一格打 ".as_bytes(), &line]));
