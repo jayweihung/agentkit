@@ -755,9 +755,9 @@ fn agent_of(ck: &mut Ck, name: &[u8]) -> Option<Option<Agent>> {
 fn names_of<'a>(ag: &'a Agent, kd: &[u8]) -> &'a [B] {
     ag.kinds.iter().find(|(k, _)| *k == kd).map(|(_, v)| v.as_slice()).unwrap_or(&[])
 }
+/// kit's lib (status::kit_lib: Windows' kit.cmd sets no KIT_RS_LIB, kit-rs.exe's own folder then)
 fn lib() -> PathBuf {
-    let l = env("KIT_RS_LIB");
-    p(&l)
+    crate::status::kit_lib()
 }
 /// a tool on PATH
 fn tool_path(tool: &str) -> Option<PathBuf> {

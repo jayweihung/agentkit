@@ -611,10 +611,14 @@ pub(crate) fn pend_check(r: &Run, pi: &Item) -> Result<(), B> {
     let mut cmd = if cfg!(windows) {
         // (no progress records: with its output redirected, Windows PowerShell writes them as CLIXML on stderr, now and then (a
         // module loaded the first time), and the check's last line, why it failed, was that)
-        let ck = format!("$ProgressPreference = 'SilentlyContinue'\n{}", String::from_utf8_lossy(&pi.check));
+        // (its words in UTF-8, as kit reads them: on a console of its own (CREATE_NO_WINDOW), so no other program's code page
+        // changes; cp950's 「還沒裝」 read as UTF-8 was what the owner saw)
+        let ck = format!("$ProgressPreference = 'SilentlyContinue'\n[Console]::OutputEncoding = [Text.Encoding]::UTF8\n{}", String::from_utf8_lossy(&pi.check));
         let u: B = ck.encode_utf16().flat_map(|c| c.to_le_bytes()).collect();
         let mut c = Command::new("powershell");
         c.arg("-NoProfile").arg("-NonInteractive").arg("-EncodedCommand").arg(s(&crate::task_w::meet::b64(&u)));
+        #[cfg(windows)]
+        std::os::windows::process::CommandExt::creation_flags(&mut c, 0x0800_0000); // CREATE_NO_WINDOW
         c
     } else {
         let mut c = Command::new("sh");
