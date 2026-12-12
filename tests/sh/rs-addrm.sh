@@ -4,7 +4,9 @@
 # kit-rs built here (or $KIT_RS); no cargo: skipped. Each step twice from the same state, through unix/kit: bash alone (KIT_RS=off)
 # and with kit-rs (handed over first): their stdout, stderr, exit code and the whole state folder (kit's own, the sources and the
 # home the tools read) the same, state.tsv's times aside (when each file was written), and the kit pending questions (bash
-# alone cannot ask one: kit pending is kit-rs's only). The next step goes on from bash's state.
+# alone cannot ask one: kit pending is kit-rs's only). The next step goes on from the state left.
+# Bash's side is kept in tests/gold/rs-addrm/ (lib.sh's gold, #357), not run: KIT_GOLD=update makes it again (unix/kit changed
+# since: red); its state as gtree's sha256s, this pid as @PID@. So the next step goes on from kit-rs's (its pending taken out).
 # kit-rs's exit codes logged (a fake kit-rs in front of it).
 RSD="$HERE/../rs"
 REV=$(cat "$HERE/../unix/.rev" 2>/dev/null || git -C "$HERE/.." rev-parse HEAD)
@@ -132,19 +134,20 @@ runk() { # runk MODE ENVS ARGS... : one step on a copy of $SR at $P (MODE b: bas
     [ ! -f "$P/conf/state.tsv" ] || { awk -F'\t' -v OFS='\t' '($1 == "ver" || $1 ~ /^dir:.*:ver$/) { split($3, a, " "); $3 = a[1] " T " a[3] } 1' "$P/conf/state.tsv" > "$T/st" && cat "$T/st" > "$P/conf/state.tsv"; }
     rm -rf "$T/s.$m"; mv "$P" "$T/s.$m"
 }
-nd=0; i=0
+# side M ENVS ARGS... : runk, then its out, err, code and state (gtree: each file's sha256; the kit pending questions left out)
+side() { local x; runk "$@"; for x in o e c; do echo "== $x"; cat "$T/$x.$1"; done; echo "== state"; gtree "$T/s.$1" | grep -Ev '^[a-z] (.*/)?pending(/| |$)'; }
+nd=0; i=0; GSUB+=(PID "$$")   # (HC_FP: this pid, in what hc was asked and relaunch.tsv)
 for st in "${STEPS[@]}"; do
     i=$((i + 1)); IFS='|' read -r -a a <<< "$st"; e=${a[0]}; a=("${a[@]:1}")
-    runk b "$e" "${a[@]}"; k0=$(wc -l < "$T/rs-exit"); runk r "$e" "${a[@]}"; echo "$(cat "$T/c.r") $st" >> "$T/codes"
+    k0=$(wc -l < "$T/rs-exit"); yr=$(side r "$e" "${a[@]}"); echo "$(cat "$T/c.r") $st" >> "$T/codes"
+    yb=$(gold @step side b "$e" "${a[@]}")   # (bash's: gold, #357)
     ! grep -q '"code": "bad_name"' "$T/o.r" || echo "$st" >> "$T/bad"
     tail -n +$((k0 + 1)) "$T/rs-exit" | grep -qE "^[0-9]+ ${a[0]}( |$)" || echo "  step $i ($st): not kit-rs's"
-    if ! cmp -s "$T/o.b" "$T/o.r" || ! cmp -s "$T/e.b" "$T/e.r" || ! cmp -s "$T/c.b" "$T/c.r" || ! diff -r -x pending "$T/s.b" "$T/s.r" >/dev/null; then
-        nd=$((nd + 1)); echo "  step $i differs ($st):"
-        for x in o e c; do cmp -s "$T/$x.b" "$T/$x.r" || { echo "    $x: bash | kit-rs"; diff "$T/$x.b" "$T/$x.r" | head -n 8 | sed 's/^/      /'; }; done
-        diff -r -x pending "$T/s.b" "$T/s.r" | head -n 10 | sed 's/^/    /'
-    fi
-    for x in ${e//;/ }; do case $x in RM=*) x=${x#*=}; [ ! -e "$SR/$x" ] || cp -p "$SR/$x" "$T/s.b/$x";; DEPS=*) rm -r "$T/s.b/conf/mcp-deps";; PLACED=*) rm -rf "$T/s.b/work/w2"; mkdir "$T/s.b/work/w2"; cp -p "$SR/conf/dirs" "$T/s.b/conf/dirs";; esac; done   # (not left for the next steps)
-    rm -rf "$SR"; mv "$T/s.b" "$SR"
+    [ "$yb" = "$yr" ] || { nd=$((nd + 1)); echo "  step $i differs ($st): bash | kit-rs"; diff <(printf '%s\n' "$yb") <(printf '%s\n' "$yr") | head -n 16 | sed 's/^/    /'; }
+    # (the next step goes on from kit-rs's state, the same as bash's but for its kit pending questions: those taken out)
+    find "$T/s.r" -name pending -prune -exec rm -rf {} +
+    for x in ${e//;/ }; do case $x in RM=*) x=${x#*=}; [ ! -e "$SR/$x" ] || cp -p "$SR/$x" "$T/s.r/$x";; DEPS=*) rm -r "$T/s.r/conf/mcp-deps";; PLACED=*) rm -rf "$T/s.r/work/w2"; mkdir "$T/s.r/work/w2"; cp -p "$SR/conf/dirs" "$T/s.r/conf/dirs";; esac; done   # (not left for the next steps)
+    rm -rf "$SR"; mv "$T/s.r" "$SR"
     case ";$e;" in *";SNAP=1;"*) cp -R "$SR" "$T/snap";; esac   # (what kit add left, for the checks below)
 done
 n3=$(awk '($1 == 3 || $1 == 4) && $2 ~ /^(init|add|rm|remove)$/' "$T/rs-exit" | wc -l | tr -d ' ')
