@@ -52,8 +52,10 @@ pub(crate) fn has_ci(h: &[u8], n: &[u8]) -> bool {
     n.is_empty() || h.windows(n.len()).any(|w| w.eq_ignore_ascii_case(n))
 }
 fn base(p: &[u8]) -> &[u8] {
-    let p = p.strip_suffix(b"/").unwrap_or(p);
-    p.rsplit(|&c| c == b'/').next().unwrap_or(p)
+    // (Windows: \ too, as kit.ps1's [IO.Path]::GetFileName($s.TrimEnd('/', '\')): C:\x\team is team)
+    let sep = |c: &u8| *c == b'/' || (cfg!(windows) && *c == b'\\');
+    let p = if p.last().is_some_and(sep) { &p[..p.len() - 1] } else { p };
+    p.rsplit(sep).next().unwrap_or(p)
 }
 fn strip_pre<'a>(s: &'a [u8], p: &[u8]) -> &'a [u8] {
     s.strip_prefix(p).unwrap_or(s)
