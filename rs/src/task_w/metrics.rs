@@ -483,7 +483,7 @@ fn goals_read(sh: &Sh, g: &[u8]) -> B {
         m.clear();
     }
     if m.is_empty() {
-        if !pt.starts_with(b"/") {
+        if !p(&pt).is_absolute() {
             let home = std::env::var_os("HOME").map(|v| v.into_encoded_bytes()).unwrap_or_default();
             pt = bb!(home, "/", pt);
         }

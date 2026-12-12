@@ -1539,7 +1539,7 @@ impl<'a> Run<'a> {
                 }
             }
         }
-        if !pth.starts_with(b"/") {
+        if !p(&pth).is_absolute() {
             pth = bb!(pwd(), "/", pth);
         }
         if !p(&pth).is_file() {
@@ -1583,7 +1583,7 @@ impl<'a> Run<'a> {
             }
             pth = pb(&f);
         }
-        if !pth.starts_with(b"/") {
+        if !p(&pth).is_absolute() {
             pth = bb!(pwd(), "/", pth);
         }
         let f = p(&pth);
