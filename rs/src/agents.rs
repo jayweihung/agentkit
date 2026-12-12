@@ -575,8 +575,18 @@ pub fn tab_resume_main(a: &[B]) -> i32 {
     if !hc {
         return die(json, "unreachable", &cat(&["這台沒有 hc：沒辦法在分頁 ".as_bytes(), id, " 打字".as_bytes()]));
     }
+    // (#348 action 2, not KIT_RS_AS_BASH) Claude at its which-account prompt there: nothing typed (an Enter picks its first
+    // choice, Exit: back to the shell, typed again, 12/12 eight times), jay asked; 3 times typed and still not running: stopped,
+    // the supervisor told (resume-fail: how many typed since it last ran)
+    let nb = env("KIT_RS_AS_BASH").is_empty();
+    if nb && crate::task_w::patrol::acct_screen(&sh0.hc(&[b"read", id, b"--lines", b"0"]).1) {
+        let asked = crate::task_w::patrol::acct_ask_once(&sh0, id);
+        return die(json, "account", &cat(&["分頁 ".as_bytes(), id, " 的 Claude 停在換帳號的提示：不打字（Enter 會選到 Exit 掉回 shell），".as_bytes(), if asked { "掛了題等站長選帳號".as_bytes() } else { "題沒掛成：請站長自己 hc attach 那格選帳號".as_bytes() }]));
+    }
+    let ff = t.join("resume-fail");
     let st = crate::office::tab_states(&[&sh::s(id)]);
     if st.ends_with(b"\tlive\n") {
+        let _ = std::fs::remove_file(&ff);
         return die(json, "live", &cat(&["分頁 ".as_bytes(), id, " 的 agent 還在跑：不用接回".as_bytes()]));
     }
     if st.ends_with(b"\tgone\n") {
@@ -589,11 +599,26 @@ pub fn tab_resume_main(a: &[B]) -> i32 {
         let q: B = dir.iter().flat_map(|&c| if c == b'\'' { b"'\\''".to_vec() } else { vec![c] }).collect();
         line = cat(&[b"cd '", &q, b"' && ", &line]);
     }
+    let nf = if nb { sh::n10(std::fs::read(&ff).unwrap_or_default().trim_ascii()) } else { 0 };
+    if nf >= 3 {
+        let (ob, ok) = sh0.boss();
+        if nf == 3 && ok {
+            let to = sh0.agent_tab(&ob).unwrap_or_else(|| ob.clone());
+            let m = cat(&["[接回] 分頁 ".as_bytes(), id, " 連續接回 3 次都沒接上（Claude 開起來又掉回 shell），kit 不再自動接回：請看那格（hc read ".as_bytes(), id, "）處理；那格的 agent 跑起來後 kit 重新算".as_bytes()]);
+            if sh0.tell_tier("digest", &to, &m, Some(&cat(&[b"resume:", id])), None) {
+                let _ = std::fs::write(&ff, b"4\n");
+            }
+        }
+        return die(json, "stuck", &cat(&["分頁 ".as_bytes(), id, " 連續接回 3 次都沒接上：不再打字，交給主管 ".as_bytes(), &ob]));
+    }
     let sent = {
         let mut c = std::process::Command::new(sh0.hc_path().unwrap());
         c.args(["send", "--force"]).arg(bp(id)).arg(bp(&line)).env_remove("HC_TERMINAL_ID");
         c.stdin(std::process::Stdio::null()).stdout(std::process::Stdio::null()).stderr(std::process::Stdio::null()).status().is_ok_and(|s| s.success())
     };
+    if sent && nb {
+        let _ = std::fs::write(&ff, format!("{}\n", nf + 1));
+    }
     if !sent {
         return die(json, "unreachable", &cat(&["打不進分頁 ".as_bytes(), id, "（hc send 失敗）：自己在那一格打 ".as_bytes(), &line]));
     }

@@ -344,7 +344,9 @@ pub fn patrol_main(args: &[B]) -> i32 {
     run(b"start-limit", b"", Some(&ls), quiet);
     // (#348, not KIT_RS_AS_BASH) the agents stopped at Claude's usage limit, the office's stall (before the cards: its time not counted)
     let nb = env("KIT_RS_AS_BASH").is_empty();
-    let lim = if nb { usage(&mut mk(quiet), &ls) } else { Vec::new() };
+    let (lim, acct) = if nb { usage(&mut mk(quiet), &ls) } else { Default::default() };
+    // (and those at Claude's which-account prompt: 等站長：換帳號)
+    let stop: Vec<B> = lim.iter().map(|x| x.0.clone()).chain(acct.iter().cloned()).collect();
     run(b"review-fallback", b"", None, quiet);
     run(b"event-close", b"", None, quiet);
     sub(b"autodone", None, quiet);
@@ -378,10 +380,10 @@ pub fn patrol_main(args: &[B]) -> i32 {
     }
     let as_ = pick(&out, &[b"assigned"], false);
     let mut hd = pick(&out, &[b"held"], false);
-    if !lim.is_empty() {
-        // (#348) 停擺：用量: a card whose owners all stopped at the usage limit, an action given to one, not stuck, not nudged
+    if !stop.is_empty() {
+        // (#348) 停擺：用量, 等站長：換帳號: a card whose owners all stopped there, an action given to one, not stuck, not nudged
         let r = mk(quiet);
-        let at = |o: &[u8]| -> bool { !o.is_empty() && { let t = sh.addr_here(&sh.agent_tab(o).unwrap_or_else(|| o.to_vec())); lim.iter().any(|(a, _)| *a == t) } };
+        let at = |o: &[u8]| -> bool { !o.is_empty() && { let t = sh.addr_here(&sh.agent_tab(o).unwrap_or_else(|| o.to_vec())); stop.iter().any(|a| *a == t) } };
         let keep = |l: &&[u8]| -> bool {
             let f: Vec<&[u8]> = l.split(|&c| c == US).collect();
             match fd(&f, 1) {
@@ -444,7 +446,8 @@ pub fn patrol_main(args: &[B]) -> i32 {
         use std::os::fd::FromRawFd;
         let mut f3 = unsafe { std::fs::File::from_raw_fd(fd3) };
         let us = if !lim.is_empty() { bb!(", \"usage\": [", lim.iter().map(|(a, t)| bb!("{\"cell\": ", json_s(a), ", \"resets\": ", json_s(t), "}")).collect::<Vec<_>>().join(&b", "[..]), "]") } else { B::new() };
-        let _ = f3.write_all(&bb!("{\"stuck\": [", js, "], \"unwired\": ", ua, ", \"repeats\": [", rj, "]", us, "}\n"));
+        let ac = if acct.is_empty() { B::new() } else { bb!(", \"account\": [", acct.iter().map(|a| json_s(a)).collect::<Vec<_>>().join(&b", "[..]), "]") };
+        let _ = f3.write_all(&bb!("{\"stuck\": [", js, "], \"unwired\": ", ua, ", \"repeats\": [", rj, "]", us, ac, "}\n"));
     } else {
         if out.is_empty() && co.is_empty() {
             r.say("（沒有卡住的任務）".as_bytes().to_vec());
@@ -465,6 +468,9 @@ pub fn patrol_main(args: &[B]) -> i32 {
         if !lim.is_empty() {
             let rt = lim.iter().map(|x| &x.1).find(|t| !t.is_empty()).map(|t| bb!("，重設 ", t)).unwrap_or_default();
             r.say(bb!("停擺：用量 ", lim.iter().map(|x| x.0.clone()).collect::<Vec<_>>().join("、".as_bytes()), "（Claude 用量用完", rt, "；不算卡住、不催）"));
+        }
+        if !acct.is_empty() {
+            r.say(bb!("等站長：換帳號 ", acct.join("、".as_bytes()), "（Claude 停在選帳號的提示，掛了題給站長；不算卡住、不催）"));
         }
         if !uw.is_empty() {
             r.say(bb!("還沒接上的事件：", uw.split(|&c| c == b'\n').collect::<Vec<_>>().join("、".as_bytes()), "（有行動在等，kit event 卻從沒收過這種）"));
@@ -812,11 +818,13 @@ fn card_on(r: &Run, id: &[u8]) -> Vec<B> {
 /// (hc read) shows the limit (limit_screen), till the reset it names (none: 5 hours). notes/stuck/usage: "address TAB first seen TAB
 /// turn TAB reset" of each screen still showing it (a new turn: a new limit, seen again). More than half the agents: the office
 /// stalled: stall.now "from TAB until TAB agents", a notice (the phone, as kit pending's); over: stall.tsv's "from TAB to" (the
-/// patrol does not count it, stall_wins), a notice, each agent told once to look at its cards. Its (address, reset) of each one.
+/// patrol does not count it, stall_wins), a notice, each agent told once to look at its cards. Its (address, reset) of each one;
+/// and the agents whose screen shows Claude's which-account prompt (acct_screen): a question for jay each (acct_ask), taken back
+/// when a screen read no longer shows it
 #[cfg(unix)]
-fn usage(r: &mut Run, ls: &[u8]) -> Vec<(B, B)> {
+fn usage(r: &mut Run, ls: &[u8]) -> (Vec<(B, B)>, Vec<B>) {
     if !r.hc_here() {
-        return Vec::new();
+        return Default::default();
     }
     let now = r.sh.now();
     let mut ags: Vec<(B, B, B, B)> = Vec::new(); // (address, agent, status, turn)
@@ -833,8 +841,21 @@ fn usage(r: &mut Run, ls: &[u8]) -> Vec<(B, B)> {
     let d = r.sh.conf.join("notes/stuck");
     let uf = d.join("usage");
     let old = std::fs::read(&uf).unwrap_or_default();
-    let (mut st, mut lim, mut until) = (B::new(), Vec::new(), 0i64);
+    let (mut st, mut lim, mut until, mut acct) = (B::new(), Vec::new(), 0i64, Vec::new());
     for (i, x) in rd.iter().enumerate() {
+        if let Some(sc) = scr.get(i).cloned().flatten() {
+            let id = acct_id(r.sh, &x.0);
+            if acct_screen(&sc) {
+                if !r.pd.join(s(&id)).is_file() && !acct_ask(r, &x.0) {
+                    r.warn(bb!("沒掛成 ", id, " 的題（", x.0, " 停在換帳號的提示）"));
+                }
+                acct.push(x.0.clone());
+                continue;
+            }
+            if r.pd.join(s(&id)).is_file() {
+                r.kit_sub(&[b"pending", b"done", &id], &[("QUIET", b"1")], false, true);
+            }
+        }
         let was = lines(&old).map(|l| l.split(|&c| c == b'\t').collect::<Vec<_>>()).find(|f| fd(f, 0) == &x.0[..] && digits(fd(f, 1)));
         let (rt, first, turn) = match scr.get(i).cloned().flatten() {
             Some(sc) => {
@@ -859,7 +880,7 @@ fn usage(r: &mut Run, ls: &[u8]) -> Vec<(B, B)> {
     }
     // the office: stalled, or back (hc listing no agent: not known, as it was)
     if ags.is_empty() {
-        return lim;
+        return (lim, acct);
     }
     let (cf, hf) = (r.sh.conf.join("stall.now"), r.sh.conf.join("stall.tsv"));
     let cur = std::fs::read(&cf).ok();
@@ -869,13 +890,13 @@ fn usage(r: &mut Run, ls: &[u8]) -> Vec<(B, B)> {
     if on && cur.is_none() {
         let cells = lim.iter().map(|x| x.0.clone()).collect::<Vec<_>>().join("、".as_bytes());
         if std::fs::write(&cf, bb!(n(now), "\t", n(until), "\t", cells, "\n")).is_err() {
-            return lim;
+            return (lim, acct);
         }
         let body = bb!(hm(now), " 起 ", n(lim.len()), "/", n(ags.len()), " 格停在 Claude 用量上限，預計 ", hm(until), " 恢復（", mach, " 看到）：", cells);
         r.notice_set("notice.kit-stall", &bb!("{\"id\": ", json_s(&bb!("stall@", n(now))), ", \"title\": ", json_s("辦公室停擺：Claude 用量用完".as_bytes()), ", \"body\": ", json_s(&ucut(&body, 160)), "}"), None);
         r.say(bb!("辦公室停擺：", body));
     } else if !on {
-        let Some(c) = cur else { return lim };
+        let Some(c) = cur else { return (lim, acct) };
         let f: Vec<&[u8]> = lines(&c).next().unwrap_or(b"").split(|&c| c == b'\t').collect();
         let from = if digits(fd(&f, 0)) { fd(&f, 0).to_vec() } else { n(now) };
         // once a stall: its stall.tsv line first, then told
@@ -885,12 +906,12 @@ fn usage(r: &mut Run, ls: &[u8]) -> Vec<(B, B)> {
             use std::io::Write as _;
             let ok = std::fs::OpenOptions::new().append(true).create(true).open(&hf).and_then(|mut h| h.write_all(&bb!(from, "\t", n(now), "\n"))).is_ok();
             if !ok {
-                return lim;
+                return (lim, acct);
             }
         }
         let _ = std::fs::remove_file(&cf);
         if told {
-            return lim;
+            return (lim, acct);
         }
         let mut sent = Vec::new();
         for x in &ags {
@@ -902,7 +923,41 @@ fn usage(r: &mut Run, ls: &[u8]) -> Vec<(B, B)> {
         r.notice_set("notice.kit-stall", &bb!("{\"id\": ", json_s(&bb!("back@", from)), ", \"title\": ", json_s("辦公室恢復：Claude 用量".as_bytes()), ", \"body\": ", json_s(&ucut(&body, 160)), "}"), None);
         r.say(bb!("辦公室恢復：", body));
     }
-    lim
+    (lim, acct)
+}
+
+/// (#348 action 2) Claude's which-account prompt on a screen: "Started as …", "Logged in as …", its first choice Exit Claude Code
+/// (Enter there drops to the shell)
+pub(crate) fn acct_screen(t: &[u8]) -> bool {
+    [&b"Started as"[..], b"Logged in as", b"Exit Claude Code"].iter().all(|w| index_of(t, w).is_some())
+}
+
+/// acct_ask from outside the patrol (kit tab resume): asked once (a question already there: true)
+pub(crate) fn acct_ask_once(sh: &Sh, a: &[u8]) -> bool {
+    let r = Run::new(sh, true, false);
+    r.pd.join(s(&acct_id(sh, a))).is_file() || acct_ask(&r, a)
+}
+
+/// the address with its machine (this one's: machine=), as jay reads it
+fn cell_full(sh: &Sh, a: &[u8]) -> B {
+    if a.contains(&b'/') {
+        a.to_vec()
+    } else {
+        bb!(sh.this_machine(), "/", a)
+    }
+}
+
+/// the question's name for that agent: acct-<machine>-<tab>
+pub(crate) fn acct_id(sh: &Sh, a: &[u8]) -> B {
+    bb!("acct-", cell_full(sh, a).iter().map(|&c| if c.is_ascii_alphanumeric() || b"._-".contains(&c) { c } else { b'-' }).collect::<B>())
+}
+
+/// (#348 action 2) 等站長：換帳號: a question for jay (not a key- or sec- one), how: attach to that agent and choose there; true: asked
+pub(crate) fn acct_ask(r: &Run, a: &[u8]) -> bool {
+    let (id, full, at) = (acct_id(r.sh, a), cell_full(r.sh, a), bb!("hc attach ", a));
+    let t = bb!("要你按：", full, " 的 Claude 停在換帳號的提示（開的帳號跟現在登入的不同），要你選帳號");
+    let args: Vec<&[u8]> = vec![b"pending", b"add", b"--keep", b"--id", &id, &t, b"--no-task", "一格停在換帳號的提示，不屬於哪張卡".as_bytes(), b"--by-hand", "選哪個帳號只能站長決定".as_bytes(), b"--step", "在任一個終端機貼上這行，接到那一格".as_bytes(), b"--copy", &at, b"--step", "看畫面選要用的帳號（不要選 Exit：會掉回 shell）".as_bytes(), b"--step", "按 Ctrl+\\ 離開，回到原本的終端機；那格動了這題會自己收掉".as_bytes(), b"--then", "那格接著做，這題自己收掉".as_bytes()];
+    r.kit_sub(&args, &[("QUIET", b"1")], false, true) == 0
 }
 
 /// review_fallback: office.conf reviewer= stopped at a prompt or not live KIT_REVIEW_STUCK minutes: its open actions here given to

@@ -543,7 +543,7 @@ case "$*" in *--help) echo "usage: --ttl --queue"; exit 0;; esac
 case "$1" in
     ls) cat "$HS/ls.json";;
     read) f="$HS/read-$(printf %s "$2" | tr / _)"; [ -f "$HS/fail" ] && [ "$2" = home/t2 ] && exit 5; [ -f "$f" ] && cat "$f";;
-    get) echo '{"foreground": {"name": "claude"}}';;
+    get) f="$HS/get-$(printf %s "$2" | tr / _)"; if [ -f "$f" ]; then cat "$f"; else echo '{"foreground": {"name": "claude"}}'; fi;;
     send) echo '{"queued":true}';;
     doc) cat >> "$HCLOG"; echo >> "$HCLOG";;
 esac
@@ -575,6 +575,24 @@ pl $NC --json > "$T/u3.json" 2>"$T/u3.err"; cp "$T/hc.u" "$T/hc.u3"
 check "#348: each reset passed (the limit still on the screens): back: stall.tsv's window, the phone told, each agent woken once (kit task stopcheck, queued); the stalled time not counted (card 23 not idle; KIT_RS_AS_BASH=1: idle)" 'grep -q "^$((N0 + 60))	$NC$" "$P/stall.tsv" && [ ! -f "$P/stall.now" ] && grep -q "\"title\": \"辦公室恢復：Claude 用量\".*停擺，恢復了；叫 4 格看任務板" "$T/hc.u3" && [ "$(grep -c "^send --json --queue --key stall:$((N0 + 60)) .*kit task stopcheck" "$T/hc.u3")" = 4 ] && grep -q "^send .* home/t2 .*stopcheck" "$T/hc.u3" && mj "$T/u3.json" "assert \"usage\" not in d, d; assert not [x for x in d[\"stuck\"] if x[\"id\"]==23], d" && mj "$T/u3b.json" "assert [x for x in d[\"stuck\"] if x[\"id\"]==23 and x[\"why\"]==\"idle\"], d"'
 pl $((NC + 60)) > /dev/null 2>&1; cp "$T/hc.u" "$T/hc.u4"
 check "#348: the same stall back again (the next patrol): no one woken again, the phone not told again" '! grep -q "stopcheck" "$T/hc.u4" && ! grep -q "notice.kit-stall" "$T/hc.u4" && [ "$(wc -l < "$P/stall.tsv" | tr -d " ")" = 1 ]'
+
+# ---------- (#348 action 2, kit-rs only) Claude's which-account prompt (Started as / Logged in as, Exit first): 等站長：換帳號, a
+# question for jay, not stuck; kit tab resume types nothing there; resumed 3 times and still a shell: stopped, the supervisor told ----------
+rm -rf "$P"; cp -R "$S0" "$P"; rm -f "$HS"/read-* "$HS"/get-*; touch "$P/machine.yaml"
+printf '{"terminals": [%s, %s]}' "$(cl t7 claude-code blocked 5)" "$(cl t9 claude-code idle 9)" > "$HS/ls.json"
+acs='  This session belongs to another account\n\n  Started as    a@example.com\n  Logged in as  b@example.com\n\n  ❯ Exit Claude Code\n    Change login\n\n  Enter to confirm · Esc to exit\n'
+printf "$acs" > "$HS/read-t7"
+{ tl "$((N0 - 10000))" new dev t7 "t7 的卡" herdr; tl "$((N0 - 10000))" take dev t7 "" ""; } > "$P/notes/tasks/25.tsv"
+pl $N0 --json --nudge > "$T/a1.json" 2>/dev/null; cp "$T/hc.u" "$T/hc.a1"; cp "$P/notes/pending/acct-rsm-t7" "$T/a1.q" 2>/dev/null
+rm -f "$HS/read-t7"; pl $((N0 + 60)) > /dev/null 2>&1
+check "#348 action 2: an agent at Claude's which-account prompt (t7): 等站長：換帳號 (--json account), a question for jay named for its machine and tab (hc attach <it>, --by-hand, not a key-/sec- one), its card (25) not stuck, not nudged; the prompt gone: the question taken back" 'mj "$T/a1.json" "assert d[\"account\"]==[\"t7\"], d; assert not [x for x in d[\"stuck\"] if x[\"id\"]==25], d" && grep -q "要你按：rsm/t7 的 Claude 停在換帳號的提示" "$T/a1.q" && grep -q "hc attach t7" "$T/a1.q" && ! grep -q -- "--key task:25:patrol" "$T/hc.a1" && [ ! -f "$P/notes/pending/acct-rsm-t7" ]'
+printf 'tool\tclaude\nsession\tabc-1\n' >> "$P/tabs/t6/tab.tsv"; printf '{"foreground": {"name": "zsh"}}\n' > "$HS/get-t6"; printf "$acs" > "$HS/read-t6"
+tr6() { ( cd "$T/files" && unset KIT_RS_AS_BASH; export HCLOG="$T/hc.r" HS PATH="$FL:$FX" KIT_RS_SH=/nonexistent AGENTKIT_CONFIG="$P" KIT_RS_NOW=$N0; "$RS" tab resume t6 --json 2>/dev/null ) }
+: > "$T/hc.r"; r1=$(tr6); rm -f "$HS/read-t6"
+r2=$(tr6); r3=$(tr6); r4=$(tr6); n4=$(grep -c "^send --force t6 " "$T/hc.r"); r5=$(tr6); r6=$(tr6)
+check "#348 action 2: kit tab resume at the which-account prompt: nothing typed (account), jay asked; typed 3 times and still a shell: the 4th not typed (stuck), the supervisor told once" 'echo "$r1" | mj /dev/stdin "assert d[\"error\"][\"code\"]==\"account\", d" && [ -f "$P/notes/pending/acct-rsm-t6" ] && [ "$n4" = 3 ] && echo "$r5" | mj /dev/stdin "assert d[\"error\"][\"code\"]==\"stuck\", d" && echo "$r6" | mj /dev/stdin "assert d[\"error\"][\"code\"]==\"stuck\", d" && [ "$(grep -c "^send --force t6 " "$T/hc.r")" = 3 ] && [ "$(grep -c "^send --json --queue --key resume:t6 boss .*連續接回 3 次都沒接上" "$T/hc.r")" = 1 ]'
+printf '{"foreground": {"name": "claude"}}\n' > "$HS/get-t6"; r7=$(tr6); printf '{"foreground": {"name": "zsh"}}\n' > "$HS/get-t6"; r8=$(tr6)
+check "#348 action 2: running again (live): counted again from 0, typed again" 'echo "$r7" | mj /dev/stdin "assert d[\"error\"][\"code\"]==\"live\", d" && echo "$r8" | mj /dev/stdin "assert d[\"session\"]==\"abc-1\", d" && [ "$(cat "$P/tabs/t6/resume-fail")" = 1 ]'
 
 # ---------- KIT_RS_CHECK (tests/run.sh's task section): kit-rs writes there too (both can't write) ----------
 : > "$T/rs-exit"; rm -rf "$P"; cp -R "$S0" "$P"
