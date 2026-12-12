@@ -63,10 +63,11 @@ $sw = [Diagnostics.Stopwatch]::StartNew(); $hout = ('{}' | & $Exe -NoProfile -Ex
 $env:KIT_PUSH_AUTO = '0'
 $secs = $sw.Elapsed.TotalSeconds
 Check 'stop hook: kit push --auto in the background, not waited for' { $hrc -eq 0 -and -not $hout -and $secs -lt 5 }
-for ($i = 0; $i -lt 80 -and -not ((Test-Path "$PST/work.json") -and (ReadT "$PST/work.json").Contains('"text": "commit"')); $i++) { Start-Sleep -Milliseconds 250 }
+function ReadNow([string]$p) { try { ReadT $p } catch { '' } }   # (kit swaps the file in: for a moment it is not there, 12/12 win-build)
+for ($i = 0; $i -lt 80 -and -not (ReadNow "$PST/work.json").Contains('"text": "commit"'); $i++) { Start-Sleep -Milliseconds 250 }
 KitJ push --status --to work --json
 Check "push --status: the hook's push, running at commit" { $out.Contains('"step": 4, "of": 5, "text": "commit"') -and $out.Contains('"done": false, "result": null, "stalled": false}') }
-for ($i = 0; $i -lt 80 -and -not (ReadT "$PST/auto.log").Contains('work：'); $i++) { Start-Sleep -Milliseconds 500 }   # (the line after the push is done)
+for ($i = 0; $i -lt 80 -and -not (ReadNow "$PST/auto.log").Contains('work：'); $i++) { Start-Sleep -Milliseconds 500 }   # (the line after the push is done)
 Check 'stop hook: the push it started is sent, its log says so' { (ReadT "$PST/work.json").Contains('"sent": true') -and @((ReadT "$PST/auto.log") -split "`n") -ccontains 'work：送出了' -and (& git --git-dir=$R1 rev-parse main) -eq (& git -C $DW rev-parse HEAD) }
 Remove-Item -Force $hk
 Pop-Location
