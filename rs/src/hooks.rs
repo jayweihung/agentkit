@@ -1940,9 +1940,22 @@ fn there(f: &Path) -> Result<Option<B>, ()> {
 pub fn codex_guard_main() -> i32 {
     crate::sh::json_out(true); // (Windows: its JSON ends in LF, as kit.ps1's)
     let inp = chomp(stdin_all());
+    // (what Codex sent and kit cannot read: not JSON, or a shell command or patch with no tool_input.command: a security
+    // check that cannot read its input says no, not let through; bash and kit.ps1 let it through)
+    let unread = |w: &str| {
+        put(false, &crate::hook::deny(format!("kit: codex-guard cannot read what Codex sent ({w}), so it does not let it run").as_bytes()));
+        0
+    };
+    if crate::json::Doc::parse(&inp).is_err() {
+        return unread("not JSON");
+    }
     let tool = str_of(b"tool_name", &inp);
     if tool != b"Bash" && tool != b"apply_patch" {
         return 0;
+    }
+    let raw = crate::hook::json_at(&inp, &[b"tool_input", b"command"]);
+    if raw.is_empty() {
+        return unread("no tool_input.command");
     }
     let kit = Kit::from_env();
     let rd = kit.conf.join("ctx/required-deny.txt");
@@ -1983,7 +1996,7 @@ pub fn codex_guard_main() -> i32 {
     } else {
         B::new()
     };
-    let cmd = chomp(crate::hook::json_unq(&crate::hook::json_at(&inp, &[b"tool_input", b"command"])));
+    let cmd = chomp(crate::hook::json_unq(&raw));
     let mut why = codex_guard_says(&tool, &cmd, b"", &deny);
     let (o, d) = (env("KIT_CODEX_ONLY"), env("KIT_CODEX_DENY"));
     if why.is_empty() && !(o.is_empty() && d.is_empty()) {

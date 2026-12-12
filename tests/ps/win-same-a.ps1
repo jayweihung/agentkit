@@ -173,6 +173,11 @@ if ($script:RsExe) {
     $ls = (& $cg 'Bash' 'ls'); $no = '"permissionDecision": "deny", "permissionDecisionReason": "kit: the team''s tool rules'
     Remove-Item -LiteralPath $rd -ErrorAction SilentlyContinue
     Check 'codex-guard: the sources read, nothing denied (kit-rs.exe)' { -not (RsIn $ls codex-guard).Contains('"deny"') }
+    # what Codex sent and kit cannot read: denied, not let through (a security check that cannot read its input says no)
+    $cgno = '"permissionDecision": "deny", "permissionDecisionReason": "kit: codex-guard cannot read what Codex sent'
+    Check 'codex-guard: not JSON: denied (kit-rs.exe)' { (RsIn 'not json' codex-guard).Contains("$cgno (not JSON), so it does not let it run") }
+    Check 'codex-guard: Bash with no tool_input.command: denied (kit-rs.exe)' { (RsIn '{"tool_name":"Bash","tool_input":{}}' codex-guard).Contains("$cgno (no tool_input.command)") }
+    Check 'codex-guard: apply_patch with no tool_input: denied (kit-rs.exe)' { (RsIn '{"tool_name":"apply_patch"}' codex-guard).Contains("$cgno (no tool_input.command)") }
     $m1 = ReadT $MY; W $MY ($m1 + "not yaml here`n")
     Check 'codex-guard: machine.yaml with an error: denied' { (RsIn $ls codex-guard).Contains($no) }
     W $MY $m1; $ky0 = ReadT "$TEAM/kit.yaml"; W "$TEAM/kit.yaml" ($ky0 + "  oops`n bad: [`n")
