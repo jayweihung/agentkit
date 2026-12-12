@@ -6,6 +6,7 @@ use crate::ctx::Ctx;
 use std::path::{Path, PathBuf};
 #[path = "rs_gold.rs"]
 pub mod g;
+#[allow(unused_imports)]
 pub use g::{chmod, cksum, cp_r, ln_s, ls_mode as mode, rep as replace, rm_rf, s, sha256_hex, umask022};
 
 /// ARGV in the section's environment with ENV more (env's words: K=V, -u K, -i), run in CWD, stdin from IN (none: /dev/null),
@@ -24,11 +25,6 @@ pub fn bytes(p: &Path) -> Vec<u8> {
     std::fs::read(p).unwrap_or_default()
 }
 
-/// a file's bytes (none: empty)
-pub fn bytes(p: &Path) -> Vec<u8> {
-    g::rd(p)
-}
-
 /// find DIR -print | LC_ALL=C sort, relative ("." and "./x"; links not followed); DIR not there: nothing
 pub fn find(d: &Path) -> Vec<String> {
     if std::fs::symlink_metadata(d).is_ok_and(|m| m.is_dir()) { g::find_sorted(d) } else { vec![] }
@@ -39,12 +35,6 @@ pub fn plain_file(p: &Path) -> bool {
     std::fs::symlink_metadata(p).is_ok_and(|m| m.is_file())
 }
 
-/// ls -A DIR (names, LC_ALL=C order: ls sorts by the locale, the CI's C.UTF-8 is by bytes)
-pub fn ls_a(d: &Path) -> Vec<String> {
-    let mut v: Vec<String> = std::fs::read_dir(d).into_iter().flatten().flatten().map(|e| e.file_name().to_string_lossy().into_owned()).collect();
-    v.sort();
-    v
-}
 
 /// ls -A DIR's names, in byte order
 pub fn ls_a(d: &Path) -> Vec<String> {
