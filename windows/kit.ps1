@@ -11183,10 +11183,10 @@ function Rs-Place([string]$c) { # kit self-update's kit-rs.exe (#291), as unix/k
     # built from C, its sha256 (computed here) is the record's (with approvals: the signed approved.txt's, whose kit-rs line
     # names C; else SHA256SUMS) and it says C itself. Else none (kit.ps1 does everything), and why: said, kept as state rs why
     $rv = { param($x) try { "$(& $x --commit 2>$null)".Trim() } catch { '' } }   # what X says it was built from ('': it does not run here; PowerShell 5.1 throws for a file that is no Windows program)
-    $dst = Join-Path $KitLib 'kit-rs.exe'; $t = Join-Path $KitLib 'kit-rs.new.exe'; $g = Join-Path $UserHome 'src/kit-rs.git'; $why = ''; $w = ''
+    $dst = Join-Path $KitLib 'kit-rs.exe'; $t = Join-Path $KitLib "kit-rs.new.$PID.exe"; $g = Join-Path $UserHome 'src/kit-rs.git'; $why = ''; $w = ''
     $old = $ErrorActionPreference; $ErrorActionPreference = 'Continue'
     try {
-        if ((Test-Path -LiteralPath $dst -PathType Leaf) -and (& $rv $dst) -ceq $c) { return }   # (placed by an earlier self-update)
+        if ((Test-Path -LiteralPath $dst -PathType Leaf) -and (& $rv $dst) -ceq $c) { State-Del 'rs' 'why'; return }   # (placed by an earlier self-update; a why from a try before gone)
         $p = if ($env:PROCESSOR_ARCHITECTURE -ceq 'AMD64' -or $env:PROCESSOR_ARCHITEW6432 -ceq 'AMD64') { 'windows-x86_64' } else { '' }
         $f = "kit-rs-$p"; $rc = "$(& git --git-dir=$g show kit-rs:COMMIT 2>$null)".Trim()
         if (-not $p) { $why = "這台（Windows $($env:PROCESSOR_ARCHITECTURE)）沒有 kit-rs" }
@@ -11201,10 +11201,22 @@ function Rs-Place([string]$c) { # kit self-update's kit-rs.exe (#291), as unix/k
             $psi = New-Object Diagnostics.ProcessStartInfo 'git'; $psi.Arguments = "--git-dir=`"$g`" cat-file blob kit-rs:$f"; $psi.UseShellExecute = $false; $psi.RedirectStandardOutput = $true
             try { $pr = [Diagnostics.Process]::Start($psi); $fs = [IO.File]::Create($t); try { $pr.StandardOutput.BaseStream.CopyTo($fs) } finally { $fs.Close() }; $pr.WaitForExit(); if ($pr.ExitCode -ne 0) { $why = "kit-rs 裡沒有 $f" } } catch { $why = "kit-rs 裡沒有 $f" }
         }
-        if (-not $why) {
-            $s = ([BitConverter]::ToString([Security.Cryptography.SHA256]::Create().ComputeHash([IO.File]::ReadAllBytes($t)))).Replace('-', '').ToLowerInvariant()
-            if ($s -cne $w) { $why = "$f 的 sha256 $(Short-Sha $s) 跟$(if (M-Approvals) { '核准紀錄' } else { 'SHA256SUMS' })的 $(Short-Sha $w) 不一樣" }
-            elseif ((& $rv $t) -cne $c) { $why = "$f 在這台跑不起來，或說它不是這一版" }
+        if (-not $why) {   # a new .exe the virus scan still holds: read and run again, a second apart, 5 times; the last try said in the why
+            $ok = $false; $last = ''
+            for ($i = 0; $i -lt 5; $i++) {
+                if ($i) { Start-Sleep -Seconds 1 }
+                try { $d = [IO.File]::ReadAllBytes($t) } catch { $last = "讀不了 $t"; continue }
+                $s = ([BitConverter]::ToString([Security.Cryptography.SHA256]::Create().ComputeHash($d))).Replace('-', '').ToLowerInvariant()
+                if ($s -cne $w) { $why = "$f 的 sha256 $(Short-Sha $s) 跟$(if (M-Approvals) { '核准紀錄' } else { 'SHA256SUMS' })的 $(Short-Sha $w) 不一樣"; break }
+                $last = ''   # (one it cannot start at all: nothing more said)
+                $psi = New-Object Diagnostics.ProcessStartInfo $t; $psi.Arguments = '--commit'; $psi.UseShellExecute = $false; $psi.RedirectStandardOutput = $true; $psi.RedirectStandardError = $true
+                try {
+                    $pr = [Diagnostics.Process]::Start($psi); $so = $pr.StandardOutput.ReadToEnd(); $se = $pr.StandardError.ReadToEnd(); $pr.WaitForExit()
+                    if ($so.TrimEnd() -ceq $c) { $ok = $true; break }
+                    $e = @("$se" -split "`r?`n")[0]; $last = "結束碼 $($pr.ExitCode)$(if ($e) { "：$e" })"
+                } catch { }
+            }
+            if (-not $why -and -not $ok) { $why = "$f 在這台跑不起來，或說它不是這一版$(if ($last) { "（$last）" })" }
         }
         if (-not $why) { for ($i = 0; $i -lt 5; $i++) {   # (in use: the status line and hooks run it often; a second, 5 times)
             try { Move-Item -LiteralPath $t -Destination $dst -Force -ErrorAction Stop; $why = ''; break } catch { $why = 'kit-rs.exe 正在用，換不掉（下次 kit self-update 再放）'; Start-Sleep -Seconds 1 } } }
@@ -11214,6 +11226,7 @@ function Rs-Place([string]$c) { # kit self-update's kit-rs.exe (#291), as unix/k
 }
 function Cmd-SelfUpdate { # reinstall kit: the approved commit (approvals), else what the clone's upstream has (as unix/kit's cmd_self_update)
     if ($env:KIT_HOLD_OK -cne '1' -and (Hold-Now)) { Die-C held "現在在 office.conf 的 hold=$(Hold-Conf) 裡（例如盤中）：不更新 kit，時段過了再跑（真的要現在更新：KIT_HOLD_OK=1）" }
+    [void](Take-Lock)   # one kit self-update at a time (12/13 win-build: four at once wrote kit-rs over each other); given back at kit's end
     $rp = Join-Path $KitLib '.repo'
     if (-not (Test-Path -LiteralPath $rp)) { Die '不知道 kit 是從哪個 clone 裝的；請到 clone 裡 git pull 後重跑 windows\install.ps1' }
     $repo = (Read-Text $rp).Trim()

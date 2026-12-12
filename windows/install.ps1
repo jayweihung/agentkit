@@ -45,7 +45,7 @@ if ($Rev -or (git -C $repo status --porcelain --untracked-files=no 2>$null | Sel
 # on its kit-rs branch or a version's tag kit-rs-<commit>; its sha256 has to be the signed approved.txt's (machine.yaml has
 # approvals:), else its SHA256SUMS'; then it has to say this commit itself. Wrong: stopped, kit left as it was. None of this
 # commit: kit without it, said why. Put there again even when one is there already: that one may be what is broken
-$rsNew = Join-Path $lib 'kit-rs.new.exe'; $rsWhy = ''; $rsRec = ''; $rsOk = $false
+$rsNew = Join-Path $lib "kit-rs.new.$PID.exe"; $rsWhy = ''; $rsRec = ''; $rsOk = $false
 function Stop-Rs([string]$m) { Remove-Item -LiteralPath $rsNew -Force -ErrorAction SilentlyContinue; if ($src -ne $repo) { Remove-Item -LiteralPath $src -Recurse -Force -ErrorAction SilentlyContinue }; [Console]::Error.WriteLine("install: ${m}。停在這裡，kit 沒有動"); exit 1 }
 function Cmd-Line([string]$c) { # C run by cmd (its < and > keep the bytes; ssh-keygen misreads PowerShell's pipe), at most 60 s: its exit code, -1 when stopped
     $i = New-Object Diagnostics.ProcessStartInfo $env:ComSpec; $i.Arguments = '/d /s /c "' + $c + '"'; $i.UseShellExecute = $false; $i.CreateNoWindow = $true

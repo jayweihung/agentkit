@@ -50,9 +50,14 @@ fn say(m: &[u8]) {
 fn warn(m: &[u8]) {
     let _ = std::io::stderr().lock().write_all(&cat(&[b"kit: ", m, b"\n"]));
 }
+/// kit's lock while kit self-update has it (taken in main): given back by die too (process::exit runs no Drop)
+static LOCK: std::sync::OnceLock<PathBuf> = std::sync::OnceLock::new();
 /// die (no --json here): said, kit ends 1
 fn die(m: &[u8]) -> ! {
     warn(m);
+    if let Some(l) = LOCK.get() {
+        crate::agents::let_go(l);
+    }
     std::process::exit(1)
 }
 /// PROG ARGS: stdout taken (its new lines at the end off), stderr shown or not
@@ -93,13 +98,17 @@ impl Up {
         let j = crate::sh::join;
         let g = j(&env("HOME"), b"src/kit-rs.git");
         let gd = cat(&[b"--git-dir=", &g]);
-        // (Windows: kit.ps1's Rs-Place: kit-rs.exe, the new one beside it as kit-rs.new.exe)
+        // (Windows: kit.ps1's Rs-Place: kit-rs.exe, the new one beside it as kit-rs.new.PID.exe)
         let kr = j(&self.lib, if cfg!(windows) { b"kit-rs.exe" } else { b"kit-rs" });
-        let t = j(&self.lib, if cfg!(windows) { b"kit-rs.new.exe" } else { b"kit-rs.new" });
+        // (Windows: a name of its own, as kit.ps1's: another kit's never read, run or taken away)
+        let t = j(&self.lib, &if cfg!(windows) { format!("kit-rs.new.{}.exe", std::process::id()).into_bytes() } else { b"kit-rs.new".to_vec() });
         if cfg!(windows) {
             let _ = std::fs::remove_file(bp(&j(&self.lib, b"kit-rs.old.exe"))); // (the one an earlier self-update moved aside: gone once nothing runs it)
         }
         if is_exec(&kr) && run(&kr, &[b"--commit"], false).1 == c1 {
+            if !check {
+                crate::items::State::from_conf(&crate::Kit::from_env().conf).set(b"rs", b"why", None); // (a why from a try before: gone)
+            }
             return Ok(()); // (placed by an earlier self-update)
         }
         // a clone of CI's (e.g. root's, of jay's): its kit-rs branch fetched first; with approvals only (the signed sha256 decides)
@@ -154,7 +163,40 @@ impl Up {
                 why = cat(&["kit-rs 裡沒有 ".as_bytes(), &f]);
             }
         }
-        if why.is_empty() {
+        if why.is_empty() && cfg!(windows) {
+            // a new .exe the virus scan still holds: read and run again, a second apart, 5 times; the last try said in the why
+            let (mut ok, mut last) = (false, B::new());
+            for i in 0..5 {
+                if i > 0 {
+                    std::thread::sleep(std::time::Duration::from_secs(1));
+                }
+                let Ok(d) = std::fs::read(bp(&t)) else {
+                    last = cat(&["讀不了 ".as_bytes(), &t]);
+                    continue;
+                };
+                let s: B = crate::sha::sha256(&d).iter().map(|b| format!("{b:02x}")).collect::<String>().into_bytes();
+                if s != w {
+                    why = cat(&[&f, " 的 sha256 ".as_bytes(), cut12(&s), " 跟".as_bytes(), rec, "的 ".as_bytes(), cut12(&w), " 不一樣".as_bytes()]);
+                    break;
+                }
+                last.clear(); // (one it cannot start at all: as kit.ps1's, nothing more said)
+                if let Ok(o) = Command::new(bp(&t)).arg("--commit").stdin(Stdio::null()).output() {
+                    ok = o.stdout.trim_ascii_end() == c1; // (Windows writes \r\n)
+                    if ok {
+                        break;
+                    }
+                    let e = o.stderr.split(|&c| c == b'\n').next().unwrap_or(b"");
+                    let e = e.strip_suffix(b"\r").unwrap_or(e);
+                    last = cat(&["結束碼 ".as_bytes(), o.status.code().map_or("?".into(), |c| c.to_string()).as_bytes(), if e.is_empty() { b"" } else { "：".as_bytes() }, e]);
+                }
+            }
+            if why.is_empty() && !ok {
+                why = cat(&[&f, " 在這台跑不起來，或說它不是這一版".as_bytes()]);
+                if !last.is_empty() {
+                    why = cat(&[&why, "（".as_bytes(), &last, "）".as_bytes()]);
+                }
+            }
+        } else if why.is_empty() {
             let s = file_hash(&t);
             if s != w {
                 why = cat(&[&f, " 的 sha256 ".as_bytes(), cut12(&s), " 跟".as_bytes(), rec, "的 ".as_bytes(), cut12(&w), " 不一樣".as_bytes()]);
@@ -285,6 +327,15 @@ pub fn main() -> i32 {
             die(&cat(&["現在在 office.conf 的 hold=".as_bytes(), &h, " 裡（例如盤中）：不更新 kit，時段過了再跑（真的要現在更新：KIT_HOLD_OK=1）".as_bytes()]));
         }
     }
+    // one kit self-update at a time (kit's sync.lock, waited for): two at once checked out, installed and wrote kit-rs over
+    // each other (12/13 win-build: four at once, one read a kit-rs.new.exe another had just taken away)
+    let held = match crate::agents::take_lock(&k.conf) {
+        Ok(l) => l,
+        Err(c) => return c,
+    };
+    if let Some(l) = held {
+        let _ = LOCK.set(l);
+    }
     let Some(repo) = repo_file.map(|x| if cfg!(windows) { x.trim_ascii().to_vec() } else { chomp(x) }) else { die(format!("不知道 kit 是從哪個 clone 裝的；請到 clone 裡 git pull 後重跑 {inst}").as_bytes()) };
     if !bp(&cat(&[&repo, b"/.git"])).is_dir() {
         die(&cat(&["找不到 clone：".as_bytes(), &repo]));
@@ -378,6 +429,9 @@ pub fn main() -> i32 {
     }
     if !now.is_empty() {
         let _ = u.place(&now, false);
+    }
+    if let Some(l) = LOCK.get() {
+        crate::agents::let_go(l);
     }
     0
 }
