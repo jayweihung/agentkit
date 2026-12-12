@@ -80,6 +80,6 @@ Own 'outdated --diff of one never collected' $true { $rc -eq 1 -and $out -ceq 'k
 Own 'outdated --diff --json of one never collected' $false { $rc -eq 1 -and $out -ceq '{"error": {"code": "not_found", "message": "沒有收過 nope（來源的 third_party.lock 裡沒有它）"}}' } outdated --diff nope --json
 Own 'outdated --diff: a \ in the name, not taken' $true { Odd 'outdated-odd' } outdated --diff 'a\b'
 # ---------- channel: words it does not take ----------
-Own 'channel show: no channel' $true { Odd 'office-usage' } channel show
-Own 'channel reply: an option it does not take' $true { Odd 'office-usage' } channel reply --bogus x y z
+Own 'channel show: no channel, its usage' $true { $rc -eq 1 -and $out.Contains('用法：kit channel list') } channel show
+Own 'channel reply: an option it does not take, its usage' $true { $rc -eq 1 -and $out.Contains('用法：kit channel list') } channel reply --bogus x y z
 } catch { Stopped $_ } finally { Done }
