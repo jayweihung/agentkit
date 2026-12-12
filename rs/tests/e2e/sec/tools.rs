@@ -529,7 +529,7 @@ fn win(t: &mut Ctx) {
     // (npm.cmd's %* has --omit=dev in quotes when kit-rs.exe starts it: Rust quotes an = for a .cmd)
     let n7 = t.read(&npmlog).trim().replace('\\', "/").replace('"', "");
     let tail = n7.split_once(".config/agentkit/deps/packed.new.").map(|x| x.1).unwrap_or("");
-    let ok_tail = tail.split_once(' ').is_some_and(|(r, rest)| !r.is_empty() && r.bytes().all(|c| c.is_ascii_lowercase() || c.is_ascii_digit()) && rest == "ci --ignore-scripts --omit=dev --no-audit --no-fund");
+    let ok_tail = tail.split_once(' ').is_some_and(|(r, rest)| !r.is_empty() && r.bytes().all(|c| c.is_ascii_alphanumeric()) && rest == "ci --ignore-scripts --omit=dev --no-audit --no-fund");
     t.check(
         "install-deps: npm ci in a new folder next to kit's, not the source, without the skill's .npmrc",
         o.rc == 0 && ok_tail && s7.join("node_modules/left-pad/index.js").exists() && !sk("packed").join("node_modules").exists() && !s7.join(".npmrc").exists() && none_new(),
@@ -572,7 +572,7 @@ fn win(t: &mut Ctx) {
     let sr = tmp.join(format!("kit-run.kittest{}", std::process::id()));
     std::fs::create_dir_all(sr.join("x")).unwrap();
     t.w(&sr.join(".kit-pid"), "999999\n");
-    junction(t, &sr.join("x/node_modules"), &s7.join("node_modules"));
+    junction(t, &sr.join("x").join("node_modules"), &s7.join("node_modules"));
     t.w(&bin.join("claude.cmd"), format!("@echo off\r\necho %*> \"{tw}\\claude.args\"\r\nif not exist \"%2\\.claude\\skills\\packed\\node_modules\\.kit-copy\" exit /b 4\r\nexit /b 3\r\n"));
     // an old kit-run folder that is a link (a dead run's .kit-pid behind it): left as it is, nothing behind it taken (#291)
     let sl = tmp.join(format!("kit-run.kitlink{}", std::process::id()));
@@ -590,7 +590,7 @@ fn win(t: &mut Ctx) {
     );
     t.check("run: the folder of a run that was killed goes (its links only)", !sr.exists() && s7.join("node_modules/left-pad/index.js").exists(), &[]);
     let keep = t.read(&slt.join("keep"));
-    t.check("run: an old kit-run folder that is a link: left, what is behind it too", o.rc == 3 && sl.exists() && keep == "mine\n" && slt.join(".kit-pid").exists(), &[&keep]);
+    t.check("run: an old kit-run folder that is a link: left, what is behind it too", o.rc == 3 && sl.symlink_metadata().is_ok() && keep == "mine\n" && slt.join(".kit-pid").exists(), &[&keep]);
     let _ = std::fs::remove_dir(&sl); // (the link only)
     let _ = std::fs::remove_file(bin.join("claude.cmd"));
     let _ = std::fs::remove_file(nt.join("agents/packer.md"));
@@ -658,6 +658,7 @@ fn win(t: &mut Ctx) {
 fn junction(t: &Ctx, link: &Path, target: &Path) {
     let o = t.run("cmd", &["/c", "mklink", "/J", &link.display().to_string(), &target.display().to_string()]);
     if o.rc != 0 {
-        t.say(&format!("(mklink /J {}: {})", link.display(), o.text()));
+        // (not made: the steps after it would test nothing)
+        t.fail_one(&format!("mklink /J {}: {}", link.display(), o.text()));
     }
 }

@@ -50,7 +50,11 @@ fn num(s: &str) -> i64 {
 pub fn run(t: &mut Ctx) {
     let tt = t.dir();
     let vs = tt.join("versrc");
-    for d in ["homev/.codex", "versrc/rules", "versrc/skills/vs/sub", "versrc/skills/vt", "versrc/plugins/vp/.claude-plugin", "versrc/plugins/vp/skills/x", "vdir"] {
+    // (Windows: no .codex here, else kit takes this machine for one with Codex)
+    if !t.win() {
+        std::fs::create_dir_all(tt.join("homev/.codex")).unwrap();
+    }
+    for d in ["versrc/rules", "versrc/skills/vs/sub", "versrc/skills/vt", "versrc/plugins/vp/.claude-plugin", "versrc/plugins/vp/skills/x", "vdir"] {
         std::fs::create_dir_all(tt.join(d)).unwrap();
     }
     if t.win() {
