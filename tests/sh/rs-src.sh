@@ -50,7 +50,7 @@ appr() { mkdir -p "$P/w/appr"; git -C "$P/w/appr" init -q; git -C "$P/w/appr" co
     KIT_RS=off "$KIT" approve "$P/w/appr" "$P/sign/A" "$P/sign/D" "$P/sign/E" --key "$K/key" --yes >/dev/null 2>&1
     git -C "$P/w/appr" push -q origin HEAD 2>/dev/null; APPR=1 machine "file://$P/up/A.git"; }
 state() {
-    { echo "== rc $(cat "$P/rc")"; echo "== stdout"; cat "$P/o"; echo "== stderr"; cat "$P/e"; echo "== machine.yaml"; cat "$C/machine.yaml" 2>/dev/null
+    { echo "== rc $(cat "$P/rc")"; echo "== stdout"; cat "$P/o"; echo "== stderr"; sed 's#kit-dry\.[A-Za-z0-9]*#kit-dry.X#g' "$P/e"; echo "== machine.yaml"; cat "$C/machine.yaml" 2>/dev/null
       echo "== state"; grep '^approvals' "$C/state.tsv" 2>/dev/null
       for d in "$H/agentkit"/* "$H/agentkit/.approvals"; do [ -d "$d" ] || continue; echo "== ${d##*/}"; git -C "$d" rev-parse HEAD 2>&1; git -C "$d" status --porcelain 2>&1; done
     } > "$R/$1"
@@ -87,6 +87,9 @@ held() { synced; HOME=$H KIT_RS=off "$KIT" hold skill sa >/dev/null 2>&1; echo v
 hashed() { newer; ( cd "$P" && ks off --dry-run 2>/dev/null ) | sed -n 's/.*--expect \([0-9]*\).*/\1/p' > "$P/hash"; }
 gone() { synced; printf 'name: A\nallowed_hosts: [gitea.example]\ninclude: [%s/localC, file://%s/up/D.git]\n' "$P" "$P" > "$P/w/A/kit.yaml"; git -C "$P/w/A" commit -qam nosa; git -C "$P/w/A" push -q origin main 2>/dev/null; echo mine >> "$H/.claude/skills/sa/SKILL.md"; }
 regdir() { synced; printf '%s\n' "$P/proj" > "$C/dirs"; }
+regdir2() { synced; mkdir -p "$P/proj"; echo skill:sa > "$P/proj/.agentkit"; printf '%s\n' "$P/proj" > "$C/dirs"; }
+oddnames() { synced; printf 'added: ["skill:sa x", "skill:s*"]\n' >> "$C/machine.yaml"; }
+badmachine() { synced; printf 'added: [x\n' >> "$C/machine.yaml"; }
 swapped() { appr; synced; upc A "unapproved"; sed "s/^A .*/A $(git -C "$P/w/A" rev-parse HEAD)/" "$P/w/appr/approved.txt" > "$P/forged.txt"
     export SWAP_FROM=$P/forged.txt SWAP_TO=$H/agentkit/.approvals/approved.txt; }
 oddserial() { appr; mkdir -p "$C"; printf 'approvals\tserial\tx7\n' > "$C/state.tsv"; }
@@ -126,9 +129,12 @@ case_ expect hashed --expect @HASH
 case_ expect-bad hashed --expect 123
 case_ expect-bad-json hashed --expect 123 --json
 case_ regdir regdir --dry-run
+case_ regdir2 regdir2 --dry-run
+case_ oddnames oddnames --dry-run
+case_ badmachine badmachine --dry-run
 check "kit sync's sources: kit-rs the same as bash in all $n_case cases (fetched, the approved commits, the includes added, its words)" '[ -z "$bad" ]'
-check "kit sync's sources: kit-rs did them (the includes' chain added, the approved commit taken), bash only where it gives it back" 'grep -q "加了來源 file://$P/up/E.git" "$R/first-rs" && grep -q "換到核准的版本" "$R/signed-rs" && [ "$(grep -c "^sync-src" "$FALL")" = 1 ]'
-check "kit sync --dry-run and --expect: kit-rs's list and hash (a skill you changed, one held, one not wanted any more), bash's only with a folder of its own" 'grep -q "你改過：跳過" "$R/modified-rs" && grep -q "固定在這一版" "$R/held-rs" && grep -q "不再要了，但你改過" "$R/gone-rs" && grep -q "^== rc 0" "$R/expect-rs" && grep -q "plan-changed" "$R/expect-bad-json-rs" && [ "$(grep -c "^sync-plan" "$FALL")" = 1 ]'
+check "kit sync's sources: kit-rs did them (the includes' chain added, the approved commit taken), bash only where it gives it back (a serial not a number, machine.yaml with an error)" 'grep -q "加了來源 file://$P/up/E.git" "$R/first-rs" && grep -q "換到核准的版本" "$R/signed-rs" && [ "$(grep -c "^sync-src" "$FALL")" = 2 ]'
+check "kit sync --dry-run and --expect: kit-rs's list and hash (a skill you changed, one held, one not wanted any more, a folder of its own, names split and globbed, machine.yaml with an error), never bash's" 'grep -q "你改過：跳過" "$R/modified-rs" && grep -q "固定在這一版" "$R/held-rs" && grep -q "不再要了，但你改過" "$R/gone-rs" && grep -q "^== rc 0" "$R/expect-rs" && grep -q "plan-changed" "$R/expect-bad-json-rs" && grep -q "proj/.claude/skills/sa" "$R/regdir2-rs" && grep -q "/x：來源裡找不到" "$R/oddnames-rs" && [ "$(grep -c "^sync-plan" "$FALL")" = 0 ]'
 check "kit sync's sources: a forged list and another key refused by kit-rs too (the source stays)" 'grep -q "簽章不對" "$R/forged-rs" && grep -q "簽章不對" "$R/badkey-rs"'
 [ -z "${KIT_RS_LOG:-}" ] || cat "$FALL" >> "$KIT_RS_LOG"
 finish
