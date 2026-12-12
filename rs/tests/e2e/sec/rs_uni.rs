@@ -27,7 +27,7 @@ type Setup = fn(&U);
 
 impl U<'_> {
     fn path(&self) -> String {
-        format!("PATH={}:{}:{}", s(&self.fb), s(&self.c.bin()), std::env::var("PATH").unwrap_or_default())
+        format!("PATH={}:{}:{}:{}", s(&self.fb), s(&self.c.bin()), s(&self.c.fakes()), std::env::var("PATH").unwrap_or_default())
     }
     /// kit as the user runs it in the case's folder (unix/kit, kit-rs its), the fake tools first
     fn kh(&self, args: &[&str]) {
