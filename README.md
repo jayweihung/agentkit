@@ -50,6 +50,8 @@ Windows（Windows PowerShell 5.1 內建就有，不用管理員權限）：
                                   kit list --json 有快取：來源、kit 的設定和狀態、那個資料夾（和上面幾層）給 agent 讀的檔都沒改就直接回上次的（最多一小時）
     kit uninstall [--self]        移除
 
+kit 壞了（連 `kit self-update` 都不能跑）：重跑安裝腳本就好，`sh ~/src/agentkit/unix/install.sh --rev <commit>`（Windows：`install.ps1 -Rev <commit>`）。它把 kit 和同一個 commit 的 kit-rs（從 `~/src/kit-rs.git` 拿）一起重放；kit-rs 先核過 sha256（有核准紀錄就照簽過的那份，沒有就照 `SHA256SUMS`）和它自己說的 commit，不對就停下來、什麼都不動。`~/src/kit-rs.git` 沒有那一版的，只裝 kit，並說有的是哪一版。只有一台要馬上退版也是這一行；下次 `kit self-update` 會再換回新版。
+
 `kit self-update`（0.31.1 起）：沒有核准紀錄時，裝的是 clone 現在的分支的 upstream（例如 `github/master`，CI 測過才推上去的）那個 commit，不是 clone 的 HEAD：clone 裡還沒推上去、還沒過 CI 的 commit 不會裝上來，clone 的分支和檔案也不動（`git fetch` 之後用 `install.sh --rev <commit>`／`install.ps1 -Rev <commit>` 裝那個 commit）。印「已更新到 0.31.1（<commit>）」，再一行「裝的是 github/master 那一版；本機 clone 比它多 N 個 commit 沒裝」。分支沒有 upstream 時說一聲，裝 HEAD（跟以前一樣）。裝了哪個 commit 記在安裝資料夾的 `.rev`。
 
 團隊的 kit.yaml 可以寫 `kit_version: 0.2.0`：kit 比這個舊的人，`kit sync` / `kit list` 會提醒一次去 `kit self-update`。

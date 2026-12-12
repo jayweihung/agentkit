@@ -56,6 +56,21 @@ if [ -n "$RP" ]; then
     check "self-update: a kit-rs whose sha256 is not the one in its SHA256SUMS is not placed" '[ ! -e "$KL/kit-rs" ] && [ ! -e "$KL/kit-rs.new" ] && echo "$out" | grep -qF "kit-rs-$RP 的 sha256 " && echo "$out" | grep -qF "跟SHA256SUMS的 012345678901 不一樣"'
     printf '#!/bin/sh\necho old\n' > "$KL/kit-rs"; chmod 755 "$KL/kit-rs"; krs 1111111111111111111111111111111111111111; out=$("$HOME/.local/bin/kit" self-update 2>&1)
     check "self-update: kit-rs built from another commit is not placed, and the one there from before is taken away" '[ ! -e "$KL/kit-rs" ] && echo "$out" | grep -qF "~/src/kit-rs.git 的 kit-rs 是 111111111111 編的，不是這一版"'
+    # install.sh run by hand places kit-rs itself (how a kit whose kit-rs broke is mended); --quiet (kit self-update): left to it
+    ins() { sh "$U/unix/install.sh" "$@" 2>&1; }
+    krs "$kc"; printf '#!/bin/sh\n[ "$1" = --commit ] && { echo %s; exit 0; }\nexit 101\n' "$kc" > "$KL/kit-rs"; chmod 755 "$KL/kit-rs"; b0=$(s256 "$KL/kit-rs")
+    ins --quiet --rev "$kc" >/dev/null; q=$(s256 "$KL/kit-rs"); out=$(ins --rev "$kc"); r=$?
+    check "install.sh: kit-rs of this commit put there even over one that says the same commit; --quiet leaves it alone" '[ "$q" = "$b0" ] && [ $r = 0 ] && [ "$(s256 "$KL/kit-rs")" = "$(s256 "$T/krs/kit-rs-$RP")" ] && [ -x "$KL/kit-rs" ] && echo "$out" | grep -qF "kit-rs 也放好了（sha256 對過SHA256SUMS）"'
+    krs "$v1" 0123456789012345678901234567890123456789012345678901234567890123; b0=$(s256 "$KL/kit-rs"); out=$(ins --rev "$v1"); r=$?
+    check "install.sh: a kit-rs whose sha256 is not SHA256SUMS': stopped, kit and kit-rs as they were" '[ $r = 1 ] && [ "$(cat "$KL/.rev")" = "$kc" ] && [ "$(s256 "$KL/kit-rs")" = "$b0" ] && [ ! -e "$KL/kit-rs.new" ] && echo "$out" | grep -qF "的 sha256 跟SHA256SUMS的不一樣，不放。停在這裡，kit 沒有動"'
+    krs 1111111111111111111111111111111111111111; echo "$kc" > "$T/krs/COMMIT"; git --git-dir="$HOME/src/kit-rs.git" update-ref -d refs/tags/kit-rs-$kc 2>/dev/null
+    ( cd "$T/krs" && git add -A && git -c user.name=t -c user.email=t@t commit -qm other && git push -q -f "$HOME/src/kit-rs.git" HEAD:refs/heads/kit-rs ); out=$(ins --rev "$kc"); r=$?
+    check "install.sh: a kit-rs that does not say this commit: stopped" '[ $r = 1 ] && [ "$(s256 "$KL/kit-rs")" = "$b0" ] && echo "$out" | grep -qF "在這台跑不起來，或說它不是這一版。停在這裡"'
+    krs 1111111111111111111111111111111111111111; out=$(ins --rev "$kc"); r=$?
+    check "install.sh: no kit-rs of this commit: kit installed, why said and which commit there is" '[ $r = 0 ] && [ "$(s256 "$KL/kit-rs")" = "$b0" ] && echo "$out" | grep -qF "沒放 kit-rs（~/src/kit-rs.git 沒有這一版（${kc:0:12}）的；它有的那一版這樣裝：sh unix/install.sh --rev 1111111111111111111111111111111111111111）"'
+    krs "$v1"; git --git-dir="$HOME/src/kit-rs.git" tag "kit-rs-$v1" kit-rs; krs "$kc"; out=$(ins --rev "$v1"); r=$?
+    check "install.sh --rev an older version: its kit-rs from the tag kit-rs-<commit>" '[ $r = 0 ] && [ "$(cat "$KL/.rev")" = "$v1" ] && [ "$("$KL/kit-rs" --commit)" = "$v1" ]'
+    ins --quiet --rev "$kc" >/dev/null; rm -f "$KL/kit-rs"; krs 1111111111111111111111111111111111111111   # (as it was before these)
     # a version whose kit task is kit-rs's only (KIT_NEEDS_RS=1) and no kit-rs of it to place: not gone to, kit as it was, why said
     ( cd "$R" && perl -pi -e 's/^KIT_NEEDS_RS=0/KIT_NEEDS_RS=1/' unix/kit && echo 0.1.2 > VERSION && git -c user.name=t -c user.email=t@t commit -qam "needs kit-rs" ); kn=$(git -C "$R" rev-parse HEAD)
     v=$("$HOME/.local/bin/kit" --version); out=$("$HOME/.local/bin/kit" self-update 2>&1); r=$?

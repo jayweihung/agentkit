@@ -120,6 +120,18 @@ if [ -n "$RP" ]; then
     check "approvals: self-update places kit-rs whose sha256 the signed record names with kit's commit" '[ "$("$KL/kit-rs" --commit)" = "$kc" ] && echo "$out" | grep -qF "kit-rs 放好了（kit-rs-$RP，sha256 對過核准紀錄）" && grep -qxF "kit-rs-$RP $ks" "$SA/appr-work/approved.txt"'
     rm -f "$KL/kit-rs"; krs "# not what was signed"; out=$(rk2 self-update 2>&1)
     check "approvals: a kit-rs changed after signing (its SHA256SUMS changed with it) is refused: the record's sha256 counts" '[ ! -e "$KL/kit-rs" ] && echo "$out" | grep -qF "跟核准紀錄的 ${ks:0:12} 不一樣"'
+    # install.sh run by hand (a kit-rs that broke): the same, the signed record decides, not SHA256SUMS
+    ri() { HOME="$RH" AGENTKIT_CONFIG="$RH/.config/agentkit" AGENTKIT_SOURCES="$RH/agentkit" sh "$RH/src/agentkit/unix/install.sh" 2>&1; }
+    out=$(ri); r=$?
+    check "approvals: install.sh refuses a kit-rs that is not the signed one" '[ $r = 1 ] && [ ! -e "$KL/kit-rs" ] && echo "$out" | grep -qF "的 sha256 跟簽過的核准紀錄的不一樣，不放。停在這裡"'
+    krs; out=$(ri); r=$?
+    check "approvals: install.sh places the signed one" '[ $r = 0 ] && [ "$("$KL/kit-rs" --commit)" = "$kc" ] && echo "$out" | grep -qF "kit-rs 也放好了（sha256 對過簽過的核准紀錄）"'
+    rm -f "$KL/kit-rs"; AF="$RH/agentkit/.approvals/approved.txt"; [ -f "$AF" ] || AF="$(sed -n 's/^approvals: *//p' "$RH/.config/agentkit/machine.yaml")/approved.txt"
+    cp "$AF" "$T/af"; echo "# changed" >> "$AF"; out=$(ri); r1=$?; cp "$T/af" "$AF"
+    cp "$RH/.config/agentkit/state.tsv" "$T/st"; awk -F'\t' -v OFS='\t' '$1 == "approvals" && $2 == "serial" { $3 = 999 } { print }' "$T/st" > "$RH/.config/agentkit/state.tsv"; ri >/dev/null; r2=$?; cp "$T/st" "$RH/.config/agentkit/state.tsv"
+    cp "$RH/.config/agentkit/machine.yaml" "$T/my"; sed 's/^approvals:.*/approvals:/' "$T/my" > "$RH/.config/agentkit/machine.yaml"; out3=$(ri); r3=$?; cp "$T/my" "$RH/.config/agentkit/machine.yaml"
+    check "approvals: install.sh places none with a record changed after signing, one older than the last used, an approvals line with no value" '[ $r1 = 1 ] && [ $r2 = 1 ] && [ $r3 = 1 ] && [ ! -e "$KL/kit-rs" ] && echo "$out" | grep -qF "簽過的核准紀錄沒有這一版" && echo "$out3" | grep -qF "approvals 讀不出值"'
+    krs "# not what was signed"
     # root's ~/src/kit-rs.git, a clone of CI's (jay's): its kit-rs branch fetched from origin first, so it is not stuck at the
     # version it was cloned at (12/12: root's kit had no kit-rs, every hook of home/t2 failed)
     git init -q --bare "$T/ci-kitrs.git"; git -C "$RH/src/kit-rs.git" remote add origin "$T/ci-kitrs.git"; KT="$T/ci-kitrs.git" krs

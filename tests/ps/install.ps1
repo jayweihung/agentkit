@@ -83,9 +83,18 @@ function RsUp([string]$sum) {   # upstream one commit on; ~/src/kit-rs.git's kit
     $script:o = (& $Exe -NoProfile -ExecutionPolicy Bypass -File (Join-Path $T 'inst3/lib/kit.ps1') self-update 2>&1 | ForEach-Object { "$_" }) -join "`n"
     Remove-Item env:AGENTKIT_HOME
 }
-RsUp ('0' * 64); $o1 = $o; RsUp ''; $o2 = $o
+function RsIns([string]$c) {   # install.ps1 run by hand (no -Quiet) at commit C: what it said, its exit code; kit's .rev before and after
+    $env:AGENTKIT_HOME = Join-Path $T 'inst3'; $b = (ReadT (Join-Path $T 'inst3/lib/.rev')).Trim()
+    $x = (& $Exe -NoProfile -ExecutionPolicy Bypass -File (Join-Path $U 'windows/install.ps1') -Rev $c 2>&1 | ForEach-Object { "$_" }) -join ''; $r = $LASTEXITCODE; Remove-Item env:AGENTKIT_HOME
+    @{ out = $x; rc = $r; before = $b; after = (ReadT (Join-Path $T 'inst3/lib/.rev')).Trim() }
+}
+RsUp ('0' * 64); $o1 = $o; $i1 = RsIns "$(G -C $R rev-parse HEAD)"; RsUp ''; $o2 = $o; $hc = "$(G -C $R rev-parse HEAD)"; $i2 = RsIns $hc; $i3 = RsIns $v1; $i4 = RsIns $hc
 if ($null -eq $pa) { Remove-Item env:PROCESSOR_ARCHITECTURE -ErrorAction SilentlyContinue } else { $env:PROCESSOR_ARCHITECTURE = $pa }
 Check 'self-update: kit-rs whose sha256 is not SHA256SUMS'', or that does not run: not placed, why said' { $o1.Contains('kit：沒放 kit-rs（kit-rs-windows-x86_64 的 sha256 ') -and $o1.Contains(' 跟SHA256SUMS的 000000000000 不一樣），照舊全用 PowerShell') -and $o2.Contains('kit：沒放 kit-rs（kit-rs-windows-x86_64 在這台跑不起來，或說它不是這一版），照舊全用 PowerShell') -and -not (Test-Path (Join-Path $T 'inst3/lib/kit-rs.exe')) -and -not (Test-Path (Join-Path $T 'inst3/lib/kit-rs.new.exe')) }
+if ($OnWindows) {   # (one that is placed: needs a real kit-rs.exe of the commit, tried by hand: #291 act 216)
+    Check 'install.ps1: kit-rs.exe whose sha256 is not SHA256SUMS'', or that does not run: stopped, kit as it was' { $i1.rc -eq 1 -and $i1.out.Replace(' ', '').Contains('跟SHA256SUMS的不一樣') -and $i2.rc -eq 1 -and $i2.after -ceq $i2.before -and -not (Test-Path (Join-Path $T 'inst3/lib/kit-rs.exe')) -and -not (Test-Path (Join-Path $T 'inst3/lib/kit-rs.new.exe')) }
+    Check 'install.ps1: no kit-rs.exe of this commit: kit installed, which commit there is said' { $i3.rc -eq 0 -and $i3.after -ceq $v1 -and $i3.out.Contains('沒放 kit-rs') -and $i3.out.Contains("-Rev $hc") -and $i4.rc -eq 1 -and $i4.after -ceq $v1 }
+}
 if ($pathKey) { $now = [string]$pathKey.GetValue('Path', '', [Microsoft.Win32.RegistryValueOptions]::DoNotExpandEnvironmentNames)
     Check 'install.ps1 adds its folder to the user PATH' { $now -like "*$(Join-Path $T 'inst')*" } }
 

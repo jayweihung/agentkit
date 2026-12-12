@@ -1,6 +1,9 @@
 ﻿# Install kit for the current user only (no admin needed).
 #   powershell -NoProfile -ExecutionPolicy Bypass -File windows\install.ps1
 #   ... install.ps1 -Rev <commit>   that commit's files instead (kit self-update: what upstream has, not this clone's HEAD)
+#   ... install.ps1 -Quiet          kit self-update's way to run it: says nothing and leaves kit-rs.exe to kit self-update
+# kit-rs.exe of the same commit goes there too, when ~/src/kit-rs.git has it (#291: a kit whose kit-rs.exe broke is mended by
+# running this again).
 # Files go to %LOCALAPPDATA%\Programs\agentkit; that folder is added to the
 # user's PATH so "kit" works in cmd, PowerShell and Git Bash (new windows).
 # This file must stay UTF-8 with BOM (Windows PowerShell 5.1 reads it as ANSI otherwise).
@@ -37,6 +40,55 @@ if ($Rev -or (git -C $repo status --porcelain --untracked-files=no 2>$null | Sel
     tar -x -f $tar -C $src
     if ($LASTEXITCODE -ne 0) { [Console]::Error.WriteLine('install: tar 解不開'); exit 1 }
     if (-not $Rev) { Say ("install: $repo 有還沒 commit 的改動，裝的是 commit 過的 " + (git -C $repo rev-parse --short=12 HEAD)) }
+}
+# kit-rs.exe (#291), as unix/install.sh: checked before anything of kit is changed. The one ~/src/kit-rs.git has of this very commit,
+# on its kit-rs branch or a version's tag kit-rs-<commit>; its sha256 has to be the signed approved.txt's (machine.yaml has
+# approvals:), else its SHA256SUMS'; then it has to say this commit itself. Wrong: stopped, kit left as it was. None of this
+# commit: kit without it, said why. Put there again even when one is there already: that one may be what is broken
+$rsNew = Join-Path $lib 'kit-rs.new.exe'; $rsWhy = ''; $rsRec = ''; $rsOk = $false
+function Stop-Rs([string]$m) { Remove-Item -LiteralPath $rsNew -Force -ErrorAction SilentlyContinue; if ($src -ne $repo) { Remove-Item -LiteralPath $src -Recurse -Force -ErrorAction SilentlyContinue }; [Console]::Error.WriteLine("install: ${m}。停在這裡，kit 沒有動"); exit 1 }
+function Cmd-Line([string]$c) { # C run by cmd (its < and > keep the bytes; ssh-keygen misreads PowerShell's pipe), at most 60 s: its exit code, -1 when stopped
+    $i = New-Object Diagnostics.ProcessStartInfo $env:ComSpec; $i.Arguments = '/d /s /c "' + $c + '"'; $i.UseShellExecute = $false; $i.CreateNoWindow = $true
+    $p = [Diagnostics.Process]::Start($i); if ($p.WaitForExit(60000)) { return $p.ExitCode }; try { $p.Kill() } catch { }; -1
+}
+function Rs-Signed([string]$list, [string]$signers, [string]$conf) { # approved.txt's "name value" lines, its signature checked (as kit.ps1's Read-Approvals; no pull); @{}: not good
+    $t = Join-Path ([IO.Path]::GetTempPath()) ('kit-appr-' + [guid]::NewGuid().ToString('N')); [void](New-Item -ItemType Directory -Path $t); $r = @{}; $l1 = [Text.Encoding]::GetEncoding(28591)
+    try {
+        foreach ($x in '', '.sig') { [IO.File]::WriteAllText("$t\f$x", $l1.GetString([IO.File]::ReadAllBytes("$list$x")).Replace("`r", ''), $l1) }
+        if ((Cmd-Line "ssh-keygen -Y find-principals -s `"$t\f.sig`" -f `"$signers`" > `"$t\who`" 2>NUL") -ne 0) { return $r }
+        $who = "$(Get-Content -LiteralPath "$t\who" -TotalCount 1)".Trim(); if ($who -notmatch '^[A-Za-z0-9@._+-]+\z') { return $r }
+        if ((Cmd-Line "ssh-keygen -Y verify -f `"$signers`" -I `"$who`" -n agentkit -s `"$t\f.sig`" < `"$t\f`" > NUL 2>NUL") -ne 0) { return $r }
+        $ser = ''; $v = @{}; foreach ($l in [IO.File]::ReadAllLines("$t\f")) { $w = @($l.Trim() -split '\s+'); if ($w[0] -ceq 'serial:' -and -not $ser) { $ser = "$($w[1])" } elseif ($w.Count -eq 2 -and -not $v.ContainsKey($w[0])) { $v[$w[0]] = $w[1] } }
+        $old = ''; $st = Join-Path $conf 'state.tsv'; if (Test-Path -LiteralPath $st) { foreach ($l in [IO.File]::ReadAllLines($st)) { $w = $l.Split("`t"); if ($w.Count -ge 3 -and $w[0] -ceq 'approvals' -and $w[1] -ceq 'serial') { $old = $w[2]; break } } }
+        if ($ser -match '^[0-9]+\z' -and ($old -notmatch '^[0-9]+\z' -or [decimal]$ser -ge [decimal]$old)) { $r = $v }
+        return $r
+    } catch { return @{} } finally { Remove-Item -LiteralPath $t -Recurse -Force -ErrorAction SilentlyContinue }
+}
+$rsC = if ($Rev) { $Rev } else { "$(git -C $repo rev-parse -q --verify HEAD 2>$null)".Trim() }
+if (-not $Quiet -and $onWindows -and $rsC) {
+    $h = if ($env:USERPROFILE) { $env:USERPROFILE } else { $env:HOME }; $g = "$h\src\kit-rs.git"; $f = 'kit-rs-windows-x86_64'; $c12 = $rsC.Substring(0, 12)
+    $conf = if ($env:AGENTKIT_CONFIG) { $env:AGENTKIT_CONFIG } else { Join-Path $h '.config\agentkit' }; $my = Join-Path $conf 'machine.yaml'; $ap = ''; $sg = ''
+    if (Test-Path -LiteralPath $my -PathType Leaf) { foreach ($l in [IO.File]::ReadAllLines($my)) { if ($l -cmatch '^(approvals|signers):(.*)\z') { # (plain, or in quotes; anything else: not read, stopped)
+        $k = $Matches[1]; $x = $Matches[2] -replace '\s+#.*\z', ''; $x = $x.Trim(); if ($x -match '^"([^"]*)"\z' -or $x -match "^'([^']*)'\z") { $x = $Matches[1] } elseif ($x -match '^[\[{"''|>&*]') { $x = '' }
+        if (-not $x) { Stop-Rs "machine.yaml 的 $k 讀不出值（那一行寫壞了？）" }; if ($k -ceq 'approvals') { $ap = $x } else { $sg = $x } } } }
+    $ErrorActionPreference = 'Continue'   # (git's own words on stderr are no error of this script)
+    $ref = ''; foreach ($x in 'refs/heads/kit-rs', "refs/tags/kit-rs-$rsC") { if ("$(git "--git-dir=$g" show "${x}:COMMIT" 2>$null)".Trim() -ceq $rsC) { $ref = $x; break } }
+    $has = "$(git "--git-dir=$g" show refs/heads/kit-rs:COMMIT 2>$null)".Trim()
+    if ($env:PROCESSOR_ARCHITECTURE -cne 'AMD64' -and $env:PROCESSOR_ARCHITEW6432 -cne 'AMD64') { $rsWhy = "這台（Windows $($env:PROCESSOR_ARCHITECTURE)）沒有 kit-rs" }
+    elseif (-not $ref -and $has) { $rsWhy = "~/src/kit-rs.git 沒有這一版（$c12）的；它有的那一版這樣裝：install.ps1 -Rev $has" }
+    elseif (-not $ref) { $rsWhy = '這台的 ~/src/kit-rs.git 沒有 kit-rs（CI 還沒放過）' }
+    else {
+        if ($ap) { $rsRec = '簽過的核准紀錄'
+            $d = if ($ap -match '://' -or $ap -match '^[^/\\]*@[^/\\]*:' -or ($ap -notmatch '^[A-Za-z]:([\\/]|$)' -and $ap -match '^[^/\\:]+:')) { Join-Path $(if ($env:AGENTKIT_SOURCES) { $env:AGENTKIT_SOURCES } else { Join-Path $h 'agentkit' }) '.approvals' } else { $ap }
+            $v = Rs-Signed (Join-Path $d 'approved.txt') $sg $conf; $want = if ($v['kit-rs'] -ceq $rsC) { "$($v[$f])" } else { '' }
+        } else { $rsRec = 'SHA256SUMS'; $want = ''; foreach ($l in @(git "--git-dir=$g" show "${ref}:SHA256SUMS" 2>$null)) { $w = @("$l".Trim() -split '\s+'); if ($w.Count -ge 2 -and $w[1] -ceq $f) { $want = $w[0]; break } } }
+        if (-not $want) { Stop-Rs "${rsRec}沒有這一版（$c12）的 ${f}，不放" }
+        if ((Cmd-Line "git `"--git-dir=$g`" cat-file blob ${ref}:$f > `"$rsNew`" 2>NUL") -ne 0) { Stop-Rs "~/src/kit-rs.git 裡沒有 $f" }
+        if ((Get-FileHash -Algorithm SHA256 -LiteralPath $rsNew).Hash.ToLowerInvariant() -cne $want) { Stop-Rs "$f 的 sha256 跟${rsRec}的不一樣，不放" }
+        $s = ''; try { $s = "$(& $rsNew --commit 2>$null)".Trim() } catch { }; if ($s -cne $rsC) { Stop-Rs "$f 在這台跑不起來，或說它不是這一版" }
+        $rsOk = $true
+    }
+    $ErrorActionPreference = 'Stop'
 }
 Copy-Item -LiteralPath (Join-Path $src 'windows\kit.ps1') -Destination (Join-Path $lib 'kit.ps1') -Force
 Copy-Item -LiteralPath (Join-Path $src 'VERSION') -Destination (Join-Path $lib 'VERSION') -Force
@@ -86,6 +138,12 @@ if (-not $Rev) { $Rev = "$(git -C $repo rev-parse -q --verify HEAD 2>$null)".Tri
 $rf = Join-Path $lib '.rev'                # the commit installed (kit self-update)
 if ($Rev) { [IO.File]::WriteAllText($rf, "$Rev`n", (New-Object Text.UTF8Encoding $false)) } elseif (Test-Path -LiteralPath $rf) { Remove-Item -LiteralPath $rf -Force }
 
+if ($rsOk) {   # a kit-rs.exe that runs cannot be written over, but can be renamed: moved aside, the new one in, the old one back if that fails
+    $dst = Join-Path $lib 'kit-rs.exe'; $aside = Join-Path $lib 'kit-rs.old.exe'; Remove-Item -LiteralPath $aside -Force -ErrorAction SilentlyContinue
+    if (Test-Path -LiteralPath $dst) { Move-Item -LiteralPath $dst -Destination $aside -Force }
+    try { Move-Item -LiteralPath $rsNew -Destination $dst } catch { if (Test-Path -LiteralPath $aside) { Move-Item -LiteralPath $aside -Destination $dst -Force }; throw }
+    Remove-Item -LiteralPath $aside -Force -ErrorAction SilentlyContinue
+}
 if ($onWindows) {
     # the raw value, so entries like %USERPROFILE%\bin stay as they are; written back as REG_EXPAND_SZ
     $key = [Microsoft.Win32.Registry]::CurrentUser.OpenSubKey('Environment', $true)
@@ -102,5 +160,6 @@ if ($onWindows) {
 }
 if ($src -ne $repo) { Remove-Item -LiteralPath $src -Recurse -Force -ErrorAction SilentlyContinue }
 $v = ([IO.File]::ReadAllText((Join-Path $lib 'VERSION'))).Trim()
+if ($rsOk) { Say "kit-rs 也放好了（sha256 對過${rsRec}）" } elseif ($rsWhy) { Say "沒放 kit-rs（${rsWhy}）" }
 Say "kit $v 裝好了。下一步：kit init <團隊來源的網址>"
 exit 0
