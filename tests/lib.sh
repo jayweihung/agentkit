@@ -85,6 +85,8 @@ finish() { gold_end; if [ -n "${KIT_RS_CHECK:-}" ] && [ -n "${KIT_RS_CHECK_LOG:-
 # (gold_end), not a failure: what kit-rs took over no longer follows bash.
 GOLD_DIR="$HERE/gold/$(basename "$0" .sh)"; GOS=$(uname -s); GT="$T.gold"; trap 'rm -rf "$T" "$GT"' EXIT   # (GT: not in T, which kit check reads)
 case ${KIT_GOLD:-} in update|live) GOLD=$KIT_GOLD;; *) GOLD=live; [ ! -f "$GOLD_DIR/$GOS-kit.txt" ] || GOLD=read;; esac
+# a section with gold: the modes it keeps (-rw-rw-r--) the same wherever it is made or read: CI's umask (a gold made under 022 read under 002: every mode differs)
+[ "$GOLD" = live ] || umask 002
 GSUB=(KIT "$(cd "$HERE/.." && pwd)" T "$T" TB "${T##*/}" H "$(hostname -s 2>/dev/null || uname -n)" U "$(id -un)" VER "$(cat "$HERE/../VERSION" 2>/dev/null)")
 # gold_pl norm|den|tree DIR|pack DIR|unpack DIR : stdin with GSUB's values as @NAME@ (norm) or back (den); tree: DIR's files
 # and folders, a line each in name order, a file's sha256 of its normalized bytes (diff -r's view: links followed; a pipe:

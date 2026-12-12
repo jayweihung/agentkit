@@ -194,7 +194,7 @@ if ($a -contains '--help') { [Console]::Out.WriteLine('--ttl'); exit 0 }
     function Keys($o) { @($o.PSObject.Properties | ForEach-Object { $_.Name }) -join ',' }
     function Log { $f = Join-Path $FH 'log'; if (Test-Path -LiteralPath $f) { @((ReadT $f) -split "`n" | Where-Object { $_ }) } else { @() } }
     function TabTask([string]$t) { foreach ($l in (ReadT "$TK/conf/tabs/$t/tab.tsv") -split "`n") { $c = $l.Split("`t"); if ($c[0] -ceq 'task') { return $c[1] } }; '' }
-    $card = 'id,title,channel,state,agents,tabs,since,at,last,said,pages,private,asks,acts,meets,asking,shas,stuck,stuck_you,for_you,for_you_why'
+    $card = "id,title,channel,state,$(if ($script:RsExe) { 'level,' })agents,tabs," + 'since,at,last,said,pages,private,asks,acts,meets,asking,shas,stuck,stuck_you,for_you,for_you_why'
     Push-Location $Wd
 }
 # a section that stops halfway (an exception: StrictMode, a cmdlet's terminating error) is a FAIL, not an ok with fewer
