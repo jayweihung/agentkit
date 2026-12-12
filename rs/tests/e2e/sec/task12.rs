@@ -1,0 +1,361 @@
+//! kit task, continued from task11 (tests/sh/task12.sh): evidence in --proof (#79 action 29); an hc with tiers and labels (#305);
+//! --wait act:, review:<file>, 要你按 with only a page (#152 action 48, 49); pending --json's task_title (#283); reviewer.backup=
+//! (#275); a drop and --after re-pointed (#152 action 59); --agent the owner (#152 action 63); --wait ci:next@<repo> (action 54).
+#[path = "../task_env.rs"]
+mod task_env;
+#[path = "../task_sh.rs"]
+mod task_sh;
+use crate::ctx::Ctx;
+use std::path::Path;
+use task_env::*;
+use task_sh::*;
+
+/// a fake hc DIR/hc (sh), made executable
+fn fake(t: &Ctx, d: &Path, s: &str) {
+    t.w(&d.join("hc"), s);
+    chmod_x(&d.join("hc"));
+}
+/// the met lines' column 6 of a card, "I K|why" each
+fn met6(p: &Path, i: &str) -> Vec<String> {
+    rd(p).lines().filter(|l| l.split('\t').nth(1) == Some("met")).map(|l| format!("{i} {}", l.split('\t').nth(5).unwrap_or(""))).collect()
+}
+
+pub fn run(t: &mut Ctx) {
+    if t.win() {
+        return t.skip("tests/sh only before (Linux, Mac): its fake hc programs are sh");
+    }
+    let x = task_setup(t);
+    t.w(&x.conf.join("tabs/t3/tab.tsv"), "agent\tboss\n"); // (the supervisor's tab)
+    let eo = t.dir().join("ev270");
+
+    // ---------- #79 action 29: more kinds of evidence in --proof (still a warning only) ----------
+    fresh(&eo);
+    let (oc, ow, oh) = (eo.join("conf"), eo.join("w"), eo.join("home"));
+    t.w(&oh.join(".config/herdr-app/mods/agent-page/.pages/t1/1210-0000-證據頁.html"), "");
+    t.w(&oc.join("decisions.log"), "1796700000\taccept-251\t驗收\t通過\tbox\tt1\tdev\t\t\tdesktop\t\n");
+    t.w(&ow.join("a.png"), b"\x89PNG\r\n\x1a\n\0\0\0\rIHDRxx");
+    sub(t, &x, &oc, &ow, true);
+    t.env("HOME", &oh);
+    t.env("KIT_TAB", "t1");
+    t.kit(&["task", "new", "證據"]);
+    for i in 1..=9 {
+        t.kit(&["task", "act", "1", &format!("第 {i} 件")]);
+    }
+    let mut pv = String::new();
+    let pfs = ["站長答 accept-251：通過", "看了 run 48309121273 全綠", "寫在 home:notes/x.md", "kit 0.32.43 出版了", "v1.2 released", "寫在說明頁 1210-0000-證據頁.html，請看", "kit 0.32.43 好了，答 accept-999", "做好了，沒問題"];
+    for (i, pf) in pfs.iter().enumerate() {
+        pv += &format!("{} ", grep_c(t.kit(&["task", "act", "1", &(i + 1).to_string(), "done", "--proof", pf]).text(), "提醒"));
+    }
+    pv += &grep_c(t.kit(&["task", "act", "1", "9", "done", "--proof", "截了圖看過", "--shot", "a.png"]).text(), "提醒").to_string();
+    back(t, &x);
+    t.check(
+        "--proof: an answered question's id, a GitHub run id, <machine>:<path>, a version and 出版/released, a page's file name, --shot are evidence; a version alone, an unanswered id, words: 提醒 (#79 action 29)",
+        pv == "0 0 0 0 0 0 1 1 0",
+        &[&pv],
+    );
+
+    // ---------- #305: an hc with tiers; take/--off/done: hc label task=<cards> ----------
+    let et = t.dir().join("ev305");
+    fake(t, &et.join("bin"), &format!("#!/bin/sh\ncase \"$*\" in *--help) echo \"--ttl --queue --digest --now K=V\"; exit 0;; esac\ncase $1 in ls|get) echo \"{{}}\"; exit 0;; esac\nprintf \"%s\\n\" \"$*\" | sed -E \"s/ [0-2][0-9]:[0-5][0-9] / /\" >> \"{}/log\"\necho \"{{\\\"queued\\\":true}}\"\n", et.display()));
+    let (tc, tw) = (et.join("conf"), et.join("w"));
+    let _ = std::fs::remove_dir_all(&tc);
+    let _ = std::fs::remove_dir_all(&tw);
+    t.w(&et.join("log"), "");
+    sub(t, &x, &tc, &tw, false);
+    path_first(t, &et.join("bin"));
+    kt(t, "t1", &["task", "new", "一"]);
+    kt(t, "t1", &["task", "new", "二"]);
+    kt(t, "t1", &["task", "take", "1"]);
+    kt(t, "t1", &["task", "take", "2"]);
+    kt(t, "t1", &["task", "take", "1", "--off"]);
+    kt(t, "t2", &["task", "act", "2", "審", "--wait", "review:abcdef1"]);
+    kt(t, "t2", &["task", "act", "2", "等綠", "--wait", "ci:bcdef12"]);
+    kt(t, "t3", &["task", "act", "2", "t3 寫的"]);
+    kt(t, "t1", &["task", "act", "2", "3", "done", "--proof", "測過 #2"]);
+    t.kit(&["event", "review", "abcdef1", "ok"]);
+    t.kit(&["event", "ci", "bcdef12", "ok"]);
+    kt(t, "t1", &["task", "done", "2", "下次早點", "--proof", "測過 #2", "--all"]);
+    back(t, &x);
+    // grep -E "^(label|send)" | sed -E "s/(--(digest|now|queue)) .*/\1/" | cut -d' ' -f1-4
+    let o5 = rd(&et.join("log"))
+        .lines()
+        .filter(|l| l.starts_with("label") || l.starts_with("send"))
+        .map(|l| {
+            let cutat = ["--digest ", "--now ", "--queue "].iter().filter_map(|w| l.find(w).map(|i| i + w.len() - 1)).min();
+            let l = cutat.map_or(l, |i| &l[..i]);
+            l.split(' ').take(4).collect::<Vec<_>>().join(" ")
+        })
+        .collect::<Vec<_>>()
+        .join("\n");
+    t.check(
+        "an hc with tiers: 標成做完了 and event notices --digest, a review verdict --now; take, take --off, done: hc label <tab> task=<its cards, newest first> (#305)",
+        o5 == "label t1 task=1\nlabel t1 task=2,1\nlabel t1 task=2\nsend --json --digest\nsend --json --now\nsend --json --digest\nlabel t1 task=",
+        &[&o5],
+    );
+    // (kit-rs: a meeting called --now, #305)
+    let _ = std::fs::remove_dir_all(&tc);
+    let _ = std::fs::remove_dir_all(&tw);
+    t.w(&tc.join("tabs/t2/tab.tsv"), "agent\trev\n");
+    t.w(&et.join("log"), "");
+    sub(t, &x, &tc, &tw, false);
+    path_first(t, &et.join("bin"));
+    kt(t, "t1", &["task", "new", "定案"]);
+    kt(t, "t1", &["task", "meet", "1", "用哪個做法", "--with", "rev"]);
+    back(t, &x);
+    let mt = rd(&et.join("log")).lines().filter(|l| l.starts_with("send")).map(|l| l.split(' ').take(4).collect::<Vec<_>>().join(" ")).collect::<Vec<_>>().join("\n");
+    t.check("kit task meet: the meeting's question --now (#305)", mt == "send --json --now t2", &[&mt]);
+
+    // ---------- 0.32.42: --wait act:<card>#<action>; --wait review:<a file>; reviewer.backup=; a 要你按 whose only way is a page ----------
+    let ea = t.dir().join("ev49");
+    fake(t, &ea.join("bin"), &format!("#!/bin/sh\ncase \"$*\" in *--help) echo \"--ttl\"; exit 0;; esac\ncase $1 in ls) echo {{}}; exit;; get) [ \"$2\" = t2 ] && [ -f \"{e}/blocked\" ] && s=blocked || s=idle; echo \"{{\\\"pid\\\": 1, \\\"status\\\": {{\\\"state\\\": \\\"$s\\\"}}, \\\"foreground\\\": {{\\\"name\\\": \\\"claude\\\"}}}}\"; exit;; esac\nprintf \"%s\\n\" \"$*\" >> \"{e}/log\"\necho \"{{\\\"queued\\\":true}}\"\n", e = ea.display()));
+    let (ac, aw) = (ea.join("conf"), ea.join("w"));
+    let reset = || {
+        let _ = std::fs::remove_dir_all(&ac);
+        let _ = std::fs::remove_dir_all(&aw);
+        let _ = std::fs::remove_file(ea.join("log"));
+        std::fs::create_dir_all(&aw).unwrap();
+    };
+    reset();
+    sub(t, &x, &ac, &aw, false);
+    path_first(t, &ea.join("bin"));
+    let mut b = Buf::default();
+    let (c1, c2, c3) = (ac.join("notes/tasks/1.tsv"), ac.join("notes/tasks/2.tsv"), ac.join("notes/tasks/3.tsv"));
+    kt(t, "t1", &["task", "new", "首頁"]);
+    kt(t, "t1", &["task", "act", "1", "改手機", "--agent", "t2"]);
+    kt(t, "t1", &["task", "new", "別張"]);
+    kt(t, "t1", &["task", "act", "2", "等首頁改好", "--wait", "act:1#1"]);
+    kt(t, "t1", &["task", "act", "1", "看手機", "--wait", "act:#1"]);
+    b.s(&grep_c(kto(t, "t1", &["task", "show", "2"]).text(), "等 #1 行動 1 做完").to_string());
+    kt(t, "t2", &["task", "say", "1", "--kind", "reply", "接了、在做"]);
+    b.s(&format!("reply: {}", met6(&c1, "").len() + met6(&c2, "").len()));
+    kt(t, "t2", &["task", "act", "1", "1", "done", "--proof", "做好了 https://example.com/m"]);
+    for l in met6(&c1, "1").into_iter().chain(met6(&c2, "2")) {
+        b.s(&l);
+    }
+    if kt(t, "t1", &["task", "act", "2", "x", "--wait", "act:9#1"]).rc != 0 {
+        b.s("no card: refused");
+    }
+    kt(t, "t1", &["task", "act", "1", "第三", "--agent", "t2"]);
+    kt(t, "t1", &["task", "act", "2", "等第三", "--wait", "act:1#3"]);
+    kt(t, "t2", &["task", "act", "1", "3", "drop", "--why", "首頁改版取消，這項併進別張卡一起做"]);
+    kt(t, "t1", &["task", "act", "2", "晚到的", "--wait", "act:1#1"]);
+    for l in met6(&c2, "2") {
+        b.s(&l);
+    }
+    t.w(&aw.join("a.html"), "x");
+    kt(t, "t1", &["task", "new", "審檔"]);
+    kt(t, "t1", &["task", "act", "3", "等審", "--wait", "review:a.html"]);
+    if kt(t, "t1", &["task", "act", "3", "等審 2", "--wait", "review:nope.html"]).rc != 0 {
+        b.s("no file: refused");
+    }
+    let h = "2d711642b726b04401627ca9fbac32f5c8530fb1903cc4db02258717921a4881"; // (printf x | shasum -a 256)
+    let set_sent = |l: &str| l.find("\tset\t").is_some_and(|i| l.ends_with(&format!("\t{h}\tsent")) && l.len() - (h.len() + 6) >= i + 5);
+    b.s(&rd(&c3).lines().filter(|l| set_sent(l)).count().to_string());
+    b.s(&grep_c(&rd(&c3), &format!("回「{h} 給過」")).to_string());
+    kt(t, "t9", &["task", "say", "3", "給過"]);
+    kt(t, "t9", &["task", "say", "3", &format!("{} 給過", &h[..8])]);
+    kt(t, "t9", &["task", "say", "3", &format!("{h} 給過")]);
+    for l in met6(&c3, "3") {
+        b.s(&l);
+    }
+    let mut pg = String::new();
+    let cases: [&[&str]; 5] = [
+        &["要你按：打開說明頁按裡面的鈕"],
+        &["要你按：打開說明頁按裡面的鈕", "--by-hand", "只有他的帳號能登"],
+        &["要你按：打開說明頁按裡面的鈕", "--step", "按同意", "--open", "https://example.com/p.html"],
+        &["要你同意：說明頁的做法", "--choice", "可以", "--choice", "不行"],
+        &["要你看：說明頁的設計稿"],
+    ];
+    for c in cases {
+        let mut a = vec!["pending", "add", "--no-task", "t", "--keep", c[0], "--page", "https://example.com/p.html"];
+        a.extend_from_slice(&c[1..]);
+        let o = t.kit(&a);
+        pg += if o.rc == 0 { "ok " } else { "no " };
+        if o.has("做成 --step") {
+            pg += "msg ";
+        }
+    }
+    b.s(&pg);
+    back(t, &x);
+    let ea1 = b.get();
+    let ea0 = "1\nreply: 0\n1 2|done\n2 1|done\nno card: refused\n2 1|done\n2 2|drop\n2 3|done\nno file: refused\n1\n1\n3 1|ok\nno msg ok ok ok ok ";
+    t.check(
+        "--wait act:<card>#<action> (act:#K this card): 等 #N 行動 k 做完; a reply does not meet it, its done (done) or drop (drop) does, one done before the wait now; no such action: refused; --wait review:<file>: its whole sha256 sent on the card, only a 給過 naming all 64 (not 8) passes; 要你按 with only a page: refused, --by-hand, --step --open, choices, 要你看: posted",
+        same(&ea1, ea0),
+        &[&ea1],
+    );
+
+    // pending --json's task_title, task_channel (#283)
+    reset();
+    sub(t, &x, &ac, &aw, false);
+    path_first(t, &ea.join("bin"));
+    let mut b = Buf::default();
+    t.kit(&["task", "new", "手機上的卡", "--channel", "ops"]);
+    t.kit(&["task", "set", "1", "title", "改過的卡名"]);
+    t.kit(&["pending", "add", "--keep", "--id", "tt1", "--task", "1", "要你同意：看得到卡名", "--choice", "可以", "--choice", "不行"]);
+    t.kit(&["pending", "add", "--no-task", "t", "--keep", "--id", "tt2", "要你同意：沒有卡", "--choice", "可以"]);
+    let j = jp(&t.kit_out(&["pending", "--json"]));
+    let mut ps: Vec<(String, String)> = j.at("pending").arr().iter().map(|p| (p.at("id").s().to_string(), format!("({}, {}, {}, {}, {})", pyr(p.at("id")), pyr(p.at("task")), pyr(p.at("task_title")), pyr(p.at("task_channel")), pyr(p.at("no_task"))))).collect();
+    ps.sort();
+    b.s(&format!("[{}]", ps.into_iter().map(|p| p.1).collect::<Vec<_>>().join(", ")));
+    let o = at(t, "t9", &["pending", "add", "--keep", "--id", "tt3", "要你決定：哪張卡都不是", "--choice", "好"]);
+    b.s(if o.rc == 0 {
+        "no card: posted"
+    } else if seq(o.text(), &["--task <卡號>", "--no-task"]) {
+        "no card: refused"
+    } else {
+        "no card: other"
+    });
+    if t.kit(&["pending", "add", "--keep", "--id", "tt4", "--task", "1", "--no-task", "兩個都給", "要你決定：x", "--choice", "好"]).rc != 0 {
+        b.s("both: refused");
+    }
+    if t.kit(&["pending", "add", "--keep", "--id", "tt5", "要你決定：腳本掛的（不在格裡）", "--choice", "好"]).rc == 0 {
+        b.s("script: posted");
+    }
+    t.kit(&["pending", "done", "tt5"]);
+    let o = t.kit_out(&["pending"]);
+    for l in o.lines().filter(|l| l.starts_with("tt1：")) {
+        b.s(l);
+    }
+    for l in o.lines().filter(|l| *l == "  沒有卡：t") {
+        b.s(l);
+    }
+    back(t, &x);
+    let ec1 = b.get();
+    let l: Vec<&str> = ec1.lines().collect();
+    t.check(
+        "pending --json: a question on a card has task_title, task_channel from it (the newest title); none: null (#283); a question for jay with no card (no --task, no taken card) from an agent's tab: refused (a script outside a tab: posted), says --task / --no-task; --no-task: posted, its why shown; both: refused; kit pending: #N 卡名： in front",
+        l.first() == Some(&"[('tt1', 1, '改過的卡名', 'ops', None), ('tt2', None, None, None, 't')]")
+            && l.get(1..4).map(|x| x.join("\n")) == Some("no card: refused\nboth: refused\nscript: posted".into())
+            && l.iter().any(|x| x.starts_with("tt1：#1 改過的卡名：要你同意：看得到卡名（"))
+            && has_line(&ec1, "  沒有卡：t"),
+        &[&ec1],
+    );
+
+    // reviewer=t2 stuck (hc: blocked): patrol gives its open action to reviewer.backup=t9 (#275)
+    reset();
+    let _ = std::fs::remove_file(ea.join("blocked"));
+    t.w(&ac.join("office.conf"), "reviewer=t2\nreviewer.backup=t9\n");
+    sub(t, &x, &ac, &aw, false);
+    path_first(t, &ea.join("bin"));
+    t.env("KIT_REVIEW_STUCK", "0");
+    let mut b = Buf::default();
+    let gives = || rd(&c1).lines().filter(|l| l.contains("\tgive\t")).count();
+    kt(t, "t1", &["task", "new", "審 PR"]);
+    kt(t, "t1", &["task", "act", "1", "請 t2 審 abc1234", "--agent", "t2"]);
+    kt(t, "t1", &["task", "act", "1", "自己的"]);
+    t.kit(&["office", "patrol"]);
+    b.s(&format!("live: {}", gives()));
+    t.w(&ea.join("blocked"), "");
+    t.kit(&["office", "patrol"]);
+    b.s(&format!("first seen: {}", gives()));
+    t.kit(&["office", "patrol"]);
+    for l in rd(&c1).lines() {
+        let f: Vec<&str> = l.split('\t').collect();
+        if f.get(1) == Some(&"give") {
+            b.s(f.get(5).unwrap_or(&""));
+        }
+        if f.get(1) == Some(&"notice") && f.get(4).is_some_and(|v| v.contains("巡邏：審查格 t2")) {
+            b.s("notice");
+        }
+    }
+    t.kit(&["office", "patrol"]);
+    b.s(&format!("again: {}", gives()));
+    let _ = std::fs::remove_file(ea.join("blocked"));
+    t.kit(&["office", "patrol"]);
+    t.kit(&["office", "patrol"]);
+    b.s(&rd(&ea.join("log")).lines().filter(|l| l.starts_with("send ") && seq(l, &["review-back", " t2 ", "改給 t9：#1 行動 1"])).count().to_string());
+    t.unenv("KIT_REVIEW_STUCK");
+    back(t, &x);
+    let eb1 = b.get();
+    t.check("reviewer= stuck past KIT_REVIEW_STUCK: patrol gives its open action (not others) to reviewer.backup=, a notice on the card, once; back live: told once (#275)", eb1 == "live: 0\nfirst seen: 0\n1|t9\nnotice\nagain: 1\n1", &[&eb1]);
+
+    // ---------- #152 action 59: a dropped action does not wake the ones --after it; act N K --after J re-points ----------
+    reset();
+    sub(t, &x, &ac, &aw, false);
+    path_first(t, &ea.join("bin"));
+    let mut b = Buf::default();
+    kt(t, "t1", &["task", "new", "改接"]);
+    kt(t, "t1", &["task", "act", "1", "舊做法"]);
+    kt(t, "t1", &["task", "act", "1", "接著甲", "--after", "1"]);
+    kt(t, "t1", &["task", "act", "1", "接著乙", "--after", "1"]);
+    b.o(&kt(t, "t1", &["task", "act", "1", "1", "drop", "--why", "需求取消，站長說不要了，改用新做法"]));
+    for l in kto(t, "t1", &["task", "show", "1"]).lines().filter(|l| l.starts_with("行動 #2")) {
+        b.s(l);
+    }
+    kt(t, "t1", &["task", "act", "1", "新做法"]);
+    b.o(&kt(t, "t1", &["task", "act", "1", "3", "--after", "4"]));
+    let o = kt(t, "t1", &["task", "act", "1", "3", "--after", "3"]);
+    b.o(&o);
+    b.s(&format!("rc={}", o.rc));
+    t.w(&ea.join("log"), "");
+    b.s(&grep_c(kt(t, "t1", &["task", "act", "1", "4", "done", "--proof", "做好了 #12"]).text(), "輪到行動 #3").to_string());
+    b.s(&grep_c(&rd(&ea.join("log")), "輪到你了").to_string());
+    back(t, &x);
+    let ed1 = shn(&b.get());
+    let ed0 = "  這張卡還沒人接：記成 t1 接（做它的行動）\n任務 #1 的行動 #1 收掉了（不做：需求取消，站長說不要了，改用新做法）：舊做法\n  行動 #2 在等 #1，#1 收掉了不會叫醒它：改接別的行動用 kit task act 1 2 --after <行動>\n  行動 #3 在等 #1，#1 收掉了不會叫醒它：改接別的行動用 kit task act 1 3 --after <行動>\n行動 #2：接著甲（t1，等 #1，在等：#1 已取消，要改接）\n任務 #1 的行動 #3 改等 #4 做完：接著乙\nkit: 行動不能等自己（它是 #3）\nrc=1\n1\n1";
+    t.check("a drop wakes no one --after it, says who waits and how to re-point; show: 在等：#1 已取消，要改接; act N K --after J re-points, J done wakes K (#152 action 59)", same(&ed1, ed0), &[&ed1]);
+
+    // ---------- #152 action 63: an action given to the owner is refused; <machine>/<tab> that machine lacks, another has ----------
+    let e63 = t.dir().join("ev63");
+    fake(t, &e63.join("bin"), "#!/bin/sh\ncase \"$1 $2\" in \"get far1/t3\") exit 3;; \"get t3\") echo \"{}\"; exit 0;; \"machine ls\") echo \"{\\\"machines\\\": []}\"; exit 0;; esac\nexit 0\n");
+    let (c63, w63) = (e63.join("conf"), e63.join("w"));
+    sub(t, &x, &c63, &w63, false);
+    path_first(t, &e63.join("bin"));
+    let mut b = Buf::default();
+    kt(t, "t1", &["task", "new", "派工"]);
+    for a in ["jay", "home/jay", "站長", "far1/t3"] {
+        let o = kt(t, "t1", &["task", "act", "1", &format!("給 {a}"), "--agent", a]);
+        b.o(&o);
+        b.s(&format!("rc={}", o.rc));
+    }
+    kt(t, "t1", &["task", "act", "1", "先開一件"]);
+    let o = kt(t, "t1", &["task", "act", "1", "1", "--agent", "jay"]);
+    b.o(&o);
+    b.s(&format!("rc={}", o.rc));
+    back(t, &x);
+    let eo1 = b.get();
+    let r = |a: &str| format!("kit: 行動不能派給站長（{a}）：要站長做的事掛成題目，kit pending add \"…\" --task 1\nrc=1\n");
+    let eo0 = format!("{}{}{}kit: 叫不到 far1/t3：這台的 hc 沒有這一格，是不是 t3？（別台的格子寫 機器/格子）\nrc=1\n{}", r("jay"), r("home/jay"), r("站長"), r("jay"));
+    let eo0 = eo0.trim_end_matches('\n');
+    t.check(
+        "--agent the owner (jay, <machine>/jay, 站長): refused, kit pending add --task N said; <machine>/<tab> that machine has not, here has: refused, the address said (#152 action 63)",
+        eo1 == eo0,
+        &[&eo1, &eo0],
+    );
+
+    // ---------- #152 action 54 (kit-rs): --wait ci:next@<repo>: met by the next ci result kit event gives with --repo <repo> ----------
+    reset();
+    sub(t, &x, &ac, &aw, false);
+    path_first(t, &ea.join("bin"));
+    let mut b = Buf::default();
+    let mt = || rd(&c1).lines().filter(|l| l.split('\t').nth(1) == Some("met")).count();
+    kt(t, "t1", &["task", "new", "推之前"]);
+    b.s(&format!("set: {}", kt(t, "t1", &["task", "act", "1", "等 kit 下一個的結果", "--wait", "ci:next@agentkit"]).rc));
+    if kt(t, "t1", &["task", "act", "1", "壞的", "--wait", "ci:next@"]).rc != 0 {
+        b.s("empty: refused");
+    }
+    if kt(t, "t1", &["task", "act", "1", "壞的", "--wait", "ci:next@a/b"]).rc != 0 {
+        b.s("slash: refused");
+    }
+    t.kit(&["event", "ci", "abcdef1", "ok", "--repo", "agentkit2"]);
+    b.s(&format!("another repo: {}", mt()));
+    t.kit(&["event", "ci", "abcdef1", "ok"]);
+    b.s(&format!("no --repo: {}", mt()));
+    t.kit(&["event", "ci", "abcdef2", "running", "--repo", "agentkit"]);
+    b.s(&format!("running: {}", mt()));
+    t.kit(&["event", "ci", "abcdef2", "ok", "--repo", "agentkit"]);
+    for l in met6(&c1, "") {
+        b.s(l.trim_start());
+    }
+    if t.kit(&["event", "pr", "5", "merged", "--repo", "agentkit"]).rc != 0 {
+        b.s("pr --repo: refused");
+    }
+    back(t, &x);
+    let cn = b.get();
+    t.check(
+        "--wait ci:next@<repo> (#152 action 54): set with no sha; met only by kit event ci <sha> ok|fail --repo <that repo> (not another repo, not without --repo, not running); --repo only on ci",
+        cn == "set: 0\nempty: refused\nslash: refused\nanother repo: 0\nno --repo: 0\nrunning: 0\n1|ok\npr --repo: refused",
+        &[&cn],
+    );
+}
