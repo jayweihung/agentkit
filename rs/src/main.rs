@@ -46,7 +46,6 @@ fn main() {
     if raw.len() >= 2 && raw[0] == b"office" && raw[1] == b"patrol" {
         std::process::exit(kit_rs::task_w::patrol::patrol_main(&raw[2..])); // all of kit office patrol, handed over first (its bash went)
     }
-    #[cfg(unix)]
     if raw.len() >= 2 && raw[0] == b"office" && matches!(raw[1].as_slice(), b"say" | b"report" | b"metrics") {
         std::process::exit(kit_rs::task_w::office_w::main(&raw[1], &raw[2..])); // writes (and the morning report, the numbers): its words straight out; 3: bash's
     }
@@ -218,7 +217,7 @@ fn main() {
         Some(b"codex-guard") => std::process::exit(kit_rs::hooks::codex_guard_main()), // Codex's PreToolUse hook; 3: no ctx/required-deny.txt
         Some(b"hold") => std::process::exit(kit_rs::hold::main(&raw[1..])), // state.tsv's held (hold.rs); 3: bash says why
         Some(b"context") => std::process::exit(kit_rs::hooks::context_main(&raw[1..])), // the Kit panel's, each agent: 3 but a Claude with kit's status line
-        Some(b"note") => std::process::exit(kit_rs::note::main(&raw[1..])), // kit note (note.rs); 3: a Codex's thread, the cards elsewhere, bash's errors
+        Some(b"note") => std::process::exit(kit_rs::note::main(&raw[1..])), // kit note (note.rs); 3: the cards elsewhere, bash's errors (Windows: said here)
         Some(b"status") => std::process::exit(kit_rs::status::main(&raw[1..])), // kit status --json (status.rs)
         _ => {}
     }

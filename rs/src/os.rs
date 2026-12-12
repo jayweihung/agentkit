@@ -471,6 +471,99 @@ mod win {
     }
 }
 
+/// kit office patrol --json: stdout onto stderr from here on (its words not in the JSON); the stdout it had, to write the JSON
+/// to at the end (Saved::put)
+pub fn out_to_err() -> Saved {
+    use std::io::Write;
+    let _ = std::io::stdout().lock().flush();
+    #[cfg(unix)]
+    unsafe {
+        use std::os::fd::FromRawFd;
+        let s = dup(1);
+        dup2(2, 1);
+        Saved(std::fs::File::from_raw_fd(s))
+    }
+    #[cfg(windows)]
+    unsafe {
+        let s = GetStdHandle(STD_OUT);
+        SetStdHandle(STD_OUT, GetStdHandle(STD_ERR));
+        Saved(s)
+    }
+}
+#[cfg(unix)]
+pub struct Saved(std::fs::File);
+#[cfg(windows)]
+pub struct Saved(isize);
+impl Saved {
+    /// B written to the stdout out_to_err kept (Windows: through Rust's stdout, a console's too, then stdout back on stderr)
+    pub fn put(self, b: &[u8]) {
+        use std::io::Write;
+        #[cfg(unix)]
+        {
+            let mut f = self.0;
+            let _ = f.write_all(b);
+        }
+        #[cfg(windows)]
+        unsafe {
+            let was = GetStdHandle(STD_OUT);
+            SetStdHandle(STD_OUT, self.0);
+            let mut o = std::io::stdout().lock();
+            let _ = o.write_all(b).and_then(|_| o.flush());
+            drop(o);
+            SetStdHandle(STD_OUT, was);
+        }
+    }
+}
+/// F with its stdout and stderr nowhere (>/dev/null 2>&1, the processes it starts too)
+pub fn hushed(f: impl FnOnce()) {
+    use std::io::Write;
+    let fl = || {
+        let _ = std::io::stdout().lock().flush();
+        let _ = std::io::stderr().lock().flush();
+    };
+    fl();
+    let Ok(nul) = std::fs::OpenOptions::new().write(true).open(if cfg!(windows) { "NUL" } else { "/dev/null" }) else { return f() };
+    #[cfg(unix)]
+    unsafe {
+        use std::os::fd::AsRawFd;
+        let (o, e) = (dup(1), dup(2));
+        dup2(nul.as_raw_fd(), 1);
+        dup2(nul.as_raw_fd(), 2);
+        f();
+        fl();
+        dup2(o, 1);
+        dup2(e, 2);
+        close(o);
+        close(e);
+    }
+    #[cfg(windows)]
+    unsafe {
+        use std::os::windows::io::AsRawHandle;
+        let (o, e) = (GetStdHandle(STD_OUT), GetStdHandle(STD_ERR));
+        SetStdHandle(STD_OUT, nul.as_raw_handle() as _);
+        SetStdHandle(STD_ERR, nul.as_raw_handle() as _);
+        f();
+        fl();
+        SetStdHandle(STD_OUT, o);
+        SetStdHandle(STD_ERR, e);
+    }
+}
+#[cfg(unix)]
+extern "C" {
+    fn dup(fd: i32) -> i32;
+    fn dup2(a: i32, b: i32) -> i32;
+    fn close(fd: i32) -> i32;
+}
+#[cfg(windows)]
+const STD_OUT: u32 = -11i32 as u32;
+#[cfg(windows)]
+const STD_ERR: u32 = -12i32 as u32;
+#[cfg(windows)]
+extern "system" {
+    fn GetStdHandle(n: u32) -> isize;
+    fn SetStdHandle(n: u32, h: isize) -> i32;
+}
+
 #[cfg(test)]
 mod tests {
     #[test]

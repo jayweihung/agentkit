@@ -112,6 +112,34 @@ fn note_read(nd: &Path, key: &[u8]) -> Option<[B; 6]> {
     Some([l2[0].to_vec(), g(1), g(2), ls.get(2).copied().unwrap_or(b"").to_vec(), ls.get(3).copied().unwrap_or(b"").to_vec(), text])
 }
 
+/// note_find PID : that process's note, else (a Codex in its sandbox) its thread's; with its session (empty: none)
+fn note_find(nd: &Path, pid: &[u8]) -> Option<([B; 6], B)> {
+    if let Some(v) = note_read(nd, pid) {
+        return Some((v, B::new()));
+    }
+    let t = codex_thread_of(pid)?;
+    note_read(nd, &cat(&[b"codex-", &t])).map(|v| (v, t))
+}
+/// codex_thread_of PID : the thread id of the Codex in PID (the rollout it has open, else its folder's newest)
+fn codex_thread_of(pid: &[u8]) -> Option<B> {
+    if !digits(pid) || guess_tool(pid) != b"codex" {
+        return None;
+    }
+    let f = crate::hooks::codex_rollout(&proc_cwd(pid), pid)?;
+    let n = f.file_name()?.as_encoded_bytes().strip_suffix(b".jsonl")?.to_vec();
+    let t = n[n.len().saturating_sub(36)..].to_vec();
+    (!t.is_empty() && t.iter().all(|&c| c.is_ascii_digit() || (b'a'..=b'f').contains(&c) || c == b'-')).then_some(t)
+}
+/// what bash says itself (pid not alive, a notes folder it cannot write): its words here on Windows (no kit.ps1 to hand it to),
+/// bash's elsewhere
+fn odd(json: bool, code: &str, m: &[u8]) -> i32 {
+    if cfg!(windows) {
+        die(json, code, m)
+    } else {
+        fallback("note-other")
+    }
+}
+
 struct N {
     kit: Kit,
     sh: Sh,
@@ -162,17 +190,23 @@ impl N {
         self.hagent = a;
     }
 
-    /// note_json PID [TASK]
-    fn json(&self, pid: &[u8], tk: Option<&[u8]>) -> B {
-        match note_read(&self.nd, pid) {
-            Some(v) => {
+    /// note_json PID [SESSION [TASK]] (PID empty: null)
+    fn json(&self, pid: &[u8], sess: Option<&[u8]>, tk: Option<&[u8]>) -> B {
+        let got = match sess {
+            Some(x) => note_read(&self.nd, &cat(&[b"codex-", x])).map(|v| (v, x.to_vec())),
+            None => note_find(&self.nd, pid),
+        };
+        let pid: &[u8] = if pid.is_empty() { b"null" } else { pid };
+        match got {
+            Some((v, ss)) => {
                 let t = match tk {
                     Some(t) => t.to_vec(),
                     None if v[1].is_empty() => B::new(),
                     None => self.sh.tab_get(&v[1], b"task"),
                 };
                 let at: &[u8] = if v[4].is_empty() { b"null" } else { &v[4] };
-                cat(&[b"{\"pid\": ", pid, b", \"session\": null, \"tool\": ", &json_s(&v[0]), b", \"dir\": ", &json_s(&v[3]), b", \"at\": ", at, b", \"text\": ", &json_s(&v[5]), b", \"tab\": ", &tab_null(&v[1]), b", \"agent\": ", &tab_null(&v[2]), b", \"task\": ", &json_uint(&t), b"}"])
+                let ss = if ss.is_empty() { b"null".to_vec() } else { json_s(&ss) };
+                cat(&[b"{\"pid\": ", pid, b", \"session\": ", &ss, b", \"tool\": ", &json_s(&v[0]), b", \"dir\": ", &json_s(&v[3]), b", \"at\": ", at, b", \"text\": ", &json_s(&v[5]), b", \"tab\": ", &tab_null(&v[1]), b", \"agent\": ", &tab_null(&v[2]), b", \"task\": ", &json_uint(&t), b"}"])
             }
             None => cat(&[b"{\"pid\": ", pid, b", \"session\": null, \"tool\": null, \"dir\": null, \"at\": null, \"text\": null, \"tab\": null, \"agent\": null, \"task\": null}"]),
         }
@@ -383,6 +417,7 @@ pub fn main(args: &[B]) -> i32 {
     let mut st = N { kit, sh, nd, now, htab: B::new(), hagent: B::new() };
     let mut tool = B::new();
     let mut found = false; // (the agent above: here_tab of this one, else of the pid's start environment)
+    let mut sess: Option<B> = None; // (a Codex in its sandbox: no ps there, its thread instead)
     if pid.is_empty() && dir.is_empty() && ag.is_empty() {
         match agent_pid(kit_pid()) {
             Some((p, t)) => {
@@ -391,13 +426,12 @@ pub fn main(args: &[B]) -> i32 {
                 found = true;
             }
             None if !env("CODEX_THREAD_ID").is_empty() => {
-                let sess = env("CODEX_THREAD_ID");
-                if !sess.iter().all(|c| c.is_ascii_alphanumeric() || *c == b'-') {
-                    return die(json, "no-agent", &cat(&["CODEX_THREAD_ID 不對：".as_bytes(), &sess]));
+                let sess_id = env("CODEX_THREAD_ID");
+                if !sess_id.iter().all(|c| c.is_ascii_alphanumeric() || *c == b'-') {
+                    return die(json, "no-agent", &cat(&["CODEX_THREAD_ID 不對：".as_bytes(), &sess_id]));
                 }
-                if !hist {
-                    return fallback("note-other"); // (a Codex in its sandbox: its thread's note)
-                }
+                sess = Some(sess_id);
+                tool = b"codex".to_vec();
             }
             None if !hist => return die(json, "no-agent", "找不到上面的 agent（claude、codex、omp）：kit note 要在 agent 自己的 shell 裡跑，或用 --pid 指定".as_bytes()),
             None => {}
@@ -462,12 +496,17 @@ pub fn main(args: &[B]) -> i32 {
         put(false, &o);
         return 0;
     }
-    if pid.is_empty() {
-        return fallback("note-other");
+    if pid.is_empty() && sess.is_none() {
+        return odd(json, "usage", NUSE.as_bytes()); // (--dir goes with --history)
     }
+    let key = match &sess {
+        Some(x) => cat(&[b"codex-", x]),
+        None => pid.clone(),
+    };
+    let up = found || sess.is_some(); // (here_tab of this one, else of the pid's start environment)
     let say = |b: &[u8]| put(json, &cat(&[b, b"\n"])); // (--json: the words on stderr)
     if clear {
-        let _ = std::fs::remove_file(st.nd.join(s(&pid)));
+        let _ = std::fs::remove_file(st.nd.join(s(&key)));
         say("進度清掉了".as_bytes());
         return 0;
     }
@@ -485,11 +524,11 @@ pub fn main(args: &[B]) -> i32 {
         if far {
             return fallback("note-other");
         }
-        let got = note_read(&st.nd, &pid);
-        if got.is_none() && guess_tool(&pid) == b"codex" {
-            return fallback("note-other");
-        }
-        st.here_tab(if found { None } else { Some(&pid) });
+        let got = match &sess {
+            Some(_) => note_read(&st.nd, &key),
+            None => note_find(&st.nd, &pid).map(|x| x.0),
+        };
+        st.here_tab(if up { None } else { Some(&pid) });
         let (t, d) = got.map_or((B::new(), pwd()), |v| (v[5].clone(), if v[3].is_empty() { pwd() } else { v[3].clone() }));
         match st.page(true, &t, &d, &ptab()) {
             Some(np) => {
@@ -503,13 +542,14 @@ pub fn main(args: &[B]) -> i32 {
             None => die(json, "no-page", "寫不了說明頁的 status.json（要在 Herdr 的格子裡跑，這台要有 ~/.config/herdr-app/mods/agent-page）".as_bytes()),
         }
     } else if text.is_empty() {
-        if note_read(&st.nd, &pid).is_none() && guess_tool(&pid) == b"codex" {
-            return fallback("note-other");
-        }
         if json {
-            put(false, &cat(&[&st.json(&pid, None), b"\n"]));
+            put(false, &cat(&[&st.json(&pid, sess.as_deref(), None), b"\n"]));
         } else {
-            match note_read(&st.nd, &pid) {
+            let got = match &sess {
+                Some(_) => note_read(&st.nd, &key),
+                None => note_find(&st.nd, &pid).map(|x| x.0),
+            };
+            match got {
                 Some(v) => put(false, &cat(&[&v[5], "\n（".as_bytes(), ago(st.now, &v[4]).as_bytes(), "）\n".as_bytes()])),
                 None => put(false, "（還沒寫過進度）\n".as_bytes()),
             }
@@ -540,14 +580,14 @@ pub fn main(args: &[B]) -> i32 {
         if far {
             return fallback("note-other");
         }
-        let live = live_pids();
-        if !live.contains(&num_key(&pid)) {
-            return fallback("note-other");
+        let live = if sess.is_none() { live_pids() } else { Vec::new() };
+        if sess.is_none() && !live.contains(&num_key(&pid)) {
+            return odd(json, "no-agent", &cat(&["沒有這個程序：".as_bytes(), &pid]));
         }
         if tool.is_empty() {
             tool = guess_tool(&pid);
         }
-        let mut d = proc_cwd(&pid);
+        let mut d = if sess.is_none() { proc_cwd(&pid) } else { B::new() };
         if d.is_empty() {
             d = pwd();
         }
@@ -555,10 +595,10 @@ pub fn main(args: &[B]) -> i32 {
         let tn_given = tk.as_ref().map(|t| num_key(t));
         if let Some(t) = &tn_given {
             if std::fs::metadata(st.kit.task_dir().join(format!("{}.tsv", s(t)))).map_or(true, |m| !m.is_file() || m.len() == 0) {
-                return fallback("note-other");
+                return odd(json, "not_found", &cat(&["沒有任務 #".as_bytes(), t, "（打 kit task list 看有哪些）".as_bytes()]));
             }
         }
-        st.here_tab(if found { None } else { Some(&pid) });
+        st.here_tab(if up { None } else { Some(&pid) });
         if let Some(t) = &ntab {
             st.htab = t.clone();
             if !far_tab(t) {
@@ -567,15 +607,16 @@ pub fn main(args: &[B]) -> i32 {
         }
         let _ = std::fs::create_dir_all(&st.nd);
         let wr = std::fs::metadata(&st.nd).is_ok_and(|m| m.is_dir() && !m.permissions().readonly());
+        let nw = || cat(&["寫不進 ".as_bytes(), &pb(&st.nd)]);
         if !wr {
-            return fallback("note-other");
+            return odd(json, "no-write", &cat(&[&nw(), "（Codex 的沙箱：kit sync 會把它加到 config.toml 的 writable_roots，Codex 要重開）".as_bytes()]));
         }
         // notes of processes that are gone (history keeps them); Codex threads: a week
         if let Ok(r) = std::fs::read_dir(&st.nd) {
             let mut fs: Vec<(B, PathBuf)> = r.flatten().map(|e| (e.file_name().into_encoded_bytes(), e.path())).collect();
             fs.sort();
             for (nm, p) in fs {
-                if digits(&nm) && !live.contains(&num_key(&nm)) {
+                if sess.is_none() && digits(&nm) && !live.contains(&num_key(&nm)) {
                     let _ = std::fs::remove_file(&p);
                 } else if nm.starts_with(b"codex-") && p.is_file() {
                     let age = std::fs::metadata(&p).ok().and_then(|m| m.modified().ok()).and_then(|t| std::time::SystemTime::now().duration_since(t).ok()).map_or(0, |a| a.as_secs() / 86400);
@@ -586,18 +627,19 @@ pub fn main(args: &[B]) -> i32 {
             }
         }
         let a = st.now.to_string().into_bytes();
-        let body = cat(&[&proc_start(&pid), b"\n", &tool, b"\t", &st.htab, b"\t", &st.hagent, b"\n", &d, b"\n", &a, b"\n", &text, b"\n"]);
-        let f = st.nd.join(s(&pid));
-        let tmp = st.nd.join(format!("{}.tmp", s(&pid)));
+        let ps = if sess.is_none() { proc_start(&pid) } else { B::new() };
+        let body = cat(&[&ps, b"\n", &tool, b"\t", &st.htab, b"\t", &st.hagent, b"\n", &d, b"\n", &a, b"\n", &text, b"\n"]);
+        let f = st.nd.join(s(&key));
+        let tmp = st.nd.join(format!("{}.tmp", s(&key)));
         if std::fs::write(&tmp, &body).is_err() || std::fs::rename(&tmp, &f).is_err() {
-            return fallback("note-other");
+            return odd(json, "no-write", &nw());
         }
         let tu: B = text.iter().map(|&c| if c == b'\n' { US } else { c }).collect();
         let hf = st.nd.join("history.tsv");
         {
             use std::io::Write;
             if let Ok(mut h) = std::fs::OpenOptions::new().create(true).append(true).open(&hf) {
-                let _ = h.write_all(&cat(&[&a, b"\t", &pid, b"\t", &tool, b"\t", &d, b"\t", &tu, b"\t", &st.htab, b"\t", &st.hagent, b"\n"]));
+                let _ = h.write_all(&cat(&[&a, b"\t", &key, b"\t", &tool, b"\t", &d, b"\t", &tu, b"\t", &st.htab, b"\t", &st.hagent, b"\n"]));
             }
         }
         let hd = std::fs::read(&hf).unwrap_or_default();
@@ -634,7 +676,7 @@ pub fn main(args: &[B]) -> i32 {
             put(true, "kit: 寫不了說明頁的 status.json（要在 Herdr 的格子裡跑）\n".as_bytes());
         }
         if json {
-            put(false, &cat(&[&st.json(&pid, Some(&tn)), b"\n"]));
+            put(false, &cat(&[&st.json(&pid, sess.as_deref(), Some(&tn)), b"\n"]));
         } else {
             say("進度記下了".as_bytes());
             let kb = crate::stop::kit_behind(&st.kit); // (the newest signed kit newer than this one)

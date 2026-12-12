@@ -26,7 +26,7 @@ pub fn main(sub: &[u8], args: &[B]) -> i32 {
         std::env::set_var("KIT_RS_PID", crate::os::parent_id().to_string()); // (unix/kit's $$)
     }
     if sh.here_tab().is_none() {
-        use std::os::unix::ffi::OsStrExt;
+        use crate::os::OsStrExt;
         std::env::set_var("KIT_RS_TOP", std::ffi::OsStr::from_bytes(&crate::hook::top_of_parents()));
     }
     let mut r = Run::new(&sh, !env("QUIET").is_empty(), false);
@@ -64,12 +64,12 @@ fn far(r: &mut Run, sub: &[u8], args: &[B]) -> R<()> {
                 if std::fs::File::open(&pt).is_err() {
                     return die("not_found", bb!("讀不到 ", f));
                 }
-                let Ok(mut x) = std::fs::read(&pt) else { return Err(Stop::Bail("report-odd")) }; // (a folder: cat's own words)
-                if x.contains(&0) {
+                let Ok(mut x) = std::fs::read(&pt) else { return odd_file(f) }; // (a folder: cat's own words)
+                if x.contains(&0) && !cfg!(windows) {
                     return Err(Stop::Bail("report-odd"));
                 }
-                while x.last() == Some(&b'\n') {
-                    x.pop();
+                while x.last() == Some(&b'\n') || (cfg!(windows) && x.last() == Some(&b'\r')) {
+                    x.pop(); // (Windows: kit.ps1's TrimEnd("`r", "`n"))
                 }
                 fl = Some(if x.is_empty() { b" ".to_vec() } else { x });
                 i += 2;
@@ -281,6 +281,19 @@ fn say(r: &mut Run, w: &[u8], ch: &[u8], tb: &[u8], bown: bool) -> R<()> {
 }
 
 /// sed 's/[[:space:]]*$//' on each line (Some: none of them ends in a space past ASCII, which bash's locale may take)
+/// --file a folder: bash's cat says it its way (3); Windows: as kit.ps1's Test-Path -PathType Leaf, not found
+fn odd_file<T>(f: &[u8]) -> R<T> {
+    if cfg!(windows) {
+        die("not_found", bb!("讀不到 ", f))
+    } else {
+        Err(Stop::Bail("report-odd"))
+    }
+}
+/// Windows (kit.ps1's): each line's end trimmed of white space, Unicode's too (.NET's TrimEnd), the blank lines at the end off
+fn trim_win(w: &[u8]) -> B {
+    let x = String::from_utf8_lossy(w);
+    x.split('\n').map(str::trim_end).collect::<Vec<_>>().join("\n").trim_end_matches('\n').as_bytes().to_vec()
+}
 fn trim_lines(w: &[u8]) -> Option<B> {
     let mut o = B::new();
     for (k, l) in w.split(|&c| c == b'\n').enumerate() {
@@ -346,8 +359,8 @@ fn report(r: &mut Run, w: &[u8], fl: Option<B>) -> R<()> {
             if std::fs::File::open(p(fl)).is_err() {
                 return die("not_found", bb!("讀不到 ", fl));
             }
-            let Ok(x) = std::fs::read(p(fl)) else { return Err(Stop::Bail("report-odd")) };
-            if x.contains(&0) {
+            let Ok(x) = std::fs::read(p(fl)) else { return odd_file(fl) };
+            if x.contains(&0) && !cfg!(windows) {
                 return Err(Stop::Bail("report-odd"));
             }
             w = x;
@@ -356,7 +369,7 @@ fn report(r: &mut Run, w: &[u8], fl: Option<B>) -> R<()> {
         while w.last() == Some(&b'\n') {
             w.pop();
         }
-        let w = trim_lines(&w).ok_or(Stop::Bail("report-odd"))?;
+        let w = if cfg!(windows) { trim_win(&w) } else { trim_lines(&w).ok_or(Stop::Bail("report-odd"))? };
         if w.iter().all(|&c| matches!(c, b' ' | b'\n' | b'\t')) {
             return ousage();
         }
@@ -480,8 +493,10 @@ fn midnight() -> i64 {
 /// commit_rate : "repo TAB with Task TAB all" of yesterday's commits in each channel repo here, worked out once a day
 /// ($TASK_DIR/commits-<day>.tsv)
 fn commit_rate(r: &Run) -> B {
-    let Some(y) = cmd_out("date", &["-v-1d", "+%Y-%m-%d"]).or_else(|| cmd_out("date", &["-d", "yesterday", "+%Y-%m-%d"])) else { return B::new() };
-    let y = y.strip_suffix(b"\n").unwrap_or(&y).to_vec();
+    let y = super::metrics::metric_day().0;
+    if y.is_empty() {
+        return B::new();
+    }
     let f = r.td.join(format!("commits-{}.tsv", s(&y)));
     if !f.is_file() {
         let t = date(&["+%Y-%m-%d"]).unwrap_or_default();
@@ -639,4 +654,12 @@ fn metrics(r: &mut Run, days: i64, raw: bool) -> R<()> {
         put(false, &bb!(g, m, "\n"));
     }
     Ok(())
+}
+
+#[cfg(test)]
+mod t {
+    #[test]
+    fn trim_win_as_kit_ps1() {
+        assert_eq!(super::trim_win("早報 \u{3000}\n第二行\t\u{a0}\n\n".as_bytes()), "早報\n第二行".as_bytes());
+    }
 }

@@ -52,8 +52,14 @@ pub(crate) fn metric_day() -> (B, i64) {
     let g = |i: usize| w.get(i).copied().unwrap_or(0);
     // shortcut: the day DST changes it is an hour off (as bash's)
     let mb = g(0) - g(1) * 3600 - g(2) * 60 - g(3);
-    let y = cmd_out("date", &["-v-1d", "+%Y-%m-%d"]).or_else(|| cmd_out("date", &["-d", "yesterday", "+%Y-%m-%d"])).unwrap_or_default();
-    (y, mb)
+    (yesterday(mb), mb)
+}
+/// date -v-1d +%Y-%m-%d || date -d yesterday +%Y-%m-%d (Windows: no date there; the day of the second before MB, today's midnight)
+pub(crate) fn yesterday(mb: i64) -> B {
+    if cfg!(windows) {
+        return date(&["-d", &format!("@{}", mb - 1), "+%Y-%m-%d"]).unwrap_or_default().into_bytes();
+    }
+    cmd_out("date", &["-v-1d", "+%Y-%m-%d"]).or_else(|| cmd_out("date", &["-d", "yesterday", "+%Y-%m-%d"])).unwrap_or_default()
 }
 
 /// task_ids : the cards' numbers, newest first

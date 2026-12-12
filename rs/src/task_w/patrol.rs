@@ -194,18 +194,6 @@ pub(crate) fn pend_quiet(sh: &Sh) {
     }
 }
 
-#[cfg(unix)]
-extern "C" {
-    fn dup(fd: i32) -> i32;
-    fn dup2(a: i32, b: i32) -> i32;
-    fn close(fd: i32) -> i32;
-}
-#[cfg(unix)]
-fn flush() {
-    use std::io::Write;
-    let _ = std::io::stdout().lock().flush();
-}
-#[cfg(unix)]
 /// lines of OUT (fields US) whose second field is (or with NOT: is not) one of KINDS, as $(printf '%s\n' "$out" | awk ...)
 fn pick(out: &[u8], kinds: &[&[u8]], not: bool) -> B {
     let mut o = B::new();
@@ -220,7 +208,6 @@ fn pick(out: &[u8], kinds: &[&[u8]], not: bool) -> B {
     }
     o
 }
-#[cfg(unix)]
 fn chomp(mut b: B) -> B {
     while b.last() == Some(&b'\n') {
         b.pop();
@@ -228,13 +215,8 @@ fn chomp(mut b: B) -> B {
     b
 }
 
-/// (Windows: kit.ps1 does kit office patrol itself, it does not hand it over)
-#[cfg(windows)]
-pub fn patrol_main(_: &[B]) -> i32 {
-    fallback("office-usage")
-}
-#[cfg(unix)]
-/// kit office patrol [--nudge] [--idle MIN] [--json] (unix/kit's cmd_office patrol, all of it, handed over first; its usage too)
+/// kit office patrol [--nudge] [--idle MIN] [--json] (unix/kit's cmd_office patrol, all of it, handed over first; its usage too;
+/// Windows: kit.ps1's Cmd-Office patrol, all of it: no hc ls there, so not start_stuck, start_limit, the usage stall, review_fallback)
 pub fn patrol_main(args: &[B]) -> i32 {
     let (mut json, mut nudge, mut idle) = (false, false, 120i64);
     json |= args.iter().take_while(|a| *a != b"--").any(|a| a == b"--json");
@@ -274,20 +256,11 @@ pub fn patrol_main(args: &[B]) -> i32 {
         std::env::set_var("KIT_RS_PID", crate::os::parent_id().to_string()); // (unix/kit's $$, as rs_did gives it)
     }
     if sh.here_tab().is_none() {
-        use std::os::unix::ffi::OsStrExt;
+        use crate::os::OsStrExt;
         std::env::set_var("KIT_RS_TOP", std::ffi::OsStr::from_bytes(&crate::hook::top_of_parents()));
     }
     let mut quiet = !env("QUIET").is_empty();
-    let fd3 = if json {
-        flush();
-        unsafe {
-            let s = dup(1);
-            dup2(2, 1);
-            s
-        }
-    } else {
-        -1
-    };
+    let f3 = json.then(crate::os::out_to_err);
     if std::env::var_os("KIT_RS_AS_BASH").is_none_or(|v| v.is_empty()) {
         crate::agents::resume_fail_clear(&sh); // (#348 action 2: a resume that worked is not one more in a row)
     }
@@ -314,41 +287,29 @@ pub fn patrol_main(args: &[B]) -> i32 {
         }
     };
     if json {
-        // (their words and warnings: nowhere, >/dev/null 2>&1)
-        flush();
-        let nul = std::fs::OpenOptions::new().write(true).open("/dev/null").ok();
-        use std::os::fd::AsRawFd;
-        let (o, e) = unsafe { (dup(1), dup(2)) };
-        if let Some(f) = &nul {
-            unsafe {
-                dup2(f.as_raw_fd(), 1);
-                dup2(f.as_raw_fd(), 2);
-            }
-        }
-        pend();
-        flush();
-        unsafe {
-            dup2(o, 1);
-            dup2(e, 2);
-            close(o);
-            close(e);
-        }
+        crate::os::hushed(pend); // (their words and warnings: nowhere, >/dev/null 2>&1)
         quiet = true;
         std::env::set_var("QUIET", "1");
     } else {
         pend();
     }
     super::metrics::goals_check(&mut mk(quiet));
-    let ls = if sh.hc_path().is_some() { chomp(crate::office::hc_ls()) } else { B::new() };
-    let ls = bb!(ls, "\n");
-    run(b"start-stuck", b"", Some(&ls), quiet);
-    run(b"start-limit", b"", Some(&ls), quiet);
-    // (#348, not KIT_RS_AS_BASH) the agents stopped at Claude's usage limit, the office's stall (before the cards: its time not counted)
-    let nb = env("KIT_RS_AS_BASH").is_empty();
-    let (lim, acct) = if nb { usage(&mut mk(quiet), &ls) } else { Default::default() };
+    #[cfg(unix)]
+    let (lim, acct) = {
+        let ls = if sh.hc_path().is_some() { chomp(crate::office::hc_ls()) } else { B::new() };
+        let ls = bb!(ls, "\n");
+        run(b"start-stuck", b"", Some(&ls), quiet);
+        run(b"start-limit", b"", Some(&ls), quiet);
+        // (#348, not KIT_RS_AS_BASH) the agents stopped at Claude's usage limit, the office's stall (before the cards: its time not counted)
+        let nb = env("KIT_RS_AS_BASH").is_empty();
+        let la = if nb { usage(&mut mk(quiet), &ls) } else { Default::default() };
+        run(b"review-fallback", b"", None, quiet);
+        la
+    };
+    #[cfg(windows)]
+    let (lim, acct): (Vec<(B, B)>, Vec<B>) = Default::default();
     // (and those at Claude's which-account prompt: 等站長：換帳號)
     let stop: Vec<B> = lim.iter().map(|x| x.0.clone()).chain(acct.iter().cloned()).collect();
-    run(b"review-fallback", b"", None, quiet);
     run(b"event-close", b"", None, quiet);
     sub(b"autodone", None, quiet);
     let k = crate::Kit::from_env();
@@ -442,13 +403,12 @@ pub fn patrol_main(args: &[B]) -> i32 {
             ua.extend_from_slice(&bb!(if i > 0 { ", " } else { "" }, json_s(u)));
         }
         ua.push(b']');
-        flush();
         use std::io::Write;
-        use std::os::fd::FromRawFd;
-        let mut f3 = unsafe { std::fs::File::from_raw_fd(fd3) };
+        let _ = std::io::stdout().lock().flush();
+        let Some(f3) = f3 else { return 1 };
         let us = if !lim.is_empty() { bb!(", \"usage\": [", lim.iter().map(|(a, t)| bb!("{\"cell\": ", json_s(a), ", \"resets\": ", json_s(t), "}")).collect::<Vec<_>>().join(&b", "[..]), "]") } else { B::new() };
         let ac = if acct.is_empty() { B::new() } else { bb!(", \"account\": [", acct.iter().map(|a| json_s(a)).collect::<Vec<_>>().join(&b", "[..]), "]") };
-        let _ = f3.write_all(&bb!("{\"stuck\": [", js, "], \"unwired\": ", ua, ", \"repeats\": [", rj, "]", us, ac, "}\n"));
+        f3.put(&bb!("{\"stuck\": [", js, "], \"unwired\": ", ua, ", \"repeats\": [", rj, "]", us, ac, "}\n"));
     } else {
         if out.is_empty() && co.is_empty() {
             r.say("（沒有卡住的任務）".as_bytes().to_vec());
@@ -501,8 +461,7 @@ impl Run<'_> {
     /// kit_sub, its stdout (OUT) and stderr (ERR) each kept or not
     pub(crate) fn kit_sub_io(&self, args: &[&[u8]], envs: &[(&str, &[u8])], out: bool, err: bool, direct: bool) -> i32 {
         use crate::os::OsStrExt;
-        let run = |prog: std::ffi::OsString| {
-            let mut c = Command::new(prog);
+        let run = |mut c: Command| {
             for a in args {
                 c.arg(std::ffi::OsStr::from_bytes(a));
             }
@@ -522,14 +481,20 @@ impl Run<'_> {
             }
             c.status().ok().and_then(|s| s.code()).unwrap_or(1)
         };
-        // (Windows: kit there is kit.cmd, which Command does not find, and kit-rs.exe does it all: this one)
-        if direct || (cfg!(windows) && std::env::var_os("KIT_RS_SH").is_none_or(|v| v.is_empty())) {
-            let c = run(std::env::current_exe().map(|p| p.into_os_string()).unwrap_or_default());
+        // (Windows: as kit.cmd runs kit: this kit-rs.exe, it said 3: the kit.ps1 that handed this over)
+        if direct || cfg!(windows) {
+            let c = run(Command::new(std::env::current_exe().map(|p| p.into_os_string()).unwrap_or_default()));
             if c != 3 {
                 return c;
             }
         }
-        run(std::env::var_os("KIT_RS_SH").filter(|v| !v.is_empty()).unwrap_or_else(|| "kit".into()))
+        if cfg!(windows) {
+            let Some(ps1) = std::env::var_os("KIT_RS_PS1").filter(|v| !v.is_empty()) else { return 3 };
+            let mut c = Command::new("powershell");
+            c.args(["-NoProfile", "-ExecutionPolicy", "Bypass", "-File"]).arg(ps1);
+            return run(c);
+        }
+        run(Command::new(std::env::var_os("KIT_RS_SH").filter(|v| !v.is_empty()).unwrap_or_else(|| "kit".into())))
     }
 }
 
@@ -717,7 +682,7 @@ fn start_limit(r: &mut Run, ls: &[u8]) -> i32 {
 /// (#348) the screen (hc read) of an agent stopped at Claude's usage limit ("You've hit your weekly limit · resets 2am (UTC)",
 /// "Usage limit reached · limit resets 10am", "⚠ Usage limit reached", the menu "Stop and wait for limit to reset"): the words of
 /// its reset ("2am (UTC)"; none: empty); None: no such words, or Claude said something (⏺) after them
-#[cfg(unix)] // (kit office patrol is kit.ps1's own on Windows)
+#[cfg(unix)] // (the usage stall: hc ls, unix only; not on Windows, as kit.ps1)
 fn limit_screen(t: &[u8]) -> Option<B> {
     let ls: Vec<&[u8]> = lines(t).collect();
     let hit = |l: &[u8]| {
@@ -800,7 +765,6 @@ fn tz_off(z: Option<&[u8]>) -> i64 {
 }
 
 /// the tabs and agents on card ID (take, from; off: no longer)
-#[cfg(unix)]
 fn card_on(r: &Run, id: &[u8]) -> Vec<B> {
     let d = std::fs::read(r.td.join(format!("{}.tsv", s(id)))).unwrap_or_default();
     let mut on: Vec<B> = Vec::new();
