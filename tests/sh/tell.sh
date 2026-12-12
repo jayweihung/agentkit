@@ -13,6 +13,8 @@ case $1 in
   ls) cat "$FH/ls.json";;
   get) cat "$FH/get-$2.json" 2>/dev/null || exit 1;;
   send) case " $* " in
+          *" --help "*) [ -f "$FH/tiers" ] && echo "usage: hc send [--queue] [--key K] [--digest] [--now]";;
+          *" --digest "*) echo '{"ok":true}';;
           *" --queue "*) [ -f "$FH/old" ] && { echo '{"error":{"hint":"see `hc --help`","kind":"usage","message":"unexpected argument '"'"'--queue'"'"' found"}}'; exit 2; }
                          echo '{"queued":true,"status":"working","turn":3}';;
           *" --if idle "*) [ "$(cat "$FH/status-$5" 2>/dev/null)" = idle ] || { echo '{"error":{"kind":"status_mismatch"}}'; exit 1; }; echo '{"status":"working"}';;
@@ -73,7 +75,12 @@ run() { # run TAG COMMAND
     $k add --dir "$D" skill ts --no-tell >/dev/null 2>&1
     check "$tag: --no-tell: hc not asked" '[ ! -s "$FH/log" ]'
     $k rm --dir "$D" skill ts >/dev/null 2>&1
-    check "$tag: kit rm --dir: only the agent in that folder is told (這個資料夾)" 'grep -q "^send .* t4 kit 剛從這個資料夾拿掉技能 ts" "$FH/log" && [ "$(grep -c "^send" "$FH/log")" = 1 ]'
+    check "$tag: kit rm --dir: only the agent in that folder is told (這個資料夾)" 'grep -q "^send .* t4 kit 剛從這個資料夾拿掉技能 ts" "$FH/log" && [ "$(grep -c "^send --json" "$FH/log")" = 1 ]'
+    if [ "$tag" = sh ]; then   # (#305) an hc with tiers: 「kit 剛從…拿掉…」 a notice (--digest), said as queued
+        $k add --dir "$D" skill ts --no-tell >/dev/null 2>&1; : > "$FH/log"; touch "$FH/tiers"
+        $k rm --dir "$D" skill ts >"$T/$tag-dg.err" 2>&1; rm -f "$FH/tiers"
+        check "$tag: an hc with tiers (#305): kit rm's 「kit 剛從…拿掉…」 sent --digest, said as queued" 'grep -qx "send --json --digest t4 kit 剛從這個資料夾拿掉技能 ts：之後不要再用它" "$FH/log" && ! grep -q "^send --json --queue .*剛從" "$FH/log" && grep -q "已排隊告訴 t4" "$T/$tag-dg.err"'
+    fi
     : > "$FH/log"
     $k sync --json > "$T/$tag-s.json" 2>/dev/null; rc=$?
     check "$tag: kit sync with nothing changed: hc not asked, agents []" '[ $rc -eq 0 ] && [ ! -s "$FH/log" ] && mj "$T/$tag-s.json" "assert d[\"agents\"] == []"'

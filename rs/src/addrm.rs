@@ -1106,7 +1106,9 @@ pub(crate) fn tell_after(json: bool, tell: bool, verb: &[u8], conf: &[u8], befor
             let mut tx = B::new();
             if !texts.is_empty() {
                 for x in texts.iter().filter(|x| !x.is_empty()) {
-                    if tx.is_empty() && sh.tell_send(a, x, None, None) {
+                    // (#305) 「kit 剛從…拿掉…」: a notice, in at its turn's end (--digest); /reload-plugins typed: queued
+                    let ti = if x.starts_with("kit 剛從".as_bytes()) { "digest" } else { "" };
+                    if tx.is_empty() && sh.tell_tier(ti, a, x, None, None) {
                         if sh.hc_learned().1 == "old" {
                             q = false;
                         }

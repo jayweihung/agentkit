@@ -6877,7 +6877,7 @@ relaunch_json() { # the relaunch list as JSON items: {"address", "tool", "what"}
 }
 tell_after() { # tell_after add|rm|sync : tell each open agent here what the change since TELL_BEFORE means for it
     local verb=$1 rows ags="" a tool st p fp cwd x plans first=1 js="" ok q n texts t what
-    local sent="" queued="" left="" failed="" rl="" rlwhat="" nrl=0 cm h fps="" rls=""
+    local sent="" queued="" left="" failed="" rl="" rlwhat="" nrl=0 cm h fps="" rls="" ti
     rows=$( { printf '%s\n' "${TELL_BEFORE:-}"; echo @@after; tell_ver; } | awk -F'\t' '
         function out(op, v, tkn, d,   t) { d = v == "ver" ? "" : substr(v, 5, length(v) - 8); split(tkn, t, ":")
             print op "\t" t[1] "\t" t[2] "\t" substr(tkn, length(t[1]) + length(t[2]) + 3) "\t" d }
@@ -6944,7 +6944,8 @@ tell_after() { # tell_after add|rm|sync : tell each open agent here what the cha
             if [ -n "$texts" ]; then
                 while IFS= read -r x; do
                     [ -n "$x" ] || continue
-                    if [ -z "$t" ] && tell_send "$a" "$x"; then [ "$TELL_HC" = queue ] || q=0; else ok=0; q=0; t="$t${t:+ ／ }$x"; fi
+                    case $x in "kit 剛從"*) ti=digest;; *) ti="";; esac   # (#305: a notice, in at its turn's end; /reload-plugins typed: queued)
+                    if [ -z "$t" ] && TELL_TIER=$ti tell_send "$a" "$x"; then { [ "$TELL_HC" = queue ] || { [ -n "$ti" ] && hc_has send --digest; }; } || q=0; else ok=0; q=0; t="$t${t:+ ／ }$x"; fi
                 done <<< "$(printf '%s' "$texts" | tr '\036' '\n')"
                 if [ $ok = 1 ] && [ $q = 1 ]; then queued="$queued${queued:+、}$a"
                 elif [ $ok = 1 ]; then sent="$sent${sent:+、}$a"
