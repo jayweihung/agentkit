@@ -120,13 +120,22 @@ pub(crate) fn url_safe(u: &[u8]) -> B {
     u.to_vec()
 }
 
+/// yaml.awk F (LIB's, as bash runs it): its lines and what it said on stderr; Windows: no awk there, check.rs's yaml.awk in
+/// Rust (kit.ps1's Yaml-Lines reads the same lines)
+fn yaml_of(f: &Path, lib: &Path) -> (B, B) {
+    if cfg!(windows) {
+        let (l, e) = crate::check::yaml(&pb(f), &std::fs::read(f).unwrap_or_default(), false);
+        return (l.iter().flat_map(|x| [&x[..], b"\n"].concat()).collect(), e.unwrap_or_default());
+    }
+    Command::new("awk").env("LC_ALL", "C").arg("-f").arg(lib.join("yaml.awk")).arg(f).stdin(Stdio::null()).output().map_or((B::new(), B::new()), |o| (o.stdout, o.stderr))
+}
 /// yget machine.yaml KEY (yaml.awk in LIB, as bash runs it): its values, a line each, and what it said on stderr
 pub(crate) fn yget(conf: &Path, lib: &Path, k: &[u8]) -> (B, B) {
     let f = conf.join("machine.yaml");
     if !f.is_file() {
         return (B::new(), B::new());
     }
-    let (out, err) = Command::new("awk").env("LC_ALL", "C").arg("-f").arg(lib.join("yaml.awk")).arg(&f).stdin(Stdio::null()).output().map_or((B::new(), B::new()), |o| (o.stdout, o.stderr));
+    let (out, err) = yaml_of(&f, lib);
     let mut v = B::new();
     for l in lines(&out) {
         let t = l.iter().position(|&c| c == b'\t');
@@ -147,8 +156,11 @@ pub(crate) fn src_dir(src: &[u8]) -> PathBuf {
     let d0 = if is_url(src) { ksrc.join(p(&basename(src, b".git"))) } else { p(src) };
     std::fs::canonicalize(&d0).ok().filter(|x| x.is_dir()).unwrap_or(d0)
 }
-/// KIT_LIB: unix/kit's folder (KIT_RS_LIB, else KIT_RS_SH's)
+/// KIT_LIB: unix/kit's folder (KIT_RS_LIB, else KIT_RS_SH's); Windows: kit.ps1's (KIT_RS_PS1's, its $KitLib)
 pub(crate) fn kit_lib() -> PathBuf {
+    if let Some(f) = std::env::var_os("KIT_RS_PS1").filter(|v| cfg!(windows) && !v.is_empty()) {
+        return PathBuf::from(f).parent().map(|p| p.to_path_buf()).unwrap_or_default();
+    }
     std::env::var_os("KIT_RS_LIB").filter(|v| !v.is_empty()).map(PathBuf::from).unwrap_or_else(|| {
         std::env::var_os("KIT_RS_SH").map(PathBuf::from).and_then(|f| f.parent().map(|p| p.to_path_buf())).unwrap_or_default()
     })
@@ -179,7 +191,7 @@ impl St {
             if !f.is_file() {
                 return (B::new(), B::new());
             }
-            Command::new("awk").env("LC_ALL", "C").arg("-f").arg(self.lib.join("yaml.awk")).arg(&f).stdin(Stdio::null()).output().map_or((B::new(), B::new()), |o| (o.stdout, o.stderr))
+            yaml_of(&f, &self.lib)
         });
         let mut v = B::new();
         for l in lines(out) {
@@ -360,6 +372,9 @@ impl St {
         if held {
             return B::new();
         }
+        if cfg!(windows) {
+            return relaunch_win(&d);
+        }
         let mut o = B::new();
         let mut rest = d.as_slice();
         while let Some(e) = rest.iter().position(|&c| c == b'\n') {
@@ -421,11 +436,13 @@ impl St {
     /// the signed list (machine.yaml approvals=, only what is here already: the clone kit sync keeps, or the folder): its
     /// "approvals" block, whether it is good, its "name sha" lines
     fn approvals(&self, ksrc: &Path) -> (B, bool, Vec<B>) {
-        let ap = chomp(self.yget(b"approvals").0);
+        // (Windows: kit.ps1's M-Approvals, the first value of each)
+        let first = |k: &[u8]| -> B { let v = self.yget(k).0; if cfg!(windows) { v.split(|&c| c == b'\n').find(|x| !x.is_empty()).unwrap_or(b"").to_vec() } else { chomp(v) } };
+        let ap = first(b"approvals");
         if ap.is_empty() || !(self.want("self") || self.want("approvals") || self.want("pending") || self.want("sources")) {
             return (b"null".to_vec(), false, Vec::new());
         }
-        let sg = chomp(self.yget(b"signers").0);
+        let sg = first(b"signers");
         let f = if is_url(&ap) { ksrc.join(".approvals") } else { p(&ap) }.join("approved.txt");
         let ok = f.is_file() && f.with_file_name("approved.txt.sig").is_file() && p(&sg).is_file();
         let text = if ok { sig_ok(&f, &sg) } else { None };
@@ -452,12 +469,8 @@ impl St {
     }
 
     fn build(&self, with: &[B]) -> B {
-        let ksrc = match std::env::var_os("AGENTKIT_SOURCES").filter(|v| !v.is_empty()) {
-            Some(v) => PathBuf::from(v),
-            None => PathBuf::from(std::env::var_os("HOME").unwrap_or_default()).join("agentkit"),
-        };
-        let (aj, valid, appr) = self.approvals(&ksrc);
-        // awk -v n=NAME '$1 == n { print $2; exit }' on the approved lines
+        let (aj, valid, appr) = self.approvals(&ksrc());
+        // awk -v n=NAME '$1 == n { print $2; exit }' on the approved lines (kit.ps1's Appr-Sha)
         let approved = |n: &[u8]| -> B {
             appr.iter().find_map(|l| {
                 let w: Vec<&[u8]> = l.split(|c| matches!(c, b' ' | b'\t')).filter(|x| !x.is_empty()).collect();
@@ -466,41 +479,33 @@ impl St {
         };
         let mut pend = B::new();
         let ver = cat_file(&self.lib.join("VERSION")).or_else(|| cat_file(&self.lib.join("../VERSION"))).unwrap_or_else(|| b"dev".to_vec());
-        let user = cmd_out("id", &["-un"]).unwrap_or_default();
+        // (Windows: kit.ps1's $KitVersion, the file's .Trim(); [Environment]::UserName)
+        let ver = if cfg!(windows) { ver.trim_ascii().to_vec() } else { ver };
+        let user = if cfg!(windows) { env("USERNAME") } else { cmd_out("id", &["-un"]).unwrap_or_default() };
         let mut o = cat(&[b"{\n  \"kit\": ", &json_s(&ver), b",\n  \"api\": ", &json_s(&api()), b",\n  \"user\": ", &json_s(&user), b",\n  \"at\": ", self.now.to_string().as_bytes()]);
+        let repo = cat_file(&self.lib.join(".repo")).unwrap_or_default();
+        let repo = if cfg!(windows) { repo.trim_ascii().to_vec() } else { repo };
         if self.want("self") {
             let mut sf = b"null".to_vec();
-            let repo = cat_file(&self.lib.join(".repo")).unwrap_or_default();
             if !repo.is_empty() {
                 let rp = p(&repo);
-                let mut name = basename(&repo, b"");
-                if rp.join(".git").exists() {
-                    if let Some(u) = git(&rp, &["remote", "get-url", "origin"]).filter(|u| !u.is_empty()) {
-                        name = basename(&u, b".git");
-                    }
-                }
-                let c = cat_file(&self.lib.join(".rev")).unwrap_or_else(|| head_sha(&rp));
+                let name = self_name(&repo);
+                let rev = cat_file(&self.lib.join(".rev")).map(|r| if cfg!(windows) { r.trim_ascii().to_vec() } else { r });
+                let c = rev.unwrap_or_else(|| head_sha(&rp));
                 sf = cat(&[b"{\"name\": ", &json_s(&name), b", \"commit\": ", &or_null(&c), b", \"approved\": ", &or_null(&approved(&name)), b"}"]);
             }
             o.extend_from_slice(&cat(&[b",\n  \"self\": ", &sf]));
         }
         if self.want("pending") && valid {
             // what waits for the signer: kit's own clone, then each source from a URL (a valid list only: else nothing is known)
-            let repo = cat_file(&self.lib.join(".repo")).unwrap_or_default();
             if !repo.is_empty() {
-                let rp = p(&repo);
-                let mut name = basename(&repo, b"");
-                if rp.join(".git").exists() {
-                    if let Some(u) = git(&rp, &["remote", "get-url", "origin"]).filter(|u| !u.is_empty()) {
-                        name = basename(&u, b".git");
-                    }
-                }
-                pend.extend_from_slice(&sign_pending(&name, &rp, &approved(&name)));
+                let name = self_name(&repo);
+                pend.extend_from_slice(&sign_pending(&name, &p(&repo), &approved(&name)));
             }
             let (src, _) = self.yget(b"sources");
             for s in src.split(|&c| c == b'\n').filter(|s| !s.is_empty() && is_url(s)) {
-                let name = basename(s, b".git");
-                pend.extend_from_slice(&sign_pending(&name, &src_dir(s), &approved(&name)));
+                let name = name_of(s, b".git");
+                pend.extend_from_slice(&sign_pending(&name, &sdir(s), &approved(&name)));
             }
         }
         if self.want("approvals") {
@@ -531,8 +536,8 @@ impl St {
                     o.push(b',');
                 }
                 first = false;
-                let name = basename(s, b".git");
-                let d = src_dir(s);
+                let name = name_of(s, b".git");
+                let d = sdir(s);
                 o.extend_from_slice(&cat(&[
                     b"\n    {\"name\": ",
                     &json_s(&name),
@@ -573,6 +578,60 @@ impl St {
 fn s_(b: &[u8]) -> String {
     s(b)
 }
+/// basename X [SUF]; Windows: kit.ps1's [IO.Path]::GetFileName(X.TrimEnd('/', '\\')), SUF (.git) off its end (Src-Name)
+fn name_of(x: &[u8], suf: &[u8]) -> B {
+    if !cfg!(windows) {
+        return basename(x, suf);
+    }
+    let mut e = x.len();
+    while e > 0 && matches!(x[e - 1], b'/' | b'\\') {
+        e -= 1;
+    }
+    let b = &x[x[..e].iter().rposition(|&c| matches!(c, b'/' | b'\\')).map_or(0, |i| i + 1)..e];
+    let b = if b.len() == 2 && b[1] == b':' { &b[2..] } else { b }; // (C: alone: GetFileName's "")
+    b.strip_suffix(suf).filter(|_| !suf.is_empty()).unwrap_or(b).to_vec()
+}
+/// kit.ps1's Relaunch-Live and Relaunch-Json: each line with 4 fields and an address, its pid (digits) still there
+fn relaunch_win(d: &[u8]) -> B {
+    let mut o = B::new();
+    for l in d.split(|&c| c == b'\n') {
+        let f: Vec<&[u8]> = l.split(|&c| c == b'\t').collect();
+        if f.len() < 4 || f[0].is_empty() || (digits(f[3]) && !crate::pending::alive(f[3])) {
+            continue;
+        }
+        if !o.is_empty() {
+            o.extend_from_slice(b", ");
+        }
+        o.extend_from_slice(&cat(&[b"{\"address\": ", &json_s(f[0]), b", \"tool\": ", &json_s(f[1]), b", \"what\": ", &json_s(f[2]), b"}"]));
+    }
+    o
+}
+/// kit.ps1's $KitSrc: AGENTKIT_SOURCES, else ~/agentkit
+fn ksrc() -> PathBuf {
+    match std::env::var_os("AGENTKIT_SOURCES").filter(|v| !v.is_empty()) {
+        Some(v) => PathBuf::from(v),
+        None => PathBuf::from(std::env::var_os("HOME").unwrap_or_default()).join("agentkit"),
+    }
+}
+/// a source's folder: src_dir; Windows: kit.ps1's Src-Dir (Canon-Dir: the folder a junction or link stands for, without \\?\)
+fn sdir(s: &[u8]) -> PathBuf {
+    if !cfg!(windows) {
+        return src_dir(s);
+    }
+    let d0 = if is_url(s) { ksrc().join(p(&name_of(s, b".git"))) } else { p(s) };
+    p(&crate::check::real_dir(&pb(&d0)).unwrap_or_else(|| pb(&d0)))
+}
+/// self's name: kit's clone's folder, else its origin's (.git off)
+fn self_name(repo: &[u8]) -> B {
+    let rp = p(repo);
+    let mut name = name_of(repo, b"");
+    if rp.join(".git").exists() {
+        if let Some(u) = git(&rp, &["remote", "get-url", "origin"]).filter(|u| !u.is_empty()) {
+            name = name_of(if cfg!(windows) { u.trim_ascii() } else { &u }, b".git");
+        }
+    }
+    name
+}
 /// json_uint N : a number (its leading zeros off), or null
 fn json_uint(n: &[u8]) -> B {
     if n.is_empty() || !n.iter().all(u8::is_ascii_digit) {
@@ -590,7 +649,9 @@ fn sig_ok(f: &Path, signers: &[u8]) -> Option<B> {
     let (tf, ts) = (t.join("f"), t.join("f.sig"));
     let sg = p(signers);
     let mut ok = None;
-    if std::fs::write(&tf, &a).is_ok() && std::fs::write(&ts, b).is_ok() {
+    if cfg!(windows) && std::fs::write(&tf, &a).is_ok() && std::fs::write(&ts, &b).is_ok() {
+        ok = win_sig_ok(&tf, &ts, &sg).then(|| chomp(a.clone()));
+    } else if !cfg!(windows) && std::fs::write(&tf, &a).is_ok() && std::fs::write(&ts, b).is_ok() {
         let pr = Command::new("ssh-keygen").args(["-Y", "find-principals", "-s"]).arg(&ts).arg("-f").arg(&sg).stdin(Stdio::null()).stderr(Stdio::null()).output().map(|o| o.stdout).unwrap_or_default();
         let pr = pr.split(|&c| c == b'\n').next().unwrap_or(b"").to_vec();
         if !pr.is_empty() {
@@ -603,6 +664,66 @@ fn sig_ok(f: &Path, signers: &[u8]) -> Option<B> {
     }
     let _ = std::fs::remove_dir_all(&t);
     ok
+}
+/// (Windows) kit.ps1's Approvals-SigOk on the copies without CR: each principal ssh-keygen finds (else each one the signers file
+/// lists), one that verifies: good; anything it cannot run or read: not
+fn win_sig_ok(tf: &Path, ts: &Path, signers: &Path) -> bool {
+    #[cfg(windows)]
+    {
+        let (sp, sg) = (pb(signers), pb(ts));
+        let (c, out) = ssh_keygen(&[b"-Y", b"find-principals", b"-s", &sg, b"-f", &sp], None);
+        let mut ps: Vec<B> = if c == 0 { out.split(|&c| c == b'\n').map(|x| x.trim_ascii().to_vec()).filter(|x| !x.is_empty()).take(1).collect() } else { Vec::new() };
+        if ps.is_empty() {
+            for l in std::fs::read(signers).unwrap_or_default().split(|&c| c == b'\n') {
+                let l = l.trim_ascii();
+                if l.is_empty() || l.starts_with(b"#") {
+                    continue;
+                }
+                let w = l.split(|c| c.is_ascii_whitespace()).next().unwrap_or(b"");
+                ps.extend(w.split(|&c| c == b',').filter(|x| !x.is_empty()).map(|x| x.to_vec()));
+            }
+        }
+        ps.iter().any(|pr| ssh_keygen(&[b"-Y", b"verify", b"-f", &sp, b"-I", pr, b"-n", b"agentkit", b"-s", &sg], Some(tf)).0 == 0)
+    }
+    #[cfg(unix)]
+    {
+        let _ = (tf, ts, signers);
+        false
+    }
+}
+/// kit.ps1's Ssh-Keygen ARGS IN: (exit code, stdout); -1: not there or it could not run. Windows: through cmd with IN given by
+/// < (Win32-OpenSSH misreads a pipe), stderr to NUL
+#[cfg(windows)]
+fn ssh_keygen(a: &[&[u8]], inp: Option<&Path>) -> (i32, B) {
+    let Some(exe) = in_path("ssh-keygen") else { return (-1, B::new()) };
+    // each one quoted (cmd reads & | < > ^ ( ) outside quotes: a path with & would be cut), \ before " doubled as Ctx-Arg does
+    let q = |x: &[u8]| -> B {
+        let mut o = b"\"".to_vec();
+        let mut bs = 0;
+        for &c in x {
+            if c == b'\\' {
+                bs += 1;
+            } else {
+                if c == b'"' {
+                    o.extend(std::iter::repeat_n(b'\\', bs + 1));
+                }
+                bs = 0;
+            }
+            o.push(c);
+        }
+        o.extend(std::iter::repeat_n(b'\\', bs));
+        o.push(b'"');
+        o
+    };
+    let args: Vec<B> = a.iter().map(|x| q(x)).collect();
+    {
+        use std::os::windows::process::CommandExt;
+        let line = cat(&[b"/d /s /c \"\"", &pb(&exe), b"\" ", &args.join(&b' '), b" < \"", &inp.map(pb).unwrap_or_else(|| b"NUL".to_vec()), b"\" 2>NUL\""]);
+        let cs = std::env::var_os("ComSpec").unwrap_or_else(|| "cmd.exe".into());
+        let mut c = Command::new(cs);
+        c.raw_arg(String::from_utf8_lossy(&line).into_owned()).stdin(Stdio::null()).stderr(Stdio::null()).creation_flags(0x0800_0000);
+        c.output().map(|o| (o.status.code().unwrap_or(-1), o.stdout)).unwrap_or((-1, B::new()))
+    }
 }
 /// sign_pending NAME DIR APPROVED : {"kind": "sign", ...} and a new line when the source's remote (as kit's last fetch saw it) is
 /// past the commit approved.txt names: commits waiting for the signer. Nothing else
@@ -629,7 +750,8 @@ fn sign_pending(n: &[u8], d: &Path, a: &[u8]) -> B {
         since = git(d, &["log", "-1", "--format=%ct", &hs]).unwrap_or_default();
         what = cat(&[n, " 還沒核准過".as_bytes()]);
     }
-    let host = cmd_out("hostname", &["-s"]).filter(|h| !h.is_empty()).or_else(|| cmd_out("uname", &["-n"])).unwrap_or_default();
+    // (Windows: kit.ps1's [Environment]::MachineName)
+    let host = if cfg!(windows) { env("COMPUTERNAME") } else { cmd_out("hostname", &["-s"]).filter(|h| !h.is_empty()).or_else(|| cmd_out("uname", &["-n"])).unwrap_or_default() };
     cat(&[
         b"{\"kind\": \"sign\", \"name\": ", &json_s(n), b", \"what\": ", &json_s(&what), b", \"commits\": ", &json_uint(&c), b", \"head\": ", &json_s(&head),
         b", \"since\": ", &if since.is_empty() { b"null".to_vec() } else { cat(&[&since, b"000"]) }, b", \"machine\": ", &json_s(&host), b"}\n",
@@ -639,6 +761,20 @@ fn sign_pending(n: &[u8], d: &Path, a: &[u8]) -> B {
 /// kit office patrol|mine --json (unix/kit, KIT_RS_SH): its output, else nothing
 fn office_json(w: &[u8], lite: bool) -> B {
     use crate::os::OsStrExt;
+    if cfg!(windows) {
+        // (kit.ps1's Cmd-Office in its own process: kit-rs.exe's; it saying 3, kit.ps1's (KIT_RS_PS1); {"error": …}: none)
+        let mut c = Command::new(std::env::current_exe().unwrap_or_default());
+        c.arg("office").arg(std::ffi::OsStr::from_bytes(w)).arg("--json").stdin(Stdio::null()).stderr(Stdio::null());
+        if lite {
+            c.env("TASK_LITE", "1");
+        }
+        let mut o = c.output().ok();
+        if o.as_ref().is_some_and(|o| o.status.code() == Some(3)) {
+            o = crate::hooks::kit_cmd(&[b"office", w, b"--json"]).env("KIT_RS", "off").stdout(Stdio::piped()).output().ok();
+        }
+        let h = o.map(|o| o.stdout.trim_ascii().to_vec()).unwrap_or_default();
+        return if h.starts_with(b"{\"error\"") { B::new() } else { h };
+    }
     let k = std::env::var_os("KIT_RS_SH").filter(|v| !v.is_empty()).unwrap_or_else(|| "kit".into());
     let mut c = Command::new(k);
     c.arg("office").arg(std::ffi::OsStr::from_bytes(w)).arg("--json").stdin(Stdio::null()).stderr(Stdio::null());
@@ -648,11 +784,14 @@ fn office_json(w: &[u8], lite: bool) -> B {
     c.output().map(|o| chomp(o.stdout)).unwrap_or_default()
 }
 
-/// KIT_API: unix/kit's (KIT_RS_SH), its line near the top
+/// KIT_API: unix/kit's (KIT_RS_SH), its line near the top; Windows: kit.ps1's $KitApi (KIT_RS_PS1)
 fn api() -> B {
-    let f = std::env::var_os("KIT_RS_SH").filter(|v| !v.is_empty()).map(PathBuf::from);
+    let f = std::env::var_os(if cfg!(windows) { "KIT_RS_PS1" } else { "KIT_RS_SH" }).filter(|v| !v.is_empty()).map(PathBuf::from);
     let d = f.and_then(|f| std::fs::read(f).ok()).unwrap_or_default();
     for l in d.split(|&c| c == b'\n').take(400) {
+        if let Some(v) = l.strip_prefix(b"$script:KitApi = '").filter(|_| cfg!(windows)) {
+            return v.iter().take_while(|&&c| c != b'\'').copied().collect();
+        }
         if let Some(v) = l.strip_prefix(b"KIT_API=") {
             return v.iter().take_while(|&&c| !matches!(c, b' ' | b'\t' | b'\r')).copied().collect();
         }
@@ -660,20 +799,73 @@ fn api() -> B {
     B::new()
 }
 
-/// sha256 of stdin's first 16 (str_hash: sha256sum, else shasum -a 256)
+/// sha256 of stdin's first 16 (str_hash: sha256sum, else shasum -a 256; kit.ps1's Text-Hash, lower case)
 fn str_hash(b: &[u8]) -> B {
-    use std::io::Write;
-    let (c, a): (&str, &[&str]) = if in_path("sha256sum").is_some() { ("sha256sum", &[]) } else { ("shasum", &["-a", "256"]) };
-    let Ok(mut ch) = Command::new(c).args(a).stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::null()).spawn() else { return B::new() };
-    if let Some(mut i) = ch.stdin.take() {
-        let _ = i.write_all(b);
-    }
-    let o = ch.wait_with_output().map(|o| o.stdout).unwrap_or_default();
-    o.split(|&c| c == b'\n').next().unwrap_or(b"").iter().take(16).copied().collect()
+    crate::sha::hash16(b).to_ascii_lowercase().into_bytes()
 }
 
-/// kit status ARGS (the words after status): its exit code; 3: bash's
+/// (Windows) kit.ps1's Cmd-Status's die: "kit: M" on stderr, {"error": …} on stdout (status prints only JSON), exit 1
+fn die_json(code: &str, m: &[u8]) -> i32 {
+    put(true, &cat(&[b"kit: ", m, b"\n"]));
+    put(false, &cat(&[b"{\"error\": {\"code\": ", &json_s(code.as_bytes()), b", \"message\": ", &json_s(m), b"}}\n"]));
+    1
+}
+const USE: &str = "用法：kit status --json [--fields self,approvals,pending,tasks,office,channels,sources,answered,relaunch,compact] [--lite] [--since-hash 上次的 hash] [--with patrol,mine]";
+const BLOCKS: [&[u8]; 10] = [b"self", b"approvals", b"pending", b"tasks", b"office", b"channels", b"sources", b"answered", b"relaunch", b"compact"];
+/// (Windows) kit.ps1's Cmd-Status's words: (lite, --fields, --with's, --since-hash), or its usage said (Err: exit code)
+fn win_args(args: &[B]) -> Result<(bool, Option<B>, Vec<B>, Option<B>), i32> {
+    let (mut js, mut lite, mut fl, mut wi, mut since) = (false, false, None::<B>, Vec::<B>::new(), None::<B>);
+    let mut i = 0;
+    while i < args.len() {
+        let has = i + 1 < args.len();
+        match args[i].as_slice() {
+            b"--json" => js = true,
+            b"--fields" if !has => return Err(die_json("usage", "--fields 後面要接區塊".as_bytes())),
+            b"--fields" => {
+                i += 1;
+                fl = Some(args[i].clone());
+            }
+            b"--lite" => lite = true,
+            b"--with" if !has => return Err(die_json("usage", "--with 後面要接 patrol、mine（用 , 隔開）".as_bytes())),
+            b"--with" => {
+                i += 1;
+                for o in args[i].split(|&c| c == b',').filter(|o| !o.is_empty()) {
+                    if o != b"patrol" && o != b"mine" {
+                        return Err(die_json("usage", &cat(&["--with 只能是 patrol、mine：".as_bytes(), o])));
+                    }
+                    if !wi.iter().any(|x| x == o) {
+                        wi.push(o.to_vec());
+                    }
+                }
+            }
+            b"--since-hash" if !has => return Err(die_json("usage", "--since-hash 後面要接上次的 hash（第一次給空字串）".as_bytes())),
+            b"--since-hash" => {
+                i += 1;
+                since = Some(args[i].clone());
+            }
+            _ => return Err(die_json("usage", USE.as_bytes())),
+        }
+        i += 1;
+    }
+    if !js {
+        return Err(die_json("usage", USE.as_bytes()));
+    }
+    for x in fl.as_deref().unwrap_or(b"").split(|&c| c == b',').filter(|x| !x.is_empty()) {
+        if !BLOCKS.contains(&x) {
+            return Err(die_json("usage", &cat(&["--fields 沒有這一塊：".as_bytes(), x, "（有 self、approvals、pending、tasks、office、channels、sources、answered、relaunch、compact）".as_bytes()])));
+        }
+    }
+    Ok((lite, fl, wi, since))
+}
+
 pub fn main(args: &[B]) -> i32 {
+    if cfg!(windows) {
+        crate::sh::json_out(false);
+        return match win_args(args) {
+            Ok((lite, fl, with, since)) => run(lite, fl, &with, since),
+            Err(c) => c,
+        };
+    }
     let (mut js, mut lite, mut fl, mut wi, mut since) = (false, !env("TASK_LITE").is_empty(), None::<B>, B::new(), None::<B>);
     let mut i = 0;
     while i < args.len() {
@@ -707,18 +899,18 @@ pub fn main(args: &[B]) -> i32 {
             with.push(w);
         }
     }
-    const BLOCKS: [&[u8]; 10] = [b"self", b"approvals", b"pending", b"tasks", b"office", b"channels", b"sources", b"answered", b"relaunch", b"compact"];
     if fl.as_deref().is_some_and(|f| words(f).iter().any(|w| !BLOCKS.contains(&w.as_slice()))) {
         return fallback("status-usage");
     }
+    run(lite, fl, &with, since)
+}
+fn run(lite: bool, fl: Option<B>, with: &[B], since: Option<B>) -> i32 {
     let kit = Kit::from_env();
     let sh = Sh::new(kit.conf.clone());
-    let lib = std::env::var_os("KIT_RS_LIB").filter(|v| !v.is_empty()).map(PathBuf::from).unwrap_or_else(|| {
-        std::env::var_os("KIT_RS_SH").map(PathBuf::from).and_then(|f| f.parent().map(|p| p.to_path_buf())).unwrap_or_default()
-    });
+    let lib = kit_lib();
     let now = sh.now();
     let st = St { kit, sh, lib, now, lite, fl, yaml: std::cell::OnceCell::new() };
-    let o = st.build(&with);
+    let o = st.build(with);
     match since {
         None => put(false, &o),
         Some(sh) => {

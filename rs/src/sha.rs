@@ -48,6 +48,45 @@ pub fn sha256(data: &[u8]) -> [u8; 32] {
     o
 }
 
+/// SHA-1 (FIPS 180-4), for kit.ps1's Said-Nudge (.NET's SHA1 of its last words: tab.tsv's saidnudge)
+pub fn sha1(data: &[u8]) -> [u8; 20] {
+    let mut h: [u32; 5] = [0x67452301, 0xefcdab89, 0x98badcfe, 0x10325476, 0xc3d2e1f0];
+    let mut m = data.to_vec();
+    m.push(0x80);
+    while m.len() % 64 != 56 {
+        m.push(0);
+    }
+    m.extend_from_slice(&((data.len() as u64) * 8).to_be_bytes());
+    for c in m.chunks(64) {
+        let mut w = [0u32; 80];
+        for i in 0..16 {
+            w[i] = u32::from_be_bytes([c[4 * i], c[4 * i + 1], c[4 * i + 2], c[4 * i + 3]]);
+        }
+        for i in 16..80 {
+            w[i] = (w[i - 3] ^ w[i - 8] ^ w[i - 14] ^ w[i - 16]).rotate_left(1);
+        }
+        let mut v = h;
+        for (i, wi) in w.iter().enumerate() {
+            let (f, k) = match i {
+                0..=19 => ((v[1] & v[2]) | (!v[1] & v[3]), 0x5a827999),
+                20..=39 => (v[1] ^ v[2] ^ v[3], 0x6ed9eba1),
+                40..=59 => ((v[1] & v[2]) | (v[1] & v[3]) | (v[2] & v[3]), 0x8f1bbcdc),
+                _ => (v[1] ^ v[2] ^ v[3], 0xca62c1d6),
+            };
+            let t = v[0].rotate_left(5).wrapping_add(f).wrapping_add(v[4]).wrapping_add(k).wrapping_add(*wi);
+            v = [t, v[0], v[1].rotate_left(30), v[2], v[3]];
+        }
+        for i in 0..5 {
+            h[i] = h[i].wrapping_add(v[i]);
+        }
+    }
+    let mut o = [0u8; 20];
+    for i in 0..5 {
+        o[4 * i..4 * i + 4].copy_from_slice(&h[i].to_be_bytes());
+    }
+    o
+}
+
 /// .NET's BitConverter.ToString: AB-CD-…
 pub fn dashed(h: &[u8]) -> String {
     h.iter().map(|b| format!("{b:02X}")).collect::<Vec<_>>().join("-")
@@ -64,6 +103,8 @@ mod tests {
     fn vectors() {
         assert_eq!(super::dashed(&super::sha256(b"abc")).replace('-', ""), "BA7816BF8F01CFEA414140DE5DAE2223B00361A396177A9CB410FF61F20015AD");
         assert_eq!(super::hash16(b""), "E3B0C44298FC1C14");
+        assert_eq!(super::dashed(&super::sha1(b"abc")).replace('-', ""), "A9993E364706816ABA3E25717850C26C9CD0D89D");
+        assert_eq!(super::dashed(&super::sha1(&[b'a'; 1000])).replace('-', ""), "291E9A6C66994949B57BA5E650361E98FC36B1BA");
         let long = vec![b'a'; 1000];
         assert_eq!(super::dashed(&super::sha256(&long)).replace('-', "")[..16], *"41EDECE42D63E8D9");
     }

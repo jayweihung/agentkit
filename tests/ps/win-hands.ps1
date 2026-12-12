@@ -4,8 +4,8 @@ try {
 # kit.cmd (cmd.exe runs it), kit.ps1's Rs-Hands, tests/lib.ps1's (the tests run kit-rs.exe where kit.cmd would) and the sh kit
 # windows/install.ps1 writes for Git Bash, each run on the same words: one left behind when the others hand a command over is
 # a kit.ps1 or kit-rs.exe that the tests never compared. Words with a colon, empty or quoted are not here (cmd.exe cannot tell
-# them apart; the sh kit hands nothing with a colon). handoff-hook: kit.cmd's and the sh kit's only (Claude's hook; kit.ps1 does
-# its own). Git Bash not installed: the sh kit's part skipped.
+# them apart; the sh kit hands nothing with a colon). handoff-hook, codex-guard: all of them (omp's and Codex's hooks run kit.ps1,
+# which hands them over before it reads stdin). Git Bash not installed: the sh kit's part skipped.
 $Src = $Repo   # (tests/lib.ps1's: the repo)
 function Ast-Fn([string]$f, [string]$name) {
     $tk = $null; $er = $null; $ast = [Management.Automation.Language.Parser]::ParseFile((Resolve-Path $f).Path, [ref]$tk, [ref]$er)
@@ -36,7 +36,7 @@ $words = @('task', 'task say', 'task new x', 'task stopcheck', 'task stopcheck -
     'office report', 'office metrics', 'office open', 'tab', 'tab list', 'tab rm', 'tab resume', 'agents', 'agent x', 'check', 'push', 'push --status',
     'describe x', 'new skill', 'tools', 'files', 'used', 'outdated', 'statusline', 'subagent-hook', 'note', 'context --pid', 'list',
     'list --json', 'list x', 'list --json x', 'sync', 'sync --hook', 'sync --hook x', 'sync x', 'add note', 'add task', 'rm tab', 'init',
-    'run', 'open', 'self-update', 'Task say', 'LIST')
+    'run', 'open', 'self-update', 'Task say', 'LIST', 'status', 'hold x', 'decisions verify', 'approve', 'codex-guard', 'handoff-hook')
 $bad = New-Object System.Collections.Generic.List[string]; $got = New-Object 'System.Collections.Generic.Dictionary[string,bool]' ([StringComparer]::Ordinal)   # (not @{}: its keys ignore case, Task say was task say)
 foreach ($s in $words) {
     $w = [string[]]@($s -split ' ')
@@ -46,12 +46,13 @@ foreach ($s in $words) {
 }
 if ($bad.Count) { [Console]::WriteLine("  [win-hands] not the same: $($bad -join '; ')") }
 Check "kit.cmd, kit.ps1, tests/lib.ps1$(if ($hasSh) { ', the sh kit' }) hand over the same ($($words.Count) commands)" { $bad.Count -eq 0 }
-Check 'which: task, pending (its list, add, done), list --json, sync --hook, channel list, channel say, office report, tab rm, tab resume, agent, check, push, describe, new yes; task stopcheck (but --json alone), add note, list x, sync, Task, office open, pending answer, undo, notify, sign-message no' {
+Check 'which: task, pending (its list, add, done, answer, undo, notify, sign-message), list --json, sync --hook, channel list, channel say, office report, tab rm, tab resume, agent, check, push, describe, new yes; task stopcheck (but --json or --hook alone), add note, list x, sync, Task, office open no' {
     $got['task say'] -and $got['pending add x'] -and $got['pending done x'] -and $got['pending'] -and $got['list --json'] -and $got['sync --hook'] -and $got['channel list'] -and $got['channel say'] -and $got['office report'] -and $got['tab rm'] -and $got['tab resume'] -and
     $got['agent x'] -and $got['check'] -and $got['push'] -and $got['push --status'] -and $got['describe x'] -and $got['new skill'] -and $got['task stopcheck --json'] -and
-    -not ($got['task stopcheck'] -or $got['task stopcheck --json x'] -or $got['add note'] -or $got['list x'] -or $got['sync'] -or $got['sync --hook x'] -or $got['Task say'] -or $got['office open'] -or $got['task'] -or
-        $got['pending answer x y'] -or $got['pending undo x'] -or $got['pending notify'] -or $got['pending sign-message x'])
+    $got['pending answer x y'] -and $got['pending undo x'] -and $got['pending notify'] -and $got['pending sign-message x'] -and
+    -not ($got['task stopcheck'] -or $got['task stopcheck --json x'] -or $got['add note'] -or $got['list x'] -or $got['sync'] -or $got['sync --hook x'] -or $got['Task say'] -or $got['office open'] -or $got['task'])
 }
-Check "handoff-hook: kit.cmd$(if ($hasSh) { ' and the sh kit' }) hand it over, kit.ps1 does its own" { (Cmd-Hands @('handoff-hook')) -and -not [bool](Kit-Hands @('handoff-hook')) -and (-not $hasSh -or (Sh-Hands @('handoff-hook'))) }
+Check "handoff-hook, codex-guard: kit.cmd$(if ($hasSh) { ', the sh kit' }) and kit.ps1 (omp's and Codex's hooks run it) hand them over" { foreach ($w in 'handoff-hook', 'codex-guard') { if (-not ((Cmd-Hands @($w)) -and [bool](Kit-Hands @($w)) -and (-not $hasSh -or (Sh-Hands @($w))))) { return $false } }; $true }
+Check 'status, hold, decisions, approve, task stopcheck --hook handed over (#291 action 174 A)' { $got['status'] -and $got['hold x'] -and $got['decisions verify'] -and $got['approve'] -and $got['task stopcheck --hook'] }
 
 } catch { Stopped $_ } finally { Done }

@@ -274,6 +274,10 @@ impl Top {
     }
 }
 
+/// herdr_state STATE, for kit task stopcheck --hook on Windows (stop.rs: kit.ps1's Herdr-State; no parent's terminal there)
+pub(crate) fn herdr_state_win(st: &str) {
+    herdr_state(st, &mut Top(None))
+}
 /// herdr_state STATE : Claude's state to Herdr (OSC 7501 on the terminal of the first parent that has one)
 fn herdr_state(st: &str, top: &mut Top) {
     if cfg!(windows) {
@@ -577,9 +581,22 @@ fn handoff_nums(inp: &[u8], ctx: &Path) -> Option<(i64, i64, i64)> {
     let sid: B = str_of(b"session_id", inp).into_iter().filter(|c| c.is_ascii_alphanumeric() || *c == b'-').collect();
     let tp = str_of(b"transcript_path", inp);
     // (case: */.codex/sessions/*|*/sessions/*/rollout-*.jsonl)
-    let codex = index_of(&tp, b"/.codex/sessions/").is_some()
+    let mut codex = index_of(&tp, b"/.codex/sessions/").is_some()
         || index_of(&tp, b"/sessions/").is_some_and(|i| index_of(&tp[i + 10..], b"/rollout-").is_some_and(|r| tp.len() >= i + 10 + r + 9 + 6 && tp.ends_with(b".jsonl")));
     let (u, w, pct, pid);
+    // (Windows: kit.ps1's Handoff-Ctx: the path's JSON escapes undone (Ctx-Unjs), \ or / between folders, an omp session's too)
+    let tp = if cfg!(windows) { ctx_unjs(&tp) } else { tp };
+    if cfg!(windows) {
+        codex = win_codex(&tp);
+        if win_omp(&tp) {
+            if !p(&tp).is_file() {
+                return None;
+            }
+            let (uu, ww, pc) = omp_ctx(&p(&tp))?;
+            (u, w, pct, pid) = (uu, ww, pc, sid.clone());
+            return handoff_mark(ctx, &sid, &pid, u, w, pct);
+        }
+    }
     if codex {
         let f = p(&tp);
         if !f.is_file() {
@@ -610,7 +627,11 @@ fn handoff_nums(inp: &[u8], ctx: &Path) -> Option<(i64, i64, i64)> {
         (u, w) = (n(&uu) as i64, n(&ww) as i64);
         pct = (u * 100 + w / 2) / w;
     }
-    let mark = ctx.join(s(&cat(&[b"handoff-", if sid.is_empty() { &pid } else { &sid }])));
+    handoff_mark(ctx, &sid, &pid, u, w, pct)
+}
+/// handoff_ctx's end: the mark of the level PCT reached written, (U, W, PCT) when it is new
+fn handoff_mark(ctx: &Path, sid: &[u8], pid: &[u8], u: i64, w: i64, pct: i64) -> Option<(i64, i64, i64)> {
+    let mark = ctx.join(s(&cat(&[b"handoff-", if sid.is_empty() { pid } else { sid }])));
     let lvl = HANDOFF_AT.iter().filter(|&&a| pct >= a).last().copied().unwrap_or(0);
     if lvl == 0 {
         let _ = std::fs::remove_file(&mark);
@@ -629,6 +650,261 @@ fn handoff_nums(inp: &[u8], ctx: &Path) -> Option<(i64, i64, i64)> {
     }
     old_marks(ctx, 7);
     Some((u, w, pct))
+}
+/// kit.ps1's Ctx-Unjs: a JSON string's text (\\\\ then \\" then \\/, one after another)
+pub(crate) fn ctx_unjs(x: &[u8]) -> B {
+    let r = |a: &[u8], f: &[u8], t: &[u8]| -> B {
+        let mut o = B::new();
+        let mut i = 0;
+        while i < a.len() {
+            if a[i..].starts_with(f) {
+                o.extend_from_slice(t);
+                i += f.len();
+            } else {
+                o.push(a[i]);
+                i += 1;
+            }
+        }
+        o
+    };
+    r(&r(&r(x, b"\\\\", b"\\"), b"\\\"", b"\""), b"\\/", b"/")
+}
+/// PowerShell's -match (case not minded) of RE's kind: the parts in order, each a folder name ([\\/] between them), the last part's
+/// name ending END (none: anything after it)
+fn win_path_has(tp: &[u8], parts: &[&[u8]], end: &[u8]) -> bool {
+    let low: B = tp.to_ascii_lowercase();
+    let sep = |c: u8| c == b'/' || c == b'\\';
+    let comps: Vec<&[u8]> = low.split(|&c| sep(c)).collect();
+    // a folder run PARTS somewhere (each a whole name, the first after a separator), then what END says
+    (1..comps.len()).any(|i| comps.len() > i + parts.len() && parts.iter().enumerate().all(|(k, x)| comps[i + k] == *x) && low.ends_with(end))
+}
+/// Handoff-Ctx's omp: under OmpDir/sessions (Ctx-Under), or [\\/].omp[\\/]agent[\\/]sessions[\\/]….jsonl
+fn win_omp(tp: &[u8]) -> bool {
+    let od = match std::env::var_os("PI_CODING_AGENT_DIR").filter(|v| !v.is_empty()) {
+        Some(v) => v.into_encoded_bytes(),
+        None => cat(&[&env("HOME"), b"\\.omp/agent"]),
+    };
+    let norm = |x: &[u8]| -> B { x.iter().map(|&c| if c == b'/' { b'\\' } else { c.to_ascii_lowercase() }).collect() };
+    let mut d = norm(&cat(&[&od, b"\\sessions"]));
+    while d.last() == Some(&b'\\') {
+        d.pop();
+    }
+    d.push(b'\\');
+    (!tp.is_empty() && norm(tp).starts_with(&d)) || win_path_has(tp, &[b".omp", b"agent", b"sessions"], b".jsonl")
+}
+/// Handoff-Ctx's Codex: [\\/].codex[\\/]sessions[\\/], or [\\/]sessions[\\/]…[\\/]rollout-*.jsonl (case not minded)
+fn win_codex(tp: &[u8]) -> bool {
+    let low = tp.to_ascii_lowercase();
+    let sep = |c: u8| c == b'/' || c == b'\\';
+    if win_path_has(tp, &[b".codex", b"sessions"], b"") {
+        return true;
+    }
+    let Some(li) = low.iter().rposition(|&c| sep(c)) else { return false };
+    let last = &low[li + 1..];
+    last.starts_with(b"rollout-") && last.ends_with(b".jsonl") && (0..li).any(|i| sep(low[i]) && low[i + 1..].starts_with(b"sessions") && low.get(i + 9).is_some_and(|&c| sep(c)) && i + 9 < li)
+}
+/// kit.ps1's Num-Of (the first "K": N, its whole part), Str-Of (the first "K": "…"), After-Key (after the last "K":)
+fn ps_num(k: &[u8], t: &[u8]) -> B {
+    let q = cat(&[b"\"", k, b"\""]);
+    let mut i = 0;
+    while let Some(j) = index_of(&t[i..], &q) {
+        let mut x = i + j + q.len();
+        while x < t.len() && t[x].is_ascii_whitespace() {
+            x += 1;
+        }
+        if t.get(x) == Some(&b':') {
+            x += 1;
+            while x < t.len() && t[x].is_ascii_whitespace() {
+                x += 1;
+            }
+            let d = t[x..].iter().take_while(|c| c.is_ascii_digit()).count();
+            if d > 0 {
+                return t[x..x + d].to_vec();
+            }
+        }
+        i += j + 1;
+    }
+    B::new()
+}
+fn ps_str(k: &[u8], t: &[u8]) -> B {
+    let q = cat(&[b"\"", k, b"\""]);
+    let mut i = 0;
+    while let Some(j) = index_of(&t[i..], &q) {
+        let mut x = i + j + q.len();
+        while x < t.len() && t[x].is_ascii_whitespace() {
+            x += 1;
+        }
+        if t.get(x) == Some(&b':') {
+            x += 1;
+            while x < t.len() && t[x].is_ascii_whitespace() {
+                x += 1;
+            }
+            if t.get(x) == Some(&b'"') {
+                if let Some(e) = t[x + 1..].iter().position(|&c| c == b'"') {
+                    return t[x + 1..x + 1 + e].to_vec();
+                }
+            }
+        }
+        i += j + 1;
+    }
+    B::new()
+}
+fn ps_after<'a>(k: &[u8], t: &'a [u8]) -> &'a [u8] {
+    let q = cat(&[b"\"", k, b"\""]);
+    let mut best = None;
+    let mut i = 0;
+    while let Some(j) = index_of(&t[i..], &q) {
+        let mut x = i + j + q.len();
+        while x < t.len() && t[x].is_ascii_whitespace() {
+            x += 1;
+        }
+        if t.get(x) == Some(&b':') {
+            x += 1;
+            while x < t.len() && t[x].is_ascii_whitespace() {
+                x += 1;
+            }
+            best = Some(x);
+        }
+        i += j + 1;
+    }
+    best.map_or(t, |x| &t[x..])
+}
+/// kit.ps1's Omp-Scan F N: (which, the last reply, the last compaction, the last model change, text bytes and images after the reply)
+fn omp_scan(f: &Path, lim: u64) -> (&'static str, B, B, B, i64, i64) {
+    use std::io::{Seek, SeekFrom};
+    let (mut a, mut c, mut m) = (B::new(), B::new(), B::new());
+    let (mut an, mut cn, mut tb, mut im) = (0usize, 0usize, 0i64, 0i64);
+    let Ok(mut h) = std::fs::File::open(f) else { return ("", a, c, m, 0, 0) };
+    let size = h.metadata().map(|m| m.len()).unwrap_or(0);
+    let cut = lim > 0 && size > lim;
+    if cut {
+        let _ = h.seek(SeekFrom::Start(size - lim));
+    }
+    let mut b = B::new();
+    let _ = h.read_to_end(&mut b);
+    let mut ls: Vec<&[u8]> = b.split(|&x| x == b'\n').collect();
+    if b.ends_with(b"\n") {
+        ls.pop();
+    }
+    if cut && !ls.is_empty() {
+        ls.remove(0); // (cut off in the middle)
+    }
+    for (k, l) in ls.into_iter().enumerate() {
+        let l = l.strip_suffix(b"\r").unwrap_or(l);
+        let i = k + 1;
+        let has = |x: &[u8]| index_of(l, x).is_some();
+        if has(b"\"role\":\"assistant\"") && !has(b"\"stopReason\":\"aborted\"") && !has(b"\"stopReason\":\"error\"") {
+            (a, an, tb, im) = (l.to_vec(), i, 0, 0);
+            continue;
+        }
+        if has(b"\"type\":\"compaction\"") || has(b"\"type\":\"reset_boundary\"") {
+            (c, cn) = (l.to_vec(), i);
+        }
+        if has(b"\"type\":\"model_change\"") {
+            m = l.to_vec();
+        }
+        if an > 0 && has(b"\"type\":\"message\"") {
+            let s = index_of(l, b",\"details\":").map_or(l, |k| &l[..k]);
+            let mut x = 0;
+            while let Some(j) = index_of(&s[x..], b"\"type\":\"image\"") {
+                im += 1;
+                x += j + 14;
+            }
+            // TextRx: "text":"(?:[^"\\]|\\.)*", each match's bytes less the 9 of "text":""
+            let mut x = 0;
+            while let Some(j) = index_of(&s[x..], b"\"text\":\"") {
+                let st = x + j;
+                let mut e = st + 8;
+                let mut ok = false;
+                while e < s.len() {
+                    match s[e] {
+                        b'\\' if e + 1 < s.len() => e += 2,
+                        b'\\' => break,
+                        b'"' => {
+                            ok = true;
+                            break;
+                        }
+                        _ => e += 1,
+                    }
+                }
+                if ok {
+                    tb += (e + 1 - st) as i64 - 9;
+                    x = e + 1;
+                } else {
+                    x = st + 1;
+                }
+            }
+        }
+    }
+    let which = if cn > an { "cut" } else if an > 0 { "reply" } else if cut { "more" } else { "" };
+    (which, a, c, m, tb, im)
+}
+/// kit.ps1's Omp-Window M: omp's models.db (sqlite3), else Model-Size's guess
+fn omp_window(m: &[u8]) -> B {
+    let od = match std::env::var_os("PI_CODING_AGENT_DIR").filter(|v| !v.is_empty()) {
+        Some(v) => PathBuf::from(v),
+        None => PathBuf::from(std::env::var_os("HOME").unwrap_or_default()).join(".omp/agent"),
+    };
+    let db = od.join("models.db");
+    let (prov, id) = match m.iter().position(|&c| c == b'/') {
+        Some(i) => (&m[..i], &m[i + 1..]),
+        None => (m, m),
+    };
+    let mut w = B::new();
+    if db.exists() && in_path("sqlite3").is_some() && !m.contains(&b'\'') {
+        let q = cat(&[b"select json_extract(m.value,'$.contextWindow') from model_cache, json_each(models) m where (provider_id = '", prov, b"' or provider_id like '", prov, b":%') and json_extract(m.value,'$.id') = '", id, b"' limit 1"]);
+        let u = cat(&[b"file:", &pb(&db).iter().map(|&c| if c == b'\\' { b'/' } else { c }).collect::<B>(), b"?mode=ro"]);
+        w = Command::new("sqlite3").arg("-readonly").arg(s(&u)).arg(s(&q)).stdin(Stdio::null()).stderr(Stdio::null()).output().map(|o| o.stdout.trim_ascii().to_vec()).unwrap_or_default();
+    }
+    if !w.is_empty() && w.iter().all(u8::is_ascii_digit) {
+        return w;
+    }
+    // Model-Size (-match: case not minded)
+    let l = id.to_ascii_lowercase();
+    if l.ends_with(b"[1m]") || [&b"opus-5"[..], b"opus-4-7", b"opus-4-8", b"sonnet-5", b"fable", b"mythos", b"haiku-5"].iter().any(|x| index_of(&l, x).is_some()) {
+        return b"1000000".to_vec();
+    }
+    if l.starts_with(b"claude-") || l.starts_with(b"anthropic/") {
+        return b"200000".to_vec();
+    }
+    B::new()
+}
+/// kit.ps1's Omp-Ctx '' '' F as Handoff-Ctx reads it: (used, window, pct) when all three are there
+fn omp_ctx(f: &Path) -> Option<(i64, i64, i64)> {
+    let lim: u64 = s(&env("KIT_CTX_TAIL")).parse().unwrap_or(8388608);
+    let mut sc = omp_scan(f, lim);
+    if sc.0 == "more" {
+        sc = omp_scan(f, 0);
+    }
+    let (which, a, c, mc, tb, im) = sc;
+    let mut m = ps_str(b"model", &mc);
+    if !a.is_empty() && m.is_empty() {
+        m = cat(&[&ps_str(b"provider", &a), b"/", &ps_str(b"model", &a)]);
+    }
+    let w = if m.is_empty() { B::new() } else { omp_window(&m) };
+    let u: B = if which == "cut" {
+        ps_num(b"tokensAfter", &c)
+    } else if a.is_empty() {
+        B::new()
+    } else {
+        let mut u = ps_num(b"promptTokens", ps_after(b"contextSnapshot", &a));
+        if u.is_empty() {
+            let t = ps_after(b"usage", &a);
+            let sum: i64 = [&b"input"[..], b"cacheRead", b"cacheWrite"].iter().map(|k| s(&ps_num(k, t)).parse::<i64>().unwrap_or(0)).sum();
+            u = sum.to_string().into_bytes();
+        }
+        let rm = ps_num(b"historyRewriteTokensRemoved", &a);
+        let mut v: i64 = s(&u).parse().unwrap_or(0);
+        if !rm.is_empty() {
+            v = (v - s(&rm).parse::<i64>().unwrap_or(0)).max(0);
+        }
+        (v + tb / 4 + im * 1600).to_string().into_bytes()
+    };
+    let (u, w): (i64, i64) = (s(&u).parse().ok()?, s(&w).parse().ok()?);
+    if w <= 0 {
+        return None;
+    }
+    Some((u, w, ((u * 100 + w / 2) / w).min(100)))
 }
 /// find DIR -name 'handoff-*' -mtime +DAYS -exec rm -f {} +
 fn old_marks(d: &Path, days: u64) {
@@ -833,8 +1109,8 @@ pub fn handoff_main() -> i32 {
         Some(v) => v.into_encoded_bytes(),
         None => cat(&[&env("HOME"), b"/.omp/agent"]),
     };
-    if index_of(&tp, b"/.omp/agent/sessions/").is_some() || tp.starts_with(&cat(&[&omp, b"/sessions/"])) {
-        return fallback("omp-handoff");
+    if !cfg!(windows) && (index_of(&tp, b"/.omp/agent/sessions/").is_some() || tp.starts_with(&cat(&[&omp, b"/sessions/"]))) {
+        return fallback("omp-handoff"); // (Windows: kit-rs.exe's own, handoff_nums: omp runs kit.ps1, which hands it over after nothing read)
     }
     let sh = Sh::new(kit.conf.clone());
     let mut top = Top(None);
@@ -1470,8 +1746,18 @@ fn codex_guard_says(tool: &[u8], cmd: &[u8], only: &[u8], deny: &[u8]) -> B {
     B::new()
 }
 
+/// FILE's bytes: Ok(None) not there, Err: there (or not known) but not read
+fn there(f: &Path) -> Result<Option<B>, ()> {
+    match std::fs::metadata(f) {
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(None),
+        Err(_) => Err(()),
+        Ok(m) if m.is_dir() => Err(()),
+        Ok(_) => std::fs::read(f).map(Some).map_err(|_| ()),
+    }
+}
 /// kit codex-guard : what Codex hands over on stdin; tools.only and tools.deny, then sendcheck (hc send names the card)
 pub fn codex_guard_main() -> i32 {
+    crate::sh::json_out(true); // (Windows: its JSON ends in LF, as kit.ps1's)
     let inp = chomp(stdin_all());
     let tool = str_of(b"tool_name", &inp);
     if tool != b"Bash" && tool != b"apply_patch" {
@@ -1479,8 +1765,39 @@ pub fn codex_guard_main() -> i32 {
     }
     let kit = Kit::from_env();
     let rd = kit.conf.join("ctx/required-deny.txt");
-    let deny = if rd.is_file() {
-        chomp(std::fs::read(&rd).unwrap_or_default())
+    // (the team's rules there but not read: a file it cannot open or read (locked, no permission), a yaml with an error, a
+    // source line it cannot use: not let through, as if one said no; kit.ps1 let it through)
+    let cannot = || {
+        put(false, &crate::hook::deny("kit: the team's tool rules (required.tools.deny: ctx/required-deny.txt, machine.yaml or a source's kit.yaml) cannot be read, so nothing runs until it is fixed: run kit check".as_bytes()));
+        0
+    };
+    let Ok(rdx) = there(&rd) else { return cannot() };
+    let my = kit.conf.join("machine.yaml");
+    let deny = if let Some(d) = rdx {
+        chomp(d)
+    } else if cfg!(windows) && !matches!(there(&my), Ok(None)) {
+        // (kit.ps1's Required-Deny: each source's kit.yaml; Codex runs kit.ps1, which hands this over after nothing read: no 3)
+        if there(&my).is_err() {
+            return cannot();
+        }
+        let mut ck = crate::check::Ck::from_env();
+        let mut v: Vec<B> = Vec::new();
+        let Ok(dirs) = ck.src_dirs() else { return cannot() };
+        for d in &dirs {
+            let ky = cat(&[d.as_slice(), b"/kit.yaml"]);
+            if there(&p(&ky)).is_err() {
+                return cannot();
+            }
+            for x in ck.yget(&ky, b"required.tools.deny") {
+                if !v.contains(&x) {
+                    v.push(x);
+                }
+            }
+        }
+        if !ck.err.is_empty() {
+            return cannot();
+        }
+        v.join(&b'\n')
     } else if kit.conf.join("machine.yaml").is_file() {
         return fallback("codex-deny"); // (required_deny: each source's kit.yaml; kit sync keeps it in ctx/required-deny.txt)
     } else {
@@ -1518,6 +1835,12 @@ mod t {
         assert_eq!(card_tag(b"[#herdr #12] hi"), Some(12));
         assert_eq!(card_tag(b"[#herdr] hi"), None);
         assert_eq!(codex_pct(100000, 200000), 47);
+        assert!(win_codex(br"C:\Users\a\.codex\sessions\2026\x.jsonl") && win_codex(b"C:/a/SESSIONS/12/rollout-x.jsonl") && !win_codex(b"C:/a/sessions/rollout-x.jsonl") && !win_codex(b"C:/a/.codex/sessions"));
+        assert!(win_path_has(br"C:\h\.omp\agent\sessions\x\y.jsonl", &[b".omp", b"agent", b"sessions"], b".jsonl") && !win_path_has(b"x.omp/agent/sessions/y.jsonl", &[b".omp", b"agent", b"sessions"], b".jsonl"));
+        assert_eq!(ctx_unjs(br#"C:\\a\/b\"c"#), br#"C:\a/b"c"#.to_vec());
+        assert_eq!(ps_num(b"n", br#"{"n" : 12.5, "n": 3}"#), b"12".to_vec());
+        assert_eq!(ps_str(b"m", br#"{"m":"a", "m": "b"}"#), b"a".to_vec());
+        assert_eq!(ps_after(b"u", br#"{"u": 1, "u":{"x": 2}}"#), br#"{"x": 2}}"#);
         assert_eq!(codex_guard_says(b"Bash", b"ls && git push origin", b"", b"Bash(git push:*)"), b"kit: Bash(git push:*) is not allowed (tools.deny)".to_vec());
         assert!(codex_guard_says(b"Bash", b"git pushx", b"", b"Bash(git push)").is_empty());
         assert_eq!(codex_guard_says(b"apply_patch", b"*** Begin Patch

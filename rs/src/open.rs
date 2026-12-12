@@ -325,6 +325,10 @@ fn del(s: &[u8], pat: &[u8]) -> B {
 }
 /// open_said FILE... : what that agent said last (each file: its last 64 KiB, the first line then cut)
 fn open_said(fs: &[B]) -> B {
+    said(fs, false)
+}
+/// open_said (OPEN_WHOLE: all its last words; kit.ps1's Open-Said [-Whole])
+pub(crate) fn said(fs: &[B], whole: bool) -> B {
     let mut d = B::new();
     for f in fs {
         let Ok(x) = std::fs::read(bp(f)) else { continue };
@@ -340,7 +344,10 @@ fn open_said(fs: &[B]) -> B {
         }
         d.push(b'\n');
     }
-    let mut o = said_of(&d, false);
+    let mut o = said_of(&d, whole);
+    if whole && cfg!(windows) {
+        return o; // (kit.ps1's Open-Said -Whole: its last words as they are)
+    }
     while o.last() == Some(&b'\n') {
         o.pop();
     }

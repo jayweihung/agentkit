@@ -5,7 +5,7 @@
 use super::*;
 
 /// base64 of B (as base64 | tr -d '\n')
-pub(super) fn b64(b: &[u8]) -> B {
+pub(crate) fn b64(b: &[u8]) -> B {
     const A: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
     let mut o = B::with_capacity(b.len() / 3 * 4 + 4);
     for c in b.chunks(3) {

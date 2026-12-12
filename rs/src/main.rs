@@ -127,6 +127,12 @@ fn main() {
     if !raw.is_empty() && raw[0] == b"export-self" {
         std::process::exit(kit_rs::export_self::main(&raw[1..])); // handed over at the top of unix/kit (export_self.rs); 3: bash's
     }
+    #[cfg(windows)]
+    if !raw.is_empty() && raw[0] == b"approve" {
+        // (kit.ps1 has no kit approve: it signs on the machine that keeps the approvals, never Windows; its words)
+        kit_rs::sh::put(true, "kit: 沒有這個指令：approve（打 kit help）\n".as_bytes());
+        std::process::exit(1)
+    }
     #[cfg(unix)]
     if !raw.is_empty() && raw[0] == b"approve" {
         std::process::exit(kit_rs::approve::main(&raw[1..])); // handed over at the top of unix/kit (approve.rs); 3: bash's

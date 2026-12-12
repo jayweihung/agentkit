@@ -63,14 +63,14 @@ $shKit = @'
 d=${0%/*}/lib
 h=; case ${1:-}${2:-} in *:*) ;; *)   # (a colon in the first two words: never handed over)
 case ${1:-} in
-task) case $#:${2:-}:${3:-} in 3:stopcheck:--json) h=1;; 1::|*:stopcheck:*) ;; *) h=1;; esac;;
+task) case $#:${2:-}:${3:-} in 3:stopcheck:--json|3:stopcheck:--hook) h=1;; 1::|*:stopcheck:*) ;; *) h=1;; esac;;
 event) case ${2:-} in ?*) h=1;; esac;;
 sync) case $#:${2:-} in 2:--hook) h=1;; esac;;
 list) case $#:${2:-} in 1:|*:--json) h=1;; esac;;
 channel) case ${2:-} in list|show|reply|set|join|leave|say) h=1;; esac;;
 office) case ${2:-} in mine|patrol|say|report|metrics) h=1;; esac;;
-pending) case ${2:-} in ""|--json|add|done) h=1;; esac;;   # (answer, undo, notify, sign-message: kit.ps1's, its Pend-Far first)
-tab|agents|agent|check|push|describe|new|tools|files|used|outdated|statusline|subagent-hook|handoff-hook|note|context) h=1;;
+pending) case ${2:-} in ""|--json|add|done|answer|undo|notify|sign-message) h=1;; esac;;   # (answer, undo, notify, sign-message: kit.ps1's, its Pend-Far first)
+tab|agents|agent|check|push|describe|new|tools|files|used|outdated|statusline|subagent-hook|handoff-hook|note|context|status|hold|decisions|approve|codex-guard) h=1;;
 esac;; esac
 case $h in 1)
     r=; if [ -z "${KIT_RS:-}${KIT_RS_CHECK:-}" ]; then if [ -f "$d/kit-rs.exe" ]; then r=$(cat "$d/.rev" 2>/dev/null); fi; fi   # (if, not and-or lists: tests/ps/code.ps1 keeps PowerShell 7 syntax out of this file)

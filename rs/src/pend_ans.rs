@@ -605,7 +605,19 @@ pub(crate) fn pend_check(r: &Run, pi: &Item) -> Result<(), B> {
     let home = PathBuf::from(std::env::var_os("HOME").unwrap_or_default());
     let dir = if pi.dir.is_empty() { home.clone() } else { p(&pi.dir) };
     let dir = if dir.is_dir() { dir } else { home };
-    let child = Command::new("sh").arg("-c").arg(p(&pi.check)).current_dir(&dir).stdin(Stdio::null()).stdout(out.try_clone().map_or(Stdio::null(), Stdio::from)).stderr(Stdio::from(out)).spawn();
+    // (Windows: kit.ps1's Pend-Check, Windows PowerShell -EncodedCommand: the check as UTF-16LE, base64)
+    let mut cmd = if cfg!(windows) {
+        let u: B = String::from_utf8_lossy(&pi.check).encode_utf16().flat_map(|c| c.to_le_bytes()).collect();
+        let mut c = Command::new("powershell");
+        c.arg("-NoProfile").arg("-EncodedCommand").arg(s(&crate::task_w::meet::b64(&u)));
+        c
+    } else {
+        let mut c = Command::new("sh");
+        c.arg("-c").arg(p(&pi.check));
+        c
+    };
+    let child = cmd.current_dir(&dir).stdin(Stdio::null()).stdout(out.try_clone().map_or(Stdio::null(), Stdio::from)).stderr(Stdio::from(out)).spawn();
+    let mut spawn_err = B::new();
     let rc = match child {
         Ok(mut c) => {
             let t0 = std::time::Instant::now();
@@ -615,12 +627,20 @@ pub(crate) fn pend_check(r: &Run, pi: &Item) -> Result<(), B> {
                 }
                 if t0.elapsed().as_secs() >= 10 {
                     term(c.id());
+                    if cfg!(windows) {
+                        let _ = c.kill(); // (kit.ps1: $pr.Kill())
+                        let _ = c.wait();
+                        break 143;
+                    }
                     break c.wait().map_or(143, code);
                 }
                 std::thread::sleep(std::time::Duration::from_millis(20));
             }
         }
-        Err(_) => 127,
+        Err(e) => {
+            spawn_err = e.to_string().into_bytes();
+            127
+        }
     };
     let d: B = std::fs::read(&of).unwrap_or_default().into_iter().filter(|&c| c != b'\r').collect();
     let _ = std::fs::remove_file(&of);
@@ -628,6 +648,9 @@ pub(crate) fn pend_check(r: &Run, pi: &Item) -> Result<(), B> {
     let mut why = cut200(&last.iter().map(|&c| if c == b'\t' { b' ' } else { c }).collect::<B>());
     if rc == 143 {
         why = "檢查超過 10 秒沒跑完".into();
+    }
+    if cfg!(windows) && !spawn_err.is_empty() {
+        why = bb!("檢查跑不起來：", spawn_err);
     }
     if why.is_empty() && rc != 0 {
         why = bb!("檢查沒過（結束碼 ", n(rc), "）");
@@ -645,7 +668,7 @@ fn code(st: std::process::ExitStatus) -> i32 {
     st.code().unwrap_or_else(|| 128 + st.signal().unwrap_or(0))
 }
 #[cfg(windows)]
-fn term(_: u32) {} // (kit.ps1 answers there: kit-rs's pending answer says 3 on Windows)
+fn term(_: u32) {} // (Windows: the caller kills it, kit.ps1's Kill())
 #[cfg(unix)]
 fn term(pid: u32) {
     extern "C" {

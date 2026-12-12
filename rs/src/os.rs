@@ -338,6 +338,72 @@ mod win {
     }
 
     #[repr(C)]
+    struct StartupInfo {
+        cb: u32,
+        reserved: [usize; 3],
+        pos: [u32; 7],
+        flags: u32,
+        show: u16,
+        cb2: u16,
+        r2: usize,
+        std: [isize; 3],
+    }
+    extern "system" {
+        fn CreateProcessW(app: *const u16, cmd: *mut u16, pa: usize, ta: usize, inherit: i32, flags: u32, env: usize, dir: usize, si: *mut StartupInfo, pi: *mut [usize; 3]) -> i32;
+    }
+    /// EXE ARGS started with no window and no handle of this one (kit.ps1's Start-Process -WindowStyle Hidden: Rust's Command
+    /// hands every inheritable handle on, and a pipe a caller waits on stays open while it runs); not waited for
+    pub fn spawn_detached(exe: &std::path::Path, args: &str) -> bool {
+        let mut cmd: Vec<u16> = format!("\"{}\" {args}", exe.display()).encode_utf16().chain(std::iter::once(0)).collect();
+        let mut si: StartupInfo = unsafe { std::mem::zeroed() };
+        si.cb = std::mem::size_of::<StartupInfo>() as u32;
+        let mut pi = [0usize; 3];
+        unsafe {
+            if CreateProcessW(std::ptr::null(), cmd.as_mut_ptr(), 0, 0, 0, 0x0800_0000, 0, 0, &mut si, &mut pi) == 0 {
+                return false;
+            }
+            CloseHandle(pi[0] as isize);
+            CloseHandle(pi[1] as isize);
+        }
+        true
+    }
+    #[link(name = "bcrypt")]
+    extern "system" {
+        fn BCryptOpenAlgorithmProvider(alg: *mut isize, id: *const u16, imp: *const u16, flags: u32) -> i32;
+        fn BCryptImportKeyPair(alg: isize, imp: isize, kind: *const u16, key: *mut isize, input: *const u8, n: u32, flags: u32) -> i32;
+        fn BCryptVerifySignature(key: isize, pad: *const u8, hash: *const u8, hn: u32, sig: *const u8, sn: u32, flags: u32) -> i32;
+        fn BCryptDestroyKey(key: isize) -> i32;
+        fn BCryptCloseAlgorithmProvider(alg: isize, flags: u32) -> i32;
+    }
+    /// ECDSA P-256 (Windows' CNG, as kit.ps1's .NET ECDsa): the 32-byte HASH signed with R||S (64 bytes) by the X9.63 point Q
+    /// (65 bytes, 04 first). None: CNG would not take the key (kit.ps1: ECDsa.Create failed, its 2)
+    pub fn p256_verify(q: &[u8], hash: &[u8; 32], rs: &[u8; 64]) -> Option<bool> {
+        let w = |s: &str| s.encode_utf16().chain(std::iter::once(0)).collect::<Vec<u16>>();
+        if q.len() != 65 || q[0] != 4 {
+            return None;
+        }
+        let mut blob = Vec::with_capacity(72);
+        blob.extend_from_slice(&0x3153_4345u32.to_le_bytes()); // BCRYPT_ECDSA_PUBLIC_P256_MAGIC (ECS1)
+        blob.extend_from_slice(&32u32.to_le_bytes());
+        blob.extend_from_slice(&q[1..]);
+        unsafe {
+            let (mut alg, mut key) = (0isize, 0isize);
+            if BCryptOpenAlgorithmProvider(&mut alg, w("ECDSA_P256").as_ptr(), std::ptr::null(), 0) != 0 {
+                return None;
+            }
+            let r = if BCryptImportKeyPair(alg, 0, w("ECCPUBLICBLOB").as_ptr(), &mut key, blob.as_ptr(), blob.len() as u32, 0) != 0 {
+                None
+            } else {
+                let ok = BCryptVerifySignature(key, std::ptr::null(), hash.as_ptr(), 32, rs.as_ptr(), 64, 0) == 0;
+                BCryptDestroyKey(key);
+                Some(ok)
+            };
+            BCryptCloseAlgorithmProvider(alg, 0);
+            r
+        }
+    }
+
+    #[repr(C)]
     struct Tm([i32; 9]);
     extern "C" {
         fn _time64(t: *mut i64) -> i64;

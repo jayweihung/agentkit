@@ -9,6 +9,7 @@ use crate::awk;
 use crate::sh::*;
 use crate::task_w::fallback;
 use std::path::{Path, PathBuf};
+#[cfg(unix)]
 use std::process::{Command, Stdio};
 
 fn env(k: &str) -> B {
@@ -380,11 +381,11 @@ fn decisions(a: &[B]) -> i32 {
         }
     }
     let pinned_f = "/etc/herdr/decision-sign.pub";
-    let here_f = home().join(".config/herdr-app/sign/pub.txt");
+    let here_f = home().join(".config").join("herdr-app").join("sign").join("pub.txt"); // (Windows: kit.ps1's Join-Path, \ between)
     let mut pinned = false;
     let mut warn = B::new(); // (said after kit-rs knows it does not leave it to bash)
     if pub_.is_empty() {
-        if Path::new(pinned_f).is_file() {
+        if !cfg!(windows) && Path::new(pinned_f).is_file() {
             pub_ = cat(&[b"@", pinned_f.as_bytes()]);
             pinned = true;
         } else if here_f.is_file() {
@@ -403,19 +404,28 @@ fn decisions(a: &[B]) -> i32 {
         let mut d = Vec::new();
         use std::io::Read;
         if !fp.is_file() || h.read_to_end(&mut d).is_err() {
+            if cfg!(windows) {
+                put(true, &warn);
+                return die(json, "not_found", &format!("讀不到 {}", s(f)));
+            }
             return fallback("decisions-odd");
         }
         d.retain(|&c| c != b' ' && c != b'\r');
         pub_ = d;
     }
-    if pub_.contains(&0) || pub_.iter().any(|c| b"*?[".contains(c)) {
-        return fallback("decisions-odd"); // (bash drops NUL; a glob in for k in $pub)
+    if !cfg!(windows) && (pub_.contains(&0) || pub_.iter().any(|c| b"*?[".contains(c))) {
+        return fallback("decisions-odd"); // (bash drops NUL; a glob in for k in $pub; Windows: kit.ps1's key check says no)
     }
     let log = conf().join("decisions.log");
     let mut rows: Vec<Vec<B>> = Vec::new();
     if log.is_file() {
-        let Ok(d) = std::fs::read(&log) else { return fallback("decisions-odd") };
-        if d.contains(&0) {
+        let Ok(d) = std::fs::read(&log) else {
+            if cfg!(windows) {
+                return die(json, "not_found", &format!("讀不到 {}", s(&pb(&log))));
+            }
+            return fallback("decisions-odd");
+        };
+        if d.contains(&0) && !cfg!(windows) {
             return fallback("decisions-odd");
         }
         for l in lines(&d) {
@@ -423,19 +433,23 @@ fn decisions(a: &[B]) -> i32 {
             if f.len() < 8 || f[7].is_empty() {
                 continue;
             }
-            let r: Vec<B> = l.split(|&c| c == b'\t' || c == 0x1f).map(|x| x.to_vec()).collect();
+            let r: Vec<B> = l.split(|&c| c == b'\t' || (c == 0x1f && !cfg!(windows))).map(|x| x.to_vec()).collect();
             if r[0].is_empty() {
                 continue;
             }
             // note_ago's $(( )): a time that is not digits (a name) or a 0 then 8 or 9 (not octal) is bash's
-            if !digits(&r[0]) || (r[0].len() > 1 && r[0][0] == b'0' && r[0].iter().any(|&c| c > b'7')) {
+            if cfg!(windows) && !digits(&r[0]) {
+                return die(json, "error", &format!("decisions.log 有一行的時間看不懂：{}", s(&r[0])));
+            }
+            if !digits(&r[0]) || (r[0].len() > 1 && r[0][0] == b'0' && r[0].iter().any(|&c| c > b'7') && !cfg!(windows)) {
                 return fallback("decisions-odd");
             }
             rows.push(r);
         }
     }
     put(true, &warn);
-    let keys: Vec<&[u8]> = pub_.split(|&c| matches!(c, b' ' | b'\t' | b'\n')).filter(|k| !k.is_empty()).collect();
+    // (Windows: kit.ps1's, a key a line)
+    let keys: Vec<&[u8]> = pub_.split(|&c| if cfg!(windows) { c == b'\n' } else { matches!(c, b' ' | b'\t' | b'\n') }).filter(|k| !k.is_empty()).collect();
     let bad_key = "公鑰的格式不對（要 herdr-sign pub 印的 base64，一行一把）";
     for k in &keys {
         if !(k.len() == 88 && k[0] == b'B' && k.iter().all(|&c| c.is_ascii_alphanumeric() || b"+/=".contains(&c))) {
@@ -445,8 +459,8 @@ fn decisions(a: &[B]) -> i32 {
     if pub_.iter().all(|&c| c == b'\n') {
         return die(json, "usage", bad_key); // (no line but empty ones; " " alone: no key, each one bad)
     }
-    let nov = "這台不能驗（沒有 herdr-sign，也沒有 openssl）";
-    if in_path("herdr-sign").is_none() && in_path("openssl").is_none() {
+    let nov = if cfg!(windows) { "這台不能驗（這個 PowerShell 沒有 ECDsa）" } else { "這台不能驗（沒有 herdr-sign，也沒有 openssl）" };
+    if !cfg!(windows) && in_path("herdr-sign").is_none() && in_path("openssl").is_none() {
         return die(json, "no-verifier", nov);
     }
     let now = now();
@@ -477,7 +491,7 @@ fn decisions(a: &[B]) -> i32 {
             "bad"
         };
         // $(( N )): a 0 first octal, past 64 bits wrapped (bash's own arithmetic); json_uint: the digits, the 0s first off
-        let base = if t.len() > 1 && t[0] == b'0' { 8 } else { 10 };
+        let base = if t.len() > 1 && t[0] == b'0' && !cfg!(windows) { 8 } else { 10 }; // (Windows: kit.ps1's [long], decimal)
         let at = t.iter().fold(0i64, |a, &c| a.wrapping_mul(base).wrapping_add((c - b'0') as i64));
         let ju = &t[t.iter().position(|&c| c != b'0').unwrap_or(t.len() - 1)..];
         bad.extend_from_slice(&cat(&[(if why == "bad" { "簽章不對" } else { "沒有簽章" }).as_bytes(), "：".as_bytes(), &id, "（".as_bytes(), ago(now, at).as_bytes(), "，".as_bytes(), &h, "）".as_bytes(), &q, " → ".as_bytes(), &an, b"\n"]));
@@ -505,6 +519,7 @@ fn decisions(a: &[B]) -> i32 {
 }
 
 /// run C ARGS with IN on stdin: its stdout (None: it could not start); its exit status
+#[cfg(unix)]
 fn pipe(c: &str, args: &[&[u8]], input: &[u8]) -> (Option<B>, bool) {
     use std::io::Write;
     use crate::os::OsStrExt;
@@ -525,8 +540,91 @@ fn pipe(c: &str, args: &[&[u8]], input: &[u8]) -> (Option<B>, bool) {
     }
 }
 
-/// dec_check MSG SIG PUB : 0 good, 1 not, 2 nothing here to check it with (as unix/kit: herdr-sign, else openssl)
+#[cfg_attr(unix, allow(dead_code))]
+/// base64 as .NET's FromBase64String takes it (blanks skipped, = only at the end, a whole number of 4s); None: it throws
+fn unb64(x: &[u8]) -> Option<B> {
+    let v = |c: u8| -> Option<u32> {
+        Some(match c {
+            b'A'..=b'Z' => c - b'A',
+            b'a'..=b'z' => c - b'a' + 26,
+            b'0'..=b'9' => c - b'0' + 52,
+            b'+' => 62,
+            b'/' => 63,
+            _ => return None,
+        } as u32)
+    };
+    let t: B = x.iter().copied().filter(|c| !matches!(c, b' ' | b'\t' | b'\r' | b'\n')).collect();
+    let pad = t.iter().rev().take_while(|&&c| c == b'=').count();
+    if t.len() % 4 != 0 || pad > 2 {
+        return None;
+    }
+    let mut o = B::new();
+    for (k, q) in t.chunks(4).enumerate() {
+        let last = k == t.len() / 4 - 1;
+        let n = if last { 4 - pad } else { 4 };
+        let mut acc = 0u32;
+        for (i, &c) in q.iter().enumerate() {
+            acc = acc << 6 | if i < n { v(c)? } else { 0 };
+        }
+        let b = acc.to_be_bytes();
+        o.extend_from_slice(&b[1..n]);
+    }
+    Some(o)
+}
+/// kit.ps1's Dec-Check on Windows: the DER signature as r and s (32 bytes each), .NET's ECDsa there (CNG here)
+#[cfg(windows)]
+fn dec_check_win(msg: &[u8], sig: &[u8], key: &[u8]) -> i32 {
+    let (Some(p), Some(d)) = (unb64(key), unb64(sig)) else { return 1 };
+    if p.len() != 65 || p[0] != 4 {
+        return 1;
+    }
+    let mut rs = [0u8; 64];
+    let mut i = 2;
+    if d.len() < 8 || d[0] != 0x30 || d[1] as usize != d.len() - 2 {
+        return 1;
+    }
+    for k in 0..2 {
+        if i + 2 > d.len() || d[i] != 2 {
+            return 1;
+        }
+        let mut n = d[i + 1] as usize;
+        let mut s = i + 2;
+        i = s + n;
+        if n < 1 || i > d.len() {
+            return 1;
+        }
+        while n > 32 && d[s] == 0 {
+            s += 1;
+            n -= 1;
+        }
+        if n > 32 {
+            return 1;
+        }
+        rs[k * 32 + 32 - n..k * 32 + 32].copy_from_slice(&d[s..s + n]);
+    }
+    if i != d.len() {
+        return 1;
+    }
+    match crate::os::p256_verify(&p, &crate::sha::sha256(msg), &rs) {
+        Some(true) => 0,
+        Some(false) => 1,
+        None => 2,
+    }
+}
+/// dec_check MSG SIG PUB : 0 good, 1 not, 2 nothing here to check it with (Windows: kit.ps1's)
 fn dec_check(msg: &[u8], sig: &[u8], key: &[u8]) -> i32 {
+    #[cfg(windows)]
+    {
+        dec_check_win(msg, sig, key)
+    }
+    #[cfg(unix)]
+    {
+        dec_check_unix(msg, sig, key)
+    }
+}
+/// (as unix/kit: herdr-sign, else openssl)
+#[cfg(unix)]
+fn dec_check_unix(msg: &[u8], sig: &[u8], key: &[u8]) -> i32 {
     if in_path("herdr-sign").is_some() {
         let (_, ok) = pipe("herdr-sign", &[b"verify", b"--pub", key, b"--sig", sig], msg);
         return if ok { 0 } else { 1 };
@@ -576,6 +674,11 @@ mod t {
     use super::*;
     #[test]
     fn small() {
+        assert_eq!(unb64(b"TWFu"), Some(b"Man".to_vec()));
+        assert_eq!(unb64(b"TWE=\r\n"), Some(b"Ma".to_vec()));
+        assert_eq!(unb64(b"TQ=="), Some(b"M".to_vec()));
+        assert_eq!(unb64(b""), Some(Vec::new()));
+        assert!(unb64(b"TQ=").is_none() && unb64(b"T=Q=").is_none() && unb64(b"TQ===").is_none() && unb64(b"T*Q=").is_none());
         assert_eq!(dirname(b"a/b/c"), b"a/b");
         assert_eq!(dirname(b"c"), b".");
         assert_eq!(dirname(b"/c"), b"/");

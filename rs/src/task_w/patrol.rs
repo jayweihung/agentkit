@@ -531,7 +531,8 @@ impl Run<'_> {
             }
             c.status().ok().and_then(|s| s.code()).unwrap_or(1)
         };
-        if direct {
+        // (Windows: kit there is kit.cmd, which Command does not find, and kit-rs.exe does it all: this one)
+        if direct || (cfg!(windows) && std::env::var_os("KIT_RS_SH").is_none_or(|v| v.is_empty())) {
             let c = run(std::env::current_exe().map(|p| p.into_os_string()).unwrap_or_default());
             if c != 3 {
                 return c;
