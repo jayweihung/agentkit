@@ -24,10 +24,10 @@ function BothIn([string]$label, [string]$in, [scriptblock]$setup, [scriptblock]$
     if ($setup) { & $setup }; $r = & $run ([bool]$script:RsExe); $ra = if ($after) { & $after } else { '' }
     $own = $true   # (kit-rs.exe's own, as kit.cmd runs it: not a 3)
     if ($script:RsExe) { if ($setup) { & $setup }; $keep = @{}; foreach ($k in 'HOME', 'KIT_RS_PS1') { $keep[$k] = [Environment]::GetEnvironmentVariable($k) }; $env:HOME = $env:USERPROFILE; $env:KIT_RS_PS1 = $Kit
-        try { $null = ($in | & $script:RsExe @a 2>&1); $own = $LASTEXITCODE -ne 3 } finally { foreach ($k in $keep.Keys) { [Environment]::SetEnvironmentVariable($k, $keep[$k]) } } }
+        try { $do = (($in | & $script:RsExe @a 2>&1 | ForEach-Object { "$_" }) -join "`n"); $dc = $LASTEXITCODE; $own = $dc -ne 3 } finally { foreach ($k in $keep.Keys) { [Environment]::SetEnvironmentVariable($k, $keep[$k]) } } }
     $same = ($p[0] -ceq $r[0]) -and ($p[1] -eq $r[1]) -and ("$pa" -ceq "$ra") -and $own
     Check "same (stdin): $label" { $same }
-    if (-not $same) { [Console]::WriteLine("  ps($($p[1])): $($p[0] -replace "`n", '⏎')`n  rs($($r[1])): $($r[0] -replace "`n", '⏎')`n  ps files: $("$pa" -replace "`n", '⏎')`n  rs files: $("$ra" -replace "`n", '⏎')") }
+    if (-not $same) { [Console]::WriteLine("  ps($($p[1])): $($p[0] -replace "`n", '⏎')`n  rs($($r[1])): $($r[0] -replace "`n", '⏎')`n  ps files: $("$pa" -replace "`n", '⏎')`n  rs files: $("$ra" -replace "`n", '⏎')`n  kit-rs.exe itself ($dc): $("$do" -replace "`n", '⏎')") }
 }
 $C = Join-Path $H '.config/agentkit'
 # ---------- status ----------
