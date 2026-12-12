@@ -11,6 +11,9 @@ if [ -z "${KIT_TEST_SIGINT:-}" ] && [ "$(python3 -Ic 'import signal; print(signa
     exec python3 -Ic 'import os, signal, sys; signal.signal(signal.SIGINT, signal.SIG_DFL); os.execvp(sys.argv[1], sys.argv[1:])' bash "$0" "$@"
 fi
 HERE=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
+# a section with gold (tests/gold/<section>): umask 022 before anything is written, so the modes kept there are the same
+# wherever it is made or read (home-ci's 0002 gave -rw-rw-r-- where the gold, made under 022, has -rw-r--r--)
+[ -z "${KIT_GOLD:-}" ] && [ ! -d "$HERE/gold/$(basename "$0" .sh)" ] || umask 022
 KIT="$HERE/../unix/kit"
 T=$(mktemp -d); trap 'rm -rf "$T"' EXIT
 T=$(cd "$T" && pwd -P)   # links resolved, as kit names source folders (macOS: /var is /private/var)
@@ -85,8 +88,6 @@ finish() { gold_end; if [ -n "${KIT_RS_CHECK:-}" ] && [ -n "${KIT_RS_CHECK_LOG:-
 # (gold_end), not a failure: what kit-rs took over no longer follows bash.
 GOLD_DIR="$HERE/gold/$(basename "$0" .sh)"; GOS=$(uname -s); GT="$T.gold"; trap 'rm -rf "$T" "$GT"' EXIT   # (GT: not in T, which kit check reads)
 case ${KIT_GOLD:-} in update|live) GOLD=$KIT_GOLD;; *) GOLD=live; [ ! -f "$GOLD_DIR/$GOS-kit.txt" ] || GOLD=read;; esac
-# a section with gold: the modes it keeps (-rw-rw-r--) the same wherever it is made or read: CI's umask (a gold made under 022 read under 002: every mode differs)
-[ "$GOLD" = live ] || umask 002
 GSUB=(KIT "$(cd "$HERE/.." && pwd)" T "$T" TB "${T##*/}" H "$(hostname -s 2>/dev/null || uname -n)" U "$(id -un)" VER "$(cat "$HERE/../VERSION" 2>/dev/null)")
 # gold_pl norm|den|tree DIR|pack DIR|unpack DIR : stdin with GSUB's values as @NAME@ (norm) or back (den); tree: DIR's files
 # and folders, a line each in name order, a file's sha256 of its normalized bytes (diff -r's view: links followed; a pipe:
