@@ -55,6 +55,16 @@ try {
     $want = if ($OnWindows) { "Set-Location -LiteralPath '$($Dq.Replace("'", "''"))'; if (`$?) { kit open claude --tab-env HC_TERMINAL_ID -- --resume abc-1 }" } else { "cd '$($Dq.Replace("'", "'\''"))' $(([string][char]38) * 2) kit open claude --tab-env HC_TERMINAL_ID -- --resume abc-1" }
     Check 'tabs: tab resume: in the folder it last ran in, Claude only if that worked; on Windows a line its PowerShell parses; sent as no tab, or hc wraps it in <hc from=…> (#223)' { $rc -eq 0 -and $s2 -ceq $want -and $f2 -eq '' -and $h2 -ceq 't99' -and (-not $OnWindows -or @($pe).Count -eq 0) }
     if ($s2 -cne $want -or ($OnWindows -and @($pe).Count)) { [Console]::WriteLine("  sent: $s2 / parse errors: $(@($pe) -join '; ')") }
+    # a tab's folder that is a link (#291): kit open --tab and kit add --tab stop, the tool not started, nothing written
+    # through it (551d811: a second Is-Link in kit.ps1 took the path for an item, these checks did nothing)
+    $EL = Join-Path $T 'elsewhere-tab'; W "$EL/tab.tsv" "agent`t`nmade`t1`n"; $TL = Join-Path $TB 'tl'
+    [void](New-Item -ItemType $(if ($OnWindows) { 'Junction' } else { 'SymbolicLink' }) -Path $TL -Target $EL)
+    Remove-Item -LiteralPath "$FB/args" -ErrorAction SilentlyContinue
+    $saved = $env:PATH; $env:PATH = $FB + $sep + $env:PATH; Kit open claude --agent hello --tab tl; $env:PATH = $saved; $ro = $rc; $oo = $out
+    Kit add --tab tl skill tb
+    Check 'tabs: a tab folder that is a link: open --tab and add --tab refused, said why; the tool not started, nothing written through it' { $ro -ne 0 -and $oo -match '是連結' -and -not (Test-Path "$FB/args") -and $rc -ne 0 -and $out -match '是連結' -and (ReadT "$EL/tab.tsv") -ceq "agent`t`nmade`t1`n" -and @(Get-ChildItem -LiteralPath $EL -Force).Count -eq 1 }
+    if ($ro -eq 0 -or $oo -notmatch '是連結' -or $out -notmatch '是連結') { [Console]::WriteLine("  open --tab tl: rc=$ro $oo / add --tab tl: rc=$rc $out") }
+    if (Test-Path -LiteralPath $TL) { [IO.Directory]::Delete($TL) }   # (the link only)
     Kit tab rm t1
     Check 'tabs: tab rm: its folder goes' { $rc -eq 0 -and -not (Test-Path (Join-Path $TB 't1')) }
 } finally { Pop-Location }

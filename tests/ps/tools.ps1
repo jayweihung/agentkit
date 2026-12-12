@@ -125,10 +125,15 @@ $SR = Join-Path ([IO.Path]::GetTempPath()) "kit-run.kittest$PID"; [void](New-Ite
 [void](New-Item -ItemType $(if ($OnWindows) { 'Junction' } else { 'SymbolicLink' }) -Path "$SR/x/node_modules" -Target "$S7/node_modules")
 if ($OnWindows) { W "$FB7/claude.cmd" "@echo off`r`necho %*> `"$T\claude.args`"`r`nif not exist `"%2\.claude\skills\packed\node_modules\.kit-copy`" exit /b 4`r`nexit /b 3`r`n" }
 else { W "$FB7/claude" "#!/bin/sh`necho `"`$*`" > '$T/claude.args'`n[ -L `"`$2/.claude/skills/packed/node_modules`" ] || exit 4`nexit 3`n"; & chmod +x "$FB7/claude" }
+# an old kit-run folder that is a link (a dead run's .kit-pid behind it): left as it is, nothing behind it taken (#291)
+$SL = Join-Path ([IO.Path]::GetTempPath()) "kit-run.kitlink$PID"; $SLT = Join-Path $T 'runlink'; W "$SLT/.kit-pid" "999999`n"; W "$SLT/keep" "mine`n"
+[void](New-Item -ItemType $(if ($OnWindows) { 'Junction' } else { 'SymbolicLink' }) -Path $SL -Target $SLT)
 Kit run packer
 $rt = ([regex]::Match((ReadT "$T/claude.args"), '--add-dir (\S+)')).Groups[1].Value.Trim('"')
 Check 'run: the agent''s folder has kit''s links; its exit code; the folder gone, kit''s packages still there' { $rc -eq 3 -and $rt -and -not (Test-Path -LiteralPath $rt) -and (Test-Path "$S7/node_modules/left-pad/index.js") }
 Check 'run: the folder of a run that was killed goes (its links only)' { -not (Test-Path -LiteralPath $SR) -and (Test-Path "$S7/node_modules/left-pad/index.js") }
+Check 'run: an old kit-run folder that is a link: left, what is behind it too' { $rc -eq 3 -and (Test-Path -LiteralPath $SL) -and (ReadT "$SLT/keep") -ceq "mine`n" -and (Test-Path "$SLT/.kit-pid") }
+if (Test-Path -LiteralPath $SL) { [IO.Directory]::Delete($SL) }   # (the link only)
 foreach ($f in "$FB7/claude", "$FB7/claude.cmd", "$NT/agents/packer.md") { Remove-Item -LiteralPath $f -ErrorAction SilentlyContinue }
 # workspaces (folders of their own, anywhere) and devDependencies not from the registry: refused too (as bash and kit-rs)
 foreach ($n in 'npmws', 'npmdev') { W "$NT/skills/$n/SKILL.md" "---`nname: $n`ndescription: x`n---`nx`n" }
