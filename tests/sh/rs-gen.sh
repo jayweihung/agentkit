@@ -260,6 +260,28 @@ STEPS=(
 "-|outdated|--bogus"
 "-|outdated|--to|nosuch"
 "-|outdated|--diff|foo"
+"-|outdated|--diff|foo|--json"
+"-|outdated|--diff|foo|--file|SKILL.md"
+"-|outdated|--diff|foo|--file|SKILL.md|--json"
+"-|outdated|--diff|whole"
+"-|outdated|--diff|whole|--json"
+"-|outdated|--diff|whole|--file|notes.txt|--json"
+"-|outdated|--diff|tagged|--json"
+"-|outdated|--diff|bar"
+"-|outdated|--diff|last|--json"
+"QUIET=1|outdated|--diff|foo"
+"CD=work/withkit|outdated|--diff|foo"
+"-|outdated|--diff|x|--to|plain"
+"-|outdated|--diff|foo|--to|plain|--json"
+"-|outdated|--diff|foo|--to|nosuch|--json"
+"-|outdated|--diff|nosuch"
+"RM=conf/machine.yaml|outdated|--diff|foo|--json"
+"-|outdated|--diff|na|--json"
+"-|outdated|--diff|evil"
+"-|outdated|--diff|gone|--json"
+"-|outdated|--diff|baz"
+"-|outdated|--diff|foo|--file|../x|--json"
+"-|outdated|--diff|foo|--file"
 "-|list"
 "RM=conf/machine.yaml|list"
 "-|tools"
@@ -307,7 +329,7 @@ done
 nb=$(awk '$1 == 3' "$T/rs-exit" | wc -l | tr -d ' ')
 echo "kit-rs describe, new, tools, files, used, outdated, list: ${#STEPS[@]} steps against bash, $nd differ; kit-rs said 3 to $nb"
 check "kit describe, new, tools, files, used, outdated, list: kit-rs the bytes bash leaves (out, err, exit, the state; ${#STEPS[@]} steps, $nd differ)" '[ $nd = 0 ]'
-check "kit-rs did them itself (but a rule bash greps its way, --look taken as a value, a --version with NUL, omp, a Claude the daemon knows, outdated --diff)" '[ "$nb" = 6 ] && [ "$(grep -cE "^[0-9]+ (describe|new|tools|files|used|outdated|list)( |$)" "$T/rs-exit")" = ${#STEPS[@]} ]'
+check "kit-rs did them itself (but a rule bash greps its way, --look taken as a value, a --version with NUL, omp, a Claude the daemon knows)" '[ "$nb" = 5 ] && [ "$(grep -cE "^[0-9]+ (describe|new|tools|files|used|outdated|list)( |$)" "$T/rs-exit")" = ${#STEPS[@]} ]'
 check "kit describe by kit-rs: written for this very description, sorted, the others kept" 'grep -q "^skill:s1	[0-9a-f]\{12\}	又一次$" "$SR/src/team/descriptions-zh.txt" && grep -q "^rule:x	y$" "$SR/src/team/descriptions-zh.txt" && [ "$(LC_ALL=C sort "$SR/src/team/descriptions-zh.txt")" = "$(cat "$SR/src/team/descriptions-zh.txt")" ]'
 check "kit new --from by kit-rs: a skill's .md and (named in it) scripts/, not LICENSE, README, .git, links, caches; its hash in state.tsv" '[ -f "$SR/src/team/skills/sk/ref/more.md" ] && [ -f "$SR/src/team/skills/sk/scripts/go.sh" ] && [ ! -e "$SR/src/team/skills/sk/LICENSE" ] && [ ! -e "$SR/src/team/skills/sk/linked.md" ] && [ ! -e "$SR/src/team/skills/sk/scripts/__pycache__" ] && [ ! -e "$SR/src/plain/skills/plainsk/scripts" ] && grep -q "^from	skill:sk@$P/src/team	[0-9]" "$SR/conf/state.tsv"'
 check "kit new by kit-rs: the skeletons where kit.yaml is, in the first source, in --to's" '[ -f "$SR/src/team/skills/fresh/SKILL.md" ] && [ -f "$SR/src/plain/rules/p2.md" ] && [ -f "$SR/work/withkit/skills/local/SKILL.md" ] && grep -q "^description: （這個 MCP 做什麼" "$SR/src/team/mcp/fresh.yaml"'

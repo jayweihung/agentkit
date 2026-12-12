@@ -1442,20 +1442,21 @@ impl Outd {
             (Some(a), Some(b)) if a == b => {}
             _ => return false,
         }
-        let lic = |x: &[u8]| -> B {
-            let o = self.git(&["-C".as_ref(), gs, "ls-tree".as_ref(), bp(x).as_os_str()]).map(|o| o.stdout).unwrap_or_default();
-            let mut v = B::new();
-            for l in sh::lines(&o) {
-                let lo = l.to_ascii_lowercase();
-                let hit = lo.iter().enumerate().any(|(i, &c)| c == b'\t' && [&b"license"[..], b"licence", b"copying"].iter().any(|w| lo[i + 1..].starts_with(w)));
-                if hit {
-                    v.extend_from_slice(l);
-                    v.push(b'\n');
-                }
+        self.lic(gs, old) == self.lic(gs, now)
+    }
+    /// git -C G ls-tree X | grep -iE '<TAB>(licen[cs]e|copying)': the license files at the top
+    fn lic(&self, gs: &std::ffi::OsStr, x: &[u8]) -> B {
+        let o = self.git(&["-C".as_ref(), gs, "ls-tree".as_ref(), bp(x).as_os_str()]).map(|o| o.stdout).unwrap_or_default();
+        let mut v = B::new();
+        for l in sh::lines(&o) {
+            let lo = l.to_ascii_lowercase();
+            let hit = lo.iter().enumerate().any(|(i, &c)| c == b'\t' && [&b"license"[..], b"licence", b"copying"].iter().any(|w| lo[i + 1..].starts_with(w)));
+            if hit {
+                v.extend_from_slice(l);
+                v.push(b'\n');
             }
-            chomp(v)
-        };
-        lic(old) == lic(now)
+        }
+        chomp(v)
     }
 }
 /// is_maintainer DIR : kit.yaml lists no maintainers, or you are one
@@ -1498,14 +1499,14 @@ fn lock_rows(d: &[u8]) -> Vec<Vec<B>> {
         .collect()
 }
 
-/// kit outdated [--to SOURCE] [--json] (--diff: 3, bash's)
+/// kit outdated [--to SOURCE] [--json] | kit outdated --diff NAME [--file PATH] [--to SOURCE] [--json]
 /// the folder kit runs in (a source with kit.yaml); Windows: a junction or link resolved, as kit.ps1's Canon-Dir
 fn here() -> B {
     let cd = sh::pb(&std::env::current_dir().unwrap_or_default());
     if cfg!(windows) { crate::check::real_dir(&cd).unwrap_or(cd) } else { cd }
 }
 pub fn outdated_main(a: &[B]) -> i32 {
-    let (mut to, mut json, mut diff, mut file) = (B::new(), false, false, false);
+    let (mut to, mut json, mut diff, mut file) = (B::new(), false, B::new(), B::new());
     let mut i = 0;
     while i < a.len() {
         match a[i].as_slice() {
@@ -1515,8 +1516,8 @@ pub fn outdated_main(a: &[B]) -> i32 {
                 }
                 match a[i].as_slice() {
                     b"--to" => to = a[i + 1].clone(),
-                    b"--diff" => diff = !a[i + 1].is_empty(),
-                    _ => file = !a[i + 1].is_empty(),
+                    b"--diff" => diff = a[i + 1].clone(),
+                    _ => file = a[i + 1].clone(),
                 }
                 i += 2;
             }
@@ -1527,10 +1528,10 @@ pub fn outdated_main(a: &[B]) -> i32 {
             _ => return die("用法：kit outdated [--to 來源] [--json]，或 kit outdated --diff <名字> [--file <檔案>] [--json]".as_bytes()),
         }
     }
-    if diff {
-        return fallback("outdated-odd"); // (outdated_diff: bash's)
+    if !diff.is_empty() {
+        return outdated_diff(&diff, &to, &file, json);
     }
-    if file {
+    if !file.is_empty() {
         return die("--file 要跟 --diff 一起用".as_bytes());
     }
     let mut ck = Ck::from_env();
@@ -1634,25 +1635,10 @@ fn outdated_text(o: &mut Outd, dir: &[u8]) -> i32 {
 fn outdated_json(o: &mut Outd, one: Option<B>) -> i32 {
     let dirs: Vec<B> = match one {
         Some(d) => vec![d],
-        None => {
-            let mut v = Vec::new();
-            if is_file(b"./kit.yaml") {
-                v.push(here());
-            }
-            if o.ck.machine.is_file() {
-                match o.ck.src_dirs_pub() {
-                    Ok(s) => v.extend(s),
-                    Err(_) => return fallback("outdated-odd"),
-                }
-            }
-            let mut u: Vec<B> = Vec::new();
-            for d in v {
-                if d.iter().any(|c| !b" \t\n".contains(c)) && !u.contains(&d) {
-                    u.push(d);
-                }
-            }
-            u
-        }
+        None => match lock_dirs(&mut o.ck) {
+            Some(u) => u,
+            None => return fallback("outdated-odd"),
+        },
     };
     let Some((ver, api)) = crate::tabs::version_api() else { return fallback("outdated-odd") };
     let at = crate::sh::Sh::new(crate::Kit::from_env().conf).now();
@@ -1702,6 +1688,283 @@ fn outdated_json(o: &mut Outd, one: Option<B>) -> i32 {
         return fallback("outdated-odd");
     }
     out.extend_from_slice(if first { b"]\n}\n" } else { b"\n  ]\n}\n" });
+    put(false, &out);
+    0
+}
+/// { [ -f kit.yaml ] && pwd -P; [ -f "$MACHINE" ] && src_dirs; } | awk 'NF && !seen[$0]++'; None: bash's way
+fn lock_dirs(ck: &mut Ck) -> Option<Vec<B>> {
+    let mut v = Vec::new();
+    if is_file(b"./kit.yaml") {
+        v.push(here());
+    }
+    if ck.machine.is_file() {
+        v.extend(ck.src_dirs_pub().ok()?);
+    }
+    let mut u: Vec<B> = Vec::new();
+    for d in v {
+        if d.iter().any(|c| !b" \t\n".contains(c)) && !u.contains(&d) {
+            u.push(d);
+        }
+    }
+    Some(u)
+}
+const OUTDATED_DIFF_MAX: usize = 200000; // bytes of one file's diff --diff --file gives (the rest: "diff_cut": true)
+/// awk's j(): \ and " escaped, the control characters dropped (outdated_diff's commits and files)
+fn awk_j(s: &[u8]) -> B {
+    let mut o = vec![b'"'];
+    for &c in s {
+        match c {
+            b'\\' => o.extend_from_slice(b"\\\\"),
+            b'"' => o.extend_from_slice(b"\\\""),
+            1..=0x1f => {}
+            _ => o.push(c),
+        }
+    }
+    o.push(b'"');
+    o
+}
+/// outdated_diff NAME TO FILE JSON : what the author changed in collected NAME's folder since it was collected: the commits
+/// that touched it and its files (+/- lines), or with FILE that file's diff. A partial clone kept COLLECT_KEEP minutes under
+/// $KIT_CONF/cache/outdated (its history since then without file contents, then only the contents the diff needs)
+#[cfg(not(unix))]
+fn outdated_diff(_: &[u8], _: &[u8], _: &[u8], _: bool) -> i32 {
+    fallback("outdated-odd") // (kit.ps1's)
+}
+#[cfg(unix)]
+fn outdated_diff(name: &[u8], to: &[u8], file: &[u8], json: bool) -> i32 {
+    // (a name awk -v reads its own way or compares as a number)
+    if name.contains(&b'\\') || std::str::from_utf8(name).ok().and_then(|s| s.trim().parse::<f64>().ok()).is_some() {
+        return fallback("outdated-odd");
+    }
+    let utf8 = |x: &[u8]| std::str::from_utf8(x).is_ok();
+    let va = if json { crate::tabs::version_api() } else { Some((B::new(), B::new())) };
+    let Some((ver, api)) = va.filter(|(v, a)| !json || (utf8(v) && utf8(a) && utf8(name) && utf8(file))) else { return fallback("outdated-odd") };
+    let mut ck = Ck::from_env();
+    let dirs = if !to.is_empty() {
+        match target_dir(&mut ck, to, json) {
+            Ok(d) => vec![d],
+            Err(3) => return fallback("outdated-odd"),
+            Err(c) => return c,
+        }
+    } else {
+        match lock_dirs(&mut ck) {
+            Some(u) if ck.err.is_empty() => u,
+            _ => return fallback("outdated-odd"),
+        }
+    };
+    // the lock's first line whose first field (to its first tab) is NAME (awk -F'\t' '$1 == n')
+    let (mut d, mut row) = (B::new(), None);
+    for x in dirs {
+        let lf = cat(&[&x, b"/third_party.lock"]);
+        if x.is_empty() || !is_file(&lf) {
+            continue;
+        }
+        let t = std::fs::read(bp(&lf)).unwrap_or_default();
+        if t.contains(&0) {
+            return fallback("outdated-odd");
+        }
+        let l = sh::lines(&t).find(|l| l.split(|&c| c == b'\t').next() == Some(name)).map(|l| cat(&[l, b"\n"]));
+        if let Some(l) = l {
+            row = Some(lock_rows(&l).remove(0));
+            d = x;
+            break;
+        }
+    }
+    let Some(f) = row else { return die_j(json, "not_found", &cat(&["沒有收過 ".as_bytes(), name, "（來源的 third_party.lock 裡沒有它）".as_bytes()]), b"") };
+    let (url, path, sha) = (f[1].clone(), f[2].clone(), f[4].clone());
+    let rf: B = if f[3] == b"-" { B::new() } else { f[3].clone() };
+    if json && ![&url, &path, &rf, &sha, &d].iter().all(|x| utf8(x)) {
+        return fallback("outdated-odd");
+    }
+    let ssh = env("GIT_SSH_COMMAND").is_empty() && Command::new("git").args(["config", "core.sshCommand"]).stderr(Stdio::null()).output().map(|o| o.stdout.is_empty()).unwrap_or(true);
+    let conf = crate::Kit::from_env().conf;
+    let mut o = Outd { ck, tmp: PathBuf::new(), shas: std::collections::HashMap::new(), ssh };
+    match o.allowed(&url, &d) {
+        None => return fallback("outdated-odd"),
+        Some(false) => return die_j(json, "not_allowed", &cat(&[&url_id(&url), " 已經不在 ".as_bytes(), base(&d), " 的 collect_sources".as_bytes()]), b""),
+        Some(true) => {}
+    }
+    match o.ok(&url, &sha, &d) {
+        None => return fallback("outdated-odd"),
+        Some(false) => return die_j(json, "not_allowed", &cat(&[base(&d), " 的 third_party.lock 裡 ".as_bytes(), name, " 的網址或 commit 不能用（以 - 開頭，或主機不在允許的清單）".as_bytes()]), b""),
+        Some(true) => {}
+    }
+    let now = o.remote(&url, &rf);
+    if now.is_empty() {
+        return die_j(json, "unreachable", &cat(&["連不到 ".as_bytes(), &url_id(&url)]), b"");
+    }
+    let c = cat(&[&sh::pb(&conf), b"/cache/outdated"]);
+    let g = cat(&[&c, b"/", crate::list::cksum(&url).0.to_string().as_bytes()]);
+    let tnow = std::time::SystemTime::now();
+    if let Ok(r) = std::fs::read_dir(bp(&c)) {
+        // find C -mindepth 1 -maxdepth 1 -mmin +COLLECT_KEEP -exec rm -rf {} +
+        for e in r.filter_map(|e| e.ok()) {
+            if std::fs::symlink_metadata(e.path()).and_then(|m| m.modified()).is_ok_and(|t| tnow.duration_since(t).is_ok_and(|x| x.as_secs_f64() > 3600.0)) {
+                crate::collect::rm_rf(&sh::pb(&e.path()));
+            }
+        }
+    }
+    let gs = bp(&g).into_os_string();
+    let gs = gs.as_os_str();
+    let run = |safe: bool, a: &[&std::ffi::OsStr]| -> Option<std::process::Output> {
+        if safe {
+            o.git(a)
+        } else {
+            Command::new("git").args(a).stdin(Stdio::null()).output().ok()
+        }
+    };
+    let ok = |x: Option<std::process::Output>| x.is_some_and(|x| x.status.success());
+    let quiet = |a: &[&str]| Command::new("git").args(a).stderr(Stdio::inherit()).stdout(Stdio::null()).status().is_ok_and(|s| s.success());
+    if !crate::collect::is_dir(&g) {
+        let gx = gs.to_str().map(|s| s.to_owned());
+        let made = std::fs::create_dir_all(bp(&c)).is_ok()
+            && gx.as_deref().is_some_and(|gx| {
+                quiet(&["init", "-q", "--bare", gx])
+                    && Command::new("git").arg("-C").arg(gx).args(["remote", "add", "origin"]).arg(bp(&url)).status().is_ok_and(|s| s.success())
+                    && quiet(&["-C", gx, "config", "core.repositoryformatversion", "1"])
+                    && quiet(&["-C", gx, "config", "extensions.partialClone", "origin"])
+                    && quiet(&["-C", gx, "config", "remote.origin.promisor", "true"])
+                    && quiet(&["-C", gx, "config", "remote.origin.partialclonefilter", "blob:none"])
+            });
+        if !made {
+            crate::collect::rm_rf(&g);
+            return die_j(json, "error", &cat(&["沒辦法在 ".as_bytes(), &c, " 開暫存的 repo".as_bytes()]), b"");
+        }
+    }
+    let _ = std::fs::File::open(bp(&g)).and_then(|x| x.set_times(std::fs::FileTimes::new().set_modified(tnow).set_accessed(tnow)));
+    let cm = |x: &[u8]| -> std::ffi::OsString { bp(&cat(&[x, b"^{commit}"])).into_os_string() };
+    let has = |x: &[u8]| ok(run(false, &["-C".as_ref(), gs, "cat-file".as_ref(), "-e".as_ref(), &cm(x)]));
+    let date = |x: &[u8], f: &str| run(false, &["-C".as_ref(), gs, "log".as_ref(), "-1".as_ref(), f.as_ref(), bp(x).as_os_str()]).map(|x| chomp(x.stdout)).unwrap_or_default();
+    if !(has(&sha) && has(&now)) {
+        let (ps, pn) = (bp(&sha), bp(&now));
+        let fetch = ["-C".as_ref(), gs, "fetch".as_ref(), "-q".as_ref(), "--no-tags".as_ref(), "--depth=1".as_ref(), "--filter=blob:none".as_ref(), "origin".as_ref(), ps.as_os_str(), pn.as_os_str()];
+        if !ok(run(true, &fetch)) {
+            return die_j(json, "unreachable", &cat(&["從 ".as_bytes(), &url_id(&url), " 抓不到這兩個版本".as_bytes()]), b"");
+        }
+        let since = date(&sha, "--format=%ct");
+        if let Some(s) = std::str::from_utf8(&since).ok().and_then(|s| s.parse::<i64>().ok()) {
+            let sv = format!("--shallow-since={}", s - 86400);
+            run(true, &["-C".as_ref(), gs, "fetch".as_ref(), "-q".as_ref(), "--no-tags".as_ref(), "--filter=blob:none".as_ref(), sv.as_ref(), "origin".as_ref(), bp(&now).as_os_str()]);
+        }
+    }
+    let p = path.strip_prefix(b"./").unwrap_or(&path);
+    let p: &[u8] = if p == b"." { b"" } else { p };
+    let rel = bp(&cat(&[b"--relative=", p])).into_os_string();
+    let lic = o.lic(gs, &sha) != o.lic(gs, &now);
+    let diff_args = |extra: &[&std::ffi::OsStr]| -> Vec<std::ffi::OsString> {
+        let mut v: Vec<std::ffi::OsString> = vec!["-C".into(), gs.to_owned(), "-c".into(), "core.quotePath=false".into(), "diff".into(), "--no-renames".into()];
+        v.extend(extra.iter().map(|x| x.to_os_string()));
+        if !p.is_empty() {
+            v.push(rel.clone());
+        }
+        v.push(bp(&sha).into_os_string());
+        v.push(bp(&now).into_os_string());
+        v
+    };
+    let say_on = env("QUIET").is_empty();
+    if !file.is_empty() {
+        if cat(&[b"/", file, b"/"]).windows(4).any(|w| w == b"/../") {
+            return die_j(json, "error", "--file 不能有 ..".as_bytes(), b"");
+        }
+        let mut a = diff_args(&["--no-color".as_ref()]);
+        a.push("--".into());
+        a.push(bp(&if p.is_empty() { file.to_vec() } else { cat(&[p, b"/", file]) }).into_os_string());
+        let a: Vec<&std::ffi::OsStr> = a.iter().map(|x| x.as_os_str()).collect();
+        let mut out = run(true, &a).map(|x| x.stdout).unwrap_or_default();
+        let cut = out.len() > OUTDATED_DIFF_MAX;
+        // (bash's ${#out} counts characters in its locale, $(…) drops NUL bytes: only ASCII is the same here)
+        if out.contains(&0) || (cut && !out.is_ascii()) || (json && !utf8(&out)) {
+            return fallback("outdated-odd");
+        }
+        out.truncate(OUTDATED_DIFF_MAX);
+        if !json {
+            put(false, &out);
+            if cut && say_on {
+                put(false, &cat(&["（太長，只印前 ".as_bytes(), OUTDATED_DIFF_MAX.to_string().as_bytes(), " 個字元）\n".as_bytes()]));
+            }
+            return 0;
+        }
+        let j = sh::json_s;
+        put(false, &cat(&[b"{\"kit\": ", &j(&ver), b", \"api\": ", &j(&api), b", \"name\": ", &j(name), b", \"file\": ", &j(file), b", \"commit\": ", &j(&sha), b", \"now\": ", &j(&now), b", \"diff\": ", &j(&out), b", \"diff_cut\": ", if cut { b"true" } else { b"false" }, b"}\n"]));
+        return 0;
+    }
+    let (range, pp) = (bp(&cat(&[&sha, b"..", &now])).into_os_string(), bp(p).into_os_string());
+    let mut lg: Vec<&std::ffi::OsStr> = vec!["-C".as_ref(), gs, "log".as_ref(), "--no-merges".as_ref(), "-n".as_ref(), "100".as_ref(), "--format=%H%x09%cs%x09%s".as_ref(), &range, "--".as_ref()];
+    if !p.is_empty() {
+        lg.push(&pp);
+    }
+    let cs = chomp(run(false, &lg).map(|x| x.stdout).unwrap_or_default());
+    // the files: status from the trees alone, +/- lines from the contents (fetched now, only these files)
+    let ns = diff_args(&["--name-status".as_ref()]);
+    let ns = run(false, &ns.iter().map(|x| x.as_os_str()).collect::<Vec<_>>()).map(|x| x.stdout).unwrap_or_default();
+    let nm = diff_args(&["--numstat".as_ref()]);
+    let nm = run(true, &nm.iter().map(|x| x.as_os_str()).collect::<Vec<_>>()).map(|x| x.stdout).unwrap_or_default();
+    let tabs = |l: &[u8]| -> Vec<B> { l.split(|&c| c == b'\t').map(|x| x.to_vec()).collect() };
+    let fld = |f: &Vec<B>, i: usize| f.get(i).cloned().unwrap_or_default();
+    let (mut order, mut st, mut ad, mut rm) = (Vec::<B>::new(), std::collections::HashMap::new(), std::collections::HashMap::new(), std::collections::HashMap::new());
+    for l in sh::lines(&ns) {
+        let f = tabs(l);
+        let k = fld(&f, 1);
+        st.insert(k.clone(), fld(&f, 0).first().map(|&c| vec![c]).unwrap_or_default());
+        order.push(k);
+    }
+    for l in sh::lines(&nm) {
+        let f = tabs(l);
+        ad.insert(fld(&f, 2), fld(&f, 0));
+        rm.insert(fld(&f, 2), fld(&f, 1));
+    }
+    let mut fs = B::new();
+    for k in &order {
+        let dash = b"-".to_vec();
+        fs.extend_from_slice(&cat(&[&st[k], b"\t", ad.get(k).unwrap_or(&dash), b"\t", rm.get(k).unwrap_or(&dash), b"\t", k, b"\n"]));
+    }
+    let fs = chomp(fs);
+    let csl: Vec<Vec<B>> = if cs.is_empty() { Vec::new() } else { cs.split(|&c| c == b'\n').map(tabs).collect() };
+    let fsl: Vec<Vec<B>> = if fs.is_empty() { Vec::new() } else { fs.split(|&c| c == b'\n').map(tabs).collect() };
+    let mut out = B::new();
+    if !json {
+        let sy = |out: &mut B, m: &[u8]| {
+            if say_on {
+                out.extend_from_slice(&cat(&[m, b"\n"]));
+            }
+        };
+        sy(&mut out, &cat(&[name, "：".as_bytes(), &date(&sha, "--format=%cs"), " 的版本（".as_bytes(), short12(&sha), "）→ 原作者 ".as_bytes(), &date(&now, "--format=%cs"), "（".as_bytes(), short12(&now), "）".as_bytes()]));
+        for f in &csl {
+            let h = fld(f, 0);
+            out.extend_from_slice(&cat(&[b"  ", &fld(f, 1), b"  ", &h[..h.len().min(7)], b"  ", &fld(f, 2), b"\n"]));
+        }
+        for f in &fsl {
+            out.extend_from_slice(&cat(&[b"  ", &fld(f, 0), b"  +", &fld(f, 1), b" -", &fld(f, 2), b"  ", &fld(f, 3), b"\n"]));
+        }
+        if lic {
+            sy(&mut out, "  原作者的授權檔也改了".as_bytes());
+        }
+        if cs.is_empty() && fs.is_empty() && !lic {
+            sy(&mut out, "  這個資料夾沒有改".as_bytes());
+        }
+        sy(&mut out, &cat(&["看一個檔：kit outdated --diff ".as_bytes(), name, " --file <檔案>；要收新版：kit collect ".as_bytes(), name, b" --to ", base(&d)]));
+        put(false, &out);
+        return 0;
+    }
+    let j = sh::json_s;
+    out.extend_from_slice(&cat(&[
+        b"{\"kit\": ", &j(&ver), b", \"api\": ", &j(&api), b", \"source\": ", &j(base(&d)), b", \"name\": ", &j(name), b", \"url\": ", &j(&url), b", \"path\": ", &j(&path),
+        b", \"ref\": ", &j(&rf), b", \"commit\": ", &j(&sha), b", \"commit_date\": ", &j(&date(&sha, "--format=%cs")), b", \"now\": ", &j(&now),
+        b", \"now_date\": ", &j(&date(&now, "--format=%cs")), b", \"license\": ", if lic { b"true" } else { b"false" }, b",\n \"commits\": [",
+    ]));
+    let mut n = 0;
+    for f in csl.iter().filter(|f| f.len() >= 3) {
+        out.extend_from_slice(&cat(&[if n > 0 { b"," } else { b"" }, b"\n  {\"commit\": ", &awk_j(&f[0]), b", \"date\": ", &awk_j(&f[1]), b", \"subject\": ", &awk_j(&f[2]), b"}"]));
+        n += 1;
+    }
+    out.extend_from_slice(b"],\n \"files\": [");
+    let k = |v: &[u8]| -> B { if !v.is_empty() && v.iter().all(|c| c.is_ascii_digit()) { v.to_vec() } else { b"null".to_vec() } };
+    let mut n = 0;
+    for f in fsl.iter().filter(|f| f.len() >= 4) {
+        out.extend_from_slice(&cat(&[if n > 0 { b"," } else { b"" }, b"\n  {\"path\": ", &awk_j(&f[3]), b", \"status\": ", &awk_j(&f[0]), b", \"added\": ", &k(&f[1]), b", \"removed\": ", &k(&f[2]), b"}"]));
+        n += 1;
+    }
+    out.extend_from_slice(b"]}\n");
     put(false, &out);
     0
 }

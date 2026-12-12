@@ -1195,7 +1195,227 @@ foo：2026-12-08 的版本（7461cfb740a3）→ 原作者 2026-12-08（fa90adb20
 > d conf/cache/outdated
 > d conf/cache/outdated/@OUTD@
 
-@@gold side.117 505
+@@gold side.117 520
+{"kit": "@VER@", "api": "1.69", "source": "team", "name": "foo", "url": "file://@T@/gstate/up", "path": "skills/foo", "ref": "", "commit": "7461cfb740a38c240d6c5e639d0fda50425adcdf", "commit_date": "2026-12-08", "now": "fa90adb20120d16f34da2c062f47131ec1c0cc01", "now_date": "2026-12-08", "license": false,
+ "commits": [
+  {"commit": "fa90adb20120d16f34da2c062f47131ec1c0cc01", "date": "2026-12-08", "subject": "v2"}],
+ "files": [
+  {"path": "SKILL.md", "status": "M", "added": 1, "removed": 0}]}
+
+@@err
+
+@@rc 0
+@@state
+
+@@gold side.118 138
+diff --git a/SKILL.md b/SKILL.md
+index 626799f..2139d8b 100644
+--- a/SKILL.md
++++ b/SKILL.md
+@@ -1 +1,2 @@
+ v1
++v2
+
+@@err
+
+@@rc 0
+@@state
+
+@@gold side.119 369
+{"kit": "@VER@", "api": "1.69", "name": "foo", "file": "SKILL.md", "commit": "7461cfb740a38c240d6c5e639d0fda50425adcdf", "now": "fa90adb20120d16f34da2c062f47131ec1c0cc01", "diff": "diff --git a/SKILL.md b/SKILL.md\x5Cnindex 626799f..2139d8b 100644\x5Cn--- a/SKILL.md\x5Cn+++ b/SKILL.md\x5Cn@@ -1 +1,2 @@\x5Cn v1\x5Cn+v2\x5Cn", "diff_cut": false}
+
+@@err
+
+@@rc 0
+@@state
+
+@@gold side.120 323
+whole：2026-12-08 的版本（7461cfb740a3）→ 原作者 2026-12-08（fa90adb20120）
+  2026-12-08  fa90adb  v2
+  2026-12-08  41a7106  notes
+  A  +1 -0  notes.txt
+  M  +1 -0  skills/foo/SKILL.md
+看一個檔：kit outdated --diff whole --file <檔案>；要收新版：kit collect whole --to team
+
+@@err
+
+@@rc 0
+@@state
+
+@@gold side.121 690
+{"kit": "@VER@", "api": "1.69", "source": "team", "name": "whole", "url": "file://@T@/gstate/up", "path": ".", "ref": "", "commit": "7461cfb740a38c240d6c5e639d0fda50425adcdf", "commit_date": "2026-12-08", "now": "fa90adb20120d16f34da2c062f47131ec1c0cc01", "now_date": "2026-12-08", "license": false,
+ "commits": [
+  {"commit": "fa90adb20120d16f34da2c062f47131ec1c0cc01", "date": "2026-12-08", "subject": "v2"},
+  {"commit": "41a7106ca7053a9e47352a72fab0748e046552a0", "date": "2026-12-08", "subject": "notes"}],
+ "files": [
+  {"path": "notes.txt", "status": "A", "added": 1, "removed": 0},
+  {"path": "skills/foo/SKILL.md", "status": "M", "added": 1, "removed": 0}]}
+
+@@err
+
+@@rc 0
+@@state
+
+@@gold side.122 383
+{"kit": "@VER@", "api": "1.69", "name": "whole", "file": "notes.txt", "commit": "7461cfb740a38c240d6c5e639d0fda50425adcdf", "now": "fa90adb20120d16f34da2c062f47131ec1c0cc01", "diff": "diff --git a/notes.txt b/notes.txt\x5Cnnew file mode 100644\x5Cnindex 0000000..8ba3a16\x5Cn--- /dev/null\x5Cn+++ b/notes.txt\x5Cn@@ -0,0 +1 @@\x5Cn+n\x5Cn", "diff_cut": false}
+
+@@err
+
+@@rc 0
+@@state
+
+@@gold side.123 368
+{"kit": "@VER@", "api": "1.69", "source": "team", "name": "tagged", "url": "file://@T@/gstate/up", "path": "skills/foo", "ref": "v1tag", "commit": "7461cfb740a38c240d6c5e639d0fda50425adcdf", "commit_date": "2026-12-08", "now": "7461cfb740a38c240d6c5e639d0fda50425adcdf", "now_date": "2026-12-08", "license": false,
+ "commits": [],
+ "files": []}
+
+@@err
+
+@@rc 0
+@@state
+
+@@gold side.124 235
+bar：2026-12-08 的版本（7461cfb740a3）→ 原作者 2026-12-08（fa90adb20120）
+  這個資料夾沒有改
+看一個檔：kit outdated --diff bar --file <檔案>；要收新版：kit collect bar --to team
+
+@@err
+
+@@rc 0
+@@state
+
+@@gold side.125 521
+{"kit": "@VER@", "api": "1.69", "source": "team", "name": "last", "url": "file://@T@/gstate/up", "path": "skills/foo", "ref": "", "commit": "7461cfb740a38c240d6c5e639d0fda50425adcdf", "commit_date": "2026-12-08", "now": "fa90adb20120d16f34da2c062f47131ec1c0cc01", "now_date": "2026-12-08", "license": false,
+ "commits": [
+  {"commit": "fa90adb20120d16f34da2c062f47131ec1c0cc01", "date": "2026-12-08", "subject": "v2"}],
+ "files": [
+  {"path": "SKILL.md", "status": "M", "added": 1, "removed": 0}]}
+
+@@err
+
+@@rc 0
+@@state
+
+@@gold side.126 70
+  2026-12-08  fa90adb  v2
+  M  +1 -0  SKILL.md
+
+@@err
+
+@@rc 0
+@@state
+
+@@gold side.127 255
+foo：2026-12-08 的版本（7461cfb740a3）→ 原作者 2026-12-08（fa90adb20120）
+  2026-12-08  fa90adb  v2
+  M  +1 -0  SKILL.md
+看一個檔：kit outdated --diff foo --file <檔案>；要收新版：kit collect foo --to team
+
+@@err
+
+@@rc 0
+@@state
+
+@@gold side.128 250
+x：2026-12-08 的版本（7461cfb740a3）→ 原作者 2026-12-08（fa90adb20120）
+  2026-12-08  fa90adb  v2
+  M  +1 -0  SKILL.md
+看一個檔：kit outdated --diff x --file <檔案>；要收新版：kit collect x --to plain
+
+@@err
+
+@@rc 0
+@@state
+
+@@gold side.129 199
+{"error": {"code": "not_found", "message": "沒有收過 foo（來源的 third_party.lock 裡沒有它）"}}
+
+@@err
+kit: 沒有收過 foo（來源的 third_party.lock 裡沒有它）
+
+@@rc 1
+@@state
+
+@@gold side.130 191
+{"error": {"code": "no_source", "message": "找不到 --to nosuch（要是來源名字或資料夾）"}}
+
+@@err
+kit: 找不到 --to nosuch（要是來源名字或資料夾）
+
+@@rc 1
+@@state
+
+@@gold side.131 93
+
+@@err
+kit: 沒有收過 nosuch（來源的 third_party.lock 裡沒有它）
+
+@@rc 1
+@@state
+
+@@gold side.132 290
+{"error": {"code": "not_found", "message": "沒有收過 foo（來源的 third_party.lock 裡沒有它）"}}
+
+@@err
+kit: 沒有收過 foo（來源的 third_party.lock 裡沒有它）
+
+@@rc 1
+@@state
+5d4
+< f conf/machine.yaml 1368015d648592bdfdde6db778143293805bc1d577da632e3e0135dbad8ddc4c
+
+@@gold side.133 185
+{"error": {"code": "not_allowed", "message": "example.com/x/y 已經不在 team 的 collect_sources"}}
+
+@@err
+kit: example.com/x/y 已經不在 team 的 collect_sources
+
+@@rc 1
+@@state
+
+@@gold side.134 144
+
+@@err
+kit: team 的 third_party.lock 裡 evil 的網址或 commit 不能用（以 - 開頭，或主機不在允許的清單）
+
+@@rc 1
+@@state
+
+@@gold side.135 139
+{"error": {"code": "unreachable", "message": "連不到 @T@/gstate/nothere/x"}}
+
+@@err
+kit: 連不到 @T@/gstate/nothere/x
+
+@@rc 1
+@@state
+
+@@gold side.136 52
+
+@@err
+kit: 連不到 @T@/gstate/up
+
+@@rc 1
+@@state
+
+@@gold side.137 111
+{"error": {"code": "error", "message": "--file 不能有 .."}}
+
+@@err
+kit: --file 不能有 ..
+
+@@rc 1
+@@state
+
+@@gold side.138 54
+
+@@err
+kit: --file 後面要接檔案
+
+@@rc 1
+@@state
+
+@@gold side.139 505
  N rule:a
  N rule:cn
  N rule:fr
@@ -1235,7 +1455,7 @@ foo：2026-12-08 的版本（7461cfb740a3）→ 原作者 2026-12-08（fa90adb20
 @@rc 0
 @@state
 
-@@gold side.118 172
+@@gold side.140 172
 
 @@err
 kit: 還沒設定：先打  kit init <網址或資料夾>
@@ -1245,7 +1465,7 @@ kit: 還沒設定：先打  kit init <網址或資料夾>
 5d4
 < f conf/machine.yaml 1368015d648592bdfdde6db778143293805bc1d577da632e3e0135dbad8ddc4c
 
-@@gold side.119 397
+@@gold side.141 397
 frob     1.2.3        brew install frob
 plainv   （沒有） python3 -m pip install --user --only-binary=:all: plainv-pkg
 twol     3.4.5        （這台沒有可以用的安裝方式）
@@ -1259,7 +1479,7 @@ python   3.11.2       brew install python
 @@rc 0
 @@state
 
-@@gold side.120 397
+@@gold side.142 397
 frob     1.2.3        brew install frob
 plainv   （沒有） python3 -m pip install --user --only-binary=:all: plainv-pkg
 twol     3.4.5        （這台沒有可以用的安裝方式）
@@ -1273,7 +1493,7 @@ python   3.11.2       brew install python
 @@rc 0
 @@state
 
-@@gold side.121 478
+@@gold side.143 478
 frob     1.2.3        （這台沒有可以用的安裝方式）
 plainv   （沒有） （這台沒有可以用的安裝方式）
 twol     3.4.5        （這台沒有可以用的安裝方式）
@@ -1287,7 +1507,7 @@ python   3.11.2       （這台沒有可以用的安裝方式）
 @@rc 0
 @@state
 
-@@gold side.122 235
+@@gold side.144 235
 git      2.40.1       brew install git
 node     22.1.0       brew install node
 python   3.11.2       brew install python
@@ -1299,7 +1519,7 @@ python   3.11.2       brew install python
 5d4
 < f conf/machine.yaml 1368015d648592bdfdde6db778143293805bc1d577da632e3e0135dbad8ddc4c
 
-@@gold side.123 607
+@@gold side.145 607
 frob     1.2.3        brew install frob
 nulv     （沒有） （這台沒有可以用的安裝方式）
 plainv   （沒有） python3 -m pip install --user --only-binary=:all: plainv-pkg
