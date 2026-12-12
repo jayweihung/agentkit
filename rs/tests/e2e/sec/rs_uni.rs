@@ -358,7 +358,6 @@ pub fn run(c: &mut Ctx) {
         return c.skip("kit uninstall by kit-rs against bash's kept output: Linux's and macOS'");
     }
     umask022();
-    as_umask022(&c.dir());
     let mut g = Gold::new(c, "rs-uni");
     if g.file.is_none() {
         return c.skip("no gold for this OS in tests/gold/rs-uni");

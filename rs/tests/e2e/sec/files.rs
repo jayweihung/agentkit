@@ -4,7 +4,7 @@
 #[path = "../jdoc.rs"]
 mod jdoc;
 use crate::ctx::Ctx;
-use jdoc::{kit_err, kit_sh, kit_sh_out, J};
+use jdoc::{kit_err, J};
 use std::path::Path;
 
 fn s(p: &Path) -> String {
@@ -133,11 +133,11 @@ fn tail_bytes(f: &str, n: usize) -> usize {
 /// (omp's log: bash's, rs-todo [files-other], through unix/kit)
 fn kf(t: &Ctx, a: &[&str]) -> crate::ctx::Out {
     let a = [&["files"], a].concat();
-    if omp(&a) { kit_sh_out(t, &a) } else { t.kit_out(&a) }
+    if omp(&a) { t.kit_out(&a) } else { t.kit_out(&a) }
 }
 fn ku(t: &Ctx, a: &[&str]) -> crate::ctx::Out {
     let a = [&["used"], a].concat();
-    if omp(&a) { kit_sh_out(t, &a) } else { t.kit_out(&a) }
+    if omp(&a) { t.kit_out(&a) } else { t.kit_out(&a) }
 }
 fn omp(a: &[&str]) -> bool {
     !cfg!(windows) && a.windows(2).any(|w| w[0] == "--tool" && (w[1] == "omp" || w[1] == "pi"))
@@ -328,7 +328,7 @@ fn unix(t: &mut Ctx) {
     t.w(&pf.join("odd/q\"u\\o é.txt"), "x");
     t.w(&oz.join("s10.jsonl"), format!("{{\"type\":\"session\",\"version\":3,\"id\":\"s10\",\"cwd\":\"{p}/odd\"}}\n{}\n", r#"{"type":"message","message":{"role":"assistant","content":[{"type":"toolCall","id":"1","name":"edit","arguments":{"path":"q\"u\\o é.txt"}}]}}"#));
     let o = kf(t, &["--pid", "1", "--tool", "omp", "--dir", &format!("{p}/odd"), "--json"]);
-    let f0 = J::parse(o.text()).and_then(|j| j.at(&["files", "0", "path"]).and_then(J::s).map(String::from));
+    let f0 = J::parse(o.text()).and_then(|j| j.at(&["files", "0", "path"]).and_then(J::str).map(String::from));
     t.check("files: a path with a quote, a backslash, not ASCII: valid JSON, the path as it is", f0.as_deref() == Some(&format!("{p}/odd/q\"u\\o é.txt")), &[&o]);
     // turns: what was touched after each message the person sent (Claude: the main transcript's; its sub-agents' by time)
     let ptd = pf.join("turns");
@@ -354,7 +354,7 @@ fn unix(t: &mut Ctx) {
         !["SECRET", "\"n\": 5", "sub prompt", "model", "Request"].iter().any(|x| o.has(x)),
         &[&o],
     );
-    let texts = J::parse(o.text()).map(|j| j.get("turns").map(|t| t.arr().iter().map(|x| x.get("text").and_then(J::s).unwrap_or("").to_string()).collect::<Vec<_>>().join("|")).unwrap_or_default());
+    let texts = J::parse(o.text()).map(|j| j.get("turns").map(|t| t.arr().iter().map(|x| x.get("text").and_then(J::str).unwrap_or("").to_string()).collect::<Vec<_>>().join("|")).unwrap_or_default());
     t.check(
         "files turns: text: system-reminder skipped, white space one space, control characters out, <hc from> -> hc X：, 30 characters (+ …), valid JSON",
         texts.as_deref() == Some("line1 line2 end 第一第二第三第四第五第六第七…|hc home/t1p：一二三四五六七八九十一二三四五六七八…|第一個 問題 請看 \"q\" 和 \\ 這個|"),
@@ -405,7 +405,7 @@ fn unix(t: &mut Ctx) {
         let tt = j.get("turns")?.arr();
         let (a, z) = (tt.first()?, tt.last()?);
         let fs = a.get("files")?.arr();
-        let base = |f: &J| f.get("path").and_then(J::s).and_then(|p| p.rsplit_once('/')).map(|x| x.1.to_string()).unwrap_or_default();
+        let base = |f: &J| f.get("path").and_then(J::str).and_then(|p| p.rsplit_once('/')).map(|x| x.1.to_string()).unwrap_or_default();
         let num = |x: &J| x.get("n").map(J::compact).unwrap_or_default();
         Some(format!(
             "{} {} {} {} {} {} {} {}",
@@ -415,8 +415,8 @@ fn unix(t: &mut Ctx) {
             fs.len(),
             base(fs.first()?),
             base(fs.last()?),
-            if a.get("at").and_then(J::s) == Some("") { "True" } else { "False" },
-            tt.get(1)?.get("text").and_then(J::s)?
+            if a.get("at").and_then(J::str) == Some("") { "True" } else { "False" },
+            tt.get(1)?.get("text").and_then(J::str)?
         ))
     });
     t.check("files turns: at most 30 turns (the newest), 50 files each (the newest); no time in the log: at \"\"", got.as_deref() == Some("30 36 7 50 w55.txt w6.txt True m35"), &[&o]);
@@ -512,7 +512,7 @@ fn unix(t: &mut Ctx) {
         o.text() == format!("{{\"tool\": \"omp\", \"log\": \"{osu}\", \"dir\": \"{ou}\", \"turn\": 2, \"skills\": [{{\"name\": \"bar\", \"count\": 1, \"turn\": 1}}, {{\"name\": \"foo\", \"count\": 2, \"turn\": 1}}], \"mcp\": [{{\"name\": \"other\", \"count\": 1, \"turn\": 2}}, {{\"name\": \"my.srv\", \"count\": 1, \"turn\": 2}}, {{\"name\": \"kit-ping\", \"count\": 1, \"turn\": 2}}]}}"),
         &[&o],
     );
-    let (o, o2) = (ku(t, &["--pid", "1", "--tool", "claude", "--dir", &ds, "--json"]), kit_sh(t, &["used", "--pid", "1", "--tool", "omp", "--dir", &mt]));
+    let (o, o2) = (ku(t, &["--pid", "1", "--tool", "claude", "--dir", &ds, "--json"]), t.kit(&["used", "--pid", "1", "--tool", "omp", "--dir", &mt]));
     t.check(
         "used: no log -> a note; nothing used -> says so",
         o.text() == format!("{{\"tool\": \"claude\", \"log\": \"\", \"dir\": \"{ds}\", \"turn\": 0, \"skills\": [], \"mcp\": [], \"note\": \"找不到這個 Claude 的對話紀錄（~/.claude/projects）\"}}") && o2.text() == "kit: 這次對話還沒用到 skill 或 MCP",

@@ -245,7 +245,7 @@ kit: 任務 #1 沒有這張截圖：1-say-x.png";
     t.env("AGENTKIT_CONFIG", ss.join("far"));
     t.env("HC_TERMINAL_ID", "t5");
     t.env("FARK", t.kit_rs());
-    path_first(t, &fs);
+    t.path_first(&[&fs]);
     let mut b = Buf::default();
     b.o(&t.kit(&["task", "act", "1", "2", "done", "--proof", "看了 /etc/hosts", "--shot", &im("a b.png")]));
     b.o(&t.kit(&["task", "say", "1", "遠端的圖", "--shot", &im("c.GIF")]));

@@ -920,7 +920,7 @@ fn ps(t: &mut Ctx, x: &Tk) {
     let p = [x.fhc.join("bin"), t.bin(), t.fakes()].into_iter().chain(std::env::split_paths(&sys)).chain([hx.clone()]);
     t.env("PATH", std::env::join_paths(p).unwrap_or_default()); // ($withHc, then the folder with hc.exe)
     tko(t, &["say", "1", "PATH 的順序", "--json"]);
-    path_back(t);
+    t.path_reset();
     let l = t.hc_log();
     t.check("task say: the first PATH folder's hc (a hc.cmd) before a hc.exe in a later one", l.len() > n0 && l.join("\n").contains("PATH 的順序"), &[&l.join("\n")]);
     let n = t.hc_log().len();
@@ -1109,13 +1109,13 @@ fn ps(t: &mut Ctx, x: &Tk) {
     let j = status(t);
     let p = j.at("pending").find_s("id", "s1").clone();
     let o1 = t.kit(&["pending"]);
-    let r2 = tko(t, &["pending", "answer", "s1", "買", "--json"]);
+    let r2 = t.kit_out(&["pending", "answer", "s1", "買", "--json"]);
     t.check(
         "pending add --sign: a TAB sign line, sign true in status --json (before fyi, last), said in the list; no --sig: need-sig, kept",
         has(&pf, "\n\tsign\n") && p.at("sign").t() && keys(&p).ends_with(",task,sign,fyi,say,in,blocking,default,auto_at,pages,steps,check,check_result,then,task_title,task_channel,no_task") && o1.has("  要按指紋簽（手機或 Mac）") && r2.rc != 0 && code(&r2) == "need-sig" && pf.exists(),
         &[&o1, &r2],
     );
-    let r1 = tko(t, &["pending", "sign-message", "s1", " 買 ", "--at", "1765000000", "--host", "mac1", "--json"]);
+    let r1 = t.kit_out(&["pending", "sign-message", "s1", " 買 ", "--at", "1765000000", "--host", "mac1", "--json"]);
     let j1 = jp(&r1);
     t.check(
         "pending sign-message (kit api 1.35): the message herdr-sign signs, the time and host it was built with; the item kept",
@@ -1124,11 +1124,11 @@ fn ps(t: &mut Ctx, x: &Tk) {
     );
     let h = t.home();
     t.w(&h.join(".config/herdr-app/sign/pub.txt"), format!("{spub}\n"));
-    let r1 = tko(t, &["pending", "answer", "s1", "不買", "--sig", ssig, "--at", "1765000000", "--host", "mac1", "--json"]);
-    let r3 = tko(t, &["pending", "answer", "s1", "買", "--at", "1765000000", "--json"]);
-    let r2 = tko(t, &["pending", "answer", "s1", "買", "--sig", ssig, "--at", "1765000000", "--host", "mac1", "--json"]); // (no root-pinned key here: no-pub, #177)
+    let r1 = t.kit_out(&["pending", "answer", "s1", "不買", "--sig", ssig, "--at", "1765000000", "--host", "mac1", "--json"]);
+    let r3 = t.kit_out(&["pending", "answer", "s1", "買", "--at", "1765000000", "--json"]);
+    let r2 = t.kit_out(&["pending", "answer", "s1", "買", "--sig", ssig, "--at", "1765000000", "--host", "mac1", "--json"]); // (no root-pinned key here: no-pub, #177)
     let nw = now().to_string();
-    let r4 = tko(t, &["pending", "answer", "s1", "買", "--sig", "AAAA", "--at", &nw, "--host", "mac1", "--json"]);
+    let r4 = t.kit_out(&["pending", "answer", "s1", "買", "--sig", "AAAA", "--at", &nw, "--host", "mac1", "--json"]);
     let n0 = has(&dl, "\ts1\t"); // (none of them kept)
     t.kit(&["pending", "done", "s1"]);
     t.w(&dl, format!("{}1765000000\ts1\t要你同意：買 100 股\t買\tmac1\t\t\t-\t{ssig}\tterminal\t\n", t.read(&dl))); // (what kit keeps for it: the lines decisions verify reads)
@@ -1139,13 +1139,13 @@ fn ps(t: &mut Ctx, x: &Tk) {
         (pn || (r1.rc != 0 && code(&r1) == "no-pub" && r2.rc != 0 && code(&r2) == "no-pub" && r4.rc != 0 && code(&r4) == "no-pub")) && r3.rc != 0 && code(&r3) == "usage" && !n0 && last.starts_with("1765000000\ts1\t要你同意：買 100 股\t買\tmac1\t") && last.ends_with(&format!("\t-\t{ssig}\tterminal\t")) && !pf.exists(),
         &[&r1, &r2, &r3, &r4, &last],
     );
-    let r1 = tko(t, &["decisions", "verify", "--pub", spub, "--json"]);
+    let r1 = t.kit_out(&["decisions", "verify", "--pub", spub, "--json"]);
     let o3 = t.kit(&["decisions", "verify"]);
     t.w(&dl, format!("{}{}\n1765000001\ts2\t要你同意：換金鑰\t好\tmac1\t\t\t-\t\n", t.read(&dl), last.replace("\t買\t", "\t不買\t")));
     let at_pub = format!("@{}", h.join(".config/herdr-app/sign/pub.txt").display());
-    let r2 = tko(t, &["decisions", "verify", "--pub", &at_pub, "--json"]);
+    let r2 = t.kit_out(&["decisions", "verify", "--pub", &at_pub, "--json"]);
     let o4 = t.kit(&["decisions", "verify", "--pub", spub]);
-    let r5 = tko(t, &["decisions", "verify", "--pub", "xyz", "--json"]);
+    let r5 = t.kit_out(&["decisions", "verify", "--pub", "xyz", "--json"]);
     let (j1, j2) = (jp(&r1), jp(&r2));
     let bad: Vec<String> = j2.at("bad").arr().iter().map(|b| format!("{}:{}:{}", b.at("id").s(), b.at("why").s(), b.at("answer").s())).collect();
     t.check(
@@ -1168,10 +1168,4 @@ fn ps(t: &mut Ctx, x: &Tk) {
             && code(&r5) == "usage",
         &[&r1, &o3, &r2, &o4, &r5],
     );
-}
-/// PATH back to ctx's (bin, fakes, then the runner's: the fake hc off)
-fn path_back(t: &mut Ctx) {
-    let sys = std::env::var_os("PATH").unwrap_or_default();
-    let p = [t.bin(), t.fakes()].into_iter().chain(std::env::split_paths(&sys));
-    t.env("PATH", std::env::join_paths(p).unwrap_or_default());
 }

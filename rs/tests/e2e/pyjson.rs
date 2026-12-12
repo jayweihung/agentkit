@@ -1,7 +1,8 @@
 //! JSON as the old sections read it (python3's json.load and json.dumps(sort_keys=True); PowerShell's regexes over kit's
-//! one-line items), for sections that compared that way (tools, versions, plugins, list-json). A section takes it with
-//! #[path = "../pyjson.rs"] mod pyjson;
+//! one-line items), for sections that compared that way (tools, versions, plugins, list-json; dir, files through jdoc.rs). A
+//! section takes it with #[path = "../pyjson.rs"] mod pyjson;
 #![allow(dead_code)]
+use std::path::Path;
 
 /// a JSON value, its objects' keys in kit's order
 #[derive(Clone, PartialEq, Debug)]
@@ -25,11 +26,19 @@ impl J {
         };
         one(text).or_else(|| text.find("\n{").and_then(|i| one(&text[i + 1..])))
     }
+    /// KEY of an object, or the N-th (from 0) of an array
     pub fn get(&self, k: &str) -> Option<&J> {
         match self {
-            J::Obj(v) => v.iter().find(|(x, _)| x == k).map(|(_, j)| j),
+            J::Obj(o) => o.iter().rev().find(|(x, _)| x == k).map(|(_, v)| v),
+            J::Arr(a) => a.get(k.parse::<usize>().ok()?),
             _ => None,
         }
+    }
+    pub fn at(&self, path: &[&str]) -> Option<&J> {
+        path.iter().try_fold(self, |j, k| j.get(k))
+    }
+    pub fn file(p: impl AsRef<Path>) -> Option<J> {
+        J::parse(std::fs::read_to_string(p).ok()?.trim_start_matches('\u{feff}'))
     }
     pub fn arr(&self) -> &[J] {
         match self {
@@ -84,6 +93,69 @@ impl J {
             J::Null => "null".into(),
             J::Str(s) => s.clone(),
             x => x.py(),
+        }
+    }
+    /// python's json.dumps of it (ensure_ascii; indent None: ", " and ": " between, else that many blanks a level)
+    pub fn py_ind(&self, indent: Option<usize>) -> String {
+        self.py_at(indent, 0)
+    }
+    fn py_at(&self, ind: Option<usize>, lv: usize) -> String {
+        let (open, sep, close) = match ind {
+            None => (String::new(), ", ".to_string(), String::new()),
+            Some(n) => (format!("\n{}", " ".repeat(n * (lv + 1))), format!(",\n{}", " ".repeat(n * (lv + 1))), format!("\n{}", " ".repeat(n * lv))),
+        };
+        match self {
+            J::Str(s) => {
+                let mut o = String::from("\"");
+                for c in s.chars() {
+                    match c {
+                        '"' => o.push_str("\\\""),
+                        '\\' => o.push_str("\\\\"),
+                        '\n' => o.push_str("\\n"),
+                        '\r' => o.push_str("\\r"),
+                        '\t' => o.push_str("\\t"),
+                        '\u{8}' => o.push_str("\\b"),
+                        '\u{c}' => o.push_str("\\f"),
+                        c if (c as u32) < 0x20 || (c as u32) > 0x7e => {
+                            let mut b = [0u16; 2];
+                            for u in c.encode_utf16(&mut b) {
+                                o.push_str(&format!("\\u{:04x}", u));
+                            }
+                        }
+                        c => o.push(c),
+                    }
+                }
+                o + "\""
+            }
+            J::Arr(a) if !a.is_empty() => format!("[{open}{}{close}]", a.iter().map(|v| v.py_at(ind, lv + 1)).collect::<Vec<_>>().join(&sep)),
+            J::Obj(o) if !o.is_empty() => format!("{{{open}{}{close}}}", o.iter().map(|(k, v)| format!("{}: {}", J::Str(k.clone()).py_at(ind, lv + 1), v.py_at(ind, lv + 1))).collect::<Vec<_>>().join(&sep)),
+            J::Arr(_) => "[]".into(),
+            J::Obj(_) => "{}".into(),
+            x => x.compact(),
+        }
+    }
+    /// the value as JSON without blanks between its parts (PowerShell's Flat of kit.ps1's JGet; a string's own blanks kept)
+    pub fn compact(&self) -> String {
+        match self {
+            J::Null => "null".into(),
+            J::Bool(b) => b.to_string(),
+            J::Num(n) => n.clone(),
+            J::Str(s) => {
+                let mut o = String::from("\"");
+                for c in s.chars() {
+                    match c {
+                        '"' => o.push_str("\\\""),
+                        '\\' => o.push_str("\\\\"),
+                        '\n' => o.push_str("\\n"),
+                        '\t' => o.push_str("\\t"),
+                        c if (c as u32) < 0x20 => o.push_str(&format!("\\u{:04x}", c as u32)),
+                        c => o.push(c),
+                    }
+                }
+                o + "\""
+            }
+            J::Arr(a) => format!("[{}]", a.iter().map(J::compact).collect::<Vec<_>>().join(",")),
+            J::Obj(o) => format!("{{{}}}", o.iter().map(|(k, v)| format!("{}:{}", J::Str(k.clone()).compact(), v.compact())).collect::<Vec<_>>().join(",")),
         }
     }
 }

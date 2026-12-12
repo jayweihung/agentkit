@@ -1,8 +1,6 @@
 //! kit 0.32.40: what the cells said was awkward in the kit's mechanisms (#152, 12/10): waits, wakes, long words, two sends
 //! (tests/sh/mech.sh; Linux and Mac only, as before). Its kit.ps1 steps (the same, kit.ps1 …) and the old bash's run again
 //! with a newer bash (unix/kit's KIT_REBASH) are gone with kit.ps1 and unix/kit.
-#[path = "../kit_sh.rs"]
-mod kit_sh;
 use crate::ctx::{json, json_keys, Ctx, Out};
 use std::collections::BTreeMap;
 
@@ -340,7 +338,7 @@ rc=1
     let h = t.kit_out(&["status", "--json", "--fields", "tasks", "--with", "patrol,mine", "--since-hash", ""]).json("hash");
     let o2 = t.kit_out(&["status", "--json", "--fields", "tasks", "--with", "patrol,mine", "--since-hash", &h]);
     // (through unix/kit, as before: kit-rs gives a wrong --with back to bash, tests/rs-todo.txt [status-usage])
-    let o3 = kit_sh::kit_sh(t, &["status", "--json", "--with", "nope"]);
+    let o3 = t.kit(&["status", "--json", "--with", "nope"]);
     back(&mut *t);
     let keys = json_keys(sw.text(), "");
     let whole = |s: &str| leaves(s).into_iter().collect::<BTreeMap<_, _>>();

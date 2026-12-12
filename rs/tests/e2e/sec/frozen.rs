@@ -1,6 +1,6 @@
-//! the repo's own files (tests/sh/frozen.sh): tests/sections.txt well formed, the files of rs/ with a line of their own used by
-//! main.rs alone, no conflict markers. (Its bash-frozen steps, no new cmd_ or Cmd- and a unix/kit change in Rust too: gone
-//! with unix/kit and kit.ps1.) Linux and Mac only, as before.
+//! the repo's own files (tests/sh/frozen.sh): unix/kit only starts kit-rs, tests/sections.txt well formed, the files of rs/ with
+//! a line of their own used by main.rs alone, no conflict markers. (Its bash-frozen step, no new cmd_ or Cmd-: gone with bash's
+//! kit and kit.ps1.) Linux and Mac only, as before.
 use crate::ctx::Ctx;
 use std::path::{Path, PathBuf};
 
@@ -25,6 +25,9 @@ pub fn run(t: &mut Ctx) {
         return t.skip("tests/sh only (Linux, Mac)");
     }
     let r = t.repo();
+    // ---------- unix/kit only starts kit-rs (#357): nothing of kit comes back into bash ----------
+    let n = t.read(r.join("unix/kit")).lines().filter(|l| !l.trim_start().is_empty() && !l.trim_start().starts_with('#')).count();
+    t.check(&format!("unix/kit only starts kit-rs: {n} lines of code (at most 60)"), n <= 60, &[]);
     let sec = t.read(&r.join("tests/sections.txt"));
     // ---------- tests/sections.txt: every line has its " : " (one left as "x :", its patterns on the next line: run.sh lost their
     // sections, run.ps1 -Changed stopped) ----------

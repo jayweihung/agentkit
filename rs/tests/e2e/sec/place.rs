@@ -2,8 +2,6 @@
 //! (tests/sh/place.sh, tests/ps/place.ps1)
 use crate::ctx::{json, Ctx};
 use std::path::Path;
-#[path = "../kit_sh.rs"]
-mod kit_sh;
 
 /// grep -v "^#" FILE, as $(…) has it (the new lines at the end gone)
 fn not_comments(t: &Ctx, f: &Path) -> String {
@@ -68,8 +66,7 @@ pub fn run(t: &mut Ctx) {
     let hp = w.join("helper");
     t.w(&hp.join(".agentkit"), "agent:gerrit\ntool:codex\nnot:mcp:gerrit\n");
     let a = ["rm", "--dir", &hp.to_string_lossy(), "rule", "gerrit-flow"];
-    // (Linux, Mac: through unix/kit, as before: kit-rs gives kit place's folder back to bash, tests/rs-todo.txt [addrm-odd])
-    if t.win() { t.kit(&a) } else { kit_sh::kit_sh(t, &a) };
+    t.kit(&a);
     let a = not_comments(t, &hp.join(".agentkit"));
     t.check(
         "rm --dir on such a folder: plain first, then the one taken out",

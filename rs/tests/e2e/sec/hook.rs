@@ -2,16 +2,9 @@
 //! background (tests/sh/hook.sh, tests/ps/hook.ps1).
 use super::codex::{toml, Tv};
 use crate::ctx::{Ctx, Out};
-#[path = "../kit_sh.rs"]
-mod kit_sh;
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
-/// kit run AGENT: through unix/kit on Linux and Mac, as before (kit-rs gives a run whose tool is not on PATH back to bash:
-/// tests/rs-todo.txt [open-odd])
-fn kr(t: &Ctx, a: &[&str]) -> Out {
-    if t.win() { t.kit(a) } else { kit_sh::kit_sh(t, a) }
-}
 fn jget(f: &Path, path: &str) -> Option<String> {
     let d = kit_rs::json::Doc::parse(&std::fs::read(f).ok()?).ok()?;
     d.get(path.as_bytes(), b"").map(|v| String::from_utf8_lossy(&v).trim_end_matches('\n').to_string())
@@ -132,7 +125,7 @@ pub fn run(t: &mut Ctx) {
 
     // ---------- run (dry run: show the claude command) ----------
     t.env("KIT_DRY_RUN", "1");
-    let o = kr(t, &["run", "gerrit", "--model", "sonnet"]);
+    let o = t.kit(&["run", "gerrit", "--model", "sonnet"]);
     let (l, tmp) = (lines(&o), tmp_of(&o));
     t.check("run passes --tools", l.contains(&"Read,Grep,Glob"), &[&o]);
     t.check("run passes deny", l.contains(&"mcp__gerrit__submit_change"), &[&o]);
@@ -148,7 +141,7 @@ pub fn run(t: &mut Ctx) {
     );
     let _ = std::fs::remove_dir_all(&tmp);
 
-    let o = kr(t, &["run", "gerrit", "--tool", "codex", "exec"]);
+    let o = t.kit(&["run", "gerrit", "--tool", "codex", "exec"]);
     let (l, tmp) = (lines(&o), tmp_of(&o));
     let (dev_i, srv) = (after(&o, "developer_instructions="), after(&o, "mcp_servers.gerrit="));
     if !t.win() {
@@ -171,7 +164,7 @@ pub fn run(t: &mut Ctx) {
         let cx = t.bin().join("codex");
         t.w(&cx, format!("#!/bin/sh\nprintf \"%s|%s\\n\" \"$KIT_CODEX_ONLY\" \"$KIT_CODEX_DENY\" > \"{}/cxenv\"\n", t.dir().display()));
         chmod(&cx, 0o755);
-        kr(t, &["run", "gerrit", "--tool", "codex"]);
+        t.kit(&["run", "gerrit", "--tool", "codex"]);
         let _ = std::fs::remove_file(&cx);
         t.env("KIT_DRY_RUN", "1");
         let e = t.read(&t.dir().join("cxenv"));
@@ -200,7 +193,7 @@ pub fn run(t: &mut Ctx) {
     t.check("codex run: warns tools.only, keeps user args", o.has("tools.only") && l.contains(&"exec"), &[&o]);
     let _ = std::fs::remove_dir_all(&tmp);
 
-    let o = kr(t, &["run", "gerrit", "--tool", "omp"]);
+    let o = t.kit(&["run", "gerrit", "--tool", "omp"]);
     let (l, tmp) = (lines(&o), tmp_of(&o));
     let sk = tmp.join("skills").to_string_lossy().into_owned();
     let sk = if t.win() { sk.replace('\\', "\\\\") } else { sk };

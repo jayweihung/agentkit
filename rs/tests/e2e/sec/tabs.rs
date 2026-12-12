@@ -4,9 +4,6 @@
 //! folder already has is left out. The sh side's steps (its "sh:" run; the "ps:" run was kit.ps1's) on Linux and macOS; the
 //! ps side's own (what Windows does its own way: no exec, the tool a .cmd, Windows' quoting) on Windows.
 use crate::ctx::{json_keys, Ctx, Out};
-#[path = "../kit_sh.rs"]
-mod kit_sh;
-use kit_sh::{kit_sh, kit_sh_out};
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
@@ -81,17 +78,11 @@ fn strs(x: &BTreeMap<String, String>, key: &str) -> Option<Vec<String>> {
 fn line(s: &str, l: &str) -> bool {
     s.split('\n').any(|x| x == l)
 }
-/// PATH: DIRS, then the section's bin, then the runner's PATH (what Ctx starts with); no DIRS: back to that
-fn path_pre(t: &mut Ctx, dirs: &[&Path]) {
-    let rest = std::env::var_os("PATH").unwrap_or_default();
-    let p = std::env::join_paths(dirs.iter().map(|d| d.to_path_buf()).chain([t.bin(), t.fakes()]).chain(std::env::split_paths(&rest))).unwrap_or_default();
-    t.env("PATH", p);
-}
 /// KIT_DRY_RUN=1 kit ARGS (Linux, Mac: through unix/kit, as before: kit-rs gives an open or run here back to bash,
 /// tests/rs-todo.txt [open-odd])
 fn dry(t: &mut Ctx, args: &[&str]) -> Out {
     t.env("KIT_DRY_RUN", "1");
-    let o = if t.win() { t.kit(args) } else { kit_sh(t, args) };
+    let o = t.kit(args);
     t.unenv("KIT_DRY_RUN");
     o
 }
@@ -163,7 +154,7 @@ pub fn run(t: &mut Ctx) {
         tb.join("t1/plugins/pa/.claude-plugin/plugin.json").is_file() && line(&tt(t, "t1"), "item\tplugin\tpa\ttab") && line(o.text(), "--plugin-dir") && line(o.text(), &tbs("t1/plugins/pa")) && a3.has("重開"),
         &[&a3, &o],
     );
-    let sj = kit_sh_out(t, &["tab", "show", "t1", "--json"]).text().to_string();
+    let sj = t.kit_out(&["tab", "show", "t1", "--json"]).text().to_string();
     let items: BTreeMap<(String, String), BTreeMap<String, String>> = objs(&sj, &["items"])
         .unwrap_or_default()
         .into_iter()
@@ -186,7 +177,7 @@ pub fn run(t: &mut Ctx) {
     );
     t.kit(&["add", "skill", "ta"]);
     dry(t, &["open", "claude", "--tab", "t1"]);
-    let sj2 = kit_sh_out(t, &["tab", "show", "t1", "--json"]).text().to_string();
+    let sj2 = t.kit_out(&["tab", "show", "t1", "--json"]).text().to_string();
     let below: Vec<String> = objs(&sj2, &["items"]).unwrap_or_default().iter().filter(|x| x.get("name").map(String::as_str) == Some("ta")).map(|x| x.get("below").cloned().unwrap_or_else(|| "<none>".into())).collect();
     t.check(
         &format!("{tag}: the account gets the tab's skill too: the tab leaves its copy out (hidden/), says so"),
@@ -240,9 +231,9 @@ pub fn run(t: &mut Ctx) {
             && tf("t1", "live").is_some_and(|v| matches!(v.as_str(), "false" | "null" | "0")),
         &[&lj],
     );
-    path_pre(t, &[fb.as_path()]);
-    kit_sh(t, &["open", "claude", "--tab", "t9", "--", "--resume", "x2"]);
-    path_pre(t, &[]);
+    t.path_first(&[fb.as_path()]);
+    t.kit(&["open", "claude", "--tab", "t9", "--", "--resume", "x2"]);
+    t.path_reset();
     let args = t.read(&fb.join("args"));
     let args = args.trim_end_matches('\n');
     let mut f3 = args.splitn(3, '|');
@@ -323,7 +314,7 @@ pub fn run(t: &mut Ctx) {
     t.unenv("KIT_TAB");
     let o3 = t.kit(&["tab", "bind", "hello"]);
     let o = dry(t, &["open", "claude", "--tab", "t1"]);
-    let bj = kit_sh_out(t, &["tab", "show", "t1", "--json"]).text().to_string();
+    let bj = t.kit_out(&["tab", "show", "t1", "--json"]).text().to_string();
     t.check(
         &format!("{tag}: tab bind: the agent in tab.tsv and show --json (no role); its memory the agent's, the tab's added (the agent's own kept)"),
         o1.rc == 0
@@ -353,13 +344,13 @@ pub fn run(t: &mut Ctx) {
     dry(t, &["open", "claude", "--tab", "t7"]);
     dry(t, &["open", "codex", "--tab", "t8"]);
     let res = |t: &mut Ctx, a: &[&str], tab: Option<&str>| -> Out {
-        path_pre(t, &[hd.as_path()]);
+        t.path_first(&[hd.as_path()]);
         if let Some(x) = tab {
             t.env("HC_TERMINAL_ID", x);
         }
         let o = if a.contains(&"--json") { t.kit_out(a) } else { t.kit(a) };
         t.unenv("HC_TERMINAL_ID");
-        path_pre(t, &[]);
+        t.path_reset();
         o
     };
     let o1 = res(t, &["tab", "resume", "t7", "--json"], None);
@@ -471,10 +462,10 @@ fn win(t: &mut Ctx) {
     let sl = |x: &str| x.replace('/', "\\");
     let tbs = |x: &str| sl(&tb.join(x).display().to_string());
     t.cd(&wk);
-    path_pre(t, &[fb.as_path()]);
+    t.path_first(&[fb.as_path()]);
     t.env("MYTAB", "t1");
     let o = t.kit(&["open", "claude", "--agent", "hello", "--tab-env", "MYTAB", "--", "--resume", "x1"]);
-    path_pre(t, &[]);
+    t.path_reset();
     t.unenv("MYTAB");
     let ar = t.read(&fb.join("args"));
     let a: Vec<&str> = ar.split('\n').collect();
@@ -541,11 +532,11 @@ fn win(t: &mut Ctx) {
     );
     t.w(&fh.join("bin/hc.cmd"), format!("@\"{}\" -NoProfile -ExecutionPolicy Bypass -File \"{fhs}\\fake.ps1\" %*\r\n", ps.display()));
     t.w(&tb.join("t2/tab.tsv"), format!("tool\tclaude\nsession\tabc-1\ndir\t{}\n", dq.display()));
-    path_pre(t, &[fh.join("bin").as_path()]);
+    t.path_first(&[fh.join("bin").as_path()]);
     t.env("HC_TERMINAL_ID", "t99");
     let o = t.kit(&["tab", "resume", "t2"]);
     t.unenv("HC_TERMINAL_ID");
-    path_pre(t, &[]);
+    t.path_reset();
     let (s2, f2) = (t.read(&fh.join("sent")), t.read(&fh.join("from")));
     let q: String = dq.display().to_string().chars().flat_map(|c| if c == '\'' || ('\u{2018}'..='\u{201B}').contains(&c) { vec![c, c] } else { vec![c] }).collect();
     let want = format!("Set-Location -LiteralPath '{q}'; if ($?) {{ kit open claude --tab-env HC_TERMINAL_ID -- --resume abc-1 }}");
@@ -561,9 +552,9 @@ fn win(t: &mut Ctx) {
     let tl = tb.join("tl");
     t.run("cmd", &["/c", "mklink", "/J", &tl.to_string_lossy(), &el.to_string_lossy()]);
     let _ = std::fs::remove_file(fb.join("args"));
-    path_pre(t, &[fb.as_path()]);
+    t.path_first(&[fb.as_path()]);
     let oo = t.kit(&["open", "claude", "--agent", "hello", "--tab", "tl"]);
-    path_pre(t, &[]);
+    t.path_reset();
     let o = t.kit(&["add", "--tab", "tl", "skill", "tb"]);
     let n_el = std::fs::read_dir(&el).map(|r| r.count()).unwrap_or(0);
     t.check(

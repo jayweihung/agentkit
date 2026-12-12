@@ -34,16 +34,11 @@ fn cp_r(from: &Path, to: &Path) {
         std::fs::copy(from, to).unwrap();
     }
 }
-/// the section's PATH as Ctx::new made it
-fn path_back(t: &mut Ctx) {
-    let p = std::env::join_paths([t.bin(), t.fakes()].into_iter().chain(std::env::split_paths(&std::env::var_os("PATH").unwrap_or_default()))).unwrap_or_default();
-    t.env("PATH", p);
-}
 /// sh ARGS with PATH=/usr/bin:/bin
 fn sh_bare(t: &mut Ctx, args: &[&str]) -> Out {
     t.env("PATH", "/usr/bin:/bin");
     let o = t.run("sh", args);
-    path_back(t);
+    t.path_reset();
     o
 }
 /// KIT_NEEDS_RS=FROM at a line's start as TO, in FILE (perl -pi)
@@ -316,7 +311,7 @@ pub fn run(t: &mut Ctx) {
         Some(z) => {
             t.env("PATH", "/usr/bin:/bin");
             let o = t.run(&z.to_string_lossy(), &["-c", &format!(". \"{}/.zshrc\"; command -v kit", h2.display())]);
-            path_back(t);
+            t.path_reset();
             t.check("zsh PATH line works", o.text() == h2.join(".local/bin/kit").to_string_lossy(), &[&o]);
         }
         None => t.skip("zsh not installed"),

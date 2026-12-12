@@ -1,9 +1,6 @@
 //! kit api, the errors programs read, help; kit-rs alone (no unix/kit's environment: what kit.cmd hands kit-rs.exe) as
 //! kit (tests/sh/api.sh; Linux and Mac only, as before)
 use crate::ctx::{Ctx, Out};
-#[path = "../kit_sh.rs"]
-mod kit_sh;
-use kit_sh::{kit_sh, kit_sh_out};
 
 const LAUNCHER: [&str; 3] = ["KIT_RS_SH", "KIT_RS_LIB", "KIT_LIB"];
 /// F run with kit-rs alone ("$KIT_RS" ARGS in the sh section: unix/kit's KIT_RS_SH, KIT_RS_LIB, KIT_LIB not there), KIT_RS_SH SH if given
@@ -32,7 +29,7 @@ pub fn run(t: &mut Ctx) {
     // errors of the commands programs read: JSON on stdout, the words on stderr, exit not 0
     t.env("AGENTKIT_CONFIG", t.dir().join("noconf"));
     // (kit list --json: through unix/kit, as before: kit-rs gives these back to bash, tests/rs-todo.txt [list-json])
-    let (o, all) = (kit_sh_out(t, &["list", "--json"]), kit_sh(t, &["list", "--json"]));
+    let (o, all) = (t.kit_out(&["list", "--json"]), t.kit(&["list", "--json"]));
     let o2 = t.kit_out(&["agents", "--json"]);
     t.unenv("AGENTKIT_CONFIG");
     t.check(
@@ -40,7 +37,7 @@ pub fn run(t: &mut Ctx) {
         o.rc != 0 && o.text() == "{\"error\": {\"code\": \"not_init\", \"message\": \"還沒設定：先打  kit init <網址或資料夾>\"}}" && all.has("還沒設定"),
         &[&o, &all],
     );
-    let o3 = kit_sh_out(t, &["list", "--json", "--bad"]);
+    let o3 = t.kit_out(&["list", "--json", "--bad"]);
     t.check(
         "agents --json before kit init: not_init; a wrong option: usage",
         o2.text() == o.text() && o3.lines().any(|l| l.starts_with("{\"error\": {\"code\": \"usage\", ")),
@@ -75,7 +72,7 @@ pub fn run(t: &mut Ctx) {
     let o = bare(t, Some(&lib.join("kit")), |t| t.kit(&["version"]));
     let o2 = bare(t, Some(&lib.join("kit")), |t| t.kit(&["--version"]));
     let want = format!("kit {} (deadbee)", t.read(&t.repo().join("VERSION")).lines().next().unwrap_or(""));
-    t.check("kit-rs version, --version: as unix/kit's, the commit's first 7", o.rc == 0 && o.text() == want && o2.text() == o.text(), &[&o, &o2]);
+    t.check("kit-rs version, --version: VERSION next to unix/kit, the commit's first 7", o.rc == 0 && o.text() == want && o2.text() == o.text(), &[&o, &o2]);
     let o = bare(t, None, |t| t.kit(&["nosuchcmd"]));
     let k = t.kit(&["nosuchcmd"]);
     t.check(

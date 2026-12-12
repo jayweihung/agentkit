@@ -50,11 +50,6 @@ fn yl(d: &J, l: &str) -> bool {
 fn ps(p: &Path) -> String {
     p.to_string_lossy().into_owned()
 }
-/// kit through unix/kit (the launcher): where kit-rs leaves the rest to bash, as tests/rs-todo.txt says (exit 6: [deps-odd],
-/// install-deps mcp's kit sync part; exit 3: kit run --tool codex). Clear these when kit-rs does them.
-fn kit_sh(t: &Ctx, a: &[&str]) -> Out {
-    t.run(&ps(&t.repo().join("unix/kit")), a)
-}
 /// a file of the folders D (not following links) holds one of SS
 fn holds(ds: &[&Path], ss: &[String]) -> bool {
     fn walk(d: &Path, ss: &[String]) -> bool {
@@ -509,7 +504,7 @@ chmod +x "$3/bin/python"
     );
 
     // install-deps mcp: npm (fake), then each tool runs the installed copy
-    let o = kit_sh(t, &["install-deps", "mcp", "github-server"]);
+    let o = t.kit(&["install-deps", "mcp", "github-server"]);
     let md = mh.join(".config/agentkit/mcp-deps/github-server");
     let nl = npm_log();
     let pj = t.read(&md.join(".kit-src/package.json"));
@@ -525,7 +520,7 @@ chmod +x "$3/bin/python"
     t.check("installed: Claude runs node with the package's bin, its own args kept", g["command"].s() == "node" && g["args"] == J::Arr(vec![J::Str(ps(&cli))]), &[&cjs]);
     let ct = t.read(&ctp);
     t.check("installed: Codex too", line(&ct, "command = \"node\""), &[&ct]);
-    let o = kit_sh(t, &["install-deps", "mcp", "ctx"]);
+    let o = t.kit(&["install-deps", "mcp", "ctx"]);
     let mp = mh.join(".config/agentkit/mcp-deps/ctx");
     let req = t.read(&mp.join(".kit-src/requirements.txt"));
     let pip = t.read(&mt.join("pip.log"));
@@ -536,7 +531,7 @@ chmod +x "$3/bin/python"
         o.rc == 0 && req.trim_end_matches('\n') == "ctx-srv==3.1.4" && pip.contains("only-binary=:all:") && c["command"].s() == ps(&mp.join("venv/bin/ctx")) && c["args"] == jp(r#"["--verbose"]"#),
         &[&o, &req, &pip],
     );
-    let o = kit_sh(t, &["install-deps", "mcp", "docs"]);
+    let o = t.kit(&["install-deps", "mcp", "docs"]);
     t.check("install-deps mcp: nothing to install", o.rc == 0 && o.has("不用另外裝套件"), &[&o]);
     let o = t.kit_out(&["list", "--json"]);
     let d = jp(&so(&o));
@@ -549,7 +544,7 @@ chmod +x "$3/bin/python"
     // kit run --tool codex: the http server inline
     t.w(&ms.join("agents/webby.md"), "---\nname: webby\ndescription: x\nmcp: [web, events]\n---\nx\n");
     t.env("KIT_DRY_RUN", "1");
-    let o = kit_sh(t, &["run", "webby", "--tool", "codex"]);
+    let o = t.kit(&["run", "webby", "--tool", "codex"]);
     t.unenv("KIT_DRY_RUN");
     t.check(
         "kit run --tool codex: an http server inline (url, bearer_token_env_var, env_http_headers); no SSE",

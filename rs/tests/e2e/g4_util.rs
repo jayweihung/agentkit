@@ -7,18 +7,7 @@ use std::path::{Path, PathBuf};
 #[path = "rs_gold.rs"]
 pub mod g;
 #[allow(unused_imports)]
-pub use g::{cksum, cp_r, rep as replace, rm_rf, s, sha256_hex, umask022};
-#[cfg(unix)]
-pub use g::{chmod, ln_s, ls_mode as mode};
-// (rs_gold's are unix's alone; the sections that use them stop first on Windows, but must build there)
-#[cfg(not(unix))]
-pub fn chmod(_: impl AsRef<Path>, _: u32) {}
-#[cfg(not(unix))]
-pub fn ln_s(_: impl AsRef<Path>, _: impl AsRef<Path>) {}
-#[cfg(not(unix))]
-pub fn mode(_: &Path) -> String {
-    String::new()
-}
+pub use g::{chmod, cksum, cp_r, ln_s, ls_mode as mode, rep as replace, rm_rf, s, sha256_hex, umask022};
 
 /// ARGV in the section's environment with ENV more (env's words: K=V, -u K, -i), run in CWD, stdin from IN (none: /dev/null),
 /// stdout and stderr to the files O and E (umask 022 as lib.sh's gold sections): its exit code (a signal: 128 + it, as sh says)
@@ -127,22 +116,3 @@ pub fn first_diff(a: &[u8], b: &[u8]) -> String {
     }
     o
 }
-
-/// what the runner wrote before umask022 (Ctx's fixture sources and the user's own files, under the runner's umask): as if
-/// written under 022 (no group or other write), as lib.sh's were
-#[cfg(unix)]
-pub fn as_umask022(p: &Path) {
-    use std::os::unix::fs::PermissionsExt;
-    let Ok(m) = std::fs::symlink_metadata(p) else { return };
-    if m.file_type().is_symlink() {
-        return;
-    }
-    let _ = std::fs::set_permissions(p, std::fs::Permissions::from_mode(m.permissions().mode() & !0o022));
-    if m.is_dir() {
-        for e in std::fs::read_dir(p).into_iter().flatten().flatten() {
-            as_umask022(&e.path());
-        }
-    }
-}
-#[cfg(not(unix))]
-pub fn as_umask022(_: &Path) {}

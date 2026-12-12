@@ -218,8 +218,12 @@ impl Ctx {
         }
         t.env.insert("KIT_PROC_TOP".into(), std::process::id().to_string().into());
         // tests/run.sh exports it (herdr-ci.ps1 for tests/run.ps1): kit-rs's own calls back to unix/kit (kit task goal, task done…)
-        // find this kit-rs (unix/kit's rs_ok). run.sh's KIT_RS_CHECK, KIT_RS_AS_BASH, KIT_RS_LOG are a few old sections' only
+        // find this kit-rs (unix/kit's rs_ok). run.sh's KIT_RS_CHECK, KIT_RS_LOG are a few old sections' only
         t.env.insert("KIT_RS".into(), kit_rs.into());
+        // run.sh's KIT_RS_AS_BASH for these (kit-rs as bash's: what only kit-rs does left out where the two were compared)
+        if matches!(name, "rs" | "rs-write" | "rs-office" | "rs-hooks" | "rs-gen" | "rs-addrm" | "rs-run") {
+            t.env.insert("KIT_RS_AS_BASH".into(), "1".into());
+        }
         if !cfg!(windows) {
             // unix/kit hands kit-rs these
             let u = t.repo.join("unix");
@@ -304,12 +308,17 @@ impl Ctx {
     pub fn env(&mut self, name: &str, val: impl AsRef<OsStr>) {
         self.env.insert(name.into(), val.as_ref().into());
     }
+    /// NAME as the section's programs get it
+    pub fn getenv(&self, name: &str) -> Option<&OsStr> {
+        self.env.get(OsStr::new(name)).map(|v| v.as_os_str())
+    }
     pub fn unenv(&mut self, name: &str) {
         self.env.remove(OsStr::new(name));
     }
 
     /// write TEXT to PATH (its folders made)
-    pub fn w(&self, p: &Path, text: impl AsRef<[u8]>) {
+    pub fn w(&self, p: impl AsRef<Path>, text: impl AsRef<[u8]>) {
+        let p = p.as_ref();
         if let Some(d) = p.parent() {
             let _ = std::fs::create_dir_all(d);
         }
@@ -321,8 +330,8 @@ impl Ctx {
         std::fs::write(p, text).unwrap_or_else(|e| panic!("write {}: {e}", p.display()));
     }
     /// PATH's text ("" when there is none)
-    pub fn read(&self, path: &Path) -> String {
-        std::fs::read(path).map(|b| String::from_utf8_lossy(&b).into_owned()).unwrap_or_default()
+    pub fn read(&self, path: impl AsRef<Path>) -> String {
+        std::fs::read(path.as_ref()).map(|b| String::from_utf8_lossy(&b).into_owned()).unwrap_or_default()
     }
 
     /// a step: NAME passed when OK; failed: "FAIL: NAME" and VALS (each cut to 400 bytes, the whole of a longer one in a file

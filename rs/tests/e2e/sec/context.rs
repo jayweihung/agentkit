@@ -63,21 +63,9 @@ fn script(t: &Ctx, p: &Path, body: &str) {
         let _ = std::fs::set_permissions(p, std::fs::Permissions::from_mode(0o755));
     }
 }
-/// PATH: D (if any) before the section's own (its bin, fakes, the runner's PATH), as PATH="$FC:$PATH" (kit_path keeps only bin)
-fn path_first(t: &mut Ctx, d: Option<&Path>) {
-    let sys = std::env::var_os("PATH").unwrap_or_default();
-    let v: Vec<PathBuf> = d.map(Path::to_path_buf).into_iter().chain([t.bin(), t.fakes()]).chain(std::env::split_paths(&sys)).collect();
-    t.env("PATH", std::env::join_paths(v).unwrap_or_default());
-}
 /// kit context ARGS (2>&1)
 fn cx(t: &Ctx, a: &[&str]) -> String {
     t.kit(&[&["context"][..], a].concat()).text().to_string()
-}
-/// kit context ARGS (2>&1) through unix/kit: what kit-rs leaves to bash on unix (rs-todo [context-other]: --detail, a Claude
-/// with neither status line numbers nor sessions/<pid>.json, words it does not take); bash goes when kit-rs does those
-fn cx_sh(t: &Ctx, a: &[&str]) -> String {
-    let k = ps(&t.repo().join("unix/kit"));
-    t.run(&k, &[&["context"][..], a].concat()).text().to_string()
 }
 /// "at": N as "at": 0 (sed 's/"at": [0-9]*/"at": 0/')
 fn at0(s: &str) -> String {
@@ -225,10 +213,10 @@ fn unix(t: &mut Ctx) {
 {"type":"assistant","message":{"model":"<synthetic>","usage":{"input_tokens":0,"output_tokens":0,"cache_creation_input_tokens":0,"cache_read_input_tokens":0}}}
 "#);
     t.w(&h7.join(".claude/settings.json"), "{\n  \"modelSettings\": {\n    \"claude-opus-5-5\": {\n      \"autoCompactWindow\": 400000\n    }\n  }\n}\n");
-    let out = cx_sh(t, &["--pid", "1", "--tool", "claude-code", "--dir", &p7s]);
+    let out = cx(t, &["--pid", "1", "--tool", "claude-code", "--dir", &p7s]);
     t.check("context (claude, no status line): the transcript (not a <synthetic> reply), the window from autoCompactWindow", out == r#"{"tool": "claude", "used": 243080, "window": 400000, "pct": 61, "source": "transcript", "model": "claude-opus-5-5"}"#, &[&out]);
     app(&ct, "{\"type\":\"system\",\"subtype\":\"compact_boundary\",\"compactMetadata\":{\"trigger\":\"auto\",\"preTokens\":390000,\"postTokens\":19421}}\n");
-    let out = cx_sh(t, &["--pid", "1", "--tool", "claude", "--dir", &p7s]);
+    let out = cx(t, &["--pid", "1", "--tool", "claude", "--dir", &p7s]);
     t.check("context (claude): compacted since -> the size after it", out.contains("\"used\": 19421, \"window\": 400000, \"pct\": 5"), &[&out]);
     // another Claude in the same folder wrote last: each reads its own transcript (~/.claude/sessions/<pid>.json), only
     // one kit can't place falls back to the newest
@@ -239,7 +227,7 @@ fn unix(t: &mut Ctx) {
     t.w(&ot, "{\"type\":\"assistant\",\"message\":{\"model\":\"claude-haiku-5-5\",\"usage\":{\"input_tokens\":2,\"cache_read_input_tokens\":48555}}}\n");
     let out = cx(t, &["--pid", "4242", "--tool", "claude", "--dir", &p7s]);
     t.check("context (claude, no status line): its own session's transcript, not another Claude's newer one in the folder", out.contains("\"used\": 19421, \"window\": 400000, \"pct\": 5"), &[&out]);
-    let out = cx_sh(t, &["--pid", "1", "--tool", "claude", "--dir", &p7s]);
+    let out = cx(t, &["--pid", "1", "--tool", "claude", "--dir", &p7s]);
     t.check("context (claude): a process kit can't place: the newest of the folder, as before", out.contains("\"model\": \"claude-haiku-5-5\""), &[&out]);
     rm(&ot);
     rm(&sess.join("4242.json"));
@@ -330,8 +318,8 @@ done
     rm(&ccwd);
     let det = ["--pid", me.as_str(), "--tool", "claude", "--dir", p7s.as_str(), "--detail"];
     let fresh = [&det[..], &["--fresh"][..]].concat();
-    path_first(t, Some(fc.as_path()));
-    let out = cx_sh(t, &det);
+    t.path_first(&[&fc]);
+    let out = cx(t, &det);
     let ca = t.read(&cargs);
     let cw = t.read(&ccwd);
     t.check(
@@ -369,9 +357,9 @@ done
     );
     // the image: about 1600 (not its 9000 bytes); the Read result is about 1600 + its bytes / 4, scaled like the rest
     let n1 = nlines(&cargs);
-    let out2 = cx_sh(t, &det);
+    let out2 = cx(t, &det);
     t.check("context --detail: kept a minute (Claude not asked again)", nlines(&cargs) == n1 && out2 == out, &[&out2, &out]);
-    cx_sh(t, &fresh);
+    cx(t, &fresh);
     t.check("context --detail --fresh: asked again", nlines(&cargs) > n1, &[&n1]);
     // a gateway that sends the keys in another order ("id" before "type"): the tools still found by name
     let keep = d.join("ts7.keep");
@@ -379,7 +367,7 @@ done
     app(&ts7, &x(r#"{"parentUuid":"u6","isSidechain":false,"type":"assistant","message":{"content":[{"signature":"sig","thinking":"x","type":"thinking"},{"text":"reading it","type":"text"},{"id":"toolu_s1","input":{"file_path":"/x/b.txt","name":"inner","type":"x"},"name":"Read","type":"tool_use"}],"id":"m1","model":"claude-opus-5-5","role":"assistant","stop_reason":"tool_use","type":"message","usage":{"input_tokens":5}},"uuid":"u9"}
 {"parentUuid":"u9","isSidechain":false,"type":"user","message":{"role":"user","content":[{"content":"a \"quoted\" {brace} \\ {z900}","is_error":false,"tool_use_id":"toolu_s1","type":"tool_result"}]},"uuid":"u10"}
 "#, &[]));
-    let out = cx_sh(t, &fresh);
+    let out = cx(t, &fresh);
     let tr = tool_results(&out);
     t.check(
         "context --detail (claude): keys in another order (a gateway): the tool is still named, not \"?\"",
@@ -395,9 +383,9 @@ done
     s += "{\"parentUuid\":\"u8\",\"isSidechain\":false,\"type\":\"user\",\"message\":{\"role\":\"user\",\"content\":\"it wrote \\\"subtype\\\":\\\"compact_boundary\\\" once\"},\"uuid\":\"u11\"}\n";
     t.w(&ts7, &s);
     t.env("KIT_CTX_DETAIL_TAIL", "100000");
-    let la = at0(&cx_sh(t, &fresh));
+    let la = at0(&cx(t, &fresh));
     t.env("KIT_CTX_DETAIL_TAIL", "99999999");
-    let lb = at0(&cx_sh(t, &fresh));
+    let lb = at0(&cx(t, &fresh));
     t.check(
         "context --detail (claude): a long log read from its last compaction: the same as reading all of it, nothing before it",
         !la.is_empty() && la == lb && la.contains("\"exact\": true") && !la.contains("\"name\": \"Bash\"") && la.contains("\"name\": \"壓縮後的摘要\""),
@@ -405,14 +393,14 @@ done
     );
     t.env("KIT_CTX_DETAIL_TAIL", "100000");
     t.env("FAKE_SLEEP", "2");
-    let lc = at0(&cx_sh(t, &fresh));
+    let lc = at0(&cx(t, &fresh));
     t.unenv("KIT_CTX_DETAIL_TAIL");
     t.check("context --detail (claude): a slow Claude Code (2 s) still answers, the same", lc == la, &[&lc, &la]); // (no time limit: a busy machine is slow)
     let _ = std::fs::rename(&keep, &ts7);
     // (no time limit here: a busy machine is slow; the fake answers after 20 s, so the error itself shows it was stopped)
     t.env("FAKE_SLEEP", "20");
     t.env("KIT_CTX_PROBE_TIMEOUT", "2");
-    let out = cx_sh(t, &fresh);
+    let out = cx(t, &fresh);
     t.unenv("FAKE_SLEEP");
     t.unenv("KIT_CTX_PROBE_TIMEOUT");
     t.check(
@@ -422,20 +410,20 @@ done
     );
     t.w(&ctx_me, x("{\"pid\": {ME}, \"session\": \"x;rm -rf y\", \"used\": 1, \"window\": 2, \"pct\": 50, \"model\": \"m\"}\n", &kvm));
     let n1 = nlines(&cargs);
-    let out = cx_sh(t, &fresh);
+    let out = cx(t, &fresh);
     t.check("context --detail: a session id with other characters is not used (Claude not run)", nlines(&cargs) == n1 && out.contains("\"error\": \"找不到這個 Claude 的 session\""), &[&out]);
     rm(&ctx_me);
     // no status line: ~/.claude/sessions/<pid>.json (older Claude Code), then the daemon roster (only pid / replPid / sessionId / cwd)
     let roster = h7.join(".claude/daemon/roster.json");
     t.w(&roster, x("{\"workers\":{\"w1\":{\"pid\":1,\"replPid\":{ME},\"sessionId\":\"{SID}\",\"cwd\":\"{P7}\",\"token\":\"sk-secret-1\"}}}\n", &kvm));
-    let out = cx_sh(t, &fresh);
+    let out = cx(t, &fresh);
     t.check("context --detail: the session from the daemon roster (its replPid); its token never shown", out.contains(&format!("\"session\": \"{sid}\"")) && out.contains("\"exact\": true") && !out.contains("sk-secret"), &[&out]);
     rm(&roster);
     t.w(&sess_me, x("{\"pid\":{ME},\"sessionId\":\"{SID}\",\"cwd\":\"{P7}\",\"startedAt\":1}\n", &kvm));
-    let out = cx_sh(t, &fresh);
+    let out = cx(t, &fresh);
     t.check("context --detail: the session from ~/.claude/sessions/<pid>.json", out.contains(&format!("\"session\": \"{sid}\"")) && out.contains("\"exact\": true"), &[&out]);
     rm(&sess_me);
-    path_first(t, None);
+    t.path_reset();
     // Codex: its rollout, split by what it holds, scaled to its own total
     let p9 = d.join("cxproj");
     mkdir(&p9.join(".git"));
@@ -461,7 +449,7 @@ done
 {"timestamp":"t","type":"turn_context","payload":{"cwd":"{P9}/sub","model":"gpt-6-luna"}}
 {"timestamp":"t","type":"event_msg","payload":{"type":"token_count","info":{"total_token_usage":{"total_tokens":99999},"last_token_usage":{"input_tokens":20000,"cached_input_tokens":18000,"output_tokens":500,"reasoning_output_tokens":100,"total_tokens":20500},"model_context_window":258400}}}
 "##, &[("{P9}", p9s.as_str()), ("{H7}", ps(&h7).as_str())]));
-    let out = cx_sh(t, &["--pid", "1", "--tool", "codex", "--dir", &sub9, "--detail"]);
+    let out = cx(t, &["--pid", "1", "--tool", "codex", "--dir", &sub9, "--detail"]);
     let sum = used_sum(&out, true);
     t.check(
         "context --detail (codex): Codex's own total and %, its commands (/compact takes no text here, /new)",
@@ -486,7 +474,7 @@ done
     );
     t.check("context --detail (codex): calls and results by tool (reasoning not counted)", out.contains("{\"name\": \"shell\", \"tokens\": ") && out.contains("{\"name\": \"apply_patch\", \"tokens\": ") && out.contains("\"note\": \"1 次\""), &[&out]);
     app(&ro9, &x("{\"timestamp\":\"t\",\"type\":\"compacted\",\"payload\":{\"message\":\"{z400}\",\"replacement_history\":[]}}\n{\"timestamp\":\"t\",\"type\":\"event_msg\",\"payload\":{\"type\":\"token_count\",\"info\":{\"last_token_usage\":{\"total_tokens\":4000},\"model_context_window\":258400}}}\n", &[]));
-    let out = cx_sh(t, &["--pid", "1", "--tool", "codex", "--dir", &sub9, "--detail", "--fresh"]);
+    let out = cx(t, &["--pid", "1", "--tool", "codex", "--dir", &sub9, "--detail", "--fresh"]);
     t.check("context --detail (codex): compacted -> what came before is gone, the summary counts", out.contains("\"used\": 4000,") && out.contains("{\"id\": \"compaction\", \"name\": \"壓縮後的摘要\"") && !out.contains("{\"name\": \"shell\""), &[&out]);
     // omp: its own numbers (the conversation, the tools), the rest estimated and scaled
     let p10 = d.join("ompproj");
@@ -504,7 +492,7 @@ done
 {"type":"compaction","id":"k1","summary":"{z400}","firstKeptEntryId":"e2","tokensBefore":60000,"tokensAfter":30000}
 {"type":"custom_message","id":"x1","customType":"todo-nudge","content":"remember {z100}","display":false}
 "#, &[("{P10}", p10s.as_str())]));
-    let out = cx_sh(t, &["--pid", "1", "--tool", "omp", "--dir", &p10s, "--detail"]);
+    let out = cx(t, &["--pid", "1", "--tool", "omp", "--dir", &p10s, "--detail"]);
     let sum = used_sum(&out, true);
     t.check(
         "context --detail (omp): omp's total (after the compaction), its tools exactly, /compact with text, /new",
@@ -530,11 +518,10 @@ done
     let mut diff = Vec::new();
     for tool in ["codex", "omp", "claude"] {
         let a = ["--pid", "1", "--tool", tool, "--dir", p7s.as_str()];
-        let c: fn(&Ctx, &[&str]) -> String = if tool == "claude" { cx_sh } else { cx };
         t.env("KIT_CTX_TAIL", "100");
-        let x1 = c(t, &a);
+        let x1 = cx(t, &a);
         t.unenv("KIT_CTX_TAIL");
-        if x1 != c(t, &a) {
+        if x1 != cx(t, &a) {
             diff.push(tool.to_string());
         }
     }
@@ -546,13 +533,13 @@ done
     let p8s = ps(&p8);
     t.w(&c8.join("t.jsonl"), "{\"type\":\"assistant\",\"message\":{\"model\":\"claude-sonnet-4-5\",\"usage\":{\"input_tokens\":250000}}}\n");
     let full = r#"{"tool": "claude", "used": 250000, "window": 200000, "pct": 100, "source": "transcript", "model": "claude-sonnet-4-5"}"#;
-    let out = cx_sh(t, &["--pid", "1", "--tool", "claude", "--dir", &p8s]);
+    let out = cx(t, &["--pid", "1", "--tool", "claude", "--dir", &p8s]);
     t.check("context: past the window -> 100 %", out == full, &[&out]);
     let o = t.run_capped(10, &ps(&t.repo().join("unix/kit")), &["context", "--pid"]); // (words kit-rs does not take: bash, rs-todo [context-other])
     t.check("context: --pid with nothing after it -> how to use it (not a hang)", o.rc == 1 && o.has("用法：kit context"), &[&o]);
     let gone = kctx.join("claude-999999.json");
     t.w(&gone, "{}\n");
-    cx_sh(t, &["--pid", "1", "--tool", "claude", "--dir", &p7s]);
+    cx(t, &["--pid", "1", "--tool", "claude", "--dir", &p7s]);
     t.check("context: numbers of a Claude process that is gone are thrown away", !gone.exists(), &[]);
     let out = cx(t, &["--pid", "1"]);
     t.check("context: not an agent -> nothing", out == r#"{"tool": "", "used": null, "window": null, "pct": null, "source": "", "model": ""}"#, &[&out]);
@@ -579,14 +566,14 @@ done
     t.check("usage: Claude's 5-hour and weekly use as the status line last saw it; Codex's last rate_limits (the newest rollout, its last one)", out == usage_want, &[&out]);
     let t8 = c8.join("t.jsonl");
     app(&t8, "{\"type\":\"assistant\",\"apiError\":\"usage_limit_reached\",\"apiErrorParams\":{\"rate_limit_info\":{\"status\":\"rejected\",\"resetsAt\":1794016800,\"rateLimitType\":\"five_hour\"}},\"message\":{\"model\":\"<synthetic>\",\"usage\":{\"input_tokens\":0},\"content\":[{\"type\":\"text\",\"text\":\"You hit your limit\"}]},\"isApiErrorMessage\":true}\n{\"type\":\"system\",\"subtype\":\"stop_hook_summary\"}\n{\"type\":\"user\",\"isMeta\":true,\"message\":{\"content\":\"x\"}}\n");
-    let out = cx_sh(t, &["--pid", "1", "--tool", "claude", "--dir", &p8s]);
+    let out = cx(t, &["--pid", "1", "--tool", "claude", "--dir", &p8s]);
     t.check(
         "context (claude): stopped at the usage limit -> until when and which limit (a system line or a meta line after it doesn't count)",
         out == r#"{"tool": "claude", "used": 250000, "window": 200000, "pct": 100, "source": "transcript", "model": "claude-sonnet-4-5", "limit": {"until": 1794016800000, "kind": "five_hour"}}"#,
         &[&out],
     );
     app(&t8, "{\"type\":\"user\",\"message\":{\"content\":\"go on\"}}\n");
-    let out = cx_sh(t, &["--pid", "1", "--tool", "claude", "--dir", &p8s]);
+    let out = cx(t, &["--pid", "1", "--tool", "claude", "--dir", &p8s]);
     t.check("context (claude): told to go on after the limit -> no limit any more", out == full, &[&out]);
     // a Codex stopped at its limit: its last rate_limits says rate_limit_reached; until the reset of its fullest window
     let pl = d.join("cxlim");
@@ -848,7 +835,7 @@ while ($null -ne ($l = [Console]::In.ReadLine())) {
 "#, &[]);
     t.w(&ts7, &ts7_0);
     t.w(&ctx_me, format!("{{\"pid\": {me}, \"session\": \"{sid}\", \"used\": 130000, \"window\": 400000, \"pct\": 33, \"model\": \"claude-opus-5-5\", \"transcript\": \"{}\", \"cwd\": \"{}\"}}\n", js(&ts7), js(&p7)));
-    path_first(t, Some(fc.as_path()));
+    t.path_first(&[&fc]);
     let cargs = d.join("claude-args");
     let det = ["--pid", me.as_str(), "--tool", "claude", "--dir", p7s.as_str(), "--detail"];
     let fresh = [&det[..], &["--fresh"][..]].concat();
@@ -913,7 +900,7 @@ while ($null -ne ($l = [Console]::In.ReadLine())) {
     let out = cx(t, &fresh);
     t.check("context --detail: the session from ~/.claude/sessions/<pid>.json", out.contains(&format!("\"session\": \"{sid}\"")) && out.contains("\"exact\": true"), &[&out]);
     rm(&sme);
-    path_first(t, None);
+    t.path_reset();
     // Codex and omp: the parts add up to their own total, their commands
     let p8 = d.join("ctxcodex");
     mkdir(&p8);

@@ -62,7 +62,7 @@ pub fn run(t: &mut Ctx) {
     let _ = std::fs::remove_dir_all(&tw);
     t.w(&et.join("log"), "");
     sub(t, &x, &tc, &tw, false);
-    path_first(t, &et.join("bin"));
+    t.path_first(&[&et.join("bin")]);
     kt(t, "t1", &["task", "new", "一"]);
     kt(t, "t1", &["task", "new", "二"]);
     kt(t, "t1", &["task", "take", "1"]);
@@ -98,7 +98,7 @@ pub fn run(t: &mut Ctx) {
     t.w(&tc.join("tabs/t2/tab.tsv"), "agent\trev\n");
     t.w(&et.join("log"), "");
     sub(t, &x, &tc, &tw, false);
-    path_first(t, &et.join("bin"));
+    t.path_first(&[&et.join("bin")]);
     kt(t, "t1", &["task", "new", "定案"]);
     kt(t, "t1", &["task", "meet", "1", "用哪個做法", "--with", "rev"]);
     back(t, &x);
@@ -117,7 +117,7 @@ pub fn run(t: &mut Ctx) {
     };
     reset();
     sub(t, &x, &ac, &aw, false);
-    path_first(t, &ea.join("bin"));
+    t.path_first(&[&ea.join("bin")]);
     let mut b = Buf::default();
     let (c1, c2, c3) = (ac.join("notes/tasks/1.tsv"), ac.join("notes/tasks/2.tsv"), ac.join("notes/tasks/3.tsv"));
     kt(t, "t1", &["task", "new", "首頁"]);
@@ -188,7 +188,7 @@ pub fn run(t: &mut Ctx) {
     // pending --json's task_title, task_channel (#283)
     reset();
     sub(t, &x, &ac, &aw, false);
-    path_first(t, &ea.join("bin"));
+    t.path_first(&[&ea.join("bin")]);
     let mut b = Buf::default();
     t.kit(&["task", "new", "手機上的卡", "--channel", "ops"]);
     t.kit(&["task", "set", "1", "title", "改過的卡名"]);
@@ -237,7 +237,7 @@ pub fn run(t: &mut Ctx) {
     let _ = std::fs::remove_file(ea.join("blocked"));
     t.w(&ac.join("office.conf"), "reviewer=t2\nreviewer.backup=t9\n");
     sub(t, &x, &ac, &aw, false);
-    path_first(t, &ea.join("bin"));
+    t.path_first(&[&ea.join("bin")]);
     t.env("KIT_REVIEW_STUCK", "0");
     let mut b = Buf::default();
     let gives = || rd(&c1).lines().filter(|l| l.contains("\tgive\t")).count();
@@ -273,7 +273,7 @@ pub fn run(t: &mut Ctx) {
     // ---------- #152 action 59: a dropped action does not wake the ones --after it; act N K --after J re-points ----------
     reset();
     sub(t, &x, &ac, &aw, false);
-    path_first(t, &ea.join("bin"));
+    t.path_first(&[&ea.join("bin")]);
     let mut b = Buf::default();
     kt(t, "t1", &["task", "new", "改接"]);
     kt(t, "t1", &["task", "act", "1", "舊做法"]);
@@ -301,7 +301,7 @@ pub fn run(t: &mut Ctx) {
     fake(t, &e63.join("bin"), "#!/bin/sh\ncase \"$1 $2\" in \"get far1/t3\") exit 3;; \"get t3\") echo \"{}\"; exit 0;; \"machine ls\") echo \"{\\\"machines\\\": []}\"; exit 0;; esac\nexit 0\n");
     let (c63, w63) = (e63.join("conf"), e63.join("w"));
     sub(t, &x, &c63, &w63, false);
-    path_first(t, &e63.join("bin"));
+    t.path_first(&[&e63.join("bin")]);
     let mut b = Buf::default();
     kt(t, "t1", &["task", "new", "派工"]);
     for a in ["jay", "home/jay", "站長", "far1/t3"] {
@@ -327,7 +327,7 @@ pub fn run(t: &mut Ctx) {
     // ---------- #152 action 54 (kit-rs): --wait ci:next@<repo>: met by the next ci result kit event gives with --repo <repo> ----------
     reset();
     sub(t, &x, &ac, &aw, false);
-    path_first(t, &ea.join("bin"));
+    t.path_first(&[&ea.join("bin")]);
     let mut b = Buf::default();
     let mt = || rd(&c1).lines().filter(|l| l.split('\t').nth(1) == Some("met")).count();
     kt(t, "t1", &["task", "new", "推之前"]);

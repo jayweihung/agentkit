@@ -47,16 +47,6 @@ fn grep_cut(p: &Path, kind: &str, f: &[usize]) -> String {
 fn has(p: &Path, s: &str) -> bool {
     std::fs::read_to_string(p).unwrap_or_default().contains(s)
 }
-/// PATH: FIRST, then ctx's (bin, the runner's)
-fn path_first(t: &mut Ctx, first: &[&Path]) {
-    let sys = std::env::var_os("PATH").unwrap_or_default();
-    let p = first.iter().map(|d| d.to_path_buf()).chain([t.bin(), t.fakes()]).chain(std::env::split_paths(&sys));
-    t.env("PATH", std::env::join_paths(p).unwrap_or_default());
-}
-/// PATH back to ctx's (bin, the runner's: the fake hc off)
-fn path_back(t: &mut Ctx) {
-    path_first(t, &[]);
-}
 /// the newest card's number in TD
 fn last_card(td: &Path) -> u64 {
     card_ids(td).last().copied().unwrap_or(0)
@@ -122,7 +112,7 @@ struct Far {
 }
 /// fk: kit in W with PATH="$F2:$PATH" HC_TERMINAL_ID=t5 AGENTKIT_CONFIG=FAR (+ ENV), RUN's way (kit, kit_out, kit_in, run)
 fn fk(t: &mut Ctx, f: &Far, env: &[(&str, &str)], run: impl FnOnce(&Ctx) -> Out) -> Out {
-    path_first(t, &[&f.f2]);
+    t.path_first(&[&f.f2]);
     t.env("HC_TERMINAL_ID", "t5");
     t.env("AGENTKIT_CONFIG", &f.far);
     for (k, v) in env {
@@ -134,12 +124,12 @@ fn fk(t: &mut Ctx, f: &Far, env: &[(&str, &str)], run: impl FnOnce(&Ctx) -> Out)
     }
     t.unenv("HC_TERMINAL_ID");
     t.env("AGENTKIT_CONFIG", &f.conf);
-    path_back(t);
+    t.path_reset();
     o
 }
 /// kg: kit in W with PATH="$FHG:$PATH" AGENTKIT_CONFIG=$TK/cg (+ ENV)
 fn kg(t: &mut Ctx, fhg: &Path, cg: &Path, conf: &Path, env: &[(&str, &str)], out: bool, a: &[&str]) -> Out {
-    path_first(t, &[fhg]);
+    t.path_first(&[fhg]);
     t.env("AGENTKIT_CONFIG", cg);
     for (k, v) in env {
         t.env(k, v);
@@ -149,7 +139,7 @@ fn kg(t: &mut Ctx, fhg: &Path, cg: &Path, conf: &Path, env: &[(&str, &str)], out
         t.unenv(k);
     }
     t.env("AGENTKIT_CONFIG", conf);
-    path_back(t);
+    t.path_reset();
     o
 }
 fn chmod_x(p: &Path) {
@@ -209,7 +199,7 @@ fn sh(t: &mut Ctx, x: &Tk) {
     let out = t.run(&t.repo().join("unix/kit").to_string_lossy(), &["task", "show", &n, "--json"]);
     t.unenv("HC_TERMINAL_ID");
     t.env("AGENTKIT_CONFIG", &x.conf);
-    path_back(t);
+    t.path_reset();
     let _ = std::fs::remove_file(lb.join("hc"));
     t.check("far: ~/.local/bin not on PATH (ssh, no login shell): kit still finds hc there", jp(&out).at("id").is_n(n.parse().unwrap_or(0.0)), &[&out]);
     let o1 = fk(t, &f, &[], |t| t.kit(&["task", "take", &n]));

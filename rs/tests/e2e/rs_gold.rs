@@ -55,6 +55,9 @@ pub fn cmd(t: &Ctx, prog: impl AsRef<OsStr>) -> Command {
         c.env(k, v);
     }
     c.env("KIT_PROC_TOP", std::process::id().to_string());
+    if let Some(v) = t.getenv("KIT_RS_LOG") {
+        c.env("KIT_RS_LOG", v); // (tests/run.sh's: the inputs kit-rs does not take, counted against tests/rs-todo.txt)
+    }
     c
 }
 /// DIRS then PATH as cmd gives it
@@ -158,6 +161,15 @@ pub fn ln_s(to: impl AsRef<Path>, at: impl AsRef<Path>) {
     let _ = std::os::unix::fs::symlink(to, at);
 }
 /// chmod -R u+w DIR, then rm -rf it
+// (the rs-* sections that use these stop first on Windows, but must build there)
+#[cfg(not(unix))]
+pub fn chmod(_: impl AsRef<Path>, _: u32) {}
+#[cfg(not(unix))]
+pub fn ln_s(_: impl AsRef<Path>, _: impl AsRef<Path>) {}
+#[cfg(not(unix))]
+pub fn ls_mode(_: &Path) -> String {
+    String::new()
+}
 pub fn rm_rf(d: &Path) {
     #[cfg(unix)]
     fn uw(p: &Path) {

@@ -6,7 +6,7 @@
 #[path = "../task_env.rs"]
 mod task_env;
 use crate::ctx::{Ctx, Out};
-use std::path::{Path, PathBuf};
+use std::path::Path;
 use task_env::*;
 
 pub fn run(t: &mut Ctx) {
@@ -42,17 +42,11 @@ fn lines_of(p: &Path) -> Vec<String> {
 fn line(o: &str, l: &str) -> bool {
     o.lines().any(|x| x == l)
 }
-/// PATH ctx's (bin, fakes, then the runner's) with FIRST before it
-fn path_with(t: &mut Ctx, first: &[PathBuf]) {
-    let sys = std::env::var_os("PATH").unwrap_or_default();
-    let p = first.iter().cloned().chain([t.bin(), t.fakes()]).chain(std::env::split_paths(&sys));
-    t.env("PATH", std::env::join_paths(p).unwrap_or_default());
-}
 /// PATH="DIR:$PATH" kit ARGS (ERR: 2>&1, else 2>/dev/null); PATH back to ctx's after
 fn pk(t: &mut Ctx, dir: &Path, err: bool, a: &[&str]) -> Out {
-    path_with(t, &[dir.to_path_buf()]);
+    t.path_first(&[dir]);
     let o = if err { t.kit(a) } else { t.kit_out(a) };
-    path_with(t, &[]);
+    t.path_reset();
     o
 }
 /// a script, made runnable

@@ -14,7 +14,7 @@ fn jset(t: &Ctx, f: &Path, key: &str, val: &str) {
         Some(x) => x.1 = v,
         None => o.push((key.into(), v)),
     }
-    t.w(f, J::Obj(o).py(None));
+    t.w(f, J::Obj(o).py_ind(None));
 }
 /// ls -A DIR | LC_ALL=C sort | tr "\n" " "
 fn ls_a(d: &Path) -> String {
@@ -145,9 +145,9 @@ fn unix(t: &mut Ctx) {
             let g = J::file(f);
             let g = g.as_ref().and_then(|j| j.at(&["mcpServers", "gerrit"]));
             !g.is_some_and(|g| {
-                g.get("command").and_then(J::s) == Some(&format!("{gh}/bin/uv"))
+                g.get("command").and_then(J::str) == Some(&format!("{gh}/bin/uv"))
                     && g.get("args").map(J::compact) == Some(want_args.clone())
-                    && g.at(&["env", "GERRIT_CONFIG"]).and_then(J::s) == Some("${HOME}/.config/gerrit/gerrit_config.json")
+                    && g.at(&["env", "GERRIT_CONFIG"]).and_then(J::str) == Some("${HOME}/.config/gerrit/gerrit_config.json")
             })
         })
         .map(|f| s(f))
@@ -180,19 +180,19 @@ fn unix(t: &mut Ctx) {
     let here = J::parse(o.text());
     let here = here.as_ref().and_then(|j| j.get("here"));
     let f = here.and_then(|h| h.get("folder"));
-    let mut items: Vec<&str> = f.and_then(|f| f.get("items")).map(|i| i.arr().iter().filter_map(J::s).collect()).unwrap_or_default();
+    let mut items: Vec<&str> = f.and_then(|f| f.get("items")).map(|i| i.arr().iter().filter_map(J::str).collect()).unwrap_or_default();
     items.sort();
     t.check(
         "list --json: folder = the one with .agentkit, its items",
-        f.and_then(|f| f.get("dir")).and_then(J::s) == Some(&ps) && f.and_then(|f| f.get("why")).and_then(J::s) == Some("") && items == ["mcp:gerrit", "rule:gerrit-flow", "skill:gerrit-review"],
+        f.and_then(|f| f.get("dir")).and_then(J::str) == Some(&ps) && f.and_then(|f| f.get("why")).and_then(J::str) == Some("") && items == ["mcp:gerrit", "rule:gerrit-flow", "skill:gerrit-review"],
         &[&o],
     );
     let hi = here.and_then(|h| h.get("items")).map(J::arr).unwrap_or_default();
-    let pth = |i: &J| i.get("path").and_then(J::s).unwrap_or("").to_string();
+    let pth = |i: &J| i.get("path").and_then(J::str).unwrap_or("").to_string();
     t.check(
         "list --json: kit's folder things are not listed again as the folder's own",
         here.is_some()
-            && !hi.iter().any(|i| i.get("kind").and_then(J::s) == Some("skill") && i.get("name").and_then(J::s) == Some("gerrit-review"))
+            && !hi.iter().any(|i| i.get("kind").and_then(J::str) == Some("skill") && i.get("name").and_then(J::str) == Some("gerrit-review"))
             && !hi.iter().any(|i| pth(i).ends_with("AGENTS.md"))
             && hi.iter().any(|i| pth(i).ends_with("/CLAUDE.md")),
         &[&o],
@@ -233,7 +233,7 @@ fn unix(t: &mut Ctx) {
         Some((_, J::Obj(pr))) => pr.push((ps.clone(), e)),
         _ => o.push(("projects".into(), J::Obj(vec![(ps.clone(), e)]))),
     }
-    t.w(&cj, J::Obj(o).py(Some(2)) + "\n");
+    t.w(&cj, J::Obj(o).py_ind(Some(2)) + "\n");
     cp(&cj, &d.join("cj5.claude"));
     t.kit(&["add", "--dir", &ps, "mcp", "gerrit"]);
     let pj = jget(&cj, &format!("projects|{ps}"), '|').unwrap_or_default();
@@ -244,7 +244,7 @@ fn unix(t: &mut Ctx) {
             e.iter_mut().filter(|(k, _)| k == "hasTrustDialogAccepted").for_each(|x| x.1 = J::Bool(false));
         }
     }
-    t.w(&cj, J::Obj(o).py(Some(2)) + "\n");
+    t.w(&cj, J::Obj(o).py_ind(Some(2)) + "\n");
     t.kit(&["sync"]);
     let tr = jget(&cj, &format!("projects|{ps}|hasTrustDialogAccepted"), '|').unwrap_or_default();
     t.check("trust turned off while kit's MCP is there: on again", tr == "true", &[&tr]);
@@ -285,7 +285,6 @@ fn unix(t: &mut Ctx) {
         o1.rc == 1 && o1.has(&format!("{ls_}/CLAUDE.md 是連到資料夾外面")) && c2 == 1 && !d.join("nothing.json").exists() && c3 == 0 && t.read(&lk.join("own.md")).contains("gerrit-flow") && t.read(&d.join("outside.md")) == "mine\n",
         &[&o1, &c2, &c3],
     );
-    // (bash's kit sync, KIT_RS=off, was the second half of this step: its words now asked of kit-rs's)
     t.check(
         "kit sync, a folder's file a link out of it: said, that folder skipped (its files as they were), the rest done (the account's CLAUDE.md written again), exit 0 (t1h's review S1)",
         o4.rc == 0
@@ -298,7 +297,7 @@ fn unix(t: &mut Ctx) {
         &[&o4],
     );
     // (t1h's review of c5d8a73) the folder kit sync skipped: its ver lines kept as they were (its files not written), not the new
-    // version of a rule the account has too; the account's: the new one (two kit syncs: the second was bash's)
+    // version of a rule the account has too; the account's: the new one
     std::fs::remove_file(lk.join("AGENTS.md")).unwrap();
     t.kit(&["add", "--dir", &ls_, "rule", "security"]);
     symlink(d.join("outside.md"), lk.join(".mcp.json"));
@@ -312,13 +311,10 @@ fn unix(t: &mut Ctx) {
     t.w(&sec, t.read(&sec) + "Changed security.\n");
     t.kit(&["sync"]);
     let (v1, a1) = (grab(&vp), grab(ap));
-    t.w(&sec, t.read(&sec) + "Changed again.\n");
-    t.kit(&["sync"]);
-    let (v2, a2) = (grab(&vp), grab(ap));
     t.check(
-        "kit sync, a folder skipped (a link out of it): its ver lines as they were, its AGENTS.md too; the account's rule: its new version (kit-rs, bash)",
-        !v0.is_empty() && v0.contains("codex:rule:security") && v1 == v0 && v2 == v0 && same_bytes(lk.join("AGENTS.md"), d.join("ag.keep")) && !a0.is_empty() && a1 != a0 && a2 != a1,
-        &[&v0, &v1, &v2, &a0, &a1, &a2],
+        "kit sync, a folder skipped (a link out of it): its ver lines as they were, its AGENTS.md too; the account's rule: its new version",
+        !v0.is_empty() && v0.contains("codex:rule:security") && v1 == v0 && same_bytes(lk.join("AGENTS.md"), d.join("ag.keep")) && !a0.is_empty() && a1 != a0,
+        &[&v0, &v1, &a0, &a1],
     );
     cp(&d.join("sec.keep"), &sec);
     std::fs::remove_file(lk.join(".mcp.json")).unwrap();
@@ -433,9 +429,9 @@ fn win(t: &mut Ctx) {
         let j = J::file(f);
         let g = j.as_ref().and_then(|j| j.at(&["mcpServers", "gerrit"]));
         g.is_some_and(|g| {
-            g.get("command").and_then(J::s) == Some(&format!("{hs}/bin/uv"))
-                && g.get("args").map(|a| a.arr().iter().filter_map(J::s).map(String::from).collect::<Vec<_>>()) == Some(hm.to_vec())
-                && g.at(&["env", "GERRIT_CONFIG"]).and_then(J::s) == Some("${HOME}/.config/gerrit/gerrit_config.json")
+            g.get("command").and_then(J::str) == Some(&format!("{hs}/bin/uv"))
+                && g.get("args").map(|a| a.arr().iter().filter_map(J::str).map(String::from).collect::<Vec<_>>()) == Some(hm.to_vec())
+                && g.at(&["env", "GERRIT_CONFIG"]).and_then(J::str) == Some("${HOME}/.config/gerrit/gerrit_config.json")
         })
     });
     t.check("${HOME} in command and args: the home in Claude's and omp's files (the account's, the folder's .mcp.json), other ${VAR} and env kept", ok, &[&t.read(&cj)]);

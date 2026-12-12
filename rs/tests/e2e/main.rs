@@ -180,7 +180,7 @@ fn suite(repo: &Path, kit_rs: &Path, all: &BTreeMap<String, Kind>, run: &[String
     let o = std::env::temp_dir().join(format!("kit-e2e-run.{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&o);
     std::fs::create_dir_all(&o).expect("temp folder");
-    let keep = keep_dir(repo);
+    let keep = keep_dir(repo, kit_rs);
     let kept = run.iter().filter(|s| keep.as_ref().is_some_and(|k| k.join(format!("{s}.rc")).is_file())).count();
     let jobs = opt.jobs.min(run.len().max(1));
     println!("{LABEL}: {} 個 section，同時跑 {}{}", run.len(), opt.jobs, keep.as_ref().map(|_| format!(" 個；同一份程式碼已經過的 {kept} 段沿用")).unwrap_or(" 個".into()));
@@ -292,6 +292,9 @@ fn run_rust(s: &str, f: fn(&mut ctx::Ctx), repo: &Path, kit_rs: &Path, o: &Path,
     let text = match ctx::Ctx::new(s, repo, kit_rs, opt.steps) {
         Err(e) => format!("FAIL: section's folder not made: {e}\n"),
         Ok(mut t) => {
+            if logs_refusals(s) {
+                t.env("KIT_RS_LOG", o.join(format!("{s}.rsfall")));
+            }
             if std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| f(&mut t))).is_err() {
                 t.fail_one(&format!("section stopped before its end: {}", PANIC.with(|p| p.borrow().replace('\n', " "))));
             }
@@ -339,9 +342,7 @@ fn run_old(s: &str, repo: &Path, kit_rs: &Path, o: &Path, opt: &Opt) {
         if matches!(s, "rs" | "rs-write" | "rs-office" | "rs-hooks" | "rs-gen" | "rs-addrm" | "rs-run") {
             c.env("KIT_RS_AS_BASH", "1");
         }
-        if matches!(s, "rs" | "rs-write" | "rs-office" | "rs-hooks" | "rs-push" | "rs-src" | "rs-sec" | "rs-uni" | "rs-tool" | "rs-col" | "rs-upd" | "rs-gen" | "rs-addrm" | "rs-run" | "mech" | "list-json" | "api")
-            || s.strip_prefix("task").is_some_and(|d| d.is_empty() || d.starts_with(|c: char| c.is_ascii_digit()))
-        {
+        if logs_refusals(s) {
             c.env("KIT_RS_LOG", o.join(format!("{s}.rsfall")));
         }
     }
@@ -380,9 +381,9 @@ fn copy_pre(from: &Path, to: &Path, s: &str) {
     }
 }
 
-/// KEEP (#314, tests/run.sh's): the sections that passed on this very code (git tree, kit-rs, pwsh or not) in the last day, under
+/// KEEP (#314, tests/run.sh's): the sections that passed on this very code (git tree, the kit-rs's bytes, pwsh or not) in the last day, under
 /// ~/.cache/kit-tests: not run again. Not with uncommitted changes, nor KIT_TEST_KEEP=off; not on Windows (run.ps1 has none)
-fn keep_dir(repo: &Path) -> Option<PathBuf> {
+fn keep_dir(repo: &Path, kit_rs: &Path) -> Option<PathBuf> {
     if cfg!(windows) || std::env::var_os("KIT_TEST_KEEP").is_some_and(|v| v == "off") {
         return None;
     }
@@ -399,7 +400,16 @@ fn keep_dir(repo: &Path) -> Option<PathBuf> {
         }
     }
     let ps = std::env::split_paths(&std::env::var_os("PATH").unwrap_or_default()).any(|d| d.join("pwsh").is_file());
-    Some(base.join(format!("{tree}-rs-{}", if ps { "ps" } else { "nops" })))
+    // (the kit-rs tested in the key too: another build of it is not the one that passed)
+    let mut h = std::collections::hash_map::DefaultHasher::new();
+    std::hash::Hash::hash(&std::fs::read(kit_rs).ok()?, &mut h);
+    Some(base.join(format!("{tree}-rs-{:016x}-{}", std::hash::Hasher::finish(&h), if ps { "ps" } else { "nops" })))
+}
+
+/// the sections whose kit-rs logs the inputs it does not take (KIT_RS_LOG, tests/run.sh's), old script or Rust
+fn logs_refusals(s: &str) -> bool {
+    matches!(s, "rs" | "rs-write" | "rs-office" | "rs-hooks" | "rs-push" | "rs-src" | "rs-sec" | "rs-uni" | "rs-tool" | "rs-col" | "rs-upd" | "rs-gen" | "rs-addrm" | "rs-run" | "mech" | "list-json" | "api")
+        || s.strip_prefix("task").is_some_and(|d| d.is_empty() || d.starts_with(|c: char| c.is_ascii_digit()))
 }
 
 /// kit-rs's fallbacks to bash (exit 3, KIT_RS_LOG: "code TAB command"), when every section that logs them ran: each code a
