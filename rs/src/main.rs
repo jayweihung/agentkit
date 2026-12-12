@@ -63,8 +63,8 @@ fn main() {
     if raw.len() >= 2 && raw[0] == b"pending" && raw[1] == b"done" {
         std::process::exit(kit_rs::task_w::pending_main(&raw[2..]));
     }
-    if !raw.is_empty() && matches!(raw[0].as_slice(), b"compact" | b"ci-template" | b"usage" | b"decisions") {
-        std::process::exit(kit_rs::rest::main(&raw)); // its words and errors straight out (unix/kit's rs_own); 3: bash's
+    if !raw.is_empty() && matches!(raw[0].as_slice(), b"compact" | b"ci-template" | b"usage" | b"decisions" | b"place") {
+        std::process::exit(kit_rs::rest::main(&raw)); // its words and errors straight out (unix/kit's top, rs_own); 3: bash's
     }
     if raw.len() == 1 && raw[0] == b"claude-settings" {
         std::process::exit(kit_rs::claude::settings_main()); // kit sync's ~/.claude/settings.json (claude.rs), for unix/kit's apply_claude

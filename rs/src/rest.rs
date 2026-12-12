@@ -1,5 +1,6 @@
 //! kit's less often run commands in Rust (#291), each the same bytes as unix/kit's cmd_*: kit compact, kit ci-template,
-//! kit usage, kit decisions verify. unix/kit runs kit-rs first (rs_own): what it prints, its errors too, go straight out.
+//! kit usage, kit decisions verify, kit place's words. unix/kit hands them over at its top (decisions verify: rs_own too): what it
+//! prints, its errors too, go straight out.
 //! Exit 3 (unix/kit does it, before anything is written or said): what bash would do in ways kit-rs does not copy
 //! byte for byte (the shell's own error words, awk comparing two numbers, find's rounding of days), each a [code] of
 //! tests/rs-todo.txt.
@@ -49,6 +50,8 @@ pub fn main(a: &[B]) -> i32 {
         b"ci-template" => ci_template(&a[1..]),
         b"usage" => usage(&a[1..]),
         b"decisions" => decisions(&a[1..]),
+        // kit place went in 0.18.0: its words (--json anywhere: json_mode, the error on stdout too)
+        b"place" => die(a.iter().any(|x| x == b"--json"), "error", "kit place 拿掉了（0.18.0）：開 agent 用  kit open <工具> --agent <名字>；放過的資料夾 kit sync 時變成普通資料夾，東西都留著"),
         _ => fallback("read-usage"),
     }
 }

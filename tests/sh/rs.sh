@@ -233,7 +233,7 @@ o=$(AGENTKIT_CONFIG=$C "$RS" task show 99 --json 2>/dev/null); r=$?
 e=$(AGENTKIT_CONFIG=$C "$RS" task frob 2>&1 >/dev/null); r2=$?
 check "kit-rs: no such card, a word kit task does not take: bash's words, exit 1" '[ $r = 1 ] && [ "$o" = "{\"error\": {\"code\": \"not_found\", \"message\": \"沒有任務 #99（打 kit task list 看有哪些）\"}}" ] && [ $r2 = 1 ] && [ "$e" = "kit: $(cat "$RSD/src/task_use.txt")" ]'
 
-# ---------- kit compact, ci-template, usage, decisions verify: kit-rs first (rs_own), the bytes bash prints and writes ----------
+# ---------- kit compact, ci-template, usage, place, decisions verify: kit-rs first (unix/kit's top), the bytes bash prints and writes ----------
 # The same state twice: bash alone, then kit-rs through unix/kit (a wrapper logs its exit codes; 3: bash did it). Out, err, exit
 # code and the folder compared. No omp, no herdr-sign on PATH (usage: omp's numbers asked again in the background; decisions: openssl)
 RR="$T/rrest"; mkdir -p "$RR/conf/ctx" "$RR/home" "$RR/w"
@@ -255,6 +255,7 @@ rm -f "$RR/conf/compact.tsv"; cmpr -- compact t7 queued; rm -rf "$RR/conf"; cmpr
 mkdir -p "$RR/conf/compact.tsv"; ( cd "$RR/w" && AGENTKIT_CONFIG=$RR/conf "$RS" compact t7 done >/dev/null 2>&1; echo $? > "$T/rr.dir" ); rmdir "$RR/conf/compact.tsv"
 cmpr -- ci-template; cmpr -- ci-template "" x; cmpr -- ci-template out/sub/ci.yaml; cmpr QUIET=1 -- ci-template ci.yaml; cmpr -- ci-template -x
 : > "$RR/w/there.yaml"; cmpr -- ci-template there.yaml; rm -f "$RR/w/there.yaml"
+cmpr -- place; cmpr -- place --json; cmpr -- place x --json y; cmpr QUIET=1 -- place ag
 cmpr -- usage; cmpr -- usage --json; cmpr -- usage --json x; cmpr -- usage x
 printf '{"five_hour": 12}\nsecond line\n' > "$RR/conf/ctx/claude-usage.json"; cmpr -- usage
 CS="$RR/home/.codex/sessions/2026/12/10"; mkdir -p "$CS" "$RR/home/.codex/sessions/2026/11/01"
@@ -298,7 +299,7 @@ if command -v openssl >/dev/null; then
     cmpr -- decisions verify --pub "$rpub"; cmpr -- decisions verify --pub "$rpub" --json
     printf '0%s\ts7\t零開頭\t好\tmac1\t\t\t-\tAAAA\n' $((B0 + 1)) >> "$DL"; cmpr -- decisions verify --pub "$rpub"
 fi
-check "kit compact, ci-template, usage, decisions verify: kit-rs the same out, err, exit code and files as bash ($nc compared, $nd differ)" '[ $nd = 0 ] && [ $nc -ge 30 ]'
+check "kit compact, ci-template, usage, place, decisions verify: kit-rs the same out, err, exit code and files as bash ($nc compared, $nd differ)" '[ $nd = 0 ] && [ $nc -ge 30 ]'
 n3=$(grep -c '^3 ' "$T/rr.log"); nk=$(grep -vc '^3 ' "$T/rr.log")
 check "kit-rs did them itself ($nk), bash only the odd ones ($n3: a number for an address, a file there or an option for ci-template, a time with a 0 first)" '[ "$nk" -ge 25 ] && [ "$n3" -ge 3 ] && [ "$n3" -le 4 ] && grep -q "^3 compact" "$T/rr.log" && grep -q "^3 ci-template" "$T/rr.log"'
 check "kit-rs leaves to bash: compact.tsv a folder, omp's numbers 15 minutes old (bash asks again)" '[ "$(cat "$T/rr.dir")" = 3 ] && [ "$(cat "$T/rr.omp")" = 3 ]'
