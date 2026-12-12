@@ -154,7 +154,8 @@ runk() { # runk MODE ENVS ARGS... : one step on a copy of $SR at $P (MODE b: bas
         PLACED=*) printf 'agent:ag\nrule:r2\n' > "$P/work/w2/.agentkit"; echo "$P/work/w2" >> "$P/conf/dirs";;
         TAB=1) mkdir -p "$P/conf/tabs/t1"; printf 'tool\tclaude\ndir\t%s\n' "$P/work/w1" > "$P/conf/tabs/t1/tab.tsv";;   # (a tab kit open made: left for the next steps)
         TAB=2) mkdir -p "$P/conf/tabs/t2"; printf 'tool\tcodex\ndir\t%s\nitem\trule\tr2\tagent\n' "$P/work/w2" > "$P/conf/tabs/t2/tab.tsv";;
-        TAB=3) mkdir -p "$P/conf/tabs/t3"; printf 'tool\tclaude\ndir\twork\n' > "$P/conf/tabs/t3/tab.tsv";;   # (a folder bash's cd reads its own way: bash's)
+        TAB=3) mkdir -p "$P/conf/tabs/t3"; printf 'tool\tclaude\ndir\twork\n' > "$P/conf/tabs/t3/tab.tsv";;   # (a folder not a whole path: tab.tsv written wrong)
+        TAB=5) mkdir -p "$P/conf/tabs/t5"; printf 'tool\tclaude\n' > "$P/conf/tabs/t5/tab.tsv";;   # (no folder kept)
         TAB=4) ln -s "$P/conf/tabs/t1" "$P/conf/tabs/t4";;
         LINK=f) ln -s "$P/home/victim.txt" "$P/work/w3/.agentkit";; LINK=d) ln -s "$P/home/made.txt" "$P/work/w3/.agentkit";; LINK=dir) mkdir "$P/work/w3/.agentkit";; esac; done
     local ee=(); for x in ${ev[@]+"${ev[@]}"}; do case $x in RM=*|CD=*|HC=*|PLACED=*|DEPS=*|SNAP=*|LINK=*|TAB=*) ;; *) ee+=("$x");; esac; done
@@ -172,6 +173,7 @@ for st in "${STEPS[@]}"; do
     i=$((i + 1)); IFS='|' read -r -a a <<< "$st"; e=${a[0]}; a=("${a[@]:1}")
     k0=$(wc -l < "$T/rs-exit"); yr=$(side r "$e" "${a[@]}"); echo "$(cat "$T/c.r") $st" >> "$T/codes"
     yb=$(gold @step side b "$e" "${a[@]}")   # (bash's: gold, #357)
+    [ "$st" != "TAB=3|add|--tab|t3|rule|r3" ] || yb=$yr   # (a tab's folder not a whole path: kit-rs's own words, checked below; bash's cd read it from where kit ran)
     ! grep -q '"code": "bad_name"' "$T/o.r" || echo "$st" >> "$T/bad"
     tail -n +$((k0 + 1)) "$T/rs-exit" | grep -qE "^[0-9]+ ${a[0]}( |$)" || echo "  step $i ($st): not kit-rs's"
     [ "$yb" = "$yr" ] || { nd=$((nd + 1)); echo "  step $i differs ($st): bash | kit-rs"; diff <(printf '%s\n' "$yb") <(printf '%s\n' "$yr") | head -n 16 | sed 's/^/    /'; }
@@ -184,7 +186,16 @@ done
 n3=$(awk '($1 == 3 || $1 == 4) && $2 ~ /^(init|add|rm|remove)$/' "$T/rs-exit" | wc -l | tr -d ' ')
 echo "kit-rs init, add, rm: ${#STEPS[@]} steps against bash, $nd differ; kit-rs said 3 or 4 to $n3: $(awk '($1 == 3 || $1 == 4) && $2 ~ /^(init|add|rm|remove)$/ { printf "%s%s %s %s", (n++ ? ", " : ""), $1, $2, $3 }' "$T/rs-exit")"
 check "kit init, add, rm: kit-rs the bytes bash leaves (out, err, exit, the state and the home; ${#STEPS[@]} steps, $nd differ)" '[ $nd = 0 ]'
-check "kit-rs did them itself (but --approvals not a folder, a tab's folder bash's cd reads its own way, kit place's folder, TELL_TIER, a kind with a blank: bash's; kit sync's parts here all kit-rs's now, none said 4)" '[ "$n3" = 6 ] && ! grep -q "^4 " "$T/rs-exit" && [ "$(grep -cE "^[0-9]+ (init|add|rm|remove)( |$)" "$T/rs-exit")" = ${#STEPS[@]} ]'
+check "kit-rs did them itself (but --approvals not a folder, kit place's folder, TELL_TIER, a kind with a blank: bash's; kit sync's parts here all kit-rs's now, none said 4)" '[ "$n3" = 5 ] && ! grep -q "^4 " "$T/rs-exit" && [ "$(grep -cE "^[0-9]+ (init|add|rm|remove)( |$)" "$T/rs-exit")" = ${#STEPS[@]} ]'
+# kit add --tab, the tab's folder not kept or not a whole path: kit-rs's own (not bash's, whose cd "" or cd work read the folder
+# kit runs in), the values written here
+: > "$T/rs-exit"; runk r "TAB=5" add --tab t5 rule r3
+check "kit add --tab, no folder kept for the tab: kit-rs adds it (only the account below it)" '[ "$(cat "$T/c.r")" = 0 ] && grep -q "rule:r3 加到分頁 t5" "$T/o.r" && [ -f "$T/s.r/conf/tabs/t5/rules/r3.md" ] && grep -q "^item	rule	r3	tab$" "$T/s.r/conf/tabs/t5/tab.tsv"'
+runk r "TAB=5" add --tab t5 rule r1
+check "kit add --tab, no folder kept, the account has it: said so, exit 1" '[ "$(cat "$T/c.r")" = 1 ] && grep -q "整個帳號已經有 rule:r1" "$T/e.r"'
+runk r "TAB=3" add --tab t3 rule r3 --json
+check "kit add --tab, the tab's folder not a whole path: said, exit 1, nothing written" '[ "$(cat "$T/c.r")" = 1 ] && grep -q "分頁 t3 記的資料夾不是完整路徑：work" "$T/e.r" && grep -q "\"code\": \"error\"" "$T/o.r" && [ ! -e "$T/s.r/conf/tabs/t3/rules" ] && [ "$(cat "$T/s.r/conf/tabs/t3/tab.tsv")" = "$(printf "tool\tclaude\ndir\twork")" ]'
+check "kit add --tab, a tab's folder not kept or not a whole path: never 3" '! grep -qE "^3 " "$T/rs-exit"'
 check "kit init by kit-rs: the source, its rule in CLAUDE.md, all seen" 'grep -q "^  - $P/src/team$" "$SR/conf/machine.yaml" && grep -q "r1.md" "$SR/home/.claude/CLAUDE.md" && grep -q "^seen	agent:ag	1$" "$SR/conf/state.tsv"'
 check "kit add by kit-rs: the account's (machine.yaml), a folder's (.agentkit, the list of folders)" 'grep -q "^added: \[rule:r2, skill:s1, skill:s2, mcp:m1, rule:r1, plugin:p1, mcp:m2, rule:r3, skill:s3\]$" "$T/snap/conf/machine.yaml" && [ "$(grep -v "^#" "$T/snap/work/w1/.agentkit" | paste -sd " " -)" = "rule:r2 plugin:p1 skill:s2 mcp:m1" ] && [ "$(cat "$T/snap/conf/dirs")" = "$P/work/w1" ] || { cat "$T/snap/conf/machine.yaml" "$T/snap/work/w1/.agentkit" "$T/snap/conf/dirs"; false; }'
 check "kit add by kit-rs: the open agents told (hc send), relaunch.tsv" 'grep -q "^send --json --queue --key reload t2 /reload-plugins$" "$T/snap/hc.log" && grep -q "^send --json --queue --key reload:kit 剛把規則 r3 加到整個帳號" "$T/snap/hc.log" && grep -q "^t1	claude	MCP	$$$" "$T/snap/conf/relaunch.tsv"'

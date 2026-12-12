@@ -482,14 +482,16 @@ pub fn add_rm_main(cmd: &[u8], raw: &[B]) -> i32 {
     if crate::check::is_file(&machine) && (ck.src_dirs().is_err() || ck.wanted().is_err() || !ck.err.is_empty()) {
         return odd();
     }
-    // (--tab: what tab_add_rm reads its own way: a name awk compares as a number, the tab's folder dir_root or dir_items would; Windows: none, no awk or cd)
+    // (--tab: what tab_add_rm reads its own way: a name awk compares as a number, a folder dir_items would). The tab's folder:
+    // none kept (no folder below it, only the account's), one not a whole path (tab.tsv written wrong: said, nothing written) (Windows: none of it, no awk or cd)
     if let (false, Some(id), Some(n)) = (cfg!(windows), tab, rest.get(1)) {
         if std::str::from_utf8(n).ok().and_then(|x| x.trim().parse::<f64>().ok()).is_some() {
             return odd();
         }
         if let Some(d) = std::fs::read(crate::sh::p(&cat(&[&conf, b"/tabs/", id, b"/tab.tsv"]))).ok().filter(|_| verb == b"add") {
-            match crate::agents::tab_folder(&tab_get(&d, b"dir")) {
-                None => return odd(),
+            let td = tab_get(&d, b"dir");
+            match if td.is_empty() { Some(B::new()) } else { crate::agents::tab_folder(&td) } {
+                None => return die(json, "error", &cat(&["分頁 ".as_bytes(), id, " 記的資料夾不是完整路徑：".as_bytes(), &td, "（tab.tsv 寫壞了？）；kit 不知道它開在哪，這次沒加".as_bytes()])),
                 Some(fo) if !fo.is_empty() && crate::agents::dir_items(&mut ck, &crate::sh::p(&conf), &fo).is_none() => return odd(),
                 _ => {}
             }
