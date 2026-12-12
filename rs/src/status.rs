@@ -762,17 +762,13 @@ fn sign_pending(n: &[u8], d: &Path, a: &[u8]) -> B {
 fn office_json(w: &[u8], lite: bool) -> B {
     use crate::os::OsStrExt;
     if cfg!(windows) {
-        // (kit.ps1's Cmd-Office in its own process: kit-rs.exe's; it saying 3, kit.ps1's (KIT_RS_PS1); {"error": …}: none)
+        // (kit.ps1's Cmd-Office in its own process: kit-rs.exe's, patrol and mine both (never 3); {"error": …}: none)
         let mut c = Command::new(std::env::current_exe().unwrap_or_default());
         c.arg("office").arg(std::ffi::OsStr::from_bytes(w)).arg("--json").stdin(Stdio::null()).stderr(Stdio::null());
         if lite {
             c.env("TASK_LITE", "1");
         }
-        let mut o = c.output().ok();
-        if o.as_ref().is_some_and(|o| o.status.code() == Some(3)) {
-            o = crate::hooks::kit_cmd(&[b"office", w, b"--json"]).env("KIT_RS", "off").stdout(Stdio::piped()).output().ok();
-        }
-        let h = o.map(|o| o.stdout.trim_ascii().to_vec()).unwrap_or_default();
+        let h = c.output().ok().map(|o| o.stdout.trim_ascii().to_vec()).unwrap_or_default();
         return if h.starts_with(b"{\"error\"") { B::new() } else { h };
     }
     let k = std::env::var_os("KIT_RS_SH").filter(|v| !v.is_empty()).unwrap_or_else(|| "kit".into());
