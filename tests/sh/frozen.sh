@@ -19,4 +19,10 @@ if git -C "$R" merge-base --is-ancestor "$RS_SINCE" HEAD 2>/dev/null; then
     done
     check "each commit since $RS_SINCE that changes unix/kit changes rs/ or tests/rs-todo.txt too (or only comments, the version; Rust: 不用 in its message)${bad:+; not:$bad}" '[ -z "$bad" ]'
 else echo "unix/kit commits and Rust: not a git checkout with $RS_SINCE in it: not checked"; fi
+# ---------- no merge left half done: a line of <<<<<<< or >>>>>>> in a file git keeps (rel-062's gold had some, a stack's
+# conflict committed as it was: no test reads those lines, so nothing else is red on them)
+if git -C "$R" rev-parse --git-dir >/dev/null 2>&1; then
+    left=$(git -C "$R" grep -lE '^(<<<<<<<|>>>>>>>)( |$)' -- . ':!tests/sh/frozen.sh' 2>/dev/null | head -n 5 | tr '\n' ' ')
+    check "no conflict markers left in the files git keeps${left:+: $left}" '[ -z "$left" ]'
+else echo "conflict markers: not a git checkout: not checked"; fi
 finish
