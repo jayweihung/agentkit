@@ -32,4 +32,4 @@ Kit init $TEAM 'https://public-git.example/someone/agentkit-library.git'
 Check 'host outside allowed_hosts refused' { $rc -ne 0 -and $out.Contains('public-git.example 不在允許的主機清單') }
 Kit init $TEAM
 
-} finally { Done }
+} catch { Stopped $_ } finally { Done }

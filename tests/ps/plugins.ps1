@@ -167,4 +167,4 @@ Check 'codex hooks trusted later (/hooks): the reminder goes, not asked again' {
 Remove-Item -LiteralPath "$PG/cxown" -Force
 $env:PATH = $savedP; Set-Home $savedHome
 
-} finally { Done }
+} catch { Stopped $_ } finally { Done }

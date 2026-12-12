@@ -58,4 +58,4 @@ try {
     Kit tab rm t1
     Check 'tabs: tab rm: its folder goes' { $rc -eq 0 -and -not (Test-Path (Join-Path $TB 't1')) }
 } finally { Pop-Location }
-} finally { Done }
+} catch { Stopped $_ } finally { Done }

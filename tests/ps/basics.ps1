@@ -112,4 +112,4 @@ Check 'list shows unused' { $out -match '(?m)^   skill:gerrit-workflow' }
 Check 'list shows agent' { $out.Contains('agent:gerrit') }
 Check 'list shows targets (Claude only here)' { $out -match '(?m)^寫到：Claude$' }
 
-} finally { Done }
+} catch { Stopped $_ } finally { Done }

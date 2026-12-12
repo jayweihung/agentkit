@@ -125,4 +125,4 @@ $q = if ($PSVersionTable.PSVersion -lt [version]'7.3') { '說 \"好\" 吧' } els
 Set-Content -LiteralPath (Join-Path $FH 'log') -Value $null; $env:PATH = $withHc; Kit task say $u $q; $env:PATH = $noHc
 Check 'task say: a " in the words kept and reaches hc whole (PowerShell 5.1 cut it)' { (ReadT "$TD/$u.tsv").Contains("`t說 `"好`" 吧`t") -and (@(Log) -join "`n").Contains('站長問：說 "好" 吧（回：') }
 Pop-Location
-} finally { Done }
+} catch { Stopped $_ } finally { Done }

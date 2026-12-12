@@ -87,4 +87,4 @@ Kit check --ci
 Check 'check --ci passes' { $rc -eq 0 }
 Pop-Location
 
-} finally { Done }
+} catch { Stopped $_ } finally { Done }

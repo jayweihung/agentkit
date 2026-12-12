@@ -139,4 +139,4 @@ Check 'collect: a host outside allowed_hosts is refused (the same list)' { $rc -
 Pop-Location
 
 
-} finally { Done }
+} catch { Stopped $_ } finally { Done }

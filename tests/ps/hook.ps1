@@ -87,4 +87,4 @@ Kit sync
 Check 'hook: kit_version told at the next sync' { $out.Contains('團隊要 kit 9.6.0 以上') }
 W "$TEAM/kit.yaml" $teamYaml
 
-} finally { Done }
+} catch { Stopped $_ } finally { Done }

@@ -37,4 +37,4 @@ Kit export-self $EX2
 Check 'export-self from an installed kit uses the clone in .repo' { $rc -eq 0 -and (ReadT "$EX2/VERSION") -eq "0.3.0`n" -and (Test-Path "$EX2/docs/guide.md") }
 $Kit = $saveKit
 
-} finally { Done }
+} catch { Stopped $_ } finally { Done }

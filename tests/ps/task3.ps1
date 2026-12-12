@@ -69,4 +69,4 @@ Kit pending add --keep --id nt2 --no-task '整台機器的事' '要你決定：�
 Kit pending; $o3 = $out
 Check 'pending add for jay with no card: refused (--task / --no-task); --task: posted, #N 卡名： in kit pending; --no-task: posted, its why shown' { $r1 -ne 0 -and $o1.Contains('--task <卡號>') -and -not (Test-Path -LiteralPath (Join-Path $TK 'conf/notes/pending/nt1')) -and $r2 -eq 0 -and $o3.Contains("tt283：#$u 手機上的卡：要你同意：手機上看得到卡名（") -and $o3.Contains('  沒有卡：整台機器的事') }
 Pop-Location
-} finally { Done }
+} catch { Stopped $_ } finally { Done }

@@ -75,6 +75,6 @@ Check 'self-update: kit-rs whose sha256 is not SHA256SUMS'', or that does not ru
 if ($pathKey) { $now = [string]$pathKey.GetValue('Path', '', [Microsoft.Win32.RegistryValueOptions]::DoNotExpandEnvironmentNames)
     Check 'install.ps1 adds its folder to the user PATH' { $now -like "*$(Join-Path $T 'inst')*" } }
 
-} finally {
+} catch { Stopped $_ } finally {
     if ($pathKey) { if ($null -eq $pathWas) { $pathKey.DeleteValue('Path', $false) } else { $pathKey.SetValue('Path', $pathWas, $pathKind) }; $pathKey.Close() }
     Done }

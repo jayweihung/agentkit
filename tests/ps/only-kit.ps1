@@ -48,4 +48,4 @@ Kit uninstall
 Check 'block: uninstall puts everything back' { (JGet $S 'skillOverrides.npxed') -ceq '"on"' -and $null -eq (JGet $S 'skillOverrides.mine1') -and $null -eq (JGet $S 'deniedMcpServers') -and $null -eq (JGet $S 'enabledPlugins') -and (SameBytes $CX "$T/blockcx.orig") -and (SameBytes "$HB/.omp/agent/config.yml" "$T/blockomp.orig") -and -not (Test-Path $SLB) -and -not (Test-Path "$HB/.config/agentkit/blocked.tsv") }
 Remove-Item -Recurse -Force "$TEAM/skills/npxed"; Set-Home $hSave
 
-} finally { Done }
+} catch { Stopped $_ } finally { Done }

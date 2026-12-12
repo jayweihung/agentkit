@@ -23,4 +23,4 @@ Kit sync
 Check 'sync: no network is told apart' { $out.Contains('沒辦法更新 s（沒網路？）') }
 Set-Home $oldH
 
-} finally { Done }
+} catch { Stopped $_ } finally { Done }

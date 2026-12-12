@@ -164,4 +164,4 @@ Check 'goals: over the max: a goal card for its owner; metrics --json goals (nul
     (@($m1.goals | ForEach-Object { "$($_.key)=$($_.value)/$($_.max)/$($_.ok)/$($_.owner)/$($_.card)/$($_.at)" }) -join ',') -ceq "merge_min=59.9/30/False/dev/1/${G0}000,gone=/5//dev//${G0}000" -and
     $l1 -cne 'done' -and $l2[1] -ceq 'done' -and $l2[6].StartsWith('合併到上線中位數（分） 從 ', [StringComparison]::Ordinal) -and $l2[6].Contains(' 起 ≤ 30（現在 12.5；') -and $p2.Contains('任務 #1 做完了') -and $null -eq $m2.goals[0].card -and $m2.goals[0].ok -eq $true }
 Pop-Location
-} finally { Done }
+} catch { Stopped $_ } finally { Done }

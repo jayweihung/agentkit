@@ -29,4 +29,4 @@ Said '要你決定要不要上線 A 版。'; $h3 = Hook
 Said '請在手機『找我的』最上面那題 q1 按『同意』，按了之後新版就會上線，大約五分鐘後可以看。'; $h4 = Hook
 Check 'stopcheck --hook: question names listed: blocked once; asks jay with no question of this tab: blocked once; one explained: not' {
     ($h1 | ConvertFrom-Json).reason.StartsWith('站長看不懂只列題名：') -and -not $h2 -and ($h3 | ConvertFrom-Json).reason.StartsWith('要站長做的事掛成題目') -and -not $h4 }
-} finally { Done }
+} catch { Stopped $_ } finally { Done }

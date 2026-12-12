@@ -183,4 +183,4 @@ Kit sync --force
 Check 'kit sync --force: kit''s statusLine back' { (JGet "$H/.claude/settings.json" 'statusLine.command') -match 'statusline' }
 Kit uninstall
 
-} finally { Done }
+} catch { Stopped $_ } finally { Done }

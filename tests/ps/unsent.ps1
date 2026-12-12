@@ -25,4 +25,4 @@ KitJ list --json
 Check 'unsent: 30 minutes and more: hc doc set notice.kit-unsent, as the Kit panel words it' {
     $d = (ReadT "$FH/doc") | ConvertFrom-Json
     $d.id -ceq "src-u:$old" -and $d.title -ceq 'Kit 來源還沒送出' -and $d.body -ceq 'src-u 有改動 31 分鐘還沒送出：其他機器拿不到（kit push --to src-u）' -and [long]((ReadT $UN).Trim().Split("`t")[2]) -gt $old }
-} finally { Done }
+} catch { Stopped $_ } finally { Done }

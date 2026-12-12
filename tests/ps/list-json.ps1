@@ -87,4 +87,4 @@ $sj2 = (& $Exe -NoProfile -ExecutionPolicy Bypass -File (Join-Path $KL 'kit.ps1'
 Check 'status --json: self is the clone kit was installed from (name from its origin) and its commit' { $sj2.Contains("`n  `"self`": {`"name`": `"agentkit`", `"commit`": `"$teamHead`", `"approved`": null},`n") }
 Remove-Item -Recurse -Force (Join-Path $TEAM '.git'), $KL
 
-} finally { Done }
+} catch { Stopped $_ } finally { Done }

@@ -83,4 +83,4 @@ Kit add --dir $FP skill gerrit-review; Kit add --dir $FP mcp gerrit
 Kit uninstall
 Check 'uninstall: the folder and Codex config exactly as before' { (SameBytes "$T/fp.claude" "$FP/CLAUDE.md") -and (SameBytes "$T/fp.mcp" "$FP/.mcp.json") -and -not (Test-Path "$FP/.agentkit") -and (SameBytes "$T/codex5.orig" "$H/.codex/config.toml") }
 
-} finally { Done }
+} catch { Stopped $_ } finally { Done }

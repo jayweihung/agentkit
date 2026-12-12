@@ -71,4 +71,4 @@ Check 'stop hook: the push it started is sent, its log says so' { (ReadT "$PST/w
 Remove-Item -Force $hk
 Pop-Location
 
-} finally { Done }
+} catch { Stopped $_ } finally { Done }

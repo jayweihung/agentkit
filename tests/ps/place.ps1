@@ -28,4 +28,4 @@ Check 'rm --dir on such a folder: plain first, then the one taken out' { (@((Rea
 Kit uninstall
 Check 'uninstall: the folders are empty again' { @(Get-ChildItem -LiteralPath $G -Force).Count -eq 0 -and @(Get-ChildItem -LiteralPath $HP -Force).Count -eq 0 }
 
-} finally { Done }
+} catch { Stopped $_ } finally { Done }

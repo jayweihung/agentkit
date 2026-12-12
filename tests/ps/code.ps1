@@ -6,4 +6,4 @@ Check 'kit.ps1 and install.ps1 start with a UTF-8 BOM (needed by PowerShell 5.1)
 Check 'no PowerShell 7-only syntax (?? ?. && ||)' {
     $bad = Select-String -Path $Kit, (Join-Path $Repo 'windows/install.ps1') -Pattern '\?\?|\?\.|\s&&\s|\s\|\|\s' | Where-Object { $_.Line -notmatch '^\s*#' }
     @($bad).Count -eq 0 }
-} finally { Done }
+} catch { Stopped $_ } finally { Done }

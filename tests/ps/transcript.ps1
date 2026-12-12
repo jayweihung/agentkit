@@ -55,4 +55,4 @@ if ((Test-Path (Join-Path $FC 'claude')) -or (Test-Path (Join-Path $FC 'claude.e
     if ($OnWindows) { $g3 = TS 's-3' "$PID" -nest; Check 'transcript: sync --hook under a claude that started itself again (two claudes in a row): the session noted still (#223)' { $g3 -ceq 's-3' } }   # (elsewhere: tests/sh/transcript.sh)
 } else { [Console]::WriteLine('(transcript check: skipped, no C compiler on this Mac)') }
 
-} finally { Done }
+} catch { Stopped $_ } finally { Done }

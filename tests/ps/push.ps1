@@ -98,4 +98,4 @@ Pop-Location
 }
 }
 
-} finally { Done }
+} catch { Stopped $_ } finally { Done }

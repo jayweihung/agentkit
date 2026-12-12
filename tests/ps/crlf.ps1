@@ -10,4 +10,4 @@ Check 'CRLF file keeps CRLF' { $t = ReadT "$H/.claude/CLAUDE.md"; $t.Contains("K
 Kit uninstall
 Check 'CRLF file restored' { (ReadT "$H/.claude/CLAUDE.md") -eq "# Mine`r`nKeep CRLF.`r`n" }
 
-} finally { Done }
+} catch { Stopped $_ } finally { Done }

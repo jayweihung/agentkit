@@ -134,4 +134,4 @@ if (-not $OnWindows) {
 }
 Set-Home $oldH
 
-} finally { Done }
+} catch { Stopped $_ } finally { Done }

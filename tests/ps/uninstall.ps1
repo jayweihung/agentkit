@@ -17,4 +17,4 @@ Check 'user hook kept next to kit hook' { $v = JGet $settings 'hooks.SessionStar
 Kit uninstall
 Check 'settings.json byte-identical after init+uninstall' { SameBytes "$T/s.orig" $settings }
 
-} finally { Done }
+} catch { Stopped $_ } finally { Done }

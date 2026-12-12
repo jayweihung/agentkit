@@ -57,4 +57,4 @@ Kit help
 Check 'help: kit api is there' { $out -match '(?m)^  kit api  ' }
 Check 'help: --json --dir is under kit list' { $out -match "(?m)^  kit list .*`n     --json --dir" -and $out -notmatch "(?m)^  kit agent .*`n     --json --dir" }
 
-} finally { Done }
+} catch { Stopped $_ } finally { Done }

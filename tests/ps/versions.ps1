@@ -53,4 +53,4 @@ if (-not $OnWindows) {
 }
 Set-Home $hSave
 
-} finally { Done }
+} catch { Stopped $_ } finally { Done }

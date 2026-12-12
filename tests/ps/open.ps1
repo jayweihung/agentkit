@@ -26,4 +26,4 @@ $a = @{}; foreach ($x in @(($out | ConvertFrom-Json).agents)) { $a[$x.address] =
 Check 'open: kit agents --open --json: this machine''s agents (not m/t9)' { $rc -eq 0 -and (@($a.Keys) | Sort-Object) -join ',' -ceq 't1,t3,t4' }
 Check 'open: done and its last words ask: waiting; its sub-agent runs: busy' { $a['t1'].waiting.since -eq $m1 -and -not $a['t1'].waiting.hot -and $a['t1'].waiting.why -ceq '要推上去嗎？' -and $a['t1'].busy -ceq '子 agent 1 個' }
 Check 'open: blocked 10 minutes: hot; idle with words that do not ask: not waiting' { $a['t3'].waiting.hot -and $a['t3'].waiting.why -ceq '在等你允許或回答它（畫面上的提問）' -and $null -eq $a['t4'].waiting -and $null -eq $a['t4'].busy }
-} finally { Done }
+} catch { Stopped $_ } finally { Done }

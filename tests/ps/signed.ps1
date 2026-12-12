@@ -109,4 +109,4 @@ Check 'signed: --approvals without --signers refused' { $rc -ne 0 -and $out.Cont
 Set-Home $savedHome
 }
 
-} finally { Done }
+} catch { Stopped $_ } finally { Done }

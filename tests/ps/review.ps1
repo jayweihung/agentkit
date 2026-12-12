@@ -85,4 +85,4 @@ s.serve_forever()
 }
 Set-Home $oldH
 
-} finally { Done }
+} catch { Stopped $_ } finally { Done }

@@ -36,4 +36,4 @@ Check 'uninstall: omp mcp.json byte-identical' { SameBytes "$T/omp.orig" "$H/.om
 Check 'uninstall: omp AGENTS.md (made by kit) gone' { -not (Test-Path "$H/.omp/agent/AGENTS.md") }
 Check 'uninstall: ~/.agents/skills emptied' { @(Get-ChildItem -Force "$H/.agents/skills" -ErrorAction SilentlyContinue).Count -eq 0 }
 
-} finally { Done }
+} catch { Stopped $_ } finally { Done }

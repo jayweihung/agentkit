@@ -174,6 +174,12 @@ function Task-Setup {
     $card = 'id,title,channel,state,agents,tabs,since,at,last,said,pages,private,asks,acts,meets,asking,shas,stuck,stuck_you,for_you,for_you_why'
     Push-Location $Wd
 }
+# a section that stops halfway (an exception: StrictMode, a cmdlet's terminating error) is a FAIL, not an ok with fewer
+# checks counted (12/12 win-build/t18: task3 stopped at its 9th-last check and still said ok, 8 checks never ran)
+function Stopped($e) {
+    $script:fail++
+    [Console]::WriteLine("FAIL: section stopped before its end: $($e.Exception.Message) ($($e.InvocationInfo.ScriptName):$($e.InvocationInfo.ScriptLineNumber))")
+}
 function Done {
     $env:PATH = $savedPath
     Remove-Item -Recurse -Force $T -ErrorAction SilentlyContinue

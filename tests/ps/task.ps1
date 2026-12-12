@@ -148,4 +148,4 @@ Kit decisions verify --pub $spub; $o4 = $out
 KitJ decisions verify --pub 'xyz' --json; $r5 = $rc; $j5 = J
 Check 'decisions verify: good: exit 0 (no --pub: pub.txt, said not pinned); an answer changed: bad, no signature: missing, exit 1; a bad key: usage' { $r1 -eq 0 -and $j1.checked -eq 1 -and $j1.ok -eq 1 -and @($j1.bad).Count -eq 0 -and $j1.pinned -eq $false -and (($r3 -eq 0 -and $o3.Contains('沒有釘住') -and $o3.Contains('簽過的決定 1 筆：對 1 筆')) -or (-not $OnWindows -and (Test-Path -LiteralPath '/etc/herdr/decision-sign.pub'))) -and $r2 -eq 1 -and $j2.checked -eq 3 -and $j2.ok -eq 1 -and (@($j2.bad | ForEach-Object { "$($_.id):$($_.why):$($_.answer)" }) -join ',') -ceq 's1:bad:不買,s2:missing:好' -and $j2.bad[0].at -eq 1765000000000 -and $o4.Contains('簽章不對：s1（') -and $o4.Contains('沒有簽章：s2（') -and $o4.Contains('簽過的決定 3 筆：對 1 筆，不對或沒簽 2 筆') -and $r5 -ne 0 -and $j5.error.code -ceq 'usage' }
 Pop-Location
-} finally { Done }
+} catch { Stopped $_ } finally { Done }

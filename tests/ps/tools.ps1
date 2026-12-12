@@ -196,4 +196,4 @@ $h4 = (& $Exe -NoProfile -ExecutionPolicy Bypass -File $Kit __dir-hash "$T/hashm
 Check 'skill hash: Python caches (__pycache__, .pyc) do not count' { $h4 -eq $h3 }
 $env:PATH = $savedP
 
-} finally { Done }
+} catch { Stopped $_ } finally { Done }

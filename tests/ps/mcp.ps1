@@ -126,4 +126,4 @@ if (-not $OnWindows) {
 }
 Check 'mcp: the secrets are in no file kit wrote' { @(Get-ChildItem -Recurse -File -Force $H, $MS | Where-Object { $c = [IO.File]::ReadAllText($_.FullName); $c.Contains($S1) -or $c.Contains($S2) -or $c.Contains($S3) }).Count -eq 0 }
 
-} finally { Done }
+} catch { Stopped $_ } finally { Done }

@@ -52,4 +52,4 @@ Check 'tell: an hc without --queue: --if idle to the idle one' { $a = Agents; $a
 Remove-Item -LiteralPath (Join-Path $FH 'log')
 KitJ rm skill ts --no-tell --json
 Check 'tell: --no-tell: hc not asked, agents []' { $rc -eq 0 -and @(Log).Count -eq 0 -and @(($out | ConvertFrom-Json).agents).Count -eq 0 }
-} finally { Done }
+} catch { Stopped $_ } finally { Done }
