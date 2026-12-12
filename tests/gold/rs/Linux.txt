@@ -2440,7 +2440,7 @@ W/conf/notes
   skill s1 → W/d1/.claude/skills
   mcp a → W/d1/.mcp.json
 kit: MCP a 要用環境變數 DR_TOKEN_UNSET，這台電腦還沒設定：設定好再重開 agent（只提醒這一次）
-  mcp a → claude（kit 的外掛 kit-mcp-4863d130：開著的 Claude 打 /reload-plugins 就生效）
+  mcp a → claude（kit 的外掛 kit-mcp-e348fb68：開著的 Claude 打 /reload-plugins 就生效）
   W/d1：Claude 信任這個資料夾了（kit 放的 MCP 開 Claude 就用，不會再問）
   plugin p1 → W/conf/plugins
   plugin p1 → claude（只有 W/d1）
@@ -2486,7 +2486,7 @@ kit: skill g*zz not found in any source
   skill s1 → W/d1/.claude/skills
   mcp a → W/d1/.mcp.json
 kit: MCP a 要用環境變數 DR_TOKEN_UNSET，這台電腦還沒設定：設定好再重開 agent（只提醒這一次）
-  mcp a → claude（kit 的外掛 kit-mcp-4863d130：開著的 Claude 打 /reload-plugins 就生效）
+  mcp a → claude（kit 的外掛 kit-mcp-e348fb68：開著的 Claude 打 /reload-plugins 就生效）
   W/d1：Claude 信任這個資料夾了（kit 放的 MCP 開 Claude 就用，不會再問）
   plugin p1 → W/conf/plugins
   plugin p1 → claude（只有 W/d1）
@@ -7608,7 +7608,7 @@ claude_mcp	account	plugin
 == conf/plugins/kit-mcp/.mcp.json
 {"mcpServers":{"a":{"command":"node","args":["a.js"],"env":{"T":"${QX_TOKEN_UNSET}"}},"pk":{"command":"node","args":["W/conf/mcp-deps/pk/node_modules/@x/pk/cli.js"]}}}
 == conf/plugins/kit-mcp/.claude-plugin/plugin.json
-{"name":"kit-mcp","version":"3625675537","description":"kit: MCP servers for Claude"}
+{"name":"kit-mcp","version":"4163534032","description":"kit: MCP servers for Claude"}
 == conf/plugins/.claude-plugin/marketplace.json
 {"name":"kit","owner":{"name":"kit"},"plugins":[{"name":"kit-mcp","source":"./kit-mcp"}]}
 == home/tools.log
@@ -7652,7 +7652,7 @@ claude_mcp	account	plugin
 == conf/plugins/kit-mcp/.mcp.json
 {"mcpServers":{"a":{"command":"node","args":["a.js"],"env":{"T":"${QX_TOKEN_UNSET}"}},"pk":{"command":"node","args":["W/conf/mcp-deps/pk/node_modules/@x/pk/cli.js"]}}}
 == conf/plugins/kit-mcp/.claude-plugin/plugin.json
-{"name":"kit-mcp","version":"3625675537","description":"kit: MCP servers for Claude"}
+{"name":"kit-mcp","version":"4163534032","description":"kit: MCP servers for Claude"}
 == conf/plugins/.claude-plugin/marketplace.json
 {"name":"kit","owner":{"name":"kit"},"plugins":[{"name":"kit-mcp","source":"./kit-mcp"}]}
 == home/tools.log
@@ -8630,71 +8630,58 @@ kit: 沒辦法刪掉 skill s4（W/home/.claude/skills）
   removed skill s4 ← W/home/.claude/skills
 .0
 
-@@gold skf.1 2137
+@@gold skf.1 2031
 conf/backups: conf/backups:
-total 0
 drwxr-xr-x skills
  
 conf/backups/skills: conf/backups/skills:
-total 0
 drwxr-xr-x s2-TS
  
 conf/backups/skills/s2-TS: conf/backups/skills/s2-TS:
-total 4
 -rw-r--r-- old.txt
  
 home/.agents/skills: home/.agents/skills:
-total 0
 drwxr-xr-x dp
 drwxr-xr-x f1
 drwxr-xr-x s1
 drwxr-xr-x s2
  
 home/.agents/skills/dp: home/.agents/skills/dp:
-total 12
 -rw-r--r-- SKILL.md
 lrwxrwxrwx W/conf/deps/dp/node_modules
 -rw-r--r-- package.json
 -rw-r--r-- requirements.txt
  
 home/.agents/skills/f1: home/.agents/skills/f1:
-total 4
 -rw-r--r-- SKILL.md
  
 home/.agents/skills/s1: home/.agents/skills/s1:
-total 8
 -rw-r--r-- SKILL.md
 -rw-r--r-- run.py
  
 home/.agents/skills/s2: home/.agents/skills/s2:
-total 4
 -rw-r--r-- SKILL.md
  
 home/.claude/skills: home/.claude/skills:
-total 0
 drwxr-xr-x dp
 drwxr-xr-x f1
 drwxr-xr-x s1
 drwxr-xr-x s2
  
 home/.claude/skills/dp: home/.claude/skills/dp:
-total 12
 -rw-r--r-- SKILL.md
 lrwxrwxrwx W/conf/deps/dp/node_modules
 -rw-r--r-- package.json
 -rw-r--r-- requirements.txt
  
 home/.claude/skills/f1: home/.claude/skills/f1:
-total 4
 -rw-r--r-- x
  
 home/.claude/skills/s1: home/.claude/skills/s1:
-total 8
 -rw-r--r-- SKILL.md
 -rw-r--r-- run.py
  
 home/.claude/skills/s2: home/.claude/skills/s2:
-total 4
 -rw-r--r-- SKILL.md
 skill	s1	611505425
 skill	s2	2451393796
@@ -8713,71 +8700,58 @@ hook	Stop	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit' task stopcheck
 hook	PreToolUse	{"matcher":"Bash","hooks":[{"type":"command","command":"'@KIT@/unix/kit' task sendcheck --hook","timeout":10}]}
 hook	SubagentStop	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit' subagent-hook","timeout":10}]}
 
-@@gold skf.2 2137
+@@gold skf.2 2031
 conf/backups: conf/backups:
-total 0
 drwxr-xr-x skills
  
 conf/backups/skills: conf/backups/skills:
-total 0
 drwxr-xr-x s2-TS
  
 conf/backups/skills/s2-TS: conf/backups/skills/s2-TS:
-total 4
 -rw-r--r-- old.txt
  
 home/.agents/skills: home/.agents/skills:
-total 0
 drwxr-xr-x dp
 drwxr-xr-x f1
 drwxr-xr-x s1
 drwxr-xr-x s2
  
 home/.agents/skills/dp: home/.agents/skills/dp:
-total 12
 -rw-r--r-- SKILL.md
 lrwxrwxrwx W/conf/deps/dp/node_modules
 -rw-r--r-- package.json
 -rw-r--r-- requirements.txt
  
 home/.agents/skills/f1: home/.agents/skills/f1:
-total 4
 -rw-r--r-- SKILL.md
  
 home/.agents/skills/s1: home/.agents/skills/s1:
-total 8
 -rw-r--r-- SKILL.md
 -rw-r--r-- run.py
  
 home/.agents/skills/s2: home/.agents/skills/s2:
-total 4
 -rw-r--r-- SKILL.md
  
 home/.claude/skills: home/.claude/skills:
-total 0
 drwxr-xr-x dp
 drwxr-xr-x f1
 drwxr-xr-x s1
 drwxr-xr-x s2
  
 home/.claude/skills/dp: home/.claude/skills/dp:
-total 12
 -rw-r--r-- SKILL.md
 lrwxrwxrwx W/conf/deps/dp/node_modules
 -rw-r--r-- package.json
 -rw-r--r-- requirements.txt
  
 home/.claude/skills/f1: home/.claude/skills/f1:
-total 4
 -rw-r--r-- x
  
 home/.claude/skills/s1: home/.claude/skills/s1:
-total 8
 -rw-r--r-- SKILL.md
 -rw-r--r-- run.py
  
 home/.claude/skills/s2: home/.claude/skills/s2:
-total 4
 -rw-r--r-- SKILL.md
 skill	s1	611505425
 skipped	W/home/.claude/skills/f1	1
@@ -8796,77 +8770,63 @@ claude_mcp	account	config
 skill.agents	s2	3386518420
 hook.omp	kit.js	1
 
-@@gold skf.3 2256
+@@gold skf.3 2142
 conf/backups: conf/backups:
-total 0
 drwxr-xr-x skills
  
 conf/backups/skills: conf/backups/skills:
-total 0
 drwxr-xr-x s1-TS
 drwxr-xr-x s2-TS
  
 conf/backups/skills/s1-TS: conf/backups/skills/s1-TS:
-total 8
 -rw-r--r-- SKILL.md
 -rw-r--r-- run.py
  
 conf/backups/skills/s2-TS: conf/backups/skills/s2-TS:
-total 4
 -rw-r--r-- old.txt
  
 home/.agents/skills: home/.agents/skills:
-total 0
 drwxr-xr-x dp
 drwxr-xr-x f1
 drwxr-xr-x s1
 drwxr-xr-x s2
  
 home/.agents/skills/dp: home/.agents/skills/dp:
-total 12
 -rw-r--r-- SKILL.md
 lrwxrwxrwx W/conf/deps/dp/node_modules
 -rw-r--r-- package.json
 -rw-r--r-- requirements.txt
  
 home/.agents/skills/f1: home/.agents/skills/f1:
-total 4
 -rw-r--r-- SKILL.md
  
 home/.agents/skills/s1: home/.agents/skills/s1:
-total 8
 -rw-r--r-- SKILL.md
 -rw-r--r-- run.py
  
 home/.agents/skills/s2: home/.agents/skills/s2:
-total 4
 -rw-r--r-- SKILL.md
  
 home/.claude/skills: home/.claude/skills:
-total 0
 drwxr-xr-x dp
 drwxr-xr-x f1
 drwxr-xr-x s1
 drwxr-xr-x s2
  
 home/.claude/skills/dp: home/.claude/skills/dp:
-total 12
 -rw-r--r-- SKILL.md
 lrwxrwxrwx W/conf/deps/dp/node_modules
 -rw-r--r-- package.json
 -rw-r--r-- requirements.txt
  
 home/.claude/skills/f1: home/.claude/skills/f1:
-total 4
 -rw-r--r-- x
  
 home/.claude/skills/s1: home/.claude/skills/s1:
-total 8
 -rw-r--r-- SKILL.md
 -rw-r--r-- run.py
  
 home/.claude/skills/s2: home/.claude/skills/s2:
-total 4
 -rw-r--r-- SKILL.md
 skipped	W/home/.claude/skills/f1	1
 skill	dp	64867671
@@ -8885,66 +8845,54 @@ skill	s1	611505425
 claude_mcp	account	config
 hook.omp	kit.js	1
 
-@@gold skf.4 2016
+@@gold skf.4 1918
 conf/backups: conf/backups:
-total 0
 drwxr-xr-x skills
  
 conf/backups/skills: conf/backups/skills:
-total 0
 drwxr-xr-x s1-TS
 drwxr-xr-x s2-TS
  
 conf/backups/skills/s1-TS: conf/backups/skills/s1-TS:
-total 8
 -rw-r--r-- SKILL.md
 -rw-r--r-- run.py
  
 conf/backups/skills/s2-TS: conf/backups/skills/s2-TS:
-total 4
 -rw-r--r-- old.txt
  
 home/.agents/skills: home/.agents/skills:
-total 0
 drwxr-xr-x dp
 drwxr-xr-x f1
 drwxr-xr-x s1
  
 home/.agents/skills/dp: home/.agents/skills/dp:
-total 12
 -rw-r--r-- SKILL.md
 lrwxrwxrwx W/conf/deps/dp/node_modules
 -rw-r--r-- package.json
 -rw-r--r-- requirements.txt
  
 home/.agents/skills/f1: home/.agents/skills/f1:
-total 4
 -rw-r--r-- SKILL.md
  
 home/.agents/skills/s1: home/.agents/skills/s1:
-total 8
 -rw-r--r-- SKILL.md
 -rw-r--r-- run.py
  
 home/.claude/skills: home/.claude/skills:
-total 0
 drwxr-xr-x dp
 drwxr-xr-x f1
 drwxr-xr-x s1
  
 home/.claude/skills/dp: home/.claude/skills/dp:
-total 12
 -rw-r--r-- SKILL.md
 lrwxrwxrwx W/conf/deps/dp/node_modules
 -rw-r--r-- package.json
 -rw-r--r-- requirements.txt
  
 home/.claude/skills/f1: home/.claude/skills/f1:
-total 4
 -rw-r--r-- x
  
 home/.claude/skills/s1: home/.claude/skills/s1:
-total 8
 -rw-r--r-- SKILL.md
 -rw-r--r-- run.py
 skipped	W/home/.claude/skills/f1	1
@@ -8961,66 +8909,54 @@ claude_mcp	account	config
 hook.omp	kit.js	1
 made	W/home/.omp/agent/config.yml	1
 
-@@gold skf.5 2016
+@@gold skf.5 1918
 conf/backups: conf/backups:
-total 0
 drwxr-xr-x skills
  
 conf/backups/skills: conf/backups/skills:
-total 0
 drwxr-xr-x s1-TS
 drwxr-xr-x s2-TS
  
 conf/backups/skills/s1-TS: conf/backups/skills/s1-TS:
-total 8
 -rw-r--r-- SKILL.md
 -rw-r--r-- run.py
  
 conf/backups/skills/s2-TS: conf/backups/skills/s2-TS:
-total 4
 -rw-r--r-- old.txt
  
 home/.agents/skills: home/.agents/skills:
-total 0
 drwxr-xr-x dp
 drwxr-xr-x f1
 drwxr-xr-x s1
  
 home/.agents/skills/dp: home/.agents/skills/dp:
-total 12
 -rw-r--r-- SKILL.md
 lrwxrwxrwx W/conf/deps/dp/node_modules
 -rw-r--r-- package.json
 -rw-r--r-- requirements.txt
  
 home/.agents/skills/f1: home/.agents/skills/f1:
-total 4
 -rw-r--r-- SKILL.md
  
 home/.agents/skills/s1: home/.agents/skills/s1:
-total 8
 -rw-r--r-- SKILL.md
 -rw-r--r-- run.py
  
 home/.claude/skills: home/.claude/skills:
-total 0
 drwxr-xr-x dp
 drwxr-xr-x f1
 drwxr-xr-x s1
  
 home/.claude/skills/dp: home/.claude/skills/dp:
-total 12
 -rw-r--r-- SKILL.md
 lrwxrwxrwx W/conf/deps/dp/node_modules
 -rw-r--r-- package.json
 -rw-r--r-- requirements.txt
  
 home/.claude/skills/f1: home/.claude/skills/f1:
-total 4
 -rw-r--r-- x
  
 home/.claude/skills/s1: home/.claude/skills/s1:
-total 8
 -rw-r--r-- SKILL.md
 -rw-r--r-- run.py
 skipped	W/home/.claude/skills/f1	1
@@ -9037,68 +8973,55 @@ made	W/home/.omp/agent/config.yml	1
 claude_mcp	account	config
 hook.omp	kit.js	1
 
-@@gold skf.6 1964
+@@gold skf.6 1860
 conf/backups: conf/backups:
-total 0
 drwxr-xr-x skills
  
 conf/backups/skills: conf/backups/skills:
-total 0
 drwxr-xr-x s1-TS
 drwxr-xr-x s1-TS
 drwxr-xr-x s1-TS
 drwxr-xr-x s2-TS
  
 conf/backups/skills/s1-TS: conf/backups/skills/s1-TS:
-total 8
 -rw-r--r-- SKILL.md
 -rw-r--r-- run.py
  
 conf/backups/skills/s1-TS: conf/backups/skills/s1-TS:
-total 8
 -rw-r--r-- SKILL.md
 -rw-r--r-- run.py
  
 conf/backups/skills/s1-TS: conf/backups/skills/s1-TS:
-total 8
 -rw-r--r-- SKILL.md
 -rw-r--r-- run.py
  
 conf/backups/skills/s2-TS: conf/backups/skills/s2-TS:
-total 4
 -rw-r--r-- old.txt
  
 home/.agents/skills: home/.agents/skills:
-total 0
 drwxr-xr-x s1
 drwxr-xr-x s2
  
 home/.agents/skills/s1: home/.agents/skills/s1:
-total 8
 -rw-r--r-- SKILL.md
 -rw-r--r-- run.py
  
 home/.agents/skills/s2: home/.agents/skills/s2:
-total 4
 -rw-r--r-- SKILL.md
  
 home/.claude/skills: home/.claude/skills:
-total 0
 drwxr-xr-x f1
 drwxr-xr-x s1
 drwxr-xr-x s2
  
 home/.claude/skills/f1: home/.claude/skills/f1:
-total 4
 -rw-r--r-- x
  
 home/.claude/skills/s1: home/.claude/skills/s1:
-total 8
 -rw-r--r-- SKILL.md
 -rw-r--r-- run.py
  
 home/.claude/skills/s2: home/.claude/skills/s2:
-total 4
 -rw-r--r-- SKILL.md
 skipped	W/home/.claude/skills/f1	1
 statusline	claude	{"type":"command","command":"'@KIT@/unix/kit' statusline","padding":0}
@@ -9114,51 +9037,42 @@ skill.agents	s1	611505425
 skill.agents	s2	3386518420
 hook.omp	kit.js	1
 
-@@gold skf.7 1618
+@@gold skf.7 1545
 conf/backups: conf/backups:
-total 0
 drwxr-xr-x skills
  
 conf/backups/skills: conf/backups/skills:
-total 0
 drwxr-xr-x s1-TS
 drwxr-xr-x s1-TS
 drwxr-xr-x s1-TS
 drwxr-xr-x s2-TS
  
 conf/backups/skills/s1-TS: conf/backups/skills/s1-TS:
-total 8
 -rw-r--r-- SKILL.md
 -rw-r--r-- run.py
  
 conf/backups/skills/s1-TS: conf/backups/skills/s1-TS:
-total 8
 -rw-r--r-- SKILL.md
 -rw-r--r-- run.py
  
 conf/backups/skills/s1-TS: conf/backups/skills/s1-TS:
-total 8
 -rw-r--r-- SKILL.md
 -rw-r--r-- run.py
  
 conf/backups/skills/s2-TS: conf/backups/skills/s2-TS:
-total 4
 -rw-r--r-- old.txt
  
 home/.claude/skills: home/.claude/skills:
-total 0
 drwxr-xr-x dp
 drwxr-xr-x f1
  
 home/.claude/skills/dp: home/.claude/skills/dp:
-total 12
 -rw-r--r-- SKILL.md
 lrwxrwxrwx W/conf/deps/dp/node_modules
 -rw-r--r-- package.json
 -rw-r--r-- requirements.txt
  
 home/.claude/skills/f1: home/.claude/skills/f1:
-total 4
 -rw-r--r-- x
 skipped	W/home/.claude/skills/f1	1
 statusline	claude	{"type":"command","command":"'@KIT@/unix/kit' statusline","padding":0}
@@ -9171,82 +9085,67 @@ skill	dp	64867671
 claude_mcp	account	config
 hook.omp	kit.js	1
 
-@@gold skf.8 2337
+@@gold skf.8 2215
 conf/backups: conf/backups:
-total 0
 drwxr-xr-x skills
  
 conf/backups/skills: conf/backups/skills:
-total 0
 drwxr-xr-x s1-TS
 drwxr-xr-x s1-TS
 drwxr-xr-x s1-TS
 drwxr-xr-x s2-TS
  
 conf/backups/skills/s1-TS: conf/backups/skills/s1-TS:
-total 8
 -rw-r--r-- SKILL.md
 -rw-r--r-- run.py
  
 conf/backups/skills/s1-TS: conf/backups/skills/s1-TS:
-total 8
 -rw-r--r-- SKILL.md
 -rw-r--r-- run.py
  
 conf/backups/skills/s1-TS: conf/backups/skills/s1-TS:
-total 8
 -rw-r--r-- SKILL.md
 -rw-r--r-- run.py
  
 conf/backups/skills/s2-TS: conf/backups/skills/s2-TS:
-total 4
 -rw-r--r-- old.txt
  
 home/.agents/skills: home/.agents/skills:
-total 0
 drwxr-xr-x dp
 drwxr-xr-x s3
 drwxr-xr-x s4
  
 home/.agents/skills/dp: home/.agents/skills/dp:
-total 12
 -rw-r--r-- SKILL.md
 lrwxrwxrwx W/conf/deps/dp/node_modules
 -rw-r--r-- package.json
 -rw-r--r-- requirements.txt
  
 home/.agents/skills/s3: home/.agents/skills/s3:
-total 4
 -rw-r--r-- SKILL.md
  
 home/.agents/skills/s4: home/.agents/skills/s4:
-total 4
 -rw-r--r-- SKILL.md
  
 home/.claude/skills: home/.claude/skills:
-total 0
 drwxr-xr-x dp
 drwxr-xr-x f1
 drwxr-xr-x s3
 drwxr-xr-x s4
  
 home/.claude/skills/dp: home/.claude/skills/dp:
-total 12
 -rw-r--r-- SKILL.md
 lrwxrwxrwx W/conf/deps/dp/node_modules
 -rw-r--r-- package.json
 -rw-r--r-- requirements.txt
  
 home/.claude/skills/f1: home/.claude/skills/f1:
-total 4
 -rw-r--r-- x
  
 home/.claude/skills/s3: home/.claude/skills/s3:
-total 4
 -rw-r--r-- SKILL.md
  
 home/.claude/skills/s4: home/.claude/skills/s4:
-total 4
 -rw-r--r-- SKILL.md
 skipped	W/home/.claude/skills/f1	1
 statusline	claude	{"type":"command","command":"'@KIT@/unix/kit' statusline","padding":0}
@@ -9264,77 +9163,63 @@ skill.agents	s3	582120214
 skill.agents	s4	551256794
 hook.omp	kit.js	1
 
-@@gold skf.9 2219
+@@gold skf.9 2105
 conf/backups: conf/backups:
-total 0
 drwxr-xr-x skills
  
 conf/backups/skills: conf/backups/skills:
-total 0
 drwxr-xr-x s1-TS
 drwxr-xr-x s1-TS
 drwxr-xr-x s1-TS
 drwxr-xr-x s2-TS
  
 conf/backups/skills/s1-TS: conf/backups/skills/s1-TS:
-total 8
 -rw-r--r-- SKILL.md
 -rw-r--r-- run.py
  
 conf/backups/skills/s1-TS: conf/backups/skills/s1-TS:
-total 8
 -rw-r--r-- SKILL.md
 -rw-r--r-- run.py
  
 conf/backups/skills/s1-TS: conf/backups/skills/s1-TS:
-total 8
 -rw-r--r-- SKILL.md
 -rw-r--r-- run.py
  
 conf/backups/skills/s2-TS: conf/backups/skills/s2-TS:
-total 4
 -rw-r--r-- old.txt
  
 home/.agents/skills: home/.agents/skills:
-total 0
 drwxr-xr-x dp
 drwxr-xr-x s3
  
 home/.agents/skills/dp: home/.agents/skills/dp:
-total 12
 -rw-r--r-- SKILL.md
 lrwxrwxrwx W/conf/deps/dp/node_modules
 -rw-r--r-- package.json
 -rw-r--r-- requirements.txt
  
 home/.agents/skills/s3: home/.agents/skills/s3:
-total 4
 -rw-r--r-- SKILL.md
  
 home/.claude/skills: home/.claude/skills:
-total 0
 drwxr-xr-x dp
 drwxr-xr-x f1
 drwxr-xr-x s3
 drwxr-xr-x s4
  
 home/.claude/skills/dp: home/.claude/skills/dp:
-total 12
 -rw-r--r-- SKILL.md
 lrwxrwxrwx W/conf/deps/dp/node_modules
 -rw-r--r-- package.json
 -rw-r--r-- requirements.txt
  
 home/.claude/skills/f1: home/.claude/skills/f1:
-total 4
 -rw-r--r-- x
  
 home/.claude/skills/s3: home/.claude/skills/s3:
-total 4
 -rw-r--r-- SKILL.md
  
 home/.claude/skills/s4: home/.claude/skills/s4:
-total 4
 -rw-r--r-- SKILL.md
 skipped	W/home/.claude/skills/f1	1
 statusline	claude	{"type":"command","command":"'@KIT@/unix/kit' statusline","padding":0}
@@ -9351,72 +9236,59 @@ claude_mcp	account	config
 skill.agents	s3	419000564
 hook.omp	kit.js	1
 
-@@gold skf.10 2108
+@@gold skf.10 2002
 conf/backups: conf/backups:
-total 0
 drwxr-xr-x skills
  
 conf/backups/skills: conf/backups/skills:
-total 0
 drwxr-xr-x s1-TS
 drwxr-xr-x s1-TS
 drwxr-xr-x s1-TS
 drwxr-xr-x s2-TS
  
 conf/backups/skills/s1-TS: conf/backups/skills/s1-TS:
-total 8
 -rw-r--r-- SKILL.md
 -rw-r--r-- run.py
  
 conf/backups/skills/s1-TS: conf/backups/skills/s1-TS:
-total 8
 -rw-r--r-- SKILL.md
 -rw-r--r-- run.py
  
 conf/backups/skills/s1-TS: conf/backups/skills/s1-TS:
-total 8
 -rw-r--r-- SKILL.md
 -rw-r--r-- run.py
  
 conf/backups/skills/s2-TS: conf/backups/skills/s2-TS:
-total 4
 -rw-r--r-- old.txt
  
 home/.agents/skills: home/.agents/skills:
-total 0
 drwxr-xr-x dp
 drwxr-xr-x s3
  
 home/.agents/skills/dp: home/.agents/skills/dp:
-total 12
 -rw-r--r-- SKILL.md
 lrwxrwxrwx W/conf/deps/dp/node_modules
 -rw-r--r-- package.json
 -rw-r--r-- requirements.txt
  
 home/.agents/skills/s3: home/.agents/skills/s3:
-total 4
 -rw-r--r-- SKILL.md
  
 home/.claude/skills: home/.claude/skills:
-total 0
 drwxr-xr-x dp
 drwxr-xr-x f1
 drwxr-xr-x s3
  
 home/.claude/skills/dp: home/.claude/skills/dp:
-total 12
 -rw-r--r-- SKILL.md
 lrwxrwxrwx W/conf/deps/dp/node_modules
 -rw-r--r-- package.json
 -rw-r--r-- requirements.txt
  
 home/.claude/skills/f1: home/.claude/skills/f1:
-total 4
 -rw-r--r-- x
  
 home/.claude/skills/s3: home/.claude/skills/s3:
-total 4
 -rw-r--r-- SKILL.md
 skipped	W/home/.claude/skills/f1	1
 statusline	claude	{"type":"command","command":"'@KIT@/unix/kit' statusline","padding":0}
