@@ -53,16 +53,24 @@ function Put-Same([string]$f, [byte[]]$b) { # F's bytes B: not written when they
     [IO.File]::WriteAllBytes("$f.new", $b); Move-Item -LiteralPath "$f.new" -Destination $f -Force
 }
 Put-Same (Join-Path $dest 'kit.cmd') ([IO.File]::ReadAllBytes((Join-Path $src 'windows\kit.cmd')))
-# Git Bash (the shell Claude Code runs commands in on Windows) finds kit.exe by name, not kit.cmd: a sh kit for it. kit task
-# list|show|mine|act|say|set|new|sendcheck, task stopcheck --json, pending --json, pending add|done, event, channel list|show,
-# statusline, subagent-hook, handoff-hook, sync --hook, note, context (#291):
-# lib/kit-rs.exe of this commit, no
-# PowerShell (as kit.cmd)
+# Git Bash (the shell Claude Code runs commands in on Windows) finds kit.exe by name, not kit.cmd: a sh kit for it. What kit.cmd
+# hands over (#291: kit task ... but stopcheck other than --json, pending, event, channel list|show|reply|set|join|leave|say, office
+# mine|patrol|say|report|metrics, tab, agents, agent, check, push, describe, new, tools, files, used, outdated, list, list --json,
+# statusline, subagent-hook, handoff-hook, sync --hook, note, context; the first word first, so a later word never matches):
+# lib/kit-rs.exe of this commit, no PowerShell (as kit.cmd)
 $shKit = @'
 #!/bin/sh
 d=${0%/*}/lib
-h=; case ${1:-}${2:-} in *:*) ;; *)   # (a colon in the first two words: never handed over, the match below joins them with colons)
-case $1:${2:-}:${3:-}:$# in task:list:*|task:show:*|task:mine:*|task:act:*|task:say:*|task:set:*|task:new:*|task:sendcheck:*|channel:list:*|channel:show:*|task:stopcheck:--json:3|pending:--json::2|pending:add:*|pending:done:*|event:?*:*|statusline:*|subagent-hook:*|handoff-hook:*|sync:--hook::2|note:*|context:*) h=1;; esac;; esac   # (the first word first: kit add note is not kit note)
+h=; case ${1:-}${2:-} in *:*) ;; *)   # (a colon in the first two words: never handed over)
+case ${1:-} in
+task) case $#:${2:-}:${3:-} in 3:stopcheck:--json) h=1;; 1::|*:stopcheck:*) ;; *) h=1;; esac;;
+event) case ${2:-} in ?*) h=1;; esac;;
+sync) case $#:${2:-} in 2:--hook) h=1;; esac;;
+list) case $#:${2:-} in 1:|*:--json) h=1;; esac;;
+channel) case ${2:-} in list|show|reply|set|join|leave|say) h=1;; esac;;
+office) case ${2:-} in mine|patrol|say|report|metrics) h=1;; esac;;
+pending|tab|agents|agent|check|push|describe|new|tools|files|used|outdated|statusline|subagent-hook|handoff-hook|note|context) h=1;;
+esac;; esac
 case $h in 1)
     r=; if [ -z "${KIT_RS:-}${KIT_RS_CHECK:-}" ]; then if [ -f "$d/kit-rs.exe" ]; then r=$(cat "$d/.rev" 2>/dev/null); fi; fi   # (if, not and-or lists: tests/ps/code.ps1 keeps PowerShell 7 syntax out of this file)
     if [ -n "$r" ]; then if [ "$("$d/kit-rs.exe" --commit 2>/dev/null)" = "$r" ]; then

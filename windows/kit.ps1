@@ -13238,16 +13238,19 @@ kit - 管理 AI 寫程式工具的 rule、skill、MCP 和 agent
 # ---------- main ----------
 $cmd = if ($args.Count -gt 0) { [string]$args[0] } else { '' }
 $rest = if ($args.Count -gt 1) { @($args[1..($args.Count - 1)]) } else { @() }
-# kit task list|show|mine|act|say|set|new ..., kit task stopcheck --json, kit pending --json, kit pending add|done ..., kit event ...,
-# kit channel list|show ..., kit statusline, subagent-hook, sync --hook, task sendcheck, note, context (#291; the same in
-# kit.cmd, the sh kit install.ps1 writes, tests/lib.ps1): kit-rs.exe of this commit does them (next to kit.ps1, put there
-# by kit self-update; tests: KIT_RS), as unix/kit hands them to kit-rs. Not there, not this commit's, or it said 3 (cards
-# on another machine, no tab here): kit.ps1's own below. KIT_RS=off: never. Not handoff-hook (kit.cmd's only): kit-rs says 3 to an
-# omp session's after it read stdin, and omp runs this file
+# kit task ... (but stopcheck: only --json), kit pending ..., kit event ..., kit channel list|show|reply|set|join|leave|say ...,
+# kit office mine|patrol|say|report|metrics ..., kit tab ..., kit agents, agent, check, push, describe, new, tools, files, used,
+# outdated ..., kit list, kit list --json ..., kit statusline, subagent-hook, sync --hook, note, context (#291: what unix/kit hands
+# to kit-rs; the same in kit.cmd, the sh kit install.ps1 writes, tests/lib.ps1): kit-rs.exe of this commit does them (next to
+# kit.ps1, put there by kit self-update; tests: KIT_RS). Not there, not this commit's, or it said 3 (cards on another machine, no
+# tab here): kit.ps1's own below. KIT_RS=off: never. Not handoff-hook (kit.cmd's only): kit-rs says 3 to an omp session's after
+# it read stdin, and omp runs this file
 $rsa = @($args | ForEach-Object { [string]$_ })
-function Rs-Hands($a) { $n = @($a).Count; $j = @($a) -join "`t"
-    ($n -ge 2 -and $a[0] -ceq 'task' -and $a[1] -cin 'list', 'show', 'mine', 'act', 'say', 'set', 'new', 'sendcheck') -or $j -ceq "task`tstopcheck`t--json" -or $j -ceq "pending`t--json" -or ($n -ge 2 -and $a[0] -ceq 'channel' -and $a[1] -cin 'list', 'show') -or ($n -ge 2 -and $a[0] -ceq 'pending' -and $a[1] -cin 'add', 'done') -or ($n -ge 1 -and $a[0] -ceq 'event') -or
-    ($n -ge 1 -and $a[0] -cin 'statusline', 'subagent-hook', 'note', 'context') -or $j -ceq "sync`t--hook" }
+function Rs-Hands($a) { $n = @($a).Count; $j = @($a) -join "`t"; $a0 = if ($n -ge 1) { $a[0] } else { '' }; $a1 = if ($n -ge 2) { $a[1] } else { '' }
+    ($a0 -ceq 'task' -and $n -ge 2 -and ($a1 -cne 'stopcheck' -or $j -ceq "task`tstopcheck`t--json")) -or $a0 -ceq 'pending' -or ($a0 -ceq 'event' -and $n -ge 2) -or
+    ($a0 -ceq 'channel' -and $a1 -cin 'list', 'show', 'reply', 'set', 'join', 'leave', 'say') -or ($a0 -ceq 'office' -and $a1 -cin 'mine', 'patrol', 'say', 'report', 'metrics') -or
+    $a0 -cin 'tab', 'agents', 'agent', 'check', 'push', 'describe', 'new', 'tools', 'files', 'used', 'outdated', 'statusline', 'subagent-hook', 'note', 'context' -or
+    ($a0 -ceq 'list' -and ($n -eq 1 -or $a1 -ceq '--json')) -or $j -ceq "sync`t--hook" }
 if ($env:KIT_RS -cne 'off' -and -not $env:KIT_RS_CHECK -and (Rs-Hands $rsa)) {
     $rsb = if ($env:KIT_RS) { $env:KIT_RS } else { Join-Path $KitLib 'kit-rs.exe' }
     $rsf = Join-Path $KitLib '.rev'
