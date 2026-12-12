@@ -5,6 +5,8 @@
 # (KIT_RS=off), once for kit-rs; then its stdout, stderr and exit code, its progress file (times and pid taken out), the
 # refs and status of the work repo and of its remotes, the lock, the temp folders, and what the fake curl was asked (its
 # arguments, the header's and the body's bytes) are compared. kit-rs built here (or $KIT_RS); no cargo: skipped.
+# Bash's side is kept in tests/gold/rs-push/ (lib.sh's gold, #357), not run: KIT_GOLD=update makes it again (unix/kit changed
+# since: red); the day in a branch's name kept as @DAY@.
 RSD="$HERE/../rs"
 REV=$(cat "$HERE/../unix/.rev" 2>/dev/null || git -C "$HERE/.." rev-parse HEAD)
 if [ -n "${KIT_RS:-}" ] && [ -x "$KIT_RS" ]; then RS=$KIT_RS
@@ -17,7 +19,7 @@ unset KIT_RS
 
 P="$T/pc"; R="$T/pres"; FALL="$T/push.fall"; : > "$FALL"; mkdir -p "$R"
 export GIT_AUTHOR_DATE='1700000000 +0000' GIT_COMMITTER_DATE='1700000000 +0000'
-DAY=$(date +%Y%m%d)
+DAY=$(date +%Y%m%d); GSUB+=(DAY "$DAY")
 # a fake curl: what it is asked, a line each (the temp folder's name taken out), the files it reads (-H @, --data-binary @)
 mkdir -p "$T/pbin"; cat > "$T/pbin/curl" <<'SH'
 #!/bin/sh
@@ -60,15 +62,15 @@ state() {
       echo "== curl"; cat "$P/curl.log" 2>/dev/null
     } > "$R/$1"
 }
+side_() { local side=$1 name=$2 setup=$3; shift 3   # side_ KIT_RS NAME SETUP ARGS... : one side of a case, its state printed
+    rm -rf "$P"; mkdir -p "$P"; unset W O C; base; $setup
+    ( cd "${CD:-$W}" && PATH="$T/pbin:$PATH" AGENTKIT_CONFIG=$C TMPDIR=$P/tmp FAKE_LOG=$P/curl.log KIT_RS=$side KIT_RS_LOG=$FALL "$KIT" push "$@" > "$P/o" 2> "$P/e"; echo $? > "$P/rc" )
+    state "$name-$([ "$side" = off ] && echo bash || echo rs)"; cat "$R/$name-$([ "$side" = off ] && echo bash || echo rs)"; }
 # case NAME SETUP ARGS... : SETUP run in a fresh P, then kit push ARGS in W (CD: elsewhere), by bash and by kit-rs, compared
 n_case=0; bad=""
 case_() {
     local name=$1 setup=$2 side; shift 2
-    for side in off "$RS"; do
-        rm -rf "$P"; mkdir -p "$P"; unset W O C; base; $setup
-        ( cd "${CD:-$W}" && PATH="$T/pbin:$PATH" AGENTKIT_CONFIG=$C TMPDIR=$P/tmp FAKE_LOG=$P/curl.log KIT_RS=$side KIT_RS_LOG=$FALL "$KIT" push "$@" > "$P/o" 2> "$P/e"; echo $? > "$P/rc" )
-        state "$name-$([ "$side" = off ] && echo bash || echo rs)"
-    done
+    gold @case side_ off "$name" "$setup" "$@" > "$R/$name-bash"; side_ "$RS" "$name" "$setup" "$@" > /dev/null   # (bash's: gold, #357)
     n_case=$((n_case + 1))
     cmp -s "$R/$name-bash" "$R/$name-rs" || { bad="$bad $name"; echo "  $name (kit push $*):"; diff "$R/$name-bash" "$R/$name-rs" | head -n 30; }
 }
