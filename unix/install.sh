@@ -2,21 +2,23 @@
 # Install kit for the current user only (no root needed).
 #   sh unix/install.sh            run from inside the git clone
 #   sh unix/install.sh --rev <commit>   that commit's files instead (kit self-update: what upstream has, not this clone's HEAD)
+#   sh install.sh --repo <clone> ...    of that clone, not the one this file is in (kit self-update runs the new version's own install.sh)
 #   sh unix/install.sh --quiet    kit self-update's way to run it: says nothing and leaves kit-rs to kit self-update
 # Files go to ~/.local/share/agentkit, the command to ~/.local/bin/kit. kit-rs of the same commit goes there too, when
 # ~/src/kit-rs.git has it (#291: a kit whose kit-rs broke is mended by running this again).
 set -eu
-QUIET=; REV=
+QUIET=; REV=; REPO=
 while [ $# -gt 0 ]; do
     case $1 in
         --quiet) QUIET=1; shift;;
         --rev) [ $# -ge 2 ] || { echo "install: --rev 後面要接 commit" >&2; exit 1; }; REV=$2; shift 2;;
+        --repo) [ $# -ge 2 ] || { echo "install: --repo 後面要接 clone 的資料夾" >&2; exit 1; }; REPO=$2; shift 2;;
         *) shift;;
     esac
 done
 say() { [ -n "$QUIET" ] || printf '%s\n' "$*"; }
 
-REPO=$(cd "$(dirname "$0")/.." && pwd)
+REPO=$(cd "${REPO:-$(dirname "$0")/..}" && pwd)
 DEST=${AGENTKIT_HOME:-$HOME/.local/share/agentkit}
 BIN=$HOME/.local/bin
 

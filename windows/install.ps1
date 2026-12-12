@@ -1,18 +1,19 @@
 ﻿# Install kit for the current user only (no admin needed).
 #   powershell -NoProfile -ExecutionPolicy Bypass -File windows\install.ps1
 #   ... install.ps1 -Rev <commit>   that commit's files instead (kit self-update: what upstream has, not this clone's HEAD)
+#   ... install.ps1 -Repo <clone>   of that clone, not the one this file is in (kit self-update runs the new version's own install.ps1)
 #   ... install.ps1 -Quiet          kit self-update's way to run it: says nothing and leaves kit-rs.exe to kit self-update
 # kit-rs.exe of the same commit goes there too, when ~/src/kit-rs.git has it (#291: a kit whose kit-rs.exe broke is mended by
 # running this again).
 # Files go to %LOCALAPPDATA%\Programs\agentkit; that folder is added to the
 # user's PATH so "kit" works in cmd, PowerShell and Git Bash (new windows).
 # This file must stay UTF-8 with BOM (Windows PowerShell 5.1 reads it as ANSI otherwise).
-param([switch]$Quiet, [string]$Rev)
+param([switch]$Quiet, [string]$Rev, [string]$Repo)
 $ErrorActionPreference = 'Stop'
 function Say([string]$m) { if (-not $Quiet) { [Console]::Out.WriteLine($m) } }
 try { [Console]::OutputEncoding = [Text.Encoding]::UTF8 } catch { }
 
-$repo = Split-Path -Parent (Split-Path -Parent $PSCommandPath)
+if (-not $Repo) { $Repo = Split-Path -Parent (Split-Path -Parent $PSCommandPath) }   # ($repo below: PowerShell's names ignore case)
 $onWindows = ($PSVersionTable.PSEdition -eq 'Desktop') -or ((Test-Path variable:IsWindows) -and $IsWindows)
 $dest = if ($env:AGENTKIT_HOME) { $env:AGENTKIT_HOME }
         elseif ($onWindows) { Join-Path $env:LOCALAPPDATA 'Programs\agentkit' }

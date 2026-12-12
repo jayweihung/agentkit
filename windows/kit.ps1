@@ -11254,8 +11254,13 @@ function Cmd-SelfUpdate { # reinstall kit: the approved commit (approvals), else
         } else { Say "kit：$repo 現在的分支沒有 upstream，裝的是本機的 HEAD（可能有還沒過 CI 的 commit）" }
     }
     $exe = (Get-Process -Id $PID).Path
-    $ia = @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', (Join-Path $repo 'windows/install.ps1'), '-Quiet'); if ($rev) { $ia += @('-Rev', $rev) }
-    & $exe @ia
+    # (the install.ps1 of the version gone to, as kit-rs's self_up.rs: the clone's stays as old as the clone; one from before -Repo: the clone's)
+    $ins = Join-Path $repo 'windows/install.ps1'; $own = Join-Path $KitLib 'install.new.ps1'; $ia = @('-Quiet')
+    if ($rev) { $ia += @('-Rev', $rev)
+        $s = (@(Git-Q -C $repo show "${rev}:windows/install.ps1") -join "`n").TrimStart([char]0xFEFF)
+        if ($s.Contains('[string]$Repo')) { [IO.File]::WriteAllText($own, "$s`n", (New-Object Text.UTF8Encoding $true)); $ins = $own; $ia += @('-Repo', $repo) } }
+    & $exe -NoProfile -ExecutionPolicy Bypass -File $ins @ia
+    $c = $LASTEXITCODE; Remove-Item -LiteralPath $own -Force -ErrorAction SilentlyContinue; $global:LASTEXITCODE = $c
     if ($LASTEXITCODE -ne 0) { Die '重新安裝失敗' }
     $ver = (Read-Text (Join-Path $KitLib 'VERSION')).Trim(); $now = if (Test-Path -LiteralPath $rf -PathType Leaf) { (Read-Text $rf).Trim() } else { '' }
     if ($rev -and $now -cne $rev) { Die "$repo 的 windows\install.ps1 太舊，不認得 -Rev（裝的不是 ${up}）；請到 clone 裡 git pull 後重跑 windows\install.ps1" }

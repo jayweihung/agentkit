@@ -47,11 +47,12 @@ else why="沒有這一版的 kit-rs"; fi
 
 # ---------- no kit-rs of this commit (or it dies on git's commit-msg hook, Codex's hook, self-update) ----------
 repo=$(cat "$KIT_LIB/.repo" 2>/dev/null) || repo=$(cd "$KIT_LIB/.." && pwd)
-fix="sh $repo/unix/install.sh${REV:+ --rev $REV}"
+# (this version's own install.sh, not the clone's: the clone stays as old as it was made)
+fix="git -C $repo show ${REV:-HEAD}:unix/install.sh | sh -s -- --repo $repo${REV:+ --rev $REV}"
 m="kit 少了它的 kit-rs（不見了、壞了，或不是這一版）：跑  $fix  裝回來；還是不行就找 kit 的負責格"
 js() { printf '%s' "$*" | sed 's/[\\"]/\\&/g'; }   # inside a JSON string
 case ${1:-}:${2:-} in
-    self-update:*) [ -z "$ok" ] || { warn "kit-rs 做 self-update 時當掉了（結束碼 ${c}）。換新版：git -C $repo fetch && sh $repo/unix/install.sh --rev '@{u}'"; exit $c; };;
+    self-update:*) [ -z "$ok" ] || { warn "kit-rs 做 self-update 時當掉了（結束碼 ${c}）。換新版：git -C $repo fetch && git -C $repo show '@{u}:unix/install.sh' | sh -s -- --repo $repo --rev '@{u}'"; exit $c; };;
     task:check-commit)   # a check of the flow, not a gate: the commit let through, kept for kit task stopcheck (kit-rs's) to check once it is back:
         # time TAB its repo TAB its message's first line TAB why TAB the tab (else the account)
         l=$(sed -n '/^[^#]/{p;q;}' "${3:-}" 2>/dev/null | tr '\t' ' ')

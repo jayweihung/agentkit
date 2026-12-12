@@ -121,8 +121,10 @@ held_ok() { held; HOLD_OK=1; }
 host() { v2; krs "$K2"; git -C "$CL" remote set-url origin https://evil.example/agentkit.git; }
 host_rewrite() { signed; machine "$(printf 'approvals: https://gitea.example/appr.git\nsigners: %s\n' "$K/allowed_signers")"; printf '[url "https://other.example/"]\n\tinsteadOf = https://gitea.example/\n' > "$H/.gitconfig"; }
 fetchfail() { v2; krs "$K2"; mv "$P/up/agentkit.git" "$P/up/gone.git"; }
-oldinstall() { v2; krs "$K2"; perl -pi -e 's/REV=\$2; shift 2/shift 2/' "$CL/unix/install.sh"; }
-installfail() { v2; krs "$K2"; printf 'exit 1\n' > "$CL/unix/install.sh"; }
+# (a version from before install.sh's --repo: the clone's own install.sh is the one run)
+norepoopt() { perl -ni -e 'print unless /^\s+--repo\)/' "$P/w/agentkit/unix/install.sh"; }
+oldinstall() { norepoopt; v2; krs "$K2"; perl -pi -e 's/REV=\$2; shift 2/shift 2/' "$CL/unix/install.sh"; }
+installfail() { norepoopt; v2; krs "$K2"; printf 'exit 1\n' > "$CL/unix/install.sh"; }
 machine_odd() { v2; krs "$K2"; printf 'sources: [x\n' > "$C/machine.yaml"; }
 nomachine() { v2; krs "$K2"; rm -f "$C/machine.yaml"; }
 # signed approvals: the kit's commit (agentkit), its kit-rs (kit-rs COMMIT, kit-rs-<this machine> SHA256)
@@ -163,6 +165,10 @@ for c in newer newer_nokrs newer0_nokrs other other0 badsum badsum0 nosum nofile
     noorigin notfound swapped broken broken_odd bom bom_broken appr_quote appr_space appr_indent signed_latest; do case_ "$c" "$c"; done
 check "kit self-update: kit-rs the same as bash in all $n_case cases (words, exit code, what is installed, kit-rs placed or not, state.tsv, the clone)" '[ -z "$bad" ]'
 r() { cat "$R/$1-rs"; }
+# a clone whose install.sh is older than the version gone to (nothing moves a clone): that version's own is run
+oldclone() { v2; krs "$K2"; printf 'cp nothing-here /nowhere/ || exit 1\n' > "$CL/unix/install.sh"; }
+side_ oldclone oldclone > /dev/null
+check "kit self-update: the new version's own install.sh, not the clone's (older, failing): updated, the clone as it was, no install.new.sh left" 'r oldclone | grep -qx "== rc 0" && r oldclone | grep -qF "kit：已更新到 0.1.1" && r oldclone | grep -qx " M unix/install.sh" && [ ! -e "$KL/install.new.sh" ]'
 check "kit self-update by kit-rs: updated and kit-rs placed (SHA256SUMS; signed: the record), the approved commit checked out" 'r newer | grep -qF "kit：kit-rs 放好了（kit-rs-$RP，sha256 對過SHA256SUMS）" && r newer | grep -q "^== rc 0" && r signed | grep -qF "sha256 對過核准紀錄" && r signed | grep -qx "$K2"'
 check "kit self-update by kit-rs: a version that needs kit-rs is not gone to without its own kit-rs (each reason said), kit as it was, exit 1" '
     for c in newer_nokrs other badsum nosum nofile lies other_uname signed_rsline signed_nosha signed_badsha signed_changed; do r $c | grep -q "^== rc 1" && r $c | grep -qF "kit: 不更新到 ${K2:0:12}：" && r $c | grep -qx "VERSION .* $(echo 0.1.0 | cksum)" || { echo "  $c"; exit 1; }; done'
@@ -186,7 +192,7 @@ check "kit self-update: none refused as an input kit does not take (machine.yaml
 CR="$T/rscrash"; printf '#!/bin/sh\n[ "$*" = --commit ] && { cat "%s/.rev"; exit 0; }\nexit 101\n' "$KL" > "$CR"; chmod 755 "$CR"
 rm -rf "$P"; mkdir -p "$P"; base; newer; v0=$(cat "$KL/VERSION")
 out=$(cd "$P" && HOME=$H AGENTKIT_CONFIG=$C AGENTKIT_SOURCES=$H/agentkit KIT_RS=$CR "$KL/kit" self-update 2>&1); rc=$?; v1=$(cat "$KL/VERSION")
-how="git -C $CL fetch && sh $CL/unix/install.sh --rev '@{u}'"; ( cd "$P" && HOME=$H AGENTKIT_CONFIG=$C AGENTKIT_SOURCES=$H/agentkit sh -c "$how" > "$P/o" 2>&1 )
+how="git -C $CL fetch && git -C $CL show '@{u}:unix/install.sh' | sh -s -- --repo $CL --rev '@{u}'"; printf 'exit 1\n' > "$CL/unix/install.sh"; ( cd "$P" && HOME=$H AGENTKIT_CONFIG=$C AGENTKIT_SOURCES=$H/agentkit sh -c "$how" > "$P/o" 2>&1 )
 check "kit self-update, kit-rs crashed: said (its exit code), kit as it was; the line it says puts the newer kit and its kit-rs there" '[ $rc = 101 ] && [ "$out" = "kit: kit-rs 做 self-update 時當掉了（結束碼 101）。換新版：$how" ] && [ "$v1" = "$v0" ] && [ "$(cat "$KL/VERSION")" = 0.1.1 ] && [ "$("$KL/kit-rs" --commit)" = "$K2" ]'
 
 # ---------- kit status --json with approvals in kit-rs (#291, rs/src/status.rs): the signed list here already (kit sync's clone),

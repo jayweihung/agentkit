@@ -67,9 +67,10 @@ $env:AGENTKIT_HOME = Join-Path $T 'inst3'
 & $Exe -NoProfile -ExecutionPolicy Bypass -File (Join-Path $U 'windows/install.ps1') -Quiet
 W (Join-Path $R 'VERSION') "0.1.1`n"; G -C $R commit -qam v2
 W (Join-Path $U 'VERSION') "9.9.9`n"; G -C $U commit -qam 'not pushed yet'
+W (Join-Path $U 'windows/install.ps1') "exit 1`n"   # (the clone's own script, older than the version gone to: not the one run)
 $v1 = "$(G -C $U rev-parse HEAD)"; $up = "$(G -C $U rev-parse --abbrev-ref '@{u}')"
 $o = (& $Exe -NoProfile -ExecutionPolicy Bypass -File (Join-Path $T 'inst3/lib/kit.ps1') self-update 2>&1 | ForEach-Object { "$_" }) -join "`n"
-Remove-Item env:AGENTKIT_HOME
+Remove-Item env:AGENTKIT_HOME; G -C $U checkout -q -- windows/install.ps1
 Check 'self-update installs upstream''s commit, counts the clone''s own, leaves the clone alone' { (ReadT (Join-Path $T 'inst3/lib/VERSION')).Trim() -ceq '0.1.1' -and $o.Contains("已更新到 0.1.1（$(G -C $R rev-parse --short=12 HEAD)）") -and $o.Contains("     裝的是 $up 那一版；本機 clone 比它多 1 個 commit 沒裝") -and "$(G -C $U rev-parse HEAD)" -ceq $v1 -and (ReadT (Join-Path $T 'inst3/lib/.rev')).Trim() -ceq "$(G -C $R rev-parse HEAD)" }
 # kit self-update's kit-rs.exe (#291, as unix/kit's rs_place): only ~/src/kit-rs.git's kit-rs of this commit, its sha256 the
 # record's (here SHA256SUMS: no approvals) and it saying that commit itself; else none, and why
@@ -98,7 +99,9 @@ function RsIns([string]$c) {   # install.ps1 run by hand (no -Quiet) at commit C
 }
 # (#291) self-update by kit-rs.exe too: the same words but for the version and commit each new upstream has (compared below)
 if ($OnWindows -and $script:RsExe) { $script:RsSelf = $true; try {
+    W (Join-Path $U 'windows/install.ps1') "exit 1`n"   # (as above)
     RsUp '' -real; $r0 = $o; $c0 = "$(G -C $R rev-parse HEAD)"; $p0 = Join-Path $T 'inst3/lib/kit-rs.exe'; $s0 = if (Test-Path -LiteralPath $p0) { "$(& $p0 --commit)".Trim() } else { '' }; RsUp '' -real; $s1 = "$(& $p0 --commit)".Trim(); $c1 = "$(G -C $R rev-parse HEAD)"
+    G -C $U checkout -q -- windows/install.ps1
     RsUp ('0' * 64); $r1 = $o; RsUp ''; $r2 = $o } finally { $script:RsSelf = $false } }
 RsUp ('0' * 64); $o1 = $o; $i1 = RsIns "$(G -C $R rev-parse HEAD)"; RsUp ''; $o2 = $o; $hc = "$(G -C $R rev-parse HEAD)"; $i2 = RsIns $hc; $i3 = RsIns $v1; $i4 = RsIns $hc
 # machine.yaml's approvals written another way (a BOM, a space before the colon, indented, quoted): never taken as none

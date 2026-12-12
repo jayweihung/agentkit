@@ -403,12 +403,26 @@ pub fn main() -> i32 {
         }
     }
     let mut a: Vec<&[u8]> = vec![&repo, b"/unix/install.sh"];
-    let ins = if cfg!(windows) { crate::sh::join(&repo, b"windows/install.ps1") } else { a.concat() };
+    let mut ins = if cfg!(windows) { crate::sh::join(&repo, b"windows/install.ps1") } else { a.concat() };
+    // the install script of the version gone to, not the clone's: nothing moves the clone, its script stays as old as the clone and
+    // copies files a newer version no longer has (12/13: 631 commits behind on three machines). One from before --repo: the clone's
+    let own = crate::sh::join(&lib, if cfg!(windows) { b"install.new.ps1" } else { b"install.new.sh" });
+    if !rev.is_empty() {
+        let s = run(b"git", &[b"-C", &repo, b"show", &cat(&[&rev, b":", inst.replace('\\', "/").as_bytes()])], false).1;
+        let knows = crate::sh::index_of(&s, if cfg!(windows) { b"[string]$Repo" } else { b"--repo)" }).is_some();
+        if knows && std::fs::write(bp(&own), cat(&[&s, b"\n"])).is_ok() {
+            ins = own.clone();
+        }
+    }
     a = if cfg!(windows) { vec![b"-NoProfile", b"-ExecutionPolicy", b"Bypass", b"-File", &ins, b"-Quiet"] } else { vec![&ins, b"--quiet"] };
     if !rev.is_empty() {
         a.extend_from_slice(&[if cfg!(windows) { &b"-Rev"[..] } else { b"--rev" }, &rev]);
     }
+    if ins == own {
+        a.extend_from_slice(&[if cfg!(windows) { &b"-Repo"[..] } else { b"--repo" }, &repo]);
+    }
     let ok = Command::new(if cfg!(windows) { "powershell" } else { "sh" }).args(a.iter().map(|x| bp(x))).status().is_ok_and(|s| s.success());
+    let _ = std::fs::remove_file(bp(&own));
     if !ok {
         die("重新安裝失敗".as_bytes());
     }

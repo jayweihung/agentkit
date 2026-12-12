@@ -308,7 +308,7 @@ check "kit compact: compact.tsv a folder: said, exit 1; kit usage: omp's numbers
 
 # ---------- unix/kit: kit-rs of this commit only; none (another one, none at all): what to run to have it back, nothing done ----------
 printf '#!/bin/sh\n[ "$1" = --commit ] && { echo 0000000; exit 0; }\necho "{\\"tasks\\": [\\"wrong\\"]}"\n' > "$T/oldrs"; chmod +x "$T/oldrs"
-NR="sh $(cat "$HERE/../unix/.repo" 2>/dev/null || (cd "$HERE/.." && pwd))/unix/install.sh --rev $REV"; NM="kit 少了它的 kit-rs（不見了、壞了，或不是這一版）：跑  $NR  裝回來；還是不行就找 kit 的負責格"
+NR=$(cat "$HERE/../unix/.repo" 2>/dev/null || (cd "$HERE/.." && pwd)); NR="git -C $NR show $REV:unix/install.sh | sh -s -- --repo $NR --rev $REV"; NM="kit 少了它的 kit-rs（不見了、壞了，或不是這一版）：跑  $NR  裝回來；還是不行就找 kit 的負責格"
 x=$(AGENTKIT_CONFIG=$C KIT_RS=$T/oldrs "$KIT" task list 2>&1; echo ".$?"); j=$(AGENTKIT_CONFIG=$C KIT_RS=off "$KIT" pending --json 2>/dev/null; echo ".$?")
 g0=$(gtree "$C"); nw=""; for a in "pending" "task stopcheck" "event on x done" "subagent-hook" "channel say ops x" "new rule x" "add rule x" "sync" "sync --hook" "push" "self-update" "run dev" "open claude" "uninstall" "--version" ""; do
     w=$(AGENTKIT_CONFIG=$C KIT_RS=off KIT_TAB=t2 "$KIT" $a 2>&1 </dev/null; echo ".$?"); [ "$w" = "$x" ] || nw="$nw [$a: $w]"; done

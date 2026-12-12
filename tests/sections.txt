@@ -10,7 +10,7 @@ tabs hook tools mcp rs-run : windows/kit.ps1:New-Launch windows/kit.ps1:Launch-*
 - : tests/json_test.sh
 export-self : *.md docs/* LICENSE
 install hook : templates/gitea-kit-check.yaml
-install review code : unix/install.sh
+install review code rs-sec : unix/install.sh
 install code win-hands : windows/install.ps1
 context : windows/kit.ps1:Num-Of windows/kit.ps1:After-Key windows/kit.ps1:Sum-Of
     windows/kit.ps1:Setting-Window windows/kit.ps1:Model-Window windows/kit.ps1:Model-Size windows/kit.ps1:Claude-Pid
