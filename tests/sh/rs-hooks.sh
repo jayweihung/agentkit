@@ -42,7 +42,7 @@ mkdir -p "$S0/x/.codex/sessions"; cp "$S0/rollout.jsonl" "$S0/x/.codex/sessions/
 mkdir -p "$S0/home/.omp/agent/sessions"; printf '{}\n' > "$S0/home/.omp/agent/sessions/o.jsonl"
 
 # kit status --json: channels, cards in them, a question, answers, relaunch and compact lists, sources (a clone, a URL)
-mkdir -p "$S0/notes/pending" "$T/src1" "$T/srcs"; ( cd "$T/src1" && git init -q && GIT_AUTHOR_DATE=@1796700000 GIT_COMMITTER_DATE=@1796700000 git -c user.email=a@b -c user.name=a commit -q --allow-empty -m x ) 2>/dev/null   # (its commit fixed: status --json's, kept in rs-hooks-gold.txt)
+mkdir -p "$S0/notes/pending" "$T/src1" "$T/srcs"; ( cd "$T/src1" && git init -q && GIT_AUTHOR_DATE="@1796700000 +0800" GIT_COMMITTER_DATE="@1796700000 +0800" git -c user.email=a@b -c user.name=a commit -q --allow-empty -m x ) 2>/dev/null   # (its commit fixed: status --json's, kept in rs-hooks-gold.txt)
 printf 'machine=hm\nboss=boss\nchannel.herdr.repos=kit,herdr\nchannel.herdr.agents=dev,qa\nchannel.ops.lead=t7\nchannel.ops.lead=x\nchannel.a-b.agents=\n' > "$S0/office.conf"
 printf 'agent\tboss\n' > "$S0/tabs/t7/tab.tsv"
 { printf '%s\tnew\t\t\t別的頻道\tnew-ch\n' $((B0 + 5)); printf '%s\tdone\t\t\t好了\t\t測過\n' $((B0 + 7)); } > "$S0/notes/tasks/2.tsv"

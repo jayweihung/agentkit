@@ -247,8 +247,12 @@ cmpr() { # cmpr [VAR=X...] -- ARGS... : kit ARGS in $RR/w, bash alone and with k
     a=$(gold @rr eval 'cd "$T/ra/w" && env ${e[@]+"${e[@]}"} HOME=$T/ra/home AGENTKIT_CONFIG=$T/ra/conf KIT_RS=off KIT_RS_NOW=$((B0 + 5000)) PATH="$T/fakedate:$NOX" "$KIT" "${args[@]}" 2>&1; echo ".$?"'); a=${a//$T\/ra/X}; ta=$(gold gtree "$T/ra")
     b=$(cd "$T/rb/w" && env ${e[@]+"${e[@]}"} HOME=$T/rb/home AGENTKIT_CONFIG=$T/rb/conf KIT_RS=$T/rrw KIT_RS_NOW=$((B0 + 5000)) PATH="$T/fakedate:$NOX" "$KIT" "$@" 2>&1; echo ".$?"); b=${b//$T\/rb/X}
     nc=$((nc + 1)); [ "$a" = "$b" ] && [ "$ta" = "$(gtree "$T/rb")" ] && return 0
+    [ -z "${CMPR_PINNED:-}" ] || { echo "  not compared (this machine pins $PINF: kit-rs verifies with that key, the gold has none): kit $*"; return 0; }
     nd=$((nd + 1)); echo "  differs: kit $*"; diff <(printf '%s\n' "$ta") <(gtree "$T/rb") | head -n 10; RA=$a; RB=$b; check_diff RA RB
 }
+# decisions verify with no --pub: a machine with root's pinned key (home) verifies with it, the gold was made with none; still run
+# (each one's gold in its turn), not counted there. No variable to point kit elsewhere: that would let anyone step round the pin
+PINF=/etc/herdr/decision-sign.pub; PIN=; [ ! -f "$PINF" ] || PIN=1
 nc=0; nd=0
 { printf 't7\tsent\t%s\n' $((B0 + 4000)); printf 'old\tdone\t%s\n' $((B0 + 1000)); printf '\nshort\tx\n'; printf 'm-test/t5\tqueued\t%s\n' $((B0 + 3300)); printf 'edge\tdone\t%s\r\n' $((B0 + 3200)); printf 'last\tqueued\t%s' $((B0 + 4900)); } > "$RR/conf/compact.tsv"
 for a in "t7 queued" "m-test/t5 clear" "new done" "t9 clear" "t7 sent extra" "t7" "t7 bogus" "a\"b done" "a\\b done" "5 done"; do cmpr -- compact $a; done
@@ -291,8 +295,8 @@ if command -v openssl >/dev/null; then
     o=$(cd "$RR/w" && HOME=$RR/home AGENTKIT_CONFIG=$RR/conf KIT_RS_NOW=$((B0 + 5000)) PATH=$NOX "$RS" decisions verify --pub "$rpub" --json 2>/dev/null)
     check "kit-rs decisions verify (openssl): two good, one changed, made-up and unsigned ones bad or missing" 'printf "%s" "$o" | grep -q "^{\"pinned\": false, \"checked\": 5, \"ok\": 2, \"bad\": \[{\"id\": \"s3\", .*\"why\": \"bad\"}, {\"id\": \"s4\", .*\"why\": \"missing\"}, {\"id\": \"s6\", .*\"why\": \"bad\"}\]}$"'
     for a in "--pub $rpub" "--pub $rpub --json" "--json --pub @two.pub" "--pub @two.pub" "--pub $other --json" "--pub @nope.pub --json" "--pub abc --json" "--pub" "--pub --json" "--frob" "--json --frob"; do cmpr -- decisions verify $a; done
-    cmpr -- decisions; cmpr -- decisions --json; cmpr -- decisions verify --pub " " --json; cmpr -- decisions verify --pub "$rpub $other"; cmpr -- decisions verify --pub "$(printf '\n\n')"
-    cmpr -- decisions verify --json; mkdir -p "$RR/home/.config/herdr-app/sign"; echo "$rpub" > "$RR/home/.config/herdr-app/sign/pub.txt"; cmpr -- decisions verify; cmpr -- decisions verify --json
+    cmpr -- decisions; cmpr -- decisions --json; CMPR_PINNED=$PIN cmpr -- decisions verify --pub " " --json; cmpr -- decisions verify --pub "$rpub $other"; cmpr -- decisions verify --pub "$(printf '\n\n')"
+    CMPR_PINNED=$PIN cmpr -- decisions verify --json; mkdir -p "$RR/home/.config/herdr-app/sign"; echo "$rpub" > "$RR/home/.config/herdr-app/sign/pub.txt"; CMPR_PINNED=$PIN cmpr -- decisions verify; CMPR_PINNED=$PIN cmpr -- decisions verify --json
     rm -rf "$RR/home/.config/herdr-app"
     mv "$DL" "$T/dl.keep"; cmpr -- decisions verify --pub "$rpub"; head -n 1 "$T/dl.keep" > "$DL"; cmpr -- decisions verify --pub "$rpub" --json
     a=$(PATH=/nowhere AGENTKIT_CONFIG=$RR/conf "$RS" decisions verify --pub "$rpub" --json 2>&1; echo ".$?"); b=$(gold @rr eval 'env PATH=/nowhere AGENTKIT_CONFIG=$RR/conf KIT_RS=off /bin/bash "$KIT" decisions verify --pub "$rpub" --json 2>&1 | grep -v "command not found"; echo ".${PIPESTATUS[0]}"')
@@ -379,7 +383,8 @@ printf 'push: sideways\ncontent_hosts: [ok.example, OK2.example]\nallowed_hosts:
 printf '\0\1\2' > "$CK/logo.bin"; printf '\0\1' > "$CK/s/__pycache__/x.pyc"; ln -s /etc/hosts "$CK/link.md"; echo "[submodule]" > "$CK/.gitmodules"; echo x > "$CK/secretword-notes.md"
 printf 'name: ck2\ncontent_hosts: [more.example]\n' > "$CK2/kit.yaml"
 printf 'sources:\n  - %s\n  - %s\n' "$CK" "$CK2" > "$CC/machine.yaml"; printf '# words\n  SecretWord  \n\nhunter2 # pw\n' > "$CC/private-words.txt"
-export GIT_AUTHOR_DATE=@1796700000 GIT_COMMITTER_DATE=@1796700000; git -C "$CK" init -q && git -C "$CK" add -A && git -C "$CK" -c user.name=b -c user.email=b@CORP.example commit -qm x && git -C "$CK" -c user.name=a -c user.email=me@Home.example commit -q --allow-empty -m y; unset GIT_AUTHOR_DATE GIT_COMMITTER_DATE   # (its commits fixed: the same each run, bash's words kept as gold)
+export GIT_AUTHOR_DATE="@1796700000 +0800" GIT_COMMITTER_DATE="@1796700000 +0800";   # (the zone written: the gold's commit is the same on a +0000 machine)
+ git -C "$CK" init -q && git -C "$CK" add -A && git -C "$CK" -c user.name=b -c user.email=b@CORP.example commit -qm x && git -C "$CK" -c user.name=a -c user.email=me@Home.example commit -q --allow-empty -m y; unset GIT_AUTHOR_DATE GIT_COMMITTER_DATE   # (its commits fixed: the same each run, bash's words kept as gold)
 ckr() { local w=$1; shift; ( cd "${CKD:-$T}" && AGENTKIT_CONFIG=$CC KIT_RS=$w "$KIT" check "$@" 2>"$T/ck.err"; echo ".$?" ); cat "$T/ck.err"; }
 er=0; for a in "$CK" "--ci $CK" "" "--ci" "$CK2" "$CK $CK2 $T/none" "-x"; do
     : > "$T/rsw.log"; x=$(ckr "$T/rsw" $a); y=$(gold ckr off $a)
