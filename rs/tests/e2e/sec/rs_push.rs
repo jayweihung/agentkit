@@ -364,7 +364,7 @@ pub fn run(c: &mut Ctx) {
     let mut case = |name: &str, setup: Setup, args: &[&str], env: &[&str], cd: Option<&Path>| {
         let want = g.next("case");
         let got = u.side(setup, args, env, cd, &path);
-        c.w(&r.join(format!("{name}-bash")), &want);
+        c.w(&r.join(format!("{name}-gold")), &want);
         c.w(&r.join(format!("{name}-rs")), &got);
         n_case += 1;
         if want != got {
@@ -458,8 +458,15 @@ pub fn run(c: &mut Ctx) {
     );
     c.check(
         "kit push: a killed push's temp folder (kit-push.*, over a minute old) cleared first; a new one and other names kept",
-        has_line(&rd("stale-rs"), "== tmp kit-push.new other.old ") && has_line(&rd("stale-bash"), "== tmp kit-push.new other.old "),
+        has_line(&rd("stale-rs"), "== tmp kit-push.new other.old ") && has_line(&rd("stale-gold"), "== tmp kit-push.new other.old "),
         &[&rd("stale-rs")],
     );
+    let fall = c.read(&t.join("push.fall"));
+    c.check("kit push: a name kit does not take (push-odd): said, nothing sent", fall.lines().any(|l| l.starts_with("push-odd\tpush --dry-run")), &[&fall]);
+    // (the runner's count of what kit-rs does not take, tests/rs-todo.txt: this section's too)
+    if let Some(l) = c.getenv("KIT_RS_LOG") {
+        use std::io::Write;
+        let _ = std::fs::OpenOptions::new().create(true).append(true).open(l).and_then(|mut f| f.write_all(fall.as_bytes()));
+    }
     chmod_u(&t, 0o700);
 }

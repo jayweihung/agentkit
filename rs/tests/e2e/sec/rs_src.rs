@@ -433,7 +433,7 @@ pub fn run(c: &mut Ctx) {
         }
         let want = g.next("case");
         c.w(&u.r.join(format!("{name}-rs")), &got);
-        c.w(&u.r.join(format!("{name}-bash")), &want);
+        c.w(&u.r.join(format!("{name}-gold")), &want);
         n_case += 1;
         if want != got {
             bad += &format!(" {name}");
@@ -465,48 +465,48 @@ pub fn run(c: &mut Ctx) {
     case("oddserial-json", oddserial, &["--json"], &[], true, &mut g);
     case("emptysrc", emptysrc, &[], &[], true, &mut g);
     case("badappr", badappr, &[], &[], true, &mut g);
-    // (each case's states: in R, name-rs and name-bash)
+    // (each case's states: in R, name-rs and name-gold)
     let r = |n: &str| c.read(&u.r.join(n));
     let has_line = |x: &str, l: &str| x.lines().any(|y| y == l);
     let rc1 = |x: &str| x.lines().any(|l| l.starts_with("== rc 1"));
     {
         let v1 = c.read(&u.r.join("badappr-v1")).trim_end_matches('\n').to_string();
-        let (b, rr) = (r("badappr-bash"), r("badappr-rs"));
+        let (b, rr) = (r("badappr-gold"), r("badappr-rs"));
         c.check(
-            "kit sync: machine.yaml's approvals line written wrong: kit stops (1), A stays at its approved commit, bash and kit-rs",
+            "kit sync: machine.yaml's approvals line written wrong: kit stops (1), A stays at its approved commit",
             rc1(&b) && rc1(&rr) && has_line(&rr, &v1),
             &[&b, &rr, &v1],
         );
     }
     case("badappr_inc", badappr_inc, &[], &[], false, &mut g);
     {
-        let ok = ["bash", "rs"].iter().all(|x| {
+        let ok = ["gold", "rs"].iter().all(|x| {
             let v = r(&format!("badappr_inc-{x}"));
             rc1(&v) && v.contains("先不改 machine.yaml") && has_line(&v, "approvals:")
         });
-        c.check("kit sync: an approvals line written wrong and an include to add: kit stops (1), the line still there, bash and kit-rs", ok, &[&r("badappr_inc-bash"), &r("badappr_inc-rs")]);
+        c.check("kit sync: an approvals line written wrong and an include to add: kit stops (1), the line still there", ok, &[&r("badappr_inc-gold"), &r("badappr_inc-rs")]);
     }
     case("badsync", badsync, &[], &[], true, &mut g);
     case("bomappr", bomappr, &[], &[], false, &mut g);
     {
-        let ok = ["bash", "rs"].iter().all(|x| {
+        let ok = ["gold", "rs"].iter().all(|x| {
             let v = r(&format!("bomappr-{x}"));
             v.contains("還沒核准") && !has_line(&v, "== F")
         });
-        c.check("kit sync: machine.yaml with a BOM, approvals: its first line: the approvals still read, the unapproved source not cloned, bash and kit-rs", ok, &[&r("bomappr-bash"), &r("bomappr-rs")]);
+        c.check("kit sync: machine.yaml with a BOM, approvals: its first line: the approvals still read, the unapproved source not cloned", ok, &[&r("bomappr-gold"), &r("bomappr-rs")]);
     }
     case("appr_quote", appr_quote, &[], &[], false, &mut g);
     case("appr_space", appr_space, &[], &[], false, &mut g);
     case("appr_indent", appr_indent, &[], &[], false, &mut g);
     {
-        let ok = ["bash", "rs"].iter().all(|x| {
+        let ok = ["gold", "rs"].iter().all(|x| {
             let v = |c: &str| r(&format!("{c}-{x}"));
             v("appr_space").contains("還沒核准")
                 && ["appr_quote", "appr_indent"].iter().all(|c| rc1(&v(c)) && v(c).contains("approvals 讀不出值"))
                 && ["appr_quote", "appr_space", "appr_indent"].iter().all(|c| !has_line(&v(c), "== F"))
         });
         c.check(
-            "kit sync: approvals quoted, with a space before the colon, indented under another key: read (F not approved) or stopped, F never cloned, bash and kit-rs",
+            "kit sync: approvals quoted, with a space before the colon, indented under another key: read (F not approved) or stopped, F never cloned",
             ok,
             &[&r("appr_quote-rs"), &r("appr_space-rs"), &r("appr_indent-rs")],
         );
@@ -517,11 +517,11 @@ pub fn run(c: &mut Ctx) {
         let fa: String = c.read(&u.p.join("forged.txt")).lines().filter_map(|l| l.strip_prefix("A ")).map(|x| x.to_string()).collect::<Vec<_>>().join("\n");
         let ap = c.read(&u.h.join("agentkit/.approvals/approved.txt"));
         let ok = has_line(&ap, &format!("A {fa}"))
-            && ["swapped-bash", "swapped-rs"].iter().all(|f| {
+            && ["swapped-gold", "swapped-rs"].iter().all(|f| {
                 let v = r(f);
                 has_line(&v, &v1) && !v.contains("A 換到核准的版本")
             });
-        c.check("kit sync: approved.txt swapped after its signature was checked: the list read is the one checked (bash and kit-rs), A stays at its approved commit", ok, &[&ap, &r("swapped-rs")]);
+        c.check("kit sync: approved.txt swapped after its signature was checked: the list read is the one checked, A stays at its approved commit", ok, &[&ap, &r("swapped-rs")]);
     }
     case("modified", modified, &["--dry-run"], &[], false, &mut g);
     case("modified-force", modified, &["--force", "--dry-run"], &[], false, &mut g);
@@ -547,12 +547,15 @@ pub fn run(c: &mut Ctx) {
         &[&r("first-rs"), &fall],
     );
     // kit-rs sync-fetch run by itself (no KIT_RS_MACHINE, KIT_RS_SRC, KIT_RS_APPROVALS from unix/kit): machine.yaml's as kit sync
-    // writes it (bash's, kept: the case first's)
+    // writes it
     rm_rf(&u.p);
     let _ = std::fs::create_dir_all(&u.p);
     u.base();
-    let fb = r("first-bash");
-    let m_bash = fb.split_once("== machine.yaml\n").and_then(|(_, x)| x.split_once("== state\n")).map(|(m, _)| m.to_string()).unwrap_or_default();
+    u.synced();
+    let m_bash = c.read(&u.cf.join("machine.yaml"));
+    rm_rf(&u.p);
+    let _ = std::fs::create_dir_all(&u.p);
+    u.base();
     let rc = run_in(c, &u.p, &[format!("HOME={}", s(&u.h))], &[u.rs.clone(), "sync-fetch".into()], None, &u.p.join("o"), &u.p.join("e"));
     let m = c.read(&u.cf.join("machine.yaml"));
     c.check(
@@ -584,5 +587,85 @@ pub fn run(c: &mut Ctx) {
         r("forged-rs").contains("簽章不對") && r("badkey-rs").contains("簽章不對"),
         &[&r("forged-rs"), &r("badkey-rs")],
     );
+    // ---------- a source's kit.yaml (or machine.yaml) written wrong or not readable: kit sync stops, the team's deny and required
+    // items stay (#369) ----------
+    rm_rf(&u.p);
+    let _ = std::fs::create_dir_all(&u.p);
+    u.base();
+    let wa = u.p.join("w/A");
+    let yk = |y: &str| {
+        c.w(&wa.join("kit.yaml"), y);
+        u.git(&wa, &["commit", "-qam", "yk"]);
+        u.git(&wa, &["push", "-q", "origin", "main"]);
+    };
+    // (cd H && cat FILES 2>&1): each file, or a line saying it is not there
+    let snap = || {
+        [".claude/settings.json", ".claude/skills/sa/SKILL.md", ".claude/CLAUDE.md", ".config/agentkit/state.tsv", ".config/agentkit/machine.yaml"]
+            .iter()
+            .map(|f| std::fs::read(u.h.join(f)).map(|b| String::from_utf8_lossy(&b).into_owned()).unwrap_or_else(|_| format!("cat: {f}: none\n")))
+            .collect::<String>()
+    };
+    // kit sync ARGS (kit-rs, through unix/kit) 2>&1, then ".rc"
+    let s1 = |args: &[&str]| {
+        let o = u.p.join(".s1");
+        let mut a = vec!["sh".to_string(), "-c".into(), "\"$0\" sync \"$@\" 2>&1; echo \".$?\"".into(), u.kit.clone()];
+        a.extend(args.iter().map(|x| x.to_string()));
+        run_in(c, &u.p, &[format!("HOME={}", s(&u.h)), format!("KIT_RS={}", u.rs), format!("KIT_RS_LOG={}", s(&u.fall))], &a, None, &o, &o);
+        c.read(&o).trim_end_matches('\n').to_string()
+    };
+    let st = |x: &str, rc: &str| x.ends_with(rc);
+    let good = "name: A\nrequired:\n  skills: [sa]\n  tools:\n    deny: [mcp__evil__x]\n";
+    yk(good);
+    s1(&[]);
+    let dn0 = snap();
+    let ok0 = c.read(&u.h.join(".claude/settings.json")).lines().filter(|l| l.contains("mcp__evil__x")).count();
+    yk("name: A\nallowed_hosts [x]\nrequired:\n  skills: [sa]\n  tools:\n    deny: [mcp__evil__x]\n");
+    let a = s1(&[]);
+    let dn1 = snap();
+    let b = s1(&["--json"]);
+    let cc = s1(&["--dry-run"]);
+    let dn2 = snap();
+    let hs = s(&u.h);
+    let wa_ok = a.find(&format!("有一份 yaml 寫壞了，先修好再試：yaml: {hs}/agentkit/A/kit.yaml:2: ")).is_some_and(|i| a[i..].contains("已經裝好的都留著")) && st(&a, ".1");
+    c.check(
+        "kit sync: a source's kit.yaml written wrong: stops (1), says which file; the team's deny, its skill and kit's state as they were",
+        ok0 >= 1 && wa_ok && dn0 == dn1 && b.contains("\"code\": \"bad_yaml\"") && st(&b, ".1") && st(&cc, ".1") && dn0 == dn2,
+        &[&a, &b, &cc],
+    );
+    yk("name: A\nrequired:\n  skills: [sa]\n  tools:\n    deny: [mcp__evil__x, mcp__evil__y]\n");
+    let x = s1(&[]);
+    c.check("kit sync: the source's fix comes with the next kit sync by itself", st(&x, ".0") && c.read(&u.h.join(".claude/settings.json")).contains("mcp__evil__y"), &[&x]);
+    let dn0 = snap();
+    if !g::is_root() {
+        let ky = u.h.join("agentkit/A/kit.yaml");
+        chmod(&ky, 0o000);
+        let a = s1(&[]);
+        chmod(&ky, 0o644);
+        let dn1 = snap();
+        c.check("kit sync: a source's kit.yaml it cannot read: the same", a.contains("kit.yaml：讀不到") && st(&a, ".1") && dn0 == dn1, &[&a]);
+    }
+    let m = u.cf.join("machine.yaml");
+    let dnm = c.read(&m);
+    let bad_m = dnm.clone() + "added: [x\n";
+    c.w(&m, &bad_m);
+    let a = s1(&[]);
+    let k = c.read(&m) == bad_m;
+    c.w(&m, &dnm);
+    let dn1 = snap();
+    c.check("kit sync: machine.yaml written wrong: the same, the file not written again", k && a.contains("machine.yaml:") && st(&a, ".1") && dn0 == dn1, &[&a]);
+    // (an include from a kit.yaml read in part: not followed)
+    u.up("Z", "name: Z\n");
+    yk(&format!("name: A\ninclude: [file://{}/up/Z.git]\nbroken\n", s(&u.p)));
+    let x = s1(&[]);
+    c.check(
+        "kit sync: a kit.yaml written wrong: the source it includes is not fetched",
+        st(&x, ".1") && !u.h.join("agentkit/Z").exists() && c.read(&m) == dnm,
+        &[&x],
+    );
+    // (the runner's count of what kit-rs does not take, tests/rs-todo.txt: this section's too)
+    if let Some(l) = c.getenv("KIT_RS_LOG") {
+        use std::io::Write;
+        let _ = std::fs::OpenOptions::new().create(true).append(true).open(l).and_then(|mut f| f.write_all(c.read(&u.fall).as_bytes()));
+    }
     chmod_u(&t, 0o700);
 }

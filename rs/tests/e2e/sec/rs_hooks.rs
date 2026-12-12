@@ -446,8 +446,8 @@ pub fn run(c: &mut Ctx) {
         &[&gd.join("\n")],
     );
     c.check(
-        "kit-rs did them all itself (an omp session's handoff-hook, codex-guard with no required-deny.txt too) but status's usage (no --json, a block it does not have, a word too many) context and note but the panel's (approvals: kit-rs's since rs-lin9)",
-        nrs >= 44 && nb == 5 && cnt("3 handoff-hook") == 0 && cnt("0 codex-guard") == 7 && cnt("3 codex-guard") == 0 && cnt("3 status") == 3 && cnt("3 context") == 2 && cnt("0 context") == 7 && cnt("0 note") >= 15 && cnt("0 subagent-hook") == 7,
+        "kit-rs did them all itself (an omp session's handoff-hook, codex-guard with no required-deny.txt too), words it does not take (status, context) said by it too",
+        nrs >= 44 && nb == 0 && cnt("0 codex-guard") == 7 && cnt("1 status") == 3 && cnt("1 context") == 1 && cnt("0 context") == 8 && cnt("0 note") >= 15 && cnt("0 subagent-hook") == 7,
         &[&rx],
     );
     // $(cat "$T"/out.*): each step's out, in the names' order

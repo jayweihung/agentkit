@@ -390,8 +390,8 @@ esac
         !x.is_empty() && x.bytes().all(|b| b.is_ascii_digit()) && kinds.contains(&y.as_str())
     }).count();
     c.check(
-        "kit-rs did them itself (but --approvals not a folder, kit place's folder, TELL_TIER, a kind with a blank: bash's; kit sync's parts here all kit-rs's now, none said 4)",
-        n3 == 5 && !rx.lines().any(|l| l.starts_with("4 ")) && ours == n,
+        "kit-rs did them itself (--approvals not a folder, kit place's folder, a kind with a blank too), none of kit sync's parts crashed",
+        n3 == 0 && !rx.lines().any(|l| l.starts_with("4 ")) && ours == n,
         &[&rx],
     );
     // kit add --tab, the tab's folder not kept or not a whole path: kit-rs's own (not bash's, whose cd "" or cd work read the
