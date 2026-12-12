@@ -40,8 +40,6 @@ fn say(m: &[u8]) {
     }
 }
 
-/// what programs read (kit api), as unix/kit's KIT_API and kit.ps1's $script:KitApi (tests/sh/api.sh checks the three are the same)
-pub const KIT_API: &str = "1.69";
 /// kit office's words (unix/kit's cmd_office, kit.ps1's Cmd-Office $use)
 const OUSE: &str = "用法：kit office say \"一句話\" [--channel 頻道] [--tab 格子] [--by-owner] [--json] | kit office report [\"早報\" | --file 檔案] [--json] | kit office patrol [--nudge] [--idle 分鐘] [--json] | kit office metrics [--days 天數] [--json] | kit office mine [--clear 編號 | --cleared] [--json]";
 
@@ -55,7 +53,7 @@ pub fn main(a: &[B]) -> i32 {
         // kit place went in 0.18.0: its words (--json anywhere: json_mode, the error on stdout too)
         b"place" => die(a.iter().any(|x| x == b"--json"), "error", "kit place 拿掉了（0.18.0）：開 agent 用  kit open <工具> --agent <名字>；放過的資料夾 kit sync 時變成普通資料夾，東西都留著"),
         b"api" => {
-            put(false, &cat(&[KIT_API.as_bytes(), b"\n"]));
+            put(false, &cat(&[crate::tabs::KIT_API.as_bytes(), b"\n"]));
             0
         }
         b"version" | b"--version" => {

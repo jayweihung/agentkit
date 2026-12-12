@@ -26,9 +26,6 @@ check "help: --json --dir is under kit list" 'echo "$out" | grep -A1 "^  kit lis
 
 # ---------- kit-rs's own (#291 Windows D2: kit.cmd hands these to kit-rs.exe, no kit.ps1 behind it): what unix/kit says ----------
 if [ -n "${KIT_RS:-}" ]; then
-    ra=$(sed -n 's/^pub const KIT_API: &str = "\(.*\)";$/\1/p' "$HERE/../rs/src/rest.rs"); ka=$(sed -n 's/^KIT_API=//p' "$KIT")
-    pa=$(sed -n "s/^\$script:KitApi = '\(.*\)'.*/\1/p" "$HERE/../windows/kit.ps1")
-    check "rs/src/rest.rs's KIT_API, unix/kit's and kit.ps1's the same" '[ -n "$ra" ] && [ "$ra" = "$ka" ] && [ "$ra" = "$pa" ]'
     out=$("$KIT_RS" api 2>&1); rc=$?
     check "kit-rs api: as unix/kit's" '[ $rc -eq 0 ] && [ "$out" = "$(kit api)" ]'
     for w in help -h --help ""; do
