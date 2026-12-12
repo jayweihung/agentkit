@@ -1124,15 +1124,6 @@ pub fn handoff_main() -> i32 {
     let inp = chomp(stdin_all());
     let kit = Kit::from_env();
     let ctx = kit.conf.join("ctx");
-    // (an omp session: bash's, before anything is said or written)
-    let tp = str_of(b"transcript_path", &inp);
-    let omp = match std::env::var_os("PI_CODING_AGENT_DIR").filter(|v| !v.is_empty()) {
-        Some(v) => v.into_encoded_bytes(),
-        None => cat(&[&env("HOME"), b"/.omp/agent"]),
-    };
-    if !cfg!(windows) && (index_of(&tp, b"/.omp/agent/sessions/").is_some() || tp.starts_with(&cat(&[&omp, b"/sessions/"]))) {
-        return fallback("omp-handoff"); // (Windows: kit-rs.exe's own, handoff_nums: omp runs kit.ps1, which hands it over after nothing read)
-    }
     let sh = Sh::new(kit.conf.clone());
     let mut top = Top(None);
     herdr_state("working", &mut top);
