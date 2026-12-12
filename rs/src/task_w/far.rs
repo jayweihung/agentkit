@@ -210,8 +210,9 @@ impl<'a> Run<'a> {
                 args.push(x[k].clone());
                 k += 1;
             }
+            use crate::os::OpenOptionsExt as _;
             let t = crate::os::tmp();
-            let f = (0..100).map(|i| t.join(format!("kit-shot.{}{}", std::process::id(), i))).find(|f| std::fs::OpenOptions::new().write(true).create_new(true).open(f).is_ok());
+            let f = (0..100).map(|i| t.join(format!("kit-shot.{}{}", std::process::id(), i))).find(|f| std::fs::OpenOptions::new().write(true).create_new(true).mode(0o600).open(f).is_ok());
             let Some(f) = f else { return die("no-write", "寫不進暫存檔".into()) };
             let mut body = B::new();
             let mut pre: Vec<B> = Vec::new();
