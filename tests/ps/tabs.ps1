@@ -26,7 +26,7 @@ try {
     $a = @((ReadT "$FB/args") -split "`n")
     $i = [array]::IndexOf($a, '--settings')
     Check 'tabs: open: the tool''s exit code; KIT_TAB; the tab''s folder (--add-dir); the tool''s own last' { $rc -eq 3 -and $a[0] -ceq 't1' -and $a -ccontains (Join-Path $TB 't1') -and $a[-2] -ceq '--resume' -and $a[-1] -ceq 'x1' }
-    Check 'tabs: Claude''s memory in the tab, the JSON whole through Windows'' quoting' { $i -gt 0 -and (($a[$i + 1] | ConvertFrom-Json).autoMemoryDirectory -ceq (Join-Path $TB 't1/memory')) }
+    Check 'tabs: Claude''s memory in the tab, the JSON whole through Windows'' quoting' { $i -gt 0 -and (($a[$i + 1] | ConvertFrom-Json).autoMemoryDirectory.Replace('/', '\') -ceq (Join-Path $TB 't1/memory').Replace('/', '\')) }   # (kit-rs.exe writes t1/memory: / or \ alike to Windows)
     Check 'tabs: the agent''s skill, rule, MCP copied into the tab' { (Test-Path (Join-Path $TB 't1/.claude/skills/ta/SKILL.md')) -and (Test-Path (Join-Path $TB 't1/rules/ra.md')) -and (Test-Path (Join-Path $TB 't1/mcp/ma.yaml')) }
     Kit add --tab t1 skill tb; $r1 = $rc; $o1 = $out
     Kit add --tab t1 skill ta
