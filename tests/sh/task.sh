@@ -52,7 +52,7 @@ cp "$TD/2.tsv" "$TK/c2p"; PGD="$HOME/.config/herdr-app/mods/agent-page/.pages/t5
 check "task say --page: the card's pages (given, then named; each once), a far tab gets them by hc put; a file not there: not_found" '[ $r1 -eq 0 ] && tk show 2 --json 2>/dev/null | mj /dev/stdin "p=d[\"pages\"]; assert [(x[\"title\"], x[\"machine\"]) for x in p]==[(\"草圖\", None), (\"1208-1950-三分頁設計稿\", None)] and p[0][\"path\"].endswith(\"/My.Repo/草圖.html\"), p" && grep -q "^put far1/t5 .*草圖.html" "$FHC/log" && [ $r2 -ne 0 ] && case $e1 in *沒有這個檔*) true;; *) false;; esac'
 ( cd "$W" && AGENTKIT_CONFIG="$TK/conf" "$KIT" pending add --no-task t --keep --id pg1 "要你看：說明頁 1208-1950-三分頁設計稿" --page "far1:/home/x/稿.html" --page "https://example.com/d/mock/?v=2" ) >/dev/null 2>&1
 check "pending add --page: pages in status --json (another machine's: <machine>:<path>; a web address: url, path null), and the named one" 'AGENTKIT_CONFIG="$TK/conf" "$KIT" status --json 2>/dev/null | mj /dev/stdin "p=[x for x in d[\"pending\"] if x[\"id\"]==\"pg1\"][0][\"pages\"]; assert [(x[\"title\"], x[\"machine\"], x[\"path\"], x[\"url\"]) for x in p][:2]==[(\"稿\", \"far1\", \"/home/x/稿.html\", None), (\"mock\", None, None, \"https://example.com/d/mock/?v=2\")] and p[2][\"title\"]==\"1208-1950-三分頁設計稿\", p"'
-if [ -n "$PWSH" ]; then a=$(AGENTKIT_CONFIG="$TK/conf" "$KIT" status --json --fields pending 2>/dev/null | grep -v '"at"'); b=$(AGENTKIT_CONFIG="$TK/conf" "$PWSH" -NoProfile -File "$HERE/../windows/kit.ps1" status --json --fields pending 2>/dev/null | grep -v '"at"')
+if [ -n "$PWSH" ]; then a=$(KIT_RS_AS_BASH=1 AGENTKIT_CONFIG="$TK/conf" "$KIT" status --json --fields pending 2>/dev/null | grep -v '"at"'); b=$(AGENTKIT_CONFIG="$TK/conf" "$PWSH" -NoProfile -File "$HERE/../windows/kit.ps1" status --json --fields pending 2>/dev/null | grep -v '"at"')
     check "kit.ps1 status --json: the same pending pages (a file here, another machine's, a web address, a named one)" '[ -n "$a" ] && [ "$a" = "$b" ]'; fi
 ( cd "$W" && AGENTKIT_CONFIG="$TK/conf" "$KIT" pending done pg1 ) >/dev/null 2>&1
 cp "$TK/c2p" "$TD/2.tsv"; : > "$FHC/log"
@@ -156,7 +156,7 @@ if [ -n "$PWSH" ]; then
         a=$(tk $c 2>&1); b=$(tp $c 2>&1)
         check "kit.ps1 task $c: the same as kit" '[ -n "$a" ] && same "$a" "$b"'
     done
-    a=$(AGENTKIT_CONFIG="$TK/conf" "$KIT" status --json 2>/dev/null | at0); b=$(AGENTKIT_CONFIG="$TK/conf" kps status --json 2>/dev/null | at0)
+    a=$(KIT_RS_AS_BASH=1 AGENTKIT_CONFIG="$TK/conf" "$KIT" status --json 2>/dev/null | at0); b=$(AGENTKIT_CONFIG="$TK/conf" kps status --json 2>/dev/null | at0)
     check "kit.ps1 status --json: the same tasks" '[ -n "$a" ] && same "$a" "$b"'
     a=$( ( cd "$W" && CODEX_THREAD_ID=th1 AGENTKIT_CONFIG="$TK/conf" "$KIT" note --json ) 2>/dev/null); b=$( ( cd "$W" && CODEX_THREAD_ID=th1 AGENTKIT_CONFIG="$TK/conf" kps note --json ) 2>/dev/null)
     check "kit.ps1 note --json: the same task (the tab's now)" '[ -n "$a" ] && same "$a" "$b"'
@@ -166,7 +166,7 @@ if [ -n "$PWSH" ]; then
     check "kit.ps1 note --task, pending add: a note line, an ask line (the tab's task), the same files kit reads" 'printf "%s" "$out" | mj /dev/stdin "assert list(d)[-1]==\"task\" and d[\"task\"]==1" && grep -q "	note	qa	t8	PS 的進度	$" "$TD/1.tsv" && printf "%s" "$o2" | mj /dev/stdin "assert d[\"asks\"]==[\"a2\",\"p1\"]" && AGENTKIT_CONFIG="$TK/conf" "$KIT" status --json 2>/dev/null | mj /dev/stdin "assert [x[\"task\"] for x in d[\"pending\"] if x[\"id\"]==\"p1\"]==[3]"'
     ( cd "$W" && PATH="$FHC:$PATH" AGENTKIT_CONFIG="$TK/conf" kps pending answer p1 "PS 答的" ) >/dev/null 2>&1
     check "kit.ps1 pending answer: an answer line, not in asks" 'grep -q "	answer	.*	PS 答的	p1$" "$TD/3.tsv" && tk show 3 --json 2>/dev/null | mj /dev/stdin "assert d[\"asks\"]==[\"a2\"]"'
-    a=$(AGENTKIT_CONFIG="$TK/conf" "$KIT" status --json 2>/dev/null | at0); b=$(AGENTKIT_CONFIG="$TK/conf" kps status --json 2>/dev/null | at0)
+    a=$(KIT_RS_AS_BASH=1 AGENTKIT_CONFIG="$TK/conf" "$KIT" status --json 2>/dev/null | at0); b=$(AGENTKIT_CONFIG="$TK/conf" kps status --json 2>/dev/null | at0)
     check "kit.ps1 status --json: the same pending task and asks" '[ -n "$a" ] && same "$a" "$b"'
     : > "$FHC/log"; PATH="$FHC:$PATH" tp say 1 "PS 再一次" >/dev/null 2>&1; PATH="$FHC:$PATH" tp say 1 "PS 再一次" >/dev/null 2>&1
     check "kit.ps1 task say: the same words twice: two keys" '[ "$(grep -c " t7 \[#my-repo #1\] 站長問：PS 再一次（" "$FHC/log")" = 2 ] && [ "$(cut -d" " -f5 "$FHC/log" | sort -u | wc -l | tr -d " ")" = 2 ] && grep -q "^send --json --queue --key task:1:[0-9]*:[0-9]* t7 " "$FHC/log"'
@@ -193,7 +193,7 @@ if [ -n "$PWSH" ]; then
     check "kit.ps1 task show: the same meets" '[ -n "$a" ] && same "$a" "$b" && same "$a2" "$b2" && printf "%s" "$a" | mj /dev/stdin "assert [(x[\"open\"],x[\"replies\"]) for x in d[\"meets\"]]==[(True,1),(True,0)]"'
     a=$(tp meet 4 --close "PS 結論" --json 2>/dev/null); b=$(tp meet 4 --close "PS 先結" 2>&1); c=$(tp meet 4 --close x --json 2>/dev/null)
     check "kit.ps1 task meet --close: the latest open one, then the one before; none: not_found" 'printf "%s" "$a" | mj /dev/stdin "assert d=={\"id\":4,\"meet\":2}" && [ "$b" = "任務 #4 會議 #1 的結論：PS 先結" ] && printf "%s" "$c" | mj /dev/stdin "assert d[\"error\"][\"code\"]==\"not_found\"" && tk show 4 2>&1 | grep -qx "會議 #1：PS 開會？（qa、dev、nobody；回了 1/3；已結論）"'
-    a=$(AGENTKIT_CONFIG="$TK/conf" "$KIT" status --json 2>/dev/null | at0); b=$(AGENTKIT_CONFIG="$TK/conf" kps status --json 2>/dev/null | at0)
+    a=$(KIT_RS_AS_BASH=1 AGENTKIT_CONFIG="$TK/conf" "$KIT" status --json 2>/dev/null | at0); b=$(AGENTKIT_CONFIG="$TK/conf" kps status --json 2>/dev/null | at0)
     check "kit.ps1 status --json: the same meets (a private one: [])" '[ -n "$a" ] && same "$a" "$b"'
     same "$a" "$b" || { printf '%s\n' "$a" > "$TK/st-sh"; printf '%s\n' "$b" > "$TK/st-ps"; diff "$TK/st-sh" "$TK/st-ps" | head -n 12 | sed 's/^/  status sh<>ps: /'; }   # (red once on Linux, 12/8: the lines that differ, not the first 400 bytes)
     tp done 4 "PS 做完" --proof 測過#1 --all >/dev/null 2>&1   # (its actions not done: --all)

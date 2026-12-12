@@ -95,7 +95,7 @@ out=$(AGENTKIT_CONFIG="$NT/conf" "$KIT" status --json 2>/dev/null); rc=$?
 check "status --json: owner items, the agent's gone one not listed, the same id again waits since the first time" '[ $rc -eq 0 ] && printf "%s" "$out" | mj /dev/stdin "p=d[\"pending\"]; assert [x[\"id\"] for x in p]==[\"core-0001\",\"svc\"], p; a,b=p; assert a[\"kind\"]==\"owner\" and a[\"pid\"]==$CP and a[\"what\"]==\"要你同意：裝伺服器的 core 0001\" and a[\"dir\"].endswith(\"/note/w\") and a[\"since\"]>1e12 and a[\"machine\"]; assert b[\"pid\"] is None and b[\"since\"]==1000000 and b[\"what\"].endswith(\"（第二次）\")"'
 check "status --json: still writes nothing (the gone agent's item is left for kit pending)" 'snap "$NT/conf" | cmp -s - "$T/pd.snap"'
 if [ -n "$PWSH" ]; then
-    a=$(AGENTKIT_CONFIG="$NT/conf" "$KIT" status --json 2>/dev/null | at0); b=$(AGENTKIT_CONFIG="$NT/conf" kps status --json 2>/dev/null | at0)
+    a=$(KIT_RS_AS_BASH=1 AGENTKIT_CONFIG="$NT/conf" "$KIT" status --json 2>/dev/null | at0); b=$(AGENTKIT_CONFIG="$NT/conf" kps status --json 2>/dev/null | at0)
     check "kit.ps1 status --json: the same owner items" '[ -n "$a" ] && [ "$a" = "$b" ]'
     a=$(note_sh "$KIT" pending 2>&1); b=$(note_sh "$PWSH" -NoProfile -File "$HERE/../windows/kit.ps1" pending 2>&1)
     check "kit.ps1 pending: the same list" '[ "$a" = "$b" ]'
@@ -165,7 +165,7 @@ fi
 note_sh "$KIT" pending done q5 >/dev/null 2>&1
 if [ -n "$PWSH" ]; then
     note_sh env HC_TERMINAL_ID=t7 "$NT/bin/claude" "$PWSH" -NoProfile -File "$HERE/../windows/kit.ps1" pending add --no-task t "要你同意：哪一個" --id q2 --choice 甲 --choice 乙 >/dev/null 2>&1
-    a=$(AGENTKIT_CONFIG="$NT/conf" "$KIT" status --json 2>/dev/null | at0); b=$(AGENTKIT_CONFIG="$NT/conf" kps status --json 2>/dev/null | at0)
+    a=$(KIT_RS_AS_BASH=1 AGENTKIT_CONFIG="$NT/conf" "$KIT" status --json 2>/dev/null | at0); b=$(AGENTKIT_CONFIG="$NT/conf" kps status --json 2>/dev/null | at0)
     o1=$(note_sh "$KIT" pending 2>&1); o2=$(note_sh "$PWSH" -NoProfile -File "$HERE/../windows/kit.ps1" pending 2>&1)
     check "kit.ps1 pending add --choice: the same file, status --json and list" '[ "$(sed -n 9,10p "$PD/q2")" = "$(printf "甲\n乙")" ] && [ -n "$a" ] && [ "$a" = "$b" ] && [ "$o1" = "$o2" ] && echo "$o2" | grep -qxF "  選項：甲｜乙"'
     out=$(note_sh "$PWSH" -NoProfile -File "$HERE/../windows/kit.ps1" pending answer q2 都不要，先等等 --json 2>/dev/null); rc=$?
@@ -232,7 +232,7 @@ if command -v openssl >/dev/null; then
         check "kit.ps1 decisions verify (.NET's ECDsa): the same JSON, text and exit" '[ $ra -ne 0 ] && [ $rb -ne 0 ] && [ -n "$a" ] && [ "$a" = "$b" ] && [ "$o1" = "$o2" ]'
         cp "$T/dl.good" "$DL"
         note_sh env HC_TERMINAL_ID=t7 "$NT/bin/claude" "$PWSH" -NoProfile -File "$HERE/../windows/kit.ps1" pending add --no-task t "要你同意：買 100 股" --id s1 --choice 買 --choice 不買 --sign >/dev/null 2>&1
-        a=$(AGENTKIT_CONFIG="$NT/conf" "$KIT" status --json 2>/dev/null | at0); b=$(AGENTKIT_CONFIG="$NT/conf" kps status --json 2>/dev/null | at0)
+        a=$(KIT_RS_AS_BASH=1 AGENTKIT_CONFIG="$NT/conf" "$KIT" status --json 2>/dev/null | at0); b=$(AGENTKIT_CONFIG="$NT/conf" kps status --json 2>/dev/null | at0)
         o1=$(note_sh "$KIT" pending 2>&1); o2=$(note_sh "$PWSH" -NoProfile -File "$HERE/../windows/kit.ps1" pending 2>&1)
         out=$(note_sh "$PWSH" -NoProfile -File "$HERE/../windows/kit.ps1" pending answer s1 買 --json 2>/dev/null); rc=$?
         note_sh "$PWSH" -NoProfile -File "$HERE/../windows/kit.ps1" pending sign-message s1 買 --at ${A0} --host mac1 > "$T/sm2" 2>/dev/null
