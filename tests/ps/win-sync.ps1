@@ -10,7 +10,7 @@ function Tree { # every file under the home (and the folder with its own): its p
     $dirs = @($H); if ($script:FP -and (Test-Path -LiteralPath $script:FP)) { $dirs += $script:FP }
     @(foreach ($top in $dirs) { Get-ChildItem -LiteralPath $top -Recurse -Force | Where-Object { -not $_.FullName.StartsWith((Join-Path $H 'AppData')) } | Sort-Object FullName | ForEach-Object {
         $r = $_.FullName.Substring($T.Length)
-        if ($_.PSIsContainer) { "d $r" } else { $b = [IO.File]::ReadAllBytes($_.FullName); $i = 0; foreach ($l in (([Text.Encoding]::UTF8.GetString($b) -replace "`r", '<CR>') -split "`n")) { $i++; "f $r ${i}: " + ($l -creplace '^(ver\t[^\t]*\t[0-9a-f]+) [0-9]{10} ', '$1 <T> ') } }
+        if ($_.PSIsContainer) { "d $r" } else { $b = [IO.File]::ReadAllBytes($_.FullName); $i = 0; foreach ($l in (([Text.Encoding]::UTF8.GetString($b) -replace "`r", '<CR>') -split "`n")) { $i++; "f $r ${i}: " + ($l -creplace '^((?:dir:[^\t]*:)?ver\t[^\t]*\t[0-9a-f]+) [0-9]{10} ', '$1 <T> ') } }
     } }) -join "`n" -creplace '[0-9]{8}-[0-9]{6}', '<D>'
 }
 function Both([string]$label) {
@@ -31,7 +31,9 @@ function Both([string]$label) {
 $script:Base = $H0; $script:FP = ''; $script:NotRs = @()
 Both 'init' init $TEAM
 Both 'init: no such folder' init (Join-Path $T 'nope')
-Both 'init: usage' init
+# (kit.ps1's own init with no folder fails on a null path; kit.cmd hands init to kit-rs.exe, so kit-rs.exe's is checked alone)
+Fresh; if (Rs-Run $true @('init')) { Check 'init: usage (kit-rs.exe)' { $rc -eq 1 -and $out -ceq 'kit: 用法：kit init <網址或資料夾> [更多來源...] [--approvals <repo> --signers <檔>]' } }
+elseif ($OnWindows -and $script:RsExe) { Check 'init: usage: done by kit-rs.exe (not said 3)' { $false } }
 Fresh; $kr = $env:KIT_RS; $env:KIT_RS = 'off'; $keep = $script:RsExe; $script:RsExe = ''; Kit init $TEAM; $env:KIT_RS = $kr; $script:RsExe = $keep; $H1 = Join-Path $T 'home1'; Copy-Item -LiteralPath $H -Destination $H1 -Recurse; $script:Base = $H1
 Both 'sync' sync
 Both 'add skill' add skill gerrit-review
@@ -61,12 +63,15 @@ Both 'add --dir rule' add --dir $script:FP rule gerrit-flow
 Both 'add --dir mcp' add --dir $script:FP mcp gerrit
 Both 'add --dir: the home' add --dir $H skill gerrit-review
 # machine.yaml with a UTF-8 BOM and approvals: its first line (PowerShell 5's Set-Content -Encoding UTF8): still read, not taken as
-# none (here an approvals repo that is not there: kit stops, nothing synced)
+# none. Approvals only matter for a source that is a URL (a folder here is used as it is, bash's and kit-rs's alike), so one is
+# added; the approvals repo is not there: kit-rs.exe stops before fetching it, on approvals (taken as none it would say it cannot
+# clone nourl.git). kit.ps1, frozen, not compared (on Windows kit.cmd hands sync to kit-rs.exe)
 $H3 = Join-Path $T 'home3'; Copy-Item -LiteralPath $H1 -Destination $H3 -Recurse; $m = Join-Path $H3 '.config/agentkit/machine.yaml'; $tu = $T -replace '\\', '/'
-[IO.File]::WriteAllText($m, "approvals: file:///$tu/noappr.git`nsigners: $tu/nosigners`n" + [IO.File]::ReadAllText($m), (New-Object Text.UTF8Encoding $true))
-$script:Base = $H3; $script:FP = ''
-Both 'sync: machine.yaml with a BOM, approvals: first' sync
-Check 'sync by kit-rs.exe: machine.yaml with a BOM, approvals: its first line: stopped, not as if there were no approvals' { $rc -ne 0 }
+$y = [IO.File]::ReadAllText($m) -creplace '(?m)^(sources:[^\r\n]*)', "`$1`n  - file:///$tu/nourl.git"
+[IO.File]::WriteAllText($m, "approvals: file:///$tu/noappr.git`nsigners: $tu/nosigners`n" + $y, (New-Object Text.UTF8Encoding $true))
+$script:Base = $H3; $script:FP = ''; Fresh
+if (Rs-Run $true @('sync')) { Check 'sync by kit-rs.exe: machine.yaml with a BOM, approvals: its first line: stopped on approvals, not as if there were none' { $rc -ne 0 -and $out.Contains('核准') -and -not (Test-Path -LiteralPath "$H/agentkit/nourl") } }
+elseif ($OnWindows -and $script:RsExe) { Check 'sync by kit-rs.exe: machine.yaml with a BOM: done by kit-rs.exe (not said 3)' { $false } }
 # approvals quoted (install.ps1 finds it so; yaml reads "approvals" as another key) and a source that is a URL: kit-rs.exe stops before
 # fetching it, not as if there were no approvals (kit.ps1, frozen, not compared: on Windows kit.cmd hands sync to kit-rs.exe)
 $H4 = Join-Path $T 'home4'; Copy-Item -LiteralPath $H1 -Destination $H4 -Recurse; $m = Join-Path $H4 '.config/agentkit/machine.yaml'
