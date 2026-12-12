@@ -9510,10 +9510,10 @@ cmd_export_self() {
         esac
         [ -s "$f" ] && ! LC_ALL=C grep -qI . "$f" 2>/dev/null && [ "$(LC_ALL=C tr -d '\n' < "$f" | wc -c)" -gt 0 ] && problem "$rel: 只能放文字檔"
     done < "$PROBLEM_FILE.files"
-    ( cd "$out" && LC_ALL=C grep -rnIiF -f "$PROBLEM_FILE.gh" . 2>/dev/null ) | cut -d: -f1,2 | sed 's#^\./##' | while IFS= read -r line; do problem "${line}: 有 GitHub 的字"; done
+    ( cd "$out" && find . -type f -print0 | LC_ALL=C sort -z | LC_ALL=C xargs -0 grep -nHIiF -f "$PROBLEM_FILE.gh" /dev/null 2>/dev/null ) | cut -d: -f1,2 | sed 's#^\./##' | while IFS= read -r line; do problem "${line}: 有 GitHub 的字"; done
     mask_paths "$PROBLEM_FILE.gh" < "$PROBLEM_FILE.files" | while IFS= read -r line; do problem "${line}: 檔名有 GitHub 的字"; done
     if [ -s "$PROBLEM_FILE.pw" ]; then
-        ( cd "$out" && LC_ALL=C grep -rnIiF -f "$PROBLEM_FILE.pw" . 2>/dev/null ) | cut -d: -f1,2 | sed 's#^\./##' | while IFS= read -r line; do problem "${line}: 有不該公開的字"; done
+        ( cd "$out" && find . -type f -print0 | LC_ALL=C sort -z | LC_ALL=C xargs -0 grep -nHIiF -f "$PROBLEM_FILE.pw" /dev/null 2>/dev/null ) | cut -d: -f1,2 | sed 's#^\./##' | while IFS= read -r line; do problem "${line}: 有不該公開的字"; done
         mask_paths "$PROBLEM_FILE.pw" < "$PROBLEM_FILE.files" | while IFS= read -r line; do problem "${line}: 檔名有不該公開的字"; done
     fi
     n=$(wc -l < "$PROBLEM_FILE.files" | tr -d ' ')

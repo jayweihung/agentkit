@@ -263,9 +263,14 @@ pub fn main(a: &[B]) -> i32 {
             problem(&mut probs, cat(&[rel, ": 只能放文字檔".as_bytes()]));
         }
     }
-    // grep -rnIiF -f WORDS . | cut -d: -f1,2 | sed 's#^\./##'
+    // find . -type f | sort -z | xargs grep -nHIiF -f WORDS | cut -d: -f1,2 | sed 's#^\./##': the files in byte order, not
+    // the file system's (ext4's hash order is not tmpfs's; Windows keeps the walk's)
     let scan = |probs: &mut Vec<B>, words: &[B], what: &str| {
-        for (path, lines) in grep_files(&out, false, false) {
+        let mut fs = grep_files(&out, false, false);
+        if !cfg!(windows) {
+            fs.sort_by(|x, y| x.0.cmp(&y.0));
+        }
+        for (path, lines) in fs {
             let rel = &path[out.len() + 1..];
             for (no, l) in lines {
                 if words.iter().any(|w| has_ci(&l, w)) {
