@@ -453,8 +453,8 @@ pub fn pending_main(args: &[B]) -> i32 {
         None => PathBuf::from(std::env::var_os("HOME").unwrap_or_default()).join(".config/agentkit"),
     };
     let sh = Sh::new(conf);
-    if pend_far_ps(&sh) && matches!(args, [x] if !sh.conf.join("notes/pending").join(p(x)).is_file()) {
-        return 3;
+    if let Some(c) = pend_far_ps(&sh, b"done", args) {
+        return c;
     }
     let mut r = Run::new(&sh, !env("QUIET").is_empty(), false);
     match r.pending_done(args) {
@@ -533,8 +533,8 @@ pub fn add_main(args: &[B]) -> i32 {
         None => PathBuf::from(std::env::var_os("HOME").unwrap_or_default()).join(".config/agentkit"),
     };
     let sh = Sh::new(conf);
-    if pend_far_ps(&sh) {
-        return 3;
+    if let Some(c) = pend_far_ps(&sh, b"add", args) {
+        return c;
     }
     let mut r = Run::new(&sh, !env("QUIET").is_empty(), false);
     match r.pending_add(args) {
@@ -549,10 +549,73 @@ pub fn add_main(args: &[B]) -> i32 {
 }
 
 /// kit pending add|done handed over by kit.ps1 (kit.cmd, Git Bash's kit: KIT_RS_PS1) with the questions on office.conf's tasks=
-/// machine: 3, kit.ps1's Pend-Far forwards it there (unix/kit's pend_far did before it got here). 3 not logged (fallback):
-/// only kit.ps1's tests reach it off Windows, so tests/rs-todo.txt could not list it for both runs, with pwsh and without
-fn pend_far_ps(sh: &Sh) -> bool {
-    !env("KIT_RS_PS1").is_empty() && env("KIT_TASKS_HERE").is_empty() && !sh.office_get("tasks").is_empty()
+/// machine: forwarded there as kit.ps1's Pend-Far does (unix/kit's pend_far did before it got here): its exit code; None: run here
+/// (not forwarded: a word without its value, a done whose id is not a name or is kept here)
+fn pend_far_ps(sh: &Sh, sub: &[u8], args: &[B]) -> Option<i32> {
+    if env("KIT_RS_PS1").is_empty() || !env("KIT_TASKS_HERE").is_empty() || sh.office_get("tasks").is_empty() {
+        return None;
+    }
+    let json = args.iter().take_while(|a| a.as_slice() != b"--").any(|a| a == b"--json");
+    let mut fw: Vec<B> = vec![b"pending".to_vec(), sub.to_vec()];
+    if sub == b"add" {
+        let me = sh.office_get("machine");
+        let mut i = 0;
+        while i < args.len() {
+            let a = args[i].as_slice();
+            if matches!(a, b"--pid" | b"--in" | b"--id" | b"--task" | b"--choice" | b"--say" | b"--default" | b"--after" | b"--page" | b"--step" | b"--copy" | b"--note" | b"--open" | b"--check" | b"--check-what" | b"--by-hand" | b"--then" | b"--no-task") {
+                let mut v = args.get(i + 1)?.clone();
+                i += 2;
+                if a == b"--pid" {
+                    continue; // (a program here: kept until done there)
+                }
+                if matches!(a, b"--page" | b"--open") && !(v.starts_with(b"http://") || v.starts_with(b"https://")) {
+                    let pt = p(&v);
+                    let rooted = pt.has_root() || pt.is_absolute() || (cfg!(windows) && v.get(1) == Some(&b':'));
+                    if !rooted {
+                        v = pb(&std::env::current_dir().unwrap_or_default().join(pt));
+                    }
+                    v = bb!(me, ":", v); // (a page here: this machine's, there)
+                }
+                if a == b"--in" && v.first() == Some(&b't') && v.get(1).is_some_and(u8::is_ascii_digit) && !v.contains(&b'/') {
+                    v = bb!(me, "/", v); // a tab here: <machine>/<tab> there
+                }
+                fw.push(a.to_vec());
+                fw.push(v);
+                continue;
+            }
+            if a == b"--" {
+                fw.extend(args[i..].iter().cloned());
+                break;
+            }
+            fw.push(a.to_vec());
+            i += 1;
+        }
+    } else {
+        // done: its id (the first word but --json), a name not kept here
+        let mut id: &[u8] = b"";
+        let mut i = 0;
+        while i < args.len() {
+            let a = args[i].as_slice();
+            if a == b"--json" {
+                i += 1;
+                continue;
+            }
+            if matches!(a, b"--sig" | b"--at" | b"--host" | b"--from") {
+                i += 2;
+                continue;
+            }
+            if a != b"--" {
+                id = a;
+            }
+            break;
+        }
+        let ok = !id.is_empty() && id[0] != b'.' && id.iter().all(|&c| c.is_ascii_alphanumeric() || b"._-".contains(&c));
+        if !ok || sh.conf.join("notes/pending").join(p(id)).exists() {
+            return None; // (usage: said here; kept here: here)
+        }
+        fw.extend(args.iter().cloned());
+    }
+    Some(far::far_kit(sh, &fw, json))
 }
 
 /// tr '\t\r\n' '   ' | sed 's/^ *//; s/ *$//'
@@ -913,9 +976,6 @@ impl<'a> Run<'a> {
             id = bb!(n(self.sh.now()), "-", n(me));
         }
         let mut found = false;
-        if cfg!(windows) && !keep {
-            return Err(Stop::Bail("pend-win")); // (Windows: the agent's process and its tab are kit.ps1's to find, Win-Peb)
-        }
         if !pid.is_empty() {
             if !crate::pending::alive(&pid) {
                 return die("no-agent", bb!("沒有這個程序：", pid));
@@ -991,7 +1051,7 @@ impl<'a> Run<'a> {
         } else if !pid.is_empty() {
             proc_up(n10(&pid))
         } else {
-            proc_up(cmd_out("ps", &["-o", "ppid=", "-p", &me.to_string()]).map(|v| crate::awk::num(&v) as i64).unwrap_or(0))
+            proc_up(if cfg!(windows) { proc_ppid(me) } else { cmd_out("ps", &["-o", "ppid=", "-p", &me.to_string()]).map(|v| crate::awk::num(&v) as i64).unwrap_or(0) }) // (Windows: kit.ps1's Proc-Parent $PID, no ps)
         };
         o.extend_from_slice(&bb!("\n", since, "\n", text, "\n", up, "\n", self.htab, "\n", self.hagent, "\n"));
         for c in &ch {

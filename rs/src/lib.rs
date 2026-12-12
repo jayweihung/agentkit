@@ -22,6 +22,8 @@ pub mod claude;
 #[cfg(unix)]
 pub mod collect;
 pub mod list;
+#[cfg(any(windows, test))]
+pub mod list_win;
 pub mod hold;
 pub mod gen;
 pub mod files;
@@ -38,7 +40,6 @@ pub mod run;
 #[cfg(unix)]
 pub mod self_up;
 pub mod push;
-#[cfg(unix)]
 pub mod push_send;
 #[cfg(unix)]
 pub mod sync_src;

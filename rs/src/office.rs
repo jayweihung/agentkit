@@ -326,8 +326,8 @@ fn die_c(json: bool, code: &str, m: &[u8]) -> i32 {
     }
     1
 }
-/// kit office mine [--clear ID | --cleared] [--json]: 0 done, else fallback's 3 (a word it does not take; Windows: --clear, a
-/// --default whose time came, kit.ps1's)
+/// kit office mine [--clear ID | --cleared] [--json]: 0 done, else fallback's 3 (a word it does not take, a --clear past ASCII:
+/// bash's; Windows: none, kit-rs.exe says the usage)
 pub fn mine_main(a: &[&str]) -> i32 {
     // (json_mode: any --json before a --, a --clear's value too)
     let json = a.iter().take_while(|x| **x != "--").any(|x| *x == "--json");
@@ -339,15 +339,12 @@ pub fn mine_main(a: &[&str]) -> i32 {
             "--json" => {}
             "--cleared" => cleared = true,
             "--clear" => {
-                // (bash's ${#1} counts characters in its locale: past ASCII, bash's; Windows: kit.ps1's)
-                if cfg!(windows) {
-                    return fallback("win-rest");
-                }
+                // (bash's ${#1} counts characters in its locale: past ASCII, bash's; Windows: characters, then not one it takes)
                 let Some(v) = a.get(i + 1) else { return die_c(json, "usage", OUSE.as_bytes()) };
-                if !v.is_ascii() {
+                if !v.is_ascii() && !cfg!(windows) {
                     return fallback("office-usage");
                 }
-                if v.len() > 80 {
+                if v.chars().count() > 80 {
                     return die_c(json, "usage", OUSE.as_bytes());
                 }
                 if v.is_empty() || v.bytes().any(|c| !(c.is_ascii_alphanumeric() || b":._-".contains(&c))) {
@@ -356,6 +353,7 @@ pub fn mine_main(a: &[&str]) -> i32 {
                 mc = Some(v.as_bytes().to_vec());
                 i += 1;
             }
+            _ if cfg!(windows) => return die_c(json, "usage", OUSE.as_bytes()), // (Windows: no bash to say it)
             _ => return fallback("office-usage"),
         }
         i += 1;
@@ -435,9 +433,6 @@ pub fn mine_main(a: &[&str]) -> i32 {
         }
         let au: &[u8] = if p.auto.is_empty() { b"0" } else { &p.auto };
         if bash_int(au).is_some_and(|v| v <= now) {
-            if cfg!(windows) {
-                return fallback("win-rest");
-            }
             // pend_expire >/dev/null 2>&1: a --default whose time came answered, not listed (no tab in the environment: a
             // parent's looked up here, so kit-rs pending answer has it)
             let sh = sh::Sh::new(k.conf.clone());

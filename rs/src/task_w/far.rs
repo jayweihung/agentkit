@@ -78,9 +78,6 @@ impl<'a> Run<'a> {
     /// exit 1; hc could not run it there: unreachable (nothing written, here either)
     pub(super) fn task_far(&mut self, args: &[B], tfi: Option<&std::path::Path>) -> R<B> {
         use crate::os::OsStrExt;
-        if cfg!(windows) {
-            return Err(Stop::Bail("far-win")); // (kit.ps1's Task-Far there: its own words for the tab, the user, the repo)
-        }
         let m = if self.ton.is_empty() { self.sh.office_get("tasks") } else { self.ton.clone() };
         let me = self.sh.office_get("machine");
         let bad = |x: &[u8]| x.is_empty() || x[0] == b'.' || x[0] == b'-' || x.iter().any(|&c| !(c.is_ascii_alphanumeric() || b"._-".contains(&c)));
@@ -100,7 +97,11 @@ impl<'a> Run<'a> {
         let mut ft = self.htab.clone();
         if ft.is_empty() {
             // no tab here (a root shell, a script): its user on this machine, so the card says who wrote it, not 你
-            ft = cmd_out("id", &["-un"]).unwrap_or_default().into_iter().map(|c| if c.is_ascii_alphanumeric() || b"._\n-".contains(&c) { c } else { b'_' }).collect();
+            ft = if cfg!(windows) {
+                String::from_utf8_lossy(&env("USERNAME")).chars().map(|c| if c.is_ascii_alphanumeric() || "._-".contains(c) { c } else { '_' }).collect::<String>().into_bytes() // (kit.ps1's Task-Far: a character each)
+            } else {
+                cmd_out("id", &["-un"]).unwrap_or_default().into_iter().map(|c| if c.is_ascii_alphanumeric() || b"._\n-".contains(&c) { c } else { b'_' }).collect()
+            };
             if ft.first().is_some_and(|&c| c == b'.' || c == b'-') {
                 ft.clear();
             }
@@ -136,7 +137,7 @@ impl<'a> Run<'a> {
             Ok(o) => (o.status.code().unwrap_or(128 + 15), o.stdout, o.stderr),
             Err(_) => (127, B::new(), B::new()),
         };
-        while out.last() == Some(&b'\n') {
+        while out.last() == Some(&b'\n') || (cfg!(windows) && out.last() == Some(&b'\r')) {
             out.pop();
         }
         self.tfo = out.clone();

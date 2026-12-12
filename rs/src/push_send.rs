@@ -6,7 +6,7 @@
 //! when the source's own kit.yaml lists it in allowed_hosts).
 use crate::card::B;
 use crate::check::{is_url, real_dir, url_host, Ck};
-use crate::os::{DirBuilderExt, MetadataExt, OpenOptionsExt};
+use crate::os::{DirBuilderExt, MetadataExt, OpenOptionsExt, PermissionsExt};
 use crate::push::{collect_only_yaml, item_file};
 use crate::sh::json_s;
 use std::io::Write;
@@ -37,13 +37,14 @@ fn lines(v: &[u8]) -> Vec<B> {
     }
     v.split(|&c| c == b'\n').map(|l| l.to_vec()).collect()
 }
-/// basename X
+/// basename X (Windows: kit.ps1's Split-Path -Leaf, / or \\)
 fn basename(p: &[u8]) -> B {
-    let t = &p[..p.iter().rposition(|&c| c != b'/').map_or(0, |i| i + 1)];
+    let sep = |c: &u8| *c == b'/' || (cfg!(windows) && *c == b'\\');
+    let t = &p[..p.iter().rposition(|c| !sep(c)).map_or(0, |i| i + 1)];
     if t.is_empty() {
         return if p.is_empty() { B::new() } else { b"/".to_vec() };
     }
-    t.rsplit(|&c| c == b'/').next().unwrap_or(t).to_vec()
+    t.rsplit(sep).next().unwrap_or(t).to_vec()
 }
 /// awk 'NF': a line with more than blanks
 fn nf(l: &[u8]) -> bool {
@@ -85,6 +86,13 @@ fn json_str(v: &[u8]) -> B {
 /// url_path: owner/repo of a git URL or folder (its last two parts, no .git)
 pub(crate) fn url_path(u: &[u8]) -> B {
     let mut s = u.to_vec();
+    if cfg!(windows) {
+        // (kit.ps1's Url-Path: a folder's \\ as /, and none in user@host:)
+        let n = s.iter().take_while(|c| c.is_ascii_lowercase() || **c == b'+').count();
+        if !(n > 0 && s[n..].starts_with(b"://")) && !s.iter().take_while(|&&c| c != b':' && c != b'/' && c != b'\\').any(|&c| c == b'@') {
+            s = s.iter().map(|&c| if c == b'\\' { b'/' } else { c }).collect();
+        }
+    }
     // s#^[a-z+]+://[^/]*/##
     let n = s.iter().take_while(|c| c.is_ascii_lowercase() || **c == b'+').count();
     if n > 0 && s[n..].starts_with(b"://") {
@@ -114,10 +122,34 @@ pub(crate) fn url_path(u: &[u8]) -> B {
         n => cat(&[f[n - 2], b"/", f[n - 1]]),
     }
 }
-/// git_err: git's last 3 lines, user:password@ taken out, indented
+/// git_err: git's last 3 lines, user:password@ taken out, indented (Windows: kit.ps1's Git-Err, each a Warn, empty lines out)
 fn git_err(e: &[u8]) -> B {
     if e.is_empty() {
         return B::new();
+    }
+    if cfg!(windows) {
+        let ls: Vec<&[u8]> = e.split(|&c| c == b'\n').map(|l| l.strip_suffix(b"\r").unwrap_or(l)).filter(|l| !l.is_empty()).collect();
+        let mut o = B::new();
+        for l in &ls[ls.len().saturating_sub(3)..] {
+            // -replace '(://)[^/ ]*@', '$1' (greedy: to the last @ before a / or blank)
+            let mut x = B::new();
+            let mut i = 0;
+            while i < l.len() {
+                if l[i..].starts_with(b"://") {
+                    let j = i + 3;
+                    let k = j + l[j..].iter().take_while(|&&c| c != b'/' && c != b' ').count();
+                    if let Some(a) = l[j..k].iter().rposition(|&c| c == b'@') {
+                        x.extend_from_slice(b"://");
+                        i = j + a + 1;
+                        continue;
+                    }
+                }
+                x.push(l[i]);
+                i += 1;
+            }
+            o.extend_from_slice(&cat(&[b"kit:     ", &x, b"\n"]));
+        }
+        return o;
     }
     let mut o = B::new();
     for l in e.strip_suffix(b"\n").unwrap_or(e).split(|&c| c == b'\n') {
@@ -165,14 +197,20 @@ fn kit_yaml_re(l: &[u8]) -> bool {
 }
 
 static INT: AtomicBool = AtomicBool::new(false);
+#[cfg(unix)]
 extern "C" fn on_sig(_: i32) {
     INT.store(true, Ordering::SeqCst);
 }
+#[cfg(unix)]
 extern "C" {
     fn signal(sig: i32, h: usize) -> usize;
 }
+/// (Windows: kit.ps1 has no trap; Ctrl+C ends kit-rs.exe as it ended PowerShell)
+#[cfg(windows)]
+fn traps() {}
 /// trap 'exit 130' INT TERM HUP: after the program kit waits for (bash runs its trap then too); one ignored when kit started
 /// stays ignored, as in bash
+#[cfg(unix)]
 fn traps() {
     for s in [2, 15, 1] {
         unsafe {
@@ -364,7 +402,7 @@ impl Push {
         if !env("KIT_LOCKED").is_empty() {
             return;
         }
-        let lock = bp(&cat(&[&self.conf, b"/sync.lock"]));
+        let lock = bp(&cat(&[&self.conf, if cfg!(windows) { b"\\sync.lock" } else { b"/sync.lock" }])); // (Windows: kit.ps1's Join-Path)
         if std::fs::create_dir_all(bp(&self.conf)).is_err() {
             return;
         }
@@ -414,6 +452,7 @@ impl Push {
     fn stderr_of(e: &Err) -> Stdio {
         match e {
             Err::Null => Stdio::null(),
+            Err::Show if cfg!(windows) => Stdio::null(), // (kit.ps1's Git-Q: git's words dropped)
             Err::Show => Stdio::inherit(),
             Err::Keep => Stdio::piped(),
         }
@@ -429,8 +468,21 @@ impl Push {
     }
     /// CMD as it is: its stdout on fd 1 (stderr with --json), stderr as E says; ok, its stderr (Keep)
     fn run(&mut self, mut c: Command, e: Err) -> (bool, B) {
+        #[cfg(unix)]
         use std::os::fd::AsFd;
-        let so = if self.json { std::io::stderr().as_fd().try_clone_to_owned().map(Stdio::from).unwrap_or_else(|_| Stdio::inherit()) } else { Stdio::inherit() };
+        #[cfg(unix)]
+        let h = std::io::stderr().as_fd().try_clone_to_owned();
+        #[cfg(windows)]
+        use std::os::windows::io::AsHandle;
+        #[cfg(windows)]
+        let h = std::io::stderr().as_handle().try_clone_to_owned();
+        let so = if cfg!(windows) {
+            Stdio::null() // (kit.ps1's Git-Q, Git-Safe: what git prints kept, not said)
+        } else if self.json {
+            h.map(Stdio::from).unwrap_or_else(|_| Stdio::inherit())
+        } else {
+            Stdio::inherit()
+        };
         let o = c.stdin(Stdio::inherit()).stdout(so).stderr(Self::stderr_of(&e)).output();
         self.intr();
         match o {
@@ -618,6 +670,9 @@ impl Push {
     }
     /// git_add_commit MSG FILE...: exactly these files; git (or a hook) says no: nothing left staged
     fn add_commit(&mut self, msg: &[u8], files: &[B]) -> bool {
+        if cfg!(windows) {
+            return self.add_commit_win(msg, files);
+        }
         let mut add: Vec<B> = Vec::new();
         for f in files {
             let p = bp(f);
@@ -659,6 +714,49 @@ impl Push {
     }
 }
 
+impl Push {
+    /// kit.ps1's Git-AddCommit: git add's words dropped; commit's (stdout and stderr) kept, said as Warn lines (40 at most)
+    /// only when it says no, then the files reset
+    fn add_commit_win(&mut self, msg: &[u8], files: &[B]) -> bool {
+        let lit = |mut c: Command| {
+            c.env("GIT_LITERAL_PATHSPECS", "1");
+            c
+        };
+        let mut add: Vec<B> = Vec::new();
+        for f in files {
+            let there = bp(f).exists() || !self.cap(lit(self.cmd("git", &[b"ls-files", b"--", f])), Err::Null).1.is_empty();
+            if there {
+                add.push(f.clone());
+            }
+        }
+        if !add.is_empty() {
+            let mut a: Vec<&[u8]> = vec![b"add", b"-A", b"--"];
+            a.extend(add.iter().map(|x| x.as_slice()));
+            if !self.cap(lit(self.cmd("git", &a)), Err::Null).0 {
+                return false;
+            }
+        }
+        let mut a: Vec<&[u8]> = vec![b"commit", b"-q", b"-m", msg, b"--"];
+        a.extend(files.iter().map(|x| x.as_slice()));
+        let (ok, o, e) = self.cap(lit(self.cmd("git", &a)), Err::Keep);
+        if ok {
+            return true;
+        }
+        let all = chomp(cat(&[&o, if o.is_empty() { b"" } else { b"\n" }, &e]));
+        let ls: Vec<&[u8]> = if all.is_empty() { Vec::new() } else { all.split(|&c| c == b'\n').map(|l| l.strip_suffix(b"\r").unwrap_or(l)).collect() };
+        for l in ls.iter().take(40) {
+            self.warn(&cat(&[b"  ", l]));
+        }
+        if ls.len() > 40 {
+            self.warn(format!("  …（還有 {} 行）", ls.len() - 40).as_bytes());
+        }
+        let mut a: Vec<&[u8]> = vec![b"reset", b"-q", b"--"];
+        a.extend(files.iter().map(|x| x.as_slice()));
+        self.cap(lit(self.cmd("git", &a)), Err::Null);
+        false
+    }
+}
+
 /// a changed file's name bash reads in its own way: not UTF-8 (grep says binary), a control character
 fn odd_name(n: &[u8]) -> bool {
     std::str::from_utf8(n).is_err() || n.iter().any(|&c| c < 0x20 || c == 0x7f)
@@ -667,6 +765,18 @@ fn odd_name(n: &[u8]) -> bool {
 /// kit push [--to SOURCE] [--dry-run] [--json], once its words are read (push::main)
 /// a kit push killed (SIGKILL: no clean-up) leaves its temp folder, the Gitea token in it: TMPDIR's kit-push.* folders of
 /// this user over a minute old go (find -maxdepth 1 -name 'kit-push.*' -type d -user $(id -u) -mmin +1, as unix/kit's)
+/// (Windows: the account's own %TEMP%, its kit-push.* folders over a minute old)
+#[cfg(windows)]
+fn clear_stale() {
+    let Ok(rd) = std::fs::read_dir(crate::os::tmp()) else { return };
+    for e in rd.flatten() {
+        let Ok(m) = std::fs::symlink_metadata(e.path()) else { continue };
+        if e.file_name().as_encoded_bytes().starts_with(b"kit-push.") && m.is_dir() && m.modified().ok().and_then(|x| x.elapsed().ok()).is_some_and(|a| a.as_secs() > 60) {
+            let _ = std::fs::remove_dir_all(e.path());
+        }
+    }
+}
+#[cfg(unix)]
 fn clear_stale() {
     extern "C" {
         fn getuid() -> u32;
@@ -689,6 +799,9 @@ pub fn send(to: &[u8], dry: bool, json: bool) -> i32 {
     let lw = env("KIT_LOCK_WAIT");
     let max: i64 = if lw.is_empty() { 60 } else {
         let ok = { let d = lw.strip_prefix(b"-").unwrap_or(&lw); !d.is_empty() && d.len() < 18 && d.iter().all(u8::is_ascii_digit) };
+        if !ok && cfg!(windows) {
+            return crate::push::die_now(json, "usage", &cat(&["KIT_LOCK_WAIT 只能是數字：".as_bytes(), &lw])); // (kit.ps1: [int]'s own error)
+        }
         if !ok {
             return odd(); // ([ $i -gt "$max" ]: test's own words, each second)
         }
@@ -732,6 +845,9 @@ pub fn send(to: &[u8], dry: bool, json: bool) -> i32 {
     };
     // a source line kit-rs cannot read: bash's, before anything
     if p.machine() && Ck::from_env().src_dirs_pub().is_err() {
+        if cfg!(windows) {
+            return crate::push::die_now(json, "bad_machine", "machine.yaml 的 sources 有空的一行，什麼都沒送".as_bytes());
+        }
         return odd();
     }
     // target_dir
@@ -748,12 +864,15 @@ pub fn send(to: &[u8], dry: bool, json: bool) -> i32 {
                 }
                 match real_dir(to) {
                     Some(d) => d,
+                    None if cfg!(windows) => p.die("no_source", &cat(&["找不到 --to ".as_bytes(), to, "（要是來源名字或資料夾）".as_bytes()])),
                     None => return odd(),
                 }
             }
         }
     } else if Path::new("./kit.yaml").is_file() {
         match std::fs::canonicalize(".") {
+            // (Windows: kit.ps1's Canon-Dir, no \\?\\)
+            Ok(d) if cfg!(windows) => real_dir(&pb(&d)).unwrap_or_else(|| pb(&d)),
             Ok(d) => pb(&d),
             Err(_) => return odd(),
         }
@@ -765,12 +884,20 @@ pub fn send(to: &[u8], dry: bool, json: bool) -> i32 {
     };
     // cd "$dir" (bash's own words when it cannot)
     if dir.is_empty() || !bp(&dir).is_dir() || std::env::set_current_dir(bp(&dir)).is_err() {
+        if cfg!(windows) {
+            p.die("no_source", &cat(&["找不到 ".as_bytes(), &dir, "（要是來源名字或資料夾）".as_bytes()]));
+        }
         return odd();
     }
-    let Ok(here) = std::fs::canonicalize(".").map(|d| pb(&d)) else { return odd() };
+    let here = if cfg!(windows) { dir.clone() } else {
+        let Ok(here) = std::fs::canonicalize(".").map(|d| pb(&d)) else { return odd() };
+        here
+    };
     std::env::set_var("PWD", bp(&here));
     let top = p.git(&[b"rev-parse", b"--show-toplevel"], Err::Null).1;
-    if top != here {
+    // (Windows: git's top has / where the folder has \\: kit.ps1's, a top and no prefix)
+    let not_top = if cfg!(windows) { top.is_empty() || !p.git(&[b"rev-parse", b"--show-prefix"], Err::Null).1.is_empty() } else { top != here };
+    if not_top {
         p.die("not_git", &cat(&[&basename(&dir), " 不是 git repo（要先 git clone 團隊來源）".as_bytes()]));
     }
     p.push_dir = here.clone();
@@ -778,7 +905,7 @@ pub fn send(to: &[u8], dry: bool, json: bool) -> i32 {
     p.pj_mode = p.push_mode();
     // what bash reads in its own way, looked at before anything is written: the names git gives, the branch's (cut -c
     // counts bytes on Linux, characters on macOS), kit check's
-    let probe = p.changed(Err::Null);
+    let probe = if cfg!(windows) { Vec::new() } else { p.changed(Err::Null) }; // (Windows: kit.ps1 reads every name its own way)
     if probe.iter().any(|n| odd_name(n)) {
         return odd();
     }
@@ -796,7 +923,7 @@ pub fn send(to: &[u8], dry: bool, json: bool) -> i32 {
     if names.len() > 40 && !names.is_ascii() {
         return odd();
     }
-    if Ck::from_env().check_dirs(&[here.clone()]).is_err() {
+    if !cfg!(windows) && Ck::from_env().check_dirs(&[here.clone()]).is_err() {
         return odd();
     }
     p.unhold();
@@ -809,8 +936,8 @@ pub fn send(to: &[u8], dry: bool, json: bool) -> i32 {
     p.take_lock(max);
 
     // what changed: only item files are sent
-    let all = p.changed(Err::Show);
-    if all.iter().any(|n| odd_name(n)) {
+    let all = p.changed(if cfg!(windows) { Err::Null } else { Err::Show }); // (kit.ps1's Git-Q: git's words dropped)
+    if !cfg!(windows) && all.iter().any(|n| odd_name(n)) {
         return p.give_back(); // (a name changed since it was looked at)
     }
     let mut files: Vec<B> = all.iter().filter(|f| item_file(f)).cloned().collect();
@@ -851,10 +978,10 @@ pub fn send(to: &[u8], dry: bool, json: bool) -> i32 {
     let r = ck.check_dirs(&[p.push_dir.clone()]);
     let e = std::mem::take(&mut ck.err);
     p.err(&e);
-    if r.is_err() {
+    if r.is_err() && !cfg!(windows) {
         return p.give_back(); // (kit check's odd case, found only now: a name changed since it was looked at)
     }
-    if ck.probs > 0 {
+    if ck.probs > 0 || r.is_err() {
         p.die("check_failed", "kit check 有問題，什麼都沒送（改好再 kit push）".as_bytes());
     }
     p.author_check();
@@ -904,7 +1031,16 @@ pub fn send(to: &[u8], dry: bool, json: bool) -> i32 {
     // branch: kit/<names>-YYYYMMDD, -2, -3 ... when taken
     let names = {
         let mut n: B = items.iter().map(|(_, kn)| kn[kn.iter().position(|&c| c == b':').map_or(0, |i| i + 1)..].to_vec()).collect::<Vec<B>>().join(&b'-');
-        n.truncate(40); // (ASCII here, or 40 bytes at most: looked at above)
+        if cfg!(windows) {
+            // (kit.ps1: .Substring(0, 40), UTF-16 units)
+            let t = String::from_utf8_lossy(&n).into_owned();
+            let u: Vec<u16> = t.encode_utf16().collect();
+            if u.len() > 40 {
+                n = String::from_utf16_lossy(&u[..40]).into_bytes();
+            }
+        } else {
+            n.truncate(40); // (ASCII here, or 40 bytes at most: looked at above)
+        }
         while n.last() == Some(&b'-') {
             n.pop();
         }
@@ -1005,11 +1141,11 @@ pub fn send(to: &[u8], dry: bool, json: bool) -> i32 {
     p.st(b"6", "開 PR".as_bytes());
 
     // pull request
-    let tf = cat(&[&p.conf, b"/gitea-token"]);
+    let tf = cat(&[&p.conf, if cfg!(windows) { b"\\gitea-token" } else { b"/gitea-token" }]); // (Windows: kit.ps1's Join-Path)
     let mut tok = env("KIT_GITEA_TOKEN");
     if tok.is_empty() && bp(&tf).is_file() {
-        // token_file_ok: ls -l's group and other columns all "-"
-        let open = std::fs::symlink_metadata(bp(&tf)).map_or(true, |m| m.file_type().is_symlink() || m.mode() & 0o2077 != 0 || m.mode() & 0o1000 != 0);
+        // token_file_ok: ls -l's group and other columns all "-" (Windows: not looked at, as kit.ps1)
+        let open = !cfg!(windows) && std::fs::symlink_metadata(bp(&tf)).map_or(true, |m| m.file_type().is_symlink() || m.permissions().mode() & 0o2077 != 0 || m.permissions().mode() & 0o1000 != 0);
         if open {
             p.warn(&cat(&[&tf, " 的權限太開放了，請打  chmod 600 ".as_bytes(), &tf]));
         }
@@ -1018,7 +1154,7 @@ pub fn send(to: &[u8], dry: bool, json: bool) -> i32 {
     if !tok.is_empty() && !api.is_empty() && !token_to {
         p.say(&cat(&["kit.yaml 的 allowed_hosts 沒有列 ".as_bytes(), &url_host(&origin), "，kit 不把 Gitea token 送過去；PR 請自己開（或設 KIT_GITEA_API）".as_bytes()]));
     } else if !tok.is_empty() && !api.is_empty() {
-        if api.len() >= 7 && api[..7].eq_ignore_ascii_case(b"http://") {
+        if !cfg!(windows) && api.len() >= 7 && api[..7].eq_ignore_ascii_case(b"http://") {
             p.warn("KIT_GITEA_API 是 http://：Gitea token 會用明文送出（能用 https:// 就改用）".as_bytes());
         }
         let code = pr_open(&mut p, &tok, &api, &owner_repo, &items, &msg, &b, &into);
@@ -1047,7 +1183,7 @@ pub fn send(to: &[u8], dry: bool, json: bool) -> i32 {
 /// the PR, by curl (the token in a file only it reads, never on its command line); its HTTP code; pj_pr its html_url
 #[allow(clippy::too_many_arguments)]
 fn pr_open(p: &mut Push, tok: &[u8], api: &[u8], owner_repo: &[u8], items: &[(&'static str, B)], msg: &[u8], b: &[u8], into: &[u8]) -> B {
-    let td = { let t = env("TMPDIR"); if t.is_empty() { b"/tmp".to_vec() } else { t } };
+    let td = pb(&crate::os::tmp());
     let mut tmp = None;
     for n in 0..100u32 {
         let d = bp(&cat(&[&td, format!("/kit-push.{:06x}", (std::process::id() ^ (now_s() as u32).rotate_left(7)).wrapping_add(n.wrapping_mul(2654435761)) & 0xffffff).as_bytes()]));
@@ -1059,7 +1195,7 @@ fn pr_open(p: &mut Push, tok: &[u8], api: &[u8], owner_repo: &[u8], items: &[(&'
     // shortcut: no temp folder (TMPDIR not writable): no PR, said as curl's no answer (bash says mktemp's and curl's words too)
     let Some(tmp) = tmp else { return B::new() };
     p.tmp = Some(tmp.clone());
-    let _ = std::fs::set_permissions(&tmp, std::os::unix::fs::PermissionsExt::from_mode(0o700));
+    let _ = crate::os::chmod(&tmp, 0o700);
     let h = tmp.join("h");
     let hw = std::fs::OpenOptions::new().write(true).create_new(true).mode(0o600).open(&h).and_then(|mut f| f.write_all(&cat(&[b"Authorization: token ", tok, b"\n"])));
     let mut body = "由 kit push 送出：\n".as_bytes().to_vec();

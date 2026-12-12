@@ -210,10 +210,7 @@ pub fn main(a: &[B]) -> i32 {
     if force || bg {
         return usage(u);
     }
-    #[cfg(unix)]
-    return crate::push_send::send(&to, dry, json);
-    #[cfg(windows)]
-    crate::task_w::fallback("push-odd") // (kit.ps1 sends on Windows)
+    crate::push_send::send(&to, dry, json)
 }
 
 fn status(to: B, json: bool) -> i32 {
@@ -266,8 +263,10 @@ fn status(to: B, json: bool) -> i32 {
         if !json {
             // $(json_get F K): not there, or not JSON: nothing; an object or array: bash prints it its way
             let gv = |k: &[u8]| -> Option<B> { json_get(&d, k).map_or(Some(B::new()), |v| v) };
-            let (Some(step), Some(of), Some(text)) = (gv(b"step"), gv(b"of"), gv(b"text")) else { return no() };
-            if text.contains(&b'\n') {
+            // (Windows: kit.ps1's, whatever ConvertFrom-Json read; an object or array: shortcut: said as nothing, not as PowerShell prints it)
+            let w = |v: Option<B>| if cfg!(windows) { Some(v.unwrap_or_default()) } else { v };
+            let (Some(step), Some(of), Some(text)) = (w(gv(b"step")), w(gv(b"of")), w(gv(b"text"))) else { return no() };
+            if text.contains(&b'\n') && !cfg!(windows) {
                 return no();
             }
             let text = text.strip_prefix(b"\"").unwrap_or(&text);
@@ -342,7 +341,7 @@ pub(crate) fn collect_only_yaml(d: &[u8]) -> bool {
     strip(&head) == strip(&now)
 }
 /// send_files (in D): the changed item files, and kit.yaml when only its collect_sources changed
-fn send_files(d: &[u8]) -> Vec<B> {
+pub(crate) fn send_files(d: &[u8]) -> Vec<B> {
     let o = git(d, &["status", "--porcelain", "-z", "--untracked-files=all"]).map(|o| o.stdout).unwrap_or_default();
     let mut all: Vec<B> = Vec::new();
     let mut old = false;
@@ -370,14 +369,20 @@ fn send_files(d: &[u8]) -> Vec<B> {
 }
 
 /// kit push --auto [--force] [--json] (push_auto): what agents left in the sources sent, at most every 10 minutes; each
-/// one sent by unix/kit's own kit push --to (KIT_RS_SH), as bash does; Windows: by kit.ps1's (KIT_RS_PS1), as it does.
+/// one sent by unix/kit's own kit push --to (KIT_RS_SH), as bash does; Windows: by kit-rs.exe itself (kit.ps1's words dropped
+/// as there: its stderr nowhere).
 /// BG (Windows, kit.ps1's Push-AutoBg starts it): its words in push/auto.log, kept under 100 kB, after a "== time" line
 fn auto_main(force: bool, json: bool, bg: bool) -> i32 {
     use std::io::Write;
-    let Some(sh) = std::env::var_os(if cfg!(windows) { "KIT_RS_PS1" } else { "KIT_RS_SH" }).filter(|v| !v.is_empty()) else { return crate::task_w::fallback("push-odd") };
+    let sh = if cfg!(windows) { std::env::current_exe().ok().map(|x| x.into_os_string()) } else { std::env::var_os("KIT_RS_SH").filter(|v| !v.is_empty()) };
+    let Some(sh) = sh else { return if cfg!(windows) { die_now(json, "error", "找不到 kit-rs.exe 自己".as_bytes()) } else { crate::task_w::fallback("push-odd") } };
     let k = crate::Kit::from_env();
     let mut ck = crate::check::Ck::from_env();
-    let Ok(dirs) = ck.src_dirs_pub() else { return crate::task_w::fallback("push-odd") }; // (before a word, auto.log's too)
+    let dirs = match ck.src_dirs_pub() {
+        Ok(d) => d,
+        Err(_) if cfg!(windows) => return die_now(json, "bad_machine", "machine.yaml 的 sources 有空的一行".as_bytes()),
+        Err(_) => return crate::task_w::fallback("push-odd"), // (before a word, auto.log's too)
+    };
     let quiet = std::env::var_os("QUIET").is_some_and(|v| !v.is_empty());
     let pst = k.conf.join("push");
     let log = bg.then(|| pst.join("auto.log"));
@@ -481,9 +486,9 @@ fn auto_main(force: bool, json: bool, bg: bool) -> i32 {
             why = cat(&["等站長放行檔案（kit pending 的 allow-".as_bytes(), &n, "）".as_bytes()]);
         } else {
             let o = td.as_ref().and_then(|_| std::fs::File::create(&tmp).ok()).and_then(|f| {
-                let mut c = if cfg!(windows) { std::process::Command::new("powershell") } else { std::process::Command::new(&sh) };
+                let mut c = std::process::Command::new(&sh);
                 if cfg!(windows) {
-                    c.args(["-NoProfile", "-ExecutionPolicy", "Bypass", "-File"]).arg(&sh).stderr(std::process::Stdio::null());
+                    c.env_remove("KIT_RS_PID").stderr(std::process::Stdio::null());
                 }
                 c.args(["push", "--to"]).arg(&dp).arg("--json").env_remove("KIT_RS_SH").stdin(std::process::Stdio::null()).stdout(f).status().ok()
             });

@@ -200,6 +200,20 @@ impl State {
 
 /// KIT_VERSION: KIT_LIB/VERSION, else KIT_LIB/../VERSION, else dev (its first line, as $(cat) has it)
 pub fn kit_version(lib: &Option<PathBuf>) -> B {
+    // (Windows: kit.ps1's $KitLib, the folder kit.ps1 is in (KIT_RS_PS1), else kit-rs.exe's own (lib\\ beside it); its VERSION .Trim()'d)
+    let win = if cfg!(windows) && lib.is_none() {
+        std::env::var_os("KIT_RS_PS1").filter(|v| !v.is_empty()).map(PathBuf::from).or_else(|| std::env::current_exe().ok()).and_then(|f| f.parent().map(|d| d.to_path_buf()))
+    } else {
+        None
+    };
+    if let Some(l) = &win {
+        for p in [l.join("VERSION"), l.join("../VERSION")] {
+            if let Ok(v) = std::fs::read(&p) {
+                return v.trim_ascii().to_vec();
+            }
+        }
+        return b"dev".to_vec();
+    }
     let Some(l) = lib else { return b"dev".to_vec() };
     for p in [l.join("VERSION"), l.join("../VERSION")] {
         if let Ok(mut v) = std::fs::read(&p) {

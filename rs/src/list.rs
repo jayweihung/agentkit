@@ -179,6 +179,17 @@ fn unsent_step(f: &Path, now: i64) -> Option<()> {
 
 /// kit-rs list --json [--dir D] [--pid N] [--tool T] [--fields A,B]: the cached one, printed (--fields: list_fields of it); 3: bash's
 pub fn main(a: &[B]) -> i32 {
+    #[cfg(windows)]
+    {
+        // (Windows: kit.ps1's kit list --json, all of it, list_win.rs)
+        if a.first().map(|x| x.as_slice()) != Some(b"--json") {
+            use std::io::Write;
+            let _ = std::io::stderr().lock().write_all("kit: 用法：kit list [--json [--dir 資料夾] [--pid 程式編號]]\n".as_bytes());
+            return 1;
+        }
+        return crate::list_win::main(a);
+    }
+    #[allow(unreachable_code)]
     let no = || crate::task_w::fallback("list-json");
     if a.first().map(|x| x.as_slice()) != Some(b"--json") {
         return no();
@@ -383,6 +394,16 @@ fn list_fields(inp: &[u8], fl: &[u8]) -> B {
     o
 }
 
+/// a source line kit-rs cannot read (machine.yaml's sources: an empty line): bash's (3); Windows: said, exit 1
+fn odd_win(ck: &crate::check::Ck) -> i32 {
+    if !cfg!(windows) {
+        return crate::task_w::fallback("list-odd");
+    }
+    use std::io::Write;
+    let _ = std::io::stderr().lock().write_all(&cat(&[&ck.err, "kit: machine.yaml 的 sources 有空的一行（打 kit status 看）\n".as_bytes()]));
+    1
+}
+
 // ---------- kit list (the text one, cmd_list) ----------
 fn is_x(p: &Path) -> bool {
     use crate::os::PermissionsExt;
@@ -390,8 +411,9 @@ fn is_x(p: &Path) -> bool {
 }
 /// mcp_npm_bin PKGDIR [BIN] : the file its package.json "bin" names (BIN, or its own name, or the only one)
 fn npm_bin(lib: &Path, dir: &[u8], want: &[u8]) -> Option<B> {
-    let o = Command::new("awk").env("LC_ALL", "C").arg("-f").arg(lib.join("json.awk")).args(["-v", "leaves=1"]).arg(bp(&cat(&[dir, b"/package.json"])))
-        .stdin(Stdio::null()).stderr(Stdio::null()).output().map(|o| o.stdout).unwrap_or_default();
+    // (Windows: no awk; json.rs's leaves, as kit.ps1's Json-LeavesOf: not JSON, none)
+    let o = if cfg!(windows) { crate::json::Doc::parse(&std::fs::read(bp(&cat(&[dir, b"/package.json"]))).ok()?).ok()?.leaves() } else { Command::new("awk").env("LC_ALL", "C").arg("-f").arg(lib.join("json.awk")).args(["-v", "leaves=1"]).arg(bp(&cat(&[dir, b"/package.json"])))
+        .stdin(Stdio::null()).stderr(Stdio::null()).output().map(|o| o.stdout).unwrap_or_default() };
     let own = dir.rsplit(|&c| c == b'/').next().unwrap_or(dir);
     let (mut s, mut kv): (B, Vec<(B, B)>) = (B::new(), Vec::new());
     for l in crate::sh::lines(&o) {
@@ -463,6 +485,11 @@ pub(crate) fn installed_bin(conf: &Path, lib: &Path, f: &[B]) -> Option<B> {
             }
             npm_bin(lib, &cat(&[&st, b"/node_modules/", &pkg]), &bin)
         }
+        b"pip" if cfg!(windows) => {
+            // (kit.ps1's Venv-Python, Venv-Bin: venv\\Scripts\\NAME.exe)
+            let x = cat(&[&st, b"/venv/Scripts/", &bin, b".exe"]);
+            (bp(&cat(&[&st, b"/venv/Scripts/python.exe"])).is_file() && read(b"/.kit-src/requirements.txt") == cat(&[&pkg, b"==", &ver]) && bp(&x).is_file()).then_some(x)
+        }
         b"pip" => {
             let x = cat(&[&st, b"/venv/bin/", &bin]);
             (is_x(&bp(&cat(&[&st, b"/venv/bin/python"]))) && read(b"/.kit-src/requirements.txt") == cat(&[&pkg, b"==", &ver]) && is_x(&bp(&x))).then_some(x)
@@ -482,9 +509,10 @@ pub fn text_main() -> i32 {
         let _ = std::io::stderr().lock().write_all("kit: 還沒設定：先打  kit init <網址或資料夾>\n".as_bytes()); // (need_init)
         return 1;
     }
-    let Some(lib) = ck.lib.clone() else { return no() };
+    // (Windows: no awk, nothing read from unix/kit's folder; a source line it cannot read: said, as kit.ps1 skips nothing either)
+    let Some(lib) = ck.lib.clone().or_else(|| cfg!(windows).then(PathBuf::new)) else { return no() };
     let st = crate::items::State::from_conf(&k.conf);
-    let (Ok(want), Ok(req), Ok(all)) = (ck.wanted(), ck.required_items(), ck.available()) else { return no() };
+    let (Ok(want), Ok(req), Ok(all)) = (ck.wanted(), ck.required_items(), ck.available()) else { return odd_win(&ck) };
     let quiet = std::env::var_os("QUIET").is_some_and(|v| !v.is_empty());
     let mut out = B::new();
     for i in &all {
@@ -513,14 +541,14 @@ pub fn text_main() -> i32 {
     // an MCP in use whose package is downloaded at each start (kit can install it once)
     let names: Vec<B> = want.iter().filter_map(|l| l.strip_prefix(b"mcp:")).flat_map(|n| n.split(|c| matches!(c, b' ' | b'\t' | b'\n')).filter(|w| !w.is_empty()).map(|w| w.to_vec()).collect::<Vec<B>>()).collect();
     for n in names {
-        if n.iter().any(|c| b"*?[".contains(c)) {
+        if n.iter().any(|c| b"*?[".contains(c)) && !cfg!(windows) {
             return no();
         }
-        let Ok(p) = ck.find_item(b"mcp", &n) else { return no() };
+        let Ok(p) = ck.find_item(b"mcp", &n) else { return odd_win(&ck) };
         let Some(p) = p else { continue };
-        let mn = p.rsplit(|&c| c == b'/').next().unwrap_or(&p);
+        let mn = p.rsplit(|&c| c == b'/' || (cfg!(windows) && c == b'\\')).next().unwrap_or(&p);
         let mn = mn.strip_suffix(b".yaml").unwrap_or(mn).to_vec();
-        let Ok(o) = ck.mcp_info(&p, &mn, true) else { return no() };
+        let Ok(o) = ck.mcp_info(&p, &mn, true) else { return odd_win(&ck) };
         let pl = crate::sh::lines(&o).find(|l| l.starts_with(b"P\t")).map(|l| l[2..].to_vec()).unwrap_or_default();
         let mut f: Vec<B> = pl.splitn(7, |&c| c == b'\t').map(|x| x.to_vec()).collect();
         f.resize(7, B::new());
@@ -545,7 +573,7 @@ pub fn text_main() -> i32 {
     // version_nag
     if !quiet && envb("NO_NAG").is_none() {
         let have = crate::items::kit_version(&ck.lib);
-        let Ok(need) = ck.wanted_version(&have) else { return no() };
+        let Ok(need) = ck.wanted_version(&have) else { return odd_win(&ck) };
         if need.is_empty() {
             if !st.get(b"nag", b"kit_version").is_empty() {
                 st.del(b"nag", b"kit_version");
