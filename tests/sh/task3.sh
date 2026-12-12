@@ -182,6 +182,10 @@ check "task sendcheck --hook on macOS: cargo build, node tests/, the lock withou
 h7=$(hv "$(printf 'cat > /tmp/n.txt <<'"'"'EOF'"'"'\nkit task act 5 "lockf -k ~/.cache/qt-app/mac-heavy.lock taskpolicy -b cargo build 再推"\nbash tests/run.sh\nEOF')"); h8=$(hv 'grep -n mac-heavy.lock ~/.claude/x.log; ps ax | grep "cargo build"')
 h9=$(hv "ssh home 'cd ~/k && bash tests/run.sh -j 2'"); h10=$(hv 'lockf -k ~/.cache/qt-app/mac-heavy.lock taskpolicy -b cargo build -j 2 && cargo test'); h11=$(hv "ssh home 'ssh -o BatchMode=yes home-ci-appbuild \"cd k && tests/run.sh -j 8\"'" Linux)
 check "task sendcheck --hook on macOS: the lock named in a heredoc, grep's and ps's arguments, a job over ssh: nothing; a bare second job after the locked one: refused (#152)" '[ -z "$h7" ] && [ -z "$h8" ] && [ -z "$h9" ] && printf "%s" "$h10" | mj /dev/stdin "assert d[\"hookSpecificOutput\"][\"permissionDecision\"]==\"deny\""'
+# t1h's review S3: bash -c, bash -lc, zsh -lc, sh -c "…": the string looked at too (one level); a job only named in it, or under the
+# lock and taskpolicy -b there: nothing
+h16=$(hv 'bash -c "cd rs && cargo build -j 2"'); h17=$(hv "cd x; /bin/zsh -lc 'tests/run.sh rs'"); h18=$(hv 'bash -c "echo cargo build"'); h19=$(hv "bash -lc 'lockf -k ~/.cache/qt-app/mac-heavy.lock taskpolicy -b cargo build -j 2'")
+check "task sendcheck --hook on macOS: a job in bash -c's or zsh -lc's string: refused; only named there, or locked with taskpolicy -b: nothing (t1h's review S3)" 'for x in "$h16" "$h17"; do printf "%s" "$x" | mj /dev/stdin "assert d[\"hookSpecificOutput\"][\"permissionDecision\"]==\"deny\"" || exit 1; done; [ -z "$h18" ] && [ -z "$h19" ]'
 # #314 action 116: a whole suite on the build machines (home-ci-appbuild, home-ci-qtdev, through ssh home too) not in ci-heavy run:
 # refused, told ci-heavy run --task <this tab's card>; one or two sections, ci-heavy run, cargo check, one test file: nothing
 h12=$(hv "ssh home-ci-qtdev 'cd q && python -m pytest -n auto tests'" Linux); h13=$(hv "ssh home 'ssh home-ci-appbuild \"cd k && tests/run.sh -j 2 rs-addrm place\"'")

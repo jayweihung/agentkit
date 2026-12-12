@@ -5266,9 +5266,27 @@ PLUGIN_INSTALL_RE='(^|[;&|(`]|then |do )[[:space:]]*(claude[[:space:]]+(plugin[[
 # a heavy job on the Mac (builds, long test runs) started as a command (12/10 03:10: several at once, load 23-28, the fanless Mac
 # overheated, WindowServer stopped answering and the Mac panicked; ci-first): only under the lock on the efficiency cores
 MAC_HEAVY_CORE='((cargo[[:space:]]+(build|test|run|check|clippy|bench|install)|(\./)?gradlew?|xcodebuild|npm[[:space:]]+run[[:space:]]+build|(bash[[:space:]]+)?(\./)?tests/run\.sh)([[:space:])]|$)|pwsh[[:space:]][^;&|]*tests/|node[[:space:]]+tests/)'
+# a command that is sh, bash or zsh (a path too) with an option -…c… and a quoted string: that string (to its closing quote, else
+# the line's end; in "…" \\ \" \$ \` as that character), a line each (t1h's review S3; as kit-rs's shell_c)
+SHELL_C_STR='match($0, /^([^ \t]*\/)?(ba|z)?sh([ \t]+-[A-Za-z]+)+[ \t]+/) && substr($0, 1, RLENGTH) ~ /[ \t]-[A-Za-z]*c[A-Za-z]*[ \t]/ {
+    r = substr($0, RLENGTH + 1); q = substr(r, 1, 1); if (q != "\047" && q != "\"") next; r = substr(r, 2); o = ""
+    if (q == "\047") { p = index(r, q); o = p ? substr(r, 1, p - 1) : r }
+    else for (i = 1; i <= length(r); i++) { c = substr(r, i, 1)
+        if (c == "\\" && i < length(r) && index("\\\"$`", substr(r, i + 1, 1))) { o = o substr(r, i + 1, 1); i++; continue }
+        if (c == "\"") break; o = o c }
+    print o }'
 mac_heavy() { # mac_heavy CMD : succeeds when CMD runs a heavy job on the Mac itself (a command's start) without the lock and taskpolicy -b
-    # (#152: a word in a string, a heredoc, grep's, ps's or ssh's arguments is no job here; lockf … mac-heavy.lock with no taskpolicy -b: refused)
+    # (#152: a word in a string, a heredoc, grep's, ps's or ssh's arguments is no job here; lockf … mac-heavy.lock with no taskpolicy -b: refused;
+    # bash -c, bash -lc, zsh -lc, sh -c "…": its string looked at too, one level)
+    local x
     [ "${KIT_UNAME:-$(uname -s)}" = Darwin ] || return 1
+    mac_heavy_at "$1" && return 0
+    while IFS= read -r x; do [ -z "$x" ] || ! mac_heavy_at "$x" || return 0; done <<EOF
+$(printf '%s' "$1" | LC_ALL=C awk -v pr=1 "$HC_SEND_AT" | LC_ALL=C awk "$SHELL_C_STR")
+EOF
+    return 1
+}
+mac_heavy_at() { # mac_heavy_at CMD : mac_heavy's, CMD itself
     printf '%s' "$1" | LC_ALL=C awk -v pr=1 "$HC_SEND_AT" | KIT_HV="$MAC_HEAVY_CORE" LC_ALL=C awk '
         BEGIN { at = "^" ENVIRON["KIT_HV"]; inn = "[ \t]" ENVIRON["KIT_HV"] }
         $0 ~ at { f = 1; exit }
