@@ -110,7 +110,8 @@ fn run_diff(a: &[&[u8]], out: bool) -> i32 {
     let (mut c, a) = {
         let (q, ab) = (a[0] == b"-rq", &a[a.len() - 2..]);
         let mut c = Command::new("git");
-        c.args(["--no-pager", "diff", "--no-index", "--no-color"]);
+        // (core.safecrlf off: with Git for Windows' autocrlf a file in a repo's folder had git warn "LF will be replaced by CRLF")
+        c.args(["-c", "core.safecrlf=false", "--no-pager", "diff", "--no-index", "--no-color"]);
         if q {
             c.arg("--quiet");
         }

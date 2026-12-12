@@ -231,7 +231,8 @@ pub(crate) fn can_make(p: &[u8]) -> bool {
     if std::fs::symlink_metadata(bp(p)).is_ok() {
         return is_dir(p) && w_ok(p);
     }
-    let i = p.iter().rposition(|&c| c == b'/').unwrap_or(0);
+    // (Windows: \ too: the account's folder is C:\Users\..., kit's parts below it joined with /)
+    let i = p.iter().rposition(|&c| c == b'/' || (cfg!(windows) && c == b'\\')).unwrap_or(0);
     i > 0 && can_make(&p[..i])
 }
 /// rm -rf P (its folder's part: can_make) takes all of it
