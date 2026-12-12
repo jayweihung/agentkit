@@ -18,10 +18,12 @@ function Both([string]$label, [scriptblock]$setup, [scriptblock]$after) {
 function Own([string]$label, [bool]$err, [scriptblock]$ok) { # kit-rs.exe ARGS alone (no kit.ps1 to compare with): not a 3, OK true of $out, $rc
     if (-not $script:RsExe) { return }
     $own = Rs-Run $err @($args)
-    Check "kit-rs.exe's own: $label" { $own -and (& $ok) }
-    if (-not ($own -and (& $ok))) { [Console]::WriteLine("  rs($rc, own $own): $($out -replace "`n", '⏎')") }
+    # (worked out here, not in Check's block: Check has an $ok of its own, which & $ok there would run)
+    $good = $own -and $(try { [bool](& $ok) } catch { $false })
+    Check "kit-rs.exe's own: $label" { $good }
+    if (-not $good) { [Console]::WriteLine("  rs($rc, own $own): $($out -replace "`n", '⏎')") }
 }
-$C = Join-Path $H '.config/agentkit'; $TD = Join-Path $C 'tasks'; $PD = Join-Path $C 'notes/pending'
+$C = Join-Path $H '.config/agentkit'; $TD = Join-Path $C 'notes/tasks'; $PD = Join-Path $C 'notes/pending'
 # ---------- office mine (kit status --with mine): kit.ps1 has none here (it says to run it where the cards are) ----------
 Own 'office mine --clear without a name: usage' $true { $rc -eq 1 -and $out.Contains('kit: 用法：kit office say') } office mine --clear
 Own 'office mine --clear a bad name' $true { $rc -eq 1 -and $out.Contains('編號只能有英文字母、數字、: . _ -：a b') } office mine --clear 'a b'
