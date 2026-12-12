@@ -246,8 +246,11 @@ impl Up {
             if !cfg!(windows) {
                 let _ = std::fs::remove_file(bp(&kr));
             } // (Windows: the old kit-rs.exe kept: kit.cmd runs it only while it says the commit installed, else says how to put it back)
+            // (Windows: this version's own lib\install.ps1 with the clone and the commit: the clone's may be older, self-update never moves it)
+            let repo = read(&cat(&[&self.lib, b"/.repo"])).map(|v| v.trim_ascii().to_vec()).unwrap_or_default();
+            let win_fix = cat(&["）：kit 沒有它不能用，跑  powershell -NoProfile -ExecutionPolicy Bypass -File \"".as_bytes(), &crate::sh::join(&self.lib, b"install.ps1"), b"\" -Repo \"", &repo, b"\" -Rev ", c1, "  裝回來".as_bytes()]);
             st.set(b"rs", b"why", Some(&why));
-            say(&cat(&["kit：沒放 kit-rs（".as_bytes(), &why, if cfg!(windows) { "）：kit 沒有它不能用，到 clone 裡跑 windows\\install.ps1 看怎麼裝回來".as_bytes() } else if !std::fs::read(bp(&j(&self.lib, b"kit"))).is_ok_and(|k| k.split(|&c| c == b'\n').any(|l| l == b"KIT_NEEDS_RS=1")) { "），照舊全用 bash".as_bytes() } else { "）：kit 沒有它不能用，到 clone 裡跑 sh unix/install.sh 看怎麼裝回來".as_bytes() }]));
+            say(&cat(&["kit：沒放 kit-rs（".as_bytes(), &why, if cfg!(windows) { &win_fix[..] } else if !std::fs::read(bp(&j(&self.lib, b"kit"))).is_ok_and(|k| k.split(|&c| c == b'\n').any(|l| l == b"KIT_NEEDS_RS=1")) { "），照舊全用 bash".as_bytes() } else { "）：kit 沒有它不能用，到 clone 裡跑 sh unix/install.sh 看怎麼裝回來".as_bytes() }]));
             Err(why)
         }
     }

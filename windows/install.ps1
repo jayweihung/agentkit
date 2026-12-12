@@ -107,6 +107,9 @@ if (-not ($rsOk -or $rsHas -or $Quiet) -and (Test-Path -LiteralPath (Join-Path $
 }
 # (an older kit's lib\kit.ps1 stays: hooks written by it may still name it; the next kit sync rewrites them and takes it away)
 Copy-Item -LiteralPath (Join-Path $src 'VERSION') -Destination (Join-Path $lib 'VERSION') -Force
+# (this version's own installer next to kit-rs.exe: kit.cmd says to run it with -Repo and -Rev when kit-rs.exe is gone or broken;
+# the clone's own may be older, and self-update never moves the clone)
+Copy-Item -LiteralPath (Join-Path $src 'windows\install.ps1') -Destination (Join-Path $lib 'install.ps1') -Force
 New-Item -ItemType Directory -Force -Path (Join-Path $lib 'templates') | Out-Null
 Copy-Item -Path (Join-Path $src 'templates\*') -Destination (Join-Path $lib 'templates') -Force
 $tl = Join-Path $lib 'tools'; if (Test-Path -LiteralPath $tl) { Remove-Item -LiteralPath $tl -Recurse -Force }   # how kit installs node, python, git
@@ -129,7 +132,7 @@ x=${KIT_RS:-$d/kit-rs.exe}; r=$(cat "$d/.rev" 2>/dev/null)
 if [ -n "$r" ]; then if [ "$("$x" --commit 2>/dev/null)" = "$r" ]; then   # (if, not and-or lists: tests/ps/code.ps1 keeps PowerShell 7 syntax out of this file)
     unset KIT_RS_TOP; HOME=$USERPROFILE AGENTKIT_CONFIG=${AGENTKIT_CONFIG:-$USERPROFILE/.config/agentkit} KIT_RS_PS1=$(cygpath -w "$d/kit.ps1") exec "$x" "$@"
 fi; fi
-m="少了這一版的 kit-rs.exe（不見了、壞了，或不是這一版）：跑  powershell -NoProfile -ExecutionPolicy Bypass -File \"$(cat "$d/.repo" 2>/dev/null)\\windows\\install.ps1\"  裝回來；還是不行就找 kit 的負責格"
+m="少了這一版的 kit-rs.exe（不見了、壞了，或不是這一版）：跑  powershell -NoProfile -ExecutionPolicy Bypass -File \"$(cygpath -w "$d/install.ps1")\" -Repo \"$(cat "$d/.repo" 2>/dev/null)\" -Rev $r  裝回來；還是不行就找 kit 的負責格"
 c=${AGENTKIT_CONFIG:-$USERPROFILE/.config/agentkit}
 # (as unix/kit: git's commit-msg check lets the commit through, kept for kit task stopcheck; the status line says it; Codex's
 # guard refuses only where there are tool limits it cannot check)

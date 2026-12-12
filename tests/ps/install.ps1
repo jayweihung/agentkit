@@ -47,13 +47,14 @@ if ($OnWindows) {
         Check 'statusLine: Git Bash runs it too, stdin read' { $o2 -ceq 'Opus 5.5 · context 35%（139k / 400k）' } }
     if ($plain) { Check 'hooks: Claude''s run the installed kit.cmd too' { (ReadT "$H/.claude/settings.json").Contains("`"$kcm handoff-hook`"") } }
     Set-Home $h0
+    Check 'install.ps1 puts its own copy in lib (what kit.cmd says to run when kit-rs.exe is gone)' { (Test-Path -LiteralPath (Join-Path $T 'inst/lib/install.ps1')) -and (Get-FileHash (Join-Path $T 'inst/lib/install.ps1')).Hash -ceq (Get-FileHash (Join-Path $Repo 'windows/install.ps1')).Hash }
     # (#291: kit is kit-rs.exe only) none there: kit.cmd and Git Bash's kit say how to put it back, exit 1
     $ix = Join-Path $T 'inst/lib/kit-rs.exe'; Move-Item -LiteralPath $ix -Destination "$ix.away"
     $kr = $env:KIT_RS; Remove-Item env:KIT_RS -ErrorAction SilentlyContinue   # (kit.cmd and the sh kit run KIT_RS's when it is set: CI sets it)
     $o3 = "$(& (Join-Path $T 'inst\kit.cmd') version 2>&1)"; $c3 = $LASTEXITCODE
-    Check 'kit.cmd without kit-rs.exe: says to run install.ps1 again, exit 1' { $c3 -eq 1 -and $o3.Contains('少了這一版的 kit-rs.exe') -and $o3.Contains('windows\install.ps1') }
+    Check 'kit.cmd without kit-rs.exe: says to run install.ps1 again, exit 1' { $c3 -eq 1 -and $o3.Contains('少了這一版的 kit-rs.exe') -and $o3.Contains((Join-Path $T 'inst\lib\install.ps1')) -and $o3.Contains(' -Rev ') }
     if (Test-Path -LiteralPath $gb) { $o4 = "$(& $gb -c 'export PATH=$(cygpath -u $1):$PATH; kit version' _ (Join-Path $T 'inst') 2>&1)"; $c4 = $LASTEXITCODE
-        Check 'Git Bash''s kit without kit-rs.exe: the same, exit 1' { $c4 -eq 1 -and $o4.Contains('少了這一版的 kit-rs.exe') -and $o4.Contains('install.ps1') }
+        Check 'Git Bash''s kit without kit-rs.exe: the same, exit 1' { $c4 -eq 1 -and $o4.Contains('少了這一版的 kit-rs.exe') -and $o4.Contains('lib\install.ps1') -and $o4.Contains(' -Rev ') }
         # (as unix/kit) git's commit-msg check: the commit let through, kept in unchecked-commits.tsv for kit task stopcheck
         W "$T/cmsg" "x`n`nTask: 1`n"; $uc = Join-Path $(if ($env:AGENTKIT_CONFIG) { $env:AGENTKIT_CONFIG } else { Join-Path $H '.config/agentkit' }) 'unchecked-commits.tsv'; Remove-Item -LiteralPath $uc -ErrorAction SilentlyContinue
         $o5 = "$(& $gb -c 'export PATH=$(cygpath -u $1):$PATH; kit task check-commit "$2"' _ (Join-Path $T 'inst') "$T/cmsg" 2>&1)"; $c5 = $LASTEXITCODE

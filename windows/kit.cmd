@@ -36,11 +36,11 @@ if /i "%~1"=="statusline" goto badline
 if /i "%~1"=="codex-guard" goto badguard
 if /i not "%~1"=="task" goto badsay
 if /i not "%~2"=="check-commit" goto badsay
->&2 echo kit: 少了這一版的 kit-rs.exe（不見了、壞了，或不是這一版）：跑  powershell -NoProfile -ExecutionPolicy Bypass -File "%KIT_RS_REPO%\windows\install.ps1"  裝回來；還是不行就找 kit 的負責格；這次沒檢查任務，commit 放行
+>&2 echo kit: 少了這一版的 kit-rs.exe（不見了、壞了，或不是這一版）：跑  powershell -NoProfile -ExecutionPolicy Bypass -File "%~dp0lib\install.ps1" -Repo "%KIT_RS_REPO%" -Rev %KIT_RS_REV%  裝回來；還是不行就找 kit 的負責格；這次沒檢查任務，commit 放行
 set "KIT_RS_RC=0"
 goto badend
 :badline
-echo kit：少了這一版的 kit-rs.exe（不見了、壞了，或不是這一版）：跑  powershell -NoProfile -ExecutionPolicy Bypass -File "%KIT_RS_REPO%\windows\install.ps1"  裝回來；還是不行就找 kit 的負責格
+echo kit：少了這一版的 kit-rs.exe（不見了、壞了，或不是這一版）：跑  powershell -NoProfile -ExecutionPolicy Bypass -File "%~dp0lib\install.ps1" -Repo "%KIT_RS_REPO%" -Rev %KIT_RS_REV%  裝回來；還是不行就找 kit 的負責格
 set "KIT_RS_RC=0"
 goto badend
 :badguard
@@ -55,7 +55,7 @@ if exist "%KIT_RS_C%\machine.yaml" if exist "%KIT_RS_C%\ctx\required-deny.txt" f
 if defined KIT_RS_DENY echo {"hookSpecificOutput": {"hookEventName": "PreToolUse", "permissionDecision": "deny", "permissionDecisionReason": "kit 少了這一版的 kit-rs.exe（跑 windows/install.ps1 裝回來）；工具限制查不了，先不准"}}
 goto badend
 :badsay
->&2 echo kit: 少了這一版的 kit-rs.exe（不見了、壞了，或不是這一版）：跑  powershell -NoProfile -ExecutionPolicy Bypass -File "%KIT_RS_REPO%\windows\install.ps1"  裝回來；還是不行就找 kit 的負責格
+>&2 echo kit: 少了這一版的 kit-rs.exe（不見了、壞了，或不是這一版）：跑  powershell -NoProfile -ExecutionPolicy Bypass -File "%~dp0lib\install.ps1" -Repo "%KIT_RS_REPO%" -Rev %KIT_RS_REV%  裝回來；還是不行就找 kit 的負責格
 :badend
 if defined KIT_RS_CP chcp %KIT_RS_CP% >nul 2>nul
 exit /b %KIT_RS_RC%
