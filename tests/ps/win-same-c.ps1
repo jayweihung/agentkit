@@ -123,7 +123,10 @@ function Fresh([string]$mode) { # a clone with origin (a bare repo), a rule chan
 }
 function Heads { "$(@(& git --git-dir=(Join-Path $P 'remote/acme/team.git') for-each-ref '--format=%(refname:short) %(subject)' refs/heads) -join ';') $(& git -C $W status --porcelain | Sort-Object)" }
 Both 'push --dry-run' { Fresh '' } { Heads } push --dry-run
+# (--json: the words on stderr, the JSON on stdout, in either order as PowerShell reads the two; the lines compared sorted)
+$script:Norm = { param($x) (@($x -split "`n") | Sort-Object) -join "`n" }
 Both 'push --dry-run --json' { Fresh '' } { Heads } push --dry-run --json
+$script:Norm = $null
 Both 'push (pr, no token, origin a folder)' { Fresh '' } { Heads } push
 Both 'push --json (pr)' { Fresh '' } { Heads } push --json
 Both 'push --to (a folder) --dry-run' { Fresh '' } { Heads } push --to "$P\work" --dry-run
@@ -135,7 +138,11 @@ Both 'push nothing to send' { Fresh ''; & git -C $W checkout -q -- .; Remove-Ite
 Both 'push --status' $null $null push --status
 Both 'push --status --json' $null $null push --status --json
 W "$W/rules/hook.md" "x`n"; W "$W/.git/hooks/pre-commit" "#!/bin/sh`necho no from the hook`nexit 1`n"
+# (git's own "LF will be replaced by CRLF" warnings left out: Git for Windows says it at git add and, when the index entry is
+# racily clean, at git commit again, as the clock goes; kit's words are the rest)
+$script:Norm = { param($x) (@($x -split "`n") | Where-Object { $_ -notmatch "^kit:   warning: in the working copy of '.*', LF will be replaced by CRLF" }) -join "`n" }
 Both 'push: a commit hook says no' { W "$W/rules/hook.md" "x`n" } { Heads } push
+$script:Norm = $null
 Pop-Location
 # push --auto: each source through kit-rs.exe itself (no kit.ps1)
 $env:KIT_PUSH_AUTO = '1'
