@@ -100,6 +100,16 @@ if ($linked) {
     [void](New-Item -ItemType SymbolicLink -Path (Join-Path $FL 'CLAUDE.md') -Target (Join-Path $FL 'own.md'))
     Kit add --dir $FL rule gerrit-flow
     Check 'add --dir: CLAUDE.md a link inside the folder: written' { $rc -eq 0 -and (ReadT "$FL/own.md").Contains('gerrit-flow') }
+    # t1h's review S2: a link to a link in the folder that points out of it: followed to the end, refused; S1: kit sync says it, leaves
+    # that folder as it is, does the rest (exit 0)
+    Remove-Item -LiteralPath (Join-Path $FL 'CLAUDE.md') -Force; Copy-Item "$FL/own.md" "$T/own5.keep"
+    [void](New-Item -ItemType SymbolicLink -Path (Join-Path $FL 'hop.md') -Target "$T/outside5")
+    [void](New-Item -ItemType SymbolicLink -Path (Join-Path $FL 'CLAUDE.md') -Target (Join-Path $FL 'hop.md'))
+    Kit add --dir $FL rule gerrit-flow
+    Check 'add --dir: CLAUDE.md a link to a link out of the folder: refused (followed to the end), the file it points to as it was' { $rc -ne 0 -and $out.Contains('是連到資料夾外面') -and (ReadT "$T/outside5") -ceq "mine`n" }
+    Kit sync
+    Check 'sync: that folder said and left as it is, the rest done, exit 0 (t1h''s review S1)' { $rc -eq 0 -and $out.Contains('kit sync 這次跳過這個資料夾') -and (ReadT "$T/outside5") -ceq "mine`n" -and (SameBytes "$T/own5.keep" "$FL/own.md") }
+    Remove-Item -LiteralPath (Join-Path $FL 'CLAUDE.md'), (Join-Path $FL 'hop.md') -Force
     Kit rm --dir $FL rule gerrit-flow
 }
 Remove-Item -LiteralPath $FL -Force -Recurse

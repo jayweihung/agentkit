@@ -2726,25 +2726,38 @@ function Dir-Root([string]$d) { # the folder kit uses for D: the nearest one at 
 # tool limits go. (unix/kit does the same.) shortcut: the helpers down to Dir-Mark are only for that, drop them once no
 # machine has such a folder.
 # the files kit writes in a folder of its own, and the folders they are in: a link out of the folder (or to nothing) refused (#291
-# action 104; the account's files, often links to dotfiles, are followed as before). shortcut: a link's own target only (not a
-# chain of them); enough while links in a project folder are rare
+# action 104; the account's files, often links to dotfiles, are followed as before). A link to a link: followed to the end
+# (40 at most, as the OS), as unix/kit and kit-rs (t1h's review S2).
 $script:DirWrites = @('CLAUDE.md', 'AGENTS.md', '.mcp.json', '.mcp.json.kit-backup', '.claude', '.claude/settings.local.json', '.claude/settings.local.json.kit-backup', '.claude/skills', '.claude/rules', '.claude-plugin', '.agents', '.agents/skills', '.codex', '.codex/config.toml', '.omp', '.omp/hooks', '.omp/hooks/pre', '.omp/hooks/pre/kit.js', '.omp/plugins')
-function Dir-LinksOk([string]$d) { # dies when one of DirWrites in D is a link out of D, or to nothing
+function Link-Hop([string]$p) { # the path the link P points at (a relative one: from P's folder), $null: none
+    $t = $null; try { $t = (New-Object IO.FileInfo $p).LinkTarget } catch { }
+    if (-not $t) { $t = [string]@((Get-Item -LiteralPath $p -Force -ErrorAction SilentlyContinue).Target)[0] }
+    if ($t -and -not [IO.Path]::IsPathRooted($t)) { $t = Join-Path (Split-Path $p) $t }
+    $t
+}
+function Dir-LinksOk([string]$d, [switch]$Skip) { # dies when one of DirWrites in D is a link out of D, or to nothing (-Skip: kit
+    # sync's: said, $false: that folder left as it is, the rest of kit sync done; t1h's review S1)
     $r = Canon-Dir $d; $sep = [IO.Path]::DirectorySeparatorChar
     $cmp = if ($OnWindows) { [StringComparison]::OrdinalIgnoreCase } else { [StringComparison]::Ordinal }
     foreach ($f in $script:DirWrites) {
         $p = Join-Path $d $f
         try { $a = [IO.File]::GetAttributes($p) } catch { continue }
         if (-not ($a -band [IO.FileAttributes]::ReparsePoint)) { continue }
-        $t = $null; try { $t = (New-Object IO.FileInfo $p).LinkTarget } catch { }
-        if (-not $t) { $t = [string]@((Get-Item -LiteralPath $p -Force -ErrorAction SilentlyContinue).Target)[0] }
-        $ok = $false
-        if ($t) {
-            if (-not [IO.Path]::IsPathRooted($t)) { $t = Join-Path (Split-Path $p) $t }
-            if (Test-Path -LiteralPath $t) { $ok = ((Canon-Dir (Split-Path $t)) + $sep + (Split-Path $t -Leaf)).StartsWith($r + $sep, $cmp) }
+        $t = Link-Hop $p; $n = 0
+        while ($t -and $n -lt 40) {   # (a link to a link: to the end)
+            try { $b = [IO.File]::GetAttributes($t) } catch { break }
+            if (-not ($b -band [IO.FileAttributes]::ReparsePoint)) { break }
+            $t = Link-Hop $t; $n++
         }
-        if (-not $ok) { Die "$p 是連到資料夾外面（或連不到）的連結，kit 不寫資料夾外面的檔：換成一般檔案或拿掉連結再試" }
+        $ok = $false
+        if ($t -and $n -lt 40 -and (Test-Path -LiteralPath $t)) { $ok = ((Canon-Dir (Split-Path $t)) + $sep + (Split-Path $t -Leaf)).StartsWith($r + $sep, $cmp) }
+        if (-not $ok) {
+            $m = "$p 是連到資料夾外面（或連不到）的連結，kit 不寫資料夾外面的檔：換成一般檔案或拿掉連結再試"
+            if (-not $Skip) { Die $m }
+            Warn "$m（kit sync 這次跳過這個資料夾，其他照做）"; return $false
+        }
     }
+    $true
 }
 function Odd-File([string]$f) { # F is there but not a plain file (a link, a folder): kit neither reads nor writes it
     try { $a = [IO.File]::GetAttributes($f) } catch { return $false }
@@ -2923,7 +2936,7 @@ function Dir-Plugins([string]$dir) { # the folder's plugins installed (again whe
     }
 }
 function Apply-Dir([string]$dir) { # the folder's .agentkit -> the tools' files in it
-    Dir-LinksOk $dir
+    if (-not (Dir-LinksOk $dir -Skip)) { return }
     Dir-Unplace $dir
     $want = @(Dir-Items $dir)
     $rules = Of-Kind $want 'rule'; $skills = Of-Kind $want 'skill'; $mcps = Of-Kind $want 'mcp'
@@ -3053,7 +3066,7 @@ function Dir-AddRm([string]$verb, [string]$dir, [string]$k, [string]$n) { # only
     $root = Dir-Root $dir
     $why = Dir-WhyNot $root; if ($why) { Die "${root}：$why" }
     $f = Join-Path $root $DirFile; if (Odd-File $f) { Die "$f 不是一般的檔案（連結或資料夾），kit 不動它" }
-    Dir-LinksOk $root
+    $null = Dir-LinksOk $root
     Dir-Unplace $root; $items = @(Dir-Items $root)
     if ($verb -eq 'add') {
         if (-not (Find-Item $k $n)) { Die "找不到 ${i}（打 kit list 看有哪些）" }

@@ -621,10 +621,10 @@ fn apply_dir(d: &[u8]) -> Result<(), (&'static str, bool)> {
 /// kit-rs sync-dir DIR : 0 done; 3: bash's (nothing written or said); 4: not done (bash does the folder again)
 pub fn dir_main(a: &[B]) -> i32 {
     let [d] = a else { crate::sync_files::bad_call("sync-dir") };
-    // (5: kit stops, said why; not bash's)
+    // (a link out of the folder: said, the folder left as it is, the rest of kit sync done; kit add --dir stops: addrm.rs; t1h's review S1)
     if let Some(m) = links_out(d) {
-        crate::sh::put(true, &cat(&[b"kit: ", &m, b"\n"]));
-        return 5;
+        crate::sh::put(true, &cat(&[b"kit: ", &m, "（kit sync 這次跳過這個資料夾，其他照做）\n".as_bytes()]));
+        return 0;
     }
     match apply_dir(d) {
         Ok(()) => 0,
