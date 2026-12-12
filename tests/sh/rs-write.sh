@@ -605,6 +605,21 @@ check "#348 action 2: resumed and running 3 times (the patrol saw it live, resum
 printf '  grep "Started as" x; grep "Logged in as" y\n  echo "Exit Claude Code"\n' > "$HS/read-t6"; rm -f "$P/tabs/t6/resume-fail"; : > "$T/hc.r"; r11=$(tr6at $N0); rm -f "$HS/read-t6"
 check "#348 action 2: the words inside other lines (code, a log): not the which-account prompt, typed" '[ -z "$r11" ] && [ "$(grep -c "^send --force t6 " "$T/hc.r")" = 1 ]'
 
+# ---------- (#351, kit-rs only) a terminal with hc attach in front (hc ls's "attach"): a window on another, not an agent ----------
+FA="$T/wfake-a"; mkdir -p "$FA"
+cat > "$FA/hc" <<'SH'
+#!/bin/sh
+case "$1 $2" in
+    "ls --json") echo '{"terminals": [{"address": "t1", "agent": "claude-code", "state": "live", "status": "blocked", "turn": 2}, {"address": "t6g3", "agent": "attach", "attach": "home/t1p", "state": "live", "status": "blocked", "turn": 3}, {"address": "t3pw", "agent": "claude-code", "attach": "", "state": "live", "status": "done", "turn": 4}]}'; exit 0;;
+    "get t1") echo '{"pid": 1, "cwd": "/x", "status": {"state": "blocked"}}'; exit 0;;
+    get*) echo '{"pid": 1, "cwd": "/x"}'; exit 0;;
+esac
+exit 0
+SH
+chmod +x "$FA/hc"; rm -rf "$P"; cp -R "$S0" "$P"
+( cd "$T/files" && export AGENTKIT_CONFIG="$P" PATH="$FA:$PATH" KIT_RS_SH="$KIT"; "$RS" office hc-ls > "$T/at.ls" 2>&1; "$RS" agents --open --json > "$T/at.open" 2>&1 )
+check "#351: hc ls's attach rows (hc attach in front, its address or empty) are no agents: not in kit office hc-ls (patrol's stuck, limit), not in kit agents --open" 'grep -q "^t1" "$T/at.ls" && ! grep -qE "^(t6g3|t3pw)" "$T/at.ls" && grep -q "\"t1\"" "$T/at.open" && ! grep -qE "t6g3|t3pw" "$T/at.open" || { cat "$T/at.ls" "$T/at.open" >&2; false; }'
+
 # ---------- KIT_RS_CHECK (tests/run.sh's task section): kit-rs writes there too (both can't write) ----------
 : > "$T/rs-exit"; rm -rf "$P"; cp -R "$S0" "$P"
 ( cd "$T/files" && KIT_TAB=t7 AGENTKIT_CONFIG="$P" HCLOG="$T/hc.x" PATH="$FX" KIT_RS="$F/kit-rs" KIT_RS_CHECK=1 "$KIT" task act 1 "check 模式" >/dev/null 2>&1 )

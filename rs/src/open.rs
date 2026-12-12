@@ -821,15 +821,20 @@ pub(crate) fn hc_terms(shh: &sh::Sh) -> Vec<[B; 9]> {
     if shh.hc_path().is_some() {
         let (_, o, _) = shh.hc(&[b"ls", b"--json"]);
         let mut rows: std::collections::BTreeMap<i64, [B; 4]> = std::collections::BTreeMap::new();
+        let mut views = std::collections::BTreeSet::new();
         for (p, v) in sh::leaves(&o) {
             if p.len() != 3 || p[0] != b"terminals" {
                 continue;
             }
+            // `hc attach <t>` in front: a window on another terminal, not an agent (#351)
+            if p[2] == b"attach" {
+                views.insert(crate::awk::num(&p[1]) as i64);
+            }
             let j = match p[2].as_slice() { b"address" => 0, b"agent" => 1, b"state" => 2, b"status" => 3, _ => continue };
             rows.entry(crate::awk::num(&p[1]) as i64).or_default()[j] = crate::office::unq(&v);
         }
-        for r in rows.values() {
-            if r[0].is_empty() || r[0].contains(&b'/') || r[1].is_empty() || r[2] != b"live" {
+        for (i, r) in &rows {
+            if r[0].is_empty() || r[0].contains(&b'/') || r[1].is_empty() || r[2] != b"live" || views.contains(i) {
                 continue;
             }
             let tool: &[u8] = match r[1].as_slice() { b"claude-code" | b"claude" => b"claude", b"codex" => b"codex", b"omp" | b"pi" => b"omp", _ => continue };

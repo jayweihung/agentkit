@@ -1198,19 +1198,27 @@ pub(crate) fn unq(s: &[u8]) -> B {
 }
 
 /// kit office patrol's hc ls, once for start_stuck and start_limit: "address US agent US state US status US turn US where US cwd" of
-/// each terminal with an address (TAB, CR, LF, US made spaces), in hc's order
+/// each terminal with an address (TAB, CR, LF, US made spaces), in hc's order; not one with `hc attach <t>` in front (hc's
+/// "attach": a window on another terminal, not an agent: #351)
 pub fn hc_ls() -> B {
     let sh = sh::Sh::new(Kit::from_env().conf);
     let (_, out, _) = sh.hc(&[b"ls", b"--json"]);
     let keys: [&[u8]; 7] = [b"address", b"agent", b"state", b"status", b"turn", b"where", b"cwd"];
     let mut rows: std::collections::BTreeMap<i64, [B; 7]> = std::collections::BTreeMap::new();
+    let mut views = std::collections::BTreeSet::new();
     for (p, v) in sh::leaves(&out) {
         if p.len() != 3 || p[0] != b"terminals" {
             continue;
+        }
+        if p[2] == b"attach" {
+            views.insert(num(&p[1]) as i64);
         }
         let Some(j) = keys.iter().position(|k| *k == p[2].as_slice()) else { continue };
         let v: B = unq(&v).into_iter().map(|c| if matches!(c, b'\t' | b'\r' | b'\n' | 0x1f) { b' ' } else { c }).collect();
         rows.entry(num(&p[1]) as i64).or_default()[j] = v;
     }
-    rows.values().filter(|r| !r[0].is_empty()).flat_map(|r| [r.join(&b"\x1f"[..]), b"\n".to_vec()].concat()).collect()
+    rows.iter()
+        .filter(|(i, r)| !r[0].is_empty() && !views.contains(*i))
+        .flat_map(|(_, r)| [r.join(&b"\x1f"[..]), b"\n".to_vec()].concat())
+        .collect()
 }
