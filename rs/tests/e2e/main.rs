@@ -60,6 +60,19 @@ fn main() {
     if let Some(rc) = fake::run() {
         std::process::exit(rc);
     }
+    // umask 022 (tests/lib.sh's for a section with gold), before anything is written: the modes kept in a gold are the same
+    // wherever it is made or read (home-ci's 0002 gave -rw-rw-r--); the old scripts and kit-rs inherit it
+    #[cfg(unix)]
+    {
+        #[cfg(target_os = "macos")]
+        type Mode = u16;
+        #[cfg(not(target_os = "macos"))]
+        type Mode = u32;
+        unsafe extern "C" {
+            fn umask(m: Mode) -> Mode;
+        }
+        unsafe { umask(0o022) };
+    }
     let mut opt = Opt { jobs: std::thread::available_parallelism().map(|n| n.get()).unwrap_or(4), steps: std::env::var_os("KIT_TEST_STEPS").is_some_and(|v| v == "1"), rs: false, keep: false };
     let (mut sel, mut list, mut changed, mut base, mut compare) = (Vec::<String>::new(), false, false, None::<String>, false);
     let repo = repo();
