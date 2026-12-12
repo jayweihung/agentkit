@@ -377,10 +377,10 @@ pub fn run(c: &mut Ctx) {
     let dd = ["dotdot", "dotdot_diff"].iter().all(|n| {
         [bash.get(n).cloned().unwrap_or_default(), r(n)].iter().all(|x| rc_is(x, 1) && x.contains("名字只能用小寫英文、數字和 -：../../victim") && x.lines().any(|l| l.starts_with("./keep ")))
     });
-    c.check("kit update (bash and kit-rs): a name with .. refused (exit 1), the folder outside it untouched, nothing written next to TMPDIR", dd, &[&r("dotdot"), &r("dotdot_diff")]);
+    c.check("kit update: a name with .. refused (exit 1), the folder outside it untouched, nothing written next to TMPDIR", dd, &[&r("dotdot"), &r("dotdot_diff")]);
     let nb = bash.get("nokind").cloned().unwrap_or_default();
     c.check(
-        "kit diff (bash and kit-rs): no such item in the source: the source named (bash had set -u stop on $1)",
+        "kit diff: no such item in the source: the source named (bash had set -u stop on $1)",
         nb.lines().any(|l| l == "kit: src 裡沒有 nothere") && !nb.contains("unbound") && r("nokind").lines().any(|l| l == "kit: src 裡沒有 nothere"),
         &[&nb, &r("nokind")],
     );

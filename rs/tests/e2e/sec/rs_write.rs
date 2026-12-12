@@ -1203,7 +1203,7 @@ pub fn run(t: &mut Ctx) {
     std::fs::write(&hr, "").unwrap();
     let r11 = tr6at(n0);
     g::rm_rf(&hs.join("read-t6"));
-    t.check("#348 action 2: the words inside other lines (code, a log): not the which-account prompt, typed", r11.is_empty() && forced() == 1, &[&r11]);
+    t.check("#348 action 2: the words inside other lines (code, a log): not the which-account prompt, typed", r11.contains("\"typed\": \"kit open claude") && forced() == 1, &[&r11]);
 
     // ---------- (#351, kit-rs only) a terminal with hc attach in front (hc ls's "attach"): a window on another, not an agent ----------
     let fa = td.join("wfake-a");
@@ -1218,5 +1218,4 @@ pub fn run(t: &mut Ctx) {
         grep(&at_ls, "^t1") && !grep_e(&at_ls, "^(t6g3|t3pw)") && at_open.contains("\"t1\"") && !grep_e(&at_open, "t6g3|t3pw"),
         &[&at_ls, &at_open],
     );
-    // (tests/sh/rs-write.sh's last step, KIT_RS_CHECK=1: a write is kit-rs's, was bash's own: not here)
 }

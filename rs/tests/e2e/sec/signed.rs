@@ -438,7 +438,18 @@ pub fn run(t: &mut Ctx) {
     t.git(&aw, &["push", "-q", "origin", "HEAD"]);
     let (kit_l, krs_l) = (s(&kl.join("kit")), kl.join("kit-rs"));
     let kv = |t: &Ctx| t.run(&s(&krs_l), &["--commit"]).text().to_string();
-    let o = root_run(t, &kit_l, &["self-update"]);
+    // (the kit-rs built here, of the commit installed: unix/kit runs only a kit-rs of its .rev's commit)
+    let any = t.dir().join("kit-rs-any");
+    t.w(&any, format!("#!/bin/sh\n[ \"$1\" = --commit ] && exec cat \"{}/.rev\"\nexec \"{}\" \"$@\"\n", s(&kl), s(&t.kit_rs())));
+    chmod(&any, 0o755);
+    let rk2 = |t: &mut Ctx| {
+        let real = t.kit_rs();
+        t.env("KIT_RS", &any);
+        let o = root_run(t, &kit_l, &["self-update"]);
+        t.env("KIT_RS", real);
+        o
+    };
+    let o = rk2(t);
     let (v, at) = (kv(t), t.read(&aw.join("approved.txt")));
     t.check(
         "approvals: self-update places kit-rs whose sha256 the signed record names with kit's commit",
@@ -447,7 +458,7 @@ pub fn run(t: &mut Ctx) {
     );
     let _ = std::fs::remove_file(&krs_l);
     krs(t, "# not what was signed", &krb);
-    let o = root_run(t, &kit_l, &["self-update"]);
+    let o = rk2(t);
     t.check(
         "approvals: a kit-rs changed after signing (its SHA256SUMS changed with it) is refused: the record's sha256 counts",
         !krs_l.exists() && o.has(&format!("跟核准紀錄的 {} 不一樣", &ks[..12])),
@@ -528,7 +539,7 @@ pub fn run(t: &mut Ctx) {
     t.git(&t.dir(), &["init", "-q", "--bare", &s(&ci)]);
     t.git(&krb, &["remote", "add", "origin", &s(&ci)]);
     krs(t, "", &ci);
-    let o = root_run(t, &kit_l, &["self-update"]);
+    let o = rk2(t);
     let v = kv(t);
     t.check(
         "approvals: ~/src/kit-rs.git a clone behind its origin: its kit-rs fetched first, then placed",
