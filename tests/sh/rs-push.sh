@@ -6,7 +6,7 @@
 # refs and status of the work repo and of its remotes, the lock, the temp folders, and what the fake curl was asked (its
 # arguments, the header's and the body's bytes) are compared. kit-rs built here (or $KIT_RS); no cargo: skipped.
 # Bash's side is kept in tests/gold/rs-push/ (lib.sh's gold, #357), not run: KIT_GOLD=update makes it again (unix/kit changed
-# since: red); the day in a branch's name kept as @DAY@.
+# since: a NOTE); the day in a branch's name kept as @DAY@.
 RSD="$HERE/../rs"
 REV=$(cat "$HERE/../unix/.rev" 2>/dev/null || git -C "$HERE/.." rev-parse HEAD)
 if [ -n "${KIT_RS:-}" ] && [ -x "$KIT_RS" ]; then RS=$KIT_RS

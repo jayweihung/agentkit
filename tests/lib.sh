@@ -80,7 +80,8 @@ finish() { gold_end; if [ -n "${KIT_RS_CHECK:-}" ] && [ -n "${KIT_RS_CHECK_LOG:-
 # counted as TAG). bash is frozen (#291), so what it printed is kept in tests/gold/<section>/<OS>.txt (FUNC.N: the N-th call;
 # this run's T, kit's folder, this machine's name, the user, kit's version and what the section adds to GSUB written @NAME@)
 # and read back: bash not run. KIT_GOLD=update: bash run and compared as before, its output kept there with unix/*'s sha256
-# (<OS>-kit.txt); KIT_GOLD=live, or no gold for this OS: bash run, nothing kept. unix/kit or its awk changed since: red (gold_end).
+# (<OS>-kit.txt); KIT_GOLD=live, or no gold for this OS: bash run, nothing kept. unix/kit or its awk changed since: a NOTE
+# (gold_end), not a failure: what kit-rs took over no longer follows bash.
 GOLD_DIR="$HERE/gold/$(basename "$0" .sh)"; GOS=$(uname -s); GT="$T.gold"; trap 'rm -rf "$T" "$GT"' EXIT   # (GT: not in T, which kit check reads)
 case ${KIT_GOLD:-} in update|live) GOLD=$KIT_GOLD;; *) GOLD=live; [ ! -f "$GOLD_DIR/$GOS-kit.txt" ] || GOLD=read;; esac
 GSUB=(KIT "$(cd "$HERE/.." && pwd)" T "$T" TB "${T##*/}" H "$(hostname -s 2>/dev/null || uname -n)" U "$(id -un)" VER "$(cat "$HERE/../VERSION" 2>/dev/null)")
@@ -113,7 +114,7 @@ gold_end() { local s; s=$(cd "$HERE/../unix" && { sha256sum kit json.awk yaml.aw
     case $GOLD in
         update) [ -n "$(ls "$GT/new" 2>/dev/null)" ] || return 0; mkdir -p "$GOLD_DIR" && gold_pl pack "$GT/new" > "$GOLD_DIR/$GOS.txt" && printf '%s\n' "$s" > "$GOLD_DIR/$GOS-kit.txt" &&
             echo "kit: bash's output kept in ${GOLD_DIR#"$HERE/"}/$GOS.txt ($(ls "$GT/new" | wc -l | tr -d ' ') steps)";;
-        read) GOLDSHA=$s; check "unix/kit and its awk as when bash's output was kept (${GOLD_DIR#"$HERE/"}/$GOS-kit.txt; changed: KIT_GOLD=update tests/run.sh $(basename "$0" .sh) on $GOS makes it again, commit it)" '[ "$GOLDSHA" = "$(cat "$GOLD_DIR/$GOS-kit.txt")" ]';;
+        read) [ "$s" = "$(cat "$GOLD_DIR/$GOS-kit.txt")" ] || echo "NOTE: ${GOLD_DIR#"$HERE/"}/$GOS.txt was made by another unix/kit (its sha256 in $GOS-kit.txt); bash's output for what kit-rs took over is not followed any more, KIT_GOLD=update tests/run.sh $(basename "$0" .sh) on $GOS makes it again";;
     esac; }
 
 # the kit task sections (tests/sh/task.sh, task2.sh … task12.sh): each starts from this, on cards of its own, so they run at

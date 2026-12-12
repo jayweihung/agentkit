@@ -5,9 +5,10 @@
 # zones over cards with every kind of line and bad ones. kit task and kit pending have no bash any more: what bash printed for
 # them here is kept in tests/sh/rs-gold.txt (a sha256 each), kit-rs checked against that.
 # Bash alone (KIT_RS=off) is not run here any more (#357): what it printed and left (out, err, exit code, its files: gtree) is
-# kept in tests/gold/rs/<OS>.txt (lib.sh's gold), kit-rs compared with that, the same steps as before. So a change to bash no
-# longer turns this red by itself: unix/kit or its awk changed since the gold was made is red (lib.sh's gold_end), and then
-# KIT_GOLD=update tests/run.sh rs (on Linux: bash run again, compared, kept) makes it again; commit tests/gold/rs. No gold for
+# kept in tests/gold/rs/<OS>.txt (lib.sh's gold), kit-rs compared with that, the same steps as before. A change to bash no
+# longer reaches this: what kit-rs took over does not follow bash any more. unix/kit or its awk changed since the gold was
+# made: a NOTE only (lib.sh's gold_end); KIT_GOLD=update tests/run.sh rs (on Linux: bash run again, compared, kept) makes it
+# again, commit tests/gold/rs. No gold for
 # this OS (the Mac), or KIT_GOLD=live: bash run as before. unix/kit's own switch (no kit-rs of this commit, KIT_RS_CHECK, a
 # kit-rs that says 3 and bash does it) is still run, bash and all.
 RSD="$HERE/../rs"
