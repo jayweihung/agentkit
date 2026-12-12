@@ -1947,8 +1947,10 @@ pub fn codex_guard_main() -> i32 {
     let ok_json = crate::json::Doc::parse(&inp).is_ok();
     let tool = if ok_json { str_of(b"tool_name", &inp) } else { B::new() };
     let raw = crate::hook::json_at(&inp, &[b"tool_input", b"command"]);
-    let unread: Option<&str> = if !ok_json {
-        Some(if inp.is_empty() { "空的" } else { "不是 JSON" })
+    let unread: Option<&str> = if inp.iter().all(|c| c.is_ascii_whitespace()) {
+        Some("空的") // (json.rs takes nothing for a document)
+    } else if !ok_json {
+        Some("不是 JSON")
     } else if tool.is_empty() {
         Some("沒有 tool_name")
     } else if tool != b"Bash" && tool != b"apply_patch" {

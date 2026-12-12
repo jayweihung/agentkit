@@ -211,12 +211,12 @@ check "codex-guard: tools.deny a piece at a time (git push after &&), Write: no 
 # tool_input.command missing, not a string or empty: said no to, why written; another tool: let through; a machine surely without
 # tools.only and tools.deny: let through all the same (rules that cannot be read: no, as always)
 cgr() { printf '%s' "$2" | ( export AGENTKIT_CONFIG="$1" HOME="$1/home" KIT_RS="$F/kit-rs" HC_TERMINAL_ID=t7; unset KIT_CODEX_ONLY KIT_CODEX_DENY; "$F/kit-rs" codex-guard 2>&1 ); }
-mkdir -p "$T/cg0/home"; cgn=0; cgbad=""
+mkdir -p "$T/cg0/home" "$T/cg1/home" "$T/cg1/ctx"; printf 'Bash(git push:*)\n' > "$T/cg1/ctx/required-deny.txt"; cgn=0; cgbad=""   # (cg1: a rule; cg0: none)
 for x in '不是 JSON|not json' '空的|' '沒有 tool_name|{"tool_input":{"command":"ls"}}' '沒有 tool_input.command|{"tool_name":"Bash","tool_input":{}}' \
     'tool_input.command 不是字串|{"tool_name":"Bash","tool_input":{"command":5}}' 'tool_input.command 是空的|{"tool_name":"apply_patch","tool_input":{"command":""}}'; do
-    o=$(cgr "$T/sr" "${x#*|}"); [ "$o" = "{\"hookSpecificOutput\": {\"hookEventName\": \"PreToolUse\", \"permissionDecision\": \"deny\", \"permissionDecisionReason\": \"kit: codex-guard 讀不懂 Codex 送來的內容（${x%%|*}），不讓它執行\"}}" ] && cgn=$((cgn + 1)) || cgbad="$cgbad [${x%%|*}: $o]"
+    o=$(cgr "$T/cg1" "${x#*|}"); [ "$o" = "{\"hookSpecificOutput\": {\"hookEventName\": \"PreToolUse\", \"permissionDecision\": \"deny\", \"permissionDecisionReason\": \"kit: codex-guard 讀不懂 Codex 送來的內容（${x%%|*}），不讓它執行\"}}" ] && cgn=$((cgn + 1)) || cgbad="$cgbad [${x%%|*}: $o]"
 done
-cg2=$(cgr "$T/sr" '{"tool_name":"Read","tool_input":{"path":"x"}}'); cg3=$(cgr "$T/cg0" 'not json'); cg4=$(cgr "$T/sr" '{"tool_name":"Bash","tool_input":{"command":"git status"}}')
+cg2=$(cgr "$T/cg1" '{"tool_name":"Read","tool_input":{"path":"x"}}'); cg3=$(cgr "$T/cg0" 'not json'); cg4=$(cgr "$T/cg1" '{"tool_name":"Bash","tool_input":{"command":"git status"}}')
 check "codex-guard: JSON broken, empty, no tool_name, command missing, not a string, empty: denied as 讀不懂 (each, the reason as it is); Read: let through; no rules here: not JSON let through; git status: not denied" '[ $cgn = 6 ] && [ -z "$cgbad" ] && [ -z "$cg2" ] && [ -z "$cg3" ] && ! echo "$cg4" | grep -q "\"deny\""'
 check "subagent-hook: the action waiting on that sub-agent met" 'grep -q "	met	" "$T/sr/notes/tasks/1.tsv"'
 check "subagent-hook: a sub-agent waiting for its own background work (no handback, a command not done): progress, its wait not met; handed back, or nothing still running: met (#152 action 70)" 'grep -q "	prog	.*	1|paused$" "$T/sr/notes/tasks/4.tsv" && ! grep -q "	met	.*	1|" "$T/sr/notes/tasks/4.tsv" && grep -q "	met	.*	2|done$" "$T/sr/notes/tasks/4.tsv" && grep -q "	met	.*	3|done$" "$T/sr/notes/tasks/4.tsv" && grep -q "	met	.*	4|done$" "$T/sr/notes/tasks/4.tsv" && grep -q "	on	subagent-p1	paused	" "$T/sr/notes/tasks/events.tsv"'
