@@ -1,7 +1,7 @@
-//! kit office patrol's parts that write (#291): unix/kit's cmd_office patrol hands each one over (rs_did) with what it worked
-//! out on stdin, and does it itself when kit-rs says 3 (nothing written or said). The same lines, files, hc messages and words
-//! as its bash: the times waited for (timeup), split_close, split_due late, the repeats, rca_check, boss_take, held_nudge, the
-//! channel questions no one answered (chan_cards patrol) and the nudges.
+//! kit office patrol (#291), all of it (patrol_main; unix/kit hands it over at its top, its bash went): the same lines, files,
+//! hc messages and words as its bash had: the times waited for (timeup), split_close, split_due late, the repeats, rca_check, boss_take, held_nudge, the
+//! channel questions no one answered (chan_cards patrol) and the nudges. (Windows: kit.ps1 does its own patrol, none of it used)
+#![cfg_attr(windows, allow(dead_code))]
 
 use super::*;
 use crate::awk;
@@ -60,30 +60,6 @@ fn num_env(k: &str, d: i64) -> i64 {
     }
 }
 
-/// kit-rs office part NAME [ARGS] (unix/kit's rs_did): its exit code; 3: not done here, nothing written or said
-pub fn part_main(args: &[B]) -> i32 {
-    let conf = match std::env::var_os("AGENTKIT_CONFIG").filter(|v| !v.is_empty()) {
-        Some(v) => PathBuf::from(v),
-        None => PathBuf::from(std::env::var_os("HOME").unwrap_or_default()).join(".config/agentkit"),
-    };
-    let sh = Sh::new(conf);
-    let mut r = Run::new(&sh, !env("QUIET").is_empty(), false);
-    // (a read, split_due's own tabs: no tab of this one asked; rs_part gives no parent's)
-    if !matches!(args.first().map(|x| x.as_slice()), Some(b"chan-scan" | b"split-late")) && r.here_tab().is_err() {
-        return fallback("patrol-tab");
-    }
-    let a1 = args.get(1).map(|x| x.as_slice()).unwrap_or(b"");
-    let c = part(&sh, &mut r, args.first().map(|x| x.as_slice()).unwrap_or(b""), a1, None);
-    // the parts bash runs in its own shell (not a pipe's subshell): what hc_has, tell_send learned goes back to it (KIT_RS_HC, rs_did)
-    if matches!(args.first().map(|x| x.as_slice()), Some(b"held" | b"pend-howto" | b"pend-expire" | b"pend-autocheck" | b"start-stuck" | b"start-limit" | b"review-fallback" | b"event-close" | b"repeat")) {
-        if let Some(f) = std::env::var_os("KIT_RS_HC").filter(|v| !v.is_empty()) {
-            let (h, t) = sh.hc_learned();
-            let _ = std::fs::write(f, format!("{h}\n{t}\n"));
-        }
-    }
-    c
-}
-
 /// pend_expire >/dev/null 2>&1 (kit office mine's): the questions with a --default whose time came answered with it, nothing
 /// said; kit-rs pending answer itself (direct: no unix/kit asked, rs_try gives none)
 pub fn pend_expire_quiet(sh: &Sh) {
@@ -109,7 +85,7 @@ fn pend_expire(sh: &Sh, r: &Run, direct: bool) -> i32 {
     0
 }
 
-/// a part (rs_did's NAME): what bash hands it on stdin is INP (none: read stdin)
+/// a part of kit office patrol (bash's rs_did NAME, when it had its patrol): what it works on is INP (none: read stdin)
 fn part<'a>(sh: &'a Sh, r: &mut Run<'a>, name: &[u8], a1: &[u8], inp: Option<&[u8]>) -> i32 {
     let stdin_all = || inp.map(|x| x.to_vec()).unwrap_or_else(stdin_all);
     match Some(name) {
@@ -258,21 +234,34 @@ pub fn patrol_main(_: &[B]) -> i32 {
     fallback("office-usage")
 }
 #[cfg(unix)]
-/// kit office patrol [--nudge] [--idle MIN] [--json] (unix/kit's cmd_office patrol, all of it, handed over first): 3: not done
-/// (words it does not take, metrics' sources read in bash's own way), nothing written or said
+/// kit office patrol [--nudge] [--idle MIN] [--json] (unix/kit's cmd_office patrol, all of it, handed over first; its usage too)
 pub fn patrol_main(args: &[B]) -> i32 {
     let (mut json, mut nudge, mut idle) = (false, false, 120i64);
     json |= args.iter().take_while(|a| *a != b"--").any(|a| a == b"--json");
+    let pusage = |m: &[u8]| {
+        put(true, &bb!("kit: ", m, "\n"));
+        if json {
+            put(false, &bb!("{\"error\": {\"code\": \"usage\", \"message\": ", json_s(m), "}}\n"));
+        }
+        1
+    };
     let mut i = 0;
     while i < args.len() {
         match args[i].as_slice() {
             b"--json" => {}
             b"--nudge" => nudge = true,
-            b"--idle" if i + 1 < args.len() && digits(&args[i + 1]) && args[i + 1].len() <= 6 => {
+            b"--idle" if i + 1 < args.len() => {
                 i += 1;
-                idle = n10(&args[i]);
+                let v = &args[i];
+                if v.is_empty() || !digits(v) {
+                    return pusage(&bb!("--idle 只能是數字（分鐘）：", v));
+                }
+                if v.len() > 6 {
+                    return pusage(&bb!("--idle 太大：", v));
+                }
+                idle = n10(v);
             }
-            _ => return fallback("office-usage"),
+            _ => return pusage(crate::office::OUSE.as_bytes()),
         }
         i += 1;
     }
@@ -318,14 +307,7 @@ pub fn patrol_main(args: &[B]) -> i32 {
         sh.hc_restore(h);
         c
     };
-    if let Err(c) = super::metrics::metrics_take(&mut mk(quiet)) {
-        if fd3 >= 0 {
-            unsafe {
-                dup2(fd3, 1);
-            }
-        }
-        return fallback(c);
-    }
+    super::metrics::metrics_take(&mut mk(quiet));
     let pend = || {
         for x in [&b"pend-expire"[..], b"pend-autocheck", b"pend-howto"] {
             run(x, b"", None, quiet);

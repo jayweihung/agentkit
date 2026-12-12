@@ -20,26 +20,30 @@ pub(crate) fn metric_label(m: &str) -> &'static str {
     }
 }
 
-/// metric_target of each metric: kit.yaml's targets: METRIC: N (the first source with one; 1 to 100), else 90. None: a source
-/// or kit.yaml bash reads in its own way (its errors said each time it reads)
-pub(crate) fn metric_targets() -> Option<Vec<i64>> {
+/// metric_target of each metric: kit.yaml's targets: METRIC: N (the first source with one; 1 to 100), else 90. A yaml error
+/// in machine.yaml or a source's kit.yaml: said each time bash reads it (each metric, each source), on stderr. shortcut: an
+/// empty source line ends the list there (bash's cd "": the folder it runs in)
+pub(crate) fn metric_targets() -> Vec<i64> {
     let mut ck = crate::check::Ck::from_env();
-    let ds = ck.src_dirs_pub().ok()?;
     let mut v = Vec::new();
     for m in METRICS {
-        let mut x = B::new();
-        'd: for d in &ds {
+        let ds = ck.src_dirs_pub().unwrap_or_default();
+        let mut x: Option<B> = None;
+        for d in &ds {
             for l in ck.yget(&bb!(d, "/kit.yaml"), format!("targets.{m}").as_bytes()) {
-                if l.iter().any(|c| !c.is_ascii_whitespace()) {
-                    x = l;
-                    break 'd;
+                if x.is_none() && l.iter().any(|c| !c.is_ascii_whitespace()) {
+                    x = Some(l);
                 }
             }
         }
+        let x = x.unwrap_or_default();
         let ok = matches!(x.len(), 1 | 2) && x[0] != b'0' && digits(&x) || x == b"100";
         v.push(if ok { n10(&x) } else { 90 });
     }
-    ck.err.is_empty().then_some(v)
+    if !ck.err.is_empty() {
+        put(true, &ck.err);
+    }
+    v
 }
 
 /// metric_day : (MDAY yesterday, MB today's midnight) as bash's date gives them
@@ -65,7 +69,7 @@ fn task_ids(td: &std::path::Path) -> Vec<B> {
 /// TAB own TAB auto TAB deny" each tab's hc messages yesterday (office-sends.tsv)
 fn metric_raw(sh: &Sh, mday: &[u8], mb: i64) -> B {
     let mut all = B::new();
-    for (_, d) in commit_repos(sh).unwrap_or_default() {
+    for (_, d) in commit_repos(sh) {
         let today = date(&["+%Y-%m-%d"]).unwrap_or_default();
         let o = Command::new("git")
             .arg("-C")
@@ -301,26 +305,25 @@ fn unlock(f: &std::path::Path) {
     let _ = std::fs::remove_dir(format!("{}.lock", f.display()));
 }
 
-/// metrics_take (the cards' machine, once a day): yesterday's numbers into office-metrics.tsv, then metric_mend. Err: a code to
-/// fall back on, nothing written yet
-pub(crate) fn metrics_take(r: &mut Run) -> Result<(), &'static str> {
+/// metrics_take (the cards' machine, once a day): yesterday's numbers into office-metrics.tsv, then metric_mend
+pub(crate) fn metrics_take(r: &mut Run) {
     let sh = r.sh;
     let f = sh.conf.join("office-metrics.tsv");
     if !sh.office_get("tasks").is_empty() || task_ids(&r.td).is_empty() {
-        return Ok(());
+        return;
     }
     let (mday, mb) = metric_day();
     if mday.is_empty() {
-        return Ok(());
+        return;
     }
     let old = std::fs::read(&f).unwrap_or_default();
     if lines(&old).any(|l| l.split(|&c| c == b'\t').next() == Some(&mday[..])) {
-        return Ok(());
+        return;
     }
     let it = sh.office_get("improve_task");
-    let tg = if digits(&it) && it.len() <= 9 { Some(metric_targets().ok_or("metrics-odd")?) } else { None };
+    let tg = if digits(&it) && it.len() <= 9 { Some(metric_targets()) } else { None };
     if !lock(&f) {
-        return Ok(());
+        return;
     }
     let me = sh.this_machine();
     let mut items = B::new();
@@ -369,7 +372,6 @@ pub(crate) fn metrics_take(r: &mut Run) -> Result<(), &'static str> {
     if let Some(tg) = tg {
         metric_mend(r, &tg);
     }
-    Ok(())
 }
 
 /// metric_mend : under target the last 2 days measured: an action on improve_task='s card (for improve_agent=), when none for that
@@ -636,8 +638,8 @@ pub(crate) fn goals_check(r: &mut Run) {
 
 /// commit_repos : (name, folder) of each channel repo (kit channel's repos=) found here (~/NAME, ~/src/NAME, ~/code/NAME, ~/git/NAME,
 /// ~/projects/NAME). The cards on another machine (tasks=): its channels, asked once a day ($KIT_CONF/cache/chan-repos, kit
-/// channel list --json through unix/kit); None: no unix/kit to ask it (KIT_RS_SH)
-pub(crate) fn commit_repos(sh: &Sh) -> Option<Vec<(B, B)>> {
+/// channel list --json through unix/kit, KIT_RS_SH; none: this kit-rs's own)
+pub(crate) fn commit_repos(sh: &Sh) -> Vec<(B, B)> {
     let home = std::env::var_os("HOME").map(|v| v.into_encoded_bytes()).unwrap_or_default();
     let mut ls: Vec<B> = Vec::new();
     if sh.office_get("tasks").is_empty() || !env("KIT_TASKS_HERE").is_empty() {
@@ -649,12 +651,9 @@ pub(crate) fn commit_repos(sh: &Sh) -> Option<Vec<(B, B)>> {
         let f = sh.conf.join("cache/chan-repos");
         let fresh = f.metadata().and_then(|m| m.modified()).ok().and_then(|t| t.elapsed().ok()).is_some_and(|d| d.as_secs() < 1440 * 60);
         if !fresh {
-            let k = env("KIT_RS_SH");
-            if k.is_empty() {
-                return None;
-            }
+            let k = std::env::var_os("KIT_RS_SH").filter(|v| !v.is_empty()).map(PathBuf::from).or_else(|| std::env::current_exe().ok()).unwrap_or_default();
             let _ = std::fs::create_dir_all(sh.conf.join("cache"));
-            let o = Command::new(p(&k)).args(["channel", "list", "--json"]).stdin(Stdio::null()).stderr(Stdio::null()).output().map(|o| o.stdout).unwrap_or_default();
+            let o = Command::new(&k).args(["channel", "list", "--json"]).stdin(Stdio::null()).stderr(Stdio::null()).output().map(|o| o.stdout).unwrap_or_default();
             let mut w = B::new();
             let mut i = 0;
             while let Some(j) = index_of(&o[i..], b"\"repos\": [") {
@@ -693,17 +692,16 @@ pub(crate) fn commit_repos(sh: &Sh) -> Option<Vec<(B, B)>> {
             }
         }
     }
-    Some(v)
+    v
 }
 
 /// kit office metrics --raw : this machine's part of yesterday (metric_raw; asked by the cards' machine)
-pub(crate) fn metric_raw_here(sh: &Sh) -> R<B> {
+pub(crate) fn metric_raw_here(sh: &Sh) -> B {
     let (mday, mb) = metric_day();
     if mday.is_empty() {
-        return Ok(B::new());
+        return B::new();
     }
-    commit_repos(sh).ok_or(Stop::Bail("metrics-odd"))?;
-    Ok(metric_raw(sh, &mday, mb))
+    metric_raw(sh, &mday, mb)
 }
 
 /// awk's FIELD < V, FIELD >= V (a field that looks like a number: as numbers; else as strings)
@@ -728,11 +726,11 @@ fn qm(x: &[u8]) -> B {
 }
 
 /// metrics_show text|json|line DAYS : office-metrics.tsv for people, as JSON, or the morning report's line (yesterday's); its
-/// new line at the end gone. Bail: kit.yaml's targets bash reads in its own way
+/// new line at the end gone
 pub(crate) fn metrics_show(r: &Run, mode: &str, days: i64) -> R<B> {
     let d = std::fs::read(r.sh.conf.join("office-metrics.tsv")).unwrap_or_default();
     let (yd, _) = metric_day();
-    let tg = metric_targets().ok_or(Stop::Bail("metrics-odd"))?;
+    let tg = metric_targets();
     struct Row {
         y: B,
         a: B,

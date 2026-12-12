@@ -1,6 +1,6 @@
 //! kit office say, report, metrics (#291): unix/kit's cmd_office for them, the same lines, files, hc messages and words. The
 //! cards on another machine (tasks=): kit office there (task_far), as bash forwards it. Not done here (3, nothing written or
-//! said): a report's text bash reads in its own way, metrics' sources bash reads in its own way.
+//! said): a report's text bash reads in its own way.
 
 use super::*;
 use crate::awk;
@@ -363,9 +363,6 @@ fn report(r: &mut Run, w: &[u8], fl: Option<B>) -> R<()> {
         if w.len() > REPORT_MAX {
             return die("too-long", bb!("早報太長（最多 ", n(REPORT_MAX), " bytes）"));
         }
-        if r.json {
-            super::metrics::metrics_take(r).map_err(Stop::Bail)?; // (before it is written: 3 then, nothing written)
-        }
         let _ = std::fs::create_dir_all(&r.td);
         r.here_tab()?;
         let tmp = r.td.join("report.txt.tmp");
@@ -377,9 +374,8 @@ fn report(r: &mut Run, w: &[u8], fl: Option<B>) -> R<()> {
             r.say("早報記下了（kit office report 看）".as_bytes().to_vec());
             return Ok(());
         }
-    } else {
-        super::metrics::metrics_take(r).map_err(Stop::Bail)?;
     }
+    super::metrics::metrics_take(r);
     let k = super::metrics::metrics_show(r, "line", 7)?;
     let x = commit_rate(r);
     let j = split_rate(r);
@@ -492,7 +488,7 @@ fn commit_rate(r: &Run) -> B {
         let _ = std::fs::create_dir_all(&r.td);
         let mut o = B::new();
         let mut seen: Vec<B> = Vec::new();
-        for (rp, d) in super::metrics::commit_repos(r.sh).unwrap_or_default() {
+        for (rp, d) in super::metrics::commit_repos(r.sh) {
             let g = Command::new("git")
                 .arg("-C")
                 .arg(p(&d))
@@ -629,10 +625,10 @@ fn drop_list(r: &Run) -> B {
 
 fn metrics(r: &mut Run, days: i64, raw: bool) -> R<()> {
     if raw {
-        put(r.json, &super::metrics::metric_raw_here(r.sh)?); // (--json: bash's json_mode has its stdout on stderr)
+        put(r.json, &super::metrics::metric_raw_here(r.sh)); // (--json: bash's json_mode has its stdout on stderr)
         return Ok(());
     }
-    super::metrics::metrics_take(r).map_err(Stop::Bail)?;
+    super::metrics::metrics_take(r);
     if r.json {
         let x = super::metrics::metrics_show(r, "json", days)?;
         let x = x.strip_suffix(b"}").unwrap_or(&x);
