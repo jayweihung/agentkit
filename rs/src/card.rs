@@ -99,6 +99,7 @@ pub struct Card {
     ve: B,
     wy: B,
     bd: B,
+    lvl: B, // its level (#300, #355): 緊急 優先 一般 不急; none: 一般
     pv: bool,
     ls: B,
     last: usize,
@@ -403,6 +404,7 @@ impl Card {
             ve: B::new(),
             wy: B::new(),
             bd: B::new(),
+            lvl: B::new(),
             pv: false,
             ls: B::new(),
             last: 0,
@@ -481,6 +483,7 @@ impl Card {
                 b"verify" => self.ve = x.to_vec(),
                 b"why" => self.wy = x.to_vec(),
                 b"bounds" => self.bd = x.to_vec(),
+                b"level" => self.lvl = x.to_vec(),
                 b"private" => self.pv = x == b"1",
                 b"goalcard" => self.gc = x.to_vec(),
                 b"sent" => self.hs = [tk(x, 1), tk(x, 2), tk(x, 5)],
@@ -1154,6 +1157,15 @@ impl Card {
         (c.now - b >= 7200.0).then(|| cat(&[&self.id, b"\x1f", &cc(&cat(&["自動收：行動都做完 2 小時，".as_bytes(), &x]), 95)]))
     }
 
+    /// its level (kit task set N level, kit task new --level; #300, #355): 緊急, 優先, 一般 (none set) or 不急
+    pub fn level(&self) -> &[u8] {
+        if self.lvl.is_empty() { "一般".as_bytes() } else { &self.lvl }
+    }
+    /// (its title, done)
+    pub fn title_done(&self) -> (&[u8], bool) {
+        (&self.ti, self.st == b"done")
+    }
+
     /// TASK_AWK's chan (kit channel list): its channel and state, done cards too; a card with no new line: none.
     pub fn chan(&self) -> Option<(&[u8], &[u8])> {
         (!self.lines.is_empty() && !self.since.is_empty()).then(|| (&self.ch[..], &self.st[..]))
@@ -1766,6 +1778,10 @@ impl Card {
         qn(&mut o, &self.ch);
         s(&mut o, ", \"state\": ");
         q(&mut o, &self.st);
+        if mode != Mode::Status {
+            s(&mut o, ", \"level\": "); // (kit task list --json, show --json; kit status --json's tasks: as kit.ps1's, none)
+            q(&mut o, self.level());
+        }
         s(&mut o, ", \"agents\": [");
         o.extend_from_slice(&ags);
         s(&mut o, "], \"tabs\": [");
@@ -2213,4 +2229,21 @@ mod t {
         assert!(sc(b"home/t2", b"t2"));
         assert!(!sc(b"hometo2", b"t2"));
     }
+}
+
+/// the levels (#300, #355), first to last: the order kit task list, stopcheck, the Stop hook and the patrol take cards in
+pub const LEVELS: [&str; 4] = ["緊急", "優先", "一般", "不急"];
+/// a level's place in LEVELS (none or another word: 一般's)
+pub fn level_rank(l: &[u8]) -> usize {
+    LEVELS.iter().position(|x| x.as_bytes() == l).unwrap_or(2)
+}
+/// a card file's level, read from its lines (the last kit task set N level): its place in LEVELS
+pub fn level_of(data: &[u8]) -> usize {
+    let mut r = 2;
+    for l in data.split(|&c| c == b'\n') {
+        if let Some(x) = Line::parse(l).filter(|x| x.k == b"set" && x.e == b"level") {
+            r = level_rank(&x.x);
+        }
+    }
+    r
 }

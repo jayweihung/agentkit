@@ -854,6 +854,9 @@ impl<'a> Run<'a> {
                 let nm = office_cut(&bb!(t0, " 紅：", first7(&wkey), if note.is_empty() { B::new() } else { bb!(" ", note) }), 80);
                 self.task_make(&nm, &ec)?;
                 self.add(b"set", &bb!(kd, ":", wkey), b"event", None, b"")?;
+                if kd == b"ci" || kd == b"deploy" {
+                    self.add(b"set", "緊急".as_bytes(), b"level", None, b"")?; // (#305 ③: a red that holds up going live)
+                }
                 if !pn.is_empty() {
                     self.add(b"set", &bb!("pr:", pn), b"event", None, b"")?;
                 }

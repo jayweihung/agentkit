@@ -101,7 +101,7 @@ printf '%s' '{"terminals":[]}' > "$FHC/ls.json"; PATH="$FHC:$PATH" ok patrol >/d
 check "office patrol: agents out of Claude usage (hc: error, msg …limit · resets …): one question naming them and when it resets, with how to switch the account; gone when none is left (#236)" 'echo "$sM" | grep -q "要你知道：t6f、far9/t18 的 Claude 用完額度停了（Dec 10, 10pm (Asia/Taipei)）" && echo "$sM" | grep -q "/login" && ! echo "$sM" | grep -q "t7" && [ -z "$sN" ]'
 e1=$(ok patrol --idle x --json 2>/dev/null); r1=$?; e2=$(ok patrol extra 2>&1); r2=$?; e3=$(ok patrol --idle 2>&1); r3=$?; e4=$(ok patrol --idle 1234567 2>&1); r4=$?
 check "office patrol: --idle not digits, too big, missing; a word: refused" '[ $r1 -ne 0 ] && printf "%s" "$e1" | mj /dev/stdin "assert d[\"error\"][\"code\"]==\"usage\"" && [ $r2 -ne 0 ] && [ $r3 -ne 0 ] && [ $r4 -ne 0 ]'
-check "api: 1.68; help has kit office" '[ "$(kit api)" = 1.68 ] && kit help 2>&1 | grep -q "^  kit office say " && kit help 2>&1 | grep -q "^  kit office patrol "'
+check "api: 1.69; help has kit office" '[ "$(kit api)" = 1.69 ] && kit help 2>&1 | grep -q "^  kit office say " && kit help 2>&1 | grep -q "^  kit office patrol "'
 if [ -n "$PWSH" ]; then
     for c in "patrol" "patrol --json" "patrol --idle 1 --json" "patrol --idle 600" "patrol --idle x --json" "patrol extra" "say --json" "say x --channel Bad --json"; do
         # shellcheck disable=SC2086

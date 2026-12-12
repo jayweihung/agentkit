@@ -141,7 +141,7 @@ if [ -n "$PWSH" ]; then
     tp done "$u" "好" --proof "PS 看過 #1" >/dev/null 2>&1; a3=$(tk show "$u" --json 2>/dev/null); b3=$(tp show "$u" --json 2>/dev/null)
     check "kit.ps1 --proof, task goal, stopcheck, patrol goal_overdue: the same" '[ $pr -ne 0 ] && case $pe in *"標做完要附驗證"*) true;; *) false;; esac && [ "$pg" = "任務 #$u 的目標卡：負責 dev61，期限 2026-01-02 03:04，完成條件 PS 完成" ] &&
         [ -n "$a" ] && same "$a" "$b" && same "$a2" "$b2" && same "$c" "$d" && printf "%s" "$c" | grep -q "\"kind\": \"goal\"" && same "$pa" "$pb" && printf "%s" "$pa" | grep -q goal_overdue &&
-        [ "$a3" = "$b3" ] && printf "%s" "$a3" | mj /dev/stdin "assert d[\"proof\"]==\"PS 看過 #1\" and d[\"acts\"][0][\"proof\"]==\"PS 驗過 #1\", d"'
+        same "$a3" "$b3" && printf "%s" "$a3" | mj /dev/stdin "assert d[\"proof\"]==\"PS 看過 #1\" and d[\"acts\"][0][\"proof\"]==\"PS 驗過 #1\", d"'
 fi
 # ---------- --proof evidence: a commit (its CI here: red, still running; one green: enough), #N, a URL or machine:/path (form only), a file here (it has to be
 # there); short of it: 提醒 on stderr, the done goes on (one day of warnings first: t6f, t18) (kit 0.32.9) ----------

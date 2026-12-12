@@ -52,6 +52,7 @@ pub fn main(args: &[B]) -> i32 {
     // (the Stop hook does not block on them), for a program that wakes this tab (setup 538); none: no "asked" at all
     let ask = json && !hook && std::env::var_os("KIT_RS_AS_BASH").is_none_or(|v| v.is_empty());
     let mut asked = B::new();
+    let mut rank: Vec<(B, usize)> = Vec::new(); // each card's level (#300, #355): what is left, 緊急 first
     if far {
         // the cards on another machine: its stopcheck lines for this tab, read back (task_far)
         match crate::task_w::far::far_stopcheck(&sh, json) {
@@ -68,6 +69,7 @@ pub fn main(args: &[B]) -> i32 {
         let m = if ask { sh.this_machine() } else { B::new() };
         for (n, d) in kit.task_files() {
             let cd = Card::from_bytes(&n, &d);
+            rank.push((n.clone(), crate::card::level_rank(cd.level())));
             out.extend(cd.left(&c, &h, false));
             for l in if ask { cd.asked(&h, &m) } else { Vec::new() } {
                 let f: Vec<&[u8]> = l.splitn(4, |&c| c == US).collect();
@@ -82,7 +84,7 @@ pub fn main(args: &[B]) -> i32 {
         crate::task_w::meet::split_close(&sh, &out); // (split work no one answered in ten minutes: closed, not left)
     }
     // what is left, for people (x: the ones whose wait came first) and as JSON (a); k: tab.tsv's stopcheck
-    let (mut a, mut k, mut x, mut xm) = (B::new(), B::new(), Vec::<B>::new(), Vec::<B>::new());
+    let (mut a, mut k, mut xm) = (B::new(), B::new(), Vec::<(usize, u8, B)>::new());
     for l in &out {
         let f: Vec<&[u8]> = l.splitn(5, |&c| c == US).collect();
         let g = |i: usize| f.get(i).copied().unwrap_or(b"");
@@ -121,14 +123,15 @@ pub fn main(args: &[B]) -> i32 {
         }
         k.extend_from_slice(&cat(&[j, b":", t, b":", ag]));
         let came = t == b"act" && ((sfx.starts_with("（等的 ".as_bytes()) && index_of(&sfx["（等的 ".len()..], " 到了".as_bytes()).is_some()) || sfx == "（等的時間到了）".as_bytes());
+        let r = rank.iter().find(|x| x.0 == j).map_or(2, |x| x.1);
         if came {
-            xm.push(cat(&["先做（等的到了）：".as_bytes(), &w2]));
+            xm.push((r, 0, cat(&["先做（等的到了）：".as_bytes(), &w2])));
         } else {
-            x.push(w2);
+            xm.push((r, 1, w2));
         }
     }
-    xm.extend(x);
-    let x = xm;
+    xm.sort_by_key(|e| (e.0, e.1)); // (緊急 → 優先 → 一般 → 不急; in each, what came first; then as the cards are)
+    let x: Vec<B> = xm.into_iter().map(|e| e.2).collect();
     if !hook {
         if json {
             let ak = if asked.is_empty() { B::new() } else { cat(&[b", \"asked\": [", &asked, b"]"]) };

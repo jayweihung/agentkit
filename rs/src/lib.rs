@@ -91,7 +91,7 @@ impl Kit {
         self.conf.join("notes/pending")
     }
 
-    /// task_ids: <N>.tsv (N from 1, no leading 0), newest first; with their bytes.
+    /// task_ids: <N>.tsv (N from 1, no leading 0), by level (緊急 first), the same level newest first; with their bytes.
     pub fn task_files(&self) -> Vec<(B, B)> {
         let d = self.task_dir();
         let mut ids: Vec<B> = match std::fs::read_dir(&d) {
@@ -106,12 +106,15 @@ impl Kit {
             Err(_) => Vec::new(),
         };
         ids.sort_by(|a, b| (b.len(), b).cmp(&(a.len(), a)));
-        ids.into_iter()
+        let mut v: Vec<(B, B)> = ids
+            .into_iter()
             .filter_map(|n| {
                 let p = d.join(format!("{}.tsv", String::from_utf8_lossy(&n)));
                 std::fs::read(p).ok().map(|data| (n, data))
             })
-            .collect()
+            .collect();
+        v.sort_by_key(|(_, d)| card::level_of(d)); // (#300, #355: 緊急 first, 不急 last; the same level newest first, as before)
+        v
     }
 
     pub fn ctx(&self) -> Ctx {

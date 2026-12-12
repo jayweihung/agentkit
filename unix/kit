@@ -87,7 +87,7 @@ esac
 KIT_VERSION=$(cat "$KIT_LIB/VERSION" 2>/dev/null || cat "$KIT_LIB/../VERSION" 2>/dev/null || echo dev)
 # what programs read (kit api): MAJOR.MINOR; MAJOR +1 when something changes incompatibly, MINOR +1 when fields or
 # commands are added. kit.ps1 has the same.
-KIT_API=1.68
+KIT_API=1.69
 # 1: kit task, kit pending are kit-rs's only (#291, no bash for them): kit self-update does not go to such a version unless
 # its kit-rs can be placed (rs_place check), kit stays as it is then
 KIT_NEEDS_RS=1

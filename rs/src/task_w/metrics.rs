@@ -605,6 +605,12 @@ pub(crate) fn goals_check(r: &mut Run) {
             let mut q = Run::new(sh, true, false);
             if q.here_tab().is_ok() && q.task_make(&t, &ch).is_ok() {
                 c = q.tn.clone();
+                // (#305 ③: a goal over its bound 優先, while fewer than three are)
+                let k = crate::Kit::from_env();
+                let busy = k.task_files().iter().filter(|(n, d)| *n != c && { let x = crate::card::Card::from_bytes(n, d); !x.title_done().1 && x.level() == "優先".as_bytes() }).count();
+                if busy < 3 {
+                    let _ = q.add(b"set", "優先".as_bytes(), b"level", None, b"");
+                }
                 let w = bb!(lb, " 連續 2 小時 ≤ ", mx);
                 if r.kit_sub_io(&[b"task", b"goal", &c, b"--owner", &ow, b"--due", b"23:59", b"--when", &w], &[("QUIET", b"1"), ("-JSON_OUT", b"")], false, true, false) != 0 {
                     r.warn(bb!("任務 #", c, " 的目標卡沒設好（負責 ", ow, "）"));

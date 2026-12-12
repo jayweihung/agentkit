@@ -370,6 +370,7 @@ pub struct Run<'a> {
     wy: B,
     ch: B,
     fm: B,
+    lvl: B, // kit task new --level
     w2: B,
     flags: Vec<&'static str>,
     split: B,
@@ -1214,6 +1215,7 @@ impl<'a> Run<'a> {
             wy: B::new(),
             ch: B::new(),
             fm: B::new(),
+            lvl: B::new(),
             w2: B::new(),
             flags: Vec::new(),
             split: B::new(),
@@ -1940,10 +1942,11 @@ impl<'a> Run<'a> {
                         }
                         continue;
                     }
-                    (b"new", b"--channel" | b"--from-msg" | b"--to") => {
+                    (b"new", b"--channel" | b"--from-msg" | b"--to" | b"--level") => {
                         let v = arg(&mut it)?;
                         match x.as_slice() {
                             b"--channel" => self.ch = v,
+                            b"--level" => self.lvl = v,
                             b"--from-msg" => self.fm = v,
                             _ => {
                                 if !self.to.is_empty() {
@@ -3422,6 +3425,40 @@ impl<'a> Run<'a> {
         Ok(())
     }
 
+    /// a card's level (#300, #355): one of 緊急 優先 一般 不急; 緊急 and 優先 only the owner's (no tab) or the supervisor's; 優先 three
+    /// cards at most (not done; CARD itself not counted), the three named when one more is refused
+    fn level_ok(&self, v: &[u8], card: Option<&[u8]>) -> R<()> {
+        if crate::card::LEVELS.iter().all(|x| x.as_bytes() != v) {
+            return die("usage", bb!("等級只能是 緊急、優先、一般、不急：", v));
+        }
+        if crate::card::level_rank(v) >= 2 {
+            return Ok(());
+        }
+        let owner = self.hagent.is_empty() && self.htab.is_empty();
+        let (ob, ok) = self.sh.boss();
+        if !owner && !(ok && self.hagent == ob) {
+            let who = if self.hagent.is_empty() { self.htab.clone() } else { self.hagent.clone() };
+            return die("not_allowed", bb!("只有站長和主管（", ob, "）能設 ", v, "：", who, " 不行；要升級請主管設"));
+        }
+        if v == "優先".as_bytes() {
+            let k = crate::Kit::from_env();
+            let on: Vec<B> = k
+                .task_files()
+                .iter()
+                .filter(|(n, _)| card.is_none_or(|c| c != n.as_slice()))
+                .filter_map(|(n, d)| {
+                    let c = crate::card::Card::from_bytes(n, d);
+                    let (ti, done) = c.title_done();
+                    (!done && c.level() == "優先".as_bytes()).then(|| bb!("#", n, " ", ti))
+                })
+                .collect();
+            if on.len() >= 3 {
+                return die("too_many", bb!("優先同時最多 3 張，現在已經有：", on.join("；".as_bytes()), "。先把其中一張改成一般（kit task set N level 一般）"));
+            }
+        }
+        Ok(())
+    }
+
     // ---------- kit task new, take, set, done ----------
     fn flag(&self, f: &str) -> bool {
         self.flags.contains(&f)
@@ -3444,8 +3481,15 @@ impl<'a> Run<'a> {
         } else {
             Some(self.chan_msg(&ch, &fm)?)
         };
+        let lvl = self.lvl.clone();
+        if !lvl.is_empty() {
+            self.level_ok(&lvl, None)?;
+        }
         let tc = if !ch.is_empty() { ch.clone() } else { self.task_chan() };
         self.task_make(&tx, &tc)?;
+        if !lvl.is_empty() && lvl != "一般".as_bytes() {
+            self.add(b"set", &lvl, b"level", None, b"")?;
+        }
         if let Some(m) = &cm {
             let who = if !m.1.is_empty() { m.1.clone() } else if !m.2.is_empty() { m.2.clone() } else { "使用者".as_bytes().to_vec() };
             let id = n(n10(&fm));
@@ -3708,6 +3752,11 @@ impl<'a> Run<'a> {
             }
             b"title" => self.task_text(&w2, PEND_MAX, false)?.0,
             b"goal" | b"verify" | b"why" | b"bounds" => self.task_text(&w2, TASK_MAX, false)?.0,
+            b"level" => {
+                let tn = self.tn.clone();
+                self.level_ok(&w2, Some(&tn))?;
+                w2
+            }
             b"sent" | b"reviewed" | b"live" => {
                 if self.np > 3 {
                     return usage();
