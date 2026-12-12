@@ -34,7 +34,7 @@ for a; do
 done
 # FAKE_KILL: Ctrl-C while curl runs (the kit above it gets INT: bash, or kit-rs and the bash that waits for it)
 if [ -n "${FAKE_KILL:-}" ]; then p=$PPID; while [ -n "$p" ] && [ "$p" -gt 1 ]; do
-    case $(ps -o args= -p "$p") in *kit-rs*|*unix/kit*) kill -INT "$p";; esac; p=$(ps -o ppid= -p "$p" | tr -d ' '); done; fi
+    case $(ps -o args= -p "$p") in *kit-rs*|*unix/kit*) kill -INT "$p";; *) break;; esac; p=$(ps -o ppid= -p "$p" | tr -d ' '); done; fi   # (up to the first one not kit's: the test's own shell; a shell further up with kit-rs in its words is not ours to stop)
 [ -z "$o" ] || [ "${FAKE_CODE:-201}" = 000 ] || printf '%s' "${FAKE_BODY:-{\"number\": 1, \"html_url\": \"http://gitea.example/acme/team/pulls/1\"}}" > "$o"
 printf '%s' "${FAKE_CODE:-201}"
 SH
