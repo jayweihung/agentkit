@@ -131,7 +131,14 @@ if [ -n "$RP" ]; then
     cp "$RH/.config/agentkit/state.tsv" "$T/st"; awk -F'\t' -v OFS='\t' '$1 == "approvals" && $2 == "serial" { $3 = 999 } { print }' "$T/st" > "$RH/.config/agentkit/state.tsv"; ri >/dev/null; r2=$?; cp "$T/st" "$RH/.config/agentkit/state.tsv"
     cp "$RH/.config/agentkit/machine.yaml" "$T/my"; sed 's/^approvals:.*/approvals:/' "$T/my" > "$RH/.config/agentkit/machine.yaml"; out3=$(ri); r3=$?; cp "$T/my" "$RH/.config/agentkit/machine.yaml"
     check "approvals: install.sh places none with a record changed after signing, one older than the last used, an approvals line with no value" '[ $r1 = 1 ] && [ $r2 = 1 ] && [ $r3 = 1 ] && [ ! -e "$KL/kit-rs" ] && echo "$out" | grep -qF "簽過的核准紀錄沒有這一版" && echo "$out3" | grep -qF "approvals 讀不出值"'
-    krs "# not what was signed"
+    krs "# not what was signed"   # (its SHA256SUMS agrees: placed only if approvals were taken as none)
+    my="$RH/.config/agentkit/machine.yaml"; av=$(sed -n 's/^approvals: *//p' "$T/my"); sg=$(sed -n 's/^signers: *//p' "$T/my"); bad=""
+    for w in bom space indent quote; do
+        case $w in bom) { printf '\357\273\277approvals: %s\n' "$av"; echo "signers: $sg"; };; space) printf 'approvals : %s\nsigners: %s\n' "$av" "$sg";;
+            indent) printf '  approvals: %s\n  signers: %s\n' "$av" "$sg";; quote) printf '"approvals": %s\nsigners: %s\n' "$av" "$sg";; esac > "$my"
+        ri >/dev/null && bad="$bad $w"; [ ! -e "$KL/kit-rs" ] || { bad="$bad $w:placed"; rm -f "$KL/kit-rs"; }
+    done; cp "$T/my" "$my"
+    check "approvals: install.sh, the key written another way (a UTF-8 BOM, a space before the colon, indented, quoted): not taken as none:${bad:- ok}" '[ -z "$bad" ]'
     # root's ~/src/kit-rs.git, a clone of CI's (jay's): its kit-rs branch fetched from origin first, so it is not stuck at the
     # version it was cloned at (12/12: root's kit had no kit-rs, every hook of home/t2 failed)
     git init -q --bare "$T/ci-kitrs.git"; git -C "$RH/src/kit-rs.git" remote add origin "$T/ci-kitrs.git"; KT="$T/ci-kitrs.git" krs

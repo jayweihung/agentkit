@@ -75,7 +75,7 @@ if ($onWindows -and $rsC) {
 }
 if (-not $Quiet -and $onWindows -and $rsC) {
     $conf = if ($env:AGENTKIT_CONFIG) { $env:AGENTKIT_CONFIG } else { Join-Path $h '.config\agentkit' }; $my = Join-Path $conf 'machine.yaml'; $ap = ''; $sg = ''
-    if (Test-Path -LiteralPath $my -PathType Leaf) { foreach ($l in [IO.File]::ReadAllLines($my)) { if ($l -cmatch '^(approvals|signers):(.*)\z') { # (plain, or in quotes; anything else: not read, stopped)
+    if (Test-Path -LiteralPath $my -PathType Leaf) { foreach ($l in [IO.File]::ReadAllLines($my)) { if ($l -cmatch '^[^A-Za-z0-9#]*(approvals|signers)["'']?\s*:(.*)\z') { # (indented, quoted, a space before the colon too; a value not plain or in quotes: not read, stopped)
         $k = $Matches[1]; $x = $Matches[2] -replace '\s+#.*\z', ''; $x = $x.Trim(); if ($x -match '^"([^"]*)"\z' -or $x -match "^'([^']*)'\z") { $x = $Matches[1] } elseif ($x -match '^[\[{"''|>&*]') { $x = '' }
         if (-not $x) { Stop-Rs "machine.yaml 的 $k 讀不出值（那一行寫壞了？）" }; if ($k -ceq 'approvals') { $ap = $x } else { $sg = $x } } } }
     $ErrorActionPreference = 'Continue'
@@ -92,6 +92,8 @@ if (-not $Quiet -and $onWindows -and $rsC) {
         if ((Cmd-Line "git `"--git-dir=$g`" cat-file blob ${ref}:$f > `"$rsNew`" 2>NUL") -ne 0) { Stop-Rs "~/src/kit-rs.git 裡沒有 $f" }
         if ((Get-FileHash -Algorithm SHA256 -LiteralPath $rsNew).Hash.ToLowerInvariant() -cne $want) { Stop-Rs "$f 的 sha256 跟${rsRec}的不一樣，不放" }
         $s = ''; try { $s = "$(& $rsNew --commit 2>$null)".Trim() } catch { }; if ($s -cne $rsC) { Stop-Rs "$f 在這台跑不起來，或說它不是這一版" }
+        $x = Join-Path $lib 'kit-rs.old.exe'; Remove-Item -LiteralPath $x -Force -ErrorAction SilentlyContinue   # (the one an earlier run moved aside)
+        if (Test-Path -LiteralPath $x) { Stop-Rs '上次換下來的 kit-rs.old.exe 還在用（有 kit 在跑）：關掉用到 kit 的程式再重跑' }
         $rsOk = $true
     }
     $ErrorActionPreference = 'Stop'
@@ -148,9 +150,11 @@ $x = Join-Path $lib 'kit-rs.exe'   # (one there that runs and is this commit's, 
 if (-not $rsOk -and $rsSize -and (Test-Path -LiteralPath $x)) { $ErrorActionPreference = 'Continue'; try { if ("$(& $x --commit 2>$null)".Trim() -ceq $rsC) { $rsSize = (Get-Item -LiteralPath $x).Length } } catch { }; $ErrorActionPreference = 'Stop' }
 if ($rsSize) { [IO.File]::WriteAllText((Join-Path $lib 'kit-rs.size'), "$rsC $rsSize`r`n", (New-Object Text.UTF8Encoding $false)) }
 if ($rsOk) {   # a kit-rs.exe that runs cannot be written over, but can be renamed: moved aside, the new one in, the old one back if that fails
-    $dst = Join-Path $lib 'kit-rs.exe'; $aside = Join-Path $lib 'kit-rs.old.exe'; Remove-Item -LiteralPath $aside -Force -ErrorAction SilentlyContinue
-    if (Test-Path -LiteralPath $dst) { Move-Item -LiteralPath $dst -Destination $aside -Force }
-    try { Move-Item -LiteralPath $rsNew -Destination $dst } catch { if (Test-Path -LiteralPath $aside) { Move-Item -LiteralPath $aside -Destination $dst -Force }; throw }
+    $dst = Join-Path $lib 'kit-rs.exe'; $aside = Join-Path $lib 'kit-rs.old.exe'
+    try { if (Test-Path -LiteralPath $dst) { Move-Item -LiteralPath $dst -Destination $aside }; Move-Item -LiteralPath $rsNew -Destination $dst } catch {
+        if ((Test-Path -LiteralPath $aside) -and -not (Test-Path -LiteralPath $dst)) { Move-Item -LiteralPath $aside -Destination $dst }
+        Remove-Item -LiteralPath $rsNew -Force -ErrorAction SilentlyContinue
+        [Console]::Error.WriteLine('install: kit 換好了，kit-rs.exe 沒換成（正在用）：關掉用到 kit 的程式再重跑'); exit 1 }
     Remove-Item -LiteralPath $aside -Force -ErrorAction SilentlyContinue
 }
 if ($onWindows) {

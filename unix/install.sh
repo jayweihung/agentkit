@@ -60,9 +60,11 @@ if [ -z "$QUIET" ] && [ -n "$C" ]; then
     G=$HOME/src/kit-rs.git; CONF=${AGENTKIT_CONFIG:-$HOME/.config/agentkit}; A=; S=; why=; r=
     case $(uname -s)-$(uname -m) in Linux-x86_64) f=kit-rs-linux-x86_64;; Darwin-arm64) f=kit-rs-darwin-aarch64;; *) f=; why="這台（$(uname -s) $(uname -m)）沒有 kit-rs";; esac
     if [ -f "$CONF/machine.yaml" ]; then
-        y() { LC_ALL=C awk -f "$SRC/unix/yaml.awk" "$CONF/machine.yaml" 2>/dev/null | awk -F'\t' -v k="$1" '$1 == k { sub(/^[^\t]*\t/, ""); print; exit }'; }
+        bom=$(printf '\357\273\277')
+        y() { LC_ALL=C sed "1s/^$bom//" "$CONF/machine.yaml" | LC_ALL=C awk -f "$SRC/unix/yaml.awk" 2>/dev/null | awk -F'\t' -v k="$1" '$1 == k { sub(/^[^\t]*\t/, ""); print; exit }'; }
         A=$(y approvals); S=$(y signers)
-        [ -n "$A" ] || ! grep -q '^approvals:' "$CONF/machine.yaml" || stop "machine.yaml 的 approvals 讀不出值（那一行寫壞了？）"
+        # (a key written some way yaml.awk does not read: indented, quoted, a space before the colon, UTF-16: never taken as none)
+        [ -n "$A" ] || ! LC_ALL=C tr -d '\000' < "$CONF/machine.yaml" | LC_ALL=C grep -qE '^[^A-Za-z0-9#]*approvals["'"'"']?[[:space:]]*:' || stop "machine.yaml 的 approvals 讀不出值（那一行寫壞了？）"
     fi
     if [ -z "$why" ]; then
         for x in refs/heads/kit-rs "refs/tags/kit-rs-$C"; do
