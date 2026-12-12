@@ -105,6 +105,22 @@ pub fn down_win(k: &Kit) -> B {
     }
 }
 
+/// (#348) the times the office stalled at Claude's usage limit (kit office patrol: stall.tsv's "from TAB to" of the last 2 days,
+/// stall.now's from: from then to now), not counted as no one moving, as down_win's; KIT_RS_AS_BASH: none (as bash)
+pub fn stall_wins(k: &Kit) -> Vec<(f64, f64)> {
+    if std::env::var_os("KIT_RS_AS_BASH").is_some_and(|v| !v.is_empty()) {
+        return Vec::new();
+    }
+    let n = k.now;
+    let d = std::fs::read(k.conf.join("stall.tsv")).unwrap_or_default();
+    let mut v: Vec<(f64, f64)> = lines(&d).map(|l| fields(l, b'\t')).map(|x| (num(fi(&x, 1)), num(fi(&x, 2)))).filter(|&(a, b)| b > a && b > n - 172800.0).collect();
+    let c = std::fs::read(k.conf.join("stall.now")).unwrap_or_default();
+    if let Some(a) = lines(&c).next().map(|l| num(fi(&fields(l, b'\t'), 1))).filter(|&a| a > 0.0 && a < n) {
+        v.push((a, n));
+    }
+    v
+}
+
 /// event_kinds : the kinds ever sent, "a,b," (cut -f2 | sort -u)
 pub fn event_kinds(k: &Kit) -> B {
     let d = std::fs::read(k.task_dir().join("events.tsv")).unwrap_or_default();
@@ -376,7 +392,7 @@ pub fn mine_main(a: &[&str]) -> i32 {
     let dw = down_win(&k);
     let down = std::str::from_utf8(&dw).ok().and_then(|s| s.split_once('\t')).map(|(a, b)| (num(a.as_bytes()), num(b.as_bytes())));
     let actidle = std::env::var("TASK_ACTIDLE").ok().and_then(|v| v.parse::<f64>().ok()).unwrap_or(1800.0);
-    let p = Patrol { idle: 7200.0, actidle, evs: [b",", &event_kinds(&k)[..]].concat(), down, mine: true };
+    let p = Patrol { idle: 7200.0, actidle, evs: [b",", &event_kinds(&k)[..]].concat(), down, stall: stall_wins(&k), mine: true };
     let pt = k.task_patrol(&p);
     all.extend(stuck(&pt));
     all.extend(red(&k, now));
@@ -908,6 +924,16 @@ pub fn show_main(a: &[&str]) -> i32 {
 
 /// hc get TAB --json of each tab at once: (exit code, stdout); no hc: none
 fn hc_gets(sh: &sh::Sh, ts: &[B]) -> Option<Vec<(Option<i32>, B)>> {
+    hc_each(sh, "get", ts, &["--json"])
+}
+
+/// (#348) hc read TAB --lines 12 of each TAB at once: its screen (None: not read)
+pub fn hc_reads(sh: &sh::Sh, ts: &[B]) -> Vec<Option<B>> {
+    hc_each(sh, "read", ts, &["--lines", "12"]).unwrap_or_default().into_iter().map(|(c, o)| (c == Some(0)).then_some(o)).collect()
+}
+
+/// hc SUB TAB TAIL... of each TAB at once: (its exit code, its stdout)
+fn hc_each(sh: &sh::Sh, sub: &str, ts: &[B], tail: &[&str]) -> Option<Vec<(Option<i32>, B)>> {
     let hc = sh.hc_path()?;
     Some(std::thread::scope(|s| {
         let hs: Vec<_> = ts
@@ -916,7 +942,7 @@ fn hc_gets(sh: &sh::Sh, ts: &[B]) -> Option<Vec<(Option<i32>, B)>> {
                 let hc = &hc;
                 s.spawn(move || {
                     use crate::os::OsStrExt;
-                    let o = std::process::Command::new(hc).arg("get").arg(std::ffi::OsStr::from_bytes(t)).arg("--json").stdin(std::process::Stdio::null()).stderr(std::process::Stdio::null()).output();
+                    let o = std::process::Command::new(hc).arg(sub).arg(std::ffi::OsStr::from_bytes(t)).args(tail).stdin(std::process::Stdio::null()).stderr(std::process::Stdio::null()).output();
                     match o {
                         Ok(o) => (o.status.code(), o.stdout),
                         Err(_) => (Some(127), B::new()),

@@ -121,12 +121,14 @@ pub struct Card {
 }
 
 /// What kit office patrol gives TASK_AWK's patrol besides the time: TASK_IDLE, TASK_ACTIDLE, TASK_EVS (",kinds,"), the
-/// window the patrol did not run (down_win: from, to), TASK_MINE (kit office mine).
+/// window the patrol did not run (down_win: from, to), the times the office stalled at Claude's usage limit (#348, stall_wins:
+/// not counted either), TASK_MINE (kit office mine).
 pub struct Patrol {
     pub idle: f64,
     pub actidle: f64,
     pub evs: B,
     pub down: Option<(f64, f64)>,
+    pub stall: Vec<(f64, f64)>,
     pub mine: bool,
 }
 
@@ -1167,12 +1169,19 @@ impl Card {
         }
         let (now, id, idle) = (c.now, &self.id, p.idle);
         let us = |p: &[&[u8]]| p.join(&0x1f_u8);
-        let lost = |t: f64| match p.down {
-            None => 0.0,
-            Some((d1, d2)) => {
-                let (a, b) = (if t > d1 { t } else { d1 }, if now < d2 { now } else { d2 });
-                if b > a { b - a } else { 0.0 }
+        // the time from T to now in the windows not counted (down, stall), each second once
+        let lost = |t: f64| {
+            let mut w: Vec<(f64, f64)> = p.down.into_iter().chain(p.stall.iter().copied()).map(|(a, b)| (a.max(t), b.min(now))).filter(|(a, b)| b > a).collect();
+            w.sort_by(|x, y| x.0.total_cmp(&y.0));
+            let (mut s, mut e) = (0.0, f64::MIN);
+            for (a, b) in w {
+                let a = a.max(e);
+                if b > a {
+                    s += b - a;
+                    e = b;
+                }
             }
+            s
         };
         // the patrol's own lines (pt: the last of each words, pc: how many in a row) and the last other line (lt)
         let (mut pt, mut pc, mut lt): (HashMap<B, f64>, HashMap<B, i64>, f64) = (HashMap::new(), HashMap::new(), 0.0);

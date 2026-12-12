@@ -1144,12 +1144,17 @@ impl<'a> Run<'a> {
             "{\"id\": ", json_s(&bb!(id, "@", n(since), "000")), ", \"title\": ", json_s(&title), ", \"body\": ", json_s(&ucut(&bb!(crate::pending::prefix(tk, cards), text), 80)),
             ", \"task\": ", if tk.is_empty() { b"null".to_vec() } else { tk.to_vec() }, ", \"ask\": ", json_s(id), "}"
         );
+        let far = far_tab(&self.htab).then(|| self.htab[..self.htab.iter().position(|&c| c == b'/').unwrap()].to_vec());
+        self.notice_set("notice.kit-ask", &j, far);
+    }
+
+    /// hc doc set NAME - (a notice.* document: the phone and Herdr show it) with J: on this core, the cards' machines' (office.conf
+    /// tasks=) and MORE's
+    pub(crate) fn notice_set(&self, name: &str, j: &[u8], more: Option<B>) {
         let me = self.sh.office_get("machine");
         let mut ms: Vec<B> = vec![B::new()];
         ms.extend(self.sh.office_get("tasks").split(|c| matches!(c, b' ' | b'\t' | b'\n')).filter(|w| !w.is_empty()).map(|w| w.to_vec()));
-        if far_tab(&self.htab) {
-            ms.push(self.htab[..self.htab.iter().position(|&c| c == b'/').unwrap()].to_vec());
-        }
+        ms.extend(more);
         let mut seen: Vec<B> = Vec::new();
         for m in ms {
             if !m.is_empty() && (seen.contains(&m) || m == me) {
@@ -1158,14 +1163,14 @@ impl<'a> Run<'a> {
             seen.push(m.clone());
             let Some(h) = self.sh.hc_path() else { return };
             let mut c = Command::new(h);
-            c.args(["doc", "set", "notice.kit-ask", "-"]);
+            c.args(["doc", "set", name, "-"]);
             if !m.is_empty() {
                 c.arg("--on").arg(p(&m));
             }
             if let Ok(mut ch) = c.stdin(Stdio::piped()).stdout(Stdio::null()).stderr(Stdio::null()).spawn() {
                 use std::io::Write as _;
                 if let Some(mut i) = ch.stdin.take() {
-                    let _ = i.write_all(&j);
+                    let _ = i.write_all(j);
                 }
                 let _ = ch.wait();
             }

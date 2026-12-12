@@ -160,7 +160,7 @@ fn metric_cards(k: &crate::Kit, mb: i64) -> B {
     let dw = crate::office::down_win(k);
     let dw = String::from_utf8_lossy(&dw).into_owned();
     let down = dw.split_once('\t').map(|(a, b)| (awk::num(a.as_bytes()), awk::num(b.as_bytes())));
-    let pt = crate::card::Patrol { idle: 7200.0, actidle: 1800.0, evs: bb!(",", crate::office::event_kinds(k)), down, mine: false };
+    let pt = crate::card::Patrol { idle: 7200.0, actidle: 1800.0, evs: bb!(",", crate::office::event_kinds(k)), down, stall: crate::office::stall_wins(k), mine: false };
     let mut st = b",".to_vec();
     for l in lines(&k.task_patrol(&pt)) {
         let f: Vec<&[u8]> = l.split(|&c| c == US).collect();

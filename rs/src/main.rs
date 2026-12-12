@@ -222,7 +222,7 @@ fn main() {
             let sec = |k: &str, d: f64| env(k).parse::<f64>().unwrap_or(d);
             let dw = env("TASK_DOWN");
             let down = dw.split_once('\t').map(|(a, b)| (kit_rs::awk::num(a.as_bytes()), kit_rs::awk::num(b.as_bytes())));
-            let p = kit_rs::card::Patrol { idle: sec("TASK_IDLE", 7200.0), actidle: sec("TASK_ACTIDLE", 1800.0), evs: env("TASK_EVS").into_bytes(), down, mine: !env("TASK_MINE").is_empty() };
+            let p = kit_rs::card::Patrol { idle: sec("TASK_IDLE", 7200.0), actidle: sec("TASK_ACTIDLE", 1800.0), evs: env("TASK_EVS").into_bytes(), down, stall: Vec::new(), mine: !env("TASK_MINE").is_empty() };
             out(&Kit::from_env().task_patrol(&p))
         }
         ["channel", "show", rest @ ..] => std::process::exit(kit_rs::office::show_main(rest)),

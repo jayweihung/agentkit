@@ -533,6 +533,49 @@ check "#341: a tab gone (hc knows no such tab): the action given to it (even wai
 check "#341: KIT_RS_AS_BASH=1 (as bash, kit.ps1): t9 waiting for its time listed as no agent, nothing for ask:<a tab gone>" 'mj "$T/w41b.json" "s=sorted((x[\"why\"],x[\"text\"]) for x in d[\"stuck\"] if x[\"id\"]==22); assert (\"no_agent\",\"到點再做\") in s and (\"unreachable\",\"等 home/t66 回\") not in s, s"'
 check "#341: stopcheck --json: asked lists the actions waiting --wait ask:<this tab> (not in left, the text the same); answered with --answers: gone; KIT_RS_AS_BASH=1: no asked" 'mj "$T/ak.1" "assert d[\"asked\"]==[{\"id\":21,\"k\":1,\"agent\":\"t8\",\"text\":\"等 t7 說可以\"}] and all(x[\"id\"]!=21 for x in d[\"left\"]), d" && ! grep -q "#21" "$T/ak.t" && mj "$T/ak.2" "assert \"asked\" not in d, d" && mj "$T/ak.3" "assert {\"id\":1,\"k\":5,\"agent\":\"t7\",\"text\":\"等 t8 回\"} in d[\"asked\"], d" && mj "$T/ak.4" "assert list(d)==[\"left\"], d"'
 
+# ---------- (#348, kit-rs only) agents stopped at Claude's usage limit: 停擺：用量, not stuck, not nudged; more than half: the office
+# stalled (its time not counted, the phone told); back (the reset passed): the phone told, each agent woken once ----------
+rm -rf "$P"; cp -R "$S0" "$P"; FL="$T/wfake-l"; HS="$T/hcs"; mkdir -p "$FL" "$HS"
+cat > "$FL/hc" <<'SH'
+#!/bin/sh
+printf '%s\n' "$*" >> "$HCLOG"
+case "$*" in *--help) echo "usage: --ttl --queue"; exit 0;; esac
+case "$1" in
+    ls) cat "$HS/ls.json";;
+    read) f="$HS/read-$(printf %s "$2" | tr / _)"; [ -f "$HS/fail" ] && [ "$2" = home/t2 ] && exit 5; [ -f "$f" ] && cat "$f";;
+    get) echo '{"foreground": {"name": "claude"}}';;
+    send) echo '{"queued":true}';;
+    doc) cat >> "$HCLOG"; echo >> "$HCLOG";;
+esac
+exit 0
+SH
+chmod +x "$FL/hc"
+cl() { printf '{"address": "%s", "agent": "%s", "state": "live", "status": "%s", "turn": %s}' "$@"; }
+printf '{"terminals": [%s, %s, %s, %s, %s]}' "$(cl t7 claude-code idle 5)" "$(cl t8 claude-code error 3)" "$(cl t9 claude-code working 9)" "$(cl home/t2 claude-code blocked 4)" "$(cl t3 "" "" 0)" > "$HS/ls.json"
+printf '⏺ 好，我接著做。\n  ⎿  You'"'"'ve hit your weekly limit · resets 2am (UTC)\n     /upgrade to increase your usage limit.\n\n❯ \n' > "$HS/read-t8"
+printf '⏺ 上一輪做完了。\n' > "$HS/read-t9"   # (working: not read)
+N0=$((B0 + 20000)); NC=1796781660   # (NC: 12/09 02:01 UTC, after each one's reset)
+{ tl "$((N0 - 1800))" new dev t9 "t9 的卡" herdr; tl "$((N0 - 1800))" take "" t9 "" ""; } > "$P/notes/tasks/23.tsv"
+{ tl "$((N0 - 10000))" new qa t8 "t8 的卡" herdr; tl "$((N0 - 10000))" take qa t8 "" ""; tl "$((N0 - 10000))" act qa t8 "t8 自己的事" "|"; } > "$P/notes/tasks/24.tsv"
+pl() { ( cd "$T/files" && unset KIT_RS_AS_BASH; export HCLOG="$T/hc.u" HS PATH="$FL:$FX" KIT_RS_SH=/nonexistent AGENTKIT_CONFIG="$P" KIT_RS_NOW=$1; shift; : > "$HCLOG"; "$RS" office patrol "$@" ) }
+rm -rf "$P.b"; cp -R "$P" "$P.b"
+pl $N0 --json --nudge > "$T/u1.json" 2>"$T/u1.err"; cp "$T/hc.u" "$T/hc.u1"
+( cd "$T/files" && export HCLOG="$T/hc.ub" HS PATH="$FL:$FX" KIT_RS_SH=/nonexistent AGENTKIT_CONFIG="$P.b" KIT_RS_NOW=$N0 KIT_RS_AS_BASH=1; "$RS" office patrol --json > "$T/u1b.json" 2>/dev/null )
+check "#348: one agent at its usage limit (t8, error, the limit on its screen): 停擺：用量 with its reset, its cards (24; 5 but its action given to dev) not stuck, not nudged; KIT_RS_AS_BASH=1: stuck, no usage" 'mj "$T/u1.json" "assert d[\"usage\"]==[{\"cell\":\"t8\",\"resets\":\"2am (UTC)\"}], d[\"usage\"]; assert not [x for x in d[\"stuck\"] if x[\"id\"]==24 or (x[\"id\"]==5 and x[\"why\"]==\"idle\")], d" && mj "$T/u1b.json" "assert \"usage\" not in d and [x for x in d[\"stuck\"] if x[\"id\"]==24] and [x for x in d[\"stuck\"] if x[\"id\"]==5 and x[\"why\"]==\"idle\"], d" && ! grep -q -- "--key task:24:patrol" "$T/hc.u1" && grep -q -- "--key task:8:patrol" "$T/hc.u1" && grep -q "^t8	$N0	3	2am (UTC)$" "$P/notes/stuck/usage" && ! grep -q "notice.kit-stall" "$T/hc.u1" && [ ! -f "$P/stall.now" ] && ! grep -q "^read t9" "$T/hc.u1"'
+printf '  ⎿  ⚠ Usage limit reached\n\n❯ \n' > "$HS/read-t7"
+printf '  Usage limit reached · limit resets 10am (Asia/Taipei)\n  ❯ 1. Stop and wait for limit to reset\n    2. Switch to extra usage\n' > "$HS/read-home_t2"
+pl $((N0 + 60)) > "$T/u2.out" 2>&1; cp "$T/hc.u" "$T/hc.u2"
+check "#348: more than half at the limit (3 of 4 agents; a menu, no reset words): the office stalled (stall.now), the phone told once (notice.kit-stall, as kit pending's), 停擺：用量 said" 'grep -q "^$((N0 + 60))	" "$P/stall.now" && grep -q "notice.kit-stall" "$T/hc.u2" && grep -q "\"title\": \"辦公室停擺：Claude 用量用完\".*3/4 格停在 Claude 用量上限.*t7、t8、home/t2" "$T/hc.u2" && grep -q "^停擺：用量 t7、t8、home/t2（Claude 用量用完，重設 2am (UTC)" "$T/u2.out" && grep -q "^t8	$N0	3	" "$P/notes/stuck/usage" && pl $((N0 + 120)) >/dev/null 2>&1 && ! grep -q "notice.kit-stall" "$T/hc.u"'
+touch "$HS/fail"; pl $((N0 + 180)) >/dev/null 2>&1; rm -f "$HS/fail"
+check "#348: a screen not read (home/t2, its machine not reached): as the last patrol saw it, the office still stalled (not back, no one woken)" 'grep -q "^read home/t2" "$T/hc.u" && [ -f "$P/stall.now" ] && [ ! -f "$P/stall.tsv" ] && ! grep -q -e "stopcheck" -e "notice.kit-stall" "$T/hc.u" && grep -q "^home/t2	$((N0 + 60))	4	10am (Asia/Taipei)$" "$P/notes/stuck/usage"'
+echo $((NC - 60)) > "$P/patrol.beat"   # (the patrol ran a minute before: no Mac-down window, only the stall's)
+rm -rf "$P.b"; cp -R "$P" "$P.b"
+pl $NC --json > "$T/u3.json" 2>"$T/u3.err"; cp "$T/hc.u" "$T/hc.u3"
+( cd "$T/files" && export HCLOG="$T/hc.ub" HS PATH="$FL:$FX" KIT_RS_SH=/nonexistent AGENTKIT_CONFIG="$P.b" KIT_RS_NOW=$NC KIT_RS_AS_BASH=1; "$RS" office patrol --json > "$T/u3b.json" 2>/dev/null )
+check "#348: each reset passed (the limit still on the screens): back: stall.tsv's window, the phone told, each agent woken once (kit task stopcheck, queued); the stalled time not counted (card 23 not idle; KIT_RS_AS_BASH=1: idle)" 'grep -q "^$((N0 + 60))	$NC$" "$P/stall.tsv" && [ ! -f "$P/stall.now" ] && grep -q "\"title\": \"辦公室恢復：Claude 用量\".*停擺，恢復了；叫 4 格看任務板" "$T/hc.u3" && [ "$(grep -c "^send --json --queue --key stall:$((N0 + 60)) .*kit task stopcheck" "$T/hc.u3")" = 4 ] && grep -q "^send .* home/t2 .*stopcheck" "$T/hc.u3" && mj "$T/u3.json" "assert \"usage\" not in d, d; assert not [x for x in d[\"stuck\"] if x[\"id\"]==23], d" && mj "$T/u3b.json" "assert [x for x in d[\"stuck\"] if x[\"id\"]==23 and x[\"why\"]==\"idle\"], d"'
+pl $((NC + 60)) > /dev/null 2>&1; cp "$T/hc.u" "$T/hc.u4"
+check "#348: the same stall back again (the next patrol): no one woken again, the phone not told again" '! grep -q "stopcheck" "$T/hc.u4" && ! grep -q "notice.kit-stall" "$T/hc.u4" && [ "$(wc -l < "$P/stall.tsv" | tr -d " ")" = 1 ]'
+
 # ---------- KIT_RS_CHECK (tests/run.sh's task section): kit-rs writes there too (both can't write) ----------
 : > "$T/rs-exit"; rm -rf "$P"; cp -R "$S0" "$P"
 ( cd "$T/files" && KIT_TAB=t7 AGENTKIT_CONFIG="$P" HCLOG="$T/hc.x" PATH="$FX" KIT_RS="$F/kit-rs" KIT_RS_CHECK=1 "$KIT" task act 1 "check 模式" >/dev/null 2>&1 )

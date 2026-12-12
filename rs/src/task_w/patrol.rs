@@ -342,13 +342,16 @@ pub fn patrol_main(args: &[B]) -> i32 {
     let ls = bb!(ls, "\n");
     run(b"start-stuck", b"", Some(&ls), quiet);
     run(b"start-limit", b"", Some(&ls), quiet);
+    // (#348, not KIT_RS_AS_BASH) the agents stopped at Claude's usage limit, the office's stall (before the cards: its time not counted)
+    let nb = env("KIT_RS_AS_BASH").is_empty();
+    let lim = if nb { usage(&mut mk(quiet), &ls) } else { Vec::new() };
     run(b"review-fallback", b"", None, quiet);
     run(b"event-close", b"", None, quiet);
     sub(b"autodone", None, quiet);
     let k = crate::Kit::from_env();
     let dw = String::from_utf8_lossy(&crate::office::down_win(&k)).into_owned();
     let sec = |x: &str, d: f64| s(&env(x)).parse::<f64>().unwrap_or(d);
-    let pt = crate::card::Patrol { idle: (idle * 60) as f64, actidle: sec("TASK_ACTIDLE", 1800.0), evs: bb!(",", crate::office::event_kinds(&k)), down: dw.split_once('\t').map(|(a, b)| (awk::num(a.as_bytes()), awk::num(b.as_bytes()))), mine: !env("TASK_MINE").is_empty() };
+    let pt = crate::card::Patrol { idle: (idle * 60) as f64, actidle: sec("TASK_ACTIDLE", 1800.0), evs: bb!(",", crate::office::event_kinds(&k)), down: dw.split_once('\t').map(|(a, b)| (awk::num(a.as_bytes()), awk::num(b.as_bytes()))), stall: crate::office::stall_wins(&k), mine: !env("TASK_MINE").is_empty() };
     let mut out = chomp(k.task_patrol(&pt));
     let mut uw: Vec<B> = Vec::new();
     for l in out.split(|&c| c == b'\n') {
@@ -374,7 +377,23 @@ pub fn patrol_main(args: &[B]) -> i32 {
         rj.extend_from_slice(&bb!(if rj.is_empty() { "" } else { ", " }, "{\"id\": ", f[0], ", \"text\": ", json_s(&f[3]), ", \"count\": ", f[2], "}"));
     }
     let as_ = pick(&out, &[b"assigned"], false);
-    let hd = pick(&out, &[b"held"], false);
+    let mut hd = pick(&out, &[b"held"], false);
+    if !lim.is_empty() {
+        // (#348) 停擺：用量: a card whose owners all stopped at the usage limit, an action given to one, not stuck, not nudged
+        let r = mk(quiet);
+        let at = |o: &[u8]| -> bool { !o.is_empty() && { let t = sh.addr_here(&sh.agent_tab(o).unwrap_or_else(|| o.to_vec())); lim.iter().any(|(a, _)| *a == t) } };
+        let keep = |l: &&[u8]| -> bool {
+            let f: Vec<&[u8]> = l.split(|&c| c == US).collect();
+            match fd(&f, 1) {
+                b"held" => !at(fd(&f, 3)),
+                b"idle" => { let ow = card_on(&r, fd(&f, 0)); ow.is_empty() || !ow.iter().all(|o| at(o)) }
+                b"meet" | b"assigned" => true,
+                _ => !at(fd(&f, 8)),
+            }
+        };
+        out = out.split(|&c| c == b'\n').filter(&keep).collect::<Vec<_>>().join(&b'\n');
+        hd = hd.split(|&c| c == b'\n').filter(&keep).collect::<Vec<_>>().join(&b'\n');
+    }
     out = pick(&out, &[b"timeup", b"unwired", b"splitx", b"assigned", b"repeat", b"held", b"jaywait"], true);
     if !as_.is_empty() {
         let h = sh.hc_learned();
@@ -424,7 +443,8 @@ pub fn patrol_main(args: &[B]) -> i32 {
         use std::io::Write;
         use std::os::fd::FromRawFd;
         let mut f3 = unsafe { std::fs::File::from_raw_fd(fd3) };
-        let _ = f3.write_all(&bb!("{\"stuck\": [", js, "], \"unwired\": ", ua, ", \"repeats\": [", rj, "]}\n"));
+        let us = if !lim.is_empty() { bb!(", \"usage\": [", lim.iter().map(|(a, t)| bb!("{\"cell\": ", json_s(a), ", \"resets\": ", json_s(t), "}")).collect::<Vec<_>>().join(&b", "[..]), "]") } else { B::new() };
+        let _ = f3.write_all(&bb!("{\"stuck\": [", js, "], \"unwired\": ", ua, ", \"repeats\": [", rj, "]", us, "}\n"));
     } else {
         if out.is_empty() && co.is_empty() {
             r.say("（沒有卡住的任務）".as_bytes().to_vec());
@@ -441,6 +461,10 @@ pub fn patrol_main(args: &[B]) -> i32 {
                     r.say(bb!("#", f[0], " 的問題 #", f[1], " 還沒回（", f[6], "起，負責 ", chan_lead(&r, &f[0]), "）：", f[3]));
                 }
             }
+        }
+        if !lim.is_empty() {
+            let rt = lim.iter().map(|x| &x.1).find(|t| !t.is_empty()).map(|t| bb!("，重設 ", t)).unwrap_or_default();
+            r.say(bb!("停擺：用量 ", lim.iter().map(|x| x.0.clone()).collect::<Vec<_>>().join("、".as_bytes()), "（Claude 用量用完", rt, "；不算卡住、不催）"));
         }
         if !uw.is_empty() {
             r.say(bb!("還沒接上的事件：", uw.split(|&c| c == b'\n').collect::<Vec<_>>().join("、".as_bytes()), "（有行動在等，kit event 卻從沒收過這種）"));
@@ -680,6 +704,205 @@ fn start_limit(r: &mut Run, ls: &[u8]) -> i32 {
         r.warn(bb!("沒掛成 limit 的題（", l, " 用完額度）"));
     }
     0
+}
+
+/// (#348) the screen (hc read) of an agent stopped at Claude's usage limit ("You've hit your weekly limit · resets 2am (UTC)",
+/// "Usage limit reached · limit resets 10am", "⚠ Usage limit reached", the menu "Stop and wait for limit to reset"): the words of
+/// its reset ("2am (UTC)"; none: empty); None: no such words, or Claude said something (⏺) after them
+#[cfg(unix)] // (kit office patrol is kit.ps1's own on Windows)
+fn limit_screen(t: &[u8]) -> Option<B> {
+    let ls: Vec<&[u8]> = lines(t).collect();
+    let hit = |l: &[u8]| {
+        let l = l.to_ascii_lowercase();
+        index_of(&l, b"limit reached").is_some() || (index_of(&l, b"hit your").is_some() && index_of(&l, b"limit").is_some()) || index_of(&l, b"wait for limit to reset").is_some()
+    };
+    let i = ls.iter().rposition(|l| hit(l))?;
+    let lead = |l: &[u8]| l[l.iter().position(|&c| c != b' ').unwrap_or(l.len())..].to_vec();
+    if ls[i + 1..].iter().any(|l| lead(l).starts_with("⏺".as_bytes())) {
+        return None;
+    }
+    // its reset: the last "resets ..." from a few lines above it (the menu's words come after the limit's)
+    for l in ls[i.saturating_sub(6)..].iter().rev() {
+        if let Some(p) = (0..l.len()).rev().find(|&k| l[k..].starts_with(b"resets ")) {
+            let v = &l[p + 7..];
+            let e = [&"·".as_bytes()[..], "│".as_bytes()].iter().filter_map(|x| index_of(v, x)).min().unwrap_or(v.len());
+            return Some(v[..e].trim_ascii().to_vec());
+        }
+    }
+    Some(B::new())
+}
+
+/// (#348) "2am (UTC)", "10:30pm (Asia/Taipei)", "10am" (no zone: here's): the first such time at or after SINCE; None: no time in it
+/// shortcut: a day in it (Dec 13) is not read, the next such time is taken; a summer-time change between is not either
+#[cfg(unix)]
+fn reset_at(rt: &[u8], since: i64) -> Option<i64> {
+    let lo = rt.to_ascii_lowercase();
+    let mut hm = None;
+    let mut i = 0;
+    while i < lo.len() && hm.is_none() {
+        if !lo[i].is_ascii_digit() || (i > 0 && lo[i - 1].is_ascii_digit()) {
+            i += 1;
+            continue;
+        }
+        let j = i + lo[i..].iter().take_while(|c| c.is_ascii_digit()).count();
+        let (h, mut k, mut m) = (n10(&lo[i..j]), j, 0);
+        if lo.get(k) == Some(&b':') && lo.len() >= k + 3 && lo[k + 1..k + 3].iter().all(u8::is_ascii_digit) {
+            m = n10(&lo[k + 1..k + 3]);
+            k += 3;
+        }
+        while lo.get(k) == Some(&b' ') {
+            k += 1;
+        }
+        let ap = &lo[k.min(lo.len())..];
+        if (ap.starts_with(b"am") || ap.starts_with(b"pm")) && (1..=12).contains(&h) && m < 60 {
+            hm = Some((h % 12 + if ap[0] == b'p' { 12 } else { 0 }, m));
+        }
+        i = j;
+    }
+    let (h, m) = hm?;
+    let z = rt.iter().position(|&c| c == b'(').and_then(|a| rt[a + 1..].iter().position(|&c| c == b')').map(|e| rt[a + 1..a + 1 + e].to_vec()));
+    let off = tz_off(z.as_deref());
+    let mut t = (since + off).div_euclid(86400) * 86400 + h * 3600 + m * 60 - off;
+    if t < since {
+        t += 86400;
+    }
+    Some(t)
+}
+
+/// a zone's offset from UTC now, in seconds (date +%z with TZ=ZONE; none, or a zone date does not read: here's)
+#[cfg(unix)]
+fn tz_off(z: Option<&[u8]>) -> i64 {
+    use crate::os::OsStrExt;
+    let z = z.filter(|z| !z.is_empty() && z.iter().all(|&c| c.is_ascii_alphanumeric() || b"_/+-".contains(&c)));
+    if matches!(z, Some(b"UTC" | b"GMT")) {
+        return 0;
+    }
+    let mut c = Command::new("date");
+    c.arg("+%z").stdin(Stdio::null()).stderr(Stdio::null());
+    if let Some(z) = z {
+        c.env("TZ", std::ffi::OsStr::from_bytes(z));
+    }
+    let o = c.output().map(|o| o.stdout).unwrap_or_default();
+    let o = o.trim_ascii();
+    match o {
+        [g @ (b'+' | b'-'), d @ ..] if d.len() == 4 && digits(d) => (n10(&d[..2]) * 3600 + n10(&d[2..]) * 60) * if *g == b'-' { -1 } else { 1 },
+        _ if z.is_some() => tz_off(None),
+        _ => 0,
+    }
+}
+
+/// the tabs and agents on card ID (take, from; off: no longer)
+#[cfg(unix)]
+fn card_on(r: &Run, id: &[u8]) -> Vec<B> {
+    let d = std::fs::read(r.td.join(format!("{}.tsv", s(id)))).unwrap_or_default();
+    let mut on: Vec<B> = Vec::new();
+    for l in lines(&d) {
+        let f: Vec<&[u8]> = l.split(|&c| c == b'\t').collect();
+        let k = if fd(&f, 3).is_empty() { fd(&f, 2) } else { fd(&f, 3) };
+        match fd(&f, 1) {
+            b"take" | b"from" if !k.is_empty() && !on.iter().any(|x| x == k) => on.push(k.to_vec()),
+            b"off" => on.retain(|x| x != k),
+            _ => {}
+        }
+    }
+    on
+}
+
+/// (#348) the agents stopped at Claude's usage limit (停擺：用量, not stuck): each one hc ls lists live and not working whose screen
+/// (hc read) shows the limit (limit_screen), till the reset it names (none: 5 hours). notes/stuck/usage: "address TAB first seen TAB
+/// turn TAB reset" of each screen still showing it (a new turn: a new limit, seen again). More than half the agents: the office
+/// stalled: stall.now "from TAB until TAB agents", a notice (the phone, as kit pending's); over: stall.tsv's "from TAB to" (the
+/// patrol does not count it, stall_wins), a notice, each agent told once to look at its cards. Its (address, reset) of each one.
+#[cfg(unix)]
+fn usage(r: &mut Run, ls: &[u8]) -> Vec<(B, B)> {
+    if !r.hc_here() {
+        return Vec::new();
+    }
+    let now = r.sh.now();
+    let mut ags: Vec<(B, B, B, B)> = Vec::new(); // (address, agent, status, turn)
+    for x in lines(ls) {
+        let f: Vec<&[u8]> = x.split(|&c| c == US).collect();
+        let a = fd(&f, 0);
+        if a.is_empty() || !a.iter().all(|&c| c.is_ascii_alphanumeric() || b"._/-".contains(&c)) || fd(&f, 2) != b"live" || !matches!(fd(&f, 1), b"claude-code" | b"claude" | b"codex" | b"omp" | b"pi") {
+            continue;
+        }
+        ags.push((a.to_vec(), fd(&f, 1).to_vec(), fd(&f, 3).to_vec(), fd(&f, 4).to_vec()));
+    }
+    let rd: Vec<&(B, B, B, B)> = ags.iter().filter(|x| matches!(x.1.as_slice(), b"claude-code" | b"claude") && x.2 != b"working").collect();
+    let scr = crate::office::hc_reads(r.sh, &rd.iter().map(|x| x.0.clone()).collect::<Vec<_>>());
+    let d = r.sh.conf.join("notes/stuck");
+    let uf = d.join("usage");
+    let old = std::fs::read(&uf).unwrap_or_default();
+    let (mut st, mut lim, mut until) = (B::new(), Vec::new(), 0i64);
+    for (i, x) in rd.iter().enumerate() {
+        let was = lines(&old).map(|l| l.split(|&c| c == b'\t').collect::<Vec<_>>()).find(|f| fd(f, 0) == &x.0[..] && digits(fd(f, 1)));
+        let (rt, first, turn) = match scr.get(i).cloned().flatten() {
+            Some(sc) => {
+                let Some(rt) = limit_screen(&sc) else { continue };
+                (rt, was.as_ref().filter(|f| fd(f, 2) == &x.3[..]).map_or(now, |f| n10(fd(f, 1))), x.3.clone())
+            }
+            // not read (its machine not reached): as the last patrol saw it
+            None => {
+                let Some(f) = was else { continue };
+                (fd(&f, 3).to_vec(), n10(fd(&f, 1)), fd(&f, 2).to_vec())
+            }
+        };
+        st.extend_from_slice(&bb!(x.0, "\t", n(first), "\t", turn, "\t", rt, "\n"));
+        let u = reset_at(&rt, first).unwrap_or(first + 5 * 3600);
+        if now < u {
+            until = until.max(u);
+            lim.push((x.0.clone(), rt));
+        }
+    }
+    if st != old && (!st.is_empty() || uf.exists()) && std::fs::create_dir_all(&d).is_ok() {
+        let _ = std::fs::write(&uf, &st);
+    }
+    // the office: stalled, or back (hc listing no agent: not known, as it was)
+    if ags.is_empty() {
+        return lim;
+    }
+    let (cf, hf) = (r.sh.conf.join("stall.now"), r.sh.conf.join("stall.tsv"));
+    let cur = std::fs::read(&cf).ok();
+    let on = lim.len() * 2 > ags.len();
+    let hm = |t: i64| crate::sh::date_at(t, "+%m/%d %H:%M").map(|v| v.into_bytes()).unwrap_or_else(|| n(t));
+    let mach = r.sh.this_machine();
+    if on && cur.is_none() {
+        let cells = lim.iter().map(|x| x.0.clone()).collect::<Vec<_>>().join("、".as_bytes());
+        if std::fs::write(&cf, bb!(n(now), "\t", n(until), "\t", cells, "\n")).is_err() {
+            return lim;
+        }
+        let body = bb!(hm(now), " 起 ", n(lim.len()), "/", n(ags.len()), " 格停在 Claude 用量上限，預計 ", hm(until), " 恢復（", mach, " 看到）：", cells);
+        r.notice_set("notice.kit-stall", &bb!("{\"id\": ", json_s(&bb!("stall@", n(now))), ", \"title\": ", json_s("辦公室停擺：Claude 用量用完".as_bytes()), ", \"body\": ", json_s(&ucut(&body, 160)), "}"), None);
+        r.say(bb!("辦公室停擺：", body));
+    } else if !on {
+        let Some(c) = cur else { return lim };
+        let f: Vec<&[u8]> = lines(&c).next().unwrap_or(b"").split(|&c| c == b'\t').collect();
+        let from = if digits(fd(&f, 0)) { fd(&f, 0).to_vec() } else { n(now) };
+        // once a stall: its stall.tsv line first, then told
+        let hist = std::fs::read(&hf).unwrap_or_default();
+        let told = lines(&hist).any(|l| l.starts_with(&bb!(from, "\t")));
+        if !told {
+            use std::io::Write as _;
+            let ok = std::fs::OpenOptions::new().append(true).create(true).open(&hf).and_then(|mut h| h.write_all(&bb!(from, "\t", n(now), "\n"))).is_ok();
+            if !ok {
+                return lim;
+            }
+        }
+        let _ = std::fs::remove_file(&cf);
+        if told {
+            return lim;
+        }
+        let mut sent = Vec::new();
+        for x in &ags {
+            if r.sh.tell_send(&x.0, "辦公室停擺（Claude 用量用完）恢復了：看任務板：kit task stopcheck，接著做手上的事".as_bytes(), Some(&bb!("stall:", from)), None) {
+                sent.push(x.0.clone());
+            }
+        }
+        let body = bb!(hm(n10(&from)), "～", hm(now), " 停擺，恢復了；叫 ", n(sent.len()), " 格看任務板（", mach, " 看到；停的是 ", fd(&f, 2), "）");
+        r.notice_set("notice.kit-stall", &bb!("{\"id\": ", json_s(&bb!("back@", from)), ", \"title\": ", json_s("辦公室恢復：Claude 用量".as_bytes()), ", \"body\": ", json_s(&ucut(&body, 160)), "}"), None);
+        r.say(bb!("辦公室恢復：", body));
+    }
+    lim
 }
 
 /// review_fallback: office.conf reviewer= stopped at a prompt or not live KIT_REVIEW_STUCK minutes: its open actions here given to
