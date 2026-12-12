@@ -1376,11 +1376,18 @@ impl Col {
         if lic != cat(&[&src, b"/", &lb]) {
             self.run("cp", &[&lic, &cat(&[&out, b"/", &lb])]);
         }
-        rm_rf(&dst);
         let _ = std::fs::create_dir_all(bp(&cat(&[&dir, b"/skills"])));
-        if !self.run("cp", &[b"-R", &out, &dst]) {
-            // (cp said why; nothing in third_party.lock, not 已收)
-            return self.no(&["沒辦法複製到 ".as_bytes(), &dst, "，沒有收".as_bytes()]);
+        // copied beside it first: the one collected before stays till this one is all there (cp said why it could not)
+        let new = cat(&[&dst, b".kit-new"]);
+        rm_rf(&new);
+        if !self.run("cp", &[b"-R", &out, &new]) {
+            rm_rf(&new);
+            return self.no(&["沒辦法複製到 ".as_bytes(), &new, "，沒有收（原本的沒動）".as_bytes()]);
+        }
+        rm_rf(&dst);
+        if std::fs::rename(bp(&new), bp(&dst)).is_err() {
+            rm_rf(&new);
+            return self.no(&["沒辦法換上 ".as_bytes(), &dst, "，沒有收".as_bytes()]);
         }
         let line = cat(&[&name, b"\t", &cx.url, b"\t", if cx.path.is_empty() { b"." } else { &cx.path }, b"\t", if cx.rf.is_empty() { b"-" } else { &cx.rf }, b"\t", &cx.sha, b"\t", kind.as_bytes(), b"\t", &today(), b"\t-\t", &commit_day(&cx.repo, &cx.sha)]);
         self.lock_set(&dir, &line);
@@ -1580,11 +1587,18 @@ impl Col {
             rm_rf(&cat(&[&opj, b".kit-backup"]));
         }
         rm_rf(&cat(&[&out, b"/.claude-plugin/marketplace.json"])); // the author's own list (where to download it): kit has its own
-        rm_rf(&dst);
         let _ = std::fs::create_dir_all(bp(&cat(&[&dir, b"/plugins"])));
-        if !self.run("cp", &[b"-R", &out, &dst]) {
-            // (cp said why; nothing in third_party.lock, not 已收)
-            return self.no(&["沒辦法複製到 ".as_bytes(), &dst, "，沒有收".as_bytes()]);
+        // copied beside it first: the one collected before stays till this one is all there (cp said why it could not)
+        let new = cat(&[&dst, b".kit-new"]);
+        rm_rf(&new);
+        if !self.run("cp", &[b"-R", &out, &new]) {
+            rm_rf(&new);
+            return self.no(&["沒辦法複製到 ".as_bytes(), &new, "，沒有收（原本的沒動）".as_bytes()]);
+        }
+        rm_rf(&dst);
+        if std::fs::rename(bp(&new), bp(&dst)).is_err() {
+            rm_rf(&new);
+            return self.no(&["沒辦法換上 ".as_bytes(), &dst, "，沒有收".as_bytes()]);
         }
         let line = cat(&[
             &n, b"\t", &cx.url, b"\t", if cx.path.is_empty() { b"." } else { &cx.path }, b"\t", if cx.rf.is_empty() { b"-" } else { &cx.rf }, b"\t", &cx.sha, b"\t", kind.as_bytes(), b"\t",
