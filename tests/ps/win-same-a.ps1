@@ -173,11 +173,17 @@ if ($script:RsExe) {
     $ls = (& $cg 'Bash' 'ls'); $no = '"permissionDecision": "deny", "permissionDecisionReason": "kit: the team''s tool rules'
     Remove-Item -LiteralPath $rd -ErrorAction SilentlyContinue
     Check 'codex-guard: the sources read, nothing denied (kit-rs.exe)' { -not (RsIn $ls codex-guard).Contains('"deny"') }
-    # what Codex sent and kit cannot read: denied, not let through (a security check that cannot read its input says no)
-    $cgno = '"permissionDecision": "deny", "permissionDecisionReason": "kit: codex-guard cannot read what Codex sent'
-    Check 'codex-guard: not JSON: denied (kit-rs.exe)' { (RsIn 'not json' codex-guard).Contains("$cgno (not JSON), so it does not let it run") }
-    Check 'codex-guard: Bash with no tool_input.command: denied (kit-rs.exe)' { (RsIn '{"tool_name":"Bash","tool_input":{}}' codex-guard).Contains("$cgno (no tool_input.command)") }
-    Check 'codex-guard: apply_patch with no tool_input: denied (kit-rs.exe)' { (RsIn '{"tool_name":"apply_patch"}' codex-guard).Contains("$cgno (no tool_input.command)") }
+    # what Codex sent and kit cannot read (on purpose not as kit.ps1: it let it through): denied as 讀不懂, each; another tool: let
+    # through; a machine surely without tools.only and tools.deny: let through all the same
+    $cgno = '"permissionDecision": "deny", "permissionDecisionReason": "kit: codex-guard 讀不懂 Codex 送來的內容（'
+    foreach ($x in @(@('不是 JSON', 'not json'), @('沒有 tool_name', '{"tool_input":{"command":"ls"}}'), @('沒有 tool_input.command', '{"tool_name":"Bash","tool_input":{}}'),
+            @('tool_input.command 不是字串', '{"tool_name":"Bash","tool_input":{"command":5}}'), @('tool_input.command 是空的', '{"tool_name":"apply_patch","tool_input":{"command":""}}'))) {
+        $w = $x[0]; $o = RsIn $x[1] codex-guard
+        Check "codex-guard: $w`: denied (kit-rs.exe)" { $o.Contains("$cgno$w），不讓它執行") }
+    }
+    Check 'codex-guard: another tool (Read): let through (kit-rs.exe)' { -not (RsIn '{"tool_name":"Read","tool_input":{"path":"x"}}' codex-guard).Contains('"deny"') }
+    $c0 = $env:AGENTKIT_CONFIG; $e0 = Join-Path $T 'cg0'; [void](New-Item -ItemType Directory -Force -Path $e0)
+    try { $env:AGENTKIT_CONFIG = $e0; Check 'codex-guard: no tools.only, no tools.deny here: not JSON let through (kit-rs.exe)' { -not (RsIn 'not json' codex-guard).Contains('"deny"') } } finally { $env:AGENTKIT_CONFIG = $c0 }
     $m1 = ReadT $MY; W $MY ($m1 + "not yaml here`n")
     Check 'codex-guard: machine.yaml with an error: denied' { (RsIn $ls codex-guard).Contains($no) }
     W $MY $m1; $ky0 = ReadT "$TEAM/kit.yaml"; W "$TEAM/kit.yaml" ($ky0 + "  oops`n bad: [`n")

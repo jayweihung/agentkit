@@ -575,6 +575,9 @@ pub fn sendcheck_main(args: &[B]) -> i32 {
     };
     let mut hin = B::new();
     let _ = std::io::stdin().read_to_end(&mut hin);
+    if cfg!(windows) && hin.starts_with(b"\xef\xbb\xbf") {
+        hin.drain(..3); // (a UTF-8 BOM PowerShell pipes in, as hooks' stdin_all and kit.ps1's Read-Stdin)
+    }
     let hin = chomp(hin);
     let kit = Kit::from_env();
     let sh = Sh::new(kit.conf.clone());

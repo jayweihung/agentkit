@@ -207,12 +207,17 @@ check "statusline: the line, the numbers kept" 'grep -qF "Opus 5.5 · context 85
 check "handoff-hook: told once at 80 %, a nudge for the user's words, Codex's rollout" 'grep -qF "context is 85% full" "$T/out.13" && [ ! -s "$T/out.14" ] && grep -qF "open a card for it first" "$T/out.15" && [ ! -s "$T/out.16" ] && grep -qF "context is 84% full (220k of 258k tokens)" "$T/out.17"'
 check "handoff-hook: the hc messages naming a card kept on it (not a bad name, not one with no card)" 'grep -q "	hc	.*我做好了 第二行" "$T/sr/notes/tasks/1.tsv" && grep -q "	hc	.*另一則" "$T/sr/notes/tasks/1.tsv" && ! grep -q "不算\|沒標卡" "$T/sr/notes/tasks/1.tsv"'
 check "codex-guard: tools.deny a piece at a time (git push after &&), Write: no new file; hc send with no card: sendcheck's deny; the rest: nothing" 'o=$(cat "$T"/out.*); echo "$o" | grep -qF "kit: Bash(git push:*) is not allowed (tools.deny)" && echo "$o" | grep -qF "kit: Write is not allowed (tools.deny)" && echo "$o" | grep -qF "hc send" && [ "$(echo "$o" | grep -c "permissionDecision")" -ge 3 ]'
-# codex-guard: what Codex sent and kit cannot read (not JSON; a shell command or patch with no tool_input.command): denied,
-# not let through (a security check that cannot read its input says no); a command there: as before
-cgr() { printf '%s' "$1" | ( export AGENTKIT_CONFIG="$T/sr" HOME="$T/sr/home" KIT_RS="$F/kit-rs" HC_TERMINAL_ID=t7; "$F/kit-rs" codex-guard 2>&1 ); }
-cg1=$(cgr 'not json'); cg2=$(cgr '{"tool_name":"Bash","tool_input":{}}'); cg3=$(cgr '{"tool_name":"apply_patch"}'); cg4=$(cgr '{"tool_name":"Bash","tool_input":{"command":"git status"}}')
-check "codex-guard: not JSON, no tool_input.command (Bash, apply_patch): denied with why; git status: not denied" 'echo "$cg1" | grep -qF "\"permissionDecisionReason\": \"kit: codex-guard cannot read what Codex sent (not JSON), so it does not let it run\"" &&
-    echo "$cg2" | grep -qF "kit: codex-guard cannot read what Codex sent (no tool_input.command)" && echo "$cg3" | grep -qF "(no tool_input.command)" && echo "$cg1$cg2$cg3" | grep -c "\"permissionDecision\": \"deny\"" | grep -qx 3 && ! echo "$cg4" | grep -q "\"deny\""'
+# codex-guard: what Codex sent and kit cannot read (on purpose not as bash: it let it through): JSON broken or empty, no tool_name,
+# tool_input.command missing, not a string or empty: said no to, why written; another tool: let through; a machine surely without
+# tools.only and tools.deny: let through all the same (rules that cannot be read: no, as always)
+cgr() { printf '%s' "$2" | ( export AGENTKIT_CONFIG="$1" HOME="$1/home" KIT_RS="$F/kit-rs" HC_TERMINAL_ID=t7; unset KIT_CODEX_ONLY KIT_CODEX_DENY; "$F/kit-rs" codex-guard 2>&1 ); }
+mkdir -p "$T/cg0/home"; cgn=0; cgbad=""
+for x in '不是 JSON|not json' '空的|' '沒有 tool_name|{"tool_input":{"command":"ls"}}' '沒有 tool_input.command|{"tool_name":"Bash","tool_input":{}}' \
+    'tool_input.command 不是字串|{"tool_name":"Bash","tool_input":{"command":5}}' 'tool_input.command 是空的|{"tool_name":"apply_patch","tool_input":{"command":""}}'; do
+    o=$(cgr "$T/sr" "${x#*|}"); [ "$o" = "{\"hookSpecificOutput\": {\"hookEventName\": \"PreToolUse\", \"permissionDecision\": \"deny\", \"permissionDecisionReason\": \"kit: codex-guard 讀不懂 Codex 送來的內容（${x%%|*}），不讓它執行\"}}" ] && cgn=$((cgn + 1)) || cgbad="$cgbad [${x%%|*}: $o]"
+done
+cg2=$(cgr "$T/sr" '{"tool_name":"Read","tool_input":{"path":"x"}}'); cg3=$(cgr "$T/cg0" 'not json'); cg4=$(cgr "$T/sr" '{"tool_name":"Bash","tool_input":{"command":"git status"}}')
+check "codex-guard: JSON broken, empty, no tool_name, command missing, not a string, empty: denied as 讀不懂 (each, the reason as it is); Read: let through; no rules here: not JSON let through; git status: not denied" '[ $cgn = 6 ] && [ -z "$cgbad" ] && [ -z "$cg2" ] && [ -z "$cg3" ] && ! echo "$cg4" | grep -q "\"deny\""'
 check "subagent-hook: the action waiting on that sub-agent met" 'grep -q "	met	" "$T/sr/notes/tasks/1.tsv"'
 check "subagent-hook: a sub-agent waiting for its own background work (no handback, a command not done): progress, its wait not met; handed back, or nothing still running: met (#152 action 70)" 'grep -q "	prog	.*	1|paused$" "$T/sr/notes/tasks/4.tsv" && ! grep -q "	met	.*	1|" "$T/sr/notes/tasks/4.tsv" && grep -q "	met	.*	2|done$" "$T/sr/notes/tasks/4.tsv" && grep -q "	met	.*	3|done$" "$T/sr/notes/tasks/4.tsv" && grep -q "	met	.*	4|done$" "$T/sr/notes/tasks/4.tsv" && grep -q "	on	subagent-p1	paused	" "$T/sr/notes/tasks/events.tsv"'
 # (#152 action 76) handing back with a shell of its own (Bash run_in_background) still running, not named in the hand back: blocked,

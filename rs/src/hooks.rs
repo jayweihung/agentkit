@@ -1940,23 +1940,28 @@ fn there(f: &Path) -> Result<Option<B>, ()> {
 pub fn codex_guard_main() -> i32 {
     crate::sh::json_out(true); // (Windows: its JSON ends in LF, as kit.ps1's)
     let inp = chomp(stdin_all());
-    // (what Codex sent and kit cannot read: not JSON, or a shell command or patch with no tool_input.command: a security
-    // check that cannot read its input says no, not let through; bash and kit.ps1 let it through)
-    let unread = |w: &str| {
-        put(false, &crate::hook::deny(format!("kit: codex-guard cannot read what Codex sent ({w}), so it does not let it run").as_bytes()));
-        0
-    };
-    if crate::json::Doc::parse(&inp).is_err() {
-        return unread("not JSON");
-    }
-    let tool = str_of(b"tool_name", &inp);
-    if tool != b"Bash" && tool != b"apply_patch" {
-        return 0;
-    }
+    // What Codex sent and kit cannot read (on purpose not as bash and kit.ps1, which let it through): JSON broken or empty, no
+    // tool_name, a shell command or patch whose tool_input.command is missing, not a string or empty. Said no to, unless
+    // this machine surely has no tools.only and no tools.deny (then nothing to hold back: let through, so a Codex that changes
+    // its format does not stop everyone without limits); rules that cannot be read say no as always (cannot, below)
+    let ok_json = crate::json::Doc::parse(&inp).is_ok();
+    let tool = if ok_json { str_of(b"tool_name", &inp) } else { B::new() };
     let raw = crate::hook::json_at(&inp, &[b"tool_input", b"command"]);
-    if raw.is_empty() {
-        return unread("no tool_input.command");
-    }
+    let unread: Option<&str> = if !ok_json {
+        Some(if inp.is_empty() { "空的" } else { "不是 JSON" })
+    } else if tool.is_empty() {
+        Some("沒有 tool_name")
+    } else if tool != b"Bash" && tool != b"apply_patch" {
+        return 0;
+    } else if raw.is_empty() {
+        Some("沒有 tool_input.command")
+    } else if raw.iter().find(|c| !c.is_ascii_whitespace()) != Some(&b'"') {
+        Some("tool_input.command 不是字串")
+    } else if crate::hook::json_unq(&raw).is_empty() {
+        Some("tool_input.command 是空的")
+    } else {
+        None
+    };
     let kit = Kit::from_env();
     let rd = kit.conf.join("ctx/required-deny.txt");
     // (the team's rules there but not read: a file it cannot open or read (locked, no permission), a yaml with an error, a
@@ -1996,9 +2001,16 @@ pub fn codex_guard_main() -> i32 {
     } else {
         B::new()
     };
+    let (o, d) = (env("KIT_CODEX_ONLY"), env("KIT_CODEX_DENY"));
+    if let Some(w) = unread {
+        if deny.is_empty() && o.is_empty() && d.is_empty() {
+            return 0;
+        }
+        put(false, &crate::hook::deny(format!("kit: codex-guard 讀不懂 Codex 送來的內容（{w}），不讓它執行").as_bytes()));
+        return 0;
+    }
     let cmd = chomp(crate::hook::json_unq(&raw));
     let mut why = codex_guard_says(&tool, &cmd, b"", &deny);
-    let (o, d) = (env("KIT_CODEX_ONLY"), env("KIT_CODEX_DENY"));
     if why.is_empty() && !(o.is_empty() && d.is_empty()) {
         why = codex_guard_says(&tool, &cmd, &o, &d);
     }
