@@ -378,7 +378,7 @@ er=0; for a in "task list --json" "task list" "task show 1 --json" "pending --js
 done
 rm -f "$C/patrol.beat" "$C/down.tsv"
 check "unix/kit: task list, show, stopcheck --json, pending (--json), office mine: kit-rs first, once, the same bytes as bash (task, pending: as kit-rs through unix/kit)" '[ $er = 0 ]'
-# the rest of kit pending, kit ls and list's words it does not take: kit-rs's at once too (#357); tasks=: pending's writes go there, never by kit-rs here
+# the rest of kit pending, kit ls and list's words it does not take: kit-rs's at once too (#357); tasks=: pending's writes are kit-rs's there, nothing written here; kit's own (KIT_TASKS_HERE: kit_pending_ask) here
 ew() { : > "$T/rsw.log"; ( cd "$T" && AGENTKIT_CONFIG=$C KIT_RS=$T/rsw KIT_TAB=t2 PATH=$FX "$KIT" "$@" 2>&1; echo ".$?" ); }
 er=0; g0=$(gtree "$C/notes/pending")
 for a in "pending list|.0" "pending --lines|.0" "pending frob|.1" "pending done nosuch|." "pending notify nosuch|." "pending answer nosuch x|." "pending undo nosuch|." "pending sign-message nosuch|." "ls|." "ls --json|." "list frob|用法：kit list" "ls --json --frob|用法：kit list --json"; do
@@ -389,10 +389,12 @@ done
 [ "$(ew ls)" = "$(ew list)" ] && [ "$(ew ls --json)" = "$(ew list --json)" ] || { er=$((er + 1)); echo "  kit ls: not kit list's"; }
 cp "$C/office.conf" "$T/office.keep"; printf 'tasks=far1\n' >> "$C/office.conf"
 for a in "pending add --no-task t --keep --id far9 要你看：x" "pending done nosuch" "pending notify nosuch" "pending answer nosuch x" "pending undo nosuch" "pending sign-message nosuch"; do
-    ew $a >/dev/null; ! grep -q '^\(early \)\{0,1\} *pending' "$T/rsw.log" || { er=$((er + 1)); echo "  tasks=: kit-rs here was asked: kit $a: $(cat "$T/rsw.log")"; }
+    ew $a >/dev/null; [ "$(head -n 1 "$T/rsw.log")" = "early $a" ] && ! grep -q "^exit 3" "$T/rsw.log" || { er=$((er + 1)); echo "  tasks=: not kit-rs's at once: kit $a: $(cat "$T/rsw.log")"; }
 done
+[ "$(gtree "$C/notes/pending")" = "$g0" ] || { er=$((er + 1)); echo "  tasks=: written here"; }
+( cd "$T" && AGENTKIT_CONFIG=$C KIT_RS=$RS KIT_TAB=t2 KIT_TASKS_HERE=1 PATH=$FX "$KIT" pending add --no-task t --keep --id own9 "要你看：x" >/dev/null 2>&1 ); [ -f "$C/notes/pending/own9" ] || { er=$((er + 1)); echo "  kit's own question not here"; }; rm -f "$C/notes/pending/own9"
 cp "$T/office.keep" "$C/office.conf"
-check "unix/kit: pending list, --lines, done, notify, answer, undo, sign-message and odd words, ls, list's odd words: kit-rs at once; with tasks= the writes are not kit-rs's here, nothing written" '[ $er = 0 ] && [ "$(gtree "$C/notes/pending")" = "$g0" ]'
+check "unix/kit: pending list, --lines, done, notify, answer, undo, sign-message and odd words, ls, list's odd words: kit-rs at once; with tasks= too (forwarded, nothing written here), kit's own question stays here" '[ $er = 0 ] && [ "$(gtree "$C/notes/pending")" = "$g0" ]'
 cp "$C/office.conf" "$T/office.keep"; printf 'tasks=far1\n' >> "$C/office.conf"; er=0
 for a in "task list --json" "task show 1 --json" "pending --json" "pending" "task stopcheck --json" "office mine --json" "channel list" "TASK_ON task list --json" "--on task list --json"; do
     : > "$T/rsw.log"; set -- $a; e=""; case $1 in TASK_ON) e=far2; shift;; --on) shift; set -- "$@" --on far2;; esac

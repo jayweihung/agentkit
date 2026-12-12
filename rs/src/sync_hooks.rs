@@ -328,6 +328,7 @@ pub(crate) fn pending_ask(id: &[u8], text: &[u8]) {
         let _ = Command::new(o(&sh))
             .args([o(b"pending"), o(b"add"), o(text), o(b"--id"), o(id), o(b"--keep"), o(b"--no-task"), o("kit 這台自己的事".as_bytes())])
             .env("QUIET", "1")
+            .env("KIT_TASKS_HERE", "1") // (this machine's own: here, the cards on another machine or not)
             .stdin(Stdio::null())
             .stdout(Stdio::null())
             .stderr(Stdio::null())

@@ -16,14 +16,11 @@ set -u
 case ":$PATH:" in *":$HOME/.local/bin:"*) ;; *) PATH=$HOME/.local/bin:$PATH ;; esac
 KIT_LIB=$(cd "$(dirname "$0")" && pwd)
 [ -f "$KIT_LIB/json.awk" ] || KIT_LIB=$(cd "$(dirname "$(readlink "$0" 2>/dev/null || echo "$0")")" && pwd)
-# kit task, kit pending (#291: kit-rs's only, their bash went), kit event in a tab: kit-rs of this commit (rs_ok) does it
+# kit task, kit pending, kit event (#291: kit-rs's only, their bash went): kit-rs of this commit (rs_ok) does it
 # before bash reads the rest of this file (reading it: most of a write's time); not there, or it said 3: bash below (cmd_task,
-# cmd_pending: rs_run asks it again, a parent's tab found; still not: rs_gone says why; check-commit lets the commit through).
-# No tab: KIT_RS_TOP unset, kit-rs says 3 unless told not to look (kit event: not asked here). task take and done too (kit-rs
-# sets Herdr's label task=, #305), task stopcheck too (all of it, the Stop hook's side actions; no tab: kit-rs looks for a
-# parent's itself). pending's writes where office.conf has tasks= (pend_far first), kit event with no tab: rs_run only. office mine, tab list too, but not with
-# KIT_RS_CHECK (rs_try runs bash too and compares; office mine --clear: kit-rs's there too, cmd_office's rs_run; no tab: kit-rs
-# looks for a parent's itself).
+# cmd_pending: rs_run asks it again; still not: rs_gone says why; check-commit lets the commit through). No tab in the environment
+# (KIT_RS_TOP unset: another kit's): kit-rs looks for a parent's itself; the cards on another machine (tasks=): kit-rs forwards.
+# office mine, tab list too, but not with KIT_RS_CHECK (rs_try runs bash too and compares; office mine --clear: kit-rs's there too).
 # kit check too (check_dirs: kit-rs's), and kit list --json when the one list_cached kept is still good
 # (kit-rs says 3 otherwise), and kit push: --status (the panel asks every 2 s), --auto (each time Claude stops) and the sending, and kit
 # sync --hook when there is nothing to sync (each time Claude starts), and kit list (the text one), and kit office patrol (a write:
@@ -34,20 +31,15 @@ KIT_LIB=$(cd "$(dirname "$0")" && pwd)
 # sync.lock.rs says this kit's pid), not every kit waiting 10 minutes for it to get old
 rs_unlock() { [ "$1" -gt 128 ] && [ "$1" != 130 ] && [ -z "${KIT_LOCKED:-}" ] || return 0
     local c=${AGENTKIT_CONFIG:-$HOME/.config/agentkit}; [ "$(cat "$c/sync.lock.rs" 2>/dev/null)" = $$ ] && rm -f "$c/sync.lock.rs" && rmdir "$c/sync.lock" 2>/dev/null; return 0; }
-RS_3=
 [ "${1:-}" != ls ] || { shift; set -- list "$@"; }
 case ${1:-}:${2:-}:${KIT_RS:-} in
     *:off) ;;
     task:*|pending:*|event:*|office:mine:*|office:patrol:*|office:say:*|office:report:*|office:metrics:*|channel:*|tab:*|agents:*|agent:*|check:*|list:*|push:*|sync:--hook:*|describe:*|new:*|tools:*|files:*|used:*|outdated:*) RS_BIN=${KIT_RS:-$KIT_LIB/kit-rs}
         case $1:${2:-}:${3:-}:$#:${KIT_RS_CHECK:-} in task:*|pending:*|channel:*|office:patrol:*|office:say:*|office:report:*|office:metrics:*|agent:*|tab:rm:*|tab:keep:*|tab:bind:*|tab:resume:*|describe:*|new:*|tools:*|files:*|used:*|outdated:*|event:*|office:mine:*:|channel:list:*:|channel:show:*:|tab:list:*:|tab:show:*:|agents:*:|check:*:|list:*:|push:*:|sync:--hook:*:) ;; *) RS_BIN=;; esac
-        [ "$1" != event ] || [ -n "${KIT_TAB:-${HC_TERMINAL_ID:-}}" ] || RS_BIN=
-        case $1:${2:-}:${KIT_TASKS_HERE:-} in pending:add:|pending:done:|pending:notify:|pending:answer:|pending:undo:|pending:sign-message:)   # (tasks=: the cards are on another machine; pend_far, below, sends these there, kit-rs would write them here)
-            ! grep -q '^tasks=' "${AGENTKIT_CONFIG:-$HOME/.config/agentkit}/office.conf" 2>/dev/null || RS_BIN=;; esac
         [ -n "$RS_BIN" ] && [ -x "$RS_BIN" ] && { RS_C=$(cat "$KIT_LIB/.rev" 2>/dev/null) || RS_C=$(git -C "$KIT_LIB" rev-parse HEAD 2>/dev/null); } &&
             [ -n "$RS_C" ] && [ "$("$RS_BIN" --commit 2>/dev/null)" = "$RS_C" ] || RS_BIN=
-        if [ -n "$RS_BIN" ]; then [ -n "${KIT_TAB:-${HC_TERMINAL_ID:-}}" ] && RS_3=1 || unset KIT_RS_TOP
-            case $1:${2:-} in task:say|task:act|task:new|task:set|task:take|task:done|event:*) ;; *) RS_3=;; esac   # (another kit-rs said 3 to: rs_run or rs_try asks it again, a parent's tab found)
-            KIT_RS_PID=$$ KIT_RS_SH=$0 "$RS_BIN" "$@"; RS_C=$?; rs_unlock $RS_C; [ $RS_C = 3 ] || { [ "$1:${2:-}" = task:check-commit ] && [ $RS_C -gt 2 ]; } || exit $RS_C; fi;;   # (RS_3: rs_run's would be the same; check-commit, kit-rs broken: cmd_task lets it through; $$: kit pending add's processes)
+        if [ -n "$RS_BIN" ]; then unset KIT_RS_TOP
+            KIT_RS_PID=$$ KIT_RS_SH=$0 "$RS_BIN" "$@"; RS_C=$?; rs_unlock $RS_C; [ $RS_C = 3 ] || { [ "$1:${2:-}" = task:check-commit ] && [ $RS_C -gt 2 ]; } || exit $RS_C; fi;;   # (check-commit, kit-rs broken: cmd_task lets it through; $$: kit pending add's processes)
 esac
 # kit statusline, subagent-hook, handoff-hook, codex-guard, status, context, note (#291): Claude runs them on every update of
 # its status line, every prompt, every sub-agent, Codex codex-guard before each command; the Kit panel and the phone kit status --json every few seconds, kit context --pid and
@@ -942,7 +934,7 @@ dir_claude_off() { # dir_claude_off DIR : MCP names on stdin (Claude has them fr
 # own folder, so a changed copy is installed again. Codex asks once per version to trust a plugin's hooks (/hooks):
 # kit does that itself only for a version signed in the approvals (kit approve) and only when Codex's copy is the same
 # as kit's; Codex works out the hashes and writes them (kit asks its app server). Otherwise kit pending asks you.
-kit_pending_ask() { ( QUIET=1 cmd_pending add "$2" --id "$1" --keep --no-task "kit 這台自己的事" ) >/dev/null 2>&1; warn "$2"; }   # kit_pending_ask ID TEXT
+kit_pending_ask() { ( KIT_TASKS_HERE=1 QUIET=1 cmd_pending add "$2" --id "$1" --keep --no-task "kit 這台自己的事" ) >/dev/null 2>&1; warn "$2"; }   # kit_pending_ask ID TEXT
 kit_pending_done() { rm -f "$PEND_DIR/$1" 2>/dev/null; return 0; }
 plugin_root() { printf '%s/plugins\n' "$KIT_CONF"; }
 plugin_tools() { local t; for t in claude codex omp; do command -v "$t" >/dev/null 2>&1 && printf '%s\n' "$t"; done; }
@@ -3861,8 +3853,8 @@ note_page() { # note_page FORCE TEXT DIR : this tab's agent-page status.json mad
     if [ -f "$b/main.js" ]; then d="$b/.pages/$H_TAB"; else d="$b/pages/$H_TAB"; fi   # (agent-page not installed here: pages/)
     NP="$d/status.json"
     [ -n "$1" ] || [ ! -f "$NP" ] || grep -q '"by": "kit"' "$NP" || return 1
-    if [ -z "${KIT_TASKS_HERE:-}" ] && [ -n "$(office_get tasks)" ]; then   # the questions are with the cards (pend_far): this tab's from there
-        w=$( (QUIET=1 pend_far --json) 2>/dev/null | LC_ALL=C awk -f "$KIT_LIB/json.awk" -v leaves=1 2>/dev/null | LC_ALL=C awk -F'\t' -v t="\"$(office_get machine)/$H_TAB\"" '
+    if [ -z "${KIT_TASKS_HERE:-}" ] && [ -n "$(office_get tasks)" ]; then   # the questions are with the cards: this tab's from there
+        w=$( (QUIET=1 cmd_pending --json) 2>/dev/null | LC_ALL=C awk -f "$KIT_LIB/json.awk" -v leaves=1 2>/dev/null | LC_ALL=C awk -F'\t' -v t="\"$(office_get machine)/$H_TAB\"" '
             $1 == "pending" && $3 == "id" { id[$2 + 0] = $4 } $1 == "pending" && $3 == "what" { q[$2 + 0] = $4 } $1 == "pending" && $3 == "tab" && $4 == t { m[$2 + 0] = 1; if ($2 + 0 > k) k = $2 + 0 }
             END { for (i = k; i > 0; i--) if (i in m) { gsub(/"/, "", id[i]); printf "%s{\"text\": %s, \"cmd\": \"kit pending answer %s …\"}", (n++ ? ", " : ""), q[i], id[i] } }')
     else for id in $(pend_ids); do                              # waiting: what this tab asked you
@@ -4128,7 +4120,6 @@ pend_answered() { # the newest 20 answers of the last day in decisions.log, newe
         $1 ~ /^[0-9]+$/ && now - $1 < 86400 { l[++n] = "{\"id\": " q($2) ", \"question\": " q($3) ", \"answer\": " q($4) ", \"at\": " $1 "000, \"host\": " q($5) ", \"tab\": " qn($6) ", \"agent\": " qn($7) ", \"signed\": " ($9 != "" ? "true" : "false") ", \"from\": " qn($10) ", \"by\": " qn($11) "}" }
         END { for (i = n; i > 0 && i > n - 20; i--) printf "%s%s", (i < n ? ", " : ""), l[i] }'
 }
-pend_prune() { local id; pend_ids | while IFS= read -r id; do pend_read "$id" || rm -f "$PEND_DIR/$id"; done; }
 pend_expire() { # the items with a --default whose time came: answered with it, from auto (jay 12/8: 驗收題 24 小時沒人按就算通過; t56k)
     # shortcut: run by kit office patrol and kit task stopcheck --hook on the item's machine; one where neither runs keeps it
     local f id
@@ -4140,47 +4131,9 @@ pend_expire() { # the items with a --default whose time came: answered with it, 
     done
     return 0
 }
-# On a machine whose office.conf has tasks=<another>, kit pending runs there (task_far), with the cards: one list, one
-# decisions.log, --task N finds its card, the answer goes back to <machine>/<tab> (P_TAB), --default answered by that
-# machine's patrol. Its program cannot be seen from there: kept until done or answered (as --keep), its agent KIT_AGENT. kit's
-# own asks here (kit_pending_ask: this machine's Codex hooks, relaunch) and an item kept here from before stay here.
-pend_far() { # pend_far ARGS... : kit pending ARGS forwarded to office.conf's tasks= machine; 1: not (run it here)
-    local sub=${1:-} a id="" json="" i=0 me fw=() v
-    [ -z "${KIT_TASKS_HERE:-}" ] && [ -n "$(office_get tasks)" ] || return 1
-    [ $# -eq 0 ] || shift
-    v=("$@"); for a in "$@"; do [ "$a" = -- ] && break; [ "$a" = --json ] && json=1; done
-    case $sub in
-        ""|--json) [ "$sub" = "" ] || json=1;;
-        add) me=$(office_get machine)
-            while [ $# -gt 0 ]; do
-                case $1 in
-                    --pid) [ $# -ge 2 ] || return 1; shift 2;;                  # (a program here: kept until done there)
-                    --in) [ $# -ge 2 ] || return 1; a=$2; case $a in t[0-9]*) case $a in */*) ;; *) a="$me/$a";; esac;; esac; fw+=(--in "$a"); shift 2;;   # a tab here: <machine>/<tab> there
-                    --id|--task|--no-task|--choice|--say|--default|--after|--step|--copy|--note|--check|--check-what|--by-hand|--then) [ $# -ge 2 ] || return 1; fw+=("$1" "$2"); shift 2;;   # (shortcut: a --check runs on the cards' machine, where the item is; a check of this machine's state needs the item kept here)
-                    --page|--open) [ $# -ge 2 ] || return 1; a=$2; case $a in http://*|https://*) fw+=("$1" "$a"); shift 2; continue;; /*) ;; *) a="$PWD/$a";; esac; fw+=("$1" "$me:$a"); shift 2;;   # (a page here: this machine's, there)
-                    --) fw+=("$@"); break;;
-                    *) fw+=("$1"); shift;;
-                esac
-            done
-            set -- ${fw[@]+"${fw[@]}"};;
-        done|notify|answer|sign-message|undo)
-            while [ $i -lt ${#v[@]} ]; do case ${v[$i]} in --json) i=$((i + 1));; --sig|--at|--host|--from) i=$((i + 2));; --) break;; *) id=${v[$i]}; break;; esac; done
-            case $id in ""|.*|*[!A-Za-z0-9._-]*) return 1;; esac                # (usage: said here)
-            if [ "$sub" = undo ]; then [ ! -e "$PEND_DIR/.answered/$id" ] || return 1; else [ ! -e "$PEND_DIR/$id" ] || return 1; fi   # kept here: here
-            case $sub in answer|undo) [ -z "${KIT_ANSWER_FROM:-}" ] || set -- --from "$KIT_ANSWER_FROM" "$@";; esac;;   # (its env is not passed on: a --from after it wins, as here)
-        *) return 1;;
-    esac
-    [ -z "$json" ] || json_mode
-    task_far pending ${sub:+"$sub"} "$@"
-    if [ -n "$json" ]; then [ -z "$TFO" ] || printf '%s\n' "$TFO" >&3
-    elif [ "$sub" = sign-message ]; then printf '%s' "$TFO"                   # (the exact message: no newline at the end)
-    else [ -z "$TFO" ] || printf '%s\n' "$TFO"; fi
-    [ -z "$sub" ] || return 0
-    pend_prune; [ -z "$(pend_ids)" ] || { printf '【這台（%s）的】\n' "$(hostname -s 2>/dev/null || uname -n)"; KIT_TASKS_HERE=1 cmd_pending; }   # kit's own asks here (KIT_TASKS_HERE: here only, kit-rs's list checked against that)
-    return 0
-}
 cmd_pending() { # kit pending [list | --json] | kit pending add|done|notify|answer|undo|sign-message ... (README: kit pending): kit-rs's
-    # (#291; the bash one went). On a machine whose office.conf has tasks=: pend_far first (the writes; the list: kit-rs's own)
+    # (#291; the bash one went). On a machine whose office.conf has tasks=<another>: there, with the cards (kit-rs's far.rs), but
+    # kit's own asks here (kit_pending_ask: KIT_TASKS_HERE) and a question already kept here
     rs_run pending "$@"; rs_gone pending "$@"
 }
 
@@ -4222,9 +4175,8 @@ rs_run() { # rs_run ARGS... : a write (kit task say, act, new, take, set, done; 
     # done (no kit-rs of this commit; kit-rs said 3: not its, nothing written). KIT_RS_CHECK too: kit-rs writes (bash and it can't
     # both; tests/sh/rs-write.sh compares the two)
     local s
-    [ -z "${RS_3:-}" ] && rs_ok || return 1
-    if [ -n "${KIT_TAB:-${HC_TERMINAL_ID:-}}" ]; then QUIET=${QUIET:-} KIT_RS_PID=$$ KIT_RS_SH=$0 "$RS_BIN" "$@"
-    else tab_of_parents; QUIET=${QUIET:-} KIT_RS_TOP=${TOP:-} KIT_RS_PID=$$ KIT_RS_SH=$0 "$RS_BIN" "$@"; fi; s=$?   # (a parent's tab: here_tab's, found here; $$: kit pending add's processes; QUIET: the caller's, exported or not, as bash's say reads it)
+    rs_ok || return 1
+    QUIET=${QUIET:-} KIT_RS_PID=$$ KIT_RS_SH=$0 "$RS_BIN" "$@"; s=$?   # ($$: kit pending add's processes; QUIET: the caller's, exported or not, as bash's say reads it)
     [ $s = 3 ] && return 1; exit $s   # (take, done: kit-rs sets Herdr's label task=)
 }
 rs_sync() { # rs_sync ARGS... : a part of kit sync done by kit-rs ARGS (stdin, QUIET ONLY ALL FORCE as the caller has them), its words
@@ -8648,7 +8600,7 @@ case ${1:-} in
     used)      shift; cmd_used "$@";;
     note)      shift; cmd_note "$@";;
     describe)  rs_gone "$@";;   # (#357: kit-rs's only)
-    pending)   shift; pend_far "$@" || cmd_pending "$@";;
+    pending)   shift; cmd_pending "$@";;
     decisions) rs_gone "$@";;                                  # (#357: kit-rs's only)
     task)      shift; cmd_task "$@"; exit $?;;
     office)    shift; cmd_office "$@";;
