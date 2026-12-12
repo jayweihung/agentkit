@@ -60,19 +60,11 @@ fn main() {
     if let Some(rc) = fake::run() {
         std::process::exit(rc);
     }
-    // umask 022 (tests/lib.sh's for a section with gold), before anything is written: the modes kept in a gold are the same
-    // wherever it is made or read (home-ci's 0002 gave -rw-rw-r--); the old scripts and kit-rs inherit it
+    // umask 022 for the Rust sections (tests/lib.sh's for a section with gold), before anything is written: the modes kept in a
+    // gold the same wherever it is made or read (home-ci's 0002 gave -rw-rw-r--). The old scripts get the one the runner was
+    // started with back (run_old), as under tests/run.sh
     #[cfg(unix)]
-    {
-        #[cfg(target_os = "macos")]
-        type Mode = u16;
-        #[cfg(not(target_os = "macos"))]
-        type Mode = u32;
-        unsafe extern "C" {
-            fn umask(m: Mode) -> Mode;
-        }
-        unsafe { umask(0o022) };
-    }
+    UMASK0.store(unsafe { umask(0o022) } as u32, std::sync::atomic::Ordering::Relaxed);
     let mut opt = Opt { jobs: std::thread::available_parallelism().map(|n| n.get()).unwrap_or(4), steps: std::env::var_os("KIT_TEST_STEPS").is_some_and(|v| v == "1"), rs: false, keep: false };
     let (mut sel, mut list, mut changed, mut base, mut compare) = (Vec::<String>::new(), false, false, None::<String>, false);
     let repo = repo();
@@ -279,6 +271,18 @@ fn suite(repo: &Path, kit_rs: &Path, all: &BTreeMap<String, Kind>, run: &[String
     fail
 }
 
+#[cfg(target_os = "macos")]
+type Mode = u16;
+#[cfg(all(unix, not(target_os = "macos")))]
+type Mode = u32;
+#[cfg(unix)]
+unsafe extern "C" {
+    fn umask(m: Mode) -> Mode;
+}
+/// the umask the runner was started with (the old scripts': run_old)
+#[cfg_attr(not(unix), allow(dead_code))]
+static UMASK0: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0o022);
+
 thread_local!(static PANIC: RefCell<String> = const { RefCell::new(String::new()) });
 
 /// a Rust section: its lines and its totals in O/<s>.out, "exit seconds" in O/<s>.rc (an old script's way); a panic (an unwrap,
@@ -317,6 +321,16 @@ fn run_old(s: &str, repo: &Path, kit_rs: &Path, o: &Path, opt: &Opt) {
     } else {
         c = Command::new("bash");
         c.arg(repo.join("tests/sh").join(format!("{s}.sh")));
+        #[cfg(unix)]
+        {
+            use std::os::unix::process::CommandExt;
+            let m = UMASK0.load(std::sync::atomic::Ordering::Relaxed) as Mode;
+            // (umask is async-signal-safe: fine between fork and exec)
+            unsafe { c.pre_exec(move || {
+                umask(m);
+                Ok(())
+            }) };
+        }
         c.stderr(out.try_clone().expect("out file")).stdout(out);
         // tests/run.sh --one's: kit-rs's check_dirs against bash's, kit-rs as bash's, kit-rs's exit 3 logged
         if matches!(s, "authoring" | "mcp" | "push" | "push-direct" | "collect" | "review") {
