@@ -56,11 +56,20 @@ $env:FH = $FH; $noHc = $env:PATH; $env:PATH = (Join-Path $FH 'bin') + $sep + $en
 W "$C/office.conf" "tasks=mac`nmachine=winbox`n"
 $Log = { $f = Join-Path $FH 'log'; $x = if (Test-Path -LiteralPath $f) { (ReadT $f) } else { '' }; Remove-Item -LiteralPath $f -ErrorAction SilentlyContinue; $x }
 $Clear = { Remove-Item -LiteralPath (Join-Path $FH 'log') -ErrorAction SilentlyContinue; Remove-Item env:FHRC -ErrorAction SilentlyContinue }
-Both 'pending add, the questions there: sent (--pid dropped, --in t3 and a page here made this machine''s)' $Clear $Log pending add --id f1 --pid "$PID" --in t3 --page 'pg.html' --page 'https://x.example/a' --choice 好 '要你看：那邊'
-Both 'pending add -- words there' $Clear $Log pending add --id f2 -- '-開頭的話'
+# (the ones with words past ASCII: kit-rs.exe's alone, expected values written out. kit.ps1, frozen, hands pending to kit-rs.exe on
+# Windows; its own Pend-Far gives hc's words past ASCII mangled (好 came out as ?n), so it is not compared there)
+function OwnHc([string]$label, [scriptblock]$setup, [scriptblock]$ok) { # kit-rs.exe ARGS alone, SETUP first; OK of $out, $rc, $lg (hc's log)
+    if (-not $script:RsExe) { return }
+    & $setup; $own = Rs-Run $true @($args); $script:lg = & $Log
+    $good = $own -and $(try { [bool](& $ok) } catch { $false })
+    Check "kit-rs.exe's own: $label" { $good }
+    if (-not $good) { [Console]::WriteLine("  rs($rc, own $own): $($out -replace "`n", '⏎')`n  hc log: $($script:lg -replace "`n", '⏎')") }
+}
+OwnHc 'pending add, the questions there: sent (--pid dropped, --in t3 and a page here made this machine''s)' $Clear { $rc -eq 0 -and $out -ceq ('there: pending add --id f1 --in winbox/t3 --page winbox:' + (Join-Path (Get-Location).ProviderPath 'pg.html') + ' --page https://x.example/a --choice 好 要你看：那邊') -and $script:lg.Contains('|--choice|好|要你看：那邊') -and -not (Test-Path -LiteralPath "$PD/f1") } pending add --id f1 --pid "$PID" --in t3 --page 'pg.html' --page 'https://x.example/a' --choice 好 '要你看：那邊'
+OwnHc 'pending add -- words there' $Clear { $rc -eq 0 -and $out -ceq 'there: pending add --id f2 -開頭的話' -and $script:lg.Contains('|-開頭的話') } pending add --id f2 -- '-開頭的話'
 Both 'pending add, a word without its value: said here' $Clear $Log pending add --id
 Both 'pending done of one not here: sent' $Clear $Log pending done f1
-Both 'pending done of one kept here: done here' { & $Clear; W "$PD/h1" "`n`n`n1`n留在這台`n`n`n`n" } $Log pending done h1
+OwnHc 'pending done of one kept here: done here' { & $Clear; W "$PD/h1" "`n`n`n1`n留在這台`n`n`n`n" } { $rc -eq 0 -and $out -ceq "拿掉了：h1`nthere: event ask h1 withdrawn --note 題目收掉了，沒回答（kit pending done，不是在格子裡收的：面板、手機或終端機）" -and -not (Test-Path -LiteralPath "$PD/h1") } pending done h1
 Both 'pending done of a bad name: said here' $Clear $Log pending done '../x'
 Both 'pending add, hc exec fails there: unreachable, nothing written' { & $Clear; $env:FHRC = '5' } $Log pending add --id f3 '要你看：連不到'
 Remove-Item env:FHRC -ErrorAction SilentlyContinue
@@ -80,8 +89,9 @@ W "$TEAM/plugins/pl/.mcp.json" "{`"mcpServers`": {`"m1`": {}, `"m2`": {}}}`n"
 W "$TEAM/descriptions-zh.txt" "skill:quote`tnothash`t不對的`n"
 Both 'list' $null $null list
 Both 'list --json' $null $null list --json
-Both 'list --json --fields summary,items.name,items.status' $null $null list --json --fields summary,items.name,items.status
-Both 'list --json --fields sources,blocked' $null $null list --json --fields sources,blocked
+# (the list quoted: unquoted, PowerShell makes a,b,c an array and hands it on as "a b c")
+Both 'list --json --fields summary,items.name,items.status' $null $null list --json --fields 'summary,items.name,items.status'
+Both 'list --json --fields sources,blocked' $null $null list --json --fields 'sources,blocked'
 Both 'list --json --fields bad' $null $null list --json --fields nope
 Both 'list --json --pid x' $null $null list --json --pid x
 Both 'list --json --bogus' $null $null list --json --bogus
