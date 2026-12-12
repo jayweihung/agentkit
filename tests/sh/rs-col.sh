@@ -77,7 +77,7 @@ n_case=0; bad=""; did=""
 side_() { local side=$1 name=$2 setup=$3 f; shift 3   # side_ KIT_RS NAME SETUP ARGS... : one side of a case, its state printed
     f=$name-$([ "$side" = off ] && echo bash || echo rs)
     chmod -R u+w "$P" 2>/dev/null; rm -rf "$P"; mkdir -p "$P"; CWD=""; base; $setup; : > "$CODES"
-    ( cd "${CWD:-$S}" && HOME=$H AGENTKIT_CONFIG=$C TMPDIR=$P/tmp KIT_RS=$WR KIT_RS_LOG=$FALL "$KIT" collect "$@" > "$P/o" 2> "$P/e"; echo $? > "$P/rc" )
+    ( cd "${CWD:-$S}" && { [ ! -d "$P/bin" ] || PATH=$P/bin:$PATH; } && HOME=$H AGENTKIT_CONFIG=$C TMPDIR=$P/tmp KIT_RS=$WR KIT_RS_LOG=$FALL "$KIT" collect "$@" > "$P/o" 2> "$P/e"; echo $? > "$P/rc" )
     state "$f"; cat "$R/$f"; }
 case_() { # case_ NAME SETUP ARGS... (CWD: where it runs, set by SETUP)
     local name=$1 setup=$2 c; shift 2
@@ -207,6 +207,14 @@ datesdash() { dates; printf 'y\t--upload-pack=touch %s/pwned\t.\t-\tabc\tMIT\t20
 case_ dates_dash datesdash --dates
 hookstr() { perl -pi -e 's#"hooks": \[[^]]*\]#"hooks": "./hooks/a.json"#' "$U/plug/.claude-plugin/plugin.json"; git -C "$U/plug" commit -qam s; }
 case_ odd_hookstr hookstr "file://$U/plug" --skip hooks/band
+# package.json's extensions naming a path out of the download (Windows: ..\..\x, C:x read and written as files), cp -R
+# that fails: refused, nothing collected, nothing in the lock (t1h on 551536b)
+extbs() { printf '{"name": "up", "pi": {"extensions": ["./..\\\\..\\\\x/i.js"]}}\n' > "$U/plug/package.json"; echo x > "$U/plug/..\\..\\x"; git -C "$U/plug" add -A; git -C "$U/plug" commit -qm bs; }
+case_ odd_extbs extbs "file://$U/plug"
+extcolon() { printf '{"name": "up", "omp": {"extensions": ["./a:b/i.js"]}}\n' > "$U/plug/package.json"; git -C "$U/plug" commit -qam colon; }
+case_ odd_extcolon extcolon "file://$U/plug"
+cpfail() { mkdir -p "$P/bin"; printf '#!/bin/sh\necho "cp: no room" >&2\nexit 1\n' > "$P/bin/cp"; chmod 755 "$P/bin/cp"; }
+case_ odd_cpfail cpfail "file://$U/plug"
 globsrc() { printf 'name: src\ncollect_sources: [file://%s/*]\n' "$U" > "$S/kit.yaml"; }
 case_ odd_glob globsrc "file://$U/foo"
 # a folder it cannot write (the source, its skills/, a skill there to replace, the kept downloads), a yaml error: said, stopped
@@ -233,6 +241,9 @@ check "kit collect: a yaml error, a plugin.json --skip cannot edit, a folder it 
     for c in odd_yamlerr odd_hookstr $([ "$(id -u)" = 0 ] || echo odd_rosrc odd_roskills odd_rocache odd_rodst odd_rodst_url odd_rodates); do
         r $c | grep -q "^== rc 1" && ! r $c | grep -q "已收" && [ -z "$(sed -n "/^== tmp/,/^== outside/p" "$R/$c-rs" | sed "1d;\$d")" ] || { echo "  $c"; exit 1; }; done &&
     { [ "$(id -u)" = 0 ] || { r odd_rosrc | grep -qF "kit: 沒辦法寫 $S" && r odd_rocache | grep -qF "kit: 沒辦法寫 $C/cache/collect" && r odd_rodst | grep -qF "kit: 沒辦法換掉 $S/skills/foo" && r odd_rodst | grep -q "^./skills/foo/scripts/" && r odd_rodates | grep -qF "kit: 沒辦法寫 $S"; }; }'
+check "kit collect: package.json extensions with a \\ or a :, a cp -R that fails: said, exit 1, not 已收, nothing in plugins/ or the lock" '
+    for c in odd_extbs odd_extcolon odd_cpfail; do r $c | grep -q "^== rc 1" && ! r $c | grep -q "已收" && ! r $c | grep -q "^up	" && ! r $c | grep -q "^./plugins/up/" || { echo "  $c"; exit 1; }; done &&
+    r odd_extbs | grep -qF "extensions 指到的資料夾名字不行" && r odd_extcolon | grep -qF "extensions 指到的資料夾名字不行：a:b" && r odd_cpfail | grep -qF "沒辦法複製到"'
 check "kit collect by kit-rs: the skill's text files, links, binaries, dot folders and caches left out (said), files that run named, the lock line" '
     r skill | grep -q "^== rc 0" && r skill | grep -qF "kit: 跳過非文字檔 logo.png" && r skill | grep -qF "kit: 跳過捷徑 link.md" && r skill | grep -qF "kit: 跳過非文字檔 nl.txt" &&
     r skill | grep -qF "會執行的檔案，送出前請看過：scripts/run.sh tool" && r skill | grep -q "^./skills/foo/empty.txt " && ! r skill | grep -qE "pyc|node_modules|hidden|\.github" &&

@@ -12470,7 +12470,9 @@ function Collect-Plugin { # (Cmd-Collect's, with its variables) the plugin in $r
     $parts = New-Object System.Collections.Generic.List[string]; foreach ($e in $PluginParts) { $parts.Add($e) }
     foreach ($x in 'pi', 'omp') {                # the extension folders package.json names (./pi-extension/index.js -> pi-extension)
         $ex = $null; try { $ex = Json-Get (Join-Path $src 'package.json') "$x.extensions" } catch { }
-        foreach ($l in @("$ex" -split "`n")) { $m = [regex]::Match($l, '^ *"\./([^/"]*)'); if ($m.Success -and -not $parts.Contains($m.Groups[1].Value)) { $parts.Add($m.Groups[1].Value) } }
+        foreach ($l in @("$ex" -split "`n")) { $m = [regex]::Match($l, '^ *"\./([^/"]*)'); if (-not $m.Success) { continue }; $v = $m.Groups[1].Value
+            if ($v -match '[\\:*?\[]' -or $v -ceq '.' -or $v -ceq '..') { Die "package.json 的 extensions 指到的資料夾名字不行：$v，不收" }   # (..\..\x, C:x: a path out of the download)
+            if (-not $parts.Contains($v)) { $parts.Add($v) } }
     }
     $outDir = Join-Path $tmp 'out'; Ensure-Dir $outDir
     $scripts = New-Object System.Collections.Generic.List[string]; $skipped = 0

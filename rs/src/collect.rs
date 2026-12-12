@@ -1378,7 +1378,10 @@ impl Col {
         }
         rm_rf(&dst);
         let _ = std::fs::create_dir_all(bp(&cat(&[&dir, b"/skills"])));
-        self.run("cp", &[b"-R", &out, &dst]);
+        if !self.run("cp", &[b"-R", &out, &dst]) {
+            // (cp said why; nothing in third_party.lock, not 已收)
+            return self.no(&["沒辦法複製到 ".as_bytes(), &dst, "，沒有收".as_bytes()]);
+        }
         let line = cat(&[&name, b"\t", &cx.url, b"\t", if cx.path.is_empty() { b"." } else { &cx.path }, b"\t", if cx.rf.is_empty() { b"-" } else { &cx.rf }, b"\t", &cx.sha, b"\t", kind.as_bytes(), b"\t", &today(), b"\t-\t", &commit_day(&cx.repo, &cx.sha)]);
         self.lock_set(&dir, &line);
         if let Some(t) = self.tmp.take() {
@@ -1448,7 +1451,8 @@ impl Col {
                 }
             }
             for e in words(&caps.join(&b'\n')) {
-                if glob_ch(&e) || e == b"." || e == b".." {
+                // (a \ or : too: on Windows ..\..\x or C:x is a path out of the download, read and written as a file)
+                if glob_ch(&e) || e.iter().any(|c| b"\\:".contains(c)) || e == b"." || e == b".." {
                     return self.no(&["package.json 的 extensions 指到的資料夾名字不行：".as_bytes(), &e, "，不收".as_bytes()]);
                 }
                 if !parts.contains(&e) {
@@ -1578,7 +1582,10 @@ impl Col {
         rm_rf(&cat(&[&out, b"/.claude-plugin/marketplace.json"])); // the author's own list (where to download it): kit has its own
         rm_rf(&dst);
         let _ = std::fs::create_dir_all(bp(&cat(&[&dir, b"/plugins"])));
-        self.run("cp", &[b"-R", &out, &dst]);
+        if !self.run("cp", &[b"-R", &out, &dst]) {
+            // (cp said why; nothing in third_party.lock, not 已收)
+            return self.no(&["沒辦法複製到 ".as_bytes(), &dst, "，沒有收".as_bytes()]);
+        }
         let line = cat(&[
             &n, b"\t", &cx.url, b"\t", if cx.path.is_empty() { b"." } else { &cx.path }, b"\t", if cx.rf.is_empty() { b"-" } else { &cx.rf }, b"\t", &cx.sha, b"\t", kind.as_bytes(), b"\t",
             &today(), b"\t", if cx.skip.is_empty() { b"-" } else { &cx.skip }, b"\t", &commit_day(&cx.repo, &cx.sha),
