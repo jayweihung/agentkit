@@ -178,7 +178,7 @@ check "pending add: a real-/key-/…- id without --sign: usage (what the prefixe
 if [ -n "$PWSH" ]; then s2=$( cd "$W" && AGENTKIT_CONFIG="$TK/conf" "$PWSH" -NoProfile -File "$HERE/../windows/kit.ps1" pending add --no-task t "改防火牆" --id sec-fw --keep 2>&1); z4=$?
     check "kit.ps1 pending add: the same prefix rule" '[ $z4 -ne 0 ] && echo "$s2" | grep -q "sec- 開頭的題目要站長本人答：加 --sign" && [ ! -f "$PD2/sec-fw" ]'; fi
 if [ -n "$PWSH" ]; then
-    tk_p add --no-task t "驗收 B" --id dfb --keep --choice 通過 --choice 要改 --default 通過 >/dev/null 2>&1; a=$(tk_p --json 2>/dev/null); b=$( cd "$W" && AGENTKIT_CONFIG="$TK/conf" "$PWSH" -NoProfile -File "$HERE/../windows/kit.ps1" pending --json 2>/dev/null )
+    tk_p add --no-task t "驗收 B" --id dfb --keep --choice 通過 --choice 要改 --default 通過 >/dev/null 2>&1; a=$(KIT_RS_AS_BASH=1 tk_p --json 2>/dev/null); b=$( cd "$W" && AGENTKIT_CONFIG="$TK/conf" "$PWSH" -NoProfile -File "$HERE/../windows/kit.ps1" pending --json 2>/dev/null )
     sed "s/^	auto	.*/	auto	1000/" "$PD2/dfb" > "$PD2/dfb.x" && mv "$PD2/dfb.x" "$PD2/dfb"; echo '{}' | tp stopcheck --hook >/dev/null 2>&1
     check "kit.ps1 pending --default: the same JSON; stopcheck --hook answers it from auto" '[ -n "$a" ] && same "$a" "$b" && [ ! -f "$PD2/dfb" ] && tail -n 1 "$TK/conf/decisions.log" | awk -F"\t" "\$2 == \"dfb\" && \$10 == \"auto\" { f = 1 } END { exit !f }"'
 fi
