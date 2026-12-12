@@ -330,7 +330,7 @@ fn omp_limits_warn(deny: &[B]) {
 /// what bash's launch_args would not do the same way, before anything is written; true: bash's
 fn launch_odd(conf: &Path, l: &L, ck: &mut Ck) -> bool {
     for (n, f) in &l.mcp {
-        if crate::sync_mcp::ylines(f).is_err() || std::fs::symlink_metadata(conf.join("mcp-deps").join(p(n))).is_ok() {
+        if crate::sync_mcp::yl(f).1.is_some() || std::fs::symlink_metadata(conf.join("mcp-deps").join(p(n))).is_ok() {
             return true;
         }
     }
