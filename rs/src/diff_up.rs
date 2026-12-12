@@ -5,7 +5,7 @@
 //! Exit 0; 1: stopped (said).
 use crate::card::B;
 use crate::check::{is_url, real_dir, Ck};
-use crate::collect::{basename, bp, can_make, cat, copy_new, deletable, env, exists, is_dir, is_file, is_link, mktemp_d, mode_of, rm_rf};
+use crate::collect::{access as acc, basename, bp, can_make, cat, copy_new, cp_tree, deletable, env, exists, is_dir, is_file, is_link, mktemp_d, mode_of, rm_rf};
 use crate::items::{item_path, State};
 use std::io::Write;
 use std::process::{Command, Stdio};
@@ -30,18 +30,9 @@ fn die<T>(m: &[u8]) -> R<T> {
 fn s(x: &str) -> &[u8] {
     x.as_bytes()
 }
-/// access(P, MODE) == 0 (2: [ -w P ], 4: [ -r P ])
-fn acc(p: &[u8], mode: i32) -> bool {
-    use std::os::unix::ffi::OsStrExt;
-    let Ok(c) = std::ffi::CString::new(std::ffi::OsStr::from_bytes(p).as_bytes()) else { return false };
-    extern "C" {
-        fn access(path: *const std::os::raw::c_char, mode: i32) -> i32;
-    }
-    unsafe { access(c.as_ptr(), mode) == 0 }
-}
-/// dirname of an item file (DIR/skills/NAME/SKILL.md: DIR/skills/NAME)
+/// dirname of an item file (DIR/skills/NAME/SKILL.md: DIR/skills/NAME; Windows: a \ too)
 fn dirname(p: &[u8]) -> B {
-    p[..p.iter().rposition(|&c| c == b'/').unwrap_or(0)].to_vec()
+    p[..p.iter().rposition(|&c| c == b'/' || (cfg!(windows) && c == b'\\')).unwrap_or(0)].to_vec()
 }
 /// not_cache on a path: (^|/)__pycache__(/|$) or ending in .pyc, .pyo
 fn cache(p: &[u8]) -> bool {
@@ -100,23 +91,6 @@ fn cp_new(f: &[u8], to: &[u8]) -> R<()> {
     }
     Ok(())
 }
-/// cp -R FROM TO (TO not there): FROM's folders and files
-fn cp_tree(from: &[u8], to: &[u8]) -> bool {
-    if std::fs::create_dir(bp(to)).is_err() {
-        return false;
-    }
-    let Ok(rd) = std::fs::read_dir(bp(from)) else { return false };
-    rd.into_iter().all(|e| {
-        let Ok(e) = e else { return false };
-        let n = e.file_name().into_encoded_bytes();
-        let (a, b) = (cat(&[from, b"/", &n]), cat(&[to, b"/", &n]));
-        if e.file_type().is_ok_and(|t| t.is_dir()) {
-            cp_tree(&a, &b)
-        } else {
-            std::fs::read(bp(&a)).is_ok_and(|d| copy_new(&d, mode_of(&a), &b))
-        }
-    })
-}
 /// cd D && pwd -P
 fn enter(d: &[u8]) -> R<B> {
     real_dir(d).map_or_else(|| die(&cat(&[s("進不了資料夾 "), d])), Ok)
@@ -129,8 +103,21 @@ fn item_hash(kind: &[u8], f: &[u8]) -> B {
         crate::list::cksum(&std::fs::read(bp(f)).unwrap_or_default()).0.to_string().into_bytes()
     }
 }
-/// diff ARGS, its output and words its own; its exit code (out: its stdout, else none)
+/// diff ARGS, its output and words its own; its exit code (out: its stdout, else none). Windows (no diff there): git diff
+/// --no-index, as kit.ps1's (-u, -ru: its patch; -rq: --quiet; -x: none, the copy has no cache files)
 fn run_diff(a: &[&[u8]], out: bool) -> i32 {
+    #[cfg(windows)]
+    let (mut c, a) = {
+        let (q, ab) = (a[0] == b"-rq", &a[a.len() - 2..]);
+        let mut c = Command::new("git");
+        c.args(["--no-pager", "diff", "--no-index", "--no-color"]);
+        if q {
+            c.arg("--quiet");
+        }
+        c.arg("--");
+        (c, ab)
+    };
+    #[cfg(unix)]
     let mut c = Command::new("diff");
     for x in a {
         c.arg(unsafe { std::ffi::OsStr::from_encoded_bytes_unchecked(x) });
@@ -308,7 +295,8 @@ impl Up {
             return die(&cat(&[s("名字只能用小寫英文、數字和 -："), &name]));
         }
         let dir = self.target_dir(&to)?;
-        if dir.iter().any(|c| b"\\\t\n".contains(c)) || std::str::from_utf8(&dir).is_err() {
+        // (Windows: a \ is its folders')
+        if dir.iter().any(|&c| c == b'\t' || c == b'\n' || (c == b'\\' && !cfg!(windows))) || std::str::from_utf8(&dir).is_err() {
             return die(&cat(&[s("來源資料夾的名字不能有反斜線、tab、換行或不是 UTF-8 的字："), &dir])); // (state.tsv's line)
         }
         if kind.is_empty() {
@@ -337,8 +325,9 @@ impl Up {
                 return die(&cat(&[s("沒辦法寫 "), &sp]));
             }
         }
-        if (skill || !upd) && crate::sh::in_path("diff").is_none() {
-            return die(s("這台沒有 diff 指令"));
+        let dp = if cfg!(windows) { "git" } else { "diff" };
+        if (skill || !upd) && crate::sh::in_path(dp).is_none() {
+            return die(format!("這台沒有 {dp} 指令").as_bytes());
         }
         let Some(tmp) = mktemp_d("kit-diff") else { return die(s("開不了暫存資料夾")) };
         self.tmp = Some(tmp.clone());

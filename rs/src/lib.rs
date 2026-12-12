@@ -9,7 +9,6 @@ pub mod awk;
 pub mod card;
 #[cfg(unix)]
 pub mod deps;
-#[cfg(unix)]
 pub mod diff_up;
 pub mod hook;
 pub mod office;
@@ -18,7 +17,6 @@ pub mod json;
 pub mod mcp;
 pub mod check;
 pub mod claude;
-#[cfg(unix)]
 pub mod collect;
 pub mod list;
 #[cfg(any(windows, test))]

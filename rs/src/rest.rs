@@ -1,5 +1,6 @@
 //! kit's less often run commands in Rust (#291; kit-rs's only, their bash went, #357): kit compact, kit ci-template, kit usage,
-//! kit decisions verify, kit place's words. What they print, their errors too, go straight out.
+//! kit decisions verify, kit place's words; kit api, kit version, kit help, kit office's words it does not take (Windows: what
+//! unix/kit says itself, as kit.ps1 goes). What they print, their errors too, go straight out.
 
 use crate::awk;
 use crate::sh::*;
@@ -39,17 +40,55 @@ fn say(m: &[u8]) {
     }
 }
 
+/// what programs read (kit api), as unix/kit's KIT_API and kit.ps1's $script:KitApi (tests/sh/api.sh checks the three are the same)
+pub const KIT_API: &str = "1.69";
+/// kit office's words (unix/kit's cmd_office, kit.ps1's Cmd-Office $use)
+const OUSE: &str = "用法：kit office say \"一句話\" [--channel 頻道] [--tab 格子] [--by-owner] [--json] | kit office report [\"早報\" | --file 檔案] [--json] | kit office patrol [--nudge] [--idle 分鐘] [--json] | kit office metrics [--days 天數] [--json] | kit office mine [--clear 編號 | --cleared] [--json]";
+
+/// A: the command and its words (none: kit help; a command kit does not have: said, 1)
 pub fn main(a: &[B]) -> i32 {
-    match a[0].as_slice() {
+    match a.first().map_or(&b""[..], |x| x.as_slice()) {
         b"compact" => compact(&a[1..]),
         b"ci-template" => ci_template(&a[1..]),
         b"usage" => usage(&a[1..]),
         b"decisions" => decisions(&a[1..]),
         // kit place went in 0.18.0: its words (--json anywhere: json_mode, the error on stdout too)
         b"place" => die(a.iter().any(|x| x == b"--json"), "error", "kit place 拿掉了（0.18.0）：開 agent 用  kit open <工具> --agent <名字>；放過的資料夾 kit sync 時變成普通資料夾，東西都留著"),
-        _ => 1,
+        b"api" => {
+            put(false, &cat(&[KIT_API.as_bytes(), b"\n"]));
+            0
+        }
+        b"version" | b"--version" => {
+            // kit VERSION (the commit kit self-update installed, its first 7; a kit run from its clone: none)
+            let l = crate::status::kit_lib();
+            let v = crate::items::kit_version(&Some(l.clone()));
+            let r = std::fs::read(l.join(".rev")).map(|r| r.trim_ascii().to_vec()).unwrap_or_default();
+            let r = if r.len() >= 7 { cat(&[b" (", &r[..7], b")"]) } else { B::new() };
+            put(false, &cat(&[b"kit ", &v, &r, b"\n"]));
+            0
+        }
+        b"" | b"help" | b"-h" | b"--help" => {
+            put(false, include_bytes!("help.txt"));
+            0
+        }
+        // kit office with no word or one it does not take (its say, report, patrol, metrics, mine: their own; 3: not here)
+        b"office" if matches!(a.get(1).map(|x| x.as_slice()), Some(b"say" | b"report" | b"metrics" | b"patrol" | b"mine")) => 3,
+        b"office" => crate::office::cstop(&a[1..].iter().map(|x| std::str::from_utf8(x).unwrap_or("")).collect::<Vec<_>>(), OUSE),
+        // a command kit has (kit.ps1's, unix/kit's, or a part kit-rs does for them): 3, not here; else kit.ps1's and unix/kit's words
+        w if KNOWN.contains(&w) => 3,
+        w => die(false, "error", &format!("沒有這個指令：{}（打 kit help）", s(w))),
     }
 }
+/// the commands kit has (kit.ps1's switch, unix/kit's case) and the parts unix/kit runs kit-rs for (main.rs's, with their words)
+const KNOWN: &[&[u8]] = &[
+    b"init", b"sync", b"list", b"ls", b"hold", b"add", b"rm", b"remove", b"tools", b"install-tool", b"install-deps", b"context", b"files", b"used", b"note",
+    b"describe", b"pending", b"task", b"channel", b"event", b"statusline", b"handoff-hook", b"subagent-hook", b"codex-guard", b"run", b"open", b"tab",
+    b"agents", b"agent", b"new", b"diff", b"update", b"check", b"collect", b"outdated", b"status", b"export-self", b"push", b"uninstall", b"self-update",
+    b"approve", b"__json-get", b"__dir-hash", b"--commit", b"claude-settings", b"sync-skills", b"sync-mcp-json", b"sync-codex", b"sync-hooks", b"sync-plugins",
+    b"block-plan", b"sync-blocks", b"sync-claude-mcp", b"sync-dir", b"ver-record", b"sync-want", b"sync-compact", b"sync-tail", b"sync-plan", b"sync-fetch",
+    b"sync-rules", b"json-awk", b"check-dirs", b"mcp-paste",
+];
+
 
 /// kit compact ADDRESS queued|sent|done|clear : compact.tsv, the marks of the last 30 minutes, this one's replaced
 fn compact(a: &[B]) -> i32 {
@@ -96,6 +135,7 @@ fn compact(a: &[B]) -> i32 {
 fn kit_lib() -> PathBuf {
     match std::env::var_os("KIT_LIB").filter(|v| !v.is_empty()) {
         Some(v) => PathBuf::from(v),
+        None if cfg!(windows) => crate::status::kit_lib(), // (kit.ps1's $KitLib: where kit.cmd's kit.ps1 is, else kit-rs.exe's own)
         None => std::env::current_exe().ok().and_then(|p| p.parent().map(Path::to_path_buf)).unwrap_or_default(),
     }
 }
@@ -104,10 +144,14 @@ fn kit_lib() -> PathBuf {
 fn ci_template(a: &[B]) -> i32 {
     let l = kit_lib();
     let Some(d) = ["templates/gitea-kit-check.yaml", "../templates/gitea-kit-check.yaml"].iter().find_map(|x| std::fs::read(l.join(x)).ok()) else {
-        return die(false, "error", "找不到範本 gitea-kit-check.yaml（請重跑 unix/install.sh）");
+        let i = if cfg!(windows) { "windows\\install.ps1" } else { "unix/install.sh" };
+        return die(false, "error", &format!("找不到範本 gitea-kit-check.yaml（請重跑 {i}）"));
     };
     let Some(to) = a.first().filter(|x| !x.is_empty()) else {
-        put(false, &d);
+        // (as it is, no CR added: kit.ps1's [Console]::Out.Write of the file)
+        use std::io::Write;
+        let mut o = std::io::stdout().lock();
+        let _ = o.write_all(&d).and_then(|_| o.flush());
         return 0;
     };
     if to[0] == b'-' {
@@ -116,7 +160,9 @@ fn ci_template(a: &[B]) -> i32 {
     if p(to).is_dir() {
         return die(false, "usage", &format!("{} 是資料夾：要給檔名", s(to)));
     }
-    if std::fs::create_dir_all(p(&dirname(to))).and_then(|_| std::fs::write(p(to), &d)).is_err() {
+    // (Windows: a \ too, as kit.ps1's Split-Path)
+    let up = if cfg!(windows) { p(to).parent().filter(|x| !x.as_os_str().is_empty()).map_or(PathBuf::from("."), Path::to_path_buf) } else { p(&dirname(to)) };
+    if std::fs::create_dir_all(up).and_then(|_| std::fs::write(p(to), &d)).is_err() {
         return die(false, "no-write", &format!("寫不進 {}", s(to)));
     }
     say(&cat(&["已寫到 ".as_bytes(), to]));
@@ -173,10 +219,14 @@ fn usage(a: &[B]) -> i32 {
         }
         // asked again in the background when 5 minutes old: what it has is printed now (null before the first answer)
         if old(&f, 300) {
-            #[cfg(unix)] // (kit usage on Windows: kit.ps1's)
             if let Ok(me) = std::env::current_exe() {
-                use std::os::unix::process::CommandExt;
-                let _ = Command::new(me).args(["usage", "--omp-refresh"]).stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null()).process_group(0).spawn();
+                let mut c = Command::new(me);
+                c.args(["usage", "--omp-refresh"]).stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null());
+                #[cfg(unix)]
+                std::os::unix::process::CommandExt::process_group(&mut c, 0);
+                #[cfg(windows)] // (kit.ps1's Start-Process -WindowStyle Hidden: no window, not tied to this console)
+                std::os::windows::process::CommandExt::creation_flags(&mut c, 0x0800_0000 | 0x0000_0200); // CREATE_NO_WINDOW, CREATE_NEW_PROCESS_GROUP
+                let _ = c.spawn();
             }
         }
     }

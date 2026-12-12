@@ -54,16 +54,17 @@ pub(crate) fn is_link(p: &[u8]) -> bool {
 fn has(s: &[u8], t: &[u8]) -> bool {
     crate::sh::index_of(s, t).is_some()
 }
-/// basename X
+/// basename X (Windows: a \ ends a folder's name too, as Split-Path -Leaf)
 pub(crate) fn basename(x: &[u8]) -> B {
+    let sep = |c: &u8| *c == b'/' || (cfg!(windows) && *c == b'\\');
     let mut s = x;
-    while s.len() > 1 && s.ends_with(b"/") {
+    while s.len() > 1 && s.last().is_some_and(sep) {
         s = &s[..s.len() - 1];
     }
-    if s == b"/" {
+    if s.len() == 1 && sep(&s[0]) {
         return s.to_vec();
     }
-    s.rsplit(|&c| c == b'/').next().unwrap_or(s).to_vec()
+    s.rsplit(sep).next().unwrap_or(s).to_vec()
 }
 /// printf %.12s
 fn p12(v: &[u8]) -> &[u8] {
@@ -193,23 +194,37 @@ fn license_kind(d: &[u8]) -> &'static str {
         "unknown"
     }
 }
+/// access(P, MODE) == 0 (1: [ -x P ], 2: [ -w P ], 4: [ -r P ]). Windows (no such bits): there, and for 2 a file not
+/// read-only (a folder's read-only attribute does not stop writing in it); 1: never (what runs there is told by its name, RUNS)
+pub(crate) fn access(p: &[u8], mode: i32) -> bool {
+    #[cfg(unix)]
+    {
+        use std::os::unix::ffi::OsStrExt;
+        let Ok(c) = std::ffi::CString::new(std::ffi::OsStr::from_bytes(p).as_bytes()) else { return false };
+        extern "C" {
+            fn access(path: *const std::os::raw::c_char, mode: i32) -> i32;
+        }
+        unsafe { access(c.as_ptr(), mode) == 0 }
+    }
+    #[cfg(windows)]
+    {
+        let Ok(m) = std::fs::metadata(bp(p)) else { return false };
+        if mode & 1 != 0 && !m.is_dir() {
+            return false;
+        }
+        if mode & 4 != 0 && m.is_file() && std::fs::File::open(bp(p)).is_err() {
+            return false;
+        }
+        mode & 2 == 0 || m.is_dir() || !m.permissions().readonly()
+    }
+}
 /// [ -x FILE ]
 fn is_exec(p: &[u8]) -> bool {
-    use std::os::unix::ffi::OsStrExt;
-    let c = std::ffi::CString::new(std::ffi::OsStr::from_bytes(p).as_bytes()).unwrap_or_default();
-    extern "C" {
-        fn access(path: *const std::os::raw::c_char, mode: i32) -> i32;
-    }
-    unsafe { access(c.as_ptr(), 1) == 0 }
+    access(p, 1)
 }
 /// [ -w P ] && [ -x P ]
 pub(crate) fn w_ok(p: &[u8]) -> bool {
-    use std::os::unix::ffi::OsStrExt;
-    let c = std::ffi::CString::new(std::ffi::OsStr::from_bytes(p).as_bytes()).unwrap_or_default();
-    extern "C" {
-        fn access(path: *const std::os::raw::c_char, mode: i32) -> i32;
-    }
-    unsafe { access(c.as_ptr(), 3) == 0 }
+    access(p, 3)
 }
 /// mkdir -p P, then files written in it: P a folder this user can write, or the nearest folder there above it
 pub(crate) fn can_make(p: &[u8]) -> bool {
@@ -232,6 +247,17 @@ pub(crate) fn deletable(p: &[u8]) -> bool {
         _ => true,
     }
 }
+/// cd P && pwd -P (None: it could not). Windows: canonicalize's \\?\ off, its \ made /, so the paths kit-rs makes under it
+/// with / stay comparable with it
+pub(crate) fn canon(p: &[u8]) -> Option<B> {
+    let c = pb(&std::fs::canonicalize(bp(p)).ok()?);
+    #[cfg(windows)]
+    let c = {
+        let c = if let Some(r) = c.strip_prefix(br"\\?\UNC\") { cat(&[br"\\", r]) } else { c.strip_prefix(br"\\?\").map_or(c.clone(), |r| r.to_vec()) };
+        c.iter().map(|&x| if x == b'\\' { b'/' } else { x }).collect()
+    };
+    Some(c)
+}
 /// LC_ALL=C grep -qI . FILE: text (grep -I) with a line that has a character
 fn text(d: &[u8]) -> bool {
     !crate::check::binary(d) && d.iter().any(|&c| c != b'\n')
@@ -251,19 +277,36 @@ pub(crate) fn rm_rf(p: &[u8]) {
 }
 /// cp FILE OUT (a new file): FILE's mode, less the umask
 pub(crate) fn copy_new(data: &[u8], mode: u32, to: &[u8]) -> bool {
-    use std::os::unix::fs::OpenOptionsExt;
+    use crate::os::OpenOptionsExt;
     let t = bp(to);
     if let Some(d) = t.parent() {
         let _ = std::fs::create_dir_all(d);
     }
     std::fs::OpenOptions::new().write(true).create(true).truncate(true).mode(mode & 0o777).open(&t).and_then(|mut f| f.write_all(data)).is_ok()
 }
+/// cp -R FROM TO (TO not there): FROM's folders and files
+pub(crate) fn cp_tree(from: &[u8], to: &[u8]) -> bool {
+    if std::fs::create_dir(bp(to)).is_err() {
+        return false;
+    }
+    let Ok(rd) = std::fs::read_dir(bp(from)) else { return false };
+    rd.into_iter().all(|e| {
+        let Ok(e) = e else { return false };
+        let n = e.file_name().into_encoded_bytes();
+        let (a, b) = (cat(&[from, b"/", &n]), cat(&[to, b"/", &n]));
+        if e.file_type().is_ok_and(|t| t.is_dir()) {
+            cp_tree(&a, &b)
+        } else {
+            std::fs::read(bp(&a)).is_ok_and(|d| copy_new(&d, mode_of(&a), &b))
+        }
+    })
+}
 /// mktemp -d "${TMPDIR:-/tmp}/PRE.XXXXXX" (none: it could not)
 pub(crate) fn mktemp_d(pre: &str) -> Option<B> {
     crate::os::mktemp_d(pre).map(|d| d.into_os_string().into_encoded_bytes())
 }
 pub(crate) fn mode_of(p: &[u8]) -> u32 {
-    use std::os::unix::fs::PermissionsExt;
+    use crate::os::PermissionsExt;
     std::fs::metadata(bp(p)).map_or(0o644, |m| m.permissions().mode())
 }
 /// $(json_get FILE PATH) of FILE's bytes ("" when not JSON or not there)
@@ -476,18 +519,35 @@ impl Col {
         }
         c.env("GIT_TERMINAL_PROMPT", "0").env("GCM_INTERACTIVE", "never").env("GIT_LFS_SKIP_SMUDGE", "1");
     }
-    /// PROG ARGS, its stderr said (held until said)
+    /// PROG ARGS, its stderr said (held until said). Windows (no cp, mv there): cp FILE TO, cp -R FROM TO (TO not there), mv
+    /// FROM TO done here, what could not be done said
     fn run(&mut self, prog: &str, a: &[&[u8]]) -> bool {
-        let mut c = Command::new(prog);
-        for x in a {
-            c.arg(unsafe { std::ffi::OsStr::from_encoded_bytes_unchecked(x) });
-        }
-        match c.stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::piped()).output() {
-            Ok(o) => {
-                self.err(&o.stderr);
-                o.status.success()
+        #[cfg(windows)]
+        {
+            let ok = match (prog, a) {
+                ("cp", [b"-R", f, t]) => cp_tree(f, t),
+                ("cp", [f, t]) => std::fs::read(bp(f)).is_ok_and(|d| copy_new(&d, mode_of(f), t)),
+                ("mv", [f, t]) => std::fs::rename(bp(f), bp(t)).is_ok(),
+                _ => false,
+            };
+            if !ok {
+                self.err(&cat(&[prog.as_bytes(), b": ", &a.join(&b' '), " 沒有成功\n".as_bytes()]));
             }
-            Err(_) => false,
+            ok
+        }
+        #[cfg(unix)]
+        {
+            let mut c = Command::new(prog);
+            for x in a {
+                c.arg(unsafe { std::ffi::OsStr::from_encoded_bytes_unchecked(x) });
+            }
+            match c.stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::piped()).output() {
+                Ok(o) => {
+                    self.err(&o.stderr);
+                    o.status.success()
+                }
+                Err(_) => false,
+            }
         }
     }
     /// mktemp -d "${TMPDIR:-/tmp}/PRE.XXXXXX"
@@ -576,7 +636,8 @@ impl Col {
         let me = Self::git_q(&[b"-C", dir, b"config", b"user.email"]).1;
         let user = me.split(|&c| c == b'@').next().unwrap_or(b"").to_vec();
         let id = crate::sh::cmd_out("id", &["-un"]).unwrap_or_default();
-        let pats = [me, user, env("USER"), id];
+        let id2 = if cfg!(windows) { env("USERNAME") } else { id.clone() }; // (Windows: no id, kit.ps1's $env:USERNAME)
+        let pats = [me, user, env("USER"), id, id2];
         if m.split(|&c| c == b'\n').any(|l| pats.iter().any(|p| p.split(|&c| c == b'\n').any(|p| p == l))) {
             return Ok(());
         }
@@ -784,7 +845,11 @@ impl Col {
         if !(is_dir(&r) && Self::git_q(&[b"-C", &r, b"rev-parse", b"-q", b"--verify", b"HEAD"]).1 == sha) {
             return None;
         }
-        let _ = std::fs::File::open(bp(&k)).and_then(|f| f.set_times(std::fs::FileTimes::new().set_modified(now).set_accessed(now)));
+        #[cfg(unix)]
+        let f = std::fs::File::open(bp(&k));
+        #[cfg(windows)] // (a folder opened as one: FILE_FLAG_BACKUP_SEMANTICS, to write its times FILE_WRITE_ATTRIBUTES)
+        let f = std::os::windows::fs::OpenOptionsExt::custom_flags(std::os::windows::fs::OpenOptionsExt::access_mode(&mut std::fs::OpenOptions::new(), 0x100), 0x0200_0000).open(bp(&k));
+        let _ = f.and_then(|f| f.set_times(std::fs::FileTimes::new().set_modified(now).set_accessed(now)));
         Some(r)
     }
     /// collect_keep URL DIR: DIR kept for next time (moved there; its new place), else DIR itself
@@ -837,8 +902,8 @@ impl Col {
     /// collect_scan SRC: what collect takes (text files, no links, no dot folders); out: the words it says when it copies
     fn scan(&mut self, src: &[u8], out: bool) -> R<Scan> {
         let mut s = Scan::default();
-        match std::fs::canonicalize(bp(src)) {
-            Ok(c) if pb(&c) == src => {}
+        match canon(src) {
+            Some(c) if c == src => {}
             _ => return self.no(&["進不了 ".as_bytes(), src, "，或它的路徑裡有捷徑".as_bytes()]), // (rel would not be the path in it)
         }
         let top = basename(src);
@@ -1156,8 +1221,15 @@ impl Col {
             av.extend_from_slice(&[&url, &repo]);
             let mut c = Self::git_cmd(&av);
             Self::safe(&mut c);
-            use std::os::fd::AsFd;
-            let so = if self.json { std::io::stderr().as_fd().try_clone_to_owned().map(Stdio::from).unwrap_or_else(|_| Stdio::inherit()) } else { Stdio::inherit() };
+            // (--look: git's words on stderr, stdout is the JSON's)
+            let err2 = || -> std::io::Result<Stdio> {
+                #[cfg(unix)]
+                let h = std::os::fd::AsFd::as_fd(&std::io::stderr()).try_clone_to_owned();
+                #[cfg(windows)]
+                let h = std::os::windows::io::AsHandle::as_handle(&std::io::stderr()).try_clone_to_owned();
+                h.map(Stdio::from)
+            };
+            let so = if self.json { err2().unwrap_or_else(|_| Stdio::inherit()) } else { Stdio::inherit() };
             let o = c.stdin(Stdio::inherit()).stdout(so).stderr(Stdio::piped()).output();
             let ok = o.as_ref().is_ok_and(|o| o.status.success());
             if !ok {
@@ -1184,9 +1256,9 @@ impl Col {
             }
             Err(_) => B::new(),
         };
-        repo = match std::fs::canonicalize(bp(&repo)) {
-            Ok(r) => pb(&r),
-            Err(_) => return self.no(&["進不了下載好的資料夾 ".as_bytes(), &repo]),
+        repo = match canon(&repo) {
+            Some(r) => r,
+            None => return self.no(&["進不了下載好的資料夾 ".as_bytes(), &repo]),
         };
         let pre = if path.is_empty() { B::new() } else { cat(&[b"/", &path]) };
         let mut cx = Ctx { dir, url, rf, path, name, skip, sha, repo, tmp, ok, can: !ok && own && !rw, look, force, add };
@@ -1260,9 +1332,9 @@ impl Col {
         cx.path = if found[0] == b"." { B::new() } else { found[0].clone() };
         let mut src = if cx.path.is_empty() { cx.repo.clone() } else { cat(&[&cx.repo, b"/", &cx.path]) };
         if is_dir(&src) {
-            src = match std::fs::canonicalize(bp(&src)) {
-                Ok(c) => pb(&c),
-                Err(_) => return self.no(&["進不了 ".as_bytes(), &src]),
+            src = match canon(&src) {
+                Some(c) => c,
+                None => return self.no(&["進不了 ".as_bytes(), &src]),
             };
         }
         if !cat(&[&src, b"/"]).starts_with(&cat(&[&cx.repo, b"/"])) {
@@ -1347,9 +1419,9 @@ impl Col {
         let id = url_id(&cx.url);
         let dir = cx.dir.clone();
         let src0 = if cx.path.is_empty() { cx.repo.clone() } else { cat(&[&cx.repo, b"/", &cx.path]) };
-        let src = match std::fs::canonicalize(bp(&src0)) {
-            Ok(c) => pb(&c),
-            Err(_) => return self.no(&["進不了 ".as_bytes(), &src0]),
+        let src = match canon(&src0) {
+            Some(c) => c,
+            None => return self.no(&["進不了 ".as_bytes(), &src0]),
         };
         if !cat(&[&src, b"/"]).starts_with(&cat(&[&cx.repo, b"/"])) {
             return self.die("error", "--path 要在 repo 裡面".as_bytes());

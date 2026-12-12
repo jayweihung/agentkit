@@ -217,8 +217,8 @@ pub fn kit_version(lib: &Option<PathBuf>) -> B {
     let Some(l) = lib else { return b"dev".to_vec() };
     for p in [l.join("VERSION"), l.join("../VERSION")] {
         if let Ok(mut v) = std::fs::read(&p) {
-            while v.last() == Some(&b'\n') {
-                v.pop();
+            while v.last() == Some(&b'\n') || (cfg!(windows) && v.last().is_some_and(|c| c.is_ascii_whitespace())) {
+                v.pop(); // (Windows: kit.ps1's .Trim(), a CR LF file's CR too)
             }
             return v;
         }

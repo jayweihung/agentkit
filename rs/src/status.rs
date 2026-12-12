@@ -156,10 +156,12 @@ pub(crate) fn src_dir(src: &[u8]) -> PathBuf {
     let d0 = if is_url(src) { ksrc.join(p(&basename(src, b".git"))) } else { p(src) };
     std::fs::canonicalize(&d0).ok().filter(|x| x.is_dir()).unwrap_or(d0)
 }
-/// KIT_LIB: unix/kit's folder (KIT_RS_LIB, else KIT_RS_SH's); Windows: kit.ps1's (KIT_RS_PS1's, its $KitLib)
+/// KIT_LIB: unix/kit's folder (KIT_RS_LIB, else KIT_RS_SH's); Windows: kit.ps1's $KitLib, the folder of the kit.ps1 that
+/// handed this over (KIT_RS_PS1), else kit-rs.exe's own (lib\ of an installed kit)
 pub(crate) fn kit_lib() -> PathBuf {
-    if let Some(f) = std::env::var_os("KIT_RS_PS1").filter(|v| cfg!(windows) && !v.is_empty()) {
-        return PathBuf::from(f).parent().map(|p| p.to_path_buf()).unwrap_or_default();
+    #[cfg(windows)]
+    if let Some(d) = std::env::var_os("KIT_RS_PS1").filter(|v| !v.is_empty()).map(PathBuf::from).or_else(|| std::env::current_exe().ok()).and_then(|f| f.parent().map(|p| p.to_path_buf())) {
+        return d;
     }
     std::env::var_os("KIT_RS_LIB").filter(|v| !v.is_empty()).map(PathBuf::from).unwrap_or_else(|| {
         std::env::var_os("KIT_RS_SH").map(PathBuf::from).and_then(|f| f.parent().map(|p| p.to_path_buf())).unwrap_or_default()
