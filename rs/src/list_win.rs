@@ -322,6 +322,8 @@ impl L {
             b"plugin" => cat(&[b"plugins/", n, b"/.claude-plugin/plugin.json"]),
             _ => return None,
         };
+        // (Join-Path on Windows makes the child's / a \: team\rules\x.md, as kit.ps1's Item-Path prints it)
+        let r: B = r.iter().map(|&c| if c == b'/' { SP[0] } else { c }).collect();
         Some(join(d, &r))
     }
     fn available(&self) -> Vec<B> {

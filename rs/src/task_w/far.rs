@@ -153,6 +153,8 @@ impl<'a> Run<'a> {
             }
             return Err(Stop::Exit(1));
         }
+        // (Windows: a CRLF one space, as kit.ps1's -replace "`r?`n", ' ')
+        let e: B = if cfg!(windows) { e.iter().enumerate().filter(|&(i, &c)| !(c == b'\r' && e.get(i + 1) == Some(&b'\n'))).map(|(_, &c)| c).collect() } else { e };
         let x: B = e.iter().take(300).map(|&c| if c == b'\n' { b' ' } else { c }).collect();
         let x = if x.is_empty() { B::new() } else { bb!("：", x) };
         die("unreachable", bb!("連不到放任務卡的 ", m, "（hc exec 結束碼 ", n(r), x, "）：這次沒寫到，這台也沒記"))
