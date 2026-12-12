@@ -12064,7 +12064,7 @@ function Collect-Dates([string]$dir) { # kit collect --dates: the upstream date 
             $line = $line.TrimEnd("`r"); if (-not $line -or $line.StartsWith('#')) { continue }
             $f = $line.Split("`t"); if ($f.Count -gt 8 -and $f[8] -and $f[8] -cne '-') { continue }
             $n = $f[0]; $url = if ($f.Count -gt 1) { $f[1] } else { '' }; $sha = if ($f.Count -gt 4) { $f[4] } else { '' }
-            $d = ''; $ok = Collect-Allowed $url $dir
+            $d = ''; $ok = -not $url.StartsWith('-') -and -not $sha.StartsWith('-') -and (Collect-Allowed $url $dir)   # (- first: an option to git fetch)
             if ($ok) {   # (as kit push checks hosts; a host not allowed: asked nothing)
                 $script:PushDir = $dir; $script:DieThrow = $true; $script:WarnOff = $true
                 try { Check-Host $url } catch { $ok = $false } finally { $script:PushDir = $null; $script:DieThrow = $false; $script:WarnOff = $false }
@@ -12268,6 +12268,10 @@ function Cmd-Collect($rest) {
         if (-not $path) { $path = $f[2] }
         if (-not $ref -and $f[3] -ne '-') { $ref = $f[3] }
         if (-not $skip -and $f.Count -gt 7 -and $f[7] -ne '-') { $skip = $f[7] }
+        # the lock is the source's (a PR may change it): a URL git would take for an option, a skip that leaves the plugin
+        # (Collect-Plugin's removal) stop it before anything is downloaded or removed (here also \ first, a drive's :)
+        if ($url.StartsWith('-')) { Die "$(Split-Path -Leaf $dir) 的 third_party.lock 裡 ${arg} 的網址 $url 不對（不能以 - 開頭），什麼都沒收；請修好那一行" }
+        if ($skip -and ",$skip," -match ',,|,[/\\]|\.\.|:') { Die "$(Split-Path -Leaf $dir) 的 third_party.lock 裡 ${arg} 的 skip（${skip}）不對（要是外掛裡的相對路徑：不能空、不能以 / 開頭、不能有 ..），什麼都沒收；請修好那一行" }
     }
     if ($path -eq '.') { $path = '' }
     # collect_sources: who may be collected from. --allow adds this author to it, only in your own source (push: direct);

@@ -170,11 +170,21 @@ pub fn main(a: &[B]) -> i32 {
             return die(&cat(&[&out, " 已經存在而且不是空的；請給一個新的資料夾".as_bytes()]));
         }
     }
+    // the private words worked out before the folder is made (3 is "nothing done": no copy left that was never scanned);
+    // what they say (machine.yaml's errors) said where bash says it
+    let mut ck = Ck::from_env();
+    let Ok(pw) = ck.private_words(&[repo.clone()]) else { return odd() };
+    let made = std::fs::symlink_metadata(&op).is_err();
     if std::fs::create_dir_all(&op).is_err() {
         // (mkdir -p says why first)
         return odd();
     }
-    let Some(out) = crate::approve::cd_pwd(&out) else { return odd() };
+    let Some(out) = crate::approve::cd_pwd(&out) else {
+        if made {
+            let _ = std::fs::remove_dir_all(&op);
+        }
+        return odd();
+    };
     let st = git(&[b"-C", &repo, b"status", b"--porcelain", b"--untracked-files=no"]).1;
     if !st.is_empty() {
         warn(&cat(&[&repo, " 有還沒 commit 的改動，匯出的是資料夾裡現在的檔案".as_bytes()]));
@@ -224,8 +234,6 @@ pub fn main(a: &[B]) -> i32 {
     // nothing that points back to GitHub or names private things; text files only
     // (split so the export does not flag itself)
     let gh: Vec<B> = vec![cat(&[b"github", b".com"]), cat(&[b"github", b"usercontent"]), cat(&[b"noreply", b".github"])];
-    let mut ck = Ck::from_env();
-    let Ok(pw) = ck.private_words(&[repo.clone()]) else { return odd() };
     err(&ck.err);
     // ( cd "$out" && find . -type f | sed 's#^\./##' | LC_ALL=C sort )
     let mut files: Vec<B> = Vec::new();

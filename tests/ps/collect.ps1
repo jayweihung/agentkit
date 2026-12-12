@@ -130,6 +130,22 @@ W "$CO/kit.yaml" "name: collector`npush: direct"
 Remove-Item -Recurse -Force "$CO/skills/one"
 Kit collect (FileUrl $U1) --allow
 Check 'collect --allow: no list yet gets one' { $l = @((ReadT "$CO/kit.yaml").TrimEnd("`n") -split "`n"); $rc -eq 0 -and $l[-1] -eq "collect_sources: [$id1]" -and ($l -contains 'push: direct') }
+# third_party.lock is the source's (a PR may change it): a URL or commit git would take for an option, a skip that leaves
+# the plugin's folder: refused before anything is downloaded or removed (as bash and kit-rs; here also \ first and a drive's :)
+$lh = '# third_party.lock - written by kit collect; name url path ref commit license date [skip] [upstream-date]'
+$s1 = "$(& git -C $U1 rev-parse HEAD)".Trim()
+W "$CO/third_party.lock" "$lh`nbad`t--upload-pack=touch $T/pwned`t.`t-`t$s1`tMIT`t2024-01-01`t-`t-`n"
+Kit collect bad
+Check 'collect <name>: a lock URL starting with - refused, nothing run' { $rc -ne 0 -and $out.Contains('的網址 --upload-pack=touch') -and $out.Contains('不能以 - 開頭') -and -not (Test-Path "$T/pwned") }
+foreach ($sk in 'x,../../victim', ',x', '/etc', '\x', 'C:x') {
+    W "$CO/third_party.lock" "$lh`nskp`t$(FileUrl $U1)`t.`t-`t$s1`tMIT`t2024-01-01`t$sk`t-`n"
+    Kit collect skp
+    Check "collect <name>: a lock skip $sk refused (nothing collected)" { $rc -ne 0 -and $out.Contains("的 skip（$sk）不對") -and -not (Test-Path "$CO/plugins/skp") }
+}
+W "$CO/third_party.lock" "$lh`ndd`t$(FileUrl $U1)`t.`t-`t--upload-pack=touch $T/pwned2`tMIT`t2024-01-01`t-`t-`n"
+Kit collect --dates
+Check 'collect --dates: a lock commit starting with - not asked (not an option to git fetch)' { $rc -eq 0 -and $out.Contains('dd：問不到') -and -not (Test-Path "$T/pwned2") }
+Remove-Item -Force "$CO/third_party.lock"
 # the host must be in allowed_hosts (the source's own list, else every source's): --look and collect never go elsewhere
 W "$CO/kit.yaml" "name: collector`npush: direct`nallowed_hosts: [gitea.example]`ncollect_sources: [https://public-git.example/someone]`n"
 Kit collect https://public-git.example/someone/skills --look

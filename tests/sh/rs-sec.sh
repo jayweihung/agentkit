@@ -322,6 +322,12 @@ ecase usage4 none "$EP/out" --version
 ecase badver none "$EP/out" --version "a b"
 ecase odd-ver none "$EP/out" --version "版"
 CDPATH=$EP ecase odd-cdpath none out
+e_emptysrc() { printf 'sources:\n  - ""\n' > "$EH/.config/agentkit/machine.yaml"; }
+ecase odd-emptysrc e_emptysrc "$EP/out"
+# kit-rs alone on that (its private words cannot be worked out): 3 and no folder made, no copy left that was never scanned
+rm -rf "$EP"; mkdir -p "$EP"; ebase; e_emptysrc
+( cd "$EP" && HOME=$EH KIT_RS_LOG=$FALL KIT_RS_SH="$FK/unix/kit" KIT_RS_LIB="$FK/unix" "$RS" export-self "$EP/out" > /dev/null 2>&1; echo $? > "$EP/rc" )
+check "kit export-self by kit-rs: private words it cannot work out: 3 before the folder is made (none left)" '[ "$(cat "$EP/rc")" = 3 ] && [ ! -e "$EP/out" ]'
 check "kit export-self: kit-rs the same as bash in all $ne cases (words, exit code, the folder: each file and its mode)" '[ -z "$ebad" ]'
 xr() { cat "$ER/$1-rs"; }
 check "kit export-self by kit-rs: exported (VERSION, INSTALL.md, the modes), refused on GitHub, private words, links, submodules, binaries (the folder taken away)" '
@@ -330,6 +336,6 @@ check "kit export-self by kit-rs: exported (VERSION, INSTALL.md, the modes), ref
     xr private | grep -qF "tests/t.sh:1: 有不該公開的字" && xr private | grep -qF "docs/logo.png: 只能放文字檔" && xr private | grep -qF "docs/tool.EXE: 不能放執行檔或壓縮檔" && ! xr private | grep -qi "topsecret\|repoword" &&
     xr srcword | grep -qF "README.md:2: 有不該公開的字" && xr link | grep -qF "docs/link.md: 不能放捷徑（symlink）" && xr link | grep -qF "sub: 不能用 git submodule" &&
     for c in ghword ghname private srcword link; do xr $c | grep -q "^== rc 1" && [ "$(xr $c | sed -n "/^== out/,\$p" | wc -l)" = 1 ] || exit 1; done'
-check "kit export-self: kit-rs gives bash only a version past ASCII and CDPATH" '[ "$(grep -c "^export-odd" "$FALL")" = 2 ]'
+check "kit export-self: kit-rs gives bash only a version past ASCII, CDPATH and private words it cannot work out" '[ "$(grep -c "^export-odd" "$FALL")" = 4 ]'
 [ -z "${KIT_RS_LOG:-}" ] || cat "$FALL" >> "$KIT_RS_LOG"
 finish
