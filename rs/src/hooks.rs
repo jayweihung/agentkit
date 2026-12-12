@@ -750,7 +750,7 @@ fn card_hc(inp: &[u8], sh: &Sh, top: &mut Top) {
         let tag = &bb[..m];
         let sp = (0..tag.len().saturating_sub(1)).rev().find(|&q| tag[q] == b' ' && tag[q + 1] == b'#').unwrap();
         let num = &tag[sp + 2..tag.len() - 1];
-        let w = &bb[..bb.len().min(1400)];
+        let w = &crate::sh::office_cut(&bb, 1400); // (not a character cut in two: --json stays UTF-8)
         let to = if f.contains(&b'/') || me.is_empty() { f.to_vec() } else { cat(&[&me, b"/", f]) };
         let _ = kit_cmd(&[b"task", b"say", num, b"--kind", b"hc", b"--to", &to, b"--", w]).spawn();
     }

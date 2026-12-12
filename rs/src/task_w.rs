@@ -3890,7 +3890,7 @@ impl<'a> Run<'a> {
         for l in lines(&d) {
             let (f, ok) = fields(l);
             if ok && (f[1] == b"reply" || f[1] == b"fyi") && f[2].is_empty() && f[3].is_empty() && !f[4].starts_with("事件：".as_bytes()) && !f[4].starts_with("巡邏：".as_bytes()) && ["也要", "一定要", "還要", "記得要", "務必", "必須"].iter().any(|w| has(f[4], w.as_bytes())) {
-                y.extend_from_slice(&bb!("「", &f[4][..f[4].len().min(120)], "」"));
+                y.extend_from_slice(&bb!("「", crate::sh::office_cut(f[4], 120), "」"));
             }
         }
         if !y.is_empty() && !self.flag("met") && !all {

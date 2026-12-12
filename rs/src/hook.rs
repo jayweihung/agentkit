@@ -763,7 +763,7 @@ pub fn check_commit_main(args: &[B]) -> i32 {
             .find(|l| !l.starts_with(b"#") && l.iter().any(|&c| !matches!(c, b' ' | b'\t')))
             .map(|l| {
                 let l = l.strip_suffix(b"\r").unwrap_or(l);
-                l[..l.len().min(120)].to_vec()
+                crate::sh::office_cut(l, 120)
             })
             .unwrap_or_default();
         let l = cat(&[sh.now().to_string().as_bytes(), b"\t", &tab, b"\t", &cmd_out("id", &["-un"]).unwrap_or_default(), b"@", &host, b"\t", &top, b"\t", &subj, b"\n"]);

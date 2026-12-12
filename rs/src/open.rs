@@ -592,7 +592,7 @@ fn open_omp(s: &Path, now_ms: i64) -> (i64, B) {
                         }
                     }
                     let m = &l[i..k.min(l.len())];
-                    cmd.insert(id, m[..m.len().min(220)].to_vec());
+                    cmd.insert(id, crate::sh::office_cut(m, 220));
                 }
             }
             continue;

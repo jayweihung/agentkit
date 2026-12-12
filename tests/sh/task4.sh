@@ -252,6 +252,15 @@ python3 -c 'import json,sys; print(json.dumps({"session_id": "s", "prompt": "<hc
     ( cd "$W" && PATH="$FHC:$PATH" HC_TERMINAL_ID=t8 AGENTKIT_CONFIG="$TK/conf" "$KIT" handoff-hook ) >/dev/null 2>&1; : > "$FHC/log"
 for _ in 1 2 3 4 5 6 7 8 9 10; do grep -q "	hc	" "$TD/$hn.tsv" && break; sleep 0.5; done; sleep 0.5
 check "handoff-hook: an hc message naming a card kept there (hc line: the tab that got it, from whom), one line; one with no card: not; sent to no one; show: from → to" '[ "$(grep -c "	hc	" "$TD/$hn.tsv")" = 1 ] && grep -q "	hc	qa	t8	\[#$hch #$hn\] 定案：t8 寫 第二行	t7$" "$TD/$hn.tsv" && [ ! -s "$FHC/log" ] && tk show "$hn" 2>/dev/null | grep -q " t7 → t8（hc）：\[#$hch #$hn\] 定案：t8 寫 第二行$"'
+# (#152) an hc message longer than kept (1400 bytes), the cut inside a Chinese character: kept whole characters only; a card line an
+# older kit cut in two: show --json still strict UTF-8
+python3 -c 'import json,sys; t="[#%s #%s] " % (sys.argv[1], sys.argv[2]); t += "x" * ((1400 - len(t.encode()) - 1) % 3) + "中" * 500; print(json.dumps({"session_id": "s", "prompt": "<hc from=\"t7\">%s</hc>" % t}, ensure_ascii=False))' "$hch" "$hn" |
+    ( cd "$W" && PATH="$FHC:$PATH" HC_TERMINAL_ID=t8 AGENTKIT_CONFIG="$TK/conf" "$KIT" handoff-hook ) >/dev/null 2>&1; : > "$FHC/log"
+for _ in 1 2 3 4 5 6 7 8 9 10; do [ "$(grep -c "	hc	" "$TD/$hn.tsv")" = 2 ] && break; sleep 0.5; done; sleep 0.5
+printf '%s\treply\tqa\tt8\t舊的 kit 切壞的：home-ci \344\270\t\n' "$(date +%s)" >> "$TD/$hn.tsv"
+u8=$(tk show "$hn" --json 2>/dev/null | python3 -c 'import json,sys; d=json.loads(sys.stdin.buffer.read().decode("utf-8", "strict")); t=[x["text"] for x in d["thread"] if x["kind"]=="hc"][-1]; print(len(t.encode()) <= 1400 and "中" in t)' 2>&1)
+check "(#152) an hc message cut at 1400 bytes inside a character: whole characters kept on the card; a line an older kit cut in two: show --json strict UTF-8 all the same" '[ "$u8" = True ] && python3 -c "import sys; [l.decode(\"utf-8\", \"strict\") for l in open(sys.argv[1], \"rb\").read().split(b\"\\n\") if b\"\\thc\\t\" in l]" "$TD/$hn.tsv" || { echo "$u8"; false; }'
+LC_ALL=C grep -v -e '舊的 kit 切壞的' -e '中中中' "$TD/$hn.tsv" > "$T/hn.tsv"; cat "$T/hn.tsv" > "$TD/$hn.tsv"   # (not left for the checks below)
 [ -z "$PWSH" ] || { python3 -c 'import json,sys; print(json.dumps({"session_id": "s", "prompt": "<hc from=\"t7\">[#%s #%s] PS 定案</hc>" % (sys.argv[1], sys.argv[2])}, ensure_ascii=False))' "$hch" "$hn" |
     ( cd "$W" && PATH="$FHC:$PATH" HC_TERMINAL_ID=t8 AGENTKIT_CONFIG="$TK/conf" "$PWSH" -NoProfile -File "$HERE/../windows/kit.ps1" handoff-hook ) >/dev/null 2>&1
     for _ in 1 2 3 4 5 6 7 8 9 10 11 12; do grep -q "	hc	.*PS 定案" "$TD/$hn.tsv" && break; sleep 0.5; done

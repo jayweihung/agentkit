@@ -634,7 +634,7 @@ fn cut200(l: &[u8]) -> B {
     // shortcut: the locale read from LC_ALL, LC_CTYPE, LANG only (as most shells set it); a locale set otherwise: bytes on macOS too
     let loc = ["LC_ALL", "LC_CTYPE", "LANG"].iter().find_map(|k| std::env::var(k).ok().filter(|v| !v.is_empty())).unwrap_or_default().to_ascii_lowercase();
     if !(cfg!(target_os = "macos") && (loc.contains("utf-8") || loc.contains("utf8"))) {
-        return l[..l.len().min(200)].to_vec();
+        return crate::sh::office_cut(l, 200); // (bytes, not a character cut in two)
     }
     let (mut i, mut k) = (0, 0);
     while i < l.len() && k < 200 {

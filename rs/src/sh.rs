@@ -589,15 +589,21 @@ pub fn date_at(t: i64, fmt: &str) -> Option<String> {
 /// json_s : a JSON string (\ " TAB LF CR escaped, other control bytes dropped).
 pub fn json_s(x: &[u8]) -> B {
     let mut o = vec![b'"'];
-    for &c in x {
-        match c {
-            b'\\' => o.extend_from_slice(b"\\\\"),
-            b'"' => o.extend_from_slice(b"\\\""),
-            b'\t' => o.extend_from_slice(b"\\t"),
-            b'\n' => o.extend_from_slice(b"\\n"),
-            b'\r' => o.extend_from_slice(b"\\r"),
-            0..=0x1f => {}
-            _ => o.push(c),
+    // (bytes that are no UTF-8, a character cut in two: U+FFFD, the JSON stays valid)
+    for ch in x.utf8_chunks() {
+        for &c in ch.valid().as_bytes() {
+            match c {
+                b'\\' => o.extend_from_slice(b"\\\\"),
+                b'"' => o.extend_from_slice(b"\\\""),
+                b'\t' => o.extend_from_slice(b"\\t"),
+                b'\n' => o.extend_from_slice(b"\\n"),
+                b'\r' => o.extend_from_slice(b"\\r"),
+                0..=0x1f => {}
+                _ => o.push(c),
+            }
+        }
+        if !ch.invalid().is_empty() {
+            o.extend_from_slice("\u{fffd}".as_bytes());
         }
     }
     o.push(b'"');

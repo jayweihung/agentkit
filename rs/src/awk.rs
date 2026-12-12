@@ -144,13 +144,19 @@ pub fn split1(s: &[u8], c: u8) -> Vec<&[u8]> {
 /// TASK_AWK's q(): a JSON string; \037 (a new line kit kept in a field) as \n, other control bytes dropped.
 pub fn q(o: &mut Vec<u8>, s: &[u8]) {
     o.push(b'"');
-    for &c in s {
-        match c {
-            b'\\' => o.extend_from_slice(b"\\\\"),
-            b'"' => o.extend_from_slice(b"\\\""),
-            0x1f => o.extend_from_slice(b"\\n"),
-            1..=0x1e => {}
-            _ => o.push(c),
+    // (bytes that are no UTF-8, a character cut in two by an older kit: U+FFFD, the JSON stays valid)
+    for ch in s.utf8_chunks() {
+        for &c in ch.valid().as_bytes() {
+            match c {
+                b'\\' => o.extend_from_slice(b"\\\\"),
+                b'"' => o.extend_from_slice(b"\\\""),
+                0x1f => o.extend_from_slice(b"\\n"),
+                1..=0x1e => {}
+                _ => o.push(c),
+            }
+        }
+        if !ch.invalid().is_empty() {
+            o.extend_from_slice("\u{fffd}".as_bytes());
         }
     }
     o.push(b'"');
@@ -184,6 +190,10 @@ mod t {
         assert_eq!(substr(b"abc", 1, Some(-1)), b"");
         assert_eq!(substr(b"abc", 2, None), b"bc");
         assert_eq!(substr(b"abc", 0, Some(2)), b"a");
+        let mut o = Vec::new();
+        q(&mut o, b"home-ci \xe4\xb8");
+        assert_eq!(o, "\"home-ci \u{fffd}\"".as_bytes());
+        assert_eq!(crate::sh::json_s(b"a\xe4\xb8\n"), "\"a\u{fffd}\\n\"".as_bytes());
         assert_eq!(index(b"abc", b"c"), 3);
     }
 }

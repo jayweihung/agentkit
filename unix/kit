@@ -2927,7 +2927,8 @@ card_hc() { # card_hc JSON : each hc message in the prompt naming a card (<hc fr
     me=""; [ -n "${KIT_TASKS_HERE:-}" ] || [ -z "$(office_get tasks)" ] || me=$(office_get machine)   # (the cards elsewhere: a tab here is <machine>/<tab> there)
     printf '%s' "$p" | LC_ALL=C awk -v RS='<hc from="' 'NR > 1 { f = $0; sub(/".*/, "", f); b = $0; sub(/^[^>]*>/, "", b); e = index(b, "</hc>"); if (e) b = substr(b, 1, e - 1)
         gsub(/[\t\r\n]+/, " ", b); sub(/[ ]+$/, "", b); if (f !~ /^[A-Za-z0-9._\/-]+$/ || !match(b, /^\[#[^] ]+ #[0-9]+\]/)) next
-        n = substr(b, 1, RLENGTH); sub(/^.* #/, "", n); sub(/\]$/, "", n); print f "\t" n "\t" substr(b, 1, 1400) }' |
+        n = substr(b, 1, RLENGTH); sub(/^.* #/, "", n); sub(/\]$/, "", n); p = 1401; if (length(b) > 1400) while (p > 1 && substr(b, p, 1) >= "\200" && substr(b, p, 1) < "\300") p--   # (not a character cut in two)
+        print f "\t" n "\t" substr(b, 1, p - 1) }' |
     while IFS=$TAB read -r f n w; do
         case $f in */*) ;; *) [ -z "$me" ] || f="$me/$f";; esac
         ( "$0" task say "$n" --kind hc --to "$f" -- "$w" </dev/null >/dev/null 2>&1 & )
