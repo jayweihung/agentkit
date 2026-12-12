@@ -588,14 +588,16 @@ fn handoff_nums(inp: &[u8], ctx: &Path) -> Option<(i64, i64, i64)> {
     let tp = if cfg!(windows) { ctx_unjs(&tp) } else { tp };
     if cfg!(windows) {
         codex = win_codex(&tp);
-        if win_omp(&tp) {
-            if !p(&tp).is_file() {
-                return None;
-            }
-            let (uu, ww, pc) = omp_ctx(&p(&tp))?;
-            (u, w, pct, pid) = (uu, ww, pc, sid.clone());
-            return handoff_mark(ctx, &sid, &pid, u, w, pct);
+    }
+    // (case: "$OMP_DIR"/sessions/*.jsonl|*/.omp/agent/sessions/*.jsonl, before Codex's)
+    let omp = if cfg!(windows) { win_omp(&tp) } else { tp.ends_with(b".jsonl") && (tp.starts_with(&cat(&[&omp_dir(), b"/sessions/"])) || index_of(&tp, b"/.omp/agent/sessions/").is_some()) };
+    if omp {
+        if !p(&tp).is_file() {
+            return None;
         }
+        let (uu, ww, pc) = omp_ctx(&p(&tp))?;
+        (u, w, pct, pid) = (uu, ww, pc, sid.clone());
+        return handoff_mark(ctx, &sid, &pid, u, w, pct);
     }
     if codex {
         let f = p(&tp);
@@ -871,6 +873,24 @@ fn omp_window(m: &[u8]) -> B {
 }
 /// kit.ps1's Omp-Ctx '' '' F as Handoff-Ctx reads it: (used, window, pct) when all three are there
 fn omp_ctx(f: &Path) -> Option<(i64, i64, i64)> {
+    let (u, w, _) = omp_nums(f);
+    let (u, w): (i64, i64) = (s(&u).parse().ok()?, s(&w).parse().ok()?);
+    if w <= 0 {
+        return None;
+    }
+    Some((u, w, ((u * 100 + w / 2) / w).min(100)))
+}
+/// OMP_DIR: PI_CODING_AGENT_DIR, else ~/.omp/agent
+fn omp_dir() -> B {
+    match std::env::var_os("PI_CODING_AGENT_DIR").filter(|v| !v.is_empty()) {
+        Some(v) => v.into_encoded_bytes(),
+        None => cat(&[&env("HOME"), b"/.omp/agent"]),
+    }
+}
+/// an omp session's numbers (omp_ctx, kit context --tool omp): used, window (either empty: not known), its model; its last
+/// finished reply, the last compaction, the last model change, and like omp's own footer what came after that reply (its text at
+/// about 4 bytes a token, each image about 1600 tokens)
+fn omp_nums(f: &Path) -> (B, B, B) {
     let lim: u64 = s(&env("KIT_CTX_TAIL")).parse().unwrap_or(8388608);
     let mut sc = omp_scan(f, lim);
     if sc.0 == "more" {
@@ -900,11 +920,7 @@ fn omp_ctx(f: &Path) -> Option<(i64, i64, i64)> {
         }
         (v + tb / 4 + im * 1600).to_string().into_bytes()
     };
-    let (u, w): (i64, i64) = (s(&u).parse().ok()?, s(&w).parse().ok()?);
-    if w <= 0 {
-        return None;
-    }
-    Some((u, w, ((u * 100 + w / 2) / w).min(100)))
+    (u, w, m)
 }
 /// find DIR -name 'handoff-*' -mtime +DAYS -exec rm -f {} +
 fn old_marks(d: &Path, days: u64) {
@@ -1551,7 +1567,7 @@ fn claude_transcript(pid: &[u8], dir: &[u8]) -> Option<B> {
     Some(ctx_json(b"claude", (u as i64).to_string().as_bytes(), &w, b"transcript", &m, lim))
 }
 
-/// kit context --pid PID [--tool T] [--dir D] [--detail [--fresh]]; 3: bash's (omp, another user's agent, a detail to work out)
+/// kit context --pid PID [--tool T] [--dir D] [--detail [--fresh]]; 3: bash's (another user's agent, a detail to work out)
 pub fn context_main(args: &[B]) -> i32 {
     crate::sh::json_out(true); // (Windows: its JSON ends in LF, as kit.ps1's)
     let (mut pid, mut tool, mut dir, mut detail, mut fresh) = (B::new(), B::new(), B::new(), false, false);
@@ -1585,7 +1601,7 @@ pub fn context_main(args: &[B]) -> i32 {
         b"pi" => tool = b"omp".to_vec(),
         _ => {}
     }
-    if tool == b"omp" || (pid != b"1" && !other_user(&pid).is_empty()) {
+    if pid != b"1" && !other_user(&pid).is_empty() {
         return fallback("context-other");
     }
     let dir = || if dir.is_empty() { proc_cwd(&pid) } else { dir.clone() };
@@ -1648,6 +1664,16 @@ pub fn context_main(args: &[B]) -> i32 {
             }
         }
         b"codex" => codex_ctx(&dir(), &pk),
+        b"omp" => {
+            let now = Sh::new(Kit::from_env().conf).now();
+            match crate::open::omp_session(&p(&omp_dir()), &pk, &dir(), now) {
+                Some(f) if f.is_file() => {
+                    let (u, w, m) = omp_nums(&f);
+                    ctx_json(b"omp", &u, &w, b"session", &m, None)
+                }
+                _ => ctx_json(b"omp", b"", b"", b"", b"", None),
+            }
+        }
         _ => ctx_json(b"", b"", b"", b"", b"", None),
     };
     put(false, &out);
@@ -1799,7 +1825,17 @@ pub fn codex_guard_main() -> i32 {
         }
         v.join(&b'\n')
     } else if kit.conf.join("machine.yaml").is_file() {
-        return fallback("codex-deny"); // (required_deny: each source's kit.yaml; kit sync keeps it in ctx/required-deny.txt)
+        // required_deny: each source's kit.yaml required.tools.deny, once each (kit sync keeps it in ctx/required-deny.txt; its errors nowhere)
+        let mut ck = crate::check::Ck::from_env();
+        let mut v: Vec<B> = Vec::new();
+        for d in ck.src_dirs_pub().unwrap_or_default() {
+            for l in ck.yget(&cat(&[&d, b"/kit.yaml"]), b"required.tools.deny") {
+                if l.iter().any(|c| !matches!(c, b' ' | b'\t')) && !v.contains(&l) {
+                    v.push(l);
+                }
+            }
+        }
+        chomp(v.join(&b'\n'))
     } else {
         B::new()
     };

@@ -285,6 +285,16 @@ fn n(b: &[u8]) -> i64 {
     crate::awk::num(b) as i64
 }
 
+const NUSE: &str = "用法：kit note [\"做了什麼；下一步\"] [--task 編號] [--page] [--tab 格子] | kit note --page [--json] | kit note --clear | kit note --pid <pid> [--json] | kit note --history [--dir 資料夾 | --agent 名字] [--json]";
+/// die_c CODE MSG : kit: MSG on stderr, and (JSON: json_mode on, after the words were read) the error as JSON on stdout; 1
+fn die(json: bool, code: &str, m: &[u8]) -> i32 {
+    put(true, &cat(&[b"kit: ", m, b"\n"]));
+    if json {
+        put(false, &cat(&[b"{\"error\": {\"code\": ", &json_s(code.as_bytes()), b", \"message\": ", &json_s(m), b"}}\n"]));
+    }
+    1
+}
+
 /// kit note ARGS (the words after note): its exit code; 3: bash's
 pub fn main(args: &[B]) -> i32 {
     let (mut ag, mut pid, mut dir, mut tk, mut text) = (None::<B>, B::new(), B::new(), None::<B>, B::new());
@@ -302,7 +312,7 @@ pub fn main(args: &[B]) -> i32 {
                     b"--agent" => ag = Some(v),
                     _ => {
                         if v.is_empty() || v[0] == b'.' || v[0] == b'-' || !v.iter().all(|&c| c.is_ascii_alphanumeric() || b"._/-".contains(&c)) {
-                            return fallback("note-other");
+                            return die(false, "usage", &cat(&["--tab 只能是格子（t2、home/t2）：".as_bytes(), &v]));
                         }
                         ntab = Some(v);
                     }
@@ -323,7 +333,7 @@ pub fn main(args: &[B]) -> i32 {
                 }
                 break;
             }
-            _ if a.starts_with(b"-") => return fallback("note-other"),
+            _ if a.starts_with(b"-") => return die(false, "usage", NUSE.as_bytes()),
             _ => {
                 if !text.is_empty() {
                     text.push(b' ');
@@ -334,23 +344,36 @@ pub fn main(args: &[B]) -> i32 {
         i += 1;
     }
     if !pid.is_empty() && !digits(&pid) {
-        return fallback("note-other");
+        return die(json, "usage", NUSE.as_bytes());
     }
     let ag = ag.unwrap_or_default();
     if !ag.is_empty() && !(hist && dir.is_empty()) {
-        return fallback("note-other");
+        return die(json, "usage", NUSE.as_bytes());
     }
     let kit = Kit::from_env();
     let sh = Sh::new(kit.conf.clone());
     let far = env("KIT_TASKS_HERE").is_empty() && !sh.office_get("tasks").is_empty();
     if let Some(t) = &tk {
-        // --task: only when writing; a card that is there (task_n)
-        if text.is_empty() || hist || clear || !digits(t) || t.len() > 9 || far {
+        // --task: only when writing; a card that is there (task_n; the cards on another machine: digits, its own checks there)
+        if text.is_empty() || hist || clear {
+            return die(json, "usage", NUSE.as_bytes());
+        }
+        if !digits(t) {
+            return die(json, "usage", &cat(&["任務編號只能是數字：".as_bytes(), t]));
+        }
+        if far {
             return fallback("note-other");
+        }
+        if t.len() > 9 {
+            return die(json, "not_found", &cat(&["沒有任務 #".as_bytes(), t, "（打 kit task list 看有哪些）".as_bytes()]));
+        }
+        let k = num_key(t);
+        if std::fs::metadata(kit.task_dir().join(format!("{}.tsv", s(&k)))).map_or(true, |m| m.len() == 0) {
+            return die(json, "not_found", &cat(&["沒有任務 #".as_bytes(), &k, "（打 kit task list 看有哪些）".as_bytes()]));
         }
     }
     if pg && (hist || clear || !ag.is_empty() || !dir.is_empty()) {
-        return fallback("note-other");
+        return die(json, "usage", NUSE.as_bytes());
     }
     if let Some(t) = &ntab {
         std::env::set_var("KIT_TAB", s(t)); // (--tab: this tab, whatever the process says; kit task page reads it too)
@@ -368,11 +391,15 @@ pub fn main(args: &[B]) -> i32 {
                 found = true;
             }
             None if !env("CODEX_THREAD_ID").is_empty() => {
+                let sess = env("CODEX_THREAD_ID");
+                if !sess.iter().all(|c| c.is_ascii_alphanumeric() || *c == b'-') {
+                    return die(json, "no-agent", &cat(&["CODEX_THREAD_ID 不對：".as_bytes(), &sess]));
+                }
                 if !hist {
                     return fallback("note-other"); // (a Codex in its sandbox: its thread's note)
                 }
             }
-            None if !hist => return fallback("note-other"),
+            None if !hist => return die(json, "no-agent", "找不到上面的 agent（claude、codex、omp）：kit note 要在 agent 自己的 shell 裡跑，或用 --pid 指定".as_bytes()),
             None => {}
         }
     }
@@ -473,7 +500,7 @@ pub fn main(args: &[B]) -> i32 {
                 }
                 0
             }
-            None => fallback("note-other"), // (bash says why)
+            None => die(json, "no-page", "寫不了說明頁的 status.json（要在 Herdr 的格子裡跑，這台要有 ~/.config/herdr-app/mods/agent-page）".as_bytes()),
         }
     } else if text.is_empty() {
         if note_read(&st.nd, &pid).is_none() && guess_tool(&pid) == b"codex" {
@@ -501,11 +528,17 @@ pub fn main(args: &[B]) -> i32 {
             .filter(|l| !l.is_empty())
             .collect();
         let text = ls.join(&b'\n');
-        if text.is_empty() || ls.len() > 2 || text.len() > NOTE_MAX || far {
-            return fallback("note-other");
+        if text.is_empty() {
+            return die(json, "usage", NUSE.as_bytes());
         }
-        if !json && std::fs::read(st.kit.conf.join("machine.yaml")).is_ok_and(|m| index_of(&m, b"approvals").is_some()) {
-            return fallback("note-other"); // (kit_behind: the newest signed kit)
+        if ls.len() > 2 {
+            return die(json, "too-long", "進度最多兩行：第一行寫剛做了什麼、下一步，第二行（選用）寫目標".as_bytes());
+        }
+        if text.len() > NOTE_MAX {
+            return die(json, "too-long", format!("進度太長（最多 {NOTE_MAX} bytes）：寫一兩句就好").as_bytes());
+        }
+        if far {
+            return fallback("note-other");
         }
         let live = live_pids();
         if !live.contains(&num_key(&pid)) {
@@ -604,6 +637,10 @@ pub fn main(args: &[B]) -> i32 {
             put(false, &cat(&[&st.json(&pid, Some(&tn)), b"\n"]));
         } else {
             say("進度記下了".as_bytes());
+            let kb = crate::stop::kit_behind(&st.kit); // (the newest signed kit newer than this one)
+            if !kb.is_empty() {
+                say(&kb);
+            }
         }
         0
     }

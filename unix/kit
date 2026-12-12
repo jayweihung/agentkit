@@ -48,7 +48,7 @@ case ${1:-}:${2:-}:${KIT_RS:-} in
 esac
 # kit statusline, subagent-hook, handoff-hook, codex-guard, status, context, note (#291): Claude runs them on every update of
 # its status line, every prompt, every sub-agent, Codex codex-guard before each command; the Kit panel and the phone kit status --json every few seconds, kit context --pid and
-# kit note --pid --json for each agent: kit-rs of this commit, before bash reads the rest (context, note: 3 but the panel's). handoff-hook's and codex-guard's stdin kept: kit-rs said 3 (an omp session; no required-deny.txt), bash reads it again
+# kit note --pid --json for each agent: kit-rs of this commit, before bash reads the rest (context, note: 3 but the panel's; handoff-hook, codex-guard: all of it)
 # kit self-update (#291, self_up.rs) the same way: its 5 (it stopped kit, as die): 1; it crashed: said, bash's (the way to a fixed kit stays open).
 # kit approve (approve.rs), kit export-self (export_self.rs) and kit decisions (rest.rs, cmd_decisions' rs_own) too: their words straight out; 3: bash's (RS_TOP3: not asked again)
 # kit uninstall (uninstall.rs) the same: kit-rs takes kit's lock itself (a write: kit-rs's whatever KIT_RS_CHECK says)
@@ -74,7 +74,6 @@ case ${1:-}:${KIT_RS:-} in
         elif [ "$1" = approve ] || [ "$1" = decisions ] || [ "$1" = export-self ] || [ "$1" = uninstall ] || [ "$1" = collect ] || [ "$1" = diff ] || [ "$1" = update ] || [ "$1" = usage ] || [ "$1" = compact ] || [ "$1" = ci-template ] || [ "$1" = place ]; then KIT_RS_SH=$0 KIT_LIB=$KIT_LIB KIT_RS_LIB=$KIT_LIB "$RS_BIN" "$@"; RS_C=$?; rs_unlock $RS_C; [ $RS_C = 3 ] || exit $RS_C; RS_TOP3=1
         elif [ "$1" = install-tool ] || [ "$1" = install-deps ]; then KIT_RS_SH=$0 KIT_RS_LIB=$KIT_LIB "$RS_BIN" "$@"; RS_C=$?; rs_unlock $RS_C
             case $RS_C:$1 in 3:*) ;; 4:install-deps|6:install-deps) RS_DEPS=$RS_C; [ -n "${KIT_LOCKED:-}" ] || KIT_LOCK_MINE=1; KIT_LOCKED=1;; *) exit $RS_C;; esac
-        elif [ "$1" = handoff-hook ] || [ "$1" = codex-guard ]; then RS_IN=$(cat); KIT_RS_SH=$0 "$RS_BIN" "$@" <<< "$RS_IN"; RS_C=$?; [ $RS_C = 3 ] || exit $RS_C; exec <<< "$RS_IN"
         else KIT_RS_SH=$0 "$RS_BIN" "$@"; exit $?; fi;;
 esac
 # kit init, kit add, kit rm (#291, addrm.rs; add, rm: tell_after too) the same way, not with KIT_RS_CHECK (rs_sync: bash's parts then): its words

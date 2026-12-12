@@ -500,7 +500,7 @@ fn open_bg(pid: &[u8], codex: bool) -> B {
 }
 
 /// omp_session PID DIR : the session its terminal points at, else the one it started, else the newest of that folder
-fn omp_session(omp: &Path, pid: &[u8], dir: &[u8], now: i64) -> Option<PathBuf> {
+pub(crate) fn omp_session(omp: &Path, pid: &[u8], dir: &[u8], now: i64) -> Option<PathBuf> {
     let tty: B = sh::cmd_out("ps", &["-o", "tty=", "-p", &sh::s(pid)]).unwrap_or_default().into_iter().filter(|&c| c != b' ' && c != b'\n').collect();
     let tty = tty.strip_prefix(b"/dev/").unwrap_or(&tty).iter().map(|&c| if c == b'/' { b'-' } else { c }).collect::<B>();
     let mut f = None;
