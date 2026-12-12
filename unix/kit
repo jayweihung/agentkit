@@ -1970,6 +1970,18 @@ dirs_set() { # dirs_set DIR add|rm : the list of folders kit has to keep up to d
     { grep -vxF -- "$1" "$DIRS_LIST"; [ "$2" = add ] && printf '%s\n' "$1"; } > "$t"
     if [ -s "$t" ]; then mv -f "$t" "$DIRS_LIST"; else rm -f "$t" "$DIRS_LIST"; fi
 }
+# the files kit writes in a folder of its own, and the folders they are in: a link out of the folder (or to nothing) refused (#291
+# action 104: kit would write a file elsewhere; the account's files, often links to dotfiles, are followed as before)
+DIR_WRITES="CLAUDE.md AGENTS.md .mcp.json .mcp.json.kit-backup .claude .claude/settings.local.json .claude/settings.local.json.kit-backup .claude/skills .claude/rules .claude-plugin .agents .agents/skills .codex .codex/config.toml .omp .omp/hooks .omp/hooks/pre .omp/hooks/pre/kit.js .omp/plugins"
+dir_links_ok() { # dir_links_ok DIR : dies when one of DIR_WRITES there is a link out of DIR, or to nothing
+    local r f t d
+    r=$(real_dir "$1") || return 0
+    for f in $DIR_WRITES; do
+        [ -L "$1/$f" ] || continue
+        t=$(file_real "$1/$f"); d=$(real_dir "$(dirname "$t")") && [ -e "$t" ] && t=$d/$(basename "$t") || t=""
+        case $t in "$r"/*) ;; *) die "$1/$f 是連到資料夾外面（或連不到）的連結，kit 不寫資料夾外面的檔：換成一般檔案或拿掉連結再試";; esac
+    done
+}
 dir_odd() { [ -L "$1/$DIR_FILE" ] || { [ -e "$1/$DIR_FILE" ] && [ ! -f "$1/$DIR_FILE" ]; }; }   # dir_odd DIR : its .agentkit is there but not a plain file (a link, a folder): kit neither reads nor writes it
 dir_write() { # dir_write DIR ITEMS : the folder's .agentkit (gone when nothing is left)
     local t
@@ -2119,6 +2131,7 @@ dir_plugins() { # dir_plugins DIR : the folder's plugins installed (again when k
 apply_dir() { rs_sync sync-dir "$1" || apply_dir_sh "$1"; }   # kit-rs's (sync_dirs.rs, #291); 3 (nothing written or said) or not done: bash's
 apply_dir_sh() { # apply_dir DIR : the folder's .agentkit -> the tools' files in it
     local dir=$1 want rules skills mcps d cdeny=""
+    dir_links_ok "$dir"
     dir_unplace "$dir"
     want=$(dir_items "$dir")
     rules=$(printf '%s\n' "$want" | sed -n 's/^rule://p')
@@ -8317,6 +8330,7 @@ dir_add_rm() { # dir_add_rm add|rm DIR KIND NAME : only that folder (and below i
     root=$(dir_root "$2") || die "找不到資料夾 $2"
     why=$(dir_why_not "$root"); [ -z "$why" ] || die "${root}：$why"
     ! dir_odd "$root" || die "$root/$DIR_FILE 不是一般的檔案（連結或資料夾），kit 不動它"
+    dir_links_ok "$root"
     dir_unplace "$root"; items=$(dir_items "$root")
     if [ "$verb" = add ]; then
         find_item "$k" "$n" > /dev/null || die "找不到 ${i}（打 kit list 看有哪些）"

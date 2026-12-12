@@ -2725,6 +2725,27 @@ function Dir-Root([string]$d) { # the folder kit uses for D: the nearest one at 
 # (the agent's rules, skills and MCP less the ones taken out, and what you added) becomes its own; the agent's prompt and
 # tool limits go. (unix/kit does the same.) shortcut: the helpers down to Dir-Mark are only for that, drop them once no
 # machine has such a folder.
+# the files kit writes in a folder of its own, and the folders they are in: a link out of the folder (or to nothing) refused (#291
+# action 104; the account's files, often links to dotfiles, are followed as before). shortcut: a link's own target only (not a
+# chain of them); enough while links in a project folder are rare
+$script:DirWrites = @('CLAUDE.md', 'AGENTS.md', '.mcp.json', '.mcp.json.kit-backup', '.claude', '.claude/settings.local.json', '.claude/settings.local.json.kit-backup', '.claude/skills', '.claude/rules', '.claude-plugin', '.agents', '.agents/skills', '.codex', '.codex/config.toml', '.omp', '.omp/hooks', '.omp/hooks/pre', '.omp/hooks/pre/kit.js', '.omp/plugins')
+function Dir-LinksOk([string]$d) { # dies when one of DirWrites in D is a link out of D, or to nothing
+    $r = Canon-Dir $d; $sep = [IO.Path]::DirectorySeparatorChar
+    $cmp = if ($OnWindows) { [StringComparison]::OrdinalIgnoreCase } else { [StringComparison]::Ordinal }
+    foreach ($f in $script:DirWrites) {
+        $p = Join-Path $d $f
+        try { $a = [IO.File]::GetAttributes($p) } catch { continue }
+        if (-not ($a -band [IO.FileAttributes]::ReparsePoint)) { continue }
+        $t = $null; try { $t = (New-Object IO.FileInfo $p).LinkTarget } catch { }
+        if (-not $t) { $t = [string]@((Get-Item -LiteralPath $p -Force -ErrorAction SilentlyContinue).Target)[0] }
+        $ok = $false
+        if ($t) {
+            if (-not [IO.Path]::IsPathRooted($t)) { $t = Join-Path (Split-Path $p) $t }
+            if (Test-Path -LiteralPath $t) { $ok = ((Canon-Dir (Split-Path $t)) + $sep + (Split-Path $t -Leaf)).StartsWith($r + $sep, $cmp) }
+        }
+        if (-not $ok) { Die "$p 是連到資料夾外面（或連不到）的連結，kit 不寫資料夾外面的檔：換成一般檔案或拿掉連結再試" }
+    }
+}
 function Odd-File([string]$f) { # F is there but not a plain file (a link, a folder): kit neither reads nor writes it
     try { $a = [IO.File]::GetAttributes($f) } catch { return $false }
     [bool]($a -band ([IO.FileAttributes]::ReparsePoint -bor [IO.FileAttributes]::Directory))
@@ -2902,6 +2923,7 @@ function Dir-Plugins([string]$dir) { # the folder's plugins installed (again whe
     }
 }
 function Apply-Dir([string]$dir) { # the folder's .agentkit -> the tools' files in it
+    Dir-LinksOk $dir
     Dir-Unplace $dir
     $want = @(Dir-Items $dir)
     $rules = Of-Kind $want 'rule'; $skills = Of-Kind $want 'skill'; $mcps = Of-Kind $want 'mcp'
@@ -3031,6 +3053,7 @@ function Dir-AddRm([string]$verb, [string]$dir, [string]$k, [string]$n) { # only
     $root = Dir-Root $dir
     $why = Dir-WhyNot $root; if ($why) { Die "${root}：$why" }
     $f = Join-Path $root $DirFile; if (Odd-File $f) { Die "$f 不是一般的檔案（連結或資料夾），kit 不動它" }
+    Dir-LinksOk $root
     Dir-Unplace $root; $items = @(Dir-Items $root)
     if ($verb -eq 'add') {
         if (-not (Find-Item $k $n)) { Die "找不到 ${i}（打 kit list 看有哪些）" }

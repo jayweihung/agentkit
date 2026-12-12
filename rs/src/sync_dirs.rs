@@ -13,6 +13,16 @@ fn cat(a: &[&[u8]]) -> B {
 pub(crate) fn bp(b: &[u8]) -> PathBuf {
     crate::sh::p(b)
 }
+/// the files kit writes in a folder of its own, and the folders they are in (unix/kit's DIR_WRITES)
+const DIR_WRITES: [&str; 19] = ["CLAUDE.md", "AGENTS.md", ".mcp.json", ".mcp.json.kit-backup", ".claude", ".claude/settings.local.json", ".claude/settings.local.json.kit-backup", ".claude/skills", ".claude/rules", ".claude-plugin", ".agents", ".agents/skills", ".codex", ".codex/config.toml", ".omp", ".omp/hooks", ".omp/hooks/pre", ".omp/hooks/pre/kit.js", ".omp/plugins"];
+/// links_out DIR : the first of DIR_WRITES that is a link out of DIR, or to nothing (kit would write a file elsewhere): what
+/// kit says, None: none (#291 action 104; the account's files, often links to dotfiles, are followed as before)
+pub(crate) fn links_out(d: &[u8]) -> Option<B> {
+    let r = std::fs::canonicalize(bp(d)).ok()?;
+    DIR_WRITES.iter().map(|f| cat(&[d, b"/", f.as_bytes()])).find(|p| {
+        std::fs::symlink_metadata(bp(p)).is_ok_and(|m| m.file_type().is_symlink()) && !std::fs::canonicalize(bp(p)).is_ok_and(|t| t != r && t.starts_with(&r))
+    }).map(|p| cat(&[&p, " 是連到資料夾外面（或連不到）的連結，kit 不寫資料夾外面的檔：換成一般檔案或拿掉連結再試".as_bytes()]))
+}
 /// F is there but is not a plain file (a link, a folder): kit neither reads nor writes it
 pub(crate) fn odd_file(f: &[u8]) -> bool {
     std::fs::symlink_metadata(bp(f)).is_ok_and(|m| !m.is_file())
@@ -611,6 +621,11 @@ fn apply_dir(d: &[u8]) -> Result<(), (&'static str, bool)> {
 /// kit-rs sync-dir DIR : 0 done; 3: bash's (nothing written or said); 4: not done (bash does the folder again)
 pub fn dir_main(a: &[B]) -> i32 {
     let [d] = a else { crate::sync_files::bad_call("sync-dir") };
+    // (5: kit stops, said why; not bash's)
+    if let Some(m) = links_out(d) {
+        crate::sh::put(true, &cat(&[b"kit: ", &m, b"\n"]));
+        return 5;
+    }
     match apply_dir(d) {
         Ok(()) => 0,
         Err((c, false)) => crate::task_w::fallback(c),

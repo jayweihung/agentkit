@@ -90,6 +90,19 @@ if ($linked) {
 Kit add --dir $FL skill gerrit-review
 Check 'add --dir: .agentkit a folder: refused' { $rc -ne 0 -and $out.Contains('不是一般的檔案') -and -not (Test-Path "$FL/.claude") }
 Remove-Item -LiteralPath $FL -Force -Recurse
+# a file kit writes in the folder a link out of it (or to nothing): refused, nothing written there; a link inside: written (#291 action 104)
+$FL = Join-Path $T 'flink2'; [void](New-Item -ItemType Directory -Force -Path $FL); W "$T/outside5" "mine`n"
+$linked = $true; try { [void](New-Item -ItemType SymbolicLink -Path (Join-Path $FL 'CLAUDE.md') -Target "$T/outside5" -ErrorAction Stop) } catch { $linked = $false }
+if ($linked) {
+    Kit add --dir $FL rule gerrit-flow
+    Check 'add --dir: CLAUDE.md a link out of the folder: refused, the file it points to as it was' { $rc -ne 0 -and $out.Contains('是連到資料夾外面') -and (ReadT "$T/outside5") -ceq "mine`n" }
+    Remove-Item -LiteralPath (Join-Path $FL 'CLAUDE.md') -Force; W "$FL/own.md" "# own`n"
+    [void](New-Item -ItemType SymbolicLink -Path (Join-Path $FL 'CLAUDE.md') -Target (Join-Path $FL 'own.md'))
+    Kit add --dir $FL rule gerrit-flow
+    Check 'add --dir: CLAUDE.md a link inside the folder: written' { $rc -eq 0 -and (ReadT "$FL/own.md").Contains('gerrit-flow') }
+    Kit rm --dir $FL rule gerrit-flow
+}
+Remove-Item -LiteralPath $FL -Force -Recurse
 # Claude's own entry for the folder (not trusted): kit trusts it and puts back false when its MCP goes
 $cj = ReadT "$H/.claude.json"; W "$H/.claude.json" ($cj.Substring(0, $cj.LastIndexOf('}')).TrimEnd() + ",`n  `"projects`": {`n    $(& { '"' + $CK.Replace('\', '\\') + '"' }): {`n      `"allowedTools`": [],`n      `"hasTrustDialogAccepted`": false,`n      `"lastCost`": 1`n    }`n  }`n}`n")
 Copy-Item "$H/.claude.json" "$T/cj5.claude"

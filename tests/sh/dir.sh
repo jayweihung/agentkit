@@ -93,6 +93,15 @@ check "rm --dir mcp: Claude's entry as it was (false)" 'cmp -s "$H5/.claude.json
 kit add --dir "$P" skill gerrit-review >/dev/null 2>&1; kit add --dir "$P" mcp gerrit >/dev/null 2>&1
 Q="$T/gone"; mkdir -p "$Q"; Q=$(cd "$Q" && pwd -P); kit add --dir "$Q" skill gerrit-review >/dev/null 2>&1; rm -rf "$Q"; kit sync >/dev/null 2>&1
 check "sync: a folder that is gone leaves the list" '! grep -qxF "$Q" "$HOME/.config/agentkit/dirs" && grep -qxF "$P" "$HOME/.config/agentkit/dirs"'
+# #291 action 104: a file kit writes in the folder a link out of it (or to nothing): kit add --dir and kit sync refuse, said, nothing
+# written through it; a link inside the folder: written
+L="$T/lnk"; mkdir -p "$L"; L=$(cd "$L" && pwd -P); echo mine > "$T/outside.md"; ln -s "$T/outside.md" "$L/CLAUDE.md"
+o1=$(kit add --dir "$L" rule gerrit-flow 2>&1); c1=$?
+rm "$L/CLAUDE.md"; ln -s "$T/nothing.json" "$L/.mcp.json"; kit add --dir "$L" mcp gerrit >/dev/null 2>&1; c2=$?
+rm "$L/.mcp.json"; echo '# own' > "$L/own.md"; ln -s own.md "$L/CLAUDE.md"; kit add --dir "$L" rule gerrit-flow >/dev/null 2>&1; c3=$?
+ln -s "$T/outside.md" "$L/AGENTS.md"; o4=$(kit sync 2>&1); c4=$?
+check "a folder's file a link out of it, or to nothing: add --dir and sync refuse, said; nothing written there; a link inside: written (#291 action 104)" '[ $c1 = 1 ] && echo "$o1" | grep -qF "$L/CLAUDE.md 是連到資料夾外面" && [ $c2 = 1 ] && [ ! -e "$T/nothing.json" ] && [ $c3 = 0 ] && grep -q gerrit-flow "$L/own.md" && [ $c4 = 1 ] && echo "$o4" | grep -qF "$L/AGENTS.md 是連到資料夾外面" && [ "$(cat "$T/outside.md")" = mine ] || { echo "$c1 $c2 $c3 $c4 $o1 $o4"; false; }'
+rm "$L/AGENTS.md"; kit rm --dir "$L" rule gerrit-flow >/dev/null 2>&1
 kit uninstall >/dev/null 2>&1
 check "uninstall: the folder exactly as before" 'cmp -s "$P/CLAUDE.md" "$T/p.claude" && cmp -s "$P/.mcp.json" "$T/p.mcp" && [ "$(cd "$P" && ls -A | LC_ALL=C sort | tr "\n" " ")" = ".mcp.json CLAUDE.md sub " ]'
 check "uninstall: Codex config byte-identical" 'cmp -s "$H5/.codex/config.toml" "$T/codex5.orig"'

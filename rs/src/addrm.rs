@@ -505,6 +505,9 @@ fn dir_add_rm(json: bool, parts: &Parts, verb: &[u8], d: &[u8], root: Option<B>,
     if crate::sync_dirs::odd_file(&af) {
         return die(json, "error", &cat(&[&af, " 不是一般的檔案（連結或資料夾），kit 不動它".as_bytes()]));
     }
+    if let Some(m) = crate::sync_dirs::links_out(&root) {
+        return die(json, "error", &m);
+    }
     let Ok(mut items) = crate::sync_dirs::dir_items(&mut ck, &p.conf, &root) else { return 4 };
     if verb == b"add" {
         if !matches!(ck.find_item(k, n), Ok(Some(_))) {
