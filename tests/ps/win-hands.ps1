@@ -36,7 +36,8 @@ $words = @('task', 'task say', 'task new x', 'task stopcheck', 'task stopcheck -
     'office report', 'office metrics', 'office open', 'tab', 'tab list', 'tab rm', 'tab resume', 'agents', 'agent x', 'check', 'push', 'push --status',
     'describe x', 'new skill', 'tools', 'files', 'used', 'outdated', 'statusline', 'subagent-hook', 'note', 'context --pid', 'list',
     'list --json', 'list x', 'list --json x', 'sync', 'sync --hook', 'sync --hook x', 'sync x', 'add note', 'add task', 'rm tab', 'init',
-    'run', 'open', 'self-update', 'Task say', 'LIST', 'status', 'hold x', 'decisions verify', 'approve', 'codex-guard', 'handoff-hook')
+    'run', 'open', 'self-update', 'Task say', 'LIST', 'status', 'hold x', 'decisions verify', 'approve', 'codex-guard', 'handoff-hook',
+    'ls', 'ls --json', 'compact', 'usage', 'diff', 'update x', 'collect x', 'ci-template', 'api', 'version', '--version', 'help', '-h', '--help', 'pending list', 'pending --lines', 'pending x', 'task stopcheck --hook --json', 'install-deps')
 $bad = New-Object System.Collections.Generic.List[string]; $got = New-Object 'System.Collections.Generic.Dictionary[string,bool]' ([StringComparer]::Ordinal)   # (not @{}: its keys ignore case, Task say was task say)
 foreach ($s in $words) {
     $w = [string[]]@($s -split ' ')
@@ -46,12 +47,14 @@ foreach ($s in $words) {
 }
 if ($bad.Count) { [Console]::WriteLine("  [win-hands] not the same: $($bad -join '; ')") }
 Check "kit.cmd, kit.ps1, tests/lib.ps1$(if ($hasSh) { ', the sh kit' }) hand over the same ($($words.Count) commands)" { $bad.Count -eq 0 }
-Check 'which: task, pending (its list, add, done, answer, undo, notify, sign-message), list --json, sync, sync --hook, init, add, rm, self-update, channel list, channel say, office report, tab rm, tab resume, agent, check, push, describe, new yes; task stopcheck (but --json or --hook alone), list x, Task, office open no' {
+Check 'which: task (all of stopcheck too), pending, event, list, channel, office with any words, ls, sync, init, add, rm, self-update, tab, agent, check, push, describe, new, compact, usage, diff, update, collect, ci-template, api, version, help yes; Task, task alone, LIST, run, open, install-deps no (#291 D2)' {
     $got['task say'] -and $got['pending add x'] -and $got['pending done x'] -and $got['pending'] -and $got['list --json'] -and $got['sync --hook'] -and $got['channel list'] -and $got['channel say'] -and $got['office report'] -and $got['tab rm'] -and $got['tab resume'] -and
     $got['agent x'] -and $got['check'] -and $got['push'] -and $got['push --status'] -and $got['describe x'] -and $got['new skill'] -and $got['task stopcheck --json'] -and
     $got['pending answer x y'] -and $got['pending undo x'] -and $got['pending notify'] -and $got['pending sign-message x'] -and
     $got['sync'] -and $got['sync --hook x'] -and $got['add note'] -and $got['rm tab'] -and $got['init'] -and $got['self-update'] -and
-    -not ($got['task stopcheck'] -or $got['task stopcheck --json x'] -or $got['list x'] -or $got['Task say'] -or $got['office open'] -or $got['task'])
+    $got['task stopcheck'] -and $got['task stopcheck --json x'] -and $got['task stopcheck --hook --json'] -and $got['list x'] -and $got['office open'] -and $got['channel'] -and $got['event'] -and $got['pending x'] -and $got['pending --lines'] -and
+    $got['ls --json'] -and $got['compact'] -and $got['usage'] -and $got['diff'] -and $got['update x'] -and $got['collect x'] -and $got['ci-template'] -and $got['api'] -and $got['version'] -and $got['--version'] -and $got['help'] -and $got['-h'] -and $got['--help'] -and
+    -not ($got['Task say'] -or $got['task'] -or $got['LIST'] -or $got['run'] -or $got['open'] -or $got['install-deps'])
 }
 Check "handoff-hook, codex-guard: kit.cmd$(if ($hasSh) { ', the sh kit' }) and kit.ps1 (omp's and Codex's hooks run it) hand them over" { foreach ($w in 'handoff-hook', 'codex-guard') { if (-not ((Cmd-Hands @($w)) -and [bool](Kit-Hands @($w)) -and (-not $hasSh -or (Sh-Hands @($w))))) { return $false } }; $true }
 Check 'status, hold, decisions, approve, task stopcheck --hook handed over (#291 action 174 A)' { $got['status'] -and $got['hold x'] -and $got['decisions verify'] -and $got['approve'] -and $got['task stopcheck --hook'] }

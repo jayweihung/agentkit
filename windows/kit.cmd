@@ -1,27 +1,19 @@
 @echo off
 rem kit for Windows: runs lib\kit.ps1 (kept out of PATH so PowerShell never runs the .ps1 directly). Works from cmd and PowerShell.
-rem kit task ... (but stopcheck: only kit task stopcheck --json or --hook), kit pending (list, --json, add, done, answer, undo, notify, sign-message), kit event ..., kit channel list|show|reply|set|join|
-rem leave|say ..., kit office mine|patrol|say|report|metrics ..., kit tab ..., kit agents, agent, check, push, describe, new, tools,
-rem files, used, outdated ..., kit list, kit list --json ..., kit statusline, subagent-hook, handoff-hook, codex-guard, kit sync --hook, kit note,
-rem kit context, status, hold, decisions, approve (#291; what unix/kit hands to kit-rs, less what tests/rs-todo.txt [win-*] keeps in kit.ps1; Claude's status line and hooks run this file):
+rem kit with no word, kit task ..., kit event, list, ls, channel, office, pending with any words, kit tab, agents, agent, check, push,
+rem describe, new, tools, files, used, outdated, statusline, subagent-hook, handoff-hook, codex-guard, sync, note, context, status, hold,
+rem decisions, approve, init, add, rm, self-update, compact, usage, diff, update, collect, ci-template, api, version, help (#291; Claude's
+rem status line and hooks run this file):
 rem lib\kit-rs.exe of this commit (kit self-update put it there) without starting PowerShell; not there, not this commit's, or it
 rem said 3: kit.ps1 (omp's and Codex's hooks run kit.ps1, which hands handoff-hook and codex-guard over the same way)
 setlocal
 if defined KIT_RS goto ps
 if defined KIT_RS_CHECK goto ps
 if not exist "%~dp0lib\kit-rs.exe" goto ps
-if "%~1"=="task" if "%~2"=="stopcheck" if "%~3"=="--json" if "%~4"=="" goto rs
-if "%~1"=="task" if "%~2"=="stopcheck" if "%~3"=="--hook" if "%~4"=="" goto rs
-if "%~1"=="task" if not "%~2"=="" if not "%~2"=="stopcheck" goto rs
-if "%~1"=="event" if not "%~2"=="" goto rs
-if "%~1"=="sync" goto rs
-if "%~1"=="list" if "%~2"=="" goto rs
-if "%~1"=="list" if "%~2"=="--json" goto rs
-for %%c in (list show reply set join leave say) do if "%~1"=="channel" if "%~2"=="%%c" goto rs
-for %%c in (mine patrol say report metrics) do if "%~1"=="office" if "%~2"=="%%c" goto rs
-if "%~1"=="pending" if "%~2"=="" goto rs
-for %%c in (--json add done answer undo notify sign-message) do if "%~1"=="pending" if "%~2"=="%%c" goto rs
-for %%c in (tab agents agent check push describe new tools files used outdated statusline subagent-hook handoff-hook note context status hold decisions approve codex-guard init add rm remove self-update) do if "%~1"=="%%c" goto rs
+if "%~1"=="" goto rs
+if "%~1"=="task" if not "%~2"=="" goto rs
+for %%c in (event list channel office pending) do if "%~1"=="%%c" goto rs
+for %%c in (tab agents agent check push describe new tools files used outdated statusline subagent-hook handoff-hook note context status hold decisions approve codex-guard sync init add rm remove self-update ls compact usage diff update collect ci-template api version --version help -h --help) do if "%~1"=="%%c" goto rs
 goto ps
 :rs
 set "KIT_RS_REV="

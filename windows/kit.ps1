@@ -13310,11 +13310,9 @@ $rest = if ($args.Count -gt 1) { @($args[1..($args.Count - 1)]) } else { @() }
 # tab here): kit.ps1's own below. KIT_RS=off: never. handoff-hook, codex-guard: omp's and Codex's hooks run this file, which hands
 # them over before it reads stdin (kit-rs.exe does them all, an omp session's too)
 $rsa = @($args | ForEach-Object { [string]$_ })
-function Rs-Hands($a) { $n = @($a).Count; $j = @($a) -join "`t"; $a0 = if ($n -ge 1) { $a[0] } else { '' }; $a1 = if ($n -ge 2) { $a[1] } else { '' }
-    ($a0 -ceq 'task' -and $n -ge 2 -and ($a1 -cne 'stopcheck' -or $j -ceq "task`tstopcheck`t--json" -or $j -ceq "task`tstopcheck`t--hook")) -or ($a0 -ceq 'pending' -and ($n -eq 1 -or $a1 -cin '--json', 'add', 'done', 'answer', 'undo', 'notify', 'sign-message')) -or ($a0 -ceq 'event' -and $n -ge 2) -or
-    ($a0 -ceq 'channel' -and $a1 -cin 'list', 'show', 'reply', 'set', 'join', 'leave', 'say') -or ($a0 -ceq 'office' -and $a1 -cin 'mine', 'patrol', 'say', 'report', 'metrics') -or
-    $a0 -cin 'tab', 'agents', 'agent', 'check', 'push', 'describe', 'new', 'tools', 'files', 'used', 'outdated', 'statusline', 'subagent-hook', 'note', 'context', 'status', 'hold', 'decisions', 'approve', 'codex-guard', 'handoff-hook', 'sync', 'init', 'add', 'rm', 'remove', 'self-update' -or
-    ($a0 -ceq 'list' -and ($n -eq 1 -or $a1 -ceq '--json')) }
+function Rs-Hands($a) { $n = @($a).Count; $a0 = if ($n -ge 1) { $a[0] } else { '' }
+    $n -eq 0 -or ($a0 -ceq 'task' -and $n -ge 2) -or $a0 -cin 'event', 'list', 'channel', 'office', 'pending' -or
+    $a0 -cin 'tab', 'agents', 'agent', 'check', 'push', 'describe', 'new', 'tools', 'files', 'used', 'outdated', 'statusline', 'subagent-hook', 'handoff-hook', 'note', 'context', 'status', 'hold', 'decisions', 'approve', 'codex-guard', 'sync', 'init', 'add', 'rm', 'remove', 'self-update', 'ls', 'compact', 'usage', 'diff', 'update', 'collect', 'ci-template', 'api', 'version', '--version', 'help', '-h', '--help' }
 if ($env:KIT_RS -cne 'off' -and $env:KIT_PS_RS -cne 'off' -and -not $env:KIT_RS_CHECK -and (Rs-Hands $rsa)) {   # (KIT_PS_RS=off: tests/lib.sh's Linux pwsh compare, kit.ps1 itself)
     $rsb = if ($env:KIT_RS) { $env:KIT_RS } else { Join-Path $KitLib 'kit-rs.exe' }
     $rsf = Join-Path $KitLib '.rev'

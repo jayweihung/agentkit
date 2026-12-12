@@ -50,11 +50,9 @@ if ($env:KIT_RS -and $env:KIT_RS -cne 'off' -and -not $env:KIT_RS_CHECK -and (Te
     if ($rc0 -and $rv0 -ceq $rc0) { $script:RsExe = $env:KIT_RS }
 }
 # Rs-Hands: as kit.ps1's (tests/ps/win-hands.ps1 checks the four lists say the same)
-function Rs-Hands($a) { $n = @($a).Count; $j = @($a) -join "`t"; $a0 = if ($n -ge 1) { $a[0] } else { '' }; $a1 = if ($n -ge 2) { $a[1] } else { '' }
-    ($a0 -ceq 'task' -and $n -ge 2 -and ($a1 -cne 'stopcheck' -or $j -ceq "task`tstopcheck`t--json" -or $j -ceq "task`tstopcheck`t--hook")) -or ($a0 -ceq 'pending' -and ($n -eq 1 -or $a1 -cin '--json', 'add', 'done', 'answer', 'undo', 'notify', 'sign-message')) -or ($a0 -ceq 'event' -and $n -ge 2) -or
-    ($a0 -ceq 'channel' -and $a1 -cin 'list', 'show', 'reply', 'set', 'join', 'leave', 'say') -or ($a0 -ceq 'office' -and $a1 -cin 'mine', 'patrol', 'say', 'report', 'metrics') -or
-    $a0 -cin 'tab', 'agents', 'agent', 'check', 'push', 'describe', 'new', 'tools', 'files', 'used', 'outdated', 'statusline', 'subagent-hook', 'note', 'context', 'status', 'hold', 'decisions', 'approve', 'codex-guard', 'handoff-hook', 'sync', 'init', 'add', 'rm', 'remove', 'self-update' -or
-    ($a0 -ceq 'list' -and ($n -eq 1 -or $a1 -ceq '--json')) }
+function Rs-Hands($a) { $n = @($a).Count; $a0 = if ($n -ge 1) { $a[0] } else { '' }
+    $n -eq 0 -or ($a0 -ceq 'task' -and $n -ge 2) -or $a0 -cin 'event', 'list', 'channel', 'office', 'pending' -or
+    $a0 -cin 'tab', 'agents', 'agent', 'check', 'push', 'describe', 'new', 'tools', 'files', 'used', 'outdated', 'statusline', 'subagent-hook', 'handoff-hook', 'note', 'context', 'status', 'hold', 'decisions', 'approve', 'codex-guard', 'sync', 'init', 'add', 'rm', 'remove', 'self-update', 'ls', 'compact', 'usage', 'diff', 'update', 'collect', 'ci-template', 'api', 'version', '--version', 'help', '-h', '--help' }
 function Rs-Run([bool]$err, $a) { # kit-rs.exe A (its env as kit.cmd sets it): $true when it did it (out, rc set), $false when it said 3
     $a = @($a | ForEach-Object { [string]$_ })
     if (-not ($script:RsExe -and $Kit -ceq $script:RepoKit -and (Rs-Hands $a))) { return $false }
