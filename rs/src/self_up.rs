@@ -348,7 +348,8 @@ pub fn main() -> i32 {
     let head = if rev.is_empty() { b"HEAD".to_vec() } else { rev.clone() };
     let (ok, to) = run(b"git", &[b"-C", &repo, b"rev-parse", b"-q", b"--verify", &cat(&[&head, b"^{commit}"])], false);
     let to = if ok { to } else { B::new() };
-    if !cfg!(windows) && !to.is_empty() && to != before {
+    // (Windows too: kit.cmd runs kit-rs.exe only while it says the commit installed; nothing else there for kit task, sync…)
+    if !to.is_empty() && to != before {
         let k = run(b"git", &[b"-C", &repo, b"show", &cat(&[&to, b":unix/kit"])], false).1;
         if k.split(|&c| c == b'\n').any(|l| l.starts_with(b"KIT_NEEDS_RS=1")) {
             if let Err(why) = u.place(&to, true) {

@@ -531,14 +531,14 @@ pub fn drop_caches(d: &std::path::Path) {
         }
     }
 }
-/// rm -rf PATH (a link: the link)
+/// rm -rf PATH (a link: the link; Windows' link to a folder, a junction too, goes by remove_dir)
 pub fn rm_rf(x: &std::path::Path) {
     match std::fs::symlink_metadata(x) {
         Ok(m) if m.is_dir() => {
             let _ = std::fs::remove_dir_all(x);
         }
         Ok(_) => {
-            let _ = std::fs::remove_file(x);
+            let _ = std::fs::remove_file(x).or_else(|_| std::fs::remove_dir(x));
         }
         Err(_) => {}
     }

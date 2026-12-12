@@ -181,17 +181,7 @@ pub(crate) fn plan(ck: &mut Ck, st: &State, dir: &[u8], kind: &[u8], names: &[B]
     Ok(rows)
 }
 
-fn rm_rf(p: &Path) {
-    match std::fs::symlink_metadata(p) {
-        Ok(m) if m.is_dir() => {
-            let _ = std::fs::remove_dir_all(p);
-        }
-        Ok(_) => {
-            let _ = std::fs::remove_file(p);
-        }
-        Err(_) => {}
-    }
-}
+use crate::os::rm_rf;
 fn ok(c: &mut Command) -> bool {
     c.stdin(Stdio::null()).status().is_ok_and(|s| s.success())
 }
