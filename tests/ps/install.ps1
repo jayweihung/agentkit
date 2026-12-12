@@ -1,7 +1,10 @@
 ﻿. (Join-Path $PSScriptRoot "../lib.ps1")
 # install.ps1 adds its folder to the real user PATH (HKCU\Environment): put it back as it was, or every run leaves a
 # Temp\kit-test.*\inst behind there (win-build had 18 of them, 11/29)
-$pathKey = $null; $pathWas = $null; $pathKind = $null
+# One at a time on a machine (two CI runs side by side, #314: the second kept the first one's Temp folder as 「as it was」): a lock file in
+# the real Temp, held to this section's end; 3 minutes, then on without it
+$pathKey = $null; $pathWas = $null; $pathKind = $null; $pathLock = $null
+if ($OnWindows) { for ($i = 0; $i -lt 360 -and -not $pathLock; $i++) { try { $pathLock = [IO.File]::Open((Join-Path ([IO.Path]::GetTempPath()) 'kit-test-userpath.lock'), 'OpenOrCreate', 'ReadWrite', 'None') } catch { Start-Sleep -Milliseconds 500 } } }
 if ($OnWindows) { $pathKey = [Microsoft.Win32.Registry]::CurrentUser.OpenSubKey('Environment', $true)
     if ($pathKey) { $pathWas = $pathKey.GetValue('Path', $null, [Microsoft.Win32.RegistryValueOptions]::DoNotExpandEnvironmentNames)
         if ($null -ne $pathWas) { $pathKind = $pathKey.GetValueKind('Path') } } }
@@ -124,4 +127,5 @@ if ($pathKey) { $now = [string]$pathKey.GetValue('Path', '', [Microsoft.Win32.Re
 
 } catch { Stopped $_ } finally {
     if ($pathKey) { if ($null -eq $pathWas) { $pathKey.DeleteValue('Path', $false) } else { $pathKey.SetValue('Path', $pathWas, $pathKind) }; $pathKey.Close() }
+    if ($pathLock) { $pathLock.Dispose() }
     Done }
