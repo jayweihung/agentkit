@@ -331,6 +331,12 @@ pub fn far_mine(sh: &Sh) -> Option<B> {
     r.task_far(&[b"task".to_vec(), b"mine".to_vec()], None).ok()
 }
 
+/// kit pending --json on the cards' machine, its words not said (said_nudge's TFO); none: it failed
+pub fn far_pend_json(sh: &Sh) -> B {
+    let mut r = Run::new(sh, true, true);
+    r.task_far(&[b"pending".to_vec(), b"--json".to_vec()], None).unwrap_or_default()
+}
+
 /// kit task show N --json on the cards' machine, as $0 task show N --json 2>/dev/null takes it: its output; Err: what it printed
 /// when it failed (its error JSON)
 pub fn far_show(sh: &Sh, n: &[u8]) -> Result<B, B> {

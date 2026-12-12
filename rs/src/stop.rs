@@ -1,20 +1,23 @@
-//! kit task stopcheck in Rust (#291 step 4): what is left for this tab, the same bytes as unix/kit's; --hook (Claude's Stop
-//! hook): the same tab.tsv (stopat, stopcheck) and the same block.
-//! unix/kit runs it after its own side actions (pend_expire, pend_autocheck, push_auto_bg, herdr_state idle, herdr_said) and
-//! does what comes after: kit_behind (the text list), herdr_state working (a block). Exit 4 (--hook, a transcript to read):
-//! said_nudge and the rest are bash's, stdout "K LF the block line" (K: what is left, tab.tsv's stopcheck). Exit 3 (nothing
-//! written): a tab only a parent process knows. The cards on another machine: its stopcheck there (task_far). A split meeting due on a card this tab took is opened first, one no one answered in
-//! ten minutes closed (task_w::meet).
+//! kit task stopcheck in Rust (#291 step 4), all of unix/kit's cmd_task stopcheck: what is left for this tab, the same bytes;
+//! --hook (Claude's Stop hook): its side actions first (pend_expire, pend_autocheck, push_auto_bg, herdr_state idle,
+//! herdr_said), the same tab.tsv (stopat, stopcheck, saidnudge) and the same blocks (said_nudge, herdr_state working); after
+//! the list: the commits kit task check-commit let through with no kit-rs (unchecked_redo) and, for people, kit_behind. A tab
+//! only a parent process knows: found here (tab_of_parents). The cards on another machine: its stopcheck there (task_far). A
+//! split meeting due on a card this tab took is opened first, one no one answered in ten minutes closed (task_w::meet).
 
 use crate::card::{Card, Here, B};
 use crate::sh::*;
-use crate::task_w::fallback;
 use crate::Kit;
 use std::io::Read;
+use std::path::PathBuf;
 
 const US: u8 = 0x1f;
 
-/// kit task stopcheck [--hook] [--json] (ARGS: the words after stopcheck): its exit code; 3: not done here, 4: said_nudge is bash's.
+fn env(k: &str) -> B {
+    std::env::var_os(k).map(|v| v.into_encoded_bytes()).unwrap_or_default()
+}
+
+/// kit task stopcheck [--hook] [--json] (ARGS: the words after stopcheck): its exit code
 pub fn main(args: &[B]) -> i32 {
     let (mut hook, mut json) = (false, false);
     for a in args {
@@ -44,29 +47,18 @@ pub fn main(args: &[B]) -> i32 {
     if win {
         crate::sh::json_out(true); // (its JSON ends in LF, as kit.ps1's)
     }
+    #[cfg(unix)]
+    if sh.here_tab().is_none() {
+        // (a tab only a parent process knows: rs_run's tab_of_parents)
+        use std::os::unix::ffi::OsStrExt;
+        std::env::set_var("KIT_RS_TOP", std::ffi::OsStr::from_bytes(&crate::hook::top_of_parents()));
+    }
     let mut hin = B::new();
     if hook {
         let _ = std::io::stdin().read_to_end(&mut hin);
+        side(&kit, &sh, &hin);
     }
-    if win {
-        // (kit.ps1's Pend-Expire, Pend-AutoCheck, quiet: a --default whose time came, a --check that passes: answered; the
-        // patrol's parts, as unix/kit's office patrol has them)
-        if pend_due(&kit, &sh) {
-            let q = std::env::var_os("QUIET");
-            std::env::set_var("QUIET", "1");
-            for part in [&b"pend-expire"[..], b"pend-autocheck"] {
-                let _ = crate::task_w::patrol::part_main(&[part.to_vec()]);
-            }
-            match q {
-                Some(v) => std::env::set_var("QUIET", v),
-                None => std::env::remove_var("QUIET"),
-            }
-        }
-        push_auto_bg(&kit); // (what agents left in the sources: sent in the background, #252)
-        crate::hooks::herdr_state_win("idle"); // (blocked below: working again)
-        herdr_said(&sh, &hin); // (its last words on its terminal: the office's tab page, #171)
-    }
-    let Some((htab, hagent)) = sh.here_tab() else { return fallback("no-tab") };
+    let (htab, hagent) = sh.here_tab().unwrap_or_default();
     let hhave = if far_tab(&htab) { env("KIT_TAB_TASK") } else { sh.tab_get(&htab, b"task") };
     let mut h = Here { htab, hagent, hhave, agents: B::new(), mach: sh.office_get("machine") };
     let mut out: Vec<B> = Vec::new();
@@ -159,14 +151,29 @@ pub fn main(args: &[B]) -> i32 {
         if json {
             let ak = if asked.is_empty() { B::new() } else { cat(&[b", \"asked\": [", &asked, b"]"]) };
             put(false, &cat(&[b"{\"left\": [", &a, b"]", &ak, b"}\n"]));
-        } else if !x.is_empty() {
+            return 0;
+        }
+        if !x.is_empty() {
             put(false, &cat(&[&x.join(&b'\n'), b"\n"]));
+        }
+        let say = |m: &[u8]| {
+            if env("QUIET").is_empty() {
+                put(false, &cat(&[m, b"\n"]));
+            }
+        };
+        let ub = unchecked_redo(&kit, &sh);
+        if !ub.is_empty() {
+            say(&cat(&["kit-rs 不在時放行的 commit，補查任務沒過：\n".as_bytes(), &ub]));
+        }
+        let kb = kit_behind(&kit);
+        if !kb.is_empty() {
+            say(&kb);
         }
         return 0;
     }
     // --hook: block once for each set of what is left (tab.tsv's stopcheck)
     if h.htab.is_empty() {
-        return 0;
+        return hook_out(json, &kit, &sh, B::new());
     }
     let tsv = sh.tab_dir(&h.htab).join("tab.tsv");
     let active = hook_active(&hin);
@@ -177,52 +184,100 @@ pub fn main(args: &[B]) -> i32 {
             let n = stop_commits(&s0, &h.htab);
             let none = || if far { crate::task_w::far::far_mine(&sh).is_some_and(|o| o.is_empty()) } else { mine(&kit, &h).is_empty() };
             if n > 0 && none() {
-                if win {
-                    crate::hooks::herdr_state_win("working");
-                }
-                put(false, &block(format!("這一輪 commit 了 {n} 個，可是這格沒有接著還沒做完的任務卡：先 kit task new \"…\" --channel <頻道> 或 kit task take N，讓做的事對到卡（commit 訊息最後加 Task: N）").as_bytes()));
-                return 0;
+                return hook_out(json, &kit, &sh, block(format!("這一輪 commit 了 {n} 個，可是這格沒有接著還沒做完的任務卡：先 kit task new \"…\" --channel <頻道> 或 kit task take N，讓做的事對到卡（commit 訊息最後加 Task: N）").as_bytes()));
             }
         }
     }
     let bl = if k.is_empty() { B::new() } else { left_block(&x, &k) };
-    if win {
-        // (Windows: kit.ps1's Said-Nudge here, said_nudge's #256)
-        if let Some(sn) = said_nudge(&sh, &kit, &hin, &h) {
-            crate::hooks::herdr_state_win("working");
-            put(false, &sn);
-            return 0;
-        }
-    } else if !active && tsv.is_file() && transcript(&hin).is_some_and(|t| p(&t).is_file()) {
-        put(false, &cat(&[&k, b"\n", &bl]));
-        return 4;
-    }
-    if sh.tab_get(&h.htab, b"stopcheck") == k || !(tsv.is_file() && sh.tab_set(&h.htab, b"stopcheck", &k) && sh.tab_get(&h.htab, b"stopcheck") == k) || k.is_empty() {
+    // a transcript to read: its last words first (said_nudge); no unchecked_redo then
+    let said = !active && tsv.is_file() && transcript_file(&hin).is_some();
+    if said && said_nudge(json, &kit, &sh, &h, &hin) {
         return 0;
     }
-    if win {
-        crate::hooks::herdr_state_win("working");
+    if sh.tab_get(&h.htab, b"stopcheck") == k || !(tsv.is_file() && sh.tab_set(&h.htab, b"stopcheck", &k) && sh.tab_get(&h.htab, b"stopcheck") == k) || k.is_empty() {
+        return if said { 0 } else { hook_out(json, &kit, &sh, B::new()) };
     }
-    put(false, &bl);
+    if said {
+        herdr("working");
+        put(json, &bl);
+        return 0;
+    }
+    hook_out(json, &kit, &sh, bl)
+}
+
+/// herdr_state STATE (OSC 7501 on Claude's terminal; Windows: kit.ps1's Herdr-State)
+fn herdr(st: &str) {
+    crate::hooks::herdr_now(st);
+}
+
+/// --hook's end: O (a block, or nothing) printed (--json: on stderr, as bash's json_mode has it), herdr_state working before it; nothing: the commits let through with no
+/// kit-rs checked now (unchecked_redo), the ones refused a block
+fn hook_out(json: bool, kit: &Kit, sh: &Sh, o: B) -> i32 {
+    let ub = if o.is_empty() { unchecked_redo(kit, sh) } else { B::new() };
+    if !ub.is_empty() {
+        herdr("working");
+        let u: B = ub.split(|&c| c == b'\n').collect::<Vec<_>>().join("；".as_bytes());
+        put(json, &block(&cat(&["kit-rs 不在時放行的 commit，補查任務沒過：".as_bytes(), &u, "。改好 commit 訊息（Task: N）或補開卡".as_bytes()])));
+    } else if !o.is_empty() {
+        herdr("working");
+        put(json, &o);
+    }
     0
 }
 
-/// (Windows) kit.ps1's Pend-Expire and Pend-AutoCheck have one to look at: a --default whose time came, a --check (not --sign)
-/// last checked KIT_PEND_CHECK_SEC (300) ago or more (none: the patrol's parts not started)
-fn pend_due(kit: &Kit, sh: &Sh) -> bool {
-    let now = sh.now();
-    let sec = std::env::var("KIT_PEND_CHECK_SEC").ok().filter(|v| !v.is_empty() && v.bytes().all(|c| c.is_ascii_digit())).and_then(|v| v.parse::<i64>().ok()).unwrap_or(300);
-    crate::pending::read_all(&kit.pend_dir()).iter().any(|p| {
-        let n = |x: &[u8]| s(x).parse::<i64>().ok();
-        let exp = !p.def.is_empty() && digits(&p.auto) && n(&p.auto).is_some_and(|a| a <= now);
-        let l = p.chkres.split(|&c| c == b'\t').nth(1).unwrap_or(b"");
-        let la = l.strip_suffix(b"000").filter(|x| digits(x)).and_then(n).unwrap_or(0);
-        exp || (!p.check.is_empty() && !p.sign && now - la >= sec)
-    })
+/// --hook's side actions, before the list (every machine with an agent): a question's --default whose time came, a --check
+/// that passes (answered, their words nowhere); what agents left in the sources sent in the background (#252); Herdr told
+/// Claude is idle (a block makes it working again); its last words kept on its terminal (#171)
+fn side(kit: &Kit, sh: &Sh, hin: &[u8]) {
+    crate::task_w::patrol::pend_quiet(sh);
+    push_auto_bg(kit);
+    herdr("idle");
+    let hc = if cfg!(windows) { in_path("hc").is_some() } else { sh.hc_path().is_some() };
+    if env("CLAUDECODE") == b"1" && !env("HC_TERMINAL_ID").is_empty() && hc {
+        if let Some(tp) = transcript_file(hin) {
+            let s = crate::open::said(&[tp], false);
+            if !s.is_empty() {
+                let _ = sh.hc(&[b"report", b"idle", b"--app", b"claude-code", b"--said", &s]);
+            }
+        }
+    }
+}
+
+/// push_auto_bg : unix/kit's kit push --auto in the background (its words in push/auto.log, kept under 100 kB, after a
+/// "== time" line), at most every 10 minutes (push/auto.stamp); never waited for. shortcut: no unix/kit that ran this
+/// (KIT_RS_SH): not started
+#[cfg(unix)]
+fn push_auto_bg(kit: &Kit) {
+    let k = env("KIT_RS_SH");
+    if env("KIT_PUSH_AUTO") == b"0" || k.is_empty() || !kit.conf.join("machine.yaml").is_file() {
+        return;
+    }
+    let pst = kit.conf.join("push");
+    if crate::push::in_10min(&pst.join("auto.stamp"), kit.now) || std::fs::create_dir_all(&pst).is_err() {
+        return;
+    }
+    let log = pst.join("auto.log");
+    if log.is_file() && std::fs::metadata(&log).is_ok_and(|m| m.len() > 100000) {
+        let _ = std::fs::rename(&log, pst.join("auto.log.old"));
+    }
+    use std::io::Write as _;
+    let Ok(mut f) = std::fs::OpenOptions::new().create(true).append(true).open(&log) else { return };
+    let _ = f.write_all(&cat(&[b"== ", date(&["+%Y-%m-%d %H:%M:%S"]).unwrap_or_default().as_bytes(), b"\n"]));
+    let (Ok(o), Ok(e)) = (f.try_clone(), f.try_clone()) else { return };
+    let _ = std::process::Command::new(p(&k))
+        .args(["push", "--auto"])
+        .env_remove("KIT_RS_SH")
+        .env_remove("KIT_RS_PID")
+        .env_remove("KIT_RS_TOP")
+        .stdin(std::process::Stdio::null())
+        .stdout(o)
+        .stderr(e)
+        .spawn();
 }
 
 /// (Windows) kit.ps1's Push-AutoBg: kit push --auto --bg started in the background (no window, not waited for), at most every
 /// 10 minutes (push/auto.stamp); KIT_PUSH_AUTO=0 or no machine.yaml: not
+#[cfg(windows)]
 fn push_auto_bg(kit: &Kit) {
     if std::env::var_os("KIT_PUSH_AUTO").is_some_and(|v| v == "0") || !kit.conf.join("machine.yaml").exists() {
         return;
@@ -233,94 +288,294 @@ fn push_auto_bg(kit: &Kit) {
         return;
     }
     let Ok(me) = std::env::current_exe() else { return };
-    #[cfg(windows)]
     crate::os::spawn_detached(&me, "push --auto --bg");
-    #[cfg(unix)]
-    let _ = std::process::Command::new(me).args(["push", "--auto", "--bg"]).stdin(std::process::Stdio::null()).stdout(std::process::Stdio::null()).stderr(std::process::Stdio::null()).spawn();
 }
 
-/// the hook's transcript_path as kit.ps1's ConvertFrom-Json has it (its JSON escapes undone), the file there
+/// the hook's transcript_path, the file there (Windows: as kit.ps1's ConvertFrom-Json has it, its JSON escapes undone)
 fn transcript_file(hin: &[u8]) -> Option<B> {
-    transcript(hin).map(|t| crate::hooks::ctx_unjs(&t)).filter(|t| p(t).is_file())
+    transcript(hin).map(|t| if cfg!(windows) { crate::hooks::ctx_unjs(&t) } else { t }).filter(|t| p(t).is_file())
 }
 
-/// (Windows) kit.ps1's Herdr-Said: what Claude said last (Open-Said) kept on its terminal: hc report idle --said
-fn herdr_said(sh: &Sh, hin: &[u8]) {
-    let env = |k: &str| std::env::var_os(k).map(|v| v.into_encoded_bytes()).unwrap_or_default();
-    if env("HC_TERMINAL_ID").is_empty() || env("CLAUDECODE") != b"1" || in_path("hc").is_none() {
-        return;
+/// unchecked_redo : (#291) this tab's commits kit task check-commit let through with no kit-rs (unchecked-commits.tsv, the
+/// machine's), checked now by kit-rs (found by their first line, made then or after); the ones refused, "repo sha「line」：why"
+/// a line. The file moved aside first (one added meanwhile: in a new one); what is not this tab's, or not found yet (a day at
+/// most: amended, never made), written back. shortcut: its fields read as bash's IFS=$TAB read (empty ones run together); the
+/// line matched with ==, not awk -v's escapes
+fn unchecked_redo(kit: &Kit, sh: &Sh) -> B {
+    use std::io::Write as _;
+    let mut ub = B::new();
+    let f = kit.conf.join("unchecked-commits.tsv");
+    if !std::fs::metadata(&f).is_ok_and(|m| m.len() > 0) {
+        return ub;
     }
-    let Some(tp) = transcript_file(hin) else { return };
-    let said = crate::open::said(&[tp], false);
-    if !said.is_empty() {
-        let _ = sh.hc(&[b"report", b"idle", b"--app", b"claude-code", b"--said", &said]);
+    let u = PathBuf::from(format!("{}.{}", f.display(), std::process::id()));
+    if std::fs::rename(&f, &u).is_err() {
+        return ub;
     }
+    let td = crate::os::mktemp_d("kit-uc"); // (bash's mktemp: none, each line written back)
+    let ok = td.is_some();
+    let tmp = td.clone().unwrap_or_default().join("m");
+    let mut me = env("KIT_TAB");
+    if me.is_empty() {
+        me = env("HC_TERMINAL_ID");
+    }
+    if me.is_empty() {
+        me = cmd_out("id", &["-un"]).unwrap_or_default();
+    }
+    let now = sh.now();
+    let back = |l: &[u8]| {
+        if let Ok(mut o) = std::fs::OpenOptions::new().create(true).append(true).open(&f) {
+            let _ = o.write_all(&cat(&[l, b"\n"]));
+        }
+    };
+    let rs = std::env::var_os("KIT_RS").filter(|v| !v.is_empty()).map(PathBuf::from).or_else(|| std::env::current_exe().ok()).unwrap_or_default();
+    let d = std::fs::read(&u).unwrap_or_default();
+    let mut n = 0usize;
+    for line in d.split_inclusive(|&c| c == b'\n').filter(|l| l.ends_with(b"\n")) {
+        n += 1;
+        let v = ifs_read(&line[..line.len() - 1], 5);
+        let (t, r, l, w, o) = (&v[0], &v[1], &v[2], &v[3], &v[4]);
+        let again = cat(&[t, b"\t", r, b"\t", l, b"\t", w, b"\t", o]);
+        if *o != me || !ok {
+            back(&again);
+            continue;
+        }
+        let tn = crate::awk::num(t);
+        let lg = git_out(r, &["log", "-n", "200", "--format=%H%x09%ct%x09%s"]).unwrap_or_default();
+        let c = lines(&lg).find_map(|x| {
+            let q: Vec<&[u8]> = x.split(|&c| c == b'\t').collect();
+            (crate::awk::num(q.get(1).copied().unwrap_or(b"")) + 60.0 >= tn && q.get(2).copied().unwrap_or(b"") == l.as_slice()).then(|| q[0].to_vec())
+        });
+        let body = c.as_ref().and_then(|c| git_out(r, &["log", "-1", "--format=%B", &s(c)]));
+        let Some((c, b)) = c.zip(body).filter(|(_, b)| std::fs::write(&tmp, b).is_ok()) else {
+            let t0 = if digits(t) { crate::awk::num(t) as i64 } else { 0 };
+            if now - t0 <= 86400 {
+                back(&again);
+            }
+            continue;
+        };
+        let _ = b;
+        let o = std::process::Command::new(&rs)
+            .args([std::ffi::OsStr::new("task"), std::ffi::OsStr::new("check-commit"), tmp.as_os_str()])
+            .current_dir(p(r))
+            .env_remove("KIT_RS_SH")
+            .env_remove("KIT_RS_PID")
+            .env_remove("KIT_RS_TOP")
+            .stdin(std::process::Stdio::null())
+            .stdout(std::process::Stdio::null())
+            .output();
+        let (good, mut why) = match o {
+            Ok(o) => (o.status.success(), o.stderr),
+            Err(e) => (false, e.to_string().into_bytes()),
+        };
+        if good {
+            continue;
+        }
+        while why.last() == Some(&b'\n') {
+            why.pop();
+        }
+        let why = why.strip_prefix(b"kit: ").map(|x| x.to_vec()).unwrap_or(why);
+        let base = &r[r.iter().rposition(|&c| c == b'/').map_or(0, |i| i + 1)..];
+        if !ub.is_empty() {
+            ub.push(b'\n');
+        }
+        ub.extend_from_slice(&cat(&[base, b" ", &c[..c.len().min(7)], "「".as_bytes(), l, "」：".as_bytes(), &why]));
+    }
+    // (a line added to it while it was read)
+    let d2 = std::fs::read(&u).unwrap_or_default();
+    let rest: B = d2.split_inclusive(|&c| c == b'\n').skip(n).flatten().copied().collect();
+    if !rest.is_empty() {
+        if let Ok(mut o) = std::fs::OpenOptions::new().create(true).append(true).open(&f) {
+            let _ = o.write_all(&rest);
+        }
+    }
+    if let Some(d) = td {
+        let _ = std::fs::remove_dir_all(d);
+    }
+    let _ = std::fs::remove_file(&u);
+    if !std::fs::metadata(&f).is_ok_and(|m| m.len() > 0) {
+        let _ = std::fs::remove_file(&f);
+    }
+    ub
 }
 
-/// (Windows) kit.ps1's Said-Nudge (#256): the block when its last words name question ids, or ask jay with no question of
-/// its own open; once a message (tab.tsv's saidnudge: SHA-1's first 16), not after a block (stop_hook_active)
-fn said_nudge(sh: &Sh, kit: &Kit, hin: &[u8], h: &Here) -> Option<B> {
-    let t = sh.tab_dir(&h.htab);
-    if hook_active(hin) || !t.join("tab.tsv").is_file() {
-        return None;
+/// bash's IFS=$TAB read -r of N names (a tab is IFS white space: tabs at the ends dropped, runs of them one): the first N-1
+/// fields, the rest in the last
+fn ifs_read(l: &[u8], nv: usize) -> Vec<B> {
+    let mut r = l;
+    let trim = |x: &[u8]| -> usize { x.iter().take_while(|&&c| c == b'\t').count() };
+    let mut v = Vec::new();
+    while v.len() + 1 < nv {
+        r = &r[trim(r)..];
+        let e = r.iter().position(|&c| c == b'\t').unwrap_or(r.len());
+        v.push(r[..e].to_vec());
+        r = &r[e..];
     }
-    let tp = transcript_file(hin)?;
+    r = &r[trim(r)..];
+    let e = r.len() - r.iter().rev().take_while(|&&c| c == b'\t').count();
+    v.push(r[..e].to_vec());
+    v
+}
+
+/// git -C DIR ARGS : its stdout, trailing new lines kept; None: it failed
+fn git_out(dir: &[u8], a: &[&str]) -> Option<B> {
+    let o = std::process::Command::new("git").arg("-C").arg(p(dir)).args(a).stdin(std::process::Stdio::null()).stderr(std::process::Stdio::null()).output().ok()?;
+    o.status.success().then_some(o.stdout)
+}
+
+/// kit_behind : 「這台 kit A，最新 B：kit self-update」 when the newest signed kit (approvals' approved.txt, no pull) is newer
+/// than this one, else empty. Offline: that commit's VERSION in kit's own clone (unix/kit's .repo); not there yet: fetched in
+/// the background, once in 6 hours (t1d6 #152: a Mac on 0.32.33 for a day)
+pub(crate) fn kit_behind(kit: &Kit) -> B {
+    let lib = crate::status::kit_lib();
+    let ver = crate::items::kit_version(&Some(lib.clone()));
+    let mut ck = crate::check::Ck::from_env();
+    let mut ap = ck.yget(&pb(&kit.conf.join("machine.yaml")), b"approvals").join(&b'\n');
+    while ap.last() == Some(&b'\n') {
+        ap.pop();
+    }
+    if ap.is_empty() || ver == b"dev" {
+        return B::new();
+    }
+    let Ok(mut repo) = std::fs::read(lib.join(".repo")) else { return B::new() };
+    while repo.last() == Some(&b'\n') {
+        repo.pop();
+    }
+    if !p(&cat(&[&repo, b"/.git"])).is_dir() {
+        return B::new();
+    }
+    let d: PathBuf = if crate::check::is_url(&ap) {
+        std::env::var_os("AGENTKIT_SOURCES").filter(|v| !v.is_empty()).map(PathBuf::from).unwrap_or_else(|| PathBuf::from(std::env::var_os("HOME").unwrap_or_default()).join("agentkit")).join(".approvals")
+    } else {
+        p(&ap)
+    };
+    let mut o = git_out(&repo, &["remote", "get-url", "origin"]).unwrap_or_default();
+    while o.last() == Some(&b'\n') {
+        o.pop();
+    }
+    let nm = crate::check::src_name(&o).to_vec();
+    let at = std::fs::read(d.join("approved.txt")).unwrap_or_default();
+    let sha = lines(&at).find_map(|l| {
+        let l = l.strip_suffix(b"\r").unwrap_or(l);
+        let f: Vec<&[u8]> = l.split(|c| *c == b' ' || *c == b'\t').filter(|x| !x.is_empty()).collect();
+        (f.len() == 2 && f[0] == nm.as_slice()).then(|| f[1].to_vec())
+    });
+    let Some(sha) = sha else { return B::new() };
+    let Some(mut v) = git_out(&repo, &["show", &format!("{}:VERSION", s(&sha))]) else {
+        let st = kit.conf.join(".kit-latest-fetch");
+        let fresh = std::fs::metadata(&st).ok().and_then(|m| m.modified().ok()).and_then(|t| t.elapsed().ok()).is_some_and(|a| a.as_secs() < 360 * 60);
+        if !fresh && std::fs::write(&st, b"").is_ok() {
+            let mut c = std::process::Command::new("git");
+            c.arg("-C").arg(p(&repo)).args(["fetch", "-q", "--no-recurse-submodules", "origin"]);
+            if env("GIT_SSH_COMMAND").is_empty() && git_out(&repo, &["config", "core.sshCommand"]).is_none_or(|x| x.is_empty()) {
+                c.env("GIT_SSH_COMMAND", "ssh -o BatchMode=yes");
+            }
+            let _ = c.env("GIT_TERMINAL_PROMPT", "0").env("GCM_INTERACTIVE", "never").env("GIT_LFS_SKIP_SMUDGE", "1").stdin(std::process::Stdio::null()).stdout(std::process::Stdio::null()).stderr(std::process::Stdio::null()).spawn();
+        }
+        return B::new();
+    };
+    while v.last() == Some(&b'\n') {
+        v.pop();
+    }
+    // awk -F. '{ sub(/\+.*/, ""); sprintf("%09d%09d%09d", $1, $2, $3) }', the two compared as strings
+    let key = |x: &[u8]| -> String {
+        let x = &x[..x.iter().position(|&c| c == b'+').unwrap_or(x.len())];
+        let f: Vec<&[u8]> = x.split(|&c| c == b'.').collect();
+        (0..3).map(|i| format!("{:09}", crate::awk::num(f.get(i).copied().unwrap_or(b"")) as i64)).collect()
+    };
+    if key(v.split(|&c| c == b'\n').next().unwrap_or(b"")) <= key(&ver) {
+        return B::new();
+    }
+    let vv: B = v.iter().copied().filter(|&c| c != b'\r' && c != b'\n').collect();
+    cat(&["這台 kit ".as_bytes(), &ver, "，最新 ".as_bytes(), &vv, "：kit self-update".as_bytes()])
+}
+
+/// said_nudge : (#256, jay 12/9: tabs ended on a bare 「還在等你：1. … 2. …」 and sat idle) its last words (the transcript) name 2+
+/// of this machine's kit pending ids, or one on a line of under 15 Chinese characters: told to take him through one; else they
+/// ask jay to do or decide something (等你、要你、請你 …) and this tab has no question open: told to put it in kit pending. Blocks
+/// once a message (tab.tsv's saidnudge); true: blocked (the caller checked: not after a block, a tab.tsv, a transcript)
+fn said_nudge(json: bool, kit: &Kit, sh: &Sh, h: &Here, hin: &[u8]) -> bool {
+    let Some(tp) = transcript_file(hin) else { return false };
     let m = crate::open::said(&[tp], true);
     if m.is_empty() {
-        return None;
+        return false;
     }
-    let pd = kit.pend_dir();
+    let pd = kit.conf.join("notes/pending");
     let ids = crate::pending::ids(&pd);
-    let (mut seen, mut short, mut ask): (Vec<&B>, bool, bool) = (Vec::new(), false, false);
+    let r: &str = match said_kind(&m, &ids) {
+        Some(true) => "站長看不懂只列題名：一次帶他做一件——這是什麼（白話）、在哪裡按什麼、按了之後會怎樣；其他的在『找我的』排好就好。",
+        Some(false) => {
+            // a question of its own open: the App has it
+            for id in &ids {
+                let d = std::fs::read(pd.join(s(id))).unwrap_or_default();
+                let g = |i: usize| lines(&d).nth(i);
+                if (!h.htab.is_empty() && g(6) == Some(&h.htab[..])) || (!h.hagent.is_empty() && g(7) == Some(&h.hagent[..])) {
+                    return false;
+                }
+            }
+            // the questions on the cards' machine: asked there; not reached: no block
+            if env("KIT_TASKS_HERE").is_empty() && !sh.office_get("tasks").is_empty() {
+                let x = crate::task_w::far::far_pend_json(sh);
+                if x.is_empty() || index_of(&x, &cat(&[b"\"tab\": ", &json_s(&cat(&[&sh.office_get("machine"), b"/", &h.htab]))])).is_some() {
+                    return false;
+                }
+                if !h.hagent.is_empty() && index_of(&x, &cat(&[b"\"agent\": ", &json_s(&h.hagent)])).is_some() {
+                    return false;
+                }
+            }
+            "要站長做的事掛成題目，App 才能帶他一題一題做：kit pending add \"<白話一句是什麼>\" --task <卡號> --then \"<按了之後會怎樣>\" --choice …（只能他手做的加 --by-hand）；回覆裡不要列題名，說『在找我的』就好。"
+        }
+        None => return false,
+    };
+    // (Windows: kit.ps1's, SHA-1's first 16)
+    let hs = if cfg!(windows) { crate::sha::dashed(&crate::sha::sha1(&m)).replace('-', "")[..16].to_string().into_bytes() } else { crate::list::cksum(&m).0.to_string().into_bytes() };
+    if sh.tab_get(&h.htab, b"saidnudge") == hs || !sh.tab_set(&h.htab, b"saidnudge", &hs) || sh.tab_get(&h.htab, b"saidnudge") != hs {
+        return false; // (not kept: no block, or it would block every time)
+    }
+    herdr("working");
+    put(json, &block(r.as_bytes()));
+    true
+}
+
+/// said_nudge's awk on the last words M: Some(true) ids (2+ of IDS named, or one on a line of under 15 Chinese characters), Some(false)
+/// a line that asks jay (等你、要你 …), None neither. An id named: not with a letter, digit or _ right before or after it
+fn said_kind(m: &[u8], ids: &[B]) -> Option<bool> {
     let w = |c: Option<&u8>| c.is_some_and(|c| c.is_ascii_alphanumeric() || *c == b'_');
-    for l in m.split(|&c| c == b'\n') {
-        if ["等你", "要你", "請你", "你要", "你按", "你決定", "你簽"].iter().any(|x| index_of(l, x.as_bytes()).is_some()) {
+    let cues = ["等你", "要你", "請你", "你要", "你按", "你決定", "你簽"];
+    let (mut ask, mut short) = (false, false);
+    let mut seen: Vec<&[u8]> = Vec::new();
+    for ln in m.split(|&c| c == b'\n') {
+        if cues.iter().any(|c| index_of(ln, c.as_bytes()).is_some()) {
             ask = true;
         }
-        for id in &ids {
-            let mut i = 0;
-            while let Some(j) = index_of(&l[i..], id).filter(|_| !id.is_empty()) {
-                let a = i + j;
-                if !w(a.checked_sub(1).map(|k| &l[k])) && !w(l.get(a + id.len())) {
-                    if !seen.contains(&id) {
+        let mut c: i64 = -1;
+        for id in ids.iter().filter(|x| !x.is_empty()) {
+            let mut l: &[u8] = ln;
+            while let Some(p) = index_of(l, id) {
+                // (awk's substr(l, p - 1, 1) of the string as it is cut so far)
+                if !w(p.checked_sub(1).and_then(|i| l.get(i))) && !w(l.get(p + id.len())) {
+                    if !seen.contains(&&id[..]) {
                         seen.push(id);
                     }
-                    // ([\u4000-\u9fff] in it: their UTF-8 lead bytes E4..E9)
-                    if String::from_utf8_lossy(l).chars().filter(|c| ('\u{4000}'..='\u{9fff}').contains(c)).count() < 15 {
+                    if c < 0 {
+                        c = ln.iter().filter(|&&b| (0xe4..=0xe9).contains(&b)).count() as i64;
+                    }
+                    if c < 15 {
                         short = true;
                     }
                     break;
                 }
-                i = a + 1;
+                l = &l[p + 1..];
             }
         }
     }
-    let r = if seen.len() >= 2 || (seen.len() == 1 && short) {
-        "站長看不懂只列題名：一次帶他做一件——這是什麼（白話）、在哪裡按什麼、按了之後會怎樣；其他的在『找我的』排好就好。"
+    if seen.len() >= 2 || seen.len() == 1 && short {
+        Some(true)
     } else if ask {
-        for id in &ids {
-            let Ok(q) = std::fs::read(pd.join(s(id))) else { continue };
-            let q: Vec<&[u8]> = q.split(|&c| c == b'\n').collect();
-            if (!h.htab.is_empty() && q.len() > 6 && q[6] == h.htab.as_slice()) || (!h.hagent.is_empty() && q.len() > 7 && q[7] == h.hagent.as_slice()) {
-                return None;
-            }
-        }
-        if !sh.office_get("tasks").is_empty() && std::env::var_os("KIT_TASKS_HERE").is_none_or(|v| v.is_empty()) {
-            let x = crate::task_w::far::far_pending(sh, true).ok().filter(|x| !x.is_empty())?;
-            let tab = json_s(&cat(&[&sh.office_get("machine"), b"/", &h.htab]));
-            if index_of(&x, &cat(&[b"\"tab\": ", &tab])).is_some() || (!h.hagent.is_empty() && index_of(&x, &cat(&[b"\"agent\": ", &json_s(&h.hagent)])).is_some()) {
-                return None;
-            }
-        }
-        "要站長做的事掛成題目，App 才能帶他一題一題做：kit pending add \"<白話一句是什麼>\" --task <卡號> --then \"<按了之後會怎樣>\" --choice …（只能他手做的加 --by-hand）；回覆裡不要列題名，說『在找我的』就好。"
+        Some(false)
     } else {
-        return None;
-    };
-    let hh = crate::sha::dashed(&crate::sha::sha1(&m)).replace('-', "")[..16].to_string().into_bytes();
-    if sh.tab_get(&h.htab, b"saidnudge") == hh || !sh.tab_set(&h.htab, b"saidnudge", &hh) || sh.tab_get(&h.htab, b"saidnudge") != hh {
-        return None;
+        None
     }
-    Some(block(r.as_bytes()))
 }
 
 /// {"decision": "block", "reason": TEXT} and a new line
@@ -506,5 +761,12 @@ mod t {
         assert_eq!(transcript(b"{\"transcript_path\": \"\"}"), None);
         assert!(split_made("[#split #3] 開工：卡。分工：做後端（dev62）".as_bytes()) && !split_made("[#split #3] 開工：卡。請回".as_bytes()));
         assert!(!split_made("[# #3] 開工：x。分工：".as_bytes()));
+        let ids = vec![b"q1".to_vec(), b"q2".to_vec(), b"q10".to_vec()];
+        assert_eq!(said_kind("做完了。\n還在等你：\n1. q1\n2. q2".as_bytes(), &ids), Some(true));
+        assert_eq!(said_kind("還差一步：q1".as_bytes(), &ids), Some(true));
+        assert_eq!(said_kind("版本 q10x、xq1 都測過了。".as_bytes(), &ids), None);
+        assert_eq!(said_kind("要你決定要不要上線 A 版".as_bytes(), &ids), Some(false));
+        assert_eq!(ifs_read(b"1\t/r\t\tw\tt3", 5), vec![b"1".to_vec(), b"/r".to_vec(), b"w".to_vec(), b"t3".to_vec(), B::new()]);
+        assert_eq!(ifs_read(b"1\t/r\tl\tw\tt3\tx", 5)[4], b"t3\tx".to_vec());
     }
 }

@@ -69,7 +69,7 @@ push push-direct push-auto review rs-push : unix/kit:push_urls unix/kit:check_pu
     unix/kit:cmd_push windows/kit.ps1:Push-Urls windows/kit.ps1:Check-PushUrls windows/kit.ps1:Url-Path
     windows/kit.ps1:Push-Items windows/kit.ps1:Git-AddCommit windows/kit.ps1:Author-Check windows/kit.ps1:Rev-Count
     windows/kit.ps1:Push-Direct windows/kit.ps1:Push-Json windows/kit.ps1:Cmd-Push
-push-auto rs-push : unix/kit:push_st unix/kit:push_beat unix/kit:push_live unix/kit:push_status unix/kit:push_auto unix/kit:push_auto_bg
+push-auto rs-push : unix/kit:push_st unix/kit:push_beat unix/kit:push_live unix/kit:push_status unix/kit:push_auto
     windows/kit.ps1:Push-St windows/kit.ps1:Push-Beat windows/kit.ps1:Push-Live windows/kit.ps1:Push-Status
     windows/kit.ps1:Push-Auto windows/kit.ps1:Push-AutoBg
 list-json : unix/kit:has_cjk unix/kit:cmd_describe windows/kit.ps1:Item-Src windows/kit.ps1:Has-Cjk

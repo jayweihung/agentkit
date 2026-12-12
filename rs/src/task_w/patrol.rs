@@ -209,6 +209,15 @@ fn part<'a>(sh: &'a Sh, r: &mut Run<'a>, name: &[u8], a1: &[u8], inp: Option<&[u
     }
 }
 
+/// (kit task stopcheck --hook, every machine with an agent) pend_expire, pend_autocheck >/dev/null 2>&1
+pub(crate) fn pend_quiet(sh: &Sh) {
+    for x in [&b"pend-expire"[..], b"pend-autocheck"] {
+        let mut r = Run::new(sh, true, true);
+        let _ = r.here_tab();
+        part(sh, &mut r, x, b"", None);
+    }
+}
+
 #[cfg(unix)]
 extern "C" {
     fn dup(fd: i32) -> i32;

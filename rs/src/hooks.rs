@@ -274,9 +274,9 @@ impl Top {
     }
 }
 
-/// herdr_state STATE, for kit task stopcheck --hook on Windows (stop.rs: kit.ps1's Herdr-State; no parent's terminal there)
-pub(crate) fn herdr_state_win(st: &str) {
-    herdr_state(st, &mut Top(None))
+/// herdr_state STATE, its tab_of_parents worked out when needed (kit task stopcheck --hook; Windows: kit.ps1's Herdr-State, no parent's terminal there)
+pub(crate) fn herdr_now(st: &str) {
+    herdr_state(st, &mut Top(None));
 }
 /// herdr_state STATE : Claude's state to Herdr (OSC 7501 on the terminal of the first parent that has one)
 fn herdr_state(st: &str, top: &mut Top) {

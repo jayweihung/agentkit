@@ -288,7 +288,7 @@ fn status(to: B, json: bool) -> i32 {
 }
 
 /// find F [-prune] -mmin -10 : changed in the last 10 minutes (BSD find: the minutes rounded up; GNU: less than 600 s)
-fn in_10min(p: &std::path::Path, now: f64) -> bool {
+pub(crate) fn in_10min(p: &std::path::Path, now: f64) -> bool {
     use crate::os::MetadataExt;
     let Ok(m) = std::fs::symlink_metadata(p) else { return false };
     if cfg!(target_os = "macos") {
