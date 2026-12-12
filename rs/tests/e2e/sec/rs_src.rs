@@ -406,14 +406,14 @@ pub fn run(c: &mut Ctx) {
     let u = S { c, cf: h.join(".config/agentkit"), h, r: t.join("sres"), fall: t.join("src.fall"), k, kit: s(&c.repo().join("unix/kit")), rs: s(&c.kit_rs()), p };
     let _ = std::fs::create_dir_all(&u.r);
     c.w(&u.fall, "");
-    let gs0 = g.sub.clone();
+    let gs0 = g.subs.clone();
     let (mut n_case, mut bad) = (0, String::new());
     let mut case = |name: &str, setup: Setup, args: &[&str], env: &[&str], xc: bool, g: &mut Gold| {
         let env: Vec<String> = env.iter().map(|x| x.to_string()).collect();
         let got = u.side(setup, args, &env, xc);
         let rs = String::from_utf8_lossy(&got).into_owned();
         // (the commits (kit.yaml's paths, the approvals' signature in them) and the plan's hash: this run's, @Cn@, @PLANn@)
-        g.sub = gs0.clone();
+        g.subs = gs0.clone();
         let mut repos = vec![];
         for d in ["up", "w", "sign"] {
             repos.extend(glob(&u.p.join(d)).into_iter().filter(|x| d != "up" || x.to_string_lossy().ends_with(".git")));
