@@ -1,0 +1,1113 @@
+@@gold same (stdin): codex-guard: KIT_CODEX_DENY 192
+rc 0
+-- out
+{"hookSpecificOutput": {"hookEventName": "PreToolUse", "permissionDecision": "deny", "permissionDecisionReason": "kit: Bash(rm:*) is not allowed (tools.deny)"}}
+
+-- err
+
+-- after
+
+
+@@gold same (stdin): codex-guard: KIT_CODEX_ONLY, a new file 210
+rc 0
+-- out
+{"hookSpecificOutput": {"hookEventName": "PreToolUse", "permissionDecision": "deny", "permissionDecisionReason": "kit: this agent does not use Write (tools.only): no new files"}}
+
+-- err
+
+-- after
+
+
+@@gold same (stdin): codex-guard: allowed 31
+rc 0
+-- out
+
+-- err
+
+-- after
+
+
+@@gold same (stdin): codex-guard: another tool 31
+rc 0
+-- out
+
+-- err
+
+-- after
+
+
+@@gold same (stdin): codex-guard: from the sources (kit.yaml) 31
+rc 0
+-- out
+
+-- err
+
+-- after
+
+
+@@gold same (stdin): codex-guard: required-deny.txt 198
+rc 0
+-- out
+{"hookSpecificOutput": {"hookEventName": "PreToolUse", "permissionDecision": "deny", "permissionDecisionReason": "kit: Bash(git push:*) is not allowed (tools.deny)"}}
+
+-- err
+
+-- after
+
+
+@@gold same (stdin): handoff-hook: Codex, 95% 566
+rc 0
+-- out
+{"hookSpecificOutput":{"hookEventName":"UserPromptSubmit","additionalContext":"kit: this conversation's context is 95% full (190k of 200k tokens). Before the next step: write or update HANDOFF.md in the project folder (what is done, what is next, open questions, how to check it), run kit note with where you are and what is next, and tell the user, in their language, that the context is nearly full: a new session can carry on from HANDOFF.md and kit note --history, or they can /compact. Then go on with what the user asked."}}
+
+-- err
+
+-- after
+|90
+
+
+@@gold same (stdin): handoff-hook: Codex, below 80 (its mark gone) 32
+rc 0
+-- out
+
+-- err
+
+-- after
+|
+
+@@gold same (stdin): handoff-hook: no file 32
+rc 0
+-- out
+
+-- err
+
+-- after
+|
+
+@@gold same (stdin): handoff-hook: omp, / in its path 566
+rc 0
+-- out
+{"hookSpecificOutput":{"hookEventName":"UserPromptSubmit","additionalContext":"kit: this conversation's context is 84% full (167k of 200k tokens). Before the next step: write or update HANDOFF.md in the project folder (what is done, what is next, open questions, how to check it), run kit note with where you are and what is next, and tell the user, in their language, that the context is nearly full: a new session can carry on from HANDOFF.md and kit note --history, or they can /compact. Then go on with what the user asked."}}
+
+-- err
+
+-- after
+80
+|
+
+@@gold same (stdin): handoff-hook: omp, 85% 566
+rc 0
+-- out
+{"hookSpecificOutput":{"hookEventName":"UserPromptSubmit","additionalContext":"kit: this conversation's context is 84% full (167k of 200k tokens). Before the next step: write or update HANDOFF.md in the project folder (what is done, what is next, open questions, how to check it), run kit note with where you are and what is next, and tell the user, in their language, that the context is nearly full: a new session can carry on from HANDOFF.md and kit note --history, or they can /compact. Then go on with what the user asked."}}
+
+-- err
+
+-- after
+80
+|
+
+@@gold same (stdin): handoff-hook: omp, told already 35
+rc 0
+-- out
+
+-- err
+
+-- after
+80
+|
+
+@@gold same (stdin): stopcheck --hook: Said-Nudge once 79
+rc 0
+-- out
+
+-- err
+
+-- after
+agent	dev
+saidnudge	F12DE38FBC1F2706
+stopat	T
+|q
+
+@@gold same (stdin): stopcheck --hook: a --default whose time came 83
+rc 0
+-- out
+
+-- err
+
+-- after
+agent	dev
+stopat	T
+|false|old,要你同意：old,好
+
+@@gold same (stdin): stopcheck --hook: an action left (blocked) 775
+rc 0
+-- out
+{"decision": "block", "reason": "這格還有任務上的事沒做完：任務 #1 還有：行動 #1 寫測試。做完用 kit task act N k done --proof \x5C"跑了什麼、看到什麼\x5C" 標掉（目標卡：做到完成條件，kit task done N … --proof …）；真的要等，用 kit task act N k --wait 種類:鍵 記下等什麼（ci:<sha>、pr:<號碼>、review:<sha>、ask:<題名或格>、time:<HH:MM>、on:subagent-<Agent 工具給的 agentId>（背景助手做完自動到）、on:<名字>（背景 shell 指令後面加 ; kit event on <名字> done）；到了 kit 叫醒你），等別人就用 kit task say N 說等誰，再停。不用等的事直接做，不要拿 time: 當佔位。"}
+
+-- err
+
+-- after
+agent	dev
+stopat	T
+stopcheck	1:act:1
+
+
+@@gold same (stdin): stopcheck --hook: blocked once 68
+rc 0
+-- out
+
+-- err
+
+-- after
+agent	dev
+stopcheck	1:act:1
+stopat	T
+
+
+@@gold same (stdin): stopcheck --hook: nothing left 50
+rc 0
+-- out
+
+-- err
+
+-- after
+agent	dev
+stopat	T
+
+
+@@gold same (stdin): stopcheck --hook: question names (Said-Nudge) 286
+rc 0
+-- out
+{"decision": "block", "reason": "站長看不懂只列題名：一次帶他做一件——這是什麼（白話）、在哪裡按什麼、按了之後會怎樣；其他的在『找我的』排好就好。"}
+
+-- err
+
+-- after
+agent	dev
+stopat	T
+saidnudge	F12DE38FBC1F2706
+|q
+
+@@gold same (stdin): stopcheck --hook: stop_hook_active 775
+rc 0
+-- out
+{"decision": "block", "reason": "這格還有任務上的事沒做完：任務 #1 還有：行動 #1 寫測試。做完用 kit task act N k done --proof \x5C"跑了什麼、看到什麼\x5C" 標掉（目標卡：做到完成條件，kit task done N … --proof …）；真的要等，用 kit task act N k --wait 種類:鍵 記下等什麼（ci:<sha>、pr:<號碼>、review:<sha>、ask:<題名或格>、time:<HH:MM>、on:subagent-<Agent 工具給的 agentId>（背景助手做完自動到）、on:<名字>（背景 shell 指令後面加 ; kit event on <名字> done）；到了 kit 叫醒你），等別人就用 kit task say N 說等誰，再停。不用等的事直接做，不要拿 time: 當佔位。"}
+
+-- err
+
+-- after
+agent	dev
+stopat	T
+stopcheck	1:act:1
+
+
+@@gold same: approve 83
+rc 1
+-- out
+
+-- err
+kit: 沒有這個指令：approve（打 kit help）
+
+-- after
+
+
+@@gold same: approve x --yes 83
+rc 1
+-- out
+
+-- err
+kit: 沒有這個指令：approve（打 kit help）
+
+-- after
+
+
+@@gold same: decisions verify --pub 296
+rc 1
+-- out
+簽章不對：s2（371 天前，mac1）q2 → 不買
+沒有簽章：s3（371 天前，mac1）q3 → 好
+簽章不對：s4（371 天前，mac1）q4 → 好
+簽章不對：s5（371 天前，mac1）q5 → 好
+簽過的決定 5 筆：對 1 筆，不對或沒簽 4 筆
+
+-- err
+
+-- after
+
+
+@@gold same: decisions verify --pub --json 488
+rc 1
+-- out
+{"pinned": false, "checked": 5, "ok": 1, "bad": [{"id": "s2", "at": 1765000001000, "host": "mac1", "question": "q2", "answer": "不買", "why": "bad"}, {"id": "s3", "at": 1765000002000, "host": "mac1", "question": "q3", "answer": "好", "why": "missing"}, {"id": "s4", "at": 1765000003000, "host": "mac1", "question": "q4", "answer": "好", "why": "bad"}, {"id": "s5", "at": 1765000004000, "host": "mac1", "question": "q5", "answer": "好", "why": "bad"}]}
+
+-- err
+
+-- after
+
+
+@@gold same: decisions verify --pub @file 296
+rc 1
+-- out
+簽章不對：s2（371 天前，mac1）q2 → 不買
+沒有簽章：s3（371 天前，mac1）q3 → 好
+簽章不對：s4（371 天前，mac1）q4 → 好
+簽章不對：s5（371 天前，mac1）q5 → 好
+簽過的決定 5 筆：對 1 筆，不對或沒簽 4 筆
+
+-- err
+
+-- after
+
+
+@@gold same: decisions verify: a key not on the curve 189
+rc 1
+-- out
+{"error": {"code": "no-verifier", "message": "這台不能驗（這個 PowerShell 沒有 ECDsa）"}}
+
+-- err
+kit: 這台不能驗（這個 PowerShell 沒有 ECDsa）
+
+-- after
+
+
+@@gold same: decisions verify: all good 65
+rc 0
+-- out
+簽過的決定 1 筆：對 1 筆
+
+-- err
+
+-- after
+
+
+@@gold same: decisions verify: no key 134
+rc 1
+-- out
+
+-- err
+kit: 沒有公鑰：給 --pub，或在釘了公鑰的伺服器上驗（/etc/herdr/decision-sign.pub）
+
+-- after
+
+
+@@gold same: decisions verify: none 76
+rc 0
+-- out
+（decisions.log 裡沒有要簽的決定）
+
+-- err
+
+-- after
+
+
+@@gold same: decisions verify: pub.txt (not pinned) 696
+rc 1
+-- out
+{"pinned": false, "checked": 5, "ok": 1, "bad": [{"id": "s2", "at": 1765000001000, "host": "mac1", "question": "q2", "answer": "不買", "why": "bad"}, {"id": "s3", "at": 1765000002000, "host": "mac1", "question": "q3", "answer": "好", "why": "missing"}, {"id": "s4", "at": 1765000003000, "host": "mac1", "question": "q4", "answer": "好", "why": "bad"}, {"id": "s5", "at": 1765000004000, "host": "mac1", "question": "q5", "answer": "好", "why": "bad"}]}
+
+-- err
+kit: 用的是這台的 @T@\x5Chome\x5C.config\x5Cherdr-app\x5Csign\x5Cpub.txt：沒有釘住（agent 改得到），只能當參考；要算數用伺服器上 root 釘住的 /etc/herdr/decision-sign.pub 驗
+
+-- after
+
+
+@@gold same: decisions: decisions 107
+rc 1
+-- out
+
+-- err
+kit: 用法：kit decisions verify [--pub <公鑰 base64|@檔案>] [--json]
+
+-- after
+
+
+@@gold same: decisions: decisions verify --bogus 107
+rc 1
+-- out
+
+-- err
+kit: 用法：kit decisions verify [--pub <公鑰 base64|@檔案>] [--json]
+
+-- after
+
+
+@@gold same: decisions: decisions verify --pub 107
+rc 1
+-- out
+
+-- err
+kit: 用法：kit decisions verify [--pub <公鑰 base64|@檔案>] [--json]
+
+-- after
+
+
+@@gold same: decisions: decisions verify --pub @nofile --json 117
+rc 1
+-- out
+{"error": {"code": "not_found", "message": "讀不到 nofile"}}
+
+-- err
+kit: 讀不到 nofile
+
+-- after
+
+
+@@gold same: decisions: decisions verify --pub B* 111
+rc 1
+-- out
+
+-- err
+kit: 公鑰的格式不對（要 herdr-sign pub 印的 base64，一行一把）
+
+-- after
+
+
+@@gold same: decisions: decisions verify --pub xyz --json 229
+rc 1
+-- out
+{"error": {"code": "usage", "message": "公鑰的格式不對（要 herdr-sign pub 印的 base64，一行一把）"}}
+
+-- err
+kit: 公鑰的格式不對（要 herdr-sign pub 印的 base64，一行一把）
+
+-- after
+
+
+@@gold same: decisions: decisions x 107
+rc 1
+-- out
+
+-- err
+kit: 用法：kit decisions verify [--pub <公鑰 base64|@檔案>] [--json]
+
+-- after
+
+
+@@gold same: hold rule --off 1523
+rc 0
+-- out
+kit：rule security 不再固定，kit sync 會換成來源最新的
+
+-- err
+
+-- after
+skill	gerrit-workflow	A4A2590141F4EC96
+statusline	claude	{"type":"command","command":"powershell -NoProfile -ExecutionPolicy Bypass -File \x5C"@KIT@/windows/kit.ps1\x5C" statusline","padding":0}
+deny	mcp__gerrit__submit_change	1
+hook	SessionStart	{"hooks":[{"type":"command","command":"powershell -NoProfile -ExecutionPolicy Bypass -File \x5C"@KIT@/windows/kit.ps1\x5C" sync --hook","timeout":10}]}
+hook	UserPromptSubmit	{"hooks":[{"type":"command","command":"powershell -NoProfile -ExecutionPolicy Bypass -File \x5C"@KIT@/windows/kit.ps1\x5C" handoff-hook","timeout":5}]}
+hook	Stop	{"hooks":[{"type":"command","command":"powershell -NoProfile -ExecutionPolicy Bypass -File \x5C"@KIT@/windows/kit.ps1\x5C" task stopcheck --hook","timeout":10}]}
+hook	PreToolUse	{"matcher":"Bash","hooks":[{"type":"command","command":"powershell -NoProfile -ExecutionPolicy Bypass -File \x5C"@KIT@/windows/kit.ps1\x5C" task sendcheck --hook","timeout":10}]}
+hook	SubagentStop	{"hooks":[{"type":"command","command":"powershell -NoProfile -ExecutionPolicy Bypass -File \x5C"@KIT@/windows/kit.ps1\x5C" subagent-hook","timeout":10}]}
+ver	claude:skill:gerrit-workflow	6631dd84 <T> A4A2590141F4EC96
+ver	claude:rule:security	b03f0fb5 <T> =
+ver	claude:rule:coding-style	39ad4195 <T> =
+seen	rule:coding-style	1
+seen	rule:gerrit-flow	1
+seen	rule:security	1
+seen	skill:gerrit-review	1
+seen	mcp:gerrit	1
+seen	agent:gerrit	1
+seen	skill:gerrit-workflow	1
+
+
+@@gold same: hold skill 1621
+rc 0
+-- out
+kit：skill gerrit-workflow 固定在這台現在用的這一版：kit sync 也不換它；要換：kit sync --only skill:gerrit-workflow
+
+-- err
+
+-- after
+skill	gerrit-workflow	A4A2590141F4EC96
+statusline	claude	{"type":"command","command":"powershell -NoProfile -ExecutionPolicy Bypass -File \x5C"@KIT@/windows/kit.ps1\x5C" statusline","padding":0}
+deny	mcp__gerrit__submit_change	1
+hook	SessionStart	{"hooks":[{"type":"command","command":"powershell -NoProfile -ExecutionPolicy Bypass -File \x5C"@KIT@/windows/kit.ps1\x5C" sync --hook","timeout":10}]}
+hook	UserPromptSubmit	{"hooks":[{"type":"command","command":"powershell -NoProfile -ExecutionPolicy Bypass -File \x5C"@KIT@/windows/kit.ps1\x5C" handoff-hook","timeout":5}]}
+hook	Stop	{"hooks":[{"type":"command","command":"powershell -NoProfile -ExecutionPolicy Bypass -File \x5C"@KIT@/windows/kit.ps1\x5C" task stopcheck --hook","timeout":10}]}
+hook	PreToolUse	{"matcher":"Bash","hooks":[{"type":"command","command":"powershell -NoProfile -ExecutionPolicy Bypass -File \x5C"@KIT@/windows/kit.ps1\x5C" task sendcheck --hook","timeout":10}]}
+hook	SubagentStop	{"hooks":[{"type":"command","command":"powershell -NoProfile -ExecutionPolicy Bypass -File \x5C"@KIT@/windows/kit.ps1\x5C" subagent-hook","timeout":10}]}
+ver	claude:skill:gerrit-workflow	6631dd84 <T> A4A2590141F4EC96
+ver	claude:rule:security	b03f0fb5 <T> =
+ver	claude:rule:coding-style	39ad4195 <T> =
+seen	rule:coding-style	1
+seen	rule:gerrit-flow	1
+seen	rule:security	1
+seen	skill:gerrit-review	1
+seen	mcp:gerrit	1
+seen	agent:gerrit	1
+seen	skill:gerrit-workflow	1
+held	skill:gerrit-workflow	T
+
+
+@@gold same: hold: hold 1516
+rc 1
+-- out
+
+-- err
+kit: 用法：kit hold rule|skill|mcp|plugin <名字> [--off]
+
+-- after
+skill	gerrit-workflow	A4A2590141F4EC96
+statusline	claude	{"type":"command","command":"powershell -NoProfile -ExecutionPolicy Bypass -File \x5C"@KIT@/windows/kit.ps1\x5C" statusline","padding":0}
+deny	mcp__gerrit__submit_change	1
+hook	SessionStart	{"hooks":[{"type":"command","command":"powershell -NoProfile -ExecutionPolicy Bypass -File \x5C"@KIT@/windows/kit.ps1\x5C" sync --hook","timeout":10}]}
+hook	UserPromptSubmit	{"hooks":[{"type":"command","command":"powershell -NoProfile -ExecutionPolicy Bypass -File \x5C"@KIT@/windows/kit.ps1\x5C" handoff-hook","timeout":5}]}
+hook	Stop	{"hooks":[{"type":"command","command":"powershell -NoProfile -ExecutionPolicy Bypass -File \x5C"@KIT@/windows/kit.ps1\x5C" task stopcheck --hook","timeout":10}]}
+hook	PreToolUse	{"matcher":"Bash","hooks":[{"type":"command","command":"powershell -NoProfile -ExecutionPolicy Bypass -File \x5C"@KIT@/windows/kit.ps1\x5C" task sendcheck --hook","timeout":10}]}
+hook	SubagentStop	{"hooks":[{"type":"command","command":"powershell -NoProfile -ExecutionPolicy Bypass -File \x5C"@KIT@/windows/kit.ps1\x5C" subagent-hook","timeout":10}]}
+ver	claude:skill:gerrit-workflow	6631dd84 <T> A4A2590141F4EC96
+ver	claude:rule:security	b03f0fb5 <T> =
+ver	claude:rule:coding-style	39ad4195 <T> =
+seen	rule:coding-style	1
+seen	rule:gerrit-flow	1
+seen	rule:security	1
+seen	skill:gerrit-review	1
+seen	mcp:gerrit	1
+seen	agent:gerrit	1
+seen	skill:gerrit-workflow	1
+
+
+@@gold same: hold: hold skill 1516
+rc 1
+-- out
+
+-- err
+kit: 用法：kit hold rule|skill|mcp|plugin <名字> [--off]
+
+-- after
+skill	gerrit-workflow	A4A2590141F4EC96
+statusline	claude	{"type":"command","command":"powershell -NoProfile -ExecutionPolicy Bypass -File \x5C"@KIT@/windows/kit.ps1\x5C" statusline","padding":0}
+deny	mcp__gerrit__submit_change	1
+hook	SessionStart	{"hooks":[{"type":"command","command":"powershell -NoProfile -ExecutionPolicy Bypass -File \x5C"@KIT@/windows/kit.ps1\x5C" sync --hook","timeout":10}]}
+hook	UserPromptSubmit	{"hooks":[{"type":"command","command":"powershell -NoProfile -ExecutionPolicy Bypass -File \x5C"@KIT@/windows/kit.ps1\x5C" handoff-hook","timeout":5}]}
+hook	Stop	{"hooks":[{"type":"command","command":"powershell -NoProfile -ExecutionPolicy Bypass -File \x5C"@KIT@/windows/kit.ps1\x5C" task stopcheck --hook","timeout":10}]}
+hook	PreToolUse	{"matcher":"Bash","hooks":[{"type":"command","command":"powershell -NoProfile -ExecutionPolicy Bypass -File \x5C"@KIT@/windows/kit.ps1\x5C" task sendcheck --hook","timeout":10}]}
+hook	SubagentStop	{"hooks":[{"type":"command","command":"powershell -NoProfile -ExecutionPolicy Bypass -File \x5C"@KIT@/windows/kit.ps1\x5C" subagent-hook","timeout":10}]}
+ver	claude:skill:gerrit-workflow	6631dd84 <T> A4A2590141F4EC96
+ver	claude:rule:security	b03f0fb5 <T> =
+ver	claude:rule:coding-style	39ad4195 <T> =
+seen	rule:coding-style	1
+seen	rule:gerrit-flow	1
+seen	rule:security	1
+seen	skill:gerrit-review	1
+seen	mcp:gerrit	1
+seen	agent:gerrit	1
+seen	skill:gerrit-workflow	1
+
+
+@@gold same: hold: hold skill  1516
+rc 1
+-- out
+
+-- err
+kit: 用法：kit hold rule|skill|mcp|plugin <名字> [--off]
+
+-- after
+skill	gerrit-workflow	A4A2590141F4EC96
+statusline	claude	{"type":"command","command":"powershell -NoProfile -ExecutionPolicy Bypass -File \x5C"@KIT@/windows/kit.ps1\x5C" statusline","padding":0}
+deny	mcp__gerrit__submit_change	1
+hook	SessionStart	{"hooks":[{"type":"command","command":"powershell -NoProfile -ExecutionPolicy Bypass -File \x5C"@KIT@/windows/kit.ps1\x5C" sync --hook","timeout":10}]}
+hook	UserPromptSubmit	{"hooks":[{"type":"command","command":"powershell -NoProfile -ExecutionPolicy Bypass -File \x5C"@KIT@/windows/kit.ps1\x5C" handoff-hook","timeout":5}]}
+hook	Stop	{"hooks":[{"type":"command","command":"powershell -NoProfile -ExecutionPolicy Bypass -File \x5C"@KIT@/windows/kit.ps1\x5C" task stopcheck --hook","timeout":10}]}
+hook	PreToolUse	{"matcher":"Bash","hooks":[{"type":"command","command":"powershell -NoProfile -ExecutionPolicy Bypass -File \x5C"@KIT@/windows/kit.ps1\x5C" task sendcheck --hook","timeout":10}]}
+hook	SubagentStop	{"hooks":[{"type":"command","command":"powershell -NoProfile -ExecutionPolicy Bypass -File \x5C"@KIT@/windows/kit.ps1\x5C" subagent-hook","timeout":10}]}
+ver	claude:skill:gerrit-workflow	6631dd84 <T> A4A2590141F4EC96
+ver	claude:rule:security	b03f0fb5 <T> =
+ver	claude:rule:coding-style	39ad4195 <T> =
+seen	rule:coding-style	1
+seen	rule:gerrit-flow	1
+seen	rule:security	1
+seen	skill:gerrit-review	1
+seen	mcp:gerrit	1
+seen	agent:gerrit	1
+seen	skill:gerrit-workflow	1
+
+
+@@gold same: hold: hold skill ..\x 1514
+rc 1
+-- out
+
+-- err
+kit: 找不到 skill:..\x5Cx（打 kit list 看有哪些）
+
+-- after
+skill	gerrit-workflow	A4A2590141F4EC96
+statusline	claude	{"type":"command","command":"powershell -NoProfile -ExecutionPolicy Bypass -File \x5C"@KIT@/windows/kit.ps1\x5C" statusline","padding":0}
+deny	mcp__gerrit__submit_change	1
+hook	SessionStart	{"hooks":[{"type":"command","command":"powershell -NoProfile -ExecutionPolicy Bypass -File \x5C"@KIT@/windows/kit.ps1\x5C" sync --hook","timeout":10}]}
+hook	UserPromptSubmit	{"hooks":[{"type":"command","command":"powershell -NoProfile -ExecutionPolicy Bypass -File \x5C"@KIT@/windows/kit.ps1\x5C" handoff-hook","timeout":5}]}
+hook	Stop	{"hooks":[{"type":"command","command":"powershell -NoProfile -ExecutionPolicy Bypass -File \x5C"@KIT@/windows/kit.ps1\x5C" task stopcheck --hook","timeout":10}]}
+hook	PreToolUse	{"matcher":"Bash","hooks":[{"type":"command","command":"powershell -NoProfile -ExecutionPolicy Bypass -File \x5C"@KIT@/windows/kit.ps1\x5C" task sendcheck --hook","timeout":10}]}
+hook	SubagentStop	{"hooks":[{"type":"command","command":"powershell -NoProfile -ExecutionPolicy Bypass -File \x5C"@KIT@/windows/kit.ps1\x5C" subagent-hook","timeout":10}]}
+ver	claude:skill:gerrit-workflow	6631dd84 <T> A4A2590141F4EC96
+ver	claude:rule:security	b03f0fb5 <T> =
+ver	claude:rule:coding-style	39ad4195 <T> =
+seen	rule:coding-style	1
+seen	rule:gerrit-flow	1
+seen	rule:security	1
+seen	skill:gerrit-review	1
+seen	mcp:gerrit	1
+seen	agent:gerrit	1
+seen	skill:gerrit-workflow	1
+
+
+@@gold same: hold: hold skill gerrit-workflow. 1523
+rc 1
+-- out
+
+-- err
+kit: 找不到 skill:gerrit-workflow.（打 kit list 看有哪些）
+
+-- after
+skill	gerrit-workflow	A4A2590141F4EC96
+statusline	claude	{"type":"command","command":"powershell -NoProfile -ExecutionPolicy Bypass -File \x5C"@KIT@/windows/kit.ps1\x5C" statusline","padding":0}
+deny	mcp__gerrit__submit_change	1
+hook	SessionStart	{"hooks":[{"type":"command","command":"powershell -NoProfile -ExecutionPolicy Bypass -File \x5C"@KIT@/windows/kit.ps1\x5C" sync --hook","timeout":10}]}
+hook	UserPromptSubmit	{"hooks":[{"type":"command","command":"powershell -NoProfile -ExecutionPolicy Bypass -File \x5C"@KIT@/windows/kit.ps1\x5C" handoff-hook","timeout":5}]}
+hook	Stop	{"hooks":[{"type":"command","command":"powershell -NoProfile -ExecutionPolicy Bypass -File \x5C"@KIT@/windows/kit.ps1\x5C" task stopcheck --hook","timeout":10}]}
+hook	PreToolUse	{"matcher":"Bash","hooks":[{"type":"command","command":"powershell -NoProfile -ExecutionPolicy Bypass -File \x5C"@KIT@/windows/kit.ps1\x5C" task sendcheck --hook","timeout":10}]}
+hook	SubagentStop	{"hooks":[{"type":"command","command":"powershell -NoProfile -ExecutionPolicy Bypass -File \x5C"@KIT@/windows/kit.ps1\x5C" subagent-hook","timeout":10}]}
+ver	claude:skill:gerrit-workflow	6631dd84 <T> A4A2590141F4EC96
+ver	claude:rule:security	b03f0fb5 <T> =
+ver	claude:rule:coding-style	39ad4195 <T> =
+seen	rule:coding-style	1
+seen	rule:gerrit-flow	1
+seen	rule:security	1
+seen	skill:gerrit-review	1
+seen	mcp:gerrit	1
+seen	agent:gerrit	1
+seen	skill:gerrit-workflow	1
+
+
+@@gold same: hold: hold skill nope 1511
+rc 1
+-- out
+
+-- err
+kit: 找不到 skill:nope（打 kit list 看有哪些）
+
+-- after
+skill	gerrit-workflow	A4A2590141F4EC96
+statusline	claude	{"type":"command","command":"powershell -NoProfile -ExecutionPolicy Bypass -File \x5C"@KIT@/windows/kit.ps1\x5C" statusline","padding":0}
+deny	mcp__gerrit__submit_change	1
+hook	SessionStart	{"hooks":[{"type":"command","command":"powershell -NoProfile -ExecutionPolicy Bypass -File \x5C"@KIT@/windows/kit.ps1\x5C" sync --hook","timeout":10}]}
+hook	UserPromptSubmit	{"hooks":[{"type":"command","command":"powershell -NoProfile -ExecutionPolicy Bypass -File \x5C"@KIT@/windows/kit.ps1\x5C" handoff-hook","timeout":5}]}
+hook	Stop	{"hooks":[{"type":"command","command":"powershell -NoProfile -ExecutionPolicy Bypass -File \x5C"@KIT@/windows/kit.ps1\x5C" task stopcheck --hook","timeout":10}]}
+hook	PreToolUse	{"matcher":"Bash","hooks":[{"type":"command","command":"powershell -NoProfile -ExecutionPolicy Bypass -File \x5C"@KIT@/windows/kit.ps1\x5C" task sendcheck --hook","timeout":10}]}
+hook	SubagentStop	{"hooks":[{"type":"command","command":"powershell -NoProfile -ExecutionPolicy Bypass -File \x5C"@KIT@/windows/kit.ps1\x5C" subagent-hook","timeout":10}]}
+ver	claude:skill:gerrit-workflow	6631dd84 <T> A4A2590141F4EC96
+ver	claude:rule:security	b03f0fb5 <T> =
+ver	claude:rule:coding-style	39ad4195 <T> =
+seen	rule:coding-style	1
+seen	rule:gerrit-flow	1
+seen	rule:security	1
+seen	skill:gerrit-review	1
+seen	mcp:gerrit	1
+seen	agent:gerrit	1
+seen	skill:gerrit-workflow	1
+
+
+@@gold same: hold: hold skill x --of 1516
+rc 1
+-- out
+
+-- err
+kit: 用法：kit hold rule|skill|mcp|plugin <名字> [--off]
+
+-- after
+skill	gerrit-workflow	A4A2590141F4EC96
+statusline	claude	{"type":"command","command":"powershell -NoProfile -ExecutionPolicy Bypass -File \x5C"@KIT@/windows/kit.ps1\x5C" statusline","padding":0}
+deny	mcp__gerrit__submit_change	1
+hook	SessionStart	{"hooks":[{"type":"command","command":"powershell -NoProfile -ExecutionPolicy Bypass -File \x5C"@KIT@/windows/kit.ps1\x5C" sync --hook","timeout":10}]}
+hook	UserPromptSubmit	{"hooks":[{"type":"command","command":"powershell -NoProfile -ExecutionPolicy Bypass -File \x5C"@KIT@/windows/kit.ps1\x5C" handoff-hook","timeout":5}]}
+hook	Stop	{"hooks":[{"type":"command","command":"powershell -NoProfile -ExecutionPolicy Bypass -File \x5C"@KIT@/windows/kit.ps1\x5C" task stopcheck --hook","timeout":10}]}
+hook	PreToolUse	{"matcher":"Bash","hooks":[{"type":"command","command":"powershell -NoProfile -ExecutionPolicy Bypass -File \x5C"@KIT@/windows/kit.ps1\x5C" task sendcheck --hook","timeout":10}]}
+hook	SubagentStop	{"hooks":[{"type":"command","command":"powershell -NoProfile -ExecutionPolicy Bypass -File \x5C"@KIT@/windows/kit.ps1\x5C" subagent-hook","timeout":10}]}
+ver	claude:skill:gerrit-workflow	6631dd84 <T> A4A2590141F4EC96
+ver	claude:rule:security	b03f0fb5 <T> =
+ver	claude:rule:coding-style	39ad4195 <T> =
+seen	rule:coding-style	1
+seen	rule:gerrit-flow	1
+seen	rule:security	1
+seen	skill:gerrit-review	1
+seen	mcp:gerrit	1
+seen	agent:gerrit	1
+seen	skill:gerrit-workflow	1
+
+
+@@gold same: hold: hold thing x 1516
+rc 1
+-- out
+
+-- err
+kit: 用法：kit hold rule|skill|mcp|plugin <名字> [--off]
+
+-- after
+skill	gerrit-workflow	A4A2590141F4EC96
+statusline	claude	{"type":"command","command":"powershell -NoProfile -ExecutionPolicy Bypass -File \x5C"@KIT@/windows/kit.ps1\x5C" statusline","padding":0}
+deny	mcp__gerrit__submit_change	1
+hook	SessionStart	{"hooks":[{"type":"command","command":"powershell -NoProfile -ExecutionPolicy Bypass -File \x5C"@KIT@/windows/kit.ps1\x5C" sync --hook","timeout":10}]}
+hook	UserPromptSubmit	{"hooks":[{"type":"command","command":"powershell -NoProfile -ExecutionPolicy Bypass -File \x5C"@KIT@/windows/kit.ps1\x5C" handoff-hook","timeout":5}]}
+hook	Stop	{"hooks":[{"type":"command","command":"powershell -NoProfile -ExecutionPolicy Bypass -File \x5C"@KIT@/windows/kit.ps1\x5C" task stopcheck --hook","timeout":10}]}
+hook	PreToolUse	{"matcher":"Bash","hooks":[{"type":"command","command":"powershell -NoProfile -ExecutionPolicy Bypass -File \x5C"@KIT@/windows/kit.ps1\x5C" task sendcheck --hook","timeout":10}]}
+hook	SubagentStop	{"hooks":[{"type":"command","command":"powershell -NoProfile -ExecutionPolicy Bypass -File \x5C"@KIT@/windows/kit.ps1\x5C" subagent-hook","timeout":10}]}
+ver	claude:skill:gerrit-workflow	6631dd84 <T> A4A2590141F4EC96
+ver	claude:rule:security	b03f0fb5 <T> =
+ver	claude:rule:coding-style	39ad4195 <T> =
+seen	rule:coding-style	1
+seen	rule:gerrit-flow	1
+seen	rule:security	1
+seen	skill:gerrit-review	1
+seen	mcp:gerrit	1
+seen	agent:gerrit	1
+seen	skill:gerrit-workflow	1
+
+
+@@gold same: hold: no machine.yaml 1512
+rc 1
+-- out
+
+-- err
+kit: 還沒設定：先打  kit init <網址或資料夾>
+
+-- after
+skill	gerrit-workflow	A4A2590141F4EC96
+statusline	claude	{"type":"command","command":"powershell -NoProfile -ExecutionPolicy Bypass -File \x5C"@KIT@/windows/kit.ps1\x5C" statusline","padding":0}
+deny	mcp__gerrit__submit_change	1
+hook	SessionStart	{"hooks":[{"type":"command","command":"powershell -NoProfile -ExecutionPolicy Bypass -File \x5C"@KIT@/windows/kit.ps1\x5C" sync --hook","timeout":10}]}
+hook	UserPromptSubmit	{"hooks":[{"type":"command","command":"powershell -NoProfile -ExecutionPolicy Bypass -File \x5C"@KIT@/windows/kit.ps1\x5C" handoff-hook","timeout":5}]}
+hook	Stop	{"hooks":[{"type":"command","command":"powershell -NoProfile -ExecutionPolicy Bypass -File \x5C"@KIT@/windows/kit.ps1\x5C" task stopcheck --hook","timeout":10}]}
+hook	PreToolUse	{"matcher":"Bash","hooks":[{"type":"command","command":"powershell -NoProfile -ExecutionPolicy Bypass -File \x5C"@KIT@/windows/kit.ps1\x5C" task sendcheck --hook","timeout":10}]}
+hook	SubagentStop	{"hooks":[{"type":"command","command":"powershell -NoProfile -ExecutionPolicy Bypass -File \x5C"@KIT@/windows/kit.ps1\x5C" subagent-hook","timeout":10}]}
+ver	claude:skill:gerrit-workflow	6631dd84 <T> A4A2590141F4EC96
+ver	claude:rule:security	b03f0fb5 <T> =
+ver	claude:rule:coding-style	39ad4195 <T> =
+seen	rule:coding-style	1
+seen	rule:gerrit-flow	1
+seen	rule:security	1
+seen	skill:gerrit-review	1
+seen	mcp:gerrit	1
+seen	agent:gerrit	1
+seen	skill:gerrit-workflow	1
+
+
+@@gold same: pending answer 做好了: a check past 10 s 259
+rc 1
+-- out
+
+-- err
+kit: 還沒好：檢查超過 10 秒沒跑完（題目留著，好了再按一次）
+
+-- after
+
+
+
+1765000000
+要你做：裝好它
+
+t8
+qa
+做好了
+	check	Start-Sleep 20
+	checkwhat	裝好了
+	checkres	fail	T	檢查超過 10 秒沒跑完
+|
+
+@@gold same: pending answer 做好了: a check that shows progress first: why is its last line, not PowerShell's CLIXML 388
+rc 1
+-- out
+{"error": {"code": "check-failed", "message": "還沒好：還沒裝（題目留著，好了再按一次）"}}
+
+-- err
+kit: 還沒好：還沒裝（題目留著，好了再按一次）
+
+-- after
+
+
+
+1765000000
+要你做：裝好它
+
+t8
+qa
+做好了
+	check	Write-Progress -Activity a -Status b; Write-Output "還沒裝"; exit 3
+	checkwhat	裝好了
+	checkres	fail	T	還沒裝
+|
+
+@@gold same: pending answer 做好了: the check passes 145
+rc 0
+-- out
+記下了你的回答：ck
+
+-- err
+kit: 沒送到 t8（回答已經記下了）：
+
+-- after
+gone|ck,要你做：裝好它,做好了
+
+@@gold same: pending answer 做好了: the check says why not 350
+rc 1
+-- out
+{"error": {"code": "check-failed", "message": "還沒好：還沒裝（題目留著，好了再按一次）"}}
+
+-- err
+kit: 還沒好：還沒裝（題目留著，好了再按一次）
+
+-- after
+
+
+
+1765000000
+要你做：裝好它
+
+t8
+qa
+做好了
+	check	Write-Output "還沒裝"; exit 3
+	checkwhat	裝好了
+	checkres	fail	T	還沒裝
+|
+
+@@gold same: status --json 558
+rc 0
+-- out
+{
+  "kit": "@VER@",
+  "api": "1.69",
+  "user": "@U@",
+  "at": T,
+  "self": null,
+  "approvals": null,
+  "pending": [],
+  "tasks": [],
+  "office": {"boss": "boss", "tab": null},
+  "channels": [],
+  "sources": [
+    {"name": "team", "source": "@T@\x5C\x5Cteam", "dir": "@T@\x5C\x5Cteam", "commit": null, "approved": null},
+    {"name": "third-party", "source": "@T@\x5C\x5Cthird-party", "dir": "@T@\x5C\x5Cthird-party", "commit": null, "approved": null}
+  ],
+  "answered": [],
+  "hold": null,
+  "relaunch": [],
+  "compact": []
+}
+
+-- err
+
+-- after
+
+
+@@gold same: status --json --fields sources,approvals 380
+rc 0
+-- out
+{
+  "kit": "@VER@",
+  "api": "1.69",
+  "user": "@U@",
+  "at": T,
+  "approvals": null,
+  "sources": [
+    {"name": "team", "source": "@T@\x5C\x5Cteam", "dir": "@T@\x5C\x5Cteam", "commit": null, "approved": null},
+    {"name": "third-party", "source": "@T@\x5C\x5Cthird-party", "dir": "@T@\x5C\x5Cthird-party", "commit": null, "approved": null}
+  ]
+}
+
+-- err
+
+-- after
+
+
+@@gold same: status --json --lite --fields self,tasks,pending 145
+rc 0
+-- out
+{
+  "kit": "@VER@",
+  "api": "1.69",
+  "user": "@U@",
+  "at": T,
+  "self": null,
+  "pending": [],
+  "tasks": []
+}
+
+-- err
+
+-- after
+
+
+@@gold same: status --json --with patrol 170
+rc 0
+-- out
+{
+  "kit": "@VER@",
+  "api": "1.69",
+  "user": "@U@",
+  "at": T,
+  "self": null,
+  "patrol": {"stuck": [], "unwired": [], "repeats": []}
+}
+
+-- err
+
+-- after
+
+
+@@gold same: status --since-hash: another 576
+rc 0
+-- out
+{
+  "kit": "@VER@",
+  "api": "1.69",
+  "user": "@U@",
+  "at": T,
+  "self": null,
+  "approvals": null,
+  "pending": [],
+  "tasks": [],
+  "office": {"boss": "boss", "tab": null},
+  "channels": [],
+  "sources": [
+    {"name": "team", "source": "@T@\x5C\x5Cteam", "dir": "@T@\x5C\x5Cteam", "commit": null, "approved": null},
+    {"name": "third-party", "source": "@T@\x5C\x5Cthird-party", "dir": "@T@\x5C\x5Cthird-party", "commit": null, "approved": null}
+  ],
+  "answered": [],
+  "hold": null,
+  "relaunch": [],
+  "compact": [],
+  "hash": "HASH"
+}
+
+-- err
+
+-- after
+
+
+@@gold same: status --since-hash: the same 62
+rc 0
+-- out
+{"same": true, "hash": "HASH"}
+
+-- err
+
+-- after
+
+
+@@gold same: status: approvals, changed after it was signed 767
+rc 0
+-- out
+{
+  "kit": "@VER@",
+  "api": "1.69",
+  "user": "@U@",
+  "at": T,
+  "self": null,
+  "approvals": {"serial": 8, "used": null, "valid": false},
+  "pending": [],
+  "tasks": [],
+  "office": {"boss": "boss", "tab": null},
+  "channels": [],
+  "sources": [
+    {"name": "team", "source": "@T@\x5C\x5Cteam", "dir": "@T@\x5C\x5Cteam", "commit": null, "approved": null},
+    {"name": "third-party", "source": "@T@\x5C\x5Cthird-party", "dir": "@T@\x5C\x5Cthird-party", "commit": null, "approved": null}
+  ],
+  "answered": [],
+  "hold": null,
+  "relaunch": [{"address": "home/t1", "tool": "claude", "what": "plugin x"}, {"address": "home/t4", "tool": "claude", "what": "no pid"}],
+  "compact": [{"address": "home/t1", "state": "queued", "at": T}]
+}
+
+-- err
+
+-- after
+
+
+@@gold same: status: approvals, no signature 767
+rc 0
+-- out
+{
+  "kit": "@VER@",
+  "api": "1.69",
+  "user": "@U@",
+  "at": T,
+  "self": null,
+  "approvals": {"serial": 7, "used": null, "valid": false},
+  "pending": [],
+  "tasks": [],
+  "office": {"boss": "boss", "tab": null},
+  "channels": [],
+  "sources": [
+    {"name": "team", "source": "@T@\x5C\x5Cteam", "dir": "@T@\x5C\x5Cteam", "commit": null, "approved": null},
+    {"name": "third-party", "source": "@T@\x5C\x5Cthird-party", "dir": "@T@\x5C\x5Cthird-party", "commit": null, "approved": null}
+  ],
+  "answered": [],
+  "hold": null,
+  "relaunch": [{"address": "home/t1", "tool": "claude", "what": "plugin x"}, {"address": "home/t4", "tool": "claude", "what": "no pid"}],
+  "compact": [{"address": "home/t1", "state": "queued", "at": T}]
+}
+
+-- err
+
+-- after
+
+
+@@gold same: status: approvals, signed 804
+rc 0
+-- out
+{
+  "kit": "@VER@",
+  "api": "1.69",
+  "user": "@U@",
+  "at": T,
+  "self": null,
+  "approvals": {"serial": 7, "used": null, "valid": true},
+  "pending": [],
+  "tasks": [],
+  "office": {"boss": "boss", "tab": null},
+  "channels": [],
+  "sources": [
+    {"name": "team", "source": "@T@\x5C\x5Cteam", "dir": "@T@\x5C\x5Cteam", "commit": null, "approved": "0123456789abcdef0123456789abcdef01234567"},
+    {"name": "third-party", "source": "@T@\x5C\x5Cthird-party", "dir": "@T@\x5C\x5Cthird-party", "commit": null, "approved": null}
+  ],
+  "answered": [],
+  "hold": null,
+  "relaunch": [{"address": "home/t1", "tool": "claude", "what": "plugin x"}, {"address": "home/t4", "tool": "claude", "what": "no pid"}],
+  "compact": [{"address": "home/t1", "state": "queued", "at": T}]
+}
+
+-- err
+
+-- after
+
+
+@@gold same: status: hold= all day 144
+rc 0
+-- out
+{
+  "kit": "@VER@",
+  "api": "1.69",
+  "user": "@U@",
+  "at": T,
+  "hold": "00:00-23:59 1-7",
+  "relaunch": []
+}
+
+-- err
+
+-- after
+
+
+@@gold same: status: hold= not read 133
+rc 0
+-- out
+{
+  "kit": "@VER@",
+  "api": "1.69",
+  "user": "@U@",
+  "at": T,
+  "hold": "soon",
+  "relaunch": []
+}
+
+-- err
+
+-- after
+
+
+@@gold same: status: relaunch, compact 318
+rc 0
+-- out
+{
+  "kit": "@VER@",
+  "api": "1.69",
+  "user": "@U@",
+  "at": T,
+  "hold": null,
+  "relaunch": [{"address": "home/t1", "tool": "claude", "what": "plugin x"}, {"address": "home/t4", "tool": "claude", "what": "no pid"}],
+  "compact": [{"address": "home/t1", "state": "queued", "at": T}]
+}
+
+-- err
+
+-- after
+
+
+@@gold same: usage: status 433
+rc 1
+-- out
+{"error": {"code": "usage", "message": "用法：kit status --json [--fields self,approvals,pending,tasks,office,channels,sources,answered,relaunch,compact] [--lite] [--since-hash 上次的 hash] [--with patrol,mine]"}}
+
+-- err
+kit: 用法：kit status --json [--fields self,approvals,pending,tasks,office,channels,sources,answered,relaunch,compact] [--lite] [--since-hash 上次的 hash] [--with patrol,mine]
+
+-- after
+
+
+@@gold same: usage: status --fields 135
+rc 1
+-- out
+{"error": {"code": "usage", "message": "--fields 後面要接區塊"}}
+
+-- err
+kit: --fields 後面要接區塊
+
+-- after
+
+
+@@gold same: usage: status --json --bogus 433
+rc 1
+-- out
+{"error": {"code": "usage", "message": "用法：kit status --json [--fields self,approvals,pending,tasks,office,channels,sources,answered,relaunch,compact] [--lite] [--since-hash 上次的 hash] [--with patrol,mine]"}}
+
+-- err
+kit: 用法：kit status --json [--fields self,approvals,pending,tasks,office,channels,sources,answered,relaunch,compact] [--lite] [--since-hash 上次的 hash] [--with patrol,mine]
+
+-- after
+
+
+@@gold same: usage: status --json --fields nope 355
+rc 1
+-- out
+{"error": {"code": "usage", "message": "--fields 沒有這一塊：nope（有 self、approvals、pending、tasks、office、channels、sources、answered、relaunch、compact）"}}
+
+-- err
+kit: --fields 沒有這一塊：nope（有 self、approvals、pending、tasks、office、channels、sources、answered、relaunch、compact）
+
+-- after
+
+
+@@gold same: usage: status --json --since-hash 213
+rc 1
+-- out
+{"error": {"code": "usage", "message": "--since-hash 後面要接上次的 hash（第一次給空字串）"}}
+
+-- err
+kit: --since-hash 後面要接上次的 hash（第一次給空字串）
+
+-- after
+
+
+@@gold same: usage: status --json --with 183
+rc 1
+-- out
+{"error": {"code": "usage", "message": "--with 後面要接 patrol、mine（用 , 隔開）"}}
+
+-- err
+kit: --with 後面要接 patrol、mine（用 , 隔開）
+
+-- after
+
+
+@@gold same: usage: status --json --with x 149
+rc 1
+-- out
+{"error": {"code": "usage", "message": "--with 只能是 patrol、mine：x"}}
+
+-- err
+kit: --with 只能是 patrol、mine：x
+
+-- after
+
+

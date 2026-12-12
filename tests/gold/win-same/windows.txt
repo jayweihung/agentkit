@@ -1,0 +1,874 @@
+@@gold same bytes, redirected: agent: no such agent 88
+rc 1
+-- out
+
+-- err
+kit: 找不到 agent nope（打 kit list 看有哪些）
+
+-- after
+
+
+@@gold same bytes, redirected: check a folder with problems 201
+rc 1
+-- out
+
+-- err
+kit check: skills/b1/SKILL.md: 開頭要有 --- 包起來的 name、description
+kit check: rules/r.md:1: 網址 evil.example 不在 content_hosts
+kit check：2 個問題
+
+-- after
+
+
+@@gold same bytes, redirected: check a folder without problems 70
+rc 0
+-- out
+kit check：沒問題（1 個來源）
+
+-- err
+
+-- after
+
+
+@@gold same bytes, redirected: describe --todo 125
+rc 0
+-- out
+skill:gerrit-review	review a change
+agent:gerrit	Gerrit helper
+skill:gerrit-workflow	upstream
+
+-- err
+
+-- after
+
+
+@@gold same bytes, redirected: push --status 53
+rc 0
+-- out
+沒有送出的紀錄
+
+-- err
+
+-- after
+
+
+@@gold same bytes, redirected: tab resume: --json no such tab (its JSON on stdout, the words on stderr, each in its order) 216
+rc 1
+-- out
+{"error": {"code": "no_tab", "message": "沒有分頁 t77（kit open --tab 開過、還沒清掉的才有）"}}
+
+-- err
+kit: 沒有分頁 t77（kit open --tab 開過、還沒清掉的才有）
+
+-- after
+
+
+@@gold same: agent add skill (written) 389
+rc 0
+-- out
+agent gerrit：加上 skill:gerrit-workflow（改了 @T@\x5Cteam\x5Cagents\x5Cgerrit.md，還沒送出：打  kit push --to team）
+
+-- err
+
+-- after
+---
+name: gerrit
+description: Gerrit helper
+rules:  [gerrit-flow]
+skills: [gerrit-review, gerrit-workflow]
+mcp:    [gerrit]
+tools:
+  only: [Read, Grep, Glob]
+  deny: [mcp__gerrit__submit_change]
+---
+You are the Gerrit helper.
+
+
+@@gold same: agent add skill: none in the sources 294
+rc 1
+-- out
+
+-- err
+kit: 找不到 skill:nope（kit 的來源裡沒有）
+
+-- after
+---
+name: gerrit
+description: Gerrit helper
+rules:  [gerrit-flow]
+skills: [gerrit-review]
+mcp:    [gerrit]
+tools:
+  only: [Read, Grep, Glob]
+  deny: [mcp__gerrit__submit_change]
+---
+You are the Gerrit helper.
+
+
+@@gold same: agent add skill: one it has 283
+rc 0
+-- out
+agent gerrit 已經有 skill:gerrit-review
+
+-- err
+
+-- after
+---
+name: gerrit
+description: Gerrit helper
+rules:  [gerrit-flow]
+skills: [gerrit-review]
+mcp:    [gerrit]
+tools:
+  only: [Read, Grep, Glob]
+  deny: [mcp__gerrit__submit_change]
+---
+You are the Gerrit helper.
+
+
+@@gold same: agent add: a bad kind 289
+rc 1
+-- out
+
+-- err
+kit: 種類只能是 rule、skill、mcp、plugin
+
+-- after
+---
+name: gerrit
+description: Gerrit helper
+rules:  [gerrit-flow]
+skills: [gerrit-review]
+mcp:    [gerrit]
+tools:
+  only: [Read, Grep, Glob]
+  deny: [mcp__gerrit__submit_change]
+---
+You are the Gerrit helper.
+
+
+@@gold same: agent delete (git rm or not) 132
+rc 0
+-- out
+agent gerrit：刪掉了 @T@\x5Cteam\x5Cagents\x5Cgerrit.md（還沒送出過，git 裡沒有）
+
+-- err
+
+-- after
+gone
+
+@@gold same: agent delete: bad name 295
+rc 1
+-- out
+
+-- err
+kit: 名字只能用小寫英文、數字和 -：Bad_N
+
+-- after
+---
+name: gerrit
+description: Gerrit helper
+rules:  [gerrit-flow]
+skills: [gerrit-review]
+mcp:    [gerrit]
+tools:
+  only: [Read, Grep, Glob]
+  deny: [mcp__gerrit__submit_change]
+---
+You are the Gerrit helper.
+
+
+@@gold same: agent rm skill 357
+rc 0
+-- out
+agent gerrit：拿掉 skill:gerrit-review（改了 @T@\x5Cteam\x5Cagents\x5Cgerrit.md，還沒送出：打  kit push --to team）
+
+-- err
+
+-- after
+---
+name: gerrit
+description: Gerrit helper
+rules:  [gerrit-flow]
+skills: []
+mcp:    [gerrit]
+tools:
+  only: [Read, Grep, Glob]
+  deny: [mcp__gerrit__submit_change]
+---
+You are the Gerrit helper.
+
+
+@@gold same: agent rm skill: one it has not 280
+rc 0
+-- out
+agent gerrit 本來就沒有 skill:nope
+
+-- err
+
+-- after
+---
+name: gerrit
+description: Gerrit helper
+rules:  [gerrit-flow]
+skills: [gerrit-review]
+mcp:    [gerrit]
+tools:
+  only: [Read, Grep, Glob]
+  deny: [mcp__gerrit__submit_change]
+---
+You are the Gerrit helper.
+
+
+@@gold same: agent: no header 108
+rc 1
+-- out
+
+-- err
+kit: @T@\x5Cteam\x5Cagents\x5Cgerrit.md 沒有開頭的 --- 區塊
+
+-- after
+just text
+
+
+@@gold same: agent: no such agent 297
+rc 1
+-- out
+
+-- err
+kit: 找不到 agent nope（打 kit list 看有哪些）
+
+-- after
+---
+name: gerrit
+description: Gerrit helper
+rules:  [gerrit-flow]
+skills: [gerrit-review]
+mcp:    [gerrit]
+tools:
+  only: [Read, Grep, Glob]
+  deny: [mcp__gerrit__submit_change]
+---
+You are the Gerrit helper.
+
+
+@@gold same: agent: usage 339
+rc 1
+-- out
+
+-- err
+kit: 用法：kit agent <名字> add|rm rule|skill|mcp|plugin <東西> | kit agent <名字> delete
+
+-- after
+---
+name: gerrit
+description: Gerrit helper
+rules:  [gerrit-flow]
+skills: [gerrit-review]
+mcp:    [gerrit]
+tools:
+  only: [Read, Grep, Glob]
+  deny: [mcp__gerrit__submit_change]
+---
+You are the Gerrit helper.
+
+
+@@gold same: channel say --file: a folder 75
+rc 1
+-- out
+
+-- err
+kit: 沒有這個檔（或讀不了）：ck
+
+-- after
+
+
+@@gold same: channel say --file: missing 83
+rc 1
+-- out
+
+-- err
+kit: 沒有這個檔（或讀不了）：nofile.txt
+
+-- after
+
+
+@@gold same: check (here) 1278
+rc 1
+-- out
+
+-- err
+kit check: 名字重複：skill:gerrit-review 在 @T@\x5Cck @T@\x5Cteam
+kit check: skills/a1/SKILL.md: 開頭要有 --- 包起來的 name、description
+kit check: skills/a2/SKILL.md: name 要寫 a2
+kit check: agents/bot.md: 找不到 skill:nope
+kit check: rules/empty.md: 是空的
+kit check: mcp/Bad_N.yaml: 名字只能用小寫英文、數字和 -
+kit check: mcp/Bad_N.yaml: type 只能是 stdio、http 或 sse
+kit check: mcp/m.yaml: MCP 只能從公司允許的套件來源裝，不能用 git+https://gitea.example/x.git 這種寫法
+kit check: mcp/m2.yaml: MCP 只能從公司允許的套件來源裝：pypi.corp.example 不在 allowed_hosts 或 content_hosts
+kit check: mcp/m3.yaml: env.API_TOKEN 看起來是密碼或 token，不能寫在來源裡：改成 ${API_TOKEN}，值放在每台電腦自己的環境變數
+kit check: kit.yaml: 找不到 rule:nope
+kit check: .gitmodules: 不能用 git submodule
+kit check: skills/a2/bin.dat: 只能放文字檔
+kit check: skills/a2/SKILL.md:5: 網址 evil.example 不在 content_hosts
+kit check: rules/pw.md:1: 有不該公開的字
+kit check: rules/pw.md:2: 網址 other.example 不在 content_hosts
+kit check: mcp/m2.yaml:2: 網址 pypi.corp.example 不在 content_hosts
+kit check：17 個問題
+
+-- after
+
+
+@@gold same: check DIR --ci 1278
+rc 1
+-- out
+
+-- err
+kit check: 名字重複：skill:gerrit-review 在 @T@\x5Cck @T@\x5Cteam
+kit check: skills/a1/SKILL.md: 開頭要有 --- 包起來的 name、description
+kit check: skills/a2/SKILL.md: name 要寫 a2
+kit check: agents/bot.md: 找不到 skill:nope
+kit check: rules/empty.md: 是空的
+kit check: mcp/Bad_N.yaml: 名字只能用小寫英文、數字和 -
+kit check: mcp/Bad_N.yaml: type 只能是 stdio、http 或 sse
+kit check: mcp/m.yaml: MCP 只能從公司允許的套件來源裝，不能用 git+https://gitea.example/x.git 這種寫法
+kit check: mcp/m2.yaml: MCP 只能從公司允許的套件來源裝：pypi.corp.example 不在 allowed_hosts 或 content_hosts
+kit check: mcp/m3.yaml: env.API_TOKEN 看起來是密碼或 token，不能寫在來源裡：改成 ${API_TOKEN}，值放在每台電腦自己的環境變數
+kit check: kit.yaml: 找不到 rule:nope
+kit check: .gitmodules: 不能用 git submodule
+kit check: skills/a2/bin.dat: 只能放文字檔
+kit check: skills/a2/SKILL.md:5: 網址 evil.example 不在 content_hosts
+kit check: rules/pw.md:1: 有不該公開的字
+kit check: rules/pw.md:2: 網址 other.example 不在 content_hosts
+kit check: mcp/m2.yaml:2: 網址 pypi.corp.example 不在 content_hosts
+kit check：17 個問題
+
+-- after
+
+
+@@gold same: check DIR, many problems 1278
+rc 1
+-- out
+
+-- err
+kit check: 名字重複：skill:gerrit-review 在 @T@\x5Cck @T@\x5Cteam
+kit check: skills/a1/SKILL.md: 開頭要有 --- 包起來的 name、description
+kit check: skills/a2/SKILL.md: name 要寫 a2
+kit check: agents/bot.md: 找不到 skill:nope
+kit check: rules/empty.md: 是空的
+kit check: mcp/Bad_N.yaml: 名字只能用小寫英文、數字和 -
+kit check: mcp/Bad_N.yaml: type 只能是 stdio、http 或 sse
+kit check: mcp/m.yaml: MCP 只能從公司允許的套件來源裝，不能用 git+https://gitea.example/x.git 這種寫法
+kit check: mcp/m2.yaml: MCP 只能從公司允許的套件來源裝：pypi.corp.example 不在 allowed_hosts 或 content_hosts
+kit check: mcp/m3.yaml: env.API_TOKEN 看起來是密碼或 token，不能寫在來源裡：改成 ${API_TOKEN}，值放在每台電腦自己的環境變數
+kit check: kit.yaml: 找不到 rule:nope
+kit check: .gitmodules: 不能用 git submodule
+kit check: skills/a2/bin.dat: 只能放文字檔
+kit check: skills/a2/SKILL.md:5: 網址 evil.example 不在 content_hosts
+kit check: rules/pw.md:1: 有不該公開的字
+kit check: rules/pw.md:2: 網址 other.example 不在 content_hosts
+kit check: mcp/m2.yaml:2: 網址 pypi.corp.example 不在 content_hosts
+kit check：17 個問題
+
+-- after
+
+
+@@gold same: check a missing folder 97
+rc 1
+-- out
+
+-- err
+kit check: 找不到資料夾 @T@\x5Cnope
+kit check：1 個問題
+
+-- after
+
+
+@@gold same: check a relative folder 88
+rc 1
+-- out
+
+-- err
+kit check: 找不到資料夾 ck
+kit check：1 個問題
+
+-- after
+
+
+@@gold same: check a relative folder (from its parent) 1278
+rc 1
+-- out
+
+-- err
+kit check: 名字重複：skill:gerrit-review 在 @T@\x5Cck @T@\x5Cteam
+kit check: skills/a1/SKILL.md: 開頭要有 --- 包起來的 name、description
+kit check: skills/a2/SKILL.md: name 要寫 a2
+kit check: agents/bot.md: 找不到 skill:nope
+kit check: rules/empty.md: 是空的
+kit check: mcp/Bad_N.yaml: 名字只能用小寫英文、數字和 -
+kit check: mcp/Bad_N.yaml: type 只能是 stdio、http 或 sse
+kit check: mcp/m.yaml: MCP 只能從公司允許的套件來源裝，不能用 git+https://gitea.example/x.git 這種寫法
+kit check: mcp/m2.yaml: MCP 只能從公司允許的套件來源裝：pypi.corp.example 不在 allowed_hosts 或 content_hosts
+kit check: mcp/m3.yaml: env.API_TOKEN 看起來是密碼或 token，不能寫在來源裡：改成 ${API_TOKEN}，值放在每台電腦自己的環境變數
+kit check: kit.yaml: 找不到 rule:nope
+kit check: .gitmodules: 不能用 git submodule
+kit check: skills/a2/bin.dat: 只能放文字檔
+kit check: skills/a2/SKILL.md:5: 網址 evil.example 不在 content_hosts
+kit check: rules/pw.md:1: 有不該公開的字
+kit check: rules/pw.md:2: 網址 other.example 不在 content_hosts
+kit check: mcp/m2.yaml:2: 網址 pypi.corp.example 不在 content_hosts
+kit check：17 個問題
+
+-- after
+
+
+@@gold same: check, the sources 181
+rc 1
+-- out
+
+-- err
+kit check: mcp/gerrit.yaml: MCP 只能從公司允許的套件來源裝：pypi.example 不在 allowed_hosts 或 content_hosts
+kit check：1 個問題
+
+-- after
+
+
+@@gold same: describe (written) 276
+rc 0
+-- out
+已寫好 skill:gerrit-workflow 的中文說明（@T@\x5Cthird-party\x5Cdescriptions-zh.txt；只給面板看，agent 還是讀原本的說明）。要給別台用：kit push --to third-party
+
+-- err
+
+-- after
+skill:gerrit-workflow	2a767e25cb57	上游 的 說明
+
+
+@@gold same: describe --todo 125
+rc 0
+-- out
+skill:gerrit-review	review a change
+agent:gerrit	Gerrit helper
+skill:gerrit-workflow	upstream
+
+-- err
+
+-- after
+
+
+@@gold same: describe --todo --json 196
+rc 1
+-- out
+
+-- err
+kit: 用法：kit describe --todo（還沒有中文說明的，一行一個：種類:名字 TAB 原本的說明）；kit describe <種類> <名字> "<中文說明>"
+
+-- after
+
+
+@@gold same: describe: no text 196
+rc 1
+-- out
+
+-- err
+kit: 用法：kit describe --todo（還沒有中文說明的，一行一個：種類:名字 TAB 原本的說明）；kit describe <種類> <名字> "<中文說明>"
+
+-- after
+
+
+@@gold same: describe: none 85
+rc 1
+-- out
+
+-- err
+kit: 找不到 skill:nope（kit 的來源裡沒有）
+
+-- after
+
+
+@@gold same: describe: usage 196
+rc 1
+-- out
+
+-- err
+kit: 用法：kit describe --todo（還沒有中文說明的，一行一個：種類:名字 TAB 原本的說明）；kit describe <種類> <名字> "<中文說明>"
+
+-- after
+
+
+@@gold same: new --from 333
+rc 0
+-- out
+已從 @T@\x5Cfr 帶進 skills/zz/SKILL.md（在 nw）
+記得刪掉暫存的資料夾：@T@\x5Cfr
+
+-- err
+kit: 跳過 1 個檔案（只帶 .md、scripts/；不帶 LICENSE、README、.git）
+
+-- after
+kit.yaml name: nw
+
+skills/zz/SKILL.md ---
+name: zz
+description: from
+---
+run scripts/a.sh
+
+skills/zz/scripts/a.sh echo
+
+
+
+@@gold same: new --from (relative) 331
+rc 0
+-- out
+已從 ..\x5Cfr 帶進 skills/zz/SKILL.md（在 nw）
+記得刪掉暫存的資料夾：..\x5Cfr
+
+-- err
+kit: 跳過 1 個檔案（只帶 .md、scripts/；不帶 LICENSE、README、.git）
+
+-- after
+kit.yaml name: nw
+
+skills/zz/SKILL.md ---
+name: zz
+description: from
+---
+run scripts/a.sh
+
+skills/zz/scripts/a.sh echo
+
+
+
+@@gold same: new --from: a file for a rule 167
+rc 0
+-- out
+已從 @T@\x5Cr.md 帶進 rules/zz.md（在 nw）
+記得刪掉暫存的資料夾：@T@\x5Cr.md
+
+-- err
+
+-- after
+kit.yaml name: nw
+
+rules/zz.md # r
+rule
+
+
+
+@@gold same: new --from: missing 77
+rc 1
+-- out
+
+-- err
+kit: 找不到 @T@\x5Cnofr
+
+-- after
+kit.yaml name: nw
+
+
+
+@@gold same: new --to nowhere 114
+rc 1
+-- out
+
+-- err
+kit: 找不到 --to nowhere（要是來源名字或資料夾）
+
+-- after
+kit.yaml name: nw
+
+
+
+@@gold same: new --to team (a source) 100
+rc 1
+-- out
+
+-- err
+kit: team 已經有 skill:gerrit-review（要更新用 kit update）
+
+-- after
+
+
+@@gold same: new agent 318
+rc 0
+-- out
+已建立 agents/zz.md（在 nw），打開它寫內容
+
+-- err
+
+-- after
+agents/zz.md ---
+name: zz
+description: （這個 agent 做什麼）
+rules: []
+skills: []
+mcp: []
+plugins: []
+# tools:
+#   only: [Read, Grep, Glob]
+#   deny: []
+---
+（在這裡寫 agent 的角色和做法。）
+
+kit.yaml name: nw
+
+
+
+@@gold same: new mcp 846
+rc 0
+-- out
+已建立 mcp/zz.yaml（在 nw），打開它寫內容
+
+-- err
+
+-- after
+kit.yaml name: nw
+
+mcp/zz.yaml # 一個 MCP server。兩種寫法選一種，另一種刪掉。
+# 密碼、token 不要寫在這裡：寫成 ${變數名}，值放在每台電腦自己的環境變數。
+# 別人給的設定（JSON、claude mcp add …）：存成檔案，用  kit new mcp --config 檔案  帶進來比較快。
+
+description: （這個 MCP 做什麼：Kit 面板會顯示這一行）
+
+# 1. 在這台電腦跑一個程式：
+command: （啟動 MCP server 的程式，例如 npx 或 uvx）
+args: []
+# env:
+#   API_TOKEN: ${API_TOKEN}
+
+# 2. 連到一個網址（把上面的 command、args、env 刪掉，打開下面幾行）：
+# type: http          # 或 sse
+# url: https://mcp.example.com/mcp
+# headers:
+#   Authorization: Bearer ${API_TOKEN}
+
+
+
+@@gold same: new rule 167
+rc 0
+-- out
+已建立 rules/zz.md（在 nw），打開它寫內容
+
+-- err
+
+-- after
+kit.yaml name: nw
+
+rules/zz.md # zz
+
+（在這裡寫規則，一條一行。）
+
+
+
+@@gold same: new skill 237
+rc 0
+-- out
+已建立 skills/zz/SKILL.md（在 nw），打開它寫內容
+
+-- err
+
+-- after
+kit.yaml name: nw
+
+skills/zz/SKILL.md ---
+name: zz
+description: （什麼時候用這個 skill，一句話）
+---
+
+（在這裡寫步驟。）
+
+
+
+@@gold same: new: a name a source has 168
+rc 1
+-- out
+
+-- err
+kit: 名字重複：別的來源已經有 skill:gerrit-review（@T@\x5Cteam\x5Cskills\x5Cgerrit-review\x5CSKILL.md）
+
+-- after
+kit.yaml name: nw
+
+
+
+@@gold same: new: bad name 105
+rc 1
+-- out
+
+-- err
+kit: 名字只能用小寫英文、數字和 -：Bad_N
+
+-- after
+kit.yaml name: nw
+
+
+
+@@gold same: new: usage 141
+rc 1
+-- out
+
+-- err
+kit: 用法：kit new rule|skill|mcp|agent <名字> [--from 本機資料夾] [--to 來源]
+
+-- after
+kit.yaml name: nw
+
+
+
+@@gold same: push --auto --bg --json 72
+rc 0
+-- out
+{"throttled": false, "sources": []}
+
+-- err
+
+-- after
+== T
+
+
+@@gold same: push --auto --bg: a log past 100 kB goes to auto.log.old 77
+rc 0
+-- out
+
+-- err
+
+-- after
+== T
+kit push --auto：沒有要送的
+|100001
+
+@@gold same: push --auto --bg: auto.log 70
+rc 0
+-- out
+
+-- err
+
+-- after
+== T
+kit push --auto：沒有要送的
+
+
+@@gold same: push --auto --bg: throttled, in auto.log 115
+rc 0
+-- out
+
+-- err
+
+-- after
+== T
+kit push --auto：10 分鐘內跑過了，這次不跑（加 --force 就跑）
+
+
+@@gold same: push --bg 169
+rc 1
+-- out
+
+-- err
+kit: 用法：kit push [--to 來源] [--dry-run] [--json] | kit push --status [--to 來源] [--json] | kit push --auto [--force] [--json]
+
+-- after
+
+
+@@gold same: push --status --bg 169
+rc 1
+-- out
+
+-- err
+kit: 用法：kit push [--to 來源] [--dry-run] [--json] | kit push --status [--to 來源] [--json] | kit push --auto [--force] [--json]
+
+-- after
+
+
+@@gold same: push --status --json: none 46
+rc 0
+-- out
+{"pushes": []}
+
+-- err
+
+-- after
+
+
+@@gold same: push --status --to a folder 53
+rc 0
+-- out
+沒有送出的紀錄
+
+-- err
+
+-- after
+
+
+@@gold same: push --status --to a folder\ 53
+rc 0
+-- out
+沒有送出的紀錄
+
+-- err
+
+-- after
+
+
+@@gold same: push --status: none 53
+rc 0
+-- out
+沒有送出的紀錄
+
+-- err
+
+-- after
+
+
+@@gold same: push --to nowhere 95
+rc 1
+-- out
+
+-- err
+kit: 找不到 --to nowhere（要是來源名字或資料夾）
+
+-- after
+
+
+@@gold same: tab resume: --json no such tab 216
+rc 1
+-- out
+{"error": {"code": "no_tab", "message": "沒有分頁 t77（kit open --tab 開過、還沒清掉的才有）"}}
+
+-- err
+kit: 沒有分頁 t77（kit open --tab 開過、還沒清掉的才有）
+
+-- after
+
+
+@@gold same: tab resume: far 129
+rc 1
+-- out
+
+-- err
+kit: kit tab resume 只接這台的分頁：到那台跑（hc exec --on m -- kit tab resume t1）
+
+-- after
+
+
+@@gold same: tab resume: no such tab 104
+rc 1
+-- out
+
+-- err
+kit: 沒有分頁 t77（kit open --tab 開過、還沒清掉的才有）
+
+-- after
+
+
+@@gold same: tab resume: usage 78
+rc 1
+-- out
+
+-- err
+kit: 用法：kit tab resume <分頁> [--json]
+
+-- after
+
+

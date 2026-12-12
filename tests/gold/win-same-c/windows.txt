@@ -1,0 +1,643 @@
+@@gold same: list 348
+rc 0
+-- out
+*  rule:coding-style
+   rule:gerrit-flow
+ N rule:headed
+R  rule:security
+*  skill:gerrit-review
+ N skill:quote
+*  mcp:gerrit
+   agent:gerrit
+ N plugin:pl
+*  skill:gerrit-workflow
+   mcp:gerrit 每次啟動時下載 它的套件
+
+* 在用   R 團隊必備   N 新的   agent 用  kit run <名字>  開
+寫到：Claude
+
+-- err
+
+-- after
+
+
+@@gold same: list --json 5909
+rc 0
+-- out
+{
+  "kit": "@VER@",
+  "sources": [
+    {"name": "team", "source": "@T@\x5C\x5Cteam", "dir": "@T@\x5C\x5Cteam", "push": "pr", "changed": [], "dirty_since": null},
+    {"name": "third-party", "source": "@T@\x5C\x5Cthird-party", "dir": "@T@\x5C\x5Cthird-party", "push": "pr", "changed": [], "dirty_since": null}
+  ],
+  "tools": ["claude"],
+  "claude_mcp": "config",
+  "items": [
+    {"kind": "rule", "name": "coding-style", "status": "used", "new": false, "changed": false, "source": "team", "description": "", "path": "@T@\x5C\x5Cteam\x5C\x5Crules\x5C\x5Ccoding-style.md", "version": {"id": "39ad4195", "date": null, "n": null, "commit": null, "message": null, "dirty": false}, "upstream": null, "installed": {"claude": {"id": "39ad4195", "at": <T>}, "codex": null, "omp": null}, "held": null},
+    {"kind": "rule", "name": "gerrit-flow", "status": "unused", "new": false, "changed": false, "source": "team", "description": "", "path": "@T@\x5C\x5Cteam\x5C\x5Crules\x5C\x5Cgerrit-flow.md", "version": {"id": "a95d0225", "date": null, "n": null, "commit": null, "message": null, "dirty": false}, "upstream": null, "installed": {"claude": null, "codex": null, "omp": null}, "held": null},
+    {"kind": "rule", "name": "headed", "status": "unused", "new": true, "changed": false, "source": "team", "description": "標題 one", "path": "@T@\x5C\x5Cteam\x5C\x5Crules\x5C\x5Cheaded.md", "version": {"id": "8cbc6397", "date": null, "n": null, "commit": null, "message": null, "dirty": false}, "upstream": null, "installed": {"claude": null, "codex": null, "omp": null}, "held": null},
+    {"kind": "rule", "name": "security", "status": "required", "new": false, "changed": false, "source": "team", "description": "", "path": "@T@\x5C\x5Cteam\x5C\x5Crules\x5C\x5Csecurity.md", "version": {"id": "b03f0fb5", "date": null, "n": null, "commit": null, "message": null, "dirty": false}, "upstream": null, "installed": {"claude": {"id": "b03f0fb5", "at": <T>}, "codex": null, "omp": null}, "held": null},
+    {"kind": "skill", "name": "gerrit-review", "status": "used", "new": false, "changed": false, "source": "team", "description": "review a change", "path": "@T@\x5C\x5Cteam\x5C\x5Cskills\x5C\x5Cgerrit-review\x5C\x5CSKILL.md", "needs": [], "version": {"id": "513f35bd", "date": null, "n": null, "commit": null, "message": null, "dirty": false}, "upstream": null, "installed": {"claude": {"id": "513f35bd", "at": <T>}, "codex": null, "omp": null}, "held": null},
+    {"kind": "skill", "name": "quote", "status": "unused", "new": true, "changed": false, "source": "team", "description": "中文 \x5C"引號\x5C" \x5C\x5C 和\x5Cttab", "path": "@T@\x5C\x5Cteam\x5C\x5Cskills\x5C\x5Cquote\x5C\x5CSKILL.md", "needs": [{"tool": "node", "title": "Node.js", "min": "20.1", "have": "26.13.1", "ok": true, "install": ""}, {"tool": "python", "title": "Python 3", "min": "", "have": "", "ok": false, "install": "winget install --id Python.Python.3.12 -e --scope user --accept-source-agreements --accept-package-agreements"}], "packages": [{"kind": "npm", "ok": false, "had": false, "install": "npm install --ignore-scripts --omit=dev --no-audit --no-fund", "bad": ""}, {"kind": "pip", "ok": false, "had": false, "install": "", "bad": "2: git+https://x/y"}], "version": {"id": "9f54f1f6", "date": null, "n": null, "commit": null, "message": null, "dirty": false}, "upstream": null, "installed": {"claude": null, "codex": null, "omp": null}, "held": null},
+    {"kind": "mcp", "name": "gerrit", "status": "used", "new": false, "changed": false, "source": "team", "description": "", "path": "@T@\x5C\x5Cteam\x5C\x5Cmcp\x5C\x5Cgerrit.yaml", "type": "stdio", "vars": [{"name": "HOME", "set": true}], "needs": [{"tool": "uv", "title": "uv", "min": "", "have": "", "ok": false, "install": ""}], "packages": [{"kind": "pip", "package": "", "version": "", "ok": false, "had": false, "install": "", "bad": "uvx 的 --index-url kit 不幫它裝（照樣在啟動時下載）"}], "version": {"id": "0685dc37", "date": null, "n": null, "commit": null, "message": null, "dirty": false}, "upstream": null, "installed": {"claude": {"id": "0685dc37", "at": <T>}, "codex": null, "omp": null}, "held": null},
+    {"kind": "agent", "name": "gerrit", "status": "agent", "new": false, "changed": false, "source": "team", "description": "Gerrit helper", "path": "@T@\x5C\x5Cteam\x5C\x5Cagents\x5C\x5Cgerrit.md", "version": {"id": "5254c1b6", "date": null, "n": null, "commit": null, "message": null, "dirty": false}, "upstream": null, "installed": {"claude": null, "codex": null, "omp": null}, "held": null},
+    {"kind": "plugin", "name": "pl", "status": "unused", "new": true, "changed": false, "source": "team", "description": "a \x5C"plugin\x5C" é", "path": "@T@\x5C\x5Cteam\x5C\x5Cplugins\x5C\x5Cpl\x5C\x5C.claude-plugin\x5C\x5Cplugin.json", "needs": [{"tool": "node", "title": "Node.js", "min": "", "have": "26.13.1", "ok": true, "install": ""}], "parts": {"skills": ["s1"], "commands": ["c1"], "agents": [], "mcp": ["m1", "m2"], "hooks": true}, "version": {"id": "1a6fdada", "date": null, "n": null, "commit": null, "message": null, "dirty": false}, "upstream": null, "installed": {"claude": null, "codex": null, "omp": null}, "held": null},
+    {"kind": "skill", "name": "gerrit-workflow", "status": "used", "new": false, "changed": false, "source": "third-party", "description": "upstream", "path": "@T@\x5C\x5Cthird-party\x5C\x5Cskills\x5C\x5Cgerrit-workflow\x5C\x5CSKILL.md", "needs": [], "version": {"id": "6631dd84", "date": null, "n": null, "commit": null, "message": null, "dirty": false}, "upstream": null, "installed": {"claude": {"id": "6631dd84", "at": <T>}, "codex": null, "omp": null}, "held": null}
+  ],
+  "blocked": [
+    {"kind": "skill", "name": "my-own", "tool": "claude", "path": "@T@\x5C\x5Chome\x5C\x5C.claude\x5C\x5Cskills\x5C\x5Cmy-own", "scope": "account"}
+  ],
+  "kit_version_wanted": ""
+}
+
+-- err
+
+-- after
+
+
+@@gold same: list --json (git source, a change) 6018
+rc 0
+-- out
+{
+  "kit": "@VER@",
+  "sources": [
+    {"name": "team", "source": "@T@\x5C\x5Cteam", "dir": "@T@\x5C\x5Cteam", "push": "pr", "changed": ["rules/headed.md"], "dirty_since": <T>},
+    {"name": "third-party", "source": "@T@\x5C\x5Cthird-party", "dir": "@T@\x5C\x5Cthird-party", "push": "pr", "changed": [], "dirty_since": null}
+  ],
+  "tools": ["claude"],
+  "claude_mcp": "config",
+  "items": [
+    {"kind": "rule", "name": "coding-style", "status": "used", "new": false, "changed": false, "source": "team", "description": "", "path": "@T@\x5C\x5Cteam\x5C\x5Crules\x5C\x5Ccoding-style.md", "version": {"id": "39ad4195", "date": "2026-12-01", "n": 1, "commit": "<init>", "message": "init", "dirty": false}, "upstream": null, "installed": {"claude": {"id": "39ad4195", "at": <T>}, "codex": null, "omp": null}, "held": null},
+    {"kind": "rule", "name": "gerrit-flow", "status": "unused", "new": false, "changed": false, "source": "team", "description": "", "path": "@T@\x5C\x5Cteam\x5C\x5Crules\x5C\x5Cgerrit-flow.md", "version": {"id": "a95d0225", "date": "2026-12-01", "n": 1, "commit": "<init>", "message": "init", "dirty": false}, "upstream": null, "installed": {"claude": null, "codex": null, "omp": null}, "held": null},
+    {"kind": "rule", "name": "headed", "status": "unused", "new": true, "changed": true, "source": "team", "description": "標題 two", "path": "@T@\x5C\x5Cteam\x5C\x5Crules\x5C\x5Cheaded.md", "version": {"id": "cc39d748", "date": "2026-12-01", "n": 1, "commit": null, "message": "init", "dirty": true}, "upstream": null, "installed": {"claude": null, "codex": null, "omp": null}, "held": null},
+    {"kind": "rule", "name": "security", "status": "required", "new": false, "changed": false, "source": "team", "description": "", "path": "@T@\x5C\x5Cteam\x5C\x5Crules\x5C\x5Csecurity.md", "version": {"id": "b03f0fb5", "date": "2026-12-01", "n": 1, "commit": "<init>", "message": "init", "dirty": false}, "upstream": null, "installed": {"claude": {"id": "b03f0fb5", "at": <T>}, "codex": null, "omp": null}, "held": null},
+    {"kind": "skill", "name": "gerrit-review", "status": "used", "new": false, "changed": false, "source": "team", "description": "review a change", "path": "@T@\x5C\x5Cteam\x5C\x5Cskills\x5C\x5Cgerrit-review\x5C\x5CSKILL.md", "needs": [], "version": {"id": "513f35bd", "date": "2026-12-01", "n": 1, "commit": "<init>", "message": "init", "dirty": false}, "upstream": null, "installed": {"claude": {"id": "513f35bd", "at": <T>}, "codex": null, "omp": null}, "held": null},
+    {"kind": "skill", "name": "quote", "status": "unused", "new": true, "changed": false, "source": "team", "description": "中文 \x5C"引號\x5C" \x5C\x5C 和\x5Cttab", "path": "@T@\x5C\x5Cteam\x5C\x5Cskills\x5C\x5Cquote\x5C\x5CSKILL.md", "needs": [{"tool": "node", "title": "Node.js", "min": "20.1", "have": "26.13.1", "ok": true, "install": ""}, {"tool": "python", "title": "Python 3", "min": "", "have": "", "ok": false, "install": "winget install --id Python.Python.3.12 -e --scope user --accept-source-agreements --accept-package-agreements"}], "packages": [{"kind": "npm", "ok": false, "had": false, "install": "npm install --ignore-scripts --omit=dev --no-audit --no-fund", "bad": ""}, {"kind": "pip", "ok": false, "had": false, "install": "", "bad": "2: git+https://x/y"}], "version": {"id": "9f54f1f6", "date": "2026-12-01", "n": 1, "commit": "<init>", "message": "init", "dirty": false}, "upstream": null, "installed": {"claude": null, "codex": null, "omp": null}, "held": null},
+    {"kind": "mcp", "name": "gerrit", "status": "used", "new": false, "changed": false, "source": "team", "description": "", "path": "@T@\x5C\x5Cteam\x5C\x5Cmcp\x5C\x5Cgerrit.yaml", "type": "stdio", "vars": [{"name": "HOME", "set": true}], "needs": [{"tool": "uv", "title": "uv", "min": "", "have": "", "ok": false, "install": ""}], "packages": [{"kind": "pip", "package": "", "version": "", "ok": false, "had": false, "install": "", "bad": "uvx 的 --index-url kit 不幫它裝（照樣在啟動時下載）"}], "version": {"id": "0685dc37", "date": "2026-12-01", "n": 1, "commit": "<init>", "message": "init", "dirty": false}, "upstream": null, "installed": {"claude": {"id": "0685dc37", "at": <T>}, "codex": null, "omp": null}, "held": null},
+    {"kind": "agent", "name": "gerrit", "status": "agent", "new": false, "changed": false, "source": "team", "description": "Gerrit helper", "path": "@T@\x5C\x5Cteam\x5C\x5Cagents\x5C\x5Cgerrit.md", "version": {"id": "5254c1b6", "date": "2026-12-01", "n": 1, "commit": "<init>", "message": "init", "dirty": false}, "upstream": null, "installed": {"claude": null, "codex": null, "omp": null}, "held": null},
+    {"kind": "plugin", "name": "pl", "status": "unused", "new": true, "changed": false, "source": "team", "description": "a \x5C"plugin\x5C" é", "path": "@T@\x5C\x5Cteam\x5C\x5Cplugins\x5C\x5Cpl\x5C\x5C.claude-plugin\x5C\x5Cplugin.json", "needs": [{"tool": "node", "title": "Node.js", "min": "", "have": "26.13.1", "ok": true, "install": ""}], "parts": {"skills": ["s1"], "commands": ["c1"], "agents": [], "mcp": ["m1", "m2"], "hooks": true}, "version": {"id": "1a6fdada", "date": "2026-12-01", "n": 1, "commit": "<init>", "message": "init", "dirty": false}, "upstream": null, "installed": {"claude": null, "codex": null, "omp": null}, "held": null},
+    {"kind": "skill", "name": "gerrit-workflow", "status": "used", "new": false, "changed": false, "source": "third-party", "description": "upstream", "path": "@T@\x5C\x5Cthird-party\x5C\x5Cskills\x5C\x5Cgerrit-workflow\x5C\x5CSKILL.md", "needs": [], "version": {"id": "6631dd84", "date": null, "n": null, "commit": null, "message": null, "dirty": false}, "upstream": null, "installed": {"claude": {"id": "6631dd84", "at": <T>}, "codex": null, "omp": null}, "held": null}
+  ],
+  "blocked": [
+    {"kind": "skill", "name": "my-own", "tool": "claude", "path": "@T@\x5C\x5Chome\x5C\x5C.claude\x5C\x5Cskills\x5C\x5Cmy-own", "scope": "account"}
+  ],
+  "kit_version_wanted": ""
+}
+
+-- err
+
+-- after
+
+
+@@gold same: list --json --bogus 251
+rc 1
+-- out
+{"error": {"code": "usage", "message": "用法：kit list --json [--dir 資料夾] [--pid 程式編號] [--fields 區塊,…]"}}
+
+-- err
+kit: 用法：kit list --json [--dir 資料夾] [--pid 程式編號] [--fields 區塊,…]
+
+-- after
+
+
+@@gold same: list --json --dir 7382
+rc 0
+-- out
+{
+  "kit": "@VER@",
+  "sources": [
+    {"name": "team", "source": "@T@\x5C\x5Cteam", "dir": "@T@\x5C\x5Cteam", "push": "pr", "changed": [], "dirty_since": null},
+    {"name": "third-party", "source": "@T@\x5C\x5Cthird-party", "dir": "@T@\x5C\x5Cthird-party", "push": "pr", "changed": [], "dirty_since": null}
+  ],
+  "tools": ["claude"],
+  "claude_mcp": "config",
+  "items": [
+    {"kind": "rule", "name": "coding-style", "status": "used", "new": false, "changed": false, "source": "team", "description": "", "path": "@T@\x5C\x5Cteam\x5C\x5Crules\x5C\x5Ccoding-style.md", "version": {"id": "39ad4195", "date": null, "n": null, "commit": null, "message": null, "dirty": false}, "upstream": null, "installed": {"claude": {"id": "39ad4195", "at": <T>}, "codex": null, "omp": null}, "held": null},
+    {"kind": "rule", "name": "gerrit-flow", "status": "unused", "new": false, "changed": false, "source": "team", "description": "", "path": "@T@\x5C\x5Cteam\x5C\x5Crules\x5C\x5Cgerrit-flow.md", "version": {"id": "a95d0225", "date": null, "n": null, "commit": null, "message": null, "dirty": false}, "upstream": null, "installed": {"claude": null, "codex": null, "omp": null}, "held": null},
+    {"kind": "rule", "name": "headed", "status": "unused", "new": true, "changed": false, "source": "team", "description": "標題 one", "path": "@T@\x5C\x5Cteam\x5C\x5Crules\x5C\x5Cheaded.md", "version": {"id": "8cbc6397", "date": null, "n": null, "commit": null, "message": null, "dirty": false}, "upstream": null, "installed": {"claude": null, "codex": null, "omp": null}, "held": null},
+    {"kind": "rule", "name": "security", "status": "required", "new": false, "changed": false, "source": "team", "description": "", "path": "@T@\x5C\x5Cteam\x5C\x5Crules\x5C\x5Csecurity.md", "version": {"id": "b03f0fb5", "date": null, "n": null, "commit": null, "message": null, "dirty": false}, "upstream": null, "installed": {"claude": {"id": "b03f0fb5", "at": <T>}, "codex": null, "omp": null}, "held": null},
+    {"kind": "skill", "name": "gerrit-review", "status": "used", "new": false, "changed": false, "source": "team", "description": "review a change", "path": "@T@\x5C\x5Cteam\x5C\x5Cskills\x5C\x5Cgerrit-review\x5C\x5CSKILL.md", "needs": [], "version": {"id": "513f35bd", "date": null, "n": null, "commit": null, "message": null, "dirty": false}, "upstream": null, "installed": {"claude": {"id": "513f35bd", "at": <T>}, "codex": null, "omp": null}, "held": null},
+    {"kind": "skill", "name": "quote", "status": "unused", "new": true, "changed": false, "source": "team", "description": "中文 \x5C"引號\x5C" \x5C\x5C 和\x5Cttab", "path": "@T@\x5C\x5Cteam\x5C\x5Cskills\x5C\x5Cquote\x5C\x5CSKILL.md", "needs": [{"tool": "node", "title": "Node.js", "min": "20.1", "have": "26.13.1", "ok": true, "install": ""}, {"tool": "python", "title": "Python 3", "min": "", "have": "", "ok": false, "install": "winget install --id Python.Python.3.12 -e --scope user --accept-source-agreements --accept-package-agreements"}], "packages": [{"kind": "npm", "ok": false, "had": false, "install": "npm install --ignore-scripts --omit=dev --no-audit --no-fund", "bad": ""}, {"kind": "pip", "ok": false, "had": false, "install": "", "bad": "2: git+https://x/y"}], "version": {"id": "9f54f1f6", "date": null, "n": null, "commit": null, "message": null, "dirty": false}, "upstream": null, "installed": {"claude": null, "codex": null, "omp": null}, "held": null},
+    {"kind": "mcp", "name": "gerrit", "status": "used", "new": false, "changed": false, "source": "team", "description": "", "path": "@T@\x5C\x5Cteam\x5C\x5Cmcp\x5C\x5Cgerrit.yaml", "type": "stdio", "vars": [{"name": "HOME", "set": true}], "needs": [{"tool": "uv", "title": "uv", "min": "", "have": "", "ok": false, "install": ""}], "packages": [{"kind": "pip", "package": "", "version": "", "ok": false, "had": false, "install": "", "bad": "uvx 的 --index-url kit 不幫它裝（照樣在啟動時下載）"}], "version": {"id": "0685dc37", "date": null, "n": null, "commit": null, "message": null, "dirty": false}, "upstream": null, "installed": {"claude": {"id": "0685dc37", "at": <T>}, "codex": null, "omp": null}, "held": null},
+    {"kind": "agent", "name": "gerrit", "status": "agent", "new": false, "changed": false, "source": "team", "description": "Gerrit helper", "path": "@T@\x5C\x5Cteam\x5C\x5Cagents\x5C\x5Cgerrit.md", "version": {"id": "5254c1b6", "date": null, "n": null, "commit": null, "message": null, "dirty": false}, "upstream": null, "installed": {"claude": null, "codex": null, "omp": null}, "held": null},
+    {"kind": "plugin", "name": "pl", "status": "unused", "new": true, "changed": false, "source": "team", "description": "a \x5C"plugin\x5C" é", "path": "@T@\x5C\x5Cteam\x5C\x5Cplugins\x5C\x5Cpl\x5C\x5C.claude-plugin\x5C\x5Cplugin.json", "needs": [{"tool": "node", "title": "Node.js", "min": "", "have": "26.13.1", "ok": true, "install": ""}], "parts": {"skills": ["s1"], "commands": ["c1"], "agents": [], "mcp": ["m1", "m2"], "hooks": true}, "version": {"id": "1a6fdada", "date": null, "n": null, "commit": null, "message": null, "dirty": false}, "upstream": null, "installed": {"claude": null, "codex": null, "omp": null}, "held": null},
+    {"kind": "skill", "name": "gerrit-workflow", "status": "used", "new": false, "changed": false, "source": "third-party", "description": "upstream", "path": "@T@\x5C\x5Cthird-party\x5C\x5Cskills\x5C\x5Cgerrit-workflow\x5C\x5CSKILL.md", "needs": [], "version": {"id": "6631dd84", "date": null, "n": null, "commit": null, "message": null, "dirty": false}, "upstream": null, "installed": {"claude": {"id": "6631dd84", "at": <T>}, "codex": null, "omp": null}, "held": null}
+  ],
+  "blocked": [
+    {"kind": "skill", "name": "my-own", "tool": "claude", "path": "@T@\x5C\x5Chome\x5C\x5C.claude\x5C\x5Cskills\x5C\x5Cmy-own", "scope": "account"}
+  ],
+  "kit_version_wanted": "",
+  "here": {"dir": "@T@\x5C\x5Chere", "user": null, "agent": null, "folder": {"dir": "@T@\x5C\x5Chere", "why": "", "items": [], "agent": null, "plugins": []}, "items": [
+    {"scope": "dir", "kind": "rule", "name": "CLAUDE.md", "path": "@T@\x5C\x5Chere\x5C\x5CCLAUDE.md", "tools": "claude", "description": "here rule"},
+    {"scope": "dir", "kind": "skill", "name": "hs", "path": "@T@\x5C\x5Chere\x5C\x5C.claude\x5C\x5Cskills\x5C\x5Chs\x5C\x5CSKILL.md", "tools": "claude omp", "description": "here skill"},
+    {"scope": "dir", "kind": "rule", "name": "AGENTS.md", "path": "@T@\x5C\x5Chere\x5C\x5CAGENTS.md", "tools": "codex omp", "description": ""},
+    {"scope": "dir", "kind": "skill", "name": "humanizer", "path": "C:\x5C\x5CUsers\x5C\x5C@U@\x5C\x5C.claude\x5C\x5Cskills\x5C\x5Chumanizer\x5C\x5CSKILL.md", "tools": "claude omp", "description": "Rewrite AI-sounding text so it reads like the writer without changing what it says. Use when editing or reviewing prose for AI tells: not-X-but-Y contrasts, one-line closers, staged openers, forced triads, dashes everywhere, inflated claims, sales language, stock AI words, bold labels, or filler."},
+    {"scope": "dir", "kind": "mcp", "name": "hm", "path": "@T@\x5C\x5Chere\x5C\x5C.mcp.json", "tools": "claude omp", "description": ""},
+    {"scope": "user", "kind": "skill", "name": "my-own", "path": "@T@\x5C\x5Chome\x5C\x5C.claude\x5C\x5Cskills\x5C\x5Cmy-own\x5C\x5CSKILL.md", "tools": "claude", "description": ""}
+  ]}
+}
+
+-- err
+
+-- after
+
+
+@@gold same: list --json --dir --pid (not an agent) 7592
+rc 0
+-- out
+{
+  "kit": "@VER@",
+  "sources": [
+    {"name": "team", "source": "@T@\x5C\x5Cteam", "dir": "@T@\x5C\x5Cteam", "push": "pr", "changed": [], "dirty_since": null},
+    {"name": "third-party", "source": "@T@\x5C\x5Cthird-party", "dir": "@T@\x5C\x5Cthird-party", "push": "pr", "changed": [], "dirty_since": null}
+  ],
+  "tools": ["claude"],
+  "claude_mcp": "config",
+  "items": [
+    {"kind": "rule", "name": "coding-style", "status": "used", "new": false, "changed": false, "source": "team", "description": "", "path": "@T@\x5C\x5Cteam\x5C\x5Crules\x5C\x5Ccoding-style.md", "version": {"id": "39ad4195", "date": null, "n": null, "commit": null, "message": null, "dirty": false}, "upstream": null, "installed": {"claude": {"id": "39ad4195", "at": <T>}, "codex": null, "omp": null}, "held": null, "loaded": "unknown"},
+    {"kind": "rule", "name": "gerrit-flow", "status": "unused", "new": false, "changed": false, "source": "team", "description": "", "path": "@T@\x5C\x5Cteam\x5C\x5Crules\x5C\x5Cgerrit-flow.md", "version": {"id": "a95d0225", "date": null, "n": null, "commit": null, "message": null, "dirty": false}, "upstream": null, "installed": {"claude": null, "codex": null, "omp": null}, "held": null, "loaded": "unknown"},
+    {"kind": "rule", "name": "headed", "status": "unused", "new": true, "changed": false, "source": "team", "description": "標題 one", "path": "@T@\x5C\x5Cteam\x5C\x5Crules\x5C\x5Cheaded.md", "version": {"id": "8cbc6397", "date": null, "n": null, "commit": null, "message": null, "dirty": false}, "upstream": null, "installed": {"claude": null, "codex": null, "omp": null}, "held": null, "loaded": "unknown"},
+    {"kind": "rule", "name": "security", "status": "required", "new": false, "changed": false, "source": "team", "description": "", "path": "@T@\x5C\x5Cteam\x5C\x5Crules\x5C\x5Csecurity.md", "version": {"id": "b03f0fb5", "date": null, "n": null, "commit": null, "message": null, "dirty": false}, "upstream": null, "installed": {"claude": {"id": "b03f0fb5", "at": <T>}, "codex": null, "omp": null}, "held": null, "loaded": "unknown"},
+    {"kind": "skill", "name": "gerrit-review", "status": "used", "new": false, "changed": false, "source": "team", "description": "review a change", "path": "@T@\x5C\x5Cteam\x5C\x5Cskills\x5C\x5Cgerrit-review\x5C\x5CSKILL.md", "needs": [], "version": {"id": "513f35bd", "date": null, "n": null, "commit": null, "message": null, "dirty": false}, "upstream": null, "installed": {"claude": {"id": "513f35bd", "at": <T>}, "codex": null, "omp": null}, "held": null, "loaded": "unknown"},
+    {"kind": "skill", "name": "quote", "status": "unused", "new": true, "changed": false, "source": "team", "description": "中文 \x5C"引號\x5C" \x5C\x5C 和\x5Cttab", "path": "@T@\x5C\x5Cteam\x5C\x5Cskills\x5C\x5Cquote\x5C\x5CSKILL.md", "needs": [{"tool": "node", "title": "Node.js", "min": "20.1", "have": "26.13.1", "ok": true, "install": ""}, {"tool": "python", "title": "Python 3", "min": "", "have": "", "ok": false, "install": "winget install --id Python.Python.3.12 -e --scope user --accept-source-agreements --accept-package-agreements"}], "packages": [{"kind": "npm", "ok": false, "had": false, "install": "npm install --ignore-scripts --omit=dev --no-audit --no-fund", "bad": ""}, {"kind": "pip", "ok": false, "had": false, "install": "", "bad": "2: git+https://x/y"}], "version": {"id": "9f54f1f6", "date": null, "n": null, "commit": null, "message": null, "dirty": false}, "upstream": null, "installed": {"claude": null, "codex": null, "omp": null}, "held": null, "loaded": "unknown"},
+    {"kind": "mcp", "name": "gerrit", "status": "used", "new": false, "changed": false, "source": "team", "description": "", "path": "@T@\x5C\x5Cteam\x5C\x5Cmcp\x5C\x5Cgerrit.yaml", "type": "stdio", "vars": [{"name": "HOME", "set": true}], "needs": [{"tool": "uv", "title": "uv", "min": "", "have": "", "ok": false, "install": ""}], "packages": [{"kind": "pip", "package": "", "version": "", "ok": false, "had": false, "install": "", "bad": "uvx 的 --index-url kit 不幫它裝（照樣在啟動時下載）"}], "version": {"id": "0685dc37", "date": null, "n": null, "commit": null, "message": null, "dirty": false}, "upstream": null, "installed": {"claude": {"id": "0685dc37", "at": <T>}, "codex": null, "omp": null}, "held": null, "loaded": "unknown"},
+    {"kind": "agent", "name": "gerrit", "status": "agent", "new": false, "changed": false, "source": "team", "description": "Gerrit helper", "path": "@T@\x5C\x5Cteam\x5C\x5Cagents\x5C\x5Cgerrit.md", "version": {"id": "5254c1b6", "date": null, "n": null, "commit": null, "message": null, "dirty": false}, "upstream": null, "installed": {"claude": null, "codex": null, "omp": null}, "held": null, "loaded": "unknown"},
+    {"kind": "plugin", "name": "pl", "status": "unused", "new": true, "changed": false, "source": "team", "description": "a \x5C"plugin\x5C" é", "path": "@T@\x5C\x5Cteam\x5C\x5Cplugins\x5C\x5Cpl\x5C\x5C.claude-plugin\x5C\x5Cplugin.json", "needs": [{"tool": "node", "title": "Node.js", "min": "", "have": "26.13.1", "ok": true, "install": ""}], "parts": {"skills": ["s1"], "commands": ["c1"], "agents": [], "mcp": ["m1", "m2"], "hooks": true}, "version": {"id": "1a6fdada", "date": null, "n": null, "commit": null, "message": null, "dirty": false}, "upstream": null, "installed": {"claude": null, "codex": null, "omp": null}, "held": null, "loaded": "unknown"},
+    {"kind": "skill", "name": "gerrit-workflow", "status": "used", "new": false, "changed": false, "source": "third-party", "description": "upstream", "path": "@T@\x5C\x5Cthird-party\x5C\x5Cskills\x5C\x5Cgerrit-workflow\x5C\x5CSKILL.md", "needs": [], "version": {"id": "6631dd84", "date": null, "n": null, "commit": null, "message": null, "dirty": false}, "upstream": null, "installed": {"claude": {"id": "6631dd84", "at": <T>}, "codex": null, "omp": null}, "held": null, "loaded": "unknown"}
+  ],
+  "blocked": [
+    {"kind": "skill", "name": "my-own", "tool": "claude", "path": "@T@\x5C\x5Chome\x5C\x5C.claude\x5C\x5Cskills\x5C\x5Cmy-own", "scope": "account"}
+  ],
+  "kit_version_wanted": "",
+  "here": {"dir": "@T@\x5C\x5Chere", "user": null, "agent": null, "folder": {"dir": "@T@\x5C\x5Chere", "why": "", "items": [], "agent": null, "plugins": []}, "items": [
+    {"scope": "dir", "kind": "rule", "name": "CLAUDE.md", "path": "@T@\x5C\x5Chere\x5C\x5CCLAUDE.md", "tools": "claude", "description": "here rule"},
+    {"scope": "dir", "kind": "skill", "name": "hs", "path": "@T@\x5C\x5Chere\x5C\x5C.claude\x5C\x5Cskills\x5C\x5Chs\x5C\x5CSKILL.md", "tools": "claude omp", "description": "here skill"},
+    {"scope": "dir", "kind": "rule", "name": "AGENTS.md", "path": "@T@\x5C\x5Chere\x5C\x5CAGENTS.md", "tools": "codex omp", "description": ""},
+    {"scope": "dir", "kind": "skill", "name": "humanizer", "path": "C:\x5C\x5CUsers\x5C\x5C@U@\x5C\x5C.claude\x5C\x5Cskills\x5C\x5Chumanizer\x5C\x5CSKILL.md", "tools": "claude omp", "description": "Rewrite AI-sounding text so it reads like the writer without changing what it says. Use when editing or reviewing prose for AI tells: not-X-but-Y contrasts, one-line closers, staged openers, forced triads, dashes everywhere, inflated claims, sales language, stock AI words, bold labels, or filler."},
+    {"scope": "dir", "kind": "mcp", "name": "hm", "path": "@T@\x5C\x5Chere\x5C\x5C.mcp.json", "tools": "claude omp", "description": ""},
+    {"scope": "user", "kind": "skill", "name": "my-own", "path": "@T@\x5C\x5Chome\x5C\x5C.claude\x5C\x5Cskills\x5C\x5Cmy-own\x5C\x5CSKILL.md", "tools": "claude", "description": ""}
+  ]}
+}
+
+-- err
+
+-- after
+
+
+@@gold same: list --json --dir missing 6028
+rc 0
+-- out
+{
+  "kit": "@VER@",
+  "sources": [
+    {"name": "team", "source": "@T@\x5C\x5Cteam", "dir": "@T@\x5C\x5Cteam", "push": "pr", "changed": [], "dirty_since": null},
+    {"name": "third-party", "source": "@T@\x5C\x5Cthird-party", "dir": "@T@\x5C\x5Cthird-party", "push": "pr", "changed": [], "dirty_since": null}
+  ],
+  "tools": ["claude"],
+  "claude_mcp": "config",
+  "items": [
+    {"kind": "rule", "name": "coding-style", "status": "used", "new": false, "changed": false, "source": "team", "description": "", "path": "@T@\x5C\x5Cteam\x5C\x5Crules\x5C\x5Ccoding-style.md", "version": {"id": "39ad4195", "date": null, "n": null, "commit": null, "message": null, "dirty": false}, "upstream": null, "installed": {"claude": {"id": "39ad4195", "at": <T>}, "codex": null, "omp": null}, "held": null},
+    {"kind": "rule", "name": "gerrit-flow", "status": "unused", "new": false, "changed": false, "source": "team", "description": "", "path": "@T@\x5C\x5Cteam\x5C\x5Crules\x5C\x5Cgerrit-flow.md", "version": {"id": "a95d0225", "date": null, "n": null, "commit": null, "message": null, "dirty": false}, "upstream": null, "installed": {"claude": null, "codex": null, "omp": null}, "held": null},
+    {"kind": "rule", "name": "headed", "status": "unused", "new": true, "changed": false, "source": "team", "description": "標題 one", "path": "@T@\x5C\x5Cteam\x5C\x5Crules\x5C\x5Cheaded.md", "version": {"id": "8cbc6397", "date": null, "n": null, "commit": null, "message": null, "dirty": false}, "upstream": null, "installed": {"claude": null, "codex": null, "omp": null}, "held": null},
+    {"kind": "rule", "name": "security", "status": "required", "new": false, "changed": false, "source": "team", "description": "", "path": "@T@\x5C\x5Cteam\x5C\x5Crules\x5C\x5Csecurity.md", "version": {"id": "b03f0fb5", "date": null, "n": null, "commit": null, "message": null, "dirty": false}, "upstream": null, "installed": {"claude": {"id": "b03f0fb5", "at": <T>}, "codex": null, "omp": null}, "held": null},
+    {"kind": "skill", "name": "gerrit-review", "status": "used", "new": false, "changed": false, "source": "team", "description": "review a change", "path": "@T@\x5C\x5Cteam\x5C\x5Cskills\x5C\x5Cgerrit-review\x5C\x5CSKILL.md", "needs": [], "version": {"id": "513f35bd", "date": null, "n": null, "commit": null, "message": null, "dirty": false}, "upstream": null, "installed": {"claude": {"id": "513f35bd", "at": <T>}, "codex": null, "omp": null}, "held": null},
+    {"kind": "skill", "name": "quote", "status": "unused", "new": true, "changed": false, "source": "team", "description": "中文 \x5C"引號\x5C" \x5C\x5C 和\x5Cttab", "path": "@T@\x5C\x5Cteam\x5C\x5Cskills\x5C\x5Cquote\x5C\x5CSKILL.md", "needs": [{"tool": "node", "title": "Node.js", "min": "20.1", "have": "26.13.1", "ok": true, "install": ""}, {"tool": "python", "title": "Python 3", "min": "", "have": "", "ok": false, "install": "winget install --id Python.Python.3.12 -e --scope user --accept-source-agreements --accept-package-agreements"}], "packages": [{"kind": "npm", "ok": false, "had": false, "install": "npm install --ignore-scripts --omit=dev --no-audit --no-fund", "bad": ""}, {"kind": "pip", "ok": false, "had": false, "install": "", "bad": "2: git+https://x/y"}], "version": {"id": "9f54f1f6", "date": null, "n": null, "commit": null, "message": null, "dirty": false}, "upstream": null, "installed": {"claude": null, "codex": null, "omp": null}, "held": null},
+    {"kind": "mcp", "name": "gerrit", "status": "used", "new": false, "changed": false, "source": "team", "description": "", "path": "@T@\x5C\x5Cteam\x5C\x5Cmcp\x5C\x5Cgerrit.yaml", "type": "stdio", "vars": [{"name": "HOME", "set": true}], "needs": [{"tool": "uv", "title": "uv", "min": "", "have": "", "ok": false, "install": ""}], "packages": [{"kind": "pip", "package": "", "version": "", "ok": false, "had": false, "install": "", "bad": "uvx 的 --index-url kit 不幫它裝（照樣在啟動時下載）"}], "version": {"id": "0685dc37", "date": null, "n": null, "commit": null, "message": null, "dirty": false}, "upstream": null, "installed": {"claude": {"id": "0685dc37", "at": <T>}, "codex": null, "omp": null}, "held": null},
+    {"kind": "agent", "name": "gerrit", "status": "agent", "new": false, "changed": false, "source": "team", "description": "Gerrit helper", "path": "@T@\x5C\x5Cteam\x5C\x5Cagents\x5C\x5Cgerrit.md", "version": {"id": "5254c1b6", "date": null, "n": null, "commit": null, "message": null, "dirty": false}, "upstream": null, "installed": {"claude": null, "codex": null, "omp": null}, "held": null},
+    {"kind": "plugin", "name": "pl", "status": "unused", "new": true, "changed": false, "source": "team", "description": "a \x5C"plugin\x5C" é", "path": "@T@\x5C\x5Cteam\x5C\x5Cplugins\x5C\x5Cpl\x5C\x5C.claude-plugin\x5C\x5Cplugin.json", "needs": [{"tool": "node", "title": "Node.js", "min": "", "have": "26.13.1", "ok": true, "install": ""}], "parts": {"skills": ["s1"], "commands": ["c1"], "agents": [], "mcp": ["m1", "m2"], "hooks": true}, "version": {"id": "1a6fdada", "date": null, "n": null, "commit": null, "message": null, "dirty": false}, "upstream": null, "installed": {"claude": null, "codex": null, "omp": null}, "held": null},
+    {"kind": "skill", "name": "gerrit-workflow", "status": "used", "new": false, "changed": false, "source": "third-party", "description": "upstream", "path": "@T@\x5C\x5Cthird-party\x5C\x5Cskills\x5C\x5Cgerrit-workflow\x5C\x5CSKILL.md", "needs": [], "version": {"id": "6631dd84", "date": null, "n": null, "commit": null, "message": null, "dirty": false}, "upstream": null, "installed": {"claude": {"id": "6631dd84", "at": <T>}, "codex": null, "omp": null}, "held": null}
+  ],
+  "blocked": [
+    {"kind": "skill", "name": "my-own", "tool": "claude", "path": "@T@\x5C\x5Chome\x5C\x5C.claude\x5C\x5Cskills\x5C\x5Cmy-own", "scope": "account"}
+  ],
+  "kit_version_wanted": "",
+  "here": {"dir": "@T@\x5C\x5Cnohere", "user": null, "agent": null, "error": "找不到這個資料夾", "items": []}
+}
+
+-- err
+
+-- after
+
+
+@@gold same: list --json --fields bad 391
+rc 1
+-- out
+{"error": {"code": "usage", "message": "--fields 沒有這一塊：nope（有 summary、kit、sources、tools、claude_mcp、items、items.<欄位>、blocked、kit_version_wanted、sign、here）"}}
+
+-- err
+kit: --fields 沒有這一塊：nope（有 summary、kit、sources、tools、claude_mcp、items、items.<欄位>、blocked、kit_version_wanted、sign、here）
+
+-- after
+
+
+@@gold same: list --json --fields sources,blocked 514
+rc 0
+-- out
+{
+  "kit": "@VER@",
+  "sources": [
+    {"name": "team", "source": "@T@\x5C\x5Cteam", "dir": "@T@\x5C\x5Cteam", "push": "pr", "changed": [], "dirty_since": null},
+    {"name": "third-party", "source": "@T@\x5C\x5Cthird-party", "dir": "@T@\x5C\x5Cthird-party", "push": "pr", "changed": [], "dirty_since": null}
+  ],
+  "blocked": [
+    {"kind": "skill", "name": "my-own", "tool": "claude", "path": "@T@\x5C\x5Chome\x5C\x5C.claude\x5C\x5Cskills\x5C\x5Cmy-own", "scope": "account"}
+  ]
+}
+
+-- err
+
+-- after
+
+
+@@gold same: list --json --fields summary,items.name,items.status 655
+rc 0
+-- out
+{
+  "kit": "@VER@",
+  "summary": {"user": null, "agent": null, "used": {"rule": 2, "skill": 2, "mcp": 1}, "new": {"rule": 1, "skill": 1, "mcp": 0}},
+  "items": [
+    {"name": "coding-style", "status": "used"},
+    {"name": "gerrit-flow", "status": "unused"},
+    {"name": "headed", "status": "unused"},
+    {"name": "security", "status": "required"},
+    {"name": "gerrit-review", "status": "used"},
+    {"name": "quote", "status": "unused"},
+    {"name": "gerrit", "status": "used"},
+    {"name": "gerrit", "status": "agent"},
+    {"name": "pl", "status": "unused"},
+    {"name": "gerrit-workflow", "status": "used"}
+  ]
+}
+
+-- err
+
+-- after
+
+
+@@gold same: list --json --pid x 129
+rc 1
+-- out
+{"error": {"code": "usage", "message": "--pid 後面要接數字"}}
+
+-- err
+kit: --pid 後面要接數字
+
+-- after
+
+
+@@gold same: pending add --keep 125
+rc 0
+-- out
+記下了：k1（等到了跑 kit pending done k1）
+
+-- err
+
+-- after
+
+
+@T@\x5Ccwd
+#
+要你同意：上線
+#
+
+
+
+
+@@gold same: pending add --keep --pid: usage 391
+rc 1
+-- out
+
+-- err
+kit: 用法：kit pending add "在等你什麼" [--id 名字] [--pid 程式編號 | --keep] [--choice 選項]... [--task 編號 | --no-task 為什麼] [--sign | --fyi] [--say "你要打的那一句" [--in 格子]] [--blocking] [--by-hand 為什麼] [--then "按了之後會怎樣"] [--replaces 舊題名] [--default 選項 [--after 24h]] [--page 說明頁]...
+
+-- after
+
+
+@@gold same: pending add --pid (this test's own process: alive, its start, the ones above it) 132
+rc 0
+-- out
+記下了：p1（等到了跑 kit pending done p1）
+
+-- err
+
+-- after
+#
+<PID>
+
+#
+要你按：選一個
+#
+
+
+好
+不要
+
+
+@@gold same: pending add --pid a process that is not there 65
+rc 1
+-- out
+
+-- err
+kit: 沒有這個程序：999999
+
+-- after
+-
+
+@@gold same: pending add --task a card that is not there 89
+rc 1
+-- out
+
+-- err
+kit: 沒有任務 #77（打 kit task list 看有哪些）
+
+-- after
+
+
+@@gold same: pending add, a word without its value: said here 391
+rc 1
+-- out
+
+-- err
+kit: 用法：kit pending add "在等你什麼" [--id 名字] [--pid 程式編號 | --keep] [--choice 選項]... [--task 編號 | --no-task 為什麼] [--sign | --fyi] [--say "你要打的那一句" [--in 格子]] [--blocking] [--by-hand 為什麼] [--then "按了之後會怎樣"] [--replaces 舊題名] [--default 選項 [--after 24h]] [--page 說明頁]...
+
+-- after
+
+
+@@gold same: pending add, hc exec fails there: unreachable, nothing written 262
+rc 1
+-- out
+
+-- err
+kit: 連不到放任務卡的 mac（hc exec 結束碼 5：no route ）：這次沒寫到，這台也沒記
+
+-- after
+exec|--on|mac|--timeout|60|--env|KIT_TASKS_HERE=1|--env|KIT_TAB=winbox/@U@|--|kit|pending|add|--id|f3|要你看：連不到
+
+
+@@gold same: pending add, no agent above (Windows: kit-rs.exe looks itself) 122
+rc 0
+-- out
+記下了：n1（等到了跑 kit pending done n1）
+
+-- err
+
+-- after
+
+
+@T@\x5Ccwd
+#
+要你看：設定
+#
+
+
+
+
+@@gold same: pending add, tasks= without machine=: said 111
+rc 1
+-- out
+
+-- err
+kit: office.conf 有 tasks=mac，還要寫 machine=<mac 的 hc 叫這台什麼>
+
+-- after
+
+
+@@gold same: pending add: no words 391
+rc 1
+-- out
+
+-- err
+kit: 用法：kit pending add "在等你什麼" [--id 名字] [--pid 程式編號 | --keep] [--choice 選項]... [--task 編號 | --no-task 為什麼] [--sign | --fyi] [--say "你要打的那一句" [--in 格子]] [--blocking] [--by-hand 為什麼] [--then "按了之後會怎樣"] [--replaces 舊題名] [--default 選項 [--after 24h]] [--page 說明頁]...
+
+-- after
+
+
+@@gold same: pending done of a bad name: said here 71
+rc 1
+-- out
+
+-- err
+kit: 用法：kit pending done <名字>
+
+-- after
+
+
+@@gold same: pending done of one not here: sent 152
+rc 0
+-- out
+there: pending done f1
+
+-- err
+
+-- after
+exec|--on|mac|--timeout|60|--env|KIT_TASKS_HERE=1|--env|KIT_TAB=winbox/@U@|--|kit|pending|done|f1
+
+
+@@gold same: push (pr, no token, origin a folder) 653
+rc 0
+-- out
+要送的檔案（work）：
+  rules/base.md
+  rules/new.md
+分支：kit/base-new-<DAY>（PR 到 main）
+commit：kit: add rule:new; update rule:base
+已送出分支 kit/base-new-<DAY>。改的檔案已從這裡移到那個分支，PR 合併後打 git pull 就會回來；想先看可以  git checkout kit/base-new-<DAY>
+沒有 Gitea token（KIT_GITEA_TOKEN 或 @T@\x5Chome/.config/agentkit\x5Cgitea-token），PR 請自己開
+請到 Gitea 用分支 kit/base-new-<DAY> 開 PR
+
+-- err
+kit: 這些不是 rule、skill、mcp、agent，不會送：notes.txt
+
+-- after
+kit/base-new-<DAY> kit: add rule:new; update rule:base
+main init
+?? notes.txt
+
+@@gold same: push --dry-run 349
+rc 0
+-- out
+要送的檔案（work）：
+  rules/base.md
+  rules/new.md
+分支：kit/base-new-<DAY>（PR 到 main）
+commit：kit: add rule:new; update rule:base
+（--dry-run：沒有 commit，沒有送）
+
+-- err
+kit: 這些不是 rule、skill、mcp、agent，不會送：notes.txt
+
+-- after
+main init
+ M rules/base.md
+?? notes.txt
+?? rules/new.md
+
+@@gold same: push --dry-run --json 680
+rc 0
+-- out
+{"source": "work", "dir": "@T@\x5C\x5Cpushc\x5C\x5Cwork", "push": "pr", "dry_run": true, "files": ["rules/base.md", "rules/new.md"], "skipped": ["notes.txt"], "commit": "kit: add rule:new; update rule:base", "branch": "kit/base-new-<DAY>", "into": "main", "remotes": ["origin"], "sent": false, "pr_url": null, "compare_url": null}
+
+-- err
+kit: 這些不是 rule、skill、mcp、agent，不會送：notes.txt
+要送的檔案（work）：
+  rules/base.md
+  rules/new.md
+分支：kit/base-new-<DAY>（PR 到 main）
+commit：kit: add rule:new; update rule:base
+（--dry-run：沒有 commit，沒有送）
+
+-- after
+main init
+ M rules/base.md
+?? notes.txt
+?? rules/new.md
+
+@@gold same: push --json (pr) 984
+rc 0
+-- out
+{"source": "work", "dir": "@T@\x5C\x5Cpushc\x5C\x5Cwork", "push": "pr", "dry_run": false, "files": ["rules/base.md", "rules/new.md"], "skipped": ["notes.txt"], "commit": "kit: add rule:new; update rule:base", "branch": "kit/base-new-<DAY>", "into": "main", "remotes": ["origin"], "sent": true, "pr_url": null, "compare_url": null}
+
+-- err
+kit: 這些不是 rule、skill、mcp、agent，不會送：notes.txt
+要送的檔案（work）：
+  rules/base.md
+  rules/new.md
+分支：kit/base-new-<DAY>（PR 到 main）
+commit：kit: add rule:new; update rule:base
+已送出分支 kit/base-new-<DAY>。改的檔案已從這裡移到那個分支，PR 合併後打 git pull 就會回來；想先看可以  git checkout kit/base-new-<DAY>
+沒有 Gitea token（KIT_GITEA_TOKEN 或 @T@\x5Chome/.config/agentkit\x5Cgitea-token），PR 請自己開
+請到 Gitea 用分支 kit/base-new-<DAY> 開 PR
+
+-- after
+kit/base-new-<DAY> kit: add rule:new; update rule:base
+main init
+?? notes.txt
+
+@@gold same: push --status 58
+rc 0
+-- out
+work：1/6 沒有要送的
+
+-- err
+
+-- after
+
+
+@@gold same: push --status --json 273
+rc 0
+-- out
+{"pushes": [{"source": "work", "dry_run": false, "step": 1, "of": 6, "text": "沒有要送的", "started": <T>, "beat": <T>, "pid": <that push's id>, "done": true, "result": {"sent": false, "pr_url": null, "error": null}, "stalled": false}]}
+
+-- err
+
+-- after
+
+
+@@gold same: push --to (a folder) --dry-run 349
+rc 0
+-- out
+要送的檔案（work）：
+  rules/base.md
+  rules/new.md
+分支：kit/base-new-<DAY>（PR 到 main）
+commit：kit: add rule:new; update rule:base
+（--dry-run：沒有 commit，沒有送）
+
+-- err
+kit: 這些不是 rule、skill、mcp、agent，不會送：notes.txt
+
+-- after
+main init
+ M rules/base.md
+?? notes.txt
+?? rules/new.md
+
+@@gold same: push --to nope 147
+rc 1
+-- out
+
+-- err
+kit: 找不到 --to nope（要是來源名字或資料夾）
+
+-- after
+main init
+ M rules/base.md
+?? notes.txt
+?? rules/new.md
+
+@@gold same: push bad mode 272
+rc 1
+-- out
+
+-- err
+kit: 這些不是 rule、skill、mcp、agent，不會送：notes.txt
+kit check: kit.yaml: push 只能是 pr 或 direct
+kit: kit check 有問題，什麼都沒送（改好再 kit push）
+
+-- after
+main init
+ M rules/base.md
+?? notes.txt
+?? rules/new.md
+
+@@gold same: push direct 354
+rc 0
+-- out
+要送的檔案（work）：
+  rules/base.md
+  rules/new.md
+kit.yaml 寫 push: direct：直接 commit 到 main，推到 origin，不開 PR
+commit：kit: add rule:new; update rule:base
+已推到 origin
+
+-- err
+kit: 這些不是 rule、skill、mcp、agent，不會送：notes.txt
+
+-- after
+main kit: add rule:new; update rule:base
+?? notes.txt
+
+@@gold same: push direct --json 673
+rc 0
+-- out
+{"source": "work", "dir": "@T@\x5C\x5Cpushc\x5C\x5Cwork", "push": "direct", "dry_run": false, "files": ["rules/base.md", "rules/new.md"], "skipped": ["notes.txt"], "commit": "kit: add rule:new; update rule:base", "branch": "main", "into": null, "remotes": ["origin"], "sent": true, "pr_url": null, "compare_url": null}
+
+-- err
+kit: 這些不是 rule、skill、mcp、agent，不會送：notes.txt
+要送的檔案（work）：
+  rules/base.md
+  rules/new.md
+kit.yaml 寫 push: direct：直接 commit 到 main，推到 origin，不開 PR
+commit：kit: add rule:new; update rule:base
+已推到 origin
+
+-- after
+main kit: add rule:new; update rule:base
+?? notes.txt
+
+@@gold same: push nothing to send 113
+rc 0
+-- out
+沒有要送的（work 裡沒有改過的 rule、skill、mcp、agent）
+
+-- err
+
+-- after
+main init
+
+
+@@gold same: push: a commit hook says no 231
+rc 1
+-- out
+要送的檔案（work）：
+  rules/hook.md
+分支：kit/hook-<DAY>（PR 到 main）
+commit：kit: add rule:hook
+
+-- err
+kit:   no from the hook
+kit: commit 失敗，什麼都沒送
+-- after
+main init
+?? rules/hook.md
+
