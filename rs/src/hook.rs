@@ -666,7 +666,9 @@ fn send_dup(kit: &Kit, sh: &Sh, cmd: &[u8], htab: &[u8], hagent: &[u8]) -> B {
             return deny(&cat(&["已經用卡片送到了：這段話 10 分鐘內在 #".as_bytes(), nn.as_bytes(), " 用 kit task say --to ".as_bytes(), &a, " 說過，卡片已經轉給它，不用再 hc send（同一件事對方會收兩則）".as_bytes()]));
         }
     }
-    if a.contains(&b'/') {
+    // <this machine>/<tab> is here, not on another machine (#353: home/t1 told home/t2 is elsewhere; KIT_RS_AS_BASH: bash's)
+    let bash = std::env::var_os("KIT_RS_AS_BASH").is_some_and(|v| !v.is_empty());
+    if (if bash { a.clone() } else { sh.addr_here(&a) }).contains(&b'/') {
         return context(&cat(&[&a, " 在別台：hc 跨機器送不到（例如回 only reach the terminals here）時，改用 kit task say ".as_bytes(), nn.as_bytes(), b" --to ", &a, " \"…\"，卡片送得到，不要兩邊都送".as_bytes()]));
     }
     B::new()
