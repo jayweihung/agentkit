@@ -190,5 +190,24 @@ Check 'statusLine taken out by you: said once, still out' { -not $out.Contains('
 Kit sync --force
 Check 'kit sync --force: kit''s statusLine back' { (JGet "$H/.claude/settings.json" 'statusLine.command') -match 'statusline' }
 Kit uninstall
+# ---------- kit usage: kit.ps1's own on Windows (kit.cmd does not hand it to kit-rs.exe); the same JSON as unix/kit (tests/sh/context.sh's USAGE_WANT) ----------
+# Claude's: the first line of ctx/claude-usage.json (what kit statusline kept), when it is a JSON object; Codex's: the newest rollout's last rate_limits; omp: none here
+Set-Home (Join-Path $T 'home7u')
+KitJ usage
+Check 'usage: nothing seen yet -> null for each, exit 0' { $rc -eq 0 -and $out -ceq '{"claude": null, "codex": null, "omp": null}' }
+$cu = '{"at": 1794690000000, "windows": [{"id": "five_hour", "pct": 41, "minutes": 300, "resets_at": 1794700000000}, {"id": "seven_day", "pct": 100, "minutes": 10080, "resets_at": 1795000000000}]}'
+W "$H/.config/agentkit/ctx/claude-usage.json" "$cu`n"
+$rl = '{"type":"event_msg","payload":{"type":"token_count","info":null,"rate_limits":{"limit_id":"codex","primary":{"used_percent":PCT,"window_minutes":300,"resets_at":1794690000},"secondary":{"used_percent":61.5,"window_minutes":10080,"resets_at":1795100000},"credits":{"has_credits":false}}}}'
+W "$H/.codex/sessions/2026/11/12/rollout-2026-11-12T03-00-00-rl.jsonl" ('{"type":"session_meta","payload":{"id":"rl","cwd":"/elsewhere"}}' + "`n" + $rl.Replace('PCT', '1.0') + "`n" + $rl.Replace('PCT', '3.4') + "`n" + '{"type":"event_msg","payload":{"type":"agent_message","message":"done"}}' + "`n")
+$uw = '{"claude": ' + $cu + ', "codex": {"at": null, "windows": [{"id": "primary", "pct": 3, "minutes": 300, "resets_at": 1794690000000}, {"id": "secondary", "pct": 62, "minutes": 10080, "resets_at": 1795100000000}]}, "omp": null}'
+KitJ usage
+$u1 = $out; $r1 = $rc
+KitJ usage --json
+Check 'usage: Claude''s line as kept; Codex''s last rate_limits (pct rounded, minutes, resets_at in ms); --json the same' { $r1 -eq 0 -and $u1 -ceq $uw -and $rc -eq 0 -and $out -ceq $uw }
+W "$H/.config/agentkit/ctx/claude-usage.json" "not json`n$cu`n"
+KitJ usage
+Check 'usage: a first line that is not a JSON object -> claude null' { $out -ceq $uw.Replace($cu, 'null') }
+Kit usage x
+Check 'usage: anything after it -> how to use it, exit 1' { $rc -eq 1 -and $out.Contains('用法：kit usage') }
 
 } catch { Stopped $_ } finally { Done }
