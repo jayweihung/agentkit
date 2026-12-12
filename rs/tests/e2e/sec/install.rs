@@ -55,7 +55,7 @@ fn on_path(p: &str) -> Option<PathBuf> {
 
 pub fn run(t: &mut Ctx) {
     if t.win() {
-        return t.skip("install.ps1 and the kit.ps1 it installs: not in the Rust tests (kit.ps1 removed)");
+        return t.skip("install.ps1 and self-update on Windows: in win-install");
     }
     let (d, repo, home, team) = (t.dir(), t.repo(), t.home(), t.team());
     // (the installed kit as tests/run.sh ran it: KIT_RS the kit-rs built here, nothing of the repo's own unix/kit)
