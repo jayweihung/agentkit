@@ -228,7 +228,7 @@ STEPS=(
 "HOME=$HP|files|--pid|4242|--tool|claude|--dir|$PTP|--json"
 "HOME=$HP|files|--pid|4242|--tool|claude|--dir|$PTP"
 "HOME=$HP|files|--pid|4242|--tool|claude|--dir|$PTP|--git|--json"
-"HOME=$HP;TAILN=4|files|--pid|4242|--tool|claude-code|--dir|$PTP|--json"
+"HOME=$HP;TAILN=7|files|--pid|4242|--tool|claude-code|--dir|$PTP|--json"
 "HOME=$HP|used|--pid|4242|--tool|claude|--dir|$PTP|--json"
 "HOME=$HP|used|--pid|4242|--tool|claude|--dir|$PTP"
 "HOME=$HP|files|--pid|1|--tool|codex|--dir|$PTP/cx|--json"
@@ -282,7 +282,8 @@ runk() { # runk MODE I ENVS ARGS... : one step on a copy of $SR at $P (MODE b: b
         BADRULE=*) printf '# caf\351\n' > "$P/src/team/rules/latin1.md";;
         NUL=*) printf 'name: nulv\nbin: [nulv]\n' > "$P/src/team/tools/nulv.yaml"; cp "$F/nulv" "$FB/nulv";; esac; done
     # TAILN=N: KIT_CTX_TAIL the log's last N lines and 5 bytes (as tests/sh/files.sh), not a fixed count: the log holds $T, so a
-    # fixed count cuts at another line where the temporary folder's name is longer (CI's /var/tmp/ci-tmpfs/qtmut-kit-<pid>)
+    # fixed count cuts at another line where the temporary folder's name is longer (CI's /var/tmp/ci-tmpfs/qtmut-kit-<pid>). The same
+    # count goes for the subagent's log: 7 lines hold four paths to its two, so it is read whole however long the folder
     local ee=(); for x in ${ev[@]+"${ev[@]}"}; do case $x in RM=*|PUT=*|CD=*|BADZH=*|BADRULE=*|NUL=*|ROSTER=*|ALLOW=*) ;;
         TAILN=*) ee+=("KIT_CTX_TAIL=$(( $(tail -n "${x#TAILN=}" "$P/home/.claude/projects/${PD##*/}/$SID.jsonl" | wc -c) + 5 ))");; *) ee+=("$x");; esac; done
     ( cd "$cd" && env -u KIT_TAB -u HC_TERMINAL_ID ${ee[@]+"${ee[@]}"} AGENTKIT_CONFIG="$P/conf" PATH="$path" \
