@@ -7,7 +7,10 @@ function Both([string]$label, [scriptblock]$setup, [scriptblock]$after) {
     $a = @($args); $keep = $script:RsExe
     if ($setup) { & $setup }; $script:RsExe = ''; $kr = $env:KIT_RS; $env:KIT_RS = 'off'; try { Kit @a } finally { $env:KIT_RS = $kr }; $po = $out; $pr = $rc; $pa = if ($after) { & $after } else { '' }
     if ($setup) { & $setup }; $script:RsExe = $keep; if (-not (Rs-Run $true $a)) { Kit @a }; $ro = $out; $rr = $rc; $ra = if ($after) { & $after } else { '' }
-    $same = ($po -ceq $ro) -and ($pr -eq $rr) -and ("$pa" -ceq "$ra")
+    # (stdout and stderr in one, 2>&1: which comes first is the pipes' timing, not kit's; their lines compared as a set, each
+    # stream's bytes and order in BothBytes)
+    $ln = { param($s) (@("$s" -split "`n") | Sort-Object -CaseSensitive) -join "`n" }
+    $same = ($po -ceq $ro -or (& $ln $po) -ceq (& $ln $ro)) -and ($pr -eq $rr) -and ("$pa" -ceq "$ra")
     Check "same: $label" { $same }
     if (-not $same) { [Console]::WriteLine("  ps($pr): $($po -replace "`n", '⏎')`n  rs($rr): $($ro -replace "`n", '⏎')`n  ps files: $("$pa" -replace "`n", '⏎')`n  rs files: $("$ra" -replace "`n", '⏎')") }
 }
