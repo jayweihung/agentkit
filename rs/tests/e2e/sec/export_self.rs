@@ -50,7 +50,8 @@ pub fn run(t: &mut Ctx) {
         ("unix/json.awk", "# json\n"),
         ("unix/yaml.awk", "# yaml\n"),
         ("unix/mcp.awk", "# mcp\n"),
-        ("windows/kit.ps1", "# kit\n"),
+        ("windows/kit.cmd", "@echo off\n"),
+        ("rs/Cargo.toml", "[package]\nname = \"kit-rs\"\n"),
         ("VERSION", "0.3.0\n"),
         ("README.md", "# kit\n"),
         ("CHANGELOG.md", "notes\n"),
@@ -91,7 +92,7 @@ pub fn run(t: &mut Ctx) {
     let exe = ex.join("unix/kit").exists();
     t.check(
         "export-self keeps tests, .gitattributes, .gitignore, kit",
-        ex.join("tests/t.sh").is_file() && ex.join(".gitattributes").is_file() && ex.join(".gitignore").is_file() && exe && ex.join("windows/kit.ps1").is_file(),
+        ex.join("tests/t.sh").is_file() && ex.join(".gitattributes").is_file() && ex.join(".gitignore").is_file() && exe && ex.join("windows/kit.cmd").is_file(),
         &[],
     );
     // kit's own repo must export too (a GitHub host in a test or an example once stopped every company update)

@@ -356,8 +356,8 @@ exit ${FAKE_RC:-0}
     .iter()
     .map(|x| if *x == "A65" { format!("-|open|claude|--tab|{}", "a".repeat(65)) } else { x.to_string() })
     .collect();
-    // (env -i: kit's own KIT_* of tests/lib.sh (KIT_PS_RS=off: lib.sh exports it, the tool logs it), a PATH of the system's; KIT_RS_AS_BASH as tests/run.sh sets it here)
-    let kenv = vec!["KIT_RS_AS_BASH=1".to_string(), "KIT_TAB_PARENTS=0".into(), "KIT_TRANSCRIPT_CHECK=0".into(), format!("KIT_PROC_TOP={pid}"), "KIT_PUSH_AUTO=0".into(), "KIT_PS_RS=off".into()];
+    // (env -i: kit's own KIT_* of tests/lib.sh, a PATH of the system's; KIT_RS_AS_BASH as tests/run.sh sets it here)
+    let kenv = vec!["KIT_RS_AS_BASH=1".to_string(), "KIT_TAB_PARENTS=0".into(), "KIT_TRANSCRIPT_CHECK=0".into(), format!("KIT_PROC_TOP={pid}"), "KIT_PUSH_AUTO=0".into()];
     let u0 = c.run("id", &["-un"]).text().to_string();
     let r = R { c, t: t.clone(), p, sr: sr.clone(), fb, noc, sysp: format!("{}:/usr/local/bin:/usr/bin:/bin", s(&t.join("stubhc"))), kenv, u0 };
     let (mut nd, mut nf, mut fall_all) = (0, 0, String::new());

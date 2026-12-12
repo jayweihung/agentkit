@@ -305,7 +305,7 @@ mod b {
         let oldrs = s.p("oldrs");
         exe(&oldrs, "#!/bin/sh\n[ \"$1\" = --commit ] && { echo 0000000; exit 0; }\necho \"{\\\"tasks\\\": [\\\"wrong\\\"]}\"\n");
         let nr = std::fs::read_to_string(s.kit.join("unix/.repo")).map(|x| x.trim_end().to_string()).unwrap_or_else(|_| ps(&s.kit));
-        let nr = format!("git -C {nr} show {rev}:unix/install.sh | sh -s -- --repo {nr} --rev {rev}");
+        let nr = format!("s=$(git -C {nr} show {rev}:unix/install.sh) && sh -c \"$s\" sh --repo {nr} --rev {rev}");
         let nm = format!("kit 少了它的 kit-rs（不見了、壞了，或不是這一版）：跑  {nr}  裝回來；還是不行就找 kit 的負責格");
         let x = lossy(&s.k(&tdir, &[("AGENTKIT_CONFIG", &cs), ("KIT_RS", &ps(&oldrs))], &["task", "list"]).dot_rc());
         let j = lossy(&s.kh(&tdir, &[("AGENTKIT_CONFIG", &cs), ("KIT_RS", "off")], &["pending", "--json"], How::Out, None).dot_rc());
@@ -321,7 +321,7 @@ mod b {
         let g1 = s.gtree(&c);
         t.check(
             &format!("unix/kit with no kit-rs, or one of another commit: what to run said, exit 1 (--json: the error as JSON too), nothing written; statusline: said in the line{nw}"),
-            nw.is_empty() && x == format!("kit: {nm}\n.1") && j == format!("{{\"error\": {{\"code\": \"no-kit-rs\", \"message\": \"{nm}\"}}}}\n.1") && g1 == g0 && w == format!("kit：少了 kit-rs，跑 {nr}\n.0"),
+            nw.is_empty() && x == format!("kit: {nm}\n.1") && j == format!("{{\"error\": {{\"code\": \"no-kit-rs\", \"message\": \"{}\"}}}}\n.1", nm.replace('"', "\\\"")) && g1 == g0 && w == format!("kit：少了 kit-rs，跑 {nr}\n.0"),
             &[&x, &j, &w],
         );
         // Codex's PreToolUse hook with no kit-rs: refused while there are (or may be: required-deny.txt not written yet) tool limits; none: let through

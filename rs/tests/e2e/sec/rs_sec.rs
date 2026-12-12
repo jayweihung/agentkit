@@ -3,7 +3,7 @@
 //! commits), then run by kit-rs through the entry the old section's kit-rs side used (self-update: the installed kit, KIT_RS a
 //! kit-rs that says it is the commit installed; approve: unix/kit; export-self: the fake repo's or installed kit); its words,
 //! exit code and what it leaves compared with bash's, kept in tests/gold/rs-sec/ (#357): the commits, kit-rs's fakes' sha256,
-//! approve's signature and kit.ps1's cksum as @Cn@, @KSn@, @SIG@, @PS1@.
+//! approve's signature as @Cn@, @KSn@, @SIG@.
 #[path = "../rs_gold.rs"]
 mod g;
 #[cfg(unix)]
@@ -427,14 +427,15 @@ impl Sec {
     // ---------- kit export-self ----------
     fn ebase(&self, t: &Ctx) {
         let fk = &self.fk;
-        for d in [&self.eh.join(".config/agentkit"), &fk.join("unix"), &fk.join("windows"), &fk.join(".github/workflows"), &fk.join("tests"), &fk.join("docs")] {
+        for d in [&self.eh.join(".config/agentkit"), &fk.join("unix"), &fk.join("windows"), &fk.join("rs"), &fk.join(".github/workflows"), &fk.join("tests"), &fk.join("docs")] {
             mkdir(d);
         }
         w(self.eh.join(".config/agentkit/private-words.txt"), "# mine\nTopSecretName\n");
         for f in ["kit", "json.awk", "yaml.awk", "mcp.awk"] {
             let _ = std::fs::copy(self.repo.join("unix").join(f), fk.join("unix").join(f));
         }
-        let _ = std::fs::copy(self.repo.join("windows/kit.ps1"), fk.join("windows/kit.ps1"));
+        w(fk.join("windows/kit.cmd"), "@echo off\n");
+        w(fk.join("rs/Cargo.toml"), "[package]\nname = \"kit-rs\"\n");
         w(fk.join("VERSION"), "0.3.0\n");
         w(fk.join("README.md"), "# kit\n");
         w(fk.join("CHANGELOG.md"), "notes\n");
@@ -829,7 +830,7 @@ fn e_nogit(x: &mut Sec, _: &Ctx) {
     rm_rf(&x.fk.join(".git"));
 }
 fn e_norepo(x: &mut Sec, t: &Ctx) {
-    let _ = std::fs::remove_file(x.fk.join("windows/kit.ps1"));
+    let _ = std::fs::remove_file(x.fk.join("rs/Cargo.toml"));
     x.fkc(t);
 }
 fn e_inst(x: &mut Sec, _: &Ctx) {
@@ -1097,18 +1098,23 @@ pub fn run(t: &mut Ctx) {
     }
     let v1 = rds(x.kl.join("VERSION"));
     let cl = s(&x.cl);
-    let how = format!("git -C {cl} fetch && git -C {cl} show '@{{u}}:unix/install.sh' | sh -s -- --repo {cl} --rev '@{{u}}'");
+    let how = format!("git -C {cl} fetch && s=$(git -C {cl} show '@{{u}}:unix/install.sh') && sh -c \"$s\" sh --repo {cl} --rev '@{{u}}'");
     w(x.cl.join("unix/install.sh"), "exit 1\n");
     let mut c = x.c(t, "sh");
     c.args(["-c", &how]);
     env(&mut c);
     merged(c, &td.join(".o"));
+    // (no such script there: that line fails, not 0)
+    let mut c = x.c(t, "sh");
+    c.args(["-c", &how.replace(":unix/install", ":unix/none")]);
+    env(&mut c);
+    let no = quiet(c);
     let mut kc = x.c(t, x.kl.join("kit-rs"));
     kc.arg("--commit");
     let kc = capture(kc);
     t.check(
-        "kit self-update, kit-rs crashed: said (its exit code), kit as it was; the line it says puts the newer kit and its kit-rs there",
-        crc == 101 && out == format!("kit: kit-rs 做 self-update 時當掉了（結束碼 101）。換新版：{how}") && v1 == v0 && rds(x.kl.join("VERSION")) == "0.1.1\n" && kc == x.k2,
+        "kit self-update, kit-rs crashed: said (its exit code), kit as it was; the line it says puts the newer kit and its kit-rs there (no such script there: that line fails, not 0)",
+        crc == 101 && no != 0 && out == format!("kit: kit-rs 做 self-update 時當掉了（結束碼 101）。換新版：{how}") && v1 == v0 && rds(x.kl.join("VERSION")) == "0.1.1\n" && kc == x.k2,
         &[&crc.to_string(), &out, &v1, &kc],
     );
 
@@ -1414,18 +1420,16 @@ pub fn run(t: &mut Ctx) {
         &[&nbad.join(" "), &fl, &ar("s08"), &ar("num")],
     );
 
-    // ---------- kit export-self (rs/src/export_self.rs): a fake kit repo (unix/kit and windows/kit.ps1 in it), export-self by
+    // ---------- kit export-self (rs/src/export_self.rs): a fake kit repo (unix/kit, windows/kit.cmd and rs/Cargo.toml in it), export-self by
     // kit-rs (a kit-rs that says it is the commit unix/kit expects); its words, exit code and the folder written ----------
     w(&x.ew, format!("#!/bin/sh\n[ \"$*\" = --commit ] && {{ printf \"%s\\n\" \"$EXPECT_C\"; exit 0; }}\nexec \"{}\" \"$@\"\n", s(&x.rs)));
     chmod(&x.ew, 0o755);
-    let ps1 = cksum(&rd(x.repo.join("windows/kit.ps1")));
     let mut ers: BTreeMap<String, String> = BTreeMap::new();
     let (mut ne, mut ebad) = (0, String::new());
     let mut ecase = |x: &mut Sec, t: &Ctx, name: &str, setup: ESetup, args: &[&str], cdpath: bool| {
         let got = x.eside(t, setup, args, cdpath);
         let mut subs = gs0.clone();
         subs.extend(gold_commits(t, GENV, std::slice::from_ref(&x.fk)));
-        subs.push(("PS1".into(), ps1.clone()));
         gd.subs = subs;
         let gold = gd.next("ex");
         ne += 1;
