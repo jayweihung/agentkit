@@ -501,15 +501,11 @@ start
 sign	approvals	@T@/ap/appr
 sign	key	@T@/skey/key
 
-@@gold ap.25 273
+@@gold ap.25 272
 == rc 1
 == stdout
 == stderr
-<<<<<<< HEAD
-@KIT@/tests/../unix/kit: line 10449: 08: value too great for base (error token is "08")
-=======
-@KIT@/tests/../unix/kit: line 9282: 08: value too great for base (error token is "08")
->>>>>>> 3eccb98 (unix/kit: kit event, statusline, subagent-hook and all of kit channel are kit-rs's only, their bash goes: about 600 lines, 32 functions. With no kit-rs of this commit: kit self-update said, exit 1, nothing written (statusline: said in Claude's status line, exit 0))
+@KIT@/tests/../unix/kit: line 9279: 08: value too great for base (error token is "08")
 == approved.txt
 # kept?
 serial: 08
@@ -524,15 +520,11 @@ start
 start
 == state
 
-@@gold ap.26 243
+@@gold ap.26 242
 == rc 1
 == stdout
 == stderr
-<<<<<<< HEAD
-@KIT@/tests/../unix/kit: line 10449: x7: unbound variable
-=======
-@KIT@/tests/../unix/kit: line 9282: x7: unbound variable
->>>>>>> 3eccb98 (unix/kit: kit event, statusline, subagent-hook and all of kit channel are kit-rs's only, their bash goes: about 600 lines, 32 functions. With no kit-rs of this commit: kit self-update said, exit 1, nothing written (statusline: said in Claude's status line, exit 0))
+@KIT@/tests/../unix/kit: line 9279: x7: unbound variable
 == approved.txt
 # kept?
 serial: x7
@@ -547,15 +539,11 @@ start
 start
 == state
 
-@@gold ap.27 295
+@@gold ap.27 294
 == rc 1
 == stdout
 == stderr
-<<<<<<< HEAD
-@KIT@/tests/../unix/kit: line 10449: 4\x0D + 1 : syntax error: invalid arithmetic operator (error token is "\x0D + 1 ")
-=======
-@KIT@/tests/../unix/kit: line 9282: 4\x0D + 1 : syntax error: invalid arithmetic operator (error token is "\x0D + 1 ")
->>>>>>> 3eccb98 (unix/kit: kit event, statusline, subagent-hook and all of kit channel are kit-rs's only, their bash goes: about 600 lines, 32 functions. With no kit-rs of this commit: kit self-update said, exit 1, nothing written (statusline: said in Claude's status line, exit 0))
+@KIT@/tests/../unix/kit: line 9279: 4\x0D + 1 : syntax error: invalid arithmetic operator (error token is "\x0D + 1 ")
 == approved.txt
 serial: 4\x0D
 srcA 1111111111111111111111111111111111111111\x0D
@@ -690,13 +678,9 @@ kit：已匯出 11 個檔案到 @T@/ex/out（版本 0.4.0+gitea.12）
 ./tests/t.sh -rwxr-xr-x 482404972 10
 ./unix drwxr-xr-x 
 ./unix/json.awk -rw-r--r-- 3870219762 11295
-<<<<<<< HEAD
-./unix/kit -rwxr-xr-x 733281814 886998
-=======
-./unix/kit -rwxr-xr-x 3020999309 767958
->>>>>>> 3eccb98 (unix/kit: kit event, statusline, subagent-hook and all of kit channel are kit-rs's only, their bash goes: about 600 lines, 32 functions. With no kit-rs of this commit: kit self-update said, exit 1, nothing written (statusline: said in Claude's status line, exit 0))
+./unix/kit -rwxr-xr-x 3640985158 768629
 ./unix/mcp.awk -rw-r--r-- 2099058191 36489
-./unix/yaml.awk -rw-r--r-- 4262122763 4025
+./unix/yaml.awk -rw-r--r-- 1381007146 4140
 ./windows drwxr-xr-x 
 ./windows/kit.ps1 -rw-r--r-- @PS1@
 
@@ -719,13 +703,9 @@ kit：已匯出 11 個檔案到 @T@/ex/out（版本 0.3.0）
 ./tests/t.sh -rwxr-xr-x 482404972 10
 ./unix drwxr-xr-x 
 ./unix/json.awk -rw-r--r-- 3870219762 11295
-<<<<<<< HEAD
-./unix/kit -rwxr-xr-x 733281814 886998
-=======
-./unix/kit -rwxr-xr-x 3020999309 767958
->>>>>>> 3eccb98 (unix/kit: kit event, statusline, subagent-hook and all of kit channel are kit-rs's only, their bash goes: about 600 lines, 32 functions. With no kit-rs of this commit: kit self-update said, exit 1, nothing written (statusline: said in Claude's status line, exit 0))
+./unix/kit -rwxr-xr-x 3640985158 768629
 ./unix/mcp.awk -rw-r--r-- 2099058191 36489
-./unix/yaml.awk -rw-r--r-- 4262122763 4025
+./unix/yaml.awk -rw-r--r-- 1381007146 4140
 ./windows drwxr-xr-x 
 ./windows/kit.ps1 -rw-r--r-- @PS1@
 
@@ -748,13 +728,9 @@ kit: docs/guide.md 在 git 裡有、資料夾裡沒有，跳過
 ./tests/t.sh -rwxr-xr-x 482404972 10
 ./unix drwxr-xr-x 
 ./unix/json.awk -rw-r--r-- 3870219762 11295
-<<<<<<< HEAD
-./unix/kit -rwxr-xr-x 733281814 886998
-=======
-./unix/kit -rwxr-xr-x 3020999309 767958
->>>>>>> 3eccb98 (unix/kit: kit event, statusline, subagent-hook and all of kit channel are kit-rs's only, their bash goes: about 600 lines, 32 functions. With no kit-rs of this commit: kit self-update said, exit 1, nothing written (statusline: said in Claude's status line, exit 0))
+./unix/kit -rwxr-xr-x 3640985158 768629
 ./unix/mcp.awk -rw-r--r-- 2099058191 36489
-./unix/yaml.awk -rw-r--r-- 4262122763 4025
+./unix/yaml.awk -rw-r--r-- 1381007146 4140
 ./windows drwxr-xr-x 
 ./windows/kit.ps1 -rw-r--r-- @PS1@
 
@@ -777,13 +753,9 @@ kit：已匯出 11 個檔案到 @T@/ex/out（版本 0.3.0）
 ./tests/t.sh -rwxr-xr-x 482404972 10
 ./unix drwxr-xr-x 
 ./unix/json.awk -rw-r--r-- 3870219762 11295
-<<<<<<< HEAD
-./unix/kit -rwxr-xr-x 733281814 886998
-=======
-./unix/kit -rwxr-xr-x 3020999309 767958
->>>>>>> 3eccb98 (unix/kit: kit event, statusline, subagent-hook and all of kit channel are kit-rs's only, their bash goes: about 600 lines, 32 functions. With no kit-rs of this commit: kit self-update said, exit 1, nothing written (statusline: said in Claude's status line, exit 0))
+./unix/kit -rwxr-xr-x 3640985158 768629
 ./unix/mcp.awk -rw-r--r-- 2099058191 36489
-./unix/yaml.awk -rw-r--r-- 4262122763 4025
+./unix/yaml.awk -rw-r--r-- 1381007146 4140
 ./windows drwxr-xr-x 
 ./windows/kit.ps1 -rw-r--r-- @PS1@
 
@@ -890,13 +862,9 @@ kit：已匯出 11 個檔案到 @T@/ex/out（版本 0.3.0）
 ./tests/t.sh -rwxr-xr-x 482404972 10
 ./unix drwxr-xr-x 
 ./unix/json.awk -rw-r--r-- 3870219762 11295
-<<<<<<< HEAD
-./unix/kit -rwxr-xr-x 733281814 886998
-=======
-./unix/kit -rwxr-xr-x 3020999309 767958
->>>>>>> 3eccb98 (unix/kit: kit event, statusline, subagent-hook and all of kit channel are kit-rs's only, their bash goes: about 600 lines, 32 functions. With no kit-rs of this commit: kit self-update said, exit 1, nothing written (statusline: said in Claude's status line, exit 0))
+./unix/kit -rwxr-xr-x 3640985158 768629
 ./unix/mcp.awk -rw-r--r-- 2099058191 36489
-./unix/yaml.awk -rw-r--r-- 4262122763 4025
+./unix/yaml.awk -rw-r--r-- 1381007146 4140
 ./windows drwxr-xr-x 
 ./windows/kit.ps1 -rw-r--r-- @PS1@
 
@@ -972,17 +940,12 @@ kit：已匯出 11 個檔案到 @T@/ex/out（版本 0.3.0）
 ./tests/t.sh -rwxr-xr-x 482404972 10
 ./unix drwxr-xr-x 
 ./unix/json.awk -rw-r--r-- 3870219762 11295
-<<<<<<< HEAD
-./unix/kit -rwxr-xr-x 733281814 886998
-=======
-./unix/kit -rwxr-xr-x 3020999309 767958
->>>>>>> 3eccb98 (unix/kit: kit event, statusline, subagent-hook and all of kit channel are kit-rs's only, their bash goes: about 600 lines, 32 functions. With no kit-rs of this commit: kit self-update said, exit 1, nothing written (statusline: said in Claude's status line, exit 0))
+./unix/kit -rwxr-xr-x 3640985158 768629
 ./unix/mcp.awk -rw-r--r-- 2099058191 36489
-./unix/yaml.awk -rw-r--r-- 4262122763 4025
+./unix/yaml.awk -rw-r--r-- 1381007146 4140
 ./windows drwxr-xr-x 
 ./windows/kit.ps1 -rw-r--r-- @PS1@
 
-<<<<<<< HEAD
 @@gold st.1 480
 {
   "kit": "0.1.0",
@@ -1131,10 +1094,7 @@ rc 0
 }
 rc 0
 
-@@gold su.1 423
-=======
 @@gold su.1 424
->>>>>>> 3eccb98 (unix/kit: kit event, statusline, subagent-hook and all of kit channel are kit-rs's only, their bash goes: about 600 lines, 32 functions. With no kit-rs of this commit: kit self-update said, exit 1, nothing written (statusline: said in Claude's status line, exit 0))
 == rc 0
 == stdout
 kit：已更新到 0.1.1（@CS1@）
@@ -1142,11 +1102,7 @@ kit：已更新到 0.1.1（@CS1@）
 kit：kit-rs 放好了（kit-rs-linux-x86_64，sha256 對過SHA256SUMS）
 == stderr
 == installed
-<<<<<<< HEAD
-kit -rwxr-xr-x 733281814 886998
-=======
-kit -rwxr-xr-x 3020999309 767958
->>>>>>> 3eccb98 (unix/kit: kit event, statusline, subagent-hook and all of kit channel are kit-rs's only, their bash goes: about 600 lines, 32 functions. With no kit-rs of this commit: kit self-update said, exit 1, nothing written (statusline: said in Claude's status line, exit 0))
+kit -rwxr-xr-x 3640985158 768629
 VERSION -rw-r--r-- 930513380 6
 .rev -rw-r--r-- @C1@|
 .repo -rw-r--r-- @T@/su/home/src/agentkit|
@@ -1161,11 +1117,7 @@ kit-rs -rwxr-xr-x #!/bin/sh|echo @C1@|
 == stderr
 kit: 不更新到 @CS1@：那一版的 kit task、kit pending 只有新版 kit（kit-rs），可是它的 kit-rs 放不上來（這台的 ~/src/kit-rs.git 沒有 kit-rs（CI 還沒放過））；kit 維持 0.1.0（@CS2@）
 == installed
-<<<<<<< HEAD
-kit -rwxr-xr-x 733281814 886998
-=======
-kit -rwxr-xr-x 3020999309 767958
->>>>>>> 3eccb98 (unix/kit: kit event, statusline, subagent-hook and all of kit channel are kit-rs's only, their bash goes: about 600 lines, 32 functions. With no kit-rs of this commit: kit self-update said, exit 1, nothing written (statusline: said in Claude's status line, exit 0))
+kit -rwxr-xr-x 3640985158 768629
 VERSION -rw-r--r-- 917384547 6
 .rev -rw-r--r-- @C2@|
 .repo -rw-r--r-- @T@/su/home/src/agentkit|
@@ -1181,11 +1133,7 @@ kit：已更新到 0.1.1（@CS1@）
 kit：沒放 kit-rs（這台的 ~/src/kit-rs.git 沒有 kit-rs（CI 還沒放過）），照舊全用 bash
 == stderr
 == installed
-<<<<<<< HEAD
-kit -rwxr-xr-x 2916106830 886998
-=======
-kit -rwxr-xr-x 898344153 767958
->>>>>>> 3eccb98 (unix/kit: kit event, statusline, subagent-hook and all of kit channel are kit-rs's only, their bash goes: about 600 lines, 32 functions. With no kit-rs of this commit: kit self-update said, exit 1, nothing written (statusline: said in Claude's status line, exit 0))
+kit -rwxr-xr-x 238177853 768629
 VERSION -rw-r--r-- 930513380 6
 .rev -rw-r--r-- @C1@|
 .repo -rw-r--r-- @T@/su/home/src/agentkit|
@@ -1200,11 +1148,7 @@ rs	why	這台的 ~/src/kit-rs.git 沒有 kit-rs（CI 還沒放過）
 == stderr
 kit: 不更新到 @CS1@：那一版的 kit task、kit pending 只有新版 kit（kit-rs），可是它的 kit-rs 放不上來（~/src/kit-rs.git 的 kit-rs 是 111111111111 編的，不是這一版）；kit 維持 0.1.0（@CS2@）
 == installed
-<<<<<<< HEAD
-kit -rwxr-xr-x 733281814 886998
-=======
-kit -rwxr-xr-x 3020999309 767958
->>>>>>> 3eccb98 (unix/kit: kit event, statusline, subagent-hook and all of kit channel are kit-rs's only, their bash goes: about 600 lines, 32 functions. With no kit-rs of this commit: kit self-update said, exit 1, nothing written (statusline: said in Claude's status line, exit 0))
+kit -rwxr-xr-x 3640985158 768629
 VERSION -rw-r--r-- 917384547 6
 .rev -rw-r--r-- @C2@|
 .repo -rw-r--r-- @T@/su/home/src/agentkit|
@@ -1220,11 +1164,7 @@ kit：已更新到 0.1.1（@CS1@）
 kit：沒放 kit-rs（~/src/kit-rs.git 的 kit-rs 是 111111111111 編的，不是這一版），照舊全用 bash
 == stderr
 == installed
-<<<<<<< HEAD
-kit -rwxr-xr-x 2916106830 886998
-=======
-kit -rwxr-xr-x 898344153 767958
->>>>>>> 3eccb98 (unix/kit: kit event, statusline, subagent-hook and all of kit channel are kit-rs's only, their bash goes: about 600 lines, 32 functions. With no kit-rs of this commit: kit self-update said, exit 1, nothing written (statusline: said in Claude's status line, exit 0))
+kit -rwxr-xr-x 238177853 768629
 VERSION -rw-r--r-- 930513380 6
 .rev -rw-r--r-- @C1@|
 .repo -rw-r--r-- @T@/su/home/src/agentkit|
@@ -1239,11 +1179,7 @@ rs	why	~/src/kit-rs.git 的 kit-rs 是 111111111111 編的，不是這一版
 == stderr
 kit: 不更新到 @CS1@：那一版的 kit task、kit pending 只有新版 kit（kit-rs），可是它的 kit-rs 放不上來（kit-rs-linux-x86_64 的 sha256 @KSS1@ 跟SHA256SUMS的 012345678901 不一樣）；kit 維持 0.1.0（@CS2@）
 == installed
-<<<<<<< HEAD
-kit -rwxr-xr-x 733281814 886998
-=======
-kit -rwxr-xr-x 3020999309 767958
->>>>>>> 3eccb98 (unix/kit: kit event, statusline, subagent-hook and all of kit channel are kit-rs's only, their bash goes: about 600 lines, 32 functions. With no kit-rs of this commit: kit self-update said, exit 1, nothing written (statusline: said in Claude's status line, exit 0))
+kit -rwxr-xr-x 3640985158 768629
 VERSION -rw-r--r-- 917384547 6
 .rev -rw-r--r-- @C2@|
 .repo -rw-r--r-- @T@/su/home/src/agentkit|
@@ -1259,11 +1195,7 @@ kit：已更新到 0.1.1（@CS1@）
 kit：沒放 kit-rs（kit-rs-linux-x86_64 的 sha256 @KSS1@ 跟SHA256SUMS的 012345678901 不一樣），照舊全用 bash
 == stderr
 == installed
-<<<<<<< HEAD
-kit -rwxr-xr-x 2916106830 886998
-=======
-kit -rwxr-xr-x 898344153 767958
->>>>>>> 3eccb98 (unix/kit: kit event, statusline, subagent-hook and all of kit channel are kit-rs's only, their bash goes: about 600 lines, 32 functions. With no kit-rs of this commit: kit self-update said, exit 1, nothing written (statusline: said in Claude's status line, exit 0))
+kit -rwxr-xr-x 238177853 768629
 VERSION -rw-r--r-- 930513380 6
 .rev -rw-r--r-- @C1@|
 .repo -rw-r--r-- @T@/su/home/src/agentkit|
@@ -1278,11 +1210,7 @@ rs	why	kit-rs-linux-x86_64 的 sha256 @KSS1@ 跟SHA256SUMS的 012345678901 不�
 == stderr
 kit: 不更新到 @CS1@：那一版的 kit task、kit pending 只有新版 kit（kit-rs），可是它的 kit-rs 放不上來（kit-rs 的 SHA256SUMS 沒有 kit-rs-linux-x86_64）；kit 維持 0.1.0（@CS2@）
 == installed
-<<<<<<< HEAD
-kit -rwxr-xr-x 733281814 886998
-=======
-kit -rwxr-xr-x 3020999309 767958
->>>>>>> 3eccb98 (unix/kit: kit event, statusline, subagent-hook and all of kit channel are kit-rs's only, their bash goes: about 600 lines, 32 functions. With no kit-rs of this commit: kit self-update said, exit 1, nothing written (statusline: said in Claude's status line, exit 0))
+kit -rwxr-xr-x 3640985158 768629
 VERSION -rw-r--r-- 917384547 6
 .rev -rw-r--r-- @C2@|
 .repo -rw-r--r-- @T@/su/home/src/agentkit|
@@ -1296,11 +1224,7 @@ VERSION -rw-r--r-- 917384547 6
 == stderr
 kit: 不更新到 @CS1@：那一版的 kit task、kit pending 只有新版 kit（kit-rs），可是它的 kit-rs 放不上來（kit-rs 裡沒有 kit-rs-linux-x86_64）；kit 維持 0.1.0（@CS2@）
 == installed
-<<<<<<< HEAD
-kit -rwxr-xr-x 733281814 886998
-=======
-kit -rwxr-xr-x 3020999309 767958
->>>>>>> 3eccb98 (unix/kit: kit event, statusline, subagent-hook and all of kit channel are kit-rs's only, their bash goes: about 600 lines, 32 functions. With no kit-rs of this commit: kit self-update said, exit 1, nothing written (statusline: said in Claude's status line, exit 0))
+kit -rwxr-xr-x 3640985158 768629
 VERSION -rw-r--r-- 917384547 6
 .rev -rw-r--r-- @C2@|
 .repo -rw-r--r-- @T@/su/home/src/agentkit|
@@ -1314,11 +1238,7 @@ VERSION -rw-r--r-- 917384547 6
 == stderr
 kit: 不更新到 @CS1@：那一版的 kit task、kit pending 只有新版 kit（kit-rs），可是它的 kit-rs 放不上來（kit-rs-linux-x86_64 在這台跑不起來，或說它不是這一版）；kit 維持 0.1.0（@CS2@）
 == installed
-<<<<<<< HEAD
-kit -rwxr-xr-x 733281814 886998
-=======
-kit -rwxr-xr-x 3020999309 767958
->>>>>>> 3eccb98 (unix/kit: kit event, statusline, subagent-hook and all of kit channel are kit-rs's only, their bash goes: about 600 lines, 32 functions. With no kit-rs of this commit: kit self-update said, exit 1, nothing written (statusline: said in Claude's status line, exit 0))
+kit -rwxr-xr-x 3640985158 768629
 VERSION -rw-r--r-- 917384547 6
 .rev -rw-r--r-- @C2@|
 .repo -rw-r--r-- @T@/su/home/src/agentkit|
@@ -1334,11 +1254,7 @@ kit：已更新到 0.1.1（@CS1@）
 kit：沒放 kit-rs（kit-rs-linux-x86_64 在這台跑不起來，或說它不是這一版），照舊全用 bash
 == stderr
 == installed
-<<<<<<< HEAD
-kit -rwxr-xr-x 2916106830 886998
-=======
-kit -rwxr-xr-x 898344153 767958
->>>>>>> 3eccb98 (unix/kit: kit event, statusline, subagent-hook and all of kit channel are kit-rs's only, their bash goes: about 600 lines, 32 functions. With no kit-rs of this commit: kit self-update said, exit 1, nothing written (statusline: said in Claude's status line, exit 0))
+kit -rwxr-xr-x 238177853 768629
 VERSION -rw-r--r-- 930513380 6
 .rev -rw-r--r-- @C1@|
 .repo -rw-r--r-- @T@/su/home/src/agentkit|
@@ -1353,11 +1269,7 @@ rs	why	kit-rs-linux-x86_64 在這台跑不起來，或說它不是這一版
 == stderr
 kit: 不更新到 @CS1@：那一版的 kit task、kit pending 只有新版 kit（kit-rs），可是它的 kit-rs 放不上來（這台（Plan9 mips）沒有 kit-rs）；kit 維持 0.1.0（@CS2@）
 == installed
-<<<<<<< HEAD
-kit -rwxr-xr-x 733281814 886998
-=======
-kit -rwxr-xr-x 3020999309 767958
->>>>>>> 3eccb98 (unix/kit: kit event, statusline, subagent-hook and all of kit channel are kit-rs's only, their bash goes: about 600 lines, 32 functions. With no kit-rs of this commit: kit self-update said, exit 1, nothing written (statusline: said in Claude's status line, exit 0))
+kit -rwxr-xr-x 3640985158 768629
 VERSION -rw-r--r-- 917384547 6
 .rev -rw-r--r-- @C2@|
 .repo -rw-r--r-- @T@/su/home/src/agentkit|
@@ -1372,11 +1284,7 @@ kit：已經是最新（0.1.0，@CS1@）
      裝的是 origin/main 那一版；本機 clone 比它多 0 個 commit 沒裝
 == stderr
 == installed
-<<<<<<< HEAD
-kit -rwxr-xr-x 733281814 886998
-=======
-kit -rwxr-xr-x 3020999309 767958
->>>>>>> 3eccb98 (unix/kit: kit event, statusline, subagent-hook and all of kit channel are kit-rs's only, their bash goes: about 600 lines, 32 functions. With no kit-rs of this commit: kit self-update said, exit 1, nothing written (statusline: said in Claude's status line, exit 0))
+kit -rwxr-xr-x 3640985158 768629
 VERSION -rw-r--r-- 917384547 6
 .rev -rw-r--r-- @C1@|
 .repo -rw-r--r-- @T@/su/home/src/agentkit|
@@ -1393,11 +1301,7 @@ kit：已經是最新（0.1.0，@CS1@）
 kit：kit-rs 放好了（kit-rs-linux-x86_64，sha256 對過SHA256SUMS）
 == stderr
 == installed
-<<<<<<< HEAD
-kit -rwxr-xr-x 733281814 886998
-=======
-kit -rwxr-xr-x 3020999309 767958
->>>>>>> 3eccb98 (unix/kit: kit event, statusline, subagent-hook and all of kit channel are kit-rs's only, their bash goes: about 600 lines, 32 functions. With no kit-rs of this commit: kit self-update said, exit 1, nothing written (statusline: said in Claude's status line, exit 0))
+kit -rwxr-xr-x 3640985158 768629
 VERSION -rw-r--r-- 917384547 6
 .rev -rw-r--r-- @C1@|
 .repo -rw-r--r-- @T@/su/home/src/agentkit|
@@ -1414,11 +1318,7 @@ kit：已更新到 0.1.1（@CS1@）
 kit：kit-rs 放好了（kit-rs-linux-x86_64，sha256 對過SHA256SUMS）
 == stderr
 == installed
-<<<<<<< HEAD
-kit -rwxr-xr-x 733281814 886998
-=======
-kit -rwxr-xr-x 3020999309 767958
->>>>>>> 3eccb98 (unix/kit: kit event, statusline, subagent-hook and all of kit channel are kit-rs's only, their bash goes: about 600 lines, 32 functions. With no kit-rs of this commit: kit self-update said, exit 1, nothing written (statusline: said in Claude's status line, exit 0))
+kit -rwxr-xr-x 3640985158 768629
 VERSION -rw-r--r-- 930513380 6
 .rev -rw-r--r-- @C1@|
 .repo -rw-r--r-- @T@/su/home/src/agentkit|
@@ -1435,11 +1335,7 @@ kit：已經是最新（0.1.0，@CS1@）
 kit：kit-rs 放好了（kit-rs-linux-x86_64，sha256 對過SHA256SUMS）
 == stderr
 == installed
-<<<<<<< HEAD
-kit -rwxr-xr-x 733281814 886998
-=======
-kit -rwxr-xr-x 3020999309 767958
->>>>>>> 3eccb98 (unix/kit: kit event, statusline, subagent-hook and all of kit channel are kit-rs's only, their bash goes: about 600 lines, 32 functions. With no kit-rs of this commit: kit self-update said, exit 1, nothing written (statusline: said in Claude's status line, exit 0))
+kit -rwxr-xr-x 3640985158 768629
 VERSION -rw-r--r-- 917384547 6
 .rev -rw-r--r-- @C1@|
 .repo -rw-r--r-- @T@/su/home/src/agentkit|
@@ -1454,11 +1350,7 @@ kit-rs -rwxr-xr-x #!/bin/sh|echo @C1@|
 == stderr
 kit: 不知道 kit 是從哪個 clone 裝的；請到 clone 裡 git pull 後重跑 unix/install.sh
 == installed
-<<<<<<< HEAD
-kit -rwxr-xr-x 733281814 886998
-=======
-kit -rwxr-xr-x 3020999309 767958
->>>>>>> 3eccb98 (unix/kit: kit event, statusline, subagent-hook and all of kit channel are kit-rs's only, their bash goes: about 600 lines, 32 functions. With no kit-rs of this commit: kit self-update said, exit 1, nothing written (statusline: said in Claude's status line, exit 0))
+kit -rwxr-xr-x 3640985158 768629
 VERSION -rw-r--r-- 917384547 6
 .rev -rw-r--r-- @C1@|
 == state
@@ -1471,11 +1363,7 @@ VERSION -rw-r--r-- 917384547 6
 == stderr
 kit: 找不到 clone：@T@/su/nowhere
 == installed
-<<<<<<< HEAD
-kit -rwxr-xr-x 733281814 886998
-=======
-kit -rwxr-xr-x 3020999309 767958
->>>>>>> 3eccb98 (unix/kit: kit event, statusline, subagent-hook and all of kit channel are kit-rs's only, their bash goes: about 600 lines, 32 functions. With no kit-rs of this commit: kit self-update said, exit 1, nothing written (statusline: said in Claude's status line, exit 0))
+kit -rwxr-xr-x 3640985158 768629
 VERSION -rw-r--r-- 917384547 6
 .rev -rw-r--r-- @C1@|
 .repo -rw-r--r-- @T@/su/nowhere|
@@ -1489,11 +1377,7 @@ VERSION -rw-r--r-- 917384547 6
 == stderr
 kit: 現在在 office.conf 的 hold=00:00-23:59 1-7 裡（例如盤中）：不更新 kit，時段過了再跑（真的要現在更新：KIT_HOLD_OK=1）
 == installed
-<<<<<<< HEAD
-kit -rwxr-xr-x 733281814 886998
-=======
-kit -rwxr-xr-x 3020999309 767958
->>>>>>> 3eccb98 (unix/kit: kit event, statusline, subagent-hook and all of kit channel are kit-rs's only, their bash goes: about 600 lines, 32 functions. With no kit-rs of this commit: kit self-update said, exit 1, nothing written (statusline: said in Claude's status line, exit 0))
+kit -rwxr-xr-x 3640985158 768629
 VERSION -rw-r--r-- 917384547 6
 .rev -rw-r--r-- @C2@|
 .repo -rw-r--r-- @T@/su/home/src/agentkit|
@@ -1508,11 +1392,7 @@ VERSION -rw-r--r-- 917384547 6
 kit: office.conf 的 hold= 看不懂（寫 HH:MM-HH:MM，可加 1-5），當成在時段裡（不重開、不更新）：25:00-x
 kit: 現在在 office.conf 的 hold=25:00-x 裡（例如盤中）：不更新 kit，時段過了再跑（真的要現在更新：KIT_HOLD_OK=1）
 == installed
-<<<<<<< HEAD
-kit -rwxr-xr-x 733281814 886998
-=======
-kit -rwxr-xr-x 3020999309 767958
->>>>>>> 3eccb98 (unix/kit: kit event, statusline, subagent-hook and all of kit channel are kit-rs's only, their bash goes: about 600 lines, 32 functions. With no kit-rs of this commit: kit self-update said, exit 1, nothing written (statusline: said in Claude's status line, exit 0))
+kit -rwxr-xr-x 3640985158 768629
 VERSION -rw-r--r-- 917384547 6
 .rev -rw-r--r-- @C2@|
 .repo -rw-r--r-- @T@/su/home/src/agentkit|
@@ -1528,11 +1408,7 @@ kit：已更新到 0.1.1（@CS1@）
 kit：kit-rs 放好了（kit-rs-linux-x86_64，sha256 對過SHA256SUMS）
 == stderr
 == installed
-<<<<<<< HEAD
-kit -rwxr-xr-x 733281814 886998
-=======
-kit -rwxr-xr-x 3020999309 767958
->>>>>>> 3eccb98 (unix/kit: kit event, statusline, subagent-hook and all of kit channel are kit-rs's only, their bash goes: about 600 lines, 32 functions. With no kit-rs of this commit: kit self-update said, exit 1, nothing written (statusline: said in Claude's status line, exit 0))
+kit -rwxr-xr-x 3640985158 768629
 VERSION -rw-r--r-- 930513380 6
 .rev -rw-r--r-- @C1@|
 .repo -rw-r--r-- @T@/su/home/src/agentkit|
@@ -1547,11 +1423,7 @@ kit-rs -rwxr-xr-x #!/bin/sh|echo @C1@|
 == stderr
 kit: evil.example 不在允許的主機清單：gitea.example
 == installed
-<<<<<<< HEAD
-kit -rwxr-xr-x 733281814 886998
-=======
-kit -rwxr-xr-x 3020999309 767958
->>>>>>> 3eccb98 (unix/kit: kit event, statusline, subagent-hook and all of kit channel are kit-rs's only, their bash goes: about 600 lines, 32 functions. With no kit-rs of this commit: kit self-update said, exit 1, nothing written (statusline: said in Claude's status line, exit 0))
+kit -rwxr-xr-x 3640985158 768629
 VERSION -rw-r--r-- 917384547 6
 .rev -rw-r--r-- @C2@|
 .repo -rw-r--r-- @T@/su/home/src/agentkit|
@@ -1565,11 +1437,7 @@ VERSION -rw-r--r-- 917384547 6
 == stderr
 kit: git 設定把網址改到 other.example，不在允許的主機清單
 == installed
-<<<<<<< HEAD
-kit -rwxr-xr-x 733281814 886998
-=======
-kit -rwxr-xr-x 3020999309 767958
->>>>>>> 3eccb98 (unix/kit: kit event, statusline, subagent-hook and all of kit channel are kit-rs's only, their bash goes: about 600 lines, 32 functions. With no kit-rs of this commit: kit self-update said, exit 1, nothing written (statusline: said in Claude's status line, exit 0))
+kit -rwxr-xr-x 3640985158 768629
 VERSION -rw-r--r-- 917384547 6
 .rev -rw-r--r-- @C2@|
 .repo -rw-r--r-- @T@/su/home/src/agentkit|
@@ -1588,11 +1456,7 @@ Please make sure you have the correct access rights
 and the repository exists.
 kit: 沒辦法 fetch @T@/su/home/src/agentkit（沒網路？）
 == installed
-<<<<<<< HEAD
-kit -rwxr-xr-x 733281814 886998
-=======
-kit -rwxr-xr-x 3020999309 767958
->>>>>>> 3eccb98 (unix/kit: kit event, statusline, subagent-hook and all of kit channel are kit-rs's only, their bash goes: about 600 lines, 32 functions. With no kit-rs of this commit: kit self-update said, exit 1, nothing written (statusline: said in Claude's status line, exit 0))
+kit -rwxr-xr-x 3640985158 768629
 VERSION -rw-r--r-- 917384547 6
 .rev -rw-r--r-- @C2@|
 .repo -rw-r--r-- @T@/su/home/src/agentkit|
@@ -1606,11 +1470,7 @@ VERSION -rw-r--r-- 917384547 6
 == stderr
 kit: @T@/su/home/src/agentkit 的 unix/install.sh 太舊，不認得 --rev（裝的不是 origin/main）；請到 clone 裡 git pull 後重跑 unix/install.sh
 == installed
-<<<<<<< HEAD
-kit -rwxr-xr-x 733281814 886998
-=======
-kit -rwxr-xr-x 3020999309 767958
->>>>>>> 3eccb98 (unix/kit: kit event, statusline, subagent-hook and all of kit channel are kit-rs's only, their bash goes: about 600 lines, 32 functions. With no kit-rs of this commit: kit self-update said, exit 1, nothing written (statusline: said in Claude's status line, exit 0))
+kit -rwxr-xr-x 3640985158 768629
 VERSION -rw-r--r-- 917384547 6
 .rev -rw-r--r-- @C2@|
 .repo -rw-r--r-- @T@/su/home/src/agentkit|
@@ -1625,11 +1485,7 @@ VERSION -rw-r--r-- 917384547 6
 == stderr
 kit: 重新安裝失敗
 == installed
-<<<<<<< HEAD
-kit -rwxr-xr-x 733281814 886998
-=======
-kit -rwxr-xr-x 3020999309 767958
->>>>>>> 3eccb98 (unix/kit: kit event, statusline, subagent-hook and all of kit channel are kit-rs's only, their bash goes: about 600 lines, 32 functions. With no kit-rs of this commit: kit self-update said, exit 1, nothing written (statusline: said in Claude's status line, exit 0))
+kit -rwxr-xr-x 3640985158 768629
 VERSION -rw-r--r-- 917384547 6
 .rev -rw-r--r-- @C2@|
 .repo -rw-r--r-- @T@/su/home/src/agentkit|
@@ -1647,11 +1503,7 @@ kit：kit-rs 放好了（kit-rs-linux-x86_64，sha256 對過SHA256SUMS）
 == stderr
 yaml: @T@/su/home/.config/agentkit/machine.yaml:1: list must end with ]
 == installed
-<<<<<<< HEAD
-kit -rwxr-xr-x 733281814 886998
-=======
-kit -rwxr-xr-x 3020999309 767958
->>>>>>> 3eccb98 (unix/kit: kit event, statusline, subagent-hook and all of kit channel are kit-rs's only, their bash goes: about 600 lines, 32 functions. With no kit-rs of this commit: kit self-update said, exit 1, nothing written (statusline: said in Claude's status line, exit 0))
+kit -rwxr-xr-x 3640985158 768629
 VERSION -rw-r--r-- 930513380 6
 .rev -rw-r--r-- @C1@|
 .repo -rw-r--r-- @T@/su/home/src/agentkit|
@@ -1668,11 +1520,7 @@ kit：已更新到 0.1.1（@CS1@）
 kit：kit-rs 放好了（kit-rs-linux-x86_64，sha256 對過SHA256SUMS）
 == stderr
 == installed
-<<<<<<< HEAD
-kit -rwxr-xr-x 733281814 886998
-=======
-kit -rwxr-xr-x 3020999309 767958
->>>>>>> 3eccb98 (unix/kit: kit event, statusline, subagent-hook and all of kit channel are kit-rs's only, their bash goes: about 600 lines, 32 functions. With no kit-rs of this commit: kit self-update said, exit 1, nothing written (statusline: said in Claude's status line, exit 0))
+kit -rwxr-xr-x 3640985158 768629
 VERSION -rw-r--r-- 930513380 6
 .rev -rw-r--r-- @C1@|
 .repo -rw-r--r-- @T@/su/home/src/agentkit|
@@ -1688,11 +1536,7 @@ kit：已更新到 0.1.1（@CS1@）
 kit：kit-rs 放好了（kit-rs-linux-x86_64，sha256 對過核准紀錄）
 == stderr
 == installed
-<<<<<<< HEAD
-kit -rwxr-xr-x 733281814 886998
-=======
-kit -rwxr-xr-x 3020999309 767958
->>>>>>> 3eccb98 (unix/kit: kit event, statusline, subagent-hook and all of kit channel are kit-rs's only, their bash goes: about 600 lines, 32 functions. With no kit-rs of this commit: kit self-update said, exit 1, nothing written (statusline: said in Claude's status line, exit 0))
+kit -rwxr-xr-x 3640985158 768629
 VERSION -rw-r--r-- 930513380 6
 .rev -rw-r--r-- @C1@|
 .repo -rw-r--r-- @T@/su/home/src/agentkit|
@@ -1710,11 +1554,7 @@ approvals	serial	1
 == stderr
 kit: kit 本身（agentkit）沒有有效的核准，不更新
 == installed
-<<<<<<< HEAD
-kit -rwxr-xr-x 733281814 886998
-=======
-kit -rwxr-xr-x 3020999309 767958
->>>>>>> 3eccb98 (unix/kit: kit event, statusline, subagent-hook and all of kit channel are kit-rs's only, their bash goes: about 600 lines, 32 functions. With no kit-rs of this commit: kit self-update said, exit 1, nothing written (statusline: said in Claude's status line, exit 0))
+kit -rwxr-xr-x 3640985158 768629
 VERSION -rw-r--r-- 917384547 6
 .rev -rw-r--r-- @C2@|
 .repo -rw-r--r-- @T@/su/home/src/agentkit|
@@ -1731,11 +1571,7 @@ approvals	serial	1
 == stderr
 kit: 不更新到 @CS1@：那一版的 kit task、kit pending 只有新版 kit（kit-rs），可是它的 kit-rs 放不上來（核准紀錄沒有這一版的 kit-rs-linux-x86_64）；kit 維持 0.1.0（@CS2@）
 == installed
-<<<<<<< HEAD
-kit -rwxr-xr-x 733281814 886998
-=======
-kit -rwxr-xr-x 3020999309 767958
->>>>>>> 3eccb98 (unix/kit: kit event, statusline, subagent-hook and all of kit channel are kit-rs's only, their bash goes: about 600 lines, 32 functions. With no kit-rs of this commit: kit self-update said, exit 1, nothing written (statusline: said in Claude's status line, exit 0))
+kit -rwxr-xr-x 3640985158 768629
 VERSION -rw-r--r-- 917384547 6
 .rev -rw-r--r-- @C2@|
 .repo -rw-r--r-- @T@/su/home/src/agentkit|
@@ -1752,11 +1588,7 @@ approvals	serial	1
 == stderr
 kit: 不更新到 @CS1@：那一版的 kit task、kit pending 只有新版 kit（kit-rs），可是它的 kit-rs 放不上來（核准紀錄沒有這一版的 kit-rs-linux-x86_64）；kit 維持 0.1.0（@CS2@）
 == installed
-<<<<<<< HEAD
-kit -rwxr-xr-x 733281814 886998
-=======
-kit -rwxr-xr-x 3020999309 767958
->>>>>>> 3eccb98 (unix/kit: kit event, statusline, subagent-hook and all of kit channel are kit-rs's only, their bash goes: about 600 lines, 32 functions. With no kit-rs of this commit: kit self-update said, exit 1, nothing written (statusline: said in Claude's status line, exit 0))
+kit -rwxr-xr-x 3640985158 768629
 VERSION -rw-r--r-- 917384547 6
 .rev -rw-r--r-- @C2@|
 .repo -rw-r--r-- @T@/su/home/src/agentkit|
@@ -1773,11 +1605,7 @@ approvals	serial	1
 == stderr
 kit: 不更新到 @CS1@：那一版的 kit task、kit pending 只有新版 kit（kit-rs），可是它的 kit-rs 放不上來（kit-rs-linux-x86_64 的 sha256 @KSS1@ 跟核准紀錄的 012345678901 不一樣）；kit 維持 0.1.0（@CS2@）
 == installed
-<<<<<<< HEAD
-kit -rwxr-xr-x 733281814 886998
-=======
-kit -rwxr-xr-x 3020999309 767958
->>>>>>> 3eccb98 (unix/kit: kit event, statusline, subagent-hook and all of kit channel are kit-rs's only, their bash goes: about 600 lines, 32 functions. With no kit-rs of this commit: kit self-update said, exit 1, nothing written (statusline: said in Claude's status line, exit 0))
+kit -rwxr-xr-x 3640985158 768629
 VERSION -rw-r--r-- 917384547 6
 .rev -rw-r--r-- @C2@|
 .repo -rw-r--r-- @T@/su/home/src/agentkit|
@@ -1795,11 +1623,7 @@ kit：已更新到 0.1.1（@CS1@）
 kit：沒放 kit-rs（kit-rs-linux-x86_64 的 sha256 @KSS1@ 跟核准紀錄的 012345678901 不一樣），照舊全用 bash
 == stderr
 == installed
-<<<<<<< HEAD
-kit -rwxr-xr-x 2916106830 886998
-=======
-kit -rwxr-xr-x 898344153 767958
->>>>>>> 3eccb98 (unix/kit: kit event, statusline, subagent-hook and all of kit channel are kit-rs's only, their bash goes: about 600 lines, 32 functions. With no kit-rs of this commit: kit self-update said, exit 1, nothing written (statusline: said in Claude's status line, exit 0))
+kit -rwxr-xr-x 238177853 768629
 VERSION -rw-r--r-- 930513380 6
 .rev -rw-r--r-- @C1@|
 .repo -rw-r--r-- @T@/su/home/src/agentkit|
@@ -1817,11 +1641,7 @@ rs	why	kit-rs-linux-x86_64 的 sha256 @KSS1@ 跟核准紀錄的 012345678901 不
 == stderr
 kit: 不更新到 @CS1@：那一版的 kit task、kit pending 只有新版 kit（kit-rs），可是它的 kit-rs 放不上來（kit-rs-linux-x86_64 的 sha256 @KSS2@ 跟核准紀錄的 @KSS1@ 不一樣）；kit 維持 0.1.0（@CS2@）
 == installed
-<<<<<<< HEAD
-kit -rwxr-xr-x 733281814 886998
-=======
-kit -rwxr-xr-x 3020999309 767958
->>>>>>> 3eccb98 (unix/kit: kit event, statusline, subagent-hook and all of kit channel are kit-rs's only, their bash goes: about 600 lines, 32 functions. With no kit-rs of this commit: kit self-update said, exit 1, nothing written (statusline: said in Claude's status line, exit 0))
+kit -rwxr-xr-x 3640985158 768629
 VERSION -rw-r--r-- 917384547 6
 .rev -rw-r--r-- @C2@|
 .repo -rw-r--r-- @T@/su/home/src/agentkit|
@@ -1839,11 +1659,7 @@ approvals	serial	1
 kit: 核准紀錄的簽章不對，不換版本（有人改過 approved.txt？）
 kit: kit 本身（agentkit）沒有有效的核准，不更新
 == installed
-<<<<<<< HEAD
-kit -rwxr-xr-x 733281814 886998
-=======
-kit -rwxr-xr-x 3020999309 767958
->>>>>>> 3eccb98 (unix/kit: kit event, statusline, subagent-hook and all of kit channel are kit-rs's only, their bash goes: about 600 lines, 32 functions. With no kit-rs of this commit: kit self-update said, exit 1, nothing written (statusline: said in Claude's status line, exit 0))
+kit -rwxr-xr-x 3640985158 768629
 VERSION -rw-r--r-- 917384547 6
 .rev -rw-r--r-- @C2@|
 .repo -rw-r--r-- @T@/su/home/src/agentkit|
@@ -1860,11 +1676,7 @@ VERSION -rw-r--r-- 917384547 6
 kit: 核准紀錄的簽章不對，不換版本（有人改過 approved.txt？）
 kit: kit 本身（agentkit）沒有有效的核准，不更新
 == installed
-<<<<<<< HEAD
-kit -rwxr-xr-x 733281814 886998
-=======
-kit -rwxr-xr-x 3020999309 767958
->>>>>>> 3eccb98 (unix/kit: kit event, statusline, subagent-hook and all of kit channel are kit-rs's only, their bash goes: about 600 lines, 32 functions. With no kit-rs of this commit: kit self-update said, exit 1, nothing written (statusline: said in Claude's status line, exit 0))
+kit -rwxr-xr-x 3640985158 768629
 VERSION -rw-r--r-- 917384547 6
 .rev -rw-r--r-- @C2@|
 .repo -rw-r--r-- @T@/su/home/src/agentkit|
@@ -1881,11 +1693,7 @@ VERSION -rw-r--r-- 917384547 6
 kit: 找不到 signers 檔：@T@/su/none
 kit: kit 本身（agentkit）沒有有效的核准，不更新
 == installed
-<<<<<<< HEAD
-kit -rwxr-xr-x 733281814 886998
-=======
-kit -rwxr-xr-x 3020999309 767958
->>>>>>> 3eccb98 (unix/kit: kit event, statusline, subagent-hook and all of kit channel are kit-rs's only, their bash goes: about 600 lines, 32 functions. With no kit-rs of this commit: kit self-update said, exit 1, nothing written (statusline: said in Claude's status line, exit 0))
+kit -rwxr-xr-x 3640985158 768629
 VERSION -rw-r--r-- 917384547 6
 .rev -rw-r--r-- @C2@|
 .repo -rw-r--r-- @T@/su/home/src/agentkit|
@@ -1902,11 +1710,7 @@ VERSION -rw-r--r-- 917384547 6
 kit: 核准紀錄比上次用的舊（serial 1 < 7），不換版本
 kit: kit 本身（agentkit）沒有有效的核准，不更新
 == installed
-<<<<<<< HEAD
-kit -rwxr-xr-x 733281814 886998
-=======
-kit -rwxr-xr-x 3020999309 767958
->>>>>>> 3eccb98 (unix/kit: kit event, statusline, subagent-hook and all of kit channel are kit-rs's only, their bash goes: about 600 lines, 32 functions. With no kit-rs of this commit: kit self-update said, exit 1, nothing written (statusline: said in Claude's status line, exit 0))
+kit -rwxr-xr-x 3640985158 768629
 VERSION -rw-r--r-- 917384547 6
 .rev -rw-r--r-- @C2@|
 .repo -rw-r--r-- @T@/su/home/src/agentkit|
@@ -1925,11 +1729,7 @@ kit：kit-rs 放好了（kit-rs-linux-x86_64，sha256 對過核准紀錄）
 == stderr
 @T@/su/home/.local/share/agentkit/kit: line 425: [: x7: integer expression expected
 == installed
-<<<<<<< HEAD
-kit -rwxr-xr-x 733281814 886998
-=======
-kit -rwxr-xr-x 3020999309 767958
->>>>>>> 3eccb98 (unix/kit: kit event, statusline, subagent-hook and all of kit channel are kit-rs's only, their bash goes: about 600 lines, 32 functions. With no kit-rs of this commit: kit self-update said, exit 1, nothing written (statusline: said in Claude's status line, exit 0))
+kit -rwxr-xr-x 3640985158 768629
 VERSION -rw-r--r-- 930513380 6
 .rev -rw-r--r-- @C1@|
 .repo -rw-r--r-- @T@/su/home/src/agentkit|
@@ -1953,11 +1753,7 @@ and the repository exists.
 kit: 沒辦法更新核准紀錄（沒網路？）
 kit: 沒辦法更新核准紀錄，不知道有沒有新核准的版本；kit 維持 0.1.0
 == installed
-<<<<<<< HEAD
-kit -rwxr-xr-x 733281814 886998
-=======
-kit -rwxr-xr-x 3020999309 767958
->>>>>>> 3eccb98 (unix/kit: kit event, statusline, subagent-hook and all of kit channel are kit-rs's only, their bash goes: about 600 lines, 32 functions. With no kit-rs of this commit: kit self-update said, exit 1, nothing written (statusline: said in Claude's status line, exit 0))
+kit -rwxr-xr-x 3640985158 768629
 VERSION -rw-r--r-- 917384547 6
 .rev -rw-r--r-- @C2@|
 .repo -rw-r--r-- @T@/su/home/src/agentkit|
@@ -1974,11 +1770,7 @@ approvals	serial	1
 == stderr
 kit: @T@/su/home/src/agentkit 沒有 origin
 == installed
-<<<<<<< HEAD
-kit -rwxr-xr-x 733281814 886998
-=======
-kit -rwxr-xr-x 3020999309 767958
->>>>>>> 3eccb98 (unix/kit: kit event, statusline, subagent-hook and all of kit channel are kit-rs's only, their bash goes: about 600 lines, 32 functions. With no kit-rs of this commit: kit self-update said, exit 1, nothing written (statusline: said in Claude's status line, exit 0))
+kit -rwxr-xr-x 3640985158 768629
 VERSION -rw-r--r-- 917384547 6
 .rev -rw-r--r-- @C2@|
 .repo -rw-r--r-- @T@/su/home/src/agentkit|
@@ -1993,11 +1785,7 @@ VERSION -rw-r--r-- 917384547 6
 fatal: reference is not a tree: 3333333333333333333333333333333333333333
 kit: 找不到核准的版本 3333333333333333333333333333333333333333
 == installed
-<<<<<<< HEAD
-kit -rwxr-xr-x 733281814 886998
-=======
-kit -rwxr-xr-x 3020999309 767958
->>>>>>> 3eccb98 (unix/kit: kit event, statusline, subagent-hook and all of kit channel are kit-rs's only, their bash goes: about 600 lines, 32 functions. With no kit-rs of this commit: kit self-update said, exit 1, nothing written (statusline: said in Claude's status line, exit 0))
+kit -rwxr-xr-x 3640985158 768629
 VERSION -rw-r--r-- 917384547 6
 .rev -rw-r--r-- @C2@|
 .repo -rw-r--r-- @T@/su/home/src/agentkit|
@@ -2015,11 +1803,7 @@ kit：已更新到 0.1.1（@CS1@）
 kit：kit-rs 放好了（kit-rs-linux-x86_64，sha256 對過核准紀錄）
 == stderr
 == installed
-<<<<<<< HEAD
-kit -rwxr-xr-x 733281814 886998
-=======
-kit -rwxr-xr-x 3020999309 767958
->>>>>>> 3eccb98 (unix/kit: kit event, statusline, subagent-hook and all of kit channel are kit-rs's only, their bash goes: about 600 lines, 32 functions. With no kit-rs of this commit: kit self-update said, exit 1, nothing written (statusline: said in Claude's status line, exit 0))
+kit -rwxr-xr-x 3640985158 768629
 VERSION -rw-r--r-- 930513380 6
 .rev -rw-r--r-- @C1@|
 .repo -rw-r--r-- @T@/su/home/src/agentkit|
@@ -2037,11 +1821,7 @@ approvals	serial	1
 == stderr
 kit: machine.yaml 的 approvals 讀不出值（那一行寫壞了？）：不更新 kit；修好 machine.yaml 再 kit self-update
 == installed
-<<<<<<< HEAD
-kit -rwxr-xr-x 733281814 886998
-=======
-kit -rwxr-xr-x 3020999309 767958
->>>>>>> 3eccb98 (unix/kit: kit event, statusline, subagent-hook and all of kit channel are kit-rs's only, their bash goes: about 600 lines, 32 functions. With no kit-rs of this commit: kit self-update said, exit 1, nothing written (statusline: said in Claude's status line, exit 0))
+kit -rwxr-xr-x 3640985158 768629
 VERSION -rw-r--r-- 917384547 6
 .rev -rw-r--r-- @C2@|
 .repo -rw-r--r-- @T@/su/home/src/agentkit|
@@ -2056,11 +1836,7 @@ VERSION -rw-r--r-- 917384547 6
 yaml: @T@/su/home/.config/agentkit/machine.yaml:6: list must end with ]
 kit: machine.yaml 的 approvals 讀不出值（那一行寫壞了？）：不更新 kit；修好 machine.yaml 再 kit self-update
 == installed
-<<<<<<< HEAD
-kit -rwxr-xr-x 733281814 886998
-=======
-kit -rwxr-xr-x 3020999309 767958
->>>>>>> 3eccb98 (unix/kit: kit event, statusline, subagent-hook and all of kit channel are kit-rs's only, their bash goes: about 600 lines, 32 functions. With no kit-rs of this commit: kit self-update said, exit 1, nothing written (statusline: said in Claude's status line, exit 0))
+kit -rwxr-xr-x 3640985158 768629
 VERSION -rw-r--r-- 917384547 6
 .rev -rw-r--r-- @C2@|
 .repo -rw-r--r-- @T@/su/home/src/agentkit|
@@ -2068,18 +1844,45 @@ VERSION -rw-r--r-- 917384547 6
 == clone
 @C2@
 
-@@gold su.47 386
+@@gold su.47 356
+== rc 1
+== stdout
+== stderr
+kit: 核准紀錄的簽章不對，不換版本（有人改過 approved.txt？）
+kit: kit 本身（agentkit）沒有有效的核准，不更新
+== installed
+kit -rwxr-xr-x 3640985158 768629
+VERSION -rw-r--r-- 917384547 6
+.rev -rw-r--r-- @C2@|
+.repo -rw-r--r-- @T@/su/home/src/agentkit|
+== state
+== clone
+@C2@
+== approvals
+@C3@
+
+@@gold su.48 323
+== rc 1
+== stdout
+== stderr
+kit: machine.yaml 的 approvals 讀不出值（那一行寫壞了？）：不更新 kit；修好 machine.yaml 再 kit self-update
+== installed
+kit -rwxr-xr-x 3640985158 768629
+VERSION -rw-r--r-- 917384547 6
+.rev -rw-r--r-- @C2@|
+.repo -rw-r--r-- @T@/su/home/src/agentkit|
+== state
+== clone
+@C2@
+
+@@gold su.49 386
 == rc 0
 == stdout
 kit：已經是最新（0.1.0，@CS1@）
 kit：kit-rs 放好了（kit-rs-linux-x86_64，sha256 對過核准紀錄）
 == stderr
 == installed
-<<<<<<< HEAD
-kit -rwxr-xr-x 733281814 886998
-=======
-kit -rwxr-xr-x 3020999309 767958
->>>>>>> 3eccb98 (unix/kit: kit event, statusline, subagent-hook and all of kit channel are kit-rs's only, their bash goes: about 600 lines, 32 functions. With no kit-rs of this commit: kit self-update said, exit 1, nothing written (statusline: said in Claude's status line, exit 0))
+kit -rwxr-xr-x 3640985158 768629
 VERSION -rw-r--r-- 917384547 6
 .rev -rw-r--r-- @C1@|
 .repo -rw-r--r-- @T@/su/home/src/agentkit|

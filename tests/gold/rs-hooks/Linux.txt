@@ -1,0 +1,12 @@
+@@gold omp.1 535
+{"hookSpecificOutput":{"hookEventName":"UserPromptSubmit","additionalContext":"kit: this conversation's context is 82% full (821k of 1000k tokens). Before the next step: write or update HANDOFF.md in the project folder (what is done, what is next, open questions, how to check it), run kit note with where you are and what is next, and tell the user, in their language, that the context is nearly full: a new session can carry on from HANDOFF.md and kit note --history, or they can /compact. Then go on with what the user asked."}}
+.0
+
+@@gold omp.2 534
+{"hookSpecificOutput":{"hookEventName":"UserPromptSubmit","additionalContext":"kit: this conversation's context is 83% full (166k of 200k tokens). Before the next step: write or update HANDOFF.md in the project folder (what is done, what is next, open questions, how to check it), run kit note with where you are and what is next, and tell the user, in their language, that the context is nearly full: a new session can carry on from HANDOFF.md and kit note --history, or they can /compact. Then go on with what the user asked."}}
+.0
+
+@@gold omp.3 534
+{"hookSpecificOutput":{"hookEventName":"UserPromptSubmit","additionalContext":"kit: this conversation's context is 93% full (185k of 200k tokens). Before the next step: write or update HANDOFF.md in the project folder (what is done, what is next, open questions, how to check it), run kit note with where you are and what is next, and tell the user, in their language, that the context is nearly full: a new session can carry on from HANDOFF.md and kit note --history, or they can /compact. Then go on with what the user asked."}}
+.0
+

@@ -1,8 +1,4 @@
-<<<<<<< HEAD
-385d96d7cacd93d8614252ce092e0337bda707a02fb5fd70e882b8fd781172f4  kit
-=======
-357f92d10a3f2cf37da42f7908027033a958a6798a5eac3dbaaf6f5e8317d872  kit
->>>>>>> 3eccb98 (unix/kit: kit event, statusline, subagent-hook and all of kit channel are kit-rs's only, their bash goes: about 600 lines, 32 functions. With no kit-rs of this commit: kit self-update said, exit 1, nothing written (statusline: said in Claude's status line, exit 0))
+c7de0f087eed6d40d6603ff125e15e0b72863efbfc46efff1adb62a6c912f6bd  kit
 b2c1ac7ec66e34f6399cc2b20935cab2b6d008792cac3e8fb840ef5d760c73e6  json.awk
-1c770becd8548db09a950736710faa113b184128e9b2e07bf53545cbcbcf474f  yaml.awk
+6db0b1e07de1713eede2cb8eb821644120662ea8458e6a8384e1927306e8137b  yaml.awk
 085c8001f95b70bc8e31d25c890d0ab3bf687658b3aec22dd2a0a21417e102f7  mcp.awk

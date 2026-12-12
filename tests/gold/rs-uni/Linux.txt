@@ -125,13 +125,8 @@ compaction:
 kit：已移除 kit 放進 Claude、Codex、omp 的東西（你自己的檔案沒動）
      來源的 clone 還留在 @T@/un/home/agentkit
 == stderr
-<<<<<<< HEAD
-@KIT@/tests/../unix/kit: line 8872: @T@/un/home/.config/agentkit/state.tsv: No such file or directory
-@KIT@/tests/../unix/kit: line 8872: @T@/un/home/.config/agentkit/state.tsv: No such file or directory
-=======
-@KIT@/tests/../unix/kit: line 7719: @T@/un/home/.config/agentkit/state.tsv: No such file or directory
-@KIT@/tests/../unix/kit: line 7719: @T@/un/home/.config/agentkit/state.tsv: No such file or directory
->>>>>>> 3eccb98 (unix/kit: kit event, statusline, subagent-hook and all of kit channel are kit-rs's only, their bash goes: about 600 lines, 32 functions. With no kit-rs of this commit: kit self-update said, exit 1, nothing written (statusline: said in Claude's status line, exit 0))
+@KIT@/tests/../unix/kit: line 7716: @T@/un/home/.config/agentkit/state.tsv: No such file or directory
+@KIT@/tests/../unix/kit: line 7716: @T@/un/home/.config/agentkit/state.tsv: No such file or directory
 == tools
 == files
 D home drwxr-xr-x
