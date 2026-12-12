@@ -7,7 +7,7 @@
 use crate::ctx::Ctx;
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
-#[path = "g4/util.rs"]
+#[path = "../g4_util.rs"]
 mod util;
 use util::*;
 

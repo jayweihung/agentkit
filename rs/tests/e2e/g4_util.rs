@@ -1,5 +1,5 @@
 //! What the rs-* sections that compare kit-rs with bash's kept output share (tests/lib.sh's gold, gold_pl, gtree, gold_commits,
-//! and the sections' own state listings: ls -ld's mode, cksum): a section takes it in with  #[path = "g4/util.rs"] mod util;
+//! and the sections' own state listings: ls -ld's mode, cksum): a section takes it in with  #[path = "../g4_util.rs"] mod util;
 #![allow(dead_code)]
 use crate::ctx::Ctx;
 use std::collections::HashMap;
