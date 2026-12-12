@@ -1881,7 +1881,7 @@ impl<'a> Run<'a> {
             if !self.dd {
                 let arg = |it: &mut std::vec::IntoIter<B>| -> R<B> { it.next().ok_or(()).or_else(|_| usage()) };
                 match (su, x.as_slice()) {
-                    (b"say" | b"act" | b"new" | b"list" | b"show" | b"page" | b"meet", b"--json") => continue,
+                    (b"say" | b"act" | b"new" | b"set" | b"list" | b"show" | b"page" | b"meet", b"--json") => continue,
                     (b"meet", b"--close") => {
                         cl = true;
                         continue;
