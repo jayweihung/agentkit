@@ -1171,6 +1171,11 @@ pub(crate) fn guess_tool(pid: &[u8]) -> B {
     }
     B::new()
 }
+/// other_user PID (Windows: none, as ps and id there gave nothing; kit add's tell skips no tab for it)
+#[cfg(windows)]
+pub(crate) fn other_user(_: &[u8]) -> B {
+    B::new()
+}
 /// other_user PID : the user of a process under PID that is not this one
 #[cfg(unix)]
 pub(crate) fn other_user(top: &[u8]) -> B {

@@ -33,13 +33,13 @@ extern "C" {
 }
 /// a folder this user can write in (access W_OK)
 #[cfg(unix)]
-fn writable(d: &[u8]) -> bool {
+pub(crate) fn writable(d: &[u8]) -> bool {
     std::ffi::CString::new(d.to_vec()).is_ok_and(|c| unsafe { access(c.as_ptr(), 2) } == 0)
 }
 /// a folder this user can write in (Windows: no access(), and a folder's read-only attribute does not stop a write in it
 /// (its ACL does): a file made there and taken away again)
 #[cfg(not(unix))]
-fn writable(d: &[u8]) -> bool {
+pub(crate) fn writable(d: &[u8]) -> bool {
     let f = bp(d).join(format!(".kit-w{}-{}", std::process::id(), std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |t| t.subsec_nanos())));
     let ok = std::fs::OpenOptions::new().write(true).create_new(true).open(&f).is_ok();
     if ok {

@@ -606,7 +606,7 @@ pub fn main(args: &[B]) -> i32 {
             }
         }
         let _ = std::fs::create_dir_all(&st.nd);
-        let wr = std::fs::metadata(&st.nd).is_ok_and(|m| m.is_dir() && !m.permissions().readonly());
+        let wr = st.nd.is_dir() && crate::sync_skills::writable(&pb(&st.nd)); // ([ -w ]; Windows: a file made there, the read-only attribute is not what stops it)
         let nw = || cat(&["寫不進 ".as_bytes(), &pb(&st.nd)]);
         if !wr {
             return odd(json, "no-write", &cat(&[&nw(), "（Codex 的沙箱：kit sync 會把它加到 config.toml 的 writable_roots，Codex 要重開）".as_bytes()]));
