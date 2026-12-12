@@ -768,6 +768,8 @@ sync_skills_sh() { # (sync_skills's, bash)
             same) link_deps "$n" "$dst";;
             held) link_deps "$n" "$dst";;
             add|update|replace|takeover)
+                # (a skills folder kit cannot write in: rm -rf would empty the old one, never take it out; left as it was, tried again next sync)
+                if { [ -e "$dst" ] || [ -L "$dst" ]; } && [ ! -w "$dir" ]; then warn "沒辦法刪掉舊的 skill ${n}（${dir}），沒有更新"; continue; fi
                 if [ "$act" = replace ]; then
                     b=$(backup_skill "$dst" "$n") || { warn "沒辦法備份你改過的 skill ${n}（${dir}），沒有蓋掉"; continue; }
                     say "  你改過的 skill $n 備份在 $b"; sum=${sum#* }
@@ -775,7 +777,7 @@ sync_skills_sh() { # (sync_skills's, bash)
                     b=$(backup_skill "$dst" "$n") || { warn "${dst} 不是 kit 放的，沒辦法備份，沒有換成 kit 的"; continue; }
                     say "  ${dst} 不是 kit 放的：備份在 ${b}，換成 kit 的"
                 fi
-                rm -rf "$dst"   # (still there: a skills folder kit cannot write in; cp would put it in it, <name>/<name>)
+                rm -rf "$dst"   # (still there all the same: cp would put the new one in it, <name>/<name>)
                 if [ -e "$dst" ] || [ -L "$dst" ]; then warn "沒辦法刪掉舊的 skill ${n}（${dir}），沒有更新"; continue; fi
                 cp -R "$p" "$dst" && drop_caches "$dst" || { warn "沒辦法複製 skill $n 到 $dir"; rm -rf "$dst"; continue; }
                 state_set "$kind" "$n" "$sum"; say "  skill $n → $dir"
@@ -785,7 +787,9 @@ sync_skills_sh() { # (sync_skills's, bash)
                 say "  removed skill $n ← ${dir}（你改過的那份備份在 ${b}）"; state_del "$kind" "$n";;
             keep)       # without --force the copy stays and is yours from now on
                 warn "skill ${n}（${dir}）被手動改過，沒有刪；kit 之後不再管它，不要了請自己刪"; state_del "$kind" "$n";;
-            remove) rm -rf "$dst"
+            remove)
+                if { [ -e "$dst" ] || [ -L "$dst" ]; } && [ ! -w "$dir" ]; then warn "沒辦法刪掉 skill ${n}（${dir}）"; continue; fi
+                rm -rf "$dst"
                 if [ -e "$dst" ] || [ -L "$dst" ]; then warn "沒辦法刪掉 skill ${n}（${dir}）"; continue; fi
                 state_del "$kind" "$n"; say "  removed skill $n ← $dir";;
         esac

@@ -259,6 +259,11 @@ pub(crate) fn sync(dir: &[u8], kind: &[u8], mut si: B) -> R<()> {
             "modified" => warn(&cat(&[b"skill ", &n, "（".as_bytes(), d, "）被手動改過，跳過（kit sync --force 會蓋掉，你改的會先備份）".as_bytes()])),
             "same" | "held" => link_deps(&k.conf, &n, &dst),
             "add" | "update" | "replace" | "takeover" => {
+                if std::fs::symlink_metadata(&dst).is_ok() && !writable(d) {
+                    // (a skills folder kit cannot write in: rm -rf would empty the old one, never take it out; left as it was, tried again next sync)
+                    warn(&cat(&["沒辦法刪掉舊的 skill ".as_bytes(), &n, "（".as_bytes(), d, "），沒有更新".as_bytes()]));
+                    continue;
+                }
                 if act == "replace" {
                     let Some(b) = backup(&k.conf, &dst, &n) else {
                         warn(&cat(&["沒辦法備份你改過的 skill ".as_bytes(), &n, "（".as_bytes(), d, "），沒有蓋掉".as_bytes()]));
@@ -284,7 +289,7 @@ pub(crate) fn sync(dir: &[u8], kind: &[u8], mut si: B) -> R<()> {
                     // (a folder kit cannot write in: rm, cp and their words as bash's, straight to the skill's folder)
                     rm(&dst);
                     if std::fs::symlink_metadata(&dst).is_ok() {
-                        // (still there: a skills folder kit cannot write in; cp would put it in it, <name>/<name>)
+                        // (still there all the same: cp would put the new one in it, <name>/<name>)
                         warn(&cat(&["沒辦法刪掉舊的 skill ".as_bytes(), &n, "（".as_bytes(), d, "），沒有更新".as_bytes()]));
                         continue;
                     }
@@ -329,6 +334,10 @@ pub(crate) fn sync(dir: &[u8], kind: &[u8], mut si: B) -> R<()> {
                 st.del(kind, &n);
             }
             _ => {
+                if std::fs::symlink_metadata(&dst).is_ok() && !writable(d) {
+                    warn(&cat(&["沒辦法刪掉 skill ".as_bytes(), &n, "（".as_bytes(), d, "）".as_bytes()]));
+                    continue;
+                }
                 if direct {
                     let _ = Command::new("rm").arg("-rf").arg(&dst).stdin(Stdio::null()).status(); // (its own words, as bash's)
                 } else {
