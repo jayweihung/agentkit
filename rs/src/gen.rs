@@ -65,7 +65,7 @@ pub fn main(a: &[B]) -> i32 {
 const DESC_ZH: &[u8] = b"descriptions-zh.txt";
 
 /// item_desc KIND FILE : the description (as $(item_desc …) has it); None: what bash reads in its own way
-fn item_desc(k: &[u8], f: &[u8]) -> Option<B> {
+pub(crate) fn item_desc(k: &[u8], f: &[u8]) -> Option<B> {
     let d = std::fs::read(bp(f)).unwrap_or_default();
     match k {
         b"rule" => {
@@ -420,7 +420,7 @@ pub fn new_main(a: &[B]) -> i32 {
 
 // ---------- kit new mcp --config (mcp_new_config) ----------
 /// mcp_lines OUT TYPE : those lines, without the type (a line of only the type: as it is, awk's sub found no tab)
-fn mcp_lines(out: &[u8], t: &[u8]) -> Vec<B> {
+pub(crate) fn mcp_lines(out: &[u8], t: &[u8]) -> Vec<B> {
     sh::lines(out)
         .filter(|l| l.split(|&c| c == b'\t').next() == Some(t))
         .map(|l| match l.iter().position(|&c| c == b'\t') { Some(i) => l[i + 1..].to_vec(), None => l.to_vec() })
@@ -1124,24 +1124,33 @@ fn bash_word(b: &[u8], script: &[u8]) -> bool {
     W.iter().any(|w| w.as_bytes() == b) || sh::index_of(script, &cat(&[b"\n", b, b"()"])).is_some() || sh::index_of(script, &cat(&[b"\n", b, b" ()"])).is_some()
 }
 
-/// kit tools : each program kit has a recipe for, the version here, kit's install command
+/// tool_cache's, for a program kit has a recipe for: its title (else its name), the version here (empty: none), kit's install
+/// and upgrade commands (tool_argv's words joined; empty: no way to install it here)
 #[cfg(unix)]
-pub fn tools_main(a: &[B]) -> i32 {
-    let _ = a; // (cmd_tools takes no words: any are left as they are)
-    let mut ck = Ck::from_env();
-    let Some(lib) = ck.lib.clone() else { return fallback("tools-odd") };
-    let lib = sh::pb(&lib);
+pub(crate) struct Tc {
+    pub name: B,
+    pub title: B,
+    pub have: B,
+    pub inst: B,
+    pub upg: B,
+}
+/// tool_cache : each program kit has a recipe for (tool_names: the sources' tools/*.yaml, then kit's own; once each, a good
+/// name), looked at once; None: what bash reads in its own way (a yaml error, a bin it globs or takes for its own, a --version
+/// with NUL bytes, no unix/kit beside kit-rs)
+#[cfg(unix)]
+pub(crate) fn tool_cache(ck: &mut Ck) -> Option<Vec<Tc>> {
+    let lib = sh::pb(&ck.lib.clone()?);
     let script = std::fs::read(bp(&env("KIT_RS_SH"))).unwrap_or_default();
+    let e0 = ck.err.len();
     let srcs = if ck.machine.is_file() {
         match ck.src_dirs_pub() {
-            Ok(s) if ck.err.is_empty() => s,
-            _ => return fallback("tools-odd"),
+            Ok(s) if ck.err.len() == e0 => s,
+            _ => return None,
         }
     } else {
         Vec::new()
     };
     let own = [cat(&[&lib, b"/tools"]), cat(&[&lib, b"/../tools"])];
-    // tool_names: the sources' tools/*.yaml, then kit's own; once each, a good name
     let mut names: Vec<B> = Vec::new();
     for d in srcs.iter().chain(own.iter()) {
         let dir = if own.contains(d) { d.clone() } else { cat(&[d, b"/tools"]) };
@@ -1156,7 +1165,7 @@ pub fn tools_main(a: &[B]) -> i32 {
                 let n = base(&f);
                 let n = n[..n.len() - 5].to_vec();
                 if n.contains(&b'\n') {
-                    return fallback("tools-odd");
+                    return None;
                 }
                 if !names.contains(&n) {
                     names.push(n);
@@ -1166,15 +1175,15 @@ pub fn tools_main(a: &[B]) -> i32 {
     }
     names.retain(|n| tool_ok_name(n));
     let os = tool_os();
-    let mut o = B::new();
-    for n in &names {
+    let mut o = Vec::new();
+    for n in names {
         // tool_file: kit's own first, else the first source's
-        let f = own.iter().map(|d| cat(&[d, b"/", n, b".yaml"])).chain(srcs.iter().map(|d| cat(&[d, b"/tools/", n, b".yaml"]))).find(|f| is_file(f));
+        let f = own.iter().map(|d| cat(&[d, b"/", &n, b".yaml"])).chain(srcs.iter().map(|d| cat(&[d, b"/tools/", &n, b".yaml"]))).find(|f| is_file(f));
         let Some(f) = f else { continue };
         let data = std::fs::read(bp(&f)).unwrap_or_default();
         let (ly, e) = yaml(&f, &data, false);
         if e.is_some() {
-            return fallback("tools-odd"); // (yaml's errors said each time it reads it)
+            return None; // (yaml's errors said each time it reads it)
         }
         let get = |k: &[u8]| -> Vec<B> {
             let (a, b) = (cat(&[k, b"\t"]), cat(&[k, b"[]\t"]));
@@ -1184,7 +1193,7 @@ pub fn tools_main(a: &[B]) -> i32 {
         let bins = chomp(get(b"bin").join(&b'\n'));
         let bins = if bins.is_empty() { n.clone() } else { bins };
         if bins.iter().any(|c| b"*?[".contains(c)) {
-            return fallback("tools-odd");
+            return None;
         }
         let mut have = B::new();
         for b in bins.split(|c| b" \t\n".contains(c)).filter(|b| !b.is_empty()) {
@@ -1192,22 +1201,21 @@ pub fn tools_main(a: &[B]) -> i32 {
                 continue;
             }
             if bash_word(b, &script) {
-                return fallback("tools-odd");
+                return None;
             }
             let Some(p) = sh::in_path(&String::from_utf8_lossy(b)) else { continue };
             let p = sh::pb(&p);
             if !p.starts_with(b"/") || probe::clt_stub(&os, &p) {
                 continue;
             }
-            let Some(out) = probe::version(&p) else { return fallback("tools-odd") };
-            let v = first_version(&out);
+            let v = first_version(&probe::version(&p)?);
             if !v.is_empty() {
                 have = v;
                 break;
             }
         }
-        // tool_cmd: the first "manager package" this machine can use, kit's own command for it
-        let mut cmd = B::new();
+        // tool_picks | head -n 1: the first "manager package" this machine can use; tool_argv's commands for it
+        let (mut inst, mut upg) = (B::new(), B::new());
         for l in get(&cat(&[b"install.", &os])) {
             let w: Vec<&[u8]> = l.split(|c| b" \t\n".contains(c)).filter(|x| !x.is_empty()).collect();
             if w.len() != 2 {
@@ -1226,20 +1234,36 @@ pub fn tools_main(a: &[B]) -> i32 {
             if !ok {
                 continue;
             }
-            let ws: Vec<&[u8]> = match m {
-                b"brew" => vec![b"brew", b"install", p],
-                b"apt" => vec![b"apt-get", b"install", b"-y", p],
-                b"pip" => vec![b"python3", b"-m", b"pip", b"install", b"--user", b"--only-binary=:all:", p],
-                b"winget" => vec![b"winget", b"install", b"--id", p, b"-e", b"--scope", b"user", b"--accept-source-agreements", b"--accept-package-agreements"],
-                _ => vec![b"scoop", b"install", p],
+            let acc: &[&[u8]] = &[b"--accept-source-agreements", b"--accept-package-agreements"];
+            let (i, u): (Vec<&[u8]>, Vec<&[u8]>) = match m {
+                b"brew" => (vec![b"brew", b"install", p], vec![b"brew", b"upgrade", p]),
+                b"apt" => (vec![b"apt-get", b"install", b"-y", p], vec![b"apt-get", b"install", b"-y", p]),
+                b"pip" => (vec![b"python3", b"-m", b"pip", b"install", b"--user", b"--only-binary=:all:", p], vec![b"python3", b"-m", b"pip", b"install", b"--user", b"--only-binary=:all:", b"--upgrade", p]),
+                b"winget" => ([&[&b"winget"[..], b"install", b"--id", p, b"-e", b"--scope", b"user"][..], acc].concat(), [&[&b"winget"[..], b"upgrade", b"--id", p, b"-e"][..], acc].concat()),
+                _ => (vec![b"scoop", b"install", p], vec![b"scoop", b"update", p]),
             };
-            cmd = ws.join(&b' ');
+            inst = i.join(&b' ');
+            upg = u.join(&b' ');
             break;
         }
+        let t = get(b"title").into_iter().next().unwrap_or_default();
+        o.push(Tc { title: if t.is_empty() { n.clone() } else { t }, name: n, have, inst, upg });
+    }
+    Some(o)
+}
+
+/// kit tools : each program kit has a recipe for, the version here, kit's install command
+#[cfg(unix)]
+pub fn tools_main(a: &[B]) -> i32 {
+    let _ = a; // (cmd_tools takes no words: any are left as they are)
+    let mut ck = Ck::from_env();
+    let Some(tc) = tool_cache(&mut ck) else { return fallback("tools-odd") };
+    let mut o = B::new();
+    for t in tc {
         let pad = |s: &[u8], w: usize| -> B { cat(&[s, &vec![b' '; w.saturating_sub(s.len())]]) };
-        let h = if have.is_empty() { "（沒有）".as_bytes().to_vec() } else { have };
-        let c = if cmd.is_empty() { "（這台沒有可以用的安裝方式）".as_bytes().to_vec() } else { cmd };
-        o.extend_from_slice(&cat(&[&pad(n, 8), b" ", &pad(&h, 12), b" ", &c, b"\n"]));
+        let h = if t.have.is_empty() { "（沒有）".as_bytes().to_vec() } else { t.have };
+        let c = if t.inst.is_empty() { "（這台沒有可以用的安裝方式）".as_bytes().to_vec() } else { t.inst };
+        o.extend_from_slice(&cat(&[&pad(&t.name, 8), b" ", &pad(&h, 12), b" ", &c, b"\n"]));
     }
     put(false, &o);
     0

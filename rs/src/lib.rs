@@ -23,6 +23,8 @@ pub mod collect;
 pub mod list;
 #[cfg(any(windows, test))]
 pub mod list_win;
+#[cfg(unix)]
+pub mod list_json;
 pub mod hold;
 pub mod gen;
 pub mod files;

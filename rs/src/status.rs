@@ -633,7 +633,7 @@ fn self_name(repo: &[u8]) -> B {
     name
 }
 /// json_uint N : a number (its leading zeros off), or null
-fn json_uint(n: &[u8]) -> B {
+pub(crate) fn json_uint(n: &[u8]) -> B {
     if n.is_empty() || !n.iter().all(u8::is_ascii_digit) {
         return b"null".to_vec();
     }

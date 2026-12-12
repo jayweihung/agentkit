@@ -17,7 +17,7 @@ use std::process::Stdio;
 
 const C: &str = "deps-odd";
 const USAGE: &str = "用法：kit install-deps <skill 名字> [npm|pip]";
-const PIP_ARGS: &str = "-m pip install --only-binary=:all: --no-input --disable-pip-version-check -r requirements.txt";
+pub(crate) const PIP_ARGS: &str = "-m pip install --only-binary=:all: --no-input --disable-pip-version-check -r requirements.txt";
 const NPM_FLAGS: [&str; 4] = ["--ignore-scripts", "--omit=dev", "--no-audit", "--no-fund"];
 
 /// how a step stopped: 1 (said, as die), 130 (a signal)
@@ -152,7 +152,7 @@ fn leaves(f: &[u8]) -> Option<B> {
     crate::json::Doc::parse(&d).ok().map(|x| x.leaves())
 }
 /// npm_bad SKILLDIR : why kit does not install its npm packages (the first reason; empty: fine)
-fn npm_bad(d: &[u8]) -> B {
+pub(crate) fn npm_bad(d: &[u8]) -> B {
     let Some(o) = leaves(&cat(&[d, b"/package.json"])) else { return "package.json: 讀不懂".as_bytes().to_vec() };
     for l in lines(&o) {
         let f: Vec<&[u8]> = l.split(|&c| c == b'\t').collect();
@@ -263,7 +263,7 @@ fn npm_bad(d: &[u8]) -> B {
     B::new()
 }
 /// py_reqs_bad FILE : the first line that is not a plain requirement (name[extras] versions ; markers), "N: line"
-fn py_reqs_bad(d: &[u8]) -> B {
+pub(crate) fn py_reqs_bad(d: &[u8]) -> B {
     let ws = |c: u8| c == b' ' || c == b'\t';
     for (i, raw) in lines(d).into_iter().enumerate() {
         let mut l = raw.strip_suffix(b"\r").unwrap_or(raw);
@@ -330,7 +330,7 @@ fn req_ok(l: &[u8]) -> bool {
     i == l.len()
 }
 /// pkgs_need SKILLDIR : it has npm packages to install (and does not bring them itself)
-fn pkgs_need(d: &[u8]) -> bool {
+pub(crate) fn pkgs_need(d: &[u8]) -> bool {
     if !is_file(&cat(&[d, b"/package.json"])) || is_dir(&cat(&[d, b"/node_modules"])) {
         return false;
     }
@@ -340,7 +340,7 @@ fn pkgs_need(d: &[u8]) -> bool {
 }
 /// pypkgs_need SKILLDIR : it has a requirements.txt naming something (and no .venv of its own); None: one grep reads its
 /// own way (a NUL, not UTF-8)
-fn pypkgs_need(d: &[u8]) -> Option<bool> {
+pub(crate) fn pypkgs_need(d: &[u8]) -> Option<bool> {
     let f = cat(&[d, b"/requirements.txt"]);
     if !is_file(&f) {
         return Some(false);
@@ -360,7 +360,7 @@ fn pypkgs_need(d: &[u8]) -> Option<bool> {
     }))
 }
 /// deps_fresh SKILLDIR STORE : the store has this skill's npm packages, for this package.json (and lock)
-fn deps_fresh(d: &[u8], s: &[u8]) -> bool {
+pub(crate) fn deps_fresh(d: &[u8], s: &[u8]) -> bool {
     is_dir(&cat(&[s, b"/node_modules"]))
         && same(&cat(&[d, b"/package.json"]), &cat(&[s, b"/.kit-src/package.json"]))
         && if is_file(&cat(&[d, b"/package-lock.json"])) {
@@ -369,11 +369,11 @@ fn deps_fresh(d: &[u8], s: &[u8]) -> bool {
             !is_file(&cat(&[s, b"/.kit-src/package-lock.json"]))
         }
 }
-fn pydeps_fresh(d: &[u8], s: &[u8]) -> bool {
+pub(crate) fn pydeps_fresh(d: &[u8], s: &[u8]) -> bool {
     is_x(&cat(&[s, b"/venv/bin/python"])) && same(&cat(&[d, b"/requirements.txt"]), &cat(&[s, b"/.kit-src/requirements.txt"]))
 }
 /// pkgs_cmd : npm ci with a lock (the exact versions), else npm install
-fn pkgs_cmd(d: &[u8]) -> Vec<B> {
+pub(crate) fn pkgs_cmd(d: &[u8]) -> Vec<B> {
     let mut v: Vec<B> = vec![b"npm".to_vec(), if is_file(&cat(&[d, b"/package-lock.json"])) { b"ci".to_vec() } else { b"install".to_vec() }];
     v.extend(NPM_FLAGS.iter().map(|x| x.as_bytes().to_vec()));
     v

@@ -289,31 +289,90 @@ STEPS=(
 "KIT_OS=windows|tools"
 "RM=conf/machine.yaml|tools"
 "NUL=1|tools"
+"KIT_RS_NOW=1800000000|list|--json"
+"KIT_RS_NOW=1800000000;GITHUB_TOKEN=tok|list|--json"
+"KIT_RS_NOW=1800000000;GSRC=1|list|--json"
+"KIT_RS_NOW=1800000000|list|--json|--fields|summary,items.name,items.version"
+"KIT_RS_NOW=1800000000;BLK=1;SIGN=1;VERS=1|list|--json"
+"KIT_RS_NOW=1800000600|list|--json|--tool|claude"
+"KIT_RS_NOW=1800003000|list|--json"
+"KIT_RS_NOW=1800000000;RM=conf/machine.yaml|list|--json"
+"-|list|--json|--bogus"
+"KIT_RS_NOW=1800000000;HERE=1|list|--json|--dir|$PTP"
+"KIT_RS_NOW=1800000000|list|--json|--dir|$P/nothere|--fields|here,summary"
+"HOME=$HP;KIT_RS_NOW=1800000000;CLSESS=1|list|--json|--pid|999999999|--tool|claude|--dir|$PTP"
+"HOME=$HP;KIT_RS_NOW=1800000000;RUN=1|list|--json|--pid|$$|--tool|codex|--dir|$PTP/cx"
+"HOME=$HP;KIT_RS_NOW=1800000000|list|--json|--pid|999999999|--tool|other|--fields|items.name,items.loaded,here"
+"HOME=$HP;KIT_RS_NOW=1800000000|list|--json|--pid|999999999|--tool|pi"
+"-|outdated|--diff|12"
 )
 # (a run started with SIGPIPE ignored: bash then says "write error: Broken pipe" where src_dirs | head stops early; kit runs with it as usual)
 SIGPIPE=; ! command -v perl >/dev/null 2>&1 || SIGPIPE="perl -e \$SIG{PIPE}=q(DEFAULT);exec(@ARGV)||die"
+# gsrc: (kit list --json) a third source, a git repo of its own: commits (two the same day, a message with a tab), changes not
+# committed (a skill's new file, a new rule); a skill that needs programs and packages, an MCP with a package and a variable, a
+# plugin with hooks, skills, commands, agents and MCP servers. Nothing of this run's paths in it: the same commits each run
+gsrc() {
+    local G="$P/src/gsrc"; [ -d "$G" ] && return
+    mkdir -p "$G/rules" "$G/skills/gs" "$G/mcp" "$G/plugins/gp/.claude-plugin" "$G/plugins/gp/hooks" "$G/plugins/gp/skills/b" "$G/plugins/gp/skills/a" "$G/plugins/gp/commands" "$G/plugins/gp/agents"
+    printf 'name: gsrc\npush: direct\nrequires:\n  gs: [plainv>=9]\n  gp: [python]\n' > "$G/kit.yaml"; printf '# G one\n' > "$G/rules/g1.md"
+    printf -- '---\nname: gs\ndescription: G skill\nrequires: [git>=2.50, "frob >= 1.2", node>=16]\n---\nRun node --flag -x scripts/x.mjs, then python3 -m http.server\n' > "$G/skills/gs/SKILL.md"
+    printf '{"name": "gs", "dependencies": {"left-pad": "^1.3.0"}, "engines": {"node": ">=18.2"}}\n' > "$G/skills/gs/package.json"; printf 'requests==2.31.0\n' > "$G/skills/gs/requirements.txt"
+    printf 'command: npx\nargs:\n  - -y\n  - "@acme/gm@1.2.3"\nenv:\n  GM_TOKEN: ${GM_TOKEN}\nrequires: [twol>=1, Bad]\n' > "$G/mcp/gm.yaml"
+    printf '{"name": "gp", "description": "G plugin"}\n' > "$G/plugins/gp/.claude-plugin/plugin.json"; printf '{"hooks": {"x": [{"command" : "node run.js"}]}}\n' > "$G/plugins/gp/hooks/h.json"
+    printf '{"mcpServers": {"two": {}, "one": {}}}\n' > "$G/plugins/gp/.mcp.json"; printf 'c\n' > "$G/plugins/gp/commands/do.md"; printf 'a\n' > "$G/plugins/gp/agents/ag.md"
+    for x in b a; do printf -- '---\nname: %s\ndescription: x\n---\n' $x > "$G/plugins/gp/skills/$x/SKILL.md"; done
+    mkdir -p "$G/skills/pt-review"; printf -- '---\nname: pt-review\ndescription: reviews\n---\nx\n' > "$G/skills/pt-review/SKILL.md"
+    gg() { GIT_AUTHOR_DATE="@1796700000 +0000" GIT_COMMITTER_DATE="@$1 +0000" git -C "$G" -c user.name=a -c user.email=a@a -c core.hooksPath=/dev/null "${@:2}"; }
+    gg 1796700000 init -q; gg 1796700000 add -A; gg 1796700000 commit -qm "first one"
+    echo more >> "$G/rules/g1.md"; echo more >> "$G/skills/gs/SKILL.md"; gg 1796700100 commit -qam "$(printf 'second\twith tab')"
+    echo again >> "$G/skills/gs/SKILL.md"; gg 1796800000 commit -qam third
+    printf 'x\n' > "$G/skills/gs/notes.md"; printf '# new one\n' > "$G/rules/new1.md"
+    printf '  - %s\n' "$G" >> "$P/conf/machine.yaml"
+}
+# here: (kit list --json --dir) the work folder's own (.agentkit: kit's, a plugin two tools have) and what kit does not manage
+# in it: rules, skills, MCP servers of each tool; one file with only kit's block
+here() {
+    local W="$P/work/pt"; mkdir -p "$W/.claude/rules" "$W/.claude/skills/ls1" "$W/.claude/skills/ls2" "$W/.agents/skills/as1" "$W/.omp/skills/os1" "$W/.codex"
+    printf 'skill:s1\nskill:ls1\nplugin:pg\nmcp:m1\n' > "$W/.agentkit"; printf '# Here rule\nx\n' > "$W/CLAUDE.md"
+    printf '<!-- agentkit:begin (managed by kit, do not edit) -->\nx\n<!-- agentkit:end -->\n\n' > "$W/AGENTS.md"; printf '# R one\n' > "$W/.claude/rules/r1.md"
+    for x in .claude/skills/ls1 .claude/skills/ls2 .agents/skills/as1 .omp/skills/os1; do printf -- '---\nname: %s\ndescription: d %s\n---\n' "${x##*/}" "${x##*/}" > "$W/$x/SKILL.md"; done
+    printf '# omp rules\n' > "$W/.omp/RULES.md"; printf '{"mcpServers": {"m1": {}, "m2": {}}}\n' > "$W/.mcp.json"; printf '{"mcpServers": {"o1": {}}}\n' > "$W/.claude/mcp.json"
+    printf '[mcp_servers.cx1]\ncommand = "x"\n' > "$W/.codex/config.toml"
+    printf 'dir:%s:plugin.claude\tpg\tx\ndir:%s:plugin.omp\tother\tx\ndir:%s:ver\tclaude:skill:s1\tffff0000 1800000000 m\n' "$W" "$W" "$W" >> "$P/conf/state.tsv"
+    mkdir -p "$HOME/.claude/skills/us1" "$HOME/.agents/skills/kitone"; printf -- '---\nname: us1\ndescription: mine\n---\n' > "$HOME/.claude/skills/us1/SKILL.md"
+    printf -- '---\nname: kitone\n---\n' > "$HOME/.agents/skills/kitone/SKILL.md"; printf 'skill\tkitone\th\n' >> "$P/conf/state.tsv"
+}
 runk() { # runk MODE I ENVS ARGS... : one step on a copy of $SR at $P (MODE b: bash alone; r: kit-rs), its out, err, code in $T/o.MODE, its state $T/s.MODE
     local m=$1 i=$2 e=$3 ev=() x cd="$T" path="$F:$FB:$PATH"; shift 3
     [ "$e" = - ] || IFS=';' read -r -a ev <<< "$e"
-    rm -rf "$P"; cp -R "$SR" "$P"; [ "$1" != tools ] || path="$TFB:$path"
+    rm -rf "$P"; cp -R "$SR" "$P"; case $1 in tools|list) path="$TFB:$path";; esac
+    rm -rf "$P"/conf/cache/list-*   # (list --json worked out each step, both sides: cp -R's times leave a kept one good or not by chance)
     for x in ${ev[@]+"${ev[@]}"}; do case $x in
         RM=*) rm -f "$P/${x#RM=}";; PUT=*) : > "$P/${x#PUT=}";; CD=*) cd="$P/${x#CD=}";;
         BADZH=*) printf 'skill:s1\tdeadbeef0000\t舊的\r\nskill:s1\tbad\nrule:x\ty\n' > "$P/src/team/descriptions-zh.txt";;
         ALLOW=1) printf 'allowed_hosts: [other.example]\n' >> "$P/src/team/kit.yaml";; ALLOW=2) printf 'allowed_hosts: [Other.example, pypi.test]\n' >> "$P/src/team/kit.yaml";;
         ROSTER=*) mkdir -p "$P/home/.claude/daemon"; printf '{"workers":[{"pid":5555,"sessionId":"%s","cwd":"%s"}]}\n' "$SID" "$PTP" > "$P/home/.claude/daemon/roster.json";;
         BADRULE=*) printf '# caf\351\n' > "$P/src/team/rules/latin1.md";;
-        NUL=*) printf 'name: nulv\nbin: [nulv]\n' > "$P/src/team/tools/nulv.yaml"; cp "$F/nulv" "$FB/nulv";; esac; done
+        NUL=*) printf 'name: nulv\nbin: [nulv]\n' > "$P/src/team/tools/nulv.yaml"; cp "$F/nulv" "$FB/nulv";;
+        GSRC=*) gsrc;;
+        HERE=*) here;;
+        CLSESS=*) cp "$P/home/.claude/sessions/4242.json" "$P/home/.claude/sessions/999999999.json";;
+        RUN=*) mkdir -p "$P/conf/run"; echo helper > "$P/conf/run/$$"; echo x > "$P/conf/run/999999"; echo y > "$P/conf/run/abc";;
+        BLK=*) printf 'claude\tskill\ts1\taccount\t-\t%s\nomp\trule\trule\tfolder\t%s\t%s\ncodex\tmcp\tgone\tfolder\t%s\t%s\nclaude\t\tx\t\taccount\t-\t%s\ncodex\tskill\tlast\taccount\t-\t%s' \
+                "$P/src/team/skills/s1" "$P/work" "$P/src/team/rules/security.md" "$P/work" "$P/nothere.toml" "$P/src/team" "$P/src/team" > "$P/conf/blocked.tsv";;
+        SIGN=*) mkdir -p "$P/appr"; printf 'serial: 007\nskill-a abc123\n# c d\nbad one two\nfoo\tbar\r\nserial: 9\n' > "$P/appr/approved.txt"; printf 'sign\tapprovals\t%s\n' "$P/appr" >> "$P/conf/state.tsv";;
+        VERS=*) printf 'ver\tcodex:skill:s1\tab 1900000000 m\nver\tcodex:skill:pt-review\tcd 1900000000 m\nver\tclaude:skill:pt-review\tef 1900000000 m\nver\tclaude:skill:s1\tabcd1234 1700000000 m\nver\tcodex:rule:security\t- 1700000001 =\nver\tomp:skill:s1\tx\nver\tclaude:agent:helper\tab 1 =\nheld\tskill:s1\t1\nseen\tskill:s1\t1\nseen\trule:security\t\nclaude_mcp\taccount\tplugin\n' >> "$P/conf/state.tsv";; esac; done
     # TAILN=N: KIT_CTX_TAIL the log's last N lines and 5 bytes (as tests/sh/files.sh), not a fixed count: the log holds $T, so a
     # fixed count cuts at another line where the temporary folder's name is longer (CI's /var/tmp/ci-tmpfs/qtmut-kit-<pid>). The same
     # count goes for the subagent's log: 7 lines hold four paths to its two, so it is read whole however long the folder
-    local ee=(); for x in ${ev[@]+"${ev[@]}"}; do case $x in RM=*|PUT=*|CD=*|BADZH=*|BADRULE=*|NUL=*|ROSTER=*|ALLOW=*) ;;
+    local ee=(); for x in ${ev[@]+"${ev[@]}"}; do case $x in RM=*|PUT=*|CD=*|BADZH=*|BADRULE=*|NUL=*|ROSTER=*|ALLOW=*|GSRC=*|BLK=*|SIGN=*|VERS=*|HERE=*|CLSESS=*|RUN=*) ;;
         TAILN=*) ee+=("KIT_CTX_TAIL=$(( $(tail -n "${x#TAILN=}" "$P/home/.claude/projects/${PD##*/}/$SID.jsonl" | wc -c) + 5 ))");; *) ee+=("$x");; esac; done
     ( cd "$cd" && env -u KIT_TAB -u HC_TERMINAL_ID ${ee[@]+"${ee[@]}"} AGENTKIT_CONFIG="$P/conf" PATH="$path" \
         KIT_RS=$( [ $m = b ] && echo off || echo "$F/kit-rs") $SIGPIPE "$KIT" "$@" > "$T/o.$m" 2> "$T/e.$m"; echo $? > "$T/c.$m" )
     rm -rf "$T/s.$m"; mv "$P" "$T/s.$m"
 }
 GSUB+=(OUTD "$(printf '%s' "file://$P/up" | cksum | awk '{ print $1 }')" PDN "${PD##*/}")   # (PDN: Claude's folder for the work folder, named by its path)   # (outdated --diff's download, named by its URL's cksum)
-gt() { gtree "$1" | grep -vE '^. ([^ ]*/)?\.git(/| |$)|^. conf/cache/outdated/[^ /]+/'; }   # (git's own folders, outdated --diff's download: not kit's bytes)
+gt() { gtree "$1" | grep -vE "^. ([^ ]*/)?\.git(/| |\$)|^. conf/cache/outdated/[^ /]+/|^. conf/cache/list-|^. conf/cache/used/|^. conf/run/$$( |\$)"; }   # (git's own folders, outdated --diff's download, list --json's cache (its name: the KIT_ variables, KIT_RS too), list --pid's (named by the log's path), this run's kit run marker: not kit's bytes)
 side() { # side MODE I ENVS ARGS... : runk, then its out, err, exit code and what it changed (G0: the state before, gt's)
     local m=$1; runk "$@"; cat "$T/o.$m"; printf '\n@@err\n'; cat "$T/e.$m"; printf '\n@@rc %s\n@@state\n' "$(cat "$T/c.$m")"; diff <(printf '%s\n' "$G0") <(gt "$T/s.$m"); }
 nd=0; i=0
@@ -323,18 +382,22 @@ for st in "${STEPS[@]}"; do
     G0=$(gt "$SR"); RA=$(gold side b $i "$e" "${a[@]}"); k0=$(wc -l < "$T/rs-exit"); RB=$(side r $i "$e" "${a[@]}")   # (bash's: gold)
     tail -n +$((k0 + 1)) "$T/rs-exit" | grep -qE "^[0-9]+ ${a[0]}( |$)" || echo "  step $i ($st): not kit-rs's"
     [ "$RA" = "$RB" ] || { nd=$((nd + 1)); echo "  step $i differs ($st): bash | kit-rs"; diff <(printf '%s\n' "$RA") <(printf '%s\n' "$RB") | head -n 20 | sed 's/^/    /'; }
-    for x in ${e//;/ }; do case $x in RM=*|PUT=*) x=${x#*=}; cp -p "$SR/$x" "$T/s.r/$x";; BADRULE=*) rm "$T/s.r/src/team/rules/latin1.md";; ROSTER=*) rm -r "$T/s.r/home/.claude/daemon";; ALLOW=*) cp -p "$SR/src/team/kit.yaml" "$T/s.r/src/team/kit.yaml";; esac; done   # (not left for the next steps)
+    for x in ${e//;/ }; do case $x in RM=*|PUT=*) x=${x#*=}; cp -p "$SR/$x" "$T/s.r/$x";; BADRULE=*) rm "$T/s.r/src/team/rules/latin1.md";; ROSTER=*) rm -r "$T/s.r/home/.claude/daemon";; ALLOW=*) cp -p "$SR/src/team/kit.yaml" "$T/s.r/src/team/kit.yaml";; NUL=*) rm -f "$T/s.r/src/team/tools/nulv.yaml";; esac; done   # (not left for the next steps)
     rm -f "$FB/nulv"; rm -rf "$SR" "$T/s.b"; mv "$T/s.r" "$SR"
 done
 nb=$(awk '$1 == 3' "$T/rs-exit" | wc -l | tr -d ' ')
 echo "kit-rs describe, new, tools, files, used, outdated, list: ${#STEPS[@]} steps against bash, $nd differ; kit-rs said 3 to $nb"
 check "kit describe, new, tools, files, used, outdated, list: kit-rs the bytes bash leaves (out, err, exit, the state; ${#STEPS[@]} steps, $nd differ)" '[ $nd = 0 ]'
-check "kit-rs did them itself (but a rule bash greps its way, --look taken as a value, a --version with NUL, omp, a Claude the daemon knows)" '[ "$nb" = 5 ] && [ "$(grep -cE "^[0-9]+ (describe|new|tools|files|used|outdated|list)( |$)" "$T/rs-exit")" = ${#STEPS[@]} ]'
+check "kit-rs did them itself (but a rule bash greps its way, --look taken as a value, a --version with NUL, omp, a Claude the daemon knows, list --json not set up, with words bash says no to, or the --pid of an omp, outdated --diff of a name awk takes for a number)" '[ "$nb" = 9 ] && [ "$(grep -cE "^[0-9]+ (describe|new|tools|files|used|outdated|list)( |$)" "$T/rs-exit")" = ${#STEPS[@]} ]'
 check "kit describe by kit-rs: written for this very description, sorted, the others kept" 'grep -q "^skill:s1	[0-9a-f]\{12\}	又一次$" "$SR/src/team/descriptions-zh.txt" && grep -q "^rule:x	y$" "$SR/src/team/descriptions-zh.txt" && [ "$(LC_ALL=C sort "$SR/src/team/descriptions-zh.txt")" = "$(cat "$SR/src/team/descriptions-zh.txt")" ]'
 check "kit new --from by kit-rs: a skill's .md and (named in it) scripts/, not LICENSE, README, .git, links, caches; its hash in state.tsv" '[ -f "$SR/src/team/skills/sk/ref/more.md" ] && [ -f "$SR/src/team/skills/sk/scripts/go.sh" ] && [ ! -e "$SR/src/team/skills/sk/LICENSE" ] && [ ! -e "$SR/src/team/skills/sk/linked.md" ] && [ ! -e "$SR/src/team/skills/sk/scripts/__pycache__" ] && [ ! -e "$SR/src/plain/skills/plainsk/scripts" ] && grep -q "^from	skill:sk@$P/src/team	[0-9]" "$SR/conf/state.tsv"'
 check "kit new by kit-rs: the skeletons where kit.yaml is, in the first source, in --to's" '[ -f "$SR/src/team/skills/fresh/SKILL.md" ] && [ -f "$SR/src/plain/rules/p2.md" ] && [ -f "$SR/work/withkit/skills/local/SKILL.md" ] && grep -q "^description: （這個 MCP 做什麼" "$SR/src/team/mcp/fresh.yaml"'
 NPY=4; [ $GOLD != read ] || NPY=2   # (bash's side read from the gold: kit-rs's two only)
 check "kit new mcp --config by kit-rs, a pip package: PyPI asked at KIT_PYPI_URL (its host lower case), not when allowed_hosts leaves it out" '[ "$(grep -c "pysrv/json" "$T/curl.log")" = $NPY ] && grep -q "^-fsSL --max-time 20 http://PyPI.Test/pypi/pysrv/json$" "$T/curl.log" && grep -q "nopkg/json" "$T/curl.log"'
+rm -rf "$P"; cp -R "$SR" "$P"; rm -rf "$P"/conf/cache/list-*
+( cd "$T" && AGENTKIT_CONFIG="$P/conf" PATH="$F:$FB:$PATH" KIT_RS="$F/kit-rs" KIT_RS_NOW=1800000000 "$KIT" list --json >/dev/null 2>&1 )
+w=$(ls "$P"/conf/cache/list-*.json.watch 2>/dev/null | head -n 1)
+check "kit list --json by kit-rs: kept in conf/cache with what it read (.watch: the files' cksum, the sources and their git, PATH)" '[ -n "$w" ] && [ -s "${w%.watch}" ] && head -n 1 "$w" | grep -qE "^[0-9]+ [0-9]+$" && grep -qxF "r $P/src/gsrc/.git/HEAD" "$w" && grep -q "^0 /" "$w" && [ ! -e "${w%.watch}.lock" ]'
 # kit files, kit used by kit-rs (the steps above: the same as bash): what they say
 rm -rf "$P"; cp -R "$SR" "$P"
 kr() { ( cd "$T" && HOME="$HP" AGENTKIT_CONFIG="$P/conf" PATH="$F:$FB:$PATH" KIT_RS="$F/kit-rs" "$KIT" "$@" 2>&1 ); }

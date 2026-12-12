@@ -77,6 +77,23 @@ fn key(p: &[u8]) -> Option<(B, B)> {
 
 /// ver_scan DIR, the part ver_record reads: each item's working-tree id (wtid)
 fn wtids(d: &[u8]) -> R<HashMap<B, B>> {
+    Ok(ver_scan(d, false)?.into_iter().map(|(k, v)| (k, v.w)).collect())
+}
+/// ver_scan's line for an item: its id (v: the remote's, or the working tree's when dirty), wtid (w), and the last commit that
+/// changed it: date, n (how many changed it that day), commit (none when dirty), message
+#[derive(Default)]
+#[cfg_attr(not(unix), allow(dead_code))]
+pub(crate) struct Ver {
+    pub v: B,
+    pub w: B,
+    pub date: B,
+    pub n: usize,
+    pub commit: B,
+    pub dirty: bool,
+    pub msg: B,
+}
+/// ver_scan DIR : a Ver per item of the source DIR (LOG: git log read for the last commits; kit sync needs only the ids)
+pub(crate) fn ver_scan(d: &[u8], log: bool) -> R<HashMap<B, Ver>> {
     let dirs: Vec<&str> = DIRS.to_vec();
     let qa = |a: &[&str]| -> Vec<String> { ["-c", "core.quotePath=false"].iter().chain(a).chain(["--"].iter()).chain(dirs.iter()).map(|s| s.to_string()).collect() };
     let run = |a: Vec<String>| -> Option<B> { git(d, &a.iter().map(|s| s.as_str()).collect::<Vec<_>>(), None) };
@@ -84,6 +101,7 @@ fn wtids(d: &[u8]) -> R<HashMap<B, B>> {
     let mut rows: Vec<(u8, B, B)> = Vec::new(); // (R|I|W, blob, path)
     let mut dirty: HashSet<B> = HashSet::new();
     let mut wt: Vec<B> = Vec::new();
+    let mut lg = B::new();
     if g {
         let mut rf = "HEAD".to_string();
         if let Some(u) = git(d, &["rev-parse", "-q", "--verify", "@{upstream}"], None) {
@@ -129,6 +147,12 @@ fn wtids(d: &[u8]) -> R<HashMap<B, B>> {
             }
             wt.sort();
             wt.dedup();
+        }
+        if log {
+            // (no core.quotePath: a path git quotes is no item's)
+            let mut a = vec!["log", "--format=%x01%H%x09%cd%x09%s", "--date=short", "--name-only", "--relative", rf.as_str(), "--"];
+            a.extend(dirs.iter());
+            lg = git_any(d, &a, b"");
         }
     } else {
         // cd DIR && find rules skills mcp agents plugins -type f | LC_ALL=C sort
@@ -204,11 +228,38 @@ fn wtids(d: &[u8]) -> R<HashMap<B, B>> {
             id.insert(o, x[..x.len().min(8)].to_vec());
         }
     }
+    // the last commit that changed each item (the newest first: git log's order), how many that day
+    let mut last: HashMap<B, (B, B, B, usize)> = HashMap::new(); // (commit, date, message, n)
+    let mut seen: HashMap<B, B> = HashMap::new();
+    let (mut cm, mut cd, mut ms): (B, B, B) = Default::default();
+    for x in records(&lg) {
+        if let Some(r) = x.strip_prefix(b"\x01") {
+            let mut c = r.split(|&c| c == b'\t');
+            cm = c.next().unwrap_or(b"").to_vec();
+            cd = c.next().unwrap_or(b"").to_vec();
+            ms = x.get((cm.len() + cd.len() + 3).min(x.len())..).unwrap_or(b"").to_vec();
+            continue;
+        }
+        let Some((k, _)) = key(x) else { continue };
+        if seen.get(&k) == Some(&cm) {
+            continue;
+        }
+        seen.insert(k.clone(), cm.clone());
+        match last.get_mut(&k) {
+            None => {
+                last.insert(k, (cm.clone(), cd.clone(), ms.clone(), 1));
+            }
+            Some(l) if l.1 == cd => l.3 += 1,
+            _ => {}
+        }
+    }
     let mut w = HashMap::new();
     for k in ks {
-        let t = if !g || dirty.contains(&k) { b'W' } else { b'I' };
-        let v = id.get(&(t, k.clone())).cloned().unwrap_or_default();
-        w.insert(k, v);
+        let dt = g && dirty.contains(&k);
+        let get = |t: u8| id.get(&(t, k.clone())).cloned().unwrap_or_default();
+        let (v, wi) = if !g || dt { (get(b'W'), get(b'W')) } else { (get(b'R'), get(b'I')) };
+        let (commit, date, msg, n) = last.remove(&k).unwrap_or_default();
+        w.insert(k, Ver { v, w: wi, date, n, commit: if dt { B::new() } else { commit }, dirty: dt, msg });
     }
     Ok(w)
 }

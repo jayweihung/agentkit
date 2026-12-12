@@ -1,7 +1,7 @@
-//! kit list --json from the last one (unix/kit's list_cached: $KIT_CONF/cache/list-<key>.json) when nothing it reads changed
-//! since: what a screen like the Kit panel asks every few minutes, --fields too (list_fields of it). Anything else (not there,
-//! changed, words bash says no to): exit 3 before a byte is written, and unix/kit works it out (cmd_list_json) and keeps it for
-//! the next time.
+//! kit list --json (unix/kit's list_cached): the last one ($KIT_CONF/cache/list-<key>.json) when nothing it reads changed since,
+//! what a screen like the Kit panel asks every few minutes, else worked out (list_json.rs, cmd_list_json's) and kept for the next
+//! time; --fields too (list_fields of it). Words bash says no to, kit not set up, what bash reads in its own way: exit 3 before a
+//! byte is written, and unix/kit does it.
 use crate::card::B;
 use crate::os::MetadataExt;
 use std::collections::HashMap;
@@ -51,12 +51,8 @@ fn newer_in(p: &Path, t: (i64, i64)) -> bool {
     m.is_dir() && std::fs::read_dir(p).is_ok_and(|r| r.filter_map(|e| e.ok()).any(|e| newer_in(&e.path(), t)))
 }
 
-/// list_cached's hit: the cached bytes; None: bash works it out
-fn hit(conf: &Path, here: &[B; 3], now: i64) -> Option<B> {
-    let machine = conf.join("machine.yaml");
-    if !machine.is_file() {
-        return None; // (need_init: bash says it)
-    }
+/// list_cached's file: cache/list-<key>.json
+fn cache_file(conf: &Path, here: &[B; 3]) -> PathBuf {
     // the key: --dir, --pid, --tool, PATH, HOME, CLAUDE_CONFIG_DIR, the AGENTKIT_ and KIT_ variables (env | grep | sort),
     // as bash has them (KIT_RS_SH, KIT_RS_PID: what unix/kit gives kit-rs only)
     let mut k = cat(&[&here[0], b"|", &here[1], b"|", &here[2], b"|", &envb("PATH"), b"|", &envb("HOME"), b"|", &envb("CLAUDE_CONFIG_DIR"), b"\n"]);
@@ -73,17 +69,29 @@ fn hit(conf: &Path, here: &[B; 3], now: i64) -> Option<B> {
         k.extend_from_slice(&l);
         k.push(b'\n');
     }
-    let f = conf.join(format!("cache/list-{}.json", cksum(&k).0));
-    let unsent = conf.join("unsent.tsv");
+    conf.join(format!("cache/list-{}.json", cksum(&k).0))
+}
+/// cat state.tsv machine.yaml blocked.tsv unsent.tsv | cksum
+fn h_now(conf: &Path) -> B {
     let mut h = B::new();
-    for p in [conf.join("state.tsv"), machine, conf.join("blocked.tsv"), unsent.clone()] {
-        h.extend(std::fs::read(p).unwrap_or_default());
+    for p in ["state.tsv", "machine.yaml", "blocked.tsv", "unsent.tsv"] {
+        h.extend(std::fs::read(conf.join(p)).unwrap_or_default());
     }
     let (c, n) = cksum(&h);
+    format!("{c} {n}").into_bytes()
+}
+
+/// list_cached's hit: the cached bytes; None: bash works it out
+fn hit(conf: &Path, here: &[B; 3], now: i64) -> Option<B> {
+    if !conf.join("machine.yaml").is_file() {
+        return None; // (need_init: bash says it)
+    }
+    let f = cache_file(conf, here);
+    let unsent = conf.join("unsent.tsv");
     let fw = PathBuf::from(format!("{}.watch", f.display()));
     let watch = std::fs::read(&fw).ok()?;
     let mut wl = watch.split(|&c| c == b'\n');
-    if wl.next()? != format!("{c} {n}").as_bytes() {
+    if wl.next()? != h_now(conf) {
         return None;
     }
     let fm = std::fs::metadata(&f).ok().filter(|m| m.len() > 0)?;
@@ -121,6 +129,12 @@ fn unsent_step(f: &Path, now: i64) -> Option<()> {
     while old.last() == Some(&b'\n') {
         old.pop();
     }
+    let new = if old.is_empty() { B::new() } else { cat(&[&old, b"\n"]) };
+    unsent_write(f, now, &old, &new)
+}
+/// unsent_step NOW_MS OLD NEW : NEW's rows ("name TAB since TAB until") reminded when due (hc doc set notice.kit-unsent),
+/// unsent.tsv F written when that changed OLD ($(cat F)); None (nothing done): a line bash would read in its own way
+pub(crate) fn unsent_write(f: &Path, now: i64, old: &[u8], new: &[u8]) -> Option<()> {
     let tabs = |s: &[u8]| -> B {
         let a = s.iter().position(|&c| c != b'\t').unwrap_or(s.len());
         let e = s.iter().rposition(|&c| c != b'\t').map_or(a, |i| i + 1);
@@ -134,7 +148,7 @@ fn unsent_step(f: &Path, now: i64) -> Option<()> {
     let hc = crate::sh::in_path("hc");
     let mut out = B::new();
     let mut rows = Vec::new();
-    for l in old.split(|&c| c == b'\n') {
+    for l in crate::sh::lines(new) {
         let (n, r) = field(&tabs(l));
         if n.is_empty() {
             continue;
@@ -163,7 +177,7 @@ fn unsent_step(f: &Path, now: i64) -> Option<()> {
         }
         out.extend_from_slice(&cat(&[&n, format!("\t{since}\t{until}\n").as_bytes()]));
     }
-    let was = if old.is_empty() { B::new() } else { cat(&[&old, b"\n"]) };
+    let was = if old.is_empty() { B::new() } else { cat(&[old, b"\n"]) };
     if out != was {
         if out.is_empty() {
             let _ = std::fs::remove_file(f);
@@ -229,16 +243,143 @@ pub fn main(a: &[B]) -> i32 {
         i += 2;
     }
     let k = crate::Kit::from_env();
-    match hit(&k.conf, &here, k.now as i64) {
-        Some(o) => {
-            let o = if fl.is_empty() { o } else { list_fields(&o, &fl) };
-            use std::io::Write;
-            let mut so = std::io::stdout().lock();
-            let _ = so.write_all(&o).and_then(|_| so.flush());
-            0
+    let o = match hit(&k.conf, &here, k.now as i64) {
+        Some(o) => o,
+        #[cfg(unix)]
+        None if k.conf.join("machine.yaml").is_file() => match miss(&k, &here) {
+            Ok(o) => o,
+            Err(c) => return c,
+        },
+        None => return no(),
+    };
+    let o = if fl.is_empty() { o } else { list_fields(&o, &fl) };
+    use std::io::Write;
+    let mut so = std::io::stdout().lock();
+    let _ = so.write_all(&o).and_then(|_| so.flush());
+    0
+}
+
+/// list_cached's miss: the one another kit is working out waited for (its lock, cache/list-<key>.json.lock: 5 minutes at
+/// most, or till its kit is gone), else cmd_list_json worked out here (list_json.rs) and kept with what it read (.watch);
+/// Err: kit's exit (3: bash's, nothing written)
+#[cfg(unix)]
+fn miss(k: &crate::Kit, here: &[B; 3]) -> Result<B, i32> {
+    let f = cache_file(&k.conf, here);
+    let _ = std::fs::create_dir_all(k.conf.join("cache"));
+    let lock = PathBuf::from(format!("{}.lock", f.display()));
+    let mut a = 0;
+    while std::fs::create_dir(&lock).is_err() {
+        let x = std::fs::read(lock.join("pid")).unwrap_or_default();
+        let x = String::from_utf8_lossy(&x).trim().to_string();
+        let gone = !x.is_empty() && !std::process::Command::new("kill").args(["-0", &x]).stdout(Stdio::null()).stderr(Stdio::null()).status().is_ok_and(|s| s.success());
+        if a >= 300 || gone {
+            let _ = std::fs::remove_dir_all(&lock);
+            continue;
         }
-        None => no(),
+        std::thread::sleep(std::time::Duration::from_secs(1));
+        a += 1;
     }
+    let _ = std::fs::write(lock.join("pid"), format!("{}\n", std::process::id()));
+    if a > 0 {
+        let _ = std::fs::remove_dir_all(&lock); // (waited: worked out by the other one now, as a rule)
+        if let Some(o) = hit(&k.conf, here, k.now as i64) {
+            return Ok(o);
+        }
+        return work_out(k, &f, here);
+    }
+    let r = work_out(k, &f, here);
+    let _ = std::fs::remove_dir_all(&lock);
+    r
+}
+/// (LIST_LOCKED) cmd_list_json into F.<pid>, F.watch: what it read (r: a file or a folder and what is in it, 0: itself only),
+/// the time of F its start (what changes while it runs, newer)
+#[cfg(unix)]
+fn work_out(k: &crate::Kit, f: &Path, here: &[B; 3]) -> Result<B, i32> {
+    let t = PathBuf::from(format!("{}.{}", f.display(), std::process::id()));
+    let at = PathBuf::from(format!("{}.at", t.display()));
+    let keep = std::fs::write(&at, b"").is_ok();
+    let mut ck = crate::check::Ck::from_env();
+    let Some(o) = crate::list_json::work(&mut ck, k.now as i64 * 1000, here) else {
+        let _ = std::fs::remove_file(&at);
+        return Err(crate::task_w::fallback("list-json"));
+    };
+    let un = k.conf.join("unsent.tsv");
+    let _ = unsent_write(&un, k.now as i64 * 1000, &o.un_old, &o.un_new);
+    if !keep {
+        return Ok(o.json);
+    }
+    if std::fs::write(&t, &o.json).is_err() {
+        let _ = std::fs::remove_file(&t);
+        let _ = std::fs::remove_file(&at);
+        return Err(1);
+    }
+    let conf = crate::sh::pb(&k.conf);
+    let ps = crate::sync_files::Paths::from_env();
+    let mut w = cat(&[&h_now(&k.conf), b"\n"]);
+    let mut r = |x: &[u8]| w.extend_from_slice(&cat(&[b"r ", x, b"\n"]));
+    r(&envb("KIT_RS_SH"));
+    r(&cat(&[&ps.claude_dir, b"/skills"]));
+    r(&cat(&[&ps.home, b"/.agents/skills"]));
+    for x in ck.src_dirs().unwrap_or_default() {
+        for y in [&b""[..], b"/.git/HEAD", b"/.git/refs", b"/.git/packed-refs"] {
+            r(&cat(&[&x, y]));
+        }
+    }
+    if !o.a_log.is_empty() {
+        r(&o.a_log);
+    }
+    for y in [&b"/.npmrc"[..]] {
+        r(&cat(&[&ps.home, y]));
+    }
+    for y in [&b"/deps"[..], b"/plugins", b"/tools"] {
+        r(&cat(&[&conf, y]));
+    }
+    let path = envb("PATH");
+    let mut seen: Vec<&[u8]> = Vec::new();
+    for x in path.split(|&c| c == b':') {
+        if x.iter().all(|c| b" \t".contains(c)) || seen.contains(&x) {
+            continue;
+        }
+        seen.push(x);
+        w.extend_from_slice(&cat(&[b"0 ", x, b"\n"]));
+    }
+    // --dir: the folder's agent files and the folders above it
+    let hd = &here[0];
+    if !hd.is_empty() {
+        let mut a = hd.clone();
+        loop {
+            let h = a == ps.home;
+            if !h {
+                w.extend_from_slice(&cat(&[b"0 ", &a, b"\n0 ", &a, b"/.claude\n"]));
+            }
+            for x in ["CLAUDE.md", "CLAUDE.local.md", "AGENTS.md", ".agentkit", ".mcp.json", "mcp.json", ".claude/CLAUDE.md", ".claude/mcp.json", ".claude/.mcp.json", ".claude/rules", ".agents/skills", ".agents/AGENTS.md", ".omp", ".codex/config.toml"] {
+                if h && (x.starts_with(".claude/") || x.starts_with(".agents/") || x == ".omp" || x.starts_with(".codex/")) {
+                    continue;
+                }
+                w.extend_from_slice(&cat(&[b"r ", &a, b"/", x.as_bytes(), b"\n"]));
+            }
+            if !h {
+                w.extend_from_slice(&cat(&[b"r ", &a, b"/.claude/skills\n"]));
+            }
+            if a == b"/" {
+                break;
+            }
+            a = match a.iter().rposition(|&c| c == b'/') {
+                Some(0) => b"/".to_vec(),
+                Some(i) => a[..i].to_vec(),
+                None => b".".to_vec(),
+            };
+        }
+    }
+    let tw = PathBuf::from(format!("{}.watch", t.display()));
+    let _ = std::fs::write(&tw, &w);
+    if let Ok(m) = std::fs::metadata(&at).and_then(|m| m.modified()) {
+        let _ = std::fs::File::options().write(true).open(&t).and_then(|x| x.set_modified(m));
+    }
+    let _ = std::fs::rename(&tw, PathBuf::from(format!("{}.watch", f.display())));
+    let _ = std::fs::rename(&t, f);
+    let _ = std::fs::remove_file(&at);
+    Ok(std::fs::read(f).unwrap_or(o.json))
 }
 
 /// list_fields A,B : kit list --json (as cmd_list_json prints it: a block a line, an item a line) with only those blocks; items.F:

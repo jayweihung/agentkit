@@ -844,15 +844,38 @@ fn files_rows(tool: &[u8], log: &Path, used: bool) -> Option<Vec<B>> {
     Some(rows.into_iter().map(|r| r.line).collect())
 }
 
+/// (used_first's) the rows of a part of one log (FI: its number, MAIN: the conversation's own): only the lines U_PAT keeps, sorted
+/// as sort -t TAB -k1,1 -k2,2n -k3,3n; None: NUL bytes (grep's binary file)
+#[cfg(unix)]
+pub(crate) fn used_chunk(tool: &[u8], body: &[u8], fi: usize, main: bool) -> Option<Vec<B>> {
+    if body.contains(&0) {
+        return None;
+    }
+    let mut rows: Vec<Row> = Vec::new();
+    let mut sc = Scan { fi, main, used: true, r: 0, tn: 0, t: B::new(), last: B::new(), touched: false, rows: &mut rows };
+    for l in sh::lines(body) {
+        if !used_line(tool, l) {
+            continue;
+        }
+        if tool == b"claude" {
+            sc.claude(l);
+        } else {
+            sc.codex(l);
+        }
+    }
+    rows.sort_by(|a, b| a.t.cmp(&b.t).then(a.fi.cmp(&b.fi)).then(a.r.cmp(&b.r)).then_with(|| a.line.cmp(&b.line)));
+    Some(rows.into_iter().map(|r| r.line).collect())
+}
+
 // ---------- which agent, its log ----------
-struct Agent {
-    tool: B,
-    dir: B,
-    log: B,
+pub(crate) struct Agent {
+    pub tool: B,
+    pub dir: B,
+    pub log: B,
     note: B,
 }
 /// agent_guess, agent_log; None: bash's (omp, a Claude found another way)
-fn agent(pid: &[u8], tool: B, dir: B) -> Option<Agent> {
+pub(crate) fn agent(pid: &[u8], tool: B, dir: B) -> Option<Agent> {
     let mut tool = if tool.is_empty() { crate::hooks::guess_tool(pid) } else { tool };
     match tool.as_slice() {
         b"claude-code" => tool = b"claude".to_vec(),

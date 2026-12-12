@@ -366,12 +366,12 @@ fn put_back(k: &[(B, Option<B>)]) {
     }
 }
 /// home_real
-fn home_real() -> B {
+pub(crate) fn home_real() -> B {
     let h = env("HOME");
     real_dir(&h).unwrap_or(h)
 }
 /// dir_root DIR : the nearest folder at or above it with .agentkit (below the home), else DIR; None: cd fails
-fn dir_root(d: &[u8]) -> Option<B> {
+pub(crate) fn dir_root(d: &[u8]) -> Option<B> {
     let h = home_real();
     let d = real_dir(d)?;
     if cfg!(windows) {
@@ -399,7 +399,7 @@ fn dir_root(d: &[u8]) -> Option<B> {
     Some(d)
 }
 /// dir_why_not DIR
-fn dir_why_not(d: &[u8]) -> &'static str {
+pub(crate) fn dir_why_not(d: &[u8]) -> &'static str {
     let h = home_real();
     if cfg!(windows) {
         // (kit.ps1's Dir-WhyNot: Is-RootDir, -eq and StartsWith with case not minded)
@@ -915,7 +915,7 @@ fn tell_rows(before: &[B], after: &[B]) -> Vec<[B; 5]> {
 }
 
 /// plugin_hooks PLUGINDIR : it brings hooks (hooks/*.json, or plugin.json's hooks)
-fn plugin_hooks(d: &[u8]) -> bool {
+pub(crate) fn plugin_hooks(d: &[u8]) -> bool {
     let hd = crate::sh::join(d, b"hooks");
     let any = std::fs::read_dir(crate::sh::p(&hd)).map(|r| r.filter_map(|e| e.ok()).any(|e| e.file_name().as_encoded_bytes().ends_with(b".json") && !e.file_name().as_encoded_bytes().starts_with(b".") && e.path().is_file())).unwrap_or(false);
     any || std::fs::read(crate::sh::p(&crate::sh::join(d, b".claude-plugin/plugin.json"))).ok().and_then(|x| crate::json::Doc::parse(&x).ok()).and_then(|j| j.get(b"hooks", b".")).is_some()

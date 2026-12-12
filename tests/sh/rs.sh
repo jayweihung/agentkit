@@ -416,7 +416,7 @@ LF5="items.kind,items.name,summary items.status,items.new,items.nosuch sources,t
 yf=""; for f in $LF5; do yf="$yf$(gold @lf lj --fields "$f")"; done; touch "$LW/rson"   # (bash's: gold)
 check "kit list --json --fields: from the one kept, by kit-rs (list_fields: blocks, items' fields, summary), the same bytes as bash" '[ "$xf" = "$yf" ] && [ "$(grep -c "^exit 0$" <<< "$L")" = 7 ] && printf "%s" "$xf" | grep -q "\"summary\": {\"user\": null"'
 sleep 1; echo z > "$CK2/rules/new.md"; : > "$LW/rsl.log"; x=$(lj); rm -f "$LW/rson"; z=$(gold lj); L=$(cat "$LW/rsl.log")
-check "kit list --json: a source changed: kit-rs says 3 (list-json), bash works it out" '[ "$x" = "$z" ] && [ "$L" = "$(printf "early list --json\nexit 3")" ] && printf "%s" "$x" | grep -q "\"name\": \"new\"" && grep -q "^list-json" "$LW/ls.fall"'
+check "kit list --json: a source changed: kit-rs works it out (list_json.rs), the bytes bash prints" '[ "$x" = "$z" ] && [ "$L" = "$(printf "early list --json\nexit 0")" ] && printf "%s" "$x" | grep -q "\"name\": \"new\"" && ! grep -q "^list-json" "$LW/ls.fall"'
 [ -z "${KIT_RS_LOG:-}" ] || cat "$LW/ls.fall" >> "$KIT_RS_LOG"
 
 # ---------- kit push --status (rs/src/push.rs): each push's progress, as bash prints it (the panel asks every 2 s) ----------
