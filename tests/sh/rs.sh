@@ -378,6 +378,21 @@ er=0; for a in "task list --json" "task list" "task show 1 --json" "pending --js
 done
 rm -f "$C/patrol.beat" "$C/down.tsv"
 check "unix/kit: task list, show, stopcheck --json, pending (--json), office mine: kit-rs first, once, the same bytes as bash (task, pending: as kit-rs through unix/kit)" '[ $er = 0 ]'
+# the rest of kit pending, kit ls and list's words it does not take: kit-rs's at once too (#357); tasks=: pending's writes go there, never by kit-rs here
+ew() { : > "$T/rsw.log"; ( cd "$T" && AGENTKIT_CONFIG=$C KIT_RS=$T/rsw KIT_TAB=t2 PATH=$FX "$KIT" "$@" 2>&1; echo ".$?" ); }
+er=0; g0=$(gtree "$C/notes/pending")
+for a in "pending list|.0" "pending --lines|.0" "pending frob|.1" "pending done nosuch|." "pending notify nosuch|." "pending answer nosuch x|." "pending undo nosuch|." "pending sign-message nosuch|." "ls|." "ls --json|." "list frob|用法：kit list" "ls --json --frob|用法：kit list --json"; do
+    x=$(ew ${a%|*}); l=$(head -n 1 "$T/rsw.log"); w=${a%|*}; case $w in ls*) w="list${w#ls}";; esac
+    [ "$l" = "early $w" ] || { er=$((er + 1)); echo "  not handed at once: kit ${a%|*}: $l"; }
+    case $x in *"${a##*|}"*) ;; *) er=$((er + 1)); echo "  kit ${a%|*}: $x";; esac
+done
+[ "$(ew ls)" = "$(ew list)" ] && [ "$(ew ls --json)" = "$(ew list --json)" ] || { er=$((er + 1)); echo "  kit ls: not kit list's"; }
+cp "$C/office.conf" "$T/office.keep"; printf 'tasks=far1\n' >> "$C/office.conf"
+for a in "pending add --no-task t --keep --id far9 要你看：x" "pending done nosuch" "pending notify nosuch" "pending answer nosuch x" "pending undo nosuch" "pending sign-message nosuch"; do
+    ew $a >/dev/null; ! grep -q '^\(early \)\{0,1\} *pending' "$T/rsw.log" || { er=$((er + 1)); echo "  tasks=: kit-rs here was asked: kit $a: $(cat "$T/rsw.log")"; }
+done
+cp "$T/office.keep" "$C/office.conf"
+check "unix/kit: pending list, --lines, done, notify, answer, undo, sign-message and odd words, ls, list's odd words: kit-rs at once; with tasks= the writes are not kit-rs's here, nothing written" '[ $er = 0 ] && [ "$(gtree "$C/notes/pending")" = "$g0" ]'
 cp "$C/office.conf" "$T/office.keep"; printf 'tasks=far1\n' >> "$C/office.conf"; er=0
 for a in "task list --json" "task show 1 --json" "pending --json" "pending" "task stopcheck --json" "office mine --json" "channel list" "TASK_ON task list --json" "--on task list --json"; do
     : > "$T/rsw.log"; set -- $a; e=""; case $1 in TASK_ON) e=far2; shift;; --on) shift; set -- "$@" --on far2;; esac

@@ -21,7 +21,7 @@ KIT_LIB=$(cd "$(dirname "$0")" && pwd)
 # cmd_pending: rs_run asks it again, a parent's tab found; still not: rs_gone says why; check-commit lets the commit through).
 # No tab: KIT_RS_TOP unset, kit-rs says 3 unless told not to look (kit event: not asked here). task take and done too (kit-rs
 # sets Herdr's label task=, #305), task stopcheck too (all of it, the Stop hook's side actions; no tab: kit-rs looks for a
-# parent's itself). pending's writes (pend_far first), kit event with no tab: rs_run only. office mine, tab list too, but not with
+# parent's itself). pending's writes where office.conf has tasks= (pend_far first), kit event with no tab: rs_run only. office mine, tab list too, but not with
 # KIT_RS_CHECK (rs_try runs bash too and compares; office mine --clear: kit-rs's there too, cmd_office's rs_own; no tab: kit-rs
 # looks for a parent's itself).
 # kit check too (check_dirs: kit-rs's), and kit list --json when the one list_cached kept is still good
@@ -35,11 +35,14 @@ KIT_LIB=$(cd "$(dirname "$0")" && pwd)
 rs_unlock() { [ "$1" -gt 128 ] && [ "$1" != 130 ] && [ -z "${KIT_LOCKED:-}" ] || return 0
     local c=${AGENTKIT_CONFIG:-$HOME/.config/agentkit}; [ "$(cat "$c/sync.lock.rs" 2>/dev/null)" = $$ ] && rm -f "$c/sync.lock.rs" && rmdir "$c/sync.lock" 2>/dev/null; return 0; }
 RS_3=
+[ "${1:-}" != ls ] || { shift; set -- list "$@"; }
 case ${1:-}:${2:-}:${KIT_RS:-} in
     *:off) ;;
-    task:*|pending::*|pending:--json:*|event:*|office:mine:*|office:patrol:*|office:say:*|office:report:*|office:metrics:*|channel:*|tab:*|agents:*|agent:*|check:*|list:--json:*|push:*|sync:--hook:*|list::*|describe:*|new:*|tools:*|files:*|used:*|outdated:*) RS_BIN=${KIT_RS:-$KIT_LIB/kit-rs}
-        case $1:${2:-}:${3:-}:$#:${KIT_RS_CHECK:-} in task:*|pending:*|channel:*|office:patrol:*|office:say:*|office:report:*|office:metrics:*|agent:*|tab:rm:*|tab:keep:*|tab:bind:*|tab:resume:*|describe:*|new:*|tools:*|files:*|used:*|outdated:*|event:*|office:mine:*:|channel:list:*:|channel:show:*:|tab:list:*:|tab:show:*:|agents:*:|check:*:|list:--json:*:|push:*:|sync:--hook:*:|list::*:) ;; *) RS_BIN=;; esac
+    task:*|pending:*|event:*|office:mine:*|office:patrol:*|office:say:*|office:report:*|office:metrics:*|channel:*|tab:*|agents:*|agent:*|check:*|list:*|push:*|sync:--hook:*|describe:*|new:*|tools:*|files:*|used:*|outdated:*) RS_BIN=${KIT_RS:-$KIT_LIB/kit-rs}
+        case $1:${2:-}:${3:-}:$#:${KIT_RS_CHECK:-} in task:*|pending:*|channel:*|office:patrol:*|office:say:*|office:report:*|office:metrics:*|agent:*|tab:rm:*|tab:keep:*|tab:bind:*|tab:resume:*|describe:*|new:*|tools:*|files:*|used:*|outdated:*|event:*|office:mine:*:|channel:list:*:|channel:show:*:|tab:list:*:|tab:show:*:|agents:*:|check:*:|list:*:|push:*:|sync:--hook:*:) ;; *) RS_BIN=;; esac
         [ "$1" != event ] || [ -n "${KIT_TAB:-${HC_TERMINAL_ID:-}}" ] || RS_BIN=
+        case $1:${2:-}:${KIT_TASKS_HERE:-} in pending:add:|pending:done:|pending:notify:|pending:answer:|pending:undo:|pending:sign-message:)   # (tasks=: the cards are on another machine; pend_far, below, sends these there, kit-rs would write them here)
+            ! grep -q '^tasks=' "${AGENTKIT_CONFIG:-$HOME/.config/agentkit}/office.conf" 2>/dev/null || RS_BIN=;; esac
         [ -n "$RS_BIN" ] && [ -x "$RS_BIN" ] && { RS_C=$(cat "$KIT_LIB/.rev" 2>/dev/null) || RS_C=$(git -C "$KIT_LIB" rev-parse HEAD 2>/dev/null); } &&
             [ -n "$RS_C" ] && [ "$("$RS_BIN" --commit 2>/dev/null)" = "$RS_C" ] || RS_BIN=
         if [ -n "$RS_BIN" ]; then [ -n "${KIT_TAB:-${HC_TERMINAL_ID:-}}" ] && RS_3=1 || unset KIT_RS_TOP
@@ -8582,7 +8585,7 @@ EOF
 
 # programs read JSON: list/agents/push/files --json, status, and collect/new --look print only JSON on stdout (errors too)
 case ${1:-} in
-    list|ls|agents|push|files|used|place|add|rm|remove|sync) for a in "$@"; do [ "$a" = --json ] && { json_mode; break; }; done;;
+    list|agents|push|files|used|place|add|rm|remove|sync) for a in "$@"; do [ "$a" = --json ] && { json_mode; break; }; done;;
     collect|new) for a in "$@"; do [ "$a" = --look ] && { json_mode; break; }; done;;
     status) json_mode;;
 esac
@@ -8614,7 +8617,7 @@ case ${1:-} in
                [ -n "$dry" ] && [ -n "$expect" ] && die_c usage "--dry-run 和 --expect 不能一起用"
                ALL=1 cmd_sync "$dry" "$expect"                  # typed: everything to the source's newest
                tell_after sync;;
-    list|ls)   shift; cmd_list "$@";;
+    list)      shift; cmd_list "$@";;
     hold)      rs_gone "$@";;                                  # (#357: kit-rs's only)
     add)       shift; cmd_add_rm add "$@"; tell_after add;;
     rm|remove) shift; cmd_add_rm rm "$@"; tell_after rm;;
