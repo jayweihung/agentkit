@@ -2440,7 +2440,7 @@ W/conf/notes
   skill s1 → W/d1/.claude/skills
   mcp a → W/d1/.mcp.json
 kit: MCP a 要用環境變數 DR_TOKEN_UNSET，這台電腦還沒設定：設定好再重開 agent（只提醒這一次）
-  mcp a → claude（kit 的外掛 kit-mcp-15bcc6f5：開著的 Claude 打 /reload-plugins 就生效）
+  mcp a → claude（kit 的外掛 kit-mcp-4863d130：開著的 Claude 打 /reload-plugins 就生效）
   W/d1：Claude 信任這個資料夾了（kit 放的 MCP 開 Claude 就用，不會再問）
   plugin p1 → W/conf/plugins
   plugin p1 → claude（只有 W/d1）
@@ -2486,7 +2486,7 @@ kit: skill g*zz not found in any source
   skill s1 → W/d1/.claude/skills
   mcp a → W/d1/.mcp.json
 kit: MCP a 要用環境變數 DR_TOKEN_UNSET，這台電腦還沒設定：設定好再重開 agent（只提醒這一次）
-  mcp a → claude（kit 的外掛 kit-mcp-15bcc6f5：開著的 Claude 打 /reload-plugins 就生效）
+  mcp a → claude（kit 的外掛 kit-mcp-4863d130：開著的 Claude 打 /reload-plugins 就生效）
   W/d1：Claude 信任這個資料夾了（kit 放的 MCP 開 Claude 就用，不會再問）
   plugin p1 → W/conf/plugins
   plugin p1 → claude（只有 W/d1）
@@ -7608,7 +7608,7 @@ claude_mcp	account	plugin
 == conf/plugins/kit-mcp/.mcp.json
 {"mcpServers":{"a":{"command":"node","args":["a.js"],"env":{"T":"${QX_TOKEN_UNSET}"}},"pk":{"command":"node","args":["W/conf/mcp-deps/pk/node_modules/@x/pk/cli.js"]}}}
 == conf/plugins/kit-mcp/.claude-plugin/plugin.json
-{"name":"kit-mcp","version":"3275763365","description":"kit: MCP servers for Claude"}
+{"name":"kit-mcp","version":"3625675537","description":"kit: MCP servers for Claude"}
 == conf/plugins/.claude-plugin/marketplace.json
 {"name":"kit","owner":{"name":"kit"},"plugins":[{"name":"kit-mcp","source":"./kit-mcp"}]}
 == home/tools.log
@@ -7652,7 +7652,7 @@ claude_mcp	account	plugin
 == conf/plugins/kit-mcp/.mcp.json
 {"mcpServers":{"a":{"command":"node","args":["a.js"],"env":{"T":"${QX_TOKEN_UNSET}"}},"pk":{"command":"node","args":["W/conf/mcp-deps/pk/node_modules/@x/pk/cli.js"]}}}
 == conf/plugins/kit-mcp/.claude-plugin/plugin.json
-{"name":"kit-mcp","version":"3275763365","description":"kit: MCP servers for Claude"}
+{"name":"kit-mcp","version":"3625675537","description":"kit: MCP servers for Claude"}
 == conf/plugins/.claude-plugin/marketplace.json
 {"name":"kit","owner":{"name":"kit"},"plugins":[{"name":"kit-mcp","source":"./kit-mcp"}]}
 == home/tools.log
@@ -8076,7 +8076,7 @@ kit: 這台不能驗（沒有 herdr-sign，也沒有 openssl）
 .1
 
 @@gold rr.60 393
-@KIT@/tests/../unix/kit: line 4002: 1796705000 - 01796700001: value too great for base (error token is "01796700001")
+@KIT@/tests/../unix/kit: line 4010: 1796705000 - 01796700001: value too great for base (error token is "01796700001")
 簽章不對：s8（20795 天前，mac1）八進位 → 好
 沒有簽章：s9（剛剛，mac1）太長 → 好
 簽章不對：s10（20795 天前，mac1）零 → 好
@@ -8607,6 +8607,27 @@ cp: cannot stat 'W/home/.agents/skills/dp': Not a directory
 kit: 沒辦法複製 skill dp 到 W/home/.agents/skills
   removed skill s1 ← W/home/.agents/skills
   removed skill s2 ← W/home/.agents/skills
+.0
+
+@@gold sk.8 262
+  skill s3 → W/home/.claude/skills
+  skill s4 → W/home/.claude/skills
+  skill dp → W/home/.agents/skills
+  skill s3 → W/home/.agents/skills
+  skill s4 → W/home/.agents/skills
+kit：新： skill:s3 skill:s4  （要用就 kit add <種類> <名字>）
+.0
+
+@@gold sk.9 220
+kit: 沒辦法刪掉舊的 skill s3（W/home/.claude/skills），沒有更新
+kit: 沒辦法刪掉 skill s4（W/home/.claude/skills）
+  skill s3 → W/home/.agents/skills
+  removed skill s4 ← W/home/.agents/skills
+.0
+
+@@gold sk.10 85
+  skill s3 → W/home/.claude/skills
+  removed skill s4 ← W/home/.claude/skills
 .0
 
 @@gold skf.1 2137
@@ -9147,6 +9168,267 @@ hook	Stop	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit' task stopcheck
 hook	PreToolUse	{"matcher":"Bash","hooks":[{"type":"command","command":"'@KIT@/unix/kit' task sendcheck --hook","timeout":10}]}
 hook	SubagentStop	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit' subagent-hook","timeout":10}]}
 skill	dp	64867671
+claude_mcp	account	config
+hook.omp	kit.js	1
+
+@@gold skf.8 2337
+conf/backups: conf/backups:
+total 0
+drwxr-xr-x skills
+ 
+conf/backups/skills: conf/backups/skills:
+total 0
+drwxr-xr-x s1-TS
+drwxr-xr-x s1-TS
+drwxr-xr-x s1-TS
+drwxr-xr-x s2-TS
+ 
+conf/backups/skills/s1-TS: conf/backups/skills/s1-TS:
+total 8
+-rw-r--r-- SKILL.md
+-rw-r--r-- run.py
+ 
+conf/backups/skills/s1-TS: conf/backups/skills/s1-TS:
+total 8
+-rw-r--r-- SKILL.md
+-rw-r--r-- run.py
+ 
+conf/backups/skills/s1-TS: conf/backups/skills/s1-TS:
+total 8
+-rw-r--r-- SKILL.md
+-rw-r--r-- run.py
+ 
+conf/backups/skills/s2-TS: conf/backups/skills/s2-TS:
+total 4
+-rw-r--r-- old.txt
+ 
+home/.agents/skills: home/.agents/skills:
+total 0
+drwxr-xr-x dp
+drwxr-xr-x s3
+drwxr-xr-x s4
+ 
+home/.agents/skills/dp: home/.agents/skills/dp:
+total 12
+-rw-r--r-- SKILL.md
+lrwxrwxrwx W/conf/deps/dp/node_modules
+-rw-r--r-- package.json
+-rw-r--r-- requirements.txt
+ 
+home/.agents/skills/s3: home/.agents/skills/s3:
+total 4
+-rw-r--r-- SKILL.md
+ 
+home/.agents/skills/s4: home/.agents/skills/s4:
+total 4
+-rw-r--r-- SKILL.md
+ 
+home/.claude/skills: home/.claude/skills:
+total 0
+drwxr-xr-x dp
+drwxr-xr-x f1
+drwxr-xr-x s3
+drwxr-xr-x s4
+ 
+home/.claude/skills/dp: home/.claude/skills/dp:
+total 12
+-rw-r--r-- SKILL.md
+lrwxrwxrwx W/conf/deps/dp/node_modules
+-rw-r--r-- package.json
+-rw-r--r-- requirements.txt
+ 
+home/.claude/skills/f1: home/.claude/skills/f1:
+total 4
+-rw-r--r-- x
+ 
+home/.claude/skills/s3: home/.claude/skills/s3:
+total 4
+-rw-r--r-- SKILL.md
+ 
+home/.claude/skills/s4: home/.claude/skills/s4:
+total 4
+-rw-r--r-- SKILL.md
+skipped	W/home/.claude/skills/f1	1
+statusline	claude	{"type":"command","command":"'@KIT@/unix/kit' statusline","padding":0}
+hook	SessionStart	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit' sync --hook","timeout":10}]}
+hook	UserPromptSubmit	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit' handoff-hook","timeout":5}]}
+hook	Stop	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit' task stopcheck --hook","timeout":10}]}
+hook	PreToolUse	{"matcher":"Bash","hooks":[{"type":"command","command":"'@KIT@/unix/kit' task sendcheck --hook","timeout":10}]}
+hook	SubagentStop	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit' subagent-hook","timeout":10}]}
+skill	dp	64867671
+skill	s3	582120214
+skill	s4	551256794
+claude_mcp	account	config
+skill.agents	dp	64867671
+skill.agents	s3	582120214
+skill.agents	s4	551256794
+hook.omp	kit.js	1
+
+@@gold skf.9 2219
+conf/backups: conf/backups:
+total 0
+drwxr-xr-x skills
+ 
+conf/backups/skills: conf/backups/skills:
+total 0
+drwxr-xr-x s1-TS
+drwxr-xr-x s1-TS
+drwxr-xr-x s1-TS
+drwxr-xr-x s2-TS
+ 
+conf/backups/skills/s1-TS: conf/backups/skills/s1-TS:
+total 8
+-rw-r--r-- SKILL.md
+-rw-r--r-- run.py
+ 
+conf/backups/skills/s1-TS: conf/backups/skills/s1-TS:
+total 8
+-rw-r--r-- SKILL.md
+-rw-r--r-- run.py
+ 
+conf/backups/skills/s1-TS: conf/backups/skills/s1-TS:
+total 8
+-rw-r--r-- SKILL.md
+-rw-r--r-- run.py
+ 
+conf/backups/skills/s2-TS: conf/backups/skills/s2-TS:
+total 4
+-rw-r--r-- old.txt
+ 
+home/.agents/skills: home/.agents/skills:
+total 0
+drwxr-xr-x dp
+drwxr-xr-x s3
+ 
+home/.agents/skills/dp: home/.agents/skills/dp:
+total 12
+-rw-r--r-- SKILL.md
+lrwxrwxrwx W/conf/deps/dp/node_modules
+-rw-r--r-- package.json
+-rw-r--r-- requirements.txt
+ 
+home/.agents/skills/s3: home/.agents/skills/s3:
+total 4
+-rw-r--r-- SKILL.md
+ 
+home/.claude/skills: home/.claude/skills:
+total 0
+drwxr-xr-x dp
+drwxr-xr-x f1
+drwxr-xr-x s3
+drwxr-xr-x s4
+ 
+home/.claude/skills/dp: home/.claude/skills/dp:
+total 12
+-rw-r--r-- SKILL.md
+lrwxrwxrwx W/conf/deps/dp/node_modules
+-rw-r--r-- package.json
+-rw-r--r-- requirements.txt
+ 
+home/.claude/skills/f1: home/.claude/skills/f1:
+total 4
+-rw-r--r-- x
+ 
+home/.claude/skills/s3: home/.claude/skills/s3:
+total 4
+-rw-r--r-- SKILL.md
+ 
+home/.claude/skills/s4: home/.claude/skills/s4:
+total 4
+-rw-r--r-- SKILL.md
+skipped	W/home/.claude/skills/f1	1
+statusline	claude	{"type":"command","command":"'@KIT@/unix/kit' statusline","padding":0}
+hook	SessionStart	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit' sync --hook","timeout":10}]}
+hook	UserPromptSubmit	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit' handoff-hook","timeout":5}]}
+hook	Stop	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit' task stopcheck --hook","timeout":10}]}
+hook	PreToolUse	{"matcher":"Bash","hooks":[{"type":"command","command":"'@KIT@/unix/kit' task sendcheck --hook","timeout":10}]}
+hook	SubagentStop	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit' subagent-hook","timeout":10}]}
+skill	dp	64867671
+skill	s3	582120214
+skill	s4	551256794
+skill.agents	dp	64867671
+claude_mcp	account	config
+skill.agents	s3	419000564
+hook.omp	kit.js	1
+
+@@gold skf.10 2108
+conf/backups: conf/backups:
+total 0
+drwxr-xr-x skills
+ 
+conf/backups/skills: conf/backups/skills:
+total 0
+drwxr-xr-x s1-TS
+drwxr-xr-x s1-TS
+drwxr-xr-x s1-TS
+drwxr-xr-x s2-TS
+ 
+conf/backups/skills/s1-TS: conf/backups/skills/s1-TS:
+total 8
+-rw-r--r-- SKILL.md
+-rw-r--r-- run.py
+ 
+conf/backups/skills/s1-TS: conf/backups/skills/s1-TS:
+total 8
+-rw-r--r-- SKILL.md
+-rw-r--r-- run.py
+ 
+conf/backups/skills/s1-TS: conf/backups/skills/s1-TS:
+total 8
+-rw-r--r-- SKILL.md
+-rw-r--r-- run.py
+ 
+conf/backups/skills/s2-TS: conf/backups/skills/s2-TS:
+total 4
+-rw-r--r-- old.txt
+ 
+home/.agents/skills: home/.agents/skills:
+total 0
+drwxr-xr-x dp
+drwxr-xr-x s3
+ 
+home/.agents/skills/dp: home/.agents/skills/dp:
+total 12
+-rw-r--r-- SKILL.md
+lrwxrwxrwx W/conf/deps/dp/node_modules
+-rw-r--r-- package.json
+-rw-r--r-- requirements.txt
+ 
+home/.agents/skills/s3: home/.agents/skills/s3:
+total 4
+-rw-r--r-- SKILL.md
+ 
+home/.claude/skills: home/.claude/skills:
+total 0
+drwxr-xr-x dp
+drwxr-xr-x f1
+drwxr-xr-x s3
+ 
+home/.claude/skills/dp: home/.claude/skills/dp:
+total 12
+-rw-r--r-- SKILL.md
+lrwxrwxrwx W/conf/deps/dp/node_modules
+-rw-r--r-- package.json
+-rw-r--r-- requirements.txt
+ 
+home/.claude/skills/f1: home/.claude/skills/f1:
+total 4
+-rw-r--r-- x
+ 
+home/.claude/skills/s3: home/.claude/skills/s3:
+total 4
+-rw-r--r-- SKILL.md
+skipped	W/home/.claude/skills/f1	1
+statusline	claude	{"type":"command","command":"'@KIT@/unix/kit' statusline","padding":0}
+hook	SessionStart	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit' sync --hook","timeout":10}]}
+hook	UserPromptSubmit	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit' handoff-hook","timeout":5}]}
+hook	Stop	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit' task stopcheck --hook","timeout":10}]}
+hook	PreToolUse	{"matcher":"Bash","hooks":[{"type":"command","command":"'@KIT@/unix/kit' task sendcheck --hook","timeout":10}]}
+hook	SubagentStop	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit' subagent-hook","timeout":10}]}
+skill	dp	64867671
+skill.agents	dp	64867671
+skill.agents	s3	419000564
+skill	s3	419000564
 claude_mcp	account	config
 hook.omp	kit.js	1
 
