@@ -986,7 +986,7 @@ d tmp/kit-run.live1
 f tmp/kit-run.live1/.kit-pid 06f9f4dd0360656931fe9ad1c39a4fddddece7274f972371db5e2fa8d3f5f7b1
 d tmp/real1
 f tmp/real1/.kit-pid 14d01c6abd3f99f28e729fc9d1b8a0e5a76d4db6e708c591ff534f605e8d2d92
-f tool.log f885a50d08af848cea8397fdcdd3a00ca6c7ff366ca99a0364b1451052ff751d
+f tool.log 98db6ff5bbb2579b71a8fc3dbee86b9bedc7388271e1fd312ec05751f19f461c
 d work
 d work/w1
 f work/w1/.agentkit 6450ea5a8d7b9c2e23f38f570be215c8c8f8a21fd6df865401edbb91fc99092b
@@ -1092,7 +1092,7 @@ d tmp/kit-run.live1
 f tmp/kit-run.live1/.kit-pid 06f9f4dd0360656931fe9ad1c39a4fddddece7274f972371db5e2fa8d3f5f7b1
 d tmp/real1
 f tmp/real1/.kit-pid 14d01c6abd3f99f28e729fc9d1b8a0e5a76d4db6e708c591ff534f605e8d2d92
-f tool.log 05971099a12cbaed24de804554167b09adf884ddf399759d9b883c54cf3a0e4c
+f tool.log 3ac5c07310f09953fd63efb5ec9ed1f105fbc4605ab130355cc9c357ef8d297d
 d work
 d work/w1
 f work/w1/.agentkit 6450ea5a8d7b9c2e23f38f570be215c8c8f8a21fd6df865401edbb91fc99092b
@@ -1196,7 +1196,7 @@ d tmp/kit-run.live1
 f tmp/kit-run.live1/.kit-pid 06f9f4dd0360656931fe9ad1c39a4fddddece7274f972371db5e2fa8d3f5f7b1
 d tmp/real1
 f tmp/real1/.kit-pid 14d01c6abd3f99f28e729fc9d1b8a0e5a76d4db6e708c591ff534f605e8d2d92
-f tool.log 76b8e30393a87dba6a7879fd3f891cb44ffebdd9d3411696b60d3ef91f730801
+f tool.log 1315911d3ee6c594807c139274b52479b83d08ac4c537266c67bd10b29913d1b
 d work
 d work/w1
 f work/w1/.agentkit 6450ea5a8d7b9c2e23f38f570be215c8c8f8a21fd6df865401edbb91fc99092b
@@ -1295,7 +1295,7 @@ d tmp/kit-run.live1
 f tmp/kit-run.live1/.kit-pid 06f9f4dd0360656931fe9ad1c39a4fddddece7274f972371db5e2fa8d3f5f7b1
 d tmp/real1
 f tmp/real1/.kit-pid 14d01c6abd3f99f28e729fc9d1b8a0e5a76d4db6e708c591ff534f605e8d2d92
-f tool.log 2e02f696bb45f480513d60880c36c48b13e284ff7524aeb02127442f6a9de085
+f tool.log d04455c52a7713a02447928b6ec263bb6f27dc7550100ef274fc36ea717103c7
 d work
 d work/w1
 f work/w1/.agentkit 6450ea5a8d7b9c2e23f38f570be215c8c8f8a21fd6df865401edbb91fc99092b
@@ -1395,7 +1395,7 @@ d tmp/kit-run.live1
 f tmp/kit-run.live1/.kit-pid 06f9f4dd0360656931fe9ad1c39a4fddddece7274f972371db5e2fa8d3f5f7b1
 d tmp/real1
 f tmp/real1/.kit-pid 14d01c6abd3f99f28e729fc9d1b8a0e5a76d4db6e708c591ff534f605e8d2d92
-f tool.log 2e02f696bb45f480513d60880c36c48b13e284ff7524aeb02127442f6a9de085
+f tool.log d04455c52a7713a02447928b6ec263bb6f27dc7550100ef274fc36ea717103c7
 d work
 d work/w1
 f work/w1/.agentkit 6450ea5a8d7b9c2e23f38f570be215c8c8f8a21fd6df865401edbb91fc99092b
@@ -1495,7 +1495,7 @@ d tmp/kit-run.live1
 f tmp/kit-run.live1/.kit-pid 06f9f4dd0360656931fe9ad1c39a4fddddece7274f972371db5e2fa8d3f5f7b1
 d tmp/real1
 f tmp/real1/.kit-pid 14d01c6abd3f99f28e729fc9d1b8a0e5a76d4db6e708c591ff534f605e8d2d92
-f tool.log 2e02f696bb45f480513d60880c36c48b13e284ff7524aeb02127442f6a9de085
+f tool.log d04455c52a7713a02447928b6ec263bb6f27dc7550100ef274fc36ea717103c7
 d work
 d work/w1
 f work/w1/.agentkit 6450ea5a8d7b9c2e23f38f570be215c8c8f8a21fd6df865401edbb91fc99092b
@@ -1595,7 +1595,7 @@ d tmp/kit-run.live1
 f tmp/kit-run.live1/.kit-pid 06f9f4dd0360656931fe9ad1c39a4fddddece7274f972371db5e2fa8d3f5f7b1
 d tmp/real1
 f tmp/real1/.kit-pid 14d01c6abd3f99f28e729fc9d1b8a0e5a76d4db6e708c591ff534f605e8d2d92
-f tool.log f11736571058c3be6629ef87372eabee2baa8060f1df6d545b14d2dd5a1ac1e9
+f tool.log 04642f6bfacc495c4a3624b1f30803aa67f9a5dfa871a6232339a7d3f23ab184
 d work
 d work/w1
 f work/w1/.agentkit 6450ea5a8d7b9c2e23f38f570be215c8c8f8a21fd6df865401edbb91fc99092b
@@ -1694,7 +1694,7 @@ d tmp/kit-run.live1
 f tmp/kit-run.live1/.kit-pid 06f9f4dd0360656931fe9ad1c39a4fddddece7274f972371db5e2fa8d3f5f7b1
 d tmp/real1
 f tmp/real1/.kit-pid 14d01c6abd3f99f28e729fc9d1b8a0e5a76d4db6e708c591ff534f605e8d2d92
-f tool.log 237c08e8b4c8d48550bfa8b5b4a5abd4544cacf6823fd1df2c66045678be2477
+f tool.log a97463a3204f0e170f29d0525e3216b4a2f65e8d28595f6869489f50969d66eb
 d work
 d work/w1
 f work/w1/.agentkit 6450ea5a8d7b9c2e23f38f570be215c8c8f8a21fd6df865401edbb91fc99092b
@@ -1794,7 +1794,7 @@ d tmp/kit-run.live1
 f tmp/kit-run.live1/.kit-pid 06f9f4dd0360656931fe9ad1c39a4fddddece7274f972371db5e2fa8d3f5f7b1
 d tmp/real1
 f tmp/real1/.kit-pid 14d01c6abd3f99f28e729fc9d1b8a0e5a76d4db6e708c591ff534f605e8d2d92
-f tool.log 237c08e8b4c8d48550bfa8b5b4a5abd4544cacf6823fd1df2c66045678be2477
+f tool.log a97463a3204f0e170f29d0525e3216b4a2f65e8d28595f6869489f50969d66eb
 d work
 d work/w1
 f work/w1/.agentkit 6450ea5a8d7b9c2e23f38f570be215c8c8f8a21fd6df865401edbb91fc99092b
@@ -1894,7 +1894,7 @@ d tmp/kit-run.live1
 f tmp/kit-run.live1/.kit-pid 06f9f4dd0360656931fe9ad1c39a4fddddece7274f972371db5e2fa8d3f5f7b1
 d tmp/real1
 f tmp/real1/.kit-pid 14d01c6abd3f99f28e729fc9d1b8a0e5a76d4db6e708c591ff534f605e8d2d92
-f tool.log 237c08e8b4c8d48550bfa8b5b4a5abd4544cacf6823fd1df2c66045678be2477
+f tool.log a97463a3204f0e170f29d0525e3216b4a2f65e8d28595f6869489f50969d66eb
 d work
 d work/w1
 f work/w1/.agentkit 6450ea5a8d7b9c2e23f38f570be215c8c8f8a21fd6df865401edbb91fc99092b
@@ -1994,7 +1994,7 @@ d tmp/kit-run.live1
 f tmp/kit-run.live1/.kit-pid 06f9f4dd0360656931fe9ad1c39a4fddddece7274f972371db5e2fa8d3f5f7b1
 d tmp/real1
 f tmp/real1/.kit-pid 14d01c6abd3f99f28e729fc9d1b8a0e5a76d4db6e708c591ff534f605e8d2d92
-f tool.log 237c08e8b4c8d48550bfa8b5b4a5abd4544cacf6823fd1df2c66045678be2477
+f tool.log a97463a3204f0e170f29d0525e3216b4a2f65e8d28595f6869489f50969d66eb
 d work
 d work/w1
 f work/w1/.agentkit 6450ea5a8d7b9c2e23f38f570be215c8c8f8a21fd6df865401edbb91fc99092b
@@ -2094,7 +2094,7 @@ d tmp/kit-run.live1
 f tmp/kit-run.live1/.kit-pid 06f9f4dd0360656931fe9ad1c39a4fddddece7274f972371db5e2fa8d3f5f7b1
 d tmp/real1
 f tmp/real1/.kit-pid 14d01c6abd3f99f28e729fc9d1b8a0e5a76d4db6e708c591ff534f605e8d2d92
-f tool.log 237c08e8b4c8d48550bfa8b5b4a5abd4544cacf6823fd1df2c66045678be2477
+f tool.log a97463a3204f0e170f29d0525e3216b4a2f65e8d28595f6869489f50969d66eb
 d work
 d work/w1
 f work/w1/.agentkit 6450ea5a8d7b9c2e23f38f570be215c8c8f8a21fd6df865401edbb91fc99092b
@@ -2194,7 +2194,7 @@ d tmp/kit-run.live1
 f tmp/kit-run.live1/.kit-pid 06f9f4dd0360656931fe9ad1c39a4fddddece7274f972371db5e2fa8d3f5f7b1
 d tmp/real1
 f tmp/real1/.kit-pid 14d01c6abd3f99f28e729fc9d1b8a0e5a76d4db6e708c591ff534f605e8d2d92
-f tool.log 237c08e8b4c8d48550bfa8b5b4a5abd4544cacf6823fd1df2c66045678be2477
+f tool.log a97463a3204f0e170f29d0525e3216b4a2f65e8d28595f6869489f50969d66eb
 d work
 d work/w1
 f work/w1/.agentkit 6450ea5a8d7b9c2e23f38f570be215c8c8f8a21fd6df865401edbb91fc99092b
@@ -2294,7 +2294,7 @@ d tmp/kit-run.live1
 f tmp/kit-run.live1/.kit-pid 06f9f4dd0360656931fe9ad1c39a4fddddece7274f972371db5e2fa8d3f5f7b1
 d tmp/real1
 f tmp/real1/.kit-pid 14d01c6abd3f99f28e729fc9d1b8a0e5a76d4db6e708c591ff534f605e8d2d92
-f tool.log 237c08e8b4c8d48550bfa8b5b4a5abd4544cacf6823fd1df2c66045678be2477
+f tool.log a97463a3204f0e170f29d0525e3216b4a2f65e8d28595f6869489f50969d66eb
 d work
 d work/w1
 f work/w1/.agentkit 6450ea5a8d7b9c2e23f38f570be215c8c8f8a21fd6df865401edbb91fc99092b
@@ -2393,7 +2393,7 @@ d tmp/kit-run.live1
 f tmp/kit-run.live1/.kit-pid 06f9f4dd0360656931fe9ad1c39a4fddddece7274f972371db5e2fa8d3f5f7b1
 d tmp/real1
 f tmp/real1/.kit-pid 14d01c6abd3f99f28e729fc9d1b8a0e5a76d4db6e708c591ff534f605e8d2d92
-f tool.log 45beaec0e3abfac1d493ade0a994a3cb00093960493b64be83a584a5503d90ad
+f tool.log 70e37b281ae79b313f91ef844d22ea679bd74793329ff097abf1d1c8a1aed6ea
 d work
 d work/w1
 f work/w1/.agentkit 6450ea5a8d7b9c2e23f38f570be215c8c8f8a21fd6df865401edbb91fc99092b
@@ -2493,7 +2493,7 @@ d tmp/kit-run.live1
 f tmp/kit-run.live1/.kit-pid 06f9f4dd0360656931fe9ad1c39a4fddddece7274f972371db5e2fa8d3f5f7b1
 d tmp/real1
 f tmp/real1/.kit-pid 14d01c6abd3f99f28e729fc9d1b8a0e5a76d4db6e708c591ff534f605e8d2d92
-f tool.log 45beaec0e3abfac1d493ade0a994a3cb00093960493b64be83a584a5503d90ad
+f tool.log 70e37b281ae79b313f91ef844d22ea679bd74793329ff097abf1d1c8a1aed6ea
 d work
 d work/w1
 f work/w1/.agentkit 6450ea5a8d7b9c2e23f38f570be215c8c8f8a21fd6df865401edbb91fc99092b
@@ -2592,7 +2592,7 @@ d tmp/kit-run.live1
 f tmp/kit-run.live1/.kit-pid 06f9f4dd0360656931fe9ad1c39a4fddddece7274f972371db5e2fa8d3f5f7b1
 d tmp/real1
 f tmp/real1/.kit-pid 14d01c6abd3f99f28e729fc9d1b8a0e5a76d4db6e708c591ff534f605e8d2d92
-f tool.log 182fa52a3dc047deedf5296bcf111c081a283e54d29f95b44ddb4c6ad38e694a
+f tool.log 6549f152423441d5e92620153e501b0d6600dd7fed7df1e7ad04e79a11c4d174
 d work
 d work/w1
 f work/w1/.agentkit 6450ea5a8d7b9c2e23f38f570be215c8c8f8a21fd6df865401edbb91fc99092b
@@ -2707,7 +2707,7 @@ d tmp/kit-run.live1
 f tmp/kit-run.live1/.kit-pid 06f9f4dd0360656931fe9ad1c39a4fddddece7274f972371db5e2fa8d3f5f7b1
 d tmp/real1
 f tmp/real1/.kit-pid 14d01c6abd3f99f28e729fc9d1b8a0e5a76d4db6e708c591ff534f605e8d2d92
-f tool.log 182fa52a3dc047deedf5296bcf111c081a283e54d29f95b44ddb4c6ad38e694a
+f tool.log 6549f152423441d5e92620153e501b0d6600dd7fed7df1e7ad04e79a11c4d174
 d work
 d work/w1
 f work/w1/.agentkit 6450ea5a8d7b9c2e23f38f570be215c8c8f8a21fd6df865401edbb91fc99092b
@@ -2835,7 +2835,7 @@ d tmp/kit-run.live1
 f tmp/kit-run.live1/.kit-pid 06f9f4dd0360656931fe9ad1c39a4fddddece7274f972371db5e2fa8d3f5f7b1
 d tmp/real1
 f tmp/real1/.kit-pid 14d01c6abd3f99f28e729fc9d1b8a0e5a76d4db6e708c591ff534f605e8d2d92
-f tool.log d8d2c2ae5566fda367fcbde52055fa893d7fc4c13e35775ca0fe2c02e3cd1243
+f tool.log 80298a6a17e78c413094c12e9d92fd4b5ad7762cf5940a24592f92f2b02bf5b6
 d work
 d work/w1
 f work/w1/.agentkit 6450ea5a8d7b9c2e23f38f570be215c8c8f8a21fd6df865401edbb91fc99092b
@@ -2960,7 +2960,7 @@ d tmp/kit-run.live1
 f tmp/kit-run.live1/.kit-pid 06f9f4dd0360656931fe9ad1c39a4fddddece7274f972371db5e2fa8d3f5f7b1
 d tmp/real1
 f tmp/real1/.kit-pid 14d01c6abd3f99f28e729fc9d1b8a0e5a76d4db6e708c591ff534f605e8d2d92
-f tool.log f1343045cfae7bc2b2614bb13f47e0c7a9217b89459e1809e33a28efae7e964a
+f tool.log 1f4cda80991554e04edc7896884c97ecf9783c7ec356d8ccbd3f6412e9e81664
 d work
 d work/w1
 f work/w1/.agentkit 6450ea5a8d7b9c2e23f38f570be215c8c8f8a21fd6df865401edbb91fc99092b
@@ -3088,7 +3088,7 @@ d tmp/kit-run.live1
 f tmp/kit-run.live1/.kit-pid 06f9f4dd0360656931fe9ad1c39a4fddddece7274f972371db5e2fa8d3f5f7b1
 d tmp/real1
 f tmp/real1/.kit-pid 14d01c6abd3f99f28e729fc9d1b8a0e5a76d4db6e708c591ff534f605e8d2d92
-f tool.log 95a4e891855280b84136f53d1442f910880d18b8737e78aab310e7b25b1c9891
+f tool.log d0bd2f3d7ec4d84ac5a5ff857a894268fb7d4d9a1985b640555dee8e20584f21
 d work
 d work/w1
 f work/w1/.agentkit 6450ea5a8d7b9c2e23f38f570be215c8c8f8a21fd6df865401edbb91fc99092b
@@ -3247,7 +3247,7 @@ d tmp/kit-run.live1
 f tmp/kit-run.live1/.kit-pid 06f9f4dd0360656931fe9ad1c39a4fddddece7274f972371db5e2fa8d3f5f7b1
 d tmp/real1
 f tmp/real1/.kit-pid 14d01c6abd3f99f28e729fc9d1b8a0e5a76d4db6e708c591ff534f605e8d2d92
-f tool.log 0e757062d29432307f4865baa524e0a531a0c4e5659278ee8d92056aba001e77
+f tool.log 10006617800332a5f6d91301df32f5881af83d67552eaffa24b42826824f3629
 d work
 d work/w1
 f work/w1/.agentkit 6450ea5a8d7b9c2e23f38f570be215c8c8f8a21fd6df865401edbb91fc99092b
@@ -3430,7 +3430,7 @@ d tmp/kit-run.live1
 f tmp/kit-run.live1/.kit-pid 06f9f4dd0360656931fe9ad1c39a4fddddece7274f972371db5e2fa8d3f5f7b1
 d tmp/real1
 f tmp/real1/.kit-pid 14d01c6abd3f99f28e729fc9d1b8a0e5a76d4db6e708c591ff534f605e8d2d92
-f tool.log 0e2c31589dfc5dd725d39c0bbc40764ccf53933390bd11453249ec9df95471f0
+f tool.log 9378f1d5c34d3e2355abdaf0810a59afa1f2ac6ebd95f5747c6401e1c3f19c1a
 d work
 d work/w1
 f work/w1/.agentkit 6450ea5a8d7b9c2e23f38f570be215c8c8f8a21fd6df865401edbb91fc99092b
@@ -3611,7 +3611,7 @@ d tmp/kit-run.live1
 f tmp/kit-run.live1/.kit-pid 06f9f4dd0360656931fe9ad1c39a4fddddece7274f972371db5e2fa8d3f5f7b1
 d tmp/real1
 f tmp/real1/.kit-pid 14d01c6abd3f99f28e729fc9d1b8a0e5a76d4db6e708c591ff534f605e8d2d92
-f tool.log 0e2c31589dfc5dd725d39c0bbc40764ccf53933390bd11453249ec9df95471f0
+f tool.log 9378f1d5c34d3e2355abdaf0810a59afa1f2ac6ebd95f5747c6401e1c3f19c1a
 d work
 d work/w1
 f work/w1/.agentkit 6450ea5a8d7b9c2e23f38f570be215c8c8f8a21fd6df865401edbb91fc99092b
@@ -3793,7 +3793,7 @@ d tmp/kit-run.live1
 f tmp/kit-run.live1/.kit-pid 06f9f4dd0360656931fe9ad1c39a4fddddece7274f972371db5e2fa8d3f5f7b1
 d tmp/real1
 f tmp/real1/.kit-pid 14d01c6abd3f99f28e729fc9d1b8a0e5a76d4db6e708c591ff534f605e8d2d92
-f tool.log 0e2c31589dfc5dd725d39c0bbc40764ccf53933390bd11453249ec9df95471f0
+f tool.log 9378f1d5c34d3e2355abdaf0810a59afa1f2ac6ebd95f5747c6401e1c3f19c1a
 d work
 d work/w1
 f work/w1/.agentkit 6450ea5a8d7b9c2e23f38f570be215c8c8f8a21fd6df865401edbb91fc99092b
@@ -4022,7 +4022,7 @@ d tmp/kit-run.live1
 f tmp/kit-run.live1/.kit-pid 06f9f4dd0360656931fe9ad1c39a4fddddece7274f972371db5e2fa8d3f5f7b1
 d tmp/real1
 f tmp/real1/.kit-pid 14d01c6abd3f99f28e729fc9d1b8a0e5a76d4db6e708c591ff534f605e8d2d92
-f tool.log 0e2c31589dfc5dd725d39c0bbc40764ccf53933390bd11453249ec9df95471f0
+f tool.log 9378f1d5c34d3e2355abdaf0810a59afa1f2ac6ebd95f5747c6401e1c3f19c1a
 d work
 d work/w1
 f work/w1/.agentkit 6450ea5a8d7b9c2e23f38f570be215c8c8f8a21fd6df865401edbb91fc99092b
@@ -4242,7 +4242,7 @@ d tmp/kit-run.live1
 f tmp/kit-run.live1/.kit-pid 06f9f4dd0360656931fe9ad1c39a4fddddece7274f972371db5e2fa8d3f5f7b1
 d tmp/real1
 f tmp/real1/.kit-pid 14d01c6abd3f99f28e729fc9d1b8a0e5a76d4db6e708c591ff534f605e8d2d92
-f tool.log 0e2c31589dfc5dd725d39c0bbc40764ccf53933390bd11453249ec9df95471f0
+f tool.log 9378f1d5c34d3e2355abdaf0810a59afa1f2ac6ebd95f5747c6401e1c3f19c1a
 d work
 d work/w1
 f work/w1/.agentkit 6450ea5a8d7b9c2e23f38f570be215c8c8f8a21fd6df865401edbb91fc99092b
@@ -4464,7 +4464,7 @@ d tmp/kit-run.live1
 f tmp/kit-run.live1/.kit-pid 06f9f4dd0360656931fe9ad1c39a4fddddece7274f972371db5e2fa8d3f5f7b1
 d tmp/real1
 f tmp/real1/.kit-pid 14d01c6abd3f99f28e729fc9d1b8a0e5a76d4db6e708c591ff534f605e8d2d92
-f tool.log 0e2c31589dfc5dd725d39c0bbc40764ccf53933390bd11453249ec9df95471f0
+f tool.log 9378f1d5c34d3e2355abdaf0810a59afa1f2ac6ebd95f5747c6401e1c3f19c1a
 d work
 d work/w1
 f work/w1/.agentkit 6450ea5a8d7b9c2e23f38f570be215c8c8f8a21fd6df865401edbb91fc99092b
@@ -4481,7 +4481,7 @@ f work/w1/.claude/skills/s2/SKILL.md 8371513110b1806d129cfff8383fb86e7cdce817b9d
 @@ o
 
 @@ e
-@KIT@/tests/../unix/kit: line 8679: exec: claude: not found
+@KIT@/tests/../unix/kit: line 8716: exec: claude: not found
 
 @@ c
 127
@@ -4694,7 +4694,7 @@ d tmp/kit-run.live1
 f tmp/kit-run.live1/.kit-pid 06f9f4dd0360656931fe9ad1c39a4fddddece7274f972371db5e2fa8d3f5f7b1
 d tmp/real1
 f tmp/real1/.kit-pid 14d01c6abd3f99f28e729fc9d1b8a0e5a76d4db6e708c591ff534f605e8d2d92
-f tool.log 0e2c31589dfc5dd725d39c0bbc40764ccf53933390bd11453249ec9df95471f0
+f tool.log 9378f1d5c34d3e2355abdaf0810a59afa1f2ac6ebd95f5747c6401e1c3f19c1a
 d work
 d work/w1
 f work/w1/.agentkit 6450ea5a8d7b9c2e23f38f570be215c8c8f8a21fd6df865401edbb91fc99092b
@@ -4924,7 +4924,7 @@ d tmp/kit-run.live1
 f tmp/kit-run.live1/.kit-pid 06f9f4dd0360656931fe9ad1c39a4fddddece7274f972371db5e2fa8d3f5f7b1
 d tmp/real1
 f tmp/real1/.kit-pid 14d01c6abd3f99f28e729fc9d1b8a0e5a76d4db6e708c591ff534f605e8d2d92
-f tool.log 8b99b49c41fb10535a759c1c0fccd45203c7dd6c41d0f2f21385fbbdf13b029e
+f tool.log ba62cb1c9878422e0419c67c50d3a8bb01389a0496cd1f38264d0cdd6ca0320a
 d work
 d work/w1
 f work/w1/.agentkit 6450ea5a8d7b9c2e23f38f570be215c8c8f8a21fd6df865401edbb91fc99092b

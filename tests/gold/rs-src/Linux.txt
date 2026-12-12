@@ -578,7 +578,21 @@ approvals	serial	1
 == .approvals
 @C5@
 
-@@gold case.26 345
+@@gold case.26 407
+== rc 1
+== stdout
+== stderr
+kit: machine.yaml 的 approvals 讀不出值（那一行寫壞了？）：先不改 machine.yaml（重寫會弄丟那一行）；修好它再試
+== machine.yaml
+# written by kit - use kit add / kit rm instead of editing
+sources:            # earlier sources win when names repeat
+  - @T@/sc/w/A
+added: []
+removed: []    # kit rm; sync will not add these back
+approvals:
+== state
+
+@@gold case.27 345
 == rc 0
 == machine.yaml
 # written by kit - use kit add / kit rm instead of editing
@@ -597,7 +611,7 @@ removed: []    # kit rm; sync will not add these back
 == E
 @C3@
 
-@@gold case.27 837
+@@gold case.28 837
 == rc 0
 == stdout
 == stderr
@@ -629,7 +643,7 @@ approvals	serial	1
 @C5@
  M approved.txt
 
-@@gold case.28 638
+@@gold case.29 638
 == rc 0
 == stdout
 kit sync 會這樣改 skill（只看 skill；rule、MCP 等照常更新）：
@@ -653,7 +667,7 @@ removed: []    # kit rm; sync will not add these back
 == E
 @C3@
 
-@@gold case.29 640
+@@gold case.30 640
 == rc 0
 == stdout
 kit sync --force 會這樣改 skill（只看 skill；rule、MCP 等照常更新）：
@@ -677,7 +691,7 @@ removed: []    # kit rm; sync will not add these back
 == E
 @C3@
 
-@@gold case.30 629
+@@gold case.31 629
 == rc 0
 == stdout
 kit sync 會這樣改 skill（只看 skill；rule、MCP 等照常更新）：
@@ -701,7 +715,7 @@ removed: []    # kit rm; sync will not add these back
 == E
 @C4@
 
-@@gold case.31 365
+@@gold case.32 365
 == rc 0
 == stdout
 == stderr
@@ -722,7 +736,7 @@ removed: []    # kit rm; sync will not add these back
 == E
 @C4@
 
-@@gold case.32 639
+@@gold case.33 639
 == rc 0
 == stdout
 kit sync 會這樣改 skill（只看 skill；rule、MCP 等照常更新）：
@@ -746,7 +760,7 @@ removed: []    # kit rm; sync will not add these back
 == E
 @C4@
 
-@@gold case.33 637
+@@gold case.34 637
 == rc 0
 == stdout
 kit sync --force 會這樣改 skill（只看 skill；rule、MCP 等照常更新）：
@@ -770,7 +784,7 @@ removed: []    # kit rm; sync will not add these back
 == E
 @C4@
 
-@@gold case.34 365
+@@gold case.35 365
 == rc 0
 == stdout
 == stderr
@@ -791,7 +805,7 @@ removed: []    # kit rm; sync will not add these back
 == E
 @C4@
 
-@@gold case.35 539
+@@gold case.36 539
 == rc 1
 == stdout
 == stderr
@@ -813,7 +827,7 @@ removed: []    # kit rm; sync will not add these back
 == E
 @C4@
 
-@@gold case.36 758
+@@gold case.37 758
 == rc 1
 == stdout
 {"error": {"code": "plan-changed", "message": "skill 的清單跟 --dry-run 那時候不一樣了（來源更新了，或你改了某個 skill）：什麼都沒改。再打一次  kit sync --dry-run  看新的清單"}}
@@ -836,7 +850,7 @@ removed: []    # kit rm; sync will not add these back
 == E
 @C4@
 
-@@gold case.37 584
+@@gold case.38 584
 == rc 0
 == stdout
 kit sync 會這樣改 skill（只看 skill；rule、MCP 等照常更新）：
@@ -860,7 +874,7 @@ removed: []    # kit rm; sync will not add these back
 == E
 @C3@
 
-@@gold case.38 594
+@@gold case.39 594
 == rc 0
 == stdout
 kit sync 會這樣改 skill（只看 skill；rule、MCP 等照常更新）：
@@ -884,7 +898,7 @@ removed: []    # kit rm; sync will not add these back
 == E
 @C3@
 
-@@gold case.39 703
+@@gold case.40 703
 == rc 0
 == stdout
 kit sync 會這樣改 skill（只看 skill；rule、MCP 等照常更新）：
@@ -910,7 +924,7 @@ added: ["skill:sa x", "skill:s*"]
 == E
 @C3@
 
-@@gold case.40 355
+@@gold case.41 355
 == rc 0
 == machine.yaml
 # written by kit - use kit add / kit rm instead of editing

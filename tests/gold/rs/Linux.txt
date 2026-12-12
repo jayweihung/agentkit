@@ -2440,7 +2440,7 @@ W/conf/notes
   skill s1 → W/d1/.claude/skills
   mcp a → W/d1/.mcp.json
 kit: MCP a 要用環境變數 DR_TOKEN_UNSET，這台電腦還沒設定：設定好再重開 agent（只提醒這一次）
-  mcp a → claude（kit 的外掛 kit-mcp-8839f83d：開著的 Claude 打 /reload-plugins 就生效）
+  mcp a → claude（kit 的外掛 kit-mcp-9b0a4423：開著的 Claude 打 /reload-plugins 就生效）
   W/d1：Claude 信任這個資料夾了（kit 放的 MCP 開 Claude 就用，不會再問）
   plugin p1 → W/conf/plugins
   plugin p1 → claude（只有 W/d1）
@@ -2481,7 +2481,7 @@ kit: skill -x not found in any source
   skill s1 → W/d1/.claude/skills
   mcp a → W/d1/.mcp.json
 kit: MCP a 要用環境變數 DR_TOKEN_UNSET，這台電腦還沒設定：設定好再重開 agent（只提醒這一次）
-  mcp a → claude（kit 的外掛 kit-mcp-8839f83d：開著的 Claude 打 /reload-plugins 就生效）
+  mcp a → claude（kit 的外掛 kit-mcp-9b0a4423：開著的 Claude 打 /reload-plugins 就生效）
   W/d1：Claude 信任這個資料夾了（kit 放的 MCP 開 Claude 就用，不會再問）
   plugin p1 → W/conf/plugins
   plugin p1 → claude（只有 W/d1）
@@ -7516,7 +7516,7 @@ hook	SubagentStop	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit' subage
 told	claude-mcp-json	1
 claude_mcp	account	plugin
 
-@@gold qxf.5 2084
+@@gold qxf.5 2086
 == home/.claude.json
 {
   "mcpServers": {
@@ -7528,7 +7528,7 @@ claude_mcp	account	plugin
 == conf/plugins/kit-mcp/.mcp.json
 {"mcpServers":{"a":{"command":"node","args":["a.js"],"env":{"T":"${QX_TOKEN_UNSET}"}},"pk":{"command":"node","args":["W/conf/mcp-deps/pk/node_modules/@x/pk/cli.js"]}}}
 == conf/plugins/kit-mcp/.claude-plugin/plugin.json
-{"name":"kit-mcp","version":"53706171","description":"kit: MCP servers for Claude"}
+{"name":"kit-mcp","version":"3896884397","description":"kit: MCP servers for Claude"}
 == conf/plugins/.claude-plugin/marketplace.json
 {"name":"kit","owner":{"name":"kit"},"plugins":[{"name":"kit-mcp","source":"./kit-mcp"}]}
 == home/tools.log
@@ -7560,7 +7560,7 @@ mcp.claude	a	kit-mcp
 mcp.claude	pk	kit-mcp
 claude_mcp	account	plugin
 
-@@gold qxf.6 2084
+@@gold qxf.6 2086
 == home/.claude.json
 {
   "mcpServers": {
@@ -7572,7 +7572,7 @@ claude_mcp	account	plugin
 == conf/plugins/kit-mcp/.mcp.json
 {"mcpServers":{"a":{"command":"node","args":["a.js"],"env":{"T":"${QX_TOKEN_UNSET}"}},"pk":{"command":"node","args":["W/conf/mcp-deps/pk/node_modules/@x/pk/cli.js"]}}}
 == conf/plugins/kit-mcp/.claude-plugin/plugin.json
-{"name":"kit-mcp","version":"53706171","description":"kit: MCP servers for Claude"}
+{"name":"kit-mcp","version":"3896884397","description":"kit: MCP servers for Claude"}
 == conf/plugins/.claude-plugin/marketplace.json
 {"name":"kit","owner":{"name":"kit"},"plugins":[{"name":"kit-mcp","source":"./kit-mcp"}]}
 == home/tools.log
@@ -7996,7 +7996,7 @@ kit: 這台不能驗（沒有 herdr-sign，也沒有 openssl）
 .1
 
 @@gold rr.60 393
-@KIT@/tests/../unix/kit: line 3985: 1796705000 - 01796700001: value too great for base (error token is "01796700001")
+@KIT@/tests/../unix/kit: line 3987: 1796705000 - 01796700001: value too great for base (error token is "01796700001")
 簽章不對：s8（20795 天前，mac1）八進位 → 好
 沒有簽章：s9（剛剛，mac1）太長 → 好
 簽章不對：s10（20795 天前，mac1）零 → 好
@@ -8532,15 +8532,15 @@ kit: 沒辦法複製 skill dp 到 W/home/.agents/skills
 @@gold skf.1 2137
 conf/backups: conf/backups:
 total 0
-drwxrwxr-x skills
+drwxr-xr-x skills
  
 conf/backups/skills: conf/backups/skills:
 total 0
-drwxrwxr-x s2-TS
+drwxr-xr-x s2-TS
  
 conf/backups/skills/s2-TS: conf/backups/skills/s2-TS:
 total 4
--rw-rw-r-- old.txt
+-rw-r--r-- old.txt
  
 home/.agents/skills: home/.agents/skills:
 total 0
@@ -8572,7 +8572,7 @@ total 4
 home/.claude/skills: home/.claude/skills:
 total 0
 drwxr-xr-x dp
-drwxrwxr-x f1
+drwxr-xr-x f1
 drwxr-xr-x s1
 drwxr-xr-x s2
  
@@ -8585,7 +8585,7 @@ lrwxrwxrwx W/conf/deps/dp/node_modules
  
 home/.claude/skills/f1: home/.claude/skills/f1:
 total 4
--rw-rw-r-- x
+-rw-r--r-- x
  
 home/.claude/skills/s1: home/.claude/skills/s1:
 total 8
@@ -8615,15 +8615,15 @@ hook	SubagentStop	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit' subage
 @@gold skf.2 2137
 conf/backups: conf/backups:
 total 0
-drwxrwxr-x skills
+drwxr-xr-x skills
  
 conf/backups/skills: conf/backups/skills:
 total 0
-drwxrwxr-x s2-TS
+drwxr-xr-x s2-TS
  
 conf/backups/skills/s2-TS: conf/backups/skills/s2-TS:
 total 4
--rw-rw-r-- old.txt
+-rw-r--r-- old.txt
  
 home/.agents/skills: home/.agents/skills:
 total 0
@@ -8655,7 +8655,7 @@ total 4
 home/.claude/skills: home/.claude/skills:
 total 0
 drwxr-xr-x dp
-drwxrwxr-x f1
+drwxr-xr-x f1
 drwxr-xr-x s1
 drwxr-xr-x s2
  
@@ -8668,7 +8668,7 @@ lrwxrwxrwx W/conf/deps/dp/node_modules
  
 home/.claude/skills/f1: home/.claude/skills/f1:
 total 4
--rw-rw-r-- x
+-rw-r--r-- x
  
 home/.claude/skills/s1: home/.claude/skills/s1:
 total 8
@@ -8698,12 +8698,12 @@ hook.omp	kit.js	1
 @@gold skf.3 2256
 conf/backups: conf/backups:
 total 0
-drwxrwxr-x skills
+drwxr-xr-x skills
  
 conf/backups/skills: conf/backups/skills:
 total 0
 drwxr-xr-x s1-TS
-drwxrwxr-x s2-TS
+drwxr-xr-x s2-TS
  
 conf/backups/skills/s1-TS: conf/backups/skills/s1-TS:
 total 8
@@ -8712,7 +8712,7 @@ total 8
  
 conf/backups/skills/s2-TS: conf/backups/skills/s2-TS:
 total 4
--rw-rw-r-- old.txt
+-rw-r--r-- old.txt
  
 home/.agents/skills: home/.agents/skills:
 total 0
@@ -8744,7 +8744,7 @@ total 4
 home/.claude/skills: home/.claude/skills:
 total 0
 drwxr-xr-x dp
-drwxrwxr-x f1
+drwxr-xr-x f1
 drwxr-xr-x s1
 drwxr-xr-x s2
  
@@ -8757,7 +8757,7 @@ lrwxrwxrwx W/conf/deps/dp/node_modules
  
 home/.claude/skills/f1: home/.claude/skills/f1:
 total 4
--rw-rw-r-- x
+-rw-r--r-- x
  
 home/.claude/skills/s1: home/.claude/skills/s1:
 total 8
@@ -8787,12 +8787,12 @@ hook.omp	kit.js	1
 @@gold skf.4 2016
 conf/backups: conf/backups:
 total 0
-drwxrwxr-x skills
+drwxr-xr-x skills
  
 conf/backups/skills: conf/backups/skills:
 total 0
 drwxr-xr-x s1-TS
-drwxrwxr-x s2-TS
+drwxr-xr-x s2-TS
  
 conf/backups/skills/s1-TS: conf/backups/skills/s1-TS:
 total 8
@@ -8801,7 +8801,7 @@ total 8
  
 conf/backups/skills/s2-TS: conf/backups/skills/s2-TS:
 total 4
--rw-rw-r-- old.txt
+-rw-r--r-- old.txt
  
 home/.agents/skills: home/.agents/skills:
 total 0
@@ -8828,7 +8828,7 @@ total 8
 home/.claude/skills: home/.claude/skills:
 total 0
 drwxr-xr-x dp
-drwxrwxr-x f1
+drwxr-xr-x f1
 drwxr-xr-x s1
  
 home/.claude/skills/dp: home/.claude/skills/dp:
@@ -8840,7 +8840,7 @@ lrwxrwxrwx W/conf/deps/dp/node_modules
  
 home/.claude/skills/f1: home/.claude/skills/f1:
 total 4
--rw-rw-r-- x
+-rw-r--r-- x
  
 home/.claude/skills/s1: home/.claude/skills/s1:
 total 8
@@ -8863,12 +8863,12 @@ made	W/home/.omp/agent/config.yml	1
 @@gold skf.5 2016
 conf/backups: conf/backups:
 total 0
-drwxrwxr-x skills
+drwxr-xr-x skills
  
 conf/backups/skills: conf/backups/skills:
 total 0
 drwxr-xr-x s1-TS
-drwxrwxr-x s2-TS
+drwxr-xr-x s2-TS
  
 conf/backups/skills/s1-TS: conf/backups/skills/s1-TS:
 total 8
@@ -8877,7 +8877,7 @@ total 8
  
 conf/backups/skills/s2-TS: conf/backups/skills/s2-TS:
 total 4
--rw-rw-r-- old.txt
+-rw-r--r-- old.txt
  
 home/.agents/skills: home/.agents/skills:
 total 0
@@ -8904,7 +8904,7 @@ total 8
 home/.claude/skills: home/.claude/skills:
 total 0
 drwxr-xr-x dp
-drwxrwxr-x f1
+drwxr-xr-x f1
 drwxr-xr-x s1
  
 home/.claude/skills/dp: home/.claude/skills/dp:
@@ -8916,7 +8916,7 @@ lrwxrwxrwx W/conf/deps/dp/node_modules
  
 home/.claude/skills/f1: home/.claude/skills/f1:
 total 4
--rw-rw-r-- x
+-rw-r--r-- x
  
 home/.claude/skills/s1: home/.claude/skills/s1:
 total 8
@@ -8939,14 +8939,14 @@ hook.omp	kit.js	1
 @@gold skf.6 1964
 conf/backups: conf/backups:
 total 0
-drwxrwxr-x skills
+drwxr-xr-x skills
  
 conf/backups/skills: conf/backups/skills:
 total 0
 drwxr-xr-x s1-TS
 drwxr-xr-x s1-TS
 drwxr-xr-x s1-TS
-drwxrwxr-x s2-TS
+drwxr-xr-x s2-TS
  
 conf/backups/skills/s1-TS: conf/backups/skills/s1-TS:
 total 8
@@ -8965,7 +8965,7 @@ total 8
  
 conf/backups/skills/s2-TS: conf/backups/skills/s2-TS:
 total 4
--rw-rw-r-- old.txt
+-rw-r--r-- old.txt
  
 home/.agents/skills: home/.agents/skills:
 total 0
@@ -8983,13 +8983,13 @@ total 4
  
 home/.claude/skills: home/.claude/skills:
 total 0
-drwxrwxr-x f1
+drwxr-xr-x f1
 drwxr-xr-x s1
 drwxr-xr-x s2
  
 home/.claude/skills/f1: home/.claude/skills/f1:
 total 4
--rw-rw-r-- x
+-rw-r--r-- x
  
 home/.claude/skills/s1: home/.claude/skills/s1:
 total 8
@@ -9016,14 +9016,14 @@ hook.omp	kit.js	1
 @@gold skf.7 1618
 conf/backups: conf/backups:
 total 0
-drwxrwxr-x skills
+drwxr-xr-x skills
  
 conf/backups/skills: conf/backups/skills:
 total 0
 drwxr-xr-x s1-TS
 drwxr-xr-x s1-TS
 drwxr-xr-x s1-TS
-drwxrwxr-x s2-TS
+drwxr-xr-x s2-TS
  
 conf/backups/skills/s1-TS: conf/backups/skills/s1-TS:
 total 8
@@ -9042,12 +9042,12 @@ total 8
  
 conf/backups/skills/s2-TS: conf/backups/skills/s2-TS:
 total 4
--rw-rw-r-- old.txt
+-rw-r--r-- old.txt
  
 home/.claude/skills: home/.claude/skills:
 total 0
 drwxr-xr-x dp
-drwxrwxr-x f1
+drwxr-xr-x f1
  
 home/.claude/skills/dp: home/.claude/skills/dp:
 total 12
@@ -9058,7 +9058,7 @@ lrwxrwxrwx W/conf/deps/dp/node_modules
  
 home/.claude/skills/f1: home/.claude/skills/f1:
 total 4
--rw-rw-r-- x
+-rw-r--r-- x
 skipped	W/home/.claude/skills/f1	1
 statusline	claude	{"type":"command","command":"'@KIT@/unix/kit' statusline","padding":0}
 hook	SessionStart	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit' sync --hook","timeout":10}]}
@@ -9846,15 +9846,15 @@ yaml: @T@/tx/src/kit.yaml:2: list must end with ]
 .0
 
 @@gold txf.1 1440
--rwxrwxr-x repo2/.git/hooks/commit-msg
--rw-rw-r-- repo2/.git/hooks/commit-msg.pre-kit
--rwxrwxr-x repo2/.git/hooks/commit-msg.sample
--rwxrwxr-x src/repo1/.git/hooks/commit-msg
--rwxrwxr-x src/repo1/.git/hooks/commit-msg.sample
+-rwxr-xr-x repo2/.git/hooks/commit-msg
+-rw-r--r-- repo2/.git/hooks/commit-msg.pre-kit
+-rwxr-xr-x repo2/.git/hooks/commit-msg.sample
+-rwxr-xr-x src/repo1/.git/hooks/commit-msg
+-rwxr-xr-x src/repo1/.git/hooks/commit-msg.sample
  
 code/repo3/hk: code/repo3/hk:
 total 4
--rw-rw-r-- commit-msg
+-rw-r--r-- commit-msg
 #!/bin/sh
 # kit: commit-msg (kit sync put it): the commit names a task card (kit task check-commit). The hook that was here before
 # kit came, commit-msg.pre-kit, runs first.
@@ -9874,15 +9874,15 @@ seen	rule:s	1
 nag	kit_version	99.1.0 @VER@
 
 @@gold txf.2 1454
--rwxrwxr-x repo2/.git/hooks/commit-msg
--rw-rw-r-- repo2/.git/hooks/commit-msg.pre-kit
--rwxrwxr-x repo2/.git/hooks/commit-msg.sample
--rwxrwxr-x src/repo1/.git/hooks/commit-msg
--rwxrwxr-x src/repo1/.git/hooks/commit-msg.sample
+-rwxr-xr-x repo2/.git/hooks/commit-msg
+-rw-r--r-- repo2/.git/hooks/commit-msg.pre-kit
+-rwxr-xr-x repo2/.git/hooks/commit-msg.sample
+-rwxr-xr-x src/repo1/.git/hooks/commit-msg
+-rwxr-xr-x src/repo1/.git/hooks/commit-msg.sample
  
 code/repo3/hk: code/repo3/hk:
 total 4
--rw-rw-r-- commit-msg
+-rw-r--r-- commit-msg
 #!/bin/sh
 # kit: commit-msg (kit sync put it): the commit names a task card (kit task check-commit). The hook that was here before
 # kit came, commit-msg.pre-kit, runs first.
@@ -9903,15 +9903,15 @@ seen	rule:s	1
 seen	rule:t	1
 
 @@gold txf.3 1425
--rwxrwxr-x repo2/.git/hooks/commit-msg
--rw-rw-r-- repo2/.git/hooks/commit-msg.pre-kit
--rwxrwxr-x repo2/.git/hooks/commit-msg.sample
--rwxrwxr-x src/repo1/.git/hooks/commit-msg
--rwxrwxr-x src/repo1/.git/hooks/commit-msg.sample
+-rwxr-xr-x repo2/.git/hooks/commit-msg
+-rw-r--r-- repo2/.git/hooks/commit-msg.pre-kit
+-rwxr-xr-x repo2/.git/hooks/commit-msg.sample
+-rwxr-xr-x src/repo1/.git/hooks/commit-msg
+-rwxr-xr-x src/repo1/.git/hooks/commit-msg.sample
  
 code/repo3/hk: code/repo3/hk:
 total 4
--rw-rw-r-- commit-msg
+-rw-r--r-- commit-msg
 #!/bin/sh
 # kit: commit-msg (kit sync put it): the commit names a task card (kit task check-commit). The hook that was here before
 # kit came, commit-msg.pre-kit, runs first.
@@ -9931,15 +9931,15 @@ seen	rule:s	1
 seen	rule:t	1
 
 @@gold txf.4 1463
--rwxrwxr-x repo2/.git/hooks/commit-msg
--rw-rw-r-- repo2/.git/hooks/commit-msg.pre-kit
--rwxrwxr-x repo2/.git/hooks/commit-msg.sample
--rwxrwxr-x src/repo1/.git/hooks/commit-msg
--rwxrwxr-x src/repo1/.git/hooks/commit-msg.sample
+-rwxr-xr-x repo2/.git/hooks/commit-msg
+-rw-r--r-- repo2/.git/hooks/commit-msg.pre-kit
+-rwxr-xr-x repo2/.git/hooks/commit-msg.sample
+-rwxr-xr-x src/repo1/.git/hooks/commit-msg
+-rwxr-xr-x src/repo1/.git/hooks/commit-msg.sample
  
 code/repo3/hk: code/repo3/hk:
 total 4
--rw-rw-r-- commit-msg
+-rw-r--r-- commit-msg
 #!/bin/sh
 # kit: commit-msg (kit sync put it): the commit names a task card (kit task check-commit). The hook that was here before
 # kit came, commit-msg.pre-kit, runs first.
@@ -9962,15 +9962,15 @@ seen	rule:s	1
 seen	rule:t	1
 
 @@gold txf.5 1463
--rwxrwxr-x repo2/.git/hooks/commit-msg
--rw-rw-r-- repo2/.git/hooks/commit-msg.pre-kit
--rwxrwxr-x repo2/.git/hooks/commit-msg.sample
--rwxrwxr-x src/repo1/.git/hooks/commit-msg
--rwxrwxr-x src/repo1/.git/hooks/commit-msg.sample
+-rwxr-xr-x repo2/.git/hooks/commit-msg
+-rw-r--r-- repo2/.git/hooks/commit-msg.pre-kit
+-rwxr-xr-x repo2/.git/hooks/commit-msg.sample
+-rwxr-xr-x src/repo1/.git/hooks/commit-msg
+-rwxr-xr-x src/repo1/.git/hooks/commit-msg.sample
  
 code/repo3/hk: code/repo3/hk:
 total 4
--rw-rw-r-- commit-msg
+-rw-r--r-- commit-msg
 #!/bin/sh
 # kit: commit-msg (kit sync put it): the commit names a task card (kit task check-commit). The hook that was here before
 # kit came, commit-msg.pre-kit, runs first.
@@ -9993,15 +9993,15 @@ seen	rule:s	1
 seen	rule:t	1
 
 @@gold txf.6 1463
--rwxrwxr-x repo2/.git/hooks/commit-msg
--rw-rw-r-- repo2/.git/hooks/commit-msg.pre-kit
--rwxrwxr-x repo2/.git/hooks/commit-msg.sample
--rwxrwxr-x src/repo1/.git/hooks/commit-msg
--rwxrwxr-x src/repo1/.git/hooks/commit-msg.sample
+-rwxr-xr-x repo2/.git/hooks/commit-msg
+-rw-r--r-- repo2/.git/hooks/commit-msg.pre-kit
+-rwxr-xr-x repo2/.git/hooks/commit-msg.sample
+-rwxr-xr-x src/repo1/.git/hooks/commit-msg
+-rwxr-xr-x src/repo1/.git/hooks/commit-msg.sample
  
 code/repo3/hk: code/repo3/hk:
 total 4
--rw-rw-r-- commit-msg
+-rw-r--r-- commit-msg
 #!/bin/sh
 # kit: commit-msg (kit sync put it): the commit names a task card (kit task check-commit). The hook that was here before
 # kit came, commit-msg.pre-kit, runs first.

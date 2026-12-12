@@ -370,7 +370,7 @@ arg http://gitea.example/api/v1/repos/acme/team/pulls
 Authorization: token fake-tok-123
 
 == the folder (drwx------)
-== body (-rw-rw-r--)
+== body (-rw-r--r--)
 {"title":"kit: add rule:pnew, skill:pfoo; update rule:base","head":"kit/base-pnew-pfoo-@DAY@","base":"main","body":"由 kit push 送出：\x5Cn- update rule:base\x5Cn- add rule:pnew\x5Cn- add skill:pfoo"}
 == the folder (drwx------)
 
@@ -425,7 +425,7 @@ arg http://gitea.example/api/v1/repos/acme/team/pulls
 Authorization: token fake-tok-123
 
 == the folder (drwx------)
-== body (-rw-rw-r--)
+== body (-rw-r--r--)
 {"title":"kit: add rule:pnew, skill:pfoo; update rule:base","head":"kit/base-pnew-pfoo-@DAY@","base":"main","body":"由 kit push 送出：\x5Cn- update rule:base\x5Cn- add rule:pnew\x5Cn- add skill:pfoo"}
 == the folder (drwx------)
 
@@ -480,7 +480,7 @@ arg http://gitea.example/api/v1/repos/acme/team/pulls
 Authorization: token fake-tok-123
 
 == the folder (drwx------)
-== body (-rw-rw-r--)
+== body (-rw-r--r--)
 {"title":"kit: add rule:pnew, skill:pfoo; update rule:base","head":"kit/base-pnew-pfoo-@DAY@","base":"main","body":"由 kit push 送出：\x5Cn- update rule:base\x5Cn- add rule:pnew\x5Cn- add skill:pfoo"}
 == the folder (drwx------)
 
@@ -536,7 +536,7 @@ arg http://gitea.example/api/v1/repos/acme/team/pulls
 Authorization: token fake-tok-123
 
 == the folder (drwx------)
-== body (-rw-rw-r--)
+== body (-rw-r--r--)
 {"title":"kit: add rule:pnew, skill:pfoo; update rule:base","head":"kit/base-pnew-pfoo-@DAY@","base":"main","body":"由 kit push 送出：\x5Cn- update rule:base\x5Cn- add rule:pnew\x5Cn- add skill:pfoo"}
 == the folder (drwx------)
 
@@ -591,7 +591,7 @@ arg http://gitea.example/api/v1/repos/acme/team/pulls
 Authorization: token fake-tok-123
 
 == the folder (drwx------)
-== body (-rw-rw-r--)
+== body (-rw-r--r--)
 {"title":"kit: add rule:pnew, skill:pfoo; update rule:base","head":"kit/base-pnew-pfoo-@DAY@","base":"main","body":"由 kit push 送出：\x5Cn- update rule:base\x5Cn- add rule:pnew\x5Cn- add skill:pfoo"}
 == the folder (drwx------)
 
@@ -666,7 +666,7 @@ arg https://gitea.example/api/v1/repos/acme/team/pulls
 Authorization: token fake-tok-123
 
 == the folder (drwx------)
-== body (-rw-rw-r--)
+== body (-rw-r--r--)
 {"title":"kit: add rule:pnew, skill:pfoo; update rule:base","head":"kit/base-pnew-pfoo-@DAY@","base":"main","body":"由 kit push 送出：\x5Cn- update rule:base\x5Cn- add rule:pnew\x5Cn- add skill:pfoo"}
 == the folder (drwx------)
 
@@ -1018,7 +1018,7 @@ arg http://gitea.example/api/v1/repos/acme/team/pulls
 Authorization: token fake-tok-123
 
 == the folder (drwx------)
-== body (-rw-rw-r--)
+== body (-rw-r--r--)
 {"title":"kit: add rule:pnew, skill:pfoo; update rule:base","head":"kit/base-pnew-pfoo-@DAY@","base":"main","body":"由 kit push 送出：\x5Cn- update rule:base\x5Cn- add rule:pnew\x5Cn- add skill:pfoo"}
 == the folder (drwx------)
 

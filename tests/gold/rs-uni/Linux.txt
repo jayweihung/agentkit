@@ -42,10 +42,10 @@ D home/.config/agentkit/notes/pending drwxr-xr-x
 F home/.config/agentkit/notes/pending/codex-hooks (made by the setup: its time)
 D home/.config/agentkit/store drwxr-xr-x
 D home/.config/agentkit/store/mcp drwxr-xr-x
-F home/.config/agentkit/store/mcp/gerrit.yaml -rw-rw-r-- 3565884583 197
+F home/.config/agentkit/store/mcp/gerrit.yaml -rw-r--r-- 3565884583 197
 D home/.config/agentkit/store/rules drwxr-xr-x
-F home/.config/agentkit/store/rules/coding-style.md -rw-rw-r-- 3632483551 14
-F home/.config/agentkit/store/rules/security.md -rw-rw-r-- 3239761235 21
+F home/.config/agentkit/store/rules/coding-style.md -rw-r--r-- 3632483551 14
+F home/.config/agentkit/store/rules/security.md -rw-r--r-- 3239761235 21
 D home/.omp drwxr-xr-x
 D home/.omp/agent drwxr-xr-x
 F home/.omp/agent/AGENTS.md -rw-r--r-- 2791513697 15
@@ -125,8 +125,8 @@ compaction:
 kit：已移除 kit 放進 Claude、Codex、omp 的東西（你自己的檔案沒動）
      來源的 clone 還留在 @T@/un/home/agentkit
 == stderr
-@KIT@/tests/../unix/kit: line 8815: @T@/un/home/.config/agentkit/state.tsv: No such file or directory
-@KIT@/tests/../unix/kit: line 8815: @T@/un/home/.config/agentkit/state.tsv: No such file or directory
+@KIT@/tests/../unix/kit: line 8852: @T@/un/home/.config/agentkit/state.tsv: No such file or directory
+@KIT@/tests/../unix/kit: line 8852: @T@/un/home/.config/agentkit/state.tsv: No such file or directory
 == tools
 == files
 D home drwxr-xr-x
@@ -181,10 +181,10 @@ F home/.config/agentkit/notes/pending/codex-hooks (made by the setup: its time)
 F home/.config/agentkit/state.tsv (mode) 1055564294 2000
 D home/.config/agentkit/store drwxr-xr-x
 D home/.config/agentkit/store/mcp drwxr-xr-x
-F home/.config/agentkit/store/mcp/gerrit.yaml -rw-rw-r-- 3565884583 197
+F home/.config/agentkit/store/mcp/gerrit.yaml -rw-r--r-- 3565884583 197
 D home/.config/agentkit/store/rules drwxr-xr-x
-F home/.config/agentkit/store/rules/coding-style.md -rw-rw-r-- 3632483551 14
-F home/.config/agentkit/store/rules/security.md -rw-rw-r-- 3239761235 21
+F home/.config/agentkit/store/rules/coding-style.md -rw-r--r-- 3632483551 14
+F home/.config/agentkit/store/rules/security.md -rw-r--r-- 3239761235 21
 D home/.omp drwxr-xr-x
 D home/.omp/agent drwxr-xr-x
 F home/.omp/agent/AGENTS.md -rw-r--r-- 2791513697 15
@@ -354,10 +354,10 @@ F home/.config/agentkit/notes/pending/codex-hooks (made by the setup: its time)
 F home/.config/agentkit/state.tsv (mode) 1055564294 2000
 D home/.config/agentkit/store drwxr-xr-x
 D home/.config/agentkit/store/mcp drwxr-xr-x
-F home/.config/agentkit/store/mcp/gerrit.yaml -rw-rw-r-- 3565884583 197
+F home/.config/agentkit/store/mcp/gerrit.yaml -rw-r--r-- 3565884583 197
 D home/.config/agentkit/store/rules drwxr-xr-x
-F home/.config/agentkit/store/rules/coding-style.md -rw-rw-r-- 3632483551 14
-F home/.config/agentkit/store/rules/security.md -rw-rw-r-- 3239761235 21
+F home/.config/agentkit/store/rules/coding-style.md -rw-r--r-- 3632483551 14
+F home/.config/agentkit/store/rules/security.md -rw-r--r-- 3239761235 21
 D home/.omp drwxr-xr-x
 D home/.omp/agent drwxr-xr-x
 F home/.omp/agent/AGENTS.md -rw-r--r-- 2791513697 15
@@ -518,10 +518,10 @@ D home/.config/agentkit/notes/pending drwxr-xr-x
 F home/.config/agentkit/notes/pending/codex-hooks (made by the setup: its time)
 D home/.config/agentkit/store drwxr-xr-x
 D home/.config/agentkit/store/mcp drwxr-xr-x
-F home/.config/agentkit/store/mcp/gerrit.yaml -rw-rw-r-- 3565884583 197
+F home/.config/agentkit/store/mcp/gerrit.yaml -rw-r--r-- 3565884583 197
 D home/.config/agentkit/store/rules drwxr-xr-x
-F home/.config/agentkit/store/rules/coding-style.md -rw-rw-r-- 3632483551 14
-F home/.config/agentkit/store/rules/security.md -rw-rw-r-- 3239761235 21
+F home/.config/agentkit/store/rules/coding-style.md -rw-r--r-- 3632483551 14
+F home/.config/agentkit/store/rules/security.md -rw-r--r-- 3239761235 21
 D home/.omp drwxr-xr-x
 D home/.omp/agent drwxr-xr-x
 F home/.omp/agent/AGENTS.md -rw-r--r-- 2791513697 15
@@ -642,10 +642,10 @@ D home/.config/agentkit/notes/pending drwxr-xr-x
 F home/.config/agentkit/notes/pending/codex-hooks (made by the setup: its time)
 D home/.config/agentkit/store drwxr-xr-x
 D home/.config/agentkit/store/mcp drwxr-xr-x
-F home/.config/agentkit/store/mcp/gerrit.yaml -rw-rw-r-- 3565884583 197
+F home/.config/agentkit/store/mcp/gerrit.yaml -rw-r--r-- 3565884583 197
 D home/.config/agentkit/store/rules drwxr-xr-x
-F home/.config/agentkit/store/rules/coding-style.md -rw-rw-r-- 3632483551 14
-F home/.config/agentkit/store/rules/security.md -rw-rw-r-- 3239761235 21
+F home/.config/agentkit/store/rules/coding-style.md -rw-r--r-- 3632483551 14
+F home/.config/agentkit/store/rules/security.md -rw-r--r-- 3239761235 21
 D home/.omp drwxr-xr-x
 D home/.omp/agent drwxr-xr-x
 F home/.omp/agent/AGENTS.md -rw-r--r-- 2791513697 15
@@ -776,10 +776,10 @@ D home/.config/agentkit/plugins/demo/.claude-plugin drwxr-xr-x
 F home/.config/agentkit/plugins/demo/.claude-plugin/plugin.json -rw-r--r-- 597069122 16
 D home/.config/agentkit/store drwxr-xr-x
 D home/.config/agentkit/store/mcp drwxr-xr-x
-F home/.config/agentkit/store/mcp/gerrit.yaml -rw-rw-r-- 3565884583 197
+F home/.config/agentkit/store/mcp/gerrit.yaml -rw-r--r-- 3565884583 197
 D home/.config/agentkit/store/rules drwxr-xr-x
-F home/.config/agentkit/store/rules/coding-style.md -rw-rw-r-- 3632483551 14
-F home/.config/agentkit/store/rules/security.md -rw-rw-r-- 3239761235 21
+F home/.config/agentkit/store/rules/coding-style.md -rw-r--r-- 3632483551 14
+F home/.config/agentkit/store/rules/security.md -rw-r--r-- 3239761235 21
 D home/.omp drwxr-xr-x
 D home/.omp/agent drwxr-xr-x
 F home/.omp/agent/AGENTS.md -rw-r--r-- 2791513697 15
@@ -898,10 +898,10 @@ D home/.config/agentkit/notes/pending drwxr-xr-x
 F home/.config/agentkit/notes/pending/codex-hooks (made by the setup: its time)
 D home/.config/agentkit/store drwxr-xr-x
 D home/.config/agentkit/store/mcp drwxr-xr-x
-F home/.config/agentkit/store/mcp/gerrit.yaml -rw-rw-r-- 3565884583 197
+F home/.config/agentkit/store/mcp/gerrit.yaml -rw-r--r-- 3565884583 197
 D home/.config/agentkit/store/rules drwxr-xr-x
-F home/.config/agentkit/store/rules/coding-style.md -rw-rw-r-- 3632483551 14
-F home/.config/agentkit/store/rules/security.md -rw-rw-r-- 3239761235 21
+F home/.config/agentkit/store/rules/coding-style.md -rw-r--r-- 3632483551 14
+F home/.config/agentkit/store/rules/security.md -rw-r--r-- 3239761235 21
 D home/.omp drwxr-xr-x
 D home/.omp/agent drwxr-xr-x
 F home/.omp/agent/AGENTS.md -rw-r--r-- 2791513697 15
@@ -1023,10 +1023,10 @@ D home/.config/agentkit/notes/pending drwxr-xr-x
 F home/.config/agentkit/notes/pending/codex-hooks (made by the setup: its time)
 D home/.config/agentkit/store drwxr-xr-x
 D home/.config/agentkit/store/mcp drwxr-xr-x
-F home/.config/agentkit/store/mcp/gerrit.yaml -rw-rw-r-- 3565884583 197
+F home/.config/agentkit/store/mcp/gerrit.yaml -rw-r--r-- 3565884583 197
 D home/.config/agentkit/store/rules drwxr-xr-x
-F home/.config/agentkit/store/rules/coding-style.md -rw-rw-r-- 3632483551 14
-F home/.config/agentkit/store/rules/security.md -rw-rw-r-- 3239761235 21
+F home/.config/agentkit/store/rules/coding-style.md -rw-r--r-- 3632483551 14
+F home/.config/agentkit/store/rules/security.md -rw-r--r-- 3239761235 21
 D home/.omp drwxr-xr-x
 D home/.omp/agent drwxr-xr-x
 F home/.omp/agent/AGENTS.md -rw-r--r-- 2791513697 15
@@ -1144,10 +1144,10 @@ D home/.config/agentkit/notes/pending drwxr-xr-x
 F home/.config/agentkit/notes/pending/codex-hooks (made by the setup: its time)
 D home/.config/agentkit/store drwxr-xr-x
 D home/.config/agentkit/store/mcp drwxr-xr-x
-F home/.config/agentkit/store/mcp/gerrit.yaml -rw-rw-r-- 3565884583 197
+F home/.config/agentkit/store/mcp/gerrit.yaml -rw-r--r-- 3565884583 197
 D home/.config/agentkit/store/rules drwxr-xr-x
-F home/.config/agentkit/store/rules/coding-style.md -rw-rw-r-- 3632483551 14
-F home/.config/agentkit/store/rules/security.md -rw-rw-r-- 3239761235 21
+F home/.config/agentkit/store/rules/coding-style.md -rw-r--r-- 3632483551 14
+F home/.config/agentkit/store/rules/security.md -rw-r--r-- 3239761235 21
 D home/.omp drwxr-xr-x
 D home/.omp/agent drwxr-xr-x
 F home/.omp/agent/AGENTS.md -rw-r--r-- 2791513697 15
@@ -1267,10 +1267,10 @@ D home/.config/agentkit/notes/pending drwxr-xr-x
 F home/.config/agentkit/notes/pending/codex-hooks (made by the setup: its time)
 D home/.config/agentkit/store drwxr-xr-x
 D home/.config/agentkit/store/mcp drwxr-xr-x
-F home/.config/agentkit/store/mcp/gerrit.yaml -rw-rw-r-- 3565884583 197
+F home/.config/agentkit/store/mcp/gerrit.yaml -rw-r--r-- 3565884583 197
 D home/.config/agentkit/store/rules drwxr-xr-x
-F home/.config/agentkit/store/rules/coding-style.md -rw-rw-r-- 3632483551 14
-F home/.config/agentkit/store/rules/security.md -rw-rw-r-- 3239761235 21
+F home/.config/agentkit/store/rules/coding-style.md -rw-r--r-- 3632483551 14
+F home/.config/agentkit/store/rules/security.md -rw-r--r-- 3239761235 21
 D home/.omp drwxr-xr-x
 D home/.omp/agent drwxr-xr-x
 F home/.omp/agent/AGENTS.md -rw-r--r-- 2791513697 15
@@ -1388,10 +1388,10 @@ D home/.config/agentkit/notes/pending drwxr-xr-x
 F home/.config/agentkit/notes/pending/codex-hooks (made by the setup: its time)
 D home/.config/agentkit/store drwxr-xr-x
 D home/.config/agentkit/store/mcp drwxr-xr-x
-F home/.config/agentkit/store/mcp/gerrit.yaml -rw-rw-r-- 3565884583 197
+F home/.config/agentkit/store/mcp/gerrit.yaml -rw-r--r-- 3565884583 197
 D home/.config/agentkit/store/rules drwxr-xr-x
-F home/.config/agentkit/store/rules/coding-style.md -rw-rw-r-- 3632483551 14
-F home/.config/agentkit/store/rules/security.md -rw-rw-r-- 3239761235 21
+F home/.config/agentkit/store/rules/coding-style.md -rw-r--r-- 3632483551 14
+F home/.config/agentkit/store/rules/security.md -rw-r--r-- 3239761235 21
 D home/.omp drwxr-xr-x
 D home/.omp/agent drwxr-xr-x
 F home/.omp/agent/config.yml -rw-r--r-- 572134558 47
@@ -1520,10 +1520,10 @@ F home/.config/agentkit/plugins/kit-mcp/.claude-plugin/plugin.json -rw-r--r-- 27
 F home/.config/agentkit/state.tsv (mode) 1324554919 2347
 D home/.config/agentkit/store drwxr-xr-x
 D home/.config/agentkit/store/mcp drwxr-xr-x
-F home/.config/agentkit/store/mcp/gerrit.yaml -rw-rw-r-- 3565884583 197
+F home/.config/agentkit/store/mcp/gerrit.yaml -rw-r--r-- 3565884583 197
 D home/.config/agentkit/store/rules drwxr-xr-x
-F home/.config/agentkit/store/rules/coding-style.md -rw-rw-r-- 3632483551 14
-F home/.config/agentkit/store/rules/security.md -rw-rw-r-- 3239761235 21
+F home/.config/agentkit/store/rules/coding-style.md -rw-r--r-- 3632483551 14
+F home/.config/agentkit/store/rules/security.md -rw-r--r-- 3239761235 21
 D home/.config/agentkit/sync.lock drwxr-xr-x
 D home/.omp drwxr-xr-x
 D home/.omp/agent drwxr-xr-x
@@ -1899,10 +1899,10 @@ F home/.config/agentkit/plugins/kit-mcp/.claude-plugin/plugin.json -rw-r--r-- 27
 F home/.config/agentkit/state.tsv (mode) 1324554919 2347
 D home/.config/agentkit/store drwxr-xr-x
 D home/.config/agentkit/store/mcp drwxr-xr-x
-F home/.config/agentkit/store/mcp/gerrit.yaml -rw-rw-r-- 3565884583 197
+F home/.config/agentkit/store/mcp/gerrit.yaml -rw-r--r-- 3565884583 197
 D home/.config/agentkit/store/rules drwxr-xr-x
-F home/.config/agentkit/store/rules/coding-style.md -rw-rw-r-- 3632483551 14
-F home/.config/agentkit/store/rules/security.md -rw-rw-r-- 3239761235 21
+F home/.config/agentkit/store/rules/coding-style.md -rw-r--r-- 3632483551 14
+F home/.config/agentkit/store/rules/security.md -rw-r--r-- 3239761235 21
 D home/.config/agentkit/sync.lock drwxr-xr-x
 D home/.omp drwxr-xr-x
 D home/.omp/agent drwxr-xr-x
@@ -2262,10 +2262,10 @@ D home/.config/agentkit/notes/pending drwxr-xr-x
 F home/.config/agentkit/notes/pending/codex-hooks (made by the setup: its time)
 D home/.config/agentkit/store drwxr-xr-x
 D home/.config/agentkit/store/mcp drwxr-xr-x
-F home/.config/agentkit/store/mcp/gerrit.yaml -rw-rw-r-- 3565884583 197
+F home/.config/agentkit/store/mcp/gerrit.yaml -rw-r--r-- 3565884583 197
 D home/.config/agentkit/store/rules drwxr-xr-x
-F home/.config/agentkit/store/rules/coding-style.md -rw-rw-r-- 3632483551 14
-F home/.config/agentkit/store/rules/security.md -rw-rw-r-- 3239761235 21
+F home/.config/agentkit/store/rules/coding-style.md -rw-r--r-- 3632483551 14
+F home/.config/agentkit/store/rules/security.md -rw-r--r-- 3239761235 21
 D home/.omp drwxr-xr-x
 D home/.omp/agent drwxr-xr-x
 F home/.omp/agent/AGENTS.md -rw-r--r-- 2791513697 15
@@ -2399,10 +2399,10 @@ F home/.config/agentkit/plugins/kit-mcp/.claude-plugin/plugin.json -rw-r--r-- 27
 F home/.config/agentkit/state.tsv (mode) 1324554919 2347
 D home/.config/agentkit/store drwxr-xr-x
 D home/.config/agentkit/store/mcp drwxr-xr-x
-F home/.config/agentkit/store/mcp/gerrit.yaml -rw-rw-r-- 3565884583 197
+F home/.config/agentkit/store/mcp/gerrit.yaml -rw-r--r-- 3565884583 197
 D home/.config/agentkit/store/rules drwxr-xr-x
-F home/.config/agentkit/store/rules/coding-style.md -rw-rw-r-- 3632483551 14
-F home/.config/agentkit/store/rules/security.md -rw-rw-r-- 3239761235 21
+F home/.config/agentkit/store/rules/coding-style.md -rw-r--r-- 3632483551 14
+F home/.config/agentkit/store/rules/security.md -rw-r--r-- 3239761235 21
 D home/.omp drwxr-xr-x
 D home/.omp/agent drwxr-xr-x
 F home/.omp/agent/AGENTS.md -rw-r--r-- 2791513697 15
@@ -2632,10 +2632,10 @@ D home/.config/agentkit/notes/pending drwxr-xr-x
 F home/.config/agentkit/notes/pending/codex-hooks (made by the setup: its time)
 D home/.config/agentkit/store drwxr-xr-x
 D home/.config/agentkit/store/mcp drwxr-xr-x
-F home/.config/agentkit/store/mcp/gerrit.yaml -rw-rw-r-- 3565884583 197
+F home/.config/agentkit/store/mcp/gerrit.yaml -rw-r--r-- 3565884583 197
 D home/.config/agentkit/store/rules drwxr-xr-x
-F home/.config/agentkit/store/rules/coding-style.md -rw-rw-r-- 3632483551 14
-F home/.config/agentkit/store/rules/security.md -rw-rw-r-- 3239761235 21
+F home/.config/agentkit/store/rules/coding-style.md -rw-r--r-- 3632483551 14
+F home/.config/agentkit/store/rules/security.md -rw-r--r-- 3239761235 21
 D home/.omp drwxr-xr-x
 D home/.omp/agent drwxr-xr-x
 F home/.omp/agent/AGENTS.md -rw-r--r-- 2791513697 15
@@ -2753,10 +2753,10 @@ D home/.config/agentkit/notes/pending drwxr-xr-x
 F home/.config/agentkit/notes/pending/codex-hooks (made by the setup: its time)
 D home/.config/agentkit/store drwxr-xr-x
 D home/.config/agentkit/store/mcp drwxr-xr-x
-F home/.config/agentkit/store/mcp/gerrit.yaml -rw-rw-r-- 3565884583 197
+F home/.config/agentkit/store/mcp/gerrit.yaml -rw-r--r-- 3565884583 197
 D home/.config/agentkit/store/rules drwxr-xr-x
-F home/.config/agentkit/store/rules/coding-style.md -rw-rw-r-- 3632483551 14
-F home/.config/agentkit/store/rules/security.md -rw-rw-r-- 3239761235 21
+F home/.config/agentkit/store/rules/coding-style.md -rw-r--r-- 3632483551 14
+F home/.config/agentkit/store/rules/security.md -rw-r--r-- 3239761235 21
 D home/.omp drwxr-xr-x
 D home/.omp/agent drwxr-xr-x
 F home/.omp/agent/AGENTS.md -rw-r--r-- 2791513697 15
@@ -2872,10 +2872,10 @@ D home/.config/agentkit/notes/pending drwxr-xr-x
 F home/.config/agentkit/notes/pending/codex-hooks (made by the setup: its time)
 D home/.config/agentkit/store drwxr-xr-x
 D home/.config/agentkit/store/mcp drwxr-xr-x
-F home/.config/agentkit/store/mcp/gerrit.yaml -rw-rw-r-- 3565884583 197
+F home/.config/agentkit/store/mcp/gerrit.yaml -rw-r--r-- 3565884583 197
 D home/.config/agentkit/store/rules drwxr-xr-x
-F home/.config/agentkit/store/rules/coding-style.md -rw-rw-r-- 3632483551 14
-F home/.config/agentkit/store/rules/security.md -rw-rw-r-- 3239761235 21
+F home/.config/agentkit/store/rules/coding-style.md -rw-r--r-- 3632483551 14
+F home/.config/agentkit/store/rules/security.md -rw-r--r-- 3239761235 21
 D home/.omp drwxr-xr-x
 D home/.omp/agent drwxr-xr-x
 F home/.omp/agent/AGENTS.md -rw-r--r-- 2791513697 15
@@ -2994,10 +2994,10 @@ D home/.config/agentkit/notes/pending drwxr-xr-x
 F home/.config/agentkit/notes/pending/codex-hooks (made by the setup: its time)
 D home/.config/agentkit/store drwxr-xr-x
 D home/.config/agentkit/store/mcp drwxr-xr-x
-F home/.config/agentkit/store/mcp/gerrit.yaml -rw-rw-r-- 3565884583 197
+F home/.config/agentkit/store/mcp/gerrit.yaml -rw-r--r-- 3565884583 197
 D home/.config/agentkit/store/rules drwxr-xr-x
-F home/.config/agentkit/store/rules/coding-style.md -rw-rw-r-- 3632483551 14
-F home/.config/agentkit/store/rules/security.md -rw-rw-r-- 3239761235 21
+F home/.config/agentkit/store/rules/coding-style.md -rw-r--r-- 3632483551 14
+F home/.config/agentkit/store/rules/security.md -rw-r--r-- 3239761235 21
 D home/.omp drwxr-xr-x
 D home/.omp/agent drwxr-xr-x
 F home/.omp/agent/AGENTS.md -rw-r--r-- 2791513697 15
@@ -3119,10 +3119,10 @@ F home/.config/agentkit/plugins/kit-mcp/.claude-plugin/plugin.json -rw-r--r-- 27
 F home/.config/agentkit/state.tsv (mode) 1720359289 2205
 D home/.config/agentkit/store drwxr-xr-x
 D home/.config/agentkit/store/mcp drwxr-xr-x
-F home/.config/agentkit/store/mcp/gerrit.yaml -rw-rw-r-- 3565884583 197
+F home/.config/agentkit/store/mcp/gerrit.yaml -rw-r--r-- 3565884583 197
 D home/.config/agentkit/store/rules drwxr-xr-x
-F home/.config/agentkit/store/rules/coding-style.md -rw-rw-r-- 3632483551 14
-F home/.config/agentkit/store/rules/security.md -rw-rw-r-- 3239761235 21
+F home/.config/agentkit/store/rules/coding-style.md -rw-r--r-- 3632483551 14
+F home/.config/agentkit/store/rules/security.md -rw-r--r-- 3239761235 21
 D home/.omp drwxr-xr-x
 D home/.omp/agent drwxr-xr-x
 F home/.omp/agent/AGENTS.md -rw-r--r-- 2791513697 15
@@ -3396,10 +3396,10 @@ D home/.config/agentkit/notes/pending drwxr-xr-x
 F home/.config/agentkit/notes/pending/codex-hooks (made by the setup: its time)
 D home/.config/agentkit/store drwxr-xr-x
 D home/.config/agentkit/store/mcp drwxr-xr-x
-F home/.config/agentkit/store/mcp/gerrit.yaml -rw-rw-r-- 3565884583 197
+F home/.config/agentkit/store/mcp/gerrit.yaml -rw-r--r-- 3565884583 197
 D home/.config/agentkit/store/rules drwxr-xr-x
-F home/.config/agentkit/store/rules/coding-style.md -rw-rw-r-- 3632483551 14
-F home/.config/agentkit/store/rules/security.md -rw-rw-r-- 3239761235 21
+F home/.config/agentkit/store/rules/coding-style.md -rw-r--r-- 3632483551 14
+F home/.config/agentkit/store/rules/security.md -rw-r--r-- 3239761235 21
 D home/.local drwxr-xr-x
 D home/.local/bin drwxr-xr-x
 D home/.local/share drwxr-xr-x
@@ -3520,10 +3520,10 @@ D home/.config/agentkit/notes/pending drwxr-xr-x
 F home/.config/agentkit/notes/pending/codex-hooks (made by the setup: its time)
 D home/.config/agentkit/store drwxr-xr-x
 D home/.config/agentkit/store/mcp drwxr-xr-x
-F home/.config/agentkit/store/mcp/gerrit.yaml -rw-rw-r-- 3565884583 197
+F home/.config/agentkit/store/mcp/gerrit.yaml -rw-r--r-- 3565884583 197
 D home/.config/agentkit/store/rules drwxr-xr-x
-F home/.config/agentkit/store/rules/coding-style.md -rw-rw-r-- 3632483551 14
-F home/.config/agentkit/store/rules/security.md -rw-rw-r-- 3239761235 21
+F home/.config/agentkit/store/rules/coding-style.md -rw-r--r-- 3632483551 14
+F home/.config/agentkit/store/rules/security.md -rw-r--r-- 3239761235 21
 D home/.local drwxr-xr-x
 D home/.local/bin drwxr-xr-x
 F home/.local/bin/kit -rw-r--r-- 280749643 4
@@ -3650,10 +3650,10 @@ F home/.config/agentkit/notes/pending/codex-hooks (made by the setup: its time)
 F home/.config/agentkit/state.tsv (mode) 3027910380 2017
 D home/.config/agentkit/store drwxr-xr-x
 D home/.config/agentkit/store/mcp drwxr-xr-x
-F home/.config/agentkit/store/mcp/gerrit.yaml -rw-rw-r-- 3565884583 197
+F home/.config/agentkit/store/mcp/gerrit.yaml -rw-r--r-- 3565884583 197
 D home/.config/agentkit/store/rules drwxr-xr-x
-F home/.config/agentkit/store/rules/coding-style.md -rw-rw-r-- 3632483551 14
-F home/.config/agentkit/store/rules/security.md -rw-rw-r-- 3239761235 21
+F home/.config/agentkit/store/rules/coding-style.md -rw-r--r-- 3632483551 14
+F home/.config/agentkit/store/rules/security.md -rw-r--r-- 3239761235 21
 D home/.omp drwxr-xr-x
 D home/.omp/agent drwxr-xr-x
 F home/.omp/agent/AGENTS.md -rw-r--r-- 2791513697 15

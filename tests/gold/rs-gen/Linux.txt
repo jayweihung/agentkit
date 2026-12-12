@@ -859,8 +859,8 @@ kit: --look 要和 --config 一起用：kit new mcp [名字] --config 檔案 --l
 @@rc 0
 @@state
 
-@@gold side.85 504
-{"tool": "claude", "log": "@T@/gstate/home/.claude/projects/@PDN@/0a1b2c3d-9999-4444-3333-444455556666.jsonl", "dir": "@T@/gstate/work/pt", "files": [{"path": "@T@/gstate/work/pt/d.txt", "tag": "read", "exists": true}, {"path": "@T@/gstate/work/pt/f.txt", "tag": "read", "exists": true}], "turns": [{"n": 0, "at": "", "text": "", "files": [{"path": "@T@/gstate/work/pt/d.txt", "tag": "read", "exists": true}, {"path": "@T@/gstate/work/pt/f.txt", "tag": "read", "exists": true}]}]}
+@@gold side.85 642
+{"tool": "claude", "log": "@T@/gstate/home/.claude/projects/@PDN@/0a1b2c3d-9999-4444-3333-444455556666.jsonl", "dir": "@T@/gstate/work/pt", "files": [{"path": "@T@/gstate/work/pt/d.txt", "tag": "read", "exists": true}, {"path": "@T@/gstate/work/pt/f.txt", "tag": "read", "exists": true}, {"path": "@T@/gstate/work/pt/e.txt", "tag": "read", "exists": true}], "turns": [{"n": 0, "at": "", "text": "", "files": [{"path": "@T@/gstate/work/pt/d.txt", "tag": "read", "exists": true}, {"path": "@T@/gstate/work/pt/f.txt", "tag": "read", "exists": true}, {"path": "@T@/gstate/work/pt/e.txt", "tag": "read", "exists": true}]}]}
 
 @@err
 
@@ -1024,10 +1024,10 @@ kit: 用法：kit used --pid <pid> [--tool claude|codex|omp] [--dir 資料夾] [
 > f home/.claude/daemon/roster.json a2fea958726531e1993fde3b0ae1def1a915dd507bdba55045cb552aa602ab98
 
 @@gold side.103 599
-  foo：有新版本 22c62a7b6c95 → f80b90ac414d，打  kit collect foo  收新的
-  bar：最新（原作者改的是 repo 裡別的地方，f80b90ac414d）
-  tagged：最新（22c62a7b6c95）
-  whole：有新版本 22c62a7b6c95 → f80b90ac414d，打  kit collect whole  收新的
+  foo：有新版本 7461cfb740a3 → fa90adb20120，打  kit collect foo  收新的
+  bar：最新（原作者改的是 repo 裡別的地方，fa90adb20120）
+  tagged：最新（7461cfb740a3）
+  whole：有新版本 7461cfb740a3 → fa90adb20120，打  kit collect whole  收新的
 kit：2 個有新版本
 
 @@err
@@ -1045,11 +1045,11 @@ kit: evil：third_party.lock 的網址或 commit 不能用（以 - 開頭，或�
   "api": "1.69",
   "at": 1796700000,
   "skills": [
-    {"source": "team", "name": "foo", "url": "file://@T@/gstate/up", "path": "skills/foo", "ref": "", "commit": "22c62a7b6c95bf82ab49fd7482a81ac7a7caf9b0", "now": "f80b90ac414dafee13101f5b4cc7304e3c77eabd", "state": "new"},
-    {"source": "team", "name": "bar", "url": "file://@T@/gstate/up", "path": "skills/bar", "ref": "", "commit": "22c62a7b6c95bf82ab49fd7482a81ac7a7caf9b0", "now": "f80b90ac414dafee13101f5b4cc7304e3c77eabd", "state": "latest"},
-    {"source": "team", "name": "baz", "url": "file://@T@/gstate/up.git", "path": "./skills/bar", "ref": "", "commit": "f80b90ac414dafee13101f5b4cc7304e3c77eabd", "now": "", "state": "unreachable"},
-    {"source": "team", "name": "tagged", "url": "file://@T@/gstate/up", "path": "skills/foo", "ref": "v1tag", "commit": "22c62a7b6c95bf82ab49fd7482a81ac7a7caf9b0", "now": "22c62a7b6c95bf82ab49fd7482a81ac7a7caf9b0", "state": "latest"},
-    {"source": "team", "name": "whole", "url": "file://@T@/gstate/up", "path": ".", "ref": "", "commit": "22c62a7b6c95bf82ab49fd7482a81ac7a7caf9b0", "now": "f80b90ac414dafee13101f5b4cc7304e3c77eabd", "state": "new"},
+    {"source": "team", "name": "foo", "url": "file://@T@/gstate/up", "path": "skills/foo", "ref": "", "commit": "7461cfb740a38c240d6c5e639d0fda50425adcdf", "now": "fa90adb20120d16f34da2c062f47131ec1c0cc01", "state": "new"},
+    {"source": "team", "name": "bar", "url": "file://@T@/gstate/up", "path": "skills/bar", "ref": "", "commit": "7461cfb740a38c240d6c5e639d0fda50425adcdf", "now": "fa90adb20120d16f34da2c062f47131ec1c0cc01", "state": "latest"},
+    {"source": "team", "name": "baz", "url": "file://@T@/gstate/up.git", "path": "./skills/bar", "ref": "", "commit": "fa90adb20120d16f34da2c062f47131ec1c0cc01", "now": "", "state": "unreachable"},
+    {"source": "team", "name": "tagged", "url": "file://@T@/gstate/up", "path": "skills/foo", "ref": "v1tag", "commit": "7461cfb740a38c240d6c5e639d0fda50425adcdf", "now": "7461cfb740a38c240d6c5e639d0fda50425adcdf", "state": "latest"},
+    {"source": "team", "name": "whole", "url": "file://@T@/gstate/up", "path": ".", "ref": "", "commit": "7461cfb740a38c240d6c5e639d0fda50425adcdf", "now": "fa90adb20120d16f34da2c062f47131ec1c0cc01", "state": "new"},
     {"source": "team", "name": "gone", "url": "file://@T@/gstate/nothere/x", "path": "x", "ref": "", "commit": "abc", "now": "", "state": "unreachable"},
     {"source": "team", "name": "na", "url": "https://example.com/x/y", "path": "x", "ref": "", "commit": "abc", "now": "", "state": "skipped"},
     {"source": "team", "name": "evil", "url": "file://@T@/gstate/up", "path": "skills/foo", "ref": "", "commit": "--output=@T@/gstate/pwned-o", "now": "", "state": "skipped"}
@@ -1067,11 +1067,11 @@ kit: evil：third_party.lock 的網址或 commit 不能用（以 - 開頭，或�
   "api": "1.69",
   "at": 1796700000,
   "skills": [
-    {"source": "team", "name": "foo", "url": "file://@T@/gstate/up", "path": "skills/foo", "ref": "", "commit": "22c62a7b6c95bf82ab49fd7482a81ac7a7caf9b0", "now": "f80b90ac414dafee13101f5b4cc7304e3c77eabd", "state": "new"},
-    {"source": "team", "name": "bar", "url": "file://@T@/gstate/up", "path": "skills/bar", "ref": "", "commit": "22c62a7b6c95bf82ab49fd7482a81ac7a7caf9b0", "now": "f80b90ac414dafee13101f5b4cc7304e3c77eabd", "state": "latest"},
-    {"source": "team", "name": "baz", "url": "file://@T@/gstate/up.git", "path": "./skills/bar", "ref": "", "commit": "f80b90ac414dafee13101f5b4cc7304e3c77eabd", "now": "", "state": "unreachable"},
-    {"source": "team", "name": "tagged", "url": "file://@T@/gstate/up", "path": "skills/foo", "ref": "v1tag", "commit": "22c62a7b6c95bf82ab49fd7482a81ac7a7caf9b0", "now": "22c62a7b6c95bf82ab49fd7482a81ac7a7caf9b0", "state": "latest"},
-    {"source": "team", "name": "whole", "url": "file://@T@/gstate/up", "path": ".", "ref": "", "commit": "22c62a7b6c95bf82ab49fd7482a81ac7a7caf9b0", "now": "f80b90ac414dafee13101f5b4cc7304e3c77eabd", "state": "new"},
+    {"source": "team", "name": "foo", "url": "file://@T@/gstate/up", "path": "skills/foo", "ref": "", "commit": "7461cfb740a38c240d6c5e639d0fda50425adcdf", "now": "fa90adb20120d16f34da2c062f47131ec1c0cc01", "state": "new"},
+    {"source": "team", "name": "bar", "url": "file://@T@/gstate/up", "path": "skills/bar", "ref": "", "commit": "7461cfb740a38c240d6c5e639d0fda50425adcdf", "now": "fa90adb20120d16f34da2c062f47131ec1c0cc01", "state": "latest"},
+    {"source": "team", "name": "baz", "url": "file://@T@/gstate/up.git", "path": "./skills/bar", "ref": "", "commit": "fa90adb20120d16f34da2c062f47131ec1c0cc01", "now": "", "state": "unreachable"},
+    {"source": "team", "name": "tagged", "url": "file://@T@/gstate/up", "path": "skills/foo", "ref": "v1tag", "commit": "7461cfb740a38c240d6c5e639d0fda50425adcdf", "now": "7461cfb740a38c240d6c5e639d0fda50425adcdf", "state": "latest"},
+    {"source": "team", "name": "whole", "url": "file://@T@/gstate/up", "path": ".", "ref": "", "commit": "7461cfb740a38c240d6c5e639d0fda50425adcdf", "now": "fa90adb20120d16f34da2c062f47131ec1c0cc01", "state": "new"},
     {"source": "team", "name": "gone", "url": "file://@T@/gstate/nothere/x", "path": "x", "ref": "", "commit": "abc", "now": "", "state": "unreachable"},
     {"source": "team", "name": "na", "url": "https://example.com/x/y", "path": "x", "ref": "", "commit": "abc", "now": "", "state": "skipped"},
     {"source": "team", "name": "evil", "url": "file://@T@/gstate/up", "path": "skills/foo", "ref": "", "commit": "--output=@T@/gstate/pwned-o", "now": "", "state": "skipped"}
@@ -1181,8 +1181,8 @@ kit: 找不到 --to nosuch（要是來源名字或資料夾）
 @@state
 
 @@gold side.116 331
-foo：2026-12-08 的版本（22c62a7b6c95）→ 原作者 2026-12-08（f80b90ac414d）
-  2026-12-08  f80b90a  v2
+foo：2026-12-08 的版本（7461cfb740a3）→ 原作者 2026-12-08（fa90adb20120）
+  2026-12-08  fa90adb  v2
   M  +1 -0  SKILL.md
 看一個檔：kit outdated --diff foo --file <檔案>；要收新版：kit collect foo --to team
 
