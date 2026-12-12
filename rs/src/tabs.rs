@@ -31,6 +31,8 @@ pub fn version_api() -> Option<(B, B)> {
     let lib = ps_lib()?;
     #[cfg(not(windows))]
     let lib = kit_lib()?;
+    #[cfg(not(windows))]
+    std::path::Path::new(&std::env::var_os("KIT_RS_SH")?).is_file().then_some(())?; // (no unix/kit there: bash's, as before)
     let mut v = std::fs::read(lib.join("VERSION")).or_else(|_| std::fs::read(lib.join("../VERSION"))).unwrap_or_else(|_| b"dev".to_vec());
     #[cfg(windows)]
     v.retain(|&c| c != b'\r'); // (kit.ps1's .Trim(): a CR LF file's CR too)
