@@ -1306,7 +1306,11 @@ pub(crate) fn tool_cache(ck: &mut Ck) -> Option<(Vec<Tc>, Vec<B>)> {
 pub fn tools_main(a: &[B]) -> i32 {
     let _ = a; // (cmd_tools takes no words: any are left as they are)
     let mut ck = Ck::from_env();
-    if if cfg!(windows) { crate::tabs::ps_lib().is_none() } else { ck.lib.is_none() } {
+    #[cfg(windows)]
+    let no_lib = crate::tabs::ps_lib().is_none();
+    #[cfg(not(windows))]
+    let no_lib = ck.lib.is_none();
+    if no_lib {
         return die("找不到 kit 的程式資料夾：先跑 kit self-update".as_bytes());
     }
     let Some((tc, skipped)) = tool_cache(&mut ck) else { return die(&ck.bad()) };
