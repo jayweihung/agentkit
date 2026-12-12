@@ -156,6 +156,10 @@ for s in $run; do
     if [ -z "$p" ]; then
         echo "FAIL: [$s] the section stopped before its end (exit $(cut -d' ' -f1 "$O/$s.rc" 2>/dev/null))"; fail=$((fail+1))
     else pass=$((pass+p)); fail=$((fail+f)); fi
+    # the section's own script in a syntax error bash said (a command substitution, an eval'd check): what it was to compare
+    # did not run as written, so red, whatever its checks said (rs-gen's gt() compared nothing for 161 steps that way)
+    se=$(grep -c "sh/$s\.sh: .*syntax error" "$O/$s.out" 2>/dev/null)
+    [ "${se:-0}" = 0 ] || { echo "FAIL: [$s] tests/sh/$s.sh itself: bash said syntax error $se times (its checks did not run as written)"; fail=$((fail+1)); }
 done
 # kit-rs's fallbacks to bash (exit 3, KIT_RS_LOG: "code TAB command"): each code a [code] line of tests/rs-todo.txt, and each
 # [code] line fell back at least once (none: it is done in Rust, the line goes) (#291)

@@ -372,7 +372,7 @@ runk() { # runk MODE I ENVS ARGS... : one step on a copy of $SR at $P (MODE b: b
     rm -rf "$T/s.$m"; mv "$P" "$T/s.$m"
 }
 GSUB+=(OUTD "$(printf '%s' "file://$P/up" | cksum | awk '{ print $1 }')" PDN "${PD##*/}")   # (PDN: Claude's folder for the work folder, named by its path)   # (outdated --diff's download, named by its URL's cksum)
-gt() { gtree "$1" | grep -vE "^. ([^ ]*/)?\.git(/| |\$)|^. conf/cache/outdated/[^ /]+/|^. conf/cache/list-|^. conf/cache/used/|^. conf/run/$$( |\$)"; }   # (git's own folders, outdated --diff's download, list --json's cache (its name: the KIT_ variables, KIT_RS too), list --pid's (named by the log's path), this run's kit run marker: not kit's bytes)
+gt() { gtree "$1" | grep -vE "^. ([^ ]*/)?\.git(/| |\$)|^. conf/cache/outdated/[^ /]+/|^. conf/cache/list-|^. conf/cache/used/|^. conf/run/${$}( |\$)"; }   # (git's own folders, outdated --diff's download, list --json's cache (its name: the KIT_ variables, KIT_RS too), list --pid's (named by the log's path), this run's kit run marker: not kit's bytes)
 side() { # side MODE I ENVS ARGS... : runk, then its out, err, exit code and what it changed (G0: the state before, gt's)
     local m=$1; runk "$@"; cat "$T/o.$m"; printf '\n@@err\n'; cat "$T/e.$m"; printf '\n@@rc %s\n@@state\n' "$(cat "$T/c.$m")"; diff <(printf '%s\n' "$G0") <(gt "$T/s.$m"); }
 nd=0; i=0
