@@ -86,9 +86,9 @@ GOLD_DIR="$HERE/gold/$(basename "$0" .sh)"; GOS=$(uname -s); GT="$T.gold"; trap 
 case ${KIT_GOLD:-} in update|live) GOLD=$KIT_GOLD;; *) GOLD=live; [ ! -f "$GOLD_DIR/$GOS-kit.txt" ] || GOLD=read;; esac
 GSUB=(KIT "$(cd "$HERE/.." && pwd)" T "$T" TB "${T##*/}" H "$(hostname -s 2>/dev/null || uname -n)" U "$(id -un)" VER "$(cat "$HERE/../VERSION" 2>/dev/null)")
 # gold_pl norm|den|tree DIR|pack DIR|unpack DIR : stdin with GSUB's values as @NAME@ (norm) or back (den); tree: DIR's files
-# and folders, a line each in name order, a file's sha256 of its normalized bytes (diff -r's view: links followed; gold
-# normalizes the names); pack: DIR's files into one text file (a "@@gold NAME BYTES" line before each; a byte not UTF-8 text,
-# CR, \ as \xHH), unpack: back into DIR
+# and folders, a line each in name order, a file's sha256 of its normalized bytes (diff -r's view: links followed; a pipe:
+# x, not opened; gold normalizes the names); pack: DIR's files into one text file (a "@@gold NAME BYTES" line before each;
+# a byte not UTF-8 text, CR, \ as \xHH), unpack: back into DIR
 gold_pl() { perl -MDigest::SHA=sha256_hex -MFile::Find -e '
     my ($m, $d, @kv) = @ARGV; my @s; binmode STDIN; binmode STDOUT; local $/;
     while (@kv) { my ($n, $v) = splice(@kv, 0, 2); push @s, [$n, $v] if length $v }
@@ -100,7 +100,7 @@ gold_pl() { perl -MDigest::SHA=sha256_hex -MFile::Find -e '
     elsif ($m eq "unpack") { my $x = <STDIN> // ""; while ($x =~ /\G\@\@gold (\S+) (\d+)\n/gc) { my ($f, $l) = ($1, $2); my $c = substr($x, pos($x), $l); pos($x) += $l + 1;
         $c =~ s/\\x([0-9A-F]{2})/chr(hex $1)/ge; open(my $o, ">:raw", "$d/$f") or die; print $o $c } }
     else { my @f; find({ no_chdir => 1, wanted => sub { push @f, substr($File::Find::name, length($d) + 1) if $File::Find::name ne $d } }, $d);
-        for my $f (sort @f) { my $p = "$d/$f"; if (-d $p) { print "d $f\n" } elsif (open(my $h, "<:raw", $p)) { print "f $f ", sha256_hex(nm(scalar <$h> // "")), "\n" } else { print "x $f\n" } } }' "$1" "${2:-}" "${GSUB[@]}"; }
+        for my $f (sort @f) { my $p = "$d/$f"; if (-d $p) { print "d $f\n" } elsif (-f $p && open(my $h, "<:raw", $p)) { print "f $f ", sha256_hex(nm(scalar <$h> // "")), "\n" } else { print "x $f\n" } } }' "$1" "${2:-}" "${GSUB[@]}"; }
 gold() { local _gt=$1 _gn _gf _gr; case $1 in @*) _gt=${1#@}; shift;; esac   # (names of its own: an eval'd FUNC sees the caller's)
     mkdir -p "$GT/new"; _gn=$(( $(cat "$GT/n.$_gt" 2>/dev/null || echo 0) + 1 )); echo "$_gn" > "$GT/n.$_gt"; _gf=$_gt.$_gn
     case $GOLD in

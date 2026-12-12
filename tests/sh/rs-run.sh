@@ -62,7 +62,7 @@ benv() { env -u KIT_TAB -u HC_TERMINAL_ID HOME="$P/home" AGENTKIT_CONFIG="$P/con
 ( cd "$P" && benv "$KIT" init "$TS" && benv "$KIT" add rule r2 && benv "$KIT" add --dir "$P/work/w1" skill s2 ) > "$T/init.out" 2>&1 || { cat "$T/init.out"; echo "FAIL: the state for kit run, open"; fail=$((fail + 1)); finish; exit; }
 mkdir -p "$P/conf/tabs/tb" "$P/elsewhere/tl"; printf 'agent\t\nmade\t1\nitem\trule\tr1\ttab\nitem\tskill\t../../../elsewhere\ttab\n' > "$P/conf/tabs/tb/tab.tsv"
 printf 'agent\t\nmade\t1\n' > "$P/elsewhere/tl/tab.tsv"; : > "$P/tool.log"
-mv "$P" "$SR"
+rm -f "$P"/tmp/kit-codex.??????*; mv "$P" "$SR"   # (as norm below)
 
 # ---------- the steps: "ENV;ENV|ARGS" (DRY=1: KIT_DRY_RUN; RC=n: the tool ends n; CD=dir: run there; RM=f: a file out;
 # LINK=1: tabs/tl a link; LOCK=1: another kit's sync.lock; NOC=1: no claude on PATH) ----------
@@ -109,13 +109,16 @@ STEPS=(
 )
 # (a run started with SIGPIPE ignored: bash then says "write error: Broken pipe"; kit runs with it as usual)
 # (env -i: kit's own KIT_* of tests/lib.sh, a PATH of the system's; this pid in the state as @PID@)
-KENV=(); while IFS= read -r x; do KENV+=("$x"); done < <(env | grep -E '^KIT_[A-Z0-9_]*=' | grep -vE '^KIT_(RS|RS_LOG|TAB)=')
+# (named: not KIT_GOLD, KIT_TEST_KEEP, KIT_TEST_SIGINT, KIT_RS_BUILT, which differ from run to run and the tool logs its env;
+# KIT_RS_AS_BASH as tests/run.sh sets it here)
+KENV=(KIT_RS_AS_BASH=1); for x in KIT_TAB_PARENTS KIT_TRANSCRIPT_CHECK KIT_PROC_TOP KIT_PUSH_AUTO KIT_PS_RS; do [ -z "${!x+1}" ] || KENV+=("$x=${!x}"); done
 SYSP="$T/stubhc:/usr/local/bin:/usr/bin:/bin"; GSUB+=(PID "$$"); U0=$(id -un)
 SIGPIPE="perl -e \$SIG{PIPE}=q(DEFAULT);exec(@ARGV)||die"
-norm() { # norm DIR : pids, kit-run.XXXXXX, times made the same
+norm() { # norm DIR : pids, kit-run.XXXXXX, times made the same, kit-codex.XXXXXX left out
     local d=$1 f
     for f in "$d"/conf/tabs/*/tab.tsv; do [ -f "$f" ] && [ ! -L "${f%/tab.tsv}" ] && perl -pi -e 's/^pid\t\d+$/pid\tPID/; s/^made\t\d+$/made\tT/' "$f"; done
     for f in "$d"/conf/run/*; do case ${f##*/} in PID.*) ;; *) [ -e "$f" ] && mv -f "$f" "$d/conf/run/PID.$(cat "$f")";; esac; done
+    rm -f "$d"/tmp/kit-codex.??????*   # (bash's talk with codex app-server cut short (a SIGPIPE when the fake ends first) leaves these, by chance)
     for f in "$d"/tmp/kit-run.??????; do [ -e "$f" ] || continue; if [ -e "$d/tmp/kit-run.X" ]; then rm -rf "$f"; else mv "$f" "$d/tmp/kit-run.X"; fi; done
     [ ! -f "$d/conf/state.tsv" ] || { awk -F'\t' -v OFS='\t' '($1 == "ver" || $1 ~ /^dir:.*:ver$/) { split($3, a, " "); $3 = a[1] " T " a[3] } 1' "$d/conf/state.tsv" > "$T/st" && cat "$T/st" > "$d/conf/state.tsv"; }
     return 0
