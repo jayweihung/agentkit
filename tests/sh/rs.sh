@@ -795,8 +795,8 @@ er=0; for c in sync-plugins sync-blocks sync-blocks-omp; do
         [ "$x" = "$y" ] && [ "$(fbf r)" = "$yf" ] && ! grep -q "^$c	" "$T/fb.fall" && grep -q "外掛 p 的 hook 在 Codex 打 /hooks 信任一次（這個版本沒有簽章" <<< "$x" || { er=$((er + 1)); printf '  kit sync %s:\n' $c; cat "$T/fb.fall"; diff <(printf '%s\n' "$x$(fbf r)") <(printf '%s\n' "$y$yf") | head -30; }
     else   # (sync-blocks: json.awk's, yaml.awk's and a subshell's words bash's own, kit-rs's its own: the exit code and files;
         # blocked.tsv's rows not compared where kit stops: kit-rs keeps them true as it goes, bash's die leaves the file as it was)
-        fbn() { fbf "$1" | grep -vE '^(claude|codex|omp)	(skill|mcp|plugin)	'; }
-        [ "$(tail -n 1 <<< "$x")" = "$(tail -n 1 <<< "$y")" ] && [ "$(fbn r)" = "$(fbn b)" ] && ! grep -q "^sync-blocks" "$T/fb.fall" || { er=$((er + 1)); printf '  kit sync %s:\n' $c; cat "$T/fb.fall"; diff <(printf '%s\n' "$x$(fbf r)") <(printf '%s\n' "$y$yf") | head -30; }
+        fbn() { grep -vE '^(claude|codex|omp)	(skill|mcp|plugin)	'; }   # (stdin: fbf's)
+        [ "$(tail -n 1 <<< "$x")" = "$(tail -n 1 <<< "$y")" ] && [ "$(fbf r | fbn)" = "$(printf '%s\n' "$yf" | fbn)" ] && ! grep -q "^sync-blocks" "$T/fb.fall" || { er=$((er + 1)); printf '  kit sync %s:\n' $c; cat "$T/fb.fall"; diff <(printf '%s\n' "$x$(fbf r)") <(printf '%s\n' "$y$yf") | head -30; }
         case $c in sync-blocks) grep -q "沒辦法更新 W/home/.claude/settings.json" <<< "$x" && [ "$(tail -n 1 <<< "$x")" = .1 ] || er=$((er + 1));; *) grep -q "disabledExtensions，請自己把 skill:fo 加進去" <<< "$x" || er=$((er + 1));; esac
     fi
     [ -z "${KIT_RS_LOG:-}" ] || cat "$T/fb.fall" >> "$KIT_RS_LOG"
@@ -837,8 +837,8 @@ er=0; for step in 1 2 3; do
         2) printf 'sign\tapprovals\t%s\nsign\tkey\t%s\n' "$CP/appr" "$CP/key/k" >> "$CP/$w/conf/state.tsv";;   # signed now: Codex asked again, trusts it
         3) rm -rf "$CP/$w/conf/cxtrust"; printf 'plugin\tp\t1\nplugin.codex\tp\t1\n' >> "$CP/$w/conf/state.tsv"; echo x > "$CP/src/plugins/p/new.txt";;   # changed since it was signed: a question
     esac; done
-    x=$(cpk r "$RS"); y=$(cpk b off); cpq
-    [ "$x" = "$y" ] && [ "$(cpf r)" = "$(cpf b)" ] || { er=$((er + 1)); printf '  kit sync codex plugin step %s:\n' $step; diff <(printf '%s\n' "$x$(cpf r)") <(printf '%s\n' "$y$(cpf b)") | head -30; }
+    x=$(cpk r "$RS"); y=$(gold cpk b off); cpq; yf=$(gold cpf b)
+    [ "$x" = "$y" ] && [ "$(cpf r)" = "$yf" ] || { er=$((er + 1)); printf '  kit sync codex plugin step %s:\n' $step; diff <(printf '%s\n' "$x$(cpf r)") <(printf '%s\n' "$y$yf") | head -30; }
     case $step in
         1) grep -q "這個版本沒有簽章" <<< "$x" && [ ! -f "$CP/r/conf/cxtrust" ] && [ -f "$CP/r/conf/notes/pending/codex-hooks-p" ] || er=$((er + 1));;
         2) grep -q "外掛 p 的 hook：Codex 已信任（簽過的版本）" <<< "$x" && grep -qF '"pk1":{"trusted_hash":"h1","trusted_content_hash":"h2"}' "$CP/r/conf/cxtrust" && [ ! -f "$CP/r/conf/notes/pending/codex-hooks-p" ] || er=$((er + 1));;
@@ -956,8 +956,8 @@ for step in 1 2 3 4 5; do
         3) for w in $WB; do printf 'rule:r2\n' > "$DR/$w/d1/.agentkit"; done;;
         4) for w in $WB; do rm -f "$DR/$w/d1/.agentkit"; done;;
         5) for w in $WB; do printf 'rule:r2\nskill:-x\n' > "$DR/$w/d1/.agentkit"; printf '%s\n%s\n' "$DR/$w/d1" "$DR/$w/d2" > "$DR/$w/conf/dirs"; done;; esac   # (a name starting with -: bash's, [sync-odd])
-    x=$(dr r "$RS" | sed 's/kit-mcp-[0-9a-f]*/kit-mcp-X/g'); y=$(dr b off | sed 's/kit-mcp-[0-9a-f]*/kit-mcp-X/g'); all="$all$x"
-    [ "$x" = "$y" ] && [ "$(drf r)" = "$(drf b)" ] || { er=$((er + 1)); printf '  kit sync folders step %s:\n' $step; diff <(printf '%s\n' "$y" "$(drf b)") <(printf '%s\n' "$x" "$(drf r)") | head -40; }
+    x=$(dr r "$RS" | sed 's/kit-mcp-[0-9a-f]*/kit-mcp-X/g'); y=$(gold dr b off | sed 's/kit-mcp-[0-9a-f]*/kit-mcp-X/g'); yf=$(gold drf b); all="$all$x"
+    [ "$x" = "$y" ] && [ "$(drf r)" = "$yf" ] || { er=$((er + 1)); printf '  kit sync folders step %s:\n' $step; diff <(printf '%s\n' "$y" "$yf") <(printf '%s\n' "$x" "$(drf r)") | head -40; }
     [ $step != 1 ] || grep -q 'mcp__plugin_kit-mcp-' "$DR/r/d1/.claude/settings.local.json" || { er=$((er + 1)); echo "  step 1: no deny rule for the folder's MCP plugin"; }
 done
 grep -q "沒做完\|當掉了" <<< "$all" && { er=$((er + 1)); echo "  kit-rs said 4 or crashed"; }
