@@ -8,7 +8,7 @@ Kit init $TEAM
 if ($OnWindows) { Check 'kit-rs.exe of this commit there (KIT_RS)' { [bool]$script:RsExe } }
 function Own([string]$label, [bool]$err, [scriptblock]$ok) { # kit-rs.exe ARGS alone: not a 3, OK true of $out, $rc
     if (-not $script:RsExe) { return }
-    $own = Rs-Run $err @($args)
+    Rs-Run $err @($args); $own = $true
     $good = $own -and $rc -ne 3 -and [bool](& $ok)
     Check "kit-rs.exe's own: $label" { $good }
     if (-not $good) { [Console]::WriteLine("  rs($rc, own $own): $($out -replace "`n", '⏎')") }

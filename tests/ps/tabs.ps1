@@ -12,7 +12,9 @@ W "$S/agents/hello.md" "---`nname: hello`ndescription: h`nrules: [ra]`nskills: [
 [void](New-Item -ItemType Directory -Force -Path $Wk, "$H/.codex")
 # the fake Claude writes its KIT_TAB and every argument on a line of its own
 W "$FB/fake.ps1" "[IO.File]::WriteAllText('$FB/args', ((@(`$env:KIT_TAB) + `$args) -join `"``n`"))`nexit 3`n"
-if ($OnWindows) { W "$FB/claude.cmd" "@`"$Exe`" -NoProfile -ExecutionPolicy Bypass -File `"$FB\fake.ps1`" %*`r`n" }
+# (Windows: an exe, as the real claude.exe, its arguments split by the C runtime's rules: kit-rs.exe starts it itself; a .cmd
+# through powershell -File would take the quotes out of --settings' JSON)
+if ($OnWindows) { Add-Type -OutputType ConsoleApplication -OutputAssembly "$FB\claude.exe" -TypeDefinition "public static class FakeClaude { public static int Main(string[] a) { var l = new System.Collections.Generic.List<string>(); l.Add(System.Environment.GetEnvironmentVariable(`"KIT_TAB`")); l.AddRange(a); System.IO.File.WriteAllText(@`"$FB\args`", string.Join(`"\n`", l)); return 3; } }" }
 else { W "$FB/claude" "#!/bin/sh`nexec '$Exe' -NoProfile -File '$FB/fake.ps1' `"`$@`"`n"; & chmod +x "$FB/claude" }
 Kit init $S; Kit add skill tb
 $TB = Join-Path $H '.config/agentkit/tabs'

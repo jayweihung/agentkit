@@ -49,11 +49,12 @@ if ($OnWindows) {
     Set-Home $h0
     # (#291: kit is kit-rs.exe only) none there: kit.cmd and Git Bash's kit say how to put it back, exit 1
     $ix = Join-Path $T 'inst/lib/kit-rs.exe'; Move-Item -LiteralPath $ix -Destination "$ix.away"
-    $o3 = "$(& $env:ComSpec /d /c "`"$(Join-Path $T 'inst\kit.cmd')`" version" 2>&1)"; $c3 = $LASTEXITCODE
+    $kr = $env:KIT_RS; Remove-Item env:KIT_RS -ErrorAction SilentlyContinue   # (kit.cmd and the sh kit run KIT_RS's when it is set: CI sets it)
+    $o3 = "$(& (Join-Path $T 'inst\kit.cmd') version 2>&1)"; $c3 = $LASTEXITCODE
     Check 'kit.cmd without kit-rs.exe: says to run install.ps1 again, exit 1' { $c3 -eq 1 -and $o3.Contains('少了這一版的 kit-rs.exe') -and $o3.Contains('windows\install.ps1') }
     if (Test-Path -LiteralPath $gb) { $o4 = "$(& $gb -c 'export PATH=$(cygpath -u $1):$PATH; kit version' _ (Join-Path $T 'inst') 2>&1)"; $c4 = $LASTEXITCODE
         Check 'Git Bash''s kit without kit-rs.exe: the same, exit 1' { $c4 -eq 1 -and $o4.Contains('少了這一版的 kit-rs.exe') -and $o4.Contains('install.ps1') } }
-    Move-Item -LiteralPath "$ix.away" -Destination $ix
+    $env:KIT_RS = $kr; Move-Item -LiteralPath "$ix.away" -Destination $ix
 }
 # kit 0.2 kept panel files in its own lib: a new install takes them out; a panel installed in a screen program stays
 W (Join-Path $T 'inst/lib/herdr/kit-panel/main.js') 'old'; W (Join-Path $T 'inst/lib/kit.ps1') 'old'
@@ -136,7 +137,7 @@ if ($OnWindows -and $script:RsExe) {
     Check 'self-update by kit-rs.exe: the words kit.ps1 says (not placed, why), its old kit-rs.exe kept' { (& $nv $r1) -ceq (& $nv $o1) -and (& $nv $r2) -ceq (& $nv $o2) -and -not (Get-ChildItem (Join-Path $T 'inst3/lib') -Filter 'kit-rs.new*') }
 }
 if ($null -eq $pa) { Remove-Item env:PROCESSOR_ARCHITECTURE -ErrorAction SilentlyContinue } else { $env:PROCESSOR_ARCHITECTURE = $pa }
-Check 'self-update: kit-rs whose sha256 is not SHA256SUMS'', or that does not run: not placed, why said' { $o1.Contains('kit：沒放 kit-rs（kit-rs-windows-x86_64 的 sha256 ') -and $o1.Contains(' 跟SHA256SUMS的 000000000000 不一樣）：kit 沒有它不能用') -and $o2.Contains('kit：沒放 kit-rs（kit-rs-windows-x86_64 在這台跑不起來，或說它不是這一版）：kit 沒有它不能用') -and -not (Test-Path (Join-Path $T 'inst3/lib/kit-rs.exe')) -and -not (Get-ChildItem (Join-Path $T 'inst3/lib') -Filter 'kit-rs.new*') }
+Check 'self-update: kit-rs whose sha256 is not SHA256SUMS'', or that does not run: not placed, why said' { $o1.Contains('kit：沒放 kit-rs（kit-rs-windows-x86_64 的 sha256 ') -and $o1.Contains(' 跟SHA256SUMS的 000000000000 不一樣）：kit 沒有它不能用') -and $o2.Contains('kit：沒放 kit-rs（kit-rs-windows-x86_64 在這台跑不起來，或說它不是這一版）：kit 沒有它不能用') -and -not (Get-ChildItem (Join-Path $T 'inst3/lib') -Filter 'kit-rs.new*') }   # (an older kit-rs.exe there stays: checked above)
 if ($OnWindows) {   # a kit-rs.exe cut off: kit.cmd looks at its size (install.ps1's kit-rs.size) and does not start it (cmd waited for ever on a box nobody sees)
     $il = Join-Path $T 'inst3/lib'; $sz = (ReadT "$il/kit-rs.size").Trim(); $ir = (ReadT "$il/.rev").Trim()
     [IO.File]::WriteAllBytes("$il/kit-rs.exe", [byte[]]([IO.File]::ReadAllBytes($env:ComSpec)[0..999])); W "$il/kit-rs.size" "$ir 5000`r`n"
