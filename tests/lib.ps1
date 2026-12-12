@@ -49,7 +49,8 @@ if ($env:KIT_RS -and $env:KIT_RS -cne 'off' -and -not $env:KIT_RS_CHECK -and (Te
     $rc0 = "$(& git -C $Repo rev-parse HEAD 2>$null)".Trim(); $rv0 = "$(& $env:KIT_RS --commit 2>$null)".Trim()
     if ($rc0 -and $rv0 -ceq $rc0) { $script:RsExe = $env:KIT_RS }
 }
-function Rs-Hands($a) {   # (as kit.ps1's) $n = @($a).Count; $j = @($a) -join "`t"; $a0 = if ($n -ge 1) { $a[0] } else { '' }; $a1 = if ($n -ge 2) { $a[1] } else { '' }
+# Rs-Hands: as kit.ps1's (tests/ps/win-hands.ps1 checks the four lists say the same)
+function Rs-Hands($a) { $n = @($a).Count; $j = @($a) -join "`t"; $a0 = if ($n -ge 1) { $a[0] } else { '' }; $a1 = if ($n -ge 2) { $a[1] } else { '' }
     ($a0 -ceq 'task' -and $n -ge 2 -and ($a1 -cne 'stopcheck' -or $j -ceq "task`tstopcheck`t--json")) -or $a0 -ceq 'pending' -or ($a0 -ceq 'event' -and $n -ge 2) -or
     ($a0 -ceq 'channel' -and $a1 -cin 'list', 'show', 'reply', 'set', 'join', 'leave', 'say') -or ($a0 -ceq 'office' -and $a1 -cin 'mine', 'patrol', 'say', 'report', 'metrics') -or
     $a0 -cin 'tab', 'agents', 'agent', 'check', 'push', 'describe', 'new', 'tools', 'files', 'used', 'outdated', 'statusline', 'subagent-hook', 'note', 'context' -or

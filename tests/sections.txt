@@ -12,7 +12,7 @@ tabs hook tools mcp : unix/kit:launch_args unix/kit:open_temp unix/kit:cmd_run u
 export-self : *.md docs/* LICENSE
 install hook : templates/gitea-kit-check.yaml
 install review code : unix/install.sh
-install code : windows/install.ps1
+install code win-hands : windows/install.ps1
 context : unix/kit:num_of unix/kit:after_key unix/kit:setting_window unix/kit:model_window unix/kit:model_size
     unix/kit:claude_pid unix/kit:ctx_json unix/kit:claude_limit unix/kit:cmd_statusline unix/kit:cmd_handoff_hook
     unix/kit:ctx_read unix/kit:claude_ctx unix/kit:codex_pct unix/kit:codex_ctx unix/kit:omp_window unix/kit:omp_ctx
