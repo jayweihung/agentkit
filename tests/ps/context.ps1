@@ -26,12 +26,12 @@ Kit context --pid $cp --tool claude-code --dir $P7
 Check 'context (claude): what the status line kept' { $out.Trim() -eq '{"tool": "claude", "used": 139600, "window": 400000, "pct": 35, "source": "statusline", "model": "claude-opus-5-5"}' }
 $sl = '{"model":{"id":"claude-opus-5-5","display_name":"Opus 5.5"},"context_window":{"context_window_size":400000,"current_usage":{"input_tokens":2,"cache_creation_input_tokens":1146,"cache_read_input_tokens":138452},"used_percentage":34.9}}'
 
-$o = $sl | & $Exe -NoProfile -ExecutionPolicy Bypass -File $Kit statusline 2>&1
+Rs-Run $true @('statusline') $sl; $o = $out
 Check 'statusline: a short line for Claude' { "$o".Trim() -eq 'Opus 5.5 · context 35%（139k / 400k）' }
 if (-not $OnWindows) {
     # under a "claude" process (one look at every process): the numbers kept for it
     W "$T/sl7.json" $sl; $FB8 = Join-Path $T 'fakebin8'
-    W "$FB8/claude" "#!/bin/sh`necho `$`$ > '$T/cpid7'`n'$Exe' -NoProfile -File '$Kit' statusline < '$T/sl7.json'`n"; & chmod +x "$FB8/claude"
+    W "$FB8/claude" "#!/bin/sh`necho `$`$ > '$T/cpid7'`n'$($script:RsExe)' statusline < '$T/sl7.json'`n"; & chmod +x "$FB8/claude"
     $o = & "$FB8/claude"; $cp7 = "$(ReadT "$T/cpid7")".Trim()
     Check 'statusline: under claude, the numbers kept for that process' { "$o".Trim() -eq 'Opus 5.5 · context 35%（139k / 400k）' -and (Test-Path "$H/.config/agentkit/ctx/claude-$cp7.json") }
 } elseif ($script:RsExe) {
@@ -190,7 +190,7 @@ Check 'statusLine taken out by you: said once, still out' { -not $out.Contains('
 Kit sync --force
 Check 'kit sync --force: kit''s statusLine back' { (JGet "$H/.claude/settings.json" 'statusLine.command') -match 'statusline' }
 Kit uninstall
-# ---------- kit usage: kit.ps1's own on Windows (kit.cmd does not hand it to kit-rs.exe); the same JSON as unix/kit (tests/sh/context.sh's USAGE_WANT) ----------
+# ---------- kit usage (kit-rs.exe): the same JSON as unix/kit (tests/sh/context.sh's USAGE_WANT) ----------
 # Claude's: the first line of ctx/claude-usage.json (what kit statusline kept), when it is a JSON object; Codex's: the newest rollout's last rate_limits; omp: none here
 Set-Home (Join-Path $T 'home7u')
 KitJ usage

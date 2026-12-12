@@ -6,7 +6,7 @@ mkdir -p "$HOME/.config/agentkit"; printf '# mine\nTopSecretName\n' > "$HOME/.co
 # ---------- export-self (a fake kit repo; the private word list of this HOME is still set) ----------
 FK="$T/fakekit"; EX="$T/export"; EX2="$T/export2"
 mkdir -p "$FK/unix" "$FK/windows" "$FK/rs" "$FK/.github/workflows" "$FK/tests" "$FK/docs"
-cp "$HERE/../unix/kit" "$HERE/../unix/json.awk" "$HERE/../unix/yaml.awk" "$HERE/../unix/mcp.awk" "$FK/unix/"; cp "$HERE/../windows/kit.ps1" "$FK/windows/"; cp "$HERE/../rs/Cargo.toml" "$FK/rs/"
+cp "$HERE/../unix/kit" "$HERE/../unix/json.awk" "$HERE/../unix/yaml.awk" "$HERE/../unix/mcp.awk" "$FK/unix/"; cp "$HERE/../windows/kit.cmd" "$FK/windows/"; cp "$HERE/../rs/Cargo.toml" "$FK/rs/"
 echo 0.3.0 > "$FK/VERSION"; echo "# kit" > "$FK/README.md"; echo notes > "$FK/CHANGELOG.md"; echo MIT > "$FK/LICENSE"; echo "on: push" > "$FK/.github/workflows/ci.yml"
 echo "echo test" > "$FK/tests/t.sh"; echo "* text=auto" > "$FK/.gitattributes"; echo "*.tmp" > "$FK/.gitignore"; echo guide > "$FK/docs/guide.md"
 echo repoword > "$FK/private-words.txt"
@@ -19,7 +19,7 @@ echo "not tracked" > "$FK/untracked.md"
 out=$(kx "$FK/unix/kit" export-self "$EX" --version 0.4.0+gitea.12 2>&1); rc=$?
 check "export-self succeeds, says the commit message" '[ $rc -eq 0 ] && echo "$out" | grep -q "kit 0.4.0+gitea.12"'
 check "export-self drops CHANGELOG, LICENSE, .github, private-words.txt; keeps README (the manual)" '[ -f "$EX/README.md" ] && [ ! -e "$EX/LICENSE" ] && [ ! -e "$EX/CHANGELOG.md" ] && [ ! -e "$EX/.github" ] && [ ! -e "$EX/private-words.txt" ]'
-check "export-self keeps tests, .gitattributes, .gitignore, kit" '[ -f "$EX/tests/t.sh" ] && [ -f "$EX/.gitattributes" ] && [ -f "$EX/.gitignore" ] && [ -x "$EX/unix/kit" ] && [ -f "$EX/windows/kit.ps1" ]'
+check "export-self keeps tests, .gitattributes, .gitignore, kit" '[ -f "$EX/tests/t.sh" ] && [ -f "$EX/.gitattributes" ] && [ -f "$EX/.gitignore" ] && [ -x "$EX/unix/kit" ] && [ -f "$EX/windows/kit.cmd" ]'
 # kit's own repo must export too (a GitHub host in a test or an example once stopped every company update)
 if git -C "$HERE/.." rev-parse --git-dir >/dev/null 2>&1; then
     mkdir -p "$T/exhome"; out=$(HOME="$T/exhome" "$KIT" export-self "$T/exself" 2>&1); rc=$?

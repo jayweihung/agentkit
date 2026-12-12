@@ -1,7 +1,7 @@
 ﻿. (Join-Path $PSScriptRoot "../lib.ps1")
 try {
-# run, open, place, export-self, uninstall, install-tool, install-deps (#291): kit-rs.exe's own on Windows, kit.ps1 not asked.
-# kit.cmd does not hand them over yet, so kit-rs.exe is called straight, its environment as kit.cmd sets it; what it says
+# run, open, place, export-self, uninstall, install-tool, install-deps (#291): kit-rs.exe's own on Windows.
+# kit-rs.exe is called straight, its environment as kit.cmd sets it; what it says
 # and writes checked against values written here. Windows with KIT_RS set only (fake claude, codex, npm, python, winget:
 # .cmd files in a folder put first on PATH; nothing installed, the real PATH in the registry never touched).
 if (-not ($OnWindows -and $script:RsExe)) { return }
@@ -54,9 +54,9 @@ Check 'own: open a tool not on PATH: said, exit 1' { $rc -eq 1 -and $out -match 
 
 # ---------- export-self ----------
 $FR = Join-Path $T 'fakerepo'
-W "$FR/unix/kit" "#!/bin/sh`n"; W "$FR/windows/kit.ps1" "# kit`n"; W "$FR/README.md" "hello`n"; W "$FR/LICENSE" "MIT`n"
+W "$FR/unix/kit" "#!/bin/sh`n"; W "$FR/rs/Cargo.toml" "[package]`n"; W "$FR/README.md" "hello`n"; W "$FR/LICENSE" "MIT`n"
 & git -C $FR init -q 2>$null; & git -C $FR add -A 2>$null; & git -C $FR -c user.name=t -c user.email=t@e.example commit -qm x 2>$null
-$env:KIT_RS_LIB = Join-Path $FR 'lib'   # (kit's folder: the repo is the first one above it with unix/kit and windows/kit.ps1)
+$env:KIT_RS_LIB = Join-Path $FR 'lib'   # (kit's folder: the repo is the first one above it with unix/kit and rs/Cargo.toml)
 try {
     Own export-self "$T/exp" --version 1.2.3
     Check 'own: export-self: the tracked files (no LICENSE), INSTALL.md, VERSION; said' { $rc -eq 0 -and $out -match '已匯出 5 個檔案' -and (ReadT "$T/exp/VERSION") -ceq "1.2.3`n" -and (Test-Path -LiteralPath "$T/exp/unix/kit") -and (Test-Path -LiteralPath "$T/exp/INSTALL.md") -and -not (Test-Path -LiteralPath "$T/exp/LICENSE") }

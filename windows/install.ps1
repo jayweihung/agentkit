@@ -105,7 +105,7 @@ if (-not $rsOk -and $rsC -and (Test-Path -LiteralPath $x)) { $ErrorActionPrefere
 if (-not ($rsOk -or $rsHas -or $Quiet) -and (Test-Path -LiteralPath (Join-Path $dest 'kit.cmd'))) {
     Stop-Rs "$(if ($rsWhy) { $rsWhy } else { '不知道是哪個 commit' })：沒有 kit-rs.exe，kit 不能用"
 }
-Remove-Item -LiteralPath (Join-Path $lib 'kit.ps1') -Force -ErrorAction SilentlyContinue   # (#291: kit.cmd runs kit-rs.exe only)
+# (an older kit's lib\kit.ps1 stays: hooks written by it may still name it; the next kit sync rewrites them and takes it away)
 Copy-Item -LiteralPath (Join-Path $src 'VERSION') -Destination (Join-Path $lib 'VERSION') -Force
 New-Item -ItemType Directory -Force -Path (Join-Path $lib 'templates') | Out-Null
 Copy-Item -Path (Join-Path $src 'templates\*') -Destination (Join-Path $lib 'templates') -Force

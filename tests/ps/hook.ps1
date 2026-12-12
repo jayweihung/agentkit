@@ -14,8 +14,7 @@ Check 'old kit: told only once' { -not ($o1 + $out).Contains('團隊要') }
 Team-Version '9.10.1'
 Kit list
 Check 'team version changed: list tells again (numbers, not text)' { $out.Contains('團隊要 kit 9.10.1 以上') }
-$realKit = $Kit; $Kit = Join-Path $T 'dev/windows/kit.ps1'
-W $Kit ''; Copy-Item -LiteralPath $realKit -Destination $Kit -Force
+$realKit = $Kit; $Kit = Join-Path $T 'dev/windows/kit.ps1'; W $Kit ''   # (a dev build's folder: kit-rs.exe reads it from KIT_RS_PS1)
 Team-Version '9.6.0'
 Kit sync
 Check 'dev build (no VERSION) is not told' { -not $out.Contains('團隊要') }

@@ -59,7 +59,7 @@ Check 'push --auto: an old clean change is sent' { $rc -eq 0 -and @($out -split 
 W $hk "#!/bin/sh`nsleep 12`n"; if (-not $OnWindows) { & chmod +x $hk }
 W "$DW/rules/mine.md" "Mine, from the hook.`n"; Old "$DW/rules/mine.md"; Remove-Item -Force "$PST/auto.stamp"
 $env:KIT_PUSH_AUTO = '1'
-$sw = [Diagnostics.Stopwatch]::StartNew(); $hout = ('{}' | & $Exe -NoProfile -ExecutionPolicy Bypass -File $Kit task stopcheck --hook 2>&1 | ForEach-Object { "$_" }) -join "`n"; $hrc = $LASTEXITCODE; $sw.Stop()
+$sw = [Diagnostics.Stopwatch]::StartNew(); Rs-Run $true @('task', 'stopcheck', '--hook') '{}'; $hout = $out; $hrc = $rc; $sw.Stop()
 $env:KIT_PUSH_AUTO = '0'
 $secs = $sw.Elapsed.TotalSeconds
 Check 'stop hook: kit push --auto in the background, not waited for' { $hrc -eq 0 -and -not $hout -and $secs -lt 5 }

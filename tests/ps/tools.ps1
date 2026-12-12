@@ -204,19 +204,6 @@ Kit rm skill packed
 Check 'rm skill: the copy goes, kit''s packages stay (the link only)' { -not (Test-Path $C7) -and (Test-Path "$S7/node_modules/left-pad/index.js") }
 Kit uninstall
 Check 'uninstall: kit''s packages go too' { -not (Test-Path (Join-Path $H '.config/agentkit/deps')) -and -not (Test-Path (Join-Path $H '.config/agentkit/pydeps')) }
-# a skill's hash is its own files, not what a link in it points at (PowerShell 5.1 would follow a junction)
-W "$T/hashme/a.txt" "a`n"; W "$T/linked/b.txt" "b`n"
-$h1 = (& $Exe -NoProfile -ExecutionPolicy Bypass -File $Kit __dir-hash "$T/hashme" 2>&1 | ForEach-Object { "$_" }) -join ''
-[void](New-Item -ItemType $(if ($OnWindows) { 'Junction' } else { 'SymbolicLink' }) -Path "$T/hashme/node_modules" -Target "$T/linked")
-$h2 = (& $Exe -NoProfile -ExecutionPolicy Bypass -File $Kit __dir-hash "$T/hashme" 2>&1 | ForEach-Object { "$_" }) -join ''
-W "$T/hashme/c.txt" "c`n"
-$h3 = (& $Exe -NoProfile -ExecutionPolicy Bypass -File $Kit __dir-hash "$T/hashme" 2>&1 | ForEach-Object { "$_" }) -join ''
-W "$T/hashme/.venv/.kit-copy" "x`n"; W "$T/hashme/.venv/lib.py" "x`n"
-$h2b = (& $Exe -NoProfile -ExecutionPolicy Bypass -File $Kit __dir-hash "$T/hashme" 2>&1 | ForEach-Object { "$_" }) -join ''
-Check 'skill hash: a link (junction) in it does not count, nor kit''s copy of packages (.kit-copy), its own files do' { $h1 -match '^[0-9A-F]{16}$' -and $h1 -eq $h2 -and $h3 -ne $h1 -and $h2b -eq $h3 }
-[void](New-Item -ItemType Directory -Force -Path "$T/hashme/scripts/__pycache__"); [IO.File]::WriteAllBytes("$T/hashme/scripts/__pycache__/x.cpython-314.pyc", [byte[]]@(0, 1, 2)); [IO.File]::WriteAllBytes("$T/hashme/y.pyc", [byte[]]@(0, 1, 2))
-$h4 = (& $Exe -NoProfile -ExecutionPolicy Bypass -File $Kit __dir-hash "$T/hashme" 2>&1 | ForEach-Object { "$_" }) -join ''
-Check 'skill hash: Python caches (__pycache__, .pyc) do not count' { $h4 -eq $h3 }
 $env:PATH = $savedP
 
 } catch { Stopped $_ } finally { Done }

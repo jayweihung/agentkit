@@ -78,12 +78,12 @@ Check 'status --json with approvals but no clone of them here yet: not valid, no
 Remove-Item env:AGENTKIT_CONFIG
 KitJ status
 Check 'status without --json: usage error as JSON' { $rc -ne 0 -and $out -ceq '{"error": {"code": "usage", "message": "用法：kit status --json [--fields self,approvals,pending,tasks,office,channels,sources,answered,relaunch,compact] [--lite] [--since-hash 上次的 hash] [--with patrol,mine]"}}' }
-# self: the clone kit was installed from (.repo next to kit.ps1), named after its origin
+# self: the clone kit was installed from (.repo in kit's lib folder), named after its origin
 $KL = Join-Path $T 'kitlib'; [void](New-Item -ItemType Directory -Force -Path $KL)
-Copy-Item -LiteralPath $Kit -Destination (Join-Path $KL 'kit.ps1'); Copy-Item -LiteralPath (Join-Path $Repo 'VERSION') -Destination (Join-Path $KL 'VERSION')
+Copy-Item -LiteralPath (Join-Path $Repo 'VERSION') -Destination (Join-Path $KL 'VERSION')
 W "$KL/.repo" "$TEAM`n"
 & git -C $TEAM remote add origin https://gitea.example/acme/agentkit.git
-$sj2 = (& $Exe -NoProfile -ExecutionPolicy Bypass -File (Join-Path $KL 'kit.ps1') status --json 2>$null | ForEach-Object { "$_" }) -join "`n"
+$saveKit = $Kit; $Kit = Join-Path $KL 'kit.ps1'; KitJ status --json; $sj2 = $out; $Kit = $saveKit
 Check 'status --json: self is the clone kit was installed from (name from its origin) and its commit' { $sj2.Contains("`n  `"self`": {`"name`": `"agentkit`", `"commit`": `"$teamHead`", `"approved`": null},`n") }
 Remove-Item -Recurse -Force (Join-Path $TEAM '.git'), $KL
 

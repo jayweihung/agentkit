@@ -32,7 +32,7 @@ fi
 SLOW="task12 task task4 task9 task6 task5 task11 task10 task2 task3 task7 task8 rs-write rs-office rs-gen rs-addrm rs-run dir mcp tools office place context files list-json basics versions push-direct codex-block hook"
 all() { ls "$HERE/sh" | sed -n 's/\.sh$//p'; }
 
-# the functions a diff of unix/kit or windows/kit.ps1 touches: each hunk's old lines in the old file, new lines in the
+# the functions a diff of unix/kit touches: each hunk's old lines in the old file, new lines in the
 # new one; a function is its "name() {" or "function Name" line to the next "}" at the start of a line (or that line
 # alone when its braces close there); a line in none: "" (code outside any function)
 HUNKS='
@@ -62,10 +62,10 @@ changed() {
     root=$(cd "$HERE/.." && pwd)
     if [ -z "$base" ]; then base=$(git -C "$root" merge-base HEAD master 2>/dev/null || git -C "$root" merge-base HEAD origin/master 2>/dev/null) || { echo "--changed: 找不到 master（給一個 <base>）" >&2; return 1; }; fi
     git -C "$root" rev-parse -q --verify "$base^{commit}" >/dev/null || { echo "--changed: 沒有 $base 這個 commit" >&2; return 1; }
-    # one key per changed file; per changed function in unix/kit and windows/kit.ps1 ("FILE:" for code outside one)
+    # one key per changed file; per changed function in unix/kit ("FILE:" for code outside one)
     ks=$( { git -C "$root" diff --name-only "$base" -- 2>/dev/null; git -C "$root" ls-files --others --exclude-standard 2>/dev/null; } | LC_ALL=C sort -u |
         while IFS= read -r f; do
-            if [ "$f" = unix/kit ] || [ "$f" = windows/kit.ps1 ]; then
+            if [ "$f" = unix/kit ]; then
                 git -C "$root" show "$base:$f" > "$O/old" 2>/dev/null || : > "$O/old"
                 git -C "$root" diff -U0 "$base" -- "$f" 2>/dev/null | awk -v f="$f" -v old="$O/old" -v new="$root/$f" "$HUNKS" | LC_ALL=C sort -u
             else echo "$f"; fi

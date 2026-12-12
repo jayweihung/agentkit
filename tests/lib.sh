@@ -65,12 +65,9 @@ same() { [ "$(printf '%s' "$1" | tnorm)" = "$(printf '%s' "$2" | tnorm)" ]; }
 kit() { "$KIT" "$@"; }
 JA="$HERE/../unix/json.awk"
 jget() { LC_ALL=C awk -f "$JA" -v get="$2" "$1" 2>/dev/null; }
-# kit.ps1 next to unix/kit (found now: some parts run with a PATH of fakes only)
-PWSH=$(command -v pwsh 2>/dev/null || true)
-# kit.ps1 here (Linux pwsh) compared with kit: kit.ps1's own way, not handed to a kit-rs (Windows' hand-over to kit-rs.exe is
-# tested on win-build, tests/ps/win-hands.ps1; here it would be Linux's kit-rs, in kit.ps1's env)
-export KIT_PS_RS=off
-kps() { "$PWSH" -NoProfile -File "$HERE/../windows/kit.ps1" "$@"; }
+# kit.ps1 is gone (#291: kit on Windows is kit-rs.exe, tested on win-build, tests/ps): the checks that compared it with kit
+# (if [ -n "$PWSH" ]) never run; they go with tests/sh (#368)
+PWSH=
 # capped SECS CMD... : CMD, stopped after SECS seconds (then 124)
 capped() { local s=$1 p w rc; shift; "$@" & p=$!; { sleep "$s"; kill "$p"; } >/dev/null 2>&1 & w=$!; wait "$p"; rc=$?; { kill "$w"; wait "$w"; } 2>/dev/null; [ $rc -lt 128 ] || rc=124; return $rc; }
 # the last line of a section: tests/run.sh adds these up
@@ -137,8 +134,6 @@ task_setup() {
     printf 'agent\tdev\n' > "$TK/conf/tabs/t7/tab.tsv"; printf 'agent\tqa\n' > "$TK/conf/tabs/t8/tab.tsv"
     FHC="$TK/fakehc"; printf '#!/bin/sh\ncase "$*" in *--help) echo "--ttl"; exit 0;; esac\ncase $1 in ls) cat "$(dirname "$0")/ls.json" 2>/dev/null || echo {}; exit;; esac\nprintf "%%s\\n" "$*" | sed -E "s/ [0-2][0-9]:[0-5][0-9] / /" >> "%s/log"\necho "{\\"queued\\":true}"\n' "$FHC" > "$FHC/hc"; chmod +x "$FHC/hc"; : > "$FHC/log"
     tk() { ( cd "$W" && AGENTKIT_CONFIG="$TK/conf" "$KIT" task "$@" ); }
-    # (a section that runs tp names PWSH or kps in its own file: CI picks the kit.ps1-compare sections by that word)
-    tp() { ( cd "$W" && AGENTKIT_CONFIG="$TK/conf" "$PWSH" -NoProfile -File "$HERE/../windows/kit.ps1" task "$@" ); }
     TD="$TK/conf/notes/tasks"
     CARD='["id","title","channel","state","level","agents","tabs","since","at","last","said","pages","private","asks","acts","meets","asking","shas","stuck","stuck_you","for_you","for_you_why"]'
     MEET='["m","topic","with","open","at","replies","step","members","options","conclusion"]'

@@ -3,7 +3,7 @@ try {
 # what this section needs that the old one-file run.ps1 had done before it
 Kit init $TEAM
 W "$TEAM/skills/team-build/SKILL.md" "---`nname: team-build`ndescription: b`n---`nx`n"
-# ---------- agent add|rm, here.agent (kit.ps1) ----------
+# ---------- agent add|rm, here.agent ----------
 $gBak = ReadT "$TEAM/agents/gerrit.md"
 W "$TEAM/agents/gerrit.md" "---`nname: gerrit`ndescription: Gerrit helper`nskills:`n  - gerrit-review`n`n  # the team one`n  - team-build`n`n# next`nrules: [gerrit-flow]`n---`nbody`n"
 Kit agent gerrit rm skill team-build
@@ -38,11 +38,11 @@ Remove-Item -LiteralPath (Join-Path $rund "$PID")
 Kit list --json --dir $T --pid $PID
 Check 'list --json --pid: no agent there' { $out.Contains('"user": null, "agent": null, "folder": {') }
 if (-not $OnWindows) {
-    W "$T/fakebin/claude" "#!/bin/sh`n`"`$FAKE_EXE`" -NoProfile -File `"`$FAKE_KIT`" list --json --dir `"`$PWD`" --pid `$PPID > `"`$FAKE_OUT`" 2>&1`n"
+    W "$T/fakebin/claude" "#!/bin/sh`n`"`$FAKE_EXE`" list --json --dir `"`$PWD`" --pid `$PPID > `"`$FAKE_OUT`" 2>&1`n"
     & chmod +x "$T/fakebin/claude"
-    $env:FAKE_EXE = $Exe; $env:FAKE_KIT = $Kit; $env:FAKE_OUT = "$T/fake.json"; $oldPath = $env:PATH; $env:PATH = "$T/fakebin" + [IO.Path]::PathSeparator + $env:PATH
+    $env:FAKE_EXE = $script:RsExe; $env:FAKE_OUT = "$T/fake.json"; $oldPath = $env:PATH; $env:PATH = "$T/fakebin" + [IO.Path]::PathSeparator + $env:PATH
     Kit run gerrit
-    $env:PATH = $oldPath; Remove-Item env:FAKE_EXE, env:FAKE_KIT, env:FAKE_OUT
+    $env:PATH = $oldPath; Remove-Item env:FAKE_EXE, env:FAKE_OUT
     Check 'kit run: the agent in the pane is known while it runs, the marker goes after' { $rc -eq 0 -and (ReadT "$T/fake.json").Contains('"agent": {"name": "gerrit", "source": "team",') -and @(Get-ChildItem -LiteralPath $rund).Count -eq 0 }
 }
 Kit api

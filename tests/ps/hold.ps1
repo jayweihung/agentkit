@@ -1,6 +1,6 @@
 ﻿. (Join-Path $PSScriptRoot "../lib.ps1")
 try {
-# ---------- kit hold KIND NAME [--off]: kit.ps1's own on Windows (kit.cmd does not hand it to kit-rs.exe; tests/rs-todo.txt [win-rest]) ----------
+# ---------- kit hold KIND NAME [--off] (kit-rs.exe) ----------
 # The same words and state.tsv line as unix/kit's cmd_hold (tests/sh/hold.sh), which a kit sync typed then leaves alone.
 function Held { @((ReadT "$H/.config/agentkit/state.tsv") -split "`n" | Where-Object { $_.StartsWith("held`t") }) }
 Kit hold skill gerrit-review

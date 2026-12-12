@@ -63,8 +63,7 @@ KitJ new mcp --config "$T/m9.json" --look
 Check 'mcp paste: the name is made from A-Z, a-z, 0-9 only (the Kelvin sign is not a k)' { $rc -eq 0 -and ($out | ConvertFrom-Json).name -ceq 'ube' }
 # stdin is read as UTF-8 (Windows PowerShell 5.1 would read it in the console's code page)
 $oe = $OutputEncoding; $OutputEncoding = New-Object System.Text.UTF8Encoding $false
-$dash = @(if ($PSVersionTable.PSEdition -ne 'Desktop') { '-' })   # (Windows PowerShell 5.1's -File cannot pass a lone -: --config with nothing after it reads stdin)
-$o = ("claude mcp add u8 -e NOTE=é漢 -- uvx u8-srv@2.0.0`n" | & $Exe -NoProfile -ExecutionPolicy Bypass -File $Kit new mcp --config @dash --look 2>$null | ForEach-Object { "$_" }) -join "`n"
+Rs-Run $false @('new', 'mcp', '--config', '-', '--look') "claude mcp add u8 -e NOTE=é漢 -- uvx u8-srv@2.0.0`n"; $o = $out
 $OutputEncoding = $oe
 Check 'mcp paste --config -: read as UTF-8' { ($o | ConvertFrom-Json).yaml.Contains('é漢') }
 # kit new: a failure is a failure (the error JSON only, exit not 0, nothing said to be made)

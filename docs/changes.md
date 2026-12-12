@@ -4,6 +4,14 @@
 更新：`kit self-update`，再 `kit sync`；終端機程式整個關掉重開。
 **每台跑 agent 的電腦或主機都要更新**（例如連到的 Linux），不然那台的 agent 用不到新功能。
 
+## 下一版（還沒出版）
+
+更新後要做：`kit self-update`、`kit sync`（Mac、Linux、Windows）。
+
+- **Windows 的 kit 只剩新版 kit（kit-rs.exe），舊版 kit.ps1 拿掉了（#291）**：`kit.cmd` 和 Git Bash 的 `kit` 直接跑 `lib\kit-rs.exe`；它不在、壞了或不是裝的這一版，就說要重跑 `windows\install.ps1` 裝回來，結束碼 1（不再退回 PowerShell）。`install.ps1` 不再放 `kit.ps1`，舊的會清掉；kit 已經裝著、這次又放不了 kit-rs.exe 時停下來，kit 維持原樣（`-Quiet`，也就是 `kit self-update` 跑的，照舊交給 self-update 放）。Codex、omp 的 hook 跟 Claude 一樣改叫 `kit.cmd`，下次 `kit sync` 會改寫。
+- **`kit self-update` 用要更新到的那一版自己的安裝程式（#291）**：不再用 clone 裡可能很舊的 `install.sh`／`install.ps1`。
+- **`kit export-self` 認 kit 原始碼改看 `unix/kit` 和 `rs/Cargo.toml`（#291）**：不再靠 `windows/kit.ps1`。
+
 ## 0.32.52（2026-12-12）
 
 更新後要做：`kit self-update`、`kit sync`（Mac、Linux、Windows）。

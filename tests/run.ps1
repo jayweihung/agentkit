@@ -1,11 +1,11 @@
-﻿# End-to-end tests for the Windows kit (kit.ps1), in sections (tests/ps/<section>.ps1). Each section runs in a
+﻿# End-to-end tests for the Windows kit (kit-rs.exe, KIT_RS; #291: no kit.ps1 any more), in sections (tests/ps/<section>.ps1). Each section runs in a
 # throwaway home folder of its own, so your real ~/.claude is never touched and several sections run at once.
 #   powershell -NoProfile -ExecutionPolicy Bypass -File tests\run.ps1                 every section (-Jobs N: N at once; the default: one per core)
 #   ... tests\run.ps1 <section>...       only those (-List: the sections)
 #   ... tests\run.ps1 -Changed [<base>]  the sections that test what changed since <base> (default: where this branch
 #                                        left master), uncommitted changes too; tests/sections.txt says which (-List too: only says
 #                                        them and why, nothing run)
-# The last line is always "kit.ps1: N passed, M failed". Works with Windows PowerShell 5.1 and PowerShell 7 (also on macOS/Linux).
+# The last line is always "kit.ps1: N passed, M failed" (the name kept: CI reads that line). Works with Windows PowerShell 5.1 and PowerShell 7 (also on macOS/Linux).
 [CmdletBinding(PositionalBinding = $false)]
 param([Parameter(ValueFromRemainingArguments = $true)][string[]]$Names = @(), [int]$Jobs = 0, [switch]$List, [switch]$Changed)
 $ErrorActionPreference = 'Stop'
@@ -42,7 +42,7 @@ function Changed-Sections([string]$base) {
     $keys = New-Object System.Collections.Generic.List[string]
     $files = @(GitOut diff --name-only $base --) + @(GitOut ls-files --others --exclude-standard) | Where-Object { $_ } | Sort-Object -Unique
     foreach ($f in $files) {
-        if ($f -ne 'unix/kit' -and $f -ne 'windows/kit.ps1') { $keys.Add($f); continue }
+        if ($f -ne 'unix/kit') { $keys.Add($f); continue }
         $old = @(); try { $old = @(GitOut show "${base}:$f") } catch { }
         $new = @(); $p = Join-Path $Root $f; if (Test-Path -LiteralPath $p) { $new = @([IO.File]::ReadAllText($p).Replace("`r", '') -split "`n") }
         $fo = Regions $old; $fnw = Regions $new
@@ -73,8 +73,6 @@ function Changed-Sections([string]$base) {
             $hit = $true; foreach ($s in $m[1]) { if ($All -contains $s -and -not $pick.Contains($s)) { $pick[$s] = $k } }
         }
         if (-not $hit -and -not $every) { $every = "$k (not in tests/sections.txt)" }
-        # a function of kit.ps1: the sections that run kit.ps1 against kit-rs.exe too
-        if ($k.StartsWith('windows/kit.ps1:')) { foreach ($s in 'win-same', 'win-same-a', 'win-same-c', 'win-sync', 'win-hands') { if ($All -contains $s -and -not $pick.Contains($s)) { $pick[$s] = $k } } }
     }
     if ($every) { [Console]::WriteLine("every section: $every"); return $All }
     foreach ($m in $map) { if ($m[0] -eq 'always') { foreach ($s in $m[1]) { if ($All -contains $s -and -not $pick.Contains($s)) { $pick[$s] = 'every change' } } } }

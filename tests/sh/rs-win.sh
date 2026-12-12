@@ -10,10 +10,6 @@ elif command -v cargo >/dev/null 2>&1; then
     RS="$RSD/target/release/kit-rs"
 else echo "kit-rs: no cargo here: skipped"; finish; exit; fi
 unset KIT_RS
-# kit-rs's own KIT_API (kit-rs.exe has no unix/kit beside it): the same as kit.ps1's
-ra=$(sed -n 's/^pub const KIT_API: &str = "\(.*\)";$/\1/p' "$RSD/src/tabs.rs")
-pa=$(sed -n "s/^.script:KitApi = '\([0-9.]*\)'.*/\1/p" "$HERE/../windows/kit.ps1")   # (its CR LF too)
-check "rs/src/tabs.rs's KIT_API and kit.ps1's the same" '[ -n "$ra" ] && [ "$ra" = "$pa" ]'
 # ---------- kit new mcp --config without awk (kit-rs.exe: mcp.rs's paste, kit-rs mcp-paste) gives unix/mcp.awk's lines ----------
 # made-up pastes (json: kit-rs json-awk's leaves; cmd; toml), names and pins, half of them well formed; each against awk
 MA="$HERE/../unix/mcp.awk"; MP="$T/paste"; mkdir -p "$MP"; RANDOM=4242; pn=0; pd=0; py=0; px=0; pw=0

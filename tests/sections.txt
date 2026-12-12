@@ -1,86 +1,20 @@
 # Which test sections cover which change: tests/run.sh --changed and tests/run.ps1 -Changed read this (each suite runs
-# the sections of these names it has). A changed file, or a changed function of windows/kit.ps1, that no
+# the sections of these names it has). A changed file, or a changed function of unix/kit, that no
 # line here names runs every section, so only what is used by one family of commands alone is listed (helpers shared
 # with kit sync and the rest are not: a change there runs everything).
 #   <sections> : <files, or FILE:FUNCTION; * and ? match anything>   (a line starting with a space goes on)
 #   "-" for no section; "always" for every change
 export-self code : always
-tabs hook tools mcp rs-run : windows/kit.ps1:New-Launch windows/kit.ps1:Launch-* windows/kit.ps1:Open-Temp windows/kit.ps1:Cmd-Run windows/kit.ps1:Cmd-Open
-    windows/kit.ps1:Tab-* windows/kit.ps1:Cmd-Tab tests/sh/tabs.sh
+tabs hook tools mcp rs-run : tests/sh/tabs.sh
 - : tests/json_test.sh
 export-self : *.md docs/* LICENSE
 install hook : templates/gitea-kit-check.yaml
 install review code rs-sec : unix/install.sh
-install code win-hands : windows/install.ps1
-context : windows/kit.ps1:Num-Of windows/kit.ps1:After-Key windows/kit.ps1:Sum-Of
-    windows/kit.ps1:Setting-Window windows/kit.ps1:Model-Window windows/kit.ps1:Model-Size windows/kit.ps1:Claude-Pid
-    windows/kit.ps1:Ctx-Json windows/kit.ps1:Claude-Limit windows/kit.ps1:Ctx-Pct windows/kit.ps1:Cmd-Statusline
-    windows/kit.ps1:Cmd-HandoffHook windows/kit.ps1:Claude-Scan windows/kit.ps1:Claude-Ctx windows/kit.ps1:Codex-Pct
-    windows/kit.ps1:Codex-Last windows/kit.ps1:Codex-Limit windows/kit.ps1:Codex-Ctx windows/kit.ps1:Omp-Window
-    windows/kit.ps1:Omp-Scan windows/kit.ps1:Omp-Ctx windows/kit.ps1:Codex-Usage windows/kit.ps1:Omp-UsageParse
-    windows/kit.ps1:Omp-UsageRefresh windows/kit.ps1:Cmd-Usage windows/kit.ps1:Cmd-Context windows/kit.ps1:Dict-Add
-    windows/kit.ps1:Dict-Keys windows/kit.ps1:Ctx-Rnd windows/kit.ps1:Ctx-Num windows/kit.ps1:Ctx-Val
-    windows/kit.ps1:Ctx-Imgs windows/kit.ps1:Ctx-Wt windows/kit.ps1:Ctx-Short windows/kit.ps1:Ctx-Head
-    windows/kit.ps1:Ctx-Head80 windows/kit.ps1:Ctx-Parts windows/kit.ps1:Ctx-Up windows/kit.ps1:Ctx-Files
-    windows/kit.ps1:Ctx-Stream windows/kit.ps1:Ctx-LastCompact windows/kit.ps1:Ctx-Q windows/kit.ps1:Ctx-B
-    windows/kit.ps1:Ctx-Nul windows/kit.ps1:Ctx-Name windows/kit.ps1:Ctx-Less windows/kit.ps1:Ctx-Before
-    windows/kit.ps1:Ctx-Items windows/kit.ps1:Ctx-Assemble windows/kit.ps1:Row-H windows/kit.ps1:Rows-Add
-    windows/kit.ps1:Claude-Bin windows/kit.ps1:Claude-ProbeStart windows/kit.ps1:Claude-ProbeEnd
-    windows/kit.ps1:Claude-ProbeRows windows/kit.ps1:Ctx-V windows/kit.ps1:Ctx-Top windows/kit.ps1:Claude-Content
-    windows/kit.ps1:Claude-MsgScan windows/kit.ps1:Claude-MsgRows windows/kit.ps1:Claude-Detail
-    windows/kit.ps1:Ctx-Int windows/kit.ps1:Codex-InstrFiles windows/kit.ps1:Codex-Reset windows/kit.ps1:Codex-Tools
-    windows/kit.ps1:Codex-Skills windows/kit.ps1:Codex-List windows/kit.ps1:Codex-Scan windows/kit.ps1:Codex-Detail
-    windows/kit.ps1:Omp-InstrFiles windows/kit.ps1:Omp-SkillFiles windows/kit.ps1:Omp-Num windows/kit.ps1:Omp-MsgText
-    windows/kit.ps1:Omp-DetailScan windows/kit.ps1:Omp-Detail windows/kit.ps1:Ctx-Rows windows/kit.ps1:Ctx-Detail
-files : windows/kit.ps1:Files-Git windows/kit.ps1:Files-Abs windows/kit.ps1:Files-Pick windows/kit.ps1:Files-Turns
-    windows/kit.ps1:Used-Plugin windows/kit.ps1:Cmd-Used windows/kit.ps1:Cmd-Files
-note context : windows/kit.ps1:Agent-Pid windows/kit.ps1:Note-Read windows/kit.ps1:Codex-ThreadOf windows/kit.ps1:Note-Find
-    windows/kit.ps1:Note-Json windows/kit.ps1:Note-Ago windows/kit.ps1:Cmd-Note windows/kit.ps1:Pend-Prune
-    windows/kit.ps1:Cmd-Pending
-note task task2 task3 task4 task5 task6 task7 task8 task9 task10 task11 task12 : windows/kit.ps1:Dec-* windows/kit.ps1:Cmd-Decisions
-collect plugins rs-col : windows/kit.ps1:Outdated-Ok windows/kit.ps1:Commit-Day windows/kit.ps1:Collect-Dates
-    windows/kit.ps1:Url-Id windows/kit.ps1:Collect-Allowed windows/kit.ps1:Is-Maintainer
-    windows/kit.ps1:Check-Maintainer windows/kit.ps1:License-Kind windows/kit.ps1:Lock-Rows windows/kit.ps1:Lock-Get
-    windows/kit.ps1:Lock-Set windows/kit.ps1:Skill-Dirs windows/kit.ps1:Collect-License windows/kit.ps1:Collect-Scan
-    windows/kit.ps1:Remote-Sha windows/kit.ps1:Collect-Cached windows/kit.ps1:Collect-Keep windows/kit.ps1:Web-Repo
-    windows/kit.ps1:Cmd-Collect windows/kit.ps1:Collect-Plugin windows/kit.ps1:Outdated-Json
-    windows/kit.ps1:Cmd-Outdated
-uninstall install only-kit kit-mcp plugins codex context crlf dir place review tools rs-uni win-own win-hands win-sync : rs/src/uninstall.rs
-export-self rs-sec : windows/kit.ps1:Kit-Repo windows/kit.ps1:Export-Skip windows/kit.ps1:Install-Md windows/kit.ps1:Mask-Path
-    windows/kit.ps1:Cmd-ExportSelf
-push push-direct push-auto review rs-push : windows/kit.ps1:Push-Urls windows/kit.ps1:Check-PushUrls windows/kit.ps1:Url-Path
-    windows/kit.ps1:Push-Items windows/kit.ps1:Git-AddCommit windows/kit.ps1:Author-Check windows/kit.ps1:Rev-Count
-    windows/kit.ps1:Push-Direct windows/kit.ps1:Push-Json windows/kit.ps1:Cmd-Push
-push-auto rs-push : windows/kit.ps1:Push-St windows/kit.ps1:Push-Beat windows/kit.ps1:Push-Live windows/kit.ps1:Push-Status
-    windows/kit.ps1:Push-Auto windows/kit.ps1:Push-AutoBg
-list-json : windows/kit.ps1:Item-Src windows/kit.ps1:Has-Cjk
-    windows/kit.ps1:Cmd-Describe
-agents api : windows/kit.ps1:Git-State windows/kit.ps1:Agent-Body windows/kit.ps1:Cmd-Agents windows/kit.ps1:Fm-SetList
-    windows/kit.ps1:Cmd-Agent
-tools mcp rs-tool : windows/kit.ps1:Mcp-Install windows/kit.ps1:Tool-Cmd windows/kit.ps1:Cmd-Tools windows/kit.ps1:Cmd-InstallTool
-    windows/kit.ps1:Remove-Store windows/kit.ps1:Install-Npm windows/kit.ps1:Pip-Back windows/kit.ps1:Install-Pip
-    windows/kit.ps1:Link-Copies windows/kit.ps1:Cmd-InstallDeps
-authoring mcp push push-direct rs-upd : windows/kit.ps1:State-From-Old windows/kit.ps1:Ver-Top windows/kit.ps1:Mcp-Latest windows/kit.ps1:Mcp-PasteErr
-    windows/kit.ps1:Mcp-NewConfig windows/kit.ps1:File-Hash windows/kit.ps1:Item-Hash windows/kit.ps1:Stage-From
-    windows/kit.ps1:Put-Item windows/kit.ps1:Skeleton windows/kit.ps1:Parse-ItemArgs windows/kit.ps1:Guess-Kind
-    windows/kit.ps1:Cmd-New windows/kit.ps1:Cmd-DiffUpdate
-authoring agents push push-direct review mcp : windows/kit.ps1:Cmd-Check
-place : windows/kit.ps1:Dir-Unplace
-hook place : windows/kit.ps1:Codex-GuardSays
-    windows/kit.ps1:Cmd-CodexGuard
-install hook rs-sec : windows/kit.ps1:Cmd-SelfUpdate
-install signed rs-sec : windows/kit.ps1:Cmd-CiTemplate
-hold dry-run : windows/kit.ps1:Is-Held windows/kit.ps1:Cmd-Hold
-    windows/kit.ps1:Cmd-SyncOnly
-tell : windows/kit.ps1:Tell-Ver windows/kit.ps1:Tell-Send
-    windows/kit.ps1:Tell-Norm windows/kit.ps1:Tell-Need windows/kit.ps1:Tell-After windows/kit.ps1:Tool-TitleOf
-unsent : windows/kit.ps1:Unsent-Step
-open : windows/kit.ps1:Open-* windows/kit.ps1:Cmd-AgentsOpen
-task task2 task3 task4 task5 task6 task7 task8 task9 task10 task11 task12 office mech : windows/kit.ps1:Task-* windows/kit.ps1:Cmd-Task windows/kit.ps1:Chan-* windows/kit.ps1:Cmd-Channel windows/kit.ps1:Wait-*
-    windows/kit.ps1:Event-* windows/kit.ps1:Cmd-Event
-office : windows/kit.ps1:Office-* windows/kit.ps1:Cmd-Office
-ask-then task task2 task3 task4 task5 task6 task7 task8 task9 task10 task11 task12 : windows/kit.ps1:Said-Nudge
-rs rs-write rs-office rs-push rs-src rs-sec rs-uni rs-tool rs-col rs-upd rs-gen rs-addrm rs-run rs-notab level task task2 task3 task4 task5 task6 task7 task8 task9 task10 task11 task12 mech list-json api win-same-d2b : rs/* tests/sh/rs.sh tests/sh/rs-write.sh tests/sh/rs-push.sh tests/sh/rs-src.sh tests/sh/rs-sec.sh tests/sh/rs-gold.txt tests/sh/rs-write-gold.txt
+install code : windows/install.ps1
+uninstall install only-kit kit-mcp plugins codex context crlf dir place review tools rs-uni win-own : rs/src/uninstall.rs
+rs rs-write rs-office rs-push rs-src rs-sec rs-uni rs-tool rs-col rs-upd rs-gen rs-addrm rs-run rs-notab level task task2 task3 task4 task5 task6 task7 task8 task9 task10 task11 task12 mech list-json api win-same-d2b : rs/*
+    tests/sh/rs.sh tests/sh/rs-write.sh tests/sh/rs-push.sh tests/sh/rs-src.sh tests/sh/rs-sec.sh tests/sh/rs-gold.txt
+    tests/sh/rs-write-gold.txt
 rs-hooks : tests/sh/rs-hooks-gold.txt
 rs : tests/gold/rs/*
 rs-push : tests/gold/rs-push/*
@@ -95,13 +29,13 @@ rs-gen : tests/gold/rs-gen/*
 rs-run : tests/gold/rs-run/*
 # A file of rs/ no other module uses (only main.rs hands its command over; tests/sh/frozen.sh checks that): its own sections. On
 # Windows every other file of rs/ runs every section (run.ps1 passes rs/* over: kit-rs.exe does all of kit there)
-hold sync-why rs-sec win-same-a : rs/src/hold.rs
-note context codex task task2 hook win-same win-same-a : rs/src/note.rs
-install hook signed versions rs-sec win-hands win-same-d2b : rs/src/self_up.rs
-export-self rs-sec win-own win-hands : rs/src/export_self.rs
-authoring push push-direct push-auto collect rs-upd win-same-d win-same-d2b win-sync : rs/src/diff_up.rs
-office mech level win-same-c win-same-d2b : rs/src/task_w/office_w.rs
-signed plugins codex hook export-self rs-sec win-own win-same-a win-hands : rs/src/approve.rs
-export-self hook install list-json versions signed api frozen mech rs rs-sec rs-tool win-own win-hands win-same-d win-same-d2b : VERSION
+hold sync-why rs-sec : rs/src/hold.rs
+note context codex task task2 hook : rs/src/note.rs
+install hook signed versions rs-sec win-same-d2b : rs/src/self_up.rs
+export-self rs-sec win-own : rs/src/export_self.rs
+authoring push push-direct push-auto collect rs-upd win-same-d win-same-d2b : rs/src/diff_up.rs
+office mech level win-same-d2b : rs/src/task_w/office_w.rs
+signed plugins codex hook export-self rs-sec win-own : rs/src/approve.rs
+export-self hook install list-json versions signed api frozen mech rs rs-sec rs-tool win-own win-same-d win-same-d2b : VERSION
 rs : tests/rs-todo.txt
 frozen : tests/bash-frozen.txt

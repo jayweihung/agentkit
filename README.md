@@ -345,7 +345,7 @@ Claude 撞到方案的用量上限停下來（「You've hit your 5-hour limit ·
 
     kit context --pid <pid> [--tool claude|codex|omp] [--dir 資料夾] --detail [--fresh]
 
-像 Claude Code 的 `/context`，印出一行 JSON（`kit.ps1` 印的一模一樣），給畫面程式顯示細項用。
+像 Claude Code 的 `/context`，印出一行 JSON（Windows 印的一模一樣），給畫面程式顯示細項用。
 
 - 上面那幾個欄位（`used` 是即時的總數），加上 `at`（什麼時候問的）、`exact`（分類是不是工具自己算的）、`session`、`compact_at`（自動壓縮的點）、`commands`（這個工具的壓縮、清空指令：Claude `/compact`（可帶文字）、`/clear`；Codex `/compact`（不帶文字）、`/new`；omp `/compact`（可帶文字）、`/new`）、`note`、`error`。
 - `categories`：各分類（系統提示、系統工具、MCP 工具、記憶檔／指示檔、Skills、對話訊息、壓縮後的摘要……），每個有 `tokens`、`kind`（`used`；`deferred` 延後載入，不佔空間；`buffer` 自動壓縮保留區；`free` 可用空間）、`est`（是不是估算）。
@@ -506,7 +506,7 @@ agent 停下來等你點頭（例如要你同意才能裝、才能上線）時�
 - 站長驗收通過就收卡（0.32.39 起，#259）：`kit pending answer <題名> 通過`（App、手機、24 小時沒人按照預設答的也算），題目是「驗收」開頭、掛在某張卡上（`--task N`）、那張還沒做完：卡上還沒做完、不是站長的行動（站長的：沒有 agent、沒有格子寫的，或給 `jay` 的）搬到新開的卡「#N 的後續：<原標題前 30 字>」：同頻道、接卡的人一樣接（格子的 `tab.tsv` 換到新卡）、每項同樣的內容、同一個人、同樣的 `--wait`（還沒到的）、`--after` 照新編號；新卡 `new` 那行記成第一個行動的人，`for_you` 是 `none`。原卡寫一句「站長驗收通過，這張收了；還沒做完的 K 項搬到 #M」，照 `kit task done N "站長驗收通過" --proof "站長驗收通過：<題名>（#N 的驗收題）" --all` 收掉；每個被搬的人收到「[#頻道 #M] 站長驗收通過 #N，那張收了；你還沒做完的行動搬到 #M（#2→#1…）」。沒有還沒做完的行動就直接收卡。答「要改」不動。
 - 說「等 <格> 審」就派給它（0.32.35 起，#257）：`kit task say`（`reply`、`fyi`）的話裡有「等 <格> 審」「等 <格> 回」「請 <格> …」「給 <格> 審」，那一格 kit 找得到（格子、`<機器>/<格>`、agent 或角色名稱），不是說話的這一格，卡上也沒有它還沒做完的行動：自動加一個 `--agent <格>` 的行動，內容是那句話（最多 300 bytes），印「（已補給 <格> 的行動 #k）」；`--json` 最後多 `auto_act`（`{"agent": "<格>", "k": k}`，沒加是 `null`）。等的格（`--wait ask:<格>`）在卡上說過話：卡的 `stuck` 寫「<格> 21:12 回了：<前 40 個字>」，卡住從那時算起；那一格自己的行動標做完，等它的行動算到了（像 `kit event ask <格> answered`，這張卡）。
 - 你在卡上說的話（0.31.9 起；在 Herdr 的辦公室打的，agent、格子都空，不是 `notice`、不是「巡邏：」開頭）一定有人接：送給接這張的人（第一個接的 agent，沒有 agent 就是那一格），沒人接就送主管（`boss=`）；`--to` 給了就送它。補充記成送給誰，送的話是 `[#頻道 #編號] 站長問：<那句話>（回：kit task say <編號> --kind reply '…'）`（給別台的格子時是 `kit task say <編號> --on <這台> …`，見下面「任務卡在別台」）。印「記在任務 #N 了，送給 X 了，等 X 回」（沒送到：「沒送到 X（它沒有格子｜hc 沒收）」）；`--json` 的 `asked` 是 X（不是你說的是 `null`）。之後 agent 或格子在卡上說一句（`reply`、`fyi`；「巡邏：」開頭的不算）就算回了：卡片的 `asking` 是還沒回的最早那句 `{"at": <說的時間>, "to": "X"}`（都回了是 `null`），`thread` 裡你說的那幾行多 `answered`（`true`／`false`）。過了 10 分鐘還沒回，`kit office patrol` 會追（`why` 是 `user`）。
-- Windows PowerShell 5.1（和 7.3 以前的 pwsh）把參數裡的 `"` 原樣交給 hc，話會被切斷；0.31.9 起 kit.ps1 送 hc 前先把 `"` 跳脫，話裡有 `"` 也整句送到。
+- Windows PowerShell 5.1（和 7.3 以前的 pwsh）把參數裡的 `"` 原樣交給 hc，話會被切斷；0.31.9 起 kit 送 hc 前先把 `"` 跳脫，話裡有 `"` 也整句送到。
 - 文字一行（換行、tab 換成空白），最多 300 bytes，太長錯誤代碼 `too-long`。編號只能是數字（不然 `usage`），沒有這一張：`not_found`。
 - `--private`：`kit status --json` 裡標題換成「（私人）」、不給 `last`、`said`、`acts` 是 `[]`（`kit task list`、`show` 照樣看得到）。
 - 行動（0.25.0 起）：A 的行動等 B 的行動，B 做完自動叫醒 A。`act <編號> "行動"` 記一個行動，印出它的編號（每張任務從 1 開始，照記的順序）；`--agent`：誰要做（沒給就是記的那一格和它的 agent）；`--after K`：等行動 #K 做完（可以給好幾次，要全部做完才輪到它；只能等已經有的行動，不能等自己）。`act <編號> <K> done`：記下 #K 做完了，等它、而且其他要等的也都做完了的每個行動：記一行 `notice`（「叫醒 誰 做行動 #J：…」），再用 `hc send --queue` 送給那一格 `[#頻道 #編號] 輪到你了：<行動>（等的 #K 做完了）`。送給哪一格：沒給 `--agent` 的是記它的那一格；有的是那個 agent 接這張的格子，不然它綁的格子（跟 `say --to` 一樣）；都沒有就不送（`sent` 是 `false`，`notice` 照樣記）。做完的是卡上最後一項時（0.32.14 起），再告訴接這張卡的每一格「行動都做完了：照卡上的驗證驗過就 `kit task done`，還有事就加下一項」（標的就是接卡的那格：直接印）。`--agent` 指到只有 shell、沒有 agent 在跑的格：`usage`。已經做完的再說一次：錯誤代碼 `exists`；沒有那個行動：`not_found`；編號不是數字、等自己、agent 名稱不對：`usage`；`--agent`（和 `new`、`say` 的 `--to`）寫成只有格子編號（像 `t2`），這台沒有這一格、hc 也叫不到：`usage`，連得上的別台有同名的格會提示「是不是 home/t2？」（0.32.2 起；別台的格子寫 `機器/格子`；agent 和角色名稱照收；沒有 hc 照收）；行動文字跟 `say` 一樣一行、最多 300 bytes。`--json`：記行動印 `{"id": 3, "k": 2}`；做完印 `{"id": 3, "k": 1, "woken": [{"k": 2, "agent": "qa", "tab": "t8", "sent": true}]}`（`agent`、`tab` 沒有是 `null`）。`kit task show` 也列出行動。0.32.14 起：記新行動時，這張卡已經有一樣的行動還沒做完（去掉空白和標點後文字一樣），提醒「行動 #k 已經有了（誰的）」，照樣記下；`act <編號> <K> 字…`（K 是已經有的行動，後面不是 `done`／`--wait`／`--agent`）是 `usage`，不再把「K 字…」當成新行動（真的要，整句加引號）。`kit task done` 時卡上還有沒做完的行動（自己的也算）就擋下（`usage`，列出每個：編號、文字、誰的、等什麼），加 `--all` 才整張關：沒做完的行動留在卡上沒標做完，但卡關了就不再叫醒、不再列進 `stopcheck` 和巡邏，done 印出跟著關掉的有哪些。
@@ -579,7 +579,7 @@ agent 停下來等你點頭（例如要你同意才能裝、才能上線）時�
 
 巡邏找根因（0.32.14 起）：同一個頻道有 3 張以上的卡卡住超過 4 小時（等站長答的不算），`kit office patrol` 開一張「根因：…」的卡，派一個行動給主管、叫醒它，要找共同原因、改成機制，不是一張張催。一個頻道一張，卡沒做完不再開，做完 12 小時內也不再開（`notes/tasks/rca.tsv`）。沒人接的卡（0.32.14 起）：還沒做完、沒有任何格接著（沒人 take，或接了又放）、開了 4 小時以上（`KIT_TAKE_AGE` 秒），巡邏記成主管接，用 hc 告訴它派給該做的格或收掉。 停著的格（0.32.14 起，#185）：某格停著（hc 狀態 done／idle）超過 30 分鐘（`KIT_HELD_IDLE` 秒，預設 1800），卡上還有派給它、沒在等東西的行動，巡邏用 hc 叫它（最多列 5 項：做完標 done、不做用 drop 收、要等掛 --wait），一小時最多一次；叫兩次還沒動就告訴主管改派或收卡（`notes/tasks/held.tsv`；巡邏 JSON 的種類 `held`）。
 
-`kit office mine`（0.32.14 起，api 1.60）：「找我的」，要你（站長）看的事一份清單，Kit 面板和手機用同一支。放卡片那台算；別台（`office.conf` 有 `tasks=`）轉過去跑，kit.ps1 只轉送。`--json` 印 `{"items": [...], "counts": {...}, "channels": [...]}`：
+`kit office mine`（0.32.14 起，api 1.60）：「找我的」，要你（站長）看的事一份清單，Kit 面板和手機用同一支。放卡片那台算；別台（`office.conf` 有 `tasks=`）轉過去跑。`--json` 印 `{"items": [...], "counts": {...}, "channels": [...]}`：
 
 - `items` 依序：`ask`（等你答：`kit pending` 有選項的題）、`turn`（要你做：沒有選項、要你在某格說一句 `say`／`in`、或要簽章 `sign`）、`reply`（回你：你在 App 或手機答了某張卡的題之後，別格在那張卡上的回話，一張卡留最新的；一天內）、`ci`（某個 repo 最新跑完的是紅的，一天內；`step` 是紅在哪一步，從 CI 的說明取）、`stuck`（巡邏卡住的卡，同一張卡只一則，`n` 是幾條、`at` 是最久那條）。每則有 `id`、`kind`、`card`、`title`（卡名）、`channel`、`text`（人話）、`who`、`at`（Unix 毫秒）；題目多了 `say`、`in`、`sign`、`default`、`due`（時間到照預設答，沒有是 `null`）、`choices`；`ci` 多 `repo`。
 - `counts`：`ask` 的 `n`、`oldest`；`turn` 的 `n`、`overdue`（掛超過一天）、`oldest`；`stuck` 的 `n`、`oldest`、`card`（最久那張）；`red` 的 `n`、`step`（最新那個紅的哪一步）；`reply` 的 `n`。
@@ -756,7 +756,7 @@ kit 不附任何畫面程式，那些程式的裝法看它們自己的說明。
     }
 
 - `sources[].push`：`pr`（送出要開 PR）或 `direct`（直接推）。`sources[].changed`：`kit push --to <name>` 會送的檔案（相對來源資料夾，`/` 分隔；改過的 rule、skill、mcp、agent、外掛、`third_party.lock`、`descriptions-zh.txt`，加上只改了 `collect_sources` 的 `kit.yaml`）；沒有就是 `[]`，不是 git repo 也是 `[]`。`sources[].dirty_since`（1.20 起）：`changed` 不是 `[]` 時，kit 第一次看到它有東西要送的時間（1970 起的毫秒，記在 `~/.config/agentkit/unsent.tsv`，下次照樣是同一個值）；送完（`changed` 變回 `[]`）是 `null`，kit 也忘掉它。同一次 `kit list --json` 也提醒：有改動 30 分鐘還沒送出、2 小時內沒提醒過，就在 Herdr 寫一份提醒（`hc doc set notice/kit-unsent`：`{"id": "<來源>:<dirty_since>", "title": "Kit 來源還沒送出", "body": "<來源> 有改動 N 分鐘還沒送出：其他機器拿不到（kit push --to <來源>）"}`）；這台的 hc 沒有 `doc`（舊的 Herdr core）或沒有 hc 就不提醒，下次再試。
-- `claude_mcp`（1.15 起）：一定有。這個帳號的 Claude 怎麼拿到 kit 的 MCP：`"plugin"`（kit 的外掛 `kit-mcp`：改了打 `/reload-plugins` 就生效）或 `"config"`（寫在 `~/.claude.json`：沒裝 Claude、Claude 太舊、或裝外掛失敗；改了要重開 Claude）。畫面程式照它選 reload 還是重開。Windows 的 kit（kit.ps1）還沒做 `kit-mcp`，一律是 `"config"`。
+- `claude_mcp`（1.15 起）：一定有。這個帳號的 Claude 怎麼拿到 kit 的 MCP：`"plugin"`（kit 的外掛 `kit-mcp`：改了打 `/reload-plugins` 就生效）或 `"config"`（寫在 `~/.claude.json`：沒裝 Claude、Claude 太舊、或裝外掛失敗；改了要重開 Claude）。畫面程式照它選 reload 還是重開。Windows 的 kit 還沒做 `kit-mcp`，一律是 `"config"`。
 - `items[].kind`：`rule`、`skill`、`mcp`、`agent`、`plugin`（1.9 起）。`description`：skill、agent 是 frontmatter 的、mcp 是 yaml 的 `description:`、外掛是 `plugin.json` 的、規則是檔案第一行 `# ` 標題（1.9 起）。`description_zh`（1.9 起）：有人用 `kit describe` 寫了這個說明的中文版才有，畫面程式優先顯示它（見「中文說明」）。`status`：`required`（團隊必備）、`used`、`unused`、`agent`。`new`：還沒在 `kit list` 看過。`changed`：`kit push` 會送它（skill：它資料夾裡任何一個檔案）。
 - `needs` 只有 skill、mcp 和外掛有（外掛的是它的 hook 要跑的程式），`packages` 只有 skill 和 mcp 有。skill 的 `packages` 沒有要裝的就不出現，見「skill 需要的程式」。
 - 外掛（1.11 起）一定有 `"parts": {"skills": ["…"], "commands": ["…"], "agents": ["…"], "mcp": ["…"], "hooks": true}`：裡面帶了什麼（`skills/<名字>/SKILL.md`、`commands/*.md`、`agents/*.md`、`.mcp.json` 的 `mcpServers`、`hooks/*.json` 或 `plugin.json` 的 `hooks`），名字照 C 語系排序；畫面程式寫成一行「裡面有：…」。
@@ -799,7 +799,7 @@ kit 不附任何畫面程式，那些程式的裝法看它們自己的說明。
 - `tool`：`claude`、`codex`、`omp`。照 `hc ls` 的順序。
 - `waiting`：在等你就有，不然是 `null`。`since`：從什麼時候（1970 起的毫秒）；`hot`：等了 10 分鐘以上（畫面標紅）；`why`：一行字說等什麼。算法：`blocked`（畫面上在問你、要你允許）10 分鐘以上（`why`：「在等你允許或回答它（畫面上的提問）」）；`done` 而且自己沒有背景 shell 在跑、最後一句在問你（從它停下來算）；`idle`（你看過了）但最後一句在問你、你還沒回（從它說那句話算）；這個終端的 agent 記了 `kit pending`（`why` 是那一筆的字，`since` 是記的時間）。「在問你」：有問號，或「跟我說」「告訴我」「回我」「要不要」「你決定」「你選」「請確認」、句尾「嗎」，但「之後再跟我說」「有需要隨時告訴我」「機器到了跟我說」這種不算。最後一句：Claude Code 是 nvim-jay 的回覆 hook 寫的 `~/.cache/nvim-jay/said/<終端>`；omp、Codex 從它們自己的對話檔（omp 的 session、Codex 的 rollout）讀最後的回覆，取最後一行在問的，沒有就取最後一行。
 - `busy`：只有 `done` 的才有（其他是 `null`）：它最新的背景 shell 在跑什麼（Claude Code：它的 Bash 工具丟到背景的；Codex：還開著的 `-lc` 終端；omp：它的 bash 背景工作），沒有就是還在跑的子 agent（「子 agent N 個」：Claude Code 從 hook 寫的 `~/.cache/nvim-jay/subs/<終端>`，omp 從 session 旁邊的子 agent 檔，Codex 從 `parent_thread_id` 接到它的 rollout）。
-- Windows（kit.ps1）：沒有 `ps`，Claude Code、Codex 的背景 shell 看不到（跟 Kit 面板一樣）；Codex 的 rollout 照它的資料夾找最新的。
+- Windows：沒有 `ps`，Claude Code、Codex 的背景 shell 看不到（跟 Kit 面板一樣）；Codex 的 rollout 照它的資料夾找最新的。
 
 ### `kit tab list --json`、`kit tab show <分頁> --json`（1.22 起）
 
@@ -1130,7 +1130,7 @@ kit 會記住這次用的核准紀錄和金鑰（0.6.8 起），之後只要給�
     tests/run.sh          在暫時的 HOME 裡跑，不會動到你的設定
     powershell -NoProfile -ExecutionPolicy Bypass -File tests\run.ps1    （Windows 版）
 
-測試分成一段一段（section：`tests/sh/*.sh`、`tests/ps/*.ps1`），每段有自己的暫時 HOME，可以同時跑；不帶參數就是全部，同時跑的數量預設是 CPU 核心數（`-j N`／`-Jobs N` 改）。最後一行一定是 `kit: N passed, M failed`（Windows 版 `kit.ps1: …`），失敗的會寫 `FAIL: [section] 名稱`。
+測試分成一段一段（section：`tests/sh/*.sh`、`tests/ps/*.ps1`），每段有自己的暫時 HOME，可以同時跑；不帶參數就是全部，同時跑的數量預設是 CPU 核心數（`-j N`／`-Jobs N` 改）。最後一行一定是 `kit: N passed, M failed`（Windows 版 `kit.ps1: …`，名字照舊：CI 讀這一行），失敗的會寫 `FAIL: [section] 名稱`。
 
 改程式的時候只跑跟改動有關的：
 

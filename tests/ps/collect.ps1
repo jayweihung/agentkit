@@ -50,8 +50,6 @@ $lic0 = [IO.File]::ReadAllText("$UP/LICENSE"); [IO.File]::WriteAllText("$UP/LICE
 Kit outdated
 Check "outdated: the author's license changed: a new version" { $out -match 'foo：有新版本' }
 [IO.File]::WriteAllText("$UP/LICENSE", $lic0); G -C $UP commit -qam 'license back'
-$src = [IO.File]::ReadAllText($Kit); $i = $src.IndexOf('function Web-Repo'); Invoke-Expression $src.Substring($i, $src.IndexOf('function Cmd-Collect') - $i)
-Check "a repo page's address: the repo, its branch and folder (GitHub tree / blob, GitLab, Gitea); a repo URL: nothing" { ((Web-Repo 'https://git.example.org/a/r/tree/main/skills/tdd/') -join '|') -eq 'https://git.example.org/a/r|main|skills/tdd' -and ((Web-Repo 'https://git.example.org/a/r/blob/v1/x/SKILL.md?plain=1') -join '|') -eq 'https://git.example.org/a/r|v1|x' -and ((Web-Repo 'https://gitlab.com/a/r/-/tree/dev') -join '|') -eq 'https://gitlab.com/a/r|dev|' -and ((Web-Repo 'https://git.example.org/a/r/src/branch/main/s') -join '|') -eq 'https://git.example.org/a/r|main|s' -and $null -eq (Web-Repo 'https://git.example.org/a/r') }
 Add-Content -LiteralPath "$UP/skills/foo/SKILL.md" 'foo v2'; G -C $UP commit -qam v2
 Kit outdated
 Check 'outdated: new version upstream' { $out -match 'foo：有新版本' -and $out -match 'kit collect foo' }

@@ -10,7 +10,7 @@
 # this machine). kit-rs built here (or $KIT_RS); no cargo: skipped.
 # Bash's side of each case (self-update, approve, export-self) is kept in tests/gold/rs-sec/ (lib.sh's gold, #357), not run:
 # KIT_GOLD=update makes it again (unix/kit changed since: red). kit-rs's side runs first: the commits (this run's paths and
-# keys in them), kit-rs's fakes' sha256, approve's signature and kit.ps1's cksum taken out as @Cn@, @KSn@, @SIG@, @PS1@.
+# keys in them), kit-rs's fakes' sha256 and approve's signature taken out as @Cn@, @KSn@, @SIG@.
 RSD="$HERE/../rs"
 REV=$(cat "$HERE/../unix/.rev" 2>/dev/null || git -C "$HERE/.." rev-parse HEAD)
 if [ -n "${KIT_RS:-}" ] && [ -x "$KIT_RS" ]; then RS=$KIT_RS
@@ -303,13 +303,13 @@ check "kit approve: kit-rs did it all itself (CDPATH changes nothing); a serial 
     ar num | grep -qF "kit: 資料夾名字 2024 有反斜線或像數字" && for c in s08 sx crlf num; do ar $c | grep -q "^== rc 1" && ar $c | grep -qx "== sig  " || { echo "  $c"; exit 1; }; done'
 
 # ---------- kit export-self in kit-rs (#291, rs/src/export_self.rs): cmd_export_self ----------
-# A fake kit repo (unix/kit and windows/kit.ps1 in it), each case set up twice; export-self run by bash and by kit-rs (a kit-rs
+# A fake kit repo (unix/kit, windows/kit.cmd and rs/Cargo.toml in it: kit-rs knows kit's source by unix/kit and rs/Cargo.toml), each case set up twice; export-self run by bash and by kit-rs (a kit-rs
 # that says it is the commit unix/kit expects); its words, exit code and the folder written (each file, its mode) compared.
 EP="$T/ex"; ER="$T/exres"; mkdir -p "$ER"; EH="$EP/home"; FK="$EP/fk"
 EW="$T/exwrap"; printf '#!/bin/sh\n[ "$*" = --commit ] && { printf "%%s\\n" "$EXPECT_C"; exit 0; }\nexec "%s" "$@"\n' "$RS" > "$EW"; chmod 755 "$EW"
-ebase() { mkdir -p "$EH/.config/agentkit" "$FK/unix" "$FK/windows" "$FK/.github/workflows" "$FK/tests" "$FK/docs"
+ebase() { mkdir -p "$EH/.config/agentkit" "$FK/unix" "$FK/windows" "$FK/rs" "$FK/.github/workflows" "$FK/tests" "$FK/docs"
     printf '# mine\nTopSecretName\n' > "$EH/.config/agentkit/private-words.txt"
-    cp "$HERE/../unix/kit" "$HERE/../unix/json.awk" "$HERE/../unix/yaml.awk" "$HERE/../unix/mcp.awk" "$FK/unix/"; cp "$HERE/../windows/kit.ps1" "$FK/windows/"
+    cp "$HERE/../unix/kit" "$HERE/../unix/json.awk" "$HERE/../unix/yaml.awk" "$HERE/../unix/mcp.awk" "$FK/unix/"; echo '@echo off' > "$FK/windows/kit.cmd"; printf '[package]\nname = "kit-rs"\n' > "$FK/rs/Cargo.toml"
     echo 0.3.0 > "$FK/VERSION"; echo "# kit" > "$FK/README.md"; echo notes > "$FK/CHANGELOG.md"; echo MIT > "$FK/LICENSE"; echo "on: push" > "$FK/.github/workflows/ci.yml"
     echo "echo test" > "$FK/tests/t.sh"; chmod 755 "$FK/tests/t.sh"; echo "* text=auto" > "$FK/.gitattributes"; echo guide > "$FK/docs/guide.md"; echo repoword > "$FK/private-words.txt"
     gi "$FK"; git -C "$FK" -c core.safecrlf=false add -A; git -C "$FK" commit -qm x; echo "not tracked" > "$FK/untracked.md"; }
@@ -326,7 +326,7 @@ e_file() { echo x > "$EP/out"; }
 e_link2() { mkdir -p "$EP/empty"; ln -s "$EP/empty" "$EP/out"; }
 e_emptydir() { mkdir -p "$EP/out"; }
 e_nogit() { e_inst; rm -rf "$FK/.git"; }
-e_norepo() { rm -f "$FK/windows/kit.ps1"; fkc; }
+e_norepo() { rm -f "$FK/rs/Cargo.toml"; fkc; }
 e_inst() { mkdir -p "$EP/inst"; cp "$HERE/../unix/kit" "$HERE/../unix/json.awk" "$HERE/../unix/yaml.awk" "$HERE/../unix/mcp.awk" "$EP/inst/"; echo "$FK" > "$EP/inst/.repo"; echo 0123abc > "$EP/inst/.rev"; KX="$EP/inst/kit"; }
 estate() { { echo "== rc $(cat "$EP/rc")"; echo "== stdout"; cat "$EP/o"; echo "== stderr"; cat "$EP/e"; echo "== out"
       [ ! -e "$EP/out" ] || ( cd "$EP/out" 2>/dev/null && find . | LC_ALL=C sort | while IFS= read -r f; do printf '%s %s %s\n' "$f" "$(ls -ld "$f" | cut -c1-10)" "$( [ -f "$f" ] && cksum < "$f")"; done ); } > "$ER/$1"; }
@@ -339,8 +339,8 @@ eside_() { local name=$1 setup=$2 ec; shift 2   # eside_ NAME SETUP ARGS... : on
 ecase() { # ecase NAME SETUP ARGS... (export-self ARGS; the folder: $EP/out)
     local name=$1 setup=$2; shift 2
     eside_ "$name" "$setup" "$@" > /dev/null
-    # (the fake kit repo's commits and the kit.ps1 copied into it: windows/kit.ps1 as it is now, @Cn@, @PS1@)
-    GSUB=("${GS0[@]}"); gold_commits "$FK"; GSUB+=(PS1 "$(cksum < "$HERE/../windows/kit.ps1")")
+    # (the fake kit repo's commits, @Cn@)
+    GSUB=("${GS0[@]}"); gold_commits "$FK"
     gold @ex eside_ "$name" "$setup" "$@" > "$ER/$name-gold"   # (bash's: gold, #357)
     ne=$((ne + 1))
     cmp -s "$ER/$name-gold" "$ER/$name-rs" || { ebad="$ebad $name"; echo "  $name:"; diff "$ER/$name-gold" "$ER/$name-rs" | head -n 30; }

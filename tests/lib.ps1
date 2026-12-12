@@ -8,7 +8,7 @@ try { [Console]::OutputEncoding = [Text.Encoding]::UTF8 } catch { }
 $OnWindows = ($PSVersionTable.PSEdition -eq 'Desktop') -or ((Test-Path variable:IsWindows) -and $IsWindows)
 $Here = Split-Path -Parent $PSCommandPath   # tests/
 $Repo = Split-Path -Parent $Here
-$Kit = Join-Path $Repo 'windows/kit.ps1'
+$Kit = Join-Path $Repo 'windows/kit.ps1'   # (gone, #291: kit-rs.exe reads its folder from it, KIT_RS_PS1, as kit.cmd sets it)
 $KitVer = ([IO.File]::ReadAllText((Join-Path $Repo 'VERSION'))).Trim()
 $Exe = (Get-Process -Id $PID).Path
 $U8 = New-Object System.Text.UTF8Encoding $false
@@ -22,12 +22,6 @@ function W([string]$path, [string]$text) { [void](New-Item -ItemType Directory -
 function ReadT([string]$path) { [IO.File]::ReadAllText($path, $U8) }
 # a python that runs (Windows' python3.exe in WindowsApps is the Store's stub: it only says "Python was not found", 9009)
 function RealPy { @('python3', 'python') | Where-Object { (Get-Command $_ -CommandType Application -ErrorAction SilentlyContinue) -and "$(try { & $_ -c 'print(1)' 2>$null } catch { })".Trim() -eq '1' } | Select-Object -First 1 }
-function Same-Out([string]$a, [string]$b) { # kit.ps1's and kit-rs.exe's 2>&1, the same: byte for byte, or the same lines in
-    # another order (which of stdout and stderr comes first is the pipes' timing, not kit's; each stream's own order: BothBytes)
-    if ($a -ceq $b) { return $true }
-    $s = { param($x) (@("$x" -split "`n") | Sort-Object -CaseSensitive) -join "`n" }
-    (& $s $a) -ceq (& $s $b)
-}
 function Check([string]$name, [scriptblock]$test) {
     $ok = $false; try { $ok = [bool](& $test) } catch { $ok = $false }
     if ($ok) { $script:pass++ } else { $script:fail++; [Console]::WriteLine("FAIL: $name")
@@ -48,41 +42,39 @@ function Set-Home([string]$h) {
     if ($OnWindows) { [void](New-Item -ItemType Directory -Force -Path (Join-Path $h 'AppData\Local')) }
     $env:HOME = $h; $env:USERPROFILE = $h; $script:H = $h
 }
-# kit-rs.exe (#291): KIT_RS (not off) a kit-rs that says this repo's HEAD: what kit.cmd hands to it (Rs-Hands, kit.ps1's) runs
-# it straight, as an installed kit does (no PowerShell started for it); it says 3: kit.ps1 as before. Only the repo's kit.ps1
-$script:RepoKit = $Kit; $script:RsExe = ''
-if ($env:KIT_RS -and $env:KIT_RS -cne 'off' -and -not $env:KIT_RS_CHECK -and (Test-Path -LiteralPath $env:KIT_RS -PathType Leaf)) {
-    $rc0 = "$(& git -C $Repo rev-parse HEAD 2>$null)".Trim(); $rv0 = "$(& $env:KIT_RS --commit 2>$null)".Trim()
-    if ($rc0 -and $rv0 -ceq $rc0) { $script:RsExe = $env:KIT_RS }
-}
-# Rs-Hands: as kit.ps1's (tests/ps/win-hands.ps1 checks the four lists say the same)
-function Rs-Hands($a) { $n = @($a).Count; $a0 = if ($n -ge 1) { $a[0] } else { '' }
-    $n -eq 0 -or ($a0 -ceq 'task' -and $n -ge 2) -or $a0 -cin 'event', 'list', 'channel', 'office', 'pending' -or
-    $a0 -cin 'tab', 'agents', 'agent', 'check', 'push', 'describe', 'new', 'tools', 'files', 'used', 'outdated', 'statusline', 'subagent-hook', 'handoff-hook', 'note', 'context', 'status', 'hold', 'decisions', 'approve', 'codex-guard', 'sync', 'init', 'add', 'rm', 'remove', 'self-update', 'ls', 'compact', 'usage', 'diff', 'update', 'collect', 'ci-template', 'api', 'version', '--version', 'help', '-h', '--help', 'run', 'open', 'place', 'export-self', 'uninstall', 'install-tool', 'install-deps' }
-function Rs-Run([bool]$err, $a) { # kit-rs.exe A (its env as kit.cmd sets it): $true when it did it (out, rc set), $false when it said 3
+# kit-rs.exe (#291: kit is kit-rs.exe only): KIT_RS (CI hands the commit's), else the one cargo built in rs/; run as kit.cmd runs it
+$script:RsExe = if ($env:KIT_RS -and $env:KIT_RS -cne 'off') { $env:KIT_RS } else { @('rs/target/release/kit-rs.exe', 'rs/target/release/kit-rs') | ForEach-Object { Join-Path $Repo $_ } | Where-Object { Test-Path -LiteralPath $_ -PathType Leaf } | Select-Object -First 1 }
+function Rs-Run([bool]$err, $a, $in = $null) { # kit-rs.exe A (IN on its stdin), its env as kit.cmd sets it: out, rc set
     $a = @($a | ForEach-Object { [string]$_ })
-    if (-not ($script:RsExe -and $Kit -ceq $script:RepoKit -and (Rs-Hands $a))) { return $false }
+    if (-not $script:RsExe) { $script:out = 'kit-rs.exe not found (KIT_RS)'; $script:rc = 127; return }
     $keep = @{}; foreach ($k in 'HOME', 'AGENTKIT_CONFIG', 'KIT_RS_TOP', 'KIT_RS_PS1') { $keep[$k] = [Environment]::GetEnvironmentVariable($k) }
     if ($OnWindows) { $env:HOME = $env:USERPROFILE }; if (-not $env:AGENTKIT_CONFIG) { $env:AGENTKIT_CONFIG = Join-Path $env:HOME '.config/agentkit' }; Remove-Item env:KIT_RS_TOP -ErrorAction SilentlyContinue; $env:KIT_RS_PS1 = $Kit
-    # (a " inside an argument: as it is, kit.cmd's way: a test calling Kit on PowerShell 5.1 writes it \" already, for kit.ps1's -File)
-    try { $o = if ($err) { & $script:RsExe @a 2>&1 | ForEach-Object { "$_" } } else { & $script:RsExe @a 2>$null | ForEach-Object { "$_" } }; $r = $LASTEXITCODE }
+    try { $o = if ($null -ne $in) { if ($err) { $in | & $script:RsExe @a 2>&1 | ForEach-Object { "$_" } } else { $in | & $script:RsExe @a 2>$null | ForEach-Object { "$_" } } }
+               elseif ($err) { & $script:RsExe @a 2>&1 | ForEach-Object { "$_" } } else { & $script:RsExe @a 2>$null | ForEach-Object { "$_" } }; $r = $LASTEXITCODE }
     finally { foreach ($k in $keep.Keys) { [Environment]::SetEnvironmentVariable($k, $keep[$k]) } }
-    if ($r -eq 3) { if ($env:KIT_TEST_RS3) { [Console]::WriteLine("  kit-rs.exe said 3: $($a -join ' ')") }; return $false }   # (KIT_TEST_RS3: which ones kit.ps1 then did)
-    $script:out = @($o) -join "`n"; $script:rc = $r; $true
+    $script:out = @($o) -join "`n"; $script:rc = $r
 }
-function Kit {   # run kit in a new process; output (stdout+stderr) in $script:out, exit code in $script:rc
-    if (Rs-Run $true $args) { return }
-    $script:out = (& $Exe -NoProfile -ExecutionPolicy Bypass -File $Kit @args 2>&1 | ForEach-Object { "$_" }) -join "`n"
-    $script:rc = $LASTEXITCODE
-}
-function KitJ {   # kit's stdout only (what programs read), in $script:out; exit code in $script:rc
-    if (Rs-Run $false $args) { return }
-    $script:out = (& $Exe -NoProfile -ExecutionPolicy Bypass -File $Kit @args 2>$null | ForEach-Object { "$_" }) -join "`n"
-    $script:rc = $LASTEXITCODE
-}
+function Kit { Rs-Run $true $args }    # run kit in a new process; output (stdout+stderr) in $script:out, exit code in $script:rc
+function KitJ { Rs-Run $false $args }  # kit's stdout only (what programs read), in $script:out; exit code in $script:rc
+# JGet FILE A.B.C : the JSON text of that value in FILE, as it is written there; $null: no file, no such key
 function JGet([string]$file, [string]$path) {
-    $o = (& $Exe -NoProfile -ExecutionPolicy Bypass -File $Kit __json-get $file $path 2>$null | ForEach-Object { "$_" }) -join "`n"
-    if ($LASTEXITCODE -ne 0) { return $null }; $o
+    if (-not (Test-Path -LiteralPath $file -PathType Leaf)) { return $null }
+    $s = ReadT $file; $i = 0
+    $ws = { while ($script:ji -lt $s.Length -and " `t`r`n$([char]0xFEFF)".IndexOf($s[$script:ji]) -ge 0) { $script:ji++ } }
+    $str = { $j = $script:ji + 1; while ($s[$j] -ne '"') { if ($s[$j] -eq '\') { $j++ }; $j++ }; $script:ji = $j + 1 }
+    $val = { & $ws; $c = $s[$script:ji]   # past one value
+        if ($c -eq '"') { & $str } elseif ($c -eq '{' -or $c -eq '[') { $d = 0
+            do { $c = $s[$script:ji]; if ($c -eq '"') { & $str; continue }; if ($c -eq '{' -or $c -eq '[') { $d++ } elseif ($c -eq '}' -or $c -eq ']') { $d-- }; $script:ji++ } while ($d -gt 0)
+        } else { while ($script:ji -lt $s.Length -and ",}] `t`r`n".IndexOf($s[$script:ji]) -lt 0) { $script:ji++ } } }
+    $script:ji = 0
+    foreach ($k in $path.Split('.')) {
+        & $ws; if ($s[$script:ji] -ne '{') { return $null }; $script:ji++; $found = $false
+        while ($true) { & $ws; if ($s[$script:ji] -eq '}') { return $null }
+            $k0 = $script:ji; & $str; $key = $s.Substring($k0 + 1, $script:ji - $k0 - 2); & $ws; $script:ji++   # (the colon)
+            if ($key -ceq $k) { $found = $true; break }
+            & $val; & $ws; if ($s[$script:ji] -eq ',') { $script:ji++ } }
+        if (-not $found) { return $null } }
+    & $ws; $v0 = $script:ji; & $val; $s.Substring($v0, $script:ji - $v0)
 }
 function Flat([string]$s) { if ($null -eq $s) { return $null }; ($s -replace '\s', '') }
 function Links-Follow { # a junction this account makes can be followed: not in a process from Windows' OpenSSH server, whose

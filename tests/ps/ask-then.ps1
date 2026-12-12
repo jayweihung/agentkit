@@ -23,7 +23,7 @@ Check 'pending add: hc doc set notice.kit-ask (id@since, 有 2 件要你做: q1 
 W "$KC/tabs/t9/tab.tsv" "agent`tops`n"
 $tr = Join-Path $T 'tr.jsonl'
 function Said([string]$s) { W $tr ('{"type":"assistant","message":{"content":[{"type":"text","text":' + ($s | ConvertTo-Json) + '}]}}' + "`n") }
-function Hook { $env:HC_TERMINAL_ID = 't9'; try { $script:out = (('{"session_id":"s","transcript_path":' + ($tr | ConvertTo-Json) + '}') | & $Exe -NoProfile -ExecutionPolicy Bypass -File $Kit task stopcheck --hook 2>$null | ForEach-Object { "$_" }) -join "`n" } finally { Remove-Item env:HC_TERMINAL_ID }; $script:out }
+function Hook { $env:HC_TERMINAL_ID = 't9'; try { Rs-Run $false @('task', 'stopcheck', '--hook') ('{"session_id":"s","transcript_path":' + ($tr | ConvertTo-Json) + '}') } finally { Remove-Item env:HC_TERMINAL_ID }; $script:out }
 Said "還在等你：`n1. q1`n2. q2"; $h1 = Hook; $h2 = Hook
 Said '要你決定要不要上線 A 版。'; $h3 = Hook
 Said '請在手機『找我的』最上面那題 q1 按『同意』，按了之後新版就會上線，大約五分鐘後可以看。'; $h4 = Hook

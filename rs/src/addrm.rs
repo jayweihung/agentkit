@@ -161,6 +161,14 @@ impl Parts {
         self.go(&[b"sync-plugins"], &[], Some(&plugins))?;
         self.go(&[b"sync-blocks"], &[("KIT_PLAN", &plan)], None)?;
         self.go(&[b"claude-settings"], &[("KIT_COMPACT", &compact)], None)?;
+        // (#291) Windows: Claude's, Codex's and omp's hooks now run kit.cmd: the lib\kit.ps1 an older kit left (install.ps1 keeps it
+        // till here, as the hooks named it) goes; not taken away: nothing runs it
+        if cfg!(windows) && !self.failed.get() {
+            let f = std::path::PathBuf::from(std::env::var_os("KIT_RS_PS1").unwrap_or_default());
+            if f.file_name().is_some_and(|n| n == "kit.ps1") && f.parent().and_then(|d| d.file_name()).is_some_and(|n| n == "lib") {
+                let _ = std::fs::remove_file(&f);
+            }
+        }
         self.ver_record()?;
         if self.failed.get() { Err(4) } else { Ok(()) }
     }

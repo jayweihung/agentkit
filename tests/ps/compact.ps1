@@ -1,6 +1,6 @@
 ﻿. (Join-Path $PSScriptRoot "../lib.ps1")
 try {
-# ---------- kit compact ADDRESS queued|sent|done|clear: kit.ps1's own on Windows (kit.cmd does not hand it to kit-rs.exe) ----------
+# ---------- kit compact ADDRESS queued|sent|done|clear (kit-rs.exe) ----------
 # compact.tsv as unix/kit's cmd_compact writes it (tests/sh/compact.sh): "address TAB state TAB when (epoch)", LF, one row per
 # agent (its last mark, at the end), rows older than 30 minutes dropped on the next write; kit status --json "compact" lists them.
 $CF = "$H/.config/agentkit/compact.tsv"
