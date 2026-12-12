@@ -99,7 +99,7 @@ L="$T/lnk"; mkdir -p "$L"; L=$(cd "$L" && pwd -P); echo mine > "$T/outside.md"; 
 o1=$(kit add --dir "$L" rule gerrit-flow 2>&1); c1=$?
 rm "$L/CLAUDE.md"; ln -s "$T/nothing.json" "$L/.mcp.json"; kit add --dir "$L" mcp gerrit >/dev/null 2>&1; c2=$?
 rm "$L/.mcp.json"; echo '# own' > "$L/own.md"; ln -s own.md "$L/CLAUDE.md"; kit add --dir "$L" rule gerrit-flow >/dev/null 2>&1; c3=$?
-ln -s "$T/outside.md" "$L/AGENTS.md"; o4=$(kit sync 2>&1); c4=$?
+rm -f "$L/AGENTS.md"; ln -s "$T/outside.md" "$L/AGENTS.md"; o4=$(kit sync 2>&1); c4=$?   # (kit add --dir wrote one where Codex is found)
 check "a folder's file a link out of it, or to nothing: add --dir and sync refuse, said; nothing written there; a link inside: written (#291 action 104)" '[ $c1 = 1 ] && echo "$o1" | grep -qF "$L/CLAUDE.md 是連到資料夾外面" && [ $c2 = 1 ] && [ ! -e "$T/nothing.json" ] && [ $c3 = 0 ] && grep -q gerrit-flow "$L/own.md" && [ $c4 = 1 ] && echo "$o4" | grep -qF "$L/AGENTS.md 是連到資料夾外面" && [ "$(cat "$T/outside.md")" = mine ] || { echo "$c1 $c2 $c3 $c4 $o1 $o4"; false; }'
 rm "$L/AGENTS.md"; kit rm --dir "$L" rule gerrit-flow >/dev/null 2>&1
 kit uninstall >/dev/null 2>&1

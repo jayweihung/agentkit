@@ -16,7 +16,7 @@ fy() { # fy KIT... : each card's for_you / for_you_why, list's text, then the pa
       KIT_TAB=t1 "$@" task new "只通知" >/dev/null 2>&1; KIT_TAB=t1 "$@" pending add --keep --fyi --id f7 --task 7 "知道一下" >/dev/null 2>&1
       "$@" event ci abc1234 fail --channel ops >/dev/null 2>&1
       "$@" task list --json 2>/dev/null | mj /dev/stdin "print(\" \".join(\"%d:%s:%s\" % (t[\"id\"], t[\"for_you\"], t[\"for_you_why\"]) for t in d[\"tasks\"]))"
-      "$@" task show 5 --json 2>/dev/null | mj /dev/stdin "print(d[\"for_you\"], d[\"for_you_why\"], \",\".join(list(d)[18:21]))"
+      "$@" task show 5 --json 2>/dev/null | mj /dev/stdin "print(d[\"for_you\"], d[\"for_you_why\"], \",\".join([k for k in d if k!=\"level\"][18:21]))"
       "$@" task list 2>/dev/null | sed 's/（.*//'
       d() { printf '%s\tnew\t\tt1\t%s\t\n%s\ttake\t\tt1\t\t\n%s\tact\t\tt1\t修好\t|\n%s\tactdone\t\tt1\t修好\t1\t%s\n' $((n - 20000)) "$2" $((n - 20000)) $((n - 20000)) "$3" "$4" > "$FY/conf/notes/tasks/$1.tsv"; }
       d 11 "收這張" $((n - 7300)) "abc1234 CI 綠，跑了 tests/sh/task.sh 的這一段看到全過，一二三四五六七八九十一二三四五六七八九十一二三四五六七八九十"
@@ -122,7 +122,7 @@ check "#261 --wait ci:<sha>: its result, then queued again (a rerun): waits for 
 任務 #1 記下行動 #1：等重跑（等 ci:abc1234，預計 40 分鐘內）
 任務 #1 記下行動 #2：等下一次（等 ci:def5678，預計 40 分鐘內，等下一次結果（之前的不算））
 任務 #1 記下行動 #3：等舊的（等 ci:def5678；已經紅了（HH:MM），不用等，現在就做（重跑同一個 sha：--wait ci:def5678@next 等下一次結果））
-kit: 不對的鍵：pr:3@next（ci、scratch、review：7 到 40 位的 sha，或檔案的整串 sha256（64 位）；pr、deploy：PR 號碼；ask：kit pending 的名字、agent、格子或 <機器>/<格>；on：小寫英文字母、數字、-，最多 40 個字；act：<卡>#<行動>（同一張卡 #<行動>）；time：HH:MM、明天 HH:MM、12/10 HH:MM、2026-12-10 HH:MM 或 Unix 秒）
+kit: 不對的鍵：pr:3@next（ci、scratch、review：7 到 40 位的 sha，或檔案的整串 sha256（64 位）；ci 還沒推：next@<repo>（英文字母、數字、. _ -）；pr、deploy：PR 號碼；ask：kit pending 的名字、agent、格子或 <機器>/<格>；on：小寫英文字母、數字、-，最多 40 個字；act：<卡>#<行動>（同一張卡 #<行動>）；time：HH:MM、明天 HH:MM、12/10 HH:MM、2026-12-10 HH:MM 或 Unix 秒）
 rc=1
 before: met	設等待前就到了：ci def5678 紅（HH:MM）	3|fail
 met	設等待前就到了：ci def5678 紅（HH:MM）	3|fail

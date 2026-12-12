@@ -31,7 +31,9 @@ if /bin/date -d @0 +%s >/dev/null 2>&1; then DA='-d @$KIT_RS_NOW'; else DA='-r $
 printf '#!/bin/sh\ncase "$1" in +*) [ -n "$KIT_RS_NOW" ] && exec /bin/date %s "$@";; esac\nexec /bin/date "$@"\n' "$DA" > "$F/date"
 chmod +x "$F/kit-rs" "$F/nulv" "$F/date" "$FB"/*; : > "$T/rs-exit"
 # kit tools' node, git and python: fakes of their own (not this machine's: the same in the gold)
-TFB="$T/gtools"; mkdir -p "$TFB"; for x in "node v22.1.0" "git git version 2.40.1" "python3 Python 3.11.2" "python Python 3.11.2"; do printf '#!/bin/sh\necho "%s"\n' "${x#* }" > "$TFB/${x%% *}"; done; chmod +x "$TFB"/*
+TFB="$T/gtools"; mkdir -p "$TFB"; for x in "node v22.1.0" "git git version 2.40.1" "python3 Python 3.11.2" "python Python 3.11.2"; do printf '#!/bin/sh\necho "%s"\n' "${x#* }" > "$TFB/${x%% *}"; done
+# (git's --version only: unix/kit asks git for its own commit (no unix/.rev, as in CI) before it hands kit tools to kit-rs)
+printf '#!/bin/sh\n[ "$*" = --version ] && { echo "git version 2.40.1"; exit 0; }\nexec "%s" "$@"\n' "$(command -v git)" > "$TFB/git"; chmod +x "$TFB"/*
 
 # ---------- the state: two sources (one with descriptions-zh.txt, tools), machine.yaml ----------
 P="$T/gstate"; S0="$T/gstate0"; TS="$S0/src/team"; PS="$S0/src/plain"

@@ -273,12 +273,13 @@ SH
     printf '#!/bin/sh\necho "python3 $* @ $(pwd)" >> "$LOG"\n[ "$1 $2" = "-m venv" ] || exit 0\n[ -z "$VENVFAIL" ] || exit 1\nmkdir -p "$3/bin" && cp "%s" "$3/bin/python"\n' "$VPY" > "$FB/python3"; chmod +x "$FB/python3"
     mkdir -p "$S/mcp"; }
 mcp() { printf '%s\n' "$2" > "$S/mcp/$1.yaml"; }
+KD=$(cd "$HERE/.." && pwd)   # (kit's folder: where this checkout is, in the hooks kit writes)
 norm() { sed -E 's/\.new\.[A-Za-z0-9]{6}/.new.XXXXXX/g; s/kit-mcp\.[A-Za-z0-9]{6}/kit-mcp.XXXXXX/g'; }
 dstate() {
     { echo "== rc $(cat "$P/rc")"; echo "== stdout"; cat "$P/o"; echo "== stderr"; cat "$P/e"; echo "== calls"; cat "$P/calls.log" 2>/dev/null
       echo "== files"; ( cd "$P" && find home proj tmp | LC_ALL=C sort | while IFS= read -r f; do
           if [ -L "$f" ]; then echo "$f -> $(readlink "$f")"; elif [ "$f" = home/.config/agentkit/state.tsv ]; then echo "$f (below)"
-          elif [ -f "$f" ]; then echo "$f $(sed "s#$T#T#g" "$f" | cksum)"; else echo "$f/"; fi; done )   # (this run's folder taken out: the same in the gold)
+          elif [ -f "$f" ]; then echo "$f $(sed -e "s#$T#T#g" -e "s#$KD#KIT#g" "$f" | cksum)"; else echo "$f/"; fi; done )   # (this run's folder and kit's taken out: the same in the gold)
       echo "== CLAUDE.md"; cat "$H/.claude/CLAUDE.md" 2>/dev/null; echo "== state.tsv"; sed -E 's/^(ver	[^	]*	[^ ]*) [0-9]+ /\1 T /' "$C/state.tsv" 2>/dev/null   # (kit sync's ver_record: the time it ran)
     } | norm > "$R/$1"
 }

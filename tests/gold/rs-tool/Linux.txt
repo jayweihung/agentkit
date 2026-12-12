@@ -6364,7 +6364,7 @@ home/.agents/skills/pyskill/
 home/.agents/skills/pyskill/SKILL.md 674817152 39
 home/.agents/skills/pyskill/requirements.txt 1545458172 148
 home/.claude/
-home/.claude/settings.json 4077328262 1395
+home/.claude/settings.json 3426677267 1257
 home/.claude/settings.json.kit-backup 3938434677 50
 home/.claude/skills/
 home/.claude/skills/both/
@@ -6464,7 +6464,7 @@ home/.agents/skills/pyskill/
 home/.agents/skills/pyskill/SKILL.md 674817152 39
 home/.agents/skills/pyskill/requirements.txt 1545458172 148
 home/.claude/
-home/.claude/settings.json 4077328262 1395
+home/.claude/settings.json 3426677267 1257
 home/.claude/settings.json.kit-backup 3938434677 50
 home/.claude/skills/
 home/.claude/skills/both/
@@ -6575,7 +6575,7 @@ home/.agents/skills/pyskill/
 home/.agents/skills/pyskill/SKILL.md 674817152 39
 home/.agents/skills/pyskill/requirements.txt 1545458172 148
 home/.claude/
-home/.claude/settings.json 4077328262 1395
+home/.claude/settings.json 3426677267 1257
 home/.claude/settings.json.kit-backup 3938434677 50
 home/.claude/skills/
 home/.claude/skills/both/

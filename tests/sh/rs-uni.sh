@@ -8,7 +8,7 @@
 # server, Codex's config.toml and AGENTS.md, omp's, a skill of theirs) must be what is left. The cases kit-rs leaves to bash
 # (exit 3, uninstall-odd) are counted. kit-rs built here (or $KIT_RS); no cargo: skipped. Bash's side of each case is kept in
 # tests/gold/rs-uni/ (lib.sh's gold, #357), not run: KIT_GOLD=update makes it again (unix/kit changed since: red); a file's
-# cksum and text taken with this run's folder and times taken out.
+# cksum and text taken with this run's folder, kit's folder and times taken out.
 RSD="$HERE/../rs"
 REV=$(cat "$HERE/../unix/.rev" 2>/dev/null || git -C "$HERE/.." rev-parse HEAD)
 if [ -n "${KIT_RS:-}" ] && [ -x "$KIT_RS" ]; then RS=$KIT_RS
@@ -81,7 +81,8 @@ odd_nul() { full; printf 'told\tx\0y\t1\n' >> "$C/state.tsv"; }
 odd_ro() { base; rm -f "$C/blocked.tsv"; chmod 555 "$H/.codex"; }   # (no plugins, nothing blocked: kit-rs's sync-plugins and sync-blocks, which bash runs too, say nothing on a config.toml they cannot write)
 odd_mcpjson() { full; printf 'not json\n' > "$H/.claude.json"; }
 
-nt() { sed -E -e "s#$T#T#g" -e 's/(^|[^0-9])1[78][0-9]{8}([^0-9]|$)/\1NOW\2/g'; }   # (this run's folder, times (the setup's kit sync): the same in the gold)
+KD=$(cd "$HERE/.." && pwd)   # (kit's folder: where this checkout is, in the hooks kit writes)
+nt() { sed -E -e "s#$T#T#g" -e "s#$KD#KIT#g" -e 's/(^|[^0-9])1[78][0-9]{8}([^0-9]|$)/\1NOW\2/g'; }   # (this run's folder, times (the setup's kit sync): the same in the gold)
 dump() {
     { echo "== rc $(cat "$P/rc")"; echo "== stdout"; cat "$P/o"; echo "== stderr"; cat "$P/e"; echo "== tools"; cat "$P/tools.log" 2>/dev/null
       echo "== files"; ( cd "$P" && find home dots 2>/dev/null | LC_ALL=C sort | while IFS= read -r f; do

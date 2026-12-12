@@ -56,7 +56,8 @@ check_diff() { local _c1 _c2 _co _cn=0 _cv _cx; while [ $# -ge 2 ] && [ $_cn -lt
 done; done; rm -f "$T/.cd-1" "$T/.cd-2"; }
 # sh's and kit.ps1's output, run a few seconds apart: the same but for what is counted from now (minutes over, "N 分鐘前"),
 # which a minute's edge between the two runs changes (#151: a different check went red each run on Linux)
-tnorm() { LC_ALL=C sed -E 's/"over": [0-9]+/"over": N/g; s/(不到 )?[0-9]+ (分鐘|小時|天)/N \2/g; s/, "level": "[^"]*"//'; }   # (a card's level: kit-rs's, #355; kit.ps1 has none)
+tnorm() { LC_ALL=C sed -E 's/"over": [0-9]+/"over": N/g; s/(不到 )?[0-9]+ (分鐘|小時|天)/N \2/g; s/, "level": "[^"]*"//g; s/ \[--level 緊急\|優先\|一般\|不急\]//g; s/\|bounds\|level <值>/|bounds <值>/g; /^set[[:blank:]][^[:blank:]]+[[:blank:]]level$/d
+    s/ci 還沒推：next@<repo>（英文字母、數字、\. _ -）；//'; }   # (a card's level (its field, usage, a set line) and --wait ci:next@<repo>: kit-rs's, #355, #152; kit.ps1 has neither)
 same() { [ "$(printf '%s' "$1" | tnorm)" = "$(printf '%s' "$2" | tnorm)" ]; }
 kit() { "$KIT" "$@"; }
 JA="$HERE/../unix/json.awk"
@@ -139,7 +140,7 @@ task_setup() {
     # (a section that runs tp names PWSH or kps in its own file: CI picks the kit.ps1-compare sections by that word)
     tp() { ( cd "$W" && AGENTKIT_CONFIG="$TK/conf" "$PWSH" -NoProfile -File "$HERE/../windows/kit.ps1" task "$@" ); }
     TD="$TK/conf/notes/tasks"
-    CARD='["id","title","channel","state","agents","tabs","since","at","last","said","pages","private","asks","acts","meets","asking","shas","stuck","stuck_you","for_you","for_you_why"]'
+    CARD='["id","title","channel","state","level","agents","tabs","since","at","last","said","pages","private","asks","acts","meets","asking","shas","stuck","stuck_you","for_you","for_you_why"]'
     MEET='["m","topic","with","open","at","replies","step","members","options","conclusion"]'
     ACT='["k","text","agent","after","done","proof","at","wait","now"]'
     EV='["at","kind","agent","tab","text","extra"]'

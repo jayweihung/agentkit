@@ -61,7 +61,7 @@ if [ -n "$PWSH" ]; then ac2=$(ac "$PWSH" -NoProfile -File "$HERE/../windows/kit.
 # moved; nothing else left: no 後續 card ----------
 A8="$T/ac58"; rm -rf "$A8"; mkdir -p "$A8/conf/notes/pending" "$A8/w"
 a8=$( cd "$A8/w"; export AGENTKIT_CONFIG="$A8/conf" PATH="$FHC:$PATH"; unset HC_TERMINAL_ID KIT_TAB
-    KIT_TAB=t1 "$KIT" task new --channel ops "有別的事" >/dev/null 2>&1; KIT_TAB=t1 "$KIT" task act 1 "寫說明" >/dev/null 2>&1
+    KIT_TAB=t1 "$KIT" task new --channel ops "有別的事" >/dev/null 2>&1; KIT_TAB=t1 "$KIT" task take 1 >/dev/null 2>&1; KIT_TAB=t1 "$KIT" task act 1 "寫說明" >/dev/null 2>&1   # (taken: its 後續 card taken by the same, doing)
     KIT_TAB=t1 "$KIT" task new --channel ops "只等驗收" >/dev/null 2>&1
     for i in 1 2; do KIT_TAB=t1 "$KIT" pending add --keep --id w$i --task $i "驗收：第 $i 張" --choice 通過 --choice 要改 >/dev/null 2>&1
         KIT_TAB=t1 "$KIT" task act $i "等站長按" --wait ask:w$i >/dev/null 2>&1; done
