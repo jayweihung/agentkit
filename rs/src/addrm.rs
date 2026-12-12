@@ -354,6 +354,11 @@ fn keep(f: &[u8]) -> (B, Option<B>) {
     (f.to_vec(), std::fs::read(crate::sh::p(f)).ok())
 }
 fn put_back(k: &[(B, Option<B>)]) {
+    // (Windows: no bash to do it again; what kit add|rm wrote stays, as bash's and kit.ps1's own do when a part of kit sync
+    // stops: the next kit sync does the rest)
+    if cfg!(windows) {
+        return;
+    }
     for (f, d) in k {
         match d {
             Some(d) => {
@@ -480,6 +485,9 @@ pub fn add_rm_main(cmd: &[u8], raw: &[B]) -> i32 {
     let mut ck = Ck::from_env();
     let machine = crate::sh::join(&conf, b"machine.yaml");
     if crate::check::is_file(&machine) && (ck.src_dirs().is_err() || ck.wanted().is_err() || !ck.err.is_empty()) {
+        if cfg!(windows) {
+            let _ = std::io::Write::write_all(&mut std::io::stderr().lock(), &ck.err); // (no bash to say it: the yaml's error, then why it stops)
+        }
         return odd();
     }
     // (--tab: what tab_add_rm reads its own way: a name awk compares as a number, a folder dir_items would). The tab's folder:
@@ -508,8 +516,9 @@ pub fn add_rm_main(cmd: &[u8], raw: &[B]) -> i32 {
         if is_dir(d) {
             root = dir_root(d);
             if let Some(r) = &root {
-                if !crate::sync_dirs::dir_mark(r, b"agent").is_empty() || crate::sync_dirs::dir_items(&mut ck, &conf, r).is_err() {
-                    return odd(); // (kit place's folder: dir_unplace, bash's)
+                // (kit place's folder: dir_unplace, bash's; Windows: kit-rs.exe's own, dir_add_rm)
+                if (!cfg!(windows) && !crate::sync_dirs::dir_mark(r, b"agent").is_empty()) || crate::sync_dirs::dir_items(&mut ck, &conf, r).is_err() {
+                    return odd();
                 }
             }
         }
@@ -789,6 +798,10 @@ fn dir_add_rm(json: bool, parts: &Parts, verb: &[u8], d: &[u8], root: Option<B>,
     }
     if let Some(m) = crate::sync_dirs::links_out(&root) {
         return die(json, "error", &m);
+    }
+    if cfg!(windows) {
+        let Ok(want) = crate::sync_dirs::dir_items(&mut ck, &p.conf, &root) else { return 4 };
+        crate::sync_dirs::unplace(&p.conf, &State::from_conf(&crate::sh::p(&p.conf)), &root, &want);
     }
     let Ok(mut items) = crate::sync_dirs::dir_items(&mut ck, &p.conf, &root) else { return 4 };
     if verb == b"add" {
