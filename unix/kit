@@ -50,10 +50,11 @@ esac
 # kit's lock (kit-rs takes it); 4 (a skill's installed and linked) and 6 (an MCP's): bash does kit sync's part after it (RS_DEPS,
 # below) with that lock, its own now
 # kit collect (collect.rs) the same: a write, kit-rs's even with KIT_RS_CHECK; its --look's JSON (json_mode) kit-rs's own
+# kit diff and kit update (diff_up.rs) the same: kit update a write, kit-rs's even with KIT_RS_CHECK
 RS_DEPS=
 case ${1:-}:${KIT_RS:-} in
     *:off) ;;
-    statusline:*|subagent-hook:*|handoff-hook:*|codex-guard:*|status:*|context:*|note:*|hold:*|self-update:*|approve:*|decisions:*|export-self:*|uninstall:*|install-tool:*|install-deps:*|collect:*) RS_BIN=${KIT_RS:-$KIT_LIB/kit-rs}
+    statusline:*|subagent-hook:*|handoff-hook:*|codex-guard:*|status:*|context:*|note:*|hold:*|self-update:*|approve:*|decisions:*|export-self:*|uninstall:*|install-tool:*|install-deps:*|collect:*|diff:*|update:*) RS_BIN=${KIT_RS:-$KIT_LIB/kit-rs}
         [ -x "$RS_BIN" ] && { RS_C=$(cat "$KIT_LIB/.rev" 2>/dev/null) || RS_C=$(git -C "$KIT_LIB" rev-parse HEAD 2>/dev/null); } &&
             [ -n "$RS_C" ] && [ "$("$RS_BIN" --commit 2>/dev/null)" = "$RS_C" ] || RS_BIN=
         if [ -z "$RS_BIN" ]; then :
@@ -63,7 +64,7 @@ case ${1:-}:${KIT_RS:-} in
             case $RS_C in 0|1) exit $RS_C;; 3) ;; 5) exit 1;; *) printf 'kit: kit-rs 做 self-update 時沒做完（結束碼 %s），改用 bash 再做一次\n' "$RS_C" >&2
                 RS_P=$(cat "$KIT_LIB/.install.pid" 2>/dev/null); case $RS_P in ''|*[!0-9]*) RS_P=;; esac; RS_N=0   # (the install.sh it ran, still running: waited for, 10 minutes at most)
                 while [ -n "$RS_P" ] && [ $RS_N -lt 600 ] && kill -0 "$RS_P" 2>/dev/null; do sleep 1; RS_N=$((RS_N + 1)); done; rm -f "$KIT_LIB/.install.pid";; esac
-        elif [ "$1" = approve ] || [ "$1" = decisions ] || [ "$1" = export-self ] || [ "$1" = uninstall ] || [ "$1" = collect ]; then KIT_RS_SH=$0 KIT_LIB=$KIT_LIB KIT_RS_LIB=$KIT_LIB "$RS_BIN" "$@"; RS_C=$?; [ $RS_C = 3 ] || exit $RS_C; RS_TOP3=1
+        elif [ "$1" = approve ] || [ "$1" = decisions ] || [ "$1" = export-self ] || [ "$1" = uninstall ] || [ "$1" = collect ] || [ "$1" = diff ] || [ "$1" = update ]; then KIT_RS_SH=$0 KIT_LIB=$KIT_LIB KIT_RS_LIB=$KIT_LIB "$RS_BIN" "$@"; RS_C=$?; [ $RS_C = 3 ] || exit $RS_C; RS_TOP3=1
         elif [ "$1" = install-tool ] || [ "$1" = install-deps ]; then KIT_RS_SH=$0 KIT_RS_LIB=$KIT_LIB "$RS_BIN" "$@"; RS_C=$?
             case $RS_C:$1 in 3:*) ;; 4:install-deps|6:install-deps) RS_DEPS=$RS_C; [ -n "${KIT_LOCKED:-}" ] || KIT_LOCK_MINE=1; KIT_LOCKED=1;; *) exit $RS_C;; esac
         elif [ "$1" = handoff-hook ] || [ "$1" = codex-guard ]; then RS_IN=$(cat); KIT_RS_SH=$0 "$RS_BIN" "$@" <<< "$RS_IN"; RS_C=$?; [ $RS_C = 3 ] || exit $RS_C; exec <<< "$RS_IN"
@@ -8960,10 +8961,10 @@ parse_item_args() { # sets KIND NAME FROM TO FORCE_IT from: [KIND] NAME [--from 
     done
 }
 guess_kind() { # guess_kind DIR NAME
-    local k found=""
+    local k d=$1 found=""
     for k in $KINDS; do [ -f "$(item_path "$1" "$k" "$2")" ] && found="$found $k"; done
     set -- $found
-    [ $# = 1 ] || { [ $# = 0 ] && die "$(basename "$1") 裡沒有 ${NAME}"; die "$NAME 有好幾種（$*），請寫出種類，例：kit diff skill $NAME"; }
+    [ $# = 1 ] || { [ $# = 0 ] && die "$(basename "$d") 裡沒有 ${NAME}"; die "$NAME 有好幾種（$*），請寫出種類，例：kit diff skill $NAME"; }
     printf '%s\n' "$1"
 }
 
@@ -9093,6 +9094,7 @@ cmd_diff_update() { # cmd_diff_update diff|update ARGS...
     local mode=$1; shift
     parse_item_args "$@"
     [ -n "$NAME" ] && [ -n "$FROM" ] || die "用法：kit $mode [種類] <名字> --from 本機資料夾 [--to 來源]"
+    valid_name "$NAME" || die "名字只能用小寫英文、數字和 -：$NAME"   # (one with / or ..: put_item's rm -rf and stage_from's copy outside)
     local dir dst tmp f old now
     dir=$(target_dir "$TO") || exit 1
     [ -n "$KIND" ] || KIND=$(guess_kind "$dir" "$NAME") || exit 1

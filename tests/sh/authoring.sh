@@ -45,6 +45,11 @@ out=$(kit update foo --from "$LIB/skills/foo" 2>&1); rc=$?
 check "update stops when someone changed it" '[ $rc -ne 0 ] && grep -q "colleague edit" "$AU/skills/foo/SKILL.md" && echo "$out" | grep -q 被改過'
 out=$(kit update skill foo --from "$LIB/skills/foo" --force 2>&1); rc=$?
 check "update --force overwrites" '[ $rc -eq 0 ] && ! grep -q "colleague edit" "$AU/skills/foo/SKILL.md" && grep -q second "$AU/skills/foo/SKILL.md"'
+mkdir -p "$T/victim"; printf -- '---\nname: victim\ndescription: v\n---\n' > "$T/victim/SKILL.md"; echo keep > "$T/victim/keep"
+out=$(kit update skill ../../victim --from "$LIB/skills/foo" --force 2>&1); rc=$?
+check "update refuses a name with / or .. (nothing outside the source removed)" '[ $rc -ne 0 ] && [ -f "$T/victim/keep" ] && echo "$out" | grep -q 名字只能'
+out=$(kit diff nothere --from "$LIB" 2>&1); rc=$?
+check "diff: no such item, the source named" '[ $rc -ne 0 ] && echo "$out" | grep -qx "kit: authoring 裡沒有 nothere"'
 printf -- '---\nname: bot\ndescription: b\nskills: [foo]\n---\nhi\n' > "$AU/agents/bot.md"
 out=$(kit check 2>&1); rc=$?
 check "check passes on clean content" '[ $rc -eq 0 ]'

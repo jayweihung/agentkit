@@ -21,16 +21,16 @@ const RUNS: [&[u8]; 11] = [b".sh", b".py", b".js", b".mjs", b".cjs", b".ts", b".
 /// Err: the exit code (1: stopped, said; 3: bash's)
 type R<T> = Result<T, i32>;
 
-fn cat(a: &[&[u8]]) -> B {
+pub(crate) fn cat(a: &[&[u8]]) -> B {
     a.concat()
 }
-fn bp(b: &[u8]) -> PathBuf {
+pub(crate) fn bp(b: &[u8]) -> PathBuf {
     PathBuf::from(unsafe { std::ffi::OsStr::from_encoded_bytes_unchecked(b) })
 }
-fn pb(p: &Path) -> B {
+pub(crate) fn pb(p: &Path) -> B {
     p.as_os_str().as_encoded_bytes().to_vec()
 }
-fn env(n: &str) -> B {
+pub(crate) fn env(n: &str) -> B {
     std::env::var_os(n).map(|v| v.into_encoded_bytes()).unwrap_or_default()
 }
 fn chomp(mut v: B) -> B {
@@ -39,24 +39,24 @@ fn chomp(mut v: B) -> B {
     }
     v
 }
-fn is_file(p: &[u8]) -> bool {
+pub(crate) fn is_file(p: &[u8]) -> bool {
     bp(p).is_file()
 }
-fn is_dir(p: &[u8]) -> bool {
+pub(crate) fn is_dir(p: &[u8]) -> bool {
     bp(p).is_dir()
 }
 /// [ -e P ] (a link: what it points at)
-fn exists(p: &[u8]) -> bool {
+pub(crate) fn exists(p: &[u8]) -> bool {
     bp(p).exists()
 }
-fn is_link(p: &[u8]) -> bool {
+pub(crate) fn is_link(p: &[u8]) -> bool {
     std::fs::symlink_metadata(bp(p)).is_ok_and(|m| m.file_type().is_symlink())
 }
 fn has(s: &[u8], t: &[u8]) -> bool {
     crate::sh::index_of(s, t).is_some()
 }
 /// basename X
-fn basename(x: &[u8]) -> B {
+pub(crate) fn basename(x: &[u8]) -> B {
     let mut s = x;
     while s.len() > 1 && s.ends_with(b"/") {
         s = &s[..s.len() - 1];
@@ -242,7 +242,7 @@ fn is_exec(p: &[u8]) -> bool {
     unsafe { access(c.as_ptr(), 1) == 0 }
 }
 /// [ -w P ] && [ -x P ]
-fn w_ok(p: &[u8]) -> bool {
+pub(crate) fn w_ok(p: &[u8]) -> bool {
     use std::os::unix::ffi::OsStrExt;
     let c = std::ffi::CString::new(std::ffi::OsStr::from_bytes(p).as_bytes()).unwrap_or_default();
     extern "C" {
@@ -251,7 +251,7 @@ fn w_ok(p: &[u8]) -> bool {
     unsafe { access(c.as_ptr(), 3) == 0 }
 }
 /// mkdir -p P, then files written in it: P a folder this user can write, or the nearest folder there above it
-fn can_make(p: &[u8]) -> bool {
+pub(crate) fn can_make(p: &[u8]) -> bool {
     if std::fs::symlink_metadata(bp(p)).is_ok() {
         return is_dir(p) && w_ok(p);
     }
@@ -259,7 +259,7 @@ fn can_make(p: &[u8]) -> bool {
     i > 0 && can_make(&p[..i])
 }
 /// rm -rf P (its folder's part: can_make) takes all of it
-fn deletable(p: &[u8]) -> bool {
+pub(crate) fn deletable(p: &[u8]) -> bool {
     match std::fs::symlink_metadata(bp(p)) {
         Ok(m) if m.is_dir() => {
             w_ok(p)
@@ -276,7 +276,7 @@ fn text(d: &[u8]) -> bool {
     !crate::check::binary(d) && d.iter().any(|&c| c != b'\n')
 }
 /// rm -rf P
-fn rm_rf(p: &[u8]) {
+pub(crate) fn rm_rf(p: &[u8]) {
     let q = bp(p);
     match std::fs::symlink_metadata(&q) {
         Ok(m) if m.is_dir() => {
@@ -289,7 +289,7 @@ fn rm_rf(p: &[u8]) {
     }
 }
 /// cp FILE OUT (a new file): FILE's mode, less the umask
-fn copy_new(data: &[u8], mode: u32, to: &[u8]) -> bool {
+pub(crate) fn copy_new(data: &[u8], mode: u32, to: &[u8]) -> bool {
     use std::os::unix::fs::OpenOptionsExt;
     let t = bp(to);
     if let Some(d) = t.parent() {
@@ -297,7 +297,30 @@ fn copy_new(data: &[u8], mode: u32, to: &[u8]) -> bool {
     }
     std::fs::OpenOptions::new().write(true).create(true).truncate(true).mode(mode & 0o777).open(&t).and_then(|mut f| f.write_all(data)).is_ok()
 }
-fn mode_of(p: &[u8]) -> u32 {
+/// mktemp -d "${TMPDIR:-/tmp}/PRE.XXXXXX" (none: it could not)
+pub(crate) fn mktemp_d(pre: &str) -> Option<B> {
+    use std::os::unix::fs::DirBuilderExt;
+    let mut td = env("TMPDIR");
+    if td.is_empty() {
+        td = b"/tmp".to_vec();
+    }
+    let seed = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.subsec_nanos()) as u64 ^ ((std::process::id() as u64) << 20);
+    const AL: &[u8] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789";
+    for n in 0..100u64 {
+        let mut x = seed.wrapping_add(n.wrapping_mul(0x9e3779b97f4a7c15)).wrapping_mul(6364136223846793005);
+        let mut suf = B::new();
+        for _ in 0..6 {
+            suf.push(AL[(x % AL.len() as u64) as usize]);
+            x /= AL.len() as u64;
+        }
+        let d = cat(&[&td, b"/", pre.as_bytes(), b".", &suf]);
+        if std::fs::DirBuilder::new().mode(0o700).create(bp(&d)).is_ok() {
+            return Some(d);
+        }
+    }
+    None
+}
+pub(crate) fn mode_of(p: &[u8]) -> u32 {
     use std::os::unix::fs::PermissionsExt;
     std::fs::metadata(bp(p)).map_or(0o644, |m| m.permissions().mode())
 }
@@ -526,26 +549,10 @@ impl Col {
     }
     /// mktemp -d "${TMPDIR:-/tmp}/PRE.XXXXXX"
     fn mktemp(&mut self, pre: &str) -> R<B> {
-        use std::os::unix::fs::DirBuilderExt;
-        let mut td = env("TMPDIR");
-        if td.is_empty() {
-            td = b"/tmp".to_vec();
+        match mktemp_d(pre) {
+            Some(d) => Ok(d),
+            None => self.odd(),
         }
-        let seed = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.subsec_nanos()) as u64 ^ ((std::process::id() as u64) << 20);
-        const AL: &[u8] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789";
-        for n in 0..100u64 {
-            let mut x = seed.wrapping_add(n.wrapping_mul(0x9e3779b97f4a7c15)).wrapping_mul(6364136223846793005);
-            let mut suf = B::new();
-            for _ in 0..6 {
-                suf.push(AL[(x % AL.len() as u64) as usize]);
-                x /= AL.len() as u64;
-            }
-            let d = cat(&[&td, b"/", pre.as_bytes(), b".", &suf]);
-            if std::fs::DirBuilder::new().mode(0o700).create(bp(&d)).is_ok() {
-                return Ok(d);
-            }
-        }
-        self.odd()
     }
 
     // ---------- kit.yaml, the sources ----------

@@ -11339,6 +11339,7 @@ function Cmd-New($rest) {
 function Cmd-DiffUpdate([string]$mode, $rest) {
     $o = Parse-ItemArgs $rest
     if (-not $o.Name -or -not $o.From) { Die "用法：kit $mode [種類] <名字> --from 本機資料夾 [--to 來源]" }
+    if (-not (Valid-Name $o.Name)) { Die "名字只能用小寫英文、數字和 -：$($o.Name)" }   # (one with / or ..: Put-Item's removal and Stage-From's copy outside)
     $dir = Target-Dir $o.To
     $kind = if ($o.Kind) { $o.Kind } else { Guess-Kind $dir $o.Name }
     $dst = Item-Path $dir $kind $o.Name

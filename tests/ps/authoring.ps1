@@ -41,6 +41,9 @@ Kit update foo --from "$LIB/skills/foo"
 Check 'update stops when someone changed it' { $rc -ne 0 -and (ReadT "$AU/skills/foo/SKILL.md").Contains('colleague edit') -and $out.Contains('被改過') }
 Kit update skill foo --from "$LIB/skills/foo" --force
 Check 'update --force overwrites' { $rc -eq 0 -and -not (ReadT "$AU/skills/foo/SKILL.md").Contains('colleague edit') -and (ReadT "$AU/skills/foo/SKILL.md").Contains('second') }
+W "$T/victim/SKILL.md" "---`nname: victim`ndescription: v`n---`n"; W "$T/victim/keep" "keep`n"
+Kit update skill ../../victim --from "$LIB/skills/foo" --force
+Check 'update refuses a name with / or .. (nothing outside the source removed)' { $rc -ne 0 -and (Test-Path -LiteralPath "$T/victim/keep") -and $out.Contains('名字只能') }
 W "$AU/agents/bot.md" "---`nname: bot`ndescription: b`nskills: [foo]`n---`nhi`n"
 Kit check
 Check 'check passes on clean content' { $rc -eq 0 }

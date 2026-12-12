@@ -157,6 +157,10 @@ fn main() {
         std::process::exit(kit_rs::sync::hook_main(&raw[1..])); // kit sync --hook with nothing to sync (sync.rs); 3: bash's
     }
     #[cfg(unix)]
+    if !raw.is_empty() && matches!(raw[0].as_slice(), b"diff" | b"update") {
+        std::process::exit(kit_rs::diff_up::main(&raw[0], &raw[1..])); // kit diff, kit update, a write (diff_up.rs); 3: bash's
+    }
+    #[cfg(unix)]
     if !raw.is_empty() && raw[0] == b"collect" {
         std::process::exit(kit_rs::collect::main(&raw[1..])); // kit collect, a write (collect.rs); 3: bash's
     }
