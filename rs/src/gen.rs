@@ -298,7 +298,8 @@ fn target_dir(ck: &mut Ck, to: &[u8], json: bool) -> Result<B, i32> {
         return crate::check::real_dir(to).ok_or(3);
     }
     if is_file(b"./kit.yaml") {
-        return Ok(sh::pb(&std::env::current_dir().unwrap_or_default()));
+        let cd = sh::pb(&std::env::current_dir().unwrap_or_default());
+        return Ok(if cfg!(windows) { crate::check::real_dir(&cd).unwrap_or(cd) } else { cd }); // (Windows: kit.ps1's Canon-Dir)
     }
     if !machine {
         return Err(die_j(json, "not_init", "還沒設定：先打  kit init <網址或資料夾>".as_bytes(), b""));

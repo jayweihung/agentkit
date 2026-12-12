@@ -1122,7 +1122,9 @@ pub fn main(a: &[B]) -> i32 {
     }
     if dirs.is_empty() {
         if Path::new("./kit.yaml").is_file() || c.ci {
-            dirs.push(pb(&std::env::current_dir().unwrap_or_default()));
+            let cd = pb(&std::env::current_dir().unwrap_or_default());
+            // (Windows: kit.ps1's Canon-Dir: the folder a junction or link here stands for, as src_dirs has it)
+            dirs.push(if cfg!(windows) { real_dir(&cd).unwrap_or(cd) } else { cd });
         } else {
             if !c.have_machine() {
                 put(b"", "kit: 還沒設定：先打  kit init <網址或資料夾>\n".as_bytes());

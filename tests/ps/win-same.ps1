@@ -11,6 +11,20 @@ function Both([string]$label, [scriptblock]$setup, [scriptblock]$after) {
     Check "same: $label" { $same }
     if (-not $same) { [Console]::WriteLine("  ps($pr): $($po -replace "`n", '⏎')`n  rs($rr): $($ro -replace "`n", '⏎')`n  ps files: $("$pa" -replace "`n", '⏎')`n  rs files: $("$ra" -replace "`n", '⏎')") }
 }
+function BothBytes([string]$label) { # Windows, kit-rs.exe there: stdout and stderr redirected to files the same bytes (UTF-8, no BOM, as kit.ps1's [Console]::OutputEncoding)
+    if (-not ($OnWindows -and $script:RsExe)) { return }
+    $q = (@($args) | ForEach-Object { '"' + $_ + '"' }) -join ' '; $d = Join-Path $T 'bytes'; [void](New-Item -ItemType Directory -Force -Path $d)
+    $kr = $env:KIT_RS; $env:KIT_RS = 'off'
+    try { & cmd /c "`"`"$Exe`" -NoProfile -ExecutionPolicy Bypass -File `"$Kit`" $q >`"$d\p.out`" 2>`"$d\p.err`"`""; $pr = $LASTEXITCODE } finally { $env:KIT_RS = $kr }
+    $keep = @{}; foreach ($k in 'HOME', 'AGENTKIT_CONFIG', 'KIT_RS_PS1') { $keep[$k] = [Environment]::GetEnvironmentVariable($k) }
+    $env:HOME = $env:USERPROFILE; if (-not $env:AGENTKIT_CONFIG) { $env:AGENTKIT_CONFIG = Join-Path $env:HOME '.config/agentkit' }; $env:KIT_RS_PS1 = $Kit
+    try { & cmd /c "`"`"$($script:RsExe)`" $q >`"$d\r.out`" 2>`"$d\r.err`"`""; $rr = $LASTEXITCODE } finally { foreach ($k in $keep.Keys) { [Environment]::SetEnvironmentVariable($k, $keep[$k]) } }
+    # (line ends aside: kit.ps1's WriteLine ends a line with CR LF, kit-rs.exe with LF, as for every command it does: tests/rs-todo.txt [win-crlf])
+    $lf = { param($f) $b = [IO.File]::ReadAllBytes($f); $o = New-Object Collections.Generic.List[byte]; for ($i = 0; $i -lt $b.Length; $i++) { if (-not ($b[$i] -eq 13 -and $i + 1 -lt $b.Length -and $b[$i + 1] -eq 10)) { $o.Add($b[$i]) } }; [Convert]::ToBase64String($o.ToArray()) }
+    $same = $pr -eq $rr -and (& $lf "$d\p.out") -ceq (& $lf "$d\r.out") -and (& $lf "$d\p.err") -ceq (& $lf "$d\r.err")
+    Check "same bytes, redirected: $label" { $same }
+    if (-not $same) { foreach ($x in 'p.out', 'r.out', 'p.err', 'r.err') { $b = [IO.File]::ReadAllBytes("$d\$x"); [Console]::WriteLine("  $x ($(if ($x[0] -eq 'p') { $pr } else { $rr })): $([BitConverter]::ToString($b[0..([Math]::Min(48, $b.Length) - 1)]))") } }
+}
 # ---------- check ----------
 $CK = Join-Path $T 'ck'
 W "$CK/kit.yaml" "name: ck`ncontent_hosts: [gitea.example]`nallowed_hosts: [gitea.example]`nrequired:`n  rules: [nope]`n"
@@ -34,6 +48,12 @@ Both 'check a missing folder' $null $null check (Join-Path $T 'nope')
 Both 'check a relative folder' $null $null check ck
 Push-Location $T; Both 'check a relative folder (from its parent)' $null $null check ck; Pop-Location
 Remove-Item -LiteralPath "$H/.config/agentkit/private-words.txt"
+$CB = Join-Path $T 'cb'; W "$CB/kit.yaml" "name: cb`ncontent_hosts: [gitea.example]`n"; W "$CB/skills/b1/SKILL.md" "no header`n"; W "$CB/rules/r.md" "see https://evil.example/x`n"
+BothBytes 'check a folder with problems' check $CB
+BothBytes 'check a folder without problems' check $TP
+BothBytes 'agent: no such agent' agent nope add skill x
+BothBytes 'describe --todo' describe --todo
+BothBytes 'push --status' push --status
 # ---------- agent ----------
 $G = "$TEAM/agents/gerrit.md"; $g0 = ReadT $G
 $rg = { W $G $g0 }; $rd = { ReadT $G }

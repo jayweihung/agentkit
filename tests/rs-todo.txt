@@ -55,5 +55,6 @@ kit sync's sync_blocks (sync_blocks.rs), not given back to bash any more: a tool
 (Windows) [win-hooks-ps1] handoff-hook and codex-guard through kit.ps1 (omp's and Codex's hooks run kit.ps1; Codex asks to trust a changed hook again): kit.ps1's (kit-rs says 3 to an omp session after it read stdin); kit.cmd hands Claude's handoff-hook over
 (Windows) [win-stopcheck] task stopcheck --hook: kit.ps1's, as unix/kit keeps its side actions in bash
 (Windows) [win-rest] hold, approve, self-update, decisions, init, add, rm, and what unix/kit keeps in bash too: kit.ps1's
+(Windows) [win-crlf] every command kit-rs.exe does: a line ends with LF, kit.ps1's [Console]::WriteLine with CR LF (seen with stdout or stderr redirected to a file; the same UTF-8 bytes otherwise, tests/ps/win-same.ps1's BothBytes): kit-rs.exe's
 (Windows) [win-push-bg] push --bg (kit.ps1's own: the Stop hook's push --auto --bg, its words in auto.log): kit.ps1's
 (Windows) [win-check-mcp] check, push and new's check (check_dirs): a folder checked with mcp/*.yaml in it (mcp_info runs unix/mcp.awk with awk, neither there): kit-rs.exe says 3 before a word, kit.ps1 does it
