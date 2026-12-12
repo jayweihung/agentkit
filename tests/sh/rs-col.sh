@@ -245,7 +245,7 @@ check "kit collect: package.json extensions with a \\ or a :, a cp -R that fails
     for c in odd_extbs odd_extcolon; do r $c | grep -q "^== rc 1" && ! r $c | grep -q "已收" && ! r $c | grep -q "^up	" && ! r $c | grep -q "^./plugins/up/" || { echo "  $c"; exit 1; }; done &&
     r odd_extbs | grep -qF "extensions 指到的資料夾名字不行" && r odd_extcolon | grep -qF "extensions 指到的資料夾名字不行：a:b" &&
     r odd_cpfail | grep -q "^== rc 1" && ! r odd_cpfail | grep -q "已收" && r odd_cpfail | grep -qF "沒辦法複製到" && r odd_cpfail | grep -qF "（原本的沒動）" &&
-    r odd_cpfail | grep -q "^./plugins/up/hooks/a.json " && r odd_cpfail | grep -q "^up	" && ! r odd_cpfail | grep -q "kit-new"'
+    r odd_cpfail | grep -q "^./plugins/up/hooks/a.json " && r odd_cpfail | grep -q "^up	" && ! r odd_cpfail | grep -q "^./plugins/up.kit-new"'
 check "kit collect by kit-rs: the skill's text files, links, binaries, dot folders and caches left out (said), files that run named, the lock line" '
     r skill | grep -q "^== rc 0" && r skill | grep -qF "kit: 跳過非文字檔 logo.png" && r skill | grep -qF "kit: 跳過捷徑 link.md" && r skill | grep -qF "kit: 跳過非文字檔 nl.txt" &&
     r skill | grep -qF "會執行的檔案，送出前請看過：scripts/run.sh tool" && r skill | grep -q "^./skills/foo/empty.txt " && ! r skill | grep -qE "pyc|node_modules|hidden|\.github" &&
