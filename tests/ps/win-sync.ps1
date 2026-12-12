@@ -17,8 +17,8 @@ function Both([string]$label) {
     $a = @($args); $keep = $script:RsExe
     Fresh; $script:RsExe = ''; $kr = $env:KIT_RS; $env:KIT_RS = 'off'; try { Kit @a } finally { $env:KIT_RS = $kr }; $po = $out -creplace '[0-9]{8}-[0-9]{6}', '<D>'; $pr = $rc; $pa = Tree
     $lg = Join-Path $T 'rs.log'; Remove-Item -LiteralPath $lg -ErrorAction SilentlyContinue; $env:KIT_RS_LOG = $lg
-    Fresh; $script:RsExe = $keep; if (-not (Rs-Run $true $a)) { Kit @a }; $ro = $out -creplace '[0-9]{8}-[0-9]{6}', '<D>'; $rr = $rc; $ra = Tree
-    Remove-Item env:KIT_RS_LOG; if (Test-Path -LiteralPath $lg) { [Console]::WriteLine("  rs log: $((ReadT $lg) -replace "`n", ' | ')") }
+    Fresh; $script:RsExe = $keep; if (-not (Rs-Run $true $a)) { $script:NotRs += $label; Kit @a }; $ro = $out -creplace '[0-9]{8}-[0-9]{6}', '<D>'; $rr = $rc; $ra = Tree
+    Remove-Item env:KIT_RS_LOG; if (Test-Path -LiteralPath $lg) { $script:NotRs += "$label (given back)"; [Console]::WriteLine("  rs log: $((ReadT $lg) -replace "`n", ' | ')") }
     $same = ($po -ceq $ro) -and ($pr -eq $rr) -and ($pa -ceq $ra)
     Check "same: $label" { $same }
     if (-not $same) {
@@ -28,7 +28,7 @@ function Both([string]$label) {
         foreach ($l in $y) { if ($x -cnotcontains $l) { [Console]::WriteLine("  rs only: $($l.Substring(0, [Math]::Min(400, $l.Length)))") } }
     }
 }
-$script:Base = $H0; $script:FP = ''
+$script:Base = $H0; $script:FP = ''; $script:NotRs = @()
 Both 'init' init $TEAM
 Both 'init: no such folder' init (Join-Path $T 'nope')
 Both 'init: usage' init
@@ -67,4 +67,5 @@ $H3 = Join-Path $T 'home3'; Copy-Item -LiteralPath $H1 -Destination $H3 -Recurse
 $script:Base = $H3; $script:FP = ''
 Both 'sync: machine.yaml with a BOM, approvals: first' sync
 Check 'sync by kit-rs.exe: machine.yaml with a BOM, approvals: its first line: stopped, not as if there were no approvals' { $rc -ne 0 }
+if ($OnWindows -and $script:RsExe) { Check "kit-rs.exe did every one itself (none said 3, none given back to kit.ps1)$(if ($script:NotRs.Count) { ': not ' + ($script:NotRs -join ', ') })" { $script:NotRs.Count -eq 0 } }
 } catch { Stopped $_ } finally { Done }
