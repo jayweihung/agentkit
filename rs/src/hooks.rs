@@ -434,6 +434,19 @@ pub fn subagent_main() -> i32 {
     if k.is_empty() {
         return 0;
     }
+    let f = str_of(b"agent_transcript_path", &inp);
+    let (r, left): (&[u8], Vec<(B, B)>) = if f.is_empty() { (b"done", Vec::new()) } else { std::fs::read(p(&f)).map_or((&b"done"[..], Vec::new()), |d| sub_state(&d)) };
+    // (#152 action 76) handing back with a shell of its own still running in the background (not named in what it hands back):
+    // not let go, told to stop it or say why it stays (no event: it is not done)
+    if !left.is_empty() {
+        let mut m = B::new();
+        for (id, c) in &left {
+            m.extend_from_slice(&cat(&["你開的背景 shell ".as_bytes(), id, "（".as_bytes(), c, "）還在跑：".as_bytes()]));
+        }
+        m.extend_from_slice("停掉（TaskStop）或在交回的報告裡說明為什麼要留（寫它的 ID），再交回".as_bytes());
+        put(false, &cat(&[b"{\"decision\": \"block\", \"reason\": ", &json_s(&m), b"}\n"]));
+        return 0;
+    }
     let mut k = cat(&[b"subagent-", &k]);
     k.truncate(40);
     let kit = Kit::from_env();
@@ -444,8 +457,6 @@ pub fn subagent_main() -> i32 {
         }
     }
     let note = str_of(b"agent_type", &inp);
-    let f = str_of(b"agent_transcript_path", &inp);
-    let r: &[u8] = if f.is_empty() { b"done" } else { std::fs::read(p(&f)).map_or(&b"done"[..], |d| sub_state(&d)) };
     let mut c = kit_cmd(&[b"event", b"on", &k, r, b"--note", &note]);
     if r != b"done" {
         c.env("KIT_EVENT_PROG", "1"); // (kept as its progress, no one woken)
@@ -455,15 +466,39 @@ pub fn subagent_main() -> i32 {
 }
 
 /// SUBAGENT_AWK : a sub-agent's transcript: "done" (its last reply hands back, or nothing it started in the background still
-/// running), else "paused"
-fn sub_state(d: &[u8]) -> &'static [u8] {
+/// running), else "paused"; and when it hands back (#152 action 76): the shells it started with Bash run_in_background still
+/// running that its hand back does not name, (id, its command's first 40 characters)
+fn sub_state(d: &[u8]) -> (&'static [u8], Vec<(B, B)>) {
     let mut a: &[u8] = b"";
     let mut run: Vec<B> = Vec::new();
+    let (mut shells, mut cmds): (Vec<(B, B)>, Vec<(B, B)>) = (Vec::new(), Vec::new());
+    // "KEY":"value" right after where K is in L (a JSON string's own \" kept out of its end)
+    let val = |l: &[u8], k: &[u8]| -> Option<B> {
+        let s = &l[index_of(l, k)? + k.len()..];
+        let mut e = 0;
+        while e < s.len() && s[e] != b'"' {
+            e += if s[e] == b'\\' { 2 } else { 1 };
+        }
+        Some(s[..e.min(s.len())].to_vec())
+    };
     let id = |x: &[u8]| -> Option<B> { let e = x.iter().position(|&c| c == b'"').unwrap_or(x.len()); let v = &x[..e]; (!v.is_empty() && v.iter().all(|c| c.is_ascii_lowercase() || c.is_ascii_digit())).then(|| v.to_vec()) };
     for l in lines(d) {
         if index_of(l, b"\"type\":\"assistant\"").is_some() {
             a = l;
+            // each tool_use's id and, a Bash one, its command
+            let mut s = l;
+            while let Some(i) = index_of(s, b"\"type\":\"tool_use\",\"id\":\"") {
+                s = &s[i..];
+                let nx = index_of(&s[1..], b"\"type\":\"tool_use\"").map_or(s.len(), |j| j + 1);
+                if let (Some(id), Some(c)) = (val(&s[..nx], b"\"id\":\""), val(&s[..nx], b"\"command\":\"")) {
+                    cmds.push((id, c));
+                }
+                s = &s[nx..];
+            }
             continue;
+        }
+        if let (Some(x), Some(t)) = (val(l, b"\"backgroundTaskId\":\""), val(l, b"\"tool_use_id\":\"")) {
+            shells.push((x, t));
         }
         for pat in [&b"\"backgroundTaskId\":\""[..], b"\"status\":\"async_launched\",\"agentId\":\""] {
             let mut s = l;
@@ -498,11 +533,21 @@ fn sub_state(d: &[u8]) -> &'static [u8] {
             }
         }
     }
-    if index_of(a, b"\"name\":\"SubagentHandback\"").is_some() || run.is_empty() {
-        b"done"
+    let back = index_of(a, b"\"name\":\"SubagentHandback\"").is_some();
+    let left: Vec<(B, B)> = if back {
+        shells
+            .into_iter()
+            .filter(|(x, _)| run.contains(x) && index_of(a, x).is_none())
+            .map(|(x, t)| {
+                let c = cmds.iter().find(|(i, _)| *i == t).map(|(_, c)| c.clone()).unwrap_or_default();
+                let c = String::from_utf8_lossy(&c).replace("\\n", " ").replace("\\\"", "\"");
+                (x, c.chars().take(40).collect::<String>().into_bytes())
+            })
+            .collect()
     } else {
-        b"paused"
-    }
+        Vec::new()
+    };
+    (if back || run.is_empty() { b"done" } else { b"paused" }, left)
 }
 
 /// unix/kit ARGS (KIT_RS_SH), its words not kept; Windows: the kit.ps1 that handed this over (KIT_RS_PS1: kit there is a

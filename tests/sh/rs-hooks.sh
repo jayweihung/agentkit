@@ -209,4 +209,17 @@ check "handoff-hook: the hc messages naming a card kept on it (not a bad name, n
 check "codex-guard: tools.deny a piece at a time (git push after &&), Write: no new file; hc send with no card: sendcheck's deny; the rest: nothing" 'o=$(cat "$T"/out.*); echo "$o" | grep -qF "kit: Bash(git push:*) is not allowed (tools.deny)" && echo "$o" | grep -qF "kit: Write is not allowed (tools.deny)" && echo "$o" | grep -qF "hc send" && [ "$(echo "$o" | grep -c "permissionDecision")" -ge 3 ]'
 check "subagent-hook: the action waiting on that sub-agent met" 'grep -q "	met	" "$T/sr/notes/tasks/1.tsv"'
 check "subagent-hook: a sub-agent waiting for its own background work (no handback, a command not done): progress, its wait not met; handed back, or nothing still running: met (#152 action 70)" 'grep -q "	prog	.*	1|paused$" "$T/sr/notes/tasks/4.tsv" && ! grep -q "	met	.*	1|" "$T/sr/notes/tasks/4.tsv" && grep -q "	met	.*	2|done$" "$T/sr/notes/tasks/4.tsv" && grep -q "	met	.*	3|done$" "$T/sr/notes/tasks/4.tsv" && grep -q "	met	.*	4|done$" "$T/sr/notes/tasks/4.tsv" && grep -q "	on	subagent-p1	paused	" "$T/sr/notes/tasks/events.tsv"'
+# (#152 action 76) handing back with a shell of its own (Bash run_in_background) still running, not named in the hand back: blocked,
+# told its id and command; one done, stopped, or named: let go; paused (no hand back): not blocked
+U='{"type":"assistant","message":{"content":[{"type":"tool_use","id":"toolu_9","name":"Bash","input":{"command":"until grep -q done /x/log; do sleep 30; done","run_in_background":true}}]}}'
+V='{"type":"user","message":{"content":[{"tool_use_id":"toolu_9","type":"tool_result","content":"running"}]},"toolUseResult":{"stdout":"","backgroundTaskId":"bw7"}}'
+HB() { printf '{"type":"assistant","message":{"content":[{"type":"tool_use","id":"toolu_z","name":"SubagentHandback","input":{"message":"%s"}}]}}' "$1"; }
+printf '%s\n' "$U" "$V" "$(HB 做完了)" > "$TR/b1.jsonl"
+printf '%s\n' "$U" "$V" '{"type":"user","message":{"content":"Successfully stopped task: bw7"}}' "$(HB 做完了)" > "$TR/b2.jsonl"
+printf '%s\n' "$U" "$V" "$(HB "做完了；bw7 留著等 CI")" > "$TR/b3.jsonl"
+printf '%s\n' "$U" "$V" "$A" > "$TR/b4.jsonl"
+for x in b1 b2 b3 b4; do printf '{"agent_id":"%s","agent_type":"x","agent_transcript_path":"%s/%s.jsonl"}' "$x" "$TR" "$x" |
+    ( cd "$T" && AGENTKIT_CONFIG="$T/sr" HOME="$T/sr/home" KIT_RS_SH=/nonexistent "$RS" subagent-hook ) > "$T/sb.$x" 2>&1; done
+check "subagent-hook (#152 action 76): handed back with its background shell still running: blocked, its id and command said; stopped, or named in the hand back: let go; paused: not blocked" 'mj() { python3 -c "import json,sys;d=json.load(open(sys.argv[1]));exec(sys.argv[2])" "$@"; }; mj "$T/sb.b1" "assert d[\"decision\"]==\"block\" and \"bw7（until grep -q done /x/log; do sleep 30;\" in d[\"reason\"] and \"TaskStop\" in d[\"reason\"], d" && [ ! -s "$T/sb.b2" ] && [ ! -s "$T/sb.b3" ] && [ ! -s "$T/sb.b4" ]'
+
 finish
