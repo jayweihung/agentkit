@@ -529,8 +529,16 @@ er=0; for step in 1 2 3 4 5; do
     [ "$x" = "$y" ] && [ "$(skf r)" = "$(skf b)" ] || { er=$((er + 1)); printf '  kit sync skills step %s:\n' $step; diff <(printf '%s\n' "$x$(skf r)") <(printf '%s\n' "$y$(skf b)") | head -40; }
 done
 check "kit sync: skills by kit-rs, the same as bash's (add, takeover, foreign, missing, modified, update, --force's replace, keep, remove, the packages linked)" '[ $er = 0 ] && ! grep -q "^sync-skills" "$T/sk.fall" && ( for w in "不是 kit 放的：備份在" "已經存在，不是 kit 放的" "被手動改過，跳過" "你改過的 skill s1 備份在" "沒有刪" "removed skill s2" "skill ghost not found"; do grep -qF "$w" <<< "$all" || exit 1; done ) && [ -L "$SK/r/home/.claude/skills/dp/node_modules" ] && [ -L "$SK/r/home/.claude/skills/dp/.venv" ] && [ ! -e "$SK/r/home/.claude/skills/s1/__pycache__" ]'
-sky '"s1 s2"'; x=$(sk r "$RS"); y=$(sk b off)
-check "kit sync: a skill name with a blank (bash splits it): kit-rs says 3 (sync-skills), bash's" '[ "$x" = "$y" ] && [ "$(skf r)" = "$(skf b)" ] && grep -q "^sync-skills" "$T/sk.fall"'
+# names bash's for splits and globs (a blank; s* matched against the files here), one out of the skills folder (no such
+# skill: find_item), then a skills folder kit cannot make (mkdir's and cp's own words): kit-rs the same as bash
+er=0; for step in 1 2; do
+    case $step in 1) sky '"s1 s2", "s*", "../skills/s2", "-x"';;
+        2) sky 'dp'; for w in r b; do rm -rf "$SK/$w/home/.agents"; echo x > "$SK/$w/home/.agents"; done;; esac
+    x=$(sk r "$RS"); y=$(sk b off); all="$all$x"
+    [ "$x" = "$y" ] && [ "$(skf r)" = "$(skf b)" ] || { er=$((er + 1)); printf '  kit sync odd skills step %s:\n' $step; diff <(printf '%s\n' "$x$(skf r)") <(printf '%s\n' "$y$(skf b)") | head -40; }
+done
+for w in r b; do rm -f "$SK/$w/home/.agents"; done
+check "kit sync: skill names with a blank or * (split, globbed as bash's for), one out of the skills folder (not found), a skills folder kit cannot make: kit-rs, the same as bash" '[ $er = 0 ] && ! grep -q "^sync-skills" "$T/sk.fall" && grep -qF "skill ../skills/s2 not found" <<< "$all" && grep -qF "沒辦法複製 skill dp 到" <<< "$all"'
 [ -z "${KIT_RS_LOG:-}" ] || cat "$T/sk.fall" >> "$KIT_RS_LOG"
 
 # ---------- kit sync's instruction files (rs/src/sync_files.rs: apply_rules, set_rules, replace_block): CLAUDE.md, Codex's and omp's AGENTS.md ----------

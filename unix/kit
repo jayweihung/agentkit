@@ -463,7 +463,9 @@ item_path() { # item_path DIR KIND NAME
     esac
 }
 find_item() { # find_item KIND NAME -> path of the first source that has it (SRC_DIRS_LIST: src_dirs, when a caller has it already)
-    local d rel; rel=$(item_path "" "$1" "$2")
+    local d rel
+    case $2 in ""|.|..|*/*) return 1;; esac   # (a name that reaches out of the kind's folder: none; kit sync rm -rf's "$dir/$n")
+    rel=$(item_path "" "$1" "$2")
     while IFS= read -r d; do
         [ -f "$d$rel" ] && { printf '%s\n' "$d$rel"; return 0; }
     done <<EOF
@@ -706,7 +708,7 @@ skills_plan() { # skills_plan DIR STATEKIND : what sync_skills will do with the 
         else printf 'add\t%s\t%s\t%s\n' "$n" "$h" "$p"; fi
     done
     for n in $(state_list "$kind"); do
-        printf '%s\n' "$names" | grep -qxF "$n" && continue
+        printf '%s\n' "$names" | grep -qxF -- "$n" && continue
         dst="$dir/$n"; old=$(state_get "$kind" "$n")
         if [ -d "$dst" ] && cur=$(dir_hash "$dst") && [ "$cur" != "$old" ]; then
             if [ -n "${FORCE:-}" ]; then printf 'drop\t%s\t%s\t\n' "$n" "$cur"; else printf 'keep\t%s\t%s\t\n' "$n" "$cur"; fi

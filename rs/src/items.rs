@@ -95,6 +95,9 @@ impl Ck {
     }
     /// find_item KIND NAME : the item's file in the first source that has it
     pub fn find_item(&mut self, k: &[u8], n: &[u8]) -> R<Option<B>> {
+        if matches!(n, b"" | b"." | b"..") || n.contains(&b'/') {
+            return Ok(None); // (a name that reaches out of the kind's folder: none, as bash's find_item)
+        }
         for d in self.src_dirs()? {
             let Some(p) = item_path(&d, k, n) else { return Ok(None) };
             if is_file(&p) {

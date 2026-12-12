@@ -1,8 +1,9 @@
 //! kit sync's skills (unix/kit's skills_plan and sync_skills DIR STATEKIND, names on stdin): each wanted skill's folder
 //! copied into DIR as the plan says (add, update, same, held, missing, foreign, takeover, modified, replace, remove, keep,
 //! drop), a hand-edited copy backed up first (backup_skill), the packages kit installed linked in (link_deps), state.tsv
-//! as bash writes it. The plan is worked out before anything is said or written: a name bash would split or glob, or a
-//! machine.yaml with an error, is exit 3 (bash's). Copying and Python's caches go through cp, find and chmod as bash's do.
+//! as bash writes it. The plan is worked out before anything is said or written; the names as bash's for n in $names takes
+//! them (split, globbed), machine.yaml's errors not said (find_item 2>/dev/null). Copying and Python's caches go through cp,
+//! find and chmod as bash's do; a skills folder kit cannot make: mkdir's and cp's own words, as bash's.
 use crate::card::B;
 use crate::check::Ck;
 use crate::items::State;
@@ -10,7 +11,6 @@ use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 
 type R<T> = Result<T, &'static str>;
-const C: &str = "sync-skills";
 
 fn cat(a: &[&[u8]]) -> B {
     a.concat()
@@ -27,9 +27,12 @@ fn pb(p: &Path) -> B {
 fn is_dir(p: &Path) -> bool {
     std::fs::metadata(p).is_ok_and(|m| m.is_dir())
 }
-/// a word bash's unquoted $names keeps as it is (no blanks, no glob, not an option to grep)
-fn plain(n: &[u8]) -> bool {
-    !n.is_empty() && n[0] != b'-' && !n.iter().any(|c| b" \t\n*?[".contains(c))
+extern "C" {
+    fn access(p: *const std::ffi::c_char, m: i32) -> i32;
+}
+/// a folder this user can write in (access W_OK)
+fn writable(d: &[u8]) -> bool {
+    std::ffi::CString::new(d.to_vec()).is_ok_and(|c| unsafe { access(c.as_ptr(), 2) } == 0)
 }
 
 /// dir_hash DIR : cksum of "./FILE CRC LEN" lines (find -type f, not .DS_Store nor Python's caches, sorted bytewise)
@@ -72,9 +75,7 @@ pub(crate) fn plan(ck: &mut Ck, st: &State, dir: &[u8], kind: &[u8], names: &[B]
     let mut rows = Vec::new();
     for n in names {
         let p = ck.find_item(b"skill", n)?;
-        if !ck.err.is_empty() {
-            return Err(C); // (a machine.yaml bash says its error about at each find_item)
-        }
+        ck.err.clear(); // (p=$(find_item skill "$n" 2>/dev/null): machine.yaml's errors not said)
         let Some(p) = p else {
             rows.push(("missing", n.clone(), B::new(), B::new()));
             continue;
@@ -109,7 +110,7 @@ pub(crate) fn plan(ck: &mut Ck, st: &State, dir: &[u8], kind: &[u8], names: &[B]
         };
         rows.push((act, n.clone(), h, p));
     }
-    for n in st.list(kind) {
+    for n in crate::check::bash_words(&st.list(kind).join(&b'\n')) {
         if lines.contains(&n) {
             continue;
         }
@@ -195,9 +196,9 @@ pub fn main(a: &[B]) -> i32 {
 
 fn run(a: &[B]) -> R<()> {
     use std::io::Read;
-    let [dir, kind] = a else { return Err(C) };
+    let [dir, kind] = a else { return Err("sync-odd") };
     let mut si = B::new();
-    std::io::stdin().read_to_end(&mut si).map_err(|_| C)?;
+    std::io::stdin().read_to_end(&mut si).map_err(|_| "sync-odd")?;
     sync(dir, kind, si)
 }
 
@@ -213,14 +214,13 @@ pub(crate) fn sync(dir: &[u8], kind: &[u8], mut si: B) -> R<()> {
         si.pop();
     }
     let lines: Vec<B> = si.split(|&c| c == b'\n').map(|x| x.to_vec()).collect();
-    let names: Vec<B> = lines.iter().filter(|x| !x.is_empty()).cloned().collect();
-    if !names.iter().all(|n| plain(n)) || !st.list(kind).iter().all(|n| plain(n)) {
-        return Err(C);
-    }
+    let names = crate::check::bash_words(&si);
     let rows = plan(&mut ck, &st, dir, kind, &names, &lines)?;
     if !si.is_empty() && std::fs::create_dir_all(bp(dir)).is_err() {
-        return Err(C);
+        let _ = Command::new("mkdir").arg("-p").arg(bp(dir)).stdin(Stdio::null()).status(); // (its own words, as bash's)
     }
+    // a folder kit cannot write in: cp straight to the skill's folder, as bash (its words name that folder)
+    let direct = !is_dir(&bp(dir)) || !writable(dir);
     let say = |m: &[u8]| {
         if !quiet {
             let mut o = std::io::stdout().lock();
@@ -264,23 +264,37 @@ pub(crate) fn sync(dir: &[u8], kind: &[u8], mut si: B) -> R<()> {
                     };
                     say(&cat(&["  ".as_bytes(), &db, " 不是 kit 放的：備份在 ".as_bytes(), &pb(&b), "，換成 kit 的".as_bytes()]));
                 }
-                // cp -R next to it (a dot folder the tools skip), then drop_caches (Python's caches out, only you can write it),
-                // then renamed: a crash leaves the old copy or the new one, never half of one
-                crate::sync_files::clear_copies(&bp(d)); // (a crash's: an older run's pid)
-                let tmp = bp(&cat(&[d, b"/.", &n, format!(".kit-rs{}", std::process::id()).as_bytes()]));
-                rm_rf(&tmp);
-                let copied = ok(Command::new("cp").arg("-R").arg(bp(&p)).arg(&tmp))
-                    && {
-                        let _ = Command::new("find").arg(&tmp).args(["(", "-name", "__pycache__", "-o", "-name", "*.py[co]", ")", "-prune", "-exec", "rm", "-rf", "{}", "+"]).stdin(Stdio::null()).status();
-                        let _ = Command::new("chmod").args(["-R", "go-w"]).arg(&tmp).stdin(Stdio::null()).stderr(Stdio::null()).status();
+                let drop_caches = |x: &Path| {
+                    let _ = Command::new("find").arg(x).args(["(", "-name", "__pycache__", "-o", "-name", "*.py[co]", ")", "-prune", "-exec", "rm", "-rf", "{}", "+"]).stdin(Stdio::null()).status();
+                    let _ = Command::new("chmod").args(["-R", "go-w"]).arg(x).stdin(Stdio::null()).stderr(Stdio::null()).status();
+                };
+                let rm = |x: &Path| ok(Command::new("rm").arg("-rf").arg(x));
+                if direct {
+                    // (a folder kit cannot write in: rm, cp and their words as bash's, straight to the skill's folder)
+                    rm(&dst);
+                    if !ok(Command::new("cp").arg("-R").arg(bp(&p)).arg(&dst)) {
+                        warn(&cat(&["沒辦法複製 skill ".as_bytes(), &n, " 到 ".as_bytes(), d]));
+                        rm(&dst);
+                        continue;
+                    }
+                    drop_caches(&dst);
+                } else {
+                    // cp -R next to it (a dot folder the tools skip), then drop_caches (Python's caches out, only you can write
+                    // it), then renamed: a crash leaves the old copy or the new one, never half of one
+                    crate::sync_files::clear_copies(&bp(d)); // (a crash's: an older run's pid)
+                    let tmp = bp(&cat(&[d, b"/.", &n, format!(".kit-rs{}", std::process::id()).as_bytes()]));
+                    rm_rf(&tmp);
+                    let copied = ok(Command::new("cp").arg("-R").arg(bp(&p)).arg(&tmp)) && {
+                        drop_caches(&tmp);
                         rm_rf(&dst);
                         std::fs::rename(&tmp, &dst).is_ok()
                     };
-                if !copied {
-                    warn(&cat(&["沒辦法複製 skill ".as_bytes(), &n, " 到 ".as_bytes(), d]));
-                    rm_rf(&tmp);
-                    rm_rf(&dst);
-                    continue;
+                    if !copied {
+                        warn(&cat(&["沒辦法複製 skill ".as_bytes(), &n, " 到 ".as_bytes(), d]));
+                        rm_rf(&tmp);
+                        rm_rf(&dst);
+                        continue;
+                    }
                 }
                 st.set(kind, &n, Some(&sum));
                 say(&cat(&[b"  skill ", &n, " → ".as_bytes(), d]));
@@ -299,20 +313,15 @@ pub(crate) fn sync(dir: &[u8], kind: &[u8], mut si: B) -> R<()> {
                 st.del(kind, &n);
             }
             _ => {
-                rm_rf(&dst);
+                if direct {
+                    let _ = Command::new("rm").arg("-rf").arg(&dst).stdin(Stdio::null()).status(); // (its own words, as bash's)
+                } else {
+                    rm_rf(&dst);
+                }
                 st.del(kind, &n);
                 say(&cat(&[b"  removed skill ", &n, " ← ".as_bytes(), d]));
             }
         }
     }
     Ok(())
-}
-
-#[cfg(test)]
-mod t {
-    #[test]
-    fn plain_words() {
-        assert!(super::plain(b"my-skill"));
-        assert!(!super::plain(b"a b") && !super::plain(b"x*") && !super::plain(b"-x") && !super::plain(b""));
-    }
 }
