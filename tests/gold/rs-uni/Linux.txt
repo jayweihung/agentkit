@@ -125,8 +125,8 @@ compaction:
 kit：已移除 kit 放進 Claude、Codex、omp 的東西（你自己的檔案沒動）
      來源的 clone 還留在 @T@/un/home/agentkit
 == stderr
-@KIT@/tests/../unix/kit: line 8852: @T@/un/home/.config/agentkit/state.tsv: No such file or directory
-@KIT@/tests/../unix/kit: line 8852: @T@/un/home/.config/agentkit/state.tsv: No such file or directory
+@KIT@/tests/../unix/kit: line 8868: @T@/un/home/.config/agentkit/state.tsv: No such file or directory
+@KIT@/tests/../unix/kit: line 8868: @T@/un/home/.config/agentkit/state.tsv: No such file or directory
 == tools
 == files
 D home drwxr-xr-x

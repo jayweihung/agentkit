@@ -2440,7 +2440,7 @@ W/conf/notes
   skill s1 → W/d1/.claude/skills
   mcp a → W/d1/.mcp.json
 kit: MCP a 要用環境變數 DR_TOKEN_UNSET，這台電腦還沒設定：設定好再重開 agent（只提醒這一次）
-  mcp a → claude（kit 的外掛 kit-mcp-9b0a4423：開著的 Claude 打 /reload-plugins 就生效）
+  mcp a → claude（kit 的外掛 kit-mcp-15bcc6f5：開著的 Claude 打 /reload-plugins 就生效）
   W/d1：Claude 信任這個資料夾了（kit 放的 MCP 開 Claude 就用，不會再問）
   plugin p1 → W/conf/plugins
   plugin p1 → claude（只有 W/d1）
@@ -2477,11 +2477,16 @@ kit: skill -x not found in any source
 kit: skill -x not found in any source
 .0
 
-@@gold dr.6 1148
+@@gold dr.6 83
+kit: skill g*zz not found in any source
+kit: skill g*zz not found in any source
+.0
+
+@@gold dr.7 1148
   skill s1 → W/d1/.claude/skills
   mcp a → W/d1/.mcp.json
 kit: MCP a 要用環境變數 DR_TOKEN_UNSET，這台電腦還沒設定：設定好再重開 agent（只提醒這一次）
-  mcp a → claude（kit 的外掛 kit-mcp-9b0a4423：開著的 Claude 打 /reload-plugins 就生效）
+  mcp a → claude（kit 的外掛 kit-mcp-15bcc6f5：開著的 Claude 打 /reload-plugins 就生效）
   W/d1：Claude 信任這個資料夾了（kit 放的 MCP 開 Claude 就用，不會再問）
   plugin p1 → W/conf/plugins
   plugin p1 → claude（只有 W/d1）
@@ -2884,6 +2889,81 @@ hook.omp	kit.js	1
 == d1/.agentkit
 rule:r2
 skill:-x
+== d1/CLAUDE.md
+<!-- agentkit:begin (managed by kit, do not edit) -->
+@W/conf/store/rules/r2.md
+<!-- agentkit:end -->
+== d1/AGENTS.md
+<!-- agentkit:begin (managed by kit, do not edit) -->
+<!-- rule: r2 -->
+r2
+<!-- agentkit:end -->
+== d1/.mcp.json
+== d1/.claude/settings.local.json
+== d1/.codex/config.toml
+== d2/.agentkit
+# kit：這個資料夾自己的規則、skill、MCP、外掛。只有在這裡（含子資料夾）開的 agent 會讀到，整個帳號和別的資料夾不受影響。
+# 用  kit add --dir <資料夾> 種類 名字  /  kit rm --dir …  改。
+rule:r1
+skill:s1
+rule:r2
+== d2/CLAUDE.md
+<!-- agentkit:begin (managed by kit, do not edit) -->
+@W/conf/store/rules/r1.md
+@W/conf/store/rules/r2.md
+<!-- agentkit:end -->
+== home/.claude.json
+{}
+== home/tools.log
+claude plugin marketplace add W/conf/plugins --scope user (@TB@)
+claude plugin marketplace update kit (@TB@)
+claude plugin install kit-mcp-X@kit --scope local (d1)
+claude plugin update kit-mcp-X@kit --scope local -y (d1)
+claude plugin marketplace add W/conf/plugins --scope user (@TB@)
+claude plugin marketplace update kit (@TB@)
+claude plugin install p1@kit --scope local (d1)
+claude plugin update p1@kit --scope local -y (d1)
+omp plugin marketplace update kit (@TB@)
+omp plugin install p1@kit --scope project --force (d1)
+claude plugin uninstall kit-mcp-X@kit --scope local (d1)
+claude plugin uninstall p1@kit --scope local (d1)
+omp plugin uninstall p1@kit --scope project (d1)
+== conf/dirs
+W/d1
+W/d2
+d1:
+AGENTS.md
+CLAUDE.md
+
+d2:
+AGENTS.md
+CLAUDE.md
+told	var:DR_TOKEN_UNSET	1
+told	codex-mcp:a:env:T	1
+dir:W/d2:skill	s1	1573048581
+dir:W/d2:skill.agents	s1	1573048581
+made	W/home/.codex/hooks.json	1
+hook.codex	SessionStart	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit' sync --hook","timeout":10}]}
+hook.codex	UserPromptSubmit	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit' handoff-hook","timeout":5}]}
+hook.codex	PreToolUse	{"matcher":"Bash|apply_patch","hooks":[{"type":"command","command":"'@KIT@/unix/kit' codex-guard","timeout":10}]}
+told	codex-guard	1
+statusline	claude	{"type":"command","command":"'@KIT@/unix/kit' statusline","padding":0}
+deny	mcp__a__x	1
+deny	WebFetch	1
+deny	Bash(rm -rf:*)	1
+hook	SessionStart	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit' sync --hook","timeout":10}]}
+hook	UserPromptSubmit	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit' handoff-hook","timeout":5}]}
+hook	Stop	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit' task stopcheck --hook","timeout":10}]}
+hook	PreToolUse	{"matcher":"Bash","hooks":[{"type":"command","command":"'@KIT@/unix/kit' task sendcheck --hook","timeout":10}]}
+hook	SubagentStop	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit' subagent-hook","timeout":10}]}
+told	claude-mcp-json	1
+claude_mcp	account	config
+hook.omp	kit.js	1
+
+@@gold drf.6 2851
+== d1/.agentkit
+rule:r2
+skill:g*zz
 == d1/CLAUDE.md
 <!-- agentkit:begin (managed by kit, do not edit) -->
 @W/conf/store/rules/r2.md
@@ -7528,7 +7608,7 @@ claude_mcp	account	plugin
 == conf/plugins/kit-mcp/.mcp.json
 {"mcpServers":{"a":{"command":"node","args":["a.js"],"env":{"T":"${QX_TOKEN_UNSET}"}},"pk":{"command":"node","args":["W/conf/mcp-deps/pk/node_modules/@x/pk/cli.js"]}}}
 == conf/plugins/kit-mcp/.claude-plugin/plugin.json
-{"name":"kit-mcp","version":"3896884397","description":"kit: MCP servers for Claude"}
+{"name":"kit-mcp","version":"3275763365","description":"kit: MCP servers for Claude"}
 == conf/plugins/.claude-plugin/marketplace.json
 {"name":"kit","owner":{"name":"kit"},"plugins":[{"name":"kit-mcp","source":"./kit-mcp"}]}
 == home/tools.log
@@ -7572,7 +7652,7 @@ claude_mcp	account	plugin
 == conf/plugins/kit-mcp/.mcp.json
 {"mcpServers":{"a":{"command":"node","args":["a.js"],"env":{"T":"${QX_TOKEN_UNSET}"}},"pk":{"command":"node","args":["W/conf/mcp-deps/pk/node_modules/@x/pk/cli.js"]}}}
 == conf/plugins/kit-mcp/.claude-plugin/plugin.json
-{"name":"kit-mcp","version":"3896884397","description":"kit: MCP servers for Claude"}
+{"name":"kit-mcp","version":"3275763365","description":"kit: MCP servers for Claude"}
 == conf/plugins/.claude-plugin/marketplace.json
 {"name":"kit","owner":{"name":"kit"},"plugins":[{"name":"kit-mcp","source":"./kit-mcp"}]}
 == home/tools.log
@@ -7996,7 +8076,7 @@ kit: 這台不能驗（沒有 herdr-sign，也沒有 openssl）
 .1
 
 @@gold rr.60 393
-@KIT@/tests/../unix/kit: line 3987: 1796705000 - 01796700001: value too great for base (error token is "01796700001")
+@KIT@/tests/../unix/kit: line 4002: 1796705000 - 01796700001: value too great for base (error token is "01796700001")
 簽章不對：s8（20795 天前，mac1）八進位 → 好
 沒有簽章：s9（剛剛，mac1）太長 → 好
 簽章不對：s10（20795 天前，mac1）零 → 好
@@ -9737,6 +9817,365 @@ W/conf/store/mcp:
 a.yaml
 h.yaml
 
+@@gold sw.1 61
+kit: 還沒設定：先打  kit init <網址或資料夾>
+.1
+
+@@gold sw.2 160
+kit: 還沒設定：先打  kit init <網址或資料夾>
+{"error": {"code": "not_init", "message": "還沒設定：先打  kit init <網址或資料夾>"}}
+.1
+
+@@gold sw.3 61
+kit: 還沒設定：先打  kit init <網址或資料夾>
+.1
+
+@@gold sw.4 67
+kit: 用法：kit sync [--force] [--dry-run | --expect H雜湊]
+.1
+
+@@gold sw.5 51
+kit: 用法：kit sync --only <種類>:<名字>
+.1
+
+@@gold sw.6 54
+kit: 找不到 rule（打 kit list 看有哪些）
+.1
+
+@@gold sw.7 55
+kit: kit sync --only rule|skill|mcp|plugin:<名字>
+.1
+
+@@gold sw.8 60
+kit: 找不到 rule:ghost（打 kit list 看有哪些）
+.1
+
+@@gold sw.9 51
+kit: 用法：kit sync --only <種類>:<名字>
+.1
+
+@@gold sw.10 67
+kit: 用法：kit sync [--force] [--dry-run | --expect H雜湊]
+.1
+
+@@gold sw.11 48
+kit: --dry-run 和 --expect H不能一起用
+.1
+
+@@gold sw.12 169
+kit: 用法：kit sync [--force] [--dry-run | --expect H雜湊]
+{"error": {"code": "usage", "message": "用法：kit sync [--force] [--dry-run | --expect H雜湊]"}}
+.1
+
+@@gold sw.13 222
+kit sync 會這樣改 skill（只看 skill；rule、MCP 等照常更新）：
+  W/home/.claude/skills/s1：新增
+清單的雜湊：H。要照這份做：kit sync --expect H（到時候清單變了就什麼都不改）
+.0
+
+@@gold sw.14 269
+kit sync --force 會這樣改 skill（只看 skill；rule、MCP 等照常更新）：
+  W/home/.claude/skills/s1：新增
+清單的雜湊：H。要照這份做：kit sync --force --expect H（到時候清單變了就什麼都不改）
+{"kit": "@VER@", "agents": []}
+.0
+
+@@gold sw.15 177
+kit: skill 的清單跟 --dry-run 那時候不一樣了（來源更新了，或你改了某個 skill）：什麼都沒改。再打一次  kit sync --dry-run  看新的清單
+.1
+
+@@gold sw.16 143
+  skill s1 → W/home/.claude/skills
+kit：新： rule:r skill:s1  （要用就 kit add <種類> <名字>）
+{"kit": "@VER@", "agents": []}
+.0
+
+@@gold sw.17 34
+{"kit": "@VER@", "agents": []}
+.0
+
+@@gold sw.18 3
+.0
+
+@@gold sw.19 3
+.0
+
+@@gold sw.20 357
+kit：加了來源 @T@/sw/inc（某個來源的 kit.yaml 引用它）
+kit：W/d 不再是 agent ag（kit place 拿掉了）：它的規則、技能、MCP 留著，是這個資料夾自己的；要開 ag：kit open <工具> --agent ag
+  removed skill s1 ← W/home/.claude/skills
+kit：新： rule:g*zz agent:ag  （要用就 kit add <種類> <名字>）
+.0
+
+@@gold swf.1 125
+W/gone
+
+W/none
+cat: d/.agentkit: No such file or directory
+d:
+
+home/.claude:
+grep: conf/state.tsv: No such file or directory
+
+@@gold swf.2 125
+W/gone
+
+W/none
+cat: d/.agentkit: No such file or directory
+d:
+
+home/.claude:
+grep: conf/state.tsv: No such file or directory
+
+@@gold swf.3 125
+W/gone
+
+W/none
+cat: d/.agentkit: No such file or directory
+d:
+
+home/.claude:
+grep: conf/state.tsv: No such file or directory
+
+@@gold swf.4 125
+W/gone
+
+W/none
+cat: d/.agentkit: No such file or directory
+d:
+
+home/.claude:
+grep: conf/state.tsv: No such file or directory
+
+@@gold swf.5 125
+W/gone
+
+W/none
+cat: d/.agentkit: No such file or directory
+d:
+
+home/.claude:
+grep: conf/state.tsv: No such file or directory
+
+@@gold swf.6 125
+W/gone
+
+W/none
+cat: d/.agentkit: No such file or directory
+d:
+
+home/.claude:
+grep: conf/state.tsv: No such file or directory
+
+@@gold swf.7 125
+W/gone
+
+W/none
+cat: d/.agentkit: No such file or directory
+d:
+
+home/.claude:
+grep: conf/state.tsv: No such file or directory
+
+@@gold swf.8 125
+W/gone
+
+W/none
+cat: d/.agentkit: No such file or directory
+d:
+
+home/.claude:
+grep: conf/state.tsv: No such file or directory
+
+@@gold swf.9 125
+W/gone
+
+W/none
+cat: d/.agentkit: No such file or directory
+d:
+
+home/.claude:
+grep: conf/state.tsv: No such file or directory
+
+@@gold swf.10 125
+W/gone
+
+W/none
+cat: d/.agentkit: No such file or directory
+d:
+
+home/.claude:
+grep: conf/state.tsv: No such file or directory
+
+@@gold swf.11 125
+W/gone
+
+W/none
+cat: d/.agentkit: No such file or directory
+d:
+
+home/.claude:
+grep: conf/state.tsv: No such file or directory
+
+@@gold swf.12 125
+W/gone
+
+W/none
+cat: d/.agentkit: No such file or directory
+d:
+
+home/.claude:
+grep: conf/state.tsv: No such file or directory
+
+@@gold swf.13 125
+W/gone
+
+W/none
+cat: d/.agentkit: No such file or directory
+d:
+
+home/.claude:
+grep: conf/state.tsv: No such file or directory
+
+@@gold swf.14 125
+W/gone
+
+W/none
+cat: d/.agentkit: No such file or directory
+d:
+
+home/.claude:
+grep: conf/state.tsv: No such file or directory
+
+@@gold swf.15 125
+W/gone
+
+W/none
+cat: d/.agentkit: No such file or directory
+d:
+
+home/.claude:
+grep: conf/state.tsv: No such file or directory
+
+@@gold swf.16 836
+
+cat: d/.agentkit: No such file or directory
+d:
+
+home/.claude:
+CLAUDE.md
+settings.json
+skills
+
+home/.claude/skills:
+s1
+
+home/.claude/skills/s1:
+SKILL.md
+skill	s1	1573048581
+claude_mcp	account	config
+statusline	claude	{"type":"command","command":"'@KIT@/unix/kit' statusline","padding":0}
+hook	SessionStart	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit' sync --hook","timeout":10}]}
+hook	UserPromptSubmit	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit' handoff-hook","timeout":5}]}
+hook	Stop	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit' task stopcheck --hook","timeout":10}]}
+hook	PreToolUse	{"matcher":"Bash","hooks":[{"type":"command","command":"'@KIT@/unix/kit' task sendcheck --hook","timeout":10}]}
+hook	SubagentStop	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit' subagent-hook","timeout":10}]}
+
+@@gold swf.17 836
+
+cat: d/.agentkit: No such file or directory
+d:
+
+home/.claude:
+CLAUDE.md
+settings.json
+skills
+
+home/.claude/skills:
+s1
+
+home/.claude/skills/s1:
+SKILL.md
+skill	s1	1573048581
+statusline	claude	{"type":"command","command":"'@KIT@/unix/kit' statusline","padding":0}
+hook	SessionStart	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit' sync --hook","timeout":10}]}
+hook	UserPromptSubmit	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit' handoff-hook","timeout":5}]}
+hook	Stop	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit' task stopcheck --hook","timeout":10}]}
+hook	PreToolUse	{"matcher":"Bash","hooks":[{"type":"command","command":"'@KIT@/unix/kit' task sendcheck --hook","timeout":10}]}
+hook	SubagentStop	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit' subagent-hook","timeout":10}]}
+claude_mcp	account	config
+
+@@gold swf.18 836
+
+cat: d/.agentkit: No such file or directory
+d:
+
+home/.claude:
+CLAUDE.md
+settings.json
+skills
+
+home/.claude/skills:
+s1
+
+home/.claude/skills/s1:
+SKILL.md
+skill	s1	1573048581
+statusline	claude	{"type":"command","command":"'@KIT@/unix/kit' statusline","padding":0}
+hook	SessionStart	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit' sync --hook","timeout":10}]}
+hook	UserPromptSubmit	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit' handoff-hook","timeout":5}]}
+hook	Stop	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit' task stopcheck --hook","timeout":10}]}
+hook	PreToolUse	{"matcher":"Bash","hooks":[{"type":"command","command":"'@KIT@/unix/kit' task sendcheck --hook","timeout":10}]}
+hook	SubagentStop	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit' subagent-hook","timeout":10}]}
+claude_mcp	account	config
+
+@@gold swf.19 836
+
+cat: d/.agentkit: No such file or directory
+d:
+
+home/.claude:
+CLAUDE.md
+settings.json
+skills
+
+home/.claude/skills:
+s1
+
+home/.claude/skills/s1:
+SKILL.md
+skill	s1	1573048581
+statusline	claude	{"type":"command","command":"'@KIT@/unix/kit' statusline","padding":0}
+hook	SessionStart	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit' sync --hook","timeout":10}]}
+hook	UserPromptSubmit	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit' handoff-hook","timeout":5}]}
+hook	Stop	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit' task stopcheck --hook","timeout":10}]}
+hook	PreToolUse	{"matcher":"Bash","hooks":[{"type":"command","command":"'@KIT@/unix/kit' task sendcheck --hook","timeout":10}]}
+hook	SubagentStop	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit' subagent-hook","timeout":10}]}
+claude_mcp	account	config
+
+@@gold swf.20 1006
+
+W/d
+# kit：這個資料夾自己的規則、skill、MCP、外掛。只有在這裡（含子資料夾）開的 agent 會讀到，整個帳號和別的資料夾不受影響。
+# 用  kit add --dir <資料夾> 種類 名字  /  kit rm --dir …  改。
+rule:g*zz
+d:
+CLAUDE.md
+
+home/.claude:
+CLAUDE.md
+settings.json
+skills
+
+home/.claude/skills:
+statusline	claude	{"type":"command","command":"'@KIT@/unix/kit' statusline","padding":0}
+hook	SessionStart	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit' sync --hook","timeout":10}]}
+hook	UserPromptSubmit	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit' handoff-hook","timeout":5}]}
+hook	Stop	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit' task stopcheck --hook","timeout":10}]}
+hook	PreToolUse	{"matcher":"Bash","hooks":[{"type":"command","command":"'@KIT@/unix/kit' task sendcheck --hook","timeout":10}]}
+hook	SubagentStop	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit' subagent-hook","timeout":10}]}
+claude_mcp	account	config
+
 @@gold sy.1 3
 .0
 
@@ -10067,6 +10506,15 @@ kit：新： rule:r1 rule:r2 skill:s1 mcp:m mcp:m2 plugin:p1  （要用就 kit a
 kit: kit.yaml 的 compact 要是 1 到 99 的整數（對話用到幾 % 就壓縮），150 不算：kit 不動各工具的設定
 .0
 
+@@gold vr.3 340
+  skill s1 → W/d/.claude/skills
+  skill s1 → W/d/.agents/skills
+  skill s1 → W/home/.claude/skills
+  skill s1 → W/home/.agents/skills
+kit: kit.yaml 的 compact 要是 1 到 99 的整數（對話用到幾 % 就壓縮），150 不算：kit 不動各工具的設定
+kit：新： skill:s 2  （要用就 kit add <種類> <名字>）
+.0
+
 @@gold vrf.1 2555
 dir:W/d:ver	claude:mcp:m2	570564c1 T =
 dir:W/d:ver	claude:rule:r2	9a6c8d12 T =
@@ -10183,6 +10631,73 @@ hook	PreToolUse	{"matcher":"Bash","hooks":[{"type":"command","command":"'@KIT@/u
 hook	SubagentStop	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit' subagent-hook","timeout":10}]}
 dir:W/d:trust	claude	none
 claude_mcp	account	config
+hook.omp	kit.js	1
+<!-- agentkit:begin (managed by kit, do not edit) -->
+@W/conf/store/rules/r2.md
+<!-- agentkit:end -->
+{
+  "mcpServers": {
+    "m2": {
+      "command": "node",
+      "args": []
+    }
+  }
+}
+<!-- agentkit:begin (managed by kit, do not edit) -->
+@W/conf/store/rules/r1.md
+@W/conf/store/rules/r2.md
+<!-- agentkit:end -->
+
+@@gold vrf.3 2581
+dir:W/d:ver	claude:mcp:m2	570564c1 T =
+dir:W/d:ver	claude:rule:r2	9a6c8d12 T =
+dir:W/d:ver	claude:skill:s1	90116b16 T 1746264427
+dir:W/d:ver	codex:mcp:m2	570564c1 T =
+dir:W/d:ver	codex:rule:r2	9a6c8d12 T =
+dir:W/d:ver	codex:skill:s1	90116b16 T 1746264427
+dir:W/d:ver	omp:mcp:m2	570564c1 T =
+dir:W/d:ver	omp:rule:r2	9a6c8d12 T =
+dir:W/d:ver	omp:skill:s1	90116b16 T 1746264427
+ver	claude:mcp:m	570564c1 T =
+ver	claude:mcp:m2	570564c1 T =
+ver	claude:rule:r1	e2026ec5 T =
+ver	claude:rule:r2	9a6c8d12 T =
+ver	claude:skill:s1	90116b16 T 1746264427
+ver	codex:mcp:m	570564c1 T =
+ver	codex:mcp:m2	570564c1 T =
+ver	codex:rule:r1	e2026ec5 T =
+ver	codex:rule:r2	9a6c8d12 T =
+ver	codex:skill:s1	90116b16 T 1746264427
+ver	omp:mcp:m	570564c1 T =
+ver	omp:mcp:m2	570564c1 T =
+ver	omp:rule:r1	e2026ec5 T =
+ver	omp:rule:r2	9a6c8d12 T =
+ver	omp:skill:s1	90116b16 T 1746264427
+made	W/d/.mcp.json	1
+dir:W/d:mcp	m2	3866488056
+made	W/d/.claude/settings.local.json	1
+dir:W/d:allow	m2	1
+mcp	m	3866488056
+mcp	m2	3866488056
+mcp.omp	m	3866488056
+mcp.omp	m2	3866488056
+made	W/home/.codex/hooks.json	1
+hook.codex	SessionStart	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit' sync --hook","timeout":10}]}
+hook.codex	UserPromptSubmit	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit' handoff-hook","timeout":5}]}
+hook.codex	PreToolUse	{"matcher":"Bash|apply_patch","hooks":[{"type":"command","command":"'@KIT@/unix/kit' codex-guard","timeout":10}]}
+told	codex-guard	1
+statusline	claude	{"type":"command","command":"'@KIT@/unix/kit' statusline","padding":0}
+hook	SessionStart	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit' sync --hook","timeout":10}]}
+hook	UserPromptSubmit	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit' handoff-hook","timeout":5}]}
+hook	Stop	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit' task stopcheck --hook","timeout":10}]}
+hook	PreToolUse	{"matcher":"Bash","hooks":[{"type":"command","command":"'@KIT@/unix/kit' task sendcheck --hook","timeout":10}]}
+hook	SubagentStop	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit' subagent-hook","timeout":10}]}
+dir:W/d:trust	claude	none
+dir:W/d:skill	s1	1746264427
+dir:W/d:skill.agents	s1	1746264427
+skill	s1	1746264427
+claude_mcp	account	config
+skill.agents	s1	1746264427
 hook.omp	kit.js	1
 <!-- agentkit:begin (managed by kit, do not edit) -->
 @W/conf/store/rules/r2.md

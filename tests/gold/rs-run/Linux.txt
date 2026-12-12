@@ -4481,7 +4481,7 @@ f work/w1/.claude/skills/s2/SKILL.md 8371513110b1806d129cfff8383fb86e7cdce817b9d
 @@ o
 
 @@ e
-@KIT@/tests/../unix/kit: line 8716: exec: claude: not found
+@KIT@/tests/../unix/kit: line 8732: exec: claude: not found
 
 @@ c
 127
