@@ -643,8 +643,8 @@ pub(crate) fn json_uint(n: &[u8]) -> B {
     n[i..].to_vec()
 }
 /// approvals_sig_ok FILE : FILE.sig a good signature of FILE (CR taken out of both) by SIGNERS; the bytes that were checked
-/// ($(cat): its new lines at the end off)
-fn sig_ok(f: &Path, signers: &[u8]) -> Option<B> {
+/// ($(cat): its new lines at the end off). kit sync's (sync_src.rs) and a plugin signed here (sync_plugins.rs) too: one check
+pub(crate) fn sig_ok(f: &Path, signers: &[u8]) -> Option<B> {
     let nocr = |x: &Path| std::fs::read(x).ok().map(|d| d.into_iter().filter(|&c| c != b'\r').collect::<B>());
     let (a, b) = (nocr(f)?, nocr(&f.with_file_name("approved.txt.sig"))?);
     let t = crate::os::mktemp_d("kit-appr")?;

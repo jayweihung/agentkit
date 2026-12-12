@@ -337,10 +337,12 @@ fn signed_here(st: &State, name: &[u8]) -> Option<B> {
     let pubk = std::fs::read(bp(&kp)).ok()?;
     let t = crate::sh::pb(&crate::os::mktemp_d("kit-signer")?);
     let s = crate::sh::join(&t, b"s");
-    let ok = std::fs::write(bp(&s), cat(&[b"me namespaces=\"agentkit\" ", &chomp(pubk), b"\n"])).is_ok()
-        && std::fs::File::open(bp(&f)).is_ok_and(|fi| {
+    // (Windows: the key's CR off, as kit.ps1's TrimEnd; checked as status.rs checks a list: CR off, ssh-keygen through cmd)
+    let pubk = if cfg!(windows) { pubk.trim_ascii_end().to_vec() } else { chomp(pubk) };
+    let ok = std::fs::write(bp(&s), cat(&[b"me namespaces=\"agentkit\" ", &pubk, b"\n"])).is_ok()
+        && if cfg!(windows) { crate::status::sig_ok(&bp(&f), &s).is_some() } else { std::fs::File::open(bp(&f)).is_ok_and(|fi| {
             Command::new("ssh-keygen").args([os(b"-Y"), os(b"verify"), os(b"-f"), os(&s), os(b"-I"), os(b"me"), os(b"-n"), os(b"agentkit"), os(b"-s"), os(&cat(&[&f, b".sig"]))]).stdin(fi).stdout(Stdio::null()).stderr(Stdio::null()).status().is_ok_and(|x| x.success())
-        });
+        }) };
     let _ = std::fs::remove_dir_all(bp(&t));
     if !ok {
         return None;

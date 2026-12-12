@@ -273,22 +273,8 @@ impl Src {
     /// approvals_sig_ok FILE: FILE.sig a good signature of FILE (CR taken out of both) by the signers file; the bytes that were
     /// checked (the caller reads those, not FILE again: it could be swapped in between)
     fn sig_ok(&self, f: &[u8]) -> Option<B> {
-        let t = crate::os::mktemp_d("kit-appr")?;
-        let nocr = |p: &[u8]| std::fs::read(bp(p)).map(|d| d.into_iter().filter(|&c| c != b'\r').collect::<B>());
-        let (tf, ts) = (t.join("f"), t.join("f.sig"));
-        let mut ok = None;
-        if let (Ok(a), Ok(b)) = (nocr(f), nocr(&cat(&[f, b".sig"]))) {
-            if std::fs::write(&tf, &a).is_ok() && std::fs::write(&ts, b).is_ok() {
-                let tsb = ts.as_os_str().as_encoded_bytes().to_vec();
-                let out = self.run("ssh-keygen", &[b"-Y", b"find-principals", b"-s", &tsb, b"-f", &self.signers], Err::Null, true, None).1;
-                let p = out.split(|&c| c == b'\n').next().unwrap_or(b"").to_vec();
-                if !p.is_empty() {
-                    ok = self.run("ssh-keygen", &[b"-Y", b"verify", b"-f", &self.signers, b"-I", &p, b"-n", b"agentkit", b"-s", &tsb], Err::Null, true, Some(&tf)).0.then_some(a);
-                }
-            }
-        }
-        let _ = std::fs::remove_dir_all(&t);
-        ok
+        // (status.rs's: on Windows ssh-keygen's CRLF, each principal, the signers file's names when find-principals cannot)
+        crate::status::sig_ok(&bp(f), &self.signers)
     }
     /// read_approvals: the approved "name sha" lines; None: no good signed list (said why)
     pub(crate) fn read_approvals(&self) -> Option<Vec<B>> {
