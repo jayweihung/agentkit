@@ -10,7 +10,7 @@ function Both([string]$label, [scriptblock]$setup, [scriptblock]$after) {
     if ($setup) { & $setup }; $script:RsExe = ''; $kr = $env:KIT_RS; $env:KIT_RS = 'off'; try { Kit @a } finally { $env:KIT_RS = $kr }; $po = $out; $pr = $rc; $pa = if ($after) { & $after } else { '' }
     if ($setup) { & $setup }; $script:RsExe = $keep; $own = Rs-Run $true $a; if (-not $own) { Kit @a }; $ro = $out; $rr = $rc; $ra = if ($after) { & $after } else { '' }
     if ($script:Norm) { $po = & $script:Norm $po; $ro = & $script:Norm $ro }
-    $same = ($po -ceq $ro) -and ($pr -eq $rr) -and ("$pa" -ceq "$ra") -and (-not $script:RsExe -or ($own -and $rr -ne 3))
+    $same = (Same-Out $po $ro) -and ($pr -eq $rr) -and ("$pa" -ceq "$ra") -and (-not $script:RsExe -or ($own -and $rr -ne 3))   # (Same-Out: 2>&1's order aside)
     Check "same: $label" { $same }
     if (-not $same) { [Console]::WriteLine("  ps($pr): $($po -replace "`n", '⏎')`n  rs($rr, own $own): $($ro -replace "`n", '⏎')`n  ps files: $("$pa" -replace "`n", '⏎')`n  rs files: $("$ra" -replace "`n", '⏎')") }
 }
@@ -25,7 +25,7 @@ function BothIn([string]$label, [string]$in, [scriptblock]$setup, [scriptblock]$
     $own = $true   # (kit-rs.exe's own, as kit.cmd runs it: not a 3)
     if ($script:RsExe) { if ($setup) { & $setup }; $keep = @{}; foreach ($k in 'HOME', 'KIT_RS_PS1') { $keep[$k] = [Environment]::GetEnvironmentVariable($k) }; $env:HOME = $env:USERPROFILE; $env:KIT_RS_PS1 = $Kit
         try { $do = (($in | & $script:RsExe @a 2>&1 | ForEach-Object { "$_" }) -join "`n"); $dc = $LASTEXITCODE; $own = $dc -ne 3 } finally { foreach ($k in $keep.Keys) { [Environment]::SetEnvironmentVariable($k, $keep[$k]) } } }
-    $same = ($p[0] -ceq $r[0]) -and ($p[1] -eq $r[1]) -and ("$pa" -ceq "$ra") -and $own
+    $same = (Same-Out $p[0] $r[0]) -and ($p[1] -eq $r[1]) -and ("$pa" -ceq "$ra") -and $own
     Check "same (stdin): $label" { $same }
     if (-not $same) { [Console]::WriteLine("  ps($($p[1])): $($p[0] -replace "`n", '⏎')`n  rs($($r[1])): $($r[0] -replace "`n", '⏎')`n  ps files: $("$pa" -replace "`n", '⏎')`n  rs files: $("$ra" -replace "`n", '⏎')`n  kit-rs.exe itself ($dc): $("$do" -replace "`n", '⏎')") }
 }
@@ -111,6 +111,9 @@ $pc = { param($c) { Remove-Item -Recurse -Force -LiteralPath $PDR -ErrorAction S
 $pcr = { $f = "$PDR/ck"; "$(if (Test-Path $f) { (ReadT $f) -replace "(`tcheckres`t[a-z]+`t)[0-9]+", '$1T' } else { 'gone' })|$(if (Test-Path "$C/decisions.log") { ((ReadT "$C/decisions.log") -split "`t")[1..3] -join ',' })" }
 Both 'pending answer 做好了: the check passes' (& $pc 'exit 0') $pcr pending answer ck 做好了
 Both 'pending answer 做好了: the check says why not' (& $pc 'Write-Output "還沒裝"; exit 3') $pcr pending answer ck 做好了 --json
+Both 'pending answer 做好了: a check that shows progress first: why is its last line, not PowerShell''s CLIXML' (& $pc 'Write-Progress -Activity a -Status b; Write-Output "還沒裝"; exit 3') $pcr pending answer ck 做好了 --json
+if ($script:RsExe) { & (& $pc 'Write-Progress -Activity a -Status b; Write-Output "還沒裝"; exit 3'); [void](Rs-Run $true @('pending', 'answer', 'ck', '做好了', '--json'))
+    Check 'pending answer 做好了: progress in the check, why says 還沒裝 (kit-rs.exe)' { $out.Contains('還沒裝') -and -not $out.Contains('<Objs') } }
 Both 'pending answer 做好了: a check past 10 s' (& $pc 'Start-Sleep 20') $pcr pending answer ck 做好了
 Remove-Item -Recurse -Force -LiteralPath $PDR -ErrorAction SilentlyContinue
 # ---------- approve (kit.ps1 has none: Windows never signs) ----------

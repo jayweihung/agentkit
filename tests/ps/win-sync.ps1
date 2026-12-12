@@ -19,7 +19,7 @@ function Both([string]$label) {
     $lg = Join-Path $T 'rs.log'; Remove-Item -LiteralPath $lg -ErrorAction SilentlyContinue; $env:KIT_RS_LOG = $lg
     Fresh; $script:RsExe = $keep; if (-not (Rs-Run $true $a)) { $script:NotRs += $label; Kit @a }; $ro = $out -creplace '[0-9]{8}-[0-9]{6}', '<D>'; $rr = $rc; $ra = Tree
     Remove-Item env:KIT_RS_LOG; if (Test-Path -LiteralPath $lg) { $script:NotRs += "$label (given back)"; [Console]::WriteLine("  rs log: $((ReadT $lg) -replace "`n", ' | ')") }
-    $same = ($po -ceq $ro) -and ($pr -eq $rr) -and ($pa -ceq $ra)
+    $same = (Same-Out $po $ro) -and ($pr -eq $rr) -and ($pa -ceq $ra)   # (Same-Out: 2>&1's order aside)
     Check "same: $label" { $same }
     if (-not $same) {
         [Console]::WriteLine("  ps($pr): $($po -replace "`n", '<NL>')`n  rs($rr): $($ro -replace "`n", '<NL>')")

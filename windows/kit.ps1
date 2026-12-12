@@ -5839,7 +5839,7 @@ function Pend-Check([string]$id) { # @(passed, why): its --check run, 10 s at mo
     $r = Pend-Read $id; if (-not $r -or -not $r[17]) { return , @($false, '') }
     Pend-CheckRes $id 'running' ''
     $psi = New-Object Diagnostics.ProcessStartInfo; $psi.UseShellExecute = $false; $psi.RedirectStandardOutput = $true; $psi.RedirectStandardError = $true; $psi.RedirectStandardInput = $true
-    if ($OnWindows) { $psi.FileName = (Get-Process -Id $PID).Path; $psi.Arguments = '-NoProfile -EncodedCommand ' + [Convert]::ToBase64String([Text.Encoding]::Unicode.GetBytes($r[17])) }
+    if ($OnWindows) { $psi.FileName = (Get-Process -Id $PID).Path; $psi.Arguments = '-NoProfile -NonInteractive -EncodedCommand ' + [Convert]::ToBase64String([Text.Encoding]::Unicode.GetBytes("`$ProgressPreference = 'SilentlyContinue'`n" + $r[17])) }   # (no progress records: as CLIXML on stderr they were the why)
     else { $psi.FileName = 'sh'; $psi.ArgumentList.Add('-c'); $psi.ArgumentList.Add($r[17]) }   # (pwsh 7 off Windows: ArgumentList, no quoting)
     $psi.WorkingDirectory = if ($r[1] -and (Test-Path -LiteralPath $r[1] -PathType Container)) { $r[1] } else { $UserHome }
     $why = ''; $ok = $false

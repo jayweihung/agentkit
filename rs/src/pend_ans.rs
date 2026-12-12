@@ -610,9 +610,12 @@ pub(crate) fn pend_check(r: &Run, pi: &Item) -> Result<(), B> {
     let dir = if dir.is_dir() { dir } else { home };
     // (Windows: kit.ps1's Pend-Check, Windows PowerShell -EncodedCommand: the check as UTF-16LE, base64)
     let mut cmd = if cfg!(windows) {
-        let u: B = String::from_utf8_lossy(&pi.check).encode_utf16().flat_map(|c| c.to_le_bytes()).collect();
+        // (no progress records: with its output redirected, Windows PowerShell writes them as CLIXML on stderr, now and then (a
+        // module loaded the first time), and the check's last line, why it failed, was that)
+        let ck = format!("$ProgressPreference = 'SilentlyContinue'\n{}", String::from_utf8_lossy(&pi.check));
+        let u: B = ck.encode_utf16().flat_map(|c| c.to_le_bytes()).collect();
         let mut c = Command::new("powershell");
-        c.arg("-NoProfile").arg("-EncodedCommand").arg(s(&crate::task_w::meet::b64(&u)));
+        c.arg("-NoProfile").arg("-NonInteractive").arg("-EncodedCommand").arg(s(&crate::task_w::meet::b64(&u)));
         c
     } else {
         let mut c = Command::new("sh");

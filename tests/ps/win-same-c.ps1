@@ -11,7 +11,7 @@ function Both([string]$label, [scriptblock]$setup, [scriptblock]$after) {
     if ($setup) { & $setup }; $script:RsExe = ''; $kr = $env:KIT_RS; $env:KIT_RS = 'off'; try { Kit @a } finally { $env:KIT_RS = $kr }; $po = $out; $pr = $rc; $pa = if ($after) { & $after } else { '' }
     if ($setup) { & $setup }; $script:RsExe = $keep; $own = Rs-Run $true $a; if (-not $own) { Kit @a }; $ro = $out; $rr = $rc; $ra = if ($after) { & $after } else { '' }
     if ($script:Norm) { $po = & $script:Norm $po; $ro = & $script:Norm $ro }
-    $same = ($po -ceq $ro) -and ($pr -eq $rr) -and ("$pa" -ceq "$ra") -and (-not $script:RsExe -or ($own -and $rr -ne 3))
+    $same = (Same-Out $po $ro) -and ($pr -eq $rr) -and ("$pa" -ceq "$ra") -and (-not $script:RsExe -or ($own -and $rr -ne 3))   # (Same-Out: 2>&1's order aside)
     Check "same: $label" { $same }
     if (-not $same) { [Console]::WriteLine("  ps($pr): $($po -replace "`n", '⏎')`n  rs($rr, own $own): $($ro -replace "`n", '⏎')`n  ps files: $("$pa" -replace "`n", '⏎')`n  rs files: $("$ra" -replace "`n", '⏎')") }
 }

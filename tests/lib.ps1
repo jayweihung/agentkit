@@ -22,6 +22,12 @@ function W([string]$path, [string]$text) { [void](New-Item -ItemType Directory -
 function ReadT([string]$path) { [IO.File]::ReadAllText($path, $U8) }
 # a python that runs (Windows' python3.exe in WindowsApps is the Store's stub: it only says "Python was not found", 9009)
 function RealPy { @('python3', 'python') | Where-Object { (Get-Command $_ -CommandType Application -ErrorAction SilentlyContinue) -and "$(try { & $_ -c 'print(1)' 2>$null } catch { })".Trim() -eq '1' } | Select-Object -First 1 }
+function Same-Out([string]$a, [string]$b) { # kit.ps1's and kit-rs.exe's 2>&1, the same: byte for byte, or the same lines in
+    # another order (which of stdout and stderr comes first is the pipes' timing, not kit's; each stream's own order: BothBytes)
+    if ($a -ceq $b) { return $true }
+    $s = { param($x) (@("$x" -split "`n") | Sort-Object -CaseSensitive) -join "`n" }
+    (& $s $a) -ceq (& $s $b)
+}
 function Check([string]$name, [scriptblock]$test) {
     $ok = $false; try { $ok = [bool](& $test) } catch { $ok = $false }
     if ($ok) { $script:pass++ } else { $script:fail++; [Console]::WriteLine("FAIL: $name")
