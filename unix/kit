@@ -105,8 +105,9 @@ case ${1:-}:${2:-}:${KIT_RS:-}:${KIT_RS_CHECK:-} in
         [ -x "$RS_BIN" ] && { RS_C=$(cat "$KIT_LIB/.rev" 2>/dev/null) || RS_C=$(git -C "$KIT_LIB" rev-parse HEAD 2>/dev/null); } &&
             [ -n "$RS_C" ] && [ "$("$RS_BIN" --commit 2>/dev/null)" = "$RS_C" ] || RS_BIN=
         if [ -n "$RS_BIN" ]; then KIT_RS_SH=$0 "$RS_BIN" "$@"; RS_C=$?; rs_unlock $RS_C
-            # (--hook-run on sync --hook's lock, KIT_LOCKED: kit-rs killed or crashed, the lock given back here as sync_hook's trap does)
-            [ "${2:-}" != --hook-run ] || [ -z "${KIT_LOCKED:-}" ] || [ $RS_C -le 128 ] || [ $RS_C = 130 ] || rmdir "${AGENTKIT_CONFIG:-$HOME/.config/agentkit}/sync.lock" 2>/dev/null
+            # (--hook-run on sync --hook's lock, KIT_LOCKED: kit-rs killed or crashed, the lock given back here as sync_hook's trap does;
+            # not when INT, HUP or TERM stopped it: it gave the lock back itself, and another kit may have taken it since)
+            [ "${2:-}" != --hook-run ] || [ -z "${KIT_LOCKED:-}" ] || [ $RS_C -le 128 ] || [ $RS_C = 129 ] || [ $RS_C = 130 ] || [ $RS_C = 143 ] || rmdir "${AGENTKIT_CONFIG:-$HOME/.config/agentkit}/sync.lock" 2>/dev/null
             [ $RS_C = 3 ] || [ $RS_C = 4 ] || exit $RS_C; RS_SYNC=$RS_C; fi;;
 esac
 KIT_VERSION=$(cat "$KIT_LIB/VERSION" 2>/dev/null || cat "$KIT_LIB/../VERSION" 2>/dev/null || echo dev)

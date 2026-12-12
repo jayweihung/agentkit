@@ -454,13 +454,21 @@ er=0
 for s in HUP TERM; do
     rm -f "$LK/pulling"; mkdir "$LK/conf/sync.lock"
     ( cd "$T" && exec python3 -c 'import os, sys; os.setsid(); os.execvp(sys.argv[1], sys.argv[1:])' env PATH="$LK/bin:$PATH" AGENTKIT_CONFIG="$LK/conf" AGENTKIT_SOURCES="$LK/src" KIT_RS="$RS" KIT_LOCKED=1 "$KIT" sync --hook-run ) > /dev/null 2>&1 & p=$!
-    for i in $(seq 60); do [ -f "$LK/pulling" ] && break; sleep 0.5; done
+    for i in $(seq 120); do [ -f "$LK/pulling" ] && break; sleep 0.5; done
     kill -s $s -- -$p 2>/dev/null; wait $p 2>/dev/null
+    for i in $(seq 20); do [ -d "$LK/conf/sync.lock" ] || break; sleep 0.25; done   # (unix/kit gone at once, kit-rs a moment after)
     [ -f "$LK/pulling" ] && [ ! -d "$LK/conf/sync.lock" ] || { er=$((er + 1)); echo "  $s: the lock left, or git never pulled"; }
 done
-rm -f "$LK/pulling"; mkdir "$LK/conf/sync.lock"
+# kit-rs alone stopped by TERM (it gave the lock back) and another kit taking the lock right after: unix/kit leaves that one
+printf '#!/bin/sh\n"%s" "$@" & echo $! > "%s/rspid"; wait $!; c=$?; [ "$2" != --hook-run ] || mkdir "%s/conf/sync.lock"; exit $c\n' "$RS" "$LK" "$LK" > "$LK/rs"; chmod +x "$LK/rs"
+rm -f "$LK/pulling" "$LK/rspid"; mkdir "$LK/conf/sync.lock"
+( cd "$T" && PATH="$LK/bin:$PATH" AGENTKIT_CONFIG="$LK/conf" AGENTKIT_SOURCES="$LK/src" KIT_RS="$LK/rs" KIT_LOCKED=1 "$KIT" sync --hook-run ) > /dev/null 2>&1 & p=$!
+for i in $(seq 60); do [ -f "$LK/pulling" ] && break; sleep 0.5; done
+kill -TERM "$(cat "$LK/rspid")" 2>/dev/null; wait $p 2>/dev/null; pkill -f "$LK/bin/git" 2>/dev/null   # (its sync-fetch, left running: its git stopped)
+[ -f "$LK/pulling" ] && [ -d "$LK/conf/sync.lock" ] || { er=$((er + 1)); echo "  TERM to kit-rs alone: another kit's lock taken away"; }
+rm -f "$LK/pulling"
 x=$( cd "$T" && PATH="$LK/bin:$PATH" AGENTKIT_CONFIG="$LK/conf" AGENTKIT_SOURCES="$LK/src" KIT_RS="$RS" KIT_LOCK_WAIT=1 "$KIT" sync --hook-run 2>&1; echo ".$?" )
-check "kit sync --hook-run: on sync --hook's lock, stopped by HUP or TERM while git pulls, the lock given back; with no KIT_LOCKED another kit's lock is not taken or taken away (busy, 1)" '[ $er = 0 ] && grep -q "另一個 kit 正在跑" <<< "$x" && [ "$(tail -n 1 <<< "$x")" = .1 ] && [ -d "$LK/conf/sync.lock" ] && [ ! -f "$LK/pulling" ]'
+check "kit sync --hook-run: on sync --hook's lock, stopped by HUP or TERM while git pulls, the lock given back (kit-rs alone stopped: by it, so another kit's taken right after is left); with no KIT_LOCKED another kit's lock is not taken or taken away (busy, 1)" '[ $er = 0 ] && grep -q "另一個 kit 正在跑" <<< "$x" && [ "$(tail -n 1 <<< "$x")" = .1 ] && [ -d "$LK/conf/sync.lock" ] && [ ! -f "$LK/pulling" ]'
 rmdir "$LK/conf/sync.lock"
 
 # ---------- kit list, the text one (rs/src/list.rs on rs/src/items.rs: available, wanted, required, find_item, state.tsv) ----------
