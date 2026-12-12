@@ -71,9 +71,50 @@ kps() { "$PWSH" -NoProfile -File "$HERE/../windows/kit.ps1" "$@"; }
 capped() { local s=$1 p w rc; shift; "$@" & p=$!; { sleep "$s"; kill "$p"; } >/dev/null 2>&1 & w=$!; wait "$p"; rc=$?; { kill "$w"; wait "$w"; } 2>/dev/null; [ $rc -lt 128 ] || rc=124; return $rc; }
 # the last line of a section: tests/run.sh adds these up
 # (tests/run.sh's KIT_RS_CHECK: kit-rs run next to bash on every read of this section; any difference, a failure here)
-finish() { if [ -n "${KIT_RS_CHECK:-}" ] && [ -n "${KIT_RS_CHECK_LOG:-}" ]; then RSDIFF=$(grep -A3 '^DIFF' "$KIT_RS_CHECK_LOG" 2>/dev/null | head -n 40)
+finish() { gold_end; if [ -n "${KIT_RS_CHECK:-}" ] && [ -n "${KIT_RS_CHECK_LOG:-}" ]; then RSDIFF=$(grep -A3 '^DIFF' "$KIT_RS_CHECK_LOG" 2>/dev/null | head -n 40)
         check "KIT_RS_CHECK=1: kit-rs the same as bash on every read ($(grep -c '^same' "$KIT_RS_CHECK_LOG" 2>/dev/null) the same)" '[ -z "$RSDIFF" ]'; fi
     echo "kit: $pass passed, $fail failed"; [ $fail -eq 0 ]; }
+
+# ---------- bash's side of a kit-rs comparison, kept (#357) ----------
+# A section that compares kit-rs with bash alone runs bash's side as  gold FUNC ARGS...  (FUNC's output; gold @TAG FUNC ...:
+# counted as TAG). bash is frozen (#291), so what it printed is kept in tests/gold/<section>/<OS>.txt (FUNC.N: the N-th call;
+# this run's T, kit's folder, this machine's name, the user, kit's version and what the section adds to GSUB written @NAME@)
+# and read back: bash not run. KIT_GOLD=update: bash run and compared as before, its output kept there with unix/*'s sha256
+# (<OS>-kit.txt); KIT_GOLD=live, or no gold for this OS: bash run, nothing kept. unix/kit or its awk changed since: red (gold_end).
+GOLD_DIR="$HERE/gold/$(basename "$0" .sh)"; GOS=$(uname -s); GT="$T.gold"; trap 'rm -rf "$T" "$GT"' EXIT   # (GT: not in T, which kit check reads)
+case ${KIT_GOLD:-} in update|live) GOLD=$KIT_GOLD;; *) GOLD=live; [ ! -f "$GOLD_DIR/$GOS-kit.txt" ] || GOLD=read;; esac
+GSUB=(KIT "$(cd "$HERE/.." && pwd)" T "$T" TB "${T##*/}" H "$(hostname -s 2>/dev/null || uname -n)" U "$(id -un)" VER "$(cat "$HERE/../VERSION" 2>/dev/null)")
+# gold_pl norm|den|tree DIR|pack DIR|unpack DIR : stdin with GSUB's values as @NAME@ (norm) or back (den); tree: DIR's files
+# and folders, a line each in name order, a file's sha256 of its normalized bytes (diff -r's view: links followed; gold
+# normalizes the names); pack: DIR's files into one text file (a "@@gold NAME BYTES" line before each; a byte not UTF-8 text,
+# CR, \ as \xHH), unpack: back into DIR
+gold_pl() { perl -MDigest::SHA=sha256_hex -MFile::Find -e '
+    my ($m, $d, @kv) = @ARGV; my @s; binmode STDIN; binmode STDOUT; local $/;
+    while (@kv) { my ($n, $v) = splice(@kv, 0, 2); push @s, [$n, $v] if length $v }
+    sub nm { my $x = shift; for (@s) { my ($n, $v) = @$_; if ($n =~ /^(H|U|VER|PID)$/) { $x =~ s/(?<![A-Za-z0-9.-])\Q$v\E(?![A-Za-z0-9.-])/\@$n\@/g } else { $x =~ s/\Q$v\E/\@$n\@/g } } $x }
+    if ($m eq "norm") { print nm(scalar <STDIN>) } elsif ($m eq "den") { my $x = <STDIN> // ""; for (@s) { my ($n, $v) = @$_; $x =~ s/\@\Q$n\E\@/$v/g } print $x }
+    elsif ($m eq "pack") { my $u = qr/[\x09\x0A\x20-\x5B\x5D-\x7E]|[\xC2-\xDF][\x80-\xBF]|\xE0[\xA0-\xBF][\x80-\xBF]|[\xE1-\xEC\xEE\xEF][\x80-\xBF]{2}|\xED[\x80-\x9F][\x80-\xBF]|\xF0[\x90-\xBF][\x80-\xBF]{2}|[\xF1-\xF3][\x80-\xBF]{3}|\xF4[\x80-\x8F][\x80-\xBF]{2}/;
+        opendir(my $h, $d) or die; for my $f (sort { my ($x, $i) = $a =~ /^(.*)\.(\d+)$/; my ($y, $j) = $b =~ /^(.*)\.(\d+)$/; $x cmp $y || $i <=> $j } grep { !/^\./ } readdir $h) {
+        open(my $i, "<:raw", "$d/$f") or die; my $c = <$i> // ""; $c =~ s/($u)|(.)/defined $1 ? $1 : sprintf("\\x%02X", ord $2)/gse; print "\@\@gold $f ", length($c), "\n", $c, "\n" } }
+    elsif ($m eq "unpack") { my $x = <STDIN> // ""; while ($x =~ /\G\@\@gold (\S+) (\d+)\n/gc) { my ($f, $l) = ($1, $2); my $c = substr($x, pos($x), $l); pos($x) += $l + 1;
+        $c =~ s/\\x([0-9A-F]{2})/chr(hex $1)/ge; open(my $o, ">:raw", "$d/$f") or die; print $o $c } }
+    else { my @f; find({ no_chdir => 1, wanted => sub { push @f, substr($File::Find::name, length($d) + 1) if $File::Find::name ne $d } }, $d);
+        for my $f (sort @f) { my $p = "$d/$f"; if (-d $p) { print "d $f\n" } elsif (open(my $h, "<:raw", $p)) { print "f $f ", sha256_hex(nm(scalar <$h> // "")), "\n" } else { print "x $f\n" } } }' "$1" "${2:-}" "${GSUB[@]}"; }
+gold() { local _gt=$1 _gn _gf _gr; case $1 in @*) _gt=${1#@}; shift;; esac   # (names of its own: an eval'd FUNC sees the caller's)
+    mkdir -p "$GT/new"; _gn=$(( $(cat "$GT/n.$_gt" 2>/dev/null || echo 0) + 1 )); echo "$_gn" > "$GT/n.$_gt"; _gf=$_gt.$_gn
+    case $GOLD in
+        read) [ -d "$GT/read" ] || { mkdir -p "$GT/read" && gold_pl unpack "$GT/read" < "$GOLD_DIR/$GOS.txt"; }
+            if [ -f "$GT/read/$_gf" ]; then gold_pl den < "$GT/read/$_gf"; else echo "(no gold $_gf: KIT_GOLD=update makes it)"; fi;;
+        update) "$@" > "$GT/out"; _gr=$?; gold_pl norm < "$GT/out" > "$GT/new/$_gf"; cat "$GT/out"; return $_gr;;
+        *) "$@";;
+    esac; }
+gtree() { gold_pl tree "$1"; }
+gold_end() { local s; s=$(cd "$HERE/../unix" && { sha256sum kit json.awk yaml.awk mcp.awk 2>/dev/null || shasum -a 256 kit json.awk yaml.awk mcp.awk; })
+    case $GOLD in
+        update) [ -n "$(ls "$GT/new" 2>/dev/null)" ] || return 0; mkdir -p "$GOLD_DIR" && gold_pl pack "$GT/new" > "$GOLD_DIR/$GOS.txt" && printf '%s\n' "$s" > "$GOLD_DIR/$GOS-kit.txt" &&
+            echo "kit: bash's output kept in ${GOLD_DIR#"$HERE/"}/$GOS.txt ($(ls "$GT/new" | wc -l | tr -d ' ') steps)";;
+        read) GOLDSHA=$s; check "unix/kit and its awk as when bash's output was kept (${GOLD_DIR#"$HERE/"}/$GOS-kit.txt; changed: KIT_GOLD=update tests/run.sh $(basename "$0" .sh) on $GOS makes it again, commit it)" '[ "$GOLDSHA" = "$(cat "$GOLD_DIR/$GOS-kit.txt")" ]';;
+    esac; }
 
 # the kit task sections (tests/sh/task.sh, task2.sh … task12.sh): each starts from this, on cards of its own, so they run at
 # the same time: in T, two tabs (t7 dev, t8 qa), a git repo W, a fake hc FHC (its log), tk/tp (kit task in W: sh, kit.ps1), the
