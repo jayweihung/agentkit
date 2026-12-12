@@ -74,6 +74,14 @@ fn lock(json: bool) -> Result<Lock, i32> {
 }
 
 // ---------- kit sync's parts (unix/kit's rs_sync): this kit-rs again, QUIET ONLY ALL as given, FORCE empty ----------
+/// a part's end: 0 done; 5: it stopped kit (said why, as bash's die: rs_sync's exit 1); else bash does it all again (4)
+fn done(o: std::process::Output) -> Result<B, i32> {
+    match o.status.code() {
+        Some(0) => Ok(o.stdout),
+        Some(5) => Err(1),
+        _ => Err(4),
+    }
+}
 pub(crate) struct Parts {
     /// --json: their stdout to stderr (json_mode's fd 1)
     pub json: bool,
@@ -106,10 +114,9 @@ impl Parts {
             });
             let o = ch.wait_with_output().map_err(|_| 4)?;
             let _ = w.join();
-            return if o.status.success() { Ok(o.stdout) } else { Err(4) };
+            return done(o);
         }
-        let o = ch.wait_with_output().map_err(|_| 4)?;
-        if o.status.success() { Ok(o.stdout) } else { Err(4) }
+        done(ch.wait_with_output().map_err(|_| 4)?)
     }
     /// apply_claude : the account's rules, skills, MCP, Codex's and omp's, the hooks, plugins, what kit turns off,
     /// settings.json, the version record, in bash's order

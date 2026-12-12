@@ -221,7 +221,7 @@ fn is_x(p: &Path) -> bool {
     std::fs::metadata(p).is_ok_and(|m| m.permissions().mode() & 0o111 != 0)
 }
 /// mcp_npm_bin PKGDIR [BIN] : the file its package.json "bin" names (BIN, or its own name, or the only one)
-fn npm_bin(lib: &Path, dir: &[u8], want: &[u8]) -> bool {
+fn npm_bin(lib: &Path, dir: &[u8], want: &[u8]) -> Option<B> {
     let o = Command::new("awk").env("LC_ALL", "C").arg("-f").arg(lib.join("json.awk")).args(["-v", "leaves=1"]).arg(bp(&cat(&[dir, b"/package.json"])))
         .stdin(Stdio::null()).stderr(Stdio::null()).output().map(|o| o.stdout).unwrap_or_default();
     let own = dir.rsplit(|&c| c == b'/').next().unwrap_or(dir);
@@ -246,22 +246,27 @@ fn npm_bin(lib: &Path, dir: &[u8], want: &[u8]) -> bool {
         }
     }
     if !(s.len() >= 3 && s[0] == b'"' && s[s.len() - 1] == b'"' && !s[1..s.len() - 1].iter().any(|&c| c == b'"' || c == b'\\')) {
-        return false;
+        return None;
     }
     let mut s = &s[1..s.len() - 1];
     s = s.strip_prefix(b"./").unwrap_or(s);
     if s.first() == Some(&b'/') || s.split(|&c| c == b'/').any(|p| p == b"..") {
-        return false;
+        return None;
     }
-    bp(&cat(&[dir, b"/", s])).is_file()
+    let p = cat(&[dir, b"/", s]);
+    bp(&p).is_file().then_some(p)
 }
 /// mcp_installed NAME KIND PACKAGE VERSION BIN : kit installed exactly this
 pub(crate) fn mcp_installed(conf: &Path, lib: &Path, f: &[B]) -> bool {
+    installed_bin(conf, lib, f).is_some()
+}
+/// mcp_installed's output: the program to run, when kit installed exactly this
+pub(crate) fn installed_bin(conf: &Path, lib: &Path, f: &[B]) -> Option<B> {
     let g = |i: usize| f.get(i).cloned().unwrap_or_default();
     let (n, kind, pkg, ver, bin) = (g(0), g(1), g(2), g(3), g(4));
     let st = cat(&[conf.as_os_str().as_encoded_bytes(), b"/mcp-deps/", &n]);
     if ver.is_empty() {
-        return false;
+        return None;
     }
     let read = |x: &[u8]| {
         let mut v = std::fs::read(bp(&cat(&[&st, x]))).unwrap_or_default();
@@ -285,12 +290,16 @@ pub(crate) fn mcp_installed(conf: &Path, lib: &Path, f: &[B]) -> bool {
     };
     match kind.as_slice() {
         b"npm" => {
-            bp(&cat(&[&st, b"/node_modules"])).is_dir()
-                && read(b"/.kit-src/package.json") == cat(&[b"{\"name\": \"kit-mcp-", &n, b"\", \"private\": true, \"dependencies\": {", &js(&pkg), b": ", &js(&ver), b"}}"])
-                && npm_bin(lib, &cat(&[&st, b"/node_modules/", &pkg]), &bin)
+            if !(bp(&cat(&[&st, b"/node_modules"])).is_dir() && read(b"/.kit-src/package.json") == cat(&[b"{\"name\": \"kit-mcp-", &n, b"\", \"private\": true, \"dependencies\": {", &js(&pkg), b": ", &js(&ver), b"}}"])) {
+                return None;
+            }
+            npm_bin(lib, &cat(&[&st, b"/node_modules/", &pkg]), &bin)
         }
-        b"pip" => is_x(&bp(&cat(&[&st, b"/venv/bin/python"]))) && read(b"/.kit-src/requirements.txt") == cat(&[&pkg, b"==", &ver]) && is_x(&bp(&cat(&[&st, b"/venv/bin/", &bin]))),
-        _ => false,
+        b"pip" => {
+            let x = cat(&[&st, b"/venv/bin/", &bin]);
+            (is_x(&bp(&cat(&[&st, b"/venv/bin/python"]))) && read(b"/.kit-src/requirements.txt") == cat(&[&pkg, b"==", &ver]) && is_x(&bp(&x))).then_some(x)
+        }
+        _ => None,
     }
 }
 

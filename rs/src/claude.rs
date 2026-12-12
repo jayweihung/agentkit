@@ -75,6 +75,26 @@ impl Edit {
         Doc::parse(&out).ok()?;
         Some(out)
     }
+    /// json_edit's stop when json.awk refuses the edit of D (its own words: json.awk run on it as bash runs it), then bash's die
+    pub fn refuse(&self, d: &[u8], ops: &[u8], sep: &[u8]) -> ! {
+        use std::process::{Command, Stdio};
+        if let Some(lib) = Ck::from_env().lib {
+            let t = std::env::temp_dir().join(format!("kit-rs-refuse.{}", std::process::id()));
+            if std::fs::create_dir_all(&t).is_ok() && std::fs::write(t.join("snap"), d).is_ok() && std::fs::write(t.join("ops"), ops).is_ok() {
+                let awk = |a: &[&std::ffi::OsStr], out: &Path| {
+                    std::fs::File::create(out).ok().is_some_and(|o| {
+                        Command::new("awk").env("LC_ALL", "C").arg("-f").arg(lib.join("json.awk")).args(a).stdin(Stdio::null()).stdout(o).status().is_ok_and(|s| s.success())
+                    })
+                };
+                let (v1, v2) = (cat(&[b"ops=", &crate::sh::pb(&t.join("ops"))]), cat(&[b"sep=", sep]));
+                if awk(&["-v".as_ref(), bp(&v1).as_os_str(), "-v".as_ref(), bp(&v2).as_os_str(), t.join("snap").as_os_str()], &t.join("tmp")) {
+                    awk(&[t.join("tmp").as_os_str()], &t.join("null"));
+                }
+            }
+            let _ = std::fs::remove_dir_all(&t);
+        }
+        crate::sync_files::stop(&cat(&["沒辦法更新 ".as_bytes(), self.f.as_os_str().as_encoded_bytes(), "（檔案沒有被改動）".as_bytes()]))
+    }
     /// write it as json_edit does: {} first when there is none, the backup of the file as it was, tmp + rename (or through a link)
     pub fn apply(&self, ops: &[u8]) -> R<()> {
         self.apply_sep(ops, b"")

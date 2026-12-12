@@ -495,15 +495,31 @@ smy() { printf 'name: sm\nrequired:\n  mcps: [%s]\n' "$1" > "$SM/src/kit.yaml"; 
 for w in r b; do mkdir -p "$SM/$w/home/.omp/agent" "$SM/$w/conf"; printf 'sources:\n  - %s\n' "$SM/src" > "$SM/$w/conf/machine.yaml"
     printf '{"mcpServers": {"mine": {"command": "own"}}, "x": 1}\n' > "$SM/$w/home/.claude.json"; done
 sm() { ( cd "$T" && HOME=$SM/$1/home AGENTKIT_CONFIG=$SM/$1/conf KIT_RS=$2 KIT_RS_LOG=$T/sm.fall "$KIT" sync "${@:3}" 2>&1; echo ".$?" ) | sed "s#$SM/$1#W#g"; }
-smf() { for f in home/.claude.json home/.claude.json.kit-backup home/.omp/agent/mcp.json conf/state.tsv; do echo "== $f"; sed "s#$SM/$1#W#g" "$SM/$1/$f" 2>/dev/null | grep -v '^ver	\|^seen	' | sed 's/^\(mcp[.a-z]*	a	\).*/\1(its home in it)/'; done; ls -R "$SM/$1/conf/store" 2>/dev/null | sed "s#$SM/$1#W#g"; }
+smf() { for f in home/.claude.json home/.claude.json.kit-backup home/.omp/agent/mcp.json conf/state.tsv; do echo "== $f"; sed "s#$SM/$1#W#g" "$SM/$1/$f" 2>/dev/null | grep -v '^ver	\|^seen	' | sed -e 's/^\(mcp[.a-z]*	a	\).*/\1(its home in it)/' -e 's/^\(mcp[.a-z]*	pk	\).*/\1(its home in it)/'; done; ls -R "$SM/$1/conf/store" 2>/dev/null | sed "s#$SM/$1#W#g"; }
 er=0; for step in 1 2 3 4; do
     case $step in 1) smy 'a, h, bad, nocmd, mine, ghost';; 2) ;; 3) smy 'h, mine'; printf 'url: https://e.example/v2\ntype: http\n' > "$SM/src/mcp/h.yaml";; 4) smy '';; esac
     x=$(sm r "$RS" $( [ $step != 3 ] || echo --force )); y=$(sm b off $( [ $step != 3 ] || echo --force ))
     [ "$x" = "$y" ] && [ "$(smf r)" = "$(smf b)" ] || { er=$((er + 1)); printf '  kit sync mcp step %s:\n' $step; diff <(printf '%s\n' "$x$(smf r)") <(printf '%s\n' "$y$(smf b)") | head -40; }
 done
 check "kit sync: MCP in ~/.claude.json and omp's mcp.json by kit-rs, the same as bash's (stdio, http, a bad one, yours, missing, taken out)" '[ $er = 0 ] && ! grep -q "^sync-mcp" "$T/sm.fall" && grep -q "removed mcp h" <<< "$y"'
-printf 'type: http\nurl: [x\n' > "$SM/src/mcp/h.yaml"; smy h; x=$(sm r "$RS"); y=$(sm b off)
-check "kit sync: an MCP yaml with an error: kit-rs says 3 (sync-mcp), bash's" '[ "$x" = "$y" ] && [ "$(smf r)" = "$(smf b)" ] && grep -q "^sync-mcp" "$T/sm.fall"'
+# what bash says its own way, kit-rs the same: an MCP yaml with an error (said at each read), names its for splits and
+# globs, a package kit installed for one (run from mcp-deps), machine.yaml with an error, kit's store a file (mkdir's
+# words, the source's yaml used), a ~/.claude.json json.awk cannot read (its words, kit stops)
+printf 'command: npx\nargs: [-y, "@x/pk@1.2.3", --port, "1"]\n' > "$SM/src/mcp/pk.yaml"
+for w in r b; do D="$SM/$w/conf/mcp-deps/pk"; mkdir -p "$D/.kit-src" "$D/node_modules/@x/pk"; printf '{"name": "kit-mcp-pk", "private": true, "dependencies": {"@x/pk": "1.2.3"}}\n' > "$D/.kit-src/package.json"
+    printf '{"name": "@x/pk", "bin": {"pk": "cli.js"}}\n' > "$D/node_modules/@x/pk/package.json"; echo x > "$D/node_modules/@x/pk/cli.js"; done
+er=0; all=; for step in 1 2 3 4 5; do
+    case $step in 1) printf 'type: http\nurl: [x\n' > "$SM/src/mcp/h.yaml"; printf 'command: [x\n' > "$SM/src/mcp/a.yaml"; smy 'h, a, "mine ghost2", "m*"';;
+        2) printf 'command: node\n' > "$SM/src/mcp/a.yaml"; smy 'pk, a';;
+        3) for w in r b; do printf 'sources:\n  - %s\nadded: [x\n' "$SM/src" > "$SM/$w/conf/machine.yaml"; done; smy 'a, ghost';;
+        4) for w in r b; do printf 'sources:\n  - %s\n' "$SM/src" > "$SM/$w/conf/machine.yaml"; rm -rf "$SM/$w/conf/store"; echo x > "$SM/$w/conf/store"; done; smy 'h, a';;
+        5) for w in r b; do rm -f "$SM/$w/conf/store"; printf '{"mcpServers": [1,\n' > "$SM/$w/home/.claude.json"; done; printf 'command: node2\n' > "$SM/src/mcp/a.yaml";;
+    esac
+    x=$(sm r "$RS" $( [ $step != 4 ] || echo --force )); y=$(sm b off $( [ $step != 4 ] || echo --force )); all="$all$x$(smf r)"
+    [ "$x" = "$y" ] && [ "$(smf r)" = "$(smf b)" ] || { er=$((er + 1)); printf '  kit sync odd mcp step %s:\n' $step; diff <(printf '%s\n' "$x$(smf r)") <(printf '%s\n' "$y$(smf b)") | head -40; }
+done
+check "kit sync: MCP bash says its own way (a yaml error at each read, names split and globbed, a package kit installed, machine.yaml with an error, kit's store a file, a ~/.claude.json json.awk refuses): kit-rs the same, never bash's" '[ $er = 0 ] && ! grep -q "^sync-mcp" "$T/sm.fall" && ( for w in "h.yaml:2:" "mcp ghost2 not found" "mcp-deps/pk/node_modules/@x/pk/cli.js" "沒辦法複製 mcp a 到" "json.awk:" "沒辦法更新"; do grep -qF "$w" <<< "$all" || { echo "  no: $w"; exit 1; }; done )'
+for w in r b; do printf '{}\n' > "$SM/$w/home/.claude.json"; done
 [ -z "${KIT_RS_LOG:-}" ] || cat "$T/sm.fall" >> "$KIT_RS_LOG"
 
 # ---------- kit sync's skills (rs/src/sync_skills.rs: skills_plan, sync_skills, backup_skill, link_deps): the same folders, words, state ----------

@@ -4489,13 +4489,14 @@ rs_own() { # rs_own ARGS... : kit ARGS done by kit-rs, its words and errors stra
 }
 rs_sync() { # rs_sync ARGS... : a part of kit sync done by kit-rs ARGS (stdin, QUIET ONLY ALL FORCE as the caller has them), its words
     # straight out. 0 only: done. 1: bash does that part: no kit-rs of this commit, KIT_RS_CHECK, it said 3 (nothing written or
-    # said), or any other code (a panic's 101, a signal's 128 and up: crashed; anything else: not done), said. kit-rs writes a
+    # said), or any other code (a panic's 101, a signal's 128 and up: crashed; anything else: not done), said; 5: it stopped
+    # kit (said why, as bash's die where bash would stop: json.awk refusing an edit), kit ends 1. kit-rs writes a
     # file whole (a temporary one renamed) and, once it has written one, finishes the part (what failed is left for next time),
     # so bash finds each file as it was or as kit-rs finished it. (None of kit-rs's sync parts ends 1 or 2 on purpose.)
     local s
     [ -z "${KIT_RS_CHECK:-}" ] && rs_ok || return 1
     QUIET=${QUIET:-} ONLY=${ONLY:-} ALL=${ALL:-} FORCE=${FORCE:-} KIT_RS_SH=$0 "$RS_BIN" "$@"; s=$?
-    case $s in 0) return 0;; 3) return 1;; esac
+    case $s in 0) return 0;; 3) return 1;; 5) exit 1;; esac   # (5: it stopped kit, said why, as bash's die there)
     if [ $s = 101 ] || [ $s -ge 128 ]; then warn "kit-rs 做 $1 時當掉了（結束碼 ${s}），改用 bash 再做一次"
     else warn "kit-rs 做 $1 時沒做完（結束碼 ${s}），改用 bash 再做一次"; fi
     return 1

@@ -235,6 +235,13 @@ pub(crate) fn clear_tmp(f: &Path, mid: &[u8]) {
         }
     }
 }
+/// bash's die in a kit sync part: "kit: M" said, kit stops (5: unix/kit's rs_sync ends 1, does not do the part again)
+pub(crate) fn stop(m: &[u8]) -> ! {
+    use std::io::Write;
+    let _ = std::io::stdout().flush();
+    let _ = std::io::stderr().lock().write_all(&cat(&[b"kit: ", m, b"\n"]));
+    std::process::exit(5)
+}
 /// FILE's new bytes, whole: a temporary file next to the real one (a link followed: dotfiles), its permissions, renamed onto
 /// it; a crash leaves the file as it was or as written, never half
 pub(crate) fn put_whole(p: &Path, data: &[u8]) -> std::io::Result<()> {
