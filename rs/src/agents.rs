@@ -740,6 +740,7 @@ pub(crate) fn lock_mark(l: &Path) {
     let _ = l;
 }
 /// kit's lock let go (its sync.lock.rs first): as let_go
+#[cfg_attr(not(unix), allow(dead_code))]
 pub(crate) fn lock_free(l: &Path) {
     let_go(l)
 }

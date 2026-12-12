@@ -181,7 +181,7 @@ pub fn main(a: &[B]) -> i32 {
     }
     let Some(out) = crate::approve::cd_pwd(&out) else {
         if made {
-            let _ = std::fs::remove_dir_all(&op);
+            let _ = std::fs::remove_dir(&op); // (just made, empty: a path with a link and .. never takes more)
         }
         return odd();
     };
