@@ -53,10 +53,11 @@ fn git_err(e: &[u8]) -> B {
         let mut i = 0;
         while i < l.len() {
             if l[i..].starts_with(b"://") {
-                let k = i + 3 + l[i + 3..].iter().take_while(|&&c| c != b'/' && c != b'@' && c != b' ').count();
-                if k < l.len() && l[k] == b'@' {
+                // (to the last @ before the path: a password with an @ in it goes whole, as url_safe)
+                let h = l[i + 3..].iter().take_while(|&&c| c != b'/' && c != b' ').count();
+                if let Some(k) = l[i + 3..i + 3 + h].iter().rposition(|&c| c == b'@') {
                     o.extend_from_slice(b"://");
-                    i = k + 1;
+                    i += 3 + k + 1;
                     continue;
                 }
             }
@@ -589,6 +590,7 @@ mod t {
         assert_eq!(url_safe(b"git@h.io:x"), b"git@h.io:x");
         assert_eq!(url_safe(b"https://u:p@ss@h.io/x@y"), b"https://h.io/x@y");
         assert_eq!(url_safe(b"ssh://u:pw@h.io"), b"ssh://h.io");
+        assert_eq!(git_err(b"fatal: https://u:p@ss@h.io/x: no\n"), b"    fatal: https://h.io/x: no\n");
         assert_eq!(git_err(b"fatal: https://u:p@h/x\n"), b"    fatal: https://h/x\n");
     }
 }

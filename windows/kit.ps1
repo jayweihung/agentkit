@@ -591,7 +591,7 @@ function Pull-Why([string]$d) { # why git pull --ff-only did not work there
     "到 $d 打 git pull 看原因"
 }
 function Git-Err($out) { # the last lines git said (no user:password@), for the message
-    foreach ($l in @(@($out | Where-Object { $_ }) | Select-Object -Last 3)) { Warn ("    " + ("$l" -replace '(://)[^/@ ]*@', '$1')) }
+    foreach ($l in @(@($out | Where-Object { $_ }) | Select-Object -Last 3)) { Warn ("    " + ("$l" -replace '(://)[^/ ]*@', '$1')) }
 }
 function Fetch-Source([string]$s) { # clone or fast-forward one source
     if (-not (Is-Url $s)) { if (-not (Test-Path -LiteralPath $s -PathType Container)) { Die "找不到來源資料夾：$s" }; return }

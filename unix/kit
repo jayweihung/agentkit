@@ -368,7 +368,7 @@ git_safe() { # git without prompts (no password question, no sign-in window, no 
     fi
 }
 git_err() { # git_err FILE : the last lines git wrote there, for the message (no user:password@)
-    [ -s "$1" ] && sed -E 's#(://)[^/@ ]*@#\1#g' "$1" | tail -n 3 | sed 's/^/    /' >&2
+    [ -s "$1" ] && sed -E 's#(://)[^/ ]*@#\1#g' "$1" | tail -n 3 | sed 's/^/    /' >&2
     rm -f "$1"
 }
 

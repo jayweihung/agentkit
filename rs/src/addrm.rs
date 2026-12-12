@@ -262,6 +262,11 @@ fn uniq_nf(v: Vec<B>) -> Vec<B> {
     }
     o
 }
+/// T made new (O_EXCL: one there already, a link too, is not written through) with DATA
+fn put_new(t: &[u8], data: &[u8]) -> bool {
+    use std::io::Write;
+    std::fs::OpenOptions::new().write(true).create_new(true).open(crate::sh::p(t)).and_then(|mut f| f.write_all(data)).is_ok()
+}
 /// a file's bytes, or none (to put back as it was)
 fn keep(f: &[u8]) -> (B, Option<B>) {
     (f.to_vec(), std::fs::read(crate::sh::p(f)).ok())
@@ -533,7 +538,7 @@ fn dir_add_rm(json: bool, parts: &Parts, verb: &[u8], d: &[u8], root: Option<B>,
         let head = "# kit：這個資料夾自己的規則、skill、MCP、外掛。只有在這裡（含子資料夾）開的 agent 會讀到，整個帳號和別的資料夾不受影響。\n# 用  kit add --dir <資料夾> 種類 名字  /  kit rm --dir …  改。\n";
         // (a new file put in its place: one that turned into a link is not written through)
         let t = cat(&[&af, format!(".rs{}", std::process::id()).as_bytes()]);
-        if !(std::fs::write(crate::sh::p(&t), cat(&[head.as_bytes(), &items.join(&b'\n'), b"\n"])).is_ok() && std::fs::rename(crate::sh::p(&t), crate::sh::p(&af)).is_ok()) {
+        if !(put_new(&t, &cat(&[head.as_bytes(), &items.join(&b'\n'), b"\n"])) && std::fs::rename(crate::sh::p(&t), crate::sh::p(&af)).is_ok()) {
             let _ = std::fs::remove_file(crate::sh::p(&t));
             put_back(&was);
             return 4; // (the shell's own words: bash's)
@@ -549,7 +554,7 @@ fn dir_add_rm(json: bool, parts: &Parts, verb: &[u8], d: &[u8], root: Option<B>,
     let t = cat(&[&dl, format!(".rs{}", std::process::id()).as_bytes()]);
     if o.is_empty() {
         let _ = std::fs::remove_file(crate::sh::p(&dl));
-    } else if !(std::fs::write(crate::sh::p(&t), &o).is_ok() && std::fs::rename(crate::sh::p(&t), crate::sh::p(&dl)).is_ok()) {
+    } else if !(put_new(&t, &o) && std::fs::rename(crate::sh::p(&t), crate::sh::p(&dl)).is_ok()) {
         let _ = std::fs::remove_file(crate::sh::p(&t));
         put_back(&was);
         return 4;

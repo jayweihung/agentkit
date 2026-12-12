@@ -873,12 +873,14 @@ fn hold(l: &Path) {
             }
             prev(i)
         }));
-        // (INT, TERM, HUP; one ignored when kit started stays ignored, as in bash)
+        // (INT, TERM, HUP; one ignored when kit started stays ignored, as in bash; one a part of kit-rs already traps (tool.rs's
+        // traps(), push_send's: noted, kit-rs ends 130 the usual way, the Lock's Drop gives it back) stays theirs)
         #[cfg(unix)]
         for s in [2, 15, 1] {
             unsafe {
-                if signal(s, on_stop as *const () as usize) == 1 {
-                    signal(s, 1);
+                let was = signal(s, on_stop as *const () as usize);
+                if was != 0 {
+                    signal(s, was);
                 }
             }
         }
