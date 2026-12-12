@@ -1,9 +1,9 @@
 //! kit sync's plugins (unix/kit's sync_plugins, names on stdin): kit's copy of each (the folders' too, plugin_copy), kit's
 //! marketplace (plugin_market), each tool installing or uninstalling them with its own plugin command (plugin_install,
 //! plugin_uninstall: Claude and omp; Codex uninstalls), what Codex put in kit's config.toml block moved out (codex_keep),
-//! a copy no tool or folder has any more taken away. Worked out first: a name bash splits or globs, a folder kit place
-//! put an agent in, a plugin Codex is to install or trust (codex_plugin_trust: signed approvals, Codex's app-server), a
-//! machine.yaml with an error is exit 3 (bash's).
+//! a copy no tool or folder has any more taken away. The names as bash's for takes them (split, globbed), machine.yaml's
+//! errors said where bash reads it, a folder kit place put an agent in read as dir_items reads it. Worked out first: a
+//! plugin Codex is to install or still asks to trust (codex_plugin_trust: signed approvals, Codex's app-server) is exit 3.
 use crate::card::B;
 use crate::check::Ck;
 use crate::items::State;
@@ -15,6 +15,12 @@ const C: &str = "sync-plugins";
 
 pub(crate) fn plain(n: &[u8]) -> bool {
     !n.is_empty() && n[0] != b'-' && !n.iter().any(|c| b" \t\n*?[".contains(c))
+}
+/// what bash said on stderr there (yaml errors), said
+fn said(e: &[u8]) {
+    if !e.is_empty() {
+        let _ = std::io::stderr().lock().write_all(e);
+    }
 }
 fn warn(m: &[u8]) {
     let _ = std::io::stderr().lock().write_all(&cat(&[b"kit: ", m, b"\n"]));
@@ -107,17 +113,18 @@ fn run() -> R<()> {
     let mut ck = Ck::from_env();
     let st = State::from_conf(&bp(&p.conf));
     let mut si = B::new();
-    std::io::stdin().read_to_end(&mut si).map_err(|_| C)?;
+    std::io::stdin().read_to_end(&mut si).map_err(|_| "sync-odd")?;
     let si = chomp(si);
-    let names: Vec<B> = si.split(|&c| c == b'\n').filter(|x| !x.is_empty()).map(|x| x.to_vec()).collect();
+    // (printf '%s\n' "$names" | grep -qxF -- "$n", "$all" the same: the lines as given)
+    let lines: Vec<B> = si.split(|&c| c == b'\n').map(|x| x.to_vec()).collect();
     let r = cat(&[&p.conf, b"/plugins"]);
-    // dir_plugin_names
+    // dir_plugin_names (in all=$(…): its errors said first)
     let mut dn: Vec<B> = Vec::new();
     for d in crate::sync_codex::dirs_registered(&p.conf) {
         if !is_dir(&d) {
             continue;
         }
-        for x in crate::sync_codex::dir_own(&d).ok_or(C)? {
+        for x in crate::sync_dirs::dir_items(&mut ck, &p.conf, &d)? {
             if let Some(n) = x.strip_prefix(b"plugin:") {
                 if !dn.iter().any(|y| y == n) {
                     dn.push(n.to_vec());
@@ -125,17 +132,17 @@ fn run() -> R<()> {
             }
         }
     }
-    let all: Vec<B> = names.iter().chain(dn.iter()).cloned().collect();
-    if all.is_empty() && st.list(b"plugin").is_empty() {
+    let e_dirs = std::mem::take(&mut ck.err);
+    let all_lines: Vec<B> = lines.iter().chain(dn.iter()).cloned().collect();
+    let all = crate::check::bash_words(&all_lines.join(&b'\n'));
+    let words = |k: &[u8]| crate::check::bash_words(&st.list(k).join(&b'\n'));
+    if all_lines.iter().all(|x| x.is_empty()) && st.list(b"plugin").is_empty() {
+        said(&e_dirs);
         return Ok(());
     }
-    let lists: Vec<B> = [&b"plugin"[..], b"plugin.claude", b"plugin.codex", b"plugin.omp"].iter().flat_map(|k| st.list(k)).collect();
-    if !all.iter().chain(lists.iter()).all(|n| plain(n)) || !si.split(|&c| c == b'\n').all(|n| n.is_empty() || plain(n)) {
-        return Err(C);
-    }
     let tools: Vec<&str> = ["claude", "codex", "omp"].into_iter().filter(|t| crate::sh::in_path(t).is_some()).collect();
-    // plugin_copy's plan: (name, source folder, its hash) to copy; the hashes after
-    let mut copies: Vec<(B, B, B)> = Vec::new();
+    // plugin_copy's plan: (name, source folder, its hash, find_item's errors) to copy; the hashes after
+    let mut copies: Vec<(B, B, B, B)> = Vec::new();
     let mut after: Vec<(B, B)> = st.list(b"plugin").into_iter().map(|n| (n.clone(), st.get(b"plugin", &n))).collect();
     for n in &all {
         let have = st.get(b"plugin", n);
@@ -143,8 +150,9 @@ fn run() -> R<()> {
             continue;
         }
         let f = ck.find_item(b"plugin", n)?;
+        let e = std::mem::take(&mut ck.err);
         let Some(f) = f else {
-            copies.push((n.clone(), B::new(), B::new()));
+            copies.push((n.clone(), B::new(), B::new(), e));
             continue;
         };
         let d = f.strip_suffix(b"/.claude-plugin/plugin.json").unwrap_or(&f).to_vec();
@@ -154,15 +162,12 @@ fn run() -> R<()> {
         } else if let Some(e) = after.iter_mut().find(|(x, _)| x == n) {
             e.1 = h.clone();
         }
-        copies.push((n.clone(), d, h));
+        copies.push((n.clone(), d, h, e));
     }
-    if !ck.err.is_empty() {
-        return Err(C);
-    }
-    // Codex installing one (its hooks to trust: codex_plugin_trust), or one it still asks to trust: bash's
+    // Codex installing one (its hooks to trust: codex_plugin_trust, plugin_signed), or one it still asks to trust: bash's
     if tools.contains(&"codex") {
         for (n, h) in &after {
-            if !names.contains(n) {
+            if !lines.contains(n) {
                 continue;
             }
             let pend = crate::check::is_file(&cat(&[&p.conf, b"/notes/pending/codex-hooks-", n]));
@@ -171,8 +176,9 @@ fn run() -> R<()> {
             }
         }
     }
-
-    for (n, d, h) in &copies {
+    said(&e_dirs);
+    for (n, d, h, e) in &copies {
+        said(e);
         if d.is_empty() {
             warn(&cat(&[b"plugin ", n, b" not found in any source"]));
             continue;
@@ -211,8 +217,8 @@ fn run() -> R<()> {
     }
     for t in &tools {
         let tk = cat(&[b"plugin.", t.as_bytes()]);
-        for n in st.list(b"plugin") {
-            if !names.contains(&n) {
+        for n in words(b"plugin") {
+            if !lines.contains(&n) {
                 continue;
             }
             let h = st.get(b"plugin", &n);
@@ -235,15 +241,15 @@ fn run() -> R<()> {
                     (quiet(Command::new("omp").args(["plugin", "marketplace", "update", "kit"])) || run_tool(None, &[b"omp", b"plugin", b"marketplace", b"add", &r]))
                         && run_tool(None, &[b"omp", b"plugin", b"install", &id, b"--scope", b"user", b"--force"])
                 }
-                _ => return Err(C), // (checked above: never here)
+                _ => continue, // (Codex installing: bash's, checked above; never here)
             };
             if ok {
                 st.set(&tk, &n, Some(&h));
                 say(&cat(&[b"  plugin ", &n, " → ".as_bytes(), t.as_bytes()]));
             }
         }
-        for n in st.list(&tk) {
-            if names.contains(&n) {
+        for n in words(&tk) {
+            if lines.contains(&n) {
                 continue;
             }
             let id = cat(&[&n, b"@kit"]);
@@ -272,8 +278,8 @@ fn run() -> R<()> {
             let _ = crate::sync_files::block_write(&cfg, &n); // (written already: a failure here is left for next time, never a 3)
         }
     }
-    for n in st.list(b"plugin") {
-        if all.contains(&n) {
+    for n in words(b"plugin") {
+        if all_lines.contains(&n) {
             continue;
         }
         if [&b"claude"[..], b"codex", b"omp"].iter().all(|t| st.get(&cat(&[b"plugin.", t]), &n).is_empty()) {

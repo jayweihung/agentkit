@@ -630,14 +630,18 @@ for t in claude omp; do printf '#!/bin/sh\necho "%s $*" >> "$HOME/tools.log"\nca
 pxy() { printf 'name: px\nrequired:\n  plugins: [%s]\n' "$1" > "$PX/src/kit.yaml"; }
 for w in r b; do mkdir -p "$PX/$w/home/.claude/plugins/cache/kit" "$PX/$w/conf"; printf 'sources:\n  - %s\n' "$PX/src" > "$PX/$w/conf/machine.yaml"; done
 px() { ( cd "$T" && PATH=$PX/bin:$PATH HOME=$PX/$1/home AGENTKIT_CONFIG=$PX/$1/conf KIT_RS=$2 KIT_RS_LOG=$T/px.fall "$KIT" sync "${@:3}" 2>&1; echo ".$?" ) | sed "s#$PX/$1#W#g"; }
-pxf() { ( cd "$PX/$1" && find conf/plugins | LC_ALL=C sort; cat conf/plugins/.claude-plugin/marketplace.json conf/plugins/.agents/plugins/marketplace.json home/tools.log; grep -v '^ver	\|^seen	' conf/state.tsv ) 2>&1 | sed "s#$PX/$1#W#g"; }
-er=0; all=; for step in 1 2 3; do
-    case $step in 1) pxy 'p1, bad, ghost';; 2) echo more > "$PX/src/plugins/p1/x.txt";; 3) pxy '';; esac
+# (claude --version left out: bash asks it once a kit, each kit-rs part that needs it once more)
+pxf() { ( cd "$PX/$1" && find conf/plugins | LC_ALL=C sort; cat conf/plugins/.claude-plugin/marketplace.json conf/plugins/.agents/plugins/marketplace.json; grep -v '^claude --version$' home/tools.log; grep -v '^ver	\|^seen	\|:ver	' conf/state.tsv ) 2>&1 | sed "s#$PX/$1#W#g"; }
+# (4: names bash's for splits and globs; 5: machine.yaml with an error; 6: a folder's own plugin, dir_items)
+er=0; all=; for step in 1 2 3 4 5 6; do
+    case $step in 1) pxy 'p1, bad, ghost';; 2) echo more > "$PX/src/plugins/p1/x.txt";; 3) pxy '';; 4) pxy '"p1 ghost2", "g*"';;
+        5) pxy 'p1, ghost'; for w in r b; do printf 'sources:\n  - %s\nadded: [x\n' "$PX/src" > "$PX/$w/conf/machine.yaml"; done;;
+        6) pxy ''; for w in r b; do printf 'sources:\n  - %s\n' "$PX/src" > "$PX/$w/conf/machine.yaml"; mkdir -p "$PX/$w/proj"; echo plugin:p1 > "$PX/$w/proj/.agentkit"; echo "$PX/$w/proj" > "$PX/$w/conf/dirs"; done;; esac
     x=$(px r "$RS"); y=$(px b off)
     [ "$x" = "$y" ] && [ "$(pxf r)" = "$(pxf b)" ] || { er=$((er + 1)); printf '  kit sync plugins step %s:\n' $step; diff <(printf '%s\n' "$x$(pxf r)") <(printf '%s\n' "$y$(pxf b)") | head -40; }
     all="$all$x"
 done
-check "kit sync: plugins by kit-rs, the same as bash's (copied, the marketplace, installed in Claude and omp, one failing, one missing, changed, taken out)" '[ $er = 0 ] && ! grep -q "^sync-" "$T/px.fall" && ( for w in "plugin p1 → claude" "plugin ghost not found" "claude plugin install bad@kit 沒成功：Error one Error two" "removed plugin p1 ← omp"; do grep -qF "$w" <<< "$all" || exit 1; done ) && [ ! -e "$PX/r/conf/plugins/p1" ]'
+check "kit sync: plugins by kit-rs, the same as bash's (copied, the marketplace, installed in Claude and omp, one failing, one missing, changed, taken out; names split and globbed, machine.yaml with an error, a folder's own)" '[ $er = 0 ] && ! grep -q "^sync-plugins" "$T/px.fall" && ( for w in "plugin p1 → claude" "plugin ghost not found" "claude plugin install bad@kit 沒成功：Error one Error two" "removed plugin p1 ← omp" "plugin ghost2 not found" "machine.yaml:3:"; do grep -qF "$w" <<< "$all" || exit 1; done ) && [ -d "$PX/r/conf/plugins/p1" ]'
 [ -z "${KIT_RS_LOG:-}" ] || cat "$T/px.fall" >> "$KIT_RS_LOG"
 
 # ---------- kit sync's only-through-kit (rs/src/sync_blocks.rs: block_scan, block_plan, sync_blocks, block_was, block_do, block_undo) ----------
@@ -726,8 +730,9 @@ for w in r b; do mkdir -p "$FB/$w/home/.codex" "$FB/$w/home/.omp/agent" "$FB/$w/
 er=0; for c in sync-codex sync-plugins sync-blocks; do
     case $c in
         sync-codex) printf 'name: fb\nrequired:\n  rules: [r]\n  mcps: [a.b]\n' > "$FB/src/kit.yaml";;   # (a name bash reads as a pattern)
-        sync-plugins) for w in r b; do rm -f "$FB/$w/home/.omp/agent/config.yml"; done; printf 'name: fb\nrequired:\n  plugins: ["p q"]\n' > "$FB/src/kit.yaml";;
-        sync-blocks) for w in r b; do rm -f "$FB/$w/conf/office.conf"; mkdir -p "$FB/$w/home/.claude/skills/foreign"; printf -- '---\nname: foreign\n---\n' > "$FB/$w/home/.claude/skills/foreign/SKILL.md"; printf '{"x": [1,\n' > "$FB/$w/home/.claude/settings.json"; done;;
+        sync-plugins) for w in r b; do rm -f "$FB/$w/home/.omp/agent/config.yml"; done; printf 'name: fb\nrequired:\n  plugins: [p]\n' > "$FB/src/kit.yaml"   # (Codex to install it)
+            mkdir -p "$FB/src/plugins/p/.claude-plugin"; echo '{"name": "p"}' > "$FB/src/plugins/p/.claude-plugin/plugin.json"; printf '#!/bin/sh\nexit 0\n' > "$FB/bin/codex"; chmod +x "$FB/bin/codex";;
+        sync-blocks) rm -f "$FB/bin/codex"; for w in r b; do rm -f "$FB/$w/conf/office.conf"; mkdir -p "$FB/$w/home/.claude/skills/foreign"; printf -- '---\nname: foreign\n---\n' > "$FB/$w/home/.claude/skills/foreign/SKILL.md"; printf '{"x": [1,\n' > "$FB/$w/home/.claude/settings.json"; done;;
     esac
     : > "$T/fb.fall"; x=$(fb r "$RS"); y=$(fb b off)
     [ "$x" = "$y" ] && [ "$(fbf r)" = "$(fbf b)" ] && grep -q "^$c	" "$T/fb.fall" || { er=$((er + 1)); printf '  kit sync %s:\n' $c; cat "$T/fb.fall"; diff <(printf '%s\n' "$x$(fbf r)") <(printf '%s\n' "$y$(fbf b)") | head -30; }

@@ -1057,14 +1057,14 @@ sync_plugins_sh() { # (sync_plugins's, bash)
     plugin_market "$(state_list plugin)" || { warn "沒辦法寫 kit 的外掛清單（${r}）"; return 0; }
     for t in $(plugin_tools); do
         for n in $(state_list plugin); do
-            printf '%s\n' "$names" | grep -qxF "$n" || continue
+            printf '%s\n' "$names" | grep -qxF -- "$n" || continue
             h=$(state_get plugin "$n")
             # installed: done, unless Codex still asks to trust its hooks and the version is signed by now
             [ "$(state_get "plugin.$t" "$n")" = "$h" ] && { [ "$t" = codex ] && [ -f "$PEND_DIR/codex-hooks-$n" ] && plugin_signed "$n" || continue; }
             plugin_install "$t" "$n" && { state_set "plugin.$t" "$n" "$h"; say "  plugin $n → $t"; }
         done
         for n in $(state_list "plugin.$t"); do
-            printf '%s\n' "$names" | grep -qxF "$n" && continue
+            printf '%s\n' "$names" | grep -qxF -- "$n" && continue
             plugin_uninstall "$t" "$n" && { state_del "plugin.$t" "$n"; say "  removed plugin $n ← $t"; }
         done
     done
@@ -1072,7 +1072,7 @@ sync_plugins_sh() { # (sync_plugins's, bash)
     # codex plugin puts its tables at the end of config.toml, inside kit's block: out of it now, quietly
     has_codex && QUIET=1 codex_keep "$(cat "$CODEX_LAST" 2>/dev/null)"
     for n in $(state_list plugin); do        # kit's copy goes once no tool and no folder has it any more
-        printf '%s\n' "$all" | grep -qxF "$n" && continue
+        printf '%s\n' "$all" | grep -qxF -- "$n" && continue
         ok=1; for t in claude codex omp; do [ -z "$(state_get "plugin.$t" "$n")" ] || ok=0; done
         [ $ok = 1 ] && { rm -rf "${r:?}/$n"; state_del plugin "$n"; kit_pending_done "codex-hooks-$n"; }
     done
@@ -2099,7 +2099,7 @@ dir_plugins() { # dir_plugins DIR : the folder's plugins installed (again when k
             else say "  plugin $n → ${t}（只有 ${dir}）"; fi
         done
         for n in $(state_list "$k"); do
-            printf '%s\n' "$names" | grep -qxF "$n" && continue
+            printf '%s\n' "$names" | grep -qxF -- "$n" && continue
             plugin_uninstall "$t" "$n" "$dir" && { state_del "$k" "$n"; say "  removed plugin $n ← ${t}（${dir}）"; }
         done
         [ -z "$(state_list "$k")" ] && [ -n "$(state_get made "$f")" ] || continue
