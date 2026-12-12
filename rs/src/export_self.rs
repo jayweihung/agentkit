@@ -171,7 +171,10 @@ pub fn main(a: &[B]) -> i32 {
     // the private words worked out before the folder is made (not all of them read: no copy made that was never scanned);
     // what they say (machine.yaml's errors) said where bash says it
     let mut ck = Ck::from_env();
-    let Ok(pw) = ck.private_words(&[repo.clone()]) else { return die("machine.yaml 的 sources 有空的一行，私人字眼讀不完整：先修好再匯出".as_bytes()) };
+    let Ok((pw, bad)) = ck.private_words(&[repo.clone()]) else { return die("machine.yaml 的 sources 有空的一行，私人字眼讀不完整：先修好再匯出".as_bytes()) };
+    if let Some(b) = bad.first() {
+        return die(b);
+    }
     let made = std::fs::symlink_metadata(&op).is_err();
     if std::fs::create_dir_all(&op).is_err() {
         return die(&cat(&["沒辦法建立資料夾 ".as_bytes(), &out]));

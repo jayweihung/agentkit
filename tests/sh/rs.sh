@@ -429,6 +429,19 @@ printf -- '---\nname: ag\ndescription: d\nrules: [r*, r.b, rab]\n---\n' > "$OD/a
 : > "$T/rsw.log"; x=$(cd "$T" && AGENTKIT_CONFIG=$T/noconf KIT_RS=$T/rsw "$KIT" check "$OD" "$T/odd2" 2>&1; echo ".$?"); chmod 700 "$OD/closed.md" "$OD/shut"; bad=""
 for w in "a b.md: 名字裡不能有換行" "名字重複：rule:r1 在" "名字重複：rule:r2 在" "agents/ag.md: 找不到 rule:r*" "agents/ag.md: 找不到 rule:r.b" $( [ "$(id -u)" = 0 ] || printf '%s\n' "closed.md:" "shut/:" ); do printf '%s\n' "$x" | grep -qF -- "$w" || bad="$bad [$w]"; done
 check "kit check: a name of two lines, what it cannot read, two names twice, a reference with * or . : each a problem, exit 1, none given back to bash${bad}" '[ -z "$bad" ] && ! printf "%s\n" "$x" | grep -q "找不到 rule:rab" && [ "${x##*.}" = 1 ] && ! grep -q "^exit 3" "$T/rsw.log"'
+# a private word list that is there and cannot be read, machine.yaml broken before its sources (their lists not known): a problem, never
+# "none" (kit push sent the word); a list with no newline at its end is not joined to the next one. (a folder by its name: root cannot read it either)
+PW="$T/pwt"; mkdir -p "$PW/conf" "$PW/src/rules" "$PW/d/rules"; printf 'say zebrafish\nand quokka\n' > "$PW/d/rules/w.md"; echo x > "$PW/src/rules/s.md"
+printf 'zebrafish' > "$PW/conf/private-words.txt"; printf 'quokka\n' > "$PW/src/private-words.txt"; printf 'sources:\n  - %s\n' "$PW/src" > "$PW/conf/machine.yaml"
+pwr() { local w; for w in "$T/rsw" off; do ( cd "$T" && AGENTKIT_CONFIG=$PW/conf KIT_RS=$w "$KIT" check "$PW/d" 2>&1; echo ".$?" ) > "$PW/o.${w##*/}"; done; }   # (kit-rs's, and bash's: a machine without kit-rs)
+pwh() { local w; for w in rsw off; do grep -qF -- "$1" "$PW/o.$w" && [ "$(tail -n 1 "$PW/o.$w")" = .1 ] || bad="$bad [$2 $w: $(cat "$PW/o.$w")]"; done; }
+bad=""; pwr; pwh "kit check：2 個問題" both-words
+mv "$PW/conf/private-words.txt" "$PW/keep"; mkdir "$PW/conf/private-words.txt"; pwr; pwh "$PW/conf/private-words.txt 讀不到，沒辦法檢查私人字眼" here
+rmdir "$PW/conf/private-words.txt"; ln -s "$PW/nothing" "$PW/conf/private-words.txt"; pwr; pwh "$PW/conf/private-words.txt 讀不到，沒辦法檢查私人字眼" link
+rm "$PW/conf/private-words.txt"; mv "$PW/src/private-words.txt" "$PW/keep2"; mkdir "$PW/src/private-words.txt"; pwr; pwh "$PW/src/private-words.txt 讀不到，沒辦法檢查私人字眼" source
+rmdir "$PW/src/private-words.txt"; mv "$PW/keep2" "$PW/src/private-words.txt"; printf 'broken\nsources:\n  - %s\n' "$PW/src" > "$PW/conf/machine.yaml"; pwr; pwh "machine.yaml 寫壞了或讀不到，來源和它們的私人字眼讀不全" yaml
+printf 'sources:\n  - %s\n' "$PW/src" > "$PW/conf/machine.yaml"; rm "$PW/src/private-words.txt"; pwr; for w in rsw off; do [ "$(tail -n 1 "$PW/o.$w")" = .0 ] || bad="$bad [no list $w: $(cat "$PW/o.$w")]"; done
+check "kit check: a private word list it cannot read, a broken machine.yaml: a problem, exit 1 (kit-rs and bash); no list: none; two lists never joined${bad}" '[ -z "$bad" ]'
 
 # ---------- kit list --json (rs/src/list.rs): the one unix/kit kept (list_cached) when nothing it reads changed; else bash's ----------
 # (LW: the wrapper's files, not in T: T is a folder above --dir's, which list_cached watches)

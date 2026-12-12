@@ -49,5 +49,13 @@ git -C "$FK" rm -q docs/my-repoword.md docs/logo.png; echo "echo test" > "$FK/te
 mkdir -p "$T/inst"; cp "$HERE/../unix/kit" "$HERE/../unix/json.awk" "$HERE/../unix/yaml.awk" "$HERE/../unix/mcp.awk" "$T/inst/"; echo "$FK" > "$T/inst/.repo"; echo 0123abc > "$T/inst/.rev"
 out=$(kx "$T/inst/kit" export-self "$EX2" 2>&1); rc=$?
 check "export-self from an installed kit uses the clone in .repo" '[ $rc -eq 0 ] && [ "$(cat "$EX2/VERSION")" = 0.3.0 ] && [ -f "$EX2/docs/guide.md" ]'
+# a private word list it cannot read (a folder by its name: root cannot either), a broken machine.yaml: stops, no copy made
+AC="$HOME/.config/agentkit"; rm -rf "$EX2"; mv "$AC/private-words.txt" "$T/pw.keep"; mkdir "$AC/private-words.txt"
+out=$(kx "$FK/unix/kit" export-self "$EX2" 2>&1); rc=$?; [ ! -e "$EX2" ] || rc=0
+rmdir "$AC/private-words.txt"; mv "$T/pw.keep" "$AC/private-words.txt"; [ ! -e "$AC/machine.yaml" ] || mv "$AC/machine.yaml" "$T/my.keep"
+printf 'broken\nsources:\n  - %s\n' "$T" > "$AC/machine.yaml"
+o2=$(kx "$FK/unix/kit" export-self "$EX2" 2>&1); r2=$?; [ ! -e "$EX2" ] || r2=0
+rm "$AC/machine.yaml"; [ ! -e "$T/my.keep" ] || mv "$T/my.keep" "$AC/machine.yaml"
+check "export-self: private words it cannot read, a broken machine.yaml: stops, no folder made" '[ $rc -ne 0 ] && echo "$out" | grep -qF "private-words.txt 讀不到，沒辦法檢查私人字眼" && [ $r2 -ne 0 ] && echo "$o2" | grep -qF "machine.yaml 寫壞了或讀不到"'
 
 finish

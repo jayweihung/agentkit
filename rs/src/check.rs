@@ -563,7 +563,10 @@ impl Ck {
         for (k, v) in dup {
             self.problem(&cat(&["名字重複：".as_bytes(), &k, " 在".as_bytes(), &v]));
         }
-        let pw = self.private_words(&[])?;
+        let (pw, bad) = self.private_words(&[])?;
+        for b in bad {
+            self.problem(&b);
+        }
         for d in dirs {
             let d = d.as_slice();
             if !is_dir(d) {
@@ -844,17 +847,29 @@ impl Ck {
         self.err.truncate(n);
         v
     }
-    /// private_words [DIR...]: nonblank lines of the private word lists (this machine, the sources, DIRs), # and on taken off, trimmed, once each
-    pub(crate) fn private_words(&mut self, more: &[B]) -> R<Vec<B>> {
-        let k = crate::Kit::from_env();
-        let mut all = std::fs::read(k.conf.join("private-words.txt")).unwrap_or_default();
-        if self.have_machine() {
-            for d in self.src_dirs()? {
-                all.extend(std::fs::read(bp(&cat(&[&d, b"/private-words.txt"]))).unwrap_or_default());
-            }
+    /// private_words [DIR...]: nonblank lines of the private word lists (this machine, the sources, DIRs), # and on taken off, trimmed,
+    /// once each; and why a list could not be read (a list not there: none), for the caller to stop at
+    pub(crate) fn private_words(&mut self, more: &[B]) -> R<(Vec<B>, Vec<B>)> {
+        let m = self.m_file();
+        let mut bad: Vec<B> = Vec::new();
+        match read_if_there(&m) {
+            Ok(Some(d)) if yaml(&m, &d, false).1.is_none() => {}
+            Ok(None) => {}
+            _ => bad.push(cat(&[&m, " 寫壞了或讀不到，來源和它們的私人字眼讀不全：先修好".as_bytes()])),
         }
-        for d in more {
-            all.extend(std::fs::read(bp(&cat(&[d, b"/private-words.txt"]))).unwrap_or_default());
+        let mut dirs: Vec<B> = vec![pb(&crate::Kit::from_env().conf)];
+        if self.have_machine() {
+            dirs.extend(self.src_dirs()?);
+        }
+        dirs.extend_from_slice(more);
+        let mut all = B::new();
+        for d in dirs {
+            let f = cat(&[&d, b"/private-words.txt"]);
+            match read_if_there(&f) {
+                Ok(w) => all.extend(w.unwrap_or_default()),
+                Err(_) => bad.push(cat(&[&f, " 讀不到，沒辦法檢查私人字眼：先修好".as_bytes()])),
+            }
+            all.push(b'\n'); // (a list whose last line has no newline: the next one's first word is not part of it)
         }
         let mut out: Vec<B> = Vec::new();
         for l in recs(&all) {
@@ -867,7 +882,7 @@ impl Ck {
                 out.push(l);
             }
         }
-        Ok(out)
+        Ok((out, bad))
     }
     /// a line's URLs whose host is not in HOSTS: said (bash's grep … | while read -r f n h)
     fn url_problems(&mut self, hosts: &[B], dpre: &[u8], path: &B, no: usize, l: &[u8]) {
@@ -914,6 +929,13 @@ impl Ck {
     }
 }
 
+/// FILE's bytes; None: not there (a link to nothing is there, and not read)
+fn read_if_there(f: &[u8]) -> std::io::Result<Option<B>> {
+    match std::fs::symlink_metadata(bp(f)) {
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(None),
+        _ => std::fs::read(bp(f)).map(Some),
+    }
+}
 fn trim_ifs(s: &[u8]) -> &[u8] {
     let a = s.iter().position(|&c| !ws(c)).unwrap_or(s.len());
     let e = s.iter().rposition(|&c| !ws(c)).map_or(a, |i| i + 1);
@@ -1051,7 +1073,11 @@ impl Walk {
             self.bad.push(cat(&[if pre.is_empty() { b"." } else { pre }, ": 讀不了這個資料夾，沒辦法檢查".as_bytes()]));
             return;
         };
-        for e in r.flatten() {
+        for e in r {
+            let Ok(e) = e else {
+                self.bad.push(cat(&[if pre.is_empty() { b"." } else { pre }, ": 這個資料夾沒讀完，沒辦法檢查".as_bytes()]));
+                break;
+            };
             let n = e.file_name().into_encoded_bytes();
             let rel = cat(&[pre, &n]);
             if n.contains(&b'\n') && !in_git {

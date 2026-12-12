@@ -7565,9 +7565,9 @@ push_mode() { local m; m=$(yget "$1/kit.yaml" push); printf '%s\n' "${m:-pr}"; }
 fm_val() { local l; while IFS= read -r l; do case $l in "$2$TAB"*|"$2[]$TAB"*) printf '%s\n' "${l#*"$TAB"}";; esac; done <<< "$1"; }
 private_words() { # private_words OUT [DIR...] : nonblank lines of the private word lists (this machine, sources, DIRs) into OUT
     local out=$1 d; shift
-    { cat "$KIT_CONF/private-words.txt" 2>/dev/null
-      [ -f "$MACHINE" ] && src_dirs | while IFS= read -r d; do cat "$d/private-words.txt" 2>/dev/null; done
-      for d in "$@"; do cat "$d/private-words.txt" 2>/dev/null; done
+    { cat "$KIT_CONF/private-words.txt" 2>/dev/null; echo       # (echo: a last line with no newline is not joined to the next list's first)
+      [ -f "$MACHINE" ] && src_dirs | while IFS= read -r d; do cat "$d/private-words.txt" 2>/dev/null; echo; done
+      for d in "$@"; do cat "$d/private-words.txt" 2>/dev/null; echo; done
     } | sed 's/#.*//; s/^[[:space:]]*//; s/[[:space:]]*$//' | awk 'NF && !seen[$0]++' > "$out"
 }
 check_dirs() { # check_dirs DIR... : print problems, return 1 if any
@@ -7600,6 +7600,14 @@ check_dirs() { # check_dirs DIR... : print problems, return 1 if any
         problem "名字重複：$k 在$v"
     done
     private_words "$pw"
+    # a list that is there and cannot be read: a problem, never none (as kit-rs)
+    [ ! -e "$MACHINE" ] && [ ! -L "$MACHINE" ] || yaml "$MACHINE" >/dev/null 2>&1 || problem "$MACHINE 寫壞了或讀不到，來源和它們的私人字眼讀不全：先修好"
+    while IFS= read -r f; do f="$f/private-words.txt"
+        [ ! -e "$f" ] && [ ! -L "$f" ] || cat "$f" >/dev/null 2>&1 || problem "$f 讀不到，沒辦法檢查私人字眼：先修好"
+    done <<EOF
+$KIT_CONF
+$( [ -f "$MACHINE" ] && src_dirs 2>/dev/null)
+EOF
     for d in "$@"; do
         [ -d "$d" ] || { problem "找不到資料夾 $d"; continue; }
         mhosts=$( { yget "$d/kit.yaml" allowed_hosts; yget "$d/kit.yaml" content_hosts
