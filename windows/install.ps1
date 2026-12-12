@@ -129,7 +129,23 @@ x=${KIT_RS:-$d/kit-rs.exe}; r=$(cat "$d/.rev" 2>/dev/null)
 if [ -n "$r" ]; then if [ "$("$x" --commit 2>/dev/null)" = "$r" ]; then   # (if, not and-or lists: tests/ps/code.ps1 keeps PowerShell 7 syntax out of this file)
     unset KIT_RS_TOP; HOME=$USERPROFILE AGENTKIT_CONFIG=${AGENTKIT_CONFIG:-$USERPROFILE/.config/agentkit} KIT_RS_PS1=$(cygpath -w "$d/kit.ps1") exec "$x" "$@"
 fi; fi
-echo "kit: 少了這一版的 kit-rs.exe（不見了、壞了，或不是這一版）：跑  powershell -NoProfile -ExecutionPolicy Bypass -File \"$(cat "$d/.repo" 2>/dev/null)\\windows\\install.ps1\"  裝回來；還是不行就找 kit 的負責格" >&2
+m="少了這一版的 kit-rs.exe（不見了、壞了，或不是這一版）：跑  powershell -NoProfile -ExecutionPolicy Bypass -File \"$(cat "$d/.repo" 2>/dev/null)\\windows\\install.ps1\"  裝回來；還是不行就找 kit 的負責格"
+c=${AGENTKIT_CONFIG:-$USERPROFILE/.config/agentkit}
+# (as unix/kit: git's commit-msg check lets the commit through, kept for kit task stopcheck; the status line says it; Codex's
+# guard refuses only where there are tool limits it cannot check)
+case ${1:-}:${2:-} in
+task:check-commit)
+    l=$(sed -n '/^[^#]/{p;q;}' "${3:-}" 2>/dev/null | tr '\t' ' '); t=$(git rev-parse --show-toplevel 2>/dev/null); if [ -z "$t" ]; then t=$(pwd); fi
+    mkdir -p "$c" 2>/dev/null; w=${KIT_TAB:-${HC_TERMINAL_ID:-$USERNAME}}
+    printf '%s\t%s\t%s\t%s\t%s\n' "$(date +%s)" "$t" "$l" "沒有這一版的 kit-rs.exe" "$w" >> "$c/unchecked-commits.tsv" 2>/dev/null
+    echo "kit: ${m}；這次沒檢查任務，commit 放行" >&2; exit 0;;
+statusline:*) echo "kit：$m"; exit 0;;
+codex-guard:*)
+    g=; if [ -n "${KIT_CODEX_ONLY:-}${KIT_CODEX_DENY:-}" ]; then g=1; elif [ -f "$c/machine.yaml" ]; then if [ ! -f "$c/ctx/required-deny.txt" ]; then g=1; elif [ -s "$c/ctx/required-deny.txt" ]; then g=1; fi; fi
+    if [ -n "$g" ]; then echo '{"hookSpecificOutput": {"hookEventName": "PreToolUse", "permissionDecision": "deny", "permissionDecisionReason": "kit 少了這一版的 kit-rs.exe（跑 windows/install.ps1 裝回來）；工具限制查不了，先不准"}}'; fi
+    exit 0;;
+esac
+echo "kit: $m" >&2
 exit 1
 '@
 Put-Same (Join-Path $dest 'kit') ((New-Object Text.UTF8Encoding $false).GetBytes(($shKit -replace "`r`n", "`n") + "`n"))

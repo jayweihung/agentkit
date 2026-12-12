@@ -53,7 +53,13 @@ if ($OnWindows) {
     $o3 = "$(& (Join-Path $T 'inst\kit.cmd') version 2>&1)"; $c3 = $LASTEXITCODE
     Check 'kit.cmd without kit-rs.exe: says to run install.ps1 again, exit 1' { $c3 -eq 1 -and $o3.Contains('少了這一版的 kit-rs.exe') -and $o3.Contains('windows\install.ps1') }
     if (Test-Path -LiteralPath $gb) { $o4 = "$(& $gb -c 'export PATH=$(cygpath -u $1):$PATH; kit version' _ (Join-Path $T 'inst') 2>&1)"; $c4 = $LASTEXITCODE
-        Check 'Git Bash''s kit without kit-rs.exe: the same, exit 1' { $c4 -eq 1 -and $o4.Contains('少了這一版的 kit-rs.exe') -and $o4.Contains('install.ps1') } }
+        Check 'Git Bash''s kit without kit-rs.exe: the same, exit 1' { $c4 -eq 1 -and $o4.Contains('少了這一版的 kit-rs.exe') -and $o4.Contains('install.ps1') }
+        # (as unix/kit) git's commit-msg check: the commit let through, kept in unchecked-commits.tsv for kit task stopcheck
+        W "$T/cmsg" "x`n`nTask: 1`n"; $uc = Join-Path $(if ($env:AGENTKIT_CONFIG) { $env:AGENTKIT_CONFIG } else { Join-Path $H '.config/agentkit' }) 'unchecked-commits.tsv'; Remove-Item -LiteralPath $uc -ErrorAction SilentlyContinue
+        $o5 = "$(& $gb -c 'export PATH=$(cygpath -u $1):$PATH; kit task check-commit "$2"' _ (Join-Path $T 'inst') "$T/cmsg" 2>&1)"; $c5 = $LASTEXITCODE
+        Check 'Git Bash''s kit without kit-rs.exe: a commit let through, kept to be checked' { $c5 -eq 0 -and $o5.Contains('commit 放行') -and (Test-Path -LiteralPath $uc) } }
+    $o6 = "$(& (Join-Path $T 'inst\kit.cmd') task check-commit "$T/cmsg" 2>&1)"; $c6 = $LASTEXITCODE
+    Check 'kit.cmd without kit-rs.exe: a commit let through' { $c6 -eq 0 -and $o6.Contains('commit 放行') }
     $env:KIT_RS = $kr; Move-Item -LiteralPath "$ix.away" -Destination $ix
 }
 # kit 0.2 kept panel files in its own lib: a new install takes them out; a panel installed in a screen program stays

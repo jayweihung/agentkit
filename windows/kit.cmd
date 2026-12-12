@@ -29,6 +29,33 @@ rem (its words in UTF-8: the console's code page for that line only)
 set "KIT_RS_CP="
 for /f "tokens=*" %%p in ('chcp') do for %%q in (%%p) do set "KIT_RS_CP=%%q"
 chcp 65001 >nul 2>nul
+rem (as unix/kit: git's commit-msg check lets the commit through, the status line says it, Codex's guard refuses only where
+rem there are tool limits it cannot check; shortcut: the commit is not kept in unchecked-commits.tsv here, Git Bash's kit does)
+set "KIT_RS_RC=1"
+if /i "%~1"=="statusline" goto badline
+if /i "%~1"=="codex-guard" goto badguard
+if /i not "%~1"=="task" goto badsay
+if /i not "%~2"=="check-commit" goto badsay
+>&2 echo kit: 少了這一版的 kit-rs.exe（不見了、壞了，或不是這一版）：跑  powershell -NoProfile -ExecutionPolicy Bypass -File "%KIT_RS_REPO%\windows\install.ps1"  裝回來；還是不行就找 kit 的負責格；這次沒檢查任務，commit 放行
+set "KIT_RS_RC=0"
+goto badend
+:badline
+echo kit：少了這一版的 kit-rs.exe（不見了、壞了，或不是這一版）：跑  powershell -NoProfile -ExecutionPolicy Bypass -File "%KIT_RS_REPO%\windows\install.ps1"  裝回來；還是不行就找 kit 的負責格
+set "KIT_RS_RC=0"
+goto badend
+:badguard
+set "KIT_RS_RC=0"
+set "KIT_RS_C=%AGENTKIT_CONFIG%"
+if not defined KIT_RS_C set "KIT_RS_C=%USERPROFILE%\.config\agentkit"
+set "KIT_RS_DENY="
+if defined KIT_CODEX_ONLY set "KIT_RS_DENY=1"
+if defined KIT_CODEX_DENY set "KIT_RS_DENY=1"
+if exist "%KIT_RS_C%\machine.yaml" if not exist "%KIT_RS_C%\ctx\required-deny.txt" set "KIT_RS_DENY=1"
+if exist "%KIT_RS_C%\machine.yaml" if exist "%KIT_RS_C%\ctx\required-deny.txt" for %%f in ("%KIT_RS_C%\ctx\required-deny.txt") do if not "%%~zf"=="0" set "KIT_RS_DENY=1"
+if defined KIT_RS_DENY echo {"hookSpecificOutput": {"hookEventName": "PreToolUse", "permissionDecision": "deny", "permissionDecisionReason": "kit 少了這一版的 kit-rs.exe（跑 windows/install.ps1 裝回來）；工具限制查不了，先不准"}}
+goto badend
+:badsay
 >&2 echo kit: 少了這一版的 kit-rs.exe（不見了、壞了，或不是這一版）：跑  powershell -NoProfile -ExecutionPolicy Bypass -File "%KIT_RS_REPO%\windows\install.ps1"  裝回來；還是不行就找 kit 的負責格
+:badend
 if defined KIT_RS_CP chcp %KIT_RS_CP% >nul 2>nul
-exit /b 1
+exit /b %KIT_RS_RC%
