@@ -3,6 +3,7 @@
 //! KIT_RS_LOG: what it would have given back to kit.ps1 (nothing).
 use super::win_same::{no_num, shown};
 use crate::ctx::Ctx;
+use std::cell::Cell;
 use std::collections::HashSet;
 use std::path::{Path, PathBuf};
 
@@ -37,7 +38,9 @@ fn tree(d: &Path, name: &str, skip: &str, r: &mut String) {
         } else {
             let x = String::from_utf8_lossy(&std::fs::read(&p).unwrap()).replace('\r', "<CR>");
             for (i, l) in x.split('\n').enumerate() {
-                *r += &format!("f {n} {}: {}\n", i + 1, no_time(l));
+                // (a question's line 6: the processes above kit)
+                let l = if i == 5 && n.contains("/notes/pending/") { "#".into() } else { no_time(l) };
+                *r += &format!("f {n} {}: {l}\n", i + 1);
             }
         }
     }
@@ -47,6 +50,8 @@ fn tree(d: &Path, name: &str, skip: &str, r: &mut String) {
 struct Base {
     home: PathBuf,
     own: Option<PathBuf>,
+    /// its first run still to come: that gold has every line, not only those that changed (what kit init wrote here, too)
+    first: Cell<bool>,
 }
 impl Base {
     fn fresh(&self, t: &mut Ctx) {
@@ -80,7 +85,8 @@ impl Base {
         let (x, y) = (self.files(t), y);
         let (a, b): (HashSet<&str>, HashSet<&str>) = (y.lines().collect(), x.lines().collect());
         let gone = y.lines().filter(|l| !b.contains(l)).map(|l| format!("- {l}\n"));
-        let new = x.lines().filter(|l| !a.contains(l)).map(|l| format!("+ {l}\n"));
+        let all = self.first.take();
+        let new = x.lines().filter(|l| all || !a.contains(l)).map(|l| format!("{} {l}\n", if a.contains(l) { "=" } else { "+" }));
         t.gold(&format!("same: {label}"), &no_num(&shown(t, &o, &gone.chain(new).collect::<String>()), "清單的雜湊：", "<the list's hash>"));
     }
 }
@@ -95,7 +101,7 @@ pub fn run(t: &mut Ctx) {
     let mut back = vec![];
     let keep = |t: &mut Ctx, n: &str| {
         copy(&t.home(), &at(n));
-        Base { home: at(n), own: None }
+        Base { home: at(n), own: None, first: Cell::new(true) }
     };
     let b = keep(t, "home0");
     b.same(t, &mut back, "init", &["init", &team]);
@@ -157,7 +163,7 @@ pub fn run(t: &mut Ctx) {
         let m = at(n).join(".config/agentkit/machine.yaml");
         let y: String = t.read(&m).split_inclusive('\n').map(|l| if l.starts_with("sources:") { format!("{}\n  - file:///{u}/nourl.git\n", l.trim_end()) } else { l.into() }).collect();
         t.w(&m, &format!("{first}: file:///{u}/noappr.git\nsigners: {u}/nosigners\n{y}"));
-        Base { home: at(n), own: None }
+        Base { home: at(n), own: None, first: Cell::new(true) }
     };
     let b3 = my(t, "home3", "\u{feff}approvals");
     b3.fresh(t);

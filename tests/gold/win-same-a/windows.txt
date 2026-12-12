@@ -383,7 +383,7 @@ kit: 用法：kit decisions verify [--pub <公鑰 base64|@檔案>] [--json]
 -- after
 
 
-@@gold same: hold rule --off 1523
+@@gold same: hold rule --off 1103
 rc 0
 -- out
 kit：rule security 不再固定，kit sync 會換成來源最新的
@@ -392,13 +392,13 @@ kit：rule security 不再固定，kit sync 會換成來源最新的
 
 -- after
 skill	gerrit-workflow	A4A2590141F4EC96
-statusline	claude	{"type":"command","command":"powershell -NoProfile -ExecutionPolicy Bypass -File \x5C"@KIT@/windows/kit.ps1\x5C" statusline","padding":0}
+statusline	claude	{"type":"command","command":"@KIT@/kit.cmd statusline","padding":0}
 deny	mcp__gerrit__submit_change	1
-hook	SessionStart	{"hooks":[{"type":"command","command":"powershell -NoProfile -ExecutionPolicy Bypass -File \x5C"@KIT@/windows/kit.ps1\x5C" sync --hook","timeout":10}]}
-hook	UserPromptSubmit	{"hooks":[{"type":"command","command":"powershell -NoProfile -ExecutionPolicy Bypass -File \x5C"@KIT@/windows/kit.ps1\x5C" handoff-hook","timeout":5}]}
-hook	Stop	{"hooks":[{"type":"command","command":"powershell -NoProfile -ExecutionPolicy Bypass -File \x5C"@KIT@/windows/kit.ps1\x5C" task stopcheck --hook","timeout":10}]}
-hook	PreToolUse	{"matcher":"Bash","hooks":[{"type":"command","command":"powershell -NoProfile -ExecutionPolicy Bypass -File \x5C"@KIT@/windows/kit.ps1\x5C" task sendcheck --hook","timeout":10}]}
-hook	SubagentStop	{"hooks":[{"type":"command","command":"powershell -NoProfile -ExecutionPolicy Bypass -File \x5C"@KIT@/windows/kit.ps1\x5C" subagent-hook","timeout":10}]}
+hook	SessionStart	{"hooks":[{"type":"command","command":"@KIT@/kit.cmd sync --hook","timeout":10}]}
+hook	UserPromptSubmit	{"hooks":[{"type":"command","command":"@KIT@/kit.cmd handoff-hook","timeout":5}]}
+hook	Stop	{"hooks":[{"type":"command","command":"@KIT@/kit.cmd task stopcheck --hook","timeout":10}]}
+hook	PreToolUse	{"matcher":"Bash","hooks":[{"type":"command","command":"@KIT@/kit.cmd task sendcheck --hook","timeout":10}]}
+hook	SubagentStop	{"hooks":[{"type":"command","command":"@KIT@/kit.cmd subagent-hook","timeout":10}]}
 ver	claude:skill:gerrit-workflow	6631dd84 <T> A4A2590141F4EC96
 ver	claude:rule:security	b03f0fb5 <T> =
 ver	claude:rule:coding-style	39ad4195 <T> =
@@ -411,7 +411,7 @@ seen	agent:gerrit	1
 seen	skill:gerrit-workflow	1
 
 
-@@gold same: hold skill 1621
+@@gold same: hold skill 1201
 rc 0
 -- out
 kit：skill gerrit-workflow 固定在這台現在用的這一版：kit sync 也不換它；要換：kit sync --only skill:gerrit-workflow
@@ -420,13 +420,13 @@ kit：skill gerrit-workflow 固定在這台現在用的這一版：kit sync 也�
 
 -- after
 skill	gerrit-workflow	A4A2590141F4EC96
-statusline	claude	{"type":"command","command":"powershell -NoProfile -ExecutionPolicy Bypass -File \x5C"@KIT@/windows/kit.ps1\x5C" statusline","padding":0}
+statusline	claude	{"type":"command","command":"@KIT@/kit.cmd statusline","padding":0}
 deny	mcp__gerrit__submit_change	1
-hook	SessionStart	{"hooks":[{"type":"command","command":"powershell -NoProfile -ExecutionPolicy Bypass -File \x5C"@KIT@/windows/kit.ps1\x5C" sync --hook","timeout":10}]}
-hook	UserPromptSubmit	{"hooks":[{"type":"command","command":"powershell -NoProfile -ExecutionPolicy Bypass -File \x5C"@KIT@/windows/kit.ps1\x5C" handoff-hook","timeout":5}]}
-hook	Stop	{"hooks":[{"type":"command","command":"powershell -NoProfile -ExecutionPolicy Bypass -File \x5C"@KIT@/windows/kit.ps1\x5C" task stopcheck --hook","timeout":10}]}
-hook	PreToolUse	{"matcher":"Bash","hooks":[{"type":"command","command":"powershell -NoProfile -ExecutionPolicy Bypass -File \x5C"@KIT@/windows/kit.ps1\x5C" task sendcheck --hook","timeout":10}]}
-hook	SubagentStop	{"hooks":[{"type":"command","command":"powershell -NoProfile -ExecutionPolicy Bypass -File \x5C"@KIT@/windows/kit.ps1\x5C" subagent-hook","timeout":10}]}
+hook	SessionStart	{"hooks":[{"type":"command","command":"@KIT@/kit.cmd sync --hook","timeout":10}]}
+hook	UserPromptSubmit	{"hooks":[{"type":"command","command":"@KIT@/kit.cmd handoff-hook","timeout":5}]}
+hook	Stop	{"hooks":[{"type":"command","command":"@KIT@/kit.cmd task stopcheck --hook","timeout":10}]}
+hook	PreToolUse	{"matcher":"Bash","hooks":[{"type":"command","command":"@KIT@/kit.cmd task sendcheck --hook","timeout":10}]}
+hook	SubagentStop	{"hooks":[{"type":"command","command":"@KIT@/kit.cmd subagent-hook","timeout":10}]}
 ver	claude:skill:gerrit-workflow	6631dd84 <T> A4A2590141F4EC96
 ver	claude:rule:security	b03f0fb5 <T> =
 ver	claude:rule:coding-style	39ad4195 <T> =
@@ -440,7 +440,7 @@ seen	skill:gerrit-workflow	1
 held	skill:gerrit-workflow	T
 
 
-@@gold same: hold: hold 1516
+@@gold same: hold: hold 1096
 rc 1
 -- out
 
@@ -449,13 +449,13 @@ kit: 用法：kit hold rule|skill|mcp|plugin <名字> [--off]
 
 -- after
 skill	gerrit-workflow	A4A2590141F4EC96
-statusline	claude	{"type":"command","command":"powershell -NoProfile -ExecutionPolicy Bypass -File \x5C"@KIT@/windows/kit.ps1\x5C" statusline","padding":0}
+statusline	claude	{"type":"command","command":"@KIT@/kit.cmd statusline","padding":0}
 deny	mcp__gerrit__submit_change	1
-hook	SessionStart	{"hooks":[{"type":"command","command":"powershell -NoProfile -ExecutionPolicy Bypass -File \x5C"@KIT@/windows/kit.ps1\x5C" sync --hook","timeout":10}]}
-hook	UserPromptSubmit	{"hooks":[{"type":"command","command":"powershell -NoProfile -ExecutionPolicy Bypass -File \x5C"@KIT@/windows/kit.ps1\x5C" handoff-hook","timeout":5}]}
-hook	Stop	{"hooks":[{"type":"command","command":"powershell -NoProfile -ExecutionPolicy Bypass -File \x5C"@KIT@/windows/kit.ps1\x5C" task stopcheck --hook","timeout":10}]}
-hook	PreToolUse	{"matcher":"Bash","hooks":[{"type":"command","command":"powershell -NoProfile -ExecutionPolicy Bypass -File \x5C"@KIT@/windows/kit.ps1\x5C" task sendcheck --hook","timeout":10}]}
-hook	SubagentStop	{"hooks":[{"type":"command","command":"powershell -NoProfile -ExecutionPolicy Bypass -File \x5C"@KIT@/windows/kit.ps1\x5C" subagent-hook","timeout":10}]}
+hook	SessionStart	{"hooks":[{"type":"command","command":"@KIT@/kit.cmd sync --hook","timeout":10}]}
+hook	UserPromptSubmit	{"hooks":[{"type":"command","command":"@KIT@/kit.cmd handoff-hook","timeout":5}]}
+hook	Stop	{"hooks":[{"type":"command","command":"@KIT@/kit.cmd task stopcheck --hook","timeout":10}]}
+hook	PreToolUse	{"matcher":"Bash","hooks":[{"type":"command","command":"@KIT@/kit.cmd task sendcheck --hook","timeout":10}]}
+hook	SubagentStop	{"hooks":[{"type":"command","command":"@KIT@/kit.cmd subagent-hook","timeout":10}]}
 ver	claude:skill:gerrit-workflow	6631dd84 <T> A4A2590141F4EC96
 ver	claude:rule:security	b03f0fb5 <T> =
 ver	claude:rule:coding-style	39ad4195 <T> =
@@ -468,7 +468,7 @@ seen	agent:gerrit	1
 seen	skill:gerrit-workflow	1
 
 
-@@gold same: hold: hold skill 1516
+@@gold same: hold: hold skill 1096
 rc 1
 -- out
 
@@ -477,13 +477,13 @@ kit: 用法：kit hold rule|skill|mcp|plugin <名字> [--off]
 
 -- after
 skill	gerrit-workflow	A4A2590141F4EC96
-statusline	claude	{"type":"command","command":"powershell -NoProfile -ExecutionPolicy Bypass -File \x5C"@KIT@/windows/kit.ps1\x5C" statusline","padding":0}
+statusline	claude	{"type":"command","command":"@KIT@/kit.cmd statusline","padding":0}
 deny	mcp__gerrit__submit_change	1
-hook	SessionStart	{"hooks":[{"type":"command","command":"powershell -NoProfile -ExecutionPolicy Bypass -File \x5C"@KIT@/windows/kit.ps1\x5C" sync --hook","timeout":10}]}
-hook	UserPromptSubmit	{"hooks":[{"type":"command","command":"powershell -NoProfile -ExecutionPolicy Bypass -File \x5C"@KIT@/windows/kit.ps1\x5C" handoff-hook","timeout":5}]}
-hook	Stop	{"hooks":[{"type":"command","command":"powershell -NoProfile -ExecutionPolicy Bypass -File \x5C"@KIT@/windows/kit.ps1\x5C" task stopcheck --hook","timeout":10}]}
-hook	PreToolUse	{"matcher":"Bash","hooks":[{"type":"command","command":"powershell -NoProfile -ExecutionPolicy Bypass -File \x5C"@KIT@/windows/kit.ps1\x5C" task sendcheck --hook","timeout":10}]}
-hook	SubagentStop	{"hooks":[{"type":"command","command":"powershell -NoProfile -ExecutionPolicy Bypass -File \x5C"@KIT@/windows/kit.ps1\x5C" subagent-hook","timeout":10}]}
+hook	SessionStart	{"hooks":[{"type":"command","command":"@KIT@/kit.cmd sync --hook","timeout":10}]}
+hook	UserPromptSubmit	{"hooks":[{"type":"command","command":"@KIT@/kit.cmd handoff-hook","timeout":5}]}
+hook	Stop	{"hooks":[{"type":"command","command":"@KIT@/kit.cmd task stopcheck --hook","timeout":10}]}
+hook	PreToolUse	{"matcher":"Bash","hooks":[{"type":"command","command":"@KIT@/kit.cmd task sendcheck --hook","timeout":10}]}
+hook	SubagentStop	{"hooks":[{"type":"command","command":"@KIT@/kit.cmd subagent-hook","timeout":10}]}
 ver	claude:skill:gerrit-workflow	6631dd84 <T> A4A2590141F4EC96
 ver	claude:rule:security	b03f0fb5 <T> =
 ver	claude:rule:coding-style	39ad4195 <T> =
@@ -496,7 +496,7 @@ seen	agent:gerrit	1
 seen	skill:gerrit-workflow	1
 
 
-@@gold same: hold: hold skill  1516
+@@gold same: hold: hold skill  1096
 rc 1
 -- out
 
@@ -505,13 +505,13 @@ kit: 用法：kit hold rule|skill|mcp|plugin <名字> [--off]
 
 -- after
 skill	gerrit-workflow	A4A2590141F4EC96
-statusline	claude	{"type":"command","command":"powershell -NoProfile -ExecutionPolicy Bypass -File \x5C"@KIT@/windows/kit.ps1\x5C" statusline","padding":0}
+statusline	claude	{"type":"command","command":"@KIT@/kit.cmd statusline","padding":0}
 deny	mcp__gerrit__submit_change	1
-hook	SessionStart	{"hooks":[{"type":"command","command":"powershell -NoProfile -ExecutionPolicy Bypass -File \x5C"@KIT@/windows/kit.ps1\x5C" sync --hook","timeout":10}]}
-hook	UserPromptSubmit	{"hooks":[{"type":"command","command":"powershell -NoProfile -ExecutionPolicy Bypass -File \x5C"@KIT@/windows/kit.ps1\x5C" handoff-hook","timeout":5}]}
-hook	Stop	{"hooks":[{"type":"command","command":"powershell -NoProfile -ExecutionPolicy Bypass -File \x5C"@KIT@/windows/kit.ps1\x5C" task stopcheck --hook","timeout":10}]}
-hook	PreToolUse	{"matcher":"Bash","hooks":[{"type":"command","command":"powershell -NoProfile -ExecutionPolicy Bypass -File \x5C"@KIT@/windows/kit.ps1\x5C" task sendcheck --hook","timeout":10}]}
-hook	SubagentStop	{"hooks":[{"type":"command","command":"powershell -NoProfile -ExecutionPolicy Bypass -File \x5C"@KIT@/windows/kit.ps1\x5C" subagent-hook","timeout":10}]}
+hook	SessionStart	{"hooks":[{"type":"command","command":"@KIT@/kit.cmd sync --hook","timeout":10}]}
+hook	UserPromptSubmit	{"hooks":[{"type":"command","command":"@KIT@/kit.cmd handoff-hook","timeout":5}]}
+hook	Stop	{"hooks":[{"type":"command","command":"@KIT@/kit.cmd task stopcheck --hook","timeout":10}]}
+hook	PreToolUse	{"matcher":"Bash","hooks":[{"type":"command","command":"@KIT@/kit.cmd task sendcheck --hook","timeout":10}]}
+hook	SubagentStop	{"hooks":[{"type":"command","command":"@KIT@/kit.cmd subagent-hook","timeout":10}]}
 ver	claude:skill:gerrit-workflow	6631dd84 <T> A4A2590141F4EC96
 ver	claude:rule:security	b03f0fb5 <T> =
 ver	claude:rule:coding-style	39ad4195 <T> =
@@ -524,7 +524,7 @@ seen	agent:gerrit	1
 seen	skill:gerrit-workflow	1
 
 
-@@gold same: hold: hold skill ..\x 1514
+@@gold same: hold: hold skill ..\x 1094
 rc 1
 -- out
 
@@ -533,13 +533,13 @@ kit: 找不到 skill:..\x5Cx（打 kit list 看有哪些）
 
 -- after
 skill	gerrit-workflow	A4A2590141F4EC96
-statusline	claude	{"type":"command","command":"powershell -NoProfile -ExecutionPolicy Bypass -File \x5C"@KIT@/windows/kit.ps1\x5C" statusline","padding":0}
+statusline	claude	{"type":"command","command":"@KIT@/kit.cmd statusline","padding":0}
 deny	mcp__gerrit__submit_change	1
-hook	SessionStart	{"hooks":[{"type":"command","command":"powershell -NoProfile -ExecutionPolicy Bypass -File \x5C"@KIT@/windows/kit.ps1\x5C" sync --hook","timeout":10}]}
-hook	UserPromptSubmit	{"hooks":[{"type":"command","command":"powershell -NoProfile -ExecutionPolicy Bypass -File \x5C"@KIT@/windows/kit.ps1\x5C" handoff-hook","timeout":5}]}
-hook	Stop	{"hooks":[{"type":"command","command":"powershell -NoProfile -ExecutionPolicy Bypass -File \x5C"@KIT@/windows/kit.ps1\x5C" task stopcheck --hook","timeout":10}]}
-hook	PreToolUse	{"matcher":"Bash","hooks":[{"type":"command","command":"powershell -NoProfile -ExecutionPolicy Bypass -File \x5C"@KIT@/windows/kit.ps1\x5C" task sendcheck --hook","timeout":10}]}
-hook	SubagentStop	{"hooks":[{"type":"command","command":"powershell -NoProfile -ExecutionPolicy Bypass -File \x5C"@KIT@/windows/kit.ps1\x5C" subagent-hook","timeout":10}]}
+hook	SessionStart	{"hooks":[{"type":"command","command":"@KIT@/kit.cmd sync --hook","timeout":10}]}
+hook	UserPromptSubmit	{"hooks":[{"type":"command","command":"@KIT@/kit.cmd handoff-hook","timeout":5}]}
+hook	Stop	{"hooks":[{"type":"command","command":"@KIT@/kit.cmd task stopcheck --hook","timeout":10}]}
+hook	PreToolUse	{"matcher":"Bash","hooks":[{"type":"command","command":"@KIT@/kit.cmd task sendcheck --hook","timeout":10}]}
+hook	SubagentStop	{"hooks":[{"type":"command","command":"@KIT@/kit.cmd subagent-hook","timeout":10}]}
 ver	claude:skill:gerrit-workflow	6631dd84 <T> A4A2590141F4EC96
 ver	claude:rule:security	b03f0fb5 <T> =
 ver	claude:rule:coding-style	39ad4195 <T> =
@@ -552,7 +552,7 @@ seen	agent:gerrit	1
 seen	skill:gerrit-workflow	1
 
 
-@@gold same: hold: hold skill gerrit-workflow. 1523
+@@gold same: hold: hold skill gerrit-workflow. 1103
 rc 1
 -- out
 
@@ -561,13 +561,13 @@ kit: 找不到 skill:gerrit-workflow.（打 kit list 看有哪些）
 
 -- after
 skill	gerrit-workflow	A4A2590141F4EC96
-statusline	claude	{"type":"command","command":"powershell -NoProfile -ExecutionPolicy Bypass -File \x5C"@KIT@/windows/kit.ps1\x5C" statusline","padding":0}
+statusline	claude	{"type":"command","command":"@KIT@/kit.cmd statusline","padding":0}
 deny	mcp__gerrit__submit_change	1
-hook	SessionStart	{"hooks":[{"type":"command","command":"powershell -NoProfile -ExecutionPolicy Bypass -File \x5C"@KIT@/windows/kit.ps1\x5C" sync --hook","timeout":10}]}
-hook	UserPromptSubmit	{"hooks":[{"type":"command","command":"powershell -NoProfile -ExecutionPolicy Bypass -File \x5C"@KIT@/windows/kit.ps1\x5C" handoff-hook","timeout":5}]}
-hook	Stop	{"hooks":[{"type":"command","command":"powershell -NoProfile -ExecutionPolicy Bypass -File \x5C"@KIT@/windows/kit.ps1\x5C" task stopcheck --hook","timeout":10}]}
-hook	PreToolUse	{"matcher":"Bash","hooks":[{"type":"command","command":"powershell -NoProfile -ExecutionPolicy Bypass -File \x5C"@KIT@/windows/kit.ps1\x5C" task sendcheck --hook","timeout":10}]}
-hook	SubagentStop	{"hooks":[{"type":"command","command":"powershell -NoProfile -ExecutionPolicy Bypass -File \x5C"@KIT@/windows/kit.ps1\x5C" subagent-hook","timeout":10}]}
+hook	SessionStart	{"hooks":[{"type":"command","command":"@KIT@/kit.cmd sync --hook","timeout":10}]}
+hook	UserPromptSubmit	{"hooks":[{"type":"command","command":"@KIT@/kit.cmd handoff-hook","timeout":5}]}
+hook	Stop	{"hooks":[{"type":"command","command":"@KIT@/kit.cmd task stopcheck --hook","timeout":10}]}
+hook	PreToolUse	{"matcher":"Bash","hooks":[{"type":"command","command":"@KIT@/kit.cmd task sendcheck --hook","timeout":10}]}
+hook	SubagentStop	{"hooks":[{"type":"command","command":"@KIT@/kit.cmd subagent-hook","timeout":10}]}
 ver	claude:skill:gerrit-workflow	6631dd84 <T> A4A2590141F4EC96
 ver	claude:rule:security	b03f0fb5 <T> =
 ver	claude:rule:coding-style	39ad4195 <T> =
@@ -580,7 +580,7 @@ seen	agent:gerrit	1
 seen	skill:gerrit-workflow	1
 
 
-@@gold same: hold: hold skill nope 1511
+@@gold same: hold: hold skill nope 1091
 rc 1
 -- out
 
@@ -589,13 +589,13 @@ kit: 找不到 skill:nope（打 kit list 看有哪些）
 
 -- after
 skill	gerrit-workflow	A4A2590141F4EC96
-statusline	claude	{"type":"command","command":"powershell -NoProfile -ExecutionPolicy Bypass -File \x5C"@KIT@/windows/kit.ps1\x5C" statusline","padding":0}
+statusline	claude	{"type":"command","command":"@KIT@/kit.cmd statusline","padding":0}
 deny	mcp__gerrit__submit_change	1
-hook	SessionStart	{"hooks":[{"type":"command","command":"powershell -NoProfile -ExecutionPolicy Bypass -File \x5C"@KIT@/windows/kit.ps1\x5C" sync --hook","timeout":10}]}
-hook	UserPromptSubmit	{"hooks":[{"type":"command","command":"powershell -NoProfile -ExecutionPolicy Bypass -File \x5C"@KIT@/windows/kit.ps1\x5C" handoff-hook","timeout":5}]}
-hook	Stop	{"hooks":[{"type":"command","command":"powershell -NoProfile -ExecutionPolicy Bypass -File \x5C"@KIT@/windows/kit.ps1\x5C" task stopcheck --hook","timeout":10}]}
-hook	PreToolUse	{"matcher":"Bash","hooks":[{"type":"command","command":"powershell -NoProfile -ExecutionPolicy Bypass -File \x5C"@KIT@/windows/kit.ps1\x5C" task sendcheck --hook","timeout":10}]}
-hook	SubagentStop	{"hooks":[{"type":"command","command":"powershell -NoProfile -ExecutionPolicy Bypass -File \x5C"@KIT@/windows/kit.ps1\x5C" subagent-hook","timeout":10}]}
+hook	SessionStart	{"hooks":[{"type":"command","command":"@KIT@/kit.cmd sync --hook","timeout":10}]}
+hook	UserPromptSubmit	{"hooks":[{"type":"command","command":"@KIT@/kit.cmd handoff-hook","timeout":5}]}
+hook	Stop	{"hooks":[{"type":"command","command":"@KIT@/kit.cmd task stopcheck --hook","timeout":10}]}
+hook	PreToolUse	{"matcher":"Bash","hooks":[{"type":"command","command":"@KIT@/kit.cmd task sendcheck --hook","timeout":10}]}
+hook	SubagentStop	{"hooks":[{"type":"command","command":"@KIT@/kit.cmd subagent-hook","timeout":10}]}
 ver	claude:skill:gerrit-workflow	6631dd84 <T> A4A2590141F4EC96
 ver	claude:rule:security	b03f0fb5 <T> =
 ver	claude:rule:coding-style	39ad4195 <T> =
@@ -608,7 +608,7 @@ seen	agent:gerrit	1
 seen	skill:gerrit-workflow	1
 
 
-@@gold same: hold: hold skill x --of 1516
+@@gold same: hold: hold skill x --of 1096
 rc 1
 -- out
 
@@ -617,13 +617,13 @@ kit: 用法：kit hold rule|skill|mcp|plugin <名字> [--off]
 
 -- after
 skill	gerrit-workflow	A4A2590141F4EC96
-statusline	claude	{"type":"command","command":"powershell -NoProfile -ExecutionPolicy Bypass -File \x5C"@KIT@/windows/kit.ps1\x5C" statusline","padding":0}
+statusline	claude	{"type":"command","command":"@KIT@/kit.cmd statusline","padding":0}
 deny	mcp__gerrit__submit_change	1
-hook	SessionStart	{"hooks":[{"type":"command","command":"powershell -NoProfile -ExecutionPolicy Bypass -File \x5C"@KIT@/windows/kit.ps1\x5C" sync --hook","timeout":10}]}
-hook	UserPromptSubmit	{"hooks":[{"type":"command","command":"powershell -NoProfile -ExecutionPolicy Bypass -File \x5C"@KIT@/windows/kit.ps1\x5C" handoff-hook","timeout":5}]}
-hook	Stop	{"hooks":[{"type":"command","command":"powershell -NoProfile -ExecutionPolicy Bypass -File \x5C"@KIT@/windows/kit.ps1\x5C" task stopcheck --hook","timeout":10}]}
-hook	PreToolUse	{"matcher":"Bash","hooks":[{"type":"command","command":"powershell -NoProfile -ExecutionPolicy Bypass -File \x5C"@KIT@/windows/kit.ps1\x5C" task sendcheck --hook","timeout":10}]}
-hook	SubagentStop	{"hooks":[{"type":"command","command":"powershell -NoProfile -ExecutionPolicy Bypass -File \x5C"@KIT@/windows/kit.ps1\x5C" subagent-hook","timeout":10}]}
+hook	SessionStart	{"hooks":[{"type":"command","command":"@KIT@/kit.cmd sync --hook","timeout":10}]}
+hook	UserPromptSubmit	{"hooks":[{"type":"command","command":"@KIT@/kit.cmd handoff-hook","timeout":5}]}
+hook	Stop	{"hooks":[{"type":"command","command":"@KIT@/kit.cmd task stopcheck --hook","timeout":10}]}
+hook	PreToolUse	{"matcher":"Bash","hooks":[{"type":"command","command":"@KIT@/kit.cmd task sendcheck --hook","timeout":10}]}
+hook	SubagentStop	{"hooks":[{"type":"command","command":"@KIT@/kit.cmd subagent-hook","timeout":10}]}
 ver	claude:skill:gerrit-workflow	6631dd84 <T> A4A2590141F4EC96
 ver	claude:rule:security	b03f0fb5 <T> =
 ver	claude:rule:coding-style	39ad4195 <T> =
@@ -636,7 +636,7 @@ seen	agent:gerrit	1
 seen	skill:gerrit-workflow	1
 
 
-@@gold same: hold: hold thing x 1516
+@@gold same: hold: hold thing x 1096
 rc 1
 -- out
 
@@ -645,13 +645,13 @@ kit: 用法：kit hold rule|skill|mcp|plugin <名字> [--off]
 
 -- after
 skill	gerrit-workflow	A4A2590141F4EC96
-statusline	claude	{"type":"command","command":"powershell -NoProfile -ExecutionPolicy Bypass -File \x5C"@KIT@/windows/kit.ps1\x5C" statusline","padding":0}
+statusline	claude	{"type":"command","command":"@KIT@/kit.cmd statusline","padding":0}
 deny	mcp__gerrit__submit_change	1
-hook	SessionStart	{"hooks":[{"type":"command","command":"powershell -NoProfile -ExecutionPolicy Bypass -File \x5C"@KIT@/windows/kit.ps1\x5C" sync --hook","timeout":10}]}
-hook	UserPromptSubmit	{"hooks":[{"type":"command","command":"powershell -NoProfile -ExecutionPolicy Bypass -File \x5C"@KIT@/windows/kit.ps1\x5C" handoff-hook","timeout":5}]}
-hook	Stop	{"hooks":[{"type":"command","command":"powershell -NoProfile -ExecutionPolicy Bypass -File \x5C"@KIT@/windows/kit.ps1\x5C" task stopcheck --hook","timeout":10}]}
-hook	PreToolUse	{"matcher":"Bash","hooks":[{"type":"command","command":"powershell -NoProfile -ExecutionPolicy Bypass -File \x5C"@KIT@/windows/kit.ps1\x5C" task sendcheck --hook","timeout":10}]}
-hook	SubagentStop	{"hooks":[{"type":"command","command":"powershell -NoProfile -ExecutionPolicy Bypass -File \x5C"@KIT@/windows/kit.ps1\x5C" subagent-hook","timeout":10}]}
+hook	SessionStart	{"hooks":[{"type":"command","command":"@KIT@/kit.cmd sync --hook","timeout":10}]}
+hook	UserPromptSubmit	{"hooks":[{"type":"command","command":"@KIT@/kit.cmd handoff-hook","timeout":5}]}
+hook	Stop	{"hooks":[{"type":"command","command":"@KIT@/kit.cmd task stopcheck --hook","timeout":10}]}
+hook	PreToolUse	{"matcher":"Bash","hooks":[{"type":"command","command":"@KIT@/kit.cmd task sendcheck --hook","timeout":10}]}
+hook	SubagentStop	{"hooks":[{"type":"command","command":"@KIT@/kit.cmd subagent-hook","timeout":10}]}
 ver	claude:skill:gerrit-workflow	6631dd84 <T> A4A2590141F4EC96
 ver	claude:rule:security	b03f0fb5 <T> =
 ver	claude:rule:coding-style	39ad4195 <T> =
@@ -664,7 +664,7 @@ seen	agent:gerrit	1
 seen	skill:gerrit-workflow	1
 
 
-@@gold same: hold: no machine.yaml 1512
+@@gold same: hold: no machine.yaml 1092
 rc 1
 -- out
 
@@ -673,13 +673,13 @@ kit: 還沒設定：先打  kit init <網址或資料夾>
 
 -- after
 skill	gerrit-workflow	A4A2590141F4EC96
-statusline	claude	{"type":"command","command":"powershell -NoProfile -ExecutionPolicy Bypass -File \x5C"@KIT@/windows/kit.ps1\x5C" statusline","padding":0}
+statusline	claude	{"type":"command","command":"@KIT@/kit.cmd statusline","padding":0}
 deny	mcp__gerrit__submit_change	1
-hook	SessionStart	{"hooks":[{"type":"command","command":"powershell -NoProfile -ExecutionPolicy Bypass -File \x5C"@KIT@/windows/kit.ps1\x5C" sync --hook","timeout":10}]}
-hook	UserPromptSubmit	{"hooks":[{"type":"command","command":"powershell -NoProfile -ExecutionPolicy Bypass -File \x5C"@KIT@/windows/kit.ps1\x5C" handoff-hook","timeout":5}]}
-hook	Stop	{"hooks":[{"type":"command","command":"powershell -NoProfile -ExecutionPolicy Bypass -File \x5C"@KIT@/windows/kit.ps1\x5C" task stopcheck --hook","timeout":10}]}
-hook	PreToolUse	{"matcher":"Bash","hooks":[{"type":"command","command":"powershell -NoProfile -ExecutionPolicy Bypass -File \x5C"@KIT@/windows/kit.ps1\x5C" task sendcheck --hook","timeout":10}]}
-hook	SubagentStop	{"hooks":[{"type":"command","command":"powershell -NoProfile -ExecutionPolicy Bypass -File \x5C"@KIT@/windows/kit.ps1\x5C" subagent-hook","timeout":10}]}
+hook	SessionStart	{"hooks":[{"type":"command","command":"@KIT@/kit.cmd sync --hook","timeout":10}]}
+hook	UserPromptSubmit	{"hooks":[{"type":"command","command":"@KIT@/kit.cmd handoff-hook","timeout":5}]}
+hook	Stop	{"hooks":[{"type":"command","command":"@KIT@/kit.cmd task stopcheck --hook","timeout":10}]}
+hook	PreToolUse	{"matcher":"Bash","hooks":[{"type":"command","command":"@KIT@/kit.cmd task sendcheck --hook","timeout":10}]}
+hook	SubagentStop	{"hooks":[{"type":"command","command":"@KIT@/kit.cmd subagent-hook","timeout":10}]}
 ver	claude:skill:gerrit-workflow	6631dd84 <T> A4A2590141F4EC96
 ver	claude:rule:security	b03f0fb5 <T> =
 ver	claude:rule:coding-style	39ad4195 <T> =

@@ -1,4 +1,4 @@
-@@gold same: add --dir mcp 12026
+@@gold same: add --dir mcp 11186
 rc 0
 -- out
   mcp gerrit → @T@\x5Cfproj\x5C.mcp.json
@@ -23,13 +23,13 @@ kit: Codex 不會展開 env 裡的 ${…}：gerrit 的 GERRIT_CONFIG 照字面�
 - f /home/.config/agentkit/codex-block.toml 2: writable_roots = ["@T@\x5C\x5Chome\x5C\x5C.config\x5C\x5Cagentkit\x5C\x5Cnotes"]
 - f /home/.config/agentkit/state.tsv 8: hook.omp	kit.js	1
 - f /home/.config/agentkit/state.tsv 9: made	@T@\x5Chome\x5C.omp\x5Cagent\x5Cconfig.yml	1
-- f /home/.config/agentkit/state.tsv 10: statusline	claude	{"type":"command","command":"powershell -NoProfile -ExecutionPolicy Bypass -File \x5C"@KIT@/windows/kit.ps1\x5C" statusline","padding":0}
+- f /home/.config/agentkit/state.tsv 10: statusline	claude	{"type":"command","command":"@KIT@/kit.cmd statusline","padding":0}
 - f /home/.config/agentkit/state.tsv 11: deny	mcp__gerrit__submit_change	1
-- f /home/.config/agentkit/state.tsv 12: hook	SessionStart	{"hooks":[{"type":"command","command":"powershell -NoProfile -ExecutionPolicy Bypass -File \x5C"@KIT@/windows/kit.ps1\x5C" sync --hook","timeout":10}]}
-- f /home/.config/agentkit/state.tsv 13: hook	UserPromptSubmit	{"hooks":[{"type":"command","command":"powershell -NoProfile -ExecutionPolicy Bypass -File \x5C"@KIT@/windows/kit.ps1\x5C" handoff-hook","timeout":5}]}
-- f /home/.config/agentkit/state.tsv 14: hook	Stop	{"hooks":[{"type":"command","command":"powershell -NoProfile -ExecutionPolicy Bypass -File \x5C"@KIT@/windows/kit.ps1\x5C" task stopcheck --hook","timeout":10}]}
-- f /home/.config/agentkit/state.tsv 15: hook	PreToolUse	{"matcher":"Bash","hooks":[{"type":"command","command":"powershell -NoProfile -ExecutionPolicy Bypass -File \x5C"@KIT@/windows/kit.ps1\x5C" task sendcheck --hook","timeout":10}]}
-- f /home/.config/agentkit/state.tsv 16: hook	SubagentStop	{"hooks":[{"type":"command","command":"powershell -NoProfile -ExecutionPolicy Bypass -File \x5C"@KIT@/windows/kit.ps1\x5C" subagent-hook","timeout":10}]}
+- f /home/.config/agentkit/state.tsv 12: hook	SessionStart	{"hooks":[{"type":"command","command":"@KIT@/kit.cmd sync --hook","timeout":10}]}
+- f /home/.config/agentkit/state.tsv 13: hook	UserPromptSubmit	{"hooks":[{"type":"command","command":"@KIT@/kit.cmd handoff-hook","timeout":5}]}
+- f /home/.config/agentkit/state.tsv 14: hook	Stop	{"hooks":[{"type":"command","command":"@KIT@/kit.cmd task stopcheck --hook","timeout":10}]}
+- f /home/.config/agentkit/state.tsv 15: hook	PreToolUse	{"matcher":"Bash","hooks":[{"type":"command","command":"@KIT@/kit.cmd task sendcheck --hook","timeout":10}]}
+- f /home/.config/agentkit/state.tsv 16: hook	SubagentStop	{"hooks":[{"type":"command","command":"@KIT@/kit.cmd subagent-hook","timeout":10}]}
 - f /home/.config/agentkit/state.tsv 17: ver	claude:skill:gerrit-workflow	6631dd84 <T> A4A2590141F4EC96
 - f /home/.config/agentkit/state.tsv 18: ver	codex:skill:gerrit-workflow	6631dd84 <T> A4A2590141F4EC96
 - f /home/.config/agentkit/state.tsv 19: ver	omp:skill:gerrit-workflow	6631dd84 <T> A4A2590141F4EC96
@@ -83,13 +83,13 @@ kit: Codex 不會展開 env 裡的 ${…}：gerrit 的 GERRIT_CONFIG 照字面�
 + f /home/.config/agentkit/dirs 1: @T@\x5Cfproj
 + f /home/.config/agentkit/dirs 2: 
 + f /home/.config/agentkit/state.tsv 8: made	@T@\x5Chome\x5C.omp\x5Cagent\x5Cconfig.yml	1
-+ f /home/.config/agentkit/state.tsv 9: statusline	claude	{"type":"command","command":"powershell -NoProfile -ExecutionPolicy Bypass -File \x5C"@KIT@/windows/kit.ps1\x5C" statusline","padding":0}
++ f /home/.config/agentkit/state.tsv 9: statusline	claude	{"type":"command","command":"@KIT@/kit.cmd statusline","padding":0}
 + f /home/.config/agentkit/state.tsv 10: deny	mcp__gerrit__submit_change	1
-+ f /home/.config/agentkit/state.tsv 11: hook	SessionStart	{"hooks":[{"type":"command","command":"powershell -NoProfile -ExecutionPolicy Bypass -File \x5C"@KIT@/windows/kit.ps1\x5C" sync --hook","timeout":10}]}
-+ f /home/.config/agentkit/state.tsv 12: hook	UserPromptSubmit	{"hooks":[{"type":"command","command":"powershell -NoProfile -ExecutionPolicy Bypass -File \x5C"@KIT@/windows/kit.ps1\x5C" handoff-hook","timeout":5}]}
-+ f /home/.config/agentkit/state.tsv 13: hook	Stop	{"hooks":[{"type":"command","command":"powershell -NoProfile -ExecutionPolicy Bypass -File \x5C"@KIT@/windows/kit.ps1\x5C" task stopcheck --hook","timeout":10}]}
-+ f /home/.config/agentkit/state.tsv 14: hook	PreToolUse	{"matcher":"Bash","hooks":[{"type":"command","command":"powershell -NoProfile -ExecutionPolicy Bypass -File \x5C"@KIT@/windows/kit.ps1\x5C" task sendcheck --hook","timeout":10}]}
-+ f /home/.config/agentkit/state.tsv 15: hook	SubagentStop	{"hooks":[{"type":"command","command":"powershell -NoProfile -ExecutionPolicy Bypass -File \x5C"@KIT@/windows/kit.ps1\x5C" subagent-hook","timeout":10}]}
++ f /home/.config/agentkit/state.tsv 11: hook	SessionStart	{"hooks":[{"type":"command","command":"@KIT@/kit.cmd sync --hook","timeout":10}]}
++ f /home/.config/agentkit/state.tsv 12: hook	UserPromptSubmit	{"hooks":[{"type":"command","command":"@KIT@/kit.cmd handoff-hook","timeout":5}]}
++ f /home/.config/agentkit/state.tsv 13: hook	Stop	{"hooks":[{"type":"command","command":"@KIT@/kit.cmd task stopcheck --hook","timeout":10}]}
++ f /home/.config/agentkit/state.tsv 14: hook	PreToolUse	{"matcher":"Bash","hooks":[{"type":"command","command":"@KIT@/kit.cmd task sendcheck --hook","timeout":10}]}
++ f /home/.config/agentkit/state.tsv 15: hook	SubagentStop	{"hooks":[{"type":"command","command":"@KIT@/kit.cmd subagent-hook","timeout":10}]}
 + f /home/.config/agentkit/state.tsv 16: seen	rule:coding-style	1
 + f /home/.config/agentkit/state.tsv 17: seen	rule:gerrit-flow	1
 + f /home/.config/agentkit/state.tsv 18: seen	rule:security	1
@@ -165,7 +165,7 @@ kit: Codex 不會展開 env 裡的 ${…}：gerrit 的 GERRIT_CONFIG 照字面�
 + f /fproj/.mcp.json 16: 
 
 
-@@gold same: add --dir rule 8188
+@@gold same: add --dir rule 7348
 rc 0
 -- out
 kit：rule:gerrit-flow 加到 @T@\x5Cfproj（只有在這裡和子資料夾開的 agent 讀得到，開新的才會讀到）
@@ -182,13 +182,13 @@ kit：rule:gerrit-flow 加到 @T@\x5Cfproj（只有在這裡和子資料夾開�
 - f /home/.codex/config.toml 7: 
 - f /home/.config/agentkit/state.tsv 8: hook.omp	kit.js	1
 - f /home/.config/agentkit/state.tsv 9: made	@T@\x5Chome\x5C.omp\x5Cagent\x5Cconfig.yml	1
-- f /home/.config/agentkit/state.tsv 10: statusline	claude	{"type":"command","command":"powershell -NoProfile -ExecutionPolicy Bypass -File \x5C"@KIT@/windows/kit.ps1\x5C" statusline","padding":0}
+- f /home/.config/agentkit/state.tsv 10: statusline	claude	{"type":"command","command":"@KIT@/kit.cmd statusline","padding":0}
 - f /home/.config/agentkit/state.tsv 11: deny	mcp__gerrit__submit_change	1
-- f /home/.config/agentkit/state.tsv 12: hook	SessionStart	{"hooks":[{"type":"command","command":"powershell -NoProfile -ExecutionPolicy Bypass -File \x5C"@KIT@/windows/kit.ps1\x5C" sync --hook","timeout":10}]}
-- f /home/.config/agentkit/state.tsv 13: hook	UserPromptSubmit	{"hooks":[{"type":"command","command":"powershell -NoProfile -ExecutionPolicy Bypass -File \x5C"@KIT@/windows/kit.ps1\x5C" handoff-hook","timeout":5}]}
-- f /home/.config/agentkit/state.tsv 14: hook	Stop	{"hooks":[{"type":"command","command":"powershell -NoProfile -ExecutionPolicy Bypass -File \x5C"@KIT@/windows/kit.ps1\x5C" task stopcheck --hook","timeout":10}]}
-- f /home/.config/agentkit/state.tsv 15: hook	PreToolUse	{"matcher":"Bash","hooks":[{"type":"command","command":"powershell -NoProfile -ExecutionPolicy Bypass -File \x5C"@KIT@/windows/kit.ps1\x5C" task sendcheck --hook","timeout":10}]}
-- f /home/.config/agentkit/state.tsv 16: hook	SubagentStop	{"hooks":[{"type":"command","command":"powershell -NoProfile -ExecutionPolicy Bypass -File \x5C"@KIT@/windows/kit.ps1\x5C" subagent-hook","timeout":10}]}
+- f /home/.config/agentkit/state.tsv 12: hook	SessionStart	{"hooks":[{"type":"command","command":"@KIT@/kit.cmd sync --hook","timeout":10}]}
+- f /home/.config/agentkit/state.tsv 13: hook	UserPromptSubmit	{"hooks":[{"type":"command","command":"@KIT@/kit.cmd handoff-hook","timeout":5}]}
+- f /home/.config/agentkit/state.tsv 14: hook	Stop	{"hooks":[{"type":"command","command":"@KIT@/kit.cmd task stopcheck --hook","timeout":10}]}
+- f /home/.config/agentkit/state.tsv 15: hook	PreToolUse	{"matcher":"Bash","hooks":[{"type":"command","command":"@KIT@/kit.cmd task sendcheck --hook","timeout":10}]}
+- f /home/.config/agentkit/state.tsv 16: hook	SubagentStop	{"hooks":[{"type":"command","command":"@KIT@/kit.cmd subagent-hook","timeout":10}]}
 - f /home/.config/agentkit/state.tsv 17: ver	claude:skill:gerrit-workflow	6631dd84 <T> A4A2590141F4EC96
 - f /home/.config/agentkit/state.tsv 18: ver	codex:skill:gerrit-workflow	6631dd84 <T> A4A2590141F4EC96
 - f /home/.config/agentkit/state.tsv 19: ver	omp:skill:gerrit-workflow	6631dd84 <T> A4A2590141F4EC96
@@ -220,13 +220,13 @@ kit：rule:gerrit-flow 加到 @T@\x5Cfproj（只有在這裡和子資料夾開�
 + f /home/.config/agentkit/dirs 1: @T@\x5Cfproj
 + f /home/.config/agentkit/dirs 2: 
 + f /home/.config/agentkit/state.tsv 8: made	@T@\x5Chome\x5C.omp\x5Cagent\x5Cconfig.yml	1
-+ f /home/.config/agentkit/state.tsv 9: statusline	claude	{"type":"command","command":"powershell -NoProfile -ExecutionPolicy Bypass -File \x5C"@KIT@/windows/kit.ps1\x5C" statusline","padding":0}
++ f /home/.config/agentkit/state.tsv 9: statusline	claude	{"type":"command","command":"@KIT@/kit.cmd statusline","padding":0}
 + f /home/.config/agentkit/state.tsv 10: deny	mcp__gerrit__submit_change	1
-+ f /home/.config/agentkit/state.tsv 11: hook	SessionStart	{"hooks":[{"type":"command","command":"powershell -NoProfile -ExecutionPolicy Bypass -File \x5C"@KIT@/windows/kit.ps1\x5C" sync --hook","timeout":10}]}
-+ f /home/.config/agentkit/state.tsv 12: hook	UserPromptSubmit	{"hooks":[{"type":"command","command":"powershell -NoProfile -ExecutionPolicy Bypass -File \x5C"@KIT@/windows/kit.ps1\x5C" handoff-hook","timeout":5}]}
-+ f /home/.config/agentkit/state.tsv 13: hook	Stop	{"hooks":[{"type":"command","command":"powershell -NoProfile -ExecutionPolicy Bypass -File \x5C"@KIT@/windows/kit.ps1\x5C" task stopcheck --hook","timeout":10}]}
-+ f /home/.config/agentkit/state.tsv 14: hook	PreToolUse	{"matcher":"Bash","hooks":[{"type":"command","command":"powershell -NoProfile -ExecutionPolicy Bypass -File \x5C"@KIT@/windows/kit.ps1\x5C" task sendcheck --hook","timeout":10}]}
-+ f /home/.config/agentkit/state.tsv 15: hook	SubagentStop	{"hooks":[{"type":"command","command":"powershell -NoProfile -ExecutionPolicy Bypass -File \x5C"@KIT@/windows/kit.ps1\x5C" subagent-hook","timeout":10}]}
++ f /home/.config/agentkit/state.tsv 11: hook	SessionStart	{"hooks":[{"type":"command","command":"@KIT@/kit.cmd sync --hook","timeout":10}]}
++ f /home/.config/agentkit/state.tsv 12: hook	UserPromptSubmit	{"hooks":[{"type":"command","command":"@KIT@/kit.cmd handoff-hook","timeout":5}]}
++ f /home/.config/agentkit/state.tsv 13: hook	Stop	{"hooks":[{"type":"command","command":"@KIT@/kit.cmd task stopcheck --hook","timeout":10}]}
++ f /home/.config/agentkit/state.tsv 14: hook	PreToolUse	{"matcher":"Bash","hooks":[{"type":"command","command":"@KIT@/kit.cmd task sendcheck --hook","timeout":10}]}
++ f /home/.config/agentkit/state.tsv 15: hook	SubagentStop	{"hooks":[{"type":"command","command":"@KIT@/kit.cmd subagent-hook","timeout":10}]}
 + f /home/.config/agentkit/state.tsv 16: seen	rule:coding-style	1
 + f /home/.config/agentkit/state.tsv 17: seen	rule:gerrit-flow	1
 + f /home/.config/agentkit/state.tsv 18: seen	rule:security	1
@@ -265,7 +265,7 @@ kit：rule:gerrit-flow 加到 @T@\x5Cfproj（只有在這裡和子資料夾開�
 + f /fproj/CLAUDE.md 6: 
 
 
-@@gold same: add --dir skill 8881
+@@gold same: add --dir skill 8041
 rc 0
 -- out
   skill gerrit-review → @T@\x5Cfproj\x5C.claude\x5Cskills
@@ -284,13 +284,13 @@ kit：skill:gerrit-review 加到 @T@\x5Cfproj（只有在這裡和子資料夾�
 - f /home/.codex/config.toml 7: 
 - f /home/.config/agentkit/state.tsv 8: hook.omp	kit.js	1
 - f /home/.config/agentkit/state.tsv 9: made	@T@\x5Chome\x5C.omp\x5Cagent\x5Cconfig.yml	1
-- f /home/.config/agentkit/state.tsv 10: statusline	claude	{"type":"command","command":"powershell -NoProfile -ExecutionPolicy Bypass -File \x5C"@KIT@/windows/kit.ps1\x5C" statusline","padding":0}
+- f /home/.config/agentkit/state.tsv 10: statusline	claude	{"type":"command","command":"@KIT@/kit.cmd statusline","padding":0}
 - f /home/.config/agentkit/state.tsv 11: deny	mcp__gerrit__submit_change	1
-- f /home/.config/agentkit/state.tsv 12: hook	SessionStart	{"hooks":[{"type":"command","command":"powershell -NoProfile -ExecutionPolicy Bypass -File \x5C"@KIT@/windows/kit.ps1\x5C" sync --hook","timeout":10}]}
-- f /home/.config/agentkit/state.tsv 13: hook	UserPromptSubmit	{"hooks":[{"type":"command","command":"powershell -NoProfile -ExecutionPolicy Bypass -File \x5C"@KIT@/windows/kit.ps1\x5C" handoff-hook","timeout":5}]}
-- f /home/.config/agentkit/state.tsv 14: hook	Stop	{"hooks":[{"type":"command","command":"powershell -NoProfile -ExecutionPolicy Bypass -File \x5C"@KIT@/windows/kit.ps1\x5C" task stopcheck --hook","timeout":10}]}
-- f /home/.config/agentkit/state.tsv 15: hook	PreToolUse	{"matcher":"Bash","hooks":[{"type":"command","command":"powershell -NoProfile -ExecutionPolicy Bypass -File \x5C"@KIT@/windows/kit.ps1\x5C" task sendcheck --hook","timeout":10}]}
-- f /home/.config/agentkit/state.tsv 16: hook	SubagentStop	{"hooks":[{"type":"command","command":"powershell -NoProfile -ExecutionPolicy Bypass -File \x5C"@KIT@/windows/kit.ps1\x5C" subagent-hook","timeout":10}]}
+- f /home/.config/agentkit/state.tsv 12: hook	SessionStart	{"hooks":[{"type":"command","command":"@KIT@/kit.cmd sync --hook","timeout":10}]}
+- f /home/.config/agentkit/state.tsv 13: hook	UserPromptSubmit	{"hooks":[{"type":"command","command":"@KIT@/kit.cmd handoff-hook","timeout":5}]}
+- f /home/.config/agentkit/state.tsv 14: hook	Stop	{"hooks":[{"type":"command","command":"@KIT@/kit.cmd task stopcheck --hook","timeout":10}]}
+- f /home/.config/agentkit/state.tsv 15: hook	PreToolUse	{"matcher":"Bash","hooks":[{"type":"command","command":"@KIT@/kit.cmd task sendcheck --hook","timeout":10}]}
+- f /home/.config/agentkit/state.tsv 16: hook	SubagentStop	{"hooks":[{"type":"command","command":"@KIT@/kit.cmd subagent-hook","timeout":10}]}
 - f /home/.config/agentkit/state.tsv 17: ver	claude:skill:gerrit-workflow	6631dd84 <T> A4A2590141F4EC96
 - f /home/.config/agentkit/state.tsv 18: ver	codex:skill:gerrit-workflow	6631dd84 <T> A4A2590141F4EC96
 - f /home/.config/agentkit/state.tsv 19: ver	omp:skill:gerrit-workflow	6631dd84 <T> A4A2590141F4EC96
@@ -322,13 +322,13 @@ kit：skill:gerrit-review 加到 @T@\x5Cfproj（只有在這裡和子資料夾�
 + f /home/.config/agentkit/dirs 1: @T@\x5Cfproj
 + f /home/.config/agentkit/dirs 2: 
 + f /home/.config/agentkit/state.tsv 8: made	@T@\x5Chome\x5C.omp\x5Cagent\x5Cconfig.yml	1
-+ f /home/.config/agentkit/state.tsv 9: statusline	claude	{"type":"command","command":"powershell -NoProfile -ExecutionPolicy Bypass -File \x5C"@KIT@/windows/kit.ps1\x5C" statusline","padding":0}
++ f /home/.config/agentkit/state.tsv 9: statusline	claude	{"type":"command","command":"@KIT@/kit.cmd statusline","padding":0}
 + f /home/.config/agentkit/state.tsv 10: deny	mcp__gerrit__submit_change	1
-+ f /home/.config/agentkit/state.tsv 11: hook	SessionStart	{"hooks":[{"type":"command","command":"powershell -NoProfile -ExecutionPolicy Bypass -File \x5C"@KIT@/windows/kit.ps1\x5C" sync --hook","timeout":10}]}
-+ f /home/.config/agentkit/state.tsv 12: hook	UserPromptSubmit	{"hooks":[{"type":"command","command":"powershell -NoProfile -ExecutionPolicy Bypass -File \x5C"@KIT@/windows/kit.ps1\x5C" handoff-hook","timeout":5}]}
-+ f /home/.config/agentkit/state.tsv 13: hook	Stop	{"hooks":[{"type":"command","command":"powershell -NoProfile -ExecutionPolicy Bypass -File \x5C"@KIT@/windows/kit.ps1\x5C" task stopcheck --hook","timeout":10}]}
-+ f /home/.config/agentkit/state.tsv 14: hook	PreToolUse	{"matcher":"Bash","hooks":[{"type":"command","command":"powershell -NoProfile -ExecutionPolicy Bypass -File \x5C"@KIT@/windows/kit.ps1\x5C" task sendcheck --hook","timeout":10}]}
-+ f /home/.config/agentkit/state.tsv 15: hook	SubagentStop	{"hooks":[{"type":"command","command":"powershell -NoProfile -ExecutionPolicy Bypass -File \x5C"@KIT@/windows/kit.ps1\x5C" subagent-hook","timeout":10}]}
++ f /home/.config/agentkit/state.tsv 11: hook	SessionStart	{"hooks":[{"type":"command","command":"@KIT@/kit.cmd sync --hook","timeout":10}]}
++ f /home/.config/agentkit/state.tsv 12: hook	UserPromptSubmit	{"hooks":[{"type":"command","command":"@KIT@/kit.cmd handoff-hook","timeout":5}]}
++ f /home/.config/agentkit/state.tsv 13: hook	Stop	{"hooks":[{"type":"command","command":"@KIT@/kit.cmd task stopcheck --hook","timeout":10}]}
++ f /home/.config/agentkit/state.tsv 14: hook	PreToolUse	{"matcher":"Bash","hooks":[{"type":"command","command":"@KIT@/kit.cmd task sendcheck --hook","timeout":10}]}
++ f /home/.config/agentkit/state.tsv 15: hook	SubagentStop	{"hooks":[{"type":"command","command":"@KIT@/kit.cmd subagent-hook","timeout":10}]}
 + f /home/.config/agentkit/state.tsv 16: seen	rule:coding-style	1
 + f /home/.config/agentkit/state.tsv 17: seen	rule:gerrit-flow	1
 + f /home/.config/agentkit/state.tsv 18: seen	rule:security	1
@@ -558,7 +558,7 @@ kit: 找不到 skill:nope（打 kit list 看有哪些）
 -- after
 
 
-@@gold same: codex, omp: add mcp 11292
+@@gold same: codex, omp: add mcp 10452
 rc 0
 -- out
   mcp gerrit → @T@\x5Chome\x5C.claude.json
@@ -580,13 +580,13 @@ kit: Codex 不會展開 env 裡的 ${…}：gerrit 的 GERRIT_CONFIG 照字面�
 - f /home/.config/agentkit/machine.yaml 5: added: [rule:coding-style, skill:gerrit-workflow]
 - f /home/.config/agentkit/state.tsv 8: hook.omp	kit.js	1
 - f /home/.config/agentkit/state.tsv 9: made	@T@\x5Chome\x5C.omp\x5Cagent\x5Cconfig.yml	1
-- f /home/.config/agentkit/state.tsv 10: statusline	claude	{"type":"command","command":"powershell -NoProfile -ExecutionPolicy Bypass -File \x5C"@KIT@/windows/kit.ps1\x5C" statusline","padding":0}
+- f /home/.config/agentkit/state.tsv 10: statusline	claude	{"type":"command","command":"@KIT@/kit.cmd statusline","padding":0}
 - f /home/.config/agentkit/state.tsv 11: deny	mcp__gerrit__submit_change	1
-- f /home/.config/agentkit/state.tsv 12: hook	SessionStart	{"hooks":[{"type":"command","command":"powershell -NoProfile -ExecutionPolicy Bypass -File \x5C"@KIT@/windows/kit.ps1\x5C" sync --hook","timeout":10}]}
-- f /home/.config/agentkit/state.tsv 13: hook	UserPromptSubmit	{"hooks":[{"type":"command","command":"powershell -NoProfile -ExecutionPolicy Bypass -File \x5C"@KIT@/windows/kit.ps1\x5C" handoff-hook","timeout":5}]}
-- f /home/.config/agentkit/state.tsv 14: hook	Stop	{"hooks":[{"type":"command","command":"powershell -NoProfile -ExecutionPolicy Bypass -File \x5C"@KIT@/windows/kit.ps1\x5C" task stopcheck --hook","timeout":10}]}
-- f /home/.config/agentkit/state.tsv 15: hook	PreToolUse	{"matcher":"Bash","hooks":[{"type":"command","command":"powershell -NoProfile -ExecutionPolicy Bypass -File \x5C"@KIT@/windows/kit.ps1\x5C" task sendcheck --hook","timeout":10}]}
-- f /home/.config/agentkit/state.tsv 16: hook	SubagentStop	{"hooks":[{"type":"command","command":"powershell -NoProfile -ExecutionPolicy Bypass -File \x5C"@KIT@/windows/kit.ps1\x5C" subagent-hook","timeout":10}]}
+- f /home/.config/agentkit/state.tsv 12: hook	SessionStart	{"hooks":[{"type":"command","command":"@KIT@/kit.cmd sync --hook","timeout":10}]}
+- f /home/.config/agentkit/state.tsv 13: hook	UserPromptSubmit	{"hooks":[{"type":"command","command":"@KIT@/kit.cmd handoff-hook","timeout":5}]}
+- f /home/.config/agentkit/state.tsv 14: hook	Stop	{"hooks":[{"type":"command","command":"@KIT@/kit.cmd task stopcheck --hook","timeout":10}]}
+- f /home/.config/agentkit/state.tsv 15: hook	PreToolUse	{"matcher":"Bash","hooks":[{"type":"command","command":"@KIT@/kit.cmd task sendcheck --hook","timeout":10}]}
+- f /home/.config/agentkit/state.tsv 16: hook	SubagentStop	{"hooks":[{"type":"command","command":"@KIT@/kit.cmd subagent-hook","timeout":10}]}
 - f /home/.config/agentkit/state.tsv 17: ver	claude:skill:gerrit-workflow	6631dd84 <T> A4A2590141F4EC96
 - f /home/.config/agentkit/state.tsv 18: ver	codex:skill:gerrit-workflow	6631dd84 <T> A4A2590141F4EC96
 - f /home/.config/agentkit/state.tsv 19: ver	omp:skill:gerrit-workflow	6631dd84 <T> A4A2590141F4EC96
@@ -654,13 +654,13 @@ kit: Codex 不會展開 env 裡的 ${…}：gerrit 的 GERRIT_CONFIG 照字面�
 + f /home/.config/agentkit/codex-block.toml 12: 
 + f /home/.config/agentkit/machine.yaml 5: added: [rule:coding-style, skill:gerrit-workflow, mcp:gerrit]
 + f /home/.config/agentkit/state.tsv 8: made	@T@\x5Chome\x5C.omp\x5Cagent\x5Cconfig.yml	1
-+ f /home/.config/agentkit/state.tsv 9: statusline	claude	{"type":"command","command":"powershell -NoProfile -ExecutionPolicy Bypass -File \x5C"@KIT@/windows/kit.ps1\x5C" statusline","padding":0}
++ f /home/.config/agentkit/state.tsv 9: statusline	claude	{"type":"command","command":"@KIT@/kit.cmd statusline","padding":0}
 + f /home/.config/agentkit/state.tsv 10: deny	mcp__gerrit__submit_change	1
-+ f /home/.config/agentkit/state.tsv 11: hook	SessionStart	{"hooks":[{"type":"command","command":"powershell -NoProfile -ExecutionPolicy Bypass -File \x5C"@KIT@/windows/kit.ps1\x5C" sync --hook","timeout":10}]}
-+ f /home/.config/agentkit/state.tsv 12: hook	UserPromptSubmit	{"hooks":[{"type":"command","command":"powershell -NoProfile -ExecutionPolicy Bypass -File \x5C"@KIT@/windows/kit.ps1\x5C" handoff-hook","timeout":5}]}
-+ f /home/.config/agentkit/state.tsv 13: hook	Stop	{"hooks":[{"type":"command","command":"powershell -NoProfile -ExecutionPolicy Bypass -File \x5C"@KIT@/windows/kit.ps1\x5C" task stopcheck --hook","timeout":10}]}
-+ f /home/.config/agentkit/state.tsv 14: hook	PreToolUse	{"matcher":"Bash","hooks":[{"type":"command","command":"powershell -NoProfile -ExecutionPolicy Bypass -File \x5C"@KIT@/windows/kit.ps1\x5C" task sendcheck --hook","timeout":10}]}
-+ f /home/.config/agentkit/state.tsv 15: hook	SubagentStop	{"hooks":[{"type":"command","command":"powershell -NoProfile -ExecutionPolicy Bypass -File \x5C"@KIT@/windows/kit.ps1\x5C" subagent-hook","timeout":10}]}
++ f /home/.config/agentkit/state.tsv 11: hook	SessionStart	{"hooks":[{"type":"command","command":"@KIT@/kit.cmd sync --hook","timeout":10}]}
++ f /home/.config/agentkit/state.tsv 12: hook	UserPromptSubmit	{"hooks":[{"type":"command","command":"@KIT@/kit.cmd handoff-hook","timeout":5}]}
++ f /home/.config/agentkit/state.tsv 13: hook	Stop	{"hooks":[{"type":"command","command":"@KIT@/kit.cmd task stopcheck --hook","timeout":10}]}
++ f /home/.config/agentkit/state.tsv 14: hook	PreToolUse	{"matcher":"Bash","hooks":[{"type":"command","command":"@KIT@/kit.cmd task sendcheck --hook","timeout":10}]}
++ f /home/.config/agentkit/state.tsv 15: hook	SubagentStop	{"hooks":[{"type":"command","command":"@KIT@/kit.cmd subagent-hook","timeout":10}]}
 + f /home/.config/agentkit/state.tsv 16: seen	rule:coding-style	1
 + f /home/.config/agentkit/state.tsv 17: seen	rule:gerrit-flow	1
 + f /home/.config/agentkit/state.tsv 18: seen	rule:security	1
@@ -710,7 +710,7 @@ kit: Codex 不會展開 env 裡的 ${…}：gerrit 的 GERRIT_CONFIG 照字面�
 + f /home/.omp/agent/mcp.json 16: 
 
 
-@@gold same: codex, omp: sync 5545
+@@gold same: codex, omp: sync 26640
 rc 0
 -- out
 
@@ -719,13 +719,13 @@ rc 0
 -- after
 - f /home/.config/agentkit/state.tsv 8: hook.omp	kit.js	1
 - f /home/.config/agentkit/state.tsv 9: made	@T@\x5Chome\x5C.omp\x5Cagent\x5Cconfig.yml	1
-- f /home/.config/agentkit/state.tsv 10: statusline	claude	{"type":"command","command":"powershell -NoProfile -ExecutionPolicy Bypass -File \x5C"@KIT@/windows/kit.ps1\x5C" statusline","padding":0}
+- f /home/.config/agentkit/state.tsv 10: statusline	claude	{"type":"command","command":"@KIT@/kit.cmd statusline","padding":0}
 - f /home/.config/agentkit/state.tsv 11: deny	mcp__gerrit__submit_change	1
-- f /home/.config/agentkit/state.tsv 12: hook	SessionStart	{"hooks":[{"type":"command","command":"powershell -NoProfile -ExecutionPolicy Bypass -File \x5C"@KIT@/windows/kit.ps1\x5C" sync --hook","timeout":10}]}
-- f /home/.config/agentkit/state.tsv 13: hook	UserPromptSubmit	{"hooks":[{"type":"command","command":"powershell -NoProfile -ExecutionPolicy Bypass -File \x5C"@KIT@/windows/kit.ps1\x5C" handoff-hook","timeout":5}]}
-- f /home/.config/agentkit/state.tsv 14: hook	Stop	{"hooks":[{"type":"command","command":"powershell -NoProfile -ExecutionPolicy Bypass -File \x5C"@KIT@/windows/kit.ps1\x5C" task stopcheck --hook","timeout":10}]}
-- f /home/.config/agentkit/state.tsv 15: hook	PreToolUse	{"matcher":"Bash","hooks":[{"type":"command","command":"powershell -NoProfile -ExecutionPolicy Bypass -File \x5C"@KIT@/windows/kit.ps1\x5C" task sendcheck --hook","timeout":10}]}
-- f /home/.config/agentkit/state.tsv 16: hook	SubagentStop	{"hooks":[{"type":"command","command":"powershell -NoProfile -ExecutionPolicy Bypass -File \x5C"@KIT@/windows/kit.ps1\x5C" subagent-hook","timeout":10}]}
+- f /home/.config/agentkit/state.tsv 12: hook	SessionStart	{"hooks":[{"type":"command","command":"@KIT@/kit.cmd sync --hook","timeout":10}]}
+- f /home/.config/agentkit/state.tsv 13: hook	UserPromptSubmit	{"hooks":[{"type":"command","command":"@KIT@/kit.cmd handoff-hook","timeout":5}]}
+- f /home/.config/agentkit/state.tsv 14: hook	Stop	{"hooks":[{"type":"command","command":"@KIT@/kit.cmd task stopcheck --hook","timeout":10}]}
+- f /home/.config/agentkit/state.tsv 15: hook	PreToolUse	{"matcher":"Bash","hooks":[{"type":"command","command":"@KIT@/kit.cmd task sendcheck --hook","timeout":10}]}
+- f /home/.config/agentkit/state.tsv 16: hook	SubagentStop	{"hooks":[{"type":"command","command":"@KIT@/kit.cmd subagent-hook","timeout":10}]}
 - f /home/.config/agentkit/state.tsv 17: ver	claude:skill:gerrit-workflow	6631dd84 <T> A4A2590141F4EC96
 - f /home/.config/agentkit/state.tsv 18: ver	codex:skill:gerrit-workflow	6631dd84 <T> A4A2590141F4EC96
 - f /home/.config/agentkit/state.tsv 19: ver	omp:skill:gerrit-workflow	6631dd84 <T> A4A2590141F4EC96
@@ -742,14 +742,231 @@ rc 0
 - f /home/.config/agentkit/state.tsv 30: seen	mcp:gerrit	1
 - f /home/.config/agentkit/state.tsv 31: seen	agent:gerrit	1
 - f /home/.config/agentkit/state.tsv 32: seen	skill:gerrit-workflow	1
+= d /home/.agents
+= d /home/.agents/skills
+= d /home/.agents/skills/gerrit-workflow
+= f /home/.agents/skills/gerrit-workflow/LICENSE 1: Apache-2.0
+= f /home/.agents/skills/gerrit-workflow/LICENSE 2: 
+= f /home/.agents/skills/gerrit-workflow/SKILL.md 1: ---
+= f /home/.agents/skills/gerrit-workflow/SKILL.md 2: name: gerrit-workflow
+= f /home/.agents/skills/gerrit-workflow/SKILL.md 3: description: upstream
+= f /home/.agents/skills/gerrit-workflow/SKILL.md 4: ---
+= f /home/.agents/skills/gerrit-workflow/SKILL.md 5: upstream body
+= f /home/.agents/skills/gerrit-workflow/SKILL.md 6: 
+= d /home/.claude
+= f /home/.claude/CLAUDE.md 1: # My notes
+= f /home/.claude/CLAUDE.md 2: Be brief.
+= f /home/.claude/CLAUDE.md 3: 
+= f /home/.claude/CLAUDE.md 4: <!-- agentkit:begin (managed by kit, do not edit) -->
+= f /home/.claude/CLAUDE.md 5: @@T@/home/.config/agentkit/store/rules/security.md
+= f /home/.claude/CLAUDE.md 6: @@T@/home/.config/agentkit/store/rules/coding-style.md
+= f /home/.claude/CLAUDE.md 7: <!-- agentkit:end -->
+= f /home/.claude/CLAUDE.md 8: 
+= f /home/.claude/settings.json 1: {
+= f /home/.claude/settings.json 2:   "model": "opus",
+= f /home/.claude/settings.json 3:   "permissions": {
+= f /home/.claude/settings.json 4:     "deny": [
+= f /home/.claude/settings.json 5:       "Bash(rm -rf:*)",
+= f /home/.claude/settings.json 6:       "mcp__gerrit__submit_change"
+= f /home/.claude/settings.json 7:     ]
+= f /home/.claude/settings.json 8:   },
+= f /home/.claude/settings.json 9:   "skillOverrides": {
+= f /home/.claude/settings.json 10:     "my-own": "off"
+= f /home/.claude/settings.json 11:   },
+= f /home/.claude/settings.json 12:   "hooks": {
+= f /home/.claude/settings.json 13:     "SessionStart": [
+= f /home/.claude/settings.json 14:       {
+= f /home/.claude/settings.json 15:         "hooks": [
+= f /home/.claude/settings.json 16:           {
+= f /home/.claude/settings.json 17:             "type": "command",
+= f /home/.claude/settings.json 18:             "command": "@KIT@/kit.cmd sync --hook",
+= f /home/.claude/settings.json 19:             "timeout": 10
+= f /home/.claude/settings.json 20:           }
+= f /home/.claude/settings.json 21:         ]
+= f /home/.claude/settings.json 22:       }
+= f /home/.claude/settings.json 23:     ],
+= f /home/.claude/settings.json 24:     "UserPromptSubmit": [
+= f /home/.claude/settings.json 25:       {
+= f /home/.claude/settings.json 26:         "hooks": [
+= f /home/.claude/settings.json 27:           {
+= f /home/.claude/settings.json 28:             "type": "command",
+= f /home/.claude/settings.json 29:             "command": "@KIT@/kit.cmd handoff-hook",
+= f /home/.claude/settings.json 30:             "timeout": 5
+= f /home/.claude/settings.json 31:           }
+= f /home/.claude/settings.json 32:         ]
+= f /home/.claude/settings.json 33:       }
+= f /home/.claude/settings.json 34:     ],
+= f /home/.claude/settings.json 35:     "Stop": [
+= f /home/.claude/settings.json 36:       {
+= f /home/.claude/settings.json 37:         "hooks": [
+= f /home/.claude/settings.json 38:           {
+= f /home/.claude/settings.json 39:             "type": "command",
+= f /home/.claude/settings.json 40:             "command": "@KIT@/kit.cmd task stopcheck --hook",
+= f /home/.claude/settings.json 41:             "timeout": 10
+= f /home/.claude/settings.json 42:           }
+= f /home/.claude/settings.json 43:         ]
+= f /home/.claude/settings.json 44:       }
+= f /home/.claude/settings.json 45:     ],
+= f /home/.claude/settings.json 46:     "PreToolUse": [
+= f /home/.claude/settings.json 47:       {
+= f /home/.claude/settings.json 48:         "matcher": "Bash",
+= f /home/.claude/settings.json 49:         "hooks": [
+= f /home/.claude/settings.json 50:           {
+= f /home/.claude/settings.json 51:             "type": "command",
+= f /home/.claude/settings.json 52:             "command": "@KIT@/kit.cmd task sendcheck --hook",
+= f /home/.claude/settings.json 53:             "timeout": 10
+= f /home/.claude/settings.json 54:           }
+= f /home/.claude/settings.json 55:         ]
+= f /home/.claude/settings.json 56:       }
+= f /home/.claude/settings.json 57:     ],
+= f /home/.claude/settings.json 58:     "SubagentStop": [
+= f /home/.claude/settings.json 59:       {
+= f /home/.claude/settings.json 60:         "hooks": [
+= f /home/.claude/settings.json 61:           {
+= f /home/.claude/settings.json 62:             "type": "command",
+= f /home/.claude/settings.json 63:             "command": "@KIT@/kit.cmd subagent-hook",
+= f /home/.claude/settings.json 64:             "timeout": 10
+= f /home/.claude/settings.json 65:           }
+= f /home/.claude/settings.json 66:         ]
+= f /home/.claude/settings.json 67:       }
+= f /home/.claude/settings.json 68:     ]
+= f /home/.claude/settings.json 69:   },
+= f /home/.claude/settings.json 70:   "statusLine": {
+= f /home/.claude/settings.json 71:     "type": "command",
+= f /home/.claude/settings.json 72:     "command": "@KIT@/kit.cmd statusline",
+= f /home/.claude/settings.json 73:     "padding": 0
+= f /home/.claude/settings.json 74:   }
+= f /home/.claude/settings.json 75: }
+= f /home/.claude/settings.json 76: 
+= f /home/.claude/settings.json.kit-backup 1: {
+= f /home/.claude/settings.json.kit-backup 2:   "model": "opus",
+= f /home/.claude/settings.json.kit-backup 3:   "permissions": {
+= f /home/.claude/settings.json.kit-backup 4:     "deny": [
+= f /home/.claude/settings.json.kit-backup 5:       "Bash(rm -rf:*)"
+= f /home/.claude/settings.json.kit-backup 6:     ]
+= f /home/.claude/settings.json.kit-backup 7:   }
+= f /home/.claude/settings.json.kit-backup 8: }
+= f /home/.claude/settings.json.kit-backup 9: 
+= d /home/.claude/skills
+= d /home/.claude/skills/gerrit-workflow
+= f /home/.claude/skills/gerrit-workflow/LICENSE 1: Apache-2.0
+= f /home/.claude/skills/gerrit-workflow/LICENSE 2: 
+= f /home/.claude/skills/gerrit-workflow/SKILL.md 1: ---
+= f /home/.claude/skills/gerrit-workflow/SKILL.md 2: name: gerrit-workflow
+= f /home/.claude/skills/gerrit-workflow/SKILL.md 3: description: upstream
+= f /home/.claude/skills/gerrit-workflow/SKILL.md 4: ---
+= f /home/.claude/skills/gerrit-workflow/SKILL.md 5: upstream body
+= f /home/.claude/skills/gerrit-workflow/SKILL.md 6: 
+= d /home/.claude/skills/my-own
+= f /home/.claude/skills/my-own/SKILL.md 1: my own skill
+= f /home/.claude/skills/my-own/SKILL.md 2: 
+= f /home/.claude.json 1: {
+= f /home/.claude.json 2:   "numStartups": 5,
+= f /home/.claude.json 3:   "projects": {
+= f /home/.claude.json 4:     "/x": {
+= f /home/.claude.json 5:       "note": "中文 \x5C"q\x5C" <a&b>"
+= f /home/.claude.json 6:     }
+= f /home/.claude.json 7:   }
+= f /home/.claude.json 8: }
+= d /home/.codex
+= f /home/.codex/AGENTS.md 1: <!-- agentkit:begin (managed by kit, do not edit) -->
+= f /home/.codex/AGENTS.md 2: <!-- rule: security -->
+= f /home/.codex/AGENTS.md 3: Never paste secrets.
+= f /home/.codex/AGENTS.md 4: <!-- rule: coding-style -->
+= f /home/.codex/AGENTS.md 5: Use 4 spaces.
+= f /home/.codex/AGENTS.md 6: <!-- agentkit:end -->
+= f /home/.codex/AGENTS.md 7: 
+= f /home/.codex/config.toml 1: model = "gpt-5"
+= f /home/.codex/config.toml 2: 
+= f /home/.codex/config.toml 3: # agentkit:begin (managed by kit, do not edit)
+= f /home/.codex/config.toml 4: [sandbox_workspace_write]
+= f /home/.codex/config.toml 5: writable_roots = ["@T@\x5C\x5Chome\x5C\x5C.config\x5C\x5Cagentkit\x5C\x5Cnotes"]
+= f /home/.codex/config.toml 6: # agentkit:end
+= f /home/.codex/config.toml 7: 
+= f /home/.codex/hooks.json 1: {
+= f /home/.codex/hooks.json 2:   "hooks": {
+= f /home/.codex/hooks.json 3:     "SessionStart": [
+= f /home/.codex/hooks.json 4:       {
+= f /home/.codex/hooks.json 5:         "hooks": [
+= f /home/.codex/hooks.json 6:           {
+= f /home/.codex/hooks.json 7:             "type": "command",
+= f /home/.codex/hooks.json 8:             "command": "@KIT@/kit.cmd sync --hook",
+= f /home/.codex/hooks.json 9:             "timeout": 10
+= f /home/.codex/hooks.json 10:           }
+= f /home/.codex/hooks.json 11:         ]
+= f /home/.codex/hooks.json 12:       }
+= f /home/.codex/hooks.json 13:     ],
+= f /home/.codex/hooks.json 14:     "UserPromptSubmit": [
+= f /home/.codex/hooks.json 15:       {
+= f /home/.codex/hooks.json 16:         "hooks": [
+= f /home/.codex/hooks.json 17:           {
+= f /home/.codex/hooks.json 18:             "type": "command",
+= f /home/.codex/hooks.json 19:             "command": "@KIT@/kit.cmd handoff-hook",
+= f /home/.codex/hooks.json 20:             "timeout": 5
+= f /home/.codex/hooks.json 21:           }
+= f /home/.codex/hooks.json 22:         ]
+= f /home/.codex/hooks.json 23:       }
+= f /home/.codex/hooks.json 24:     ],
+= f /home/.codex/hooks.json 25:     "PreToolUse": [
+= f /home/.codex/hooks.json 26:       {
+= f /home/.codex/hooks.json 27:         "matcher": "Bash|apply_patch",
+= f /home/.codex/hooks.json 28:         "hooks": [
+= f /home/.codex/hooks.json 29:           {
+= f /home/.codex/hooks.json 30:             "type": "command",
+= f /home/.codex/hooks.json 31:             "command": "@KIT@/kit.cmd codex-guard",
+= f /home/.codex/hooks.json 32:             "timeout": 10
+= f /home/.codex/hooks.json 33:           }
+= f /home/.codex/hooks.json 34:         ]
+= f /home/.codex/hooks.json 35:       }
+= f /home/.codex/hooks.json 36:     ]
+= f /home/.codex/hooks.json 37:   }
+= f /home/.codex/hooks.json 38: }
+= f /home/.codex/hooks.json 39: 
+= d /home/.config
+= d /home/.config/agentkit
+= f /home/.config/agentkit/blocked.tsv 1: claude	skill	my-own	account	-	@T@\x5Chome\x5C.claude\x5Cskills\x5Cmy-own	@T@\x5Chome\x5C.claude\x5Csettings.json	none
+= f /home/.config/agentkit/blocked.tsv 2: omp	skill	my-own	account	-	@T@\x5Chome\x5C.claude\x5Cskills\x5Cmy-own	@T@\x5Chome\x5C.omp\x5Cagent\x5Cconfig.yml	none
+= f /home/.config/agentkit/blocked.tsv 3: 
+= f /home/.config/agentkit/codex-block.toml 1: [sandbox_workspace_write]
+= f /home/.config/agentkit/codex-block.toml 2: writable_roots = ["@T@\x5C\x5Chome\x5C\x5C.config\x5C\x5Cagentkit\x5C\x5Cnotes"]
+= f /home/.config/agentkit/codex-block.toml 3: 
+= d /home/.config/agentkit/ctx
+= f /home/.config/agentkit/ctx/required-deny.txt 1: mcp__gerrit__submit_change
+= f /home/.config/agentkit/ctx/required-deny.txt 2: 
+= f /home/.config/agentkit/machine.yaml 1: # written by kit - use kit add / kit rm instead of editing
+= f /home/.config/agentkit/machine.yaml 2: sources:            # earlier sources win when names repeat
+= f /home/.config/agentkit/machine.yaml 3:   - @T@\x5Cteam
+= f /home/.config/agentkit/machine.yaml 4:   - @T@\x5Cthird-party
+= f /home/.config/agentkit/machine.yaml 5: added: [rule:coding-style, skill:gerrit-workflow]
+= f /home/.config/agentkit/machine.yaml 6: removed: []    # kit rm; sync will not add these back
+= f /home/.config/agentkit/machine.yaml 7: 
+= d /home/.config/agentkit/notes
+= d /home/.config/agentkit/notes/pending
+= f /home/.config/agentkit/notes/pending/codex-hooks 1: 
+= f /home/.config/agentkit/notes/pending/codex-hooks 2: 
+= f /home/.config/agentkit/notes/pending/codex-hooks 3: @T@
+= f /home/.config/agentkit/notes/pending/codex-hooks 4: <T>
+= f /home/.config/agentkit/notes/pending/codex-hooks 5: 要你同意：在 Codex 打 /hooks 信任 kit 的 hook（kit sync、context 快滿的提醒、agent 的工具限制）
+= f /home/.config/agentkit/notes/pending/codex-hooks 6: #
+= f /home/.config/agentkit/notes/pending/codex-hooks 7: 
+= f /home/.config/agentkit/notes/pending/codex-hooks 8: 
+= f /home/.config/agentkit/notes/pending/codex-hooks 9: 	notask	kit 這台自己的事
+= f /home/.config/agentkit/notes/pending/codex-hooks 10: 
+= f /home/.config/agentkit/state.tsv 1: skill	gerrit-workflow	A4A2590141F4EC96
+= f /home/.config/agentkit/state.tsv 2: skill.agents	gerrit-workflow	A4A2590141F4EC96
+= f /home/.config/agentkit/state.tsv 3: made	@T@\x5Chome\x5C.codex\x5Chooks.json	1
+= f /home/.config/agentkit/state.tsv 4: hook.codex	SessionStart	{"hooks":[{"type":"command","command":"@KIT@/kit.cmd sync --hook","timeout":10}]}
+= f /home/.config/agentkit/state.tsv 5: hook.codex	UserPromptSubmit	{"hooks":[{"type":"command","command":"@KIT@/kit.cmd handoff-hook","timeout":5}]}
+= f /home/.config/agentkit/state.tsv 6: hook.codex	PreToolUse	{"matcher":"Bash|apply_patch","hooks":[{"type":"command","command":"@KIT@/kit.cmd codex-guard","timeout":10}]}
+= f /home/.config/agentkit/state.tsv 7: told	codex-guard	1
 + f /home/.config/agentkit/state.tsv 8: made	@T@\x5Chome\x5C.omp\x5Cagent\x5Cconfig.yml	1
-+ f /home/.config/agentkit/state.tsv 9: statusline	claude	{"type":"command","command":"powershell -NoProfile -ExecutionPolicy Bypass -File \x5C"@KIT@/windows/kit.ps1\x5C" statusline","padding":0}
++ f /home/.config/agentkit/state.tsv 9: statusline	claude	{"type":"command","command":"@KIT@/kit.cmd statusline","padding":0}
 + f /home/.config/agentkit/state.tsv 10: deny	mcp__gerrit__submit_change	1
-+ f /home/.config/agentkit/state.tsv 11: hook	SessionStart	{"hooks":[{"type":"command","command":"powershell -NoProfile -ExecutionPolicy Bypass -File \x5C"@KIT@/windows/kit.ps1\x5C" sync --hook","timeout":10}]}
-+ f /home/.config/agentkit/state.tsv 12: hook	UserPromptSubmit	{"hooks":[{"type":"command","command":"powershell -NoProfile -ExecutionPolicy Bypass -File \x5C"@KIT@/windows/kit.ps1\x5C" handoff-hook","timeout":5}]}
-+ f /home/.config/agentkit/state.tsv 13: hook	Stop	{"hooks":[{"type":"command","command":"powershell -NoProfile -ExecutionPolicy Bypass -File \x5C"@KIT@/windows/kit.ps1\x5C" task stopcheck --hook","timeout":10}]}
-+ f /home/.config/agentkit/state.tsv 14: hook	PreToolUse	{"matcher":"Bash","hooks":[{"type":"command","command":"powershell -NoProfile -ExecutionPolicy Bypass -File \x5C"@KIT@/windows/kit.ps1\x5C" task sendcheck --hook","timeout":10}]}
-+ f /home/.config/agentkit/state.tsv 15: hook	SubagentStop	{"hooks":[{"type":"command","command":"powershell -NoProfile -ExecutionPolicy Bypass -File \x5C"@KIT@/windows/kit.ps1\x5C" subagent-hook","timeout":10}]}
++ f /home/.config/agentkit/state.tsv 11: hook	SessionStart	{"hooks":[{"type":"command","command":"@KIT@/kit.cmd sync --hook","timeout":10}]}
++ f /home/.config/agentkit/state.tsv 12: hook	UserPromptSubmit	{"hooks":[{"type":"command","command":"@KIT@/kit.cmd handoff-hook","timeout":5}]}
++ f /home/.config/agentkit/state.tsv 13: hook	Stop	{"hooks":[{"type":"command","command":"@KIT@/kit.cmd task stopcheck --hook","timeout":10}]}
++ f /home/.config/agentkit/state.tsv 14: hook	PreToolUse	{"matcher":"Bash","hooks":[{"type":"command","command":"@KIT@/kit.cmd task sendcheck --hook","timeout":10}]}
++ f /home/.config/agentkit/state.tsv 15: hook	SubagentStop	{"hooks":[{"type":"command","command":"@KIT@/kit.cmd subagent-hook","timeout":10}]}
 + f /home/.config/agentkit/state.tsv 16: seen	rule:coding-style	1
 + f /home/.config/agentkit/state.tsv 17: seen	rule:gerrit-flow	1
 + f /home/.config/agentkit/state.tsv 18: seen	rule:security	1
@@ -767,9 +984,116 @@ rc 0
 + f /home/.config/agentkit/state.tsv 30: ver	claude:rule:coding-style	39ad4195 <T> =
 + f /home/.config/agentkit/state.tsv 31: ver	codex:rule:coding-style	39ad4195 <T> =
 + f /home/.config/agentkit/state.tsv 32: ver	omp:rule:coding-style	39ad4195 <T> =
+= f /home/.config/agentkit/state.tsv 33: 
+= d /home/.config/agentkit/store
+= d /home/.config/agentkit/store/rules
+= f /home/.config/agentkit/store/rules/coding-style.md 1: Use 4 spaces.
+= f /home/.config/agentkit/store/rules/coding-style.md 2: 
+= f /home/.config/agentkit/store/rules/security.md 1: Never paste secrets.
+= f /home/.config/agentkit/store/rules/security.md 2: 
+= d /home/.omp
+= d /home/.omp/agent
+= f /home/.omp/agent/AGENTS.md 1: <!-- agentkit:begin (managed by kit, do not edit) -->
+= f /home/.omp/agent/AGENTS.md 2: <!-- rule: security -->
+= f /home/.omp/agent/AGENTS.md 3: Never paste secrets.
+= f /home/.omp/agent/AGENTS.md 4: <!-- rule: coding-style -->
+= f /home/.omp/agent/AGENTS.md 5: Use 4 spaces.
+= f /home/.omp/agent/AGENTS.md 6: <!-- agentkit:end -->
+= f /home/.omp/agent/AGENTS.md 7: 
+= f /home/.omp/agent/config.yml 1: disabledExtensions: [skill:my-own]
+= f /home/.omp/agent/config.yml 2: 
+= d /home/.omp/agent/hooks
+= d /home/.omp/agent/hooks/pre
+= f /home/.omp/agent/hooks/pre/kit.js 1: // kit's omp hook: written by kit (agentkit); edits here are overwritten.
+= f /home/.omp/agent/hooks/pre/kit.js 2: // What kit gives omp through a hook module (omp loads ~/.omp/agent/hooks/pre/*.js and <folder>/.omp/hooks/pre/*.js at
+= f /home/.omp/agent/hooks/pre/kit.js 3: // start, kit run passes it with --extension): kit sync when a session starts (like Claude's SessionStart hook), before
+= f /home/.omp/agent/hooks/pre/kit.js 4: // each prompt kit handoff-hook (the context nearly full: told to write HANDOFF.md, like Claude's UserPromptSubmit hook), and the
+= f /home/.omp/agent/hooks/pre/kit.js 5: // agent's tool limits, written the way Claude's settings write them (tools.only: Claude's tool names; tools.deny:
+= f /home/.omp/agent/hooks/pre/kit.js 6: // "Bash", "Bash(git push:*)", "mcp__server__tool", "mcp__server"). Only Bash rules can name what is run; another
+= f /home/.omp/agent/hooks/pre/kit.js 7: // tool's rule with a ( ) part is not applied (kit says so). hc send to another tab names the card ([#channel #N]):
+= f /home/.omp/agent/hooks/pre/kit.js 8: // kit task sendcheck --deny (omp cannot change the command: refused, told what to write).
+= f /home/.omp/agent/hooks/pre/kit.js 9: import { spawn, spawnSync } from "node:child_process";
+= f /home/.omp/agent/hooks/pre/kit.js 10: 
+= f /home/.omp/agent/hooks/pre/kit.js 11: const SYNC = "@KIT@/kit.cmd sync --hook";
+= f /home/.omp/agent/hooks/pre/kit.js 12: const HANDOFF = "@KIT@/kit.cmd handoff-hook";
+= f /home/.omp/agent/hooks/pre/kit.js 13: const SEND = "@KIT@/kit.cmd task sendcheck --deny";
+= f /home/.omp/agent/hooks/pre/kit.js 14: const ONLY = [];
+= f /home/.omp/agent/hooks/pre/kit.js 15: const DENY = ["mcp__gerrit__submit_change"];
+= f /home/.omp/agent/hooks/pre/kit.js 16: 
+= f /home/.omp/agent/hooks/pre/kit.js 17: // Claude's built-in tools -> omp's tools that do the same
+= f /home/.omp/agent/hooks/pre/kit.js 18: const OMP = {
+= f /home/.omp/agent/hooks/pre/kit.js 19:   Read: ["read"], Write: ["write"], Edit: ["edit", "ast_edit"], MultiEdit: ["edit", "ast_edit"], NotebookEdit: ["edit"],
+= f /home/.omp/agent/hooks/pre/kit.js 20:   Bash: ["bash", "eval"], Grep: ["grep", "ast_grep"], Glob: ["glob", "find"], LS: ["find", "glob"], Task: ["task"],
+= f /home/.omp/agent/hooks/pre/kit.js 21:   Agent: ["task"], TodoWrite: ["todo"], WebSearch: ["web_search"], AskUserQuestion: ["ask"],
+= f /home/.omp/agent/hooks/pre/kit.js 22: };
+= f /home/.omp/agent/hooks/pre/kit.js 23: const LIMITED = new Set(Object.values(OMP).flat());
+= f /home/.omp/agent/hooks/pre/kit.js 24: // omp names an MCP tool mcp__<server>_<tool>, letters and digits kept, the rest "_" (a plugin's server: <plugin>_<server>)
+= f /home/.omp/agent/hooks/pre/kit.js 25: const clean = (s) => String(s).toLowerCase().replace(/[^a-z0-9]+/g, "_");
+= f /home/.omp/agent/hooks/pre/kit.js 26: 
+= f /home/.omp/agent/hooks/pre/kit.js 27: function parse(r) {
+= f /home/.omp/agent/hooks/pre/kit.js 28:   r = String(r).trim();
+= f /home/.omp/agent/hooks/pre/kit.js 29:   const m = /^mcp__(.+?)(?:__(.+))?$/.exec(r);
+= f /home/.omp/agent/hooks/pre/kit.js 30:   if (m) return { raw: r, server: clean(m[1]), tool: m[2] && m[2] !== "*" ? clean(m[2]) : null };
+= f /home/.omp/agent/hooks/pre/kit.js 31:   const b = /^([A-Za-z]+)(?:\x5C((.*)\x5C))?$/.exec(r);
+= f /home/.omp/agent/hooks/pre/kit.js 32:   if (!b || !OMP[b[1]]) return null;
+= f /home/.omp/agent/hooks/pre/kit.js 33:   if (b[2] === undefined || b[2] === "*" || b[2] === "") return { raw: r, tools: OMP[b[1]] };
+= f /home/.omp/agent/hooks/pre/kit.js 34:   if (b[1] !== "Bash") return null;
+= f /home/.omp/agent/hooks/pre/kit.js 35:   const spec = b[2];
+= f /home/.omp/agent/hooks/pre/kit.js 36:   return spec.endsWith(":*") ? { raw: r, tools: ["bash"], prefix: spec.slice(0, -2) } : { raw: r, tools: ["bash"], exact: spec };
+= f /home/.omp/agent/hooks/pre/kit.js 37: }
+= f /home/.omp/agent/hooks/pre/kit.js 38: function denied(d, tool, cmd) {
+= f /home/.omp/agent/hooks/pre/kit.js 39:   if (d.server) {
+= f /home/.omp/agent/hooks/pre/kit.js 40:     if (!tool.startsWith("mcp__")) return false;
+= f /home/.omp/agent/hooks/pre/kit.js 41:     const name = clean(tool.slice(5));
+= f /home/.omp/agent/hooks/pre/kit.js 42:     return d.tool ? name === `${d.server}_${d.tool}` || name.endsWith(`_${d.server}_${d.tool}`)
+= f /home/.omp/agent/hooks/pre/kit.js 43:       : name.startsWith(`${d.server}_`) || name.includes(`_${d.server}_`);
+= f /home/.omp/agent/hooks/pre/kit.js 44:   }
+= f /home/.omp/agent/hooks/pre/kit.js 45:   if (!d.tools.includes(tool)) return false;
+= f /home/.omp/agent/hooks/pre/kit.js 46:   // a command a piece at a time (split at && || ; | & ( ) ` and new lines), each piece from its start
+= f /home/.omp/agent/hooks/pre/kit.js 47:   const pieces = cmd.split(/&&|\x5C|\x5C||[;|&\x5Cn()`]/).map((p) => p.trim());
+= f /home/.omp/agent/hooks/pre/kit.js 48:   if (d.prefix !== undefined) return pieces.some((p) => p.startsWith(d.prefix));
+= f /home/.omp/agent/hooks/pre/kit.js 49:   if (d.exact !== undefined) return pieces.includes(d.exact);
+= f /home/.omp/agent/hooks/pre/kit.js 50:   return true;
+= f /home/.omp/agent/hooks/pre/kit.js 51: }
+= f /home/.omp/agent/hooks/pre/kit.js 52: 
+= f /home/.omp/agent/hooks/pre/kit.js 53: export default function kit(pi) {
+= f /home/.omp/agent/hooks/pre/kit.js 54:   if (SYNC) pi.on("session_start", async () => {
+= f /home/.omp/agent/hooks/pre/kit.js 55:     try { spawn(SYNC, { shell: true, stdio: "ignore", detached: true }).unref(); } catch {}
+= f /home/.omp/agent/hooks/pre/kit.js 56:   });
+= f /home/.omp/agent/hooks/pre/kit.js 57:   if (HANDOFF) pi.on("before_agent_start", async (_event, ctx) => {
+= f /home/.omp/agent/hooks/pre/kit.js 58:     try {
+= f /home/.omp/agent/hooks/pre/kit.js 59:       const f = ctx?.sessionManager?.getSessionFile?.(); if (!f) return;
+= f /home/.omp/agent/hooks/pre/kit.js 60:       const sid = String(f).replace(/^.*[\x5C\x5C/]/, "").replace(/\x5C.jsonl$/, "");
+= f /home/.omp/agent/hooks/pre/kit.js 61:       const r = spawnSync(HANDOFF, { shell: true, input: JSON.stringify({ session_id: sid, transcript_path: f }), encoding: "utf8", timeout: 5000 });
+= f /home/.omp/agent/hooks/pre/kit.js 62:       const t = JSON.parse(r.stdout || "null")?.hookSpecificOutput?.additionalContext;
+= f /home/.omp/agent/hooks/pre/kit.js 63:       if (t) return { message: { customType: "kit-handoff", content: t, display: false } };
+= f /home/.omp/agent/hooks/pre/kit.js 64:     } catch {}
+= f /home/.omp/agent/hooks/pre/kit.js 65:   });
+= f /home/.omp/agent/hooks/pre/kit.js 66:   if (SEND) pi.on("tool_call", async (event) => {
+= f /home/.omp/agent/hooks/pre/kit.js 67:     const cmd = String(event?.input?.command ?? "");
+= f /home/.omp/agent/hooks/pre/kit.js 68:     if (String(event?.toolName ?? "") !== "bash" || !/(^|[;&|(`\x5Cs])hc\x5Cs+send\x5Cs/.test(cmd)) return;
+= f /home/.omp/agent/hooks/pre/kit.js 69:     try {
+= f /home/.omp/agent/hooks/pre/kit.js 70:       const r = spawnSync(SEND, { shell: true, input: JSON.stringify({ tool_name: "Bash", tool_input: { command: cmd } }), encoding: "utf8", timeout: 10000 });
+= f /home/.omp/agent/hooks/pre/kit.js 71:       const o = JSON.parse(r.stdout || "null")?.hookSpecificOutput;
+= f /home/.omp/agent/hooks/pre/kit.js 72:       if (o?.permissionDecision === "deny") return { block: true, reason: `kit: ${o.permissionDecisionReason}` };
+= f /home/.omp/agent/hooks/pre/kit.js 73:     } catch {}
+= f /home/.omp/agent/hooks/pre/kit.js 74:   });
+= f /home/.omp/agent/hooks/pre/kit.js 75:   const only = ONLY.length ? new Set(ONLY.flatMap((n) => OMP[n] ?? [])) : null;
+= f /home/.omp/agent/hooks/pre/kit.js 76:   const deny = DENY.map(parse).filter(Boolean);
+= f /home/.omp/agent/hooks/pre/kit.js 77:   if (!only && !deny.length) return;
+= f /home/.omp/agent/hooks/pre/kit.js 78:   pi.on("tool_call", async (event) => {
+= f /home/.omp/agent/hooks/pre/kit.js 79:     const tool = String(event?.toolName ?? ""), cmd = String(event?.input?.command ?? "").trim();
+= f /home/.omp/agent/hooks/pre/kit.js 80:     if (only && LIMITED.has(tool) && !only.has(tool)) return { block: true, reason: `kit: this agent does not use ${tool} (tools.only)` };
+= f /home/.omp/agent/hooks/pre/kit.js 81:     for (const d of deny) if (denied(d, tool, cmd)) return { block: true, reason: `kit: ${d.raw} is not allowed (tools.deny)` };
+= f /home/.omp/agent/hooks/pre/kit.js 82:   });
+= f /home/.omp/agent/hooks/pre/kit.js 83: }
+= f /home/.omp/agent/hooks/pre/kit.js 84: 
+= f /home/.omp/agent/x 1: 
+= f /fproj/CLAUDE.md 1: # my notes
+= f /fproj/CLAUDE.md 2: 
 
 
-@@gold same: init 9816
+@@gold same: init 9773
 rc 0
 -- out
 kit：設定好 2 個來源
@@ -788,11 +1112,19 @@ kit：完成。打  kit list  看有哪些
 - f /home/.claude/settings.json 7:   }
 - f /home/.claude/settings.json 8: }
 - f /home/.claude/settings.json 9: 
+= d /home/.claude
+= f /home/.claude/CLAUDE.md 1: # My notes
+= f /home/.claude/CLAUDE.md 2: Be brief.
+= f /home/.claude/CLAUDE.md 3: 
 + f /home/.claude/CLAUDE.md 4: <!-- agentkit:begin (managed by kit, do not edit) -->
 + f /home/.claude/CLAUDE.md 5: @@T@/home/.config/agentkit/store/rules/security.md
 + f /home/.claude/CLAUDE.md 6: @@T@/home/.config/agentkit/store/rules/coding-style.md
 + f /home/.claude/CLAUDE.md 7: <!-- agentkit:end -->
 + f /home/.claude/CLAUDE.md 8: 
+= f /home/.claude/settings.json 1: {
+= f /home/.claude/settings.json 2:   "model": "opus",
+= f /home/.claude/settings.json 3:   "permissions": {
+= f /home/.claude/settings.json 4:     "deny": [
 + f /home/.claude/settings.json 5:       "Bash(rm -rf:*)",
 + f /home/.claude/settings.json 6:       "mcp__gerrit__submit_change"
 + f /home/.claude/settings.json 7:     ]
@@ -806,7 +1138,7 @@ kit：完成。打  kit list  看有哪些
 + f /home/.claude/settings.json 15:         "hooks": [
 + f /home/.claude/settings.json 16:           {
 + f /home/.claude/settings.json 17:             "type": "command",
-+ f /home/.claude/settings.json 18:             "command": "powershell -NoProfile -ExecutionPolicy Bypass -File \x5C"@KIT@/windows/kit.ps1\x5C" sync --hook",
++ f /home/.claude/settings.json 18:             "command": "@KIT@/kit.cmd sync --hook",
 + f /home/.claude/settings.json 19:             "timeout": 10
 + f /home/.claude/settings.json 20:           }
 + f /home/.claude/settings.json 21:         ]
@@ -817,7 +1149,7 @@ kit：完成。打  kit list  看有哪些
 + f /home/.claude/settings.json 26:         "hooks": [
 + f /home/.claude/settings.json 27:           {
 + f /home/.claude/settings.json 28:             "type": "command",
-+ f /home/.claude/settings.json 29:             "command": "powershell -NoProfile -ExecutionPolicy Bypass -File \x5C"@KIT@/windows/kit.ps1\x5C" handoff-hook",
++ f /home/.claude/settings.json 29:             "command": "@KIT@/kit.cmd handoff-hook",
 + f /home/.claude/settings.json 30:             "timeout": 5
 + f /home/.claude/settings.json 31:           }
 + f /home/.claude/settings.json 32:         ]
@@ -828,7 +1160,7 @@ kit：完成。打  kit list  看有哪些
 + f /home/.claude/settings.json 37:         "hooks": [
 + f /home/.claude/settings.json 38:           {
 + f /home/.claude/settings.json 39:             "type": "command",
-+ f /home/.claude/settings.json 40:             "command": "powershell -NoProfile -ExecutionPolicy Bypass -File \x5C"@KIT@/windows/kit.ps1\x5C" task stopcheck --hook",
++ f /home/.claude/settings.json 40:             "command": "@KIT@/kit.cmd task stopcheck --hook",
 + f /home/.claude/settings.json 41:             "timeout": 10
 + f /home/.claude/settings.json 42:           }
 + f /home/.claude/settings.json 43:         ]
@@ -840,7 +1172,7 @@ kit：完成。打  kit list  看有哪些
 + f /home/.claude/settings.json 49:         "hooks": [
 + f /home/.claude/settings.json 50:           {
 + f /home/.claude/settings.json 51:             "type": "command",
-+ f /home/.claude/settings.json 52:             "command": "powershell -NoProfile -ExecutionPolicy Bypass -File \x5C"@KIT@/windows/kit.ps1\x5C" task sendcheck --hook",
++ f /home/.claude/settings.json 52:             "command": "@KIT@/kit.cmd task sendcheck --hook",
 + f /home/.claude/settings.json 53:             "timeout": 10
 + f /home/.claude/settings.json 54:           }
 + f /home/.claude/settings.json 55:         ]
@@ -851,7 +1183,7 @@ kit：完成。打  kit list  看有哪些
 + f /home/.claude/settings.json 60:         "hooks": [
 + f /home/.claude/settings.json 61:           {
 + f /home/.claude/settings.json 62:             "type": "command",
-+ f /home/.claude/settings.json 63:             "command": "powershell -NoProfile -ExecutionPolicy Bypass -File \x5C"@KIT@/windows/kit.ps1\x5C" subagent-hook",
++ f /home/.claude/settings.json 63:             "command": "@KIT@/kit.cmd subagent-hook",
 + f /home/.claude/settings.json 64:             "timeout": 10
 + f /home/.claude/settings.json 65:           }
 + f /home/.claude/settings.json 66:         ]
@@ -860,7 +1192,7 @@ kit：完成。打  kit list  看有哪些
 + f /home/.claude/settings.json 69:   },
 + f /home/.claude/settings.json 70:   "statusLine": {
 + f /home/.claude/settings.json 71:     "type": "command",
-+ f /home/.claude/settings.json 72:     "command": "powershell -NoProfile -ExecutionPolicy Bypass -File \x5C"@KIT@/windows/kit.ps1\x5C" statusline",
++ f /home/.claude/settings.json 72:     "command": "@KIT@/kit.cmd statusline",
 + f /home/.claude/settings.json 73:     "padding": 0
 + f /home/.claude/settings.json 74:   }
 + f /home/.claude/settings.json 75: }
@@ -874,6 +1206,7 @@ kit：完成。打  kit list  看有哪些
 + f /home/.claude/settings.json.kit-backup 7:   }
 + f /home/.claude/settings.json.kit-backup 8: }
 + f /home/.claude/settings.json.kit-backup 9: 
+= d /home/.claude/skills
 + d /home/.claude/skills/gerrit-workflow
 + f /home/.claude/skills/gerrit-workflow/LICENSE 1: Apache-2.0
 + f /home/.claude/skills/gerrit-workflow/LICENSE 2: 
@@ -883,6 +1216,17 @@ kit：完成。打  kit list  看有哪些
 + f /home/.claude/skills/gerrit-workflow/SKILL.md 4: ---
 + f /home/.claude/skills/gerrit-workflow/SKILL.md 5: upstream body
 + f /home/.claude/skills/gerrit-workflow/SKILL.md 6: 
+= d /home/.claude/skills/my-own
+= f /home/.claude/skills/my-own/SKILL.md 1: my own skill
+= f /home/.claude/skills/my-own/SKILL.md 2: 
+= f /home/.claude.json 1: {
+= f /home/.claude.json 2:   "numStartups": 5,
+= f /home/.claude.json 3:   "projects": {
+= f /home/.claude.json 4:     "/x": {
+= f /home/.claude.json 5:       "note": "中文 \x5C"q\x5C" <a&b>"
+= f /home/.claude.json 6:     }
+= f /home/.claude.json 7:   }
+= f /home/.claude.json 8: }
 + d /home/.config
 + d /home/.config/agentkit
 + f /home/.config/agentkit/blocked.tsv 1: claude	skill	my-own	account	-	@T@\x5Chome\x5C.claude\x5Cskills\x5Cmy-own	@T@\x5Chome\x5C.claude\x5Csettings.json	none
@@ -895,13 +1239,13 @@ kit：完成。打  kit list  看有哪些
 + f /home/.config/agentkit/machine.yaml 6: removed: []    # kit rm; sync will not add these back
 + f /home/.config/agentkit/machine.yaml 7: 
 + f /home/.config/agentkit/state.tsv 1: skill	gerrit-workflow	A4A2590141F4EC96
-+ f /home/.config/agentkit/state.tsv 2: statusline	claude	{"type":"command","command":"powershell -NoProfile -ExecutionPolicy Bypass -File \x5C"@KIT@/windows/kit.ps1\x5C" statusline","padding":0}
++ f /home/.config/agentkit/state.tsv 2: statusline	claude	{"type":"command","command":"@KIT@/kit.cmd statusline","padding":0}
 + f /home/.config/agentkit/state.tsv 3: deny	mcp__gerrit__submit_change	1
-+ f /home/.config/agentkit/state.tsv 4: hook	SessionStart	{"hooks":[{"type":"command","command":"powershell -NoProfile -ExecutionPolicy Bypass -File \x5C"@KIT@/windows/kit.ps1\x5C" sync --hook","timeout":10}]}
-+ f /home/.config/agentkit/state.tsv 5: hook	UserPromptSubmit	{"hooks":[{"type":"command","command":"powershell -NoProfile -ExecutionPolicy Bypass -File \x5C"@KIT@/windows/kit.ps1\x5C" handoff-hook","timeout":5}]}
-+ f /home/.config/agentkit/state.tsv 6: hook	Stop	{"hooks":[{"type":"command","command":"powershell -NoProfile -ExecutionPolicy Bypass -File \x5C"@KIT@/windows/kit.ps1\x5C" task stopcheck --hook","timeout":10}]}
-+ f /home/.config/agentkit/state.tsv 7: hook	PreToolUse	{"matcher":"Bash","hooks":[{"type":"command","command":"powershell -NoProfile -ExecutionPolicy Bypass -File \x5C"@KIT@/windows/kit.ps1\x5C" task sendcheck --hook","timeout":10}]}
-+ f /home/.config/agentkit/state.tsv 8: hook	SubagentStop	{"hooks":[{"type":"command","command":"powershell -NoProfile -ExecutionPolicy Bypass -File \x5C"@KIT@/windows/kit.ps1\x5C" subagent-hook","timeout":10}]}
++ f /home/.config/agentkit/state.tsv 4: hook	SessionStart	{"hooks":[{"type":"command","command":"@KIT@/kit.cmd sync --hook","timeout":10}]}
++ f /home/.config/agentkit/state.tsv 5: hook	UserPromptSubmit	{"hooks":[{"type":"command","command":"@KIT@/kit.cmd handoff-hook","timeout":5}]}
++ f /home/.config/agentkit/state.tsv 6: hook	Stop	{"hooks":[{"type":"command","command":"@KIT@/kit.cmd task stopcheck --hook","timeout":10}]}
++ f /home/.config/agentkit/state.tsv 7: hook	PreToolUse	{"matcher":"Bash","hooks":[{"type":"command","command":"@KIT@/kit.cmd task sendcheck --hook","timeout":10}]}
++ f /home/.config/agentkit/state.tsv 8: hook	SubagentStop	{"hooks":[{"type":"command","command":"@KIT@/kit.cmd subagent-hook","timeout":10}]}
 + f /home/.config/agentkit/state.tsv 9: ver	claude:skill:gerrit-workflow	6631dd84 <T> A4A2590141F4EC96
 + f /home/.config/agentkit/state.tsv 10: ver	claude:rule:security	b03f0fb5 <T> =
 + f /home/.config/agentkit/state.tsv 11: ver	claude:rule:coding-style	39ad4195 <T> =
@@ -974,7 +1318,7 @@ kit: rule:security 是團隊必備，拿不掉
 -- after
 
 
-@@gold same: rm skill 5224
+@@gold same: rm skill 4384
 rc 0
 -- out
   removed skill gerrit-workflow ← @T@\x5Chome\x5C.claude\x5Cskills
@@ -994,13 +1338,13 @@ rc 0
 - f /home/.config/agentkit/machine.yaml 5: added: [rule:coding-style, skill:gerrit-workflow]
 - f /home/.config/agentkit/machine.yaml 6: removed: []    # kit rm; sync will not add these back
 - f /home/.config/agentkit/state.tsv 1: skill	gerrit-workflow	A4A2590141F4EC96
-- f /home/.config/agentkit/state.tsv 2: statusline	claude	{"type":"command","command":"powershell -NoProfile -ExecutionPolicy Bypass -File \x5C"@KIT@/windows/kit.ps1\x5C" statusline","padding":0}
+- f /home/.config/agentkit/state.tsv 2: statusline	claude	{"type":"command","command":"@KIT@/kit.cmd statusline","padding":0}
 - f /home/.config/agentkit/state.tsv 3: deny	mcp__gerrit__submit_change	1
-- f /home/.config/agentkit/state.tsv 4: hook	SessionStart	{"hooks":[{"type":"command","command":"powershell -NoProfile -ExecutionPolicy Bypass -File \x5C"@KIT@/windows/kit.ps1\x5C" sync --hook","timeout":10}]}
-- f /home/.config/agentkit/state.tsv 5: hook	UserPromptSubmit	{"hooks":[{"type":"command","command":"powershell -NoProfile -ExecutionPolicy Bypass -File \x5C"@KIT@/windows/kit.ps1\x5C" handoff-hook","timeout":5}]}
-- f /home/.config/agentkit/state.tsv 6: hook	Stop	{"hooks":[{"type":"command","command":"powershell -NoProfile -ExecutionPolicy Bypass -File \x5C"@KIT@/windows/kit.ps1\x5C" task stopcheck --hook","timeout":10}]}
-- f /home/.config/agentkit/state.tsv 7: hook	PreToolUse	{"matcher":"Bash","hooks":[{"type":"command","command":"powershell -NoProfile -ExecutionPolicy Bypass -File \x5C"@KIT@/windows/kit.ps1\x5C" task sendcheck --hook","timeout":10}]}
-- f /home/.config/agentkit/state.tsv 8: hook	SubagentStop	{"hooks":[{"type":"command","command":"powershell -NoProfile -ExecutionPolicy Bypass -File \x5C"@KIT@/windows/kit.ps1\x5C" subagent-hook","timeout":10}]}
+- f /home/.config/agentkit/state.tsv 4: hook	SessionStart	{"hooks":[{"type":"command","command":"@KIT@/kit.cmd sync --hook","timeout":10}]}
+- f /home/.config/agentkit/state.tsv 5: hook	UserPromptSubmit	{"hooks":[{"type":"command","command":"@KIT@/kit.cmd handoff-hook","timeout":5}]}
+- f /home/.config/agentkit/state.tsv 6: hook	Stop	{"hooks":[{"type":"command","command":"@KIT@/kit.cmd task stopcheck --hook","timeout":10}]}
+- f /home/.config/agentkit/state.tsv 7: hook	PreToolUse	{"matcher":"Bash","hooks":[{"type":"command","command":"@KIT@/kit.cmd task sendcheck --hook","timeout":10}]}
+- f /home/.config/agentkit/state.tsv 8: hook	SubagentStop	{"hooks":[{"type":"command","command":"@KIT@/kit.cmd subagent-hook","timeout":10}]}
 - f /home/.config/agentkit/state.tsv 9: ver	claude:skill:gerrit-workflow	6631dd84 <T> A4A2590141F4EC96
 - f /home/.config/agentkit/state.tsv 10: ver	claude:rule:security	b03f0fb5 <T> =
 - f /home/.config/agentkit/state.tsv 11: ver	claude:rule:coding-style	39ad4195 <T> =
@@ -1014,13 +1358,13 @@ rc 0
 - f /home/.config/agentkit/state.tsv 19: 
 + f /home/.config/agentkit/machine.yaml 5: added: [rule:coding-style]
 + f /home/.config/agentkit/machine.yaml 6: removed: [skill:gerrit-workflow]    # kit rm; sync will not add these back
-+ f /home/.config/agentkit/state.tsv 1: statusline	claude	{"type":"command","command":"powershell -NoProfile -ExecutionPolicy Bypass -File \x5C"@KIT@/windows/kit.ps1\x5C" statusline","padding":0}
++ f /home/.config/agentkit/state.tsv 1: statusline	claude	{"type":"command","command":"@KIT@/kit.cmd statusline","padding":0}
 + f /home/.config/agentkit/state.tsv 2: deny	mcp__gerrit__submit_change	1
-+ f /home/.config/agentkit/state.tsv 3: hook	SessionStart	{"hooks":[{"type":"command","command":"powershell -NoProfile -ExecutionPolicy Bypass -File \x5C"@KIT@/windows/kit.ps1\x5C" sync --hook","timeout":10}]}
-+ f /home/.config/agentkit/state.tsv 4: hook	UserPromptSubmit	{"hooks":[{"type":"command","command":"powershell -NoProfile -ExecutionPolicy Bypass -File \x5C"@KIT@/windows/kit.ps1\x5C" handoff-hook","timeout":5}]}
-+ f /home/.config/agentkit/state.tsv 5: hook	Stop	{"hooks":[{"type":"command","command":"powershell -NoProfile -ExecutionPolicy Bypass -File \x5C"@KIT@/windows/kit.ps1\x5C" task stopcheck --hook","timeout":10}]}
-+ f /home/.config/agentkit/state.tsv 6: hook	PreToolUse	{"matcher":"Bash","hooks":[{"type":"command","command":"powershell -NoProfile -ExecutionPolicy Bypass -File \x5C"@KIT@/windows/kit.ps1\x5C" task sendcheck --hook","timeout":10}]}
-+ f /home/.config/agentkit/state.tsv 7: hook	SubagentStop	{"hooks":[{"type":"command","command":"powershell -NoProfile -ExecutionPolicy Bypass -File \x5C"@KIT@/windows/kit.ps1\x5C" subagent-hook","timeout":10}]}
++ f /home/.config/agentkit/state.tsv 3: hook	SessionStart	{"hooks":[{"type":"command","command":"@KIT@/kit.cmd sync --hook","timeout":10}]}
++ f /home/.config/agentkit/state.tsv 4: hook	UserPromptSubmit	{"hooks":[{"type":"command","command":"@KIT@/kit.cmd handoff-hook","timeout":5}]}
++ f /home/.config/agentkit/state.tsv 5: hook	Stop	{"hooks":[{"type":"command","command":"@KIT@/kit.cmd task stopcheck --hook","timeout":10}]}
++ f /home/.config/agentkit/state.tsv 6: hook	PreToolUse	{"matcher":"Bash","hooks":[{"type":"command","command":"@KIT@/kit.cmd task sendcheck --hook","timeout":10}]}
++ f /home/.config/agentkit/state.tsv 7: hook	SubagentStop	{"hooks":[{"type":"command","command":"@KIT@/kit.cmd subagent-hook","timeout":10}]}
 + f /home/.config/agentkit/state.tsv 8: seen	rule:coding-style	1
 + f /home/.config/agentkit/state.tsv 9: seen	rule:gerrit-flow	1
 + f /home/.config/agentkit/state.tsv 10: seen	rule:security	1
@@ -1033,7 +1377,7 @@ rc 0
 + f /home/.config/agentkit/state.tsv 17: 
 
 
-@@gold same: sync 1471
+@@gold same: sync 9758
 rc 0
 -- out
 
@@ -1050,6 +1394,140 @@ rc 0
 - f /home/.config/agentkit/state.tsv 16: seen	mcp:gerrit	1
 - f /home/.config/agentkit/state.tsv 17: seen	agent:gerrit	1
 - f /home/.config/agentkit/state.tsv 18: seen	skill:gerrit-workflow	1
+= d /home/.claude
+= f /home/.claude/CLAUDE.md 1: # My notes
+= f /home/.claude/CLAUDE.md 2: Be brief.
+= f /home/.claude/CLAUDE.md 3: 
+= f /home/.claude/CLAUDE.md 4: <!-- agentkit:begin (managed by kit, do not edit) -->
+= f /home/.claude/CLAUDE.md 5: @@T@/home/.config/agentkit/store/rules/security.md
+= f /home/.claude/CLAUDE.md 6: @@T@/home/.config/agentkit/store/rules/coding-style.md
+= f /home/.claude/CLAUDE.md 7: <!-- agentkit:end -->
+= f /home/.claude/CLAUDE.md 8: 
+= f /home/.claude/settings.json 1: {
+= f /home/.claude/settings.json 2:   "model": "opus",
+= f /home/.claude/settings.json 3:   "permissions": {
+= f /home/.claude/settings.json 4:     "deny": [
+= f /home/.claude/settings.json 5:       "Bash(rm -rf:*)",
+= f /home/.claude/settings.json 6:       "mcp__gerrit__submit_change"
+= f /home/.claude/settings.json 7:     ]
+= f /home/.claude/settings.json 8:   },
+= f /home/.claude/settings.json 9:   "skillOverrides": {
+= f /home/.claude/settings.json 10:     "my-own": "off"
+= f /home/.claude/settings.json 11:   },
+= f /home/.claude/settings.json 12:   "hooks": {
+= f /home/.claude/settings.json 13:     "SessionStart": [
+= f /home/.claude/settings.json 14:       {
+= f /home/.claude/settings.json 15:         "hooks": [
+= f /home/.claude/settings.json 16:           {
+= f /home/.claude/settings.json 17:             "type": "command",
+= f /home/.claude/settings.json 18:             "command": "@KIT@/kit.cmd sync --hook",
+= f /home/.claude/settings.json 19:             "timeout": 10
+= f /home/.claude/settings.json 20:           }
+= f /home/.claude/settings.json 21:         ]
+= f /home/.claude/settings.json 22:       }
+= f /home/.claude/settings.json 23:     ],
+= f /home/.claude/settings.json 24:     "UserPromptSubmit": [
+= f /home/.claude/settings.json 25:       {
+= f /home/.claude/settings.json 26:         "hooks": [
+= f /home/.claude/settings.json 27:           {
+= f /home/.claude/settings.json 28:             "type": "command",
+= f /home/.claude/settings.json 29:             "command": "@KIT@/kit.cmd handoff-hook",
+= f /home/.claude/settings.json 30:             "timeout": 5
+= f /home/.claude/settings.json 31:           }
+= f /home/.claude/settings.json 32:         ]
+= f /home/.claude/settings.json 33:       }
+= f /home/.claude/settings.json 34:     ],
+= f /home/.claude/settings.json 35:     "Stop": [
+= f /home/.claude/settings.json 36:       {
+= f /home/.claude/settings.json 37:         "hooks": [
+= f /home/.claude/settings.json 38:           {
+= f /home/.claude/settings.json 39:             "type": "command",
+= f /home/.claude/settings.json 40:             "command": "@KIT@/kit.cmd task stopcheck --hook",
+= f /home/.claude/settings.json 41:             "timeout": 10
+= f /home/.claude/settings.json 42:           }
+= f /home/.claude/settings.json 43:         ]
+= f /home/.claude/settings.json 44:       }
+= f /home/.claude/settings.json 45:     ],
+= f /home/.claude/settings.json 46:     "PreToolUse": [
+= f /home/.claude/settings.json 47:       {
+= f /home/.claude/settings.json 48:         "matcher": "Bash",
+= f /home/.claude/settings.json 49:         "hooks": [
+= f /home/.claude/settings.json 50:           {
+= f /home/.claude/settings.json 51:             "type": "command",
+= f /home/.claude/settings.json 52:             "command": "@KIT@/kit.cmd task sendcheck --hook",
+= f /home/.claude/settings.json 53:             "timeout": 10
+= f /home/.claude/settings.json 54:           }
+= f /home/.claude/settings.json 55:         ]
+= f /home/.claude/settings.json 56:       }
+= f /home/.claude/settings.json 57:     ],
+= f /home/.claude/settings.json 58:     "SubagentStop": [
+= f /home/.claude/settings.json 59:       {
+= f /home/.claude/settings.json 60:         "hooks": [
+= f /home/.claude/settings.json 61:           {
+= f /home/.claude/settings.json 62:             "type": "command",
+= f /home/.claude/settings.json 63:             "command": "@KIT@/kit.cmd subagent-hook",
+= f /home/.claude/settings.json 64:             "timeout": 10
+= f /home/.claude/settings.json 65:           }
+= f /home/.claude/settings.json 66:         ]
+= f /home/.claude/settings.json 67:       }
+= f /home/.claude/settings.json 68:     ]
+= f /home/.claude/settings.json 69:   },
+= f /home/.claude/settings.json 70:   "statusLine": {
+= f /home/.claude/settings.json 71:     "type": "command",
+= f /home/.claude/settings.json 72:     "command": "@KIT@/kit.cmd statusline",
+= f /home/.claude/settings.json 73:     "padding": 0
+= f /home/.claude/settings.json 74:   }
+= f /home/.claude/settings.json 75: }
+= f /home/.claude/settings.json 76: 
+= f /home/.claude/settings.json.kit-backup 1: {
+= f /home/.claude/settings.json.kit-backup 2:   "model": "opus",
+= f /home/.claude/settings.json.kit-backup 3:   "permissions": {
+= f /home/.claude/settings.json.kit-backup 4:     "deny": [
+= f /home/.claude/settings.json.kit-backup 5:       "Bash(rm -rf:*)"
+= f /home/.claude/settings.json.kit-backup 6:     ]
+= f /home/.claude/settings.json.kit-backup 7:   }
+= f /home/.claude/settings.json.kit-backup 8: }
+= f /home/.claude/settings.json.kit-backup 9: 
+= d /home/.claude/skills
+= d /home/.claude/skills/gerrit-workflow
+= f /home/.claude/skills/gerrit-workflow/LICENSE 1: Apache-2.0
+= f /home/.claude/skills/gerrit-workflow/LICENSE 2: 
+= f /home/.claude/skills/gerrit-workflow/SKILL.md 1: ---
+= f /home/.claude/skills/gerrit-workflow/SKILL.md 2: name: gerrit-workflow
+= f /home/.claude/skills/gerrit-workflow/SKILL.md 3: description: upstream
+= f /home/.claude/skills/gerrit-workflow/SKILL.md 4: ---
+= f /home/.claude/skills/gerrit-workflow/SKILL.md 5: upstream body
+= f /home/.claude/skills/gerrit-workflow/SKILL.md 6: 
+= d /home/.claude/skills/my-own
+= f /home/.claude/skills/my-own/SKILL.md 1: my own skill
+= f /home/.claude/skills/my-own/SKILL.md 2: 
+= f /home/.claude.json 1: {
+= f /home/.claude.json 2:   "numStartups": 5,
+= f /home/.claude.json 3:   "projects": {
+= f /home/.claude.json 4:     "/x": {
+= f /home/.claude.json 5:       "note": "中文 \x5C"q\x5C" <a&b>"
+= f /home/.claude.json 6:     }
+= f /home/.claude.json 7:   }
+= f /home/.claude.json 8: }
+= d /home/.config
+= d /home/.config/agentkit
+= f /home/.config/agentkit/blocked.tsv 1: claude	skill	my-own	account	-	@T@\x5Chome\x5C.claude\x5Cskills\x5Cmy-own	@T@\x5Chome\x5C.claude\x5Csettings.json	none
+= f /home/.config/agentkit/blocked.tsv 2: 
+= f /home/.config/agentkit/machine.yaml 1: # written by kit - use kit add / kit rm instead of editing
+= f /home/.config/agentkit/machine.yaml 2: sources:            # earlier sources win when names repeat
+= f /home/.config/agentkit/machine.yaml 3:   - @T@\x5Cteam
+= f /home/.config/agentkit/machine.yaml 4:   - @T@\x5Cthird-party
+= f /home/.config/agentkit/machine.yaml 5: added: [rule:coding-style, skill:gerrit-workflow]
+= f /home/.config/agentkit/machine.yaml 6: removed: []    # kit rm; sync will not add these back
+= f /home/.config/agentkit/machine.yaml 7: 
+= f /home/.config/agentkit/state.tsv 1: skill	gerrit-workflow	A4A2590141F4EC96
+= f /home/.config/agentkit/state.tsv 2: statusline	claude	{"type":"command","command":"@KIT@/kit.cmd statusline","padding":0}
+= f /home/.config/agentkit/state.tsv 3: deny	mcp__gerrit__submit_change	1
+= f /home/.config/agentkit/state.tsv 4: hook	SessionStart	{"hooks":[{"type":"command","command":"@KIT@/kit.cmd sync --hook","timeout":10}]}
+= f /home/.config/agentkit/state.tsv 5: hook	UserPromptSubmit	{"hooks":[{"type":"command","command":"@KIT@/kit.cmd handoff-hook","timeout":5}]}
+= f /home/.config/agentkit/state.tsv 6: hook	Stop	{"hooks":[{"type":"command","command":"@KIT@/kit.cmd task stopcheck --hook","timeout":10}]}
+= f /home/.config/agentkit/state.tsv 7: hook	PreToolUse	{"matcher":"Bash","hooks":[{"type":"command","command":"@KIT@/kit.cmd task sendcheck --hook","timeout":10}]}
+= f /home/.config/agentkit/state.tsv 8: hook	SubagentStop	{"hooks":[{"type":"command","command":"@KIT@/kit.cmd subagent-hook","timeout":10}]}
 + f /home/.config/agentkit/state.tsv 9: seen	rule:coding-style	1
 + f /home/.config/agentkit/state.tsv 10: seen	rule:gerrit-flow	1
 + f /home/.config/agentkit/state.tsv 11: seen	rule:security	1
@@ -1060,6 +1538,13 @@ rc 0
 + f /home/.config/agentkit/state.tsv 16: ver	claude:skill:gerrit-workflow	6631dd84 <T> A4A2590141F4EC96
 + f /home/.config/agentkit/state.tsv 17: ver	claude:rule:security	b03f0fb5 <T> =
 + f /home/.config/agentkit/state.tsv 18: ver	claude:rule:coding-style	39ad4195 <T> =
+= f /home/.config/agentkit/state.tsv 19: 
+= d /home/.config/agentkit/store
+= d /home/.config/agentkit/store/rules
+= f /home/.config/agentkit/store/rules/coding-style.md 1: Use 4 spaces.
+= f /home/.config/agentkit/store/rules/coding-style.md 2: 
+= f /home/.config/agentkit/store/rules/security.md 1: Never paste secrets.
+= f /home/.config/agentkit/store/rules/security.md 2: 
 
 
 @@gold same: sync --dry-run 270
@@ -1074,7 +1559,7 @@ kit sync 會這樣改 skill（只看 skill；rule、MCP 等照常更新）：
 -- after
 
 
-@@gold same: sync --force: a hand edit backed up 5607
+@@gold same: sync --force: a hand edit backed up 4767
 rc 0
 -- out
   你改過的 skill gerrit-workflow 備份在 @T@\x5Chome\x5C.config\x5Cagentkit\x5Cbackups\x5Cskills\x5Cgerrit-workflow-<DAY>
@@ -1086,13 +1571,13 @@ rc 0
 - f /home/.claude/skills/gerrit-workflow/SKILL.md 6: my change
 - f /home/.claude/skills/gerrit-workflow/SKILL.md 7: 
 - f /home/.config/agentkit/state.tsv 1: skill	gerrit-workflow	A4A2590141F4EC96
-- f /home/.config/agentkit/state.tsv 2: statusline	claude	{"type":"command","command":"powershell -NoProfile -ExecutionPolicy Bypass -File \x5C"@KIT@/windows/kit.ps1\x5C" statusline","padding":0}
+- f /home/.config/agentkit/state.tsv 2: statusline	claude	{"type":"command","command":"@KIT@/kit.cmd statusline","padding":0}
 - f /home/.config/agentkit/state.tsv 3: deny	mcp__gerrit__submit_change	1
-- f /home/.config/agentkit/state.tsv 4: hook	SessionStart	{"hooks":[{"type":"command","command":"powershell -NoProfile -ExecutionPolicy Bypass -File \x5C"@KIT@/windows/kit.ps1\x5C" sync --hook","timeout":10}]}
-- f /home/.config/agentkit/state.tsv 5: hook	UserPromptSubmit	{"hooks":[{"type":"command","command":"powershell -NoProfile -ExecutionPolicy Bypass -File \x5C"@KIT@/windows/kit.ps1\x5C" handoff-hook","timeout":5}]}
-- f /home/.config/agentkit/state.tsv 6: hook	Stop	{"hooks":[{"type":"command","command":"powershell -NoProfile -ExecutionPolicy Bypass -File \x5C"@KIT@/windows/kit.ps1\x5C" task stopcheck --hook","timeout":10}]}
-- f /home/.config/agentkit/state.tsv 7: hook	PreToolUse	{"matcher":"Bash","hooks":[{"type":"command","command":"powershell -NoProfile -ExecutionPolicy Bypass -File \x5C"@KIT@/windows/kit.ps1\x5C" task sendcheck --hook","timeout":10}]}
-- f /home/.config/agentkit/state.tsv 8: hook	SubagentStop	{"hooks":[{"type":"command","command":"powershell -NoProfile -ExecutionPolicy Bypass -File \x5C"@KIT@/windows/kit.ps1\x5C" subagent-hook","timeout":10}]}
+- f /home/.config/agentkit/state.tsv 4: hook	SessionStart	{"hooks":[{"type":"command","command":"@KIT@/kit.cmd sync --hook","timeout":10}]}
+- f /home/.config/agentkit/state.tsv 5: hook	UserPromptSubmit	{"hooks":[{"type":"command","command":"@KIT@/kit.cmd handoff-hook","timeout":5}]}
+- f /home/.config/agentkit/state.tsv 6: hook	Stop	{"hooks":[{"type":"command","command":"@KIT@/kit.cmd task stopcheck --hook","timeout":10}]}
+- f /home/.config/agentkit/state.tsv 7: hook	PreToolUse	{"matcher":"Bash","hooks":[{"type":"command","command":"@KIT@/kit.cmd task sendcheck --hook","timeout":10}]}
+- f /home/.config/agentkit/state.tsv 8: hook	SubagentStop	{"hooks":[{"type":"command","command":"@KIT@/kit.cmd subagent-hook","timeout":10}]}
 - f /home/.config/agentkit/state.tsv 9: ver	claude:skill:gerrit-workflow	6631dd84 <T> A4A2590141F4EC96
 - f /home/.config/agentkit/state.tsv 10: ver	claude:rule:security	b03f0fb5 <T> =
 - f /home/.config/agentkit/state.tsv 11: ver	claude:rule:coding-style	39ad4195 <T> =
@@ -1116,13 +1601,13 @@ rc 0
 + f /home/.config/agentkit/backups/skills/gerrit-workflow-<DAY>/SKILL.md 5: upstream body
 + f /home/.config/agentkit/backups/skills/gerrit-workflow-<DAY>/SKILL.md 6: my change
 + f /home/.config/agentkit/backups/skills/gerrit-workflow-<DAY>/SKILL.md 7: 
-+ f /home/.config/agentkit/state.tsv 1: statusline	claude	{"type":"command","command":"powershell -NoProfile -ExecutionPolicy Bypass -File \x5C"@KIT@/windows/kit.ps1\x5C" statusline","padding":0}
++ f /home/.config/agentkit/state.tsv 1: statusline	claude	{"type":"command","command":"@KIT@/kit.cmd statusline","padding":0}
 + f /home/.config/agentkit/state.tsv 2: deny	mcp__gerrit__submit_change	1
-+ f /home/.config/agentkit/state.tsv 3: hook	SessionStart	{"hooks":[{"type":"command","command":"powershell -NoProfile -ExecutionPolicy Bypass -File \x5C"@KIT@/windows/kit.ps1\x5C" sync --hook","timeout":10}]}
-+ f /home/.config/agentkit/state.tsv 4: hook	UserPromptSubmit	{"hooks":[{"type":"command","command":"powershell -NoProfile -ExecutionPolicy Bypass -File \x5C"@KIT@/windows/kit.ps1\x5C" handoff-hook","timeout":5}]}
-+ f /home/.config/agentkit/state.tsv 5: hook	Stop	{"hooks":[{"type":"command","command":"powershell -NoProfile -ExecutionPolicy Bypass -File \x5C"@KIT@/windows/kit.ps1\x5C" task stopcheck --hook","timeout":10}]}
-+ f /home/.config/agentkit/state.tsv 6: hook	PreToolUse	{"matcher":"Bash","hooks":[{"type":"command","command":"powershell -NoProfile -ExecutionPolicy Bypass -File \x5C"@KIT@/windows/kit.ps1\x5C" task sendcheck --hook","timeout":10}]}
-+ f /home/.config/agentkit/state.tsv 7: hook	SubagentStop	{"hooks":[{"type":"command","command":"powershell -NoProfile -ExecutionPolicy Bypass -File \x5C"@KIT@/windows/kit.ps1\x5C" subagent-hook","timeout":10}]}
++ f /home/.config/agentkit/state.tsv 3: hook	SessionStart	{"hooks":[{"type":"command","command":"@KIT@/kit.cmd sync --hook","timeout":10}]}
++ f /home/.config/agentkit/state.tsv 4: hook	UserPromptSubmit	{"hooks":[{"type":"command","command":"@KIT@/kit.cmd handoff-hook","timeout":5}]}
++ f /home/.config/agentkit/state.tsv 5: hook	Stop	{"hooks":[{"type":"command","command":"@KIT@/kit.cmd task stopcheck --hook","timeout":10}]}
++ f /home/.config/agentkit/state.tsv 6: hook	PreToolUse	{"matcher":"Bash","hooks":[{"type":"command","command":"@KIT@/kit.cmd task sendcheck --hook","timeout":10}]}
++ f /home/.config/agentkit/state.tsv 7: hook	SubagentStop	{"hooks":[{"type":"command","command":"@KIT@/kit.cmd subagent-hook","timeout":10}]}
 + f /home/.config/agentkit/state.tsv 8: seen	rule:coding-style	1
 + f /home/.config/agentkit/state.tsv 9: seen	rule:gerrit-flow	1
 + f /home/.config/agentkit/state.tsv 10: seen	rule:security	1

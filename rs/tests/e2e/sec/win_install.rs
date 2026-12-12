@@ -225,7 +225,7 @@ mod win {
             let b = bash(t, "export PATH=$(cygpath -u $1):$PATH; kit codex-guard");
             t.unenv("KIT_CODEX_DENY");
             for o in [Some(a), b].iter().flatten() {
-                let said = json(o.text(), "hookSpecificOutput.permissionDecision") == "deny" && json(o.text(), "hookSpecificOutput.permissionDecisionReason").contains("install.ps1");
+                let said = json(o.text(), "hookSpecificOutput.permissionDecision") == "deny" && json(o.text(), "hookSpecificOutput.permissionDecisionReason").contains("kit version");
                 if o.rc != 0 || said != deny || !deny && !o.text().is_empty() {
                     bad += &format!(" [{n}] {} {}", o.rc, o.text());
                 }
