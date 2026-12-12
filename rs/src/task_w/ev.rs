@@ -5,7 +5,7 @@
 
 use super::*;
 
-const USE: &str = "用法：kit event ci|scratch|pr|deploy|review|ask|on|act <鍵> <結果> [--note \"說明\"] [--task 編號] [--channel 頻道] [--pr 號碼] [--covers sha,sha] [--action 行動,行動] [--into sha] [--json]";
+const USE: &str = "用法：kit event ci|scratch|pr|deploy|review|ask|on|act <鍵> <結果> [--note \"說明\"] [--task 編號] [--channel 頻道] [--pr 號碼] [--covers sha,sha] [--action 行動,行動] [--into sha] [--repo 名字] [--json]";
 /// the action kit gives the supervisor on a card it opened for a red
 const EVENT_AUTO_ACT: &str = "看誰該修、派下去（CI 紅沒人在等）";
 
@@ -428,13 +428,13 @@ impl<'a> Run<'a> {
         Ok(())
     }
 
-    /// kit event KIND KEY RESULT [--note …] [--task N] [--channel C] [--pr N] [--covers SHA,…] [--action K,…] [--into SHA] [--json]:
+    /// kit event KIND KEY RESULT [--note …] [--task N] [--channel C] [--pr N] [--covers SHA,…] [--action K,…] [--into SHA] [--repo R] [--json]:
     /// a line in events.tsv, then each open action waiting for it met (or progress) and woken; none: said where it belongs
     pub(super) fn event_cmd(&mut self, a: &[B], o: &Opt) -> R<()> {
         let u = || die::<()>("usage", USE.into());
         let json = self.json;
         let (mut kd, mut ky, mut rs, mut note, mut tk, mut ec, mut pn, mut cv, mut ac, mut iv) = (B::new(), B::new(), B::new(), B::new(), B::new(), B::new(), B::new(), B::new(), B::new(), B::new());
-        let (mut nx, mut np) = ("", 0);
+        let (mut nx, mut np, mut rp) = ("", 0, B::new());
         for x in a {
             if !nx.is_empty() {
                 let v = x.clone();
@@ -445,6 +445,7 @@ impl<'a> Run<'a> {
                     "pr" => pn = v,
                     "covers" => cv = v,
                     "action" => ac = v,
+                    "repo" => rp = v,
                     _ => iv = v,
                 }
                 nx = "";
@@ -459,6 +460,7 @@ impl<'a> Run<'a> {
                 b"--covers" => nx = "covers",
                 b"--action" => nx = "action",
                 b"--into" => nx = "into",
+                b"--repo" => nx = "repo",
                 _ if x.first() == Some(&b'-') => return u(),
                 _ => {
                     match np {
@@ -516,6 +518,15 @@ impl<'a> Run<'a> {
         }
         if !ec.is_empty() && !valid_name(&ec) {
             return die("usage", bb!("頻道名稱只能有小寫英文字母、數字、-：", ec));
+        }
+        // --repo R: the commit's repo, who waits for ci:next@R woken too (#152 action 54)
+        let mut nk = B::new();
+        if !rp.is_empty() {
+            if kd != b"ci" || wkey.starts_with(b"next@") {
+                return die("usage", "--repo 只給 ci <sha> 事件用".into());
+            }
+            self.wait_key(&bb!("next@", rp))?;
+            nk = std::mem::replace(&mut self.wkey, wkey.clone());
         }
         // --covers: older commits CI did not test alone, in this run (who waits for them: woken by it)
         let (mut cs, mut cw) = (Vec::<B>::new(), B::new());
@@ -648,7 +659,10 @@ impl<'a> Run<'a> {
         for x in &cs {
             out.extend(self.ev_list(b"ci", x));
         }
-        if !cs.is_empty() {
+        if !nk.is_empty() {
+            out.extend(self.ev_list(b"ci", &nk));
+        }
+        if !cs.is_empty() || !nk.is_empty() {
             let mut seen = std::collections::HashSet::new();
             out.retain(|h| seen.insert((h.id.clone(), h.j)));
         }

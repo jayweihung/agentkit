@@ -3957,12 +3957,15 @@ impl<'a> Run<'a> {
     fn wait_spec(&mut self) -> R<()> {
         let mut w = self.wt.clone();
         self.wnext = false;
-        if (w.starts_with(b"ci:") || w.starts_with(b"scratch:")) && w.ends_with(b"@next") {
+        if w.starts_with(b"ci:next@") {
+            // ci:next@<repo>: the next commit pushed to that repo (not pushed yet: no sha), its result (#152 action 54)
+            self.wnext = true;
+        } else if (w.starts_with(b"ci:") || w.starts_with(b"scratch:")) && w.ends_with(b"@next") {
             self.wnext = true;
             w.truncate(w.len() - 5);
         }
         let Some(c) = w.iter().position(|&c| c == b':') else {
-            return die("usage", bb!("--wait 要寫成 種類:鍵（ci:<sha>、pr:<號碼>、deploy:<PR 號碼>、review:<sha>、ask:<名字>、on:<名字>、act:<卡>#<行動>、time:<HH:MM、明天 HH:MM、12/10 15:30>）：", w));
+            return die("usage", bb!("--wait 要寫成 種類:鍵（ci:<sha>、ci:next@<repo>、pr:<號碼>、deploy:<PR 號碼>、review:<sha>、ask:<名字>、on:<名字>、act:<卡>#<行動>、time:<HH:MM、明天 HH:MM、12/10 15:30>）：", w));
         };
         self.wkind = w[..c].to_vec();
         let key = w[c + 1..].to_vec();
@@ -3970,6 +3973,7 @@ impl<'a> Run<'a> {
         let e = self.eta.clone();
         self.weta = if e.is_empty() {
             match self.wkind.as_slice() {
+                b"ci" if self.wkey.starts_with(b"next@") => None, // (not pushed yet: no time it is late by)
                 b"ci" | b"scratch" => Some(40),
                 b"pr" => Some(60),
                 b"review" | b"deploy" => Some(180),
@@ -3989,9 +3993,15 @@ impl<'a> Run<'a> {
     /// wait_key KIND KEY : wkey, the key as kept
     fn wait_key(&mut self, key: &[u8]) -> R<()> {
         let kind = self.wkind.clone();
-        let bad = || die::<()>("usage", bb!("不對的鍵：", kind, ":", key, "（ci、scratch、review：7 到 40 位的 sha，或檔案的整串 sha256（64 位）；pr、deploy：PR 號碼；ask：kit pending 的名字、agent、格子或 <機器>/<格>；on：小寫英文字母、數字、-，最多 40 個字；act：<卡>#<行動>（同一張卡 #<行動>）；time：HH:MM、明天 HH:MM、12/10 15:30、2026-12-10 15:30 或 Unix 秒）"));
+        let bad = || die::<()>("usage", bb!("不對的鍵：", kind, ":", key, "（ci、scratch、review：7 到 40 位的 sha，或檔案的整串 sha256（64 位）；ci 還沒推：next@<repo>（英文字母、數字、. _ -）；pr、deploy：PR 號碼；ask：kit pending 的名字、agent、格子或 <機器>/<格>；on：小寫英文字母、數字、-，最多 40 個字；act：<卡>#<行動>（同一張卡 #<行動>）；time：HH:MM、明天 HH:MM、12/10 15:30、2026-12-10 15:30 或 Unix 秒）"));
         self.wkey = key.to_vec();
         match kind.as_slice() {
+            b"ci" if key.starts_with(b"next@") => {
+                let r = &key[5..];
+                if r.is_empty() || r.len() > 64 || r[0] == b'.' || r.iter().any(|&c| !(c.is_ascii_alphanumeric() || b"._-".contains(&c))) {
+                    return bad();
+                }
+            }
             b"ci" | b"scratch" | b"review" => {
                 if key.is_empty() || !key.iter().all(u8::is_ascii_hexdigit) || key.len() < 7 || (key.len() > 40 && !(kind.as_slice() == b"review" && key.len() == 64)) {
                     return bad();

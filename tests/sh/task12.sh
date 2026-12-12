@@ -132,4 +132,19 @@ check "--agent the owner (jay, <machine>/jay, 站長): refused, kit pending add 
 if [ -n "$PWSH" ]; then eo2=$(eo "$PWSH" -NoProfile -File "$HERE/../windows/kit.ps1")
     check "kit.ps1 --agent the owner, a far tab its machine lacks: the same (#152 action 63)" '[ "$eo2" = "$eo1" ]'; fi
 
+# ---------- #152 action 54 (kit-rs): --wait ci:next@<repo>, not pushed yet: met by the next ci result kit event gives with --repo <repo> ----------
+if [ -n "${KIT_RS:-}" ]; then
+    cn=$( rm -rf "$EA/w" "$EA/conf" "$EA/log"; mkdir -p "$EA/w"; cd "$EA/w"; export AGENTKIT_CONFIG="$EA/conf" PATH="$EA/bin:$PATH"; unset HC_TERMINAL_ID KIT_TAB
+        mt() { awk -F'\t' '$2 == "met"' "$AGENTKIT_CONFIG/notes/tasks/1.tsv" | wc -l | tr -d ' '; }
+        KIT_TAB=t1 "$KIT" task new "推之前" >/dev/null 2>&1; KIT_TAB=t1 "$KIT" task act 1 "等 kit 下一個的結果" --wait ci:next@agentkit >/dev/null 2>&1; echo "set: $?"
+        KIT_TAB=t1 "$KIT" task act 1 "壞的" --wait ci:next@ >/dev/null 2>&1 || echo "empty: refused"
+        KIT_TAB=t1 "$KIT" task act 1 "壞的" --wait "ci:next@a/b" >/dev/null 2>&1 || echo "slash: refused"
+        "$KIT" event ci abcdef1 ok --repo agentkit2 >/dev/null 2>&1; echo "another repo: $(mt)"
+        "$KIT" event ci abcdef1 ok >/dev/null 2>&1; echo "no --repo: $(mt)"
+        "$KIT" event ci abcdef2 running --repo agentkit >/dev/null 2>&1; echo "running: $(mt)"
+        "$KIT" event ci abcdef2 ok --repo agentkit >/dev/null 2>&1; awk -F'\t' '$2 == "met" { print $6 }' "$AGENTKIT_CONFIG/notes/tasks/1.tsv"
+        "$KIT" event pr 5 merged --repo agentkit >/dev/null 2>&1 || echo "pr --repo: refused" )
+    check "--wait ci:next@<repo> (#152 action 54): set with no sha; met only by kit event ci <sha> ok|fail --repo <that repo> (not another repo, not without --repo, not running); --repo only on ci" '[ "$cn" = "$(printf "%s\n" "set: 0" "empty: refused" "slash: refused" "another repo: 0" "no --repo: 0" "running: 0" "1|ok" "pr --repo: refused")" ] || { printf "%s\n" "$cn" >&2; false; }'
+fi
+
 finish

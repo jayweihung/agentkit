@@ -761,7 +761,7 @@ impl Card {
                 && self.wk.get(&j).is_some_and(|w| {
                     let c = w.key.iter().position(|&c| c == b':').unwrap_or(w.key.len());
                     let y = w.key.get(c + 1..).unwrap_or(b"");
-                    w.met.is_none() && &w.key[..c] == kd && if matches!(kd, b"ci" | b"scratch" | b"review") { index(y, key) == 1 || index(key, y) == 1 } else { y == key }
+                    w.met.is_none() && &w.key[..c] == kd && if matches!(kd, b"ci" | b"scratch" | b"review") && !y.starts_with(b"next@") { index(y, key) == 1 || index(key, y) == 1 } else { y == key }
                 })
         })
     }
@@ -1480,7 +1480,7 @@ impl Card {
                 !self.dn.contains_key(&(j as i64))
                     && self.wk.get(&(j as i64)).is_some_and(|w| {
                         let x = wky(&w.key);
-                        w.met.is_none() && wkd(&w.key) == kd && if sha { index(x, key) == 1 || index(key, x) == 1 } else { x == key }
+                        w.met.is_none() && wkd(&w.key) == kd && if sha && !x.starts_with(b"next@") { index(x, key) == 1 || index(key, x) == 1 } else { x == key }
                     })
             })
             .map(|j| {
