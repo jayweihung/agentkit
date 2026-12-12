@@ -20,7 +20,7 @@ check "reinstall removes the panel files kit 0.2 left in its own folder" '[ ! -e
 check "reinstall leaves a panel installed in a screen program alone" '[ "$(cat "$HOME/.config/herdr-app/mods/kit/main.js")" = old ] && [ -f "$HOME/.config/herdr-app/mods/kit/.kit-panel" ]'
 rm -rf "$HOME/.config/herdr-app"
 check "installed kit works" '"$HOME/.local/bin/kit" init "$TEAM" >/dev/null 2>&1 && grep -q agentkit:begin "$HOME/.claude/CLAUDE.md"'
-check "installed kit has the ci template" '"$HOME/.local/bin/kit" ci-template | cmp -s - "$R/templates/gitea-kit-check.yaml"'
+check "installed kit has the ci template (printed by kit-rs, not here: this kit is another commit's)" 'cmp -s "$HOME/.local/share/agentkit/templates/gitea-kit-check.yaml" "$R/templates/gitea-kit-check.yaml"'
 ( cd "$R" && echo 0.1.1 > VERSION && git -c user.name=t -c user.email=t@t commit -qam v2 )
 v1=$(git -C "$U" rev-parse HEAD); UP=$(git -C "$U" rev-parse --abbrev-ref '@{u}')
 out=$("$HOME/.local/bin/kit" self-update 2>&1)
@@ -83,7 +83,9 @@ fi
 sh "$U/unix/install.sh" --quiet --rev nosuch >/dev/null 2>&1; r1=$?; v=$("$HOME/.local/bin/kit" --version)
 git -C "$U" branch -q --unset-upstream; out=$("$HOME/.local/bin/kit" self-update 2>&1)
 check "install.sh --rev not a commit: refused, kit as it was; self-update without an upstream: the clone's HEAD, said so" '[ $r1 -ne 0 ] && printf "%s" "$v" | grep -qxE "kit 0[.]1[.]1 [(][0-9a-f]{7}[)]" && echo "$out" | grep -qF "現在的分支沒有 upstream，裝的是本機的 HEAD" && "$HOME/.local/bin/kit" --version | grep -q "kit 9.9.9" && [ "$(cat "$HOME/.local/share/agentkit/.rev")" = "$(git -C "$U" rev-parse HEAD)" ]'
-"$HOME/.local/bin/kit" uninstall --self >/dev/null 2>&1
+# (uninstall is kit-rs's only, #357: the kit-rs built here, said to be of the commit installed)
+printf '#!/bin/sh\n[ "$1" = --commit ] && exec cat "%s/.local/share/agentkit/.rev"\nexec "%s" "$@"\n' "$HOME" "$KIT_RS" > "$T/kit-rs-any"; chmod +x "$T/kit-rs-any"
+KIT_RS="$T/kit-rs-any" "$HOME/.local/bin/kit" uninstall --self >/dev/null 2>&1
 # a new Mac: zsh, no startup files at all
 H2="$T/home2"; mkdir -p "$H2"
 HOME="$H2" SHELL=/bin/zsh PATH=/usr/bin:/bin sh "$U/unix/install.sh" >/dev/null 2>&1

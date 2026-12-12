@@ -96,7 +96,7 @@ fn numish(w: &[u8]) -> bool {
     let l = l.strip_prefix(b"+").or_else(|| l.strip_prefix(b"-")).unwrap_or(&l);
     l.first().is_some_and(|c| c.is_ascii_digit() || *c == b'.') || l.starts_with(b"inf") || l.starts_with(b"nan")
 }
-/// $(( N + 1 )) of serial's value (empty: 0); None: what bash's $(( )) reads its own way (not digits, 0 then 8 or 9)
+/// the number after serial's value (empty: 0; 0 first: octal, as bash's $(( )) read it); None: no such number
 fn next_serial(s: &[u8]) -> Option<i64> {
     if s.is_empty() {
         return Some(1);
@@ -121,7 +121,6 @@ fn p12(v: &[u8]) -> &[u8] {
 }
 
 pub fn main(a: &[B]) -> i32 {
-    let odd = || crate::task_w::fallback("approve-odd");
     let k = crate::Kit::from_env();
     let st = crate::items::State::from_conf(&k.conf);
     let (mut key, mut yes, mut push, mut args) = (B::new(), false, false, Vec::<B>::new());
@@ -143,12 +142,6 @@ pub fn main(a: &[B]) -> i32 {
             }
         }
     }
-    // what bash does in its own way, found before anything is said or written: cd's CDPATH, a clone's name awk reads its
-    // own way (a backslash for awk -v, one that looks like a number), approved.txt's serial bash's $(( )) reads its own
-    // way, a line's commit past ASCII (printf %.12s), NUL bytes
-    if std::env::var_os("CDPATH").is_some_and(|v| !v.is_empty()) {
-        return odd();
-    }
     let was = st.get(b"sign", b"approvals");
     let (dir, repos): (B, Vec<B>) = if !args.is_empty()
         && (was.is_empty() || bp(&cat(&[&args[0], b"/approved.txt"])).is_file() || crate::check::real_dir(&args[0]).unwrap_or_default() == was)
@@ -163,24 +156,27 @@ pub fn main(a: &[B]) -> i32 {
     let f = cat(&[&dir, b"/approved.txt"]);
     let old = std::fs::read(bp(&f)).unwrap_or_default();
     let names: Vec<Option<B>> = repos.iter().map(|r| cd_pwd(r).map(|p| basename(&p))).collect();
-    if old.contains(&0)
-        || names.iter().flatten().any(|n| n.contains(&b'\\') || numish(n) || n.contains(&0))
-        || repos.iter().any(|r| r.contains(&0) || r.first() == Some(&b'-'))
-        || key.first() == Some(&b'-')
-    {
-        return odd();
+    // what it cannot take: said before anything is written
+    if let Some(x) = repos.iter().chain([&key, &dir]).find(|r| r.first() == Some(&b'-')) {
+        return die(&cat(&["不認得 ".as_bytes(), x, "（資料夾或金鑰的名字以 - 開頭的，寫成 ./-…）".as_bytes()]));
+    }
+    if let Some(n) = names.iter().flatten().find(|n| n.contains(&b'\\') || numish(n)) {
+        return die(&cat(&["資料夾名字 ".as_bytes(), n, " 有反斜線或像數字，核准紀錄裡會認錯；換個名字再簽".as_bytes()]));
+    }
+    if old.contains(&0) {
+        return die(&cat(&[&f, " 裡有 NUL，不是核准紀錄；沒有簽".as_bytes()]));
     }
     let ls: Vec<&[u8]> = crate::sh::lines(&old).collect();
     let serial_v = ls.iter().find_map(|l| { let x = fields(l); (x.first() == Some(&&b"serial:"[..])).then(|| x.get(1).map(|v| v.to_vec()).unwrap_or_default()) }).unwrap_or_default();
-    let Some(serial) = next_serial(&serial_v) else { return odd() };
+    let Some(serial) = next_serial(&serial_v) else { return die(&cat(&[&f, " 的 serial 看不懂：".as_bytes(), &serial_v, "；沒有簽".as_bytes()])) };
     // awk 'NF == 2 && $1 !~ /^#/ && $1 != "serial:"' FILE (each line as it is)
     let mut tmp: Vec<B> = ls.iter().filter(|l| { let x = fields(l); x.len() == 2 && x[0][0] != b'#' && x[0] != b"serial:" }).map(|l| l.to_vec()).collect();
-    if tmp.iter().any(|l| !fields(l)[1].is_ascii()) {
-        return odd();
+    if let Some(l) = tmp.iter().find(|l| !fields(l)[1].is_ascii()) {
+        return die(&cat(&[&f, " 有一行的 commit 看不懂：".as_bytes(), l, "；沒有簽".as_bytes()]));
     }
     let kd = cd_pwd(&dirname(&key));
     if !key.is_empty() && bp(&key).is_file() && kd.is_none() {
-        return odd();
+        return die(&cat(&["進不了金鑰的資料夾：".as_bytes(), &key]));
     }
 
     if dir.is_empty() || repos.is_empty() || key.is_empty() {
@@ -199,7 +195,7 @@ pub fn main(a: &[B]) -> i32 {
         if !git(&[b"-C", r, b"status", b"--porcelain"], true).1.is_empty() {
             return die(&cat(&[r, " 有還沒 commit 的改動".as_bytes()]));
         }
-        let Some(n) = n else { return odd() }; // (a .git there and no cd into it: cd's own words)
+        let Some(n) = n else { return die(&cat(&["進不了資料夾 ".as_bytes(), r])) };
         let sha = git(&[b"-C", r, b"rev-parse", b"HEAD"], true).1;
         let prev = tmp.iter().find_map(|l| { let x = fields(l); (x.first() == Some(&n.as_slice())).then(|| x.get(1).map(|v| v.to_vec()).unwrap_or_default()) }).unwrap_or_default();
         let pv: B = if prev.is_empty() { "第一次".as_bytes().to_vec() } else { p12(&prev).to_vec() };

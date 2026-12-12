@@ -5,9 +5,8 @@
 //! rules, hooks, statusLine and compact in ~/.claude/settings.json, omp's compact, Codex's hooks.json and omp's hook module;
 //! then state.tsv, machine.yaml and kit's other files (--self: kit itself too). A file it could not change (a begin marker
 //! without its end): the rest done, said, exit 1, state.tsv kept. unix/kit hands it over at its top; kit's lock first.
-//! Exit 3 (nothing said or written) on what bash does its own way: a folder with its own (kit add --dir: apply_dir is
-//! bash's), a file kit could not write next to (mktemp's own words), a JSON file json.awk would refuse, a name bash would
-//! split or glob, an omp config.yml with an error, NUL bytes. A part that still says 3 half way: 3 too, bash does it again.
+//! The folders with their own (kit add --dir) first: their .agentkit out, then kit sync's part for a folder (sync-dir).
+//! What it cannot read or write is looked for before anything is: said, exit 1, nothing taken out (its bash went, #357).
 use crate::card::B;
 use crate::check::{is_file, Ck};
 use crate::claude::{get_tr, Edit};
@@ -19,7 +18,7 @@ use std::os::unix::ffi::OsStrExt;
 use std::path::Path;
 use std::process::{Command, Stdio};
 
-const C: &str = "uninstall-odd";
+const C: &str = "uninstall"; // (Edit's code: not used, any error: left)
 
 fn out(m: &[u8]) {
     let mut o = std::io::stdout().lock();
@@ -105,80 +104,97 @@ fn edit_ok(f: &[u8], ops: &[u8]) -> bool {
     d.is_some_and(|d| Edit::result(&d, ops).is_some()) && rewritable(f)
 }
 
-/// what bash does its own way (see the top): true
-fn odd(p: &Paths, me: bool) -> bool {
+/// what stops it, before anything is taken out: why
+fn cannot(p: &Paths, me: bool) -> Result<(), B> {
+    let no = |m: &[&[u8]]| Err(cat(m));
     let conf = &p.conf;
     let st = State::from_conf(&bp(conf));
     let (d, regs) = dirs(conf);
-    if d.contains(&0) || std::str::from_utf8(&d).is_err() || regs.iter().any(|x| is_dir(x)) {
-        return true;
+    if d.contains(&0) || std::str::from_utf8(&d).is_err() {
+        return no(&[conf, "/dirs（有自己東西的資料夾清單）讀不懂".as_bytes()]);
     }
-    // (no state.tsv: bash's while read ... < state.tsv says so, with its line number)
-    let Ok(sd) = std::fs::read(&st.0) else { return true };
-    if sd.contains(&0) || !can_make(Some(&bp(conf))) {
-        return true;
+    let sd = std::fs::read(&st.0).unwrap_or_default(); // (none: not set up; what kit can tell by itself taken out)
+    if sd.contains(&0) {
+        return no(&[conf, "/state.tsv 裡有 NUL，讀不懂".as_bytes()]);
+    }
+    if !can_make(Some(&bp(conf))) {
+        return no(&["沒辦法寫 ".as_bytes(), conf]);
     }
     let mut rm: Vec<B> = [&b"state.tsv"[..], b"machine.yaml", b"blocked.tsv"].iter().map(|x| cat(&[conf, b"/", x])).collect();
     if me {
         rm.push(cat(&[&p.home, b"/.local/bin/kit"]));
     }
-    if rm.iter().any(|x| std::fs::symlink_metadata(bp(x)).is_ok_and(|m| m.is_dir())) {
-        return true;
+    if let Some(x) = rm.iter().find(|x| std::fs::symlink_metadata(bp(x)).is_ok_and(|m| m.is_dir())) {
+        return no(&[x, " 是資料夾，不是 kit 的檔".as_bytes()]);
     }
-    let toml = cat(&[&p.codex_dir, b"/config.toml"]);
-    for f in [cat(&[&p.claude_dir, b"/CLAUDE.md"]), cat(&[&p.codex_dir, b"/AGENTS.md"]), cat(&[&p.omp_dir, b"/AGENTS.md"]), toml] {
+    for f in [cat(&[&p.claude_dir, b"/CLAUDE.md"]), cat(&[&p.codex_dir, b"/AGENTS.md"]), cat(&[&p.omp_dir, b"/AGENTS.md"]), cat(&[&p.codex_dir, b"/config.toml"])] {
         if !rewritable(&f) {
-            return true;
+            return no(&["沒辦法讀或寫 ".as_bytes(), &f]);
         }
     }
     if crate::sync_blocks::blocked_odd(conf) {
-        return true;
+        return no(&[conf, "/blocked.tsv 裡有一行 kit 讀不懂，或它指到的設定檔寫壞了".as_bytes()]);
     }
     let plain = crate::sync_plugins::plain;
     let mut ks: Vec<&[u8]> = vec![b"skill", b"skill.agents", b"mcp", b"mcp.omp", b"mcp.claude"];
     if !st.list(b"plugin").is_empty() {
         ks.extend_from_slice(&[b"plugin", b"plugin.claude", b"plugin.codex", b"plugin.omp"]);
     }
-    if !ks.iter().flat_map(|k| st.list(k)).all(|n| plain(&n)) {
-        return true;
+    if let Some(n) = ks.iter().flat_map(|k| st.list(k)).find(|n| !plain(n)) {
+        return no(&[conf, "/state.tsv 裡有一個名字不對：".as_bytes(), &n]);
     }
+    for d in regs.iter().filter(|d| is_dir(d)) {
+        if crate::sync_dirs::odd(&mut Ck::from_env(), conf, &st, d).is_err() {
+            return no(&["資料夾 ".as_bytes(), d, " 的 .agentkit，或 state.tsv 裡它的那幾行，kit 讀不懂".as_bytes()]);
+        }
+    }
+    let json = |f: &B| cat(&[f, " 不是正確的 JSON，或沒辦法寫".as_bytes()]);
     for (f, k) in [(p.claude_json.clone(), &b"mcp"[..]), (cat(&[&p.omp_dir, b"/mcp.json"]), b"mcp.omp")] {
         let dels: B = st.list(k).iter().flat_map(|n| cat(&[b"del\tmcpServers.", n, b"\n"])).collect();
         if !dels.is_empty() && !edit_ok(&f, &dels) {
-            return true;
+            return Err(json(&f));
         }
     }
     let (a, b) = ops(p);
-    if !a.is_empty() && !edit_ok(&cat(&[&p.claude_dir, b"/settings.json"]), &a) {
-        return true;
+    let sj = cat(&[&p.claude_dir, b"/settings.json"]);
+    if !a.is_empty() && !edit_ok(&sj, &a) {
+        return Err(json(&sj));
     }
     let hf = cat(&[&p.codex_dir, b"/hooks.json"]);
     if !b.is_empty() && is_file(&hf) && !edit_ok(&hf, &b) {
-        return true;
+        return Err(json(&hf));
     }
     if crate::sh::in_path("omp").is_some() {
         let mut ck = Ck::from_env();
         crate::sync_hooks::omp_cur(&mut ck, p);
         if !ck.err.is_empty() {
-            return true;
+            return Err(ck.bad());
         }
     }
-    false
+    Ok(())
 }
 
-/// kit-rs uninstall [--self] : its exit code; 3: bash's (nothing said or written)
+/// kit-rs uninstall [--self] : its exit code
 pub fn main(a: &[B]) -> i32 {
     let p = Paths::from_env();
     let me = a.first().is_some_and(|x| x == b"--self");
-    if odd(&p, me) {
-        return crate::task_w::fallback(C);
+    let go = |run_it: bool| match cannot(&p, me) {
+        Err(m) => {
+            warn(&cat(&[&m, "。什麼都沒拿掉；修好後再打一次  kit uninstall".as_bytes()]));
+            1
+        }
+        Ok(()) if run_it => run(&p, me),
+        Ok(()) => 0,
+    };
+    if go(false) != 0 {
+        return 1;
     }
     let lock = match crate::agents::take_lock(&bp(&p.conf)) {
         Ok(l) => l,
         Err(c) => return c,
     };
     // (looked at again with the lock: another kit may have changed them meanwhile)
-    let c = if odd(&p, me) { crate::task_w::fallback(C) } else { run(&p, me) };
+    let c = go(true);
     if let Some(l) = lock {
         crate::agents::lock_free(&l);
     }
@@ -211,11 +227,25 @@ fn run(p: &Paths, me: bool) -> i32 {
     let conf = &p.conf;
     let st = State::from_conf(&bp(conf));
     let mut left = false;
-    // the folders' own: none there any more (odd: bash's), so only the list
+    // the folders' own: kit's files out of each, .agentkit first; one kit could not finish stays on the list
     let (d, regs) = dirs(conf);
     if !regs.is_empty() {
+        let mut kept: Vec<&B> = Vec::new();
+        for r in regs.iter().filter(|r| is_dir(r)) {
+            if let Some(m) = crate::sync_dirs::links_out(r) {
+                warn(&cat(&[&m, "；這個資料夾沒動".as_bytes()]));
+                kept.push(r);
+                continue;
+            }
+            let _ = std::fs::remove_file(bp(&cat(&[r, b"/.agentkit"])));
+            if !part(&[b"sync-dir", r]) {
+                warn(&cat(&["資料夾 ".as_bytes(), r, " 裡 kit 放的東西沒有全部拿掉".as_bytes()]));
+                kept.push(r);
+            }
+        }
+        left |= !kept.is_empty();
         let dl = bp(&cat(&[conf, b"/dirs"]));
-        let rest: B = records(&d).iter().filter(|l| !nf(l)).flat_map(|l| cat(&[l, b"\n"])).collect();
+        let rest: B = records(&d).iter().filter(|l| !nf(l) || kept.iter().any(|k| k[..] == l[..])).flat_map(|l| cat(&[l, b"\n"])).collect();
         if rest.is_empty() {
             let _ = std::fs::remove_file(&dl);
         } else {
@@ -253,7 +283,8 @@ fn run(p: &Paths, me: bool) -> i32 {
     let parts: [&[&[u8]]; 4] = [&[b"sync-blocks"], &[b"sync-skills", &cs, b"skill"], &[b"sync-skills", &ags, b"skill.agents"], &[b"sync-mcp-json", &p.claude_json, b"mcp"]];
     for a in parts {
         if !part(a) {
-            return crate::task_w::fallback(C);
+            warn(&cat(&["kit 的 ".as_bytes(), a[0], " 沒做完".as_bytes()]));
+            left = true;
         }
     }
     {
@@ -263,7 +294,8 @@ fn run(p: &Paths, me: bool) -> i32 {
     }
     for a in [&[&b"sync-mcp-json"[..], &om, b"mcp.omp"][..], &[b"sync-plugins"]] {
         if !part(a) {
-            return crate::task_w::fallback(C);
+            warn(&cat(&["kit 的 ".as_bytes(), a[0], " 沒做完".as_bytes()]));
+            left = true;
         }
     }
     let r = cat(&[conf, b"/plugins"]);
@@ -289,19 +321,17 @@ fn run(p: &Paths, me: bool) -> i32 {
     if !a.is_empty() {
         let ed = Edit { f: bp(&cat(&[&p.claude_dir, b"/settings.json"])), code: C };
         if ed.apply(&a).and_then(|_| crate::claude::prune_deny(&ed)).is_err() {
-            return crate::task_w::fallback(C);
+            left = true;
         }
     }
     let hf = cat(&[&p.codex_dir, b"/hooks.json"]);
     if !b.is_empty() && is_file(&hf) {
         let ed = Edit { f: bp(&hf), code: C };
-        if ed.apply(&b).is_err() {
-            return crate::task_w::fallback(C);
-        }
+        left |= ed.apply(&b).is_err();
         for x in [&b"hooks.SessionStart"[..], b"hooks.UserPromptSubmit", b"hooks.PreToolUse", b"hooks"] {
             let v = get_tr(&ed.f, x, b" \n");
             if is_file(&hf) && (v == b"[]" || v == b"{}") && ed.apply(&cat(&[b"del\t", x, b"\n"])).is_err() {
-                return crate::task_w::fallback(C);
+                left = true;
             }
         }
         crate::sync_blocks::drop_made(&st, &hf);

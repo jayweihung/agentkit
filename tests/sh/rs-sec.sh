@@ -233,9 +233,9 @@ na=0; abad=""
 aside_() { local side=$1 name=$2 setup=$3; shift 3   # aside_ KIT_RS NAME SETUP ARGS... : one side of a case, its state printed
     rm -rf "$AP"; mkdir -p "$AP"; abase; $setup
     ( cd "${ACWD:-$AP}" && case ${AHOW:-} in
-        setsid) KIT_RS=$side setsid -w bash -c 'HOME=$0 AGENTKIT_CONFIG=$1 KIT_RS_LOG=$2 "$3" approve "${@:4}"' "$AH" "$AC" "$FALL" "$KIT" "$@" < /dev/null;;
-        y|n) { sleep 2; echo "$AHOW"; } | KIT_RS=$side script -qec "$(printf '%q ' env HOME="$AH" AGENTKIT_CONFIG="$AC" KIT_RS_LOG="$FALL" "$KIT" approve "$@")" /dev/null;;
-        *) KIT_RS=$side akit "$@";; esac > "$AP/o" 2> "$AP/e"; echo $? > "$AP/rc" )
+        setsid) KIT_RS=$RS setsid -w bash -c 'HOME=$0 AGENTKIT_CONFIG=$1 KIT_RS_LOG=$2 "$3" approve "${@:4}"' "$AH" "$AC" "$FALL" "$KIT" "$@" < /dev/null;;
+        y|n) { sleep 2; echo "$AHOW"; } | KIT_RS=$RS script -qec "$(printf '%q ' env HOME="$AH" AGENTKIT_CONFIG="$AC" KIT_RS_LOG="$FALL" "$KIT" approve "$@")" /dev/null;;
+        *) KIT_RS=$RS akit "$@";; esac > "$AP/o" 2> "$AP/e"; echo $? > "$AP/rc" )
     astate "$name-$([ "$side" = off ] && echo bash || echo rs)"; cat "$AR/$name-$([ "$side" = off ] && echo bash || echo rs)"; }
 acase() { # acase NAME SETUP ARGS... (ACWD: the folder it runs in; AHOW: setsid, or y / n typed on a terminal (script))
     local name=$1 setup=$2; shift 2
@@ -274,6 +274,7 @@ ACWD=$AP/srcA acase relative2 none ../appr ../srcB/ --key "$K/key" --yes
 acase s08 s08 "$AP/appr" "$AP/srcA" --key "$K/key" --yes
 acase sx sx "$AP/appr" "$AP/srcA" --key "$K/key" --yes
 acase crlf crlf "$AP/appr" "$AP/srcA" --key "$K/key" --yes
+num() { cp -R "$AP/srcA" "$AP/2024"; }; acase num num "$AP/appr" "$AP/srcB" "$AP/2024" --key "$K/key" --yes
 CDPATH=$AP acase cdpath none "$AP/appr" "$AP/srcA" --key "$K/key" --yes
 rof() { printf 'serial: 3\nsrcB 2222\n' > "$AP/appr/approved.txt"; git -C "$AP/appr" add -A; git -C "$AP/appr" commit -qm old; chmod 444 "$AP/appr/approved.txt"; }
 [ "$(id -u)" = 0 ] || acase readonly rof "$AP/appr" "$AP/srcA" --key "$K/key" --yes
@@ -289,7 +290,9 @@ check "kit approve by kit-rs: stops (exit 1, nothing signed) on uncommitted chan
     for c in dirty notclone nokey keyarg keymissing apprnotgit usage usage1 badkey hook pushfail $(command -v setsid >/dev/null && echo notty); do ar $c | grep -q "^== rc 1" || { echo "  $c"; exit 1; }; done &&
     { [ "$(id -u)" = 0 ] || { ar readonly | grep -q "^== rc 1" && ar readonly | grep -qF "kit: 沒辦法寫 $AP/appr/approved.txt，沒有簽章也沒有 commit" && ar readonly | grep -qx "== sig  " && ar readonly | grep -qxF "serial: 3"; }; } &&
     ar dirty | grep -qF "有還沒 commit 的改動" && ar badkey | grep -qF "kit: 簽章失敗" && ar hook | grep -qF "kit: commit 失敗" && ar pushfail | grep -qF "但推不上去" && ar unpushed | grep -qF "還沒 push 到任何遠端"'
-check "kit approve: kit-rs gives bash only a serial its \$(( )) reads its own way (08, x7, a CR after it) and CDPATH" '[ "$(grep -c "^approve-odd" "$FALL")" = 4 ]'
+check "kit approve: kit-rs did it all itself (CDPATH changes nothing); a serial it cannot read (08, x7, a CR after it), a clone named like a number: said, exit 1, approved.txt as it was, nothing signed" '! grep -q "^approve-odd" "$FALL" &&
+    ar cdpath | grep -q "^== sig .* good$" && ar s08 | grep -qF "的 serial 看不懂：08；沒有簽" && ar s08 | grep -qxF "serial: 08" && ar sx | grep -qF "的 serial 看不懂：x7；沒有簽" && ar sx | grep -qxF "serial: x7" &&
+    ar num | grep -qF "kit: 資料夾名字 2024 有反斜線或像數字" && for c in s08 sx crlf num; do ar $c | grep -q "^== rc 1" && ar $c | grep -qx "== sig  " || { echo "  $c"; exit 1; }; done'
 
 # ---------- kit export-self in kit-rs (#291, rs/src/export_self.rs): cmd_export_self ----------
 # A fake kit repo (unix/kit and windows/kit.ps1 in it), each case set up twice; export-self run by bash and by kit-rs (a kit-rs
@@ -323,7 +326,7 @@ ne=0; ebad=""
 eside_() { local side=$1 name=$2 setup=$3 ec; shift 3   # eside_ KIT_RS NAME SETUP ARGS... : one side of a case, its state printed
     rm -rf "$EP"; mkdir -p "$EP"; KX="$FK/unix/kit"; ebase; $setup
     ec=$(cat "$(dirname "$KX")/.rev" 2>/dev/null || git -C "$(dirname "$KX")" rev-parse HEAD 2>/dev/null)
-    ( cd "$EP" && HOME=$EH KIT_RS=$side EXPECT_C=$ec KIT_RS_LOG=$FALL "$KX" export-self "$@" > "$EP/o" 2> "$EP/e"; echo $? > "$EP/rc" )
+    ( cd "$EP" && HOME=$EH KIT_RS=$EW EXPECT_C=$ec KIT_RS_LOG=$FALL "$KX" export-self "$@" > "$EP/o" 2> "$EP/e"; echo $? > "$EP/rc" )
     estate "$name-$([ "$side" = off ] && echo bash || echo rs)"; cat "$ER/$name-$([ "$side" = off ] && echo bash || echo rs)"; }
 ecase() { # ecase NAME SETUP ARGS... (export-self ARGS; the folder: $EP/out)
     local name=$1 setup=$2; shift 2
@@ -358,10 +361,10 @@ ecase odd-ver none "$EP/out" --version "版"
 CDPATH=$EP ecase odd-cdpath none out
 e_emptysrc() { printf 'sources:\n  - ""\n' > "$EH/.config/agentkit/machine.yaml"; }
 ecase odd-emptysrc e_emptysrc "$EP/out"
-# kit-rs alone on that (its private words cannot be worked out): 3 and no folder made, no copy left that was never scanned
+# kit-rs alone on that (its private words cannot be worked out): stopped, no folder made, no copy left that was never scanned
 rm -rf "$EP"; mkdir -p "$EP"; ebase; e_emptysrc
 ( cd "$EP" && HOME=$EH KIT_RS_LOG=$FALL KIT_RS_SH="$FK/unix/kit" KIT_RS_LIB="$FK/unix" "$RS" export-self "$EP/out" > /dev/null 2>&1; echo $? > "$EP/rc" )
-check "kit export-self by kit-rs: private words it cannot work out: 3 before the folder is made (none left)" '[ "$(cat "$EP/rc")" = 3 ] && [ ! -e "$EP/out" ]'
+check "kit export-self by kit-rs: private words it cannot work out: stopped before the folder is made (none left)" '[ "$(cat "$EP/rc")" = 1 ] && [ ! -e "$EP/out" ]'
 check "kit export-self: kit-rs the same as bash in all $ne cases (words, exit code, the folder: each file and its mode)" '[ -z "$ebad" ]'
 xr() { cat "$ER/$1-rs"; }
 check "kit export-self by kit-rs: exported (VERSION, INSTALL.md, the modes), refused on GitHub, private words, links, submodules, binaries (the folder taken away)" '
@@ -370,6 +373,7 @@ check "kit export-self by kit-rs: exported (VERSION, INSTALL.md, the modes), ref
     xr private | grep -qF "tests/t.sh:1: 有不該公開的字" && xr private | grep -qF "docs/logo.png: 只能放文字檔" && xr private | grep -qF "docs/tool.EXE: 不能放執行檔或壓縮檔" && ! xr private | grep -qi "topsecret\|repoword" &&
     xr srcword | grep -qF "README.md:2: 有不該公開的字" && xr link | grep -qF "docs/link.md: 不能放捷徑（symlink）" && xr link | grep -qF "sub: 不能用 git submodule" &&
     for c in ghword ghname private srcword link; do xr $c | grep -q "^== rc 1" && [ "$(xr $c | sed -n "/^== out/,\$p" | wc -l)" = 1 ] || exit 1; done'
-check "kit export-self: kit-rs gives bash only a version past ASCII, CDPATH and private words it cannot work out" '[ "$(grep -c "^export-odd" "$FALL")" = 4 ]'
+check "kit export-self: kit-rs did it all itself (CDPATH changes nothing); a version past ASCII, private words it cannot work out: said, exit 1, no folder" '! grep -q "^export-odd" "$FALL" && xr odd-cdpath | grep -qF "kit：已匯出 " &&
+    xr odd-ver | grep -q "^== rc 1" && xr odd-ver | grep -qF "kit: 版本只能用英文、數字和 . + - _：版" && xr odd-emptysrc | grep -q "^== rc 1" && xr odd-emptysrc | grep -qF "私人字眼讀不完整"'
 [ -z "${KIT_RS_LOG:-}" ] || cat "$FALL" >> "$KIT_RS_LOG"
 finish

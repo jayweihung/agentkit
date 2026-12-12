@@ -16,7 +16,7 @@ install code win-hands : windows/install.ps1
 context : unix/kit:num_of unix/kit:after_key unix/kit:setting_window unix/kit:model_window unix/kit:model_size
     unix/kit:claude_pid unix/kit:ctx_json unix/kit:claude_limit unix/kit:cmd_handoff_hook
     unix/kit:ctx_read unix/kit:claude_ctx unix/kit:codex_pct unix/kit:codex_ctx unix/kit:omp_window unix/kit:omp_ctx
-    unix/kit:cmd_context unix/kit:omp_usage_parse unix/kit:omp_usage_refresh unix/kit:cmd_usage unix/kit:ctx_stream
+    unix/kit:cmd_context unix/kit:ctx_stream
     unix/kit:ctx_big unix/kit:ctx_files unix/kit:ctx_up unix/kit:claude_probe unix/kit:claude_probe_rows
     unix/kit:claude_msg_rows unix/kit:claude_msg_scale unix/kit:claude_detail unix/kit:codex_instr_files
     unix/kit:codex_detail unix/kit:omp_instr_files unix/kit:omp_skill_files unix/kit:omp_detail unix/kit:ctx_rows
@@ -48,10 +48,9 @@ note context : unix/kit:note_read unix/kit:codex_thread_of unix/kit:note_find un
     windows/kit.ps1:Note-Json windows/kit.ps1:Note-Ago windows/kit.ps1:Cmd-Note windows/kit.ps1:Pend-Prune
     windows/kit.ps1:Cmd-Pending
 note task task2 task3 task4 task5 task6 task7 task8 task9 task10 task11 task12 : unix/kit:dec_* unix/kit:cmd_decisions windows/kit.ps1:Dec-* windows/kit.ps1:Cmd-Decisions
-collect plugins rs-col : unix/kit:commit_day unix/kit:collect_dates unix/kit:url_id unix/kit:collect_allowed
-    unix/kit:is_maintainer unix/kit:check_maintainer unix/kit:license_kind unix/kit:lock_get unix/kit:lock_set
-    unix/kit:skill_dirs unix/kit:collect_license unix/kit:collect_scan unix/kit:remote_sha unix/kit:collect_cache
-    unix/kit:collect_cached unix/kit:collect_keep unix/kit:web_repo unix/kit:cmd_collect unix/kit:collect_plugin
+collect plugins rs-col : unix/kit:url_id unix/kit:collect_allowed
+    unix/kit:is_maintainer unix/kit:check_maintainer
+    unix/kit:remote_sha
     unix/kit:outdated_json unix/kit:cmd_outdated unix/kit:outdated_ok windows/kit.ps1:Outdated-Ok windows/kit.ps1:Commit-Day windows/kit.ps1:Collect-Dates
     windows/kit.ps1:Url-Id windows/kit.ps1:Collect-Allowed windows/kit.ps1:Is-Maintainer
     windows/kit.ps1:Check-Maintainer windows/kit.ps1:License-Kind windows/kit.ps1:Lock-Rows windows/kit.ps1:Lock-Get
@@ -59,9 +58,8 @@ collect plugins rs-col : unix/kit:commit_day unix/kit:collect_dates unix/kit:url
     windows/kit.ps1:Remote-Sha windows/kit.ps1:Collect-Cached windows/kit.ps1:Collect-Keep windows/kit.ps1:Web-Repo
     windows/kit.ps1:Cmd-Collect windows/kit.ps1:Collect-Plugin windows/kit.ps1:Outdated-Json
     windows/kit.ps1:Cmd-Outdated
-signed plugins rs-sec : unix/kit:cmd_approve
-uninstall install only-kit kit-mcp plugins codex context rs-uni : unix/kit:cmd_uninstall
-export-self rs-sec : unix/kit:kit_repo unix/kit:export_skip unix/kit:mask_paths unix/kit:install_md unix/kit:cmd_export_self
+uninstall install only-kit kit-mcp plugins codex context rs-uni : rs/src/uninstall.rs
+export-self rs-sec :
     windows/kit.ps1:Kit-Repo windows/kit.ps1:Export-Skip windows/kit.ps1:Install-Md windows/kit.ps1:Mask-Path
     windows/kit.ps1:Cmd-ExportSelf
 push push-direct push-auto review rs-push : unix/kit:push_urls unix/kit:check_push_urls unix/kit:url_path unix/kit:push_items
@@ -72,19 +70,17 @@ push push-direct push-auto review rs-push : unix/kit:push_urls unix/kit:check_pu
 push-auto rs-push : unix/kit:push_st unix/kit:push_beat unix/kit:push_live unix/kit:push_status unix/kit:push_auto
     windows/kit.ps1:Push-St windows/kit.ps1:Push-Beat windows/kit.ps1:Push-Live windows/kit.ps1:Push-Status
     windows/kit.ps1:Push-Auto windows/kit.ps1:Push-AutoBg
-list-json : unix/kit:has_cjk unix/kit:cmd_describe windows/kit.ps1:Item-Src windows/kit.ps1:Has-Cjk
+list-json : windows/kit.ps1:Item-Src windows/kit.ps1:Has-Cjk
     windows/kit.ps1:Cmd-Describe
-agents api : unix/kit:git_state unix/kit:cmd_agents unix/kit:agents_json unix/kit:fm_set_list unix/kit:cmd_agent
+agents api :
     windows/kit.ps1:Git-State windows/kit.ps1:Agent-Body windows/kit.ps1:Cmd-Agents windows/kit.ps1:Fm-SetList
     windows/kit.ps1:Cmd-Agent
-tools mcp rs-tool : unix/kit:tool_title unix/kit:tool_cmd unix/kit:cmd_tools unix/kit:cmd_install_tool unix/kit:install_npm
+tools mcp rs-tool : unix/kit:install_npm
     unix/kit:install_pip unix/kit:link_copies unix/kit:mcp_install unix/kit:cmd_install_deps
     windows/kit.ps1:Mcp-Install windows/kit.ps1:Tool-Cmd windows/kit.ps1:Cmd-Tools windows/kit.ps1:Cmd-InstallTool
     windows/kit.ps1:Remove-Store windows/kit.ps1:Install-Npm windows/kit.ps1:Pip-Back windows/kit.ps1:Install-Pip
     windows/kit.ps1:Link-Copies windows/kit.ps1:Cmd-InstallDeps
-authoring mcp push push-direct rs-upd : unix/kit:state_from_old unix/kit:item_hash unix/kit:stage_from unix/kit:put_item
-    unix/kit:skeleton unix/kit:parse_item_args unix/kit:guess_kind unix/kit:mcp_latest unix/kit:ver_top
-    unix/kit:mcp_paste_err unix/kit:mcp_new_config unix/kit:cmd_new unix/kit:cmd_diff_update
+authoring mcp push push-direct rs-upd :
     windows/kit.ps1:State-From-Old windows/kit.ps1:Ver-Top windows/kit.ps1:Mcp-Latest windows/kit.ps1:Mcp-PasteErr
     windows/kit.ps1:Mcp-NewConfig windows/kit.ps1:File-Hash windows/kit.ps1:Item-Hash windows/kit.ps1:Stage-From
     windows/kit.ps1:Put-Item windows/kit.ps1:Skeleton windows/kit.ps1:Parse-ItemArgs windows/kit.ps1:Guess-Kind
@@ -93,10 +89,10 @@ authoring agents push push-direct review mcp : unix/kit:cmd_check windows/kit.ps
 place : unix/kit:dir_unplace windows/kit.ps1:Dir-Unplace
 hook place : unix/kit:json_unq unix/kit:codex_guard_says unix/kit:cmd_codex_guard windows/kit.ps1:Codex-GuardSays
     windows/kit.ps1:Cmd-CodexGuard
-install hook rs-sec : unix/kit:cmd_self_update unix/kit:cmd_ci_template windows/kit.ps1:Cmd-SelfUpdate
+install hook rs-sec : unix/kit:cmd_self_update windows/kit.ps1:Cmd-SelfUpdate
 install signed rs-sec : unix/kit:rs_place
     windows/kit.ps1:Cmd-CiTemplate
-hold dry-run : unix/kit:is_held unix/kit:cmd_hold unix/kit:cmd_sync_only windows/kit.ps1:Is-Held windows/kit.ps1:Cmd-Hold
+hold dry-run : unix/kit:is_held unix/kit:cmd_sync_only windows/kit.ps1:Is-Held windows/kit.ps1:Cmd-Hold
     windows/kit.ps1:Cmd-SyncOnly
 tell : unix/kit:tell_ver unix/kit:tell_send unix/kit:tell_after unix/kit:tool_title_of windows/kit.ps1:Tell-Ver windows/kit.ps1:Tell-Send
     windows/kit.ps1:Tell-Norm windows/kit.ps1:Tell-Need windows/kit.ps1:Tell-After windows/kit.ps1:Tool-TitleOf

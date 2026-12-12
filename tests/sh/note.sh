@@ -224,7 +224,8 @@ if command -v openssl >/dev/null; then
     check "decisions verify: an answer changed: bad; no signature: missing; exit 1, each listed" '[ $rc -ne 0 ] && printf "%s" "$out" | mj /dev/stdin "assert d[\"checked\"]==4 and d[\"ok\"]==2 and [(x[\"id\"],x[\"why\"],x[\"answer\"],x[\"at\"],x[\"host\"]) for x in d[\"bad\"]]==[(\"s1\",\"bad\",\"不買\",${A0}000,\"mac1\"),(\"s3\",\"missing\",\"下\",1765000100000,\"mac1\")], d" && [ $r2 -ne 0 ] && echo "$o2" | grep -q "^簽章不對：s1（.*，mac1）要你同意：買 100 股 → 不買$" && echo "$o2" | grep -q "^沒有簽章：s3（" && echo "$o2" | grep -qxF "簽過的決定 4 筆：對 2 筆，不對或沒簽 2 筆"'
     o1=$(note_sh "$KIT" decisions verify --json 2>/dev/null); r1=$?
     o3=$(note_sh "$KIT" decisions verify --pub abc --json 2>/dev/null); r3=$?
-    o4=$(note_sh env PATH=/nowhere /bin/bash "$KIT" decisions verify --pub "$pub" --json 2>/dev/null); r4=$?
+    mkdir "$T/nov"; for x in bash cat git dirname readlink; do ln -s "$(command -v $x)" "$T/nov/$x"; done   # (what unix/kit finds kit-rs with; no herdr-sign, no openssl)
+    o4=$(note_sh env PATH="$T/nov" /bin/bash "$KIT" decisions verify --pub "$pub" --json 2>/dev/null); r4=$?
     check "decisions verify: no key (no-pub), a bad key (usage), nothing to verify with (no-verifier): refused" '{ [ -f /etc/herdr/decision-sign.pub ] || { [ $r1 -ne 0 ] && printf "%s" "$o1" | mj /dev/stdin "assert d[\"error\"][\"code\"]==\"no-pub\""; }; } && [ $r3 -ne 0 ] && printf "%s" "$o3" | mj /dev/stdin "assert d[\"error\"][\"code\"]==\"usage\"" && [ $r4 -ne 0 ] && printf "%s" "$o4" | mj /dev/stdin "assert d[\"error\"][\"code\"]==\"no-verifier\" and \"這台不能驗\" in d[\"error\"][\"message\"]"'
     if [ -n "$PWSH" ]; then
         a=$(note_sh "$KIT" decisions verify --pub "$pub" --json 2>/dev/null); ra=$?; b=$(note_sh "$PWSH" -NoProfile -File "$HERE/../windows/kit.ps1" decisions verify --pub "$pub" --json 2>/dev/null); rb=$?

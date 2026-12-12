@@ -452,6 +452,13 @@ impl Ck {
         }
         Ok(v)
     }
+    /// why machine.yaml or a source could not be read (a yaml error in err, else src_dirs'), for the words of who stops at it
+    pub fn bad(&self) -> B {
+        match crate::sh::lines(&self.err).next() {
+            Some(e) => cat(&["有一份 yaml 寫壞了，先修好再試：".as_bytes(), e]),
+            None => "machine.yaml 的 sources 有空的一行，先修好再試".as_bytes().to_vec(),
+        }
+    }
     /// src_dirs, for the others (its yaml errors in err)
     pub fn src_dirs_pub(&mut self) -> R<Vec<B>> {
         self.src_dirs()
@@ -486,17 +493,20 @@ impl Ck {
         Ok(out)
     }
 
-    /// check_dirs DIR... : the problems counted (self.probs), said in self.err
+    /// check_dirs DIR... : the problems counted (self.probs), said in self.err. What it cannot read is a problem too (kit push stops
+    /// at one), never left out. Err: Windows only (an MCP's yaml: mcp.awk needs awk; kit.ps1 does it)
     pub fn check_dirs(&mut self, dirs: &[B]) -> R<()> {
+        match self.check_in(dirs) {
+            Err("check-odd") => self.problem("machine.yaml 的 sources 有空的一行，來源和它們的私人字眼讀不全：先修好".as_bytes()),
+            r => return r,
+        }
+        Ok(())
+    }
+    fn check_in(&mut self, dirs: &[B]) -> R<()> {
         // every item name, from the folders checked and the configured sources
         let mut all: Vec<B> = dirs.to_vec();
         if self.have_machine() {
-            for d in self.src_dirs()? {
-                if d.iter().any(|&c| ws(c) || matches!(c, b'*' | b'?' | b'[')) {
-                    return Err("check-odd");
-                }
-                all.push(d);
-            }
+            all.extend(self.src_dirs()?);
         }
         let mut names: Vec<(B, B)> = Vec::new();
         for d in &all {
@@ -535,14 +545,11 @@ impl Ck {
                 }
             }
         }
-        let has_name = |k: &str, r: &[u8]| -> R<bool> {
-            if r.iter().any(|c| b".[]*^$\\".contains(c)) {
-                return Err("check-odd"); // (bash greps the name as a pattern)
-            }
+        let has_name = |k: &str, r: &[u8]| {
             let w = cat(&[k.as_bytes(), b":", r]);
-            Ok(names.iter().any(|(n, _)| *n == w))
+            names.iter().any(|(n, _)| *n == w)
         };
-        // the same name in two places (awk's for (k in c): its order, one such name only here)
+        // the same name in two places
         let mut dup: Vec<(B, B)> = Vec::new();
         for (n, _) in &names {
             if dup.iter().any(|(k, _)| k == n) {
@@ -552,9 +559,6 @@ impl Ck {
             if ds.len() > 1 {
                 dup.push((n.clone(), ds.iter().flat_map(|d| cat(&[b" ", d])).collect()));
             }
-        }
-        if dup.len() > 1 {
-            return Err("check-odd");
         }
         for (k, v) in dup {
             self.problem(&cat(&["名字重複：".as_bytes(), &k, " 在".as_bytes(), &v]));
@@ -606,8 +610,7 @@ impl Ck {
                 if has(&f, b"/agents/") {
                     for (k, v) in [("rule", "rules"), ("skill", "skills"), ("mcp", "mcp"), ("plugin", "plugins")] {
                         for r in words(&fv(v.as_bytes())) {
-                            no_glob(&r)?;
-                            if !has_name(k, &r)? {
+                            if !has_name(k, &r) {
                                 self.problem(&cat(&[&rel, ": 找不到 ".as_bytes(), k.as_bytes(), b":", &r]));
                             }
                         }
@@ -662,7 +665,15 @@ impl Ck {
                     _ => self.problem(&cat(&[&rel, ": type 只能是 stdio、http 或 sse".as_bytes()])),
                 }
                 // a secret written in the source (the value is never printed): it goes in an environment variable
-                for x in self.mcp_x(&f, &n)? {
+                let xs = match self.mcp_x(&f, &n) {
+                    Ok(x) => x,
+                    Err(_) if cfg!(windows) => return Err("check-mcp"),
+                    Err(_) => {
+                        self.problem(&cat(&[&rel, ": 沒辦法檢查有沒有寫進密碼（找不到 kit 的 mcp.awk，或跑不了 awk）：先跑 kit self-update".as_bytes()]));
+                        Vec::new()
+                    }
+                };
+                for x in xs {
                     // while IFS=TAB read -r w v
                     let t = |s: &[u8]| -> B { let a = s.iter().position(|&c| c != b'\t').unwrap_or(s.len()); let e = s.iter().rposition(|&c| c != b'\t').map_or(a, |i| i + 1); s[a..e.max(a)].to_vec() };
                     let x = t(&x);
@@ -676,7 +687,6 @@ impl Ck {
                 let mut vs = words(&self.yval(&f, b"command"));
                 vs.extend(words(&self.yval(&f, b"args")));
                 for v in vs {
-                    no_glob(&v)?;
                     if v.starts_with(b"git+") || v.starts_with(b"github:") || v.starts_with(b"git@") {
                         self.problem(&cat(&[&rel, ": MCP 只能從公司允許的套件來源裝，不能用 ".as_bytes(), &v, " 這種寫法".as_bytes()]));
                     } else if let Some(i) = crate::sh::index_of(&v, b"://") {
@@ -704,8 +714,7 @@ impl Ck {
                     let mut refs = words(&self.yval(&ky, format!("required.{k}s").as_bytes()));
                     refs.extend(words(&self.yval(&ky, format!("recommended.{k}s").as_bytes())));
                     for r in refs {
-                        no_glob(&r)?;
-                        if has_name(k, &r)? {
+                        if has_name(k, &r) {
                             continue;
                         }
                         if self.ci && !self.yval(&ky, b"include").is_empty() {
@@ -718,7 +727,7 @@ impl Ck {
             }
             // files: no git inside, no links, text only
             let mut w = Walk::default();
-            w.walk(&bp(d), b"", 1, false)?;
+            w.walk(&bp(d), b"", 1, false);
             let ix = if cfg!(windows) { ps_order(d) } else { Default::default() };
             if cfg!(windows) {
                 w.a.sort_by_key(|(r, _, _)| ix.get(r).copied().unwrap_or(usize::MAX)); // (kit.ps1's Walk-Tree order)
@@ -727,7 +736,7 @@ impl Ck {
                 w.a.sort_by(|x, y| x.0.cmp(&y.0));
                 w.git.sort();
             }
-            let mut lines: Vec<B> = Vec::new();
+            let mut lines: Vec<B> = std::mem::take(&mut w.bad);
             for (rel, link, file) in &w.a {
                 if cached(rel) {
                     continue;
@@ -738,9 +747,10 @@ impl Ck {
                     if base(rel) == b".gitmodules" {
                         lines.push(cat(&[rel, ": 不能用 git submodule".as_bytes()]));
                     }
-                    let data = std::fs::read(bp(&cat(&[&dpre, rel]))).unwrap_or_default();
-                    if !data.is_empty() && binary(&data) {
-                        lines.push(cat(&[rel, ": 只能放文字檔".as_bytes()]));
+                    match std::fs::read(bp(&cat(&[&dpre, rel]))) {
+                        Ok(d) if !d.is_empty() && binary(&d) => lines.push(cat(&[rel, ": 只能放文字檔".as_bytes()])),
+                        Ok(_) => {}
+                        Err(_) => lines.push(cat(&[rel, ": 讀不到，沒辦法檢查".as_bytes()])),
                     }
                 }
             }
@@ -904,17 +914,6 @@ impl Ck {
     }
 }
 
-fn no_glob(w: &[u8]) -> R<()> {
-    // (an unquoted word bash would match against the files here: only when no folder it names is missing)
-    if let Some(g) = w.iter().position(|c| b"*?[".contains(c)) {
-        match w[..g].iter().rposition(|&c| c == b'/') {
-            Some(s) if !is_dir(&w[..s.max(1)]) => Ok(()),
-            _ => Err("check-odd"),
-        }
-    } else {
-        Ok(())
-    }
-}
 fn trim_ifs(s: &[u8]) -> &[u8] {
     let a = s.iter().position(|&c| !ws(c)).unwrap_or(s.len());
     let e = s.iter().rposition(|&c| !ws(c)).map_or(a, |i| i + 1);
@@ -1043,18 +1042,25 @@ struct Walk {
     a: Vec<(B, bool, bool)>,
     /// find . -mindepth 2 -name .git
     git: Vec<B>,
+    /// what it could not read, or a name of two lines: problems
+    bad: Vec<B>,
 }
 impl Walk {
-    fn walk(&mut self, dir: &Path, pre: &[u8], depth: usize, in_git: bool) -> R<()> {
-        let r = std::fs::read_dir(dir).map_err(|_| "check-odd")?;
-        for e in r {
-            let e = e.map_err(|_| "check-odd")?;
+    fn walk(&mut self, dir: &Path, pre: &[u8], depth: usize, in_git: bool) {
+        let Ok(r) = std::fs::read_dir(dir) else {
+            self.bad.push(cat(&[if pre.is_empty() { b"." } else { pre }, ": 讀不了這個資料夾，沒辦法檢查".as_bytes()]));
+            return;
+        };
+        for e in r.flatten() {
             let n = e.file_name().into_encoded_bytes();
-            if n.contains(&b'\n') {
-                return Err("check-odd");
-            }
             let rel = cat(&[pre, &n]);
-            let m = std::fs::symlink_metadata(e.path()).map_err(|_| "check-odd")?;
+            if n.contains(&b'\n') && !in_git {
+                self.bad.push(cat(&[&rel.iter().map(|&c| if c == b'\n' { b' ' } else { c }).collect::<B>(), ": 名字裡不能有換行".as_bytes()]));
+            }
+            let Ok(m) = std::fs::symlink_metadata(e.path()) else {
+                self.bad.push(cat(&[&rel, ": 讀不到，沒辦法檢查".as_bytes()]));
+                continue;
+            };
             let git = in_git || n == b".git";
             if n == b".git" && depth >= 2 {
                 self.git.push(rel.clone());
@@ -1063,10 +1069,9 @@ impl Walk {
                 self.a.push((rel.clone(), m.file_type().is_symlink(), m.is_file()));
             }
             if m.is_dir() {
-                self.walk(&e.path(), &cat(&[&rel, b"/"]), depth + 1, git)?;
+                self.walk(&e.path(), &cat(&[&rel, b"/"]), depth + 1, git);
             }
         }
-        Ok(())
     }
 }
 
@@ -1190,7 +1195,7 @@ pub fn main(a: &[B]) -> i32 {
             match c.src_dirs() {
                 Ok(v) if v.is_empty() => dirs.push(B::new()),
                 Ok(v) => dirs = v,
-                Err(code) => return crate::task_w::fallback(code),
+                Err(_) => {} // (check_dirs says it)
             }
         }
     }

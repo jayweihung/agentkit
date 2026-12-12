@@ -2,7 +2,7 @@
 //! guess_kind, stage_from, item_hash, put_item, state_get, state_from_old, state_set): the same words, exit codes and
 //! files; diff itself run as bash runs it (its own output). An item brought in from a local folder (kit new --from) is
 //! compared or replaced; kit update stops when the source's copy changed since (--force: replaced anyway).
-//! Exit 0; 1: stopped (said); 3: bash's (update-odd), before anything is said or written.
+//! Exit 0; 1: stopped (said).
 use crate::card::B;
 use crate::check::{is_url, real_dir, Ck};
 use crate::collect::{basename, bp, can_make, cat, copy_new, deletable, env, exists, is_dir, is_file, is_link, mktemp_d, mode_of, rm_rf};
@@ -10,13 +10,10 @@ use crate::items::{item_path, State};
 use std::io::Write;
 use std::process::{Command, Stdio};
 
-/// Err: the exit code (1: stopped, said; 3: bash's)
+/// Err: the exit code (1: stopped, said)
 type R<T> = Result<T, i32>;
 const KINDS: [&[u8]; 4] = [b"rule", b"skill", b"mcp", b"agent"];
 
-fn odd<T>() -> R<T> {
-    Err(crate::task_w::fallback("update-odd"))
-}
 fn say(m: &[u8]) {
     if env("QUIET").is_empty() {
         let mut o = std::io::stdout().lock();
@@ -65,14 +62,14 @@ fn readable(p: &[u8]) -> bool {
     })
 }
 /// find ROOT -name .git -prune -o \( -type f -o -type l \) -print | not_cache: the files and links under ROOT (a folder it
-/// cannot read, a name with a new line: bash's)
+/// cannot read, a name with a new line: said, stopped)
 fn find_files(root: &[u8], out: &mut Vec<B>) -> R<()> {
-    let Ok(rd) = std::fs::read_dir(bp(root)) else { return odd() };
+    let Ok(rd) = std::fs::read_dir(bp(root)) else { return die(&cat(&[s("讀不到資料夾 "), root])) };
     for e in rd {
-        let Ok(e) = e else { return odd() };
+        let Ok(e) = e else { return die(&cat(&[s("讀不到資料夾 "), root])) };
         let n = e.file_name().into_encoded_bytes();
         if n.contains(&b'\n') {
-            return odd();
+            return die(&cat(&[root, s(" 裡有名字含換行的檔，kit 不帶")]));
         }
         if n == b".git" {
             continue;
@@ -86,17 +83,20 @@ fn find_files(root: &[u8], out: &mut Vec<B>) -> R<()> {
                 }
             }
             Ok(_) => {}
-            Err(_) => return odd(),
+            Err(_) => return die(&cat(&[s("讀不到 "), &p])),
         }
     }
     Ok(())
 }
-/// cp FILE OUT (a new file): FILE's mode less the umask (set-id bits: bash's)
+/// cp FILE OUT (a new file): FILE's mode less the umask (set-id bits: refused)
 fn cp_new(f: &[u8], to: &[u8]) -> R<()> {
     let m = mode_of(f);
-    let Ok(d) = std::fs::read(bp(f)) else { return odd() };
-    if m & 0o7000 != 0 || !copy_new(&d, m, to) {
-        return odd();
+    let Ok(d) = std::fs::read(bp(f)) else { return die(&cat(&[s("讀不到 "), f])) };
+    if m & 0o7000 != 0 {
+        return die(&cat(&[f, s(" 有 set-id 之類的特殊權限，kit 不帶")]));
+    }
+    if !copy_new(&d, m, to) {
+        return die(&cat(&[s("寫不進暫存資料夾 "), to]));
     }
     Ok(())
 }
@@ -116,6 +116,10 @@ fn cp_tree(from: &[u8], to: &[u8]) -> bool {
             std::fs::read(bp(&a)).is_ok_and(|d| copy_new(&d, mode_of(&a), &b))
         }
     })
+}
+/// cd D && pwd -P
+fn enter(d: &[u8]) -> R<B> {
+    real_dir(d).map_or_else(|| die(&cat(&[s("進不了資料夾 "), d])), Ok)
 }
 /// item_hash KIND FILE: a skill's folder's dir_hash, else the file's cksum
 fn item_hash(kind: &[u8], f: &[u8]) -> B {
@@ -150,12 +154,12 @@ impl Up {
     fn machine(&self) -> B {
         cat(&[&self.conf, b"/machine.yaml"])
     }
-    /// src_dirs (machine.yaml with an error or an empty source line: bash's, which says its errors each time)
+    /// src_dirs (machine.yaml with an error or an empty source line: said, stopped)
     fn src_dirs(&self) -> R<Vec<B>> {
         let mut ck = Ck::from_env();
         match ck.src_dirs_pub() {
             Ok(v) if ck.err.is_empty() => Ok(v),
-            _ => odd(),
+            _ => die(&ck.bad()),
         }
     }
     /// target_dir TO: --to <source name|folder>, else the folder you are in if it has kit.yaml, else the first source
@@ -171,20 +175,17 @@ impl Up {
             if !is_dir(to) {
                 return die(&cat(&[s("找不到 --to "), to, s("（要是來源名字或資料夾）")]));
             }
-            if to.starts_with(b"-") {
-                return odd(); // (an option to cd)
-            }
-            return real_dir(to).map_or_else(odd, Ok);
+            return enter(to);
         }
         if is_file(b"./kit.yaml") {
-            return std::env::current_dir().map_or_else(|_| odd(), |d| Ok(d.into_os_string().into_encoded_bytes()));
+            return std::env::current_dir().map_or_else(|_| die(s("找不到現在的資料夾")), |d| Ok(d.into_os_string().into_encoded_bytes()));
         }
         if !is_file(&self.machine()) {
             return die(s("還沒設定：先打  kit init <網址或資料夾>"));
         }
         match self.src_dirs()?.into_iter().next() {
             Some(d) if !d.is_empty() => Ok(d),
-            _ => odd(),
+            _ => die(s("還沒有來源：先打  kit init <網址或資料夾>，或用 --to 說放哪個資料夾")),
         }
     }
     /// stage_from KIND NAME FROM OUT: what kit takes from a local folder or file copied into OUT; the item's file there
@@ -196,11 +197,7 @@ impl Up {
             return die(&cat(&[s("找不到 "), from]));
         }
         let from = if is_dir(from) {
-            // (cd "$from" && pwd -P: one starting with - is an option to cd)
-            if from.starts_with(b"-") {
-                return odd();
-            }
-            real_dir(from).map_or_else(odd, Ok)?
+            enter(from)?
         } else {
             from.to_vec()
         };
@@ -210,16 +207,16 @@ impl Up {
                 return die(&cat(&[&from, s(" 要是有 SKILL.md 的資料夾")]));
             }
             if basename(&from) == b".git" {
-                return odd();
+                return die(&cat(&[&from, s(" 是 git 自己的資料夾，不是 skill")]));
             }
-            let Ok(md) = std::fs::read(bp(&sk)) else { return odd() };
+            let Ok(md) = std::fs::read(bp(&sk)) else { return die(&cat(&[s("讀不到 "), &sk])) };
             let scripts = crate::sh::index_of(&md, b"scripts/").is_some();
             let mut fs = Vec::new();
             find_files(&from, &mut fs)?;
             fs.sort();
             let dst = cat(&[out, b"/", name]);
             if std::fs::create_dir_all(bp(&dst)).is_err() {
-                return odd();
+                return die(&cat(&[s("寫不進暫存資料夾 "), &dst]));
             }
             let mut skipped = 0;
             for f in fs {
@@ -257,7 +254,7 @@ impl Up {
         Ok(to)
     }
     /// state_from_old KIND:NAME DIR: a "from" line written before 0.3.0 with the folder as typed (links in it)
-    fn state_from_old(&self, st: &State, kn: &[u8], dir: &[u8]) -> R<B> {
+    fn state_from_old(&self, st: &State, kn: &[u8], dir: &[u8]) -> B {
         let p = cat(&[kn, b"@"]);
         let d = std::fs::read(&st.0).unwrap_or_default();
         for l in crate::sh::lines(&d) {
@@ -266,20 +263,14 @@ impl Up {
                 continue;
             }
             let at = &f[1][p.len()..];
-            if at.is_empty() || at.starts_with(b"-") {
-                return odd(); // (cd "" stays here; one starting with -: an option to cd)
-            }
-            if real_dir(at).as_deref() == Some(dir) {
-                return Ok(f.get(2).map(|x| x.to_vec()).unwrap_or_default());
+            if !at.is_empty() && real_dir(at).as_deref() == Some(dir) {
+                return f.get(2).map(|x| x.to_vec()).unwrap_or_default();
             }
         }
-        Ok(B::new())
+        B::new()
     }
 
     fn main(&mut self, mode: &[u8], a: &[B]) -> R<()> {
-        if !env("CDPATH").is_empty() || a.iter().any(|x| x.contains(&b'\n')) {
-            return odd();
-        }
         // parse_item_args
         let (mut kind, mut name, mut from, mut to, mut force) = (B::new(), B::new(), B::new(), B::new(), false);
         let mut i = 0;
@@ -296,9 +287,6 @@ impl Up {
                     continue;
                 }
                 _ => {
-                    if x.is_empty() || (x[0] == b'-' && name.is_empty() && kind.is_empty()) {
-                        return odd(); // (grep -qxF "": an empty NAME; one starting with -: an option to grep)
-                    }
                     if name.is_empty() && kind.is_empty() && KINDS.contains(&x) {
                         kind = x.to_vec();
                     } else if name.is_empty() {
@@ -320,8 +308,8 @@ impl Up {
             return die(&cat(&[s("名字只能用小寫英文、數字和 -："), &name]));
         }
         let dir = self.target_dir(&to)?;
-        if dir.contains(&b'\\') || dir.contains(&b'\t') || std::str::from_utf8(&dir).is_err() {
-            return odd(); // (awk -v reads a backslash its own way; state.tsv's line)
+        if dir.iter().any(|c| b"\\\t\n".contains(c)) || std::str::from_utf8(&dir).is_err() {
+            return die(&cat(&[s("來源資料夾的名字不能有反斜線、tab、換行或不是 UTF-8 的字："), &dir])); // (state.tsv's line)
         }
         if kind.is_empty() {
             let found: Vec<&[u8]> = KINDS.iter().copied().filter(|k| item_path(&dir, k, &name).is_some_and(|p| is_file(&p))).collect();
@@ -340,16 +328,19 @@ impl Up {
         let upd = mode == b"update";
         let sp = crate::collect::pb(&st.0);
         if upd {
-            // what bash would write with its own words (state.tsv, the item): bash's
+            // what it could not write: found before anything is
             let item_ok = if skill { readable(&dirname(&dst)) && deletable(&dirname(&dst)) && can_make(&dirname(&dirname(&dst))) } else { acc(&dst, 4) && acc(&dst, 2) };
-            if !item_ok || !can_make(&self.conf) || (exists(&sp) && !(is_file(&sp) && acc(&sp, 2))) {
-                return odd();
+            if !item_ok {
+                return die(&cat(&[s("沒辦法讀或寫 "), &dst]));
+            }
+            if !can_make(&self.conf) || (exists(&sp) && !(is_file(&sp) && acc(&sp, 2))) {
+                return die(&cat(&[s("沒辦法寫 "), &sp]));
             }
         }
         if (skill || !upd) && crate::sh::in_path("diff").is_none() {
-            return odd();
+            return die(s("這台沒有 diff 指令"));
         }
-        let Some(tmp) = mktemp_d("kit-diff") else { return odd() };
+        let Some(tmp) = mktemp_d("kit-diff") else { return die(s("開不了暫存資料夾")) };
         self.tmp = Some(tmp.clone());
         let f = self.stage(&kind, &name, &from, &tmp)?;
         let (a1, b1) = if skill { (dirname(&dst), dirname(&f)) } else { (dst.clone(), f.clone()) };
@@ -363,7 +354,7 @@ impl Up {
         let key = cat(&[&kn, b"@", &dir]);
         let mut old = st.get(b"from", &key);
         if old.is_empty() {
-            old = self.state_from_old(&st, &kn, &dir)?;
+            old = self.state_from_old(&st, &kn, &dir);
         }
         if !force && old != item_hash(&kind, &dst) {
             if old.is_empty() {
@@ -391,7 +382,7 @@ impl Up {
     }
 }
 
-/// kit-rs diff|update ARGS: cmd_diff_update's; 3: bash's
+/// kit-rs diff|update ARGS: cmd_diff_update's (its bash went, #357)
 pub fn main(mode: &[u8], a: &[B]) -> i32 {
     let k = crate::Kit::from_env();
     let mut u = Up { conf: crate::collect::pb(&k.conf), tmp: None };

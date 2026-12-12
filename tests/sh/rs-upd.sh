@@ -8,7 +8,7 @@
 # with / or .., --to, not set up, no such item, two kinds, --from a URL, missing, not a skill folder, not the kind's file,
 # changed since or never brought in), what it takes (.md, scripts/ when SKILL.md names it, not LICENSE, README, links,
 # .git, .DS_Store, Python's caches), the same, rule, mcp, agent, a link to the item, an old state line under a link,
-# --force, QUIET, and what kit-rs leaves to bash (update-odd).
+# --force, QUIET, and what bash read its own way (what kit-rs says there).
 # Bash's side is kept in tests/gold/rs-upd/ (lib.sh's gold, #357), not run: KIT_GOLD=update makes it again (unix/kit changed
 # since: red).
 RSD="$HERE/../rs"
@@ -51,17 +51,17 @@ state() {
       echo "== outside"; tree "$P/victim"; ls -A "$P"; [ ! -f "$P/real-r.md" ] || cksum < "$P/real-r.md"
     } > "$R/$1"
 }
-n_case=0; bad=""; did=""; n_odd=0
+n_case=0; bad=""; did=""
 side_() { local side=$1 name=$2 setup=$3 f; shift 3   # side_ KIT_RS NAME SETUP ARGS... : one side of a case, its state printed
     f=$name-$([ "$side" = off ] && echo bash || echo rs)
     chmod -R u+rwx "$P" 2>/dev/null; rm -rf "$P"; mkdir -p "$P"; CWD=""; ENV=""; base; $setup; : > "$CODES"
-    ( cd "${CWD:-$S}" && env $ENV HOME=$H AGENTKIT_CONFIG=$C TMPDIR=$P/tmp KIT_RS=$side KIT_RS_LOG=$FALL "$KIT" "$@" > "$P/o" 2> "$P/e"; echo $? > "$P/rc" )
+    ( cd "${CWD:-$S}" && env $ENV HOME=$H AGENTKIT_CONFIG=$C TMPDIR=$P/tmp KIT_RS=$WR KIT_RS_LOG=$FALL "$KIT" "$@" > "$P/o" 2> "$P/e"; echo $? > "$P/rc" )
     chmod -R u+rwx "$P" 2>/dev/null; state "$f"; cat "$R/$f"; }
-case_() { # case_ NAME SETUP ARGS... (ODD=1: one kit-rs leaves to bash; CWD: where it runs, set by SETUP; ENV: more environment)
+case_() { # case_ NAME SETUP ARGS... (CWD: where it runs, set by SETUP; ENV: more environment)
     local name=$1 setup=$2 c; shift 2
-    gold @case side_ off "$name" "$setup" "$@" > "$R/$name-bash"; side_ "$WR" "$name" "$setup" "$@" > /dev/null   # (bash's: gold, #357)
+    gold @case side_ off "$name" "$setup" "$@" > "$R/$name-bash"; side_ "$WR" "$name" "$setup" "$@" > /dev/null   # (what bash did: gold, #357; its bash went: KIT_GOLD=update makes it again by kit-rs)
     c=$(cat "$CODES")
-    if [ -n "${ODD:-}" ]; then n_odd=$((n_odd + 1)); [ "$c" = 3 ] || did="$did $name($c)"; else case $c in ''|*3*) did="$did $name($c)";; esac; fi
+    case $c in ''|*3*) did="$did $name($c)";; esac
     n_case=$((n_case + 1))
     cmp -s "$R/$name-bash" "$R/$name-rs" || { bad="$bad $name"; echo "  $name:"; diff "$R/$name-bash" "$R/$name-rs" | head -n 30; }
 }
@@ -116,22 +116,27 @@ noscr() { chg; printf -- '---\nname: foo\ndescription: d\n---\nno scripts\n' > "
 lnk() { rchg; mv "$S/rules/r.md" "$P/real-r.md"; ln -s "$P/real-r.md" "$S/rules/r.md"; }; case_ upd_link lnk update r --from "$L/rules/r.md" --force
 oldst() { rchg; ln -s "$S" "$P/srclink"; awk -F'\t' -v l="$P/srclink" 'BEGIN { OFS = "\t" } $1 == "from" && $2 ~ /^rule:r@/ { $2 = "rule:r@" l } { print }' "$C/state.tsv" > "$C/s.new"; mv "$C/s.new" "$C/state.tsv"; }
 case_ upd_oldstate oldst update r --from "$L/rules/r.md"
-# what kit-rs leaves to bash
-cdp() { chg; ENV=CDPATH=$P; }; ODD=1 case_ odd_cdpath cdp diff foo --from "$L/skills/foo"
-ODD=1 case_ odd_empty none diff "" foo --from "$L/skills/foo"
-ODD=1 case_ odd_dash none diff --bogus --from "$L/skills/foo"
-merr() { CWD=$P; printf 'oops\n' >> "$C/machine.yaml"; }; ODD=1 case_ odd_machine merr diff foo --from "$L/skills/foo" --to src
+# what bash read its own way (kit-rs gave it back, till #357): what kit-rs says
+cdp() { chg; ENV=CDPATH=$P; }; case_ odd_cdpath cdp diff foo --from "$L/skills/foo"
+case_ odd_empty none diff "" foo --from "$L/skills/foo"
+case_ odd_dash none diff --bogus --from "$L/skills/foo"
+merr() { CWD=$P; printf 'oops\n' >> "$C/machine.yaml"; }; case_ odd_machine merr diff foo --from "$L/skills/foo" --to src
 if [ "$(id -u)" != 0 ]; then
-    rost() { chg; chmod 444 "$C/state.tsv"; }; ODD=1 case_ odd_rostate rost update foo --from "$L/skills/foo"
-    rodst() { chg; chmod 555 "$S/skills/foo/scripts"; }; ODD=1 case_ odd_rodst rodst update foo --from "$L/skills/foo"
-    rorule() { rchg; chmod 444 "$S/rules/r.md"; }; ODD=1 case_ odd_rorule rorule update r --from "$L/rules/r.md"
-    unrd() { chg; chmod 000 "$L/skills/foo/docs/a.md"; }; ODD=1 case_ odd_unreadable unrd diff foo --from "$L/skills/foo"
+    rost() { chg; chmod 444 "$C/state.tsv"; }; case_ odd_rostate rost update foo --from "$L/skills/foo"
+    rodst() { chg; chmod 555 "$S/skills/foo/scripts"; }; case_ odd_rodst rodst update foo --from "$L/skills/foo"
+    rorule() { rchg; chmod 444 "$S/rules/r.md"; }; case_ odd_rorule rorule update r --from "$L/rules/r.md"
+    unrd() { chg; chmod 000 "$L/skills/foo/docs/a.md"; }; case_ odd_unreadable unrd diff foo --from "$L/skills/foo"
 else echo "skip: root (every file readable and writable to it)"; fi
 
 check "kit diff, update: kit-rs the same as bash in all $n_case cases (words, exit code, the source, state.tsv, TMPDIR, outside)" '[ -z "$bad" ]'
-check "kit diff, update: kit-rs did each itself (not 3), and gave bash only the $n_odd it leaves to it" '[ -z "$did" ]'
-check "kit diff, update: kit-rs's fallbacks: update-odd, once for each of those" '[ "$(cut -f1 "$FALL" | sort | uniq -c | awk "{ print \$1, \$2 }")" = "$n_odd update-odd" ]'
+check "kit diff, update: kit-rs did each itself (none 3)${did}" '[ -z "$did" ] && ! grep -q . "$FALL"'
 r() { cat "$R/$1-rs"; }
+same() { [ "$(sed -n "/^== src/,/^== tmp/p" "$R/$1-rs")" = "$(sed -n "/^== src/,/^== tmp/p" "$R/$2-rs")" ]; }   # the source and state.tsv as after $2
+check "kit diff, update: CDPATH and an empty word change nothing; a name starting with -, a yaml error, a file it cannot read or write: said, exit 1, the source and state.tsv as they were" '
+    r odd_cdpath | grep -q "^== rc 0" && r odd_cdpath | grep -q "^+" && r odd_empty | grep -q "^== rc 0" && r odd_dash | grep -q "^== rc 1" && r odd_dash | grep -qF "kit: 名字只能用小寫英文、數字和 -：--bogus" &&
+    r odd_machine | grep -q "^== rc 1" && r odd_machine | grep -qF "kit: 有一份 yaml 寫壞了，先修好再試：yaml: " &&
+    { [ "$(id -u)" = 0 ] || { for c in odd_rostate odd_rodst odd_rorule odd_unreadable; do r $c | grep -q "^== rc 1" || { echo "  $c"; exit 1; }; done && r odd_rostate | grep -qF "kit: 沒辦法寫 $C/state.tsv" &&
+        r odd_rodst | grep -qF "kit: 沒辦法讀或寫 $S/skills/foo/SKILL.md" && r odd_rorule | grep -qF "kit: 沒辦法讀或寫 $S/rules/r.md" && r odd_unreadable | grep -qF "kit: 讀不到 $L/skills/foo/docs/a.md" && same odd_unreadable diff_same; }; }'
 check "kit update (bash and kit-rs): a name with .. refused (exit 1), the folder outside it untouched, nothing written next to TMPDIR" '
     for c in dotdot dotdot_diff; do for s in bash rs; do grep -q "^== rc 1" "$R/$c-$s" && grep -qF "名字只能用小寫英文、數字和 -：../../victim" "$R/$c-$s" && grep -q "^./keep " "$R/$c-$s" || { echo "  $c-$s"; exit 1; }; done; done'
 check "kit diff (bash and kit-rs): no such item in the source: the source named (bash had set -u stop on \$1)" '

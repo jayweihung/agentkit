@@ -91,7 +91,7 @@ badkey() { appr; synced; ( cd "$P/w/appr" && rm -f approved.txt.sig && ssh-keyge
 nosigners() { appr; SIGNERS=$P/none APPR=1 machine "file://$P/up/A.git"; }
 older() { appr; mkdir -p "$C"; printf 'approvals\tserial\t7\n' > "$C/state.tsv"; }
 modified() { synced; echo mine >> "$H/.claude/skills/sa/SKILL.md"; }
-held() { synced; HOME=$H KIT_RS=off "$KIT" hold skill sa >/dev/null 2>&1; echo v2 >> "$P/w/A/skills/sa/SKILL.md"; git -C "$P/w/A" commit -qam sa2; git -C "$P/w/A" push -q origin main 2>/dev/null; }
+held() { synced; HOME=$H KIT_RS=$RS "$KIT" hold skill sa >/dev/null 2>&1; echo v2 >> "$P/w/A/skills/sa/SKILL.md"; git -C "$P/w/A" commit -qam sa2; git -C "$P/w/A" push -q origin main 2>/dev/null; }
 hashed() { newer; ( cd "$P" && ks off --dry-run 2>/dev/null ) | sed -n 's/.*--expect \([0-9]*\).*/\1/p' > "$P/hash"; }
 gone() { synced; printf 'name: A\nallowed_hosts: [gitea.example]\ninclude: [%s/localC, file://%s/up/D.git]\n' "$P" "$P" > "$P/w/A/kit.yaml"; git -C "$P/w/A" commit -qam nosa; git -C "$P/w/A" push -q origin main 2>/dev/null; echo mine >> "$H/.claude/skills/sa/SKILL.md"; }
 regdir() { synced; printf '%s\n' "$P/proj" > "$C/dirs"; }

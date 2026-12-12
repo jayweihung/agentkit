@@ -57,7 +57,7 @@ n_case=0; bad=""
 side_() { local side=$1 name=$2 setup=$3 f; shift 3   # side_ KIT_RS NAME SETUP ARGS... : one side of a case, its state printed
     f=$name-$([ "$side" = off ] && echo bash || echo rs)
     rm -rf "$P"; mkdir -p "$P"; XENV=; XOS=linux; XPATH=$SYS; base; $setup
-    ( cd "$P" && env HOME="$H" AGENTKIT_CONFIG="$C" AGENTKIT_SOURCES="$H/agentkit" KIT_RS="$side" KIT_RS_LOG="$FALL" LOG="$P/calls.log" FB="$FB" FAIL=_none NOOP= \
+    ( cd "$P" && env HOME="$H" AGENTKIT_CONFIG="$C" AGENTKIT_SOURCES="$H/agentkit" KIT_RS="$RS" KIT_RS_LOG="$FALL" LOG="$P/calls.log" FB="$FB" FAIL=_none NOOP= \
         KIT_OS="$XOS" PATH="$FB:$XPATH" $XENV "$KIT" "$@" > "$P/o" 2> "$P/e" < /dev/null; echo $? > "$P/rc" )
     state "$f"; cat "$R/$f"; }
 case_() {
@@ -217,7 +217,8 @@ check "kit install-tool by kit-rs: one way fails, the next; apt as root only; pi
 check "kit install-tool by kit-rs: a probe that hangs is stopped after KIT_PROBE_WAIT (what it said kept), a Mac without the Command Line Tools has no git" '
     r late | grep -qxF "kit：這台已經有 Node.js 20.1.0" && r slow | grep -qxF "brew install node" && r clt_ok | grep -qF "kit：這台已經有 git " && r uname | grep -qxF "brew install frob"'
 check "kit install-tool by kit-rs: stopped (TERM) while it installs: exit 130, nothing more said" 'r term | grep -q "^== rc 130" && ! r term | grep -q "用 brew 裝失敗"'
-check "kit install-tool: kit-rs did it, bash only where kit-rs gives it back (KIT_PROBE_WAIT, KIT_OS, a yaml error, a program name bash globs or answers itself, past ASCII)" '[ "$(grep -c "^tool-odd	" "$FALL")" = 8 ]'
+check "kit install-tool: kit-rs did it all itself; a KIT_PROBE_WAIT that is no number, a yaml error: said, exit 1, nothing installed" '! grep -q "^tool-odd	" "$FALL" && for c in oddwait oddyaml oddmachine; do
+    r $c | grep -q "^== rc 1" && ! r $c | grep -q "^brew " || { echo "  $c"; exit 1; }; done && r oddwait | grep -qF "kit: KIT_PROBE_WAIT 要是秒數" && r oddyaml | grep -qF "kit: 有一份 yaml 寫壞了，先修好再試：yaml: " && r oddmachine | grep -qF "kit: 有一份 yaml 寫壞了"'
 
 # ---------- kit install-deps in kit-rs (#291, rs/src/deps.rs): cmd_install_deps, install_npm, install_pip, link_copies, mcp_install ----------
 # The same way: each case set up from nothing twice, run by bash and by kit-rs; stdout, stderr, exit code, the programs run
@@ -454,6 +455,6 @@ check "kit install-deps by kit-rs: --hook takes no lock; one left by a killed ki
 check "kit install-deps mcp by kit-rs: npm and pip in mcp-deps, already there, nothing to install, then kit sync's part (the installed copy run)" '
     r m_npm | grep -qxF "kit：mcp mnpm 的套件裝好了（mcp-thing 1.2.3）" && r m_npm | grep -q "mcp-deps/mnpm/node_modules/mcp-thing/cli.js" && r m_pip | grep -qxF "kit：mcp mpip 的套件裝好了（mcp-py 0.4.1）" &&
     r m_npm_again | grep -qF "已經裝好了（mcp-thing 1.2.3）" && r m_none | grep -qxF "kit：mcp mnone 不用另外裝套件" && r m_nobin | grep -qF "裝好了，但找不到 mcp-thing 要跑的程式（package.json 的 bin）"'
-check "kit install-deps: kit-rs did it, bash only where kit-rs gives it back (KIT_LOCK_WAIT, CDPATH, a name awk reads its own way, a folder with a backslash, a requirements.txt not UTF-8, a yaml error)" '[ "$(grep -c "^deps-odd	" "$FALL")" = 7 ] && [ "$(cut -f1 "$FALL" | sort -u | paste -sd, -)" = "deps-odd,tool-odd" ]'
+check "kit install-deps: kit-rs did it, bash only where kit-rs gives it back (KIT_LOCK_WAIT, CDPATH, a name awk reads its own way, a folder with a backslash, a requirements.txt not UTF-8, a yaml error)" '[ "$(grep -c "^deps-odd	" "$FALL")" = 7 ] && [ "$(cut -f1 "$FALL" | sort -u | paste -sd, -)" = "deps-odd" ]'
 [ -z "${KIT_RS_LOG:-}" ] || cat "$FALL" >> "$KIT_RS_LOG"
 finish

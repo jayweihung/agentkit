@@ -288,7 +288,7 @@ runk() { # runk MODE I ENVS ARGS... : one step on a copy of $SR at $P (MODE b: b
         CONF=*) x=${x#CONF=}; { grep -v "^${x%%=*}=" "$P/office.conf"; printf '%s\n' "$x"; } > "$P/oc" && mv "$P/oc" "$P/office.conf";;
         DAY=*) now=$((now + ${x#DAY=} * 86400));; CLAUDE=*) cl="$T/fakebin/claude"; touch "$CTR/sess-1.jsonl";; esac; done
     ( cd "$T/files" && env -u KIT_TAB -u HC_TERMINAL_ID ${ev[@]+"${ev[@]}"} AGENTKIT_CONFIG="$P" HCLOG="$T/hc.$m" KIT_RS_NOW=$now TZ=${ZS[$((i % 3))]} PATH="$path" \
-        KIT_RS=$(case $m:$1 in b:tab|b:agents|b:agent) echo off;; *) echo "$F/kit-rs";; esac) $cl "$KIT" "$@" > "$T/o.$m" 2> "$T/e.$m"; echo $? > "$T/c.$m" )
+        KIT_RS=$(case $m:$1 in b:tab) echo off;; *) echo "$F/kit-rs";; esac) $cl "$KIT" "$@" > "$T/o.$m" 2> "$T/e.$m"; echo $? > "$T/c.$m" )
     case $e in *MKDIR=*) for x in ${ev[@]+"${ev[@]}"}; do case $x in MKDIR=*) rmdir "$P/${x#MKDIR=}";; esac; done;; esac   # (not left for the next steps)
     rm -rf "$T/s.$m"; mv "$P" "$T/s.$m"
 }
@@ -309,7 +309,7 @@ done
 nb=$(awk '$1 == 3' "$T/rs-exit" | wc -l | tr -d ' ')
 echo "kit-rs office, channel, tab, agents: ${#STEPS[@]} steps against bash, $nd differ; kit-rs said 3 to $nb"
 check "kit office say, report, metrics, kit channel set, join, leave, say, kit tab show --json, kit agents --json, kit agent: kit-rs the bytes bash leaves (out, err, exit, hc's log, the state; ${#STEPS[@]} steps, $nd differ)" '[ $nd = 0 ]'
-check "kit-rs did them itself (but a report's text bash reads in its own way: NUL, a wide space at a line's end; kit agents --open)" '[ "$(grep -c "^3 " "$T/rs-exit")" = 3 ] && [ "$(grep -cE "^[0-9]+ (office (say|report|metrics)|channel (set|join|leave|say)|tab.*|agents .*|agent .*)$" "$T/rs-exit")" = ${#STEPS[@]} ]'
+check "kit-rs did them itself (but a report's text bash reads in its own way: NUL, a wide space at a line's end)" '[ "$(grep -c "^3 " "$T/rs-exit")" = 2 ] && [ "$(grep -cE "^[0-9]+ (office (say|report|metrics)|channel (set|join|leave|say)|tab.*|agents .*|agent .*)$" "$T/rs-exit")" = ${#STEPS[@]} ]'
 check "the morning report: kept, yesterday's commits with a card, the split meetings talked, the dropped actions; metrics measured once a day" 'grep -q "^-早報$" "$SR/notes/tasks/report.txt" && [ -s "$SR/notes/tasks/commits-2026-12-07.tsv" ] && grep -q "^x	2	3$" "$SR/notes/tasks/commits-2026-12-07.tsv" && grep -q "^2026-12-07	commit	" "$SR/office-metrics.tsv"'
 # (#305) 新的一句話 to the supervisor typed now, on an hc with tiers (bash's queued: the step's hc log compared on one without)
 rm -rf "$P"; cp -R "$S0" "$P"

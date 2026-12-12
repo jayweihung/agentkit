@@ -8,9 +8,9 @@
 # maintainer, collect_sources, a git insteadOf, allowed_hosts, --path, the download, no SKILL.md, several, a name, your
 # own skill or plugin, no LICENSE), what it takes (links, binaries, dot folders, caches, files that run, the licenses),
 # --look's JSON, --allow's three kinds of list, a page's address, collecting again (--ref, the kept download, one an hour
-# old taken away), plugins (--skip, the lock's skip, plugin.json edited), --dates, and what kit-rs leaves to bash
-# (collect-odd: a name awk takes for a number, two LICENSE files the locale orders, a lock's skip with .., a plugin.json
-# hooks json_edit refuses, a glob character in collect_sources). Never the network: file:// and insteadOf only.
+# old taken away), plugins (--skip, the lock's skip, plugin.json edited), --dates, and what bash read its own way
+# (a name of digits, two LICENSE files, a lock's skip with .., a plugin.json --skip cannot edit, a glob character in
+# collect_sources). Never the network: file:// and insteadOf only.
 # Bash's side of each case is kept in tests/gold/rs-col/ (lib.sh's gold, #357), not run: KIT_GOLD=update makes it again
 # (unix/kit changed since: red); today's date as @DAY@, a file's cksum taken with this run's folder, the day and the user
 # taken out.
@@ -73,17 +73,17 @@ state() {
       echo "== cache"; ls "$C/cache/collect" 2>/dev/null; echo "== tmp"; ls -A "$P/tmp" | nz; echo "== outside"; ls "$P/victim" "$P/pwned" 2>&1 | sed "s#$P/##"
     } > "$R/$1"
 }
-n_case=0; bad=""; did=""; n_odd=0
+n_case=0; bad=""; did=""
 side_() { local side=$1 name=$2 setup=$3 f; shift 3   # side_ KIT_RS NAME SETUP ARGS... : one side of a case, its state printed
     f=$name-$([ "$side" = off ] && echo bash || echo rs)
     chmod -R u+w "$P" 2>/dev/null; rm -rf "$P"; mkdir -p "$P"; CWD=""; base; $setup; : > "$CODES"
-    ( cd "${CWD:-$S}" && HOME=$H AGENTKIT_CONFIG=$C TMPDIR=$P/tmp KIT_RS=$side KIT_RS_LOG=$FALL "$KIT" collect "$@" > "$P/o" 2> "$P/e"; echo $? > "$P/rc" )
+    ( cd "${CWD:-$S}" && HOME=$H AGENTKIT_CONFIG=$C TMPDIR=$P/tmp KIT_RS=$WR KIT_RS_LOG=$FALL "$KIT" collect "$@" > "$P/o" 2> "$P/e"; echo $? > "$P/rc" )
     state "$f"; cat "$R/$f"; }
-case_() { # case_ NAME SETUP ARGS... (ODD=1: one kit-rs leaves to bash; CWD: where it runs, set by SETUP)
+case_() { # case_ NAME SETUP ARGS... (CWD: where it runs, set by SETUP)
     local name=$1 setup=$2 c; shift 2
     gold @case side_ off "$name" "$setup" "$@" > "$R/$name-bash"; side_ "$WR" "$name" "$setup" "$@" > /dev/null   # (bash's: gold, #357)
     c=$(cat "$CODES")
-    if [ -n "${ODD:-}" ]; then n_odd=$((n_odd + 1)); [ "$c" = 3 ] || did="$did $name($c)"; else case $c in ''|*3*) did="$did $name($c)";; esac; fi
+    case $c in ''|*3*) did="$did $name($c)";; esac
     n_case=$((n_case + 1))
     cmp -s "$R/$name-bash" "$R/$name-rs" || { bad="$bad $name"; echo "  $name:"; diff "$R/$name-bash" "$R/$name-rs" | head -n 30; }
 }
@@ -192,10 +192,10 @@ srcs() { sk "$P/src2/skills/foo" foo; printf 'name: src2\ncollect_sources: [file
 case_ tosrc srcs "file://$U/foo" --to src
 case_ firstsrc srcs "file://$U/foo" --path skills/foo
 case_ todir srcs "file://$U/foo" --to "$S" --look
-# what kit-rs leaves to bash
-ODD=1 case_ odd_num none "file://$U/foo" --name 123
+# what bash read its own way (kit-rs gave it back, till #357): what kit-rs does
+case_ odd_num none "file://$U/foo" --name 123
 oddlic() { mkdir -p "$U/ol"; sk "$U/ol" ol; printf "$MIT" > "$U/ol/LICENSE.md"; echo 'GNU GENERAL PUBLIC LICENSE' > "$U/ol/LICENSE-MIT"; mkrepo ol; }
-ODD=1 case_ odd_lic oddlic "file://$U/ol"
+case_ odd_lic oddlic "file://$U/ol"
 # the lock is the source's (a PR may change it): a skip that leaves the plugin, a URL git takes for an option: refused, nothing
 # removed outside (bash's rm -rf "$tmp/out/../../../victim" took $P/victim before), nothing run
 lockskip() { plugagain; echo keep > "$P/victim"; perl -pi -e 's#hooks/band.json,hooks/band#hooks/band,../../../victim#' "$S/third_party.lock"; }
@@ -206,27 +206,33 @@ lockurl() { plugagain; perl -pi -e "s#\tfile://[^\t]*#\t--upload-pack=touch $P/p
 datesdash() { dates; printf 'y\t--upload-pack=touch %s/pwned\t.\t-\tabc\tMIT\t2020-01-01\nw\tfile://%s/foo\t.\t-\t--upload-pack=touch %s/pwned\tMIT\t2020-01-01\n' "$P" "$U" "$P" >> "$S/third_party.lock"; }
 case_ dates_dash datesdash --dates
 hookstr() { perl -pi -e 's#"hooks": \[[^]]*\]#"hooks": "./hooks/a.json"#' "$U/plug/.claude-plugin/plugin.json"; git -C "$U/plug" commit -qam s; }
-ODD=1 case_ odd_hookstr hookstr "file://$U/plug" --skip hooks/band
+case_ odd_hookstr hookstr "file://$U/plug" --skip hooks/band
 globsrc() { printf 'name: src\ncollect_sources: [file://%s/*]\n' "$U" > "$S/kit.yaml"; }
-ODD=1 case_ odd_glob globsrc "file://$U/foo"
-# a write bash would fail at and go on from, saying the shell's, rm's, mkdir's or cp's words (a folder it cannot write: the
-# source, its skills/, a skill there to replace, the kept downloads), yaml's errors (said again after a download given
-# back): bash's from the start (--look: kit-rs's, its yaml errors as bash's)
+case_ odd_glob globsrc "file://$U/foo"
+# a folder it cannot write (the source, its skills/, a skill there to replace, the kept downloads), a yaml error: said, stopped
+# before anything is downloaded (--look: the yaml error said, it goes on)
 yamlerr() { printf 'oops\n' >> "$S/kit.yaml"; }
 case_ yamlerr_look yamlerr "file://$U/foo" --look
-ODD=1 case_ odd_yamlerr yamlerr "file://$U/foo"
+case_ odd_yamlerr yamlerr "file://$U/foo"
 if [ "$(id -u)" != 0 ]; then
-    rosrc() { chmod 555 "$S"; }; ODD=1 case_ odd_rosrc rosrc "file://$U/foo"
-    roskills() { mkdir -p "$S/skills"; chmod 555 "$S/skills"; }; ODD=1 case_ odd_roskills roskills "file://$U/foo"
-    rodst() { again; chmod 555 "$S/skills/foo/scripts"; }; ODD=1 case_ odd_rodst rodst foo; ODD=1 case_ odd_rodst_url rodst "file://$U/foo"
-    rocache() { mkdir -p "$C/cache/collect"; chmod 555 "$C/cache/collect"; }; ODD=1 case_ odd_rocache rocache "file://$U/foo"
-    rodates() { dates; chmod 555 "$S"; }; ODD=1 case_ odd_rodates rodates --dates
+    rosrc() { chmod 555 "$S"; }; case_ odd_rosrc rosrc "file://$U/foo"
+    roskills() { mkdir -p "$S/skills"; chmod 555 "$S/skills"; }; case_ odd_roskills roskills "file://$U/foo"
+    rodst() { again; chmod 555 "$S/skills/foo/scripts"; }; case_ odd_rodst rodst foo; case_ odd_rodst_url rodst "file://$U/foo"
+    rocache() { mkdir -p "$C/cache/collect"; chmod 555 "$C/cache/collect"; }; case_ odd_rocache rocache "file://$U/foo"
+    rodates() { dates; chmod 555 "$S"; }; case_ odd_rodates rodates --dates
 else echo "skip: root (every folder writable to it)"; fi
 
 check "kit collect: kit-rs the same as bash in all $n_case cases (words, exit code, the files, the lock, kept downloads, TMPDIR)" '[ -z "$bad" ]'
-check "kit collect: kit-rs did each itself (not 3), and gave bash only the $n_odd it leaves to it" '[ -z "$did" ]'
-check "kit collect: kit-rs's fallbacks: collect-odd, once for each of those" '[ "$(cut -f1 "$FALL" | sort | uniq -c | awk "{ print \$1, \$2 }")" = "$n_odd collect-odd" ]'
+check "kit collect: kit-rs did each itself (none 3)${did}" '[ -z "$did" ] && ! grep -q . "$FALL"'
 r() { cat "$R/$1-rs"; }
+check "kit collect: a name of digits collected; two LICENSE files: the one taken said; a glob in collect_sources takes nothing in" '
+    r odd_num | grep -q "^== rc 0" && r odd_num | grep -q "^123	file://$U/foo	" && r odd_lic | grep -q "^== rc 0" && r odd_lic | grep -qF "kit: 有好幾個授權檔（LICENSE-MIT LICENSE.md），用 LICENSE-MIT" &&
+    r odd_glob | grep -q "^== rc 1" && r odd_glob | grep -qF "不在 collect_sources" && ! r odd_glob | grep -q "^./skills/foo"'
+check "kit collect: a yaml error, a plugin.json --skip cannot edit, a folder it cannot write: said, exit 1, nothing collected, nothing left in TMPDIR" '
+    r odd_yamlerr | grep -qF "kit: 有一份 yaml 寫壞了" && r odd_yamlerr | grep -q "kit.yaml:" && r odd_hookstr | grep -qF "從 plugin.json 拿掉" &&
+    for c in odd_yamlerr odd_hookstr $([ "$(id -u)" = 0 ] || echo odd_rosrc odd_roskills odd_rocache odd_rodst odd_rodst_url odd_rodates); do
+        r $c | grep -q "^== rc 1" && ! r $c | grep -q "已收" && [ -z "$(sed -n "/^== tmp/,/^== outside/p" "$R/$c-rs" | sed "1d;\$d")" ] || { echo "  $c"; exit 1; }; done &&
+    { [ "$(id -u)" = 0 ] || { r odd_rosrc | grep -qF "kit: 沒辦法寫 $S" && r odd_rocache | grep -qF "kit: 沒辦法寫 $C/cache/collect" && r odd_rodst | grep -qF "kit: 沒辦法換掉 $S/skills/foo" && r odd_rodst | grep -q "^./skills/foo/scripts/" && r odd_rodates | grep -qF "kit: 沒辦法寫 $S"; }; }'
 check "kit collect by kit-rs: the skill's text files, links, binaries, dot folders and caches left out (said), files that run named, the lock line" '
     r skill | grep -q "^== rc 0" && r skill | grep -qF "kit: 跳過非文字檔 logo.png" && r skill | grep -qF "kit: 跳過捷徑 link.md" && r skill | grep -qF "kit: 跳過非文字檔 nl.txt" &&
     r skill | grep -qF "會執行的檔案，送出前請看過：scripts/run.sh tool" && r skill | grep -q "^./skills/foo/empty.txt " && ! r skill | grep -qE "pyc|node_modules|hidden|\.github" &&

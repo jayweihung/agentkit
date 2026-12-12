@@ -119,10 +119,9 @@ fn cp(src: &[u8], dst: &[u8]) -> bool {
 }
 
 pub fn main(a: &[B]) -> i32 {
-    let odd = || crate::task_w::fallback("export-odd");
     let lib = std::env::var_os("KIT_RS_LIB").map(|v| v.into_encoded_bytes()).unwrap_or_default();
-    if lib.is_empty() || std::env::var_os("CDPATH").is_some_and(|v| !v.is_empty()) {
-        return odd();
+    if lib.is_empty() {
+        return die("找不到 kit 的程式資料夾：先跑 kit self-update".as_bytes());
     }
     let (mut out, mut ver) = (B::new(), B::new());
     let mut i = 0;
@@ -147,9 +146,6 @@ pub fn main(a: &[B]) -> i32 {
     if out.is_empty() {
         return die("用法：kit export-self <資料夾> [--version <版本>]".as_bytes());
     }
-    if !ver.is_ascii() {
-        return odd(); // (bash's [A-Za-z0-9.+_-] in its locale)
-    }
     if ver.iter().any(|&c| !(c.is_ascii_alphanumeric() || b".+_-".contains(&c))) {
         return die(&cat(&["版本只能用英文、數字和 . + - _：".as_bytes(), &ver]));
     }
@@ -157,11 +153,13 @@ pub fn main(a: &[B]) -> i32 {
     if !git(&[b"-C", &repo, b"rev-parse", b"--git-dir"]).0 {
         return die(&cat(&[&repo, " 不是 git repo".as_bytes()]));
     }
-    // what bash reads in its own way, before anything is made: a tracked path with a new line (its lines, find's), NUL bytes
     let (ok, ls) = git(&[b"-C", &repo, b"-c", b"core.quotepath=off", b"ls-files", b"-s", b"-z"]);
     let ents: Vec<&[u8]> = ls.split(|&c| c == 0).filter(|e| !e.is_empty()).collect();
-    if !ok || ents.iter().any(|e| e.contains(&b'\n')) || out.contains(&b'\n') {
-        return odd();
+    if !ok {
+        return die(&cat(&["git 列不出 ".as_bytes(), &repo, " 的檔案".as_bytes()]));
+    }
+    if ents.iter().any(|e| e.contains(&b'\n')) || out.contains(&b'\n') {
+        return die("有檔案或資料夾的名字含換行，kit 不匯出".as_bytes());
     }
     let op = bp(&out);
     if std::fs::symlink_metadata(&op).is_ok() {
@@ -170,20 +168,19 @@ pub fn main(a: &[B]) -> i32 {
             return die(&cat(&[&out, " 已經存在而且不是空的；請給一個新的資料夾".as_bytes()]));
         }
     }
-    // the private words worked out before the folder is made (3 is "nothing done": no copy left that was never scanned);
+    // the private words worked out before the folder is made (not all of them read: no copy made that was never scanned);
     // what they say (machine.yaml's errors) said where bash says it
     let mut ck = Ck::from_env();
-    let Ok(pw) = ck.private_words(&[repo.clone()]) else { return odd() };
+    let Ok(pw) = ck.private_words(&[repo.clone()]) else { return die("machine.yaml 的 sources 有空的一行，私人字眼讀不完整：先修好再匯出".as_bytes()) };
     let made = std::fs::symlink_metadata(&op).is_err();
     if std::fs::create_dir_all(&op).is_err() {
-        // (mkdir -p says why first)
-        return odd();
+        return die(&cat(&["沒辦法建立資料夾 ".as_bytes(), &out]));
     }
-    let Some(out) = crate::approve::cd_pwd(&out) else {
+    let Some(out) = crate::approve::cd_pwd(&out).ok_or(&out).map_err(|o| cat(&["進不了資料夾 ".as_bytes(), o])).map_err(|m| die(&m)).ok() else {
         if made {
             let _ = std::fs::remove_dir(&op); // (just made, empty: a path with a link and .. never takes more)
         }
-        return odd();
+        return 1;
     };
     let st = git(&[b"-C", &repo, b"status", b"--porcelain", b"--untracked-files=no"]).1;
     if !st.is_empty() {

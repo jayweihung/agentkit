@@ -539,7 +539,11 @@ pub(crate) fn work(ck: &mut Ck, now_ms: i64, here: &[B; 3]) -> Option<Out> {
         }
         reqs.extend(ls.into_iter().filter(|l| l.starts_with(b"requires.")).map(|l| cat(&[&y, b":", &l])));
     }
-    let tc = crate::gen::tool_cache(ck)?.into_iter().map(|t| (t.name.clone(), t)).collect();
+    let (tc, skipped) = crate::gen::tool_cache(ck)?;
+    if !skipped.is_empty() {
+        return None; // (bash says the yaml error each time it reads it)
+    }
+    let tc = tc.into_iter().map(|t| (t.name.clone(), t)).collect();
     let all = ck.available().ok()?;
     if all.iter().any(|i| i.iter().any(|c| b" \t\n*?[".contains(c))) {
         return None; // (for i in $ALL: split, globbed)

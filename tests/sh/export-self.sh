@@ -12,8 +12,11 @@ echo "echo test" > "$FK/tests/t.sh"; echo "* text=auto" > "$FK/.gitattributes"; 
 echo repoword > "$FK/private-words.txt"
 fkcommit() { git -C "$FK" add -A && git -C "$FK" -c user.name=t -c user.email=t@t commit -qm x; }
 git -C "$FK" init -q; fkcommit
+# kx KIT ARGS : that copy of unix/kit with the kit-rs built here, said to be of its commit (export-self is kit-rs's only, #357)
+printf '#!/bin/sh\n[ "$1" = --commit ] && { echo "$EXPECT_C"; exit 0; }\nexec "%s" "$@"\n' "$KIT_RS" > "$T/kit-rs-any"; chmod +x "$T/kit-rs-any"
+kx() { EXPECT_C=$(cat "$(dirname "$1")/.rev" 2>/dev/null || git -C "$(dirname "$1")" rev-parse HEAD) KIT_RS="$T/kit-rs-any" "$@"; }
 echo "not tracked" > "$FK/untracked.md"
-out=$("$FK/unix/kit" export-self "$EX" --version 0.4.0+gitea.12 2>&1); rc=$?
+out=$(kx "$FK/unix/kit" export-self "$EX" --version 0.4.0+gitea.12 2>&1); rc=$?
 check "export-self succeeds, says the commit message" '[ $rc -eq 0 ] && echo "$out" | grep -q "kit 0.4.0+gitea.12"'
 check "export-self drops CHANGELOG, LICENSE, .github, private-words.txt; keeps README (the manual)" '[ -f "$EX/README.md" ] && [ ! -e "$EX/LICENSE" ] && [ ! -e "$EX/CHANGELOG.md" ] && [ ! -e "$EX/.github" ] && [ ! -e "$EX/private-words.txt" ]'
 check "export-self keeps tests, .gitattributes, .gitignore, kit" '[ -f "$EX/tests/t.sh" ] && [ -f "$EX/.gitattributes" ] && [ -f "$EX/.gitignore" ] && [ -x "$EX/unix/kit" ] && [ -f "$EX/windows/kit.ps1" ]'
@@ -32,19 +35,19 @@ if [ -n "$PWSH" ]; then
     check "export-self: kit.ps1 writes the same INSTALL.md" 'cmp -s "$T/export-ps/INSTALL.md" "$EX/INSTALL.md"'
     rm -rf "$T/export-ps"
 fi
-out=$("$FK/unix/kit" export-self "$EX" 2>&1); rc=$?
+out=$(kx "$FK/unix/kit" export-self "$EX" 2>&1); rc=$?
 check "export-self stops when the folder is not empty" '[ $rc -ne 0 ] && echo "$out" | grep -q 不是空的 && [ -f "$EX/VERSION" ]'
 gh='github''.com'
 mkdir "$EX2"; echo "see https://$gh/x" >> "$FK/docs/guide.md"; fkcommit
-out=$("$FK/unix/kit" export-self "$EX2" 2>&1); rc=$?
+out=$(kx "$FK/unix/kit" export-self "$EX2" 2>&1); rc=$?
 check "export-self: GitHub word fails, folder deleted" '[ $rc -ne 0 ] && echo "$out" | grep -q "docs/guide.md:2: 有 GitHub 的字" && [ ! -e "$EX2" ]'
 echo guide > "$FK/docs/guide.md"; echo "by TopSecretName" > "$FK/tests/t.sh"; echo x > "$FK/docs/my-repoword.md"; printf '\0\1' > "$FK/docs/logo.png"; fkcommit
-out=$("$FK/unix/kit" export-self "$EX2" 2>&1); rc=$?
+out=$(kx "$FK/unix/kit" export-self "$EX2" 2>&1); rc=$?
 check "export-self: private words (this machine and the repo's list), file names, binaries" '[ $rc -ne 0 ] && echo "$out" | grep -q "tests/t.sh:1: 有不該公開的字" && echo "$out" | grep -q "docs/<不公開>: 檔名有不該公開的字" && echo "$out" | grep -q "docs/logo.png: 只能放文字檔" && [ ! -e "$EX2" ]'
 check "export-self never prints the private word" '! echo "$out" | grep -qi -e topsecret -e repoword'
 git -C "$FK" rm -q docs/my-repoword.md docs/logo.png; echo "echo test" > "$FK/tests/t.sh"; fkcommit
-mkdir -p "$T/inst"; cp "$HERE/../unix/kit" "$HERE/../unix/json.awk" "$HERE/../unix/yaml.awk" "$HERE/../unix/mcp.awk" "$T/inst/"; echo "$FK" > "$T/inst/.repo"
-out=$("$T/inst/kit" export-self "$EX2" 2>&1); rc=$?
+mkdir -p "$T/inst"; cp "$HERE/../unix/kit" "$HERE/../unix/json.awk" "$HERE/../unix/yaml.awk" "$HERE/../unix/mcp.awk" "$T/inst/"; echo "$FK" > "$T/inst/.repo"; echo 0123abc > "$T/inst/.rev"
+out=$(kx "$T/inst/kit" export-self "$EX2" 2>&1); rc=$?
 check "export-self from an installed kit uses the clone in .repo" '[ $rc -eq 0 ] && [ "$(cat "$EX2/VERSION")" = 0.3.0 ] && [ -f "$EX2/docs/guide.md" ]'
 
 finish

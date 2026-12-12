@@ -1,6 +1,6 @@
 //! kit tab show ID --json, kit agents --json, kit agent NAME add|rm|delete (#291): the bytes, files and exit codes of unix/kit's
-//! cmd_tab show, cmd_agents, cmd_agent and agent_delete. Not done here (3, nothing written or said): kit tab show's text, a
-//! source or kit.yaml bash reads in its own way (its errors said), names bash would split or glob.
+//! cmd_tab show, cmd_agents, cmd_agent and agent_delete (kit agents, kit agent: their bash went, #357; a source or kit.yaml it
+//! cannot read is said, exit 1). Not done here (3, nothing written or said): kit tab show's text.
 
 use crate::check::{is_file, real_dir, yaml, Ck};
 use crate::sh::{self, json_s, lines, put, B};
@@ -22,10 +22,6 @@ fn tab_null(s: &[u8]) -> B {
     } else {
         json_s(s)
     }
-}
-/// a word bash's for x in $(…) would split or glob
-pub(crate) fn odd_word(x: &[u8]) -> bool {
-    x.iter().any(|c| b" \t\n*?[".contains(c))
 }
 /// the stop of a command: "kit: M" on stderr (and, --json, its error on stdout), exit 1
 fn die(json: bool, code: &str, m: &[u8]) -> i32 {
@@ -171,6 +167,8 @@ fn read3(l: &[u8]) -> [B; 3] {
 }
 
 const TUSE: &str = "用法：kit tab list [--json] | kit tab show <分頁> [--json] | kit tab bind <agent> [--tab <分頁>] | kit tab resume <分頁> [--json] | kit tab rm <分頁>... | kit tab keep [<分頁>...]";
+/// (kit-rs reads unix/kit, kit.ps1 on Windows, for its version)
+const NO_KIT: &str = "讀不到 kit 的版本：要由 kit 叫 kit-rs（直接跑 kit agents）";
 const NOT_INIT: &str = "還沒設定：先打  kit init <網址或資料夾>";
 
 /// tab_ok ID : its message when not a tab id (letters, digits, . _ -, 1 to 64, not first . or -)
@@ -727,11 +725,11 @@ fn fm_body(f: &[u8]) -> B {
     o
 }
 
-/// kit agents --json | --open --json : 0, 1 (its error said); 3: bash's (a source bash reads in its own way)
+/// kit agents --json | --open --json : 0, 1 (its error said)
 pub fn agents_main(a: &[B]) -> i32 {
     let json = a.iter().any(|x| x == b"--json");
     if a.len() == 2 && json && a.iter().any(|x| x == b"--open") {
-        let Some((ver, _)) = crate::tabs::version_api() else { return fallback("agents-odd") };
+        let Some((ver, _)) = crate::tabs::version_api() else { return die(true, "no-kit", NO_KIT.as_bytes()) };
         put(false, &crate::open::open_json(&ver));
         return 0;
     }
@@ -743,9 +741,9 @@ pub fn agents_main(a: &[B]) -> i32 {
     if !k.conf.join("machine.yaml").is_file() {
         return die(true, "not_init", "還沒設定：先打  kit init <網址或資料夾>".as_bytes());
     }
-    let Some((ver, _)) = crate::tabs::version_api() else { return fallback("agents-odd") };
+    let Some((ver, _)) = crate::tabs::version_api() else { return die(true, "no-kit", NO_KIT.as_bytes()) };
     let mut ck = Ck::from_env();
-    let Ok(items) = ck.available() else { return fallback("agents-odd") };
+    let Ok(items) = ck.available() else { return die(true, "bad_yaml", &ck.bad()) };
     let of = |p: &[u8]| -> Vec<B> { items.iter().filter_map(|x| x.strip_prefix(p).map(|y| y.to_vec())).collect() };
     let home = env("HOME");
     let dir_or = |v: &str, d: &[u8]| { let x = env(v); if x.is_empty() { d.to_vec() } else { x } };
@@ -763,11 +761,7 @@ pub fn agents_main(a: &[B]) -> i32 {
     ]);
     let mut first = true;
     for n in of(b"agent:") {
-        if odd_word(&n) {
-            return fallback("agents-odd");
-        }
-        let Ok(f) = ck.find_item(b"agent", &n) else { return fallback("agents-odd") };
-        let Some(f) = f else { continue };
+        let Ok(Some(f)) = ck.find_item(b"agent", &n) else { continue };
         let i = f.windows(8).rposition(|w| w == b"/agents/").unwrap_or(f.len());
         let d = f[..i].to_vec();
         let fm = fm_of(&f).0;
@@ -786,7 +780,7 @@ pub fn agents_main(a: &[B]) -> i32 {
         ]));
     }
     if !ck.err.is_empty() {
-        return fallback("agents-odd");
+        return die(true, "bad_yaml", &ck.bad());
     }
     o.extend_from_slice(b"\n  ]\n}\n");
     put(false, &o);
@@ -914,13 +908,10 @@ pub(crate) fn hold(l: &Path) {
     }
 }
 
-/// kit agent NAME add|rm KIND ITEM | kit agent NAME delete : its exit code; 3: bash's (nothing written or said)
+/// kit agent NAME add|rm KIND ITEM | kit agent NAME delete : its exit code
 /// the folder separator kit's words use (Windows: kit.ps1's Join-Path)
 const SEP: &[u8] = if cfg!(windows) { b"\\" } else { b"/" };
 pub fn agent_main(a: &[B]) -> i32 {
-    if a.iter().any(|x| x.contains(&b'\n') || x.contains(&b'\\')) {
-        return fallback("agents-odd");
-    }
     let k = crate::Kit::from_env();
     let lock = match take_lock(&k.conf) {
         Ok(l) => l,
@@ -971,10 +962,10 @@ fn agent_run(k: &crate::Kit, a: &[B]) -> i32 {
         if !sh::valid_name(n) {
             return die(false, "usage", &cat(&["名字只能用小寫英文、數字和 -：".as_bytes(), n]));
         }
-        let Ok(f) = ck.find_item(b"agent", n) else { return fallback("agents-odd") };
+        let Ok(f) = ck.find_item(b"agent", n) else { return die(false, "bad_yaml", &ck.bad()) };
         let Some(f) = f.map(win) else { return die(false, "not_found", &cat(&["找不到 agent ".as_bytes(), n, "（打 kit agents 看有哪些）".as_bytes()])) };
         if !ck.err.is_empty() {
-            return fallback("agents-odd");
+            return die(false, "bad_yaml", &ck.bad());
         }
         let d = src_of(&f);
         let rel = cat(&[b"agents/", n, b".md"]);
@@ -1021,7 +1012,7 @@ fn agent_run(k: &crate::Kit, a: &[B]) -> i32 {
         b"plugin" => b"plugins",
         _ => return die(false, "error", "種類只能是 rule、skill、mcp、plugin".as_bytes()),
     };
-    let Ok(f) = ck.find_item(b"agent", n) else { return fallback("agents-odd") };
+    let Ok(f) = ck.find_item(b"agent", n) else { return die(false, "bad_yaml", &ck.bad()) };
     let Some(f) = f.map(win) else { return die(false, "error", &cat(&["找不到 agent ".as_bytes(), n, "（打 kit list 看有哪些）".as_bytes()])) };
     let data = std::fs::read(bp(&f)).unwrap_or_default();
     let l1 = data.split(|&c| c == b'\n').next().unwrap_or(b"");
@@ -1040,13 +1031,13 @@ fn agent_run(k: &crate::Kit, a: &[B]) -> i32 {
     let cl: Vec<B> = cs.split(|&c| c == b'\n').map(|x| x.to_vec()).collect();
     let has = cl.contains(item);
     let new: Vec<B> = if verb == b"add" {
-        let Ok(it) = ck.find_item(kd, item) else { return fallback("agents-odd") };
+        let Ok(it) = ck.find_item(kd, item) else { return die(false, "bad_yaml", &ck.bad()) };
         if it.is_none() {
             return die(false, "error", &cat(&["找不到 ".as_bytes(), kd, b":", item, "（kit 的來源裡沒有）".as_bytes()]));
         }
         if has {
             if !ck.err.is_empty() {
-                return fallback("agents-odd");
+                return die(false, "bad_yaml", &ck.bad());
             }
             say(&cat(&[b"agent ", n, " 已經有 ".as_bytes(), kd, b":", item]));
             return 0;
@@ -1055,7 +1046,7 @@ fn agent_run(k: &crate::Kit, a: &[B]) -> i32 {
     } else {
         if !has {
             if !ck.err.is_empty() {
-                return fallback("agents-odd");
+                return die(false, "bad_yaml", &ck.bad());
             }
             say(&cat(&[b"agent ", n, " 本來就沒有 ".as_bytes(), kd, b":", item]));
             return 0;
@@ -1063,7 +1054,7 @@ fn agent_run(k: &crate::Kit, a: &[B]) -> i32 {
         cl.iter().filter(|x| *x != item && !x.iter().all(|c| matches!(c, b' ' | b'\t'))).cloned().collect()
     };
     if !ck.err.is_empty() {
-        return fallback("agents-odd");
+        return die(false, "bad_yaml", &ck.bad());
     }
     let val: B = new.join(&b',').iter().flat_map(|&c| if c == b',' { b", ".to_vec() } else { vec![c] }).collect();
     if fm_set_list(&f, key, &val).is_err() {

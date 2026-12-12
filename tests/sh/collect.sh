@@ -50,8 +50,6 @@ check "outdated --json: the same, latest (now: the author's commit)" 'echo "$out
 out=$(kit outdated 2>&1)
 check "outdated: the author's license changed: a new version" 'echo "$out" | grep -q "foo：有新版本"'
 ( cd "$UP" && git revert --no-edit HEAD >/dev/null )
-TAB=$(printf '\t'); eval "$(sed -n '/^web_repo()/,/^}/p' "$KIT")"
-check "a repo page's address: the repo, its branch and folder (GitHub tree / blob, GitLab, Gitea); a repo URL: nothing" '[ "$(web_repo https://git.example.org/a/r/tree/main/skills/tdd/)" = "https://git.example.org/a/r${TAB}main${TAB}skills/tdd" ] && [ "$(web_repo "https://git.example.org/a/r/blob/v1/x/SKILL.md?plain=1")" = "https://git.example.org/a/r${TAB}v1${TAB}x" ] && [ "$(web_repo https://gitlab.com/a/r/-/tree/dev)" = "https://gitlab.com/a/r${TAB}dev${TAB}" ] && [ "$(web_repo https://git.example.org/a/r/src/branch/main/s)" = "https://git.example.org/a/r${TAB}main${TAB}s" ] && [ -z "$(web_repo https://git.example.org/a/r)" ]'
 ( cd "$UP" && echo "foo v2" >> skills/foo/SKILL.md && git commit -qam v2 )
 out=$(kit outdated 2>&1)
 check "outdated: new version upstream" 'echo "$out" | grep -q "foo：有新版本" && echo "$out" | grep -q "kit collect foo"'

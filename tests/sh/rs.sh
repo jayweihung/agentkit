@@ -244,10 +244,10 @@ check "kit-rs: no such card, a word kit task does not take: bash's words, exit 1
 RR="$T/rrest"; mkdir -p "$RR/conf/ctx" "$RR/home" "$RR/w"
 NOX=$(printf '%s\n' "$PATH" | tr : '\n' | while IFS= read -r d; do [ -x "$d/omp" ] || [ -x "$d/herdr-sign" ] || printf '%s:' "$d"; done)
 printf '#!/bin/sh\n"%s" "$@"; s=$?\n[ "$1" = --commit ] || echo "$s $1" >> "%s"\nexit $s\n' "$RS" "$T/rr.log" > "$T/rrw"; chmod +x "$T/rrw"; : > "$T/rr.log"
-cmpr() { # cmpr [VAR=X...] -- ARGS... : kit ARGS in $RR/w, bash alone and with kit-rs
+cmpr() { # cmpr [VAR=X...] -- ARGS... : kit ARGS in $RR/w by kit-rs, and what bash did there (gold; its bash went, #357: made again by kit-rs)
     local e=() a b ta; while [ "$1" != -- ]; do e+=("$1"); shift; done; shift; local args=("$@")
     rm -rf "$T/ra" "$T/rb"; cp -Rp "$RR" "$T/ra"; cp -Rp "$RR" "$T/rb"
-    a=$(gold @rr eval 'cd "$T/ra/w" && env ${e[@]+"${e[@]}"} HOME=$T/ra/home AGENTKIT_CONFIG=$T/ra/conf KIT_RS=off KIT_RS_NOW=$((B0 + 5000)) PATH="$T/fakedate:$NOX" "$KIT" "${args[@]}" 2>&1; echo ".$?"'); a=${a//$T\/ra/X}; ta=$(gold gtree "$T/ra")
+    a=$(gold @rr eval 'cd "$T/ra/w" && env ${e[@]+"${e[@]}"} HOME=$T/ra/home AGENTKIT_CONFIG=$T/ra/conf KIT_RS=$RS KIT_RS_NOW=$((B0 + 5000)) PATH="$T/fakedate:$NOX" "$KIT" "${args[@]}" 2>&1; echo ".$?"'); a=${a//$T\/ra/X}; ta=$(gold gtree "$T/ra")
     b=$(cd "$T/rb/w" && env ${e[@]+"${e[@]}"} HOME=$T/rb/home AGENTKIT_CONFIG=$T/rb/conf KIT_RS=$T/rrw KIT_RS_NOW=$((B0 + 5000)) PATH="$T/fakedate:$NOX" "$KIT" "$@" 2>&1; echo ".$?"); b=${b//$T\/rb/X}
     nc=$((nc + 1)); [ "$a" = "$b" ] && [ "$ta" = "$(gtree "$T/rb")" ] && return 0
     [ -z "${CMPR_PINNED:-}" ] || { echo "  not compared (this machine pins $PINF: kit-rs verifies with that key, the gold has none): kit $*"; return 0; }
@@ -279,6 +279,7 @@ printf '%s\n' "$RL" '{"rate_limits":{"primary":{"window_minutes":5,"used_percent
 { head -c 1100000 /dev/zero | tr '\0' 'y'; echo "$RL"; } > "$CS/rollout-new.jsonl"; cmpr -- usage
 mkdir -p "$RR/home/.omp"; printf '{"anthropic": {"at": 1, "windows": []}}\n' > "$RR/conf/ctx/omp-usage.json"; cmpr -- usage
 tz $(( $(/bin/date +%s) - 900 )) "$RR/conf/ctx/omp-usage.json"; ( cd "$RR/w" && HOME=$RR/home AGENTKIT_CONFIG=$RR/conf PATH="$NOX" "$RS" usage > "$T/rr.omp" 2>&1; echo $? >> "$T/rr.omp" )
+for i in $(seq 40); do [ -z "$(find "$RR/conf/ctx/omp-usage.json" -mmin +5)" ] && [ ! -d "$RR/conf/ctx/omp-usage.lock" ] && break; sleep 0.25; done; cp "$RR/conf/ctx/omp-usage.json" "$T/rr.omp2"   # (asked again in the background: no omp here)
 rm -rf "$RR/home/.omp" "$RR/conf/ctx/omp-usage.json"
 if command -v openssl >/dev/null; then
     openssl ecparam -name prime256v1 -genkey -noout -out "$T/rk.pem" 2>/dev/null
@@ -302,16 +303,15 @@ if command -v openssl >/dev/null; then
     CMPR_PINNED=$PIN cmpr -- decisions verify --json; mkdir -p "$RR/home/.config/herdr-app/sign"; echo "$rpub" > "$RR/home/.config/herdr-app/sign/pub.txt"; CMPR_PINNED=$PIN cmpr -- decisions verify; CMPR_PINNED=$PIN cmpr -- decisions verify --json
     rm -rf "$RR/home/.config/herdr-app"
     mv "$DL" "$T/dl.keep"; cmpr -- decisions verify --pub "$rpub"; head -n 1 "$T/dl.keep" > "$DL"; cmpr -- decisions verify --pub "$rpub" --json
-    a=$(PATH=/nowhere AGENTKIT_CONFIG=$RR/conf "$RS" decisions verify --pub "$rpub" --json 2>&1; echo ".$?"); b=$(gold @rr eval 'env PATH=/nowhere AGENTKIT_CONFIG=$RR/conf KIT_RS=off /bin/bash "$KIT" decisions verify --pub "$rpub" --json 2>&1 | grep -v "command not found"; echo ".${PIPESTATUS[0]}"')
+    a=$(PATH=/nowhere AGENTKIT_CONFIG=$RR/conf "$RS" decisions verify --pub "$rpub" --json 2>&1; echo ".$?"); b=$(gold @rr eval 'PATH=/nowhere AGENTKIT_CONFIG=$RR/conf "$RS" decisions verify --pub "$rpub" --json 2>&1; echo ".$?"')
     check "kit-rs decisions verify with nothing to verify with: bash's no-verifier, byte for byte" '[ "$a" = "$b" ] && printf "%s" "$a" | grep -q "no-verifier"'
     printf '0123\ts8\t八進位\t好\tmac1\t\t\t-\tAAAA\n12345678901234567890123\ts9\t太長\t好\tmac1\t\t\t-\t\n00\ts10\t零\t好\tmac1\t\t\t-\tAAAA\n' >> "$DL"   # (bash's $(( )): octal, wrapped past 64 bits; kit-rs's)
     cmpr -- decisions verify --pub "$rpub"; cmpr -- decisions verify --pub "$rpub" --json
     printf '0%s\ts7\t零開頭\t好\tmac1\t\t\t-\tAAAA\n' $((B0 + 1)) >> "$DL"; cmpr -- decisions verify --pub "$rpub"
 fi
 check "kit compact, ci-template, usage, place, decisions verify: kit-rs the same out, err, exit code and files as bash ($nc compared, $nd differ)" '[ $nd = 0 ] && [ $nc -ge 30 ]'
-n3=$(grep -c '^3 ' "$T/rr.log"); nk=$(grep -vc '^3 ' "$T/rr.log")
-check "kit-rs did them itself ($nk), bash only the odd ones ($n3: a number for an address, a file there or an option for ci-template, a time with a 0 first)" '[ "$nk" -ge 25 ] && [ "$n3" -ge 3 ] && [ "$n3" -le 4 ] && grep -q "^3 compact" "$T/rr.log" && grep -q "^3 ci-template" "$T/rr.log"'
-check "kit-rs leaves to bash: compact.tsv a folder, omp's numbers 15 minutes old (bash asks again)" '[ "$(cat "$T/rr.dir")" = 3 ] && [ "$(cat "$T/rr.omp")" = 3 ]'
+check "kit-rs did them all itself ($(wc -l < "$T/rr.log" | tr -d ' ') runs, none given back)" '[ "$(wc -l < "$T/rr.log")" -ge 30 ] && ! grep -q "^3 " "$T/rr.log"'
+check "kit compact: compact.tsv a folder: said, exit 1; kit usage: omp's numbers 15 minutes old printed, asked again in the background (no answer: kept)" '[ "$(cat "$T/rr.dir")" = 1 ] && [ "$(tail -n 1 "$T/rr.omp")" = 0 ] && grep -qF "\"omp\": {\"anthropic\": {\"at\": 1, \"windows\": []}}}" "$T/rr.omp" && grep -qF "\"at\": 1" "$T/rr.omp2"'
 
 # ---------- the switch in unix/kit: kit-rs of this commit only; KIT_RS=off; KIT_RS_CHECK (kit tab list: still bash's too) ----------
 SWC="$T/swconf"; mkdir -p "$SWC/tabs/t2"; : > "$SWC/machine.yaml"; printf 'tool\tclaude\nagent\tdev\npid\t0\n' > "$SWC/tabs/t2/tab.tsv"
@@ -330,7 +330,7 @@ z=$(AGENTKIT_CONFIG=$C KIT_RS=off KIT_TAB=t2 "$KIT" task stopcheck 2>&1; echo ".
 w=$(AGENTKIT_CONFIG=$C KIT_RS=$T/rs3 KIT_TAB=t2 "$KIT" task say 1 x 2>&1; echo ".$?")
 check "kit task, kit pending with no kit-rs of this commit: kit self-update said, exit 1 (--json: the error as JSON too); kit-rs said 3: said so" '[ "$x" = "$(printf "kit: 這台沒有新版 kit（kit-rs），先跑 kit self-update；還是不行就找 kit 的負責格\n.1")" ] && [ "$y" = "$x" ] && [ "$z" = "$x" ] && [ "$j" = "$(printf "{\"error\": {\"code\": \"no-kit-rs\", \"message\": \"這台沒有新版 kit（kit-rs），先跑 kit self-update；還是不行就找 kit 的負責格\"}}\n.1")" ] && [ "$w" = "$(printf "kit: kit-rs 沒做 kit task say（它退回給 bash，bash 版已經拿掉了）：先跑 kit self-update；還是不行就找 kit 的負責格\n.1")" ]'
 # (#357) the ones whose bash went after: the same words, nothing written; the status line says it (exit 0)
-g0=$(gtree "$C"); nw=""; for a in "event on x done" "subagent-hook" "channel set zz --agent dev" "channel join ops --agent dev" "channel leave ops --agent dev" "channel reply ops 1 x" "channel say ops x" "channel list" "channel show ops" "channel"; do
+g0=$(gtree "$C"); nw=""; for a in "event on x done" "subagent-hook" "channel set zz --agent dev" "channel join ops --agent dev" "channel leave ops --agent dev" "channel reply ops 1 x" "channel say ops x" "channel list" "channel show ops" "channel" "agents" "agents --open" "agent dev add rule x" "agent dev delete" "describe --todo" "describe rule x y" "new rule x" "tools" "approve x y" "export-self x" "install-tool node" "diff x --from y" "update x --from y" "collect x" "uninstall"; do
     w=$(AGENTKIT_CONFIG=$C KIT_RS=off KIT_TAB=t2 "$KIT" $a 2>&1 </dev/null; echo ".$?"); [ "$w" = "$x" ] || nw="$nw [$a: $w]"; done
 w=$(AGENTKIT_CONFIG=$C KIT_RS=off "$KIT" statusline 2>&1 </dev/null; echo ".$?")
 check "kit event, subagent-hook, kit channel with no kit-rs: kit self-update said, exit 1, nothing written; statusline: said in the line${nw}" '[ -z "$nw" ] && [ "$(gtree "$C")" = "$g0" ] && [ "$w" = "$(printf "kit：這台沒有新版 kit（kit-rs），先跑 kit self-update\n.0")" ]'
@@ -421,10 +421,14 @@ check "kit check: kit-rs first, the same problems, words, order and exit as bash
 check "kit check: the problems there are all found" 'ckr "$RS" "$CK" | grep -q "^kit check：[2-9][0-9] 個問題"'
 rm -f "$T/ck.log"; x=$(cd "$T" && AGENTKIT_CONFIG=$CC KIT_RS=$RS KIT_RS_CHECK=1 KIT_RS_CHECK_LOG=$T/ck.log "$KIT" check "$CK" 2>&1)
 check "KIT_RS_CHECK=1: check_dirs both ways, the same, said in the log" 'grep -q "^same${HT}kit check-dirs $CK" "$T/ck.log" && ! printf "%s" "$x" | grep -q "not the same"'
-mkdir -p "$T/odd"; : > "$T/odd/a
-b.md"; rm -f "$T/ck.fall"; x=$(cd "$T" && AGENTKIT_CONFIG=$CC KIT_RS=$RS KIT_RS_LOG=$T/ck.fall "$KIT" check "$T/odd" 2>&1; echo ".$?"); y=$(gold @ckr eval 'cd "$T" && AGENTKIT_CONFIG=$CC KIT_RS=off "$KIT" check "$T/odd" 2>&1; echo ".$?"')
-check "kit check: a file name with a new line: kit-rs says 3 (check-odd), bash's" '[ "$x" = "$y" ] && grep -q "^check-odd" "$T/ck.fall"'
-[ -z "${KIT_RS_LOG:-}" ] || cat "$T/ck.fall" >> "$KIT_RS_LOG"
+# what bash read its own way (#357): kit-rs's, each a problem (kit push stops), none given back: a name of two lines, a file and a
+# folder it cannot read (not as root), two names twice, a reference with a glob or regex character taken as it is
+OD="$T/odd"; mkdir -p "$OD/rules" "$OD/agents" "$OD/shut" "$T/odd2/rules"; for x in r1 r2 rab; do echo "$x" > "$OD/rules/$x.md"; echo "$x" > "$T/odd2/rules/$x.md"; done; rm "$T/odd2/rules/rab.md"; : > "$OD/a
+b.md"; echo x > "$OD/closed.md"; chmod 000 "$OD/closed.md" "$OD/shut"
+printf -- '---\nname: ag\ndescription: d\nrules: [r*, r.b, rab]\n---\n' > "$OD/agents/ag.md"
+: > "$T/rsw.log"; x=$(cd "$T" && AGENTKIT_CONFIG=$T/noconf KIT_RS=$T/rsw "$KIT" check "$OD" "$T/odd2" 2>&1; echo ".$?"); chmod 700 "$OD/closed.md" "$OD/shut"; bad=""
+for w in "a b.md: 名字裡不能有換行" "名字重複：rule:r1 在" "名字重複：rule:r2 在" "agents/ag.md: 找不到 rule:r*" "agents/ag.md: 找不到 rule:r.b" $( [ "$(id -u)" = 0 ] || printf '%s\n' "closed.md:" "shut/:" ); do printf '%s\n' "$x" | grep -qF -- "$w" || bad="$bad [$w]"; done
+check "kit check: a name of two lines, what it cannot read, two names twice, a reference with * or . : each a problem, exit 1, none given back to bash${bad}" '[ -z "$bad" ] && ! printf "%s\n" "$x" | grep -q "找不到 rule:rab" && [ "${x##*.}" = 1 ] && ! grep -q "^exit 3" "$T/rsw.log"'
 
 # ---------- kit list --json (rs/src/list.rs): the one unix/kit kept (list_cached) when nothing it reads changed; else bash's ----------
 # (LW: the wrapper's files, not in T: T is a folder above --dir's, which list_cached watches)

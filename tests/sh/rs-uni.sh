@@ -5,8 +5,8 @@
 # to the same folder twice, and kit uninstall run once by bash (KIT_RS=off) and once by kit-rs: stdout, stderr, exit code,
 # what it asked of claude, codex and omp (fake ones, logged), and every file left in HOME (its type, mode, cksum, a link's
 # target; the main ones in full) compared. The user's own (CLAUDE.md, settings.json's deny rule and hook, ~/.claude.json's
-# server, Codex's config.toml and AGENTS.md, omp's, a skill of theirs) must be what is left. The cases kit-rs leaves to bash
-# (exit 3, uninstall-odd) are counted. kit-rs built here (or $KIT_RS); no cargo: skipped. Bash's side of each case is kept in
+# server, Codex's config.toml and AGENTS.md, omp's, a skill of theirs) must be what is left. What bash read its own way
+# (a list, a JSON file, a name, a folder it cannot write): said, nothing taken out. kit-rs built here (or $KIT_RS); no cargo: skipped. Bash's side of each case is kept in
 # tests/gold/rs-uni/ (lib.sh's gold, #357), not run: KIT_GOLD=update makes it again (unix/kit changed since: red); a file's
 # cksum and text taken with this run's folder, kit's folder and times taken out.
 RSD="$HERE/../rs"
@@ -71,7 +71,11 @@ link() { full; mkdir -p "$P/dots"; mv "$H/.claude/CLAUDE.md" "$P/dots/CLAUDE.md"
 onlykit() { full; printf '<!-- agentkit:begin (managed by kit, do not edit) -->\nx\n<!-- agentkit:end -->\n' > "$H/.omp/agent/AGENTS.md"; }
 busy() { full; mkdir "$C/sync.lock"; LW=0; }
 wait3() { full; mkdir "$C/sync.lock"; LW=3; }
-# kit-rs leaves these to bash (exit 3 before anything)
+# folders with their own (kit add --dir): one kit put a rule and a skill in (a CLAUDE.md of the user's there); one whose .claude
+# is a link out of it (left as it is, its line kept)
+folder() { full; mkdir -p "$P/proj" "$P/proj2"; printf '# proj notes\n' > "$P/proj/CLAUDE.md"; kh add --dir "$P/proj" rule security; kh add --dir "$P/proj" skill gerrit-review; kh add --dir "$P/proj2" rule security; }
+folderlink() { folder; mkdir "$P/dots"; rm -rf "$P/proj2/.claude"; ln -s "$P/dots" "$P/proj2/.claude"; }
+# what it cannot read or write: said, before anything
 odd_dir() { full; mkdir -p "$P/proj"; printf 'rule:security\n' > "$P/proj/.agentkit"; printf '%s/proj\n' "$P" > "$C/dirs"; }
 odd_json() { full; printf '{"model": \n' > "$H/.claude/settings.json"; }
 odd_glob() { full; printf 'skill\ta*\t1\n' >> "$C/state.tsv"; }
@@ -85,7 +89,7 @@ KD=$(cd "$HERE/.." && pwd)   # (kit's folder: where this checkout is, in the hoo
 nt() { sed -E -e "s#$T#T#g" -e "s#$KD#KIT#g" -e 's/(^|[^0-9])1[78][0-9]{8}([^0-9]|$)/\1NOW\2/g'; }   # (this run's folder, times (the setup's kit sync): the same in the gold)
 dump() {
     { echo "== rc $(cat "$P/rc")"; echo "== stdout"; cat "$P/o"; echo "== stderr"; cat "$P/e"; echo "== tools"; cat "$P/tools.log" 2>/dev/null
-      echo "== files"; ( cd "$P" && find home dots 2>/dev/null | LC_ALL=C sort | while IFS= read -r f; do
+      echo "== files"; ( cd "$P" && find home dots proj proj2 2>/dev/null | LC_ALL=C sort | while IFS= read -r f; do
           if [ -L "$f" ]; then echo "L $f -> $(readlink "$f")"; elif [ -d "$f" ]; then echo "D $f $(ls -ld "$f" | cut -c1-10)"
           else echo "F $f $(ls -l "$f" | cut -c1-10) $(nt < "$f" | cksum)"; fi; done | sed -E 's#^(F home/.config/agentkit/state.tsv) [-rwx]{10}#\1 (mode)#; s#^(F home/.config/agentkit/notes/pending/[^ ]*) .*#\1 (made by the setup: its time)#; s#(\.tsv|\.json|\.toml)\.[A-Za-z0-9]{6} #\1.XXXXXX #' )
       for f in .claude/CLAUDE.md .claude/settings.json .claude.json .codex/config.toml .codex/AGENTS.md .codex/hooks.json .omp/agent/AGENTS.md \
@@ -93,25 +97,20 @@ dump() {
           [ -e "$H/$f" ] && { echo "-- $f"; nt < "$H/$f"; echo; }; done
     } > "$R/$1"
 }
-n_case=0; bad=""; ODDS=""
-side_() { local side=$1 name=$2 setup=$3 sf n0; shift 3   # side_ KIT_RS NAME SETUP ARGS... : one side of a case (from TPL), its dump printed
+n_case=0; bad=""
+side_() { local side=$1 name=$2 setup=$3 sf; shift 3   # side_ KIT_RS NAME SETUP ARGS... : one side of a case (from TPL), its dump printed
     sf=$name-$([ "$side" = off ] && echo bash || echo rs)   # (not f: dump's loop)
     chmod -R u+w "$P" 2>/dev/null; rm -rf "$P"; cp -Rp "$TPL" "$P"; [ "$setup" != odd_ro ] || chmod 555 "$H/.codex"
-    n0=$(grep -c '^uninstall-odd' "$FALL")
-    ( cd "$P" && HOME=$H KIT_RS=$side KIT_RS_LOG=$FALL KIT_LOCK_WAIT=$LW PATH="$FB:$PATH" "$KIT" uninstall "$@" > "$P/o" 2> "$P/e"; echo $? > "$P/rc" )
-    [ "$(grep -c '^uninstall-odd' "$FALL")" = "$n0" ] || ODDS="$ODDS $name"
+    ( cd "$P" && HOME=$H KIT_RS=$RS KIT_RS_LOG=$FALL KIT_LOCK_WAIT=$LW PATH="$FB:$PATH" "$KIT" uninstall "$@" > "$P/o" 2> "$P/e"; echo $? > "$P/rc" )
     chmod u+w "$H/.codex" 2>/dev/null; dump "$sf"; cat "$R/$sf"; }
 case_() {
     local name=$1 setup=$2 side; shift 2
     rm -rf "$P" "$TPL"; mkdir -p "$P"; LW=60; $setup; : > "$P/tools.log"; chmod u+w "$H/.codex" 2>/dev/null; cp -Rp "$P" "$TPL"
     gold @case side_ off "$name" "$setup" "$@" > "$R/$name-bash"; side_ "$RS" "$name" "$setup" "$@" > /dev/null   # (bash's: gold, #357)
     n_case=$((n_case + 1))
-    # (odd_json: kit sync's sync_blocks stops at the settings.json json.awk cannot read, as bash's json_edit dies there; kit-rs
-    # kept blocked.tsv true up to there, bash leaves it as it was and its mktemp copy: blocked.tsv not compared, the rest is)
-    [ "$name" != odd_json ] || for x in bash rs; do sed -i.b '/^-- \.config\/agentkit\/blocked\.tsv$/,$d; /blocked\.tsv/d' "$R/$name-$x"; rm -f "$R/$name-$x.b"; done
     cmp -s "$R/$name-bash" "$R/$name-rs" || { bad="$bad $name"; echo "  $name:"; diff "$R/$name-bash" "$R/$name-rs" | head -n 40; }
 }
-for c in full bare noend tomlnoend keep ownstatus toolfail gonedir gonedir1 crlf link onlykit busy wait3 \
+for c in full bare noend tomlnoend keep ownstatus toolfail gonedir gonedir1 crlf link onlykit busy wait3 folder folderlink \
     odd_dir odd_json odd_glob odd_yaml odd_blocked odd_nul odd_mcpjson; do case_ "$c" "$c"; done
 case_ self self_ --self
 case_ notself self_ x --self
@@ -146,8 +145,15 @@ check "kit uninstall by kit-rs: kit's lock: busy (said, exit 1), waited for" 'ur
 check "kit uninstall by kit-rs: --self (first) takes kit away too" 'ur self | grep -qxF "kit：kit 本身也移除了" && ! ur self | grep -q "\.local/bin/kit" && ! ur self | grep -q "share/agentkit" && ! ur notself | grep -qF "kit 本身也移除了"'
 check "kit uninstall by kit-rs: the folders list without the ones gone (blank lines stay), an instructions file only kit wrote gone" '
     ! ur gonedir1 | grep -q "agentkit/dirs" && [ "$(tx gonedir .config/agentkit/dirs | head -n 2 | od -c | head -n 1)" = "$(printf "\n  \n" | od -c | head -n 1)" ] && ! ur onlykit | grep -q "omp/agent/AGENTS.md"'
-WANT=" bare odd_dir odd_json odd_glob odd_yaml odd_blocked odd_nul odd_mcpjson$([ "$(id -u)" = 0 ] || echo " odd_ro")"
-check "kit uninstall: kit-rs gives bash only its odd cases, each once (no state.tsv, a folder with its own, JSON json.awk refuses, a name bash globs, omp yaml, blocked.tsv, NUL, a folder it cannot write in)" '[ "$ODDS" = "$WANT" ] && [ "$(grep -c "^uninstall-odd" "$FALL")" = "$(echo $WANT | wc -w | tr -d " ")" ]'
+check "kit uninstall: not set up (no state.tsv): nothing to take out, exit 0" 'ur bare | grep -q "^== rc 0"'
+check "kit uninstall: a folder with its own (kit add --dir): kit's out of it, your CLAUDE.md there as it was, no .agentkit; one with a link out of it left as it is (said, exit 1, its line kept)" '
+    ur folder | grep -q "^== rc 0" && ur folder | grep -q "^F proj/CLAUDE.md .* $(printf "# proj notes\n" | cksum)$" && ! ur folder | grep -qE "proj2?/(\.agentkit|\.claude/skills/gerrit|\.agents)" && ! ur folder | grep -q "^F proj2/CLAUDE.md" && ! ur folder | grep -q "agentkit/dirs" &&
+    ur odd_dir | grep -q "^== rc 0" && ! ur odd_dir | grep -q "proj/.agentkit" &&
+    ur folderlink | grep -q "^== rc 1" && ur folderlink | grep -qF "這個資料夾沒動" && ur folderlink | grep -q "^F proj2/.agentkit " && [ "$(tx folderlink .config/agentkit/dirs)" = "T/un/proj2" ] && ur folderlink | grep -q "agentkit/state.tsv"'
+check "kit uninstall: what it cannot read or write (a JSON file, a name, omp yaml, blocked.tsv, NUL, a folder): said, exit 1, nothing taken out, no tool asked; none left to bash" '
+    for c in odd_json odd_glob odd_yaml odd_blocked odd_nul odd_mcpjson $([ "$(id -u)" = 0 ] || echo odd_ro); do
+        ur $c | grep -q "^== rc 1" && ur $c | grep -qF "什麼都沒拿掉；修好後再打一次  kit uninstall" && ur $c | grep -q "^D home/.claude/skills/gerrit-review " && ur $c | grep -q "agentkit/state.tsv" && [ "$(tools $c | wc -l | tr -d " ")" = 2 ] || { echo "  $c"; exit 1; }; done &&
+    ! grep -q "^uninstall-odd" "$FALL"'
 # kit-rs dying while it holds kit's lock (KIT_RS_TEST_PANIC_AFTER: killed after its first write): unix/kit takes the lock
 # (and kit-rs's sync.lock.rs) away; one held by another kit (its sync.lock.rs another pid) stays
 rm -rf "$P"; mkdir -p "$P"; full

@@ -12,7 +12,6 @@ use std::path::PathBuf;
 use std::process::{Command, Stdio};
 use std::sync::atomic::{AtomicBool, Ordering};
 
-const C: &str = "tool-odd";
 const USAGE: &str = "用法：kit install-tool <程式名> [--min 版本]";
 
 pub(crate) fn cat(a: &[&[u8]]) -> B {
@@ -91,25 +90,6 @@ pub(crate) fn run(argv: &[B], dir: Option<&[u8]>) -> bool {
     c.status().is_ok_and(|s| s.success())
 }
 
-/// bash's builtins and keywords (command -v says the name, not a path)
-const BUILTINS: &[&str] = &[
-    "alias", "bg", "bind", "break", "builtin", "caller", "case", "cd", "command", "compgen", "complete", "compopt", "continue", "coproc", "declare",
-    "dirs", "disown", "do", "done", "echo", "elif", "else", "enable", "esac", "eval", "exec", "exit", "export", "false", "fc", "fg", "fi", "for",
-    "function", "getopts", "hash", "help", "history", "if", "in", "jobs", "kill", "let", "local", "logout", "mapfile", "popd", "printf", "pushd",
-    "pwd", "read", "readarray", "readonly", "return", "select", "set", "shift", "shopt", "source", "suspend", "test", "then", "time", "times",
-    "trap", "true", "type", "typeset", "ulimit", "umask", "unalias", "unset", "until", "wait", "while",
-];
-/// NAME is one bash's command -v answers with the name itself: a builtin, a keyword, a function of unix/kit (KIT_RS_SH)
-pub(crate) fn sh_word(n: &[u8]) -> bool {
-    if BUILTINS.iter().any(|b| b.as_bytes() == n) {
-        return true;
-    }
-    let me = std::fs::read(bp(&env("KIT_RS_SH"))).unwrap_or_default();
-    me.split(|&c| c == b'\n').any(|l| {
-        let l = &l[l.iter().position(|&c| c != b' ' && c != b'\t').unwrap_or(l.len())..];
-        l.strip_prefix(n).is_some_and(|r| r.starts_with(b"()") || r.starts_with(b" ()"))
-    })
-}
 /// command -v NAME (a program): bash's PATH search, the first executable there (not a folder), else the first file there
 pub(crate) fn cmd_v(n: &[u8]) -> Option<B> {
     let path = env("PATH");
@@ -301,7 +281,7 @@ struct Recipe {
     bins: Vec<B>,
     lines: Vec<B>,
 }
-/// tool_file NAME : kit's own first (next to unix/kit), else a source's tools/NAME.yaml; Err: bash's (an error in a yaml)
+/// tool_file NAME : kit's own first (next to unix/kit), else a source's tools/NAME.yaml; Err: an error in a yaml (ck.bad)
 fn tool_file(ck: &mut Ck, lib: &[u8], n: &[u8]) -> Result<Option<B>, ()> {
     if !ok_name(n) {
         return Ok(None);
@@ -331,17 +311,17 @@ fn words(v: &[B]) -> Vec<B> {
     v.join(&b'\n').split(|c| b" \t\n".contains(c)).filter(|w| !w.is_empty()).map(|w| w.to_vec()).collect()
 }
 impl Recipe {
-    /// None: bash's (a recipe it cannot read, a yaml error said each time it is read, a program name bash's for would glob or command -v answers
-    /// with a name, a line past ASCII its glob patterns may read their own way)
-    fn read(ck: &mut Ck, f: B, n: &[u8], os: &[u8]) -> Option<Recipe> {
-        std::fs::read(bp(&f)).ok()?; // (one it cannot read: awk's own words)
+    /// Err: why not (a recipe it cannot read, a yaml error)
+    fn read(ck: &mut Ck, f: B, n: &[u8], os: &[u8]) -> Result<Recipe, B> {
+        if std::fs::read(bp(&f)).is_err() {
+            return Err(cat(&["讀不到 ".as_bytes(), &f]));
+        }
         let title = ck.yget(&f, b"title").into_iter().next().filter(|t| !t.is_empty()).unwrap_or_else(|| n.to_vec());
         // bins=$(yget "$f" bin); [ -n "$bins" ] || bins=$1; for b in $bins
         let raw = chomp(ck.yget(&f, b"bin").join(&b'\n'));
         let bins = if raw.is_empty() { vec![n.to_vec()] } else { words(&[raw]) };
         let lines = ck.yget(&f, &cat(&[b"install.", os]));
-        let odd = bins.iter().any(|b| b.iter().any(|c| b"*?[".contains(c)) || (bin_ok(b) && sh_word(b))) || lines.iter().any(|l| !l.is_ascii());
-        (ck.err.is_empty() && !odd).then_some(Recipe { f, title, bins, lines })
+        if ck.err.is_empty() { Ok(Recipe { f, title, bins, lines }) } else { Err(ck.bad()) }
     }
     /// tool_have : the version this machine has (empty: not there)
     fn have(&self) -> B {
@@ -415,19 +395,24 @@ pub fn main(a: &[B]) -> i32 {
     if n.is_empty() {
         return die(cat(&[USAGE.as_bytes(), "（打 kit tools 看有哪些）".as_bytes()]).as_slice());
     }
-    // what bash reads its own way: its sleep's time, an awk -v with a backslash, no unix/kit beside kit-rs
     let lib = crate::status::kit_lib().into_os_string().into_encoded_bytes();
     let os = tool_os();
-    if probe_wait().is_none() || os.contains(&b'\\') || lib.is_empty() {
-        return crate::task_w::fallback(C);
+    if probe_wait().is_none() {
+        return die("KIT_PROBE_WAIT 要是秒數（只有數字）".as_bytes());
+    }
+    if lib.is_empty() {
+        return die("找不到 kit 的程式資料夾：先跑 kit self-update".as_bytes());
     }
     let mut ck = Ck::from_env();
     let f = match tool_file(&mut ck, &lib, &n) {
         Ok(Some(f)) => f,
         Ok(None) => return die(&cat(&["kit 不知道怎麼裝 ".as_bytes(), &n, "（打 kit tools 看有哪些；要加就在來源倉放 tools/".as_bytes(), &n, ".yaml）".as_bytes()])),
-        Err(()) => return crate::task_w::fallback(C),
+        Err(()) => return die(&ck.bad()),
     };
-    let Some(r) = Recipe::read(&mut ck, f, &n, &os) else { return crate::task_w::fallback(C) };
+    let r = match Recipe::read(&mut ck, f, &n, &os) {
+        Ok(r) => r,
+        Err(m) => return die(&m),
+    };
     let t = r.title.clone();
     let mut h = r.have();
     if stopped() {

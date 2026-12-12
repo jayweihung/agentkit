@@ -1,6 +1,6 @@
-//! kit describe, kit new, kit tools (#291): the bytes, files and exit codes of unix/kit's cmd_describe, cmd_new, cmd_tools.
-//! Not done here (exit 3, nothing written or said yet, unix/kit does it): what bash does in ways kit-rs does not copy byte for
-//! byte, each a [code] of tests/rs-todo.txt.
+//! kit describe, kit new, kit tools (#291): the bytes, files and exit codes of unix/kit's cmd_describe, cmd_new, cmd_tools
+//! (their bash went, #357: what they cannot read is said, exit 1). Not done here (exit 3, nothing written or said yet): what
+//! kit outdated leaves to unix/kit, new --config and tools on Windows (kit.ps1's), each a [code] of tests/rs-todo.txt.
 #![cfg_attr(not(unix), allow(dead_code))]
 
 use crate::check::{is_file, yaml, Ck};
@@ -69,10 +69,7 @@ pub(crate) fn item_desc(k: &[u8], f: &[u8]) -> Option<B> {
     let d = std::fs::read(bp(f)).unwrap_or_default();
     match k {
         b"rule" => {
-            // grep -m 1 '^# ' | sed 's/^# *//' | tr -d '\r' (grep in the locale: a file not UTF-8 is binary to it)
-            if d.contains(&0) || std::str::from_utf8(&d).is_err() {
-                return None;
-            }
+            // grep -m 1 '^# ' | sed 's/^# *//' | tr -d '\r'
             let Some(l) = sh::lines(&d).find(|l| l.starts_with(b"# ")) else { return Some(B::new()) };
             let l = &l[1..];
             let l = &l[l.iter().position(|&c| c != b' ').unwrap_or(l.len())..];
@@ -167,24 +164,21 @@ fn desc_zh(d: &[u8], i: &[u8], t: &[u8]) -> B {
 pub fn describe_main(a: &[B]) -> i32 {
     let mut ck = Ck::from_env();
     if a.len() == 1 && a[0] == b"--todo" {
-        let Ok(av) = ck.available() else { return fallback("describe-odd") };
-        if !ck.err.is_empty() || av.iter().any(|x| odd_word(x) || x.contains(&b'\\')) {
-            return fallback("describe-odd"); // (machine.yaml's errors said each time it is read; a name bash splits or globs)
-        }
+        let av = match ck.available() {
+            Ok(v) if ck.err.is_empty() => v,
+            _ => return die(&ck.bad()),
+        };
         let mut o = B::new();
         for i in &av {
             let c = i.iter().position(|&c| c == b':').unwrap_or(0);
             let (k, n) = (&i[..c], &i[c + 1..]);
             let Ok(Some(p)) = ck.find_item(k, n) else { continue };
-            let Some(t) = item_desc(k, &p) else { return fallback("describe-odd") };
+            let t = item_desc(k, &p).unwrap_or_default();
             if t.is_empty() || has_cjk(&t) {
                 continue;
             }
             let rel = item_path(b"", k, n).unwrap_or_default();
             let d = &p[..p.len() - rel.len()];
-            if d.contains(&b'\n') || d.contains(&0x1f) {
-                return fallback("describe-odd");
-            }
             if desc_zh(d, i, &t).is_empty() {
                 o.extend_from_slice(&cat(&[i, b"\t", &t.iter().map(|&c| if c == b'\t' { b' ' } else { c }).collect::<B>(), b"\n"]));
             }
@@ -201,16 +195,15 @@ pub fn describe_main(a: &[B]) -> i32 {
     }
     let p = match ck.find_item(k, n) {
         Ok(p) if ck.err.is_empty() => p,
-        _ => return fallback("describe-odd"),
+        _ => return die(&ck.bad()),
     };
     let Some(p) = p else { return die(&cat(&["找不到 ".as_bytes(), k, b":", n, "（kit 的來源裡沒有）".as_bytes()])) };
-    let Some(orig) = item_desc(k, &p) else { return fallback("describe-odd") };
+    let orig = item_desc(k, &p).unwrap_or_default();
     if orig.is_empty() {
         return die(&cat(&[k, b":", n, " 沒有說明可以翻".as_bytes()]));
     }
-    // t=$(printf '%s' "$3" | tr '\t\r\n' '   ' | sed 's/^ *//; s/ *$//') (sed in the locale: not UTF-8, its own way)
     if std::str::from_utf8(&a[2]).is_err() {
-        return fallback("describe-odd");
+        return die("中文說明要是 UTF-8 的字".as_bytes());
     }
     let t: B = a[2].iter().map(|&c| if matches!(c, b'\t' | b'\r' | b'\n') { b' ' } else { c }).collect();
     let s = t.iter().position(|&c| c != b' ').unwrap_or(t.len());
@@ -227,10 +220,7 @@ pub fn describe_main(a: &[B]) -> i32 {
     let mut ls: Vec<B> = Vec::new();
     match std::fs::symlink_metadata(bp(&f)).and_then(|_| std::fs::metadata(bp(&f))) {
         Ok(m) if m.is_file() => {
-            let Ok(old) = std::fs::read(bp(&f)) else { return fallback("describe-odd") };
-            if old.contains(&0) || k.contains(&b'\\') || n.contains(&b'\\') {
-                return fallback("describe-odd"); // (awk -v reads a \ its way)
-            }
+            let Ok(old) = std::fs::read(bp(&f)) else { return die(&cat(&["讀不到 ".as_bytes(), &f])) };
             let key = cat(&[k, b":", n]);
             for l in sh::lines(&old) {
                 if l.split(|&c| c == b'\t').next().unwrap_or(b"") != &key[..] {
@@ -238,9 +228,8 @@ pub fn describe_main(a: &[B]) -> i32 {
                 }
             }
         }
-        Ok(_) => return fallback("describe-odd"), // (a folder: mv puts it in there)
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}
-        Err(_) => return fallback("describe-odd"),
+        _ => return die(&cat(&[&f, " 不是檔案，或讀不到".as_bytes()])),
     }
     ls.push(cat(&[k, b":", n, b"\t", &desc_hash(&orig), b"\t", &t]));
     ls.sort();
@@ -251,11 +240,11 @@ pub fn describe_main(a: &[B]) -> i32 {
     }
     if std::fs::write(bp(&tmp), &o).is_err() {
         let _ = std::fs::remove_file(bp(&tmp));
-        return fallback("describe-odd"); // (the shell's own words for it)
+        return die(&cat(&["寫不進 ".as_bytes(), &f]));
     }
     if std::fs::rename(bp(&tmp), bp(&f)).is_err() {
         let _ = std::fs::remove_file(bp(&tmp));
-        return fallback("describe-odd");
+        return die(&cat(&["寫不進 ".as_bytes(), &f]));
     }
     say(&cat(&[
         "已寫好 ".as_bytes(),
@@ -281,21 +270,21 @@ fn die_j(json: bool, code: &str, m: &[u8], extra: &[u8]) -> i32 {
     }
     1
 }
-/// target_dir TO: --to a source's name or a folder, else the folder here with kit.yaml, else the first source; Err: its exit (3: bash's)
+/// target_dir TO: --to a source's name or a folder, else the folder here with kit.yaml, else the first source; Err: its exit (said)
 fn target_dir(ck: &mut Ck, to: &[u8], json: bool) -> Result<B, i32> {
     let machine = ck.machine.is_file();
     if !to.is_empty() {
-        let srcs = if machine { ck.src_dirs_pub().map_err(|_| 3)? } else { Vec::new() };
-        if !ck.err.is_empty() {
-            return Err(3);
-        }
+        let srcs = match if machine { ck.src_dirs_pub() } else { Ok(Vec::new()) } {
+            Ok(s) if ck.err.is_empty() => s,
+            _ => return Err(die_j(json, "bad_yaml", &ck.bad(), b"")),
+        };
         if let Some(d) = srcs.into_iter().find(|d| !d.is_empty() && base(d) == to) {
             return Ok(d);
         }
         if !std::fs::metadata(bp(to)).is_ok_and(|m| m.is_dir()) {
             return Err(die_j(json, "no_source", &cat(&["找不到 --to ".as_bytes(), to, "（要是來源名字或資料夾）".as_bytes()]), b""));
         }
-        return crate::check::real_dir(to).ok_or(3);
+        return crate::check::real_dir(to).ok_or_else(|| die_j(json, "no_source", &cat(&["進不了資料夾 ".as_bytes(), to]), b""));
     }
     if is_file(b"./kit.yaml") {
         return Ok(here());
@@ -304,16 +293,16 @@ fn target_dir(ck: &mut Ck, to: &[u8], json: bool) -> Result<B, i32> {
         return Err(die_j(json, "not_init", "還沒設定：先打  kit init <網址或資料夾>".as_bytes(), b""));
     }
     match ck.src_dirs_pub() {
-        Ok(s) if ck.err.is_empty() && s.first().is_some_and(|d| !d.is_empty()) => Ok(s[0].clone()),
-        _ => Err(3),
+        Ok(s) if ck.err.is_empty() => match s.into_iter().next() {
+            Some(d) => Ok(d),
+            None => Err(die_j(json, "no_source", "還沒有來源：先打  kit init <網址或資料夾>，或用 --to 說放哪個資料夾".as_bytes(), b"")),
+        },
+        _ => Err(die_j(json, "bad_yaml", &ck.bad(), b"")),
     }
 }
 
 /// kit new KIND NAME [--from F] [--to T] | kit new mcp [NAME] --config FILE|- [--to T] [--look]
 pub fn new_main(a: &[B]) -> i32 {
-    if a.iter().any(|x| x.contains(&b'\n')) {
-        return fallback("new-odd"); // (a new line: grep -F's patterns)
-    }
     let json = a.iter().any(|x| x == b"--look"); // (json_mode, before the words are read)
     let (mut kind, mut name, mut from, mut to, mut config, mut look) = (B::new(), B::new(), None::<B>, B::new(), None::<B>, false);
     let mut i = 0;
@@ -356,7 +345,7 @@ pub fn new_main(a: &[B]) -> i32 {
         }
     }
     if json && !look {
-        return fallback("new-odd"); // (--look taken as a value: json_mode with no JSON, its words on stderr)
+        return die_j(json, "usage", "--look 前面那個選項少了它的值".as_bytes(), b"");
     }
     let mut ck = Ck::from_env();
     if let Some(c) = config.filter(|c| !c.is_empty()) {
@@ -380,7 +369,6 @@ pub fn new_main(a: &[B]) -> i32 {
     let machine = ck.machine.is_file();
     let dir = match target_dir(&mut ck, &to, false) {
         Ok(d) => d,
-        Err(3) => return fallback("new-odd"),
         Err(c) => return c,
     };
     let dst = item_path(&dir, &kind, &name).unwrap_or_default();
@@ -389,10 +377,10 @@ pub fn new_main(a: &[B]) -> i32 {
     }
     if machine {
         match ck.find_item(&kind, &name) {
-            Ok(_) if !ck.err.is_empty() => return fallback("new-odd"),
+            Err(_) => return die(&ck.bad()),
+            Ok(_) if !ck.err.is_empty() => return die(&ck.bad()),
             Ok(Some(f)) => return die(&cat(&["名字重複：別的來源已經有 ".as_bytes(), &kind, b":", &name, "（".as_bytes(), &win(&f), "）".as_bytes()])),
             Ok(None) => {}
-            Err(_) => return fallback("new-odd"),
         }
     }
     if let Some(from) = from {
@@ -505,7 +493,7 @@ fn url_host(u: &[u8]) -> B {
     let e = s.iter().position(|&c| c == b':' || c == b'/').unwrap_or(s.len());
     s[..e].to_ascii_lowercase()
 }
-/// mcp_latest npm|pip PKG[@RANGE] : its newest version (matching RANGE); empty when kit cannot tell; None: bash's way
+/// mcp_latest npm|pip PKG[@RANGE] : its newest version (matching RANGE); empty when kit cannot tell; None: a source's yaml it cannot read (ck.bad)
 #[cfg(unix)]
 fn mcp_latest(ck: &mut Ck, stage: &std::path::Path, kind: &[u8], pkg: &[u8], err: &mut B) -> Option<B> {
     let v = match kind {
@@ -601,9 +589,9 @@ fn mcp_new_config(ck: &mut Ck, name: &[u8], config: &[u8], to: &[u8], look: bool
     if !name.is_empty() && !sh::valid_name(name) {
         return die_j(json, "bad_name", &cat(&["名字只能用小寫英文、數字和 -：".as_bytes(), name]), b"");
     }
-    let Some(lib) = ck.lib.clone() else { return fallback("new-odd") };
+    let Some(lib) = ck.lib.clone() else { return die_j(json, "no-kit", "找不到 kit 的 mcp.awk：先跑 kit self-update".as_bytes(), b"") };
     // new and 0700, never one already there: the paste may hold a token
-    let Some(tmp) = crate::os::mktemp_d("kit-mcp") else { return fallback("new-odd") };
+    let Some(tmp) = crate::os::mktemp_d("kit-mcp") else { return die_j(json, "no-write", "開不了暫存資料夾".as_bytes(), b"") };
     let r = mcp_new_in(ck, &lib, &tmp, name, config, to, json);
     let _ = std::fs::remove_dir_all(&tmp);
     r
@@ -622,11 +610,11 @@ fn mcp_new_in(ck: &mut Ck, lib: &std::path::Path, tmp: &std::path::Path, name: &
         }
         match std::fs::read(bp(config)) {
             Ok(d) => d,
-            Err(_) => return fallback("new-odd"),
+            Err(_) => return die_j(json, "not_found", &cat(&["讀不到 ".as_bytes(), config]), b""),
         }
     };
     if raw.contains(&0) {
-        return fallback("new-odd");
+        return die_j(json, "bad_config", "貼上的內容不是文字（裡面有 NUL）".as_bytes(), b"");
     }
     let raw = raw.strip_prefix(b"\xef\xbb\xbf").unwrap_or(&raw);
     let mut paste = B::new();
@@ -648,18 +636,18 @@ fn mcp_new_in(ck: &mut Ck, lib: &std::path::Path, tmp: &std::path::Path, name: &
         Some(b'{') => {
             let Ok(d) = crate::json::Doc::parse(&paste) else { return die_j(json, "bad_config", "JSON 讀不懂（是不是少了括號、逗號或引號？）".as_bytes(), b"") };
             if std::fs::write(&input, d.leaves()).is_err() {
-                return fallback("new-odd");
+                return die_j(json, "no-write", "寫不進暫存資料夾".as_bytes(), b"");
             }
             "json"
         }
         Some(c) => {
             if std::fs::write(&input, &paste).is_err() {
-                return fallback("new-odd");
+                return die_j(json, "no-write", "寫不進暫存資料夾".as_bytes(), b"");
             }
             if c == b'[' { "toml" } else { "cmd" }
         }
     };
-    let Some(mut out) = mcp_awk(lib, form, name, None, &input) else { return fallback("new-odd") };
+    let Some(mut out) = mcp_awk(lib, form, name, None, &input) else { return die_j(json, "no-awk", "跑不了 awk，讀不懂貼上的設定".as_bytes(), b"") };
     if let Some(c) = mcp_paste_err(&out, json) {
         return c;
     }
@@ -675,10 +663,10 @@ fn mcp_new_in(ck: &mut Ck, lib: &std::path::Path, tmp: &std::path::Path, name: &
     if !kind.is_empty() && !pkg.is_empty() && ver.is_empty() && bad.is_empty() {
         let w = mcp_lines(&out, b"G").into_iter().next().unwrap_or_default();
         let q = if w.is_empty() { pkg.clone() } else { cat(&[&pkg, b"@", &w]) };
-        let Some(v) = mcp_latest(ck, tmp, &kind, &q, &mut err) else { return fallback("new-odd") };
+        let Some(v) = mcp_latest(ck, tmp, &kind, &q, &mut err) else { return die_j(json, "bad_yaml", &ck.bad(), b"") };
         put(true, &std::mem::take(&mut err));
         if !v.is_empty() {
-            let Some(o2) = mcp_awk(lib, form, name, Some(&v), &input) else { return fallback("new-odd") };
+            let Some(o2) = mcp_awk(lib, form, name, Some(&v), &input) else { return die_j(json, "no-awk", "跑不了 awk，讀不懂貼上的設定".as_bytes(), b"") };
             out = o2;
             if let Some(c) = mcp_paste_err(&out, json) {
                 return c;
@@ -693,20 +681,19 @@ fn mcp_new_in(ck: &mut Ck, lib: &std::path::Path, tmp: &std::path::Path, name: &
     let t = mcp_lines(&out, b"T").into_iter().next().unwrap_or_default();
     let dir = match target_dir(ck, to, json) {
         Ok(d) => d,
-        Err(3) => return fallback("new-odd"),
         Err(c) => return c,
     };
     let mut dst = item_path(&dir, b"mcp", &n).unwrap_or_default();
     let mut exists = std::fs::metadata(bp(&dst)).is_ok();
     if ck.machine.is_file() {
         match ck.find_item(b"mcp", &n) {
-            Ok(_) if !ck.err.is_empty() => return fallback("new-odd"),
+            Err(_) => return die_j(json, "bad_yaml", &ck.bad(), b""),
+            Ok(_) if !ck.err.is_empty() => return die_j(json, "bad_yaml", &ck.bad(), b""),
             Ok(Some(f)) => {
                 exists = true;
                 dst = f;
             }
             Ok(None) => {}
-            Err(_) => return fallback("new-odd"),
         }
     }
     let ys = mcp_lines(&out, b"Y");
@@ -857,7 +844,7 @@ fn new_from(ck: &mut Ck, kind: &[u8], name: &[u8], from0: &[u8], dir: &[u8], dst
     let from = if isdir {
         match crate::check::real_dir(from0) {
             Some(d) => d,
-            None => return fallback("new-odd"),
+            None => return die(&cat(&["進不了資料夾 ".as_bytes(), from0])),
         }
     } else if cfg!(windows) {
         // (kit.ps1's Full-Path: the full name, no / or \\ at its end)
@@ -879,7 +866,7 @@ fn new_from(ck: &mut Ck, kind: &[u8], name: &[u8], from0: &[u8], dir: &[u8], dst
         let scripts = std::fs::read(bp(&cat(&[&from, b"/SKILL.md"]))).is_ok_and(|d| sh::index_of(&d, b"scripts/").is_some());
         let mut fs = Vec::new();
         if find_files(&from, true, true, &mut fs).is_none() {
-            return fallback("new-odd");
+            return die(&cat(&[&from, " 裡有讀不了的資料夾，或名字有換行的檔".as_bytes()]));
         }
         let mut fs: Vec<B> = fs.into_iter().filter(|f| !cache(f)).collect();
         fs.sort();
@@ -908,7 +895,7 @@ fn new_from(ck: &mut Ck, kind: &[u8], name: &[u8], from0: &[u8], dir: &[u8], dst
                 skipped += 1;
                 continue;
             }
-            let Ok(data) = std::fs::read(bp(&f)) else { return fallback("new-odd") };
+            let Ok(data) = std::fs::read(bp(&f)) else { return die(&cat(&["讀不到 ".as_bytes(), &f])) };
             put.push((rel, data));
         }
         if skipped > 0 {
@@ -924,7 +911,7 @@ fn new_from(ck: &mut Ck, kind: &[u8], name: &[u8], from0: &[u8], dir: &[u8], dst
         if !f.ends_with(&cat(&[b".", ext])) {
             return die(&cat(&[&f, " 要是 .".as_bytes(), ext, " 檔".as_bytes()]));
         }
-        let Ok(data) = std::fs::read(bp(&f)) else { return fallback("new-odd") };
+        let Ok(data) = std::fs::read(bp(&f)) else { return die(&cat(&["讀不到 ".as_bytes(), &f])) };
         put.push((B::new(), data));
     }
     put_err(&warned);
@@ -961,17 +948,13 @@ fn put_err(b: &[u8]) {
         put(true, b);
     }
 }
-/// check_dirs DIR, its words not said: problems, a warning (a case kit-rs leaves to bash: bash's kit check, KIT_RS=off)
+/// check_dirs DIR, its words not said: problems, a warning
 fn new_check(ck: &mut Ck, dir: &[u8]) {
     let bad = match ck.check_dirs(&[dir.to_vec()]) {
         Ok(()) => ck.probs > 0,
         // (Windows: the kit.ps1 that handed this over says it, KIT_RS_PS1)
         Err(_) if cfg!(windows) && !env("KIT_RS_PS1").is_empty() => !crate::hooks::kit_cmd(&[b"check", dir]).env("KIT_RS", "off").status().is_ok_and(|s| s.success()),
-        Err(_) => {
-            let sh = env("KIT_RS_SH");
-            sh.is_empty()
-                || !Command::new(bp(&sh)).arg("check").arg(bp(dir)).env("KIT_RS", "off").stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null()).status().is_ok_and(|s| s.success())
-        }
+        Err(_) => true,
     };
     if bad {
         warn("kit check 有問題，送出前請先打  kit check  看看".as_bytes());
@@ -1113,17 +1096,6 @@ fn first_version(s: &[u8]) -> B {
     B::new()
 }
 
-/// a word bash takes for its own (a builtin, a keyword, a function of unix/kit): command -v says no path for it
-fn bash_word(b: &[u8], script: &[u8]) -> bool {
-    const W: &[&str] = &[
-        "alias", "bg", "bind", "break", "builtin", "caller", "cd", "command", "compgen", "complete", "compopt", "continue", "declare", "dirs", "disown", "echo", "enable", "eval", "exec", "exit", "export", "false", "fc", "fg",
-        "getopts", "hash", "help", "history", "jobs", "kill", "let", "local", "logout", "mapfile", "popd", "printf", "pushd", "pwd", "read", "readarray", "readonly", "return", "set", "shift", "shopt", "source", "suspend",
-        "test", "times", "trap", "true", "type", "typeset", "ulimit", "umask", "unalias", "unset", "wait", "if", "then", "else", "elif", "fi", "case", "esac", "for", "select", "while", "until", "do", "done", "in",
-        "function", "time", "coproc",
-    ];
-    W.iter().any(|w| w.as_bytes() == b) || sh::index_of(script, &cat(&[b"\n", b, b"()"])).is_some() || sh::index_of(script, &cat(&[b"\n", b, b" ()"])).is_some()
-}
-
 /// tool_cache's, for a program kit has a recipe for: its title (else its name), the version here (empty: none), kit's install
 /// and upgrade commands (tool_argv's words joined; empty: no way to install it here)
 #[cfg(unix)]
@@ -1135,13 +1107,13 @@ pub(crate) struct Tc {
     pub upg: B,
 }
 /// tool_cache : each program kit has a recipe for (tool_names: the sources' tools/*.yaml, then kit's own; once each, a good
-/// name), looked at once; None: what bash reads in its own way (a yaml error, a bin it globs or takes for its own, a --version
-/// with NUL bytes, no unix/kit beside kit-rs)
+/// name), looked at once, and the recipes skipped (a yaml error: the words for it); None: no lib beside kit-rs, or machine.yaml
+/// or a source it cannot read (ck.bad says why)
 #[cfg(unix)]
-pub(crate) fn tool_cache(ck: &mut Ck) -> Option<Vec<Tc>> {
+pub(crate) fn tool_cache(ck: &mut Ck) -> Option<(Vec<Tc>, Vec<B>)> {
     let lib = sh::pb(&ck.lib.clone()?);
-    let script = std::fs::read(bp(&env("KIT_RS_SH"))).unwrap_or_default();
     let e0 = ck.err.len();
+    let mut skipped: Vec<B> = Vec::new();
     let srcs = if ck.machine.is_file() {
         match ck.src_dirs_pub() {
             Ok(s) if ck.err.len() == e0 => s,
@@ -1164,9 +1136,6 @@ pub(crate) fn tool_cache(ck: &mut Ck) -> Option<Vec<Tc>> {
             if is_file(&f) {
                 let n = base(&f);
                 let n = n[..n.len() - 5].to_vec();
-                if n.contains(&b'\n') {
-                    return None;
-                }
                 if !names.contains(&n) {
                     names.push(n);
                 }
@@ -1182,8 +1151,9 @@ pub(crate) fn tool_cache(ck: &mut Ck) -> Option<Vec<Tc>> {
         let Some(f) = f else { continue };
         let data = std::fs::read(bp(&f)).unwrap_or_default();
         let (ly, e) = yaml(&f, &data, false);
-        if e.is_some() {
-            return None; // (yaml's errors said each time it reads it)
+        if let Some(e) = e {
+            skipped.push(cat(&["跳過 ".as_bytes(), &n, "，它的 yaml 寫壞了：".as_bytes(), sh::lines(&e).next().unwrap_or(b"")]));
+            continue;
         }
         let get = |k: &[u8]| -> Vec<B> {
             let (a, b) = (cat(&[k, b"\t"]), cat(&[k, b"[]\t"]));
@@ -1192,23 +1162,18 @@ pub(crate) fn tool_cache(ck: &mut Ck) -> Option<Vec<Tc>> {
         // tool_have: each bin (bash's for b in $bins: split on blanks), the first a version comes from
         let bins = chomp(get(b"bin").join(&b'\n'));
         let bins = if bins.is_empty() { n.clone() } else { bins };
-        if bins.iter().any(|c| b"*?[".contains(c)) {
-            return None;
-        }
         let mut have = B::new();
         for b in bins.split(|c| b" \t\n".contains(c)).filter(|b| !b.is_empty()) {
             if !bin_ok(b) {
                 continue;
-            }
-            if bash_word(b, &script) {
-                return None;
             }
             let Some(p) = sh::in_path(&String::from_utf8_lossy(b)) else { continue };
             let p = sh::pb(&p);
             if !p.starts_with(b"/") || probe::clt_stub(&os, &p) {
                 continue;
             }
-            let v = first_version(&probe::version(&p)?);
+            let Some(out) = probe::version(&p) else { continue };
+            let v = first_version(&out);
             if !v.is_empty() {
                 have = v;
                 break;
@@ -1249,7 +1214,7 @@ pub(crate) fn tool_cache(ck: &mut Ck) -> Option<Vec<Tc>> {
         let t = get(b"title").into_iter().next().unwrap_or_default();
         o.push(Tc { title: if t.is_empty() { n.clone() } else { t }, name: n, have, inst, upg });
     }
-    Some(o)
+    Some((o, skipped))
 }
 
 /// kit tools : each program kit has a recipe for, the version here, kit's install command
@@ -1257,7 +1222,13 @@ pub(crate) fn tool_cache(ck: &mut Ck) -> Option<Vec<Tc>> {
 pub fn tools_main(a: &[B]) -> i32 {
     let _ = a; // (cmd_tools takes no words: any are left as they are)
     let mut ck = Ck::from_env();
-    let Some(tc) = tool_cache(&mut ck) else { return fallback("tools-odd") };
+    if ck.lib.is_none() {
+        return die("找不到 kit 的程式資料夾：先跑 kit self-update".as_bytes());
+    }
+    let Some((tc, skipped)) = tool_cache(&mut ck) else { return die(&ck.bad()) };
+    for s in &skipped {
+        warn(s);
+    }
     let mut o = B::new();
     for t in tc {
         let pad = |s: &[u8], w: usize| -> B { cat(&[s, &vec![b' '; w.saturating_sub(s.len())]]) };

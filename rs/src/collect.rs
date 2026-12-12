@@ -3,8 +3,7 @@
 //! web_repo, url_id, check_maintainer, target_dir): the same words, exit codes, files and git calls. Another author's skill
 //! or plugin copied into a source (text files only, its LICENSE with it), third_party.lock written; --look: what it would
 //! take, as JSON on stdout (all else on stderr); --dates: the upstream dates asked for. unix/kit hands it over at its top.
-//! Exit 0; 1: stopped (said); 3: bash's (collect-odd): nothing said or written, or, after a download (said, kept in the
-//! cache), only that (bash then finds it kept and says nothing of it).
+//! Exit 0; 1: stopped (said).
 use crate::card::B;
 use crate::check::{is_url, real_dir, url_host, Ck};
 use crate::json::Doc;
@@ -18,7 +17,7 @@ const PARTS: [&[u8]; 8] = [b".claude-plugin", b".codex-plugin", b"skills", b"com
 /// what kit collect counts as a file that runs (besides the executable ones)
 const RUNS: [&[u8]; 11] = [b".sh", b".py", b".js", b".mjs", b".cjs", b".ts", b".ps1", b".rb", b".pl", b".bat", b".cmd"];
 
-/// Err: the exit code (1: stopped, said; 3: bash's)
+/// Err: the exit code (1: stopped, said)
 type R<T> = Result<T, i32>;
 
 pub(crate) fn cat(a: &[&[u8]]) -> B {
@@ -91,44 +90,6 @@ fn cut_f(l: &[u8], k: usize) -> B {
     }
     l.split(|&c| c == b'\t').nth(k - 1).unwrap_or(b"").to_vec()
 }
-/// a value awk -v takes for a number (then $1 == n compares numbers), or one some awk reads its own way (hex, inf, nan)
-fn awk_num(s: &[u8]) -> bool {
-    let a = s.iter().position(|c| !b" \t\n".contains(c)).unwrap_or(s.len());
-    let e = s.iter().rposition(|c| !b" \t\n".contains(c)).map_or(a, |i| i + 1);
-    let t = &s[a..e.max(a)];
-    let t = t.strip_prefix(b"+").or_else(|| t.strip_prefix(b"-")).unwrap_or(t);
-    let l = t.to_ascii_lowercase();
-    if l.starts_with(b"inf") || l.starts_with(b"nan") || l.starts_with(b"0x") {
-        return true;
-    }
-    let dg = |i: usize| l[i.min(l.len())..].iter().take_while(|c| c.is_ascii_digit()).count();
-    let d1 = dg(0);
-    let mut i = d1;
-    let mut d2 = 0;
-    if l.get(i) == Some(&b'.') {
-        d2 = dg(i + 1);
-        i += 1 + d2;
-    }
-    if d1 + d2 == 0 {
-        return false;
-    }
-    if l.get(i) == Some(&b'e') {
-        let mut j = i + 1;
-        if matches!(l.get(j), Some(b'+' | b'-')) {
-            j += 1;
-        }
-        let d3 = dg(j);
-        if d3 > 0 {
-            i = j + d3;
-        }
-    }
-    i == l.len()
-}
-/// awk -v n=X reads X its own way (escapes; one like a number compares as a number)
-fn awk_odd(n: &[u8]) -> bool {
-    n.contains(&b'\\') || awk_num(n)
-}
-/// sed's text/regex reads a byte past ASCII its locale's way: kit-rs leaves those to bash
 fn non_ascii(s: &[u8]) -> bool {
     s.iter().any(|&c| c >= 0x80)
 }
@@ -487,8 +448,9 @@ impl Col {
         }
         Err(1)
     }
-    fn odd<T>(&mut self) -> R<T> {
-        Err(crate::task_w::fallback("collect-odd"))
+    /// what it cannot read, write or take: said, stopped (bash went its own way there, till #357)
+    fn no<T>(&mut self, m: &[&[u8]]) -> R<T> {
+        self.die("error", &cat(m))
     }
 
     // ---------- the programs it runs ----------
@@ -532,7 +494,7 @@ impl Col {
     fn mktemp(&mut self, pre: &str) -> R<B> {
         match mktemp_d(pre) {
             Some(d) => Ok(d),
-            None => self.odd(),
+            None => self.no(&["開不了暫存資料夾".as_bytes()]),
         }
     }
 
@@ -549,7 +511,7 @@ impl Col {
     fn yval(&mut self, f: &[u8], key: &[u8]) -> B {
         chomp(self.yget(f, key).join(&b'\n'))
     }
-    /// src_dirs (machine.yaml's errors said); kit-rs looked at them first (pre)
+    /// src_dirs (machine.yaml's errors said); looked at first (pre)
     fn src_dirs(&mut self) -> Vec<B> {
         if !self.have_machine() {
             return Vec::new();
@@ -560,27 +522,10 @@ impl Col {
         self.err(&e);
         v
     }
-    /// what bash reads its own way in the sources (before anything): a source line kit-rs cannot read, a source folder with a
-    /// blank or a glob character (for d in $(src_dirs)), a collect_sources entry with a glob character or past ASCII
-    fn pre(&mut self, dir: Option<&[u8]>) -> R<()> {
-        let mut ck = Ck::from_env();
-        let mut ds = Vec::new();
-        if self.have_machine() {
-            match ck.src_dirs_pub() {
-                Ok(v) => ds = v,
-                Err(_) => return self.odd(),
-            }
-        }
-        if ds.iter().any(|d| glob_ch(d) || d.iter().any(|&c| c == b' ' || c == b'\t' || c == b'\n')) {
-            return self.odd();
-        }
-        ds.extend(dir.map(|d| d.to_vec()));
-        for d in ds {
-            for e in words(&ck.yget(&cat(&[&d, b"/kit.yaml"]), b"collect_sources").join(&b'\n')) {
-                if glob_ch(&e) || non_ascii(&e) {
-                    return self.odd();
-                }
-            }
+    /// an empty source line in machine.yaml (not every source's collect_sources read): stopped before anything
+    fn pre(&mut self) -> R<()> {
+        if self.have_machine() && Ck::from_env().src_dirs_pub().is_err() {
+            return self.no(&["machine.yaml 的 sources 有空的一行，先修好再試".as_bytes()]);
         }
         Ok(())
     }
@@ -605,13 +550,13 @@ impl Col {
             }
             return match real_dir(to) {
                 Some(d) => Ok(d),
-                None => self.odd(),
+                None => self.no(&["進不了資料夾 ".as_bytes(), to]),
             };
         }
         if is_file(b"./kit.yaml") {
             return match std::env::current_dir() {
                 Ok(d) => Ok(pb(&d)),
-                Err(_) => self.odd(),
+                Err(_) => self.no(&["找不到現在的資料夾".as_bytes()]),
             };
         }
         if !self.have_machine() {
@@ -619,7 +564,7 @@ impl Col {
         }
         match self.src_dirs().into_iter().next() {
             Some(d) if !d.is_empty() => Ok(d),
-            _ => self.odd(),
+            _ => self.die("no_source", "還沒有來源：先打  kit init <網址或資料夾>，或用 --to 說放哪個資料夾".as_bytes()),
         }
     }
     /// check_maintainer DIR: when kit.yaml lists maintainers, you must be one
@@ -706,16 +651,13 @@ impl Col {
     }
     /// $(lock_get DIR NAME): its lines (awk $1 == n)
     fn lock_get(&mut self, dir: &[u8], n: &[u8]) -> R<B> {
-        if awk_odd(n) {
-            return self.odd();
-        }
         let f = Self::lock_file(dir);
         if !is_file(&f) {
             return Ok(B::new());
         }
         let d = std::fs::read(bp(&f)).unwrap_or_default();
         if d.contains(&0) {
-            return self.odd();
+            return self.no(&[&f, " 裡有 NUL，讀不懂".as_bytes()]);
         }
         let v: Vec<&[u8]> = recs(&d).into_iter().filter(|l| l.split(|&c| c == b'\t').next().unwrap_or(b"") == n).collect();
         Ok(chomp(v.join(&b'\n')))
@@ -865,8 +807,8 @@ impl Col {
     }
 
     // ---------- what it takes ----------
-    /// collect_license SRC REPO: the skill's own LICENSE, else the repo's (None: none); 3: two it could take, in an order
-    /// the locale decides
+    /// collect_license SRC REPO: the skill's own LICENSE, else the repo's (None: none); more than one: the first by its bytes,
+    /// said
     fn license(&mut self, src: &[u8], repo: &[u8]) -> R<Option<B>> {
         for d in [src, repo] {
             for pre in [&b"LICENSE"[..], b"LICENCE", b"COPYING"] {
@@ -878,10 +820,8 @@ impl Col {
                     continue;
                 }
                 c.sort();
-                let key = |n: &B| n.iter().filter(|c| c.is_ascii_alphanumeric()).map(|c| c.to_ascii_lowercase()).collect::<B>();
-                let k = c.iter().min_by(|a, b| key(a).cmp(&key(b)).then(a.cmp(b))).cloned().unwrap_or_default();
-                if k != c[0] || c.iter().filter(|n| key(n) == key(&c[0])).count() > 1 || non_ascii(&c[0]) {
-                    return self.odd();
+                if c.len() > 1 {
+                    self.warn(&cat(&["有好幾個授權檔（".as_bytes(), &c.join(&b' '), "），用 ".as_bytes(), &c[0], "；請自己看過".as_bytes()]));
                 }
                 return Ok(Some(cat(&[d, b"/", &c[0]])));
             }
@@ -891,7 +831,7 @@ impl Col {
     fn kind_of(&mut self, lic: &[u8]) -> R<&'static str> {
         match std::fs::read(bp(lic)) {
             Ok(d) => Ok(license_kind(&d)),
-            Err(_) => self.odd(),
+            Err(_) => self.no(&["讀不到 ".as_bytes(), lic]),
         }
     }
     /// collect_scan SRC: what collect takes (text files, no links, no dot folders); out: the words it says when it copies
@@ -899,7 +839,7 @@ impl Col {
         let mut s = Scan::default();
         match std::fs::canonicalize(bp(src)) {
             Ok(c) if pb(&c) == src => {}
-            _ => return self.odd(), // (rel would not be the path in it)
+            _ => return self.no(&["進不了 ".as_bytes(), src, "，或它的路徑裡有捷徑".as_bytes()]), // (rel would not be the path in it)
         }
         let top = basename(src);
         if top == b".git" || top == b"node_modules" {
@@ -927,7 +867,7 @@ impl Col {
         }
         let mut all = Vec::new();
         if walk(src, &mut all).is_err() {
-            return self.odd();
+            return self.no(&[src, " 裡有讀不了的資料夾，或名字含換行的檔，不收".as_bytes()]);
         }
         let cache = |p: &B| p.split(|&c| c == b'/').any(|x| x == b"__pycache__") || p.ends_with(b".pyc") || p.ends_with(b".pyo");
         all.retain(|p| !cache(p));
@@ -945,7 +885,7 @@ impl Col {
                 }
                 continue;
             }
-            let Ok(d) = std::fs::read(bp(&f)) else { return self.odd() };
+            let Ok(d) = std::fs::read(bp(&f)) else { return self.no(&["讀不到 ".as_bytes(), &f]) };
             if !d.is_empty() && !text(&d) {
                 s.skipped += 1;
                 if out {
@@ -994,32 +934,15 @@ impl Col {
         }
         let mut v = Vec::new();
         if walk(repo, b"", &mut v).is_err() {
-            return self.odd();
+            return self.no(&["下載的 repo 裡有讀不了的資料夾，或名字含換行的檔，不收".as_bytes()]);
         }
         v.sort();
         Ok(v)
     }
-    /// check_dirs DIR >/dev/null 2>&1: problems (what kit-rs cannot read: bash's kit check DIR says)
+    /// check_dirs DIR >/dev/null 2>&1: problems
     fn check_bad(dir: &[u8]) -> bool {
         let mut ck = Ck::from_env();
-        match ck.check_dirs(&[dir.to_vec()]) {
-            Ok(()) => ck.probs > 0,
-            Err(_) => {
-                let sh = env("KIT_RS_SH");
-                sh.is_empty()
-                    || !Command::new(bp(&sh))
-                        .arg("check")
-                        .arg(bp(dir))
-                        .env("KIT_RS", "off")
-                        .env_remove("KIT_RS_SH")
-                        .env_remove("KIT_LIB")
-                        .stdin(Stdio::null())
-                        .stdout(Stdio::null())
-                        .stderr(Stdio::null())
-                        .status()
-                        .is_ok_and(|s| s.success())
-            }
-        }
+        ck.check_dirs(&[dir.to_vec()]).is_err() || ck.probs > 0
     }
 
     // ---------- kit collect ----------
@@ -1076,9 +999,9 @@ impl Col {
             i += 1;
         }
         if [&arg, &path, &name, &rf, &to, &skip].iter().any(|v| v.contains(&b'\n')) {
-            return self.odd();
+            return self.die("usage", "參數裡不能有換行".as_bytes());
         }
-        self.pre(None)?;
+        self.pre()?;
         if dates {
             if !arg.is_empty() {
                 return self.die("usage", "用法：kit collect --dates [--to 來源]".as_bytes());
@@ -1090,14 +1013,10 @@ impl Col {
             return self.die("usage", "用法：kit collect <原作者的 repo 網址> [--path repo 裡的資料夾] [--name 名字] [--ref 分支或 tag] [--allow]，或 kit collect <名字>（再收一次）".as_bytes());
         }
         let dir = self.target_dir(&to)?;
-        self.pre(Some(&dir))?;
         self.check_maintainer(&dir)?;
         let mut url;
         if is_url(&arg) {
             url = arg.clone();
-            if non_ascii(&url) {
-                return self.odd();
-            }
             if let Some((u, r, p)) = web_repo(&url) {
                 url = u;
                 if rf.is_empty() {
@@ -1113,7 +1032,7 @@ impl Col {
                 return self.die("error", &cat(&[&basename(&dir), " 的 third_party.lock 裡沒有 ".as_bytes(), &arg, "（第一次收要給網址）".as_bytes()]));
             }
             if line.contains(&b'\n') {
-                return self.odd();
+                return self.no(&[&basename(&dir), " 的 third_party.lock 裡 ".as_bytes(), &arg, " 有兩行以上，請留一行".as_bytes()]);
             }
             name = arg.clone();
             url = cut_f(&line, 2);
@@ -1142,11 +1061,14 @@ impl Col {
                 return self.die("error", &cat(&[&basename(&dir), " 的 third_party.lock 裡 ".as_bytes(), &arg, " 的 skip（".as_bytes(), &skip, "）不對（要是外掛裡的相對路徑：不能空、不能以 / 開頭、不能有 ..），什麼都沒收；請修好那一行".as_bytes()]));
             }
         }
-        if non_ascii(&url) || rf.contains(&b'\\') {
-            return self.odd();
+        if non_ascii(&url) {
+            return self.no(&["網址只能用英文、數字和符號：".as_bytes(), &url]);
+        }
+        if rf.contains(&b'\\') {
+            return self.no(&["分支或 tag 的名字不能有反斜線：".as_bytes(), &rf]);
         }
         if !skip.is_empty() && skip.split(|&c| c == b',').any(|x| glob_ch(x) || x.ends_with(b"/") || has(x, b"//") || x.iter().any(|c| b"\\]^$".contains(c)) || x == b"." || x.starts_with(b"./") || has(x, b"/./") || x.ends_with(b"/.")) {
-            return self.odd();
+            return self.no(&["不收的檔案或資料夾（".as_bytes(), &skip, "）要是外掛裡的相對路徑，不能有 * ? [ ] \\ ^ $、// 或 ./".as_bytes()]);
         }
         if path == b"." {
             path.clear();
@@ -1155,7 +1077,7 @@ impl Col {
         let mut ok = self.allowed(&url, &dir);
         let real = Self::git_q(&[b"ls-remote", b"--get-url", &url]).1;
         if non_ascii(&real) {
-            return self.odd();
+            return self.no(&["git 設定把網址改到 ".as_bytes(), &real, "：網址只能用英文、數字和符號".as_bytes()]);
         }
         let rw = !real.is_empty() && real != url;
         if rw && !self.allowed(&real, &dir) {
@@ -1194,7 +1116,7 @@ impl Col {
             }
             add = true;
             if id.contains(&b'\\') {
-                return self.odd();
+                return self.no(&["網址不能有反斜線：".as_bytes(), &url]);
             }
         }
         path = path.strip_prefix(b"/").unwrap_or(&path).to_vec();
@@ -1204,14 +1126,17 @@ impl Col {
             return self.die("error", "--path 不能有 .. 或 .".as_bytes());
         }
 
-        // what bash would say and go on from (a write that fails: the shell's, rm's, mkdir's, cp's own words), or say twice
-        // after kit-rs gave it back past the download (yaml's errors; the download said again when it could not be kept):
-        // bash's from the start
+        // a yaml error (said: the lists not all read), a folder it could not write: stopped before anything is downloaded
         if !look {
-            let held = self.held.as_ref().is_some_and(|h| !h.is_empty());
+            if self.held.as_ref().is_some_and(|h| !h.is_empty()) {
+                return self.no(&["有一份 yaml 寫壞了（上面說是哪一份），先修好再收".as_bytes()]);
+            }
             let ds = [cat(&[&dir, b"/skills"]), cat(&[&dir, b"/plugins"])];
-            if held || !can_make(&self.cache()) || !can_make(&dir) || ds.iter().any(|d| !can_make(d)) || (!name.is_empty() && ds.iter().any(|d| !deletable(&cat(&[d, b"/", &name])))) {
-                return self.odd();
+            if let Some(d) = [&self.cache(), &dir, &ds[0], &ds[1]].into_iter().find(|d| !can_make(d)) {
+                return self.no(&["沒辦法寫 ".as_bytes(), d]);
+            }
+            if let Some(d) = ds.iter().map(|d| cat(&[d, b"/", &name])).find(|d| !name.is_empty() && !deletable(d)) {
+                return self.no(&["沒辦法換掉 ".as_bytes(), &d, "（裡面有不能寫的資料夾）".as_bytes()]);
             }
         }
         let tmp = self.mktemp("kit-collect")?;
@@ -1261,7 +1186,7 @@ impl Col {
         };
         repo = match std::fs::canonicalize(bp(&repo)) {
             Ok(r) => pb(&r),
-            Err(_) => return self.odd(),
+            Err(_) => return self.no(&["進不了下載好的資料夾 ".as_bytes(), &repo]),
         };
         let pre = if path.is_empty() { B::new() } else { cat(&[b"/", &path]) };
         let mut cx = Ctx { dir, url, rf, path, name, skip, sha, repo, tmp, ok, can: !ok && own && !rw, look, force, add };
@@ -1337,7 +1262,7 @@ impl Col {
         if is_dir(&src) {
             src = match std::fs::canonicalize(bp(&src)) {
                 Ok(c) => pb(&c),
-                Err(_) => return self.odd(),
+                Err(_) => return self.no(&["進不了 ".as_bytes(), &src]),
             };
         }
         if !cat(&[&src, b"/"]).starts_with(&cat(&[&cx.repo, b"/"])) {
@@ -1358,15 +1283,12 @@ impl Col {
         if !crate::sh::valid_name(&name) {
             return self.die("error", &cat(&["名字 ".as_bytes(), &name, " 不行（只能小寫英文、數字和 -），用 --name 給一個".as_bytes()]));
         }
-        if awk_num(&name) {
-            return self.odd();
-        }
         let dst = cat(&[&dir, b"/skills/", &name]);
         if exists(&dst) && self.lock_get(&dir, &name)?.is_empty() && !cx.force {
             return self.die("error", &cat(&[&basename(&dir), " 已經有 skill:".as_bytes(), &name, "，而且不是 collect 收的（要整份換掉加 --force，或用 --name 換名字）".as_bytes()]));
         }
         if !deletable(&dst) {
-            return self.odd(); // (rm -rf's own words)
+            return self.no(&["沒辦法換掉 ".as_bytes(), &dst, "（裡面有不能寫的資料夾）".as_bytes()]);
         }
         // license: the skill's own, else the repo's
         let Some(lic) = self.license(&src, &cx.repo)? else {
@@ -1427,7 +1349,7 @@ impl Col {
         let src0 = if cx.path.is_empty() { cx.repo.clone() } else { cat(&[&cx.repo, b"/", &cx.path]) };
         let src = match std::fs::canonicalize(bp(&src0)) {
             Ok(c) => pb(&c),
-            Err(_) => return self.odd(),
+            Err(_) => return self.no(&["進不了 ".as_bytes(), &src0]),
         };
         if !cat(&[&src, b"/"]).starts_with(&cat(&[&cx.repo, b"/"])) {
             return self.die("error", "--path 要在 repo 裡面".as_bytes());
@@ -1455,7 +1377,7 @@ impl Col {
             }
             for e in words(&caps.join(&b'\n')) {
                 if glob_ch(&e) || e == b"." || e == b".." {
-                    return self.odd();
+                    return self.no(&["package.json 的 extensions 指到的資料夾名字不行：".as_bytes(), &e, "，不收".as_bytes()]);
                 }
                 if !parts.contains(&e) {
                     parts.push(e);
@@ -1477,19 +1399,14 @@ impl Col {
             }
             if is_dir(&p) && !is_link(&p) {
                 let s = self.scan(&p, true)?;
-                for x in words(&s.scripts.join(&b' ')) {
-                    if glob_ch(&x) {
-                        return self.odd();
-                    }
-                    scripts.push(cat(&[e, b"/", &x]));
-                }
+                scripts.extend(s.scripts.iter().map(|x| cat(&[e, b"/", x])));
                 skipped += s.skipped;
                 if e == b".claude-plugin" {
                     pj_out = s.keep.iter().find(|(r, _, _)| r == b"plugin.json").map(|(_, d, _)| d.clone());
                 }
                 ps.push(P::Dir(e.clone(), s));
             } else if is_file(&p) && !is_link(&p) {
-                let Ok(d) = std::fs::read(bp(&p)) else { return self.odd() };
+                let Ok(d) = std::fs::read(bp(&p)) else { return self.no(&["讀不到 ".as_bytes(), &p]) };
                 if d.is_empty() || text(&d) {
                     ps.push(P::File(e.clone(), d, mode_of(&p)));
                 } else {
@@ -1503,12 +1420,8 @@ impl Col {
         let mut ops = B::new();
         let mut present = pj_out.is_some();
         for x in &skips {
-            if scripts.iter().any(|s| non_ascii(s)) && x.contains(&b'.') {
-                return self.odd();
-            }
             let pre = cat(&[x, b"/"]);
-            let bre = |s: &B| s.len() >= pre.len() && pre.iter().zip(s.iter()).all(|(p, c)| *p == b'.' || p == c);
-            scripts.retain(|s| s != x && !bre(s));
+            scripts.retain(|s| s != x && !s.starts_with(&pre));
             if x == b".claude-plugin" || x == b".claude-plugin/plugin.json" {
                 present = false;
             }
@@ -1526,22 +1439,15 @@ impl Col {
         let new_pj = if ops.is_empty() {
             None
         } else {
-            // json_edit: what bash would fail on says the temp folder's path in its words: bash's
             let r = Doc::parse(pj_out.as_deref().unwrap_or(b"")).and_then(|mut d| d.apply_ops(&ops, b"").map(|_| d.to_bytes()));
             match r {
                 Ok(b) if Doc::parse(&b).is_ok() => Some(b),
-                _ => return self.odd(),
+                _ => return self.no(&["沒辦法把不收的（".as_bytes(), &cx.skip, "）從 plugin.json 拿掉：它的 hooks 不是清單，或檔案寫壞了；不收".as_bytes()]),
             }
         };
         let dst = cat(&[&dir, b"/plugins/", &n]);
-        if exists(&dst) && awk_odd(&n) {
-            return self.odd();
-        }
-        if !cx.look && crate::sh::valid_name(&n) && awk_num(&n) {
-            return self.odd();
-        }
         if !cx.look && !deletable(&dst) {
-            return self.odd(); // (rm -rf's own words)
+            return self.no(&["沒辦法換掉 ".as_bytes(), &dst, "（裡面有不能寫的資料夾）".as_bytes()]);
         }
         let mut ex: &[u8] = b"";
         if exists(&dst) {
@@ -1635,7 +1541,6 @@ impl Col {
     /// collect_dates DIR: kit collect --dates: the upstream date of the lines of DIR's third_party.lock that have none
     /// (collected before kit 0.9.0), asked from each author's repo: only that commit, without its files
     fn dates(&mut self, dir: &[u8]) -> R<()> {
-        self.pre(Some(dir))?;
         self.check_maintainer(dir)?;
         let lf = Self::lock_file(dir);
         if !is_file(&lf) {
@@ -1644,7 +1549,7 @@ impl Col {
         }
         let d = std::fs::read(bp(&lf)).unwrap_or_default();
         if d.contains(&0) {
-            return self.odd();
+            return self.no(&[&lf, " 裡有 NUL，讀不懂".as_bytes()]);
         }
         // while read: whole lines only, a CR at the end taken off
         let mut ls: Vec<B> = d.split(|&c| c == b'\n').map(|l| l.strip_suffix(b"\r").unwrap_or(l).to_vec()).collect();
@@ -1653,14 +1558,8 @@ impl Col {
             let d9 = cut_f(l, 9);
             d9.is_empty() || d9 == b"-"
         };
-        for l in ls.iter().filter(|l| todo(l)) {
-            let n = l.split(|&c| c == b'\t').next().unwrap_or(b"");
-            if awk_odd(n) || non_ascii(&cut_f(l, 2)) || non_ascii(&cut_f(l, 5)) {
-                return self.odd();
-            }
-        }
         if ls.iter().any(&todo) && !can_make(dir) {
-            return self.odd(); // (lock_set's: the shell's own words)
+            return self.no(&["沒辦法寫 ".as_bytes(), dir]);
         }
         let tmp = self.mktemp("kit-dates")?;
         self.tmp = Some(tmp.clone());
@@ -1806,7 +1705,7 @@ fn commit_day(repo: &[u8], sha: &[u8]) -> B {
     }
 }
 
-/// kit-rs collect ARGS: cmd_collect's (with unix/kit's json_mode for --look); 3: bash's
+/// kit-rs collect ARGS: cmd_collect's (its bash went, #357; with unix/kit's json_mode for --look)
 pub fn main(a: &[B]) -> i32 {
     let json = a.iter().any(|x| x == b"--look");
     let mut c = Col::new(json);
@@ -1819,7 +1718,6 @@ pub fn main(a: &[B]) -> i32 {
             c.commit();
             0
         }
-        Err(3) => 3,
         Err(x) => {
             c.commit();
             x
@@ -1839,7 +1737,9 @@ mod t {
         assert_eq!((w.0.as_slice(), w.1.as_slice(), w.2.as_slice()), (&b"https://git.example.org/a/r"[..], &b"v1"[..], &b"x"[..]));
         assert!(web_repo(b"https://gitlab.com/a/r/-/tree/dev").is_some_and(|w| w.0 == b"https://gitlab.com/a/r" && w.1 == b"dev" && w.2.is_empty()));
         assert!(web_repo(b"https://git.example.org/a/r").is_none());
-        assert!(awk_num(b"123") && awk_num(b"1e5") && awk_num(b"-1") && !awk_num(b"1a") && !awk_num(b"a1") && !awk_num(b"-"));
+        for (u, r, p) in [(&b"https://git.example.org/a/r/tree/main/skills/tdd/"[..], &b"main"[..], &b"skills/tdd"[..]), (b"https://git.example.org/a/r/src/branch/main/s", b"main", b"s")] {
+            assert!(web_repo(u).is_some_and(|w| w.0 == b"https://git.example.org/a/r" && w.1 == r && w.2 == p));
+        }
         assert_eq!(license_kind(b"x\n  GNU Lesser General Public License\n"), "GPL");
         assert_eq!(license_kind(b"GNU   GENERAL PUBLIC LICENSE"), "GPL");
         assert_eq!(ylist(b"a: 1\ncollect_sources: [x]  # c\n", b"collect_sources", b"y").unwrap(), b"a: 1\ncollect_sources: [x, y]  # c\n");

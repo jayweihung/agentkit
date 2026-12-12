@@ -50,7 +50,7 @@ esac
 # its status line, every prompt, every sub-agent, Codex codex-guard before each command; the Kit panel and the phone kit status --json every few seconds, kit context --pid and
 # kit note --pid --json for each agent: kit-rs of this commit, before bash reads the rest (context, note: 3 but the panel's; handoff-hook, codex-guard: all of it)
 # kit self-update (#291, self_up.rs) the same way: its 5 (it stopped kit, as die): 1; it crashed: said, bash's (the way to a fixed kit stays open).
-# kit approve (approve.rs), kit export-self (export_self.rs) and kit decisions (rest.rs, cmd_decisions' rs_own) too: their words straight out; 3: bash's (RS_TOP3: not asked again)
+# kit approve (approve.rs), kit export-self (export_self.rs) and kit decisions (rest.rs) too: their words straight out; 3: bash's
 # kit uninstall (uninstall.rs) the same: kit-rs takes kit's lock itself (a write: kit-rs's whatever KIT_RS_CHECK says)
 # kit install-tool (tool.rs) too: its words straight out (the installers' too), 3: bash's. kit install-deps (deps.rs) the same, under
 # kit's lock (kit-rs takes it); 4 (a skill's installed and linked) and 6 (an MCP's): bash does kit sync's part after it (RS_DEPS,
@@ -65,13 +65,13 @@ case ${1:-}:${KIT_RS:-} in
         [ -x "$RS_BIN" ] && { RS_C=$(cat "$KIT_LIB/.rev" 2>/dev/null) || RS_C=$(git -C "$KIT_LIB" rev-parse HEAD 2>/dev/null); } &&
             [ -n "$RS_C" ] && [ "$("$RS_BIN" --commit 2>/dev/null)" = "$RS_C" ] || RS_BIN=
         if [ -z "$RS_BIN" ]; then :
-        elif [ "$1" = status ] || [ "$1" = context ] || [ "$1" = note ] || [ "$1" = hold ]; then   # (KIT_RS_CHECK: bash's, its parts compared, rs_part)
+        elif [ "$1" = status ] || [ "$1" = context ] || [ "$1" = note ]; then   # (KIT_RS_CHECK: bash's, its parts compared, rs_part)
             [ -n "${KIT_RS_CHECK:-}" ] || { KIT_RS_SH=$0 KIT_RS_LIB=$KIT_LIB "$RS_BIN" "$@"; RS_C=$?; [ $RS_C = 3 ] || exit $RS_C; }
         elif [ "$1" = self-update ]; then KIT_RS_SH=$0 KIT_RS_LIB=$KIT_LIB "$RS_BIN" "$@"; RS_C=$?
             case $RS_C in 0|1) exit $RS_C;; 3) ;; 5) exit 1;; *) printf 'kit: kit-rs 做 self-update 時沒做完（結束碼 %s），改用 bash 再做一次\n' "$RS_C" >&2
                 RS_P=$(cat "$KIT_LIB/.install.pid" 2>/dev/null); case $RS_P in ''|*[!0-9]*) RS_P=;; esac; RS_N=0   # (the install.sh it ran, still running: waited for, 10 minutes at most)
                 while [ -n "$RS_P" ] && [ $RS_N -lt 600 ] && kill -0 "$RS_P" 2>/dev/null; do sleep 1; RS_N=$((RS_N + 1)); done; rm -f "$KIT_LIB/.install.pid";; esac
-        elif [ "$1" = approve ] || [ "$1" = decisions ] || [ "$1" = export-self ] || [ "$1" = uninstall ] || [ "$1" = collect ] || [ "$1" = diff ] || [ "$1" = update ] || [ "$1" = usage ] || [ "$1" = compact ] || [ "$1" = ci-template ] || [ "$1" = place ]; then KIT_RS_SH=$0 KIT_LIB=$KIT_LIB KIT_RS_LIB=$KIT_LIB "$RS_BIN" "$@"; RS_C=$?; rs_unlock $RS_C; [ $RS_C = 3 ] || exit $RS_C; RS_TOP3=1
+        elif [ "$1" = approve ] || [ "$1" = decisions ] || [ "$1" = export-self ] || [ "$1" = uninstall ] || [ "$1" = collect ] || [ "$1" = diff ] || [ "$1" = update ] || [ "$1" = usage ] || [ "$1" = compact ] || [ "$1" = ci-template ] || [ "$1" = hold ] || [ "$1" = place ]; then KIT_RS_SH=$0 KIT_LIB=$KIT_LIB KIT_RS_LIB=$KIT_LIB "$RS_BIN" "$@"; RS_C=$?; rs_unlock $RS_C; [ $RS_C = 3 ] || exit $RS_C
         elif [ "$1" = install-tool ] || [ "$1" = install-deps ]; then KIT_RS_SH=$0 KIT_RS_LIB=$KIT_LIB "$RS_BIN" "$@"; RS_C=$?; rs_unlock $RS_C
             case $RS_C:$1 in 3:*) ;; 4:install-deps|6:install-deps) RS_DEPS=$RS_C; [ -n "${KIT_LOCKED:-}" ] || KIT_LOCK_MINE=1; KIT_LOCKED=1;; *) exit $RS_C;; esac
         else KIT_RS_SH=$0 "$RS_BIN" "$@"; exit $?; fi;;
@@ -139,7 +139,6 @@ BEGIN_MARK='<!-- agentkit:begin (managed by kit, do not edit) -->'
 END_MARK='<!-- agentkit:end -->'
 TOML_BEGIN='# agentkit:begin (managed by kit, do not edit)'
 TOML_END='# agentkit:end'
-KINDS="rule skill mcp agent"
 TOP_BEGIN='# agentkit:top:begin (managed by kit, do not edit)'
 TOP_END='# agentkit:top:end'
 CODEX_LAST="$KIT_CONF/codex-block.toml"     # what kit last wrote in Codex's config.toml (to tell what Codex added there)
@@ -280,11 +279,6 @@ state_set() {
     awk -F'\t' -v k="$1" -v n="$2" '!($1 == k && $2 == n)' "$STATE" > "$t"
     [ $# -ge 3 ] && printf '%s\t%s\t%s\n' "$1" "$2" "$3" >> "$t"
     mv -f "$t" "$STATE"
-}
-state_from_old() { # state_from_old KIND:NAME DIR : a "from" entry written before 0.3.0 with the folder as typed (links in it)
-    [ -f "$STATE" ] || return 0
-    awk -F'\t' -v p="$1@" '$1 == "from" && index($2, p) == 1 { print substr($2, length(p) + 1) "\t" $3 }' "$STATE" |
-        while IFS="$TAB" read -r d h; do [ "$(real_dir "$d")" = "$2" ] && { printf '%s\n' "$h"; break; }; done
 }
 state_del() {
     local t
@@ -2344,7 +2338,6 @@ tool_names() { # every program kit has a recipe for
     { [ -f "$MACHINE" ] && src_dirs | while IFS= read -r d; do for f in "$d"/tools/*.yaml; do [ -f "$f" ] && basename "$f" .yaml; done; done
       for f in "$KIT_LIB"/tools/*.yaml "$KIT_LIB"/../tools/*.yaml; do [ -f "$f" ] && basename "$f" .yaml; done; } | awk '!seen[$0]++' | while IFS= read -r n; do tool_ok_name "$n" && echo "$n"; done
 }
-tool_title() { local f t; f=$(tool_file "$1") && t=$(yget "$f" title | head -n 1); printf '%s' "${t:-$1}"; }
 tool_version() { # tool_version PROGRAM : what PROGRAM --version says: at most 4 KB, given up after KIT_PROBE_WAIT seconds
     # (set -m: it runs in a process group of its own, so what it started goes too and nothing keeps the pipe open)
     ( set -m
@@ -2399,7 +2392,6 @@ tool_argv() { # tool_argv install|upgrade|machine MANAGER PACKAGE -> the command
     esac
 }
 words() { local w s=""; while IFS= read -r w; do s="${s:+$s }$w"; done; printf '%s' "$s"; }   # lines -> one line
-tool_cmd() { local mp; mp=$(tool_picks "$1" | head -n 1); [ -z "$mp" ] || tool_argv "${2:-install}" $mp | words; }
 skill_needs() { # skill_needs SKILLDIR [SOURCEDIR] -> name<TAB>min per program the skill needs (min may be empty)
     # written: SKILL.md "requires: [node>=18, python]", or the source's kit.yaml "requires: {<skill>: [...]}"
     # seen: what SKILL.md tells the agent to run (node x.mjs, npx, python3 x.py, pip install ...), requirements.txt /
@@ -2497,56 +2489,6 @@ EOF
             "$(json_s "$ver")" "$ok" "$had" "$(json_s "$c")" "$(json_s "$bad")")
     fi
     printf ', "packages": [%s]' "$out"
-}
-cmd_tools() { # kit tools : the programs kit knows how to install, what this machine has
-    local n h c
-    for n in $(tool_names); do
-        h=$(tool_have "$n"); c=$(tool_cmd "$n")
-        printf '%-8s %-12s %s\n' "$n" "${h:-（沒有）}" "${c:-（這台沒有可以用的安裝方式）}"
-    done
-}
-cmd_install_tool() { # kit install-tool <name> [--min VERSION] : install (or, too old, upgrade) with kit's recipe (the panel's 安裝)
-    local n="" min="" f h mp mode=install
-    while [ $# -gt 0 ]; do
-        case $1 in
-            --min) [ $# -ge 2 ] || die "--min 後面要接版本"; min=$2; shift 2
-                   case $min in *[!0-9.]*|"") die "--min 後面要接版本（像 18 或 3.10）";; esac;;
-            -*) die "用法：kit install-tool <程式名> [--min 版本]";;
-            *) [ -z "$n" ] || die "用法：kit install-tool <程式名> [--min 版本]"; n=$1; shift;;
-        esac
-    done
-    [ -n "$n" ] || die "用法：kit install-tool <程式名> [--min 版本]（打 kit tools 看有哪些）"
-    f=$(tool_file "$n") || die "kit 不知道怎麼裝 ${n}（打 kit tools 看有哪些；要加就在來源倉放 tools/${n}.yaml）"
-    h=$(tool_have "$n")
-    if [ -n "$h" ]; then
-        { [ -z "$min" ] || ver_ge "$h" "$min"; } && { say "kit：這台已經有 $(tool_title "$n") $h"; return 0; }
-        mode=upgrade
-    fi
-    mp=$(tool_picks "$n")
-    [ -n "$mp" ] || die "這台沒有可以用的安裝方式：請自己裝 $(tool_title "$n")${min:+ $min 以上}（$(tool_os) 的裝法寫在 ${f}）"
-    # each way in the recipe in turn, until one works (fd 3: an installer may read the terminal)
-    local m p ok="" last=""
-    while read -r m p <&3; do
-        [ -n "$m" ] || continue
-        set -- $(tool_argv $mode "$m" "$p")
-        say "kit：執行 $*"
-        [ -n "${KIT_DRY_RUN:-}" ] && return 0
-        "$@" && { ok=1; break; }
-        if [ "$m:$mode" = winget:install ]; then
-            set -- $(tool_argv machine "$m" "$p")
-            say "kit：winget 沒有只裝給這個帳號的版本，改成一般安裝：$*"
-            "$@" && { ok=1; break; }
-        fi
-        last=$m; warn "用 $m 裝失敗（上面是它說的原因）"
-    done 3<<EOF
-$mp
-EOF
-    [ -n "$ok" ] || die "安裝失敗：$(tool_title "$n") 的每一種裝法都沒有成功（最後是 ${last}）"
-    hash -r 2>/dev/null
-    h=$(tool_have "$n")
-    [ -n "$h" ] || die "裝完了，但還是找不到 $(tool_title "$n")：開一個新的終端機再試，或檢查 PATH"
-    [ -z "$min" ] || ver_ge "$h" "$min" || die "裝完了，但 $(tool_title "$n") 還是 ${h}，不到 ${min}：可能有別的舊版排在 PATH 前面"
-    say "kit：$(tool_title "$n") $h 裝好了"
 }
 
 # ---------- a skill's own packages (npm, pip) ----------
@@ -3132,69 +3074,6 @@ cmd_context() { # kit context --pid PID [--tool claude|codex|omp] [--dir DIR] [-
     esac
 }
 
-# ---------- kit usage: how much of the plan's limits the account used ----------
-# One JSON line (kit.ps1 prints the same): {"claude": U | null, "codex": U | null}, U = {"at": ms | null, "windows":
-# [{"id", "pct", "minutes", "resets_at": ms | null}]}. Claude: what kit's statusLine last saw (Claude Code hands it
-# rate_limits: five_hour, seven_day); Codex: the last rate_limits in the newest rollout (primary, secondary). A window
-# whose resets_at has passed has started again: its pct is from before. Only numbers are read.
-CODEX_USAGE_AWK='index($0, "\"rate_limits\"") && index($0, "\"used_percent\"") { l = $0 }
-    END { if (l == "") exit; r = substr(l, index(l, "\"rate_limits\"")); n = split("primary secondary", W, " "); out = ""
-        for (i = 1; i <= n; i++) { k = "\"" W[i] "\":{"; p = index(r, k); if (!p) continue; o = substr(r, p + length(k)); sub(/}.*/, "", o)
-            if (!match(o, /"used_percent":[0-9.]+/)) continue; pc = substr(o, RSTART + 15, RLENGTH - 15); pc = sprintf("%d", pc + 0.5)
-            mi = "null"; if (match(o, /"window_minutes":[0-9]+/)) mi = substr(o, RSTART + 17, RLENGTH - 17)
-            t = "null"; if (match(o, /"resets_at":[0-9]+/)) t = substr(o, RSTART + 12, RLENGTH - 12) "000"
-            out = out (out == "" ? "" : ", ") "{\"id\": \"" W[i] "\", \"pct\": " pc ", \"minutes\": " mi ", \"resets_at\": " t "}" }
-        if (out != "") print "{\"at\": null, \"windows\": [" out "]}" }'
-# omp: what `omp usage --json` says for each provider omp is logged in to, {"<provider>": U}; a window's id is omp's
-# limit id less the provider ("5h", "7d", "7d:fable", "primary"). Only numbers are kept (no account, e-mail or id).
-# Asking takes seconds (over the network), so kit keeps the answer in $CTX_DIR/omp-usage.json and asks again in the
-# background when it is 5 minutes old: kit usage prints what it has (null before the first answer).
-omp_usage_parse() { # omp_usage_parse FILE : `omp usage --json` -> {"<provider>": U, ...} (nothing if it has none)
-    LC_ALL=C awk -f "$KIT_LIB/json.awk" -v leaves=1 "$1" 2>/dev/null | LC_ALL=C awk -F '\t' '
-        function uq(s) { gsub(/"/, "", s); return s }
-        $1 != "reports" || $2 !~ /^[0-9]+$/ { next }
-        $3 == "provider" { v = uq($4); if (v ~ /^[a-z0-9][a-z0-9._-]*$/) pv[$2] = v; if (!($2 in seenr)) { seenr[$2] = 1; ro[++nr] = $2 }; next }
-        $3 == "fetchedAt" && $4 ~ /^[0-9]+$/ { at[$2] = $4; next }
-        $3 != "limits" || $4 !~ /^[0-9]+$/ { next }
-        { k = $2 SUBSEP $4; if (!(k in seenl)) { seenl[k] = 1; lo[$2] = lo[$2] " " $4 }
-          p = $5; for (i = 6; i < NF; i++) p = p "." $i; val[k, p] = $NF }
-        END { out = ""
-            for (r = 1; r <= nr; r++) { q = ro[r]; if (!(q in pv)) continue; w = ""; n = split(lo[q], L, " ")
-                for (j = 1; j <= n; j++) { k = q SUBSEP L[j]; id = uq(val[k, "id"]); sub("^" pv[q] ":", "", id)
-                    if (id !~ /^[A-Za-z0-9:_.-]+$/) continue
-                    f = val[k, "amount.usedFraction"]; if (f !~ /^[0-9.]+$/) continue
-                    mi = val[k, "window.durationMs"]; mi = (mi ~ /^[0-9]+$/) ? int(mi / 60000) : "null"
-                    t = val[k, "window.resetsAt"]; if (t !~ /^[0-9]+$/) t = "null"
-                    w = w (w == "" ? "" : ", ") "{\"id\": \"" id "\", \"pct\": " int(f * 100 + 0.5) ", \"minutes\": " mi ", \"resets_at\": " t "}" }
-                if (w != "") out = out (out == "" ? "" : ", ") "\"" pv[q] "\": {\"at\": " ((q in at) ? at[q] : "null") ", \"windows\": [" w "]}" }
-            if (out != "") print "{" out "}" }'
-}
-omp_usage_refresh() { # in the background: ask omp, keep the numbers (one at a time; a lock left by a crash goes after 2 minutes)
-    local f="$CTX_DIR/omp-usage.json" lock="$CTX_DIR/omp-usage.lock" raw
-    # rm -r, not rmdir: a refresh killed mid-run leaves raw.json inside, and rmdir would keep the lock (and the old numbers) forever
-    [ -n "$(find "$lock" -maxdepth 0 -mmin +2 2>/dev/null)" ] && rm -rf "$lock"
-    mkdir -p "$CTX_DIR" 2>/dev/null; mkdir "$lock" 2>/dev/null || return 0
-    raw="$lock/raw.json"
-    if omp usage --json > "$raw" 2>/dev/null; then
-        omp_usage_parse "$raw" > "$lock/out" && [ -s "$lock/out" ] && mv -f "$lock/out" "$f"
-    fi
-    rm -f "$raw" "$lock/out"; touch "$f" 2>/dev/null; rmdir "$lock" 2>/dev/null
-}
-cmd_usage() { # kit usage : the account's plan usage, Claude, Codex and omp (JSON)
-    local c="" x="" o="" f
-    [ $# -eq 0 ] || [ "$*" = --json ] || die "用法：kit usage"
-    [ -f "$CTX_DIR/claude-usage.json" ] && c=$(head -n 1 "$CTX_DIR/claude-usage.json" 2>/dev/null)
-    case $c in "{"*"}") ;; *) c=null;; esac
-    f=$(newest_files "$CODEX_DIR/sessions" 'rollout-*.jsonl' | head -n 1)
-    [ -n "$f" ] && x=$(ctx_scan "$f" "$CODEX_USAGE_AWK" 1048576)
-    if has_omp; then
-        f="$CTX_DIR/omp-usage.json"
-        [ -f "$f" ] && o=$(head -n 1 "$f" 2>/dev/null)
-        if [ ! -f "$f" ] || [ -n "$(find "$f" -mmin +5 2>/dev/null)" ]; then (omp_usage_refresh) </dev/null >/dev/null 2>&1 & fi
-    fi
-    case $o in "{"*"}") ;; *) o=null;; esac
-    printf '{"claude": %s, "codex": %s, "omp": %s}\n' "$c" "${x:-null}" "$o"
-}
 
 # ---------- kit context --detail: where the tokens go ----------
 # One JSON line (kit.ps1 prints the same), for programs that show an agent's context use:
@@ -4258,24 +4137,6 @@ pend_expire() { # the items with a --default whose time came: answered with it, 
     done
     return 0
 }
-SIGN_PUB_HERE="$HOME/.config/herdr-app/sign/pub.txt"   # herdr-sign's public key on the Mac that signs (not pinned: any agent can change it)
-SIGN_PUB_PINNED=/etc/herdr/decision-sign.pub          # the one root installed on the server: kit decisions verify trusts this one
-dec_msg() { # dec_msg ID TASK QUESTION ANSWER EPOCH HOST : the message herdr-sign signs (seven lines, no newline at the end)
-    printf 'herdr-decision-v1\n%s\n%s\n%s\n%s\n%s\n%s' "$1" "$2" "$3" "$4" "$5" "$6"
-}
-dec_check() { # dec_check MSG SIG PUB (base64; X9.63, 65 bytes) : 0 the signature is good, 1 it is not, 2 nothing here to check it with
-    local d r
-    if command -v herdr-sign >/dev/null 2>&1; then printf %s "$1" | herdr-sign verify --pub "$3" --sig "$2" >/dev/null 2>&1 && return 0; return 1; fi
-    command -v openssl >/dev/null 2>&1 || return 2
-    d=$(mktemp -d "${TMPDIR:-/tmp}/kit-sig.XXXXXX") || return 2
-    # the public key as openssl reads it: P-256's SubjectPublicKeyInfo header (26 bytes of DER) and the 65-byte point
-    { printf '\060\131\060\023\006\007\052\206\110\316\075\002\001\006\010\052\206\110\316\075\003\001\007\003\102\000'
-      printf '%s\n' "$3" | openssl base64 -d -A; } > "$d/der" 2>/dev/null
-    { echo '-----BEGIN PUBLIC KEY-----'; openssl base64 < "$d/der"; echo '-----END PUBLIC KEY-----'; } > "$d/pem" 2>/dev/null
-    printf '%s\n' "$2" | openssl base64 -d -A > "$d/sig" 2>/dev/null; printf %s "$1" > "$d/msg"
-    openssl dgst -sha256 -verify "$d/pem" -signature "$d/sig" "$d/msg" >/dev/null 2>&1; r=$?
-    rm -rf "$d"; [ $r = 0 ]
-}
 # On a machine whose office.conf has tasks=<another>, kit pending runs there (task_far), with the cards: one list, one
 # decisions.log, --task N finds its card, the answer goes back to <machine>/<tab> (P_TAB), --default answered by that
 # machine's patrol. Its program cannot be seen from there: kept until done or answered (as --keep), its agent KIT_AGENT. kit's
@@ -4320,52 +4181,6 @@ cmd_pending() { # kit pending [list | --json] | kit pending add|done|notify|answ
     rs_run pending "$@"; rs_gone pending "$@"
 }
 
-# ---------- kit decisions verify: the signed answers in decisions.log, checked against the pinned public key ----------
-cmd_decisions() { # kit decisions verify [--pub B64|@FILE] [--json] : exit 1 when one is signed wrong or not signed
-    local use="用法：kit decisions verify [--pub <公鑰 base64|@檔案>] [--json]" json="" pub="" pinned=false f a t id q an h tb ag tk sg n=0 ok=0 bad="" js="" why r k
-    [ -n "${RS_TOP3:-}" ] || rs_own decisions "$@"
-    [ "${1:-}" = verify ] || die_c usage "$use"; shift
-    for a in "$@"; do [ "$a" = --json ] && { json=1; json_mode; break; }; done
-    while [ $# -gt 0 ]; do
-        case $1 in --json) shift;; --pub) [ $# -ge 2 ] || die_c usage "$use"; pub=$2; shift 2;; *) die_c usage "$use";; esac
-    done
-    if [ -z "$pub" ]; then
-        if [ -f "$SIGN_PUB_PINNED" ]; then pub="@$SIGN_PUB_PINNED"; pinned=true
-        elif [ -f "$SIGN_PUB_HERE" ]; then pub="@$SIGN_PUB_HERE"; warn "用的是這台的 ${SIGN_PUB_HERE}：沒有釘住（agent 改得到），只能當參考；要算數用伺服器上 root 釘住的 $SIGN_PUB_PINNED 驗"
-        else die_c no-pub "沒有公鑰：給 --pub，或在釘了公鑰的伺服器上驗（${SIGN_PUB_PINNED}）"; fi
-    fi
-    case $pub in @*) f=${pub#@}; [ -r "$f" ] || die_c not_found "讀不到 $f"; pub=$(tr -d ' \r' < "$f");; esac   # (a file: one key a line, the Mac's and the phone's)
-    pub=$(while IFS= read -r k; do [ -z "$k" ] || printf '%s\n' "$k"; done <<EOF
-$pub
-EOF
-)   # (the shell's own: verify says no-verifier, not usage, where nothing else is)
-    for k in $pub; do case $k in B*) ;; *) k=x;; esac                     # X9.63: 65 bytes from 04, 88 base64 characters
-        case $k in *[!A-Za-z0-9+/=]*) k=x;; esac; [ ${#k} = 88 ] || die_c usage "公鑰的格式不對（要 herdr-sign pub 印的 base64，一行一把）"; done
-    [ -n "$pub" ] || die_c usage "公鑰的格式不對（要 herdr-sign pub 印的 base64，一行一把）"
-    command -v herdr-sign >/dev/null 2>&1 || command -v openssl >/dev/null 2>&1 || die_c no-verifier "這台不能驗（沒有 herdr-sign，也沒有 openssl）"
-    if [ -f "$KIT_CONF/decisions.log" ]; then
-        while IFS="$US" read -r t id q an h tb ag tk sg fr bt; do          # only the lines of signed answers have the 8th field (not empty)
-            [ -n "$t" ] || continue
-            n=$((n + 1)); why=""
-            if [ -z "$sg" ]; then why=missing
-            else r=1; for k in $pub; do dec_check "$(dec_msg "$id" "$tk" "$q" "$an" "$t" "$h")" "$sg" "$k"; r=$?; [ $r = 1 ] || break; done
-                [ $r = 2 ] && die_c no-verifier "這台不能驗（沒有 herdr-sign，也沒有 openssl）"; [ $r = 0 ] && ok=$((ok + 1)) || why=bad
-            fi
-            [ -n "$why" ] || continue
-            bad="$bad$( [ $why = bad ] && printf 簽章不對 || printf 沒有簽章)：${id}（$(note_ago "$t")，${h}）${q} → ${an}$LF"
-            js="$js${js:+, }{\"id\": $(json_s "$id"), \"at\": $(json_uint "$t")000, \"host\": $(json_s "$h"), \"question\": $(json_s "$q"), \"answer\": $(json_s "$an"), \"why\": \"$why\"}"
-        done <<EOF2
-$(awk -F'\t' 'NF >= 8 && $8 != ""' "$KIT_CONF/decisions.log" | tr '\t' "$US")
-EOF2
-    fi
-    if [ -n "$json" ]; then printf '{"pinned": %s, "checked": %s, "ok": %s, "bad": [%s]}\n' "$pinned" "$n" "$ok" "$js" >&3
-    else
-        printf '%s' "$bad"
-        if [ $n = 0 ]; then echo "（decisions.log 裡沒有要簽的決定）"
-        else echo "簽過的決定 $n 筆：對 $ok 筆$( [ $ok = $n ] || printf '，不對或沒簽 %s 筆' $((n - ok)))"; fi
-    fi
-    [ $ok = $n ]
-}
 
 # ---------- kit-rs (#291): kit's read commands in Rust, the same bytes; this bash stays the way back ----------
 # A kit-rs built from this kit's commit next to it (or $KIT_RS) does them; KIT_RS=off, none, another commit, or it could not
@@ -4408,11 +4223,6 @@ rs_run() { # rs_run ARGS... : a write (kit task say, act, new, take, set, done; 
     if [ -n "${KIT_TAB:-${HC_TERMINAL_ID:-}}" ]; then QUIET=${QUIET:-} KIT_RS_PID=$$ KIT_RS_SH=$0 "$RS_BIN" "$@"
     else tab_of_parents; QUIET=${QUIET:-} KIT_RS_TOP=${TOP:-} KIT_RS_PID=$$ KIT_RS_SH=$0 "$RS_BIN" "$@"; fi; s=$?   # (a parent's tab: here_tab's, found here; $$: kit pending add's processes; QUIET: the caller's, exported or not, as bash's say reads it)
     [ $s = 3 ] && return 1; exit $s   # (take, done: kit-rs sets Herdr's label task=)
-}
-rs_own() { # rs_own ARGS... : kit ARGS done by kit-rs, its words and errors straight out, and kit ends with its code (kit
-    # decisions verify); 1: not (no kit-rs of this commit; it said 3: nothing written or said yet)
-    local s; rs_ok || return 1
-    KIT_LIB=$KIT_LIB "$RS_BIN" "$@"; s=$?; [ $s = 3 ] && return 1; exit $s
 }
 rs_sync() { # rs_sync ARGS... : a part of kit sync done by kit-rs ARGS (stdin, QUIET ONLY ALL FORCE as the caller has them), its words
     # straight out. 0 only: done. 1: bash does that part: no kit-rs of this commit, KIT_RS_CHECK, it said 3 (nothing written or
@@ -6240,16 +6050,6 @@ tab_state() { # tab_state NAME : live (its tab runs something not a shell), shel
         END { print (n ~ /^-?(zsh|bash|sh|dash|fish|pwsh|pwsh\.exe|powershell|powershell\.exe|cmd\.exe)$/ ? "shell" : "live") }'
 }
 COMPACTS="$KIT_CONF/compact.tsv"                     # the Kit panel's 自動壓縮 per agent: "address TAB queued|sent|done TAB when (epoch)"; older than 30 minutes: gone
-cmd_compact() { # kit compact ADDRESS queued|sent|done|clear : the Kit panel says where its 自動壓縮 of that agent is, for every screen (kit status --json "compact")
-    local use="用法：kit compact <位址> queued|sent|done|clear" now
-    [ $# -eq 2 ] || die_c usage "$use"
-    case $1 in ""|*[[:space:]\"\\]*) die_c usage "$use";; esac
-    case $2 in queued|sent|done|clear) ;; *) die_c usage "$use";; esac
-    now=$(date +%s); mkdir -p "$KIT_CONF"
-    # shortcut: two marks at the same instant can drop one (last write wins), fine for a status line; lock if it matters
-    { [ ! -f "$COMPACTS" ] || awk -F'\t' -v a="$1" -v n="$now" 'NF >= 3 && $1 != a && n - $3 <= 1800' "$COMPACTS"
-      [ "$2" = clear ] || printf '%s\t%s\t%s\n' "$1" "$2" "$now"; } > "$COMPACTS.$$" && mv "$COMPACTS.$$" "$COMPACTS"
-}
 compact_json() { # the 自動壓縮 states as JSON items: {"address", "state", "at"} (the last 30 minutes)
     [ -f "$COMPACTS" ] || return 0
     awk -F'\t' -v n="$(date +%s)" 'NF >= 3 && $3 ~ /^[0-9]+$/ && n - $3 <= 1800 { printf "%s{\"address\": \"%s\", \"state\": \"%s\", \"at\": %s}", (c++ ? ", " : ""), $1, $2, $3 }' "$COMPACTS"
@@ -6373,15 +6173,6 @@ tell_after() { # tell_after add|rm|sync : tell each open agent here what the cha
     [ -z "${TELL_JSON:-}" ] || printf '{"kit": %s, "agents": [%s]}\n' "$(json_s "$KIT_VERSION")" "$js" >&3
 }
 
-cmd_hold() { # kit hold KIND NAME [--off]
-    local k=${1:-} n=${2:-}
-    [ -n "$n" ] && { [ $# -eq 2 ] || { [ $# -eq 3 ] && [ "$3" = --off ]; }; } || die_c usage "用法：kit hold rule|skill|mcp|plugin <名字> [--off]"
-    case $k in rule|skill|mcp|plugin) ;; *) die_c usage "用法：kit hold rule|skill|mcp|plugin <名字> [--off]";; esac
-    need_init
-    find_item "$k" "$n" >/dev/null || die_c not_found "找不到 ${k}:${n}（打 kit list 看有哪些）"
-    if [ "${3:-}" = --off ]; then state_del held "$k:$n"; say "kit：$k $n 不再固定，kit sync 會換成來源最新的"
-    else state_set held "$k:$n" "$(date +%s)"; say "kit：$k $n 固定在這台現在用的這一版：kit sync 也不換它；要換：kit sync --only $k:$n"; fi
-}
 
 cmd_sync() { # kit sync [--force] [--dry-run | --expect HASH]
     need_init
@@ -6428,45 +6219,6 @@ item_desc() { # item_desc KIND FILE : the description of a skill or agent (front
 # "<kind>:<name> TAB <hash of the description it translates> TAB <中文>". Only the panel reads them; agents keep reading
 # the item's own description. A changed description makes its line stale (not shown) until it is translated again.
 DESC_ZH=descriptions-zh.txt
-desc_hash() { local h; h=$(printf '%s' "$1" | git hash-object --stdin 2>/dev/null); printf '%s\n' "${h:0:12}"; }   # the same as kit.ps1's Desc-Hash
-has_cjk() { LC_ALL=C grep -q "$(printf '[\343-\351]')" <<< "$1"; }   # already Chinese (or Japanese): nothing to translate
-# desc_zh_v SOURCE_DIR KIND:NAME DESCRIPTION : sets DZ to its Chinese description, when written for this very description.
-# Each source's file is read once (kept in DZ_ALL as DIR US LINE), so kit list does not read it again for every item.
-DZ_SEEN=$LF; DZ_ALL=$LF; DZ=""
-desc_zh_v() {
-    local l r
-    DZ=""
-    [ -n "$3" ] && [ -f "$1/$DESC_ZH" ] || return 0
-    case $DZ_SEEN in *"$LF$1$LF"*) ;; *) DZ_SEEN=$DZ_SEEN$1$LF; DZ_ALL=$DZ_ALL$(awk -v p="$1$US" '{ gsub(/\r/, ""); print p $0 }' "$1/$DESC_ZH")$LF;; esac
-    case $DZ_ALL in *"$LF$1$US$2$TAB"*) ;; *) return 0;; esac
-    l=${DZ_ALL#*"$LF$1$US$2$TAB"}; r=${l%%"$LF"*}               # r: HASH TAB 中文
-    [ "${r%%"$TAB"*}" = "$(desc_hash "$3")" ] && case $r in *"$TAB"*) DZ=${r#*"$TAB"};; esac
-    return 0
-}
-desc_zh() { desc_zh_v "$@"; [ -z "$DZ" ] || printf '%s\n' "$DZ"; }   # desc_zh … : desc_zh_v's answer, printed
-cmd_describe() { # kit describe --todo | kit describe KIND NAME "<中文說明>"
-    local i k n p d t orig f tmp
-    if [ "${1:-}" = --todo ] && [ $# -eq 1 ]; then
-        for i in $(available); do
-            k=${i%%:*}; n=${i#*:}
-            p=$(find_item "$k" "$n") || continue
-            t=$(item_desc "$k" "$p"); [ -n "$t" ] && ! has_cjk "$t" || continue
-            d=${p%"$(item_path "" "$k" "$n")"}
-            [ -n "$(desc_zh "$d" "$i" "$t")" ] || printf '%s\t%s\n' "$i" "$(printf '%s' "$t" | tr '\t' ' ')"
-        done
-        return 0
-    fi
-    [ $# -eq 3 ] || die_c usage "用法：kit describe --todo（還沒有中文說明的，一行一個：種類:名字 TAB 原本的說明）；kit describe <種類> <名字> \"<中文說明>\""
-    k=$1; n=$2
-    case $k in rule|skill|mcp|agent|plugin) ;; *) die_c usage "種類要是 rule、skill、mcp、agent、plugin";; esac
-    p=$(find_item "$k" "$n") || die "找不到 ${k}:${n}（kit 的來源裡沒有）"
-    orig=$(item_desc "$k" "$p"); [ -n "$orig" ] || die "${k}:${n} 沒有說明可以翻"
-    t=$(printf '%s' "$3" | tr '\t\r\n' '   ' | sed 's/^ *//; s/ *$//'); [ -n "$t" ] || die "中文說明是空的"
-    d=${p%"$(item_path "" "$k" "$n")"}; f="$d/$DESC_ZH"; tmp="$f.kit-tmp"
-    { [ -f "$f" ] && awk -F'\t' -v k="$k:$n" '$1 != k' "$f" | tr -d '\r'
-      printf '%s\t%s\t%s\n' "$k:$n" "$(desc_hash "$orig")" "$t"; } | LC_ALL=C sort > "$tmp" && mv "$tmp" "$f" || { rm -f "$tmp"; die "寫不進 $f"; }
-    say "已寫好 ${k}:${n} 的中文說明（${f}；只給面板看，agent 還是讀原本的說明）。要給別台用：kit push --to $(basename "$d")"
-}
 json_keys() { # json_keys FILE PATH : the keys of the object at PATH (keys joined by TAB), one per line
     LC_ALL=C awk -f "$KIT_LIB/json.awk" -v keys="$2" -v sep="$TAB" "$1" 2>/dev/null
 }
@@ -6849,7 +6601,7 @@ ver_list_prep() { # (cmd_list_json's, before its loop over ALL) the ', "version"
     # awk (bash looking things up in long strings is slow): "kind:name TAB source TAB file TAB part" lines, in the order of the items of ALL
     # a source has, read on fd 5 by ver_item_read. With --pid also "loaded" (L: that agent's tool, start, skill uses).
     # After a US: its line of its source's descriptions-zh.txt (HASH TAB 中文), for the loop (bash cutting it out of
-    # the whole file, as desc_zh_v does, takes seconds for 100 items).
+    # the whole file, takes seconds for 100 items).
     local d n i k rel t froot="" lt="" ls="" nouse=""
     t=$(mktemp -d "${TMPDIR:-/tmp}/kit-verl.XXXXXX") || return 0
     KIT_TMPDIR=$t                                            # removed on exit, even on Ctrl-C; the loop puts descriptions in it
@@ -6934,7 +6686,7 @@ ver_item_read() { # (cmd_list_json's, for item $i) its line from ver_list_prep: 
 }
 desc_zh_fill() { # desc_zh_fill DIR (cmd_list_json's): DIR/json with each US N US in it replaced by item N's description_zh
     # (line N of DIR/zh: HASH TAB the JSON string) when HASH is that of its description (DIR/dN), else by nothing.
-    # One git hashes them all: a git per item (desc_zh_v) is most of kit list's time on a slow machine.
+    # One git hashes them all: a git per item is most of kit list's time on a slow machine.
     [ ! -f "$1/paths" ] || git hash-object --no-filters --stdin-paths < "$1/paths" > "$1/h" 2>/dev/null
     LC_ALL=C awk -v t="$1" 'BEGIN { while ((getline x < (t "/h")) > 0) h[++nh] = substr(x, 1, 12)
                                     while ((getline x < (t "/zh")) > 0) z[++nz] = x }
@@ -7713,57 +7465,6 @@ cmd_tab() { # kit tab list [--json] | show ID [--json] | bind AGENT [--tab ID] |
 }
 tab_kinds() { printf '%s\n' "$1" | awk -F: 'NF == 2 { printf "%s{\"kind\": \"%s\", \"name\": \"%s\"}", (n++ ? ", " : ""), $1, $2 }'; }   # kind:name lines -> JSON objects
 
-cmd_uninstall() {
-    local self=0; [ "${1:-}" = "--self" ] && self=1
-    local n ops k v
-    local f
-    local left=0 d
-    while IFS= read -r d; do                                 # the folders' own: kit's files out, .agentkit gone
-        [ -n "$d" ] || continue
-        [ -d "$d" ] && { rm -f "$d/$DIR_FILE"; QUIET=1 apply_dir "$d"; }
-        dirs_set "$d" rm
-    done <<EOF
-$(dirs_registered)
-EOF
-    for f in "$CLAUDE_DIR/CLAUDE.md" "$CODEX_DIR/AGENTS.md" "$OMP_DIR/AGENTS.md"; do KIT_BLOCK= replace_block "$f" "$BEGIN_MARK" "$END_MARK" || left=1; done
-    codex_block "" || left=1
-    KIT_BLOCK= replace_top_block "$CODEX_DIR/config.toml" "$TOP_BEGIN" "$TOP_END" || left=1
-    QUIET=1
-    sync_blocks ""                                           # every entry kit wrote to turn something off, out again
-    sync_skills "$CLAUDE_DIR/skills" skill < /dev/null
-    sync_skills "$AGENTS_SKILLS" skill.agents < /dev/null
-    sync_mcp_json "$CLAUDE_JSON" mcp < /dev/null           # stops kit (state.tsv kept) when the file cannot be written
-    claude_mcp_put mcp "$CLAUDE_JSON" < /dev/null           # kit's MCP plugin for Claude
-    sync_mcp_json "$OMP_DIR/mcp.json" mcp.omp < /dev/null
-    sync_plugins < /dev/null
-    if [ -d "$(plugin_root)" ]; then                          # kit's marketplace, once nothing of it is installed
-        for k in $(plugin_tools); do [ -n "$(plugin_kits "$k")" ] || "$k" plugin marketplace remove kit >/dev/null 2>&1; done
-        [ -n "$(state_list plugin)" ] || rm -rf "$(plugin_root)"
-    fi
-    QUIET=
-    ops=$(mktemp "${TMPDIR:-/tmp}/kit-ops.XXXXXX"); : > "$ops"
-    while IFS="$TAB" read -r k n v; do
-        [ "$k" = deny ] && printf 'rmstr\tpermissions.deny\t%s\n' "$n" >> "$ops"
-        [ "$k" = hook ] && printf 'rmjson\thooks.%s\t%s\n' "$n" "$v" >> "$ops"
-        [ "$k" = statusline ] && [ "$(json_get "$CLAUDE_DIR/settings.json" statusLine | tr -d ' \t\r\n')" = "$(printf '%s' "$v" | tr -d ' \t\r\n')" ] && printf 'del\tstatusLine\n' >> "$ops"
-        [ "$k $n" = "compact claude" ] && [ "$(json_get "$CLAUDE_DIR/settings.json" env.CLAUDE_AUTOCOMPACT_PCT_OVERRIDE | tr -d '" \t\r\n')" = "$v" ] && printf 'del\tenv.CLAUDE_AUTOCOMPACT_PCT_OVERRIDE\n' >> "$ops"
-    done < "${STATE:-/dev/null}" 2>/dev/null
-    omp_compact ""                                           # omp's compaction.thresholdPercent, when kit wrote it
-    [ -s "$ops" ] && { json_edit "$CLAUDE_DIR/settings.json" "$ops"; prune_deny; }
-    : > "$ops"                                               # Codex's hooks.json, omp's hook module
-    while IFS="$TAB" read -r k n v; do [ "$k" = hook.codex ] && printf 'rmjson\thooks.%s\t%s\n' "$n" "$v" >> "$ops"; done < "${STATE:-/dev/null}" 2>/dev/null
-    [ -s "$ops" ] && [ -f "$CODEX_DIR/hooks.json" ] && { json_edit "$CODEX_DIR/hooks.json" "$ops"; prune_empty "$CODEX_DIR/hooks.json" hooks.SessionStart hooks.UserPromptSubmit hooks.PreToolUse hooks; drop_made "$CODEX_DIR/hooks.json"; }
-    rm -f "$ops"
-    f="$OMP_DIR/hooks/pre/kit.js"; [ -f "$f" ] && [ "$(head -n 1 "$f")" = "$OMP_HOOK_HEAD" ] && rm -f "$f"
-    [ $left = 0 ] || die "有的檔案 kit 沒辦法改（看上面），其他的已經拿掉；修好後再打一次  kit uninstall"
-    rm -f "$STATE" "$MACHINE" "$BLOCKED"; rm -rf "$KIT_CONF/deps" "$KIT_CONF/pydeps" "$KIT_CONF/mcp-deps" "$KIT_CONF/placed" "$CTX_DIR"
-    say "kit：已移除 kit 放進 Claude、Codex、omp 的東西（你自己的檔案沒動）"
-    say "     來源的 clone 還留在 $KIT_SRC"
-    if [ $self = 1 ]; then
-        rm -f "$HOME/.local/bin/kit"; rm -rf "$HOME/.local/share/agentkit"
-        say "kit：kit 本身也移除了"
-    fi
-}
 
 rs_place() { # rs_place COMMIT [check] : kit self-update's kit-rs (#291). CI keeps ~/src/kit-rs.git, a bare repo (the public repo takes
     # no executables), at its kit-rs branch: COMMIT, kit-rs-<os>-<cpu>, SHA256SUMS. The one for this machine goes next to kit
@@ -7851,245 +7552,9 @@ EOF
     need_init
     src_dirs | head -n 1
 }
-item_hash() { # item_hash KIND PATH(the item file)
-    if [ "$1" = skill ]; then dir_hash "$(dirname "$2")"; else cksum < "$2" | awk '{print $1}'; fi
-}
-stage_from() { # stage_from KIND NAME FROM OUTDIR : copy what kit accepts from a local folder/file into OUTDIR; prints the item file
-    local kind=$1 name=$2 from=$3 out=$4 f rel scripts=0 skipped=0 ext
-    is_url "$from" && die "--from 只吃本機的資料夾或檔案（先自己 git clone 到暫存資料夾）"
-    [ -e "$from" ] || die "找不到 $from"
-    [ -d "$from" ] && from=$(cd "$from" && pwd -P)
-    case $kind in
-    skill)
-        [ -d "$from" ] && [ -f "$from/SKILL.md" ] || die "$from 要是有 SKILL.md 的資料夾"
-        grep -q 'scripts/' "$from/SKILL.md" && scripts=1
-        mkdir -p "$out/$name"
-        while IFS= read -r f; do
-            rel=${f#"$from"/}
-            case /$rel in */.git/*|*/.DS_Store) continue;; esac
-            case $(basename "$rel") in LICENSE*|LICENCE*|COPYING*|README*|CHANGELOG*) skipped=$((skipped+1)); continue;; esac
-            if [ -L "$f" ]; then skipped=$((skipped+1)); continue; fi
-            case $rel in
-                scripts/*) [ $scripts = 1 ] || { skipped=$((skipped+1)); continue; };;
-                *.md) ;;
-                *) skipped=$((skipped+1)); continue;;
-            esac
-            mkdir -p "$(dirname "$out/$name/$rel")"; cp "$f" "$out/$name/$rel"
-        done <<EOF
-$(cd "$from" && find "$(pwd -P)" -name .git -prune -o \( -type f -o -type l \) -print | not_cache | LC_ALL=C sort)
-EOF
-        [ $skipped -gt 0 ] && warn "跳過 $skipped 個檔案（只帶 .md$( [ $scripts = 1 ] && echo '、scripts/')；不帶 LICENSE、README、.git）"
-        printf '%s\n' "$out/$name/SKILL.md";;
-    rule|agent|mcp)
-        ext=md; [ $kind = mcp ] && ext=yaml
-        f=$from; [ -d "$f" ] && f="$from/$name.$ext"
-        [ -f "$f" ] && [ ! -L "$f" ] || die "$from 要是一個 .$ext 檔（或有 $name.$ext 的資料夾）"
-        case $f in *.$ext) ;; *) die "$f 要是 .$ext 檔";; esac
-        cp "$f" "$out/$name.$ext"; printf '%s\n' "$out/$name.$ext";;
-    esac
-}
-put_item() { # put_item KIND NAME STAGED_FILE TARGET_DIR : replace the item in the target with the staged copy
-    local dst; dst=$(item_path "$4" "$1" "$2")
-    mkdir -p "$(dirname "$dst")"
-    if [ "$1" = skill ]; then rm -rf "$(dirname "$dst")"; cp -R "$(dirname "$3")" "$(dirname "$dst")"; else cp "$3" "$dst"; fi
-    printf '%s\n' "$dst"
-}
-MCP_SKELETON='# 一個 MCP server。兩種寫法選一種，另一種刪掉。
-# 密碼、token 不要寫在這裡：寫成 ${變數名}，值放在每台電腦自己的環境變數。
-# 別人給的設定（JSON、claude mcp add …）：存成檔案，用  kit new mcp --config 檔案  帶進來比較快。
 
-description: （這個 MCP 做什麼：Kit 面板會顯示這一行）
-
-# 1. 在這台電腦跑一個程式：
-command: （啟動 MCP server 的程式，例如 npx 或 uvx）
-args: []
-# env:
-#   API_TOKEN: ${API_TOKEN}
-
-# 2. 連到一個網址（把上面的 command、args、env 刪掉，打開下面幾行）：
-# type: http          # 或 sse
-# url: https://mcp.example.com/mcp
-# headers:
-#   Authorization: Bearer ${API_TOKEN}'
-skeleton() { # skeleton KIND NAME FILE
-    case $1 in
-    rule)  printf '# %s\n\n（在這裡寫規則，一條一行。）\n' "$2";;
-    skill) printf -- '---\nname: %s\ndescription: （什麼時候用這個 skill，一句話）\n---\n\n（在這裡寫步驟。）\n' "$2";;
-    mcp)   printf '%s\n' "$MCP_SKELETON";;
-    agent) printf -- '---\nname: %s\ndescription: （這個 agent 做什麼）\nrules: []\nskills: []\nmcp: []\nplugins: []\n# tools:\n#   only: [Read, Grep, Glob]\n#   deny: []\n---\n（在這裡寫 agent 的角色和做法。）\n' "$2";;
-    esac > "$3"
-}
-parse_item_args() { # sets KIND NAME FROM TO FORCE_IT from: [KIND] NAME [--from P] [--to T] [--force]
-    KIND=; NAME=; FROM=; TO=; FORCE_IT=; CONFIG=; LOOK=
-    while [ $# -gt 0 ]; do
-        case $1 in
-            --from) FROM=${2:-}; shift 2 || die "--from 後面要接資料夾";;
-            --config) [ $# -ge 2 ] || die_c usage "--config 後面要接檔案（或 - 從標準輸入讀）"; CONFIG=$2; shift 2;;
-            --look) LOOK=1; shift;;
-            --to)   TO=${2:-}; shift 2 || die "--to 後面要接來源";;
-            --force) FORCE_IT=1; shift;;
-            *) if [ -z "$NAME" ] && [ -z "$KIND" ] && printf '%s\n' $KINDS | grep -qxF "$1"; then KIND=$1; elif [ -z "$NAME" ]; then NAME=$1; else die_c usage "多了一個參數：$1"; fi; shift;;
-        esac
-    done
-}
-guess_kind() { # guess_kind DIR NAME
-    local k d=$1 found=""
-    for k in $KINDS; do [ -f "$(item_path "$1" "$k" "$2")" ] && found="$found $k"; done
-    set -- $found
-    [ $# = 1 ] || { [ $# = 0 ] && die "$(basename "$d") 裡沒有 ${NAME}"; die "$NAME 有好幾種（$*），請寫出種類，例：kit diff skill $NAME"; }
-    printf '%s\n' "$1"
-}
-
-mcp_latest() { # mcp_latest npm|pip PACKAGE[@RANGE] -> its newest version (that matches RANGE: npm view; PyPI's JSON API),
-    # empty when kit cannot tell
-    local v="" u h hosts
-    case $1 in
-    npm) command -v npm >/dev/null 2>&1 || return 0
-         # (not in a project: its .npmrc) a range that matches several prints "pkg@1.2.3 '1.2.3'" lines: the highest one
-         v=$(cd "$KIT_STAGE" && ctx_capped 30 npm view "$2" version 2>/dev/null | ver_top);;
-    pip) command -v curl >/dev/null 2>&1 || return 0
-         u=${KIT_PYPI_URL:-https://pypi.org/pypi}; u="${u%/}/${2%%\[*}/json"; h=$(url_host "$u")
-         hosts=$(allowed_hosts)
-         if [ -n "$hosts" ] && ! printf '%s\n' "$hosts" | grep -qxF "$h"; then warn "$h 不在 allowed_hosts：不查最新版本"; return 0; fi
-         curl -fsSL --max-time 20 "$u" > "$KIT_STAGE/pypi.json" 2>/dev/null && v=$(json_get "$KIT_STAGE/pypi.json" info.version | tr -d '"');;
-    esac
-    printf '%s\n' "$v" | grep -E '^[0-9][0-9A-Za-z.+!-]*$' | head -n 1
-}
-ver_top() { # version lines on stdin (1.2.3, or pkg@1.2.3 '1.2.3') -> the highest (a release before its pre-releases)
-    LC_ALL=C awk '{ v = $NF; gsub(/'"'"'/, "", v) }
-        v ~ /^[0-9]+\.[0-9]+\.[0-9]+/ {
-            k = v; p = ""; if (match(k, /[-+]/)) { p = substr(k, RSTART); k = substr(k, 1, RSTART - 1) }
-            split(k, n, "."); key = sprintf("%09d.%09d.%09d.%s", n[1], n[2], n[3], (p ~ /^-/) ? "0" p : "1")
-            if (top == "" || key > top) { top = key; best = v } }
-        END { if (best != "") print best }'
-}
-mcp_paste_err() { # mcp_paste_err OUT : mcp.awk stopped (an E line): stop kit with its code (the servers' names too)
-    local code msg names
-    case $1 in E"$TAB"*) ;; *) return 0;; esac
-    code=$(printf '%s\n' "$1" | awk -F'\t' 'NR == 1 { print $2 }'); msg=$(printf '%s\n' "$1" | awk -F'\t' 'NR == 1 { sub(/^E\t[^\t]*\t/, ""); print }')
-    names=$(printf '%s\n' "$1" | awk -F'\t' '$1 == "L" { print $2 }')
-    if [ -n "$names" ]; then DIE_EXTRA=", \"servers\": $(printf '%s\n' "$names" | json_arr)"; msg="${msg}：$(printf '%s\n' "$names" | paste -sd'|' - | sed 's/|/、/g')"; fi
-    die_c "$code" "$msg"
-}
 mcp_lines() { printf '%s\n' "$1" | awk -F'\t' -v t="$2" '$1 == t { sub(/^[^\t]*\t/, ""); print }'; }   # mcp_lines OUT TYPE -> those lines, without the type
-mcp_new_config() { # kit new mcp [NAME] --config FILE|- [--to SOURCE] [--look] : a pasted setup -> mcp/<name>.yaml, secrets as ${VAR}
-    local tmp form out n t dir dst f kind pkg ver argno bin first bad v exists=false notes="" w x
-    [ -z "$NAME" ] || valid_name "$NAME" || die_c bad_name "名字只能用小寫英文、數字和 -：$NAME"
-    # the paste may hold secrets: a folder only you can read, gone when kit ends (also on Ctrl-C); never printed
-    tmp=$(mktemp -d "${TMPDIR:-/tmp}/kit-mcp.XXXXXX") && chmod 700 "$tmp" || die "沒辦法建立暫存資料夾"; KIT_STAGE=$tmp
-    if [ "$CONFIG" = - ]; then LC_ALL=C awk 'NR == 1 { sub(/^\357\273\277/, "") } { print }' > "$tmp/paste"
-    else
-        [ -f "$CONFIG" ] || die_c usage "找不到 $CONFIG"
-        LC_ALL=C awk 'NR == 1 { sub(/^\357\273\277/, "") } { print }' "$CONFIG" > "$tmp/paste"
-    fi
-    case $(LC_ALL=C awk '/^[ \t\r]*#/ { next } { gsub(/[ \t\r]/, ""); printf "%s", $0 }' "$tmp/paste" | head -c 1) in   # (# lines: comments)
-        "") die_c bad_config "貼上的內容是空的";;
-        "{") form=json
-             LC_ALL=C awk -f "$KIT_LIB/json.awk" -v leaves=1 "$tmp/paste" > "$tmp/in" 2>/dev/null || die_c bad_config "JSON 讀不懂（是不是少了括號、逗號或引號？）";;
-        "[") form=toml; cp "$tmp/paste" "$tmp/in";;
-        *) form=cmd; cp "$tmp/paste" "$tmp/in";;
-    esac
-    out=$(mcp_awk -v mode=$form -v name="$NAME" "$tmp/in"); mcp_paste_err "$out"
-    # a package without a version: pinned to today's newest (the same version on every machine, until you change it)
-    IFS=$US read -r kind pkg ver argno bin first bad <<EOF
-$(mcp_lines "$out" P | head -n 1 | tr '\t' "$US")
-EOF
-    # (a range or tag: the newest that matches it; mcp.awk says what it was pinned from)
-    if [ -n "$kind" ] && [ -n "$pkg" ] && [ -z "$ver" ] && [ -z "$bad" ]; then
-        w=$(mcp_lines "$out" G | head -n 1)
-        v=$(mcp_latest "$kind" "$pkg${w:+@$w}")
-        if [ -n "$v" ]; then out=$(mcp_awk -v mode=$form -v name="$NAME" -v pin="$v" "$tmp/in"); mcp_paste_err "$out"
-        elif [ -n "$w" ]; then notes="查不到 $pkg 符合 $w 的版本（沒網路，或沒有 npm？）：先不固定版本，照原本寫的 @$w 在每次啟動時下載"
-        else notes="查不到 $pkg 的最新版本（沒網路，或沒有 $( [ "$kind" = npm ] && echo npm || echo curl )？）：先不固定版本，每次啟動時下載最新的"; fi
-    fi
-    n=$(mcp_lines "$out" N | head -n 1); t=$(mcp_lines "$out" T | head -n 1)
-    dir=$(target_dir "$TO") || exit 1; dst=$(item_path "$dir" mcp "$n")
-    [ -e "$dst" ] && exists=true
-    if [ -f "$MACHINE" ] && f=$(find_item mcp "$n"); then exists=true; dst=$f; fi
-    if [ -n "$LOOK" ]; then
-        printf '{"name": %s, "source": %s, "path": %s, "exists": %s, "type": %s, "yaml": %s, "secrets": [%s], "vars": %s, "requires": %s, "packages": [%s], "warnings": %s}\n' \
-            "$(json_s "$n")" "$(json_s "$(basename "$(dirname "$(dirname "$dst")")")")" "$(json_s "$dst")" "$exists" "$(json_s "$t")" \
-            "$(json_s "$(mcp_lines "$out" Y)$LF")" \
-            "$(mcp_lines "$out" X | while IFS="$TAB" read -r w x; do printf '%s{"where": %s, "var": %s}' "${sep:-}" "$(json_s "$w")" "$(json_s "$x")"; sep=", "; done)" \
-            "$(mcp_lines "$out" V | json_arr)" "$(mcp_lines "$out" R | json_arr)" \
-            "$(mcp_lines "$out" P | tr '\t' "$US" | while IFS=$US read -r kind pkg ver argno bin first bad; do printf '{"kind": %s, "package": %s, "version": %s, "bad": %s}' "$(json_s "$kind")" "$(json_s "$pkg")" "$(json_s "$ver")" "$(json_s "$bad")"; done)" \
-            "$( { mcp_lines "$out" W; [ -z "$notes" ] || printf '%s\n' "$notes"; } | json_arr)" >&3
-        return 0
-    fi
-    [ $exists = false ] || die_c exists "已經有 mcp:${n}（${dst}）：換個名字（kit new mcp 新名字 --config …），或先刪掉它"
-    { mkdir -p "$(dirname "$dst")" && mcp_lines "$out" Y > "$dst"; } 2>/dev/null || { rm -f "$dst"; die "沒辦法寫 $dst"; }
-    say "已建立 ${dst#"$dir"/}（在 $(basename "$dir")）"
-    mcp_lines "$out" X | while IFS="$TAB" read -r w x; do say "  $w 像是密碼或 token：檔案裡寫成 \${$x}（值沒有寫進去）"; done
-    v=$(mcp_lines "$out" V | paste -sd'|' - | sed 's/|/、/g')
-    [ -z "$v" ] || say "  每台電腦要先設定環境變數：$v"
-    mcp_lines "$out" W | while IFS= read -r w; do warn "$w"; done
-    [ -z "$notes" ] || warn "$notes"
-    IFS=$US read -r kind pkg ver argno bin first bad <<EOF
-$(mcp_lines "$out" P | head -n 1 | tr '\t' "$US")
-EOF
-    if [ -n "$kind" ] && [ -n "$ver" ] && [ -z "$bad" ]; then
-        say "  套件 $pkg 固定在 $ver 版。先裝好（不然每次啟動時下載）：kit install-deps mcp $n"
-    fi
-    say "要用它：kit add mcp $n"
-    check_dirs "$dir" >/dev/null 2>&1 || warn "kit check 有問題，送出前請先打  kit check  看看"
-    return 0
-}
-cmd_new() {
-    parse_item_args "$@"
-    if [ -n "$CONFIG" ]; then
-        [ "$KIND" = mcp ] && [ -z "$FROM" ] || die_c usage "用法：kit new mcp [名字] --config 檔案|- [--to 來源] [--look]"
-        mcp_new_config; return
-    fi
-    [ -z "$LOOK" ] || die_c usage "--look 要和 --config 一起用：kit new mcp [名字] --config 檔案 --look"
-    [ -n "$KIND" ] && [ -n "$NAME" ] || die "用法：kit new rule|skill|mcp|agent <名字> [--from 本機資料夾] [--to 來源]"
-    valid_name "$NAME" || die "名字只能用小寫英文、數字和 -：$NAME"
-    local dir dst tmp f; dir=$(target_dir "$TO") || exit 1
-    dst=$(item_path "$dir" "$KIND" "$NAME")
-    [ -e "$dst" ] && die "$(basename "$dir") 已經有 $KIND:${NAME}（要更新用 kit update）"
-    if [ -f "$MACHINE" ] && f=$(find_item "$KIND" "$NAME"); then die "名字重複：別的來源已經有 $KIND:${NAME}（${f}）"; fi
-    if [ -n "$FROM" ]; then
-        tmp=$(mktemp -d "${TMPDIR:-/tmp}/kit-new.XXXXXX")
-        f=$(stage_from "$KIND" "$NAME" "$FROM" "$tmp") || { rm -rf "$tmp"; exit 1; }
-        dst=$(put_item "$KIND" "$NAME" "$f" "$dir"); rm -rf "$tmp"
-        state_set from "$KIND:$NAME@$dir" "$(item_hash "$KIND" "$dst")"
-        say "已從 $FROM 帶進 ${dst#"$dir"/}（在 $(basename "$dir")）"
-        say "記得刪掉暫存的資料夾：$FROM"
-    else
-        { mkdir -p "$(dirname "$dst")" && skeleton "$KIND" "$NAME" "$dst"; } 2>/dev/null || { rm -f "$dst"; die "沒辦法寫 $dst"; }
-        say "已建立 ${dst#"$dir"/}（在 $(basename "$dir")），打開它寫內容"
-    fi
-    check_dirs "$dir" >/dev/null 2>&1 || warn "kit check 有問題，送出前請先打  kit check  看看"
-    return 0
-}
 
-cmd_diff_update() { # cmd_diff_update diff|update ARGS...
-    local mode=$1; shift
-    parse_item_args "$@"
-    [ -n "$NAME" ] && [ -n "$FROM" ] || die "用法：kit $mode [種類] <名字> --from 本機資料夾 [--to 來源]"
-    valid_name "$NAME" || die "名字只能用小寫英文、數字和 -：$NAME"   # (one with / or ..: put_item's rm -rf and stage_from's copy outside)
-    local dir dst tmp f old now
-    dir=$(target_dir "$TO") || exit 1
-    [ -n "$KIND" ] || KIND=$(guess_kind "$dir" "$NAME") || exit 1
-    dst=$(item_path "$dir" "$KIND" "$NAME")
-    [ -f "$dst" ] || die "$(basename "$dir") 裡沒有 $KIND:${NAME}（新的用 kit new）"
-    tmp=$(mktemp -d "${TMPDIR:-/tmp}/kit-diff.XXXXXX")
-    f=$(stage_from "$KIND" "$NAME" "$FROM" "$tmp") || { rm -rf "$tmp"; exit 1; }
-    if [ "$mode" = diff ]; then
-        if [ "$KIND" = skill ]; then diff -ru -x __pycache__ -x '*.py[co]' "$(dirname "$dst")" "$(dirname "$f")"; else diff -u "$dst" "$f"; fi
-        [ $? = 0 ] && say "一樣，沒有要更新的"
-        rm -rf "$tmp"; return 0
-    fi
-    old=$(state_get from "$KIND:$NAME@$dir"); [ -n "$old" ] || old=$(state_from_old "$KIND:$NAME" "$dir"); now=$(item_hash "$KIND" "$dst")
-    if [ -z "$FORCE_IT" ] && [ "$old" != "$now" ]; then
-        rm -rf "$tmp"
-        if [ -z "$old" ]; then die "$KIND:$NAME 不是這台用 kit new --from 帶進來的，不知道有沒有人改過。先 kit diff 看清楚，確定要蓋掉再加 --force"; fi
-        die "$KIND:$NAME 在 $(basename "$dir") 被改過（跟上次帶進來的不一樣）。先 kit diff 看差在哪；要保留別人的修改就手動合併，確定要蓋掉再加 --force"
-    fi
-    if [ "$KIND" = skill ]; then diff -rq -x __pycache__ -x '*.py[co]' "$(dirname "$dst")" "$(dirname "$f")" >/dev/null; else cmp -s "$dst" "$f"; fi && { rm -rf "$tmp"; say "一樣，沒有要更新的"; return 0; }
-    dst=$(put_item "$KIND" "$NAME" "$f" "$dir"); rm -rf "$tmp"
-    state_set from "$KIND:$NAME@$dir" "$(item_hash "$KIND" "$dst")"
-    say "已更新 ${dst#"$dir"/}（在 $(basename "$dir")）。記得刪掉暫存的資料夾：$FROM"
-}
 
 # ---------- check ----------
 problem() { printf '%s\n' "$*" >> "$PROBLEM_FILE"; printf '%s: %s\n' "${PROBLEM_TAG:-kit check}" "$*" >&2; }
@@ -8241,142 +7706,6 @@ EOF
         fi
     fi
     if check_dirs "${dirs[@]}"; then say "kit check：沒問題（${#dirs[@]} 個來源）"; else printf 'kit check：%s 個問題\n' "$PROBLEMS" >&2; exit 1; fi
-}
-
-# ---------- export-self: a clean copy of kit's own source, for a company git server ----------
-kit_repo() { # the clone kit was installed from, else the repo this kit runs from
-    local d
-    d=$(cat "$KIT_LIB/.repo" 2>/dev/null)
-    if [ -n "$d" ] && [ -f "$d/unix/kit" ] && [ -f "$d/windows/kit.ps1" ]; then printf '%s\n' "$d"; return 0; fi
-    d=$KIT_LIB
-    while [ -n "$d" ] && [ "$d" != / ] && [ "$d" != . ]; do
-        [ -f "$d/unix/kit" ] && [ -f "$d/windows/kit.ps1" ] && { printf '%s\n' "$d"; return 0; }
-        d=$(dirname "$d")
-    done
-    return 1
-}
-export_skip() { # files that stay out of the export (README goes along: it is the manual; the scan below still checks it)
-    case /$1 in */.github/*) return 0;; esac
-    case $(basename "$1" | tr 'A-Z' 'a-z') in changelog*|license*|licence*|private-words.txt) return 0;; esac
-    return 1
-}
-mask_paths() { # mask_paths WORDFILE : paths on stdin -> those with a word in them, each such part shown as <不公開>
-    awk 'NR == FNR { if (NF) w[++n] = tolower($0); next }
-         { k = split($0, p, "/"); s = ""; hit = 0
-           for (i = 1; i <= k; i++) {
-               q = p[i]
-               for (j = 1; j <= n; j++) if (index(tolower(q), w[j])) { q = "<不公開>"; hit = 1; break }
-               s = s (i > 1 ? "/" : "") q
-           }
-           if (hit) print s }' "$1" -
-}
-install_md() { # INSTALL.md of the export (no URLs; the same text as kit.ps1 writes)
-    cat <<'EOF'
-# 安裝 kit
-
-先把公司的 agentkit repo clone 下來（網址問管理這個 repo 的人），再照你的系統做。
-第一次用（特別是 Windows）：照 docs/company.md 從頭做一次，從安裝到第一次送出修改都有。
-
-## Windows
-
-在 clone 的資料夾裡打：
-
-    powershell -NoProfile -ExecutionPolicy Bypass -File windows\install.ps1
-
-不用管理員權限。開新的終端機後，在 cmd 和 PowerShell 都能打 `kit`。
-
-## Linux / Mac
-
-需要 bash、awk、git。Mac 還沒有 git 的話，先打 `xcode-select --install`。
-在 clone 的資料夾裡打：
-
-    sh unix/install.sh
-
-開新的終端機後就能打 `kit`。
-
-## 裝好以後
-
-    kit init <團隊來源的網址>
-    kit help
-
-每個指令的用法看 README.md，各版改了什麼看 docs/changes.md。
-EOF
-}
-cmd_export_self() {
-    local out="" ver="" repo line mode rel f n probs
-    while [ $# -gt 0 ]; do
-        case $1 in
-            --version) ver=${2:-}; [ -n "$ver" ] || die "--version 後面要接版本，例：0.2.0+gitea.1"; shift 2;;
-            -*) die "不認得 $1";;
-            *) [ -z "$out" ] || die "多了一個參數：$1"; out=$1; shift;;
-        esac
-    done
-    [ -n "$out" ] || die "用法：kit export-self <資料夾> [--version <版本>]"
-    case $ver in *[!A-Za-z0-9.+_-]*) die "版本只能用英文、數字和 . + - _：$ver";; esac
-    repo=$(kit_repo) || die "找不到 kit 的原始碼（有 unix/kit 和 windows/kit.ps1 的 git clone）"
-    git -C "$repo" rev-parse --git-dir >/dev/null 2>&1 || die "$repo 不是 git repo"
-    if [ -e "$out" ] || [ -L "$out" ]; then
-        [ -d "$out" ] && [ ! -L "$out" ] && [ -z "$(ls -A "$out")" ] || die "$out 已經存在而且不是空的；請給一個新的資料夾"
-    fi
-    mkdir -p "$out" || die "沒辦法建立 $out"
-    out=$(cd "$out" && pwd)
-    [ -z "$(git -C "$repo" status --porcelain --untracked-files=no 2>/dev/null)" ] || warn "$repo 有還沒 commit 的改動，匯出的是資料夾裡現在的檔案"
-
-    PROBLEM_TAG="kit export-self"; PROBLEM_FILE=$(mktemp "${TMPDIR:-/tmp}/kit-export.XXXXXX")
-    # only files git tracks (the index), taken from the working folder
-    while IFS= read -r -d '' line; do
-        mode=${line%% *}; rel=${line#*"$TAB"}
-        export_skip "$rel" && continue
-        case $mode in
-            120000) problem "$rel: 不能放捷徑（symlink）"; continue;;
-            160000) problem "$rel: 不能用 git submodule"; continue;;
-        esac
-        f="$repo/$rel"
-        [ -f "$f" ] && [ ! -L "$f" ] || { warn "$rel 在 git 裡有、資料夾裡沒有，跳過"; continue; }
-        mkdir -p "$(dirname "$out/$rel")" && cp "$f" "$out/$rel" || { rm -rf "$out" "$PROBLEM_FILE"; die "沒辦法複製 $rel"; }
-        [ "$mode" = 100755 ] && chmod 755 "$out/$rel"
-    done < <(git -C "$repo" -c core.quotepath=off ls-files -s -z)
-    install_md > "$out/INSTALL.md"
-    [ -n "$ver" ] && printf '%s\n' "$ver" > "$out/VERSION"
-
-    # nothing that points back to GitHub or names private things; text files only
-    printf '%s\n' 'github''.com' 'github''usercontent' 'noreply''.github' > "$PROBLEM_FILE.gh"   # split so the export does not flag itself
-    private_words "$PROBLEM_FILE.pw" "$repo"
-    ( cd "$out" && find . -type f | sed 's#^\./##' | LC_ALL=C sort ) > "$PROBLEM_FILE.files"
-    while IFS= read -r rel; do
-        f="$out/$rel"
-        case $(printf '%s' "$rel" | tr 'A-Z' 'a-z') in
-            *.exe|*.dll|*.so|*.dylib|*.msi|*.bin|*.jar|*.class|*.pyc|*.o|*.a|*.lib|*.zip|*.gz|*.tgz|*.7z|*.rar) problem "$rel: 不能放執行檔或壓縮檔"; continue;;
-        esac
-        [ -s "$f" ] && ! LC_ALL=C grep -qI . "$f" 2>/dev/null && [ "$(LC_ALL=C tr -d '\n' < "$f" | wc -c)" -gt 0 ] && problem "$rel: 只能放文字檔"
-    done < "$PROBLEM_FILE.files"
-    ( cd "$out" && find . -type f -print0 | LC_ALL=C sort -z | LC_ALL=C xargs -0 grep -nHIiF -f "$PROBLEM_FILE.gh" /dev/null 2>/dev/null ) | cut -d: -f1,2 | sed 's#^\./##' | while IFS= read -r line; do problem "${line}: 有 GitHub 的字"; done
-    mask_paths "$PROBLEM_FILE.gh" < "$PROBLEM_FILE.files" | while IFS= read -r line; do problem "${line}: 檔名有 GitHub 的字"; done
-    if [ -s "$PROBLEM_FILE.pw" ]; then
-        ( cd "$out" && find . -type f -print0 | LC_ALL=C sort -z | LC_ALL=C xargs -0 grep -nHIiF -f "$PROBLEM_FILE.pw" /dev/null 2>/dev/null ) | cut -d: -f1,2 | sed 's#^\./##' | while IFS= read -r line; do problem "${line}: 有不該公開的字"; done
-        mask_paths "$PROBLEM_FILE.pw" < "$PROBLEM_FILE.files" | while IFS= read -r line; do problem "${line}: 檔名有不該公開的字"; done
-    fi
-    n=$(wc -l < "$PROBLEM_FILE.files" | tr -d ' ')
-    probs=$(wc -l < "$PROBLEM_FILE" | tr -d ' ')
-    rm -f "$PROBLEM_FILE" "$PROBLEM_FILE.gh" "$PROBLEM_FILE.pw" "$PROBLEM_FILE.files"
-    if [ "$probs" != 0 ]; then
-        rm -rf "$out"
-        die "匯出失敗：${probs} 個問題，已刪掉 ${out}。在 kit 的 repo 改好再匯出一次"
-    fi
-    [ -n "$ver" ] || ver=$(cat "$out/VERSION" 2>/dev/null) || ver=""
-    [ -n "$ver" ] || ver="（沒有 VERSION）"
-    say "kit：已匯出 ${n} 個檔案到 ${out}（版本 ${ver}）"
-    say "下一步（在公司）：在 Gitea 的 agentkit repo clone 裡，刪掉 .git 以外的舊檔案，"
-    say "  放進這個資料夾的內容後 commit，訊息只寫：kit ${ver}"
-}
-cmd_ci_template() { # print (or write to FILE) the Gitea Actions workflow that runs kit check --ci on pull requests
-    local f
-    for f in "$KIT_LIB/templates/gitea-kit-check.yaml" "$KIT_LIB/../templates/gitea-kit-check.yaml"; do
-        [ -f "$f" ] || continue
-        if [ -n "${1:-}" ]; then mkdir -p "$(dirname "$1")" && cp "$f" "$1" && say "已寫到 $1"; else cat "$f"; fi
-        return 0
-    done
-    die "找不到範本 gitea-kit-check.yaml（請重跑 unix/install.sh）"
 }
 
 # ---------- push: send your changes in a source to Gitea as a pull request ----------
@@ -8734,38 +8063,11 @@ $(printf '%s\n' "$items" | awk -F'\t' '{ print "- " $1 " " $2 }')"
     [ -z "$JSON_OUT" ] || push_json true
     return 0
 }
-# ---------- collect / outdated: other people's skills, from their own repos ----------
+# ---------- outdated: other people's skills, from their own repos ----------
 # third_party.lock (in the source that keeps them): one line per skill
 #   name<TAB>url<TAB>path<TAB>ref<TAB>commit<TAB>license<TAB>date<TAB>skip<TAB>upstream date
 # (date: when it was collected; skip: a plugin's --skip, "-" for none; upstream date: the commit's own date, YYYY-MM-DD,
 # "-" when not known. Lines written before kit 0.9.0 end after date or skip.)
-LOCK_HEAD='# third_party.lock - written by kit collect; name url path ref commit license date [skip] [upstream-date]'
-commit_day() { git -C "$1" log -1 --format=%cd --date=short "$2" 2>/dev/null || echo -; }   # commit_day REPO COMMIT : its date (YYYY-MM-DD)
-collect_dates() { # collect_dates DIR : kit collect --dates: the upstream date of the lines of DIR's third_party.lock that
-    # have none (collected before kit 0.9.0), asked from each author's repo: only that commit, without its files
-    local dir=$1 line n url sha d tmp got=0 miss=0
-    check_maintainer "$dir"
-    [ -f "$dir/third_party.lock" ] || { say "$(basename "$dir") 沒有 third_party.lock（還沒用 kit collect 收過東西）"; return 0; }
-    tmp=$(mktemp -d "${TMPDIR:-/tmp}/kit-dates.XXXXXX")
-    while IFS= read -r line; do
-        line=${line%$'\r'}
-        case $line in ""|\#*) continue;; esac
-        d=$(printf '%s\n' "$line" | cut -f 9); [ -z "$d" ] || [ "$d" = - ] || continue
-        n=${line%%"$TAB"*}; url=$(printf '%s\n' "$line" | cut -f 2); sha=$(printf '%s\n' "$line" | cut -f 5)
-        d=""
-        if [ "${url#-}" = "$url" ] && [ "${sha#-}" = "$sha" ] && collect_allowed "$url" "$dir" && ( PUSH_DIR=$dir check_host "$url" ) 2>/dev/null; then   # (- first: an option to git fetch)
-            rm -rf "$tmp/r"; git init -q "$tmp/r" 2>/dev/null &&
-                git_safe -C "$tmp/r" -c protocol.file.allow=always fetch -q --depth 1 --filter=blob:none --no-tags "$url" "$sha" 2>/dev/null &&
-                d=$(git -C "$tmp/r" log -1 --format=%cd --date=short FETCH_HEAD 2>/dev/null)
-        fi
-        if [ -n "$d" ]; then
-            lock_set "$dir" "$(printf '%s\n' "$line" | awk -F'\t' -v OFS='\t' -v d="$d" '{ for (i = NF + 1; i <= 8; i++) $i = "-"; $9 = d; print }')"
-            say "  ${n}：$d"; got=$((got + 1))
-        else warn "${n}：問不到 $(url_id "$url") 的 $(printf %.12s "$sha")（不在 collect_sources、連不到，或那個 commit 不在了），日期留空"; miss=$((miss + 1)); fi
-    done < "$dir/third_party.lock"
-    rm -rf "$tmp"
-    say "kit：補了 $got 個日期$( [ $miss = 0 ] || printf '，%s 個問不到' $miss)"
-}
 url_id() { # host/path of a git URL, without scheme, user, .git or trailing /
     printf '%s\n' "$1" | sed -E 's#^[a-z+]+://##; s#^[^@/]*@##; s#^([^/:]+):#\1/#; s#/+$##; s#\.git$##'
 }
@@ -8790,48 +8092,7 @@ check_maintainer() { # check_maintainer DIR : when kit.yaml lists maintainers, y
     is_maintainer "$1" && return 0
     die_c not_maintainer "只有維護者能用 collect／outdated（kit.yaml 的 maintainers）"
 }
-license_kind() { # license_kind FILE -> short name
-    if grep -qiE 'Apache License' "$1"; then echo Apache-2.0
-    elif grep -qiE 'MIT License|Permission is hereby granted, free of charge' "$1"; then echo MIT
-    elif grep -qiE 'Mozilla Public License' "$1"; then echo MPL-2.0
-    elif grep -qiE 'GNU (AFFERO|LESSER)? *GENERAL PUBLIC LICENSE' "$1"; then echo GPL
-    elif grep -qiE 'Redistribution and use in source and binary forms' "$1"; then echo BSD
-    elif grep -qiE 'CC0|Creative Commons' "$1"; then echo CC
-    else echo unknown; fi
-}
-lock_get() { [ -f "$1/third_party.lock" ] && awk -F'\t' -v n="$2" '$1 == n' "$1/third_party.lock"; }
-lock_set() { # lock_set DIR LINE(name first)
-    local f="$1/third_party.lock" n=${2%%"$TAB"*}
-    { echo "$LOCK_HEAD"; [ -f "$f" ] && awk -F'\t' -v n="$n" '$0 !~ /^#/ && NF && $1 != n' "$f"; printf '%s\n' "$2"; } | { read -r h; echo "$h"; LC_ALL=C sort; } > "$f.tmp" && mv "$f.tmp" "$f"
-}
 
-skill_dirs() { # skill_dirs REPO : the folders that hold a SKILL.md, relative ("." = the top); not inside dot folders or node_modules
-    ( cd "$1" && find . \( -name '.?*' -o -name node_modules \) -prune -o -type f -name SKILL.md -print ) |
-        sed 's#^\./##; s#/\{0,1\}SKILL\.md$##; s#^$#.#' | LC_ALL=C sort
-}
-collect_license() { # collect_license SRC REPO -> the skill's own LICENSE, else the repo's (empty: none); never a link (it
-    # would bring a file of this machine into the source)
-    local f
-    for f in "$1"/LICENSE* "$1"/LICENCE* "$1"/COPYING* "$2"/LICENSE* "$2"/LICENCE* "$2"/COPYING*; do [ -f "$f" ] && [ ! -L "$f" ] && { printf '%s\n' "$f"; return 0; }; done
-    return 0
-}
-collect_scan() { # collect_scan SRC [OUT] : what collect takes (text files, no links, no dot folders); copies into OUT when given
-    # sets COL_SCRIPTS (files that run) and COL_SKIPPED (how many were left out)
-    local src=$1 out=${2:-} f rel
-    COL_SCRIPTS=""; COL_SKIPPED=0
-    while IFS= read -r f; do
-        [ -n "$f" ] || continue
-        rel=${f#"$src"/}
-        case /$rel in */.*) continue;; esac       # .github/, .claude-plugin/ ...: for other tools, not the skill
-        if [ -L "$f" ]; then COL_SKIPPED=$((COL_SKIPPED+1)); [ -z "$out" ] || warn "跳過捷徑 $rel"; continue; fi
-        if [ -s "$f" ] && ! LC_ALL=C grep -qI . "$f"; then COL_SKIPPED=$((COL_SKIPPED+1)); [ -z "$out" ] || warn "跳過非文字檔 $rel"; continue; fi
-        [ -z "$out" ] || { mkdir -p "$(dirname "$out/$rel")"; cp "$f" "$out/$rel"; }
-        case $rel in *.sh|*.py|*.js|*.mjs|*.cjs|*.ts|*.ps1|*.rb|*.pl|*.bat|*.cmd) COL_SCRIPTS="$COL_SCRIPTS $rel";; *) [ -x "$f" ] && COL_SCRIPTS="$COL_SCRIPTS $rel";; esac
-    done <<EOT
-$(cd "$src" && find "$(pwd -P)" \( -name .git -o -name node_modules \) -prune -o \( -type f -o -type l \) -print | not_cache | LC_ALL=C sort)
-EOT
-    COL_SCRIPTS=${COL_SCRIPTS# }
-}
 yaml_list_add() { # yaml_list_add FILE KEY VALUE : VALUE goes into the list KEY ([a, b] on its line, or "- x" lines under it); no KEY: a new line KEY: [VALUE]
     local f=$1 k=$2 v=$3 t="$1.tmp.$$"
     if ! grep -q "^$k:" "$f" 2>/dev/null; then
@@ -8861,9 +8122,7 @@ yaml_list_add() { # yaml_list_add FILE KEY VALUE : VALUE goes into the list KEY 
     yget "$f" "$k" | grep -qxF "$v" || die "加進 $f 的 $k 沒成功，請自己把 $v 加進去"
 }
 
-# A download is kept COLLECT_KEEP minutes (since last used) under $KIT_CONF/cache/collect, by its commit: --look, then
-# collecting several of its skills one by one, downloads once. Used only while the remote still is at that commit
-# (git ls-remote, much faster than a download); nothing in it is run.
+# minutes (since last used) kit outdated --diff's partial clones are kept under $KIT_CONF/cache; nothing in them is run
 COLLECT_KEEP=60
 remote_sha() { # remote_sha URL REF : the commit the remote has for REF (a branch, or a tag's commit), or HEAD
     if [ -z "$2" ]; then git_safe ls-remote "$1" HEAD 2>/dev/null | awk '$2 == "HEAD" { print $1; exit }'
@@ -8871,243 +8130,7 @@ remote_sha() { # remote_sha URL REF : the commit the remote has for REF (a branc
         awk -v r="$2" '$2 == "refs/heads/" r { b = $1 } $2 == "refs/tags/" r { t = $1 } $2 == "refs/tags/" r "^{}" { p = $1 }
                        END { print (b != "" ? b : (p != "" ? p : t)) }'; fi
 }
-collect_cache() { printf '%s/cache/collect\n' "$KIT_CONF"; }
-collect_cached() { # collect_cached URL REF : the kept download of what the remote has now (refreshed), or 1
-    local c sha k; c=$(collect_cache)
-    [ -d "$c" ] || return 1
-    find "$c" -mindepth 1 -maxdepth 1 -mmin +"$COLLECT_KEEP" -exec rm -rf {} + 2>/dev/null
-    sha=$(remote_sha "$1" "$2"); [ -n "$sha" ] || return 1
-    k="$c/$sha"
-    [ -d "$k/repo" ] && [ "$(git -C "$k/repo" rev-parse -q --verify HEAD 2>/dev/null)" = "$sha" ] || return 1
-    touch "$k"; printf '%s\n' "$k/repo"
-}
-collect_keep() { # collect_keep URL DIR : DIR kept for next time (moved there; its new place printed), else DIR itself
-    local c sha k; c=$(collect_cache); sha=$(git -C "$2" rev-parse -q --verify HEAD 2>/dev/null)
-    [ -n "$sha" ] && mkdir -p "$c" 2>/dev/null || { printf '%s\n' "$2"; return 0; }
-    k="$c/$sha"; rm -rf "$k" "$k.$$"
-    if mkdir -p "$k.$$" && mv "$2" "$k.$$/repo" && mv "$k.$$" "$k"; then printf '%s\n' "$k/repo"
-    else rm -rf "$k.$$"; printf '%s\n' "$2"; fi
-}
-web_repo() { # web_repo URL : a repo page's address (GitHub /tree/<ref>/<folder>, /blob/…; GitLab /-/tree/…; Gitea
-    # /src/branch/<ref>/…) -> "repo URL<TAB>ref<TAB>folder" (a SKILL.md link: its folder), or nothing
-    printf '%s\n' "$1" | awk '{ sub(/[?#].*$/, "") }
-        match($0, /\/-\/(tree|blob)\/[^\/]+/) || match($0, /\/(tree|blob)\/[^\/]+/) || match($0, /\/src\/(branch|tag|commit)\/[^\/]+/) {
-            repo = substr($0, 1, RSTART - 1); n = split(substr($0, RSTART + 1, RLENGTH - 1), a, "/"); tail = substr($0, RSTART + RLENGTH)
-            sub(/^\//, "", tail); sub(/\/?SKILL\.md$/, "", tail); sub(/\/+$/, "", tail)
-            if (repo ~ /^https?:\/\/[^\/]+\/[^\/]+\/[^\/]+$/) print repo "\t" a[n] "\t" tail }'
-}
-cmd_collect() { # kit collect <url|name> [--path P] [--name N] [--ref R] [--to SOURCE] [--force] [--allow] [--look] [--skip P]...
-    local arg="" path="" name="" ref="" to="" force="" allow="" look="" skip="" dates=""
-    while [ $# -gt 0 ]; do
-        case $1 in
-            --path) path=${2:-}; shift 2 || die "--path 後面要接 repo 裡的資料夾";;
-            --name) name=${2:-}; shift 2 || die "--name 後面要接名字";;
-            --ref)  ref=${2:-}; shift 2 || die "--ref 後面要接分支或 tag";;
-            --to)   to=${2:-}; shift 2 || die "--to 後面要接來源";;
-            --force) force=1; shift;;
-            --allow) allow=1; shift;;
-            --look) look=1; shift;;
-            --dates) dates=1; shift;;
-            --skip) case ${2:-} in ""|/*|*..*|*,*) die "--skip 後面要接外掛裡不要的檔案或資料夾（相對路徑）";; esac; skip="$skip${skip:+,}${2%/}"; shift 2;;
-            -*) die_c usage "不認得 $1";;
-            *) [ -z "$arg" ] || die_c usage "多了一個參數：$1"; arg=$1; shift;;
-        esac
-    done
-    if [ -n "$dates" ]; then
-        [ -z "$arg" ] || die_c usage "用法：kit collect --dates [--to 來源]"
-        local dd; dd=$(target_dir "$to") || exit 1; collect_dates "$dd"; return
-    fi
-    [ -n "$arg" ] || die_c usage "用法：kit collect <原作者的 repo 網址> [--path repo 裡的資料夾] [--name 名字] [--ref 分支或 tag] [--allow]，或 kit collect <名字>（再收一次）"
-    local dir url line add=""; dir=$(target_dir "$to") || exit 1
-    check_maintainer "$dir"
-    if is_url "$arg"; then url=$arg
-        local w; w=$(web_repo "$url")   # a page's address, as copied from the browser: the repo, its branch and folder
-        if [ -n "$w" ]; then url=${w%%"$TAB"*}; w=${w#*"$TAB"}; [ -n "$ref" ] || ref=${w%%"$TAB"*}; [ -n "$path" ] || path=${w#*"$TAB"}; fi
-    else # collect again what the lock says
-        line=$(lock_get "$dir" "$arg"); [ -n "$line" ] || die "$(basename "$dir") 的 third_party.lock 裡沒有 ${arg}（第一次收要給網址）"
-        name=$arg; url=$(printf '%s' "$line" | cut -f2)
-        [ -n "$path" ] || path=$(printf '%s' "$line" | cut -f3)
-        [ -n "$ref" ] || ref=$(printf '%s' "$line" | cut -f4); [ "$ref" = - ] && ref=""
-        [ -n "$skip" ] || skip=$(printf '%s' "$line" | cut -f8); [ "$skip" = - ] && skip=""
-        # the lock is the source's (a PR may change it): a URL git would take for an option, a skip that leaves the plugin
-        # (rm -rf "$tmp/out/$x" below) stop it before anything is downloaded or removed
-        case $url in -*) die "$(basename "$dir") 的 third_party.lock 裡 ${arg} 的網址 $url 不對（不能以 - 開頭），什麼都沒收；請修好那一行";; esac
-        [ -z "$skip" ] || case ",$skip," in *,,*|*,/*|*..*) die "$(basename "$dir") 的 third_party.lock 裡 ${arg} 的 skip（${skip}）不對（要是外掛裡的相對路徑：不能空、不能以 / 開頭、不能有 ..），什麼都沒收；請修好那一行";; esac
-    fi
-    [ "$path" = . ] && path=""
-    # collect_sources: who may be collected from. --allow adds this author to it, only in your own source (push: direct);
-    # a team source's list is the maintainers' to change. --look only looks: it says whether the author is on the list.
-    local ok=1 real; collect_allowed "$url" "$dir" || ok=0
-    real=$(git ls-remote --get-url "$url" 2>/dev/null)
-    if [ -n "$real" ] && [ "$real" != "$url" ] && ! collect_allowed "$real" "$dir"; then
-        [ -n "$look" ] || die_c not_allowed "git 設定把 $url 改到 ${real}，不在 collect_sources"
-        ok=0
-    fi
-    local own=0; [ "$(push_mode "$dir")" = direct ] && own=1
-    # --look downloads only what kit collect could take: a host in allowed_hosts (the target source's own list, else
-    # every source's), and an author on collect_sources or one your own source can add (--allow)
-    PUSH_DIR=$dir check_host "$url"
-    if [ $ok = 0 ] && [ -n "$look" ]; then
-        [ -z "$real" ] || [ "$real" = "$url" ] || die_c not_allowed "git 設定把 $url 改到 ${real}，不在 collect_sources，不下載"
-        [ $own = 1 ] || die_c not_allowed "$(url_id "$url") 不在 collect_sources（$(basename "$dir")/kit.yaml），不下載；這是團隊的來源，要請維護者把它加進 kit.yaml 的 collect_sources"
-    fi
-    if [ $ok = 0 ] && [ -z "$look" ]; then
-        if [ -z "$allow" ]; then
-            [ $own = 1 ] && die "$(url_id "$url") 不在 collect_sources（$(basename "$dir")/kit.yaml），不能收；確定要收就加 --allow，一起加進清單"
-            die "$(url_id "$url") 不在 collect_sources（$(basename "$dir")/kit.yaml），不能收"
-        fi
-        [ $own = 1 ] || die "--allow 只能用在你自己的來源（kit.yaml 寫 push: direct 的）；團隊來源請維護者把 $(url_id "$url") 加進 kit.yaml 的 collect_sources"
-        [ -z "$real" ] || [ "$real" = "$url" ] || die "git 設定把 $url 改到 ${real}：--allow 不幫這種網址加清單"
-        add=1
-    fi
-    path=${path#/}; path=${path%/}
-    case /$path/ in */../*|*/./*) die "--path 不能有 .. 或 .";; esac
 
-    local tmp repo src sha lic kind d cached; tmp=$(mktemp -d "${TMPDIR:-/tmp}/kit-collect.XXXXXX"); repo="$tmp/repo"
-    if cached=$(collect_cached "$url" "$ref"); then repo=$cached
-    else
-        [ -n "$look" ] || say "從 $(url_id "$url") 下載${ref:+（${ref}）}…"
-        if ! git_safe -c protocol.file.allow=always clone -q --depth 1 --no-recurse-submodules ${ref:+--branch "$ref"} "$url" "$repo" 2>"$tmp/err"; then
-            sed 's/^/  /' "$tmp/err" >&2; rm -rf "$tmp"; die_c download_failed "沒辦法下載 $url"
-        fi
-        repo=$(collect_keep "$url" "$repo")
-    fi
-    sha=$(git -C "$repo" rev-parse HEAD)
-    repo=$(cd "$repo" && pwd -P)
-    # a plugin (.claude-plugin/plugin.json at the top, or in --path): the whole plugin, not its skills one by one
-    if [ -f "$repo${path:+/$path}/.claude-plugin/plugin.json" ]; then collect_plugin; return; fi
-    # which folder: --path, else the top if it has a SKILL.md, else the only folder in the repo that has one
-    local found
-    if [ -n "$path" ] || [ -f "$repo/SKILL.md" ]; then found=${path:-.}
-    else found=$(skill_dirs "$repo"); fi
-    [ -n "$found" ] || { rm -rf "$tmp"; die_c no_skill "$(url_id "$url") 裡找不到 SKILL.md"; }
-
-    if [ -n "$look" ]; then # what kit would collect, as JSON (a screen program shows it before you collect)
-        local first=1 n desc fm ex out
-        out=$(printf '{"source": %s, "dir": %s, "push": %s, "url": %s, "ref": %s, "id": %s, "commit": %s, "allowed": %s, "can_allow": %s, "skills": [' \
-            "$(json_s "$(basename "$dir")")" "$(json_s "$dir")" "$(json_s "$(push_mode "$dir")")" "$(json_s "$url")" "$(json_s "$ref")" "$(json_s "$(url_id "$url")")" "$(json_s "$sha")" \
-            "$( [ $ok = 1 ] && echo true || echo false)" "$( [ $ok = 0 ] && [ $own = 1 ] && [ -z "$real" -o "$real" = "$url" ] && echo true || echo false)")
-        while IFS= read -r d; do
-            [ -n "$d" ] || continue
-            src=$repo; [ "$d" = . ] || src="$repo/$d"
-            [ -f "$src/SKILL.md" ] || { rm -rf "$tmp"; die_c no_skill "$(url_id "$url")/$d 裡沒有 SKILL.md"; }
-            fm=$(fm_of "$src/SKILL.md"); n=$name; [ -n "$n" ] || n=$(fm_val "$fm" name); desc=$(fm_val "$fm" description)
-            [ -n "$n" ] || { if [ "$d" = . ]; then n=$(basename "$(url_id "$url")"); else n=$(basename "$d"); fi; }
-            lic=$(collect_license "$src" "$repo"); kind=""; [ -z "$lic" ] || kind=$(license_kind "$lic")
-            collect_scan "$src"
-            ex=""; if [ -e "$dir/skills/$n" ]; then if [ -n "$(lock_get "$dir" "$n")" ]; then ex=collected; else ex=own; fi; fi
-            [ $first = 1 ] || out="$out,"; first=0
-            out="$out$(printf '\n  {"path": %s, "name": %s, "valid": %s, "description": %s, "license": %s, "scripts": %s, "skipped": %s, "exists": %s, "dest": %s}' \
-                "$(json_s "$d")" "$(json_s "$n")" "$(valid_name "$n" && echo true || echo false)" "$(json_s "$desc")" "$(json_s "$kind")" \
-                "$(json_s "$COL_SCRIPTS")" "$COL_SKIPPED" "$(json_s "$ex")" "$(json_s "$dir/skills/$n/SKILL.md")")"
-        done <<EOT
-$found
-EOT
-        printf '%s\n]}\n' "$out" >&3
-        rm -rf "$tmp"; return 0
-    fi
-    if [ "$(printf '%s\n' "$found" | wc -l | tr -d ' ')" -gt 1 ]; then
-        rm -rf "$tmp"
-        die "$(url_id "$url") 裡有好幾個 skill，用 --path 選一個：
-$(printf '%s\n' "$found" | sed 's/^/  /')"
-    fi
-    path=$found; [ "$path" = . ] && path=""
-    src=$repo${path:+/$path}
-    [ -d "$src" ] && src=$(cd "$src" && pwd -P)
-    case $src/ in "$repo"/*) ;; *) rm -rf "$tmp"; die "--path 要在 repo 裡面";; esac
-    [ -f "$src/SKILL.md" ] || { rm -rf "$tmp"; die "$(url_id "$url")${path:+/$path} 裡沒有 SKILL.md（用 --path 指出 skill 的資料夾）"; }
-    [ -n "$name" ] || name=$(fm_val "$(fm_of "$src/SKILL.md")" name)
-    [ -n "$name" ] || { if [ -z "$path" ]; then name=$(basename "$(url_id "$url")"); else name=$(basename "$src"); fi; }
-    valid_name "$name" || { rm -rf "$tmp"; die "名字 $name 不行（只能小寫英文、數字和 -），用 --name 給一個"; }
-    local dst="$dir/skills/$name"
-    if [ -e "$dst" ] && [ -z "$(lock_get "$dir" "$name")" ] && [ -z "$force" ]; then
-        rm -rf "$tmp"; die "$(basename "$dir") 已經有 skill:${name}，而且不是 collect 收的（要整份換掉加 --force，或用 --name 換名字）"
-    fi
-    # license: the skill's own, else the repo's
-    lic=$(collect_license "$src" "$repo")
-    [ -n "$lic" ] || { rm -rf "$tmp"; die "$(url_id "$url") 沒有 LICENSE，不知道能不能用，不收"; }
-    kind=$(license_kind "$lic")
-    # copy: everything text, no links, no binaries, no git
-    mkdir -p "$tmp/out"
-    collect_scan "$src" "$tmp/out"
-    [ "$lic" = "$src/${lic##*/}" ] || cp "$lic" "$tmp/out/${lic##*/}"
-    rm -rf "$dst"; mkdir -p "$dir/skills"; cp -R "$tmp/out" "$dst"
-    lock_set "$dir" "$(printf '%s\t%s\t%s\t%s\t%s\t%s\t%s\t-\t%s' "$name" "$url" "${path:-.}" "${ref:--}" "$sha" "$kind" "$(date +%Y-%m-%d)" "$(commit_day "$repo" "$sha")")"
-    rm -rf "$tmp"
-    if [ -n "$add" ]; then yaml_list_add "$dir/kit.yaml" collect_sources "$(url_id "$url")"; say "已把 $(url_id "$url") 加進 $(basename "$dir")/kit.yaml 的 collect_sources"; fi
-    say "已收 skill:$name ← $(url_id "$url")${path:+/$path} @ $(printf %.12s "$sha")（授權 ${kind}）"
-    [ "$kind" = unknown ] && warn "認不出授權種類，請自己看 skills/$name/${lic##*/}"
-    [ "$kind" = GPL ] && warn "GPL 類授權：改了再發布要公開原始碼，請確認可以用"
-    [ -n "$COL_SCRIPTS" ] && warn "這個 skill 有會執行的檔案，送出前請看過：$COL_SCRIPTS"
-    check_dirs "$dir" >/dev/null 2>&1 || warn "kit check 有問題，送出前請先打  kit check  看看"
-    if [ "$(push_mode "$dir")" = direct ]; then say "下一步：用 git diff 看收進來的檔案；沒問題就  kit push  送出，要用它就  kit add skill $name"
-    else say "下一步：kit diff 看不到第三方的差異，請用 git diff 看；沒問題就  kit push  開 PR"; fi
-}
-
-PLUGIN_PARTS=".claude-plugin .codex-plugin skills commands agents hooks .mcp.json package.json"
-collect_plugin() { # (cmd_collect's, with its variables) the plugin in $repo/$path -> $dir/plugins/<name>: only what the
-    # tools load (the manifests, skills, commands, agents, hooks, MCP, package.json and the extension folders its pi/omp
-    # key names), text only; --skip leaves out more (and takes it out of plugin.json's hooks); the lock remembers --skip
-    local src=$repo${path:+/$path} n desc lic kind e x parts scripts="" skipped=0 dst ex
-    src=$(cd "$src" && pwd -P); case $src/ in "$repo"/*) ;; *) rm -rf "$tmp"; die "--path 要在 repo 裡面";; esac
-    n=$name; [ -n "$n" ] || n=$(json_get "$src/.claude-plugin/plugin.json" name | sed 's/^"//; s/"$//')
-    desc=$(unjs "$(json_get "$src/.claude-plugin/plugin.json" description | sed 's/^"//; s/"$//')")
-    lic=$(collect_license "$src" "$repo"); kind=""; [ -z "$lic" ] || kind=$(license_kind "$lic")
-    parts=$PLUGIN_PARTS
-    for x in pi omp; do                      # the extension folders package.json names (./pi-extension/index.js -> pi-extension)
-        for e in $(json_get "$src/package.json" "$x.extensions" 2>/dev/null | sed -n 's#^ *"\./\([^/"]*\).*#\1#p'); do
-            case " $parts " in *" $e "*) ;; *) parts="$parts $e";; esac
-        done
-    done
-    mkdir -p "$tmp/out"
-    for e in $parts; do
-        [ -e "$src/$e" ] || continue
-        case ",$skip," in *",$e,"*) continue;; esac
-        if [ -d "$src/$e" ] && [ ! -L "$src/$e" ]; then
-            collect_scan "$src/$e" "$( [ -n "$look" ] || printf '%s/out/%s' "$tmp" "$e")"
-            for x in $COL_SCRIPTS; do scripts="$scripts $e/$x"; done; skipped=$((skipped + COL_SKIPPED))
-        elif [ -f "$src/$e" ] && [ ! -L "$src/$e" ] && { [ ! -s "$src/$e" ] || LC_ALL=C grep -qI . "$src/$e"; }; then
-            [ -n "$look" ] || cp "$src/$e" "$tmp/out/$e"
-        else skipped=$((skipped + 1)); fi
-    done
-    IFS=, ; for x in $skip; do              # --skip: out, and out of plugin.json's hooks
-        unset IFS; rm -rf "${tmp:?}/out/$x"; scripts=$(printf '%s\n' $scripts | grep -vxF "$x" | grep -v "^$x/" | tr '\n' ' ')
-        [ -n "$look" ] || [ ! -f "$tmp/out/.claude-plugin/plugin.json" ] || {
-            printf 'rmstr\thooks\t./%s\n' "$x" >> "$tmp/ops"   # and a key whose value is a file in it ("types": "./x/..")
-            for e in $(LC_ALL=C grep -oE '"[A-Za-z]+"[[:space:]]*:[[:space:]]*"\./[^"]*"' "$tmp/out/.claude-plugin/plugin.json" | sed 's/^"//; s/".*//'); do
-                case $(json_get "$tmp/out/.claude-plugin/plugin.json" "$e") in "\"./$x\""|"\"./$x/"*) printf 'del\t%s\n' "$e" >> "$tmp/ops";; esac
-            done; }
-    done; unset IFS
-    scripts=$(printf '%s\n' $scripts | awk 'NF' | tr '\n' ' '); scripts=${scripts% }
-    dst="$dir/plugins/$n"
-    ex=""; if [ -e "$dst" ]; then if [ -n "$(lock_get "$dir" "$n")" ]; then ex=collected; else ex=own; fi; fi
-    if [ -n "$look" ]; then
-        printf '{"source": %s, "dir": %s, "push": %s, "url": %s, "ref": %s, "id": %s, "commit": %s, "allowed": %s, "can_allow": %s, "skills": [\n  {"kind": "plugin", "path": %s, "name": %s, "valid": %s, "description": %s, "license": %s, "scripts": %s, "skipped": %s, "exists": %s, "dest": %s}\n]}\n' \
-            "$(json_s "$(basename "$dir")")" "$(json_s "$dir")" "$(json_s "$(push_mode "$dir")")" "$(json_s "$url")" "$(json_s "$ref")" "$(json_s "$(url_id "$url")")" "$(json_s "$sha")" \
-            "$( [ $ok = 1 ] && echo true || echo false)" "$( [ $ok = 0 ] && [ $own = 1 ] && [ -z "$real" -o "$real" = "$url" ] && echo true || echo false)" \
-            "$(json_s "${path:-.}")" "$(json_s "$n")" "$(valid_name "$n" && echo true || echo false)" "$(json_s "$desc")" "$(json_s "$kind")" \
-            "$(json_s "$scripts")" "$skipped" "$(json_s "$ex")" "$(json_s "$dst/.claude-plugin/plugin.json")" >&3
-        rm -rf "$tmp"; return 0
-    fi
-    valid_name "$n" || { rm -rf "$tmp"; die "名字 $n 不行（只能小寫英文、數字和 -），用 --name 給一個"; }
-    [ -e "$dst" ] && [ -z "$(lock_get "$dir" "$n")" ] && [ -z "$force" ] && { rm -rf "$tmp"; die "$(basename "$dir") 已經有 plugin:${n}，而且不是 collect 收的（要整份換掉加 --force，或用 --name 換名字）"; }
-    [ -e "$dir/skills/$n" ] && { rm -rf "$tmp"; die "$(basename "$dir") 已經有同名的 skill:${n}（外掛和 skill 不能同名：先拿掉那個 skill，或用 --name 換名字）"; }
-    [ -n "$lic" ] || { rm -rf "$tmp"; die "$(url_id "$url") 沒有 LICENSE，不知道能不能用，不收"; }
-    [ -e "$tmp/out/${lic##*/}" ] || cp "$lic" "$tmp/out/${lic##*/}"
-    [ ! -s "$tmp/ops" ] || { json_edit "$tmp/out/.claude-plugin/plugin.json" "$tmp/ops"; rm -f "$tmp/out/.claude-plugin/plugin.json.kit-backup"; }
-    rm -f "$tmp/out/.claude-plugin/marketplace.json"   # the author's own list (where to download it): kit has its own
-    rm -rf "$dst"; mkdir -p "$dir/plugins"; cp -R "$tmp/out" "$dst"
-    lock_set "$dir" "$(printf '%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s' "$n" "$url" "${path:-.}" "${ref:--}" "$sha" "$kind" "$(date +%Y-%m-%d)" "${skip:--}" "$(commit_day "$repo" "$sha")")"
-    rm -rf "$tmp"
-    if [ -n "$add" ]; then yaml_list_add "$dir/kit.yaml" collect_sources "$(url_id "$url")"; say "已把 $(url_id "$url") 加進 $(basename "$dir")/kit.yaml 的 collect_sources"; fi
-    say "已收外掛 plugin:$n ← $(url_id "$url")${path:+/$path} @ $(printf %.12s "$sha")（授權 ${kind}${skip:+；沒收：$skip}）"
-    [ "$kind" = unknown ] && warn "認不出授權種類，請自己看 plugins/$n/${lic##*/}"
-    [ "$kind" = GPL ] && warn "GPL 類授權：改了再發布要公開原始碼，請確認可以用"
-    [ -z "$scripts" ] || warn "這個外掛有會執行的檔案（hook 會在 agent 開始、送出訊息時自動跑），送出前請看過：$scripts"
-    check_dirs "$dir" >/dev/null 2>&1 || warn "kit check 有問題，送出前請先打  kit check  看看"
-    if [ "$(push_mode "$dir")" = direct ]; then say "下一步：用 git diff 看收進來的檔案；沒問題就  kit push  送出，要用它就  kit add plugin $n"
-    else say "下一步：kit diff 看不到第三方的差異，請用 git diff 看；沒問題就  kit push  開 PR"; fi
-}
 remote_sha_once() { # remote_sha_once URL REF : remote_sha, asked once per URL and REF in this run (kept in $KIT_TMPDIR)
     local f; [ -n "${KIT_TMPDIR:-}" ] || { remote_sha "$1" "$2"; return; }
     f="$KIT_TMPDIR/sha-$(printf '%s\t%s' "$1" "$2" | cksum | awk '{ print $1 }')"
@@ -9255,61 +8278,6 @@ EOF
       printf ']}\n'; } >&3
 }
 
-cmd_approve() { # kit approve [<approvals repo>] <source clone>... [--key <ssh key>] [--yes] [--push]
-    # The approvals repo and key of the last approve are remembered (state "sign"): kit approve <clone>... then uses them.
-    local dir="" key="" yes="" push="" args=() repos=() r n sha prev f tmp serial was
-    while [ $# -gt 0 ]; do
-        case $1 in
-            --key) key=${2:-}; shift 2 || die "--key 後面要接簽章用的 ssh 金鑰";;
-            --yes) yes=1; shift;;
-            --push) push=1; shift;;
-            *) args+=("$1"); shift;;
-        esac
-    done
-    was=$(state_get sign approvals)
-    # the first one is the approvals repo when it is one (approved.txt in it, or the one remembered), or none is remembered
-    if [ ${#args[@]} -ge 1 ] && { [ -z "$was" ] || [ -f "${args[0]}/approved.txt" ] || [ "$(real_dir "${args[0]}" 2>/dev/null)" = "$was" ]; }; then
-        dir=${args[0]}; [ ${#args[@]} -lt 2 ] || repos=("${args[@]:1}")
-    else dir=$was; [ ${#args[@]} -eq 0 ] || repos=("${args[@]}"); fi
-    [ -n "$key" ] || key=$(state_get sign key)
-    [ -n "$dir" ] && [ ${#repos[@]} -ge 1 ] && [ -n "$key" ] || die "用法：kit approve [核准紀錄的 repo] <來源的 clone>... [--key ssh 金鑰] [--push]（核准紀錄和金鑰沒給就用上次的）"
-    [ -d "$dir/.git" ] || die "$dir 要是一個 git repo（放核准紀錄）"
-    [ -f "$key" ] || die "找不到金鑰 $key"
-    f="$dir/approved.txt"; tmp=$(mktemp "${TMPDIR:-/tmp}/kit-approve.XXXXXX")
-    serial=$(awk '$1 == "serial:" { print $2; exit }' "$f" 2>/dev/null); serial=$(( ${serial:-0} + 1 ))
-    awk 'NF == 2 && $1 !~ /^#/ && $1 != "serial:"' "$f" 2>/dev/null > "$tmp"
-    for r in "${repos[@]}"; do
-        [ -d "$r/.git" ] || die "$r 不是 git clone"
-        [ -z "$(git -C "$r" status --porcelain)" ] || die "$r 有還沒 commit 的改動"
-        n=$(basename "$(cd "$r" && pwd)"); sha=$(git -C "$r" rev-parse HEAD)
-        prev=$(awk -v n="$n" '$1 == n { print $2; exit }' "$tmp")
-        printf '\n== %s  %s → %s\n' "$n" "$( [ -n "$prev" ] && printf %.12s "$prev" || echo 第一次)" "$(printf %.12s "$sha")"
-        if [ "$prev" = "$sha" ]; then echo "（沒有變）"
-        elif [ -n "$prev" ] && git -C "$r" cat-file -e "$prev^{commit}" 2>/dev/null; then
-            git -C "$r" --no-pager log --oneline "$prev..$sha"; git -C "$r" --no-pager diff --stat "$prev" "$sha"
-        else git -C "$r" --no-pager log --oneline -5 "$sha"; fi
-        [ -n "$(git -C "$r" branch -r --contains "$sha" 2>/dev/null)" ] || warn "$n 的 $(printf %.12s "$sha") 還沒 push 到任何遠端"
-        awk -v n="$n" '$1 != n' "$tmp" > "$tmp.2"; printf '%s %s\n' "$n" "$sha" >> "$tmp.2"; mv "$tmp.2" "$tmp"
-    done
-    if [ -z "$yes" ]; then
-        local a=""
-        if ! { printf '\n核准上面這些版本？[y/N] ' > /dev/tty && read -r a < /dev/tty; } 2>/dev/null; then
-            rm -f "$tmp"; die "沒辦法在這裡問你（沒有終端機）。看過上面的內容、確定要核准，就加 --yes 再打一次"
-        fi
-        case $a in y|Y|yes) ;; *) rm -f "$tmp"; die "沒有核准";; esac
-    fi
-    { echo "# agentkit approvals - signed with kit approve; do not edit by hand"
-      echo "serial: $serial"
-      LC_ALL=C sort "$tmp"; } 2>/dev/null > "$f" || { rm -f "$tmp"; die "沒辦法寫 ${f}，沒有簽章也沒有 commit"; }   # (not the old list signed again)
-    rm -f "$tmp" "$f.sig"
-    ssh-keygen -Y sign -q -f "$key" -n agentkit "$f" || die "簽章失敗"
-    git -C "$dir" add approved.txt approved.txt.sig && git -C "$dir" commit -q -m "approve serial $serial" || die "commit 失敗"
-    state_set sign approvals "$(real_dir "$dir")"; state_set sign key "$(cd "$(dirname "$key")" && pwd)/$(basename "$key")"
-    if [ -n "$push" ]; then
-        { git -C "$dir" push -q 2>/dev/null || git -C "$dir" push -q origin HEAD; } || die "已簽好 serial ${serial}，但推不上去：修好再打  git -C $dir push"
-        say "kit：已核准並簽章（serial ${serial}），推上去了。用簽過版本的機器 kit sync 後就會用到"
-    else say "kit：已核准並簽章（serial ${serial}）。下一步：git -C $dir push"; fi
-}
 
 # ---------- status --json: the kit, api and commits this account uses, for a panel (kit.ps1 prints the same) ----------
 # Read only: no network (no clone, pull or fetch), nothing written, no lock. An account a panel cannot ask (root)
@@ -9428,317 +8396,7 @@ json_arr() { # lines -> ["a", "b"]
     while IFS= read -r v; do [ -n "$v" ] || continue; [ $first = 1 ] || out="$out, "; first=0; out="$out$(json_s "$v")"; done
     printf '%s]' "$out"
 }
-git_state() { # git_state DIR FILE : "new", "changed" or "" (or "no-git")
-    git -C "$1" rev-parse --git-dir >/dev/null 2>&1 || { echo no-git; return; }
-    case $(git -C "$1" status --porcelain --untracked-files=all -- "$2" 2>/dev/null | cut -c1-2) in
-        "") ;; "??"|A*) echo new;; *) echo changed;;
-    esac
-}
-cmd_agents() {
-    case "${1:-} ${2:-}" in "--open --json"|"--json --open") [ $# -eq 2 ] && { open_json >&3; return 0; };; esac
-    [ "${1:-}" = --json ] && [ $# -eq 1 ] || die_c usage "用法：kit agents --json | kit agents --open --json"
-    need_init
-    agents_json >&3
-}
-agents_json() {
-    local i n f d fm first=1 st items
-    items=$(available)
-    printf '{\n  "kit": %s,\n  "tools": [%s],\n  "available": {"rule": %s, "skill": %s, "mcp": %s, "plugin": %s},\n  "agents": [' "$(json_s "$KIT_VERSION")" \
-        "$(t='"claude"'; has_codex && t="$t, \"codex\""; has_omp && t="$t, \"omp\""; printf '%s' "$t")" \
-        "$(printf '%s\n' "$items" | sed -n 's/^rule://p' | json_arr)" "$(printf '%s\n' "$items" | sed -n 's/^skill://p' | json_arr)" "$(printf '%s\n' "$items" | sed -n 's/^mcp://p' | json_arr)" \
-        "$(printf '%s\n' "$items" | sed -n 's/^plugin://p' | json_arr)"
-    for i in $(printf '%s\n' "$items" | grep '^agent:'); do
-        n=${i#agent:}; f=$(find_item agent "$n") || continue
-        d=${f%/agents/*}; fm=$(fm_of "$f")
-        st=$(git_state "$d" "agents/$n.md")
-        [ $first = 1 ] || printf ','; first=0
-        printf '\n    {"name": %s, "description": %s, "source": %s, "path": %s, "git": %s,\n     "rules": %s, "skills": %s, "mcp": %s, "plugins": %s, "tools_only": %s, "tools_deny": %s,\n     "prompt": %s}' \
-            "$(json_s "$n")" "$(json_s "$(fm_val "$fm" description | head -n 1)")" "$(json_s "$(basename "$d")")" "$(json_s "$f")" "$(json_s "$st")" \
-            "$(fm_val "$fm" rules | json_arr)" "$(fm_val "$fm" skills | json_arr)" "$(fm_val "$fm" mcp | json_arr)" "$(fm_val "$fm" plugins | json_arr)" \
-            "$(fm_val "$fm" tools.only | json_arr)" "$(fm_val "$fm" tools.deny | json_arr)" \
-            "$(json_s "$(fm_body "$f")")"
-    done
-    printf '\n  ]\n}\n'
-}
-fm_set_list() { # fm_set_list FILE KEY "a, b" : KEY: [a, b] in the file's frontmatter (block lists replaced, added if missing)
-    local tmp; tmp=$(mktemp "$1.kit.XXXXXX")
-    # a block list: the indented lines after KEY go, up to the next key or ---; blank and comment lines
-    # in between stay only when the block goes on after them. Line ends (LF or CRLF) are kept.
-    awk -v key="$2" -v val="[$3]" '
-        { l = $0; cr = sub(/\r$/, "", l) ? "\r" : "" }
-        NR == 1 { eol = cr }
-        NR == 1 && l == "---" { infm = 1; print; next }
-        infm && skip { if (l ~ /^[ \t]*(#.*)?$/) { held = held $0 "\n"; next }
-                       if (l ~ /^[ \t]/) { held = ""; next }
-                       skip = 0; printf "%s", held; held = "" }
-        infm && l == "---" { if (!done) print key ": " val eol; done = 1; infm = 0; print; next }
-        infm && index(l, key ":") == 1 { print key ": " val eol; done = 1; if (substr(l, length(key) + 2) ~ /^[ \t]*(#.*)?$/) skip = 1; next }
-        { print }' "$1" > "$tmp" && mv "$tmp" "$1" || { rm -f "$tmp"; die "沒辦法改 $1"; }
-}
-# ---------- kit agents --open --json: this machine's open agents, who waits for you and what still runs ----------
-# The same as Herdr's Kit panel (agents.js waitingNow, said.js busyOf), for a screen that has no panel (the phone asks it
-# through machine.exec). waiting: blocked 10 minutes and more; done (and nothing of its own still running) or idle with
-# last words that ask you; a kit pending of the agent in that terminal. busy (done ones only): its newest background
-# shell, else its running sub-agents. What it said: Claude Code's reply hook (nvim-jay, ~/.cache/nvim-jay/said|subs/<id>);
-# omp's and Codex's own files (their session, rollouts). Background shells: ps (Claude Code's from its shell-snapshots,
-# Codex's -lc ones); omp's jobs from its session.
-OPEN_LONG=600000       # LONG_WAIT (ms): waiting this long is hot (red)
-OPEN_AWK='function clen(b) { return b < "\200" ? 1 : b < "\340" ? 2 : b < "\360" ? 3 : 4 }
-function squash(s) { gsub(/[ \t\r\n\f\v]+/, " ", s); sub(/^ /, "", s); sub(/ $/, "", s); return s }
-function ucut(s, n,   i, k, m) { s = squash(s); i = 1; k = 0
-    while (i <= length(s)) { k++; if (k == n) m = i; i += clen(substr(s, i, 1)) }
-    return k <= n ? s : substr(s, 1, m - 1) "…" }
-function uhead(s, n,   i, k) { i = 1; k = 0; while (i <= length(s) && k < n) { i += clen(substr(s, i, 1)); k++ }; return substr(s, 1, i - 1) }
-function hex(h,   i, v) { v = 0; h = tolower(h); for (i = 1; i <= 4; i++) v = v * 16 + index("0123456789abcdef", substr(h, i, 1)) - 1; return v }
-function uchr(n) { if (n < 1) return ""; if (n < 128) return sprintf("%c", n); if (n < 2048) return sprintf("%c%c", 192 + int(n / 64), 128 + n % 64)
-    return sprintf("%c%c%c", 224 + int(n / 4096), 128 + int(n / 64) % 64, 128 + n % 64) }
-function jdec(s,   o, i, c) { o = ""
-    for (i = 1; i <= length(s); i++) { c = substr(s, i, 1)
-        if (c != "\\") { o = o c; continue }
-        i++; c = substr(s, i, 1)
-        if (c == "n") o = o "\n"; else if (c == "t") o = o "\t"; else if (c == "r") o = o "\r"; else if (c == "b" || c == "f") o = o " "
-        else if (c == "u") { o = o uchr(hex(substr(s, i + 1, 4))); i += 4 } else o = o c }
-    return o }
-function later(x,   r, w, k, c) {
-    if (x ~ /之後|以後|隨時|有需要|有問題|再(跟我說|告訴我|回我)/) return 1
-    r = x
-    while (match(r, /到了|到貨|來了|收到|好了|弄好|裝好|做完|完成/)) {
-        w = substr(r, RSTART + RLENGTH); r = substr(r, RSTART + 1)
-        for (k = 0; k <= 4; k++) {
-            if (w ~ /^(跟我說|告訴我|回我)/) return 1
-            if (w == "") break
-            c = substr(w, 1, clen(substr(w, 1, 1))); if (c == "，" || c == ",") break
-            w = substr(w, length(c) + 1) } }
-    return 0 }
-function asks(line,   n, p, i, t) {
-    gsub(/(。|！|!|；|;|\n)+/, "\n", line); n = split(line, p, "\n")
-    for (i = 1; i <= n; i++) {
-        if (index(p[i], "？") || index(p[i], "?")) return 1
-        t = p[i]; sub(/^[ \t]+/, "", t); sub(/[ \t]+$/, "", t)
-        if (t ~ /跟我說|告訴我|回我|要不要|你決定|你選|請(你)?(確認|決定|選)|嗎$/ && !later(p[i])) return 1 }
-    return 0 }
-function iso(t,   y, m, d, e, yoe, doy, ms) {
-    if (t !~ /^[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]T[0-9][0-9]:[0-9][0-9]:[0-9][0-9]/) return 0
-    y = substr(t, 1, 4) + 0; m = substr(t, 6, 2) + 0; d = substr(t, 9, 2) + 0; ms = 0
-    if (substr(t, 20, 1) == ".") { ms = substr(t, 21); sub(/[^0-9].*/, "", ms); ms = substr(ms "000", 1, 3) + 0 }
-    if (m <= 2) y--; e = int(y / 400); yoe = y - e * 400; doy = int((153 * (m > 2 ? m - 3 : m + 9) + 2) / 5) + d - 1
-    d = e * 146097 + yoe * 365 + int(yoe / 4) - int(yoe / 100) + doy - 719468
-    return ((d * 24 + substr(t, 12, 2)) * 60 + substr(t, 15, 2)) * 60000 + substr(t, 18, 2) * 1000 + ms }'
-# a transcript's tail -> what it last said, in one line: the last line of its last words that asks something, else the
-# last one (said.js saidOf). Claude Code and omp: an assistant message's text blocks; Codex: task_complete's
-# last_agent_message, or an assistant message (response_item)
-OPEN_SAID_AWK='function texts(l, re, sk,   o, n) { o = ""; n = 0
-        while (match(l, re)) { o = o (n++ ? "\n" : "") jdec(substr(l, RSTART + sk, RLENGTH - sk - 1)); l = substr(l, RSTART + RLENGTH) }
-        return o }
-    index($0, "\"type\":\"event_msg\"") && index($0, "\"type\":\"task_complete\"") { if (match($0, /"last_agent_message":"([^"\\]|\\.)*"/)) last = jdec(substr($0, RSTART + 22, RLENGTH - 23)); next }
-    index($0, "\"type\":\"response_item\"") { if (index($0, "\"type\":\"message\"") && index($0, "\"role\":\"assistant\"")) { t = texts($0, "\"text\":\"([^\"\\\\]|\\\\.)*\"", 8); if (t != "") last = t }; next }
-    index($0, "\"type\":\"progress\"") { next }
-    index($0, "\"type\":\"assistant\"") || (index($0, "\"type\":\"message\"") && index($0, "\"role\":\"assistant\"")) {
-        t = texts($0, "\"type\":\"text\",\"text\":\"([^\"\\\\]|\\\\.)*\"", 22); if (t != "") last = t }
-    END { if (whole) { print last; exit }   # (OPEN_WHOLE: the whole of its last words)
-        n = split(last, p, "\n"); pick = ""; ask = ""
-        for (i = 1; i <= n; i++) { l = p[i]; gsub(/\*\*/, "", l); gsub(/`/, "", l); sub(/^[ \t]*[#>*-]+[ \t]*/, "", l); sub(/^[ \t]*[0-9]+[.)][ \t]+/, "", l)
-            sub(/^[ \t\r]+/, "", l); sub(/[ \t\r]+$/, "", l)
-            if (l == "" || substr(l, 1, 1) == "|") continue
-            pick = l; if (index(l, "？") || index(l, "?")) ask = l }
-        print ucut(ask != "" ? ask : pick, 200) }'
-open_said() { # open_said FILE... : what that agent said last (its transcript, or several: one after the other)
-    local f
-    for f in "$@"; do
-        [ -f "$f" ] || continue
-        if [ "$(wc -c < "$f")" -gt 65536 ]; then tail -c 65536 "$f" | sed 1d; else cat "$f"; fi; echo   # (the first line cut: not read)
-    done | LC_ALL=C awk -v whole="${OPEN_WHOLE:-}" "$OPEN_AWK$OPEN_SAID_AWK"
-}
-open_bg() { # open_bg PID TOOL : the newest background shell that process runs (Claude Code: sh -c of its shell-snapshots; Codex: <shell> -lc)
-    ps -A -ww -o ppid=,command= 2>/dev/null | LC_ALL=C awk -v p="$1" -v kind="$2" "$OPEN_AWK"'
-        { c = $0; sub(/^[ \t]+/, "", c); pp = c; sub(/[ \t].*/, "", pp); if (pp != p) next; sub(/^[0-9]+[ \t]+/, "", c)
-          if (kind == "codex") { if (match(c, /(^|[ \t\/])(z|ba|da|k|fi)?sh[ \t]+-lc[ \t]+/)) j = substr(c, RSTART + RLENGTH)
-                                 else if (c ~ /(^|[ \t\/])(sandbox-exec|codex-linux-sandbox)([ \t]|$)/) j = "shell"; else next }
-          else { if (c !~ /shell-snapshots/ || c !~ /(^|\/)(z|ba)?sh[ \t]+-c[ \t]/) next
-                 j = "shell"; i = index(c, "eval '\''")
-                 if (i) { r = substr(c, i + 6); e = index(r, "'\'' < /dev/null"); if (e) { j = substr(r, 1, e - 1); gsub(/'\''"'\''"'\''/, "'\''", j) } } }
-          print ucut(j, 60); exit }'
-}
-open_omp() { # open_omp SESSION : "running sub-agents TAB its newest background job" (said.js OMP_SH, ompJobs)
-    local s=$1 d x n run=0 now
-    d=${s%.jsonl}; now=$(( $(date +%s) * 1000 ))
-    [ -d "$d" ] && while IFS= read -r x; do
-        [ -n "$x" ] || continue; n=${x##*/}; n=${n%.jsonl}
-        [ -e "$d/$n.tombstone" ] || tail -c 4096 "$x" | grep -q '"customType":"session_exit"' || { [ -e "$d/$n.md" ] && ! [ "$x" -nt "$d/$n.md" ]; } || run=$((run + 1))
-    done <<EOF
-$(find "$d" -maxdepth 1 -name '*.jsonl' -mmin -30 2>/dev/null | head -n 20)
-EOF
-    printf '%s\t' "$run"
-    grep -E '"toolName":"bash","startedAt"|"async":\{"state"|"customType":"async-result"|"op":"wait"|proc://' "$s" 2>/dev/null | tail -n 400 | LC_ALL=C awk '
-/"customType":"tool_execution_start"/ { if (match($0, /"toolCallId":"[^"]*"/)) { id = substr($0, RSTART + 14, RLENGTH - 15); if (match($0, /"command":"([^"\\]|\\.)*/)) cmd[id] = substr($0, RSTART, RLENGTH < 220 ? RLENGTH : 220) } next }
-/"async":\{"state":"/ {
-  id = ""; ts = ""; to = ""
-  if (match($0, /"toolCallId":"[^"]*"/)) id = substr($0, RSTART + 14, RLENGTH - 15)
-  if (match($0, /"timestamp":"[^"]*"/)) ts = substr($0, RSTART + 13, RLENGTH - 14)
-  if (match($0, /"timeoutSeconds":[0-9]+/)) to = substr($0, RSTART + 17, RLENGTH - 17)
-  if (match($0, /"async":\{"state":"[a-z]*","jobId":"[^"]*","type":"[a-z]*"/)) { split(substr($0, RSTART, RLENGTH), p, "\""); print "start\t" p[10] "\t" p[6] "\t" p[14] "\t" ts "\t" to "\t" cmd[id] }
-  next
-}
-{ s = $0; while (match(s, /"(id|jobId)":"[^"]*","type":"[a-z]*","status":"[a-z]*"/)) { split(substr(s, RSTART, RLENGTH), p, "\""); print "end\t" p[4] "\t" p[12]; s = substr(s, RSTART + RLENGTH) }
-  s = $0; while (match(s, /proc:\/\/[^"\/]*\/kill/)) { print "kill\t" substr(s, RSTART + 7, RLENGTH - 12); s = substr(s, RSTART + RLENGTH) } }' |
-    LC_ALL=C awk -F'\t' -v now="$now" "$OPEN_AWK"'
-        $1 == "start" && $2 != "" { delete u[$2]; if ($3 != "running" || $4 == "task") next
-            to = $6 == "" ? 600 : $6 + 0 > 0 ? $6 + 0 : 21600; at = iso($5); if (!at) at = now
-            c = $0; for (i = 1; i <= 6; i++) sub(/^[^\t]*\t/, "", c); b = ""
-            if (match(c, /^"[A-Za-z0-9_]+":"/)) { b = substr(c, RLENGTH + 1); sub(/"$/, "", b); sub(/\\u[0-9a-fA-F]?[0-9a-fA-F]?[0-9a-fA-F]?$/, "", b)
-                e = b; sub(/\\*$/, "", e); if ((length(b) - length(e)) % 2) b = substr(b, 1, length(b) - 1); b = jdec(b); sub(/\n.*/, "", b) }
-            b = ucut(b, 60); u[$2] = at + to * 1000 + 60000; lab[$2] = b != "" ? b : $2; seq[$2] = ++k; next }
-        ($1 == "end" && $3 != "" && $3 != "running") || $1 == "kill" { delete u[$2] }
-        END { best = 0; for (j in u) if (u[j] > now && seq[j] > best) { best = seq[j]; o = lab[j] }; print o }'
-}
-open_codex() { # open_codex PID DIR : its own threads' rollouts (the ones its process has open, without parent_thread_id; else
-    # the newest of DIR), one per line, then "@@kit-run@@ TAB" its running sub-agents (said.js CODEX_SH: the rollouts of
-    # the last 30 minutes whose parent_thread_id leads to its threads; done: task_complete or turn_aborted after the last
-    # task_started, or nothing for 10 minutes)
-    local p=$1 x own="" ids="" want now
-    [ -d "$CODEX_DIR/sessions" ] || return 0
-    now=$(date +%s)
-    case $p in ""|*[!0-9]*) ;; *)
-        own=$( { if [ -d "/proc/$p/fd" ]; then for x in /proc/"$p"/fd/*; do readlink "$x" 2>/dev/null; done
-                 elif command -v lsof >/dev/null 2>&1; then lsof -n -P -b -w -a -p "$p" -d '^txt,^mem' -Fn 2>/dev/null | sed -n 's/^n//p'; fi; } |
-            grep '/sessions/.*/rollout-[^/]*\.jsonl$' | sort -u | while IFS= read -r x; do head -n 1 "$x" | grep -q '"parent_thread_id"' || printf '%s\n' "$x"; done);;
-    esac
-    if [ -z "$own" ] && [ -n "$2" ]; then
-        want="\"cwd\":$(json_s "$2")"
-        while IFS= read -r x; do [ -n "$x" ] && head -n 1 "$x" | grep -F "$want" | grep -vq '"parent_thread_id"' && { own=$x; break; }; done <<EOF
-$(newest_files "$CODEX_DIR/sessions" 'rollout-*.jsonl')
-EOF
-    fi
-    [ -n "$own" ] || return 0
-    printf '%s\n' "$own"
-    ids=$(printf '%s\n' "$own" | while IFS= read -r x; do head -n 1 "$x" | grep -oE '"id":"[^"]*' | head -n 1 | cut -d'"' -f4; done | paste -sd' ' -)
-    find "$CODEX_DIR/sessions" -mindepth 3 -maxdepth 3 -type d -mtime -2 2>/dev/null | while IFS= read -r x; do find "$x" -name 'rollout-*.jsonl' -mmin -30 2>/dev/null; done | head -n 40 |
-        while IFS= read -r x; do
-            h=$(head -n 1 "$x"); case $h in *'"parent_thread_id":"'*) ;; *) continue;; esac
-            printf '%s\t%s\t%s\t%s\n' "$(printf '%s' "$h" | grep -oE '"id":"[^"]*' | head -n 1 | cut -d'"' -f4)" "$(printf '%s' "$h" | grep -oE '"parent_thread_id":"[^"]*' | head -n 1 | cut -d'"' -f4)" \
-                "$(mtime_s "$x")" "$(tail -c 16384 "$x" | awk '/"type":"task_started"/ { s = NR } /"type":"task_complete"|"type":"turn_aborted"/ { e = NR } END { d = e > s ? 1 : (s ? 0 : -1); print d }')"
-        done | awk -F'\t' -v roots="$ids" -v now="$now" '
-            BEGIN { n = split(roots, r, " "); for (i = 1; i <= n; i++) { ok[r[i]] = 1; root[r[i]] = 1 } }
-            { id[NR] = $1; par[NR] = $2; dn[NR] = $4 == 1 || ($4 == -1 && now - $3 > 600) }
-            END { for (g = 1; g; ) { g = 0; for (i = 1; i <= NR; i++) if (!ok[id[i]] && ok[par[i]]) { ok[id[i]] = 1; g = 1 } }
-                  for (i = 1; i <= NR; i++) if (ok[id[i]] && !root[id[i]] && !dn[i]) c++
-                  printf "@@kit-run@@\t%d\n", c }'
-}
-open_json() { # the agents, as kit agents --open --json prints them
-    local now a g st tool rec pid fp cwd hst ms msg first=1 pend="" id who x said sat run job w ws wh wy t
-    now=$(( $(date +%s) * 1000 ))
-    local terms; terms=$(hc_terms | while IFS="$TAB" read -r a g st; do
-        tool=$(hc_tool "$g"); [ -n "$tool" ] || continue
-        printf '%s\037%s\037%s\037%s\n' "$a" "$tool" "$st" "$(hc_get "$a")"
-    done)
-    # each kit pending's terminal: the one whose process (or its program's) is the agent's or above it (agents.js whoTick:
-    # one in the item's folder first)
-    pend=$(pend_ids | while IFS= read -r id; do
-        pend_read "$id" || continue
-        who=$(printf '%s\n' "$terms" | D="$P_DIR" LC_ALL=C awk -F'\037' -v up=" $P_PID $P_UP " '
-            NF && (index(up, " " $4 " ") && $4 != "" || index(up, " " $5 " ") && $5 != "") { if ($6 == ENVIRON["D"]) { print $1; f = 1; exit } if (o == "") o = $1 }
-            END { if (!f && o != "") print o }')
-        [ -z "$who" ] || printf '%s\t%s\t%s\n' "$who" "$(( ${P_AT:-0} * 1000 ))" "$P_WHAT"
-    done)
-    printf '{"kit": %s, "agents": [' "$(json_s "$KIT_VERSION")"
-    [ -z "$terms" ] || while IFS="$US" read -r a tool st pid fp cwd hst ms msg; do
-        [ -n "$st" ] || st=$hst; case $ms in ""|*[!0-9]*) ms=0;; esac
-        said=""; sat=0; run=0; job=""
-        case $tool in
-            claude)
-                x="$HOME/.cache/nvim-jay/said/$a"
-                [ -f "$x" ] && { said=$(LC_ALL=C awk "$OPEN_AWK"'{ b = b $0 "\n" } END { if (match(b, /"text":"([^"\\]|\\.)*"/)) t = ucut(jdec(substr(b, RSTART + 8, RLENGTH - 9)), 200)
-                        if (match(b, /"at":[0-9.]+/)) at = substr(b, RSTART + 5, RLENGTH - 5) + 0; if (t != "" && at > 0) printf "%.0f\t%s\n", at, t }' "$x")
-                    sat=${said%%"$TAB"*}; said=${said#*"$TAB"}; [ -n "$said" ] || sat=0; }
-                x="$HOME/.cache/nvim-jay/subs/$a"
-                [ -f "$x" ] && run=$(LC_ALL=C awk -f "$KIT_LIB/json.awk" -v leaves=1 "$x" 2>/dev/null | LC_ALL=C awk -F'\t' -v now="$now" '
-                    $1 == "at" && NF == 2 { at = $2 + 0 } $1 == "list" && NF == 4 { i = $2 + 0; if (i > n) n = i; if ($3 == "id" && $4 ~ /^"/) id[i] = 1; if ($3 == "done" && $4 == "true") d[i] = 1 }
-                    END { if (at <= 0 || now - at > 1800000) { print 0; exit } for (i = 0; i <= n; i++) if (id[i] && k++ < 12 && !d[i]) c++; print c + 0 }')
-                [ "$st" != done ] || job=$(open_bg "${fp:-$pid}" claude);;
-            omp)
-                x=$(omp_session "${fp:-$pid}" "$cwd")
-                if [ -n "$x" ] && [ -f "$x" ]; then
-                    w=$(open_omp "$x"); run=${w%%"$TAB"*}; job=${w#*"$TAB"}
-                    case $st in done|idle) said=$(open_said "$x"); sat=$(( $(mtime_s "$x") * 1000 ));; esac
-                fi;;
-            codex)
-                w=$(open_codex "$fp" "$cwd")
-                x=$(printf '%s\n' "$w" | awk -F'\t' '$1 == "@@kit-run@@" { print $2 }'); run=${x:-0}
-                x=$(printf '%s\n' "$w" | grep -v '^@@kit-run@@')
-                if [ -n "$x" ]; then case $st in done|idle)
-                    said=$(IFS=$LF; set -f; open_said $x)
-                    sat=$(( $(printf '%s\n' "$x" | while IFS= read -r t; do mtime_s "$t"; echo; done | awk '$1 > m { m = $1 } END { print m + 0 }') * 1000 ));; esac; fi
-                [ "$st" != done ] || job=$(open_bg "${fp:-$pid}" codex);;
-        esac
-        # agents.js waitingNow
-        ws=""; wh=false; wy=""
-        if [ "$st" = blocked ] && [ "$ms" -gt 0 ] && [ $((now - ms)) -ge $OPEN_LONG ]; then ws=$ms; wh=true; wy="在等你允許或回答它（畫面上的提問）"; fi
-        if [ "$st" = done ] && [ -z "$job" ]; then
-            t=$msg; [ -n "$said" ] && { [ "$ms" = 0 ] || [ "$sat" -ge $((ms - 120000)) ]; } && t=$said
-            if open_asks "$t"; then ws=$ms; wh=false; [ "$ms" -gt 0 ] && [ $((now - ms)) -ge $OPEN_LONG ] && wh=true; wy=$(open_line "$t"); fi
-        fi
-        if [ "$st" = idle ] && [ -n "$said" ] && open_asks "$said"; then
-            ws=$sat; [ "$ws" -gt 0 ] || ws=$ms; wh=false; [ "$ws" -gt 0 ] && [ $((now - ws)) -ge $OPEN_LONG ] && wh=true; wy=$(open_line "$said")
-        fi
-        while IFS="$TAB" read -r who x t; do
-            [ "$who" = "$a" ] || continue
-            [ "$x" -gt 0 ] && [ $((now - x)) -ge $OPEN_LONG ] && wh=true
-            ws=$x; t=$(open_line "$t"); [ -n "$t" ] && wy=$t
-        done <<< "$pend"
-        [ $first = 1 ] || printf ', '; first=0
-        printf '{"address": %s, "tool": %s, "waiting": ' "$(json_s "$a")" "$(json_s "$tool")"
-        if [ -n "$ws" ]; then printf '{"since": %s, "hot": %s, "why": %s}' "$ws" "$wh" "$(json_s "$wy")"; else printf null; fi
-        # said.js busyOf: a done agent whose own work still runs
-        x=""; [ "$st" != done ] || { if [ -n "$job" ]; then x=$job; elif [ "${run:-0}" -gt 0 ]; then x="子 agent ${run} 個"; fi; }
-        printf ', "busy": %s}' "$(json_or_null "$x")"
-    done <<< "$terms"
-    printf ']}\n'
-}
-open_asks() { S=$1 LC_ALL=C awk "$OPEN_AWK"' BEGIN { exit !asks(ENVIRON["S"]) }' </dev/null; }   # a line that asks you something (said.js asks)
-open_line() { S=$1 LC_ALL=C awk "$OPEN_AWK"' BEGIN { print uhead(squash(ENVIRON["S"]), 200) }' </dev/null; }   # agents.js oneLine
-mtime_s() { local m; m=$(mtimes "$1"); m=${m##*"$TAB"}; printf '%s' "${m:-0}"; }   # mtime_s FILE : its last change (seconds since 1970)
 
-cmd_agent() { # kit agent <name> add|rm rule|skill|mcp|plugin <item> | kit agent <name> delete
-    [ $# -eq 2 ] && [ "$2" = delete ] && { agent_delete "$1"; return; }
-    [ $# -eq 4 ] || die "用法：kit agent <名字> add|rm rule|skill|mcp|plugin <東西> | kit agent <名字> delete"
-    need_init
-    local n=$1 verb=$2 k=$3 item=$4 f fm key cur new d
-    case $verb in add|rm) ;; *) die "用法：kit agent <名字> add|rm rule|skill|mcp|plugin <東西>";; esac
-    case $k in rule) key=rules;; skill) key=skills;; mcp) key=mcp;; plugin) key=plugins;; *) die "種類只能是 rule、skill、mcp、plugin";; esac
-    f=$(find_item agent "$n") || die "找不到 agent ${n}（打 kit list 看有哪些）"
-    fm_starts "$f" || die "$f 沒有開頭的 --- 區塊"
-    fm=$(fm_of "$f") || die "$f 開頭的 --- 區塊讀不懂，沒改（打 kit check 看哪裡錯）"
-    cur=$(fm_val "$fm" "$key")
-    if [ "$verb" = add ]; then
-        find_item "$k" "$item" >/dev/null || die "找不到 ${k}:${item}（kit 的來源裡沒有）"
-        printf '%s\n' "$cur" | grep -qxF "$item" && { say "agent $n 已經有 ${k}:${item}"; return 0; }
-        new=$(printf '%s\n%s\n' "$cur" "$item" | awk 'NF' | paste -sd, - | sed 's/,/, /g')
-    else
-        printf '%s\n' "$cur" | grep -qxF "$item" || { say "agent $n 本來就沒有 ${k}:${item}"; return 0; }
-        new=$(printf '%s\n' "$cur" | grep -vxF "$item" | awk 'NF' | paste -sd, - | sed 's/,/, /g')
-    fi
-    fm_set_list "$f" "$key" "$new"
-    d=${f%/agents/*}
-    say "agent ${n}：$( [ "$verb" = add ] && echo 加上 || echo 拿掉) ${k}:${item}（改了 ${f}，還沒送出：打  kit push --to $(basename "$d")）"
-    case $d/ in "$KIT_SRC"/*|"$(real_dir "$KIT_SRC" || printf '%s' "$KIT_SRC")"/*) warn "這個檔案在 kit 自己同步用的資料夾（${KIT_SRC}）裡：沒送出前，kit sync 可能沒辦法更新它；最好在你自己 clone 的來源改";; esac
-    [ -z "$M_APPROVALS" ] || warn "這台只用簽過的版本（approvals）：改的要送出、合併、再簽過，這台才會用到"
-}
-agent_delete() { # kit agent NAME delete : its file out of its source (git rm when git has it); kit push sends that
-    need_init
-    local n=$1 f d
-    valid_name "$n" || die_c usage "名字只能用小寫英文、數字和 -：$n"
-    f=$(find_item agent "$n") || die_c not_found "找不到 agent ${n}（打 kit agents 看有哪些）"
-    d=${f%/agents/*}
-    if git -C "$d" ls-files --error-unmatch "agents/$n.md" > /dev/null 2>&1; then
-        git -C "$d" rm -q -- "agents/$n.md" || die "沒刪掉 ${f}（git rm 失敗）"
-        say "agent ${n}：刪掉了 ${f}（還沒送出：打  kit push --to $(basename "$d")；送出前要拿回來：git -C $d checkout HEAD -- agents/$n.md）"
-    else
-        rm -f -- "$f" || die "沒刪掉 $f"
-        say "agent ${n}：刪掉了 ${f}（還沒送出過，git 裡沒有）"
-    fi
-    case $d/ in "$KIT_SRC"/*|"$(real_dir "$KIT_SRC" || printf '%s' "$KIT_SRC")"/*) warn "這個檔案在 kit 自己同步用的資料夾（${KIT_SRC}）裡：沒送出前，kit sync 可能沒辦法更新它；最好在你自己 clone 的來源改";; esac
-    [ -z "$M_APPROVALS" ] || warn "這台只用簽過的版本（approvals）：刪的要送出、合併、再簽過，這台才會用到"
-}
 
 usage() {
     cat <<'EOF'
@@ -9949,38 +8607,38 @@ case ${1:-} in
                ALL=1 cmd_sync "$dry" "$expect"                  # typed: everything to the source's newest
                tell_after sync;;
     list|ls)   shift; cmd_list "$@";;
-    hold)      shift; cmd_hold "$@";;
+    hold)      rs_gone "$@";;                                  # (#357: kit-rs's only)
     add)       shift; cmd_add_rm add "$@"; tell_after add;;
     rm|remove) shift; cmd_add_rm rm "$@"; tell_after rm;;
     run)       shift; cmd_run "$@";;
     open)      shift; cmd_open "$@";;
     tab)       shift; cmd_tab "$@";;
     place)     die "kit place 拿掉了（0.18.0）：開 agent 用  kit open <工具> --agent <名字>；放過的資料夾 kit sync 時變成普通資料夾，東西都留著";;
-    agents)    shift; cmd_agents "$@";;
-    agent)     shift; cmd_agent "$@";;
-    new)       shift; cmd_new "$@";;
-    diff)      shift; cmd_diff_update diff "$@";;
-    update)    shift; cmd_diff_update update "$@";;
+    agents)    rs_gone "$@";;   # (#357: kit-rs's only)
+    agent)     rs_gone "$@";;   # (#357: kit-rs's only)
+    new)       rs_gone "$@";;   # (#357: kit-rs's only)
+    diff)      rs_gone "$@";;   # (#357: kit-rs's only)
+    update)    rs_gone "$@";;   # (#357: kit-rs's only)
     check)     shift; cmd_check "$@";;
-    export-self) shift; cmd_export_self "$@";;
-    ci-template) shift; cmd_ci_template "$@";;
+    export-self) rs_gone "$@";;   # (#357: kit-rs's only)
+    ci-template) rs_gone "$@";;                                # (#357: kit-rs's only)
     push)      shift; cmd_push "$@";;
-    uninstall) shift; cmd_uninstall "$@";;
+    uninstall) rs_gone "$@";;   # (#357: kit-rs's only)
     self-update) cmd_self_update;;
-    approve)   shift; cmd_approve "$@";;
-    tools)     shift; cmd_tools "$@";;
-    install-tool) shift; cmd_install_tool "$@";;
+    approve)   rs_gone "$@";;   # (#357: kit-rs's only)
+    tools)     rs_gone "$@";;   # (#357: kit-rs's only)
+    install-tool) rs_gone "$@";;   # (#357: kit-rs's only)
     install-deps) shift   # (kit-rs installed it: kit sync's part after it, as cmd_install_deps and mcp_install end)
                   case $RS_DEPS in 4) apply_rules "$(wanted)";; 6) apply_dirs; apply_claude;; *) cmd_install_deps "$@";; esac;;
     context)   shift; cmd_context "$@";;
-    compact)   shift; cmd_compact "$@";;
-    usage)     shift; cmd_usage "$@";;
+    compact)   rs_gone "$@";;                                  # (#357: kit-rs's only)
+    usage)     rs_gone "$@";;                                  # (#357: kit-rs's only)
     files)     shift; cmd_files "$@";;
     used)      shift; cmd_used "$@";;
     note)      shift; cmd_note "$@";;
-    describe)  shift; cmd_describe "$@";;
+    describe)  rs_gone "$@";;   # (#357: kit-rs's only)
     pending)   shift; pend_far "$@" || cmd_pending "$@";;
-    decisions) shift; cmd_decisions "$@";;
+    decisions) rs_gone "$@";;                                  # (#357: kit-rs's only)
     task)      shift; cmd_task "$@"; exit $?;;
     office)    shift; cmd_office "$@";;
     channel)   rs_gone "$@";;                                  # (#357: kit-rs's only)
@@ -9989,7 +8647,7 @@ case ${1:-} in
     handoff-hook) shift; cmd_handoff_hook "$@";;
     subagent-hook) rs_gone "$@";;                              # (#357: kit-rs's only)
     codex-guard) shift; cmd_codex_guard "$@";;
-    collect)   shift; cmd_collect "$@";;
+    collect)   rs_gone "$@";;   # (#357: kit-rs's only)
     outdated)  shift; cmd_outdated "$@";;
     status)    shift; cmd_status "$@" >&3;;
     api)       echo "$KIT_API";;   # the version of what programs read (README: 給程式讀的介面)

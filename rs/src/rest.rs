@@ -1,15 +1,9 @@
-//! kit's less often run commands in Rust (#291), each the same bytes as unix/kit's cmd_*: kit compact, kit ci-template,
-//! kit usage, kit decisions verify, kit place's words. unix/kit hands them over at its top (decisions verify: rs_own too): what it
-//! prints, its errors too, go straight out.
-//! Exit 3 (unix/kit does it, before anything is written or said): what bash would do in ways kit-rs does not copy
-//! byte for byte (the shell's own error words, awk comparing two numbers, find's rounding of days), each a [code] of
-//! tests/rs-todo.txt.
+//! kit's less often run commands in Rust (#291; kit-rs's only, their bash went, #357): kit compact, kit ci-template, kit usage,
+//! kit decisions verify, kit place's words. What they print, their errors too, go straight out.
 
 use crate::awk;
 use crate::sh::*;
-use crate::task_w::fallback;
 use std::path::{Path, PathBuf};
-#[cfg(unix)]
 use std::process::{Command, Stdio};
 
 fn env(k: &str) -> B {
@@ -53,7 +47,7 @@ pub fn main(a: &[B]) -> i32 {
         b"decisions" => decisions(&a[1..]),
         // kit place went in 0.18.0: its words (--json anywhere: json_mode, the error on stdout too)
         b"place" => die(a.iter().any(|x| x == b"--json"), "error", "kit place 拿掉了（0.18.0）：開 agent 用  kit open <工具> --agent <名字>；放過的資料夾 kit sync 時變成普通資料夾，東西都留著"),
-        _ => fallback("read-usage"),
+        _ => 1,
     }
 }
 
@@ -66,25 +60,14 @@ fn compact(a: &[B]) -> i32 {
     if !matches!(a[1].as_slice(), b"queued" | b"sent" | b"done" | b"clear") {
         return die(false, "usage", use_);
     }
-    // past ASCII: [[:space:]] is the locale's; a number to awk ($1 != a compares numbers then): bash
     let ad = &a[0];
-    let d = if matches!(ad[0], b'+' | b'-') { &ad[1..] } else { &ad[..] };
-    let low = d.to_ascii_lowercase();
-    if !ad.is_ascii() || d.first().is_some_and(|c| c.is_ascii_digit() || *c == b'.') || low.starts_with(b"inf") || low.starts_with(b"nan") {
-        return fallback("compact-odd");
-    }
     let c = conf();
-    if std::fs::create_dir_all(&c).is_err() {
-        return fallback("compact-odd");
-    }
+    let _ = std::fs::create_dir_all(&c);
     let f = c.join("compact.tsv");
-    let old = match std::fs::metadata(&f) {
-        Ok(m) if m.is_file() => match std::fs::read(&f) {
-            Ok(d) => d,
-            Err(_) => return fallback("compact-odd"),
-        },
+    let old = match std::fs::read(&f) {
+        Ok(d) => d,
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => Vec::new(),
-        _ => return fallback("compact-odd"),
+        Err(_) => return die(false, "error", &format!("讀不到 {}", f.display())),
     };
     let n = now();
     let mut o = B::new();
@@ -92,9 +75,6 @@ fn compact(a: &[B]) -> i32 {
         let fs: Vec<&[u8]> = if l.is_empty() { Vec::new() } else { l.split(|&b| b == b'\t').collect() };
         if fs.len() < 3 || fs[0] == ad.as_slice() {
             continue;
-        }
-        if fs[2].iter().any(|c| b"xXiInN".contains(c)) {
-            return fallback("compact-odd"); // (awk's atof: hex, inf, nan in some awks)
         }
         if n as f64 - awk::num(fs[2]) <= 1800.0 {
             o.extend_from_slice(l);
@@ -107,7 +87,7 @@ fn compact(a: &[B]) -> i32 {
     let tmp = c.join(format!("compact.tsv.{}", std::process::id()));
     if std::fs::write(&tmp, &o).is_err() || std::fs::rename(&tmp, &f).is_err() {
         let _ = std::fs::remove_file(&tmp);
-        return fallback("compact-odd");
+        return die(false, "no-write", &format!("寫不進 {}", f.display()));
     }
     0
 }
@@ -120,44 +100,27 @@ fn kit_lib() -> PathBuf {
     }
 }
 
-/// kit ci-template [FILE] : the Gitea Actions workflow, printed or copied to FILE (cp: a new file only here)
+/// kit ci-template [FILE] : the Gitea Actions workflow, printed or written to FILE (one there already: replaced)
 fn ci_template(a: &[B]) -> i32 {
     let l = kit_lib();
-    for f in [l.join("templates/gitea-kit-check.yaml"), l.join("../templates/gitea-kit-check.yaml")] {
-        if !f.metadata().is_ok_and(|m| m.is_file()) {
-            continue;
-        }
-        let Ok(d) = std::fs::read(&f) else { return fallback("ci-template-odd") };
-        let to = a.first().filter(|x| !x.is_empty());
-        let Some(to) = to else {
-            put(false, &d);
-            return 0;
-        };
-        if to[0] == b'-' {
-            return fallback("ci-template-odd"); // (dirname, cp: an option)
-        }
-        // mkdir -p "$(dirname FILE)" && cp: a FILE there already (cp over it, into a folder), or one cp can't make: bash
-        let t = p(to);
-        if std::fs::symlink_metadata(&t).is_ok() {
-            return fallback("ci-template-odd");
-        }
-        let dir = dirname(to);
-        if std::fs::create_dir_all(p(&dir)).is_err() {
-            return fallback("ci-template-odd");
-        }
-        use std::io::Write;
-        use crate::os::{OpenOptionsExt, PermissionsExt};
-        let mode = f.metadata().map(|m| m.permissions().mode() & 0o777).unwrap_or(0o644);
-        let Ok(mut w) = std::fs::OpenOptions::new().write(true).create_new(true).mode(mode).open(&t) else { return fallback("ci-template-odd") };
-        if w.write_all(&d).is_err() {
-            drop(w);
-            let _ = std::fs::remove_file(&t);
-            return fallback("ci-template-odd");
-        }
-        say(&cat(&["已寫到 ".as_bytes(), to]));
+    let Some(d) = ["templates/gitea-kit-check.yaml", "../templates/gitea-kit-check.yaml"].iter().find_map(|x| std::fs::read(l.join(x)).ok()) else {
+        return die(false, "error", "找不到範本 gitea-kit-check.yaml（請重跑 unix/install.sh）");
+    };
+    let Some(to) = a.first().filter(|x| !x.is_empty()) else {
+        put(false, &d);
         return 0;
+    };
+    if to[0] == b'-' {
+        return die(false, "usage", &format!("檔名不能用 - 開頭：{}（要用就寫成 ./{}）", s(to), s(to)));
     }
-    die(false, "error", "找不到範本 gitea-kit-check.yaml（請重跑 unix/install.sh）")
+    if p(to).is_dir() {
+        return die(false, "usage", &format!("{} 是資料夾：要給檔名", s(to)));
+    }
+    if std::fs::create_dir_all(p(&dirname(to))).and_then(|_| std::fs::write(p(to), &d)).is_err() {
+        return die(false, "no-write", &format!("寫不進 {}", s(to)));
+    }
+    say(&cat(&["已寫到 ".as_bytes(), to]));
+    0
 }
 
 /// dirname X (POSIX): "." with no slash, the slashes at the end not counted
@@ -178,23 +141,10 @@ fn dirname(x: &[u8]) -> B {
     }
 }
 
-/// head -n 1 FILE, as $(...) keeps it ([ -f ] first); None: not a file. Err: bytes bash would not keep as they are (NUL)
-fn first_line(f: &Path) -> Result<Option<B>, ()> {
-    if !f.metadata().is_ok_and(|m| m.is_file()) {
-        return Ok(None);
-    }
-    let d = std::fs::read(f).map_err(|_| ())?;
-    let mut l = match d.iter().position(|&c| c == b'\n') {
-        Some(i) => d[..i].to_vec(),
-        None => d,
-    };
-    if l.contains(&0) {
-        return Err(());
-    }
-    while l.last() == Some(&b'\n') {
-        l.pop();
-    }
-    Ok(Some(l))
+/// FILE's first line; None: no such file
+fn first_line(f: &Path) -> Option<B> {
+    let d = std::fs::read(f).ok()?;
+    Some(d.split(|&c| c == b'\n').next().unwrap_or(b"").to_vec())
 }
 fn braces(c: Option<B>) -> B {
     match c {
@@ -205,37 +155,29 @@ fn braces(c: Option<B>) -> B {
 
 /// kit usage : {"claude": the statusline's numbers, "codex": the newest session's rate_limits, "omp": what omp said}
 fn usage(a: &[B]) -> i32 {
-    if !(a.is_empty() || (a.len() == 1 && a[0] == b"--json")) {
+    if !(a.is_empty() || (a.len() == 1 && matches!(a[0].as_slice(), b"--json" | b"--omp-refresh"))) {
         return die(false, "error", "用法：kit usage");
     }
     let ctx = conf().join("ctx");
-    let Ok(c) = first_line(&ctx.join("claude-usage.json")) else { return fallback("usage-odd") };
-    let c = braces(c);
+    let c = braces(first_line(&ctx.join("claude-usage.json")));
     let codex = std::env::var_os("CODEX_HOME").filter(|v| !v.is_empty()).map(PathBuf::from).unwrap_or_else(|| home().join(".codex"));
-    let x = match newest_rollout(&codex.join("sessions"), clock()) {
-        Err(()) => return fallback("usage-odd"),
-        Ok(None) => B::new(),
-        Ok(Some(f)) => match codex_usage(&f) {
-            Some(x) => x,
-            None => return fallback("usage-odd"),
-        },
-    };
+    let x = newest_rollout(&codex.join("sessions"), clock()).and_then(|f| codex_usage(&f)).unwrap_or_default();
     let omp_dir = std::env::var_os("PI_CODING_AGENT_DIR").filter(|v| !v.is_empty()).map(PathBuf::from).unwrap_or_else(|| home().join(".omp/agent"));
     let mut o = None;
     if omp_dir.is_dir() || home().join(".omp").is_dir() || in_path("omp").is_some() {
         let f = ctx.join("omp-usage.json");
-        // asked again in the background when 5 minutes old (find -mmin +5: rounded differently here and there): bash
-        let age = f.metadata().ok().and_then(|m| m.modified().ok()).map(|t| match t.duration_since(std::time::UNIX_EPOCH) {
-            Ok(d) => clock() - d.as_secs() as i64,
-            Err(_) => 0,
-        });
-        let link = std::fs::symlink_metadata(&f).is_ok_and(|m| m.file_type().is_symlink());
-        if !f.is_file() || link || age.is_none_or(|s| s >= 240) {
-            return fallback("usage-odd");
+        o = first_line(&f);
+        if a.first().is_some_and(|x| x == b"--omp-refresh") {
+            omp_refresh(&ctx, &f);
+            return 0;
         }
-        match first_line(&f) {
-            Ok(v) => o = v,
-            Err(()) => return fallback("usage-odd"),
+        // asked again in the background when 5 minutes old: what it has is printed now (null before the first answer)
+        if old(&f, 300) {
+            #[cfg(unix)] // (kit usage on Windows: kit.ps1's)
+            if let Ok(me) = std::env::current_exe() {
+                use std::os::unix::process::CommandExt;
+                let _ = Command::new(me).args(["usage", "--omp-refresh"]).stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null()).process_group(0).spawn();
+            }
         }
     }
     let o = braces(o);
@@ -244,50 +186,92 @@ fn usage(a: &[B]) -> i32 {
     0
 }
 
-/// newest_files DIR 'rollout-*.jsonl' | head -n 1 : the newest of the last 7 days. Err: one near the 7 days (find rounds
-/// them differently on macOS and Linux), two newest at the same time (ls -t), too many for one ls (xargs): bash
-fn newest_rollout(d: &Path, now: i64) -> Result<Option<PathBuf>, ()> {
-    if !d.is_dir() {
-        return Ok(None);
+/// F is not there, or last written more than SECS ago
+fn old(f: &Path, secs: u64) -> bool {
+    f.metadata().and_then(|m| m.modified()).ok().is_none_or(|t| t.elapsed().is_ok_and(|d| d.as_secs() > secs))
+}
+/// kit usage --omp-refresh (kit usage starts it in the background): ask omp, keep the numbers (one at a time; a lock left by a
+/// crash goes after 2 minutes, what it left inside too)
+fn omp_refresh(ctx: &Path, f: &Path) {
+    let lock = ctx.join("omp-usage.lock");
+    if lock.is_dir() && old(&lock, 120) {
+        let _ = std::fs::remove_dir_all(&lock);
     }
-    if std::fs::symlink_metadata(d).is_ok_and(|m| m.file_type().is_symlink()) {
-        return Err(()); // (find -P: the link itself)
+    let _ = std::fs::create_dir_all(ctx);
+    if std::fs::create_dir(&lock).is_err() {
+        return;
     }
-    let mut all: Vec<(i64, u32, PathBuf)> = Vec::new();
+    let raw = Command::new("omp").args(["usage", "--json"]).stdin(Stdio::null()).stderr(Stdio::null()).output().ok().filter(|o| o.status.success());
+    // (no answer: the old numbers kept, asked again in 5 minutes all the same)
+    let d = raw.and_then(|o| omp_parse(&o.stdout)).or_else(|| std::fs::read(f).ok()).unwrap_or_default();
+    let t = lock.join("out");
+    if std::fs::write(&t, &d).is_ok() {
+        let _ = std::fs::rename(&t, f);
+    }
+    let _ = std::fs::remove_dir_all(&lock);
+}
+/// omp usage --json -> {"<provider>": {"at": …, "windows": […]}, …}: numbers only, no e-mail or account (None: it has none)
+fn omp_parse(j: &[u8]) -> Option<B> {
+    let l = leaves(j);
+    let uq = |v: &[u8]| v.iter().copied().filter(|&c| c != b'"').collect::<B>();
+    let get = |path: &[&[u8]]| l.iter().find(|(k, _)| k.len() == path.len() && k.iter().zip(path).all(|(a, b)| a == b)).map(|(_, v)| v.clone());
+    let num = |v: Option<B>| v.filter(|x| digits(x));
+    let (mut out, mut i) = (B::new(), 1); // (leaves numbers an array's items from 1)
+    while l.iter().any(|(k, _)| k.len() > 1 && k[0] == b"reports" && k[1] == i.to_string().as_bytes()) {
+        let r = i.to_string().into_bytes();
+        i += 1;
+        let Some(pv) = get(&[b"reports", &r, b"provider"]).map(|v| uq(&v)) else { continue };
+        if !pv.first().is_some_and(|c| c.is_ascii_lowercase() || c.is_ascii_digit()) || !pv.iter().all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || b"._-".contains(c)) {
+            continue;
+        }
+        let (mut w, mut n) = (B::new(), 1);
+        while l.iter().any(|(k, _)| k.len() > 3 && k[0] == b"reports" && k[1] == r && k[2] == b"limits" && k[3] == n.to_string().as_bytes()) {
+            let m = n.to_string().into_bytes();
+            n += 1;
+            let g = |x: &[&[u8]]| get(&[&[&b"reports"[..], &r, b"limits", &m], x].concat());
+            let id = g(&[b"id"]).map(|v| uq(&v)).unwrap_or_default();
+            let id = id.strip_prefix(&cat(&[&pv, b":"])[..]).unwrap_or(&id);
+            let Some(u) = g(&[b"amount", b"usedFraction"]).filter(|x| !x.is_empty() && x.iter().all(|c| c.is_ascii_digit() || *c == b'.')) else { continue };
+            if id.is_empty() || !id.iter().all(|c| c.is_ascii_alphanumeric() || b":_.-".contains(c)) {
+                continue;
+            }
+            let mi = num(g(&[b"window", b"durationMs"])).map_or(b"null".to_vec(), |x| (n10(&x) / 60000).to_string().into_bytes());
+            let t = num(g(&[b"window", b"resetsAt"])).unwrap_or(b"null".to_vec());
+            let pc = (awk::num(&u) * 100.0 + 0.5) as i64;
+            w.extend_from_slice(&cat(&[if w.is_empty() { b"" } else { b", " }, b"{\"id\": \"", id, b"\", \"pct\": ", pc.to_string().as_bytes(), b", \"minutes\": ", &mi, b", \"resets_at\": ", &t, b"}"]));
+        }
+        if !w.is_empty() {
+            let at = num(get(&[b"reports", &r, b"fetchedAt"])).unwrap_or(b"null".to_vec());
+            out.extend_from_slice(&cat(&[if out.is_empty() { b"" } else { b", " }, b"\"", &pv, b"\": {\"at\": ", &at, b", \"windows\": [", &w, b"]}"]));
+        }
+    }
+    (!out.is_empty()).then(|| cat(&[b"{", &out, b"}\n"]))
+}
+
+/// the newest rollout-*.jsonl under DIR, of the last 7 days
+fn newest_rollout(d: &Path, now: i64) -> Option<PathBuf> {
+    use crate::os::MetadataExt;
+    let mut best: Option<((i64, i64), PathBuf)> = None;
     let mut st = vec![d.to_path_buf()];
-    let mut bytes = 0usize;
     while let Some(x) = st.pop() {
-        let Ok(r) = std::fs::read_dir(&x) else { continue };
-        for e in r.flatten() {
-            let p = e.path();
-            let Ok(m) = std::fs::symlink_metadata(&p) else { continue };
+        for e in std::fs::read_dir(&x).into_iter().flatten().flatten() {
+            let Ok(m) = std::fs::symlink_metadata(e.path()) else { continue };
             if m.is_dir() {
-                st.push(p);
+                st.push(e.path());
                 continue;
             }
             let n = e.file_name().into_encoded_bytes();
-            if !m.is_file() || n.len() < 14 || !n.starts_with(b"rollout-") || !n.ends_with(b".jsonl") {
-                continue;
+            let t = (m.mtime(), m.mtime_nsec());
+            if m.is_file() && n.starts_with(b"rollout-") && n.ends_with(b".jsonl") && now - t.0 < 7 * 86400 && best.as_ref().is_none_or(|b| t > b.0) {
+                best = Some((t, e.path()));
             }
-            use crate::os::MetadataExt;
-            bytes += p.as_os_str().len() + 1;
-            all.push((m.mtime(), m.mtime_nsec() as u32, p));
         }
     }
-    all.sort_by(|a, b| (b.0, b.1).cmp(&(a.0, a.1)));
-    let Some(top) = all.first() else { return Ok(None) };
-    let age = now - top.0;
-    if age >= 7 * 86400 + 60 {
-        return Ok(None);
-    }
-    if age >= 6 * 86400 - 60 || bytes > 65536 || all.get(1).is_some_and(|s| s.0 == top.0) || top.2.as_os_str().as_encoded_bytes().contains(&b'\n') {
-        return Err(());
-    }
-    Ok(Some(top.2.clone()))
+    best.map(|b| b.1)
 }
 
 /// ctx_scan FILE "$CODEX_USAGE_AWK" 1048576 : the last line (of the last MiB) with rate_limits and used_percent, its
-/// primary and secondary windows. Empty: none; None: bytes awks differ on (NUL), a number awk would print another way.
+/// primary and secondary windows. Empty: none.
 fn codex_usage(f: &Path) -> Option<B> {
     use std::io::{Read, Seek, SeekFrom};
     let mut h = std::fs::File::open(f).ok()?;
@@ -298,9 +282,6 @@ fn codex_usage(f: &Path) -> Option<B> {
     }
     let mut d = Vec::new();
     h.read_to_end(&mut d).ok()?;
-    if d.contains(&0) {
-        return None;
-    }
     let l = lines(&d).filter(|l| awk::index(l, b"\"rate_limits\"") > 0 && awk::index(l, b"\"used_percent\"") > 0).last();
     let Some(l) = l else { return Some(B::new()) };
     let r = &l[awk::index(l, b"\"rate_limits\"") - 1..];
@@ -316,9 +297,6 @@ fn codex_usage(f: &Path) -> Option<B> {
             o = &o[..j];
         }
         let Some(pc) = after(o, b"\"used_percent\":", |c| c.is_ascii_digit() || c == b'.') else { continue };
-        if pc.len() > 12 {
-            return None;
-        }
         let pc = (awk::num(pc) + 0.5).trunc() as i64;
         let mi = after(o, b"\"window_minutes\":", |c| c.is_ascii_digit()).map_or(b"null".to_vec(), |v| v.to_vec());
         let t = after(o, b"\"resets_at\":", |c| c.is_ascii_digit()).map_or(b"null".to_vec(), |v| cat(&[v, b"000"]));
@@ -383,7 +361,7 @@ fn decisions(a: &[B]) -> i32 {
     let pinned_f = "/etc/herdr/decision-sign.pub";
     let here_f = home().join(".config").join("herdr-app").join("sign").join("pub.txt"); // (Windows: kit.ps1's Join-Path, \ between)
     let mut pinned = false;
-    let mut warn = B::new(); // (said after kit-rs knows it does not leave it to bash)
+    let mut warn = B::new();
     if pub_.is_empty() {
         if !cfg!(windows) && Path::new(pinned_f).is_file() {
             pub_ = cat(&[b"@", pinned_f.as_bytes()]);
@@ -395,39 +373,16 @@ fn decisions(a: &[B]) -> i32 {
             return die(json, "no-pub", &format!("沒有公鑰：給 --pub，或在釘了公鑰的伺服器上驗（{pinned_f}）"));
         }
     }
+    put(true, &warn);
     if let Some(f) = pub_.strip_prefix(b"@") {
-        let fp = p(f);
-        let Ok(mut h) = std::fs::File::open(&fp) else {
-            put(true, &warn);
-            return die(json, "not_found", &format!("讀不到 {}", s(f)));
-        };
-        let mut d = Vec::new();
-        use std::io::Read;
-        if !fp.is_file() || h.read_to_end(&mut d).is_err() {
-            if cfg!(windows) {
-                put(true, &warn);
-                return die(json, "not_found", &format!("讀不到 {}", s(f)));
-            }
-            return fallback("decisions-odd");
-        }
+        let Ok(mut d) = std::fs::read(p(f)) else { return die(json, "not_found", &format!("讀不到 {}", s(f))) };
         d.retain(|&c| c != b' ' && c != b'\r');
         pub_ = d;
-    }
-    if !cfg!(windows) && (pub_.contains(&0) || pub_.iter().any(|c| b"*?[".contains(c))) {
-        return fallback("decisions-odd"); // (bash drops NUL; a glob in for k in $pub; Windows: kit.ps1's key check says no)
     }
     let log = conf().join("decisions.log");
     let mut rows: Vec<Vec<B>> = Vec::new();
     if log.is_file() {
-        let Ok(d) = std::fs::read(&log) else {
-            if cfg!(windows) {
-                return die(json, "not_found", &format!("讀不到 {}", s(&pb(&log))));
-            }
-            return fallback("decisions-odd");
-        };
-        if d.contains(&0) && !cfg!(windows) {
-            return fallback("decisions-odd");
-        }
+        let Ok(d) = std::fs::read(&log) else { return die(json, "not_found", &format!("讀不到 {}", log.display())) };
         for l in lines(&d) {
             let f: Vec<&[u8]> = if l.is_empty() { Vec::new() } else { l.split(|&c| c == b'\t').collect() };
             if f.len() < 8 || f[7].is_empty() {
@@ -437,17 +392,9 @@ fn decisions(a: &[B]) -> i32 {
             if r[0].is_empty() {
                 continue;
             }
-            // note_ago's $(( )): a time that is not digits (a name) or a 0 then 8 or 9 (not octal) is bash's
-            if cfg!(windows) && !digits(&r[0]) {
-                return die(json, "error", &format!("decisions.log 有一行的時間看不懂：{}", s(&r[0])));
-            }
-            if !digits(&r[0]) || (r[0].len() > 1 && r[0][0] == b'0' && r[0].iter().any(|&c| c > b'7') && !cfg!(windows)) {
-                return fallback("decisions-odd");
-            }
             rows.push(r);
         }
     }
-    put(true, &warn);
     // (Windows: kit.ps1's, a key a line)
     let keys: Vec<&[u8]> = pub_.split(|&c| if cfg!(windows) { c == b'\n' } else { matches!(c, b' ' | b'\t' | b'\n') }).filter(|k| !k.is_empty()).collect();
     let bad_key = "公鑰的格式不對（要 herdr-sign pub 印的 base64，一行一把）";
@@ -490,15 +437,15 @@ fn decisions(a: &[B]) -> i32 {
             }
             "bad"
         };
-        // $(( N )): a 0 first octal, past 64 bits wrapped (bash's own arithmetic); json_uint: the digits, the 0s first off
-        let base = if t.len() > 1 && t[0] == b'0' && !cfg!(windows) { 8 } else { 10 }; // (Windows: kit.ps1's [long], decimal)
-        let at = t.iter().fold(0i64, |a, &c| a.wrapping_mul(base).wrapping_add((c - b'0') as i64));
-        let ju = &t[t.iter().position(|&c| c != b'0').unwrap_or(t.len() - 1)..];
-        bad.extend_from_slice(&cat(&[(if why == "bad" { "簽章不對" } else { "沒有簽章" }).as_bytes(), "：".as_bytes(), &id, "（".as_bytes(), ago(now, at).as_bytes(), "，".as_bytes(), &h, "）".as_bytes(), &q, " → ".as_bytes(), &an, b"\n"]));
+        // (a time that is no number, or past 64 bits: as it is in the list, null in the JSON; its signature was checked with it as it is)
+        let at = s(&t).parse::<i64>().ok();
+        let ag = at.map_or(s(&t), |x| ago(now, x));
+        let ju = at.and_then(|x| x.checked_mul(1000)).map_or("null".into(), |x| x.to_string());
+        bad.extend_from_slice(&cat(&[(if why == "bad" { "簽章不對" } else { "沒有簽章" }).as_bytes(), "：".as_bytes(), &id, "（".as_bytes(), ag.as_bytes(), "，".as_bytes(), &h, "）".as_bytes(), &q, " → ".as_bytes(), &an, b"\n"]));
         if !js.is_empty() {
             js.extend_from_slice(b", ");
         }
-        js.extend_from_slice(&cat(&[b"{\"id\": ", &json_s(&id), b", \"at\": ", ju, b"000, \"host\": ", &json_s(&h), b", \"question\": ", &json_s(&q), b", \"answer\": ", &json_s(&an), b", \"why\": \"", why.as_bytes(), b"\"}"]));
+        js.extend_from_slice(&cat(&[b"{\"id\": ", &json_s(&id), b", \"at\": ", ju.as_bytes(), b", \"host\": ", &json_s(&h), b", \"question\": ", &json_s(&q), b", \"answer\": ", &json_s(&an), b", \"why\": \"", why.as_bytes(), b"\"}"]));
     }
     if json {
         put(false, format!("{{\"pinned\": {pinned}, \"checked\": {n}, \"ok\": {ok}, \"bad\": [{}]}}\n", s(&js)).as_bytes());
