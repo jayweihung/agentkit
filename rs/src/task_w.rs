@@ -169,7 +169,10 @@ pub(crate) fn json_or_null(x: &[u8]) -> B {
 }
 /// shot_base PATH : its file name, safe in a path (A-Z a-z 0-9 . _ -, not first . or -, the last 80)
 fn shot_base(pth: &[u8]) -> B {
-    let mut b: B = last_part(pth).iter().map(|&c| if c.is_ascii_alphanumeric() || b"._-".contains(&c) { c } else { b'_' }).collect();
+    // (Windows: a \ ends a folder too, as kit.ps1's Split-Path -Leaf; elsewhere a \ is part of the name, as bash's ${p##*/})
+    let lp = last_part(pth);
+    let lp = if cfg!(windows) { lp.rsplit(|&c| c == b'\\').next().unwrap_or(lp) } else { lp };
+    let mut b: B = lp.iter().map(|&c| if c.is_ascii_alphanumeric() || b"._-".contains(&c) { c } else { b'_' }).collect();
     if b.first().is_some_and(|c| *c == b'.' || *c == b'-') {
         b.remove(0);
     }

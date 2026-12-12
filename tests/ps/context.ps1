@@ -38,8 +38,8 @@ if (-not $OnWindows) {
     # kit-rs.exe (#291) under a claude.exe (cmd.exe copied), through a cmd as Claude runs kit.cmd: the claude found in one
     # look at every process (no WMI), its numbers kept; kit note there keeps that claude's note
     W "$T/sl7.json" $sl; $FB8 = Join-Path $T 'fakebin8'; [void](New-Item -ItemType Directory -Force -Path $FB8); Copy-Item (Join-Path $env:SystemRoot 'System32\cmd.exe') "$FB8\claude.exe"
-    $p7 = Start-Process -FilePath "$FB8\claude.exe" -ArgumentList '/d', '/c', "cmd /d /c `"`"$script:RsExe`" statusline < `"$T\sl7.json`" > `"$T\sl7.out`"`"" -PassThru -NoNewWindow -Wait
-    Check 'statusline (kit-rs.exe): under claude.exe, the numbers kept for that process' { (ReadT "$T/sl7.out").Trim() -eq 'Opus 5.5 · context 35%（139k / 400k）' -and (Test-Path "$H/.config/agentkit/ctx/claude-$($p7.Id).json") }
+    $sp7 = Start-Process -FilePath "$FB8\claude.exe" -ArgumentList '/d', '/c', "cmd /d /c `"`"$script:RsExe`" statusline < `"$T\sl7.json`" > `"$T\sl7.out`"`"" -PassThru -NoNewWindow -Wait   # ($sp7: PowerShell names ignore case, $p7 was $P7, the folder below)
+    Check 'statusline (kit-rs.exe): under claude.exe, the numbers kept for that process' { (ReadT "$T/sl7.out").Trim() -eq 'Opus 5.5 · context 35%（139k / 400k）' -and (Test-Path "$H/.config/agentkit/ctx/claude-$($sp7.Id).json") }
     $p8 = Start-Process -FilePath "$FB8\claude.exe" -ArgumentList '/d', '/c', "cmd /d /c `"`"$script:RsExe`" note 改好了 > `"$T\n8.out`"`"" -PassThru -NoNewWindow -Wait
     Check 'note (kit-rs.exe): under claude.exe, that claude''s note, its tool claude' { (ReadT "$T/n8.out").Trim() -eq '進度記下了' -and (ReadT "$H/.config/agentkit/notes/$($p8.Id)").Contains("`nclaude`t") }
 }

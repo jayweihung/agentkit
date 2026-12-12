@@ -6,7 +6,7 @@ try {
 # a kit.ps1 or kit-rs.exe that the tests never compared. Words with a colon, empty or quoted are not here (cmd.exe cannot tell
 # them apart; the sh kit hands nothing with a colon). handoff-hook: kit.cmd's and the sh kit's only (Claude's hook; kit.ps1 does
 # its own). Git Bash not installed: the sh kit's part skipped.
-$Src = Join-Path $PSScriptRoot '..'
+$Src = $Repo   # (tests/lib.ps1's: the repo)
 function Ast-Fn([string]$f, [string]$name) {
     $tk = $null; $er = $null; $ast = [Management.Automation.Language.Parser]::ParseFile((Resolve-Path $f).Path, [ref]$tk, [ref]$er)
     $fn = @($ast.FindAll({ param($n) $n -is [Management.Automation.Language.FunctionDefinitionAst] -and $n.Name -ceq $name }, $true))
@@ -33,7 +33,7 @@ function Sh-Hands([string[]]$w) { "$(& $gb ($shF -replace '\\', '/') @w)".Trim()
 $words = @('task', 'task say', 'task new x', 'task stopcheck', 'task stopcheck --json', 'task stopcheck --json x', 'task stopcheck --hook',
     'pending', 'pending --json', 'pending add x', 'event', 'event on', 'channel', 'channel list', 'channel show', 'channel reply',
     'channel set', 'channel join', 'channel leave', 'channel say', 'channel new', 'office', 'office mine', 'office patrol', 'office say',
-    'office report', 'office metrics', 'office open', 'tab', 'tab list', 'tab rm', 'agents', 'agent x', 'check', 'push', 'push --status',
+    'office report', 'office metrics', 'office open', 'tab', 'tab list', 'tab rm', 'tab resume', 'agents', 'agent x', 'check', 'push', 'push --status',
     'describe x', 'new skill', 'tools', 'files', 'used', 'outdated', 'statusline', 'subagent-hook', 'note', 'context --pid', 'list',
     'list --json', 'list x', 'list --json x', 'sync', 'sync --hook', 'sync --hook x', 'sync x', 'add note', 'add task', 'rm tab', 'init',
     'run', 'open', 'self-update', 'Task say', 'LIST')
@@ -46,9 +46,10 @@ foreach ($s in $words) {
 }
 if ($bad.Count) { [Console]::WriteLine("  [win-hands] not the same: $($bad -join '; ')") }
 Check "kit.cmd, kit.ps1, tests/lib.ps1$(if ($hasSh) { ', the sh kit' }) hand over the same ($($words.Count) commands)" { $bad.Count -eq 0 }
-Check 'which: task, pending, list --json, sync --hook, channel say, office report yes; task stopcheck (but --json alone), add note, list x, sync, Task, office open no' {
-    $got['task say'] -and $got['pending add x'] -and $got['list --json'] -and $got['sync --hook'] -and $got['channel say'] -and $got['office report'] -and $got['task stopcheck --json'] -and
-    -not ($got['task stopcheck'] -or $got['task stopcheck --json x'] -or $got['add note'] -or $got['list x'] -or $got['sync'] -or $got['sync --hook x'] -or $got['Task say'] -or $got['office open'] -or $got['task'])
+Check 'which: task, pending, list --json, sync --hook, channel list, office report, tab rm yes; task stopcheck (but --json alone), add note, list x, sync, Task, office open, and [win-*] in rs-todo (channel say, tab resume, agent, check, push, describe, new) no' {
+    $got['task say'] -and $got['pending add x'] -and $got['list --json'] -and $got['sync --hook'] -and $got['channel list'] -and $got['office report'] -and $got['tab rm'] -and $got['task stopcheck --json'] -and
+    -not ($got['task stopcheck'] -or $got['task stopcheck --json x'] -or $got['add note'] -or $got['list x'] -or $got['sync'] -or $got['sync --hook x'] -or $got['Task say'] -or $got['office open'] -or $got['task'] -or
+        $got['channel say'] -or $got['tab resume'] -or $got['agent x'] -or $got['check'] -or $got['push'] -or $got['push --status'] -or $got['describe x'] -or $got['new skill'])
 }
 Check "handoff-hook: kit.cmd$(if ($hasSh) { ' and the sh kit' }) hand it over, kit.ps1 does its own" { (Cmd-Hands @('handoff-hook')) -and -not [bool](Kit-Hands @('handoff-hook')) -and (-not $hasSh -or (Sh-Hands @('handoff-hook'))) }
 

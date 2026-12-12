@@ -52,14 +52,16 @@ if ($env:KIT_RS -and $env:KIT_RS -cne 'off' -and -not $env:KIT_RS_CHECK -and (Te
 # Rs-Hands: as kit.ps1's (tests/ps/win-hands.ps1 checks the four lists say the same)
 function Rs-Hands($a) { $n = @($a).Count; $j = @($a) -join "`t"; $a0 = if ($n -ge 1) { $a[0] } else { '' }; $a1 = if ($n -ge 2) { $a[1] } else { '' }
     ($a0 -ceq 'task' -and $n -ge 2 -and ($a1 -cne 'stopcheck' -or $j -ceq "task`tstopcheck`t--json")) -or $a0 -ceq 'pending' -or ($a0 -ceq 'event' -and $n -ge 2) -or
-    ($a0 -ceq 'channel' -and $a1 -cin 'list', 'show', 'reply', 'set', 'join', 'leave', 'say') -or ($a0 -ceq 'office' -and $a1 -cin 'mine', 'patrol', 'say', 'report', 'metrics') -or
-    $a0 -cin 'tab', 'agents', 'agent', 'check', 'push', 'describe', 'new', 'tools', 'files', 'used', 'outdated', 'statusline', 'subagent-hook', 'note', 'context' -or
+    ($a0 -ceq 'channel' -and $a1 -cin 'list', 'show', 'reply', 'set', 'join', 'leave') -or ($a0 -ceq 'office' -and $a1 -cin 'mine', 'patrol', 'say', 'report', 'metrics') -or
+    ($a0 -ceq 'tab' -and $a1 -cne 'resume') -or $a0 -cin 'agents', 'tools', 'files', 'used', 'outdated', 'statusline', 'subagent-hook', 'note', 'context' -or
     ($a0 -ceq 'list' -and ($n -eq 1 -or $a1 -ceq '--json')) -or $j -ceq "sync`t--hook" }
 function Rs-Run([bool]$err, $a) { # kit-rs.exe A (its env as kit.cmd sets it): $true when it did it (out, rc set), $false when it said 3
     $a = @($a | ForEach-Object { [string]$_ })
     if (-not ($script:RsExe -and $Kit -ceq $script:RepoKit -and (Rs-Hands $a))) { return $false }
     $keep = @{}; foreach ($k in 'HOME', 'AGENTKIT_CONFIG', 'KIT_RS_TOP', 'KIT_RS_PS1') { $keep[$k] = [Environment]::GetEnvironmentVariable($k) }
     if ($OnWindows) { $env:HOME = $env:USERPROFILE }; if (-not $env:AGENTKIT_CONFIG) { $env:AGENTKIT_CONFIG = Join-Path $env:HOME '.config/agentkit' }; Remove-Item env:KIT_RS_TOP -ErrorAction SilentlyContinue; $env:KIT_RS_PS1 = $Kit
+    $leg = $PSVersionTable.PSVersion -lt [version]'7.3' -or "$(Get-Variable PSNativeCommandArgumentPassing -ValueOnly -ErrorAction SilentlyContinue)" -ceq 'Legacy'
+    if ($leg) { $a = @($a | ForEach-Object { [regex]::Replace($_, '(\\*)"', '$1$1\"') }) }   # (a " inside an argument: as kit.ps1's handing over)
     try { $o = if ($err) { & $script:RsExe @a 2>&1 | ForEach-Object { "$_" } } else { & $script:RsExe @a 2>$null | ForEach-Object { "$_" } }; $r = $LASTEXITCODE }
     finally { foreach ($k in $keep.Keys) { [Environment]::SetEnvironmentVariable($k, $keep[$k]) } }
     if ($r -eq 3) { return $false }
