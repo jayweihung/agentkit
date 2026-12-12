@@ -343,7 +343,7 @@ if [ -n "$PWSH" ]; then
 fi
 # ---------- patrol: the same thing done 3 times on a card: an action 做成機制 for who took it, once (kit 0.32.8, kit api 1.55) ----------
 RP="$T/repeat"; mkdir -p "$RP/conf/notes/tasks" "$RP/w"; now=$(date +%s)
-printf '%s\tnew\t\t\t修 PR\tkit\n%s\ttake\tdev\tt7\t\t\n%s\treply\tdev\tt7\t重新 approve PR #12（sha abc1234def）\t\n%s\treply\tdev\tt7\t重新approve PR #13, sha 9f8e7d6c5b\t\n%s\tact\tdev\tt7\t重新 approve PR #14 sha 1234567\t|\n%s\treply\tdev\tt7\t收到\t\n%s\treply\tdev\tt7\t收到\t\n%s\treply\tdev\tt7\t收到\t\n' $now $now $now $now $now $now $now $now > "$RP/conf/notes/tasks/1.tsv"
+printf '%s\tnew\t\t\t修 PR\tkit\n%s\ttake\tdev\tt7\t\t\n%s\treply\tdev\tt7\t重新 approve PR #12（sha abc1234def）\t\n%s\treply\tdev\tt7\t重新approve PR #13, sha 9f8e7d6c5b\t\n%s\tact\tdev\tt7\t重新 approve PR #14 sha 1234567\t|\n%s\treply\tdev\tt7\t收到\t\n%s\treply\tdev\tt7\t收到\t\n%s\treply\tdev\tt7\t收到\t\n' $now $now $((now - 7200)) $((now - 3600)) $now $now $now $now > "$RP/conf/notes/tasks/1.tsv"   # (an hour apart: not a resend)
 printf '%s\tnew\t\t\t做完的\t\n%s\treply\t\t\t同一句話同一句話\t\n%s\treply\t\t\t同一句話同一句話\t\n%s\treply\t\t\t同一句話同一句話\t\n%s\tdone\t\t\tx\t\n' $now $now $now $now $now > "$RP/conf/notes/tasks/2.tsv"
 cp -R "$RP/conf" "$RP/conf2"; cp -R "$RP/conf" "$RP/conf3"
 rp() { ( cd "$RP/w" && AGENTKIT_CONFIG="$RP/$1" "${@:2}" ); }
@@ -361,6 +361,17 @@ q1=$(cd "$RQ/w" && AGENTKIT_CONFIG="$RQ/conf" "$KIT" office patrol 2>&1)
 check "office patrol: a program's message 3 times (home/jay, no tab): not a repeat, no 做成機制" 'case $q1 in *同一件事做了*) false;; *) ! grep -q 做成機制 "$RQ/conf/notes/tasks/1.tsv";; esac'
 if [ -n "$PWSH" ]; then q2=$(cd "$RQ/w" && AGENTKIT_CONFIG="$RQ/conf2" "$PWSH" -NoProfile -File "$HERE/../windows/kit.ps1" office patrol 2>&1)
     check "kit.ps1 office patrol: the same" 'case $q2 in *同一件事做了*) false;; *) ! grep -q 做成機制 "$RQ/conf2/notes/tasks/1.tsv";; esac'; fi
+# #152 action 74 (kit-rs): the same words 3 times within 30 minutes: a resend, not a repeat; done 3 times an hour apart by another tab:
+# 做成機制 for that tab (who wrote them most), not the card's owner, its title cut where a phrase ends
+if [ -n "${KIT_RS:-}" ] && [ -z "${KIT_RS_AS_BASH:-}" ]; then
+    RR="$T/repeat3"; mkdir -p "$RR/conf/notes/tasks" "$RR/w"; now=$(date +%s); tx='setup 588 照新底重出：線上 app-ci 換過了，原本的底是 1a2b3c4d，現在 300add06，你的 .new 要照新底重出再送審'
+    printf '%s\tnew\t\t\t重送\tkit\n%s\ttake\tdev\tt7\t\t\n' $now $now > "$RR/conf/notes/tasks/1.tsv"
+    for i in 20 10 0; do printf '%s\tfyi\t\thome/t2\t同一則通知重送了三次在三十秒內\t\n' $((now - i)) >> "$RR/conf/notes/tasks/1.tsv"; done
+    printf '%s\tnew\t\t\t重出\tkit\n%s\ttake\tdev\tt7\t\t\n' $now $now > "$RR/conf/notes/tasks/2.tsv"
+    for i in 7200 3600 0; do printf '%s\treply\t\tt56k\t%s\t\n' $((now - i)) "$tx" >> "$RR/conf/notes/tasks/2.tsv"; done
+    r3=$(cd "$RR/w" && AGENTKIT_CONFIG="$RR/conf" "$KIT" office patrol 2>&1)
+    check "office patrol (#152 action 74): 3 times in 30 seconds: a resend, no 做成機制; 3 times an hour apart by t56k: 做成機制 for t56k (not the owner dev), cut where a phrase ends" '! grep -q 做成機制 "$RR/conf/notes/tasks/1.tsv" && [ "$(grep "	act	" "$RR/conf/notes/tasks/2.tsv" | cut -f5,6)" = "$(printf "做成機制：setup 588 照新底重出：線上 app-ci 換過了\t|t56k")" ] || { printf "%s\n" "$r3"; cat "$RR/conf/notes/tasks/2.tsv"; false; }'
+fi
 # patrol: 3 cards of one channel stuck 4 hours or more (not yours to decide): one card for the supervisor to find the root cause, once (jay 12/8)
 RC="$T/rca"; mkdir -p "$RC/w" "$RC/conf/notes/tasks" "$RC/conf/tabs/t3"; printf 'agent\tboss\n' > "$RC/conf/tabs/t3/tab.tsv"
 o=$(( $(date +%s) - 18000 )); for n in 1 2 3; do printf '%s\tnew\t\t\t卡 %s\tqt-app\n%s\ttake\tdev\tt7\t\t\n' $o $n $o > "$RC/conf/notes/tasks/$n.tsv"; done

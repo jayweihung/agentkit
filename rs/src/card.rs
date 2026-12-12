@@ -177,6 +177,16 @@ fn ct(s: &[u8]) -> &[u8] {
     }
     &s[..p - 1]
 }
+/// ct, cut where a sentence or a phrase ends (before its 。，；：、！？ or , ; : ! ? .+blank), not in the middle of one (#152
+/// action 74); none in the first 80 bytes past the 20th: ct's
+fn ct_at(s: &[u8]) -> &[u8] {
+    let c = ct(s);
+    if c.len() == s.len() {
+        return c;
+    }
+    let cut = (20..c.len()).rev().find(|&i| ["。", "，", "；", "：", "、", "！", "？"].iter().any(|p| c[i..].starts_with(p.as_bytes())) || (b",;:!?".contains(&c[i]) || (c[i] == b'.' && s.get(i + 1).is_some_and(|&x| x == b' '))));
+    cut.map_or(c, |i| c[..i].trim_ascii_end())
+}
 
 /// A card now (Card::state): the questions still waiting on it, for_you, and each action's state, who, since, what it waits for.
 struct St {
@@ -1263,6 +1273,9 @@ impl Card {
         // repeat: the same words (nz) 3 times, no action 做成機制：<the first, cut> yet
         let ow: B = self.ord.iter().find_map(|k| self.on.get(k)).map(|&j| self.l(j)).map(|l| if !l.a.is_empty() { l.a.clone() } else { l.b.clone() }).unwrap_or_default();
         let (mut rc, mut rf, mut ro, mut hv): (HashMap<B, i64>, HashMap<B, usize>, Vec<B>, HashSet<B>) = Default::default();
+        // (#152 action 74, not KIT_RS_AS_BASH: the same words again within 30 minutes are a resend, counted once; who wrote them
+        // most is who gets the action)
+        let (mut rt, mut rw): (HashMap<B, f64>, HashMap<B, Vec<B>>) = Default::default();
         for (ii, l) in self.lines.iter().enumerate() {
             if l.k == b"act" && starts(&l.x, "做成機制：".as_bytes()) {
                 hv.insert(l.x.clone());
@@ -1275,6 +1288,13 @@ impl Card {
             if x.len() < 7 {
                 continue;
             }
+            if nb {
+                if rt.get(&x).is_some_and(|&t| l.tn() - t < 1800.0) {
+                    continue;
+                }
+                rt.insert(x.clone(), l.tn());
+                rw.entry(x.clone()).or_default().push(if !l.a.is_empty() { l.a.clone() } else { l.b.clone() });
+            }
             if !rc.contains_key(&x) {
                 rf.insert(x.clone(), ii + 1);
                 ro.push(x.clone());
@@ -1282,9 +1302,10 @@ impl Card {
             *rc.entry(x).or_insert(0) += 1;
         }
         for x in &ro {
-            let t = ct(&self.l(rf[x]).x);
+            let t = if nb { ct_at(&self.l(rf[x]).x) } else { ct(&self.l(rf[x]).x) };
             if rc[x] >= 3 && !hv.contains(&cat(&["做成機制：".as_bytes(), t])) {
-                o.push(us(&[id, b"repeat", rc[x].to_string().as_bytes(), t, &ow]));
+                let who = rw.get(x).and_then(|v| v.iter().max_by_key(|w| (v.iter().filter(|y| y == w).count(), std::cmp::Reverse(v.iter().position(|y| y == *w))))).cloned();
+                o.push(us(&[id, b"repeat", rc[x].to_string().as_bytes(), t, who.as_ref().unwrap_or(&ow)]));
             }
         }
         // idle: nothing for IDLE (not when every action not done waits for its event); ask: an hour; user: ten minutes
