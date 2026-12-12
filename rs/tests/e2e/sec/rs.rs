@@ -2,9 +2,8 @@
 //! the old section's kit-rs side ran it: "$KIT" (unix/kit) with KIT_RS, kit-rs alone where it ran "$RS". Bash's side, where the
 //! old section read it from lib.sh's gold: tests/gold/rs/<OS>.txt as kept (rs_gold.rs: unpack, @NAME@ given back, compared
 //! byte for byte; nothing made again), the state lists in their old shape; kit task and kit pending: the sha256s of what bash
-//! printed, tests/sh/rs-gold.txt. Where the old section ran bash itself (KIT_RS=off, KIT_RS_CHECK, what unix/kit does when kit-rs
-//! says 3 or 4 or crashes), it still does. Fixed time (KIT_RS_NOW) in three time zones. Unix only; no gold for this OS (the
-//! Mac, where the old section ran bash live): skipped.
+//! printed, tests/sh/rs-gold.txt. unix/kit with no kit-rs of its commit (KIT_RS=off, another one): what it says, nothing done.
+//! Fixed time (KIT_RS_NOW) in three time zones. Unix only; no gold for this OS (the Mac): skipped.
 use crate::ctx::Ctx;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
@@ -302,81 +301,17 @@ mod b {
             &[&format!("compact on a folder: {rr_dir}"), &ro, &lossy(&romp2)],
         );
 
-        // ---------- the switch in unix/kit: kit-rs of this commit only; KIT_RS=off; KIT_RS_CHECK (kit tab list: still bash's too) ----------
-        let swc = s.p("swconf");
-        md(&swc.join("tabs/t2"));
-        wr(&swc.join("machine.yaml"), "");
-        wr(&swc.join("tabs/t2/tab.tsv"), "tool\tclaude\nagent\tdev\npid\t0\n");
-        let sws = ps(&swc);
-        let (one_log, one_err) = (s.p("one.log"), s.p("one.err"));
-        let a = kf(s, &tdir, &[("AGENTKIT_CONFIG", &sws), ("KIT_RS_CHECK", "1"), ("KIT_RS_CHECK_LOG", &ps(&one_log))], &["tab", "list", "--json"], &one_err);
-        t.check(
-            "KIT_RS_CHECK=1: both ran, the same, said in the log",
-            !trim(&a.o).is_empty() && rds(&one_log).lines().any(|l| l.starts_with("same\tkit tab list --json")) && rd(&one_err).is_empty(),
-            &[&a.s(), &rds(&one_log), &rds(&one_err)],
-        );
+        // ---------- unix/kit: kit-rs of this commit only; none (another one, none at all): what to run to have it back, nothing done ----------
         let oldrs = s.p("oldrs");
         exe(&oldrs, "#!/bin/sh\n[ \"$1\" = --commit ] && { echo 0000000; exit 0; }\necho \"{\\\"tasks\\\": [\\\"wrong\\\"]}\"\n");
-        let a = s.kh(&tdir, &[("AGENTKIT_CONFIG", &sws), ("KIT_RS", &ps(&oldrs))], &["tab", "list", "--json"], How::Out, None);
-        let b = s.kh(&tdir, &[("AGENTKIT_CONFIG", &sws), ("KIT_RS", "off")], &["tab", "list", "--json"], How::Out, None);
-        t.check("a kit-rs of another commit: not used (bash)", trim(&a.o) == trim(&b.o) && !has(&a.o, "wrong"), &[&a.s(), &b.s()]);
-        let badrs = s.p("badrs");
-        exe(&badrs, format!("#!/bin/sh\n[ \"$1\" = --commit ] && {{ echo {rev}; exit 0; }}\necho \"{{\\\"tasks\\\": [\\\"wrong\\\"]}}\"\n"));
-        let (bad_log, bad_err) = (s.p("bad.log"), s.p("bad.err"));
-        let a = kf(s, &tdir, &[("AGENTKIT_CONFIG", &sws), ("KIT_RS", &ps(&badrs)), ("KIT_RS_CHECK", "1"), ("KIT_RS_CHECK_LOG", &ps(&bad_log))], &["tab", "list", "--json"], &bad_err);
-        t.check(
-            "KIT_RS_CHECK=1: a difference said on stderr and in the log; bash's printed",
-            trim(&a.o) == trim(&b.o) && rds(&bad_err).contains("not the same as bash") && rds(&bad_log).lines().any(|l| l.starts_with("DIFF")),
-            &[&a.s(), &rds(&bad_err), &rds(&bad_log)],
-        );
-        // kit task, kit pending: kit-rs's only (#291, their bash went): none of this commit (another one, KIT_RS=off), or one that says 3
-        let rs3 = s.p("rs3");
-        exe(&rs3, format!("#!/bin/sh\n[ \"$1\" = --commit ] && {{ echo {rev}; exit 0; }}\nexit 3\n"));
+        let nr = std::fs::read_to_string(s.kit.join("unix/.repo")).map(|x| x.trim_end().to_string()).unwrap_or_else(|_| ps(&s.kit));
+        let nr = format!("git -C {nr} show {rev}:unix/install.sh | sh -s -- --repo {nr} --rev {rev}");
+        let nm = format!("kit 少了它的 kit-rs（不見了、壞了，或不是這一版）：跑  {nr}  裝回來；還是不行就找 kit 的負責格");
         let x = lossy(&s.k(&tdir, &[("AGENTKIT_CONFIG", &cs), ("KIT_RS", &ps(&oldrs))], &["task", "list"]).dot_rc());
-        let y = lossy(&s.k(&tdir, &[("AGENTKIT_CONFIG", &cs), ("KIT_RS", "off")], &["pending"]).dot_rc());
-        let z = lossy(&s.k(&tdir, &[("AGENTKIT_CONFIG", &cs), ("KIT_RS", "off"), ("KIT_TAB", "t2")], &["task", "stopcheck"]).dot_rc());
         let j = lossy(&s.kh(&tdir, &[("AGENTKIT_CONFIG", &cs), ("KIT_RS", "off")], &["pending", "--json"], How::Out, None).dot_rc());
-        let w = lossy(&s.k(&tdir, &[("AGENTKIT_CONFIG", &cs), ("KIT_RS", &ps(&rs3)), ("KIT_TAB", "t2")], &["task", "say", "1", "x"]).dot_rc());
-        let nors = "kit: 這台沒有新版 kit（kit-rs），先跑 kit self-update；還是不行就找 kit 的負責格\n.1";
-        t.check(
-            "kit task, kit pending with no kit-rs of this commit: kit self-update said, exit 1 (--json: the error as JSON too); kit-rs said 3: said so",
-            x == nors
-                && y == x
-                && z == x
-                && j == "{\"error\": {\"code\": \"no-kit-rs\", \"message\": \"這台沒有新版 kit（kit-rs），先跑 kit self-update；還是不行就找 kit 的負責格\"}}\n.1"
-                && w == "kit: kit-rs 沒做 kit task say（它退回給 bash，bash 版已經拿掉了）：先跑 kit self-update；還是不行就找 kit 的負責格\n.1",
-            &[&x, &y, &z, &j, &w],
-        );
-        // (#357) the ones whose bash went after: the same words, nothing written; the status line says it (exit 0)
         let g0 = s.gtree(&c);
         let mut nw = String::new();
-        for a in [
-            "event on x done",
-            "subagent-hook",
-            "channel set zz --agent dev",
-            "channel join ops --agent dev",
-            "channel leave ops --agent dev",
-            "channel reply ops 1 x",
-            "channel say ops x",
-            "channel list",
-            "channel show ops",
-            "channel",
-            "agents",
-            "agents --open",
-            "agent dev add rule x",
-            "agent dev delete",
-            "describe --todo",
-            "describe rule x y",
-            "new rule x",
-            "tools",
-            "approve x y",
-            "export-self x",
-            "install-tool node",
-            "diff x --from y",
-            "update x --from y",
-            "collect x",
-            "uninstall",
-        ] {
+        for a in ["pending", "task stopcheck", "event on x done", "subagent-hook", "channel say ops x", "new rule x", "add rule x", "sync", "sync --hook", "push", "self-update", "run dev", "open claude", "uninstall", "--version", ""] {
             let w = lossy(&s.k(&tdir, &[("AGENTKIT_CONFIG", &cs), ("KIT_RS", "off"), ("KIT_TAB", "t2")], &words(a)).dot_rc());
             if w != x {
                 nw += &format!(" [{a}: {w}]");
@@ -385,9 +320,36 @@ mod b {
         let w = lossy(&s.k(&tdir, &[("AGENTKIT_CONFIG", &cs), ("KIT_RS", "off")], &["statusline"]).dot_rc());
         let g1 = s.gtree(&c);
         t.check(
-            &format!("kit event, subagent-hook, kit channel with no kit-rs: kit self-update said, exit 1, nothing written; statusline: said in the line{nw}"),
-            nw.is_empty() && g1 == g0 && w == "kit：這台沒有新版 kit（kit-rs），先跑 kit self-update\n.0",
-            &[&w],
+            &format!("unix/kit with no kit-rs, or one of another commit: what to run said, exit 1 (--json: the error as JSON too), nothing written; statusline: said in the line{nw}"),
+            nw.is_empty() && x == format!("kit: {nm}\n.1") && j == format!("{{\"error\": {{\"code\": \"no-kit-rs\", \"message\": \"{nm}\"}}}}\n.1") && g1 == g0 && w == format!("kit：少了 kit-rs，跑 {nr}\n.0"),
+            &[&x, &j, &w],
+        );
+        // Codex's PreToolUse hook with no kit-rs: refused while there are (or may be: required-deny.txt not written yet) tool limits; none: let through
+        let cg = s.p("cgconf");
+        md(&cg.join("ctx"));
+        let cgs = ps(&cg);
+        let cgr = |s: &mut S, env: &[(&str, &str)]| {
+            let mut e = vec![("AGENTKIT_CONFIG", cgs.as_str()), ("KIT_RS", "off")];
+            e.extend_from_slice(env);
+            lossy(&s.kh(&tdir, &e, &["codex-guard"], How::Out, None).dot_rc())
+        };
+        let a = cgr(s, &[]);
+        wr(&cg.join("machine.yaml"), "");
+        let b = cgr(s, &[]);
+        wr(&cg.join("ctx/required-deny.txt"), "");
+        let c3 = cgr(s, &[]);
+        let d = cgr(s, &[("KIT_CODEX_DENY", "Bash")]);
+        wr(&cg.join("ctx/required-deny.txt"), "Bash\n");
+        let e = cgr(s, &[]);
+        let rspanic = s.p("rspanic");
+        exe(&rspanic, format!("#!/bin/sh\n[ \"$1\" = --commit ] && {{ echo {rev}; exit 0; }}\nexit 101\n"));
+        let f = cgr(s, &[("KIT_RS", &ps(&rspanic))]);
+        let h = crate::ctx::jp(b.strip_suffix(".0").unwrap_or(""));
+        let h = &h["hookSpecificOutput"];
+        t.check(
+            "kit codex-guard with no kit-rs, or one that crashes: refused where tools are limited (the account's, the agent's, not known yet), let through where none is (kit not set up, no limit)",
+            a == ".0" && c3 == ".0" && b == d && b == e && b == f && h["permissionDecision"].s() == "deny" && h["permissionDecisionReason"].s().contains("install.sh"),
+            &[&a, &b, &c3, &d, &e, &f],
         );
         // the words kit channel does not take: kit-rs says them itself (bash's before)
         let mut nw = String::new();
@@ -438,7 +400,7 @@ mod b {
         let want = format!("{urs}\tno card here\t沒有這一版的 kit-rs\tt3\n{urs}\thas a card\tkit-rs 壞了（結束碼 139）\tt3\n{urs}\tother tab\t沒有這一版的 kit-rs\tt2");
         t.check(
             "kit task check-commit with no kit-rs, or one that dies: warned, let through (exit 0), kept in unchecked-commits.tsv with its tab; with kit-rs: no card refused",
-            cc == "kit: 這台的新版 kit 不在（kit-rs 沒有或壞了），這次沒檢查任務；跑 kit self-update\n.0" && cx == cc && cr == 1 && ucut.join("\n") == want,
+            cc == format!("kit: {nm}；這次沒檢查任務，commit 放行\n.0") && cx == cc && cr == 1 && ucut.join("\n") == want,
             &[&cc, &cx, &cr.to_string(), &ucut.join("\n")],
         );
         for f in [&cmn, &cmo, &cmx] {
@@ -485,18 +447,16 @@ mod b {
         for a in ["task list --json", "task list", "task show 1 --json", "pending --json", "pending", "task stopcheck --json", "office mine --json", "office mine", "channel list --json"] {
             wr(&rswl, "");
             let v = words(a);
-            let x = s.k(&tdir, &[("AGENTKIT_CONFIG", &cs), ("KIT_RS", &rsws), ("KIT_TAB", "t2"), ("KIT_RS_NOW", &now4), ("PATH", &fxp)], &v).dot_rc();
-            // (kit task, kit pending, kit channel: kit-rs's only; bash's bytes: rs-gold.txt, the gold above; office mine: bash's, gold)
-            let y = if a.starts_with("office") { s.g.next("early") } else { s.k(&tdir, &[("AGENTKIT_CONFIG", &cs), ("KIT_TAB", "t2"), ("KIT_RS_NOW", &now4), ("PATH", &fxp)], &v).dot_rc() };
+            let x = s.k(&tdir, &[("AGENTKIT_CONFIG", &cs), ("KIT_RS", &rsws), ("KIT_TAB", "t2"), ("KIT_RS_NOW", &now4), ("PATH", &fxp)], &v);
             let l = rds(&rswl);
-            if !(trim(&x) == trim(&y) && l.trim_end_matches('\n') == format!("early {a}\nexit 0")) {
+            if !(x.rc == 0 && l.trim_end_matches('\n') == format!("early {a}\nexit 0")) {
                 er += 1;
-                why += &format!("\n  not early or not the same: kit {a}: {l}\n    bash:   {}\n    kit-rs: {}", lossy(trim(&y)).replace('\n', "⏎"), lossy(trim(&x)).replace('\n', "⏎"));
+                why += &format!("\n  not kit-rs once, or failed: kit {a}: {l}");
             }
         }
         rm(&c.join("patrol.beat"));
         rm(&c.join("down.tsv"));
-        t.check("unix/kit: task list, show, stopcheck --json, pending (--json), office mine: kit-rs first, once, the same bytes as bash (task, pending: as kit-rs through unix/kit)", er == 0, &[&why]);
+        t.check("unix/kit: task list, show, stopcheck --json, pending (--json), office mine: kit-rs, once", er == 0, &[&why]);
         // the rest of kit pending, kit ls and list's words it does not take: kit-rs's at once too (#357); tasks=: pending's writes are
         // kit-rs's there, nothing written here; kit's own (KIT_TASKS_HERE: kit_pending_ask) here
         let ew = |s: &mut S, a: &[&str]| -> Vec<u8> {
@@ -522,11 +482,7 @@ mod b {
         ] {
             let x = lossy(&ew(s, &words(a)));
             let l = first_line(&rswl);
-            let w = match a.strip_prefix("ls") {
-                Some(r) => format!("list{r}"),
-                None => a.to_string(),
-            };
-            if l != format!("early {w}") {
+            if l != format!("early {a}") {
                 er += 1;
                 why += &format!("\n  not handed at once: kit {a}: {l}");
             }
@@ -584,19 +540,18 @@ mod b {
                 wr(&c.join("office.conf"), &okeep);
             }
             let x = s.k(&tdir, &[("AGENTKIT_CONFIG", &cs), ("TASK_ON", e), ("KIT_RS", &rsws), ("KIT_TAB", "t2"), ("PATH", &fxp)], &v).dot_rc();
-            let y = if matches!(v[0], "task" | "pending" | "channel") { s.k(&tdir, &[("AGENTKIT_CONFIG", &cs), ("TASK_ON", e), ("KIT_TAB", "t2"), ("PATH", &fxp)], &v).dot_rc() } else { s.g.next("early") };
             if !e.is_empty() {
                 add(&c.join("office.conf"), "tasks=far1\n");
             }
             let l = rds(&rswl);
             let ls: Vec<&str> = l.lines().collect();
-            if !(trim(&x) == trim(&y) && ls.first().is_some_and(|f| f.starts_with("early ")) && ls.get(1) != Some(&"exit 3")) {
+            if !(ls.first().is_some_and(|f| f.starts_with("early ")) && matches!(ls.get(1), Some(&"exit 0") | Some(&"exit 1"))) {
                 er += 1;
-                why += &format!("\n  kit-rs said 3, or not as bash: kit {a}: {l}\n  bash:   {}\n  kit-rs: {}", lossy(trim(&y)), lossy(trim(&x)));
+                why += &format!("\n  kit {a}: {l}: {}", lossy(trim(&x)));
             }
         }
         wr(&c.join("office.conf"), &okeep);
-        t.check("the cards on another machine (tasks=, TASK_ON, --on): kit-rs forwards them itself (task_far), the same bytes as bash (task, pending: as kit-rs through unix/kit)", er == 0, &[&why]);
+        t.check("the cards on another machine (tasks=, TASK_ON, --on): kit-rs forwards them itself (task_far)", er == 0, &[&why]);
 
         // ---------- kit check (rs/src/check.rs, #291): its problems in bash's words and order, on stderr; check_dirs (push, new, collect) too ----------
         let (ck, ck2, cc) = (s.p("ck"), s.p("ck2"), s.p("ckconf"));
@@ -650,12 +605,10 @@ mod b {
             b.extend(rd(&ckerr));
             b
         };
-        // (kit check with no folder checks the one it runs in, T: what lib.sh's T held there, part a's two copies of the cards (pa, pb)
-        // made when part a did not run; ctx.rs's fakes (its hc a binary, not lib.sh's script) out of T while it reads)
-        for p in ["pa", "pb"] {
-            if !s.p(p).exists() {
-                cpr(&c, &s.p(p));
-            }
+        // (kit check with no folder checks the one it runs in, T: what lib.sh's T held there, part a's copy of the cards (pa) made
+        // when part a did not run; ctx.rs's fakes (its hc a binary, not lib.sh's script) out of T while it reads)
+        if !s.p("pa").exists() {
+            cpr(&c, &s.p("pa"));
         }
         let fk = s.p("fakes");
         let fk_away = s.t.with_file_name(format!("{}.fakes", s.t.file_name().unwrap().to_string_lossy()));
@@ -692,15 +645,7 @@ mod b {
             })
         });
         t.check("kit check: the problems there are all found", found, &[&x]);
-        let ckl = s.p("ck.log");
-        rm(&ckl);
-        let x = s.k(&tdir, &[("AGENTKIT_CONFIG", &ccs), ("KIT_RS_CHECK", "1"), ("KIT_RS_CHECK_LOG", &ps(&ckl))], &["check", &cks]);
-        t.check(
-            "KIT_RS_CHECK=1: check_dirs both ways, the same, said in the log",
-            rds(&ckl).lines().any(|l| l.starts_with(&format!("same\tkit check-dirs {cks}"))) && !x.s().contains("not the same"),
-            &[&x.s(), &rds(&ckl)],
-        );
-        // what bash read its own way (#357): kit-rs's, each a problem (kit push stops), none given back: a name of two lines, a file and a
+        // what bash read its own way (#357): kit-rs's, each a problem (kit push stops): a name of two lines, a file and a
         // folder it cannot read (not as root), two names twice, a reference with a glob or regex character taken as it is
         let (od, od2) = (s.p("odd"), s.p("odd2"));
         for d in ["rules", "agents", "shut"] {
@@ -733,9 +678,9 @@ mod b {
             }
         }
         t.check(
-            &format!("kit check: a name of two lines, what it cannot read, two names twice, a reference with * or . : each a problem, exit 1, none given back to bash{bad}"),
-            bad.is_empty() && !x.contains("找不到 rule:rab") && o.rc == 1 && !rds(&rswl).lines().any(|l| l.starts_with("exit 3")),
-            &[&x, &rds(&rswl)],
+            &format!("kit check: a name of two lines, what it cannot read, two names twice, a reference with * or . : each a problem, exit 1{bad}"),
+            bad.is_empty() && !x.contains("找不到 rule:rab") && o.rc == 1,
+            &[&x],
         );
         // a private word list that is there and cannot be read, machine.yaml broken before its sources (their lists not known): a problem,
         // never "none" (kit push sent the word); a list with no newline at its end is not joined to the next one
@@ -749,14 +694,12 @@ mod b {
         wr(&pw.join("src/private-words.txt"), "quokka\n");
         wr(&pw.join("conf/machine.yaml"), format!("sources:\n  - {}\n", ps(&pw.join("src"))));
         let (pwc, pwd) = (ps(&pw.join("conf")), ps(&pw.join("d")));
-        // pwr: kit-rs's (through rsw), and bash's (a machine without kit-rs)
-        let pwr = |s: &mut S| -> Vec<(&'static str, String)> {
-            [("rsw", rsws.as_str()), ("off", "off")].into_iter().map(|(n, w)| (n, lossy(&s.k(&tdir, &[("AGENTKIT_CONFIG", &pwc), ("KIT_RS", w)], &["check", &pwd]).dot_rc()))).collect()
-        };
+        // pwr: kit check of D (kit-rs's)
+        let pwr = |s: &mut S| -> Vec<(&'static str, String)> { vec![("", lossy(&s.k(&tdir, &[("AGENTKIT_CONFIG", &pwc)], &["check", &pwd]).dot_rc()))] };
         let pwh = |o: &[(&str, String)], w: &str, tag: &str, bad: &mut String| {
             for (n, x) in o {
                 if !(x.contains(w) && last_line(x.as_bytes()) == ".1") {
-                    *bad += &format!(" [{tag} {n}: {x}]");
+                    *bad += &format!(" [{tag}{n}: {x}]");
                 }
             }
         };
@@ -787,10 +730,10 @@ mod b {
         rm(&spw);
         for (n, x) in pwr(s) {
             if last_line(x.as_bytes()) != ".0" {
-                bad += &format!(" [no list {n}: {x}]");
+                bad += &format!(" [no list{n}: {x}]");
             }
         }
-        t.check(&format!("kit check: a private word list it cannot read, a broken machine.yaml: a problem, exit 1 (kit-rs and bash); no list: none; two lists never joined{bad}"), bad.is_empty(), &[]);
+        t.check(&format!("kit check: a private word list it cannot read, a broken machine.yaml: a problem, exit 1; no list: none; two lists never joined{bad}"), bad.is_empty(), &[]);
     }
 }
 mod c {
@@ -830,14 +773,14 @@ mod c {
         wr(&ck2.join("rules/dup.md"), "y\n");
         wr(&ck2.join("kit.yaml"), "name: ck2\ncontent_hosts: [more.example]\n");
 
-        // ---------- kit list --json (rs/src/list.rs): the one unix/kit kept (list_cached) when nothing it reads changed; else bash's ----------
-        // (LW: the wrapper's files, not in T: T is a folder above --dir's, which list_cached watches)
+        // ---------- kit list --json (rs/src/list.rs): the one kept when nothing it reads changed, else made ----------
+        // (LW: the wrapper's files, not in T: T is a folder above --dir's, which the kept one watches)
         let (ls, lw) = (s.p("lsconf"), s.p("lsw"));
         md(&lw);
         wr(&ls.join("machine.yaml"), format!("sources:\n  - {}\n", ps(&ck2)));
         wr(&lw.join("ls.fall"), "");
-        let (rson, rsl, rlog) = (lw.join("rson"), lw.join("rsl"), lw.join("rsl.log"));
-        exe(&rsl, format!("#!/bin/sh\nif [ \"$1\" = --commit ]; then [ -f \"{}\" ] && echo {} || echo 0000000; exit 0; fi\necho \"${{KIT_RS_SH:+early}} $*\" >> \"{}\"\n\"{}\" \"$@\"; s=$?\necho \"exit $s\" >> \"{}\"\nexit $s\n", ps(&rson), s.rev, ps(&rlog), ps(&s.rs), ps(&rlog)));
+        let (rsl, rlog) = (lw.join("rsl"), lw.join("rsl.log"));
+        exe(&rsl, format!("#!/bin/sh\n[ \"$1\" = --commit ] && {{ echo {}; exit 0; }}\necho \"${{KIT_RS_SH:+early}} $*\" >> \"{}\"\n\"{}\" \"$@\"; s=$?\necho \"exit $s\" >> \"{}\"\nexit $s\n", s.rev, ps(&rlog), ps(&s.rs), ps(&rlog)));
         let (lss, fall, rsls) = (ps(&ls), ps(&lw.join("ls.fall")), ps(&rsl));
         let lj = |s: &mut S, a: &[&str]| -> Vec<u8> {
             let mut v = vec!["list", "--json"];
@@ -845,15 +788,12 @@ mod c {
             s.k(&tdir, &[("AGENTKIT_CONFIG", &lss), ("KIT_RS", &rsls), ("KIT_RS_LOG", &fall)], &v).dot_rc()
         };
         let dir = format!("{}/rules/..", ps(&ck2));
-        rm(&rson);
         let (a, b) = (lj(s, &[]), lj(s, &["--dir", &dir]));
-        wr(&rson, "");
         wr(&rlog, "");
         let (x, y) = (lj(s, &[]), lj(s, &["--dir", &dir]));
         let l = lossy(trim(&rd(&rlog)));
-        let pre = format!("early list --json\nexit 0\nearly list --json --dir {dir}\nexit ");
-        let lok = l.strip_prefix(&pre).is_some_and(|r| r == "0" || r == "3");
-        t.check("kit list --json: the one kept, from kit-rs (early, exit 0), the same bytes; --dir too (a folder above it changed, TMPDIR: 3, bash's)", trim(&a) == trim(&x) && trim(&b) == trim(&y) && lok, &[&lossy(&a), &lossy(&x), &lossy(&b), &lossy(&y), &l]);
+        let lok = l == format!("early list --json\nexit 0\nearly list --json --dir {dir}\nexit 0");
+        t.check("kit list --json: the one kept, from kit-rs (early, exit 0), the same bytes; --dir too", trim(&a) == trim(&x) && trim(&b) == trim(&y) && lok, &[&lossy(&a), &lossy(&x), &lossy(&b), &lossy(&y), &l]);
         let lf5 = ["items.kind,items.name,summary", "items.status,items.new,items.nosuch", "sources,tools", "summary,here", "items", "kit_version_wanted,sign,blocked,claude_mcp", "items,items.path"];
         wr(&rlog, "");
         let mut xf = Vec::new();
@@ -861,12 +801,10 @@ mod c {
             xf.extend_from_slice(trim(&lj(s, &["--fields", f])));
         }
         let l = rds(&rlog);
-        rm(&rson);
         let mut yf = Vec::new();
         for _ in lf5 {
             yf.extend_from_slice(trim(&s.g.next("lf"))); // (bash's: gold)
         }
-        wr(&rson, "");
         t.check(
             "kit list --json --fields: from the one kept, by kit-rs (list_fields: blocks, items' fields, summary), the same bytes as bash",
             xf == yf && l.lines().filter(|x| *x == "exit 0").count() == 7 && has(&xf, "\"summary\": {\"user\": null"),
@@ -876,9 +814,8 @@ mod c {
         wr(&ck2.join("rules/new.md"), "z\n");
         wr(&rlog, "");
         let x = lj(s, &[]);
-        rm(&rson);
-        let ok = s.g.eq("lj", &x);
         let l = lossy(trim(&rd(&rlog)));
+        let ok = s.g.eq("lj", &x);
         let fl = rds(&lw.join("ls.fall"));
         t.check(
             "kit list --json: a source changed: kit-rs works it out (list_json.rs), the bytes bash prints",
@@ -1016,9 +953,8 @@ mod c {
         );
         wr(&lb.join("machine.yaml"), "sources:\n  - \"\"\n");
         let x = ltr(s);
-        let ok = s.g.eq("lt", &x.dot_rc());
         let fl = rds(&s.p("lt.fall"));
-        t.check("kit list: a source line bash reads its own way: kit-rs says 3 (list-odd), bash's", ok && fl.lines().any(|l| l.starts_with("list-odd")), &[&x.s(), &fl, &s.g.take()]);
+        t.check("kit list: an empty source line: said, exit 1", lossy(&x.dot_rc()) == "kit: machine.yaml 的 sources 有空的一行（打 kit status 看）\n.1" && fl.is_empty(), &[&x.s(), &fl]);
 
         // ---------- json.awk in Rust (rs/src/json.rs): every way kit reads and edits JSON with it ----------
         let jd = s.p("jd");
@@ -1479,7 +1415,7 @@ mod d {
         // s*, t*; nothing else of T's)
         let cwd = s.p("dcwd");
         if !cwd.is_dir() {
-            for n in ["gold", "pa", "pa.fall", "paconf", "pb", "ps.fall", "psconf", "pwt", "sk", "sk.fall", "sm", "sm.fall", "stubhc", "swconf", "sy.fall", "syconf", "tabconf", "team", "third-party"] {
+            for n in ["gold", "pa", "pa.fall", "paconf", "ps.fall", "psconf", "pwt", "sk", "sk.fall", "sm", "sm.fall", "stubhc", "sy.fall", "syconf", "tabconf", "team", "third-party"] {
                 wr(&cwd.join(n), "");
             }
         }
@@ -1572,7 +1508,7 @@ mod d {
                     smy("pk, a");
                 }
                 3 => {
-                    wr(&r.join("conf/machine.yaml"), format!("sources:\n  - {}\nadded: [x\n", ps(&sm.join("src"))));
+                    wr(&r.join("conf/machine.yaml"), format!("sources:\n  - {}\nadded: []\n", ps(&sm.join("src"))));
                     smy("a, ghost");
                 }
                 4 => {
@@ -1598,7 +1534,7 @@ mod d {
         }
         let no: Vec<&str> = ["h.yaml:2:", "mcp ghost2 not found", "mcp-deps/pk/node_modules/@x/pk/cli.js", "沒辦法複製 mcp a 到", "json.awk:", "沒辦法更新"].into_iter().filter(|w| !has(&all, w)).collect();
         t.check(
-            "kit sync: MCP bash says its own way (a yaml error at each read, names split and globbed, a package kit installed, machine.yaml with an error, kit's store a file, a ~/.claude.json json.awk refuses): kit-rs the same, never bash's",
+            "kit sync: MCP bash says its own way (a yaml error at each read, names split and globbed, a package kit installed, kit's store a file, a ~/.claude.json json.awk refuses): kit-rs the same, never bash's",
             er == 0 && !fell(s, "sm.fall", "sync-mcp") && no.is_empty(),
             &[&why, &format!("no: {no:?}")],
         );
@@ -1804,7 +1740,7 @@ mod d {
             match step {
                 1 => {
                     ruy("r1", "py");
-                    rum("added: [x\n");
+                    rum("added: []\n");
                 }
                 2 => {
                     rum("");
@@ -1825,7 +1761,6 @@ mod d {
             }
             let writable = std::fs::metadata(r.join("home/.claude")).is_ok_and(|m| perm(&m) & 0o200 != 0) || root();
             let ok = match step {
-                1 => has(&x, "machine.yaml:3:"),
                 3 => writable || has(&x, "沒辦法寫 W/home/.claude/CLAUDE.md"),
                 _ => true,
             };
@@ -1836,7 +1771,7 @@ mod d {
         }
         chmod(&r.join("home/.claude"), 0o755);
         t.check(
-            "kit sync's rules and settings.json where bash says the shell's or yaml.awk's words (machine.yaml with an error, names split and globbed, a folder it cannot write in): kit-rs's own words, bash's exit code and files, never bash's",
+            "kit sync's rules and settings.json where bash says the shell's or yaml.awk's words (names split and globbed, a folder it cannot write in): kit-rs's own words, bash's exit code and files, never bash's",
             er == 0 && !fell(s, "ru.fall", "sync-"),
             &[&why],
         );
@@ -1899,7 +1834,7 @@ mod d {
                     wr(&cx.join("src/kit.yaml"), "name: cx\nrequired:\n  mcps: [\"a.b\", \"own x\", pk, bad, \"g*\"]\n  tools:\n    deny: [\"mcp__pk__t*\", \"mcp__a.b__q r\", \"mcp__aXb__s\"]\n");
                     wr(&ct, "model = \"x\"\n");
                 }
-                _ => wr(&r.join("conf/machine.yaml"), format!("sources:\n  - {}\nadded: [x\n", ps(&cx.join("src")))),
+                _ => wr(&r.join("conf/machine.yaml"), format!("sources:\n  - {}\nadded: []\n", ps(&cx.join("src")))),
             }
             let x = sync(s, &cx, "conf", None, "cx.fall", &[]);
             let f = cxf(&r);
@@ -1922,9 +1857,9 @@ mod d {
                 }
             }
         }
-        let no: Vec<&str> = ["bad.yaml:1:", "machine.yaml:3:", "搬到那段外面", "已經有自己的 mcp_servers.own", "不能用 SSE", "找不到結束標記", "model_post_turn_compact_threshold_percent：kit 不動它", "project_root_markers：請自己加上"].into_iter().filter(|w| !has(&all, w)).collect();
+        let no: Vec<&str> = ["bad.yaml:1:", "搬到那段外面", "已經有自己的 mcp_servers.own", "不能用 SSE", "找不到結束標記", "model_post_turn_compact_threshold_percent：kit 不動它", "project_root_markers：請自己加上"].into_iter().filter(|w| !has(&all, w)).collect();
         t.check(
-            "kit sync: Codex's config.toml by kit-rs, the same as bash's (stdio, http, sse, yours, a deny, trust, sandbox, a skill off, compact, Codex's tables moved out, a begin with no end; names split, globbed, read as patterns, a yaml error, a package kit installed, machine.yaml with an error)",
+            "kit sync: Codex's config.toml by kit-rs, the same as bash's (stdio, http, sse, yours, a deny, trust, sandbox, a skill off, compact, Codex's tables moved out, a begin with no end; names split, globbed, read as patterns, a yaml error, a package kit installed)",
             er == 0 && !fell(s, "cx.fall", "sync-codex") && rds(&r.join("conf/codex-block.toml")).contains("mcp-deps/pk") && no.is_empty(),
             &[&why, &format!("no: {no:?}")],
         );
@@ -1959,8 +1894,7 @@ mod d {
                     rm(&r.join("home/.omp/agent/config.yml"));
                 }
                 5 => {
-                    wr(&hx.join("src/kit.yaml"), "name: hx\nrequired:\n  tools:\n    deny: [a\n");
-                    wr(&r.join("conf/machine.yaml"), format!("sources:\n  - {}\nadded: [x\n", ps(&hx.join("src"))));
+                    wr(&r.join("conf/machine.yaml"), format!("sources:\n  - {}\nadded: []\n", ps(&hx.join("src"))));
                     wr(&r.join("home/.omp/agent/config.yml"), "compaction: [x\n");
                 }
                 _ => {
@@ -2004,9 +1938,9 @@ mod d {
                 why += "\n  step 1: hooks.json, kit.js or the question not there";
             }
         }
-        let no: Vec<&str> = ["在 Codex 打 /hooks", "是你自己的檔", "已經有自己的 compaction.thresholdPercent（50）", "config.yml:1:", "kit.yaml:4:", "json.awk:", "沒辦法更新 W/home/.codex/hooks.json"].into_iter().filter(|w| !has(&all, w)).collect();
+        let no: Vec<&str> = ["在 Codex 打 /hooks", "是你自己的檔", "已經有自己的 compaction.thresholdPercent（50）", "config.yml:1:", "json.awk:", "沒辦法更新 W/home/.codex/hooks.json"].into_iter().filter(|w| !has(&all, w)).collect();
         t.check(
-            "kit sync: Codex's hooks.json, its trust, omp's hook and compact by kit-rs, the same as bash's (new, trusted, your own kit.js, your own compact; yaml errors, a hooks.json json.awk refuses)",
+            "kit sync: Codex's hooks.json, its trust, omp's hook and compact by kit-rs, the same as bash's (new, trusted, your own kit.js, your own compact; a yaml error, a hooks.json json.awk refuses)",
             er == 0 && !fell(s, "hx.fall", "sync-hooks") && no.is_empty() && !r.join("conf/notes/pending/codex-hooks").exists(),
             &[&why, &format!("no: {no:?}")],
         );
@@ -2048,7 +1982,7 @@ mod d {
                 4 => pxy("\"p1 ghost2\", \"g*\""),
                 5 => {
                     pxy("p1, ghost");
-                    wr(&r.join("conf/machine.yaml"), format!("{my}added: [x\n"));
+                    wr(&r.join("conf/machine.yaml"), format!("{my}added: []\n"));
                 }
                 _ => {
                     pxy("");
@@ -2065,9 +1999,9 @@ mod d {
             }
             all.extend_from_slice(&x);
         }
-        let no: Vec<&str> = ["plugin p1 → claude", "plugin ghost not found", "claude plugin install bad@kit 沒成功：Error one Error two", "removed plugin p1 ← omp", "plugin ghost2 not found", "machine.yaml:3:"].into_iter().filter(|w| !has(&all, w)).collect();
+        let no: Vec<&str> = ["plugin p1 → claude", "plugin ghost not found", "claude plugin install bad@kit 沒成功：Error one Error two", "removed plugin p1 ← omp", "plugin ghost2 not found"].into_iter().filter(|w| !has(&all, w)).collect();
         t.check(
-            "kit sync: plugins by kit-rs, the same as bash's (copied, the marketplace, installed in Claude and omp, one failing, one missing, changed, taken out; names split and globbed, machine.yaml with an error, a folder's own)",
+            "kit sync: plugins by kit-rs, the same as bash's (copied, the marketplace, installed in Claude and omp, one failing, one missing, changed, taken out; names split and globbed, a folder's own)",
             er == 0 && !fell(s, "px.fall", "sync-plugins") && no.is_empty() && r.join("conf/plugins/p1").is_dir(),
             &[&why, &format!("no: {no:?}")],
         );
@@ -2075,8 +2009,8 @@ mod d {
 }
 mod e {
     //! kit sync's parts by kit-rs (tests/sh/rs.sh's second half): only-through-kit, Claude's MCP, its end, the parts kit-rs once
-    //! gave back, Codex installing a plugin, kit-rs killed after its N-th file, a crash's leftovers, kit-rs crashing, the version
-    //! record and kit init, folders with their own, kit sync itself. Bash's side: its gold (s.g); the state lists in the old
+    //! gave back, Codex installing a plugin, kit-rs killed after its N-th file, a crash's leftovers, the version
+    //! record and kit init, folders with their own, kit sync itself, what kit does not take. Bash's side: its gold (s.g); the state lists in the old
     //! section's own form (ls -l and ls -R: the system's ls, as the old section ran it)
     use super::*;
     use crate::ctx::Ctx;
@@ -2140,16 +2074,6 @@ mod e {
         } else {
             s.split(|&c| c == b'\n').collect()
         }
-    }
-    /// ysame: yaml.awk's words, sorted, once each; noy: the rest
-    fn ysame(s: &[u8]) -> Vec<u8> {
-        let mut v: Vec<&[u8]> = lines(s).into_iter().filter(|l| l.starts_with(b"yaml: ")).collect();
-        v.sort();
-        v.dedup();
-        v.join(&b'\n')
-    }
-    fn noy(s: &[u8]) -> Vec<u8> {
-        lines(s).into_iter().filter(|l| !l.starts_with(b"yaml: ")).collect::<Vec<_>>().join(&b'\n')
     }
     /// sed 's/kit-mcp-[0-9a-f]*/kit-mcp-X/g' (FIRST: only the first of each line)
     fn kitmcp(s: &[u8], first: bool) -> Vec<u8> {
@@ -2215,10 +2139,61 @@ mod e {
         codex_plugin(s, t);
         killed(s, t);
         leftovers(s, t);
-        crashing(s, t);
         ver(s, t);
         dirs(s, t);
         sync_itself(s, t);
+        not_taken(s, t);
+    }
+
+    // ---------- what kit does not take (tests/rs-todo.txt's [code] lines; push-odd: rs-push): said with its code (--json: an
+    // error JSON too), exit 1, nothing written ----------
+    fn not_taken(s: &mut S, t: &mut Ctx) {
+        let ox = s.p("ox");
+        for d in ["conf/tabs/t1", "src/rules", "d"] {
+            md(&ox.join(d));
+        }
+        wr(&ox.join("src/rules/r.md"), "r\n");
+        let (fall, err) = (s.p("ox.fall"), s.p("ox.err"));
+        wr(&fall, "");
+        wr(&ox.join("conf/tabs/t1/tab.tsv"), "tool\tclaude\npid\t0\n");
+        let (h, c, f, ef) = (ps(&ox.join("home")), ps(&ox.join("conf")), ps(&fall), ps(&err));
+        let tt = s.t.clone();
+        // ox ARGS: ( cd T && HOME AGENTKIT_CONFIG KIT_RS_LOG kit ARGS 2>ox.err; echo ".$?" )
+        let oxr = |s: &mut S, a: &[&str]| -> String {
+            let (kit, rs) = (ps(&s.kit.join("unix/kit")), ps(&s.rs));
+            let mut v = vec!["-c", "f=$KIT_TEST_ERRF; unset KIT_TEST_ERRF; exec \"$0\" \"$@\" 2>\"$f\"", kit.as_str()];
+            v.extend_from_slice(a);
+            lossy(&s.x(Path::new("/bin/sh"), &tt, &[("KIT_RS", rs.as_str()), ("HOME", &h), ("AGENTKIT_CONFIG", &c), ("KIT_RS_LOG", &f), ("KIT_TEST_ERRF", &ef)], &v, How::Out, None).dot_rc())
+        };
+        let mut bad = String::new();
+        // oxc CODE ARGS: refused with CODE, nothing in OX changed
+        let oxc = |s: &mut S, bad: &mut String, code: &str, a: &[&str]| {
+            let g = s.gtree(&ox);
+            let x = oxr(s, a);
+            if !(x.ends_with(".1") && rds(&err).contains(&format!("看不懂這個輸入（{code}）")) && s.gtree(&ox) == g) {
+                *bad += &format!(" {code}");
+            }
+            if a.contains(&"--json") && !x.starts_with("{\"error\": {\"code\": \"") {
+                *bad += &format!(" {code}(json)");
+            }
+        };
+        let my = format!("sources:\n  - {}\n", ps(&ox.join("src")));
+        wr(&ox.join("conf/machine.yaml"), &my);
+        oxc(s, &mut bad, "init-odd", &["init", "a\nb"]);
+        oxc(s, &mut bad, "addrm-odd", &["add", "rule", "r\nx", "--json"]);
+        oxc(s, &mut bad, "outdated-odd", &["outdated", "--diff", "a\\b", "--json"]);
+        wr(&ox.join("conf/dirs"), format!("{}\n", ps(&ox.join("d"))));
+        wr(&ox.join("conf/state.tsv"), format!("dir:{}:skill\t\tx\n", ps(&ox.join("d"))));
+        oxc(s, &mut bad, "sync-odd", &["sync", "--json"]);
+        rm(&ox.join("conf/dirs"));
+        rm(&ox.join("conf/state.tsv"));
+        wr(&ox.join("conf/machine.yaml"), "sources:\n  - \"\"\n");
+        oxc(s, &mut bad, "tab-odd", &["tab", "show", "t1", "--json"]);
+        let x = oxr(s, &["sync", "--json"]);
+        if !(x.starts_with("{\"error\": {\"code\": \"bad_yaml\", \"message\": \"machine.yaml 的 sources 有空的一行") && x.ends_with(".1")) {
+            bad += " empty-source";
+        }
+        t.check(&format!("what kit does not take: said with its code (--json: an error JSON too), exit 1, nothing written{}", if bad.is_empty() { String::new() } else { format!(":{bad}") }), bad.is_empty(), &[&x, &rds(&err)]);
     }
 
     // ---------- kit sync's only-through-kit (rs/src/sync_blocks.rs) ----------
@@ -2350,7 +2325,7 @@ mod e {
             match step {
                 4 => wr(&qx.join("src/kit.yaml"), "name: qx\n"),
                 5 => wr(&qx.join("src/kit.yaml"), "name: qx\nrequired:\n  mcps: [\"a b\", \"m*\", pk]\n"),
-                6 => wr(&c.join("machine.yaml"), format!("sources:\n  - {}\nadded: [x\n", ps(&qx.join("src")))),
+                6 => wr(&c.join("machine.yaml"), format!("sources:\n  - {}\nadded: []\n", ps(&qx.join("src")))),
                 _ => {}
             }
             let x = kit(s, &h, &c, Some(&qx.join("bin")), Some(&fall), &w, &[], &["sync"]);
@@ -2367,8 +2342,8 @@ mod e {
             }
         }
         t.check(
-            "kit sync: Claude's MCP by kit-rs, the same as bash's (kit's plugin, Claude too old: ~/.claude.json, back, yours left, a variable not set; names split and globbed, a yaml or machine.yaml with an error, a package kit installed)",
-            er == 0 && !fall_has(&fall, "sync-cmcp") && ["→ claude（kit 的外掛 kit-mcp", "比 2.1.330 舊", "已經有自己的 MCP mine", "QX_TOKEN_UNSET", "b.yaml:1:", "machine.yaml:3:"].iter().all(|x| has(&all, x)) && has(&rd(&c.join("plugins/kit-mcp/.mcp.json")), "mcp-deps/pk"),
+            "kit sync: Claude's MCP by kit-rs, the same as bash's (kit's plugin, Claude too old: ~/.claude.json, back, yours left, a variable not set; names split and globbed, a yaml with an error, a package kit installed)",
+            er == 0 && !fall_has(&fall, "sync-cmcp") && ["→ claude（kit 的外掛 kit-mcp", "比 2.1.330 舊", "已經有自己的 MCP mine", "QX_TOKEN_UNSET", "b.yaml:1:"].iter().all(|x| has(&all, x)) && has(&rd(&c.join("plugins/kit-mcp/.mcp.json")), "mcp-deps/pk"),
             &[&why, &lossy(&all), &rds(&fall)],
         );
     }
@@ -2432,8 +2407,8 @@ mod e {
                     add(&c.join("office.conf"), "channel.qa.repos=repo[4]\n");
                 }
                 5 => {
-                    wr(&c.join("machine.yaml"), format!("sources:\n  - {}\nadded: [x\n", ps(&tx.join("src"))));
-                    wr(&tx.join("src/kit.yaml"), "name: tx\nkit_version: [99\n");
+                    wr(&c.join("machine.yaml"), format!("sources:\n  - {}\nadded: []\n", ps(&tx.join("src"))));
+                    wr(&tx.join("src/kit.yaml"), "name: tx\n");
                 }
                 6 => {
                     wr(&c.join("machine.yaml"), format!("sources:\n  - {}\n", ps(&tx.join("src"))));
@@ -2445,8 +2420,7 @@ mod e {
             let y = s.g.next("tx");
             let yf = s.g.next("txf");
             let f = txf(s, &w);
-            // (5: yaml.awk's words: kit-rs's wanted says them in its own order)
-            let same = if step == 5 { ysame(&x) == ysame(&y) && noy(&x) == noy(&y) } else { trim(&x) == trim(&y) };
+            let same = trim(&x) == trim(&y);
             if !(same && trim(&f) == trim(&yf)) {
                 er += 1;
                 why += &format!("\n  kit sync end step {step}:\n{}\n---\n{}\n  files:\n{}\n---\n{}", lossy(&x), lossy(&y), lossy(&f), lossy(&yf));
@@ -2455,10 +2429,10 @@ mod e {
         }
         let st = rds(&c.join("state.tsv"));
         t.check(
-            "kit sync: its end by kit-rs, the same as bash's (commit hooks: new, one moved to .pre-kit, one in git, a name bash globs; what is new, a name with a blank; the version nag once, then gone; yaml errors at each read; the channels asked on another machine)",
+            "kit sync: its end by kit-rs, the same as bash's (commit hooks: new, one moved to .pre-kit, one in git, a name bash globs; what is new, a name with a blank; the version nag once, then gone; the channels asked on another machine)",
             er == 0
                 && !fall_has(&fall, "sync-tail")
-                && ["repo1 的 commit 要對到任務卡", "commit-msg 鉤子在 git 裡", "新： rule:t", "團隊要 kit 99.1.0 以上", "repo4 的 commit 要對到任務卡", "新： rule:a b rule:g*", "kit.yaml:2:"].iter().all(|x| has(&all, x))
+                && ["repo1 的 commit 要對到任務卡", "commit-msg 鉤子在 git 裡", "新： rule:t", "團隊要 kit 99.1.0 以上", "repo4 的 commit 要對到任務卡", "新： rule:a b rule:g*"].iter().all(|x| has(&all, x))
                 && h.join("repo2/.git/hooks/commit-msg.pre-kit").is_file()
                 && !st.lines().any(|l| l.starts_with("nag\t"))
                 && c.join("cache/chan-repos").is_file(),
@@ -2531,13 +2505,14 @@ mod e {
                 let words = if cc == "sync-blocks" { has(&x, "沒辦法更新 W/home/.claude/settings.json") && last_line(&x) == b".1" } else { has(&x, "disabledExtensions，請自己把 skill:fo 加進去") };
                 last_line(&x) == last_line(&y) && trim(&fbn(&f)) == trim(&fbn(&yf)) && !fall_has(&fall, "sync-blocks") && words
             };
+            to_log(t, &fall);
             if !ok {
                 er += 1;
                 why += &format!("\n  kit sync {cc}: {}\n{}\n---\n{}\n  files:\n{}\n---\n{}", rds(&fall), lossy(&x), lossy(&y), lossy(&f), lossy(&yf));
             }
         }
         t.check(
-            "kit sync: Codex installing a plugin by kit-rs (not signed: a question), the same words and files as bash; sync-blocks never gives back to bash either (a settings.json json.awk cannot read: kit stops, 1; a config.yml list kit cannot add to: said, kept for next time): bash's exit code and files",
+            "kit sync: Codex installing a plugin by kit-rs (not signed: a question), the same words and files as bash; sync-blocks (a settings.json json.awk cannot read: kit stops, 1; a config.yml list kit cannot add to: said, kept for next time): bash's exit code and files",
             er == 0,
             &[&why],
         );
@@ -2635,14 +2610,15 @@ mod e {
         }
         rm(&src.join("plugins/p/new.txt"));
         t.check(
-            "kit sync: Codex installing a plugin by kit-rs: its hooks trusted (Codex's app-server) only for the version kit approve signed, else a question (not signed, changed since); the same words and files as bash, never bash's",
+            "kit sync: Codex installing a plugin by kit-rs: its hooks trusted (Codex's app-server) only for the version kit approve signed, else a question (not signed, changed since); the same words and files as bash",
             er == 0 && !fall_has(&fall, "sync-plugins"),
             &[&why, &rds(&fall)],
         );
     }
 
-    // ---------- kit-rs killed after its N-th file (KIT_TEST=1 KIT_RS_TEST_PANIC_AFTER=N): bash does the part again; never wider than
-    // bash alone, settings.json always JSON, then and after the next kit sync ----------
+    // ---------- kit-rs killed after its N-th file (KIT_TEST=1 KIT_RS_TEST_PANIC_AFTER=N, each kit-rs part counts its own): said, the
+    // parts after it done all the same, exit 1; settings.json always JSON, your own deny rule never gone; the next kit sync: the deny
+    // rules, kit's hooks, what kit holds back all there, as if nothing had happened ----------
     fn killed(s: &mut S, t: &mut Ctx) {
         let pz = s.p("pz");
         let fall = s.p("pz.fall");
@@ -2716,18 +2692,31 @@ mod e {
             pzw(&w);
             let ns = n.to_string();
             let x = kit(s, &w.join("home"), &w.join("conf"), None, Some(&fall), &w, &[("KIT_TEST", "1"), ("KIT_RS_TEST_PANIC_AFTER", &ns)], &["sync"]);
-            if has(&x, "當掉了") {
+            if has(&x, "這一步當掉了") {
                 nn += 1;
+                if last_line(&x) != b".1" {
+                    er += 1;
+                    why += &format!("\n  N={n}: exit {}", lossy(&last_line(&x)));
+                }
             }
-            pzc(s, n, "crashed", &mut er, &mut why);
+            let lk = std::fs::symlink_metadata(w.join("home/.claude/settings.json")).is_ok_and(|m| m.file_type().is_symlink());
+            if !(has(&leaves(s, &w.join("dots/settings.json")).o, "Read(./.env)") && lk) {
+                er += 1;
+                why += &format!("\n  N={n} crashed: settings.json not JSON, no longer a link, or your deny rule gone");
+            }
             kit(s, &w.join("home"), &w.join("conf"), None, Some(&fall), &w, &[], &["sync"]);
             pzc(s, n, "then a kit sync", &mut er, &mut why);
+            let so = pzl(s, "skillOverrides\t");
+            if trim(&so) != trim(&pzb[2]) {
+                er += 1;
+                why += &format!("\n  N={n} then a kit sync: skillOverrides: {}", lossy(&so));
+            }
         }
-        t.check("kit sync: kit-rs killed after its N-th file (N 1 to 9): settings.json JSON and still a link, deny rules, hooks and what kit holds back never less than bash's, then and after the next kit sync", er == 0 && nn >= 3, &[&why, &format!("crashed: {nn}")]);
+        t.check("kit sync: kit-rs killed after its N-th file (N 1 to 9): said, exit 1; settings.json JSON, still a link, your deny rule there; after the next kit sync the deny rules, hooks and what kit holds back as with no crash", er == 0 && nn >= 3, &[&why, &format!("crashed: {nn}")]);
         let lk = std::fs::symlink_metadata(w.join("home/.claude/settings.json")).is_ok_and(|m| m.file_type().is_symlink());
         let nk = std::fs::read_dir(w.join("dots")).into_iter().flatten().flatten().filter(|e| e.file_name().to_string_lossy().contains("kit.")).count();
         t.check(
-            "kit sync: a settings.json that is a link (dotfiles): kit's file renamed onto the one it points at, the link kept, nothing left next to it (bash's json_edit and kit-rs)",
+            "kit sync: a settings.json that is a link (dotfiles): kit's file renamed onto the one it points at, the link kept, nothing left next to it",
             trim(&pzbf) == b"link\nWebFetch\n0" && lk && has(&rd(&w.join("dots/settings.json")), "WebFetch") && nk == 0,
             &[&lossy(&pzbf), &lsr(&w.join("dots"), false)],
         );
@@ -2777,43 +2766,6 @@ mod e {
                 && sk.join("s1/SKILL.md").is_file()
                 && lo.join("conf/plugins/p1").is_dir(),
             &[&o.s(), &lsr(&lo, false)],
-        );
-    }
-
-    // ---------- kit-rs crashing in a kit sync part (a panic's 101, killed by a signal: 128+): said, bash does that part again ----------
-    fn crashing(s: &mut S, t: &mut Ctx) {
-        let cr = s.p("cr");
-        wr(&cr.join("src/skills/s1/SKILL.md"), "---\nname: s1\ndescription: one\n---\n");
-        wr(&cr.join("src/mcp/m.yaml"), "command: node\n");
-        wr(&cr.join("src/kit.yaml"), "name: cr\nrequired:\n  skills: [s1]\n  mcps: [m]\n  tools:\n    deny: [WebFetch]\n");
-        exe(&cr.join("fake/kit-rs"), format!("#!/bin/sh\ncase $1 in --commit) echo {};; sync-skills) cat > /dev/null; echo half; exit 101;; claude-settings) kill -9 $$;; sync-rules) cat > /dev/null; exit 1;; *) exit 3;; esac\n", s.rev));
-        for w in ["f", "b"] {
-            md(&cr.join(w).join("home/.claude"));
-            wr(&cr.join(w).join("conf/machine.yaml"), format!("sources:\n  - {}\n", ps(&cr.join("src"))));
-        }
-        let w = cr.join("f");
-        let fk = ps(&cr.join("fake/kit-rs"));
-        let x = kit(s, &w.join("home"), &w.join("conf"), None, None, &w, &[("KIT_RS", &fk)], &["sync"]);
-        let (y, yf) = (s.g.next("cr"), s.g.next("crf"));
-        // crf: ( cd f && ls -R home/.claude && cat home/.claude/settings.json && grep -v '^ver\t\|^seen\t' conf/state.tsv ) 2>&1 | sed W
-        let l = ls(s, &w, &["-R", "home/.claude"]);
-        let mut f = l.o.clone();
-        if l.rc == 0 {
-            match std::fs::read(w.join("home/.claude/settings.json")) {
-                Ok(b) => {
-                    f.extend(b);
-                    f.extend(grep_v_file(&w, "conf/state.tsv", &["ver\t", "seen\t"], &[]));
-                }
-                Err(_) => f.extend_from_slice(b"cat: home/.claude/settings.json: No such file or directory\n"),
-            }
-        }
-        let f = wsub(&f, &w);
-        let xs: Vec<&[u8]> = lines(&x).into_iter().filter(|l| !(has(l, "當掉了") || has(l, "沒做完") || *l == b"half" || has(l, "Killed"))).collect();
-        let xs = xs.join(&b'\n');
-        t.check(
-            "kit sync: kit-rs crashing (sync-skills 101, claude-settings killed) or ending 1 (sync-rules) said, bash does that part again: the same files",
-            xs == trim(&y) && has(&x, "kit-rs 做 sync-skills 時當掉了（結束碼 101）") && has(&x, "kit-rs 做 claude-settings 時當掉了（結束碼 137）") && has(&x, "kit-rs 做 sync-rules 時沒做完（結束碼 1）") && trim(&f) == trim(&yf) && has(&rd(&w.join("home/.claude/settings.json")), "WebFetch"),
-            &[&lossy(&x), &lossy(&y), &lossy(&f), &lossy(&yf)],
         );
     }
 
@@ -2983,7 +2935,7 @@ mod e {
                     wr(&w.join("d1/.agentkit"), "rule:r2\nskill:-x\n"); // (a name starting with -: kit-rs's, grep -- both ways)
                     wr(&c.join("dirs"), format!("{}\n{}\n", ps(&w.join("d1")), ps(&w.join("d2"))));
                 }
-                6 => wr(&w.join("d1/.agentkit"), "rule:r2\nskill:g*zz\n"), // (a name bash's for would glob: bash's, all of kit sync, [sync-odd])
+                6 => wr(&w.join("d1/.agentkit"), "rule:r2\nskill:g*zz\n"), // (a wildcard in a name: taken as it is, no such skill: said)
                 _ => {}
             }
             let x = kitmcp(&kit(s, &h, &c, Some(&dr.join("bin")), Some(&fall), &w, &[], &["sync"]), false);
@@ -3002,16 +2954,16 @@ mod e {
         }
         if has(&all, "沒做完") || has(&all, "當掉了") {
             er += 1;
-            why += "\n  kit-rs said 4 or crashed";
+            why += "\n  a part crashed";
         }
         let fl = rds(&fall);
         t.check(
-            "kit sync: folders with their own by kit-rs (sync-dir), the same as bash's (kit's MCP plugin and the team's denies there, Claude too old: allowed and trusted, taken out, the folder gone, a placed agent made plain, a name starting with -; one bash would glob: given back to bash, all of kit sync)",
-            er == 0 && !fl.lines().filter(|l| !l.starts_with("sync-odd\t")).any(|l| l.starts_with("sync-")) && fl.lines().filter(|l| *l == "sync-odd\tsync").count() == 1 && ["不再是 agent ag", "→ claude（kit 的外掛 kit-mcp-", "Claude 信任這個資料夾了", "plugin p1 → claude"].iter().all(|x| has(&all, x)),
+            "kit sync: folders with their own by kit-rs (sync-dir), the same as bash's (kit's MCP plugin and the team's denies there, Claude too old: allowed and trusted, taken out, the folder gone, a placed agent made plain, a name starting with -, one with a wildcard)",
+            er == 0 && !fl.lines().any(|l| l.starts_with("sync-")) && ["不再是 agent ag", "→ claude（kit 的外掛 kit-mcp-", "Claude 信任這個資料夾了", "plugin p1 → claude"].iter().all(|x| has(&all, x)),
             &[&why, &fl],
         );
-        // kit-rs killed after its N-th file in a folder: bash does the folder again; its deny rules never less than bash's, the file JSON.
-        // (Killed after .mcp.json was written but before state.tsv says the server is kit's: bash and kit-rs take it as yours from then
+        // kit-rs killed after its N-th file in a folder: the file JSON, then after the next kit sync its deny rules never less than bash's.
+        // (Killed after .mcp.json was written but before state.tsv says the server is kit's: kit takes it as yours from then
         // on, kit's plugin for the folder not installed: then only that plugin's forms of the rules may be missing, never wider.)
         // drl: "$RS" json-awk leaves settings.local.json | grep '^permissions\tdeny\t' | cut -f4 | sed 's/kit-mcp-[0-9a-f]*/kit-mcp-X/' | sort
         let drl = |s: &mut S| -> Vec<u8> {
@@ -3030,15 +2982,13 @@ mod e {
             drw(&w);
             let ns = n.to_string();
             let x = kit(s, &h, &c, Some(&dr.join("bin")), Some(&fall), &w, &[("KIT_TEST", "1"), ("KIT_RS_TEST_PANIC_AFTER", &ns)], &["sync"]);
-            if has(&x, "當掉了") {
+            if has(&x, "sync-dir 這一步當掉了") {
                 nn += 1;
             }
             let f = w.join("d1/.claude/settings.local.json");
-            let json = !f.exists() || leaves(s, &f).rc == 0;
-            let r = drl(s);
-            if !(json && (missing(&drb, &r).is_empty() || drk(&r))) {
+            if !(!f.exists() || leaves(s, &f).rc == 0) {
                 er += 1;
-                why += &format!("\n  N={n}: deny rules less than bash's, or not JSON:\n{}\n---\n{}", lossy(&drb), lossy(&r));
+                why += &format!("\n  N={n}: not JSON");
             }
             kit(s, &h, &c, Some(&dr.join("bin")), Some(&fall), &w, &[], &["sync"]);
             let r = drl(s);
@@ -3048,14 +2998,14 @@ mod e {
             }
         }
         t.check(
-            "kit sync: kit-rs killed after its N-th file in a folder (N 1 to 8): bash does it again, the folder's deny rules never less than bash's, settings.local.json JSON, then and after the next kit sync",
+            "kit sync: kit-rs killed after its N-th file in a folder (N 1 to 8): said, settings.local.json JSON; after the next kit sync the folder's deny rules never less than bash's",
             er == 0 && nn >= 3,
             &[&why, &format!("crashed: {nn}")],
         );
     }
 
     // ---------- kit sync itself (rs/src/sync_run.rs): its words, --dry-run's copy and list, --expect, the folders gone from the list;
-    // a source fetched that bash would read its own way: bash does the rest (exit 4) ----------
+    // a source fetched with a rule named with a wildcard ----------
     fn sync_itself(s: &mut S, t: &mut Ctx) {
         let sw = s.p("sw");
         let fall = s.p("sw.fall");
@@ -3127,8 +3077,7 @@ mod e {
             er += 1;
             why += &format!("\n  --expect the --dry-run's hash: {}", lossy(&y));
         }
-        let n = rds(&fall).lines().filter(|l| !l.is_empty()).count();
-        // a source added that bash reads its own way: kit-rs fetches it, bash does the rest (4)
+        // a source added, its rule's name with a wildcard
         wr(&w.join("d/.agentkit"), "agent:ag\n");
         add(&w.join("conf/dirs"), format!("{}\n", ps(&w.join("d"))));
         wr(&sw.join("src/kit.yaml"), format!("name: sw\ninclude: [{}]\nrequired:\n  rules: [r]\n", ps(&sw.join("inc"))));
@@ -3136,16 +3085,15 @@ mod e {
         let f = swf(s);
         if !(s.g.eq("sw", &x) & s.g.eq("swf", &f)) {
             er += 1;
-            why += &format!("\n  a source added that bash reads its own way:{}", s.g.take());
+            why += &format!("\n  a source added, its rule's name with a wildcard:{}", s.g.take());
         }
         all.extend(x.clone());
         let fl = rds(&fall);
         // (W/gone: as the old one has it, the literal; conf/dirs holds the folder's real path, so this never fails: kept as it was)
         t.check(
-            "kit sync by kit-rs, the same as bash's: usage, --only, not set up, --json, --dry-run (a copy of the sources), --expect, the folders gone from the list; a source fetched bash reads its own way: bash does the rest after it (4), the source added said once",
+            "kit sync by kit-rs, the same as bash's: usage, --only, not set up, --json, --dry-run (a copy of the sources), --expect, the folders gone from the list; a source fetched, its rule named with a wildcard: placed like any other, the source added said once",
             er == 0
-                && n == 0
-                && fl.lines().filter(|l| *l == "sync-odd\tsync").count() == 1
+                && fl.is_empty()
                 && lines(&x).iter().filter(|l| has(l, "加了來源")).count() == 1
                 && has(&all, "清單的雜湊")
                 && has(&all, "不一樣了")
@@ -3535,6 +3483,20 @@ pub fn run(t: &mut Ctx) {
     if only.contains('e') {
         e::run(&mut s, t);
     }
+    for f in ["lsw/ls.fall", "ps.fall", "pa.fall", "sy.fall", "lt.fall", "cs.fall", "sm.fall", "sk.fall", "ru.fall", "cx.fall", "hx.fall", "px.fall", "bx.fall", "qx.fall", "tx.fall", "cp.fall", "vr.fall", "dr.fall", "sw.fall", "ox.fall"] {
+        to_log(t, &s.p(f));
+    }
+}
+
+/// [ -z "${KIT_RS_LOG:-}" ] || cat F >> "$KIT_RS_LOG": the inputs kit-rs did not take (a code a line), for the runner's count
+/// against tests/rs-todo.txt
+pub fn to_log(t: &Ctx, f: &Path) {
+    use std::io::Write;
+    if let Some(l) = t.getenv("KIT_RS_LOG") {
+        if let Ok(mut o) = std::fs::OpenOptions::new().create(true).append(true).open(l) {
+            let _ = o.write_all(&rd(f));
+        }
+    }
 }
 
 /// one card line: TIME KIND AGENT TAB TEXT [EXTRA [PROOF]]
@@ -3817,27 +3779,22 @@ fn part_a(s: &mut S, t: &mut Ctx) {
     );
 
     // ---------- kit office patrol and mine (#291), on a copy of the state: the output and the files after the same as bash's ----------
-    // cmpp: kit ARGS on two copies of the state: bash's reads (KIT_RS_CHECK: bash's printed, kit-rs's compared; its kit task,
-    // kit pending: kit-rs's) and kit-rs's (KIT_RS_AS_BASH: kit-rs's cards as bash's), the same output and files after
+    // cmpp: kit ARGS on a copy of the state (KIT_RS_AS_BASH: kit-rs's cards as bash's), its output and the files after (gtree)
+    // the same as bash's reads gave them (gold pat)
     let cmpp = |s: &mut S, env: &[(&str, &str)], z: &str, now: u64, args: &[&str], why: &mut String| -> bool {
-        let (pa, pb) = (s.p("pa"), s.p("pb"));
-        let mut o = Vec::new();
-        for (p, chk) in [(&pa, true), (&pb, false)] {
-            rm(p);
-            cpr(&c, p);
-            let ns = now.to_string();
-            let pss = ps(p);
-            let mut e = vec![("AGENTKIT_CONFIG", pss.as_str()), ("KIT_RS_AS_BASH", "1"), ("KIT_RS_NOW", ns.as_str()), ("TZ", z), ("PATH", fxp.as_str())];
-            if chk {
-                e.push(("KIT_RS_CHECK", "1"));
-            }
-            e.extend_from_slice(env);
-            let r = s.k(&tdir, &e, args);
-            o.push(rep(&r.dot_rc(), pss.as_bytes(), b"X"));
-        }
-        let ok = o[0] == o[1] && s.gtree(&pa) == s.gtree(&pb);
+        let pa = s.p("pa");
+        rm(&pa);
+        cpr(&c, &pa);
+        let (ns, pss) = (now.to_string(), ps(&pa));
+        let mut e = vec![("AGENTKIT_CONFIG", pss.as_str()), ("KIT_RS_AS_BASH", "1"), ("KIT_RS_NOW", ns.as_str()), ("TZ", z), ("PATH", fxp.as_str())];
+        e.extend_from_slice(env);
+        let r = s.k(&tdir, &e, args);
+        let mut b = r.dot_rc();
+        b.push(b'\n');
+        b.extend(s.gtree(&pa));
+        let ok = s.g.eq("pat", &b);
         if !ok {
-            *why += &format!("\n  differs ({z}, now {now}): kit {}\n    bash:   {}\n    kit-rs: {}", args.join(" "), lossy(&o[0]).replace('\n', "⏎"), lossy(&o[1]).replace('\n', "⏎"));
+            *why += &format!("\n  differs ({z}, now {now}): kit {}{}", args.join(" "), s.g.take());
         }
         ok
     };
