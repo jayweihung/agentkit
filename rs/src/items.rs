@@ -221,7 +221,8 @@ mod t {
     }
 }
 
-/// a name that reaches out of its kind's folder (empty, . or .., a /): find_item finds none, kit sync deletes none (state.tsv's)
+/// a name that reaches out of its kind's folder (empty, . or .., a /): find_item finds none, kit sync deletes none (state.tsv's);
+/// Windows, as kit.ps1's Find-Item: a \ too, and a . or blank at its end (Windows drops them: x. is x)
 pub fn name_out(n: &[u8]) -> bool {
-    matches!(n, b"" | b"." | b"..") || n.contains(&b'/')
+    matches!(n, b"" | b"." | b"..") || n.contains(&b'/') || (cfg!(windows) && (n.contains(&b'\\') || n.ends_with(b".") || n.ends_with(b" ")))
 }

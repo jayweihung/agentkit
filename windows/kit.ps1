@@ -723,6 +723,9 @@ function Item-Src([string]$kind, [string]$name) { # the first source folder that
     $null
 }
 function Find-Item([string]$kind, [string]$name) { # path in the first source that has it
+    # (a name that reaches out of the kind's folder: none, as unix/kit's find_item; on Windows \ is a separator too, and a . or
+    # blank at the end is dropped (x. is x): kit sync deletes "$dir\$n")
+    if ($name -cin '', '.', '..' -or $name.Contains('/') -or ($OnWindows -and ($name.Contains('\') -or $name -match '[. ]\z'))) { return $null }
     foreach ($d in Src-Dirs) { $p = Item-Path $d $kind $name; if (Test-Path -LiteralPath $p -PathType Leaf) { return $p } }
     $null
 }

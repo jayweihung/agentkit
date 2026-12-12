@@ -103,6 +103,13 @@ Kit sync
 Check "... once: kit's from then on" { -not $out.Contains('不是 kit 放的') }
 Remove-Item -Recurse -Force "$TEAM/skills/clash"; Kit rm skill clash
 Check 'rm: one the account has, though no source has it any more' { $rc -eq 0 -and -not $out.Contains('找不到') }
+# a name that reaches out of skills/ (..\x, ../x) or Windows reads as another (x. is x): no source has it, nothing put beside
+# the skills folder (kit sync deletes "$dir\$n")
+W "$TEAM/out1/SKILL.md" "---`nname: out1`ndescription: team`n---`nout`n"
+$M = "$H/.config/agentkit/machine.yaml"; $m0 = ReadT $M; W $M ($m0 -replace '(?m)^added: \[', 'added: [skill:..\out1, skill:../out1, skill:gerrit-workflow., ')
+Kit sync
+Check 'a skill named ..\x, ../x or x.: not found, nothing copied out of the skills folder' { -not (Test-Path "$H/.claude/out1") -and $out.Contains('skill ..\out1 not found') -and $out.Contains('skill ../out1 not found') -and $out.Contains('skill gerrit-workflow. not found') }
+W $M $m0; Remove-Item -Recurse -Force "$TEAM/out1"
 
 # ---------- list ----------
 Kit list
