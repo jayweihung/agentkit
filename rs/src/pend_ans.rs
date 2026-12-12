@@ -402,11 +402,11 @@ fn card_done(d: &[u8]) -> bool {
 }
 
 /// what pend_accept moves: the open actions not jay's (owner: its --agent, else who wrote it), "k, agent, tab, after (renumbered),
-/// extra, wait, eta, owner, text" each; not the one that waited for this 驗收 (ID: its wait ask:ID, or 驗收 in its words: done
-/// with the card, #152 action 58), those in the second list
+/// extra, wait, eta, owner, text" each; not one that only waits for this 驗收 (pure_wait: done with the card, #152 action 58),
+/// those in the second list
 fn moves(d: &[u8], id: &[u8]) -> (Vec<[B; 9]>, Vec<i64>) {
     let (mut k, mut a, mut b, mut tx, mut af, mut ex) = (0i64, HashMap::<i64, B>::new(), HashMap::<i64, B>::new(), HashMap::<i64, B>::new(), HashMap::<i64, B>::new(), HashMap::<i64, B>::new());
-    let (mut w, mut e) = (HashMap::<i64, B>::new(), HashMap::<i64, B>::new());
+    let (mut w, mut e, mut w0) = (HashMap::<i64, B>::new(), HashMap::<i64, B>::new(), HashMap::<i64, B>::new());
     let mut open = std::collections::BTreeSet::new();
     for f in card_lines(d) {
         let x = fld(&f, 5);
@@ -429,6 +429,7 @@ fn moves(d: &[u8], id: &[u8]) -> (Vec<[B; 9]>, Vec<i64>) {
             }
             b"wait" => {
                 w.insert(j, f[4].to_vec());
+                w0.insert(j, f[4].to_vec()); // (met or not: what it was waiting for)
                 e.insert(j, p2);
             }
             b"met" => {
@@ -442,7 +443,7 @@ fn moves(d: &[u8], id: &[u8]) -> (Vec<[B; 9]>, Vec<i64>) {
     }
     let g = |m: &HashMap<i64, B>, i: i64| m.get(&i).cloned().unwrap_or_default();
     let ow = |i: i64| [g(&ex, i), g(&a, i), g(&b, i)].into_iter().find(|x| !x.is_empty()).unwrap_or_default();
-    let acc: Vec<i64> = (1..=k).filter(|i| open.contains(i) && (g(&w, *i) == bb!("ask:", id) || crate::sh::index_of(&g(&tx, *i), "驗收".as_bytes()).is_some())).collect();
+    let acc: Vec<i64> = (1..=k).filter(|i| open.contains(i) && pure_wait(&g(&tx, *i), &g(&w0, *i), id)).collect();
     let mut nw = HashMap::new();
     for i in 1..=k {
         if open.contains(&i) && !acc.contains(&i) && !ow(i).is_empty() && ow(i) != b"jay" {
@@ -459,6 +460,15 @@ fn moves(d: &[u8], id: &[u8]) -> (Vec<[B; 9]>, Vec<i64>) {
         })
         .collect();
     (mv, acc)
+}
+
+/// pure_wait TEXT WAIT ID : an action that only waits for jay's 驗收 ID (t1h's review of 0cef8e1): its words start with 等, say
+/// nothing to do after it (no 後, no ：/:), are about jay or 驗收 (等站長…, 等 jay…, or 驗收 in them), and it waits for nothing
+/// else (no wait, or ask:ID). 「站長驗收 X 通過後：做 Y」, 「驗收後合 main」: something to do, moved
+fn pure_wait(t: &[u8], w: &[u8], id: &[u8]) -> bool {
+    let has = |x: &str| crate::sh::index_of(t, x.as_bytes()).is_some();
+    let st = |x: &str| t.starts_with(x.as_bytes());
+    st("等") && !has("後") && !has("：") && !has(":") && (has("驗收") || st("等站長") || st("等jay") || st("等 jay")) && (w.is_empty() || w == bb!("ask:", id))
 }
 
 /// pend_accept : (#259) jay answered 通過 to card N's 驗收 question ID: its open actions not his move to a new card 「#N 的後續：
@@ -747,11 +757,19 @@ mod t {
         assert!(!moves(c, b"v1").0.is_empty() && !card_done(c));
         let c2 = b"1\tact\tdev\tt7\ta\t|jay\n2\tact\tjay\t\tb\t|\n3\tgive\t\t\t\t1|jay\n";
         assert!(moves(c2, b"v1").0.is_empty());
-        // (#152 action 58) the one that waits for this 驗收 (ask:v1, or 驗收 in its words): not moved, done with the card
+        // (#152 action 58, t1h's review) only an action that just waits for this 驗收 is done with the card; one with something
+        // to do after it (通過後：…, 驗收後…), one waiting for another question, or one not about jay or 驗收: moved
         let c3 = "1\tact\tdev\tt7\t等站長驗收\t|\n2\twait\t\t\task:v1\t1|\n3\tact\tdev\tt7\t寫說明\t|\n4\tact\tdev\tt7\t等它\t|\n5\twait\t\t\task:v1\t3|\n".as_bytes();
         let (m, a) = moves(c3, b"v1");
-        assert_eq!((m.len(), a), (1, vec![1, 3]));
-        assert_eq!(m[0][8], "寫說明".as_bytes());
+        assert_eq!((m.len(), a), (2, vec![1]));
+        assert_eq!((m[0][8].as_slice(), m[1][8].as_slice()), ("寫說明".as_bytes(), "等它".as_bytes()));
+        for (t, w, done) in [
+            ("等站長驗收 v1", "ask:v1", true), ("等站長按", "", true), ("等 jay 驗收", "", true), ("等驗收", "ask:v1", true),
+            ("站長驗收 v1 通過後：收回權限", "ask:v1", false), ("驗收後合 main", "", false), ("等站長驗收 v1 通過後：做 Y", "ask:v1", false),
+            ("等站長驗收", "ask:v2", false), ("等 CI", "ask:v1", false),
+        ] {
+            assert_eq!(pure_wait(t.as_bytes(), w.as_bytes(), b"v1"), done, "{t} {w}");
+        }
         assert!(card_done(b"1\tdone\ta\tb\tc\t\n") && !card_done(b"1\tdone\ta\tb\tc\t\n2\tset\ta\tb\tdoing\tstate\n"));
         assert_eq!(cut200(&[b'a'; 300]).len(), 200);
     }

@@ -65,10 +65,10 @@ a8=$( cd "$A8/w"; export AGENTKIT_CONFIG="$A8/conf" PATH="$FHC:$PATH"; unset HC_
     KIT_TAB=t1 "$KIT" task new --channel ops "只等驗收" >/dev/null 2>&1
     for i in 1 2; do KIT_TAB=t1 "$KIT" pending add --keep --id w$i --task $i "驗收：第 $i 張" --choice 通過 --choice 要改 >/dev/null 2>&1
         KIT_TAB=t1 "$KIT" task act $i "等站長按" --wait ask:w$i >/dev/null 2>&1; done
-    KIT_TAB=t1 "$KIT" task act 1 "站長驗收後上線說明" >/dev/null 2>&1
+    KIT_TAB=t1 "$KIT" task act 1 "站長驗收後上線說明" >/dev/null 2>&1; KIT_TAB=t1 "$KIT" task act 1 "站長驗收 w1 通過後：收回權限" --wait ask:w1 >/dev/null 2>&1
     "$KIT" pending answer w1 通過 >/dev/null 2>&1; "$KIT" pending answer w2 通過 >/dev/null 2>&1
     for i in 1 2 3; do "$KIT" task show $i --json 2>/dev/null | mj /dev/stdin "print('#%d %s %s | %s' % (d['id'], d['title'], d['state'], ' '.join('%d:%s:%s' % (a['k'], a['text'], bool(a['done'])) for a in d['acts'])))"; done )
-check "#152 action 58 驗收 通過: the action waiting for it (ask:<id>) and one about 驗收 done with the card, only the rest moved; a card with nothing else: no 後續 card" '[ "$a8" = "$(printf "#1 有別的事 done | 1:寫說明:False 2:等站長按:True 3:站長驗收後上線說明:True\n#2 只等驗收 done | 1:等站長按:True\n#3 #1 的後續：有別的事 doing | 1:寫說明:False")" ] || { printf "%s\n" "$a8"; false; }'
+check "#152 action 58 驗收 通過: an action that only waits for it (等站長按, ask:<id>) done with the card; one with something to do after it (驗收後…, 通過後：…, even waiting for ask:<id>) moved, its wait met; a card with nothing else: no 後續 card (t1h's review)" '[ "$a8" = "$(printf "#1 有別的事 done | 1:寫說明:False 2:等站長按:True 3:站長驗收後上線說明:False 4:站長驗收 w1 通過後：收回權限:False\n#2 只等驗收 done | 1:等站長按:True\n#3 #1 的後續：有別的事 doing | 1:寫說明:False 2:站長驗收後上線說明:False 3:站長驗收 w1 通過後：收回權限:False")" ] || { printf "%s\n" "$a8"; false; }'
 # ---------- ask:<cell> met only by its reply that answers the action (--answers K) or is to the one waiting (--to), not by it closing its own actions (#152 action 64) ----------
 EO="$T/ev270"
 e8() { rm -rf "$EO"; mkdir -p "$EO/w"
