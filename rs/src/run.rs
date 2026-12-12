@@ -498,7 +498,7 @@ fn dirname(x: &[u8]) -> B {
     }
 }
 /// tab_copy TABDIR KIND NAME : this machine's copy of it into the tab; false: no source has it
-fn tab_copy(ck: &mut Ck, conf: &Path, t: &[u8], k: &[u8], n: &[u8]) -> bool {
+pub(crate) fn tab_copy(ck: &mut Ck, conf: &Path, t: &[u8], k: &[u8], n: &[u8]) -> bool {
     let Ok(Some(pi)) = ck.find_item(k, n) else { return false };
     match k {
         b"skill" => {

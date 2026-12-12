@@ -1,8 +1,10 @@
 //! kit list --json from the last one (unix/kit's list_cached: $KIT_CONF/cache/list-<key>.json) when nothing it reads changed
-//! since: what a screen like the Kit panel asks every few minutes. Anything else (not there, changed, --fields, words bash
-//! says no to): exit 3 before a byte is written, and unix/kit works it out (cmd_list_json) and keeps it for the next time.
+//! since: what a screen like the Kit panel asks every few minutes, --fields too (list_fields of it). Anything else (not there,
+//! changed, words bash says no to): exit 3 before a byte is written, and unix/kit works it out (cmd_list_json) and keeps it for
+//! the next time.
 use crate::card::B;
 use crate::os::MetadataExt;
+use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 
@@ -175,13 +177,14 @@ fn unsent_step(f: &Path, now: i64) -> Option<()> {
     Some(())
 }
 
-/// kit-rs list --json [--dir D] [--pid N] [--tool T]: the cached one, printed; 3: bash's
+/// kit-rs list --json [--dir D] [--pid N] [--tool T] [--fields A,B]: the cached one, printed (--fields: list_fields of it); 3: bash's
 pub fn main(a: &[B]) -> i32 {
     let no = || crate::task_w::fallback("list-json");
     if a.first().map(|x| x.as_slice()) != Some(b"--json") {
         return no();
     }
     let mut here: [B; 3] = Default::default();
+    let mut fl = B::new();
     let mut i = 1;
     while i < a.len() {
         let v = a.get(i + 1).cloned();
@@ -199,13 +202,25 @@ pub fn main(a: &[B]) -> i32 {
             }
             b"--pid" if !v.is_empty() && v.iter().all(u8::is_ascii_digit) => here[1] = v,
             b"--tool" => here[2] = v,
-            _ => return no(), // (--fields, and words bash says no to)
+            b"--fields" => {
+                // (for x in ${fl//,/ }: a block bash does not know: bash says so; a word it would glob: bash's)
+                let ok = |x: &[u8]| {
+                    matches!(x, b"summary" | b"kit" | b"sources" | b"tools" | b"claude_mcp" | b"items" | b"blocked" | b"kit_version_wanted" | b"sign" | b"here")
+                        || x.strip_prefix(b"items.").is_some_and(|r| r.first().is_some_and(|c| c.is_ascii_lowercase() || *c == b'_'))
+                };
+                if v.iter().any(|c| b"*?[".contains(c)) || !v.split(|c| b", \t\n".contains(c)).filter(|x| !x.is_empty()).all(ok) {
+                    return no();
+                }
+                fl = v;
+            }
+            _ => return no(), // (words bash says no to)
         }
         i += 2;
     }
     let k = crate::Kit::from_env();
     match hit(&k.conf, &here, k.now as i64) {
         Some(o) => {
+            let o = if fl.is_empty() { o } else { list_fields(&o, &fl) };
             use std::io::Write;
             let mut so = std::io::stdout().lock();
             let _ = so.write_all(&o).and_then(|_| so.flush());
@@ -213,6 +228,159 @@ pub fn main(a: &[B]) -> i32 {
         }
         None => no(),
     }
+}
+
+/// list_fields A,B : kit list --json (as cmd_list_json prints it: a block a line, an item a line) with only those blocks; items.F:
+/// only those fields of each item; summary: the used (status used or required) and new ones counted by kind, here's user and
+/// agent (unix/kit's awk, LC_ALL=C)
+fn list_fields(inp: &[u8], fl: &[u8]) -> B {
+    let find = |l: &[u8], t: &[u8]| -> Vec<usize> { (0..l.len()).filter(|&i| l[i..].starts_with(t)).collect() };
+    // match(l, /PRE("[^"]*"|null)/) or /PRE"[^"]*"/: the value after PRE (its quotes kept)
+    let value = |l: &[u8], pre: &[u8], null: bool| -> Option<B> {
+        for i in find(l, pre) {
+            let r = &l[i + pre.len()..];
+            if null && r.starts_with(b"null") {
+                return Some(b"null".to_vec());
+            }
+            if r.first() == Some(&b'"') {
+                if let Some(e) = r[1..].iter().position(|&c| c == b'"') {
+                    return Some(r[..e + 2].to_vec());
+                }
+            }
+        }
+        None
+    };
+    // obj: the top-level keys and values (as text) of one JSON object
+    let obj = |s: &[u8]| -> Vec<(B, B)> {
+        let mut kv = Vec::new();
+        let mut put = |x: &[u8]| {
+            let x = &x[x.iter().position(|&c| c != b' ').unwrap_or(x.len())..];
+            let p = crate::sh::index_of(x, b"\": ").map_or(0, |i| i + 1);
+            let k = if p >= 2 { x[1..p - 1].to_vec() } else { B::new() };
+            kv.push((k, x.get(p + 2..).unwrap_or(b"").to_vec()));
+        };
+        let (mut d, mut q, mut st, mut i) = (0i32, false, 1usize, 1usize);
+        while i + 1 < s.len() {
+            let c = s[i];
+            if q {
+                if c == b'\\' {
+                    i += 1;
+                } else if c == b'"' {
+                    q = false;
+                }
+            } else if c == b'"' {
+                q = true;
+            } else if c == b'{' || c == b'[' {
+                d += 1;
+            } else if c == b'}' || c == b']' {
+                d -= 1;
+            } else if c == b',' && d == 0 {
+                put(&s[st..i]);
+                st = i + 1;
+            }
+            i += 1;
+        }
+        if i > st {
+            put(&s[st..i.min(s.len())]);
+        }
+        kv
+    };
+    let (mut w, mut fi): (Vec<B>, Vec<B>) = (Vec::new(), Vec::new());
+    for f in fl.split(|&c| c == b',') {
+        match f.strip_prefix(b"items.") {
+            Some(r) => {
+                fi.push(r.to_vec());
+                w.push(b"items".to_vec());
+            }
+            None => w.push(f.to_vec()),
+        }
+    }
+    let wants = |b: &[u8]| w.iter().any(|x| x == b);
+    let (mut blocks, mut texts): (Vec<B>, Vec<B>) = (Vec::new(), Vec::new());
+    let (mut kd, mut hu, mut ha) = (B::new(), B::new(), B::new());
+    let mut cnt: HashMap<(B, bool), i64> = HashMap::new();
+    for l in crate::sh::lines(inp) {
+        if l.len() > 4 && l.starts_with(b"  \"") {
+            let r = &l[3..];
+            let n = r.iter().take_while(|c| c.is_ascii_lowercase() || **c == b'_').count();
+            if n > 0 && r[n..].starts_with(b"\": ") {
+                blocks.push(r[..n].to_vec());
+                texts.push(B::new());
+            }
+        }
+        if l == b"{" || l == b"}" {
+            continue;
+        }
+        let mut line = l.to_vec();
+        let b = blocks.last().map(|x| x.as_slice()).unwrap_or(b"");
+        if b == b"items" && line.starts_with(b"    {") {
+            let cm = line.last() == Some(&b',');
+            if cm {
+                line.pop();
+            }
+            if wants(b"summary") {
+                if let Some(i) = find(&line, b"\"kind\": \"").into_iter().find(|&i| {
+                    let r = &line[i + 9..];
+                    let n = r.iter().take_while(|c| c.is_ascii_lowercase()).count();
+                    n > 0 && r.get(n) == Some(&b'"')
+                }) {
+                    let r = &line[i + 9..];
+                    kd = r[..r.iter().take_while(|c| c.is_ascii_lowercase()).count()].to_vec();
+                }
+                if !find(&line, b"\"status\": \"used\"").is_empty() || !find(&line, b"\"status\": \"required\"").is_empty() {
+                    *cnt.entry((kd.clone(), true)).or_default() += 1;
+                }
+                if !find(&line, b"\"new\": true").is_empty() {
+                    *cnt.entry((kd.clone(), false)).or_default() += 1;
+                }
+            }
+            if !fi.is_empty() {
+                let s = &line[line.iter().position(|&c| c != b' ').unwrap_or(line.len())..];
+                let kv = obj(s);
+                let pick: Vec<B> = kv.iter().filter(|(k, _)| fi.contains(k)).map(|(k, v)| cat(&[b"\"", k, b"\": ", v])).collect();
+                line = cat(&[b"    {", &pick.join(&b", "[..]), b"}"]);
+            }
+            if cm {
+                line.push(b',');
+            }
+        }
+        if b == b"here" && line.starts_with(b"  \"here\": ") {
+            if let Some(v) = value(&line, b"\"user\": ", true) {
+                hu = v;
+            }
+            if let Some(v) = value(&line, b"\"agent\": {\"name\": ", false) {
+                ha = v;
+            } else if !find(&line, b"\"agent\": null").is_empty() {
+                ha = b"null".to_vec();
+            }
+        }
+        if let Some(t) = texts.last_mut() {
+            if !t.is_empty() {
+                t.push(b'\n');
+            }
+            t.extend_from_slice(&line);
+        }
+    }
+    let mut o = b"{".to_vec();
+    let mut x = 0;
+    let c = |k: &[u8], u: bool| cnt.get(&(k.to_vec(), u)).copied().unwrap_or(0);
+    for (b, t) in blocks.iter().zip(&texts) {
+        if !wants(b) && b != b"kit" {
+            continue;
+        }
+        let t = t.strip_suffix(b",").unwrap_or(t);
+        o.extend_from_slice(&cat(&[if x > 0 { b"," } else { b"" }, b"\n", t]));
+        x += 1;
+        if b == b"kit" && wants(b"summary") {
+            let nl = |v: &B| if v.is_empty() { b"null".to_vec() } else { v.clone() };
+            o.extend_from_slice(&cat(&[
+                b",\n  \"summary\": {\"user\": ", &nl(&hu), b", \"agent\": ", &nl(&ha),
+                format!(", \"used\": {{\"rule\": {}, \"skill\": {}, \"mcp\": {}}}, \"new\": {{\"rule\": {}, \"skill\": {}, \"mcp\": {}}}}}", c(b"rule", true), c(b"skill", true), c(b"mcp", true), c(b"rule", false), c(b"skill", false), c(b"mcp", false)).as_bytes(),
+            ]));
+        }
+    }
+    o.extend_from_slice(b"\n}\n");
+    o
 }
 
 // ---------- kit list (the text one, cmd_list) ----------

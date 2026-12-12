@@ -191,7 +191,8 @@ done
 rm -f "$C/patrol.beat" "$C/down.tsv"
 check "kit office patrol (--nudge too), mine: with kit-rs's cards and parts the same output and files as bash alone ($nc compared, $nd differ)" '[ $nd = 0 ] && [ $nc = 48 ]'
 # kit office mine in kit-rs (#291): a red run a repo (the newest finished, a day back), a tab's reply after an answer from the
-# App, one cleared, --cleared; --clear, a word it does not take, a --default whose time came (90000): kit-rs says 3, bash does it
+# App, one cleared, --cleared, --clear (a bad id, none, --json before it), a --default whose time came (90000: answered, quiet) all
+# kit-rs's; a word it does not take: kit-rs says 3, bash says how to use it
 { tl "$(t 60)" ci abc1234def5678 fail "#12 CI 紅（abc1234）：② Unit 2/2 沒過" repo1 app-ci; tl "$(t 61)" ci k2 ok "綠" repo2 app-ci
   tl "$(t 62)" ci k3 fail "沒有冒號" "" sender9; tl "$(t 63)" ci k4 fail "又紅：\"x\"" repo3 app-ci; tl "$(t 64)" deploy x ok y "" ""; } > "$TD/events.tsv"
 cp "$C/decisions.log" "$T/dec.keep"; printf '%s\tdbw-9\t問\t是\th\tt2\tdev\t\t\tdesktop\tjay\n' "$(t 40)" >> "$C/decisions.log"
@@ -203,8 +204,10 @@ for z in Asia/Taipei UTC; do
     done
 done
 cmpp UTC $((B0 + 100)) office mine --clear ci:k2; cmpp UTC $((B0 + 100)) office mine --json --frob
+cmpp UTC $((B0 + 100)) office mine --json --clear ask:q1; cmpp UTC $((B0 + 100)) office mine --clear "a b"; cmpp UTC $((B0 + 100)) office mine --clear
+cmpp UTC $((B0 + 100)) office mine --clear "$(printf 'x%.0s' $(seq 81))" --json; QUIET=1 cmpp UTC $((B0 + 100)) office mine --clear ci:k4
 rm -f "$C/patrol.beat" "$C/down.tsv" "$TD/events.tsv" "$TD/mine-cleared.tsv"; cp "$T/dec.keep" "$C/decisions.log"
-check "kit office mine (kit-rs): the same output and files as bash alone, the list, --json, --cleared, --clear ($nc compared, $nd differ)" '[ $nd = 0 ] && [ $nc = 26 ]'
+check "kit office mine (kit-rs): the same output and files as bash alone, the list, --json, --cleared, --clear ($nc compared, $nd differ)" '[ $nd = 0 ] && [ $nc = 31 ]'
 # kit channel list in kit-rs (#291): office.conf's channels (a key twice: the first; CR; a bad name not one) and the cards'
 cp "$C/office.conf" "$T/office.keep2"
 printf 'channel.qt-app.repos=qt-app,herdr-jay\nchannel.qt-app.agents=dev,t3\r\nchannel.ops.agents=rev,,dev\nchannel.ops.lead=t2\nchannel.qt-app.repos=again\nchannel.Bad.repos=x\nchannel.empty.lead=\nchannel.q"x.repos=a\\b\nboss=rev\n' >> "$C/office.conf"
@@ -408,6 +411,10 @@ lj() { ( cd "$T" && AGENTKIT_CONFIG=$LS KIT_RS=$LW/rsl KIT_RS_LOG=$LW/ls.fall "$
 rm -f "$LW/rson"; a=$(lj); b=$(lj --dir "$CK2/rules/..")
 touch "$LW/rson"; : > "$LW/rsl.log"; x=$(lj); y=$(lj --dir "$CK2/rules/.."); L=$(cat "$LW/rsl.log")
 check "kit list --json: the one kept, from kit-rs (early, exit 0), the same bytes; --dir too (a folder above it changed, TMPDIR: 3, bash's)" '[ "$a" = "$x" ] && [ "$b" = "$y" ] && case $L in "$(printf "early list --json\nexit 0\nearly list --json --dir %s\nexit " "$CK2/rules/..")"[03]) true;; *) false;; esac'
+LF5="items.kind,items.name,summary items.status,items.new,items.nosuch sources,tools summary,here items kit_version_wanted,sign,blocked,claude_mcp items,items.path"
+: > "$LW/rsl.log"; xf=""; for f in $LF5; do xf="$xf$(lj --fields "$f")"; done; L=$(cat "$LW/rsl.log"); rm -f "$LW/rson"
+yf=""; for f in $LF5; do yf="$yf$(gold @lf lj --fields "$f")"; done; touch "$LW/rson"   # (bash's: gold)
+check "kit list --json --fields: from the one kept, by kit-rs (list_fields: blocks, items' fields, summary), the same bytes as bash" '[ "$xf" = "$yf" ] && [ "$(grep -c "^exit 0$" <<< "$L")" = 7 ] && printf "%s" "$xf" | grep -q "\"summary\": {\"user\": null"'
 sleep 1; echo z > "$CK2/rules/new.md"; : > "$LW/rsl.log"; x=$(lj); rm -f "$LW/rson"; z=$(gold lj); L=$(cat "$LW/rsl.log")
 check "kit list --json: a source changed: kit-rs says 3 (list-json), bash works it out" '[ "$x" = "$z" ] && [ "$L" = "$(printf "early list --json\nexit 3")" ] && printf "%s" "$x" | grep -q "\"name\": \"new\"" && grep -q "^list-json" "$LW/ls.fall"'
 [ -z "${KIT_RS_LOG:-}" ] || cat "$LW/ls.fall" >> "$KIT_RS_LOG"

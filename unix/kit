@@ -21,7 +21,8 @@ KIT_LIB=$(cd "$(dirname "$0")" && pwd)
 # cmd_pending: rs_run asks it again, a parent's tab found; still not: rs_gone says why; check-commit lets the commit through).
 # No tab: KIT_RS_TOP unset, kit-rs says 3 unless told not to look (kit event: not asked here). task take and done too (kit-rs
 # sets Herdr's label task=, #305). task stopcheck but --json alone (bash's side actions around it), pending's writes (pend_far first), kit event with no
-# tab: rs_run only. office mine, channel list|show, tab list too, but not with KIT_RS_CHECK (rs_try runs bash too and compares).
+# tab: rs_run only. office mine, channel list|show, tab list too, but not with KIT_RS_CHECK (rs_try runs bash too and compares;
+# office mine --clear: kit-rs's there too, cmd_office's rs_own; no tab: kit-rs looks for a parent's itself).
 # kit channel reply. kit check too (check_dirs: kit-rs's), and kit list --json when the one list_cached kept is still good
 # (kit-rs says 3 otherwise), and kit push: --status (the panel asks every 2 s), --auto (each time Claude stops) and the sending, and kit
 # sync --hook when there is nothing to sync (each time Claude starts), and kit list (the text one), and kit office patrol (a write:
@@ -6004,12 +6005,6 @@ mine_replies() { # mine_replies : a tab's reply on a card after you answered its
 }
 office_mine() {
     local f="$TASK_DIR/mine-cleared.tsv" id x w sy n ch c cm in st rd now z k dv dw
-    if [ -n "$mc" ]; then
-        mkdir -p "$TASK_DIR" 2>/dev/null; here_tab
-        printf '%s\t%s\t%s\n' "$(date +%s)" "$H_TAB" "$mc" >> "$f" || die_c no-write "寫不進 $f"
-        if [ -n "$json" ]; then printf '{"cleared": %s}\n' "$(json_s "$mc")" >&3; else say "清掉了：${mc}（kit office mine --cleared 看）"; fi
-        return 0
-    fi
     if [ -n "$ml" ]; then                                             # the cleared, newest first (the newest 50)
         x=$( [ -f "$f" ] && tail -n 50 "$f" | LC_ALL=C awk -F'\t' -v j="$json" 'function q(s) { gsub(/\\/, "\\\\", s); gsub(/"/, "\\\"", s); return "\"" s "\"" }
             NF >= 3 { l[++n] = j ? "{\"id\": " q($3) ", \"at\": " $1 "000, \"tab\": " q($2) "}" : $3 }
@@ -6235,7 +6230,8 @@ cmd_office() { # kit office say "一句話" [--channel C] [--tab TAB] [--by-owne
                 say "開了任務 #${TN}：$ti"
                 if [ -n "$t" ]; then say "交給主管 ${OB}（${t}）$( [ $ok = true ] && echo '，送到了' || echo '，沒送到')"; else say "還沒有主管格（office.conf 的 boss=）"; fi
             fi;;
-        mine) [ -n "$mc" ] || rs_try office mine ${ml:+--cleared} ${json:+--json}; office_mine;;   # (#291: kit-rs, kit status --with mine too; --clear: bash)
+        mine) if [ -n "$mc" ]; then if [ -n "$json" ]; then KIT_RS_SH=$0 rs_own office mine --clear "$mc" --json >&3; else KIT_RS_SH=$0 rs_own office mine --clear "$mc"; fi; rs_gone office mine; fi   # (--clear: kit-rs's only, KIT_RS_CHECK too: a write)
+            KIT_RS_SH=$0 rs_try office mine ${ml:+--cleared} ${json:+--json}; office_mine;;   # (#291: kit-rs, kit status --with mine too; KIT_RS_SH: its kit pending answer's kit task done)
         patrol)
             THIS_M=$(this_machine)                                        # (asked for each tab and action below)
             metrics_take                                                  # (once a day: yesterday's numbers)

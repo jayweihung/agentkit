@@ -84,6 +84,31 @@ pub fn part_main(args: &[B]) -> i32 {
     c
 }
 
+/// pend_expire >/dev/null 2>&1 (kit office mine's): the questions with a --default whose time came answered with it, nothing
+/// said; kit-rs pending answer itself (direct: no unix/kit asked, rs_try gives none)
+pub fn pend_expire_quiet(sh: &Sh) {
+    pend_expire(sh, &Run::new(sh, true, false), true);
+}
+/// pend_expire : the questions with a --default whose time came: answered with it, from auto
+fn pend_expire(sh: &Sh, r: &Run, direct: bool) -> i32 {
+    let pd = r.pd.clone();
+    let now = sh.now();
+    for p in crate::pending::read_all(&pd) {
+        let raw = std::fs::read(pd.join(s(&p.id))).unwrap_or_default();
+        if !lines(&raw).any(|l| l.starts_with(b"\tauto\t")) || p.def.is_empty() {
+            continue;
+        }
+        let at = if p.auto.is_empty() { Some(0) } else { std::str::from_utf8(&p.auto).ok().and_then(|x| x.trim().parse::<i64>().ok()) };
+        if !at.is_some_and(|a| a <= now) {
+            continue;
+        }
+        if r.kit_sub(&[b"pending", b"answer", &p.id, b"--", &p.def], &[("KIT_ANSWER_FROM", b"auto"), ("-KIT_TASKS_HERE", b"")], false, direct) == 0 {
+            r.say(bb!(p.id, " 沒人按，時間到照預設答「", p.def, "」"));
+        }
+    }
+    0
+}
+
 /// a part (rs_did's NAME): what bash hands it on stdin is INP (none: read stdin)
 fn part<'a>(sh: &'a Sh, r: &mut Run<'a>, name: &[u8], a1: &[u8], inp: Option<&[u8]>) -> i32 {
     let stdin_all = || inp.map(|x| x.to_vec()).unwrap_or_else(stdin_all);
@@ -141,25 +166,7 @@ fn part<'a>(sh: &'a Sh, r: &mut Run<'a>, name: &[u8], a1: &[u8], inp: Option<&[u
             }
             0
         }
-        Some(b"pend-expire") => {
-            // the questions with a --default whose time came: answered with it, from auto
-            let pd = r.pd.clone();
-            let now = sh.now();
-            for p in crate::pending::read_all(&pd) {
-                let raw = std::fs::read(pd.join(s(&p.id))).unwrap_or_default();
-                if !lines(&raw).any(|l| l.starts_with(b"\tauto\t")) || p.def.is_empty() {
-                    continue;
-                }
-                let at = if p.auto.is_empty() { Some(0) } else { std::str::from_utf8(&p.auto).ok().and_then(|x| x.trim().parse::<i64>().ok()) };
-                if !at.is_some_and(|a| a <= now) {
-                    continue;
-                }
-                if r.kit_sub(&[b"pending", b"answer", &p.id, b"--", &p.def], &[("KIT_ANSWER_FROM", b"auto"), ("-KIT_TASKS_HERE", b"")], false, false) == 0 {
-                    r.say(bb!(p.id, " 沒人按，時間到照預設答「", p.def, "」"));
-                }
-            }
-            0
-        }
+        Some(b"pend-expire") => pend_expire(sh, r, false),
         Some(b"pend-howto") => pend_howto(r),
         Some(b"start-stuck") => start_stuck(r, &stdin_all()),
         Some(b"start-limit") => start_limit(r, &stdin_all()),

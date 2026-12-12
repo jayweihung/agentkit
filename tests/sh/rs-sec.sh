@@ -183,6 +183,20 @@ i=0; until grep -q '^start' "$IL" 2>/dev/null || [ $i -ge 100 ]; do sleep 0.1; i
 pkill -KILL -f "^$RS self-update" ; wait
 check "kit self-update, kit-rs killed during install.sh: said, bash waited for that install.sh, then did it again (one at a time), updated, kit-rs placed" '[ "$(cat "$P/rc")" = 0 ] && [ "$(awk "{ print \$1 }" "$IL" | paste -sd, -)" = start,end,start,end ] && grep -qF "kit: kit-rs 做 self-update 時沒做完（結束碼 137），改用 bash 再做一次" "$P/o" && grep -qF "kit-rs 放好了" "$P/o" && [ "$(cat "$KL/VERSION")" = 0.1.1 ] && [ ! -e "$KL/.install.pid" ]'
 
+# ---------- kit status --json with approvals in kit-rs (#291, rs/src/status.rs): the signed list here already (kit sync's clone),
+# its serial, the approved commits next to the ones in use, what waits for the signer; bash's side: gold ----------
+stj() { ( cd "$P" && HOME=$H AGENTKIT_CONFIG=$C AGENTKIT_SOURCES=$H/agentkit KIT_RS=$1 KIT_RS_LOG=$FALL "$KL/kit" status --json --fields self,approvals,pending,sources 2>&1; echo "rc $?" ) | grep -v '^  "at": '; }
+bad_st=""; n_st=0
+for c in signed signed_nokit forged badkey nosigners older stale notfound signed_latest broken; do
+    rm -rf "$P"; mkdir -p "$P"; unset SWAP_FROM SWAP_TO XPATH KEYF SIGNERS NOFILE HOLD_OK KSALL; base; $c
+    [ "$c" = signed_nokit ] || [ -d "$H/agentkit/.approvals" ] || git clone -q "file://$P/up/appr.git" "$H/agentkit/.approvals" 2>/dev/null
+    GSUB=("${GS0[@]}"); gold_commits "$P"/up/*.git "$P"/w/* "$P/krs" "$H/src/kit-rs.git" "$CL" "$H/agentkit/.approvals"
+    x=$(stj "$WR"); y=$(gold @st stj off); n_st=$((n_st + 1))
+    [ "$x" = "$y" ] || { bad_st="$bad_st $c"; echo "  status $c:"; diff <(printf '%s\n' "$y") <(printf '%s\n' "$x") | head -n 20; }
+    [ "$c" != signed ] || st_signed=$x
+done
+check "kit status --json with approvals: kit-rs the same as bash ($n_st cases: good, no list here, forged, another key, no signers, older, stale, an approvals line written wrong)" '[ -z "$bad_st" ] && printf "%s" "$st_signed" | grep -qF "\"approvals\": {\"serial\": 1, \"used\": null, \"valid\": true}" && printf "%s" "$st_signed" | grep -qF "\"kind\": \"sign\", \"name\": \"agentkit\""'
+
 # ---------- kit approve in kit-rs (#291, rs/src/approve.rs): cmd_approve ----------
 # The same way: each case set up from nothing twice, kit approve run by bash and by kit-rs (unix/kit hands it over at its
 # top); its words, exit code, approved.txt and its signature, the approvals repo's commits and what it pushed, state.tsv's sign

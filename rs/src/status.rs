@@ -1,6 +1,7 @@
 //! kit status --json in Rust (#291): what the Kit panel and the phone ask every few seconds, the same bytes as unix/kit's
 //! cmd_status. unix/kit hands it over before it reads the rest of itself. Exit 3 (nothing printed): words it does not take
-//! (bash says them), approvals (machine.yaml approvals=: signed lists, root's kind of account).
+//! (bash says them). machine.yaml approvals= (signed lists, root's kind of account): the list here already, checked as
+//! approvals_sig_ok does, the approved commits, what waits for the signer (sign_pending).
 //! --with patrol,mine: kit office patrol|mine --json run as unix/kit (its own process), as bash runs cmd_office for them.
 
 use crate::card::Card;
@@ -417,7 +418,53 @@ impl St {
         o
     }
 
+    /// the signed list (machine.yaml approvals=, only what is here already: the clone kit sync keeps, or the folder): its
+    /// "approvals" block, whether it is good, its "name sha" lines
+    fn approvals(&self, ksrc: &Path) -> (B, bool, Vec<B>) {
+        let ap = chomp(self.yget(b"approvals").0);
+        if ap.is_empty() || !(self.want("self") || self.want("approvals") || self.want("pending") || self.want("sources")) {
+            return (b"null".to_vec(), false, Vec::new());
+        }
+        let sg = chomp(self.yget(b"signers").0);
+        let f = if is_url(&ap) { ksrc.join(".approvals") } else { p(&ap) }.join("approved.txt");
+        let ok = f.is_file() && f.with_file_name("approved.txt.sig").is_file() && p(&sg).is_file();
+        let text = if ok { sig_ok(&f, &sg) } else { None };
+        let field = |t: &[u8], k: &[u8]| -> B {
+            lines(t).find_map(|l| {
+                let w: Vec<&[u8]> = l.split(|c| matches!(c, b' ' | b'\t')).filter(|x| !x.is_empty()).collect();
+                (w.first() == Some(&k)).then(|| w.get(1).map(|x| x.to_vec()).unwrap_or_default())
+            }).unwrap_or_default()
+        };
+        let (sr, appr) = match &text {
+            Some(t) => (field(t, b"serial:"), lines(t).filter_map(|l| {
+                let w: Vec<&[u8]> = l.split(|c| matches!(c, b' ' | b'\t')).filter(|x| !x.is_empty()).collect();
+                (w.len() == 2 && w[0][0] != b'#' && w[0] != b"serial:").then(|| l.to_vec())
+            }).collect()),
+            None => {
+                let d = std::fs::read(&f).unwrap_or_default();
+                let d: Vec<B> = lines(&d).map(|l| l.strip_suffix(b"\r").unwrap_or(l).to_vec()).collect();
+                (field(&d.join(&b'\n'), b"serial:"), Vec::new())
+            }
+        };
+        let used = crate::items::State::from_conf(&self.kit.conf).get(b"approvals", b"serial");
+        let j = cat(&[b"{\"serial\": ", &json_uint(&sr), b", \"used\": ", &json_uint(&used), b", \"valid\": ", if text.is_some() { b"true" } else { b"false" }, b"}"]);
+        (j, text.is_some(), appr)
+    }
+
     fn build(&self, with: &[B]) -> B {
+        let ksrc = match std::env::var_os("AGENTKIT_SOURCES").filter(|v| !v.is_empty()) {
+            Some(v) => PathBuf::from(v),
+            None => PathBuf::from(std::env::var_os("HOME").unwrap_or_default()).join("agentkit"),
+        };
+        let (aj, valid, appr) = self.approvals(&ksrc);
+        // awk -v n=NAME '$1 == n { print $2; exit }' on the approved lines
+        let approved = |n: &[u8]| -> B {
+            appr.iter().find_map(|l| {
+                let w: Vec<&[u8]> = l.split(|c| matches!(c, b' ' | b'\t')).filter(|x| !x.is_empty()).collect();
+                (w[0] == n).then(|| w[1].to_vec())
+            }).unwrap_or_default()
+        };
+        let mut pend = B::new();
         let ver = cat_file(&self.lib.join("VERSION")).or_else(|| cat_file(&self.lib.join("../VERSION"))).unwrap_or_else(|| b"dev".to_vec());
         let user = cmd_out("id", &["-un"]).unwrap_or_default();
         let mut o = cat(&[b"{\n  \"kit\": ", &json_s(&ver), b",\n  \"api\": ", &json_s(&api()), b",\n  \"user\": ", &json_s(&user), b",\n  \"at\": ", self.now.to_string().as_bytes()]);
@@ -433,15 +480,35 @@ impl St {
                     }
                 }
                 let c = cat_file(&self.lib.join(".rev")).unwrap_or_else(|| head_sha(&rp));
-                sf = cat(&[b"{\"name\": ", &json_s(&name), b", \"commit\": ", &or_null(&c), b", \"approved\": null}"]);
+                sf = cat(&[b"{\"name\": ", &json_s(&name), b", \"commit\": ", &or_null(&c), b", \"approved\": ", &or_null(&approved(&name)), b"}"]);
             }
             o.extend_from_slice(&cat(&[b",\n  \"self\": ", &sf]));
         }
+        if self.want("pending") && valid {
+            // what waits for the signer: kit's own clone, then each source from a URL (a valid list only: else nothing is known)
+            let repo = cat_file(&self.lib.join(".repo")).unwrap_or_default();
+            if !repo.is_empty() {
+                let rp = p(&repo);
+                let mut name = basename(&repo, b"");
+                if rp.join(".git").exists() {
+                    if let Some(u) = git(&rp, &["remote", "get-url", "origin"]).filter(|u| !u.is_empty()) {
+                        name = basename(&u, b".git");
+                    }
+                }
+                pend.extend_from_slice(&sign_pending(&name, &rp, &approved(&name)));
+            }
+            let (src, _) = self.yget(b"sources");
+            for s in src.split(|&c| c == b'\n').filter(|s| !s.is_empty() && is_url(s)) {
+                let name = basename(s, b".git");
+                pend.extend_from_slice(&sign_pending(&name, &src_dir(s), &approved(&name)));
+            }
+        }
         if self.want("approvals") {
-            o.extend_from_slice(b",\n  \"approvals\": null");
+            o.extend_from_slice(&cat(&[b",\n  \"approvals\": ", &aj]));
         }
         if self.want("pending") {
-            o.extend_from_slice(&cat(&[b",\n  \"pending\": [", &items(&self.kit.pending_lines()), b"]"]));
+            pend.extend_from_slice(&self.kit.pending_lines());
+            o.extend_from_slice(&cat(&[b",\n  \"pending\": [", &items(&pend), b"]"]));
         }
         if self.want("tasks") {
             o.extend_from_slice(&cat(&[b",\n  \"tasks\": [", &items(&self.kit.task_status(self.lite)), b"]"]));
@@ -459,18 +526,13 @@ impl St {
             put(true, &err);
             o.extend_from_slice(b",\n  \"sources\": [");
             let mut first = true;
-            let ksrc = match std::env::var_os("AGENTKIT_SOURCES").filter(|v| !v.is_empty()) {
-                Some(v) => PathBuf::from(v),
-                None => PathBuf::from(std::env::var_os("HOME").unwrap_or_default()).join("agentkit"),
-            };
             for s in src.split(|&c| c == b'\n').filter(|s| !s.is_empty()) {
                 if !first {
                     o.push(b',');
                 }
                 first = false;
                 let name = basename(s, b".git");
-                let d0 = if is_url(s) { ksrc.join(p(&name)) } else { p(s) };
-                let d = std::fs::canonicalize(&d0).ok().filter(|x| x.is_dir()).unwrap_or(d0);
+                let d = src_dir(s);
                 o.extend_from_slice(&cat(&[
                     b"\n    {\"name\": ",
                     &json_s(&name),
@@ -480,7 +542,9 @@ impl St {
                     &json_s(&pb(&d)),
                     b", \"commit\": ",
                     &or_null(&head_sha(&d)),
-                    b", \"approved\": null}",
+                    b", \"approved\": ",
+                    &or_null(&approved(&name)),
+                    b"}",
                 ]));
             }
             o.extend_from_slice(if first { b"]" } else { b"\n  ]" });
@@ -508,6 +572,68 @@ impl St {
 }
 fn s_(b: &[u8]) -> String {
     s(b)
+}
+/// json_uint N : a number (its leading zeros off), or null
+fn json_uint(n: &[u8]) -> B {
+    if n.is_empty() || !n.iter().all(u8::is_ascii_digit) {
+        return b"null".to_vec();
+    }
+    let i = n.iter().position(|&c| c != b'0').unwrap_or(n.len() - 1);
+    n[i..].to_vec()
+}
+/// approvals_sig_ok FILE : FILE.sig a good signature of FILE (CR taken out of both) by SIGNERS; the bytes that were checked
+/// ($(cat): its new lines at the end off)
+fn sig_ok(f: &Path, signers: &[u8]) -> Option<B> {
+    let nocr = |x: &Path| std::fs::read(x).ok().map(|d| d.into_iter().filter(|&c| c != b'\r').collect::<B>());
+    let (a, b) = (nocr(f)?, nocr(&f.with_file_name("approved.txt.sig"))?);
+    let t = crate::os::mktemp_d("kit-appr")?;
+    let (tf, ts) = (t.join("f"), t.join("f.sig"));
+    let sg = p(signers);
+    let mut ok = None;
+    if std::fs::write(&tf, &a).is_ok() && std::fs::write(&ts, b).is_ok() {
+        let pr = Command::new("ssh-keygen").args(["-Y", "find-principals", "-s"]).arg(&ts).arg("-f").arg(&sg).stdin(Stdio::null()).stderr(Stdio::null()).output().map(|o| o.stdout).unwrap_or_default();
+        let pr = pr.split(|&c| c == b'\n').next().unwrap_or(b"").to_vec();
+        if !pr.is_empty() {
+            let v = Command::new("ssh-keygen").args(["-Y", "verify", "-f"]).arg(&sg).arg("-I").arg(p(&pr)).args(["-n", "agentkit", "-s"]).arg(&ts)
+                .stdin(std::fs::File::open(&tf).map(Stdio::from).unwrap_or(Stdio::null())).stdout(Stdio::null()).stderr(Stdio::null()).status();
+            if v.is_ok_and(|x| x.success()) {
+                ok = Some(chomp(a));
+            }
+        }
+    }
+    let _ = std::fs::remove_dir_all(&t);
+    ok
+}
+/// sign_pending NAME DIR APPROVED : {"kind": "sign", ...} and a new line when the source's remote (as kit's last fetch saw it) is
+/// past the commit approved.txt names: commits waiting for the signer. Nothing else
+fn sign_pending(n: &[u8], d: &Path, a: &[u8]) -> B {
+    if !d.join(".git").exists() {
+        return B::new();
+    }
+    let Some(head) = ["refs/remotes/origin/HEAD", "refs/remotes/origin/main", "refs/remotes/origin/master"].iter().find_map(|r| git(d, &["rev-parse", "-q", "--verify", r])) else { return B::new() };
+    if head == a {
+        return B::new();
+    }
+    let hs = s(&head);
+    let (c, since, what);
+    if !a.is_empty() && git(d, &["cat-file", "-e", &format!("{}^{{commit}}", s(a))]).is_some() {
+        let r = format!("{}..{hs}", s(a));
+        c = git(d, &["rev-list", "--count", &r]).unwrap_or_default();
+        if !std::str::from_utf8(&c).ok().and_then(|x| x.trim().parse::<i64>().ok()).is_some_and(|x| x > 0) {
+            return B::new(); // (approved is ahead: nothing to sign)
+        }
+        since = git(d, &["log", "--format=%ct", &r]).unwrap_or_default().rsplit(|&x| x == b'\n').next().unwrap_or(b"").to_vec();
+        what = cat(&[n, " 有 ".as_bytes(), &c, " 個新 commit 等核准".as_bytes()]);
+    } else {
+        c = git(d, &["rev-list", "--count", &hs]).unwrap_or_default();
+        since = git(d, &["log", "-1", "--format=%ct", &hs]).unwrap_or_default();
+        what = cat(&[n, " 還沒核准過".as_bytes()]);
+    }
+    let host = cmd_out("hostname", &["-s"]).filter(|h| !h.is_empty()).or_else(|| cmd_out("uname", &["-n"])).unwrap_or_default();
+    cat(&[
+        b"{\"kind\": \"sign\", \"name\": ", &json_s(n), b", \"what\": ", &json_s(&what), b", \"commits\": ", &json_uint(&c), b", \"head\": ", &json_s(&head),
+        b", \"since\": ", &if since.is_empty() { b"null".to_vec() } else { cat(&[&since, b"000"]) }, b", \"machine\": ", &json_s(&host), b"}\n",
+    ])
 }
 
 /// kit office patrol|mine --json (unix/kit, KIT_RS_SH): its output, else nothing
@@ -592,9 +718,6 @@ pub fn main(args: &[B]) -> i32 {
     });
     let now = sh.now();
     let st = St { kit, sh, lib, now, lite, fl, yaml: std::cell::OnceCell::new() };
-    if !st.yget(b"approvals").0.is_empty() {
-        return fallback("status-approvals");
-    }
     let o = st.build(&with);
     match since {
         None => put(false, &o),

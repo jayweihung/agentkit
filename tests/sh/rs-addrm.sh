@@ -45,6 +45,7 @@ printf 'command: node\nargs: [m.js]\n' > "$TS/mcp/m1.yaml"; echo '{"name": "p1"}
 printf -- '---\nname: ag\nrules: [r1]\nskills: [s1]\n---\nbody\n' > "$TS/agents/ag.md"
 printf 'name: team\nrequired:\n  rules: [r1]\n  tools:\n    deny: [WebFetch]\nrecommended:\n  rules: [r2]\n  skills: [s1]\n' > "$TS/kit.yaml"
 printf 'name: plain\nrecommended:\n  rules: [pr, r2]\n' > "$PS/kit.yaml"
+mkdir -p "$S0/appr"; echo "a@b ssh-ed25519 AAAA" > "$S0/appr/as"   # (kit init --approvals: a folder for the approvals, no approved.txt yet)
 echo v > "$S0/home/victim.txt"   # (no kit add NAME, no .agentkit that is a link reaches it)
 SR="$T/asr"; cp -R "$S0" "$SR"
 
@@ -55,10 +56,17 @@ STEPS=(
 "-|init|https://u:tok@example.com/x.git"
 "-|init|HTTPS://tok@example.com/x.git|$P/src/team"
 "-|init|$P/src/team|--approvals|x"
+"-|init|$P/src/team|--signers"
+"-|init|--approvals|--signers|x"
+"-|init|$P/src/team|--approvals|$P/appr|--signers|$P/nosuch/as"
+"-|init|$P/src/team|--approvals|$P/nosuch|--signers|$P/appr/as"
+"-|init|$P/src/team|--approvals|$P/appr|--signers|$P/appr/as"
+"CD=src|init|team|--signers|../appr//as/|--approvals|../appr/."
 "-|init|$P/src/team|$P/src/plain"
 "QUIET=1|init|$P/src/plain"
 "CD=src|init|team|./plain"
 "-|init|$P/src/team"
+"TAB=2|add|--tab|t2|plugin|p1"
 "-|add"
 "-|add|rule"
 "-|add|bogus|x"
@@ -91,6 +99,20 @@ STEPS=(
 "LINK=f|rm|--dir|$P/work/w3|rule|r1"
 "-|add|--tab"
 "-|add|--tab|t1|rule|r1"
+"TAB=1|add|--tab|t1|rule|r3"
+"-|add|--tab|t1|rule|r3"
+"-|add|--tab|t1|rule|r2|--json"
+"-|add|--tab|t1|skill|s3"
+"-|add|--tab|t1|plugin|p1"
+"QUIET=1|add|--tab|t1|mcp|m2"
+"-|add|--tab|t1|rule|nosuch|--json"
+"-|add|--tab|t1|rule|r1|r2"
+"-|add|--tab|.t1|rule|r3"
+"-|add|--tab|t1|rule|a..b"
+"-|add|--tab|t9|rule|r3"
+"-|add|--tab||rule|r2"
+"TAB=3|add|--tab|t3|rule|r3"
+"TAB=4|add|--tab|t4|rule|r3"
 "PLACED=1|add|--dir|$P/work/w2|rule|r1"
 "HC=1|add|mcp|m2"
 "HC=1|add|rule|r3"
@@ -114,6 +136,11 @@ STEPS=(
 "-|rm|--dir|$P/work/w1/sub|plugin|p1"
 "-|rm|--dir|$P/work/w1|skill|s2"
 "-|rm|--tab|t1|rule|r1"
+"-|rm|--tab|t1|rule|r3"
+"-|rm|--tab|t1|skill|s3|--json"
+"-|rm|--tab|t1|mcp|m2"
+"-|rm|--tab|t2|plugin|p1"
+"QUIET=1|rm|--tab|t1|rule|r3"
 "-|rm|rule skill|x"
 "RM=conf/machine.yaml|rm|rule|r2"
 )
@@ -125,8 +152,12 @@ runk() { # runk MODE ENVS ARGS... : one step on a copy of $SR at $P (MODE b: bas
     rm -rf "$P"; cp -R "$SR" "$P"
     for x in ${ev[@]+"${ev[@]}"}; do case $x in RM=*) rm -f "$P/${x#RM=}";; CD=*) cd="$P/${x#CD=}";; HC=*) path="$HB:$path";; DEPS=*) mkdir -p "$P/conf/mcp-deps/m1";;
         PLACED=*) printf 'agent:ag\nrule:r2\n' > "$P/work/w2/.agentkit"; echo "$P/work/w2" >> "$P/conf/dirs";;
+        TAB=1) mkdir -p "$P/conf/tabs/t1"; printf 'tool\tclaude\ndir\t%s\n' "$P/work/w1" > "$P/conf/tabs/t1/tab.tsv";;   # (a tab kit open made: left for the next steps)
+        TAB=2) mkdir -p "$P/conf/tabs/t2"; printf 'tool\tcodex\ndir\t%s\nitem\trule\tr2\tagent\n' "$P/work/w2" > "$P/conf/tabs/t2/tab.tsv";;
+        TAB=3) mkdir -p "$P/conf/tabs/t3"; printf 'tool\tclaude\ndir\twork\n' > "$P/conf/tabs/t3/tab.tsv";;   # (a folder bash's cd reads its own way: bash's)
+        TAB=4) ln -s "$P/conf/tabs/t1" "$P/conf/tabs/t4";;
         LINK=f) ln -s "$P/home/victim.txt" "$P/work/w3/.agentkit";; LINK=d) ln -s "$P/home/made.txt" "$P/work/w3/.agentkit";; LINK=dir) mkdir "$P/work/w3/.agentkit";; esac; done
-    local ee=(); for x in ${ev[@]+"${ev[@]}"}; do case $x in RM=*|CD=*|HC=*|PLACED=*|DEPS=*|SNAP=*|LINK=*) ;; *) ee+=("$x");; esac; done
+    local ee=(); for x in ${ev[@]+"${ev[@]}"}; do case $x in RM=*|CD=*|HC=*|PLACED=*|DEPS=*|SNAP=*|LINK=*|TAB=*) ;; *) ee+=("$x");; esac; done
     ( cd "$cd" && env -u KIT_TAB -u HC_TERMINAL_ID ${ee[@]+"${ee[@]}"} HC_P="$P" HC_FP=$$ HOME="$P/home" AGENTKIT_CONFIG="$P/conf" AGENTKIT_SOURCES="$P/kitsrc" PATH="$path" \
         KIT_RS=$( [ $m = b ] && echo off || echo "$F/kit-rs") $SIGPIPE "$KIT" "$@" > "$T/o.$m" 2> "$T/e.$m"; echo $? > "$T/c.$m" )
     case " ${ev[*]-} " in *" LINK="*) rm -rf "$P/work/w3/.agentkit";; esac   # (what the step put in .agentkit's place: not left for the next)
@@ -146,19 +177,20 @@ for st in "${STEPS[@]}"; do
     [ "$yb" = "$yr" ] || { nd=$((nd + 1)); echo "  step $i differs ($st): bash | kit-rs"; diff <(printf '%s\n' "$yb") <(printf '%s\n' "$yr") | head -n 16 | sed 's/^/    /'; }
     # (the next step goes on from kit-rs's state, the same as bash's but for its kit pending questions: those taken out)
     find "$T/s.r" -name pending -prune -exec rm -rf {} +
-    for x in ${e//;/ }; do case $x in RM=*) x=${x#*=}; [ ! -e "$SR/$x" ] || cp -p "$SR/$x" "$T/s.r/$x";; DEPS=*) rm -r "$T/s.r/conf/mcp-deps";; PLACED=*) rm -rf "$T/s.r/work/w2"; mkdir "$T/s.r/work/w2"; cp -p "$SR/conf/dirs" "$T/s.r/conf/dirs";; esac; done   # (not left for the next steps)
+    for x in ${e//;/ }; do case $x in TAB=3|TAB=4) rm -rf "$T/s.r/conf/tabs/t${x#TAB=}";; RM=*) x=${x#*=}; [ ! -e "$SR/$x" ] || cp -p "$SR/$x" "$T/s.r/$x";; DEPS=*) rm -r "$T/s.r/conf/mcp-deps";; PLACED=*) rm -rf "$T/s.r/work/w2"; mkdir "$T/s.r/work/w2"; cp -p "$SR/conf/dirs" "$T/s.r/conf/dirs";; esac; done   # (not left for the next steps)
     rm -rf "$SR"; mv "$T/s.r" "$SR"
     case ";$e;" in *";SNAP=1;"*) cp -R "$SR" "$T/snap";; esac   # (what kit add left, for the checks below)
 done
 n3=$(awk '($1 == 3 || $1 == 4) && $2 ~ /^(init|add|rm|remove)$/' "$T/rs-exit" | wc -l | tr -d ' ')
 echo "kit-rs init, add, rm: ${#STEPS[@]} steps against bash, $nd differ; kit-rs said 3 or 4 to $n3: $(awk '($1 == 3 || $1 == 4) && $2 ~ /^(init|add|rm|remove)$/ { printf "%s%s %s %s", (n++ ? ", " : ""), $1, $2, $3 }' "$T/rs-exit")"
 check "kit init, add, rm: kit-rs the bytes bash leaves (out, err, exit, the state and the home; ${#STEPS[@]} steps, $nd differ)" '[ $nd = 0 ]'
-check "kit-rs did them itself (but --approvals, --tab, kit place's folder, TELL_TIER: bash's; kit sync's parts here all kit-rs's now, none said 4)" '[ "$n3" = 8 ] && ! grep -q "^4 " "$T/rs-exit" && [ "$(grep -cE "^[0-9]+ (init|add|rm|remove)( |$)" "$T/rs-exit")" = ${#STEPS[@]} ]'
+check "kit-rs did them itself (but --approvals not a folder, a tab's folder bash's cd reads its own way, kit place's folder, TELL_TIER, a kind with a blank: bash's; kit sync's parts here all kit-rs's now, none said 4)" '[ "$n3" = 6 ] && ! grep -q "^4 " "$T/rs-exit" && [ "$(grep -cE "^[0-9]+ (init|add|rm|remove)( |$)" "$T/rs-exit")" = ${#STEPS[@]} ]'
 check "kit init by kit-rs: the source, its rule in CLAUDE.md, all seen" 'grep -q "^  - $P/src/team$" "$SR/conf/machine.yaml" && grep -q "r1.md" "$SR/home/.claude/CLAUDE.md" && grep -q "^seen	agent:ag	1$" "$SR/conf/state.tsv"'
 check "kit add by kit-rs: the account's (machine.yaml), a folder's (.agentkit, the list of folders)" 'grep -q "^added: \[rule:r2, skill:s1, skill:s2, mcp:m1, rule:r1, plugin:p1, mcp:m2, rule:r3, skill:s3\]$" "$T/snap/conf/machine.yaml" && [ "$(grep -v "^#" "$T/snap/work/w1/.agentkit" | paste -sd " " -)" = "rule:r2 plugin:p1 skill:s2 mcp:m1" ] && [ "$(cat "$T/snap/conf/dirs")" = "$P/work/w1" ] || { cat "$T/snap/conf/machine.yaml" "$T/snap/work/w1/.agentkit" "$T/snap/conf/dirs"; false; }'
 check "kit add by kit-rs: the open agents told (hc send), relaunch.tsv" 'grep -q "^send --json --queue --key reload t2 /reload-plugins$" "$T/snap/hc.log" && grep -q "^send --json --queue --key reload:kit 剛把規則 r3 加到整個帳號" "$T/snap/hc.log" && grep -q "^t1	claude	MCP	$$$" "$T/snap/conf/relaunch.tsv"'
 check "kit rm by kit-rs: the account's (machine.yaml's removed), the folder's (its .agentkit and the list gone, nothing left)" 'grep -q "^removed: \[skill:s2, skill:s3, mcp:m1, rule:r3, plugin:p1\]" "$SR/conf/machine.yaml" && [ ! -e "$SR/work/w1/.agentkit" ] && [ ! -e "$SR/conf/dirs" ] || { cat "$SR/conf/machine.yaml"; false; }'
 check "kit rm by kit-rs: the open agents told what is gone" 'grep -q "^send --json --queue --key reload:kit 剛從整個帳號拿掉規則 r3：之後不用再照它做 t1 " "$SR/hc.log"'
 check "kit add rule|mcp NAME that reaches out of kit's store (/ \\ .. or empty): refused (bad_name, kit-rs's own), the file there not taken out" '[ "$(cat "$SR/home/victim.txt")" = v ] && [ "$(grep -cE "^1 -[|]add[|](rule|mcp)[|](.*[.][.]|[|])" "$T/codes")" = 4 ] && grep -q "^-|add|mcp|" "$T/bad" || { cat "$T/codes" "$T/bad"; false; }'
+check "kit add --tab by kit-rs: the tab's copies and item lines (claude, codex), taken out by kit rm --tab" '[ -f "$T/snap/conf/tabs/t1/rules/r3.md" ] && [ -f "$T/snap/conf/tabs/t1/.claude/skills/s3/SKILL.md" ] && [ -f "$T/snap/conf/tabs/t1/mcp/m2.yaml" ] && grep -q "^item	rule	r3	tab$" "$T/snap/conf/tabs/t1/tab.tsv" && [ ! -e "$SR/conf/tabs/t1/rules/r3.md" ] && [ ! -e "$SR/conf/tabs/t2/plugins/p1" ] && ! grep -q "^item	rule	r3" "$SR/conf/tabs/t1/tab.tsv" && grep -q "^item	rule	r2	agent$" "$SR/conf/tabs/t2/tab.tsv"'
 check "kit add|rm --dir, .agentkit a link (to a file, to none) or a folder: refused, nothing written through it" '[ "$(cat "$SR/home/victim.txt")" = v ] && [ ! -e "$SR/home/made.txt" ] && [ "$(grep -c "^1 LINK=" "$T/codes")" = 4 ]'
 finish

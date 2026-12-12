@@ -5,7 +5,7 @@
 use super::*;
 use crate::awk;
 
-const OUSE: &str = "用法：kit office say \"一句話\" [--channel 頻道] [--tab 格子] [--by-owner] [--json] | kit office report [\"早報\" | --file 檔案] [--json] | kit office patrol [--nudge] [--idle 分鐘] [--json] | kit office metrics [--days 天數] [--json] | kit office mine [--clear 編號 | --cleared] [--json]";
+use crate::office::OUSE;
 const REPORT_MAX: usize = 16000;
 
 fn ousage<T>() -> R<T> {

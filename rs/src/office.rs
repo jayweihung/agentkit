@@ -317,25 +317,77 @@ fn heads(k: &Kit) -> HashMap<B, (B, B)> {
     m
 }
 
-/// kit office mine [--json] | --cleared [--json]: 0 done, else fallback's 3 (--clear, a word it does not take, a --default
-/// whose time came: bash answers it first)
+pub(crate) const OUSE: &str = "用法：kit office say \"一句話\" [--channel 頻道] [--tab 格子] [--by-owner] [--json] | kit office report [\"早報\" | --file 檔案] [--json] | kit office patrol [--nudge] [--idle 分鐘] [--json] | kit office metrics [--days 天數] [--json] | kit office mine [--clear 編號 | --cleared] [--json]";
+/// die_c CODE M: "kit: M" on stderr, with json_mode its {"error": …} on stdout too; exit 1
+fn die_c(json: bool, code: &str, m: &[u8]) -> i32 {
+    sh::put(true, &[b"kit: ", m, b"\n"].concat());
+    if json {
+        sh::put(false, &[&b"{\"error\": {\"code\": "[..], &sh::json_s(code.as_bytes()), b", \"message\": ", &sh::json_s(m), b"}}\n"].concat());
+    }
+    1
+}
+/// kit office mine [--clear ID | --cleared] [--json]: 0 done, else fallback's 3 (a word it does not take; Windows: --clear, a
+/// --default whose time came, kit.ps1's)
 pub fn mine_main(a: &[&str]) -> i32 {
-    let (mut json, mut cleared) = (false, false);
-    for x in a {
-        match *x {
-            "--json" => {
-                json = true;
-                crate::sh::json_out(true);
-            }
+    // (json_mode: any --json before a --, a --clear's value too)
+    let json = a.iter().take_while(|x| **x != "--").any(|x| *x == "--json");
+    crate::sh::json_out(json);
+    let (mut cleared, mut mc) = (false, None);
+    let mut i = 0;
+    while i < a.len() {
+        match a[i] {
+            "--json" => {}
             "--cleared" => cleared = true,
-            "--clear" => return fallback("mine-clear"),
+            "--clear" => {
+                // (bash's ${#1} counts characters in its locale: past ASCII, bash's; Windows: kit.ps1's)
+                if cfg!(windows) {
+                    return fallback("win-rest");
+                }
+                let Some(v) = a.get(i + 1) else { return die_c(json, "usage", OUSE.as_bytes()) };
+                if !v.is_ascii() {
+                    return fallback("office-usage");
+                }
+                if v.len() > 80 {
+                    return die_c(json, "usage", OUSE.as_bytes());
+                }
+                if v.is_empty() || v.bytes().any(|c| !(c.is_ascii_alphanumeric() || b":._-".contains(&c))) {
+                    return die_c(json, "usage", format!("編號只能有英文字母、數字、: . _ -：{v}").as_bytes());
+                }
+                mc = Some(v.as_bytes().to_vec());
+                i += 1;
+            }
             _ => return fallback("office-usage"),
         }
+        i += 1;
     }
     let k = Kit::from_env();
     let now = k.now as i64;
     let cf = k.task_dir().join("mine-cleared.tsv");
     let quiet = std::env::var_os("QUIET").is_some_and(|v| !v.is_empty());
+    if let Some(mc) = mc {
+        // time TAB its tab TAB id, appended (here_tab: a parent's tab looked up here when none is in the environment)
+        let sh = sh::Sh::new(k.conf.clone());
+        if sh.here_tab().is_none() {
+            use crate::os::OsStrExt;
+            std::env::set_var("KIT_RS_TOP", std::ffi::OsStr::from_bytes(&crate::hook::top_of_parents()));
+        }
+        let (tab, _) = sh.here_tab().unwrap_or_default();
+        let _ = std::fs::create_dir_all(k.task_dir());
+        let l = [now.to_string().as_bytes(), b"\t", &tab, b"\t", &mc, b"\n"].concat();
+        use std::io::Write as _;
+        if std::fs::OpenOptions::new().create(true).append(true).open(&cf).and_then(|mut f| f.write_all(&l)).is_err() {
+            return die_c(json, "no-write", &["寫不進 ".as_bytes(), &sh::pb(&cf)].concat()); // (the shell's own words before it: bash's only)
+        }
+        let o = if json {
+            [&b"{\"cleared\": "[..], &sh::json_s(&mc), b"}\n"].concat()
+        } else if quiet {
+            B::new()
+        } else {
+            ["清掉了：".as_bytes(), &mc, "（kit office mine --cleared 看）\n".as_bytes()].concat()
+        };
+        sh::put(false, &o);
+        return 0;
+    }
     if cleared {
         let d = std::fs::read(&cf).unwrap_or_default();
         let mut l: Vec<B> = Vec::new();
@@ -375,7 +427,7 @@ pub fn mine_main(a: &[&str]) -> i32 {
         return 0;
     }
     let pd = k.pend_dir();
-    let items = pending::read_all(&pd);
+    let mut items = pending::read_all(&pd);
     for p in items.iter().filter(|p| !p.def.is_empty()) {
         let raw = std::fs::read(pd.join(sh::p(&p.id))).unwrap_or_default();
         if !lines(&raw).any(|l| l.starts_with(b"\tauto\t")) {
@@ -383,7 +435,19 @@ pub fn mine_main(a: &[&str]) -> i32 {
         }
         let au: &[u8] = if p.auto.is_empty() { b"0" } else { &p.auto };
         if bash_int(au).is_some_and(|v| v <= now) {
-            return fallback("mine-expire");
+            if cfg!(windows) {
+                return fallback("win-rest");
+            }
+            // pend_expire >/dev/null 2>&1: a --default whose time came answered, not listed (no tab in the environment: a
+            // parent's looked up here, so kit-rs pending answer has it)
+            let sh = sh::Sh::new(k.conf.clone());
+            if sh.here_tab().is_none() {
+                use crate::os::OsStrExt;
+                std::env::set_var("KIT_RS_TOP", std::ffi::OsStr::from_bytes(&crate::hook::top_of_parents()));
+            }
+            crate::task_w::patrol::pend_expire_quiet(&sh);
+            items = pending::read_all(&pd);
+            break;
         }
     }
     let files = k.task_files();
