@@ -62,7 +62,7 @@ $shKit = @'
 #!/bin/sh
 d=${0%/*}/lib
 h=; case ${1:-}${2:-} in *:*) ;; *)   # (a colon in the first two words: never handed over, the match below joins them with colons)
-case $#:$1:${2:-}:${3:-} in *:task:list:*|*:task:show:*|*:task:mine:*|*:task:act:*|*:task:say:*|*:task:set:*|*:task:new:*|*:task:sendcheck:*|*:channel:list:*|*:channel:show:*|3:task:stopcheck:--json|2:pending:--json:|*:pending:add:*|*:pending:done:*|*:event:?*:*|*:statusline:*|*:subagent-hook:*|*:handoff-hook:*|2:sync:--hook:|*:note:*|*:context:*) h=1;; esac;; esac
+case $1:${2:-}:${3:-}:$# in task:list:*|task:show:*|task:mine:*|task:act:*|task:say:*|task:set:*|task:new:*|task:sendcheck:*|channel:list:*|channel:show:*|task:stopcheck:--json:3|pending:--json::2|pending:add:*|pending:done:*|event:?*:*|statusline:*|subagent-hook:*|handoff-hook:*|sync:--hook::2|note:*|context:*) h=1;; esac;; esac   # (the first word first: kit add note is not kit note)
 case $h in 1)
     r=; if [ -z "${KIT_RS:-}${KIT_RS_CHECK:-}" ]; then if [ -f "$d/kit-rs.exe" ]; then r=$(cat "$d/.rev" 2>/dev/null); fi; fi   # (if, not and-or lists: tests/ps/code.ps1 keeps PowerShell 7 syntax out of this file)
     if [ -n "$r" ]; then if [ "$("$d/kit-rs.exe" --commit 2>/dev/null)" = "$r" ]; then
