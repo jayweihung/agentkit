@@ -65,9 +65,9 @@ pub fn run(t: &mut Ctx) {
     let o = t.kit_out(&["tab", "show", "t6", "--json"]);
     own(t, "tab show: its folder gone, no folder's own", &o, o.rc == 0 && o.has("\"folder\": {\"dir\": null, \"items\": []}"));
     let o = t.kit(&["tab", "list", "--bogus"]);
-    own(t, "tab list a word it does not take", &o, odd(&o, "tab-odd"));
+    own(t, "tab list a word it does not take", &o, o.rc == 1 && o.text().starts_with("kit: 用法：kit tab "));
     let o = t.kit(&["tab", "bind", "a\\b", "--tab", "t9"]);
-    own(t, "tab bind a \\ in the agent's name", &o, odd(&o, "tab-odd") && !c.join("tabs/t9").exists());
+    own(t, "tab bind a \\ in the agent's name", &o, o.rc == 1 && o.text() == "kit: 找不到 agent a\\b（打 kit agents 看有哪些）" && !c.join("tabs/t9").exists());
     t.env("AGENTKIT_CONFIG", t.dir().join("noinit"));
     let o = t.kit(&["tab", "list"]);
     own(t, "tab list, kit not set up", &o, o.rc == 1 && o.text() == "kit: 還沒設定：先打  kit init <網址或資料夾>");
