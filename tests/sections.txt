@@ -114,3 +114,4 @@ rs-push : tests/gold/rs-push/*
 rs-src : tests/gold/rs-src/*
 rs-sec : tests/gold/rs-sec/*
 rs-addrm : tests/gold/rs-addrm/*
+rs-upd : tests/gold/rs-upd/*

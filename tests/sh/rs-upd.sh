@@ -9,6 +9,8 @@
 # changed since or never brought in), what it takes (.md, scripts/ when SKILL.md names it, not LICENSE, README, links,
 # .git, .DS_Store, Python's caches), the same, rule, mcp, agent, a link to the item, an old state line under a link,
 # --force, QUIET, and what kit-rs leaves to bash (update-odd).
+# Bash's side is kept in tests/gold/rs-upd/ (lib.sh's gold, #357), not run: KIT_GOLD=update makes it again (unix/kit changed
+# since: red).
 RSD="$HERE/../rs"
 REV=$(cat "$HERE/../unix/.rev" 2>/dev/null || git -C "$HERE/.." rev-parse HEAD)
 if [ -n "${KIT_RS:-}" ] && [ -x "$KIT_RS" ]; then RS=$KIT_RS
@@ -18,12 +20,13 @@ elif command -v cargo >/dev/null 2>&1; then
     RS="$RSD/target/release/kit-rs"
 else echo "kit-rs: no cargo here: skipped"; finish; exit; fi
 unset KIT_RS KIT_RS_CHECK QUIET CDPATH
+umask 022   # (the modes are in the gold)
 
 P="$T/upd"; R="$T/updres"; FALL="$T/upd.fall"; : > "$FALL"; mkdir -p "$R"
 H="$P/home"; C="$H/.config/agentkit"; S="$P/src"; L="$P/lib"; CODES="$T/upd.codes"
 # kit-rs, its exit code of each kit diff and update kept (3: it gave it to bash)
 WR="$T/updrs"; printf '#!/bin/sh\n"%s" "$@"; c=$?\ncase $1 in diff|update) echo "$c" >> "%s";; esac\nexit $c\n' "$RS" "$CODES" > "$WR"; chmod 755 "$WR"
-kb() { ( cd "$S" && HOME=$H AGENTKIT_CONFIG=$C TMPDIR=$P/tmp KIT_RS=off "$KIT" "$@" >/dev/null 2>&1 ); }   # bash's kit, for a setup
+kb() { ( cd "$S" && HOME=$H AGENTKIT_CONFIG=$C TMPDIR=$P/tmp KIT_RS=$RS "$KIT" "$@" >/dev/null 2>&1 ); }   # kit (kit-rs's new), for a setup
 sk() { mkdir -p "$1"; printf -- '---\nname: %s\ndescription: d\n---\n%s\n' "$2" "${3:-Run scripts/x.sh}" > "$1/SKILL.md"; }
 
 base() { mkdir -p "$H" "$S" "$L" "$P/tmp" "$P/victim"
@@ -49,13 +52,14 @@ state() {
     } > "$R/$1"
 }
 n_case=0; bad=""; did=""; n_odd=0
+side_() { local side=$1 name=$2 setup=$3 f; shift 3   # side_ KIT_RS NAME SETUP ARGS... : one side of a case, its state printed
+    f=$name-$([ "$side" = off ] && echo bash || echo rs)
+    chmod -R u+rwx "$P" 2>/dev/null; rm -rf "$P"; mkdir -p "$P"; CWD=""; ENV=""; base; $setup; : > "$CODES"
+    ( cd "${CWD:-$S}" && env $ENV HOME=$H AGENTKIT_CONFIG=$C TMPDIR=$P/tmp KIT_RS=$side KIT_RS_LOG=$FALL "$KIT" "$@" > "$P/o" 2> "$P/e"; echo $? > "$P/rc" )
+    chmod -R u+rwx "$P" 2>/dev/null; state "$f"; cat "$R/$f"; }
 case_() { # case_ NAME SETUP ARGS... (ODD=1: one kit-rs leaves to bash; CWD: where it runs, set by SETUP; ENV: more environment)
-    local name=$1 setup=$2 side c; shift 2
-    for side in off "$WR"; do
-        chmod -R u+rwx "$P" 2>/dev/null; rm -rf "$P"; mkdir -p "$P"; CWD=""; ENV=""; base; $setup; : > "$CODES"
-        ( cd "${CWD:-$S}" && env $ENV HOME=$H AGENTKIT_CONFIG=$C TMPDIR=$P/tmp KIT_RS=$side KIT_RS_LOG=$FALL "$KIT" "$@" > "$P/o" 2> "$P/e"; echo $? > "$P/rc" )
-        chmod -R u+rwx "$P" 2>/dev/null; state "$name-$([ "$side" = off ] && echo bash || echo rs)"
-    done
+    local name=$1 setup=$2 c; shift 2
+    gold @case side_ off "$name" "$setup" "$@" > "$R/$name-bash"; side_ "$WR" "$name" "$setup" "$@" > /dev/null   # (bash's: gold, #357)
     c=$(cat "$CODES")
     if [ -n "${ODD:-}" ]; then n_odd=$((n_odd + 1)); [ "$c" = 3 ] || did="$did $name($c)"; else case $c in ''|*3*) did="$did $name($c)";; esac; fi
     n_case=$((n_case + 1))

@@ -1,0 +1,2112 @@
+@@gold case.1 859
+== rc 1
+== stdout
+== stderr
+kit: 用法：kit update [種類] <名字> --from 本機資料夾 [--to 來源]
+== src
+. drwxr-xr-x
+./agents drwxr-xr-x
+./agents/a.md -rwxr--r-- 1610251447 34
+./kit.yaml -rwxr--r-- 1692986306 10
+./mcp drwxr-xr-x
+./mcp/m.yaml -rwxr--r-- 357780752 13
+./rules drwxr-xr-x
+./rules/r.md -rwxr--r-- 2816449513 4
+./skills drwxr-xr-x
+./skills/foo drwxr-xr-x
+./skills/foo/SKILL.md -rwxr--r-- 715630395 50
+./skills/foo/docs drwxr-xr-x
+./skills/foo/docs/a.md -rwxr--r-- 2526747376 2
+./skills/foo/scripts drwxr-xr-x
+./skills/foo/scripts/x.sh -rwxr--r-- 343717043 8
+== state
+from	skill:foo@@T@/upd/src	2566607033
+from	rule:r@@T@/upd/src	2816449513
+from	mcp:m@@T@/upd/src	357780752
+from	agent:a@@T@/upd/src	1610251447
+== tmp
+== outside
+. drwxr-xr-x
+./SKILL.md -rwxr--r-- 1730977194 53
+./keep -rwxr--r-- 704589907 5
+e
+home
+lib
+o
+rc
+src
+tmp
+victim
+
+@@gold case.2 857
+== rc 1
+== stdout
+== stderr
+kit: 用法：kit diff [種類] <名字> --from 本機資料夾 [--to 來源]
+== src
+. drwxr-xr-x
+./agents drwxr-xr-x
+./agents/a.md -rwxr--r-- 1610251447 34
+./kit.yaml -rwxr--r-- 1692986306 10
+./mcp drwxr-xr-x
+./mcp/m.yaml -rwxr--r-- 357780752 13
+./rules drwxr-xr-x
+./rules/r.md -rwxr--r-- 2816449513 4
+./skills drwxr-xr-x
+./skills/foo drwxr-xr-x
+./skills/foo/SKILL.md -rwxr--r-- 715630395 50
+./skills/foo/docs drwxr-xr-x
+./skills/foo/docs/a.md -rwxr--r-- 2526747376 2
+./skills/foo/scripts drwxr-xr-x
+./skills/foo/scripts/x.sh -rwxr--r-- 343717043 8
+== state
+from	skill:foo@@T@/upd/src	2566607033
+from	rule:r@@T@/upd/src	2816449513
+from	mcp:m@@T@/upd/src	357780752
+from	agent:a@@T@/upd/src	1610251447
+== tmp
+== outside
+. drwxr-xr-x
+./SKILL.md -rwxr--r-- 1730977194 53
+./keep -rwxr--r-- 704589907 5
+e
+home
+lib
+o
+rc
+src
+tmp
+victim
+
+@@gold case.3 813
+== rc 1
+== stdout
+== stderr
+kit: --from 後面要接資料夾
+== src
+. drwxr-xr-x
+./agents drwxr-xr-x
+./agents/a.md -rwxr--r-- 1610251447 34
+./kit.yaml -rwxr--r-- 1692986306 10
+./mcp drwxr-xr-x
+./mcp/m.yaml -rwxr--r-- 357780752 13
+./rules drwxr-xr-x
+./rules/r.md -rwxr--r-- 2816449513 4
+./skills drwxr-xr-x
+./skills/foo drwxr-xr-x
+./skills/foo/SKILL.md -rwxr--r-- 715630395 50
+./skills/foo/docs drwxr-xr-x
+./skills/foo/docs/a.md -rwxr--r-- 2526747376 2
+./skills/foo/scripts drwxr-xr-x
+./skills/foo/scripts/x.sh -rwxr--r-- 343717043 8
+== state
+from	skill:foo@@T@/upd/src	2566607033
+from	rule:r@@T@/upd/src	2816449513
+from	mcp:m@@T@/upd/src	357780752
+from	agent:a@@T@/upd/src	1610251447
+== tmp
+== outside
+. drwxr-xr-x
+./SKILL.md -rwxr--r-- 1730977194 53
+./keep -rwxr--r-- 704589907 5
+e
+home
+lib
+o
+rc
+src
+tmp
+victim
+
+@@gold case.4 808
+== rc 1
+== stdout
+== stderr
+kit: --to 後面要接來源
+== src
+. drwxr-xr-x
+./agents drwxr-xr-x
+./agents/a.md -rwxr--r-- 1610251447 34
+./kit.yaml -rwxr--r-- 1692986306 10
+./mcp drwxr-xr-x
+./mcp/m.yaml -rwxr--r-- 357780752 13
+./rules drwxr-xr-x
+./rules/r.md -rwxr--r-- 2816449513 4
+./skills drwxr-xr-x
+./skills/foo drwxr-xr-x
+./skills/foo/SKILL.md -rwxr--r-- 715630395 50
+./skills/foo/docs drwxr-xr-x
+./skills/foo/docs/a.md -rwxr--r-- 2526747376 2
+./skills/foo/scripts drwxr-xr-x
+./skills/foo/scripts/x.sh -rwxr--r-- 343717043 8
+== state
+from	skill:foo@@T@/upd/src	2566607033
+from	rule:r@@T@/upd/src	2816449513
+from	mcp:m@@T@/upd/src	357780752
+from	agent:a@@T@/upd/src	1610251447
+== tmp
+== outside
+. drwxr-xr-x
+./SKILL.md -rwxr--r-- 1730977194 53
+./keep -rwxr--r-- 704589907 5
+e
+home
+lib
+o
+rc
+src
+tmp
+victim
+
+@@gold case.5 842
+== rc 1
+== stdout
+== stderr
+kit: --config 後面要接檔案（或 - 從標準輸入讀）
+== src
+. drwxr-xr-x
+./agents drwxr-xr-x
+./agents/a.md -rwxr--r-- 1610251447 34
+./kit.yaml -rwxr--r-- 1692986306 10
+./mcp drwxr-xr-x
+./mcp/m.yaml -rwxr--r-- 357780752 13
+./rules drwxr-xr-x
+./rules/r.md -rwxr--r-- 2816449513 4
+./skills drwxr-xr-x
+./skills/foo drwxr-xr-x
+./skills/foo/SKILL.md -rwxr--r-- 715630395 50
+./skills/foo/docs drwxr-xr-x
+./skills/foo/docs/a.md -rwxr--r-- 2526747376 2
+./skills/foo/scripts drwxr-xr-x
+./skills/foo/scripts/x.sh -rwxr--r-- 343717043 8
+== state
+from	skill:foo@@T@/upd/src	2566607033
+from	rule:r@@T@/upd/src	2816449513
+from	mcp:m@@T@/upd/src	357780752
+from	agent:a@@T@/upd/src	1610251447
+== tmp
+== outside
+. drwxr-xr-x
+./SKILL.md -rwxr--r-- 1730977194 53
+./keep -rwxr--r-- 704589907 5
+e
+home
+lib
+o
+rc
+src
+tmp
+victim
+
+@@gold case.6 809
+== rc 1
+== stdout
+== stderr
+kit: 多了一個參數：bar
+== src
+. drwxr-xr-x
+./agents drwxr-xr-x
+./agents/a.md -rwxr--r-- 1610251447 34
+./kit.yaml -rwxr--r-- 1692986306 10
+./mcp drwxr-xr-x
+./mcp/m.yaml -rwxr--r-- 357780752 13
+./rules drwxr-xr-x
+./rules/r.md -rwxr--r-- 2816449513 4
+./skills drwxr-xr-x
+./skills/foo drwxr-xr-x
+./skills/foo/SKILL.md -rwxr--r-- 715630395 50
+./skills/foo/docs drwxr-xr-x
+./skills/foo/docs/a.md -rwxr--r-- 2526747376 2
+./skills/foo/scripts drwxr-xr-x
+./skills/foo/scripts/x.sh -rwxr--r-- 343717043 8
+== state
+from	skill:foo@@T@/upd/src	2566607033
+from	rule:r@@T@/upd/src	2816449513
+from	mcp:m@@T@/upd/src	357780752
+from	agent:a@@T@/upd/src	1610251447
+== tmp
+== outside
+. drwxr-xr-x
+./SKILL.md -rwxr--r-- 1730977194 53
+./keep -rwxr--r-- 704589907 5
+e
+home
+lib
+o
+rc
+src
+tmp
+victim
+
+@@gold case.7 832
+== rc 1
+== stdout
+== stderr
+kit: 名字只能用小寫英文、數字和 -：Foo
+== src
+. drwxr-xr-x
+./agents drwxr-xr-x
+./agents/a.md -rwxr--r-- 1610251447 34
+./kit.yaml -rwxr--r-- 1692986306 10
+./mcp drwxr-xr-x
+./mcp/m.yaml -rwxr--r-- 357780752 13
+./rules drwxr-xr-x
+./rules/r.md -rwxr--r-- 2816449513 4
+./skills drwxr-xr-x
+./skills/foo drwxr-xr-x
+./skills/foo/SKILL.md -rwxr--r-- 715630395 50
+./skills/foo/docs drwxr-xr-x
+./skills/foo/docs/a.md -rwxr--r-- 2526747376 2
+./skills/foo/scripts drwxr-xr-x
+./skills/foo/scripts/x.sh -rwxr--r-- 343717043 8
+== state
+from	skill:foo@@T@/upd/src	2566607033
+from	rule:r@@T@/upd/src	2816449513
+from	mcp:m@@T@/upd/src	357780752
+from	agent:a@@T@/upd/src	1610251447
+== tmp
+== outside
+. drwxr-xr-x
+./SKILL.md -rwxr--r-- 1730977194 53
+./keep -rwxr--r-- 704589907 5
+e
+home
+lib
+o
+rc
+src
+tmp
+victim
+
+@@gold case.8 841
+== rc 1
+== stdout
+== stderr
+kit: 名字只能用小寫英文、數字和 -：../../victim
+== src
+. drwxr-xr-x
+./agents drwxr-xr-x
+./agents/a.md -rwxr--r-- 1610251447 34
+./kit.yaml -rwxr--r-- 1692986306 10
+./mcp drwxr-xr-x
+./mcp/m.yaml -rwxr--r-- 357780752 13
+./rules drwxr-xr-x
+./rules/r.md -rwxr--r-- 2816449513 4
+./skills drwxr-xr-x
+./skills/foo drwxr-xr-x
+./skills/foo/SKILL.md -rwxr--r-- 715630395 50
+./skills/foo/docs drwxr-xr-x
+./skills/foo/docs/a.md -rwxr--r-- 2526747376 2
+./skills/foo/scripts drwxr-xr-x
+./skills/foo/scripts/x.sh -rwxr--r-- 343717043 8
+== state
+from	skill:foo@@T@/upd/src	2566607033
+from	rule:r@@T@/upd/src	2816449513
+from	mcp:m@@T@/upd/src	357780752
+from	agent:a@@T@/upd/src	1610251447
+== tmp
+== outside
+. drwxr-xr-x
+./SKILL.md -rwxr--r-- 1730977194 53
+./keep -rwxr--r-- 704589907 5
+e
+home
+lib
+o
+rc
+src
+tmp
+victim
+
+@@gold case.9 841
+== rc 1
+== stdout
+== stderr
+kit: 名字只能用小寫英文、數字和 -：../../victim
+== src
+. drwxr-xr-x
+./agents drwxr-xr-x
+./agents/a.md -rwxr--r-- 1610251447 34
+./kit.yaml -rwxr--r-- 1692986306 10
+./mcp drwxr-xr-x
+./mcp/m.yaml -rwxr--r-- 357780752 13
+./rules drwxr-xr-x
+./rules/r.md -rwxr--r-- 2816449513 4
+./skills drwxr-xr-x
+./skills/foo drwxr-xr-x
+./skills/foo/SKILL.md -rwxr--r-- 715630395 50
+./skills/foo/docs drwxr-xr-x
+./skills/foo/docs/a.md -rwxr--r-- 2526747376 2
+./skills/foo/scripts drwxr-xr-x
+./skills/foo/scripts/x.sh -rwxr--r-- 343717043 8
+== state
+from	skill:foo@@T@/upd/src	2566607033
+from	rule:r@@T@/upd/src	2816449513
+from	mcp:m@@T@/upd/src	357780752
+from	agent:a@@T@/upd/src	1610251447
+== tmp
+== outside
+. drwxr-xr-x
+./SKILL.md -rwxr--r-- 1730977194 53
+./keep -rwxr--r-- 704589907 5
+e
+home
+lib
+o
+rc
+src
+tmp
+victim
+
+@@gold case.10 843
+== rc 1
+== stdout
+== stderr
+kit: 找不到 --to nowhere（要是來源名字或資料夾）
+== src
+. drwxr-xr-x
+./agents drwxr-xr-x
+./agents/a.md -rwxr--r-- 1610251447 34
+./kit.yaml -rwxr--r-- 1692986306 10
+./mcp drwxr-xr-x
+./mcp/m.yaml -rwxr--r-- 357780752 13
+./rules drwxr-xr-x
+./rules/r.md -rwxr--r-- 2816449513 4
+./skills drwxr-xr-x
+./skills/foo drwxr-xr-x
+./skills/foo/SKILL.md -rwxr--r-- 715630395 50
+./skills/foo/docs drwxr-xr-x
+./skills/foo/docs/a.md -rwxr--r-- 2526747376 2
+./skills/foo/scripts drwxr-xr-x
+./skills/foo/scripts/x.sh -rwxr--r-- 343717043 8
+== state
+from	skill:foo@@T@/upd/src	2566607033
+from	rule:r@@T@/upd/src	2816449513
+from	mcp:m@@T@/upd/src	357780752
+from	agent:a@@T@/upd/src	1610251447
+== tmp
+== outside
+. drwxr-xr-x
+./SKILL.md -rwxr--r-- 1730977194 53
+./keep -rwxr--r-- 704589907 5
+e
+home
+lib
+o
+rc
+src
+tmp
+victim
+
+@@gold case.11 891
+== rc 0
+== stdout
+一樣，沒有要更新的
+== stderr
+kit: 跳過 6 個檔案（只帶 .md、scripts/；不帶 LICENSE、README、.git）
+== src
+. drwxr-xr-x
+./agents drwxr-xr-x
+./agents/a.md -rwxr--r-- 1610251447 34
+./kit.yaml -rwxr--r-- 1692986306 10
+./mcp drwxr-xr-x
+./mcp/m.yaml -rwxr--r-- 357780752 13
+./rules drwxr-xr-x
+./rules/r.md -rwxr--r-- 2816449513 4
+./skills drwxr-xr-x
+./skills/foo drwxr-xr-x
+./skills/foo/SKILL.md -rwxr--r-- 715630395 50
+./skills/foo/docs drwxr-xr-x
+./skills/foo/docs/a.md -rwxr--r-- 2526747376 2
+./skills/foo/scripts drwxr-xr-x
+./skills/foo/scripts/x.sh -rwxr--r-- 343717043 8
+== state
+from	skill:foo@@T@/upd/src	2566607033
+from	rule:r@@T@/upd/src	2816449513
+from	mcp:m@@T@/upd/src	357780752
+from	agent:a@@T@/upd/src	1610251447
+== tmp
+== outside
+. drwxr-xr-x
+./SKILL.md -rwxr--r-- 1730977194 53
+./keep -rwxr--r-- 704589907 5
+e
+home
+lib
+o
+rc
+src
+tmp
+victim
+
+@@gold case.12 891
+== rc 0
+== stdout
+一樣，沒有要更新的
+== stderr
+kit: 跳過 6 個檔案（只帶 .md、scripts/；不帶 LICENSE、README、.git）
+== src
+. drwxr-xr-x
+./agents drwxr-xr-x
+./agents/a.md -rwxr--r-- 1610251447 34
+./kit.yaml -rwxr--r-- 1692986306 10
+./mcp drwxr-xr-x
+./mcp/m.yaml -rwxr--r-- 357780752 13
+./rules drwxr-xr-x
+./rules/r.md -rwxr--r-- 2816449513 4
+./skills drwxr-xr-x
+./skills/foo drwxr-xr-x
+./skills/foo/SKILL.md -rwxr--r-- 715630395 50
+./skills/foo/docs drwxr-xr-x
+./skills/foo/docs/a.md -rwxr--r-- 2526747376 2
+./skills/foo/scripts drwxr-xr-x
+./skills/foo/scripts/x.sh -rwxr--r-- 343717043 8
+== state
+from	skill:foo@@T@/upd/src	2566607033
+from	rule:r@@T@/upd/src	2816449513
+from	mcp:m@@T@/upd/src	357780752
+from	agent:a@@T@/upd/src	1610251447
+== tmp
+== outside
+. drwxr-xr-x
+./SKILL.md -rwxr--r-- 1730977194 53
+./keep -rwxr--r-- 704589907 5
+e
+home
+lib
+o
+rc
+src
+tmp
+victim
+
+@@gold case.13 891
+== rc 0
+== stdout
+一樣，沒有要更新的
+== stderr
+kit: 跳過 6 個檔案（只帶 .md、scripts/；不帶 LICENSE、README、.git）
+== src
+. drwxr-xr-x
+./agents drwxr-xr-x
+./agents/a.md -rwxr--r-- 1610251447 34
+./kit.yaml -rwxr--r-- 1692986306 10
+./mcp drwxr-xr-x
+./mcp/m.yaml -rwxr--r-- 357780752 13
+./rules drwxr-xr-x
+./rules/r.md -rwxr--r-- 2816449513 4
+./skills drwxr-xr-x
+./skills/foo drwxr-xr-x
+./skills/foo/SKILL.md -rwxr--r-- 715630395 50
+./skills/foo/docs drwxr-xr-x
+./skills/foo/docs/a.md -rwxr--r-- 2526747376 2
+./skills/foo/scripts drwxr-xr-x
+./skills/foo/scripts/x.sh -rwxr--r-- 343717043 8
+== state
+from	skill:foo@@T@/upd/src	2566607033
+from	rule:r@@T@/upd/src	2816449513
+from	mcp:m@@T@/upd/src	357780752
+from	agent:a@@T@/upd/src	1610251447
+== tmp
+== outside
+. drwxr-xr-x
+./SKILL.md -rwxr--r-- 1730977194 53
+./keep -rwxr--r-- 704589907 5
+e
+home
+lib
+o
+rc
+src
+tmp
+victim
+
+@@gold case.14 837
+== rc 1
+== stdout
+== stderr
+kit: 還沒設定：先打  kit init <網址或資料夾>
+== src
+. drwxr-xr-x
+./agents drwxr-xr-x
+./agents/a.md -rwxr--r-- 1610251447 34
+./kit.yaml -rwxr--r-- 1692986306 10
+./mcp drwxr-xr-x
+./mcp/m.yaml -rwxr--r-- 357780752 13
+./rules drwxr-xr-x
+./rules/r.md -rwxr--r-- 2816449513 4
+./skills drwxr-xr-x
+./skills/foo drwxr-xr-x
+./skills/foo/SKILL.md -rwxr--r-- 715630395 50
+./skills/foo/docs drwxr-xr-x
+./skills/foo/docs/a.md -rwxr--r-- 2526747376 2
+./skills/foo/scripts drwxr-xr-x
+./skills/foo/scripts/x.sh -rwxr--r-- 343717043 8
+== state
+from	skill:foo@@T@/upd/src	2566607033
+from	rule:r@@T@/upd/src	2816449513
+from	mcp:m@@T@/upd/src	357780752
+from	agent:a@@T@/upd/src	1610251447
+== tmp
+== outside
+. drwxr-xr-x
+./SKILL.md -rwxr--r-- 1730977194 53
+./keep -rwxr--r-- 704589907 5
+e
+home
+lib
+o
+rc
+src
+tmp
+victim
+
+@@gold case.15 806
+== rc 1
+== stdout
+== stderr
+kit: src 裡沒有 nothere
+== src
+. drwxr-xr-x
+./agents drwxr-xr-x
+./agents/a.md -rwxr--r-- 1610251447 34
+./kit.yaml -rwxr--r-- 1692986306 10
+./mcp drwxr-xr-x
+./mcp/m.yaml -rwxr--r-- 357780752 13
+./rules drwxr-xr-x
+./rules/r.md -rwxr--r-- 2816449513 4
+./skills drwxr-xr-x
+./skills/foo drwxr-xr-x
+./skills/foo/SKILL.md -rwxr--r-- 715630395 50
+./skills/foo/docs drwxr-xr-x
+./skills/foo/docs/a.md -rwxr--r-- 2526747376 2
+./skills/foo/scripts drwxr-xr-x
+./skills/foo/scripts/x.sh -rwxr--r-- 343717043 8
+== state
+from	skill:foo@@T@/upd/src	2566607033
+from	rule:r@@T@/upd/src	2816449513
+from	mcp:m@@T@/upd/src	357780752
+from	agent:a@@T@/upd/src	1610251447
+== tmp
+== outside
+. drwxr-xr-x
+./SKILL.md -rwxr--r-- 1730977194 53
+./keep -rwxr--r-- 704589907 5
+e
+home
+lib
+o
+rc
+src
+tmp
+victim
+
+@@gold case.16 901
+== rc 1
+== stdout
+== stderr
+kit: foo 有好幾種（rule skill），請寫出種類，例：kit diff skill foo
+== src
+. drwxr-xr-x
+./agents drwxr-xr-x
+./agents/a.md -rwxr--r-- 1610251447 34
+./kit.yaml -rwxr--r-- 1692986306 10
+./mcp drwxr-xr-x
+./mcp/m.yaml -rwxr--r-- 357780752 13
+./rules drwxr-xr-x
+./rules/foo.md -rwxr--r-- 2192966820 2
+./rules/r.md -rwxr--r-- 2816449513 4
+./skills drwxr-xr-x
+./skills/foo drwxr-xr-x
+./skills/foo/SKILL.md -rwxr--r-- 715630395 50
+./skills/foo/docs drwxr-xr-x
+./skills/foo/docs/a.md -rwxr--r-- 2526747376 2
+./skills/foo/scripts drwxr-xr-x
+./skills/foo/scripts/x.sh -rwxr--r-- 343717043 8
+== state
+from	skill:foo@@T@/upd/src	2566607033
+from	rule:r@@T@/upd/src	2816449513
+from	mcp:m@@T@/upd/src	357780752
+from	agent:a@@T@/upd/src	1610251447
+== tmp
+== outside
+. drwxr-xr-x
+./SKILL.md -rwxr--r-- 1730977194 53
+./keep -rwxr--r-- 704589907 5
+e
+home
+lib
+o
+rc
+src
+tmp
+victim
+
+@@gold case.17 831
+== rc 1
+== stdout
+== stderr
+kit: src 裡沒有 rule:nope（新的用 kit new）
+== src
+. drwxr-xr-x
+./agents drwxr-xr-x
+./agents/a.md -rwxr--r-- 1610251447 34
+./kit.yaml -rwxr--r-- 1692986306 10
+./mcp drwxr-xr-x
+./mcp/m.yaml -rwxr--r-- 357780752 13
+./rules drwxr-xr-x
+./rules/r.md -rwxr--r-- 2816449513 4
+./skills drwxr-xr-x
+./skills/foo drwxr-xr-x
+./skills/foo/SKILL.md -rwxr--r-- 715630395 50
+./skills/foo/docs drwxr-xr-x
+./skills/foo/docs/a.md -rwxr--r-- 2526747376 2
+./skills/foo/scripts drwxr-xr-x
+./skills/foo/scripts/x.sh -rwxr--r-- 343717043 8
+== state
+from	skill:foo@@T@/upd/src	2566607033
+from	rule:r@@T@/upd/src	2816449513
+from	mcp:m@@T@/upd/src	357780752
+from	agent:a@@T@/upd/src	1610251447
+== tmp
+== outside
+. drwxr-xr-x
+./SKILL.md -rwxr--r-- 1730977194 53
+./keep -rwxr--r-- 704589907 5
+e
+home
+lib
+o
+rc
+src
+tmp
+victim
+
+@@gold case.18 869
+== rc 1
+== stdout
+== stderr
+kit: --from 只吃本機的資料夾或檔案（先自己 git clone 到暫存資料夾）
+== src
+. drwxr-xr-x
+./agents drwxr-xr-x
+./agents/a.md -rwxr--r-- 1610251447 34
+./kit.yaml -rwxr--r-- 1692986306 10
+./mcp drwxr-xr-x
+./mcp/m.yaml -rwxr--r-- 357780752 13
+./rules drwxr-xr-x
+./rules/r.md -rwxr--r-- 2816449513 4
+./skills drwxr-xr-x
+./skills/foo drwxr-xr-x
+./skills/foo/SKILL.md -rwxr--r-- 715630395 50
+./skills/foo/docs drwxr-xr-x
+./skills/foo/docs/a.md -rwxr--r-- 2526747376 2
+./skills/foo/scripts drwxr-xr-x
+./skills/foo/scripts/x.sh -rwxr--r-- 343717043 8
+== state
+from	skill:foo@@T@/upd/src	2566607033
+from	rule:r@@T@/upd/src	2816449513
+from	mcp:m@@T@/upd/src	357780752
+from	agent:a@@T@/upd/src	1610251447
+== tmp
+== outside
+. drwxr-xr-x
+./SKILL.md -rwxr--r-- 1730977194 53
+./keep -rwxr--r-- 704589907 5
+e
+home
+lib
+o
+rc
+src
+tmp
+victim
+
+@@gold case.19 869
+== rc 1
+== stdout
+== stderr
+kit: --from 只吃本機的資料夾或檔案（先自己 git clone 到暫存資料夾）
+== src
+. drwxr-xr-x
+./agents drwxr-xr-x
+./agents/a.md -rwxr--r-- 1610251447 34
+./kit.yaml -rwxr--r-- 1692986306 10
+./mcp drwxr-xr-x
+./mcp/m.yaml -rwxr--r-- 357780752 13
+./rules drwxr-xr-x
+./rules/r.md -rwxr--r-- 2816449513 4
+./skills drwxr-xr-x
+./skills/foo drwxr-xr-x
+./skills/foo/SKILL.md -rwxr--r-- 715630395 50
+./skills/foo/docs drwxr-xr-x
+./skills/foo/docs/a.md -rwxr--r-- 2526747376 2
+./skills/foo/scripts drwxr-xr-x
+./skills/foo/scripts/x.sh -rwxr--r-- 343717043 8
+== state
+from	skill:foo@@T@/upd/src	2566607033
+from	rule:r@@T@/upd/src	2816449513
+from	mcp:m@@T@/upd/src	357780752
+from	agent:a@@T@/upd/src	1610251447
+== tmp
+== outside
+. drwxr-xr-x
+./SKILL.md -rwxr--r-- 1730977194 53
+./keep -rwxr--r-- 704589907 5
+e
+home
+lib
+o
+rc
+src
+tmp
+victim
+
+@@gold case.20 807
+== rc 1
+== stdout
+== stderr
+kit: 找不到 @T@/upd/none
+== src
+. drwxr-xr-x
+./agents drwxr-xr-x
+./agents/a.md -rwxr--r-- 1610251447 34
+./kit.yaml -rwxr--r-- 1692986306 10
+./mcp drwxr-xr-x
+./mcp/m.yaml -rwxr--r-- 357780752 13
+./rules drwxr-xr-x
+./rules/r.md -rwxr--r-- 2816449513 4
+./skills drwxr-xr-x
+./skills/foo drwxr-xr-x
+./skills/foo/SKILL.md -rwxr--r-- 715630395 50
+./skills/foo/docs drwxr-xr-x
+./skills/foo/docs/a.md -rwxr--r-- 2526747376 2
+./skills/foo/scripts drwxr-xr-x
+./skills/foo/scripts/x.sh -rwxr--r-- 343717043 8
+== state
+from	skill:foo@@T@/upd/src	2566607033
+from	rule:r@@T@/upd/src	2816449513
+from	mcp:m@@T@/upd/src	357780752
+from	agent:a@@T@/upd/src	1610251447
+== tmp
+== outside
+. drwxr-xr-x
+./SKILL.md -rwxr--r-- 1730977194 53
+./keep -rwxr--r-- 704589907 5
+e
+home
+lib
+o
+rc
+src
+tmp
+victim
+
+@@gold case.21 839
+== rc 1
+== stdout
+== stderr
+kit: @T@/upd/lib/rules/r.md 要是有 SKILL.md 的資料夾
+== src
+. drwxr-xr-x
+./agents drwxr-xr-x
+./agents/a.md -rwxr--r-- 1610251447 34
+./kit.yaml -rwxr--r-- 1692986306 10
+./mcp drwxr-xr-x
+./mcp/m.yaml -rwxr--r-- 357780752 13
+./rules drwxr-xr-x
+./rules/r.md -rwxr--r-- 2816449513 4
+./skills drwxr-xr-x
+./skills/foo drwxr-xr-x
+./skills/foo/SKILL.md -rwxr--r-- 715630395 50
+./skills/foo/docs drwxr-xr-x
+./skills/foo/docs/a.md -rwxr--r-- 2526747376 2
+./skills/foo/scripts drwxr-xr-x
+./skills/foo/scripts/x.sh -rwxr--r-- 343717043 8
+== state
+from	skill:foo@@T@/upd/src	2566607033
+from	rule:r@@T@/upd/src	2816449513
+from	mcp:m@@T@/upd/src	357780752
+from	agent:a@@T@/upd/src	1610251447
+== tmp
+== outside
+. drwxr-xr-x
+./SKILL.md -rwxr--r-- 1730977194 53
+./keep -rwxr--r-- 704589907 5
+e
+home
+lib
+o
+rc
+src
+tmp
+victim
+
+@@gold case.22 847
+== rc 1
+== stdout
+== stderr
+kit: @T@/upd/lib 要是一個 .md 檔（或有 r.md 的資料夾）
+== src
+. drwxr-xr-x
+./agents drwxr-xr-x
+./agents/a.md -rwxr--r-- 1610251447 34
+./kit.yaml -rwxr--r-- 1692986306 10
+./mcp drwxr-xr-x
+./mcp/m.yaml -rwxr--r-- 357780752 13
+./rules drwxr-xr-x
+./rules/r.md -rwxr--r-- 2816449513 4
+./skills drwxr-xr-x
+./skills/foo drwxr-xr-x
+./skills/foo/SKILL.md -rwxr--r-- 715630395 50
+./skills/foo/docs drwxr-xr-x
+./skills/foo/docs/a.md -rwxr--r-- 2526747376 2
+./skills/foo/scripts drwxr-xr-x
+./skills/foo/scripts/x.sh -rwxr--r-- 343717043 8
+== state
+from	skill:foo@@T@/upd/src	2566607033
+from	rule:r@@T@/upd/src	2816449513
+from	mcp:m@@T@/upd/src	357780752
+from	agent:a@@T@/upd/src	1610251447
+== tmp
+== outside
+. drwxr-xr-x
+./SKILL.md -rwxr--r-- 1730977194 53
+./keep -rwxr--r-- 704589907 5
+e
+home
+lib
+o
+rc
+src
+tmp
+victim
+
+@@gold case.23 821
+== rc 1
+== stdout
+== stderr
+kit: @T@/upd/lib/notes.txt 要是 .md 檔
+== src
+. drwxr-xr-x
+./agents drwxr-xr-x
+./agents/a.md -rwxr--r-- 1610251447 34
+./kit.yaml -rwxr--r-- 1692986306 10
+./mcp drwxr-xr-x
+./mcp/m.yaml -rwxr--r-- 357780752 13
+./rules drwxr-xr-x
+./rules/r.md -rwxr--r-- 2816449513 4
+./skills drwxr-xr-x
+./skills/foo drwxr-xr-x
+./skills/foo/SKILL.md -rwxr--r-- 715630395 50
+./skills/foo/docs drwxr-xr-x
+./skills/foo/docs/a.md -rwxr--r-- 2526747376 2
+./skills/foo/scripts drwxr-xr-x
+./skills/foo/scripts/x.sh -rwxr--r-- 343717043 8
+== state
+from	skill:foo@@T@/upd/src	2566607033
+from	rule:r@@T@/upd/src	2816449513
+from	mcp:m@@T@/upd/src	357780752
+from	agent:a@@T@/upd/src	1610251447
+== tmp
+== outside
+. drwxr-xr-x
+./SKILL.md -rwxr--r-- 1730977194 53
+./keep -rwxr--r-- 704589907 5
+e
+home
+lib
+o
+rc
+src
+tmp
+victim
+
+@@gold case.24 859
+== rc 1
+== stdout
+== stderr
+kit: @T@/upd/lib/rules/lr.md 要是一個 .md 檔（或有 r.md 的資料夾）
+== src
+. drwxr-xr-x
+./agents drwxr-xr-x
+./agents/a.md -rwxr--r-- 1610251447 34
+./kit.yaml -rwxr--r-- 1692986306 10
+./mcp drwxr-xr-x
+./mcp/m.yaml -rwxr--r-- 357780752 13
+./rules drwxr-xr-x
+./rules/r.md -rwxr--r-- 2816449513 4
+./skills drwxr-xr-x
+./skills/foo drwxr-xr-x
+./skills/foo/SKILL.md -rwxr--r-- 715630395 50
+./skills/foo/docs drwxr-xr-x
+./skills/foo/docs/a.md -rwxr--r-- 2526747376 2
+./skills/foo/scripts drwxr-xr-x
+./skills/foo/scripts/x.sh -rwxr--r-- 343717043 8
+== state
+from	skill:foo@@T@/upd/src	2566607033
+from	rule:r@@T@/upd/src	2816449513
+from	mcp:m@@T@/upd/src	357780752
+from	agent:a@@T@/upd/src	1610251447
+== tmp
+== outside
+. drwxr-xr-x
+./SKILL.md -rwxr--r-- 1730977194 53
+./keep -rwxr--r-- 704589907 5
+e
+home
+lib
+o
+rc
+src
+tmp
+victim
+
+@@gold case.25 807
+== rc 0
+== stdout
+一樣，沒有要更新的
+== stderr
+== src
+. drwxr-xr-x
+./agents drwxr-xr-x
+./agents/a.md -rwxr--r-- 1610251447 34
+./kit.yaml -rwxr--r-- 1692986306 10
+./mcp drwxr-xr-x
+./mcp/m.yaml -rwxr--r-- 357780752 13
+./rules drwxr-xr-x
+./rules/r.md -rwxr--r-- 2816449513 4
+./skills drwxr-xr-x
+./skills/foo drwxr-xr-x
+./skills/foo/SKILL.md -rwxr--r-- 715630395 50
+./skills/foo/docs drwxr-xr-x
+./skills/foo/docs/a.md -rwxr--r-- 2526747376 2
+./skills/foo/scripts drwxr-xr-x
+./skills/foo/scripts/x.sh -rwxr--r-- 343717043 8
+== state
+from	skill:foo@@T@/upd/src	2566607033
+from	rule:r@@T@/upd/src	2816449513
+from	mcp:m@@T@/upd/src	357780752
+from	agent:a@@T@/upd/src	1610251447
+== tmp
+== outside
+. drwxr-xr-x
+./SKILL.md -rwxr--r-- 1730977194 53
+./keep -rwxr--r-- 704589907 5
+e
+home
+lib
+o
+rc
+src
+tmp
+victim
+
+@@gold case.26 891
+== rc 0
+== stdout
+一樣，沒有要更新的
+== stderr
+kit: 跳過 6 個檔案（只帶 .md、scripts/；不帶 LICENSE、README、.git）
+== src
+. drwxr-xr-x
+./agents drwxr-xr-x
+./agents/a.md -rwxr--r-- 1610251447 34
+./kit.yaml -rwxr--r-- 1692986306 10
+./mcp drwxr-xr-x
+./mcp/m.yaml -rwxr--r-- 357780752 13
+./rules drwxr-xr-x
+./rules/r.md -rwxr--r-- 2816449513 4
+./skills drwxr-xr-x
+./skills/foo drwxr-xr-x
+./skills/foo/SKILL.md -rwxr--r-- 715630395 50
+./skills/foo/docs drwxr-xr-x
+./skills/foo/docs/a.md -rwxr--r-- 2526747376 2
+./skills/foo/scripts drwxr-xr-x
+./skills/foo/scripts/x.sh -rwxr--r-- 343717043 8
+== state
+from	skill:foo@@T@/upd/src	2566607033
+from	rule:r@@T@/upd/src	2816449513
+from	mcp:m@@T@/upd/src	357780752
+from	agent:a@@T@/upd/src	1610251447
+== tmp
+== outside
+. drwxr-xr-x
+./SKILL.md -rwxr--r-- 1730977194 53
+./keep -rwxr--r-- 704589907 5
+e
+home
+lib
+o
+rc
+src
+tmp
+victim
+
+@@gold case.27 1196
+== rc 0
+== stdout
+diff -ru -x __pycache__ -x '*.py[co]' @T@/upd/src/skills/foo/SKILL.md @T@/upd/tmp/kit-diff.X/foo/SKILL.md
+--- @T@/upd/src/skills/foo/SKILL.md
++++ @T@/upd/tmp/kit-diff.X/foo/SKILL.md
+@@ -3,3 +3,4 @@
+ description: d
+ ---
+ Run scripts/x.sh
++new line
+Only in @T@/upd/tmp/kit-diff.X/foo/docs: b.md
+Only in @T@/upd/src/skills/foo: scripts
+== stderr
+kit: 跳過 6 個檔案（只帶 .md、scripts/；不帶 LICENSE、README、.git）
+== src
+. drwxr-xr-x
+./agents drwxr-xr-x
+./agents/a.md -rwxr--r-- 1610251447 34
+./kit.yaml -rwxr--r-- 1692986306 10
+./mcp drwxr-xr-x
+./mcp/m.yaml -rwxr--r-- 357780752 13
+./rules drwxr-xr-x
+./rules/r.md -rwxr--r-- 2816449513 4
+./skills drwxr-xr-x
+./skills/foo drwxr-xr-x
+./skills/foo/SKILL.md -rwxr--r-- 715630395 50
+./skills/foo/docs drwxr-xr-x
+./skills/foo/docs/a.md -rwxr--r-- 2526747376 2
+./skills/foo/scripts drwxr-xr-x
+./skills/foo/scripts/x.sh -rwxr--r-- 343717043 8
+== state
+from	skill:foo@@T@/upd/src	2566607033
+from	rule:r@@T@/upd/src	2816449513
+from	mcp:m@@T@/upd/src	357780752
+from	agent:a@@T@/upd/src	1610251447
+== tmp
+== outside
+. drwxr-xr-x
+./SKILL.md -rwxr--r-- 1730977194 53
+./keep -rwxr--r-- 704589907 5
+e
+home
+lib
+o
+rc
+src
+tmp
+victim
+
+@@gold case.28 1196
+== rc 0
+== stdout
+diff -ru -x __pycache__ -x '*.py[co]' @T@/upd/src/skills/foo/SKILL.md @T@/upd/tmp/kit-diff.X/foo/SKILL.md
+--- @T@/upd/src/skills/foo/SKILL.md
++++ @T@/upd/tmp/kit-diff.X/foo/SKILL.md
+@@ -3,3 +3,4 @@
+ description: d
+ ---
+ Run scripts/x.sh
++new line
+Only in @T@/upd/tmp/kit-diff.X/foo/docs: b.md
+Only in @T@/upd/src/skills/foo: scripts
+== stderr
+kit: 跳過 6 個檔案（只帶 .md、scripts/；不帶 LICENSE、README、.git）
+== src
+. drwxr-xr-x
+./agents drwxr-xr-x
+./agents/a.md -rwxr--r-- 1610251447 34
+./kit.yaml -rwxr--r-- 1692986306 10
+./mcp drwxr-xr-x
+./mcp/m.yaml -rwxr--r-- 357780752 13
+./rules drwxr-xr-x
+./rules/r.md -rwxr--r-- 2816449513 4
+./skills drwxr-xr-x
+./skills/foo drwxr-xr-x
+./skills/foo/SKILL.md -rwxr--r-- 715630395 50
+./skills/foo/docs drwxr-xr-x
+./skills/foo/docs/a.md -rwxr--r-- 2526747376 2
+./skills/foo/scripts drwxr-xr-x
+./skills/foo/scripts/x.sh -rwxr--r-- 343717043 8
+== state
+from	skill:foo@@T@/upd/src	2566607033
+from	rule:r@@T@/upd/src	2816449513
+from	mcp:m@@T@/upd/src	357780752
+from	agent:a@@T@/upd/src	1610251447
+== tmp
+== outside
+. drwxr-xr-x
+./SKILL.md -rwxr--r-- 1730977194 53
+./keep -rwxr--r-- 704589907 5
+e
+home
+lib
+o
+rc
+src
+tmp
+victim
+
+@@gold case.29 863
+== rc 0
+== stdout
+--- @T@/upd/src/rules/r.md
++++ @T@/upd/tmp/kit-diff.X/r.md
+@@ -1 +1,2 @@
+ # r
++more
+== stderr
+== src
+. drwxr-xr-x
+./agents drwxr-xr-x
+./agents/a.md -rwxr--r-- 1610251447 34
+./kit.yaml -rwxr--r-- 1692986306 10
+./mcp drwxr-xr-x
+./mcp/m.yaml -rwxr--r-- 357780752 13
+./rules drwxr-xr-x
+./rules/r.md -rwxr--r-- 2816449513 4
+./skills drwxr-xr-x
+./skills/foo drwxr-xr-x
+./skills/foo/SKILL.md -rwxr--r-- 715630395 50
+./skills/foo/docs drwxr-xr-x
+./skills/foo/docs/a.md -rwxr--r-- 2526747376 2
+./skills/foo/scripts drwxr-xr-x
+./skills/foo/scripts/x.sh -rwxr--r-- 343717043 8
+== state
+from	skill:foo@@T@/upd/src	2566607033
+from	rule:r@@T@/upd/src	2816449513
+from	mcp:m@@T@/upd/src	357780752
+from	agent:a@@T@/upd/src	1610251447
+== tmp
+== outside
+. drwxr-xr-x
+./SKILL.md -rwxr--r-- 1730977194 53
+./keep -rwxr--r-- 704589907 5
+e
+home
+lib
+o
+rc
+src
+tmp
+victim
+
+@@gold case.30 807
+== rc 0
+== stdout
+一樣，沒有要更新的
+== stderr
+== src
+. drwxr-xr-x
+./agents drwxr-xr-x
+./agents/a.md -rwxr--r-- 1610251447 34
+./kit.yaml -rwxr--r-- 1692986306 10
+./mcp drwxr-xr-x
+./mcp/m.yaml -rwxr--r-- 357780752 13
+./rules drwxr-xr-x
+./rules/r.md -rwxr--r-- 2816449513 4
+./skills drwxr-xr-x
+./skills/foo drwxr-xr-x
+./skills/foo/SKILL.md -rwxr--r-- 715630395 50
+./skills/foo/docs drwxr-xr-x
+./skills/foo/docs/a.md -rwxr--r-- 2526747376 2
+./skills/foo/scripts drwxr-xr-x
+./skills/foo/scripts/x.sh -rwxr--r-- 343717043 8
+== state
+from	skill:foo@@T@/upd/src	2566607033
+from	rule:r@@T@/upd/src	2816449513
+from	mcp:m@@T@/upd/src	357780752
+from	agent:a@@T@/upd/src	1610251447
+== tmp
+== outside
+. drwxr-xr-x
+./SKILL.md -rwxr--r-- 1730977194 53
+./keep -rwxr--r-- 704589907 5
+e
+home
+lib
+o
+rc
+src
+tmp
+victim
+
+@@gold case.31 931
+== rc 0
+== stdout
+已更新 skills/foo/SKILL.md（在 src）。記得刪掉暫存的資料夾：@T@/upd/lib/skills/foo
+== stderr
+kit: 跳過 6 個檔案（只帶 .md、scripts/；不帶 LICENSE、README、.git）
+== src
+. drwxr-xr-x
+./agents drwxr-xr-x
+./agents/a.md -rwxr--r-- 1610251447 34
+./kit.yaml -rwxr--r-- 1692986306 10
+./mcp drwxr-xr-x
+./mcp/m.yaml -rwxr--r-- 357780752 13
+./rules drwxr-xr-x
+./rules/r.md -rwxr--r-- 2816449513 4
+./skills drwxr-xr-x
+./skills/foo drwxr-xr-x
+./skills/foo/SKILL.md -rwxr--r-- 3688218985 59
+./skills/foo/docs drwxr-xr-x
+./skills/foo/docs/a.md -rwxr--r-- 2526747376 2
+./skills/foo/docs/b.md -rwxr--r-- 2537797239 2
+== state
+from	rule:r@@T@/upd/src	2816449513
+from	mcp:m@@T@/upd/src	357780752
+from	agent:a@@T@/upd/src	1610251447
+from	skill:foo@@T@/upd/src	2117106876
+== tmp
+== outside
+. drwxr-xr-x
+./SKILL.md -rwxr--r-- 1730977194 53
+./keep -rwxr--r-- 704589907 5
+e
+home
+lib
+o
+rc
+src
+tmp
+victim
+
+@@gold case.32 891
+== rc 0
+== stdout
+一樣，沒有要更新的
+== stderr
+kit: 跳過 6 個檔案（只帶 .md、scripts/；不帶 LICENSE、README、.git）
+== src
+. drwxr-xr-x
+./agents drwxr-xr-x
+./agents/a.md -rwxr--r-- 1610251447 34
+./kit.yaml -rwxr--r-- 1692986306 10
+./mcp drwxr-xr-x
+./mcp/m.yaml -rwxr--r-- 357780752 13
+./rules drwxr-xr-x
+./rules/r.md -rwxr--r-- 2816449513 4
+./skills drwxr-xr-x
+./skills/foo drwxr-xr-x
+./skills/foo/SKILL.md -rwxr--r-- 715630395 50
+./skills/foo/docs drwxr-xr-x
+./skills/foo/docs/a.md -rwxr--r-- 2526747376 2
+./skills/foo/scripts drwxr-xr-x
+./skills/foo/scripts/x.sh -rwxr--r-- 343717043 8
+== state
+from	skill:foo@@T@/upd/src	2566607033
+from	rule:r@@T@/upd/src	2816449513
+from	mcp:m@@T@/upd/src	357780752
+from	agent:a@@T@/upd/src	1610251447
+== tmp
+== outside
+. drwxr-xr-x
+./SKILL.md -rwxr--r-- 1730977194 53
+./keep -rwxr--r-- 704589907 5
+e
+home
+lib
+o
+rc
+src
+tmp
+victim
+
+@@gold case.33 1035
+== rc 1
+== stdout
+== stderr
+kit: 跳過 6 個檔案（只帶 .md、scripts/；不帶 LICENSE、README、.git）
+kit: skill:foo 在 src 被改過（跟上次帶進來的不一樣）。先 kit diff 看差在哪；要保留別人的修改就手動合併，確定要蓋掉再加 --force
+== src
+. drwxr-xr-x
+./agents drwxr-xr-x
+./agents/a.md -rwxr--r-- 1610251447 34
+./kit.yaml -rwxr--r-- 1692986306 10
+./mcp drwxr-xr-x
+./mcp/m.yaml -rwxr--r-- 357780752 13
+./rules drwxr-xr-x
+./rules/r.md -rwxr--r-- 2816449513 4
+./skills drwxr-xr-x
+./skills/foo drwxr-xr-x
+./skills/foo/SKILL.md -rwxr--r-- 1458536765 60
+./skills/foo/docs drwxr-xr-x
+./skills/foo/docs/a.md -rwxr--r-- 2526747376 2
+./skills/foo/scripts drwxr-xr-x
+./skills/foo/scripts/x.sh -rwxr--r-- 343717043 8
+== state
+from	skill:foo@@T@/upd/src	2566607033
+from	rule:r@@T@/upd/src	2816449513
+from	mcp:m@@T@/upd/src	357780752
+from	agent:a@@T@/upd/src	1610251447
+== tmp
+== outside
+. drwxr-xr-x
+./SKILL.md -rwxr--r-- 1730977194 53
+./keep -rwxr--r-- 704589907 5
+e
+home
+lib
+o
+rc
+src
+tmp
+victim
+
+@@gold case.34 931
+== rc 0
+== stdout
+已更新 skills/foo/SKILL.md（在 src）。記得刪掉暫存的資料夾：@T@/upd/lib/skills/foo
+== stderr
+kit: 跳過 6 個檔案（只帶 .md、scripts/；不帶 LICENSE、README、.git）
+== src
+. drwxr-xr-x
+./agents drwxr-xr-x
+./agents/a.md -rwxr--r-- 1610251447 34
+./kit.yaml -rwxr--r-- 1692986306 10
+./mcp drwxr-xr-x
+./mcp/m.yaml -rwxr--r-- 357780752 13
+./rules drwxr-xr-x
+./rules/r.md -rwxr--r-- 2816449513 4
+./skills drwxr-xr-x
+./skills/foo drwxr-xr-x
+./skills/foo/SKILL.md -rwxr--r-- 3688218985 59
+./skills/foo/docs drwxr-xr-x
+./skills/foo/docs/a.md -rwxr--r-- 2526747376 2
+./skills/foo/docs/b.md -rwxr--r-- 2537797239 2
+== state
+from	rule:r@@T@/upd/src	2816449513
+from	mcp:m@@T@/upd/src	357780752
+from	agent:a@@T@/upd/src	1610251447
+from	skill:foo@@T@/upd/src	2117106876
+== tmp
+== outside
+. drwxr-xr-x
+./SKILL.md -rwxr--r-- 1730977194 53
+./keep -rwxr--r-- 704589907 5
+e
+home
+lib
+o
+rc
+src
+tmp
+victim
+
+@@gold case.35 996
+== rc 1
+== stdout
+== stderr
+kit: skill:bar 不是這台用 kit new --from 帶進來的，不知道有沒有人改過。先 kit diff 看清楚，確定要蓋掉再加 --force
+== src
+. drwxr-xr-x
+./agents drwxr-xr-x
+./agents/a.md -rwxr--r-- 1610251447 34
+./kit.yaml -rwxr--r-- 1692986306 10
+./mcp drwxr-xr-x
+./mcp/m.yaml -rwxr--r-- 357780752 13
+./rules drwxr-xr-x
+./rules/r.md -rwxr--r-- 2816449513 4
+./skills drwxr-xr-x
+./skills/bar drwxr-xr-x
+./skills/bar/SKILL.md -rwxr--r-- 3090327427 50
+./skills/foo drwxr-xr-x
+./skills/foo/SKILL.md -rwxr--r-- 715630395 50
+./skills/foo/docs drwxr-xr-x
+./skills/foo/docs/a.md -rwxr--r-- 2526747376 2
+./skills/foo/scripts drwxr-xr-x
+./skills/foo/scripts/x.sh -rwxr--r-- 343717043 8
+== state
+from	skill:foo@@T@/upd/src	2566607033
+from	rule:r@@T@/upd/src	2816449513
+from	mcp:m@@T@/upd/src	357780752
+from	agent:a@@T@/upd/src	1610251447
+== tmp
+== outside
+. drwxr-xr-x
+./SKILL.md -rwxr--r-- 1730977194 53
+./keep -rwxr--r-- 704589907 5
+e
+home
+lib
+o
+rc
+src
+tmp
+victim
+
+@@gold case.36 989
+== rc 0
+== stdout
+已更新 skills/bar/SKILL.md（在 src）。記得刪掉暫存的資料夾：@T@/upd/lib/skills/bar
+== stderr
+== src
+. drwxr-xr-x
+./agents drwxr-xr-x
+./agents/a.md -rwxr--r-- 1610251447 34
+./kit.yaml -rwxr--r-- 1692986306 10
+./mcp drwxr-xr-x
+./mcp/m.yaml -rwxr--r-- 357780752 13
+./rules drwxr-xr-x
+./rules/r.md -rwxr--r-- 2816449513 4
+./skills drwxr-xr-x
+./skills/bar drwxr-xr-x
+./skills/bar/SKILL.md -rwxr--r-- 3559774643 37
+./skills/foo drwxr-xr-x
+./skills/foo/SKILL.md -rwxr--r-- 715630395 50
+./skills/foo/docs drwxr-xr-x
+./skills/foo/docs/a.md -rwxr--r-- 2526747376 2
+./skills/foo/scripts drwxr-xr-x
+./skills/foo/scripts/x.sh -rwxr--r-- 343717043 8
+== state
+from	skill:foo@@T@/upd/src	2566607033
+from	rule:r@@T@/upd/src	2816449513
+from	mcp:m@@T@/upd/src	357780752
+from	agent:a@@T@/upd/src	1610251447
+from	skill:bar@@T@/upd/src	2541667473
+== tmp
+== outside
+. drwxr-xr-x
+./SKILL.md -rwxr--r-- 1730977194 53
+./keep -rwxr--r-- 704589907 5
+e
+home
+lib
+o
+rc
+src
+tmp
+victim
+
+@@gold case.37 871
+== rc 0
+== stdout
+已更新 rules/r.md（在 src）。記得刪掉暫存的資料夾：@T@/upd/lib/rules/r.md
+== stderr
+== src
+. drwxr-xr-x
+./agents drwxr-xr-x
+./agents/a.md -rwxr--r-- 1610251447 34
+./kit.yaml -rwxr--r-- 1692986306 10
+./mcp drwxr-xr-x
+./mcp/m.yaml -rwxr--r-- 357780752 13
+./rules drwxr-xr-x
+./rules/r.md -rwxr--r-- 2553616340 9
+./skills drwxr-xr-x
+./skills/foo drwxr-xr-x
+./skills/foo/SKILL.md -rwxr--r-- 715630395 50
+./skills/foo/docs drwxr-xr-x
+./skills/foo/docs/a.md -rwxr--r-- 2526747376 2
+./skills/foo/scripts drwxr-xr-x
+./skills/foo/scripts/x.sh -rwxr--r-- 343717043 8
+== state
+from	skill:foo@@T@/upd/src	2566607033
+from	mcp:m@@T@/upd/src	357780752
+from	agent:a@@T@/upd/src	1610251447
+from	rule:r@@T@/upd/src	2553616340
+== tmp
+== outside
+. drwxr-xr-x
+./SKILL.md -rwxr--r-- 1730977194 53
+./keep -rwxr--r-- 704589907 5
+e
+home
+lib
+o
+rc
+src
+tmp
+victim
+
+@@gold case.38 866
+== rc 0
+== stdout
+已更新 mcp/m.yaml（在 src）。記得刪掉暫存的資料夾：@T@/upd/lib/mcp
+== stderr
+== src
+. drwxr-xr-x
+./agents drwxr-xr-x
+./agents/a.md -rwxr--r-- 1610251447 34
+./kit.yaml -rwxr--r-- 1692986306 10
+./mcp drwxr-xr-x
+./mcp/m.yaml -rwxr--r-- 2460425638 23
+./rules drwxr-xr-x
+./rules/r.md -rwxr--r-- 2816449513 4
+./skills drwxr-xr-x
+./skills/foo drwxr-xr-x
+./skills/foo/SKILL.md -rwxr--r-- 715630395 50
+./skills/foo/docs drwxr-xr-x
+./skills/foo/docs/a.md -rwxr--r-- 2526747376 2
+./skills/foo/scripts drwxr-xr-x
+./skills/foo/scripts/x.sh -rwxr--r-- 343717043 8
+== state
+from	skill:foo@@T@/upd/src	2566607033
+from	rule:r@@T@/upd/src	2816449513
+from	agent:a@@T@/upd/src	1610251447
+from	mcp:m@@T@/upd/src	2460425638
+== tmp
+== outside
+. drwxr-xr-x
+./SKILL.md -rwxr--r-- 1730977194 53
+./keep -rwxr--r-- 704589907 5
+e
+home
+lib
+o
+rc
+src
+tmp
+victim
+
+@@gold case.39 866
+== rc 0
+== stdout
+已更新 agents/a.md（在 src）。記得刪掉暫存的資料夾：@T@/upd/lib/agents
+== stderr
+== src
+. drwxr-xr-x
+./agents drwxr-xr-x
+./agents/a.md -rwxr--r-- 347178093 39
+./kit.yaml -rwxr--r-- 1692986306 10
+./mcp drwxr-xr-x
+./mcp/m.yaml -rwxr--r-- 357780752 13
+./rules drwxr-xr-x
+./rules/r.md -rwxr--r-- 2816449513 4
+./skills drwxr-xr-x
+./skills/foo drwxr-xr-x
+./skills/foo/SKILL.md -rwxr--r-- 715630395 50
+./skills/foo/docs drwxr-xr-x
+./skills/foo/docs/a.md -rwxr--r-- 2526747376 2
+./skills/foo/scripts drwxr-xr-x
+./skills/foo/scripts/x.sh -rwxr--r-- 343717043 8
+== state
+from	skill:foo@@T@/upd/src	2566607033
+from	rule:r@@T@/upd/src	2816449513
+from	mcp:m@@T@/upd/src	357780752
+from	agent:a@@T@/upd/src	347178093
+== tmp
+== outside
+. drwxr-xr-x
+./SKILL.md -rwxr--r-- 1730977194 53
+./keep -rwxr--r-- 704589907 5
+e
+home
+lib
+o
+rc
+src
+tmp
+victim
+
+@@gold case.40 830
+== rc 0
+== stdout
+== stderr
+kit: 跳過 6 個檔案（只帶 .md、scripts/；不帶 LICENSE、README、.git）
+== src
+. drwxr-xr-x
+./agents drwxr-xr-x
+./agents/a.md -rwxr--r-- 1610251447 34
+./kit.yaml -rwxr--r-- 1692986306 10
+./mcp drwxr-xr-x
+./mcp/m.yaml -rwxr--r-- 357780752 13
+./rules drwxr-xr-x
+./rules/r.md -rwxr--r-- 2816449513 4
+./skills drwxr-xr-x
+./skills/foo drwxr-xr-x
+./skills/foo/SKILL.md -rwxr--r-- 3688218985 59
+./skills/foo/docs drwxr-xr-x
+./skills/foo/docs/a.md -rwxr--r-- 2526747376 2
+./skills/foo/docs/b.md -rwxr--r-- 2537797239 2
+== state
+from	rule:r@@T@/upd/src	2816449513
+from	mcp:m@@T@/upd/src	357780752
+from	agent:a@@T@/upd/src	1610251447
+from	skill:foo@@T@/upd/src	2117106876
+== tmp
+== outside
+. drwxr-xr-x
+./SKILL.md -rwxr--r-- 1730977194 53
+./keep -rwxr--r-- 704589907 5
+e
+home
+lib
+o
+rc
+src
+tmp
+victim
+
+@@gold case.41 920
+== rc 0
+== stdout
+已更新 skills/foo/SKILL.md（在 src）。記得刪掉暫存的資料夾：@T@/upd/lib/skills/foo
+== stderr
+kit: 跳過 6 個檔案（只帶 .md；不帶 LICENSE、README、.git）
+== src
+. drwxr-xr-x
+./agents drwxr-xr-x
+./agents/a.md -rwxr--r-- 1610251447 34
+./kit.yaml -rwxr--r-- 1692986306 10
+./mcp drwxr-xr-x
+./mcp/m.yaml -rwxr--r-- 357780752 13
+./rules drwxr-xr-x
+./rules/r.md -rwxr--r-- 2816449513 4
+./skills drwxr-xr-x
+./skills/foo drwxr-xr-x
+./skills/foo/SKILL.md -rwxr--r-- 1911457179 44
+./skills/foo/docs drwxr-xr-x
+./skills/foo/docs/a.md -rwxr--r-- 2526747376 2
+./skills/foo/docs/b.md -rwxr--r-- 2537797239 2
+== state
+from	rule:r@@T@/upd/src	2816449513
+from	mcp:m@@T@/upd/src	357780752
+from	agent:a@@T@/upd/src	1610251447
+from	skill:foo@@T@/upd/src	1673898397
+== tmp
+== outside
+. drwxr-xr-x
+./SKILL.md -rwxr--r-- 1730977194 53
+./keep -rwxr--r-- 704589907 5
+e
+home
+lib
+o
+rc
+src
+tmp
+victim
+
+@@gold case.42 881
+== rc 0
+== stdout
+已更新 rules/r.md（在 src）。記得刪掉暫存的資料夾：@T@/upd/lib/rules/r.md
+== stderr
+== src
+. drwxr-xr-x
+./agents drwxr-xr-x
+./agents/a.md -rwxr--r-- 1610251447 34
+./kit.yaml -rwxr--r-- 1692986306 10
+./mcp drwxr-xr-x
+./mcp/m.yaml -rwxr--r-- 357780752 13
+./rules drwxr-xr-x
+./rules/r.md lrwxrwxrwx
+./skills drwxr-xr-x
+./skills/foo drwxr-xr-x
+./skills/foo/SKILL.md -rwxr--r-- 715630395 50
+./skills/foo/docs drwxr-xr-x
+./skills/foo/docs/a.md -rwxr--r-- 2526747376 2
+./skills/foo/scripts drwxr-xr-x
+./skills/foo/scripts/x.sh -rwxr--r-- 343717043 8
+== state
+from	skill:foo@@T@/upd/src	2566607033
+from	mcp:m@@T@/upd/src	357780752
+from	agent:a@@T@/upd/src	1610251447
+from	rule:r@@T@/upd/src	2553616340
+== tmp
+== outside
+. drwxr-xr-x
+./SKILL.md -rwxr--r-- 1730977194 53
+./keep -rwxr--r-- 704589907 5
+e
+home
+lib
+o
+rc
+real-r.md
+src
+tmp
+victim
+2553616340 9
+
+@@gold case.43 918
+== rc 0
+== stdout
+已更新 rules/r.md（在 src）。記得刪掉暫存的資料夾：@T@/upd/lib/rules/r.md
+== stderr
+== src
+. drwxr-xr-x
+./agents drwxr-xr-x
+./agents/a.md -rwxr--r-- 1610251447 34
+./kit.yaml -rwxr--r-- 1692986306 10
+./mcp drwxr-xr-x
+./mcp/m.yaml -rwxr--r-- 357780752 13
+./rules drwxr-xr-x
+./rules/r.md -rwxr--r-- 2553616340 9
+./skills drwxr-xr-x
+./skills/foo drwxr-xr-x
+./skills/foo/SKILL.md -rwxr--r-- 715630395 50
+./skills/foo/docs drwxr-xr-x
+./skills/foo/docs/a.md -rwxr--r-- 2526747376 2
+./skills/foo/scripts drwxr-xr-x
+./skills/foo/scripts/x.sh -rwxr--r-- 343717043 8
+== state
+from	skill:foo@@T@/upd/src	2566607033
+from	rule:r@@T@/upd/srclink	2816449513
+from	mcp:m@@T@/upd/src	357780752
+from	agent:a@@T@/upd/src	1610251447
+from	rule:r@@T@/upd/src	2553616340
+== tmp
+== outside
+. drwxr-xr-x
+./SKILL.md -rwxr--r-- 1730977194 53
+./keep -rwxr--r-- 704589907 5
+e
+home
+lib
+o
+rc
+src
+srclink
+tmp
+victim
+
+@@gold case.44 1196
+== rc 0
+== stdout
+diff -ru -x __pycache__ -x '*.py[co]' @T@/upd/src/skills/foo/SKILL.md @T@/upd/tmp/kit-diff.X/foo/SKILL.md
+--- @T@/upd/src/skills/foo/SKILL.md
++++ @T@/upd/tmp/kit-diff.X/foo/SKILL.md
+@@ -3,3 +3,4 @@
+ description: d
+ ---
+ Run scripts/x.sh
++new line
+Only in @T@/upd/tmp/kit-diff.X/foo/docs: b.md
+Only in @T@/upd/src/skills/foo: scripts
+== stderr
+kit: 跳過 6 個檔案（只帶 .md、scripts/；不帶 LICENSE、README、.git）
+== src
+. drwxr-xr-x
+./agents drwxr-xr-x
+./agents/a.md -rwxr--r-- 1610251447 34
+./kit.yaml -rwxr--r-- 1692986306 10
+./mcp drwxr-xr-x
+./mcp/m.yaml -rwxr--r-- 357780752 13
+./rules drwxr-xr-x
+./rules/r.md -rwxr--r-- 2816449513 4
+./skills drwxr-xr-x
+./skills/foo drwxr-xr-x
+./skills/foo/SKILL.md -rwxr--r-- 715630395 50
+./skills/foo/docs drwxr-xr-x
+./skills/foo/docs/a.md -rwxr--r-- 2526747376 2
+./skills/foo/scripts drwxr-xr-x
+./skills/foo/scripts/x.sh -rwxr--r-- 343717043 8
+== state
+from	skill:foo@@T@/upd/src	2566607033
+from	rule:r@@T@/upd/src	2816449513
+from	mcp:m@@T@/upd/src	357780752
+from	agent:a@@T@/upd/src	1610251447
+== tmp
+== outside
+. drwxr-xr-x
+./SKILL.md -rwxr--r-- 1730977194 53
+./keep -rwxr--r-- 704589907 5
+e
+home
+lib
+o
+rc
+src
+tmp
+victim
+
+@@gold case.45 891
+== rc 0
+== stdout
+一樣，沒有要更新的
+== stderr
+kit: 跳過 6 個檔案（只帶 .md、scripts/；不帶 LICENSE、README、.git）
+== src
+. drwxr-xr-x
+./agents drwxr-xr-x
+./agents/a.md -rwxr--r-- 1610251447 34
+./kit.yaml -rwxr--r-- 1692986306 10
+./mcp drwxr-xr-x
+./mcp/m.yaml -rwxr--r-- 357780752 13
+./rules drwxr-xr-x
+./rules/r.md -rwxr--r-- 2816449513 4
+./skills drwxr-xr-x
+./skills/foo drwxr-xr-x
+./skills/foo/SKILL.md -rwxr--r-- 715630395 50
+./skills/foo/docs drwxr-xr-x
+./skills/foo/docs/a.md -rwxr--r-- 2526747376 2
+./skills/foo/scripts drwxr-xr-x
+./skills/foo/scripts/x.sh -rwxr--r-- 343717043 8
+== state
+from	skill:foo@@T@/upd/src	2566607033
+from	rule:r@@T@/upd/src	2816449513
+from	mcp:m@@T@/upd/src	357780752
+from	agent:a@@T@/upd/src	1610251447
+== tmp
+== outside
+. drwxr-xr-x
+./SKILL.md -rwxr--r-- 1730977194 53
+./keep -rwxr--r-- 704589907 5
+e
+home
+lib
+o
+rc
+src
+tmp
+victim
+
+@@gold case.46 955
+== rc 1
+== stdout
+== stderr
+grep: unrecognized option '--bogus'
+Usage: grep [OPTION]... PATTERNS [FILE]...
+Try 'grep --help' for more information.
+kit: 名字只能用小寫英文、數字和 -：--bogus
+== src
+. drwxr-xr-x
+./agents drwxr-xr-x
+./agents/a.md -rwxr--r-- 1610251447 34
+./kit.yaml -rwxr--r-- 1692986306 10
+./mcp drwxr-xr-x
+./mcp/m.yaml -rwxr--r-- 357780752 13
+./rules drwxr-xr-x
+./rules/r.md -rwxr--r-- 2816449513 4
+./skills drwxr-xr-x
+./skills/foo drwxr-xr-x
+./skills/foo/SKILL.md -rwxr--r-- 715630395 50
+./skills/foo/docs drwxr-xr-x
+./skills/foo/docs/a.md -rwxr--r-- 2526747376 2
+./skills/foo/scripts drwxr-xr-x
+./skills/foo/scripts/x.sh -rwxr--r-- 343717043 8
+== state
+from	skill:foo@@T@/upd/src	2566607033
+from	rule:r@@T@/upd/src	2816449513
+from	mcp:m@@T@/upd/src	357780752
+from	agent:a@@T@/upd/src	1610251447
+== tmp
+== outside
+. drwxr-xr-x
+./SKILL.md -rwxr--r-- 1730977194 53
+./keep -rwxr--r-- 704589907 5
+e
+home
+lib
+o
+rc
+src
+tmp
+victim
+
+@@gold case.47 963
+== rc 0
+== stdout
+一樣，沒有要更新的
+== stderr
+yaml: @T@/upd/home/.config/agentkit/machine.yaml:6: expected key: value
+kit: 跳過 6 個檔案（只帶 .md、scripts/；不帶 LICENSE、README、.git）
+== src
+. drwxr-xr-x
+./agents drwxr-xr-x
+./agents/a.md -rwxr--r-- 1610251447 34
+./kit.yaml -rwxr--r-- 1692986306 10
+./mcp drwxr-xr-x
+./mcp/m.yaml -rwxr--r-- 357780752 13
+./rules drwxr-xr-x
+./rules/r.md -rwxr--r-- 2816449513 4
+./skills drwxr-xr-x
+./skills/foo drwxr-xr-x
+./skills/foo/SKILL.md -rwxr--r-- 715630395 50
+./skills/foo/docs drwxr-xr-x
+./skills/foo/docs/a.md -rwxr--r-- 2526747376 2
+./skills/foo/scripts drwxr-xr-x
+./skills/foo/scripts/x.sh -rwxr--r-- 343717043 8
+== state
+from	skill:foo@@T@/upd/src	2566607033
+from	rule:r@@T@/upd/src	2816449513
+from	mcp:m@@T@/upd/src	357780752
+from	agent:a@@T@/upd/src	1610251447
+== tmp
+== outside
+. drwxr-xr-x
+./SKILL.md -rwxr--r-- 1730977194 53
+./keep -rwxr--r-- 704589907 5
+e
+home
+lib
+o
+rc
+src
+tmp
+victim
+
+@@gold case.48 931
+== rc 0
+== stdout
+已更新 skills/foo/SKILL.md（在 src）。記得刪掉暫存的資料夾：@T@/upd/lib/skills/foo
+== stderr
+kit: 跳過 6 個檔案（只帶 .md、scripts/；不帶 LICENSE、README、.git）
+== src
+. drwxr-xr-x
+./agents drwxr-xr-x
+./agents/a.md -rwxr--r-- 1610251447 34
+./kit.yaml -rwxr--r-- 1692986306 10
+./mcp drwxr-xr-x
+./mcp/m.yaml -rwxr--r-- 357780752 13
+./rules drwxr-xr-x
+./rules/r.md -rwxr--r-- 2816449513 4
+./skills drwxr-xr-x
+./skills/foo drwxr-xr-x
+./skills/foo/SKILL.md -rwxr--r-- 3688218985 59
+./skills/foo/docs drwxr-xr-x
+./skills/foo/docs/a.md -rwxr--r-- 2526747376 2
+./skills/foo/docs/b.md -rwxr--r-- 2537797239 2
+== state
+from	rule:r@@T@/upd/src	2816449513
+from	mcp:m@@T@/upd/src	357780752
+from	agent:a@@T@/upd/src	1610251447
+from	skill:foo@@T@/upd/src	2117106876
+== tmp
+== outside
+. drwxr-xr-x
+./SKILL.md -rwxr--r-- 1730977194 53
+./keep -rwxr--r-- 704589907 5
+e
+home
+lib
+o
+rc
+src
+tmp
+victim
+
+@@gold case.49 1131
+== rc 0
+== stdout
+已更新 skills/foo/SKILL.md（在 src）。記得刪掉暫存的資料夾：@T@/upd/lib/skills/foo
+== stderr
+kit: 跳過 6 個檔案（只帶 .md、scripts/；不帶 LICENSE、README、.git）
+rm: cannot remove '@T@/upd/src/skills/foo/scripts/x.sh': Permission denied
+== src
+. drwxr-xr-x
+./agents drwxr-xr-x
+./agents/a.md -rwxr--r-- 1610251447 34
+./kit.yaml -rwxr--r-- 1692986306 10
+./mcp drwxr-xr-x
+./mcp/m.yaml -rwxr--r-- 357780752 13
+./rules drwxr-xr-x
+./rules/r.md -rwxr--r-- 2816449513 4
+./skills drwxr-xr-x
+./skills/foo drwxr-xr-x
+./skills/foo/foo drwxr-xr-x
+./skills/foo/foo/SKILL.md -rwxr--r-- 3688218985 59
+./skills/foo/foo/docs drwxr-xr-x
+./skills/foo/foo/docs/a.md -rwxr--r-- 2526747376 2
+./skills/foo/foo/docs/b.md -rwxr--r-- 2537797239 2
+./skills/foo/scripts drwxr-xr-x
+./skills/foo/scripts/x.sh -rwxr--r-- 343717043 8
+== state
+from	rule:r@@T@/upd/src	2816449513
+from	mcp:m@@T@/upd/src	357780752
+from	agent:a@@T@/upd/src	1610251447
+from	skill:foo@@T@/upd/src	1123787106
+== tmp
+== outside
+. drwxr-xr-x
+./SKILL.md -rwxr--r-- 1730977194 53
+./keep -rwxr--r-- 704589907 5
+e
+home
+lib
+o
+rc
+src
+tmp
+victim
+
+@@gold case.50 946
+== rc 0
+== stdout
+已更新 rules/r.md（在 src）。記得刪掉暫存的資料夾：@T@/upd/lib/rules/r.md
+== stderr
+cp: cannot create regular file '@T@/upd/src/rules/r.md': Permission denied
+== src
+. drwxr-xr-x
+./agents drwxr-xr-x
+./agents/a.md -rwxr--r-- 1610251447 34
+./kit.yaml -rwxr--r-- 1692986306 10
+./mcp drwxr-xr-x
+./mcp/m.yaml -rwxr--r-- 357780752 13
+./rules drwxr-xr-x
+./rules/r.md -rwxr--r-- 2816449513 4
+./skills drwxr-xr-x
+./skills/foo drwxr-xr-x
+./skills/foo/SKILL.md -rwxr--r-- 715630395 50
+./skills/foo/docs drwxr-xr-x
+./skills/foo/docs/a.md -rwxr--r-- 2526747376 2
+./skills/foo/scripts drwxr-xr-x
+./skills/foo/scripts/x.sh -rwxr--r-- 343717043 8
+== state
+from	skill:foo@@T@/upd/src	2566607033
+from	mcp:m@@T@/upd/src	357780752
+from	agent:a@@T@/upd/src	1610251447
+from	rule:r@@T@/upd/src	2816449513
+== tmp
+== outside
+. drwxr-xr-x
+./SKILL.md -rwxr--r-- 1730977194 53
+./keep -rwxr--r-- 704589907 5
+e
+home
+lib
+o
+rc
+src
+tmp
+victim
+
+@@gold case.51 1320
+== rc 0
+== stdout
+diff -ru -x __pycache__ -x '*.py[co]' @T@/upd/src/skills/foo/SKILL.md @T@/upd/tmp/kit-diff.X/foo/SKILL.md
+--- @T@/upd/src/skills/foo/SKILL.md
++++ @T@/upd/tmp/kit-diff.X/foo/SKILL.md
+@@ -3,3 +3,4 @@
+ description: d
+ ---
+ Run scripts/x.sh
++new line
+Only in @T@/upd/src/skills/foo/docs: a.md
+Only in @T@/upd/tmp/kit-diff.X/foo/docs: b.md
+Only in @T@/upd/src/skills/foo: scripts
+== stderr
+cp: cannot open '@T@/upd/lib/skills/foo/docs/a.md' for reading: Permission denied
+kit: 跳過 6 個檔案（只帶 .md、scripts/；不帶 LICENSE、README、.git）
+== src
+. drwxr-xr-x
+./agents drwxr-xr-x
+./agents/a.md -rwxr--r-- 1610251447 34
+./kit.yaml -rwxr--r-- 1692986306 10
+./mcp drwxr-xr-x
+./mcp/m.yaml -rwxr--r-- 357780752 13
+./rules drwxr-xr-x
+./rules/r.md -rwxr--r-- 2816449513 4
+./skills drwxr-xr-x
+./skills/foo drwxr-xr-x
+./skills/foo/SKILL.md -rwxr--r-- 715630395 50
+./skills/foo/docs drwxr-xr-x
+./skills/foo/docs/a.md -rwxr--r-- 2526747376 2
+./skills/foo/scripts drwxr-xr-x
+./skills/foo/scripts/x.sh -rwxr--r-- 343717043 8
+== state
+from	skill:foo@@T@/upd/src	2566607033
+from	rule:r@@T@/upd/src	2816449513
+from	mcp:m@@T@/upd/src	357780752
+from	agent:a@@T@/upd/src	1610251447
+== tmp
+== outside
+. drwxr-xr-x
+./SKILL.md -rwxr--r-- 1730977194 53
+./keep -rwxr--r-- 704589907 5
+e
+home
+lib
+o
+rc
+src
+tmp
+victim
+
