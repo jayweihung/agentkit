@@ -122,13 +122,6 @@ pub fn chan_main(sub: &[u8], args: &[B]) -> i32 {
         let a: Vec<B> = [b"channel".to_vec(), sub.to_vec()].into_iter().chain(args.iter().cloned()).collect();
         return far::far_kit(&sh, &a, json);
     }
-    if sub == b"say" && sh.here_tab().is_none() {
-        #[cfg(unix)]
-        {
-            use std::os::unix::ffi::OsStrExt;
-            std::env::set_var("KIT_RS_TOP", std::ffi::OsStr::from_bytes(&crate::hook::top_of_parents()));
-        }
-    }
     let mut r = Run::new(&sh, !env("QUIET").is_empty(), false);
     r.json = json;
     crate::sh::json_out(json);

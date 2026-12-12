@@ -206,7 +206,9 @@ pub fn main(a: &[B]) -> i32 {
     #[allow(unreachable_code)]
     let no = || crate::task_w::fallback("list-json");
     if a.first().map(|x| x.as_slice()) != Some(b"--json") {
-        return no();
+        // (kit list WORD: a word it does not take; its usage, as bash's die_c)
+        eprintln!("kit: 用法：kit list [--json [--dir 資料夾] [--pid 程式編號]]");
+        return 1;
     }
     let mut here: [B; 3] = Default::default();
     let mut fl = B::new();

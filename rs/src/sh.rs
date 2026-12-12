@@ -119,27 +119,26 @@ impl Sh {
         B::new()
     }
 
-    /// here_tab : (H_TAB, H_AGENT), the tab this runs in (KIT_TAB, else HC_TERMINAL_ID, else a parent's: KIT_RS_TOP, unix/kit
-    /// looked it up) and its agent; none: a parent's tab not looked up (unix/kit does it)
-    pub fn here_tab(&self) -> Option<(B, B)> {
+    /// here_tab : (H_TAB, H_AGENT), the tab this runs in (KIT_TAB, else HC_TERMINAL_ID, else a parent's: tab_of_parents) and
+    /// its agent; none found (ssh, cron, CI): both empty
+    pub fn here_tab(&self) -> (B, B) {
         let env = |k: &str| std::env::var_os(k).map(|v| v.into_encoded_bytes()).unwrap_or_default();
         let mut t = env("KIT_TAB");
         if t.is_empty() {
             t = env("HC_TERMINAL_ID");
         }
-        // (Windows: kit.ps1's Here-Tab looks at no parent: none there either)
-        if t.is_empty() && !cfg!(windows) && env("KIT_TAB_PARENTS") != b"0" && env("KIT_TASKS_HERE").is_empty() {
-            t = std::env::var_os("KIT_RS_TOP")?.into_encoded_bytes();
+        if t.is_empty() {
+            t = tab_of_parents();
         }
         if far_tab(&t) {
             let a = env("KIT_AGENT");
-            return Some((t, if valid_name(&a) { a } else { B::new() }));
+            return (t, if valid_name(&a) { a } else { B::new() });
         }
         if t.is_empty() || t[0] == b'.' || t[0] == b'-' || t.iter().any(|&c| !(c.is_ascii_alphanumeric() || b"._-".contains(&c))) {
-            return Some((B::new(), B::new()));
+            return (B::new(), B::new());
         }
         let a = self.tab_get(&t, b"agent");
-        Some((t, a))
+        (t, a)
     }
 
     /// tab_set TABDIR KEY VALUE : its first KEY line made KEY TAB VALUE (others of that key out), else one added; false: not written
@@ -433,6 +432,45 @@ pub fn agent_pid(me: i64) -> Option<(i64, &'static str)> {
         p = if p == top { 0 } else { r.1 };
     }
     None
+}
+
+/// tab_of_parents : the KIT_TAB or HC_TERMINAL_ID of the nearest parent on a terminal that has one (sudo claude, su, a
+/// script the tab ran: the env lost it, the tab's own shell above still has it, #152), 12 at most from whoever ran kit (the
+/// unix/kit that ran this: KIT_RS_SH, its parent), looked up once (KIT_RS_TOP: unix/kit's already). None with
+/// KIT_TAB_PARENTS=0, KIT_TASKS_HERE (asked from another machine), on Windows (as kit.ps1's Here-Tab), or none found (ssh, cron)
+pub fn tab_of_parents() -> B {
+    static TOP: std::sync::OnceLock<B> = std::sync::OnceLock::new();
+    let env = |k: &str| std::env::var_os(k).map(|v| v.into_encoded_bytes()).unwrap_or_default();
+    if cfg!(windows) || env("KIT_TAB_PARENTS") == b"0" || !env("KIT_TASKS_HERE").is_empty() {
+        return B::new();
+    }
+    if let Some(t) = std::env::var_os("KIT_RS_TOP") {
+        return t.into_encoded_bytes();
+    }
+    TOP.get_or_init(|| {
+        let me = crate::os::parent_id() as i64;
+        let mut p = if env("KIT_RS_SH").is_empty() { me } else { proc_ppid(me) };
+        let mut i = 0;
+        while i < 12 && p > 1 {
+            let t: B = cmd_out("ps", &["-o", "tty=", "-p", &p.to_string()]).unwrap_or_default().into_iter().filter(|&c| c != b' ').collect();
+            if !matches!(t.as_slice(), b"" | b"?" | b"??") {
+                // (a tab's own: on a terminal; not a daemon hc started)
+                let e = proc_env(p.to_string().as_bytes());
+                let get = |k: &[u8]| e.split(|&c| c == b'\n').find_map(|l| l.strip_prefix(k).map(|x| x.to_vec())).unwrap_or_default();
+                let mut top = get(b"KIT_TAB=");
+                if top.is_empty() {
+                    top = get(b"HC_TERMINAL_ID=");
+                }
+                if !top.is_empty() {
+                    return top;
+                }
+            }
+            p = proc_ppid(p);
+            i += 1;
+        }
+        B::new()
+    })
+    .clone()
 }
 
 /// proc_ppid PID (KIT_PROC_TOP: 0)

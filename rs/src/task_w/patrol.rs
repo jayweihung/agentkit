@@ -255,10 +255,6 @@ pub fn patrol_main(args: &[B]) -> i32 {
     if env("KIT_RS_PID").is_empty() {
         std::env::set_var("KIT_RS_PID", crate::os::parent_id().to_string()); // (unix/kit's $$, as rs_did gives it)
     }
-    if sh.here_tab().is_none() {
-        use crate::os::OsStrExt;
-        std::env::set_var("KIT_RS_TOP", std::ffi::OsStr::from_bytes(&crate::hook::top_of_parents()));
-    }
     let mut quiet = !env("QUIET").is_empty();
     let f3 = json.then(crate::os::out_to_err);
     if std::env::var_os("KIT_RS_AS_BASH").is_none_or(|v| v.is_empty()) {

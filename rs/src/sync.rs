@@ -117,8 +117,7 @@ fn herdr_idle() {
         }
         return;
     }
-    // (tab_of_parents: none with KIT_TAB_PARENTS=0 or KIT_TASKS_HERE)
-    if env("HC_TERMINAL_ID").is_empty() && (env("KIT_TAB_PARENTS") == b"0" || !env("KIT_TASKS_HERE").is_empty() || crate::hook::top_of_parents().is_empty()) {
+    if env("HC_TERMINAL_ID").is_empty() && crate::sh::tab_of_parents().is_empty() {
         return;
     }
     let (mut p, mut i) = (bash_ppid(), 0);

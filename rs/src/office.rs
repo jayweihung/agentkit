@@ -363,13 +363,9 @@ pub fn mine_main(a: &[&str]) -> i32 {
     let cf = k.task_dir().join("mine-cleared.tsv");
     let quiet = std::env::var_os("QUIET").is_some_and(|v| !v.is_empty());
     if let Some(mc) = mc {
-        // time TAB its tab TAB id, appended (here_tab: a parent's tab looked up here when none is in the environment)
+        // time TAB its tab TAB id, appended (here_tab: a parent's tab when none is in the environment)
         let sh = sh::Sh::new(k.conf.clone());
-        if sh.here_tab().is_none() {
-            use crate::os::OsStrExt;
-            std::env::set_var("KIT_RS_TOP", std::ffi::OsStr::from_bytes(&crate::hook::top_of_parents()));
-        }
-        let (tab, _) = sh.here_tab().unwrap_or_default();
+        let (tab, _) = sh.here_tab();
         let _ = std::fs::create_dir_all(k.task_dir());
         let l = [now.to_string().as_bytes(), b"\t", &tab, b"\t", &mc, b"\n"].concat();
         use std::io::Write as _;
@@ -436,10 +432,6 @@ pub fn mine_main(a: &[&str]) -> i32 {
             // pend_expire >/dev/null 2>&1: a --default whose time came answered, not listed (no tab in the environment: a
             // parent's looked up here, so kit-rs pending answer has it)
             let sh = sh::Sh::new(k.conf.clone());
-            if sh.here_tab().is_none() {
-                use crate::os::OsStrExt;
-                std::env::set_var("KIT_RS_TOP", std::ffi::OsStr::from_bytes(&crate::hook::top_of_parents()));
-            }
             crate::task_w::patrol::pend_expire_quiet(&sh);
             items = pending::read_all(&pd);
             break;

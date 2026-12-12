@@ -45,6 +45,9 @@ pub fn main(sub: &[u8], args: &[B]) -> i32 {
         None => PathBuf::from(std::env::var_os("HOME").unwrap_or_default()).join(".config/agentkit"),
     };
     let sh = Sh::new(conf);
+    if let Some(c) = crate::task_w::far::pend_far(&sh, sub, args) {
+        return c;
+    }
     let mut r = Run::new(&sh, !env("QUIET").is_empty(), false);
     r.json = if sub == b"undo" { args.iter().any(|a| a == b"--json") } else { args.iter().take_while(|a| a.as_slice() != b"--").any(|a| a == b"--json") };
     let res = if sub == b"undo" { undo(&mut r, args) } else { answer(&mut r, sub == b"sign-message", args) };
@@ -136,7 +139,7 @@ fn undo(r: &mut Run, a: &[B]) -> R<()> {
     }
     let pfrom = pend_from(r, &from)?;
     let f = r.pd.join(".answered").join(p(&id));
-    r.here_tab()?; // (a parent's tab not found here: unix/kit's, before anything is said)
+    r.here_tab()?;
     if !f.is_file() {
         return die("not_found", bb!("沒有剛回答的 ", id, "（只有回答後 ", n(PEND_UNDO), " 秒內能收回）"));
     }
@@ -267,7 +270,7 @@ fn answer(r: &mut Run, sm: bool, a: &[B]) -> R<()> {
         }
         return Ok(());
     }
-    r.here_tab()?; // where it was answered from: kept with it (a parent's tab not found here: unix/kit's, before anything is done)
+    r.here_tab()?; // where it was answered from: kept with it
     // (#259) his 通過 on a card's 驗收 closes the card; its open actions not his go to a new card: unix/kit's pend_accept
     let acc = on && text == "通過".as_bytes() && pi.what.starts_with("驗收".as_bytes()) && !card_done(&std::fs::read(&r.tf).unwrap_or_default());
     if !sig.is_empty() {

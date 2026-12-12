@@ -4,7 +4,7 @@
 //! thread's note), the cards on another machine (office.conf tasks=), approvals (kit_behind), no agent found.
 
 use crate::card::{Card, Ctx, Here};
-use crate::hooks::{chomp, env, guess_tool, kit_pid, tab_of_parents};
+use crate::hooks::{chomp, env, guess_tool, kit_pid};
 use crate::sh::*;
 use crate::task_w::fallback;
 use crate::Kit;
@@ -224,8 +224,9 @@ impl N {
             return None;
         }
         // waiting: what this tab asked you, newest first
-        let mut w = B::new();
-        for p in crate::pending::read_all(&self.kit.pend_dir()) {
+        let fp = env("KIT_TASKS_HERE").is_empty() && !self.sh.office_get("tasks").is_empty();
+        let mut w = if fp { crate::task_w::far::far_waiting(&self.sh, &cat(&[&self.sh.office_get("machine"), b"/", &self.htab])) } else { B::new() };
+        for p in crate::pending::read_all(&self.kit.pend_dir()).into_iter().filter(|_| !fp) {
             if p.tab != self.htab {
                 continue;
             }
@@ -235,7 +236,7 @@ impl N {
         // the card actions it has (kit task page: the tab this runs in)
         let (mut dg, mut td, mut pj) = (B::new(), B::new(), B::new());
         let mut dn: Vec<(f64, B)> = Vec::new();
-        for l in self.page_lines(ptab) {
+        for l in if fp { crate::task_w::far::far_page(&self.sh) } else { self.page_lines(ptab) } {
             let f: Vec<&[u8]> = l.splitn(7, |&c| c == US).collect();
             let g = |i: usize| f.get(i).copied().unwrap_or(b"");
             let (id, k, st, x, ch, t, wk) = (g(0), g(1), g(2), g(3), g(4), g(5), g(6));
@@ -319,6 +320,28 @@ fn n(b: &[u8]) -> i64 {
     crate::awk::num(b) as i64
 }
 
+/// ( ... ) </dev/null >/dev/null 2>&1 & : true in the background copy (its own output nowhere: who reads this kit's does not
+/// wait for it), false here; Windows: none, false
+fn bg() -> bool {
+    #[cfg(unix)]
+    {
+        extern "C" {
+            fn fork() -> i32;
+            fn dup2(a: i32, b: i32) -> i32;
+        }
+        use std::os::fd::AsRawFd;
+        let Ok(nul) = std::fs::OpenOptions::new().read(true).write(true).open("/dev/null") else { return false };
+        // (a single thread here: fork is safe; put flushed what this kit said)
+        if unsafe { fork() } == 0 {
+            for fd in 0..3 {
+                unsafe { dup2(nul.as_raw_fd(), fd) };
+            }
+            return true;
+        }
+    }
+    false
+}
+
 const NUSE: &str = "用法：kit note [\"做了什麼；下一步\"] [--task 編號] [--page] [--tab 格子] | kit note --page [--json] | kit note --clear | kit note --pid <pid> [--json] | kit note --history [--dir 資料夾 | --agent 名字] [--json]";
 /// die_c CODE MSG : kit: MSG on stderr, and (JSON: json_mode on, after the words were read) the error as JSON on stdout; 1
 fn die(json: bool, code: &str, m: &[u8]) -> i32 {
@@ -395,15 +418,18 @@ pub fn main(args: &[B]) -> i32 {
         if !digits(t) {
             return die(json, "usage", &cat(&["任務編號只能是數字：".as_bytes(), t]));
         }
+        if far && cfg!(windows) {
+            return fallback("note-other"); // (kit.ps1's: the card there)
+        }
         if far {
-            return fallback("note-other");
-        }
-        if t.len() > 9 {
+            // (the cards' machine checks it)
+        } else if t.len() > 9 {
             return die(json, "not_found", &cat(&["沒有任務 #".as_bytes(), t, "（打 kit task list 看有哪些）".as_bytes()]));
-        }
-        let k = num_key(t);
-        if std::fs::metadata(kit.task_dir().join(format!("{}.tsv", s(&k)))).map_or(true, |m| m.len() == 0) {
-            return die(json, "not_found", &cat(&["沒有任務 #".as_bytes(), &k, "（打 kit task list 看有哪些）".as_bytes()]));
+        } else {
+            let k = num_key(t);
+            if std::fs::metadata(kit.task_dir().join(format!("{}.tsv", s(&k)))).map_or(true, |m| m.len() == 0) {
+                return die(json, "not_found", &cat(&["沒有任務 #".as_bytes(), &k, "（打 kit task list 看有哪些）".as_bytes()]));
+            }
         }
     }
     if pg && (hist || clear || !ag.is_empty() || !dir.is_empty()) {
@@ -521,7 +547,7 @@ pub fn main(args: &[B]) -> i32 {
         t
     };
     if text.is_empty() && pg {
-        if far {
+        if far && cfg!(windows) {
             return fallback("note-other");
         }
         let got = match &sess {
@@ -577,7 +603,7 @@ pub fn main(args: &[B]) -> i32 {
         if text.len() > NOTE_MAX {
             return die(json, "too-long", format!("進度太長（最多 {NOTE_MAX} bytes）：寫一兩句就好").as_bytes());
         }
-        if far {
+        if far && cfg!(windows) {
             return fallback("note-other");
         }
         let live = if sess.is_none() { live_pids() } else { Vec::new() };
@@ -593,7 +619,7 @@ pub fn main(args: &[B]) -> i32 {
         }
         // a task to put it on, checked before anything is written (task_n)
         let tn_given = tk.as_ref().map(|t| num_key(t));
-        if let Some(t) = &tn_given {
+        if let Some(t) = tn_given.as_ref().filter(|_| !far) {
             if std::fs::metadata(st.kit.task_dir().join(format!("{}.tsv", s(t)))).map_or(true, |m| !m.is_file() || m.len() == 0) {
                 return odd(json, "not_found", &cat(&["沒有任務 #".as_bytes(), t, "（打 kit task list 看有哪些）".as_bytes()]));
             }
@@ -658,7 +684,7 @@ pub fn main(args: &[B]) -> i32 {
             None if st.htab.is_empty() => B::new(),
             None => {
                 let t = if far_tab(&st.htab) { env("KIT_TAB_TASK") } else { st.sh.tab_get(&st.htab, b"task") };
-                let ok = digits(&t) && std::fs::metadata(st.kit.task_dir().join(format!("{}.tsv", s(&t)))).is_ok_and(|m| m.len() > 0);
+                let ok = digits(&t) && (far || std::fs::metadata(st.kit.task_dir().join(format!("{}.tsv", s(&t)))).is_ok_and(|m| m.len() > 0));
                 if ok {
                     t
                 } else {
@@ -666,13 +692,26 @@ pub fn main(args: &[B]) -> i32 {
                 }
             }
         };
-        if !tn.is_empty() {
+        if far {
+            // the cards on another machine: the note goes there (#152), its own checks there
+            let x: B = text.iter().map(|&c| if c == b'\n' { b' ' } else { c }).collect();
+            if !tn.is_empty() && !crate::task_w::far::far_note(&st.sh, &tn, &x) {
+                put(true, &cat(&["kit: 進度沒記到任務 #".as_bytes(), &tn, " 上（放卡片那台）\n".as_bytes()]));
+            }
+        } else if !tn.is_empty() {
             use std::io::Write;
             if let Ok(mut c) = std::fs::OpenOptions::new().append(true).open(st.kit.task_dir().join(format!("{}.tsv", s(&tn)))) {
                 let _ = c.write_all(&cat(&[&a, b"\tnote\t", &st.hagent, b"\t", &st.htab, b"\t", &tu, b"\t\n"]));
             }
         }
-        if st.page(pg, &text, &d, &ptab()).is_none() && pg {
+        if !pg && !st.sh.office_get("tasks").is_empty() {
+            // (the cards on another machine: not waited for, the page made in the background)
+            let pt = ptab(); // (here: the copy's parent is gone soon)
+            if bg() {
+                let _ = st.page(false, &text, &d, &pt);
+                std::process::exit(0);
+            }
+        } else if st.page(pg, &text, &d, &ptab()).is_none() && pg {
             put(true, "kit: 寫不了說明頁的 status.json（要在 Herdr 的格子裡跑）\n".as_bytes());
         }
         if json {

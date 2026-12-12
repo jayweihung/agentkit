@@ -47,18 +47,12 @@ pub fn main(args: &[B]) -> i32 {
     if win {
         crate::sh::json_out(true); // (its JSON ends in LF, as kit.ps1's)
     }
-    #[cfg(unix)]
-    if sh.here_tab().is_none() {
-        // (a tab only a parent process knows: rs_run's tab_of_parents)
-        use std::os::unix::ffi::OsStrExt;
-        std::env::set_var("KIT_RS_TOP", std::ffi::OsStr::from_bytes(&crate::hook::top_of_parents()));
-    }
     let mut hin = B::new();
     if hook {
         let _ = std::io::stdin().read_to_end(&mut hin);
         side(&kit, &sh, &hin);
     }
-    let (htab, hagent) = sh.here_tab().unwrap_or_default();
+    let (htab, hagent) = sh.here_tab();
     let hhave = if far_tab(&htab) { env("KIT_TAB_TASK") } else { sh.tab_get(&htab, b"task") };
     let mut h = Here { htab, hagent, hhave, agents: B::new(), mach: sh.office_get("machine") };
     let mut out: Vec<B> = Vec::new();

@@ -25,10 +25,6 @@ pub fn main(sub: &[u8], args: &[B]) -> i32 {
     if env("KIT_RS_PID").is_empty() {
         std::env::set_var("KIT_RS_PID", crate::os::parent_id().to_string()); // (unix/kit's $$)
     }
-    if sh.here_tab().is_none() {
-        use crate::os::OsStrExt;
-        std::env::set_var("KIT_RS_TOP", std::ffi::OsStr::from_bytes(&crate::hook::top_of_parents()));
-    }
     let mut r = Run::new(&sh, !env("QUIET").is_empty(), false);
     r.json = json;
     crate::sh::json_out(json);

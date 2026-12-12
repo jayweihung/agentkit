@@ -303,12 +303,18 @@ pub fn far_asked(sh: &Sh) -> B {
 /// kit ARGS on the cards' machine (kit office mine, kit channel list|show: cmd_office's, cmd_channel's far part), what it printed
 /// here with a new line; the exit code (its words said)
 pub fn far_kit(sh: &Sh, args: &[B], json: bool) -> i32 {
+    far_out(sh, args, json, true)
+}
+/// far_kit, NL false: what it printed as it is (sign-message's exact message, no new line at the end)
+fn far_out(sh: &Sh, args: &[B], json: bool, nl: bool) -> i32 {
     let mut r = Run::new(sh, !env("QUIET").is_empty(), false);
     r.json = json;
     crate::sh::json_out(json);
     match r.task_far(args, None) {
         Ok(o) => {
-            if !o.is_empty() {
+            if !nl {
+                put(false, &o);
+            } else if !o.is_empty() {
                 put(false, &bb!(o, "\n"));
             }
             0
@@ -323,6 +329,105 @@ pub fn far_kit(sh: &Sh, args: &[B], json: bool) -> i32 {
             1
         }
     }
+}
+
+/// pend_far SUB ARGS : kit pending SUB ARGS (add, done, notify, answer, sign-message, undo) on office.conf's tasks= machine when
+/// the questions are there (unix/kit's pend_far): its exit code, its words said; none: here (no tasks=, asked from there, a word it
+/// would not read: its usage said here, a question kept here; Windows: kit.ps1's Pend-Far, pend_far_ps). add: --pid out (a
+/// program here), --in tN this machine's tab there, a --page or --open here as <machine>:<path>
+pub fn pend_far(sh: &Sh, sub: &[u8], args: &[B]) -> Option<i32> {
+    if cfg!(windows) || !env("KIT_TASKS_HERE").is_empty() || sh.office_get("tasks").is_empty() {
+        return None;
+    }
+    let json = args.iter().take_while(|a| a.as_slice() != b"--").any(|a| a == b"--json");
+    let mut fw: Vec<B> = vec![b"pending".to_vec(), sub.to_vec()];
+    if sub == b"add" {
+        let me = sh.office_get("machine");
+        let mut i = 0;
+        while i < args.len() {
+            let (f, v) = (args[i].as_slice(), args.get(i + 1));
+            match f {
+                b"--pid" | b"--in" | b"--page" | b"--open" | b"--id" | b"--task" | b"--no-task" | b"--choice" | b"--say" | b"--default" | b"--after" | b"--step" | b"--copy" | b"--note" | b"--check" | b"--check-what" | b"--by-hand" | b"--then" => {
+                    let v = v?.clone();
+                    i += 2;
+                    let v = match f {
+                        b"--pid" => continue,
+                        b"--in" if v.first() == Some(&b't') && v.get(1).is_some_and(u8::is_ascii_digit) && !v.contains(&b'/') => bb!(me, "/", v),
+                        b"--page" | b"--open" if !(v.starts_with(b"http://") || v.starts_with(b"https://")) => bb!(me, ":", if v.starts_with(b"/") { v } else { bb!(pwd(), "/", v) }),
+                        _ => v,
+                    };
+                    fw.extend([f.to_vec(), v]);
+                }
+                b"--" => {
+                    fw.extend(args[i..].iter().cloned());
+                    break;
+                }
+                _ => {
+                    fw.push(f.to_vec());
+                    i += 1;
+                }
+            }
+        }
+    } else {
+        // done, notify, answer, sign-message, undo ID: one kept here (undo: answered here) is done here; a word it would not
+        // read: its usage here
+        let mut i = 0;
+        let id = loop {
+            match args.get(i)?.as_slice() {
+                b"--json" => i += 1,
+                b"--sig" | b"--at" | b"--host" | b"--from" => i += 2,
+                b"--" => return None,
+                x => break x,
+            }
+        };
+        let pd = sh.conf.join("notes/pending");
+        if id.is_empty() || id[0] == b'.' || !id.iter().all(|&c| c.is_ascii_alphanumeric() || b"._-".contains(&c)) || (if sub == b"undo" { pd.join(".answered") } else { pd }).join(p(id)).exists() {
+            return None;
+        }
+        let from = env("KIT_ANSWER_FROM");
+        if matches!(sub, b"answer" | b"undo") && !from.is_empty() {
+            fw.extend([b"--from".to_vec(), from]); // (its env is not passed on: a --from after it wins, as here)
+        }
+        fw.extend(args.iter().cloned());
+    }
+    Some(far_out(sh, &fw, json, sub != b"sign-message" || json))
+}
+
+/// kit task say N --kind note -- TEXT on the cards' machine (cmd_note's, its words not said); false: not written there
+pub fn far_note(sh: &Sh, tn: &[u8], text: &[u8]) -> bool {
+    let mut r = Run::new(sh, true, true);
+    r.task_far(&[b"task".to_vec(), b"say".to_vec(), tn.to_vec(), b"--kind".to_vec(), b"note".to_vec(), b"--".to_vec(), text.to_vec()], None).is_ok()
+}
+
+/// kit task page on the cards' machine, its lines (note_page's, its words not said); none: it failed
+pub fn far_page(sh: &Sh) -> Vec<B> {
+    let mut r = Run::new(sh, true, true);
+    r.task_far(&[b"task".to_vec(), b"page".to_vec()], None).map(|o| lines(&o).map(|l| l.to_vec()).collect()).unwrap_or_default()
+}
+
+/// note_page's waiting on the cards' machine: what TAB (<machine>/<tab>) asked, newest first, as status.json's items
+pub fn far_waiting(sh: &Sh, tab: &[u8]) -> B {
+    let x = far_pend_json(sh);
+    let Ok(d) = crate::json::Doc::parse(&x) else { return B::new() };
+    let t = json_s(tab);
+    let (mut id, mut q, mut m): (Vec<(B, B)>, Vec<(B, B)>, Vec<B>) = (Vec::new(), Vec::new(), Vec::new());
+    for l in lines(&d.leaves()) {
+        let f: Vec<&[u8]> = l.splitn(4, |&c| c == b'\t').collect();
+        if f.len() < 4 || f[0] != b"pending" {
+            continue;
+        }
+        match f[2] {
+            b"id" => id.push((f[1].to_vec(), f[3].iter().copied().filter(|&c| c != b'"').collect())),
+            b"what" => q.push((f[1].to_vec(), f[3].to_vec())),
+            b"tab" if f[3] == t.as_slice() => m.push(f[1].to_vec()),
+            _ => {}
+        }
+    }
+    m.sort_by_key(|i| std::cmp::Reverse(crate::awk::num(i) as i64));
+    m.dedup();
+    let get = |v: &Vec<(B, B)>, i: &B| v.iter().find(|x| &x.0 == i).map(|x| x.1.clone()).unwrap_or_default();
+    let o: Vec<B> = m.iter().map(|i| bb!("{\"text\": ", Some(get(&q, i)).filter(|x| !x.is_empty()).unwrap_or(b"\"\"".to_vec()), ", \"cmd\": \"kit pending answer ", get(&id, i), " …\"}")).collect();
+    o.join(&b", "[..])
 }
 
 /// kit task mine on the cards' machine, its words not said (as $0 task mine 2>/dev/null); none: it failed

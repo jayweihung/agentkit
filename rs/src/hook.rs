@@ -596,7 +596,7 @@ pub(crate) fn sendcheck(kit: &Kit, sh: &Sh, claude: bool, hin: &[u8]) -> B {
     }
     if ci_heavy(&cmd) {
         // (N: this tab's card, when it has one)
-        let (htab, hagent) = here(sh);
+        let (htab, hagent) = sh.here_tab();
         let m = mine(kit, sh, &htab, &hagent).unwrap_or_default();
         let l: Vec<&[u8]> = m.split(|&c| c == b'\n').filter(|l| !l.is_empty()).collect();
         let n: &[u8] = if l.len() == 1 { &l[0][..l[0].iter().position(|&c| c == b'\t').unwrap_or(l[0].len())] } else { b"N" };
@@ -605,7 +605,7 @@ pub(crate) fn sendcheck(kit: &Kit, sh: &Sh, claude: bool, hin: &[u8]) -> B {
     if !runs_hc_send(&cmd) {
         return B::new();
     }
-    let (htab, hagent) = here(sh);
+    let (htab, hagent) = sh.here_tab();
     if index_of(&cmd, b"[#").is_some() || index_of(&cmd, "[無卡]".as_bytes()).is_some() {
         send_log(sh, &htab, b"own");
         return send_dup(kit, sh, &cmd, &htab, &hagent);
@@ -664,44 +664,6 @@ pub(crate) fn sendcheck(kit: &Kit, sh: &Sh, claude: bool, hin: &[u8]) -> B {
     };
     send_log(sh, &htab, b"deny");
     deny(&why)
-}
-
-/// here_tab : (H_TAB, H_AGENT); no tab in the environment: a parent's (tab_of_parents), looked up here
-fn here(sh: &Sh) -> (B, B) {
-    if let Some(h) = sh.here_tab() {
-        return h;
-    }
-    use crate::os::OsStrExt;
-    std::env::set_var("KIT_RS_TOP", std::ffi::OsStr::from_bytes(&top_of_parents()));
-    sh.here_tab().unwrap_or_default()
-}
-
-/// tab_of_parents : the KIT_TAB or HC_TERMINAL_ID of the nearest parent on a terminal that has one (12 at most, from the
-/// parent of the unix/kit that ran this)
-pub(crate) fn top_of_parents() -> B {
-    if cfg!(windows) {
-        return B::new(); // (no terminal of a parent to read there, as kit.ps1's Here-Tab: the environment's own)
-    }
-    let me = crate::os::parent_id() as i64;
-    let mut p = if env("KIT_RS_SH").is_empty() { me } else { cmd_out("ps", &["-o", "ppid=", "-p", &me.to_string()]).map_or(0, |v| crate::awk::num(&v) as i64) };
-    let mut i = 0;
-    while i < 12 && p > 1 {
-        let t: B = cmd_out("ps", &["-o", "tty=", "-p", &p.to_string()]).unwrap_or_default().into_iter().filter(|&c| c != b' ').collect();
-        if !matches!(t.as_slice(), b"" | b"?" | b"??") {
-            let e = proc_env(p.to_string().as_bytes());
-            let get = |k: &[u8]| e.split(|&c| c == b'\n').find_map(|l| l.strip_prefix(k).map(|x| x.to_vec())).unwrap_or_default();
-            let mut top = get(b"KIT_TAB=");
-            if top.is_empty() {
-                top = get(b"HC_TERMINAL_ID=");
-            }
-            if !top.is_empty() {
-                return top;
-            }
-        }
-        p = proc_ppid(p);
-        i += 1;
-    }
-    B::new()
 }
 
 /// kit task mine's output (its new lines at the end off): the cards this tab is on, "id TAB channel TAB title"; the cards on

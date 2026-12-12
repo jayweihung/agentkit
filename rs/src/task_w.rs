@@ -2,7 +2,7 @@
 //! appended to the same card file (a plain append, as bash's >>), the same hc messages, the same words on stdout and stderr and
 //! the same exit code as unix/kit's cmd_task. What it does not do itself (kit event: an ask answered, a review's verdict) it
 //! runs as bash does, through kit event (KIT_RS_SH, the unix/kit that ran this). Not done here (Bail, exit 3, before anything
-//! is written or said): the cards on another machine (task_far), a tab only a parent process knows.
+//! is written or said): the cards on another machine on Windows (task_far: kit.ps1's).
 
 use crate::card::Card;
 use crate::sh::*;
@@ -492,6 +492,9 @@ pub fn pending_main(args: &[B]) -> i32 {
     if let Some(c) = pend_far_ps(&sh, b"done", args) {
         return c;
     }
+    if let Some(c) = far::pend_far(&sh, b"done", args) {
+        return c;
+    }
     let mut r = Run::new(&sh, !env("QUIET").is_empty(), false);
     match r.pending_done(args) {
         Ok(()) => 0,
@@ -511,6 +514,9 @@ pub fn notify_main(args: &[B]) -> i32 {
         None => PathBuf::from(std::env::var_os("HOME").unwrap_or_default()).join(".config/agentkit"),
     };
     let sh = Sh::new(conf);
+    if let Some(c) = far::pend_far(&sh, b"notify", args) {
+        return c;
+    }
     let mut r = Run::new(&sh, !env("QUIET").is_empty(), false);
     r.json = args.iter().any(|a| a == b"--json");
     crate::sh::json_out(r.json);
@@ -570,6 +576,9 @@ pub fn add_main(args: &[B]) -> i32 {
     };
     let sh = Sh::new(conf);
     if let Some(c) = pend_far_ps(&sh, b"add", args) {
+        return c;
+    }
+    if let Some(c) = far::pend_far(&sh, b"add", args) {
         return c;
     }
     let mut r = Run::new(&sh, !env("QUIET").is_empty(), false);
@@ -713,7 +722,7 @@ impl<'a> Run<'a> {
             self.say(bb!("（沒有 ", id, " 這一項）"));
             return Ok(());
         }
-        // (the tab before anything goes: a parent's tab not found here is unix/kit's)
+        // (the tab before anything goes)
         self.here_tab()?;
         if std::fs::remove_file(&f).is_err() {
             return die("no-write", bb!("寫不進 ", self.pd.as_os_str().as_encoded_bytes()));
@@ -2239,9 +2248,9 @@ impl<'a> Run<'a> {
         }
     }
 
-    /// here_tab : the tab this runs in (KIT_TAB, else HC_TERMINAL_ID, else a parent's: KIT_RS_TOP from unix/kit) and its agent
+    /// here_tab : the tab this runs in (KIT_TAB, else HC_TERMINAL_ID, else a parent's: tab_of_parents) and its agent
     pub(crate) fn here_tab(&mut self) -> R<()> {
-        let (t, a) = self.sh.here_tab().ok_or(Stop::Bail("no-tab"))?;
+        let (t, a) = self.sh.here_tab();
         self.htab = t;
         self.hagent = a;
         Ok(())

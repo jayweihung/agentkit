@@ -240,37 +240,10 @@ fn tty_of(p: i64) -> B {
         t
     }
 }
-/// tab_of_parents : the KIT_TAB or HC_TERMINAL_ID of the nearest parent on a terminal that has one
-pub(crate) fn tab_of_parents() -> B {
-    // (Windows: no terminal of a parent to read, as kit.ps1's Here-Tab: the environment's own)
-    if cfg!(windows) || env("KIT_TAB_PARENTS") == b"0" || !env("KIT_TASKS_HERE").is_empty() {
-        return B::new();
-    }
-    let mut p = kit_ppid();
-    for _ in 0..12 {
-        if p <= 1 {
-            break;
-        }
-        if !tty_of(p).is_empty() {
-            let e = proc_env(p.to_string().as_bytes());
-            let get = |k: &[u8]| e.split(|&c| c == b'\n').find_map(|l| l.strip_prefix(k).map(|v| v.to_vec())).unwrap_or_default();
-            let mut t = get(b"KIT_TAB=");
-            if t.is_empty() {
-                t = get(b"HC_TERMINAL_ID=");
-            }
-            if !t.is_empty() {
-                return t;
-            }
-        }
-        p = proc_ppid(p);
-    }
-    B::new()
-}
-
 struct Top(Option<B>);
 impl Top {
     fn get(&mut self) -> B {
-        self.0.get_or_insert_with(tab_of_parents).clone()
+        self.0.get_or_insert_with(crate::sh::tab_of_parents).clone()
     }
 }
 
