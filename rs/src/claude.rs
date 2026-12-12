@@ -78,9 +78,15 @@ impl Edit {
     /// json_edit's stop when json.awk refuses the edit of D (its own words: json.awk run on it as bash runs it), then bash's die
     pub fn refuse(&self, d: &[u8], ops: &[u8], sep: &[u8]) -> ! {
         use std::process::{Command, Stdio};
-        if let Some(lib) = Ck::from_env().lib {
-            let t = std::env::temp_dir().join(format!("kit-rs-refuse.{}", std::process::id()));
-            if std::fs::create_dir_all(&t).is_ok() && std::fs::write(t.join("snap"), d).is_ok() && std::fs::write(t.join("ops"), ops).is_ok() {
+        // a folder of its own (0700, a new name, never one already there: the snapshot may hold tokens), as bash's mktemp;
+        // none made: json.awk not run, only the die
+        let lib = Ck::from_env().lib;
+        #[cfg(unix)]
+        let t = lib.as_ref().and_then(|_| crate::collect::mktemp_d("kit-rs-refuse")).map(|x| bp(&x));
+        #[cfg(not(unix))]
+        let t: Option<PathBuf> = None; // (no json.awk on Windows)
+        if let (Some(lib), Some(t)) = (lib, t) {
+            if std::fs::write(t.join("snap"), d).is_ok() && std::fs::write(t.join("ops"), ops).is_ok() {
                 let awk = |a: &[&std::ffi::OsStr], out: &Path| {
                     std::fs::File::create(out).ok().is_some_and(|o| {
                         Command::new("awk").env("LC_ALL", "C").arg("-f").arg(lib.join("json.awk")).args(a).stdin(Stdio::null()).stdout(o).status().is_ok_and(|s| s.success())

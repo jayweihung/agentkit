@@ -237,6 +237,11 @@ pub(crate) fn sync(dir: &[u8], kind: &[u8], mut si: B) -> R<()> {
         if act != "foreign" && act != "missing" {
             st.del(b"skipped", &db);
         }
+        if matches!(act, "remove" | "drop") && crate::items::name_out(&n) {
+            // (a name state.tsv has, never find_item's: rm -rf or mv would reach out of the skills folder)
+            warn(&cat(&["state.tsv 裡的 skill「".as_bytes(), &n, "」不是 skill 的名字（空的、.、.. 或有 /），沒有刪（".as_bytes(), d, "）".as_bytes()]));
+            continue;
+        }
         match act {
             "missing" => warn(&cat(&[b"skill ", &n, b" not found in any source"])),
             "foreign" => {

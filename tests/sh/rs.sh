@@ -482,8 +482,20 @@ er=0; for step in 1 2 3; do
     esac
 done
 check "kit sync: deny rules with blanks and * kept one a line (not \"removed deny Bash(git\" every sync), taken out whole; kit-rs the same" '[ $er = 0 ] && ! grep -q "^sync-claude" "$T/cs.fall"'
+# a skill or plugin name in state.tsv that reaches out of its folder (an old kit's): nothing out there deleted or moved (--force:
+# drop's backup is a mv, remove's an rm -rf), said; kit-rs as bash
+for w in r b; do mkdir -p "$CS/$w/home/.claude/out" "$CS/$w/conf/pout"; echo keep > "$CS/$w/home/.claude/out/f"; echo keep > "$CS/$w/conf/pout/f"
+    printf 'skill\t../out\t1\nskill\t../gone\t1\nplugin\t../pout\t1\n' >> "$CS/$w/conf/state.tsv"; done
+x=$(cs r "$RS" --force); y=$(cs b off --force)
+check "kit sync --force: a skill or plugin name with .. in state.tsv (an old kit's) takes nothing out of the skills or plugins folder, said; kit-rs as bash" '[ "$x" = "$y" ] && grep -q "state.tsv 裡的 skill「../out」" <<< "$x" && grep -q "state.tsv 裡的 skill「../gone」" <<< "$x" && grep -q "state.tsv 裡的 plugin「../pout」" <<< "$x" && ( for w in r b; do [ -f "$CS/$w/home/.claude/out/f" ] && [ -f "$CS/$w/conf/pout/f" ] || exit 1; done )'
 for w in r b; do rm -rf "$CS/$w/conf/state.tsv"; printf '{"permissions": ' > "$CS/$w/home/.claude/settings.json"; done; x=$(cs r "$RS"); y=$(cs b off)
 check "kit sync: a settings.json json.awk cannot read: kit-rs as bash (json.awk's words, it stops, nothing changed), never bash's" '[ "$x" = "$y" ] && [ "$(csf r)" = "$(csf b)" ] && ! grep -q "^sync-claude" "$T/cs.fall" && grep -q "json.awk:" <<< "$x" && grep -q "沒辦法更新 W/home/.claude/settings.json（檔案沒有被改動）" <<< "$x" && grep -q "^\.1$" <<< "$x"'
+# json.awk's words for it: run in a folder of kit-rs's own, new (an old one with the name is never used) and 0700 (the snapshot may
+# hold tokens), taken away after (an awk in front logs the folder it is given)
+RT="$T/rt"; mkdir -p "$RT/kit-rs-refuse.decoy" "$T/fa"; chmod 777 "$RT/kit-rs-refuse.decoy"
+printf '#!/bin/sh\nfor a; do l=$a; done\ncase $l in "%s"/kit-rs-refuse.*/*) ls -ld "${l%%/*}" >> "%s.log";; esac\nexec "%s" "$@"\n' "$RT" "$RT" "$(command -v awk)" > "$T/fa/awk"; chmod +x "$T/fa/awk"
+x=$( ( cd "$T" && HOME=$CS/r/home AGENTKIT_CONFIG=$CS/r/conf KIT_RS=$RS TMPDIR=$RT PATH="$T/fa:$PATH" "$KIT" sync 2>&1; echo ".$?" ) )
+check "kit sync: json.awk's words for a settings.json it refuses: in a new 0700 folder of kit-rs's (not one there already), taken away after; kit stops the same" 'grep -q "json.awk:" <<< "$x" && grep -q "^\.1$" <<< "$x" && [ -s "$RT.log" ] && ! grep -v "^drwx------" "$RT.log" && ! grep -q decoy "$RT.log" && [ "$(cd "$RT" && echo kit-rs-refuse.*)" = kit-rs-refuse.decoy ] && [ -z "$(ls -A "$RT/kit-rs-refuse.decoy")" ]'
 [ -z "${KIT_RS_LOG:-}" ] || cat "$T/cs.fall" >> "$KIT_RS_LOG"
 
 # ---------- kit sync's MCP in the tools' JSON (rs/src/sync_mcp.rs: sync_mcp_json): ~/.claude.json, omp's mcp.json ----------

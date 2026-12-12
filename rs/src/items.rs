@@ -95,7 +95,7 @@ impl Ck {
     }
     /// find_item KIND NAME : the item's file in the first source that has it
     pub fn find_item(&mut self, k: &[u8], n: &[u8]) -> R<Option<B>> {
-        if matches!(n, b"" | b"." | b"..") || n.contains(&b'/') {
+        if name_out(n) {
             return Ok(None); // (a name that reaches out of the kind's folder: none, as bash's find_item)
         }
         for d in self.src_dirs()? {
@@ -219,4 +219,9 @@ mod t {
         assert_eq!(super::item_path(b"/s", b"skill", b"x").unwrap(), b"/s/skills/x/SKILL.md");
         assert!(super::item_path(b"/s", b"nope", b"x").is_none());
     }
+}
+
+/// a name that reaches out of its kind's folder (empty, . or .., a /): find_item finds none, kit sync deletes none (state.tsv's)
+pub fn name_out(n: &[u8]) -> bool {
+    matches!(n, b"" | b"." | b"..") || n.contains(&b'/')
 }

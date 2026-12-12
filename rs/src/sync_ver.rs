@@ -184,8 +184,15 @@ fn wtids(d: &[u8]) -> R<HashMap<B, B>> {
         }
     }
     if !order.is_empty() {
-        let tmp = std::env::temp_dir().join(format!("kit-ver.rs{}", std::process::id()));
-        std::fs::create_dir_all(&tmp).map_err(|_| "sync-odd")?;
+        // a folder of its own, as mktemp -d makes one (a new name, 0700): never one already there, nor its links followed
+        #[cfg(unix)]
+        let tmp = crate::collect::mktemp_d("kit-ver").map(|x| bp(&x)).ok_or("sync-odd")?;
+        #[cfg(not(unix))]
+        let tmp = {
+            let t = std::env::temp_dir().join(format!("kit-ver.rs{}", std::process::id())); // (the account's own %TEMP%)
+            std::fs::create_dir_all(&t).map_err(|_| "sync-odd")?;
+            t
+        };
         let mut inp = B::new();
         for (i, o) in order.iter().enumerate() {
             let f = tmp.join(format!("l{}", i + 1));
