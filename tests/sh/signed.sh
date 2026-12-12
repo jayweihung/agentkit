@@ -115,7 +115,8 @@ if [ -n "$RP" ]; then
     git clone -q "file://$SA/agentkit.git" "$RH/src/agentkit"; HOME="$RH" sh "$RH/src/agentkit/unix/install.sh" --quiet >/dev/null 2>&1
     ( cd "$SA/appr-work" && { awk '$1 !~ /^kit-rs/' approved.txt; printf 'kit-rs %s\nkit-rs-%s %s\n' "$kc" "$RP" "$ks"; } > a.new && mv a.new approved.txt )
     kit approve "$SA/appr-work" "$KS" --key "$SA/key" --yes >/dev/null 2>&1; git -C "$SA/appr-work" push -q origin HEAD 2>/dev/null
-    rk2() { HOME="$RH" AGENTKIT_CONFIG="$RH/.config/agentkit" AGENTKIT_SOURCES="$RH/agentkit" "$KL/kit" "$@"; }
+    printf '#!/bin/sh\n[ "$1" = --commit ] && exec cat "%s/.rev"\nexec "%s" "$@"\n' "$KL" "$KIT_RS" > "$T/kit-rs-any"; chmod +x "$T/kit-rs-any"   # (the kit-rs built here, of the commit installed)
+    rk2() { HOME="$RH" KIT_RS="$T/kit-rs-any" AGENTKIT_CONFIG="$RH/.config/agentkit" AGENTKIT_SOURCES="$RH/agentkit" "$KL/kit" "$@"; }
     out=$(rk2 self-update 2>&1)
     check "approvals: self-update places kit-rs whose sha256 the signed record names with kit's commit" '[ "$("$KL/kit-rs" --commit)" = "$kc" ] && echo "$out" | grep -qF "kit-rs 放好了（kit-rs-$RP，sha256 對過核准紀錄）" && grep -qxF "kit-rs-$RP $ks" "$SA/appr-work/approved.txt"'
     rm -f "$KL/kit-rs"; krs "# not what was signed"; out=$(rk2 self-update 2>&1)

@@ -74,18 +74,14 @@ kps() { "$PWSH" -NoProfile -File "$HERE/../windows/kit.ps1" "$@"; }
 # capped SECS CMD... : CMD, stopped after SECS seconds (then 124)
 capped() { local s=$1 p w rc; shift; "$@" & p=$!; { sleep "$s"; kill "$p"; } >/dev/null 2>&1 & w=$!; wait "$p"; rc=$?; { kill "$w"; wait "$w"; } 2>/dev/null; [ $rc -lt 128 ] || rc=124; return $rc; }
 # the last line of a section: tests/run.sh adds these up
-# (tests/run.sh's KIT_RS_CHECK: kit-rs run next to bash on every read of this section; any difference, a failure here)
-finish() { gold_end; if [ -n "${KIT_RS_CHECK:-}" ] && [ -n "${KIT_RS_CHECK_LOG:-}" ]; then RSDIFF=$(grep -A3 '^DIFF' "$KIT_RS_CHECK_LOG" 2>/dev/null | head -n 40)
-        check "KIT_RS_CHECK=1: kit-rs the same as bash on every read ($(grep -c '^same' "$KIT_RS_CHECK_LOG" 2>/dev/null) the same)" '[ -z "$RSDIFF" ]'; fi
-    echo "kit: $pass passed, $fail failed"; [ $fail -eq 0 ]; }
+finish() { gold_end; echo "kit: $pass passed, $fail failed"; [ $fail -eq 0 ]; }
 
 # ---------- bash's side of a kit-rs comparison, kept (#357) ----------
-# A section that compares kit-rs with bash alone runs bash's side as  gold FUNC ARGS...  (FUNC's output; gold @TAG FUNC ...:
-# counted as TAG). bash is frozen (#291), so what it printed is kept in tests/gold/<section>/<OS>.txt (FUNC.N: the N-th call;
-# this run's T, kit's folder, this machine's name, the user, kit's version and what the section adds to GSUB written @NAME@)
-# and read back: bash not run. KIT_GOLD=update: bash run and compared as before, its output kept there with unix/*'s sha256
-# (<OS>-kit.txt); KIT_GOLD=live, or no gold for this OS: bash run, nothing kept. unix/kit or its awk changed since: a NOTE
-# (gold_end), not a failure: what kit-rs took over no longer follows bash.
+# A section that checks kit-rs against what bash did there has bash's side as  gold FUNC ARGS...  (FUNC's output; gold @TAG FUNC ...:
+# counted as TAG): tests/gold/<section>/<OS>.txt (FUNC.N: the N-th call; this run's T, kit's folder, this machine's name, the
+# user, kit's version and what the section adds to GSUB written @NAME@), what bash printed and left when kit-rs was checked the
+# same byte for byte (bash itself is gone). KIT_GOLD=update: FUNC run (kit-rs) and kept there: look at what changed in the diff;
+# KIT_GOLD=live, or no gold for this OS: FUNC run, nothing kept. unix/* changed since: a NOTE (gold_end), not a failure.
 GOLD_DIR="$HERE/gold/$(basename "$0" .sh)"; GOS=$(uname -s); GT="$T.gold"; trap 'rm -rf "$T" "$GT"' EXIT   # (GT: not in T, which kit check reads)
 case ${KIT_GOLD:-} in update|live) GOLD=$KIT_GOLD;; *) GOLD=live; [ ! -f "$GOLD_DIR/$GOS-kit.txt" ] || GOLD=read;; esac
 GSUB=(KIT "$(cd "$HERE/.." && pwd)" T "$T" TB "${T##*/}" H "$(hostname -s 2>/dev/null || uname -n)" U "$(id -un)" VER "$(cat "$HERE/../VERSION" 2>/dev/null)")
@@ -123,8 +119,8 @@ gold_commits() { local x i=0 cs=(); for x in $(for x; do [ -e "$x/.git" ] || [ -
 gold_end() { local s; s=$(cd "$HERE/../unix" && { sha256sum kit json.awk yaml.awk mcp.awk 2>/dev/null || shasum -a 256 kit json.awk yaml.awk mcp.awk; })
     case $GOLD in
         update) [ -n "$(ls "$GT/new" 2>/dev/null)" ] || return 0; mkdir -p "$GOLD_DIR" && gold_pl pack "$GT/new" > "$GOLD_DIR/$GOS.txt" && printf '%s\n' "$s" > "$GOLD_DIR/$GOS-kit.txt" &&
-            echo "kit: bash's output kept in ${GOLD_DIR#"$HERE/"}/$GOS.txt ($(ls "$GT/new" | wc -l | tr -d ' ') steps)";;
-        read) [ "$s" = "$(cat "$GOLD_DIR/$GOS-kit.txt")" ] || echo "NOTE: ${GOLD_DIR#"$HERE/"}/$GOS.txt was made by another unix/kit (its sha256 in $GOS-kit.txt); bash's output for what kit-rs took over is not followed any more, KIT_GOLD=update tests/run.sh $(basename "$0" .sh) on $GOS makes it again";;
+            echo "kit: output kept in ${GOLD_DIR#"$HERE/"}/$GOS.txt ($(ls "$GT/new" | wc -l | tr -d ' ') steps)";;
+        read) [ "$s" = "$(cat "$GOLD_DIR/$GOS-kit.txt")" ] || echo "NOTE: ${GOLD_DIR#"$HERE/"}/$GOS.txt was made with another unix/ (its sha256 in $GOS-kit.txt): KIT_GOLD=update tests/run.sh $(basename "$0" .sh) on $GOS makes it again";;
     esac; }
 
 # the kit task sections (tests/sh/task.sh, task2.sh … task12.sh): each starts from this, on cards of its own, so they run at

@@ -1,9 +1,9 @@
 #!/usr/bin/env bash
 . "$(dirname "$0")/../lib.sh"
 # ---------- kit sync's sources in kit-rs (#291, rs/src/sync_src.rs): fetch_source, the signed approvals, add_includes ----------
-# Each case is set up from nothing twice in the same folders (fixed commit dates: the same commits), then kit sync run once by
-# bash (KIT_RS=off) and once with kit-rs; its stdout, stderr and exit code, machine.yaml, state.tsv's approvals line and each
-# clone's commit and status compared. kit-rs built here (or $KIT_RS); no cargo: skipped.
+# Each case is set up from nothing in the same folders (fixed commit dates: the same commits), then kit sync
+# run; its stdout, stderr and exit code, machine.yaml, state.tsv's approvals line and each
+# clone's commit and status compared with bash's. kit-rs built here (or $KIT_RS); no cargo: skipped.
 # Bash's side is kept in tests/gold/rs-src/ (lib.sh's gold, #357), not run: KIT_GOLD=update makes it again (unix/kit changed
 # since: red). kit-rs's side runs first: the commits and the plan's hash (this run's paths and key in them): @Cn@, @PLANn@.
 # A case's kit sync and kit approve before it: kit-rs's (the same as bash's: the cases here, rs-sec).
@@ -59,21 +59,21 @@ state() {
       for d in "$H/agentkit"/* "$H/agentkit/.approvals"; do [ -d "$d" ] || continue; echo "== ${d##*/}"; git -C "$d" rev-parse HEAD 2>&1; git -C "$d" status --porcelain 2>&1; done
     } > "$R/$1"
 }
-side_() { local side=$1 name=$2 setup=$3 a=() x; shift 3   # side_ KIT_RS NAME SETUP ARGS... : one side of a case, its state printed
+side_() { local name=$1 setup=$2 a=() x; shift 2   # side_ NAME SETUP ARGS... : one side of a case, its state printed
     rm -rf "$P"; mkdir -p "$P"; unset APPR SIGNERS SWAP_FROM SWAP_TO; base; $setup
     for x; do [ "$x" = @HASH ] && x=$(cat "$P/hash"); a+=("$x"); done
-    ( cd "$P" && ks "$side" "${a[@]}" > "$P/o" 2> "$P/e"; echo $? > "$P/rc" )
-    x=$name-$([ "$side" = off ] && echo bash || echo rs); state "$x"; cat "$R/$x"; }
+    ( cd "$P" && ks "$RS" "${a[@]}" > "$P/o" 2> "$P/e"; echo $? > "$P/rc" )
+    x=$name-rs; state "$x"; cat "$R/$x"; }
 n_case=0; bad=""; GS0=("${GSUB[@]}")
 case_() {
     local name=$1 setup=$2 x i=0; shift 2
-    side_ "$RS" "$name" "$setup" "$@" > /dev/null
+    side_ "$name" "$setup" "$@" > /dev/null
     # (the commits (kit.yaml's paths, the approvals' signature in them) and the plan's hash (its paths): this run's, @Cn@, @PLANn@)
     GSUB=("${GS0[@]}"); gold_commits "$P"/up/*.git "$P"/w/* "$P"/sign/* "$H"/agentkit/* "$H"/agentkit/.approvals
     for x in $({ sed -n 's/.*清單的雜湊：\([0-9]*\)。.*/\1/p' "$R/$name-rs"; cat "$P/hash" 2>/dev/null; } | awk 'NF && !s[$0]++'); do i=$((i + 1)); GSUB+=(PLAN$i "$x"); done
-    gold @case side_ off "$name" "$setup" "$@" > "$R/$name-bash"   # (bash's: gold, #357)
+    gold @case side_ "$name" "$setup" "$@" > "$R/$name-gold"   # (bash's: gold, #357)
     n_case=$((n_case + 1))
-    cmp -s "$R/$name-bash" "$R/$name-rs" || { bad="$bad $name"; echo "  $name (kit sync $*):"; diff "$R/$name-bash" "$R/$name-rs" | head -n 30; }
+    cmp -s "$R/$name-gold" "$R/$name-rs" || { bad="$bad $name"; echo "  $name (kit sync $*):"; diff "$R/$name-gold" "$R/$name-rs" | head -n 30; }
 }
 none() { :; }
 synced() { ( cd "$P" && ks "$RS" >/dev/null 2>&1 ); }
@@ -92,7 +92,7 @@ nosigners() { appr; SIGNERS=$P/none APPR=1 machine "file://$P/up/A.git"; }
 older() { appr; mkdir -p "$C"; printf 'approvals\tserial\t7\n' > "$C/state.tsv"; }
 modified() { synced; echo mine >> "$H/.claude/skills/sa/SKILL.md"; }
 held() { synced; HOME=$H KIT_RS=$RS "$KIT" hold skill sa >/dev/null 2>&1; echo v2 >> "$P/w/A/skills/sa/SKILL.md"; git -C "$P/w/A" commit -qam sa2; git -C "$P/w/A" push -q origin main 2>/dev/null; }
-hashed() { newer; ( cd "$P" && ks off --dry-run 2>/dev/null ) | sed -n 's/.*--expect \([0-9]*\).*/\1/p' > "$P/hash"; }
+hashed() { newer; ( cd "$P" && ks "$RS" --dry-run 2>/dev/null ) | sed -n 's/.*--expect \([0-9]*\).*/\1/p' > "$P/hash"; }
 gone() { synced; printf 'name: A\nallowed_hosts: [gitea.example]\ninclude: [%s/localC, file://%s/up/D.git]\n' "$P" "$P" > "$P/w/A/kit.yaml"; git -C "$P/w/A" commit -qam nosa; git -C "$P/w/A" push -q origin main 2>/dev/null; echo mine >> "$H/.claude/skills/sa/SKILL.md"; }
 regdir() { synced; printf '%s\n' "$P/proj" > "$C/dirs"; }
 regdir2() { synced; mkdir -p "$P/proj"; echo skill:sa > "$P/proj/.agentkit"; printf '%s\n' "$P/proj" > "$C/dirs"; }
@@ -140,17 +140,17 @@ XC=1 case_ oddserial oddserial
 XC=1 case_ oddserial-json oddserial --json
 XC=1 case_ emptysrc emptysrc
 XC=1 case_ badappr badappr
-check "kit sync: machine.yaml's approvals line written wrong: kit stops (1), A stays at its approved commit, bash and kit-rs" 'grep -q "^== rc 1" "$R/badappr-bash" && grep -q "^== rc 1" "$R/badappr-rs" && grep -qx "$(cat "$R/badappr-v1")" "$R/badappr-rs"'
+check "kit sync: machine.yaml's approvals line written wrong: kit stops (1), A stays at its approved commit" 'grep -q "^== rc 1" "$R/badappr-gold" && grep -q "^== rc 1" "$R/badappr-rs" && grep -qx "$(cat "$R/badappr-v1")" "$R/badappr-rs"'
 case_ badappr_inc badappr_inc
-check "kit sync: an approvals line written wrong and an include to add: kit stops (1), the line still there, bash and kit-rs" '( for x in bash rs; do grep -q "^== rc 1" "$R/badappr_inc-$x" && grep -q "先不改 machine.yaml" "$R/badappr_inc-$x" && grep -qx "approvals:" "$R/badappr_inc-$x" || exit 1; done )'
+check "kit sync: an approvals line written wrong and an include to add: kit stops (1), the line still there" '( for x in gold rs; do grep -q "^== rc 1" "$R/badappr_inc-$x" && grep -q "先不改 machine.yaml" "$R/badappr_inc-$x" && grep -qx "approvals:" "$R/badappr_inc-$x" || exit 1; done )'
 XC=1 case_ badsync badsync
 case_ bomappr bomappr
-check "kit sync: machine.yaml with a BOM, approvals: its first line: the approvals still read, the unapproved source not cloned, bash and kit-rs" '( for x in bash rs; do grep -q "還沒核准" "$R/bomappr-$x" && ! grep -qx "== F" "$R/bomappr-$x" || exit 1; done )'
+check "kit sync: machine.yaml with a BOM, approvals: its first line: the approvals still read, the unapproved source not cloned" '( for x in gold rs; do grep -q "還沒核准" "$R/bomappr-$x" && ! grep -qx "== F" "$R/bomappr-$x" || exit 1; done )'
 for c in appr_quote appr_space appr_indent; do case_ $c $c; done
-check "kit sync: approvals quoted, with a space before the colon, indented under another key: read (F not approved) or stopped, F never cloned, bash and kit-rs" '( for x in bash rs; do grep -q "還沒核准" "$R/appr_space-$x" && for c in appr_quote appr_indent; do grep -q "^== rc 1" "$R/$c-$x" && grep -qF "approvals 讀不出值" "$R/$c-$x" || exit 1; done && for c in appr_quote appr_space appr_indent; do ! grep -qx "== F" "$R/$c-$x" || exit 1; done || exit 1; done )'
+check "kit sync: approvals quoted, with a space before the colon, indented under another key: read (F not approved) or stopped, F never cloned" '( for x in gold rs; do grep -q "還沒核准" "$R/appr_space-$x" && for c in appr_quote appr_indent; do grep -q "^== rc 1" "$R/$c-$x" && grep -qF "approvals 讀不出值" "$R/$c-$x" || exit 1; done && for c in appr_quote appr_space appr_indent; do ! grep -qx "== F" "$R/$c-$x" || exit 1; done || exit 1; done )'
 case_ swapped swapped
 V1=$(git -C "$P/sign/A" rev-parse HEAD)
-check "kit sync: approved.txt swapped after its signature was checked: the list read is the one checked (bash and kit-rs), A stays at its approved commit" 'grep -qx "A $(sed -n "s/^A //p" "$P/forged.txt")" "$H/agentkit/.approvals/approved.txt" && ( for f in "$R/swapped-bash" "$R/swapped-rs"; do grep -qx "$V1" "$f" && ! grep -q "A 換到核准的版本" "$f" || exit 1; done )'
+check "kit sync: approved.txt swapped after its signature was checked: the list read is the one checked, A stays at its approved commit" 'grep -qx "A $(sed -n "s/^A //p" "$P/forged.txt")" "$H/agentkit/.approvals/approved.txt" && ( for f in "$R/swapped-gold" "$R/swapped-rs"; do grep -qx "$V1" "$f" && ! grep -q "A 換到核准的版本" "$f" || exit 1; done )'
 case_ modified modified --dry-run
 case_ modified-force modified --force --dry-run
 case_ held held --dry-run
@@ -167,7 +167,7 @@ XC=1 case_ badmachine badmachine --dry-run
 check "kit sync's sources: kit-rs the same as bash in all $n_case cases (fetched, the approved commits, the includes added, its words)" '[ -z "$bad" ]'
 check "kit sync's sources: kit-rs did them all (the includes' chain added, the approved commit taken; a serial not a number, machine.yaml with an error or an empty source line: its own words, bash's exit code and files), never bash's" 'grep -q "加了來源 file://$P/up/E.git" "$R/first-rs" && grep -q "換到核准的版本" "$R/signed-rs" && [ "$(grep -c "^sync-src" "$FALL")" = 0 ]'
 # kit-rs sync-fetch run by itself (no KIT_RS_MACHINE, KIT_RS_SRC, KIT_RS_APPROVALS from unix/kit): machine.yaml's, as unix/kit has them
-rm -rf "$P"; mkdir -p "$P"; base; ( cd "$P" && HOME=$H KIT_RS=off "$KIT" sync >/dev/null 2>&1 ); cp "$C/machine.yaml" "$T/m.bash"
+rm -rf "$P"; mkdir -p "$P"; base; ( cd "$P" && HOME=$H KIT_RS=$RS "$KIT" sync >/dev/null 2>&1 ); cp "$C/machine.yaml" "$T/m.bash"
 rm -rf "$P"; mkdir -p "$P"; base; ( cd "$P" && HOME=$H "$RS" sync-fetch > "$P/o" 2> "$P/e"; echo $? > "$P/rc" )
 check "kit-rs sync-fetch with nothing from unix/kit: the sources fetched and the includes added as kit sync does" '[ "$(cat "$P/rc")" = 0 ] && cmp -s "$C/machine.yaml" "$T/m.bash" && [ -d "$H/agentkit/E/.git" ]'
 rm -rf "$P"; mkdir -p "$P/h"; x=$(cd "$P" && HOME=$P/h "$RS" sync-fetch 2>&1; echo ".$?")

@@ -1,10 +1,9 @@
 #!/usr/bin/env bash
 . "$(dirname "$0")/../lib.sh"
 # ---------- kit push's sending in kit-rs (#291, rs/src/push_send.rs): the very bytes bash's cmd_push gives ----------
-# Each case is set up from nothing twice in the same folders (fixed commit dates: the same commits), once for bash
-# (KIT_RS=off), once for kit-rs; then its stdout, stderr and exit code, its progress file (times and pid taken out), the
+# Each case is set up from nothing in the same folders (fixed commit dates: the same commits); then kit push's stdout, stderr and exit code, its progress file (times and pid taken out), the
 # refs and status of the work repo and of its remotes, the lock, the temp folders, and what the fake curl was asked (its
-# arguments, the header's and the body's bytes) are compared. kit-rs built here (or $KIT_RS); no cargo: skipped.
+# arguments, the header's and the body's bytes) are compared with bash's. kit-rs built here (or $KIT_RS); no cargo: skipped.
 # Bash's side is kept in tests/gold/rs-push/ (lib.sh's gold, #357), not run: KIT_GOLD=update makes it again (unix/kit changed
 # since: a NOTE); the day in a branch's name kept as @DAY@.
 RSD="$HERE/../rs"
@@ -62,17 +61,17 @@ state() {
       echo "== curl"; cat "$P/curl.log" 2>/dev/null
     } > "$R/$1"
 }
-side_() { local side=$1 name=$2 setup=$3; shift 3   # side_ KIT_RS NAME SETUP ARGS... : one side of a case, its state printed
+side_() { local name=$1 setup=$2; shift 2   # side_ NAME SETUP ARGS... : one side of a case, its state printed
     rm -rf "$P"; mkdir -p "$P"; unset W O C; base; $setup
-    ( cd "${CD:-$W}" && PATH="$T/pbin:$PATH" AGENTKIT_CONFIG=$C TMPDIR=$P/tmp FAKE_LOG=$P/curl.log KIT_RS=$side KIT_RS_LOG=$FALL "$KIT" push "$@" > "$P/o" 2> "$P/e"; echo $? > "$P/rc" )
-    state "$name-$([ "$side" = off ] && echo bash || echo rs)"; cat "$R/$name-$([ "$side" = off ] && echo bash || echo rs)"; }
+    ( cd "${CD:-$W}" && PATH="$T/pbin:$PATH" AGENTKIT_CONFIG=$C TMPDIR=$P/tmp FAKE_LOG=$P/curl.log KIT_RS=$RS KIT_RS_LOG=$FALL "$KIT" push "$@" > "$P/o" 2> "$P/e"; echo $? > "$P/rc" )
+    state "$name-rs"; cat "$R/$name-rs"; }
 # case NAME SETUP ARGS... : SETUP run in a fresh P, then kit push ARGS in W (CD: elsewhere), by bash and by kit-rs, compared
 n_case=0; bad=""
 case_() {
-    local name=$1 setup=$2 side; shift 2
-    gold @case side_ off "$name" "$setup" "$@" > "$R/$name-bash"; side_ "$RS" "$name" "$setup" "$@" > /dev/null   # (bash's: gold, #357)
+    local name=$1 setup=$2; shift 2
+    gold @case side_ "$name" "$setup" "$@" > "$R/$name-gold"; side_ "$name" "$setup" "$@" > /dev/null   # (bash's: gold, #357)
     n_case=$((n_case + 1))
-    cmp -s "$R/$name-bash" "$R/$name-rs" || { bad="$bad $name"; echo "  $name (kit push $*):"; diff "$R/$name-bash" "$R/$name-rs" | head -n 30; }
+    cmp -s "$R/$name-gold" "$R/$name-rs" || { bad="$bad $name"; echo "  $name (kit push $*):"; diff "$R/$name-gold" "$R/$name-rs" | head -n 30; }
 }
 none() { :; }
 other() { echo "not an item" > "$W/notes.txt"; }
@@ -169,7 +168,7 @@ check "kit push: the token never said or kept, curl reads it from a file only it
 check "kit push: interrupted while curl ran: 被中斷了, exit 130, temp folder and lock gone (kit-rs)" 'grep -q "^== rc 130" "$R/killed-rs" && grep -q "被中斷了" "$R/killed-rs" && grep -qx "== tmp " "$R/killed-rs" && grep -qx "== lock " "$R/killed-rs"'
 check "kit push: sent by kit-rs (branch on origin, PR asked for)" 'grep -q "refs/heads/kit/base-pnew-pfoo-$DAY " "$R/send-token-rs" && grep -q "已開 PR：http://gitea.example/acme/team/pulls/1" "$R/send-token-rs"'
 check "kit push: a token sent over http:// said (KIT_GITEA_API), not over https://" 'grep -q "Gitea token 會用明文送出" "$R/send-token-rs" && ! grep -q "明文" "$R/send-https-rs" && grep -q "已開 PR" "$R/send-https-rs"'
-check "kit push: a killed push's temp folder (kit-push.*, over a minute old) cleared first; a new one and other names kept" 'grep -qx "== tmp kit-push.new other.old " "$R/stale-rs" && grep -qx "== tmp kit-push.new other.old " "$R/stale-bash"'
-check "kit push: a name kit-rs gives back (push-odd), bash does it" 'grep -q "^push-odd	push --dry-run" "$FALL"'
+check "kit push: a killed push's temp folder (kit-push.*, over a minute old) cleared first; a new one and other names kept" 'grep -qx "== tmp kit-push.new other.old " "$R/stale-rs" && grep -qx "== tmp kit-push.new other.old " "$R/stale-gold"'
+check "kit push: a name kit does not take (push-odd): said, nothing sent" 'grep -q "^push-odd	push --dry-run" "$FALL"'
 [ -z "${KIT_RS_LOG:-}" ] || cat "$FALL" >> "$KIT_RS_LOG"
 finish

@@ -44,7 +44,7 @@ fi
 # kit-rs (#291), checked before anything of kit is changed: the one ~/src/kit-rs.git (CI keeps it there) has of this very commit,
 # on its kit-rs branch or a version's tag kit-rs-<commit>. Its sha256 has to be the signed approved.txt's (machine.yaml has
 # approvals:), else its SHA256SUMS'; then it has to say this commit itself. Wrong: stopped, kit left as it was. None of this
-# commit: kit without it, said why. Put there again even when one is there already: that one may be what is broken
+# commit: an older kit (bash) without it, said why; one that is kit-rs's only: stopped, or (no kit here yet) how to build it. Put there again even when one is there already: that one may be what is broken
 C=${REV:-$(git -C "$REPO" rev-parse -q --verify HEAD 2>/dev/null || true)}; RS=
 stop() { rm -f "$DEST/kit-rs.new"; echo "install: $1。停在這裡，kit 沒有動" >&2; exit 1; }
 sum() { if command -v sha256sum >/dev/null 2>&1; then sha256sum; else shasum -a 256; fi | cut -d' ' -f1; }
@@ -88,6 +88,8 @@ if [ -z "$QUIET" ] && [ -n "$C" ]; then
         [ "$("$DEST/kit-rs.new" --commit 2>/dev/null)" = "$C" ] || stop "$f 在這台跑不起來，或說它不是這一版"
     fi
 fi
+need=; ! grep -q '^KIT_NEEDS_RS=1' "$SRC/unix/kit" || need=1   # (a kit that is kit-rs's only)
+[ -z "$need" ] || [ -n "$RS$QUIET" ] || [ ! -e "$DEST/kit" ] || stop "${why:-不知道是哪個 commit}：沒有 kit-rs，kit 不能用"
 for f in kit json.awk yaml.awk mcp.awk; do cp "$SRC/unix/$f" "$DEST/$f.new" && mv "$DEST/$f.new" "$DEST/$f"; done
 cp "$SRC/VERSION" "$DEST/VERSION"
 mkdir -p "$DEST/templates"
@@ -125,5 +127,7 @@ case ":$PATH:" in
         ;;
 esac
 
-if [ -n "$RS" ]; then say "kit-rs 也放好了（sha256 對過${rec}）"; elif [ -n "${why:-}" ]; then say "沒放 kit-rs（${why}）"; fi
+if [ -n "$RS" ]; then say "kit-rs 也放好了（sha256 對過${rec}）"; elif [ -n "$need" ] && [ -z "$QUIET" ]; then
+    say "kit $(cat "$DEST/VERSION") 的檔案放好了，可是沒有 kit-rs（${why:-不知道是哪個 commit}），kit 還不能用。有 Rust 就自己編：cd $REPO/rs && KIT_COMMIT=$C cargo build --release && cp target/release/kit-rs $DEST/"; exit 0
+elif [ -n "${why:-}" ]; then say "沒放 kit-rs（${why}）"; fi
 say "kit $(cat "$DEST/VERSION") 裝好了。下一步：kit init <團隊來源的網址>"

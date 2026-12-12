@@ -165,7 +165,7 @@ runh() { # runh b|r STEP_N STDIN SETTINGS ARGS... : one step in state folder $T/
     [ "$st" = - ] && rm -f "$S/home/.claude/settings.json" || printf '%s\n' "$st" > "$S/home/.claude/settings.json"
     printf '%s' "$in" > "$T/in"
     ( export AGENTKIT_CONFIG="$S" HOME="$S/home" AGENTKIT_SOURCES="$T/srcs" IN="$T/in" PATH="$F:$PATH" KIT_RS_NOW=$((B0 + 100 * i)) HC_TERMINAL_ID=t7 KIT_TAB_PARENTS=0
-      if [ $w = b ]; then export KIT_RS=off; else export KIT_RS="$F/kit-rs"; fi
+      export KIT_RS="$F/kit-rs"
       "$F/claude" "$@" > "$T/o.$w" 2> "$T/e.$w"; echo $? > "$T/c.$w"
       case $in in *"<hc from"*) sleep 2;; esac )   # (card_hc's kit task say: in the background)
     cp=$(cat "$T/cpid"); sed "s/\b$cp\b/P/g; s#$S/#S/#g" "$T/o.$w" > "$T/o.x" && mv "$T/o.x" "$T/o.$w"
@@ -197,7 +197,7 @@ nc=$(wc -l < "$T/hgold" | tr -d ' '); gd=$(diff "$RG" "$T/hgold" 2>&1 | grep '^[
 nrs=$(awk '$1 == 0 && $2 ~ /^(statusline|handoff-hook|subagent-hook|status)$/' "$T/rs-exit" | wc -l | tr -d ' '); nb=$(awk '$1 == 3' "$T/rs-exit" | wc -l | tr -d ' ')
 echo "kit-rs hooks: ${#STEPS[@]} steps, $nc against the bytes bash left, $nd differ; kit-rs did $nrs, left $nb to bash (exit 3)"
 check "statusline, handoff-hook, subagent-hook: kit-rs the bytes bash left: out, err, exit code, the state folder (rs-hooks-gold.txt; $nc steps, $nd differ)" '[ -f "$RG" ] && [ -z "$gd" ] && [ $nc -ge 70 ]'
-check "kit-rs did them all itself (an omp session's handoff-hook, codex-guard with no required-deny.txt too) but status's usage (no --json, a block it does not have, a word too many) context and note but the panel's (approvals: kit-rs's since rs-lin9)" '[ "$nrs" -ge 44 ] && [ "$nb" = 5 ] && ! grep -q "^3 handoff-hook" "$T/rs-exit" && [ "$(grep -c "^0 codex-guard" "$T/rs-exit")" = 7 ] && ! grep -q "^3 codex-guard" "$T/rs-exit" && [ "$(grep -c "^3 status" "$T/rs-exit")" = 3 ] && [ "$(grep -c "^3 context" "$T/rs-exit")" = 2 ] && [ "$(grep -c "^0 context" "$T/rs-exit")" = 7 ] && [ "$(grep -c "^0 note" "$T/rs-exit")" -ge 15 ] && [ "$(grep -c "^0 subagent-hook" "$T/rs-exit")" = 7 ]'
+check "kit-rs did them all itself (an omp session's handoff-hook, codex-guard with no required-deny.txt too), words it does not take (status, context) said by it too" '[ "$nrs" -ge 44 ] && [ "$nb" = 0 ] && [ "$(grep -c "^0 codex-guard" "$T/rs-exit")" = 7 ] && [ "$(grep -c "^1 status" "$T/rs-exit")" = 3 ] && [ "$(grep -c "^1 context" "$T/rs-exit")" = 1 ] && [ "$(grep -c "^0 context" "$T/rs-exit")" = 8 ] && [ "$(grep -c "^0 note" "$T/rs-exit")" -ge 15 ] && [ "$(grep -c "^0 subagent-hook" "$T/rs-exit")" = 7 ]'
 check "context: the status line's numbers, the window settings.json sets, compacted since and stopped at the limit; note --pid --json: a note, its tab's card; none" 'o=$(cat "$T"/out.*); echo "$o" | grep -qxF "{\"tool\": \"claude\", \"used\": 339600, \"window\": 400000, \"pct\": 85, \"source\": \"statusline\", \"model\": \"claude-opus-5-5\"}" && echo "$o" | grep -qxF "{\"tool\": \"claude\", \"used\": 339600, \"window\": 300000, \"pct\": 100, \"source\": \"statusline\", \"model\": \"claude-opus-5-5\"}" && echo "$o" | grep -qxF "{\"tool\": \"claude\", \"used\": 12345, \"window\": 200000, \"pct\": 6, \"source\": \"compacted\", \"model\": \"m\", \"limit\": {\"until\": 1794016800000, \"kind\": \"five_hour\"}}" && echo "$o" | grep -qF "{\"pid\": 999999, \"session\": null, \"tool\": \"claude\", \"dir\": \"/w d\", \"at\": 1796700009, \"text\": \"做了一件；下一步\\n第二行\", \"tab\": \"t7\", \"agent\": \"dev\", \"task\": 12}" && echo "$o" | grep -qF "{\"pid\": 999998, \"session\": null, \"tool\": null"'
 check "context: a Codex's rollout (Codex's way of counting), a Claude's own transcript, a detail kept a minute" 'o=$(cat "$T"/out.*); echo "$o" | grep -qxF "{\"tool\": \"codex\", \"used\": 120000, \"window\": 258400, \"pct\": 44, \"source\": \"rollout\", \"model\": \"gpt-6\"}" && echo "$o" | grep -qxF "{\"tool\": \"claude\", \"used\": 50010, \"window\": 200000, \"pct\": 25, \"source\": \"transcript\", \"model\": \"claude-sonnet-4-5\"}" && echo "$o" | grep -qF "\"cats\": []"'
 check "hold: held kept in state.tsv, --off takes it out; an item no source has, a kind it has not: said" 'grep -q "^held	rule:x	1796" "$T/sr/state.tsv" && grep -q "^other	a	b$" "$T/sr/state.tsv" && [ "$(grep -c "^0 hold" "$T/rs-exit")" = 3 ] && [ "$(grep -c "^1 hold" "$T/rs-exit")" = 2 ]'
@@ -246,7 +246,7 @@ printf '%s\n' '{"type":"message","message":{"role":"assistant","provider":"anthr
 oh() { # oh b|r SESSION : kit handoff-hook on that omp session, a state folder of its own
     local c="$T/oh-$1-$2"; rm -rf "$c"; mkdir -p "$c"
     printf '{"session_id":"om-%s","transcript_path":"%s/agent/sessions/%s.jsonl","prompt":"hi"}' "$2" "$OM" "$2" |
-        ( cd "$T" && env -u HC_TERMINAL_ID -u KIT_TAB -u CLAUDECODE AGENTKIT_CONFIG="$c" PI_CODING_AGENT_DIR="$OM/agent" KIT_RS="$([ "$1" = b ] && echo off || echo "$F/kit-rs")" "$KIT" handoff-hook 2>&1; echo ".$?" )
+        ( cd "$T" && env -u HC_TERMINAL_ID -u KIT_TAB -u CLAUDECODE AGENTKIT_CONFIG="$c" PI_CODING_AGENT_DIR="$OM/agent" KIT_RS="$F/kit-rs" "$KIT" handoff-hook 2>&1; echo ".$?" )
 }
 # codex-guard with no required-deny.txt: the team's rules there but not read are denied, not let through: a source line
 # machine.yaml has empty (- and - ""), machine.yaml with a yaml error, a source's kit.yaml or required-deny.txt there but not

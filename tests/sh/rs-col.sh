@@ -1,10 +1,10 @@
 #!/usr/bin/env bash
 . "$(dirname "$0")/../lib.sh"
 # ---------- kit collect in kit-rs (#291, rs/src/collect.rs): cmd_collect, collect_dates, collect_plugin ----------
-# Each case is set up from nothing twice in the same folders (local repos play the authors, fixed commit dates: the same
-# commits), then kit collect run once by bash (KIT_RS=off) and once by kit-rs (unix/kit hands it over at its top); its exit
+# Each case is set up from nothing in the same folders (local repos play the authors, fixed commit dates: the same
+# commits), then kit collect run; its exit
 # code, stdout, stderr (the temp folder's random name taken out), the source folder (each file's mode and cksum), the
-# lock, the kept downloads and what is left in TMPDIR compared. Every way it stops (usage, --to, not set up, not a
+# lock, the kept downloads and what is left in TMPDIR compared with bash's. Every way it stops (usage, --to, not set up, not a
 # maintainer, collect_sources, a git insteadOf, allowed_hosts, --path, the download, no SKILL.md, several, a name, your
 # own skill or plugin, no LICENSE), what it takes (links, binaries, dot folders, caches, files that run, the licenses),
 # --look's JSON, --allow's three kinds of list, a page's address, collecting again (--ref, the kept download, one an hour
@@ -22,7 +22,7 @@ elif command -v cargo >/dev/null 2>&1; then
     ( cd "$RSD" && CARGO_HOME=${CARGO_HOME:-$RH/.cargo} RUSTUP_HOME=${RUSTUP_HOME:-$RH/.rustup} KIT_COMMIT=$REV cargo build --release -q -j 2 ) || { echo "FAIL: kit-rs did not build"; fail=$((fail + 1)); finish; exit; }
     RS="$RSD/target/release/kit-rs"
 else echo "kit-rs: no cargo here: skipped"; finish; exit; fi
-unset KIT_RS KIT_RS_CHECK QUIET
+unset KIT_RS QUIET
 umask 022   # (the modes are in the gold)
 DAY=$(date +%Y-%m-%d); GSUB+=(DAY "$DAY"); ME=$(id -un)   # (ME: in maint's kit.yaml)
 
@@ -74,18 +74,18 @@ state() {
     } > "$R/$1"
 }
 n_case=0; bad=""; did=""
-side_() { local side=$1 name=$2 setup=$3 f; shift 3   # side_ KIT_RS NAME SETUP ARGS... : one side of a case, its state printed
-    f=$name-$([ "$side" = off ] && echo bash || echo rs)
+side_() { local name=$1 setup=$2 f; shift 2   # side_ NAME SETUP ARGS... : one side of a case, its state printed
+    f=$name-rs
     chmod -R u+w "$P" 2>/dev/null; rm -rf "$P"; mkdir -p "$P"; CWD=""; base; $setup; : > "$CODES"
     ( cd "${CWD:-$S}" && { [ ! -d "$P/bin" ] || PATH=$P/bin:$PATH; } && HOME=$H AGENTKIT_CONFIG=$C TMPDIR=$P/tmp KIT_RS=$WR KIT_RS_LOG=$FALL "$KIT" collect "$@" > "$P/o" 2> "$P/e"; echo $? > "$P/rc" )
     state "$f"; cat "$R/$f"; }
 case_() { # case_ NAME SETUP ARGS... (CWD: where it runs, set by SETUP)
     local name=$1 setup=$2 c; shift 2
-    gold @case side_ off "$name" "$setup" "$@" > "$R/$name-bash"; side_ "$WR" "$name" "$setup" "$@" > /dev/null   # (bash's: gold, #357)
+    gold @case side_ "$name" "$setup" "$@" > "$R/$name-gold"; side_ "$name" "$setup" "$@" > /dev/null   # (bash's: gold, #357)
     c=$(cat "$CODES")
     case $c in ''|*3*) did="$did $name($c)";; esac
     n_case=$((n_case + 1))
-    cmp -s "$R/$name-bash" "$R/$name-rs" || { bad="$bad $name"; echo "  $name:"; diff "$R/$name-bash" "$R/$name-rs" | head -n 30; }
+    cmp -s "$R/$name-gold" "$R/$name-rs" || { bad="$bad $name"; echo "  $name:"; diff "$R/$name-gold" "$R/$name-rs" | head -n 30; }
 }
 none() { :; }
 # what it is told
@@ -267,15 +267,15 @@ check "kit collect by kit-rs: a plugin with --skip (out of plugin.json too), no 
     r plug_again | grep -q "^./plugins/up/hooks/band.json.new " && r plug | grep -q "^./plugins/up/omp-ext/x.js "'
 check "kit collect --dates by kit-rs: filled, nothing to fill, an author gone or refused (said; --look: its error on stdout)" '
     r dates | grep -qF "補了 1 個日期" && r dates_none | grep -qF "補了 0 個日期" && r dates_gone | grep -qF "foo：問不到" && r dates_hostlook | grep -qF "{\"error\": {\"code\": \"host_not_allowed\""'
-check "kit collect (bash and kit-rs): a lock's skip with .., empty or from /, a lock's URL or commit starting with -: refused (exit 1), nothing removed outside, nothing run" '
+check "kit collect: a lock's skip with .., empty or from /, a lock's URL or commit starting with -: refused (exit 1), nothing removed outside, nothing run" '
     for c in lock_skip lock_skip_empty lock_skip_abs lock_url; do r $c | grep -q "^== rc 1" && r $c | grep -qF "什麼都沒收；請修好那一行" || { echo "  $c"; exit 1; }; done &&
-    r lock_skip | grep -qx victim && grep -qx victim "$R/lock_skip-bash" && r lock_skip | grep -qF "kit: src 的 third_party.lock 裡 up 的 skip（hooks/band,../../../victim）不對" &&
+    r lock_skip | grep -qx victim && grep -qx victim "$R/lock_skip-gold" && r lock_skip | grep -qF "kit: src 的 third_party.lock 裡 up 的 skip（hooks/band,../../../victim）不對" &&
     r lock_url | grep -qF "的網址 --upload-pack=touch $P/pwned 不對（不能以 - 開頭）" && r dates_dash | grep -qF "y：問不到" && r dates_dash | grep -qF "w：問不到" &&
-    ! grep -q "^pwned" "$R/lock_url-bash" "$R/lock_url-rs" "$R/dates_dash-bash" "$R/dates_dash-rs"'
+    ! grep -q "^pwned" "$R/lock_url-gold" "$R/lock_url-rs" "$R/dates_dash-gold" "$R/dates_dash-rs"'
 check "kit collect by kit-rs: the kept download used (nothing downloaded), a new commit downloaded, one an hour old taken away" '
     ! r again | grep -q 下載 && r again_new | grep -q 下載 && ! r stale | grep -qx 0123abc && r stale | grep -qx fresh'
-check "kit collect (bash and kit-rs): a LICENSE that is a link: not taken (no LICENSE, refused, nothing copied)" '
-    for x in bash rs; do grep -q "^== rc 1" "$R/lic_link-$x" && grep -qF "沒有 LICENSE，不知道能不能用，不收" "$R/lic_link-$x" && ! grep -q "^./skills/licl" "$R/lic_link-$x" || exit 1; done'
+check "kit collect: a LICENSE that is a link: not taken (no LICENSE, refused, nothing copied)" '
+    for x in gold rs; do grep -q "^== rc 1" "$R/lic_link-$x" && grep -qF "沒有 LICENSE，不知道能不能用，不收" "$R/lic_link-$x" && ! grep -q "^./skills/licl" "$R/lic_link-$x" || exit 1; done'
 check "kit collect by kit-rs: --look with yaml errors in kit.yaml: said as bash, JSON on stdout" 'r yamlerr_look | grep -qF "expected key: value" && r yamlerr_look | grep -q "^== rc 0"'
 [ -z "${KIT_RS_LOG:-}" ] || cat "$FALL" >> "$KIT_RS_LOG"
 chmod -R u+w "$T" 2>/dev/null

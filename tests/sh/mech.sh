@@ -15,13 +15,6 @@ kc() { ( cd "$W" && AGENTKIT_CONFIG="$TK/conf" "$KIT" "$@" ); }
 kp() { ( cd "$W" && AGENTKIT_CONFIG="$TK/conf" "$PWSH" -NoProfile -File "$HERE/../windows/kit.ps1" "$@" ); }
 TD="$TK/conf/notes/tasks"
 
-# ---------- Mac's /bin/bash 3.2: kit runs itself again with a newer bash (#269) ----------
-printf '#!/bin/sh\necho "x$KIT_REBASH" >> "%s/rb.log"\nexec bash "$@"\n' "$T" > "$T/newbash"; chmod +x "$T/newbash"; : > "$T/rb.log"
-o1=$(KIT_REBASH=test KIT_BASH_TRY="$T/newbash" "$KIT" --version 2>&1); r1=$?
-o2=$(KIT_REBASH=test KIT_BASH_TRY="$T/none" "$KIT" --version 2>&1); r2=$?
-o3=$(KIT_REBASH=1 KIT_BASH_TRY="$T/newbash" "$KIT" --version 2>&1); r3=$?
-check "an old bash: kit again with the newer one once (KIT_REBASH set there), none there: as before" '[ $r1 -eq 0 ] && [ "$o1" = "$o2" ] && [ $r2 -eq 0 ] && [ $r3 -eq 0 ] && [ "$(cat "$T/rb.log")" = x1 ]'
-
 # ---------- kit status --json --lite, --since-hash (the phone: 348 KB, 265 KB of it actions) ----------
 tk new "大卡" >/dev/null 2>&1; tk act 1 "$(printf '做%.0s' $(seq 1 100))" >/dev/null 2>&1; tk act 1 "還沒做" >/dev/null 2>&1
 tk act 1 1 done --proof "跑了 tests/sh/mech.sh 看到全過" >/dev/null 2>&1

@@ -32,9 +32,9 @@ if [ -n "${KIT_RS:-}" ]; then
         out=$("$KIT_RS" $w 2>&1); rc=$?
         check "kit-rs ${w:-(no word)}: unix/kit's usage, the same bytes" '[ $rc -eq 0 ] && [ "$out" = "$(kit $w 2>&1)" ]'
     done
-    printf 'deadbeefcafe0123\n' > "$T/rev"; mkdir -p "$T/lib"; cp "$KIT" "$T/lib/kit"; cp "$HERE/../VERSION" "$T/lib/VERSION"; cp "$T/rev" "$T/lib/.rev"
+    printf 'deadbeefcafe0123\n' > "$T/rev"; mkdir -p "$T/lib"; cp "$HERE/../VERSION" "$T/lib/VERSION"; cp "$T/rev" "$T/lib/.rev"
     out=$(KIT_RS_SH="$T/lib/kit" "$KIT_RS" version 2>&1); rc=$?; out2=$(KIT_RS_SH="$T/lib/kit" "$KIT_RS" --version 2>&1)
-    check "kit-rs version, --version: as unix/kit's, the commit's first 7" '[ $rc -eq 0 ] && [ "$out" = "$("$T/lib/kit" version)" ] && [ "$out" = "kit $(cat "$HERE/../VERSION") (deadbee)" ] && [ "$out2" = "$out" ]'
+    check "kit-rs version, --version: VERSION next to unix/kit, the commit's first 7" '[ $rc -eq 0 ] && [ "$out" = "kit $(cat "$HERE/../VERSION") (deadbee)" ] && [ "$out2" = "$out" ]'
     out=$("$KIT_RS" nosuchcmd 2>&1); rc=$?
     check "kit-rs nosuchcmd: 沒有這個指令, as unix/kit says it, exit 1" '[ $rc -eq 1 ] && [ "$out" = "$(kit nosuchcmd 2>&1)" ] && [ "$out" = "kit: 沒有這個指令：nosuchcmd（打 kit help）" ]'
     out=$("$KIT_RS" office 2>&1); rc=$?; out2=$("$KIT_RS" office bogus --json 2>/dev/null); rc2=$?

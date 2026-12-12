@@ -603,7 +603,7 @@ tr6at $N0 > /dev/null; tr6at $N0 > /dev/null; r10=$(tr6at $((N0 + 1801))); n10=$
 check "#348 action 2: resumed and running 3 times (the patrol saw it live, resume-fail gone): the 4th typed too; 3 typed, the next 30 minutes later: typed (not in a row)" '[ $gone = 1 ] && [ "$n9" = 4 ] && [ "$n10" = 7 ] && [ "$(cut -f1 "$P/tabs/t6/resume-fail")" = 1 ]'
 # (t1h S1) the prompt's words not at a line's start (a screen showing code or a log): not the prompt
 printf '  grep "Started as" x; grep "Logged in as" y\n  echo "Exit Claude Code"\n' > "$HS/read-t6"; rm -f "$P/tabs/t6/resume-fail"; : > "$T/hc.r"; r11=$(tr6at $N0); rm -f "$HS/read-t6"
-check "#348 action 2: the words inside other lines (code, a log): not the which-account prompt, typed" '[ -z "$r11" ] && [ "$(grep -c "^send --force t6 " "$T/hc.r")" = 1 ]'
+check "#348 action 2: the words inside other lines (code, a log): not the which-account prompt, typed" 'grep -q "\"typed\": \"kit open claude" <<< "$r11" && [ "$(grep -c "^send --force t6 " "$T/hc.r")" = 1 ]'
 
 # ---------- (#351, kit-rs only) a terminal with hc attach in front (hc ls's "attach"): a window on another, not an agent ----------
 FA="$T/wfake-a"; mkdir -p "$FA"
@@ -619,10 +619,4 @@ SH
 chmod +x "$FA/hc"; rm -rf "$P"; cp -R "$S0" "$P"
 ( cd "$T/files" && export AGENTKIT_CONFIG="$P" PATH="$FA:$PATH" KIT_RS_SH="$KIT"; "$RS" office hc-ls > "$T/at.ls" 2>&1; "$RS" agents --open --json > "$T/at.open" 2>&1 )
 check "#351: hc ls's attach rows (hc attach in front, its address or empty) are no agents: not in kit office hc-ls (patrol's stuck, limit), not in kit agents --open" 'grep -q "^t1" "$T/at.ls" && ! grep -qE "^(t6g3|t3pw)" "$T/at.ls" && grep -q "\"t1\"" "$T/at.open" && ! grep -qE "t6g3|t3pw" "$T/at.open" || { cat "$T/at.ls" "$T/at.open" >&2; false; }'
-
-# ---------- KIT_RS_CHECK (tests/run.sh's task section): kit-rs writes there too (both can't write) ----------
-: > "$T/rs-exit"; rm -rf "$P"; cp -R "$S0" "$P"
-( cd "$T/files" && KIT_TAB=t7 AGENTKIT_CONFIG="$P" HCLOG="$T/hc.x" PATH="$FX" KIT_RS="$F/kit-rs" KIT_RS_CHECK=1 "$KIT" task act 1 "check 模式" >/dev/null 2>&1 )
-check "KIT_RS_CHECK=1: a write is kit-rs's" 'grep -q "^0 task act" "$T/rs-exit" && grep -q "check 模式" "$P/notes/tasks/1.tsv"'
-# (the task and mech sections' own run has kit-rs write, tests/run.sh; bash's writes: the steps above, and a run with no kit-rs)
 finish

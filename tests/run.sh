@@ -18,11 +18,8 @@ if [ "${1:-}" = --one ]; then
         cp "$KIT_TEST_KEEP/$2".* "$3/" 2>/dev/null; printf '  %-12s %5ss  %s\n' "$2" 0 "ok（沿用）"; exit 0
     fi
     [ -z "${KIT_RS_BUILT:-}" ] || export KIT_RS=$KIT_RS_BUILT   # kit-rs (#291), built once below: kit task, kit pending are its only (every section)
-    case $2 in   # these sections' check_dirs checked against bash's (KIT_RS_CHECK, a log each)
-        authoring|mcp|push|push-direct|collect|review) [ -z "${KIT_RS_BUILT:-}" ] || export KIT_RS_CHECK=1 KIT_RS_CHECK_LOG="$3/$2.rslog";;   # (kit check, push, new, collect: check_dirs both ways)
-    esac
     case $2 in rs|rs-write|rs-office|rs-hooks|rs-gen|rs-addrm|rs-run) export KIT_RS_AS_BASH=1;; esac   # (kit-rs as bash's: what only kit-rs does, #335 patrol's jaywait, left out where the two are compared)
-    case $2 in rs|rs-write|rs-office|rs-hooks|rs-push|rs-src|rs-sec|rs-uni|rs-tool|rs-col|rs-upd|rs-gen|rs-addrm|rs-run|task|task[0-9]*|mech|list-json|api) export KIT_RS_LOG="$3/$2.rsfall";; esac   # (kit-rs's exit 3: its code a line, counted below)
+    case $2 in rs|rs-write|rs-office|rs-hooks|rs-push|rs-src|rs-sec|rs-uni|rs-tool|rs-col|rs-upd|rs-gen|rs-addrm|rs-run|task|task[0-9]*|mech|list-json|api) export KIT_RS_LOG="$3/$2.rsfall";; esac   # (an input kit-rs does not take: its code a line, counted below)
     s=$(date +%s); bash "$HERE/sh/$2.sh" > "$3/$2.out" 2>&1; rc=$?; t=$(( $(date +%s) - s ))
     echo "$rc $t" > "$3/$2.rc"
     r=$(awk '/^kit: [0-9]+ passed, [0-9]+ failed$/ { p = $2; f = $4 } END { if (p == "") print "stopped"; else if (f > 0) print f " failed"; else print "ok" }' "$3/$2.out")
@@ -161,16 +158,16 @@ for s in $run; do
     se=$(grep -c "sh/$s\.sh: .*syntax error" "$O/$s.out" 2>/dev/null)
     [ "${se:-0}" = 0 ] || { echo "FAIL: [$s] tests/sh/$s.sh itself: bash said syntax error $se times (its checks did not run as written)"; fail=$((fail+1)); }
 done
-# kit-rs's fallbacks to bash (exit 3, KIT_RS_LOG: "code TAB command"): each code a [code] line of tests/rs-todo.txt, and each
-# [code] line fell back at least once (none: it is done in Rust, the line goes) (#291)
+# inputs kit-rs does not take (KIT_RS_LOG: "code TAB command"): each code a [code] line of tests/rs-todo.txt, and each [code]
+# line refused at least once (none: kit takes it now, the line goes) (#291)
 RF='rs|rs-write|rs-office|rs-push|rs-src|rs-sec|rs-uni|rs-tool|rs-col|rs-upd|rs-gen|rs-addrm|rs-run|task[0-9]*|list-json|api'
 if [ -n "${KIT_RS_BUILT:-}" ] && [ "$(printf '%s\n' $run | grep -cxE "$RF")" = "$(all | grep -cxE "$RF")" ]; then
     F="$O/rs-fallback.log"; cat "$O"/*.rsfall > "$F" 2>/dev/null; TD="$HERE/rs-todo.txt"
-    echo "kit-rs: 退給 bash 的 $(cut -f1 "$F" | sort -u | grep -c .) 種：$(cut -f1 "$F" | sort | uniq -c | awk '{ printf "%s%s %s 次", (n++ ? "、" : ""), $2, $1 }')"
+    echo "kit-rs: 不收的輸入 $(cut -f1 "$F" | sort -u | grep -c .) 種：$(cut -f1 "$F" | sort | uniq -c | awk '{ printf "%s%s %s 次", (n++ ? "、" : ""), $2, $1 }')"
     nt=$(cut -f1 "$F" | sort -u | while read -r c; do grep -q "^\[$c\] " "$TD" || echo "$c"; done | paste -sd' ' -)
     ng=$(sed -n 's/^\[\([a-z0-9-]*\)\] .*/\1/p' "$TD" | sort -u | while read -r c; do grep -q "^$c	" "$F" || echo "$c"; done | paste -sd' ' -)
     if [ -z "$nt$ng" ]; then pass=$((pass+1))
-    else echo "FAIL: [run] kit-rs fallbacks and tests/rs-todo.txt: ${nt:+not in rs-todo: $nt}${nt:+${ng:+; }}${ng:+in rs-todo, never fell back (done in Rust: take the line out): $ng}"; fail=$((fail+1)); fi
+    else echo "FAIL: [run] what kit-rs does not take and tests/rs-todo.txt: ${nt:+not in rs-todo: $nt}${nt:+${ng:+; }}${ng:+in rs-todo, never refused (kit takes it now: take the line out): $ng}"; fail=$((fail+1)); fi
 fi
 echo "slowest: $(for s in $run; do echo "$(cut -d' ' -f2 "$O/$s.rc" 2>/dev/null) $s"; done | sort -rn | head -n 5 | awk '{ printf "%s%s %ss", (NR > 1 ? ", " : ""), $2, $1 }'); all: $(( $(date +%s) - start ))s"
 echo "kit: $pass passed, $fail failed"

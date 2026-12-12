@@ -2,9 +2,9 @@
 . "$(dirname "$0")/../lib.sh"
 # ---------- kit uninstall in kit-rs (#291, rs/src/uninstall.rs): cmd_uninstall ----------
 # Each case is set up once (kit init and kit add as a user would, kit's parts in kit-rs; then what the case needs), copied
-# to the same folder twice, and kit uninstall run once by bash (KIT_RS=off) and once by kit-rs: stdout, stderr, exit code,
+# to the same folder, and kit uninstall run: stdout, stderr, exit code,
 # what it asked of claude, codex and omp (fake ones, logged), and every file left in HOME (its type, mode, cksum, a link's
-# target; the main ones in full) compared. The user's own (CLAUDE.md, settings.json's deny rule and hook, ~/.claude.json's
+# target; the main ones in full) compared with bash's. The user's own (CLAUDE.md, settings.json's deny rule and hook, ~/.claude.json's
 # server, Codex's config.toml and AGENTS.md, omp's, a skill of theirs) must be what is left. What bash read its own way
 # (a list, a JSON file, a name, a folder it cannot write): said, nothing taken out. kit-rs built here (or $KIT_RS); no cargo: skipped. Bash's side of each case is kept in
 # tests/gold/rs-uni/ (lib.sh's gold, #357), not run: KIT_GOLD=update makes it again (unix/kit changed since: red); a file's
@@ -17,7 +17,7 @@ elif command -v cargo >/dev/null 2>&1; then
     ( cd "$RSD" && CARGO_HOME=${CARGO_HOME:-$RH/.cargo} RUSTUP_HOME=${RUSTUP_HOME:-$RH/.rustup} KIT_COMMIT=$REV cargo build --release -q -j 2 ) || { echo "FAIL: kit-rs did not build"; fail=$((fail + 1)); finish; exit; }
     RS="$RSD/target/release/kit-rs"
 else echo "kit-rs: no cargo here: skipped"; finish; exit; fi
-unset KIT_RS KIT_RS_CHECK
+unset KIT_RS
 umask 022   # (the modes are in the gold)
 
 P="$T/un"; TPL="$T/untpl"; R="$T/unres"; FALL="$T/un.fall"; : > "$FALL"; mkdir -p "$R"
@@ -98,17 +98,17 @@ dump() {
     } > "$R/$1"
 }
 n_case=0; bad=""
-side_() { local side=$1 name=$2 setup=$3 sf; shift 3   # side_ KIT_RS NAME SETUP ARGS... : one side of a case (from TPL), its dump printed
-    sf=$name-$([ "$side" = off ] && echo bash || echo rs)   # (not f: dump's loop)
+side_() { local name=$1 setup=$2 sf; shift 2   # side_ NAME SETUP ARGS... : one side of a case (from TPL), its dump printed
+    sf=$name-rs   # (not f: dump's loop)
     chmod -R u+w "$P" 2>/dev/null; rm -rf "$P"; cp -Rp "$TPL" "$P"; [ "$setup" != odd_ro ] || chmod 555 "$H/.codex"
     ( cd "$P" && HOME=$H KIT_RS=$RS KIT_RS_LOG=$FALL KIT_LOCK_WAIT=$LW PATH="$FB:$PATH" "$KIT" uninstall "$@" > "$P/o" 2> "$P/e"; echo $? > "$P/rc" )
     chmod u+w "$H/.codex" 2>/dev/null; dump "$sf"; cat "$R/$sf"; }
 case_() {
-    local name=$1 setup=$2 side; shift 2
+    local name=$1 setup=$2; shift 2
     rm -rf "$P" "$TPL"; mkdir -p "$P"; LW=60; $setup; : > "$P/tools.log"; chmod u+w "$H/.codex" 2>/dev/null; cp -Rp "$P" "$TPL"
-    gold @case side_ off "$name" "$setup" "$@" > "$R/$name-bash"; side_ "$RS" "$name" "$setup" "$@" > /dev/null   # (bash's: gold, #357)
+    gold @case side_ "$name" "$setup" "$@" > "$R/$name-gold"; side_ "$name" "$setup" "$@" > /dev/null   # (bash's: gold, #357)
     n_case=$((n_case + 1))
-    cmp -s "$R/$name-bash" "$R/$name-rs" || { bad="$bad $name"; echo "  $name:"; diff "$R/$name-bash" "$R/$name-rs" | head -n 40; }
+    cmp -s "$R/$name-gold" "$R/$name-rs" || { bad="$bad $name"; echo "  $name:"; diff "$R/$name-gold" "$R/$name-rs" | head -n 40; }
 }
 for c in full bare noend tomlnoend keep ownstatus toolfail gonedir gonedir1 crlf link onlykit busy wait3 folder folderlink \
     odd_dir odd_json odd_glob odd_yaml odd_blocked odd_nul odd_mcpjson; do case_ "$c" "$c"; done

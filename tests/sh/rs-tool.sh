@@ -1,12 +1,11 @@
 #!/usr/bin/env bash
 . "$(dirname "$0")/../lib.sh"
 # ---------- kit install-tool in kit-rs (#291, rs/src/tool.rs): cmd_install_tool, tool_file, tool_have, tool_picks, tool_argv ----------
-# Each case is set up from nothing twice in the same folders, then run once by bash (KIT_RS=off) and once by kit-rs (unix/kit
-# hands it over at its top); stdout, stderr, the exit code, the programs run (fake brew, apt-get, winget, scoop, python3, id,
+# Each case is set up from nothing in the same folders, then run; stdout, stderr, the exit code, the programs run (fake brew, apt-get, winget, scoop, python3, id,
 # uname, xcode-select: each says what it was asked in calls.log, none installs anything real) and the fake programs there
-# afterwards compared. PATH: the fakes, then the system's programs but the ones a case fakes or takes away. Every way it stops
+# afterwards compared with bash's. PATH: the fakes, then the system's programs but the ones a case fakes or takes away. Every way it stops
 # (usage, no recipe, no manager here, every way failing, installed but not found or still too old), each manager, a probe
-# that hangs (KIT_PROBE_WAIT), the Mac's install stub; what bash reads its own way left to bash ([tool-odd]). kit-rs built
+# that hangs (KIT_PROBE_WAIT), the Mac's install stub; what kit does not take said ([tool-odd]). kit-rs built
 # here (or $KIT_RS); no cargo: skipped. Bash's side of each case is kept in tests/gold/rs-tool/ (lib.sh's gold, #357), not
 # run: KIT_GOLD=update makes it again (unix/kit changed since: red).
 RSD="$HERE/../rs"
@@ -17,7 +16,7 @@ elif command -v cargo >/dev/null 2>&1; then
     ( cd "$RSD" && CARGO_HOME=${CARGO_HOME:-$RH/.cargo} RUSTUP_HOME=${RUSTUP_HOME:-$RH/.rustup} KIT_COMMIT=$REV cargo build --release -q -j 2 ) || { echo "FAIL: kit-rs did not build"; fail=$((fail + 1)); finish; exit; }
     RS="$RSD/target/release/kit-rs"
 else echo "kit-rs: no cargo here: skipped"; finish; exit; fi
-unset KIT_RS KIT_RS_CHECK KIT_OS KIT_CLT KIT_PROBE_WAIT KIT_DRY_RUN QUIET KIT_LOCKED
+unset KIT_RS KIT_OS KIT_CLT KIT_PROBE_WAIT KIT_DRY_RUN QUIET KIT_LOCKED
 
 GSUB+=(GITV "$(git --version | awk '{ print $3 }')")   # (the system's git, said by clt_ok: @GITV@ in the gold)
 P="$T/tl"; R="$T/tlres"; FALL="$T/tl.fall"; : > "$FALL"; mkdir -p "$R"
@@ -54,17 +53,17 @@ state() {
 }
 n_case=0; bad=""
 # case_ NAME SETUP ARGS... : SETUP sets XENV (VAR=value words for kit), XOS (KIT_OS; empty: uname's) and XPATH (instead of the system's programs)
-side_() { local side=$1 name=$2 setup=$3 f; shift 3   # side_ KIT_RS NAME SETUP ARGS... : one side of a case, its state printed
-    f=$name-$([ "$side" = off ] && echo bash || echo rs)
+side_() { local name=$1 setup=$2 f; shift 2   # side_ NAME SETUP ARGS... : one side of a case, its state printed
+    f=$name-rs
     rm -rf "$P"; mkdir -p "$P"; XENV=; XOS=linux; XPATH=$SYS; base; $setup
     ( cd "$P" && env HOME="$H" AGENTKIT_CONFIG="$C" AGENTKIT_SOURCES="$H/agentkit" KIT_RS="$RS" KIT_RS_LOG="$FALL" LOG="$P/calls.log" FB="$FB" FAIL=_none NOOP= \
         KIT_OS="$XOS" PATH="$FB:$XPATH" $XENV "$KIT" "$@" > "$P/o" 2> "$P/e" < /dev/null; echo $? > "$P/rc" )
     state "$f"; cat "$R/$f"; }
 case_() {
     local name=$1 setup=$2; shift 2
-    gold @case side_ off "$name" "$setup" "$@" > "$R/$name-bash"; side_ "$RS" "$name" "$setup" "$@" > /dev/null   # (bash's: gold, #357)
+    gold @case side_ "$name" "$setup" "$@" > "$R/$name-gold"; side_ "$name" "$setup" "$@" > /dev/null   # (bash's: gold, #357)
     n_case=$((n_case + 1))
-    cmp -s "$R/$name-bash" "$R/$name-rs" || { bad="$bad $name"; echo "  $name:"; diff "$R/$name-bash" "$R/$name-rs" | head -n 30; }
+    cmp -s "$R/$name-gold" "$R/$name-rs" || { bad="$bad $name"; echo "  $name:"; diff "$R/$name-gold" "$R/$name-rs" | head -n 30; }
 }
 none() { :; }
 old() { ver node v16.2.0; }
@@ -284,25 +283,25 @@ dstate() {
       echo "== CLAUDE.md"; cat "$H/.claude/CLAUDE.md" 2>/dev/null; echo "== state.tsv"; sed -E 's/^(ver	[^	]*	[^ ]*) [0-9]+ /\1 T /' "$C/state.tsv" 2>/dev/null   # (kit sync's ver_record: the time it ran)
     } | norm > "$R/$1"
 }
-# dkit SIDE ARGS... : kit (bash: off) as each case runs it, in the background (its own process group) with SIG=1
-dkit() { local side=$1; shift
-    env HOME="$H" AGENTKIT_CONFIG="$C" AGENTKIT_SOURCES="$H/agentkit" KIT_RS="$side" KIT_RS_LOG="$FALL" LOG="$P/calls.log" FB="$FB" P="$P" TMPDIR="$P/tmp" \
+# dkit ARGS... : kit as each case runs it, in the background (its own process group) with SIG=1
+dkit() {
+    env HOME="$H" AGENTKIT_CONFIG="$C" AGENTKIT_SOURCES="$H/agentkit" KIT_RS="$RS" KIT_RS_LOG="$FALL" LOG="$P/calls.log" FB="$FB" P="$P" TMPDIR="$P/tmp" \
         FAIL= NOBIN= PIPFAIL= VENVFAIL= SLEEPER= KIT_OS=linux PATH="$FB:$SYS" $XENV "$KIT" "$@"; }
 # pre ARGS... : kit install-deps ARGS done before the case (by kit-rs), what it did not logged
-pre() { ( cd "$P" && XENV= dkit "$RS" install-deps "$@" >/dev/null 2>&1 ); rm -f "$P/calls.log"; }
-dside() { local side=$1 name=$2 setup=$3 f; shift 3   # dside KIT_RS NAME SETUP ARGS... : one side of a dcase, its state printed
-    f=$name-$([ "$side" = off ] && echo bash || echo rs)
+pre() { ( cd "$P" && XENV= dkit install-deps "$@" >/dev/null 2>&1 ); rm -f "$P/calls.log"; }
+dside() { local name=$1 setup=$2 f; shift 2   # dside NAME SETUP ARGS... : one side of a dcase, its state printed
+    f=$name-rs
     rm -rf "$P"; mkdir -p "$P/tmp"; XENV=; SIG=; base; dbase; $setup
-    if [ -z "$SIG" ]; then ( cd "$P" && dkit "$side" "$@" > "$P/o" 2> "$P/e" < /dev/null; echo $? > "$P/rc" )
-    else ( cd "$P" && set -m && { dkit "$side" "$@" > "$P/o" 2> "$P/e" < /dev/null & kp=$!; set +m
+    if [ -z "$SIG" ]; then ( cd "$P" && dkit "$@" > "$P/o" 2> "$P/e" < /dev/null; echo $? > "$P/rc" )
+    else ( cd "$P" && set -m && { dkit "$@" > "$P/o" 2> "$P/e" < /dev/null & kp=$!; set +m
             i=0; until [ -e "$P/started" ] || [ $i -ge 100 ]; do sleep 0.1; i=$((i + 1)); done; sleep 0.3
             kill -INT -- -"$kp" 2>/dev/null; wait "$kp"; echo $? > "$P/rc"; } ); rm -f "$P/started"; fi
     dstate "$f"; cat "$R/$f"; }
 dcase() {
     local name=$1 setup=$2; shift 2
-    gold @dcase dside off "$name" "$setup" "$@" > "$R/$name-bash"; dside "$RS" "$name" "$setup" "$@" > /dev/null   # (bash's: gold, #357)
+    gold @dcase dside "$name" "$setup" "$@" > "$R/$name-gold"; dside "$name" "$setup" "$@" > /dev/null   # (bash's: gold, #357)
     n_case=$((n_case + 1))
-    cmp -s "$R/$name-bash" "$R/$name-rs" || { bad="$bad $name"; echo "  $name:"; diff "$R/$name-bash" "$R/$name-rs" | head -n 30; }
+    cmp -s "$R/$name-gold" "$R/$name-rs" || { bad="$bad $name"; echo "  $name:"; diff "$R/$name-gold" "$R/$name-rs" | head -n 30; }
 }
 PJ="$P/proj"; n_case=0; bad=""
 dry() { XENV="KIT_DRY_RUN=1"; }
@@ -358,7 +357,7 @@ mcpnobin() { mcps; XENV="NOBIN=1"; }
 mcpfail() { mcps; XENV="FAIL=npm"; }
 mcpdry() { mcps; XENV="KIT_DRY_RUN=1"; }
 mcpnomachine() { mcps; nomachine; }
-# what bash reads its own way: given back to it
+# what bash read its own way: done, or said and stopped
 oddwait() { XENV="KIT_LOCK_WAIT=x"; }
 oddcd() { XENV="CDPATH=/tmp"; }
 oddname() { skill 15 package.json "$PJSON"; }
@@ -455,6 +454,6 @@ check "kit install-deps by kit-rs: --hook takes no lock; one left by a killed ki
 check "kit install-deps mcp by kit-rs: npm and pip in mcp-deps, already there, nothing to install, then kit sync's part (the installed copy run)" '
     r m_npm | grep -qxF "kit：mcp mnpm 的套件裝好了（mcp-thing 1.2.3）" && r m_npm | grep -q "mcp-deps/mnpm/node_modules/mcp-thing/cli.js" && r m_pip | grep -qxF "kit：mcp mpip 的套件裝好了（mcp-py 0.4.1）" &&
     r m_npm_again | grep -qF "已經裝好了（mcp-thing 1.2.3）" && r m_none | grep -qxF "kit：mcp mnone 不用另外裝套件" && r m_nobin | grep -qF "裝好了，但找不到 mcp-thing 要跑的程式（package.json 的 bin）"'
-check "kit install-deps: kit-rs did it, bash only where kit-rs gives it back (KIT_LOCK_WAIT, CDPATH, a name awk reads its own way, a folder with a backslash, a requirements.txt not UTF-8, a yaml error)" '[ "$(grep -c "^deps-odd	" "$FALL")" = 7 ] && [ "$(cut -f1 "$FALL" | sort -u | paste -sd, -)" = "deps-odd" ]'
+check "kit install-deps: what kit does not take said, nothing installed (KIT_LOCK_WAIT not a number, a requirements.txt not UTF-8, a yaml error in machine.yaml or the MCP's); a name of digits, CDPATH, a folder with a backslash: done" '[ ! -s "$FALL" ] && grep -qF "KIT_LOCK_WAIT 要是秒數（只有數字）" "$R/o_wait-rs" && ( for c in o_wait o_py o_yaml o_mcp; do grep -q "^== rc 1" "$R/$c-rs" || exit 1; ! grep -q "^npm \|venv-python" "$R/$c-rs" || exit 1; done; for c in o_name o_cdpath o_dir; do grep -q "^== rc 0" "$R/$c-rs" || exit 1; done )'
 [ -z "${KIT_RS_LOG:-}" ] || cat "$FALL" >> "$KIT_RS_LOG"
 finish

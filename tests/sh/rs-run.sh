@@ -1,14 +1,14 @@
 #!/usr/bin/env bash
 . "$(dirname "$0")/../lib.sh"
 # ---------- kit-rs (#291): kit run, kit open leave the very bytes bash leaves ----------
-# kit-rs built here (or $KIT_RS); no cargo: skipped. Each step twice from the same state, through unix/kit: bash alone (KIT_RS=off)
-# and with kit-rs (unix/kit execs it): stdout, stderr, exit code, the whole state (kit's own, the sources, the home the tools
+# kit-rs built here (or $KIT_RS); no cargo: skipped. Each step from the state the one before left, through unix/kit,
+# which execs kit-rs, compared with what bash did there (#357: the gold): stdout, stderr, exit code, the whole state (kit's own, the sources, the home the tools
 # read, TMPDIR's kit-run folders) and what the tool got (fake claude, codex, omp first on PATH: their arguments, environment,
 # the files and folders the arguments name) the same. Pids, kit-run.XXXXXX, the tab's made and state.tsv's times aside.
 # bash's side is gold (lib.sh): on Linux read from tests/gold/rs-run/Linux.txt, bash not run (KIT_GOLD=update makes it
 # again); each step's kit is run with only the environment set here (env -i), so what the tool got is the same on every
 # machine. The next step goes on from bash's state (gold read: kit-rs's, the same when nothing differs). kit-rs's
-# fallbacks (back to bash): its KIT_RS_LOG.
+# inputs it does not take: its KIT_RS_LOG.
 RSD="$HERE/../rs"
 REV=$(cat "$HERE/../unix/.rev" 2>/dev/null || git -C "$HERE/.." rev-parse HEAD)
 if [ -n "${KIT_RS:-}" ] && [ -x "$KIT_RS" ]; then RS=$KIT_RS
@@ -58,7 +58,7 @@ printf -- '---\nname: evil\nrules: [r1]\nskills: [s1, ../../elsewhere]\n---\nx\n
 printf -- '---\nname: glob\nskills: ["s*"]\n---\nx\n' > "$TS/agents/glob.md"
 printf 'name: team\n' > "$TS/kit.yaml"
 echo 999999 > "$P/tmp/kit-run.dead1/.kit-pid"; echo $$ > "$P/tmp/kit-run.live1/.kit-pid"; echo 999999 > "$P/tmp/real1/.kit-pid"; ln -s real1 "$P/tmp/kit-run.link1"
-benv() { env -u KIT_TAB -u HC_TERMINAL_ID HOME="$P/home" AGENTKIT_CONFIG="$P/conf" AGENTKIT_SOURCES="$P/kitsrc" TMPDIR="$P/tmp" PATH="$FB:$PATH" KIT_RS=off "$@"; }
+benv() { env -u KIT_TAB -u HC_TERMINAL_ID HOME="$P/home" AGENTKIT_CONFIG="$P/conf" AGENTKIT_SOURCES="$P/kitsrc" TMPDIR="$P/tmp" PATH="$FB:$PATH" KIT_RS="$RS" "$@"; }
 ( cd "$P" && benv "$KIT" init "$TS" && benv "$KIT" add rule r2 && benv "$KIT" add --dir "$P/work/w1" skill s2 ) > "$T/init.out" 2>&1 || { cat "$T/init.out"; echo "FAIL: the state for kit run, open"; fail=$((fail + 1)); finish; exit; }
 mkdir -p "$P/conf/tabs/tb" "$P/elsewhere/tl"; printf 'agent\t\nmade\t1\nitem\trule\tr1\ttab\nitem\tskill\t../../../elsewhere\ttab\n' > "$P/conf/tabs/tb/tab.tsv"
 printf 'agent\t\nmade\t1\n' > "$P/elsewhere/tl/tab.tsv"; : > "$P/tool.log"
@@ -133,13 +133,13 @@ runk() { # runk MODE ENVS ARGS... : one step on a copy of $SR at $P (b: bash alo
         *) ee+=("$x");; esac; done
     : > "$T/fall"
     ( cd "$cd" && env -i ${KENV[@]+"${KENV[@]}"} ${ee[@]+"${ee[@]}"} LANG=C.UTF-8 USER="$U0" LOGNAME="$U0" HOME="$P/home" AGENTKIT_CONFIG="$P/conf" AGENTKIT_SOURCES="$P/kitsrc" TMPDIR="$P/tmp" TOOL_LOG="$P/tool.log" PATH="$path" \
-        KIT_RS_LOG="$T/fall" KIT_RS=$( [ $m = b ] && echo off || echo "$RS") $SIGPIPE "$KIT" "$@" > "$T/o.$m" 2> "$T/e.$m" < /dev/null; echo $? > "$T/c.$m" )
+        KIT_RS_LOG="$T/fall" KIT_RS="$RS" $SIGPIPE "$KIT" "$@" > "$T/o.$m" 2> "$T/e.$m" < /dev/null; echo $? > "$T/c.$m" )
     for x in o e; do perl -pi -e 's/kit-run\.[A-Za-z0-9]{6}/kit-run.X/g' "$T/$x.$m"; done
     norm "$P"; rm -rf "$T/s.$m"; mv "$P" "$T/s.$m"
     [ $m = b ] || cat "$T/fall" >> "$T/fall.all"
     [ $m = b ] || [ ! -s "$T/fall" ] || nf=$((nf + 1))
 }
-rpack() { local x; for x in o e c; do printf '@@ %s\n' "$x"; cat "$T/$x.$1"; printf '\n'; done; printf '@@ s\n'; gtree "$T/s.$1"; }   # (a step as one text)
+rpack() { local x; for x in o e c; do printf '@@ %s\n' "$x"; cat "$T/$x.$1"; printf '\n'; done; printf '@@ s\n'; gtree "$T/s.$1" | grep -Ev '^[a-z] (.*/)?pending(/| |$)'; }   # (a step as one text; kit pending's questions, with their time in them, left out)
 bstep() { runk b "$@"; rpack b; }
 nd=0; nf=0; i=0; : > "$T/fall.all"
 for st in "${STEPS[@]}"; do
@@ -154,9 +154,9 @@ for st in "${STEPS[@]}"; do
     rm -rf "$SR"; mv "$T/s.$m" "$SR"; rm -rf "$T/s.b" "$T/s.r"
 done
 [ -z "$LOG0" ] || cat "$T/fall.all" >> "$LOG0"
-echo "kit-rs run, open: ${#STEPS[@]} steps against bash's ($GOLD), $nd differ; back to bash: $nf ($(cut -f1 "$T/fall.all" | sort | uniq -c | awk '{ printf "%s%s %s", (n++ ? ", " : ""), $2, $1 }'))"
+echo "kit-rs run, open: ${#STEPS[@]} steps against bash's ($GOLD), $nd differ; not taken: $nf ($(cut -f1 "$T/fall.all" | sort | uniq -c | awk '{ printf "%s%s %s", (n++ ? ", " : ""), $2, $1 }'))"
 check "kit run, open: kit-rs the bytes bash leaves (out, err, exit, the state, what the tool got; ${#STEPS[@]} steps, $nd differ)" '[ $nd = 0 ]'
-check "kit-rs did them itself (but a name bash globs, --tab-env of an unset variable, no claude on PATH: bash's)" '[ "$nf" = 3 ] && [ "$(grep -c "^open-odd" "$T/fall.all")" = 3 ] && [ "$("$RS" --commit)" = "$REV" ]'
+check "kit-rs did them itself (a name with a wildcard, --tab-env of an unset variable, no claude on PATH too)" '[ "$nf" = 0 ] && [ "$("$RS" --commit)" = "$REV" ]'
 check "kit run by kit-rs: Claude got the agent's prompt, rules, skills (no Python caches, not group-writable), MCP, plugins, limits; the folder gone after" 'grep -q "^arg: --append-system-prompt-file$" "$SR/tool.log" && grep -q "^You are ag" "$SR/tool.log" && grep -q "^-rw-r--r-- \./\.claude/skills/s1/run\.py$" "$SR/tool.log" && ! grep -q "x.pyc\|a.pyc" "$SR/tool.log" && grep -q "^arg: --disallowedTools$" "$SR/tool.log" && grep -q "^kit-pid PPID$" "$SR/tool.log" && [ ! -e "$SR/tmp/kit-run.dead1" ] && [ -d "$SR/tmp/kit-run.live1" ] && [ -L "$SR/tmp/kit-run.link1" ] || { grep -n "run.py\|kit-pid\|^== " "$SR/tool.log" | head -n 12; ls -la "$SR/tmp"; false; }'
 check "kit run: the tool's exit code is kit's" '[ "$(cat "$T/c.11")" = 3 ]'
 check "kit open --tab by kit-rs: the tool in kit's own process (the tab's pid), KIT_TAB, the tab's copies; a skill the folder has: hidden" 'grep -q "^KIT_TAB=t1$" "$SR/tool.log" && grep -q "^pid	PID$" "$SR/conf/tabs/t1/tab.tsv" && grep -q "^item	skill	s1	agent$" "$SR/conf/tabs/t1/tab.tsv" && [ -d "$SR/conf/tabs/t3/hidden/s2" ] && [ ! -e "$SR/conf/tabs/t3/.claude/skills/s2" ]'

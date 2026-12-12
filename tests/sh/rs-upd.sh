@@ -1,10 +1,9 @@
 #!/usr/bin/env bash
 . "$(dirname "$0")/../lib.sh"
 # ---------- kit diff and kit update in kit-rs (#291, rs/src/diff_up.rs): cmd_diff_update ----------
-# Each case is set up from nothing twice in the same folders (a source, a folder of the author's own copies, items brought
-# in with bash's kit new --from), then kit diff or kit update run once by bash (KIT_RS=off) and once by kit-rs (unix/kit
-# hands it over at its top); its exit code, stdout, stderr (the temp folder's name and diff's times taken out), the source
-# (each file's mode and cksum), state.tsv, what is left in TMPDIR and outside compared. Every way it stops (usage, a name
+# Each case is set up from nothing in the same folders (a source, a folder of the author's own copies, items brought
+# in with kit new --from), then kit diff or kit update run; its exit code, stdout, stderr (the temp folder's name and diff's times taken out), the source
+# (each file's mode and cksum), state.tsv, what is left in TMPDIR and outside compared with bash's. Every way it stops (usage, a name
 # with / or .., --to, not set up, no such item, two kinds, --from a URL, missing, not a skill folder, not the kind's file,
 # changed since or never brought in), what it takes (.md, scripts/ when SKILL.md names it, not LICENSE, README, links,
 # .git, .DS_Store, Python's caches), the same, rule, mcp, agent, a link to the item, an old state line under a link,
@@ -19,7 +18,7 @@ elif command -v cargo >/dev/null 2>&1; then
     ( cd "$RSD" && CARGO_HOME=${CARGO_HOME:-$RH/.cargo} RUSTUP_HOME=${RUSTUP_HOME:-$RH/.rustup} KIT_COMMIT=$REV cargo build --release -q -j 2 ) || { echo "FAIL: kit-rs did not build"; fail=$((fail + 1)); finish; exit; }
     RS="$RSD/target/release/kit-rs"
 else echo "kit-rs: no cargo here: skipped"; finish; exit; fi
-unset KIT_RS KIT_RS_CHECK QUIET CDPATH
+unset KIT_RS QUIET CDPATH
 umask 022   # (the modes are in the gold)
 
 P="$T/upd"; R="$T/updres"; FALL="$T/upd.fall"; : > "$FALL"; mkdir -p "$R"
@@ -52,18 +51,18 @@ state() {
     } > "$R/$1"
 }
 n_case=0; bad=""; did=""
-side_() { local side=$1 name=$2 setup=$3 f; shift 3   # side_ KIT_RS NAME SETUP ARGS... : one side of a case, its state printed
-    f=$name-$([ "$side" = off ] && echo bash || echo rs)
+side_() { local name=$1 setup=$2 f; shift 2   # side_ NAME SETUP ARGS... : one side of a case, its state printed
+    f=$name-rs
     chmod -R u+rwx "$P" 2>/dev/null; rm -rf "$P"; mkdir -p "$P"; CWD=""; ENV=""; base; $setup; : > "$CODES"
     ( cd "${CWD:-$S}" && env $ENV HOME=$H AGENTKIT_CONFIG=$C TMPDIR=$P/tmp KIT_RS=$WR KIT_RS_LOG=$FALL "$KIT" "$@" > "$P/o" 2> "$P/e"; echo $? > "$P/rc" )
     chmod -R u+rwx "$P" 2>/dev/null; state "$f"; cat "$R/$f"; }
 case_() { # case_ NAME SETUP ARGS... (CWD: where it runs, set by SETUP; ENV: more environment)
     local name=$1 setup=$2 c; shift 2
-    gold @case side_ off "$name" "$setup" "$@" > "$R/$name-bash"; side_ "$WR" "$name" "$setup" "$@" > /dev/null   # (what bash did: gold, #357; its bash went: KIT_GOLD=update makes it again by kit-rs)
+    gold @case side_ "$name" "$setup" "$@" > "$R/$name-gold"; side_ "$name" "$setup" "$@" > /dev/null   # (what bash did: gold, #357; its bash went: KIT_GOLD=update makes it again by kit-rs)
     c=$(cat "$CODES")
     case $c in ''|*3*) did="$did $name($c)";; esac
     n_case=$((n_case + 1))
-    cmp -s "$R/$name-bash" "$R/$name-rs" || { bad="$bad $name"; echo "  $name:"; diff "$R/$name-bash" "$R/$name-rs" | head -n 30; }
+    cmp -s "$R/$name-gold" "$R/$name-rs" || { bad="$bad $name"; echo "  $name:"; diff "$R/$name-gold" "$R/$name-rs" | head -n 30; }
 }
 none() { :; }
 # what it is told
@@ -74,7 +73,7 @@ case_ to_noval none update foo --from "$L" --to
 case_ config_noval none diff foo --from "$L" --config
 case_ extra none update foo bar --from "$L"
 case_ badname none diff Foo --from "$L/skills/foo"
-# a name with / or ..: refused (bash and kit-rs), nothing outside removed or written
+# a name with / or ..: refused, nothing outside removed or written
 case_ dotdot none update skill ../../victim --from "$L/skills/foo" --force
 case_ dotdot_diff none diff skill ../../victim --from "$L/skills/foo"
 case_ noto none diff foo --from "$L/skills/foo" --to nowhere
@@ -137,10 +136,10 @@ check "kit diff, update: CDPATH and an empty word change nothing; a name startin
     r odd_machine | grep -q "^== rc 1" && r odd_machine | grep -qF "kit: 有一份 yaml 寫壞了，先修好再試：yaml: " &&
     { [ "$(id -u)" = 0 ] || { for c in odd_rostate odd_rodst odd_rorule odd_unreadable; do r $c | grep -q "^== rc 1" || { echo "  $c"; exit 1; }; done && r odd_rostate | grep -qF "kit: 沒辦法寫 $C/state.tsv" &&
         r odd_rodst | grep -qF "kit: 沒辦法讀或寫 $S/skills/foo/SKILL.md" && r odd_rorule | grep -qF "kit: 沒辦法讀或寫 $S/rules/r.md" && r odd_unreadable | grep -qF "kit: 讀不到 $L/skills/foo/docs/a.md" && same odd_unreadable diff_same; }; }'
-check "kit update (bash and kit-rs): a name with .. refused (exit 1), the folder outside it untouched, nothing written next to TMPDIR" '
-    for c in dotdot dotdot_diff; do for s in bash rs; do grep -q "^== rc 1" "$R/$c-$s" && grep -qF "名字只能用小寫英文、數字和 -：../../victim" "$R/$c-$s" && grep -q "^./keep " "$R/$c-$s" || { echo "  $c-$s"; exit 1; }; done; done'
-check "kit diff (bash and kit-rs): no such item in the source: the source named (bash had set -u stop on \$1)" '
-    grep -qx "kit: src 裡沒有 nothere" "$R/nokind-bash" && ! grep -q unbound "$R/nokind-bash" && r nokind | grep -qx "kit: src 裡沒有 nothere"'
+check "kit update: a name with .. refused (exit 1), the folder outside it untouched, nothing written next to TMPDIR" '
+    for c in dotdot dotdot_diff; do for s in gold rs; do grep -q "^== rc 1" "$R/$c-$s" && grep -qF "名字只能用小寫英文、數字和 -：../../victim" "$R/$c-$s" && grep -q "^./keep " "$R/$c-$s" || { echo "  $c-$s"; exit 1; }; done; done'
+check "kit diff: no such item in the source: the source named (bash had set -u stop on \$1)" '
+    grep -qx "kit: src 裡沒有 nothere" "$R/nokind-gold" && ! grep -q unbound "$R/nokind-gold" && r nokind | grep -qx "kit: src 裡沒有 nothere"'
 check "kit diff by kit-rs: diff -ru's own output (a line added, a file only in one), the same said" '
     r diff_skill | grep -qx "+new line" && r diff_skill | grep -q "^Only in .*kit-diff.X/foo/docs: b.md" && r diff_same | grep -qx "一樣，沒有要更新的" && r diff_rule | grep -qx "+more"'
 check "kit update by kit-rs: the skill replaced (.md and scripts/ only, said), state.tsv its new hash, the temp folder taken away" '

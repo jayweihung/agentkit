@@ -1,9 +1,9 @@
 #!/usr/bin/env bash
 . "$(dirname "$0")/../lib.sh"
 # ---------- kit-rs (#291): kit describe, kit new, kit tools leave the very bytes bash leaves ----------
-# kit-rs built here (or $KIT_RS); no cargo: skipped. Each step twice from the same state, through unix/kit: bash alone (KIT_RS=off)
-# and with kit-rs (handed over first): their stdout, stderr, exit code and the whole state folder (kit's own and the sources in
-# it) the same. The next step goes on from bash's state. kit-rs's exit codes logged (a fake kit-rs in front of it).
+# kit-rs built here (or $KIT_RS); no cargo: skipped. Each step from the state the one before left, through unix/kit,
+# compared with what bash did there (#357: the gold): its stdout, stderr, exit code and the whole state folder (kit's own and the sources in
+# it) the same. kit-rs's exit codes logged (a fake kit-rs in front of it).
 # Bash's side of each step is kept in tests/gold/rs-gen/ (lib.sh's gold, #357), not run: its out, err, exit code and what it
 # changed in the state (gtree's lines, git's own folders and outdated --diff's download left out); the next step goes on from
 # kit-rs's state (the same as bash's when the step passed). KIT_GOLD=update makes it again (unix/kit changed since: red).
@@ -368,7 +368,7 @@ runk() { # runk MODE I ENVS ARGS... : one step on a copy of $SR at $P (MODE b: b
     local ee=(); for x in ${ev[@]+"${ev[@]}"}; do case $x in RM=*|PUT=*|CD=*|BADZH=*|BADRULE=*|NUL=*|ROSTER=*|ALLOW=*|GSRC=*|BLK=*|SIGN=*|VERS=*|HERE=*|CLSESS=*|RUN=*) ;;
         TAILN=*) ee+=("KIT_CTX_TAIL=$(( $(tail -n "${x#TAILN=}" "$P/home/.claude/projects/${PD##*/}/$SID.jsonl" | wc -c) + 5 ))");; *) ee+=("$x");; esac; done
     ( cd "$cd" && env -u KIT_TAB -u HC_TERMINAL_ID ${ee[@]+"${ee[@]}"} AGENTKIT_CONFIG="$P/conf" PATH="$path" \
-        KIT_RS=$(case $m:$1 in (b:files|b:used|b:outdated|b:list) echo off;; (*) echo "$F/kit-rs";; esac) $SIGPIPE "$KIT" "$@" > "$T/o.$m" 2> "$T/e.$m"; echo $? > "$T/c.$m" )
+        KIT_RS="$F/kit-rs" $SIGPIPE "$KIT" "$@" > "$T/o.$m" 2> "$T/e.$m"; echo $? > "$T/c.$m" )
     rm -rf "$T/s.$m"; mv "$P" "$T/s.$m"
 }
 GSUB+=(OUTD "$(printf '%s' "file://$P/up" | cksum | awk '{ print $1 }')" PDN "${PD##*/}")   # (PDN: Claude's folder for the work folder, named by its path)   # (outdated --diff's download, named by its URL's cksum)
@@ -389,7 +389,7 @@ done
 nb=$(awk '$1 == 3' "$T/rs-exit" | wc -l | tr -d ' ')
 echo "kit-rs describe, new, tools, files, used, outdated, list: ${#STEPS[@]} steps against bash, $nd differ; kit-rs said 3 to $nb"
 check "kit describe, new, tools, files, used, outdated, list: kit-rs the bytes bash leaves (out, err, exit, the state; ${#STEPS[@]} steps, $nd differ)" '[ $nd = 0 ]'
-check "kit-rs did them itself (but files of omp, a Claude the daemon knows, list --json not set up, with words bash says no to, or the --pid of an omp, outdated --diff of a name awk takes for a number)" '[ "$nb" = 6 ] && [ "$(grep -cE "^[0-9]+ (describe|new|tools|files|used|outdated|list)( |$)" "$T/rs-exit")" = ${#STEPS[@]} ]'
+check "kit-rs did them itself (files of omp, a Claude the daemon knows, list's --pid of an omp too)" '[ "$nb" = 0 ] && [ "$(grep -cE "^[0-9]+ (describe|new|tools|files|used|outdated|list)( |$)" "$T/rs-exit")" = ${#STEPS[@]} ]'
 check "kit describe by kit-rs: written for this very description, sorted, the others kept" 'grep -q "^skill:s1	[0-9a-f]\{12\}	又一次$" "$SR/src/team/descriptions-zh.txt" && grep -q "^rule:x	y$" "$SR/src/team/descriptions-zh.txt" && [ "$(LC_ALL=C sort "$SR/src/team/descriptions-zh.txt")" = "$(cat "$SR/src/team/descriptions-zh.txt")" ]'
 check "kit new --from by kit-rs: a skill's .md and (named in it) scripts/, not LICENSE, README, .git, links, caches; its hash in state.tsv" '[ -f "$SR/src/team/skills/sk/ref/more.md" ] && [ -f "$SR/src/team/skills/sk/scripts/go.sh" ] && [ ! -e "$SR/src/team/skills/sk/LICENSE" ] && [ ! -e "$SR/src/team/skills/sk/linked.md" ] && [ ! -e "$SR/src/team/skills/sk/scripts/__pycache__" ] && [ ! -e "$SR/src/plain/skills/plainsk/scripts" ] && grep -q "^from	skill:sk@$P/src/team	[0-9]" "$SR/conf/state.tsv"'
 check "kit new by kit-rs: the skeletons where kit.yaml is, in the first source, in --to's" '[ -f "$SR/src/team/skills/fresh/SKILL.md" ] && [ -f "$SR/src/plain/rules/p2.md" ] && [ -f "$SR/work/withkit/skills/local/SKILL.md" ] && grep -q "^description: （這個 MCP 做什麼" "$SR/src/team/mcp/fresh.yaml"'

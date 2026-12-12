@@ -12,7 +12,7 @@ check "old kit: told only once" '! echo "$out" | grep -q 團隊要'
 cp "$T/kit.yaml.orig" "$TEAM/kit.yaml"; echo "kit_version: 9.10.1" >> "$TEAM/kit.yaml"
 out=$(kit list 2>&1)
 check "team version changed: list tells again (numbers, not text)" 'echo "$out" | grep -qF "團隊要 kit 9.10.1 以上"'
-mkdir -p "$T/dev/unix"; cp "$HERE"/../unix/* "$T/dev/unix/"
+mkdir -p "$T/dev/unix"; cp "$HERE"/../unix/* "$T/dev/unix/"; "$KIT_RS" --commit > "$T/dev/unix/.rev"   # (no git there: the commit kit-rs has to be of)
 cp "$T/kit.yaml.orig" "$TEAM/kit.yaml"; echo "kit_version: 9.6.0" >> "$TEAM/kit.yaml"
 out=$("$T/dev/unix/kit" sync 2>&1)
 check "dev build (no VERSION) is not told" '! echo "$out" | grep -q 團隊要'

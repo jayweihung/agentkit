@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 . "$(dirname "$0")/../lib.sh"
 # ---------- kit-rs (#291): kit init, kit add, kit rm leave the very bytes bash leaves ----------
-# kit-rs built here (or $KIT_RS); no cargo: skipped. Each step twice from the same state, through unix/kit: bash alone (KIT_RS=off)
-# and with kit-rs (handed over first): their stdout, stderr, exit code and the whole state folder (kit's own, the sources and the
+# kit-rs built here (or $KIT_RS); no cargo: skipped. Each step from the state the one before left, through unix/kit,
+# compared with what bash did there (#357: the gold): its stdout, stderr, exit code and the whole state folder (kit's own, the sources and the
 # home the tools read) the same, state.tsv's times aside (when each file was written), and the kit pending questions (bash
 # alone cannot ask one: kit pending is kit-rs's only). The next step goes on from the state left.
 # Bash's side is kept in tests/gold/rs-addrm/ (lib.sh's gold, #357), not run: KIT_GOLD=update makes it again (unix/kit changed
@@ -160,7 +160,7 @@ runk() { # runk MODE ENVS ARGS... : one step on a copy of $SR at $P (MODE b: bas
         LINK=f) ln -s "$P/home/victim.txt" "$P/work/w3/.agentkit";; LINK=d) ln -s "$P/home/made.txt" "$P/work/w3/.agentkit";; LINK=dir) mkdir "$P/work/w3/.agentkit";; esac; done
     local ee=(); for x in ${ev[@]+"${ev[@]}"}; do case $x in RM=*|CD=*|HC=*|PLACED=*|DEPS=*|SNAP=*|LINK=*|TAB=*) ;; *) ee+=("$x");; esac; done
     ( cd "$cd" && env -u KIT_TAB -u HC_TERMINAL_ID ${ee[@]+"${ee[@]}"} HC_P="$P" HC_FP=$$ HOME="$P/home" AGENTKIT_CONFIG="$P/conf" AGENTKIT_SOURCES="$P/kitsrc" PATH="$path" \
-        KIT_RS=$( [ $m = b ] && echo off || echo "$F/kit-rs") $SIGPIPE "$KIT" "$@" > "$T/o.$m" 2> "$T/e.$m"; echo $? > "$T/c.$m" )
+        KIT_RS="$F/kit-rs" $SIGPIPE "$KIT" "$@" > "$T/o.$m" 2> "$T/e.$m"; echo $? > "$T/c.$m" )
     case " ${ev[*]-} " in *" LINK="*) rm -rf "$P/work/w3/.agentkit";; esac   # (what the step put in .agentkit's place: not left for the next)
     # (state.tsv's times: when each file was written)
     [ ! -f "$P/conf/state.tsv" ] || { awk -F'\t' -v OFS='\t' '($1 == "ver" || $1 ~ /^dir:.*:ver$/) { split($3, a, " "); $3 = a[1] " T " a[3] } 1' "$P/conf/state.tsv" > "$T/st" && cat "$T/st" > "$P/conf/state.tsv"; }
@@ -172,7 +172,8 @@ nd=0; i=0; GSUB+=(PID "$$")   # (HC_FP: this pid, in what hc was asked and relau
 for st in "${STEPS[@]}"; do
     i=$((i + 1)); IFS='|' read -r -a a <<< "$st"; e=${a[0]}; a=("${a[@]:1}")
     k0=$(wc -l < "$T/rs-exit"); yr=$(side r "$e" "${a[@]}"); echo "$(cat "$T/c.r") $st" >> "$T/codes"
-    yb=$(gold @step side b "$e" "${a[@]}")   # (bash's: gold, #357)
+    k1=$(wc -l < "$T/rs-exit"); yb=$(gold @step side b "$e" "${a[@]}")   # (bash's: gold, #357)
+    head -n "$k1" "$T/rs-exit" > "$T/rs-exit.n"; mv "$T/rs-exit.n" "$T/rs-exit"   # (KIT_GOLD=update's kit-rs: not counted)
     [ "$st" != "TAB=3|add|--tab|t3|rule|r3" ] || yb=$yr   # (a tab's folder not a whole path: kit-rs's own words, checked below; bash's cd read it from where kit ran)
     ! grep -q '"code": "bad_name"' "$T/o.r" || echo "$st" >> "$T/bad"
     tail -n +$((k0 + 1)) "$T/rs-exit" | grep -qE "^[0-9]+ ${a[0]}( |$)" || echo "  step $i ($st): not kit-rs's"
@@ -186,7 +187,7 @@ done
 n3=$(awk '($1 == 3 || $1 == 4) && $2 ~ /^(init|add|rm|remove)$/' "$T/rs-exit" | wc -l | tr -d ' ')
 echo "kit-rs init, add, rm: ${#STEPS[@]} steps against bash, $nd differ; kit-rs said 3 or 4 to $n3: $(awk '($1 == 3 || $1 == 4) && $2 ~ /^(init|add|rm|remove)$/ { printf "%s%s %s %s", (n++ ? ", " : ""), $1, $2, $3 }' "$T/rs-exit")"
 check "kit init, add, rm: kit-rs the bytes bash leaves (out, err, exit, the state and the home; ${#STEPS[@]} steps, $nd differ)" '[ $nd = 0 ]'
-check "kit-rs did them itself (but --approvals not a folder, kit place's folder, TELL_TIER, a kind with a blank: bash's; kit sync's parts here all kit-rs's now, none said 4)" '[ "$n3" = 5 ] && ! grep -q "^4 " "$T/rs-exit" && [ "$(grep -cE "^[0-9]+ (init|add|rm|remove)( |$)" "$T/rs-exit")" = ${#STEPS[@]} ]'
+check "kit-rs did them itself (--approvals not a folder, kit place's folder, a kind with a blank too), none of kit sync's parts crashed" '[ "$n3" = 0 ] && ! grep -q "^4 " "$T/rs-exit" && [ "$(grep -cE "^[0-9]+ (init|add|rm|remove)( |$)" "$T/rs-exit")" = ${#STEPS[@]} ]'
 # kit add --tab, the tab's folder not kept or not a whole path: kit-rs's own (not bash's, whose cd "" or cd work read the folder
 # kit runs in), the values written here
 : > "$T/rs-exit"; runk r "TAB=5" add --tab t5 rule r3

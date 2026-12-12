@@ -4,13 +4,9 @@
 # kit-rs built here (or $KIT_RS); no cargo: skipped. Fixed time (a fake date for bash, KIT_RS_NOW for kit-rs) in three time
 # zones over cards with every kind of line and bad ones. kit task and kit pending have no bash any more: what bash printed for
 # them here is kept in tests/sh/rs-gold.txt (a sha256 each), kit-rs checked against that.
-# Bash alone (KIT_RS=off) is not run here any more (#357): what it printed and left (out, err, exit code, its files: gtree) is
-# kept in tests/gold/rs/<OS>.txt (lib.sh's gold), kit-rs compared with that, the same steps as before. A change to bash no
-# longer reaches this: what kit-rs took over does not follow bash any more. unix/kit or its awk changed since the gold was
-# made: a NOTE only (lib.sh's gold_end); KIT_GOLD=update tests/run.sh rs (on Linux: bash run again, compared, kept) makes it
-# again, commit tests/gold/rs. No gold for
-# this OS (the Mac), or KIT_GOLD=live: bash run as before. unix/kit's own switch (no kit-rs of this commit, KIT_RS_CHECK, a
-# kit-rs that says 3 and bash does it) is still run, bash and all.
+# Bash is not run here any more (#357, its code is gone): what it printed and left (out, err, exit code, its files: gtree) is
+# kept in tests/gold/rs/<OS>.txt (lib.sh's gold), kit-rs compared with that. KIT_GOLD=update tests/run.sh rs makes it again by
+# kit-rs (look at what changed in the gold), commit tests/gold/rs. No gold for this OS (the Mac), or KIT_GOLD=live: kit-rs twice.
 RSD="$HERE/../rs"
 REV=$(cat "$HERE/../unix/.rev" 2>/dev/null || git -C "$HERE/.." rev-parse HEAD)   # this kit's commit, as rs_ok takes it
 GSUB+=(REV "$REV")
@@ -126,7 +122,7 @@ mkdir -p "$C/tabs/t2" "$C/tabs/t3" "$C/notes/channels"; printf 'agent\tdev\ntask
 
 FX="$T/fakedate:$PATH"
 nd=0; nc=0
-kb() { cd "$T" && AGENTKIT_CONFIG=$C KIT_RS=$( [ "$3" = channel ] && echo "$RS" || echo off) KIT_RS_NOW=$2 TZ=$1 PATH=$FX "$KIT" "${@:3}" 2>/dev/null; echo .; }   # (bash's side: gold; kit channel: its bash went, #357: made again by kit-rs)
+kb() { cd "$T" && AGENTKIT_CONFIG=$C KIT_RS=$RS KIT_RS_NOW=$2 TZ=$1 PATH=$FX "$KIT" "${@:3}" 2>/dev/null; echo .; }   # (bash's side: gold; its bash went, #357: made again by kit-rs)
 cmpk() { # cmpk TZ NOW ARGS... : bash's kit and kit-rs, the same bytes
     local a b
     a=$(gold kb "$@")
@@ -168,18 +164,15 @@ done
 ng=$(wc -l < "$T/gold" | tr -d ' '); gd=$(diff "$RG" "$T/gold" 2>&1 | grep '^[<>]' | head -n 10)
 echo "kit-rs: fixed time: $nc compared, $nd differ; $ng against the bytes bash printed"
 check "fixed time, 3 time zones: task list, show, pending (--json and the list), stopcheck: kit-rs the bytes bash printed (rs-gold.txt, $ng); status's tasks and pending: the same as bash ($nc compared, $nd differ)" '[ $nd = 0 ] && [ $nc = 30 ] && [ "$ng" -gt 300 ] && [ -f "$RG" ] && [ -z "$gd" ]'
-# kit office patrol and mine (#291: kit-rs's patrol and autodone of the cards): on two copies, bash's reads (KIT_RS_CHECK: bash's
-# printed, kit-rs's compared; its kit task, kit pending: kit-rs's) and kit-rs's, the same output and the same files after (a down
-# window: the patrol beat long ago)
-cmpp() { # cmpp TZ NOW ARGS... : kit ARGS on two copies of the state (KIT_RS_AS_BASH: kit-rs's cards as bash's, none of what
+# kit office patrol and mine (#291: kit-rs's patrol and autodone of the cards): on a copy of the state, the output and the files
+# after as bash's reads gave them (gold; a down window: the patrol beat long ago)
+pat() { # pat TZ NOW ARGS... : kit ARGS on a copy of the state (KIT_RS_AS_BASH: kit-rs's cards as bash's, none of what
     # bash never had: the patrol's tab gone to the supervisor, a question waiting for jay, #341)
-    local a b
-    rm -rf "$T/pa" "$T/pb"; cp -R "$C" "$T/pa"; cp -R "$C" "$T/pb"
-    a=$(cd "$T" && AGENTKIT_CONFIG=$T/pa KIT_RS=$RS KIT_RS_AS_BASH=1 KIT_RS_CHECK=1 KIT_RS_NOW=$2 TZ=$1 PATH=$FX "$KIT" "${@:3}" 2>&1; echo ".$?"); a=${a//$T\/pa/X}
-    b=$(cd "$T" && AGENTKIT_CONFIG=$T/pb KIT_RS=$RS KIT_RS_AS_BASH=1 KIT_RS_NOW=$2 TZ=$1 PATH=$FX "$KIT" "${@:3}" 2>&1; echo ".$?"); b=${b//$T\/pb/X}
-    nc=$((nc + 1)); [ "$a" = "$b" ] && diff -r "$T/pa" "$T/pb" >/dev/null && return 0
-    nd=$((nd + 1)); echo "  differs ($1, now $2): kit ${*:3}"; diff -r "$T/pa" "$T/pb" | head -n 10; RA=$a; RB=$b; check_diff RA RB
+    rm -rf "$T/pa"; cp -R "$C" "$T/pa"
+    ( cd "$T" && AGENTKIT_CONFIG=$T/pa KIT_RS=$RS KIT_RS_AS_BASH=1 KIT_RS_NOW=$2 TZ=$1 PATH=$FX "$KIT" "${@:3}" 2>&1; echo ".$?" ); gtree "$T/pa"
 }
+cmpp() { local a b; a=$(gold pat "$@"); b=$(pat "$@"); nc=$((nc + 1)); [ "$a" = "$b" ] && return 0
+    nd=$((nd + 1)); echo "  differs ($1, now $2): kit ${*:3}"; diff <(printf '%s\n' "$a") <(printf '%s\n' "$b") | head -n 12; }
 nd=0; nc=0; printf '%s\n' $((B0 + 50)) > "$C/patrol.beat"
 for z in Asia/Taipei UTC; do
     for n in 100 4000 7300 90000; do
@@ -226,11 +219,11 @@ printf 'tool\tclaude\nagent\tdev\ndir\t/w/a "q"\nmade\t1796700000\npid\t%s\nitem
 printf 'tool\tcodex\npid\t999999\n' > "$TC/tabs/t10/tab.tsv"; printf 'tool\tomp\n' > "$TC/tabs/a b/tab.tsv"; printf 'tool\tx\n' > "$TC/tabs/.x/tab.tsv"
 nd=0; nc=0
 for a in "" "--json" "--bogus" "t2"; do
-    x=$(gold @tab eval 'cd "$T" && AGENTKIT_CONFIG=$TC KIT_RS=off "$KIT" tab list $a 2>&1; echo ".$?"'); y=$(cd "$T" && AGENTKIT_CONFIG=$TC KIT_RS=$RS "$KIT" tab list $a 2>&1; echo ".$?")
+    x=$(gold @tab eval 'cd "$T" && AGENTKIT_CONFIG=$TC KIT_RS=$RS "$KIT" tab list $a 2>&1; echo ".$?"'); y=$(cd "$T" && AGENTKIT_CONFIG=$TC KIT_RS=$RS "$KIT" tab list $a 2>&1; echo ".$?")
     nc=$((nc + 1)); [ "$x" = "$y" ] || { nd=$((nd + 1)); echo "  differs: kit tab list $a"; RA=$x; RB=$y; check_diff RA RB; }
 done
-x=$(gold @tab eval 'cd "$T" && AGENTKIT_CONFIG=$TC KIT_RS=off "$KIT" tab list --json'); y=$(cd "$T" && AGENTKIT_CONFIG=$TC KIT_RS_SH=$KIT "$RS" tab list --json); nc=$((nc + 1)); [ "$x" = "$y" ] || nd=$((nd + 1))
-rm "$TC/machine.yaml"; x=$(gold @tab eval 'cd "$T" && AGENTKIT_CONFIG=$TC KIT_RS=off "$KIT" tab list --json 2>&1'); y=$(cd "$T" && AGENTKIT_CONFIG=$TC KIT_RS=$RS "$KIT" tab list --json 2>&1); nc=$((nc + 1)); [ "$x" = "$y" ] || nd=$((nd + 1))
+x=$(gold @tab eval 'cd "$T" && AGENTKIT_CONFIG=$TC KIT_RS=$RS "$KIT" tab list --json'); y=$(cd "$T" && AGENTKIT_CONFIG=$TC KIT_RS_SH=$KIT "$RS" tab list --json); nc=$((nc + 1)); [ "$x" = "$y" ] || nd=$((nd + 1))
+rm "$TC/machine.yaml"; x=$(gold @tab eval 'cd "$T" && AGENTKIT_CONFIG=$TC KIT_RS=$RS "$KIT" tab list --json 2>&1'); y=$(cd "$T" && AGENTKIT_CONFIG=$TC KIT_RS=$RS "$KIT" tab list --json 2>&1); nc=$((nc + 1)); [ "$x" = "$y" ] || nd=$((nd + 1))
 check "kit tab list (kit-rs): the same bytes as bash ($nc compared, $nd differ)" '[ $nd = 0 ] && [ $nc = 6 ]'
 o=$(cd "$T" && AGENTKIT_CONFIG=$C TZ=UTC KIT_RS_NOW=$((B0 + 4000)) "$RS" task show 11 --json)
 check "kit-rs: cut UTF-8 kept, bad bytes U+FFFD in --json (#152: strict UTF-8), the stuck line with the reply's time here" 'printf "%s" "$o" | grep -qF "等 t9 回（dev，t9 $(TZ=UTC date -r $((B0 + 703)) +%H:%M 2>/dev/null || TZ=UTC date -d @$((B0 + 703)) +%H:%M) 回了：" && AGENTKIT_CONFIG=$C "$RS" task show 5 --json | grep -qF "\"text\": \"�� bad bytes �\"" && ! LC_ALL=C grep -q "$(printf "\377")" <(AGENTKIT_CONFIG=$C "$RS" task show 5 --json)'
@@ -313,27 +306,19 @@ check "kit compact, ci-template, usage, place, decisions verify: kit-rs the same
 check "kit-rs did them all itself ($(wc -l < "$T/rr.log" | tr -d ' ') runs, none given back)" '[ "$(wc -l < "$T/rr.log")" -ge 30 ] && ! grep -q "^3 " "$T/rr.log"'
 check "kit compact: compact.tsv a folder: said, exit 1; kit usage: omp's numbers 15 minutes old printed, asked again in the background (no answer: kept)" '[ "$(cat "$T/rr.dir")" = 1 ] && [ "$(tail -n 1 "$T/rr.omp")" = 0 ] && grep -qF "\"omp\": {\"anthropic\": {\"at\": 1, \"windows\": []}}}" "$T/rr.omp" && grep -qF "\"at\": 1" "$T/rr.omp2"'
 
-# ---------- the switch in unix/kit: kit-rs of this commit only; KIT_RS=off; KIT_RS_CHECK (kit tab list: still bash's too) ----------
-SWC="$T/swconf"; mkdir -p "$SWC/tabs/t2"; : > "$SWC/machine.yaml"; printf 'tool\tclaude\nagent\tdev\npid\t0\n' > "$SWC/tabs/t2/tab.tsv"
-a=$(AGENTKIT_CONFIG=$SWC KIT_RS=$RS KIT_RS_CHECK=1 KIT_RS_CHECK_LOG=$T/one.log "$KIT" tab list --json 2>"$T/one.err")
-check "KIT_RS_CHECK=1: both ran, the same, said in the log" '[ -n "$a" ] && grep -q "^same${HT}kit tab list --json" "$T/one.log" && [ ! -s "$T/one.err" ]'
+# ---------- unix/kit: kit-rs of this commit only; none (another one, none at all): what to run to have it back, nothing done ----------
 printf '#!/bin/sh\n[ "$1" = --commit ] && { echo 0000000; exit 0; }\necho "{\\"tasks\\": [\\"wrong\\"]}"\n' > "$T/oldrs"; chmod +x "$T/oldrs"
-a=$(AGENTKIT_CONFIG=$SWC KIT_RS=$T/oldrs "$KIT" tab list --json 2>/dev/null); b=$(AGENTKIT_CONFIG=$SWC KIT_RS=off "$KIT" tab list --json 2>/dev/null)
-check "a kit-rs of another commit: not used (bash)" '[ "$a" = "$b" ] && ! printf "%s" "$a" | grep -q wrong'
-printf '#!/bin/sh\n[ "$1" = --commit ] && { echo %s; exit 0; }\necho "{\\"tasks\\": [\\"wrong\\"]}"\n' "$REV" > "$T/badrs"; chmod +x "$T/badrs"
-a=$(AGENTKIT_CONFIG=$SWC KIT_RS=$T/badrs KIT_RS_CHECK=1 KIT_RS_CHECK_LOG=$T/bad.log "$KIT" tab list --json 2>"$T/bad.err")
-check "KIT_RS_CHECK=1: a difference said on stderr and in the log; bash's printed" '[ "$a" = "$b" ] && grep -q "not the same as bash" "$T/bad.err" && grep -q "^DIFF" "$T/bad.log"'
-# kit task, kit pending: kit-rs's only (#291, their bash went): none of this commit (another one, KIT_RS=off), or one that says 3
-printf '#!/bin/sh\n[ "$1" = --commit ] && { echo %s; exit 0; }\nexit 3\n' "$REV" > "$T/rs3"; chmod +x "$T/rs3"
-x=$(AGENTKIT_CONFIG=$C KIT_RS=$T/oldrs "$KIT" task list 2>&1; echo ".$?"); y=$(AGENTKIT_CONFIG=$C KIT_RS=off "$KIT" pending 2>&1; echo ".$?")
-z=$(AGENTKIT_CONFIG=$C KIT_RS=off KIT_TAB=t2 "$KIT" task stopcheck 2>&1; echo ".$?"); j=$(AGENTKIT_CONFIG=$C KIT_RS=off "$KIT" pending --json 2>/dev/null; echo ".$?")
-w=$(AGENTKIT_CONFIG=$C KIT_RS=$T/rs3 KIT_TAB=t2 "$KIT" task say 1 x 2>&1; echo ".$?")
-check "kit task, kit pending with no kit-rs of this commit: kit self-update said, exit 1 (--json: the error as JSON too); kit-rs said 3: said so" '[ "$x" = "$(printf "kit: 這台沒有新版 kit（kit-rs），先跑 kit self-update；還是不行就找 kit 的負責格\n.1")" ] && [ "$y" = "$x" ] && [ "$z" = "$x" ] && [ "$j" = "$(printf "{\"error\": {\"code\": \"no-kit-rs\", \"message\": \"這台沒有新版 kit（kit-rs），先跑 kit self-update；還是不行就找 kit 的負責格\"}}\n.1")" ] && [ "$w" = "$(printf "kit: kit-rs 沒做 kit task say（它退回給 bash，bash 版已經拿掉了）：先跑 kit self-update；還是不行就找 kit 的負責格\n.1")" ]'
-# (#357) the ones whose bash went after: the same words, nothing written; the status line says it (exit 0)
-g0=$(gtree "$C"); nw=""; for a in "event on x done" "subagent-hook" "channel set zz --agent dev" "channel join ops --agent dev" "channel leave ops --agent dev" "channel reply ops 1 x" "channel say ops x" "channel list" "channel show ops" "channel" "agents" "agents --open" "agent dev add rule x" "agent dev delete" "describe --todo" "describe rule x y" "new rule x" "tools" "approve x y" "export-self x" "install-tool node" "diff x --from y" "update x --from y" "collect x" "uninstall"; do
+NR="sh $(cat "$HERE/../unix/.repo" 2>/dev/null || (cd "$HERE/.." && pwd))/unix/install.sh --rev $REV"; NM="kit 少了它的 kit-rs（不見了、壞了，或不是這一版）：跑  $NR  裝回來；還是不行就找 kit 的負責格"
+x=$(AGENTKIT_CONFIG=$C KIT_RS=$T/oldrs "$KIT" task list 2>&1; echo ".$?"); j=$(AGENTKIT_CONFIG=$C KIT_RS=off "$KIT" pending --json 2>/dev/null; echo ".$?")
+g0=$(gtree "$C"); nw=""; for a in "pending" "task stopcheck" "event on x done" "subagent-hook" "channel say ops x" "new rule x" "add rule x" "sync" "sync --hook" "push" "self-update" "run dev" "open claude" "uninstall" "--version" ""; do
     w=$(AGENTKIT_CONFIG=$C KIT_RS=off KIT_TAB=t2 "$KIT" $a 2>&1 </dev/null; echo ".$?"); [ "$w" = "$x" ] || nw="$nw [$a: $w]"; done
 w=$(AGENTKIT_CONFIG=$C KIT_RS=off "$KIT" statusline 2>&1 </dev/null; echo ".$?")
-check "kit event, subagent-hook, kit channel with no kit-rs: kit self-update said, exit 1, nothing written; statusline: said in the line${nw}" '[ -z "$nw" ] && [ "$(gtree "$C")" = "$g0" ] && [ "$w" = "$(printf "kit：這台沒有新版 kit（kit-rs），先跑 kit self-update\n.0")" ]'
+check "unix/kit with no kit-rs, or one of another commit: what to run said, exit 1 (--json: the error as JSON too), nothing written; statusline: said in the line${nw}" '[ -z "$nw" ] && [ "$x" = "$(printf "kit: %s\n.1" "$NM")" ] && [ "$j" = "$(printf "{\"error\": {\"code\": \"no-kit-rs\", \"message\": \"%s\"}}\n.1" "$NM")" ] && [ "$(gtree "$C")" = "$g0" ] && [ "$w" = "$(printf "kit：少了 kit-rs，跑 %s\n.0" "$NR")" ]'
+# Codex's PreToolUse hook with no kit-rs: refused while there are (or may be: required-deny.txt not written yet) tool limits; none: let through
+CG="$T/cgconf"; mkdir -p "$CG/ctx"; cg() { AGENTKIT_CONFIG=$CG KIT_RS=off "$@" "$KIT" codex-guard </dev/null 2>/dev/null; echo ".$?"; }
+a=$(cg env); : > "$CG/machine.yaml"; b=$(cg env); : > "$CG/ctx/required-deny.txt"; c=$(cg env); d=$(cg env KIT_CODEX_DENY=Bash); echo Bash > "$CG/ctx/required-deny.txt"; e=$(cg env)
+printf '#!/bin/sh\n[ "$1" = --commit ] && { echo %s; exit 0; }\nexit 101\n' "$REV" > "$T/rspanic"; chmod +x "$T/rspanic"; f=$(cg env KIT_RS="$T/rspanic")
+check "kit codex-guard with no kit-rs, or one that crashes: refused where tools are limited (the account's, the agent's, not known yet), let through where none is (kit not set up, no limit)" '[ "$a" = .0 ] && [ "$c" = .0 ] && [ "$b" = "$d" ] && [ "$b" = "$e" ] && [ "$b" = "$f" ] && printf "%s" "${b%.0}" | python3 -c "import json,sys;d=json.load(sys.stdin)[\"hookSpecificOutput\"];assert d[\"permissionDecision\"]==\"deny\" and \"install.sh\" in d[\"permissionDecisionReason\"]"'
 # the words kit channel does not take: kit-rs says them itself (bash's before)
 nw=""; while IFS='|' read -r a m; do w=$(AGENTKIT_CONFIG=$C KIT_RS=$RS KIT_TAB=t2 "$KIT" $a 2>/dev/null; echo ".$?"); case $w in "{\"error\": {\"code\": \"usage\", \"message\": \"$m"*.1) ;; *) nw="$nw [$a: $w]";; esac; done <<'EOF'
 channel reply --json|用法：kit channel list
@@ -359,7 +344,7 @@ printf 'no card here\n' > "$T/cm-none"; printf 'has a card\n\nTask: 1\n' > "$T/c
 cc=$(cd "$UR" && AGENTKIT_CONFIG=$C KIT_TAB=t3 KIT_RS=off "$KIT" task check-commit "$T/cm-none" 2>&1; echo ".$?"); cx=$(cd "$UR" && AGENTKIT_CONFIG=$C KIT_TAB=t3 KIT_RS=$T/rscrash "$KIT" task check-commit "$T/cm-one" 2>&1; echo ".$?")
 ( cd "$UR" && AGENTKIT_CONFIG=$C KIT_TAB=t2 KIT_RS=off "$KIT" task check-commit "$T/cm-other" >/dev/null 2>&1 )
 cr=$(cd "$UR" && AGENTKIT_CONFIG=$C KIT_RS=$RS "$KIT" task check-commit "$T/cm-none" >/dev/null 2>&1; echo $?)
-check "kit task check-commit with no kit-rs, or one that dies: warned, let through (exit 0), kept in unchecked-commits.tsv with its tab; with kit-rs: no card refused" '[ "$cc" = "$(printf "kit: 這台的新版 kit 不在（kit-rs 沒有或壞了），這次沒檢查任務；跑 kit self-update\n.0")" ] && [ "$cx" = "$cc" ] && [ "$cr" = 1 ] && [ "$(cut -f2- "$C/unchecked-commits.tsv")" = "$(printf "%s\tno card here\t沒有這一版的 kit-rs\tt3\n%s\thas a card\tkit-rs 壞了（結束碼 139）\tt3\n%s\tother tab\t沒有這一版的 kit-rs\tt2" "$UR" "$UR" "$UR")" ]'
+check "kit task check-commit with no kit-rs, or one that dies: warned, let through (exit 0), kept in unchecked-commits.tsv with its tab; with kit-rs: no card refused" '[ "$cc" = "$(printf "kit: %s；這次沒檢查任務，commit 放行\n.0" "$NM")" ] && [ "$cx" = "$cc" ] && [ "$cr" = 1 ] && [ "$(cut -f2- "$C/unchecked-commits.tsv")" = "$(printf "%s\tno card here\t沒有這一版的 kit-rs\tt3\n%s\thas a card\tkit-rs 壞了（結束碼 139）\tt3\n%s\tother tab\t沒有這一版的 kit-rs\tt2" "$UR" "$UR" "$UR")" ]'
 for m in cm-none cm-one cm-other; do git -C "$UR" -c user.name=t -c user.email=t@t commit -q --allow-empty -F "$T/$m"; done
 printf '#!/bin/sh\nif [ "$1 $2" = "task check-commit" ] && [ ! -e "%s.done" ]; then : > "%s.done"; printf "%%s\\t%%s\\tlate one\\tx\\tt9\\n" "$(date +%%s)" "%s" >> "%s"; fi\nexec "%s" "$@"\n' "$T/rsadd" "$T/rsadd" "$UR" "$C/unchecked-commits.tsv" "$RS" > "$T/rsadd"; chmod +x "$T/rsadd"   # (t9's hook, while t3 checks)
 us=$(cd "$UR" && AGENTKIT_CONFIG=$C KIT_RS=$T/rsadd KIT_TAB=t3 "$KIT" task stopcheck 2>&1)
@@ -371,18 +356,15 @@ rm -f "$C/unchecked-commits.tsv"
 printf '#!/bin/sh\n[ "$1" = --commit ] || echo "${KIT_RS_SH:+early} $*" >> "%s"\n"%s" "$@"; s=$?\n[ "$1" = --commit ] || echo "exit $s" >> "%s"\nexit $s\n' "$T/rsw.log" "$RS" "$T/rsw.log" > "$T/rsw"; chmod +x "$T/rsw"
 er=0; for a in "task list --json" "task list" "task show 1 --json" "pending --json" "pending" "task stopcheck --json" "office mine --json" "office mine" "channel list --json"; do
     : > "$T/rsw.log"; x=$(cd "$T" && AGENTKIT_CONFIG=$C KIT_RS=$T/rsw KIT_TAB=t2 KIT_RS_NOW=$((B0 + 4000)) PATH=$FX "$KIT" $a 2>&1; echo ".$?")
-    yr=off; case $a in task*|pending*|channel*) yr=$RS;; esac   # (kit task, kit pending, kit channel: kit-rs's only; bash's bytes: rs-gold.txt, the gold above)
-    ey() { cd "$T" && AGENTKIT_CONFIG=$C KIT_RS=$yr KIT_TAB=t2 KIT_RS_NOW=$((B0 + 4000)) PATH=$FX "$KIT" $a 2>&1; echo ".$?"; }
-    if [ $yr = off ]; then y=$(gold @early ey); else y=$(ey); fi   # (bash's: gold)
-    [ "$x" = "$y" ] && [ "$(cat "$T/rsw.log")" = "$(printf 'early %s\nexit 0' "$a")" ] || { er=$((er + 1)); echo "  not early or not the same: kit $a: $(cat "$T/rsw.log")"; }
+    [ "${x##*.}" = 0 ] && [ "$(cat "$T/rsw.log")" = "$(printf 'early %s\nexit 0' "$a")" ] || { er=$((er + 1)); echo "  not kit-rs once, or failed: kit $a: $(cat "$T/rsw.log")"; }
 done
 rm -f "$C/patrol.beat" "$C/down.tsv"
-check "unix/kit: task list, show, stopcheck --json, pending (--json), office mine: kit-rs first, once, the same bytes as bash (task, pending: as kit-rs through unix/kit)" '[ $er = 0 ]'
+check "unix/kit: task list, show, stopcheck --json, pending (--json), office mine: kit-rs, once" '[ $er = 0 ]'
 # the rest of kit pending, kit ls and list's words it does not take: kit-rs's at once too (#357); tasks=: pending's writes are kit-rs's there, nothing written here; kit's own (KIT_TASKS_HERE: kit_pending_ask) here
 ew() { : > "$T/rsw.log"; ( cd "$T" && AGENTKIT_CONFIG=$C KIT_RS=$T/rsw KIT_TAB=t2 PATH=$FX "$KIT" "$@" 2>&1; echo ".$?" ); }
 er=0; g0=$(gtree "$C/notes/pending")
 for a in "pending list|.0" "pending --lines|.0" "pending frob|.1" "pending done nosuch|." "pending notify nosuch|." "pending answer nosuch x|." "pending undo nosuch|." "pending sign-message nosuch|." "ls|." "ls --json|." "list frob|用法：kit list" "ls --json --frob|用法：kit list --json"; do
-    x=$(ew ${a%|*}); l=$(head -n 1 "$T/rsw.log"); w=${a%|*}; case $w in ls*) w="list${w#ls}";; esac
+    x=$(ew ${a%|*}); l=$(head -n 1 "$T/rsw.log"); w=${a%|*}
     [ "$l" = "early $w" ] || { er=$((er + 1)); echo "  not handed at once: kit ${a%|*}: $l"; }
     case $x in *"${a##*|}"*) ;; *) er=$((er + 1)); echo "  kit ${a%|*}: $x";; esac
 done
@@ -400,14 +382,11 @@ for a in "task list --json" "task show 1 --json" "pending --json" "pending" "tas
     : > "$T/rsw.log"; set -- $a; e=""; case $1 in TASK_ON) e=far2; shift;; --on) shift; set -- "$@" --on far2;; esac
     [ -z "$e" ] || cp "$T/office.keep" "$C/office.conf"
     x=$(cd "$T" && AGENTKIT_CONFIG=$C TASK_ON=$e KIT_RS=$T/rsw KIT_TAB=t2 PATH=$FX "$KIT" "$@" 2>&1; echo ".$?")
-    yr=off; case $1 in task|pending|channel) yr=$RS;; esac; args=("$@")
-    ey() { cd "$T" && AGENTKIT_CONFIG=$C TASK_ON=$e KIT_RS=$yr KIT_TAB=t2 PATH=$FX "$KIT" "${args[@]}" 2>&1; echo ".$?"; }
-    if [ $yr = off ]; then y=$(gold @early ey); else y=$(ey); fi
     [ -z "$e" ] || printf 'tasks=far1\n' >> "$C/office.conf"
-    [ "$x" = "$y" ] && [ "$(head -n 1 "$T/rsw.log" | cut -c1-6)" = "early " ] && [ "$(sed -n 2p "$T/rsw.log")" != "exit 3" ] || { er=$((er + 1)); echo "  kit-rs said 3, or not as bash: kit $a: $(cat "$T/rsw.log")"; printf '  bash:   %s\n  kit-rs: %s\n' "$y" "$x"; }
+    [ "$(head -n 1 "$T/rsw.log" | cut -c1-6)" = "early " ] && [[ "$(sed -n 2p "$T/rsw.log")" = "exit "[01] ]] || { er=$((er + 1)); echo "  kit $a: $(cat "$T/rsw.log"): $x"; }
 done
 cp "$T/office.keep" "$C/office.conf"
-check "the cards on another machine (tasks=, TASK_ON, --on): kit-rs forwards them itself (task_far), the same bytes as bash (task, pending: as kit-rs through unix/kit)" '[ $er = 0 ]'
+check "the cards on another machine (tasks=, TASK_ON, --on): kit-rs forwards them itself (task_far)" '[ $er = 0 ]'
 
 # ---------- kit check (rs/src/check.rs, #291): its problems in bash's words and order, on stderr; check_dirs (push, new, collect) too ----------
 CK="$T/ck"; CK2="$T/ck2"; CC="$T/ckconf"
@@ -430,66 +409,64 @@ export GIT_AUTHOR_DATE="@1796700000 +0800" GIT_COMMITTER_DATE="@1796700000 +0800
  git -C "$CK" init -q && git -C "$CK" add -A && git -C "$CK" -c user.name=b -c user.email=b@CORP.example commit -qm x && git -C "$CK" -c user.name=a -c user.email=me@Home.example commit -q --allow-empty -m y; unset GIT_AUTHOR_DATE GIT_COMMITTER_DATE   # (its commits fixed: the same each run, bash's words kept as gold)
 ckr() { local w=$1; shift; ( cd "${CKD:-$T}" && AGENTKIT_CONFIG=$CC KIT_RS=$w "$KIT" check "$@" 2>"$T/ck.err"; echo ".$?" ); cat "$T/ck.err"; }
 er=0; for a in "$CK" "--ci $CK" "" "--ci" "$CK2" "$CK $CK2 $T/none" "-x"; do
-    : > "$T/rsw.log"; x=$(ckr "$T/rsw" $a); y=$(gold ckr off $a)
+    : > "$T/rsw.log"; x=$(ckr "$T/rsw" $a); y=$(gold ckr "$RS" $a)
     [ "$x" = "$y" ] && [ "$(head -n 1 "$T/rsw.log" | cut -c1-6)" = "early " ] || { er=$((er + 1)); echo "  kit check $a: not the same, or not kit-rs's: $(cat "$T/rsw.log")"; printf '%s\n---\n%s\n' "$x" "$y" | head -n 60; }
 done
-x=$(CKD=$CK ckr "$RS" --ci); y=$(CKD=$CK gold ckr off --ci); z=$(cd "$T" && AGENTKIT_CONFIG=$T/noconf KIT_RS=$RS "$KIT" check 2>&1; echo ".$?")
+x=$(CKD=$CK ckr "$RS" --ci); y=$(CKD=$CK gold ckr "$RS" --ci); z=$(cd "$T" && AGENTKIT_CONFIG=$T/noconf KIT_RS=$RS "$KIT" check 2>&1; echo ".$?")
 check "kit check: kit-rs first, the same problems, words, order and exit as bash (names, front matter, MCP, kit.yaml, files, URLs, private words, --ci)" '[ $er = 0 ] && [ "$x" = "$y" ] && [ "$z" = "$(printf "kit: 還沒設定：先打  kit init <網址或資料夾>\n.1")" ]'
 check "kit check: the problems there are all found" 'ckr "$RS" "$CK" | grep -q "^kit check：[2-9][0-9] 個問題"'
-rm -f "$T/ck.log"; x=$(cd "$T" && AGENTKIT_CONFIG=$CC KIT_RS=$RS KIT_RS_CHECK=1 KIT_RS_CHECK_LOG=$T/ck.log "$KIT" check "$CK" 2>&1)
-check "KIT_RS_CHECK=1: check_dirs both ways, the same, said in the log" 'grep -q "^same${HT}kit check-dirs $CK" "$T/ck.log" && ! printf "%s" "$x" | grep -q "not the same"'
-# what bash read its own way (#357): kit-rs's, each a problem (kit push stops), none given back: a name of two lines, a file and a
+# what bash read its own way (#357): kit-rs's, each a problem (kit push stops): a name of two lines, a file and a
 # folder it cannot read (not as root), two names twice, a reference with a glob or regex character taken as it is
 OD="$T/odd"; mkdir -p "$OD/rules" "$OD/agents" "$OD/shut" "$T/odd2/rules"; for x in r1 r2 rab; do echo "$x" > "$OD/rules/$x.md"; echo "$x" > "$T/odd2/rules/$x.md"; done; rm "$T/odd2/rules/rab.md"; : > "$OD/a
 b.md"; echo x > "$OD/closed.md"; chmod 000 "$OD/closed.md" "$OD/shut"
 printf -- '---\nname: ag\ndescription: d\nrules: [r*, r.b, rab]\n---\n' > "$OD/agents/ag.md"
 : > "$T/rsw.log"; x=$(cd "$T" && AGENTKIT_CONFIG=$T/noconf KIT_RS=$T/rsw "$KIT" check "$OD" "$T/odd2" 2>&1; echo ".$?"); chmod 700 "$OD/closed.md" "$OD/shut"; bad=""
 for w in "a b.md: 名字裡不能有換行" "名字重複：rule:r1 在" "名字重複：rule:r2 在" "agents/ag.md: 找不到 rule:r*" "agents/ag.md: 找不到 rule:r.b" $( [ "$(id -u)" = 0 ] || printf '%s\n' "closed.md:" "shut/:" ); do printf '%s\n' "$x" | grep -qF -- "$w" || bad="$bad [$w]"; done
-check "kit check: a name of two lines, what it cannot read, two names twice, a reference with * or . : each a problem, exit 1, none given back to bash${bad}" '[ -z "$bad" ] && ! printf "%s\n" "$x" | grep -q "找不到 rule:rab" && [ "${x##*.}" = 1 ] && ! grep -q "^exit 3" "$T/rsw.log"'
+check "kit check: a name of two lines, what it cannot read, two names twice, a reference with * or . : each a problem, exit 1${bad}" '[ -z "$bad" ] && ! printf "%s\n" "$x" | grep -q "找不到 rule:rab" && [ "${x##*.}" = 1 ] '
 # a private word list that is there and cannot be read, machine.yaml broken before its sources (their lists not known): a problem, never
 # "none" (kit push sent the word); a list with no newline at its end is not joined to the next one. (a folder by its name: root cannot read it either)
 PW="$T/pwt"; mkdir -p "$PW/conf" "$PW/src/rules" "$PW/d/rules"; printf 'say zebrafish\nand quokka\n' > "$PW/d/rules/w.md"; echo x > "$PW/src/rules/s.md"
 printf 'zebrafish' > "$PW/conf/private-words.txt"; printf 'quokka\n' > "$PW/src/private-words.txt"; printf 'sources:\n  - %s\n' "$PW/src" > "$PW/conf/machine.yaml"
-pwr() { local w; for w in "$T/rsw" off; do ( cd "$T" && AGENTKIT_CONFIG=$PW/conf KIT_RS=$w "$KIT" check "$PW/d" 2>&1; echo ".$?" ) > "$PW/o.${w##*/}"; done; }   # (kit-rs's, and bash's: a machine without kit-rs)
-pwh() { local w; for w in rsw off; do grep -qF -- "$1" "$PW/o.$w" && [ "$(tail -n 1 "$PW/o.$w")" = .1 ] || bad="$bad [$2 $w: $(cat "$PW/o.$w")]"; done; }
+pwr() { ( cd "$T" && AGENTKIT_CONFIG=$PW/conf KIT_RS=$RS "$KIT" check "$PW/d" 2>&1; echo ".$?" ) > "$PW/o"; }
+pwh() { grep -qF -- "$1" "$PW/o" && [ "$(tail -n 1 "$PW/o")" = .1 ] || bad="$bad [$2: $(cat "$PW/o")]"; }
 bad=""; pwr; pwh "kit check：2 個問題" both-words
 mv "$PW/conf/private-words.txt" "$PW/keep"; mkdir "$PW/conf/private-words.txt"; pwr; pwh "$PW/conf/private-words.txt 讀不到，沒辦法檢查私人字眼" here
 rmdir "$PW/conf/private-words.txt"; ln -s "$PW/nothing" "$PW/conf/private-words.txt"; pwr; pwh "$PW/conf/private-words.txt 讀不到，沒辦法檢查私人字眼" link
 rm "$PW/conf/private-words.txt"; mv "$PW/src/private-words.txt" "$PW/keep2"; mkdir "$PW/src/private-words.txt"; pwr; pwh "$PW/src/private-words.txt 讀不到，沒辦法檢查私人字眼" source
 rmdir "$PW/src/private-words.txt"; mv "$PW/keep2" "$PW/src/private-words.txt"; printf 'broken\nsources:\n  - %s\n' "$PW/src" > "$PW/conf/machine.yaml"; pwr; pwh "machine.yaml 寫壞了或讀不到，來源和它們的私人字眼讀不全" yaml
-printf 'sources:\n  - %s\n' "$PW/src" > "$PW/conf/machine.yaml"; rm "$PW/src/private-words.txt"; pwr; for w in rsw off; do [ "$(tail -n 1 "$PW/o.$w")" = .0 ] || bad="$bad [no list $w: $(cat "$PW/o.$w")]"; done
-check "kit check: a private word list it cannot read, a broken machine.yaml: a problem, exit 1 (kit-rs and bash); no list: none; two lists never joined${bad}" '[ -z "$bad" ]'
+printf 'sources:\n  - %s\n' "$PW/src" > "$PW/conf/machine.yaml"; rm "$PW/src/private-words.txt"; pwr; [ "$(tail -n 1 "$PW/o")" = .0 ] || bad="$bad [no list: $(cat "$PW/o")]"
+check "kit check: a private word list it cannot read, a broken machine.yaml: a problem, exit 1; no list: none; two lists never joined${bad}" '[ -z "$bad" ]'
 
-# ---------- kit list --json (rs/src/list.rs): the one unix/kit kept (list_cached) when nothing it reads changed; else bash's ----------
-# (LW: the wrapper's files, not in T: T is a folder above --dir's, which list_cached watches)
+# ---------- kit list --json (rs/src/list.rs): the one kept when nothing it reads changed, else made ----------
+# (LW: the wrapper's files, not in T: T is a folder above --dir's, which the kept one watches)
 LS="$T/lsconf"; LW="$T/lsw"; mkdir -p "$LS" "$LW"; printf 'sources:\n  - %s\n' "$CK2" > "$LS/machine.yaml"; : > "$LW/ls.fall"
-printf '#!/bin/sh\nif [ "$1" = --commit ]; then [ -f "%s" ] && echo %s || echo 0000000; exit 0; fi\necho "${KIT_RS_SH:+early} $*" >> "%s"\n"%s" "$@"; s=$?\necho "exit $s" >> "%s"\nexit $s\n' "$LW/rson" "$REV" "$LW/rsl.log" "$RS" "$LW/rsl.log" > "$LW/rsl"; chmod +x "$LW/rsl"
+printf '#!/bin/sh\n[ "$1" = --commit ] && { echo %s; exit 0; }\necho "${KIT_RS_SH:+early} $*" >> "%s"\n"%s" "$@"; s=$?\necho "exit $s" >> "%s"\nexit $s\n' "$REV" "$LW/rsl.log" "$RS" "$LW/rsl.log" > "$LW/rsl"; chmod +x "$LW/rsl"
 lj() { ( cd "$T" && AGENTKIT_CONFIG=$LS KIT_RS=$LW/rsl KIT_RS_LOG=$LW/ls.fall "$KIT" list --json "$@" 2>&1; echo ".$?" ); }
-rm -f "$LW/rson"; a=$(lj); b=$(lj --dir "$CK2/rules/..")
-touch "$LW/rson"; : > "$LW/rsl.log"; x=$(lj); y=$(lj --dir "$CK2/rules/.."); L=$(cat "$LW/rsl.log")
-check "kit list --json: the one kept, from kit-rs (early, exit 0), the same bytes; --dir too (a folder above it changed, TMPDIR: 3, bash's)" '[ "$a" = "$x" ] && [ "$b" = "$y" ] && case $L in "$(printf "early list --json\nexit 0\nearly list --json --dir %s\nexit " "$CK2/rules/..")"[03]) true;; *) false;; esac'
+a=$(lj); b=$(lj --dir "$CK2/rules/..")
+: > "$LW/rsl.log"; x=$(lj); y=$(lj --dir "$CK2/rules/.."); L=$(cat "$LW/rsl.log")
+check "kit list --json: the one kept, from kit-rs (early, exit 0), the same bytes; --dir too" '[ "$a" = "$x" ] && [ "$b" = "$y" ] && [ "$L" = "$(printf "early list --json\nexit 0\nearly list --json --dir %s\nexit 0" "$CK2/rules/..")" ]'
 LF5="items.kind,items.name,summary items.status,items.new,items.nosuch sources,tools summary,here items kit_version_wanted,sign,blocked,claude_mcp items,items.path"
-: > "$LW/rsl.log"; xf=""; for f in $LF5; do xf="$xf$(lj --fields "$f")"; done; L=$(cat "$LW/rsl.log"); rm -f "$LW/rson"
-yf=""; for f in $LF5; do yf="$yf$(gold @lf lj --fields "$f")"; done; touch "$LW/rson"   # (bash's: gold)
+: > "$LW/rsl.log"; xf=""; for f in $LF5; do xf="$xf$(lj --fields "$f")"; done; L=$(cat "$LW/rsl.log")
+yf=""; for f in $LF5; do yf="$yf$(gold @lf lj --fields "$f")"; done   # (bash's: gold)
 check "kit list --json --fields: from the one kept, by kit-rs (list_fields: blocks, items' fields, summary), the same bytes as bash" '[ "$xf" = "$yf" ] && [ "$(grep -c "^exit 0$" <<< "$L")" = 7 ] && printf "%s" "$xf" | grep -q "\"summary\": {\"user\": null"'
-sleep 1; echo z > "$CK2/rules/new.md"; : > "$LW/rsl.log"; x=$(lj); rm -f "$LW/rson"; z=$(gold lj); L=$(cat "$LW/rsl.log")
+sleep 1; echo z > "$CK2/rules/new.md"; : > "$LW/rsl.log"; x=$(lj); L=$(cat "$LW/rsl.log"); z=$(gold lj)
 check "kit list --json: a source changed: kit-rs works it out (list_json.rs), the bytes bash prints" '[ "$x" = "$z" ] && [ "$L" = "$(printf "early list --json\nexit 0")" ] && printf "%s" "$x" | grep -q "\"name\": \"new\"" && ! grep -q "^list-json" "$LW/ls.fall"'
 [ -z "${KIT_RS_LOG:-}" ] || cat "$LW/ls.fall" >> "$KIT_RS_LOG"
 
 # ---------- kit push --status (rs/src/push.rs): each push's progress, as bash prints it (the panel asks every 2 s) ----------
 PS="$T/psconf"; mkdir -p "$PS/push"; : > "$T/ps.fall"; nw=$(date +%s); GS0=("${GSUB[@]}"); GSUB+=(NW "$nw" PID "$$")   # (now, this pid: @NW@, @PID@ here)
 pr() { ( cd "$T" && AGENTKIT_CONFIG=$PS KIT_RS=$1 KIT_RS_LOG=$T/ps.fall "$KIT" push "${@:2}" 2>&1; echo ".$?" ); }
-er=0; for a in "--status --json" "--status"; do [ "$(pr "$RS" $a)" = "$(gold pr off $a)" ] || er=$((er + 1)); done
+er=0; for a in "--status --json" "--status"; do [ "$(pr "$RS" $a)" = "$(gold pr "$RS" $a)" ] || er=$((er + 1)); done
 printf '{"source": "a", "dry_run": false, "step": 6, "of": 6, "text": "送出了", "started": 1000, "beat": 2000, "pid": 1, "done": true, "result": {"sent": true, "pr_url": null, "error": null}}\n' > "$PS/push/a.json"
 printf '{"source": "b", "dry_run": true, "step": 2, "of": 5, "text": "跑 \\"kit\\" check", "started": %s000, "beat": %s000, "pid": %s, "done": false, "result": null}\n' "$nw" "$nw" $$ > "$PS/push/b.json"
 printf '{"source": "c", "step": 3, "of": 5, "text": "x", "beat": %s000, "pid": 999999999, "done": false}\n' "$nw" > "$PS/push/c.json"
 printf 'not json\n' > "$PS/push/e.json"; printf '{"a": 1,}\n' > "$PS/push/f.json"
 for d in 1 2; do for a in "--status --json" "--status" "--status --to b --json" "--status --to $T/x/../c" "--status --to none --json"; do
-    x=$(pr "$RS" $a); y=$(gold pr off $a); [ "$x" = "$y" ] || { er=$((er + 1)); printf '  kit push %s:\n%s\n---\n%s\n' "$a" "$x" "$y"; }; done
+    x=$(pr "$RS" $a); y=$(gold pr "$RS" $a); [ "$x" = "$y" ] || { er=$((er + 1)); printf '  kit push %s:\n%s\n---\n%s\n' "$a" "$x" "$y"; }; done
     printf '{"source": "d", "step": {"x": 1}, "done": false}\n' > "$PS/push/D-x.json"; done
 x=$(pr "$RS" --status --json)
 check "kit push --status: kit-rs the same bytes as bash (done, running, stalled, not JSON, --to)" '[ $er = 0 ] && printf "%s" "$x" | grep -q "\"source\": \"b\".*\"stalled\": false" && printf "%s" "$x" | grep -q "\"source\": \"c\".*\"stalled\": true"'
-x=$(pr "$RS" --status --auto); y=$(gold pr off --status --auto)
+x=$(pr "$RS" --status --auto); y=$(gold pr "$RS" --status --auto)
 check "kit push --status --auto: kit-rs says how to use it, as bash" '[ "$x" = "$y" ] && ! grep -q "push --status --auto" "$T/ps.fall"'; GSUB=("${GS0[@]}")
 [ -z "${KIT_RS_LOG:-}" ] || cat "$T/ps.fall" >> "$KIT_RS_LOG"
 
@@ -497,10 +474,10 @@ check "kit push --status --auto: kit-rs says how to use it, as bash" '[ "$x" = "
 PA="$T/paconf"; mkdir -p "$PA"; printf 'sources:\n  - %s\n' "$T/none-here" > "$PA/machine.yaml"; : > "$T/pa.fall"
 pa() { ( cd "$T" && AGENTKIT_CONFIG=$PA KIT_RS=$1 KIT_RS_LOG=$T/pa.fall "$KIT" push "${@:2}" 2>&1; echo ".$?" ); }
 er=0; for a in "--auto --force --json" "--auto --json" "--auto" "--auto --force" "--json --auto"; do
-    x=$(pa "$RS" $a); y=$(gold pa off $a); [ "$x" = "$y" ] || { er=$((er + 1)); printf '  kit push %s:\n%s\n---\n%s\n' "$a" "$x" "$y"; }; done
+    x=$(pa "$RS" $a); y=$(gold pa "$RS" $a); [ "$x" = "$y" ] || { er=$((er + 1)); printf '  kit push %s:\n%s\n---\n%s\n' "$a" "$x" "$y"; }; done
 x=$(pa "$RS" --auto --json)
 check "kit push --auto: kit-rs the same as bash (throttled, nothing to send, --force)" '[ $er = 0 ] && printf "%s" "$x" | grep -qx "{\"throttled\": true, \"sources\": \[\]}"'
-x=$(pa "$RS" --auto --to x); y=$(gold pa off --auto --to x)
+x=$(pa "$RS" --auto --to x); y=$(gold pa "$RS" --auto --to x)
 check "kit push --auto --to: kit-rs says how to use it, as bash" '[ "$x" = "$y" ] && ! grep -q "push --auto" "$T/pa.fall"'
 [ -z "${KIT_RS_LOG:-}" ] || cat "$T/pa.fall" >> "$KIT_RS_LOG"
 
@@ -508,8 +485,8 @@ check "kit push --auto --to: kit-rs says how to use it, as bash" '[ "$x" = "$y" 
 # starts it in the background (unix/kit sync --hook-run: kit-rs's kit sync) ----------
 SY="$T/syconf"; mkdir -p "$SY/tabs/t9"; : > "$T/sy.fall"; printf 'tool\tclaude\npid\t1\n' > "$SY/tabs/t9/tab.tsv"
 sy() { ( cd "$T" && printf '{"session_id":"s-1","source":"startup"}' | AGENTKIT_CONFIG=$SY KIT_RS=$1 KIT_RS_LOG=$T/sy.fall KIT_TAB=t9 KIT_TRANSCRIPT_CHECK=1 "$KIT" sync --hook 2>&1; echo ".$?" ); }
-er=0; x=$(sy "$RS"); y=$(gold sy off); [ "$x" = "$y" ] || er=$((er + 1))
-printf 'sources: []\n' > "$SY/machine.yaml"; touch "$SY/last-sync"; x=$(sy "$RS"); y=$(gold sy off); [ "$x" = "$y" ] || er=$((er + 1))
+er=0; x=$(sy "$RS"); y=$(gold sy "$RS"); [ "$x" = "$y" ] || er=$((er + 1))
+printf 'sources: []\n' > "$SY/machine.yaml"; touch "$SY/last-sync"; x=$(sy "$RS"); y=$(gold sy "$RS"); [ "$x" = "$y" ] || er=$((er + 1))
 check "kit sync --hook: not set up, synced just now: kit-rs, the same as bash (nothing said, exit 0)" '[ $er = 0 ] && [ "$x" = ".0" ] && [ ! -s "$T/sy.fall" ]'
 touch -t 202001010000 "$SY/last-sync"; x=$(sy "$RS"); for i in $(seq 60); do [ ! -d "$SY/sync.lock" ] && grep -q "^== " "$SY/sync.log" 2>/dev/null && break; sleep 0.5; done
 check "kit sync --hook: a sync due: kit-rs takes the lock, touches last-sync and starts kit sync in the background (kit-rs's, never bash's), its words in sync.log, the lock given back" '[ "$x" = ".0" ] && [ ! -s "$T/sy.fall" ] && [ -n "$(find "$SY/last-sync" -mmin -5)" ] && [ ! -d "$SY/sync.lock" ] && grep -q "^== 20" "$SY/sync.log"'
@@ -547,11 +524,11 @@ printf -- '---\nname: ag\ndescription: d\n---\n' > "$LT/agents/ag.md"
 printf 'name: lt\nkit_version: 99.1.0\nrequired:\n  rules: [zz]\n' > "$LT/kit.yaml"
 printf 'sources:\n  - %s\n  - %s\nadded: [mcp:np, mcp:uv, rule:dup, "mcp:np"]\nremoved: [rule:dup]\n' "$LT" "$CK2" > "$LB/machine.yaml"; printf 'seen\trule:zz\t1\n' > "$LB/state.tsv"
 lt() { rm -rf "$T/lt-$1"; cp -R "$LB" "$T/lt-$1"; ( cd "$T" && AGENTKIT_CONFIG=$T/lt-$1 KIT_RS=$2 KIT_RS_LOG=$T/lt.fall "$KIT" list 2>&1; echo ".$?" ); }
-er=0; x=$(lt r "$RS"); y=$(gold lt b off); [ "$x" = "$y" ] && [ "$(cat "$T/lt-r/state.tsv")" = "$(gold cat "$T/lt-b/state.tsv")" ] || er=$((er + 1))
-x2=$(lt r "$RS"); printf 'nag\tkit_version\t99.1.0 x\n' >> "$LB/state.tsv"; x3=$(lt r "$RS"); y3=$(gold lt b off); [ "$x3" = "$y3" ] && [ "$(cat "$T/lt-r/state.tsv")" = "$(gold cat "$T/lt-b/state.tsv")" ] || er=$((er + 1))
+er=0; x=$(lt r "$RS"); y=$(gold lt b "$RS"); [ "$x" = "$y" ] && [ "$(cat "$T/lt-r/state.tsv")" = "$(gold cat "$T/lt-b/state.tsv")" ] || er=$((er + 1))
+x2=$(lt r "$RS"); printf 'nag\tkit_version\t99.1.0 x\n' >> "$LB/state.tsv"; x3=$(lt r "$RS"); y3=$(gold lt b "$RS"); [ "$x3" = "$y3" ] && [ "$(cat "$T/lt-r/state.tsv")" = "$(gold cat "$T/lt-b/state.tsv")" ] || er=$((er + 1))
 check "kit list: kit-rs the same as bash (marks, the MCP downloaded each start, the newer kit asked once, state.tsv)" '[ $er = 0 ] && [ ! -s "$T/lt.fall" ] && printf "%s" "$x" | grep -q "^R  rule:zz$" && printf "%s" "$x" | grep -q "mcp:np 每次啟動時下載"'
-printf 'sources:\n  - ""\n' > "$LB/machine.yaml"; x=$(lt r "$RS"); y=$(gold lt b off)
-check "kit list: a source line bash reads its own way: kit-rs says 3 (list-odd), bash's" '[ "$x" = "$y" ] && grep -q "^list-odd" "$T/lt.fall"'
+printf 'sources:\n  - ""\n' > "$LB/machine.yaml"; x=$(lt r "$RS")
+check "kit list: an empty source line: said, exit 1" '[ "$x" = "$(printf "kit: machine.yaml 的 sources 有空的一行（打 kit status 看）\n.1")" ] && [ ! -s "$T/lt.fall" ]'
 [ -z "${KIT_RS_LOG:-}" ] || cat "$T/lt.fall" >> "$KIT_RS_LOG"
 
 # ---------- json.awk in Rust (rs/src/json.rs): every way kit reads and edits JSON with it, the same bytes, errors, exits ----------
@@ -583,14 +560,14 @@ csf() { for f in home/.claude/settings.json home/.claude/settings.json.kit-backu
 er=0; for step in 1 2 3 4; do
     case $step in 3) for w in $WB; do printf 'name: cs\nrequired:\n  rules: [r1]\n  tools:\n    deny: [WebFetch]\n' > "$CS/src/kit.yaml"; done;;
         4) printf 'del\tstatusLine\n' > "$CS/ops"; for w in $WB; do f="$CS/$w/home/.claude/settings.json"; LC_ALL=C awk -f "$HERE/../unix/json.awk" -v ops="$CS/ops" "$f" > "$f.n" && mv "$f.n" "$f"; done;; esac
-    x=$(cs r "$RS"); y=$(gold cs b off); yf=$(gold csf b); [ "$x" = "$y" ] && [ "$(csf r)" = "$yf" ] || { er=$((er + 1)); printf '  kit sync step %s:\n%s\n---\n%s\n' $step "$x$(csf r)" "$y$yf" | head -60; }
+    x=$(cs r "$RS"); y=$(gold cs b "$RS"); yf=$(gold csf b); [ "$x" = "$y" ] && [ "$(csf r)" = "$yf" ] || { er=$((er + 1)); printf '  kit sync step %s:\n%s\n---\n%s\n' $step "$x$(csf r)" "$y$yf" | head -60; }
 done
 check "kit sync: ~/.claude/settings.json by kit-rs, the same as bash's (file, backup, words, state.tsv; a rule taken out, a statusLine removed)" '[ $er = 0 ] && ! grep -q "^sync-claude" "$T/cs.fall" && grep -q "task sendcheck --hook" "$CS/r/home/.claude/settings.json"'
 # deny rules with blanks and * : one a line both ways (bash split them on blanks: "removed deny Bash(git" every kit sync)
 printf 'name: cs\nrequired:\n  rules: [r1]\n  tools:\n    deny: [WebFetch, "Bash(git push --force)", "Bash(rm -rf *)"]\n' > "$CS/src/kit.yaml"
 er=0; for step in 1 2 3; do
     [ $step != 3 ] || printf 'name: cs\nrequired:\n  rules: [r1]\n  tools:\n    deny: [WebFetch]\n' > "$CS/src/kit.yaml"
-    x=$(cs r "$RS"); y=$(gold cs b off); yf=$(gold csf b); [ "$x" = "$y" ] && [ "$(csf r)" = "$yf" ] || { er=$((er + 1)); printf '  kit sync deny step %s:\n%s\n---\n%s\n' $step "$x$(csf r)" "$y$yf" | head -60; }
+    x=$(cs r "$RS"); y=$(gold cs b "$RS"); yf=$(gold csf b); [ "$x" = "$y" ] && [ "$(csf r)" = "$yf" ] || { er=$((er + 1)); printf '  kit sync deny step %s:\n%s\n---\n%s\n' $step "$x$(csf r)" "$y$yf" | head -60; }
     case $step in
         1) grep -q '"Bash(rm -rf \*)"' "$CS/r/home/.claude/settings.json" || er=$((er + 1));;   # (r's: the same as bash's, csf above)
         2) case $y in *"removed deny"*) er=$((er + 1));; esac;;
@@ -602,9 +579,9 @@ check "kit sync: deny rules with blanks and * kept one a line (not \"removed den
 # drop's backup is a mv, remove's an rm -rf), said; kit-rs as bash
 for w in $WB; do mkdir -p "$CS/$w/home/.claude/out" "$CS/$w/conf/pout"; echo keep > "$CS/$w/home/.claude/out/f"; echo keep > "$CS/$w/conf/pout/f"
     printf 'skill\t../out\t1\nskill\t../gone\t1\nplugin\t../pout\t1\nplugin\t\t1\n' >> "$CS/$w/conf/state.tsv"; mkdir -p "$CS/$w/conf/plugins"; echo keep > "$CS/$w/conf/plugins/f"; done
-x=$(cs r "$RS" --force); y=$(gold cs b off --force); yf=$(gold csf b)
+x=$(cs r "$RS" --force); y=$(gold cs b "$RS" --force); yf=$(gold csf b)
 check "kit sync --force: a skill or plugin name with .. or empty in state.tsv (an old kit's) takes nothing out of the skills or plugins folder, said; kit-rs as bash" '[ "$x" = "$y" ] && grep -q "state.tsv 裡的 skill「../out」" <<< "$x" && grep -q "state.tsv 裡的 skill「../gone」" <<< "$x" && grep -q "state.tsv 裡的 plugin「../pout」" <<< "$x" && ( for w in $WB; do [ -f "$CS/$w/home/.claude/out/f" ] && [ -f "$CS/$w/conf/pout/f" ] && [ -f "$CS/$w/conf/plugins/f" ] || exit 1; done )'
-for w in $WB; do rm -rf "$CS/$w/conf/state.tsv"; printf '{"permissions": ' > "$CS/$w/home/.claude/settings.json"; done; x=$(cs r "$RS"); y=$(gold cs b off); yf=$(gold csf b)
+for w in $WB; do rm -rf "$CS/$w/conf/state.tsv"; printf '{"permissions": ' > "$CS/$w/home/.claude/settings.json"; done; x=$(cs r "$RS"); y=$(gold cs b "$RS"); yf=$(gold csf b)
 check "kit sync: a settings.json json.awk cannot read: kit-rs as bash (json.awk's words, it stops, nothing changed), never bash's" '[ "$x" = "$y" ] && [ "$(csf r)" = "$yf" ] && ! grep -q "^sync-claude" "$T/cs.fall" && grep -q "json.awk:" <<< "$x" && grep -q "沒辦法更新 W/home/.claude/settings.json（檔案沒有被改動）" <<< "$x" && grep -q "^\.1$" <<< "$x"'
 # json.awk's words for it: run in a folder of kit-rs's own, new (an old one with the name is never used) and 0700 (the snapshot may
 # hold tokens), taken away after (an awk in front logs the folder it is given)
@@ -628,7 +605,7 @@ sm() { ( cd "$T" && HOME=$SM/$1/home AGENTKIT_CONFIG=$SM/$1/conf KIT_RS=$2 KIT_R
 smf() { for f in home/.claude.json home/.claude.json.kit-backup home/.omp/agent/mcp.json conf/state.tsv; do echo "== $f"; sed "s#$SM/$1#W#g" "$SM/$1/$f" 2>/dev/null | grep -v '^ver	\|^seen	' | sed -e 's/^\(mcp[.a-z]*	a	\).*/\1(its home in it)/' -e 's/^\(mcp[.a-z]*	pk	\).*/\1(its home in it)/'; done; ls -R "$SM/$1/conf/store" 2>/dev/null | sed "s#$SM/$1#W#g"; }
 er=0; for step in 1 2 3 4; do
     case $step in 1) smy 'a, h, bad, nocmd, mine, ghost';; 2) ;; 3) smy 'h, mine'; printf 'url: https://e.example/v2\ntype: http\n' > "$SM/src/mcp/h.yaml";; 4) smy '';; esac
-    x=$(sm r "$RS" $( [ $step != 3 ] || echo --force )); y=$(gold sm b off $( [ $step != 3 ] || echo --force )); yf=$(gold smf b)
+    x=$(sm r "$RS" $( [ $step != 3 ] || echo --force )); y=$(gold sm b "$RS" $( [ $step != 3 ] || echo --force )); yf=$(gold smf b)
     [ "$x" = "$y" ] && [ "$(smf r)" = "$yf" ] || { er=$((er + 1)); printf '  kit sync mcp step %s:\n' $step; diff <(printf '%s\n' "$x$(smf r)") <(printf '%s\n' "$y$yf") | head -40; }
 done
 check "kit sync: MCP in ~/.claude.json and omp's mcp.json by kit-rs, the same as bash's (stdio, http, a bad one, yours, missing, taken out)" '[ $er = 0 ] && ! grep -q "^sync-mcp" "$T/sm.fall" && grep -q "removed mcp h" <<< "$y"'
@@ -645,7 +622,7 @@ er=0; all=; for step in 1 2 3 4 5; do
         4) for w in $WB; do printf 'sources:\n  - %s\n' "$SM/src" > "$SM/$w/conf/machine.yaml"; rm -rf "$SM/$w/conf/store"; echo x > "$SM/$w/conf/store"; done; smy 'h, a';;
         5) for w in $WB; do rm -f "$SM/$w/conf/store"; printf '{"mcpServers": [1,\n' > "$SM/$w/home/.claude.json"; done; printf 'command: node2\n' > "$SM/src/mcp/a.yaml";;
     esac
-    x=$(sm r "$RS" $( [ $step != 4 ] || echo --force )); y=$(gold sm b off $( [ $step != 4 ] || echo --force )); yf=$(gold smf b); all="$all$x$(smf r)"
+    x=$(sm r "$RS" $( [ $step != 4 ] || echo --force )); y=$(gold sm b "$RS" $( [ $step != 4 ] || echo --force )); yf=$(gold smf b); all="$all$x$(smf r)"
     [ "$x" = "$y" ] && [ "$(smf r)" = "$yf" ] || { er=$((er + 1)); printf '  kit sync odd mcp step %s:\n' $step; diff <(printf '%s\n' "$x$(smf r)") <(printf '%s\n' "$y$yf") | head -40; }
 done
 check "kit sync: MCP bash says its own way (a yaml error at each read, names split and globbed, a package kit installed, machine.yaml with an error, kit's store a file, a ~/.claude.json json.awk refuses): kit-rs the same, never bash's" '[ $er = 0 ] && ! grep -q "^sync-mcp" "$T/sm.fall" && ( for w in "h.yaml:2:" "mcp ghost2 not found" "mcp-deps/pk/node_modules/@x/pk/cli.js" "沒辦法複製 mcp a 到" "json.awk:" "沒辦法更新"; do grep -qF "$w" <<< "$all" || { echo "  no: $w"; exit 1; }; done )'
@@ -670,7 +647,7 @@ er=0; for step in 1 2 3 4 5; do
     case $step in 1) sky 's1, s2, f1, dp, ghost';;
         2) for w in $WB; do echo mod >> "$SK/$w/home/.claude/skills/s1/SKILL.md"; done; echo v2 >> "$SK/src/skills/s2/SKILL.md";;
         4) for w in $WB; do echo mod2 >> "$SK/$w/home/.claude/skills/s1/SKILL.md"; echo mod >> "$SK/$w/home/.agents/skills/s1/SKILL.md" 2>/dev/null; done; sky 'f1, dp';; esac
-    x=$(sk r "$RS" $( [ $step != 3 ] || echo --force )); y=$(gold sk b off $( [ $step != 3 ] || echo --force )); yf=$(gold skf b)
+    x=$(sk r "$RS" $( [ $step != 3 ] || echo --force )); y=$(gold sk b "$RS" $( [ $step != 3 ] || echo --force )); yf=$(gold skf b)
     all="${all:-}$x"
     [ "$x" = "$y" ] && [ "$(skf r)" = "$yf" ] || { er=$((er + 1)); printf '  kit sync skills step %s:\n' $step; diff <(printf '%s\n' "$x$(skf r)") <(printf '%s\n' "$y$yf") | head -40; }
 done
@@ -680,7 +657,7 @@ check "kit sync: skills by kit-rs, the same as bash's (add, takeover, foreign, m
 er=0; for step in 1 2; do
     case $step in 1) sky '"s1 s2", "s*", "../skills/s2", "-x"';;
         2) sky 'dp'; for w in $WB; do rm -rf "$SK/$w/home/.agents"; echo x > "$SK/$w/home/.agents"; done;; esac
-    x=$(sk r "$RS"); y=$(gold sk b off); yf=$(gold skf b); all="$all$x"
+    x=$(sk r "$RS"); y=$(gold sk b "$RS"); yf=$(gold skf b); all="$all$x"
     [ "$x" = "$y" ] && [ "$(skf r)" = "$yf" ] || { er=$((er + 1)); printf '  kit sync odd skills step %s:\n' $step; diff <(printf '%s\n' "$x$(skf r)") <(printf '%s\n' "$y$yf") | head -40; }
 done
 for w in $WB; do rm -f "$SK/$w/home/.agents"; done
@@ -693,7 +670,7 @@ for n in s3 s4; do mkdir -p "$SK/src/skills/$n"; printf -- '---\nname: %s\ndescr
 er=0; for step in 1 2 3; do
     case $step in 1) sky 'dp, s3, s4';; 2) echo v2 >> "$SK/src/skills/s3/SKILL.md"; sky 'dp, s3'; for w in $WB; do chmod a-w "$SK/$w/home/.claude/skills"; done;;
         3) for w in $WB; do chmod u+w "$SK/$w/home/.claude/skills"; done;; esac
-    x=$(sk r "$RS"); y=$(gold sk b off); yf=$(gold skf b); all="$all$x"
+    x=$(sk r "$RS"); y=$(gold sk b "$RS"); yf=$(gold skf b); all="$all$x"
     [ "$x" = "$y" ] && [ "$(skf r)" = "$yf" ] || { er=$((er + 1)); printf '  kit sync skills, a folder it cannot write in, step %s:\n' $step; diff <(printf '%s\n' "$x$(skf r)") <(printf '%s\n' "$y$yf") | head -40; }
     s3=$SK/r/home/.claude/skills/s3
     case $step in 1) h3=$(grep "^skill	s3	" "$SK/r/conf/state.tsv");;
@@ -717,7 +694,7 @@ ru() { ( cd "$T" && HOME=$RU/$1/home AGENTKIT_CONFIG="$RU/$1/my conf" KIT_RS=$2 
 ruf() { for f in home/.claude/CLAUDE.md home/.codex/AGENTS.md home/.omp/agent/AGENTS.md "my conf/store/rules/r1.md"; do echo "== $f"; [ -f "$RU/$1/$f" ] || continue; sed "s#$RU/$1#W#g" "$RU/$1/$f" | od -c | sed 's/^[0-9]* *//'; done; }
 er=0; for step in 1 2 3 4; do
     case $step in 1) ruy 'r1, r2, ghost' py;; 2) for w in $WB; do printf 'own\n' > "$RU/$w/home/.codex/AGENTS.md"; done;; 3) ruy r2 '';; 4) ruy '' '';; esac
-    x=$(ru r "$RS"); y=$(gold ru b off); yf=$(gold ruf b)
+    x=$(ru r "$RS"); y=$(gold ru b "$RS"); yf=$(gold ruf b)
     [ "$x" = "$y" ] && [ "$(ruf r)" = "$yf" ] || { er=$((er + 1)); printf '  kit sync rules step %s:\n' $step; diff <(printf '%s\n' "$x$(ruf r)") <(printf '%s\n' "$y$yf") | head -40; }
     [ $step != 1 ] || all=$x
 done
@@ -728,7 +705,7 @@ check "kit sync: CLAUDE.md, Codex's and omp's AGENTS.md by kit-rs, the same as b
 rum() { for w in $WB; do printf 'sources:\n  - %s\n%b' "$RU/src" "$1" > "$RU/$w/my conf/machine.yaml"; done; }
 er=0; for step in 1 2 3; do
     case $step in 1) ruy 'r1' 'py'; rum 'added: [x\n';; 2) rum ''; ruy 'r2' '"p y", "p*"';; 3) ruy 'r1' ''; for w in $WB; do chmod 555 "$RU/$w/home/.claude"; done;; esac
-    x=$(ru r "$RS"); y=$(gold ru b off); yf=$(gold ruf b)
+    x=$(ru r "$RS"); y=$(gold ru b "$RS"); yf=$(gold ruf b)
     [ "$(tail -n 1 <<< "$x")" = "$(tail -n 1 <<< "$y")" ] && [ "$(ruf r)" = "$yf" ] || { er=$((er + 1)); printf '  kit sync rules (own words) step %s:\n' $step; diff <(printf '%s\n' "$x$(ruf r)") <(printf '%s\n' "$y$yf") | head -40; }
     case $step in 1) grep -q "machine.yaml:3:" <<< "$x" || er=$((er + 1));; 3) [ -w "$RU/r/home/.claude" ] || grep -q "沒辦法寫 W/home/.claude/CLAUDE.md" <<< "$x" || er=$((er + 1));; esac   # (settings.json: written or not as there is a claude in PATH; the exit code compared above)
 done
@@ -760,7 +737,7 @@ er=0; all=; for step in 1 2 3 4 5 6; do
         2) for w in $WB; do printf 'model_post_turn_compact_threshold_percent = 50\nproject_root_markers = [".git"]\n[sandbox_workspace_write]\nwritable_roots = []\n' >> "$CX/$w/home/.codex/config.toml"; done;;
         3) cxy 'h' ''; for w in $WB; do printf '[projects."/y"]\ntrust_level = "trusted"\n' >> "$CX/$w/home/.codex/config.toml"; done;;
         4) cxy '' ''; for w in $WB; do : > "$CX/$w/conf/dirs"; awk '!/agentkit:end/' "$CX/$w/home/.codex/config.toml" > "$CX/$w/c" && mv "$CX/$w/c" "$CX/$w/home/.codex/config.toml"; done;; esac
-    x=$(cx r "$RS"); y=$(gold cx b off); yf=$(gold cxf b)
+    x=$(cx r "$RS"); y=$(gold cx b "$RS"); yf=$(gold cxf b)
     [ "$x" = "$y" ] && [ "$(cxf r)" = "$yf" ] || { er=$((er + 1)); printf '  kit sync codex step %s:\n' $step; diff <(printf '%s\n' "$x$(cxf r)") <(printf '%s\n' "$y$yf") | head -40; }
     all="$all$x"; [ $step != 1 ] || { grep -q 'disabled_tools = \["danger", "two", "three"\]' "$CX/r/conf/codex-block.toml" && grep -q 'name = "zz"' "$CX/r/conf/codex-block.toml" && grep -q '^env_http_headers = { X-Key = "K" }' "$CX/r/home/.codex/config.toml" && grep -q '^env_vars = \["TOKEN"\]' "$CX/r/home/.codex/config.toml" && grep -q "trust_level" "$CX/r/conf/codex-block.toml" && head -1 "$CX/r/home/.codex/config.toml" | grep -q top:begin; } || er=$((er + 1))
 done
@@ -786,7 +763,7 @@ er=0; all=; for step in 1 2 3 4 5 6; do
         6) hxy ''; for w in $WB; do printf 'sources:\n  - %s\n' "$HX/src" > "$HX/$w/conf/machine.yaml"; rm -f "$HX/$w/home/.omp/agent/config.yml"; printf '{"hooks": [1,\n' > "$HX/$w/home/.codex/hooks.json"; sed -i.o '/^hook\.codex	/d' "$HX/$w/conf/state.tsv"; done;;
         3) for w in $WB; do printf 'compaction:\n  thresholdPercent: 50\n' > "$HX/$w/home/.omp/agent/config.yml"; printf '// mine\n' > "$HX/$w/home/.omp/agent/hooks/pre/kit.js"; done; hxy $'compact: 60\n';;
         4) hxy ''; for w in $WB; do rm -f "$HX/$w/home/.omp/agent/hooks/pre/kit.js" "$HX/$w/home/.omp/agent/config.yml"; done;; esac
-    x=$(hx r "$RS"); y=$(gold hx b off); yf=$(gold hxf b)
+    x=$(hx r "$RS"); y=$(gold hx b "$RS"); yf=$(gold hxf b)
     [ $step != 5 ] || { [ "$(ysame "$x")" = "$(ysame "$y")" ] || er=$((er + 1)); X5=$x; x=$(noy "$x"); y=$(noy "$y"); }   # (yaml.awk's words: kit-rs's wanted says them in its own order)
     [ "$x" = "$y" ] && [ "$(hxf r)" = "$yf" ] || { er=$((er + 1)); printf '  kit sync hooks step %s:\n' $step; diff <(printf '%s\n' "$x$(hxf r)") <(printf '%s\n' "$y$yf") | head -40; }
     all="$all${X5:-$x}"; X5=; [ $step != 1 ] || { grep -q codex-guard "$HX/r/home/.codex/hooks.json" && grep -q '"mcp__a__x", "Read"' "$HX/r/home/.omp/agent/hooks/pre/kit.js" && [ -f "$HX/r/conf/notes/pending/codex-hooks" ]; } || er=$((er + 1))
@@ -808,7 +785,7 @@ er=0; all=; for step in 1 2 3 4 5 6; do
     case $step in 1) pxy 'p1, bad, ghost';; 2) echo more > "$PX/src/plugins/p1/x.txt";; 3) pxy '';; 4) pxy '"p1 ghost2", "g*"';;
         5) pxy 'p1, ghost'; for w in $WB; do printf 'sources:\n  - %s\nadded: [x\n' "$PX/src" > "$PX/$w/conf/machine.yaml"; done;;
         6) pxy ''; for w in $WB; do printf 'sources:\n  - %s\n' "$PX/src" > "$PX/$w/conf/machine.yaml"; mkdir -p "$PX/$w/proj"; echo plugin:p1 > "$PX/$w/proj/.agentkit"; echo "$PX/$w/proj" > "$PX/$w/conf/dirs"; done;; esac
-    x=$(px r "$RS"); y=$(gold px b off); yf=$(gold pxf b)
+    x=$(px r "$RS"); y=$(gold px b "$RS"); yf=$(gold pxf b)
     [ "$x" = "$y" ] && [ "$(pxf r)" = "$yf" ] || { er=$((er + 1)); printf '  kit sync plugins step %s:\n' $step; diff <(printf '%s\n' "$x$(pxf r)") <(printf '%s\n' "$y$yf") | head -40; }
     all="$all$x"
 done
@@ -831,7 +808,7 @@ bx() { ( cd "$T" && PATH=$BX/bin:$PATH HOME=$BX/$1/home AGENTKIT_CONFIG=$BX/$1/c
 bxf() { ( cd "$BX/$1" && for f in home/.claude/settings.json proj/.claude/settings.local.json home/.codex/config.toml home/.omp/agent/config.yml home/.omp/agent/mcp.json home/tools.log conf/blocked.tsv; do echo "== $f"; cat "$f" 2>/dev/null; done; grep -v '^ver	\|^seen	\|:ver	' conf/state.tsv ) | sed "s#$BX/$1#W#g"; }
 er=0; all=; for step in 1 2 3; do
     case $step in 2) for w in $WB; do rm -rf "$BX/$w/home/.claude/skills/foreign"; printf '{"mcpServers": {"om": {"command": "y"}}}\n' > "$BX/$w/home/.omp/agent/mcp.json"; sed -i.o 's/^\[mcp_servers.cm\]/[mcp_servers.cm2]/' "$BX/$w/home/.codex/config.toml"; done;; esac
-    x=$(bx r "$RS"); y=$(gold bx b off); yf=$(gold bxf b)
+    x=$(bx r "$RS"); y=$(gold bx b "$RS"); yf=$(gold bxf b)
     [ "$x" = "$y" ] && [ "$(bxf r)" = "$yf" ] || { er=$((er + 1)); printf '  kit sync blocks step %s:\n' $step; diff <(printf '%s\n' "$x$(bxf r)") <(printf '%s\n' "$y$yf") | head -50; }
     all="$all$x"
 done
@@ -861,7 +838,7 @@ er=0; all=; for step in 1 2 3 4 5 6; do
     [ $step != 4 ] || printf 'name: qx\n' > "$QX/src/kit.yaml"
     [ $step != 5 ] || printf 'name: qx\nrequired:\n  mcps: ["a b", "m*", pk]\n' > "$QX/src/kit.yaml"
     [ $step != 6 ] || for w in $WB; do printf 'sources:\n  - %s\nadded: [x\n' "$QX/src" > "$QX/$w/conf/machine.yaml"; done
-    x=$(qx r "$RS"); y=$(gold qx b off); yf=$(gold qxf b)
+    x=$(qx r "$RS"); y=$(gold qx b "$RS"); yf=$(gold qxf b)
     [ "$x" = "$y" ] && [ "$(qxf r | qxv)" = "$(printf '%s\n' "$yf" | qxv)" ] || { er=$((er + 1)); printf '  kit sync claude mcp step %s:\n' $step; diff <(printf '%s\n' "$x$(qxf r)") <(printf '%s\n' "$y$yf") | head -40; }
     all="$all$x"; [ $step != 1 ] || grep -q '"a":{"command"' "$QX/r/conf/plugins/kit-mcp/.mcp.json" || er=$((er + 1))
 done
@@ -885,7 +862,7 @@ er=0; all=; for step in 1 2 3 4 5 6; do
         5) for w in $WB; do printf 'sources:\n  - %s\nadded: [x\n' "$TX/src" > "$TX/$w/conf/machine.yaml"; done; printf 'name: tx\nkit_version: [99\n' > "$TX/src/kit.yaml";;
         6) for w in $WB; do printf 'sources:\n  - %s\n' "$TX/src" > "$TX/$w/conf/machine.yaml"; printf 'tasks=elsewhere\nmachine=here\n' >> "$TX/$w/conf/office.conf"; done;;
     esac
-    x=$(tx r "$RS"); y=$(gold tx b off); yf=$(gold txf b)
+    x=$(tx r "$RS"); y=$(gold tx b "$RS"); yf=$(gold txf b)
     [ $step != 5 ] || { [ "$(ysame "$x")" = "$(ysame "$y")" ] || er=$((er + 1)); X5=$x; x=$(noy "$x"); y=$(noy "$y"); }   # (yaml.awk's words: kit-rs's wanted says them in its own order)
     [ "$x" = "$y" ] && [ "$(txf r)" = "$yf" ] || { er=$((er + 1)); printf '  kit sync end step %s:\n' $step; diff <(printf '%s\n' "$x$(txf r)") <(printf '%s\n' "$y$yf") | head -40; }
     all="$all${X5:-$x}"; X5=
@@ -893,7 +870,7 @@ done
 check "kit sync: its end by kit-rs, the same as bash's (commit hooks: new, one moved to .pre-kit, one in git, a name bash globs; what is new, a name with a blank; the version nag once, then gone; yaml errors at each read; the channels asked on another machine)" '[ $er = 0 ] && ! grep -q "^sync-tail" "$T/tx.fall" && ( for w in "repo1 的 commit 要對到任務卡" "commit-msg 鉤子在 git 裡" "新： rule:t" "團隊要 kit 99.1.0 以上" "repo4 的 commit 要對到任務卡" "新： rule:a b rule:g*" "kit.yaml:2:"; do grep -qF "$w" <<< "$all" || exit 1; done ) && [ -f "$TX/r/home/repo2/.git/hooks/commit-msg.pre-kit" ] && ! grep -q "^nag	" "$TX/r/conf/state.tsv" && [ -f "$TX/r/conf/cache/chan-repos" ]'
 [ -z "${KIT_RS_LOG:-}" ] || cat "$T/tx.fall" >> "$KIT_RS_LOG"
 
-# ---------- kit sync's parts that kit-rs gives back to bash (exit 3): the same words and files, the code in KIT_RS_LOG ----------
+# ---------- kit sync where bash's own words came in (sync_plugins.rs, sync_blocks.rs): a config kit cannot change: said ----------
 FB="$T/fb"; mkdir -p "$FB/src/rules" "$FB/src/mcp" "$FB/bin"; : > "$T/fb.fall"; echo r > "$FB/src/rules/r.md"; printf 'command: x\n' > "$FB/src/mcp/a.b.yaml"
 printf '#!/bin/sh\nexit 0\n' > "$FB/bin/omp"; chmod +x "$FB/bin/omp"
 fbf() { ( cd "$FB/$1" && for f in home/.codex/config.toml home/.claude/settings.json conf/blocked.tsv; do echo "== $f"; cat "$f" 2>/dev/null; done; grep -v '^ver	\|^seen	\|:ver	' conf/state.tsv ) | sed "s#$FB/$1#W#g"; }
@@ -907,7 +884,7 @@ er=0; for c in sync-plugins sync-blocks sync-blocks-omp; do
         # (an omp skill to turn off in a config.yml whose disabledExtensions kit cannot add to: said, that row kept for next time)
         sync-blocks-omp) for w in $WB; do rm -rf "$FB/$w/home/.claude/skills/foreign" "$FB/$w/home/.claude/settings.json" "$FB/$w/conf/blocked.tsv"; mkdir -p "$FB/$w/home/.omp/agent/skills/fo"; printf -- '---\nname: fo\n---\n' > "$FB/$w/home/.omp/agent/skills/fo/SKILL.md"; printf 'disabledExtensions: oops\nx: [1\n' > "$FB/$w/home/.omp/agent/config.yml"; done;;
     esac
-    : > "$T/fb.fall"; x=$(fb r "$RS"); y=$(gold fb b off); yf=$(gold fbf b)
+    : > "$T/fb.fall"; x=$(fb r "$RS"); y=$(gold fb b "$RS"); yf=$(gold fbf b)
     if [ $c = sync-plugins ]; then
         [ "$x" = "$y" ] && [ "$(fbf r)" = "$yf" ] && ! grep -q "^$c	" "$T/fb.fall" && grep -q "外掛 p 的 hook 在 Codex 打 /hooks 信任一次（這個版本沒有簽章" <<< "$x" || { er=$((er + 1)); printf '  kit sync %s:\n' $c; cat "$T/fb.fall"; diff <(printf '%s\n' "$x$(fbf r)") <(printf '%s\n' "$y$yf") | head -30; }
     else   # (sync-blocks: json.awk's, yaml.awk's and a subshell's words bash's own, kit-rs's its own: the exit code and files;
@@ -918,7 +895,7 @@ er=0; for c in sync-plugins sync-blocks sync-blocks-omp; do
     fi
     [ -z "${KIT_RS_LOG:-}" ] || cat "$T/fb.fall" >> "$KIT_RS_LOG"
 done
-check "kit sync: Codex installing a plugin by kit-rs (not signed: a question), the same words and files as bash; sync-blocks never gives back to bash either (a settings.json json.awk cannot read: kit stops, 1; a config.yml list kit cannot add to: said, kept for next time): bash's exit code and files" '[ $er = 0 ]'
+check "kit sync: Codex installing a plugin by kit-rs (not signed: a question), the same words and files as bash; sync-blocks (a settings.json json.awk cannot read: kit stops, 1; a config.yml list kit cannot add to: said, kept for next time): bash's exit code and files" '[ $er = 0 ]'
 
 # ---------- Codex installing a plugin (sync_plugins.rs codex_trust, plugin_signed): its hooks trusted through Codex's app-server
 # only for the version kit approve signed (the key and list kit approve keeps here); not signed, or changed since: a question.
@@ -945,8 +922,7 @@ SH
 chmod +x "$CP/bin/codex"
 cpk() { ( cd "$T" && PATH=$CP/bin:$PATH HOME=$CP/$1/home AGENTKIT_CONFIG=$CP/$1/conf KIT_RS=$2 KIT_RS_LOG=$T/cp.fall "$KIT" sync 2>&1; echo ".$?" ) | sed "s#$CP/$1#W#g"; }
 cpf() { ( cd "$CP/$1" && echo "== conf/cxtrust"; grep -o 'pk1[^}]*}' conf/cxtrust 2>/dev/null; grep '^plugin' conf/state.tsv ) | sed "s#$CP/$1#W#g"; }
-# (the question: kit pending add is kit-rs's only, so bash alone (KIT_RS=off) makes none; kit-rs's copied to bash's side after
-# each step, for the next to find, as kit sync would)
+# (the question, r's, copied to the other side after each step for the next to find)
 cpq() { rm -rf "$CP/b/conf/notes/pending"; [ ! -d "$CP/r/conf/notes/pending" ] || { mkdir -p "$CP/b/conf/notes"; cp -R "$CP/r/conf/notes/pending" "$CP/b/conf/notes/"; }; }
 er=0; for step in 1 2 3; do
     for w in $WB; do case $step in
@@ -954,7 +930,7 @@ er=0; for step in 1 2 3; do
         2) printf 'sign\tapprovals\t%s\nsign\tkey\t%s\n' "$CP/appr" "$CP/key/k" >> "$CP/$w/conf/state.tsv";;   # signed now: Codex asked again, trusts it
         3) rm -rf "$CP/$w/conf/cxtrust"; printf 'plugin\tp\t1\nplugin.codex\tp\t1\n' >> "$CP/$w/conf/state.tsv"; echo x > "$CP/src/plugins/p/new.txt";;   # changed since it was signed: a question
     esac; done
-    x=$(cpk r "$RS"); y=$(gold cpk b off); cpq; yf=$(gold cpf b)
+    x=$(cpk r "$RS"); y=$(gold cpk b "$RS"); cpq; yf=$(gold cpf b)
     [ "$x" = "$y" ] && [ "$(cpf r)" = "$yf" ] || { er=$((er + 1)); printf '  kit sync codex plugin step %s:\n' $step; diff <(printf '%s\n' "$x$(cpf r)") <(printf '%s\n' "$y$yf") | head -30; }
     case $step in
         1) grep -q "這個版本沒有簽章" <<< "$x" && [ ! -f "$CP/r/conf/cxtrust" ] && [ -f "$CP/r/conf/notes/pending/codex-hooks-p" ] || er=$((er + 1));;
@@ -963,12 +939,12 @@ er=0; for step in 1 2 3; do
     esac
 done
 rm -f "$CP/src/plugins/p/new.txt"
-check "kit sync: Codex installing a plugin by kit-rs: its hooks trusted (Codex's app-server) only for the version kit approve signed, else a question (not signed, changed since); the same words and files as bash, never bash's" '[ $er = 0 ] && ! grep -q "^sync-plugins" "$T/cp.fall"'
+check "kit sync: Codex installing a plugin by kit-rs: its hooks trusted (Codex's app-server) only for the version kit approve signed, else a question (not signed, changed since); the same words and files as bash" '[ $er = 0 ] && ! grep -q "^sync-plugins" "$T/cp.fall"'
 [ -z "${KIT_RS_LOG:-}" ] || cat "$T/cp.fall" >> "$KIT_RS_LOG"
 
-# ---------- kit-rs killed after its N-th file (KIT_TEST=1 KIT_RS_TEST_PANIC_AFTER=N, each kit-rs part counts its own): bash
-# does the part again; never wider than bash alone (the deny rules, kit's hooks, what kit holds back all there), settings.json
-# always JSON, then and after the next kit sync ----------
+# ---------- kit-rs killed after its N-th file (KIT_TEST=1 KIT_RS_TEST_PANIC_AFTER=N, each kit-rs part counts its own): said, the
+# parts after it done all the same, exit 1; settings.json always JSON, your own deny rule never gone; the next kit sync: the deny
+# rules, kit's hooks, what kit holds back all there, as if nothing had happened ----------
 PZ="$T/pz"; mkdir -p "$PZ/src/rules" "$PZ/src/skills/s1" "$PZ/src/skills/s2" "$PZ/src/mcp"; : > "$T/pz.fall"
 echo r > "$PZ/src/rules/r.md"; for i in 1 2; do printf -- '---\nname: s%s\ndescription: d\n---\n' $i > "$PZ/src/skills/s$i/SKILL.md"; done
 printf 'command: node\nargs: [a.js]\n' > "$PZ/src/mcp/a.yaml"; printf 'command: node\nargs: [b.js]\n' > "$PZ/src/mcp/b.yaml"
@@ -979,7 +955,7 @@ pzw() { rm -rf "$PZ/$1"; mkdir -p "$PZ/$1/home/.claude/skills/foreign" "$PZ/$1/h
     printf '{\n  "permissions": {"deny": ["Read(./.env)"]},\n  "env": {"X": "1"}\n}\n' > "$PZ/$1/dots/settings.json"; ln -s ../../dots/settings.json "$PZ/$1/home/.claude/settings.json"; }
 pz() { ( cd "$T" && HOME=$PZ/$1/home AGENTKIT_CONFIG=$PZ/$1/conf KIT_RS=$2 KIT_RS_LOG=$T/pz.fall "$KIT" sync 2>&1; echo ".$?" ) | sed "s#$PZ/$1#W#g"; }
 pzl() { "$RS" json-awk leaves "$PZ/$1/dots/settings.json" | grep -E "$2" | sed 's/^\([a-zA-Z]*\)	\([a-zA-Z]*\)	[0-9]*	/\1	\2	/' | sed "s#$PZ/$1#W#g" | LC_ALL=C sort; }   # (an array's index taken out)
-pzw b; gold pz b off > /dev/null; er=0; nn=0; i=0   # (bash's: its deny rules, hooks, what kit turns off, blocked.tsv kept, gold)
+pzw b; gold pz b "$RS" > /dev/null; er=0; nn=0; i=0   # (bash's: its deny rules, hooks, what kit turns off, blocked.tsv kept, gold)
 for k in '^permissions	deny	' '^hooks	' '^skillOverrides	'; do i=$((i + 1)); gold pzl b "$k" > "$T/pzb.$i"; done
 pzbl() { cut -f1-7 "$PZ/b/conf/blocked.tsv" | LC_ALL=C sort; }; gold pzbl > "$T/pzb.bl"
 pzbf() { [ -L "$PZ/b/home/.claude/settings.json" ] && echo link; grep -q WebFetch "$PZ/b/dots/settings.json" && echo WebFetch; ls -A "$PZ/b/dots" | grep -c "kit\."; }; PZB=$(gold pzbf)
@@ -991,11 +967,12 @@ pzc() { # pzc N WHEN : r's settings.json JSON and still a link; its deny rules, 
     [ -z "$(LC_ALL=C comm -23 "$T/pzb.bl" <(cut -f1-7 "$PZ/r/conf/blocked.tsv" 2>/dev/null | sed "s#$PZ/r#$PZ/b#g" | LC_ALL=C sort))" ] || { er=$((er + 1)); echo "  N=$1 $2: blocked.tsv less than bash's"; }
 }
 for n in 1 2 3 4 6 9; do
-    pzw r; x=$(KIT_TEST=1 KIT_RS_TEST_PANIC_AFTER=$n pz r "$RS"); grep -q "當掉了" <<< "$x" && nn=$((nn + 1))
-    pzc $n crashed; pz r "$RS" > /dev/null; pzc $n "then a kit sync"
+    pzw r; x=$(KIT_TEST=1 KIT_RS_TEST_PANIC_AFTER=$n pz r "$RS"); ! grep -q "這一步當掉了" <<< "$x" || { nn=$((nn + 1)); [ "$(tail -n 1 <<< "$x")" = .1 ] || { er=$((er + 1)); echo "  N=$n: exit $(tail -n 1 <<< "$x")"; }; }
+    "$RS" json-awk leaves "$PZ/r/dots/settings.json" 2>/dev/null | grep -qF 'Read(./.env)' && [ -L "$PZ/r/home/.claude/settings.json" ] || { er=$((er + 1)); echo "  N=$n crashed: settings.json not JSON, no longer a link, or your deny rule gone"; }
+    pz r "$RS" > /dev/null; pzc $n "then a kit sync"; [ "$(pzl r '^skillOverrides	')" = "$(cat "$T/pzb.3")" ] || { er=$((er + 1)); echo "  N=$n then a kit sync: skillOverrides: $(pzl r '^skillOverrides	')"; }
 done
-check "kit sync: kit-rs killed after its N-th file (N 1 to 9): settings.json JSON and still a link, deny rules, hooks and what kit holds back never less than bash's, then and after the next kit sync" '[ $er = 0 ] && [ $nn -ge 3 ]'
-check "kit sync: a settings.json that is a link (dotfiles): kit's file renamed onto the one it points at, the link kept, nothing left next to it (bash's json_edit and kit-rs)" '[ "$PZB" = "$(printf "link\nWebFetch\n0")" ] && [ -L "$PZ/r/home/.claude/settings.json" ] && grep -q WebFetch "$PZ/r/dots/settings.json" && [ "$(ls -A "$PZ/r/dots" | grep -c "kit\.")" = 0 ]'
+check "kit sync: kit-rs killed after its N-th file (N 1 to 9): said, exit 1; settings.json JSON, still a link, your deny rule there; after the next kit sync the deny rules, hooks and what kit holds back as with no crash" '[ $er = 0 ] && [ $nn -ge 3 ]'
+check "kit sync: a settings.json that is a link (dotfiles): kit's file renamed onto the one it points at, the link kept, nothing left next to it" '[ "$PZB" = "$(printf "link\nWebFetch\n0")" ] && [ -L "$PZ/r/home/.claude/settings.json" ] && grep -q WebFetch "$PZ/r/dots/settings.json" && [ "$(ls -A "$PZ/r/dots" | grep -c "kit\.")" = 0 ]'
 
 # ---------- a crash's leftovers (an older kit-rs's pid, over a minute old) cleared before kit-rs copies or writes; nothing else ----------
 LO="$T/lo"; mkdir -p "$LO/src/skills/s1" "$LO/src/plugins/p1/.claude-plugin" "$LO/conf" "$LO/home/.claude/skills"
@@ -1007,17 +984,6 @@ mkdir -p "$LO/home/.claude/skills/.s1.kit-rs55555/a/b"; touch -t 202601010000 "$
 touch -t 202601010000 "$LO/home/.claude/skills/.s1.kit-rs12345/x" "$LO/home/.claude/skills/.s1.kit-rs55555" "$LO/home/.claude/skills/.s1.kit-rs12345" "$LO/conf/plugins/.p1.kit-rs4242" "$LO/home/.claude/skills/.keep.kit-rsx" "$LO/home/.claude/skills/mine.kit-rs1" "$LO/conf/state.tsv.rs777" "$LO/conf/state.tsv.rs.bak" "$LO/home/.claude/settings.json.kit.rs31"
 ( cd "$T" && HOME=$LO/home AGENTKIT_CONFIG=$LO/conf KIT_RS=$RS "$KIT" sync > /dev/null 2>&1 )
 check "kit sync: a crash's leftovers (.<name>.kit-rs<pid>, <file>.rs<pid>, <file>.kit.rs<pid>, over a minute old: a folder's newest file too) cleared; a new one (another kit-rs's, or an old folder with a new file deep in it) and other names kept" '[ ! -e "$LO/home/.claude/skills/.s1.kit-rs12345" ] && [ ! -e "$LO/conf/plugins/.p1.kit-rs4242" ] && [ ! -e "$LO/conf/state.tsv.rs777" ] && [ ! -e "$LO/home/.claude/settings.json.kit.rs31" ] && [ -d "$LO/home/.claude/skills/.s1.kit-rs999" ] && [ -f "$LO/home/.claude/skills/.s1.kit-rs55555/a/b/f" ] && [ -d "$LO/home/.claude/skills/.keep.kit-rsx" ] && [ -d "$LO/home/.claude/skills/mine.kit-rs1" ] && [ -e "$LO/conf/state.tsv.rs.bak" ] && [ -f "$LO/home/.claude/skills/s1/SKILL.md" ] && [ -d "$LO/conf/plugins/p1" ]'
-
-# ---------- kit-rs crashing in a kit sync part (a panic's 101, killed by a signal: 128+): said, bash does that part again ----------
-CR="$T/cr"; mkdir -p "$CR/fake" "$CR/src/skills/s1" "$CR/src/mcp"; printf -- '---\nname: s1\ndescription: one\n---\n' > "$CR/src/skills/s1/SKILL.md"
-printf 'command: node\n' > "$CR/src/mcp/m.yaml"; printf 'name: cr\nrequired:\n  skills: [s1]\n  mcps: [m]\n  tools:\n    deny: [WebFetch]\n' > "$CR/src/kit.yaml"
-printf '#!/bin/sh\ncase $1 in --commit) echo %s;; sync-skills) cat > /dev/null; echo half; exit 101;; claude-settings) kill -9 $$;; sync-rules) cat > /dev/null; exit 1;; *) exit 3;; esac\n' "$REV" > "$CR/fake/kit-rs"; chmod +x "$CR/fake/kit-rs"
-for w in f b; do mkdir -p "$CR/$w/home/.claude" "$CR/$w/conf"; printf 'sources:\n  - %s\n' "$CR/src" > "$CR/$w/conf/machine.yaml"; done
-cr() { ( cd "$T" && HOME=$CR/$1/home AGENTKIT_CONFIG=$CR/$1/conf KIT_RS=$2 "$KIT" sync 2>&1; echo ".$?" ) | sed "s#$CR/$1#W#g"; }
-crf() { ( cd "$CR/$1" && ls -R home/.claude && cat home/.claude/settings.json && grep -v '^ver	\|^seen	' conf/state.tsv ) 2>&1 | sed "s#$CR/$1#W#g"; }
-x=$(cr f "$CR/fake/kit-rs"); y=$(gold cr b off); yf=$(gold crf b)
-check "kit sync: kit-rs crashing (sync-skills 101, claude-settings killed) or ending 1 (sync-rules) said, bash does that part again: the same files" '[ "$(printf "%s\n" "$x" | grep -v "當掉了\|沒做完\|^half$\|Killed")" = "$y" ] && grep -q "kit-rs 做 sync-skills 時當掉了（結束碼 101）" <<< "$x" && grep -q "kit-rs 做 claude-settings 時當掉了（結束碼 137）" <<< "$x" && grep -q "kit-rs 做 sync-rules 時沒做完（結束碼 1）" <<< "$x" && [ "$(crf f)" = "$yf" ] && grep -q WebFetch "$CR/f/home/.claude/settings.json"'
-
 
 # ---------- kit sync's version record (rs/src/sync_ver.rs), wanted and team_compact (sync.rs), kit init's sources (rs_fetch): the
 # same words, files and state.tsv ver lines as bash's (their times aside: when each file was written) ----------
@@ -1033,19 +999,19 @@ vr() { ( cd "$T" && HOME=$VR/$1/home AGENTKIT_CONFIG=$VR/$1/conf KIT_RS=$2 KIT_R
 vrv() { grep 'ver	\|:ver	' "$VR/$1/conf/state.tsv" | sed "s#$VR/$1#W#g" | LC_ALL=C sort; }
 vrt() { vrv "$1" | awk -F'\t' -v OFS='\t' '{ split($3, a, " "); $3 = a[1] " T " a[3]; print }'; }   # (the time out)
 vrf() { vrt "$1"; ( cd "$VR/$1" && grep -v 'ver	\|^seen	' conf/state.tsv; cat d/CLAUDE.md d/.mcp.json home/.claude/CLAUDE.md ) 2>&1 | sed "s#$VR/$1#W#g"; }
-er=0; x=$(vr r "$RS" sync); y=$(gold vr b off sync); yf=$(gold vrf b); [ "$x" = "$y" ] && [ "$(vrf r)" = "$yf" ] || { er=$((er + 1)); diff <(printf '%s\n' "$y" "$yf") <(printf '%s\n' "$x" "$(vrf r)") | head -40; }
+er=0; x=$(vr r "$RS" sync); y=$(gold vr b "$RS" sync); yf=$(gold vrf b); [ "$x" = "$y" ] && [ "$(vrf r)" = "$yf" ] || { er=$((er + 1)); diff <(printf '%s\n' "$y" "$yf") <(printf '%s\n' "$x" "$(vrf r)") | head -40; }
 grep -q "compact 要是 1 到 99" <<< "$x" && grep -q 'dir:W/d:ver	codex:rule:r2	' <<< "$(vrv r)" && grep -q '^ver	claude:skill:s1	' <<< "$(vrv r)" || { er=$((er + 1)); echo "  first sync: no warning or no ver lines"; }
 vrv r > "$T/vr.r1"; [ $GOLD = read ] || vrv b > "$T/vr.b1"   # (bash's ver lines kept: their times change; how many stayed, gold, below)
 ( cd "$VR/src" && git add -A && git -c user.name=t -c user.email=t@t commit -qm two ); echo r1b > "$VR/src/rules/r1.md"   # (s1 committed, r1 changed: a new id; the rest kept, its time too)
-x=$(vr r "$RS" sync); y=$(gold vr b off sync); yf=$(gold vrf b); [ "$x" = "$y" ] && [ "$(vrf r)" = "$yf" ] || { er=$((er + 1)); diff <(printf '%s\n' "$y" "$yf") <(printf '%s\n' "$x" "$(vrf r)") | head -40; }
+x=$(vr r "$RS" sync); y=$(gold vr b "$RS" sync); yf=$(gold vrf b); [ "$x" = "$y" ] && [ "$(vrf r)" = "$yf" ] || { er=$((er + 1)); diff <(printf '%s\n' "$y" "$yf") <(printf '%s\n' "$x" "$(vrf r)") | head -40; }
 vrn() { LC_ALL=C comm -12 "$T/vr.b1" <(vrv b) | wc -l; }; [ "$(LC_ALL=C comm -12 "$T/vr.r1" <(vrv r) | wc -l)" = "$(gold vrn)" ] && [ "$(LC_ALL=C comm -12 "$T/vr.r1" <(vrv r) | wc -l)" -gt 3 ] || { er=$((er + 1)); echo "  second sync: kept ver lines differ"; }
 for w in $WB; do rm -rf "$VR/$w/i"; mkdir -p "$VR/$w/i/conf" "$VR/$w/i/home"; done
 vi() { ( cd "$T" && HOME=$VR/$1/i/home AGENTKIT_CONFIG=$VR/$1/i/conf KIT_RS=$2 KIT_RS_LOG=$T/vr.fall "$KIT" init "$VR/src" 2>&1; echo ".$?" ) | sed "s#$VR/$1#W#g"; }
 vif() { ( cd "$VR/$1/i" && cat conf/machine.yaml && grep -v 'ver	\|^seen	' conf/state.tsv ) 2>&1 | sed "s#$VR/$1#W#g"; }
-x=$(vi r "$RS"); y=$(gold vi b off); yf=$(gold vif b); [ "$x" = "$y" ] && [ "$(vif r)" = "$yf" ] || { er=$((er + 1)); diff <(printf '%s\n' "$y" "$yf") <(printf '%s\n' "$x" "$(vif r)") | head -20; }
+x=$(vi r "$RS"); y=$(gold vi b "$RS"); yf=$(gold vif b); [ "$x" = "$y" ] && [ "$(vif r)" = "$yf" ] || { er=$((er + 1)); diff <(printf '%s\n' "$y" "$yf") <(printf '%s\n' "$x" "$(vif r)") | head -20; }
 printf 'q\n' > "$VR/src/skills/s1/q\"x.txt"; mkdir -p "$VR/src/skills/s 2"; printf -- '---\nname: s 2\n---\n' > "$VR/src/skills/s 2/SKILL.md"
 ( cd "$VR/src" && git add -A && git -c user.name=t -c user.email=t@t commit -qm three ); echo q2 >> "$VR/src/skills/s1/q\"x.txt"; echo more >> "$VR/src/skills/s 2/SKILL.md"   # (git quotes q"x.txt: no item's; "skills/s 2" split as bash's -- $dp)
-x=$(vr r "$RS" sync); y=$(gold vr b off sync); yf=$(gold vrf b); [ "$x" = "$y" ] && [ "$(vrf r)" = "$yf" ] || { er=$((er + 1)); echo "  a quoted path, a changed item with a blank:"; diff <(printf '%s\n' "$y" "$yf") <(printf '%s\n' "$x" "$(vrf r)") | head -40; }
+x=$(vr r "$RS" sync); y=$(gold vr b "$RS" sync); yf=$(gold vrf b); [ "$x" = "$y" ] && [ "$(vrf r)" = "$yf" ] || { er=$((er + 1)); echo "  a quoted path, a changed item with a blank:"; diff <(printf '%s\n' "$y" "$yf") <(printf '%s\n' "$x" "$(vrf r)") | head -40; }
 [ -z "${KIT_RS_LOG:-}" ] || cat "$T/vr.fall" >> "$KIT_RS_LOG"
 check "kit sync: state.tsv's ver lines by kit-rs (a committed and a changed skill, rules, MCP, a folder's own, Codex, omp; a path git quotes, a changed item's path with a blank), wanted, the team's compact (its warning), kit init's sources: bash's" '[ $er = 0 ] && ! grep -q "^sync-odd" "$T/vr.fall"'
 
@@ -1076,29 +1042,29 @@ for step in 1 2 3 4 5 6; do
         3) for w in $WB; do printf 'rule:r2\n' > "$DR/$w/d1/.agentkit"; done;;
         4) for w in $WB; do rm -f "$DR/$w/d1/.agentkit"; done;;
         5) for w in $WB; do printf 'rule:r2\nskill:-x\n' > "$DR/$w/d1/.agentkit"; printf '%s\n%s\n' "$DR/$w/d1" "$DR/$w/d2" > "$DR/$w/conf/dirs"; done;;   # (a name starting with -: kit-rs's, grep -- both ways)
-        6) for w in $WB; do printf 'rule:r2\nskill:g*zz\n' > "$DR/$w/d1/.agentkit"; done;; esac   # (a name bash's for would glob: bash's, all of kit sync, [sync-odd])
-    x=$(dr r "$RS" | sed 's/kit-mcp-[0-9a-f]*/kit-mcp-X/g'); y=$(gold dr b off | sed 's/kit-mcp-[0-9a-f]*/kit-mcp-X/g'); yf=$(gold drf b); all="$all$x"
+        6) for w in $WB; do printf 'rule:r2\nskill:g*zz\n' > "$DR/$w/d1/.agentkit"; done;; esac   # (a wildcard in a name: taken as it is, no such skill: said)
+    x=$(dr r "$RS" | sed 's/kit-mcp-[0-9a-f]*/kit-mcp-X/g'); y=$(gold dr b "$RS" | sed 's/kit-mcp-[0-9a-f]*/kit-mcp-X/g'); yf=$(gold drf b); all="$all$x"
     [ "$x" = "$y" ] && [ "$(drf r)" = "$yf" ] || { er=$((er + 1)); printf '  kit sync folders step %s:\n' $step; diff <(printf '%s\n' "$y" "$yf") <(printf '%s\n' "$x" "$(drf r)") | head -40; }
     [ $step != 1 ] || grep -q 'mcp__plugin_kit-mcp-' "$DR/r/d1/.claude/settings.local.json" || { er=$((er + 1)); echo "  step 1: no deny rule for the folder's MCP plugin"; }
 done
-grep -q "沒做完\|當掉了" <<< "$all" && { er=$((er + 1)); echo "  kit-rs said 4 or crashed"; }
-check "kit sync: folders with their own by kit-rs (sync-dir), the same as bash's (kit's MCP plugin and the team's denies there, Claude too old: allowed and trusted, taken out, the folder gone, a placed agent made plain, a name starting with -; one bash would glob: given back to bash, all of kit sync)" '[ $er = 0 ] && ! grep -v "^sync-odd	" "$T/dr.fall" | grep -q "^sync-" && [ "$(grep -c "^sync-odd	sync$" "$T/dr.fall")" = 1 ] && ( for w in "不再是 agent ag" "→ claude（kit 的外掛 kit-mcp-" "Claude 信任這個資料夾了" "plugin p1 → claude"; do grep -qF "$w" <<< "$all" || exit 1; done )'
-# kit-rs killed after its N-th file in a folder: bash does the folder again; its deny rules never less than bash's, the file JSON.
-# (Killed after .mcp.json was written but before state.tsv says the server is kit's: bash and kit-rs take it as yours from then
+grep -q "沒做完\|當掉了" <<< "$all" && { er=$((er + 1)); echo "  a part crashed"; }
+check "kit sync: folders with their own by kit-rs (sync-dir), the same as bash's (kit's MCP plugin and the team's denies there, Claude too old: allowed and trusted, taken out, the folder gone, a placed agent made plain, a name starting with -, one with a wildcard)" '[ $er = 0 ] && ! grep -q "^sync-" "$T/dr.fall" && ( for w in "不再是 agent ag" "→ claude（kit 的外掛 kit-mcp-" "Claude 信任這個資料夾了" "plugin p1 → claude"; do grep -qF "$w" <<< "$all" || exit 1; done )'
+# kit-rs killed after its N-th file in a folder: the file JSON, then after the next kit sync its deny rules never less than bash's.
+# (Killed after .mcp.json was written but before state.tsv says the server is kit's: kit takes it as yours from then
 # on, kit's plugin for the folder not installed: then only that plugin's forms of the rules may be missing, never wider.)
 drk() { [ -z "$(grep "^dir:$DR/r/d1:mcp.claude	" "$DR/r/conf/state.tsv")" ] && [ -z "$(LC_ALL=C comm -23 "$T/drb" <(drl r) | grep -v '^"mcp__plugin_kit-mcp-X_')" ]; }
 drl() { "$RS" json-awk leaves "$DR/$1/d1/.claude/settings.local.json" 2>/dev/null | grep '^permissions	deny	' | cut -f4 | sed 's/kit-mcp-[0-9a-f]*/kit-mcp-X/' | LC_ALL=C sort; }
-drw b; gold dr b off > /dev/null; gold drl b > "$T/drb"; er=0; nn=0   # (bash's deny rules there: gold)
+drw b; gold dr b "$RS" > /dev/null; gold drl b > "$T/drb"; er=0; nn=0   # (bash's deny rules there: gold)
 for n in 1 2 3 4 5 6 8; do
-    drw r; x=$(KIT_TEST=1 KIT_RS_TEST_PANIC_AFTER=$n dr r "$RS"); grep -q "當掉了" <<< "$x" && nn=$((nn + 1))
-    f="$DR/r/d1/.claude/settings.local.json"; { [ ! -e "$f" ] || "$RS" json-awk leaves "$f" > /dev/null; } && { [ -z "$(LC_ALL=C comm -23 "$T/drb" <(drl r))" ] || drk; } || { er=$((er + 1)); echo "  N=$n: deny rules less than bash's, or not JSON"; diff "$T/drb" <(drl r); }
+    drw r; x=$(KIT_TEST=1 KIT_RS_TEST_PANIC_AFTER=$n dr r "$RS"); grep -q "sync-dir 這一步當掉了" <<< "$x" && nn=$((nn + 1))
+    f="$DR/r/d1/.claude/settings.local.json"; { [ ! -e "$f" ] || "$RS" json-awk leaves "$f" > /dev/null; } || { er=$((er + 1)); echo "  N=$n: not JSON"; }
     dr r "$RS" > /dev/null; [ -z "$(LC_ALL=C comm -23 "$T/drb" <(drl r))" ] || drk || { er=$((er + 1)); echo "  N=$n then a kit sync: deny rules less than bash's"; }
 done
-check "kit sync: kit-rs killed after its N-th file in a folder (N 1 to 8): bash does it again, the folder's deny rules never less than bash's, settings.local.json JSON, then and after the next kit sync" '[ $er = 0 ] && [ $nn -ge 3 ]'
+check "kit sync: kit-rs killed after its N-th file in a folder (N 1 to 8): said, settings.local.json JSON; after the next kit sync the folder's deny rules never less than bash's" '[ $er = 0 ] && [ $nn -ge 3 ]'
 [ -z "${KIT_RS_LOG:-}" ] || cat "$T/dr.fall" >> "$KIT_RS_LOG"
 
 # ---------- kit sync itself (rs/src/sync_run.rs): its words (usage, --only, not set up, --json, --no-tell), --dry-run's copy and list,
-# --expect, the folders gone from the list; a source fetched that bash would read its own way: bash does the rest (exit 4) ----------
+# --expect, the folders gone from the list; a source fetched with a rule named with a wildcard ----------
 SW="$T/sw"; mkdir -p "$SW/src/rules" "$SW/src/skills/s1" "$SW/inc/rules" "$SW/inc/agents"; : > "$T/sw.fall"; echo r > "$SW/src/rules/r.md"
 printf -- '---\nname: s1\ndescription: d\n---\n' > "$SW/src/skills/s1/SKILL.md"; printf 'name: sw\nrequired:\n  rules: [r]\n  skills: [s1]\n' > "$SW/src/kit.yaml"
 echo g > "$SW/inc/rules/g*zz.md"; printf -- '---\nname: ag\nrules: [g*zz]\n---\nbody\n' > "$SW/inc/agents/ag.md"; printf 'name: inc\n' > "$SW/inc/kit.yaml"
@@ -1108,7 +1074,7 @@ sw() { ( cd "$T" && HOME=$SW/$1/home AGENTKIT_CONFIG=$SW/$1/$2 KIT_RS=$3 KIT_RS_
 swf() { ( cd "$SW/$1" && cat conf/dirs d/.agentkit; ls -R home/.claude d; grep -v 'ver	\|^seen	' conf/state.tsv ) 2>&1 | sed "s#$SW/$1#W#g"; }
 er=0; all=
 while IFS='|' read -r c a; do
-    x=$(sw r "$c" "$RS" $a); y=$(gold sw b "$c" off $a); yf=$(gold swf b); all="$all$x"
+    x=$(sw r "$c" "$RS" $a); y=$(gold sw b "$c" "$RS" $a); yf=$(gold swf b); all="$all$x"
     [ "$x" = "$y" ] && [ "$(swf r)" = "$yf" ] || { er=$((er + 1)); printf '  kit sync %s (%s):\n' "$a" "$c"; diff <(printf '%s\n' "$y" "$yf") <(printf '%s\n' "$x" "$(swf r)") | head -20; }
 done <<'EOF'
 c0|
@@ -1133,11 +1099,28 @@ conf|
 EOF
 x=$( cd "$T" && HOME=$SW/r/home AGENTKIT_CONFIG=$SW/r/conf KIT_RS=$RS "$KIT" sync --dry-run | sed -n 's/.*--expect \([0-9]*\)（.*/\1/p'); y=$(sw r conf "$RS" --expect "$x")
 [ -n "$x" ] && [ "$(tail -n 1 <<< "$y")" = .0 ] || { er=$((er + 1)); echo "  --expect the --dry-run's hash: $y"; }
-c=$(grep -c . "$T/sw.fall")
 for w in $WB; do printf 'agent:ag\n' > "$SW/$w/d/.agentkit"; printf '%s\n' "$SW/$w/d" >> "$SW/$w/conf/dirs"; printf 'name: sw\ninclude: [%s]\nrequired:\n  rules: [r]\n' "$SW/inc" > "$SW/src/kit.yaml"; done
-x=$(sw r conf "$RS"); y=$(gold sw b conf off); yf=$(gold swf b); all="$all$x"
-[ "$x" = "$y" ] && [ "$(swf r)" = "$yf" ] || { er=$((er + 1)); echo "  a source added that bash reads its own way:"; diff <(printf '%s\n' "$y" "$yf") <(printf '%s\n' "$x" "$(swf r)") | head -20; }
-check "kit sync by kit-rs, the same as bash's: usage, --only, not set up, --json, --dry-run (a copy of the sources), --expect, the folders gone from the list; a source fetched bash reads its own way: bash does the rest after it (4), the source added said once" '[ $er = 0 ] && [ "$c" = 0 ] && [ "$(grep -c "^sync-odd	sync$" "$T/sw.fall")" = 1 ] && [ "$(grep -c "加了來源" <<< "$x")" = 1 ] && grep -q "清單的雜湊" <<< "$all" && grep -q "不一樣了" <<< "$all" && grep -q "{\"kit\": " <<< "$all" && ! grep -q "W/gone" "$SW/r/conf/dirs"'
+x=$(sw r conf "$RS"); y=$(gold sw b conf "$RS"); yf=$(gold swf b); all="$all$x"
+[ "$x" = "$y" ] && [ "$(swf r)" = "$yf" ] || { er=$((er + 1)); echo "  a source added, its rule's name with a wildcard:"; diff <(printf '%s\n' "$y" "$yf") <(printf '%s\n' "$x" "$(swf r)") | head -20; }
+check "kit sync by kit-rs, the same as bash's: usage, --only, not set up, --json, --dry-run (a copy of the sources), --expect, the folders gone from the list; a source fetched, its rule named with a wildcard: placed like any other, the source added said once" '[ $er = 0 ] && [ ! -s "$T/sw.fall" ] && [ "$(grep -c "加了來源" <<< "$x")" = 1 ] && grep -q "清單的雜湊" <<< "$all" && grep -q "不一樣了" <<< "$all" && grep -q "{\"kit\": " <<< "$all" && ! grep -q "W/gone" "$SW/r/conf/dirs"'
 [ -z "${KIT_RS_LOG:-}" ] || cat "$T/sw.fall" >> "$KIT_RS_LOG"
+
+# ---------- what kit does not take (tests/rs-todo.txt's [code] lines; push-odd: rs-push.sh): said with its code (--json: an error
+# JSON too), exit 1, nothing written ----------
+OX="$T/ox"; mkdir -p "$OX/conf/tabs/t1" "$OX/src/rules" "$OX/d"; echo r > "$OX/src/rules/r.md"; : > "$T/ox.fall"; printf 'tool\tclaude\npid\t0\n' > "$OX/conf/tabs/t1/tab.tsv"
+ox() { ( cd "$T" && HOME=$OX/home AGENTKIT_CONFIG=$OX/conf KIT_RS=$RS KIT_RS_LOG=$T/ox.fall "$KIT" "$@" 2>"$T/ox.err"; echo ".$?" ); }
+oxc() { # oxc CODE ARGS... : refused with CODE, nothing in OX changed
+    local c=$1 x g; shift; g=$(gtree "$OX"); x=$(ox "$@")
+    [ "${x##*.}" = 1 ] && grep -qF "看不懂這個輸入（$c）" "$T/ox.err" && [ "$(gtree "$OX")" = "$g" ] || { bad="$bad $c"; printf '  %s: %s\n' "$c" "$x"; cat "$T/ox.err"; }
+    case " $* " in *" --json "*) case $x in '{"error": {"code": "'*) ;; *) bad="$bad $c(json)"; echo "  $c: $x";; esac;; esac; }
+bad=""; printf 'sources:\n  - %s\n' "$OX/src" > "$OX/conf/machine.yaml"
+oxc init-odd init "a
+b"; oxc addrm-odd add rule "r
+x" --json; oxc outdated-odd outdated --diff 'a\b' --json
+printf '%s\n' "$OX/d" > "$OX/conf/dirs"; printf 'dir:%s:skill\t\tx\n' "$OX/d" > "$OX/conf/state.tsv"; oxc sync-odd sync --json; rm "$OX/conf/dirs" "$OX/conf/state.tsv"
+printf 'sources:\n  - ""\n' > "$OX/conf/machine.yaml"; oxc tab-odd tab show t1 --json
+x=$(ox sync --json); case $x in '{"error": {"code": "bad_yaml", "message": "machine.yaml 的 sources 有空的一行'*.1) ;; *) bad="$bad empty-source"; echo "  sync: $x";; esac
+check "what kit does not take: said with its code (--json: an error JSON too), exit 1, nothing written${bad:+:$bad}" '[ -z "$bad" ]'
+[ -z "${KIT_RS_LOG:-}" ] || cat "$T/ox.fall" >> "$KIT_RS_LOG"
 
 finish
