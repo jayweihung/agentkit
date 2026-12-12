@@ -70,7 +70,8 @@ list) case $#:${2:-} in 1:|*:--json) h=1;; esac;;
 channel) case ${2:-} in list|show|reply|set|join|leave) h=1;; esac;;
 office) case ${2:-} in mine|patrol|say|report|metrics) h=1;; esac;;
 tab) case ${2:-} in resume) ;; *) h=1;; esac;;
-pending|agents|tools|files|used|outdated|statusline|subagent-hook|handoff-hook|note|context) h=1;;
+pending) case ${2:-} in ""|--json|add|done) h=1;; esac;;   # (answer, undo, notify, sign-message: kit.ps1's, its Pend-Far first)
+agents|tools|files|used|outdated|statusline|subagent-hook|handoff-hook|note|context) h=1;;
 esac;; esac
 case $h in 1)
     r=; if [ -z "${KIT_RS:-}${KIT_RS_CHECK:-}" ]; then if [ -f "$d/kit-rs.exe" ]; then r=$(cat "$d/.rev" 2>/dev/null); fi; fi   # (if, not and-or lists: tests/ps/code.ps1 keeps PowerShell 7 syntax out of this file)

@@ -31,7 +31,7 @@ Check 'kit.cmd and install.ps1: the hand-over lines found' { $i0 -ge 0 -and $i1 
 function Cmd-Hands([string[]]$w) { "$(& cmd.exe /d /c $cmdF @w)".Trim() -ceq 'rs' }
 function Sh-Hands([string[]]$w) { "$(& $gb ($shF -replace '\\', '/') @w)".Trim() -ceq 'h=1' }
 $words = @('task', 'task say', 'task new x', 'task stopcheck', 'task stopcheck --json', 'task stopcheck --json x', 'task stopcheck --hook',
-    'pending', 'pending --json', 'pending add x', 'event', 'event on', 'channel', 'channel list', 'channel show', 'channel reply',
+    'pending', 'pending --json', 'pending add x', 'pending done x', 'pending answer x y', 'pending undo x', 'pending notify', 'pending sign-message x', 'event', 'event on', 'channel', 'channel list', 'channel show', 'channel reply',
     'channel set', 'channel join', 'channel leave', 'channel say', 'channel new', 'office', 'office mine', 'office patrol', 'office say',
     'office report', 'office metrics', 'office open', 'tab', 'tab list', 'tab rm', 'tab resume', 'agents', 'agent x', 'check', 'push', 'push --status',
     'describe x', 'new skill', 'tools', 'files', 'used', 'outdated', 'statusline', 'subagent-hook', 'note', 'context --pid', 'list',
@@ -47,9 +47,9 @@ foreach ($s in $words) {
 if ($bad.Count) { [Console]::WriteLine("  [win-hands] not the same: $($bad -join '; ')") }
 Check "kit.cmd, kit.ps1, tests/lib.ps1$(if ($hasSh) { ', the sh kit' }) hand over the same ($($words.Count) commands)" { $bad.Count -eq 0 }
 Check 'which: task, pending, list --json, sync --hook, channel list, office report, tab rm yes; task stopcheck (but --json alone), add note, list x, sync, Task, office open, and [win-*] in rs-todo (channel say, tab resume, agent, check, push, describe, new) no' {
-    $got['task say'] -and $got['pending add x'] -and $got['list --json'] -and $got['sync --hook'] -and $got['channel list'] -and $got['office report'] -and $got['tab rm'] -and $got['task stopcheck --json'] -and
+    $got['task say'] -and $got['pending add x'] -and $got['pending done x'] -and $got['pending'] -and $got['list --json'] -and $got['sync --hook'] -and $got['channel list'] -and $got['office report'] -and $got['tab rm'] -and $got['task stopcheck --json'] -and
     -not ($got['task stopcheck'] -or $got['task stopcheck --json x'] -or $got['add note'] -or $got['list x'] -or $got['sync'] -or $got['sync --hook x'] -or $got['Task say'] -or $got['office open'] -or $got['task'] -or
-        $got['channel say'] -or $got['tab resume'] -or $got['agent x'] -or $got['check'] -or $got['push'] -or $got['push --status'] -or $got['describe x'] -or $got['new skill'])
+        $got['channel say'] -or $got['tab resume'] -or $got['agent x'] -or $got['check'] -or $got['push'] -or $got['push --status'] -or $got['describe x'] -or $got['new skill'] -or $got['pending answer x y'] -or $got['pending undo x'] -or $got['pending notify'] -or $got['pending sign-message x'])
 }
 Check "handoff-hook: kit.cmd$(if ($hasSh) { ' and the sh kit' }) hand it over, kit.ps1 does its own" { (Cmd-Hands @('handoff-hook')) -and -not [bool](Kit-Hands @('handoff-hook')) -and (-not $hasSh -or (Sh-Hands @('handoff-hook'))) }
 
