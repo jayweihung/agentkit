@@ -99,7 +99,7 @@ mkdir -p "$S0/notes/channels"; { tl "$(t 80)" say dev t7 "問 1" ""; tl "$(t 81)
 { tl "$(t 120)" new dev t7 "事件的卡" herdr; tl "$(t 121)" take dev t7 "" ""; k=0
   for w in "等 ci|ci:feed1234" "等 on|on:ev-1" "等 rebase|ci:dada1111|qa" "等上線|deploy:31" "等 PR|pr:41" "等卡住的 PR|pr:51" "等審|review:5eed5eed" "等 q9|ask:q9" "等 build|on:build-9"; do
       k=$((k + 1)); IFS='|' read -r x y z <<< "$w"; tl "$(t $((121 + k * 2)))" act dev t7 "$x" "|$z"; tl "$(t $((122 + k * 2)))" wait dev t7 "$y" "$k|"; done; } > "$TD/11.tsv"
-mkdir -p "$T/repo2"; ( cd "$T/repo2" && git init -q && for m in "B"$'\n\n'"Task: 4"$'\n'"Action: 2" "A"$'\n\n'"Task: 4"$'\n'"Action: 1"; do GIT_COMMITTER_DATE="@$B0" GIT_AUTHOR_DATE="@$B0" git -c user.name=t -c user.email=t@t commit -q --allow-empty -m "$m"; done )
+mkdir -p "$T/repo2"; ( cd "$T/repo2" && git init -q && for m in "B"$'\n\n'"Task: 4"$'\n'"Action: 2" "A"$'\n\n'"Task: 4"$'\n'"Action: 1"; do GIT_COMMITTER_DATE="@$B0 +0800" GIT_AUTHOR_DATE="@$B0 +0800" git -c user.name=t -c user.email=t@t commit -q --allow-empty -m "$m"; done )
 SA=$(git -C "$T/repo2" rev-parse HEAD); SB=$(git -C "$T/repo2" rev-parse HEAD~1)
 { printf '%s\tci\tdeadbee1deadbee1\tok\t\t\t\n' "$(t 70)"; printf '%s\tci\tcafe1234\tfail\t\t\t\n' "$(t 71)"; printf '%s\tci\tbeef5678\trunning\t\t\t\n' "$(t 72)"; } > "$TD/events.tsv"
 PGD="$HOME/.config/herdr-app/mods/agent-page/.pages/t7"; mkdir -p "$PGD"; echo '<html></html>' > "$PGD/1210-1200-三分頁設計稿.html"
@@ -124,7 +124,7 @@ cm() { printf "$2" > "$T/files/$1"; }
 cm c1 'fix\n\nTask: 1\nCo-Authored-By: a <b@c>\n'; cm c2 'fix\n# Task: 1\n'; cm c3 'Merge branch x\n'; cm c4 'fix\n\nTask: 999\n'
 cm c5 'fix\n\nTask: 2\n'; cm c6 'fix\n\ntask: 1\n'; cm c7 'fix\n\nTask: 1\n\nCo-Authored-By: a <b@c>\n'; cm c8 'fix\n\nTask: #1\nAction: 1, #2\n'
 cm c9 'fix\n\nTask: 1\nAction: 99\n'; cm c10 'fix\n\nTask: 1\nAction: x\n# ------------------------ >8 ------------------------\nTask: 999\n'
-mkdir -p "$T/repo"; ( cd "$T/repo" && git init -q && for m in "沒有卡" "Herdr: rsm/t6" "有卡"$'\n\n'"Task: 3" "別格的"$'\n\n'"Herdr: rsm/t7"; do GIT_COMMITTER_DATE="@$((B0 + 100000))" GIT_AUTHOR_DATE="@$((B0 + 100000))" git -c user.name=t -c user.email=t@t commit -q --allow-empty -m "$m"; done )
+mkdir -p "$T/repo"; ( cd "$T/repo" && git init -q && for m in "沒有卡" "Herdr: rsm/t6" "有卡"$'\n\n'"Task: 3" "別格的"$'\n\n'"Herdr: rsm/t7"; do GIT_COMMITTER_DATE="@$((B0 + 100000)) +0800" GIT_AUTHOR_DATE="@$((B0 + 100000)) +0800" git -c user.name=t -c user.email=t@t commit -q --allow-empty -m "$m"; done )
 
 # ---------- the steps: "ENV;ENV|ARGS" (ARGS split at | too, after the first); NOTAB: no tab at all ----------
 STEPS=(
