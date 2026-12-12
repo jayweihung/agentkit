@@ -116,6 +116,10 @@ fn main() {
         std::process::exit(kit_rs::addrm::init_main(&raw[1..])); // handed over at the top of unix/kit (addrm.rs); 3, 4: bash's
     }
     #[cfg(unix)]
+    if !raw.is_empty() && matches!(raw[0].as_slice(), b"add" | b"rm" | b"remove") {
+        std::process::exit(kit_rs::addrm::add_rm_main(&raw[0], &raw[1..])); // the same (addrm.rs), then tell_after; 3, 4: bash's
+    }
+    #[cfg(unix)]
     if !raw.is_empty() && raw[0] == b"approve" {
         std::process::exit(kit_rs::approve::main(&raw[1..])); // handed over at the top of unix/kit (approve.rs); 3: bash's
     }

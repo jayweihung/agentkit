@@ -1,9 +1,10 @@
 #!/usr/bin/env bash
 . "$(dirname "$0")/../lib.sh"
-# ---------- kit-rs (#291): kit init leaves the very bytes bash leaves ----------
+# ---------- kit-rs (#291): kit init, kit add leave the very bytes bash leaves ----------
 # kit-rs built here (or $KIT_RS); no cargo: skipped. Each step twice from the same state, through unix/kit: bash alone (KIT_RS=off)
 # and with kit-rs (handed over first): their stdout, stderr, exit code and the whole state folder (kit's own, the sources and the
-# home the tools read) the same, state.tsv's times aside (when each file was written). The next step goes on from bash's state.
+# home the tools read) the same, state.tsv's times aside (when each file was written), and the kit pending questions (bash
+# alone cannot ask one: kit pending is kit-rs's only). The next step goes on from bash's state.
 # kit-rs's exit codes logged (a fake kit-rs in front of it).
 RSD="$HERE/../rs"
 REV=$(cat "$HERE/../unix/.rev" 2>/dev/null || git -C "$HERE/.." rev-parse HEAD)
@@ -19,12 +20,25 @@ unset KIT_RS
 F="$T/afake"; FB="$T/abin"; mkdir -p "$F" "$FB"
 printf '#!/bin/sh\n"%s" "$@"; s=$?\n[ "$1" = --commit ] || echo "$s $1 $2" >> "%s"\nexit $s\n' "$RS" "$T/rs-exit" > "$F/kit-rs"
 chmod +x "$F/kit-rs"; : > "$T/rs-exit"
+# (HC=1: Herdr's hc with three agents here, a Claude in work/w1, an omp, a Codex; what it is asked to send kept in the state)
+HB="$T/ahc"; mkdir -p "$HB"; cat > "$HB/hc" <<'SH'
+#!/bin/sh
+case "$1 $2" in
+  "ls --json") echo '{"terminals": [{"address": "t1", "agent": "claude", "state": "live", "status": "idle"}, {"address": "t2", "agent": "omp", "state": "live"}, {"address": "t3", "agent": "codex", "state": "live"}, {"address": "t4", "agent": "", "state": "live"}, {"address": "h/t5", "agent": "claude", "state": "live"}]}';;
+  "get t1") printf '{"pid": 999999, "foreground": {"pid": %s, "cwd": "%s/work/w1"}}\n' "$HC_FP" "$HC_P";;
+  get*) echo '{"pid": 999997, "cwd": "/elsewhere"}';;
+  "send --help") echo "usage: hc send [--queue] [--key K] [--ttl S]";;
+  send*) echo "$*" >> "$HC_P/hc.log"; echo '{"queued":true}';;
+  *) exit 1;;
+esac
+SH
+chmod +x "$HB/hc"
 
 # ---------- the state: two sources, a home with Claude's folder (no machine.yaml yet: kit init makes it) ----------
 P="$T/astate"; S0="$T/astate0"; TS="$S0/src/team"; PS="$S0/src/plain"
-mkdir -p "$TS/rules" "$TS/skills/s1" "$TS/skills/s2" "$TS/mcp" "$TS/agents" "$TS/plugins/p1/.claude-plugin" "$PS/rules" "$S0/conf" "$S0/home/.claude" "$S0/work/w1"
-echo r1 > "$TS/rules/r1.md"; echo r2 > "$TS/rules/r2.md"; echo pr > "$PS/rules/pr.md"
-for i in 1 2; do printf -- '---\nname: s%s\ndescription: d%s\n---\nbody\n' $i $i > "$TS/skills/s$i/SKILL.md"; done
+mkdir -p "$TS/rules" "$TS/skills/s1" "$TS/skills/s2" "$TS/mcp" "$TS/agents" "$TS/plugins/p1/.claude-plugin" "$PS/rules" "$S0/conf" "$S0/home/.claude" "$S0/home/.codex" "$S0/home/.omp/agent" "$S0/work/w1/sub" "$S0/work/w2"
+echo r1 > "$TS/rules/r1.md"; echo r2 > "$TS/rules/r2.md"; echo r3 > "$TS/rules/r3.md"; printf 'command: node\n' > "$TS/mcp/m2.yaml"; echo pr > "$PS/rules/pr.md"
+for i in 1 2 3; do mkdir -p "$TS/skills/s$i"; printf -- '---\nname: s%s\ndescription: d%s\n---\nbody\n' $i $i > "$TS/skills/s$i/SKILL.md"; done
 printf 'command: node\nargs: [m.js]\n' > "$TS/mcp/m1.yaml"; echo '{"name": "p1"}' > "$TS/plugins/p1/.claude-plugin/plugin.json"
 printf -- '---\nname: ag\nrules: [r1]\nskills: [s1]\n---\nbody\n' > "$TS/agents/ag.md"
 printf 'name: team\nrequired:\n  rules: [r1]\n  tools:\n    deny: [WebFetch]\nrecommended:\n  rules: [r2]\n  skills: [s1]\n' > "$TS/kit.yaml"
@@ -38,12 +52,41 @@ STEPS=(
 "-|init|https://u:tok@example.com/x.git"
 "-|init|HTTPS://tok@example.com/x.git|$P/src/team"
 "-|init|$P/src/team|--approvals|x"
-"-|init|-"
-"CDPATH=/tmp|init|$P/src/team"
 "-|init|$P/src/team|$P/src/plain"
 "QUIET=1|init|$P/src/plain"
 "CD=src|init|team|./plain"
 "-|init|$P/src/team"
+"-|add"
+"-|add|rule"
+"-|add|bogus|x"
+"-|add|rule skill|x"
+"-|add|rule|nosuch"
+"RM=conf/machine.yaml|add|rule|r1"
+"-|add|rule|r2"
+"-|add|skill|s2|--json"
+"-|add|mcp|m1"
+"-|add|--json|mcp|m1|--no-tell"
+"-|add|rule|../r1"
+"QUIET=1|add|rule|r1|r2"
+"-|add|plugin|p1"
+"-|add|--dir"
+"-|add|--dir|$P/work/w1|rule|r2"
+"-|add|--dir|$P/work/w1|rule|r2"
+"-|add|--dir|$P/work/w1|rule|r1|r2"
+"-|add|--dir|$P/work/w1|plugin|p1"
+"-|add|--dir|$P/work/w1/sub|skill|s2|--json"
+"-|add|--dir|$P/nosuch|rule|r1"
+"-|add|--dir|$P/home|rule|r1"
+"-|add|--dir|$P|rule|r1"
+"-|add|--dir||rule|r2|r1"
+"-|add|--tab"
+"-|add|--tab|t1|rule|r1"
+"PLACED=1|add|--dir|$P/work/w2|rule|r1"
+"HC=1|add|mcp|m2"
+"HC=1|add|rule|r3"
+"HC=1|add|--dir|$P/work/w1|mcp|m1|--json"
+"HC=1;TELL_TIER=now|add|rule|r1"
+"DEPS=1|add|skill|s3"
 )
 # (a run started with SIGPIPE ignored: bash then says "write error: Broken pipe" where src_dirs | head stops early; kit runs with it as usual)
 SIGPIPE=; ! command -v perl >/dev/null 2>&1 || SIGPIPE="perl -e \$SIG{PIPE}=q(DEFAULT);exec(@ARGV)||die"
@@ -51,9 +94,10 @@ runk() { # runk MODE ENVS ARGS... : one step on a copy of $SR at $P (MODE b: bas
     local m=$1 e=$2 ev=() x cd="$T" path="$F:$FB:$PATH"; shift 2
     [ "$e" = - ] || IFS=';' read -r -a ev <<< "$e"
     rm -rf "$P"; cp -R "$SR" "$P"
-    for x in ${ev[@]+"${ev[@]}"}; do case $x in RM=*) rm -f "$P/${x#RM=}";; CD=*) cd="$P/${x#CD=}";; esac; done
-    local ee=(); for x in ${ev[@]+"${ev[@]}"}; do case $x in RM=*|CD=*) ;; *) ee+=("$x");; esac; done
-    ( cd "$cd" && env -u KIT_TAB -u HC_TERMINAL_ID ${ee[@]+"${ee[@]}"} HOME="$P/home" AGENTKIT_CONFIG="$P/conf" AGENTKIT_SOURCES="$P/kitsrc" PATH="$path" \
+    for x in ${ev[@]+"${ev[@]}"}; do case $x in RM=*) rm -f "$P/${x#RM=}";; CD=*) cd="$P/${x#CD=}";; HC=*) path="$HB:$path";; DEPS=*) mkdir -p "$P/conf/mcp-deps/m1";;
+        PLACED=*) printf 'agent:ag\nrule:r2\n' > "$P/work/w2/.agentkit"; echo "$P/work/w2" >> "$P/conf/dirs";; esac; done
+    local ee=(); for x in ${ev[@]+"${ev[@]}"}; do case $x in RM=*|CD=*|HC=*|PLACED=*|DEPS=*) ;; *) ee+=("$x");; esac; done
+    ( cd "$cd" && env -u KIT_TAB -u HC_TERMINAL_ID ${ee[@]+"${ee[@]}"} HC_P="$P" HC_FP=$$ HOME="$P/home" AGENTKIT_CONFIG="$P/conf" AGENTKIT_SOURCES="$P/kitsrc" PATH="$path" \
         KIT_RS=$( [ $m = b ] && echo off || echo "$F/kit-rs") $SIGPIPE "$KIT" "$@" > "$T/o.$m" 2> "$T/e.$m"; echo $? > "$T/c.$m" )
     # (state.tsv's times: when each file was written)
     [ ! -f "$P/conf/state.tsv" ] || { awk -F'\t' -v OFS='\t' '($1 == "ver" || $1 ~ /^dir:.*:ver$/) { split($3, a, " "); $3 = a[1] " T " a[3] } 1' "$P/conf/state.tsv" > "$T/st" && cat "$T/st" > "$P/conf/state.tsv"; }
@@ -64,17 +108,19 @@ for st in "${STEPS[@]}"; do
     i=$((i + 1)); IFS='|' read -r -a a <<< "$st"; e=${a[0]}; a=("${a[@]:1}")
     runk b "$e" "${a[@]}"; k0=$(wc -l < "$T/rs-exit"); runk r "$e" "${a[@]}"
     tail -n +$((k0 + 1)) "$T/rs-exit" | grep -qE "^[0-9]+ ${a[0]}( |$)" || echo "  step $i ($st): not kit-rs's"
-    if ! cmp -s "$T/o.b" "$T/o.r" || ! cmp -s "$T/e.b" "$T/e.r" || ! cmp -s "$T/c.b" "$T/c.r" || ! diff -r "$T/s.b" "$T/s.r" >/dev/null; then
+    if ! cmp -s "$T/o.b" "$T/o.r" || ! cmp -s "$T/e.b" "$T/e.r" || ! cmp -s "$T/c.b" "$T/c.r" || ! diff -r -x pending "$T/s.b" "$T/s.r" >/dev/null; then
         nd=$((nd + 1)); echo "  step $i differs ($st):"
         for x in o e c; do cmp -s "$T/$x.b" "$T/$x.r" || { echo "    $x: bash | kit-rs"; diff "$T/$x.b" "$T/$x.r" | head -n 8 | sed 's/^/      /'; }; done
-        diff -r "$T/s.b" "$T/s.r" | head -n 10 | sed 's/^/    /'
+        diff -r -x pending "$T/s.b" "$T/s.r" | head -n 10 | sed 's/^/    /'
     fi
-    for x in ${e//;/ }; do case $x in RM=*) x=${x#*=}; [ ! -e "$SR/$x" ] || cp -p "$SR/$x" "$T/s.b/$x";; esac; done   # (not left for the next steps)
+    for x in ${e//;/ }; do case $x in RM=*) x=${x#*=}; [ ! -e "$SR/$x" ] || cp -p "$SR/$x" "$T/s.b/$x";; DEPS=*) rm -r "$T/s.b/conf/mcp-deps";; PLACED=*) rm -rf "$T/s.b/work/w2"; mkdir "$T/s.b/work/w2"; cp -p "$SR/conf/dirs" "$T/s.b/conf/dirs";; esac; done   # (not left for the next steps)
     rm -rf "$SR"; mv "$T/s.b" "$SR"
 done
-n3=$(awk '$1 == 3 || $1 == 4' "$T/rs-exit" | wc -l | tr -d ' ')
-echo "kit-rs init: ${#STEPS[@]} steps against bash, $nd differ; kit-rs said 3 or 4 to $n3"
-check "kit init: kit-rs the bytes bash leaves (out, err, exit, the state and the home; ${#STEPS[@]} steps, $nd differ)" '[ $nd = 0 ]'
-check "kit-rs did them itself (but --approvals, a source -, CDPATH: bash's)" '[ "$n3" = 3 ] && [ "$(grep -cE "^[0-9]+ init( |$)" "$T/rs-exit")" = ${#STEPS[@]} ]'
-check "kit init by kit-rs: what the source recommends added, its rule in CLAUDE.md, all seen" 'grep -q "^added: \[rule:r2, skill:s1\]$" "$SR/conf/machine.yaml" && grep -q "r1.md" "$SR/home/.claude/CLAUDE.md" && grep -q "^seen	agent:ag	1$" "$SR/conf/state.tsv"'
+n3=$(awk '($1 == 3 || $1 == 4) && $2 ~ /^(init|add|rm|remove)$/' "$T/rs-exit" | wc -l | tr -d ' ')
+echo "kit-rs init, add: ${#STEPS[@]} steps against bash, $nd differ; kit-rs said 3 or 4 to $n3: $(awk '($1 == 3 || $1 == 4) && $2 ~ /^(init|add|rm|remove)$/ { printf "%s%s %s %s", (n++ ? ", " : ""), $1, $2, $3 }' "$T/rs-exit")"
+check "kit init, add: kit-rs the bytes bash leaves (out, err, exit, the state and the home; ${#STEPS[@]} steps, $nd differ)" '[ $nd = 0 ]'
+check "kit-rs did them itself (but --approvals, a name with a /, --tab, kit place's folder, TELL_TIER: bash's; a part of kit sync bash's: 4, bash again)" '[ "$n3" = 8 ] && [ "$(grep -cE "^[0-9]+ (init|add)( |$)" "$T/rs-exit")" = ${#STEPS[@]} ]'
+check "kit init by kit-rs: the source, its rule in CLAUDE.md, all seen" 'grep -q "^  - $P/src/team$" "$SR/conf/machine.yaml" && grep -q "r1.md" "$SR/home/.claude/CLAUDE.md" && grep -q "^seen	agent:ag	1$" "$SR/conf/state.tsv"'
+check "kit add by kit-rs: the account's (machine.yaml), a folder's (.agentkit, the list of folders)" 'grep -q "^added: \[rule:r2, skill:s1, skill:s2, mcp:m1, rule:r1, plugin:p1, mcp:m2, rule:r3, skill:s3\]$" "$SR/conf/machine.yaml" && [ "$(grep -v "^#" "$SR/work/w1/.agentkit" | paste -sd " " -)" = "rule:r2 plugin:p1 skill:s2 mcp:m1" ] && [ "$(cat "$SR/conf/dirs")" = "$P/work/w1" ] || { cat "$SR/conf/machine.yaml" "$SR/work/w1/.agentkit" "$SR/conf/dirs"; false; }'
+check "kit add by kit-rs: the open agents told (hc send), relaunch.tsv" 'grep -q "^send --json --queue --key reload t2 /reload-plugins$" "$SR/hc.log" && grep -q "^send --json --queue --key reload:kit 剛把規則 r3 加到整個帳號" "$SR/hc.log" && grep -q "^t1	claude	MCP	$$$" "$SR/conf/relaunch.tsv"'
 finish

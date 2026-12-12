@@ -814,17 +814,9 @@ fn find_dirs3(d: &Path, lvl: usize, out: &mut Vec<PathBuf>) {
     }
 }
 
-/// kit agents --open --json : the agents, as open_json prints them
-pub fn open_json(ver: &[u8]) -> B {
-    let k = crate::Kit::from_env();
-    let shh = sh::Sh::new(k.conf.clone());
-    let now_s = shh.now();
-    let now = now_s * 1000;
-    let home = env("HOME");
-    let dir_or = |v: &str, d: B| { let x = env(v); if x.is_empty() { d } else { x } };
-    let omp = bp(&dir_or("PI_CODING_AGENT_DIR", cat(&[&home, b"/.omp/agent"])));
-    let cx = bp(&dir_or("CODEX_HOME", cat(&[&home, b"/.codex"])));
-    // hc_terms: live terminals here that run an agent, then hc_get of each
+/// hc_terms, then hc_get of each: this machine's live terminals that run an agent (address, kit's tool, its status, pid, its
+/// program's pid, folder, status state, status_ms, msg); no hc: none
+pub(crate) fn hc_terms(shh: &sh::Sh) -> Vec<[B; 9]> {
     let mut terms: Vec<[B; 9]> = Vec::new();
     if shh.hc_path().is_some() {
         let (_, o, _) = shh.hc(&[b"ls", b"--json"]);
@@ -861,6 +853,20 @@ pub fn open_json(ver: &[u8]) -> B {
             terms.push([r[0].clone(), tool.to_vec(), r[3].clone(), p, fp, if fc.is_empty() { c } else { fc }, st, ms, m]);
         }
     }
+    terms
+}
+
+/// kit agents --open --json : the agents, as open_json prints them
+pub fn open_json(ver: &[u8]) -> B {
+    let k = crate::Kit::from_env();
+    let shh = sh::Sh::new(k.conf.clone());
+    let now_s = shh.now();
+    let now = now_s * 1000;
+    let home = env("HOME");
+    let dir_or = |v: &str, d: B| { let x = env(v); if x.is_empty() { d } else { x } };
+    let omp = bp(&dir_or("PI_CODING_AGENT_DIR", cat(&[&home, b"/.omp/agent"])));
+    let cx = bp(&dir_or("CODEX_HOME", cat(&[&home, b"/.codex"])));
+    let terms = hc_terms(&shh);
     // each kit pending's terminal: the one whose process (or its program's) is the agent's or above it, one in its folder first
     let mut pend: Vec<(B, i64, B)> = Vec::new();
     for it in crate::pending::read_all(&k.conf.join("notes/pending")) {
