@@ -2440,7 +2440,7 @@ W/conf/notes
   skill s1 → W/d1/.claude/skills
   mcp a → W/d1/.mcp.json
 kit: MCP a 要用環境變數 DR_TOKEN_UNSET，這台電腦還沒設定：設定好再重開 agent（只提醒這一次）
-  mcp a → claude（kit 的外掛 kit-mcp-6ffda37a：開著的 Claude 打 /reload-plugins 就生效）
+  mcp a → claude（kit 的外掛 kit-mcp-e066723a：開著的 Claude 打 /reload-plugins 就生效）
   W/d1：Claude 信任這個資料夾了（kit 放的 MCP 開 Claude 就用，不會再問）
   plugin p1 → W/conf/plugins
   plugin p1 → claude（只有 W/d1）
@@ -2486,7 +2486,7 @@ kit: skill g*zz not found in any source
   skill s1 → W/d1/.claude/skills
   mcp a → W/d1/.mcp.json
 kit: MCP a 要用環境變數 DR_TOKEN_UNSET，這台電腦還沒設定：設定好再重開 agent（只提醒這一次）
-  mcp a → claude（kit 的外掛 kit-mcp-6ffda37a：開著的 Claude 打 /reload-plugins 就生效）
+  mcp a → claude（kit 的外掛 kit-mcp-e066723a：開著的 Claude 打 /reload-plugins 就生效）
   W/d1：Claude 信任這個資料夾了（kit 放的 MCP 開 Claude 就用，不會再問）
   plugin p1 → W/conf/plugins
   plugin p1 → claude（只有 W/d1）
@@ -6846,6 +6846,70 @@ json.awk: expected , or ]
 #ops（還沒設定）　負責：boss　任務：doing 3、review 1、done 1
 .
 
+@@gold lf.1 207
+{
+  "kit": "@VER@",
+  "summary": {"user": null, "agent": null, "used": {"rule": 0, "skill": 0, "mcp": 0}, "new": {"rule": 1, "skill": 0, "mcp": 0}},
+  "items": [
+    {"kind": "rule", "name": "dup"}
+  ]
+}
+.0
+
+@@gold lf.2 80
+{
+  "kit": "@VER@",
+  "items": [
+    {"status": "unused", "new": true}
+  ]
+}
+.0
+
+@@gold lf.3 176
+{
+  "kit": "@VER@",
+  "sources": [
+    {"name": "ck2", "source": "@T@/ck2", "dir": "@T@/ck2", "push": "pr", "changed": [], "dirty_since": null}
+  ],
+  "tools": ["claude"]
+}
+.0
+
+@@gold lf.4 153
+{
+  "kit": "@VER@",
+  "summary": {"user": null, "agent": null, "used": {"rule": 0, "skill": 0, "mcp": 0}, "new": {"rule": 1, "skill": 0, "mcp": 0}}
+}
+.0
+
+@@gold lf.5 393
+{
+  "kit": "@VER@",
+  "items": [
+    {"kind": "rule", "name": "dup", "status": "unused", "new": true, "changed": false, "source": "ck2", "description": "", "path": "@T@/ck2/rules/dup.md", "version": {"id": "975fbec8", "date": null, "n": null, "commit": null, "message": null, "dirty": false}, "upstream": null, "installed": {"claude": null, "codex": null, "omp": null}, "held": null}
+  ]
+}
+.0
+
+@@gold lf.6 98
+{
+  "kit": "@VER@",
+  "claude_mcp": "config",
+  "blocked": [
+  ],
+  "kit_version_wanted": ""
+}
+.0
+
+@@gold lf.7 79
+{
+  "kit": "@VER@",
+  "items": [
+    {"path": "@T@/ck2/rules/dup.md"}
+  ]
+}
+.0
+
 @@gold lj.1 971
 {
   "kit": "@VER@",
@@ -7608,7 +7672,7 @@ claude_mcp	account	plugin
 == conf/plugins/kit-mcp/.mcp.json
 {"mcpServers":{"a":{"command":"node","args":["a.js"],"env":{"T":"${QX_TOKEN_UNSET}"}},"pk":{"command":"node","args":["W/conf/mcp-deps/pk/node_modules/@x/pk/cli.js"]}}}
 == conf/plugins/kit-mcp/.claude-plugin/plugin.json
-{"name":"kit-mcp","version":"748300970","description":"kit: MCP servers for Claude"}
+{"name":"kit-mcp","version":"991588620","description":"kit: MCP servers for Claude"}
 == conf/plugins/.claude-plugin/marketplace.json
 {"name":"kit","owner":{"name":"kit"},"plugins":[{"name":"kit-mcp","source":"./kit-mcp"}]}
 == home/tools.log
@@ -7652,7 +7716,7 @@ claude_mcp	account	plugin
 == conf/plugins/kit-mcp/.mcp.json
 {"mcpServers":{"a":{"command":"node","args":["a.js"],"env":{"T":"${QX_TOKEN_UNSET}"}},"pk":{"command":"node","args":["W/conf/mcp-deps/pk/node_modules/@x/pk/cli.js"]}}}
 == conf/plugins/kit-mcp/.claude-plugin/plugin.json
-{"name":"kit-mcp","version":"748300970","description":"kit: MCP servers for Claude"}
+{"name":"kit-mcp","version":"991588620","description":"kit: MCP servers for Claude"}
 == conf/plugins/.claude-plugin/marketplace.json
 {"name":"kit","owner":{"name":"kit"},"plugins":[{"name":"kit-mcp","source":"./kit-mcp"}]}
 == home/tools.log
@@ -8076,7 +8140,7 @@ kit: 這台不能驗（沒有 herdr-sign，也沒有 openssl）
 .1
 
 @@gold rr.60 393
-@KIT@/tests/../unix/kit: line 4010: 1796705000 - 01796700001: value too great for base (error token is "01796700001")
+@KIT@/tests/../unix/kit: line 4011: 1796705000 - 01796700001: value too great for base (error token is "01796700001")
 簽章不對：s8（20795 天前，mac1）八進位 → 好
 沒有簽章：s9（剛剛，mac1）太長 → 好
 簽章不對：s10（20795 天前，mac1）零 → 好
