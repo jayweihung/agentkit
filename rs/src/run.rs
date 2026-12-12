@@ -783,7 +783,11 @@ fn open_temp(k: &crate::Kit, tool: &str, name: &[u8], rest: &[B]) -> i32 {
             _ => return back_ck(&ck),
         }
     };
-    let Some(tp) = tool_path(tool) else { return no_tool(tool) };
+    // (Windows: a dry run needs no tool there, as kit.ps1's, which looks for it only to start it)
+    let tp = tool_path(tool);
+    if tp.is_none() && !(cfg!(windows) && !env("KIT_DRY_RUN").is_empty()) {
+        return no_tool(tool);
+    }
     if sync(conf).is_err() {
         return back();
     }
@@ -899,6 +903,7 @@ fn open_temp(k: &crate::Kit, tool: &str, name: &[u8], rest: &[B]) -> i32 {
         return 0;
     }
     let mk = if name.is_empty() { None } else { marker(conf, name) };
+    let Some(tp) = tp else { return no_tool(tool) };
     let mut c = tool_cmd(&tp, &args);
     c.env("_", &tp); // (bash sets it for a command it runs; not for exec)
     if tool == "codex" {
@@ -950,7 +955,11 @@ fn no_tool(tool: &str) -> i32 {
 /// kit open TOOL --tab ID : the tab's own (made from its agent the first time), then the tool in this process
 fn open_tab(k: &crate::Kit, tool: &str, agent: &[u8], id: &[u8], rest: &[B]) -> i32 {
     let conf = &k.conf;
-    let Some(tp) = tool_path(tool) else { return no_tool(tool) };
+    // (Windows: a dry run needs no tool there, as kit.ps1's, which looks for it only to start it)
+    let tp = tool_path(tool);
+    if tp.is_none() && !(cfg!(windows) && !env("KIT_DRY_RUN").is_empty()) {
+        return no_tool(tool);
+    }
     if sync(conf).is_err() {
         return back();
     }
@@ -1112,6 +1121,7 @@ fn open_tab(k: &crate::Kit, tool: &str, agent: &[u8], id: &[u8], rest: &[B]) -> 
     }
     let ag = sh.tab_get(id, b"agent");
     let mk = if ag.is_empty() { None } else { marker(conf, &ag) };
+    let Some(tp) = tp else { return no_tool(tool) };
     let mut c = tool_cmd(&tp, &args);
     c.env("KIT_TAB", os(id));
     if tool == "codex" {

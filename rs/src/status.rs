@@ -159,6 +159,11 @@ pub(crate) fn src_dir(src: &[u8]) -> PathBuf {
 /// KIT_LIB: unix/kit's folder (KIT_RS_LIB, else KIT_RS_SH's); Windows: kit.ps1's $KitLib, the folder of the kit.ps1 that
 /// handed this over (KIT_RS_PS1), else kit-rs.exe's own (lib\ of an installed kit)
 pub(crate) fn kit_lib() -> PathBuf {
+    // (Windows: KIT_RS_LIB first too, when it is given: kit.cmd and kit.ps1 never set it, a test does)
+    #[cfg(windows)]
+    if let Some(d) = std::env::var_os("KIT_RS_LIB").filter(|v| !v.is_empty()) {
+        return PathBuf::from(d);
+    }
     #[cfg(windows)]
     if let Some(d) = std::env::var_os("KIT_RS_PS1").filter(|v| !v.is_empty()).map(PathBuf::from).or_else(|| std::env::current_exe().ok()).and_then(|f| f.parent().map(|p| p.to_path_buf())) {
         return d;

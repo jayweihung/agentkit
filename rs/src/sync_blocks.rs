@@ -449,7 +449,8 @@ fn block_dirs(p: &Paths, conf: &[u8]) -> Vec<B> {
     if !hd.is_empty() {
         let o = Command::new("git").arg("-C").arg(bp(&hd)).args(["rev-parse", "--show-toplevel"]).stdin(Stdio::null()).stderr(Stdio::null()).output();
         match o {
-            Ok(o) if o.status.success() => v.extend(crate::sh::lines(&o.stdout).map(|x| x.to_vec())),
+            // (Windows: git says C:/x; kit.ps1's Full-Path makes it C:\x, as the folder is named everywhere else)
+            Ok(o) if o.status.success() => v.extend(crate::sh::lines(&o.stdout).map(|x| if cfg!(windows) { x.strip_suffix(b"\r").unwrap_or(x).iter().map(|&c| if c == b'/' { b'\\' } else { c }).collect() } else { x.to_vec() })),
             _ => v.push(hd),
         }
     }
@@ -791,7 +792,7 @@ impl W<'_> {
     }
     /// block_was TOOL KIND NAME TARGET
     fn was(&mut self, t: &[u8], k: &[u8], n: &[u8], g: &[u8]) -> B {
-        let base = g.rsplit(|&c| c == b'/').next().unwrap_or(g);
+        let base = g.rsplit(|&c| c == b'/' || (cfg!(windows) && c == b'\\')).next().unwrap_or(g);
         let v: B = match (t, k) {
             (b"claude", b"skill") => jget(g, &Self::ks(&[b"skillOverrides", n]), KS),
             (b"claude", b"mcp") if base == b"settings.json" => {
@@ -850,7 +851,7 @@ impl W<'_> {
     }
     /// block_do TOOL KIND NAME TARGET NEW : false when it could not
     fn bdo(&mut self, t: &[u8], k: &[u8], n: &[u8], g: &[u8], new: bool) -> R<bool> {
-        let base = g.rsplit(|&c| c == b'/').next().unwrap_or(g);
+        let base = g.rsplit(|&c| c == b'/' || (cfg!(windows) && c == b'\\')).next().unwrap_or(g); // (Windows: ~\.claude\settings.json)
         match (t, k) {
             (b"claude", b"skill") => {
                 if jget(g, &Self::ks(&[b"skillOverrides", n]), KS) != b"\"off\"" {
@@ -923,7 +924,7 @@ impl W<'_> {
         if g != b"omp" && !is_file(g) {
             return Ok(true);
         }
-        let base = g.rsplit(|&c| c == b'/').next().unwrap_or(g);
+        let base = g.rsplit(|&c| c == b'/' || (cfg!(windows) && c == b'\\')).next().unwrap_or(g);
         match (t, k) {
             (b"claude", b"skill") | (b"claude", b"plugin") => {
                 let (top, off): (&[u8], &[u8]) = if k == b"skill" { (b"skillOverrides", b"\"off\"") } else { (b"enabledPlugins", b"false") };

@@ -458,7 +458,8 @@ fn codex_trust(ck: &mut Ck, st: &State, p: &Paths, r: &[u8], n: &[u8], said_: &[
         chmod_gw(&copy); // (Codex's copy, its hooks run from: no one else's to write)
     }
     let id = cat(&[b"codex-hooks-", n]);
-    let same = || quiet(Command::new("diff").args(["-rq", "-x", "__pycache__", "-x", "*.py[co]"]).arg(os(&cat(&[r, b"/", n]))).arg(os(&copy)));
+    // (Windows has no diff: kit.ps1's Dir-Hash of both, which leaves the same caches out)
+    let same = || if cfg!(windows) { let h = |x: &[u8]| crate::sync_skills::ps_dir_hash(&bp(x)); matches!((h(&crate::sh::join(r, n)), h(&copy)), (Some(a), Some(b)) if a == b) } else { quiet(Command::new("diff").args(["-rq", "-x", "__pycache__", "-x", "*.py[co]"]).arg(os(&cat(&[r, b"/", n]))).arg(os(&copy))) };
     if !signed(ck, st, n) || copy.is_empty() || !same() {
         crate::sync_hooks::pending_ask(&id, &cat(&["要你同意：外掛 ".as_bytes(), n, " 的 hook 在 Codex 打 /hooks 信任一次（這個版本沒有簽章，kit 不自己信任）".as_bytes()]));
         return;
