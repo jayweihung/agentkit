@@ -45,9 +45,9 @@ Kit sync
 Check 'signed: an unapproved new commit is not used' { "$(& git -C "$RH/agentkit/srcA" rev-parse HEAD)".Trim() -eq $v1 -and (ReadT "$RH/agentkit/srcA/rules/ar.md").Contains('v1') }
 Kit add skill nothing
 $mf = "$RH/.config/agentkit/machine.yaml"; $mok = ReadT $mf; $er = @()
-foreach ($x in '', ' [oops') {   # an approvals line written wrong: kit add (rm: the same check) does not write machine.yaml without it, kit sync stops
+foreach ($x in '', ' [oops') {   # an approvals line written wrong: kit add (rm: the same check) does not write machine.yaml without it, kit sync stops (a list never closed: its yaml error, said first)
     $mbad = $mok -replace '(?m)^approvals: [^\r\n]*', "approvals:$x"; W $mf $mbad
-    foreach ($a in @('add', 'rule', 'ar'), @('sync')) { Kit @a; if ($rc -ne 1 -or -not $out.Contains('approvals 讀不出值') -or (ReadT $mf) -cne $mbad) { $er += "$a ($x): $rc $out" } }
+    foreach ($a in @('add', 'rule', 'ar'), @('sync')) { Kit @a; if ($rc -ne 1 -or $out -notmatch 'approvals 讀不出值|machine\.yaml:\d+: ' -or (ReadT $mf) -cne $mbad) { $er += "$a ($x): $rc $out" } }
 }
 W $mf $mok; $er | ForEach-Object { [Console]::WriteLine("  $_") }
 Check 'signed: an approvals line written wrong: kit add and sync stop, machine.yaml as it was' { $er.Count -eq 0 }
