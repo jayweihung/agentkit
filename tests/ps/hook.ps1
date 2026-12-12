@@ -52,11 +52,13 @@ function Untoml([string]$v) { [regex]::Replace($v.Replace('\"', '"').Trim('"'), 
 $env:KIT_DRY_RUN = '1'; Kit run gerrit --tool codex exec; Remove-Item env:KIT_DRY_RUN
 $lines = $out -split "`n" | ForEach-Object { $_.TrimEnd("`r") }
 $tmp = Lines-After 'tmp='
-$dev = Lines-After 'developer_instructions='; $srv = Lines-After 'mcp_servers.gerrit='
-Check 'codex run: one safe argument (no space or bare quote)' { $dev -and -not ($dev -match '\s') -and -not ($dev.Replace('\"', '') -match '"') -and -not ($srv -match '\s') }
+# (each argument as Codex gets it: kit-rs.exe starts codex itself and the C runtime's quoting is Rust's; kit.ps1, which wrote
+# the outer quotes as \" for Windows PowerShell's command line, does not run kit run on Windows any more)
+$dev = "$(Lines-After 'developer_instructions=')".Replace('\"', '"'); $srv = "$(Lines-After 'mcp_servers.gerrit=')".Replace('\"', '"')
+Check 'codex run: one safe argument (no space or bare quote)' { $dev -cmatch '^"[^"\s]+"$' -and $srv -and -not ($srv -match '\s') }
 Check 'codex run: instructions decode to the prompt' { (Untoml $dev) -eq (ReadT (Join-Path $tmp 'prompt.md')) }
 Check 'codex run: instructions list skill path' { (Untoml $dev).Contains((Join-Path (Join-Path (Join-Path $tmp 'skills') 'gerrit-review') 'SKILL.md')) }
-Check 'codex run: deny -> disabled_tools, env kept' { $srv.Contains('default_tools_approval_mode=\"approve\"') -and $srv.Contains('disabled_tools=[\"submit_change\"]') -and (Untoml $srv).Contains('${HOME}/.config/gerrit') }
+Check 'codex run: deny -> disabled_tools, env kept' { $srv.Contains('default_tools_approval_mode="approve"') -and $srv.Contains('disabled_tools=["submit_change"]') -and (Untoml $srv).Contains('${HOME}/.config/gerrit') }
 Check 'codex run: warns tools.only, keeps user args' { $out.Contains('tools.only') -and ($lines -contains 'exec') }
 Remove-Item -Recurse -Force $tmp
 $env:KIT_DRY_RUN = '1'; Kit run gerrit --tool omp; Remove-Item env:KIT_DRY_RUN
