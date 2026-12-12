@@ -1,0 +1,800 @@
+//! kit task, continued from task3 (tests/sh/task4.sh): split work (分工 meetings), --proof, goal cards and their patrol, pending
+//! --default and its prefixes, each action's now, --wait deploy:N, handoff-hook's hc lines, event ci --covers, subagent-hook,
+//! sendcheck, act duplicates, say --kind reply.
+#[path = "../task_env.rs"]
+mod task_env;
+use crate::ctx::{Ctx, Out};
+use std::path::Path;
+use task_env::*;
+
+/// json.dumps(S, ensure_ascii=False)
+fn json_str(s: &str) -> String {
+    let mut o = String::from("\"");
+    for c in s.chars() {
+        match c {
+            '"' => o.push_str("\\\""),
+            '\\' => o.push_str("\\\\"),
+            '\n' => o.push_str("\\n"),
+            '\t' => o.push_str("\\t"),
+            '\r' => o.push_str("\\r"),
+            c if (c as u32) < 0x20 => o.push_str(&format!("\\u{:04x}", c as u32)),
+            c => o.push(c),
+        }
+    }
+    o + "\""
+}
+/// time.mktime((Y, M, D, h, m, 0, …)): local time, as date reads it
+fn mktime(t: &Ctx, s: &str) -> i64 {
+    let o = t.run("date", &["-d", s, "+%s"]);
+    let o = if o.rc == 0 { o } else { t.run("date", &["-j", "-f", "%Y-%m-%d %H:%M", s, "+%s"]) };
+    o.text().trim().parse().unwrap_or(0)
+}
+/// sq TAB [--json]: kit task stopcheck as TAB with the fake hc, stdout
+fn sq(t: &mut Ctx, tab: &str, json: bool) -> String {
+    t.hc_on();
+    let a: &[&str] = if json { &["task", "stopcheck", "--json"] } else { &["task", "stopcheck"] };
+    let o = at_out(t, tab, a);
+    t.hc_off();
+    o.text().to_string()
+}
+/// HC_TERMINAL_ID=TAB tk ARGS with the fake hc on PATH (2>&1)
+fn at_hc(t: &mut Ctx, tab: &str, a: &[&str]) -> Out {
+    t.hc_on();
+    let o = at(t, tab, a);
+    t.hc_off();
+    o
+}
+/// kit ARGS 2>&1 >/dev/null: stderr alone, its last new lines off
+fn err(t: &Ctx, a: &[&str]) -> (i32, String) {
+    let o = t.kit2(a);
+    (o.rc, o.err.trim_end_matches('\n').to_string())
+}
+fn has_line(s: &str, l: &str) -> bool {
+    s.lines().any(|x| x == l)
+}
+/// the fake hc's log, a line a call
+fn log(t: &Ctx) -> String {
+    t.hc_log().join("\n")
+}
+/// a line with " TAB [#<no blank> #N] TEXT" (END: TEXT at the line's end)
+fn tab_msg(s: &str, tab: &str, n: &str, text: &str, end: bool) -> bool {
+    let pre = format!(" {tab} [#");
+    let post = format!(" #{n}] {text}");
+    s.lines().any(|l| {
+        l.match_indices(&pre).any(|(i, _)| {
+            let r = &l[i + pre.len()..];
+            let k = r.find(' ').unwrap_or(r.len());
+            r[k..].starts_with(&post) && (!end || r[k..].len() == post.len())
+        })
+    })
+}
+/// the lines of a file whose column 2 is KIND, counted
+fn n_kind(p: &Path, kind: &str) -> usize {
+    kind_lines(p, kind).len()
+}
+fn append(p: &Path, b: &[u8]) {
+    use std::io::Write;
+    std::fs::OpenOptions::new().append(true).create(true).open(p).unwrap().write_all(b).unwrap();
+}
+/// does it hold A, then B, … in that order
+fn in_order(s: &str, parts: &[&str]) -> bool {
+    let mut r = s;
+    parts.iter().all(|p| match r.find(p) {
+        Some(i) => {
+            r = &r[i + p.len()..];
+            true
+        }
+        None => false,
+    })
+}
+
+pub fn run(t: &mut Ctx) {
+    if t.win() {
+        return t.skip("Linux/Mac only (tests/sh/task4.sh)");
+    }
+    let x = task_setup(t);
+    let td = x.td.clone();
+    t.w(&x.conf.join("tabs/t3/tab.tsv"), "agent\tboss\n"); // (the supervisor's tab)
+
+    // ---------- split work: kit task take (or new) in a channel with other members asks them who does what (a meeting 分工), the channel told; the taker's stopcheck until it closes, the others' until they answer; no one in ten minutes: closed; office report: yesterday's answered / all (kit 0.32.1, api 1.51) ----------
+    for n in ["60", "61", "62"] {
+        t.w(&x.conf.join(format!("tabs/t{n}/tab.tsv")), format!("agent\tdev{n}\n"));
+    }
+    let oc = x.conf.join("office.conf");
+    append(&oc, b"channel.split.agents=dev60,dev61,dev62\nchannel.solo.agents=dev60\n");
+    let split = x.conf.join("notes/channels/split.tsv");
+    let f = new_id(t, &["分工卡", "--channel", "split"]);
+    x.log_clear();
+    let o1 = at_hc(t, "t60", &["task", "take", &f]);
+    at_hc(t, "t60", &["task", "take", &f]);
+    let (q0, q1, q2) = (sq(t, "t60", true), sq(t, "t61", false), sq(t, "t62", true));
+    let lg = log(t);
+    let meet: Vec<String> = kind_lines(&x.card(&f), "meet").iter().map(|l| cut(l, &[4, 5, 6])).collect();
+    t.check(
+        "task new --channel with no tab: no meeting; task take in a channel with others: a meeting 分工 due, opened at the taker's stopcheck with them (not itself), the channel told; taken again: not again; stopcheck: the taker closes it, the others answer (#140)",
+        has_line(o1.text(), &format!("這一輪停下來時還沒派人，就在 #split 開分工會議（問 dev61、dev62）；先派好（kit task act {f} \"…\" --agent …）就不開會，只在 #split 說誰做什麼"))
+            && count_in(&x.card(&f), "\tsplitdue\t") == 1
+            && meet.join("\n") == "t60\t分工\tdev61,dev62"
+            && lg.contains(&format!("t61 [#split #{f}] 開會：分工。"))
+            && lg.contains(&format!(" t62 [#split #{f}] 開會：分工。"))
+            && !lg.contains(" t60 ")
+            && cut_file(&split, &[2, 5]) == format!("say\t[#split #{f}] 開工：分工卡。請回自己接哪塊：kit task act {f} \"…\" --agent <你>，或 kit task say {f} --kind reply 回意見")
+            && J::parse(&q0).at("left").is(&format!(r#"[{{"id": {f}, "kind": "split", "m": 1, "channel": "split"}}]"#))
+            && q1 == format!("#split #{f} 在問分工，回一句：kit task act {f} \"…\" --agent <你> 接一塊，或 kit task say {f} --kind reply '…'")
+            && J::parse(&q2).at("left").is(&format!(r#"[{{"id": {f}, "kind": "splitq", "m": 1, "channel": "split"}}]"#)),
+        &[&o1, &lg, &q0, &q1, &q2],
+    );
+    at(t, "t61", &["task", "act", &f, "做前端", "--agent", "dev61"]);
+    let (q1, q2) = (sq(t, "t61", false), sq(t, "t62", false));
+    at(t, "t60", &["task", "meet", &f, "--close", "dev61 做前端"]);
+    let (q0, q2b) = (sq(t, "t60", false), sq(t, "t62", false));
+    let sl = cut(&last_line(&split), &[2, 5, 6]);
+    t.check(
+        "split work: an action of its own answers it; the taker closes it: the channel hears who does what, no one is asked any more",
+        !q1.contains("在問分工") && !q2.is_empty() && q0.is_empty() && q2b.is_empty() && sl == "reply\t分工：dev61 做前端\t1",
+        &[&q1, &q2, &q0, &q2b, &sl],
+    );
+    let g = new_id(t, &["沒人理", "--channel", "split"]);
+    at(t, "t60", &["task", "take", &g]);
+    let h = new_id(t, &["自己一人", "--channel", "solo"]);
+    at(t, "t60", &["task", "take", &h]);
+    sq(t, "t60", false); // (the taker stops: g's meeting opened)
+    shift_times(&x.card(&g), -700);
+    let (q2, q0) = (sq(t, "t62", false), sq(t, "t60", true));
+    let (gl, sl) = (cut(&last_line(&x.card(&g)), &[2, 5, 6]), cut(&last_line(&split), &[2, 5]));
+    t.check(
+        "split work: no one answered in ten minutes: closed 沒人回，照原計畫 (any stopcheck), the channel told; a channel with only this agent: no meeting",
+        q2.is_empty() && J::parse(&q0).at("left").is("[]") && gl == "meetend\t沒人回，照原計畫\t1" && sl == "reply\t分工：沒人回，照原計畫" && n_kind(&x.card(&h), "meet") == 0,
+        &[&q2, &q0, &gl, &sl],
+    );
+    let go = at_hc(t, "t60", &["task", "take", &g]);
+    t.check("split work: a card whose meeting already closed, taken again: no second meeting", !go.has("分工會議") && n_kind(&x.card(&g), "meet") == 1, &[&go]);
+    t.kit(&["event", "ci", "abcabc1", "fail", "--note", "沒人等的紅", "--channel", "split"]);
+    let ge = card_ids(&td).last().copied().unwrap_or(0).to_string();
+    let gk = at_hc(t, "t60", &["task", "take", &ge]);
+    let gev = file_lines(&x.card(&ge)).iter().any(|l| l.split('\t').nth(1) == Some("set") && l.ends_with("\tevent"));
+    t.check(
+        "split work: a card an event opened (a red no one waited for), taken in a channel with others: no meeting (the supervisor decides who)",
+        gev && !gk.has("分工會議") && n_kind(&x.card(&ge), "meet") == 0,
+        &[&gk],
+    );
+    let a = new_id(t, &["派工收會", "--channel", "split"]);
+    at_hc(t, "t60", &["task", "take", &a]);
+    let ao = at(t, "t60", &["task", "act", &a, "做後端", "--agent", "dev62"]);
+    let (q0, q2) = (sq(t, "t60", false), sq(t, "t62", false));
+    let sl = cut(&last_line(&split), &[2, 5]);
+    let qq = format!("{q0}{q2}");
+    t.check(
+        "split work: the taker hands a piece out (act --agent) before it stops: no meeting, no one asked; at its stop the channel hears who does what (#140)",
+        !ao.has("分工會議") && n_kind(&x.card(&a), "meet") == 0 && sl == format!("say\t[#split #{a}] 開工：派工收會。分工：做後端（dev62）") && !qq.contains(&format!("#{a} 先在")) && !qq.contains(&format!("#{a} 在問分工")),
+        &[&ao, &sl, &qq],
+    );
+    tk(t, &["act", &a, "1", "done", "--proof", "測過#1"]); // (its action for dev62 would stay in t62's stopcheck below)
+    let b = new_id(t, &["先派了", "--channel", "split"]);
+    tk(t, &["act", &b, "修紅的測試", "--agent", "dev61"]);
+    let bo = at_hc(t, "t60", &["task", "take", &b]);
+    t.check("split work: an action already names who does it (act --agent before take): take opens no meeting", !bo.has("分工會議") && n_kind(&x.card(&b), "meet") == 0, &[&bo]);
+    tk(t, &["act", &b, "1", "done", "--proof", "測過#1"]);
+    let y = today0() - 43200;
+    set_times(&x.card(&f), y);
+    set_times(&x.card(&g), y);
+    let r1 = t.kit_out(&["office", "report", "--json"]);
+    let r2 = t.kit_out(&["office", "report"]);
+    t.check(
+        "office report: yesterday's split-work meetings, the ones answered / all",
+        jp(&r1).at("split").is(r#"{"talked": 1, "all": 2}"#) && has_line(r2.text(), "昨天開工的卡有講分工：1/2"),
+        &[&r1, &r2],
+    );
+
+    // ---------- --proof on a done; the goal card: kit task goal, stopcheck, patrol goal_overdue (kit 0.32.7, kit api 1.56) ----------
+    let q = new_id(t, &["目標卡"]);
+    tk(t, &["act", &q, "驗一下"]);
+    let l0 = wc_l(&x.card(&q));
+    let e1 = tko(t, &["act", &q, "1", "done", "--json"]);
+    let e2 = tk(t, &["done", &q, "好", "--proof", " "]);
+    let e3 = tk(t, &["act", &q, "x", "--proof", "y"]);
+    let l1 = wc_l(&x.card(&q));
+    tko(t, &["act", &q, "1", "done", "--proof", "跑了 a，看到 b #1", "--json"]);
+    let o2 = show(t, &q);
+    let o3 = tk(t, &["show", &q]);
+    let ej = jp(&e1);
+    let ql = cut(&last_line(&x.card(&q)), &[2, 6, 7]);
+    t.check(
+        "task act K done, task done: --proof needed (usage, says how; nothing written), kept as the line's 7th column; show: proof",
+        e1.rc != 0
+            && ej.at("error.code").is_s("usage")
+            && ej.at("error.message").s().contains("標做完要附驗證")
+            && e2.rc != 0
+            && e2.has("標做完要附驗證：--proof \"跑了什麼、看到什麼\"")
+            && e3.rc != 0
+            && l0 == l1
+            && ql == "actdone\t1\t跑了 a，看到 b #1"
+            && o2.at("acts.0.proof").is_s("跑了 a，看到 b #1")
+            && o2.at("proof").null()
+            && o2.at("goal_card").null()
+            && has_line(o3.text(), "行動 #1：驗一下（你，做完了，驗證過：跑了 a，看到 b #1）"),
+        &[&e1, &e2, &e3, &ql, &o3],
+    );
+    let o4 = tk(t, &["goal", &q, "--owner", "dev60", "--due", "2026-12-31 09:30", "--when", "全部上線"]);
+    let r5 = tk(t, &["goal", &q, "--owner", "dev60", "--due", "2026-02-30 10:00", "--when", "x"]).rc;
+    let r6 = tk(t, &["goal", &q, "--owner", "dev60", "--due", "9:30", "--when", "x"]).rc;
+    let r7 = tk(t, &["goal", &q, "--due", "10:00", "--when", "x"]).rc;
+    let o5 = show(t, &q);
+    let o6 = tk(t, &["show", &q]);
+    let s1 = at(t, "t60", &["task", "stopcheck"]);
+    let s2 = jp(&at_out(t, "t60", &["task", "stopcheck", "--json"]));
+    let s3 = at(t, "t61", &["task", "stopcheck"]);
+    at(t, "t60", &["task", "act", &q, "等 CI", "--wait", "ci:abcdef12"]);
+    let s4 = at(t, "t60", &["task", "stopcheck"]);
+    let due = mktime(t, "2026-12-31 09:30") * 1000;
+    let goals: Vec<J> = s2.at("left").arr().iter().filter(|l| l.at("kind").is_s("goal")).cloned().collect();
+    t.check(
+        "task goal: a set goalcard line; show: 目標卡, goal_card {owner, due ms, when}; a bad --due, none: usage; stopcheck: its owner has it, another not; an action of its own waiting: not",
+        o4.text() == format!("任務 #{q} 的目標卡：負責 dev60，期限 2026-12-31 09:30，完成條件 全部上線")
+            && r5 != 0
+            && r6 != 0
+            && r7 != 0
+            && o5.at("goal_card").is(&format!(r#"{{"owner":"dev60","due":{due},"when":"全部上線"}}"#))
+            && has_line(o6.text(), "目標卡：負責 dev60，期限 2026-12-31 09:30，完成條件 全部上線")
+            && has_line(s1.text(), &format!("目標卡 #{q} 還沒達成：全部上線（期限 2026-12-31 09:30）"))
+            && J::Arr(goals).is(&format!(r#"[{{"id": {q}, "kind": "goal", "text": "全部上線"}}]"#))
+            && !s3.has("目標卡")
+            && !s4.has("目標卡"),
+        &[&o4, &o6, &s1, &s3, &s4],
+    );
+    // (its own config: nothing before it matters)
+    let gc = x.tk.join("goalconf");
+    std::fs::create_dir_all(&gc).unwrap();
+    t.env("AGENTKIT_CONFIG", &gc);
+    let gp = gc.join("notes/pending");
+    let gq = new_id(t, &["目標卡"]);
+    let gtd = gc.join("notes/tasks");
+    append(&gtd.join(format!("{gq}.tsv")), format!("{}\tset\t\t\tdev|1999999999|2033-05-18 11:33|全部上線\tgoalcard\n", now()).as_bytes());
+    t.kit(&["pending", "add", "--keep", "--id", "g0", "--task", &gq, "要你同意：別的事"]);
+    tk(t, &["new", "別張"]);
+    t.kit(&["pending", "add", "--keep", "--id", "g1", "--task", &gq, "要你看：擋住目標的"]);
+    let g2 = t.kit(&["pending"]);
+    let g3 = jp(&t.kit_out(&["pending", "--json"]));
+    let g4 = t.kit(&["pending", "add", "--keep", "--id", "sr1", "--task", &gq, "要你同意：我不能審自己的 PR，等你放行"]);
+    let r9 = t.kit(&["pending", "add", "--keep", "--id", "sr2", "--task", &gq, "驗收：『不能審自己的 PR』不再掛給你", "--choice", "通過", "--choice", "要改"]).rc;
+    let dq = new_id(t, &["做完又加"]);
+    tk(t, &["done", &dq, "x", "--proof", "#1"]);
+    let d1 = tk(t, &["act", &dq, "還有一件"]);
+    let d2 = show(t, &dq);
+    let dqf = gtd.join(format!("{dq}.tsv"));
+    t.check(
+        "task act on a card already done: back to doing, said on the card and to the caller (#223)",
+        d2.at("state").is_s("doing") && d1.has("改回 doing") && t.read(&dqf).contains("改回 doing"),
+        &[&d1],
+    );
+    let tt = tk(t, &["say", &dq, "--to", "dev1", "--to", "dev2", "兩格一起"]);
+    t.check("task say --to twice: one line on the card for both (0.32.40, t1d6; was refused)", tt.rc == 0 && t.read(&dqf).contains("\t兩格一起\tdev1,dev2"), &[&tt]);
+    let n0 = now();
+    for e in ["queued — 沒有行動在等", "running — 沒有行動在等", "紅 — 沒有行動在等", "綠 → 叫醒 t1（行動 1）"] {
+        append(&dqf, format!("{n0}\tnotice\thome/x\t\t事件：ci abc1234 {e}\t\n").as_bytes());
+    }
+    let f1 = show(t, &dq);
+    let f2 = tko(t, &["show", &dq]);
+    let sqc = new_id(t, &["誰的事"]);
+    tk(t, &["act", &sqc, "等 CI", "--agent", "dev7", "--wait", "ci:abc1234"]);
+    let y1 = show(t, &sqc);
+    t.kit(&["pending", "add", "--no-task", "t", "--keep", "--id", "yq1", "要你同意：試"]);
+    tk(t, &["act", &sqc, "1", "--wait", "ask:yq1"]);
+    let y2 = show(t, &sqc);
+    let sr = new_id(t, &["你的事"]);
+    tk(t, &["act", &sr, "你來做"]);
+    let y3 = show(t, &sr);
+    let yv = format!("{} / {} / {}", y1.at("stuck").s(), y2.at("stuck").s(), y3.at("stuck").s());
+    t.check(
+        "task show --json stuck_you: an action waiting for CI is not on you; one waiting for your question (kit pending), or one nobody has, is (#240: 等 CI showed as 卡在)",
+        y1.at("stuck").s().starts_with("行動 #1 等") && y1.at("stuck_you").f() && y2.at("stuck_you").t() && y3.at("stuck_you").t(),
+        &[&yv],
+    );
+    let b1 = t.kit(&["pending", "add", "--no-task", "t", "--keep", "--id", "b152a", "要你做：在 App 按一鍵授權"]);
+    let rb2 = t.kit(&["pending", "add", "--no-task", "t", "--keep", "--id", "b152b", "要你做：在 App 按一鍵授權", "--step", "開 home/t2 給的連結，按同意"]).rc;
+    let rb3 = t.kit(&["pending", "add", "--no-task", "t", "--keep", "--id", "b152c", "要你做：開 https://example.com/ok 按同意"]).rc;
+    t.check(
+        "pending add 要你做 with no way to do it (no --step, --say, page or link): refused, says how; with a step or a link: posted (#152: 在 App 按一鍵 was a link and a page)",
+        b1.rc != 0 && b1.has("要寫怎麼做") && !gp.join("b152a").exists() && rb2 == 0 && rb3 == 0,
+        &[&b1, &rb2, &rb3],
+    );
+    let h1 = t.kit(&["pending", "add", "--no-task", "t", "--keep", "--id", "h248a", "要你做：建金鑰", "--step", "開 home 終端機", "--copy", "kit key link", "--step", "瀏覽器按同意", "--step", "60 秒內把那行貼回"]);
+    let rh2 = t.kit(&["pending", "add", "--no-task", "t", "--keep", "--id", "h248b", "要你做：授權交易測試", "--step", "打開這個網址按同意", "--open", "https://example.test/ok"]).rc;
+    let rh3 = t.kit(&["pending", "add", "--no-task", "t", "--keep", "--id", "h248c", "要你做：改 BIOS", "--by-hand", "要人在主機前", "--step", "開機按 F2", "--step", "改 C-state", "--step", "存檔重開"]).rc;
+    let rh4 = t.kit(&["pending", "add", "--no-task", "t", "--keep", "--id", "h248d", "要你同意：推 ci", "--say", "允許 kit push"]).rc;
+    t.check(
+        "pending add by jay's hands: more than 2 steps, a command for him to paste (--copy, --say), a paste back against the clock: refused, says one link or button / --by-hand; one link: posted; --by-hand: posted (#248)",
+        h1.rc != 0 && in_order(h1.text(), &["3 步", "要他貼指令", "要他限時貼回", "--by-hand"]) && rh2 == 0 && rh3 == 0 && rh4 != 0 && gp.join("h248b").exists() && !gp.join("h248a").exists(),
+        &[&h1, &rh2, &rh3, &rh4],
+    );
+    let ev = gtd.join("events.tsv");
+    t.kit(&["pending", "add", "--no-task", "t", "--keep", "--id", "w251a", "要你同意：a"]);
+    t.kit(&["pending", "done", "w251a"]);
+    let w1 = last_line(&ev);
+    t.kit(&["pending", "add", "--no-task", "t", "--keep", "--id", "w251b", "要你同意：b"]);
+    t.env("KIT_TAB", "t77");
+    t.kit(&["pending", "done", "w251b"]);
+    t.unenv("KIT_TAB");
+    let w2 = last_line(&ev);
+    t.check(
+        "pending done: the event says who closed it: the tab (KIT_TAB / HC_TERMINAL_ID) and agent, else not in a tab (the panel, the phone, a terminal) (#251)",
+        in_order(&w1, &["w251a", "withdrawn", "不是在格子裡收的"]) && in_order(&w2, &["w251b", "withdrawn", "t77"]),
+        &[&w1, &w2],
+    );
+    let cq = new_id(t, &["收卡帶走題"]);
+    t.kit(&["pending", "add", "--keep", "--id", "c152a", "--task", &cq, "要你同意：舊題"]);
+    t.kit(&["pending", "add", "--keep", "--id", "c152v", "--task", &cq, "驗收：做好了", "--choice", "通過", "--choice", "要改"]);
+    append(&gtd.join(format!("{cq}.tsv")), format!("{}\treply\t\t\t帳務也要對好\t\n", now()).as_bytes());
+    let d1 = tk(t, &["done", &cq, "x", "--proof", "#1"]);
+    let e1 = gp.join("c152a").exists();
+    let d2 = tk(t, &["done", &cq, "x", "--proof", "#1 對帳過", "--met"]);
+    t.check(
+        "task done: jay's own 也要 on the card listed, refused without --met (#152: 帳務也要對好 left out of 完成條件); with it: done, its open questions go with it, its 驗收 stays",
+        d1.rc != 0 && d1.has("站長在卡上要求過：「帳務也要對好」") && e1 && d2.rc == 0 && d2.has("跟著收了：c152a") && !gp.join("c152a").exists() && gp.join("c152v").exists(),
+        &[&d1, &d2],
+    );
+    t.kit(&["pending", "add", "--no-task", "t", "--keep", "--id", "a152a", "要你同意：甲"]);
+    t.env("KIT_TAB", "t77");
+    let a1 = t.kit(&["pending", "add", "--no-task", "t", "--keep", "--id", "a152b", "要你同意：乙"]);
+    let a2 = t.kit(&["pending", "add", "--no-task", "t", "--keep", "--id", "a152c", "要你同意：丙"]);
+    t.unenv("KIT_TAB");
+    t.check(
+        "pending add: only the one added said, not the tab's other questions (0.32.40, t1d6: looked like an error; the same thing twice: --replaces)",
+        a1.text() == "記下了：a152b（等到了跑 kit pending done a152b）" && a2.text() == "記下了：a152c（等到了跑 kit pending done a152c）",
+        &[&a1, &a2],
+    );
+    let evs: Vec<&str> = f1.at("thread").arr().iter().map(|e| e.at("text").s()).filter(|s| s.starts_with("事件：ci abc1234")).collect();
+    let evj = evs.join("|");
+    t.check(
+        "task show: event notices of one CI run (事件：ci <sha> …): queued and running told again later go, its results (紅, 綠) stay (#171)",
+        evs == ["事件：ci abc1234 紅 — 沒有行動在等", "事件：ci abc1234 綠 → 叫醒 t1（行動 1）"] && f2.lines().filter(|l| l.contains("事件：ci abc1234")).count() == 2,
+        &[&evj, &f2],
+    );
+    let bl: Vec<J> = g3.at("pending").arr().iter().filter(|p| p.at("id").is_s("g1")).map(|p| p.at("blocking").clone()).collect();
+    t.check(
+        "pending on a goal card: under 卡住上線 with 擋住目標：#N <title>, blocking true in --json; one asking jay because a cell can't review its own PR: refused, says to have another cell open it; an acceptance ask (驗收…) that only names it: posted (#224)",
+        has_line(g2.text(), &format!("  擋住目標：#{gq} 目標卡"))
+            && g2.lines().any(|l| l.starts_with("【卡住上線】"))
+            && J::Arr(bl).is("[true]")
+            && g4.rc != 0
+            && !gp.join("sr1").exists()
+            && g4.has("請別格開同一支 PR")
+            && r9 == 0
+            && gp.join("sr2").exists(),
+        &[&g2, &g4, &r9],
+    );
+    t.env("AGENTKIT_CONFIG", &x.conf);
+    tk(t, &["goal", &q, "--owner", "dev60", "--due", "2026-01-02 03:04", "--when", "全部上線"]);
+    let p1 = t.kit_out(&["office", "patrol", "--json"]);
+    t.kit(&["office", "patrol", "--nudge"]);
+    t.kit(&["office", "patrol", "--nudge"]);
+    let n1 = file_lines(&x.card(&q)).iter().filter(|l| l.contains("\treply\t") && l.ends_with("巡邏：目標卡過了期限還沒達成（負責 dev60），現在卡在哪？\tboss")).count();
+    tk(t, &["done", &q, "早點訂目標", "--proof", "show 看到全部上線 #1", "--all"]);
+    let o7 = tk(t, &["show", &q]);
+    let p2 = t.kit_out(&["office", "patrol", "--json"]);
+    let s5 = at(t, "t60", &["task", "stopcheck"]);
+    let since = mktime(t, "2026-01-02 03:04") * 1000;
+    let gov: Vec<J> = jp(&p1).at("stuck").arr().iter().filter(|s| s.at("why").is_s("goal_overdue")).cloned().collect();
+    t.check(
+        "office patrol: a goal card past its due, not done: goal_overdue (since: its due); --nudge: to the supervisor, once a period; done (--proof kept): neither",
+        J::Arr(gov).is(&format!(r#"[{{"id": {q}, "why": "goal_overdue", "since": {since}, "text": "全部上線", "nudged": 0, "escalated": false}}]"#))
+            && n1 == 1
+            && has_line(o7.text(), "驗證過：show 看到全部上線 #1")
+            && !p2.has("goal_overdue")
+            && !s5.has("目標卡"),
+        &[&p1, &n1, &o7, &s5],
+    );
+
+    // ---------- --proof evidence: a commit (its CI here: red, still running; one green: enough), #N, a URL or machine:/path (form only), a file here (it has to be there); short of it: 提醒 on stderr, the done goes on (kit 0.32.9) ----------
+    let v = new_id(t, &["證據"]);
+    for i in 1..=20 {
+        tk(t, &["act", &v, &format!("a{i}")]);
+    }
+    append(&td.join("events.tsv"), b"1\tci\tabc1234def0\tfail\tx\t\t\n2\tci\t5e51a0fc0f\tok\tx\t\t\n3\tci\t77aa001beef\trunning\tx\t\t\n");
+    t.w(&x.tk.join("shot.png"), "");
+    let tkd = x.tk.display().to_string();
+    let pv = |t: &mut Ctx, k: &str, p: &str| err(t, &["task", "act", &v, k, "done", "--proof", p]);
+    let (q1, v1) = pv(t, "1", "測過");
+    let (_, v2) = pv(t, "2", "跑了 abc1234");
+    let (_, v3) = pv(t, "3", "看 77aa001");
+    let (_, v4) = pv(t, "4", &format!("截圖 {tkd}/nope.png"));
+    let (_, v5) = pv(t, "5", "打 /exit 接回");
+    let mut gs = String::new();
+    gs += &pv(t, "6", "abc1234 紅是偶發，重跑 qt-app@5e51a0f 綠").1;
+    gs += &pv(t, "7", &format!("截圖（{tkd}/shot.png）")).1;
+    gs += &pv(t, "8", "owner/repo#12 合併").1;
+    gs += &pv(t, "9", "看 https://x.example/y").1;
+    gs += &pv(t, "10", "日誌 home:/var/log/ci/1.log").1;
+    gs += &pv(t, "11", "截圖 C:/Users/x/a.png").1;
+    tk(t, &["act", &v, "12", "--agent", "far9/t9"]);
+    t.env("KIT_TAB", "far9/t9");
+    gs += &pv(t, "12", "截圖 /far/x/a.png").1;
+    t.unenv("KIT_TAB");
+    let e0 = tk(t, &["act", &v, "13", "done", "--proof", " "]);
+    let n1 = n_kind(&x.card(&v), "actdone");
+    let p1 = "kit: 提醒（之後會擋下）：只寫一句話不算驗證：";
+    t.check(
+        "task act K done --proof: one sentence, a red or running commit, a file not there: 提醒 (says what counts), done anyway; a green commit, repo@sha, a file there, owner/repo#N, a URL, machine:/path, C:/path, another machine's file: nothing said; empty: usage",
+        q1 == 0
+            && v1.starts_with(p1)
+            && v1[p1.len()..].contains("commit")
+            && v2.contains("abc1234 CI 是紅的")
+            && v3.contains("77aa001 CI 還在跑（等它：--wait ci:77aa001）")
+            && v4.contains(&format!("檔案找不到：{tkd}/nope.png"))
+            && v5.contains("只寫一句話不算驗證")
+            && gs.is_empty()
+            && e0.rc != 0
+            && n1 == 12,
+        &[&v1, &v2, &v3, &v4, &v5, &gs, &e0, &n1],
+    );
+    let pw: Vec<String> = file_lines(&td.join("proof-warn.tsv")).into_iter().filter(|l| l.split('\t').nth(1) == Some(v.as_str())).collect();
+    let pwj = pw.join("\n");
+    t.check(
+        "task act K done --proof short of evidence: each 提醒 also counted in tasks/proof-warn.tsv (time, card, tab, what, the proof) to see before PROOF_BLOCK (#79)",
+        pw.len() == 5 && pw.iter().any(|l| l.split('\t').nth(4) == Some("測過") && l.contains("只寫一句話不算驗證")),
+        &[&pwj],
+    );
+
+    // ---------- kit pending add --default C [--after 24h]: no one answers by then, kit answers it (from auto); patrol and stopcheck --hook look (kit 0.32.11, kit api 1.57) ----------
+    let pd2 = x.conf.join("notes/pending");
+    let d0 = t.kit(&["pending", "add", "--no-task", "t", "驗收 A", "--id", "dfa", "--keep", "--choice", "通過", "--choice", "要改", "--default", "通過", "--after", "2m"]).rc;
+    let y1 = t.kit(&["pending", "add", "--no-task", "t", "x", "--id", "dfx", "--keep", "--choice", "a", "--default", "b"]).rc;
+    let y2 = t.kit(&["pending", "add", "--no-task", "t", "x", "--id", "dfx", "--keep", "--after", "2h"]).rc;
+    let y3 = t.kit(&["pending", "add", "--no-task", "t", "x", "--id", "dfx", "--keep", "--choice", "a", "--default", "a", "--sign"]).rc;
+    let y4 = t.kit(&["pending", "add", "--no-task", "t", "x", "--id", "dfx", "--keep", "--choice", "a", "--default", "a", "--after", "3d"]).rc;
+    let dj = jp(&t.kit_out(&["pending", "--json"]));
+    let dl = t.kit(&["pending"]);
+    let dfa = pd2.join("dfa");
+    let s: Vec<String> = t.read(&dfa).split('\n').map(|l| if l.starts_with("\tauto\t") { "\tauto\t1000".to_string() } else { l.to_string() }).collect();
+    t.w(&dfa, s.join("\n"));
+    t.kit_in("{}\n", &["task", "stopcheck", "--hook"]);
+    let xa = dj.at("pending").find_s("id", "dfa");
+    let left = xa.at("auto_at").n() - now() as f64 * 1000.0;
+    let dlog = last_line(&x.conf.join("decisions.log"));
+    let dc: Vec<&str> = dlog.split('\t').collect();
+    t.check(
+        "pending add --default: the choice and its time kept, listed, in --json (default, auto_at ms); a default not a choice, --after alone, --sign, 3d: usage; its time come: stopcheck --hook answers it from auto (decisions.log), the item gone",
+        d0 == 0
+            && y1 != 0
+            && y2 != 0
+            && y3 != 0
+            && y4 != 0
+            && !pd2.join("dfx").exists()
+            && xa.at("default").is_s("通過")
+            && left > 0.0
+            && left <= 121000.0
+            && dl.has("沒人按就照「通過」")
+            && !dfa.exists()
+            && dc.get(1) == Some(&"dfa")
+            && dc.get(3) == Some(&"通過")
+            && dc.get(9) == Some(&"auto"),
+        &[&dl, &dlog],
+    );
+    // only jay himself answers these prefixes (home/t2, #95): real- key- secret- dbw- del- money- sec- need --sign
+    let s1 = t.kit(&["pending", "add", "--no-task", "t", "換真券商", "--id", "real-broker", "--keep"]);
+    let z2 = t.kit(&["pending", "add", "--no-task", "t", "換真券商", "--id", "real-broker2", "--keep", "--sign"]).rc;
+    let z3 = t.kit(&["pending", "add", "--no-task", "t", "一般的", "--id", "realistic", "--keep"]).rc;
+    t.check(
+        "pending add: a real-/key-/…- id without --sign: usage (what the prefixes are); with --sign: kept; realistic (no dash): kept",
+        s1.rc != 0 && s1.has("real- 開頭的題目要站長本人答：加 --sign") && !pd2.join("real-broker").exists() && z2 == 0 && pd2.join("real-broker2").exists() && z3 == 0,
+        &[&s1, &z2, &z3],
+    );
+
+    // ---------- each action now (state, who, since, wait, next, last) and the card's stuck (kit 0.32.12, kit api 1.58; #93) ----------
+    let z = new_id(t, &["現在"]);
+    tk(t, &["act", &z, "一", "--agent", "qa"]);
+    tk(t, &["act", &z, "二", "--agent", "dev", "--after", "1"]);
+    tk(t, &["act", &z, "三", "--agent", "ops", "--wait", "ci:abd9e01", "--eta", "40"]);
+    tk(t, &["act", &z, "四", "--agent", "far9/t9"]);
+    t.env("KIT_TAB", "far9/t9");
+    tk(t, &["say", &z, "四在做"]);
+    t.unenv("KIT_TAB");
+    let n0 = show(t, &z);
+    tk(t, &["act", &z, "1", "done", "--proof", "#1 測"]);
+    let n1 = show(t, &z);
+    let a = n0.at("acts");
+    let st: Vec<&str> = a.arr().iter().map(|x| x.at("now.state").s()).collect();
+    let (sa, sb) = (n0.at("stuck").s().to_string(), n1.at("stuck").s().to_string());
+    t.check(
+        "task show --json: acts[].now (idle, waiting on an action before it or its --wait with next, doing once its owner said something), stuck: its first action not moving; done: stuck moves on",
+        st == ["idle", "waiting", "waiting", "doing"]
+            && a.at("1.now.wait").is_s("after:#1")
+            && a.at("2.now.wait").is_s("ci:abd9e01")
+            && a.at("2.now.next").py_eq(a.at("2.wait.eta"))
+            && a.at("3.now.who").is_s("far9/t9")
+            && a.at("3.now.last.text").is_s("四在做")
+            && a.at("0.now.last").null()
+            && sa.starts_with("行動 #1 還沒動（qa，")
+            && n1.at("acts.0.now.state").is_s("done")
+            && n1.at("acts.1.now.state").is_s("idle")
+            && sb.starts_with("行動 #2 還沒動（dev，"),
+        &[&sa, &sb],
+    );
+    tk(t, &["act", &z, "五", "--agent", "qa2"]);
+    t.env("TASK_ACTIDLE", "0");
+    let pj = t.kit_out(&["office", "patrol", "--json"]);
+    t.unenv("TASK_ACTIDLE");
+    let zn: f64 = z.parse().unwrap();
+    let pjj = jp(&pj);
+    let txt: Vec<&str> = pjj.at("stuck").arr().iter().filter(|s| s.at("id").is_n(zn) && s.at("why").is_s("act")).map(|s| s.at("text").s()).collect::<Vec<_>>();
+    let ok = txt == ["五"];
+    t.check(
+        "office patrol: an action given and not moved for 30 min (TASK_ACTIDLE): act, 行動 #k 派了還沒動, to whose it is; one after others not done: not this one",
+        ok,
+        &[&pj],
+    );
+
+    // ---------- --wait deploy:N: woken by kit event pr N deployed only, not by its CI or merge (qt-app #50 #134) ----------
+    let dp = new_id(t, &["上線後驗"]);
+    tk(t, &["act", &dp, "合併後", "--agent", "dev", "--wait", "pr:4401"]);
+    tk(t, &["act", &dp, "上線後", "--agent", "dev", "--wait", "deploy:4401"]);
+    t.kit(&["event", "pr", "4401", "merged"]);
+    let m1 = n_kind(&x.card(&dp), "met");
+    t.kit(&["event", "pr", "4401", "deployed", "--note", "批次 #9"]);
+    let dpt = t.read(&x.card(&dp));
+    t.check(
+        "--wait deploy:N: pr merged wakes pr:N, not deploy:N; pr deployed wakes deploy:N (with the note), no second notice on the card",
+        m1 == 1 && dpt.lines().any(|l| l.contains("\tmet\t") && l.ends_with("\t批次 #9\t2|deployed")) && !dpt.contains("沒有行動在等"),
+        &[&m1, &dpt],
+    );
+
+    // ---------- an agent's word on a card no one took: to the tab that opened it (else the supervisor), not to no one (t18, #105) ----------
+    let nq = format!("{}", jp(&at_out(t, "t8", &["task", "new", "沒人接的", "--json"])).at("id").n() as i64);
+    x.log_clear();
+    at_hc(t, "t7", &["task", "say", &nq, "這張誰接？"]);
+    let n1 = log(t);
+    x.log_clear();
+    at_hc(t, "t8", &["task", "say", &nq, "我自己記一下"]);
+    let n2 = log(t);
+    x.log_clear();
+    t.check(
+        "task say on a card no one took: to the tab that opened it; its own word: not to itself",
+        tab_msg(&n1, "t8", &nq, "這張誰接？", false) && !n2.contains(" t8 "),
+        &[&n1, &n2],
+    );
+
+    // ---------- task done while an action is not done (another tab's waiting for an event, its own, one not waiting): refused, nothing would wake it; --all closes (qt-app #87, #152) ----------
+    let dz = new_id(t, &["還在等上線"]);
+    at(t, "t7", &["task", "take", &dz]);
+    tk(t, &["act", &dz, "上線後驗", "--agent", "qa", "--wait", "pr:77"]);
+    tk(t, &["act", &dz, "自己的", "--agent", "dev", "--wait", "pr:78"]);
+    tk(t, &["act", &dz, "沒在等的", "--agent", "qa"]);
+    let z1 = at(t, "t7", &["task", "done", &dz, "好", "--proof", "測過 #1"]);
+    at(t, "t8", &["task", "act", &dz, "1", "done", "--proof", "驗過 #1"]);
+    let z3 = at(t, "t7", &["task", "done", &dz, "好", "--proof", "測過 #1"]);
+    let z4 = at(t, "t7", &["task", "done", &dz, "好", "--proof", "測過 #1", "--all"]);
+    t.check(
+        "task done: any action not done (another tab's waiting, its own, one not waiting): refused (which, who, what it waits for), not done; one done: the rest still; --all: closed, the rest said",
+        z1.rc != 0
+            && z1.has(&format!("任務 #{dz} 還有沒做完的行動：#1 上線後驗（qa，等 pr:77）、#2 自己的（dev，等 pr:78）、#3 沒在等的（qa）。先標做完"))
+            && z3.rc != 0
+            && z3.has("還有沒做完的行動：#2 自己的（dev，等 pr:78）、#3 沒在等的（qa）。")
+            && z3.has("加 --all 一起關")
+            && z4.rc == 0
+            && n_kind(&x.card(&dz), "done") == 1
+            && has_line(z4.text(), "沒做完的行動跟著關了（不會再叫醒、不會再列）：#2 自己的（dev，等 pr:78）、#3 沒在等的（qa）"),
+        &[&z1, &z3, &z4],
+    );
+
+    // ---------- one card for one thing: adding past TASK_ACTMANY open actions reminds to open a new card (#90) ----------
+    let yc = new_id(t, &["大雜燴"]);
+    for i in 1..=2 {
+        tk(t, &["act", &yc, &format!("事 {i}")]);
+    }
+    t.env("TASK_ACTMANY", "2");
+    let (_, w2) = err(t, &["task", "act", &yc, "事 3"]);
+    t.env("TASK_ACTMANY", "1000");
+    tk(t, &["act", &yc, "1", "done", "--proof", "x: #1"]);
+    t.env("TASK_ACTMANY", "3");
+    let (_, w3) = err(t, &["task", "act", &yc, "事 4"]);
+    t.env("TASK_ACTMANY", "1000");
+    t.check(
+        "task act: more open actions than TASK_ACTMANY: reminded to open a new card; a done one not counted",
+        w2.contains("已有 3 個沒做完的行動；跟這張卡不同的事，請 kit task new") && w3.is_empty(),
+        &[&w2, &w3],
+    );
+
+    // a question kept with --task answered: the card's takers and the ones with an action on it hear the answer and where it was given, not only the one who asked (home/t2, #95)
+    let pc = new_id(t, &["答了要知道"]);
+    tk(t, &["act", &pc, "等答案再合", "--agent", "qa"]);
+    let pch = show(t, &pc).at("channel").s().to_string();
+    at(t, "t7", &["pending", "add", "--keep", "--id", "pc1", "--task", &pc, "要你確認：紙上帳本"]);
+    x.log_clear();
+    t.hc_on();
+    t.kit(&["pending", "answer", "pc1", "可以", "--from", "desktop"]);
+    t.hc_off();
+    let lg = log(t);
+    t.check(
+        "pending answer with --task: the one with an action on the card hears it (the answer, desktop, the question), keyed; the one who asked: as before",
+        lg.contains(&format!(" t8 [#{pch} #{pc}] 站長答了 pc1：「可以」（在 desktop 答的；題目：要你確認：紙上帳本）")) && lg.contains(&format!("key task:{pc}:answer:pc1 t8")) && lg.contains("t7 [你的回答] 要你確認：紙上帳本：可以"),
+        &[&lg],
+    );
+
+    // ---------- <this machine>/<tab> is that tab here (#152: an action for <this machine>/<tab> was "unreachable"); a done card's channel post: no one's to answer ----------
+    append(&oc, b"machine=store\n"); // (this machine, as hc elsewhere names it)
+    let ad = new_id(t, &["本機位址"]);
+    tk(t, &["act", &ad, "給本機", "--agent", "store/t8"]);
+    tk(t, &["act", &ad, "給別台", "--agent", "far1/t5"]);
+    let acts: Vec<String> = kind_lines(&x.card(&ad), "act").iter().map(|l| cut(l, &[6])).collect();
+    let acts = acts.join("\n");
+    t.check("act --agent <this machine>/<tab>: kept as the tab here; another machine's: as written", acts == "|t8\n|far1/t5", &[&acts]);
+    let ocs: String = t.read(&oc).lines().filter(|l| *l != "machine=store").map(|l| format!("{l}\n")).collect();
+    t.w(&oc, ocs);
+    let cd1 = new_id(t, &["做完的"]);
+    let cd2 = new_id(t, &["還沒做完"]);
+    tk(t, &["done", &cd1, "好", "--proof", "測過 #1"]);
+    t.w(&x.conf.join("notes/channels/oldch.tsv"), format!("1000\tsay\tboss\tt4\t[#oldch #{cd1}] 開工：做完的\t\n1001\tsay\tboss\tt4\t[#oldch #{cd2}] 開工：還沒做完\t\n"));
+    let pj = t.kit_out(&["office", "patrol", "--json"]);
+    let c: Vec<J> = jp(&pj).at("stuck").arr().iter().filter(|x| x.at("why").is_s("channel") && x.at("channel").is_s("oldch")).map(|x| x.at("msg").clone()).collect();
+    t.check("patrol: a channel post of a card done: not stuck; of one not done: stuck", J::Arr(c).is("[2]"), &[&pj]);
+
+    // ---------- an hc message naming a card, as the tab that got it reads it: kept on that card from who sent it (#152: decisions crossed in hc) ----------
+    let hn = new_id(t, &["誰寫"]);
+    let hch = show(t, &hn).at("channel").s().to_string();
+    let hook = |t: &mut Ctx, prompt: &str| {
+        let i = format!("{{\"session_id\": \"s\", \"prompt\": {}}}", json_str(prompt));
+        t.hc_on();
+        t.env("HC_TERMINAL_ID", "t8");
+        t.kit_in(&i, &["handoff-hook"]);
+        t.unenv("HC_TERMINAL_ID");
+        t.hc_off();
+    };
+    let hnf = x.card(&hn);
+    hook(t, &format!("<hc from=\"t7\">[#{hch} #{hn}] 定案：t8 寫\n第二行</hc>\n<hc from=\"t9\">沒有卡的</hc>"));
+    x.log_clear();
+    for _ in 0..10 {
+        if n_kind(&hnf, "hc") > 0 {
+            break;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(500));
+    }
+    std::thread::sleep(std::time::Duration::from_millis(500));
+    let sh = tko(t, &["show", &hn]);
+    let want = format!("\thc\tqa\tt8\t[#{hch} #{hn}] 定案：t8 寫 第二行\tt7");
+    let lg = log(t);
+    t.check(
+        "handoff-hook: an hc message naming a card kept there (hc line: the tab that got it, from whom), one line; one with no card: not; sent to no one; show: from → to",
+        n_kind(&hnf, "hc") == 1 && file_lines(&hnf).iter().any(|l| l.ends_with(&want)) && lg.is_empty() && sh.lines().any(|l| l.ends_with(&format!(" t7 → t8（hc）：[#{hch} #{hn}] 定案：t8 寫 第二行"))),
+        &[&lg, &sh],
+    );
+    // (#152) an hc message longer than kept (1400 bytes), the cut inside a Chinese character: kept whole characters only; a card line an
+    // older kit cut in two: show --json still strict UTF-8
+    let mut m = format!("[#{hch} #{hn}] ");
+    m += &"x".repeat((1400 - m.len() - 1) % 3);
+    m += &"中".repeat(500);
+    hook(t, &format!("<hc from=\"t7\">{m}</hc>"));
+    x.log_clear();
+    for _ in 0..10 {
+        if n_kind(&hnf, "hc") == 2 {
+            break;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(500));
+    }
+    std::thread::sleep(std::time::Duration::from_millis(500));
+    append(&hnf, &[format!("{}\treply\tqa\tt8\t舊的 kit 切壞的：home-ci ", now()).as_bytes(), b"\xe4\xb8\t\n"].concat());
+    let o = t.kit2(&["task", "show", &hn, "--json"]);
+    // (strict: its bytes, not the lossy text, through iconv)
+    let kr = t.kit_rs().to_string_lossy().into_owned();
+    let strict = t.run("sh", &["-c", "\"$0\" task show \"$1\" --json 2>/dev/null | iconv -f UTF-8 -t UTF-8 >/dev/null && echo strict", &kr, &hn]).text() == "strict";
+    let j = J::parse(&o.out);
+    let last_hc = j.at("thread").arr().iter().filter(|e| e.at("kind").is_s("hc")).last().map(|e| e.at("text").s().to_string()).unwrap_or_default();
+    let u8ok = strict && last_hc.len() <= 1400 && last_hc.contains('中');
+    let raw = std::fs::read(&hnf).unwrap_or_default();
+    let lines_ok = raw.split(|&b| b == b'\n').filter(|l| l.windows(4).any(|w| w == b"\thc\t")).all(|l| std::str::from_utf8(l).is_ok());
+    t.check(
+        "(#152) an hc message cut at 1400 bytes inside a character: whole characters kept on the card; a line an older kit cut in two: show --json strict UTF-8 all the same",
+        u8ok && lines_ok,
+        &[&o, &last_hc],
+    );
+    // (not left for the checks below)
+    let keep: Vec<&[u8]> = raw.split(|&b| b == b'\n').filter(|l| !l.windows("舊的 kit 切壞的".len()).any(|w| w == "舊的 kit 切壞的".as_bytes()) && !l.windows(9).any(|w| w == "中中中".as_bytes())).collect();
+    let mut nb = keep.join(&b'\n');
+    if !nb.is_empty() && !nb.ends_with(b"\n") {
+        nb.push(b'\n');
+    }
+    std::fs::write(&hnf, nb).unwrap();
+
+    // ---------- CI tested older commits in a newer run: kit event ci --covers; a sub-agent done: kit subagent-hook (SubagentStop); hc send with no card: [無卡] (kit 0.32.14, #152) ----------
+    for n in ["61", "62", "63"] {
+        t.w(&x.conf.join(format!("tabs/t{n}/tab.tsv")), format!("agent\tdev{n}\n"));
+    }
+    let cv = new_id(t, &["併進別輪"]);
+    tk(t, &["act", &cv, "舊的綠了就合", "--agent", "dev61", "--wait", "ci:c0c0aaa1"]);
+    tk(t, &["act", &cv, "新的綠了就發", "--agent", "dev61", "--wait", "ci:c0c0bbb2"]);
+    tk(t, &["act", &cv, "沒併進的", "--agent", "dev61", "--wait", "ci:c0c0ccc3"]);
+    x.log_clear();
+    t.hc_on();
+    let o1 = t.kit_out(&["event", "ci", "c0c0bbb2", "ok", "--covers", "C0C0AAA1,c0c0bbb2", "--json"]);
+    t.hc_off();
+    let o2 = t.kit(&["event", "pr", "7", "ok", "--covers", "c0c0aaa1"]);
+    let o3 = t.kit(&["event", "ci", "c0c0bbb2", "ok", "--covers", "c0c0aaa1 x"]);
+    let mut ks = jp(&o1).at("matched").ids("k");
+    ks.sort();
+    let lg = log(t);
+    t.check(
+        "event ci --covers: who waits for an older sha tested in this run is woken too, by this run's result (one message, each action once); one not covered still waits; --covers only for ci, shas only (usage)",
+        ks == [1, 2] && n_kind(&x.card(&cv), "met") == 2 && lg.contains("等的事到了：ci c0c0bbb 綠（一起測了 c0c0aaa、c0c0bbb）") && lg.lines().filter(|l| l.contains("等的事到了")).count() == 1 && o2.rc != 0 && o2.has("只給 ci") && o3.rc != 0 && o3.has("covers"),
+        &[&o1, &lg, &o2, &o3],
+    );
+    let sa = new_id(t, &["等子 agent"]);
+    tk(t, &["act", &sa, "子 agent 做完就整合", "--agent", "dev61", "--wait", "on:subagent-a018f326452274b7e"]);
+    let evf = td.join("events.tsv");
+    let n0 = wc_l(&evf);
+    let o1 = t.kit_in(r#"{"session_id":"s","hook_event_name":"SubagentStop","agent_id":"zz9","agent_type":"Explore"}"#, &["subagent-hook"]);
+    let n1 = wc_l(&evf);
+    x.log_clear();
+    t.hc_on();
+    let o2 = t.kit_in(r#"{"session_id":"s","hook_event_name":"SubagentStop","stop_hook_active":false,"agent_id":"A018F326452274B7E","agent_type":"general-purpose","last_assistant_message":"\"agent_id\": \"x\""}"#, &["subagent-hook"]);
+    t.hc_off();
+    let lg = log(t);
+    t.check(
+        "subagent-hook (SubagentStop): kit event on subagent-<agent_id, lowercase> done: the action waiting for it woken; prints nothing; no one waits: not even kept",
+        o1.text().is_empty() && o2.text().is_empty() && n0 == n1 && n_kind(&x.card(&sa), "met") > 0 && lg.contains("等的事到了：on subagent-a018f326452274b7e done（general-purpose）"),
+        &[&o1, &o2, &n0, &n1, &lg],
+    );
+    let nk = new_id(t, &["一張就好"]);
+    at(t, "t66", &["task", "take", &nk]);
+    let nkc = show(t, &nk).at("channel").s().to_string();
+    let s2c = |t: &mut Ctx, tab: &str, cmd: &str, flag: &str| {
+        let i = format!("{{\"tool_name\":\"Bash\",\"tool_input\":{{\"command\":{}}}}}", json_str(cmd));
+        t.env("HC_TERMINAL_ID", tab);
+        let o = t.kit2_in(i.as_bytes(), &["task", "sendcheck", flag]);
+        t.unenv("HC_TERMINAL_ID");
+        o.out.trim_end_matches('\n').to_string()
+    };
+    let s1 = s2c(t, "t66", &format!("hc send t2 \"[#{nkc}] 收到\""), "--hook");
+    let s2 = s2c(t, "t66", "hc send t2 \"[無卡] 午餐\"", "--hook");
+    let s3 = s2c(t, "t66", "hc send t2 \"[無卡] 午餐\"", "--deny");
+    let s4 = s2c(t, "t67", "hc send t2 \"[無卡] 午餐\"", "--hook");
+    let s5 = s2c(t, "t66", "hc send t2 \"午餐\"", "--hook");
+    let s6 = s2c(t, "t67", "hc send t2 \"午餐\"", "--hook");
+    t.check(
+        "task sendcheck: one card, [#channel] only: let through, no card number put in; [無卡] at the start: let through (--hook, --deny, a tab with no card); without: the card put in; no card: told about [無卡]",
+        s1.is_empty()
+            && s2.is_empty()
+            && s3.is_empty()
+            && s4.is_empty()
+            && J::parse(&s5).at("hookSpecificOutput.updatedInput.command").s().contains(&format!("[#{nkc} #{nk}] 午餐"))
+            && J::parse(&s6).at("hookSpecificOutput.permissionDecisionReason").s().contains("[無卡]"),
+        &[&s1, &s2, &s3, &s4, &s5, &s6],
+    );
+
+    // ---------- act: the same words open on the card: reminded, added still; act N K words: usage; a reply goes to who spoke last too; done --all (#152 actions 14-17) ----------
+    let du = new_id(t, &["重複的行動"]);
+    at(t, "t7", &["task", "act", &du, "修 parser，加測試"]);
+    let (_, w1) = err(t, &["task", "act", &du, "修 parser 加測試。"]);
+    let (_, w2) = err(t, &["task", "act", &du, "修 parser 加測試 2"]);
+    at(t, "t7", &["task", "act", &du, "1", "done", "--proof", "測過 #1"]);
+    at(t, "t7", &["task", "act", &du, "2", "done", "--proof", "測過 #1"]);
+    let (_, w3) = err(t, &["task", "act", &du, "修 parser 加測試"]);
+    let duf = x.card(&du);
+    t.check(
+        "act: the same words (spaces, punctuation aside) open on the card: reminded which and whose, added still; other digits, done ones: not",
+        has_line(&w1, &format!("kit: 提醒：任務 #{du} 的行動 #1 已經有了（dev 的），一樣的事不用再開；還是記下了")) && w2.is_empty() && w3.is_empty() && n_kind(&duf, "act") == 4,
+        &[&w1, &w2, &w3],
+    );
+    let n0 = wc_l(&duf);
+    let e1 = tk(t, &["act", &du, "4", "補一句"]);
+    let r2 = tk(t, &["act", &du, "9", "個檔案要改"]).rc;
+    let dl = cut(&last_line(&duf), &[2, 5]);
+    t.check(
+        "act N K words (K an action there): usage, says the right use, nothing written; digits not an action there: the words of a new one",
+        e1.rc != 0 && in_order(e1.text(), &[&format!("行動 #4 已經有了：kit task act {du} 4 後面只能接 done --proof"), "整句加引號"]) && dl == "act\t9 個檔案要改" && r2 == 0 && wc_l(&duf) == n0 + 1,
+        &[&e1, &dl],
+    );
+    let rq = new_id(t, &["誰問的"]);
+    at(t, "t7", &["task", "take", &rq]);
+    at(t, "t8", &["task", "say", &rq, "這要怎麼做？"]);
+    x.log_clear();
+    at_hc(t, "t7", &["task", "say", &rq, "--kind", "reply", "照 A 做"]);
+    let q1 = log(t);
+    tk(t, &["say", &rq, "站長也問"]);
+    x.log_clear();
+    at_hc(t, "t7", &["task", "say", &rq, "--kind", "reply", "好"]);
+    let q2 = log(t);
+    t.check(
+        "say --kind reply: to the tab that spoke last on the card too (not only the taker); the last one you (no tab): no one more",
+        tab_msg(&q1, "t8", &rq, "照 A 做", true) && q1.lines().filter(|l| l.starts_with("send ")).count() == 1 && !q2.lines().any(|l| l.starts_with("send ")),
+        &[&q1, &q2],
+    );
+}

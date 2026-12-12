@@ -1,0 +1,323 @@
+//! kit task, continued from task5 (tests/sh/task6.sh): a reviewer's "<sha> 給過" on the card wakes the action waiting
+//! review:<sha> (#152, #234, #305; reviewer=); kit event ci … ok marks the commit's Action: done, check-commit checks it.
+#[path = "../task_env.rs"]
+mod task_env;
+use crate::ctx::Ctx;
+use std::path::Path;
+use task_env::*;
+
+/// awk -F'\t' '$2 == "met" { print I, $6 }' (with WHAT between: "met " or "")
+fn met(p: &Path, i: usize, what: &str) -> Vec<String> {
+    file_lines(p).iter().filter(|l| l.split('\t').nth(1) == Some("met")).map(|l| format!("{i} {what}{}", cut(l, &[6]))).collect()
+}
+/// a fresh folder D: D/w the folder kit runs in, D/conf its AGENTKIT_CONFIG, the fake hc on PATH, no tab
+fn fresh(t: &mut Ctx, d: &Path) {
+    let _ = std::fs::remove_dir_all(d);
+    std::fs::create_dir_all(d.join("w")).unwrap();
+    t.cd(d.join("w"));
+    t.env("AGENTKIT_CONFIG", d.join("conf"));
+    t.hc_on();
+    t.unenv("HC_TERMINAL_ID");
+    t.unenv("KIT_TAB");
+}
+/// VAR=TAB kit ARGS (stdout)
+fn as_(t: &mut Ctx, var: &str, tab: &str, a: &[&str]) -> crate::ctx::Out {
+    t.env(var, tab);
+    let o = t.kit_out(a);
+    t.unenv(var);
+    o
+}
+/// s/任務(卡?) #N([^0-9]|$)/任務\1 #N\2/g
+fn card_n(s: &str, n: &str) -> String {
+    let mut o = s.to_string();
+    for pre in ["任務 #", "任務卡 #"] {
+        let k = format!("{pre}{n}");
+        let mut r = String::new();
+        let mut rest = o.as_str();
+        while let Some(i) = rest.find(&k) {
+            let after = &rest[i + k.len()..];
+            r.push_str(&rest[..i]);
+            if after.starts_with(|c: char| c.is_ascii_digit()) {
+                r.push_str(&k);
+            } else {
+                r.push_str(pre);
+                r.push('N');
+            }
+            rest = after;
+        }
+        r.push_str(rest);
+        o = r;
+    }
+    o
+}
+
+pub fn run(t: &mut Ctx) {
+    if t.win() {
+        return t.skip("Linux/Mac only (tests/sh/task6.sh)");
+    }
+    let x = task_setup(t);
+    t.w(&x.conf.join("tabs/t3/tab.tsv"), "agent\tboss\n"); // (the supervisor's tab)
+    let rv = t.dir().join("rvsay");
+
+    // ---------- a reviewer's "<sha> 給過" on the card (say: reply, fyi, hc): the action waiting review:<sha> woken as kit event review would (#152 action 30) ----------
+    fresh(t, &rv);
+    t.w(&rv.join("conf/tabs/t31/tab.tsv"), "agent\trv\n");
+    t.w(&rv.join("conf/tabs/t32/tab.tsv"), "agent\trvw\n");
+    t.env("HC_TERMINAL_ID", "t31");
+    for i in 1..=8 {
+        let i = i.to_string();
+        t.kit(&["task", "new", &format!("審查 {i}")]);
+        t.kit(&["task", "take", &i]);
+        t.kit(&["task", "act", &i, "等審查", "--wait", "review:abcdef1234"]);
+    }
+    t.kit(&["task", "act", "3", "等另一個", "--wait", "review:1234567aa"]);
+    t.kit(&["task", "set", "6", "reviewed", "abcdef1234"]);
+    let mut out: Vec<String> = Vec::new();
+    for (tab, a) in [
+        ("t32", &["task", "say", "1", "abcdef12 給過，可以發"][..]),
+        ("t32", &["task", "say", "2", "ABCDEF12 要改：少了測試"]),
+        ("t32", &["task", "say", "3", "abcdef12 和 1234567aa 都給過"]),
+        ("t32", &["task", "say", "4", "abcdef12 我看一下"]),
+        ("t32", &["task", "say", "4", "巡邏：等 review:abcdef1234 過了預計時間（行動 #1），現在卡在哪？"]),
+        ("t32", &["task", "say", "4", "abcdef12 可以合嗎？"]),
+        ("t31", &["task", "say", "5", "--kind", "hc", "--to", "rvw", "--", "[#x #5] abcdef1234 lgtm"]),
+        ("t32", &["task", "say", "6", "abcdef12 給過"]),
+        ("t32", &["task", "say", "7", "--kind", "notice", "abcdef12 給過"]),
+        ("t32", &["task", "say", "8", "--json", "abcdef12 給過"]),
+        ("t32", &["task", "say", "1", "abcdef12 給過"]),
+    ] {
+        let o = as_(t, "HC_TERMINAL_ID", tab, a);
+        let s = if a.contains(&"--json") { o.text().replace(' ', "") } else { o.text().to_string() };
+        out.extend(s.lines().map(String::from));
+    }
+    let td = rv.join("conf/notes/tasks");
+    for i in 1..=8 {
+        for l in file_lines(&td.join(format!("{i}.tsv"))) {
+            let f: Vec<&str> = l.split('\t').collect();
+            if f.get(1) == Some(&"met") {
+                out.push(format!("{i} met {}", f.get(5).unwrap_or(&"")));
+            }
+            if f.get(1) == Some(&"set") && f.get(5) == Some(&"reviewed") {
+                out.push(format!("{i} reviewed {}", f.get(4).unwrap_or(&"").split(' ').find(|w| !w.is_empty()).unwrap_or("")));
+            }
+        }
+    }
+    out.extend(file_lines(&td.join("events.tsv")).iter().map(|l| cut(l, &[2, 3, 4, 5, 8])));
+    let rv1 = out.join("\n");
+    let rv0 = [
+        "記在任務 #1 了（送給 t31）",
+        "記下審查：abcdef12 給過 → 叫醒 rv（行動 1）",
+        "記在任務 #2 了（送給 t31）",
+        "記下審查：abcdef12 要改 → 叫醒 rv（行動 1）",
+        "（讀錯了、其實給過：被叫醒的格重新 kit task act 2 <行動> --wait review:abcdef12，審查的格再說一次「abcdef12 給過」）",
+        "記在任務 #3 了（送給 t31）",
+        "記在任務 #4 了（送給 t31）",
+        "記在任務 #4 了（送給 t31）",
+        "記在任務 #4 了（送給 t31）",
+        "記在任務 #5 了",
+        "記下審查：abcdef12 給過 → 叫醒 rv（行動 1）",
+        "記在任務 #6 了（送給 t31）",
+        "記在任務 #7 了",
+        "{\"id\":8,\"kind\":\"reply\",\"sent\":true,\"to\":[\"t31\"],\"asked\":null,\"auto_act\":null}",
+        "記在任務 #1 了（送給 t31）",
+        "1 met 1|ok",
+        "1 reviewed abcdef1234",
+        "2 met 1|fail",
+        "5 met 1|ok",
+        "5 reviewed abcdef1234",
+        "6 reviewed abcdef1234",
+        "8 met 1|ok",
+        "8 reviewed abcdef1234",
+        "review\tabcdef1234\tok\tabcdef12 給過，可以發\trvw",
+        "review\tabcdef1234\tfail\tABCDEF12 要改：少了測試\trvw",
+        "review\tabcdef1234\tok\t[#x #5] abcdef1234 lgtm\trvw",
+        "review\tabcdef1234\tok\tabcdef12 給過\trvw",
+    ]
+    .join("\n");
+    t.check(
+        "task say \"<sha> 給過\": the one action waiting review:<sha> woken (met, reviewed), \"要改\": fail; two shas, no verdict, kit's patrol (過了預計時間), a question (可以合嗎？), already reviewed, notice: nothing; kind hc too (from: who sent it); --json: no extra line",
+        rv1 == rv0,
+        &[&rv1],
+    );
+
+    // 「退一點，改好我就給過」, 「審過，退一點」 (#234: recorded ok, and nothing), 「b870cff 給過」: each card's met line
+    fresh(t, &rv);
+    for i in 1..=3 {
+        let i = i.to_string();
+        as_(t, "KIT_TAB", "t31", &["task", "new", &format!("審 {i}")]);
+        let w = if i == "3" { "review:b870cff" } else { "review:abcdef1234" };
+        as_(t, "KIT_TAB", "t31", &["task", "act", &i, "等審查", "--wait", w]);
+    }
+    as_(t, "KIT_TAB", "t32", &["task", "say", "1", "abcdef12 退一點，改好我就給過"]);
+    as_(t, "KIT_TAB", "t32", &["task", "say", "2", "abcdef12 審過，退一點"]);
+    as_(t, "KIT_TAB", "t32", &["task", "say", "3", "b870cff 給過"]);
+    let td = rv.join("conf/notes/tasks");
+    let rb1 = (1..=3).flat_map(|i| met(&td.join(format!("{i}.tsv")), i, "")).collect::<Vec<_>>().join("\n");
+    t.check("review verdict: 「退一點，改好我就給過」 and 「審過，退一點」 fail, 「b870cff 給過」 ok (#234)", rb1 == "1 1|fail\n2 1|fail\n3 1|ok", &[&rb1]);
+
+    // #152 (kit-rs): with office.conf reviewer= set, only a reviewer's verdict counts: reviewer=, reviewer.backup=, a cell given 「審…」
+    // here; not the one whose action waits for that review (even the backup: its author passing on 「t6 給過」), not anyone else
+    fresh(t, &rv);
+    t.w(&rv.join("conf/office.conf"), "reviewer=t6\nreviewer.backup=t3\n");
+    for i in ["1", "2"] {
+        as_(t, "KIT_TAB", "t3", &["task", "new", &format!("PR {i}")]);
+        as_(t, "KIT_TAB", "t3", &["task", "act", i, "送審", "--wait", "review:abcdef1234"]);
+    }
+    let both = |t: &mut Ctx, tab: &str, a: &[&str]| {
+        t.env("KIT_TAB", tab);
+        let o = t.kit(a);
+        t.unenv("KIT_TAB");
+        o.text().to_string()
+    };
+    let mut rr: Vec<String> = Vec::new();
+    rr.push(both(t, "t3", &["task", "say", "1", "t6 給過 abcdef12 新頭"]));
+    both(t, "t5", &["task", "say", "1", "abcdef12 給過"]);
+    both(t, "t3", &["task", "act", "1", "審 abcdef12", "--agent", "t4"]);
+    rr.push(both(t, "t4", &["task", "say", "1", "abcdef12 給過"]));
+    rr.push(both(t, "t6", &["task", "say", "2", "abcdef12 要改"]));
+    let td = rv.join("conf/notes/tasks");
+    for i in 1..=2 {
+        rr.extend(met(&td.join(format!("{i}.tsv")), i, ""));
+    }
+    let rr = rr.join("\n");
+    let ml: Vec<&str> = rr.lines().filter(|l| l.starts_with("1 ") || l.starts_with("2 ")).collect();
+    t.check(
+        "reviewer= set: the author's 「t6 給過」 (it the backup too) and another cell's: not a verdict, said why; the cell given 「審…」 here, the reviewer: woken (#152)",
+        rr.lines().filter(|l| l.starts_with("沒記成審查：t3 不是審查的格")).count() == 1 && ml.join("\n") == "1 1|ok\n2 1|fail" && rr.lines().any(|l| l == "記下審查：abcdef12 給過 → 叫醒 t3（行動 1）"),
+        &[&rr],
+    );
+
+    // 「<sha> 給過（…），對。不過請確認」 ok (#305: 不過 is "but"); 「<sha> 看了，還不過」 fail; a question, waited for, asked for, 給過前, 不會給過: no verdict
+    fresh(t, &rv);
+    for i in 1..=8 {
+        let i = i.to_string();
+        as_(t, "KIT_TAB", "t31", &["task", "new", &format!("審 {i}")]);
+        as_(t, "KIT_TAB", "t31", &["task", "act", &i, "等審查", "--wait", "review:82571fa4cc"]);
+    }
+    for (i, s) in [
+        ("1", "#5792 新頭 82571fa4 給過（紀錄在檔裡），對。不過請確認 PR 已推到 82571fa4"),
+        ("2", "82571fa4 看了，還不過"),
+        ("3", "82571fa4 給過了嗎？"),
+        ("4", "等 t1h 給過 82571fa4 再合"),
+        ("5", "請 t1h 給過 82571fa4"),
+        ("6", "82571fa4 給過前請先 rebase"),
+        ("7", "不會給過 82571fa4"),
+        ("8", "82571fa4 給過的那版有 bug，要改"),
+    ] {
+        as_(t, "KIT_TAB", "t32", &["task", "say", i, s]);
+    }
+    let td = rv.join("conf/notes/tasks");
+    let rc1 = (1..=8).flat_map(|i| met(&td.join(format!("{i}.tsv")), i, "")).collect::<Vec<_>>().join("\n");
+    t.check(
+        "review verdict: 「<sha> 給過…不過…」 ok, 「還不過」 fail; 給過了嗎？, 等…給過, 請…給過, 給過前, 不會給過: none; 給過的那版…要改: fail (#305)",
+        rc1 == "1 1|ok\n2 1|fail\n8 1|fail",
+        &[&rc1],
+    );
+    t.hc_off();
+
+    // ---------- kit event ci … ok: the commit's Action: K marked done on its Task: card; kit task check-commit checks Action: (卡 #71 行動 16) ----------
+    t.cd(&x.w);
+    t.env("AGENTKIT_CONFIG", &x.conf);
+    let ar = t.dir().join("actrepo");
+    std::fs::create_dir_all(&ar).unwrap();
+    t.git(&ar, &["init", "-q"]);
+    let f3 = x.tk.join("fhc3");
+    t.w(&f3.join("log"), "");
+    t.w(&x.tk.join("afar/office.conf"), "tasks=store\nmachine=far1\n");
+    let acm = |t: &mut Ctx, m: &str| {
+        t.git(&ar, &["-c", "user.name=t", "-c", "user.email=t@t", "commit", "-q", "--allow-empty", "-m", m]);
+        t.git(&ar, &["rev-parse", "HEAD"])
+    };
+    // ar: in the action repo, no tab, the fake hc on PATH
+    let arun = |t: &mut Ctx, a: &[&str]| {
+        t.cd(&ar);
+        t.hc_on();
+        let o = t.kit(a);
+        t.hc_off();
+        t.cd(&x.w);
+        format!("{} {}", o.rc, o.text())
+    };
+    let c = new_id(t, &["Action 卡"]);
+    for m in ["一", "二", "三", "四"] {
+        tk(t, &["act", &c, m]);
+    }
+    tk(t, &["act", &c, "3", "done", "--proof", "#1 測"]);
+    let mut out = String::new();
+    let am = x.tk.join("am");
+    for m in ["2, #1", "3", "9", "2 abc"] {
+        t.w(&am, format!("fix\n\nTask: {c}\nAction: {m}\n"));
+        let o = tk(t, &["check-commit", &am.to_string_lossy()]);
+        out += &format!("\ncheck-commit {m}: {} {}", o.rc, o.text());
+    }
+    let s = acm(t, &format!("fix\n\nTask: {c}\nAction: 2, 3"));
+    out += &format!("\nfail: {}", arun(t, &["event", "ci", &s, "fail"]));
+    out += &format!("\nok: {}", arun(t, &["event", "ci", &s, "ok", "--task", &c]));
+    let u = "1234abcd";
+    let o = t.kit(&["event", "ci", u, "ok", "--task", &c, "--action", "1"]);
+    out += &format!("\n--action: {} {}", o.rc, o.text());
+    let cc = acm(t, &format!("old\n\nTask: {c}\nAction: 4"));
+    let r = acm(t, "newest");
+    out += &format!("\ncovers: {}", arun(t, &["event", "ci", &r, "ok", "--covers", &cc]));
+    let b1 = t.kit(&["event", "ci", u, "ok", "--action", "1x"]).rc;
+    let b2 = t.kit(&["event", "pr", "5", "ok", "--action", "1"]).rc;
+    out += &format!("\nbad --action: {b1} {b2}");
+    // cards on another machine: a fake hc that only logs (F3), the far office's config
+    let hc = t.task_dir().join("fakehc/bin/hc");
+    let keep = t.task_dir().join("fakehc/bin/hc.keep");
+    std::fs::rename(&hc, &keep).unwrap(); // (the fake hc set aside as it is: a link to the runner is never written through)
+    t.w(&hc, format!("#!/bin/sh\nprintf \"%s\\n\" \"$*\" >> \"{}\"\n", f3.join("log").display()));
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        std::fs::set_permissions(&hc, std::fs::Permissions::from_mode(0o755)).unwrap();
+    }
+    t.cd(&ar);
+    t.hc_on();
+    t.env("AGENTKIT_CONFIG", x.tk.join("afar"));
+    t.kit(&["event", "ci", &s, "ok"]);
+    t.env("AGENTKIT_CONFIG", &x.conf);
+    t.hc_off();
+    t.cd(&x.w);
+    std::fs::remove_file(&hc).unwrap();
+    std::fs::rename(&keep, &hc).unwrap();
+    let far: Vec<String> = t.read(&f3.join("log")).lines().filter_map(|l| l.rfind(" -- kit ").map(|i| l[i + 8..].to_string())).collect();
+    let done: Vec<String> = kind_lines(&x.card(&c), "actdone").iter().map(|l| cut(l, &[5, 6, 7])).collect();
+    out += &format!("\nfar: {}\n{}", far.join("\n"), done.join("\n"));
+    let st: Vec<String> = out
+        .split('\n')
+        .map(|l| {
+            let l = l.replace(&s, "S");
+            let l = card_n(&l, &c);
+            let l = l.replacen(&format!("task show {c} "), "task show N ", 1).replacen(&format!("--task {c} "), "--task N ", 1);
+            l.replace(&s[..7], "S").replace(&cc[..7], "C").replace(&r[..7], "R").replace(&u[..7], "U")
+        })
+        .collect();
+    let st = st.join("\n");
+    let want = [
+        "",
+        "check-commit 2, #1: 0 ",
+        "check-commit 3: 1 kit: 任務卡 #N 的行動 #3 已經做完了：改 commit 訊息的 Action: 那行",
+        "check-commit 9: 1 kit: 任務卡 #N 沒有行動 #9：改 commit 訊息的 Action: 那行（kit task show N 看有哪些）",
+        "check-commit 2 abc: 1 kit: Action: 那行只能寫任務卡 #N 的行動編號（1 到 4 位數字，用 , 或空白隔開，最多 10 個）：2 abc",
+        "fail: 0 記下事件：ci S 紅",
+        "  沒有行動在等：記在任務 #N",
+        "ok: 0 記下事件：ci S 綠",
+        "  任務 #N 行動 #2 做完了（commit 寫 Action: 2，CI 綠）",
+        "--action: 0 記下事件：ci U 綠",
+        "  任務 #N 行動 #1 做完了（commit 寫 Action: 1，CI 綠）",
+        "covers: 0 記下事件：ci R 綠",
+        "  任務 #N 行動 #4 做完了（commit 寫 Action: 4，CI 綠）",
+        "bad --action: 1 1",
+        "far: event ci S ok --task N --action 2,3",
+        "三\t3\t#1 測",
+        "二\t2\tCI S 全綠（commit 寫 Action: 2）",
+        "一\t1\tCI U 全綠（commit 寫 Action: 1）",
+        "四\t4\tCI R 全綠（一起測的 C 寫 Action: 4）",
+    ]
+    .join("\n");
+    t.check(
+        "event ci ok: the commit's Action: K (comma or space, # ok) done on its Task: card, --task N given too as app-ci does (proof: CI <sha> 全綠); fail, done ones, no such one: nothing; --action K; --covers: each one's own Task:, Action:; --action: ci only, digits and commas; cards on another machine: --task, --action passed on; check-commit: Action: not on the card, done, not a number: refused",
+        st.trim_end_matches('\n') == want,
+        &[&st],
+    );
+}
