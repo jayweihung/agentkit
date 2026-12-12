@@ -462,27 +462,28 @@ fn moves(d: &[u8], id: &[u8]) -> (Vec<[B; 9]>, Vec<i64>) {
     (mv, acc)
 }
 
-/// pure_wait TEXT WAIT ID : an action that only waits for jay's 驗收 ID (t1h's reviews of 0cef8e1, 551d811): its words start with
-/// 等, say nothing to do after it (no 後, no ：/:; outside brackets no ，；就 再, but 過了收卡), and it waits for this question
-/// (ask:ID: about jay or 驗收, 等站長…, 等 jay…) or for nothing (then 驗收 in it). 「站長驗收 X 通過後：做 Y」, 「驗收後合 main」,
-/// 「等站長驗收，過了就合 main」, 「等站長決定要不要加手機金鑰」: something to do, or not this question, moved
+/// pure_wait TEXT WAIT ID : an action that only waits for jay's 驗收 ID (t1h's reviews of 0cef8e1, 551d811, c5d8a73): its words
+/// start with 等, say nothing to do after it (no 後, no ：/:; no ，；就 再, in brackets or not, nor a thing to do in brackets: 合 推
+/// 刪 收回 …; 過了收卡 is fine), and it waits for this question (ask:ID: about jay or 驗收, 等站長…, 等 jay…) or for nothing (then
+/// 驗收 in it). 「站長驗收 X 通過後：做 Y」, 「驗收後合 main」, 「等站長驗收，過了就合 main」, 「等站長驗收（過了就合 main）」,
+/// 「等站長決定要不要加手機金鑰」: something to do, or not this question, moved
 fn pure_wait(t: &[u8], w: &[u8], id: &[u8]) -> bool {
     let has = |x: &str| crate::sh::index_of(t, x.as_bytes()).is_some();
     let st = |x: &str| t.starts_with(x.as_bytes());
     let ask = w == bb!("ask:", id);
-    // (the words outside （…） and (…), 過了收卡 taken out: one more thing to do there if ， ； 就 or 再 is left)
-    let u = String::from_utf8_lossy(t);
-    let (mut o, mut d) = (String::new(), 0);
+    // (the words, 過了收卡 taken out: one more thing to do if ， ； 就 or 再 is left; in （…） or (…), a thing to do too)
+    let u = String::from_utf8_lossy(t).replace("，過了收卡", "").replace("過了收卡", "");
+    let (mut br, mut d) = (String::new(), 0);
     for c in u.chars() {
         match c {
             '（' | '(' => d += 1,
             '）' | ')' if d > 0 => d -= 1,
-            _ if d == 0 => o.push(c),
+            _ if d > 0 => br.push(c),
             _ => {}
         }
     }
-    let o = o.replace("，過了收卡", "").replace("過了收卡", "");
-    let more = ['，', '；', '就', '再'].iter().any(|&c| o.contains(c));
+    let more = ['，', '；', '就', '再'].iter().any(|&c| u.contains(c))
+        || ["合", "推", "刪", "收回", "上線", "部署", "發", "改", "寫", "做", "跑", "送", "裝", "開"].iter().any(|x| br.contains(x));
     st("等") && !has("後") && !has("：") && !has(":") && !more && if ask { has("驗收") || st("等站長") || st("等jay") || st("等 jay") } else { w.is_empty() && has("驗收") }
 }
 
@@ -784,7 +785,10 @@ mod t {
             ("等站長驗收", "ask:v2", false), ("等 CI", "ask:v1", false),
             // (t1h's review of 551d811) one more thing after a ， (就, 再, ；); 等站長 with no wait and no 驗收: not this question
             ("等站長驗收，過了就合 main", "", false), ("等站長決定要不要加手機金鑰", "", false), ("等站長按", "", false), ("等站長驗收", "", true),
-            ("等站長驗收（過了收卡）", "", true), ("等站長驗收，過了收卡", "ask:v1", true), ("等站長驗收（看完，再說）", "ask:v1", true),
+            ("等站長驗收（過了收卡）", "", true), ("等站長驗收，過了收卡", "ask:v1", true), ("等站長驗收（看完，再說）", "ask:v1", false),
+            // (t1h's review of c5d8a73) in brackets too: ，；就 再, or a thing to do
+            ("等站長驗收（過了就合 main）", "", false), ("等站長驗收（然後推 tag）", "ask:v1", false), ("等站長驗收（收回權限）", "", false),
+            ("等站長驗收（手機上）", "ask:v1", true),
             ("等站長驗收；再發版", "ask:v1", false), ("等站長驗收再合", "", false),
         ] {
             assert_eq!(pure_wait(t.as_bytes(), w.as_bytes(), b"v1"), done, "{t} {w}");
