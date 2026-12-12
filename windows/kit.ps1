@@ -2395,6 +2395,7 @@ function Sync-Plugins($names) { # wanted plugins -> kit's copies (the folders' t
     if (Has-Codex) { $q = $script:Quiet; $script:Quiet = $true; try { Codex-Keep $(if (Test-Path -LiteralPath $CodexLast) { Read-Text $CodexLast } else { '' }) } finally { $script:Quiet = $q } }
     foreach ($n in @(State-List 'plugin')) {                 # kit's copy goes once no tool and no folder has it any more
         if ($all -ccontains $n) { continue }
+        if (Name-Out $n) { Warn "state.tsv 裡的 plugin「$n」不是 plugin 的名字（$(if ($OnWindows) { '空的、.、..、有 / 或 \、結尾是 . 或空白' } else { '空的、.、.. 或有 /' })），沒有刪（$r）"; continue }   # (Remove-Tree would reach out)
         $any = $false; foreach ($t in 'claude', 'codex', 'omp') { if ($null -ne (State-Get "plugin.$t" $n)) { $any = $true } }
         if (-not $any) { Remove-Tree (Join-Path $r $n); State-Del 'plugin' $n; Kit-PendingDone "codex-hooks-$n" }
     }
@@ -11048,7 +11049,7 @@ function Tab-Resume($rest) { # kit tab resume TAB [--json]: the Claude conversat
     $line = "kit open claude --tab-env HC_TERMINAL_ID -- --resume $sid"
     $d = Tab-Get $t 'dir'                                              # in the folder it last ran in, not wherever the tab's shell is (#223: t1h's shell came back in ~)
     if ($d -and [IO.Path]::IsPathRooted($d) -and $d.TrimEnd('/', '\') -cne $script:UserHome.TrimEnd('/', '\') -and (Test-Path -LiteralPath $d -PathType Container)) {
-        if ($script:OnWindows) { $line = "Set-Location -LiteralPath '$($d.Replace("'", "''"))'; if (`$?) { $line }" }   # the tab's shell is Windows PowerShell 5.1, which has no double-ampersand
+        if ($script:OnWindows) { $line = "Set-Location -LiteralPath '$($d -replace '[''\u2018-\u201B]', '$0$0')'; if (`$?) { $line }" }   # the tab's shell is Windows PowerShell 5.1, which has no double-ampersand; it takes ‘ ’ ‚ ‛ for ' too: each doubled
         else { $line = "cd '$($d.Replace("'", "'\''"))' $(([string][char]38) * 2) $line" }   # an sh here (&& spelled out: kit.ps1's own source keeps to 5.1 syntax)
     }
     $ht = $env:HC_TERMINAL_ID; Remove-Item env:HC_TERMINAL_ID -ErrorAction SilentlyContinue   # sent as no tab: from a tab hc wraps it in <hc from=…>, which the shell can't run (#223)

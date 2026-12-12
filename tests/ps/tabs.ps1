@@ -44,16 +44,17 @@ try {
     W $tf "$base`n"
     # kit tab resume (#223): the line typed into a Windows tab's shell (Windows PowerShell 5.1: no &&) goes to the folder
     # it last ran in, then on to Claude only if that worked; a fake hc keeps what it was sent
-    $FH = Join-Path $T 'fakehc-tabs'; $Dq = Join-Path $T "it's here"; [void](New-Item -ItemType Directory -Force -Path $Dq)
+    $FH = Join-Path $T 'fakehc-tabs'; $Dq = Join-Path $T ("it's " + [char]0x2019 + 'here' + [char]0x201A); [void](New-Item -ItemType Directory -Force -Path $Dq)
     W "$FH/fake.ps1" "if (`$args[0] -ceq 'get') { [Console]::Out.WriteLine('{`"foreground`":{`"name`":`"powershell.exe`"}}') } elseif (`$args[0] -ceq 'send') { [IO.File]::WriteAllText('$FH/sent', [string]`$args[-1]); [IO.File]::WriteAllText('$FH/from', [string]`$env:HC_TERMINAL_ID) }`nexit 0`n"
     if ($OnWindows) { W "$FH/bin/hc.cmd" "@`"$Exe`" -NoProfile -ExecutionPolicy Bypass -File `"$FH\fake.ps1`" %*`r`n" }
     else { W "$FH/bin/hc" "#!/bin/sh`nexec '$Exe' -NoProfile -File '$FH/fake.ps1' `"`$@`"`n"; & chmod +x "$FH/bin/hc" }
     W "$TB/t2/tab.tsv" "tool`tclaude`nsession`tabc-1`ndir`t$Dq`n"
     $saved = $env:PATH; $env:PATH = (Join-Path $FH 'bin') + $sep + $env:PATH
     $env:HC_TERMINAL_ID = 't99'; Kit tab resume t2; $env:PATH = $saved; $s2 = ReadT "$FH/sent"; $f2 = ReadT "$FH/from"; $h2 = $env:HC_TERMINAL_ID; Remove-Item env:HC_TERMINAL_ID
-    $pe = $null; [void][Management.Automation.Language.Parser]::ParseInput($s2, [ref]$null, [ref]$pe)
-    $want = if ($OnWindows) { "Set-Location -LiteralPath '$($Dq.Replace("'", "''"))'; if (`$?) { kit open claude --tab-env HC_TERMINAL_ID -- --resume abc-1 }" } else { "cd '$($Dq.Replace("'", "'\''"))' $(([string][char]38) * 2) kit open claude --tab-env HC_TERMINAL_ID -- --resume abc-1" }
-    Check 'tabs: tab resume: in the folder it last ran in, Claude only if that worked; on Windows a line its PowerShell parses; sent as no tab, or hc wraps it in <hc from=…> (#223)' { $rc -eq 0 -and $s2 -ceq $want -and $f2 -eq '' -and $h2 -ceq 't99' -and (-not $OnWindows -or @($pe).Count -eq 0) }
+    $pe = $null; $ast = [Management.Automation.Language.Parser]::ParseInput($s2, [ref]$null, [ref]$pe)
+    $sl = @($ast.FindAll({ param($x) $x -is [Management.Automation.Language.CommandAst] -and $x.GetCommandName() -ceq 'Set-Location' }, $true))   # (its folder, as PowerShell reads it: ' and ‘ ’ ‚ ‛ doubled)
+    $want = if ($OnWindows) { "Set-Location -LiteralPath '$($Dq -replace '[''\u2018-\u201B]', '$0$0')'; if (`$?) { kit open claude --tab-env HC_TERMINAL_ID -- --resume abc-1 }" } else { "cd '$($Dq.Replace("'", "'\''"))' $(([string][char]38) * 2) kit open claude --tab-env HC_TERMINAL_ID -- --resume abc-1" }
+    Check 'tabs: tab resume: in the folder it last ran in, Claude only if that worked; on Windows a line its PowerShell parses; sent as no tab, or hc wraps it in <hc from=…> (#223)' { $rc -eq 0 -and $s2 -ceq $want -and $f2 -eq '' -and $h2 -ceq 't99' -and (-not $OnWindows -or (@($pe).Count -eq 0 -and $sl.Count -eq 1 -and $sl[0].CommandElements[2].Value -ceq $Dq)) }
     if ($s2 -cne $want -or ($OnWindows -and @($pe).Count)) { [Console]::WriteLine("  sent: $s2 / parse errors: $(@($pe) -join '; ')") }
     # a tab's folder that is a link (#291): kit open --tab and kit add --tab stop, the tool not started, nothing written
     # through it (551d811: a second Is-Link in kit.ps1 took the path for an item, these checks did nothing)

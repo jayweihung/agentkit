@@ -625,7 +625,20 @@ pub fn tab_resume_main(a: &[B]) -> i32 {
         let tr = |x: &[u8]| -> B { let mut x = x.to_vec(); while x.last().is_some_and(|c| *c == b'/' || *c == b'\\') { x.pop(); } x };
         let rooted = dir.first().is_some_and(|c| *c == b'/' || *c == b'\\') || dir.get(1) == Some(&b':');
         if rooted && tr(&dir) != tr(&env("HOME")) && std::fs::metadata(bp(&dir)).is_ok_and(|m| m.is_dir()) {
-            let q: B = dir.iter().flat_map(|&c| if c == b'\'' { b"''".to_vec() } else { vec![c] }).collect();
+            // (' and the quotes PowerShell takes for it, ‘ ’ ‚ ‛ (E2 80 98-9B): each doubled, as kit.ps1's -replace)
+            let mut q = B::new();
+            let mut i = 0;
+            while i < dir.len() {
+                let n = if dir[i] == b'\'' { 1 } else if dir[i..].len() >= 3 && dir[i] == 0xE2 && dir[i + 1] == 0x80 && (0x98..=0x9B).contains(&dir[i + 2]) { 3 } else { 0 };
+                if n > 0 {
+                    q.extend_from_slice(&dir[i..i + n]);
+                    q.extend_from_slice(&dir[i..i + n]);
+                    i += n;
+                } else {
+                    q.push(dir[i]);
+                    i += 1;
+                }
+            }
             line = cat(&[b"Set-Location -LiteralPath '", &q, b"'; if ($?) { ", &line, b" }"]);
         }
     }
