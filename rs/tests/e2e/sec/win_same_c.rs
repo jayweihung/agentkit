@@ -40,13 +40,15 @@ pub fn run(t: &mut Ctx) {
     own(t, "office mine --json: a --default whose time came answered first (kit-rs.exe pending answer), not listed", &o, o.rc == 0 && o.text().starts_with('{') && !o.has("exp1") && !x.exists());
 
     // ---------- pending add here ----------
+    // (line 7: the Herdr tab that process is in: this runner's own, when CI starts it there with hc run)
+    let tab = std::env::var("HC_TERMINAL_ID").unwrap_or_default();
     // a question's file, line 1 (that process's start), 4 (since: the second it was asked) and 6 (up: the processes above kit) left out; gone: '-'
     let pend = |t: &mut Ctx, id: &str| -> String {
         let f = pd.join(id);
         if !f.exists() {
             return "-".into();
         }
-        t.read(&f).split('\n').enumerate().map(|(i, l)| if i == 3 || i == 5 || i == 0 && like(l, "§-§-§T§:§:§.§Z") { "#" } else { l }).collect::<Vec<_>>().join("\n")
+        t.read(&f).split('\n').enumerate().map(|(i, l)| if i == 3 || i == 5 || i == 0 && like(l, "§-§-§T§:§:§.§Z") { "#" } else if i == 6 && l == tab { "" } else { l }).collect::<Vec<_>>().join("\n")
     };
     for (label, id, args) in [
         ("pending add --keep", "k1", &["pending", "add", "--keep", "--id", "k1", "要你同意：上線"][..]),
