@@ -182,7 +182,7 @@ pub fn main(a: &[B]) -> i32 {
     let json = a.iter().any(|x| x == b"--json"); // (unix/kit's json_mode: any --json, a --to's too)
     let usage = |m: &str| die_now(json, "usage", m.as_bytes());
     let u = "用法：kit push [--to 來源] [--dry-run] [--json] | kit push --status [--to 來源] [--json] | kit push --auto [--force] [--json]";
-    let (mut to, mut dry, mut st, mut auto, mut force) = (B::new(), false, false, false, false);
+    let (mut to, mut dry, mut st, mut auto, mut force, mut bg) = (B::new(), false, false, false, false, false);
     let mut i = 0;
     while i < a.len() {
         match a[i].as_slice() {
@@ -196,18 +196,18 @@ pub fn main(a: &[B]) -> i32 {
             b"--auto" => auto = true,
             b"--force" => force = true,
             b"--json" => {}
-            b"--bg" if cfg!(windows) => return crate::task_w::fallback("push-odd"), // (kit.ps1's own: the Stop hook's push --auto --bg)
+            b"--bg" if cfg!(windows) => bg = true, // (kit.ps1's own: the Stop hook's push --auto --bg, its words in auto.log)
             _ => return usage(u),
         }
         i += 1;
     }
     if st {
-        return if dry || auto || force { usage(u) } else { status(to, json) };
+        return if dry || auto || force || bg { usage(u) } else { status(to, json) };
     }
     if auto {
-        return if dry || !to.is_empty() { usage(u) } else { auto_main(force, json) };
+        return if dry || !to.is_empty() { usage(u) } else { auto_main(force, json, bg) };
     }
-    if force {
+    if force || bg {
         return usage(u);
     }
     #[cfg(unix)]
@@ -370,17 +370,30 @@ fn send_files(d: &[u8]) -> Vec<B> {
 }
 
 /// kit push --auto [--force] [--json] (push_auto): what agents left in the sources sent, at most every 10 minutes; each
-/// one sent by unix/kit's own kit push --to (KIT_RS_SH), as bash does
-fn auto_main(force: bool, json: bool) -> i32 {
+/// one sent by unix/kit's own kit push --to (KIT_RS_SH), as bash does; Windows: by kit.ps1's (KIT_RS_PS1), as it does.
+/// BG (Windows, kit.ps1's Push-AutoBg starts it): its words in push/auto.log, kept under 100 kB, after a "== time" line
+fn auto_main(force: bool, json: bool, bg: bool) -> i32 {
     use std::io::Write;
-    let Some(sh) = std::env::var_os("KIT_RS_SH").filter(|v| !v.is_empty()) else { return crate::task_w::fallback("push-odd") };
+    let Some(sh) = std::env::var_os(if cfg!(windows) { "KIT_RS_PS1" } else { "KIT_RS_SH" }).filter(|v| !v.is_empty()) else { return crate::task_w::fallback("push-odd") };
     let k = crate::Kit::from_env();
+    let mut ck = crate::check::Ck::from_env();
+    let Ok(dirs) = ck.src_dirs_pub() else { return crate::task_w::fallback("push-odd") }; // (before a word, auto.log's too)
     let quiet = std::env::var_os("QUIET").is_some_and(|v| !v.is_empty());
+    let pst = k.conf.join("push");
+    let log = bg.then(|| pst.join("auto.log"));
+    let to_log = |l: &[u8]| -> bool {
+        let Some(f) = &log else { return false };
+        let _ = std::fs::OpenOptions::new().create(true).append(true).open(f).and_then(|mut o| o.write_all(l));
+        true
+    };
     let say = |m: &[u8]| {
         if quiet {
             return;
         }
         let l = cat(&[m, b"\n"]);
+        if to_log(&l) {
+            return;
+        }
         if json {
             let _ = std::io::stderr().lock().write_all(&l);
         } else {
@@ -392,7 +405,28 @@ fn auto_main(force: bool, json: bool) -> i32 {
         let mut o = std::io::stdout().lock();
         let _ = o.write_all(m).and_then(|_| o.flush());
     };
-    let pst = k.conf.join("push");
+    // kit.ps1's Warn and Die: to the log when there is one
+    let warn = |e: &[u8]| {
+        if !to_log(e) {
+            let _ = std::io::stderr().lock().write_all(e);
+        }
+    };
+    let die = |code: &str, m: &[u8]| -> i32 {
+        if !to_log(&cat(&[b"kit: ", m, b"\n"])) {
+            return die_now(json, code, m);
+        }
+        if json {
+            out(&cat(&[b"{\"error\": {\"code\": ", &crate::sh::json_s(code.as_bytes()), b", \"message\": ", &crate::sh::json_s(m), b"}}\n"]));
+        }
+        1
+    };
+    if let Some(f) = &log {
+        let _ = std::fs::create_dir_all(&pst);
+        if std::fs::metadata(f).is_ok_and(|m| m.len() > 100000) {
+            let _ = std::fs::rename(f, pst.join("auto.log.old"));
+        }
+        say(format!("== {}", crate::sh::date(&["+%Y-%m-%d %H:%M:%S"]).unwrap_or_default()).as_bytes());
+    }
     let stamp = pst.join("auto.stamp");
     if !force && in_10min(&stamp, k.now) {
         say("kit push --auto：10 分鐘內跑過了，這次不跑（加 --force 就跑）".as_bytes());
@@ -402,14 +436,12 @@ fn auto_main(force: bool, json: bool) -> i32 {
         return 0;
     }
     if !k.conf.join("machine.yaml").is_file() {
-        return die_now(json, "not_init", "還沒設定：先打  kit init <網址或資料夾>".as_bytes());
+        return die("not_init", "還沒設定：先打  kit init <網址或資料夾>".as_bytes());
     }
-    let mut ck = crate::check::Ck::from_env();
-    let Ok(dirs) = ck.src_dirs_pub() else { return crate::task_w::fallback("push-odd") };
     if std::fs::create_dir_all(&pst).and_then(|_| std::fs::write(&stamp, b"")).is_err() {
-        return die_now(json, "error", &cat(&["寫不進 ".as_bytes(), pst.as_os_str().as_encoded_bytes()]));
+        return die("error", &cat(&["寫不進 ".as_bytes(), pst.as_os_str().as_encoded_bytes()]));
     }
-    let _ = std::io::stderr().lock().write_all(&ck.err);
+    warn(&ck.err);
     let td = crate::os::mktemp_d("kit-auto"); // none: kit push is not run, said as it not answering
     let tmp = td.clone().unwrap_or_default().join("o");
     let mut a = B::new();
@@ -424,14 +456,16 @@ fn auto_main(force: bool, json: bool) -> i32 {
             continue;
         }
         let top = git(&d, &["-C", ".", "rev-parse", "--show-toplevel"]).filter(|o| o.status.success()).map(|o| { let mut v = o.stdout; while v.last() == Some(&b'\n') { v.pop(); } v });
-        if top.as_deref() != Some(&d[..]) {
+        // (Windows: git's top with / against the folder's \: kit.ps1's, a top and no prefix)
+        let top_ok = if cfg!(windows) { top.is_some_and(|t| !t.is_empty()) && git(&d, &["rev-parse", "--show-prefix"]).is_some_and(|o| o.stdout.trim_ascii().is_empty()) } else { top.as_deref() == Some(&d[..]) };
+        if !top_ok {
             continue;
         }
         let files = send_files(&d);
         if files.is_empty() {
             continue;
         }
-        let n = d.rsplit(|&c| c == b'/').next().unwrap_or(&d).to_vec();
+        let n = d.rsplit(|&c| c == b'/' || (cfg!(windows) && c == b'\\')).next().unwrap_or(&d).to_vec();
         let (mut why, mut res, mut pr) = (B::new(), "skipped", B::new());
         let dp = PathBuf::from(unsafe { std::ffi::OsStr::from_encoded_bytes_unchecked(&d) });
         let fresh = files.iter().find(|f| {
@@ -447,15 +481,11 @@ fn auto_main(force: bool, json: bool) -> i32 {
             why = cat(&["等站長放行檔案（kit pending 的 allow-".as_bytes(), &n, "）".as_bytes()]);
         } else {
             let o = td.as_ref().and_then(|_| std::fs::File::create(&tmp).ok()).and_then(|f| {
-                std::process::Command::new(&sh)
-                    .args(["push", "--to"])
-                    .arg(&dp)
-                    .arg("--json")
-                    .env_remove("KIT_RS_SH")
-                    .stdin(std::process::Stdio::null())
-                    .stdout(f)
-                    .status()
-                    .ok()
+                let mut c = if cfg!(windows) { std::process::Command::new("powershell") } else { std::process::Command::new(&sh) };
+                if cfg!(windows) {
+                    c.args(["-NoProfile", "-ExecutionPolicy", "Bypass", "-File"]).arg(&sh).stderr(std::process::Stdio::null());
+                }
+                c.args(["push", "--to"]).arg(&dp).arg("--json").env_remove("KIT_RS_SH").stdin(std::process::Stdio::null()).stdout(f).status().ok()
             });
             let _ = o;
             let t = td.as_ref().and_then(|_| std::fs::read(&tmp).ok()).unwrap_or_default();

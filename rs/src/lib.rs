@@ -16,6 +16,7 @@ pub mod hook;
 pub mod office;
 pub mod items;
 pub mod json;
+pub mod mcp;
 pub mod check;
 pub mod claude;
 #[cfg(unix)]

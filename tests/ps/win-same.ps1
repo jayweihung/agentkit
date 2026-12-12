@@ -19,7 +19,7 @@ function BothBytes([string]$label) { # Windows, kit-rs.exe there: stdout and std
     $keep = @{}; foreach ($k in 'HOME', 'AGENTKIT_CONFIG', 'KIT_RS_PS1') { $keep[$k] = [Environment]::GetEnvironmentVariable($k) }
     $env:HOME = $env:USERPROFILE; if (-not $env:AGENTKIT_CONFIG) { $env:AGENTKIT_CONFIG = Join-Path $env:HOME '.config/agentkit' }; $env:KIT_RS_PS1 = $Kit
     try { & cmd /c "`"`"$($script:RsExe)`" $q >`"$d\r.out`" 2>`"$d\r.err`"`""; $rr = $LASTEXITCODE } finally { foreach ($k in $keep.Keys) { [Environment]::SetEnvironmentVariable($k, $keep[$k]) } }
-    # (line ends aside: kit.ps1's WriteLine ends a line with CR LF, kit-rs.exe with LF, as for every command it does: tests/rs-todo.txt [win-crlf])
+    # (line ends aside: kit.ps1's WriteLine ends a line with CR LF, kit-rs.exe with LF in places; nothing reads them: tests/rs-todo.txt [win-crlf])
     $lf = { param($f) $b = [IO.File]::ReadAllBytes($f); $o = New-Object Collections.Generic.List[byte]; for ($i = 0; $i -lt $b.Length; $i++) { if (-not ($b[$i] -eq 13 -and $i + 1 -lt $b.Length -and $b[$i + 1] -eq 10)) { $o.Add($b[$i]) } }; [Convert]::ToBase64String($o.ToArray()) }
     $same = $pr -eq $rr -and (& $lf "$d\p.out") -ceq (& $lf "$d\r.out") -and (& $lf "$d\p.err") -ceq (& $lf "$d\r.err")
     Check "same bytes, redirected: $label" { $same }
@@ -35,12 +35,15 @@ W "$CK/agents/bot.md" "---`nname: bot`ndescription: b`nskills: [nope, a2]`n---`n
 W "$CK/mcp/m.yaml" "command: npx`nargs: [git+https://gitea.example/x.git]`n"
 W "$CK/mcp/m2.yaml" "command: uvx`nargs: [--index-url, `"https://PyPI.corp.example/simple`", srv]`n"
 W "$CK/mcp/Bad_N.yaml" "type: weird`n"
+W "$CK/mcp/m3.yaml" "command: npx`nargs: [-y, 'pkg@^1', --api-key, AbC123xyzQ]`nenv:`n  API_TOKEN: ghp_abcdefgh12345678`n  HOME_DIR: `${HOME}/x`nnot_secret: [args[4]]`n"
 W "$CK/rules/empty.md" ''
 W "$CK/.gitmodules" "x`n"
 [IO.File]::WriteAllBytes("$CK/skills/a2/bin.dat", [byte[]]@(0, 1, 2))
 W "$H/.config/agentkit/private-words.txt" "secretword`n"
 W "$CK/rules/pw.md" "has SecretWord in it`nand https://other.example/y`n"
 Both 'check DIR, many problems' $null $null check $CK
+# mcp/*.yaml read without awk (mcp.rs: mcp.awk's yaml mode), kit-rs.exe's own, not kit.ps1's after a 3
+if ($script:RsExe) { Check "kit-rs's own: check DIR with mcp/*.yaml" { Rs-Run $true @('check', $CK) } }
 Push-Location $CK; Both 'check (here)' $null $null check; Pop-Location
 Both 'check, the sources' $null $null check
 Both 'check DIR --ci' $null $null check $CK --ci
@@ -100,6 +103,16 @@ Both 'push --status --json: none' $null $null push --status --json
 Both 'push --to nowhere' $null $null push --to nowhere --dry-run
 Both 'push --status --bg' $null $null push --status --bg
 Both 'push --bg' $null $null push --bg
+# the Stop hook's push --auto --bg (kit.ps1's Push-AutoBg starts it): its words in push/auto.log, kit-rs.exe's own on Windows
+if ($OnWindows) {
+    $PS = Join-Path $H '.config/agentkit/push'
+    $plog = { if (Test-Path -LiteralPath "$PS/auto.log") { (ReadT "$PS/auto.log") -replace '(?m)^== \d{4}-\d\d-\d\d \d\d:\d\d:\d\d$', '== T' } else { 'none' } }
+    Both 'push --auto --bg: auto.log' { Remove-Item -LiteralPath "$PS/auto.stamp", "$PS/auto.log" -ErrorAction SilentlyContinue } $plog push --auto --bg
+    Both 'push --auto --bg: throttled, in auto.log' { Remove-Item -LiteralPath "$PS/auto.log" -ErrorAction SilentlyContinue } $plog push --auto --bg
+    Both 'push --auto --bg --json' { Remove-Item -LiteralPath "$PS/auto.stamp", "$PS/auto.log" -ErrorAction SilentlyContinue } $plog push --auto --bg --json
+    Both 'push --auto --bg: a log past 100 kB goes to auto.log.old' { Remove-Item -LiteralPath "$PS/auto.stamp", "$PS/auto.log.old" -ErrorAction SilentlyContinue; W "$PS/auto.log" ('x' * 100001) } { "$(& $plog)|$((Get-Item -LiteralPath "$PS/auto.log.old").Length)" } push --auto --bg
+    if ($script:RsExe) { Check "kit-rs's own: push --auto --bg" { Rs-Run $true @('push', '--auto', '--bg') } }
+}
 Both 'push --status --to a folder' $null $null push --status --to $TEAM
 Both 'push --status --to a folder\' $null $null push --status --to "$TEAM\"
 # ---------- channel say --file ----------

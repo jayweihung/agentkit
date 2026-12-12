@@ -714,6 +714,10 @@ impl Ck {
             // files: no git inside, no links, text only
             let mut w = Walk::default();
             w.walk(&bp(d), b"", 1, false)?;
+            let ix = if cfg!(windows) { ps_order(d) } else { Default::default() };
+            if cfg!(windows) {
+                w.a.sort_by_key(|(r, _, _)| ix.get(r).copied().unwrap_or(usize::MAX)); // (kit.ps1's Walk-Tree order)
+            }
             let mut lines: Vec<B> = Vec::new();
             for (rel, link, file) in &w.a {
                 if cached(rel) {
@@ -737,39 +741,46 @@ impl Ck {
             for l in lines {
                 self.problem(&l);
             }
-            // URLs only to content_hosts (when the source lists them)
+            // URLs only to content_hosts (when the source lists them); private words (only the place, never the word), not
+            // in a source its kit.yaml calls private. bash: grep's two passes; Windows: kit.ps1's one, each file in its Walk-Tree
+            // order, a line's URLs then its words
             let hosts = self.hosts(d, false)?;
-            if !hosts.is_empty() {
-                for (path, lines) in grep_files(d, false, true) {
+            let pw_on = !pw.is_empty() && self.yval_quiet(&ky, b"private") != b"true";
+            let pw_line = |l: &[u8]| pw.iter().any(|w| has_ci(l, w));
+            if cfg!(windows) {
+                let mut fs = grep_files(d, false, true);
+                fs.sort_by_key(|(p, _)| ix.get(strip_pre(p, &dpre)).copied().unwrap_or(usize::MAX));
+                for (path, lines) in fs {
+                    let pw_here = pw_on && base(&path) != b"private-words.txt";
                     for (no, l) in lines {
-                        for u in urls(&l) {
-                            let line = cat(&[&path, b":", no.to_string().as_bytes(), b":", &u]);
-                            // (Windows: kit.ps1's, the path, line and URL as they are: C:\… has a colon of its own)
-                            let v = if cfg!(windows) { &u[..] } else { line.splitn(3, |&c| c == b':').nth(2).unwrap_or(b"") }; // ${line#*:*:}
-                            let h = url_host(v);
-                            if hosts.contains(&h) {
-                                continue;
+                        if !hosts.is_empty() {
+                            self.url_problems(&hosts, &dpre, &path, no, &l);
+                        }
+                        if pw_here && pw_line(&l) {
+                            self.problem(&cat(&[strip_pre(&path, &dpre), b":", no.to_string().as_bytes(), ": 有不該公開的字".as_bytes()]));
+                        }
+                    }
+                }
+            } else {
+                if !hosts.is_empty() {
+                    for (path, lines) in grep_files(d, false, true) {
+                        for (no, l) in lines {
+                            self.url_problems(&hosts, &dpre, &path, no, &l);
+                        }
+                    }
+                }
+                if pw_on {
+                    for (path, lines) in grep_files(d, true, true) {
+                        for (no, l) in lines {
+                            if pw_line(&l) {
+                                let line = cat(&[&path, b":", no.to_string().as_bytes()]);
+                                self.problem(&cat(&[strip_pre(&line, &dpre), ": 有不該公開的字".as_bytes()]));
                             }
-                            // echo "${line%%:*}" "$(… | cut -d: -f2)" "$h" | while read -r f n h
-                            let f1 = line.split(|&c| c == b':').next().unwrap_or(b"");
-                            let f2 = line.split(|&c| c == b':').nth(1).unwrap_or(b"");
-                            let e = cat(&[f1, b" ", f2, b" ", &h]);
-                            let (f, n, h) = if cfg!(windows) { (path.clone(), no.to_string().into_bytes(), h) } else { read3(&e) };
-                            self.problem(&cat(&[strip_pre(&f, &dpre), b":", &n, ": 網址 ".as_bytes(), &h, " 不在 content_hosts".as_bytes()]));
                         }
                     }
                 }
             }
-            // private words (only the place, never the word); not in a source its kit.yaml calls private
-            if !pw.is_empty() && self.yval_quiet(&ky, b"private") != b"true" {
-                for (path, lines) in grep_files(d, true, true) {
-                    for (no, l) in lines {
-                        if pw.iter().any(|w| has_ci(&l, w)) {
-                            let line = cat(&[&path, b":", no.to_string().as_bytes()]);
-                            self.problem(&cat(&[strip_pre(&line, &dpre), ": 有不該公開的字".as_bytes()]));
-                        }
-                    }
-                }
+            if pw_on {
                 for (rel, _, _) in &w.a {
                     if !cached(rel) && pw.iter().any(|w| has_ci(rel, w)) {
                         self.problem(&cat(&[rel, ": 檔名有不該公開的字".as_bytes()]));
@@ -833,7 +844,25 @@ impl Ck {
         }
         Ok(out)
     }
-    /// mcp_info FILE 2>/dev/null | its X lines' "where TAB var": yaml.awk's lines through mcp.awk (the awk bash runs)
+    /// a line's URLs whose host is not in HOSTS: said (bash's grep … | while read -r f n h)
+    fn url_problems(&mut self, hosts: &[B], dpre: &[u8], path: &B, no: usize, l: &[u8]) {
+        for u in urls(l) {
+            let line = cat(&[&path, b":", no.to_string().as_bytes(), b":", &u]);
+            // (Windows: kit.ps1's, the path, line and URL as they are: C:\… has a colon of its own)
+            let v = if cfg!(windows) { &u[..] } else { line.splitn(3, |&c| c == b':').nth(2).unwrap_or(b"") }; // ${line#*:*:}
+            let h = url_host(v);
+            if hosts.contains(&h) {
+                continue;
+            }
+            // echo "${line%%:*}" "$(… | cut -d: -f2)" "$h" | while read -r f n h
+            let f1 = line.split(|&c| c == b':').next().unwrap_or(b"");
+            let f2 = line.split(|&c| c == b':').nth(1).unwrap_or(b"");
+            let e = cat(&[f1, b" ", f2, b" ", &h]);
+            let (f, n, h) = if cfg!(windows) { (path.clone(), no.to_string().into_bytes(), h) } else { read3(&e) };
+            self.problem(&cat(&[strip_pre(&f, &dpre), b":", &n, ": 網址 ".as_bytes(), &h, " 不在 content_hosts".as_bytes()]));
+        }
+    }
+    /// mcp_info FILE 2>/dev/null | its X lines' "where TAB var"
     fn mcp_x(&mut self, f: &[u8], name: &[u8]) -> R<Vec<B>> {
         let o = self.mcp_info(f, name, false)?;
         Ok(recs(&o)
@@ -844,9 +873,8 @@ impl Ck {
             })
             .collect())
     }
-    /// mcp_info FILE : yaml.awk's lines through mcp.awk -v mode=yaml (the awk bash runs); SAY: yaml.awk's error said (in err)
+    /// mcp_info FILE : yaml.awk's lines through mcp.awk -v mode=yaml (mcp.rs, no awk); SAY: yaml.awk's error said (in err)
     pub(crate) fn mcp_info(&mut self, f: &[u8], name: &[u8], say: bool) -> R<B> {
-        let Some(lib) = self.lib.clone() else { return Err("check-odd") };
         let data = std::fs::read(bp(f)).unwrap_or_default();
         let (lines, e) = yaml(f, &data, false);
         if let (true, Some(e)) = (say, e) {
@@ -857,15 +885,7 @@ impl Ck {
             input.extend_from_slice(&l);
             input.push(b'\n');
         }
-        let mut c = Command::new("awk");
-        c.env("LC_ALL", "C").arg("-f").arg(lib.join("mcp.awk")).args(["-v", "mode=yaml", "-v"]).arg(bp(&cat(&[b"name=", name])));
-        let mut ch = c.stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::null()).spawn().map_err(|_| "check-odd")?;
-        {
-            use std::io::Write;
-            let mut si = ch.stdin.take().unwrap();
-            let _ = si.write_all(&input);
-        }
-        Ok(ch.wait_with_output().map_err(|_| "check-odd")?.stdout)
+        Ok(crate::mcp::yaml_info(&input, name))
     }
 }
 
@@ -979,6 +999,28 @@ pub(crate) fn grep_files(d: &[u8], pw: bool, ex: bool) -> Vec<(B, Vec<(usize, B)
     }
     go(d, pw, ex, &mut out);
     out
+}
+/// (Windows) kit.ps1's Walk-Tree order, each path to its place: a folder's entries (its folders, then its files), then the
+/// last folder of them first (a stack); .git, links and Python's caches not entered
+fn ps_order(d: &[u8]) -> std::collections::HashMap<B, usize> {
+    let (mut o, mut st) = (std::collections::HashMap::new(), vec![B::new()]);
+    while let Some(pre) = st.pop() {
+        let Ok(r) = std::fs::read_dir(bp(&cat(&[d, b"/", &pre]))) else { continue };
+        let mut es: Vec<(B, bool, bool)> = r.filter_map(|e| e.ok()).map(|e| (e.file_name().into_encoded_bytes(), e.path().is_dir(), e.file_type().is_ok_and(|t| t.is_symlink()))).collect();
+        es.sort_by_key(|e| !e.1); // (Get-ChildItem: folders first, each part in the folder's own order)
+        for (n, dir, link) in es {
+            let rel = cat(&[&pre, &n]);
+            if cached(&rel) {
+                continue;
+            }
+            let k = o.len();
+            o.insert(rel.clone(), k);
+            if dir && n != b".git" && !link {
+                st.push(cat(&[&rel, b"/"]));
+            }
+        }
+    }
+    o
 }
 #[derive(Default)]
 struct Walk {
