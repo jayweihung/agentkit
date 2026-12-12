@@ -63,6 +63,9 @@ JA="$HERE/../unix/json.awk"
 jget() { LC_ALL=C awk -f "$JA" -v get="$2" "$1" 2>/dev/null; }
 # kit.ps1 next to unix/kit (found now: some parts run with a PATH of fakes only)
 PWSH=$(command -v pwsh 2>/dev/null || true)
+# kit.ps1 here (Linux pwsh) compared with kit: kit.ps1's own way, not handed to a kit-rs (Windows' hand-over to kit-rs.exe is
+# tested on win-build, tests/ps/win-hands.ps1; here it would be Linux's kit-rs, in kit.ps1's env)
+export KIT_PS_RS=off
 kps() { "$PWSH" -NoProfile -File "$HERE/../windows/kit.ps1" "$@"; }
 # capped SECS CMD... : CMD, stopped after SECS seconds (then 124)
 capped() { local s=$1 p w rc; shift; "$@" & p=$!; { sleep "$s"; kill "$p"; } >/dev/null 2>&1 & w=$!; wait "$p"; rc=$?; { kill "$w"; wait "$w"; } 2>/dev/null; [ $rc -lt 128 ] || rc=124; return $rc; }

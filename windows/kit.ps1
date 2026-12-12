@@ -13251,7 +13251,7 @@ function Rs-Hands($a) { $n = @($a).Count; $j = @($a) -join "`t"; $a0 = if ($n -g
     ($a0 -ceq 'channel' -and $a1 -cin 'list', 'show', 'reply', 'set', 'join', 'leave') -or ($a0 -ceq 'office' -and $a1 -cin 'mine', 'patrol', 'say', 'report', 'metrics') -or
     ($a0 -ceq 'tab' -and $a1 -cne 'resume') -or $a0 -cin 'agents', 'tools', 'files', 'used', 'outdated', 'statusline', 'subagent-hook', 'note', 'context' -or
     ($a0 -ceq 'list' -and ($n -eq 1 -or $a1 -ceq '--json')) -or $j -ceq "sync`t--hook" }
-if ($env:KIT_RS -cne 'off' -and -not $env:KIT_RS_CHECK -and (Rs-Hands $rsa)) {
+if ($env:KIT_RS -cne 'off' -and $env:KIT_PS_RS -cne 'off' -and -not $env:KIT_RS_CHECK -and (Rs-Hands $rsa)) {   # (KIT_PS_RS=off: tests/lib.sh's Linux pwsh compare, kit.ps1 itself)
     $rsb = if ($env:KIT_RS) { $env:KIT_RS } else { Join-Path $KitLib 'kit-rs.exe' }
     $rsf = Join-Path $KitLib '.rev'
     $rsc = if (Test-Path -LiteralPath $rsf -PathType Leaf) { (Read-Text $rsf).Trim() } else { "$(Git-Q -C $KitLib rev-parse HEAD)".Trim() }
