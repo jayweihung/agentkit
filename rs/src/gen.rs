@@ -322,6 +322,12 @@ pub fn new_main(a: &[B]) -> i32 {
                 i += 2;
             }
             b"--config" => {
+                // (Windows: no file after it, something piped in: stdin, as - ; Windows PowerShell 5.1's -File cannot pass a lone -)
+                if cfg!(windows) && a.get(i + 1).is_none_or(|x| x.starts_with(b"--")) && !std::io::IsTerminal::is_terminal(&std::io::stdin()) {
+                    config = Some(b"-".to_vec());
+                    i += 1;
+                    continue;
+                }
                 if i + 1 >= a.len() {
                     return die_j(json, "usage", "--config 後面要接檔案（或 - 從標準輸入讀）".as_bytes(), b"");
                 }
@@ -744,14 +750,14 @@ fn mcp_new_in(ck: &mut Ck, lib: &std::path::Path, tmp: &std::path::Path, name: &
         }
         let j = sh::json_s;
         put(false, &cat(&[
-            b"{\"name\": ", &j(&n), b", \"source\": ", &j(base(&src)), b", \"path\": ", &j(&dst), b", \"exists\": ", if exists { b"true" } else { b"false" },
+            b"{\"name\": ", &j(&n), b", \"source\": ", &j(base(&src)), b", \"path\": ", &j(&win(&dst)), b", \"exists\": ", if exists { b"true" } else { b"false" },
             b", \"type\": ", &j(&t), b", \"yaml\": ", &j(&yaml), b", \"secrets\": [", &secrets.join(&b", "[..]), b"], \"vars\": ", &json_arr(&mcp_lines(&out, b"V")),
             b", \"requires\": ", &json_arr(&mcp_lines(&out, b"R")), b", \"packages\": [", &pk, b"], \"warnings\": ", &json_arr(&ws), b"}\n",
         ]));
         return 0;
     }
     if exists {
-        return die_j(false, "exists", &cat(&["已經有 mcp:".as_bytes(), &n, "（".as_bytes(), &dst, "）：換個名字（kit new mcp 新名字 --config …），或先刪掉它".as_bytes()]), b"");
+        return die_j(false, "exists", &cat(&["已經有 mcp:".as_bytes(), &n, "（".as_bytes(), &win(&dst), "）：換個名字（kit new mcp 新名字 --config …），或先刪掉它".as_bytes()]), b"");
     }
     let parent = &dst[..dst.iter().rposition(|&c| c == b'/').unwrap_or(0)];
     let body: B = ys.iter().flat_map(|y| cat(&[y, b"\n"])).collect();
@@ -1736,8 +1742,12 @@ fn lock_dirs(ck: &mut Ck) -> Option<Vec<B>> {
         v.extend(ck.src_dirs_pub().ok()?);
     }
     let mut u: Vec<B> = Vec::new();
+    // (Windows: kit.ps1's $seen, a folder named two ways once: its links resolved, case aside)
+    let key = |d: &[u8]| if cfg!(windows) { crate::check::real_dir(d).unwrap_or_else(|| d.to_vec()).to_ascii_lowercase() } else { d.to_vec() };
+    let mut seen: Vec<B> = Vec::new();
     for d in v {
-        if d.iter().any(|c| !b" \t\n".contains(c)) && !u.contains(&d) {
+        if d.iter().any(|c| !b" \t\n".contains(c)) && !seen.contains(&key(&d)) {
+            seen.push(key(&d));
             u.push(d);
         }
     }

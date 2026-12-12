@@ -47,10 +47,6 @@ fn get(d: &[u8], k: &[u8]) -> B {
     })
     .unwrap_or_default()
 }
-/// kill -0 PID (0: this process group, there)
-fn alive(p: &[u8]) -> bool {
-    !p.is_empty() && (p == b"0" || crate::pending::alive(p))
-}
 fn null_or(o: &mut B, s: &[u8]) {
     if s.is_empty() {
         o.extend_from_slice(b"null");
@@ -95,7 +91,7 @@ pub fn list_main(a: &[&str]) -> i32 {
         }
         let d = std::fs::read(&f).unwrap_or_default();
         let n = lines(&d).filter(|l| l.split(|&c| c == b'\t').next() == Some(b"item")).count();
-        let live = alive(&get(&d, b"pid"));
+        let live = crate::agents::tab_alive(&d);
         if json {
             if !out.is_empty() {
                 out.push(b',');

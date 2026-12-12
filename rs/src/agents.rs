@@ -208,9 +208,17 @@ fn tget(d: &[u8], key: &[u8]) -> B {
         })
         .unwrap_or_default()
 }
-/// tab_alive : its pid= runs (kill -0)
-fn tab_alive(d: &[u8]) -> bool {
+/// tab_alive : its pid= runs (kill -0); Windows: kit.ps1's Tab-Alive, a pid given to another process since is not the tab's
+/// tool (its start= differs; not known: taken as running, kit tab keep does not take it away)
+pub(crate) fn tab_alive(d: &[u8]) -> bool {
     let p = tget(d, b"pid");
+    if cfg!(windows) {
+        if p.is_empty() || !p.iter().all(u8::is_ascii_digit) || !crate::pending::alive(&p) {
+            return false;
+        }
+        let (s, n) = (tget(d, b"start"), sh::proc_start(&p));
+        return s.is_empty() || n.is_empty() || n == s;
+    }
     !p.is_empty() && (p == b"0" || crate::pending::alive(&p))
 }
 fn say(json: bool, m: &[u8]) {
@@ -791,7 +799,8 @@ pub fn agents_main(a: &[B]) -> i32 {
             o.push(b',');
         }
         first = false;
-        let base = d.rsplit(|&c| c == b'/').next().unwrap_or(b"").to_vec();
+        let base = d.rsplit(|&c| c == b'/' || (cfg!(windows) && c == b'\\')).next().unwrap_or(b"").to_vec(); // (Windows: Split-Path -Leaf)
+        let f: B = if cfg!(windows) { f.iter().map(|&c| if c == b'/' { b'\\' } else { c }).collect() } else { f }; // (Windows: Find-Item's, Join-Path's \)
         let desc = fm_val(&fm, b"description").into_iter().next().unwrap_or_default();
         o.extend_from_slice(&cat(&[
             b"\n    {\"name\": ", &json_s(&n), b", \"description\": ", &json_s(&desc), b", \"source\": ", &json_s(&base), b", \"path\": ", &json_s(&f), b", \"git\": ", &json_s(&st),
