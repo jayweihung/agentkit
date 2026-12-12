@@ -295,7 +295,7 @@ if command -v openssl >/dev/null; then
     o=$(cd "$RR/w" && HOME=$RR/home AGENTKIT_CONFIG=$RR/conf KIT_RS_NOW=$((B0 + 5000)) PATH=$NOX "$RS" decisions verify --pub "$rpub" --json 2>/dev/null)
     check "kit-rs decisions verify (openssl): two good, one changed, made-up and unsigned ones bad or missing" 'printf "%s" "$o" | grep -q "^{\"pinned\": false, \"checked\": 5, \"ok\": 2, \"bad\": \[{\"id\": \"s3\", .*\"why\": \"bad\"}, {\"id\": \"s4\", .*\"why\": \"missing\"}, {\"id\": \"s6\", .*\"why\": \"bad\"}\]}$"'
     for a in "--pub $rpub" "--pub $rpub --json" "--json --pub @two.pub" "--pub @two.pub" "--pub $other --json" "--pub @nope.pub --json" "--pub abc --json" "--pub" "--pub --json" "--frob" "--json --frob"; do cmpr -- decisions verify $a; done
-    cmpr -- decisions; cmpr -- decisions --json; CMPR_PINNED=$PIN cmpr -- decisions verify --pub " " --json; cmpr -- decisions verify --pub "$rpub $other"; cmpr -- decisions verify --pub "$(printf '\n\n')"
+    cmpr -- decisions; cmpr -- decisions --json; CMPR_PINNED=$PIN cmpr -- decisions verify --pub " " --json; cmpr -- decisions verify --pub "$rpub $other"; CMPR_PINNED=$PIN cmpr -- decisions verify --pub "$(printf '\n\n')"
     CMPR_PINNED=$PIN cmpr -- decisions verify --json; mkdir -p "$RR/home/.config/herdr-app/sign"; echo "$rpub" > "$RR/home/.config/herdr-app/sign/pub.txt"; CMPR_PINNED=$PIN cmpr -- decisions verify; CMPR_PINNED=$PIN cmpr -- decisions verify --json
     rm -rf "$RR/home/.config/herdr-app"
     mv "$DL" "$T/dl.keep"; cmpr -- decisions verify --pub "$rpub"; head -n 1 "$T/dl.keep" > "$DL"; cmpr -- decisions verify --pub "$rpub" --json
