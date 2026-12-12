@@ -765,7 +765,8 @@ fn open_temp(k: &crate::Kit, tool: &str, name: &[u8], rest: &[B]) -> i32 {
             }
         }
     }
-    let Some(tmp) = mktemp_d(&cat(&[&base, b"/kit-run."])) else { return back() };
+    // (t1h S4: os::mktemp_d, the one place temp folders are made; ${TMPDIR:-/tmp}/kit-run.XXXXXX as base above)
+    let Some(tmp) = crate::os::mktemp_d("kit-run").map(|d| d.into_os_string().into_encoded_bytes()) else { return back() };
     let dry = !env("KIT_DRY_RUN").is_empty();
     let gone = |t: &[u8]| {
         if !dry {
@@ -854,28 +855,6 @@ fn open_temp(k: &crate::Kit, tool: &str, name: &[u8], rest: &[B]) -> i32 {
 extern "C" {
     fn geteuid() -> u32;
 }
-/// mktemp -d PREFIXXXXXXX
-fn mktemp_d(pre: &[u8]) -> Option<B> {
-    use crate::os::DirBuilderExt;
-    let mut x: u64 = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_nanos() as u64).unwrap_or(1) ^ ((std::process::id() as u64) << 32);
-    const CH: &[u8] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789";
-    for _ in 0..100 {
-        let mut n = pre.to_vec();
-        for _ in 0..6 {
-            x ^= x << 13;
-            x ^= x >> 7;
-            x ^= x << 17;
-            n.push(CH[(x % CH.len() as u64) as usize]);
-        }
-        match std::fs::DirBuilder::new().mode(0o700).create(p(&n)) {
-            Ok(_) => return Some(n),
-            Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => continue,
-            Err(_) => return None,
-        }
-    }
-    None
-}
-
 /// kit open TOOL --tab ID : the tab's own (made from its agent the first time), then the tool in this process
 fn open_tab(k: &crate::Kit, tool: &str, agent: &[u8], id: &[u8], rest: &[B]) -> i32 {
     let conf = &k.conf;
