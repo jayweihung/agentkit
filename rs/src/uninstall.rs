@@ -180,7 +180,7 @@ pub fn main(a: &[B]) -> i32 {
     // (looked at again with the lock: another kit may have changed them meanwhile)
     let c = if odd(&p, me) { crate::task_w::fallback(C) } else { run(&p, me) };
     if let Some(l) = lock {
-        let _ = std::fs::remove_dir(l);
+        crate::agents::lock_free(&l);
     }
     c
 }

@@ -69,6 +69,19 @@ $j = $null; try { $j = $out | ConvertFrom-Json } catch { }
 Check "outdated --diff --file: that file's diff" { $j -and $j.diff -match '\+foo v2' -and $j.diff_cut -eq $false }
 Kit outdated --diff nope --json
 Check 'outdated --diff: a name never collected: not_found' { $rc -ne 0 -and $out -match '"code": "not_found"' }
+# the lock is the source's (a PR may change it): a commit starting with - (an option to git fetch, diff), a host not in
+# allowed_hosts: kit outdated asks git nothing about that line (said; --json: skipped; --diff: not_allowed)
+$lockKeep = ReadT "$CO/third_party.lock"; $yKeep = ReadT "$CO/kit.yaml"
+W "$CO/kit.yaml" "name: collector`nallowed_hosts: [gitea.example]`ncollect_sources: [$(FileUrl $UP), $(FileUrl $NL), https://public-git.example/someone]`n"
+$v1o = "$(& git -C $UP rev-list --max-parents=0 HEAD)".Trim()
+W "$CO/third_party.lock" ($lockKeep + "evil`t$(FileUrl $UP)`tskills/foo`t-`t--output=$T/pwned-o`tMIT`t2024-01-01`t-`t-`nfar`thttps://public-git.example/someone/x`t.`t-`t$v1o`tMIT`t2024-01-01`t-`t-`n")
+Kit outdated
+Check 'outdated: a lock commit starting with -, a host not allowed: not asked (said)' { $out.Contains('evil：third_party.lock 的網址或 commit 不能用') -and $out.Contains('far：third_party.lock 的網址或 commit 不能用') -and -not (Test-Path "$T/pwned-o") }
+Kit outdated --json
+Check 'outdated --json: those lines skipped' { $out -match '"name": "evil".*"state": "skipped"' -and $out -match '"name": "far".*"state": "skipped"' }
+Kit outdated --diff evil --file SKILL.md --json
+Check 'outdated --diff: a lock commit starting with -: not_allowed, git not asked' { $rc -ne 0 -and $out -match '"code": "not_allowed"' -and -not (Test-Path "$T/pwned-o") }
+W "$CO/third_party.lock" $lockKeep; W "$CO/kit.yaml" $yKeep
 Add-Content -LiteralPath "$CO/skills/foo/SKILL.md" 'local edit'
 Kit collect foo
 $v2 = "$(& git -C $UP rev-parse HEAD)".Trim()
@@ -146,6 +159,15 @@ W "$CO/third_party.lock" "$lh`ndd`t$(FileUrl $U1)`t.`t-`t--upload-pack=touch $T/
 Kit collect --dates
 Check 'collect --dates: a lock commit starting with - not asked (not an option to git fetch)' { $rc -eq 0 -and $out.Contains('dd：問不到') -and -not (Test-Path "$T/pwned2") }
 Remove-Item -Force "$CO/third_party.lock"
+# a LICENSE that is a link (to a file of this machine): not taken (no LICENSE: refused), the file never copied
+if ($haveLink) {
+    $LL = Join-Path $T 'licl'; W "$LL/SKILL.md" "---`nname: licl`ndescription: x`n---`nx`n"; W "$T/secret-lic" "MIT License`n`nPermission is hereby granted, free of charge, ...`n"
+    [void](New-Item -ItemType SymbolicLink -Path "$LL/LICENSE" -Target "$T/secret-lic")
+    G -C $LL init -q; G -C $LL config user.name a; G -C $LL config user.email a@a; G -C $LL config core.symlinks true; G -C $LL add -A; G -C $LL commit -qm v1
+    W "$CO/kit.yaml" "name: collector`npush: direct`ncollect_sources: [$(FileUrl $LL)]`n"
+    Kit collect (FileUrl $LL)
+    Check 'collect: a LICENSE that is a link is not taken (refused, nothing copied)' { $rc -ne 0 -and $out -match '沒有 LICENSE' -and -not (Test-Path "$CO/skills/licl") }
+}
 # the host must be in allowed_hosts (the source's own list, else every source's): --look and collect never go elsewhere
 W "$CO/kit.yaml" "name: collector`npush: direct`nallowed_hosts: [gitea.example]`ncollect_sources: [https://public-git.example/someone]`n"
 Kit collect https://public-git.example/someone/skills --look

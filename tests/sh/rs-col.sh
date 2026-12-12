@@ -132,6 +132,9 @@ case_ ownexists ownskill "file://$U/foo"
 case_ ownforce ownskill "file://$U/foo" --force
 case_ ownexists_look ownskill "file://$U/foo" --look
 case_ nolic none "file://$U/nolic"
+# a LICENSE that is a link (to a file of this machine): not taken (no LICENSE: refused), the file never copied
+liclink() { mkdir -p "$U/licl"; sk "$U/licl" licl; printf "$MIT" > "$P/secret-lic"; ln -s "$P/secret-lic" "$U/licl/LICENSE"; mkrepo licl; }
+case_ lic_link liclink "file://$U/licl"
 case_ skill none "file://$U/foo"
 case_ skill_path none "file://$U/foo" --path /skills/foo/ --name foo2
 case_ top none "file://$U/top"
@@ -240,6 +243,8 @@ check "kit collect (bash and kit-rs): a lock's skip with .., empty or from /, a 
     ! grep -q "^pwned" "$R/lock_url-bash" "$R/lock_url-rs" "$R/dates_dash-bash" "$R/dates_dash-rs"'
 check "kit collect by kit-rs: the kept download used (nothing downloaded), a new commit downloaded, one an hour old taken away" '
     ! r again | grep -q 下載 && r again_new | grep -q 下載 && ! r stale | grep -qx 0123abc && r stale | grep -qx fresh'
+check "kit collect (bash and kit-rs): a LICENSE that is a link: not taken (no LICENSE, refused, nothing copied)" '
+    for x in bash rs; do grep -q "^== rc 1" "$R/lic_link-$x" && grep -qF "沒有 LICENSE，不知道能不能用，不收" "$R/lic_link-$x" && ! grep -q "^./skills/licl" "$R/lic_link-$x" || exit 1; done'
 check "kit collect by kit-rs: --look with yaml errors in kit.yaml: said as bash, JSON on stdout" 'r yamlerr_look | grep -qF "expected key: value" && r yamlerr_look | grep -q "^== rc 0"'
 [ -z "${KIT_RS_LOG:-}" ] || cat "$FALL" >> "$KIT_RS_LOG"
 chmod -R u+w "$T" 2>/dev/null

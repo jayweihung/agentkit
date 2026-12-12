@@ -1567,6 +1567,7 @@ function Mcp-ListJson([string]$f, [string]$n) { # ', "type": .., "vars": [..], "
     ", `"type`": $(Json-S $t), `"vars`": [$($vars -join ', ')], `"needs`": [$($nj -join ', ')], `"packages`": [$pj]"
 }
 function Mcp-Install([string]$n) { # kit install-deps mcp <name> : its npm or Python package, the pinned version, in kit's mcp-deps\<name>
+    if (-not (Valid-Name $n)) { Die "名字只能用小寫英文、數字和 -：$n" }   # (kit's mcp-deps folder named by it)
     $p = Find-Item 'mcp' $n; if (-not $p) { Die "找不到 mcp ${n}（打 kit list 看有哪些）" }
     $pk = Mcp-Pkg (Mcp-Info $p)
     if (-not $pk) { Say "kit：mcp $n 不用另外裝套件"; return }
@@ -3055,6 +3056,7 @@ function Bin-Ok([string]$b) { $b -cmatch '^[A-Za-z0-9][A-Za-z0-9._+-]*$' }   # a
 function Pkg-Ok([string]$m, [string]$p) { # a plain package name for that manager
     # (brew: no tap/formula path, so node@20 but not user/tap/node; scoop: name or main|extras|versions/name)
     if ($m -eq 'scoop' -and $p -cmatch '^(main|extras|versions)/') { $p = $p.Substring($p.IndexOf('/') + 1) }
+    if ($m -eq 'apt' -and $p -cmatch '[-+]$') { return $false }   # (apt-get install -y foo- removes foo, as root)
     if ($m -eq 'brew') { return $p -cmatch '^[A-Za-z0-9][A-Za-z0-9@._+-]*$' }
     $p -cmatch '^[A-Za-z0-9][A-Za-z0-9._+-]*$'
 }
@@ -3351,16 +3353,18 @@ function Npm-TarballOk([string]$v, [string]$reg) {
     ($s -cmatch '^[A-Za-z0-9@._~%+/-]+\.tgz\z') -and $s.Contains('/-/')
 }
 function Npm-Bad([string]$d) { # why kit does not install its npm packages (the first reason; '': fine), the same as unix/kit
-    # dependencies, optionalDependencies, peerDependencies (npm 7+ installs them) and overrides: versions or dist-tags
-    # from the registry only (an alias npm:name@version too); never git, github:, user/repo, a URL, file:, link:,
-    # workspace: or a path
+    # dependencies, optionalDependencies, peerDependencies (npm 7+ installs them), devDependencies (npm install and npm ci
+    # install them too) and overrides: versions or dist-tags from the registry only (an alias npm:name@version too); never
+    # git, github:, user/repo, a URL, file:, link:, workspace: or a path; no workspaces (folders of their own, anywhere)
     $rows = Json-LeavesOf (Join-Path $d 'package.json')
     if ($null -eq $rows) { return 'package.json: 讀不懂' }
     foreach ($r in $rows) {
         $val = $r[-1]
-        if (@('dependencies', 'optionalDependencies', 'peerDependencies') -ccontains $r[0] -and -not ($r.Count -eq 2 -and $val -cmatch '^(\{\}|\[\])\z')) {
+        $empty = $r.Count -eq 2 -and $val -cmatch '^(\{\}|\[\])\z'
+        if (@('dependencies', 'optionalDependencies', 'peerDependencies', 'devDependencies') -ccontains $r[0] -and -not $empty) {
             if ($r.Count -ne 3 -or -not (Npm-SpecOk $val)) { return "package.json: $($r[0]).$($r[1]) = $(Npm-Unq $val)" }
         }
+        if ($r[0] -ceq 'workspaces' -and -not $empty) { return "package.json: $($r[0..($r.Count - 2)] -join '.') = $(Npm-Unq $val)" }   # (folders of their own, anywhere)
         if ($r[0] -ceq 'overrides' -and $r.Count -ge 3 -and -not (Npm-SpecOk $val) -and (Npm-Unq $val) -cnotmatch '^\$[A-Za-z0-9@._/~-]+\z') {
             return "package.json: $($r[0..($r.Count - 2)] -join '.') = $(Npm-Unq $val)"
         }
@@ -3600,6 +3604,7 @@ function Cmd-InstallDeps($rest) { # kit install-deps <skill> [npm|pip] : the ski
         else { $n = $a }
     }
     if (-not $n) { Die $use }
+    if (-not (Valid-Name $n)) { Die "名字只能用小寫英文、數字和 -：$n" }   # (kit's deps, pydeps folders named by it)
     $p = Find-Item 'skill' $n; if (-not $p) { Die "找不到 skill ${n}（打 kit list 看有哪些）" }
     $d = Split-Path -Parent $p; $did = $false
     if ($only -ne 'pip' -and (Pkgs-Need $d)) {
@@ -11178,7 +11183,7 @@ function Cmd-SelfUpdate { # reinstall kit: the approved commit (approvals), else
 }
 # ---------- authoring: new / diff / update (local folders only, never the network) ----------
 $script:Kinds = @('rule', 'skill', 'mcp', 'agent')
-function Valid-Name([string]$n) { $n -cmatch '^[a-z0-9][a-z0-9-]*$' }
+function Valid-Name([string]$n) { $n -cmatch '^[a-z0-9][a-z0-9-]*\z' }   # (\z: $ would take one ending in a new line)
 function Is-Link($e) { [bool]($e.Attributes -band [IO.FileAttributes]::ReparsePoint) }
 function Walk-Tree([string]$base, [switch]$Caches) { # every entry under BASE; .git folders and links are listed but not entered
     # Python's caches are left out (-Caches: listed too)
@@ -12147,7 +12152,7 @@ function Skill-Dirs([string]$repo) { # the folders that hold a SKILL.md, relativ
 }
 function Collect-License([string]$src, [string]$repo) { # the skill's own LICENSE, else the repo's ($null: none)
     foreach ($d in @($src, $repo)) {
-        $l = @(Get-ChildItem -LiteralPath $d -File -Force | Where-Object { $_.Name -cmatch '^(LICENSE|LICENCE|COPYING)' } | Sort-Object Name | Select-Object -First 1 | ForEach-Object { $_.FullName })[0]
+        $l = @(Get-ChildItem -LiteralPath $d -File -Force | Where-Object { $_.Name -cmatch '^(LICENSE|LICENCE|COPYING)' -and -not (Is-Link $_) } | Sort-Object Name | Select-Object -First 1 | ForEach-Object { $_.FullName })[0]
         if ($l) { return $l }
     }
     $null
@@ -12480,6 +12485,12 @@ function Same-Tree([string]$tmp, [string]$url, [string]$old, [string]$now, [stri
         return ((& $lic $old) -eq (& $lic $now))
     } finally { $ErrorActionPreference = $old0 }
 }
+function Outdated-Ok([string]$url, [string]$sha, [string]$dir) { # a lock line kit outdated may ask git about: none starting with -
+    # (an option to git ls-remote, fetch, diff), a host DIR allows (the lock is the source's: a PR may change it)
+    if ($url.StartsWith('-') -or $sha.StartsWith('-')) { return $false }
+    $script:PushDir = $dir; $script:DieThrow = $true; $script:WarnOff = $true
+    try { Check-Host $url; $true } catch { $false } finally { $script:PushDir = $null; $script:DieThrow = $false; $script:WarnOff = $false }
+}
 function Outdated-Json([string]$one) { # every collected skill (ONE's, else the folder you are in and every source) and what its author has now
     $dirs = if ($one) { @($one) } else {
         $seen = @{}; @(@($(if (Test-Path -LiteralPath 'kit.yaml' -PathType Leaf) { Canon-Dir (Get-Location).ProviderPath }) + $(if (Test-Path -LiteralPath $Machine) { Src-Dirs })) |
@@ -12491,7 +12502,7 @@ function Outdated-Json([string]$one) { # every collected skill (ONE's, else the 
         if (-not (Test-Path -LiteralPath (Join-Path $d 'third_party.lock')) -or -not (Is-Maintainer $d)) { continue }
         foreach ($row in Lock-Rows $d) {
             $f = $row.Split("`t"); $url = $f[1]; $ref = if ($f[3] -ne '-') { $f[3] } else { '' }; $sha = $f[4]; $now = ''
-            if (-not (Collect-Allowed $url $d)) { $st = 'skipped' }
+            if (-not (Collect-Allowed $url $d) -or -not (Outdated-Ok $url $sha $d)) { $st = 'skipped' }
             else { $now = "$(Remote-ShaOnce $url $ref)"; $st = if (-not $now) { 'unreachable' } elseif ($now -eq $sha -or (Same-Tree $tmp $url $sha $now $f[2])) { 'latest' } else { 'new' } }
             $rows.Add("    {`"source`": $(Json-S (Split-Path -Leaf $d)), `"name`": $(Json-S $f[0]), `"url`": $(Json-S $url), `"path`": $(Json-S $f[2]), `"ref`": $(Json-S $ref), `"commit`": $(Json-S $sha), `"now`": $(Json-S $now), `"state`": $(Json-S $st)}")
         }
@@ -12516,6 +12527,7 @@ function Outdated-Diff([string]$name, [string]$to, [string]$file, [bool]$json) {
     if (-not $d) { Die-C 'not_found' "沒有收過 ${name}（來源的 third_party.lock 裡沒有它）" }
     $url = $f[1]; $path = $f[2]; $ref = if ($f[3] -ne '-') { $f[3] } else { '' }; $sha = $f[4]
     if (-not (Collect-Allowed $url $d)) { Die-C 'not_allowed' "$(Url-Id $url) 已經不在 $(Split-Path -Leaf $d) 的 collect_sources" }
+    if (-not (Outdated-Ok $url $sha $d)) { Die-C 'not_allowed' "$(Split-Path -Leaf $d) 的 third_party.lock 裡 ${name} 的網址或 commit 不能用（以 - 開頭，或主機不在允許的清單）" }
     $now = "$(Remote-Sha $url $ref)"; if (-not $now) { Die-C 'unreachable' "連不到 $(Url-Id $url)" }
     $c = Join-Path $KitConf 'cache/outdated'
     $key = [BitConverter]::ToString([Security.Cryptography.SHA1]::Create().ComputeHash([Text.Encoding]::UTF8.GetBytes($url))).Replace('-', '').Substring(0, 16)
@@ -12596,6 +12608,7 @@ function Cmd-Outdated($rest) {
     foreach ($row in Lock-Rows $dir) {
         $f = $row.Split("`t"); $n = $f[0]; $url = $f[1]; $ref = $f[3]; $sha = $f[4]
         if (-not (Collect-Allowed $url $dir)) { Warn "${n}：$(Url-Id $url) 已經不在 collect_sources，不檢查"; continue }
+        if (-not (Outdated-Ok $url $sha $dir)) { Warn "${n}：third_party.lock 的網址或 commit 不能用（以 - 開頭，或主機不在允許的清單），不檢查"; continue }
         $now = Remote-ShaOnce $url $(if ($ref -ne '-') { $ref } else { '' })
         if (-not $now) { Warn "${n}：連不到 $(Url-Id $url)" }
         elseif ($now -eq $sha) { Say "  ${n}：最新（$($sha.Substring(0, 12))）" }

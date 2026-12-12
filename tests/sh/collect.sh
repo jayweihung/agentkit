@@ -65,6 +65,18 @@ out=$(kit outdated --diff foo --file SKILL.md --json 2>/dev/null)
 check "outdated --diff --file: that file's diff" 'echo "$out" | grep -qF "+foo v2" && echo "$out" | grep -qF "\"diff_cut\": false"'
 out=$(kit outdated --diff nope --json 2>/dev/null); rc=$?
 check "outdated --diff: a name never collected: not_found" '[ $rc -ne 0 ] && echo "$out" | grep -q "\"code\": \"not_found\""'
+# the lock is the source's (a PR may change it): a commit starting with - (an option to git fetch, diff), a host not in
+# allowed_hosts: kit outdated asks git nothing about that line (said; --json: skipped; --diff: not_allowed)
+cp "$CO/third_party.lock" "$T/lock.keep"; cp "$CO/kit.yaml" "$T/kity.keep"
+printf 'name: collector\nallowed_hosts: [gitea.example]\ncollect_sources: [file://%s, file://%s, https://public-git.example/someone]\n' "$UP" "$T/nolic" > "$CO/kit.yaml"
+printf 'evil\tfile://%s\tskills/foo\t-\t--output=%s/pwned-o\tMIT\t2024-01-01\t-\t-\nfar\thttps://public-git.example/someone/x\t.\t-\t%s\tMIT\t2024-01-01\t-\t-\n' "$UP" "$T" "$v1" >> "$CO/third_party.lock"
+out=$(kit outdated 2>&1)
+check "outdated: a lock commit starting with -, a host not allowed: not asked (said)" 'echo "$out" | grep -qF "evil：third_party.lock 的網址或 commit 不能用" && echo "$out" | grep -qF "far：third_party.lock 的網址或 commit 不能用" && echo "$out" | grep -q "foo：" && [ ! -e "$T/pwned-o" ]'
+out=$(kit outdated --json 2>/dev/null)
+check "outdated --json: those lines skipped" 'echo "$out" | grep -q "\"name\": \"evil\".*\"state\": \"skipped\"" && echo "$out" | grep -q "\"name\": \"far\".*\"state\": \"skipped\""'
+out=$(kit outdated --diff evil --file SKILL.md --json 2>/dev/null); rc=$?
+check "outdated --diff: a lock commit starting with -: not_allowed, git not asked" '[ $rc -ne 0 ] && echo "$out" | grep -q "\"code\": \"not_allowed\"" && [ ! -e "$T/pwned-o" ]'
+cp "$T/lock.keep" "$CO/third_party.lock"; cp "$T/kity.keep" "$CO/kit.yaml"
 echo "local edit" >> "$CO/skills/foo/SKILL.md"
 out=$(kit collect foo 2>&1); rc=$?
 check "collect <name> replaces the whole copy with the new version" '[ $rc -eq 0 ] && grep -q "foo v2" "$CO/skills/foo/SKILL.md" && ! grep -q "local edit" "$CO/skills/foo/SKILL.md" && grep -q "$(git -C "$UP" rev-parse HEAD)" "$CO/third_party.lock" && [ "$(grep -c "^foo" "$CO/third_party.lock")" = 1 ]'

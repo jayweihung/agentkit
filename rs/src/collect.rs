@@ -890,7 +890,7 @@ impl Col {
         for d in [src, repo] {
             for pre in [&b"LICENSE"[..], b"LICENCE", b"COPYING"] {
                 let mut c: Vec<B> = match std::fs::read_dir(bp(d)) {
-                    Ok(r) => r.filter_map(|e| e.ok()).map(|e| e.file_name().into_encoded_bytes()).filter(|n| n.starts_with(pre) && is_file(&cat(&[d, b"/", n]))).collect(),
+                    Ok(r) => r.filter_map(|e| e.ok()).map(|e| e.file_name().into_encoded_bytes()).filter(|n| n.starts_with(pre) && is_file(&cat(&[d, b"/", n])) && !is_link(&cat(&[d, b"/", n]))).collect(), // (never a link: a file of this machine)
                     Err(_) => Vec::new(),
                 };
                 if c.is_empty() {

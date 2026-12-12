@@ -60,6 +60,15 @@ if (-not $OnWindows) {
     W "$NT/tools/frob.yaml" "name: frob`ntitle: Frob`ninstall:`n  mac: [brew badfrob]`n  linux: [brew badfrob]`n"; Remove-Item "$FB/frob"
     Kit install-tool frob
     Check 'install-tool: every way fails -> says so' { $rc -ne 0 -and $out.Contains('每一種裝法都沒有成功（最後是 brew）') }
+    if ($IsLinux) {   # (apt as root only: a fake id says 0) an apt name ending in - or +: apt-get install -y foo- would remove foo
+        W "$FB/id" "#!/bin/sh`n[ `"`$1`" = -u ] && { echo 0; exit 0; }`nexec /usr/bin/id `"`$@`"`n"
+        W "$FB/apt-get" "#!/bin/sh`necho `"`$*`" >> '$T/apt6.log'`nprintf '#!/bin/sh\necho frob 2.0.1\n' > '$FB/frob'; chmod +x '$FB/frob'`n"
+        & chmod +x "$FB/id" "$FB/apt-get"; Remove-Item -Force "$FB/frob" -ErrorAction SilentlyContinue
+        W "$NT/tools/frob.yaml" "name: frob`ntitle: Frob`ninstall:`n  linux: [apt frob-, apt frob+, apt frob]`n"
+        Kit install-tool frob
+        Check 'install-tool: an apt name ending in - or + is never given to apt-get' { $rc -eq 0 -and (ReadT "$T/apt6.log") -eq "install -y frob`n" }
+        Remove-Item -Force "$FB/id", "$FB/frob"; W "$FB/apt-get" "#!/bin/sh`nexit 1`n"; & chmod +x "$FB/apt-get"
+    }
     W "$NT/tools/pyfrob.yaml" "name: pyfrob`ninstall:`n  mac: [pip pyfrob]`n  linux: [pip pyfrob]`n"
     $env:KIT_DRY_RUN = '1'; Kit install-tool pyfrob; Remove-Item env:KIT_DRY_RUN
     Check 'install-tool (pip): wheels only, for this account' { $out.Contains('執行 python3 -m pip install --user --only-binary=:all: pyfrob') }
@@ -121,13 +130,22 @@ $rt = ([regex]::Match((ReadT "$T/claude.args"), '--add-dir (\S+)')).Groups[1].Va
 Check 'run: the agent''s folder has kit''s links; its exit code; the folder gone, kit''s packages still there' { $rc -eq 3 -and $rt -and -not (Test-Path -LiteralPath $rt) -and (Test-Path "$S7/node_modules/left-pad/index.js") }
 Check 'run: the folder of a run that was killed goes (its links only)' { -not (Test-Path -LiteralPath $SR) -and (Test-Path "$S7/node_modules/left-pad/index.js") }
 foreach ($f in "$FB7/claude", "$FB7/claude.cmd", "$NT/agents/packer.md") { Remove-Item -LiteralPath $f -ErrorAction SilentlyContinue }
+# workspaces (folders of their own, anywhere) and devDependencies not from the registry: refused too (as bash and kit-rs)
+foreach ($n in 'npmws', 'npmdev') { W "$NT/skills/$n/SKILL.md" "---`nname: $n`ndescription: x`n---`nx`n" }
+W "$NT/skills/npmws/package.json" "{`"name`": `"w`", `"dependencies`": {`"x`": `"1`"}, `"workspaces`": [`"../../elsewhere/*`"]}`n"
+W "$NT/skills/npmdev/package.json" "{`"name`": `"d`", `"dependencies`": {`"x`": `"1`"}, `"devDependencies`": {`"y`": `"file:../y`"}}`n"
 # what kit does not install: git, a URL, another registry without your ~/.npmrc
 Kit list --json
+Check 'packages: workspaces and a devDependency from a file: refused' { (PkOf 'npmws') -match '"bad": "package.json: workspaces\.1 = \.\./\.\./elsewhere/\*"' -and (PkOf 'npmdev') -match '"bad": "package.json: devDependencies\.y = file:\.\./y"' }
 Check 'packages: a git dependency is shown as refused' { (PkOf 'npmgit') -eq '{"kind": "npm", "ok": false, "had": false, "install": "npm install --ignore-scripts --omit=dev --no-audit --no-fund", "bad": "package.json: optionalDependencies.tool = github:someone/tool"}' }
 Check 'packages: a lock (v1) with a package from git, or one from another registry, is refused' { (PkOf 'npmlock') -match '"bad": "package-lock.json: node_modules/tool/node_modules/sub: resolved git\+ssh://git@git.example.org/someone/sub.git#abc"' -and (PkOf 'npmreg') -match '"bad": "package-lock.json: node_modules/tool: resolved https://npm.example.com/r/tool/-/tool-1.0.0.tgz"' }
 if (Test-Path "$T/npm7.log") { Remove-Item "$T/npm7.log" }
 Kit install-deps npmgit
 Check 'install-deps: refuses a git dependency, npm not run' { $rc -ne 0 -and $out.Contains('kit 不裝這些 npm 套件') -and $out.Contains('github:someone/tool') -and -not (Test-Path "$T/npm7.log") -and -not (Test-Path (Join-Path $H '.config/agentkit/deps/npmgit')) }
+Kit install-deps ../../x
+Check 'install-deps: a name with / or .. refused (kit''s folders are named by it)' { $rc -ne 0 -and $out.Contains('名字只能用小寫英文、數字和 -：../../x') }
+Kit install-deps mcp Bad.Name
+Check 'install-deps mcp: a name not kit''s refused' { $rc -ne 0 -and $out.Contains('名字只能用小寫英文、數字和 -：Bad.Name') }
 W "$H/.npmrc" "registry = https://npm.example.com/r`n"
 Kit list --json
 Check 'packages: your own ~/.npmrc registry is fine' { (PkOf 'npmreg') -match '"bad": ""' }

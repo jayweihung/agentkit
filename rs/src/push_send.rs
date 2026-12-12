@@ -281,7 +281,7 @@ impl Push {
             let _ = std::fs::remove_dir_all(t);
         }
         if let Some(l) = self.lock.take() {
-            let _ = std::fs::remove_dir(l);
+            crate::agents::lock_free(&l);
         }
         std::process::exit(rc)
     }
@@ -289,7 +289,7 @@ impl Push {
     /// progress again from its start)
     fn give_back(&mut self) -> i32 {
         if let Some(l) = self.lock.take() {
-            let _ = std::fs::remove_dir(l);
+            crate::agents::lock_free(&l);
         }
         crate::task_w::fallback("push-odd")
     }
@@ -391,6 +391,7 @@ impl Push {
             std::thread::sleep(std::time::Duration::from_secs(1));
             self.intr();
         }
+        crate::agents::lock_mark(&lock);
         self.lock = Some(lock);
     }
 

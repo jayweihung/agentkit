@@ -139,5 +139,13 @@ check "kit uninstall by kit-rs: the folders list without the ones gone (blank li
     ! ur gonedir1 | grep -q "agentkit/dirs" && [ "$(tx gonedir .config/agentkit/dirs | head -n 2 | od -c | head -n 1)" = "$(printf "\n  \n" | od -c | head -n 1)" ] && ! ur onlykit | grep -q "omp/agent/AGENTS.md"'
 WANT=" bare odd_dir odd_json odd_glob odd_yaml odd_blocked odd_nul odd_mcpjson$([ "$(id -u)" = 0 ] || echo " odd_ro")"
 check "kit uninstall: kit-rs gives bash only its odd cases, each once (no state.tsv, a folder with its own, JSON json.awk refuses, a name bash globs, omp yaml, blocked.tsv, NUL, a folder it cannot write in)" '[ "$ODDS" = "$WANT" ] && [ "$(grep -c "^uninstall-odd" "$FALL")" = "$(echo $WANT | wc -w | tr -d " ")" ]'
+# kit-rs dying while it holds kit's lock (KIT_RS_TEST_PANIC_AFTER: it aborts after its first write): unix/kit takes the lock
+# (and kit-rs's sync.lock.rs) away; one held by another kit (its sync.lock.rs another pid) stays
+rm -rf "$P"; mkdir -p "$P"; full
+( cd "$P" && HOME=$H KIT_RS=$RS KIT_TEST=1 KIT_RS_TEST_PANIC_AFTER=1 PATH="$FB:$PATH" "$KIT" uninstall > /dev/null 2>&1; echo $? > "$P/rc" )
+check "kit uninstall: kit-rs dead holding kit's lock (abort): unix/kit takes the lock away" '[ "$(cat "$P/rc")" -gt 128 ] && [ ! -e "$C/sync.lock" ] && [ ! -e "$C/sync.lock.rs" ]'
+rm -rf "$P"; mkdir -p "$P"; full; mkdir "$C/sync.lock"; echo 1 > "$C/sync.lock.rs"
+( cd "$P" && HOME=$H KIT_RS=$RS KIT_LOCK_WAIT=0 PATH="$FB:$PATH" "$KIT" uninstall > /dev/null 2>&1; echo $? > "$P/rc" )
+check "kit uninstall: another kit's lock left as it is (busy, exit 1)" '[ "$(cat "$P/rc")" = 1 ] && [ -d "$C/sync.lock" ] && [ "$(cat "$C/sync.lock.rs")" = 1 ]'
 [ -z "${KIT_RS_LOG:-}" ] || cat "$FALL" >> "$KIT_RS_LOG"
 finish

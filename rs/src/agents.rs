@@ -718,6 +718,31 @@ pub fn agents_main(a: &[B]) -> i32 {
 }
 
 /// take_lock : one kit at a time changes the sources (kit agent) or the tools' files (kit init, add, rm): $KIT_CONF/sync.lock, waited for; Err: busy (said)
+/// sync.lock.rs: unix/kit's pid (the parent) once kit-rs has kit's lock: kit-rs dies holding it (a crash, a kill), unix/kit
+/// takes the lock away (rs_unlock) instead of every kit waiting 10 minutes. Every way the lock is let go (let_go, on_stop,
+/// the panic hook) takes the mark away first: a mark left behind would let unix/kit remove the next kit's lock
+pub(crate) fn lock_mark(l: &Path) {
+    #[cfg(unix)]
+    {
+        extern "C" {
+            fn getppid() -> i32;
+        }
+        let m = l.with_file_name("sync.lock.rs");
+        if let Ok(c) = std::ffi::CString::new(sh::pb(&m)) {
+            let old = MARK.swap(c.into_raw(), std::sync::atomic::Ordering::SeqCst);
+            if !old.is_null() {
+                drop(unsafe { std::ffi::CString::from_raw(old) });
+            }
+        }
+        let _ = std::fs::write(&m, format!("{}\n", unsafe { getppid() }));
+    }
+    #[cfg(not(unix))]
+    let _ = l;
+}
+/// kit's lock let go (its sync.lock.rs first): as let_go
+pub(crate) fn lock_free(l: &Path) {
+    let_go(l)
+}
 pub(crate) fn take_lock(conf: &Path) -> Result<Option<PathBuf>, i32> {
     if !env("KIT_LOCKED").is_empty() || std::fs::create_dir_all(conf).is_err() {
         return Ok(None);
@@ -740,6 +765,7 @@ pub(crate) fn take_lock(conf: &Path) -> Result<Option<PathBuf>, i32> {
         std::thread::sleep(std::time::Duration::from_secs(1));
     }
     hold(&l);
+    lock_mark(&l);
     Ok(Some(l))
 }
 /// let_go LOCK : the lock taken (take_lock) given back
@@ -748,18 +774,29 @@ pub(crate) fn let_go(l: &Path) {
     if !p.is_null() {
         drop(unsafe { std::ffi::CString::from_raw(p) });
     }
+    let m = MARK.swap(std::ptr::null_mut(), std::sync::atomic::Ordering::SeqCst);
+    if !m.is_null() {
+        drop(unsafe { std::ffi::CString::from_raw(m) });
+    }
+    let _ = std::fs::remove_file(l.with_file_name("sync.lock.rs"));
     let _ = std::fs::remove_dir(l);
 }
 // ---- the lock given back when kit-rs is stopped (Ctrl-C, kill) or panics (panic = "abort": no Drop then), as bash's on_exit
 static HELD: std::sync::atomic::AtomicPtr<std::ffi::c_char> = std::sync::atomic::AtomicPtr::new(std::ptr::null_mut());
+static MARK: std::sync::atomic::AtomicPtr<std::ffi::c_char> = std::sync::atomic::AtomicPtr::new(std::ptr::null_mut());
 #[cfg(unix)]
 extern "C" {
     fn rmdir(p: *const std::ffi::c_char) -> i32;
+    fn unlink(p: *const std::ffi::c_char) -> i32;
     fn _exit(c: i32) -> !;
     fn signal(sig: i32, h: usize) -> usize;
 }
 #[cfg(unix)]
 extern "C" fn on_stop(s: i32) {
+    let m = MARK.swap(std::ptr::null_mut(), std::sync::atomic::Ordering::SeqCst);
+    if !m.is_null() {
+        unsafe { unlink(m) };
+    }
     let p = HELD.swap(std::ptr::null_mut(), std::sync::atomic::Ordering::SeqCst);
     if !p.is_null() {
         unsafe { rmdir(p) };
@@ -771,6 +808,11 @@ fn hold(l: &Path) {
     ONCE.call_once(|| {
         let prev = std::panic::take_hook();
         std::panic::set_hook(Box::new(move |i| {
+            let m = MARK.swap(std::ptr::null_mut(), std::sync::atomic::Ordering::SeqCst);
+            if !m.is_null() {
+                let c = unsafe { std::ffi::CString::from_raw(m) };
+                let _ = std::fs::remove_file(sh::p(c.as_bytes()));
+            }
             let p = HELD.swap(std::ptr::null_mut(), std::sync::atomic::Ordering::SeqCst);
             if !p.is_null() {
                 let c = unsafe { std::ffi::CString::from_raw(p) };

@@ -84,6 +84,8 @@ printf '#!/bin/sh\necho frob 2.0.1\n' > "$FB/frob"; chmod +x "$FB/frob"
 SH
     XENV="FAKE_UID=0"; }
 apt_user() { apt; XENV=; }
+aptbad() { apt; recipe frob 'install:
+  linux: [apt frob-, apt frob+, apt frob]'; }
 pip() { recipe pyfrob 'bin: [pyfrob]
 install:
   linux: [pip pyfrob]'
@@ -176,6 +178,7 @@ case_ nobrew nobrew install-tool frob
 case_ nobrew_min nobrew install-tool frob --min 3
 case_ apt apt install-tool frob
 case_ apt_user apt_user install-tool frob
+case_ aptbad aptbad install-tool frob
 case_ pip pip install-tool pyfrob
 case_ pip_up pip_up install-tool pyfrob --min 0.9
 case_ winget winget install-tool frob
@@ -204,7 +207,7 @@ check "kit install-tool by kit-rs: each way stops with its words and exit 1" '
     r still_old | grep -qF "還是 16.2.0，不到 18" && r installed_missing | grep -qF "裝完了，但還是找不到 Node.js" && r norecipe | grep -qF "tools/frob.yaml）" &&
     r allfail | grep -qF "每一種裝法都沒有成功（最後是 brew）" && r nobrew_min | grep -qF "請自己裝 Frob 3 以上（linux 的裝法寫在 $S/tools/frob.yaml）" && r clt | grep -qxF "brew install git"'
 check "kit install-tool by kit-rs: one way fails, the next; apt as root only; pip; winget for the whole machine when not for the account; scoop" '
-    r src | grep -qF "kit: 用 brew 裝失敗" && r src | grep -qxF "kit：Frob 1.2.3 裝好了" && r apt | grep -qxF "apt-get install -y frob" && ! r apt_user | grep -q "^apt-get " &&
+    r src | grep -qF "kit: 用 brew 裝失敗" && r src | grep -qxF "kit：Frob 1.2.3 裝好了" && r apt | grep -qxF "apt-get install -y frob" && [ "$(r aptbad | grep "^apt-get ")" = "apt-get install -y frob" ] && ! r apt_user | grep -q "^apt-get " &&
     r pip | grep -qxF "python3 -m pip install --user --only-binary=:all: pyfrob" && r pip_up | grep -qF -- "--upgrade pyfrob" &&
     r winget | grep -qF "改成一般安裝：winget install --id Frob.Frob -e --accept-source-agreements" && r winget_up | grep -qxF "winget upgrade --id Frob.Frob -e --accept-source-agreements --accept-package-agreements" &&
     r scoop | grep -qxF "scoop install extras/frob" && [ "$(r badlines | grep -c "^brew ")" = 1 ]'
@@ -323,6 +326,8 @@ npmbad() {
     skill npmalias package.json '{"name": "a", "dependencies": {"x": "npm:.hidden@1"}}'
     skill npmpeer package.json '{"name": "p", "dependencies": {"x": "1"}, "peerDependencies": {"y": "https://x.example/y.tgz"}}'
     skill npmodd package.json '{"name": "o", "dependencies": {"x": {"version": "1"}}}'
+    skill npmws package.json '{"name": "w", "dependencies": {"x": "1"}, "workspaces": ["../../elsewhere/*"]}'
+    skill npmdev package.json '{"name": "d", "dependencies": {"x": "1"}, "devDependencies": {"y": "file:../y"}}'
     skill npmjson package.json "$PJSON" package-lock.json '{"lockfileVersion": 3, "packages": {'
 }
 npmrc() { npmbad; printf 'registry=https://npm.example.com/r\r\n' > "$H/.npmrc"; }
@@ -350,7 +355,7 @@ mcpnomachine() { mcps; nomachine; }
 # what bash reads its own way: given back to it
 oddwait() { XENV="KIT_LOCK_WAIT=x"; }
 oddcd() { XENV="CDPATH=/tmp"; }
-oddname() { skill 1.5 package.json "$PJSON"; }
+oddname() { skill 15 package.json "$PJSON"; }
 odddir() { printf '%s\n' "$P/a\\b" >> "$C/dirs"; }
 oddpy() { skill pyodd requirements.txt "$(printf 'requests # caf\351')"; }
 oddyaml() { printf 'sources: [x\n' > "$C/machine.yaml"; }
@@ -383,7 +388,7 @@ dcase d_pyown none install-deps pyown
 dcase d_nodemod none install-deps nodemod
 dcase d_notfound none install-deps nosuch
 dcase d_nomachine nomachine install-deps packed
-for c in npmgit npmlock npmreg npmlink npmint npmv1 npmv1bad npmover npmoverbad npmalias npmpeer npmodd npmjson; do dcase "d_$c" npmbad install-deps "$c"; done
+for c in npmgit npmlock npmreg npmlink npmint npmv1 npmv1bad npmover npmoverbad npmalias npmpeer npmodd npmjson npmws npmdev; do dcase "d_$c" npmbad install-deps "$c"; done
 dcase d_npmrc npmrc install-deps npmreg
 for c in pybad pymark pyurl pyext pyver pyname; do dcase "d_$c" pybad install-deps "$c"; done
 dcase u_none none install-deps
@@ -392,6 +397,8 @@ dcase u_two none install-deps packed npm pip
 dcase u_opt none install-deps -x
 dcase u_empty none install-deps ""
 dcase u_names none install-deps packed nolock
+dcase u_badname none install-deps ../../x
+dcase m_badname mcps install-deps mcp Bad.Name
 dcase u_skill none install-deps skill
 dcase u_mcp none install-deps mcp
 dcase u_mcp3 none install-deps mcp a b
@@ -415,7 +422,7 @@ dcase m_dry mcpdry install-deps mcp mpip
 dcase m_nomachine mcpnomachine install-deps mcp mnpm
 dcase o_wait oddwait install-deps packed
 dcase o_cdpath oddcd install-deps packed
-dcase o_name oddname install-deps 1.5
+dcase o_name oddname install-deps 15
 dcase o_dir odddir install-deps packed
 dcase o_py oddpy install-deps pyodd
 dcase o_yaml oddyaml install-deps packed
@@ -428,10 +435,10 @@ check "kit install-deps by kit-rs: npm ci (a lock) or npm install in a folder ne
     r d_nolock | grep -q "^npm install " && r d_nolock | grep -qxF "home/.claude/skills/nolock/node_modules/" && ! r d_nolock | grep -q "agents/skills/nolock/node_modules" &&
     r d_pip | grep -qxF "home/.claude/skills/pyskill/.venv -> $C/pydeps/pyskill/venv" && r d_pip | grep -qF ".venv/bin/python" && r d_npm_again | grep -qxF "kit：packed 的 npm 套件已經裝好了" && ! r d_npm_again | grep -q "^npm "'
 check "kit install-deps by kit-rs: each way stops with its words, exit 1, nothing half made, no lock left" '
-    ( for c in d_npm_fail d_nonpm d_pip_fail d_venv_fail d_nopy d_notfound d_nomachine d_npmgit d_npmlock d_npmreg d_npmlink d_npmint d_npmv1bad d_npmoverbad d_npmalias d_npmpeer d_npmodd d_npmjson d_pybad d_pymark d_pyurl d_pyext d_pyver d_pyname u_none u_npm u_two u_opt u_empty u_names m_bad m_nover m_notfound m_nobin m_fail; do
+    ( for c in d_npm_fail d_nonpm d_pip_fail d_venv_fail d_nopy d_notfound d_nomachine d_npmgit d_npmlock d_npmreg d_npmlink d_npmint d_npmv1bad d_npmoverbad d_npmalias d_npmpeer d_npmodd d_npmjson d_npmws d_npmdev d_pybad d_pymark d_pyurl d_pyext d_pyver d_pyname u_none u_npm u_two u_opt u_empty u_names u_badname m_badname m_bad m_nover m_notfound m_nobin m_fail; do
         r $c | grep -q "^== rc 1" && ! rf $c | grep -qE "\.(new|old)|kit-mcp\.|sync\.lock" || { echo "  $c"; exit 1; }; done ) && r u_hook | grep -q "^== rc 1" && r l_busy | grep -q "^== rc 1" &&
     r d_pip_fail | grep -qF "裝套件失敗（上面是 pip 說的原因" && r d_pip_fail | grep -q "pydeps/pyskill/.kit-src/requirements.txt" && r d_npmjson | grep -qF "package-lock.json: 讀不懂" &&
-    r d_npmgit | grep -qF "optionalDependencies.tool = github:someone/tool" && r d_npmlink | grep -qF "node_modules/tool: link" && r d_npmint | grep -qF "沒有 integrity" &&
+    r d_npmgit | grep -qF "optionalDependencies.tool = github:someone/tool" && r u_badname | grep -qF "kit: 名字只能用小寫英文、數字和 -：../../x" && r m_badname | grep -qF "kit: 名字只能用小寫英文、數字和 -：Bad.Name" && r d_npmws | grep -qF "package.json: workspaces.1 = ../../elsewhere/*" && r d_npmdev | grep -qF "package.json: devDependencies.y = file:../y" && r d_npmlink | grep -qF "node_modules/tool: link" && r d_npmint | grep -qF "沒有 integrity" &&
     r d_npmv1bad | grep -qF "node_modules/a/node_modules/b: resolved http://registry" && r d_pymark | grep -qF "第 1: requests ;" && r l_busy | grep -qF "kit: 等另一個 kit 跑完…"'
 check "kit install-deps by kit-rs: registry versions, an alias, an override to a dependency, a v1 lock, your own registry: installed" '
     ( for c in d_npmv1 d_npmover d_npmrc; do r $c | grep -q "^== rc 0" && r $c | grep -q "^npm " || { echo "  $c"; exit 1; }; done )'

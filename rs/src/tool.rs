@@ -186,8 +186,8 @@ fn pkg_ok(m: &[u8], p: &[u8]) -> bool {
             }
         }
     }
-    if p.is_empty() || !p[0].is_ascii_alphanumeric() {
-        return false;
+    if p.is_empty() || !p[0].is_ascii_alphanumeric() || (m == b"apt" && (p.ends_with(b"-") || p.ends_with(b"+"))) {
+        return false; // (apt-get install -y foo- removes foo, as root)
     }
     let extra: &[u8] = if m == b"brew" { b"@._+-" } else { b"._+-" };
     p.iter().all(|&c| c.is_ascii_alphanumeric() || extra.contains(&c))

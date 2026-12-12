@@ -157,8 +157,12 @@ fn npm_bad(d: &[u8]) -> B {
     for l in lines(&o) {
         let f: Vec<&[u8]> = l.split(|&c| c == b'\t').collect();
         let (nf, val) = (f.len(), f[f.len() - 1]);
-        if matches!(f[0], b"dependencies" | b"optionalDependencies" | b"peerDependencies") && !(nf == 2 && (val == b"{}" || val == b"[]")) && (nf != 3 || !spec_ok(val)) {
+        let empty = nf == 2 && (val == b"{}" || val == b"[]");
+        if matches!(f[0], b"dependencies" | b"optionalDependencies" | b"peerDependencies" | b"devDependencies") && !empty && (nf != 3 || !spec_ok(val)) {
             return cat(&[b"package.json: ", f[0], b".", f.get(1).copied().unwrap_or(b""), b" = ", unq(val)]);
+        }
+        if f[0] == b"workspaces" && !empty {
+            return cat(&[b"package.json: ", &f[..nf - 1].join(&b'.'), b" = ", unq(val)]); // (folders of their own, anywhere)
         }
         if f[0] == b"overrides" && nf >= 3 && !spec_ok(val) {
             let u = unq(val);
@@ -431,9 +435,11 @@ impl D {
         if let Some(s) = self.pip.take() {
             self.pip_back(&s);
         }
-        if !keep_lock {
-            if let Some(l) = self.lock.take() {
-                let _ = std::fs::remove_dir(l);
+        if let Some(l) = self.lock.take() {
+            if keep_lock {
+                let _ = std::fs::remove_file(l.with_file_name("sync.lock.rs")); // (unix/kit's now: it lets it go)
+            } else {
+                crate::agents::lock_free(&l);
             }
         }
     }
@@ -574,6 +580,9 @@ impl D {
         if n.is_empty() {
             return self.die(USAGE.as_bytes());
         }
+        if !crate::sh::valid_name(&n) {
+            return self.die(&cat(&["名字只能用小寫英文、數字和 -：".as_bytes(), &n])); // (deps/, pydeps/: kit's folders named by it)
+        }
         let dirs = crate::sync_codex::dirs_registered(&self.conf);
         if odd_name(&n) || dirs.iter().any(|d| d.contains(&b'\\')) {
             return Ok(3);
@@ -628,6 +637,9 @@ impl D {
     }
     /// mcp_install NAME : its npm or Python package, the pinned version, in $KIT_CONF/mcp-deps/<name>
     fn mcp(&mut self, n: &[u8]) -> R<i32> {
+        if !crate::sh::valid_name(n) {
+            return self.die(&cat(&["名字只能用小寫英文、數字和 -：".as_bytes(), n])); // (mcp-deps/: kit's folder named by it)
+        }
         if odd_name(n) {
             return Ok(3);
         }
@@ -743,6 +755,7 @@ fn take_lock(conf: &Path) -> Result<Option<PathBuf>, i32> {
             return Err(130);
         }
     }
+    crate::agents::lock_mark(&l);
     Ok(Some(l))
 }
 

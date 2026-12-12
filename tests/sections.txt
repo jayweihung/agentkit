@@ -52,7 +52,7 @@ collect plugins rs-col : unix/kit:commit_day unix/kit:collect_dates unix/kit:url
     unix/kit:is_maintainer unix/kit:check_maintainer unix/kit:license_kind unix/kit:lock_get unix/kit:lock_set
     unix/kit:skill_dirs unix/kit:collect_license unix/kit:collect_scan unix/kit:remote_sha unix/kit:collect_cache
     unix/kit:collect_cached unix/kit:collect_keep unix/kit:web_repo unix/kit:cmd_collect unix/kit:collect_plugin
-    unix/kit:outdated_json unix/kit:cmd_outdated windows/kit.ps1:Commit-Day windows/kit.ps1:Collect-Dates
+    unix/kit:outdated_json unix/kit:cmd_outdated unix/kit:outdated_ok windows/kit.ps1:Outdated-Ok windows/kit.ps1:Commit-Day windows/kit.ps1:Collect-Dates
     windows/kit.ps1:Url-Id windows/kit.ps1:Collect-Allowed windows/kit.ps1:Is-Maintainer
     windows/kit.ps1:Check-Maintainer windows/kit.ps1:License-Kind windows/kit.ps1:Lock-Rows windows/kit.ps1:Lock-Get
     windows/kit.ps1:Lock-Set windows/kit.ps1:Skill-Dirs windows/kit.ps1:Collect-License windows/kit.ps1:Collect-Scan

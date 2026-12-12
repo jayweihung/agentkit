@@ -28,6 +28,10 @@ KIT_LIB=$(cd "$(dirname "$0")" && pwd)
 # all of it, its parts too; no tab: kit-rs looks for a parent's itself), kit office say, report, metrics and kit channel set, join,
 # leave, say (the same), kit agent (a write: the lock kit-rs's), kit tab rm, keep, bind, resume. kit tab show and kit agents as tab list.
 # kit describe, new, tools, files, used, outdated (the same as agent; files, used: the Kit panel's, each agent).
+# rs_unlock CODE : kit-rs died holding kit's lock (a crash, a kill: past 128, not its 130): the lock taken away (its
+# sync.lock.rs says this kit's pid), not every kit waiting 10 minutes for it to get old
+rs_unlock() { [ "$1" -gt 128 ] && [ "$1" != 130 ] && [ -z "${KIT_LOCKED:-}" ] || return 0
+    local c=${AGENTKIT_CONFIG:-$HOME/.config/agentkit}; [ "$(cat "$c/sync.lock.rs" 2>/dev/null)" = $$ ] && rm -f "$c/sync.lock.rs" && rmdir "$c/sync.lock" 2>/dev/null; return 0; }
 RS_3=
 case ${1:-}:${2:-}:${KIT_RS:-} in
     *:off) ;;
@@ -38,7 +42,7 @@ case ${1:-}:${2:-}:${KIT_RS:-} in
             [ -n "$RS_C" ] && [ "$("$RS_BIN" --commit 2>/dev/null)" = "$RS_C" ] || RS_BIN=
         if [ -n "$RS_BIN" ]; then [ -n "${KIT_TAB:-${HC_TERMINAL_ID:-}}" ] && RS_3=1 || unset KIT_RS_TOP
             case $1:${2:-} in task:say|task:act|task:new|task:set|task:take|task:done|event:*) ;; *) RS_3=;; esac   # (another kit-rs said 3 to: rs_run or rs_try asks it again, a parent's tab found)
-            KIT_RS_PID=$$ KIT_RS_SH=$0 "$RS_BIN" "$@"; RS_C=$?; [ $RS_C = 3 ] || { [ "$1:${2:-}" = task:check-commit ] && [ $RS_C -gt 2 ]; } || exit $RS_C; fi;;   # (RS_3: rs_run's would be the same; check-commit, kit-rs broken: cmd_task lets it through; $$: kit pending add's processes)
+            KIT_RS_PID=$$ KIT_RS_SH=$0 "$RS_BIN" "$@"; RS_C=$?; rs_unlock $RS_C; [ $RS_C = 3 ] || { [ "$1:${2:-}" = task:check-commit ] && [ $RS_C -gt 2 ]; } || exit $RS_C; fi;;   # (RS_3: rs_run's would be the same; check-commit, kit-rs broken: cmd_task lets it through; $$: kit pending add's processes)
 esac
 # kit statusline, subagent-hook, handoff-hook, codex-guard, status, context, note (#291): Claude runs them on every update of
 # its status line, every prompt, every sub-agent, Codex codex-guard before each command; the Kit panel and the phone kit status --json every few seconds, kit context --pid and
@@ -64,8 +68,8 @@ case ${1:-}:${KIT_RS:-} in
             case $RS_C in 0|1) exit $RS_C;; 3) ;; 5) exit 1;; *) printf 'kit: kit-rs 做 self-update 時沒做完（結束碼 %s），改用 bash 再做一次\n' "$RS_C" >&2
                 RS_P=$(cat "$KIT_LIB/.install.pid" 2>/dev/null); case $RS_P in ''|*[!0-9]*) RS_P=;; esac; RS_N=0   # (the install.sh it ran, still running: waited for, 10 minutes at most)
                 while [ -n "$RS_P" ] && [ $RS_N -lt 600 ] && kill -0 "$RS_P" 2>/dev/null; do sleep 1; RS_N=$((RS_N + 1)); done; rm -f "$KIT_LIB/.install.pid";; esac
-        elif [ "$1" = approve ] || [ "$1" = decisions ] || [ "$1" = export-self ] || [ "$1" = uninstall ] || [ "$1" = collect ] || [ "$1" = diff ] || [ "$1" = update ]; then KIT_RS_SH=$0 KIT_LIB=$KIT_LIB KIT_RS_LIB=$KIT_LIB "$RS_BIN" "$@"; RS_C=$?; [ $RS_C = 3 ] || exit $RS_C; RS_TOP3=1
-        elif [ "$1" = install-tool ] || [ "$1" = install-deps ]; then KIT_RS_SH=$0 KIT_RS_LIB=$KIT_LIB "$RS_BIN" "$@"; RS_C=$?
+        elif [ "$1" = approve ] || [ "$1" = decisions ] || [ "$1" = export-self ] || [ "$1" = uninstall ] || [ "$1" = collect ] || [ "$1" = diff ] || [ "$1" = update ]; then KIT_RS_SH=$0 KIT_LIB=$KIT_LIB KIT_RS_LIB=$KIT_LIB "$RS_BIN" "$@"; RS_C=$?; rs_unlock $RS_C; [ $RS_C = 3 ] || exit $RS_C; RS_TOP3=1
+        elif [ "$1" = install-tool ] || [ "$1" = install-deps ]; then KIT_RS_SH=$0 KIT_RS_LIB=$KIT_LIB "$RS_BIN" "$@"; RS_C=$?; rs_unlock $RS_C
             case $RS_C:$1 in 3:*) ;; 4:install-deps|6:install-deps) RS_DEPS=$RS_C; [ -n "${KIT_LOCKED:-}" ] || KIT_LOCK_MINE=1; KIT_LOCKED=1;; *) exit $RS_C;; esac
         elif [ "$1" = handoff-hook ] || [ "$1" = codex-guard ]; then RS_IN=$(cat); KIT_RS_SH=$0 "$RS_BIN" "$@" <<< "$RS_IN"; RS_C=$?; [ $RS_C = 3 ] || exit $RS_C; exec <<< "$RS_IN"
         else KIT_RS_SH=$0 "$RS_BIN" "$@"; exit $?; fi;;
@@ -78,7 +82,7 @@ case ${1:-}:${KIT_RS:-}:${KIT_RS_CHECK:-} in
     init:*|add:*|rm:*|remove:*) RS_BIN=${KIT_RS:-$KIT_LIB/kit-rs}
         [ -x "$RS_BIN" ] && { RS_C=$(cat "$KIT_LIB/.rev" 2>/dev/null) || RS_C=$(git -C "$KIT_LIB" rev-parse HEAD 2>/dev/null); } &&
             [ -n "$RS_C" ] && [ "$("$RS_BIN" --commit 2>/dev/null)" = "$RS_C" ] &&
-            { KIT_RS_SH=$0 "$RS_BIN" "$@"; RS_C=$?; [ $RS_C = 3 ] || [ $RS_C = 4 ] || exit $RS_C; };;
+            { KIT_RS_SH=$0 "$RS_BIN" "$@"; RS_C=$?; rs_unlock $RS_C; [ $RS_C = 3 ] || [ $RS_C = 4 ] || exit $RS_C; };;
 esac
 KIT_VERSION=$(cat "$KIT_LIB/VERSION" 2>/dev/null || cat "$KIT_LIB/../VERSION" 2>/dev/null || echo dev)
 # what programs read (kit api): MAJOR.MINOR; MAJOR +1 when something changes incompatibly, MINOR +1 when fields or
@@ -2253,6 +2257,7 @@ pkg_ok() { # pkg_ok MANAGER PACKAGE : a plain package name for that manager
     local p=$2
     [ "$1" = scoop ] && case $p in main/*|extras/*|versions/*) p=${p#*/};; esac
     case $p in ""|[!A-Za-z0-9]*) return 1;; esac
+    case $1:$p in apt:*[-+]) return 1;; esac   # (apt-get install -y foo- removes foo, as root)
     case $1:$p in brew:*[!A-Za-z0-9@._+-]*) return 1;; brew:*) return 0;; *:*[!A-Za-z0-9._+-]*) return 1;; esac
     return 0
 }
@@ -2526,9 +2531,9 @@ npm_registry() { # the registry in your own ~/.npmrc (an https URL, ending in /)
 npm_bad() { # npm_bad SKILLDIR -> why kit does not install its npm packages (the first reason; empty: fine)
     local d=$1 o
     o=$(LC_ALL=C awk -f "$KIT_LIB/json.awk" -v leaves=1 "$d/package.json" 2>/dev/null) || { echo "package.json: 讀不懂"; return 0; }
-    # dependencies, optionalDependencies, peerDependencies (npm 7+ installs them) and overrides: versions or dist-tags
-    # from the registry only (an alias npm:name@version too); never git, github:, user/repo, a URL, file:, link:,
-    # workspace: or a path
+    # dependencies, optionalDependencies, peerDependencies (npm 7+ installs them), devDependencies (npm install and npm ci
+    # install them too) and overrides: versions or dist-tags from the registry only (an alias npm:name@version too); never
+    # git, github:, user/repo, a URL, file:, link:, workspace: or a path; no workspaces (folders of their own, anywhere)
     o=$(printf '%s\n' "$o" | LC_ALL=C awk -F'\t' '
         function unq(v) { return (v ~ /^".*"$/) ? substr(v, 2, length(v) - 2) : v }
         function spec_ok(v,   s, i, nm) {
@@ -2542,8 +2547,9 @@ npm_bad() { # npm_bad SKILLDIR -> why kit does not install its npm packages (the
             return s ~ /^[A-Za-z0-9 .*^~<>=|+-]*$/ && s !~ /^[.]/
         }
         { val = $NF }
-        ($1 == "dependencies" || $1 == "optionalDependencies" || $1 == "peerDependencies") && !(NF == 2 && val ~ /^(\{\}|\[\])$/) {
+        ($1 == "dependencies" || $1 == "optionalDependencies" || $1 == "peerDependencies" || $1 == "devDependencies") && !(NF == 2 && val ~ /^(\{\}|\[\])$/) {
             if (NF != 3 || !spec_ok(val)) { print "package.json: " $1 "." $2 " = " unq(val); exit } }
+        $1 == "workspaces" && !(NF == 2 && val ~ /^(\{\}|\[\])$/) { k = $1; for (i = 2; i < NF; i++) k = k "." $i; print "package.json: " k " = " unq(val); exit }
         $1 == "overrides" && NF >= 3 && !spec_ok(val) && unq(val) !~ /^\$[A-Za-z0-9@._\/~-]+$/ {
             k = $1; for (i = 2; i < NF; i++) k = k "." $i; print "package.json: " k " = " unq(val); exit }')
     [ -z "$o" ] || { printf '%s\n' "$o"; return 0; }
@@ -2688,6 +2694,7 @@ mcp_install() { # kit install-deps mcp <name> : its npm or Python package, the p
     # (the same rules as a skill's: npm --ignore-scripts from the registry, pip wheels only in a venv of its own); then
     # every tool's MCP setup runs it from there instead of npx/uvx downloading it at each start
     local n=$1 p kind pkg ver argno bin first bad s stage
+    valid_name "$n" || die "名字只能用小寫英文、數字和 -：$n"   # (mcp_store: kit's folder named by it)
     p=$(find_item mcp "$n") || die "找不到 mcp ${n}（打 kit list 看有哪些）"
     IFS=$US read -r kind pkg ver argno bin first bad <<EOF
 $(mcp_pkg "$p")
@@ -2724,6 +2731,7 @@ cmd_install_deps() { # kit install-deps [skill] <skill> [npm|pip] | mcp <name> :
         esac
     done
     [ -n "$n" ] || die "用法：kit install-deps <skill 名字> [npm|pip]"
+    valid_name "$n" || die "名字只能用小寫英文、數字和 -：$n"   # (deps_store, pydeps_store: kit's folders named by it)
     p=$(find_item skill "$n") || die "找不到 skill ${n}（打 kit list 看有哪些）"
     d=$(dirname "$p")
     if [ "$only" != pip ] && pkgs_need "$d"; then
@@ -9852,9 +9860,10 @@ skill_dirs() { # skill_dirs REPO : the folders that hold a SKILL.md, relative ("
     ( cd "$1" && find . \( -name '.?*' -o -name node_modules \) -prune -o -type f -name SKILL.md -print ) |
         sed 's#^\./##; s#/\{0,1\}SKILL\.md$##; s#^$#.#' | LC_ALL=C sort
 }
-collect_license() { # collect_license SRC REPO -> the skill's own LICENSE, else the repo's (empty: none)
+collect_license() { # collect_license SRC REPO -> the skill's own LICENSE, else the repo's (empty: none); never a link (it
+    # would bring a file of this machine into the source)
     local f
-    for f in "$1"/LICENSE* "$1"/LICENCE* "$1"/COPYING* "$2"/LICENSE* "$2"/LICENCE* "$2"/COPYING*; do [ -f "$f" ] && { printf '%s\n' "$f"; return 0; }; done
+    for f in "$1"/LICENSE* "$1"/LICENCE* "$1"/COPYING* "$2"/LICENSE* "$2"/LICENCE* "$2"/COPYING*; do [ -f "$f" ] && [ ! -L "$f" ] && { printf '%s\n' "$f"; return 0; }; done
     return 0
 }
 collect_scan() { # collect_scan SRC [OUT] : what collect takes (text files, no links, no dot folders); copies into OUT when given
@@ -10156,6 +10165,10 @@ remote_sha_once() { # remote_sha_once URL REF : remote_sha, asked once per URL a
     [ -f "$f" ] || remote_sha "$1" "$2" > "$f"
     cat "$f"
 }
+outdated_ok() { # outdated_ok URL COMMIT DIR : a lock line kit outdated may ask git about: none starting with - (an option to
+    # git ls-remote, fetch, diff), a host DIR allows (the lock is the source's: a PR may change it)
+    [ "${1#-}" = "$1" ] && [ "${2#-}" = "$2" ] && ( PUSH_DIR=$3 check_host "$1" ) 2>/dev/null
+}
 same_tree() { # same_tree URL OLD NOW PATH : PATH (. = the whole repo) and the license files at the top are the same in both
     # commits, i.e. the author changed only other things. Their folders only, no file contents (one shallow --filter=blob:none
     # fetch per URL, into $KIT_TMPDIR); anything that fails or cannot be told: not the same (the old answer: a new version)
@@ -10179,7 +10192,7 @@ outdated_json() { # outdated_json [DIR] : every collected skill (DIR's, else the
         while IFS="$TAB" read -r n url path ref sha lic day; do
             case $n in ""|\#*) continue;; esac
             now=""
-            if ! collect_allowed "$url" "$d"; then st=skipped
+            if ! collect_allowed "$url" "$d" || ! outdated_ok "$url" "$sha" "$d"; then st=skipped
             else now=$(remote_sha_once "$url" "$( [ "$ref" = - ] || printf '%s' "$ref")")
                 if [ -z "$now" ]; then st=unreachable; elif [ "$now" = "$sha" ] || same_tree "$url" "$sha" "$now" "$path"; then st=latest; else st=new; fi; fi
             [ $first = 1 ] || printf ','; first=0
@@ -10208,6 +10221,7 @@ cmd_outdated() { # kit outdated [--to SOURCE] [--json] | kit outdated --diff NAM
     while IFS="$TAB" read -r n url path ref sha lic day; do
         case $n in ""|\#*) continue;; esac
         if ! collect_allowed "$url" "$dir"; then warn "${n}：$(url_id "$url") 已經不在 collect_sources，不檢查"; continue; fi
+        outdated_ok "$url" "$sha" "$dir" || { warn "${n}：third_party.lock 的網址或 commit 不能用（以 - 開頭，或主機不在允許的清單），不檢查"; continue; }
         now=$(remote_sha_once "$url" "$( [ "$ref" = - ] || printf '%s' "$ref")")
         if [ -z "$now" ]; then warn "${n}：連不到 $(url_id "$url")"
         elif [ "$now" = "$sha" ]; then say "  ${n}：最新（$(printf %.12s "$sha")）"
@@ -10238,6 +10252,7 @@ $row
 EOF
     [ "$ref" != - ] || ref=""
     collect_allowed "$url" "$d" || die_c not_allowed "$(url_id "$url") 已經不在 $(basename "$d") 的 collect_sources"
+    outdated_ok "$url" "$sha" "$d" || die_c not_allowed "$(basename "$d") 的 third_party.lock 裡 ${name} 的網址或 commit 不能用（以 - 開頭，或主機不在允許的清單）"
     now=$(remote_sha "$url" "$ref"); [ -n "$now" ] || die_c unreachable "連不到 $(url_id "$url")"
     c="$KIT_CONF/cache/outdated"; g="$c/$(printf '%s' "$url" | cksum | awk '{ print $1 }')"
     [ ! -d "$c" ] || find "$c" -mindepth 1 -maxdepth 1 -mmin +"$COLLECT_KEEP" -exec rm -rf {} + 2>/dev/null
