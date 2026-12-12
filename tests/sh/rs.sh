@@ -308,12 +308,12 @@ check "kit compact: compact.tsv a folder: said, exit 1; kit usage: omp's numbers
 
 # ---------- unix/kit: kit-rs of this commit only; none (another one, none at all): what to run to have it back, nothing done ----------
 printf '#!/bin/sh\n[ "$1" = --commit ] && { echo 0000000; exit 0; }\necho "{\\"tasks\\": [\\"wrong\\"]}"\n' > "$T/oldrs"; chmod +x "$T/oldrs"
-NR=$(cat "$HERE/../unix/.repo" 2>/dev/null || (cd "$HERE/.." && pwd)); NR="git -C $NR show $REV:unix/install.sh | sh -s -- --repo $NR --rev $REV"; NM="kit 少了它的 kit-rs（不見了、壞了，或不是這一版）：跑  $NR  裝回來；還是不行就找 kit 的負責格"
+NR=$(cat "$HERE/../unix/.repo" 2>/dev/null || (cd "$HERE/.." && pwd)); NR="s=\$(git -C $NR show $REV:unix/install.sh) && sh -c \"\$s\" sh --repo $NR --rev $REV"; NM="kit 少了它的 kit-rs（不見了、壞了，或不是這一版）：跑  $NR  裝回來；還是不行就找 kit 的負責格"
 x=$(AGENTKIT_CONFIG=$C KIT_RS=$T/oldrs "$KIT" task list 2>&1; echo ".$?"); j=$(AGENTKIT_CONFIG=$C KIT_RS=off "$KIT" pending --json 2>/dev/null; echo ".$?")
 g0=$(gtree "$C"); nw=""; for a in "pending" "task stopcheck" "event on x done" "subagent-hook" "channel say ops x" "new rule x" "add rule x" "sync" "sync --hook" "push" "self-update" "run dev" "open claude" "uninstall" "--version" ""; do
     w=$(AGENTKIT_CONFIG=$C KIT_RS=off KIT_TAB=t2 "$KIT" $a 2>&1 </dev/null; echo ".$?"); [ "$w" = "$x" ] || nw="$nw [$a: $w]"; done
 w=$(AGENTKIT_CONFIG=$C KIT_RS=off "$KIT" statusline 2>&1 </dev/null; echo ".$?")
-check "unix/kit with no kit-rs, or one of another commit: what to run said, exit 1 (--json: the error as JSON too), nothing written; statusline: said in the line${nw}" '[ -z "$nw" ] && [ "$x" = "$(printf "kit: %s\n.1" "$NM")" ] && [ "$j" = "$(printf "{\"error\": {\"code\": \"no-kit-rs\", \"message\": \"%s\"}}\n.1" "$NM")" ] && [ "$(gtree "$C")" = "$g0" ] && [ "$w" = "$(printf "kit：少了 kit-rs，跑 %s\n.0" "$NR")" ]'
+check "unix/kit with no kit-rs, or one of another commit: what to run said, exit 1 (--json: the error as JSON too), nothing written; statusline: said in the line${nw}" '[ -z "$nw" ] && [ "$x" = "$(printf "kit: %s\n.1" "$NM")" ] && [ "$j" = "$(printf "{\"error\": {\"code\": \"no-kit-rs\", \"message\": \"%s\"}}\n.1" "$(printf "%s" "$NM" | sed "s/\"/\\\\&/g")")" ] && [ "$(gtree "$C")" = "$g0" ] && [ "$w" = "$(printf "kit：少了 kit-rs，跑 %s\n.0" "$NR")" ]'
 # Codex's PreToolUse hook with no kit-rs: refused while there are (or may be: required-deny.txt not written yet) tool limits; none: let through
 CG="$T/cgconf"; mkdir -p "$CG/ctx"; cg() { AGENTKIT_CONFIG=$CG KIT_RS=off "$@" "$KIT" codex-guard </dev/null 2>/dev/null; echo ".$?"; }
 a=$(cg env); : > "$CG/machine.yaml"; b=$(cg env); : > "$CG/ctx/required-deny.txt"; c=$(cg env); d=$(cg env KIT_CODEX_DENY=Bash); echo Bash > "$CG/ctx/required-deny.txt"; e=$(cg env)

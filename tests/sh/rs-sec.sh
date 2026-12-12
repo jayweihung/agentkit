@@ -192,8 +192,8 @@ check "kit self-update: none refused as an input kit does not take (machine.yaml
 CR="$T/rscrash"; printf '#!/bin/sh\n[ "$*" = --commit ] && { cat "%s/.rev"; exit 0; }\nexit 101\n' "$KL" > "$CR"; chmod 755 "$CR"
 rm -rf "$P"; mkdir -p "$P"; base; newer; v0=$(cat "$KL/VERSION")
 out=$(cd "$P" && HOME=$H AGENTKIT_CONFIG=$C AGENTKIT_SOURCES=$H/agentkit KIT_RS=$CR "$KL/kit" self-update 2>&1); rc=$?; v1=$(cat "$KL/VERSION")
-how="git -C $CL fetch && git -C $CL show '@{u}:unix/install.sh' | sh -s -- --repo $CL --rev '@{u}'"; printf 'exit 1\n' > "$CL/unix/install.sh"; ( cd "$P" && HOME=$H AGENTKIT_CONFIG=$C AGENTKIT_SOURCES=$H/agentkit sh -c "$how" > "$P/o" 2>&1 )
-check "kit self-update, kit-rs crashed: said (its exit code), kit as it was; the line it says puts the newer kit and its kit-rs there" '[ $rc = 101 ] && [ "$out" = "kit: kit-rs 做 self-update 時當掉了（結束碼 101）。換新版：$how" ] && [ "$v1" = "$v0" ] && [ "$(cat "$KL/VERSION")" = 0.1.1 ] && [ "$("$KL/kit-rs" --commit)" = "$K2" ]'
+how="git -C $CL fetch && s=\$(git -C $CL show '@{u}:unix/install.sh') && sh -c \"\$s\" sh --repo $CL --rev '@{u}'"; printf 'exit 1\n' > "$CL/unix/install.sh"; ( cd "$P" && HOME=$H AGENTKIT_CONFIG=$C AGENTKIT_SOURCES=$H/agentkit sh -c "$how" > "$P/o" 2>&1 ); no=0; sh -c "$(printf '%s' "$how" | sed 's|:unix/install|:unix/none|')" >/dev/null 2>&1 || no=$?
+check "kit self-update, kit-rs crashed: said (its exit code), kit as it was; the line it says puts the newer kit and its kit-rs there (no such script there: that line fails, not 0)" '[ $rc = 101 ] && [ $no != 0 ] && [ "$out" = "kit: kit-rs 做 self-update 時當掉了（結束碼 101）。換新版：$how" ] && [ "$v1" = "$v0" ] && [ "$(cat "$KL/VERSION")" = 0.1.1 ] && [ "$("$KL/kit-rs" --commit)" = "$K2" ]'
 
 # ---------- kit status --json with approvals in kit-rs (#291, rs/src/status.rs): the signed list here already (kit sync's clone),
 # its serial, the approved commits next to the ones in use, what waits for the signer; bash's side: gold ----------
