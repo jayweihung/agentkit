@@ -89,7 +89,7 @@ mu() { printf '{"type":"tool_use","id":"x","name":"mcp__%s","input":{}}' "$1"; }
     printf '{"isSidechain":true,"message":{"content":[%s]},"type":"assistant","timestamp":"2026-11-13T04:00:00.000Z"}\n' "$(tu Read "$PTP/f.txt")"
 } > "$PD/$SID/subagents/agent-y.jsonl"
 touch -d '2026-11-13 05:00' "$PD/$SID/subagents/agent-y.jsonl" 2>/dev/null || touch -t 202611130500 "$PD/$SID/subagents/agent-y.jsonl"
-( cd "$PT" && git init -q && git add -A && GIT_AUTHOR_DATE=@1796700000 GIT_COMMITTER_DATE=@1796700000 git -c user.name=a -c user.email=a@a commit -qm x && git mv old.txt old2.txt && echo y >> b.txt && echo n > new.txt )
+( cd "$PT" && git init -q && git add -A && GIT_AUTHOR_DATE="@1796700000 +0000" GIT_COMMITTER_DATE="@1796700000 +0000" git -c user.name=a -c user.email=a@a commit -qm x && git mv old.txt old2.txt && echo y >> b.txt && echo n > new.txt )
 mkdir -p "$H/.codex/sessions/2026/11/13" "$PT/cx"; RO="$H/.codex/sessions/2026/11/13/rollout-2026-11-13T05-00-00-c9.jsonl"
 {   printf '{"timestamp":"2026-11-13T05:00:00.000Z","type":"session_meta","payload":{"id":"c9","cwd":"%s/cx"}}\n' "$PTP"
     printf '{"timestamp":"2026-11-13T05:00:00.200Z","type":"event_msg","payload":{"type":"user_message","message":"<environment_context>SECRET</environment_context>","kind":"environment_context"}}\n'
@@ -107,7 +107,7 @@ mkdir -p "$H/.codex/sessions/2026/11/13" "$PT/cx"; RO="$H/.codex/sessions/2026/1
 mkdir -p "$H/.omp/agent/sessions/z"; printf '{"type":"session","version":3,"id":"s8","cwd":"%s/om"}\n' "$PTP" > "$H/.omp/agent/sessions/z/s8.jsonl"
 # (kit outdated: an author's repo here, a lock with each case; a source whose maintainers are others)
 UP="$S0/up"; mkdir -p "$UP/skills/foo" "$UP/skills/bar"; echo v1 > "$UP/skills/foo/SKILL.md"; echo b1 > "$UP/skills/bar/SKILL.md"; echo MIT > "$UP/LICENSE"
-gc() { GIT_AUTHOR_DATE=@1796700000 GIT_COMMITTER_DATE=@1796700000 git -C "$UP" -c user.name=a -c user.email=a@a "$@"; }   # (fixed: the same commits each run)
+gc() { GIT_AUTHOR_DATE="@1796700000 +0000" GIT_COMMITTER_DATE="@1796700000 +0000" git -C "$UP" -c user.name=a -c user.email=a@a "$@"; }   # (fixed: the same commits each run)
 gc init -q; gc add -A; gc commit -qm v1; V1=$(gc rev-parse HEAD); gc tag v1tag
 echo n > "$UP/notes.txt"; gc add -A; gc commit -qm notes; echo v2 >> "$UP/skills/foo/SKILL.md"; gc add -A; gc commit -qm v2; V3=$(gc rev-parse HEAD)
 printf 'name: team\ncollect_sources: [file://%s/up, "file://%s/nothere/"]\n' "$P" "$P" > "$TS/kit.yaml"
