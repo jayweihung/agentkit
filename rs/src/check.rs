@@ -241,8 +241,19 @@ pub(crate) fn coll_sort(v: &mut [B]) {
         v[i] = x;
     }
 }
+#[cfg(unix)]
 extern "C" {
     fn fnmatch(p: *const std::ffi::c_char, s: *const std::ffi::c_char, flags: i32) -> i32;
+}
+/// fnmatch(P, NAME, 0) == 0
+#[cfg(unix)]
+fn fnm(p: &std::ffi::CStr, n: &std::ffi::CStr) -> bool {
+    unsafe { fnmatch(p.as_ptr(), n.as_ptr(), 0) == 0 }
+}
+// shortcut: Windows has no fnmatch (and no bash to match): there a word with * ? [ matches only a name the same as it
+#[cfg(not(unix))]
+fn fnm(p: &std::ffi::CStr, n: &std::ffi::CStr) -> bool {
+    p == n
 }
 #[cfg(target_os = "macos")]
 const LC_CTYPE: i32 = 2;
@@ -281,7 +292,7 @@ fn glob_word(w: &[u8]) -> Vec<B> {
                     continue;
                 }
                 let Ok(cn) = std::ffi::CString::new(n.clone()) else { continue };
-                if unsafe { fnmatch(cp.as_ptr(), cn.as_ptr(), 0) } != 0 {
+                if !fnm(&cp, &cn) {
                     continue;
                 }
                 if !last && !e.path().is_dir() {

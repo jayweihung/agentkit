@@ -27,12 +27,19 @@ fn pb(p: &Path) -> B {
 fn is_dir(p: &Path) -> bool {
     std::fs::metadata(p).is_ok_and(|m| m.is_dir())
 }
+#[cfg(unix)]
 extern "C" {
     fn access(p: *const std::ffi::c_char, m: i32) -> i32;
 }
 /// a folder this user can write in (access W_OK)
+#[cfg(unix)]
 fn writable(d: &[u8]) -> bool {
     std::ffi::CString::new(d.to_vec()).is_ok_and(|c| unsafe { access(c.as_ptr(), 2) } == 0)
+}
+/// a folder this user can write in (Windows: no access(); a folder not marked read-only)
+#[cfg(not(unix))]
+fn writable(d: &[u8]) -> bool {
+    std::fs::metadata(Path::new(&*String::from_utf8_lossy(d))).is_ok_and(|m| m.is_dir() && !m.permissions().readonly())
 }
 
 /// dir_hash DIR : cksum of "./FILE CRC LEN" lines (find -type f, not .DS_Store nor Python's caches, sorted bytewise)
