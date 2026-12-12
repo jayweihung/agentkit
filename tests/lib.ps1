@@ -24,7 +24,7 @@ function ReadT([string]$path) { [IO.File]::ReadAllText($path, $U8) }
 function RealPy { @('python3', 'python') | Where-Object { (Get-Command $_ -CommandType Application -ErrorAction SilentlyContinue) -and "$(try { & $_ -c 'print(1)' 2>$null } catch { })".Trim() -eq '1' } | Select-Object -First 1 }
 function Check([string]$name, [scriptblock]$test) {
     $ok = $false; try { $ok = [bool](& $test) } catch { $ok = $false }
-    if ($ok) { $script:pass++ } else { $script:fail++; [Console]::WriteLine("FAIL: $name")
+    if ($ok) { $script:pass++; if ($env:KIT_TEST_STEPS) { [Console]::WriteLine("ok: $name") } } else {   # (KIT_TEST_STEPS=1: the e2e runner's --compare) $script:fail++; [Console]::WriteLine("FAIL: $name")
         # the values of the variables it reads, each cut to 400 characters (t18, #152: CI said FAIL and nothing else)
         foreach ($v in @($test.Ast.FindAll({ param($n) $n -is [System.Management.Automation.Language.VariableExpressionAst] }, $true) | ForEach-Object { $_.VariablePath.UserPath -replace '^script:', '' } | Sort-Object -Unique)) {
             if ($v -in 'pass', 'fail', 'true', 'false', 'null', '_') { continue }

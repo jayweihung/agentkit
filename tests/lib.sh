@@ -43,7 +43,8 @@ export KIT_TRANSCRIPT_CHECK=0   # (kit sync --hook does not look at the Claude t
 export KIT_PROC_TOP=$$   # (kit's walk up the processes stops here: not at the agent these tests may run in; a test's own fake agent sits below)
 export KIT_PUSH_AUTO=0   # (kit task stopcheck --hook does not send the sources these tests change: tests/sh/push-auto.sh turns it on)
 pass=0; fail=0
-check() { if eval "$2"; then pass=$((pass+1)); else fail=$((fail+1)); echo "FAIL: $1"; check_vals "$2"; fi; }
+# KIT_TEST_STEPS=1: a passed step said too ("ok: NAME"), for the e2e runner's --compare (rs/tests/e2e)
+check() { if eval "$2"; then pass=$((pass+1)); [ -z "${KIT_TEST_STEPS:-}" ] || echo "ok: $1"; else fail=$((fail+1)); echo "FAIL: $1"; check_vals "$2"; fi; }
 # a check that failed: the values of the variables it reads, each cut to 400 bytes (t18, #152: CI said FAIL and nothing else)
 check_vals() { local v x long=""; for v in $(printf '%s' "$1" | grep -oE '\$\{?[A-Za-z_][A-Za-z0-9_]*' | tr -d '${' | LC_ALL=C sort -u); do
     case $v in pass|fail|PWSH|KIT|HERE|T|TK|W|JA) continue;; esac; x=${!v-<unset>}; [ ${#x} -le 400 ] || long="$long $v"; echo "  \$$v=$(x=${x//$'\n'/⏎}; printf '%s' "${x:0:400}")"; [ ${#x} -le 400 ] || check_full "$v" "$x"; done

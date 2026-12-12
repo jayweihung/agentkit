@@ -3,13 +3,18 @@
 //! tests/run.sh and tests/run.ps1 run it (tests/sh/<name>.sh with bash; on Windows tests/ps/<name>.ps1 with PowerShell). The
 //! output is theirs, so CI reads it as before: a line a section as it ends, each section's lines with [name] in front (FAIL:
 //! [name] ...), the slowest, and last "kit: N passed, M failed" ("kit.ps1: ..." on Windows).
-//!   cargo test --release --test e2e -- [<section>...] [-j N] [--list] [--steps] [--rs]
+//!   cargo test --release --test e2e -- [<section>...] [-j N] [--list] [--steps] [--rs] [--changed [<base>]] [--compare]
 //!     -j N     N sections at once (the default: one per core)
-//!     --list   the sections, a line each, nothing run
+//!     --list   the sections, a line each, nothing run (with --changed: those it picks, why on stderr)
+//!     --changed [<base>]  the sections that test what changed since <base> (default: where this branch left master), uncommitted
+//!              changes too; tests/sections.txt says which (changed.rs)
+//!     --compare  each section named run both ways, the old script (KIT_TEST_STEPS=1) and the Rust one, with the same kit-rs:
+//!              their step names (ok: / FAIL:) sorted and compared; exit 0 only when the same
 //!     --steps  a passed step said too ("ok: NAME"; the old scripts: KIT_TEST_STEPS=1)
 //!     --rs     a section with both a Rust file and an old script: the Rust one (else the old one, until it is taken away)
 //! KIT_RS: the kit-rs to test (else the one cargo built with this runner). Run from the repo, rs/ or anywhere below (cargo
 //! runs it in rs/); a runner exe on its own (Windows) from the repo's root.
+mod changed;
 mod ctx;
 mod sec {
     include!(concat!(env!("OUT_DIR"), "/e2e_sections.rs"));
@@ -43,14 +48,16 @@ struct Opt {
 }
 
 fn usage() -> ! {
-    eprintln!("用法：cargo test --release --test e2e -- [<section>...] [-j N] [--list] [--steps] [--rs]");
+    eprintln!("用法：cargo test --release --test e2e -- [<section>...] [-j N] [--list] [--steps] [--rs] [--changed [<base>]] [--compare]");
     std::process::exit(2)
 }
 
 fn main() {
     let mut opt = Opt { jobs: std::thread::available_parallelism().map(|n| n.get()).unwrap_or(4), steps: std::env::var_os("KIT_TEST_STEPS").is_some_and(|v| v == "1"), rs: false };
-    let (mut sel, mut list) = (Vec::<String>::new(), false);
-    let mut a = std::env::args().skip(1);
+    let (mut sel, mut list, mut changed, mut base, mut compare) = (Vec::<String>::new(), false, false, None::<String>, false);
+    let repo = repo();
+    let names = sections(&repo, false);
+    let mut a = std::env::args().skip(1).peekable();
     while let Some(x) = a.next() {
         match x.as_str() {
             "-j" => opt.jobs = a.next().and_then(|n| n.parse().ok()).filter(|&n| n > 0).unwrap_or_else(|| usage()),
@@ -58,19 +65,25 @@ fn main() {
             "--list" => list = true,
             "--steps" => opt.steps = true,
             "--rs" => opt.rs = true,
+            "--compare" => compare = true,
+            "--changed" => {
+                changed = true;
+                if let Some(b) = a.next_if(|b| !b.starts_with('-') && !names.contains_key(b)) {
+                    base = Some(b);
+                }
+            }
             "--bench" | "--nocapture" => {} // (what cargo may hand a test)
             x if x.starts_with('-') => usage(),
             x => sel.push(x.to_string()),
         }
     }
-    let repo = repo();
     let kit_rs = std::env::var_os("KIT_RS").filter(|v| !v.is_empty() && v != "off").map(PathBuf::from).unwrap_or_else(|| PathBuf::from(env!("CARGO_BIN_EXE_kit-rs")));
     if !kit_rs.is_file() {
         eprintln!("{LABEL}: 找不到 kit-rs（{}；KIT_RS 給一支）", kit_rs.display());
         std::process::exit(2);
     }
     let all = sections(&repo, opt.rs);
-    if list {
+    if list && !changed {
         all.keys().for_each(|s| println!("{s}"));
         return;
     }
@@ -78,6 +91,33 @@ fn main() {
         if !all.contains_key(s) {
             eprintln!("沒有 {s} 這個 section（--list）");
             std::process::exit(2);
+        }
+    }
+    if compare {
+        std::process::exit(compare_all(&repo, &kit_rs, &sel));
+    }
+    if changed {
+        let names: Vec<String> = all.keys().cloned().collect();
+        match changed::sections(&repo, base.as_deref(), &names) {
+            Ok(c) => {
+                for s in c {
+                    if !sel.contains(&s) {
+                        sel.push(s);
+                    }
+                }
+            }
+            Err(e) => {
+                eprintln!("{e}");
+                std::process::exit(2);
+            }
+        }
+        if list {
+            sel.iter().for_each(|s| println!("{s}"));
+            return;
+        }
+        if sel.is_empty() {
+            println!("{LABEL}: 0 passed, 0 failed");
+            return;
         }
     }
     if sel.is_empty() {
@@ -230,6 +270,7 @@ fn run_rust(s: &str, f: fn(&mut ctx::Ctx), repo: &Path, kit_rs: &Path, o: &Path,
             if std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| f(&mut t))).is_err() {
                 t.fail_one(&format!("section stopped before its end: {}", PANIC.with(|p| p.borrow().replace('\n', " "))));
             }
+            t.gold_end();
             let (p, f, out) = t.result();
             format!("{out}{LABEL}: {p} passed, {f} failed\n")
         }
@@ -357,4 +398,46 @@ fn fallbacks(repo: &Path, all: &BTreeMap<String, Kind>, run: &[String], o: &Path
     }
     println!("FAIL: [run] kit-rs fallbacks and tests/rs-todo.txt: {}", w.join("; "));
     (0, 1)
+}
+
+/// --compare: each of SEL run as the old script and as the Rust section, with the same kit-rs; their steps (ok: NAME, FAIL: NAME)
+/// sorted and compared, a name in one only said. 0: the same for all
+fn compare_all(repo: &Path, kit_rs: &Path, sel: &[String]) -> i32 {
+    let o = std::env::temp_dir().join(format!("kit-e2e-cmp.{}", std::process::id()));
+    let opt = Opt { jobs: 1, steps: true, rs: true };
+    let mut bad = 0;
+    std::panic::set_hook(Box::new(|i| PANIC.with(|p| *p.borrow_mut() = i.to_string())));
+    for s in sel {
+        let Some(f) = sec::ALL.iter().find(|(n, _)| n == s).map(|(_, f)| *f) else {
+            println!("compare {s}: no Rust section (rs/tests/e2e/sec/{}.rs)", s.replace('-', "_"));
+            bad += 1;
+            continue;
+        };
+        let (old_d, new_d) = (o.join("old"), o.join("rust"));
+        let _ = std::fs::create_dir_all(&old_d);
+        let _ = std::fs::create_dir_all(&new_d);
+        run_old(s, repo, kit_rs, &old_d, &opt);
+        run_rust(s, f, repo, kit_rs, &new_d, &opt);
+        let steps = |d: &Path| {
+            let t = std::fs::read(d.join(format!("{s}.out"))).map(|b| String::from_utf8_lossy(&b).replace('\r', "")).unwrap_or_default();
+            let mut v: Vec<String> = t.lines().filter(|l| l.starts_with("ok: ") || l.starts_with("FAIL: ")).map(String::from).collect();
+            v.sort();
+            (v, totals(d, s))
+        };
+        let ((a, at), (b, bt)) = (steps(&old_d), steps(&new_d));
+        let tot = |t: Option<(u32, u32)>| t.map(|(p, f)| format!("{p} passed, {f} failed")).unwrap_or("stopped".into());
+        println!("compare {s}: old {} steps ({}), Rust {} steps ({})", a.len(), tot(at), b.len(), tot(bt));
+        let only = |x: &[String], y: &[String]| x.iter().filter(|l| !y.contains(l)).cloned().collect::<Vec<_>>();
+        let (oa, ob) = (only(&a, &b), only(&b, &a));
+        oa.iter().for_each(|l| println!("  only old:  {l}"));
+        ob.iter().for_each(|l| println!("  only Rust: {l}"));
+        if oa.is_empty() && ob.is_empty() && at.is_some() && bt.is_some() {
+            println!("compare {s}: the same");
+        } else {
+            bad += 1;
+        }
+        let _ = std::fs::remove_dir_all(&o);
+    }
+    let _ = std::panic::take_hook();
+    (bad > 0) as i32
 }

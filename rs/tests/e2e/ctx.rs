@@ -34,21 +34,69 @@ impl Out {
 }
 
 /// the value at PATH in the JSON TEXT, as lib.sh's jget (json.awk's get, kit_rs::json, no process started): keys joined by
-/// "." (objects only, no array index; a key twice: the first), a string with its quotes taken off, an object or array as its
-/// JSON text; "" when TEXT is not JSON or nothing is there
+/// "." (a key twice: the first); a part that is a number, where the value is an array: that element (tasks.0.id; an object:
+/// the key, as before); a string with its quotes taken off, an object or array as its JSON text; "" when TEXT is not JSON or
+/// nothing is there
 pub fn json(text: &str, path: &str) -> String {
-    let v = kit_rs::json::Doc::parse(text.as_bytes()).ok().and_then(|d| d.get(path.as_bytes(), b"")).unwrap_or_default();
-    let v = String::from_utf8_lossy(&v);
-    let v = v.strip_suffix('\n').unwrap_or(&v);
+    let v = json_at(text, path).unwrap_or_default();
     match v.strip_prefix('"').and_then(|x| x.strip_suffix('"')) {
         Some(x) if !x.contains('\\') => x.to_string(), // (an escaped string: kept as JSON, \" and all)
-        _ => v.to_string(),
+        _ => v,
     }
 }
 /// the keys of the object at PATH in the JSON TEXT ("": the top), in their order; none when not an object
 pub fn json_keys(text: &str, path: &str) -> Vec<String> {
-    let v = kit_rs::json::Doc::parse(text.as_bytes()).ok().and_then(|d| d.keys(path.as_bytes(), b"")).unwrap_or_default();
+    let v = json_at(text, path).and_then(|v| kit_rs::json::Doc::parse(v.as_bytes()).ok()?.keys(b"", b"")).unwrap_or_default();
     String::from_utf8_lossy(&v).lines().map(String::from).collect()
+}
+/// how many elements the array at PATH in the JSON TEXT has (0: none, or not an array)
+pub fn json_len(text: &str, path: &str) -> usize {
+    json_at(text, path).and_then(|v| items(&v).map(|i| i.len())).unwrap_or(0)
+}
+/// the JSON text at PATH ("": all of it)
+fn json_at(text: &str, path: &str) -> Option<String> {
+    kit_rs::json::Doc::parse(text.as_bytes()).ok()?;
+    let mut v = text.trim().to_string();
+    for k in path.split('.').filter(|_| !path.is_empty()) {
+        v = match k.parse::<usize>() {
+            Ok(i) if v.starts_with('[') => items(&v)?.get(i)?.to_string(),
+            _ => {
+                let g = kit_rs::json::Doc::parse(v.as_bytes()).ok()?.get(k.as_bytes(), b"")?;
+                String::from_utf8_lossy(&g).trim_end().to_string()
+            }
+        };
+    }
+    Some(v)
+}
+/// the elements of the JSON array V, each its text; None: not an array
+fn items(v: &str) -> Option<Vec<&str>> {
+    let b = v.trim().strip_prefix('[')?.strip_suffix(']')?;
+    let (mut r, mut depth, mut st, mut q, mut esc) = (Vec::new(), 0i32, 0usize, false, false);
+    for (i, c) in b.char_indices() {
+        match c {
+            _ if esc => esc = false,
+            '\\' if q => esc = true,
+            '"' => q = !q,
+            '[' | '{' if !q => depth += 1,
+            ']' | '}' if !q => depth -= 1,
+            ',' if !q && depth == 0 => {
+                r.push(b[st..i].trim());
+                st = i + 1;
+            }
+            _ => {}
+        }
+    }
+    if !b[st..].trim().is_empty() || !r.is_empty() {
+        r.push(b[st..].trim());
+    }
+    Some(r)
+}
+
+/// A program's run with stdout and stderr apart (as written: CR LF kept)
+pub struct Out2 {
+    pub rc: i32,
+    pub out: String,
+    pub err: String,
 }
 
 /// A value a failed check prints
@@ -58,6 +106,11 @@ pub trait Val {
 impl Val for Out {
     fn val(&self) -> String {
         format!("(exit {}) {}", self.rc, self.text)
+    }
+}
+impl Val for Out2 {
+    fn val(&self) -> String {
+        format!("(exit {}) stdout: {} stderr: {}", self.rc, self.out, self.err)
     }
 }
 impl Val for String {
@@ -109,6 +162,8 @@ pub struct Ctx {
     cwd: PathBuf,
     env: BTreeMap<OsString, OsString>,
     steps: bool,
+    gold: RefCell<Option<BTreeMap<String, String>>>,
+    gold_new: RefCell<BTreeMap<String, String>>,
     pass: Cell<u32>,
     fail: Cell<u32>,
     out: RefCell<String>,
@@ -131,7 +186,7 @@ impl Ctx {
                 env.insert(OsString::from(k), v);
             }
         }
-        let mut t = Ctx { name: name.into(), repo: repo.into(), kit_rs: kit_rs.into(), home: dir.join("home"), cwd: dir.clone(), dir, env, steps, pass: Cell::new(0), fail: Cell::new(0), out: RefCell::new(String::new()) };
+        let mut t = Ctx { name: name.into(), repo: repo.into(), kit_rs: kit_rs.into(), home: dir.join("home"), cwd: dir.clone(), dir, env, steps, gold: RefCell::new(None), gold_new: RefCell::new(BTreeMap::new()), pass: Cell::new(0), fail: Cell::new(0), out: RefCell::new(String::new()) };
         let bin = t.bin();
         std::fs::create_dir_all(&bin)?;
         // Herdr's hc here is never asked (kit add / rm / sync tell the open agents through it): this one knows of no terminal
@@ -148,6 +203,9 @@ impl Ctx {
             t.env.insert(k.into(), v.into());
         }
         t.env.insert("KIT_PROC_TOP".into(), std::process::id().to_string().into());
+        // tests/run.sh exports it (herdr-ci.ps1 for tests/run.ps1): kit-rs's own calls back to unix/kit (kit task goal, task done…)
+        // find this kit-rs (unix/kit's rs_ok). run.sh's KIT_RS_CHECK, KIT_RS_AS_BASH, KIT_RS_LOG are a few old sections' only
+        t.env.insert("KIT_RS".into(), kit_rs.into());
         if !cfg!(windows) {
             // unix/kit hands kit-rs these
             let u = t.repo.join("unix");
@@ -263,6 +321,85 @@ impl Ctx {
             }
         }
     }
+    /// a step: VALUE the same as tests/gold/<section>/<unix|windows>.txt's NAME (one name a step), both with this run's own
+    /// words as @NAME@ (gold_norm); not: the first place they differ said. KIT_GOLD=update: VALUE kept there instead (the whole
+    /// file written again at the section's end: what this run gave), the step passed
+    pub fn gold(&self, name: &str, value: &str) {
+        let v = self.gold_norm(value);
+        if std::env::var("KIT_GOLD").as_deref() == Ok("update") {
+            self.gold_new.borrow_mut().insert(name.into(), v);
+            return self.check(name, true, &[]);
+        }
+        let g = self.gold.borrow_mut().get_or_insert_with(|| unpack(&self.read(&self.gold_file()))).get(name).cloned();
+        let Some(g) = g else {
+            return self.check(name, false, &[&format!("no gold {name} in {} (KIT_GOLD=update makes it)", self.gold_file().display())]);
+        };
+        if g == v {
+            return self.check(name, true, &[]);
+        }
+        let at = g.char_indices().zip(v.chars()).find(|((_, a), b)| a != b).map(|((i, _), _)| i).unwrap_or(g.len().min(v.len()));
+        let cut = |x: &str| {
+            let mut a = at.saturating_sub(40);
+            while !x.is_char_boundary(a) {
+                a -= 1;
+            }
+            x[a..].chars().take(100).collect::<String>()
+        };
+        self.check(name, false, &[&format!("gold and this run differ at byte {at}: gold 「{}」 now 「{}」", cut(&g), cut(&v)), &g, &v]);
+    }
+    /// this section's gold file
+    pub fn gold_file(&self) -> PathBuf {
+        self.repo.join("tests/gold").join(&self.name).join(if cfg!(windows) { "windows.txt" } else { "unix.txt" })
+    }
+    /// TEXT with this run's own words written @NAME@: the section's folder @T@ and its name @TB@, kit's @KIT@ (each as it is, with
+    /// / for \\, and with \\ doubled as JSON writes it), kit's VERSION @VER@, kit-rs's commit @COMMIT@ (its first 12: @CS@), this
+    /// machine's name @H@ (not after a letter, digit, . / or -, nor before a letter, digit, . or -: a host called home leaves
+    /// /home/ alone), the user @U@ and kit's version @VER@ (the same, / allowed before)
+    pub fn gold_norm(&self, text: &str) -> String {
+        static WHO: std::sync::OnceLock<(String, String, String)> = std::sync::OnceLock::new();
+        let (host, user, commit) = WHO.get_or_init(|| {
+            let o = |p: &Path, a: &[&str]| Command::new(p).args(a).stderr(Stdio::null()).output().map(|o| String::from_utf8_lossy(&o.stdout).trim().to_string()).unwrap_or_default();
+            let h = o(Path::new("hostname"), &[]);
+            let u = std::env::var("USER").or_else(|_| std::env::var("USERNAME")).unwrap_or_default();
+            (h.split('.').next().unwrap_or("").to_string(), u, o(&self.kit_rs, &["--commit"]))
+        });
+        let mut plain: Vec<(String, &str)> = Vec::new();
+        for (p, tok) in [(self.dir.to_string_lossy().into_owned(), "@T@"), (self.repo.to_string_lossy().into_owned(), "@KIT@")] {
+            for v in [p.clone(), p.replace('\\', "/"), p.replace('\\', "\\\\")] {
+                plain.push((v, tok));
+            }
+        }
+        plain.push((self.dir.file_name().unwrap_or_default().to_string_lossy().into_owned(), "@TB@"));
+        if commit.len() >= 12 {
+            plain.push((commit.clone(), "@COMMIT@"));
+            plain.push((commit[..12].to_string(), "@CS@"));
+        }
+        plain.sort_by(|a, b| b.0.len().cmp(&a.0.len()));
+        plain.dedup_by(|a, b| a.0 == b.0);
+        let mut t = text.to_string();
+        for (v, tok) in plain.iter().filter(|(v, _)| !v.is_empty()) {
+            t = t.replace(v.as_str(), tok);
+        }
+        let w = |c: char| c.is_ascii_alphanumeric() || c == '.' || c == '-';
+        t = bounded(&t, host, "@H@", |c| w(c) || c == '/', w);
+        t = bounded(&t, &self.ver(), "@VER@", w, w);
+        bounded(&t, user, "@U@", w, w)
+    }
+    /// KIT_GOLD=update: what this run gave, written to the gold file (the runner calls it at the section's end)
+    pub fn gold_end(&self) {
+        let n = self.gold_new.borrow();
+        if n.is_empty() {
+            return;
+        }
+        let f = self.gold_file();
+        let mut s = String::new();
+        for (k, v) in n.iter() {
+            let e = esc(v);
+            s += &format!("@@gold {k} {}\n{e}\n", e.len());
+        }
+        self.w(&f, s);
+        self.say(&format!("kit: gold kept in {} ({} steps)", f.strip_prefix(&self.repo).unwrap_or(&f).display(), n.len()));
+    }
     /// the section can't run here (app-ci counts "[段] skip: …")
     pub fn skip(&self, why: &str) {
         self.say(&format!("skip: {why}"));
@@ -295,12 +432,46 @@ impl Ctx {
     pub fn kit_in(&self, input: &str, args: &[&str]) -> Out {
         self.kit_with(None, Some(input), true, args)
     }
+    /// kit ARGS, its stdout and stderr apart (a gold compares each, not their order)
+    pub fn kit2(&self, args: &[&str]) -> Out2 {
+        self.kit2_in(&[], args)
+    }
+    /// kit2 with INPUT on its stdin
+    pub fn kit2_in(&self, input: &[u8], args: &[&str]) -> Out2 {
+        let mut c = self.kit_cmd(None, args);
+        c.stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::piped());
+        let o = match c.spawn() {
+            Ok(mut ch) => {
+                if let Some(mut si) = ch.stdin.take() {
+                    let i = input.to_vec();
+                    std::thread::spawn(move || {
+                        use std::io::Write;
+                        let _ = si.write_all(&i);
+                    });
+                }
+                ch.wait_with_output().map(|o| Out2 { rc: o.status.code().unwrap_or(-1), out: String::from_utf8_lossy(&o.stdout).into(), err: String::from_utf8_lossy(&o.stderr).into() })
+            }
+            Err(e) => Err(e),
+        }
+        .unwrap_or_else(|e| Out2 { rc: -1, out: String::new(), err: format!("(not started: {e})") });
+        if o.rc == 3 {
+            self.fail_one(&format!("kit-rs said 3 (left it to bash or kit.ps1): kit {}", args.join(" ")));
+        }
+        o
+    }
     /// kit ARGS with PATH only DIRS and the fake hc's folder (a program not found)
     pub fn kit_path(&self, dirs: &[&Path], args: &[&str]) -> Out {
         let p = std::env::join_paths(dirs.iter().map(|d| d.to_path_buf()).chain([self.bin()])).unwrap_or_default();
         self.kit_with(Some(p), None, true, args)
     }
     fn kit_with(&self, path: Option<OsString>, input: Option<&str>, err: bool, args: &[&str]) -> Out {
+        let o = run(self.kit_cmd(path, args), input, err);
+        if o.rc == 3 {
+            self.fail_one(&format!("kit-rs said 3 (left it to bash or kit.ps1): kit {}", args.join(" ")));
+        }
+        o
+    }
+    fn kit_cmd(&self, path: Option<OsString>, args: &[&str]) -> Command {
         let mut c = self.cmd(&self.kit_rs);
         c.args(args);
         if let Some(p) = path {
@@ -316,11 +487,7 @@ impl Ctx {
                 c.env("AGENTKIT_CONFIG", a);
             }
         }
-        let o = run(c, input, err);
-        if o.rc == 3 {
-            self.fail_one(&format!("kit-rs said 3 (left it to bash or kit.ps1): kit {}", args.join(" ")));
-        }
-        o
+        c
     }
     /// git -C DIR ARGS: its stdout, the new lines at the end gone
     pub fn git(&self, dir: &Path, args: &[&str]) -> String {
@@ -392,6 +559,41 @@ impl Ctx {
     /// what the fake hc was asked, a line a call (a time HH:MM in it taken out)
     pub fn hc_log(&self) -> Vec<String> {
         self.read(&self.task_dir().join("fakehc/log")).lines().filter(|l| !l.is_empty()).map(String::from).collect()
+    }
+    /// a fake hc that runs a command on another machine (win-same-c's), first on PATH: its arguments logged (| between them, a
+    /// line a call: hc_take()); FHRC set: "no route" on stderr and that exit code; else "there: " and the words after -- and
+    /// the machine
+    pub fn hc_there(&mut self) {
+        let fh = self.dir.join("fakehc");
+        if cfg!(windows) {
+            self.w(&fh.join("fake.ps1"), "[IO.File]::AppendAllText((Join-Path $env:FH 'log'), ((@($args) | ForEach-Object { [string]$_ }) -join '|') + \"`n\", (New-Object Text.UTF8Encoding $false)); if ($env:FHRC) { [Console]::Error.WriteLine('no route'); exit [int]$env:FHRC }; $i = [array]::IndexOf(@($args), '--'); [Console]::Out.WriteLine('there: ' + ((@($args)[($i + 2)..($args.Count - 1)]) -join ' ')); exit 0\n");
+            let ps = std::env::var_os("SystemRoot").map(|r| PathBuf::from(r).join("System32/WindowsPowerShell/v1.0/powershell.exe")).unwrap_or_else(|| "powershell.exe".into());
+            self.w(&fh.join("bin/hc.cmd"), format!("@\"{}\" -NoProfile -ExecutionPolicy Bypass -File \"{}\" %*\r\n", ps.display(), fh.join("fake.ps1").display()));
+        } else {
+            self.w(
+                &fh.join("bin/hc"),
+                "#!/bin/sh\n( IFS='|'; printf '%s\\n' \"$*\" ) >> \"$FH/log\"\n[ -z \"${FHRC:-}\" ] || { echo 'no route' >&2; exit \"$FHRC\"; }\nk=1 i=0; for a; do i=$((i + 1)); [ \"$a\" = -- ] && { k=$((i + 1)); break; }; done\nshift $k 2>/dev/null || set --; echo \"there: $*\"\n",
+            );
+            chmod(&fh.join("bin/hc"), 0o755);
+        }
+        self.env("FH", &fh);
+        let p = self.env.get(OsStr::new("PATH")).cloned().unwrap_or_default();
+        let p = std::env::join_paths(std::iter::once(fh.join("bin")).chain(std::env::split_paths(&p))).unwrap_or_default();
+        self.env.insert("PATH".into(), p);
+    }
+    /// no fake hc of hc_there's or task_setup's on PATH: the one that knows of no terminal answers (every section's)
+    pub fn hc_none(&mut self) {
+        let (a, b) = (self.dir.join("fakehc/bin"), self.task_dir().join("fakehc/bin"));
+        let p = self.env.get(OsStr::new("PATH")).cloned().unwrap_or_default();
+        let p = std::env::join_paths(std::env::split_paths(&p).filter(|x| *x != a && *x != b)).unwrap_or_default();
+        self.env.insert("PATH".into(), p);
+    }
+    /// the fake hc's log (FH's: hc_there's or task_setup's) as it is, then taken away
+    pub fn hc_take(&self) -> String {
+        let f = PathBuf::from(self.env.get(OsStr::new("FH")).cloned().unwrap_or_default()).join("log");
+        let s = self.read(&f);
+        let _ = std::fs::remove_file(&f);
+        s
     }
 
     // ---------- fixture sources and the user's own files (lib.sh / lib.ps1: every section starts with them) ----------
@@ -514,3 +716,65 @@ if ($a.Count -gt 0 -and $a[0] -ceq 'ls') { $f = Join-Path $env:FH 'ls.json'; if 
 [IO.File]::AppendAllText((Join-Path $env:FH 'log'), [regex]::new(' [0-2][0-9]:[0-5][0-9] ').Replace(($a -join ' '), ' ', 1) + "`n")
 [Console]::Out.WriteLine('{"queued":true}'); exit 0
 "#;
+
+/// V's text in a gold file: \ CR and the other control characters but TAB and LF as \xHH
+fn esc(v: &str) -> String {
+    let mut o = String::new();
+    for c in v.chars() {
+        match c {
+            '\\' | '\r' | '\x7f' => o += &format!("\\x{:02X}", c as u32),
+            c if (c as u32) < 0x20 && c != '\t' && c != '\n' => o += &format!("\\x{:02X}", c as u32),
+            c => o.push(c),
+        }
+    }
+    o
+}
+/// a gold file's steps: "@@gold NAME BYTES" and its BYTES of text (esc's) and a new line, each
+fn unpack(f: &str) -> BTreeMap<String, String> {
+    let mut m = BTreeMap::new();
+    let mut r = f;
+    while let Some(x) = r.strip_prefix("@@gold ") {
+        let Some((h, rest)) = x.split_once('\n') else { break };
+        let Some((name, n)) = h.rsplit_once(' ') else { break };
+        let n: usize = n.parse().unwrap_or(0);
+        let Some(body) = rest.get(..n) else { break };
+        let mut b = Vec::new();
+        let mut i = 0;
+        let bb = body.as_bytes();
+        while i < bb.len() {
+            if bb[i] == b'\\' && i + 3 < bb.len() && bb[i + 1] == b'x' {
+                if let Ok(v) = u8::from_str_radix(&body[i + 2..i + 4], 16) {
+                    b.push(v);
+                    i += 4;
+                    continue;
+                }
+            }
+            b.push(bb[i]);
+            i += 1;
+        }
+        m.insert(name.to_string(), String::from_utf8_lossy(&b).into_owned());
+        r = rest.get(n..).unwrap_or("").strip_prefix('\n').unwrap_or("");
+    }
+    m
+}
+/// T with each V that BEFORE does not take before it and AFTER after it written TOK
+fn bounded(t: &str, v: &str, tok: &str, before: impl Fn(char) -> bool, after: impl Fn(char) -> bool) -> String {
+    if v.is_empty() {
+        return t.to_string();
+    }
+    let mut o = String::new();
+    let mut last = 0;
+    for (i, _) in t.match_indices(v) {
+        if i < last {
+            continue;
+        }
+        let b = t[..i].chars().next_back().is_some_and(&before);
+        let a = t[i + v.len()..].chars().next().is_some_and(&after);
+        if !b && !a {
+            o += &t[last..i];
+            o += tok;
+            last = i + v.len();
+        }
+    }
+    o + &t[last..]
+}
