@@ -13314,7 +13314,7 @@ $rest = if ($args.Count -gt 1) { @($args[1..($args.Count - 1)]) } else { @() }
 $rsa = @($args | ForEach-Object { [string]$_ })
 function Rs-Hands($a) { $n = @($a).Count; $a0 = if ($n -ge 1) { $a[0] } else { '' }
     $n -eq 0 -or ($a0 -ceq 'task' -and $n -ge 2) -or $a0 -cin 'event', 'list', 'channel', 'office', 'pending' -or
-    $a0 -cin 'tab', 'agents', 'agent', 'check', 'push', 'describe', 'new', 'tools', 'files', 'used', 'outdated', 'statusline', 'subagent-hook', 'handoff-hook', 'note', 'context', 'status', 'hold', 'decisions', 'approve', 'codex-guard', 'sync', 'init', 'add', 'rm', 'remove', 'self-update', 'ls', 'compact', 'usage', 'diff', 'update', 'collect', 'ci-template', 'api', 'version', '--version', 'help', '-h', '--help' }
+    $a0 -cin 'tab', 'agents', 'agent', 'check', 'push', 'describe', 'new', 'tools', 'files', 'used', 'outdated', 'statusline', 'subagent-hook', 'handoff-hook', 'note', 'context', 'status', 'hold', 'decisions', 'approve', 'codex-guard', 'sync', 'init', 'add', 'rm', 'remove', 'self-update', 'ls', 'compact', 'usage', 'diff', 'update', 'collect', 'ci-template', 'api', 'version', '--version', 'help', '-h', '--help', 'run', 'open', 'place', 'export-self', 'uninstall', 'install-tool', 'install-deps' }
 if ($env:KIT_RS -cne 'off' -and $env:KIT_PS_RS -cne 'off' -and -not $env:KIT_RS_CHECK -and (Rs-Hands $rsa)) {   # (KIT_PS_RS=off: tests/lib.sh's Linux pwsh compare, kit.ps1 itself)
     $rsb = if ($env:KIT_RS) { $env:KIT_RS } else { Join-Path $KitLib 'kit-rs.exe' }
     $rsf = Join-Path $KitLib '.rev'

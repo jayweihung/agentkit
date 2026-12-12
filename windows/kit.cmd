@@ -2,7 +2,8 @@
 rem kit for Windows: runs lib\kit.ps1 (kept out of PATH so PowerShell never runs the .ps1 directly). Works from cmd and PowerShell.
 rem kit with no word, kit task ..., kit event, list, ls, channel, office, pending with any words, kit tab, agents, agent, check, push,
 rem describe, new, tools, files, used, outdated, statusline, subagent-hook, handoff-hook, codex-guard, sync, note, context, status, hold,
-rem decisions, approve, init, add, rm, self-update, compact, usage, diff, update, collect, ci-template, api, version, help (#291; Claude's
+rem decisions, approve, init, add, rm, self-update, compact, usage, diff, update, collect, ci-template, api, version, help, run, open,
+rem place, export-self, uninstall, install-tool, install-deps (#291; Claude's
 rem status line and hooks run this file):
 rem lib\kit-rs.exe of this commit (kit self-update put it there) without starting PowerShell; not there, not this commit's, or it
 rem said 3: kit.ps1 (omp's and Codex's hooks run kit.ps1, which hands handoff-hook and codex-guard over the same way)
@@ -13,7 +14,7 @@ if not exist "%~dp0lib\kit-rs.exe" goto ps
 if "%~1"=="" goto rs
 if "%~1"=="task" if not "%~2"=="" goto rs
 for %%c in (event list channel office pending) do if "%~1"=="%%c" goto rs
-for %%c in (tab agents agent check push describe new tools files used outdated statusline subagent-hook handoff-hook note context status hold decisions approve codex-guard sync init add rm remove self-update ls compact usage diff update collect ci-template api version --version help -h --help) do if "%~1"=="%%c" goto rs
+for %%c in (tab agents agent check push describe new tools files used outdated statusline subagent-hook handoff-hook note context status hold decisions approve codex-guard sync init add rm remove self-update ls compact usage diff update collect ci-template api version --version help -h --help run open place export-self uninstall install-tool install-deps) do if "%~1"=="%%c" goto rs
 goto ps
 :rs
 set "KIT_RS_REV="

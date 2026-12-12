@@ -124,11 +124,9 @@ fn main() {
     if !raw.is_empty() && matches!(raw[0].as_slice(), b"add" | b"rm" | b"remove") {
         own(kit_rs::addrm::add_rm_main(&raw[0], &raw[1..])); // the same (addrm.rs), then tell_after; 3, 4: bash's
     }
-    #[cfg(unix)]
     if !raw.is_empty() && matches!(raw[0].as_slice(), b"run" | b"open") {
         std::process::exit(kit_rs::run::main(&raw[0], &raw[1..])); // exec'd at the top of unix/kit (run.rs): the tool in this process; bash's: exec'd back
     }
-    #[cfg(unix)]
     if !raw.is_empty() && raw[0] == b"export-self" {
         std::process::exit(kit_rs::export_self::main(&raw[1..])); // handed over at the top of unix/kit (export_self.rs); 3: bash's
     }
@@ -142,18 +140,15 @@ fn main() {
     if !raw.is_empty() && raw[0] == b"approve" {
         std::process::exit(kit_rs::approve::main(&raw[1..])); // handed over at the top of unix/kit (approve.rs); 3: bash's
     }
-    #[cfg(unix)]
     if !raw.is_empty() && raw[0] == b"uninstall" {
         std::process::exit(kit_rs::uninstall::main(&raw[1..])); // handed over at the top of unix/kit (uninstall.rs); 3: bash's
     }
     if !raw.is_empty() && raw[0] == b"self-update" {
         own(kit_rs::self_up::main()); // handed over at the top of unix/kit (self_up.rs); 5: unix/kit ends 1; 3: bash's
     }
-    #[cfg(unix)]
     if !raw.is_empty() && raw[0] == b"install-tool" {
         std::process::exit(kit_rs::tool::main(&raw[1..])); // handed over at the top of unix/kit (tool.rs); 3: bash's
     }
-    #[cfg(unix)]
     if !raw.is_empty() && raw[0] == b"install-deps" {
         std::process::exit(kit_rs::deps::main(&raw[1..])); // handed over at the top of unix/kit (deps.rs); 4, 6: unix/kit does kit sync's part after it; 3: bash's
     }

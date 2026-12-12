@@ -125,7 +125,7 @@ h=; case ${1:-}${2:-} in *:*) ;; *)   # (a colon in the first two words: never h
 case ${1:-} in
 "") case $# in 0) h=1;; esac;;
 task) case $# in 1) ;; *) h=1;; esac;;
-event|list|channel|office|pending|tab|agents|agent|check|push|describe|new|tools|files|used|outdated|statusline|subagent-hook|handoff-hook|note|context|status|hold|decisions|approve|codex-guard|sync|init|add|rm|remove|self-update|ls|compact|usage|diff|update|collect|ci-template|api|version|--version|help|-h|--help) h=1;;
+event|list|channel|office|pending|tab|agents|agent|check|push|describe|new|tools|files|used|outdated|statusline|subagent-hook|handoff-hook|note|context|status|hold|decisions|approve|codex-guard|sync|init|add|rm|remove|self-update|ls|compact|usage|diff|update|collect|ci-template|api|version|--version|help|-h|--help|run|open|place|export-self|uninstall|install-tool|install-deps) h=1;;
 esac;; esac
 case $h in 1)
     r=; if [ -z "${KIT_RS:-}${KIT_RS_CHECK:-}" ]; then if [ -f "$d/kit-rs.exe" ]; then r=$(cat "$d/.rev" 2>/dev/null); fi; fi   # (if, not and-or lists: tests/ps/code.ps1 keeps PowerShell 7 syntax out of this file)

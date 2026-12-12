@@ -52,7 +52,7 @@ if ($env:KIT_RS -and $env:KIT_RS -cne 'off' -and -not $env:KIT_RS_CHECK -and (Te
 # Rs-Hands: as kit.ps1's (tests/ps/win-hands.ps1 checks the four lists say the same)
 function Rs-Hands($a) { $n = @($a).Count; $a0 = if ($n -ge 1) { $a[0] } else { '' }
     $n -eq 0 -or ($a0 -ceq 'task' -and $n -ge 2) -or $a0 -cin 'event', 'list', 'channel', 'office', 'pending' -or
-    $a0 -cin 'tab', 'agents', 'agent', 'check', 'push', 'describe', 'new', 'tools', 'files', 'used', 'outdated', 'statusline', 'subagent-hook', 'handoff-hook', 'note', 'context', 'status', 'hold', 'decisions', 'approve', 'codex-guard', 'sync', 'init', 'add', 'rm', 'remove', 'self-update', 'ls', 'compact', 'usage', 'diff', 'update', 'collect', 'ci-template', 'api', 'version', '--version', 'help', '-h', '--help' }
+    $a0 -cin 'tab', 'agents', 'agent', 'check', 'push', 'describe', 'new', 'tools', 'files', 'used', 'outdated', 'statusline', 'subagent-hook', 'handoff-hook', 'note', 'context', 'status', 'hold', 'decisions', 'approve', 'codex-guard', 'sync', 'init', 'add', 'rm', 'remove', 'self-update', 'ls', 'compact', 'usage', 'diff', 'update', 'collect', 'ci-template', 'api', 'version', '--version', 'help', '-h', '--help', 'run', 'open', 'place', 'export-self', 'uninstall', 'install-tool', 'install-deps' }
 function Rs-Run([bool]$err, $a) { # kit-rs.exe A (its env as kit.cmd sets it): $true when it did it (out, rc set), $false when it said 3
     $a = @($a | ForEach-Object { [string]$_ })
     if (-not ($script:RsExe -and $Kit -ceq $script:RepoKit -and (Rs-Hands $a))) { return $false }
