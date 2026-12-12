@@ -27,6 +27,9 @@ goto ps
 set "KIT_RS_REV="
 set "KIT_RS_HAS="
 for /f "usebackq delims=" %%r in ("%~dp0lib\.rev") do if not defined KIT_RS_REV set "KIT_RS_REV=%%r"
+rem one cut off: cmd cannot start it, asks Windows' shell to, and waits for ever on a box nobody sees (#291). So its size first:
+rem lib\kit-rs.size ("commit bytes", install.ps1's); another commit's, or none: not looked at
+if exist "%~dp0lib\kit-rs.size" for /f "usebackq tokens=1,2" %%a in ("%~dp0lib\kit-rs.size") do if "%%a"=="%KIT_RS_REV%" for %%f in ("%~dp0lib\kit-rs.exe") do if not "%%~zf"=="%%b" goto ps
 for /f "delims=" %%c in ('call "%~dp0lib\kit-rs.exe" --commit 2^>nul') do if not defined KIT_RS_HAS set "KIT_RS_HAS=%%c"
 if not defined KIT_RS_REV goto ps
 if not "%KIT_RS_HAS%"=="%KIT_RS_REV%" goto ps

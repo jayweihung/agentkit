@@ -65,14 +65,20 @@ function Rs-Signed([string]$list, [string]$signers, [string]$conf) { # approved.
     } catch { return @{} } finally { Remove-Item -LiteralPath $t -Recurse -Force -ErrorAction SilentlyContinue }
 }
 $rsC = if ($Rev) { $Rev } else { "$(git -C $repo rev-parse -q --verify HEAD 2>$null)".Trim() }
-if (-not $Quiet -and $onWindows -and $rsC) {
+$rsSize = 0
+if ($onWindows -and $rsC) {
     $h = if ($env:USERPROFILE) { $env:USERPROFILE } else { $env:HOME }; $g = "$h\src\kit-rs.git"; $f = 'kit-rs-windows-x86_64'; $c12 = $rsC.Substring(0, 12)
+    $ErrorActionPreference = 'Continue'   # (git's own words on stderr are no error of this script)
+    $ref = ''; foreach ($x in 'refs/heads/kit-rs', "refs/tags/kit-rs-$rsC") { if ("$(git "--git-dir=$g" show "${x}:COMMIT" 2>$null)".Trim() -ceq $rsC) { $ref = $x; break } }
+    if ($ref) { $rsSize = [long]"0$(git "--git-dir=$g" cat-file -s "${ref}:$f" 2>$null)" }   # (kit.cmd's check, lib\kit-rs.size: -Quiet too, kit self-update places that very one next)
+    $ErrorActionPreference = 'Stop'
+}
+if (-not $Quiet -and $onWindows -and $rsC) {
     $conf = if ($env:AGENTKIT_CONFIG) { $env:AGENTKIT_CONFIG } else { Join-Path $h '.config\agentkit' }; $my = Join-Path $conf 'machine.yaml'; $ap = ''; $sg = ''
     if (Test-Path -LiteralPath $my -PathType Leaf) { foreach ($l in [IO.File]::ReadAllLines($my)) { if ($l -cmatch '^(approvals|signers):(.*)\z') { # (plain, or in quotes; anything else: not read, stopped)
         $k = $Matches[1]; $x = $Matches[2] -replace '\s+#.*\z', ''; $x = $x.Trim(); if ($x -match '^"([^"]*)"\z' -or $x -match "^'([^']*)'\z") { $x = $Matches[1] } elseif ($x -match '^[\[{"''|>&*]') { $x = '' }
         if (-not $x) { Stop-Rs "machine.yaml 的 $k 讀不出值（那一行寫壞了？）" }; if ($k -ceq 'approvals') { $ap = $x } else { $sg = $x } } } }
-    $ErrorActionPreference = 'Continue'   # (git's own words on stderr are no error of this script)
-    $ref = ''; foreach ($x in 'refs/heads/kit-rs', "refs/tags/kit-rs-$rsC") { if ("$(git "--git-dir=$g" show "${x}:COMMIT" 2>$null)".Trim() -ceq $rsC) { $ref = $x; break } }
+    $ErrorActionPreference = 'Continue'
     $has = "$(git "--git-dir=$g" show refs/heads/kit-rs:COMMIT 2>$null)".Trim()
     if ($env:PROCESSOR_ARCHITECTURE -cne 'AMD64' -and $env:PROCESSOR_ARCHITEW6432 -cne 'AMD64') { $rsWhy = "這台（Windows $($env:PROCESSOR_ARCHITECTURE)）沒有 kit-rs" }
     elseif (-not $ref -and $has) { $rsWhy = "~/src/kit-rs.git 沒有這一版（$c12）的；它有的那一版這樣裝：install.ps1 -Rev $has" }
@@ -138,6 +144,9 @@ if (-not $Rev) { $Rev = "$(git -C $repo rev-parse -q --verify HEAD 2>$null)".Tri
 $rf = Join-Path $lib '.rev'                # the commit installed (kit self-update)
 if ($Rev) { [IO.File]::WriteAllText($rf, "$Rev`n", (New-Object Text.UTF8Encoding $false)) } elseif (Test-Path -LiteralPath $rf) { Remove-Item -LiteralPath $rf -Force }
 
+$x = Join-Path $lib 'kit-rs.exe'   # (one there that runs and is this commit's, which kit self-update leaves: its own size, git may have another build)
+if (-not $rsOk -and $rsSize -and (Test-Path -LiteralPath $x)) { $ErrorActionPreference = 'Continue'; try { if ("$(& $x --commit 2>$null)".Trim() -ceq $rsC) { $rsSize = (Get-Item -LiteralPath $x).Length } } catch { }; $ErrorActionPreference = 'Stop' }
+if ($rsSize) { [IO.File]::WriteAllText((Join-Path $lib 'kit-rs.size'), "$rsC $rsSize`r`n", (New-Object Text.UTF8Encoding $false)) }
 if ($rsOk) {   # a kit-rs.exe that runs cannot be written over, but can be renamed: moved aside, the new one in, the old one back if that fails
     $dst = Join-Path $lib 'kit-rs.exe'; $aside = Join-Path $lib 'kit-rs.old.exe'; Remove-Item -LiteralPath $aside -Force -ErrorAction SilentlyContinue
     if (Test-Path -LiteralPath $dst) { Move-Item -LiteralPath $dst -Destination $aside -Force }
