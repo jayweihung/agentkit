@@ -55,9 +55,5 @@ kit sync's sync_blocks (sync_blocks.rs), not given back to bash any more: a tool
 (Windows) [win-hooks-ps1] handoff-hook and codex-guard through kit.ps1 (omp's and Codex's hooks run kit.ps1; Codex asks to trust a changed hook again): kit.ps1's (kit-rs says 3 to an omp session after it read stdin); kit.cmd hands Claude's handoff-hook over
 (Windows) [win-stopcheck] task stopcheck --hook: kit.ps1's, as unix/kit keeps its side actions in bash
 (Windows) [win-rest] hold, approve, self-update, decisions, init, add, rm, and what unix/kit keeps in bash too: kit.ps1's
-(Windows) [win-check] check: kit-rs.exe's problems differ from kit.ps1's on win-build (083a622: an MCP package index not in allowed_hosts not said; a clean skill not clean, counted otherwise): kit.ps1's
-(Windows) [win-new] new, describe: kit-rs.exe writes \\?\C:\... paths (new --from), no mcp skeleton yaml, describe's line not in the source (083a622): kit.ps1's
-(Windows) [win-push] push: push --status calls a live push stalled (083a622): kit.ps1's
-(Windows) [win-agent] agent add|rm: a CRLF file, a block with blank and comment lines, a header kit cannot read (083a622): kit.ps1's
-(Windows) [win-chan-file] channel say: --file's path joined with / onto a \ path (083a622): kit.ps1's
-(Windows) [win-tab-resume] tab resume: the line Windows PowerShell parses (083a622): kit.ps1's
+(Windows) [win-push-bg] push --bg (kit.ps1's own: the Stop hook's push --auto --bg, its words in auto.log): kit.ps1's
+(Windows) [win-check-mcp] check, push and new's check (check_dirs): a folder checked with mcp/*.yaml in it (mcp_info runs unix/mcp.awk with awk, neither there): kit-rs.exe says 3 before a word, kit.ps1 does it

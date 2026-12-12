@@ -44,7 +44,11 @@ fn odd_word(x: &[u8]) -> bool {
     x.iter().any(|c| b" \t\n*?[".contains(c))
 }
 fn base(p: &[u8]) -> &[u8] {
-    p.rsplit(|&c| c == b'/').next().unwrap_or(p)
+    p.rsplit(|&c| c == b'/' || (cfg!(windows) && c == b'\\')).next().unwrap_or(p) // (Windows: Split-Path -Leaf, kit.ps1's)
+}
+/// Windows: the path as kit.ps1's Join-Path makes it (its / made \\); elsewhere as it is
+fn win(p: &[u8]) -> B {
+    p.iter().map(|&c| if cfg!(windows) && c == b'/' { b'\\' } else { c }).collect()
 }
 
 pub fn main(a: &[B]) -> i32 {
@@ -217,7 +221,7 @@ pub fn describe_main(a: &[B]) -> i32 {
     }
     let rel = item_path(b"", k, n).unwrap_or_default();
     let d = p[..p.len() - rel.len()].to_vec();
-    let f = cat(&[&d, b"/", DESC_ZH]);
+    let f = cat(&[&d, if cfg!(windows) { b"\\" } else { b"/" }, DESC_ZH]);
     let tmp = cat(&[&f, b".kit-tmp"]);
     // the lines but this item's (awk -F'\t' '$1 != k', CR then taken out), the new one; LC_ALL=C sort
     let mut ls: Vec<B> = Vec::new();
@@ -386,7 +390,7 @@ pub fn new_main(a: &[B]) -> i32 {
     if machine {
         match ck.find_item(&kind, &name) {
             Ok(_) if !ck.err.is_empty() => return fallback("new-odd"),
-            Ok(Some(f)) => return die(&cat(&["名字重複：別的來源已經有 ".as_bytes(), &kind, b":", &name, "（".as_bytes(), &f, "）".as_bytes()])),
+            Ok(Some(f)) => return die(&cat(&["名字重複：別的來源已經有 ".as_bytes(), &kind, b":", &name, "（".as_bytes(), &win(&f), "）".as_bytes()])),
             Ok(None) => {}
             Err(_) => return fallback("new-odd"),
         }
@@ -407,7 +411,7 @@ pub fn new_main(a: &[B]) -> i32 {
     let parent = &dst[..dst.iter().rposition(|&c| c == b'/').unwrap_or(0)];
     if std::fs::create_dir_all(bp(parent)).is_err() || std::fs::write(bp(&dst), &body).is_err() {
         let _ = std::fs::remove_file(bp(&dst));
-        return die(&cat(&["沒辦法寫 ".as_bytes(), &dst]));
+        return die(&cat(&["沒辦法寫 ".as_bytes(), &win(&dst)]));
     }
     say(&cat(&["已建立 ".as_bytes(), dst.strip_prefix(&cat(&[&dir, b"/"])[..]).unwrap_or(&dst), "（在 ".as_bytes(), base(&dir), "），打開它寫內容".as_bytes()]));
     new_check(&mut ck, &dir);
@@ -754,7 +758,7 @@ fn mcp_new_in(ck: &mut Ck, lib: &std::path::Path, tmp: &std::path::Path, name: &
     let body: B = ys.iter().flat_map(|y| cat(&[y, b"\n"])).collect();
     if std::fs::create_dir_all(bp(parent)).is_err() || std::fs::write(bp(&dst), &body).is_err() {
         let _ = std::fs::remove_file(bp(&dst));
-        return die(&cat(&["沒辦法寫 ".as_bytes(), &dst]));
+        return die(&cat(&["沒辦法寫 ".as_bytes(), &win(&dst)]));
     }
     say(&cat(&["已建立 ".as_bytes(), dst.strip_prefix(&cat(&[&dir, b"/"])[..]).unwrap_or(&dst), "（在 ".as_bytes(), base(&dir), "）".as_bytes()]));
     for l in mcp_lines(&out, b"X") {
@@ -818,6 +822,7 @@ fn find_files(d: &[u8], git: bool, links: bool, out: &mut Vec<B>) -> Option<()> 
     Some(())
 }
 /// dir_hash DIR : cksum of "./path CRC SIZE" lines, each file (not .DS_Store, not a Python cache), sorted
+#[cfg(unix)]
 fn dir_hash(d: &[u8]) -> Option<B> {
     let mut v: Vec<B> = Vec::new();
     find_files(d, false, false, &mut v)?;
@@ -830,6 +835,41 @@ fn dir_hash(d: &[u8]) -> Option<B> {
         all.extend_from_slice(&cat(&[&r, b" ", c.to_string().as_bytes(), b" ", n.to_string().as_bytes(), b"\n"]));
     }
     Some(crate::list::cksum(&all).0.to_string().into_bytes())
+}
+/// kit.ps1's Item-Hash (Windows): a skill's folder's Dir-Hash (each file's path and SHA-256, sorted; not a link, a Python cache,
+/// .DS_Store or a folder with kit's .kit-copy in it), else File-Hash: the first 16 hex digits of a SHA-256
+#[cfg(windows)]
+fn ps_item_hash(kind: &[u8], dst: &[u8]) -> Option<B> {
+    use crate::sha::{dashed, hash16, sha256};
+    use std::os::windows::fs::MetadataExt;
+    if kind != b"skill" {
+        return std::fs::read(bp(dst)).ok().map(|d| hash16(&d).into_bytes());
+    }
+    let d = bp(&dst[..dst.len() - b"/SKILL.md".len()]);
+    let mut lines: Vec<String> = Vec::new();
+    let mut stack = vec![d.clone()];
+    while let Some(x) = stack.pop() {
+        for e in std::fs::read_dir(&x).ok()?.flatten() {
+            let m = std::fs::symlink_metadata(e.path()).ok()?;
+            let n = e.file_name().to_string_lossy().into_owned();
+            if m.file_attributes() & 0x400 != 0 || n == "__pycache__" || n.ends_with(".pyc") || n.ends_with(".pyo") {
+                continue; // (a reparse point; Is-Cache)
+            }
+            if m.is_dir() {
+                if !e.path().join(".kit-copy").is_file() {
+                    stack.push(e.path());
+                }
+                continue;
+            }
+            if n == ".DS_Store" {
+                continue;
+            }
+            let rel = e.path().strip_prefix(&d).ok()?.to_string_lossy().replace('\\', "/");
+            lines.push(format!("{rel} {}", dashed(&sha256(&std::fs::read(e.path()).ok()?))));
+        }
+    }
+    lines.sort();
+    Some(hash16(lines.join("\n").as_bytes()).into_bytes())
 }
 /// kit new KIND NAME --from FROM : stage_from (what kit takes from a local folder or file), put_item, its hash in state.tsv
 fn new_from(ck: &mut Ck, kind: &[u8], name: &[u8], from0: &[u8], dir: &[u8], dst: &[u8]) -> i32 {
@@ -845,6 +885,13 @@ fn new_from(ck: &mut Ck, kind: &[u8], name: &[u8], from0: &[u8], dir: &[u8], dst
             Some(d) => d,
             None => return fallback("new-odd"),
         }
+    } else if cfg!(windows) {
+        // (kit.ps1's Full-Path: the full name, no / or \\ at its end)
+        let mut x = std::path::absolute(bp(from0)).map(|x| crate::sh::pb(&x)).unwrap_or_else(|_| from0.to_vec());
+        while x.last().is_some_and(|c| *c == b'/' || *c == b'\\') {
+            x.pop();
+        }
+        x
     } else {
         from0.to_vec()
     };
@@ -922,9 +969,12 @@ fn new_from(ck: &mut Ck, kind: &[u8], name: &[u8], from0: &[u8], dir: &[u8], dst
         std::fs::create_dir_all(bp(parent)).is_ok() && std::fs::write(bp(dst), &put[0].1).is_ok()
     };
     if !ok {
-        return die(&cat(&["沒辦法寫 ".as_bytes(), dst])); // shortcut: bash's cp says its own words here (a folder it cannot write), rare
+        return die(&cat(&["沒辦法寫 ".as_bytes(), &win(dst)])); // shortcut: bash's cp says its own words here (a folder it cannot write), rare
     }
+    #[cfg(unix)]
     let h = if kind == b"skill" { dir_hash(&dst[..dst.len() - b"/SKILL.md".len()]) } else { std::fs::read(bp(dst)).ok().map(|d| crate::list::cksum(&d).0.to_string().into_bytes()) };
+    #[cfg(windows)]
+    let h = ps_item_hash(kind, dst); // (kit.ps1's kit update reads it)
     let st = crate::items::State::from_conf(&crate::Kit::from_env().conf);
     st.set(b"from", &cat(&[kind, b":", name, b"@", dir]), Some(&h.unwrap_or_default()));
     say(&cat(&["已從 ".as_bytes(), from0, " 帶進 ".as_bytes(), dst.strip_prefix(&cat(&[dir, b"/"])[..]).unwrap_or(dst), "（在 ".as_bytes(), base(dir), "）".as_bytes()]));
@@ -941,6 +991,8 @@ fn put_err(b: &[u8]) {
 fn new_check(ck: &mut Ck, dir: &[u8]) {
     let bad = match ck.check_dirs(&[dir.to_vec()]) {
         Ok(()) => ck.probs > 0,
+        // (Windows: the kit.ps1 that handed this over says it, KIT_RS_PS1)
+        Err(_) if cfg!(windows) && !env("KIT_RS_PS1").is_empty() => !crate::hooks::kit_cmd(&[b"check", dir]).env("KIT_RS", "off").status().is_ok_and(|s| s.success()),
         Err(_) => {
             let sh = env("KIT_RS_SH");
             sh.is_empty()

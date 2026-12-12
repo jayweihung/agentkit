@@ -744,7 +744,8 @@ impl Ck {
                     for (no, l) in lines {
                         for u in urls(&l) {
                             let line = cat(&[&path, b":", no.to_string().as_bytes(), b":", &u]);
-                            let v = line.splitn(3, |&c| c == b':').nth(2).unwrap_or(b""); // ${line#*:*:}
+                            // (Windows: kit.ps1's, the path, line and URL as they are: C:\… has a colon of its own)
+                            let v = if cfg!(windows) { &u[..] } else { line.splitn(3, |&c| c == b':').nth(2).unwrap_or(b"") }; // ${line#*:*:}
                             let h = url_host(v);
                             if hosts.contains(&h) {
                                 continue;
@@ -753,7 +754,7 @@ impl Ck {
                             let f1 = line.split(|&c| c == b':').next().unwrap_or(b"");
                             let f2 = line.split(|&c| c == b':').nth(1).unwrap_or(b"");
                             let e = cat(&[f1, b" ", f2, b" ", &h]);
-                            let (f, n, h) = read3(&e);
+                            let (f, n, h) = if cfg!(windows) { (path.clone(), no.to_string().into_bytes(), h) } else { read3(&e) };
                             self.problem(&cat(&[strip_pre(&f, &dpre), b":", &n, ": 網址 ".as_bytes(), &h, " 不在 content_hosts".as_bytes()]));
                         }
                     }
@@ -1039,6 +1040,19 @@ pub(crate) fn src_name(s: &[u8]) -> &[u8] {
         _ => b,
     }
 }
+/// Windows: canonicalize's \\?\ taken off (\\?\UNC\ made \\), as kit.ps1's Canon-Dir has the path; elsewhere as it is
+fn plain(b: B) -> B {
+    #[cfg(windows)]
+    {
+        if let Some(r) = b.strip_prefix(br"\\?\UNC\") {
+            return cat(&[br"\\", r]);
+        }
+        if let Some(r) = b.strip_prefix(br"\\?\") {
+            return r.to_vec();
+        }
+    }
+    b
+}
 /// real_dir: (CDPATH= cd DIR && pwd -P)
 pub fn real_dir(d: &[u8]) -> Option<B> {
     if d.is_empty() {
@@ -1066,7 +1080,7 @@ pub fn real_dir(d: &[u8]) -> Option<B> {
     for q in lp.iter().chain(std::iter::once(&p)) {
         if q.is_dir() {
             if let Ok(c) = std::fs::canonicalize(q) {
-                return Some(pb(&c));
+                return Some(plain(pb(&c)));
             }
         }
     }

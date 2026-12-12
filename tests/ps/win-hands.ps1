@@ -46,10 +46,11 @@ foreach ($s in $words) {
 }
 if ($bad.Count) { [Console]::WriteLine("  [win-hands] not the same: $($bad -join '; ')") }
 Check "kit.cmd, kit.ps1, tests/lib.ps1$(if ($hasSh) { ', the sh kit' }) hand over the same ($($words.Count) commands)" { $bad.Count -eq 0 }
-Check 'which: task, pending, list --json, sync --hook, channel list, office report, tab rm yes; task stopcheck (but --json alone), add note, list x, sync, Task, office open, and [win-*] in rs-todo (channel say, tab resume, agent, check, push, describe, new) no' {
-    $got['task say'] -and $got['pending add x'] -and $got['pending done x'] -and $got['pending'] -and $got['list --json'] -and $got['sync --hook'] -and $got['channel list'] -and $got['office report'] -and $got['tab rm'] -and $got['task stopcheck --json'] -and
+Check 'which: task, pending (its list, add, done), list --json, sync --hook, channel list, channel say, office report, tab rm, tab resume, agent, check, push, describe, new yes; task stopcheck (but --json alone), add note, list x, sync, Task, office open, pending answer, undo, notify, sign-message no' {
+    $got['task say'] -and $got['pending add x'] -and $got['pending done x'] -and $got['pending'] -and $got['list --json'] -and $got['sync --hook'] -and $got['channel list'] -and $got['channel say'] -and $got['office report'] -and $got['tab rm'] -and $got['tab resume'] -and
+    $got['agent x'] -and $got['check'] -and $got['push'] -and $got['push --status'] -and $got['describe x'] -and $got['new skill'] -and $got['task stopcheck --json'] -and
     -not ($got['task stopcheck'] -or $got['task stopcheck --json x'] -or $got['add note'] -or $got['list x'] -or $got['sync'] -or $got['sync --hook x'] -or $got['Task say'] -or $got['office open'] -or $got['task'] -or
-        $got['channel say'] -or $got['tab resume'] -or $got['agent x'] -or $got['check'] -or $got['push'] -or $got['push --status'] -or $got['describe x'] -or $got['new skill'] -or $got['pending answer x y'] -or $got['pending undo x'] -or $got['pending notify'] -or $got['pending sign-message x'])
+        $got['pending answer x y'] -or $got['pending undo x'] -or $got['pending notify'] -or $got['pending sign-message x'])
 }
 Check "handoff-hook: kit.cmd$(if ($hasSh) { ' and the sh kit' }) hand it over, kit.ps1 does its own" { (Cmd-Hands @('handoff-hook')) -and -not [bool](Kit-Hands @('handoff-hook')) -and (-not $hasSh -or (Sh-Hands @('handoff-hook'))) }
 

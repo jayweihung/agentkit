@@ -173,7 +173,9 @@ fn chan_cmd(r: &mut Run, sub: &[u8], args: &[B]) -> R<()> {
                     if f.iter().any(|&c| c == 0x1f || c == b'\t' || c == b'\n') {
                         return die("usage", bb!("檔名不能有 tab、換行：", f));
                     }
-                    let x = if p(&f).is_absolute() { f } else { bb!(pwd(), "/", f) };
+                    // (Windows: [IO.Path]::Combine, as kit.ps1's: a \ joins, a rooted one (\x, C:x too) as it is)
+                    let rooted = p(&f).is_absolute() || (cfg!(windows) && (p(&f).has_root() || f.get(1) == Some(&b':')));
+                    let x = if rooted { f } else if cfg!(windows) { let w = pwd(); bb!(w, if w.ends_with(b"\\") || w.ends_with(b"/") { &b""[..] } else { &b"\\"[..] }, f) } else { bb!(pwd(), "/", f) };
                     if !fl.is_empty() {
                         fl.push(0x1f);
                     }

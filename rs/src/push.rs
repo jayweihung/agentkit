@@ -149,10 +149,10 @@ pub(crate) fn json_get(d: &[u8], key: &[u8]) -> Option<Option<B>> {
 extern "C" {
     fn kill(pid: i32, sig: i32) -> i32;
 }
-/// (Windows: no kill -0; a push there is kit.ps1's)
+/// (Windows: kill -0 as kit.ps1's Proc-Alive)
 #[cfg(windows)]
-unsafe fn kill(_: i32, _: i32) -> i32 {
-    -1
+unsafe fn kill(p: i32, _: i32) -> i32 {
+    if p > 0 && crate::os::proc_alive(p as u32) { 0 } else { -1 }
 }
 /// push_live FILE [NOW] : that push still runs (not done, its kit alive); with NOW: and its beat at most 45 s old
 fn push_live(d: &[u8], now: Option<i64>) -> bool {
@@ -196,6 +196,7 @@ pub fn main(a: &[B]) -> i32 {
             b"--auto" => auto = true,
             b"--force" => force = true,
             b"--json" => {}
+            b"--bg" if cfg!(windows) => return crate::task_w::fallback("push-odd"), // (kit.ps1's own: the Stop hook's push --auto --bg)
             _ => return usage(u),
         }
         i += 1;
@@ -220,10 +221,15 @@ fn status(to: B, json: bool) -> i32 {
     let k = crate::Kit::from_env();
     let now = k.now as i64;
     let mut n = to;
-    if n.contains(&b'/') {
+    let sep = |c: &u8| *c == b'/' || (cfg!(windows) && *c == b'\\'); // (Windows: kit.ps1's [\\/] and Split-Path -Leaf)
+    if n.iter().any(sep) {
         let r = crate::check::real_dir(&n).unwrap_or(n);
+        let mut r = r.to_vec();
+        while cfg!(windows) && r.last().is_some_and(sep) {
+            r.pop();
+        }
         let r = r.strip_suffix(b"/").unwrap_or(&r).to_vec();
-        n = r.rsplit(|&c| c == b'/').next().unwrap_or(&r).to_vec();
+        n = r.rsplit(sep).next().unwrap_or(&r).to_vec();
     }
     let dir = k.conf.join("push");
     let mut fs: Vec<B> = match std::fs::read_dir(&dir) {

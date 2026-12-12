@@ -619,6 +619,17 @@ pub fn tab_resume_main(a: &[B]) -> i32 {
     let mut line = cat(&[b"kit open claude --tab-env HC_TERMINAL_ID -- --resume ", &sid]);
     let dir = tget(&d, b"dir");
     // in the folder it last ran in, not wherever the tab's shell is (#223)
+    #[cfg(windows)]
+    {
+        // kit.ps1's: [IO.Path]::IsPathRooted, not the home folder (trailing / \ off both), and Windows PowerShell 5.1's line (no &&)
+        let tr = |x: &[u8]| -> B { let mut x = x.to_vec(); while x.last().is_some_and(|c| *c == b'/' || *c == b'\\') { x.pop(); } x };
+        let rooted = dir.first().is_some_and(|c| *c == b'/' || *c == b'\\') || dir.get(1) == Some(&b':');
+        if rooted && tr(&dir) != tr(&env("HOME")) && std::fs::metadata(bp(&dir)).is_ok_and(|m| m.is_dir()) {
+            let q: B = dir.iter().flat_map(|&c| if c == b'\'' { b"''".to_vec() } else { vec![c] }).collect();
+            line = cat(&[b"Set-Location -LiteralPath '", &q, b"'; if ($?) { ", &line, b" }"]);
+        }
+    }
+    #[cfg(unix)]
     if dir.starts_with(b"/") && dir != env("HOME") && std::fs::metadata(bp(&dir)).is_ok_and(|m| m.is_dir()) {
         let q: B = dir.iter().flat_map(|&c| if c == b'\'' { b"'\\''".to_vec() } else { vec![c] }).collect();
         line = cat(&[b"cd '", &q, b"' && ", &line]);
@@ -891,6 +902,8 @@ fn hold(l: &Path) {
 }
 
 /// kit agent NAME add|rm KIND ITEM | kit agent NAME delete : its exit code; 3: bash's (nothing written or said)
+/// the folder separator kit's words use (Windows: kit.ps1's Join-Path)
+const SEP: &[u8] = if cfg!(windows) { b"\\" } else { b"/" };
 pub fn agent_main(a: &[B]) -> i32 {
     if a.iter().any(|x| x.contains(&b'\n') || x.contains(&b'\\')) {
         return fallback("agents-odd");
@@ -916,10 +929,12 @@ fn agent_run(k: &crate::Kit, a: &[B]) -> i32 {
     let need = || if k.conf.join("machine.yaml").is_file() { None } else { Some(die(false, "not_init", "還沒設定：先打  kit init <網址或資料夾>".as_bytes())) };
     let mut ck = Ck::from_env();
     let tail = |ck: &mut Ck, d: &[u8], what: &str| {
-        let ks = { let x = env("AGENTKIT_SOURCES"); if x.is_empty() { cat(&[&env("HOME"), b"/agentkit"]) } else { x } };
+        let ks = { let x = env("AGENTKIT_SOURCES"); if x.is_empty() { cat(&[&env("HOME"), SEP, b"agentkit"]) } else { x } };
         let kr = real_dir(&ks).unwrap_or_else(|| ks.clone());
-        let d2 = cat(&[d, b"/"]);
-        if d2.starts_with(&cat(&[&ks, b"/"])) || d2.starts_with(&cat(&[&kr, b"/"])) {
+        // (Windows: kit.ps1's, a trailing / or \ off before its \)
+        let tr = |x: &[u8]| -> B { let mut x = x.to_vec(); while cfg!(windows) && x.last().is_some_and(|c| *c == b'/' || *c == b'\\') { x.pop(); } x };
+        let d2 = cat(&[d, SEP]);
+        if d2.starts_with(&cat(&[&tr(&ks), SEP])) || d2.starts_with(&cat(&[&tr(&kr), SEP])) {
             put(true, &cat(&["kit: 這個檔案在 kit 自己同步用的資料夾（".as_bytes(), &ks, "）裡：沒送出前，kit sync 可能沒辦法更新它；最好在你自己 clone 的來源改\n".as_bytes()]));
         }
         let m = sh::pb(&ck.machine);
@@ -929,10 +944,12 @@ fn agent_run(k: &crate::Kit, a: &[B]) -> i32 {
         }
     };
     let src_of = |f: &[u8]| -> B {
-        let i = f.windows(8).rposition(|w| w == b"/agents/").unwrap_or(f.len());
+        let i = f.windows(8).rposition(|w| w == cat(&[SEP, b"agents", SEP]).as_slice()).unwrap_or(f.len());
         f[..i].to_vec()
     };
-    let base = |d: &[u8]| d.rsplit(|&c| c == b'/').next().unwrap_or(b"").to_vec();
+    let base = |d: &[u8]| d.rsplit(|&c| c == SEP[0]).next().unwrap_or(b"").to_vec();
+    // (Windows: the file as kit.ps1's Find-Item has it, Join-Path's: its / made \)
+    let win = |f: B| -> B { if cfg!(windows) { f.into_iter().map(|c| if c == b'/' { b'\\' } else { c }).collect() } else { f } };
     if a.len() == 2 && a[1] == b"delete" {
         if let Some(c) = need() {
             return c;
@@ -942,7 +959,7 @@ fn agent_run(k: &crate::Kit, a: &[B]) -> i32 {
             return die(false, "usage", &cat(&["名字只能用小寫英文、數字和 -：".as_bytes(), n]));
         }
         let Ok(f) = ck.find_item(b"agent", n) else { return fallback("agents-odd") };
-        let Some(f) = f else { return die(false, "not_found", &cat(&["找不到 agent ".as_bytes(), n, "（打 kit agents 看有哪些）".as_bytes()])) };
+        let Some(f) = f.map(win) else { return die(false, "not_found", &cat(&["找不到 agent ".as_bytes(), n, "（打 kit agents 看有哪些）".as_bytes()])) };
         if !ck.err.is_empty() {
             return fallback("agents-odd");
         }
@@ -992,7 +1009,7 @@ fn agent_run(k: &crate::Kit, a: &[B]) -> i32 {
         _ => return die(false, "error", "種類只能是 rule、skill、mcp、plugin".as_bytes()),
     };
     let Ok(f) = ck.find_item(b"agent", n) else { return fallback("agents-odd") };
-    let Some(f) = f else { return die(false, "error", &cat(&["找不到 agent ".as_bytes(), n, "（打 kit list 看有哪些）".as_bytes()])) };
+    let Some(f) = f.map(win) else { return die(false, "error", &cat(&["找不到 agent ".as_bytes(), n, "（打 kit list 看有哪些）".as_bytes()])) };
     let data = std::fs::read(bp(&f)).unwrap_or_default();
     let l1 = data.split(|&c| c == b'\n').next().unwrap_or(b"");
     if l1.iter().filter(|&&c| c != b'\r').copied().collect::<B>() != b"---" {
@@ -1098,6 +1115,9 @@ fn fm_set_list(f: &[u8], key: &[u8], v: &[u8]) -> std::io::Result<()> {
             continue;
         }
         o.extend_from_slice(&cat(&[raw, b"\n"]));
+    }
+    if cfg!(windows) && !d.ends_with(b"\n") {
+        o.pop(); // (kit.ps1's Fm-SetList: no new line at the end when the file had none)
     }
     let dir = Path::new(std::ffi::OsStr::new(&*sh::s(f))).parent().map(|p| p.to_path_buf()).unwrap_or_default();
     let tmp = dir.join(format!("{}.kit.{}", sh::s(f).rsplit('/').next().unwrap_or("x"), std::process::id()));

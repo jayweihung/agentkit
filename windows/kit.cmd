@@ -1,9 +1,9 @@
 @echo off
 rem kit for Windows: runs lib\kit.ps1 (kept out of PATH so PowerShell never runs the .ps1 directly). Works from cmd and PowerShell.
 rem kit task ... (but stopcheck: only kit task stopcheck --json), kit pending (list, --json, add, done; answer, undo, notify, sign-message: kit.ps1, Pend-Far first), kit event ..., kit channel list|show|reply|set|join|
-rem leave ..., kit office mine|patrol|say|report|metrics ..., kit tab ... (not resume), kit agents, tools, files, used, outdated ...,
-rem kit list, kit list --json ..., kit statusline, subagent-hook, handoff-hook, kit sync --hook, kit note, kit context (#291; what
-rem unix/kit hands to kit-rs, less what tests/rs-todo.txt [win-*] keeps in kit.ps1; Claude's status line and hooks run this file):
+rem leave|say ..., kit office mine|patrol|say|report|metrics ..., kit tab ..., kit agents, agent, check, push, describe, new, tools,
+rem files, used, outdated ..., kit list, kit list --json ..., kit statusline, subagent-hook, handoff-hook, kit sync --hook, kit note,
+rem kit context (#291; what unix/kit hands to kit-rs, less what tests/rs-todo.txt [win-*] keeps in kit.ps1; Claude's status line and hooks run this file):
 rem lib\kit-rs.exe of this commit (kit self-update put it there) without starting PowerShell; not there, not this commit's, or it
 rem said 3: kit.ps1 (handoff-hook: only an omp session's says 3, and omp runs kit.ps1 itself)
 setlocal
@@ -16,12 +16,11 @@ if "%~1"=="event" if not "%~2"=="" goto rs
 if "%~1"=="sync" if "%~2"=="--hook" if "%~3"=="" goto rs
 if "%~1"=="list" if "%~2"=="" goto rs
 if "%~1"=="list" if "%~2"=="--json" goto rs
-for %%c in (list show reply set join leave) do if "%~1"=="channel" if "%~2"=="%%c" goto rs
+for %%c in (list show reply set join leave say) do if "%~1"=="channel" if "%~2"=="%%c" goto rs
 for %%c in (mine patrol say report metrics) do if "%~1"=="office" if "%~2"=="%%c" goto rs
-if "%~1"=="tab" if not "%~2"=="resume" goto rs
 if "%~1"=="pending" if "%~2"=="" goto rs
 for %%c in (--json add done) do if "%~1"=="pending" if "%~2"=="%%c" goto rs
-for %%c in (agents tools files used outdated statusline subagent-hook handoff-hook note context) do if "%~1"=="%%c" goto rs
+for %%c in (tab agents agent check push describe new tools files used outdated statusline subagent-hook handoff-hook note context) do if "%~1"=="%%c" goto rs
 goto ps
 :rs
 set "KIT_RS_REV="
