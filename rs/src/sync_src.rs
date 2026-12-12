@@ -42,7 +42,7 @@ fn is_file(p: &[u8]) -> bool {
     bp(p).is_file()
 }
 /// url_safe: a URL without user:password@
-fn url_safe(u: &[u8]) -> B {
+pub(crate) fn url_safe(u: &[u8]) -> B {
     if u.first().is_some_and(|c| c.is_ascii_alphabetic()) {
         let i = 1 + u[1..].iter().take_while(|c| c.is_ascii_alphanumeric() || b"+.-".contains(c)).count();
         if u[i..].starts_with(b"://") {
@@ -464,19 +464,7 @@ impl Src {
     }
     /// write_machine SOURCES ADDED REMOVED
     fn write_machine(&self, src: &[B], added: &[B], removed: &[B]) {
-        let list = |v: &[B]| -> B { v.iter().filter(|l| nf(l)).cloned().collect::<Vec<B>>().join(&b',').iter().flat_map(|&c| if c == b',' { b", ".to_vec() } else { vec![c] }).collect() };
-        let mut o = b"# written by kit - use kit add / kit rm instead of editing\nsources:            # earlier sources win when names repeat\n".to_vec();
-        for l in src.iter().filter(|l| nf(l)) {
-            o.extend_from_slice(&cat(&[b"  - ", l, b"\n"]));
-        }
-        o.extend_from_slice(&cat(&[b"added: [", &list(added), b"]\nremoved: [", &list(removed), b"]    # kit rm; sync will not add these back\n"]));
-        if !self.approvals.is_empty() {
-            o.extend_from_slice(&cat(&[b"# only signed, approved versions of the sources are used (kit approve)\napprovals: ", &self.approvals, b"\nsigners: ", &self.signers, b"\n"]));
-        }
-        let _ = std::fs::create_dir_all(bp(&self.conf));
-        let t = bp(&cat(&[&self.machine, format!(".rs{}", std::process::id()).as_bytes()]));
-        if !(std::fs::write(&t, &o).is_ok() && std::fs::rename(&t, bp(&self.machine)).is_ok()) {
-            let _ = std::fs::remove_file(&t);
+        if !write_machine(&self.conf, &self.machine, src, added, removed, &self.approvals, &self.signers) {
             let _ = self.die("error", &cat(&["沒辦法寫 ".as_bytes(), &self.machine]));
         }
     }
@@ -506,6 +494,26 @@ impl Src {
             }
         }
     }
+}
+
+/// write_machine SOURCES ADDED REMOVED (unix/kit's, M_APPROVALS and M_SIGNERS given): false, not written
+pub(crate) fn write_machine(conf: &[u8], machine: &[u8], src: &[B], added: &[B], removed: &[B], approvals: &[u8], signers: &[u8]) -> bool {
+    let list = |v: &[B]| -> B { v.iter().filter(|l| nf(l)).cloned().collect::<Vec<B>>().join(&b',').iter().flat_map(|&c| if c == b',' { b", ".to_vec() } else { vec![c] }).collect() };
+    let mut o = b"# written by kit - use kit add / kit rm instead of editing\nsources:            # earlier sources win when names repeat\n".to_vec();
+    for l in src.iter().filter(|l| nf(l)) {
+        o.extend_from_slice(&cat(&[b"  - ", l, b"\n"]));
+    }
+    o.extend_from_slice(&cat(&[b"added: [", &list(added), b"]\nremoved: [", &list(removed), b"]    # kit rm; sync will not add these back\n"]));
+    if !approvals.is_empty() {
+        o.extend_from_slice(&cat(&[b"# only signed, approved versions of the sources are used (kit approve)\napprovals: ", approvals, b"\nsigners: ", signers, b"\n"]));
+    }
+    let _ = std::fs::create_dir_all(bp(conf));
+    let t = bp(&cat(&[machine, format!(".rs{}", std::process::id()).as_bytes()]));
+    if std::fs::write(&t, &o).is_ok() && std::fs::rename(&t, bp(machine)).is_ok() {
+        return true;
+    }
+    let _ = std::fs::remove_file(&t);
+    false
 }
 
 /// kit-rs sync-fetch (unix/kit's rs_fetch): each source fetched, then add_includes

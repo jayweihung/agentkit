@@ -717,8 +717,8 @@ pub fn agents_main(a: &[B]) -> i32 {
     0
 }
 
-/// take_lock : one kit at a time changes the sources (kit agent): $KIT_CONF/sync.lock, waited for; Err: busy (said)
-fn take_lock(conf: &Path) -> Result<Option<PathBuf>, i32> {
+/// take_lock : one kit at a time changes the sources (kit agent) or the tools' files (kit init, add, rm): $KIT_CONF/sync.lock, waited for; Err: busy (said)
+pub(crate) fn take_lock(conf: &Path) -> Result<Option<PathBuf>, i32> {
     if !env("KIT_LOCKED").is_empty() || std::fs::create_dir_all(conf).is_err() {
         return Ok(None);
     }

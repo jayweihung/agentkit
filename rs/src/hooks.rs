@@ -809,7 +809,7 @@ pub(crate) fn guess_tool(pid: &[u8]) -> B {
     B::new()
 }
 /// other_user PID : the user of a process under PID that is not this one
-fn other_user(top: &[u8]) -> B {
+pub(crate) fn other_user(top: &[u8]) -> B {
     let me = cmd_out("id", &["-un"]).unwrap_or_default();
     let o = cmd_out("ps", &["-A", "-o", "user=", "-o", "pid=", "-o", "ppid=", "-o", "comm="]).unwrap_or_default();
     let mut t: Vec<(B, B, B)> = Vec::new();

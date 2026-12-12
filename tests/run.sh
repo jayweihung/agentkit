@@ -21,8 +21,8 @@ if [ "${1:-}" = --one ]; then
     case $2 in   # these sections' check_dirs checked against bash's (KIT_RS_CHECK, a log each)
         authoring|mcp|push|push-direct|collect|review) [ -z "${KIT_RS_BUILT:-}" ] || export KIT_RS_CHECK=1 KIT_RS_CHECK_LOG="$3/$2.rslog";;   # (kit check, push, new, collect: check_dirs both ways)
     esac
-    case $2 in rs|rs-write|rs-office|rs-hooks|rs-gen) export KIT_RS_AS_BASH=1;; esac   # (kit-rs as bash's: what only kit-rs does, #335 patrol's jaywait, left out where the two are compared)
-    case $2 in rs|rs-write|rs-office|rs-hooks|rs-push|rs-src|rs-sec|rs-gen|task|task[0-9]*|mech|list-json|api) export KIT_RS_LOG="$3/$2.rsfall";; esac   # (kit-rs's exit 3: its code a line, counted below)
+    case $2 in rs|rs-write|rs-office|rs-hooks|rs-gen|rs-addrm) export KIT_RS_AS_BASH=1;; esac   # (kit-rs as bash's: what only kit-rs does, #335 patrol's jaywait, left out where the two are compared)
+    case $2 in rs|rs-write|rs-office|rs-hooks|rs-push|rs-src|rs-sec|rs-gen|rs-addrm|task|task[0-9]*|mech|list-json|api) export KIT_RS_LOG="$3/$2.rsfall";; esac   # (kit-rs's exit 3: its code a line, counted below)
     s=$(date +%s); bash "$HERE/sh/$2.sh" > "$3/$2.out" 2>&1; rc=$?; t=$(( $(date +%s) - s ))
     echo "$rc $t" > "$3/$2.rc"
     r=$(awk '/^kit: [0-9]+ passed, [0-9]+ failed$/ { p = $2; f = $4 } END { if (p == "") print "stopped"; else if (f > 0) print f " failed"; else print "ok" }' "$3/$2.out")
@@ -32,7 +32,7 @@ if [ "${1:-}" = --one ]; then
 fi
 
 # the slowest first (measured), so the run is not left waiting on one started last
-SLOW="task12 task task4 task9 task6 task5 task11 task10 task2 task3 task7 task8 rs-write rs-office rs-gen dir mcp tools office place context files list-json basics versions push-direct codex-block hook"
+SLOW="task12 task task4 task9 task6 task5 task11 task10 task2 task3 task7 task8 rs-write rs-office rs-gen rs-addrm dir mcp tools office place context files list-json basics versions push-direct codex-block hook"
 all() { ls "$HERE/sh" | sed -n 's/\.sh$//p'; }
 
 # the functions a diff of unix/kit or windows/kit.ps1 touches: each hunk's old lines in the old file, new lines in the
@@ -159,7 +159,7 @@ for s in $run; do
 done
 # kit-rs's fallbacks to bash (exit 3, KIT_RS_LOG: "code TAB command"): each code a [code] line of tests/rs-todo.txt, and each
 # [code] line fell back at least once (none: it is done in Rust, the line goes) (#291)
-RF='rs|rs-write|rs-office|rs-push|rs-src|rs-sec|rs-gen|task[0-9]*|list-json|api'
+RF='rs|rs-write|rs-office|rs-push|rs-src|rs-sec|rs-gen|rs-addrm|task[0-9]*|list-json|api'
 if [ -n "${KIT_RS_BUILT:-}" ] && [ "$(printf '%s\n' $run | grep -cxE "$RF")" = "$(all | grep -cxE "$RF")" ]; then
     F="$O/rs-fallback.log"; cat "$O"/*.rsfall > "$F" 2>/dev/null; TD="$HERE/rs-todo.txt"
     echo "kit-rs: 退給 bash 的 $(cut -f1 "$F" | sort -u | grep -c .) 種：$(cut -f1 "$F" | sort | uniq -c | awk '{ printf "%s%s %s 次", (n++ ? "、" : ""), $2, $1 }')"

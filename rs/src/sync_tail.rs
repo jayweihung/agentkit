@@ -108,6 +108,33 @@ fn hooks_put(p: &Paths, names: &[B]) {
     }
 }
 
+/// seen_all : each kind:name's line moved to the end, in this order (state_set one after another; kit init's too)
+pub(crate) fn seen_all(st: &State, avail: &[B]) {
+    if avail.is_empty() {
+        return;
+    }
+    let d = std::fs::read(&st.0).unwrap_or_default();
+    let mut o = B::new();
+    for l in crate::sh::lines(&d) {
+        let f: Vec<&[u8]> = l.split(|&c| c == b'\t').collect();
+        if f[0] == b"seen" && avail.iter().any(|i| *i == f.get(1).copied().unwrap_or(b"")) {
+            continue;
+        }
+        o.extend_from_slice(&cat(&[l, b"\n"]));
+    }
+    for i in avail {
+        o.extend_from_slice(&cat(&[b"seen\t", i, b"\t1\n"]));
+    }
+    if let Some(dd) = st.0.parent() {
+        let _ = std::fs::create_dir_all(dd);
+    }
+    crate::sync_files::clear_tmp(&st.0, b".rs");
+    let t = std::path::PathBuf::from(format!("{}.rs{}", st.0.display(), std::process::id()));
+    if std::fs::write(&t, &o).and_then(|_| std::fs::rename(&t, &st.0)).is_ok() {
+        crate::sync_files::wrote(); // (else as bash's state_set: left for next time)
+    }
+}
+
 /// kit-rs sync-tail
 pub fn main() -> i32 {
     match run() {
@@ -143,29 +170,7 @@ fn run() -> R<()> {
         let l: B = new.iter().flat_map(|i| cat(&[b" ", i])).collect();
         say(&cat(&["kit：新：".as_bytes(), &l, "  （要用就 kit add <種類> <名字>）".as_bytes()]));
     }
-    // seen_all: each kind:name's line moved to the end, in this order (state_set one after another)
-    if !avail.is_empty() {
-        let d = std::fs::read(&st.0).unwrap_or_default();
-        let mut o = B::new();
-        for l in crate::sh::lines(&d) {
-            let f: Vec<&[u8]> = l.split(|&c| c == b'\t').collect();
-            if f[0] == b"seen" && avail.iter().any(|i| *i == f.get(1).copied().unwrap_or(b"")) {
-                continue;
-            }
-            o.extend_from_slice(&cat(&[l, b"\n"]));
-        }
-        for i in &avail {
-            o.extend_from_slice(&cat(&[b"seen\t", i, b"\t1\n"]));
-        }
-        if let Some(dd) = st.0.parent() {
-            let _ = std::fs::create_dir_all(dd);
-        }
-        crate::sync_files::clear_tmp(&st.0, b".rs");
-        let t = std::path::PathBuf::from(format!("{}.rs{}", st.0.display(), std::process::id()));
-        if std::fs::write(&t, &o).and_then(|_| std::fs::rename(&t, &st.0)).is_ok() {
-            crate::sync_files::wrote(); // (else as bash's state_set: left for next time)
-        }
-    }
+    seen_all(&st, &avail);
     if nag {
         if need.is_empty() {
             if !st.get(b"nag", b"kit_version").is_empty() {

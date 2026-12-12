@@ -61,6 +61,15 @@ case ${1:-}:${KIT_RS:-} in
         elif [ "$1" = handoff-hook ] || [ "$1" = codex-guard ]; then RS_IN=$(cat); KIT_RS_SH=$0 "$RS_BIN" "$@" <<< "$RS_IN"; RS_C=$?; [ $RS_C = 3 ] || exit $RS_C; exec <<< "$RS_IN"
         else KIT_RS_SH=$0 "$RS_BIN" "$@"; exit $?; fi;;
 esac
+# kit init (#291, addrm.rs) the same way, not with KIT_RS_CHECK (rs_sync: bash's parts then): its words and errors straight out;
+# 3 (nothing written or said) or 4 (begun, a part of kit sync kit-rs did not do): bash does all of it (kit-rs gave the lock back)
+case ${1:-}:${KIT_RS:-}:${KIT_RS_CHECK:-} in
+    *:off:*|*:*:?*) ;;
+    init:*) RS_BIN=${KIT_RS:-$KIT_LIB/kit-rs}
+        [ -x "$RS_BIN" ] && { RS_C=$(cat "$KIT_LIB/.rev" 2>/dev/null) || RS_C=$(git -C "$KIT_LIB" rev-parse HEAD 2>/dev/null); } &&
+            [ -n "$RS_C" ] && [ "$("$RS_BIN" --commit 2>/dev/null)" = "$RS_C" ] &&
+            { KIT_RS_SH=$0 "$RS_BIN" "$@"; RS_C=$?; [ $RS_C = 3 ] || [ $RS_C = 4 ] || exit $RS_C; };;
+esac
 KIT_VERSION=$(cat "$KIT_LIB/VERSION" 2>/dev/null || cat "$KIT_LIB/../VERSION" 2>/dev/null || echo dev)
 # what programs read (kit api): MAJOR.MINOR; MAJOR +1 when something changes incompatibly, MINOR +1 when fields or
 # commands are added. kit.ps1 has the same.

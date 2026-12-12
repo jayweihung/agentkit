@@ -3,6 +3,8 @@
 //! task_w: kit task say, act, new, take, set, done (writes); stop: kit task stopcheck; hook: kit task sendcheck, check-commit; sh: what they lean on (office.conf, tabs, hc, date).
 
 #[cfg(unix)]
+pub mod addrm;
+#[cfg(unix)]
 pub mod approve;
 pub mod awk;
 pub mod card;
