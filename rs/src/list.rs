@@ -270,12 +270,20 @@ fn miss(k: &crate::Kit, here: &[B; 3]) -> Result<B, i32> {
     let _ = std::fs::create_dir_all(k.conf.join("cache"));
     let lock = PathBuf::from(format!("{}.lock", f.display()));
     let mut a = 0;
-    while std::fs::create_dir(&lock).is_err() {
+    loop {
+        match std::fs::create_dir(&lock) {
+            Ok(()) => break,
+            // (the cache folder not writable: no lock to wait for, worked out here and not kept; Windows' list_win the same)
+            Err(e) if e.kind() != std::io::ErrorKind::AlreadyExists => return work_out(k, &f, here),
+            Err(_) => {}
+        }
         let x = std::fs::read(lock.join("pid")).unwrap_or_default();
         let x = String::from_utf8_lossy(&x).trim().to_string();
         let gone = !x.is_empty() && !std::process::Command::new("kill").args(["-0", &x]).stdout(Stdio::null()).stderr(Stdio::null()).status().is_ok_and(|s| s.success());
         if a >= 300 || gone {
-            let _ = std::fs::remove_dir_all(&lock);
+            if std::fs::remove_dir_all(&lock).is_err() {
+                return work_out(k, &f, here); // (a lock it cannot take away: not waited on for ever)
+            }
             continue;
         }
         std::thread::sleep(std::time::Duration::from_secs(1));

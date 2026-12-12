@@ -55,6 +55,11 @@ out=$(kit list --json --fields items,nope 2>&1); rc=$?
 check "list --json --fields: a block not known: usage" '[ $rc -ne 0 ] && case $out in *"沒有這一塊：nope"*) true;; *) false;; esac'
 printf '# 快取\n' > "$TEAM/rules/zz-cache.md"; a=$(kit list --json 2>/dev/null | grep -c '"name": "zz-cache"'); rm -f "$TEAM/rules/zz-cache.md"; b=$(kit list --json 2>/dev/null | grep -c '"name": "zz-cache"')
 check "list --json: from its cache, but a file of a source added, removed: seen" '[ "$a" = 1 ] && [ "$b" = 0 ] && kit list --json 2>/dev/null | cmp -s - "$T/list.json"'
+if [ "$(id -u)" != 0 ]; then   # (root writes in any folder)
+    CD="$HOME/.config/agentkit/cache"; rm -f "$CD"/list-*; chmod 555 "$CD"
+    s0=$(date +%s); out=$(kit list --json 2>/dev/null); rc=$?; s1=$(date +%s); chmod 755 "$CD"
+    check "list --json: a cache folder it cannot write: worked out at once, the same, nothing kept (no wait on a lock it cannot make)" '[ $rc -eq 0 ] && [ $((s1 - s0)) -lt 30 ] && printf "%s\n" "$out" | cmp -s - "$T/list.json" && ! ls "$CD"/list-* >/dev/null 2>&1'
+fi
 if [ -n "$PWSH" ]; then
     check "list --json --fields: kit.ps1 prints the same" 'kps list --json --fields summary,items.kind,items.name 2>&1 | cmp -s - "$T/lf.json"'
 fi
