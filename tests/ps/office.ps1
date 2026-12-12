@@ -46,19 +46,19 @@ W "$TD/8.tsv" "$o`tnew`t`t`t沒人接`t`n"
 Kit pending add --no-task t --keep --id q1 '要你決定'   # (its ask line: in 7.tsv above)
 $pf = Join-Path $OF 'conf/notes/pending/q1'; $pl = (ReadT $pf).Split("`n"); $pl[3] = "$o"; W $pf ($pl -join "`n")
 KitJ office patrol --json; $j = J
-Check 'office patrol --json: taken and quiet 2h (idle), asked 1h ago (ask), an action whose after are done 2h (act); not a new one' { $rc -eq 0 -and (@($j.stuck | ForEach-Object { "$($_.id):$($_.why):$($_.text)" }) -join ',') -ceq '7:idle:卡住的,7:ask:要你決定,7:act:二' -and $j.stuck[0].since -eq $o * 1000 }
+Check 'office patrol --json: taken and quiet 2h (idle), an action whose after are done 2h (act); not a new one, nor one asked of you 1h ago (#335: it waits on you)' { $rc -eq 0 -and (@($j.stuck | ForEach-Object { "$($_.id):$($_.why):$($_.text)" }) -join ',') -ceq '7:idle:卡住的,7:act:二' -and $j.stuck[0].since -eq $o * 1000 }
 Kit office patrol
-Check 'office patrol: one line each' { $out -ceq "#7 很久沒有動靜（3 小時前起）：卡住的`n#7 問的事還沒有回（3 小時前起）：要你決定`n#7 等的行動都做完了還沒開始（3 小時前起）：二" }
+Check 'office patrol: one line each' { $out -ceq "#7 很久沒有動靜（3 小時前起）：卡住的`n#7 等的行動都做完了還沒開始（3 小時前起）：二" }
 # #286: patrol did not run for ~3 h (the Mac down): not counted, nothing stuck; the gap in down.tsv (as tests/sh/office.sh)
 W "$OF/conf/patrol.beat" "$($o + 60)`n"; Kit office patrol; $dw = ReadT "$OF/conf/down.tsv"
 Check 'office patrol: the hours patrol did not run are not counted: nothing stuck; down.tsv has the gap' { $out -ceq '（沒有卡住的任務）' -and $dw.Split("`t")[0] -ceq "$($o + 60)" }
 Remove-Item -LiteralPath "$OF/conf/down.tsv", "$OF/conf/patrol.beat" -ErrorAction SilentlyContinue
 KitJ office patrol --idle 600 --json; $j = J
-Check 'office patrol --idle MIN: the idle window (an ask: one hour still)' { (@($j.stuck | ForEach-Object { $_.why }) -join ',') -ceq 'ask' }
+Check 'office patrol --idle MIN: the idle window (an ask of you: not stuck, #335)' { $rc -eq 0 -and @($j.stuck).Count -eq 0 }
 $env:PATH = $withHc; Kit office patrol --nudge --json; $j = J; $env:PATH = $noHc   # (Kit: stdout and stderr, only the JSON)
-Check 'office patrol --nudge --json: only the JSON (stderr too); said to the takers through kit task say, a reply line each; ask (waits on you): listed, not said' { @($j.stuck).Count -eq 3 -and @(Log).Count -eq 3 -and -not (@(Log) -join "`n").Contains('問的事還沒有回') -and (@(Log) -join "`n").Contains('t7 [#office #7] 巡邏：很久沒有動靜，現在卡在哪？') -and (@(Log) -join "`n").Contains('t7 [#office #7] 巡邏：等的行動都做完了還沒開始，現在卡在哪？') -and @(Lines 7 | Where-Object { $_[1] -ceq 'reply' -and $_[4].StartsWith('巡邏：', [StringComparison]::Ordinal) }).Count -eq 2 }
+Check 'office patrol --nudge --json: only the JSON (stderr too); said to the takers through kit task say, a reply line each; ask (waits on you, #335): not stuck, not said' { @($j.stuck).Count -eq 2 -and @(Log).Count -eq 3 -and -not (@(Log) -join "`n").Contains('問的事還沒有回') -and (@(Log) -join "`n").Contains('t7 [#office #7] 巡邏：很久沒有動靜，現在卡在哪？') -and (@(Log) -join "`n").Contains('t7 [#office #7] 巡邏：等的行動都做完了還沒開始，現在卡在哪？') -and @(Lines 7 | Where-Object { $_[1] -ceq 'reply' -and $_[4].StartsWith('巡邏：', [StringComparison]::Ordinal) }).Count -eq 2 }
 $env:PATH = $withHc; Kit office patrol --nudge; $env:PATH = $noHc
-Check 'office patrol --nudge again within the idle window: still listed, not said again' { @($out.Split("`n") | Where-Object { $_.StartsWith('#7 ') }).Count -eq 3 -and @(Log).Count -eq 3 }
+Check 'office patrol --nudge again within the idle window: still listed, not said again' { @($out.Split("`n") | Where-Object { $_.StartsWith('#7 ') }).Count -eq 2 -and @(Log).Count -eq 3 }
 KitJ office patrol --idle x --json; $r1 = $rc; $j1 = J
 Kit office patrol extra; $r2 = $rc
 Check 'office patrol: --idle not digits, a word: refused' { $r1 -ne 0 -and $j1.error.code -ceq 'usage' -and $r2 -ne 0 }
@@ -160,7 +160,7 @@ $env:KIT_NOW = "$G0"; Kit office patrol; $p1 = $out; KitJ office metrics --json;
 W "$GL/goals.json" "{`"merge_min`": 12.5, `"at`": $($G0 + 600)}`n"
 $env:KIT_NOW = "$($G0 + 600)"; Kit office patrol; $env:KIT_NOW = "$($G0 + 7000)"; Kit office patrol; $l1 = (Lines 1)[-1][1]
 $env:KIT_NOW = "$($G0 + 7800)"; Kit office patrol; $p2 = $out; $l2 = (Lines 1)[-1]; KitJ office metrics --json; $m2 = J; Remove-Item env:KIT_NOW
-Check 'goals: over the max: a goal card for its owner; metrics --json goals (null: not measured); 2 hours back under: kit marks it done with its --proof' { $p1.Contains('目標超標：合併到上線中位數（分） 59.9（上限 30）→ 開了任務 #1，負責 dev') -and (Lines 1)[1][5] -ceq 'goalcard' -and
+Check 'goals: over the max: a goal card for its owner; metrics --json goals (null: not measured); 2 hours back under: kit marks it done with its --proof' { $p1.Contains('目標超標：合併到上線中位數（分） 59.9（上限 30）→ 開了任務 #1，負責 dev') -and (Lines 1)[1][4] -ceq '優先' -and (Lines 1)[1][5] -ceq 'level' -and (Lines 1)[2][5] -ceq 'goalcard' -and
     (@($m1.goals | ForEach-Object { "$($_.key)=$($_.value)/$($_.max)/$($_.ok)/$($_.owner)/$($_.card)/$($_.at)" }) -join ',') -ceq "merge_min=59.9/30/False/dev/1/${G0}000,gone=/5//dev//${G0}000" -and
     $l1 -cne 'done' -and $l2[1] -ceq 'done' -and $l2[6].StartsWith('合併到上線中位數（分） 從 ', [StringComparison]::Ordinal) -and $l2[6].Contains(' 起 ≤ 30（現在 12.5；') -and $p2.Contains('任務 #1 做完了') -and $null -eq $m2.goals[0].card -and $m2.goals[0].ok -eq $true }
 Pop-Location
