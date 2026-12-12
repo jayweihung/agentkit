@@ -11,7 +11,6 @@ use crate::items::State;
 use std::path::PathBuf;
 
 type R<T> = Result<T, &'static str>;
-const C: &str = "sync-mcp";
 
 fn cat(a: &[&[u8]]) -> B {
     a.concat()
@@ -32,14 +31,6 @@ fn chomp(mut v: B) -> B {
 pub(crate) fn yl(f: &[u8]) -> (Vec<B>, Option<B>) {
     let data = std::fs::read(bp(f)).unwrap_or_default();
     yaml(f, &data, false)
-}
-/// lines of yaml.awk's output for FILE (an error: bash says it, its own way)
-pub(crate) fn ylines(f: &[u8]) -> R<Vec<B>> {
-    let (l, e) = yl(f);
-    if e.is_some() {
-        return Err(C);
-    }
-    Ok(l)
 }
 pub(crate) fn yget(l: &[B], key: &[u8]) -> Vec<B> {
     let k2 = cat(&[key, b"[]"]);
@@ -93,7 +84,7 @@ fn map_json(l: &[B], key: &[u8]) -> B {
 
 /// mcp_run FILE (the yaml's lines L, its error E said at each of bash's reads): the program, then its arguments; the
 /// package kit installed for it (kit install-deps: mcp-deps/NAME) when it did
-fn mcp_run(f: &[u8], l: &[B], e: &Option<B>, conf: &std::path::Path, out: &mut Vec<(bool, B)>) -> R<Vec<B>> {
+pub(crate) fn mcp_run(f: &[u8], l: &[B], e: &Option<B>, conf: &std::path::Path, out: &mut Vec<(bool, B)>) -> R<Vec<B>> {
     let said = |out: &mut Vec<(bool, B)>| {
         if let Some(e) = e {
             out.push((true, e.clone()));

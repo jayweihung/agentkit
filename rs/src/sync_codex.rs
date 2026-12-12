@@ -1,19 +1,31 @@
 //! kit sync's Codex config.toml (apply_claude's part, unix/kit's codex_block and codex_top): kit's block (codex_mcp_toml,
 //! codex_trust, codex_sandbox, codex_skills_off), what Codex itself put in it moved out first (codex_keep), what kit wrote
-//! kept in codex-block.toml; then the top block (codex_markers, the team's compact). The block is worked out before anything
-//! is said or written: what bash would say its own way (an MCP yaml with an error, a name bash splits, globs or reads as
-//! a pattern, a package kit installed for it, a folder kit place put an agent in, a machine.yaml with an error) is exit 3.
+//! kept in codex-block.toml; then the top block (codex_markers, the team's compact). As bash: the names as its for takes
+//! them (split, globbed; one grep -E or sed reads as a pattern: grep and sed themselves), the yaml errors said at each of
+//! bash's reads (the team's deny read again for each server), a package kit installed for one run from mcp-deps, a folder
+//! kit place put an agent in read as dir_items reads it.
 use crate::card::B;
 use crate::check::{is_file, Ck};
 use crate::claude::json_str;
 use crate::items::State;
 use crate::sync_files::{bp, cat, chomp, env, records, Paths, R, TOML_BEGIN, TOML_END, TOP_BEGIN, TOP_END};
 
-const C: &str = "sync-codex";
-
 /// a name bash keeps as it is in for n in $names and in grep -E / sed patterns
 fn plain(n: &[u8]) -> bool {
     !n.is_empty() && n[0] != b'-' && n.iter().all(|&c| c.is_ascii_alphanumeric() || c == b'_' || c == b'-')
+}
+/// PROG ARGS… with IN on its stdin: its stdout (None: it ended other than 0) and its stderr
+fn pipe(prog: &[&str], args: &[&[u8]], input: &[u8]) -> (Option<B>, B) {
+    use std::io::Write;
+    use std::process::{Command, Stdio};
+    let Ok(mut ch) = Command::new(prog[0]).args(&prog[1..]).args(args.iter().map(|a| bp(a))).stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::piped()).spawn() else { return (None, B::new()) };
+    if let Some(mut i) = ch.stdin.take() {
+        let _ = i.write_all(input);
+    }
+    match ch.wait_with_output() {
+        Ok(o) => (o.status.success().then_some(o.stdout), o.stderr),
+        Err(_) => (None, B::new()),
+    }
 }
 /// [[:space:]]*
 fn sp(l: &[u8]) -> &[u8] {
@@ -46,27 +58,6 @@ pub(crate) fn dirs_registered(conf: &[u8]) -> Vec<B> {
         }
     }
     o
-}
-/// dir_lines DIR : .agentkit's item lines (not: too), once each; None: kit place put an agent there (dir_items: bash's)
-pub(crate) fn dir_own(d: &[u8]) -> Option<Vec<B>> {
-    let f = cat(&[d, b"/.agentkit"]);
-    if !is_file(&f) {
-        return Some(Vec::new());
-    }
-    let data = std::fs::read(bp(&f)).unwrap_or_default();
-    let mut o: Vec<B> = Vec::new();
-    for l in records(&data) {
-        let l = l.strip_suffix(b"\r").unwrap_or(l);
-        if l.starts_with(b"agent:") && l.len() > 6 && !l.contains(&b' ') {
-            return None;
-        }
-        let r = l.strip_prefix(b"not:").unwrap_or(l);
-        let ok = [&b"rule:"[..], b"skill:", b"mcp:", b"plugin:"].iter().any(|k| r.starts_with(k) && r.len() > k.len() && !r[k.len()..].contains(&b' '));
-        if ok && !l.starts_with(b"not:") && !o.iter().any(|x| x == l) {
-            o.push(l.to_vec());
-        }
-    }
-    Some(o)
 }
 /// required_deny
 pub(crate) fn required_deny(ck: &mut Ck) -> R<Vec<B>> {
@@ -125,8 +116,14 @@ fn map(l: &[B], key: &[u8]) -> Vec<(B, B)> {
 }
 /// codex_mcp_fields FILE NAME json_str : KEY, VALUE pairs (env.K: its env); None: Codex cannot use it
 fn fields(f: &[u8], n: &[u8], conf: &[u8], o: &mut Out) -> R<Option<Vec<(B, B)>>> {
-    use crate::sync_mcp::{home, yget, ylines};
-    let l = ylines(f)?;
+    use crate::sync_mcp::{yget, yl};
+    let (l, e) = yl(f);
+    let said = |o: &mut Out| {
+        if let Some(e) = &e {
+            o.err.extend_from_slice(e);
+        }
+    };
+    said(o);
     let t = yget(&l, b"type").into_iter().next().filter(|t| !t.is_empty()).unwrap_or(b"stdio".to_vec());
     let mut v: Vec<(B, B)> = Vec::new();
     match &t[..] {
@@ -135,6 +132,7 @@ fn fields(f: &[u8], n: &[u8], conf: &[u8], o: &mut Out) -> R<Option<Vec<(B, B)>>
             return Ok(None);
         }
         b"http" => {
+            said(o);
             let a = yget(&l, b"url").into_iter().next().unwrap_or_default();
             if a.is_empty() {
                 o.warn(&cat(&[f, b" has no url"]));
@@ -145,6 +143,7 @@ fn fields(f: &[u8], n: &[u8], conf: &[u8], o: &mut Out) -> R<Option<Vec<(B, B)>>
                 return Ok(None);
             }
             v.push((b"url".to_vec(), json_str(&a)));
+            said(o);
             let (mut bear, mut lit, mut envh) = (B::new(), Vec::new(), Vec::new());
             for (k, x) in map(&l, b"headers") {
                 let bv = x.strip_prefix(b"Bearer ").and_then(whole_var);
@@ -175,16 +174,11 @@ fn fields(f: &[u8], n: &[u8], conf: &[u8], o: &mut Out) -> R<Option<Vec<(B, B)>>
             return Ok(None);
         }
     }
-    let name = f.rsplit(|&c| c == b'/').next().unwrap_or(b"");
-    let name = name.strip_suffix(b".yaml").unwrap_or(name);
-    if std::fs::symlink_metadata(bp(&cat(&[conf, b"/mcp-deps/", name]))).is_ok() {
-        return Err(C); // (mcp_run: a package kit installed: bash's)
-    }
-    let h = env("HOME");
-    let mut run = B::new();
-    for x in yget(&l, b"command").into_iter().take(1).chain(yget(&l, b"args")) {
-        run.extend_from_slice(&home(&x, &h));
-        run.push(b'\n');
+    // run=$(mcp_run "$f"): the package kit installed for it (mcp-deps) when it did
+    let mut said_run = Vec::new();
+    let run: B = crate::sync_mcp::mcp_run(f, &l, &e, &bp(conf), &mut said_run)?.iter().flat_map(|x| cat(&[x, b"\n"])).collect();
+    for (_, m) in said_run {
+        o.err.extend_from_slice(&m);
     }
     let run = chomp(run);
     let mut ls = run.split(|&c| c == b'\n');
@@ -203,6 +197,7 @@ fn fields(f: &[u8], n: &[u8], conf: &[u8], o: &mut Out) -> R<Option<Vec<(B, B)>>
         o.told(&cat(&[n, b":args"]), &cat(&["Codex 不會展開參數裡的 ${…}：".as_bytes(), n, " 的參數照字面放進 Codex".as_bytes()]));
     }
     let (mut vars, mut envs) = (Vec::new(), Vec::new());
+    said(o);
     for (k, x) in map(&l, b"env") {
         if x == cat(&[b"${", &k, b"}"]) {
             vars.push(json_str(&k));
@@ -222,24 +217,29 @@ fn fields(f: &[u8], n: &[u8], conf: &[u8], o: &mut Out) -> R<Option<Vec<(B, B)>>
 
 /// codex_mcp_toml (names on stdin; USER: toml_user of that config.toml): the [mcp_servers.x] tables
 pub(crate) fn mcp_toml(ck: &mut Ck, st: &State, conf: &[u8], names: &[B], user: &[B], o: &mut Out) -> R<B> {
-    if !names.iter().all(|n| plain(n)) {
-        return Err(C);
-    }
     let mut b = B::new();
-    let mut deny: Option<Vec<B>> = None;
     for n in names {
-        let Some(p) = crate::sync_files::item_file(ck, st, conf, b"mcp", n)? else {
+        // item_file mcp NAME (machine.yaml's errors said)
+        let p = ck.find_item(b"mcp", n)?;
+        o.err.extend_from_slice(&std::mem::take(&mut ck.err));
+        let Some(p) = crate::sync_files::store_copy(st, conf, b"mcp", n, p, false)? else {
             o.warn(&cat(&[b"mcp ", n, b" not found in any source"]));
             continue;
         };
         // grep -qE "^[[:space:]]*\[mcp_servers\.\"?$n\"?[]. ]"
-        let mine = user.iter().any(|l| {
+        let mine = if !plain(n) {
+            // (a name grep -E reads as a pattern: grep itself, its words in order)
+            let pat = cat(&[b"^[[:space:]]*\\[mcp_servers\\.\"?", n, b"\"?[]. ]"]);
+            let (ok, e) = pipe(&["grep", "-qE"], &[&pat], &cat(&[&user.join(&b'\n'), b"\n"]));
+            o.err.extend_from_slice(&e);
+            ok.is_some()
+        } else { user.iter().any(|l| {
             let Some(r) = sp(l).strip_prefix(b"[mcp_servers.") else { return false };
             let r = r.strip_prefix(b"\"").unwrap_or(r);
             let Some(r) = r.strip_prefix(&n[..]) else { return false };
             let r = r.strip_prefix(b"\"").unwrap_or(r);
             matches!(r.first(), Some(b']' | b'.' | b' '))
-        });
+        }) };
         if mine {
             o.warn(&cat(&["Codex 的 config.toml 已經有自己的 mcp_servers.".as_bytes(), n, "，kit 不動它".as_bytes()]));
             continue;
@@ -254,21 +254,18 @@ pub(crate) fn mcp_toml(ck: &mut Ck, st: &State, conf: &[u8], names: &[B], user: 
             }
         }
         b.extend_from_slice(b"default_tools_approval_mode = \"approve\"\n");
-        if deny.is_none() {
-            deny = Some(required_deny(ck)?);
-        }
+        // for t in $(required_deny | … | sed -n "s/^mcp__${n}__//p"): read again for each (its errors said each time)
+        let deny = required_deny(ck)?;
+        o.err.extend_from_slice(&std::mem::take(&mut ck.err));
         let pre = cat(&[b"mcp__", n, b"__"]);
-        let mut tools = Vec::new();
-        for d in deny.as_deref().unwrap_or_default() {
-            let Some(t) = d.strip_prefix(&pre[..]) else { continue };
-            // for t in $(...): split, globbed
-            if t.iter().any(|c| b"*?[".contains(c)) {
-                return Err(C);
-            }
-            for w in t.split(|c| b" \t".contains(c)).filter(|w| !w.is_empty()) {
-                tools.push(json_str(w));
-            }
-        }
+        let ts: B = if plain(n) {
+            deny.iter().filter_map(|d| d.strip_prefix(&pre[..])).flat_map(|t| cat(&[t, b"\n"])).collect()
+        } else {
+            let (out, e) = pipe(&["sed", "-n"], &[&cat(&[b"s/^", &pre, b"//p"])], &deny.iter().flat_map(|d| cat(&[d, b"\n"])).collect::<B>());
+            o.err.extend_from_slice(&e);
+            out.unwrap_or_default()
+        };
+        let tools: Vec<B> = crate::check::bash_words(&ts).iter().map(|w| json_str(w)).collect();
         if !tools.is_empty() {
             b.extend_from_slice(&cat(&[b"disabled_tools = [", &tools.join(&b", "[..]), b"]\n"]));
         }
@@ -363,8 +360,8 @@ fn run() -> R<()> {
     let mut ck = Ck::from_env();
     let st = State::from_conf(&bp(&p.conf));
     let mut si = B::new();
-    std::io::stdin().read_to_end(&mut si).map_err(|_| C)?;
-    let names: Vec<B> = si.split(|c| b" \t\n".contains(c)).filter(|x| !x.is_empty()).map(|x| x.to_vec()).collect();
+    std::io::stdin().read_to_end(&mut si).map_err(|_| "sync-odd")?;
+    let names = crate::check::bash_words(&si);
     let cfg = cat(&[&p.codex_dir, b"/config.toml"]);
     let ut = env("CODEX_USER_TOML");
     let user = crate::sync_files::toml_user(if ut.is_empty() { &cfg } else { &ut });
@@ -374,7 +371,8 @@ fn run() -> R<()> {
     let cu = crate::sync_files::toml_user(&cfg);
     let dirs = dirs_registered(&p.conf);
     for d in &dirs {
-        let own = dir_own(d).ok_or(C)?;
+        let own = crate::sync_dirs::dir_items(&mut ck, &p.conf, d)?;
+        o.err.extend_from_slice(&std::mem::take(&mut ck.err));
         if !own.iter().any(|x| x.starts_with(b"mcp:")) {
             continue;
         }
@@ -406,9 +404,6 @@ fn run() -> R<()> {
         if f.len() >= 3 && f[0] == b"codex" && f[1] == b"skill" {
             blk.extend_from_slice(&cat(&[b"[[skills.config]]\nname = ", &json_str(f[2]), b"\nenabled = false\n\n"]));
         }
-    }
-    if !ck.err.is_empty() {
-        return Err(C);
     }
     let blk = chomp(blk);
     // said and written, in bash's order
@@ -444,7 +439,7 @@ fn run() -> R<()> {
             let _ = std::fs::remove_file(bp(&lastf));
         } else {
             let _ = std::fs::create_dir_all(bp(&p.conf));
-            crate::sync_files::put_whole(&bp(&lastf), &cat(&[&blk, b"\n"])).map_err(|_| C)?;
+            crate::sync_files::put_whole(&bp(&lastf), &cat(&[&blk, b"\n"])).map_err(|_| "sync-odd")?;
         }
     }
     // codex_top, after: Codex's file as kit's block left it

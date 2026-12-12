@@ -335,7 +335,7 @@ pub(crate) fn item_file_q(ck: &mut Ck, st: &State, conf: &[u8], k: &[u8], n: &[u
     ck.err.clear();
     store_copy(st, conf, k, n, p, true)
 }
-fn store_copy(st: &State, conf: &[u8], k: &[u8], n: &[u8], p: Option<B>, quiet: bool) -> R<Option<B>> {
+pub(crate) fn store_copy(st: &State, conf: &[u8], k: &[u8], n: &[u8], p: Option<B>, quiet: bool) -> R<Option<B>> {
     let Some(p) = p else { return Ok(None) };
     let base = p.rsplit(|&c| c == b'/').next().unwrap_or(b"");
     let sub: &[u8] = if k == b"rule" { b"rules" } else { k };

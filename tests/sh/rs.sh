@@ -587,9 +587,17 @@ for w in r b; do mkdir -p "$CX/$w/home/.codex" "$CX/$w/home/.agents/skills/zz" "
     printf -- '---\nname: zz\ndescription: not kit\x27s\n---\n' > "$CX/$w/home/.agents/skills/zz/SKILL.md"; mkdir -p "$CX/$w/proj"; echo mcp:a > "$CX/$w/proj/.agentkit"; echo "$CX/$w/proj" > "$CX/$w/conf/dirs"
     printf 'model = "x"\n\n[mcp_servers.own]\ncommand = "mine"\n\n# agentkit:begin (managed by kit, do not edit)\n[mcp_servers.old]\ncommand = "o"\n\n[projects."/x"]\ntrust_level = "trusted"\n# agentkit:end\n' > "$CX/$w/home/.codex/config.toml"; done
 cx() { ( cd "$T" && HOME=$CX/$1/home AGENTKIT_CONFIG=$CX/$1/conf KIT_RS=$2 KIT_RS_LOG=$T/cx.fall "$KIT" sync "${@:3}" 2>&1; echo ".$?" ) | sed "s#$CX/$1#W#g"; }
-cxf() { for f in home/.codex/config.toml conf/codex-block.toml conf/state.tsv; do echo "== $f"; [ -f "$CX/$1/$f" ] && sed "s#$CX/$1#W#g" "$CX/$1/$f" | grep -v '^ver	\|^seen	\|:ver	' | sed 's/^\([a-z:/W]*mcp[.a-z]*	a	\).*/\1(its home in it)/'; done; ls -d "$CX/$1/conf/notes" 2>&1 | sed "s#$CX/$1#W#g"; }
-er=0; all=; for step in 1 2 3 4; do
+cxf() { for f in home/.codex/config.toml conf/codex-block.toml conf/state.tsv; do echo "== $f"; [ -f "$CX/$1/$f" ] && sed "s#$CX/$1#W#g" "$CX/$1/$f" | grep -v '^ver	\|^seen	\|:ver	' | sed -e 's/^\([a-z:/W]*mcp[.a-z]*	a	\).*/\1(its home in it)/' -e 's/^\([a-z:/W]*mcp[.a-z]*	pk	\).*/\1(its home in it)/'; done; ls -d "$CX/$1/conf/notes" 2>&1 | sed "s#$CX/$1#W#g"; }
+# (5: names bash's for splits and globs or grep -E and sed read as a pattern, an MCP yaml with an error, a package kit
+# installed for one, a deny rule with * in it; 6: machine.yaml with an error, its errors said at each of bash's reads)
+printf 'command: z\n' > "$CX/src/mcp/a.b.yaml"; printf 'command: [x\n' > "$CX/src/mcp/bad.yaml"; printf 'command: npx\nargs: [-y, "@x/pk@1.2.3"]\n' > "$CX/src/mcp/pk.yaml"
+for w in r b; do D="$CX/$w/conf/mcp-deps/pk"; mkdir -p "$D/.kit-src" "$D/node_modules/@x/pk"; printf '{"name": "kit-mcp-pk", "private": true, "dependencies": {"@x/pk": "1.2.3"}}\n' > "$D/.kit-src/package.json"
+    printf '{"name": "@x/pk", "bin": {"pk": "cli.js"}}\n' > "$D/node_modules/@x/pk/package.json"; echo x > "$D/node_modules/@x/pk/cli.js"; done
+er=0; all=; for step in 1 2 3 4 5 6; do
     case $step in 1) cxy 'a, h, s, own, ghost' $'compact: 70\n';;
+        5) printf 'name: cx\nrequired:\n  mcps: ["a.b", "own x", pk, bad, "g*"]\n  tools:\n    deny: ["mcp__pk__t*", "mcp__a.b__q r", "mcp__aXb__s"]\n' > "$CX/src/kit.yaml"
+           for w in r b; do printf 'model = "x"\n' > "$CX/$w/home/.codex/config.toml"; done;;
+        6) for w in r b; do printf 'sources:\n  - %s\nadded: [x\n' "$CX/src" > "$CX/$w/conf/machine.yaml"; done;;
         2) for w in r b; do printf 'model_post_turn_compact_threshold_percent = 50\nproject_root_markers = [".git"]\n[sandbox_workspace_write]\nwritable_roots = []\n' >> "$CX/$w/home/.codex/config.toml"; done;;
         3) cxy 'h' ''; for w in r b; do printf '[projects."/y"]\ntrust_level = "trusted"\n' >> "$CX/$w/home/.codex/config.toml"; done;;
         4) cxy '' ''; for w in r b; do : > "$CX/$w/conf/dirs"; awk '!/agentkit:end/' "$CX/$w/home/.codex/config.toml" > "$CX/$w/c" && mv "$CX/$w/c" "$CX/$w/home/.codex/config.toml"; done;; esac
@@ -597,7 +605,7 @@ er=0; all=; for step in 1 2 3 4; do
     [ "$x" = "$y" ] && [ "$(cxf r)" = "$(cxf b)" ] || { er=$((er + 1)); printf '  kit sync codex step %s:\n' $step; diff <(printf '%s\n' "$x$(cxf r)") <(printf '%s\n' "$y$(cxf b)") | head -40; }
     all="$all$x"; [ $step != 1 ] || { grep -q 'disabled_tools = \["danger", "two", "three"\]' "$CX/r/conf/codex-block.toml" && grep -q 'name = "zz"' "$CX/r/conf/codex-block.toml" && grep -q '^env_http_headers = { X-Key = "K" }' "$CX/r/home/.codex/config.toml" && grep -q '^env_vars = \["TOKEN"\]' "$CX/r/home/.codex/config.toml" && grep -q "trust_level" "$CX/r/conf/codex-block.toml" && head -1 "$CX/r/home/.codex/config.toml" | grep -q top:begin; } || er=$((er + 1))
 done
-check "kit sync: Codex's config.toml by kit-rs, the same as bash's (stdio, http, sse, yours, a deny, trust, sandbox, a skill off, compact, Codex's tables moved out, a begin with no end)" '[ $er = 0 ] && ! grep -q "^sync-" "$T/cx.fall" && ( for w in "搬到那段外面" "已經有自己的 mcp_servers.own" "不能用 SSE" "找不到結束標記" "model_post_turn_compact_threshold_percent：kit 不動它" "project_root_markers：請自己加上"; do grep -qF "$w" <<< "$all" || exit 1; done )'
+check "kit sync: Codex's config.toml by kit-rs, the same as bash's (stdio, http, sse, yours, a deny, trust, sandbox, a skill off, compact, Codex's tables moved out, a begin with no end; names split, globbed, read as patterns, a yaml error, a package kit installed, machine.yaml with an error)" '[ $er = 0 ] && ! grep -q "^sync-codex" "$T/cx.fall" && grep -q "mcp-deps/pk" "$CX/r/conf/codex-block.toml" && ( for w in "bad.yaml:1:" "machine.yaml:3:" "搬到那段外面" "已經有自己的 mcp_servers.own" "不能用 SSE" "找不到結束標記" "model_post_turn_compact_threshold_percent：kit 不動它" "project_root_markers：請自己加上"; do grep -qF "$w" <<< "$all" || exit 1; done )'
 [ -z "${KIT_RS_LOG:-}" ] || cat "$T/cx.fall" >> "$KIT_RS_LOG"
 
 # ---------- kit sync's hooks for Codex and omp (rs/src/sync_hooks.rs: codex_hooks, codex_own_trust, omp_hook, omp_compact) ----------
@@ -727,9 +735,8 @@ printf '#!/bin/sh\nexit 0\n' > "$FB/bin/omp"; chmod +x "$FB/bin/omp"
 fbf() { ( cd "$FB/$1" && for f in home/.codex/config.toml home/.claude/settings.json conf/blocked.tsv; do echo "== $f"; cat "$f" 2>/dev/null; done; grep -v '^ver	\|^seen	\|:ver	' conf/state.tsv ) | sed "s#$FB/$1#W#g"; }
 fb() { ( cd "$T" && PATH=$FB/bin:$PATH HOME=$FB/$1/home AGENTKIT_CONFIG=$FB/$1/conf KIT_RS=$2 KIT_RS_LOG=$T/fb.fall "$KIT" sync 2>&1; echo ".$?" ) | sed "s#$FB/$1#W#g"; }
 for w in r b; do mkdir -p "$FB/$w/home/.codex" "$FB/$w/home/.omp/agent" "$FB/$w/conf"; printf 'sources:\n  - %s\n' "$FB/src" > "$FB/$w/conf/machine.yaml"; done
-er=0; for c in sync-codex sync-plugins sync-blocks; do
+er=0; for c in sync-plugins sync-blocks; do
     case $c in
-        sync-codex) printf 'name: fb\nrequired:\n  rules: [r]\n  mcps: [a.b]\n' > "$FB/src/kit.yaml";;   # (a name bash reads as a pattern)
         sync-plugins) for w in r b; do rm -f "$FB/$w/home/.omp/agent/config.yml"; done; printf 'name: fb\nrequired:\n  plugins: [p]\n' > "$FB/src/kit.yaml"   # (Codex to install it)
             mkdir -p "$FB/src/plugins/p/.claude-plugin"; echo '{"name": "p"}' > "$FB/src/plugins/p/.claude-plugin/plugin.json"; printf '#!/bin/sh\nexit 0\n' > "$FB/bin/codex"; chmod +x "$FB/bin/codex";;
         sync-blocks) rm -f "$FB/bin/codex"; for w in r b; do rm -f "$FB/$w/conf/office.conf"; mkdir -p "$FB/$w/home/.claude/skills/foreign"; printf -- '---\nname: foreign\n---\n' > "$FB/$w/home/.claude/skills/foreign/SKILL.md"; printf '{"x": [1,\n' > "$FB/$w/home/.claude/settings.json"; done;;
@@ -738,7 +745,7 @@ er=0; for c in sync-codex sync-plugins sync-blocks; do
     [ "$x" = "$y" ] && [ "$(fbf r)" = "$(fbf b)" ] && grep -q "^$c	" "$T/fb.fall" || { er=$((er + 1)); printf '  kit sync %s:\n' $c; cat "$T/fb.fall"; diff <(printf '%s\n' "$x$(fbf r)") <(printf '%s\n' "$y$(fbf b)") | head -30; }
     [ -z "${KIT_RS_LOG:-}" ] || cat "$T/fb.fall" >> "$KIT_RS_LOG"
 done
-check "kit sync: each kit-rs part gives what bash does its own way back to bash (sync-codex, -plugins, -blocks), the same words and files" '[ $er = 0 ]'
+check "kit sync: each kit-rs part gives what bash does its own way back to bash (sync-plugins, -blocks), the same words and files" '[ $er = 0 ]'
 
 # ---------- kit-rs killed after its N-th file (KIT_TEST=1 KIT_RS_TEST_PANIC_AFTER=N, each kit-rs part counts its own): bash
 # does the part again; never wider than bash alone (the deny rules, kit's hooks, what kit holds back all there), settings.json
