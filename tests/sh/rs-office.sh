@@ -66,7 +66,7 @@ printf 'goal.build_min=20 dev 建置分鐘\ngoal.red=5 qa 紅燈數\ngoal.none=3
 printf 'at\t%s\t%s\nbuild_min\t30\t\t7\nred\t2\t%s\t\n' $((B0 - 600)) $((B0 - 700)) $((B0 - 3000)) > "$S0/office-goals.tsv"
 # a channel repo here with commits yesterday (in each of the three time zones)
 mkdir -p "$HOME/src/x"; ( cd "$HOME/src/x" && git init -q && for m in "A"$'\n\n'"Task: 1" "B"$'\n\n'"Herdr: rsm/t7" "C"$'\n\n'"Task: #2 "$'\n'"Herdr: rsm/t8"; do
-    GIT_COMMITTER_DATE="@$((Y0 + 60))" GIT_AUTHOR_DATE="@$((Y0 + 60))" git -c user.name=t -c user.email=t@t commit -q --allow-empty -m "$m"; done )
+    GIT_COMMITTER_DATE="@$((Y0 + 60)) +0800" GIT_AUTHOR_DATE="@$((Y0 + 60)) +0800" git -c user.name=t -c user.email=t@t commit -q --allow-empty -m "$m"; done )
 printf '早報第一行   \n\n第二行\t\n\n\n' > "$T/files/rep.txt"; printf '  \n\t\n' > "$T/files/blank.txt"; head -c 16001 /dev/zero | tr '\0' x > "$T/files/big.txt"
 printf 'a\0b\n' > "$T/files/nul.txt"; printf '行尾全形空白\343\200\200\n' > "$T/files/wide.txt"
 LONG=$(printf '很長的一段話，%.0s' $(seq 1 40)); LONG2=$(printf '很長的一段話，%.0s' $(seq 1 90))
