@@ -1720,60 +1720,23 @@ kit：這些現在是 kit 的或公司的，不再擋：
   removed deny Read
 .0
 
-@@gold cx.6 2635
-yaml: W/conf/machine.yaml:3: list must end with ]
-yaml: W/conf/machine.yaml:3: list must end with ]
-yaml: W/conf/machine.yaml:3: list must end with ]
-yaml: W/conf/machine.yaml:3: list must end with ]
-yaml: W/conf/machine.yaml:3: list must end with ]
-yaml: W/conf/machine.yaml:3: list must end with ]
-yaml: W/conf/machine.yaml:3: list must end with ]
-yaml: W/conf/machine.yaml:3: list must end with ]
-yaml: W/conf/machine.yaml:3: list must end with ]
+@@gold cx.6 785
 kit: mcp x not found in any source
-yaml: W/conf/machine.yaml:3: list must end with ]
-yaml: W/conf/machine.yaml:3: list must end with ]
 yaml: W/conf/store/mcp/bad.yaml:1: list must end with ]
 yaml: W/conf/store/mcp/bad.yaml:1: list must end with ]
 yaml: W/conf/store/mcp/bad.yaml:1: list must end with ]
 yaml: W/conf/store/mcp/bad.yaml:1: list must end with ]
 kit: W/conf/store/mcp/bad.yaml has no command
-yaml: W/conf/machine.yaml:3: list must end with ]
 kit: mcp gold not found in any source
   removed mcp own ← W/home/.claude.json
-yaml: W/conf/machine.yaml:3: list must end with ]
-yaml: W/conf/machine.yaml:3: list must end with ]
-yaml: W/conf/machine.yaml:3: list must end with ]
-yaml: W/conf/machine.yaml:3: list must end with ]
-yaml: W/conf/machine.yaml:3: list must end with ]
 yaml: @T@/cx/src/mcp/bad.yaml:1: list must end with ]
-yaml: W/conf/machine.yaml:3: list must end with ]
-yaml: W/conf/machine.yaml:3: list must end with ]
-yaml: W/conf/machine.yaml:3: list must end with ]
-yaml: W/conf/machine.yaml:3: list must end with ]
-yaml: W/conf/machine.yaml:3: list must end with ]
-yaml: W/conf/machine.yaml:3: list must end with ]
-yaml: W/conf/machine.yaml:3: list must end with ]
 kit: mcp x not found in any source
-yaml: W/conf/machine.yaml:3: list must end with ]
-yaml: W/conf/machine.yaml:3: list must end with ]
-yaml: W/conf/machine.yaml:3: list must end with ]
 yaml: W/conf/store/mcp/bad.yaml:1: list must end with ]
 yaml: W/conf/store/mcp/bad.yaml:1: list must end with ]
 yaml: W/conf/store/mcp/bad.yaml:1: list must end with ]
 yaml: W/conf/store/mcp/bad.yaml:1: list must end with ]
 kit: W/conf/store/mcp/bad.yaml has no command
-yaml: W/conf/machine.yaml:3: list must end with ]
 kit: mcp gold not found in any source
-yaml: W/conf/machine.yaml:3: list must end with ]
-yaml: W/conf/machine.yaml:3: list must end with ]
-yaml: W/conf/machine.yaml:3: list must end with ]
-yaml: W/conf/machine.yaml:3: list must end with ]
-yaml: W/conf/machine.yaml:3: list must end with ]
-yaml: W/conf/machine.yaml:3: list must end with ]
-yaml: W/conf/machine.yaml:3: list must end with ]
-yaml: W/conf/machine.yaml:3: list must end with ]
-yaml: W/conf/machine.yaml:3: list must end with ]
 .0
 
 @@gold cxf.1 3053
@@ -2335,7 +2298,7 @@ W/conf/notes
   skill s1 → W/d1/.claude/skills
   mcp a → W/d1/.mcp.json
 kit: MCP a 要用環境變數 DR_TOKEN_UNSET，這台電腦還沒設定：設定好再重開 agent（只提醒這一次）
-  mcp a → claude（kit 的外掛 kit-mcp-27ea2e9e：開著的 Claude 打 /reload-plugins 就生效）
+  mcp a → claude（kit 的外掛 kit-mcp-ea94a018：開著的 Claude 打 /reload-plugins 就生效）
   W/d1：Claude 信任這個資料夾了（kit 放的 MCP 開 Claude 就用，不會再問）
   plugin p1 → W/conf/plugins
   plugin p1 → claude（只有 W/d1）
@@ -2381,7 +2344,7 @@ kit: skill g*zz not found in any source
   skill s1 → W/d1/.claude/skills
   mcp a → W/d1/.mcp.json
 kit: MCP a 要用環境變數 DR_TOKEN_UNSET，這台電腦還沒設定：設定好再重開 agent（只提醒這一次）
-  mcp a → claude（kit 的外掛 kit-mcp-27ea2e9e：開著的 Claude 打 /reload-plugins 就生效）
+  mcp a → claude（kit 的外掛 kit-mcp-ea94a018：開著的 Claude 打 /reload-plugins 就生效）
   W/d1：Claude 信任這個資料夾了（kit 放的 MCP 開 Claude 就用，不會再問）
   plugin p1 → W/conf/plugins
   plugin p1 → claude（只有 W/d1）
@@ -3870,41 +3833,8 @@ kit: omp 的 config.yml 已經有自己的 compaction.thresholdPercent（50）�
 @@gold hx.4 3
 .0
 
-@@gold hx.5 1657
-yaml: W/conf/machine.yaml:3: list must end with ]
-yaml: W/conf/machine.yaml:3: list must end with ]
-yaml: @T@/hx/src/kit.yaml:4: list must end with ]
-yaml: W/conf/machine.yaml:3: list must end with ]
-yaml: W/conf/machine.yaml:3: list must end with ]
-yaml: @T@/hx/src/kit.yaml:4: list must end with ]
-yaml: @T@/hx/src/kit.yaml:4: list must end with ]
-yaml: @T@/hx/src/kit.yaml:4: list must end with ]
-yaml: @T@/hx/src/kit.yaml:4: list must end with ]
-yaml: W/conf/machine.yaml:3: list must end with ]
-yaml: W/conf/machine.yaml:3: list must end with ]
-yaml: W/conf/machine.yaml:3: list must end with ]
-yaml: @T@/hx/src/kit.yaml:4: list must end with ]
-yaml: W/conf/machine.yaml:3: list must end with ]
-yaml: @T@/hx/src/kit.yaml:4: list must end with ]
-yaml: W/conf/machine.yaml:3: list must end with ]
-yaml: @T@/hx/src/kit.yaml:4: list must end with ]
+@@gold hx.5 62
 yaml: W/home/.omp/agent/config.yml:1: list must end with ]
-yaml: W/conf/machine.yaml:3: list must end with ]
-yaml: @T@/hx/src/kit.yaml:4: list must end with ]
-  removed deny mcp__a__x
-  removed deny Read
-yaml: W/conf/machine.yaml:3: list must end with ]
-yaml: @T@/hx/src/kit.yaml:4: list must end with ]
-yaml: @T@/hx/src/kit.yaml:4: list must end with ]
-yaml: @T@/hx/src/kit.yaml:4: list must end with ]
-yaml: @T@/hx/src/kit.yaml:4: list must end with ]
-yaml: W/conf/machine.yaml:3: list must end with ]
-yaml: W/conf/machine.yaml:3: list must end with ]
-yaml: W/conf/machine.yaml:3: list must end with ]
-yaml: W/conf/machine.yaml:3: list must end with ]
-yaml: W/conf/machine.yaml:3: list must end with ]
-yaml: W/conf/machine.yaml:3: list must end with ]
-yaml: @T@/hx/src/kit.yaml:4: list must end with ]
 .0
 
 @@gold hx.6 101
@@ -4433,7 +4363,7 @@ told	compact-omp	1
 claude_mcp	account	config
 hook.omp	kit.js	1
 
-@@gold hxf.5 7008
+@@gold hxf.5 7070
 == home/.codex/hooks.json
 {
   "hooks": {
@@ -4488,7 +4418,7 @@ const SYNC = "'@KIT@/unix/kit' sync --hook";
 const HANDOFF = "'@KIT@/unix/kit' handoff-hook";
 const SEND = "'@KIT@/unix/kit' task sendcheck --deny";
 const ONLY = [];
-const DENY = [];
+const DENY = ["mcp__a__x", "Read"];
 
 // Claude's built-in tools -> omp's tools that do the same
 const OMP = {
@@ -4562,13 +4492,16 @@ compaction: [x
 == home/omp.log
 omp config set compaction.thresholdPercent 70
 == conf/ctx/required-deny.txt
-
+mcp__a__x
+Read
 == conf/state.tsv
 made	W/home/.codex/hooks.json	1
 hook.codex	SessionStart	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit' sync --hook","timeout":10}]}
 hook.codex	UserPromptSubmit	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit' handoff-hook","timeout":5}]}
 hook.codex	PreToolUse	{"matcher":"Bash|apply_patch","hooks":[{"type":"command","command":"'@KIT@/unix/kit' codex-guard","timeout":10}]}
 statusline	claude	{"type":"command","command":"'@KIT@/unix/kit' statusline","padding":0}
+deny	mcp__a__x	1
+deny	Read	1
 hook	SessionStart	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit' sync --hook","timeout":10}]}
 hook	UserPromptSubmit	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit' handoff-hook","timeout":5}]}
 hook	Stop	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit' task stopcheck --hook","timeout":10}]}
@@ -4580,7 +4513,7 @@ told	compact-omp	1
 claude_mcp	account	config
 hook.omp	kit.js	1
 
-@@gold hxf.6 5958
+@@gold hxf.6 6020
 == home/.codex/hooks.json
 {"hooks": [1,
 == home/.omp/agent/hooks/pre/kit.js
@@ -4598,7 +4531,7 @@ const SYNC = "'@KIT@/unix/kit' sync --hook";
 const HANDOFF = "'@KIT@/unix/kit' handoff-hook";
 const SEND = "'@KIT@/unix/kit' task sendcheck --deny";
 const ONLY = [];
-const DENY = [];
+const DENY = ["mcp__a__x", "Read"];
 
 // Claude's built-in tools -> omp's tools that do the same
 const OMP = {
@@ -4671,10 +4604,13 @@ export default function kit(pi) {
 == home/omp.log
 omp config set compaction.thresholdPercent 70
 == conf/ctx/required-deny.txt
-
+mcp__a__x
+Read
 == conf/state.tsv
 made	W/home/.codex/hooks.json	1
 statusline	claude	{"type":"command","command":"'@KIT@/unix/kit' statusline","padding":0}
+deny	mcp__a__x	1
+deny	Read	1
 hook	SessionStart	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit' sync --hook","timeout":10}]}
 hook	UserPromptSubmit	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit' handoff-hook","timeout":5}]}
 hook	Stop	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit' task stopcheck --hook","timeout":10}]}
@@ -10574,29 +10510,11 @@ kit: plugin ghost2 not found in any source
 kit: plugin gold not found in any source
 .0
 
-@@gold px.5 1019
-yaml: W/conf/machine.yaml:3: list must end with ]
-yaml: W/conf/machine.yaml:3: list must end with ]
-yaml: W/conf/machine.yaml:3: list must end with ]
-yaml: W/conf/machine.yaml:3: list must end with ]
-yaml: W/conf/machine.yaml:3: list must end with ]
-yaml: W/conf/machine.yaml:3: list must end with ]
-yaml: W/conf/machine.yaml:3: list must end with ]
-yaml: W/conf/machine.yaml:3: list must end with ]
-yaml: W/conf/machine.yaml:3: list must end with ]
+@@gold px.5 119
   plugin p1 → W/conf/plugins
-yaml: W/conf/machine.yaml:3: list must end with ]
 kit: plugin ghost not found in any source
   plugin p1 → claude
   plugin p1 → omp
-yaml: W/conf/machine.yaml:3: list must end with ]
-yaml: W/conf/machine.yaml:3: list must end with ]
-yaml: W/conf/machine.yaml:3: list must end with ]
-yaml: W/conf/machine.yaml:3: list must end with ]
-yaml: W/conf/machine.yaml:3: list must end with ]
-yaml: W/conf/machine.yaml:3: list must end with ]
-yaml: W/conf/machine.yaml:3: list must end with ]
-yaml: W/conf/machine.yaml:3: list must end with ]
 .0
 
 @@gold px.6 143
@@ -10988,27 +10906,8 @@ kit: Claude Code 2.1.9 比 2.1.330 舊：kit 的 MCP 照舊寫在 W/home/.claude
 yaml: @T@/qx/src/mcp/b.yaml:1: list must end with ]
 .0
 
-@@gold qx.6 1005
-yaml: W/conf/machine.yaml:3: list must end with ]
-yaml: W/conf/machine.yaml:3: list must end with ]
-yaml: W/conf/machine.yaml:3: list must end with ]
-yaml: W/conf/machine.yaml:3: list must end with ]
-yaml: W/conf/machine.yaml:3: list must end with ]
-yaml: W/conf/machine.yaml:3: list must end with ]
-yaml: W/conf/machine.yaml:3: list must end with ]
-yaml: W/conf/machine.yaml:3: list must end with ]
+@@gold qx.6 55
 yaml: @T@/qx/src/mcp/b.yaml:1: list must end with ]
-yaml: W/conf/machine.yaml:3: list must end with ]
-yaml: W/conf/machine.yaml:3: list must end with ]
-yaml: W/conf/machine.yaml:3: list must end with ]
-yaml: W/conf/machine.yaml:3: list must end with ]
-yaml: W/conf/machine.yaml:3: list must end with ]
-yaml: W/conf/machine.yaml:3: list must end with ]
-yaml: W/conf/machine.yaml:3: list must end with ]
-yaml: W/conf/machine.yaml:3: list must end with ]
-yaml: W/conf/machine.yaml:3: list must end with ]
-yaml: W/conf/machine.yaml:3: list must end with ]
-yaml: W/conf/machine.yaml:3: list must end with ]
 .0
 
 @@gold qxf.1 1456
@@ -11164,7 +11063,7 @@ claude_mcp	account	plugin
 == conf/plugins/kit-mcp/.mcp.json
 {"mcpServers":{"a":{"command":"node","args":["a.js"],"env":{"T":"${QX_TOKEN_UNSET}"}},"pk":{"command":"node","args":["W/conf/mcp-deps/pk/node_modules/@x/pk/cli.js"]}}}
 == conf/plugins/kit-mcp/.claude-plugin/plugin.json
-{"name":"kit-mcp","version":"1760769002","description":"kit: MCP servers for Claude"}
+{"name":"kit-mcp","version":"1727769268","description":"kit: MCP servers for Claude"}
 == conf/plugins/.claude-plugin/marketplace.json
 {"name":"kit","owner":{"name":"kit"},"plugins":[{"name":"kit-mcp","source":"./kit-mcp"}]}
 == home/tools.log
@@ -11208,7 +11107,7 @@ claude_mcp	account	plugin
 == conf/plugins/kit-mcp/.mcp.json
 {"mcpServers":{"a":{"command":"node","args":["a.js"],"env":{"T":"${QX_TOKEN_UNSET}"}},"pk":{"command":"node","args":["W/conf/mcp-deps/pk/node_modules/@x/pk/cli.js"]}}}
 == conf/plugins/kit-mcp/.claude-plugin/plugin.json
-{"name":"kit-mcp","version":"1760769002","description":"kit: MCP servers for Claude"}
+{"name":"kit-mcp","version":"1727769268","description":"kit: MCP servers for Claude"}
 == conf/plugins/.claude-plugin/marketplace.json
 {"name":"kit","owner":{"name":"kit"},"plugins":[{"name":"kit-mcp","source":"./kit-mcp"}]}
 == home/tools.log
@@ -11662,30 +11561,9 @@ kit: rule ghost not found in any source
 @@gold ru.4 3
 .0
 
-@@gold ru.5 1190
-yaml: W/my conf/machine.yaml:3: list must end with ]
-yaml: W/my conf/machine.yaml:3: list must end with ]
-yaml: W/my conf/machine.yaml:3: list must end with ]
-yaml: W/my conf/machine.yaml:3: list must end with ]
-yaml: W/my conf/machine.yaml:3: list must end with ]
-yaml: W/my conf/machine.yaml:3: list must end with ]
-yaml: W/my conf/machine.yaml:3: list must end with ]
-yaml: W/my conf/machine.yaml:3: list must end with ]
-yaml: W/my conf/machine.yaml:3: list must end with ]
-yaml: W/my conf/machine.yaml:3: list must end with ]
+@@gold ru.5 77
   skill py → W/home/.claude/skills
   skill py → W/home/.agents/skills
-yaml: W/my conf/machine.yaml:3: list must end with ]
-yaml: W/my conf/machine.yaml:3: list must end with ]
-yaml: W/my conf/machine.yaml:3: list must end with ]
-yaml: W/my conf/machine.yaml:3: list must end with ]
-yaml: W/my conf/machine.yaml:3: list must end with ]
-yaml: W/my conf/machine.yaml:3: list must end with ]
-yaml: W/my conf/machine.yaml:3: list must end with ]
-yaml: W/my conf/machine.yaml:3: list must end with ]
-yaml: W/my conf/machine.yaml:3: list must end with ]
-yaml: W/my conf/machine.yaml:3: list must end with ]
-yaml: W/my conf/machine.yaml:3: list must end with ]
 .0
 
 @@gold ru.6 735
@@ -12942,33 +12820,11 @@ kit：這些不是 kit 放的、也不是公司的，已經讓工具不載入（
 要用的話收進 kit：有原本網址的用  kit collect <網址>，沒有的用  kit new skill <名字> --from <資料夾>，再  kit add。被擋下的都列在  kit list --json  的 blocked。
 .0
 
-@@gold sm.7 1270
-yaml: W/conf/machine.yaml:3: list must end with ]
-yaml: W/conf/machine.yaml:3: list must end with ]
-yaml: W/conf/machine.yaml:3: list must end with ]
-yaml: W/conf/machine.yaml:3: list must end with ]
-yaml: W/conf/machine.yaml:3: list must end with ]
-yaml: W/conf/machine.yaml:3: list must end with ]
-yaml: W/conf/machine.yaml:3: list must end with ]
-yaml: W/conf/machine.yaml:3: list must end with ]
+@@gold sm.7 170
 kit: mcp ghost not found in any source
   removed mcp pk ← W/home/.claude.json
-yaml: W/conf/machine.yaml:3: list must end with ]
-yaml: W/conf/machine.yaml:3: list must end with ]
-yaml: W/conf/machine.yaml:3: list must end with ]
-yaml: W/conf/machine.yaml:3: list must end with ]
 kit: mcp ghost not found in any source
   removed mcp pk ← W/home/.omp/agent/mcp.json
-yaml: W/conf/machine.yaml:3: list must end with ]
-yaml: W/conf/machine.yaml:3: list must end with ]
-yaml: W/conf/machine.yaml:3: list must end with ]
-yaml: W/conf/machine.yaml:3: list must end with ]
-yaml: W/conf/machine.yaml:3: list must end with ]
-yaml: W/conf/machine.yaml:3: list must end with ]
-yaml: W/conf/machine.yaml:3: list must end with ]
-yaml: W/conf/machine.yaml:3: list must end with ]
-yaml: W/conf/machine.yaml:3: list must end with ]
-yaml: W/conf/machine.yaml:3: list must end with ]
 .0
 
 @@gold sm.8 783
@@ -13944,50 +13800,11 @@ kit：repo4 的 commit 要對到任務卡（commit-msg 鉤子：W/home/projects/
 kit：新： rule:a b rule:g*  （要用就 kit add <種類> <名字>）
 .0
 
-@@gold tx.5 1508
-yaml: W/conf/machine.yaml:3: list must end with ]
-yaml: W/conf/machine.yaml:3: list must end with ]
-yaml: @T@/tx/src/kit.yaml:2: list must end with ]
-yaml: W/conf/machine.yaml:3: list must end with ]
-yaml: W/conf/machine.yaml:3: list must end with ]
-yaml: @T@/tx/src/kit.yaml:2: list must end with ]
-yaml: @T@/tx/src/kit.yaml:2: list must end with ]
-yaml: @T@/tx/src/kit.yaml:2: list must end with ]
-yaml: @T@/tx/src/kit.yaml:2: list must end with ]
-yaml: W/conf/machine.yaml:3: list must end with ]
-yaml: W/conf/machine.yaml:3: list must end with ]
-yaml: W/conf/machine.yaml:3: list must end with ]
-yaml: @T@/tx/src/kit.yaml:2: list must end with ]
-yaml: W/conf/machine.yaml:3: list must end with ]
-yaml: @T@/tx/src/kit.yaml:2: list must end with ]
-yaml: W/conf/machine.yaml:3: list must end with ]
-yaml: @T@/tx/src/kit.yaml:2: list must end with ]
-yaml: @T@/tx/src/kit.yaml:2: list must end with ]
-yaml: @T@/tx/src/kit.yaml:2: list must end with ]
-yaml: @T@/tx/src/kit.yaml:2: list must end with ]
-yaml: W/conf/machine.yaml:3: list must end with ]
-yaml: W/conf/machine.yaml:3: list must end with ]
-yaml: W/conf/machine.yaml:3: list must end with ]
+@@gold tx.5 158
 kit: W/home/code/repo3：commit-msg 鉤子在 git 裡（W/home/code/repo3/hk/commit-msg），kit 不動它：在裡面加一行 kit task check-commit "$1"
-yaml: W/conf/machine.yaml:3: list must end with ]
-yaml: W/conf/machine.yaml:3: list must end with ]
-yaml: W/conf/machine.yaml:3: list must end with ]
-yaml: @T@/tx/src/kit.yaml:2: list must end with ]
 .0
 
-@@gold tx.6 603
-yaml: @T@/tx/src/kit.yaml:2: list must end with ]
-yaml: @T@/tx/src/kit.yaml:2: list must end with ]
-yaml: @T@/tx/src/kit.yaml:2: list must end with ]
-yaml: @T@/tx/src/kit.yaml:2: list must end with ]
-yaml: @T@/tx/src/kit.yaml:2: list must end with ]
-yaml: @T@/tx/src/kit.yaml:2: list must end with ]
-yaml: @T@/tx/src/kit.yaml:2: list must end with ]
-yaml: @T@/tx/src/kit.yaml:2: list must end with ]
-yaml: @T@/tx/src/kit.yaml:2: list must end with ]
-yaml: @T@/tx/src/kit.yaml:2: list must end with ]
-yaml: @T@/tx/src/kit.yaml:2: list must end with ]
-yaml: @T@/tx/src/kit.yaml:2: list must end with ]
+@@gold tx.6 3
 .0
 
 @@gold txf.1 1440

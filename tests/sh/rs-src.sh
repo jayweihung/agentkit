@@ -174,5 +174,26 @@ rm -rf "$P"; mkdir -p "$P/h"; x=$(cd "$P" && HOME=$P/h "$RS" sync-fetch 2>&1; ec
 check "kit-rs sync-fetch not set up: need_init's words, exit 5 (unix/kit: 1)" '[ "$x" = "$(printf "kit: 還沒設定：先打  kit init <網址或資料夾>\n.5")" ]'
 check "kit sync --dry-run and --expect: kit-rs's list and hash (a skill you changed, one held, one not wanted any more, a folder of its own, names split and globbed, machine.yaml with an error), never bash's" 'grep -q "你改過：跳過" "$R/modified-rs" && grep -q "固定在這一版" "$R/held-rs" && grep -q "不再要了，但你改過" "$R/gone-rs" && grep -q "^== rc 0" "$R/expect-rs" && grep -q "plan-changed" "$R/expect-bad-json-rs" && grep -q "proj/.claude/skills/sa" "$R/regdir2-rs" && grep -q "/x：來源裡找不到" "$R/oddnames-rs" && [ "$(grep -c "^sync-plan" "$FALL")" = 0 ]'
 check "kit sync's sources: a forged list and another key refused by kit-rs too (the source stays)" 'grep -q "簽章不對" "$R/forged-rs" && grep -q "簽章不對" "$R/badkey-rs"'
+# ---------- a source's kit.yaml (or machine.yaml) written wrong or not readable: kit sync stops, the team's deny and required items stay (#369) ----------
+rm -rf "$P"; mkdir -p "$P"; unset APPR SIGNERS SWAP_FROM SWAP_TO; base
+good="name: A\nrequired:\n  skills: [sa]\n  tools:\n    deny: [mcp__evil__x]\n"
+yk() { printf '%b' "$1" > "$P/w/A/kit.yaml"; git -C "$P/w/A" commit -qam yk; git -C "$P/w/A" push -q origin main 2>/dev/null; }
+snap() { ( cd "$H" && cat .claude/settings.json .claude/skills/sa/SKILL.md .claude/CLAUDE.md .config/agentkit/state.tsv .config/agentkit/machine.yaml 2>&1 ); }
+s1() { x=$(cd "$P" && ks "$RS" "$@" 2>&1; echo ".$?"); }
+yk "$good"; s1; snap > "$T/dn.0"
+ok0=$(grep -c mcp__evil__x "$H/.claude/settings.json")
+yk "name: A\nallowed_hosts [x]\nrequired:\n  skills: [sa]\n  tools:\n    deny: [mcp__evil__x]\n"
+s1; a=$x; snap > "$T/dn.1"; s1 --json; b=$x; s1 --dry-run; c=$x; snap > "$T/dn.2"
+check "kit sync: a source's kit.yaml written wrong: stops (1), says which file; the team's deny, its skill and kit's state as they were" '[ "$ok0" -ge 1 ] && case $a in *"有一份 yaml 寫壞了，先修好再試：yaml: $H/agentkit/A/kit.yaml:2: "*"已經裝好的都留著"*.1) ;; *) echo "  $a"; false;; esac && cmp "$T/dn.0" "$T/dn.1" && case $b in *"\"code\": \"bad_yaml\""*.1) ;; *) echo "  $b"; false;; esac && case $c in *.1) ;; *) false;; esac && cmp "$T/dn.0" "$T/dn.2"'
+yk "name: A\nrequired:\n  skills: [sa]\n  tools:\n    deny: [mcp__evil__x, mcp__evil__y]\n"; s1
+check "kit sync: the source's fix comes with the next kit sync by itself" 'case $x in *.0) ;; *) echo "  $x"; false;; esac && grep -q mcp__evil__y "$H/.claude/settings.json"'
+snap > "$T/dn.0"; if [ "$(id -u)" != 0 ]; then
+chmod 000 "$H/agentkit/A/kit.yaml"; s1; a=$x; chmod 644 "$H/agentkit/A/kit.yaml"; snap > "$T/dn.1"
+check "kit sync: a source's kit.yaml it cannot read: the same" 'case $a in *"kit.yaml：讀不到"*.1) ;; *) echo "  $a"; false;; esac && cmp "$T/dn.0" "$T/dn.1"'; fi
+cp "$C/machine.yaml" "$T/dn.m"; printf 'added: [x\n' >> "$C/machine.yaml"; cp "$C/machine.yaml" "$T/dn.bad"; s1; a=$x; cmp -s "$C/machine.yaml" "$T/dn.bad"; k=$?; cp "$T/dn.m" "$C/machine.yaml"; snap > "$T/dn.1"
+check "kit sync: machine.yaml written wrong: the same, the file not written again" '[ $k = 0 ] && case $a in *"machine.yaml:"*.1) ;; *) echo "  $a"; false;; esac && cmp "$T/dn.0" "$T/dn.1"'
+# (an include from a kit.yaml read in part: not followed)
+up Z "name: Z\n"; yk "name: A\ninclude: [file://$P/up/Z.git]\nbroken\n"; s1
+check "kit sync: a kit.yaml written wrong: the source it includes is not fetched" 'case $x in *.1) ;; *) false;; esac && [ ! -e "$H/agentkit/Z" ] && cmp -s "$C/machine.yaml" "$T/dn.m"'
 [ -z "${KIT_RS_LOG:-}" ] || cat "$FALL" >> "$KIT_RS_LOG"
 finish

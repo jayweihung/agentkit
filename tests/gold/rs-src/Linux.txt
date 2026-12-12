@@ -584,24 +584,16 @@ removed: []    # kit rm; sync will not add these back
 approvals:
 == state
 
-@@gold case.27 345
-== rc 0
+@@gold case.27 253
+== rc 1
 == machine.yaml
 # written by kit - use kit add / kit rm instead of editing
 sources:            # earlier sources win when names repeat
   - file://@T@/sc/up/A.git
-  - @T@/sc/localC
-  - file://@T@/sc/up/D.git
-  - file://@T@/sc/up/E.git
 added: []
 removed: []    # kit rm; sync will not add these back
+added: [x
 == state
-== A
-@C1@
-== D
-@C2@
-== E
-@C3@
 
 @@gold case.28 593
 == rc 1
@@ -998,7 +990,7 @@ added: ["skill:sa x", "skill:s*"]
 @C3@
 
 @@gold case.45 355
-== rc 0
+== rc 1
 == machine.yaml
 # written by kit - use kit add / kit rm instead of editing
 sources:            # earlier sources win when names repeat

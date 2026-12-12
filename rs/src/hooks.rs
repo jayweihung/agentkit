@@ -1910,7 +1910,7 @@ fn codex_guard_says(tool: &[u8], cmd: &[u8], only: &[u8], deny: &[u8]) -> B {
 }
 
 /// FILE's bytes: Ok(None) not there, Err: there (or not known) but not read
-fn there(f: &Path) -> Result<Option<B>, ()> {
+pub(crate) fn there(f: &Path) -> Result<Option<B>, ()> {
     match std::fs::metadata(f) {
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(None),
         Err(_) => Err(()),

@@ -461,6 +461,7 @@ impl Src {
     /// add_includes: the sources a source includes that machine.yaml does not list yet (chains too, 5 deep)
     fn add_includes(&mut self) {
         for _ in 0..5 {
+            self.readable();
             let mut more: Vec<B> = Vec::new();
             for s in self.includes() {
                 let sd = self.src_dirs();
@@ -482,6 +483,13 @@ impl Src {
                     self.say(&cat(&["kit：加了來源 ".as_bytes(), s, "（某個來源的 kit.yaml 引用它）".as_bytes()]));
                 }
             }
+        }
+        self.readable();
+    }
+    /// a yaml of the sources kit cannot read: kit stops here, before anything of it is used
+    fn readable(&self) {
+        if let Some(m) = self.ck().sources_bad() {
+            let _ = self.die("bad_yaml", &m);
         }
     }
 }
@@ -556,11 +564,11 @@ pub fn fetch_main() -> i32 {
         let _ = s.die("not_init", "還沒設定：先打  kit init <網址或資料夾>".as_bytes()); // (need_init's)
         return 5;
     }
-    // machine.yaml with an error: its errors said where it is read (yaml.awk's file:line), the rest done as bash does
+    // machine.yaml not read whole: stopped before the fetch (a source's kit.yaml after it: the fetch may bring the fix); its
+    // approvals line written wrong: fetch's own words
     let mut c = s.ck();
-    let m = s.machine.clone();
-    if c.yget(&m, b"sources").iter().any(|x| x.is_empty()) {
-        s.warn(&cat(&[&s.machine, " 的 sources 有一行是空的：跳過那一行".as_bytes()]));
+    if !crate::sync_files::approvals_broken(&s.machine, &s.approvals) && (c.src_dirs_pub().is_err() || !c.err.is_empty()) {
+        let _ = s.die("bad_yaml", &c.bad());
     }
     for x in s.m(b"sources") {
         if !x.is_empty() {

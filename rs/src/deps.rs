@@ -847,7 +847,12 @@ pub fn main(a: &[B]) -> i32 {
         // kit sync's part after it, with this lock: a skill's: the account's instructions (the python line); an MCP's: the
         // folders and the account
         let parts = crate::addrm::Parts { json: false, vars: Vec::new(), failed: Default::default() };
+        let bad = if c == 4 || c == 6 { crate::check::Ck::from_env().sources_bad() } else { None };
         let r = match c {
+            _ if bad.is_some() => {
+                warn(&bad.unwrap_or_default());
+                Err(1)
+            }
             4 => parts.run(&[b"sync-want"], &[], None, true).and_then(|w| parts.run(&[b"sync-rules"], &[], Some(w.strip_suffix(b"\n").unwrap_or(&w)), false)).map(|_| ()),
             6 => crate::sync_run::apply_dirs(&parts, &d.conf).and_then(|_| parts.apply_claude()),
             _ => Err(c),

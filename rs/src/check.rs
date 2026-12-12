@@ -415,12 +415,16 @@ impl Ck {
     fn warn(&mut self, m: &[u8]) {
         self.err.extend_from_slice(&cat(&[b"kit: ", m, b"\n"]));
     }
-    /// yget FILE KEY (its yaml error said, each time, as bash's)
+    /// yget FILE KEY (its yaml error said, each time, as bash's; a file that is there but cannot be read: an error too)
     pub(crate) fn yget(&mut self, f: &[u8], key: &[u8]) -> Vec<B> {
-        let Ok(data) = std::fs::read(bp(f)) else { return Vec::new() };
-        if !is_file(f) {
-            return Vec::new();
-        }
+        let data = match crate::hooks::there(&bp(f)) {
+            Ok(Some(d)) => d,
+            Ok(None) => return Vec::new(),
+            Err(()) => {
+                self.err.extend_from_slice(&cat(&[b"yaml: ", f, "：讀不到（權限？）\n".as_bytes()]));
+                return Vec::new();
+            }
+        };
         let (lines, e) = yaml(f, &data, false);
         if let Some(e) = e {
             self.err.extend_from_slice(&e);
@@ -460,6 +464,16 @@ impl Ck {
             Some(e) => cat(&["有一份 yaml 寫壞了，先修好再試：".as_bytes(), e]),
             None => "machine.yaml 的 sources 有空的一行，先修好再試".as_bytes().to_vec(),
         }
+    }
+    /// machine.yaml and each source's kit.yaml read whole; else why not: what the team asks for (deny rules, required items)
+    /// is not known then, and kit sync would take away what it cannot see
+    pub(crate) fn sources_bad(&mut self) -> Option<B> {
+        self.err.clear();
+        let d = self.src_dirs();
+        for x in d.iter().flatten() {
+            self.yget(&crate::sh::join(x, b"kit.yaml"), b"name");
+        }
+        (d.is_err() || !self.err.is_empty()).then(|| cat(&[&self.bad(), "（這次沒有套用，已經裝好的都留著）".as_bytes()]))
     }
     /// src_dirs, for the others (its yaml errors in err)
     pub fn src_dirs_pub(&mut self) -> R<Vec<B>> {
