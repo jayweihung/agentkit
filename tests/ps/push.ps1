@@ -4,7 +4,7 @@ try {
 Kit init $TEAM
 W "$H/.config/agentkit/private-words.txt" "# mine`nTopSecretName`n"
 # ---------- push (local bare repo as origin, fake Gitea on localhost) ----------
-$Py = @('python3', 'python') | Where-Object { Get-Command $_ -ErrorAction SilentlyContinue } | Select-Object -First 1
+$Py = RealPy
 if (-not $Py) { [Console]::WriteLine('skip: push tests need python for the fake Gitea') } else {
 $P = Join-Path $T 'push'; $W = Join-Path $P 'work'; $ORIGIN = Join-Path $P 'remote/acme/team.git'; $DAY = Get-Date -Format yyyyMMdd
 [void](New-Item -ItemType Directory -Force -Path (Join-Path $P 'remote/acme'))

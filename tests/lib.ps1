@@ -20,6 +20,8 @@ $script:pass = 0; $script:fail = 0
 
 function W([string]$path, [string]$text) { [void](New-Item -ItemType Directory -Force -Path (Split-Path -Parent $path)); [IO.File]::WriteAllText($path, $text, $U8) }
 function ReadT([string]$path) { [IO.File]::ReadAllText($path, $U8) }
+# a python that runs (Windows' python3.exe in WindowsApps is the Store's stub: it only says "Python was not found", 9009)
+function RealPy { @('python3', 'python') | Where-Object { (Get-Command $_ -CommandType Application -ErrorAction SilentlyContinue) -and "$(try { & $_ -c 'print(1)' 2>$null } catch { })".Trim() -eq '1' } | Select-Object -First 1 }
 function Check([string]$name, [scriptblock]$test) {
     $ok = $false; try { $ok = [bool](& $test) } catch { $ok = $false }
     if ($ok) { $script:pass++ } else { $script:fail++; [Console]::WriteLine("FAIL: $name")

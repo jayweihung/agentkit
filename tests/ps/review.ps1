@@ -1,7 +1,7 @@
 ﻿. (Join-Path $PSScriptRoot "../lib.ps1")
 try {
 # what this section needs that the old one-file run.ps1 had done before it
-$Py = @('python3', 'python') | Where-Object { Get-Command $_ -ErrorAction SilentlyContinue } | Select-Object -First 1
+$Py = RealPy
 $DAY = Get-Date -Format yyyyMMdd
 # ---------- review fixes: the user's own MCP, state only after writing, CRLF / links / markers, URLs, push ----------
 function Imp([string]$p) { '@' + $p.Replace('\', '/').Replace(' ', '\ ') }
