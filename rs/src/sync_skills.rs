@@ -187,7 +187,7 @@ fn ok(c: &mut Command) -> bool {
 }
 /// backup_skill DST NAME : the copy moved to kit's backups; where
 fn backup(conf: &Path, dst: &Path, n: &[u8]) -> Option<PathBuf> {
-    let d = conf.join("backups/skills");
+    let d = conf.join("backups").join("skills"); // (Windows: backups\skills, as kit.ps1 says it)
     let t = crate::sh::date(&["+%Y%m%d-%H%M%S"]).unwrap_or_default();
     let t = t.trim_end();
     let base = cat(&[n, b"-", t.as_bytes()]);
@@ -219,7 +219,9 @@ pub(crate) fn link_deps(conf: &Path, n: &[u8], dst: &Path) {
     let fresh = is_dir(&s.join("node_modules"))
         && same(&dst.join("package.json"), &s.join(".kit-src/package.json"))
         && if dst.join("package-lock.json").is_file() { same(&dst.join("package-lock.json"), &s.join(".kit-src/package-lock.json")) } else { !s.join(".kit-src/package-lock.json").is_file() };
-    if dst.join("package.json").is_file() && fresh && free(&dst.join("node_modules")) {
+    if cfg!(windows) && dst.join("package.json").is_file() && fresh {
+        copy_deps(&dst.join("node_modules"), &s.join("node_modules"));
+    } else if dst.join("package.json").is_file() && fresh && free(&dst.join("node_modules")) {
         link(&s.join("node_modules"), &dst.join("node_modules"));
     }
     let s = conf.join("pydeps").join(bp(n));
@@ -229,6 +231,37 @@ pub(crate) fn link_deps(conf: &Path, n: &[u8], dst: &Path) {
     });
     if dst.join("requirements.txt").is_file() && py && same(&dst.join("requirements.txt"), &s.join(".kit-src/requirements.txt")) && free(&dst.join(".venv")) {
         link(&s.join("venv"), &dst.join(".venv"));
+    }
+}
+
+/// (Windows) kit.ps1's Link-One: L a copy of kit's packages TARGET with kit's mark (.kit-copy: TARGET and the hash of what
+/// they were installed for); one the skill brings itself (no mark) left alone, kit's copy of other packages put again
+fn copy_deps(l: &Path, target: &Path) {
+    let up = target.parent().unwrap_or(target).join(".kit-src");
+    let want = format!("{}\n{}", target.to_string_lossy(), String::from_utf8_lossy(&ps_dir_hash(&up).unwrap_or_default()));
+    let m = l.join(".kit-copy");
+    let norm = |x: &str| x.replace('\\', "/"); // (kit.ps1's install-deps writes the path its own way: \ or /)
+    match std::fs::symlink_metadata(l) {
+        Ok(md) if md.is_dir() && !md.file_type().is_symlink() && !reparse(&md) => {
+            if !m.is_file() {
+                return; // the skill brings its own
+            }
+            if std::fs::read(&m).is_ok_and(|x| norm(&String::from_utf8_lossy(&x)) == norm(&want)) {
+                return;
+            }
+            rm_rf(l);
+        }
+        Ok(_) => rm_rf(l),
+        Err(_) => {}
+    }
+    let mut t = l.as_os_str().to_owned();
+    t.push(".kit-tmp");
+    let t = PathBuf::from(t);
+    rm_rf(&t);
+    if !(crate::os::cp_r(target, &t) && std::fs::write(t.join(".kit-copy"), &want).is_ok() && std::fs::rename(&t, l).is_ok()) {
+        rm_rf(&t);
+        use std::io::Write;
+        let _ = std::io::stderr().lock().write_all(format!("kit: 沒辦法複製套件到 {}\n", l.to_string_lossy()).as_bytes());
     }
 }
 
