@@ -116,3 +116,4 @@ rs-sec : tests/gold/rs-sec/*
 rs-addrm : tests/gold/rs-addrm/*
 rs-upd : tests/gold/rs-upd/*
 rs-tool : tests/gold/rs-tool/*
+rs-col : tests/gold/rs-col/*

@@ -11,6 +11,9 @@
 # old taken away), plugins (--skip, the lock's skip, plugin.json edited), --dates, and what kit-rs leaves to bash
 # (collect-odd: a name awk takes for a number, two LICENSE files the locale orders, a lock's skip with .., a plugin.json
 # hooks json_edit refuses, a glob character in collect_sources). Never the network: file:// and insteadOf only.
+# Bash's side of each case is kept in tests/gold/rs-col/ (lib.sh's gold, #357), not run: KIT_GOLD=update makes it again
+# (unix/kit changed since: red); today's date as @DAY@, a file's cksum taken with this run's folder, the day and the user
+# taken out.
 RSD="$HERE/../rs"
 REV=$(cat "$HERE/../unix/.rev" 2>/dev/null || git -C "$HERE/.." rev-parse HEAD)
 if [ -n "${KIT_RS:-}" ] && [ -x "$KIT_RS" ]; then RS=$KIT_RS
@@ -20,6 +23,8 @@ elif command -v cargo >/dev/null 2>&1; then
     RS="$RSD/target/release/kit-rs"
 else echo "kit-rs: no cargo here: skipped"; finish; exit; fi
 unset KIT_RS KIT_RS_CHECK QUIET
+umask 022   # (the modes are in the gold)
+DAY=$(date +%Y-%m-%d); GSUB+=(DAY "$DAY"); ME=$(id -un)   # (ME: in maint's kit.yaml)
 
 export GIT_AUTHOR_DATE='1700000000 +0000' GIT_COMMITTER_DATE='1700000000 +0000' GIT_AUTHOR_NAME=t GIT_AUTHOR_EMAIL=t@t GIT_COMMITTER_NAME=t GIT_COMMITTER_EMAIL=t@t
 P="$T/col"; R="$T/colres"; FALL="$T/col.fall"; : > "$FALL"; mkdir -p "$R"
@@ -30,7 +35,7 @@ gi() { git -C "$1" init -q -b main 2>/dev/null || { git -C "$1" init -q && git -
 mkrepo() { gi "$U/$1"; git -C "$U/$1" add -A; git -C "$U/$1" commit -qm "$1"; }
 sk() { mkdir -p "$1"; printf -- '---\nname: %s\ndescription: %s\n---\nbody\n' "$2" "${3:-d}" > "$1/SKILL.md"; }
 MIT='MIT License\n\nPermission is hereby granted, free of charge, ...\n'
-kb() { ( cd "${2:-$S}" && HOME=$H AGENTKIT_CONFIG=$C TMPDIR=$P/tmp KIT_RS=off $1 >/dev/null 2>&1 ); }   # bash's kit, for a setup
+kb() { ( cd "${2:-$S}" && HOME=$H AGENTKIT_CONFIG=$C TMPDIR=$P/tmp KIT_RS=$RS $1 >/dev/null 2>&1 ); }   # kit (kit-rs's collect), for a setup
 
 base() { mkdir -p "$H" "$S" "$U" "$P/tmp"
     # foo: skills/foo (a script, a file that runs, a binary, a link, a dot folder, Python's caches, node_modules, an empty
@@ -61,7 +66,7 @@ base() { mkdir -p "$H" "$S" "$U" "$P/tmp"
 }
 nz() { sed -E 's#kit-(collect|dates)\.[A-Za-z0-9]+#kit-\1.X#g; s#(cache/collect/[0-9a-f]+)\.[0-9]+#\1.PID#g'; }   # (the temp folder's name, bash's $$)
 tree() { [ -d "$1" ] || return 0; ( cd "$1" && find . -print | LC_ALL=C sort | while IFS= read -r f; do
-    if [ -f "$f" ] && [ ! -L "$f" ]; then echo "$f $(ls -ld "$f" | cut -c1-10) $(cksum < "$f")"; else echo "$f $(ls -ld "$f" | cut -c1-10)"; fi; done ); }
+    if [ -f "$f" ] && [ ! -L "$f" ]; then echo "$f $(ls -ld "$f" | cut -c1-10) $(sed "s#$T#T#g; s#$DAY#DAY#g; s#\[$ME\]#[ME]#g" "$f" | cksum)"; else echo "$f $(ls -ld "$f" | cut -c1-10)"; fi; done ); }
 state() {
     { echo "== rc $(cat "$P/rc")"; echo "== stdout"; nz < "$P/o"; echo "== stderr"; nz < "$P/e"
       echo "== src"; tree "$S"; echo "== src2"; tree "$P/src2"; echo "== lock"; cat "$S/third_party.lock" 2>/dev/null
@@ -69,13 +74,14 @@ state() {
     } > "$R/$1"
 }
 n_case=0; bad=""; did=""; n_odd=0
+side_() { local side=$1 name=$2 setup=$3 f; shift 3   # side_ KIT_RS NAME SETUP ARGS... : one side of a case, its state printed
+    f=$name-$([ "$side" = off ] && echo bash || echo rs)
+    chmod -R u+w "$P" 2>/dev/null; rm -rf "$P"; mkdir -p "$P"; CWD=""; base; $setup; : > "$CODES"
+    ( cd "${CWD:-$S}" && HOME=$H AGENTKIT_CONFIG=$C TMPDIR=$P/tmp KIT_RS=$side KIT_RS_LOG=$FALL "$KIT" collect "$@" > "$P/o" 2> "$P/e"; echo $? > "$P/rc" )
+    state "$f"; cat "$R/$f"; }
 case_() { # case_ NAME SETUP ARGS... (ODD=1: one kit-rs leaves to bash; CWD: where it runs, set by SETUP)
-    local name=$1 setup=$2 side c; shift 2
-    for side in off "$WR"; do
-        chmod -R u+w "$P" 2>/dev/null; rm -rf "$P"; mkdir -p "$P"; CWD=""; base; $setup; : > "$CODES"
-        ( cd "${CWD:-$S}" && HOME=$H AGENTKIT_CONFIG=$C TMPDIR=$P/tmp KIT_RS=$side KIT_RS_LOG=$FALL "$KIT" collect "$@" > "$P/o" 2> "$P/e"; echo $? > "$P/rc" )
-        state "$name-$([ "$side" = off ] && echo bash || echo rs)"
-    done
+    local name=$1 setup=$2 c; shift 2
+    gold @case side_ off "$name" "$setup" "$@" > "$R/$name-bash"; side_ "$WR" "$name" "$setup" "$@" > /dev/null   # (bash's: gold, #357)
     c=$(cat "$CODES")
     if [ -n "${ODD:-}" ]; then n_odd=$((n_odd + 1)); [ "$c" = 3 ] || did="$did $name($c)"; else case $c in ''|*3*) did="$did $name($c)";; esac; fi
     n_case=$((n_case + 1))
@@ -133,7 +139,7 @@ case_ ownforce ownskill "file://$U/foo" --force
 case_ ownexists_look ownskill "file://$U/foo" --look
 case_ nolic none "file://$U/nolic"
 # a LICENSE that is a link (to a file of this machine): not taken (no LICENSE: refused), the file never copied
-liclink() { mkdir -p "$U/licl"; sk "$U/licl" licl; printf "$MIT" > "$P/secret-lic"; ln -s "$P/secret-lic" "$U/licl/LICENSE"; mkrepo licl; }
+liclink() { mkdir -p "$U/licl"; sk "$U/licl" licl; printf "$MIT" > "$P/secret-lic"; ln -s ../../secret-lic "$U/licl/LICENSE"; mkrepo licl; }   # (relative: the same commit each run, its download's name in the gold)
 case_ lic_link liclink "file://$U/licl"
 case_ skill none "file://$U/foo"
 case_ skill_path none "file://$U/foo" --path /skills/foo/ --name foo2
@@ -229,7 +235,7 @@ check "kit collect by kit-rs: --look prints only JSON on stdout (skills, a plugi
     for c in several_look deep_look plug_look own_look notallowed_look host_look; do sed -n "/^== stdout/,/^== stderr/p" "$R/$c-rs" | sed "1d;\$d" | python3 -c "import json,sys; json.load(sys.stdin)" || { echo "  $c"; exit 1; }; done &&
     r own_look | grep -qF "\"allowed\": false, \"can_allow\": true" && r plug_look | grep -qF "\"kind\": \"plugin\"" && r host_look | grep -qF "{\"error\": {\"code\": \"host_not_allowed\""'
 check "kit collect by kit-rs: --allow adds the author ([a, b], - lines, no list yet); one it cannot read: said" '
-    r allow_inline | grep -q "^./kit.yaml .* $(printf "name: src\npush: direct\ncollect_sources: [file://%s/two, %s/foo]   # authors\n" "$U" "$U" | cksum)$" &&
+    r allow_inline | grep -q "^./kit.yaml .* $(printf "name: src\npush: direct\ncollect_sources: [file://%s/two, %s/foo]   # authors\n" "$U" "$U" | sed "s#$T#T#g" | cksum)$" &&
     r allow_odd | grep -qF "看不懂 $S/kit.yaml 的 collect_sources" && r allow_none | grep -qF "已把 $U/one 加進 src/kit.yaml 的 collect_sources"'
 check "kit collect by kit-rs: a plugin with --skip (out of plugin.json too), no marketplace.json, the lock remembers it, again with it" '
     r plug | grep -q "^== rc 0" && ! r plug | grep -q "^./plugins/up/hooks/band" && ! r plug | grep -q "^./plugins/up/docs" && ! r plug | grep -q "marketplace" && r plug | grep -q "	hooks/band.json,hooks/band	2023-11-14$" &&
