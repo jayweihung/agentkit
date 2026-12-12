@@ -288,7 +288,7 @@ runk() { # runk MODE I ENVS ARGS... : one step on a copy of $SR at $P (MODE b: b
         CONF=*) x=${x#CONF=}; { grep -v "^${x%%=*}=" "$P/office.conf"; printf '%s\n' "$x"; } > "$P/oc" && mv "$P/oc" "$P/office.conf";;
         DAY=*) now=$((now + ${x#DAY=} * 86400));; CLAUDE=*) cl="$T/fakebin/claude"; touch "$CTR/sess-1.jsonl";; esac; done
     ( cd "$T/files" && env -u KIT_TAB -u HC_TERMINAL_ID ${ev[@]+"${ev[@]}"} AGENTKIT_CONFIG="$P" HCLOG="$T/hc.$m" KIT_RS_NOW=$now TZ=${ZS[$((i % 3))]} PATH="$path" \
-        KIT_RS=$(case $m:$1 in b:tab) echo off;; *) echo "$F/kit-rs";; esac) $cl "$KIT" "$@" > "$T/o.$m" 2> "$T/e.$m"; echo $? > "$T/c.$m" )
+        KIT_RS=$(case $m:$1 in (b:tab) echo off;; (*) echo "$F/kit-rs";; esac) $cl "$KIT" "$@" > "$T/o.$m" 2> "$T/e.$m"; echo $? > "$T/c.$m" )
     case $e in *MKDIR=*) for x in ${ev[@]+"${ev[@]}"}; do case $x in MKDIR=*) rmdir "$P/${x#MKDIR=}";; esac; done;; esac   # (not left for the next steps)
     rm -rf "$T/s.$m"; mv "$P" "$T/s.$m"
 }
