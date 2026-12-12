@@ -259,7 +259,7 @@ json_str() { # quote a string for JSON
 # Python's caches (__pycache__/, .pyc, .pyo: written next to a skill's scripts when they run) are never part of a skill:
 # not hashed, not checked, not sent, not copied (only kit's own new copies lose them; your folders are never touched)
 CACHE_RE='(^|/)__pycache__(/|$)|\.py[co]$'
-not_cache() { grep -vE "$CACHE_RE"; return 0; }   # file names on stdin, without Python's caches
+not_cache() { grep -vE "$CACHE_RE"; return 0; }; tree_files() { local d=$1; shift; find "$d" -type d \( -name .git -o -name __pycache__ \) -prune -o -type f ! -name '*.py[co]' "$@" -print0 | LC_ALL=C sort -z; }   # not_cache: file names on stdin, without Python's caches; tree_files DIR [more of find's tests]: the files grep -r --exclude-dir=.git --exclude-dir=__pycache__ --exclude='*.py[co]' DIR reads, NUL after each, in byte order (grep -r's and find's: the file system's, ext4's not tmpfs's)
 drop_caches() { # drop_caches DIR : DIR is kit's new copy: no Python caches, and only you can write it (a umask 002 machine
     # made it group-writable: hooks that run only files that are yours, nvim-jay's, then never ran; a hook root runs must not be anyone's to change)
     find "$1" \( -name __pycache__ -o -name '*.py[co]' \) -prune -exec rm -rf {} +; chmod -R go-w "$1" 2>/dev/null || :
@@ -9348,7 +9348,7 @@ check_dirs() { # check_dirs DIR... : print problems, return 1 if any
             done
         fi
         # files: no git inside, no links, text only
-        ( cd "$d" && find . -mindepth 1 \( -name .git -prune -o -print \) ) | not_cache | while IFS= read -r f; do
+        ( cd "$d" && find . -mindepth 1 \( -name .git -prune -o -print \) ) | LC_ALL=C sort | not_cache | while IFS= read -r f; do
             rel=${f#./}; push_beat
             if [ -L "$d/$rel" ]; then echo "$rel: 不能放捷徑（symlink）"
             elif [ -f "$d/$rel" ]; then
@@ -9356,12 +9356,12 @@ check_dirs() { # check_dirs DIR... : print problems, return 1 if any
                 [ -s "$d/$rel" ] && ! LC_ALL=C grep -qI . "$d/$rel" 2>/dev/null && [ "$(LC_ALL=C tr -d '\n' < "$d/$rel" | wc -c)" -gt 0 ] && echo "$rel: 只能放文字檔"
             fi
         done > "$names.files"
-        ( cd "$d" && find . -mindepth 2 -name .git | sed 's#^\./##; s#$#: 裡面不能有別的 git repo#' ) >> "$names.files"
+        ( cd "$d" && find . -mindepth 2 -name .git | LC_ALL=C sort | sed 's#^\./##; s#$#: 裡面不能有別的 git repo#' ) >> "$names.files"
         while IFS= read -r line; do problem "$line"; done < "$names.files"
         # URLs only to content_hosts (when the source lists them)
         hosts=$( { yget "$d/kit.yaml" content_hosts; [ -f "$MACHINE" ] && src_dirs | while IFS= read -r v; do yget "$v/kit.yaml" content_hosts; done; } | tr 'A-Z' 'a-z' | awk 'NF && !seen[$0]++')
         if [ -n "$hosts" ]; then
-            LC_ALL=C grep -rnIoE --exclude-dir=.git --exclude-dir=__pycache__ --exclude='*.py[co]' '(https?|ssh|git)://[^][ "<>()`'"'"']+|git@[A-Za-z0-9.-]+:' "$d" 2>/dev/null | while IFS= read -r line; do
+            tree_files "$d" | LC_ALL=C xargs -0 grep -nHIoE '(https?|ssh|git)://[^][ "<>()`'"'"']+|git@[A-Za-z0-9.-]+:' /dev/null 2>/dev/null | while IFS= read -r line; do
                 v=${line#*:*:}; h=$(url_host "$v")
                 printf '%s\n' "$hosts" | grep -qxF "$h" || echo "${line%%:*}" "$(printf '%s' "$line" | cut -d: -f2)" "$h"
             done | while read -r f n h; do problem "${f#"$d"/}:$n: 網址 $h 不在 content_hosts"; done
@@ -9369,8 +9369,8 @@ check_dirs() { # check_dirs DIR... : print problems, return 1 if any
         # private words (only the place, never the word); not in a source its kit.yaml calls private (private: true:
         # never made public, so it may name the private things; kit export-self still checks)
         if [ -s "$pw" ] && [ "$(yget "$d/kit.yaml" private 2>/dev/null)" != true ]; then
-            LC_ALL=C grep -rnIiF -f "$pw" --exclude-dir=.git --exclude-dir=__pycache__ --exclude='*.py[co]' --exclude=private-words.txt "$d" 2>/dev/null | cut -d: -f1,2 | while IFS= read -r line; do problem "${line#"$d"/}: 有不該公開的字"; done
-            ( cd "$d" && find . -mindepth 1 -name .git -prune -o -print ) | not_cache | sed 's#^\./##' | grep -iF -f "$pw" | while IFS= read -r line; do problem "$line: 檔名有不該公開的字"; done
+            tree_files "$d" ! -name private-words.txt | LC_ALL=C xargs -0 grep -nHIiF -f "$pw" /dev/null 2>/dev/null | cut -d: -f1,2 | while IFS= read -r line; do problem "${line#"$d"/}: 有不該公開的字"; done
+            ( cd "$d" && find . -mindepth 1 -name .git -prune -o -print ) | LC_ALL=C sort | not_cache | sed 's#^\./##' | grep -iF -f "$pw" | while IFS= read -r line; do problem "$line: 檔名有不該公開的字"; done
         fi
         # --ci: commit author emails
         if [ -n "${CHECK_CI:-}" ] && [ -d "$d/.git" ]; then

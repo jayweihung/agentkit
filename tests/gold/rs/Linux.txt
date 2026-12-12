@@ -719,10 +719,10 @@ kit check: ck/mcp/s.yaml:1: 網址 g.example 不在 content_hosts
 kit check: ck/mcp/s.yaml:1: 網址 pkg.example 不在 content_hosts
 kit check: ck/rules/web.md:1: 網址 evil.example 不在 content_hosts
 kit check: ck/rules/web.md:1: 網址 gh.example 不在 content_hosts
-kit check: pb/notes/pending/accept-9:15: 網址 e.com 不在 content_hosts
-kit check: pb/notes/tasks/1.tsv:31: 網址 example.com 不在 content_hosts
 kit check: pa/notes/pending/accept-9:15: 網址 e.com 不在 content_hosts
 kit check: pa/notes/tasks/1.tsv:31: 網址 example.com 不在 content_hosts
+kit check: pb/notes/pending/accept-9:15: 網址 e.com 不在 content_hosts
+kit check: pb/notes/tasks/1.tsv:31: 網址 example.com 不在 content_hosts
 kit check: rsconf/notes/pending/accept-9:15: 網址 e.com 不在 content_hosts
 kit check: rsconf/notes/tasks/1.tsv:31: 網址 example.com 不在 content_hosts
 kit check: team/mcp/gerrit.yaml:3: 網址 pypi.example 不在 content_hosts
@@ -2436,11 +2436,11 @@ deny	mcp__aXb__s	1
 claude_mcp	account	config
 W/conf/notes
 
-@@gold dr.1 1148
+@@gold dr.1 1146
   skill s1 → W/d1/.claude/skills
   mcp a → W/d1/.mcp.json
 kit: MCP a 要用環境變數 DR_TOKEN_UNSET，這台電腦還沒設定：設定好再重開 agent（只提醒這一次）
-  mcp a → claude（kit 的外掛 kit-mcp-e348fb68：開著的 Claude 打 /reload-plugins 就生效）
+  mcp a → claude（kit 的外掛 kit-mcp-4566d6：開著的 Claude 打 /reload-plugins 就生效）
   W/d1：Claude 信任這個資料夾了（kit 放的 MCP 開 Claude 就用，不會再問）
   plugin p1 → W/conf/plugins
   plugin p1 → claude（只有 W/d1）
@@ -2482,11 +2482,11 @@ kit: skill g*zz not found in any source
 kit: skill g*zz not found in any source
 .0
 
-@@gold dr.7 1148
+@@gold dr.7 1146
   skill s1 → W/d1/.claude/skills
   mcp a → W/d1/.mcp.json
 kit: MCP a 要用環境變數 DR_TOKEN_UNSET，這台電腦還沒設定：設定好再重開 agent（只提醒這一次）
-  mcp a → claude（kit 的外掛 kit-mcp-e348fb68：開著的 Claude 打 /reload-plugins 就生效）
+  mcp a → claude（kit 的外掛 kit-mcp-4566d6：開著的 Claude 打 /reload-plugins 就生效）
   W/d1：Claude 信任這個資料夾了（kit 放的 MCP 開 Claude 就用，不會再問）
   plugin p1 → W/conf/plugins
   plugin p1 → claude（只有 W/d1）
@@ -7608,7 +7608,7 @@ claude_mcp	account	plugin
 == conf/plugins/kit-mcp/.mcp.json
 {"mcpServers":{"a":{"command":"node","args":["a.js"],"env":{"T":"${QX_TOKEN_UNSET}"}},"pk":{"command":"node","args":["W/conf/mcp-deps/pk/node_modules/@x/pk/cli.js"]}}}
 == conf/plugins/kit-mcp/.claude-plugin/plugin.json
-{"name":"kit-mcp","version":"4163534032","description":"kit: MCP servers for Claude"}
+{"name":"kit-mcp","version":"2939003770","description":"kit: MCP servers for Claude"}
 == conf/plugins/.claude-plugin/marketplace.json
 {"name":"kit","owner":{"name":"kit"},"plugins":[{"name":"kit-mcp","source":"./kit-mcp"}]}
 == home/tools.log
@@ -7652,7 +7652,7 @@ claude_mcp	account	plugin
 == conf/plugins/kit-mcp/.mcp.json
 {"mcpServers":{"a":{"command":"node","args":["a.js"],"env":{"T":"${QX_TOKEN_UNSET}"}},"pk":{"command":"node","args":["W/conf/mcp-deps/pk/node_modules/@x/pk/cli.js"]}}}
 == conf/plugins/kit-mcp/.claude-plugin/plugin.json
-{"name":"kit-mcp","version":"4163534032","description":"kit: MCP servers for Claude"}
+{"name":"kit-mcp","version":"2939003770","description":"kit: MCP servers for Claude"}
 == conf/plugins/.claude-plugin/marketplace.json
 {"name":"kit","owner":{"name":"kit"},"plugins":[{"name":"kit-mcp","source":"./kit-mcp"}]}
 == home/tools.log

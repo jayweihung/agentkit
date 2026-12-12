@@ -717,6 +717,10 @@ impl Ck {
             let ix = if cfg!(windows) { ps_order(d) } else { Default::default() };
             if cfg!(windows) {
                 w.a.sort_by_key(|(r, _, _)| ix.get(r).copied().unwrap_or(usize::MAX)); // (kit.ps1's Walk-Tree order)
+            } else {
+                // (bash's find | sort: byte order, not the file system's (ext4's is not tmpfs's))
+                w.a.sort_by(|x, y| x.0.cmp(&y.0));
+                w.git.sort();
             }
             let mut lines: Vec<B> = Vec::new();
             for (rel, link, file) in &w.a {
@@ -762,15 +766,21 @@ impl Ck {
                     }
                 }
             } else {
+                // (bash's tree_files | xargs grep: the files in byte order)
+                let sorted = |pw: bool| {
+                    let mut f = grep_files(d, pw, true);
+                    f.sort_by(|x, y| x.0.cmp(&y.0));
+                    f
+                };
                 if !hosts.is_empty() {
-                    for (path, lines) in grep_files(d, false, true) {
+                    for (path, lines) in sorted(false) {
                         for (no, l) in lines {
                             self.url_problems(&hosts, &dpre, &path, no, &l);
                         }
                     }
                 }
                 if pw_on {
-                    for (path, lines) in grep_files(d, true, true) {
+                    for (path, lines) in sorted(true) {
                         for (no, l) in lines {
                             if pw_line(&l) {
                                 let line = cat(&[&path, b":", no.to_string().as_bytes()]);
