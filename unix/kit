@@ -286,10 +286,15 @@ is_url() { # a git URL: scheme://..., user@host:path, or host:path (git's scp fo
     esac
 }
 url_host() { printf '%s\n' "$1" | sed -E 's#^[A-Za-z][A-Za-z0-9+.-]*://##; s#^[^@/]*@##; s#[:/].*$##' | tr 'A-Z' 'a-z'; }
-url_safe() { printf '%s\n' "$1" | sed -E 's#^([A-Za-z][A-Za-z0-9+.-]*://)[^/@]*@#\1#'; }   # a URL without user:password@ (never printed or kept)
-has_creds() { # an http(s) URL with user[:password]@ in it (a token in the URL)
+url_safe() { printf '%s\n' "$1" | sed -E 's#^([A-Za-z][A-Za-z0-9+.-]*://)[^/]*@#\1#'; }   # a URL without user:password@, to the last @ (never printed or kept)
+has_creds() { # a URL with user[:password]@ in it (http, https: a token), or user:password@ (ssh://git@ is fine)
     local a
-    case $1 in [Hh][Tt][Tt][Pp]://*|[Hh][Tt][Tt][Pp][Ss]://*) a=${1#*://}; a=${a%%/*}; case $a in *@*) return 0;; esac;; esac
+    case $1 in [A-Za-z]*://*) ;; *) return 1;; esac
+    case ${1%%://*} in *[!A-Za-z0-9+.-]*) return 1;; esac
+    a=${1#*://}; a=${a%%/*}
+    case $a in *@*) ;; *) return 1;; esac
+    case $1 in [Hh][Tt][Tt][Pp]://*|[Hh][Tt][Tt][Pp][Ss]://*) return 0;; esac
+    case ${a%@*} in *:*) return 0;; esac
     return 1
 }
 src_name() { basename "$1" .git; }
@@ -1905,7 +1910,7 @@ dir_root() { # dir_root DIR : the folder kit uses for DIR: the nearest one at or
 # you took out, and a copy of the agent file in $KIT_CONF/placed/. dir_unplace turns one into a plain folder: what it had
 # (the agent's rules, skills and MCP less the ones taken out, and what you added) becomes its own; the agent's prompt and
 # tool limits go. shortcut: the helpers down to dir_mark are only for that, drop them once no machine has such a folder.
-dir_lines() { [ -f "$1/$DIR_FILE" ] && awk '{ sub(/\r$/, "") } /^(not:)?(rule|skill|mcp|plugin):[^ ]+$/' "$1/$DIR_FILE" | awk '!seen[$0]++'; }
+dir_lines() { [ -f "$1/$DIR_FILE" ] && ! dir_odd "$1" && awk '{ sub(/\r$/, "") } /^(not:)?(rule|skill|mcp|plugin):[^ ]+$/' "$1/$DIR_FILE" | awk '!seen[$0]++'; }
 dir_own() { dir_lines "$1" | grep -v '^not:'; }            # dir_own DIR : what you added
 dir_nots() { dir_lines "$1" | sed -n 's/^not://p'; }       # dir_nots DIR : the agent's you took out
 placed_copy() { printf '%s/placed/%s.md\n' "$KIT_CONF" "$(printf '%s' "$1" | cksum | awk '{ print $1 }')"; }
@@ -1927,7 +1932,7 @@ dir_items() { # dir_items DIR : what the folder has: the placed agent's (less th
     local nots; nots=$(dir_nots "$1")
     { dir_agent_items "$1" | grep -vxF -- "${nots:-$LF}"; dir_own "$1"; } | awk 'NF && !seen[$0]++'
 }
-dir_marks() { [ -f "$1/$DIR_FILE" ] && awk '{ sub(/\r$/, "") } /^(agent|tool):[^ ]+$/' "$1/$DIR_FILE"; return 0; }   # kit place's lines
+dir_marks() { [ -f "$1/$DIR_FILE" ] && ! dir_odd "$1" && awk '{ sub(/\r$/, "") } /^(agent|tool):[^ ]+$/' "$1/$DIR_FILE"; return 0; }   # kit place's lines
 dir_mark() { dir_marks "$1" | sed -n "s/^$2://p" | head -n 1; }   # dir_mark DIR agent|tool : the agent kit place put there, its tool
 dir_unplace() { # dir_unplace DIR : a folder kit place made becomes a plain one (kit sync, kit add|rm --dir)
     local a; a=$(dir_mark "$1" agent); [ -n "$a" ] || return 0
@@ -1943,11 +1948,15 @@ dirs_set() { # dirs_set DIR add|rm : the list of folders kit has to keep up to d
     { grep -vxF -- "$1" "$DIRS_LIST"; [ "$2" = add ] && printf '%s\n' "$1"; } > "$t"
     if [ -s "$t" ]; then mv -f "$t" "$DIRS_LIST"; else rm -f "$t" "$DIRS_LIST"; fi
 }
+dir_odd() { [ -L "$1/$DIR_FILE" ] || { [ -e "$1/$DIR_FILE" ] && [ ! -f "$1/$DIR_FILE" ]; }; }   # dir_odd DIR : its .agentkit is there but not a plain file (a link, a folder): kit neither reads nor writes it
 dir_write() { # dir_write DIR ITEMS : the folder's .agentkit (gone when nothing is left)
+    local t
+    ! dir_odd "$1" || die "$1/$DIR_FILE 不是一般的檔案（連結或資料夾），kit 不動它"
     if [ -z "$2" ]; then rm -f "$1/$DIR_FILE"; return; fi
+    t=$(mktemp "$1/$DIR_FILE.XXXXXX") || die "沒辦法寫 $1/$DIR_FILE"   # (a new file put in its place: never written through a link)
     { printf '# kit：這個資料夾自己的規則、skill、MCP、外掛。只有在這裡（含子資料夾）開的 agent 會讀到，整個帳號和別的資料夾不受影響。\n'
       printf '# 用  kit add --dir <資料夾> 種類 名字  /  kit rm --dir …  改。\n'
-      printf '%s\n' "$2"; } > "$1/$DIR_FILE"
+      printf '%s\n' "$2"; } > "$t" && chmod 644 "$t" && mv -f "$t" "$1/$DIR_FILE" || { rm -f "$t"; die "沒辦法寫 $1/$DIR_FILE"; }
 }
 drop_made() { # drop_made FILE : a JSON file kit made that is empty again goes away
     [ -n "$(state_get made "$1")" ] || return 0
@@ -8237,6 +8246,8 @@ EOF
 }
 
 cmd_add_rm() {
+    # (a name that reaches out of kit's store: the rm -f below would take files elsewhere)
+    [ "${1:-}" != add ] || [ $# -lt 3 ] || case $2 in rule|mcp) for x in "${@:3}"; do case $x in --*) ;; ""|*/*|*\\*|*..*) die_c bad_name "名字不能是空的，也不能有 /、\\ 或 ..：$x";; esac; done;; esac
     [ "${1:-}" != add ] || [ $# -lt 3 ] || case $2 in rule|mcp) for x in "${@:3}"; do case $x in --*) ;; *) rm -f "$STORE_DIR/${2/rule/rules}/$x".*;; esac; done;; esac
     local verb=$1; shift
     local dir="" tab=""
@@ -8278,6 +8289,7 @@ dir_add_rm() { # dir_add_rm add|rm DIR KIND NAME : only that folder (and below i
     [ -d "$2" ] || die "找不到資料夾 $2"
     root=$(dir_root "$2") || die "找不到資料夾 $2"
     why=$(dir_why_not "$root"); [ -z "$why" ] || die "${root}：$why"
+    ! dir_odd "$root" || die "$root/$DIR_FILE 不是一般的檔案（連結或資料夾），kit 不動它"
     dir_unplace "$root"; items=$(dir_items "$root")
     if [ "$verb" = add ]; then
         find_item "$k" "$n" > /dev/null || die "找不到 ${i}（打 kit list 看有哪些）"

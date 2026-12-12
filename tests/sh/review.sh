@@ -43,6 +43,10 @@ check "another kit running (the lock): waits, then stops" '[ $rc -ne 0 ] && echo
 rmdir "$RF/home/.config/agent kit/sync.lock"
 out=$(rf init "https://me:s3cr3t-tok@gitea.example/acme/team.git" 2>&1); rc=$?
 check "init: a URL with a password or token is refused, the token never printed" '[ $rc -ne 0 ] && echo "$out" | grep -q "https://gitea.example/acme/team.git" && ! echo "$out" | grep -q s3cr3t'
+out=$(rf init "https://me:s3cr@3t-tok@gitea.example/acme/team.git" 2>&1); rc=$?
+check "init: a password with an @ in it: refused, none of it printed (to the last @)" '[ $rc -ne 0 ] && echo "$out" | grep -q "（https://gitea.example/acme/team.git）" && ! echo "$out" | grep -qE "s3cr|3t-tok"'
+out=$(rf init "ssh://me:s3cr3t@gitea.example/acme/team.git" 2>&1); rc=$?
+check "init: ssh:// with a password is refused too, the password never printed" '[ $rc -ne 0 ] && echo "$out" | grep -q "（ssh://gitea.example/acme/team.git）" && ! echo "$out" | grep -q s3cr3t'
 # kit check: URLs in MCP args only to listed hosts
 printf 'command: uvx\nargs: [--index-url, "https://PyPI.corp.example/simple", srv]\n' > "$RS/mcp/m3.yaml"
 out=$(rf check "$RS" 2>&1); rc=$?

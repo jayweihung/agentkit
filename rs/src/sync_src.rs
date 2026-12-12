@@ -41,21 +41,8 @@ fn is_dir(p: &[u8]) -> bool {
 fn is_file(p: &[u8]) -> bool {
     bp(p).is_file()
 }
-/// url_safe: a URL without user:password@
-pub(crate) fn url_safe(u: &[u8]) -> B {
-    if u.first().is_some_and(|c| c.is_ascii_alphabetic()) {
-        let i = 1 + u[1..].iter().take_while(|c| c.is_ascii_alphanumeric() || b"+.-".contains(c)).count();
-        if u[i..].starts_with(b"://") {
-            let s = i + 3;
-            if let Some(k) = u[s..].iter().position(|&c| c == b'/' || c == b'@') {
-                if u[s + k] == b'@' {
-                    return cat(&[&u[..s], &u[s + k + 1..]]);
-                }
-            }
-        }
-    }
-    u.to_vec()
-}
+// url_safe: a URL without user:password@ (status.rs: Windows has it too)
+pub(crate) use crate::status::url_safe;
 /// git_err: git's last 3 lines, user:password@ taken out, indented
 fn git_err(e: &[u8]) -> B {
     if e.is_empty() {
@@ -564,6 +551,8 @@ mod t {
         assert_eq!(url_safe(b"https://u:p@h.io/x@y"), b"https://h.io/x@y");
         assert_eq!(url_safe(b"https://h.io/a@b"), b"https://h.io/a@b");
         assert_eq!(url_safe(b"git@h.io:x"), b"git@h.io:x");
+        assert_eq!(url_safe(b"https://u:p@ss@h.io/x@y"), b"https://h.io/x@y");
+        assert_eq!(url_safe(b"ssh://u:pw@h.io"), b"ssh://h.io");
         assert_eq!(git_err(b"fatal: https://u:p@h/x\n"), b"    fatal: https://h/x\n");
     }
 }

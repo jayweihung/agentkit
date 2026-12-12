@@ -69,6 +69,27 @@ Kit rm --dir $FP skill gerrit-review; Kit rm --dir $FP rule gerrit-flow; Kit rm 
 Check 'rm --dir all: the folder as before, but its .mcp.json server (not kit''s, not in git) still off' { (SameBytes "$T/fp.claude" "$FP/CLAUDE.md") -and (SameBytes "$T/fp.mcp" "$FP/.mcp.json") -and ((@(Get-ChildItem -LiteralPath $FP -Force | ForEach-Object { $_.Name } | Sort-Object) -join ' ') -eq '.claude .mcp.json CLAUDE.md sub') -and (Flat (JGet "$FP/.claude/settings.local.json" 'disabledMcpjsonServers')) -ceq '["own"]' }
 Check 'rm --dir all: Codex config byte-identical to after init, kit forgets the folder' { (SameBytes "$T/codex5.init" "$H/.codex/config.toml") -and -not (Test-Path "$H/.config/agentkit/dirs") }
 Check 'rm --dir all: ~/.claude.json byte-identical (kit''s trust entry gone)' { SameBytes "$T/cj5.before" "$H/.claude.json" }
+# a name that reaches out of kit's store: refused before kit's copy is taken out (rm "$STORE/rules/NAME".* deleted files elsewhere)
+$KC = if ($env:AGENTKIT_CONFIG) { $env:AGENTKIT_CONFIG } else { Join-Path $H '.config/agentkit' }
+W "$KC/v5.txt" "v`n"
+foreach ($nm in '../../v5', '..\..\v5') {   # (an empty name: not passed as one by Windows PowerShell 5.1)
+    Kit add rule $nm
+    Check "add rule '$nm': refused (bad_name), the file outside kit's store still there" { $rc -ne 0 -and $out.Contains('名字不能是空的') -and (Test-Path "$KC/v5.txt") }
+}
+Kit add mcp '../../v5'
+Check 'add mcp ../../v5: refused, the file still there' { $rc -ne 0 -and (Test-Path "$KC/v5.txt") }
+# .agentkit a link or a folder: kit neither writes through it nor reads it
+W "$T/victim5" "v`n"; $FL = Join-Path $T 'flink'; [void](New-Item -ItemType Directory -Force -Path $FL); $AF = Join-Path $FL '.agentkit'
+$linked = $true; try { [void](New-Item -ItemType SymbolicLink -Path $AF -Target "$T/victim5" -ErrorAction Stop) } catch { $linked = $false }
+if ($linked) {
+    Kit add --dir $FL skill gerrit-review
+    Check 'add --dir: .agentkit a link: refused, the file it points to as it was' { $rc -ne 0 -and $out.Contains('不是一般的檔案') -and (ReadT "$T/victim5") -ceq "v`n" }
+    Remove-Item -LiteralPath $AF -Force
+}
+[void](New-Item -ItemType Directory -Path $AF)
+Kit add --dir $FL skill gerrit-review
+Check 'add --dir: .agentkit a folder: refused' { $rc -ne 0 -and $out.Contains('不是一般的檔案') -and -not (Test-Path "$FL/.claude") }
+Remove-Item -LiteralPath $FL -Force -Recurse
 # Claude's own entry for the folder (not trusted): kit trusts it and puts back false when its MCP goes
 $cj = ReadT "$H/.claude.json"; W "$H/.claude.json" ($cj.Substring(0, $cj.LastIndexOf('}')).TrimEnd() + ",`n  `"projects`": {`n    $(& { '"' + $CK.Replace('\', '\\') + '"' }): {`n      `"allowedTools`": [],`n      `"hasTrustDialogAccepted`": false,`n      `"lastCost`": 1`n    }`n  }`n}`n")
 Copy-Item "$H/.claude.json" "$T/cj5.claude"

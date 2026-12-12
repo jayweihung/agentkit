@@ -46,6 +46,10 @@ Check 'another kit running (the lock): waits, then stops' { $rc -ne 0 -and $out.
 Remove-Item env:KIT_LOCK_WAIT; Remove-Item -Recurse -Force "$H/.config/agentkit/sync.lock"
 Kit init 'https://me:s3cr3t-tok@gitea.example/acme/team.git'
 Check 'init: a URL with a password or token is refused, the token never printed' { $rc -ne 0 -and $out.Contains('https://gitea.example/acme/team.git') -and -not $out.Contains('s3cr3t') }
+Kit init 'https://me:s3cr@3t-tok@gitea.example/acme/team.git'
+Check 'init: a password with an @ in it: refused, none of it printed (to the last @)' { $rc -ne 0 -and $out.Contains('（https://gitea.example/acme/team.git）') -and -not $out.Contains('s3cr') -and -not $out.Contains('3t-tok') }
+Kit init 'ssh://me:s3cr3t@gitea.example/acme/team.git'
+Check 'init: ssh:// with a password is refused too, the password never printed' { $rc -ne 0 -and $out.Contains('（ssh://gitea.example/acme/team.git）') -and -not $out.Contains('s3cr3t') }
 W "$RS/mcp/m3.yaml" "command: uvx`nargs: [--index-url, `"https://PyPI.corp.example/simple`", srv]`n"
 Kit check $RS
 Check 'check: an MCP package index not in allowed_hosts / content_hosts is a problem' { $rc -ne 0 -and $out.Contains('pypi.corp.example 不在 allowed_hosts') }

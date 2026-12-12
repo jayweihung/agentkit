@@ -491,8 +491,8 @@ function Is-Url([string]$s) { # a git URL: scheme://..., user@host:path, or host
     $s -match '^[^/\\:]+:'
 }
 function Url-Host([string]$u) { ((($u -replace '^[A-Za-z][A-Za-z0-9+.-]*://', '') -replace '^[^@/]*@', '') -replace '[:/].*$', '').ToLowerInvariant() }
-function Url-Safe([string]$u) { $u -replace '^([A-Za-z][A-Za-z0-9+.-]*://)[^/@]*@', '$1' }   # a URL without user:password@ (never printed or kept)
-function Has-Creds([string]$u) { $u -match '^[Hh][Tt][Tt][Pp][Ss]?://[^/]*@' }   # an http(s) URL with user[:password]@ in it
+function Url-Safe([string]$u) { $u -replace '^([A-Za-z][A-Za-z0-9+.-]*://)[^/]*@', '$1' }   # a URL without user:password@, to the last @ (never printed or kept)
+function Has-Creds([string]$u) { ($u -match '^https?://[^/]*@') -or ($u -match '^[A-Za-z][A-Za-z0-9+.-]*://[^/]*:[^/]*@') }   # a URL with user[:password]@ in it (http, https), or user:password@ (ssh://git@ is fine)
 function Src-Name([string]$s) { [IO.Path]::GetFileName($s.TrimEnd('/', '\')) -replace '\.git$', '' }
 function Src-Dir([string]$s) { # local checkout of a source, links resolved: the same folder always has the same name
     if (Is-Url $s) { return Canon-Dir (Join-Path $KitSrc (Src-Name $s)) }
@@ -2718,9 +2718,13 @@ function Dir-Root([string]$d) { # the folder kit uses for D: the nearest one at 
 # (the agent's rules, skills and MCP less the ones taken out, and what you added) becomes its own; the agent's prompt and
 # tool limits go. (unix/kit does the same.) shortcut: the helpers down to Dir-Mark are only for that, drop them once no
 # machine has such a folder.
+function Odd-File([string]$f) { # F is there but not a plain file (a link, a folder): kit neither reads nor writes it
+    try { $a = [IO.File]::GetAttributes($f) } catch { return $false }
+    [bool]($a -band ([IO.FileAttributes]::ReparsePoint -bor [IO.FileAttributes]::Directory))
+}
 function Dir-Lines([string]$d) {
     $f = Join-Path $d $DirFile
-    if (-not (Test-Path -LiteralPath $f -PathType Leaf)) { return @() }
+    if (-not (Test-Path -LiteralPath $f -PathType Leaf) -or (Odd-File $f)) { return @() }
     Uniq @(foreach ($l in (Read-Text $f) -split "`n") { $l = $l.TrimEnd("`r"); if ($l -cmatch '^(not:)?(rule|skill|mcp|plugin):[^ ]+$') { $l } })
 }
 function Dir-Own([string]$d) { @(Dir-Lines $d | Where-Object { -not $_.StartsWith('not:') }) }                     # what you added
@@ -2744,7 +2748,7 @@ function Dir-Items([string]$d) { # what the folder has: the placed agent's (less
 }
 function Dir-Marks([string]$d) { # kit place's lines (agent:NAME, tool:TOOL)
     $f = Join-Path $d $DirFile
-    if (-not (Test-Path -LiteralPath $f -PathType Leaf)) { return @() }
+    if (-not (Test-Path -LiteralPath $f -PathType Leaf) -or (Odd-File $f)) { return @() }
     @(foreach ($l in (Read-Text $f) -split "`n") { $l = $l.TrimEnd("`r"); if ($l -match '^(agent|tool):[^ ]+$') { $l } })
 }
 function Dir-Mark([string]$d, [string]$k) { foreach ($l in @(Dir-Marks $d)) { if ($l.StartsWith("${k}:")) { return $l.Substring($k.Length + 1) } }; '' }   # the agent kit place put there, its tool
@@ -2764,10 +2768,11 @@ function Dirs-Set([string]$d, [string]$how) { # the list of folders kit has to k
 }
 function Dir-Write([string]$d, $items) { # the folder's .agentkit (gone when nothing is left)
     $f = Join-Path $d $DirFile; $items = @($items | Where-Object { $_ })
+    if (Odd-File $f) { Die "$f 不是一般的檔案（連結或資料夾），kit 不動它" }
     if ($items.Count -eq 0) { if (Test-Path -LiteralPath $f) { Remove-Item -LiteralPath $f -Force }; return }
     $t = "# kit：這個資料夾自己的規則、skill、MCP、外掛。只有在這裡（含子資料夾）開的 agent 會讀到，整個帳號和別的資料夾不受影響。`n"
     $t += "# 用  kit add --dir <資料夾> 種類 名字  /  kit rm --dir …  改。`n"
-    Write-Text $f ($t + (($items | ForEach-Object { "$_`n" }) -join ''))
+    $tf = Temp-Next $f; Write-Text $tf ($t + (($items | ForEach-Object { "$_`n" }) -join '')); Swap-In $tf $f $false   # (a new file put in its place)
 }
 function Drop-Made([string]$f) { # a JSON file kit made that is empty again goes away
     if ($null -eq (State-Get 'made' $f)) { return }
@@ -3018,6 +3023,7 @@ function Dir-AddRm([string]$verb, [string]$dir, [string]$k, [string]$n) { # only
     if (-not (Test-Path -LiteralPath $dir -PathType Container)) { Die "找不到資料夾 $dir" }
     $root = Dir-Root $dir
     $why = Dir-WhyNot $root; if ($why) { Die "${root}：$why" }
+    $f = Join-Path $root $DirFile; if (Odd-File $f) { Die "$f 不是一般的檔案（連結或資料夾），kit 不動它" }
     Dir-Unplace $root; $items = @(Dir-Items $root)
     if ($verb -eq 'add') {
         if (-not (Find-Item $k $n)) { Die "找不到 ${i}（打 kit list 看有哪些）" }
@@ -10564,7 +10570,8 @@ function Cmd-List($rest) {
     Version-Nag
 }
 function Cmd-AddRm([string]$verb, $rest) {
-    # a rule or MCP added again starts from the source's newest (kit's copy goes)
+    # a rule or MCP added again starts from the source's newest (kit's copy goes); a name that reaches out of kit's store is not
+    if ($verb -ceq 'add' -and @($rest).Count -ge 2 -and $rest[0] -cin 'rule', 'mcp') { foreach ($x in @($rest[1..($rest.Count - 1)])) { $x = [string]$x; if (-not $x.StartsWith('--') -and ($x -eq '' -or $x.Contains('/') -or $x.Contains('\') -or $x.Contains('..'))) { Die-C bad_name "名字不能是空的，也不能有 /、\ 或 ..：$x" } } }
     if ($verb -ceq 'add' -and @($rest).Count -ge 2 -and $rest[0] -cin 'rule', 'mcp') { foreach ($x in @($rest[1..($rest.Count - 1)])) { if ($x -and -not $x.StartsWith('--')) { Remove-Item -Path (Join-Path (Join-Path $script:StoreDir $(if ($rest[0] -ceq 'rule') { 'rules' } else { 'mcp' })) "$x.*") -Force -ErrorAction SilentlyContinue } } }
     $rest = @($rest); $dir = ''; $tab = ''
     if ($rest.Count -gt 0 -and $rest[0] -eq '--dir') {

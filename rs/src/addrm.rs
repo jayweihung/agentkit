@@ -53,7 +53,7 @@ struct Lock(Option<PathBuf>);
 impl Drop for Lock {
     fn drop(&mut self) {
         if let Some(l) = self.0.take() {
-            let _ = std::fs::remove_dir(l);
+            crate::agents::let_go(&l);
         }
     }
 }
@@ -223,12 +223,17 @@ pub fn init_main(a: &[B]) -> i32 {
     0
 }
 
-/// has_creds : an http(s) URL with user[:password]@ before its first /
+/// has_creds : a URL with user[:password]@ before its first / (http, https), or user:password@ (ssh://git@ and the like are fine)
 fn has_creds(s: &[u8]) -> bool {
-    let l = s.to_ascii_lowercase();
-    let Some(r) = l.strip_prefix(b"http://").or_else(|| l.strip_prefix(b"https://")) else { return false };
+    let Some(k) = s.windows(3).position(|w| w == b"://") else { return false };
+    if !(s[0].is_ascii_alphabetic() && s[..k].iter().all(|c| c.is_ascii_alphanumeric() || b"+.-".contains(c))) {
+        return false;
+    }
+    let r = &s[k + 3..];
     let h = &r[..r.iter().position(|&c| c == b'/').unwrap_or(r.len())];
-    h.contains(&b'@')
+    let Some(at) = h.iter().rposition(|&c| c == b'@') else { return false };
+    let sc = s[..k].to_ascii_lowercase();
+    sc == b"http" || sc == b"https" || h[..at].contains(&b':')
 }
 
 // ---------- kit add, kit rm (unix/kit's cmd_add_rm, dir_add_rm, then tell_after) ----------
@@ -323,8 +328,9 @@ pub fn add_rm_main(cmd: &[u8], raw: &[B]) -> i32 {
             if x.starts_with(b"--") {
                 continue;
             }
-            if x.is_empty() || x.contains(&b'/') {
-                return odd();
+            // (a name that reaches out of kit's store: rm -f would take files elsewhere)
+            if x.is_empty() || x.contains(&b'/') || x.contains(&b'\\') || x.windows(2).any(|w| w == b"..") {
+                return die(json, "bad_name", &cat(&["名字不能是空的，也不能有 /、\\ 或 ..：".as_bytes(), x]));
             }
             let pre = cat(&[x, b"."]);
             for n in names.iter().filter(|n| n.starts_with(&pre)) {
@@ -488,6 +494,10 @@ fn dir_add_rm(json: bool, parts: &Parts, verb: &[u8], d: &[u8], root: Option<B>,
     if !why.is_empty() {
         return die(json, "error", &cat(&[&root, "：".as_bytes(), why.as_bytes()]));
     }
+    let af = cat(&[&root, b"/.agentkit"]);
+    if crate::sync_dirs::odd_file(&af) {
+        return die(json, "error", &cat(&[&af, " 不是一般的檔案（連結或資料夾），kit 不動它".as_bytes()]));
+    }
     let Ok(mut items) = crate::sync_dirs::dir_items(&mut ck, &p.conf, &root) else { return 4 };
     if verb == b"add" {
         if !matches!(ck.find_item(k, n), Ok(Some(_))) {
@@ -504,14 +514,17 @@ fn dir_add_rm(json: bool, parts: &Parts, verb: &[u8], d: &[u8], root: Option<B>,
         }
         items.retain(|x| *x != i);
     }
-    let (af, dl) = (cat(&[&root, b"/.agentkit"]), cat(&[&p.conf, b"/dirs"]));
+    let dl = cat(&[&p.conf, b"/dirs"]);
     let was = [keep(&af), keep(&dl)];
     // dir_write: the folder's .agentkit (gone when nothing is left)
     if items.is_empty() {
         let _ = std::fs::remove_file(crate::sh::p(&af));
     } else {
         let head = "# kit：這個資料夾自己的規則、skill、MCP、外掛。只有在這裡（含子資料夾）開的 agent 會讀到，整個帳號和別的資料夾不受影響。\n# 用  kit add --dir <資料夾> 種類 名字  /  kit rm --dir …  改。\n";
-        if std::fs::write(crate::sh::p(&af), cat(&[head.as_bytes(), &items.join(&b'\n'), b"\n"])).is_err() {
+        // (a new file put in its place: one that turned into a link is not written through)
+        let t = cat(&[&af, format!(".rs{}", std::process::id()).as_bytes()]);
+        if !(std::fs::write(crate::sh::p(&t), cat(&[head.as_bytes(), &items.join(&b'\n'), b"\n"])).is_ok() && std::fs::rename(crate::sh::p(&t), crate::sh::p(&af)).is_ok()) {
+            let _ = std::fs::remove_file(crate::sh::p(&t));
             put_back(&was);
             return 4; // (the shell's own words: bash's)
         }
@@ -932,5 +945,15 @@ fn relaunch_put(f: &std::path::Path, rows: &[u8]) {
     let t = f.with_extension(format!("tsv.{}", std::process::id()));
     if std::fs::write(&t, &o).and_then(|_| std::fs::rename(&t, f)).is_err() {
         let _ = std::fs::remove_file(&t);
+    }
+}
+
+#[cfg(test)]
+mod t {
+    #[test]
+    fn creds() {
+        for (u, y) in [(&b"https://tok@h/x"[..], true), (b"HTTP://u:p@ss@h", true), (b"ssh://u:pw@h/x", true), (b"ssh://git@h:22/x", false), (b"git@h:x", false), (b"https://h/a@b", false), (b"a b://u:p@h", false)] {
+            assert_eq!(super::has_creds(u), y, "{}", String::from_utf8_lossy(u));
+        }
     }
 }

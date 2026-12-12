@@ -17,7 +17,7 @@ else echo "kit-rs: no cargo here: skipped"; finish; exit; fi
 unset KIT_RS
 
 # ---------- the fakes: kit-rs that logs its exit code ----------
-F="$T/afake"; FB="$T/abin"; mkdir -p "$F" "$FB"
+F="$T/afake"; FB="$T/abin"; mkdir -p "$F" "$FB"; : > "$T/codes"; : > "$T/bad"
 printf '#!/bin/sh\n"%s" "$@"; s=$?\n[ "$1" = --commit ] || echo "$s $1 $2" >> "%s"\nexit $s\n' "$RS" "$T/rs-exit" > "$F/kit-rs"
 chmod +x "$F/kit-rs"; : > "$T/rs-exit"
 # (HC=1: Herdr's hc with three agents here, a Claude in work/w1, an omp, a Codex; what it is asked to send kept in the state)
@@ -36,13 +36,14 @@ chmod +x "$HB/hc"
 
 # ---------- the state: two sources, a home with Claude's folder (no machine.yaml yet: kit init makes it) ----------
 P="$T/astate"; S0="$T/astate0"; TS="$S0/src/team"; PS="$S0/src/plain"
-mkdir -p "$TS/rules" "$TS/skills/s1" "$TS/skills/s2" "$TS/mcp" "$TS/agents" "$TS/plugins/p1/.claude-plugin" "$PS/rules" "$S0/conf" "$S0/home/.claude" "$S0/home/.codex" "$S0/home/.omp/agent" "$S0/work/w1/sub" "$S0/work/w2"
+mkdir -p "$TS/rules" "$TS/skills/s1" "$TS/skills/s2" "$TS/mcp" "$TS/agents" "$TS/plugins/p1/.claude-plugin" "$PS/rules" "$S0/conf" "$S0/home/.claude" "$S0/home/.codex" "$S0/home/.omp/agent" "$S0/work/w1/sub" "$S0/work/w2" "$S0/work/w3"
 echo r1 > "$TS/rules/r1.md"; echo r2 > "$TS/rules/r2.md"; echo r3 > "$TS/rules/r3.md"; printf 'command: node\n' > "$TS/mcp/m2.yaml"; echo pr > "$PS/rules/pr.md"
 for i in 1 2 3; do mkdir -p "$TS/skills/s$i"; printf -- '---\nname: s%s\ndescription: d%s\n---\nbody\n' $i $i > "$TS/skills/s$i/SKILL.md"; done
 printf 'command: node\nargs: [m.js]\n' > "$TS/mcp/m1.yaml"; echo '{"name": "p1"}' > "$TS/plugins/p1/.claude-plugin/plugin.json"
 printf -- '---\nname: ag\nrules: [r1]\nskills: [s1]\n---\nbody\n' > "$TS/agents/ag.md"
 printf 'name: team\nrequired:\n  rules: [r1]\n  tools:\n    deny: [WebFetch]\nrecommended:\n  rules: [r2]\n  skills: [s1]\n' > "$TS/kit.yaml"
 printf 'name: plain\nrecommended:\n  rules: [pr, r2]\n' > "$PS/kit.yaml"
+echo v > "$S0/home/victim.txt"   # (no kit add NAME, no .agentkit that is a link reaches it)
 SR="$T/asr"; cp -R "$S0" "$SR"
 
 # ---------- the steps: "ENV;ENV|ARGS" (CD=dir: run there, in the state; RM=f: a file of the state taken out) ----------
@@ -67,6 +68,9 @@ STEPS=(
 "-|add|mcp|m1"
 "-|add|--json|mcp|m1|--no-tell"
 "-|add|rule|../r1"
+"-|add|rule|r1|../../../home/victim"
+"-|add|mcp|..\\..\\x|--json"
+"-|add|rule||r1"
 "QUIET=1|add|rule|r1|r2"
 "-|add|plugin|p1"
 "-|add|--dir"
@@ -79,6 +83,10 @@ STEPS=(
 "-|add|--dir|$P/home|rule|r1"
 "-|add|--dir|$P|rule|r1"
 "-|add|--dir||rule|r2|r1"
+"LINK=f|add|--dir|$P/work/w3|rule|r1"
+"LINK=d|add|--dir|$P/work/w3|rule|r1|--json"
+"LINK=dir|add|--dir|$P/work/w3|rule|r1"
+"LINK=f|rm|--dir|$P/work/w3|rule|r1"
 "-|add|--tab"
 "-|add|--tab|t1|rule|r1"
 "PLACED=1|add|--dir|$P/work/w2|rule|r1"
@@ -114,10 +122,12 @@ runk() { # runk MODE ENVS ARGS... : one step on a copy of $SR at $P (MODE b: bas
     [ "$e" = - ] || IFS=';' read -r -a ev <<< "$e"
     rm -rf "$P"; cp -R "$SR" "$P"
     for x in ${ev[@]+"${ev[@]}"}; do case $x in RM=*) rm -f "$P/${x#RM=}";; CD=*) cd="$P/${x#CD=}";; HC=*) path="$HB:$path";; DEPS=*) mkdir -p "$P/conf/mcp-deps/m1";;
-        PLACED=*) printf 'agent:ag\nrule:r2\n' > "$P/work/w2/.agentkit"; echo "$P/work/w2" >> "$P/conf/dirs";; esac; done
-    local ee=(); for x in ${ev[@]+"${ev[@]}"}; do case $x in RM=*|CD=*|HC=*|PLACED=*|DEPS=*|SNAP=*) ;; *) ee+=("$x");; esac; done
+        PLACED=*) printf 'agent:ag\nrule:r2\n' > "$P/work/w2/.agentkit"; echo "$P/work/w2" >> "$P/conf/dirs";;
+        LINK=f) ln -s "$P/home/victim.txt" "$P/work/w3/.agentkit";; LINK=d) ln -s "$P/home/made.txt" "$P/work/w3/.agentkit";; LINK=dir) mkdir "$P/work/w3/.agentkit";; esac; done
+    local ee=(); for x in ${ev[@]+"${ev[@]}"}; do case $x in RM=*|CD=*|HC=*|PLACED=*|DEPS=*|SNAP=*|LINK=*) ;; *) ee+=("$x");; esac; done
     ( cd "$cd" && env -u KIT_TAB -u HC_TERMINAL_ID ${ee[@]+"${ee[@]}"} HC_P="$P" HC_FP=$$ HOME="$P/home" AGENTKIT_CONFIG="$P/conf" AGENTKIT_SOURCES="$P/kitsrc" PATH="$path" \
         KIT_RS=$( [ $m = b ] && echo off || echo "$F/kit-rs") $SIGPIPE "$KIT" "$@" > "$T/o.$m" 2> "$T/e.$m"; echo $? > "$T/c.$m" )
+    case " ${ev[*]-} " in *" LINK="*) rm -rf "$P/work/w3/.agentkit";; esac   # (what the step put in .agentkit's place: not left for the next)
     # (state.tsv's times: when each file was written)
     [ ! -f "$P/conf/state.tsv" ] || { awk -F'\t' -v OFS='\t' '($1 == "ver" || $1 ~ /^dir:.*:ver$/) { split($3, a, " "); $3 = a[1] " T " a[3] } 1' "$P/conf/state.tsv" > "$T/st" && cat "$T/st" > "$P/conf/state.tsv"; }
     rm -rf "$T/s.$m"; mv "$P" "$T/s.$m"
@@ -125,7 +135,8 @@ runk() { # runk MODE ENVS ARGS... : one step on a copy of $SR at $P (MODE b: bas
 nd=0; i=0
 for st in "${STEPS[@]}"; do
     i=$((i + 1)); IFS='|' read -r -a a <<< "$st"; e=${a[0]}; a=("${a[@]:1}")
-    runk b "$e" "${a[@]}"; k0=$(wc -l < "$T/rs-exit"); runk r "$e" "${a[@]}"
+    runk b "$e" "${a[@]}"; k0=$(wc -l < "$T/rs-exit"); runk r "$e" "${a[@]}"; echo "$(cat "$T/c.r") $st" >> "$T/codes"
+    ! grep -q '"code": "bad_name"' "$T/o.r" || echo "$st" >> "$T/bad"
     tail -n +$((k0 + 1)) "$T/rs-exit" | grep -qE "^[0-9]+ ${a[0]}( |$)" || echo "  step $i ($st): not kit-rs's"
     if ! cmp -s "$T/o.b" "$T/o.r" || ! cmp -s "$T/e.b" "$T/e.r" || ! cmp -s "$T/c.b" "$T/c.r" || ! diff -r -x pending "$T/s.b" "$T/s.r" >/dev/null; then
         nd=$((nd + 1)); echo "  step $i differs ($st):"
@@ -139,10 +150,12 @@ done
 n3=$(awk '($1 == 3 || $1 == 4) && $2 ~ /^(init|add|rm|remove)$/' "$T/rs-exit" | wc -l | tr -d ' ')
 echo "kit-rs init, add, rm: ${#STEPS[@]} steps against bash, $nd differ; kit-rs said 3 or 4 to $n3: $(awk '($1 == 3 || $1 == 4) && $2 ~ /^(init|add|rm|remove)$/ { printf "%s%s %s %s", (n++ ? ", " : ""), $1, $2, $3 }' "$T/rs-exit")"
 check "kit init, add, rm: kit-rs the bytes bash leaves (out, err, exit, the state and the home; ${#STEPS[@]} steps, $nd differ)" '[ $nd = 0 ]'
-check "kit-rs did them itself (but --approvals, a name with a /, --tab, kit place's folder, TELL_TIER: bash's; a part of kit sync bash's: 4, bash again)" '[ "$n3" = 10 ] && [ "$(grep -cE "^[0-9]+ (init|add|rm|remove)( |$)" "$T/rs-exit")" = ${#STEPS[@]} ]'
+check "kit-rs did them itself (but --approvals, --tab, kit place's folder, TELL_TIER: bash's; a part of kit sync bash's: 4, bash again)" '[ "$n3" = 9 ] && [ "$(grep -cE "^[0-9]+ (init|add|rm|remove)( |$)" "$T/rs-exit")" = ${#STEPS[@]} ]'
 check "kit init by kit-rs: the source, its rule in CLAUDE.md, all seen" 'grep -q "^  - $P/src/team$" "$SR/conf/machine.yaml" && grep -q "r1.md" "$SR/home/.claude/CLAUDE.md" && grep -q "^seen	agent:ag	1$" "$SR/conf/state.tsv"'
 check "kit add by kit-rs: the account's (machine.yaml), a folder's (.agentkit, the list of folders)" 'grep -q "^added: \[rule:r2, skill:s1, skill:s2, mcp:m1, rule:r1, plugin:p1, mcp:m2, rule:r3, skill:s3\]$" "$T/snap/conf/machine.yaml" && [ "$(grep -v "^#" "$T/snap/work/w1/.agentkit" | paste -sd " " -)" = "rule:r2 plugin:p1 skill:s2 mcp:m1" ] && [ "$(cat "$T/snap/conf/dirs")" = "$P/work/w1" ] || { cat "$T/snap/conf/machine.yaml" "$T/snap/work/w1/.agentkit" "$T/snap/conf/dirs"; false; }'
 check "kit add by kit-rs: the open agents told (hc send), relaunch.tsv" 'grep -q "^send --json --queue --key reload t2 /reload-plugins$" "$T/snap/hc.log" && grep -q "^send --json --queue --key reload:kit 剛把規則 r3 加到整個帳號" "$T/snap/hc.log" && grep -q "^t1	claude	MCP	$$$" "$T/snap/conf/relaunch.tsv"'
 check "kit rm by kit-rs: the account's (machine.yaml's removed), the folder's (its .agentkit and the list gone, nothing left)" 'grep -q "^removed: \[skill:s2, skill:s3, mcp:m1, rule:r3, plugin:p1\]" "$SR/conf/machine.yaml" && [ ! -e "$SR/work/w1/.agentkit" ] && [ ! -e "$SR/conf/dirs" ] || { cat "$SR/conf/machine.yaml"; false; }'
 check "kit rm by kit-rs: the open agents told what is gone" 'grep -q "^send --json --queue --key reload:kit 剛從整個帳號拿掉規則 r3：之後不用再照它做 t1 " "$SR/hc.log"'
+check "kit add rule|mcp NAME that reaches out of kit's store (/ \\ .. or empty): refused (bad_name, kit-rs's own), the file there not taken out" '[ "$(cat "$SR/home/victim.txt")" = v ] && [ "$(grep -cE "^1 -[|]add[|](rule|mcp)[|].*([.][.]|[|][|])" "$T/codes")" = 4 ] && grep -q "^-|add|mcp|" "$T/bad" || { cat "$T/codes" "$T/bad"; false; }'
+check "kit add|rm --dir, .agentkit a link (to a file, to none) or a folder: refused, nothing written through it" '[ "$(cat "$SR/home/victim.txt")" = v ] && [ ! -e "$SR/home/made.txt" ] && [ "$(grep -c "^1 LINK=" "$T/codes")" = 4 ]'
 finish

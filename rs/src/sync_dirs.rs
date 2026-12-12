@@ -13,9 +13,14 @@ fn cat(a: &[&[u8]]) -> B {
 pub(crate) fn bp(b: &[u8]) -> PathBuf {
     crate::sh::p(b)
 }
-/// DIR/.agentkit's lines (a CR at the end taken off) that start with one of PRE and have no blank after it
+/// F is there but is not a plain file (a link, a folder): kit neither reads nor writes it
+pub(crate) fn odd_file(f: &[u8]) -> bool {
+    std::fs::symlink_metadata(bp(f)).is_ok_and(|m| !m.is_file())
+}
+/// DIR/.agentkit's lines (a CR at the end taken off) that start with one of PRE and have no blank after it (a link: none)
 fn marked(d: &[u8], pre: &[&[u8]]) -> Vec<B> {
-    let data = std::fs::read(bp(&cat(&[d, b"/.agentkit"]))).unwrap_or_default();
+    let f = cat(&[d, b"/.agentkit"]);
+    let data = if odd_file(&f) { B::new() } else { std::fs::read(bp(&f)).unwrap_or_default() };
     let mut o: Vec<B> = Vec::new();
     for l in crate::sync_files::records(&data) {
         let l = l.strip_suffix(b"\r").unwrap_or(l);

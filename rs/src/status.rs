@@ -102,19 +102,21 @@ fn is_url(x: &[u8]) -> bool {
         None => false,
     }
 }
-/// url_safe : a URL without user:password@
-fn url_safe(x: &[u8]) -> B {
-    if x.first().is_some_and(|c| c.is_ascii_alphabetic()) {
-        let k = x.iter().take_while(|&&c| c.is_ascii_alphanumeric() || b"+.-".contains(&c)).count();
-        if x[k..].starts_with(b"://") {
-            let h = k + 3;
-            let u = x[h..].iter().take_while(|&&c| c != b'/' && c != b'@').count();
-            if x.get(h + u) == Some(&b'@') {
-                return cat(&[&x[..h], &x[h + u + 1..]]);
+
+/// url_safe : a URL without user:password@ (to the last @ before its path; kit sync's too)
+pub(crate) fn url_safe(u: &[u8]) -> B {
+    if u.first().is_some_and(|c| c.is_ascii_alphabetic()) {
+        let i = 1 + u[1..].iter().take_while(|c| c.is_ascii_alphanumeric() || b"+.-".contains(c)).count();
+        if u[i..].starts_with(b"://") {
+            let s = i + 3;
+            // (to the last @ before the path: a password with an @ in it goes whole)
+            let h = u[s..].iter().position(|&c| c == b'/').unwrap_or(u.len() - s);
+            if let Some(k) = u[s..s + h].iter().rposition(|&c| c == b'@') {
+                return cat(&[&u[..s], &u[s + k + 1..]]);
             }
         }
     }
-    x.to_vec()
+    u.to_vec()
 }
 
 /// yget machine.yaml KEY (yaml.awk in LIB, as bash runs it): its values, a line each, and what it said on stderr

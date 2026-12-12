@@ -739,7 +739,58 @@ pub(crate) fn take_lock(conf: &Path) -> Result<Option<PathBuf>, i32> {
         }
         std::thread::sleep(std::time::Duration::from_secs(1));
     }
+    hold(&l);
     Ok(Some(l))
+}
+/// let_go LOCK : the lock taken (take_lock) given back
+pub(crate) fn let_go(l: &Path) {
+    let p = HELD.swap(std::ptr::null_mut(), std::sync::atomic::Ordering::SeqCst);
+    if !p.is_null() {
+        drop(unsafe { std::ffi::CString::from_raw(p) });
+    }
+    let _ = std::fs::remove_dir(l);
+}
+// ---- the lock given back when kit-rs is stopped (Ctrl-C, kill) or panics (panic = "abort": no Drop then), as bash's on_exit
+static HELD: std::sync::atomic::AtomicPtr<std::ffi::c_char> = std::sync::atomic::AtomicPtr::new(std::ptr::null_mut());
+#[cfg(unix)]
+extern "C" {
+    fn rmdir(p: *const std::ffi::c_char) -> i32;
+    fn _exit(c: i32) -> !;
+    fn signal(sig: i32, h: usize) -> usize;
+}
+#[cfg(unix)]
+extern "C" fn on_stop(s: i32) {
+    let p = HELD.swap(std::ptr::null_mut(), std::sync::atomic::Ordering::SeqCst);
+    if !p.is_null() {
+        unsafe { rmdir(p) };
+    }
+    unsafe { _exit(128 + s) }
+}
+fn hold(l: &Path) {
+    static ONCE: std::sync::Once = std::sync::Once::new();
+    ONCE.call_once(|| {
+        let prev = std::panic::take_hook();
+        std::panic::set_hook(Box::new(move |i| {
+            let p = HELD.swap(std::ptr::null_mut(), std::sync::atomic::Ordering::SeqCst);
+            if !p.is_null() {
+                let c = unsafe { std::ffi::CString::from_raw(p) };
+                let _ = std::fs::remove_dir(sh::p(c.as_bytes()));
+            }
+            prev(i)
+        }));
+        // (INT, TERM, HUP; one ignored when kit started stays ignored, as in bash)
+        #[cfg(unix)]
+        for s in [2, 15, 1] {
+            unsafe {
+                if signal(s, on_stop as *const () as usize) == 1 {
+                    signal(s, 1);
+                }
+            }
+        }
+    });
+    if let Ok(c) = std::ffi::CString::new(sh::pb(l)) {
+        HELD.store(c.into_raw(), std::sync::atomic::Ordering::SeqCst);
+    }
 }
 
 /// kit agent NAME add|rm KIND ITEM | kit agent NAME delete : its exit code; 3: bash's (nothing written or said)
@@ -754,7 +805,7 @@ pub fn agent_main(a: &[B]) -> i32 {
     };
     let c = agent_run(&k, a);
     if let Some(l) = lock {
-        let _ = std::fs::remove_dir(l);
+        let_go(&l);
     }
     c
 }
