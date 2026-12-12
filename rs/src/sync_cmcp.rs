@@ -89,7 +89,8 @@ fn version_in(s: &[u8]) -> B {
 
 /// claude_mcp_ok : this machine's Claude takes kit's MCP as a plugin (told once when it is too old)
 pub(crate) fn mcp_ok(p: &Paths, st: &State) -> bool {
-    if crate::sh::in_path("claude").is_none() {
+    // (Windows: kit.ps1 keeps Claude's MCP in ~/.claude.json and a folder's .mcp.json, no kit-mcp plugin)
+    if cfg!(windows) || crate::sh::in_path("claude").is_none() {
         return false;
     }
     let v = version_in(&tool_version("claude"));
@@ -230,8 +231,7 @@ fn run() -> R<()> {
     crate::sync_files::read_in("sync-claude-mcp", &mut si);
     let names = crate::check::bash_words(&si);
     let f = p.claude_json.clone();
-    // (Windows: kit.ps1 keeps Claude's MCP in ~/.claude.json, no kit-mcp plugin, no claude_mcp line)
-    let ok = !cfg!(windows) && mcp_ok(&p, &st);
+    let ok = mcp_ok(&p, &st); // (Windows: never; no claude_mcp line there)
     if ok && put(&p, &st, &mut ck, &f, &names, None)? {
         crate::sync_mcp::sync(&f, b"mcp", b"")?;
     } else {

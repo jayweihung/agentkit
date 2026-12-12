@@ -310,7 +310,9 @@ fn claude_trust(p: &Paths, st: &State, d: &[u8]) -> R<()> {
     let k = b"\x1c";
     let kt = dk(d, b"trust");
     let was = st.get(&kt, b"claude");
-    let pp = cat(&[b"projects", k, d]);
+    // (Claude on Windows names a folder with / (C:/Users/...), as kit.ps1's Dir-ClaudeTrust)
+    let dd: B = if cfg!(windows) { d.iter().map(|&c| if c == b'\\' { b'/' } else { c }).collect() } else { d.to_vec() };
+    let pp = cat(&[b"projects", k, &dd]);
     let ht = cat(&[&pp, k, b"hasTrustDialogAccepted"]);
     if !crate::check::is_file(cj) {
         return Ok(());
@@ -510,6 +512,28 @@ pub(crate) fn odd(ck: &mut Ck, conf: &[u8], st: &State, d: &[u8]) -> R<Vec<B>> {
     if names_ok { Ok(want) } else { Err("sync-odd") }
 }
 
+/// dir_unplace DIR (WANT: dir_items DIR): a folder kit place made becomes a plain one, what it had kept as its own (kit sync,
+/// kit add|rm --dir); true: it was one
+pub(crate) fn unplace(conf: &[u8], st: &State, d: &[u8], want: &[B]) -> bool {
+    let placed = dir_mark(d, b"agent");
+    if placed.is_empty() {
+        return false;
+    }
+    let f = crate::sh::join(d, b".agentkit");
+    if want.is_empty() {
+        rm(&f);
+    } else {
+        let head = "# kit：這個資料夾自己的規則、skill、MCP、外掛。只有在這裡（含子資料夾）開的 agent 會讀到，整個帳號和別的資料夾不受影響。\n# 用  kit add --dir <資料夾> 種類 名字  /  kit rm --dir …  改。\n";
+        if crate::sync_files::put_whole(&bp(&f), &cat(&[head.as_bytes(), &want.join(&b'\n'), b"\n"])).is_err() {
+            crate::sync_files::cant_write(&f); // (bash's printf >: the shell's words, it goes on)
+        }
+    }
+    rm(&placed_copy(conf, d));
+    st.del(b"told", &cat(&[b"placed:", d]));
+    say_q(&cat(&["kit：".as_bytes(), d, " 不再是 agent ".as_bytes(), &placed, "（kit place 拿掉了）：它的規則、技能、MCP 留著，是這個資料夾自己的；要開 ".as_bytes(), &placed, "：kit open <工具> --agent ".as_bytes(), &placed]));
+    true
+}
+
 /// apply_dir DIR. Err((code, started)): started, something may be written: bash does the folder again (exit 4); else 3
 fn apply_dir(d: &[u8]) -> Result<(), (&'static str, bool)> {
     let p = Paths::from_env();
@@ -517,21 +541,8 @@ fn apply_dir(d: &[u8]) -> Result<(), (&'static str, bool)> {
     let st = State::from_conf(&bp(&p.conf));
     // ---- before anything is written or said: what bash would read in its own way is bash's
     let mut want = odd(&mut ck, &p.conf, &st, d).map_err(|c| (c, false))?;
-    let placed = dir_mark(d, b"agent");
     // ---- dir_unplace
-    if !placed.is_empty() {
-        let f = crate::sh::join(d, b".agentkit");
-        if want.is_empty() {
-            rm(&f);
-        } else {
-            let head = "# kit：這個資料夾自己的規則、skill、MCP、外掛。只有在這裡（含子資料夾）開的 agent 會讀到，整個帳號和別的資料夾不受影響。\n# 用  kit add --dir <資料夾> 種類 名字  /  kit rm --dir …  改。\n";
-            if crate::sync_files::put_whole(&bp(&f), &cat(&[head.as_bytes(), &want.join(&b'\n'), b"\n"])).is_err() {
-                crate::sync_files::cant_write(&f); // (bash's printf >: the shell's words, it goes on)
-            }
-        }
-        rm(&placed_copy(&p.conf, d));
-        st.del(b"told", &cat(&[b"placed:", d]));
-        say_q(&cat(&["kit：".as_bytes(), d, " 不再是 agent ".as_bytes(), &placed, "（kit place 拿掉了）：它的規則、技能、MCP 留著，是這個資料夾自己的；要開 ".as_bytes(), &placed, "：kit open <工具> --agent ".as_bytes(), &placed]));
+    if unplace(&p.conf, &st, d, &want) {
         want = dir_items(&mut ck, &p.conf, d).map_err(|c| (c, true))?;
     }
     let of = |k: &[u8]| -> Vec<B> { want.iter().filter_map(|x| x.strip_prefix(k).map(|y| y.to_vec())).collect() };
