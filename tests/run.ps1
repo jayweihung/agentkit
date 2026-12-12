@@ -1,11 +1,14 @@
-﻿# End-to-end tests for the Windows kit (kit-rs.exe, KIT_RS; #291: no kit.ps1 any more), in sections (tests/ps/<section>.ps1). Each section runs in a
-# throwaway home folder of its own, so your real ~/.claude is never touched and several sections run at once.
+﻿# kit's end-to-end tests on Windows, in sections: the Rust runner (rs/tests/e2e: KIT_E2E, an exe of it built for this commit, e.g.
+# cross-built on home-ci; else built here with cargo test --release --test e2e) with the arguments as they are, every section the
+# Rust one (--rs); neither there: the PowerShell runner below, the old sections (tests/ps/<section>.ps1, KIT_RS: kit-rs.exe).
+# Each section runs in a throwaway home folder of its own, so your real ~/.claude is never touched and several sections run at once.
 #   powershell -NoProfile -ExecutionPolicy Bypass -File tests\run.ps1                 every section (-Jobs N: N at once; the default: one per core)
 #   ... tests\run.ps1 <section>...       only those (-List: the sections)
 #   ... tests\run.ps1 -Changed [<base>]  the sections that test what changed since <base> (default: where this branch
 #                                        left master), uncommitted changes too; tests/sections.txt says which (-List too: only says
 #                                        them and why, nothing run)
-# The last line is always "kit.ps1: N passed, M failed" (the name kept: CI reads that line). Works with Windows PowerShell 5.1 and PowerShell 7 (also on macOS/Linux).
+# The first line is "kit.ps1: N 個 section…", the last always "kit.ps1: N passed, M failed" (the name kept: CI reads those lines).
+# Works with Windows PowerShell 5.1 and PowerShell 7 (also on macOS/Linux).
 [CmdletBinding(PositionalBinding = $false)]
 param([Parameter(ValueFromRemainingArguments = $true)][string[]]$Names = @(), [int]$Jobs = 0, [switch]$List, [switch]$Changed)
 $ErrorActionPreference = 'Stop'
@@ -14,6 +17,26 @@ try { [Console]::OutputEncoding = [Text.Encoding]::UTF8 } catch { }
 $Here = Split-Path -Parent $PSCommandPath
 $Root = Split-Path -Parent $Here
 $Exe = (Get-Process -Id $PID).Path
+
+# the Rust runner: KIT_E2E, else built here (cargo: built, then asked where it is, in JSON); the arguments handed over as they are
+$E = $env:KIT_E2E
+if (-not ($E -and (Test-Path -LiteralPath $E -PathType Leaf)) -and (Get-Command cargo -ErrorAction SilentlyContinue)) {
+    $E = $null; $env:KIT_COMMIT = @(& git -C $Root rev-parse HEAD)[0]
+    $ErrorActionPreference = 'Continue'; Push-Location (Join-Path $Root 'rs')
+    try {
+        & cargo test --release --test e2e --no-run -q -j 2 2>&1 | ForEach-Object { [Console]::Error.WriteLine("$_") }
+        if ($LASTEXITCODE -eq 0) { $E = @(& cargo test --release --test e2e --no-run -q -j 2 --message-format=json 2>$null | ForEach-Object { if ($_ -match '"name":"e2e"' -and $_ -match '"executable":"([^"]+)"') { $Matches[1].Replace('\\', '\') } }) | Select-Object -Last 1 }
+    } finally { Pop-Location; $ErrorActionPreference = 'Stop' }
+    if (-not $E) { [Console]::Error.WriteLine('kit.ps1: 測試的 runner 編不成（rs/tests/e2e）'); [Console]::WriteLine('kit.ps1: 0 passed, 1 failed'); exit 1 }
+}
+if ($E -and (Test-Path -LiteralPath $E -PathType Leaf)) {
+    $a = @('--rs'); if ($Jobs -gt 0) { $a += @('-j', "$Jobs") }; if ($List) { $a += '--list' }; if ($Changed) { $a += '--changed' }; $a += $Names
+    Push-Location $Root
+    try { & $E @a; $rc = $LASTEXITCODE } finally { Pop-Location }
+    exit $rc
+}
+
+# (no runner, no cargo: the old sections, as before)
 # the slowest first (measured on win-build with Windows PowerShell 5.1, 41fd13b: task2 229 s ... agents 43 s; the rest under 40 s),
 # so the run is not left waiting on one started last (8 at once there: 358 s in the old order, 335 s in this one)
 $Slow = @('task2', 'task', 'basics', 'plugins', 'dir', 'office', 'review', 'task3', 'hook', 'list-json', 'mcp', 'tools', 'context', 'push-direct', 'collect', 'only-kit', 'push', 'signed', 'push-auto', 'tell', 'authoring', 'place', 'agents')
