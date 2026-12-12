@@ -70,8 +70,8 @@ fn main() {
     if raw.len() >= 2 && raw[0] == b"pending" && raw[1] == b"done" {
         std::process::exit(kit_rs::task_w::pending_main(&raw[2..]));
     }
-    if !raw.is_empty() && matches!(raw[0].as_slice(), b"compact" | b"ci-template" | b"usage" | b"decisions" | b"place") {
-        std::process::exit(kit_rs::rest::main(&raw)); // its words and errors straight out (unix/kit's top, rs_own); 3: bash's
+    if raw.is_empty() || matches!(raw[0].as_slice(), b"compact" | b"ci-template" | b"usage" | b"decisions" | b"place" | b"api" | b"version" | b"--version" | b"help" | b"-h" | b"--help") {
+        std::process::exit(kit_rs::rest::main(&raw)); // its words and errors straight out (unix/kit's top, rs_own); 3: bash's (api, version, help, no word: kit.cmd's)
     }
     if raw.len() == 1 && raw[0] == b"claude-settings" {
         std::process::exit(kit_rs::claude::settings_main()); // kit sync's ~/.claude/settings.json (claude.rs), for unix/kit's apply_claude
@@ -180,18 +180,16 @@ fn main() {
         }
         own(kit_rs::sync::hook_main(&raw[1..])); // kit sync --hook (sync.rs): a sync due started in the background; Windows: kit.ps1's
     }
-    #[cfg(unix)]
     if !raw.is_empty() && matches!(raw[0].as_slice(), b"diff" | b"update") {
         std::process::exit(kit_rs::diff_up::main(&raw[0], &raw[1..])); // kit diff, kit update, a write (diff_up.rs); 3: bash's
     }
-    #[cfg(unix)]
     if !raw.is_empty() && raw[0] == b"collect" {
         std::process::exit(kit_rs::collect::main(&raw[1..])); // kit collect, a write (collect.rs); 3: bash's
     }
     if !raw.is_empty() && raw[0] == b"push" {
         std::process::exit(kit_rs::push::main(&raw[1..])); // kit push --status (push.rs); 3: the rest of kit push is bash's
     }
-    if !raw.is_empty() && raw[0] == b"list" {
+    if !raw.is_empty() && matches!(raw[0].as_slice(), b"list" | b"ls") {
         std::process::exit(if raw.len() == 1 { kit_rs::list::text_main() } else { kit_rs::list::main(&raw[1..]) }); // kit list (text); --json: the cached one (list.rs); 3: bash works it out
     }
     if !raw.is_empty() && matches!(raw[0].as_slice(), b"check" | b"check-dirs") {
@@ -283,6 +281,7 @@ fn main() {
         ["office", "hc-status", rest @ ..] => out(&kit_rs::office::hc_status(rest)), // (held_nudge's, rs_part)
         ["office", "tab-state", rest @ ..] => out(&kit_rs::office::tab_states(rest)), // (kit office patrol's, rs_part: all at once)
         ["office", "mine", rest @ ..] => std::process::exit(kit_rs::office::mine_main(rest)),
+        ["office", ..] => std::process::exit(kit_rs::rest::main(&raw)), // (no word, or one it does not take: its usage; say, report, metrics: 3)
         ["task", "list", "--autodone"] => out(&Kit::from_env().task_autodone()),
         ["task", "list", "--status"] => out(&Kit::from_env().task_status(false)),
         ["task", "list", "--status", "--lite"] => out(&Kit::from_env().task_status(true)),
@@ -302,6 +301,6 @@ fn main() {
             }
             std::process::exit(1)
         }
-        _ => std::process::exit(3), // (nothing unix/kit hands over)
+        _ => std::process::exit(kit_rs::rest::main(&raw)), // a command kit has, not done here: 3 (nothing unix/kit hands over); else 沒有這個指令
     }
 }
