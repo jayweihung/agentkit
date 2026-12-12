@@ -27,18 +27,20 @@ check "kit-rs --commit: this kit's commit" '[ "$("$RS" --commit)" = "$REV" ]'
 C="$T/rsconf"; TD="$C/notes/tasks"; PD="$C/notes/pending"; mkdir -p "$TD" "$PD" "$T/fakedate"
 printf '#!/bin/sh\nif [ "$1" = +%%s ] && [ -n "$KIT_RS_NOW" ]; then echo "$KIT_RS_NOW"; else exec /bin/date "$@"; fi\n' > "$T/fakedate/date"; chmod +x "$T/fakedate/date"
 B0=1796700000; HT=$'\t'
+# (another machine's tabs are m-test/…: never this machine's name, which the hashes below take out as H; home/t9 on a machine
+# named home was read as H/t9)
 tl() { local IFS=$HT; printf '%s\n' "$*"; }   # tl TIME KIND AGENT TAB TEXT [EXTRA [PROOF]] : one card line
 t() { printf '%s' $((B0 + $1)); }
 { tl "$(t 0)" new "" "" "大卡：每一種行 \"引號\" \\ 反斜線" herdr
   tl "$(t 10)" take dev t2 "" ""
-  tl "$(t 11)" take "" home/t1h "" ""
+  tl "$(t 11)" take "" m-test/t1h "" ""
   tl "$(t 12)" from rev "" "" ""
   tl "$(t 20)" set "" "" "目標一句" goal; tl "$(t 21)" set "" "" "跑 tests" verify; tl "$(t 22)" set "" "" "因為" why; tl "$(t 23)" set "" "" "不動 core" bounds
   tl "$(t 30)" act dev t2 "第一件" "|"
   tl "$(t 31)" act dev t2 "第二件，等第一件" "1|rev"
   tl "$(t 32)" act "" "" "第三件 等 CI" "|"
   tl "$(t 33)" act dev t2 "第四件 waits for a question" "1,2|"
-  tl "$(t 34)" act dev t2 "第五件 等 t9 回" "|home/t9"
+  tl "$(t 34)" act dev t2 "第五件 等 t9 回" "|m-test/t9"
   tl "$(t 35)" act "" t2 "第六件：時間到" "|"
   tl "$(t 36)" give "" "" "" "3|ops"
   tl "$(t 40)" wait dev t2 "ci:0123456789abcdef" "3|$(t 4000)"
@@ -47,7 +49,7 @@ t() { printf '%s' $((B0 + $1)); }
   tl "$(t 43)" wait dev t2 "ask:t9" "5|"
   tl "$(t 44)" wait dev t2 "time:$(t 7200)" "6|$(t 7200)"
   tl "$(t 50)" reply dev t2 "我在做第一件" ""
-  tl "$(t 51)" reply "" home/t9 "好了，第五件的答案很長很長很長很長很長很長很長很長很長很長很長很長很長很長很長很長很長很長很長很長" ""
+  tl "$(t 51)" reply "" m-test/t9 "好了，第五件的答案很長很長很長很長很長很長很長很長很長很長很長很長很長很長很長很長很長很長很長很長" ""
   tl "$(t 52)" fyi "" "" "站長問：進度？" "dev"
   tl "$(t 53)" notice "" "" "事件：ci 0123456 queued 排隊" ""
   tl "$(t 54)" notice "" "" "事件：ci 0123456 running 在跑" ""
@@ -60,7 +62,7 @@ t() { printf '%s' $((B0 + $1)); }
   tl "$(t 63)" page "" t2 "/x/y/1210-說明.html" mac
   tl "$(t 64)" shot dev t2 "a.png" "2|1234"
   tl "$(t 65)" shot dev "" "b.png" "|99"
-  tl "$(t 70)" meet "" t2 "分工" "dev,rev,,home/t9"
+  tl "$(t 70)" meet "" t2 "分工" "dev,rev,,m-test/t9"
   tl "$(t 71)" reply dev t2 "我做 A" ""
   tl "$(t 72)" act rev "" "我做 B" "|"
   tl "$(t 73)" meetstep "" "" "2" 1; tl "$(t 74)" meetopt "" "" "做法甲" 1; tl "$(t 75)" meetopt "" "" "做法乙" 1; tl "$(t 76)" meetrec "" "" "2" 1
@@ -94,7 +96,7 @@ t() { printf '%s' $((B0 + $1)); }
 { tl "$(t 500)" reply dev t2 "沒有 new 的卡" ""; } > "$TD/7.tsv"
 { tl "$(t 600)" new "" "" "舊的卡" infra; tl "$(t 601)" take dev t2 "" ""; tl "$(t 602)" act dev t2 "沒動" "|"; } > "$TD/10.tsv"
 { tl "$(t 700)" new "" "" "等 t9 回" herdr; tl "$(t 701)" act dev t2 "問 t9" "|"; tl "$(t 702)" wait dev t2 "ask:t9" "1|"
-  tl "$(t 703)" reply "" home/t9 "回了，這是一句超過四十個字的回覆，看 kit 會不會在四十個字的地方切掉它，後面還有字" ""; } > "$TD/11.tsv"
+  tl "$(t 703)" reply "" m-test/t9 "回了，這是一句超過四十個字的回覆，看 kit 會不會在四十個字的地方切掉它，後面還有字" ""; } > "$TD/11.tsv"
 { tl "$(t 1300)" new dev t2 "重複的卡" ops; tl "$(t 1301)" take dev t2 "" ""; L="重跑 CI abc1234def，這次還是紅的，看起來是同一個測試在 Windows 上逾時，要再查一次為什麼會這樣子"   # (patrol: repeat, nudges in a row)
   tl "$(t 1302)" act dev t2 "$L 第 1 次" "|"; tl "$(t 1303)" reply dev t2 "$L 第 2 次！" ""; tl "$(t 1304)" fyi "" t2 "重跑 CI 9876543210，這次還是紅的，看起來是同一個測試在 Windows 上逾時，要再查一次為什麼會這樣子 3" ""
   tl "$(t 1305)" reply "" "" "巡邏：#13 提醒 dev 2 次都沒動（行動 #1 派了還沒動：x），請改派或決定" ""; tl "$(t 1306)" reply "" "" "巡邏：很久沒有動靜，現在卡在哪？" ""
@@ -135,7 +137,8 @@ cmpk() { # cmpk TZ NOW ARGS... : bash's kit and kit-rs, the same bytes
 RG="$HERE/sh/rs-gold.txt"; : > "$T/gold"; KH=$(hostname -s 2>/dev/null || uname -n)   # (this machine's name: "H")
 goldk() { # goldk TZ NOW ARGS... : kit-rs's bytes for kit ARGS, their sha256 a line in $T/gold (checked against tests/sh/rs-gold.txt:
     # what bash printed, the same bytes then; KIT_RS_GOLD=make: written there)
-    local o h; o=$(cd "$T" && AGENTKIT_CONFIG=$C KIT_RS_NOW=$2 TZ=$1 PATH=$FX "$RS" "${@:3}" 2>/dev/null; echo ".$?"); o=${o//$T/T}   # (T: this run's folder)
+    # (KIT_RS_AS_BASH: bash's bytes, none of what kit-rs has that bash never had: stopcheck --json's asked, #341)
+    local o h; o=$(cd "$T" && AGENTKIT_CONFIG=$C KIT_RS_AS_BASH=1 KIT_RS_NOW=$2 TZ=$1 PATH=$FX "$RS" "${@:3}" 2>/dev/null; echo ".$?"); o=${o//$T/T}   # (T: this run's folder)
     h=$(printf '%s' "$o" | KH=$KH perl -0777 -pe 's/(?<![A-Za-z0-9.-])\Q$ENV{KH}\E(?![A-Za-z0-9.-])/H/g' | { sha256sum 2>/dev/null || shasum -a 256; } | cut -c1-64)
     printf '%s %s tab=%s %s\t%s\n' "$1" "$(($2 - B0))" "${KIT_TAB-}" "${*:3}" "$h" >> "$T/gold"
 }
@@ -155,7 +158,7 @@ for z in Asia/Taipei UTC America/Los_Angeles; do
         goldk "$z" $now task list --json --find 第五; goldk "$z" $now task list --json --state review; goldk "$z" $now task list --json --since 2h
         for c in 1 2 3 4 5 7 10 11; do goldk "$z" $now task show $c --json; done
         cmps "$z" $now --json --fields tasks,pending; cmps "$z" $now --json --fields tasks --lite
-        for tb in t2 t3 home/t9; do KIT_TAB=$tb KIT_AGENT=dev9 goldk "$z" $now task stopcheck; KIT_TAB=$tb goldk "$z" $now task stopcheck --json; done
+        for tb in t2 t3 m-test/t9; do KIT_TAB=$tb KIT_AGENT=dev9 goldk "$z" $now task stopcheck; KIT_TAB=$tb goldk "$z" $now task stopcheck --json; done
         HC_TERMINAL_ID= KIT_TAB= KIT_TAB_PARENTS=0 goldk "$z" $now task stopcheck --json
     done
 done
@@ -166,14 +169,14 @@ check "fixed time, 3 time zones: task list, show, pending (--json and the list),
 # kit office patrol and mine (#291: kit-rs's patrol and autodone of the cards): on two copies, bash's reads (KIT_RS_CHECK: bash's
 # printed, kit-rs's compared; its kit task, kit pending: kit-rs's) and kit-rs's, the same output and the same files after (a down
 # window: the patrol beat long ago)
-pb() { cd "$T" && AGENTKIT_CONFIG=$T/pa KIT_RS=$RS KIT_RS_CHECK=1 KIT_RS_NOW=$2 TZ=$1 PATH=$FX "$KIT" "${@:3}" 2>&1; echo ".$?"; }   # (bash's side: gold)
-cmpp() { # cmpp TZ NOW ARGS... : kit ARGS on two copies of the state
-    local a b ta
+cmpp() { # cmpp TZ NOW ARGS... : kit ARGS on two copies of the state (KIT_RS_AS_BASH: kit-rs's cards as bash's, none of what
+    # bash never had: the patrol's tab gone to the supervisor, a question waiting for jay, #341)
+    local a b
     rm -rf "$T/pa" "$T/pb"; cp -R "$C" "$T/pa"; cp -R "$C" "$T/pb"
-    a=$(gold pb "$@"); a=${a//$T\/pa/X}; ta=$(gold gtree "$T/pa")
-    b=$(cd "$T" && AGENTKIT_CONFIG=$T/pb KIT_RS=$RS KIT_RS_NOW=$2 TZ=$1 PATH=$FX "$KIT" "${@:3}" 2>&1; echo ".$?"); b=${b//$T\/pb/X}
-    nc=$((nc + 1)); [ "$a" = "$b" ] && [ "$ta" = "$(gtree "$T/pb")" ] && return 0
-    nd=$((nd + 1)); echo "  differs ($1, now $2): kit ${*:3}"; diff <(printf '%s\n' "$ta") <(gtree "$T/pb") | head -n 10; RA=$a; RB=$b; check_diff RA RB
+    a=$(cd "$T" && AGENTKIT_CONFIG=$T/pa KIT_RS=$RS KIT_RS_AS_BASH=1 KIT_RS_CHECK=1 KIT_RS_NOW=$2 TZ=$1 PATH=$FX "$KIT" "${@:3}" 2>&1; echo ".$?"); a=${a//$T\/pa/X}
+    b=$(cd "$T" && AGENTKIT_CONFIG=$T/pb KIT_RS=$RS KIT_RS_AS_BASH=1 KIT_RS_NOW=$2 TZ=$1 PATH=$FX "$KIT" "${@:3}" 2>&1; echo ".$?"); b=${b//$T\/pb/X}
+    nc=$((nc + 1)); [ "$a" = "$b" ] && diff -r "$T/pa" "$T/pb" >/dev/null && return 0
+    nd=$((nd + 1)); echo "  differs ($1, now $2): kit ${*:3}"; diff -r "$T/pa" "$T/pb" | head -n 10; RA=$a; RB=$b; check_diff RA RB
 }
 nd=0; nc=0; printf '%s\n' $((B0 + 50)) > "$C/patrol.beat"
 for z in Asia/Taipei UTC; do
@@ -204,7 +207,7 @@ check "kit office mine (kit-rs): the same output and files as bash alone, the li
 cp "$C/office.conf" "$T/office.keep2"
 printf 'channel.qt-app.repos=qt-app,herdr-jay\nchannel.qt-app.agents=dev,t3\r\nchannel.ops.agents=rev,,dev\nchannel.ops.lead=t2\nchannel.qt-app.repos=again\nchannel.Bad.repos=x\nchannel.empty.lead=\nchannel.q"x.repos=a\\b\nboss=rev\n' >> "$C/office.conf"
 nd=0; nc=0
-for a in "" "--json" "--agent dev" "--json --agent rev" "--agent home/t9 --json" "--agent Bad"; do cmpk UTC $((B0 + 4000)) channel list $a; done
+for a in "" "--json" "--agent dev" "--json --agent rev" "--agent m-test/t9 --json" "--agent Bad"; do cmpk UTC $((B0 + 4000)) channel list $a; done
 cmps UTC $((B0 + 4000)) --json --fields channels; cmps UTC $((B0 + 4000)) --json --fields tasks,channels
 { tl "$(t 22)" say dev t2 "附檔的 \"x\"" "/a/b/c.png$(printf '\037')C:\\x\\y.txt" t9; tl "$(t 23)" say "" t2 "[#qt-app #3] 開工：做。分工：dev 做" ""
   tl "$(t 24)" reply "" "" "回 1.5" 1.5; tl "$(t 25)" deliver dev t2 failed 7; } >> "$C/notes/channels/qt-app.tsv"
@@ -245,8 +248,8 @@ cmpr() { # cmpr [VAR=X...] -- ARGS... : kit ARGS in $RR/w, bash alone and with k
     nd=$((nd + 1)); echo "  differs: kit $*"; diff <(printf '%s\n' "$ta") <(gtree "$T/rb") | head -n 10; RA=$a; RB=$b; check_diff RA RB
 }
 nc=0; nd=0
-{ printf 't7\tsent\t%s\n' $((B0 + 4000)); printf 'old\tdone\t%s\n' $((B0 + 1000)); printf '\nshort\tx\n'; printf 'home/t5\tqueued\t%s\n' $((B0 + 3300)); printf 'edge\tdone\t%s\r\n' $((B0 + 3200)); printf 'last\tqueued\t%s' $((B0 + 4900)); } > "$RR/conf/compact.tsv"
-for a in "t7 queued" "home/t5 clear" "new done" "t9 clear" "t7 sent extra" "t7" "t7 bogus" "a\"b done" "a\\b done" "5 done"; do cmpr -- compact $a; done
+{ printf 't7\tsent\t%s\n' $((B0 + 4000)); printf 'old\tdone\t%s\n' $((B0 + 1000)); printf '\nshort\tx\n'; printf 'm-test/t5\tqueued\t%s\n' $((B0 + 3300)); printf 'edge\tdone\t%s\r\n' $((B0 + 3200)); printf 'last\tqueued\t%s' $((B0 + 4900)); } > "$RR/conf/compact.tsv"
+for a in "t7 queued" "m-test/t5 clear" "new done" "t9 clear" "t7 sent extra" "t7" "t7 bogus" "a\"b done" "a\\b done" "5 done"; do cmpr -- compact $a; done
 cmpr -- compact "" done; cmpr -- compact "a b" done; cmpr -- compact "$(printf 'a\tb')" done
 rm -f "$RR/conf/compact.tsv"; cmpr -- compact t7 queued; rm -rf "$RR/conf"; cmpr -- compact t7 done; mkdir -p "$RR/conf/ctx"
 mkdir -p "$RR/conf/compact.tsv"; ( cd "$RR/w" && AGENTKIT_CONFIG=$RR/conf "$RS" compact t7 done >/dev/null 2>&1; echo $? > "$T/rr.dir" ); rmdir "$RR/conf/compact.tsv"
