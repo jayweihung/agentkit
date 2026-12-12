@@ -58,9 +58,8 @@ collect plugins rs-col : unix/kit:url_id unix/kit:collect_allowed
     windows/kit.ps1:Remote-Sha windows/kit.ps1:Collect-Cached windows/kit.ps1:Collect-Keep windows/kit.ps1:Web-Repo
     windows/kit.ps1:Cmd-Collect windows/kit.ps1:Collect-Plugin windows/kit.ps1:Outdated-Json
     windows/kit.ps1:Cmd-Outdated
-uninstall install only-kit kit-mcp plugins codex context rs-uni : rs/src/uninstall.rs
-export-self rs-sec :
-    windows/kit.ps1:Kit-Repo windows/kit.ps1:Export-Skip windows/kit.ps1:Install-Md windows/kit.ps1:Mask-Path
+uninstall install only-kit kit-mcp plugins codex context crlf dir place review tools rs-uni win-own win-hands win-sync : rs/src/uninstall.rs
+export-self rs-sec : windows/kit.ps1:Kit-Repo windows/kit.ps1:Export-Skip windows/kit.ps1:Install-Md windows/kit.ps1:Mask-Path
     windows/kit.ps1:Cmd-ExportSelf
 push push-direct push-auto review rs-push : unix/kit:push_urls unix/kit:check_push_urls unix/kit:url_path unix/kit:push_items
     unix/kit:git_add_commit unix/kit:author_check unix/kit:token_file_ok unix/kit:push_direct unix/kit:push_json
@@ -72,16 +71,14 @@ push-auto rs-push : unix/kit:push_st unix/kit:push_beat unix/kit:push_live unix/
     windows/kit.ps1:Push-Auto windows/kit.ps1:Push-AutoBg
 list-json : windows/kit.ps1:Item-Src windows/kit.ps1:Has-Cjk
     windows/kit.ps1:Cmd-Describe
-agents api :
-    windows/kit.ps1:Git-State windows/kit.ps1:Agent-Body windows/kit.ps1:Cmd-Agents windows/kit.ps1:Fm-SetList
+agents api : windows/kit.ps1:Git-State windows/kit.ps1:Agent-Body windows/kit.ps1:Cmd-Agents windows/kit.ps1:Fm-SetList
     windows/kit.ps1:Cmd-Agent
 tools mcp rs-tool : unix/kit:install_npm
     unix/kit:install_pip unix/kit:link_copies unix/kit:mcp_install unix/kit:cmd_install_deps
     windows/kit.ps1:Mcp-Install windows/kit.ps1:Tool-Cmd windows/kit.ps1:Cmd-Tools windows/kit.ps1:Cmd-InstallTool
     windows/kit.ps1:Remove-Store windows/kit.ps1:Install-Npm windows/kit.ps1:Pip-Back windows/kit.ps1:Install-Pip
     windows/kit.ps1:Link-Copies windows/kit.ps1:Cmd-InstallDeps
-authoring mcp push push-direct rs-upd :
-    windows/kit.ps1:State-From-Old windows/kit.ps1:Ver-Top windows/kit.ps1:Mcp-Latest windows/kit.ps1:Mcp-PasteErr
+authoring mcp push push-direct rs-upd : windows/kit.ps1:State-From-Old windows/kit.ps1:Ver-Top windows/kit.ps1:Mcp-Latest windows/kit.ps1:Mcp-PasteErr
     windows/kit.ps1:Mcp-NewConfig windows/kit.ps1:File-Hash windows/kit.ps1:Item-Hash windows/kit.ps1:Stage-From
     windows/kit.ps1:Put-Item windows/kit.ps1:Skeleton windows/kit.ps1:Parse-ItemArgs windows/kit.ps1:Guess-Kind
     windows/kit.ps1:Cmd-New windows/kit.ps1:Cmd-DiffUpdate
@@ -116,3 +113,15 @@ rs-col : tests/gold/rs-col/*
 rs-uni : tests/gold/rs-uni/*
 rs-gen : tests/gold/rs-gen/*
 rs-run : tests/gold/rs-run/*
+# A file of rs/ no other module uses (only main.rs hands its command over; tests/sh/frozen.sh checks that): its own sections. On
+# Windows every other file of rs/ runs every section (run.ps1 passes rs/* over: kit-rs.exe does all of kit there)
+hold sync-why rs-sec win-same-a : rs/src/hold.rs
+note context codex task task2 hook win-same win-same-a : rs/src/note.rs
+install hook signed versions rs-sec win-hands win-same-d2b : rs/src/self_up.rs
+export-self rs-sec win-own win-hands : rs/src/export_self.rs
+authoring push push-direct push-auto collect rs-upd win-same-d win-same-d2b win-sync : rs/src/diff_up.rs
+office mech level win-same-c win-same-d2b : rs/src/task_w/office_w.rs
+signed plugins codex hook export-self rs-sec win-own win-same-a win-hands : rs/src/approve.rs
+export-self hook install list-json versions signed api frozen mech rs rs-sec rs-tool win-own win-hands win-same-d win-same-d2b : VERSION
+rs : tests/rs-todo.txt
+frozen : tests/bash-frozen.txt

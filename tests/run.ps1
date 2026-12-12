@@ -3,7 +3,8 @@
 #   powershell -NoProfile -ExecutionPolicy Bypass -File tests\run.ps1                 every section (-Jobs N: N at once; the default: one per core)
 #   ... tests\run.ps1 <section>...       only those (-List: the sections)
 #   ... tests\run.ps1 -Changed [<base>]  the sections that test what changed since <base> (default: where this branch
-#                                        left master), uncommitted changes too; tests/sections.txt says which
+#                                        left master), uncommitted changes too; tests/sections.txt says which (-List too: only says
+#                                        them and why, nothing run)
 # The last line is always "kit.ps1: N passed, M failed". Works with Windows PowerShell 5.1 and PowerShell 7 (also on macOS/Linux).
 [CmdletBinding(PositionalBinding = $false)]
 param([Parameter(ValueFromRemainingArguments = $true)][string[]]$Names = @(), [int]$Jobs = 0, [switch]$List, [switch]$Changed)
@@ -17,7 +18,7 @@ $Exe = (Get-Process -Id $PID).Path
 # so the run is not left waiting on one started last (8 at once there: 358 s in the old order, 335 s in this one)
 $Slow = @('task2', 'task', 'basics', 'plugins', 'dir', 'office', 'review', 'task3', 'hook', 'list-json', 'mcp', 'tools', 'context', 'push-direct', 'collect', 'only-kit', 'push', 'signed', 'push-auto', 'tell', 'authoring', 'place', 'agents')
 $All = @(Get-ChildItem -LiteralPath (Join-Path $Here 'ps') -Filter '*.ps1' | Sort-Object Name | ForEach-Object { $_.BaseName })
-if ($List) { $All | ForEach-Object { [Console]::WriteLine($_) }; exit 0 }
+if ($List -and -not $Changed) { $All | ForEach-Object { [Console]::WriteLine($_) }; exit 0 }
 if ($Jobs -le 0) { $Jobs = [Environment]::ProcessorCount }
 
 function GitOut { $o = & git -C $Root @args 2>$null; if ($LASTEXITCODE -ne 0) { throw "git $args" }; @($o) }
@@ -67,10 +68,13 @@ function Changed-Sections([string]$base) {
         if ($k -match '^tests/(lib\.ps1|run\.ps1|sections\.txt)$' -or $k.EndsWith(':')) { if (-not $every) { $every = $k }; continue }
         $hit = $false
         foreach ($m in $map) {
-            if ($m[0] -eq 'always' -or $k -notlike $m[0]) { continue }
+            # rs/* names tests/sh's sections: kit-rs.exe does all of kit here, so a file of rs/ with no line of its own runs every section
+            if ($m[0] -eq 'always' -or $m[0] -ceq 'rs/*' -or $k -notlike $m[0]) { continue }
             $hit = $true; foreach ($s in $m[1]) { if ($All -contains $s -and -not $pick.Contains($s)) { $pick[$s] = $k } }
         }
         if (-not $hit -and -not $every) { $every = "$k (not in tests/sections.txt)" }
+        # a function of kit.ps1: the sections that run kit.ps1 against kit-rs.exe too
+        if ($k.StartsWith('windows/kit.ps1:')) { foreach ($s in 'win-same', 'win-same-a', 'win-same-c', 'win-sync', 'win-hands') { if ($All -contains $s -and -not $pick.Contains($s)) { $pick[$s] = $k } } }
     }
     if ($every) { [Console]::WriteLine("every section: $every"); return $All }
     foreach ($m in $map) { if ($m[0] -eq 'always') { foreach ($s in $m[1]) { if ($All -contains $s -and -not $pick.Contains($s)) { $pick[$s] = 'every change' } } } }
@@ -86,6 +90,7 @@ foreach ($n in $Names) {
 }
 if ($Changed) {
     try { $sel += @(Changed-Sections $base) } catch { [Console]::Error.WriteLine("$($_.Exception.Message)"); exit 2 }
+    if ($List) { exit 0 }
     if ($sel.Count -eq 0) { [Console]::WriteLine('kit.ps1: 0 passed, 0 failed'); exit 0 }
 }
 if ($sel.Count -eq 0) { $sel = $All }
