@@ -107,6 +107,11 @@ badappr() { appr; synced; upc A "unapproved"; git -C "$P/sign/A" rev-parse HEAD 
 badappr_inc() { machine "$P/w/A"; printf 'approvals:\n' >> "$C/machine.yaml"; }
 # (machine.yaml with a UTF-8 BOM and approvals: its first line, as PowerShell 5's UTF8 writes it: still read; F not approved, not cloned)
 bomappr() { unappr; { printf '\357\273\277'; grep '^approvals:\|^signers:' "$C/machine.yaml"; grep -v '^approvals:\|^signers:' "$C/machine.yaml"; } > "$C/m.bom"; mv "$C/m.bom" "$C/machine.yaml"; }
+# (approvals written another way, as install.sh finds it: quoted, a space before the colon (yaml reads that one), indented under another
+# key: F not approved either read (not cloned) or the line taken as written wrong (stopped), never as none (cloned))
+appr_quote() { unappr; sed -i.b 's/^approvals:/"approvals":/' "$C/machine.yaml"; rm -f "$C/machine.yaml.b"; }
+appr_space() { unappr; sed -i.b 's/^approvals:/approvals :/' "$C/machine.yaml"; rm -f "$C/machine.yaml.b"; }
+appr_indent() { unappr; perl -pi -e 's/^approvals:/x:\n  approvals:/' "$C/machine.yaml"; }
 emptysrc() { machine "file://$P/up/A.git" '""'; }
 badsync() { printf 'added: [x\n' >> "$C/machine.yaml"; }
 
@@ -141,6 +146,8 @@ check "kit sync: an approvals line written wrong and an include to add: kit stop
 XC=1 case_ badsync badsync
 case_ bomappr bomappr
 check "kit sync: machine.yaml with a BOM, approvals: its first line: the approvals still read, the unapproved source not cloned, bash and kit-rs" '( for x in bash rs; do grep -q "還沒核准" "$R/bomappr-$x" && ! grep -qx "== F" "$R/bomappr-$x" || exit 1; done )'
+for c in appr_quote appr_space appr_indent; do case_ $c $c; done
+check "kit sync: approvals quoted, with a space before the colon, indented under another key: read (F not approved) or stopped, F never cloned, bash and kit-rs" '( for x in bash rs; do grep -q "還沒核准" "$R/appr_space-$x" && for c in appr_quote appr_indent; do grep -q "^== rc 1" "$R/$c-$x" && grep -qF "approvals 讀不出值" "$R/$c-$x" || exit 1; done && for c in appr_quote appr_space appr_indent; do ! grep -qx "== F" "$R/$c-$x" || exit 1; done || exit 1; done )'
 case_ swapped swapped
 V1=$(git -C "$P/sign/A" rev-parse HEAD)
 check "kit sync: approved.txt swapped after its signature was checked: the list read is the one checked (bash and kit-rs), A stays at its approved commit" 'grep -qx "A $(sed -n "s/^A //p" "$P/forged.txt")" "$H/agentkit/.approvals/approved.txt" && ( for f in "$R/swapped-bash" "$R/swapped-rs"; do grep -qx "$V1" "$f" && ! grep -q "A 換到核准的版本" "$f" || exit 1; done )'

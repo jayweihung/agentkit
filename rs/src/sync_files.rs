@@ -327,9 +327,20 @@ pub(crate) fn read_in(part: &str, si: &mut B) {
     }
 }
 /// approvals_broken : machine.yaml has an approvals line its value cannot be read from (written wrong): never taken as no
-/// approvals (the sources' newest then, unsigned); bash's too
+/// approvals (the sources' newest then, unsigned); bash's too. The line as install.sh finds it (NULs out, for UTF-16):
+/// ^[^A-Za-z0-9#]*approvals["']?[[:space:]]*: (a BOM, indented, quoted, a space before the colon)
 pub(crate) fn approvals_broken(machine: &[u8], approvals: &[u8]) -> bool {
-    approvals.is_empty() && std::fs::read(bp(machine)).is_ok_and(|d| d.strip_prefix(b"\xef\xbb\xbf").unwrap_or(&d).split(|&c| c == b'\n').any(|l| l.starts_with(b"approvals:")))
+    approvals.is_empty()
+        && std::fs::read(bp(machine)).is_ok_and(|d| {
+            let d: B = d.into_iter().filter(|&c| c != 0).collect();
+            d.split(|&c| c == b'\n').any(|l| {
+                let l = &l[l.iter().position(|c| c.is_ascii_alphanumeric() || *c == b'#').unwrap_or(l.len())..];
+                l.strip_prefix(b"approvals").is_some_and(|r| {
+                    let r = r.strip_prefix(b"\"").or_else(|| r.strip_prefix(b"'")).unwrap_or(r);
+                    r.iter().find(|c| !b" \t\r\x0b\x0c".contains(c)) == Some(&b':')
+                })
+            })
+        })
 }
 pub(crate) const APPROVALS_BROKEN: &str = "machine.yaml 的 approvals 讀不出值（那一行寫壞了？）：不換來源的版本；修好 machine.yaml 再 kit sync";
 /// and before machine.yaml is written again (write_machine leaves such a line out: no approvals from then on)

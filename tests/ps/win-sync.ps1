@@ -67,5 +67,13 @@ $H3 = Join-Path $T 'home3'; Copy-Item -LiteralPath $H1 -Destination $H3 -Recurse
 $script:Base = $H3; $script:FP = ''
 Both 'sync: machine.yaml with a BOM, approvals: first' sync
 Check 'sync by kit-rs.exe: machine.yaml with a BOM, approvals: its first line: stopped, not as if there were no approvals' { $rc -ne 0 }
+# approvals quoted (install.ps1 finds it so; yaml reads "approvals" as another key) and a source that is a URL: kit-rs.exe stops before
+# fetching it, not as if there were no approvals (kit.ps1, frozen, not compared: on Windows kit.cmd hands sync to kit-rs.exe)
+$H4 = Join-Path $T 'home4'; Copy-Item -LiteralPath $H1 -Destination $H4 -Recurse; $m = Join-Path $H4 '.config/agentkit/machine.yaml'
+$y = [IO.File]::ReadAllText($m) -creplace '(?m)^(sources:[^\r\n]*)', "`$1`n  - file:///$tu/nourl.git"
+[IO.File]::WriteAllText($m, "`"approvals`": file:///$tu/noappr.git`nsigners: $tu/nosigners`n" + $y, (New-Object Text.UTF8Encoding $false))
+$script:Base = $H4; Fresh
+if (Rs-Run $true @('sync')) { Check 'sync by kit-rs.exe: approvals quoted: stopped (approvals not read), not as if there were none' { $rc -eq 1 -and $out.Contains('approvals 讀不出值') } }
+elseif ($OnWindows -and $script:RsExe) { Check 'sync by kit-rs.exe: approvals quoted: done by kit-rs.exe (not said 3)' { $false } }
 if ($OnWindows -and $script:RsExe) { Check "kit-rs.exe did every one itself (none said 3, none given back to kit.ps1)$(if ($script:NotRs.Count) { ': not ' + ($script:NotRs -join ', ') })" { $script:NotRs.Count -eq 0 } }
 } catch { Stopped $_ } finally { Done }
