@@ -4,7 +4,6 @@
 //! side's own on Windows.
 use crate::ctx::{json, Ctx};
 use std::collections::BTreeMap;
-use std::path::Path;
 
 /// a JSON string's text (its quotes off, \ escapes read); anything else as it is
 fn uq(v: &str) -> String {
@@ -281,11 +280,8 @@ fn win(t: &mut Ctx) {
     let fh = t.dir().join("fakehc");
     let kc = t.home().join(".config/agentkit");
     let pd = kc.join("notes/pending");
-    t.w(&fh.join("fake.ps1"), "if ($args[0] -ne 'doc') { exit 0 }\n[IO.File]::WriteAllText((Join-Path $env:FH 'doc'), [Console]::In.ReadToEnd())\nexit 0\n");
-    // shortcut: a .cmd starting PowerShell (as tests/ps had it), not the runner's exe as a fake; upgrade with fake.rs
-    let ps = std::env::var_os("SystemRoot").map(|r| Path::new(&r).join("System32/WindowsPowerShell/v1.0/powershell.exe")).unwrap_or_else(|| "powershell.exe".into());
-    // (only its first word; Windows PowerShell's -File takes the last one, "-", for a parameter's name and stops)
-    t.w(&t.bin().join("hc.cmd"), format!("@\"{}\" -NoProfile -ExecutionPolicy Bypass -File \"{}\" %1\r\n", ps.display(), fh.join("fake.ps1").display()));
+    // (the runner's exe as hc: hc doc keeps its stdin in $FH/doc)
+    crate::fake::place(&t.bin(), "hc", "hc-doc", "").unwrap();
     t.env("FH", &fh);
     let r1 = t.kit(&["pending", "add", "--no-task", "t", "要你同意：上線新版", "--id", "q1", "--keep", "--choice", "好", "--then", "新版會在 5 分鐘內上線"]);
     t.kit(&["pending", "add", "--no-task", "t", "要你看：沒寫按了之後", "--id", "q2", "--keep", "--choice", "好"]);

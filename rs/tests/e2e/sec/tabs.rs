@@ -449,15 +449,12 @@ fn win(t: &mut Ctx) {
     for x in [wk.clone(), h.join(".codex")] {
         let _ = std::fs::create_dir_all(x);
     }
-    // shortcut: .cmd fakes starting PowerShell (as tests/ps had them), not the runner's exe as a fake; upgrade with fake.rs
-    let ps: PathBuf = std::env::var_os("SystemRoot").map(|r| Path::new(&r).join("System32/WindowsPowerShell/v1.0/powershell.exe")).unwrap_or_else(|| "powershell.exe".into());
-    // the fake Claude writes its KIT_TAB and every argument on a line of its own
-    t.w(&fb.join("fake.ps1"), format!("[IO.File]::WriteAllText('{}/args', ((@($env:KIT_TAB) + $args) -join \"`n\"))\nexit 3\n", fb.display()));
-    t.w(&fb.join("claude.cmd"), format!("@\"{}\" -NoProfile -ExecutionPolicy Bypass -File \"{}\\fake.ps1\" %*\r\n", ps.display(), fb.display()));
+    // the fake Claude (the runner's exe) writes its KIT_TAB and every argument on a line of its own, exit 7 (not 3: kit-rs's own)
+    crate::fake::place(&fb, "claude", "claude-args", &fb.to_string_lossy()).unwrap();
     let ss = s.to_string_lossy().into_owned();
     t.kit(&["init", &ss]);
     t.kit(&["add", "skill", "tb"]);
-    let tb = h.join(".config/agentkit/tabs");
+    let tb = h.join(".config").join("agentkit").join("tabs");
     // (kit names its folders with / or \ as it joined them: compared with \ for both)
     let sl = |x: &str| x.replace('/', "\\");
     let tbs = |x: &str| sl(&tb.join(x).display().to_string());
@@ -471,7 +468,7 @@ fn win(t: &mut Ctx) {
     let a: Vec<&str> = ar.split('\n').collect();
     t.check(
         "tabs: open: the tool's exit code; KIT_TAB; the tab's folder (--add-dir); the tool's own last",
-        o.rc == 3 && a[0] == "t1" && a.iter().any(|x| sl(x) == tbs("t1")) && a.len() >= 2 && a[a.len() - 2] == "--resume" && a[a.len() - 1] == "x1",
+        o.rc == 7 && a[0] == "t1" && a.iter().any(|x| sl(x) == tbs("t1")) && a.len() >= 2 && a[a.len() - 2] == "--resume" && a[a.len() - 1] == "x1",
         &[&o, &ar],
     );
     let i = a.iter().position(|x| *x == "--settings");
@@ -505,6 +502,7 @@ fn win(t: &mut Ctx) {
     // a pid Windows gave to another process since (here: the runner's own) is not the tab's tool: its start time differs
     let tf = tb.join("t1/tab.tsv");
     let me = std::process::id();
+    let ps: PathBuf = std::env::var_os("SystemRoot").map(|r| Path::new(&r).join("System32").join("WindowsPowerShell").join("v1.0").join("powershell.exe")).unwrap_or_else(|| "powershell.exe".into());
     let own = t.run(&ps.to_string_lossy(), &["-NoProfile", "-Command", &format!("(Get-Process -Id {me}).StartTime.ToUniversalTime().ToString('yyyy-MM-ddTHH:mm:ss.fffZ')")]); // kit's Proc-Start
     let own = own.text().trim().to_string();
     let base: Vec<String> = t.read(&tf).split('\n').filter(|l| !l.is_empty() && !l.starts_with("pid\t") && !l.starts_with("start\t")).map(String::from).collect();
@@ -527,10 +525,7 @@ fn win(t: &mut Ctx) {
     let dq = d.join("it's \u{2019}here\u{201A}");
     let _ = std::fs::create_dir_all(&dq);
     let fhs = fh.display().to_string();
-    t.w(& &fh.join("fake.ps1"),
-        format!("if ($args[0] -ceq 'get') {{ [Console]::Out.WriteLine('{{\"foreground\":{{\"name\":\"powershell.exe\"}}}}') }} elseif ($args[0] -ceq 'send') {{ [IO.File]::WriteAllText('{fhs}/sent', [string]$args[-1]); [IO.File]::WriteAllText('{fhs}/from', [string]$env:HC_TERMINAL_ID) }}\nexit 0\n"),
-    );
-    t.w(&fh.join("bin/hc.cmd"), format!("@\"{}\" -NoProfile -ExecutionPolicy Bypass -File \"{fhs}\\fake.ps1\" %*\r\n", ps.display()));
+    crate::fake::place(&fh.join("bin"), "hc", "hc-tabs", &fhs).unwrap();
     t.w(&tb.join("t2/tab.tsv"), format!("tool\tclaude\nsession\tabc-1\ndir\t{}\n", dq.display()));
     t.path_first(&[fh.join("bin").as_path()]);
     t.env("HC_TERMINAL_ID", "t99");
@@ -550,7 +545,10 @@ fn win(t: &mut Ctx) {
     let el = d.join("elsewhere-tab");
     t.w(&el.join("tab.tsv"), "agent\t\nmade\t1\n");
     let tl = tb.join("tl");
-    t.run("cmd", &["/c", "mklink", "/J", &tl.to_string_lossy(), &el.to_string_lossy()]);
+    let mk = t.run("cmd", &["/c", "mklink", "/J", &tl.to_string_lossy(), &el.to_string_lossy()]);
+    if mk.rc != 0 {
+        t.fail_one(&format!("mklink /J {}: {}", tl.display(), mk.text())); // (no link: the refusal not tested)
+    }
     let _ = std::fs::remove_file(fb.join("args"));
     t.path_first(&[fb.as_path()]);
     let oo = t.kit(&["open", "claude", "--agent", "hello", "--tab", "tl"]);

@@ -32,6 +32,10 @@ fn link(t: &Ctx, l: &Path, target: &Path) -> bool {
     let made = std::os::unix::fs::symlink(target, l).is_ok();
     #[cfg(not(unix))]
     let made = t.run("cmd", &["/c", "mklink", "/J", &l.to_string_lossy(), &target.to_string_lossy()]).rc == 0;
+    #[cfg(not(unix))]
+    if !made {
+        t.fail_one(&format!("mklink /J {}", l.display()));
+    }
     let _ = t;
     made && l.join("work").join("kit.yaml").exists()
 }

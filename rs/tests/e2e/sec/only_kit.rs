@@ -1,7 +1,7 @@
 //! only through kit: what kit did not put there and is not the company's is turned off, put back by kit uninstall
 //! (tests/sh/only-kit.sh, tests/ps/only-kit.ps1)
 use crate::ctx::{json, Ctx};
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 #[cfg(unix)]
 fn chmod_x(p: &Path) {
@@ -140,15 +140,14 @@ pub fn run(t: &mut Ctx) {
         &[&gr],
     );
     let out = t.kit_out(&["list", "--json"]);
-    // (a path as kit writes it in JSON; ps: Join-Path's \ before the last name)
-    let js = |p: String| p.replace('\\', "\\\\");
-    let sep = if t.win() { "\\" } else { "/" };
-    let np = js(format!("{}/.claude/skills{sep}npxed", hb.display()));
-    let lp = js(format!("{}/.claude/skills{sep}loose", pb.display()));
+    // (a path as kit writes it in JSON)
+    let js = |p: PathBuf| p.display().to_string().replace('\\', "\\\\");
+    let np = js(hb.join(".claude").join("skills").join("npxed"));
+    let lp = js(pb.join(".claude").join("skills").join("loose"));
     t.check(
         "block: kit list --json has blocked",
         out.has(&format!("{{\"kind\": \"skill\", \"name\": \"npxed\", \"tool\": \"claude\", \"path\": \"{np}\", \"scope\": \"account\"}}"))
-            && out.has(&format!("\"name\": \"loose\", \"tool\": \"claude\", \"path\": \"{lp}\", \"scope\": \"folder\", \"dir\": \"{}\"}}", js(pb.display().to_string()))),
+            && out.has(&format!("\"name\": \"loose\", \"tool\": \"claude\", \"path\": \"{lp}\", \"scope\": \"folder\", \"dir\": \"{}\"}}", js(pb.clone()))),
         &[&out],
     );
     if !t.win() {

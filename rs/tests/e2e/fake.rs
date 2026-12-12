@@ -97,6 +97,33 @@ pub fn run() -> Option<i32> {
             }
             std::process::Command::new(arg).args(&args).status().ok().and_then(|s| s.code()).unwrap_or(1)
         }
+        // tabs' Claude: its KIT_TAB and every argument a line of ARG/args (no newline at the end, as WriteAllText), exit 7
+        "claude-args" => {
+            let v: Vec<String> = std::iter::once(std::env::var("KIT_TAB").unwrap_or_default()).chain(args).collect();
+            let _ = std::fs::write(Path::new(arg).join("args"), v.join("\n"));
+            7
+        }
+        // tabs' hc: get says the foreground is Windows PowerShell; send keeps its last word in ARG/sent, HC_TERMINAL_ID in ARG/from
+        "hc-tabs" => {
+            match args.first().map(String::as_str) {
+                Some("get") => out(&format!("{{\"foreground\":{{\"name\":\"powershell.exe\"}}}}{nl}")),
+                Some("send") => {
+                    let _ = std::fs::write(Path::new(arg).join("sent"), args.last().map(String::as_str).unwrap_or(""));
+                    let _ = std::fs::write(Path::new(arg).join("from"), std::env::var("HC_TERMINAL_ID").unwrap_or_default());
+                }
+                _ => {}
+            }
+            0
+        }
+        // ask-then's hc: hc doc keeps its stdin in $FH/doc
+        "hc-doc" => {
+            if args.first().map(String::as_str) == Some("doc") {
+                let mut s = Vec::new();
+                let _ = std::io::Read::read_to_end(&mut std::io::stdin(), &mut s);
+                let _ = std::fs::write(std::env::var_os("FH").map(PathBuf::from).unwrap_or_default().join("doc"), s);
+            }
+            0
+        }
         _ => return None,
     })
 }
