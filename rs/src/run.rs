@@ -5,6 +5,9 @@
 //! kit installed a package for, no tool on PATH, --tab-env naming a variable kit's script sets), or a part of kit sync
 //! kit-rs did not do (each part is done the same way twice). Names that reach out of their folder (/, \, ..) and a tab's
 //! folder that is a link: refused (unix/kit and kit.ps1 refuse them too).
+//! Windows (kit.ps1's Cmd-Run, Cmd-Open): no bash to go back to (back(): said, exit 1, the tool not started); kit sync done by
+//! the kit.cmd beside lib\ first (busy: started as it is); copies made here (Copy-Item's), the tool waited for (no exec there,
+//! kit --tab's pid is this one), Ctrl-C left to the tool; Codex's TOML strings written as kit.ps1's Arg-TomlStr (\uXXXX).
 use crate::agents::{fm_of, fm_val};
 use crate::check::Ck;
 use crate::items::State;
@@ -51,7 +54,7 @@ fn words(v: &[B]) -> Option<Vec<B>> {
     let mut o = Vec::new();
     for x in v {
         for w in x.split(|c| b" \t\n".contains(c)).filter(|w| !w.is_empty()) {
-            if w.iter().any(|c| b"*?[".contains(c)) {
+            if cfg!(unix) && w.iter().any(|c| b"*?[".contains(c)) {
                 return None;
             }
             o.push(w.to_vec());
@@ -64,7 +67,20 @@ fn odd() {
 }
 
 // ---------- back to bash, the lock, the signals ----------
+/// (Windows) no bash: what it would have done its own way is said, nothing started
+#[cfg(windows)]
+fn back() -> i32 {
+    die("kit 讀不懂這個 agent 或來源的設定（上面有說的照著修），或寫不進它的暫存資料夾：工具沒有開".as_bytes())
+}
+/// back(), the source's own words first (find_item's: a yaml error); unix/kit says them itself
+fn back_ck(ck: &Ck) -> i32 {
+    if cfg!(windows) {
+        put(true, &ck.err);
+    }
+    back()
+}
 /// unix/kit again in this process (KIT_RS_BACK: it does not hand over again); its SHLVL as it had it
+#[cfg(unix)]
 fn back() -> i32 {
     unlock();
     let (sh, bash) = (env("KIT_RS_SH"), env("KIT_RS_BASH"));
@@ -82,6 +98,7 @@ fn back() -> i32 {
 }
 static HELD: std::sync::atomic::AtomicPtr<std::ffi::c_char> = std::sync::atomic::AtomicPtr::new(std::ptr::null_mut());
 static STOP: std::sync::atomic::AtomicI32 = std::sync::atomic::AtomicI32::new(0);
+#[cfg(unix)]
 extern "C" {
     fn rmdir(p: *const std::ffi::c_char) -> i32;
     fn _exit(c: i32) -> !;
@@ -92,6 +109,7 @@ extern "C" {
     fn close(fd: i32) -> i32;
 }
 /// trap 'exit 130' INT TERM HUP, on_exit: the lock given back
+#[cfg(unix)]
 extern "C" fn on_stop(_: i32) {
     let p = HELD.swap(std::ptr::null_mut(), std::sync::atomic::Ordering::SeqCst);
     if !p.is_null() {
@@ -105,6 +123,21 @@ extern "C" fn on_later(s: i32) {
         STOP.store(s, std::sync::atomic::Ordering::SeqCst);
     }
 }
+#[cfg(windows)]
+extern "C" fn on_stop(_: i32) {}
+/// (Windows) while the tool runs (H on_later): Ctrl-C and Ctrl-Break the tool's, kit waits for it and cleans up
+/// (a handler, not SetConsoleCtrlHandler(NULL): that one the tool would inherit); else Windows' own again
+#[cfg(windows)]
+fn traps(h: usize) {
+    extern "system" {
+        fn SetConsoleCtrlHandler(h: Option<extern "system" fn(u32) -> i32>, add: i32) -> i32;
+    }
+    extern "system" fn keep(_: u32) -> i32 {
+        1
+    }
+    unsafe { SetConsoleCtrlHandler(Some(keep), (h == on_later as *const () as usize) as i32) };
+}
+#[cfg(unix)]
 fn traps(h: usize) {
     for s in [2, 15, 1] {
         unsafe {
@@ -122,6 +155,7 @@ fn unlock() {
     }
 }
 /// take_lock soft: sync.lock, 5 tries a second apart (one older than 10 minutes taken away); false: busy
+#[cfg(unix)]
 fn lock_soft(conf: &Path) -> bool {
     if !env("KIT_LOCKED").is_empty() || std::fs::create_dir_all(conf).is_err() {
         return true;
@@ -146,7 +180,20 @@ fn lock_soft(conf: &Path) -> bool {
 }
 
 // ---------- ( QUIET=1 cmd_sync ) 2>/dev/null, under take_lock soft ----------
+/// (Windows) kit.ps1's Take-Lock -Soft and Cmd-Sync, quietly: the kit.cmd next to lib\ runs kit sync, giving up after 5
+/// seconds when another kit holds the lock (start as it is); no kit.cmd there (a kit-rs.exe on its own): nothing done
+#[cfg(windows)]
+pub(crate) fn win_sync() {
+    let Some(k) = std::env::current_exe().ok().and_then(|f| Some(f.parent()?.parent()?.join("kit.cmd"))).filter(|k| k.is_file()) else { return };
+    let _ = Command::new(k).arg("sync").env("KIT_LOCK_WAIT", "5").env("QUIET", "1").stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null()).status();
+}
+#[cfg(windows)]
+fn sync(_: &Path) -> Result<(), ()> {
+    win_sync();
+    Ok(())
+}
 /// Err: a part not done by kit-rs (bash does all of kit open again)
+#[cfg(unix)]
 fn sync(conf: &Path) -> Result<(), ()> {
     if !lock_soft(conf) {
         return Ok(()); // (busy: start as it is)
@@ -179,6 +226,7 @@ fn sync(conf: &Path) -> Result<(), ()> {
     unlock();
     r
 }
+#[cfg(unix)]
 fn sync_parts(conf: &Path) -> Result<(), ()> {
     let me = std::env::current_exe().map_err(|_| ())?;
     let home = env("HOME");
@@ -216,6 +264,7 @@ fn sync_parts(conf: &Path) -> Result<(), ()> {
     Ok(())
 }
 /// dirs_set DIR rm : the list of folders without it (gone when empty)
+#[cfg(unix)]
 fn dirs_rm(conf: &Path, d: &[u8]) {
     let _ = std::fs::create_dir_all(conf);
     let l = conf.join("dirs");
@@ -253,6 +302,23 @@ fn toml_str(s: &[u8]) -> B {
             b'\r' => o.extend_from_slice(b"\\r"),
             b'\n' => o.extend_from_slice(b"\\n"),
             _ => o.push(c),
+        }
+    }
+    o.push(b'"');
+    o
+}
+/// a TOML string as one argument (Windows: kit.ps1's Arg-TomlStr, safe through a .cmd's cmd.exe too: no blank, quote, new
+/// line, backslash or % inside, each such character \uXXXX)
+fn arg_toml(s: &[u8]) -> B {
+    if cfg!(unix) {
+        return toml_str(s);
+    }
+    let mut o = b"\"".to_vec();
+    for &c in s {
+        if c > 127 || c.is_ascii_alphanumeric() || b"_.,:/()[]{}=+@#-".contains(&c) {
+            o.push(c);
+        } else {
+            o.extend_from_slice(format!("\\u{:04X}", c).as_bytes());
         }
     }
     o.push(b'"');
@@ -329,7 +395,8 @@ fn omp_limits_warn(deny: &[B]) {
 }
 /// what bash's launch_args would not do the same way, before anything is written; true: bash's
 fn launch_odd(conf: &Path, l: &L, ck: &mut Ck) -> bool {
-    for (n, f) in &l.mcp {
+    // (Windows: an MCP's yaml error said where it is read, a package kit installed run from mcp-deps: kit-rs's own way)
+    for (n, f) in l.mcp.iter().filter(|_| cfg!(unix)) {
         if crate::sync_mcp::yl(f).1.is_some() || std::fs::symlink_metadata(conf.join("mcp-deps").join(p(n))).is_ok() {
             return true;
         }
@@ -401,7 +468,7 @@ fn launch_args(tool: &str, out: &[u8], skdir: &[u8], l: &L, conf: &Path, lib: &P
             }
         }
         "codex" => {
-            la.extend([b"-c".to_vec(), cat(&[b"developer_instructions=", &toml_str(&chomp(pr))])]);
+            la.extend([b"-c".to_vec(), cat(&[b"developer_instructions=", &arg_toml(&chomp(pr))])]);
             let st = State::from_conf(conf);
             let mut o = crate::sync_codex::Out::new(State::from_conf(conf));
             for (n, f) in &l.mcp {
@@ -422,7 +489,7 @@ fn launch_args(tool: &str, out: &[u8], skdir: &[u8], l: &L, conf: &Path, lib: &P
                 }
                 let mut k = cat(&[b"{", &k, b", default_tools_approval_mode=\"approve\"}"]);
                 let pre = cat(&[b"mcp__", n, b"__"]);
-                let t: Vec<B> = l.deny.iter().filter_map(|d| d.strip_prefix(pre.as_slice())).map(toml_str).collect();
+                let t: Vec<B> = l.deny.iter().filter_map(|d| d.strip_prefix(pre.as_slice())).map(|x| arg_toml(x)).collect();
                 if !t.is_empty() {
                     k.pop();
                     k = cat(&[&k, b", disabled_tools=[", &t.join(&b", "[..]), b"]}"]);
@@ -448,7 +515,7 @@ fn launch_args(tool: &str, out: &[u8], skdir: &[u8], l: &L, conf: &Path, lib: &P
                 let pd = cat(&[out, b"/omp-plugin"]);
                 let ok = std::fs::create_dir_all(p(&cat(&[&pd, b"/.claude-plugin"]))).is_ok()
                     && std::fs::write(p(&cat(&[&pd, b"/.claude-plugin/plugin.json"])), b"{\"name\": \"kit\", \"version\": \"0.0.0\"}\n").is_ok()
-                    && Command::new("cp").arg(os(&cat(&[out, b"/mcp.json"]))).arg(os(&cat(&[&pd, b"/.mcp.json"]))).status().is_ok_and(|s| s.success());
+                    && cp(&cat(&[out, b"/mcp.json"]), &cat(&[&pd, b"/.mcp.json"]), false);
                 if ok {
                     la.extend([b"--plugin-dir".to_vec(), pd]);
                 }
@@ -470,6 +537,7 @@ fn launch_args(tool: &str, out: &[u8], skdir: &[u8], l: &L, conf: &Path, lib: &P
 }
 
 // ---------- copies ----------
+#[cfg(unix)]
 fn sh_ok(c: &mut Command) -> bool {
     c.stdin(Stdio::null()).status().is_ok_and(|s| s.success())
 }
@@ -485,7 +553,47 @@ fn rm_rf(x: &Path) {
         Err(_) => {}
     }
 }
+/// cp [-R] SRC DST
+#[cfg(unix)]
+fn cp(src: &[u8], dst: &[u8], r: bool) -> bool {
+    let mut c = Command::new("cp");
+    if r {
+        c.arg("-R");
+    }
+    sh_ok(c.arg(os(src)).arg(os(dst)))
+}
+/// (Windows) Copy-Item [-Recurse]: files and folders, a link left out (never followed)
+#[cfg(windows)]
+fn cp(src: &[u8], dst: &[u8], _: bool) -> bool {
+    fn go(s: &Path, d: &Path) -> bool {
+        match std::fs::symlink_metadata(s) {
+            Ok(m) if m.file_type().is_symlink() => true,
+            Ok(m) if m.is_dir() => std::fs::create_dir_all(d).is_ok() && std::fs::read_dir(s).is_ok_and(|r| r.flatten().all(|e| go(&e.path(), &d.join(e.file_name())))),
+            Ok(_) => std::fs::copy(s, d).is_ok(),
+            Err(_) => false,
+        }
+    }
+    go(&p(src), &p(dst))
+}
+/// (Windows) kit.ps1's Drop-Caches: __pycache__ folders and .pyc, .pyo files out of kit's new copy (no modes there)
+#[cfg(windows)]
+fn drop_caches(d: &[u8]) {
+    fn go(d: &Path) {
+        let Ok(r) = std::fs::read_dir(d) else { return };
+        for e in r.flatten() {
+            let (n, x) = (e.file_name().to_string_lossy().to_ascii_lowercase(), e.path());
+            match e.file_type() {
+                Ok(t) if t.is_dir() && n == "__pycache__" => rm_rf(&x),
+                Ok(t) if t.is_dir() => go(&x),
+                Ok(_) if n.ends_with(".pyc") || n.ends_with(".pyo") => rm_rf(&x),
+                _ => {}
+            }
+        }
+    }
+    go(&p(d))
+}
 /// drop_caches DIR : no Python caches, only you can write it
+#[cfg(unix)]
 fn drop_caches(d: &[u8]) {
     let _ = Command::new("find").arg(os(d)).args(["(", "-name", "__pycache__", "-o", "-name", "*.py[co]", ")", "-prune", "-exec", "rm", "-rf", "{}", "+"]).stdin(Stdio::null()).status();
     let _ = Command::new("chmod").args(["-R", "go-w"]).arg(os(d)).stdin(Stdio::null()).stderr(Stdio::null()).status();
@@ -558,7 +666,7 @@ pub fn main(cmd: &[u8], a: &[B]) -> i32 {
         match ck.find_item(b"agent", &name) {
             Ok(Some(_)) if ck.err.is_empty() => {}
             Ok(None) if ck.err.is_empty() => return die(&cat(&["找不到 agent ".as_bytes(), &name, "（打 kit list 看有哪些）".as_bytes()])),
-            _ => return back(),
+            _ => return back_ck(&ck),
         }
         return open_temp(&k, tool, &name, &a[i..]);
     }
@@ -588,8 +696,10 @@ pub fn main(cmd: &[u8], a: &[B]) -> i32 {
                     return die(use_);
                 }
                 let n = String::from_utf8_lossy(v).into_owned();
-                let Some(x) = std::env::var_os(&n) else { odd(); return back() };
-                if SCRIPT_VARS.contains(&format!(" {n} ")) {
+                // (Windows: not set is empty, kit.ps1's GetEnvironmentVariable; no script of kit's sets its own there)
+                let x = std::env::var_os(&n).or_else(|| cfg!(windows).then(Default::default));
+                let Some(x) = x else { odd(); return back() };
+                if cfg!(unix) && SCRIPT_VARS.contains(&format!(" {n} ")) {
                     odd();
                     return back();
                 }
@@ -670,10 +780,10 @@ fn open_temp(k: &crate::Kit, tool: &str, name: &[u8], rest: &[B]) -> i32 {
             Ok(None) if ck.err.is_empty() => {
                 return die(&cat(&["找不到 agent ".as_bytes(), name, "（打 kit list 看有哪些）".as_bytes()]));
             }
-            _ => return back(),
+            _ => return back_ck(&ck),
         }
     };
-    let Some(tp) = tool_path(tool) else { odd(); return back() };
+    let Some(tp) = tool_path(tool) else { return no_tool(tool) };
     if sync(conf).is_err() {
         return back();
     }
@@ -703,9 +813,12 @@ fn open_temp(k: &crate::Kit, tool: &str, name: &[u8], rest: &[B]) -> i32 {
         return back();
     }
     // the folders of runs that were killed (their kit is gone); not a link, not another account's (as bash, #291)
-    let base = { let t = env("TMPDIR"); if t.is_empty() { b"/tmp".to_vec() } else { t } };
+    let base = pb(&crate::os::tmp());
     if let Ok(rd) = std::fs::read_dir(p(&base)) {
+        #[cfg(unix)]
         let me = unsafe { geteuid() };
+        #[cfg(windows)]
+        let me = u32::MAX; // (os.rs's uid there: no owner to compare)
         for e in rd.flatten() {
             let n = e.file_name().into_encoded_bytes();
             if !n.starts_with(b"kit-run.") {
@@ -717,7 +830,7 @@ fn open_temp(k: &crate::Kit, tool: &str, name: &[u8], rest: &[B]) -> i32 {
                 continue;
             }
             let pid = chomp(std::fs::read(p(&cat(&[&d, b"/.kit-pid"]))).unwrap_or_default());
-            let live = std::str::from_utf8(&pid).ok().and_then(|s| s.parse::<i32>().ok()).is_some_and(|x| unsafe { kill(x, 0) } == 0);
+            let live = std::str::from_utf8(&pid).ok().and_then(|s| s.parse::<i32>().ok()).is_some_and(alive);
             if !live {
                 rm_rf(&p(&d));
             }
@@ -760,7 +873,7 @@ fn open_temp(k: &crate::Kit, tool: &str, name: &[u8], rest: &[B]) -> i32 {
                 match kd {
                     b"skill" => {
                         let dst = cat(&[&skdir, b"/", n]);
-                        sh_ok(Command::new("cp").arg("-R").arg(os(&dirname(&x))).arg(os(&dst)));
+                        cp(&dirname(&x), &dst, true);
                         drop_caches(&dst);
                         if !dry {
                             crate::sync_skills::link_deps(conf, n, &p(&dst));
@@ -797,8 +910,13 @@ fn open_temp(k: &crate::Kit, tool: &str, name: &[u8], rest: &[B]) -> i32 {
     }
     traps(on_later as *const () as usize);
     let rc = match c.status() {
-        Ok(s) => s.code().unwrap_or_else(|| 128 + std::os::unix::process::ExitStatusExt::signal(&s).unwrap_or(0)),
-        Err(_) => 127,
+        Ok(s) => s.code().unwrap_or_else(|| 128 + crate::os::ExitStatusExt::signal(&s).unwrap_or(0)),
+        Err(e) => {
+            if cfg!(windows) {
+                warn(&cat(&[tool.as_bytes(), b": ", e.to_string().as_bytes()]));
+            }
+            127
+        }
     };
     traps(on_stop as *const () as usize);
     rm_rf(&p(&tmp));
@@ -810,13 +928,29 @@ fn open_temp(k: &crate::Kit, tool: &str, name: &[u8], rest: &[B]) -> i32 {
     }
     rc
 }
+#[cfg(unix)]
 extern "C" {
     fn geteuid() -> u32;
+}
+/// kill -0 PID (Windows: Proc-Alive)
+fn alive(pid: i32) -> bool {
+    #[cfg(unix)]
+    return unsafe { kill(pid, 0) } == 0;
+    #[cfg(windows)]
+    return pid > 0 && crate::os::proc_alive(pid as u32);
+}
+/// the tool not on PATH: bash's own words (Windows: said here)
+fn no_tool(tool: &str) -> i32 {
+    if cfg!(windows) {
+        return die(&cat(&["找不到 ".as_bytes(), tool.as_bytes(), "：PATH 上沒有它（裝好再開一個新的終端機）".as_bytes()]));
+    }
+    odd();
+    back()
 }
 /// kit open TOOL --tab ID : the tab's own (made from its agent the first time), then the tool in this process
 fn open_tab(k: &crate::Kit, tool: &str, agent: &[u8], id: &[u8], rest: &[B]) -> i32 {
     let conf = &k.conf;
-    let Some(tp) = tool_path(tool) else { odd(); return back() };
+    let Some(tp) = tool_path(tool) else { return no_tool(tool) };
     if sync(conf).is_err() {
         return back();
     }
@@ -860,13 +994,13 @@ fn open_tab(k: &crate::Kit, tool: &str, agent: &[u8], id: &[u8], rest: &[B]) -> 
         }
     }
     let acct = ck.wanted().ok();
-    let fo = crate::agents::tab_folder(&here);
+    let fo = tab_folder(&here);
     let fi = match &fo {
         Some(d) if d.is_empty() => Some(Vec::new()),
         Some(d) => crate::agents::dir_items(&mut ck, conf, d),
         None => None,
     };
-    if acct.is_none() || fi.is_none() || here.iter().any(|c| *c == b'\\' || *c == b'\n') || launch_odd(conf, &pre, &mut ck)
+    if acct.is_none() || fi.is_none() || here.iter().any(|c| (cfg!(unix) && *c == b'\\') || *c == b'\n') || launch_odd(conf, &pre, &mut ck)
         || (tool == "omp" && crate::sync_hooks::omp_hook_js(&lib(), b"", &[], &[b"x".to_vec()], b"", b"").is_none())
     {
         odd();
@@ -885,7 +1019,7 @@ fn open_tab(k: &crate::Kit, tool: &str, agent: &[u8], id: &[u8], rest: &[B]) -> 
         }
         let mut items = B::new();
         if let (Some(f), Some(ag)) = (&f, &ag) {
-            sh_ok(Command::new("cp").arg(os(f)).arg(os(&cat(&[&t, b"/agent.md"]))));
+            cp(f, &cat(&[&t, b"/agent.md"]), false);
             for (kd, names) in &ag.kinds {
                 for n in names {
                     if bad_name(n) {
@@ -907,6 +1041,10 @@ fn open_tab(k: &crate::Kit, tool: &str, agent: &[u8], id: &[u8], rest: &[B]) -> 
     sh.tab_set(id, b"tool", tool.as_bytes());
     sh.tab_set(id, b"dir", &here);
     sh.tab_set(id, b"pid", std::process::id().to_string().as_bytes());
+    #[cfg(windows)]
+    if let Some(st) = crate::os::proc_start(std::process::id()) {
+        sh.tab_set(id, b"start", st.as_bytes()); // (kit.ps1's: a pid used again is not this kit)
+    }
     // tab_load: what the tab has and no layer below has (such a skill waits in hidden/)
     let mut l = L::default();
     let _ = std::fs::create_dir_all(p(&cat(&[&t, b"/.claude/skills"])));
@@ -973,19 +1111,52 @@ fn open_tab(k: &crate::Kit, tool: &str, agent: &[u8], id: &[u8], rest: &[B]) -> 
         return 0;
     }
     let ag = sh.tab_get(id, b"agent");
-    if !ag.is_empty() {
-        marker(conf, &ag);
-    }
+    let mk = if ag.is_empty() { None } else { marker(conf, &ag) };
     let mut c = tool_cmd(&tp, &args);
     c.env("KIT_TAB", os(id));
     if tool == "codex" {
         c.env("KIT_CODEX_ONLY", os(&l.only)).env("KIT_CODEX_DENY", os(&chomp(l.deny.join(&b'\n'))));
     }
-    traps(0); // (SIG_DFL: the tool's own)
-    use std::os::unix::process::CommandExt;
-    let e = c.exec();
-    warn(&cat(&[b"exec: ", tool.as_bytes(), b": ", e.to_string().as_bytes()]));
-    127
+    #[cfg(unix)]
+    {
+        let _ = mk;
+        traps(0); // (SIG_DFL: the tool's own)
+        use std::os::unix::process::CommandExt;
+        let e = c.exec();
+        warn(&cat(&[b"exec: ", tool.as_bytes(), b": ", e.to_string().as_bytes()]));
+        127
+    }
+    #[cfg(windows)]
+    {
+        // no exec there: kit waits for the tool (the tab's pid is this one), its marker gone after it
+        traps(on_later as *const () as usize);
+        let rc = match c.status() {
+            Ok(s) => s.code().unwrap_or(1),
+            Err(e) => {
+                warn(&cat(&[tool.as_bytes(), b": ", e.to_string().as_bytes()]));
+                127
+            }
+        };
+        traps(0);
+        if let Some(m) = mk {
+            let _ = std::fs::remove_file(m);
+        }
+        rc
+    }
+}
+#[cfg(unix)]
+use crate::agents::tab_folder;
+/// (Windows) kit.ps1's Tab-Folder (Dir-Root): the nearest folder at or above HERE with .agentkit, below the home folder and
+/// the drive's root; empty: none
+#[cfg(windows)]
+fn tab_folder(here: &[u8]) -> Option<B> {
+    let (h, d) = (p(&env("HOME")), p(here));
+    let up = d.ancestors().take_while(|a| a.parent().is_some() && !a.as_os_str().eq_ignore_ascii_case(h.as_os_str())).find(|a| a.join(".agentkit").is_file());
+    Some(match up {
+        Some(a) => pb(a),
+        None if d.join(".agentkit").is_file() => pb(&d),
+        None => B::new(),
+    })
 }
 /// tab_items TABDIR : KIND, NAME, FROM of its item lines
 fn tab_items(t: &[u8]) -> Vec<(B, B, B)> {

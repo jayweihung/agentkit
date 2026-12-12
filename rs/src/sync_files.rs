@@ -433,7 +433,8 @@ pub(crate) fn py_hint(ck: &mut Ck, conf: &[u8], skills: &[B]) -> R<B> {
         let d = &p[..p.iter().rposition(|&c| c == b'/').unwrap_or(0)];
         let st = cat(&[conf, b"/pydeps/", n]);
         let req = cat(&[d, b"/requirements.txt"]);
-        let py = std::fs::metadata(bp(&cat(&[&st, b"/venv/bin/python"]))).is_ok_and(|m| {
+        let vpy: &[u8] = if cfg!(windows) { b"/venv/Scripts/python.exe" } else { b"/venv/bin/python" }; // (kit.ps1's Venv-Python)
+        let py = std::fs::metadata(bp(&cat(&[&st, vpy]))).is_ok_and(|m| {
             use crate::os::PermissionsExt;
             m.permissions().mode() & 0o111 != 0
         });

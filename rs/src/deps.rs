@@ -9,14 +9,19 @@
 //! 130: a signal (what was half made taken away first, as bash's on_exit); 4: a skill's installed and linked, unix/kit does
 //! the rest (apply_rules, kit sync's) with the lock kit-rs took; 6: an MCP's installed, unix/kit does apply_dirs and
 //! apply_claude (kit sync's) the same way; 3 (nothing said or written, the lock let go): bash's.
+//! Windows (kit.ps1's Cmd-InstallDeps, Mcp-Install): mkdir, cp, rm, mv and mktemp done here (no such commands there), npm
+//! as npm.cmd, python and venv\Scripts\python.exe; what bash would read its own way said, exit 1 (no bash to hand back
+//! to); after an install the lock let go and kit sync run by the kit.cmd beside lib\ (kit.ps1: Apply-Rules, Apply-Dirs and
+//! Apply-All), exit 0.
 use crate::card::B;
 use crate::check::Ck;
-use crate::tool::{bp, cat, cmd, cmd_v, env, is_file, is_x, prog_path, run, say, stopped, traps, warn};
+use crate::tool::{bp, cat, cmd_v, env, is_file, is_x, prog_path, run, say, stopped, traps, warn, PY};
 use std::path::{Path, PathBuf};
-use std::process::Stdio;
 
 const C: &str = "deps-odd";
 const USAGE: &str = "用法：kit install-deps <skill 名字> [npm|pip]";
+/// venv's own python (kit.ps1's Venv-Python)
+const VPY: &[u8] = if cfg!(windows) { b"/venv/Scripts/python.exe" } else { b"/venv/bin/python" };
 pub(crate) const PIP_ARGS: &str = "-m pip install --only-binary=:all: --no-input --disable-pip-version-check -r requirements.txt";
 const NPM_FLAGS: [&str; 4] = ["--ignore-scripts", "--omit=dev", "--no-audit", "--no-fund"];
 
@@ -34,6 +39,7 @@ fn exists(p: &[u8]) -> bool {
 fn same(a: &[u8], b: &[u8]) -> bool {
     matches!((std::fs::read(bp(a)), std::fs::read(bp(b))), (Ok(x), Ok(y)) if x == y)
 }
+#[cfg(unix)]
 fn strip_nl(mut v: B) -> B {
     while v.last() == Some(&b'\n') {
         v.pop();
@@ -370,7 +376,7 @@ pub(crate) fn deps_fresh(d: &[u8], s: &[u8]) -> bool {
         }
 }
 pub(crate) fn pydeps_fresh(d: &[u8], s: &[u8]) -> bool {
-    is_x(&cat(&[s, b"/venv/bin/python"])) && same(&cat(&[d, b"/requirements.txt"]), &cat(&[s, b"/.kit-src/requirements.txt"]))
+    is_x(&cat(&[s, VPY])) && same(&cat(&[d, b"/requirements.txt"]), &cat(&[s, b"/.kit-src/requirements.txt"]))
 }
 /// pkgs_cmd : npm ci with a lock (the exact versions), else npm install
 pub(crate) fn pkgs_cmd(d: &[u8]) -> Vec<B> {
@@ -380,6 +386,61 @@ pub(crate) fn pkgs_cmd(d: &[u8]) -> Vec<B> {
 }
 
 // ---------- what it does ----------
+
+/// mkdir -p, cp, rm -rf, mv as bash runs them (their own words when they fail); Windows: done here, as kit.ps1's
+/// Ensure-Dir, Copy-Item, Remove-Store and Move-Item (a link never followed: std's remove_dir_all takes a junction out)
+fn shell(a: &[B]) -> bool {
+    #[cfg(windows)]
+    {
+        let last = bp(a.last().map_or(&b""[..], |x| &x[..]));
+        let ok = match a[0].as_slice() {
+            b"mkdir" => std::fs::create_dir_all(&last).map(|_| ()),
+            b"rm" => match std::fs::symlink_metadata(&last) {
+                Ok(m) if m.is_dir() => std::fs::remove_dir_all(&last),
+                Ok(_) => std::fs::remove_file(&last),
+                Err(_) => Ok(()),
+            },
+            b"cp" => {
+                let src = bp(&a[1]);
+                let dst = if a[2].ends_with(b"/") { last.join(src.file_name().unwrap_or_default()) } else { last };
+                std::fs::copy(&src, &dst).map(|_| ())
+            }
+            b"mv" => std::fs::rename(bp(&a[1]), &last),
+            _ => return run(a, None),
+        };
+        if let Err(e) = &ok {
+            warn(&cat(&[&a[0], b": ", a.last().map_or(&b""[..], |x| &x[..]), b": ", e.to_string().as_bytes()]));
+        }
+        ok.is_ok()
+    }
+    #[cfg(unix)]
+    run(a, None)
+}
+/// $(mktemp -d T) on Windows: T's XXXXXX each a letter or digit, a folder that was not there; None: it could not
+#[cfg(windows)]
+fn mktemp_win(t: &[u8]) -> Option<B> {
+    let pre = t.strip_suffix(b"XXXXXX")?;
+    let seed = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.subsec_nanos()) as u64 ^ ((std::process::id() as u64) << 20);
+    const AL: &[u8] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789";
+    (0..100u64).find_map(|n| {
+        let mut x = seed.wrapping_add(n.wrapping_mul(0x9e3779b97f4a7c15)).wrapping_mul(6364136223846793005);
+        let mut d = pre.to_vec();
+        for _ in 0..6 {
+            d.push(AL[(x % AL.len() as u64) as usize]);
+            x /= AL.len() as u64;
+        }
+        std::fs::create_dir(bp(&d)).is_ok().then_some(d)
+    })
+}
+/// a name or file bash reads its own way: Ok(3) (bash's); Windows: the source's own words (find_item's) said, Ok(3)
+/// (main says it, exit 1)
+fn odd3(e: &[u8]) -> R<i32> {
+    if cfg!(windows) {
+        use std::io::Write;
+        let _ = std::io::stderr().lock().write_all(e);
+    }
+    Ok(3)
+}
 
 /// what on_exit takes away (KIT_TMPDIR, KIT_STAGE, KIT_PIP_STORE's venv back) and the lock
 struct D {
@@ -398,7 +459,7 @@ impl D {
     /// a command as bash runs it (its words straight out), then bash's trap: Err(130) after a signal
     fn sh(&self, a: &[&[u8]]) -> R<bool> {
         let v: Vec<B> = a.iter().map(|x| x.to_vec()).collect();
-        let ok = run(&v, None);
+        let ok = shell(&v);
         if stopped() {
             return Err(130);
         }
@@ -413,24 +474,29 @@ impl D {
     }
     /// $(mktemp -d TEMPLATE): its words straight out; None: it failed
     fn mktemp(&self, t: &[u8]) -> R<Option<B>> {
-        let o = cmd(b"mktemp").arg("-d").arg(bp(t)).stderr(Stdio::inherit()).output();
+        #[cfg(windows)]
+        return Ok(mktemp_win(t));
+        #[cfg(unix)]
+        let o = crate::tool::cmd(b"mktemp").arg("-d").arg(bp(t)).stderr(std::process::Stdio::inherit()).output();
+        #[cfg(unix)]
         if stopped() {
             return Err(130);
         }
+        #[cfg(unix)]
         Ok(o.ok().filter(|o| o.status.success()).map(|o| strip_nl(o.stdout)))
     }
     /// pip_back STORE : a pip install that did not finish: the venv kit had before goes back in its place
     fn pip_back(&self, s: &[u8]) {
-        run(&[b"rm".to_vec(), b"-rf".to_vec(), s.to_vec()], None);
+        shell(&[b"rm".to_vec(), b"-rf".to_vec(), s.to_vec()]);
         let old = cat(&[s, b".old"]);
         if exists(&old) {
-            run(&[b"mv".to_vec(), old, s.to_vec()], None);
+            shell(&[b"mv".to_vec(), old, s.to_vec()]);
         }
     }
     /// on_exit: the temporary folders, a venv half made (the old one back), the lock unless unix/kit goes on with it
     fn on_exit(&mut self, keep_lock: bool) {
         for t in [self.tmp.take(), self.stage.take()].into_iter().flatten() {
-            run(&[b"rm".to_vec(), b"-rf".to_vec(), t], None);
+            shell(&[b"rm".to_vec(), b"-rf".to_vec(), t]);
         }
         if let Some(s) = self.pip.take() {
             self.pip_back(&s);
@@ -490,10 +556,10 @@ impl D {
         if !bad.is_empty() {
             return self.die(&cat(&["requirements.txt 有 kit 不接受的寫法（只能寫套件名和版本）：第 ".as_bytes(), &bad]));
         }
-        if prog_path(b"python3").is_none() {
+        if prog_path(PY).is_none() {
             return self.die("要先有 Python：Kit 清單上按 Python 的「安裝」，或打 kit install-tool python".as_bytes());
         }
-        say(&cat(&["kit：在 ".as_bytes(), s, " 執行 python3 -m venv venv，再用它的 python ".as_bytes(), PIP_ARGS.as_bytes(), "（只裝現成的 wheel，不跑套件的安裝程式）".as_bytes()]));
+        say(&cat(&["kit：在 ".as_bytes(), s, " 執行 ".as_bytes(), PY, " -m venv venv，再用它的 python ".as_bytes(), PIP_ARGS.as_bytes(), "（只裝現成的 wheel，不跑套件的安裝程式）".as_bytes()]));
         if self.dry {
             return Ok(());
         }
@@ -515,11 +581,12 @@ impl D {
             return self.die(&cat(&["沒辦法建立 ".as_bytes(), s]));
         }
         let w = |x: &str| x.split(' ').map(|w| w.as_bytes().to_vec()).collect::<Vec<B>>();
-        if !self.sh_in(&w("python3 -m venv venv"), s)? {
+        if !self.sh_in(&[PY.to_vec(), b"-m".to_vec(), b"venv".to_vec(), b"venv".to_vec()], s)? {
             return self.die("沒辦法建立 Python 的 venv（上面是原因；Debian/Ubuntu 可能要先裝 python3-venv）".as_bytes());
         }
         // venv/bin/python in the store: given as a path from / (where a relative one is looked for is Rust's own choice)
-        let mut py = vec![cat(&[&if s.first() == Some(&b'/') { B::new() } else { cat(&[&crate::sh::pwd(), b"/"]) }, s, b"/venv/bin/python"])];
+        let abs = if cfg!(windows) { bp(s).is_absolute() } else { s.first() == Some(&b'/') };
+        let mut py = vec![cat(&[&if abs { B::new() } else { cat(&[&crate::sh::pwd(), b"/"]) }, s, VPY])];
         py.extend(w(PIP_ARGS));
         if !self.sh_in(&py, s)? {
             return self.die("裝套件失敗（上面是 pip 說的原因；只能裝有現成 wheel 的套件）".as_bytes());
@@ -584,13 +651,13 @@ impl D {
             return self.die(&cat(&["名字只能用小寫英文、數字和 -：".as_bytes(), &n])); // (deps/, pydeps/: kit's folders named by it)
         }
         let dirs = crate::sync_codex::dirs_registered(&self.conf);
-        if odd_name(&n) || dirs.iter().any(|d| d.contains(&b'\\')) {
+        if cfg!(unix) && (odd_name(&n) || dirs.iter().any(|d| d.contains(&b'\\'))) {
             return Ok(3);
         }
         let mut ck = Ck::from_env();
         let p = match ck.find_item(b"skill", &n) {
             Ok(p) if ck.err.is_empty() => p,
-            _ => return Ok(3),
+            _ => return odd3(&ck.err),
         };
         let Some(p) = p else { return self.die(&cat(&["找不到 skill ".as_bytes(), &n, "（打 kit list 看有哪些）".as_bytes()])) };
         let d = p[..p.len() - b"/SKILL.md".len()].to_vec();
@@ -640,20 +707,20 @@ impl D {
         if !crate::sh::valid_name(n) {
             return self.die(&cat(&["名字只能用小寫英文、數字和 -：".as_bytes(), n])); // (mcp-deps/: kit's folder named by it)
         }
-        if odd_name(n) {
+        if cfg!(unix) && odd_name(n) {
             return Ok(3);
         }
         let mut ck = Ck::from_env();
         let p = match ck.find_item(b"mcp", n) {
             Ok(p) if ck.err.is_empty() => p,
-            _ => return Ok(3),
+            _ => return odd3(&ck.err),
         };
         let Some(p) = p else { return self.die(&cat(&["找不到 mcp ".as_bytes(), n, "（打 kit list 看有哪些）".as_bytes()])) };
         let base = p.rsplit(|&c| c == b'/').next().unwrap_or(&p);
         let name = base.strip_suffix(b".yaml").unwrap_or(base);
         let info = match ck.mcp_info(&p, name, true) {
             Ok(i) if ck.err.is_empty() => i,
-            _ => return Ok(3),
+            _ => return odd3(&ck.err),
         };
         let line = info.split(|&c| c == b'\n').find(|l| l.split(|&c| c == b'\t').next() == Some(b"P"));
         let f: Vec<B> = match line {
@@ -678,14 +745,13 @@ impl D {
             return self.die(&cat(&["mcp ".as_bytes(), n, " 的套件 ".as_bytes(), pkg, " 沒有固定版本：kit 只裝固定的版本（在 mcp/".as_bytes(), n, ".yaml 寫成 ".as_bytes(), pkg, "@版本）".as_bytes()]));
         }
         let s = cat(&[&self.conf, b"/mcp-deps/", n]);
-        let lib = crate::status::kit_lib();
+        let lib = crate::tool::kit_lib();
         let conf = bp(&self.conf);
         let key = [n.to_vec(), kind.clone(), pkg.clone(), ver.clone(), bin.clone()];
         if crate::list::mcp_installed(&conf, &lib, &key) {
             say(&cat(&["kit：mcp ".as_bytes(), n, " 的套件已經裝好了（".as_bytes(), pkg, b" ", ver, "）".as_bytes()]));
         } else {
-            let t = env("TMPDIR");
-            let t = if t.is_empty() { b"/tmp".to_vec() } else { t };
+            let t = crate::os::tmp().into_os_string().into_encoded_bytes(); // (${TMPDIR:-/tmp}; Windows: TMPDIR, else %TEMP%)
             let Some(stage) = self.mktemp(&cat(&[&t, b"/kit-mcp.XXXXXX"]))? else { return self.die("沒辦法建立暫存資料夾".as_bytes()) };
             self.stage = Some(stage.clone());
             // json_str: \ " and TAB escaped
@@ -764,8 +830,14 @@ pub fn main(a: &[B]) -> i32 {
     traps();
     // what bash reads its own way before anything: its lock's wait, cd's CDPATH, no unix/kit beside kit-rs
     let lw = env("KIT_LOCK_WAIT");
+    if cfg!(windows) && !lw.is_empty() && !lw.iter().all(u8::is_ascii_digit) {
+        warn("KIT_LOCK_WAIT 要是秒數（只有數字）".as_bytes());
+        return 1;
+    }
     if (!lw.is_empty() && !lw.iter().all(u8::is_ascii_digit)) || !env("CDPATH").is_empty() || crate::status::kit_lib().as_os_str().is_empty() {
-        return crate::task_w::fallback(C);
+        if cfg!(unix) {
+            return crate::task_w::fallback(C);
+        }
     }
     let k = crate::Kit::from_env();
     let conf = k.conf.clone().into_os_string().into_encoded_bytes();
@@ -780,6 +852,22 @@ pub fn main(a: &[B]) -> i32 {
     };
     let mut d = D { conf, lock, tmp: None, stage: None, pip: None, dry: !env("KIT_DRY_RUN").is_empty() };
     let c = d.go(a).unwrap_or_else(|c| c);
+    if cfg!(windows) {
+        d.on_exit(false);
+        return match c {
+            3 => {
+                warn("kit 讀不懂這個 skill 或 MCP 的設定（上面有說的照著修）：什麼都沒裝".as_bytes());
+                1
+            }
+            4 | 6 => {
+                // (kit.ps1's Apply-Rules, or Apply-Dirs and Apply-All: kit sync, the lock let go first)
+                #[cfg(windows)]
+                crate::run::win_sync();
+                0
+            }
+            c => c,
+        };
+    }
     if c == 3 {
         d.on_exit(false);
         return crate::task_w::fallback(C);

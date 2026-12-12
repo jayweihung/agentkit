@@ -7,6 +7,8 @@
 //! without its end): the rest done, said, exit 1, state.tsv kept. unix/kit hands it over at its top; kit's lock first.
 //! The folders with their own (kit add --dir) first: their .agentkit out, then kit sync's part for a folder (sync-dir).
 //! What it cannot read or write is looked for before anything is: said, exit 1, nothing taken out (its bash went, #357).
+//! Windows (kit.ps1's Cmd-Uninstall): --self takes kit's folder off the user's PATH (the registry's raw value, REG_EXPAND_SZ)
+//! and, for an installed copy (lib\.repo), the folder itself once this kit-rs.exe has ended (a running .exe cannot go).
 use crate::card::B;
 use crate::check::{is_file, Ck};
 use crate::claude::{get_tr, Edit};
@@ -14,7 +16,7 @@ use crate::items::State;
 use crate::sync_blocks::read_tab;
 use crate::sync_files::{block_plan, block_write, bp, cat, file_real, is_dir, records, Paths, BEGIN_MARK, END_MARK, TOML_BEGIN, TOML_END, TOP_BEGIN, TOP_END};
 use std::io::Write;
-use std::os::unix::ffi::OsStrExt;
+use crate::os::OsStrExt;
 use std::path::Path;
 use std::process::{Command, Stdio};
 
@@ -121,7 +123,7 @@ fn cannot(p: &Paths, me: bool) -> Result<(), B> {
         return no(&["沒辦法寫 ".as_bytes(), conf]);
     }
     let mut rm: Vec<B> = [&b"state.tsv"[..], b"machine.yaml", b"blocked.tsv"].iter().map(|x| cat(&[conf, b"/", x])).collect();
-    if me {
+    if me && cfg!(unix) {
         rm.push(cat(&[&p.home, b"/.local/bin/kit"]));
     }
     if let Some(x) = rm.iter().find(|x| std::fs::symlink_metadata(bp(x)).is_ok_and(|m| m.is_dir())) {
@@ -250,7 +252,7 @@ fn run(p: &Paths, me: bool) -> i32 {
             let _ = std::fs::remove_file(&dl);
         } else {
             // (mktemp's file, mv'd: only you can read it)
-            use std::os::unix::fs::OpenOptionsExt;
+            use crate::os::OpenOptionsExt;
             let t = bp(&cat(&[conf, format!("/dirs.rs{}", std::process::id()).as_bytes()]));
             let ok = std::fs::OpenOptions::new().write(true).create_new(true).mode(0o600).open(&t).and_then(|mut h| h.write_all(&rest)).and_then(|_| std::fs::rename(&t, &dl));
             if ok.is_err() {
@@ -302,8 +304,9 @@ fn run(p: &Paths, me: bool) -> i32 {
     if is_dir(&r) {
         // kit's marketplace, once nothing of it is installed
         for t in ["claude", "codex", "omp"] {
-            if crate::sh::in_path(t).is_some() && crate::sync_blocks::plugin_kits(&st, t.as_bytes()).concat().is_empty() {
-                let _ = Command::new(t).args(["plugin", "marketplace", "remove", "kit"]).stdout(Stdio::null()).stderr(Stdio::null()).status();
+            let Some(tp) = crate::sh::in_path(t) else { continue };
+            if crate::sync_blocks::plugin_kits(&st, t.as_bytes()).concat().is_empty() {
+                let _ = Command::new(tp).args(["plugin", "marketplace", "remove", "kit"]).stdout(Stdio::null()).stderr(Stdio::null()).status();
             }
         }
         if st.list(b"plugin").concat().is_empty() {
@@ -355,11 +358,45 @@ fn run(p: &Paths, me: bool) -> i32 {
     let src = if src.is_empty() { cat(&[&p.home, b"/agentkit"]) } else { src };
     say(&cat(&["     來源的 clone 還留在 ".as_bytes(), &src]));
     if me {
-        let _ = std::fs::remove_file(bp(&cat(&[&p.home, b"/.local/bin/kit"])));
-        rm_rf(&cat(&[&p.home, b"/.local/share/agentkit"]));
+        #[cfg(unix)]
+        {
+            let _ = std::fs::remove_file(bp(&cat(&[&p.home, b"/.local/bin/kit"])));
+            rm_rf(&cat(&[&p.home, b"/.local/share/agentkit"]));
+        }
+        #[cfg(windows)]
+        self_win();
         say("kit：kit 本身也移除了".as_bytes());
     }
     0
+}
+/// (Windows) kit itself: its folder (lib\'s parent) off the user's PATH; an installed copy (lib\.repo) taken away after
+/// this kit-rs.exe ends (cmd waits 2 seconds, then rmdir /s /q)
+#[cfg(windows)]
+fn self_win() {
+    let Some(lib) = std::env::current_exe().ok().and_then(|f| f.parent().map(|p| p.to_path_buf())) else { return };
+    let dir = if lib.file_name().is_some_and(|n| n.eq_ignore_ascii_case("lib")) { lib.parent().unwrap_or(&lib).to_path_buf() } else { lib.clone() };
+    let ds = dir.to_string_lossy().trim_end_matches('\\').to_string();
+    if let Some(v) = crate::os::reg_get(crate::os::HKCU, "Environment", "Path", false).filter(|v| !v.is_empty()) {
+        let keep: Vec<&str> = v.split(';').filter(|x| !x.is_empty() && !x.trim_end_matches('\\').eq_ignore_ascii_case(&ds)).collect();
+        crate::os::reg_set_expand("Environment", "Path", &keep.join(";"));
+    }
+    if !lib.join(".repo").is_file() {
+        return; // (only an installed copy: never a clone kit runs from)
+    }
+    if ds.contains(['%', '"']) {
+        warn(&cat(&["kit 的資料夾名字有 % 或 \"，沒辦法自動刪：請自己刪掉 ".as_bytes(), ds.as_bytes()]));
+        return;
+    }
+    use std::os::windows::process::CommandExt;
+    let sys = std::env::var_os("SystemRoot").map_or("C:\\Windows".into(), std::path::PathBuf::from);
+    let spawned = Command::new(sys.join(r"System32\cmd.exe"))
+        .raw_arg(format!("/d /c \"ping -n 3 127.0.0.1 >nul & rmdir /s /q \"{ds}\"\""))
+        .stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null())
+        .creation_flags(0x0800_0008) // DETACHED_PROCESS | CREATE_NO_WINDOW
+        .spawn();
+    if spawned.is_err() {
+        warn(&cat(&["沒辦法刪掉 kit 的資料夾：請自己刪掉 ".as_bytes(), ds.as_bytes()]));
+    }
 }
 /// rm -rf PATH (a link: the link)
 fn rm_rf(x: &[u8]) {

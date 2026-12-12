@@ -4,7 +4,9 @@
 //! machine can use (brew, apt as root, winget, scoop, pip), in order, until one works. The same words, the same commands run
 //! (with the terminal's stdin), the same exit codes. unix/kit hands it over at its top. Exit 0; 1: stopped (said); 130: a
 //! signal (after the command it waited for, as bash's trap); 3 (nothing said or run): bash's. deps.rs (kit install-deps)
-//! uses the helpers here (command -v, prog_path, running a command, the signals).
+//! uses the helpers here (command -v, prog_path, running a command, the signals). Windows (kit.ps1's Cmd-InstallTool):
+//! programs found as Get-Command finds them (PATHEXT, not the Store's WindowsApps stubs), python for pip, PATH read again
+//! from the registry after an install; Ctrl-C goes to the installer and kit alike (no trap there).
 use crate::card::B;
 use crate::check::Ck;
 use std::io::{Read, Write};
@@ -44,18 +46,30 @@ pub(crate) fn is_file(p: &[u8]) -> bool {
     std::fs::metadata(bp(p)).is_ok_and(|m| m.is_file())
 }
 
+/// KIT_LIB (status.rs's kit_lib); Windows, kit.cmd setting neither: kit-rs.exe's own folder (lib\, kit.ps1's KitLib)
+pub(crate) fn kit_lib() -> PathBuf {
+    let l = crate::status::kit_lib();
+    #[cfg(windows)]
+    if l.as_os_str().is_empty() {
+        return std::env::current_exe().ok().and_then(|f| f.parent().map(|p| p.to_path_buf())).unwrap_or_default();
+    }
+    l
+}
+#[cfg(unix)]
 extern "C" {
     fn signal(sig: i32, h: usize) -> usize;
     fn kill(pid: i32, sig: i32) -> i32;
     fn access(path: *const std::os::raw::c_char, mode: i32) -> i32;
 }
 static INT: AtomicBool = AtomicBool::new(false);
+#[cfg(unix)]
 extern "C" fn on_sig(_: i32) {
     INT.store(true, Ordering::SeqCst);
 }
 /// trap 'exit 130' INT TERM HUP: noted, acted on after the command kit waits for (bash runs its trap then); one ignored when
 /// kit started stays ignored, as in bash
 pub(crate) fn traps() {
+    #[cfg(unix)]
     for s in [2, 15, 1] {
         unsafe {
             if signal(s, on_sig as *const () as usize) == 1 {
@@ -69,13 +83,22 @@ pub(crate) fn stopped() -> bool {
     INT.load(Ordering::SeqCst)
 }
 /// [ -x FILE ] (access X_OK, as test does: a folder too)
+#[cfg(unix)]
 pub(crate) fn is_x(p: &[u8]) -> bool {
     let c = std::ffi::CString::new(p.to_vec()).unwrap_or_default();
     unsafe { access(c.as_ptr(), 1) == 0 }
 }
+/// (Windows: no x bit; a file there)
+#[cfg(windows)]
+pub(crate) fn is_x(p: &[u8]) -> bool {
+    is_file(p)
+}
 
 /// a command as bash runs it: what unix/kit gave kit-rs alone (KIT_RS_SH, KIT_RS_LIB) not passed on
 pub(crate) fn cmd(prog: &[u8]) -> Command {
+    // (Windows: a bare name as Get-Command finds it, a .cmd too, which Command::new alone does not look for)
+    #[cfg(windows)]
+    let prog = &if prog.iter().any(|c| b"/\\:".contains(c)) { prog.to_vec() } else { cmd_v(prog).unwrap_or_else(|| prog.to_vec()) };
     let mut c = Command::new(bp(prog));
     c.env_remove("KIT_RS_SH").env_remove("KIT_RS_LIB");
     c
@@ -91,6 +114,7 @@ pub(crate) fn run(argv: &[B], dir: Option<&[u8]>) -> bool {
 }
 
 /// command -v NAME (a program): bash's PATH search, the first executable there (not a folder), else the first file there
+#[cfg(unix)]
 pub(crate) fn cmd_v(n: &[u8]) -> Option<B> {
     let path = env("PATH");
     let mut file = None;
@@ -108,6 +132,25 @@ pub(crate) fn cmd_v(n: &[u8]) -> Option<B> {
     }
     file
 }
+/// Get-Command NAME (Windows): PATH's folders in order, NAME with each PATHEXT ending; WindowsApps (the Store's stubs)
+/// left out unless ALL
+#[cfg(windows)]
+fn win_which(n: &[u8], all: bool) -> Option<B> {
+    let n = std::str::from_utf8(n).ok()?;
+    let ext = std::env::var("PATHEXT").ok().filter(|p| !p.is_empty()).unwrap_or(".COM;.EXE;.BAT;.CMD".into());
+    let has = ext.split(';').any(|e| !e.is_empty() && n.to_ascii_lowercase().ends_with(&e.to_ascii_lowercase()));
+    let names: Vec<String> = if has { vec![n.into()] } else { ext.split(';').filter(|e| !e.is_empty()).map(|e| format!("{n}{}", e.to_ascii_lowercase())).collect() };
+    std::env::split_paths(&std::env::var_os("PATH")?)
+        .filter(|d| all || !d.to_string_lossy().to_ascii_lowercase().contains("windowsapps"))
+        .find_map(|d| names.iter().map(|x| d.join(x)).find(|f| f.is_file()))
+        .map(|f| f.into_os_string().into_encoded_bytes())
+}
+#[cfg(windows)]
+pub(crate) fn cmd_v(n: &[u8]) -> Option<B> {
+    win_which(n, true)
+}
+/// the Python kit runs: python3 (Windows: python.exe, kit.ps1's Py-Path)
+pub(crate) const PY: &[u8] = if cfg!(windows) { b"python" } else { b"python3" };
 /// tool_os: KIT_OS, else uname -s's (mac, windows, linux)
 pub(crate) fn tool_os() -> B {
     static OS: std::sync::OnceLock<B> = std::sync::OnceLock::new();
@@ -115,6 +158,9 @@ pub(crate) fn tool_os() -> B {
         let k = env("KIT_OS");
         if !k.is_empty() {
             return k;
+        }
+        if cfg!(windows) {
+            return b"windows".to_vec();
         }
         let u = Command::new("uname").arg("-s").stdin(Stdio::null()).stderr(Stdio::null()).output().map(|o| o.stdout).unwrap_or_default();
         let u = chomp(u);
@@ -130,6 +176,7 @@ pub(crate) fn tool_os() -> B {
 }
 /// clt_stub PATH : a Mac without the Command Line Tools, where /usr/bin/git and python3 only open an install window (KIT_CLT:
 /// yes or no as bash keeps it, else xcode-select -p asked once)
+#[cfg(unix)]
 fn clt_stub(p: &[u8]) -> bool {
     static CLT: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
     if tool_os() != b"mac" || !(p == b"/usr/bin/git" || p == b"/usr/bin/python3") {
@@ -144,6 +191,11 @@ fn clt_stub(p: &[u8]) -> bool {
     })
 }
 /// prog_path NAME : the program NAME on PATH (a path from /), not the Mac's install stub
+#[cfg(windows)]
+pub(crate) fn prog_path(n: &[u8]) -> Option<B> {
+    win_which(n, false)
+}
+#[cfg(unix)]
 pub(crate) fn prog_path(n: &[u8]) -> Option<B> {
     let p = cmd_v(n)?;
     (p.first() == Some(&b'/') && !clt_stub(&p)).then_some(p)
@@ -175,6 +227,34 @@ fn probe_wait() -> Option<f64> {
 }
 /// tool_version PROGRAM : what PROGRAM --version says (both streams, stdin /dev/null), at most 4 KB; given up after
 /// KIT_PROBE_WAIT seconds: it and what it started (its own process group) stopped, what it said by then kept
+#[cfg(windows)]
+pub(crate) fn tool_version(p: &[u8]) -> B {
+    // kit.ps1's Tool-Version: stdout then stderr, each up to 4 KB, the program stopped after KIT_PROBE_WAIT seconds
+    // shortcut: what a .cmd started (node under npm's shim) is not stopped with it; a job object if one ever hangs
+    let wait = probe_wait().unwrap_or(5.0);
+    let Ok(mut ch) = cmd(p).arg("--version").stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::piped()).spawn() else { return B::new() };
+    let rd = |o: Option<Box<dyn Read + Send>>| {
+        let (tx, rx) = std::sync::mpsc::channel();
+        std::thread::spawn(move || {
+            let mut v = B::new();
+            if let Some(mut o) = o {
+                let _ = o.by_ref().take(4096).read_to_end(&mut v);
+            }
+            let _ = tx.send(v);
+        });
+        rx
+    };
+    let (ro, re) = (rd(ch.stdout.take().map(|x| Box::new(x) as _)), rd(ch.stderr.take().map(|x| Box::new(x) as _)));
+    let end = std::time::Instant::now() + std::time::Duration::from_secs_f64(wait.max(0.0));
+    while !matches!(ch.try_wait(), Ok(Some(_))) && std::time::Instant::now() < end {
+        std::thread::sleep(std::time::Duration::from_millis(10));
+    }
+    let _ = ch.kill();
+    let _ = ch.wait();
+    let t = std::time::Duration::from_secs(1);
+    cat(&[&ro.recv_timeout(t).unwrap_or_default(), &re.recv_timeout(t).unwrap_or_default()])
+}
+#[cfg(unix)]
 pub(crate) fn tool_version(p: &[u8]) -> B {
     use std::os::unix::process::CommandExt;
     let wait = probe_wait().unwrap_or(5.0);
@@ -252,6 +332,9 @@ pub(crate) fn first_ver(o: &[u8]) -> B {
 }
 /// $(id -u 2>/dev/null)
 fn uid() -> B {
+    if cfg!(windows) {
+        return B::new(); // (no apt there)
+    }
     chomp(cmd(b"id").arg("-u").stdin(Stdio::null()).stderr(Stdio::null()).output().map(|o| o.stdout).unwrap_or_default())
 }
 /// tool_argv install|upgrade|machine MANAGER PACKAGE : kit's own command
@@ -263,8 +346,8 @@ fn tool_argv(mode: &str, m: &[u8], p: &[u8]) -> Vec<B> {
         ("install", b"brew") => w(&[b"brew", b"install", p]),
         ("upgrade", b"brew") => w(&[b"brew", b"upgrade", p]),
         (_, b"apt") => w(&[b"apt-get", b"install", b"-y", p]),
-        ("install", b"pip") => w(&[b"python3", b"-m", b"pip", b"install", b"--user", b"--only-binary=:all:", p]),
-        ("upgrade", b"pip") => w(&[b"python3", b"-m", b"pip", b"install", b"--user", b"--only-binary=:all:", b"--upgrade", p]),
+        ("install", b"pip") => w(&[PY, b"-m", b"pip", b"install", b"--user", b"--only-binary=:all:", p]),
+        ("upgrade", b"pip") => w(&[PY, b"-m", b"pip", b"install", b"--user", b"--only-binary=:all:", b"--upgrade", p]),
         ("install", b"winget") => w(&[b"winget", b"install", b"--id", p, b"-e", b"--scope", b"user", acc, acp]),
         ("machine", b"winget") => w(&[b"winget", b"install", b"--id", p, b"-e", acc, acp]),
         ("upgrade", b"winget") => w(&[b"winget", b"upgrade", b"--id", p, b"-e", acc, acp]),
@@ -352,7 +435,7 @@ impl Recipe {
             let ok = match m {
                 b"brew" | b"scoop" | b"winget" => cmd_v(m).is_some(),
                 b"apt" => uid() == b"0" && cmd_v(b"apt-get").is_some(),
-                b"pip" => prog_path(b"python3").is_some(),
+                b"pip" => prog_path(PY).is_some(),
                 _ => false,
             };
             if ok {
@@ -395,7 +478,7 @@ pub fn main(a: &[B]) -> i32 {
     if n.is_empty() {
         return die(cat(&[USAGE.as_bytes(), "（打 kit tools 看有哪些）".as_bytes()]).as_slice());
     }
-    let lib = crate::status::kit_lib().into_os_string().into_encoded_bytes();
+    let lib = kit_lib().into_os_string().into_encoded_bytes();
     let os = tool_os();
     if probe_wait().is_none() {
         return die("KIT_PROBE_WAIT 要是秒數（只有數字）".as_bytes());
@@ -464,6 +547,12 @@ pub fn main(a: &[B]) -> i32 {
     }
     if !ok {
         return die(&cat(&["安裝失敗：".as_bytes(), &t, " 的每一種裝法都沒有成功（最後是 ".as_bytes(), &last, "）".as_bytes()]));
+    }
+    // (Windows: a new program may be on a PATH this process has not seen yet: the machine's and the user's read again)
+    #[cfg(windows)]
+    {
+        let r = |root, sub| crate::os::reg_get(root, sub, "Path", true).unwrap_or_default();
+        std::env::set_var("PATH", format!("{};{}", r(crate::os::HKLM, r"SYSTEM\CurrentControlSet\Control\Session Manager\Environment"), r(crate::os::HKCU, "Environment")));
     }
     h = r.have();
     if stopped() {

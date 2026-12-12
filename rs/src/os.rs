@@ -349,6 +349,48 @@ mod win {
         Some(format!("{y:04}-{m:02}-{d:02}T{:02}:{:02}:{:02}.{:03}Z", t / 3_600_000, t / 60_000 % 60, t / 1000 % 60, t % 1000))
     }
 
+    pub const HKCU: isize = 0x8000_0001u32 as i32 as isize;
+    pub const HKLM: isize = 0x8000_0002u32 as i32 as isize;
+    #[link(name = "advapi32")]
+    extern "system" {
+        fn RegGetValueW(k: isize, sub: *const u16, val: *const u16, flags: u32, ty: *mut u32, data: *mut u8, len: *mut u32) -> i32;
+        fn RegSetKeyValueW(k: isize, sub: *const u16, val: *const u16, ty: u32, data: *const u8, len: u32) -> i32;
+    }
+    #[link(name = "user32")]
+    extern "system" {
+        fn SendMessageTimeoutW(w: isize, msg: u32, wp: usize, lp: *const u16, flags: u32, ms: u32, res: *mut usize) -> isize;
+    }
+    fn wide(s: &str) -> Vec<u16> {
+        s.encode_utf16().chain(Some(0)).collect()
+    }
+    /// a registry text value (REG_SZ, REG_EXPAND_SZ); EXPAND: %VAR% filled in, else as written. None: not there
+    pub fn reg_get(root: isize, sub: &str, name: &str, expand: bool) -> Option<String> {
+        let flags = if expand { 0x2 } else { 0x2 | 0x4 | 0x1000_0000 }; // RRF_RT_REG_SZ (| RRF_RT_REG_EXPAND_SZ | RRF_NOEXPAND)
+        let (s, n) = (wide(sub), wide(name));
+        let mut len = 0u32;
+        unsafe {
+            if RegGetValueW(root, s.as_ptr(), n.as_ptr(), flags, std::ptr::null_mut(), std::ptr::null_mut(), &mut len) != 0 {
+                return None;
+            }
+            let mut b = vec![0u16; len as usize / 2 + 1];
+            len = (b.len() * 2) as u32;
+            if RegGetValueW(root, s.as_ptr(), n.as_ptr(), flags, std::ptr::null_mut(), b.as_mut_ptr() as *mut u8, &mut len) != 0 {
+                return None;
+            }
+            let e = b.iter().position(|&c| c == 0).unwrap_or(b.len());
+            Some(String::from_utf16_lossy(&b[..e]))
+        }
+    }
+    /// HKCU\SUB NAME = V as REG_EXPAND_SZ, then every window told the environment changed (new terminals see it)
+    pub fn reg_set_expand(sub: &str, name: &str, v: &str) -> bool {
+        let (s, n, d) = (wide(sub), wide(name), wide(v));
+        let ok = unsafe { RegSetKeyValueW(HKCU, s.as_ptr(), n.as_ptr(), 2, d.as_ptr() as *const u8, (d.len() * 2) as u32) == 0 };
+        let env = wide("Environment");
+        let mut r = 0usize;
+        unsafe { SendMessageTimeoutW(0xffff, 0x001A, 0, env.as_ptr(), 2, 5000, &mut r) }; // HWND_BROADCAST, WM_SETTINGCHANGE, SMTO_ABORTIFHUNG
+        ok
+    }
+
     #[repr(C)]
     struct StartupInfo {
         cb: u32,

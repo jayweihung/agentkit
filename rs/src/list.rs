@@ -642,8 +642,10 @@ pub(crate) fn installed_bin(conf: &Path, lib: &Path, f: &[B]) -> Option<B> {
             (bp(&cat(&[&st, b"/venv/Scripts/python.exe"])).is_file() && read(b"/.kit-src/requirements.txt") == cat(&[&pkg, b"==", &ver]) && bp(&x).is_file()).then_some(x)
         }
         b"pip" => {
-            let x = cat(&[&st, b"/venv/bin/", &bin]);
-            (is_x(&bp(&cat(&[&st, b"/venv/bin/python"]))) && read(b"/.kit-src/requirements.txt") == cat(&[&pkg, b"==", &ver]) && is_x(&bp(&x))).then_some(x)
+            // (Windows: kit.ps1's Venv-Bin, Venv-Python: venv\Scripts\NAME.exe)
+            let (vb, ext): (&[u8], &[u8]) = if cfg!(windows) { (b"/venv/Scripts/", b".exe") } else { (b"/venv/bin/", b"") };
+            let x = cat(&[&st, vb, &bin, ext]);
+            (is_x(&bp(&cat(&[&st, vb, b"python", ext]))) && read(b"/.kit-src/requirements.txt") == cat(&[&pkg, b"==", &ver]) && is_x(&bp(&x))).then_some(x)
         }
         _ => None,
     }

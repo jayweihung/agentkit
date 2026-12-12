@@ -7,7 +7,6 @@ pub mod addrm;
 pub mod approve;
 pub mod awk;
 pub mod card;
-#[cfg(unix)]
 pub mod deps;
 pub mod diff_up;
 pub mod hook;
@@ -33,9 +32,7 @@ pub mod note;
 pub mod pending;
 pub mod pend_ans;
 pub mod rest;
-#[cfg(unix)]
 pub mod export_self;
-#[cfg(unix)]
 pub mod run;
 pub mod self_up;
 pub mod push;
@@ -63,9 +60,7 @@ pub mod sync_plugins;
 pub mod sync_skills;
 pub mod sync_tail;
 pub mod task_w;
-#[cfg(unix)]
 pub mod uninstall;
-#[cfg(unix)]
 pub mod tool;
 
 use card::{Card, Ctx, Mode, B};

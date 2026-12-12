@@ -1050,7 +1050,6 @@ fn old_rows(bf: &[u8]) -> Vec<Vec<B>> {
 }
 /// what bash would do its own way, on PLAN's rows and blocked.tsv's: a settings file json.awk cannot read, a yaml with an
 /// error (said), a list kit cannot add to: Err before anything is written
-#[cfg(unix)]
 fn odd(plan: &[Vec<B>], old: &[Vec<B>], ck: &mut Ck) -> R<()> {
     for r in plan.iter().chain(old.iter()) {
         let g = r.get(6).cloned().unwrap_or_default();
@@ -1071,7 +1070,6 @@ fn odd(plan: &[Vec<B>], old: &[Vec<B>], ck: &mut Ck) -> R<()> {
     Ok(())
 }
 /// sync_blocks "" (kit uninstall): true when kit-rs's sync-blocks would say 3 on blocked.tsv as it is
-#[cfg(unix)]
 pub(crate) fn blocked_odd(conf: &[u8]) -> bool {
     odd(&[], &old_rows(&cat(&[conf, b"/blocked.tsv"])), &mut Ck::from_env()).is_err()
 }

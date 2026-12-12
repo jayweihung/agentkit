@@ -2,7 +2,8 @@
 //! codes. The files git tracks in kit's own clone (kit_repo), copied from its working folder (not .github, CHANGELOG, LICENSE,
 //! private-words.txt; never a link or a submodule), INSTALL.md and VERSION added, then scanned: no executables or archives,
 //! text only, no GitHub, none of the private words (in a file or a file's name). Any problem: the folder made is taken away.
-//! unix/kit hands it over at its top (KIT_RS_LIB: its KIT_LIB). Exit 0; 1: stopped (said); 3 (nothing said or done): bash's.
+//! unix/kit hands it over at its top (KIT_RS_LIB: its KIT_LIB; Windows: kit-rs.exe's own folder, kit.ps1's KitLib). Exit 0;
+//! 1: stopped (said).
 use crate::card::B;
 use crate::check::{binary, grep_files, has_ci, Ck};
 use std::io::Write;
@@ -73,8 +74,13 @@ fn git(a: &[&[u8]]) -> (bool, B) {
 fn kit_repo(lib: &[u8]) -> Option<B> {
     let ok = |d: &[u8]| is_file(&cat(&[d, b"/unix/kit"])) && is_file(&cat(&[d, b"/windows/kit.ps1"]));
     let d = std::fs::read(bp(&cat(&[lib, b"/.repo"]))).map(chomp).unwrap_or_default();
+    #[cfg(windows)]
+    let d = d.strip_suffix(b"\r").map(<[u8]>::to_vec).unwrap_or(d); // (kit.ps1's Trim(): a .repo written with CR LF)
     if !d.is_empty() && ok(&d) {
         return Some(d);
+    }
+    if cfg!(windows) {
+        return bp(lib).ancestors().map(|a| a.as_os_str().as_encoded_bytes().to_vec()).find(|a| !a.is_empty() && ok(a)); // (each folder up to the drive's root)
     }
     let mut d = lib.to_vec();
     while !d.is_empty() && d != b"/" && d != b"." {
@@ -111,6 +117,7 @@ fn mask_paths(words: &[B], paths: &[B]) -> Vec<B> {
 const INSTALL_MD: &str = include_str!("export_install.md");
 
 /// cp SRC DST (the mode of SRC, less the umask, as cp without -p makes it)
+#[cfg(unix)]
 fn cp(src: &[u8], dst: &[u8]) -> bool {
     use std::os::unix::fs::{OpenOptionsExt, PermissionsExt};
     let Ok(d) = std::fs::read(bp(src)) else { return false };
@@ -118,8 +125,21 @@ fn cp(src: &[u8], dst: &[u8]) -> bool {
     std::fs::OpenOptions::new().write(true).create(true).truncate(true).mode(mode).open(bp(dst)).is_ok_and(|mut f| f.write_all(&d).is_ok())
 }
 
+/// [IO.File]::Copy (Windows: no modes)
+#[cfg(windows)]
+fn cp(src: &[u8], dst: &[u8]) -> bool {
+    std::fs::copy(bp(src), bp(dst)).is_ok()
+}
+/// $(cd DIR && pwd); Windows: kit.ps1's Full-Path (the folder from the current one, . and .. taken off); None: not a folder
+fn full_dir(d: &[u8]) -> Option<B> {
+    #[cfg(unix)]
+    return crate::approve::cd_pwd(d);
+    #[cfg(windows)]
+    return std::path::absolute(bp(d)).ok().filter(|p| p.is_dir()).map(|p| p.into_os_string().into_encoded_bytes());
+}
+
 pub fn main(a: &[B]) -> i32 {
-    let lib = std::env::var_os("KIT_RS_LIB").map(|v| v.into_encoded_bytes()).unwrap_or_default();
+    let lib = if cfg!(windows) { crate::tool::kit_lib().into_os_string().into_encoded_bytes() } else { std::env::var_os("KIT_RS_LIB").map(|v| v.into_encoded_bytes()).unwrap_or_default() };
     if lib.is_empty() {
         return die("找不到 kit 的程式資料夾：先跑 kit self-update".as_bytes());
     }
@@ -179,7 +199,7 @@ pub fn main(a: &[B]) -> i32 {
     if std::fs::create_dir_all(&op).is_err() {
         return die(&cat(&["沒辦法建立資料夾 ".as_bytes(), &out]));
     }
-    let Some(out) = crate::approve::cd_pwd(&out).ok_or(&out).map_err(|o| cat(&["進不了資料夾 ".as_bytes(), o])).map_err(|m| die(&m)).ok() else {
+    let Some(out) = full_dir(&out).ok_or(&out).map_err(|o| cat(&["進不了資料夾 ".as_bytes(), o])).map_err(|m| die(&m)).ok() else {
         if made {
             let _ = std::fs::remove_dir(&op); // (just made, empty: a path with a link and .. never takes more)
         }
@@ -221,6 +241,7 @@ pub fn main(a: &[B]) -> i32 {
             let _ = std::fs::remove_dir_all(bp(&out));
             return die(&cat(&["沒辦法複製 ".as_bytes(), rel]));
         }
+        #[cfg(unix)]
         if mode == b"100755" {
             use std::os::unix::fs::PermissionsExt;
             let _ = std::fs::set_permissions(bp(&dst), std::fs::Permissions::from_mode(0o755));
