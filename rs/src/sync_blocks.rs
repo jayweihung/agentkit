@@ -13,7 +13,6 @@ use crate::sync_files::{bp, cat, chomp, env, is_dir, records, Paths, R, TOML_BEG
 use std::io::Write;
 use std::process::{Command, Stdio};
 
-#[cfg(unix)]
 const C: &str = "sync-blocks";
 const KS: &[u8] = b"\x1c";
 

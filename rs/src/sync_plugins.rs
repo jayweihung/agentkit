@@ -13,7 +13,7 @@ use std::io::Write;
 use std::process::{Command, Stdio};
 
 
-#[cfg(unix)] // (kit uninstall's)
+/// (kit uninstall's)
 pub(crate) fn plain(n: &[u8]) -> bool {
     !n.is_empty() && n[0] != b'-' && !n.iter().any(|c| b" \t\n*?[".contains(c))
 }
