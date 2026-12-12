@@ -2251,6 +2251,9 @@ fn list_cached(hd: &[u8], hp: &[u8], ht: &[u8], locked: bool) -> B {
             if std::fs::create_dir(bp(&lk)).is_ok() {
                 break;
             }
+            if !bp(&lk).exists() {
+                return list_cached(hd, hp, ht, true); // (no lock made and none there: the cache folder cannot be written, a sandbox: worked out, not waited 300 s for)
+            }
             let op = std::fs::read(bp(&join(&lk, b"pid"))).map(|x| x.trim_ascii().to_vec()).unwrap_or_default();
             let gone = digits(&op) && !std::str::from_utf8(&op).ok().and_then(|x| x.parse::<u32>().ok()).is_some_and(os::proc_alive);
             if n >= 300 || gone {

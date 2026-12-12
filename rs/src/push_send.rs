@@ -1149,12 +1149,13 @@ pub fn send(to: &[u8], dry: bool, json: bool) -> i32 {
         if open {
             p.warn(&cat(&[&tf, " 的權限太開放了，請打  chmod 600 ".as_bytes(), &tf]));
         }
-        tok = std::fs::read(bp(&tf)).unwrap_or_default().into_iter().filter(|c| !matches!(c, b' ' | b'\r' | b'\n')).collect();
+        let d = std::fs::read(bp(&tf)).unwrap_or_default();
+        tok = if cfg!(windows) { token_text(&d) } else { d.into_iter().filter(|c| !matches!(c, b' ' | b'\r' | b'\n')).collect() };
     }
     if !tok.is_empty() && !api.is_empty() && !token_to {
         p.say(&cat(&["kit.yaml 的 allowed_hosts 沒有列 ".as_bytes(), &url_host(&origin), "，kit 不把 Gitea token 送過去；PR 請自己開（或設 KIT_GITEA_API）".as_bytes()]));
     } else if !tok.is_empty() && !api.is_empty() {
-        if !cfg!(windows) && api.len() >= 7 && api[..7].eq_ignore_ascii_case(b"http://") {
+        if api.len() >= 7 && api[..7].eq_ignore_ascii_case(b"http://") {
             p.warn("KIT_GITEA_API 是 http://：Gitea token 會用明文送出（能用 https:// 就改用）".as_bytes());
         }
         let code = pr_open(&mut p, &tok, &api, &owner_repo, &items, &msg, &b, &into);
@@ -1197,7 +1198,9 @@ fn pr_open(p: &mut Push, tok: &[u8], api: &[u8], owner_repo: &[u8], items: &[(&'
     p.tmp = Some(tmp.clone());
     let _ = crate::os::chmod(&tmp, 0o700);
     let h = tmp.join("h");
-    let hw = std::fs::OpenOptions::new().write(true).create_new(true).mode(0o600).open(&h).and_then(|mut f| f.write_all(&cat(&[b"Authorization: token ", tok, b"\n"])));
+    let hl = cat(&[b"Authorization: token ", tok, b"\n"]);
+    // (Windows: the header on curl's stdin, -H @-: the token never in a file a Ctrl+C would leave)
+    let hw = if cfg!(windows) { Ok(()) } else { std::fs::OpenOptions::new().write(true).create_new(true).mode(0o600).open(&h).and_then(|mut f| f.write_all(&hl)) };
     let mut body = "由 kit push 送出：\n".as_bytes().to_vec();
     body.extend(items.iter().map(|(v, n)| cat(&[b"- ", v.as_bytes(), b" ", n])).collect::<Vec<B>>().join(&b'\n'));
     let mut esc = B::new();
@@ -1213,10 +1216,10 @@ fn pr_open(p: &mut Push, tok: &[u8], api: &[u8], owner_repo: &[u8], items: &[(&'
     let _ = std::fs::write(tmp.join("body"), &j);
     let mut code = B::new();
     if hw.is_ok() {
-        let (r, hh, bb) = (pb(&tmp.join("resp")), cat(&[b"@", &pb(&h)]), cat(&[b"@", &pb(&tmp.join("body"))]));
+        let (r, hh, bb) = (pb(&tmp.join("resp")), if cfg!(windows) { b"@-".to_vec() } else { cat(&[b"@", &pb(&h)]) }, cat(&[b"@", &pb(&tmp.join("body"))]));
         let url = cat(&[api, b"/repos/", owner_repo, b"/pulls"]);
         let c = p.cmd("curl", &[b"-sS", b"--max-time", b"30", b"-o", &r, b"-w", b"%{http_code}", b"-X", b"POST", b"-H", &hh, b"-H", b"Content-Type: application/json", b"--data-binary", &bb, &url]);
-        code = p.cap(c, Err::Null).1;
+        code = if cfg!(windows) { curl_stdin(p, c, &hl) } else { p.cap(c, Err::Null).1 };
         // json_get resp html_url | sed 's/^"//; s/"$//'
         let d = std::fs::read(bp(&r)).unwrap_or_default();
         let v = crate::json::Doc::parse(&d).ok().and_then(|x| x.get(b"html_url", b"")).unwrap_or_default();
@@ -1226,6 +1229,29 @@ fn pr_open(p: &mut Push, tok: &[u8], api: &[u8], owner_repo: &[u8], items: &[(&'
     let _ = std::fs::remove_dir_all(&tmp);
     p.tmp = None;
     code
+}
+
+/// curl C with LINE on its stdin (its -H @-), the line wiped after; its stdout (the HTTP code)
+fn curl_stdin(p: &mut Push, mut c: Command, line: &[u8]) -> B {
+    let ch = c.stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::null()).spawn();
+    let o = ch.and_then(|mut ch| {
+        if let Some(mut i) = ch.stdin.take() {
+            let _ = i.write_all(line);
+        }
+        ch.wait_with_output()
+    });
+    p.intr();
+    o.map(|o| chomp(o.stdout)).unwrap_or_default()
+}
+/// kit.ps1's (Read-Text $tf) -replace '\s', '': the token file as text (a UTF-8 BOM dropped, UTF-16 with its BOM read as
+/// such), every blank out
+fn token_text(d: &[u8]) -> B {
+    let t = match d {
+        [0xff, 0xfe, r @ ..] => String::from_utf16_lossy(&r.chunks_exact(2).map(|c| u16::from_le_bytes([c[0], c[1]])).collect::<Vec<_>>()),
+        [0xfe, 0xff, r @ ..] => String::from_utf16_lossy(&r.chunks_exact(2).map(|c| u16::from_be_bytes([c[0], c[1]])).collect::<Vec<_>>()),
+        _ => String::from_utf8_lossy(d.strip_prefix(b"\xef\xbb\xbf").unwrap_or(d)).into_owned(),
+    };
+    t.chars().filter(|c| !c.is_whitespace()).collect::<String>().into_bytes()
 }
 
 /// push_direct: kit.yaml says push: direct: commit on this branch, push to every remote

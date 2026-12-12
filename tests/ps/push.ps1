@@ -90,6 +90,17 @@ Kit push
 Check 'push: same branch name taken -> -2' { $rc -eq 0 -and (RemoteHeads).Contains("kit/pfoo-$DAY-2") }
 Check 'push: token file used, never printed' { (LastReq).auth -eq 'token file-tok-456' -and -not $out.Contains('file-tok') }
 if (-not $OnWindows) { Check 'push: loose token file permission warned' { $out.Contains('chmod 600') } }
+# a token file Notepad saved: UTF-8 with a BOM, UTF-16 (kit.ps1's Read-Text; kit-rs.exe the same on Windows, bash reads its bytes)
+if ($OnWindows -or -not $script:RsExe) {
+    [IO.File]::WriteAllBytes("$H/.config/agentkit/gitea-token", [byte[]](@(0xEF, 0xBB, 0xBF) + [Text.Encoding]::UTF8.GetBytes("bom-tok-789`r`n")))
+    Kit new skill pbom; W "$W/skills/pbom/SKILL.md" "---`nname: pbom`ndescription: p`n---`nbom`n"
+    Kit push
+    Check 'push: a token file with a UTF-8 BOM: the token without it' { $rc -eq 0 -and (LastReq).auth -eq 'token bom-tok-789' }
+    [IO.File]::WriteAllText("$H/.config/agentkit/gitea-token", "u16-tok-321`r`n", [Text.Encoding]::Unicode)
+    Kit new skill pu16; W "$W/skills/pu16/SKILL.md" "---`nname: pu16`ndescription: p`n---`nu16`n"
+    Kit push
+    Check 'push: a token file in UTF-16: read as text' { $rc -eq 0 -and (LastReq).auth -eq 'token u16-tok-321' -and -not $out.Contains('u16-tok') }
+}
 Remove-Item -LiteralPath "$H/.config/agentkit/gitea-token" -Force
 Pop-Location
 } finally {
