@@ -1,7 +1,7 @@
 //! kit sync's version record (unix/kit's ver_record, ver_targets, ver_scan's working-tree ids, mtimes): after kit wrote the
 //! tools' files, state.tsv's "ver" lines ("dir:<folder>:ver" for a folder's own) for what each tool has now, as bash writes
-//! them. Git is asked what bash asks it (ls-tree, ls-files, diff, hash-object). A path git quotes, a name bash would split
-//! or glob, a machine.yaml with an error: exit 3 (bash's).
+//! them. Git is asked what bash asks it (ls-tree, ls-files, diff, hash-object). A path git quotes is no item's (bash's key()
+//! reads it as one starting with "), a changed item's path split and globbed as bash's -- $dp; an empty source line: exit 3.
 use crate::card::B;
 use crate::check::Ck;
 use crate::sync_dirs::{bp, dir_items, dirs_registered, words};
@@ -35,17 +35,23 @@ fn git(d: &[u8], a: &[&str], input: Option<&[u8]>) -> Option<B> {
     let o = ch.wait_with_output().ok()?;
     o.status.success().then_some(o.stdout)
 }
-/// git's lines; a path it quoted (a blank, quote or control byte in it): Err
-fn glines(o: &[u8], path_at: usize) -> R<Vec<Vec<B>>> {
-    let mut v = Vec::new();
-    for l in records(o) {
-        let f: Vec<B> = l.split(|&c| c == b'\t').map(|x| x.to_vec()).collect();
-        if f.get(path_at).is_some_and(|p| p.first() == Some(&b'"')) {
-            return Err("sync-odd");
-        }
-        v.push(f);
+/// git -C DIR ARGS < IN: what it printed, whether it failed or not (none: it could not be run)
+fn git_any(d: &[u8], a: &[&str], input: &[u8]) -> B {
+    let mut c = Command::new("git");
+    c.arg("-C").arg(bp(d)).args(a).stderr(Stdio::null()).stdout(Stdio::piped()).stdin(Stdio::piped());
+    let Ok(mut ch) = c.spawn() else { return B::new() };
+    if let Some(mut si) = ch.stdin.take() {
+        let i = input.to_vec();
+        std::thread::spawn(move || {
+            use std::io::Write;
+            let _ = si.write_all(&i);
+        });
     }
-    Ok(v)
+    ch.wait_with_output().map(|o| o.stdout).unwrap_or_default()
+}
+/// git's lines, split on tabs (a path git quoted starts with ": key() takes it for no item's, as bash's awk does)
+fn glines(o: &[u8]) -> Vec<Vec<B>> {
+    records(o).into_iter().map(|l| l.split(|&c| c == b'\t').map(|x| x.to_vec()).collect()).collect()
 }
 
 /// VER_KEY's key(P): its kind:name and its path in the item's folder ("" for a one-file item); None: not part of an item
@@ -86,17 +92,17 @@ fn wtids(d: &[u8]) -> R<HashMap<B, B>> {
                 rf = u;
             }
         }
-        for f in glines(&run(qa(&["ls-tree", "-r", &rf])).unwrap_or_default(), 1)? {
+        for f in glines(&run(qa(&["ls-tree", "-r", &rf])).unwrap_or_default()) {
             let m: Vec<&[u8]> = f[0].split(|&c| c == b' ').collect();
             rows.push((b'R', m.get(2).map(|x| x.to_vec()).unwrap_or_default(), f.get(1).cloned().unwrap_or_default()));
         }
-        for f in glines(&run(qa(&["ls-files", "-s"])).unwrap_or_default(), 1)? {
+        for f in glines(&run(qa(&["ls-files", "-s"])).unwrap_or_default()) {
             let m: Vec<&[u8]> = f[0].split(|&c| c == b' ').collect();
             rows.push((b'I', m.get(1).map(|x| x.to_vec()).unwrap_or_default(), f.get(1).cloned().unwrap_or_default()));
         }
         let mut ch = run(qa(&["diff", "--name-only", "--relative", "HEAD"])).unwrap_or_default();
         ch.extend(run(qa(&["ls-files", "-o", "--exclude-standard"])).unwrap_or_default());
-        for f in glines(&ch, 0)? {
+        for f in glines(&ch) {
             if let Some((k, _)) = key(&f[0]) {
                 dirty.insert(k);
             }
@@ -113,14 +119,12 @@ fn wtids(d: &[u8]) -> R<HashMap<B, B>> {
                 x => format!("{}s/{n}", String::from_utf8_lossy(x)),
             });
         }
-        if dp.iter().any(|x| x.bytes().any(|c| b" \t\n*?[".contains(&c))) {
-            return Err("sync-odd"); // ($dp unquoted: bash splits and globs it)
-        }
         dp.sort();
         if !dp.is_empty() {
             let mut a: Vec<String> = ["-c", "core.quotePath=false", "ls-files", "-co", "--exclude-standard", "--"].iter().map(|s| s.to_string()).collect();
-            a.extend(dp);
-            for f in glines(&run(a).unwrap_or_default(), 0)? {
+            // ($dp unquoted: bash splits and globs it, against the files where kit runs)
+            a.extend(crate::check::bash_words(dp.join("\n").as_bytes()).iter().map(|w| String::from_utf8_lossy(w).into_owned()));
+            for f in glines(&run(a).unwrap_or_default()) {
                 wt.push(f[0].clone());
             }
             wt.sort();
@@ -148,21 +152,19 @@ fn wtids(d: &[u8]) -> R<HashMap<B, B>> {
                 wt.push(x.as_bytes().to_vec());
             }
         }
+        // (find's lines: a name with a new line is two of them, sorted as such)
+        wt = wt.iter().flat_map(|p| p.split(|&c| c == b'\n').map(|x| x.to_vec())).collect();
         wt.sort();
     }
     let wt2: Vec<B> = wt.into_iter().filter(|p| bp(&cat(&[d, b"/", p])).is_file()).collect();
-    if wt2.iter().any(|p| p.contains(&b'\n')) {
-        return Err("sync-odd");
-    }
     if !wt2.is_empty() {
+        // git hash-object | paste - wt2 | awk -F'\t' '{ print "W\t" $1 "\t" $2 }': what git gave (none past where it stopped), the path up to a tab
         let inp: B = wt2.iter().flat_map(|p| cat(&[p, b"\n"])).collect();
-        let h = git(d, &["hash-object", "--stdin-paths"], Some(&inp)).ok_or("sync-odd")?;
+        let h = git_any(d, &["hash-object", "--stdin-paths"], &inp);
         let h: Vec<&[u8]> = records(&h);
-        if h.len() != wt2.len() {
-            return Err("sync-odd");
-        }
-        for (b, p) in h.into_iter().zip(wt2) {
-            rows.push((b'W', b.to_vec(), p));
+        for (i, p) in wt2.into_iter().enumerate() {
+            let b = h.get(i).map(|x| x[..x.iter().position(|&c| c == b'\t').unwrap_or(x.len())].to_vec()).unwrap_or_default();
+            rows.push((b'W', b, p[..p.iter().position(|&c| c == b'\t').unwrap_or(p.len())].to_vec()));
         }
     }
     // one-file items: their blob's; a skill's or plugin's: the blob of its listing ("blob REL" lines, as the rows come)
@@ -192,10 +194,13 @@ fn wtids(d: &[u8]) -> R<HashMap<B, B>> {
             let _ = std::fs::write(&f, &ls[o]);
             inp.extend_from_slice(&cat(&[f.as_os_str().as_encoded_bytes(), b"\n"]));
         }
-        let h = git(b".", &["hash-object", "--no-filters", "--stdin-paths"], Some(&inp));
+        let h = git_any(b".", &["hash-object", "--no-filters", "--stdin-paths"], &inp);
         let _ = std::fs::remove_dir_all(&tmp);
-        let h = h.ok_or("sync-odd")?;
-        for (o, x) in order.into_iter().zip(records(&h)) {
+        // (awk's getline x < hf past its end: x as it was; shortcut: bash's x starts as the last line of its log or dirty file,
+        // here empty: the same unless git hashes some of kit's own temporary files and not the others)
+        let (h, mut x) = (records(&h), &b""[..]);
+        for (i, o) in order.into_iter().enumerate() {
+            x = h.get(i).copied().unwrap_or(x);
             id.insert(o, x[..x.len().min(8)].to_vec());
         }
     }

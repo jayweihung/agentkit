@@ -931,8 +931,11 @@ for w in $WB; do rm -rf "$VR/$w/i"; mkdir -p "$VR/$w/i/conf" "$VR/$w/i/home"; do
 vi() { ( cd "$T" && HOME=$VR/$1/i/home AGENTKIT_CONFIG=$VR/$1/i/conf KIT_RS=$2 KIT_RS_LOG=$T/vr.fall "$KIT" init "$VR/src" 2>&1; echo ".$?" ) | sed "s#$VR/$1#W#g"; }
 vif() { ( cd "$VR/$1/i" && cat conf/machine.yaml && grep -v 'ver	\|^seen	' conf/state.tsv ) 2>&1 | sed "s#$VR/$1#W#g"; }
 x=$(vi r "$RS"); y=$(gold vi b off); yf=$(gold vif b); [ "$x" = "$y" ] && [ "$(vif r)" = "$yf" ] || { er=$((er + 1)); diff <(printf '%s\n' "$y" "$yf") <(printf '%s\n' "$x" "$(vif r)") | head -20; }
+printf 'q\n' > "$VR/src/skills/s1/q\"x.txt"; mkdir -p "$VR/src/skills/s 2"; printf -- '---\nname: s 2\n---\n' > "$VR/src/skills/s 2/SKILL.md"
+( cd "$VR/src" && git add -A && git -c user.name=t -c user.email=t@t commit -qm three ); echo q2 >> "$VR/src/skills/s1/q\"x.txt"; echo more >> "$VR/src/skills/s 2/SKILL.md"   # (git quotes q"x.txt: no item's; "skills/s 2" split as bash's -- $dp)
+x=$(vr r "$RS" sync); y=$(gold vr b off sync); yf=$(gold vrf b); [ "$x" = "$y" ] && [ "$(vrf r)" = "$yf" ] || { er=$((er + 1)); echo "  a quoted path, a changed item with a blank:"; diff <(printf '%s\n' "$y" "$yf") <(printf '%s\n' "$x" "$(vrf r)") | head -40; }
 [ -z "${KIT_RS_LOG:-}" ] || cat "$T/vr.fall" >> "$KIT_RS_LOG"
-check "kit sync: state.tsv's ver lines by kit-rs (a committed and a changed skill, rules, MCP, a folder's own, Codex, omp), wanted, the team's compact (its warning), kit init's sources: bash's" '[ $er = 0 ] && ! grep -q "^sync-odd" "$T/vr.fall"'
+check "kit sync: state.tsv's ver lines by kit-rs (a committed and a changed skill, rules, MCP, a folder's own, Codex, omp; a path git quotes, a changed item's path with a blank), wanted, the team's compact (its warning), kit init's sources: bash's" '[ $er = 0 ] && ! grep -q "^sync-odd" "$T/vr.fall"'
 
 
 # ---------- kit sync's folders with their own (rs/src/sync_dirs.rs, kit-rs sync-dir: apply_dir): rules, skills, MCP (kit's plugin
@@ -956,17 +959,18 @@ dr() { ( cd "$T" && PATH=$DR/bin:$PATH HOME=$DR/$1/home AGENTKIT_CONFIG=$DR/$1/c
 drf() { ( cd "$DR/$1" && for f in d1/.agentkit d1/CLAUDE.md d1/AGENTS.md d1/.mcp.json d1/.claude/settings.local.json d1/.codex/config.toml d2/.agentkit d2/CLAUDE.md home/.claude.json home/tools.log conf/dirs; do echo "== $f"; cat "$f" 2>/dev/null; done
     ls -R d1 d2; grep -v 'ver	\|^seen	' conf/state.tsv ) 2>&1 | sed "s#$DR/$1#W#g; s/kit-mcp-[0-9a-f]*/kit-mcp-X/g"; }   # (the folder's plugin: named from its path)
 drw r; drw b; er=0; all=
-for step in 1 2 3 4 5; do
+for step in 1 2 3 4 5 6; do
     case $step in 2) for w in $WB; do echo "2.1.9 (Claude Code)" > "$DR/$w/home/claude.ver"; done;;
         3) for w in $WB; do printf 'rule:r2\n' > "$DR/$w/d1/.agentkit"; done;;
         4) for w in $WB; do rm -f "$DR/$w/d1/.agentkit"; done;;
-        5) for w in $WB; do printf 'rule:r2\nskill:-x\n' > "$DR/$w/d1/.agentkit"; printf '%s\n%s\n' "$DR/$w/d1" "$DR/$w/d2" > "$DR/$w/conf/dirs"; done;; esac   # (a name starting with -: bash's, [sync-odd])
+        5) for w in $WB; do printf 'rule:r2\nskill:-x\n' > "$DR/$w/d1/.agentkit"; printf '%s\n%s\n' "$DR/$w/d1" "$DR/$w/d2" > "$DR/$w/conf/dirs"; done;;   # (a name starting with -: kit-rs's, grep -- both ways)
+        6) for w in $WB; do printf 'rule:r2\nskill:g*zz\n' > "$DR/$w/d1/.agentkit"; done;; esac   # (a name bash's for would glob: bash's, [sync-odd])
     x=$(dr r "$RS" | sed 's/kit-mcp-[0-9a-f]*/kit-mcp-X/g'); y=$(gold dr b off | sed 's/kit-mcp-[0-9a-f]*/kit-mcp-X/g'); yf=$(gold drf b); all="$all$x"
     [ "$x" = "$y" ] && [ "$(drf r)" = "$yf" ] || { er=$((er + 1)); printf '  kit sync folders step %s:\n' $step; diff <(printf '%s\n' "$y" "$yf") <(printf '%s\n' "$x" "$(drf r)") | head -40; }
     [ $step != 1 ] || grep -q 'mcp__plugin_kit-mcp-' "$DR/r/d1/.claude/settings.local.json" || { er=$((er + 1)); echo "  step 1: no deny rule for the folder's MCP plugin"; }
 done
 grep -q "沒做完\|當掉了" <<< "$all" && { er=$((er + 1)); echo "  kit-rs said 4 or crashed"; }
-check "kit sync: folders with their own by kit-rs (sync-dir), the same as bash's (kit's MCP plugin and the team's denies there, Claude too old: allowed and trusted, taken out, the folder gone, a placed agent made plain; a name starting with -: given back to bash)" '[ $er = 0 ] && ! grep -v "^sync-odd	" "$T/dr.fall" | grep -q "^sync-" && grep -q "^sync-odd	" "$T/dr.fall" && ( for w in "不再是 agent ag" "→ claude（kit 的外掛 kit-mcp-" "Claude 信任這個資料夾了" "plugin p1 → claude"; do grep -qF "$w" <<< "$all" || exit 1; done )'
+check "kit sync: folders with their own by kit-rs (sync-dir), the same as bash's (kit's MCP plugin and the team's denies there, Claude too old: allowed and trusted, taken out, the folder gone, a placed agent made plain, a name starting with -; one bash would glob: given back to bash)" '[ $er = 0 ] && ! grep -v "^sync-odd	" "$T/dr.fall" | grep -q "^sync-" && grep -q "^sync-odd	" "$T/dr.fall" && ( for w in "不再是 agent ag" "→ claude（kit 的外掛 kit-mcp-" "Claude 信任這個資料夾了" "plugin p1 → claude"; do grep -qF "$w" <<< "$all" || exit 1; done )'
 # kit-rs killed after its N-th file in a folder: bash does the folder again; its deny rules never less than bash's, the file JSON.
 # (Killed after .mcp.json was written but before state.tsv says the server is kit's: bash and kit-rs take it as yours from then
 # on, kit's plugin for the folder not installed: then only that plugin's forms of the rules may be missing, never wider.)

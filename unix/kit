@@ -807,7 +807,7 @@ sync_mcp_json_sh() { # (sync_mcp_json's, bash)
 "; say "  mcp $n → $f"
     done
     for n in $(state_list "$kind"); do
-        printf '%s\n' "$names" | grep -qxF "$n" && continue
+        printf '%s\n' "$names" | grep -qxF -- "$n" && continue
         printf 'del\tmcpServers.%s\n' "$n" >> "$ops"; dels="$dels$n
 "; say "  removed mcp $n ← $f"
     done
@@ -882,7 +882,7 @@ claude_mcp_put() { # claude_mcp_put OLDKIND FILE [DIR] : wanted MCP names on std
         [ -z "$dir" ] || [ -e "$mf" ] || state_set made "$mf" 1
         plugin_install claude "$pn" ${dir:+"$dir"} || { rm -rf "${d:?}"; plugin_market "$(state_list plugin)"; return 1; }
     fi
-    for n in $(state_list "$kind"); do printf '%s\n' "$body" | cut -f1 | grep -qxF "$n" || state_del "$kind" "$n"; done
+    for n in $(state_list "$kind"); do printf '%s\n' "$body" | cut -f1 | grep -qxF -- "$n" || state_del "$kind" "$n"; done
     for n in $(printf '%s\n' "$body" | cut -f1); do state_set "$kind" "$n" "$pn"; done
 }
 claude_deny_forms() { # claude_deny_forms PLUGIN... : deny rules on stdin -> the same, and an MCP tool's also as each kit
@@ -901,7 +901,7 @@ dir_claude_off() { # dir_claude_off DIR : MCP names on stdin (Claude has them fr
         printf 'addstr\tdisabledMcpjsonServers\t%s\n' "$n" >> "$ops"; add="$add $n"
     done
     for n in $(state_list "$ko"); do
-        printf '%s\n' "$names" | grep -qxF "$n" && [ -n "$(state_get "$km" "$n")" ] && continue
+        printf '%s\n' "$names" | grep -qxF -- "$n" && [ -n "$(state_get "$km" "$n")" ] && continue
         printf 'rmstr\tdisabledMcpjsonServers\t%s\n' "$n" >> "$ops"; del="$del $n"
     done
     if [ -s "$ops" ]; then
@@ -2024,7 +2024,7 @@ dir_claude_allow() { # dir_claude_allow DIR : MCP names on stdin -> .claude/sett
         printf 'addstr\tenabledMcpjsonServers\t%s\n' "$n" >> "$ops"; add="$add $n"
     done
     for n in $(state_list "$ka"); do
-        printf '%s\n' "$names" | grep -qxF "$n" && [ -n "$(state_get "$km" "$n")" ] && continue
+        printf '%s\n' "$names" | grep -qxF -- "$n" && [ -n "$(state_get "$km" "$n")" ] && continue
         printf 'rmstr\tenabledMcpjsonServers\t%s\n' "$n" >> "$ops"; del="$del $n"
     done
     if [ -s "$ops" ]; then

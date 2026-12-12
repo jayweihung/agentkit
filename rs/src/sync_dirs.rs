@@ -501,20 +501,22 @@ fn lines_in(v: &[B]) -> B {
     cat(&[&v.join(&b'\n'), b"\n"])
 }
 
+/// what apply_dir DIR leaves to bash (it would split or glob a name of the folder's or state.tsv's): Err; else dir_items DIR
+pub(crate) fn odd(ck: &mut Ck, conf: &[u8], st: &State, d: &[u8]) -> R<Vec<B>> {
+    let want = dir_items(ck, conf, d)?;
+    let kinds: [&[u8]; 9] = [b"skill", b"skill.agents", b"mcp", b"mcp.claude", b"allow", b"off", b"plugin.claude", b"plugin.omp", b"plugin.codex"];
+    let plain = |n: &[u8]| !n.is_empty() && !n.iter().any(|c| b" \t\n*?[".contains(c));
+    let names_ok = want.iter().all(|x| plain(&x[x.iter().position(|&c| c == b':').map_or(0, |i| i + 1)..])) && kinds.iter().all(|k| st.list(&dk(d, k)).iter().all(|n| plain(n)));
+    if names_ok { Ok(want) } else { Err("sync-odd") }
+}
+
 /// apply_dir DIR. Err((code, started)): started, something may be written: bash does the folder again (exit 4); else 3
 fn apply_dir(d: &[u8]) -> Result<(), (&'static str, bool)> {
     let p = Paths::from_env();
     let mut ck = Ck::from_env();
     let st = State::from_conf(&bp(&p.conf));
-    let pre = |c: &'static str| (c, false);
     // ---- before anything is written or said: what bash would read in its own way is bash's
-    let mut want = dir_items(&mut ck, &p.conf, d).map_err(pre)?;
-    let kinds: [&[u8]; 9] = [b"skill", b"skill.agents", b"mcp", b"mcp.claude", b"allow", b"off", b"plugin.claude", b"plugin.omp", b"plugin.codex"];
-    let plain = |n: &[u8]| !n.is_empty() && n[0] != b'-' && !n.iter().any(|c| b" \t\n*?[".contains(c));
-    let names_ok = want.iter().all(|x| plain(&x[x.iter().position(|&c| c == b':').map_or(0, |i| i + 1)..])) && kinds.iter().all(|k| st.list(&dk(d, k)).iter().all(|n| plain(n)));
-    if !names_ok {
-        return Err(pre("sync-odd"));
-    }
+    let mut want = odd(&mut ck, &p.conf, &st, d).map_err(|c| (c, false))?;
     let placed = dir_mark(d, b"agent");
     // ---- dir_unplace
     if !placed.is_empty() {
