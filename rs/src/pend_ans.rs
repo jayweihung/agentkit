@@ -462,13 +462,28 @@ fn moves(d: &[u8], id: &[u8]) -> (Vec<[B; 9]>, Vec<i64>) {
     (mv, acc)
 }
 
-/// pure_wait TEXT WAIT ID : an action that only waits for jay's 驗收 ID (t1h's review of 0cef8e1): its words start with 等, say
-/// nothing to do after it (no 後, no ：/:), are about jay or 驗收 (等站長…, 等 jay…, or 驗收 in them), and it waits for nothing
-/// else (no wait, or ask:ID). 「站長驗收 X 通過後：做 Y」, 「驗收後合 main」: something to do, moved
+/// pure_wait TEXT WAIT ID : an action that only waits for jay's 驗收 ID (t1h's reviews of 0cef8e1, 551d811): its words start with
+/// 等, say nothing to do after it (no 後, no ：/:; outside brackets no ，；就 再, but 過了收卡), and it waits for this question
+/// (ask:ID: about jay or 驗收, 等站長…, 等 jay…) or for nothing (then 驗收 in it). 「站長驗收 X 通過後：做 Y」, 「驗收後合 main」,
+/// 「等站長驗收，過了就合 main」, 「等站長決定要不要加手機金鑰」: something to do, or not this question, moved
 fn pure_wait(t: &[u8], w: &[u8], id: &[u8]) -> bool {
     let has = |x: &str| crate::sh::index_of(t, x.as_bytes()).is_some();
     let st = |x: &str| t.starts_with(x.as_bytes());
-    st("等") && !has("後") && !has("：") && !has(":") && (has("驗收") || st("等站長") || st("等jay") || st("等 jay")) && (w.is_empty() || w == bb!("ask:", id))
+    let ask = w == bb!("ask:", id);
+    // (the words outside （…） and (…), 過了收卡 taken out: one more thing to do there if ， ； 就 or 再 is left)
+    let u = String::from_utf8_lossy(t);
+    let (mut o, mut d) = (String::new(), 0);
+    for c in u.chars() {
+        match c {
+            '（' | '(' => d += 1,
+            '）' | ')' if d > 0 => d -= 1,
+            _ if d == 0 => o.push(c),
+            _ => {}
+        }
+    }
+    let o = o.replace("，過了收卡", "").replace("過了收卡", "");
+    let more = ['，', '；', '就', '再'].iter().any(|&c| o.contains(c));
+    st("等") && !has("後") && !has("：") && !has(":") && !more && if ask { has("驗收") || st("等站長") || st("等jay") || st("等 jay") } else { w.is_empty() && has("驗收") }
 }
 
 /// pend_accept : (#259) jay answered 通過 to card N's 驗收 question ID: its open actions not his move to a new card 「#N 的後續：
@@ -764,9 +779,13 @@ mod t {
         assert_eq!((m.len(), a), (2, vec![1]));
         assert_eq!((m[0][8].as_slice(), m[1][8].as_slice()), ("寫說明".as_bytes(), "等它".as_bytes()));
         for (t, w, done) in [
-            ("等站長驗收 v1", "ask:v1", true), ("等站長按", "", true), ("等 jay 驗收", "", true), ("等驗收", "ask:v1", true),
+            ("等站長驗收 v1", "ask:v1", true), ("等站長按", "ask:v1", true), ("等 jay 驗收", "", true), ("等驗收", "ask:v1", true),
             ("站長驗收 v1 通過後：收回權限", "ask:v1", false), ("驗收後合 main", "", false), ("等站長驗收 v1 通過後：做 Y", "ask:v1", false),
             ("等站長驗收", "ask:v2", false), ("等 CI", "ask:v1", false),
+            // (t1h's review of 551d811) one more thing after a ， (就, 再, ；); 等站長 with no wait and no 驗收: not this question
+            ("等站長驗收，過了就合 main", "", false), ("等站長決定要不要加手機金鑰", "", false), ("等站長按", "", false), ("等站長驗收", "", true),
+            ("等站長驗收（過了收卡）", "", true), ("等站長驗收，過了收卡", "ask:v1", true), ("等站長驗收（看完，再說）", "ask:v1", true),
+            ("等站長驗收；再發版", "ask:v1", false), ("等站長驗收再合", "", false),
         ] {
             assert_eq!(pure_wait(t.as_bytes(), w.as_bytes(), b"v1"), done, "{t} {w}");
         }
