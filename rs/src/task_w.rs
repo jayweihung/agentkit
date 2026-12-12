@@ -240,7 +240,8 @@ fn said_names(tx: &[u8]) -> Vec<B> {
                     3 => Some(e),
                     _ => None,
                 };
-                if let Some(end) = end {
+                // a cell's name has a letter: 「請 12/14」 is a date, not a cell (#87: an action was given to 12/14)
+                if let Some(end) = end.filter(|_| tx[st..e].iter().any(u8::is_ascii_lowercase)) {
                     o.push(tx[st..e].to_vec());
                     i = end;
                     continue;
@@ -4250,6 +4251,7 @@ mod t {
     #[test]
     fn small() {
         assert_eq!(said_names("好了，等 home/t2 審，請 t3 看，給 qa 審".as_bytes()), vec![b"home/t2".to_vec(), b"t3".to_vec(), b"qa".to_vec()]);
+        assert_eq!(said_names("t1d6 請 12/14（一）09:02 掛單，請 7 位看，等 home/t2 回".as_bytes()), vec![b"home/t2".to_vec()]);
         assert_eq!(said_names("等 t2 看".as_bytes()), Vec::<B>::new());
         assert!(why_left("不做了了".as_bytes()).is_empty());
         assert_eq!(why_left("跟 #3 重複，那邊做了".as_bytes()), "跟#3重複那邊做了".as_bytes());
