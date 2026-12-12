@@ -128,5 +128,6 @@ Pop-Location
 Both 'tab resume: usage' $null $null tab resume
 Both 'tab resume: no such tab' $null $null tab resume t77
 Both 'tab resume: --json no such tab' $null $null tab resume t77 --json
+BothBytes 'tab resume: --json no such tab (its JSON on stdout, the words on stderr, each in its order)' tab resume t77 --json
 Both 'tab resume: far' $null $null tab resume m/t1
 } catch { Stopped $_ } finally { Done }
