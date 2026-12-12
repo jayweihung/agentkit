@@ -483,7 +483,7 @@ er=0; for step in 1 2 3; do
 done
 check "kit sync: deny rules with blanks and * kept one a line (not \"removed deny Bash(git\" every sync), taken out whole; kit-rs the same" '[ $er = 0 ] && ! grep -q "^sync-claude" "$T/cs.fall"'
 for w in r b; do rm -rf "$CS/$w/conf/state.tsv"; printf '{"permissions": ' > "$CS/$w/home/.claude/settings.json"; done; x=$(cs r "$RS"); y=$(cs b off)
-check "kit sync: a settings.json json.awk cannot read: kit-rs says 3 (sync-claude), bash's (it stops, nothing changed)" '[ "$x" = "$y" ] && [ "$(csf r)" = "$(csf b)" ] && grep -q "^sync-claude" "$T/cs.fall"'
+check "kit sync: a settings.json json.awk cannot read: kit-rs as bash (json.awk's words, it stops, nothing changed), never bash's" '[ "$x" = "$y" ] && [ "$(csf r)" = "$(csf b)" ] && ! grep -q "^sync-claude" "$T/cs.fall" && grep -q "json.awk:" <<< "$x" && grep -q "沒辦法更新 W/home/.claude/settings.json（檔案沒有被改動）" <<< "$x" && grep -q "^\.1$" <<< "$x"'
 [ -z "${KIT_RS_LOG:-}" ] || cat "$T/cs.fall" >> "$KIT_RS_LOG"
 
 # ---------- kit sync's MCP in the tools' JSON (rs/src/sync_mcp.rs: sync_mcp_json): ~/.claude.json, omp's mcp.json ----------

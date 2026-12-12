@@ -1,6 +1,6 @@
 //! kit sync's ~/.claude/settings.json (apply_claude's part after the plugins, unix/kit's claude_settings): the team's tool deny
 //! rules, kit's five hooks, its statusLine and the team's compact, written in one json_edit (json.rs) with its backup, the empty
-//! ones pruned, state.tsv after. Worked out in memory first: anything bash would say in its own way (an edit json.awk refuses, a file that keeps changing) is exit 3 before a byte is written or said.
+//! ones pruned, state.tsv after. An edit json.awk refuses, a file that keeps changing: as bash's json_edit, its words, then kit stops (5).
 use crate::card::B;
 use crate::check::Ck;
 use crate::items::State;
@@ -111,7 +111,7 @@ impl Edit {
         for _ in 0..5 {
             let snap = std::fs::read(&self.f).map_err(|_| self.code)?;
             let meta = std::fs::metadata(&self.f).map_err(|_| self.code)?;
-            let out = Self::result_sep(&snap, ops, sep).ok_or(self.code)?;
+            let Some(out) = Self::result_sep(&snap, ops, sep) else { self.refuse(&snap, ops, sep) };
             if std::fs::read(&self.f).ok().as_deref() == Some(&snap[..]) {
                 let bk = PathBuf::from(format!("{}.kit-backup", self.f.display()));
                 if !new && std::fs::symlink_metadata(&bk).is_err() {
@@ -129,7 +129,7 @@ impl Edit {
             }
             std::thread::sleep(std::time::Duration::from_secs(1));
         }
-        Err(self.code)
+        crate::sync_files::stop(&cat(&["沒辦法更新 ".as_bytes(), self.f.as_os_str().as_encoded_bytes(), "：別的程式一直在寫它（檔案沒有被改動）".as_bytes()]))
     }
 }
 
@@ -156,7 +156,7 @@ fn run() -> R<()> {
     use std::io::Write;
     let k = crate::Kit::from_env();
     let mut ck = Ck::from_env();
-    let lib = ck.lib.clone().ok_or("sync-claude")?;
+    let lib = ck.lib.clone().ok_or("check-odd")?;
     let st = State::from_conf(&k.conf);
     let cd = env("CLAUDE_CONFIG_DIR");
     let cdir = if cd.is_empty() { cat(&[&env("HOME"), b"/.claude"]) } else { cd };
@@ -286,12 +286,8 @@ fn run() -> R<()> {
     } else if !cold.is_empty() {
         sets.push((b"compact".to_vec(), b"claude".to_vec(), None));
     }
-    // the edit (bash dies on one json.awk refuses: bash's, before anything here)
-    let ed = Edit { f: sf.clone(), code: "sync-claude" };
-    if !ops.is_empty() {
-        let cur = std::fs::read(&sf).unwrap_or_else(|_| b"{}\n".to_vec());
-        Edit::result(&cur, &ops).ok_or("sync-claude")?;
-    }
+    // the edit (one json.awk refuses: its words, then bash's die, after all of this is said)
+    let ed = Edit { f: sf.clone(), code: "sync-odd" };
     // said and written, in bash's order
     {
         let _ = std::io::stderr().lock().write_all(&ck.err);
