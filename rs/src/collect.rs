@@ -299,26 +299,7 @@ pub(crate) fn copy_new(data: &[u8], mode: u32, to: &[u8]) -> bool {
 }
 /// mktemp -d "${TMPDIR:-/tmp}/PRE.XXXXXX" (none: it could not)
 pub(crate) fn mktemp_d(pre: &str) -> Option<B> {
-    use std::os::unix::fs::DirBuilderExt;
-    let mut td = env("TMPDIR");
-    if td.is_empty() {
-        td = b"/tmp".to_vec();
-    }
-    let seed = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.subsec_nanos()) as u64 ^ ((std::process::id() as u64) << 20);
-    const AL: &[u8] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789";
-    for n in 0..100u64 {
-        let mut x = seed.wrapping_add(n.wrapping_mul(0x9e3779b97f4a7c15)).wrapping_mul(6364136223846793005);
-        let mut suf = B::new();
-        for _ in 0..6 {
-            suf.push(AL[(x % AL.len() as u64) as usize]);
-            x /= AL.len() as u64;
-        }
-        let d = cat(&[&td, b"/", pre.as_bytes(), b".", &suf]);
-        if std::fs::DirBuilder::new().mode(0o700).create(bp(&d)).is_ok() {
-            return Some(d);
-        }
-    }
-    None
+    crate::os::mktemp_d(pre).map(|d| d.into_os_string().into_encoded_bytes())
 }
 pub(crate) fn mode_of(p: &[u8]) -> u32 {
     use std::os::unix::fs::PermissionsExt;

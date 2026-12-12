@@ -534,7 +534,7 @@ fn dec_check(msg: &[u8], sig: &[u8], key: &[u8]) -> i32 {
     if in_path("openssl").is_none() {
         return 2;
     }
-    let tmp = std::env::var_os("TMPDIR").filter(|v| !v.is_empty()).map(PathBuf::from).unwrap_or_else(|| PathBuf::from("/tmp"));
+    let tmp = crate::os::tmp();
     let Some(d) = (0..100).find_map(|i| {
         let d = tmp.join(format!("kit-sig.{}{}{}", std::process::id(), now() % 100000, i));
         use crate::os::DirBuilderExt;

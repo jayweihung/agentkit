@@ -1572,7 +1572,7 @@ impl<'a> Run<'a> {
             let nw = || die::<()>("no-write", "寫不進暫存檔".into());
             if self.shin.is_none() {
                 use std::io::Read;
-                let t = std::env::var_os("TMPDIR").filter(|v| !v.is_empty()).map(PathBuf::from).unwrap_or_else(|| "/tmp".into());
+                let t = crate::os::tmp();
                 let d = (0..100).map(|i| t.join(format!("kit-shot.{}{}", std::process::id(), i))).find(|d| std::fs::create_dir(d).is_ok());
                 let Some(d) = d else { return nw() };
                 let mut b = B::new();

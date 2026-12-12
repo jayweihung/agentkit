@@ -515,6 +515,8 @@ RT="$T/rt"; mkdir -p "$RT/kit-rs-refuse.decoy" "$T/fa"; chmod 777 "$RT/kit-rs-re
 printf '#!/bin/sh\nfor a; do l=$a; done\ncase $l in "%s"/kit-rs-refuse.*/*) ls -ld "${l%%/*}" >> "%s.log";; esac\nexec "%s" "$@"\n' "$RT" "$RT" "$(command -v awk)" > "$T/fa/awk"; chmod +x "$T/fa/awk"
 x=$( ( cd "$T" && HOME=$CS/r/home AGENTKIT_CONFIG=$CS/r/conf KIT_RS=$RS TMPDIR=$RT PATH="$T/fa:$PATH" "$KIT" sync 2>&1; echo ".$?" ) )
 check "kit sync: json.awk's words for a settings.json it refuses: in a new 0700 folder of kit-rs's (not one there already), taken away after; kit stops the same" 'grep -q "json.awk:" <<< "$x" && grep -q "^\.1$" <<< "$x" && [ -s "$RT.log" ] && ! grep -v "^drwx------" "$RT.log" && ! grep -q decoy "$RT.log" && [ "$(cd "$RT" && echo kit-rs-refuse.*)" = kit-rs-refuse.decoy ] && [ -z "$(ls -A "$RT/kit-rs-refuse.decoy")" ]'
+# a temp path put together anywhere but os.rs (tmp, mktemp_d) is a name someone else can guess, or /tmp on Windows (tests left out)
+check "kit-rs: temp files and folders only from os.rs's tmp and mktemp_d" '[ -z "$(for f in $(find "$RSD/src" -name "*.rs" ! -path "*/src/os.rs"); do sed "/^#\[cfg(test)\]/,\$d" "$f" | grep -vE "^ *//" | grep -E "temp_dir\(\)|var_os\(\"TMPDIR\"\)" | sed "s|^|$f: |"; done)" ]'
 [ -z "${KIT_RS_LOG:-}" ] || cat "$T/cs.fall" >> "$KIT_RS_LOG"
 
 # ---------- kit sync's MCP in the tools' JSON (rs/src/sync_mcp.rs: sync_mcp_json): ~/.claude.json, omp's mcp.json ----------

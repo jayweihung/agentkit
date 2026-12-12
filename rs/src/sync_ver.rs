@@ -185,16 +185,7 @@ fn wtids(d: &[u8]) -> R<HashMap<B, B>> {
     }
     if !order.is_empty() {
         // a folder of its own, as mktemp -d makes one (a new name, 0700): never one already there, nor its links followed
-        #[cfg(unix)]
-        let Some(tmp) = crate::collect::mktemp_d("kit-ver").map(|x| bp(&x)) else { return Err(NO_TMP) };
-        #[cfg(not(unix))]
-        let tmp = {
-            let t = std::env::temp_dir().join(format!("kit-ver.rs{}", std::process::id())); // (the account's own %TEMP%)
-            if std::fs::create_dir_all(&t).is_err() {
-                return Err(NO_TMP);
-            }
-            t
-        };
+        let Some(tmp) = crate::os::mktemp_d("kit-ver") else { return Err(NO_TMP) };
         let mut inp = B::new();
         for (i, o) in order.iter().enumerate() {
             let f = tmp.join(format!("l{}", i + 1));

@@ -593,16 +593,13 @@ fn mcp_paste_err(out: &[u8], json: bool) -> Option<i32> {
 }
 #[cfg(unix)]
 fn mcp_new_config(ck: &mut Ck, name: &[u8], config: &[u8], to: &[u8], look: bool) -> i32 {
-    use std::os::unix::fs::PermissionsExt;
     let json = look;
     if !name.is_empty() && !sh::valid_name(name) {
         return die_j(json, "bad_name", &cat(&["名字只能用小寫英文、數字和 -：".as_bytes(), name]), b"");
     }
     let Some(lib) = ck.lib.clone() else { return fallback("new-odd") };
-    let tmp = std::env::temp_dir().join(format!("kit-mcp.rs{}", std::process::id()));
-    if std::fs::create_dir_all(&tmp).is_err() || std::fs::set_permissions(&tmp, std::fs::Permissions::from_mode(0o700)).is_err() {
-        return fallback("new-odd");
-    }
+    // new and 0700, never one already there: the paste may hold a token
+    let Some(tmp) = crate::os::mktemp_d("kit-mcp") else { return fallback("new-odd") };
     let r = mcp_new_in(ck, &lib, &tmp, name, config, to, json);
     let _ = std::fs::remove_dir_all(&tmp);
     r
@@ -1515,10 +1512,7 @@ pub fn outdated_main(a: &[B]) -> i32 {
         }
     };
     let ssh = env("GIT_SSH_COMMAND").is_empty() && Command::new("git").args(["config", "core.sshCommand"]).stderr(Stdio::null()).output().map(|o| o.stdout.is_empty()).unwrap_or(true);
-    let tmp = std::env::temp_dir().join(format!("kit-outd.rs{}", std::process::id()));
-    if std::fs::create_dir_all(&tmp).is_err() {
-        return fallback("outdated-odd");
-    }
+    let Some(tmp) = crate::os::mktemp_d("kit-outd") else { return fallback("outdated-odd") };
     let mut o = Outd { ck, tmp: tmp.clone(), shas: std::collections::HashMap::new(), ssh };
     let r = if json { outdated_json(&mut o, one) } else { outdated_text(&mut o, &one.unwrap_or_default()) };
     let _ = std::fs::remove_dir_all(&tmp);

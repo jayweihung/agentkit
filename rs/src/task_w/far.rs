@@ -210,7 +210,7 @@ impl<'a> Run<'a> {
                 args.push(x[k].clone());
                 k += 1;
             }
-            let t = std::env::var_os("TMPDIR").filter(|v| !v.is_empty()).map(PathBuf::from).unwrap_or_else(|| "/tmp".into());
+            let t = crate::os::tmp();
             let f = (0..100).map(|i| t.join(format!("kit-shot.{}{}", std::process::id(), i))).find(|f| std::fs::OpenOptions::new().write(true).create_new(true).open(f).is_ok());
             let Some(f) = f else { return die("no-write", "寫不進暫存檔".into()) };
             let mut body = B::new();

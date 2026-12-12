@@ -573,7 +573,7 @@ pub(crate) fn pend_check(r: &Run, pi: &Item) -> Result<(), B> {
         }
     };
     res(b"running", b"");
-    let tmp = std::env::var_os("TMPDIR").filter(|v| !v.is_empty()).map_or(PathBuf::from("/tmp"), PathBuf::from);
+    let tmp = crate::os::tmp();
     let of = tmp.join(format!("kit-check.{}.{}", std::process::id(), r.sh.now()));
     let Ok(out) = std::fs::OpenOptions::new().write(true).create_new(true).open(&of) else { return Err(B::new()) };
     let home = PathBuf::from(std::env::var_os("HOME").unwrap_or_default());
@@ -702,7 +702,7 @@ fn dec_check(msg: &[u8], sig: &[u8], key: &[u8]) -> i32 {
         return if pipe(&h, &[b"verify", b"--pub", key, b"--sig", sig], msg).0 { 0 } else { 1 };
     }
     let Some(o) = in_path("openssl") else { return 2 };
-    let tmp = std::env::var_os("TMPDIR").filter(|v| !v.is_empty()).map_or(PathBuf::from("/tmp"), PathBuf::from);
+    let tmp = crate::os::tmp();
     let d = tmp.join(format!("kit-sig.{}.{}", std::process::id(), std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |t| t.as_nanos())));
     {
         use crate::os::DirBuilderExt;

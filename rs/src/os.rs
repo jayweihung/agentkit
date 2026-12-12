@@ -26,6 +26,28 @@ pub fn symlink(_: &std::path::Path, _: &std::path::Path) -> std::io::Result<()> 
     Err(std::io::Error::from(std::io::ErrorKind::Unsupported))
 }
 
+/// ${TMPDIR:-/tmp} (Windows: TMPDIR, else the account's own %TEMP%: there is no /tmp there)
+pub fn tmp() -> std::path::PathBuf {
+    let d = if cfg!(windows) { std::env::temp_dir() } else { "/tmp".into() };
+    std::env::var_os("TMPDIR").filter(|v| !v.is_empty()).map_or(d, Into::into)
+}
+/// mktemp -d "${TMPDIR:-/tmp}/PRE.XXXXXX": a folder that was not there, 0700 (none: it could not). What keeps it ours is that
+/// create fails on a name already there, a link too; the name only has to be free
+pub fn mktemp_d(pre: &str) -> Option<std::path::PathBuf> {
+    let seed = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.subsec_nanos()) as u64 ^ ((std::process::id() as u64) << 20);
+    const AL: &[u8] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789";
+    (0..100u64).find_map(|n| {
+        let mut x = seed.wrapping_add(n.wrapping_mul(0x9e3779b97f4a7c15)).wrapping_mul(6364136223846793005);
+        let mut d = tmp().into_os_string();
+        d.push(format!("/{pre}."));
+        for _ in 0..6 {
+            d.push((AL[(x % AL.len() as u64) as usize] as char).to_string());
+            x /= AL.len() as u64;
+        }
+        std::fs::DirBuilder::new().mode(0o700).create(&d).ok().map(|_| d.into())
+    })
+}
+
 /// chmod 600 FILE
 #[cfg(unix)]
 pub fn private(f: &std::path::Path) -> bool {
@@ -368,5 +390,19 @@ mod win {
             }
         }
         Some(o)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn temp_folders_are_new_and_private() {
+        let (a, b) = (super::mktemp_d("kit-ostest").unwrap(), super::mktemp_d("kit-ostest").unwrap());
+        assert!(a != b && a.starts_with(super::tmp()) && std::fs::read_dir(&a).unwrap().next().is_none());
+        #[cfg(unix)]
+        assert_eq!(super::PermissionsExt::mode(&std::fs::metadata(&a).unwrap().permissions()) & 0o777, 0o700);
+        for d in [a, b] {
+            std::fs::remove_dir(d).unwrap();
+        }
     }
 }

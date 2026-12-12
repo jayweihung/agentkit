@@ -404,7 +404,8 @@ fn auto_main(force: bool, json: bool) -> i32 {
         return die_now(json, "error", &cat(&["寫不進 ".as_bytes(), pst.as_os_str().as_encoded_bytes()]));
     }
     let _ = std::io::stderr().lock().write_all(&ck.err);
-    let tmp = std::env::temp_dir().join(format!("kit-auto.{}", std::process::id()));
+    let td = crate::os::mktemp_d("kit-auto"); // none: kit push is not run, said as it not answering
+    let tmp = td.clone().unwrap_or_default().join("o");
     let mut a = B::new();
     let jn = |s: &[u8]| if s.is_empty() { b"null".to_vec() } else { crate::sh::json_s(s) };
     let unq = |s: B| -> B {
@@ -439,7 +440,7 @@ fn auto_main(force: bool, json: bool) -> i32 {
         } else if k.conf.join("notes/pending").join(unsafe { std::ffi::OsStr::from_encoded_bytes_unchecked(&cat(&[b"allow-", &n])) }).is_file() {
             why = cat(&["等站長放行檔案（kit pending 的 allow-".as_bytes(), &n, "）".as_bytes()]);
         } else {
-            let o = std::fs::File::create(&tmp).ok().and_then(|f| {
+            let o = td.as_ref().and_then(|_| std::fs::File::create(&tmp).ok()).and_then(|f| {
                 std::process::Command::new(&sh)
                     .args(["push", "--to"])
                     .arg(&dp)
@@ -451,7 +452,7 @@ fn auto_main(force: bool, json: bool) -> i32 {
                     .ok()
             });
             let _ = o;
-            let t = std::fs::read(&tmp).unwrap_or_default();
+            let t = td.as_ref().and_then(|_| std::fs::read(&tmp).ok()).unwrap_or_default();
             let g = |key: &[u8]| -> B { unq(json_get(&t, key).flatten().unwrap_or_default()) };
             let (code, msg) = (g(b"error.code"), g(b"error.message"));
             if t.is_empty() {
@@ -479,7 +480,9 @@ fn auto_main(force: bool, json: bool) -> i32 {
         }
         a.extend_from_slice(&cat(&[if a.is_empty() { b"" } else { b", " }, b"{\"source\": ", &crate::sh::json_s(&n), b", \"result\": \"", res.as_bytes(), b"\", \"why\": ", &jn(&why), b", \"pr_url\": ", &jn(&pr), b"}"]));
     }
-    let _ = std::fs::remove_file(&tmp);
+    if let Some(d) = td {
+        let _ = std::fs::remove_dir_all(d);
+    }
     if a.is_empty() && !json {
         say("kit push --auto：沒有要送的".as_bytes());
     }
