@@ -1,0 +1,800 @@
+//! MCP: a pasted setup, URL servers, secrets as ${VAR}, packages: kit new mcp --config, install-deps mcp (tests/sh/mcp.sh on
+//! Linux and macOS, tests/ps/mcp.ps1 on Windows: their fixtures and step names differ, so each its own half). Secrets are made
+//! here, not written out: never in any output or file kit writes.
+use crate::ctx::{Ctx, Out};
+use std::path::{Path, PathBuf};
+
+#[allow(dead_code)]
+mod jv {
+    include!("../jv.rs");
+}
+use jv::{jf, jp, J};
+
+/// what kit printed (its stdout alone where the call was kit_out: the old 2>/dev/null)
+fn so(o: &Out) -> String {
+    o.text().to_string()
+}
+
+pub fn run(t: &mut Ctx) {
+    if t.win() {
+        win(t)
+    } else {
+        unix(t)
+    }
+}
+
+fn s1() -> String {
+    ["ghp", "_Zq7Lm2Xc9Vb4Nn8Kk3Jj6Hh1Gg5Ff0Dd2Ss4"].concat()
+}
+fn s2() -> String {
+    ["tok", "Val-9f8e7d"].concat()
+}
+fn s3() -> String {
+    ["Ab3", "dEf5GhIj7KlMn9PqRs1Tu"].concat()
+}
+fn s4() -> String {
+    ["pw", "Secret77"].concat()
+}
+/// grep -qx: a whole line of S
+fn line(s: &str, l: &str) -> bool {
+    s.lines().any(|x| x == l)
+}
+/// the output is one line (echo "$out" | wc -l)
+fn one_line(s: &str) -> bool {
+    !s.trim_end_matches('\n').contains('\n')
+}
+/// d["yaml"] split at new lines has L
+fn yl(d: &J, l: &str) -> bool {
+    d["yaml"].s().split('\n').any(|x| x == l)
+}
+fn ps(p: &Path) -> String {
+    p.to_string_lossy().into_owned()
+}
+/// kit through unix/kit (the launcher): where kit-rs leaves the rest to bash, as tests/rs-todo.txt says (exit 6: [deps-odd],
+/// install-deps mcp's kit sync part; exit 3: kit run --tool codex). Clear these when kit-rs does them.
+fn kit_sh(t: &Ctx, a: &[&str]) -> Out {
+    t.run(&ps(&t.repo().join("unix/kit")), a)
+}
+/// a file of the folders D (not following links) holds one of SS
+fn holds(ds: &[&Path], ss: &[String]) -> bool {
+    fn walk(d: &Path, ss: &[String]) -> bool {
+        std::fs::read_dir(d).into_iter().flatten().flatten().any(|e| {
+            let Ok(ft) = e.file_type() else { return false };
+            if ft.is_dir() {
+                walk(&e.path(), ss)
+            } else if ft.is_file() {
+                let b = std::fs::read(e.path()).unwrap_or_default();
+                ss.iter().any(|s| b.windows(s.len()).any(|w| w == s.as_bytes()))
+            } else {
+                false
+            }
+        })
+    }
+    ds.iter().any(|d| walk(d, ss))
+}
+#[cfg(unix)]
+fn exe(p: &Path) {
+    use std::os::unix::fs::PermissionsExt;
+    let _ = std::fs::set_permissions(p, std::fs::Permissions::from_mode(0o755));
+}
+#[cfg(not(unix))]
+fn exe(_: &Path) {}
+#[cfg(unix)]
+fn mode(p: &Path, m: u32) {
+    use std::os::unix::fs::PermissionsExt;
+    let _ = std::fs::set_permissions(p, std::fs::Permissions::from_mode(m));
+}
+#[cfg(not(unix))]
+fn mode(_: &Path, _: u32) {}
+
+/// a local PyPI (its JSON API: <name>/json) from folder D; its port.
+/// shortcut: the thread stays until the runner ends (one idle listener), fine for one section
+fn pypi(d: PathBuf) -> u16 {
+    use std::io::{BufRead, BufReader, Write};
+    let l = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+    let port = l.local_addr().unwrap().port();
+    std::thread::spawn(move || {
+        for mut s in l.incoming().flatten() {
+            let mut r = BufReader::new(&s);
+            let mut first = String::new();
+            let _ = r.read_line(&mut first);
+            loop {
+                let mut h = String::new();
+                if r.read_line(&mut h).unwrap_or(0) <= 2 {
+                    break;
+                }
+            }
+            let p = first.split(' ').nth(1).unwrap_or("/").split('?').next().unwrap_or("").trim_start_matches('/').to_string();
+            let body = if p.split('/').any(|x| x == "..") { None } else { std::fs::read(d.join(&p)).ok().filter(|_| d.join(&p).is_file()) };
+            let _ = match body {
+                Some(b) => write!(s, "HTTP/1.0 200 OK\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n", b.len()).and_then(|_| s.write_all(&b)),
+                None => s.write_all(b"HTTP/1.0 404 Not Found\r\nContent-Length: 0\r\nConnection: close\r\n\r\n"),
+            };
+        }
+    });
+    port
+}
+
+// ---------- Linux, macOS (tests/sh/mcp.sh) ----------
+fn unix(t: &mut Ctx) {
+    let (s1, s2, s3, s4) = (s1(), s2(), s3(), s4());
+    let mt = t.dir().join("mcpt");
+    t.set_home("mcpt/home");
+    let (mh, ms, mb) = (t.home(), mt.join("src"), t.bin());
+    for d in [mh.join(".codex"), mh.join(".omp/agent"), ms.clone()] {
+        std::fs::create_dir_all(&d).unwrap();
+    }
+    t.w(&ms.join("kit.yaml"), "name: src\n");
+    // (a busy CI machine can take more than the default 5 s to answer node --version)
+    t.env("KIT_PROBE_WAIT", "30");
+    t.env("AGENTKIT_CONFIG", mh.join(".config/agentkit"));
+    t.env("AGENTKIT_SOURCES", mh.join("agentkit"));
+    let mtp = ps(&mt);
+    // a fake npm: "view" says 9.8.7; "install" makes the package with a bin (no network)
+    t.w(
+        &mb.join("npm"),
+        &format!(
+            r#"#!/bin/sh
+echo "$PWD $*" >> "{mtp}/npm.log"
+case $1 in
+view) case $2 in
+      *@^1) printf '%s\n' "rng-srv@1.2.0 '1.2.0'" "rng-srv@1.10.1 '1.10.1'" "rng-srv@1.10.1-rc.1 '1.10.1-rc.1'" "rng-srv@1.9.0 '1.9.0'";;
+      *@next) echo 2.0.0-rc.1;;
+      *) echo 9.8.7;;
+      esac;;
+install) p=$(sed -n 's/.*"dependencies": {{"\([^"]*\)".*/\1/p' package.json); mkdir -p "node_modules/$p/dist"
+         printf '{{"name": "%s", "bin": {{"gh-srv": "dist/cli.js"}}}}\n' "$p" > "node_modules/$p/package.json"; echo x > "node_modules/$p/dist/cli.js";;
+esac
+"#
+        ),
+    );
+    exe(&mb.join("npm"));
+    // a fake python3 for the venv: venv/bin/python, whose pip makes venv/bin/<package>
+    t.w(
+        &mb.join("python3"),
+        &format!(
+            r#"#!/bin/sh
+L={mtp}
+echo "$PWD $*" >> "$L/py.log"
+[ "$1 $2" = "-m venv" ] || exit 0
+mkdir -p "$3/bin"; printf '#!/bin/sh\nL=%s\n' "$L" > "$3/bin/python"
+cat >> "$3/bin/python" <<'PEOF'
+echo "$*" >> "$L/pip.log"
+d=$(dirname "$0"); n=$(sed 's/[=<>].*//; s/\[.*//' requirements.txt)
+for b in "$n" ctx; do printf '#!/bin/sh\n' > "$d/$b"; chmod +x "$d/$b"; done
+PEOF
+chmod +x "$3/bin/python"
+"#
+        ),
+    );
+    exe(&mb.join("python3"));
+    t.w(&mt.join("pypi/ctx-srv/json"), "{\"info\": {\"version\": \"3.1.4\"}}\n");
+    let port = pypi(mt.join("pypi"));
+    t.env("KIT_PYPI_URL", format!("http://127.0.0.1:{port}"));
+    let msp = ps(&ms);
+    t.kit(&["init", &msp]);
+    let f = |n: &str| ps(&mt.join(n));
+    let npm_log = || std::fs::read_to_string(mt.join("npm.log")).unwrap_or_default();
+    let my = |n: &str| ms.join("mcp").join(n);
+
+    t.w(
+        &mt.join("two.json"),
+        &format!(
+            "{{\"mcpServers\": {{\n  \"GitHub Server\": {{\"command\": \"npx\", \"args\": [\"-y\", \"@modelcontextprotocol/server-github\"], \"env\": {{\"GITHUB_PERSONAL_ACCESS_TOKEN\": \"{s1}\", \"LOG_LEVEL\": \"info\"}}}},\n  \"web\": {{\"type\": \"http\", \"url\": \"https://mcp.example.com/mcp?lang=en\", \"headers\": {{\"Authorization\": \"Bearer {s2}\", \"X-Api-Key\": \"{s3}\", \"X-Plain\": \"v1\"}}}}}}}}\n"
+        ),
+    );
+    let two = f("two.json");
+    let o = t.kit_out(&["new", "mcp", "--config", &two, "--look"]);
+    let d = jp(&so(&o));
+    t.check(
+        "paste: several servers -> several_servers with their names, nothing written",
+        o.rc != 0 && d["error"]["code"].s() == "several_servers" && d["error"]["servers"] == jp(r#"["GitHub Server","web"]"#) && !ms.join("mcp").exists(),
+        &[&o],
+    );
+    let o = t.kit_out(&["new", "mcp", "nope", "--config", &two, "--look"]);
+    t.check("paste: a name not in it -> not_found", o.rc != 0 && so(&o).contains("\"code\": \"not_found\""), &[&o]);
+    let o = t.kit_out(&["new", "mcp", "github-server", "--config", &two, "--look"]);
+    let (out, d) = (so(&o), jp(&so(&o)));
+    t.check(
+        "paste --look (JSON): one line, name, type, secrets by name, vars, requires, pinned package",
+        o.rc == 0
+            && one_line(&out)
+            && d["name"].s() == "github-server"
+            && d["source"].s() == "src"
+            && d["exists"] == J::Bool(false)
+            && d["type"].s() == "stdio"
+            && d["secrets"] == jp(r#"[{"where":"env.GITHUB_PERSONAL_ACCESS_TOKEN","var":"GITHUB_PERSONAL_ACCESS_TOKEN"}]"#)
+            && d["vars"] == jp(r#"["GITHUB_PERSONAL_ACCESS_TOKEN"]"#)
+            && d["requires"] == jp(r#"["node"]"#)
+            && d["packages"] == jp(r#"[{"kind":"npm","package":"@modelcontextprotocol/server-github","version":"9.8.7","bad":""}]"#)
+            && d["yaml"].s().contains("server-github@9.8.7")
+            && d["path"].s().ends_with("/mcp/github-server.yaml"),
+        &[&out],
+    );
+    let nl = npm_log();
+    t.check(
+        "paste --look: npm view ran outside the source (no .npmrc of a project)",
+        nl.contains("view @modelcontextprotocol/server-github version") && !nl.lines().any(|l| l.starts_with(&format!("{msp} "))),
+        &[&nl],
+    );
+    t.check("paste --look writes nothing", !ms.join("mcp").exists(), &[]);
+    let o = t.kit(&["new", "mcp", "github-server", "--config", &two]);
+    let y = t.read(&my("github-server.yaml"));
+    t.check(
+        "paste: writes mcp/<name>.yaml, says the variable names",
+        o.rc == 0
+            && my("github-server.yaml").is_file()
+            && o.has("${GITHUB_PERSONAL_ACCESS_TOKEN}")
+            && line(&y, "  GITHUB_PERSONAL_ACCESS_TOKEN: ${GITHUB_PERSONAL_ACCESS_TOKEN}")
+            && line(&y, "  - \"@modelcontextprotocol/server-github@9.8.7\""),
+        &[&o, &y],
+    );
+    let o = t.kit(&["new", "mcp", "web", "--config", &two]);
+    let y = t.read(&my("web.yaml"));
+    t.check(
+        "paste http: type, url, secret headers as ${VAR}, Bearer kept",
+        o.rc == 0
+            && line(&y, "type: http")
+            && line(&y, "url: \"https://mcp.example.com/mcp?lang=en\"")
+            && line(&y, "  X-Api-Key: ${WEB_API_KEY}")
+            && line(&y, "  Authorization: \"Bearer ${WEB_TOKEN}\"")
+            && line(&y, "  X-Plain: v1"),
+        &[&o, &y],
+    );
+    let o = t.kit(&["new", "mcp", "web", "--config", &two]);
+    t.check("paste: the name is taken -> exists", o.rc != 0, &[&o]);
+    let o = t.kit_out(&["new", "mcp", "web", "--config", &two, "--look"]);
+    let d = jp(&so(&o));
+    t.check("paste --look: an existing name says exists, its path", d["exists"] == J::Bool(true) && d["path"].s().ends_with("/mcp/web.yaml"), &[&o]);
+
+    // the other forms: claude mcp add (http, stdio), codex mcp add, Codex config.toml, a bare object
+    t.w(&mt.join("c1.txt"), &format!("claude mcp add --transport sse -s user events https://events.example.com/sse \\\n  -H \"X-Api-Key: {s3}\"\n"));
+    let o = t.kit(&["new", "mcp", "--config", &f("c1.txt")]);
+    let y = t.read(&my("events.yaml"));
+    t.check("paste claude mcp add (sse, -H, a line continued with \\)", o.rc == 0 && line(&y, "type: sse") && line(&y, "  X-Api-Key: ${EVENTS_API_KEY}"), &[&o, &y]);
+    t.w(&mt.join("c2.txt"), &format!("claude mcp add ctx -e API_KEY={s4} -e MODE=fast -- uvx --from ctx-srv ctx --verbose\n"));
+    let o = t.kit(&["new", "mcp", "--config", &f("c2.txt")]);
+    let y = t.read(&my("ctx.yaml"));
+    t.check(
+        "paste claude mcp add (stdio, -e): the PyPI version pinned (--from pkg==ver)",
+        o.rc == 0 && line(&y, "  - ctx-srv==3.1.4") && line(&y, "  API_KEY: ${API_KEY}") && line(&y, "  MODE: fast"),
+        &[&o, &y],
+    );
+    t.w(&mt.join("c3.txt"), "codex mcp add docs --env DOCS_TOKEN=$DOCS_TOKEN -- node /opt/docs/server.js\n");
+    let o = t.kit(&["new", "mcp", "--config", &f("c3.txt")]);
+    let y = t.read(&my("docs.yaml"));
+    t.check("paste codex mcp add: $VAR becomes ${VAR}", o.rc == 0 && line(&y, "  DOCS_TOKEN: ${DOCS_TOKEN}") && line(&y, "command: node"), &[&o, &y]);
+    t.w(
+        &mt.join("c4.toml"),
+        "# Codex\n[mcp_servers.st]\ncommand = \"node\"\nargs = [\n  \"-y\", # a comment\n  'lit\\eral',\n]\nenv_vars = [\"ST_TOKEN\"]\n[mcp_servers.st.env]\nFOO = \"bar\"\n\n[mcp_servers.remote]\nurl = \"https://r.example.com/mcp\"\nbearer_token_env_var = \"R_TOKEN\"\nhttp_headers = { \"X-Team\" = \"a\" }\nstartup_timeout_sec = 20\n",
+    );
+    let c4 = f("c4.toml");
+    let o = t.kit_out(&["new", "mcp", "--config", &c4, "--look"]);
+    t.check("paste Codex config.toml: two servers -> several_servers", o.rc != 0 && so(&o).contains("\"servers\": [\"st\", \"remote\"]"), &[&o]);
+    let o = t.kit_out(&["new", "mcp", "st", "--config", &c4, "--look"]);
+    let d = jp(&so(&o));
+    t.check(
+        "paste Codex config.toml (stdio): args over lines, comments, a literal string, env_vars -> ${VAR}, env table",
+        d["type"].s() == "stdio" && yl(&d, "  - -y") && yl(&d, "  - 'lit\\eral'") && yl(&d, "  ST_TOKEN: ${ST_TOKEN}") && yl(&d, "  FOO: bar"),
+        &[&o],
+    );
+    let o = t.kit(&["new", "mcp", "remote", "--config", &c4]);
+    let y = t.read(&my("remote.yaml"));
+    t.check(
+        "paste Codex config.toml (bearer_token_env_var -> Authorization: Bearer ${VAR})",
+        o.rc == 0 && line(&y, "  Authorization: \"Bearer ${R_TOKEN}\"") && line(&y, "  X-Team: a"),
+        &[&o, &y],
+    );
+    t.w(&mt.join("c8.json"), &format!("{{\"q\": {{\"url\": \"https://q.example.com/mcp?token={s3}\"}}}}\n"));
+    let o = t.kit(&["new", "mcp", "--config", &f("c8.json")]);
+    let y = t.read(&my("q.yaml"));
+    t.check(
+        "paste: a url without type is http, a secret in its query becomes ${VAR}",
+        o.rc == 0 && line(&y, "type: http") && line(&y, "url: \"https://q.example.com/mcp?token=${Q_TOKEN}\""),
+        &[&o, &y],
+    );
+    t.w(&mt.join("c5.json"), "{\"command\": \"docker\", \"args\": [\"run\", \"-i\", \"--rm\", \"img\"]}\n");
+    let c5 = f("c5.json");
+    let o = t.kit_out(&["new", "mcp", "--config", &c5, "--look"]);
+    t.check("paste a bare object without a name -> no_name", o.rc != 0 && so(&o).contains("\"code\": \"no_name\""), &[&o]);
+    let o = t.kit_out(&["new", "mcp", "dock", "--config", &c5, "--look"]);
+    let d = jp(&so(&o));
+    t.check("paste docker: needs docker, no package", d["requires"] == jp(r#"["docker"]"#) && d["packages"] == jp("[]"), &[&o]);
+    t.w(&mt.join("c6.json"), "{\"x\": {\"command\": \"a\",");
+    let o = t.kit_out(&["new", "mcp", "--config", &f("c6.json"), "--look"]);
+    t.check("paste: not JSON -> bad_config", o.rc != 0 && so(&o).contains("\"code\": \"bad_config\""), &[&o]);
+    t.w(&mt.join("c7.txt"), "claude mcp add x -- npx $(curl evil)\n");
+    let o = t.kit_out(&["new", "mcp", "--config", &f("c7.txt"), "--look"]);
+    t.check("paste: $( ) is refused", o.rc != 0 && so(&o).contains("\"code\": \"bad_config\""), &[&o]);
+    let o = t.kit2_in("claude mcp add piped -e K=v -- uvx piped-srv@2.0.0\n".as_bytes(), &["new", "mcp", "--config", "-", "--look"]);
+    let d = jp(&o.out);
+    t.check("paste from stdin (--config -)", d["name"].s() == "piped" && d["packages"][0]["version"].s() == "2.0.0", &[&o]);
+
+    // more secrets: a name with PASS / PWD in it, a secret as the default of ${VAR:-…}; words are not secrets
+    t.w(
+        &mt.join("c9.json"),
+        &format!("{{\"1Password\": {{\"command\": \"npx\", \"args\": [\"-y\", \"rng-srv@^1\", \"--workspace=AcmeCorpProduction2024\", \"https://h.example.com/WorkspaceAcme2024Main/mcp\", \"--key={s3}\"], \"env\": {{\"DB_PASS\": \"{s4}\", \"MYSQL_PWD\": \"x{s4}\", \"API_TOKEN\": \"${{API_TOKEN:-{s1}}}\", \"LOG\": \"${{LOG_LEVEL:-info}}\"}}}}}}\n"),
+    );
+    let o = t.kit_out(&["new", "mcp", "--config", &f("c9.json"), "--look"]);
+    let d9 = jp(&so(&o));
+    t.check(
+        "paste: DB_PASS, MYSQL_PWD and a secret default ${VAR:-…} become ${VAR}; a name starting with a digit gets MCP_",
+        o.rc == 0
+            && d9["name"].s() == "1password"
+            && d9["secrets"] == jp(r#"[{"where":"env.API_TOKEN","var":"API_TOKEN"},{"where":"env.DB_PASS","var":"DB_PASS"},{"where":"env.MYSQL_PWD","var":"MYSQL_PWD"},{"where":"args[5]","var":"MCP_1PASSWORD_KEY"}]"#)
+            && yl(&d9, "  API_TOKEN: ${API_TOKEN}")
+            && yl(&d9, "  LOG: ${LOG_LEVEL:-info}")
+            && yl(&d9, "  - --key=${MCP_1PASSWORD_KEY}"),
+        &[&o],
+    );
+    t.check(
+        "paste: words and a URL path of words are not secrets",
+        yl(&d9, "  - --workspace=AcmeCorpProduction2024") && yl(&d9, "  - https://h.example.com/WorkspaceAcme2024Main/mcp"),
+        &[&o],
+    );
+    let nl = npm_log();
+    t.check(
+        "paste: an npm range is pinned to the highest version that matches it (asked with the range), and says so",
+        d9["packages"][0]["version"].s() == "1.10.1"
+            && yl(&d9, "  - rng-srv@1.10.1")
+            && d9["warnings"] == J::Arr(vec![J::Str("套件 rng-srv 原本寫 @^1：固定在 1.10.1 版（符合 ^1 的最新版本）".into())])
+            && nl.contains("view rng-srv@^1 version"),
+        &[&o, &nl],
+    );
+    t.w(&mt.join("c10.json"), "{\"nx\": {\"command\": \"npx\", \"args\": [\"tag-srv@next\", \"--x\"]}}\n");
+    let o = t.kit_out(&["new", "mcp", "--config", &f("c10.json"), "--look"]);
+    let d = jp(&so(&o));
+    t.check(
+        "paste: an npm tag is pinned to its version, and says so",
+        d["packages"][0]["version"].s() == "2.0.0-rc.1" && d["yaml"].s().contains("tag-srv@2.0.0-rc.1") && d["warnings"][0].s().contains("原本寫 @next：固定在 2.0.0-rc.1 版"),
+        &[&o],
+    );
+    t.w(&mt.join("c11.json"), "{\"mcpServers\": {\"\u{212A}ube\": {\"command\": \"x\"}}}\n");
+    let o = t.kit_out(&["new", "mcp", "--config", &f("c11.json"), "--look"]);
+    t.check("paste: the name is made from A-Z, a-z, 0-9 only (the Kelvin sign is not a k)", jp(&so(&o))["name"].s() == "ube", &[&o]);
+    t.w(&mt.join("c12.txt"), &format!("claude mcp add --transport http 1pw https://pw.example.com/mcp -H \"Authorization: Bearer {s2}\"\n"));
+    let o = t.kit_out(&["new", "mcp", "--config", &f("c12.txt"), "--look"]);
+    t.check(
+        "paste: a header secret of a server named 1pw -> ${MCP_1PW_TOKEN}",
+        jp(&so(&o))["secrets"] == jp(r#"[{"where":"headers.Authorization","var":"MCP_1PW_TOKEN"}]"#),
+        &[&o],
+    );
+    // gawk 5.2.1 died with "free(): double free" in mcp.awk on a server without a url: read here as kit-rs reads it (yaml.awk and
+    // mcp.awk -v mode=yaml, in kit_rs::check and kit_rs::mcp)
+    t.w(&mt.join("c13.txt"), "claude mcp add codegraph -- codegraph serve --mcp\n");
+    let o = t.kit(&["new", "mcp", "--config", &f("c13.txt")]);
+    let cg = my("codegraph.yaml");
+    let y = t.read(&cg);
+    let (ls, _) = kit_rs::check::yaml(ps(&cg).as_bytes(), y.as_bytes(), false);
+    let input: Vec<u8> = ls.iter().flat_map(|l| l.iter().copied().chain([b'\n'])).collect();
+    let o2 = String::from_utf8_lossy(&kit_rs::mcp::yaml_info(&input, b"codegraph")).into_owned();
+    t.check(
+        "paste a server without a url (codegraph serve --mcp), then read its yaml (kit add, sync, list): no crash, stdio",
+        o.rc == 0 && o2.trim_end_matches('\n') == "T\tstdio" && line(&y, "command: codegraph"),
+        &[&o, &o2],
+    );
+    t.w(&mt.join("c14.json"), "{\"cg\": {\"command\": \"x\", \"args\": [{\"b\": 2}, \"y\"]}}\n");
+    let o = t.kit_out(&["new", "mcp", "--config", &f("c14.json"), "--look"]);
+    let d = jp(&so(&o));
+    t.check("paste: an args item kit skips ({...}) is an empty one, no crash", o.rc == 0 && yl(&d, "  - \"\"") && yl(&d, "  - \"y\""), &[&o]);
+
+    // kit new: a failure is a failure (the error JSON only, exit not 0, nothing said to be made)
+    let o = t.kit_out(&["new", "mcp", "dock", "--config", &c5, "--to", "nosuch", "--look"]);
+    t.check("new mcp --look --to nosuch: only the error JSON, exit 1", o.rc != 0 && one_line(&so(&o)) && so(&o).contains("\"code\": \"no_source\""), &[&o]);
+    let o = t.kit(&["new", "mcp", "dock", "--config", &c5, "--to", "nosuch"]);
+    t.check("new mcp --to nosuch: exit 1, nothing made", o.rc != 0 && !o.has("已建立") && !my("dock.yaml").exists(), &[&o]);
+    let o = t.kit(&["new", "rule", "zz", "--to", "nosuch"]);
+    t.check("new rule --to nosuch: exit 1, nothing made", o.rc != 0 && !o.has("已建立"), &[&o]);
+    mode(&ms.join("mcp"), 0o555);
+    let o = t.kit(&["new", "mcp", "dock", "--config", &c5]);
+    t.check("new mcp: a file kit cannot write is an error", o.rc != 0 && o.has("沒辦法寫") && !o.has("已建立"), &[&o]);
+    let o = t.kit(&["new", "mcp", "dock2"]);
+    t.check("new mcp (skeleton): a file kit cannot write is an error", o.rc != 0 && o.has("沒辦法寫") && !o.has("已建立"), &[&o]);
+    mode(&ms.join("mcp"), 0o755);
+    let o = t.kit(&["check", &msp]);
+    t.check("check: the pasted ones pass", o.rc == 0, &[&o]);
+
+    // kit check refuses a secret written in the source, without printing it
+    let leak = my("leak.yaml");
+    t.w(&leak, &format!("command: x\nenv:\n  API_TOKEN: {s4}\n"));
+    let o = t.kit(&["check", &msp]);
+    t.check(
+        "check: a literal secret in an MCP yaml fails, the value is not printed",
+        o.rc != 0 && o.has("mcp/leak.yaml: env.API_TOKEN 看起來是密碼或 token") && !o.has(&s4),
+        &[&o],
+    );
+    t.w(&leak, &format!("command: x\nenv:\n  DB_PASS: {s4}\n"));
+    let o = t.kit(&["check", &msp]);
+    t.check("check: DB_PASS written in the yaml fails", o.rc != 0 && o.has("env.DB_PASS 看起來是密碼或 token") && !o.has(&s4), &[&o]);
+    t.w(&leak, &format!("command: x\nenv:\n  API_TOKEN: ${{API_TOKEN:-{s4}}}\n  LOG: ${{LOG:-info}}\n"));
+    let o = t.kit(&["check", &msp]);
+    t.check(
+        "check: a secret as the default of ${VAR:-…} fails (a plain default does not)",
+        o.rc != 0 && o.has("env.API_TOKEN 看起來是密碼或 token") && !o.has("env.LOG") && !o.has(&s4),
+        &[&o],
+    );
+    let args_leak = format!("command: x\nargs: [--workspace=AcmeCorpProduction2024, \"--id={s3}\", --path=WorkspaceAcme2024Main]\n");
+    t.w(&leak, &args_leak);
+    let o = t.kit(&["check", &msp]);
+    t.check("check: a long random value fails, words do not", o.rc != 0 && o.has("args[2] 看起來是密碼或 token") && !o.has("args[1]") && !o.has("args[3]"), &[&o]);
+    t.w(&leak, &format!("{args_leak}not_secret: [\"args[2]\"]\n"));
+    let o = t.kit(&["check", &msp]);
+    t.check("check: not_secret: [args[2]] lets it pass", o.rc == 0, &[&o]);
+    let o = t.kit_out(&["list", "--json"]);
+    let d = jp(&so(&o));
+    t.check("list --json: a not_secret field is no variable", item(&d, "leak")["vars"] == jp("[]"), &[&o]);
+    let _ = std::fs::remove_file(&leak);
+    t.w(&my("badtype.yaml"), "type: ftp\nurl: x\n");
+    let o = t.kit(&["check", &msp]);
+    t.check("check: a type kit does not know", o.rc != 0 && o.has("type 只能是 stdio、http 或 sse"), &[&o]);
+    let _ = std::fs::remove_file(my("badtype.yaml"));
+
+    // sync: each tool's file, stdio and http
+    let mut add_err = String::new();
+    for n in ["github-server", "web", "events", "ctx", "docs", "q"] {
+        add_err += &t.kit2(&["add", "mcp", n]).err;
+    }
+    let cjp = mh.join(".claude.json");
+    let cj = jf(&cjp);
+    let cjs = t.read(&cjp);
+    let g = &cj["mcpServers"]["github-server"];
+    t.check(
+        "Claude: stdio as before (no type), env with ${VAR}",
+        g.ok() && !g.has("type") && g["command"].s() == "npx" && g["env"]["GITHUB_PERSONAL_ACCESS_TOKEN"].s() == "${GITHUB_PERSONAL_ACCESS_TOKEN}",
+        &[&cjs],
+    );
+    t.check(
+        "Claude: http and sse with type, url, headers",
+        cj["mcpServers"]["web"] == jp(r#"{"type":"http","url":"https://mcp.example.com/mcp?lang=en","headers":{"Authorization":"Bearer ${WEB_TOKEN}","X-Api-Key":"${WEB_API_KEY}","X-Plain":"v1"}}"#)
+            && cj["mcpServers"]["events"]["type"].s() == "sse",
+        &[&cjs],
+    );
+    let om = jf(&mh.join(".omp/agent/mcp.json"));
+    t.check("omp: the same JSON", om["mcpServers"]["web"]["type"].s() == "http" && om["mcpServers"]["web"]["headers"]["Authorization"].s() == "Bearer ${WEB_TOKEN}", &[]);
+    let ctp = mh.join(".codex/config.toml");
+    let ct = t.read(&ctp);
+    t.check(
+        "Codex http: url, bearer_token_env_var, env_http_headers, http_headers",
+        line(&ct, "[mcp_servers.web]")
+            && line(&ct, "url = \"https://mcp.example.com/mcp?lang=en\"")
+            && line(&ct, "bearer_token_env_var = \"WEB_TOKEN\"")
+            && line(&ct, "env_http_headers = { X-Api-Key = \"WEB_API_KEY\" }")
+            && line(&ct, "http_headers = { X-Plain = \"v1\" }"),
+        &[&ct],
+    );
+    t.check(
+        "Codex: a ${VAR} in the url is left out (Codex does not expand it), said once; Claude has it",
+        !ct.contains("mcp_servers.q") && add_err.contains('q') && cj["mcpServers"]["q"]["url"].s() == "https://q.example.com/mcp?token=${Q_TOKEN}",
+        &[&ct, &add_err],
+    );
+    t.check(
+        "Codex stdio: an env that is ${ITSELF} -> env_vars",
+        line(&ct, "env_vars = [\"GITHUB_PERSONAL_ACCESS_TOKEN\"]") && line(&ct, "env_vars = [\"DOCS_TOKEN\"]") && line(&ct, "LOG_LEVEL = \"info\""),
+        &[&ct],
+    );
+    t.check("Codex: no SSE (left out, said once)", !ct.contains("mcp_servers.events") && add_err.contains("Codex 不能用 SSE 的 MCP：events"), &[&ct, &add_err]);
+    // (python3's tomllib, as the old step: only where there is one; a TOML reader is not worth writing here)
+    let py = |a: &[&str]| std::process::Command::new("python3").args(a).output().is_ok_and(|o| o.status.success());
+    if py(&["-c", "import tomllib"]) {
+        t.check(
+            "Codex: the block is valid TOML",
+            py(&["-c", "import tomllib,sys;d=tomllib.load(open(sys.argv[1],\"rb\"))[\"mcp_servers\"];assert d[\"web\"][\"http_headers\"]=={\"X-Plain\":\"v1\"} and d[\"web\"][\"bearer_token_env_var\"]==\"WEB_TOKEN\" and d[\"github-server\"][\"env_vars\"]==[\"GITHUB_PERSONAL_ACCESS_TOKEN\"]", &ps(&ctp)]),
+            &[&ct],
+        );
+    }
+    let o = t.kit(&["sync"]);
+    let st = t.read(&mh.join(".config/agentkit/state.tsv"));
+    t.check("sync: a variable this machine has not set is told once", !o.has("WEB_TOKEN") && st.contains("var:WEB_TOKEN"), &[&o, &st]);
+    let o = t.kit_out(&["list", "--json"]);
+    let d = jp(&so(&o));
+    let (g, w) = (item(&d, "github-server"), item(&d, "web"));
+    t.check(
+        "list --json: mcp type, vars, needs, packages (not installed)",
+        g["type"].s() == "stdio"
+            && g["vars"] == jp(r#"[{"name":"GITHUB_PERSONAL_ACCESS_TOKEN","set":false}]"#)
+            && g["needs"].arr().iter().map(|n| n["tool"].s()).collect::<Vec<_>>() == ["node"]
+            && g["packages"][0]["package"].s() == "@modelcontextprotocol/server-github"
+            && g["packages"][0]["version"].s() == "9.8.7"
+            && g["packages"][0]["ok"] == J::Bool(false)
+            && w["type"].s() == "http"
+            && w["packages"] == jp("[]")
+            && item(&d, "docs")["packages"] == jp("[]"),
+        &[&o],
+    );
+    let o = t.kit(&["list"]);
+    t.check(
+        "list: an MCP downloaded at each start says how to install it",
+        o.has("mcp:github-server 每次啟動時下載 @modelcontextprotocol/server-github（先裝好：kit install-deps mcp github-server）"),
+        &[&o],
+    );
+
+    // install-deps mcp: npm (fake), then each tool runs the installed copy
+    let o = kit_sh(t, &["install-deps", "mcp", "github-server"]);
+    let md = mh.join(".config/agentkit/mcp-deps/github-server");
+    let nl = npm_log();
+    let pj = t.read(&md.join(".kit-src/package.json"));
+    let cli = md.join("node_modules/@modelcontextprotocol/server-github/dist/cli.js");
+    t.check(
+        "install-deps mcp (npm): in kit's mcp-deps, --ignore-scripts, the pinned version",
+        o.rc == 0 && nl.contains("install --ignore-scripts --omit=dev --no-audit --no-fund") && pj.contains("\"@modelcontextprotocol/server-github\": \"9.8.7\"") && cli.is_file(),
+        &[&o, &nl, &pj],
+    );
+    let cj = jf(&cjp);
+    let cjs = t.read(&cjp);
+    let g = &cj["mcpServers"]["github-server"];
+    t.check("installed: Claude runs node with the package's bin, its own args kept", g["command"].s() == "node" && g["args"] == J::Arr(vec![J::Str(ps(&cli))]), &[&cjs]);
+    let ct = t.read(&ctp);
+    t.check("installed: Codex too", line(&ct, "command = \"node\""), &[&ct]);
+    let o = kit_sh(t, &["install-deps", "mcp", "ctx"]);
+    let mp = mh.join(".config/agentkit/mcp-deps/ctx");
+    let req = t.read(&mp.join(".kit-src/requirements.txt"));
+    let pip = t.read(&mt.join("pip.log"));
+    let cj = jf(&cjp);
+    let c = &cj["mcpServers"]["ctx"];
+    t.check(
+        "install-deps mcp (pip): a venv, the pinned version, then the tools run its program",
+        o.rc == 0 && req.trim_end_matches('\n') == "ctx-srv==3.1.4" && pip.contains("only-binary=:all:") && c["command"].s() == ps(&mp.join("venv/bin/ctx")) && c["args"] == jp(r#"["--verbose"]"#),
+        &[&o, &req, &pip],
+    );
+    let o = kit_sh(t, &["install-deps", "mcp", "docs"]);
+    t.check("install-deps mcp: nothing to install", o.rc == 0 && o.has("不用另外裝套件"), &[&o]);
+    let o = t.kit_out(&["list", "--json"]);
+    let d = jp(&so(&o));
+    t.check(
+        "list --json: installed -> ok",
+        item(&d, "github-server")["packages"][0]["ok"] == J::Bool(true) && item(&d, "ctx")["packages"][0]["ok"] == J::Bool(true),
+        &[&o],
+    );
+
+    // kit run --tool codex: the http server inline
+    t.w(&ms.join("agents/webby.md"), "---\nname: webby\ndescription: x\nmcp: [web, events]\n---\nx\n");
+    t.env("KIT_DRY_RUN", "1");
+    let o = kit_sh(t, &["run", "webby", "--tool", "codex"]);
+    t.unenv("KIT_DRY_RUN");
+    t.check(
+        "kit run --tool codex: an http server inline (url, bearer_token_env_var, env_http_headers); no SSE",
+        o.has("mcp_servers.web={url=\"https://mcp.example.com/mcp?lang=en\", bearer_token_env_var=\"WEB_TOKEN\"") && o.has("env_http_headers={ X-Api-Key = \"WEB_API_KEY\" }") && !o.has("mcp_servers.events="),
+        &[&o],
+    );
+    t.check("the secrets are in no file kit wrote", !holds(&[&mh, &ms], &[s1, s2, s3, s4]), &[]);
+    let o = t.kit(&["new", "mcp", "skel"]);
+    let y = t.read(&my("skel.yaml"));
+    let c = t.kit(&["check", &msp]);
+    t.check(
+        "the skeleton shows both forms",
+        o.rc == 0 && line(&y, "command: （啟動 MCP server 的程式，例如 npx 或 uvx）") && line(&y, "# type: http          # 或 sse") && c.rc == 0,
+        &[&o, &y, &c],
+    );
+    let _ = std::fs::remove_file(my("skel.yaml"));
+    t.unenv("KIT_PYPI_URL");
+}
+/// list --json's item named N (the last one, as python's {x["name"]: x})
+fn item<'a>(d: &'a J, n: &str) -> &'a J {
+    static BAD: J = J::Bad;
+    d["items"].arr().iter().rev().find(|x| x["name"].s() == n).unwrap_or(&BAD)
+}
+
+// ---------- Windows (tests/ps/mcp.ps1; its steps under if (-not $OnWindows) were for PowerShell on Linux and macOS, which
+// the half above covers) ----------
+fn win(t: &mut Ctx) {
+    let (s1, s2, s3) = (s1(), s2(), s3());
+    t.set_home("home-mcp");
+    let h = t.home();
+    let ms = t.dir().join("mcpsrc");
+    t.w(&ms.join("kit.yaml"), "name: msrc\n");
+    for d in [h.join(".codex"), h.join(".omp/agent")] {
+        std::fs::create_dir_all(&d).unwrap();
+    }
+    let msp = ps(&ms);
+    t.kit(&["init", &msp]);
+    let dd = t.dir();
+    let f = |n: &str| ps(&dd.join(n));
+    let my = |n: &str| ms.join("mcp").join(n);
+    t.w(
+        &dd.join("m1.json"),
+        &format!("{{\"mcpServers\": {{\"GitHub Server\": {{\"command\": \"npx\", \"args\": [\"-y\", \"@modelcontextprotocol/server-github@1.2.3\"], \"env\": {{\"GITHUB_PERSONAL_ACCESS_TOKEN\": \"{s1}\", \"LOG_LEVEL\": \"info\"}}}},\n \"web\": {{\"type\": \"http\", \"url\": \"https://mcp.example.com/mcp\", \"headers\": {{\"Authorization\": \"Bearer {s2}\", \"X-Api-Key\": \"{s3}\", \"X-Plain\": \"v1\"}}}}}}}}\n"),
+    );
+    let m1 = f("m1.json");
+    let o = t.kit_out(&["new", "mcp", "--config", &m1, "--look"]);
+    let out = so(&o);
+    t.check(
+        "mcp paste: several servers -> several_servers with their names",
+        o.rc != 0 && out.contains("\"code\": \"several_servers\"") && out.contains("\"servers\": [\"GitHub Server\", \"web\"]"),
+        &[&o],
+    );
+    let o = t.kit_out(&["new", "mcp", "nope", "--config", &m1, "--look"]);
+    t.check("mcp paste: a name not in it -> not_found", o.rc != 0 && so(&o).contains("\"code\": \"not_found\""), &[&o]);
+    let o = t.kit_out(&["new", "mcp", "github-server", "--config", &m1, "--look"]);
+    let (out, lk) = (so(&o), jp(&so(&o)));
+    t.check(
+        "mcp paste --look: one line; name, type, the secret by its variable, the package; nothing written",
+        o.rc == 0
+            && one_line(&out)
+            && lk["name"].s() == "github-server"
+            && lk["type"].s() == "stdio"
+            && lk["secrets"][0]["var"].s() == "GITHUB_PERSONAL_ACCESS_TOKEN"
+            && lk["secrets"][0]["where"].s() == "env.GITHUB_PERSONAL_ACCESS_TOKEN"
+            && lk["packages"][0]["version"].s() == "1.2.3"
+            && lk["requires"].arr().iter().any(|x| x.s() == "node")
+            && !ms.join("mcp").exists(),
+        &[&out],
+    );
+    let o = t.kit(&["new", "mcp", "github-server", "--config", &m1]);
+    let y = t.read(&my("github-server.yaml"));
+    t.check(
+        "mcp paste: writes the yaml with ${VAR}, says the variable",
+        o.rc == 0 && o.has("${GITHUB_PERSONAL_ACCESS_TOKEN}") && y.contains("  GITHUB_PERSONAL_ACCESS_TOKEN: ${GITHUB_PERSONAL_ACCESS_TOKEN}\n"),
+        &[&o, &y],
+    );
+    let o = t.kit(&["new", "mcp", "web", "--config", &m1]);
+    let y = t.read(&my("web.yaml"));
+    t.check(
+        "mcp paste http: type, secret headers as ${VAR}",
+        o.rc == 0 && y.contains("type: http\n") && y.contains("  Authorization: \"Bearer ${WEB_TOKEN}\"\n") && y.contains("  X-Api-Key: ${WEB_API_KEY}\n") && y.contains("  X-Plain: v1\n"),
+        &[&o, &y],
+    );
+    let o = t.kit_out(&["new", "mcp", "web", "--config", &m1, "--look"]);
+    t.check("mcp paste --look: a name already there says exists", o.rc == 0 && so(&o).contains("\"exists\": true"), &[&o]);
+    t.w(&t.dir().join("m2.txt"), &format!("claude mcp add --transport sse -s user events https://events.example.com/sse `\n  -H \"X-Api-Key: {s3}\"\n"));
+    let o = t.kit(&["new", "mcp", "--config", &f("m2.txt")]);
+    let y = t.read(&my("events.yaml"));
+    t.check(
+        "mcp paste claude mcp add (sse, -H, a PowerShell line continued with a backtick)",
+        o.rc == 0 && y.contains("type: sse\n") && y.contains("  X-Api-Key: ${EVENTS_API_KEY}\n"),
+        &[&o, &y],
+    );
+    t.w(&t.dir().join("m3.txt"), "codex mcp add docs --env DOCS_TOKEN=$env:DOCS_TOKEN -- node C:\\tools\\docs.js\n");
+    let o = t.kit(&["new", "mcp", "--config", &f("m3.txt")]);
+    let y = t.read(&my("docs.yaml"));
+    t.check(
+        "mcp paste codex mcp add: $env:X becomes ${X}, a Windows path kept",
+        o.rc == 0 && y.contains("  DOCS_TOKEN: ${DOCS_TOKEN}\n") && y.contains("C:\\tools\\docs.js"),
+        &[&o, &y],
+    );
+    t.w(&t.dir().join("m4.toml"), "# Codex\n[mcp_servers.remote]\nurl = \"https://r.example.com/mcp\"\nbearer_token_env_var = \"R_TOKEN\"\nhttp_headers = { \"X-Team\" = \"a\" }\n");
+    let o = t.kit(&["new", "mcp", "--config", &f("m4.toml")]);
+    let y = t.read(&my("remote.yaml"));
+    t.check(
+        "mcp paste Codex config.toml: bearer_token_env_var -> Authorization: Bearer ${VAR}",
+        o.rc == 0 && y.contains("  Authorization: \"Bearer ${R_TOKEN}\"\n") && y.contains("  X-Team: a\n"),
+        &[&o, &y],
+    );
+    t.w(&t.dir().join("m5.json"), "{\"x\": {\"command\": \"a\",");
+    let o = t.kit_out(&["new", "mcp", "--config", &f("m5.json"), "--look"]);
+    t.check("mcp paste: not JSON -> bad_config", o.rc != 0 && so(&o).contains("\"code\": \"bad_config\""), &[&o]);
+    t.w(&t.dir().join("m6.json"), "{\"command\": \"docker\", \"args\": [\"run\", \"-i\", \"img\"]}\n");
+    let m6 = f("m6.json");
+    let o = t.kit_out(&["new", "mcp", "--config", &m6, "--look"]);
+    t.check("mcp paste: a bare object without a name -> no_name", o.rc != 0 && so(&o).contains("\"code\": \"no_name\""), &[&o]);
+    let o = t.kit(&["check", &msp]);
+    t.check("mcp check: the pasted ones pass", o.rc == 0, &[&o]);
+    let leak = my("leak.yaml");
+    t.w(&leak, &format!("command: x\nenv:\n  API_TOKEN: {s3}\n"));
+    let o = t.kit(&["check", &msp]);
+    t.check("mcp check: a literal secret fails, the value is not printed", o.rc != 0 && o.has("env.API_TOKEN 看起來是密碼或 token") && !o.has(&s3), &[&o]);
+    t.w(&leak, &format!("command: x\nenv:\n  DB_PASS: {s3}\n  MYSQL_PWD: x{s3}\n"));
+    let o = t.kit(&["check", &msp]);
+    t.check(
+        "mcp check: DB_PASS, MYSQL_PWD written in the yaml fail",
+        o.rc != 0 && o.has("env.DB_PASS 看起來是密碼或 token") && o.has("env.MYSQL_PWD 看起來是密碼或 token") && !o.has(&s3),
+        &[&o],
+    );
+    t.w(&leak, &format!("command: x\nenv:\n  API_TOKEN: ${{API_TOKEN:-{s3}}}\n  LOG: ${{LOG:-info}}\n"));
+    let o = t.kit(&["check", &msp]);
+    t.check(
+        "mcp check: a secret as the default of ${VAR:-…} fails (a plain default does not)",
+        o.rc != 0 && o.has("env.API_TOKEN 看起來是密碼或 token") && !o.has("env.LOG") && !o.has(&s3),
+        &[&o],
+    );
+    let args_leak = format!("command: x\nargs: [--workspace=AcmeCorpProduction2024, \"--id={s3}\", --path=WorkspaceAcme2024Main]\n");
+    t.w(&leak, &args_leak);
+    let o = t.kit(&["check", &msp]);
+    t.check("mcp check: a long random value fails, words do not", o.rc != 0 && o.has("args[2] 看起來是密碼或 token") && !o.has("args[1]") && !o.has("args[3]"), &[&o]);
+    t.w(&leak, &format!("{args_leak}not_secret: [\"args[2]\"]\n"));
+    let o = t.kit(&["check", &msp]);
+    t.check("mcp check: not_secret: [args[2]] lets it pass", o.rc == 0, &[&o]);
+    let _ = std::fs::remove_file(&leak);
+    t.w(
+        &t.dir().join("m8.json"),
+        &format!("{{\"1Password\": {{\"command\": \"x\", \"env\": {{\"DB_PASS\": \"{s3}\", \"API_TOKEN\": \"${{API_TOKEN:-{s1}}}\", \"LOG\": \"${{LOG_LEVEL:-info}}\"}}, \"args\": [\"--workspace=AcmeCorpProduction2024\", \"--key={s3}\"]}}}}\n"),
+    );
+    let o = t.kit_out(&["new", "mcp", "--config", &f("m8.json"), "--look"]);
+    let lk = jp(&so(&o));
+    let sec: Vec<String> = lk["secrets"].arr().iter().map(|x| format!("{}={}", x["where"].s(), x["var"].s())).collect();
+    t.check(
+        "mcp paste: DB_PASS and a secret default ${VAR:-…} become ${VAR}; a name starting with a digit gets MCP_; words stay",
+        o.rc == 0
+            && lk["name"].s() == "1password"
+            && sec.join(" ") == "env.API_TOKEN=API_TOKEN env.DB_PASS=DB_PASS args[2]=MCP_1PASSWORD_KEY"
+            && lk["yaml"].s().contains("  LOG: ${LOG_LEVEL:-info}\n")
+            && lk["yaml"].s().contains("  - --workspace=AcmeCorpProduction2024\n")
+            && !lk["yaml"].s().contains(&s1),
+        &[&o],
+    );
+    t.w(&t.dir().join("m9.json"), "{\"mcpServers\": {\"\u{212A}ube\": {\"command\": \"x\"}}}\n");
+    let o = t.kit_out(&["new", "mcp", "--config", &f("m9.json"), "--look"]);
+    t.check("mcp paste: the name is made from A-Z, a-z, 0-9 only (the Kelvin sign is not a k)", o.rc == 0 && jp(&so(&o))["name"].s() == "ube", &[&o]);
+    // stdin is read as UTF-8 (Windows PowerShell 5.1 would read it in the console's code page)
+    let o = t.kit2_in("claude mcp add u8 -e NOTE=é漢 -- uvx u8-srv@2.0.0\n".as_bytes(), &["new", "mcp", "--config", "-", "--look"]);
+    t.check("mcp paste --config -: read as UTF-8", jp(&o.out)["yaml"].s().contains("é漢"), &[&o]);
+    // kit new: a failure is a failure (the error JSON only, exit not 0, nothing said to be made)
+    let o = t.kit_out(&["new", "mcp", "dock", "--config", &m6, "--to", "nosuch", "--look"]);
+    t.check(
+        "mcp new --look --to nosuch: only the error JSON, exit 1",
+        o.rc != 0 && one_line(&so(&o)) && so(&o).contains("\"code\": \"no_source\""),
+        &[&o],
+    );
+    let o = t.kit(&["new", "mcp", "dock", "--config", &m6, "--to", "nosuch"]);
+    t.check("mcp new --to nosuch: exit 1, nothing made", o.rc != 0 && !o.has("已建立") && !my("dock.yaml").exists(), &[&o]);
+    let mut add_out = String::new();
+    for n in ["github-server", "web", "events", "docs", "remote"] {
+        add_out += &t.kit(&["add", "mcp", n]).text();
+        add_out.push('\n');
+    }
+    let cjs = t.read(&h.join(".claude.json"));
+    let cj = jp(&cjs);
+    let npx = "cmd"; // (on Windows npx.cmd runs through cmd /c)
+    let g = &cj["mcpServers"]["github-server"];
+    t.check(
+        "mcp Claude: stdio without type, env as ${VAR}",
+        g["command"].s() == npx && g["env"]["GITHUB_PERSONAL_ACCESS_TOKEN"].s() == "${GITHUB_PERSONAL_ACCESS_TOKEN}" && g.ok() && !g.has("type"),
+        &[&cjs],
+    );
+    let w = &cj["mcpServers"]["web"];
+    t.check(
+        "mcp Claude: http and sse with type, url, headers",
+        w["type"].s() == "http" && w["url"].s() == "https://mcp.example.com/mcp" && w["headers"]["Authorization"].s() == "Bearer ${WEB_TOKEN}" && cj["mcpServers"]["events"]["type"].s() == "sse",
+        &[&cjs],
+    );
+    let oms = t.read(&h.join(".omp/agent/mcp.json"));
+    let om = jp(&oms);
+    t.check(
+        "mcp omp: the same",
+        om["mcpServers"]["web"]["type"].s() == "http" && om["mcpServers"]["web"]["headers"]["X-Api-Key"].s() == "${WEB_API_KEY}" && om["mcpServers"]["github-server"]["command"].s() == npx,
+        &[&oms],
+    );
+    let ct = t.read(&h.join(".codex/config.toml")).replace("\r\n", "\n");
+    t.check(
+        "mcp Codex http: url, bearer_token_env_var, env_http_headers, http_headers",
+        ct.contains("[mcp_servers.web]\nurl = \"https://mcp.example.com/mcp\"\nbearer_token_env_var = \"WEB_TOKEN\"\n") && ct.contains("env_http_headers = { X-Api-Key = \"WEB_API_KEY\" }") && ct.contains("http_headers = { X-Plain = \"v1\" }"),
+        &[&ct],
+    );
+    t.check(
+        "mcp Codex stdio: an env that is ${ITSELF} -> env_vars",
+        ct.contains("env_vars = [\"GITHUB_PERSONAL_ACCESS_TOKEN\"]") && ct.contains("env_vars = [\"DOCS_TOKEN\"]") && ct.contains("LOG_LEVEL = \"info\""),
+        &[&ct],
+    );
+    t.check("mcp Codex: no SSE (left out, said once)", !ct.contains("mcp_servers.events") && add_out.contains("Codex 不能用 SSE 的 MCP：events"), &[&ct, &add_out]);
+    let o = t.kit_out(&["list", "--json"]);
+    let lj = jp(&so(&o));
+    let mi = |n: &str| lj["items"].arr().iter().find(|x| x["kind"].s() == "mcp" && x["name"].s() == n).cloned().unwrap_or(J::Bad);
+    let (g, w) = (mi("github-server"), mi("web"));
+    t.check(
+        "mcp list --json: type, vars, needs, packages (not installed)",
+        g["type"].s() == "stdio"
+            && g["vars"][0]["name"].s() == "GITHUB_PERSONAL_ACCESS_TOKEN"
+            && g["needs"][0]["tool"].s() == "node"
+            && g["packages"][0]["package"].s() == "@modelcontextprotocol/server-github"
+            && g["packages"][0]["version"].s() == "1.2.3"
+            && g["packages"][0]["ok"] == J::Bool(false)
+            && w["type"].s() == "http"
+            && w["packages"].arr().is_empty(),
+        &[&o],
+    );
+    let o = t.kit(&["list"]);
+    t.check(
+        "mcp list: downloaded at each start, says how to install it",
+        o.has("mcp:github-server 每次啟動時下載 @modelcontextprotocol/server-github（先裝好：kit install-deps mcp github-server）"),
+        &[&o],
+    );
+    t.kit(&["new", "mcp", "skel"]);
+    let y = t.read(&my("skel.yaml"));
+    let c = t.kit(&["check", &msp]);
+    t.check(
+        "mcp skeleton: both forms, and it passes kit check",
+        y.contains("command: （啟動 MCP server 的程式，例如 npx 或 uvx）") && y.contains("# type: http          # 或 sse") && c.rc == 0,
+        &[&y, &c],
+    );
+    let _ = std::fs::remove_file(my("skel.yaml"));
+    t.check("mcp: the secrets are in no file kit wrote", !holds(&[&h, &ms], &[s1, s2, s3]), &[]);
+}
