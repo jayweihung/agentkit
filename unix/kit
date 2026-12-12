@@ -8770,6 +8770,9 @@ rs_place() { # rs_place COMMIT [check] : kit self-update's kit-rs (#291). CI kee
     # why not, 1), nothing placed, taken away or said
     local g="$HOME/src/kit-rs.git" p f c w s why="" t="$KIT_LIB/kit-rs.new"
     [ -x "$KIT_LIB/kit-rs" ] && [ "$("$KIT_LIB/kit-rs" --commit 2>/dev/null)" = "$1" ] && return 0   # (placed by an earlier self-update)
+    # a clone of CI's (e.g. root's, of jay's): its kit-rs branch fetched first, else it stays at the version it was cloned at;
+    # with approvals only (what it holds is taken only at the signed record's sha256)
+    [ -z "$M_APPROVALS" ] || ! git --git-dir="$g" remote get-url origin >/dev/null 2>&1 || git --git-dir="$g" fetch -q origin +kit-rs:kit-rs 2>/dev/null || true
     case $(uname -s)-$(uname -m) in Linux-x86_64) p=linux-x86_64;; Darwin-arm64) p=darwin-aarch64;; *) p="";; esac
     f="kit-rs-$p"; c=$(git --git-dir="$g" show kit-rs:COMMIT 2>/dev/null | tr -d '\r')
     if [ -z "$p" ]; then why="這台（$(uname -s) $(uname -m)）沒有 kit-rs"

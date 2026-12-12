@@ -103,7 +103,7 @@ if [ -n "$RP" ]; then
     krs() { # krs [EXTRA] : root's ~/src/kit-rs.git's kit-rs: kc, a kit-rs-<this machine> that says kc (EXTRA: a line more), SHA256SUMS that agrees
         echo "$kc" > "$KB/COMMIT"; printf '#!/bin/sh\necho %s\n%s' "$kc" "${1:-}" > "$KB/kit-rs-$RP"; chmod 755 "$KB/kit-rs-$RP"
         printf '%s  kit-rs-%s\n' "$(s256 "$KB/kit-rs-$RP")" "$RP" > "$KB/SHA256SUMS"
-        ( cd "$KB" && { [ -d .git ] || git init -q; } && git add -A && git -c user.name=t -c user.email=t@t commit -qm kit-rs && git push -q -f "$RH/src/kit-rs.git" HEAD:refs/heads/kit-rs )
+        ( cd "$KB" && { [ -d .git ] || git init -q; } && git add -A && git -c user.name=t -c user.email=t@t commit -qm kit-rs && git push -q -f "${KT:-$RH/src/kit-rs.git}" HEAD:refs/heads/kit-rs )
     }
     git init -q --bare "$RH/src/kit-rs.git"; krs; ks=$(s256 "$KB/kit-rs-$RP")
     git clone -q "file://$SA/agentkit.git" "$RH/src/agentkit"; HOME="$RH" sh "$RH/src/agentkit/unix/install.sh" --quiet >/dev/null 2>&1
@@ -114,6 +114,11 @@ if [ -n "$RP" ]; then
     check "approvals: self-update places kit-rs whose sha256 the signed record names with kit's commit" '[ "$("$KL/kit-rs" --commit)" = "$kc" ] && echo "$out" | grep -qF "kit-rs 放好了（kit-rs-$RP，sha256 對過核准紀錄）" && grep -qxF "kit-rs-$RP $ks" "$SA/appr-work/approved.txt"'
     rm -f "$KL/kit-rs"; krs "# not what was signed"; out=$(rk2 self-update 2>&1)
     check "approvals: a kit-rs changed after signing (its SHA256SUMS changed with it) is refused: the record's sha256 counts" '[ ! -e "$KL/kit-rs" ] && echo "$out" | grep -qF "跟核准紀錄的 ${ks:0:12} 不一樣"'
+    # root's ~/src/kit-rs.git, a clone of CI's (jay's): its kit-rs branch fetched from origin first, so it is not stuck at the
+    # version it was cloned at (12/12: root's kit had no kit-rs, every hook of home/t2 failed)
+    git init -q --bare "$T/ci-kitrs.git"; git -C "$RH/src/kit-rs.git" remote add origin "$T/ci-kitrs.git"; KT="$T/ci-kitrs.git" krs
+    out=$(rk2 self-update 2>&1)
+    check "approvals: ~/src/kit-rs.git a clone behind its origin: its kit-rs fetched first, then placed" '[ "$("$KL/kit-rs" --commit)" = "$kc" ] && echo "$out" | grep -qF "kit-rs 放好了（kit-rs-$RP，sha256 對過核准紀錄）"'
 fi
 
 finish

@@ -98,7 +98,11 @@ impl Up {
         if is_exec(&kr) && run(&kr, &[b"--commit"], false).1 == c1 {
             return Ok(()); // (placed by an earlier self-update)
         }
-        let un = |a: &[u8]| run(b"uname", &[a], true).1;
+        // a clone of CI's (e.g. root's, of jay's): its kit-rs branch fetched first; with approvals only (the signed sha256 decides)
+        if self.approvals && run(b"git", &[&gd, b"remote", b"get-url", b"origin"], false).0 {
+            run(b"git", &[&gd, b"fetch", b"-q", b"origin", b"+kit-rs:kit-rs"], false);
+        }
+        let un =|a: &[u8]| run(b"uname", &[a], true).1;
         let p: &[u8] = match (un(b"-s").as_slice(), un(b"-m").as_slice()) {
             (b"Linux", b"x86_64") => b"linux-x86_64",
             (b"Darwin", b"arm64") => b"darwin-aarch64",
