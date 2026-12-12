@@ -46,5 +46,5 @@ set "KIT_RS_PS1=%~dp0lib\kit.ps1"
 if not "%ERRORLEVEL%"=="3" exit /b %ERRORLEVEL%
 :ps
 endlocal
-powershell -NoProfile -ExecutionPolicy Bypass -File "%~dp0lib\kit.ps1" %*
+"%SystemRoot%\System32\WindowsPowerShell\v1.0\powershell.exe" -NoProfile -ExecutionPolicy Bypass -File "%~dp0lib\kit.ps1" %*
 exit /b %ERRORLEVEL%

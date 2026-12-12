@@ -2492,9 +2492,11 @@ function Hook-Cmd([string]$args1 = 'sync --hook') {
     "$exe -NoProfile -ExecutionPolicy Bypass -File `"$($PSCommandPath.Replace('\', '/'))`" $args1"
 }
 function Claude-Cmd([string]$args1) { # what Claude's settings.json runs (#291): the kit.cmd next to lib, which hands what kit-rs.exe does to it
-    # without starting PowerShell (Claude runs it in Git Bash: the path in quotes, / as Hook-Cmd's); none (kit.ps1 not installed): Hook-Cmd's
-    $c = Join-Path (Split-Path -Parent $KitLib) 'kit.cmd'
-    if ($OnWindows -and (Split-Path -Leaf $KitLib) -ceq 'lib' -and (Test-Path -LiteralPath $c -PathType Leaf)) { return "`"$($c.Replace('\', '/'))`" $args1" }
+    # without starting PowerShell. Claude runs it in Git Bash, or in PowerShell where there is none: the path with / and not
+    # quoted (a quoted one followed by words is a syntax error in PowerShell), so only one of [A-Za-z0-9:/._-]; else, or
+    # kit.ps1 not installed: Hook-Cmd's
+    $c = (Join-Path (Split-Path -Parent $KitLib) 'kit.cmd').Replace('\', '/')
+    if ($OnWindows -and (Split-Path -Leaf $KitLib) -ceq 'lib' -and $c -cmatch '^[A-Za-z0-9:/._-]+\z' -and (Test-Path -LiteralPath $c -PathType Leaf)) { return "$c $args1" }
     Hook-Cmd $args1
 }
 function Omp-HookJs([string]$sync, $only, $deny, [string]$handoff = '', [string]$send = '') { # the module (SYNC, HANDOFF, SEND: the commands, or ''; ONLY, DENY: names / rules)
@@ -11142,7 +11144,8 @@ function Rs-Place([string]$c) { # kit self-update's kit-rs.exe (#291), as unix/k
             if ($s -cne $w) { $why = "$f 的 sha256 $(Short-Sha $s) 跟$(if (M-Approvals) { '核准紀錄' } else { 'SHA256SUMS' })的 $(Short-Sha $w) 不一樣" }
             elseif ((& $rv $t) -cne $c) { $why = "$f 在這台跑不起來，或說它不是這一版" }
         }
-        if (-not $why) { try { Move-Item -LiteralPath $t -Destination $dst -Force -ErrorAction Stop } catch { $why = 'kit-rs.exe 正在用，換不掉（下次 kit self-update 再放）' } }
+        if (-not $why) { for ($i = 0; $i -lt 5; $i++) {   # (in use: the status line and hooks run it often; a second, 5 times)
+            try { Move-Item -LiteralPath $t -Destination $dst -Force -ErrorAction Stop; $why = ''; break } catch { $why = 'kit-rs.exe 正在用，換不掉（下次 kit self-update 再放）'; Start-Sleep -Seconds 1 } } }
         if (-not $why) { State-Del 'rs' 'why'; Say "kit：kit-rs 放好了（${f}，sha256 對過$(if (M-Approvals) { '核准紀錄' } else { 'SHA256SUMS' })）" }
         else { Remove-Item -LiteralPath $dst -Force -ErrorAction SilentlyContinue; State-Set 'rs' 'why' $why; Say "kit：沒放 kit-rs（${why}），照舊全用 PowerShell" }
     } finally { $ErrorActionPreference = $old; Remove-Item -LiteralPath $t -Force -ErrorAction SilentlyContinue }

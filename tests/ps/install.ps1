@@ -22,6 +22,20 @@ if ($OnWindows -and (Test-Path -LiteralPath $gb)) {
     $o = (& $gb -c 'export PATH=$(cygpath -u $1):$PATH; kit ci-template' _ (Join-Path $T 'inst') 2>&1 | ForEach-Object { "$_" }) -join "`n"; $grc = $LASTEXITCODE
     Check 'installed kit runs by name from Git Bash' { $grc -eq 0 -and $o -ceq $tmpl }
 } else { Write-Host 'skip: no Git Bash here' }
+# Claude's status line and hooks (#291): the installed kit.cmd, its path with / and not quoted, so that Claude runs it in Git Bash
+# and in PowerShell (Windows without Git Bash) alike, what Claude hands over on stdin read
+if ($OnWindows) {
+    $h0 = $H; Set-Home (Join-Path $T 'homei'); Kit init $TEAM
+    $slc = "$(JGet "$H/.claude/settings.json" 'statusLine.command')".Trim('"'); $kcm = (Join-Path $T 'inst/kit.cmd').Replace('\', '/')
+    W "$T/sli.json" '{"model":{"id":"claude-opus-5-5","display_name":"Opus 5.5"},"context_window":{"context_window_size":400000,"current_usage":{"input_tokens":2,"cache_creation_input_tokens":1146,"cache_read_input_tokens":138452},"used_percentage":34.9}}'
+    $o1 = "$(Get-Content -Raw "$T/sli.json" | & $Exe -NoProfile -Command $slc 2>&1)".Trim()
+    $plain = $kcm -cmatch '^[A-Za-z0-9:/._-]+\z'   # (other characters: powershell -File "…" as before)
+    Check 'statusLine: the installed kit.cmd, not quoted (else powershell -File); PowerShell runs it, stdin read' { $(if ($plain) { $slc -ceq "$kcm statusline" } else { $slc.StartsWith('powershell ') }) -and $o1 -ceq 'Opus 5.5 · context 35%（139k / 400k）' }
+    if (Test-Path -LiteralPath $gb) { $o2 = "$(& $gb -c "$slc < '$($T.Replace('\', '/'))/sli.json'" 2>&1)".Trim()
+        Check 'statusLine: Git Bash runs it too, stdin read' { $o2 -ceq 'Opus 5.5 · context 35%（139k / 400k）' } }
+    if ($plain) { Check 'hooks: Claude''s run the installed kit.cmd too' { (ReadT "$H/.claude/settings.json").Contains("`"$kcm handoff-hook`"") } }
+    Set-Home $h0
+}
 # kit 0.2 kept panel files in its own lib: a new install takes them out; a panel installed in a screen program stays
 W (Join-Path $T 'inst/lib/herdr/kit-panel/main.js') 'old'
 $HA = Join-Path $T 'herdr-app'; W "$HA/mods/kit/main.js" 'old'; W "$HA/mods/kit/.kit-panel" ''

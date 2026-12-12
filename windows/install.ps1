@@ -47,7 +47,12 @@ New-Item -ItemType Directory -Force -Path $tl | Out-Null
 Copy-Item -Path (Join-Path $src 'tools\*.yaml') -Destination $tl -Force
 $old = Join-Path $lib 'herdr'   # panel files kit 0.2 kept in its own folder (nothing outside it is touched); can go after 0.4.0
 if (Test-Path -LiteralPath $old) { Remove-Item -LiteralPath $old -Recurse -Force }
-Copy-Item -LiteralPath (Join-Path $src 'windows\kit.cmd') -Destination (Join-Path $dest 'kit.cmd') -Force
+function Put-Same([string]$f, [byte[]]$b) { # F's bytes B: not written when they are already (cmd.exe and sh read a script
+    # while it runs, from where they were: kit.cmd, the sh kit run by Claude's hooks during kit self-update), else a new file moved over
+    if ((Test-Path -LiteralPath $f -PathType Leaf) -and [Convert]::ToBase64String([IO.File]::ReadAllBytes($f)) -ceq [Convert]::ToBase64String($b)) { return }
+    [IO.File]::WriteAllBytes("$f.new", $b); Move-Item -LiteralPath "$f.new" -Destination $f -Force
+}
+Put-Same (Join-Path $dest 'kit.cmd') ([IO.File]::ReadAllBytes((Join-Path $src 'windows\kit.cmd')))
 # Git Bash (the shell Claude Code runs commands in on Windows) finds kit.exe by name, not kit.cmd: a sh kit for it. kit task
 # list|show|mine|act|say|set|new|sendcheck, task stopcheck --json, pending --json, pending add|done, event, channel list|show,
 # statusline, subagent-hook, handoff-hook, sync --hook, note, context (#291):
@@ -66,7 +71,7 @@ case $h in 1)
 esac
 exec powershell.exe -NoProfile -ExecutionPolicy Bypass -File "$(cygpath -w "$d/kit.ps1")" "$@"
 '@
-[IO.File]::WriteAllText((Join-Path $dest 'kit'), ($shKit -replace "`r`n", "`n") + "`n", (New-Object Text.UTF8Encoding $false))
+Put-Same (Join-Path $dest 'kit') ((New-Object Text.UTF8Encoding $false).GetBytes(($shKit -replace "`r`n", "`n") + "`n"))
 [IO.File]::WriteAllText((Join-Path $lib '.repo'), $repo, (New-Object Text.UTF8Encoding $false))   # where kit self-update pulls from
 if (-not $Rev) { $Rev = "$(git -C $repo rev-parse -q --verify HEAD 2>$null)".Trim() }
 $rf = Join-Path $lib '.rev'                # the commit installed (kit self-update)
