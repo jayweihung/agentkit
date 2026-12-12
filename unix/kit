@@ -404,7 +404,7 @@ git_err() { # git_err FILE : the last lines git wrote there, for the message (no
 # approved.txt.sig is an ssh signature (namespace agentkit) checked against the signers file.
 APPROVED=""; APPROVED_READ=""; APPROVALS_STALE=""   # STALE: the approvals repo could not be updated (the list read is the last one)
 approvals_dir() { printf '%s/.approvals\n' "$KIT_SRC"; }
-approvals_broken() { [ -z "$M_APPROVALS" ] && [ -f "$MACHINE" ] && grep -q '^approvals:' "$MACHINE"; }   # an approvals line whose value cannot be read: never taken as none
+approvals_broken() { [ -z "$M_APPROVALS" ] && [ -f "$MACHINE" ] && LC_ALL=C awk '{ l = $0; if (FNR == 1 && substr(l, 1, 3) == "\357\273\277") l = substr(l, 4) } l ~ /^approvals:/ { f = 1; exit } END { exit !f }' "$MACHINE"; }   # an approvals line whose value cannot be read: never taken as none
 read_approvals() { # sets APPROVED ("name sha" lines); returns 1 when there is no valid signed list
     [ -n "$APPROVED_READ" ] && { [ -n "$APPROVED" ]; return; }
     APPROVED_READ=1

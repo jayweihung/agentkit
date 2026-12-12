@@ -62,6 +62,7 @@ fn strip_pre<'a>(s: &'a [u8], p: &[u8]) -> &'a [u8] {
 // ---------- yaml.awk ----------
 /// yaml.awk FILE (frontmatter: -v frontmatter=1): its "path TAB value" lines, and its error line (it stopped there, exit 2)
 pub fn yaml(name: &[u8], data: &[u8], frontmatter: bool) -> (Vec<B>, Option<B>) {
+    let data = data.strip_prefix(b"\xef\xbb\xbf").unwrap_or(data); // (a UTF-8 BOM off its first line, as yaml.awk: else <BOM>approvals is no approvals)
     let mut out: Vec<B> = Vec::new();
     let (mut ind_s, mut key_s): (Vec<usize>, Vec<B>) = (Vec::new(), Vec::new());
     let (mut in_block, mut block_ind, mut block_path, mut block_text) = (false, 0usize, B::new(), B::new());

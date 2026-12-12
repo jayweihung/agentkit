@@ -105,6 +105,8 @@ oddserial() { appr; mkdir -p "$C"; printf 'approvals\tserial\tx7\n' > "$C/state.
 badappr() { appr; synced; upc A "unapproved"; git -C "$P/sign/A" rev-parse HEAD > "$R/badappr-v1"; sed -i.b 's#^approvals: .*#approvals: [oops#' "$C/machine.yaml"; rm -f "$C/machine.yaml.b"; }
 # (the same with a source that is a folder, nothing to fetch, and an include to add: machine.yaml not written again)
 badappr_inc() { machine "$P/w/A"; printf 'approvals:\n' >> "$C/machine.yaml"; }
+# (machine.yaml with a UTF-8 BOM and approvals: its first line, as PowerShell 5's UTF8 writes it: still read; F not approved, not cloned)
+bomappr() { unappr; { printf '\357\273\277'; grep '^approvals:\|^signers:' "$C/machine.yaml"; grep -v '^approvals:\|^signers:' "$C/machine.yaml"; } > "$C/m.bom"; mv "$C/m.bom" "$C/machine.yaml"; }
 emptysrc() { machine "file://$P/up/A.git" '""'; }
 badsync() { printf 'added: [x\n' >> "$C/machine.yaml"; }
 
@@ -137,6 +139,8 @@ check "kit sync: machine.yaml's approvals line written wrong: kit stops (1), A s
 case_ badappr_inc badappr_inc
 check "kit sync: an approvals line written wrong and an include to add: kit stops (1), the line still there, bash and kit-rs" '( for x in bash rs; do grep -q "^== rc 1" "$R/badappr_inc-$x" && grep -q "先不改 machine.yaml" "$R/badappr_inc-$x" && grep -qx "approvals:" "$R/badappr_inc-$x" || exit 1; done )'
 XC=1 case_ badsync badsync
+case_ bomappr bomappr
+check "kit sync: machine.yaml with a BOM, approvals: its first line: the approvals still read, the unapproved source not cloned, bash and kit-rs" '( for x in bash rs; do grep -q "還沒核准" "$R/bomappr-$x" && ! grep -qx "== F" "$R/bomappr-$x" || exit 1; done )'
 case_ swapped swapped
 V1=$(git -C "$P/sign/A" rev-parse HEAD)
 check "kit sync: approved.txt swapped after its signature was checked: the list read is the one checked (bash and kit-rs), A stays at its approved commit" 'grep -qx "A $(sed -n "s/^A //p" "$P/forged.txt")" "$H/agentkit/.approvals/approved.txt" && ( for f in "$R/swapped-bash" "$R/swapped-rs"; do grep -qx "$V1" "$f" && ! grep -q "A 換到核准的版本" "$f" || exit 1; done )'

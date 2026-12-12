@@ -145,12 +145,16 @@ swapped() { signed; sed "s/^agentkit .*/agentkit $K1/" "$P/w/appr/approved.txt" 
 # an approvals line its value cannot be read from (empty; a list never closed: machine.yaml with an error, bash's)
 broken() { signed; perl -pi -e 's/^approvals: .*/approvals:/' "$C/machine.yaml"; }
 broken_odd() { signed; perl -pi -e 's/^approvals: .*/approvals: [oops/' "$C/machine.yaml"; }
+# machine.yaml with a UTF-8 BOM and approvals: its first line (PowerShell 5's UTF8): still read (a forged list: not updated), or written wrong
+bomline() { { printf '\357\273\277'; grep '^approvals:\|^signers:' "$C/machine.yaml"; grep -v '^approvals:\|^signers:' "$C/machine.yaml"; } > "$C/m.bom"; mv "$C/m.bom" "$C/machine.yaml"; }
+bom() { forged; bomline; }
+bom_broken() { broken; bomline; }
 signed_latest() { krs "$K1"; alist 1 "agentkit $K1" "kit-rs $K1" "kit-rs-$RP $KS"; }
 
 for c in newer newer_nokrs newer0_nokrs other other0 badsum badsum0 nosum nofile lies lies0 other_uname latest latest_place ahead noup \
     norepo noclone held held_odd held_ok host host_rewrite fetchfail oldinstall installfail machine_odd nomachine \
     signed signed_nokit signed_rsline signed_nosha signed_badsha signed_badsha0 signed_changed forged badkey nosigners older oddserial stale \
-    noorigin notfound swapped broken broken_odd signed_latest; do case_ "$c" "$c"; done
+    noorigin notfound swapped broken broken_odd bom bom_broken signed_latest; do case_ "$c" "$c"; done
 check "kit self-update: kit-rs the same as bash in all $n_case cases (words, exit code, what is installed, kit-rs placed or not, state.tsv, the clone)" '[ -z "$bad" ]'
 r() { cat "$R/$1-rs"; }
 check "kit self-update by kit-rs: updated and kit-rs placed (SHA256SUMS; signed: the record), the approved commit checked out" 'r newer | grep -qF "kit：kit-rs 放好了（kit-rs-$RP，sha256 對過SHA256SUMS）" && r newer | grep -q "^== rc 0" && r signed | grep -qF "sha256 對過核准紀錄" && r signed | grep -qx "$K2"'
@@ -162,8 +166,8 @@ check "kit self-update by kit-rs: a sha256 not as SHA256SUMS or the record says,
     r signed_rsline | grep -qF "核准紀錄沒有這一版的 kit-rs-$RP" && r nosum | grep -qF "kit-rs 的 SHA256SUMS 沒有 kit-rs-$RP"'
 check "kit self-update by kit-rs: a version that does not need kit-rs: updated, kit-rs not placed (the old one taken away), why kept in state.tsv" '
     r other0 | grep -qF "沒放 kit-rs（~/src/kit-rs.git 的 kit-rs 是 111111111111 編的，不是這一版），照舊全用 bash" && ! r other0 | grep -q "^kit-rs " && r other0 | grep -q "^rs	why	" && r badsum0 | grep -q "^== rc 0" && r signed_badsha0 | grep -qF "沒放 kit-rs（kit-rs-$RP 的 sha256 "'
-check "kit self-update by kit-rs: the signed list forged, by another key, older, no signers, not pulled, no line for kit, an approvals line written wrong: not updated" '
-    for c in forged badkey older nosigners stale signed_nokit noorigin notfound broken broken_odd; do r $c | grep -q "^== rc 1" && r $c | grep -qx "VERSION .* $(echo 0.1.0 | cksum)" || { echo "  $c"; exit 1; }; done &&
+check "kit self-update by kit-rs: the signed list forged, by another key, older, no signers, not pulled, no line for kit, an approvals line written wrong, machine.yaml with a BOM and approvals: first: not updated" '
+    for c in forged badkey older nosigners stale signed_nokit noorigin notfound broken broken_odd bom bom_broken; do r $c | grep -q "^== rc 1" && r $c | grep -qx "VERSION .* $(echo 0.1.0 | cksum)" || { echo "  $c"; exit 1; }; done &&
     r forged | grep -qF "簽章不對" && r badkey | grep -qF "簽章不對" && r older | grep -qF "比上次用的舊" && r stale | grep -qF "沒辦法更新核准紀錄，不知道有沒有新核准的版本" && r signed_nokit | grep -qF "kit 本身（agentkit）沒有有效的核准，不更新"'
 check "kit self-update by kit-rs: approved.txt swapped after its signature was checked: the list checked is the one used (the signed commit installed)" 'r swapped | grep -qx "$K2" && r swapped | grep -qx "VERSION .* $(echo 0.1.1 | cksum)"'
 check "kit self-update by kit-rs: held (office.conf hold=; one it cannot read too, said), a host not allowed (exit 1), no clone: refused before anything" '

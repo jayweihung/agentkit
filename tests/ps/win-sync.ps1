@@ -60,4 +60,11 @@ Both 'add --dir skill' add --dir $script:FP skill gerrit-review
 Both 'add --dir rule' add --dir $script:FP rule gerrit-flow
 Both 'add --dir mcp' add --dir $script:FP mcp gerrit
 Both 'add --dir: the home' add --dir $H skill gerrit-review
+# machine.yaml with a UTF-8 BOM and approvals: its first line (PowerShell 5's Set-Content -Encoding UTF8): still read, not taken as
+# none (here an approvals repo that is not there: kit stops, nothing synced)
+$H3 = Join-Path $T 'home3'; Copy-Item -LiteralPath $H1 -Destination $H3 -Recurse; $m = Join-Path $H3 '.config/agentkit/machine.yaml'; $tu = $T -replace '\\', '/'
+[IO.File]::WriteAllText($m, "approvals: file:///$tu/noappr.git`nsigners: $tu/nosigners`n" + [IO.File]::ReadAllText($m), (New-Object Text.UTF8Encoding $true))
+$script:Base = $H3; $script:FP = ''
+Both 'sync: machine.yaml with a BOM, approvals: first' sync
+Check 'sync by kit-rs.exe: machine.yaml with a BOM, approvals: its first line: stopped, not as if there were no approvals' { $rc -ne 0 }
 } catch { Stopped $_ } finally { Done }

@@ -23,6 +23,7 @@ BEGIN { depth = 0; fm_state = frontmatter ? 0 : 1 }
 {
     line = $0
     sub(/\r$/, "", line)
+    if (FNR == 1 && substr(line, 1, 3) == "\357\273\277") line = substr(line, 4)   # a UTF-8 BOM (LC_ALL=C: bytes)
     if (in_block) {
         match(line, /^ */)
         if (line ~ /^[ \t]*$/ || RLENGTH > block_ind) {
