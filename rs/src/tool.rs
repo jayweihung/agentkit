@@ -3,7 +3,7 @@
 //! source's) names the program (bin) and, per system, "manager package" pairs; kit runs its own command for each pair this
 //! machine can use (brew, apt as root, winget, scoop, pip), in order, until one works. The same words, the same commands run
 //! (with the terminal's stdin), the same exit codes. unix/kit hands it over at its top. Exit 0; 1: stopped (said); 130: a
-//! signal (after the command it waited for, as bash's trap); 3 (nothing said or run): bash's. deps.rs (kit install-deps)
+//! signal (after the command it waited for, as bash's trap). deps.rs (kit install-deps)
 //! uses the helpers here (command -v, prog_path, running a command, the signals). Windows (kit.ps1's Cmd-InstallTool):
 //! programs found as Get-Command finds them (PATHEXT, not the Store's WindowsApps stubs), python for pip, PATH read again
 //! from the registry after an install; Ctrl-C goes to the installer and kit alike (no trap there).
@@ -100,7 +100,7 @@ pub(crate) fn cmd(prog: &[u8]) -> Command {
     #[cfg(windows)]
     let prog = &if prog.iter().any(|c| b"/\\:".contains(c)) { prog.to_vec() } else { cmd_v(prog).unwrap_or_else(|| prog.to_vec()) };
     let mut c = Command::new(bp(prog));
-    c.env_remove("KIT_RS_SH").env_remove("KIT_RS_LIB");
+    c.env_remove("KIT_RS_SH").env_remove("KIT_RS_LIB").env_remove("KIT_RS_PID");
     c
 }
 /// "$@" (in DIR: ( cd DIR && "$@" )): its words straight out, the terminal's stdin; true: it ended 0

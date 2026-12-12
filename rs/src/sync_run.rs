@@ -1,10 +1,9 @@
 //! kit sync (#291), handed over at the top of unix/kit (kit sync --hook: sync.rs): unix/kit's sync) case and cmd_sync, each
 //! part this kit-rs again as unix/kit's rs_sync runs it (addrm.rs Parts): the words, kit's lock, need_init, the sources
 //! (sync-fetch; --dry-run: in a copy, dry_sources), --dry-run's list and --expect's hash (sync-plan), each folder with its own
-//! (sync-dir, apply_dirs' list), apply_claude, the end (sync-tail), then tell_after. Exit 3: nothing written or said, bash
-//! does it all ([sync-odd] in tests/rs-todo.txt); 4: the sources fetched and nothing else, bash does the rest (unix/kit's
-//! RS_SYNC: what kit-rs found it would read its own way only then, or a part that stopped). sync --hook-run: the sync kit
-//! sync --hook started in the background (sync.rs), its lock taken there: given back at the end (bash's when it is 3 or 4).
+//! (sync-dir, apply_dirs' list), apply_claude, the end (sync-tail), then tell_after. [sync-odd]: what kit does not take
+//! (tests/rs-todo.txt); 4: a part crashed or could not write (main.rs's own says so). sync --hook-run: the sync kit sync
+//! --hook started in the background (sync.rs), its lock taken there: given back at the end.
 use crate::addrm::{die, lock, tell_after, tell_ver, Parts};
 use crate::card::B;
 use crate::check::{is_url, real_dir, src_name, Ck};
@@ -24,29 +23,29 @@ fn p(b: &[u8]) -> std::path::PathBuf {
 }
 const USAGE: &str = "用法：kit sync [--force] [--dry-run | --expect 雜湊]";
 
-/// what bash reads its own way, read before anything is written or said: an empty source line in MACHINE (src_dir "": cd's
-/// own way), a folder whose names bash would split or glob (sync_dirs.rs odd)
-fn odd(conf: &[u8], machine: &[u8]) -> bool {
+/// what kit does not take, read before anything is written: an empty source line in MACHINE (a source lost there would take
+/// its items away), a folder whose lines in state.tsv have no name (sync_dirs.rs odd); said: its exit code
+fn odd(json: bool, conf: &[u8], machine: &[u8]) -> Option<i32> {
     let mut ck = Ck::from_env();
     if crate::check::is_file(machine) && ck.src_dirs_pub().is_err() {
-        return true;
+        return Some(die(json, "bad_yaml", "machine.yaml 的 sources 有空的一行：拿掉它再 kit sync（這次什麼都沒改）".as_bytes()));
     }
     let st = State::from_conf(&p(conf));
-    crate::sync_dirs::dirs_registered(conf).iter().any(|d| crate::sync_dirs::odd(&mut ck, conf, &st, d).is_err())
+    crate::sync_dirs::dirs_registered(conf).iter().any(|d| crate::sync_dirs::odd(&mut ck, conf, &st, d).is_err()).then(|| fallback("sync-odd"))
 }
 
 /// kit-rs sync ARGS
 pub fn main(raw: &[B]) -> i32 {
     let hook = raw.first().is_some_and(|x| x == b"--hook-run");
-    // sync --hook's lock (KIT_LOCKED): given back when kit-rs is stopped or panics (agents.rs hold) or ends but with 3 or 4
-    // (bash's then); none: taken here as kit sync takes it
+    // sync --hook's lock (KIT_LOCKED): given back when kit-rs is stopped or panics (agents.rs hold) or ends; none: taken here
+    // as kit sync takes it
     let held = hook && !env("KIT_LOCKED").is_empty();
     let l = crate::Kit::from_env().conf.join("sync.lock");
     if held {
         crate::agents::hold(&l);
     }
     let c = run(raw, hook, held);
-    if held && (cfg!(windows) || (c != 3 && c != 4)) {
+    if held {
         let _ = std::fs::remove_dir(&l); // (sync_hook's trap)
     }
     c
@@ -69,8 +68,8 @@ fn run(raw: &[B], hook: bool, held: bool) -> i32 {
     let conf = crate::sh::pb(&crate::Kit::from_env().conf);
     let machine = cat(&[&conf, b"/machine.yaml"]);
     // ---- before anything is written or said
-    if (!hook && a.first().is_some_and(|x| x == b"--hook")) || !env("TELL_TIER").is_empty() || odd(&conf, &machine) {
-        return fallback("sync-odd"); // (sync --json --hook, tell_send's tiers: bash's)
+    if let Some(c) = odd(json, &conf, &machine) {
+        return c;
     }
     let _l = if held { None } else {
         match lock(json) {
@@ -128,6 +127,7 @@ fn run(raw: &[B], hook: bool, held: bool) -> i32 {
             ("ONLY", only.clone().unwrap_or_else(|| env("ONLY"))),
             ("FORCE", if force { b"1".to_vec() } else { B::new() }),
         ],
+        failed: Default::default(),
     };
     let c = cmd_sync(&parts, &conf, &machine, dry, expect.as_deref(), force);
     if c != 0 {
@@ -145,7 +145,7 @@ impl Drop for Gone {
     }
 }
 
-/// cmd_sync [dry] [EXPECT]: 0 done, 1 stopped (said), 3, 4 (bash's)
+/// cmd_sync [dry] [EXPECT]: 0 done, 1 stopped (said), 4 (a part crashed)
 fn cmd_sync(parts: &Parts, conf: &[u8], machine: &[u8], dry: bool, expect: Option<&[u8]>, force: bool) -> i32 {
     let json = parts.json;
     if !crate::check::is_file(machine) {
@@ -184,7 +184,7 @@ fn cmd_sync(parts: &Parts, conf: &[u8], machine: &[u8], dry: bool, expect: Optio
         }
         (src, mach) = (cat(&[&t, b"/src"]), cat(&[&t, b"/machine.yaml"]));
     }
-    // ---- the sources (rs_fetch): 3, or kit-rs crashed: bash's (its rs_fetch asks kit-rs again, says why)
+    // ---- the sources (rs_fetch)
     let jo: &[u8] = if json { b"1" } else { b"" };
     // (Windows: its {"error": …} in a file of its own, printed here: no fd 3 there)
     let je = if cfg!(windows) && json { crate::os::mktemp_d("kit-json").map(|d| crate::sh::pb(&d.join("err"))) } else { None };
@@ -197,64 +197,56 @@ fn cmd_sync(parts: &Parts, conf: &[u8], machine: &[u8], dry: bool, expect: Optio
     }
     match f {
         Ok(_) => {}
-        Err(1) => return 1,
-        Err(_) => return 3,
+        Err(c) => return c,
     }
     let plan = [("KIT_RS_SRC", &src[..]), ("KIT_RS_MACHINE", &mach[..])];
-    // a newer source bash would read its own way (fetched just now): bash does the rest
-    if !dry && odd(conf, machine) {
-        fallback("sync-odd");
-        return 4;
+    // a newer source kit does not take (fetched just now)
+    if let Some(c) = if dry { None } else { odd(json, conf, machine) } {
+        return c;
     }
     if dry {
         return match parts.run(&[b"sync-plan"], &plan, None, false) {
             Ok(_) => 0,
-            Err(1) => 1,
-            Err(_) => 3, // (its copy gone: bash makes its own)
+            Err(c) => c,
         };
     }
     if let Some(e) = expect {
         let h = match parts.run(&[b"sync-plan", b"--hash"], &plan, None, true) {
             Ok(h) => h,
-            Err(1) => return 1,
-            Err(_) => return 4, // (plan_hash: bash's, the sources fetched)
+            Err(c) => return c,
         };
         if h.strip_suffix(b"\n").unwrap_or(&h) != e {
             let f = if force { " --force" } else { "" };
             return die(json, "plan-changed", format!("skill 的清單跟 --dry-run 那時候不一樣了（來源更新了，或你改了某個 skill）：什麼都沒改。再打一次  kit sync{f} --dry-run  看新的清單").as_bytes());
         }
     }
-    // ---- apply_dirs: each folder with its own; one that is gone (or has no .agentkit any more) leaves the list
-    for d in crate::sync_dirs::dirs_registered(conf) {
-        if is_dir(&d) {
-            match parts.run(&[b"sync-dir", &d], &[], None, false) {
-                Ok(_) => {}
-                Err(c) => return c,
-            }
-        }
-        let mut ck = Ck::from_env();
-        match crate::sync_dirs::dir_items(&mut ck, conf, &d) {
-            Ok(v) if v.is_empty() => {
-                if let Err(c) = dirs_rm(json, conf, &d) {
-                    return c;
-                }
-            }
-            Ok(_) => {}
-            Err(c) => {
-                fallback(c);
-                return 4;
-            }
-        }
+    if let Err(c) = apply_dirs(parts, conf) {
+        return c;
     }
-    if let Err(c) = parts.apply_claude() {
+    let r = parts.apply_claude();
+    if let Err(c @ (1 | 5)) = r {
         return c;
     }
     match parts.run(&[b"sync-tail"], &[], None, false) {
-        Ok(_) => 0,
+        Ok(_) => r.err().unwrap_or(0),
         Err(c) => c,
     }
 }
 
+/// apply_dirs: each folder with its own; one that is gone (or has no .agentkit any more) leaves the list
+pub(crate) fn apply_dirs(parts: &Parts, conf: &[u8]) -> Result<(), i32> {
+    for d in crate::sync_dirs::dirs_registered(conf) {
+        if is_dir(&d) {
+            parts.go(&[b"sync-dir", &d], &[], None)?;
+        }
+        match crate::sync_dirs::dir_items(&mut Ck::from_env(), conf, &d) {
+            Ok(v) if v.is_empty() => dirs_rm(parts.json, conf, &d)?,
+            Ok(_) => {}
+            Err(c) => return Err(fallback(c)),
+        }
+    }
+    Ok(())
+}
 /// dirs_set DIR rm : DIR off the list of folders kit keeps up to date (the list gone when nothing is left)
 fn dirs_rm(json: bool, conf: &[u8], d: &[u8]) -> Result<(), i32> {
     let l = cat(&[conf, b"/dirs"]);

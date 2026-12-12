@@ -74,11 +74,11 @@ pub(crate) fn lock(json: bool) -> Result<Lock, i32> {
 }
 
 // ---------- kit sync's parts (unix/kit's rs_sync): this kit-rs again, QUIET ONLY ALL as given, FORCE empty ----------
-/// a part's end: 0 done; 5: it stopped kit (said why, as bash's die: rs_sync's exit 1); else bash does it all again (4)
+/// a part's end: 0 done; 1, 5: it stopped kit (said why); else it crashed or could not write (4, main.rs's own says so)
 fn done(o: std::process::Output) -> Result<B, i32> {
     match o.status.code() {
         Some(0) => Ok(o.stdout),
-        Some(5) => Err(1),
+        Some(1 | 5) => Err(1),
         _ => Err(4),
     }
 }
@@ -87,6 +87,8 @@ pub(crate) struct Parts {
     pub json: bool,
     /// what unix/kit's rs_sync gives each part besides (kit sync's ALL, ONLY, FORCE)
     pub vars: Vec<(&'static str, B)>,
+    /// a part crashed (go): the rest done, the end says 4
+    pub failed: std::cell::Cell<bool>,
 }
 impl Parts {
     /// one part; IN: its stdin (bash's <<< "$x": x and a new line), else this one's; CAP: its stdout taken ($(…)); Err: not done (4)
@@ -122,6 +124,18 @@ impl Parts {
         }
         done(ch.wait_with_output().map_err(|_| 4)?)
     }
+    /// one part that the ones after it do without: crashed or not written: said, they go on (the team's deny rules, the last of
+    /// them, are written all the same), kit ends with 4. One that stopped kit (1, 5): Err
+    pub(crate) fn go(&self, a: &[&[u8]], envs: &[(&str, &[u8])], input: Option<&[u8]>) -> Result<(), i32> {
+        match self.run(a, envs, input, false) {
+            Err(4) => {
+                put(true, &cat(&[b"kit: ", a[0], " 這一步當掉了，或寫不進檔案：其他的照做\n".as_bytes()]));
+                self.failed.set(true);
+                Ok(())
+            }
+            r => r.map(|_| ()),
+        }
+    }
     /// apply_claude : the account's rules, skills, MCP, Codex's and omp's, the hooks, plugins, what kit turns off,
     /// settings.json, the version record, in bash's order
     pub fn apply_claude(&self) -> Result<(), i32> {
@@ -129,79 +143,43 @@ impl Parts {
         let want = chomp(self.run(&[b"sync-want"], &[], None, true)?);
         let pick = |k: &[u8]| -> B { want.split(|&c| c == b'\n').filter_map(|l| l.strip_prefix(k)).collect::<Vec<_>>().join(&b'\n') };
         let (skills, mcps, plugins) = (pick(b"skill:"), pick(b"mcp:"), pick(b"plugin:"));
-        self.run(&[b"sync-rules"], &[], Some(&want), false)?;
-        self.run(&[b"sync-skills", &crate::sh::join(&p.claude_dir, b"skills"), b"skill"], &[], Some(&skills), false)?;
-        self.run(&[b"sync-claude-mcp"], &[], Some(&mcps), false)?;
+        self.go(&[b"sync-rules"], &[], Some(&want))?;
+        self.go(&[b"sync-skills", &crate::sh::join(&p.claude_dir, b"skills"), b"skill"], &[], Some(&skills))?;
+        self.go(&[b"sync-claude-mcp"], &[], Some(&mcps))?;
         if p.has_codex() || p.has_omp() {
-            self.run(&[b"sync-skills", &crate::sh::join(&p.home, b".agents/skills"), b"skill.agents"], &[], Some(&skills), false)?;
+            self.go(&[b"sync-skills", &crate::sh::join(&p.home, b".agents/skills"), b"skill.agents"], &[], Some(&skills))?;
         }
         if p.has_omp() {
-            self.run(&[b"sync-mcp-json", &crate::sh::join(&p.omp_dir, b"mcp.json"), b"mcp.omp"], &[], Some(&mcps), false)?;
+            self.go(&[b"sync-mcp-json", &crate::sh::join(&p.omp_dir, b"mcp.json"), b"mcp.omp"], &[], Some(&mcps))?;
         }
         let plan = chomp(self.run(&[b"block-plan"], &[], None, true)?);
         let compact = chomp(self.run(&[b"sync-compact"], &[], None, true)?);
         if p.has_codex() {
-            self.run(&[b"sync-codex"], &[("KIT_PLAN", &plan), ("KIT_COMPACT", &compact)], Some(&mcps), false)?;
+            self.go(&[b"sync-codex"], &[("KIT_PLAN", &plan), ("KIT_COMPACT", &compact)], Some(&mcps))?;
         }
-        self.run(&[b"sync-hooks"], &[("KIT_COMPACT", &compact)], None, false)?;
-        self.run(&[b"sync-plugins"], &[], Some(&plugins), false)?;
-        self.run(&[b"sync-blocks"], &[("KIT_PLAN", &plan)], None, false)?;
-        self.run(&[b"claude-settings"], &[("KIT_COMPACT", &compact)], None, false)?;
-        self.ver_record()
+        self.go(&[b"sync-hooks"], &[("KIT_COMPACT", &compact)], None)?;
+        self.go(&[b"sync-plugins"], &[], Some(&plugins))?;
+        self.go(&[b"sync-blocks"], &[("KIT_PLAN", &plan)], None)?;
+        self.go(&[b"claude-settings"], &[("KIT_COMPACT", &compact)], None)?;
+        self.ver_record()?;
+        if self.failed.get() { Err(4) } else { Ok(()) }
     }
     pub fn ver_record(&self) -> Result<(), i32> {
-        self.run(&[b"ver-record"], &[], None, false).map(|_| ())
+        self.go(&[b"ver-record"], &[], None)
     }
 }
 
 // ---------- kit init ----------
-/// $(cd D && pwd): D's logical path (cd -L); Some(None): cd fails; None: one bash's pwd gives its own way (a link on the way,
-/// kept in the logical path; a // at the start)
-fn cd_pwd(d: &[u8]) -> Option<Option<B>> {
-    if !is_dir(d) {
-        return Some(None);
-    }
-    if d.starts_with(b"//") {
-        return None;
-    }
-    let full = if d.starts_with(b"/") { d.to_vec() } else { cat(&[&crate::sh::pwd(), b"/", d]) };
-    let mut v: Vec<&[u8]> = Vec::new();
-    for x in full.split(|&c| c == b'/') {
-        match x {
-            b"" | b"." => {}
-            b".." => {
-                v.pop();
-            }
-            _ => v.push(x),
-        }
-    }
-    let l = cat(&[b"/", &v.join(&b'/')]);
-    let ph = std::fs::canonicalize(crate::sh::p(d)).ok()?;
-    (crate::sh::pb(&ph) == l).then_some(Some(l))
-}
-/// Windows: SIGNERS' folder resolved (real_dir), its file name kept; None: no such folder
-fn win_signers(sg: &[u8]) -> Option<B> {
+/// SIGNERS' folder resolved (real_dir), its file name kept; None: no such folder
+fn signers_path(sg: &[u8]) -> Option<B> {
     let sp = crate::sh::p(sg);
     let d = sp.parent().map(crate::sh::pb).filter(|d| !d.is_empty()).unwrap_or(b".".to_vec());
     Some(crate::sh::join(&real_dir(&d)?, &crate::sh::pb(std::path::Path::new(sp.file_name()?))))
 }
-/// dirname P, basename P
-fn dir_base(x: &[u8]) -> (B, B) {
-    let t = &x[..x.iter().rposition(|&c| c != b'/').map_or(0, |i| i + 1)];
-    if t.is_empty() {
-        return (b"/".to_vec(), b"/".to_vec());
-    }
-    let (d, b) = match t.iter().rposition(|&c| c == b'/') {
-        Some(i) => (&t[..i], &t[i + 1..]),
-        None => return (b".".to_vec(), t.to_vec()),
-    };
-    let d = &d[..d.iter().rposition(|&c| c != b'/').map_or(0, |i| i + 1)];
-    (if d.is_empty() { b"/".to_vec() } else { d.to_vec() }, b.to_vec())
-}
-/// kit init SOURCE... [--approvals REPO --signers FILE] : 0, 1 (said), 3 (bash's: a name bash reads its own way), 4 (bash again)
+/// kit init SOURCE... [--approvals REPO --signers FILE] : 0, 1 (said), 4 (a part crashed)
 pub fn init_main(a: &[B]) -> i32 {
-    if !cfg!(windows) && (a.iter().any(|x| x == b"-" || x.contains(&b'\n')) || !env("CDPATH").is_empty()) {
-        return fallback("init-odd"); // (cd - , a source of two lines, CDPATH's cd: bash's own way)
+    if a.iter().any(|x| x.contains(&b'\n')) {
+        return fallback("init-odd"); // (a source of two lines)
     }
     // the words as bash's loop takes them (--approvals --signers: the second its value); its die after the lock
     let (mut ap, mut sg, mut args, mut bad): (B, B, Vec<B>, Option<&str>) = (B::new(), B::new(), Vec::new(), None);
@@ -221,13 +199,12 @@ pub fn init_main(a: &[B]) -> i32 {
             i += 1;
         }
     }
-    // (M_SIGNERS=$(cd "$(dirname F)" 2>/dev/null && printf …) || die; M_APPROVALS=$(cd R && pwd) || die: cd's own words, bash's)
+    // (the signers file's folder resolved, its name kept; a local approvals repo resolved; one not found: said, refused)
     let both = bad.is_none() && !args.is_empty() && !ap.is_empty() && !sg.is_empty();
-    // (Windows, kit.ps1's: the signers file's folder resolved, its name kept; a local approvals repo resolved; one not found: said, refused)
-    let sgp = if !both { None } else if cfg!(windows) { win_signers(&sg) } else { let (d, b) = dir_base(&sg); match cd_pwd(&d) { None => return fallback("init-odd"), Some(x) => x.map(|l| cat(&[&l, b"/", &b])) } };
-    let app = if !both || sgp.is_none() || is_url(&ap) { None } else if cfg!(windows) {
+    let sgp = if both { signers_path(&sg) } else { None };
+    let app = if !both || sgp.is_none() || is_url(&ap) { None } else {
         match real_dir(&ap) { Some(d) => Some(d), None => return die(false, "error", &cat(&["找不到 ".as_bytes(), &ap])) }
-    } else { match cd_pwd(&ap) { Some(Some(l)) => Some(l), _ => return fallback("init-odd") } };
+    };
     let _l = match lock(false) {
         Ok(l) => l,
         Err(c) => return c,
@@ -268,21 +245,21 @@ pub fn init_main(a: &[B]) -> i32 {
         return die(false, "error", &cat(&["沒辦法寫 ".as_bytes(), &machine]));
     }
     let ks = { let x = env("AGENTKIT_SOURCES"); if x.is_empty() { crate::sh::join(&env("HOME"), b"agentkit") } else { x } };
-    let parts = Parts { json: false, vars: Vec::new() };
-    // rs_fetch: 0 done; 5: it stopped kit (said); else bash's (the whole of kit init again)
+    let parts = Parts { json: false, vars: Vec::new(), failed: Default::default() };
+    // rs_fetch: 0 done; 5: it stopped kit (said); else it crashed (4)
     let me = match std::env::current_exe() { Ok(m) => m, Err(_) => return 4 };
     let f = Command::new(me).arg("sync-fetch").env("KIT_INIT", "1").env("JSON_OUT", "").env("KIT_RS_SRC", os(&ks)).env("KIT_RS_MACHINE", os(&machine))
         .env("KIT_RS_APPROVALS", os(&ap)).env("KIT_RS_SIGNERS", os(&sg)).status();
     match f.ok().and_then(|s| s.code()) {
         Some(0) => {}
-        Some(5) => return 1,
+        Some(1 | 5) => return 1,
         _ => return 4,
     }
     let mut ck = Ck::from_env();
     let ms = ck.yget(&machine, b"sources");
     // recommended_items: each source's kit.yaml recommended.<kind>s, kind:name, once
     let mut rec: Vec<B> = Vec::new();
-    let Ok(dirs) = ck.src_dirs() else { return 4 };
+    let Ok(dirs) = ck.src_dirs() else { return die(false, "bad_yaml", &ck.bad()) };
     for d in dirs {
         for kd in ["rule", "skill", "mcp", "plugin"] {
             for x in ck.yget(&crate::sh::join(&d, b"kit.yaml"), format!("recommended.{kd}s").as_bytes()) {
@@ -294,7 +271,7 @@ pub fn init_main(a: &[B]) -> i32 {
         }
     }
     if !ck.err.is_empty() {
-        return 4; // (yaml.awk's words: bash's, said where it reads them)
+        return die(false, "bad_yaml", &ck.bad());
     }
     if !crate::sync_src::write_machine(&conf, &machine, &ms, &rec, &[], &ap, &sg) {
         return die(false, "error", &cat(&["沒辦法寫 ".as_bytes(), &machine]));
@@ -303,10 +280,7 @@ pub fn init_main(a: &[B]) -> i32 {
     if let Err(c) = parts.apply_claude() {
         return c;
     }
-    let Ok(avail) = Ck::from_env().available() else { return 4 };
-    if avail.iter().any(|i| odd_word(i)) {
-        return 4;
-    }
+    let avail: Vec<B> = Ck::from_env().available().unwrap_or_default().into_iter().filter(|i| !odd_word(i)).collect();
     crate::sync_tail::seen_all(&State::from_conf(&k.conf), &avail);
     say(false, "kit：完成。打  kit list  看有哪些".as_bytes());
     0
@@ -348,27 +322,6 @@ fn uniq_nf(v: Vec<B>) -> Vec<B> {
 fn put_new(t: &[u8], data: &[u8]) -> bool {
     use std::io::Write;
     std::fs::OpenOptions::new().write(true).create_new(true).open(crate::sh::p(t)).and_then(|mut f| f.write_all(data)).is_ok()
-}
-/// a file's bytes, or none (to put back as it was)
-fn keep(f: &[u8]) -> (B, Option<B>) {
-    (f.to_vec(), std::fs::read(crate::sh::p(f)).ok())
-}
-fn put_back(k: &[(B, Option<B>)]) {
-    // (Windows: no bash to do it again; what kit add|rm wrote stays, as bash's and kit.ps1's own do when a part of kit sync
-    // stops: the next kit sync does the rest)
-    if cfg!(windows) {
-        return;
-    }
-    for (f, d) in k {
-        match d {
-            Some(d) => {
-                let _ = std::fs::write(crate::sh::p(f), d);
-            }
-            None => {
-                let _ = std::fs::remove_file(crate::sh::p(f));
-            }
-        }
-    }
 }
 /// home_real
 pub(crate) fn home_real() -> B {
@@ -431,7 +384,7 @@ pub(crate) fn dir_why_not(d: &[u8]) -> &'static str {
     ""
 }
 
-/// kit add|rm|remove ARGS : 0, 1 (said), 3 (bash's, nothing written or said), 4 (bash again, as it was)
+/// kit add|rm|remove ARGS : 0, 1 (said), 4 (a part crashed: what it wrote put back)
 pub fn add_rm_main(cmd: &[u8], raw: &[B]) -> i32 {
     let verb: &[u8] = if cmd == b"add" { b"add" } else { b"rm" };
     // json_mode; --json, --no-tell out (tell_after's)
@@ -439,7 +392,7 @@ pub fn add_rm_main(cmd: &[u8], raw: &[B]) -> i32 {
     let no_tell = raw.iter().any(|x| x == b"--no-tell");
     let a: Vec<B> = raw.iter().filter(|x| *x != b"--json" && *x != b"--no-tell").cloned().collect();
     crate::sh::json_out(json);
-    // ---- what bash reads its own way: before anything is written or said
+    // ---- what kit does not take: before anything is written
     let odd = || fallback("addrm-odd");
     if a.iter().any(|x| x.contains(&b'\n')) {
         return odd();
@@ -474,28 +427,18 @@ pub fn add_rm_main(cmd: &[u8], raw: &[B]) -> i32 {
         _ => (None, None, &a[..]),
     };
     let tab = tab.filter(|t| !t.is_empty()); // (--tab "": the account's, as bash's -z "$dir$tab")
-    if !env("TELL_TIER").is_empty() {
-        return odd(); // (tell_send's tiers: bash's)
-    }
-    if let Some(k) = rest.first() {
-        if !KINDS.contains(&k.as_slice()) && k.iter().any(|c| b" \t*?[\\".contains(c)) {
-            return odd(); // (case " rule skill mcp plugin " in *" $k "*)
-        }
-    }
     let mut ck = Ck::from_env();
     let machine = crate::sh::join(&conf, b"machine.yaml");
     if crate::check::is_file(&machine) && (ck.src_dirs().is_err() || ck.wanted().is_err() || !ck.err.is_empty()) {
-        if cfg!(windows) {
-            let _ = std::io::Write::write_all(&mut std::io::stderr().lock(), &ck.err); // (no bash to say it: the yaml's error, then why it stops)
+        let _ = std::io::Write::write_all(&mut std::io::stderr().lock(), &ck.err); // (the yaml's error, then why it stops)
+        if crate::sync_files::approvals_broken(&machine, &chomp(ck.yget(&machine, b"approvals").join(&b'\n'))) {
+            return die(json, "error", crate::sync_files::APPROVALS_BROKEN_W.as_bytes());
         }
         return odd();
     }
-    // (--tab: what tab_add_rm reads its own way: a name awk compares as a number, a folder dir_items would). The tab's folder:
-    // none kept (no folder below it, only the account's), one not a whole path (tab.tsv written wrong: said, nothing written) (Windows: none of it, no awk or cd)
-    if let (false, Some(id), Some(n)) = (cfg!(windows), tab, rest.get(1)) {
-        if std::str::from_utf8(n).ok().and_then(|x| x.trim().parse::<f64>().ok()).is_some() {
-            return odd();
-        }
+    // (--tab) the tab's folder: none kept (no folder below it, only the account's), one not a whole path (tab.tsv written
+    // wrong: said, nothing written)
+    if let (false, Some(id)) = (cfg!(windows), tab) {
         if let Some(d) = std::fs::read(crate::sh::p(&cat(&[&conf, b"/tabs/", id, b"/tab.tsv"]))).ok().filter(|_| verb == b"add") {
             let td = tab_get(&d, b"dir");
             match if td.is_empty() { Some(B::new()) } else { crate::agents::tab_folder(&td) } {
@@ -510,14 +453,10 @@ pub fn add_rm_main(cmd: &[u8], raw: &[B]) -> i32 {
     }
     let mut root: Option<B> = None;
     if let Some(d) = dir.filter(|d| !d.is_empty()) {
-        if !env("CDPATH").is_empty() || d.as_slice() == b"-" {
-            return odd();
-        }
         if is_dir(d) {
             root = dir_root(d);
             if let Some(r) = &root {
-                // (kit place's folder: dir_unplace, bash's; Windows: kit-rs.exe's own, dir_add_rm)
-                if (!cfg!(windows) && !crate::sync_dirs::dir_mark(r, b"agent").is_empty()) || crate::sync_dirs::dir_items(&mut ck, &conf, r).is_err() {
+                if crate::sync_dirs::dir_items(&mut ck, &conf, r).is_err() {
                     return odd();
                 }
             }
@@ -556,7 +495,7 @@ pub fn add_rm_main(cmd: &[u8], raw: &[B]) -> i32 {
     if !KINDS.contains(&k.as_slice()) {
         return die(json, "error", "種類只能是 rule、skill、mcp、plugin".as_bytes());
     }
-    let parts = Parts { json, vars: Vec::new() };
+    let parts = Parts { json, vars: Vec::new(), failed: Default::default() };
     let c = match (dir.filter(|d| !d.is_empty()), tab) {
         (Some(d), _) => dir_add_rm(json, &parts, verb, d, root, k, &names[0]),
         (None, Some(id)) => tab_add_rm(json, &mut ck, verb, &conf, id, k, &names[0]),
@@ -622,15 +561,11 @@ fn acct_add_rm(json: bool, parts: &Parts, ck: &mut Ck, verb: &[u8], conf: &[u8],
     }
     let ms = ck.yget(machine, b"sources");
     let sg = chomp(ck.yget(machine, b"signers").join(&b'\n'));
-    let was = [keep(machine)];
     if !crate::sync_src::write_machine(conf, machine, &ms, &added, &removed, &ap, &sg) {
         return die(json, "error", &cat(&["沒辦法寫 ".as_bytes(), machine]));
     }
-    if let Err(c) = parts.apply_claude() {
-        put_back(&was);
-        return c;
-    }
-    0
+    // (a part that stopped or crashed: what is written stays, the next kit sync does the rest)
+    parts.apply_claude().err().unwrap_or(0)
 }
 
 /// tab_get TAB.TSV KEY : its first KEY line's value (awk -F'\t' '$1 == k { print $2; exit }')
@@ -799,10 +734,8 @@ fn dir_add_rm(json: bool, parts: &Parts, verb: &[u8], d: &[u8], root: Option<B>,
     if let Some(m) = crate::sync_dirs::links_out(&root) {
         return die(json, "error", &m);
     }
-    if cfg!(windows) {
-        let Ok(want) = crate::sync_dirs::dir_items(&mut ck, &p.conf, &root) else { return 4 };
-        crate::sync_dirs::unplace(&p.conf, &State::from_conf(&crate::sh::p(&p.conf)), &root, &want);
-    }
+    let Ok(want) = crate::sync_dirs::dir_items(&mut ck, &p.conf, &root) else { return 4 };
+    crate::sync_dirs::unplace(&p.conf, &State::from_conf(&crate::sh::p(&p.conf)), &root, &want); // (kit place's folder)
     let Ok(mut items) = crate::sync_dirs::dir_items(&mut ck, &p.conf, &root) else { return 4 };
     if verb == b"add" {
         if !matches!(ck.find_item(k, n), Ok(Some(_))) {
@@ -820,7 +753,6 @@ fn dir_add_rm(json: bool, parts: &Parts, verb: &[u8], d: &[u8], root: Option<B>,
         items.retain(|x| *x != i);
     }
     let dl = crate::sh::join(&p.conf, b"dirs");
-    let was = [keep(&af), keep(&dl)];
     // dir_write: the folder's .agentkit (gone when nothing is left)
     if items.is_empty() {
         let _ = std::fs::remove_file(crate::sh::p(&af));
@@ -830,8 +762,7 @@ fn dir_add_rm(json: bool, parts: &Parts, verb: &[u8], d: &[u8], root: Option<B>,
         let t = cat(&[&af, format!(".rs{}", std::process::id()).as_bytes()]);
         if !(put_new(&t, &cat(&[head.as_bytes(), &items.join(&b'\n'), b"\n"])) && std::fs::rename(crate::sh::p(&t), crate::sh::p(&af)).is_ok()) {
             let _ = std::fs::remove_file(crate::sh::p(&t));
-            put_back(&was);
-            return 4; // (the shell's own words: bash's)
+            return 4;
         }
     }
     // dirs_set: the folders kit keeps up to date (the list gone when empty)
@@ -846,12 +777,10 @@ fn dir_add_rm(json: bool, parts: &Parts, verb: &[u8], d: &[u8], root: Option<B>,
         let _ = std::fs::remove_file(crate::sh::p(&dl));
     } else if !(put_new(&t, &o) && std::fs::rename(crate::sh::p(&t), crate::sh::p(&dl)).is_ok()) {
         let _ = std::fs::remove_file(crate::sh::p(&t));
-        put_back(&was);
         return 4;
     }
     let r = parts.run(&[b"sync-dir", &root], &[], None, false).map(|_| ()).and_then(|_| if p.has_codex() || k == b"plugin" { parts.apply_claude() } else { parts.ver_record() });
     if let Err(c) = r {
-        put_back(&was);
         return c;
     }
     if verb == b"add" {

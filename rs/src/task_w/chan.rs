@@ -44,7 +44,6 @@ pub fn reply_main(args: &[B]) -> i32 {
     };
     match res {
         Ok(()) => 0,
-        Err(Stop::Bail(c)) => fallback(c),
         Err(Stop::Exit(c)) => c,
         Err(Stop::Die(c, m)) => {
             put(true, &bb!("kit: ", m, "\n"));
@@ -127,7 +126,6 @@ pub fn chan_main(sub: &[u8], args: &[B]) -> i32 {
     crate::sh::json_out(json);
     match chan_cmd(&mut r, sub, args) {
         Ok(()) => 0,
-        Err(Stop::Bail(c)) => fallback(c),
         Err(Stop::Exit(c)) => c,
         Err(Stop::Die(c, m)) => {
             put(true, &bb!("kit: ", m, "\n"));

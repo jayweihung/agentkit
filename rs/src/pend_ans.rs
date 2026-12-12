@@ -5,7 +5,7 @@
 
 use crate::pending::{self, Item};
 use crate::sh::*;
-use crate::task_w::{die, fallback, json_or_null, norm, Run, Stop, R};
+use crate::task_w::{die, json_or_null, norm, Run, Stop, R};
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
@@ -53,7 +53,6 @@ pub fn main(sub: &[u8], args: &[B]) -> i32 {
     let res = if sub == b"undo" { undo(&mut r, args) } else { answer(&mut r, sub == b"sign-message", args) };
     match res {
         Ok(()) => 0,
-        Err(Stop::Bail(c)) => fallback(c),
         Err(Stop::Exit(c)) => c,
         Err(Stop::Die(c, m)) => {
             put(true, &bb!("kit: ", m, "\n"));

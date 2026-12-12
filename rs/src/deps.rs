@@ -4,21 +4,17 @@
 //! source: npm ci / npm install --ignore-scripts in a folder of its own next to the store, swapped in when it worked (only
 //! registry versions: npm_bad); a venv of its own, pip wheels only (only names and versions: py_reqs_bad), the old venv back
 //! when it fails or is stopped. The skill's copies get node_modules / .venv linked (link_copies). It holds kit's lock (sync.lock)
-//! the whole time, as bash's main does for install-deps. The same words, commands (mkdir, mktemp, cp, rm, mv as bash runs
-//! them: their own words when they fail), files and exit codes. unix/kit hands it over at its top. Exit 0; 1: stopped (said);
-//! 130: a signal (what was half made taken away first, as bash's on_exit); 4: a skill's installed and linked, unix/kit does
-//! the rest (apply_rules, kit sync's) with the lock kit-rs took; 6: an MCP's installed, unix/kit does apply_dirs and
-//! apply_claude (kit sync's) the same way; 3 (nothing said or written, the lock let go): bash's.
+//! the whole time, as bash's main did for install-deps. The same words, commands (mkdir, mktemp, cp, rm, mv as bash ran
+//! them: their own words when they fail), files and exit codes; after it kit sync's part (apply_rules for a skill, apply_dirs
+//! and apply_claude for an MCP) with that lock. Exit 0; 1: stopped (said); 130: a signal (what was half made taken away first).
 //! Windows (kit.ps1's Cmd-InstallDeps, Mcp-Install): mkdir, cp, rm, mv and mktemp done here (no such commands there), npm
-//! as npm.cmd, python and venv\Scripts\python.exe; what bash would read its own way said, exit 1 (no bash to hand back
-//! to); after an install the lock let go and kit sync run by the kit.cmd beside lib\ (kit.ps1: Apply-Rules, Apply-Dirs and
+//! as npm.cmd, python and venv\Scripts\python.exe; after an install the lock let go and kit sync run by the kit.cmd beside lib\ (kit.ps1: Apply-Rules, Apply-Dirs and
 //! Apply-All), exit 0.
 use crate::card::B;
 use crate::check::Ck;
 use crate::tool::{bp, cat, cmd_v, env, is_file, is_x, prog_path, run, say, stopped, traps, warn, PY};
 use std::path::{Path, PathBuf};
 
-const C: &str = "deps-odd";
 const USAGE: &str = "用法：kit install-deps <skill 名字> [npm|pip]";
 /// venv's own python (kit.ps1's Venv-Python)
 const VPY: &[u8] = if cfg!(windows) { b"/venv/Scripts/python.exe" } else { b"/venv/bin/python" };
@@ -54,11 +50,6 @@ fn lines(d: &[u8]) -> Vec<&[u8]> {
     }
     v
 }
-/// a name bash and awk read their own way: a path (/), . or .., a new line, a backslash (awk -v), one awk compares as a number
-fn odd_name(n: &[u8]) -> bool {
-    n.contains(&b'/') || n == b"." || n == b".." || n.iter().any(|c| b"\n\\".contains(c)) || std::str::from_utf8(n).ok().and_then(|s| s.trim().parse::<f64>().ok()).is_some()
-}
-
 // ---------- what bash's awk and grep say about the files (pure) ----------
 
 /// unq: a JSON text's quotes taken off
@@ -432,13 +423,10 @@ fn mktemp_win(t: &[u8]) -> Option<B> {
         std::fs::create_dir(bp(&d)).is_ok().then_some(d)
     })
 }
-/// a name or file bash reads its own way: Ok(3) (bash's); Windows: the source's own words (find_item's) said, Ok(3)
-/// (main says it, exit 1)
+/// a name or file kit cannot read: the source's own words (find_item's) said, Ok(3) (main says it, exit 1)
 fn odd3(e: &[u8]) -> R<i32> {
-    if cfg!(windows) {
-        use std::io::Write;
-        let _ = std::io::stderr().lock().write_all(e);
-    }
+    use std::io::Write;
+    let _ = std::io::stderr().lock().write_all(e);
     Ok(3)
 }
 
@@ -622,7 +610,7 @@ impl D {
         }
     }
 
-    /// cmd_install_deps ARGS : its exit code (3: bash's, nothing said or written yet)
+    /// cmd_install_deps ARGS : its exit code (3: what kit cannot read, said; 4, 6: kit sync's part next)
     fn go(&mut self, a: &[B]) -> R<i32> {
         if a.len() == 2 && a[0] == b"mcp" && a[1] != b"npm" && a[1] != b"pip" {
             return self.mcp(&a[1]);
@@ -651,9 +639,6 @@ impl D {
             return self.die(&cat(&["名字只能用小寫英文、數字和 -：".as_bytes(), &n])); // (deps/, pydeps/: kit's folders named by it)
         }
         let dirs = crate::sync_codex::dirs_registered(&self.conf);
-        if cfg!(unix) && (odd_name(&n) || dirs.iter().any(|d| d.contains(&b'\\'))) {
-            return Ok(3);
-        }
         let mut ck = Ck::from_env();
         let p = match ck.find_item(b"skill", &n) {
             Ok(p) if ck.err.is_empty() => p,
@@ -706,9 +691,6 @@ impl D {
     fn mcp(&mut self, n: &[u8]) -> R<i32> {
         if !crate::sh::valid_name(n) {
             return self.die(&cat(&["名字只能用小寫英文、數字和 -：".as_bytes(), n])); // (mcp-deps/: kit's folder named by it)
-        }
-        if cfg!(unix) && odd_name(n) {
-            return Ok(3);
         }
         let mut ck = Ck::from_env();
         let p = match ck.find_item(b"mcp", n) {
@@ -828,16 +810,10 @@ fn take_lock(conf: &Path) -> Result<Option<PathBuf>, i32> {
 /// kit-rs install-deps ARGS
 pub fn main(a: &[B]) -> i32 {
     traps();
-    // what bash reads its own way before anything: its lock's wait, cd's CDPATH, no unix/kit beside kit-rs
     let lw = env("KIT_LOCK_WAIT");
-    if cfg!(windows) && !lw.is_empty() && !lw.iter().all(u8::is_ascii_digit) {
+    if !lw.is_empty() && !lw.iter().all(u8::is_ascii_digit) {
         warn("KIT_LOCK_WAIT 要是秒數（只有數字）".as_bytes());
         return 1;
-    }
-    if (!lw.is_empty() && !lw.iter().all(u8::is_ascii_digit)) || !env("CDPATH").is_empty() || crate::status::kit_lib().as_os_str().is_empty() {
-        if cfg!(unix) {
-            return crate::task_w::fallback(C);
-        }
     }
     let k = crate::Kit::from_env();
     let conf = k.conf.clone().into_os_string().into_encoded_bytes();
@@ -852,28 +828,33 @@ pub fn main(a: &[B]) -> i32 {
     };
     let mut d = D { conf, lock, tmp: None, stage: None, pip: None, dry: !env("KIT_DRY_RUN").is_empty() };
     let c = d.go(a).unwrap_or_else(|c| c);
-    if cfg!(windows) {
-        d.on_exit(false);
-        return match c {
-            3 => {
-                warn("kit 讀不懂這個 skill 或 MCP 的設定（上面有說的照著修）：什麼都沒裝".as_bytes());
-                1
-            }
-            4 | 6 => {
-                // (kit.ps1's Apply-Rules, or Apply-Dirs and Apply-All: kit sync, the lock let go first)
-                #[cfg(windows)]
-                crate::run::win_sync();
-                0
-            }
-            c => c,
-        };
-    }
     if c == 3 {
         d.on_exit(false);
-        return crate::task_w::fallback(C);
+        warn("kit 讀不懂這個 skill 或 MCP 的設定（上面有說的照著修）：什麼都沒裝".as_bytes());
+        return 1;
     }
-    d.on_exit(c == 4 || c == 6);
-    c
+    #[cfg(windows)]
+    {
+        d.on_exit(false);
+        if c == 4 || c == 6 {
+            crate::run::win_sync(); // (kit sync, the lock let go first)
+            return 0;
+        }
+        c
+    }
+    #[cfg(unix)]
+    {
+        // kit sync's part after it, with this lock: a skill's: the account's instructions (the python line); an MCP's: the
+        // folders and the account
+        let parts = crate::addrm::Parts { json: false, vars: Vec::new(), failed: Default::default() };
+        let r = match c {
+            4 => parts.run(&[b"sync-want"], &[], None, true).and_then(|w| parts.run(&[b"sync-rules"], &[], Some(w.strip_suffix(b"\n").unwrap_or(&w)), false)).map(|_| ()),
+            6 => crate::sync_run::apply_dirs(&parts, &d.conf).and_then(|_| parts.apply_claude()),
+            _ => Err(c),
+        };
+        d.on_exit(false);
+        r.err().unwrap_or(0)
+    }
 }
 
 #[cfg(test)]

@@ -1,6 +1,6 @@
 //! kit tab show ID --json, kit agents --json, kit agent NAME add|rm|delete (#291): the bytes, files and exit codes of unix/kit's
 //! cmd_tab show, cmd_agents, cmd_agent and agent_delete (kit agents, kit agent: their bash went, #357; a source or kit.yaml it
-//! cannot read is said, exit 1). Not done here (3, nothing written or said): kit tab show's text.
+//! cannot read is said, exit 1).
 
 use crate::check::{is_file, real_dir, yaml, Ck};
 use crate::sh::{self, json_s, lines, put, B};
@@ -24,7 +24,7 @@ fn tab_null(s: &[u8]) -> B {
     }
 }
 /// the stop of a command: "kit: M" on stderr (and, --json, its error on stdout), exit 1
-fn die(json: bool, code: &str, m: &[u8]) -> i32 {
+pub(crate) fn die(json: bool, code: &str, m: &[u8]) -> i32 {
     put(true, &cat(&[b"kit: ", m, b"\n"]));
     if json {
         put(false, &cat(&[b"{\"error\": {\"code\": ", &json_s(code.as_bytes()), b", \"message\": ", &json_s(m), b"}}\n"]));
@@ -53,13 +53,16 @@ fn json_arr(v: &[B]) -> B {
     cat(&[b"[", &x.join(&b", "[..]), b"]"])
 }
 
-/// the folder a tab ran in, kit's own for it (dir_root: the nearest at or above it with .agentkit, not / or home); None: bash's way
+/// the folder a tab ran in, kit's own for it (dir_root: the nearest at or above it with .agentkit, not / or home), empty: none; None: DIR is not a whole path
 pub(crate) fn tab_folder(dir: &[u8]) -> Option<B> {
     if cfg!(windows) {
         return Some(tab_folder_win(dir));
     }
+    if dir.is_empty() {
+        return Some(B::new());
+    }
     if !dir.starts_with(b"/") {
-        return None; // (no dir, a relative one: cd's own way)
+        return None; // (a relative one: tab.tsv written wrong)
     }
     let Some(d) = real_dir(dir) else { return Some(B::new()) };
     let home = env("HOME");
@@ -116,7 +119,7 @@ fn dir_lines(d: &[u8], marks: bool) -> Vec<B> {
 fn placed_copy(conf: &Path, d: &[u8]) -> PathBuf {
     conf.join("placed").join(format!("{}.md", crate::list::cksum(d).0))
 }
-/// dir_items DIR : what the folder has: the placed agent's (less the ones you took out), then what you added; None: bash's way
+/// dir_items DIR : what the folder has: the placed agent's (less the ones you took out), then what you added; None: a source line kit cannot read
 pub(crate) fn dir_items(ck: &mut Ck, conf: &Path, d: &[u8]) -> Option<Vec<B>> {
     let dl = dir_lines(d, false);
     let nots: Vec<B> = dl.iter().filter_map(|l| l.strip_prefix(b"not:").map(|x| x.to_vec())).collect();
@@ -135,9 +138,6 @@ pub(crate) fn dir_items(ck: &mut Ck, conf: &Path, d: &[u8]) -> Option<Vec<B>> {
             for (k, key) in [(&b"rule"[..], &b"rules"[..]), (b"skill", b"skills"), (b"mcp", b"mcp"), (b"plugin", b"plugins")] {
                 for x in fm_val(&fm, key) {
                     for n in x.split(|c| b" \t\n".contains(c)).filter(|w| !w.is_empty()) {
-                        if n.iter().any(|c| b"*?[".contains(c)) {
-                            return None;
-                        }
                         if ck.find_item(k, n).ok()?.is_some() {
                             let i = cat(&[k, b":", n]);
                             if !nots.contains(&i) {
@@ -187,9 +187,7 @@ fn read3(l: &[u8]) -> [B; 3] {
     o
 }
 
-const TUSE: &str = "用法：kit tab list [--json] | kit tab show <分頁> [--json] | kit tab bind <agent> [--tab <分頁>] | kit tab resume <分頁> [--json] | kit tab rm <分頁>... | kit tab keep [<分頁>...]";
-/// (kit-rs reads unix/kit, kit.ps1 on Windows, for its version)
-const NO_KIT: &str = "讀不到 kit 的版本：要由 kit 叫 kit-rs（直接跑 kit agents）";
+pub(crate) const TUSE: &str = "用法：kit tab list [--json] | kit tab show <分頁> [--json] | kit tab bind <agent> [--tab <分頁>] | kit tab resume <分頁> [--json] | kit tab rm <分頁>... | kit tab keep [<分頁>...]";
 const NOT_INIT: &str = "還沒設定：先打  kit init <網址或資料夾>";
 
 /// tab_ok ID : its message when not a tab id (letters, digits, . _ -, 1 to 64, not first . or -)
@@ -227,7 +225,7 @@ fn say(json: bool, m: &[u8]) {
     }
 }
 
-/// kit tab show|rm|keep|SUB ARGS (cmd_tab, but list, bind, resume): its exit code; 3: bash's (nothing said or written)
+/// kit tab show|rm|keep|SUB ARGS (cmd_tab, but list, bind, resume): its exit code
 pub fn tab_main(sub: &[u8], a: &[B]) -> i32 {
     let mut json = false;
     let mut ids: Vec<&B> = Vec::new();
@@ -290,12 +288,12 @@ pub fn tab_main(sub: &[u8], a: &[B]) -> i32 {
     let td = tabs.join(bp(id));
     let Ok(d) = std::fs::read(td.join("tab.tsv")) else {
         if td.join("tab.tsv").is_file() {
-            return fallback("tab-odd");
+            return die(json, "error", &cat(&["讀不到 ".as_bytes(), &sh::pb(&td.join("tab.tsv"))]));
         }
         return die(json, "no_tab", &cat(&["沒有分頁 ".as_bytes(), id, "（kit open --tab 開過、還沒清掉的才有）".as_bytes()]));
     };
     let get = |key: &[u8]| tget(&d, key);
-    let Some((ver, api)) = crate::tabs::version_api() else { return fallback("tab-odd") };
+    let (ver, api) = crate::tabs::version_api();
     let mut ck = Ck::from_env();
     let Ok(acct) = ck.wanted() else { return fallback("tab-odd") };
     let dir = get(b"dir");
@@ -306,9 +304,7 @@ pub fn tab_main(sub: &[u8], a: &[B]) -> i32 {
             None => return fallback("tab-odd"),
         }
     };
-    if !ck.err.is_empty() {
-        return fallback("tab-odd"); // (a source's yaml bash reads in its own way: its errors said)
-    }
+    put(true, &std::mem::take(&mut ck.err)); // (a source's yaml error: said, the rest shown)
     let (tool, ag) = (get(b"tool"), get(b"agent"));
     let items: Vec<[B; 3]> = lines(&d)
         .filter_map(|l| {
@@ -390,9 +386,6 @@ fn claude_sid(conf: &Path, pid: i64, dir: &[u8]) -> Option<B> {
             }
             let ps = pid.to_string().into_bytes();
             let hits: Vec<&[B; 4]> = w.values().filter(|x| x[0] == ps || x[1] == ps).collect();
-            if hits.len() > 1 {
-                return Some(b"\x00".to_vec()); // (awk's for-in order: bash's own way)
-            }
             if let Some(x) = hits.first() {
                 sid = x[2].clone();
                 cwd = crate::hooks::unjs(&x[3]);
@@ -456,12 +449,9 @@ fn copy_n(src: &Path, dst: &Path) {
     }
 }
 
-/// kit tab bind AGENT [--tab ID] : its exit code; 3: bash's (nothing written)
+/// kit tab bind AGENT [--tab ID] : its exit code
 pub fn tab_bind_main(a: &[B]) -> i32 {
     let use_ = "用法：kit tab bind <agent> [--tab <分頁>]".as_bytes();
-    if a.iter().any(|x| x.contains(&b'\\')) {
-        return fallback("tab-odd"); // (awk -v reads its escapes)
-    }
     let Some(ag) = a.first() else { return die(false, "usage", use_) };
     let mut id = env("KIT_TAB");
     if id.is_empty() {
@@ -510,14 +500,12 @@ pub fn tab_bind_main(a: &[B]) -> i32 {
         sets.push((b"pid", pid.to_string().into_bytes()));
         sets.push((b"dir", cwd.clone()));
         if tool == "claude" {
-            match claude_sid(&k.conf, pid, &cwd) {
-                Some(x) if x == b"\x00" => return fallback("tab-odd"),
-                Some(x) => sets.push((b"session", x)),
-                None => {}
+            if let Some(x) = claude_sid(&k.conf, pid, &cwd) {
+                sets.push((b"session", x));
             }
         }
     }
-    if sets.iter().any(|(_, v)| (!cfg!(windows) && v.contains(&b'\\')) || v.contains(&b'\n')) { // (Windows: a folder's \ as it is, kit.ps1's)
+    if sets.iter().any(|(_, v)| v.contains(&b'\n')) {
         return fallback("tab-odd");
     }
     let sh0 = sh::Sh::new(k.conf.clone());
@@ -544,7 +532,7 @@ pub fn tab_bind_main(a: &[B]) -> i32 {
     0
 }
 
-/// kit tab resume TAB [--json] : its exit code; 3: bash's
+/// kit tab resume TAB [--json] : its exit code
 /// (#348 action 2) how far apart two resumes may be and still be in a row
 const RESUME_ROW: i64 = 1800;
 /// resume-fail's count, 0 when its last typing is RESUME_ROW seconds old (or the line is not "<n>\t<epoch>")
@@ -701,7 +689,7 @@ pub fn tab_resume_main(a: &[B]) -> i32 {
         return die(json, "unreachable", &cat(&["打不進分頁 ".as_bytes(), id, "（hc send 失敗）：自己在那一格打 ".as_bytes(), &line]));
     }
     if json {
-        let Some((ver, api)) = crate::tabs::version_api() else { return 0 };
+        let (ver, api) = crate::tabs::version_api();
         put(false, &cat(&[b"{\"kit\": ", &json_s(&ver), b", \"api\": ", &json_s(&api), b", \"tab\": ", &json_s(id), b", \"tool\": \"claude\", \"session\": ", &json_s(&sid), b", \"typed\": ", &json_s(&line), b"}\n"]));
     } else {
         say(false, &cat(&["kit：在分頁 ".as_bytes(), id, " 打了 ".as_bytes(), &line]));
@@ -758,7 +746,7 @@ fn fm_body(f: &[u8]) -> B {
 pub fn agents_main(a: &[B]) -> i32 {
     let json = a.iter().any(|x| x == b"--json");
     if a.len() == 2 && json && a.iter().any(|x| x == b"--open") {
-        let Some((ver, _)) = crate::tabs::version_api() else { return die(true, "no-kit", NO_KIT.as_bytes()) };
+        let (ver, _) = crate::tabs::version_api();
         put(false, &crate::open::open_json(&ver));
         return 0;
     }
@@ -770,7 +758,7 @@ pub fn agents_main(a: &[B]) -> i32 {
     if !k.conf.join("machine.yaml").is_file() {
         return die(true, "not_init", "還沒設定：先打  kit init <網址或資料夾>".as_bytes());
     }
-    let Some((ver, _)) = crate::tabs::version_api() else { return die(true, "no-kit", NO_KIT.as_bytes()) };
+    let (ver, _) = crate::tabs::version_api();
     let mut ck = Ck::from_env();
     let Ok(items) = ck.available() else { return die(true, "bad_yaml", &ck.bad()) };
     let of = |p: &[u8]| -> Vec<B> { items.iter().filter_map(|x| x.strip_prefix(p).map(|y| y.to_vec())).collect() };

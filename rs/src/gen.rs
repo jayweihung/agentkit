@@ -1,6 +1,5 @@
 //! kit describe, kit new, kit tools (#291): the bytes, files and exit codes of unix/kit's cmd_describe, cmd_new, cmd_tools
-//! (their bash went, #357: what they cannot read is said, exit 1). Not done here (exit 3, nothing written or said yet): what
-//! kit outdated leaves to unix/kit, new --config and tools on Windows (kit.ps1's), each a [code] of tests/rs-todo.txt.
+//! (their bash went, #357: what they cannot read is said, exit 1).
 #![cfg_attr(not(unix), allow(dead_code))]
 
 use crate::check::{is_file, yaml, Ck};
@@ -64,7 +63,7 @@ pub fn main(a: &[B]) -> i32 {
 // ---------- kit describe ----------
 const DESC_ZH: &[u8] = b"descriptions-zh.txt";
 
-/// item_desc KIND FILE : the description (as $(item_desc …) has it); None: what bash reads in its own way
+/// item_desc KIND FILE : the description (as $(item_desc …) has it); None: a file it cannot read
 pub(crate) fn item_desc(k: &[u8], f: &[u8]) -> Option<B> {
     let d = std::fs::read(bp(f)).unwrap_or_default();
     match k {
@@ -1371,7 +1370,7 @@ impl Outd {
         }
         c.output().ok()
     }
-    /// collect_allowed URL DIR : the URL is (inside) one of collect_sources; None: bash's way (its errors, words it splits)
+    /// collect_allowed URL DIR : the URL is (inside) one of collect_sources; None: a source it cannot read
     fn allowed(&mut self, url: &[u8], d: &[u8]) -> Option<bool> {
         let id = url_id(url);
         let mut ds = vec![d.to_vec()];
@@ -1399,7 +1398,7 @@ impl Outd {
         Some(false)
     }
     /// outdated_ok URL COMMIT DIR : a lock line git may be asked about: neither starts with - (an option to git ls-remote,
-    /// fetch), a host DIR allows (its own allowed_hosts, else every source's and its; git's insteadOf too). None: bash's way
+    /// fetch), a host DIR allows (its own allowed_hosts, else every source's and its; git's insteadOf too). None: what it cannot read
     fn ok(&mut self, url: &[u8], sha: &[u8], d: &[u8]) -> Option<bool> {
         if url.starts_with(b"-") || sha.starts_with(b"-") {
             return Some(false);
@@ -1695,7 +1694,7 @@ fn outdated_json(o: &mut Outd, one: Option<B>) -> i32 {
             None => return fallback("outdated-odd"),
         },
     };
-    let Some((ver, api)) = crate::tabs::version_api() else { return fallback("outdated-odd") };
+    let (ver, api) = crate::tabs::version_api();
     let at = crate::sh::Sh::new(crate::Kit::from_env().conf).now();
     let mut out = cat(&[b"{\n  \"kit\": ", &sh::json_s(&ver), b",\n  \"api\": ", &sh::json_s(&api), b",\n  \"at\": ", at.to_string().as_bytes(), b",\n  \"skills\": ["]);
     let mut first = true;
@@ -1746,7 +1745,7 @@ fn outdated_json(o: &mut Outd, one: Option<B>) -> i32 {
     put(false, &out);
     0
 }
-/// { [ -f kit.yaml ] && pwd -P; [ -f "$MACHINE" ] && src_dirs; } | awk 'NF && !seen[$0]++'; None: bash's way
+/// { [ -f kit.yaml ] && pwd -P; [ -f "$MACHINE" ] && src_dirs; } | awk 'NF && !seen[$0]++'; None: what it cannot read
 fn lock_dirs(ck: &mut Ck) -> Option<Vec<B>> {
     let mut v = Vec::new();
     if is_file(b"./kit.yaml") {
@@ -1799,12 +1798,11 @@ fn rm_rf(p: &[u8]) {
     }
 }
 fn outdated_diff(name: &[u8], to: &[u8], file: &[u8], json: bool) -> i32 {
-    // (a name awk -v reads its own way or compares as a number)
-    if name.contains(&b'\\') || std::str::from_utf8(name).ok().and_then(|s| s.trim().parse::<f64>().ok()).is_some() {
+    if name.contains(&b'\\') {
         return fallback("outdated-odd");
     }
     let utf8 = |x: &[u8]| std::str::from_utf8(x).is_ok();
-    let va = if json { crate::tabs::version_api() } else { Some((B::new(), B::new())) };
+    let va = Some(if json { crate::tabs::version_api() } else { (B::new(), B::new()) });
     let Some((ver, api)) = va.filter(|(v, a)| !json || (utf8(v) && utf8(a) && utf8(name) && utf8(file))) else { return fallback("outdated-odd") };
     let mut ck = Ck::from_env();
     let dirs = if !to.is_empty() {
@@ -1939,11 +1937,14 @@ fn outdated_diff(name: &[u8], to: &[u8], file: &[u8], json: bool) -> i32 {
         let a: Vec<&std::ffi::OsStr> = a.iter().map(|x| x.as_os_str()).collect();
         let mut out = run(true, &a).map(|x| x.stdout).unwrap_or_default();
         let cut = out.len() > OUTDATED_DIFF_MAX;
-        // (bash's ${#out} counts characters in its locale, $(…) drops NUL bytes: only ASCII is the same here)
-        if out.contains(&0) || (cut && !out.is_ascii()) || (json && !utf8(&out)) {
-            return fallback("outdated-odd");
+        if cut {
+            let n = (0..=OUTDATED_DIFF_MAX).rev().find(|&i| out[i] & 0xC0 != 0x80).unwrap_or(0); // (not in the middle of a character)
+            out.truncate(n);
         }
-        out.truncate(OUTDATED_DIFF_MAX);
+        out.retain(|&c| c != 0);
+        if json {
+            out = String::from_utf8_lossy(&out).into_owned().into_bytes();
+        }
         if !json {
             put(false, &out);
             if cut && say_on {

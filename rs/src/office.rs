@@ -4,7 +4,7 @@
 use crate::awk::{self, num};
 use crate::card::{Patrol, B};
 use crate::sh::{self, lines};
-use crate::task_w::{chan::CUSE, fallback};
+use crate::task_w::chan::CUSE;
 use crate::{pending, Kit};
 use std::collections::HashMap;
 
@@ -339,11 +339,7 @@ pub fn mine_main(a: &[&str]) -> i32 {
             "--json" => {}
             "--cleared" => cleared = true,
             "--clear" => {
-                // (bash's ${#1} counts characters in its locale: past ASCII, bash's; Windows: characters, then not one it takes)
                 let Some(v) = a.get(i + 1) else { return die_c(json, "usage", OUSE.as_bytes()) };
-                if !v.is_ascii() && !cfg!(windows) {
-                    return fallback("office-usage");
-                }
                 if v.chars().count() > 80 {
                     return die_c(json, "usage", OUSE.as_bytes());
                 }
@@ -353,8 +349,7 @@ pub fn mine_main(a: &[&str]) -> i32 {
                 mc = Some(v.as_bytes().to_vec());
                 i += 1;
             }
-            _ if cfg!(windows) => return die_c(json, "usage", OUSE.as_bytes()), // (Windows: no bash to say it)
-            _ => return fallback("office-usage"),
+            _ => return die_c(json, "usage", OUSE.as_bytes()),
         }
         i += 1;
     }

@@ -1,7 +1,7 @@
 //! kit sync's version record (unix/kit's ver_record, ver_targets, ver_scan's working-tree ids, mtimes): after kit wrote the
 //! tools' files, state.tsv's "ver" lines ("dir:<folder>:ver" for a folder's own) for what each tool has now, as bash writes
 //! them. Git is asked what bash asks it (ls-tree, ls-files, diff, hash-object). A path git quotes is no item's (bash's key()
-//! reads it as one starting with "), a changed item's path split and globbed as bash's -- $dp; an empty source line: exit 3.
+//! reads it as one starting with "), a changed item's path split and globbed as bash's -- $dp; an empty source line: said, exit 1.
 use crate::card::B;
 use crate::check::Ck;
 use crate::sync_dirs::{bp, dir_items, dirs_registered, words};
@@ -456,7 +456,7 @@ fn record() -> R<()> {
 
 /// a temporary folder ver_record cannot make: nothing recorded, as bash's mktemp -d || return 0
 const NO_TMP: &str = "no-tmp";
-/// kit-rs ver-record : 0 done; 3: bash's (nothing written)
+/// kit-rs ver-record : 0 done; 1: said
 pub fn main() -> i32 {
     match record() {
         Ok(()) | Err(NO_TMP) => 0,

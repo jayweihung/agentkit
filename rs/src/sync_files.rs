@@ -1,7 +1,6 @@
 //! kit sync's instruction files (unix/kit's apply_rules: set_rules, rules_body, py_hint, item_file) and the block writers
 //! they and Codex's config.toml share (replace_block, replace_top_block, toml_user): the same bytes bash's awk writes.
-//! Worked out in memory first: what bash would say its own way (a machine.yaml with an error, a copy to the store that
-//! fails) is exit 3 before anything is written or said.
+//! Worked out in memory first: what it cannot read is said (exit 1) before anything is written.
 use crate::card::B;
 use crate::check::{is_file, Ck};
 use crate::items::State;
@@ -312,7 +311,7 @@ pub(crate) fn block_put(f: &[u8], new: &[u8]) -> bool {
         false
     }
 }
-/// kit-rs run with arguments unix/kit never gives, or a stdin it cannot read: said, exit 1 (rs_sync: bash does that part)
+/// kit-rs run with arguments unix/kit never gives, or a stdin it cannot read: said, exit 1
 pub(crate) fn bad_call(part: &str) -> ! {
     use std::io::Write;
     let _ = std::io::stdout().flush();

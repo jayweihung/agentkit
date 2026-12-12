@@ -1,7 +1,6 @@
 //! kit list --json worked out (#291): unix/kit's cmd_list_json and what it leans on (ver_list_prep with ver_scan's versions,
 //! tool_cache, needs_json, packages_json, parts_json, mcp_list_json, desc_zh_fill, sign_json), byte for byte as bash prints it,
-//! for a miss of list_cached (list.rs keeps it as bash does). None: what bash reads in its own way (a [list-json] case of
-//! tests/rs-todo.txt), nothing written or said yet: unix/kit works it out.
+//! for a miss of list_cached (list.rs keeps it as bash did). None: what it cannot read (a [list-json] case of tests/rs-todo.txt).
 use crate::card::B;
 use crate::check::{glob, is_file, yaml, Ck};
 use std::collections::{HashMap, HashSet};
@@ -67,14 +66,6 @@ fn read2(l: &[u8]) -> (B, B) {
     let l = t(l);
     let i = l.iter().position(|&c| c == b'\t').unwrap_or(l.len());
     (l[..i].to_vec(), t(&l[i..]))
-}
-/// a value awk -v reads its own way (a backslash) or a word bash's for would split or glob
-fn odd(x: &[u8]) -> bool {
-    x.iter().any(|c| b"\\\t\n".contains(c))
-}
-/// one awk compares as a number ($1 == n: both look like numbers)
-fn numish(x: &[u8]) -> bool {
-    x.iter().any(u8::is_ascii_digit) && x.iter().all(|c| c.is_ascii_digit() || b".+-eE \t".contains(c))
 }
 /// fm_starts FILE : its first line (CR and NUL taken out, as bash's read) is ---
 fn fm_starts(f: &[u8]) -> bool {
@@ -398,10 +389,7 @@ impl L<'_> {
         let t = ls(b"T").into_iter().next().unwrap_or_default();
         let mut o = cat(&[b", \"type\": ", &bj(if t.is_empty() { b"stdio" } else { &t }), b", \"vars\": ["]);
         let vs = ls(b"V").join(&b'\n');
-        if vs.iter().any(|c| b"*?[=\0".contains(c)) {
-            return None; // (for v in $(…): globbed; printenv's own way)
-        }
-        for (i, v) in vs.split(|c| b" \t\n".contains(c)).filter(|v| !v.is_empty()).enumerate() {
+        for (i, v) in vs.split(|c| b" \t\n".contains(c)).filter(|v| !v.is_empty() && !v.iter().any(|c| b"=\0".contains(c))).enumerate() {
             let mut x = std::env::var_os(crate::sh::p(v)).map(|x| x.into_encoded_bytes()).unwrap_or_default();
             while x.last() == Some(&b'\n') {
                 x.pop();
@@ -511,16 +499,13 @@ pub(crate) struct Out {
     pub a_log: B,
 }
 
-/// cmd_list_json (HERE: --dir as list_cached has it, --pid, --tool); None: bash's
+/// cmd_list_json (HERE: --dir as list_cached has it, --pid, --tool); None: a source line kit cannot read (said by the caller)
 pub(crate) fn work(ck: &mut Ck, now_ms: i64, here: &[B; 3]) -> Option<Out> {
     let k = crate::Kit::from_env();
     let conf = crate::sh::pb(&k.conf);
     let lib = ck.lib.clone()?;
     let st = crate::items::State::from_conf(&k.conf);
     let srcs = ck.src_dirs().ok()?;
-    if srcs.iter().any(|d| odd(d)) {
-        return None;
-    }
     let want = ck.wanted().ok()?;
     let req = ck.required_items().ok()?;
     let rows = std::fs::read(&st.0).unwrap_or_default();
@@ -540,14 +525,11 @@ pub(crate) fn work(ck: &mut Ck, now_ms: i64, here: &[B; 3]) -> Option<Out> {
         reqs.extend(ls.into_iter().filter(|l| l.starts_with(b"requires.")).map(|l| cat(&[&y, b":", &l])));
     }
     let (tc, skipped) = crate::gen::tool_cache(ck)?;
-    if !skipped.is_empty() {
-        return None; // (bash says the yaml error each time it reads it)
+    for x in skipped {
+        ck.err.extend_from_slice(&cat(&[b"kit: ", &x, b"\n"]));
     }
     let tc = tc.into_iter().map(|t| (t.name.clone(), t)).collect();
     let all = ck.available().ok()?;
-    if all.iter().any(|i| i.iter().any(|c| b" \t\n*?[".contains(c))) {
-        return None; // (for i in $ALL: split, globbed)
-    }
     // ver_list_prep: each item's source and file, its ', "version" …' part, its line of descriptions-zh.txt
     let mut ver: HashMap<B, (B, crate::sync_ver::Ver)> = HashMap::new();
     for d in &srcs {
@@ -557,16 +539,10 @@ pub(crate) fn work(ck: &mut Ck, now_ms: i64, here: &[B; 3]) -> Option<Out> {
     }
     // --dir: the folder kit uses for it (dir_root), what it has (fitems), what each tool has of it (F rows of state.tsv)
     let hd = &here[0];
-    if odd(hd) || (!hd.is_empty() && !is_dir(hd) && (!hd.starts_with(b"/") || hd.ends_with(b"/") || crate::sh::index_of(hd, b"//").is_some())) {
-        return None; // (awk -v; list_cached's dirname up to / from one that is no folder)
-    }
     let mut froot = B::new();
     let mut fit: Vec<B> = Vec::new();
     if !hd.is_empty() && is_dir(hd) {
         froot = crate::addrm::dir_root(hd)?;
-        if odd(&froot) {
-            return None;
-        }
         fit = crate::sync_dirs::dir_items(ck, &conf, &froot).ok()?;
     }
     let fk = cat(&[b"dir:", &froot, b":ver"]);
@@ -614,11 +590,11 @@ pub(crate) fn work(ck: &mut Ck, now_ms: i64, here: &[B; 3]) -> Option<Out> {
                 (k.starts_with(&p) || k.starts_with(&q)) && (ls.is_empty() || crate::awk::num(at) > crate::awk::num(&ls))
             });
             if need {
-                let ag = crate::files::agent(pid, t.clone(), hd.clone())?;
+                let ag = crate::files::agent(pid, t.clone(), hd.clone());
                 if ag.log.is_empty() {
                     nouse = true;
                 } else {
-                    used = used_first(&conf, &t, &ag.log)?;
+                    used = used_first(&conf, &t, &ag.log);
                     a_log = ag.log;
                 }
             }
@@ -716,17 +692,12 @@ pub(crate) fn work(ck: &mut Ck, now_ms: i64, here: &[B; 3]) -> Option<Out> {
         let n = crate::check::src_name(&s).to_vec();
         let mut since: B = b"null".to_vec();
         if !sf.is_empty() {
-            if odd(&n) || numish(&n) {
-                return None; // (awk -v n; $1 == n)
-            }
             let found = lines(&un_old).into_iter().map(|l| l.split(|&c| c == b'\t').collect::<Vec<_>>()).find(|x| x[0] == &n[..]);
             let (a, b) = match found {
-                Some(x) => (x.get(1).map(|y| y.to_vec()).unwrap_or_default(), x.get(2).map(|y| y.to_vec()).unwrap_or_default()),
-                None => (now_ms.to_string().into_bytes(), b"0".to_vec()),
+                // (a line of it broken: from now)
+                Some(x) if x.len() > 2 && crate::sh::digits(x[1]) && crate::sh::digits(x[2]) => (x[1].to_vec(), x[2].to_vec()),
+                _ => (now_ms.to_string().into_bytes(), b"0".to_vec()),
             };
-            if a.is_empty() || !a.iter().all(u8::is_ascii_digit) || b.is_empty() || !b.iter().all(u8::is_ascii_digit) {
-                return None; // (unsent_step's $(( )))
-            }
             un_new.extend_from_slice(&cat(&[&n, b"\t", &a, b"\t", &b, b"\n"]));
             since = a;
         }
@@ -858,9 +829,7 @@ pub(crate) fn work(ck: &mut Ck, now_ms: i64, here: &[B; 3]) -> Option<Out> {
         out.extend_from_slice(&here_json(ck, &conf, &st, hd, pid)?);
     }
     out.extend_from_slice(b"\n}\n");
-    if !ck.err.is_empty() {
-        return None; // (yaml.awk's words, said each time bash reads it)
-    }
+    crate::sh::put(true, &std::mem::take(&mut ck.err)); // (a yaml error: said, the rest listed)
     Some(Out { json: out, un_old, un_new, a_log })
 }
 
@@ -1130,13 +1099,7 @@ fn here_json(ck: &mut Ck, conf: &[u8], st: &crate::items::State, dir: &[u8], pid
     let items = crate::sync_dirs::dir_items(ck, conf, &froot).ok()?;
     let mut fp: Vec<B> = Vec::new();
     let pl: B = items.iter().filter_map(|x| x.strip_prefix(b"plugin:")).flat_map(|x| cat(&[x, b"\n"])).collect();
-    if pl.iter().any(|c| b"*?[".contains(c)) {
-        return None; // (for pn in $(…): globbed)
-    }
     for pn in pl.split(|c| b" \t\n".contains(c)).filter(|x| !x.is_empty()) {
-        if numish(pn) {
-            return None; // (state_get's awk -v n; $2 == n)
-        }
         let t: Vec<B> = [&b"claude"[..], b"omp"].iter().filter(|t| !st.get(&cat(&[b"dir:", &froot, b":plugin.", t]), pn).is_empty()).map(|t| t.to_vec()).collect();
         fp.push(cat(&[b"{\"name\": ", &bj(pn), b", \"tools\": ", &jarr(&t), b", \"note\": ", &bj("Codex 只能整個帳號裝".as_bytes()), b"}"]));
     }
@@ -1254,7 +1217,7 @@ fn run_agent(conf: &[u8], pid: &[u8]) -> B {
     let t = std::fs::read(bp(&found)).unwrap_or_default();
     t.split(|&c| c == b'\n').next().unwrap_or(b"").to_vec()
 }
-/// agent_json NAME : {"name", "source", "rules", "skills", "mcp", "plugins"} of a kit agent; None: bash's
+/// agent_json NAME : {"name", "source", "rules", "skills", "mcp", "plugins"} of a kit agent; None: a source line kit cannot read
 fn agent_json(ck: &mut Ck, n: &[u8]) -> Option<B> {
     let (mut fm, mut src) = (Vec::new(), B::new());
     if let Some(f) = ck.find_item(b"agent", n).ok()? {
@@ -1284,15 +1247,15 @@ fn fmt_num(v: f64) -> B {
 }
 /// used_first TOOL LOG : each skill and the first time that conversation read it (seconds since 1970). Each file (a Claude's
 /// sub-agents' too) read on from where the last kit list --pid stopped ($KIT_CONF/cache/used: what was found and how far it
-/// read); only whole lines. None: bash's (NUL bytes)
-fn used_first(conf: &[u8], tool: &[u8], log: &[u8]) -> Option<HashMap<B, f64>> {
+/// read); only whole lines
+fn used_first(conf: &[u8], tool: &[u8], log: &[u8]) -> HashMap<B, f64> {
     let mut all: HashMap<B, f64> = HashMap::new();
-    if !is_file(log) || !matches!(tool, b"claude" | b"codex") {
-        return if tool == b"omp" && is_file(log) { None } else { Some(all) };
+    if !is_file(log) {
+        return all;
     }
     let c = cat(&[conf, b"/cache/used"]);
     if std::fs::create_dir_all(bp(&c)).is_err() {
-        return Some(all);
+        return all;
     }
     let mut fs: Vec<B> = vec![log.to_vec()];
     if tool == b"claude" {
@@ -1322,7 +1285,7 @@ fn used_first(conf: &[u8], tool: &[u8], log: &[u8]) -> Option<HashMap<B, f64>> {
         if off.is_empty() || !off.iter().all(u8::is_ascii_digit) {
             off = b"0".to_vec();
         }
-        let mut offn: usize = std::str::from_utf8(&off).ok()?.parse().ok()?;
+        let mut offn: usize = crate::sh::s(&off).parse().unwrap_or(0);
         let mut seen: HashMap<B, B> = HashMap::new();
         let mut order: Vec<B> = Vec::new();
         if p != &f[..] || sz < offn {
@@ -1349,7 +1312,7 @@ fn used_first(conf: &[u8], tool: &[u8], log: &[u8]) -> Option<HashMap<B, f64>> {
                 let part = t.len() - t.iter().rposition(|&c| c == b'\n').map_or(0, |x| x + 1);
                 end = (sz - part).max(offn);
             }
-            let rows = if end > offn { crate::files::used_chunk(tool, &data[offn..end], i, f == log)? } else { Vec::new() };
+            let rows = if end > offn { crate::files::used_chunk(tool, &data[offn..end], i, f == log) } else { Vec::new() };
             let mut tn: Option<f64> = if ta.is_empty() { None } else { Some(crate::awk::num(&ta)) };
             let mut tas = ta.clone();
             for r in rows {
@@ -1388,7 +1351,7 @@ fn used_first(conf: &[u8], tool: &[u8], log: &[u8]) -> Option<HashMap<B, f64>> {
             }
         }
     }
-    Some(all)
+    all
 }
 
 #[cfg(test)]

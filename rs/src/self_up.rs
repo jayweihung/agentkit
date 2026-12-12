@@ -4,8 +4,7 @@
 //! is kit-rs's only (KIT_NEEDS_RS=1) unless that version's kit-rs can be placed; then the kit-rs of the commit installed is
 //! placed only when it was built from that commit, its sha256 (worked out here) is the record's (approvals: the signed
 //! approved.txt's kit-rs line naming the commit; else ~/src/kit-rs.git's SHA256SUMS) and it says that commit itself.
-//! unix/kit hands it over at its top (KIT_RS_LIB: its KIT_LIB). Exit 0; 1: stopped (said); 5: Src stopped it (unix/kit
-//! ends 1); 3 (nothing said or done): bash's.
+//! unix/kit hands it over at its top (KIT_RS_LIB: its KIT_LIB). Exit 0; 1: stopped (said).
 use crate::card::B;
 use crate::check::{src_name, Ck};
 use crate::sync_src::{Err as E, Src};
@@ -204,7 +203,7 @@ impl Up {
                 let _ = std::fs::remove_file(bp(&kr));
             } // (Windows: the old kit-rs.exe kept: kit.cmd runs it only while it says the commit installed, kit.ps1 else)
             st.set(b"rs", b"why", Some(&why));
-            say(&cat(&["kit：沒放 kit-rs（".as_bytes(), &why, if cfg!(windows) { "），照舊全用 PowerShell".as_bytes() } else { "），照舊全用 bash".as_bytes() }]));
+            say(&cat(&["kit：沒放 kit-rs（".as_bytes(), &why, if cfg!(windows) { "），照舊全用 PowerShell".as_bytes() } else if !std::fs::read(bp(&j(&self.lib, b"kit"))).is_ok_and(|k| k.split(|&c| c == b'\n').any(|l| l == b"KIT_NEEDS_RS=1")) { "），照舊全用 bash".as_bytes() } else { "）：kit 沒有它不能用，到 clone 裡跑 sh unix/install.sh 看怎麼裝回來".as_bytes() }]));
             Err(why)
         }
     }
@@ -246,18 +245,15 @@ fn file_hash(p: &[u8]) -> B {
 
 /// kit-rs self-update (unix/kit's cmd_self_update)
 pub fn main() -> i32 {
-    // (Windows: nothing given back to kit.ps1: what bash would read its own way is refused, said)
-    let odd = || if cfg!(windows) { die("machine.yaml、state.tsv 或 kit 的 .repo、.rev 讀不懂：不更新 kit（kit check、kit status 看哪裡寫壞了）".as_bytes()) } else { crate::task_w::fallback("selfup-odd") };
+    let odd = || -> i32 { die("machine.yaml、state.tsv 或 kit 的 .repo、.rev 讀不懂：不更新 kit（kit check、kit status 看哪裡寫壞了）".as_bytes()) };
     // KIT_LIB: unix/kit's (KIT_RS_LIB); Windows: the folder of the kit.ps1 next to kit-rs.exe (kit.cmd's KIT_RS_PS1)
-    if cfg!(windows) {
-        std::env::set_var("KIT_RS_DIE1", "1");
-    }
+    std::env::set_var("KIT_RS_DIE1", "1");
     let lib = if cfg!(windows) { bp(&env("KIT_RS_PS1")).parent().map(|d| crate::sh::pb(d)).unwrap_or_default() } else { env("KIT_RS_LIB") };
     if lib.is_empty() {
         return odd();
     }
     let inst: &str = if cfg!(windows) { "windows\\install.ps1" } else { "unix/install.sh" };
-    // what bash reads in its own way, before anything is said: machine.yaml with an error or an empty source line, a
+    // what it does not take, before anything is done: machine.yaml with an error or an empty source line, a
     // serial kept that is not a number, NUL bytes in .repo or .rev, a .rev past ASCII (cut by bash's locale)
     let k = crate::Kit::from_env();
     let mut ck = Ck::from_env();
@@ -363,17 +359,7 @@ pub fn main() -> i32 {
     if !rev.is_empty() {
         a.extend_from_slice(&[if cfg!(windows) { &b"-Rev"[..] } else { b"--rev" }, &rev]);
     }
-    // its pid kept while it runs: kit-rs killed meanwhile, unix/kit waits for it before bash does it all again (not two at once)
-    let pf = bp(&cat(&[&lib, b"/.install.pid"]));
-    let ok = match Command::new(if cfg!(windows) { "powershell" } else { "sh" }).args(a.iter().map(|x| bp(x))).spawn() {
-        Ok(mut ch) => {
-            let _ = std::fs::write(&pf, format!("{}\n", ch.id()));
-            let r = ch.wait().is_ok_and(|s| s.success());
-            let _ = std::fs::remove_file(&pf);
-            r
-        }
-        Err(_) => false,
-    };
+    let ok = Command::new(if cfg!(windows) { "powershell" } else { "sh" }).args(a.iter().map(|x| bp(x))).status().is_ok_and(|s| s.success());
     if !ok {
         die("重新安裝失敗".as_bytes());
     }

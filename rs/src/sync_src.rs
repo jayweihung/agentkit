@@ -148,8 +148,8 @@ impl Src {
         if self.sub {
             return Err(());
         }
-        // (Windows' kit self-update, in this process: kit ends 1, as unix/kit makes of a 5)
-        std::process::exit(if cfg!(windows) && std::env::var_os("KIT_RS_DIE1").is_some() { 1 } else { 5 })
+        // (kit self-update, in this process: kit ends 1; a part of kit sync: 5)
+        std::process::exit(if std::env::var_os("KIT_RS_DIE1").is_some() { 1 } else { 5 })
     }
     fn ck(&self) -> Ck {
         let mut c = Ck::from_env();

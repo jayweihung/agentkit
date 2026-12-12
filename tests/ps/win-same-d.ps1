@@ -28,8 +28,8 @@ Own 'tab show --json: the folder''s own found above its folder (a Windows path)'
 Own 'tab show (text)' $true { $rc -eq 0 -and $out -cmatch '(?m)^.*\\proj 的（kit add --dir 改）：$' -and $out.Contains("  skill:gerrit-workflow") -and $out.Contains('分頁 t5：claude，從 agent gerrit 開，在 ') } tab show t5
 W "$C/tabs/t6/tab.tsv" "tool`tcodex`ndir`t$T\nowhere`n"
 Own 'tab show: its folder gone, no folder''s own' $false { $rc -eq 0 -and $out.Contains('"folder": {"dir": null, "items": []}') } tab show t6 --json
-Own 'tab list a word it does not take' $true { Odd 'tab-odd' } tab list --bogus
-Own 'tab bind a \ in the agent''s name' $true { (Odd 'tab-odd') -and -not (Test-Path -LiteralPath "$C/tabs/t9") } tab bind 'a\b' --tab t9
+Own 'tab list a word it does not take' $true { $rc -eq 1 -and $out.StartsWith('kit: 用法：kit tab ') } tab list --bogus
+Own 'tab bind a \ in the agent''s name' $true { $rc -eq 1 -and $out -ceq 'kit: 找不到 agent a\b（打 kit agents 看有哪些）' -and -not (Test-Path -LiteralPath "$C/tabs/t9") } tab bind 'a\b' --tab t9
 $keep = $env:AGENTKIT_CONFIG; $env:AGENTKIT_CONFIG = Join-Path $T 'noinit'
 Own 'tab list, kit not set up' $true { $rc -eq 1 -and $out -ceq 'kit: 還沒設定：先打  kit init <網址或資料夾>' } tab list
 Own 'tab list --json, kit not set up' $false { $rc -eq 1 -and $out -ceq '{"error": {"code": "not_init", "message": "還沒設定：先打  kit init <網址或資料夾>"}}' } tab list --json

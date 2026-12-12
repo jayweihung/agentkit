@@ -1,6 +1,5 @@
 //! kit event (#291 step 4): unix/kit's cmd_event and what it leans on (event_card, event_close, event_wake, on_waits), the
 //! same lines in events.tsv and on the cards, the same hc messages (task_wake1 in their tier, #305), the same words.
-//! Not done here (exit 3, before anything is written): the cards on another machine (office.conf tasks=).
 //! What it runs as unix/kit does, a kit of its own: kit task act N K done (a commit's Action: K, CI green), kit office say.
 
 use super::*;
@@ -36,7 +35,6 @@ pub fn event_main(args: &[B]) -> i32 {
     crate::sh::json_out(r.json);
     match r.event_cmd(args, &opt(&[])) {
         Ok(()) => 0,
-        Err(Stop::Bail(c)) => fallback(c),
         Err(Stop::Exit(c)) => c,
         Err(Stop::Die(c, m)) => {
             put(true, &bb!("kit: ", m, "\n"));
@@ -171,20 +169,12 @@ impl<'a> Run<'a> {
     fn cards(&self) -> Vec<(B, B)> {
         crate::Kit { conf: self.sh.conf.clone(), now: 0.0 }.task_files()
     }
-    /// kit event ARGS run here as in a subshell (quiet, its words not kept); not done here: unix/kit's (O as its variables)
+    /// kit event ARGS run here as in a subshell (quiet, its words not kept)
     pub(super) fn event_run(&self, args: &[&[u8]], o: &Opt) -> bool {
         let a: Vec<B> = args.iter().map(|x| x.to_vec()).collect();
         let sh = self.sh.clone(); // (bash's subshell: hc_has asked again after it)
         let mut r = Run::new(&sh, true, true);
-        match r.event_cmd(&a, o) {
-            Ok(()) => true,
-            Err(Stop::Die(..) | Stop::Exit(_)) => false,
-            Err(Stop::Bail(_)) => {
-                let one = |b: bool| if b { b"1".as_slice() } else { b"".as_slice() };
-                let e = [("KIT_EVENT_PROG", one(o.prog)), ("KIT_EVENT_CARD", &o.card[..]), ("KIT_EVENT_ACTS", &o.acts[..]), ("KIT_EVENT_FROM", &o.from[..]), ("KIT_EVENT_SUB", one(o.sub))];
-                self.kit(&[&[b"event".as_slice()][..], args].concat(), &e)
-            }
-        }
+        r.event_cmd(&a, o).is_ok()
     }
 
     /// the actions not done that wait for KIND:KEY, every card (task_list event), newest card first

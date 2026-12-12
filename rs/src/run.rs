@@ -1,11 +1,9 @@
 //! kit run, kit open (#291): unix/kit's cmd_run, cmd_open, open_temp, launch_args, tab_load and tab_copy, handed over at the
 //! top of unix/kit by exec (this process is kit's: kit open --tab execs the tool in it, kit run waits for it, as bash does).
-//! The same words, files, modes, arguments and environment as bash. Not done here (back(): bash again, this same process,
-//! KIT_RS_BACK=1): what bash reads its own way ([open-odd] of tests/rs-todo.txt: a name bash would glob, a yaml error, an MCP
-//! kit installed a package for, no tool on PATH, --tab-env naming a variable kit's script sets), or a part of kit sync
-//! kit-rs did not do (each part is done the same way twice). Names that reach out of their folder (/, \, ..) and a tab's
-//! folder that is a link: refused (unix/kit and kit.ps1 refuse them too).
-//! Windows (kit.ps1's Cmd-Run, Cmd-Open): no bash to go back to (back(): said, exit 1, the tool not started); kit sync done by
+//! The same words, files, modes, arguments and environment as bash had. What kit cannot read (back(): an empty source line, an
+//! agent it cannot parse) is said, the tool not started; a yaml error in a source, a part of kit sync that stops: said, the
+//! tool opened all the same. Names that reach out of their folder (/, \, ..) and a tab's folder that is a link: refused.
+//! Windows (kit.ps1's Cmd-Run, Cmd-Open): kit sync done by
 //! the kit.cmd beside lib\ first (busy: started as it is); copies made here (Copy-Item's), the tool waited for (no exec there,
 //! kit --tab's pid is this one), Ctrl-C left to the tool; Codex's TOML strings written as kit.ps1's Arg-TomlStr (\uXXXX).
 use crate::agents::{fm_of, fm_val};
@@ -49,52 +47,20 @@ fn bad_name(n: &[u8]) -> bool {
 fn bad_name_die(n: &[u8]) -> i32 {
     die(&cat(&["名字不能是空的，也不能有 /、\\ 或 ..：".as_bytes(), n]))
 }
-/// for n in $(fm_val …): the words; None: one bash would glob
-fn words(v: &[B]) -> Option<Vec<B>> {
-    let mut o = Vec::new();
-    for x in v {
-        for w in x.split(|c| b" \t\n".contains(c)).filter(|w| !w.is_empty()) {
-            if cfg!(unix) && w.iter().any(|c| b"*?[".contains(c)) {
-                return None;
-            }
-            o.push(w.to_vec());
-        }
-    }
-    Some(o)
+/// for n in $(fm_val …): the words
+fn words(v: &[B]) -> Vec<B> {
+    v.iter().flat_map(|x| x.split(|c| b" \t\n".contains(c)).filter(|w| !w.is_empty()).map(|w| w.to_vec())).collect()
 }
-fn odd() {
-    crate::task_w::fallback("open-odd");
-}
-
-// ---------- back to bash, the lock, the signals ----------
-/// (Windows) no bash: what it would have done its own way is said, nothing started
-#[cfg(windows)]
-fn back() -> i32 {
-    die("kit 讀不懂這個 agent 或來源的設定（上面有說的照著修），或寫不進它的暫存資料夾：工具沒有開".as_bytes())
-}
-/// back(), the source's own words first (find_item's: a yaml error); unix/kit says them itself
-fn back_ck(ck: &Ck) -> i32 {
-    if cfg!(windows) {
-        put(true, &ck.err);
-    }
-    back()
-}
-/// unix/kit again in this process (KIT_RS_BACK: it does not hand over again); its SHLVL as it had it
-#[cfg(unix)]
+// ---------- the lock, the signals ----------
+/// what kit cannot read or write: said, nothing started, the lock given back
 fn back() -> i32 {
     unlock();
-    let (sh, bash) = (env("KIT_RS_SH"), env("KIT_RS_BASH"));
-    if sh.is_empty() || bash.is_empty() {
-        return 3;
-    }
-    use std::os::unix::process::CommandExt;
-    let mut c = Command::new(os(&bash));
-    c.arg(os(&sh)).args(std::env::args_os().skip(1)).env("KIT_RS_BACK", "1");
-    for k in ["KIT_RS_SH", "KIT_RS_LIB", "KIT_RS_BASH"] {
-        c.env_remove(k);
-    }
-    let _ = c.exec(); // (SHLVL as bash's exec left it: bash counts it up again)
-    3
+    die("kit 讀不懂這個 agent 或來源的設定（上面有說的照著修），或寫不進它的暫存資料夾：工具沒有開".as_bytes())
+}
+/// back(), the source's own words first (find_item's: a yaml error)
+fn back_ck(ck: &Ck) -> i32 {
+    put(true, &ck.err);
+    back()
 }
 static HELD: std::sync::atomic::AtomicPtr<std::ffi::c_char> = std::sync::atomic::AtomicPtr::new(std::ptr::null_mut());
 static STOP: std::sync::atomic::AtomicI32 = std::sync::atomic::AtomicI32::new(0);
@@ -188,15 +154,14 @@ pub(crate) fn win_sync() {
     let _ = Command::new(k).arg("sync").env("KIT_LOCK_WAIT", "5").env("QUIET", "1").stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null()).status();
 }
 #[cfg(windows)]
-fn sync(_: &Path) -> Result<(), ()> {
+fn sync(_: &Path) {
     win_sync();
-    Ok(())
 }
-/// Err: a part not done by kit-rs (bash does all of kit open again)
+/// (a part that stops: the tool starts with what is there, the next kit sync does the rest)
 #[cfg(unix)]
-fn sync(conf: &Path) -> Result<(), ()> {
+fn sync(conf: &Path) {
     if !lock_soft(conf) {
-        return Ok(()); // (busy: start as it is)
+        return; // (busy: start as it is)
     }
     let q = std::env::var_os("QUIET");
     std::env::set_var("QUIET", "1");
@@ -206,7 +171,7 @@ fn sync(conf: &Path) -> Result<(), ()> {
         use std::os::fd::AsRawFd;
         unsafe { dup2(n.as_raw_fd(), 2) };
     }
-    let r = sync_parts(conf);
+    let _ = sync_parts(conf);
     // release_lock: KIT_LOCK_MINE=, KIT_LOCKED= (exported, the tool sees them, when they came in the environment)
     for k in ["KIT_LOCK_MINE", "KIT_LOCKED"] {
         if std::env::var_os(k).is_some() {
@@ -224,7 +189,6 @@ fn sync(conf: &Path) -> Result<(), ()> {
         None => std::env::remove_var("QUIET"),
     }
     unlock();
-    r
 }
 #[cfg(unix)]
 fn sync_parts(conf: &Path) -> Result<(), ()> {
@@ -235,7 +199,7 @@ fn sync_parts(conf: &Path) -> Result<(), ()> {
     let mut ck = Ck::from_env();
     let ap = chomp(ck.yget(&machine, b"approvals").join(&b'\n'));
     let sg = chomp(ck.yget(&machine, b"signers").join(&b'\n'));
-    // rs_fetch: 0 done; 5: it stopped kit (the subshell: the rest of kit sync not done); else bash's
+    // rs_fetch: 0 done; 5: it stopped kit (the rest of kit sync not done); else it crashed
     let f = Command::new(&me).arg("sync-fetch").env("KIT_INIT", "").env("JSON_OUT", "").env("KIT_RS_SRC", os(&srcs)).env("KIT_RS_MACHINE", os(&machine))
         .env("KIT_RS_APPROVALS", os(&ap)).env("KIT_RS_SIGNERS", os(&sg)).status();
     match f.ok().and_then(|s| s.code()) {
@@ -243,12 +207,12 @@ fn sync_parts(conf: &Path) -> Result<(), ()> {
         Some(5) => return Ok(()),
         _ => return Err(()),
     }
-    let parts = crate::addrm::Parts { json: false, vars: Vec::new() };
+    let parts = crate::addrm::Parts { json: false, vars: Vec::new(), failed: Default::default() };
     // apply_dirs: each folder with its own (sync-dir), one with nothing left out of the list
     let cb = pb(conf);
     for d in crate::sync_codex::dirs_registered(&cb) {
         if is_dir(&d) {
-            parts.run(&[b"sync-dir", &d], &[], None, false).map_err(|_| ())?;
+            parts.go(&[b"sync-dir", &d], &[], None).map_err(|_| ())?;
         }
         let mut ck = Ck::from_env();
         let items = crate::agents::dir_items(&mut ck, conf, &d).ok_or(())?;
@@ -440,17 +404,6 @@ fn omp_limits_warn(deny: &[B]) {
             warn(&cat(&["omp 沒有跟 ".as_bytes(), n, " 一樣的工具：tools.deny 的這條不套用".as_bytes()]));
         }
     }
-}
-/// what bash's launch_args would not do the same way, before anything is written; true: bash's
-fn launch_odd(conf: &Path, l: &L, ck: &mut Ck) -> bool {
-    // (Windows: an MCP's yaml error said where it is read, a package kit installed run from mcp-deps: kit-rs's own way)
-    for (n, f) in l.mcp.iter().filter(|_| cfg!(unix)) {
-        if crate::sync_mcp::yl(f).1.is_some() || std::fs::symlink_metadata(conf.join("mcp-deps").join(p(n))).is_ok() {
-            return true;
-        }
-    }
-    let conf_b = pb(conf);
-    crate::sync_files::py_hint(ck, &conf_b, &l.skills).is_err() || !ck.err.is_empty()
 }
 /// launch_args TOOL OUT SKDIR : the tool's arguments; the files they need in OUT
 fn launch_args(tool: &str, out: &[u8], skdir: &[u8], l: &L, conf: &Path, lib: &Path) -> Option<Vec<B>> {
@@ -661,7 +614,7 @@ fn dirname(x: &[u8]) -> B {
 fn tool_cmd(path: &Path, args: &[B]) -> Command {
     let mut c = Command::new(path);
     c.args(args.iter().map(|x| os(x)));
-    for k in ["KIT_RS_SH", "KIT_RS_LIB", "KIT_RS_BASH"] {
+    for k in ["KIT_RS_SH", "KIT_RS_LIB", "KIT_RS_PID"] {
         c.env_remove(k);
     }
     c
@@ -682,8 +635,6 @@ fn marker(conf: &Path, name: &[u8]) -> Option<PathBuf> {
     let f = d.join(std::process::id().to_string());
     (std::fs::create_dir_all(&d).is_ok() && std::fs::write(&f, cat(&[name, b"\n"])).is_ok()).then_some(f)
 }
-/// the names bash's script sets (${!VAR} gives its own value then, not the environment's) and bash's own
-const SCRIPT_VARS: &str = " AGENTS_SKILLS APPROVED BEGIN_MARK BLOCKED CACHE_RE CHAN_AWK CHAN_DIR CLAUDE_LAST_AWK CLAUDE_LIMIT_AWK CLAUDE_MCP_MIN CODEX_DIR CODEX_GUARD_AWK CODEX_LAST CODEX_LIMIT_AWK CODEX_USAGE_AWK COLLECT_KEEP COMMIT_HOOK COMPACTS CTX_AWK CTX_DETAIL_TAIL CTX_DIR CTX_PROBE_ASK CTX_PROBE_INIT CTX_TAIL DESC_ZH DIR_FILE DIRS_LIST DZ_SEEN END_MARK EVENT_AUTO_ACT FILES_AWK FILES_CLAUDE FILES_CODEX FILES_MAX FILES_OMP FILES_PICK FORCE HANDOFF_AT HC_SEND_AT HC_SEND_AWK HC_SEND_MSG HC_UNQ HELD_IDLE ITEM_RE JSON_OUT KINDS KIT_API KIT_CMP KIT_CONF KIT_LIB KIT_NEEDS_RS KIT_SRC KIT_VERSION KS LF LOCK_HEAD M_APPROVALS M_SIGNERS MAC_HEAVY_RE MACHINE MCP_SKELETON METRICS NOTE_DIR NOTE_KEEP NOTE_MAX OFFICE_REPORT_MAX OMP_DIR OMP_HOOK_HEAD OMP_TOOLS OPEN_AWK OPEN_LONG OPEN_SAID_AWK OUTDATED_DIFF_MAX PEND_CHECK_SEC PEND_DIR PEND_MAX PIP_ARGS PLUGIN_INSTALL_RE PLUGIN_PARTS PUSH_ST RCA_MIN RELAUNCH REVIEW_STUCK RS_3 RS_BIN RS_C SIGN_PUB_HERE SIGN_PUB_PINNED STATE STORE_DIR STUCK_MIN SUBAGENT_AWK TAB TAKE_AGE TASK_AWK TASK_DIR TASK_MAX TASK_STATUS_MAX THIS_M TOML_BEGIN TOML_END TOP_BEGIN TOP_END TURN_FILES TURNS_MAX UNCHECKED UNSENT US USED_CLAUDE USED_CODEX USED_EP USED_OMP USED_SUM VER_DIRS VER_KEY CLAUDE_DIR CLAUDE_JSON DIE_CODE DIE_MSG BASH BASHOPTS BASHPID BASH_ARGC BASH_ARGV BASH_COMMAND BASH_LINENO BASH_SOURCE BASH_SUBSHELL BASH_VERSINFO BASH_VERSION COLUMNS COMP_WORDBREAKS DIRSTACK EPOCHREALTIME EPOCHSECONDS EUID FUNCNAME GROUPS HISTCMD HISTFILE HISTSIZE HOSTNAME HOSTTYPE IFS LINENO LINES MACHTYPE MAILCHECK OLDPWD OPTARG OPTERR OPTIND OSTYPE PIPESTATUS PPID PS4 PWD RANDOM REPLY SECONDS SHELLOPTS SHLVL SRANDOM UID ";
 const NOT_INIT: &str = "還沒設定：先打  kit init <網址或資料夾>";
 
 /// kit run AGENT [--tool T] [ARGS...] | kit open TOOL [--agent A] [--tab ID | --tab-env VAR] [--] [ARGS...]
@@ -746,14 +697,7 @@ pub fn main(cmd: &[u8], a: &[B]) -> i32 {
                     return die(use_);
                 }
                 let n = String::from_utf8_lossy(v).into_owned();
-                // (Windows: not set is empty, kit.ps1's GetEnvironmentVariable; no script of kit's sets its own there)
-                let x = std::env::var_os(&n).or_else(|| cfg!(windows).then(Default::default));
-                let Some(x) = x else { odd(); return back() };
-                if cfg!(unix) && SCRIPT_VARS.contains(&format!(" {n} ")) {
-                    odd();
-                    return back();
-                }
-                let x = x.into_encoded_bytes();
+                let x = std::env::var_os(&n).unwrap_or_default().into_encoded_bytes(); // (not set: empty)
                 if !x.is_empty() {
                     if let Some(m) = crate::agents::tab_bad(&x) {
                         return die(&m);
@@ -788,7 +732,7 @@ fn tool_name(t: &[u8]) -> Option<&'static str> {
         _ => None,
     }
 }
-/// the agent's file and frontmatter, what it lists; None: bash's way (a word it would glob, a yaml error in a source)
+/// the agent's file and frontmatter, what it lists; None: a source line kit cannot read
 struct Agent {
     f: B,
     fm: Vec<B>,
@@ -804,7 +748,7 @@ fn agent_of(ck: &mut Ck, name: &[u8]) -> Option<Option<Agent>> {
     let (fm, ok) = fm_of(&f);
     let mut kinds = Vec::new();
     for (kd, key) in [(&b"rule"[..], &b"rules"[..]), (b"skill", b"skills"), (b"mcp", b"mcp"), (b"plugin", b"plugins")] {
-        kinds.push((kd, words(&fm_val(&fm, key))?));
+        kinds.push((kd, words(&fm_val(&fm, key))));
     }
     Some(Some(Agent { f, fm, ok, kinds }))
 }
@@ -815,7 +759,7 @@ fn lib() -> PathBuf {
     let l = env("KIT_RS_LIB");
     p(&l)
 }
-/// a tool on PATH, as bash finds it; None: bash's way (its own words for none)
+/// a tool on PATH
 fn tool_path(tool: &str) -> Option<PathBuf> {
     crate::sh::in_path(tool)
 }
@@ -833,39 +777,18 @@ fn open_temp(k: &crate::Kit, tool: &str, name: &[u8], rest: &[B]) -> i32 {
             _ => return back_ck(&ck),
         }
     };
-    // (Windows: a dry run needs no tool there, as kit.ps1's, which looks for it only to start it)
+    // (a dry run needs no tool: looked for only to start it)
     let tp = tool_path(tool);
-    if tp.is_none() && !(cfg!(windows) && !env("KIT_DRY_RUN").is_empty()) {
+    if tp.is_none() && env("KIT_DRY_RUN").is_empty() {
         return no_tool(tool);
     }
-    if sync(conf).is_err() {
-        return back();
-    }
-    // what bash would do its own way, before anything else is written
+    sync(conf);
     let mut ck = Ck::from_env();
-    let ag = match agent_of(&mut ck, name) {
-        Some(x) => x,
-        None => {
-            odd();
-            return back();
-        }
-    };
+    let Some(ag) = agent_of(&mut ck, name) else { return back_ck(&ck) };
     if f.is_some() && ag.is_none() {
-        return back(); // (gone with the sync: bash's words)
+        return die(&cat(&["找不到 agent ".as_bytes(), name, "（打 kit list 看有哪些）".as_bytes()])); // (gone with the sync)
     }
-    let mut pre = L::default();
-    if let Some(ag) = &ag {
-        for n in names_of(ag, b"mcp") {
-            if let Ok(Some(x)) = ck.find_item(b"mcp", n) {
-                pre.mcp.push((n.clone(), x));
-            }
-        }
-        pre.skills = names_of(ag, b"skill").iter().filter(|n| !bad_name(n)).cloned().collect();
-    }
-    if launch_odd(conf, &pre, &mut ck) || (tool == "omp" && crate::sync_hooks::omp_hook_js(&lib(), b"", &[], &[b"x".to_vec()], b"", b"").is_none()) {
-        odd();
-        return back();
-    }
+    put(true, &std::mem::take(&mut ck.err)); // (a source's yaml error: said, the tool opened all the same)
     // the folders of runs that were killed (their kit is gone); not a link, not another account's (as bash, #291)
     let base = pb(&crate::os::tmp());
     if let Ok(rd) = std::fs::read_dir(p(&base)) {
@@ -995,25 +918,19 @@ fn alive(pid: i32) -> bool {
     #[cfg(windows)]
     return pid > 0 && crate::os::proc_alive(pid as u32);
 }
-/// the tool not on PATH: bash's own words (Windows: said here)
+/// the tool not on PATH
 fn no_tool(tool: &str) -> i32 {
-    if cfg!(windows) {
-        return die(&cat(&["找不到 ".as_bytes(), tool.as_bytes(), "：PATH 上沒有它（裝好再開一個新的終端機）".as_bytes()]));
-    }
-    odd();
-    back()
+    die(&cat(&["找不到 ".as_bytes(), tool.as_bytes(), "：PATH 上沒有它（裝好再開一個新的終端機）".as_bytes()]))
 }
 /// kit open TOOL --tab ID : the tab's own (made from its agent the first time), then the tool in this process
 fn open_tab(k: &crate::Kit, tool: &str, agent: &[u8], id: &[u8], rest: &[B]) -> i32 {
     let conf = &k.conf;
-    // (Windows: a dry run needs no tool there, as kit.ps1's, which looks for it only to start it)
+    // (a dry run needs no tool: looked for only to start it)
     let tp = tool_path(tool);
-    if tp.is_none() && !(cfg!(windows) && !env("KIT_DRY_RUN").is_empty()) {
+    if tp.is_none() && env("KIT_DRY_RUN").is_empty() {
         return no_tool(tool);
     }
-    if sync(conf).is_err() {
-        return back();
-    }
+    sync(conf);
     let sh = crate::sh::Sh::new(conf.clone());
     let t = pb(&sh.tab_dir(id));
     if std::fs::symlink_metadata(p(&t)).is_ok_and(|m| m.file_type().is_symlink()) {
@@ -1021,38 +938,8 @@ fn open_tab(k: &crate::Kit, tool: &str, agent: &[u8], id: &[u8], rest: &[B]) -> 
     }
     let new = !is_file(&cat(&[&t, b"/tab.tsv"]));
     let here = std::env::current_dir().map(|d| pb(&d)).unwrap_or_default();
-    // what bash would do its own way, before anything is written
     let mut ck = Ck::from_env();
-    let mut pre = L::default();
-    let ag = if new {
-        match agent_of(&mut ck, agent) {
-            Some(x) => x,
-            None => {
-                odd();
-                return back();
-            }
-        }
-    } else {
-        None
-    };
-    if let Some(ag) = &ag {
-        for n in names_of(ag, b"mcp").iter().filter(|n| !bad_name(n)) {
-            if let Ok(Some(x)) = ck.find_item(b"mcp", n) {
-                pre.mcp.push((n.clone(), x));
-            }
-        }
-    }
-    if !new {
-        for (kd, n, _) in tab_items(&t) {
-            if kd == b"mcp" && !bad_name(&n) {
-                if n.iter().any(|c| b"*?[".contains(c)) {
-                    odd();
-                    return back();
-                }
-                pre.mcp.extend(mcp_files(&t, &n).into_iter().map(|f| (n.clone(), f)));
-            }
-        }
-    }
+    let Some(ag) = (if new { agent_of(&mut ck, agent) } else { Some(None) }) else { return back_ck(&ck) };
     let acct = ck.wanted().ok();
     let fo = tab_folder(&here);
     let fi = match &fo {
@@ -1060,13 +947,11 @@ fn open_tab(k: &crate::Kit, tool: &str, agent: &[u8], id: &[u8], rest: &[B]) -> 
         Some(d) => crate::agents::dir_items(&mut ck, conf, d),
         None => None,
     };
-    if acct.is_none() || fi.is_none() || here.iter().any(|c| (cfg!(unix) && *c == b'\\') || *c == b'\n') || launch_odd(conf, &pre, &mut ck)
-        || (tool == "omp" && crate::sync_hooks::omp_hook_js(&lib(), b"", &[], &[b"x".to_vec()], b"", b"").is_none())
-    {
-        odd();
+    let (Some(acct), Some(fi)) = (acct, fi) else { return back_ck(&ck) };
+    if here.contains(&b'\n') {
         return back();
     }
-    let (acct, fi) = (acct.unwrap_or_default(), fi.unwrap_or_default());
+    put(true, &std::mem::take(&mut ck.err)); // (a source's yaml error: said, the tool opened all the same)
     if new {
         let f = match &ag {
             Some(a) => Some(a.f.clone()),

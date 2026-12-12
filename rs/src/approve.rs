@@ -2,7 +2,7 @@
 //! the same words, git and ssh-keygen calls and files. Each clone's HEAD written in approved.txt ("<name> <commit>", sorted,
 //! the other lines kept), its serial one more, signed with ssh-keygen -Y sign (namespace agentkit), committed (and pushed with
 //! --push); asked first on the terminal unless --yes. The approvals repo and key of the last time kept in state.tsv (sign).
-//! unix/kit hands it over at its top. Exit 0; 1: stopped (said); 3 (nothing said or done): bash's.
+//! unix/kit hands it over at its top. Exit 0; 1: stopped (said).
 use crate::card::B;
 use std::io::{Read, Write};
 use std::path::PathBuf;

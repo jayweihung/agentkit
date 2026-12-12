@@ -1,7 +1,6 @@
 //! kit list --json (unix/kit's list_cached): the last one ($KIT_CONF/cache/list-<key>.json) when nothing it reads changed since,
 //! what a screen like the Kit panel asks every few minutes, else worked out (list_json.rs, cmd_list_json's) and kept for the next
-//! time; --fields too (list_fields of it). Words bash says no to, kit not set up, what bash reads in its own way: exit 3 before a
-//! byte is written, and unix/kit does it.
+//! time; --fields too (list_fields of it).
 use crate::card::B;
 use crate::os::MetadataExt;
 use std::collections::HashMap;
@@ -54,11 +53,11 @@ fn newer_in(p: &Path, t: (i64, i64)) -> bool {
 /// list_cached's file: cache/list-<key>.json
 fn cache_file(conf: &Path, here: &[B; 3]) -> PathBuf {
     // the key: --dir, --pid, --tool, PATH, HOME, CLAUDE_CONFIG_DIR, the AGENTKIT_ and KIT_ variables (env | grep | sort),
-    // as bash has them (KIT_RS_SH, KIT_RS_PID: what unix/kit gives kit-rs only)
+    // (KIT_RS_SH, KIT_RS_PID, KIT_RS_LIB: what unix/kit gives kit-rs only)
     let mut k = cat(&[&here[0], b"|", &here[1], b"|", &here[2], b"|", &envb("PATH"), b"|", &envb("HOME"), b"|", &envb("CLAUDE_CONFIG_DIR"), b"\n"]);
     let mut ev: Vec<B> = Vec::new();
     for (n, v) in std::env::vars_os() {
-        if n == "KIT_RS_SH" || n == "KIT_RS_PID" {
+        if n == "KIT_RS_SH" || n == "KIT_RS_PID" || n == "KIT_RS_LIB" {
             continue;
         }
         let l = cat(&[n.as_encoded_bytes(), b"=", v.as_encoded_bytes()]);
@@ -191,7 +190,7 @@ pub(crate) fn unsent_write(f: &Path, now: i64, old: &[u8], new: &[u8]) -> Option
     Some(())
 }
 
-/// kit-rs list --json [--dir D] [--pid N] [--tool T] [--fields A,B]: the cached one, printed (--fields: list_fields of it); 3: bash's
+/// kit-rs list --json [--dir D] [--pid N] [--tool T] [--fields A,B]: the cached one, printed (--fields: list_fields of it)
 pub fn main(a: &[B]) -> i32 {
     #[cfg(windows)]
     {
@@ -204,7 +203,7 @@ pub fn main(a: &[B]) -> i32 {
         return crate::list_win::main(a);
     }
     #[allow(unreachable_code)]
-    let no = || crate::task_w::fallback("list-json");
+    let use_ = || die_j("usage", "用法：kit list --json [--dir 資料夾] [--pid 程式編號] [--fields 區塊,…]".as_bytes());
     if a.first().map(|x| x.as_slice()) != Some(b"--json") {
         // (kit list WORD: a word it does not take; its usage, as bash's die_c)
         eprintln!("kit: 用法：kit list [--json [--dir 資料夾] [--pid 程式編號]]");
@@ -215,32 +214,28 @@ pub fn main(a: &[B]) -> i32 {
     let mut i = 1;
     while i < a.len() {
         let v = a.get(i + 1).cloned();
-        let Some(v) = v else { return no() };
+        let Some(v) = v else { return use_() };
         match a[i].as_slice() {
             b"--dir" => {
                 here[0] = v.clone();
                 if bp(&v).is_dir() {
-                    let cdpath = !envb("CDPATH").is_empty() && !v.starts_with(b"/") && !v.starts_with(b".");
-                    if cdpath {
-                        return no(); // (bash's cd looks in CDPATH)
-                    }
                     here[0] = crate::check::real_dir(&v).unwrap_or_default();
                 }
             }
             b"--pid" if !v.is_empty() && v.iter().all(u8::is_ascii_digit) => here[1] = v,
+            b"--pid" => return die_j("usage", "--pid 後面要接數字".as_bytes()),
             b"--tool" => here[2] = v,
             b"--fields" => {
-                // (for x in ${fl//,/ }: a block bash does not know: bash says so; a word it would glob: bash's)
                 let ok = |x: &[u8]| {
                     matches!(x, b"summary" | b"kit" | b"sources" | b"tools" | b"claude_mcp" | b"items" | b"blocked" | b"kit_version_wanted" | b"sign" | b"here")
                         || x.strip_prefix(b"items.").is_some_and(|r| r.first().is_some_and(|c| c.is_ascii_lowercase() || *c == b'_'))
                 };
-                if v.iter().any(|c| b"*?[".contains(c)) || !v.split(|c| b", \t\n".contains(c)).filter(|x| !x.is_empty()).all(ok) {
-                    return no();
+                if let Some(x) = v.split(|c| b", \t\n".contains(c)).find(|x| !x.is_empty() && !ok(x)) {
+                    return die_j("usage", &cat(&["--fields 沒有這一塊：".as_bytes(), x]));
                 }
                 fl = v;
             }
-            _ => return no(), // (words bash says no to)
+            _ => return use_(),
         }
         i += 2;
     }
@@ -252,7 +247,7 @@ pub fn main(a: &[B]) -> i32 {
             Ok(o) => o,
             Err(c) => return c,
         },
-        None => return no(),
+        None => return die_j("not_init", "還沒設定：先打  kit init <網址或資料夾>".as_bytes()),
     };
     let o = if fl.is_empty() { o } else { list_fields(&o, &fl) };
     use std::io::Write;
@@ -263,7 +258,7 @@ pub fn main(a: &[B]) -> i32 {
 
 /// list_cached's miss: the one another kit is working out waited for (its lock, cache/list-<key>.json.lock: 5 minutes at
 /// most, or till its kit is gone), else cmd_list_json worked out here (list_json.rs) and kept with what it read (.watch);
-/// Err: kit's exit (3: bash's, nothing written)
+/// Err: kit's exit
 #[cfg(unix)]
 fn miss(k: &crate::Kit, here: &[B; 3]) -> Result<B, i32> {
     let f = cache_file(&k.conf, here);
@@ -545,11 +540,16 @@ fn list_fields(inp: &[u8], fl: &[u8]) -> B {
     o
 }
 
-/// a source line kit-rs cannot read (machine.yaml's sources: an empty line): bash's (3); Windows: said, exit 1
-fn odd_win(ck: &crate::check::Ck) -> i32 {
-    if !cfg!(windows) {
-        return crate::task_w::fallback("list-odd");
-    }
+/// kit list --json stops: said, and as JSON on stdout (bash's die_c)
+#[cfg_attr(windows, allow(dead_code))]
+fn die_j(code: &str, m: &[u8]) -> i32 {
+    let j = crate::sh::json_s;
+    crate::sh::put(true, &cat(&[b"kit: ", m, b"\n"]));
+    crate::sh::put(false, &cat(&[b"{\"error\": {\"code\": ", &j(code.as_bytes()), b", \"message\": ", &j(m), b"}}\n"]));
+    1
+}
+/// a source line kit-rs cannot read (machine.yaml's sources: an empty line): said, exit 1
+fn odd_src(ck: &crate::check::Ck) -> i32 {
     use std::io::Write;
     let _ = std::io::stderr().lock().write_all(&cat(&[&ck.err, "kit: machine.yaml 的 sources 有空的一行（打 kit status 看）\n".as_bytes()]));
     1
@@ -655,17 +655,15 @@ pub(crate) fn installed_bin(conf: &Path, lib: &Path, f: &[B]) -> Option<B> {
 /// where it writes, and once the newer kit the sources want
 pub fn text_main() -> i32 {
     use std::io::Write;
-    let no = || crate::task_w::fallback("list-odd");
     let k = crate::Kit::from_env();
     let mut ck = crate::check::Ck::from_env();
     if !ck.machine.is_file() {
         let _ = std::io::stderr().lock().write_all("kit: 還沒設定：先打  kit init <網址或資料夾>\n".as_bytes()); // (need_init)
         return 1;
     }
-    // (Windows: no awk, nothing read from unix/kit's folder; a source line it cannot read: said, as kit.ps1 skips nothing either)
-    let Some(lib) = ck.lib.clone().or_else(|| cfg!(windows).then(PathBuf::new)) else { return no() };
+    let lib = ck.lib.clone().unwrap_or_default();
     let st = crate::items::State::from_conf(&k.conf);
-    let (Ok(want), Ok(req), Ok(all)) = (ck.wanted(), ck.required_items(), ck.available()) else { return odd_win(&ck) };
+    let (Ok(want), Ok(req), Ok(all)) = (ck.wanted(), ck.required_items(), ck.available()) else { return odd_src(&ck) };
     let quiet = std::env::var_os("QUIET").is_some_and(|v| !v.is_empty());
     let mut out = B::new();
     for i in &all {
@@ -694,14 +692,11 @@ pub fn text_main() -> i32 {
     // an MCP in use whose package is downloaded at each start (kit can install it once)
     let names: Vec<B> = want.iter().filter_map(|l| l.strip_prefix(b"mcp:")).flat_map(|n| n.split(|c| matches!(c, b' ' | b'\t' | b'\n')).filter(|w| !w.is_empty()).map(|w| w.to_vec()).collect::<Vec<B>>()).collect();
     for n in names {
-        if n.iter().any(|c| b"*?[".contains(c)) && !cfg!(windows) {
-            return no();
-        }
-        let Ok(p) = ck.find_item(b"mcp", &n) else { return odd_win(&ck) };
+        let Ok(p) = ck.find_item(b"mcp", &n) else { return odd_src(&ck) };
         let Some(p) = p else { continue };
         let mn = p.rsplit(|&c| c == b'/' || (cfg!(windows) && c == b'\\')).next().unwrap_or(&p);
         let mn = mn.strip_suffix(b".yaml").unwrap_or(mn).to_vec();
-        let Ok(o) = ck.mcp_info(&p, &mn, true) else { return odd_win(&ck) };
+        let Ok(o) = ck.mcp_info(&p, &mn, true) else { return odd_src(&ck) };
         let pl = crate::sh::lines(&o).find(|l| l.starts_with(b"P\t")).map(|l| l[2..].to_vec()).unwrap_or_default();
         let mut f: Vec<B> = pl.splitn(7, |&c| c == b'\t').map(|x| x.to_vec()).collect();
         f.resize(7, B::new());
@@ -726,7 +721,7 @@ pub fn text_main() -> i32 {
     // version_nag
     if !quiet && envb("NO_NAG").is_none() {
         let have = crate::items::kit_version(&ck.lib);
-        let Ok(need) = ck.wanted_version(&have) else { return odd_win(&ck) };
+        let Ok(need) = ck.wanted_version(&have) else { return odd_src(&ck) };
         if need.is_empty() {
             if !st.get(b"nag", b"kit_version").is_empty() {
                 st.del(b"nag", b"kit_version");

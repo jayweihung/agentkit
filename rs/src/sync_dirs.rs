@@ -1,5 +1,5 @@
 //! kit sync's folders with their own (kit add --dir, kit place): unix/kit's dir_lines, dir_mark, placed_file, agent_items,
-//! dir_items and dirs_registered, as bash reads them. A name bash would split or glob is Err (exit 3: bash's).
+//! dir_items and dirs_registered, as bash read them. A name with a blank or a wildcard in it is Err (said, exit 1).
 use crate::card::B;
 use crate::check::Ck;
 use std::path::PathBuf;
@@ -503,12 +503,14 @@ fn lines_in(v: &[B]) -> B {
     cat(&[&v.join(&b'\n'), b"\n"])
 }
 
-/// what apply_dir DIR leaves to bash (it would split or glob a name of the folder's or state.tsv's): Err; else dir_items DIR
-pub(crate) fn odd(ck: &mut Ck, conf: &[u8], st: &State, d: &[u8]) -> R<Vec<B>> {
-    let want = dir_items(ck, conf, d)?;
+/// dir_items DIR, an item with no name left out (BAD: those); Err: a line of state.tsv's for the folder with no name, or a blank
+/// in it (kit writes none: not taken for a name, what it would take away is the whole folder)
+pub(crate) fn odd(ck: &mut Ck, conf: &[u8], st: &State, d: &[u8]) -> R<(Vec<B>, Vec<B>)> {
+    let named = |x: &B| x[x.iter().position(|&c| c == b':').map_or(0, |i| i + 1)..].iter().any(|c| !b" \t".contains(c));
+    let want = dir_items(ck, conf, d)?.into_iter().partition(named);
     let kinds: [&[u8]; 9] = [b"skill", b"skill.agents", b"mcp", b"mcp.claude", b"allow", b"off", b"plugin.claude", b"plugin.omp", b"plugin.codex"];
-    let plain = |n: &[u8]| !n.is_empty() && !n.iter().any(|c| b" \t\n*?[".contains(c));
-    let names_ok = want.iter().all(|x| plain(&x[x.iter().position(|&c| c == b':').map_or(0, |i| i + 1)..])) && kinds.iter().all(|k| st.list(&dk(d, k)).iter().all(|n| plain(n)));
+    let plain = |n: &[u8]| !n.is_empty() && !n.iter().any(|c| b" \t\n".contains(c));
+    let names_ok = kinds.iter().all(|k| st.list(&dk(d, k)).iter().all(|n| plain(n)));
     if names_ok { Ok(want) } else { Err("sync-odd") }
 }
 
@@ -534,46 +536,47 @@ pub(crate) fn unplace(conf: &[u8], st: &State, d: &[u8], want: &[B]) -> bool {
     true
 }
 
-/// apply_dir DIR. Err((code, started)): started, something may be written: bash does the folder again (exit 4); else 3
-fn apply_dir(d: &[u8]) -> Result<(), (&'static str, bool)> {
+/// apply_dir DIR
+fn apply_dir(d: &[u8]) -> Result<(), &'static str> {
     let p = Paths::from_env();
     let mut ck = Ck::from_env();
     let st = State::from_conf(&bp(&p.conf));
-    // ---- before anything is written or said: what bash would read in its own way is bash's
-    let mut want = odd(&mut ck, &p.conf, &st, d).map_err(|c| (c, false))?;
+    let (mut want, bad) = odd(&mut ck, &p.conf, &st, d)?; // (before anything is written)
+    for x in bad {
+        warn(&cat(&[&crate::sh::join(d, b".agentkit"), " 有一行沒有名字，跳過：".as_bytes(), &x]));
+    }
     // ---- dir_unplace
     if unplace(&p.conf, &st, d, &want) {
-        want = dir_items(&mut ck, &p.conf, d).map_err(|c| (c, true))?;
+        want = odd(&mut ck, &p.conf, &st, d)?.0;
     }
     let of = |k: &[u8]| -> Vec<B> { want.iter().filter_map(|x| x.strip_prefix(k).map(|y| y.to_vec())).collect() };
     let (rules, skills, mcps) = (of(b"rule:"), of(b"skill:"), of(b"mcp:"));
-    let go = |c: &'static str| (c, true);
-    set_rules(&mut ck, &st, &p.conf, &crate::sh::join(d, b"CLAUDE.md"), &rules, true).map_err(go)?;
-    crate::sync_skills::sync(&crate::sh::join(d, b".claude/skills"), &dk(d, b"skill"), lines_in(&skills)).map_err(go)?;
+    set_rules(&mut ck, &st, &p.conf, &crate::sh::join(d, b"CLAUDE.md"), &rules, true)?;
+    crate::sync_skills::sync(&crate::sh::join(d, b".claude/skills"), &dk(d, b"skill"), lines_in(&skills))?;
     let mj = crate::sh::join(d, b".mcp.json");
     if !crate::check::is_file(&mj) && !mcps.is_empty() {
         st.set(b"made", &mj, Some(b"1"));
     }
-    crate::sync_mcp::sync(&mj, &dk(d, b"mcp"), &lines_in(&mcps)).map_err(go)?;
-    mcp_vars_warn(&mut ck, &st, &mcps).map_err(go)?;
+    crate::sync_mcp::sync(&mj, &dk(d, b"mcp"), &lines_in(&mcps))?;
+    mcp_vars_warn(&mut ck, &st, &mcps)?;
     drop_made(&st, &mj);
     let mcp_claude = dk(d, b"mcp.claude");
-    if crate::sync_cmcp::mcp_ok(&p, &st) && crate::sync_cmcp::put(&p, &st, &mut ck, &mj, &split_w(&mcps), Some(d)).map_err(go)? {
-        claude_allow(&st, d, &[]).map_err(go)?;
-        claude_off(&st, d, &mcps).map_err(go)?;
+    if crate::sync_cmcp::mcp_ok(&p, &st) && crate::sync_cmcp::put(&p, &st, &mut ck, &mj, &split_w(&mcps), Some(d))? {
+        claude_allow(&st, d, &[])?;
+        claude_off(&st, d, &mcps)?;
     } else {
         if !st.list(&mcp_claude).is_empty() {
-            crate::sync_cmcp::put(&p, &st, &mut ck, &mj, &[], Some(d)).map_err(go)?;
+            crate::sync_cmcp::put(&p, &st, &mut ck, &mj, &[], Some(d))?;
         }
-        claude_off(&st, d, &[]).map_err(go)?;
-        claude_allow(&st, d, &mcps).map_err(go)?;
+        claude_off(&st, d, &[])?;
+        claude_allow(&st, d, &mcps)?;
     }
-    claude_trust(&p, &st, d).map_err(go)?;
+    claude_trust(&p, &st, d)?;
     // kit's MCP plugin here: the team's MCP denies in its names too (the account's settings have the rest)
     let mut cdeny: Vec<B> = Vec::new();
     if !st.list(&mcp_claude).is_empty() {
         let pn = format!("kit-mcp-{:x}", crate::list::cksum(d).0).into_bytes();
-        for r in crate::sync_codex::required_deny(&mut ck).map_err(go)? {
+        for r in crate::sync_codex::required_deny(&mut ck)? {
             let mut v = vec![r.clone()];
             if let Some(t) = r.strip_prefix(b"mcp__") {
                 v.push(cat(&[b"mcp__plugin_", &pn, b"_", t]));
@@ -585,8 +588,8 @@ fn apply_dir(d: &[u8]) -> Result<(), (&'static str, bool)> {
             }
         }
     }
-    claude_deny(&st, d, &cdeny).map_err(go)?;
-    dir_plugins(&mut ck, &p, &st, d, &want).map_err(go)?;
+    claude_deny(&st, d, &cdeny)?;
+    dir_plugins(&mut ck, &p, &st, d, &want)?;
     // kit's backups of your own files go when kit has nothing left in them
     if st.list(&dk(d, b"mcp")).is_empty() {
         rm(&cat(&[&mj, b".kit-backup"]));
@@ -596,16 +599,16 @@ fn apply_dir(d: &[u8]) -> Result<(), (&'static str, bool)> {
     }
     let am = crate::sh::join(d, b"AGENTS.md");
     if p.has_codex() || p.has_omp() || !st.list(&dk(d, b"skill.agents")).is_empty() {
-        set_rules(&mut ck, &st, &p.conf, &am, &rules, false).map_err(go)?;
-        crate::sync_skills::sync(&crate::sh::join(d, b".agents/skills"), &dk(d, b"skill.agents"), lines_in(&skills)).map_err(go)?;
+        set_rules(&mut ck, &st, &p.conf, &am, &rules, false)?;
+        crate::sync_skills::sync(&crate::sh::join(d, b".agents/skills"), &dk(d, b"skill.agents"), lines_in(&skills))?;
     } else if std::fs::read(bp(&am)).is_ok_and(|x| crate::sh::index_of(&x, crate::sync_files::BEGIN_MARK).is_some()) {
-        set_rules(&mut ck, &st, &p.conf, &am, &rules, false).map_err(go)?; // kit wrote it before (kit place --tool codex did)
+        set_rules(&mut ck, &st, &p.conf, &am, &rules, false)?; // kit wrote it before (kit place --tool codex did)
     }
     let ct = crate::sh::join(d, b".codex/config.toml");
     if p.has_codex() || crate::check::is_file(&ct) {
         let user = crate::sync_files::toml_user(&ct);
         let mut o = crate::sync_codex::Out::new(State::from_conf(&bp(&p.conf)));
-        let blk = crate::sync_codex::mcp_toml(&mut ck, &st, &p.conf, &split_w(&mcps), &user, &mut o).map_err(go)?;
+        let blk = crate::sync_codex::mcp_toml(&mut ck, &st, &p.conf, &split_w(&mcps), &user, &mut o)?;
         let _ = std::io::stderr().lock().write_all(&o.err);
         for k in &o.told {
             st.set(b"told", k, Some(b"1"));
@@ -631,7 +634,7 @@ fn apply_dir(d: &[u8]) -> Result<(), (&'static str, bool)> {
     Ok(())
 }
 
-/// kit-rs sync-dir DIR : 0 done; 3: bash's (nothing written or said); 4: not done (bash does the folder again)
+/// kit-rs sync-dir DIR : 0 done; 1: said
 pub fn dir_main(a: &[B]) -> i32 {
     let [d] = a else { crate::sync_files::bad_call("sync-dir") };
     // (a link out of the folder: said, the folder left as it is, the rest of kit sync done; kit add --dir stops: addrm.rs; t1h's review S1)
@@ -641,7 +644,6 @@ pub fn dir_main(a: &[B]) -> i32 {
     }
     match apply_dir(d) {
         Ok(()) => 0,
-        Err((c, false)) => crate::task_w::fallback(c),
-        Err((_, true)) => 4,
+        Err(c) => crate::task_w::fallback(c),
     }
 }

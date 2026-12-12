@@ -1,11 +1,8 @@
 //! kit files, kit used (#291): the bytes of unix/kit's cmd_files and cmd_used, its awk (FILES_AWK, FILES_CLAUDE, FILES_CODEX,
-//! USED_CLAUDE, USED_CODEX, FILES_PICK, USED_SUM) read the same way over the same lines. Not done here (exit 3, nothing said
-//! yet): omp (omp_session, its awk), a Claude found by the daemon's roster or its folder's newest transcript, a log with NUL
-//! bytes, what bash reads in its own way ([files-other] in tests/rs-todo.txt).
+//! USED_CLAUDE, USED_CODEX, FILES_PICK, USED_SUM) read the same way over the same lines.
 
 use crate::check::{glob, Ck};
 use crate::sh::{self, json_s, put, B};
-use crate::task_w::fallback;
 use std::path::{Path, PathBuf};
 
 fn cat(a: &[&[u8]]) -> B {
@@ -913,10 +910,10 @@ fn used_line(tool: &[u8], l: &[u8]) -> bool {
 }
 
 /// files_rows TOOL LOG [used] [MCPS]: every row of the log (Claude: and its sub-agents'), sorted as sort -t TAB -k1,1 -k2,2n -k3,3n;
-/// None (unix): bash's. MCPS: omp's MCP servers (kit used)
-fn files_rows(tool: &[u8], log: &Path, used: bool, mcps: &[B]) -> Option<Vec<B>> {
-    if !matches!(tool, b"claude" | b"codex" | b"omp") || (tool == b"omp" && !cfg!(windows)) || !log.is_file() {
-        return Some(Vec::new());
+/// MCPS: omp's MCP servers (kit used)
+fn files_rows(tool: &[u8], log: &Path, used: bool, mcps: &[B]) -> Vec<B> {
+    if !matches!(tool, b"claude" | b"codex" | b"omp") || !log.is_file() {
+        return Vec::new();
     }
     let mut fs: Vec<PathBuf> = vec![log.to_path_buf()];
     if tool == b"claude" {
@@ -932,18 +929,8 @@ fn files_rows(tool: &[u8], log: &Path, used: bool, mcps: &[B]) -> Option<Vec<B>>
         k.reverse();
         fs = k.into_iter().map(|x| x.2).collect();
     }
-    let tail: u64 = {
-        let v = env("KIT_CTX_TAIL");
-        if v.is_empty() {
-            8388608
-        } else if v.iter().all(u8::is_ascii_digit) {
-            std::str::from_utf8(&v).ok().and_then(|x| x.parse().ok()).or(cfg!(windows).then_some(8388608))?
-        } else if cfg!(windows) {
-            8388608 // (kit.ps1's $CtxTail: KIT_CTX_TAIL only when it is digits)
-        } else {
-            return None; // ([ "$n" -gt 0 ]: the shell's own error)
-        }
-    };
+    let v = env("KIT_CTX_TAIL");
+    let tail: u64 = sh::s(&v).parse().ok().filter(|_| sh::digits(&v)).unwrap_or(8388608);
     let mut rows: Vec<Row> = Vec::new();
     let mut i = 0;
     for f in fs {
@@ -953,9 +940,6 @@ fn files_rows(tool: &[u8], log: &Path, used: bool, mcps: &[B]) -> Option<Vec<B>>
         i += 1;
         let main = f == log;
         let Ok(data) = std::fs::read(&f) else { continue };
-        if data.contains(&0) && !cfg!(windows) {
-            return None; // (awk, grep: a binary file; kit.ps1 reads its lines as they are)
-        }
         let (body, cut): (&[u8], bool) = if !used && tail > 0 && data.len() as u64 > tail { (&data[data.len() - tail as usize..], true) } else { (&data[..], false) };
         let mut sc = Scan { fi: i, main, used, r: 0, tn: 0, t: B::new(), last: B::new(), touched: false, rows: &mut rows, mcps };
         let lines: Vec<&[u8]> = sh::lines(body).collect();
@@ -974,30 +958,27 @@ fn files_rows(tool: &[u8], log: &Path, used: bool, mcps: &[B]) -> Option<Vec<B>>
         }
     }
     rows.sort_by(|a, b| a.t.cmp(&b.t).then(a.fi.cmp(&b.fi)).then(a.r.cmp(&b.r)).then_with(|| a.line.cmp(&b.line)));
-    Some(rows.into_iter().map(|r| r.line).collect())
+    rows.into_iter().map(|r| r.line).collect()
 }
 
 /// (used_first's) the rows of a part of one log (FI: its number, MAIN: the conversation's own): only the lines U_PAT keeps, sorted
-/// as sort -t TAB -k1,1 -k2,2n -k3,3n; None: NUL bytes (grep's binary file)
+/// as sort -t TAB -k1,1 -k2,2n -k3,3n
 #[cfg(unix)]
-pub(crate) fn used_chunk(tool: &[u8], body: &[u8], fi: usize, main: bool) -> Option<Vec<B>> {
-    if body.contains(&0) {
-        return None;
-    }
+pub(crate) fn used_chunk(tool: &[u8], body: &[u8], fi: usize, main: bool) -> Vec<B> {
     let mut rows: Vec<Row> = Vec::new();
     let mut sc = Scan { fi, main, used: true, r: 0, tn: 0, t: B::new(), last: B::new(), touched: false, rows: &mut rows, mcps: &[] };
     for l in sh::lines(body) {
         if !used_line(tool, l) {
             continue;
         }
-        if tool == b"claude" {
-            sc.claude(l);
-        } else {
-            sc.codex(l);
+        match tool {
+            b"claude" => sc.claude(l),
+            b"codex" => sc.codex(l),
+            _ => sc.omp(l),
         }
     }
     rows.sort_by(|a, b| a.t.cmp(&b.t).then(a.fi.cmp(&b.fi)).then(a.r.cmp(&b.r)).then_with(|| a.line.cmp(&b.line)));
-    Some(rows.into_iter().map(|r| r.line).collect())
+    rows.into_iter().map(|r| r.line).collect()
 }
 
 // ---------- which agent, its log ----------
@@ -1007,8 +988,8 @@ pub(crate) struct Agent {
     pub log: B,
     note: B,
 }
-/// agent_guess, agent_log; None: bash's (omp, a Claude found another way)
-pub(crate) fn agent(pid: &[u8], tool: B, dir: B) -> Option<Agent> {
+/// agent_guess, agent_log
+pub(crate) fn agent(pid: &[u8], tool: B, dir: B) -> Agent {
     let mut tool = if tool.is_empty() { crate::hooks::guess_tool(pid) } else { tool };
     match tool.as_slice() {
         b"claude-code" => tool = b"claude".to_vec(),
@@ -1019,15 +1000,7 @@ pub(crate) fn agent(pid: &[u8], tool: B, dir: B) -> Option<Agent> {
     let (mut log, mut note) = (B::new(), B::new());
     match tool.as_slice() {
         b"claude" => {
-            #[cfg(unix)]
-            {
-                log = claude_where(pid, &dir)?;
-            }
-            #[cfg(windows)]
-            {
-                // (kit.ps1's Claude-Where: the daemon's roster, its folder's newest since it started, a folder past ASCII)
-                log = crate::hooks::claude_where(pid, &dir).map(|w| w.2).unwrap_or_default();
-            }
+            log = crate::hooks::claude_where(pid, &dir).map(|w| w.2).unwrap_or_default();
             if log.is_empty() {
                 note = "找不到這個 Claude 的對話紀錄（~/.claude/projects）".as_bytes().to_vec();
             }
@@ -1036,9 +1009,6 @@ pub(crate) fn agent(pid: &[u8], tool: B, dir: B) -> Option<Agent> {
             Some(f) => log = sh::pb(&f),
             None => note = "找不到這個資料夾的 Codex 對話紀錄（~/.codex/sessions）".as_bytes().to_vec(),
         },
-        #[cfg(unix)]
-        b"omp" => return None,
-        #[cfg(windows)]
         b"omp" => match crate::open::omp_session(&sh::p(&crate::ctx_detail::omp_home()), pid, &dir, crate::Kit::from_env().now as i64).filter(|f| f.is_file()) {
             Some(f) => log = sh::pb(&f),
             None => note = "找不到這個 omp 的 session（~/.omp/agent/sessions）".as_bytes().to_vec(),
@@ -1046,83 +1016,28 @@ pub(crate) fn agent(pid: &[u8], tool: B, dir: B) -> Option<Agent> {
         b"" => note = "看不出是哪種 agent（用 --tool claude|codex|omp 指定）".as_bytes().to_vec(),
         _ => note = cat(&["不認得這種 agent：".as_bytes(), &tool, "（只認得 claude、codex、omp）".as_bytes()]),
     }
-    Some(Agent { tool, dir, log, note })
+    Agent { tool, dir, log, note }
 }
-#[cfg(unix)]
-fn mangle(cwd: &[u8]) -> Option<B> {
-    cwd.is_ascii().then(|| cwd.iter().map(|&c| if c.is_ascii_alphanumeric() { c } else { b'-' }).collect())
-}
-/// claude_where PID DIR : its transcript (empty: none); None: bash's way (the daemon's roster, the folder's newest)
-#[cfg(unix)]
-fn claude_where(pid: &[u8], dir: &[u8]) -> Option<B> {
-    let cd = crate::hooks::claude_dir();
-    let cdb = sh::pb(&cd);
-    let conf = crate::Kit::from_env().conf;
-    let (mut sid, mut cwd, mut tp) = (B::new(), B::new(), B::new());
-    if let Ok(j) = std::fs::read(conf.join("ctx").join(format!("claude-{}.json", sh::s(pid)))) {
-        let j = crate::hooks::chomp(j);
-        sid = crate::hooks::str_of(b"session", &j);
-        cwd = crate::hooks::unjs(&crate::hooks::str_of(b"cwd", &j));
-        tp = crate::hooks::unjs(&crate::hooks::str_of(b"transcript", &j));
-    }
-    if sid.is_empty() {
-        if let Ok(j) = std::fs::read(cd.join("sessions").join(format!("{}.json", sh::s(pid)))) {
-            let j = crate::hooks::chomp(j);
-            sid = crate::hooks::str_of(b"sessionId", &j);
-            cwd = crate::hooks::unjs(&crate::hooks::str_of(b"cwd", &j));
-        }
-    }
-    if sid.is_empty() && cd.join("daemon/roster.json").is_file() {
-        return None;
-    }
-    if cwd.is_empty() {
-        cwd = dir.to_vec();
-    }
-    if sid.is_empty() && !cwd.is_empty() && cd.join("projects").join(sh::s(&mangle(&cwd)?)).is_dir() {
-        return None; // (the newest transcript of its folder: find -mmin, ls -t)
-    }
-    if sid.is_empty() || !sid.iter().all(|c| c.is_ascii_alphanumeric() || *c == b'_' || *c == b'-') {
-        return Some(B::new());
-    }
-    let pre = cat(&[&cdb, b"/projects/"]);
-    if !(tp.starts_with(&pre) && tp.ends_with(b".jsonl") && sh::p(&tp).is_file()) {
-        tp = B::new();
-    }
-    if tp.is_empty() {
-        tp = cat(&[&pre, &mangle(&cwd)?, b"/", &sid, b".jsonl"]);
-    }
-    if !sh::p(&tp).is_file() {
-        tp = B::new();
-    }
-    Some(tp)
-}
-
-/// files_git DIR : "git TAB path" for what git status shows (a rename: its new name); None: bash's (a new line in a name)
-fn files_git(dir: &[u8]) -> Option<Vec<B>> {
+/// files_git DIR : "git TAB path" for what git status shows (a rename: its new name)
+fn files_git(dir: &[u8]) -> Vec<B> {
     if dir.is_empty() || !sh::p(dir).is_dir() {
-        return Some(Vec::new());
+        return Vec::new();
     }
-    let Some(g) = sh::in_path("git") else { return Some(Vec::new()) };
+    let Some(g) = sh::in_path("git") else { return Vec::new() };
     if crate::gen::clt_stub_pub(&sh::pb(&g)) {
-        return Some(Vec::new());
+        return Vec::new();
     }
     let run = |a: &[&str]| -> Option<B> {
         let o = std::process::Command::new(&g).arg("-C").arg(sh::p(dir)).args(a).env("GIT_OPTIONAL_LOCKS", "0").stdin(std::process::Stdio::null()).stderr(std::process::Stdio::null()).output().ok()?;
         o.status.success().then_some(o.stdout)
     };
-    let Some(top) = run(&["rev-parse", "--show-toplevel"]).map(crate::hooks::chomp).filter(|t| !t.is_empty()) else { return Some(Vec::new()) };
-    if top.contains(&b'\n') && !cfg!(windows) {
-        return None;
-    }
+    let Some(top) = run(&["rev-parse", "--show-toplevel"]).map(crate::hooks::chomp).filter(|t| !t.is_empty()) else { return Vec::new() };
     let st = run(&["status", "--porcelain", "-z", "--ignore-submodules=all"]).unwrap_or_default();
     let mut v = Vec::new();
     let mut skip = false;
     let recs: Vec<&[u8]> = st.split(|&c| c == 0).collect();
     let n = if st.ends_with(&[0]) { recs.len() - 1 } else { recs.len() };
     for r in &recs[..n] {
-        if r.contains(&b'\n') && !cfg!(windows) {
-            return None; // (kit.ps1 takes the name as git gives it)
-        }
         if skip {
             skip = false;
             continue;
@@ -1134,7 +1049,7 @@ fn files_git(dir: &[u8]) -> Option<Vec<B>> {
             v.push(cat(&[b"git\t", &top, b"/", &r[3..]]));
         }
     }
-    Some(v)
+    v
 }
 
 /// FILES_PICK's abs, key
@@ -1223,16 +1138,9 @@ pub fn files_main(a: &[B]) -> i32 {
         Ok(x) => x,
         Err(c) => return c,
     };
-    let Some(ag) = agent(&pid, tool, dir) else { return fallback("files-other") };
-    let Some(rows) = files_rows(&ag.tool, &sh::p(&ag.log), false, &[]) else { return fallback("files-other") };
-    let gits = if git {
-        match files_git(&ag.dir) {
-            Some(v) => v,
-            None => return fallback("files-other"),
-        }
-    } else {
-        Vec::new()
-    };
+    let ag = agent(&pid, tool, dir);
+    let rows = files_rows(&ag.tool, &sh::p(&ag.log), false, &[]);
+    let gits = if git { files_git(&ag.dir) } else { Vec::new() };
     // FILES_PICK: the rows (cut -f 1,4-) -> F lines, then the turns newest first with their files
     let home = env("HOME");
     let (mut cur, mut top) = (0i64, 0i64);
@@ -1363,31 +1271,19 @@ pub fn files_main(a: &[B]) -> i32 {
     0
 }
 
-/// used_plugin NAME : the kit plugin (in any source) whose skills/ has a skill NAME; Err: bash's (its sources' errors said)
-fn used_plugin(n: &[u8]) -> Result<B, ()> {
+/// used_plugin NAME : the kit plugin (in any source) whose skills/ has a skill NAME (what its sources have wrong: said, the others looked in)
+fn used_plugin(n: &[u8]) -> B {
     let mut ck = Ck::from_env();
-    let ds = ck.src_dirs_pub();
-    if cfg!(windows) {
-        // (kit.ps1's Src-Dirs: what it has to say about a source said, the others looked in)
-        put(true, &ck.err);
-        ck.err.clear();
-    }
-    let ds = match ds {
-        Ok(d) => d,
-        Err(_) if cfg!(windows) => return Ok(B::new()),
-        Err(_) => return Err(()),
-    };
-    if !ck.err.is_empty() {
-        return Err(());
-    }
+    let ds = ck.src_dirs_pub().unwrap_or_default();
+    put(true, &ck.err);
     for d in ds {
         for p in glob(&d, "plugins", "", "") {
             if sh::p(&cat(&[&p, b"/skills/", n])).is_dir() {
-                return Ok(p[p.iter().rposition(|&c| c == b'/').map_or(0, |i| i + 1)..].to_vec());
+                return p[p.iter().rposition(|&c| c == b'/').map_or(0, |i| i + 1)..].to_vec();
             }
         }
     }
-    Ok(B::new())
+    B::new()
 }
 
 /// kit used --pid PID [--tool claude|codex|omp] [--dir DIR] [--json]
@@ -1396,12 +1292,9 @@ pub fn used_main(a: &[B]) -> i32 {
         Ok(x) => x,
         Err(c) => return c,
     };
-    let Some(ag) = agent(&pid, tool, dir) else { return fallback("files-other") };
-    #[cfg(windows)]
+    let ag = agent(&pid, tool, dir);
     let mcps = if ag.tool == b"omp" { crate::ctx_detail::omp_mcp_names(&ag.dir) } else { Vec::new() };
-    #[cfg(unix)]
-    let mcps: Vec<B> = Vec::new();
-    let Some(rows) = files_rows(&ag.tool, &sh::p(&ag.log), true, &mcps) else { return fallback("files-other") };
+    let rows = files_rows(&ag.tool, &sh::p(&ag.log), true, &mcps);
     // USED_SUM over the rows (cut -f 4-): the last turn, each skill and MCP server: count, last turn; the last used first
     let (mut cur, mut top) = (0i64, 0i64);
     let mut o: Vec<(B, B)> = Vec::new();
@@ -1440,7 +1333,7 @@ pub fn used_main(a: &[B]) -> i32 {
         let (n, u) = (c[k].0, c[k].1);
         let (cs, us) = (n.to_string(), u.to_string());
         if k.0 == b"skill" {
-            let Ok(pl) = used_plugin(&k.1) else { return fallback("files-other") };
+            let pl = used_plugin(&k.1);
             let e = cat(&[
                 b"{\"name\": ",
                 &json_s(&k.1),

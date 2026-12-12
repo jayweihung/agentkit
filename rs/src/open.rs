@@ -415,7 +415,7 @@ fn tail_c(p: &Path, n: u64) -> B {
     b
 }
 /// ps -o etime= -p PID as seconds
-fn etime(pid: &[u8]) -> Option<i64> {
+pub(crate) fn etime(pid: &[u8]) -> Option<i64> {
     let e: B = sh::cmd_out("ps", &["-o", "etime=", "-p", &sh::s(pid)])?.into_iter().filter(|c| !c.is_ascii_whitespace()).collect();
     if e.is_empty() {
         return None;

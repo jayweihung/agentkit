@@ -35,7 +35,6 @@ pub fn main(sub: &[u8], args: &[B]) -> i32 {
     };
     match res {
         Ok(()) => 0,
-        Err(Stop::Bail(c)) => fallback(c),
         Err(Stop::Exit(c)) => c,
         Err(Stop::Die(c, m)) => {
             put(true, &bb!("kit: ", m, "\n"));
@@ -60,10 +59,7 @@ fn far(r: &mut Run, sub: &[u8], args: &[B]) -> R<()> {
                 if std::fs::File::open(&pt).is_err() {
                     return die("not_found", bb!("讀不到 ", f));
                 }
-                let Ok(mut x) = std::fs::read(&pt) else { return odd_file(f) }; // (a folder: cat's own words)
-                if x.contains(&0) && !cfg!(windows) {
-                    return Err(Stop::Bail("report-odd"));
-                }
+                let Ok(mut x) = std::fs::read(&pt) else { return die("not_found", bb!("讀不到 ", f)) }; // (a folder)
                 while x.last() == Some(&b'\n') || (cfg!(windows) && x.last() == Some(&b'\r')) {
                     x.pop(); // (Windows: kit.ps1's TrimEnd("`r", "`n"))
                 }
@@ -276,38 +272,11 @@ fn say(r: &mut Run, w: &[u8], ch: &[u8], tb: &[u8], bown: bool) -> R<()> {
     Ok(())
 }
 
-/// sed 's/[[:space:]]*$//' on each line (Some: none of them ends in a space past ASCII, which bash's locale may take)
-/// --file a folder: bash's cat says it its way (3); Windows: as kit.ps1's Test-Path -PathType Leaf, not found
-fn odd_file<T>(f: &[u8]) -> R<T> {
-    if cfg!(windows) {
-        die("not_found", bb!("讀不到 ", f))
-    } else {
-        Err(Stop::Bail("report-odd"))
-    }
-}
-/// Windows (kit.ps1's): each line's end trimmed of white space, Unicode's too (.NET's TrimEnd), the blank lines at the end off
-fn trim_win(w: &[u8]) -> B {
+/// each line's end trimmed of white space, Unicode's too, the blank lines at the end off
+fn trim_ends(w: &[u8]) -> B {
     let x = String::from_utf8_lossy(w);
     x.split('\n').map(str::trim_end).collect::<Vec<_>>().join("\n").trim_end_matches('\n').as_bytes().to_vec()
 }
-fn trim_lines(w: &[u8]) -> Option<B> {
-    let mut o = B::new();
-    for (k, l) in w.split(|&c| c == b'\n').enumerate() {
-        if k > 0 {
-            o.push(b'\n');
-        }
-        let e = l.len() - l.iter().rev().take_while(|c| matches!(c, b' ' | b'\t' | b'\x0b' | b'\x0c' | b'\r')).count();
-        if String::from_utf8_lossy(&l[..e]).chars().next_back().is_some_and(|c| !c.is_ascii() && (c.is_whitespace() || c == '\u{a0}' || c == '\u{fffd}')) {
-            return None;
-        }
-        o.extend_from_slice(&l[..e]);
-    }
-    while o.last() == Some(&b'\n') {
-        o.pop();
-    }
-    Some(o)
-}
-
 /// IFS=TAB read -r A B C (tab is IFS white space: runs of it one, at the ends none)
 fn read3(l: &[u8]) -> [B; 3] {
     let mut o: [B; 3] = Default::default();
@@ -355,17 +324,14 @@ fn report(r: &mut Run, w: &[u8], fl: Option<B>) -> R<()> {
             if std::fs::File::open(p(fl)).is_err() {
                 return die("not_found", bb!("讀不到 ", fl));
             }
-            let Ok(x) = std::fs::read(p(fl)) else { return odd_file(fl) };
-            if x.contains(&0) && !cfg!(windows) {
-                return Err(Stop::Bail("report-odd"));
-            }
+            let Ok(x) = std::fs::read(p(fl)) else { return die("not_found", bb!("讀不到 ", fl)) }; // (a folder)
             w = x;
         }
         w.retain(|&c| c != b'\r');
         while w.last() == Some(&b'\n') {
             w.pop();
         }
-        let w = if cfg!(windows) { trim_win(&w) } else { trim_lines(&w).ok_or(Stop::Bail("report-odd"))? };
+        let w = trim_ends(&w);
         if w.iter().all(|&c| matches!(c, b' ' | b'\n' | b'\t')) {
             return ousage();
         }
@@ -655,7 +621,7 @@ fn metrics(r: &mut Run, days: i64, raw: bool) -> R<()> {
 #[cfg(test)]
 mod t {
     #[test]
-    fn trim_win_as_kit_ps1() {
-        assert_eq!(super::trim_win("早報 \u{3000}\n第二行\t\u{a0}\n\n".as_bytes()), "早報\n第二行".as_bytes());
+    fn ends_trimmed() {
+        assert_eq!(super::trim_ends("早報 \u{3000}\n第二行\t\u{a0}\n\n".as_bytes()), "早報\n第二行".as_bytes());
     }
 }

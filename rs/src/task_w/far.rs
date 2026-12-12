@@ -278,7 +278,6 @@ pub fn far_stopcheck(sh: &Sh, json: bool) -> Result<Vec<B>, i32> {
     let res = r.here_tab().and_then(|_| if r.htab.is_empty() { Ok(B::new()) } else { r.task_far(&[b"task".to_vec(), b"stopcheck".to_vec()], None) });
     match res {
         Ok(o) => Ok(lines(&o).filter_map(far_left).collect()),
-        Err(Stop::Bail(c)) => Err(fallback(c)),
         Err(Stop::Exit(c)) => Err(c),
         Err(Stop::Die(c, m)) => {
             put(true, &bb!("kit: ", m, "\n"));
@@ -321,7 +320,6 @@ fn far_out(sh: &Sh, args: &[B], json: bool, nl: bool) -> i32 {
             }
             0
         }
-        Err(Stop::Bail(c)) => fallback(c),
         Err(Stop::Exit(c)) => c,
         Err(Stop::Die(c, m)) => {
             put(true, &bb!("kit: ", m, "\n"));
@@ -466,7 +464,6 @@ pub fn far_pending(sh: &Sh, json: bool) -> Result<B, i32> {
     let a: Vec<B> = if json { vec![b"pending".to_vec(), b"--json".to_vec()] } else { vec![b"pending".to_vec()] };
     match r.task_far(&a, None) {
         Ok(o) => Ok(o),
-        Err(Stop::Bail(c)) => Err(fallback(c)),
         Err(Stop::Exit(c)) => Err(c),
         Err(Stop::Die(c, m)) => {
             put(true, &bb!("kit: ", m, "\n"));

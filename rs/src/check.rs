@@ -1,5 +1,5 @@
 //! kit check (cmd_check) and check_dirs (kit push, new and collect run it too): the same problems, in the same order,
-//! with the same words as unix/kit's. Exit 3 (nothing said yet): a case bash does in its own way (tests/rs-todo.txt [check-…]).
+//! with the same words as unix/kit's. What it cannot read: said, exit 1.
 use crate::card::B;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};

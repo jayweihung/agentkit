@@ -1,10 +1,9 @@
 //! Claude's (and Codex's) hooks and status line in Rust (#291): kit statusline, kit subagent-hook, kit handoff-hook; the same
 //! bytes out and the same files as unix/kit's. unix/kit hands them over before it reads the rest of itself (they run on every
-//! update of the status line, every prompt, every sub-agent). Exit 3 (nothing said or written): an omp session (handoff-hook).
+//! update of the status line, every prompt, every sub-agent).
 
 use crate::card::Card;
 use crate::sh::*;
-use crate::task_w::fallback;
 use crate::Kit;
 use std::io::Read;
 use std::path::{Path, PathBuf};
@@ -1149,40 +1148,49 @@ pub(crate) fn guess_tool(pid: &[u8]) -> B {
 pub(crate) fn other_user(_: &[u8]) -> B {
     B::new()
 }
-/// other_user PID : the user of a process under PID that is not this one
+#[cfg(unix)]
+struct UserProc {
+    user: B,
+    pid: B,
+    ppid: B,
+    comm: B,
+}
+#[cfg(unix)]
+fn user_procs() -> Vec<UserProc> {
+    let o = cmd_out("ps", &["-A", "-o", "user=", "-o", "pid=", "-o", "ppid=", "-o", "comm="]).unwrap_or_default();
+    let w = |l: &[u8]| -> Vec<B> { l.split(|c| matches!(c, b' ' | b'\t')).filter(|w| !w.is_empty()).map(|w| w.to_vec()).collect() };
+    o.split(|&c| c == b'\n')
+        .map(w)
+        .filter(|f| f.len() >= 3 && digits(&f[1]))
+        .map(|f| UserProc { user: f[0].clone(), pid: f[1].clone(), ppid: f[2].clone(), comm: f.get(3).cloned().unwrap_or_default() })
+        .collect()
+}
+/// PID is TOP, or under it (64 levels at most)
+#[cfg(unix)]
+fn is_under(t: &[UserProc], pid: &[u8], top: &[u8]) -> bool {
+    let mut y = pid.to_vec();
+    for _ in 0..64 {
+        match t.iter().find(|z| z.pid == y) {
+            Some(z) if y != top => y = z.ppid.clone(),
+            _ => break,
+        }
+    }
+    y == top
+}
+/// other_user PID : the user of a process under PID that is not this one (ps itself may run as root on macOS: not counted, nor
+/// one ending, which macOS shows as "(ps)")
 #[cfg(unix)]
 pub(crate) fn other_user(top: &[u8]) -> B {
     let me = cmd_out("id", &["-un"]).unwrap_or_default();
-    let o = cmd_out("ps", &["-A", "-o", "user=", "-o", "pid=", "-o", "ppid=", "-o", "comm="]).unwrap_or_default();
-    let mut t: Vec<(B, B, B)> = Vec::new();
-    for l in o.split(|&c| c == b'\n') {
-        let f: Vec<&[u8]> = l.split(|c| matches!(c, b' ' | b'\t')).filter(|w| !w.is_empty()).collect();
-        if f.len() < 3 || !digits(f[1]) {
-            continue;
-        }
-        let c = f.get(3).copied().unwrap_or(b"");
-        if c == b"ps" || c.ends_with(b"/ps") || (c.starts_with(b"(") && c.ends_with(b")")) {
-            continue;
-        }
-        t.retain(|x| x.1 != f[1]);
-        t.push((f[0].to_vec(), f[1].to_vec(), f[2].to_vec()));
-    }
-    for x in &t {
-        let mut y = x.1.clone();
-        for _ in 0..64 {
-            if y == top {
-                break;
-            }
-            match t.iter().find(|z| z.1 == y) {
-                Some(z) => y = z.2.clone(),
-                None => break,
-            }
-        }
-        if y == top && x.1 != top && x.0 != me {
-            return x.0.clone();
-        }
-    }
-    B::new()
+    let mut t = user_procs();
+    t.retain(|x| !(x.comm == b"ps" || x.comm.ends_with(b"/ps") || (x.comm.starts_with(b"(") && x.comm.ends_with(b")"))));
+    t.iter().find(|x| x.pid != top && x.user != me && is_under(&t, &x.pid, top)).map_or(B::new(), |x| x.user.clone())
+}
+/// other_agent PID USER : USER's claude / codex / omp process under PID (the agent of a sudo -i), if any
+#[cfg(unix)]
+fn other_agent(top: &[u8], who: &[u8]) -> Option<B> {
+    let t = user_procs();
+    t.iter().find(|x| x.user == who && matches!(x.comm.rsplit(|&c| c == b'/').next(), Some(b"claude" | b"codex" | b"omp")) && is_under(&t, &x.pid, top)).map(|x| x.pid.clone())
 }
 fn alive(p: &[u8]) -> bool {
     if cfg!(windows) {
@@ -1510,29 +1518,6 @@ pub(crate) fn codex_ctx(dir: &[u8], pid: &[u8]) -> B {
     }
     o
 }
-/// claude_ctx's second way (no status line numbers): its own session's transcript (~/.claude/sessions/<pid>.json); None: bash's
-#[cfg(unix)]
-fn claude_transcript(pid: &[u8], dir: &[u8]) -> Option<B> {
-    let cd = claude_dir();
-    let j = chomp(std::fs::read(cd.join("sessions").join(format!("{}.json", s(pid)))).ok()?);
-    let sid = str_of(b"sessionId", &j);
-    let mut cwd = unjs(&str_of(b"cwd", &j));
-    if sid.is_empty() || !sid.iter().all(|c| c.is_ascii_alphanumeric() || *c == b'_' || *c == b'-') {
-        return None;
-    }
-    if cwd.is_empty() {
-        cwd = dir.to_vec();
-    }
-    if !cwd.is_ascii() {
-        return None; // (sed's [^A-Za-z0-9] in the locale's characters)
-    }
-    let mg: B = cwd.iter().map(|&c| if c.is_ascii_alphanumeric() { c } else { b'-' }).collect();
-    let t = cd.join("projects").join(s(&mg)).join(format!("{}.jsonl", s(&sid)));
-    if !t.is_file() {
-        return None; // (the folder's newest: ls -t)
-    }
-    Some(claude_from_transcript(&t))
-}
 /// kit.ps1's Claude-Record: the file the status line keeps for that Claude (none: no such file); on Windows also one of a
 /// process up to 3 levels under it (the pane's process may be a shell or cmd.exe that started Claude)
 pub(crate) fn claude_record(pid: &[u8]) -> Option<PathBuf> {
@@ -1731,16 +1716,31 @@ pub(crate) fn claude_status(j: &[u8]) -> B {
     }
 }
 
-/// kit context's words wrong: Windows, kit.ps1's usage (exit 1); unix: bash's
 fn context_use() -> i32 {
-    if cfg!(windows) {
-        put(true, "kit: 用法：kit context --pid <pid> [--tool claude|codex|omp] [--dir 資料夾] [--detail [--fresh]]\n".as_bytes());
-        return 1;
-    }
-    fallback("context-other")
+    put(true, "kit: 用法：kit context --pid <pid> [--tool claude|codex|omp] [--dir 資料夾] [--detail [--fresh]]\n".as_bytes());
+    1
 }
-/// kit context --pid PID [--tool T] [--dir D] [--detail [--fresh]]; 3 (unix): bash's (another user's agent, a detail to work
-/// out, a Claude with neither status line numbers nor its sessions file); Windows: all of it here (ctx_detail)
+/// an agent run as another user (sudo -i): its conversation is in that user's home, not readable here; the folder's newest would
+/// be another agent's (no numbers rather than someone else's). That user may keep its agents' kit context --detail where this
+/// one can read it (KIT_ROOT_VIEW/context-<its agent's pid>.json, from its cron): that, with user and age (s); else user, why
+#[cfg(unix)]
+fn other_context(pid: &[u8], tool: &[u8], user: &[u8]) -> B {
+    let view = env("KIT_ROOT_VIEW");
+    let d = if view.is_empty() { PathBuf::from("/var/lib/kit-root-view") } else { p(&view) };
+    let kept = other_agent(pid, user).and_then(|q| {
+        let f = d.join(format!("context-{}.json", s(&q)));
+        let age = Sh::new(Kit::from_env().conf).now() - std::fs::metadata(&f).ok()?.modified().ok()?.duration_since(std::time::UNIX_EPOCH).ok()?.as_secs() as i64;
+        let mut j = std::fs::read(&f).ok().filter(|_| age <= 300)?;
+        j.truncate(1048576);
+        let j = chomp(j);
+        (j.starts_with(b"{") && j.len() > 1 && j.ends_with(b"}")).then(|| cat(&[&j[..j.len() - 1], b", \"user\": ", &json_s(user), b", \"age\": ", age.to_string().as_bytes(), b"}\n"]))
+    });
+    kept.unwrap_or_else(|| {
+        let why = cat(&["這個 agent 用 ".as_bytes(), user, " 帳號跑，這個帳號讀不到它的對話（在它自己那格用 ".as_bytes(), user, " 跑 kit context 才看得到）".as_bytes()]);
+        cat(&[b"{\"tool\": ", &json_s(tool), b", \"used\": null, \"window\": null, \"pct\": null, \"source\": \"\", \"model\": \"\", \"user\": ", &json_s(user), b", \"why\": ", &json_s(&why), b"}\n"])
+    })
+}
+/// kit context --pid PID [--tool T] [--dir D] [--detail [--fresh]]
 pub fn context_main(args: &[B]) -> i32 {
     crate::sh::json_out(true); // (Windows: its JSON ends in LF, as kit.ps1's)
     let (mut pid, mut tool, mut dir, mut detail, mut fresh) = (B::new(), B::new(), B::new(), false, false);
@@ -1775,8 +1775,13 @@ pub fn context_main(args: &[B]) -> i32 {
         _ => {}
     }
     #[cfg(unix)] // (Windows: kit.ps1's Other-User says none there)
-    if pid != b"1" && !other_user(&pid).is_empty() {
-        return fallback("context-other");
+    if pid != b"1" {
+        // (not pid 1: everything is under it)
+        let u = other_user(&pid);
+        if !u.is_empty() {
+            put(false, &other_context(&pid, &tool, &u));
+            return 0;
+        }
     }
     let dir = || if dir.is_empty() { proc_cwd(&pid) } else { dir.clone() };
     let ctx = Kit::from_env().conf.join("ctx");
@@ -1793,38 +1798,11 @@ pub fn context_main(args: &[B]) -> i32 {
         let _ = std::fs::remove_file(&x);
     }
     let pk = if tool == b"claude" { claude_parked(&pid) } else { pid.clone() };
-    #[cfg(windows)]
     if detail {
         return crate::ctx_detail::detail(&pk, &tool, &dir(), fresh);
     }
-    if detail {
-        // ctx_detail: the one kept a minute (KIT_CTX_DETAIL_TTL), else worked out (bash's)
-        let ttl: i64 = s(&env("KIT_CTX_DETAIL_TTL")).parse().unwrap_or(60);
-        let now = Sh::new(Kit::from_env().conf).now();
-        if !fresh {
-            if let Ok(j) = std::fs::read(ctx.join(format!("detail-{}.json", s(&pk)))) {
-                let j = chomp(j);
-                let at = num_of(b"at", &j);
-                let d = now - n(&at) as i64;
-                if !at.is_empty() && d < ttl && d >= 0 && str_of(b"tool", &j) == tool {
-                    put(false, &cat(&[&j, b"\n"]));
-                    return 0;
-                }
-            }
-        }
-        return fallback("context-other");
-    }
     let out = match tool.as_slice() {
-        #[cfg(windows)]
         b"claude" => crate::ctx_detail::claude_ctx(&pk, &dir()),
-        #[cfg(unix)]
-        b"claude" => match std::fs::read(ctx.join(format!("claude-{}.json", s(&pk)))) {
-            Ok(j) => claude_status(&chomp(j)),
-            Err(_) => match claude_transcript(&pk, &dir()) {
-                Some(o) => o,
-                None => return fallback("context-other"), // (the daemon's roster, the folder's newest transcript: bash's)
-            },
-        },
         b"codex" => codex_ctx(&dir(), &pk),
         b"omp" => {
             let now = Sh::new(Kit::from_env().conf).now();

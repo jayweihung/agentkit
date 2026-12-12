@@ -1,6 +1,6 @@
 //! kit push [--to SOURCE] [--dry-run] [--json] (unix/kit's cmd_push and push_direct, #291): what it sends and says, the
-//! same git and curl calls with the same arguments, its progress file (kit push --status), in bash's order. Exit 3 before
-//! anything is said or written: a case bash does in its own way (tests/rs-todo.txt [push-odd]).
+//! same git and curl calls with the same arguments, its progress file (kit push --status), in bash's order. A
+//! file name that is not UTF-8 or has a control character is refused before anything is written ([push-odd]).
 //! The Gitea token: read where bash reads it (KIT_GITEA_TOKEN, else <conf>/gitea-token), only into a 600 file in a 700
 //! folder curl reads it from (-H @file), never printed; sent only where bash sends it (KIT_GITEA_API, or origin's host
 //! when the source's own kit.yaml lists it in allowed_hosts).
@@ -232,7 +232,7 @@ struct Push {
     quiet: bool,
     /// $KIT_CONF as bash spells it
     conf: B,
-    /// what is said on stderr before kit-rs knows it does this push (held: none of it said if it gives it back to bash)
+    /// what is said on stderr before kit-rs knows it does this push (held: none of it said if it does not take this push)
     held: Option<B>,
     ps_file: Option<PathBuf>,
     ps_name: B,
@@ -323,8 +323,7 @@ impl Push {
         }
         std::process::exit(rc)
     }
-    /// a case bash does in its own way found after the progress file was written: the lock let go, exit 3 (bash writes the
-    /// progress again from its start)
+    /// what kit does not take, found after the progress file was written: the lock let go, said
     fn give_back(&mut self) -> i32 {
         if let Some(l) = self.lock.take() {
             crate::agents::lock_free(&l);
@@ -799,11 +798,8 @@ pub fn send(to: &[u8], dry: bool, json: bool) -> i32 {
     let lw = env("KIT_LOCK_WAIT");
     let max: i64 = if lw.is_empty() { 60 } else {
         let ok = { let d = lw.strip_prefix(b"-").unwrap_or(&lw); !d.is_empty() && d.len() < 18 && d.iter().all(u8::is_ascii_digit) };
-        if !ok && cfg!(windows) {
-            return crate::push::die_now(json, "usage", &cat(&["KIT_LOCK_WAIT 只能是數字：".as_bytes(), &lw])); // (kit.ps1: [int]'s own error)
-        }
         if !ok {
-            return odd(); // ([ $i -gt "$max" ]: test's own words, each second)
+            return crate::push::die_now(json, "usage", &cat(&["KIT_LOCK_WAIT 只能是數字：".as_bytes(), &lw]));
         }
         String::from_utf8_lossy(&lw).parse().unwrap_or(60)
     };
@@ -843,12 +839,9 @@ pub fn send(to: &[u8], dry: bool, json: bool) -> i32 {
         lock: None,
         die_msg: None,
     };
-    // a source line kit-rs cannot read: bash's, before anything
+    // a source line kit cannot read: before anything
     if p.machine() && Ck::from_env().src_dirs_pub().is_err() {
-        if cfg!(windows) {
-            return crate::push::die_now(json, "bad_machine", "machine.yaml 的 sources 有空的一行，什麼都沒送".as_bytes());
-        }
-        return odd();
+        return crate::push::die_now(json, "bad_machine", "machine.yaml 的 sources 有空的一行，什麼都沒送".as_bytes());
     }
     // target_dir
     let dir: B = if !to.is_empty() {
@@ -864,8 +857,7 @@ pub fn send(to: &[u8], dry: bool, json: bool) -> i32 {
                 }
                 match real_dir(to) {
                     Some(d) => d,
-                    None if cfg!(windows) => p.die("no_source", &cat(&["找不到 --to ".as_bytes(), to, "（要是來源名字或資料夾）".as_bytes()])),
-                    None => return odd(),
+                    None => p.die("no_source", &cat(&["找不到 --to ".as_bytes(), to, "（要是來源名字或資料夾）".as_bytes()])),
                 }
             }
         }
@@ -874,7 +866,7 @@ pub fn send(to: &[u8], dry: bool, json: bool) -> i32 {
             // (Windows: kit.ps1's Canon-Dir, no \\?\\)
             Ok(d) if cfg!(windows) => real_dir(&pb(&d)).unwrap_or_else(|| pb(&d)),
             Ok(d) => pb(&d),
-            Err(_) => return odd(),
+            Err(_) => p.die("no_source", "找不到現在這個資料夾".as_bytes()),
         }
     } else {
         if !p.machine() {
@@ -884,14 +876,10 @@ pub fn send(to: &[u8], dry: bool, json: bool) -> i32 {
     };
     // cd "$dir" (bash's own words when it cannot)
     if dir.is_empty() || !bp(&dir).is_dir() || std::env::set_current_dir(bp(&dir)).is_err() {
-        if cfg!(windows) {
-            p.die("no_source", &cat(&["找不到 ".as_bytes(), &dir, "（要是來源名字或資料夾）".as_bytes()]));
-        }
-        return odd();
+        p.die("no_source", &cat(&["找不到 ".as_bytes(), &dir, "（要是來源名字或資料夾）".as_bytes()]));
     }
     let here = if cfg!(windows) { dir.clone() } else {
-        let Ok(here) = std::fs::canonicalize(".").map(|d| pb(&d)) else { return odd() };
-        here
+        std::fs::canonicalize(".").map(|d| pb(&d)).unwrap_or_else(|_| dir.clone())
     };
     std::env::set_var("PWD", bp(&here));
     let top = p.git(&[b"rev-parse", b"--show-toplevel"], Err::Null).1;

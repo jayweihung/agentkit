@@ -69,25 +69,11 @@ pub fn main(a: &[B]) -> i32 {
             put(false, include_bytes!("help.txt"));
             0
         }
-        // kit office with no word or one it does not take (its say, report, patrol, metrics, mine: their own; 3: not here)
-        b"office" if matches!(a.get(1).map(|x| x.as_slice()), Some(b"say" | b"report" | b"metrics" | b"patrol" | b"mine")) => 3,
+        // kit office with no word or one it does not take
         b"office" => crate::office::cstop(&a[1..].iter().map(|x| std::str::from_utf8(x).unwrap_or("")).collect::<Vec<_>>(), OUSE),
-        // a command kit has (kit.ps1's, unix/kit's, or a part kit-rs does for them): 3, not here; else kit.ps1's and unix/kit's words
-        w if KNOWN.contains(&w) => 3,
         w => die(false, "error", &format!("沒有這個指令：{}（打 kit help）", s(w))),
     }
 }
-/// the commands kit has (kit.ps1's switch, unix/kit's case) and the parts unix/kit runs kit-rs for (main.rs's, with their words)
-const KNOWN: &[&[u8]] = &[
-    b"init", b"sync", b"list", b"ls", b"hold", b"add", b"rm", b"remove", b"tools", b"install-tool", b"install-deps", b"context", b"files", b"used", b"note",
-    b"describe", b"pending", b"task", b"channel", b"event", b"statusline", b"handoff-hook", b"subagent-hook", b"codex-guard", b"run", b"open", b"tab",
-    b"agents", b"agent", b"new", b"diff", b"update", b"check", b"collect", b"outdated", b"status", b"export-self", b"push", b"uninstall", b"self-update",
-    b"approve", b"__json-get", b"__dir-hash", b"--commit", b"claude-settings", b"sync-skills", b"sync-mcp-json", b"sync-codex", b"sync-hooks", b"sync-plugins",
-    b"block-plan", b"sync-blocks", b"sync-claude-mcp", b"sync-dir", b"ver-record", b"sync-want", b"sync-compact", b"sync-tail", b"sync-plan", b"sync-fetch",
-    b"sync-rules", b"json-awk", b"check-dirs", b"mcp-paste",
-];
-
-
 /// kit compact ADDRESS queued|sent|done|clear : compact.tsv, the marks of the last 30 minutes, this one's replaced
 fn compact(a: &[B]) -> i32 {
     let use_ = "用法：kit compact <位址> queued|sent|done|clear";
@@ -129,18 +115,9 @@ fn compact(a: &[B]) -> i32 {
     0
 }
 
-/// where unix/kit is (KIT_LIB from it; else this program's folder, where install.sh puts it)
-fn kit_lib() -> PathBuf {
-    match std::env::var_os("KIT_LIB").filter(|v| !v.is_empty()) {
-        Some(v) => PathBuf::from(v),
-        None if cfg!(windows) => crate::status::kit_lib(), // (kit.ps1's $KitLib: where kit.cmd's kit.ps1 is, else kit-rs.exe's own)
-        None => std::env::current_exe().ok().and_then(|p| p.parent().map(Path::to_path_buf)).unwrap_or_default(),
-    }
-}
-
 /// kit ci-template [FILE] : the Gitea Actions workflow, printed or written to FILE (one there already: replaced)
 fn ci_template(a: &[B]) -> i32 {
-    let l = kit_lib();
+    let l = crate::status::kit_lib();
     let Some(d) = ["templates/gitea-kit-check.yaml", "../templates/gitea-kit-check.yaml"].iter().find_map(|x| std::fs::read(l.join(x)).ok()) else {
         let i = if cfg!(windows) { "windows\\install.ps1" } else { "unix/install.sh" };
         return die(false, "error", &format!("找不到範本 gitea-kit-check.yaml（請重跑 {i}）"));

@@ -1,8 +1,7 @@
 //! kit task in Rust: say, act, new, take, set, done, list, show, mine, page, meet, goal, shot (stopcheck: stop.rs): the same lines
 //! appended to the same card file (a plain append, as bash's >>), the same hc messages, the same words on stdout and stderr and
 //! the same exit code as unix/kit's cmd_task. What it does not do itself (kit event: an ask answered, a review's verdict) it
-//! runs as bash does, through kit event (KIT_RS_SH, the unix/kit that ran this). Not done here (Bail, exit 3, before anything
-//! is written or said): the cards on another machine on Windows (task_far: kit.ps1's).
+//! runs as bash does, through kit event (KIT_RS_SH, the unix/kit that ran this).
 
 use crate::card::Card;
 use crate::sh::*;
@@ -25,49 +24,26 @@ pub use ev::event_main;
 
 pub enum Stop {
     Die(&'static str, B),
-    /// not done here: its code (a line of tests/rs-todo.txt starts with [code]) appended to KIT_RS_LOG
-    Bail(&'static str),
     /// done, its words said already: that exit code (the cards' machine's own error, task_far)
     Exit(i32),
 }
-/// exit 3 (unix/kit does it): CODE and the command on a line of KIT_RS_LOG, when set (the test runner counts them, #291)
+/// an input or a setting kit does not take: said (with --json, --look: as JSON on stdout too), exit 1; CODE and the command on a
+/// line of KIT_RS_LOG, when set (the test runner counts them, #291)
 pub fn fallback(code: &str) -> i32 {
-    // (Windows' kit sync, init, add, rm, self-update: kit-rs.exe's own, nothing given back to kit.ps1 (main.rs): said, it stops)
-    if std::env::var_os("KIT_RS_NOBACK").is_some_and(|v| !v.is_empty()) {
-        use std::io::Write;
-        let _ = std::io::stderr().lock().write_all(format!("kit: kit-rs 不處理這種情況（{code}），停在這裡；kit check、kit status 看設定有沒有寫壞\r\n").as_bytes());
-    }
+    let arg = |i: usize| std::env::args_os().nth(i).map(|x| x.to_string_lossy().into_owned()).unwrap_or_default();
+    let cmd = if code == "office-usage" { format!("{} {}", arg(1), arg(2)) } else { arg(1) };
     if let Some(f) = std::env::var_os("KIT_RS_LOG").filter(|v| !v.is_empty()) {
         use std::io::Write;
-        let a: Vec<String> = std::env::args().skip(1).take(2).collect();
         if let Ok(mut o) = std::fs::OpenOptions::new().create(true).append(true).open(f) {
-            let _ = writeln!(o, "{code}\t{}", a.join(" "));
+            let _ = writeln!(o, "{code}\t{}", format!("{} {}", arg(1), arg(2)).replace(['\n', '\r'], " "));
         }
     }
-    #[cfg(windows)]
-    if let Some(c) = win_refuse(code) {
-        return c;
-    }
-    3
-}
-/// (Windows) kit-rs.exe says no kit.ps1 for these any more (#291: kit.ps1 goes): what bash would read in its own way is an
-/// input kit does not take: said, exit 1, nothing written (each of these falls back before it writes or says anything)
-#[cfg(windows)]
-fn win_refuse(code: &str) -> Option<i32> {
-    let arg = |i: usize| std::env::args_os().nth(i).map(|x| x.to_string_lossy().into_owned()).unwrap_or_default();
-    let a1 = arg(1);
-    let ok = matches!(code, "tab-odd" | "agents-odd" | "describe-odd" | "new-odd" | "tools-odd" | "outdated-odd") || (code == "office-usage" && a1 == "channel");
-    if !ok {
-        return None;
-    }
-    let cmd = if code == "office-usage" { format!("channel {}", arg(2)) } else { a1 };
     let m = format!("kit {cmd} 看不懂這個輸入（{code}），什麼都沒改：名字或參數裡有換行、反斜線、萬用字元，或 machine.yaml、來源的 kit.yaml、讀到的檔案有 kit 讀不懂的地方（先打  kit check  看看）");
-    crate::sh::put(true, format!("kit: {m}\n").as_bytes());
+    put(true, format!("kit: {m}\n").as_bytes());
     if std::env::args_os().any(|x| x == "--json" || x == "--look") {
-        let j = crate::sh::json_s(m.as_bytes());
-        crate::sh::put(false, &[&b"{\"error\": {\"code\": \"odd\", \"message\": "[..], &j, b"}}\n"].concat());
+        put(false, &bb!("{\"error\": {\"code\": \"odd\", \"message\": ", json_s(m.as_bytes()), "}}\n"));
     }
-    Some(1)
+    1
 }
 pub(crate) type R<T> = Result<T, Stop>;
 /// kit's error words M (JSON: the error on stdout too), exit code 1 (bash's die_c)
@@ -470,7 +446,6 @@ pub fn main(args: &[B]) -> i32 {
     let mut r = Run::new(&sh, !env("QUIET").is_empty(), false);
     match r.task(args) {
         Ok(()) => 0,
-        Err(Stop::Bail(c)) => fallback(c),
         Err(Stop::Exit(c)) => c,
         Err(Stop::Die(c, m)) => {
             put(true, &bb!("kit: ", m, "\n"));
@@ -498,7 +473,6 @@ pub fn pending_main(args: &[B]) -> i32 {
     let mut r = Run::new(&sh, !env("QUIET").is_empty(), false);
     match r.pending_done(args) {
         Ok(()) => 0,
-        Err(Stop::Bail(c)) => fallback(c),
         Err(Stop::Exit(c)) => c,
         Err(Stop::Die(_, m)) => {
             put(true, &bb!("kit: ", m, "\n"));
@@ -522,7 +496,6 @@ pub fn notify_main(args: &[B]) -> i32 {
     crate::sh::json_out(r.json);
     match r.pending_notify(args) {
         Ok(()) => 0,
-        Err(Stop::Bail(c)) => fallback(c),
         Err(Stop::Exit(c)) => c,
         Err(Stop::Die(c, m)) => {
             put(true, &bb!("kit: ", m, "\n"));
@@ -584,7 +557,6 @@ pub fn add_main(args: &[B]) -> i32 {
     let mut r = Run::new(&sh, !env("QUIET").is_empty(), false);
     match r.pending_add(args) {
         Ok(()) => 0,
-        Err(Stop::Bail(c)) => fallback(c),
         Err(Stop::Exit(c)) => c,
         Err(Stop::Die(_, m)) => {
             put(true, &bb!("kit: ", m, "\n"));
@@ -2931,16 +2903,8 @@ impl<'a> Run<'a> {
             let x = self.count_acts() + 1;
             let mut sub = Run::new(self.sh, true, true);
             let args = vec![b"act".to_vec(), self.tn.clone(), office_cut(tx, 300), b"--agent".to_vec(), a.clone()];
-            match sub.task(&args) {
-                Ok(()) => {}
-                Err(Stop::Bail(_)) => {
-                    // (not done here: bash's own, as it runs it)
-                    let r: Vec<&[u8]> = args[1..].iter().map(|x| x.as_slice()).collect();
-                    if !self.kit(&[&[b"task".as_slice(), b"act"][..], &r].concat(), &[("QUIET", b"1"), ("KIT_RS", b"off")]) {
-                        continue;
-                    }
-                }
-                Err(_) => continue,
+            if sub.task(&args).is_err() {
+                continue;
             }
             return Some((a, x));
         }

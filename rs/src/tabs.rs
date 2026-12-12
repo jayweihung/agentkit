@@ -1,7 +1,6 @@
 //! kit tab list (#291): the tabs kit opened ($KIT_CONF/tabs/<id>/tab.tsv), the bytes unix/kit's cmd_tab list prints.
 
 use crate::sh::{self, json_s, lines, B};
-use crate::task_w::fallback;
 use std::path::PathBuf;
 
 /// KIT_LIB as unix/kit works it out from $0 (KIT_RS_SH): its folder, else the folder of what it links to
@@ -25,21 +24,20 @@ pub fn ps_lib() -> Option<PathBuf> {
 }
 /// what programs read (kit api), as unix/kit's KIT_API and kit.ps1's $script:KitApi (tests/sh/rs-win.sh checks the three are the same)
 pub const KIT_API: &str = "1.69";
-/// KIT_VERSION, KIT_API of that unix/kit (KIT_API: kit-rs's own, the same); Windows: of ps_lib, as kit.ps1's
-pub fn version_api() -> Option<(B, B)> {
+/// KIT_VERSION (beside the unix/kit that ran this, else beside kit-rs; Windows: ps_lib), KIT_API
+pub fn version_api() -> (B, B) {
     #[cfg(windows)]
-    let lib = ps_lib()?;
+    let lib = ps_lib();
     #[cfg(not(windows))]
-    let lib = kit_lib()?;
-    #[cfg(not(windows))]
-    std::path::Path::new(&std::env::var_os("KIT_RS_SH")?).is_file().then_some(())?; // (no unix/kit there: bash's, as before)
+    let lib = kit_lib().or_else(|| std::env::current_exe().ok()?.parent().map(|d| d.to_path_buf()));
+    let lib = lib.unwrap_or_default();
     let mut v = std::fs::read(lib.join("VERSION")).or_else(|_| std::fs::read(lib.join("../VERSION"))).unwrap_or_else(|_| b"dev".to_vec());
     #[cfg(windows)]
     v.retain(|&c| c != b'\r'); // (kit.ps1's .Trim(): a CR LF file's CR too)
     while v.last() == Some(&b'\n') {
         v.pop();
     }
-    Some((v, KIT_API.as_bytes().to_vec()))
+    (v, KIT_API.as_bytes().to_vec())
 }
 
 /// tab_get TABDIR KEY : the first KEY line's value
@@ -64,24 +62,14 @@ pub fn list_main(a: &[&str]) -> i32 {
     for x in a {
         match *x {
             "--json" => json = true,
-            _ => return fallback("tab-odd"),
+            _ => return crate::agents::die(a.contains(&"--json"), "usage", crate::agents::TUSE.as_bytes()),
         }
     }
     let k = crate::Kit::from_env();
     if !k.conf.join("machine.yaml").is_file() {
-        #[cfg(windows)]
-        {
-            // (kit.ps1's Need-Init; bash's own words elsewhere)
-            sh::put(true, "kit: 還沒設定：先打  kit init <網址或資料夾>\n".as_bytes());
-            if json {
-                sh::put(false, "{\"error\": {\"code\": \"not_init\", \"message\": \"還沒設定：先打  kit init <網址或資料夾>\"}}\n".as_bytes());
-            }
-            return 1;
-        }
-        #[cfg(not(windows))]
-        return fallback("tab-odd");
+        return crate::agents::die(json, "not_init", "還沒設定：先打  kit init <網址或資料夾>".as_bytes());
     }
-    let Some((ver, api)) = (if json { version_api() } else { Some((B::new(), B::new())) }) else { return fallback("tab-odd") };
+    let (ver, api) = if json { version_api() } else { (B::new(), B::new()) };
     let mut ids: Vec<B> = std::fs::read_dir(k.conf.join("tabs"))
         .map(|r| r.filter_map(|e| e.ok()).filter(|e| e.path().is_dir()).map(|e| e.file_name().into_encoded_bytes()).filter(|n| !n.starts_with(b".")).collect())
         .unwrap_or_default();

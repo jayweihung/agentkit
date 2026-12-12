@@ -214,7 +214,6 @@ pub fn main(a: &[B]) -> i32 {
 }
 
 fn status(to: B, json: bool) -> i32 {
-    let no = || crate::task_w::fallback("push-odd");
     let k = crate::Kit::from_env();
     let now = k.now as i64;
     let mut n = to;
@@ -261,14 +260,8 @@ fn status(to: B, json: bool) -> i32 {
         let s = !(g(b"done") == b"true" || live);
         arr.extend_from_slice(&cat(&[if arr.is_empty() { b"" } else { b", " }, &l[..l.len() - 1], format!(", \"stalled\": {s}}}").as_bytes()]));
         if !json {
-            // $(json_get F K): not there, or not JSON: nothing; an object or array: bash prints it its way
-            let gv = |k: &[u8]| -> Option<B> { json_get(&d, k).map_or(Some(B::new()), |v| v) };
-            // (Windows: kit.ps1's, whatever ConvertFrom-Json read; an object or array: shortcut: said as nothing, not as PowerShell prints it)
-            let w = |v: Option<B>| if cfg!(windows) { Some(v.unwrap_or_default()) } else { v };
-            let (Some(step), Some(of), Some(text)) = (w(gv(b"step")), w(gv(b"of")), w(gv(b"text"))) else { return no() };
-            if text.contains(&b'\n') && !cfg!(windows) {
-                return no();
-            }
+            // (not there, not JSON, an object or array: nothing)
+            let (step, of, text) = (g(b"step"), g(b"of"), g(b"text"));
             let text = text.strip_prefix(b"\"").unwrap_or(&text);
             let text = text.strip_suffix(b"\"").unwrap_or(text);
             if !quiet {
@@ -375,13 +368,12 @@ pub(crate) fn send_files(d: &[u8]) -> Vec<B> {
 fn auto_main(force: bool, json: bool, bg: bool) -> i32 {
     use std::io::Write;
     let sh = if cfg!(windows) { std::env::current_exe().ok().map(|x| x.into_os_string()) } else { std::env::var_os("KIT_RS_SH").filter(|v| !v.is_empty()) };
-    let Some(sh) = sh else { return if cfg!(windows) { die_now(json, "error", "找不到 kit-rs.exe 自己".as_bytes()) } else { crate::task_w::fallback("push-odd") } };
+    let Some(sh) = sh else { return die_now(json, "error", "找不到 kit 自己".as_bytes()) };
     let k = crate::Kit::from_env();
     let mut ck = crate::check::Ck::from_env();
     let dirs = match ck.src_dirs_pub() {
         Ok(d) => d,
-        Err(_) if cfg!(windows) => return die_now(json, "bad_machine", "machine.yaml 的 sources 有空的一行".as_bytes()),
-        Err(_) => return crate::task_w::fallback("push-odd"), // (before a word, auto.log's too)
+        Err(_) => return die_now(json, "bad_machine", "machine.yaml 的 sources 有空的一行".as_bytes()),
     };
     let quiet = std::env::var_os("QUIET").is_some_and(|v| !v.is_empty());
     let pst = k.conf.join("push");

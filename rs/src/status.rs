@@ -1,12 +1,10 @@
 //! kit status --json in Rust (#291): what the Kit panel and the phone ask every few seconds, the same bytes as unix/kit's
-//! cmd_status. unix/kit hands it over before it reads the rest of itself. Exit 3 (nothing printed): words it does not take
-//! (bash says them). machine.yaml approvals= (signed lists, root's kind of account): the list here already, checked as
+//! cmd_status. unix/kit hands it over before it reads the rest of itself. machine.yaml approvals= (signed lists, root's kind of account): the list here already, checked as
 //! approvals_sig_ok does, the approved commits, what waits for the signer (sign_pending).
 //! --with patrol,mine: kit office patrol|mine --json run as unix/kit (its own process), as bash runs cmd_office for them.
 
 use crate::card::Card;
 use crate::sh::*;
-use crate::task_w::fallback;
 use crate::Kit;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
@@ -489,7 +487,7 @@ impl St {
         // (Windows: kit.ps1's $KitVersion, the file's .Trim(); [Environment]::UserName)
         let ver = if cfg!(windows) { ver.trim_ascii().to_vec() } else { ver };
         let user = if cfg!(windows) { env("USERNAME") } else { cmd_out("id", &["-un"]).unwrap_or_default() };
-        let mut o = cat(&[b"{\n  \"kit\": ", &json_s(&ver), b",\n  \"api\": ", &json_s(&api()), b",\n  \"user\": ", &json_s(&user), b",\n  \"at\": ", self.now.to_string().as_bytes()]);
+        let mut o = cat(&[b"{\n  \"kit\": ", &json_s(&ver), b",\n  \"api\": ", &json_s(crate::tabs::KIT_API.as_bytes()), b",\n  \"user\": ", &json_s(&user), b",\n  \"at\": ", self.now.to_string().as_bytes()]);
         let repo = cat_file(&self.lib.join(".repo")).unwrap_or_default();
         let repo = if cfg!(windows) { repo.trim_ascii().to_vec() } else { repo };
         if self.want("self") {
@@ -787,27 +785,12 @@ fn office_json(w: &[u8], lite: bool) -> B {
     c.output().map(|o| chomp(o.stdout)).unwrap_or_default()
 }
 
-/// KIT_API: unix/kit's (KIT_RS_SH), its line near the top; Windows: kit.ps1's $KitApi (KIT_RS_PS1)
-fn api() -> B {
-    let f = std::env::var_os(if cfg!(windows) { "KIT_RS_PS1" } else { "KIT_RS_SH" }).filter(|v| !v.is_empty()).map(PathBuf::from);
-    let d = f.and_then(|f| std::fs::read(f).ok()).unwrap_or_default();
-    for l in d.split(|&c| c == b'\n').take(400) {
-        if let Some(v) = l.strip_prefix(b"$script:KitApi = '").filter(|_| cfg!(windows)) {
-            return v.iter().take_while(|&&c| c != b'\'').copied().collect();
-        }
-        if let Some(v) = l.strip_prefix(b"KIT_API=") {
-            return v.iter().take_while(|&&c| !matches!(c, b' ' | b'\t' | b'\r')).copied().collect();
-        }
-    }
-    B::new()
-}
-
 /// sha256 of stdin's first 16 (str_hash: sha256sum, else shasum -a 256; kit.ps1's Text-Hash, lower case)
 fn str_hash(b: &[u8]) -> B {
     crate::sha::hash16(b).to_ascii_lowercase().into_bytes()
 }
 
-/// (Windows) kit.ps1's Cmd-Status's die: "kit: M" on stderr, {"error": …} on stdout (status prints only JSON), exit 1
+/// cmd_status's die: "kit: M" on stderr, {"error": …} on stdout (status prints only JSON), exit 1
 fn die_json(code: &str, m: &[u8]) -> i32 {
     put(true, &cat(&[b"kit: ", m, b"\n"]));
     put(false, &cat(&[b"{\"error\": {\"code\": ", &json_s(code.as_bytes()), b", \"message\": ", &json_s(m), b"}}\n"]));
@@ -815,9 +798,10 @@ fn die_json(code: &str, m: &[u8]) -> i32 {
 }
 const USE: &str = "用法：kit status --json [--fields self,approvals,pending,tasks,office,channels,sources,answered,relaunch,compact] [--lite] [--since-hash 上次的 hash] [--with patrol,mine]";
 const BLOCKS: [&[u8]; 10] = [b"self", b"approvals", b"pending", b"tasks", b"office", b"channels", b"sources", b"answered", b"relaunch", b"compact"];
-/// (Windows) kit.ps1's Cmd-Status's words: (lite, --fields, --with's, --since-hash), or its usage said (Err: exit code)
-fn win_args(args: &[B]) -> Result<(bool, Option<B>, Vec<B>, Option<B>), i32> {
-    let (mut js, mut lite, mut fl, mut wi, mut since) = (false, false, None::<B>, Vec::<B>::new(), None::<B>);
+/// cmd_status's words: (lite, --fields, --with's, --since-hash), or its usage said (Err: exit code)
+fn args(args: &[B]) -> Result<(bool, Option<B>, Vec<B>, Option<B>), i32> {
+    let (mut js, mut lite, mut fl, mut wi, mut since) = (false, cfg!(unix) && !env("TASK_LITE").is_empty(), None::<B>, Vec::<B>::new(), None::<B>);
+    let sep = |c: &u8| b", \t\n".contains(c);
     let mut i = 0;
     while i < args.len() {
         let has = i + 1 < args.len();
@@ -832,7 +816,7 @@ fn win_args(args: &[B]) -> Result<(bool, Option<B>, Vec<B>, Option<B>), i32> {
             b"--with" if !has => return Err(die_json("usage", "--with 後面要接 patrol、mine（用 , 隔開）".as_bytes())),
             b"--with" => {
                 i += 1;
-                for o in args[i].split(|&c| c == b',').filter(|o| !o.is_empty()) {
+                for o in args[i].split(sep).filter(|o| !o.is_empty()) {
                     if o != b"patrol" && o != b"mine" {
                         return Err(die_json("usage", &cat(&["--with 只能是 patrol、mine：".as_bytes(), o])));
                     }
@@ -853,7 +837,7 @@ fn win_args(args: &[B]) -> Result<(bool, Option<B>, Vec<B>, Option<B>), i32> {
     if !js {
         return Err(die_json("usage", USE.as_bytes()));
     }
-    for x in fl.as_deref().unwrap_or(b"").split(|&c| c == b',').filter(|x| !x.is_empty()) {
+    for x in fl.as_deref().unwrap_or(b"").split(sep).filter(|x| !x.is_empty()) {
         if !BLOCKS.contains(&x) {
             return Err(die_json("usage", &cat(&["--fields 沒有這一塊：".as_bytes(), x, "（有 self、approvals、pending、tasks、office、channels、sources、answered、relaunch、compact）".as_bytes()])));
         }
@@ -861,51 +845,12 @@ fn win_args(args: &[B]) -> Result<(bool, Option<B>, Vec<B>, Option<B>), i32> {
     Ok((lite, fl, wi, since))
 }
 
-pub fn main(args: &[B]) -> i32 {
-    if cfg!(windows) {
-        crate::sh::json_out(false);
-        return match win_args(args) {
-            Ok((lite, fl, with, since)) => run(lite, fl, &with, since),
-            Err(c) => c,
-        };
+pub fn main(a: &[B]) -> i32 {
+    crate::sh::json_out(false);
+    match args(a) {
+        Ok((lite, fl, with, since)) => run(lite, fl, &with, since),
+        Err(c) => c,
     }
-    let (mut js, mut lite, mut fl, mut wi, mut since) = (false, !env("TASK_LITE").is_empty(), None::<B>, B::new(), None::<B>);
-    let mut i = 0;
-    while i < args.len() {
-        match args[i].as_slice() {
-            b"--json" => js = true,
-            b"--lite" => lite = true,
-            b"--fields" | b"--with" | b"--since-hash" if i + 1 < args.len() => {
-                let v = args[i + 1].clone();
-                match args[i].as_slice() {
-                    b"--fields" => fl = Some(v),
-                    b"--with" => wi = v,
-                    _ => since = Some(v),
-                }
-                i += 1;
-            }
-            _ => return fallback("status-usage"),
-        }
-        i += 1;
-    }
-    let words = |x: &[u8]| -> Vec<B> { x.split(|&c| matches!(c, b',' | b' ' | b'\t' | b'\n')).filter(|w| !w.is_empty()).map(|w| w.to_vec()).collect() };
-    let glob = |x: &[u8]| x.iter().any(|c| b"*?[".contains(c));
-    if !js || glob(&wi) || fl.as_deref().is_some_and(glob) {
-        return fallback("status-usage");
-    }
-    let mut with: Vec<B> = Vec::new();
-    for w in words(&wi) {
-        if w != b"patrol" && w != b"mine" {
-            return fallback("status-usage");
-        }
-        if !with.contains(&w) {
-            with.push(w);
-        }
-    }
-    if fl.as_deref().is_some_and(|f| words(f).iter().any(|w| !BLOCKS.contains(&w.as_slice()))) {
-        return fallback("status-usage");
-    }
-    run(lite, fl, &with, since)
 }
 fn run(lite: bool, fl: Option<B>, with: &[B], since: Option<B>) -> i32 {
     let kit = Kit::from_env();

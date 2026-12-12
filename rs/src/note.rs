@@ -1,12 +1,9 @@
 //! kit note in Rust (#291): each agent writes its one-line progress every step; the Kit panel reads it (--pid N --json).
 //! The same bytes and files as unix/kit's cmd_note, note_page (the tab's agent-page status.json) and the card's note line.
-//! Exit 3 (nothing written or said): words it does not take or bash's own errors, a Codex in its sandbox (CODEX_THREAD_ID, a
-//! thread's note), the cards on another machine (office.conf tasks=), approvals (kit_behind), no agent found.
 
 use crate::card::{Card, Ctx, Here};
 use crate::hooks::{chomp, env, guess_tool, kit_pid};
 use crate::sh::*;
-use crate::task_w::fallback;
 use crate::Kit;
 use std::path::{Path, PathBuf};
 
@@ -342,7 +339,7 @@ fn die(json: bool, code: &str, m: &[u8]) -> i32 {
     1
 }
 
-/// kit note ARGS (the words after note): its exit code; 3: bash's
+/// kit note ARGS (the words after note): its exit code
 pub fn main(args: &[B]) -> i32 {
     let (mut ag, mut pid, mut dir, mut tk, mut text) = (None::<B>, B::new(), B::new(), None::<B>, B::new());
     let (mut json, mut clear, mut hist, mut pg, mut ntab) = (false, false, false, false, None::<B>);
@@ -407,9 +404,6 @@ pub fn main(args: &[B]) -> i32 {
         }
         if !digits(t) {
             return die(json, "usage", &cat(&["任務編號只能是數字：".as_bytes(), t]));
-        }
-        if far && cfg!(windows) {
-            return fallback("note-other"); // (kit.ps1's: the card there)
         }
         if far {
             // (the cards' machine checks it)
@@ -537,9 +531,6 @@ pub fn main(args: &[B]) -> i32 {
         t
     };
     if text.is_empty() && pg {
-        if far && cfg!(windows) {
-            return fallback("note-other");
-        }
         let got = match &sess {
             Some(_) => note_read(&st.nd, &key),
             None => note_find(&st.nd, &pid).map(|x| x.0),
@@ -592,9 +583,6 @@ pub fn main(args: &[B]) -> i32 {
         }
         if text.len() > NOTE_MAX {
             return die(json, "too-long", format!("進度太長（最多 {NOTE_MAX} bytes）：寫一兩句就好").as_bytes());
-        }
-        if far && cfg!(windows) {
-            return fallback("note-other");
         }
         let live = if sess.is_none() { live_pids() } else { Vec::new() };
         if sess.is_none() && !live.contains(&num_key(&pid)) {

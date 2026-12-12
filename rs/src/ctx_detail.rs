@@ -1,9 +1,8 @@
-//! kit context on Windows (#291), what kit.ps1's Cmd-Context did there: a Claude with no status line numbers (its own
+//! kit context (#291), what kit.ps1's Cmd-Context did on Windows (unix/kit's bash, its own the same): a Claude with no status line numbers (its own
 //! session's transcript, else the folder's newest: Claude-Ctx) and --detail (Ctx-Detail: Claude Code asked for its
 //! get_context_usage while the transcript is read, Codex's rollout and omp's session split by kind), the same JSON as
 //! kit.ps1's. Sizes are UTF-8 bytes of the text as it is in the file (still JSON-escaped), worked out in kit.ps1's order,
-//! so the answer is the same to the token. unix still hands --detail to bash (exit 3).
-#![cfg_attr(unix, allow(dead_code))]
+//! so the answer is the same to the token.
 
 use crate::hooks::{chomp, claude_from_transcript, claude_record, claude_status, claude_where, codex_ctx, codex_rollout, env, num_after, num_of, omp_ctx_json, setting_window, str_of};
 use crate::sh::{cat, in_path, index_of, lines, p, pb, put, s, B};
@@ -689,6 +688,7 @@ pub(crate) fn claude_ctx(pid: &[u8], cwd: &[u8]) -> B {
 }
 
 /// Ctx-Arg: one argument on a command line (Windows rules)
+#[cfg(any(windows, test))]
 fn ctx_arg(a: &[u8]) -> B {
     if !a.is_empty() && !a.iter().any(|c| c.is_ascii_whitespace() || *c == b'"') {
         return a.to_vec();
@@ -727,21 +727,19 @@ fn probe_start(sid: &[u8], cwd: &[u8]) -> Option<Probe> {
     let tv = env("KIT_CTX_PROBE_TIMEOUT");
     let t: u64 = if crate::sh::digits(&tv) { s(&tv).parse().unwrap_or(30) } else { 30 };
     let t = if t == 0 { 86400 } else { t };
-    let mut set = b"{\"disableAllHooks\":true}".to_vec();
-    if WIN {
-        // (cmd.exe would mangle the quotes of a JSON argument: a file)
-        let d = ctx_dir();
-        let sf = d.join("probe-settings.json");
-        if std::fs::create_dir_all(&d).and_then(|_| std::fs::write(&sf, b"{\"disableAllHooks\":true}\n")).is_err() {
-            return None;
-        }
-        set = pb(&sf);
-    }
-    let a = cat(&[b"-p --input-format stream-json --output-format stream-json --verbose --resume ", sid, b" --no-session-persistence --settings ", &ctx_arg(&set)]);
-    let ext = std::path::Path::new(&s(&bin)).extension().map(|e| e.to_string_lossy().to_lowercase()).unwrap_or_default();
+    const NO_HOOKS: &str = "{\"disableAllHooks\":true}";
+    const ASK: &[&str] = &["-p", "--input-format", "stream-json", "--output-format", "stream-json", "--verbose", "--resume"];
     #[cfg(windows)]
     let mut cmd = {
         use std::os::windows::process::CommandExt;
+        // (cmd.exe would mangle the quotes of a JSON argument: a file)
+        let d = ctx_dir();
+        let sf = d.join("probe-settings.json");
+        if std::fs::create_dir_all(&d).and_then(|_| std::fs::write(&sf, format!("{NO_HOOKS}\n"))).is_err() {
+            return None;
+        }
+        let a = cat(&[ASK.join(" ").as_bytes(), b" ", sid, b" --no-session-persistence --settings ", &ctx_arg(&pb(&sf))]);
+        let ext = std::path::Path::new(&s(&bin)).extension().map(|e| e.to_string_lossy().to_lowercase()).unwrap_or_default();
         let mut c;
         if ext == "cmd" || ext == "bat" {
             let cs = env("ComSpec");
@@ -756,9 +754,9 @@ fn probe_start(sid: &[u8], cwd: &[u8]) -> Option<Probe> {
     };
     #[cfg(unix)]
     let mut cmd = {
-        let _ = ext;
-        let mut c = Command::new(s(&bin));
-        c.args(s(&a).split(' ').filter(|x| !x.is_empty()));
+        let mut c = Command::new(p(&bin));
+        c.args(ASK).arg(s(sid)).args(["--no-session-persistence", "--settings", NO_HOOKS]);
+        std::os::unix::process::CommandExt::process_group(&mut c, 0); // (kill_tree: it and what it started)
         c
     };
     cmd.current_dir(p(cwd)).stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::null());
@@ -767,15 +765,14 @@ fn probe_start(sid: &[u8], cwd: &[u8]) -> Option<Probe> {
     if let Some(mut i) = c.stdin.take() {
         let _ = i.write_all(b"{\"type\":\"control_request\",\"request_id\":\"i1\",\"request\":{\"subtype\":\"initialize\"}}\n{\"type\":\"control_request\",\"request_id\":\"c1\",\"request\":{\"subtype\":\"get_context_usage\"}}\n");
     } // (closed: it ends by itself once it answered)
-    let Some(mut out) = c.stdout.take() else {
+    let Some(out) = c.stdout.take() else {
         kill_tree(&mut c);
         return None;
     };
     let (tx, rx) = std::sync::mpsc::channel();
     std::thread::spawn(move || {
-        let mut b = B::new();
-        let _ = std::io::Read::read_to_end(&mut out, &mut b);
-        let _ = tx.send(b);
+        let l = std::io::BufRead::split(std::io::BufReader::new(out), b'\n').map_while(Result::ok).find(|l| index_of(l, b"\"request_id\":\"c1\"").is_some());
+        let _ = tx.send(l.unwrap_or_default());
     });
     Some(Probe { c, end, rx })
 }
@@ -784,13 +781,9 @@ fn probe_start(sid: &[u8], cwd: &[u8]) -> Option<Probe> {
 fn probe_end(h: Option<Probe>) -> B {
     let Some(mut h) = h else { return B::new() };
     let left = h.end.saturating_duration_since(std::time::Instant::now());
-    let mut line = B::new();
-    if !left.is_zero() {
-        if let Ok(o) = h.rx.recv_timeout(left) {
-            if let Some(l) = o.split(|&c| c == b'\n').find(|l| index_of(l, b"\"request_id\":\"c1\"").is_some()) {
-                line = l.strip_suffix(b"\r").unwrap_or(l).to_vec();
-            }
-        }
+    let mut line = h.rx.recv_timeout(left).unwrap_or_default();
+    if line.last() == Some(&b'\r') {
+        line.pop();
     }
     kill_tree(&mut h.c);
     line
@@ -818,6 +811,21 @@ fn kill_tree(c: &mut std::process::Child) {
         for k in tree.into_iter().skip(1) {
             win::terminate(k);
         }
+    }
+    #[cfg(unix)]
+    {
+        extern "C" {
+            fn kill(pid: i32, sig: i32) -> i32;
+        }
+        let g = -(c.id() as i32);
+        unsafe { kill(g, 15) };
+        for _ in 0..20 {
+            if matches!(c.try_wait(), Ok(Some(_))) {
+                break;
+            }
+            std::thread::sleep(std::time::Duration::from_millis(50));
+        }
+        unsafe { kill(g, 9) };
     }
     let _ = c.kill();
     let _ = c.wait();
@@ -853,7 +861,7 @@ mod win {
         }
     }
 }
-/// when that process started, seconds since 1970 (Get-Process's StartTime; unix: not looked at)
+/// when that process started, seconds since 1970 (Get-Process's StartTime; unix: ps's etime)
 pub(crate) fn proc_started(pid: &[u8]) -> Option<f64> {
     #[cfg(windows)]
     {
@@ -862,8 +870,7 @@ pub(crate) fn proc_started(pid: &[u8]) -> Option<f64> {
     }
     #[cfg(unix)]
     {
-        let _ = pid;
-        None
+        Some((crate::Kit::from_env().now as i64 - crate::open::etime(pid)?) as f64)
     }
 }
 /// a leaf's value (Ctx-V): a string's text, null nothing
@@ -1928,7 +1935,7 @@ fn omp_detail(pid: &[u8], dir: &[u8], r: &mut Vec<B>, now: i64) {
 pub(crate) fn detail(pid: &[u8], tool: &[u8], dir: &[u8], fresh: bool) -> i32 {
     let d = ctx_dir();
     let f = d.join(format!("detail-{}.json", s(pid)));
-    let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |x| x.as_secs() as i64);
+    let now = crate::Kit::from_env().now as i64;
     let ttl = env("KIT_CTX_DETAIL_TTL");
     let ttl = if ttl.is_empty() { b"60".to_vec() } else { ttl };
     if !fresh && f.is_file() {

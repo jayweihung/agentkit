@@ -1,5 +1,5 @@
 //! kit-rs: what unix/kit runs instead of its own bash for a few commands (it checks --commit first): reads, kit task say/act/new/take/set/done, kit task stopcheck, kit pending add/done/notify and kit event.
-//! Exit 3: not done here (unix/kit then does it itself).
+//! Nothing is given back to bash any more (#357): what kit does not take is said, exit 1.
 use kit_rs::Kit;
 use std::io::Write;
 
@@ -16,23 +16,20 @@ fn out_code(b: &[u8], c: i32) -> ! {
     std::process::exit(c)
 }
 
-/// exit C; Windows' own commands (KIT_RS_NOBACK): 3 or 4 (bash's, kit.ps1's) are 1, said already (task_w::fallback)
+/// exit C; 3 or 4: a part of it crashed or could not write (what it wrote first put back where it can be): said, 1
 fn own(c: i32) -> ! {
-    let back = std::env::var_os("KIT_RS_NOBACK").is_some_and(|v| !v.is_empty());
-    std::process::exit(if back && (c == 3 || c == 4) { 1 } else { c })
+    if c == 3 || c == 4 {
+        kit_rs::sh::put(true, format!("kit: kit {} 沒做完：有一步當掉或寫不進檔案（上面有說的照著看），再跑一次；還是不行就 kit self-update\n", std::env::args().nth(1).unwrap_or_default()).as_bytes());
+    }
+    std::process::exit(if c == 3 || c == 4 { 1 } else { c })
 }
 
 fn main() {
     let raw: Vec<Vec<u8>> = std::env::args_os().skip(1).map(|a| a.into_encoded_bytes()).collect();
-    // Windows: kit sync (but --hook with nothing due), init, add, rm, self-update are kit-rs.exe's alone (#291): what it would give
-    // back to kit.ps1 (3) or have kit.ps1 do again (4) is said and stops it (1), its parts the same (task_w::fallback)
-    if cfg!(windows) && raw.first().is_some_and(|x| matches!(x.as_slice(), b"sync" | b"init" | b"add" | b"rm" | b"remove" | b"self-update")) {
-        std::env::set_var("KIT_RS_NOBACK", "1");
-    }
     // (kit status's, kit office patrol's own forms of task list: below)
     let special = matches!(raw.iter().map(|x| x.as_slice()).collect::<Vec<_>>().as_slice(), [b"task", b"list", b"--patrol" | b"--autodone" | b"--status"] | [b"task", b"list", b"--status", b"--lite"]);
     if !raw.is_empty() && raw[0] == b"task" && !special && !(raw.len() >= 2 && matches!(raw[1].as_slice(), b"stopcheck" | b"sendcheck" | b"check-commit")) {
-        std::process::exit(kit_rs::task_w::main(&raw[1..])); // its words straight out; 3: not done (unix/kit does it)
+        std::process::exit(kit_rs::task_w::main(&raw[1..])); // its words straight out
     }
     if raw.len() >= 2 && raw[0] == b"task" && raw[1] == b"sendcheck" {
         std::process::exit(kit_rs::hook::sendcheck_main(&raw[2..])); // the PreToolUse hook, each Bash command (hook.rs)
@@ -47,13 +44,13 @@ fn main() {
         std::process::exit(kit_rs::task_w::patrol::patrol_main(&raw[2..])); // all of kit office patrol, handed over first (its bash went)
     }
     if raw.len() >= 2 && raw[0] == b"office" && matches!(raw[1].as_slice(), b"say" | b"report" | b"metrics") {
-        std::process::exit(kit_rs::task_w::office_w::main(&raw[1], &raw[2..])); // writes (and the morning report, the numbers): its words straight out; 3: bash's
+        std::process::exit(kit_rs::task_w::office_w::main(&raw[1], &raw[2..])); // writes (and the morning report, the numbers): its words straight out
     }
     if raw.len() >= 2 && raw[0] == b"channel" && matches!(raw[1].as_slice(), b"set" | b"join" | b"leave" | b"say") {
-        std::process::exit(kit_rs::task_w::chan::chan_main(&raw[1], &raw[2..])); // writes: their words straight out; 3: bash's
+        std::process::exit(kit_rs::task_w::chan::chan_main(&raw[1], &raw[2..])); // writes: their words straight out
     }
     if raw.len() >= 2 && raw[0] == b"channel" && raw[1] == b"reply" {
-        std::process::exit(kit_rs::task_w::chan::reply_main(&raw[2..])); // a write: its words straight out; 3: bash's
+        std::process::exit(kit_rs::task_w::chan::reply_main(&raw[2..])); // a write: its words straight out
     }
     if !raw.is_empty() && raw[0] == b"event" {
         std::process::exit(kit_rs::task_w::event_main(&raw[1..]));
@@ -71,7 +68,7 @@ fn main() {
         std::process::exit(kit_rs::task_w::pending_main(&raw[2..]));
     }
     if raw.is_empty() || matches!(raw[0].as_slice(), b"compact" | b"ci-template" | b"usage" | b"decisions" | b"place" | b"api" | b"version" | b"--version" | b"help" | b"-h" | b"--help") {
-        std::process::exit(kit_rs::rest::main(&raw)); // its words and errors straight out (unix/kit's top, rs_own); 3: bash's (api, version, help, no word: kit.cmd's)
+        std::process::exit(kit_rs::rest::main(&raw)); // its words and errors straight out
     }
     if raw.len() == 1 && raw[0] == b"claude-settings" {
         std::process::exit(kit_rs::claude::settings_main()); // kit sync's ~/.claude/settings.json (claude.rs), for unix/kit's apply_claude
@@ -119,16 +116,16 @@ fn main() {
         std::process::exit(kit_rs::sync_plan::main(&raw[1..])); // kit sync --dry-run's words, --expect's hash (sync_plan.rs), for unix/kit's cmd_sync
     }
     if !raw.is_empty() && raw[0] == b"init" {
-        own(kit_rs::addrm::init_main(&raw[1..])); // handed over at the top of unix/kit (addrm.rs); 3, 4: bash's
+        own(kit_rs::addrm::init_main(&raw[1..])); // addrm.rs
     }
     if !raw.is_empty() && matches!(raw[0].as_slice(), b"add" | b"rm" | b"remove") {
-        own(kit_rs::addrm::add_rm_main(&raw[0], &raw[1..])); // the same (addrm.rs), then tell_after; 3, 4: bash's
+        own(kit_rs::addrm::add_rm_main(&raw[0], &raw[1..])); // the same (addrm.rs), then tell_after
     }
     if !raw.is_empty() && matches!(raw[0].as_slice(), b"run" | b"open") {
-        std::process::exit(kit_rs::run::main(&raw[0], &raw[1..])); // exec'd at the top of unix/kit (run.rs): the tool in this process; bash's: exec'd back
+        std::process::exit(kit_rs::run::main(&raw[0], &raw[1..])); // exec'd at the top of unix/kit (run.rs): the tool in this process
     }
     if !raw.is_empty() && raw[0] == b"export-self" {
-        std::process::exit(kit_rs::export_self::main(&raw[1..])); // handed over at the top of unix/kit (export_self.rs); 3: bash's
+        std::process::exit(kit_rs::export_self::main(&raw[1..])); // export_self.rs
     }
     #[cfg(windows)]
     if !raw.is_empty() && raw[0] == b"approve" {
@@ -138,19 +135,19 @@ fn main() {
     }
     #[cfg(unix)]
     if !raw.is_empty() && raw[0] == b"approve" {
-        std::process::exit(kit_rs::approve::main(&raw[1..])); // handed over at the top of unix/kit (approve.rs); 3: bash's
+        std::process::exit(kit_rs::approve::main(&raw[1..])); // approve.rs
     }
     if !raw.is_empty() && raw[0] == b"uninstall" {
-        std::process::exit(kit_rs::uninstall::main(&raw[1..])); // handed over at the top of unix/kit (uninstall.rs); 3: bash's
+        std::process::exit(kit_rs::uninstall::main(&raw[1..])); // uninstall.rs
     }
     if !raw.is_empty() && raw[0] == b"self-update" {
-        own(kit_rs::self_up::main()); // handed over at the top of unix/kit (self_up.rs); 5: unix/kit ends 1; 3: bash's
+        std::process::exit(kit_rs::self_up::main()); // self_up.rs
     }
     if !raw.is_empty() && raw[0] == b"install-tool" {
-        std::process::exit(kit_rs::tool::main(&raw[1..])); // handed over at the top of unix/kit (tool.rs); 3: bash's
+        std::process::exit(kit_rs::tool::main(&raw[1..])); // tool.rs
     }
     if !raw.is_empty() && raw[0] == b"install-deps" {
-        std::process::exit(kit_rs::deps::main(&raw[1..])); // handed over at the top of unix/kit (deps.rs); 4, 6: unix/kit does kit sync's part after it; 3: bash's
+        own(kit_rs::deps::main(&raw[1..])); // deps.rs, then kit sync's part
     }
     if raw.len() == 1 && raw[0] == b"sync-fetch" {
         std::process::exit(kit_rs::sync_src::fetch_main()); // kit sync's sources: fetched, then add_includes (sync_src.rs), for unix/kit's rs_fetch
@@ -171,21 +168,21 @@ fn main() {
     }
     if !raw.is_empty() && raw[0] == b"sync" {
         if raw.get(1).is_none_or(|x| x != b"--hook") {
-            own(kit_rs::sync_run::main(&raw[1..])); // kit sync, handed over at the top of unix/kit (sync_run.rs); 3, 4: bash's
+            own(kit_rs::sync_run::main(&raw[1..])); // kit sync (sync_run.rs)
         }
-        own(kit_rs::sync::hook_main(&raw[1..])); // kit sync --hook (sync.rs): a sync due started in the background; Windows: kit.ps1's
+        own(kit_rs::sync::hook_main()); // kit sync --hook (sync.rs): a sync due started in the background
     }
     if !raw.is_empty() && matches!(raw[0].as_slice(), b"diff" | b"update") {
-        std::process::exit(kit_rs::diff_up::main(&raw[0], &raw[1..])); // kit diff, kit update, a write (diff_up.rs); 3: bash's
+        std::process::exit(kit_rs::diff_up::main(&raw[0], &raw[1..])); // kit diff, kit update, a write (diff_up.rs)
     }
     if !raw.is_empty() && raw[0] == b"collect" {
-        std::process::exit(kit_rs::collect::main(&raw[1..])); // kit collect, a write (collect.rs); 3: bash's
+        std::process::exit(kit_rs::collect::main(&raw[1..])); // kit collect, a write (collect.rs)
     }
     if !raw.is_empty() && raw[0] == b"push" {
-        std::process::exit(kit_rs::push::main(&raw[1..])); // kit push --status (push.rs); 3: the rest of kit push is bash's
+        std::process::exit(kit_rs::push::main(&raw[1..])); // kit push (push.rs, push_send.rs)
     }
     if !raw.is_empty() && matches!(raw[0].as_slice(), b"list" | b"ls") {
-        std::process::exit(if raw.len() == 1 { kit_rs::list::text_main() } else { kit_rs::list::main(&raw[1..]) }); // kit list (text); --json: the cached one (list.rs); 3: bash works it out
+        std::process::exit(if raw.len() == 1 { kit_rs::list::text_main() } else { kit_rs::list::main(&raw[1..]) }); // kit list (text); --json (list.rs)
     }
     if !raw.is_empty() && matches!(raw[0].as_slice(), b"check" | b"check-dirs") {
         std::process::exit(if raw[0] == b"check" { kit_rs::check::main(&raw[1..]) } else { kit_rs::check::dirs_main(&raw[1..]) }); // kit check, check_dirs (check.rs)
@@ -196,28 +193,28 @@ fn main() {
             b"bind" => kit_rs::agents::tab_bind_main(rest),
             b"resume" => kit_rs::agents::tab_resume_main(rest),
             _ => kit_rs::agents::tab_main(sub, rest),
-        }); // kit tab show, rm, keep, bind, resume (agents.rs); 3: bash's
+        }); // kit tab show, rm, keep, bind, resume (agents.rs)
     }
     if !raw.is_empty() && raw[0] == b"agents" {
-        std::process::exit(kit_rs::agents::agents_main(&raw[1..])); // kit agents --json (agents.rs); 3: --open, bash's
+        std::process::exit(kit_rs::agents::agents_main(&raw[1..])); // kit agents --json (agents.rs)
     }
     if !raw.is_empty() && raw[0] == b"agent" {
-        std::process::exit(kit_rs::agents::agent_main(&raw[1..])); // kit agent NAME add|rm|delete, a write (agents.rs); 3: bash's
+        std::process::exit(kit_rs::agents::agent_main(&raw[1..])); // kit agent NAME add|rm|delete, a write (agents.rs)
     }
     if !raw.is_empty() && matches!(raw[0].as_slice(), b"describe" | b"new" | b"tools" | b"outdated") {
-        std::process::exit(kit_rs::gen::main(&raw)); // kit describe, new, tools, outdated (gen.rs); 3: bash's
+        std::process::exit(kit_rs::gen::main(&raw)); // kit describe, new, tools, outdated (gen.rs)
     }
     if !raw.is_empty() && matches!(raw[0].as_slice(), b"files" | b"used") {
-        std::process::exit(if raw[0] == b"files" { kit_rs::files::files_main(&raw[1..]) } else { kit_rs::files::used_main(&raw[1..]) }); // (files.rs); 3 (unix): omp, bash's (Windows: all of it here)
+        std::process::exit(if raw[0] == b"files" { kit_rs::files::files_main(&raw[1..]) } else { kit_rs::files::used_main(&raw[1..]) }); // (files.rs)
     }
     // Claude's status line and hooks (hooks.rs): what they hand over on stdin, their words straight out
     match raw.first().map(|x| x.as_slice()) {
         Some(b"statusline") => std::process::exit(kit_rs::hooks::statusline_main()),
         Some(b"subagent-hook") => std::process::exit(kit_rs::hooks::subagent_main()),
         Some(b"handoff-hook") => std::process::exit(kit_rs::hooks::handoff_main()),
-        Some(b"codex-guard") => std::process::exit(kit_rs::hooks::codex_guard_main()), // Codex's PreToolUse hook; 3: no ctx/required-deny.txt
-        Some(b"hold") => std::process::exit(kit_rs::hold::main(&raw[1..])), // state.tsv's held (hold.rs); 3: bash says why
-        Some(b"context") => std::process::exit(kit_rs::hooks::context_main(&raw[1..])), // the Kit panel's, each agent; 3 (unix): --detail, another user's agent, a Claude found another way (Windows: all of it here, ctx_detail.rs)
+        Some(b"codex-guard") => std::process::exit(kit_rs::hooks::codex_guard_main()), // Codex's PreToolUse hook
+        Some(b"hold") => std::process::exit(kit_rs::hold::main(&raw[1..])), // state.tsv's held (hold.rs)
+        Some(b"context") => std::process::exit(kit_rs::hooks::context_main(&raw[1..])), // the Kit panel's, each agent (ctx_detail.rs)
         Some(b"note") => std::process::exit(kit_rs::note::main(&raw[1..])), // kit note (note.rs); 3: Windows only, the cards elsewhere
         Some(b"status") => std::process::exit(kit_rs::status::main(&raw[1..])), // kit status --json (status.rs)
         _ => {}
@@ -296,6 +293,6 @@ fn main() {
             }
             std::process::exit(1)
         }
-        _ => std::process::exit(kit_rs::rest::main(&raw)), // a command kit has, not done here: 3 (nothing unix/kit hands over); else 沒有這個指令
+        _ => std::process::exit(kit_rs::rest::main(&raw)), // 沒有這個指令
     }
 }

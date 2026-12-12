@@ -1,7 +1,7 @@
 //! kit sync --hook (Claude's SessionStart hook, sync_hook): the warning when this Claude saves no transcript (transcript_check),
 //! its session in its tab (tab_session), Herdr told it is idle (herdr_state idle), as unix/kit does them; a sync due (not synced
 //! in the last 10 minutes): kit's lock taken, last-sync touched, and unix/kit's kit sync --hook-run started in the background
-//! (sync_run.rs: kit-rs's), its words in sync.log. Windows: a sync due is kit.ps1's (exit 3 before anything).
+//! (sync_run.rs: kit-rs's), its words in sync.log.
 use crate::card::B;
 use crate::sh::{cmd_out, proc_env, proc_ppid, Sh};
 use std::path::Path;
@@ -192,16 +192,10 @@ fn older_10min(p: &Path, now: f64) -> bool {
 }
 
 /// kit-rs sync --hook
-pub fn hook_main(a: &[B]) -> i32 {
+pub fn hook_main() -> i32 {
     let k = crate::Kit::from_env();
-    if a.first().map(|x| x.as_slice()) != Some(b"--hook") {
-        return crate::task_w::fallback("sync-odd");
-    }
     let stamp = k.conf.join("last-sync");
     let due = k.conf.join("machine.yaml").is_file() && !(stamp.is_file() && !older_10min(&stamp, k.now));
-    if due && a.len() > 1 && !cfg!(windows) {
-        return crate::task_w::fallback("sync-odd"); // (words after --hook: bash's)
-    }
     transcript_check();
     tab_session(&Sh::new(k.conf.clone()));
     if due {
@@ -248,11 +242,11 @@ fn start_bg(k: &crate::Kit) {
     }
 }
 
-/// kit-rs sync-want : unix/kit's wanted (required, then added but not removed), a line each; 3: bash's (a yaml error: bash says it)
+/// kit-rs sync-want : unix/kit's wanted (required, then added but not removed), a line each
 pub fn want_main() -> i32 {
     let mut ck = crate::check::Ck::from_env();
     let Ok(v) = ck.wanted() else { return crate::task_w::fallback("sync-odd") };
-    crate::sync_files::said(&mut ck); // (yaml.awk's words: bash says them where it reads)
+    crate::sync_files::said(&mut ck);
     let o: B = v.iter().flat_map(|x| [x.as_slice(), b"\n"].concat()).collect();
     crate::sh::put(false, &o);
     0
