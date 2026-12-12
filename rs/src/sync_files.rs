@@ -258,15 +258,24 @@ pub(crate) fn put_whole(p: &Path, data: &[u8]) -> std::io::Result<()> {
     wrote();
     Ok(())
 }
-/// the tests' crash point: with KIT_TEST=1 and KIT_RS_TEST_PANIC_AFTER=N, a panic right after this kit-rs wrote its N-th file
-/// (never read otherwise)
+/// the tests' crash point: with KIT_TEST=1 and KIT_RS_TEST_PANIC_AFTER=N, kit-rs killed right after it wrote its N-th file
+/// (SIGKILL: nothing cleaned up, as a crash leaves it; never read otherwise). Not a panic: panic = "abort" dumps core, and a
+/// crash reporter (apport) took about 2 s for each, minutes of the tests (#357)
 pub(crate) fn wrote() {
     use std::sync::atomic::{AtomicUsize, Ordering};
     static N: AtomicUsize = AtomicUsize::new(0);
     if std::env::var_os("KIT_TEST").is_some_and(|v| v == "1") {
         if let Some(n) = std::env::var("KIT_RS_TEST_PANIC_AFTER").ok().and_then(|v| v.parse::<usize>().ok()) {
             if N.fetch_add(1, Ordering::SeqCst) + 1 == n {
-                panic!("KIT_RS_TEST_PANIC_AFTER={n}: a test's crash");
+                eprintln!("KIT_RS_TEST_PANIC_AFTER={n}: a test's crash");
+                #[cfg(unix)]
+                {
+                    extern "C" {
+                        fn kill(pid: i32, sig: i32) -> i32;
+                    }
+                    unsafe { kill(std::process::id() as i32, 9) };
+                }
+                std::process::abort();
             }
         }
     }
