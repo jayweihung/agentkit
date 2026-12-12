@@ -1,9 +1,9 @@
 //! kit run, kit open by kit-rs (tests/sh/rs-run.sh; #291) leave the very bytes bash leaves. Each step run through unix/kit with
-//! kit-rs (a few it hands back to bash: its KIT_RS_LOG) on a copy of the state, with only the environment set here (env -i):
+//! kit-rs (the inputs it does not take: its KIT_RS_LOG) on a copy of the state, with only the environment set here (env -i):
 //! stdout, stderr, exit code, the whole state (kit's own, the sources, the home the tools read, TMPDIR's kit-run folders; gtree's
 //! sha256s) and what the tool got (fake claude, codex, omp first on PATH: their arguments, environment, the files and folders
 //! the arguments name) against bash's, kept in tests/gold/rs-run (lib.sh's gold, #357). Pids, kit-run.XXXXXX, the tab's made and
-//! state.tsv's times aside. The state is kit init'ed by bash (KIT_RS=off: a fixture, as the gold's was), the next step goes on
+//! state.tsv's times aside. The state is kit init'ed first (a fixture, as the gold's was), the next step goes on
 //! from kit-rs's.
 use crate::ctx::Ctx;
 use std::path::{Path, PathBuf};
@@ -166,7 +166,7 @@ impl R<'_> {
         rm_rf(&t.join("s.r"));
         let _ = std::fs::rename(p, t.join("s.r"));
     }
-    /// a step as one text: out, err, code, the state (gtree)
+    /// a step as one text: out, err, code, the state (gtree; kit pending's questions, with their time in them, left out)
     fn rpack(&self, g: &Gold) -> Vec<u8> {
         let mut o = vec![];
         for x in ["o", "e", "c"] {
@@ -175,12 +175,23 @@ impl R<'_> {
             o.push(b'\n');
         }
         o.extend(b"@@ s\n");
-        o.extend(g.tree(&self.t.join("s.r")).into_bytes());
+        o.extend(g.tree(&self.t.join("s.r")).lines().filter(|l| !pending_line(l)).flat_map(|l| format!("{l}\n").into_bytes()).collect::<Vec<u8>>());
         o
     }
 }
 
+/// grep -E '^[a-z] (.*/)?pending(/| |$)': a gtree line of a path named pending (or below one)
+fn pending_line(l: &str) -> bool {
+    let b = l.as_bytes();
+    if b.len() < 2 || !b[0].is_ascii_lowercase() || b[1] != b' ' {
+        return false;
+    }
+    let r = &l[2..];
+    r.match_indices("pending").any(|(i, _)| (i == 0 || r.as_bytes()[i - 1] == b'/') && matches!(r.as_bytes().get(i + 7), None | Some(b'/') | Some(b' ')))
+}
+
 pub fn run(c: &mut Ctx) {
+    assert!(pending_line("d pending") && pending_line("f conf/pending/q1 ab") && pending_line("d a/pending") && !pending_line("f conf/pendings ab") && !pending_line("f xpending ab"));
     if c.win() {
         return c.skip("kit run, open by kit-rs against bash's kept output: Linux's");
     }
@@ -275,7 +286,7 @@ exit ${FAKE_RC:-0}
         format!("AGENTKIT_SOURCES={ps}/kitsrc"),
         format!("TMPDIR={ps}/tmp"),
         format!("PATH={}:{path0}", s(&fb)),
-        "KIT_RS=off".into(),
+        format!("KIT_RS={}", s(&c.kit_rs())),
     ];
     let (io, ie) = (t.join("init.out"), t.join("init.err"));
     let mut ok = true;
@@ -400,14 +411,14 @@ exit ${FAKE_RC:-0}
     }
     let n = steps.len();
     c.say(&format!(
-        "kit-rs run, open: {n} steps against bash's (read), {nd} differ; back to bash: {nf} ({})",
+        "kit-rs run, open: {n} steps against bash's (read), {nd} differ; not taken: {nf} ({})",
         counts.iter().map(|(k, n)| format!("{k} {n}")).collect::<Vec<_>>().join(", ")
     ));
     c.check(&format!("kit run, open: kit-rs the bytes bash leaves (out, err, exit, the state, what the tool got; {n} steps, {nd} differ)"), nd == 0, &[]);
     let commit = c.run(&rs, &["--commit"]).text().to_string();
     c.check(
-        "kit-rs did them itself (but a name bash globs, --tab-env of an unset variable, no claude on PATH: bash's)",
-        nf == 3 && fall_all.lines().filter(|l| l.starts_with("open-odd")).count() == 3 && commit == rev,
+        "kit-rs did them itself (a name with a wildcard, --tab-env of an unset variable, no claude on PATH too)",
+        nf == 0 && commit == rev,
         &[&fall_all, &commit, &rev],
     );
     let tl = c.read(&sr.join("tool.log"));

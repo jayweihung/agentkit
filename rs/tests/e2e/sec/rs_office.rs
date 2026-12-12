@@ -487,8 +487,8 @@ pub fn run(t: &mut Ctx) {
         &[&diffs],
     );
     t.check(
-        "kit-rs did them itself (but a report's text bash reads in its own way: NUL, a wide space at a line's end)",
-        n3 == 2 && text_lines(&rsx).filter(|l| rx("^[0-9]+ (office (say|report|metrics)|channel (set|join|leave|say)|tab.*|agents .*|agent .*)$", l, true, true)).count() == STEPS.len(),
+        "kit-rs did them itself (a report's text with a NUL, a wide space at a line's end too)",
+        n3 == 0 && text_lines(&rsx).filter(|l| rx("^[0-9]+ (office (say|report|metrics)|channel (set|join|leave|say)|tab.*|agents .*|agent .*)$", l, true, true)).count() == STEPS.len(),
         &[&rsx],
     );
     let (rep, com, met) = (rd(&sr.join("notes/tasks/report.txt")), sr.join("notes/tasks/commits-2026-12-07.tsv"), rd(&sr.join("office-metrics.tsv")));

@@ -79,7 +79,13 @@ pub fn run(t: &mut Ctx) {
     let kit = home.join(".local/bin/kit");
     let ks = kit.to_string_lossy().into_owned();
     let kl = home.join(".local/share/agentkit");
-    let ver = |t: &Ctx| t.run(&ks, &["--version"]);
+    // the kit installed, with the kit-rs built here said to be of the commit installed (the ones placed below are only names)
+    let any = d.join("kit-rs-any");
+    t.w(&any, format!("#!/bin/sh\n[ \"$1\" = --commit ] && exec cat \"{}/.rev\"\nexec \"{}\" \"$@\"\n", kl.display(), t.kit_rs().display()));
+    chmod(&any, 0o755);
+    let ka = format!("KIT_RS={}", any.display());
+    let ka = ka.as_str();
+    let ver = |t: &Ctx| t.run("env", &[ka, &ks, "--version"]);
     let o = ver(&*t);
     t.check("install puts kit in ~/.local/bin", is_exe(&kit) && o.has(&format!("kit {}", t.ver())), &[&o]);
     let added = |t: &Ctx, f: &Path| t.read(&f).lines().filter(|l| l.contains("added by agentkit")).count();
@@ -99,7 +105,7 @@ pub fn run(t: &mut Ctx) {
         &[],
     );
     let _ = std::fs::remove_dir_all(home.join(".config/herdr-app"));
-    let o = t.run(&ks, &["init", &team]);
+    let o = t.run("env", &[ka, &ks, "init", &team]);
     t.check("installed kit works", o.rc == 0 && t.read(&home.join(".claude/CLAUDE.md")).contains("agentkit:begin"), &[&o]);
     let tf = "templates/gitea-kit-check.yaml";
     t.check(
@@ -112,7 +118,7 @@ pub fn run(t: &mut Ctx) {
     let v1 = t.git(&u, &["rev-parse", "HEAD"]);
     let up = t.git(&u, &["rev-parse", "--abbrev-ref", "@{u}"]);
     let rev = |t: &Ctx| t.read(&kl.join(".rev")).trim_end_matches('\n').to_string();
-    let o = t.run(&ks, &["self-update"]);
+    let o = t.run("env", &[ka, &ks, "self-update"]);
     let v = ver(&*t);
     t.check("self-update pulls new version", v.has("kit 0.1.1"), &[&v]);
     let short = t.git(&r, &["rev-parse", "--short=12", "HEAD"]);
@@ -127,7 +133,7 @@ pub fn run(t: &mut Ctx) {
     let uk = u.join("unix/kit");
     t.w(&uk, t.read(&uk) + "# half-done edit\n");
     t.w(&u.join("VERSION"), "9.9.9\n");
-    t.run(&ks, &["self-update"]);
+    t.run("env", &[ka, &ks, "self-update"]);
     let v = ver(&*t);
     t.check(
         "self-update in a clone with uncommitted edits installs what is committed",
@@ -137,14 +143,14 @@ pub fn run(t: &mut Ctx) {
     t.git(&u, &["checkout", "-q", "--", "unix/kit", "VERSION"]);
     t.w(&u.join("VERSION"), "9.9.9\n");
     t.git(&u, &["-c", "user.name=t", "-c", "user.email=t@t", "commit", "-qam", "not pushed yet"]);
-    let o = t.run(&ks, &["self-update"]);
+    let o = t.run("env", &[ka, &ks, "self-update"]);
     let v = ver(&*t);
     t.check(
         "self-update with nothing new says so; a commit only in the clone (not pushed, CI has not passed it) is not installed, only counted",
         o.has("已經是最新") && v.has("kit 0.1.1") && o.lines().any(|l| l == format!("     裝的是 {up} 那一版；本機 clone 比它多 1 個 commit 沒裝")),
         &[&o, &v],
     );
-    let o = t.run(&ks, &["status", "--json"]);
+    let o = t.run("env", &[ka, &ks, "status", "--json"]);
     let want = format!("  \"self\": {{\"name\": \"clone\", \"commit\": \"{rh}\", \"approved\": null}},");
     t.check("status --json: self is the clone kit was installed from (name from its origin) and the commit installed", o.lines().any(|l| l == want), &[&o]);
     // kit-rs (#291, t1h ①): ~/src/kit-rs.git's kit-rs (CI keeps it there: the public repo takes no executables) built from the
@@ -177,14 +183,14 @@ pub fn run(t: &mut Ctx) {
         };
         let krs_rs = kl.join("kit-rs");
         let krs_s = krs_rs.to_string_lossy().into_owned();
-        let o = t.run(&ks, &["self-update"]);
+        let o = t.run("env", &[ka, &ks, "self-update"]);
         t.check(
             "self-update, no ~/src/kit-rs.git: none placed, said why",
             !krs_rs.exists() && o.has("沒放 kit-rs（這台的 ~/src/kit-rs.git 沒有 kit-rs（CI 還沒放過）），照舊全用 bash"),
             &[&o],
         );
         krs(&*t, &kc, None);
-        let o = t.run(&ks, &["self-update"]);
+        let o = t.run("env", &[ka, &ks, "self-update"]);
         let c = t.run(&krs_s, &["--commit"]);
         t.check(
             "self-update: the kit-rs built from the commit installed, sha256 as SHA256SUMS says: kit-rs next to kit",
@@ -195,7 +201,7 @@ pub fn run(t: &mut Ctx) {
         let ones = "1111111111111111111111111111111111111111";
         let _ = std::fs::remove_file(&krs_rs);
         krs(&*t, &kc, Some(zero));
-        let o = t.run(&ks, &["self-update"]);
+        let o = t.run("env", &[ka, &ks, "self-update"]);
         t.check(
             "self-update: a kit-rs whose sha256 is not the one in its SHA256SUMS is not placed",
             !krs_rs.exists() && !kl.join("kit-rs.new").exists() && o.has(&format!("kit-rs-{rp} 的 sha256 ")) && o.has("跟SHA256SUMS的 012345678901 不一樣"),
@@ -204,7 +210,7 @@ pub fn run(t: &mut Ctx) {
         t.w(&krs_rs, "#!/bin/sh\necho old\n");
         chmod(&krs_rs, 0o755);
         krs(&*t, ones, None);
-        let o = t.run(&ks, &["self-update"]);
+        let o = t.run("env", &[ka, &ks, "self-update"]);
         t.check(
             "self-update: kit-rs built from another commit is not placed, and the one there from before is taken away",
             !krs_rs.exists() && o.has("~/src/kit-rs.git 的 kit-rs 是 111111111111 編的，不是這一版"),
@@ -265,7 +271,7 @@ pub fn run(t: &mut Ctx) {
         t.git(&r, &["-c", "user.name=t", "-c", "user.email=t@t", "commit", "-qam", "needs kit-rs"]);
         let kn = t.git(&r, &["rev-parse", "HEAD"]);
         let v = ver(&*t);
-        let o = t.run(&ks, &["self-update"]);
+        let o = t.run("env", &[ka, &ks, "self-update"]);
         let v2 = ver(&*t);
         t.check(
             "self-update to a version that needs kit-rs, its kit-rs not there: not updated (exit 1), kit as it was, why said",
@@ -273,17 +279,17 @@ pub fn run(t: &mut Ctx) {
             &[&o, &v, &v2],
         );
         krs(&*t, &kn, None);
-        t.run(&ks, &["self-update"]);
+        t.run("env", &[ka, &ks, "self-update"]);
         let (v, c) = (ver(&*t), t.run(&krs_s, &["--commit"]));
         t.check("self-update to a version that needs kit-rs, its kit-rs there: updated, kit-rs placed", v.has("kit 0.1.2") && c.text() == kn, &[&v, &c]);
         t.git(&r, &["reset", "-q", "--hard", "HEAD~1"]);
-        t.run(&ks, &["self-update"]); // (back to 0.1.1, for what follows)
+        t.run("env", &[ka, &ks, "self-update"]); // (back to 0.1.1, for what follows)
         let _ = std::fs::remove_file(&krs_rs);
     }
     let o1 = t.run("sh", &[&ins_sh, "--quiet", "--rev", "nosuch"]);
     let v = ver(&*t);
     t.git(&u, &["branch", "-q", "--unset-upstream"]);
-    let o = t.run(&ks, &["self-update"]);
+    let o = t.run("env", &[ka, &ks, "self-update"]);
     let v_ok = v.lines().any(|l| {
         l.strip_prefix("kit 0.1.1 (").and_then(|x| x.strip_suffix(')')).is_some_and(|h| h.len() == 7 && h.bytes().all(|c| c.is_ascii_digit() || (b'a'..=b'f').contains(&c)))
     });
@@ -294,13 +300,7 @@ pub fn run(t: &mut Ctx) {
         o1.rc != 0 && v_ok && o.has("現在的分支沒有 upstream，裝的是本機的 HEAD") && v9.has("kit 9.9.9") && rev(&*t) == uh,
         &[&o1, &v, &o, &v9],
     );
-    // (uninstall is kit-rs's only, #357: the kit-rs built here, said to be of the commit installed)
-    let any = d.join("kit-rs-any");
-    t.w(&any, format!("#!/bin/sh\n[ \"$1\" = --commit ] && exec cat \"{}/.rev\"\nexec \"{}\" \"$@\"\n", kl.display(), t.kit_rs().display()));
-    chmod(&any, 0o755);
-    t.env("KIT_RS", &any);
-    t.run(&ks, &["uninstall", "--self"]);
-    t.env("KIT_RS", t.kit_rs());
+    t.run("env", &[ka, &ks, "uninstall", "--self"]);
     // a new Mac: zsh, no startup files at all
     t.set_home("home2");
     let h2 = t.home();
