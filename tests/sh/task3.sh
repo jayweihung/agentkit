@@ -186,6 +186,9 @@ check "task sendcheck --hook on macOS: the lock named in a heredoc, grep's and p
 # lock and taskpolicy -b there: nothing
 h16=$(hv 'bash -c "cd rs && cargo build -j 2"'); h17=$(hv "cd x; /bin/zsh -lc 'tests/run.sh rs'"); h18=$(hv 'bash -c "echo cargo build"'); h19=$(hv "bash -lc 'lockf -k ~/.cache/qt-app/mac-heavy.lock taskpolicy -b cargo build -j 2'")
 check "task sendcheck --hook on macOS: a job in bash -c's or zsh -lc's string: refused; only named there, or locked with taskpolicy -b: nothing (t1h's review S3)" 'for x in "$h16" "$h17"; do printf "%s" "$x" | mj /dev/stdin "assert d[\"hookSpecificOutput\"][\"permissionDecision\"]==\"deny\"" || exit 1; done; [ -z "$h18" ] && [ -z "$h19" ]'
+# t1h's review of c5d8a73: the string over several lines, -o NAME and --norc before -c: refused too; a line only naming the job: nothing
+h20=$(hv "$(printf "bash -c 'cd rs\ncargo build -j 2'")"); h21=$(hv "bash -o pipefail -c 'cargo test | tee x'"); h22=$(hv 'bash --norc -c "tests/run.sh rs"'); h23=$(hv "$(printf "bash -c 'echo hi\necho cargo build'")")
+check "task sendcheck --hook on macOS: bash -c's string over two lines, bash -o pipefail -c, bash --norc -c: refused; a second line that only names the job: nothing (t1h's review of c5d8a73)" 'for x in "$h20" "$h21" "$h22"; do printf "%s" "$x" | mj /dev/stdin "assert d[\"hookSpecificOutput\"][\"permissionDecision\"]==\"deny\"" || exit 1; done; [ -z "$h23" ]'
 # #314 action 116: a whole suite on the build machines (home-ci-appbuild, home-ci-qtdev, through ssh home too) not in ci-heavy run:
 # refused, told ci-heavy run --task <this tab's card>; one or two sections, ci-heavy run, cargo check, one test file: nothing
 h12=$(hv "ssh home-ci-qtdev 'cd q && python -m pytest -n auto tests'" Linux); h13=$(hv "ssh home 'ssh home-ci-appbuild \"cd k && tests/run.sh -j 2 rs-addrm place\"'")

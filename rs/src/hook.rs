@@ -130,49 +130,67 @@ fn mac_heavy(cmd: &[u8]) -> bool {
 }
 fn heavy_here(cmd: &[u8]) -> bool {
     // (bash -c, bash -lc, zsh -lc, sh -c "…": its string looked at too, one level; t1h's review S3)
-    cmd_starts(cmd, &mut |r| heavy_core(r) || lockf_bare(r) || shell_c(r).is_some_and(|x| cmd_starts(&x, &mut |r| heavy_core(r) || lockf_bare(r))))
+    // (r is a part of cmd's line: shell_c gets the rest of the whole command from there, a string over several lines whole)
+    cmd_starts(cmd, &mut |r| {
+        heavy_core(r) || lockf_bare(r) || shell_c(&cmd[r.as_ptr() as usize - cmd.as_ptr() as usize..]).is_some_and(|x| cmd_starts(&x, &mut |r| heavy_core(r) || lockf_bare(r)))
+    })
 }
-/// shell_c R : the string of a command R that is sh, bash or zsh (a path too) with an option -…c… and then a quoted string (up to
-/// its closing quote, else the line's end; in "…" \ \" \$ \` as that character); None: not one
+/// shell_c R : the string of a command R (the rest of the whole command from its start) that is sh, bash or zsh (a path too)
+/// with an option -…c… among its options (-o NAME, +o NAME and --long ones too, on its line) and then a quoted string (up to
+/// its closing quote, new lines and all, else the command's end; in "…" \ \" \$ \` as that character); None: not one
 fn shell_c(r: &[u8]) -> Option<B> {
-    let n = r.iter().position(|&c| bl(c)).unwrap_or(r.len());
+    let wd = |i: usize| r[i..].iter().position(|&c| bl(c) || c == b'\n').map_or(r.len(), |p| i + p);   // (a word's end)
+    let n = wd(0);
     let name = &r[r[..n].iter().rposition(|&c| c == b'/').map_or(0, |p| p + 1)..n];
-    if !matches!(name, b"sh" | b"bash" | b"zsh") || n == r.len() {
+    if !matches!(name, b"sh" | b"bash" | b"zsh") {
         return None;
     }
     let (mut i, mut c_opt) = (n, false);
-    loop {
-        let b = run(&r[i..], bl);
-        let k = i + b;
-        let o = r[k..].iter().position(|&c| bl(c)).map_or(r.len(), |p| k + p);
-        if b > 0 && o > k + 1 && r[k] == b'-' && r[k + 1..o].iter().all(u8::is_ascii_alphabetic) && o < r.len() {
-            c_opt |= r[k + 1..o].contains(&b'c');
+    let k = loop {
+        let k = i + run(&r[i..], bl);
+        if k == i {
+            return None;
+        }
+        let o = wd(k);
+        let w = &r[k..o];
+        if w == b"-o" || w == b"+o" {
+            let v = o + run(&r[o..], bl);
+            if v > o && wd(v) > v {
+                i = wd(v);
+                continue;
+            }
+        } else if w.len() > 2 && w.starts_with(b"--") && w[2..].iter().all(|&c| c.is_ascii_alphanumeric() || c == b'-') {
+            i = o;
+            continue;
+        } else if w.len() > 1 && w[0] == b'-' && w[1..].iter().all(u8::is_ascii_alphabetic) {
+            c_opt |= w[1..].contains(&b'c');
             i = o;
             continue;
         }
-        if b == 0 || !c_opt || !matches!(r.get(k), Some(b'\'' | b'"')) {
-            return None;
-        }
-        let (q, x) = (r[k], &r[k + 1..]);
-        if q == b'\'' {
-            return Some(x[..x.iter().position(|&c| c == b'\'').unwrap_or(x.len())].to_vec());
-        }
-        let mut o = B::new();
-        let mut j = 0;
-        while j < x.len() {
-            if x[j] == b'\\' && j + 1 < x.len() && b"\\\"$`".contains(&x[j + 1]) {
-                o.push(x[j + 1]);
-                j += 2;
-                continue;
-            }
-            if x[j] == b'"' {
-                break;
-            }
-            o.push(x[j]);
-            j += 1;
-        }
-        return Some(o);
+        break k;
+    };
+    if !c_opt || !matches!(r.get(k), Some(b'\'' | b'"')) {
+        return None;
     }
+    let (q, x) = (r[k], &r[k + 1..]);
+    if q == b'\'' {
+        return Some(x[..x.iter().position(|&c| c == b'\'').unwrap_or(x.len())].to_vec());
+    }
+    let mut o = B::new();
+    let mut j = 0;
+    while j < x.len() {
+        if x[j] == b'\\' && j + 1 < x.len() && b"\\\"$`".contains(&x[j + 1]) {
+            o.push(x[j + 1]);
+            j += 2;
+            continue;
+        }
+        if x[j] == b'"' {
+            break;
+        }
+        o.push(x[j]);
+        j += 1;
+    }
+    Some(o)
 }
 /// lockf … mac-heavy.lock … JOB with no taskpolicy … -b (the command up to its first ; & |)
 fn lockf_bare(r: &[u8]) -> bool {
@@ -987,12 +1005,15 @@ mod t {
         // #152: run here (a command's start, under sudo or env), the lock without taskpolicy -b: heavy; named in a string, a heredoc,
         // grep's, ps's or ssh's arguments, under lockf … taskpolicy -b: not
         for c in ["cd rs && cargo build -q", "env X=1 cargo test", "x=$(bash tests/run.sh)", "lockf -k ~/.cache/qt-app/mac-heavy.lock cargo build", "lockf -k ~/.cache/qt-app/mac-heavy.lock taskpolicy -b cargo build && cargo test",
-            "bash -c \"cd rs && cargo build -j 2\"", "cd x; /bin/zsh -lc 'tests/run.sh rs'", "sh -ec \"echo \\\"a\\\"; cargo test\"", "bash -l -c 'lockf -k ~/.cache/qt-app/mac-heavy.lock cargo build'"] {
+            "bash -c \"cd rs && cargo build -j 2\"", "cd x; /bin/zsh -lc 'tests/run.sh rs'", "sh -ec \"echo \\\"a\\\"; cargo test\"", "bash -l -c 'lockf -k ~/.cache/qt-app/mac-heavy.lock cargo build'",
+            // (t1h's review of c5d8a73) the string over several lines, -o NAME and --norc before -c
+            "bash -c 'cd rs\ncargo build -j 2'", "echo x; bash -lc \"cd rs &&\n  cargo test\"", "bash -o pipefail -c 'cargo build | tee x'", "bash --norc -c \"cargo build\"", "zsh --no-rcs -o errexit -lc 'tests/run.sh'"] {
             assert!(heavy_here(c.as_bytes()), "{c}");
         }
         for c in ["kit task act 3 \"lockf -k ~/.cache/qt-app/mac-heavy.lock taskpolicy -b cargo build 之後\" --agent t1", "grep -n mac-heavy.lock ~/x", "ps ax | grep 'mac-heavy.lock'",
             "cat > x.sh <<'EOF'\ncargo build -j 2\nbash tests/run.sh\nEOF", "ssh home 'ssh -o BatchMode=yes home-ci-appbuild \"cd k && tests/run.sh -j 2\"'", "lockf -k ~/.cache/qt-app/mac-heavy.lock taskpolicy -b cargo build -j 2", "echo 'cargo build' # tests/run.sh",
-            "bash -c \"echo cargo build\"", "grep -n \"bash -c 'cargo build'\" x", "bash -c cargo", "bash 'cargo build'", "bash -lc 'lockf -k ~/.cache/qt-app/mac-heavy.lock taskpolicy -b cargo build'"] {
+            "bash -c \"echo cargo build\"", "grep -n \"bash -c 'cargo build'\" x", "bash -c cargo", "bash 'cargo build'", "bash -lc 'lockf -k ~/.cache/qt-app/mac-heavy.lock taskpolicy -b cargo build'",
+            "bash -c 'echo hi\necho cargo build'", "bash -o -c 'cargo build'", "grep x <<'EOF'\nbash -c 'cargo build'\nEOF"] {
             assert!(!heavy_here(c.as_bytes()), "{c}");
         }
         for (c, y) in [
