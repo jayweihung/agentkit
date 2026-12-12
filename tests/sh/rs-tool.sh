@@ -7,7 +7,8 @@
 # afterwards compared. PATH: the fakes, then the system's programs but the ones a case fakes or takes away. Every way it stops
 # (usage, no recipe, no manager here, every way failing, installed but not found or still too old), each manager, a probe
 # that hangs (KIT_PROBE_WAIT), the Mac's install stub; what bash reads its own way left to bash ([tool-odd]). kit-rs built
-# here (or $KIT_RS); no cargo: skipped.
+# here (or $KIT_RS); no cargo: skipped. Bash's side of each case is kept in tests/gold/rs-tool/ (lib.sh's gold, #357), not
+# run: KIT_GOLD=update makes it again (unix/kit changed since: red).
 RSD="$HERE/../rs"
 REV=$(cat "$HERE/../unix/.rev" 2>/dev/null || git -C "$HERE/.." rev-parse HEAD)
 if [ -n "${KIT_RS:-}" ] && [ -x "$KIT_RS" ]; then RS=$KIT_RS
@@ -18,6 +19,7 @@ elif command -v cargo >/dev/null 2>&1; then
 else echo "kit-rs: no cargo here: skipped"; finish; exit; fi
 unset KIT_RS KIT_RS_CHECK KIT_OS KIT_CLT KIT_PROBE_WAIT KIT_DRY_RUN QUIET KIT_LOCKED
 
+GSUB+=(GITV "$(git --version | awk '{ print $3 }')")   # (the system's git, said by clt_ok: @GITV@ in the gold)
 P="$T/tl"; R="$T/tlres"; FALL="$T/tl.fall"; : > "$FALL"; mkdir -p "$R"
 H="$P/home"; C="$H/.config/agentkit"; S="$P/src"; FB="$P/fb"; ID=$(command -v id)
 # the system's programs, but the ones the cases fake or take away
@@ -52,14 +54,15 @@ state() {
 }
 n_case=0; bad=""
 # case_ NAME SETUP ARGS... : SETUP sets XENV (VAR=value words for kit), XOS (KIT_OS; empty: uname's) and XPATH (instead of the system's programs)
+side_() { local side=$1 name=$2 setup=$3 f; shift 3   # side_ KIT_RS NAME SETUP ARGS... : one side of a case, its state printed
+    f=$name-$([ "$side" = off ] && echo bash || echo rs)
+    rm -rf "$P"; mkdir -p "$P"; XENV=; XOS=linux; XPATH=$SYS; base; $setup
+    ( cd "$P" && env HOME="$H" AGENTKIT_CONFIG="$C" AGENTKIT_SOURCES="$H/agentkit" KIT_RS="$side" KIT_RS_LOG="$FALL" LOG="$P/calls.log" FB="$FB" FAIL=_none NOOP= \
+        KIT_OS="$XOS" PATH="$FB:$XPATH" $XENV "$KIT" "$@" > "$P/o" 2> "$P/e" < /dev/null; echo $? > "$P/rc" )
+    state "$f"; cat "$R/$f"; }
 case_() {
-    local name=$1 setup=$2 side; shift 2
-    for side in off "$RS"; do
-        rm -rf "$P"; mkdir -p "$P"; XENV=; XOS=linux; XPATH=$SYS; base; $setup
-        ( cd "$P" && env HOME="$H" AGENTKIT_CONFIG="$C" AGENTKIT_SOURCES="$H/agentkit" KIT_RS="$side" KIT_RS_LOG="$FALL" LOG="$P/calls.log" FB="$FB" FAIL=_none NOOP= \
-            KIT_OS="$XOS" PATH="$FB:$XPATH" $XENV "$KIT" "$@" > "$P/o" 2> "$P/e" < /dev/null; echo $? > "$P/rc" )
-        state "$name-$([ "$side" = off ] && echo bash || echo rs)"
-    done
+    local name=$1 setup=$2; shift 2
+    gold @case side_ off "$name" "$setup" "$@" > "$R/$name-bash"; side_ "$RS" "$name" "$setup" "$@" > /dev/null   # (bash's: gold, #357)
     n_case=$((n_case + 1))
     cmp -s "$R/$name-bash" "$R/$name-rs" || { bad="$bad $name"; echo "  $name:"; diff "$R/$name-bash" "$R/$name-rs" | head -n 30; }
 }
@@ -275,7 +278,7 @@ dstate() {
     { echo "== rc $(cat "$P/rc")"; echo "== stdout"; cat "$P/o"; echo "== stderr"; cat "$P/e"; echo "== calls"; cat "$P/calls.log" 2>/dev/null
       echo "== files"; ( cd "$P" && find home proj tmp | LC_ALL=C sort | while IFS= read -r f; do
           if [ -L "$f" ]; then echo "$f -> $(readlink "$f")"; elif [ "$f" = home/.config/agentkit/state.tsv ]; then echo "$f (below)"
-          elif [ -f "$f" ]; then echo "$f $(cksum < "$f")"; else echo "$f/"; fi; done )
+          elif [ -f "$f" ]; then echo "$f $(sed "s#$T#T#g" "$f" | cksum)"; else echo "$f/"; fi; done )   # (this run's folder taken out: the same in the gold)
       echo "== CLAUDE.md"; cat "$H/.claude/CLAUDE.md" 2>/dev/null; echo "== state.tsv"; sed -E 's/^(ver	[^	]*	[^ ]*) [0-9]+ /\1 T /' "$C/state.tsv" 2>/dev/null   # (kit sync's ver_record: the time it ran)
     } | norm > "$R/$1"
 }
@@ -283,18 +286,19 @@ dstate() {
 dkit() { local side=$1; shift
     env HOME="$H" AGENTKIT_CONFIG="$C" AGENTKIT_SOURCES="$H/agentkit" KIT_RS="$side" KIT_RS_LOG="$FALL" LOG="$P/calls.log" FB="$FB" P="$P" TMPDIR="$P/tmp" \
         FAIL= NOBIN= PIPFAIL= VENVFAIL= SLEEPER= KIT_OS=linux PATH="$FB:$SYS" $XENV "$KIT" "$@"; }
-# pre ARGS... : kit install-deps ARGS done before the case (by bash), what it did not logged
-pre() { ( cd "$P" && XENV= dkit off install-deps "$@" >/dev/null 2>&1 ); rm -f "$P/calls.log"; }
+# pre ARGS... : kit install-deps ARGS done before the case (by kit-rs), what it did not logged
+pre() { ( cd "$P" && XENV= dkit "$RS" install-deps "$@" >/dev/null 2>&1 ); rm -f "$P/calls.log"; }
+dside() { local side=$1 name=$2 setup=$3 f; shift 3   # dside KIT_RS NAME SETUP ARGS... : one side of a dcase, its state printed
+    f=$name-$([ "$side" = off ] && echo bash || echo rs)
+    rm -rf "$P"; mkdir -p "$P/tmp"; XENV=; SIG=; base; dbase; $setup
+    if [ -z "$SIG" ]; then ( cd "$P" && dkit "$side" "$@" > "$P/o" 2> "$P/e" < /dev/null; echo $? > "$P/rc" )
+    else ( cd "$P" && set -m && { dkit "$side" "$@" > "$P/o" 2> "$P/e" < /dev/null & kp=$!; set +m
+            i=0; until [ -e "$P/started" ] || [ $i -ge 100 ]; do sleep 0.1; i=$((i + 1)); done; sleep 0.3
+            kill -INT -- -"$kp" 2>/dev/null; wait "$kp"; echo $? > "$P/rc"; } ); rm -f "$P/started"; fi
+    dstate "$f"; cat "$R/$f"; }
 dcase() {
-    local name=$1 setup=$2 side; shift 2
-    for side in off "$RS"; do
-        rm -rf "$P"; mkdir -p "$P/tmp"; XENV=; SIG=; base; dbase; $setup
-        if [ -z "$SIG" ]; then ( cd "$P" && dkit "$side" "$@" > "$P/o" 2> "$P/e" < /dev/null; echo $? > "$P/rc" )
-        else ( cd "$P" && set -m && { dkit "$side" "$@" > "$P/o" 2> "$P/e" < /dev/null & kp=$!; set +m
-                i=0; until [ -e "$P/started" ] || [ $i -ge 100 ]; do sleep 0.1; i=$((i + 1)); done; sleep 0.3
-                kill -INT -- -"$kp" 2>/dev/null; wait "$kp"; echo $? > "$P/rc"; } ); rm -f "$P/started"; fi
-        dstate "$name-$([ "$side" = off ] && echo bash || echo rs)"
-    done
+    local name=$1 setup=$2; shift 2
+    gold @dcase dside off "$name" "$setup" "$@" > "$R/$name-bash"; dside "$RS" "$name" "$setup" "$@" > /dev/null   # (bash's: gold, #357)
     n_case=$((n_case + 1))
     cmp -s "$R/$name-bash" "$R/$name-rs" || { bad="$bad $name"; echo "  $name:"; diff "$R/$name-bash" "$R/$name-rs" | head -n 30; }
 }
