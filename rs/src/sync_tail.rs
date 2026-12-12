@@ -62,9 +62,10 @@ fn chan_repos_ask(f: &std::path::Path) {
     if let Some(d) = f.parent() {
         let _ = std::fs::create_dir_all(d);
     }
-    let sh = env("KIT_RS_SH");
+    // (Windows: this kit-rs, whose kit channel list it is there)
+    let sh = if cfg!(windows) { std::env::current_exe().map(|x| crate::sh::pb(&x)).unwrap_or_default() } else { env("KIT_RS_SH") };
     let out = if sh.is_empty() { B::new() } else {
-        Command::new(bp(&sh)).args(["channel", "list", "--json"]).stderr(Stdio::null()).output().map(|o| o.stdout).unwrap_or_default()
+        Command::new(bp(&sh)).args(["channel", "list", "--json"]).env("KIT_RS_LF", "1").stderr(Stdio::null()).output().map(|o| o.stdout).unwrap_or_default()
     };
     let mut o = B::new();
     for l in crate::sh::lines(&out) {
@@ -94,22 +95,24 @@ fn hooks_put(p: &Paths, names: &[B]) {
         if !crate::sh::valid_name(r) {
             continue;
         }
-        for sub in [&b""[..], b"src/", b"code/", b"git/", b"projects/"] {
-            let d = cat(&[&p.home, b"/", sub, r]);
-            if !bp(&cat(&[&d, b"/.git"])).exists() {
+        let j = crate::sh::join;
+        for sub in [&b""[..], b"src", b"code", b"git", b"projects"] {
+            let d = if sub.is_empty() { j(&p.home, r) } else { j(&j(&p.home, sub), r) };
+            if !bp(&j(&d, b".git")).exists() {
                 continue;
             }
-            let hd = match git(&d, &["config", "core.hooksPath"]).filter(|x| !x.is_empty()) {
-                Some(h) if h.first() == Some(&b'/') => h,
-                Some(h) if h.starts_with(b"~/") => cat(&[&p.home, b"/", &h[2..]]),
-                Some(h) => cat(&[&d, b"/", &h]),
+            let rooted = crate::sh::rooted;
+            let hd = match git(&d, &["config", "core.hooksPath"]).map(|x| if cfg!(windows) { x.trim_ascii().to_vec() } else { x }).filter(|x| !x.is_empty()) {
+                Some(h) if h.starts_with(b"~/") => j(&p.home, &h[2..]),
+                Some(h) if rooted(&h) => h,
+                Some(h) => j(&d, &h),
                 None => {
-                    let Some(g) = git(&d, &["rev-parse", "--git-common-dir"]) else { continue };
-                    let g = if g.first() == Some(&b'/') { g } else { cat(&[&d, b"/", &g]) };
-                    cat(&[&g, b"/hooks"])
+                    let Some(g) = git(&d, &["rev-parse", "--git-common-dir"]).map(|x| if cfg!(windows) { x.trim_ascii().to_vec() } else { x }) else { continue };
+                    let g = if rooted(&g) { g } else { j(&d, &g) };
+                    j(&g, b"hooks")
                 }
             };
-            let h = cat(&[&hd, b"/commit-msg"]);
+            let h = j(&hd, b"commit-msg");
             if std::fs::read(bp(&h)).is_ok_and(|x| crate::sh::lines(&x).any(|l| l.starts_with(b"# kit: commit-msg"))) {
                 continue;
             }
@@ -124,7 +127,7 @@ fn hooks_put(p: &Paths, names: &[B]) {
             if exists && std::fs::rename(bp(&h), bp(&cat(&[&h, b".pre-kit"]))).is_err() {
                 continue;
             }
-            let ok = std::fs::write(bp(&h), cat(&[COMMIT_HOOK, b"\n"])).is_ok() && Command::new("chmod").arg("+x").arg(bp(&h)).stdin(Stdio::null()).status().is_ok_and(|s| s.success());
+            let ok = std::fs::write(bp(&h), cat(&[COMMIT_HOOK, b"\n"])).is_ok() && (cfg!(windows) || Command::new("chmod").arg("+x").arg(bp(&h)).stdin(Stdio::null()).status().is_ok_and(|s| s.success()));
             if ok {
                 say(&cat(&["kit：".as_bytes(), r, " 的 commit 要對到任務卡（commit-msg 鉤子：".as_bytes(), &h, "）".as_bytes()]));
             }
@@ -135,6 +138,15 @@ fn hooks_put(p: &Paths, names: &[B]) {
 /// seen_all : each kind:name's line moved to the end, in this order (state_set one after another; kit init's too)
 pub(crate) fn seen_all(st: &State, avail: &[B]) {
     if avail.is_empty() {
+        return;
+    }
+    if cfg!(windows) {
+        // (kit.ps1's Seen-All: only the ones not seen yet, each added at the end)
+        for i in avail {
+            if !crate::sh::lines(&std::fs::read(&st.0).unwrap_or_default()).any(|l| l.split(|&c| c == b'\t').take(2).eq([&b"seen"[..], i].into_iter())) {
+                st.set(b"seen", i, Some(b"1"));
+            }
+        }
         return;
     }
     let d = std::fs::read(&st.0).unwrap_or_default();

@@ -2,7 +2,6 @@
 //! card: a task card folded (TASK_AWK); pending: the questions; this file: the commands put together.
 //! task_w: kit task say, act, new, take, set, done (writes); stop: kit task stopcheck; hook: kit task sendcheck, check-commit; sh: what they lean on (office.conf, tabs, hc, date).
 
-#[cfg(unix)]
 pub mod addrm;
 #[cfg(unix)]
 pub mod approve;
@@ -37,11 +36,9 @@ pub mod rest;
 pub mod export_self;
 #[cfg(unix)]
 pub mod run;
-#[cfg(unix)]
 pub mod self_up;
 pub mod push;
 pub mod push_send;
-#[cfg(unix)]
 pub mod sync_src;
 pub mod sync_plan;
 pub mod sh;
@@ -52,7 +49,6 @@ pub mod tabs;
 pub mod agents;
 pub mod open;
 pub mod sync;
-#[cfg(unix)]
 pub mod sync_run;
 pub mod sync_dirs;
 pub mod sync_ver;
@@ -86,6 +82,9 @@ impl Kit {
             Some(v) => PathBuf::from(v),
             None => PathBuf::from(std::env::var_os("HOME").unwrap_or_default()).join(".config/agentkit"),
         };
+        // (Windows: kit.ps1's Join-Path, every / a \; kit.cmd gives %USERPROFILE%/.config/agentkit)
+        #[cfg(windows)]
+        let conf = PathBuf::from(conf.to_string_lossy().replace('/', "\\"));
         let now = std::env::var("KIT_RS_NOW").ok().and_then(|v| v.parse::<f64>().ok()).unwrap_or_else(|| {
             std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs() as f64).unwrap_or(0.0)
         });

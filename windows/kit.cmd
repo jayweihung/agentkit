@@ -14,14 +14,14 @@ if "%~1"=="task" if "%~2"=="stopcheck" if "%~3"=="--json" if "%~4"=="" goto rs
 if "%~1"=="task" if "%~2"=="stopcheck" if "%~3"=="--hook" if "%~4"=="" goto rs
 if "%~1"=="task" if not "%~2"=="" if not "%~2"=="stopcheck" goto rs
 if "%~1"=="event" if not "%~2"=="" goto rs
-if "%~1"=="sync" if "%~2"=="--hook" if "%~3"=="" goto rs
+if "%~1"=="sync" goto rs
 if "%~1"=="list" if "%~2"=="" goto rs
 if "%~1"=="list" if "%~2"=="--json" goto rs
 for %%c in (list show reply set join leave say) do if "%~1"=="channel" if "%~2"=="%%c" goto rs
 for %%c in (mine patrol say report metrics) do if "%~1"=="office" if "%~2"=="%%c" goto rs
 if "%~1"=="pending" if "%~2"=="" goto rs
 for %%c in (--json add done answer undo notify sign-message) do if "%~1"=="pending" if "%~2"=="%%c" goto rs
-for %%c in (tab agents agent check push describe new tools files used outdated statusline subagent-hook handoff-hook note context status hold decisions approve codex-guard) do if "%~1"=="%%c" goto rs
+for %%c in (tab agents agent check push describe new tools files used outdated statusline subagent-hook handoff-hook note context status hold decisions approve codex-guard init add rm remove self-update) do if "%~1"=="%%c" goto rs
 goto ps
 :rs
 set "KIT_RS_REV="

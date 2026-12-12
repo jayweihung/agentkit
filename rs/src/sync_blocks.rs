@@ -13,6 +13,7 @@ use crate::sync_files::{bp, cat, chomp, env, is_dir, records, Paths, R, TOML_BEG
 use std::io::Write;
 use std::process::{Command, Stdio};
 
+#[cfg(unix)]
 const C: &str = "sync-blocks";
 const KS: &[u8] = b"\x1c";
 
@@ -20,7 +21,19 @@ fn glob_skills(dir: &[u8]) -> Vec<(B, B)> {
     // DIR/*/SKILL.md that are files: (the skill's folder, its name), sorted as the shell does (bytes)
     let mut v: Vec<B> = std::fs::read_dir(bp(dir)).map(|r| r.flatten().map(|e| e.file_name().into_encoded_bytes()).filter(|n| n.first() != Some(&b'.')).collect()).unwrap_or_default();
     v.sort();
-    v.into_iter().filter(|n| is_file(&cat(&[dir, b"/", n, b"/SKILL.md"]))).map(|n| (cat(&[dir, b"/", &n]), n)).collect()
+    let j = crate::sh::join;
+    v.into_iter().filter(|n| is_file(&j(&j(dir, n), b"SKILL.md"))).map(|n| (j(dir, &n), n)).collect()
+}
+/// the admin's folders (only an admin can write them): Claude's, Codex's (Windows: kit.ps1's AdminClaude, AdminCodex)
+fn admin_claude() -> Vec<B> {
+    if cfg!(windows) { vec![b"C:\\Program Files\\ClaudeCode".to_vec()] } else { vec![b"/Library/Application Support/ClaudeCode".to_vec(), b"/etc/claude-code".to_vec()] }
+}
+fn admin_codex() -> Vec<B> {
+    if !cfg!(windows) {
+        return vec![b"/etc/codex".to_vec()];
+    }
+    let pd = std::env::var_os("ProgramData").filter(|v| !v.is_empty()).map(|v| v.into_encoded_bytes()).unwrap_or(b"C:\\ProgramData".to_vec());
+    vec![crate::sh::join(&pd, b"OpenAI\\Codex")]
 }
 fn doc(f: &[u8]) -> Option<Doc> {
     if !is_file(f) {
@@ -404,14 +417,16 @@ impl Scan<'_> {
                 continue;
             }
             let pp = self.p;
+            let j = crate::sh::join;
+            let mcp_json = p.ends_with(b"/.mcp.json") || (cfg!(windows) && p.ends_with(b"\\.mcp.json"));
             g = match (t, k) {
-                (b"claude", b"skill") => if s == b"folder" { cat(&[d, b"/.claude/settings.local.json"]) } else { cat(&[&pp.claude_dir, b"/settings.json"]) },
-                (b"claude", b"mcp") => if p.ends_with(b"/.mcp.json") { cat(&[d, b"/.claude/settings.local.json"]) } else { cat(&[&pp.claude_dir, b"/settings.json"]) },
-                (b"claude", b"plugin") => cat(&[&pp.claude_dir, b"/settings.json"]),
-                (b"codex", b"skill" | b"plugin") => cat(&[&pp.codex_dir, b"/config.toml"]),
+                (b"claude", b"skill") => if s == b"folder" { j(d, b".claude/settings.local.json") } else { j(&pp.claude_dir, b"settings.json") },
+                (b"claude", b"mcp") => if mcp_json { j(d, b".claude/settings.local.json") } else { j(&pp.claude_dir, b"settings.json") },
+                (b"claude", b"plugin") => j(&pp.claude_dir, b"settings.json"),
+                (b"codex", b"skill" | b"plugin") => j(&pp.codex_dir, b"config.toml"),
                 (b"codex", b"mcp") => p.to_vec(),
-                (b"omp", b"skill") => cat(&[&pp.omp_dir, b"/config.yml"]),
-                (b"omp", b"mcp") => cat(&[&pp.omp_dir, b"/mcp.json"]),
+                (b"omp", b"skill") => j(&pp.omp_dir, b"config.yml"),
+                (b"omp", b"mcp") => j(&pp.omp_dir, b"mcp.json"),
                 (b"omp", b"plugin") => b"omp".to_vec(),
                 _ => g,
             };
@@ -465,19 +480,19 @@ fn scan(p: &Paths, st: &State) -> Vec<[B; 8]> {
     let tc: &[u8] = if p.has_codex() { b"codex" } else { b"" };
     let to: &[u8] = if p.has_omp() { b"omp" } else { b"" };
     let mut s = Scan { p, st, rows: Vec::new() };
-    for (d, n) in glob_skills(&cat(&[&p.claude_dir, b"/skills"])) {
+    for (d, n) in glob_skills(&crate::sh::join(&p.claude_dir, b"skills")) {
         let c = s.kit_if(b"skill", &n);
         s.blk(c, b"skill", &n, b"account", b"", &d, &[b"claude", to]);
     }
     let strip = |x: B| -> B { x.into_iter().filter(|&c| c != b'"').collect() };
     let org = strip(jget(&p.claude_json, b"oauthAccount.organizationUuid", b""));
     let typ = strip(jget(&p.claude_json, b"oauthAccount.organizationType", b""));
-    let sy = cat(&[&p.claude_dir, b"/skills/synced"]);
+    let sy = crate::sh::join(&p.claude_dir, b"skills/synced");
     let mut sd: Vec<B> = std::fs::read_dir(bp(&sy)).map(|r| r.flatten().map(|e| e.file_name().into_encoded_bytes()).filter(|n| n.first() != Some(&b'.')).collect()).unwrap_or_default();
     sd.sort();
     for b in sd {
-        let d = cat(&[&sy, b"/", &b]);
-        let f = cat(&[&d, b"/manifest.json"]);
+        let d = crate::sh::join(&sy, &b);
+        let f = crate::sh::join(&d, b"manifest.json");
         if !is_file(&f) {
             continue;
         }
@@ -520,33 +535,34 @@ fn scan(p: &Paths, st: &State) -> Vec<[B; 8]> {
                 continue;
             }
             let c: &[u8] = if src.starts_with(b"anthropic") || admin { b"company" } else { b"other" };
-            s.blk(c, b"skill", &n, b"account", b"", &cat(&[&d, b"/", &n]), &[b"claude"]);
+            s.blk(c, b"skill", &n, b"account", b"", &crate::sh::join(&d, &n), &[b"claude"]);
         }
     }
-    for m in [&b"/Library/Application Support/ClaudeCode"[..], b"/etc/claude-code"] {
-        for (d, n) in glob_skills(&cat(&[m, b"/.claude/skills"])) {
+    for m in admin_claude() {
+        let m = &m[..];
+        for (d, n) in glob_skills(&crate::sh::join(m, b".claude/skills")) {
             s.blk(b"company", b"skill", &n, b"account", b"", &d, &[b"claude"]);
         }
-        let f = cat(&[m, b"/managed-mcp.json"]);
+        let f = crate::sh::join(m, b"managed-mcp.json");
         if is_file(&f) {
             for n in keys(&f, b"mcpServers") {
                 s.blk(b"company", b"mcp", &n, b"account", b"", &f, &[b"claude"]);
             }
         }
     }
-    for dir in [cat(&[&p.codex_dir, b"/skills/.system"]), b"/etc/codex/skills".to_vec()] {
+    for dir in std::iter::once(crate::sh::join(&p.codex_dir, b"skills/.system")).chain(admin_codex().iter().map(|m| crate::sh::join(m, b"skills"))) {
         for (d, n) in glob_skills(&dir) {
             s.blk(b"company", b"skill", &n, b"account", b"", &d, &[tc, to]);
         }
     }
-    for (d, n) in glob_skills(&cat(&[&p.codex_dir, b"/skills"])) {
+    for (d, n) in glob_skills(&crate::sh::join(&p.codex_dir, b"skills")) {
         s.blk(b"other", b"skill", &n, b"account", b"", &d, &[tc, to]);
     }
-    for (d, n) in glob_skills(&cat(&[&p.home, b"/.agents/skills"])) {
+    for (d, n) in glob_skills(&crate::sh::join(&p.home, b".agents/skills")) {
         let c = s.kit_if(b"skill.agents", &n);
         s.blk(c, b"skill", &n, b"account", b"", &d, &[tc, to]);
     }
-    for (d, n) in glob_skills(&cat(&[&p.omp_dir, b"/skills"])) {
+    for (d, n) in glob_skills(&crate::sh::join(&p.omp_dir, b"skills")) {
         s.blk(b"other", b"skill", &n, b"account", b"", &d, &[to]);
     }
     if is_file(&p.claude_json) {
@@ -555,20 +571,21 @@ fn scan(p: &Paths, st: &State) -> Vec<[B; 8]> {
             s.blk(c, b"mcp", &n, b"account", b"", &p.claude_json, &[b"claude", to]);
         }
     }
-    for f in [&b"/etc/codex/managed_config.toml"[..], b"/etc/codex/config.toml"] {
+    for f in admin_codex().iter().flat_map(|m| [crate::sh::join(m, b"managed_config.toml"), crate::sh::join(m, b"config.toml")]) {
+        let f = &f[..];
         if is_file(f) {
             for n in toml_mcp_names(f) {
                 s.blk(b"company", b"mcp", &n, b"account", b"", f, &[tc]);
             }
         }
     }
-    let cfg = cat(&[&p.codex_dir, b"/config.toml"]);
+    let cfg = crate::sh::join(&p.codex_dir, b"config.toml");
     if is_file(&cfg) {
         for n in toml_mcp_names(&cfg) {
             s.blk(b"other", b"mcp", &n, b"account", b"", &cfg, &[tc]);
         }
     }
-    let om = cat(&[&p.omp_dir, b"/mcp.json"]);
+    let om = crate::sh::join(&p.omp_dir, b"mcp.json");
     if is_file(&om) {
         for n in keys(&om, b"mcpServers") {
             let c = s.kit_if(b"mcp.omp", &n);
@@ -576,7 +593,7 @@ fn scan(p: &Paths, st: &State) -> Vec<[B; 8]> {
         }
     }
     // plugins
-    let f = cat(&[&p.claude_dir, b"/plugins/installed_plugins.json"]);
+    let f = crate::sh::join(&p.claude_dir, b"plugins/installed_plugins.json");
     if is_file(&f) {
         let kc = plugin_kits(st, b"claude");
         for n in keys(&f, b"plugins") {
@@ -596,7 +613,7 @@ fn scan(p: &Paths, st: &State) -> Vec<[B; 8]> {
             s.blk(c, b"plugin", &n, b"account", b"", &cfg, &[b"codex"]);
         }
     }
-    let f = cat(&[&p.home, b"/.omp/plugins/installed_plugins.json"]);
+    let f = crate::sh::join(&p.home, b".omp/plugins/installed_plugins.json");
     if !to.is_empty() && is_file(&f) && crate::sh::in_path("omp").is_some() {
         let lv = doc(&f).map(|x| x.leaves()).unwrap_or_default();
         for n in keys(&f, b"plugins") {
@@ -626,7 +643,7 @@ fn scan(p: &Paths, st: &State) -> Vec<[B; 8]> {
             .unwrap_or_default();
         let tr = |k: &[u8]| tracked.iter().any(|x| x == k);
         for (sub, kk, ts) in [(&b".claude"[..], &b"skill"[..], [&b"claude"[..], to]), (b".agents", b"skill.agents", [tc, to]), (b".codex", b"", [tc, b""]), (b".omp", b"", [to, b""])] {
-            for (sd, n) in glob_skills(&cat(&[&d, b"/", sub, b"/skills"])) {
+            for (sd, n) in glob_skills(&crate::sh::join(&crate::sh::join(&d, sub), b"skills")) {
                 let k = cat(&[sub, b"/skills/", &n, b"/SKILL.md"]);
                 let c: &[u8] = if !kk.is_empty() && !st.get(&cat(&[b"dir:", &d, b":", kk]), &n).is_empty() {
                     b"kit"
@@ -638,7 +655,7 @@ fn scan(p: &Paths, st: &State) -> Vec<[B; 8]> {
                 s.blk(c, b"skill", &n, b"folder", &d, &sd, &ts);
             }
         }
-        let f = cat(&[&d, b"/.mcp.json"]);
+        let f = crate::sh::join(&d, b".mcp.json");
         if is_file(&f) {
             for n in keys(&f, b"mcpServers") {
                 let c: &[u8] = if !st.get(&cat(&[b"dir:", &d, b":mcp"]), &n).is_empty() {
@@ -651,14 +668,14 @@ fn scan(p: &Paths, st: &State) -> Vec<[B; 8]> {
                 s.blk(c, b"mcp", &n, b"folder", &d, &f, &[b"claude", to]);
             }
         }
-        let f = cat(&[&d, b"/.codex/config.toml"]);
+        let f = crate::sh::join(&d, b".codex/config.toml");
         if is_file(&f) {
             for n in toml_mcp_names(&f) {
                 let c: &[u8] = if tr(b".codex/config.toml") { b"company" } else { b"other" };
                 s.blk(c, b"mcp", &n, b"folder", &d, &f, &[tc]);
             }
         }
-        let f = cat(&[&d, b"/.omp/mcp.json"]);
+        let f = crate::sh::join(&d, b".omp/mcp.json");
         if is_file(&f) {
             for n in keys(&f, b"mcpServers") {
                 let c: &[u8] = if tr(b".omp/mcp.json") { b"company" } else { b"other" };
@@ -666,8 +683,19 @@ fn scan(p: &Paths, st: &State) -> Vec<[B; 8]> {
             }
         }
         if is_file(&p.claude_json) {
-            for n in keys(&p.claude_json, &cat(&[b"projects\t", &d, b"\tmcpServers"])) {
-                s.blk(b"other", b"mcp", &n, b"folder", &d, &p.claude_json, &[b"claude"]);
+            // (Windows: the folder as Claude writes it too, with /; kit.ps1's)
+            let mut pks = vec![d.clone()];
+            if cfg!(windows) && d.contains(&b'\\') {
+                pks.push(d.iter().map(|&c| if c == b'\\' { b'/' } else { c }).collect());
+            }
+            let mut seen: Vec<B> = Vec::new();
+            for pk in pks {
+                for n in keys(&p.claude_json, &cat(&[b"projects\t", &pk, b"\tmcpServers"])) {
+                    if !seen.contains(&n) {
+                        seen.push(n.clone());
+                        s.blk(b"other", b"mcp", &n, b"folder", &d, &p.claude_json, &[b"claude"]);
+                    }
+                }
             }
         }
     }
@@ -740,9 +768,9 @@ fn say_line(p: &Paths, t: &[u8], k: &[u8], n: &[u8], path: &[u8]) -> B {
         b"codex" => b"Codex",
         _ => t,
     };
-    let hp = cat(&[&p.home, b"/"]);
+    let hp = crate::sh::join(&p.home, b"");
     let pp = match path.strip_prefix(&hp[..]) {
-        Some(r) => cat(&[b"~/", r]),
+        Some(r) => cat(&[b"~", &hp[hp.len() - 1..], r]), // (~/, Windows: ~\, kit.ps1's)
         None => path.to_vec(),
     };
     cat(&[b"  ", tn, b" ", k, b" ", n, "（".as_bytes(), &pp, "）".as_bytes()])
@@ -810,12 +838,7 @@ impl W<'_> {
     }
     fn omp_plugin(&self, a: &[&[u8]]) -> bool {
         // plugin_run omp plugin ...
-        let os = |b: &[u8]| unsafe { std::ffi::OsStr::from_encoded_bytes_unchecked(b) }.to_os_string();
-        let o = Command::new("sh").arg("-c").arg("exec \"$@\" 2>&1").arg("sh").args(a.iter().map(|x| os(x))).stdin(Stdio::null()).stderr(Stdio::null()).output();
-        let (ok, said) = match o {
-            Ok(o) => (o.status.success(), o.stdout),
-            Err(_) => (false, B::new()),
-        };
+        let (ok, said) = crate::os::run_both(a, None).unwrap_or((false, B::new()));
         if ok {
             return true;
         }
@@ -969,8 +992,10 @@ impl W<'_> {
         if g.ends_with(b".json") {
             drop_made(self.st, g);
         }
-        if g.ends_with(b"/.claude/settings.local.json") && !is_file(g) {
-            let _ = std::fs::remove_dir(bp(&g[..g.len() - b"/settings.local.json".len()]));
+        if g.ends_with(b"/.claude/settings.local.json") || (cfg!(windows) && g.ends_with(b"\\.claude\\settings.local.json")) {
+            if !is_file(g) {
+                let _ = std::fs::remove_dir(bp(&g[..g.len() - b"/settings.local.json".len()]));
+            }
         }
         Ok(true)
     }
@@ -1070,7 +1095,7 @@ fn sync_run() -> R<()> {
     let st = State::from_conf(&bp(&p.conf));
     let plan_s = env("KIT_PLAN");
     let plan: Vec<Vec<B>> = crate::sh::lines(&plan_s).map(|l| read_tab(l, 7)).filter(|r| !r[0].is_empty()).collect();
-    let bf = cat(&[&p.conf, b"/blocked.tsv"]);
+    let bf = crate::sh::join(&p.conf, b"blocked.tsv");
     let old = old_rows(&bf);
     // (a settings JSON json.awk cannot read: json_edit's words and stop, Edit's; a list kit cannot add to: said, that row
     // kept for next time, as bash's subshell; a yaml error: said, after)

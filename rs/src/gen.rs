@@ -840,36 +840,10 @@ fn dir_hash(d: &[u8]) -> Option<B> {
 /// .DS_Store or a folder with kit's .kit-copy in it), else File-Hash: the first 16 hex digits of a SHA-256
 #[cfg(windows)]
 fn ps_item_hash(kind: &[u8], dst: &[u8]) -> Option<B> {
-    use crate::sha::{dashed, hash16, sha256};
-    use std::os::windows::fs::MetadataExt;
     if kind != b"skill" {
-        return std::fs::read(bp(dst)).ok().map(|d| hash16(&d).into_bytes());
+        return std::fs::read(bp(dst)).ok().map(|d| crate::sha::hash16(&d).into_bytes());
     }
-    let d = bp(&dst[..dst.len() - b"/SKILL.md".len()]);
-    let mut lines: Vec<String> = Vec::new();
-    let mut stack = vec![d.clone()];
-    while let Some(x) = stack.pop() {
-        for e in std::fs::read_dir(&x).ok()?.flatten() {
-            let m = std::fs::symlink_metadata(e.path()).ok()?;
-            let n = e.file_name().to_string_lossy().into_owned();
-            if m.file_attributes() & 0x400 != 0 || n == "__pycache__" || n.ends_with(".pyc") || n.ends_with(".pyo") {
-                continue; // (a reparse point; Is-Cache)
-            }
-            if m.is_dir() {
-                if !e.path().join(".kit-copy").is_file() {
-                    stack.push(e.path());
-                }
-                continue;
-            }
-            if n == ".DS_Store" {
-                continue;
-            }
-            let rel = e.path().strip_prefix(&d).ok()?.to_string_lossy().replace('\\', "/");
-            lines.push(format!("{rel} {}", dashed(&sha256(&std::fs::read(e.path()).ok()?))));
-        }
-    }
-    lines.sort();
-    Some(hash16(lines.join("\n").as_bytes()).into_bytes())
+    crate::sync_skills::ps_dir_hash(&bp(&dst[..dst.len() - b"/SKILL.md".len()]))
 }
 /// kit new KIND NAME --from FROM : stage_from (what kit takes from a local folder or file), put_item, its hash in state.tsv
 fn new_from(ck: &mut Ck, kind: &[u8], name: &[u8], from0: &[u8], dir: &[u8], dst: &[u8]) -> i32 {

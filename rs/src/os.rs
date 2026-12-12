@@ -48,6 +48,18 @@ pub fn mktemp_d(pre: &str) -> Option<std::path::PathBuf> {
     })
 }
 
+/// stderr as a child's stdout (json_mode's fd 1)
+#[cfg(unix)]
+pub fn stderr_stdio() -> std::io::Result<std::process::Stdio> {
+    use std::os::fd::AsFd;
+    Ok(std::io::stderr().as_fd().try_clone_to_owned()?.into())
+}
+#[cfg(windows)]
+pub fn stderr_stdio() -> std::io::Result<std::process::Stdio> {
+    use std::os::windows::io::AsHandle;
+    Ok(std::io::stderr().as_handle().try_clone_to_owned()?.into())
+}
+
 /// chmod 600 FILE
 #[cfg(unix)]
 pub fn private(f: &std::path::Path) -> bool {
@@ -471,4 +483,97 @@ mod tests {
             std::fs::remove_dir(d).unwrap();
         }
     }
+}
+
+// ---------- the shell's tools kit sync uses: on Unix the tools themselves (their own words, as bash's), on Windows the same
+// done here (there is no cp, find, chmod or mv there; kit.ps1's Copy-Item, Drop-Caches, Move-Item) ----------
+fn ran(c: &mut std::process::Command) -> bool {
+    c.stdin(std::process::Stdio::null()).status().is_ok_and(|s| s.success())
+}
+/// cp -R FROM TO (TO not there: made as a copy of FROM; Windows: Copy-Item -Recurse, a link's target copied)
+pub fn cp_r(from: &std::path::Path, to: &std::path::Path) -> bool {
+    if cfg!(unix) {
+        return ran(std::process::Command::new("cp").arg("-R").arg(from).arg(to));
+    }
+    fn walk(a: &std::path::Path, b: &std::path::Path) -> std::io::Result<()> {
+        if std::fs::metadata(a)?.is_dir() {
+            std::fs::create_dir(b)?;
+            for e in std::fs::read_dir(a)? {
+                let e = e?;
+                walk(&e.path(), &b.join(e.file_name()))?;
+            }
+            Ok(())
+        } else {
+            std::fs::copy(a, b).map(|_| ())
+        }
+    }
+    walk(from, to).is_ok()
+}
+/// a Python cache: __pycache__, *.pyc, *.pyo (kit.ps1's Is-Cache, find's -name)
+pub fn is_cache(n: &[u8]) -> bool {
+    n == b"__pycache__" || n.ends_with(b".pyc") || n.ends_with(b".pyo")
+}
+/// find D ( -name __pycache__ -o -name '*.py[co]' ) -prune -exec rm -rf {} +; chmod -R go-w D (Windows: Drop-Caches, no modes)
+pub fn drop_caches(d: &std::path::Path) {
+    if cfg!(unix) {
+        let _ = ran(std::process::Command::new("find").arg(d).args(["(", "-name", "__pycache__", "-o", "-name", "*.py[co]", ")", "-prune", "-exec", "rm", "-rf", "{}", "+"]));
+        let _ = std::process::Command::new("chmod").args(["-R", "go-w"]).arg(d).stdin(std::process::Stdio::null()).stderr(std::process::Stdio::null()).status();
+        return;
+    }
+    let Ok(rd) = std::fs::read_dir(d) else { return };
+    for e in rd.flatten() {
+        let p = e.path();
+        let Ok(m) = std::fs::symlink_metadata(&p) else { continue };
+        if is_cache(e.file_name().as_encoded_bytes()) {
+            let _ = if m.is_dir() && !m.file_type().is_symlink() { std::fs::remove_dir_all(&p) } else { std::fs::remove_file(&p).or_else(|_| std::fs::remove_dir(&p)) };
+        } else if m.is_dir() && !m.file_type().is_symlink() {
+            drop_caches(&p);
+        }
+    }
+}
+/// rm -rf PATH (a link: the link)
+pub fn rm_rf(x: &std::path::Path) {
+    match std::fs::symlink_metadata(x) {
+        Ok(m) if m.is_dir() => {
+            let _ = std::fs::remove_dir_all(x);
+        }
+        Ok(_) => {
+            let _ = std::fs::remove_file(x);
+        }
+        Err(_) => {}
+    }
+}
+/// mv A B (Windows: a rename, Move-Item's)
+pub fn mv(a: &std::path::Path, b: &std::path::Path) -> bool {
+    if cfg!(unix) {
+        return ran(std::process::Command::new("mv").arg(a).arg(b));
+    }
+    std::fs::rename(a, b).is_ok()
+}
+/// mkdir -p D (its own words on Unix)
+pub fn mkdir_p(d: &std::path::Path) -> bool {
+    if cfg!(unix) {
+        return ran(std::process::Command::new("mkdir").arg("-p").arg(d));
+    }
+    std::fs::create_dir_all(d).is_ok()
+}
+/// "$@" 2>&1 (DIR: run there; no stdin): did it end 0, and both streams in one (Unix: sh's, as they come; Windows: the program
+/// PATH and PATHEXT find, a .cmd too, its stdout then its stderr)
+pub fn run_both(a: &[&[u8]], dir: Option<&std::path::Path>) -> std::io::Result<(bool, Vec<u8>)> {
+    let os = |b: &[u8]| unsafe { std::ffi::OsStr::from_encoded_bytes_unchecked(b) }.to_os_string();
+    let mut c = if cfg!(windows) {
+        let p = std::str::from_utf8(a.first().copied().unwrap_or(b"")).ok().and_then(crate::sh::in_path).ok_or(std::io::ErrorKind::NotFound)?;
+        let mut c = std::process::Command::new(p);
+        c.args(a[1..].iter().map(|x| os(x))).stderr(std::process::Stdio::piped());
+        c
+    } else {
+        let mut c = std::process::Command::new("sh");
+        c.arg("-c").arg("exec \"$@\" 2>&1").arg("sh").args(a.iter().map(|x| os(x))).stderr(std::process::Stdio::null());
+        c
+    };
+    if let Some(d) = dir {
+        c.current_dir(d);
+    }
+    let o = c.stdin(std::process::Stdio::null()).stdout(std::process::Stdio::piped()).output()?;
+    Ok((o.status.success(), [o.stdout, o.stderr].concat()))
 }

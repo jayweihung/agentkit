@@ -33,6 +33,11 @@ pub enum Stop {
 }
 /// exit 3 (unix/kit does it): CODE and the command on a line of KIT_RS_LOG, when set (the test runner counts them, #291)
 pub fn fallback(code: &str) -> i32 {
+    // (Windows' kit sync, init, add, rm, self-update: kit-rs.exe's own, nothing given back to kit.ps1 (main.rs): said, it stops)
+    if std::env::var_os("KIT_RS_NOBACK").is_some_and(|v| !v.is_empty()) {
+        use std::io::Write;
+        let _ = std::io::stderr().lock().write_all(format!("kit: kit-rs 不處理這種情況（{code}），停在這裡；kit check、kit status 看設定有沒有寫壞\r\n").as_bytes());
+    }
     if let Some(f) = std::env::var_os("KIT_RS_LOG").filter(|v| !v.is_empty()) {
         use std::io::Write;
         let a: Vec<String> = std::env::args().skip(1).take(2).collect();

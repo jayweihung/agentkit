@@ -41,7 +41,7 @@ pub(crate) fn yget(l: &[B], key: &[u8]) -> Vec<B> {
         })
         .collect()
 }
-/// mcp_home: ${HOME} in it made this machine's home
+/// mcp_home: ${HOME} in it made this machine's home (Windows: ${USERPROFILE} too, kit.ps1's Mcp-Home)
 pub(crate) fn home(x: &[u8], h: &[u8]) -> B {
     let mut o = B::new();
     let mut i = 0;
@@ -49,6 +49,9 @@ pub(crate) fn home(x: &[u8], h: &[u8]) -> B {
         if x[i..].starts_with(b"${HOME}") {
             o.extend_from_slice(h);
             i += 7;
+        } else if cfg!(windows) && x[i..].starts_with(b"${USERPROFILE}") {
+            o.extend_from_slice(h);
+            i += 14;
         } else {
             o.push(x[i]);
             i += 1;
@@ -161,9 +164,35 @@ pub(crate) fn mcp_json(f: &[u8], _name: &[u8], conf: &std::path::Path, out: &mut
         out.push((true, cat(&[b"kit: ", f, b" has no command\n"])));
         return Ok(None);
     }
-    let args: Vec<B> = ls.filter(|a| !a.is_empty()).map(json_str).collect();
+    let mut args: Vec<B> = ls.filter(|a| !a.is_empty()).map(json_str).collect();
+    let mut cmd = cmd.to_vec();
+    if shim(&cmd) {
+        // (Windows, kit.ps1's Mcp-Shim: a .cmd or .bat, npx and the like, runs through cmd /c)
+        args.splice(0..0, [json_str(b"/c"), json_str(&cmd)]);
+        cmd = b"cmd".to_vec();
+    }
     said(out);
-    Ok(Some(cat(&[b"{\"command\":", &json_str(cmd), b",\"args\":[", &args.join(&b','), b"]", &map_json(&l, b"env"), b"}"])))
+    Ok(Some(cat(&[b"{\"command\":", &json_str(&cmd), b",\"args\":[", &args.join(&b','), b"]", &map_json(&l, b"env"), b"}"])))
+}
+
+/// Windows (kit.ps1's Mcp-Shim): C, a program with no extension and not cmd, that runs through cmd /c: npx, npm, pnpm, pnpx,
+/// yarn, bunx, or one whose first match on PATH is a .cmd or .bat
+pub(crate) fn shim(c: &[u8]) -> bool {
+    if !cfg!(windows) {
+        return false;
+    }
+    let lc = c.to_ascii_lowercase();
+    let leaf = lc.rsplit(|&x| x == b'/' || x == b'\\').next().unwrap_or(&lc);
+    if lc.contains(&b'\n') || matches!(&lc[..], b"cmd" | b"cmd.exe") || leaf.contains(&b'.') && !leaf.ends_with(b".") {
+        return false;
+    }
+    if matches!(&lc[..], b"npx" | b"npm" | b"pnpm" | b"pnpx" | b"yarn" | b"bunx") {
+        return true;
+    }
+    std::str::from_utf8(c).ok().and_then(crate::sh::in_path).is_some_and(|p| {
+        let p = p.to_string_lossy().to_ascii_lowercase();
+        p.ends_with(".cmd") || p.ends_with(".bat")
+    })
 }
 
 /// what was worked out to be said, said in order (stderr's and stdout's) and gone from OUT
@@ -229,8 +258,9 @@ pub(crate) fn sync(f: &[u8], kind: &[u8], si: &[u8]) -> R<()> {
             out.push((true, cat(&[b"kit: mcp ", n, b" not found in any source\n"])));
             continue;
         };
-        let base = p.rsplit(|&c| c == b'/').next().unwrap_or(b"");
-        let mut s = cat(&[k.conf.as_os_str().as_encoded_bytes(), b"/store/mcp/", base]);
+        let base = p.rsplit(|&c| c == b'/' || (cfg!(windows) && c == b'\\')).next().unwrap_or(b"");
+        let cb = k.conf.as_os_str().as_encoded_bytes();
+        let mut s = crate::sh::join(&crate::sh::join(cb, b"store/mcp"), base);
         let takes = if !only.is_empty() { only == cat(&[b"mcp:", n]) } else { !all.is_empty() && st.get(b"held", &cat(&[b"mcp:", n])).is_empty() };
         if !is_file(&s) || takes {
             let sp = bp(&s);
@@ -241,20 +271,21 @@ pub(crate) fn sync(f: &[u8], kind: &[u8], si: &[u8]) -> R<()> {
                 // (mkdir's and cp's own words, as bash's: said now, in order)
                 say_out(&mut out);
                 let ok = |c: &mut std::process::Command| c.stdin(std::process::Stdio::null()).status().is_ok_and(|x| x.success());
-                if let Some(d) = sp.parent() {
+                if let Some(d) = sp.parent().filter(|_| cfg!(unix)) {
                     if ok(std::process::Command::new("mkdir").arg("-p").arg(d)) && ok(std::process::Command::new("cp").arg(bp(&p)).arg(&tmp)) {
                         let _ = std::fs::rename(&tmp, &sp);
                     }
                 }
                 let _ = std::fs::remove_file(&tmp);
-                out.push((true, cat(&["kit: 沒辦法複製 mcp ".as_bytes(), n, " 到 ".as_bytes(), k.conf.as_os_str().as_encoded_bytes(), b"/store\n"])));
+                let to = if cfg!(windows) { crate::sh::join(cb, b"store/mcp") } else { cat(&[cb, b"/store"]) }; // (kit.ps1: the kind's folder)
+                out.push((true, cat(&["kit: 沒辦法複製 mcp ".as_bytes(), n, " 到 ".as_bytes(), &to, b"\n"])));
                 if !is_file(&s) {
                     s = p.clone();
                 }
             }
         }
         let Some(j) = mcp_json(&s, n, &k.conf, &mut out)? else { continue };
-        let sum = crate::list::cksum(&j).0.to_string().into_bytes();
+        let sum = if cfg!(windows) { crate::sha::hash16(&j).into_bytes() } else { crate::list::cksum(&j).0.to_string().into_bytes() }; // (Windows: kit.ps1's Text-Hash)
         let old = st.get(kind, n);
         if old == sum {
             continue;

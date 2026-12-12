@@ -36,14 +36,24 @@ extern "C" {
 fn writable(d: &[u8]) -> bool {
     std::ffi::CString::new(d.to_vec()).is_ok_and(|c| unsafe { access(c.as_ptr(), 2) } == 0)
 }
-/// a folder this user can write in (Windows: no access(); a folder not marked read-only)
+/// a folder this user can write in (Windows: no access(), and a folder's read-only attribute does not stop a write in it
+/// (its ACL does): a file made there and taken away again)
 #[cfg(not(unix))]
 fn writable(d: &[u8]) -> bool {
-    std::fs::metadata(Path::new(&*String::from_utf8_lossy(d))).is_ok_and(|m| m.is_dir() && !m.permissions().readonly())
+    let f = bp(d).join(format!(".kit-w{}-{}", std::process::id(), std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |t| t.subsec_nanos())));
+    let ok = std::fs::OpenOptions::new().write(true).create_new(true).open(&f).is_ok();
+    if ok {
+        let _ = std::fs::remove_file(&f);
+    }
+    ok
 }
 
-/// dir_hash DIR : cksum of "./FILE CRC LEN" lines (find -type f, not .DS_Store nor Python's caches, sorted bytewise)
+/// dir_hash DIR : cksum of "./FILE CRC LEN" lines (find -type f, not .DS_Store nor Python's caches, sorted bytewise);
+/// Windows: kit.ps1's Dir-Hash (its state.tsv has those)
 pub fn dir_hash(d: &Path) -> B {
+    if cfg!(windows) {
+        return ps_dir_hash(d).unwrap_or_else(|| crate::sha::hash16(b"").into_bytes());
+    }
     fn walk(d: &Path, rel: &[u8], out: &mut Vec<B>) {
         let Ok(rd) = std::fs::read_dir(d) else { return };
         for e in rd.flatten() {
@@ -76,6 +86,45 @@ pub fn dir_hash(d: &Path) -> B {
     crate::list::cksum(&all).0.to_string().into_bytes()
 }
 
+/// kit.ps1's Dir-Hash: Text-Hash of "path SHA-256" lines (the path with /, the SHA-256 as BitConverter writes it), sorted, each
+/// file but in a link (a reparse point), a Python cache, .DS_Store or a folder with kit's .kit-copy in it; none: one unreadable
+pub fn ps_dir_hash(d: &Path) -> Option<B> {
+    use crate::sha::{dashed, hash16, sha256};
+    let mut lines: Vec<String> = Vec::new();
+    let mut stack = vec![d.to_path_buf()];
+    while let Some(x) = stack.pop() {
+        for e in std::fs::read_dir(&x).ok()?.flatten() {
+            let m = std::fs::symlink_metadata(e.path()).ok()?;
+            let n = e.file_name().to_string_lossy().into_owned();
+            if m.file_type().is_symlink() || reparse(&m) || crate::os::is_cache(n.as_bytes()) {
+                continue;
+            }
+            if m.is_dir() {
+                if !e.path().join(".kit-copy").is_file() {
+                    stack.push(e.path());
+                }
+                continue;
+            }
+            if n == ".DS_Store" {
+                continue;
+            }
+            let rel = e.path().strip_prefix(d).ok()?.to_string_lossy().replace('\\', "/");
+            lines.push(format!("{rel} {}", dashed(&sha256(&std::fs::read(e.path()).ok()?))));
+        }
+    }
+    lines.sort();
+    Some(hash16(lines.join("\n").as_bytes()).into_bytes())
+}
+#[cfg(windows)]
+fn reparse(m: &std::fs::Metadata) -> bool {
+    use std::os::windows::fs::MetadataExt;
+    m.file_attributes() & 0x400 != 0
+}
+#[cfg(unix)]
+fn reparse(_: &std::fs::Metadata) -> bool {
+    false
+}
+
 /// skills_plan's rows: (ACTION, NAME, SUM, SOURCE)
 pub(crate) fn plan(ck: &mut Ck, st: &State, dir: &[u8], kind: &[u8], names: &[B], lines: &[B]) -> R<Vec<(&'static str, B, B, B)>> {
     let (only, all, force) = (env("ONLY"), env("ALL"), !env("FORCE").is_empty());
@@ -87,7 +136,7 @@ pub(crate) fn plan(ck: &mut Ck, st: &State, dir: &[u8], kind: &[u8], names: &[B]
             rows.push(("missing", n.clone(), B::new(), B::new()));
             continue;
         };
-        let dst = bp(&cat(&[dir, b"/", n]));
+        let dst = bp(&crate::sh::join(dir, n));
         let old = st.get(kind, n);
         let takes = if !only.is_empty() { only == cat(&[b"skill:", n]) } else { !all.is_empty() && st.get(b"held", &cat(&[b"skill:", n])).is_empty() };
         if !old.is_empty() && is_dir(&dst) && !takes {
@@ -121,7 +170,7 @@ pub(crate) fn plan(ck: &mut Ck, st: &State, dir: &[u8], kind: &[u8], names: &[B]
         if lines.contains(&n) {
             continue;
         }
-        let dst = bp(&cat(&[dir, b"/", &n]));
+        let dst = bp(&crate::sh::join(dir, &n));
         let old = st.get(kind, &n);
         let cur = is_dir(&dst).then(|| dir_hash(&dst)).filter(|c| *c != old);
         rows.push(match cur {
@@ -164,7 +213,7 @@ fn backup(conf: &Path, dst: &Path, n: &[u8]) -> Option<PathBuf> {
             let _ = std::fs::remove_file(&l);
         }
     }
-    (std::fs::create_dir_all(&d).is_ok() && ok(Command::new("mv").arg(dst).arg(&b))).then_some(b)
+    (std::fs::create_dir_all(&d).is_ok() && crate::os::mv(dst, &b)).then_some(b)
 }
 /// link_deps NAME DST : the packages kit installed for the skill, linked into its copy
 pub(crate) fn link_deps(conf: &Path, n: &[u8], dst: &Path) {
@@ -223,7 +272,7 @@ pub(crate) fn sync(dir: &[u8], kind: &[u8], mut si: B) -> R<()> {
     let names = crate::check::bash_words(&si);
     let rows = plan(&mut ck, &st, dir, kind, &names, &lines)?;
     if !si.is_empty() && std::fs::create_dir_all(bp(dir)).is_err() {
-        let _ = Command::new("mkdir").arg("-p").arg(bp(dir)).stdin(Stdio::null()).status(); // (its own words, as bash's)
+        crate::os::mkdir_p(&bp(dir)); // (its own words, as bash's)
     }
     // a folder kit cannot write in: cp straight to the skill's folder, as bash (its words name that folder)
     let direct = !is_dir(&bp(dir)) || !writable(dir);
@@ -238,7 +287,7 @@ pub(crate) fn sync(dir: &[u8], kind: &[u8], mut si: B) -> R<()> {
     };
     let d = dir.as_slice();
     for (act, n, mut sum, p) in rows {
-        let dst = bp(&cat(&[d, b"/", &n]));
+        let dst = bp(&crate::sh::join(d, &n));
         let db = pb(&dst);
         if act != "foreign" && act != "missing" {
             st.del(b"skipped", &db);
@@ -280,11 +329,8 @@ pub(crate) fn sync(dir: &[u8], kind: &[u8], mut si: B) -> R<()> {
                     };
                     say(&cat(&["  ".as_bytes(), &db, " 不是 kit 放的：備份在 ".as_bytes(), &pb(&b), "，換成 kit 的".as_bytes()]));
                 }
-                let drop_caches = |x: &Path| {
-                    let _ = Command::new("find").arg(x).args(["(", "-name", "__pycache__", "-o", "-name", "*.py[co]", ")", "-prune", "-exec", "rm", "-rf", "{}", "+"]).stdin(Stdio::null()).status();
-                    let _ = Command::new("chmod").args(["-R", "go-w"]).arg(x).stdin(Stdio::null()).stderr(Stdio::null()).status();
-                };
-                let rm = |x: &Path| ok(Command::new("rm").arg("-rf").arg(x));
+                let drop_caches = crate::os::drop_caches;
+                let rm = |x: &Path| if cfg!(windows) { rm_rf(x); true } else { ok(Command::new("rm").arg("-rf").arg(x)) };
                 if direct {
                     // (a folder kit cannot write in: rm, cp and their words as bash's, straight to the skill's folder)
                     rm(&dst);
@@ -293,7 +339,7 @@ pub(crate) fn sync(dir: &[u8], kind: &[u8], mut si: B) -> R<()> {
                         warn(&cat(&["沒辦法刪掉舊的 skill ".as_bytes(), &n, "（".as_bytes(), d, "），沒有更新".as_bytes()]));
                         continue;
                     }
-                    if !ok(Command::new("cp").arg("-R").arg(bp(&p)).arg(&dst)) {
+                    if !crate::os::cp_r(&bp(&p), &dst) {
                         warn(&cat(&["沒辦法複製 skill ".as_bytes(), &n, " 到 ".as_bytes(), d]));
                         rm(&dst);
                         continue;
@@ -305,7 +351,7 @@ pub(crate) fn sync(dir: &[u8], kind: &[u8], mut si: B) -> R<()> {
                     crate::sync_files::clear_copies(&bp(d)); // (a crash's: an older run's pid)
                     let tmp = bp(&cat(&[d, b"/.", &n, format!(".kit-rs{}", std::process::id()).as_bytes()]));
                     rm_rf(&tmp);
-                    let copied = ok(Command::new("cp").arg("-R").arg(bp(&p)).arg(&tmp)) && {
+                    let copied = crate::os::cp_r(&bp(&p), &tmp) && {
                         drop_caches(&tmp);
                         rm_rf(&dst);
                         std::fs::rename(&tmp, &dst).is_ok()
@@ -339,7 +385,11 @@ pub(crate) fn sync(dir: &[u8], kind: &[u8], mut si: B) -> R<()> {
                     continue;
                 }
                 if direct {
-                    let _ = Command::new("rm").arg("-rf").arg(&dst).stdin(Stdio::null()).status(); // (its own words, as bash's)
+                    if cfg!(windows) {
+                        rm_rf(&dst);
+                    } else {
+                        let _ = Command::new("rm").arg("-rf").arg(&dst).stdin(Stdio::null()).status(); // (its own words, as bash's)
+                    }
                 } else {
                     rm_rf(&dst);
                 }

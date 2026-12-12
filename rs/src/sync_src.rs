@@ -131,6 +131,14 @@ impl Src {
     /// die: said, with --json on fd 3 too; Err(()) in approved_sha's subshell, else kit ends (5: unix/kit exits 1)
     fn die(&self, code: &str, m: &[u8]) -> Result<(), ()> {
         self.warn(m);
+        // (Windows: no fd 3; the file kit-rs sync named (KIT_RS_JSONERR), printed on its stdout)
+        #[cfg(windows)]
+        if self.json {
+            if let Some(f) = std::env::var_os("KIT_RS_JSONERR").filter(|v| !v.is_empty()) {
+                let _ = std::fs::write(f, cat(&[b"{\"error\": {\"code\": ", &json_s(code.as_bytes()), b", \"message\": ", &json_s(m), b"}}\n"]));
+            }
+        }
+        #[cfg(unix)]
         if self.json {
             use std::os::fd::FromRawFd;
             let mut f = unsafe { std::fs::File::from_raw_fd(3) };
@@ -140,7 +148,8 @@ impl Src {
         if self.sub {
             return Err(());
         }
-        std::process::exit(5)
+        // (Windows' kit self-update, in this process: kit ends 1, as unix/kit makes of a 5)
+        std::process::exit(if cfg!(windows) && std::env::var_os("KIT_RS_DIE1").is_some() { 1 } else { 5 })
     }
     fn ck(&self) -> Ck {
         let mut c = Ck::from_env();
@@ -160,7 +169,7 @@ impl Src {
         self.m(b"sources").into_iter().filter(|s| !s.is_empty()).map(|s| self.src_dir(&s)).collect()
     }
     fn src_dir(&self, s: &[u8]) -> B {
-        let d = if is_url(s) { cat(&[&self.src, b"/", crate::check::src_name(s)]) } else { s.to_vec() };
+        let d = if is_url(s) { crate::sh::join(&self.src, crate::check::src_name(s)) } else { s.to_vec() };
         real_dir(&d).unwrap_or(d)
     }
     fn m(&self, k: &[u8]) -> Vec<B> {
@@ -264,17 +273,7 @@ impl Src {
     /// approvals_sig_ok FILE: FILE.sig a good signature of FILE (CR taken out of both) by the signers file; the bytes that were
     /// checked (the caller reads those, not FILE again: it could be swapped in between)
     fn sig_ok(&self, f: &[u8]) -> Option<B> {
-        let td = { let t = env("TMPDIR"); if t.is_empty() { b"/tmp".to_vec() } else { t } };
-        let mut t = None;
-        for n in 0..100u32 {
-            let d = bp(&cat(&[&td, format!("/kit-appr.{:06x}", (std::process::id().wrapping_mul(2654435761) ^ n.wrapping_mul(40503)) & 0xffffff).as_bytes()]));
-            use std::os::unix::fs::DirBuilderExt;
-            if std::fs::DirBuilder::new().mode(0o700).create(&d).is_ok() {
-                t = Some(d);
-                break;
-            }
-        }
-        let Some(t) = t else { return None };
+        let t = crate::os::mktemp_d("kit-appr")?;
         let nocr = |p: &[u8]| std::fs::read(bp(p)).map(|d| d.into_iter().filter(|&c| c != b'\r').collect::<B>());
         let (tf, ts) = (t.join("f"), t.join("f.sig"));
         let mut ok = None;
@@ -296,7 +295,7 @@ impl Src {
         let d;
         if is_url(&self.approvals) {
             self.check_host(&self.approvals).ok()?;
-            d = cat(&[&self.src, b"/.approvals"]);
+            d = crate::sh::join(&self.src, b".approvals");
             if is_dir(&cat(&[&d, b"/.git"])) {
                 if !self.git_safe(&[b"-C", &d, b"pull", b"--ff-only", b"-q", b"--no-recurse-submodules"], Err::Show).0 {
                     self.stale.set(true);
@@ -448,7 +447,7 @@ impl Src {
                 let x = if is_url(&i) {
                     i
                 } else {
-                    let i = if i.first() == Some(&b'/') { i } else { cat(&[&d, b"/", &i]) };
+                    let i = if crate::sh::rooted(&i) { i } else { crate::sh::join(&d, &i) };
                     real_dir(&i).unwrap_or(i)
                 };
                 // (a value with a new line: its lines, as bash prints it)

@@ -19,7 +19,7 @@ const DIR_WRITES: [&str; 19] = ["CLAUDE.md", "AGENTS.md", ".mcp.json", ".mcp.jso
 /// kit says, None: none (#291 action 104; the account's files, often links to dotfiles, are followed as before)
 pub(crate) fn links_out(d: &[u8]) -> Option<B> {
     let r = std::fs::canonicalize(bp(d)).ok()?;
-    DIR_WRITES.iter().map(|f| cat(&[d, b"/", f.as_bytes()])).find(|p| {
+    DIR_WRITES.iter().map(|f| crate::sh::join(d, f.as_bytes())).find(|p| {
         std::fs::symlink_metadata(bp(p)).is_ok_and(|m| m.file_type().is_symlink()) && !std::fs::canonicalize(bp(p)).is_ok_and(|t| t != r && t.starts_with(&r))
     }).map(|p| cat(&[&p, " 是連到資料夾外面（或連不到）的連結，kit 不寫資料夾外面的檔：換成一般檔案或拿掉連結再試".as_bytes()]))
 }
@@ -29,7 +29,7 @@ pub(crate) fn odd_file(f: &[u8]) -> bool {
 }
 /// DIR/.agentkit's lines (a CR at the end taken off) that start with one of PRE and have no blank after it (a link: none)
 fn marked(d: &[u8], pre: &[&[u8]]) -> Vec<B> {
-    let f = cat(&[d, b"/.agentkit"]);
+    let f = crate::sh::join(d, b".agentkit");
     let data = if odd_file(&f) { B::new() } else { std::fs::read(bp(&f)).unwrap_or_default() };
     let mut o: Vec<B> = Vec::new();
     for l in crate::sync_files::records(&data) {
@@ -52,7 +52,9 @@ pub(crate) fn dir_mark(d: &[u8], k: &[u8]) -> B {
 }
 /// placed_copy DIR : kit's copy of the agent placed there
 pub(crate) fn placed_copy(conf: &[u8], d: &[u8]) -> B {
-    cat(&[conf, b"/placed/", crate::list::cksum(d).0.to_string().as_bytes(), b".md"])
+    // (Windows: kit.ps1's Placed-Copy, its Text-Hash)
+    let h = if cfg!(windows) { crate::sha::hash16(d) } else { crate::list::cksum(d).0.to_string() };
+    crate::sh::join(&crate::sh::join(conf, b"placed"), format!("{h}.md").as_bytes())
 }
 /// placed_file DIR : the placed agent's file (its source's, else kit's copy), None: none
 pub(crate) fn placed_file(ck: &mut Ck, conf: &[u8], d: &[u8]) -> R<Option<B>> {
@@ -142,7 +144,7 @@ fn edit(f: &[u8], ops: &[u8], sep: &[u8]) -> R<()> {
 pub(crate) fn claude_local(d: &[u8]) -> B {
     let top = std::process::Command::new("git").arg("-C").arg(bp(d)).args(["rev-parse", "--show-toplevel"]).stderr(std::process::Stdio::null()).output().ok()
         .filter(|o| o.status.success()).map(|o| crate::sync_files::chomp(o.stdout)).unwrap_or_else(|| d.to_vec());
-    cat(&[&top, b"/.claude/settings.local.json"])
+    crate::sh::join(&top, b".claude/settings.local.json")
 }
 /// prune_empty FILE PATH... : each PATH whose value is [] or {} deleted
 pub(crate) fn prune_empty(f: &[u8], ps: &[&[u8]]) {
@@ -183,7 +185,7 @@ fn split_w(v: &[B]) -> Vec<B> {
 
 /// dir_claude_allow DIR NAMES : .claude/settings.local.json enabledMcpjsonServers (one turned off in Claude's /mcp: back on, said)
 fn claude_allow(st: &State, d: &[u8], names: &[B]) -> R<()> {
-    let f = cat(&[d, b"/.claude/settings.local.json"]);
+    let f = crate::sh::join(d, b".claude/settings.local.json");
     let (km, ka) = (dk(d, b"mcp"), dk(d, b"allow"));
     let off = json_strs(&f, b"disabledMcpjsonServers");
     let (mut ops, mut add, mut del, mut on) = (B::new(), Vec::new(), Vec::new(), Vec::new());
@@ -229,7 +231,7 @@ fn claude_allow(st: &State, d: &[u8], names: &[B]) -> R<()> {
 }
 /// dir_claude_off DIR NAMES : disabledMcpjsonServers for the .mcp.json copies Claude has from kit's plugin (one already there: yours)
 fn claude_off(st: &State, d: &[u8], names: &[B]) -> R<()> {
-    let f = cat(&[d, b"/.claude/settings.local.json"]);
+    let f = crate::sh::join(d, b".claude/settings.local.json");
     let (km, ko) = (dk(d, b"mcp"), dk(d, b"off"));
     let have = json_strs(&f, b"disabledMcpjsonServers");
     let (mut ops, mut add, mut del) = (B::new(), Vec::new(), Vec::new());
@@ -265,7 +267,7 @@ fn claude_off(st: &State, d: &[u8], names: &[B]) -> R<()> {
 }
 /// dir_claude_deny DIR RULES : .claude/settings.local.json permissions.deny (one the file already has is yours: never taken out)
 fn claude_deny(st: &State, d: &[u8], rules: &[B]) -> R<()> {
-    let f = cat(&[d, b"/.claude/settings.local.json"]);
+    let f = crate::sh::join(d, b".claude/settings.local.json");
     let kd = dk(d, b"deny");
     let have = json_strs(&f, b"permissions.deny");
     let (mut ops, mut add, mut del) = (B::new(), Vec::new(), Vec::new());
@@ -336,7 +338,7 @@ fn claude_trust(p: &Paths, st: &State, d: &[u8]) -> R<()> {
 
 /// plugin_copy NAME : kit's copy of the source's plugin, copied again when the source's changed; false: none
 fn plugin_copy(ck: &mut Ck, st: &State, conf: &[u8], n: &[u8]) -> R<bool> {
-    let r = cat(&[conf, b"/plugins"]);
+    let r = crate::sh::join(conf, b"plugins");
     let Some(f) = ck.find_item(b"plugin", n)? else {
         warn(&cat(&[b"plugin ", n, b" not found in any source"]));
         return Ok(false);
@@ -347,11 +349,9 @@ fn plugin_copy(ck: &mut Ck, st: &State, conf: &[u8], n: &[u8]) -> R<bool> {
     if h == st.get(b"plugin", n) && bp(&dst).is_dir() {
         return Ok(true);
     }
-    use std::process::{Command, Stdio};
     let _ = std::fs::remove_dir_all(bp(&dst));
-    let ok = std::fs::create_dir_all(bp(&r)).is_ok() && Command::new("cp").arg("-R").arg(bp(&p)).arg(bp(&dst)).stdin(Stdio::null()).status().is_ok_and(|s| s.success()) && {
-        let _ = Command::new("find").arg(bp(&dst)).args(["(", "-name", "__pycache__", "-o", "-name", "*.py[co]", ")", "-prune", "-exec", "rm", "-rf", "{}", "+"]).stdin(Stdio::null()).status();
-        let _ = Command::new("chmod").args(["-R", "go-w"]).arg(bp(&dst)).stdin(Stdio::null()).stderr(Stdio::null()).status();
+    let ok = std::fs::create_dir_all(bp(&r)).is_ok() && crate::os::cp_r(&bp(&p), &bp(&dst)) && {
+        crate::os::drop_caches(&bp(&dst));
         true
     };
     if !ok {
@@ -366,7 +366,7 @@ fn plugin_copy(ck: &mut Ck, st: &State, conf: &[u8], n: &[u8]) -> R<bool> {
 /// plugin_install TOOL NAME DIR (the tool's folder scope, run in DIR)
 fn plugin_install(p: &Paths, t: &[u8], n: &[u8], d: &[u8]) -> bool {
     use crate::sync_plugins::run_tool as rt;
-    let r = cat(&[&p.conf, b"/plugins"]);
+    let r = crate::sh::join(&p.conf, b"plugins");
     let at = cat(&[n, b"@kit"]);
     if t == b"claude" {
         let ok = rt(None, &[b"claude", b"plugin", b"marketplace", b"add", &r, b"--scope", b"user"]) && rt(None, &[b"claude", b"plugin", b"marketplace", b"update", b"kit"]) && rt(Some(d), &[b"claude", b"plugin", b"install", &at, b"--scope", b"local"]);
@@ -377,7 +377,7 @@ fn plugin_install(p: &Paths, t: &[u8], n: &[u8], d: &[u8]) -> bool {
         ok
     } else {
         let upd = std::process::Command::new("omp").args(["plugin", "marketplace", "update", "kit"]).stdin(std::process::Stdio::null()).stdout(std::process::Stdio::null()).stderr(std::process::Stdio::null()).status().is_ok_and(|s| s.success());
-        (upd || rt(None, &[b"omp", b"plugin", b"marketplace", b"add", &r])) && std::fs::create_dir_all(bp(&cat(&[d, b"/.omp"]))).is_ok() && rt(Some(d), &[b"omp", b"plugin", b"install", &at, b"--scope", b"project", b"--force"])
+        (upd || rt(None, &[b"omp", b"plugin", b"marketplace", b"add", &r])) && std::fs::create_dir_all(bp(&crate::sh::join(d, b".omp"))).is_ok() && rt(Some(d), &[b"omp", b"plugin", b"install", &at, b"--scope", b"project", b"--force"])
     }
 }
 /// dir_plugins DIR : the folder's plugins installed (again when kit's copy changed) or taken out, Claude and omp
@@ -388,7 +388,7 @@ fn dir_plugins(ck: &mut Ck, p: &Paths, st: &State, d: &[u8], want: &[B]) -> R<()
             plugin_copy(ck, st, &p.conf, n)?;
         }
     }
-    let r = cat(&[&p.conf, b"/plugins"]);
+    let r = crate::sh::join(&p.conf, b"plugins");
     if !names.is_empty() && !crate::sync_plugins::market(st, &r, &st.list(b"plugin")) {
         warn(&cat(&["沒辦法寫 kit 的外掛清單（".as_bytes(), &r, "）".as_bytes()]));
         return Ok(());
@@ -398,7 +398,7 @@ fn dir_plugins(ck: &mut Ck, p: &Paths, st: &State, d: &[u8], want: &[B]) -> R<()
         if (names.is_empty() && st.list(&k).is_empty()) || crate::sh::in_path(&String::from_utf8_lossy(t)).is_none() {
             continue;
         }
-        let f = if t == b"claude" { claude_local(d) } else { cat(&[d, b"/.omp/plugins/installed_plugins.json"]) };
+        let f = if t == b"claude" { claude_local(d) } else { crate::sh::join(d, b".omp/plugins/installed_plugins.json") };
         let fdir = f[..f.iter().rposition(|&c| c == b'/').unwrap_or(0)].to_vec();
         let top = if t == b"claude" { f[..f.len() - b"/.claude/settings.local.json".len()].to_vec() } else { d.to_vec() };
         for n in &names {
@@ -520,7 +520,7 @@ fn apply_dir(d: &[u8]) -> Result<(), (&'static str, bool)> {
     let placed = dir_mark(d, b"agent");
     // ---- dir_unplace
     if !placed.is_empty() {
-        let f = cat(&[d, b"/.agentkit"]);
+        let f = crate::sh::join(d, b".agentkit");
         if want.is_empty() {
             rm(&f);
         } else {
@@ -537,9 +537,9 @@ fn apply_dir(d: &[u8]) -> Result<(), (&'static str, bool)> {
     let of = |k: &[u8]| -> Vec<B> { want.iter().filter_map(|x| x.strip_prefix(k).map(|y| y.to_vec())).collect() };
     let (rules, skills, mcps) = (of(b"rule:"), of(b"skill:"), of(b"mcp:"));
     let go = |c: &'static str| (c, true);
-    set_rules(&mut ck, &st, &p.conf, &cat(&[d, b"/CLAUDE.md"]), &rules, true).map_err(go)?;
-    crate::sync_skills::sync(&cat(&[d, b"/.claude/skills"]), &dk(d, b"skill"), lines_in(&skills)).map_err(go)?;
-    let mj = cat(&[d, b"/.mcp.json"]);
+    set_rules(&mut ck, &st, &p.conf, &crate::sh::join(d, b"CLAUDE.md"), &rules, true).map_err(go)?;
+    crate::sync_skills::sync(&crate::sh::join(d, b".claude/skills"), &dk(d, b"skill"), lines_in(&skills)).map_err(go)?;
+    let mj = crate::sh::join(d, b".mcp.json");
     if !crate::check::is_file(&mj) && !mcps.is_empty() {
         st.set(b"made", &mj, Some(b"1"));
     }
@@ -581,16 +581,16 @@ fn apply_dir(d: &[u8]) -> Result<(), (&'static str, bool)> {
         rm(&cat(&[&mj, b".kit-backup"]));
     }
     if [&b"allow"[..], b"off", b"deny"].iter().all(|k| st.list(&dk(d, k)).is_empty()) {
-        rm(&cat(&[d, b"/.claude/settings.local.json.kit-backup"]));
+        rm(&crate::sh::join(d, b".claude/settings.local.json.kit-backup"));
     }
-    let am = cat(&[d, b"/AGENTS.md"]);
+    let am = crate::sh::join(d, b"AGENTS.md");
     if p.has_codex() || p.has_omp() || !st.list(&dk(d, b"skill.agents")).is_empty() {
         set_rules(&mut ck, &st, &p.conf, &am, &rules, false).map_err(go)?;
-        crate::sync_skills::sync(&cat(&[d, b"/.agents/skills"]), &dk(d, b"skill.agents"), lines_in(&skills)).map_err(go)?;
+        crate::sync_skills::sync(&crate::sh::join(d, b".agents/skills"), &dk(d, b"skill.agents"), lines_in(&skills)).map_err(go)?;
     } else if std::fs::read(bp(&am)).is_ok_and(|x| crate::sh::index_of(&x, crate::sync_files::BEGIN_MARK).is_some()) {
         set_rules(&mut ck, &st, &p.conf, &am, &rules, false).map_err(go)?; // kit wrote it before (kit place --tool codex did)
     }
-    let ct = cat(&[d, b"/.codex/config.toml"]);
+    let ct = crate::sh::join(d, b".codex/config.toml");
     if p.has_codex() || crate::check::is_file(&ct) {
         let user = crate::sync_files::toml_user(&ct);
         let mut o = crate::sync_codex::Out::new(State::from_conf(&bp(&p.conf)));
@@ -610,7 +610,7 @@ fn apply_dir(d: &[u8]) -> Result<(), (&'static str, bool)> {
             }
         }
     }
-    let _ = crate::sync_hooks::omp_hook_put(&cat(&[d, b"/.omp/hooks/pre/kit.js"]), b""); // the tool limits kit place put there go
+    let _ = crate::sync_hooks::omp_hook_put(&crate::sh::join(d, b".omp/hooks/pre/kit.js"), b""); // the tool limits kit place put there go
     for x in [".claude/skills", ".agents/skills", ".claude", ".agents", ".codex", ".omp/hooks/pre", ".omp/hooks", ".omp"] {
         let _ = std::fs::remove_dir(bp(&cat(&[d, b"/", x.as_bytes()])));
     }

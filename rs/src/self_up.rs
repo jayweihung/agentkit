@@ -79,7 +79,7 @@ struct Up {
 
 impl Up {
     fn version(&self) -> B {
-        read(&cat(&[&self.lib, b"/VERSION"])).unwrap_or_default()
+        read(&cat(&[&self.lib, b"/VERSION"])).map(|v| if cfg!(windows) { v.trim_ascii().to_vec() } else { v }).unwrap_or_default()
     }
     /// approved_sha NAME (the list read once)
     fn approved_sha(&self, n: &[u8]) -> Option<B> {
@@ -91,19 +91,26 @@ impl Up {
 
     /// rs_place COMMIT [check]: Ok when placed (or could be); check: nothing placed, taken away or said, Err(why) when not
     fn place(&self, c1: &[u8], check: bool) -> Result<(), B> {
-        let g = cat(&[&env("HOME"), b"/src/kit-rs.git"]);
+        let j = crate::sh::join;
+        let g = j(&env("HOME"), b"src/kit-rs.git");
         let gd = cat(&[b"--git-dir=", &g]);
-        let kr = cat(&[&self.lib, b"/kit-rs"]);
-        let t = cat(&[&self.lib, b"/kit-rs.new"]);
+        // (Windows: kit.ps1's Rs-Place: kit-rs.exe, the new one beside it as kit-rs.new.exe)
+        let kr = j(&self.lib, if cfg!(windows) { b"kit-rs.exe" } else { b"kit-rs" });
+        let t = j(&self.lib, if cfg!(windows) { b"kit-rs.new.exe" } else { b"kit-rs.new" });
+        if cfg!(windows) {
+            let _ = std::fs::remove_file(bp(&j(&self.lib, b"kit-rs.old.exe"))); // (the one an earlier self-update moved aside: gone once nothing runs it)
+        }
         if is_exec(&kr) && run(&kr, &[b"--commit"], false).1 == c1 {
             return Ok(()); // (placed by an earlier self-update)
         }
         // a clone of CI's (e.g. root's, of jay's): its kit-rs branch fetched first; with approvals only (the signed sha256 decides)
-        if self.approvals && run(b"git", &[&gd, b"remote", b"get-url", b"origin"], false).0 {
+        if !cfg!(windows) && self.approvals && run(b"git", &[&gd, b"remote", b"get-url", b"origin"], false).0 {
             run(b"git", &[&gd, b"fetch", b"-q", b"origin", b"+kit-rs:kit-rs"], false);
         }
-        let un =|a: &[u8]| run(b"uname", &[a], true).1;
+        let un = |a: &[u8]| if cfg!(windows) { B::new() } else { run(b"uname", &[a], true).1 };
+        let arch = |k: &str| env(k) == b"AMD64";
         let p: &[u8] = match (un(b"-s").as_slice(), un(b"-m").as_slice()) {
+            _ if cfg!(windows) => if arch("PROCESSOR_ARCHITECTURE") || arch("PROCESSOR_ARCHITEW6432") { b"windows-x86_64" } else { b"" },
             (b"Linux", b"x86_64") => b"linux-x86_64",
             (b"Darwin", b"arm64") => b"darwin-aarch64",
             _ => b"",
@@ -111,7 +118,9 @@ impl Up {
         let f = cat(&[b"kit-rs-", p]);
         let c: B = chomp(run(b"git", &[&gd, b"show", b"kit-rs:COMMIT"], false).1.into_iter().filter(|&x| x != b'\r').collect());
         let (rec, mut w, mut why): (&[u8], B, B) = (if self.approvals { "核准紀錄".as_bytes() } else { b"SHA256SUMS" }, B::new(), B::new());
-        if p.is_empty() {
+        if p.is_empty() && cfg!(windows) {
+            why = cat(&["這台（Windows ".as_bytes(), &env("PROCESSOR_ARCHITECTURE"), "）沒有 kit-rs".as_bytes()]);
+        } else if p.is_empty() {
             why = cat(&["這台（".as_bytes(), &un(b"-s"), b" ", &un(b"-m"), "）沒有 kit-rs".as_bytes()]);
         } else if c.is_empty() {
             why = "這台的 ~/src/kit-rs.git 沒有 kit-rs（CI 還沒放過）".as_bytes().to_vec();
@@ -151,8 +160,7 @@ impl Up {
             if s != w {
                 why = cat(&[&f, " 的 sha256 ".as_bytes(), cut12(&s), " 跟".as_bytes(), rec, "的 ".as_bytes(), cut12(&w), " 不一樣".as_bytes()]);
             } else {
-                use std::os::unix::fs::PermissionsExt;
-                let _ = std::fs::set_permissions(bp(&t), std::fs::Permissions::from_mode(0o755));
+                crate::os::chmod(&bp(&t), 0o755);
                 if run(&t, &[b"--commit"], false).1 != c1 {
                     why = cat(&[&f, " 在這台跑不起來，或說它不是這一版".as_bytes()]);
                 }
@@ -163,22 +171,52 @@ impl Up {
             return if why.is_empty() { Ok(()) } else { Err(why) };
         }
         let st = crate::items::State::from_conf(&crate::Kit::from_env().conf);
+        if why.is_empty() && cfg!(windows) {
+            // a running kit-rs.exe (this one: it does kit self-update) cannot be written over, but can be renamed: moved aside, the
+            // new one (checked above) moved in, the old one back if that fails (kit-rs.old.exe goes at the next self-update)
+            let old = bp(&j(&self.lib, b"kit-rs.old.exe"));
+            why = "kit-rs.exe 正在用，換不掉（下次 kit self-update 再放）".as_bytes().to_vec();
+            for i in 0..5 {
+                let _ = std::fs::remove_file(&old);
+                let aside = !bp(&kr).exists() || std::fs::rename(bp(&kr), &old).is_ok();
+                if aside && std::fs::rename(bp(&t), bp(&kr)).is_ok() {
+                    why.clear();
+                    break;
+                }
+                if aside && old.exists() && !bp(&kr).exists() {
+                    let _ = std::fs::rename(&old, bp(&kr));
+                }
+                if i < 4 {
+                    std::thread::sleep(std::time::Duration::from_secs(1));
+                }
+            }
+        }
         if why.is_empty() {
-            let _ = std::fs::rename(bp(&t), bp(&kr));
+            if !cfg!(windows) {
+                let _ = std::fs::rename(bp(&t), bp(&kr));
+            }
             st.set(b"rs", b"why", None);
             say(&cat(&["kit：kit-rs 放好了（".as_bytes(), &f, "，sha256 對過".as_bytes(), rec, "）".as_bytes()]));
             Ok(())
         } else {
             let _ = std::fs::remove_file(bp(&t));
-            let _ = std::fs::remove_file(bp(&kr));
+            if !cfg!(windows) {
+                let _ = std::fs::remove_file(bp(&kr));
+            } // (Windows: the old kit-rs.exe kept: kit.cmd runs it only while it says the commit installed, kit.ps1 else)
             st.set(b"rs", b"why", Some(&why));
-            say(&cat(&["kit：沒放 kit-rs（".as_bytes(), &why, "），照舊全用 bash".as_bytes()]));
+            say(&cat(&["kit：沒放 kit-rs（".as_bytes(), &why, if cfg!(windows) { "），照舊全用 PowerShell".as_bytes() } else { "），照舊全用 bash".as_bytes() }]));
             Err(why)
         }
     }
 }
 
+/// [ -x FILE ] (Windows: a file)
+#[cfg(windows)]
+fn is_exec(p: &[u8]) -> bool {
+    bp(p).is_file()
+}
 /// [ -x FILE ]
+#[cfg(unix)]
 fn is_exec(p: &[u8]) -> bool {
     use std::os::unix::ffi::OsStrExt;
     let c = std::ffi::CString::new(std::ffi::OsStr::from_bytes(p).as_bytes()).unwrap_or_default();
@@ -194,6 +232,12 @@ fn file_hash(p: &[u8]) -> B {
         Ok(f) if bp(p).is_file() => f,
         _ => die(&cat(&["沒有這個檔（或讀不了）：".as_bytes(), p])),
     };
+    if cfg!(windows) {
+        // (no sha256sum there: kit.ps1's SHA256, lower case)
+        drop(f);
+        let d = std::fs::read(bp(p)).unwrap_or_else(|_| die(&cat(&["沒有這個檔（或讀不了）：".as_bytes(), p])));
+        return crate::sha::sha256(&d).iter().map(|b| format!("{b:02x}")).collect::<String>().into_bytes();
+    }
     let (c, a): (&str, &[&str]) = if crate::sh::in_path("sha256sum").is_some() { ("sha256sum", &[]) } else { ("shasum", &["-a", "256"]) };
     let o = Command::new(c).args(a).stdin(f).stderr(Stdio::inherit()).output().map(|o| o.stdout).unwrap_or_default();
     let l = o.split(|&c| c == b'\n').next().unwrap_or(b"");
@@ -202,11 +246,17 @@ fn file_hash(p: &[u8]) -> B {
 
 /// kit-rs self-update (unix/kit's cmd_self_update)
 pub fn main() -> i32 {
-    let odd = || crate::task_w::fallback("selfup-odd");
-    let lib = env("KIT_RS_LIB");
+    // (Windows: nothing given back to kit.ps1: what bash would read its own way is refused, said)
+    let odd = || if cfg!(windows) { die("machine.yaml、state.tsv 或 kit 的 .repo、.rev 讀不懂：不更新 kit（kit check、kit status 看哪裡寫壞了）".as_bytes()) } else { crate::task_w::fallback("selfup-odd") };
+    // KIT_LIB: unix/kit's (KIT_RS_LIB); Windows: the folder of the kit.ps1 next to kit-rs.exe (kit.cmd's KIT_RS_PS1)
+    if cfg!(windows) {
+        std::env::set_var("KIT_RS_DIE1", "1");
+    }
+    let lib = if cfg!(windows) { bp(&env("KIT_RS_PS1")).parent().map(|d| crate::sh::pb(d)).unwrap_or_default() } else { env("KIT_RS_LIB") };
     if lib.is_empty() {
         return odd();
     }
+    let inst: &str = if cfg!(windows) { "windows\\install.ps1" } else { "unix/install.sh" };
     // what bash reads in its own way, before anything is said: machine.yaml with an error or an empty source line, a
     // serial kept that is not a number, NUL bytes in .repo or .rev, a .rev past ASCII (cut by bash's locale)
     let k = crate::Kit::from_env();
@@ -239,7 +289,7 @@ pub fn main() -> i32 {
             die(&cat(&["現在在 office.conf 的 hold=".as_bytes(), &h, " 裡（例如盤中）：不更新 kit，時段過了再跑（真的要現在更新：KIT_HOLD_OK=1）".as_bytes()]));
         }
     }
-    let Some(repo) = repo_file.map(chomp) else { die("不知道 kit 是從哪個 clone 裝的；請到 clone 裡 git pull 後重跑 unix/install.sh".as_bytes()) };
+    let Some(repo) = repo_file.map(|x| if cfg!(windows) { x.trim_ascii().to_vec() } else { chomp(x) }) else { die(format!("不知道 kit 是從哪個 clone 裝的；請到 clone 裡 git pull 後重跑 {inst}").as_bytes()) };
     if !bp(&cat(&[&repo, b"/.git"])).is_dir() {
         die(&cat(&["找不到 clone：".as_bytes(), &repo]));
     }
@@ -250,6 +300,7 @@ pub fn main() -> i32 {
         let _ = u.src.check_host(&url);
     }
     let before = match rev_file {
+        Some(b) if cfg!(windows) => b.trim_ascii().to_vec(),
         Some(b) => chomp(b),
         None => u.src.git(&[b"-C", &repo, b"rev-parse", b"HEAD"], E::Null).1,
     };
@@ -297,7 +348,7 @@ pub fn main() -> i32 {
     let head = if rev.is_empty() { b"HEAD".to_vec() } else { rev.clone() };
     let (ok, to) = run(b"git", &[b"-C", &repo, b"rev-parse", b"-q", b"--verify", &cat(&[&head, b"^{commit}"])], false);
     let to = if ok { to } else { B::new() };
-    if !to.is_empty() && to != before {
+    if !cfg!(windows) && !to.is_empty() && to != before {
         let k = run(b"git", &[b"-C", &repo, b"show", &cat(&[&to, b":unix/kit"])], false).1;
         if k.split(|&c| c == b'\n').any(|l| l.starts_with(b"KIT_NEEDS_RS=1")) {
             if let Err(why) = u.place(&to, true) {
@@ -306,14 +357,14 @@ pub fn main() -> i32 {
         }
     }
     let mut a: Vec<&[u8]> = vec![&repo, b"/unix/install.sh"];
-    let inst = a.concat();
-    a = vec![&inst, b"--quiet"];
+    let ins = if cfg!(windows) { crate::sh::join(&repo, b"windows/install.ps1") } else { a.concat() };
+    a = if cfg!(windows) { vec![b"-NoProfile", b"-ExecutionPolicy", b"Bypass", b"-File", &ins, b"-Quiet"] } else { vec![&ins, b"--quiet"] };
     if !rev.is_empty() {
-        a.extend_from_slice(&[b"--rev", &rev]);
+        a.extend_from_slice(&[if cfg!(windows) { &b"-Rev"[..] } else { b"--rev" }, &rev]);
     }
     // its pid kept while it runs: kit-rs killed meanwhile, unix/kit waits for it before bash does it all again (not two at once)
     let pf = bp(&cat(&[&lib, b"/.install.pid"]));
-    let ok = match Command::new("sh").args(a.iter().map(|x| bp(x))).spawn() {
+    let ok = match Command::new(if cfg!(windows) { "powershell" } else { "sh" }).args(a.iter().map(|x| bp(x))).spawn() {
         Ok(mut ch) => {
             let _ = std::fs::write(&pf, format!("{}\n", ch.id()));
             let r = ch.wait().is_ok_and(|s| s.success());
@@ -325,9 +376,10 @@ pub fn main() -> i32 {
     if !ok {
         die("重新安裝失敗".as_bytes());
     }
-    let now = read(&cat(&[&lib, b"/.rev"])).unwrap_or_default();
+    let now = std::fs::read(bp(&cat(&[&lib, b"/.rev"]))).ok().map(|x| if cfg!(windows) { x.trim_ascii().to_vec() } else { chomp(x) }).unwrap_or_default();
     if !rev.is_empty() && now != rev {
-        die(&cat(&[&repo, " 的 unix/install.sh 太舊，不認得 --rev（裝的不是 ".as_bytes(), &up, "）；請到 clone 裡 git pull 後重跑 unix/install.sh".as_bytes()]));
+        let r = if cfg!(windows) { "-Rev" } else { "--rev" };
+        die(&cat(&[&repo, format!(" 的 {inst} 太舊，不認得 {r}（裝的不是 ").as_bytes(), &up, format!("）；請到 clone 裡 git pull 後重跑 {inst}").as_bytes()]));
     }
     if !before.is_empty() && before == now {
         say(&cat(&["kit：已經是最新（".as_bytes(), &u.version(), "，".as_bytes(), cut12(&now), "）".as_bytes()]));

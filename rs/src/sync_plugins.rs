@@ -13,6 +13,7 @@ use std::io::Write;
 use std::process::{Command, Stdio};
 
 
+#[cfg(unix)] // (kit uninstall's)
 pub(crate) fn plain(n: &[u8]) -> bool {
     !n.is_empty() && n[0] != b'-' && !n.iter().any(|c| b" \t\n*?[".contains(c))
 }
@@ -44,14 +45,8 @@ pub(crate) fn run_tool(dir: Option<&[u8]>, a: &[&[u8]]) -> bool {
 /// plugin_run, and what it said (PLUGIN_SAID)
 fn run_said(dir: Option<&[u8]>, a: &[&[u8]]) -> (bool, B) {
     // PLUGIN_SAID=$("$@" 2>&1): both streams in one, as they come
-    let mut c = Command::new("sh");
-    c.arg("-c").arg("exec \"$@\" 2>&1").arg("sh").args(a.iter().map(|x| os(x))).stdin(Stdio::null());
-    if let Some(d) = dir {
-        c.current_dir(bp(d));
-    }
-    let o = c.stderr(Stdio::null()).stdout(Stdio::piped()).output();
-    let (ok, said) = match o {
-        Ok(o) => (o.status.success(), o.stdout),
+    let (ok, said) = match crate::os::run_both(a, dir.map(bp).as_deref()) {
+        Ok(x) => x,
         Err(_) => (false, cat(&[a[0], b": command not found\n"])),
     };
     let said = chomp(said);
@@ -71,20 +66,23 @@ fn run_said(dir: Option<&[u8]>, a: &[&[u8]]) -> (bool, B) {
     (false, said)
 }
 pub(crate) fn chmod_gw(p: &[u8]) {
+    if cfg!(windows) {
+        return; // (no modes there)
+    }
     let _ = Command::new("chmod").args(["-R", "go-w"]).arg(bp(p)).stdin(Stdio::null()).stderr(Stdio::null()).status();
 }
 
 /// plugin_market NAMES : kit's marketplace lists them
 pub(crate) fn market(st: &State, r: &[u8], names: &[B]) -> bool {
     let mut c: Vec<B> = Vec::new();
-    let mut ds: Vec<B> = vec![cat(&[r, b"/kit-mcp"])];
+    let mut ds: Vec<B> = vec![crate::sh::join(r, b"kit-mcp")];
     let mut more: Vec<B> = std::fs::read_dir(bp(r))
         .map(|rd| rd.flatten().map(|e| e.file_name().into_encoded_bytes()).filter(|n| n.starts_with(b"kit-mcp-")).map(|n| cat(&[r, b"/", &n])).collect())
         .unwrap_or_default();
     more.sort();
     ds.extend(more);
     for d in ds {
-        if crate::check::is_file(&cat(&[&d, b"/.claude-plugin/plugin.json"])) {
+        if crate::check::is_file(&crate::sh::join(&d, b".claude-plugin/plugin.json")) {
             let b = d.rsplit(|&c| c == b'/').next().unwrap_or(b"").to_vec();
             c.push(cat(&[b"{\"name\":\"", &b, b"\",\"source\":\"./", &b, b"\"}"]));
         }
@@ -96,11 +94,11 @@ pub(crate) fn market(st: &State, r: &[u8], names: &[B]) -> bool {
         c.push(cat(&[b"{\"name\":\"", n, b"\",\"source\":\"./", n, b"\"", &v, b"}"]));
         a.push(cat(&[b"{\"name\":\"", n, b"\",\"source\":{\"source\":\"local\",\"path\":\"./", n, b"\"},\"policy\":{\"installation\":\"AVAILABLE\",\"authentication\":\"ON_INSTALL\"},\"category\":\"Productivity\"}"]));
     }
-    if std::fs::create_dir_all(bp(&cat(&[r, b"/.claude-plugin"]))).is_err() || std::fs::create_dir_all(bp(&cat(&[r, b"/.agents/plugins"]))).is_err() {
+    if std::fs::create_dir_all(bp(&crate::sh::join(r, b".claude-plugin"))).is_err() || std::fs::create_dir_all(bp(&crate::sh::join(r, b".agents/plugins"))).is_err() {
         return false;
     }
-    crate::sync_files::put_whole(&bp(&cat(&[r, b"/.claude-plugin/marketplace.json"])), &cat(&[b"{\"name\":\"kit\",\"owner\":{\"name\":\"kit\"},\"plugins\":[", &c.join(&b','), b"]}\n"])).is_ok()
-        && crate::sync_files::put_whole(&bp(&cat(&[r, b"/.agents/plugins/marketplace.json"])), &cat(&[b"{\"name\":\"kit\",\"interface\":{\"displayName\":\"kit\"},\"plugins\":[", &a.join(&b','), b"]}\n"])).is_ok()
+    crate::sync_files::put_whole(&bp(&crate::sh::join(r, b".claude-plugin/marketplace.json")), &cat(&[b"{\"name\":\"kit\",\"owner\":{\"name\":\"kit\"},\"plugins\":[", &c.join(&b','), b"]}\n"])).is_ok()
+        && crate::sync_files::put_whole(&bp(&crate::sh::join(r, b".agents/plugins/marketplace.json")), &cat(&[b"{\"name\":\"kit\",\"interface\":{\"displayName\":\"kit\"},\"plugins\":[", &a.join(&b','), b"]}\n"])).is_ok()
 }
 
 /// kit-rs sync-plugins (the wanted plugin names on stdin)
@@ -120,7 +118,7 @@ fn run() -> R<()> {
     let si = chomp(si);
     // (printf '%s\n' "$names" | grep -qxF -- "$n", "$all" the same: the lines as given)
     let lines: Vec<B> = si.split(|&c| c == b'\n').map(|x| x.to_vec()).collect();
-    let r = cat(&[&p.conf, b"/plugins"]);
+    let r = crate::sh::join(&p.conf, b"plugins");
     // dir_plugin_names (in all=$(…): its errors said first)
     let mut dn: Vec<B> = Vec::new();
     for d in crate::sync_codex::dirs_registered(&p.conf) {
@@ -185,11 +183,10 @@ fn run() -> R<()> {
         let ok = std::fs::create_dir_all(bp(&r)).is_ok()
             && {
                 let _ = std::fs::remove_dir_all(bp(&tmp));
-                quiet(Command::new("cp").arg("-R").arg(bp(d)).arg(bp(&tmp)))
+                crate::os::cp_r(&bp(d), &bp(&tmp))
             }
             && {
-                let _ = Command::new("find").arg(bp(&tmp)).args(["(", "-name", "__pycache__", "-o", "-name", "*.py[co]", ")", "-prune", "-exec", "rm", "-rf", "{}", "+"]).stdin(Stdio::null()).status();
-                chmod_gw(&tmp);
+                crate::os::drop_caches(&bp(&tmp));
                 let _ = std::fs::remove_dir_all(bp(&dst));
                 std::fs::rename(bp(&tmp), bp(&dst)).is_ok()
             };
@@ -264,14 +261,14 @@ fn run() -> R<()> {
             }
         }
     }
-    let cache = cat(&[&p.claude_dir, b"/plugins/cache/kit"]);
+    let cache = crate::sh::join(&p.claude_dir, b"plugins/cache/kit");
     if is_dir(&cache) {
         chmod_gw(&cache);
     }
     // codex plugin puts its tables at the end of config.toml, inside kit's block: out of it now, quietly
     if p.has_codex() {
-        let cfg = cat(&[&p.codex_dir, b"/config.toml"]);
-        let lastf = cat(&[&p.conf, b"/codex-block.toml"]);
+        let cfg = crate::sh::join(&p.codex_dir, b"config.toml");
+        let lastf = crate::sh::join(&p.conf, b"codex-block.toml");
         let last = std::fs::read(bp(&lastf)).ok().filter(|_| crate::check::is_file(&lastf));
         let new = chomp(last.clone().unwrap_or_default());
         if let Some(n) = crate::sync_codex::keep(&cfg, last.as_deref(), &new) {
@@ -303,8 +300,14 @@ fn signed(ck: &mut Ck, st: &State, n: &[u8]) -> bool {
     let Ok(Some(p)) = ck.find_item(b"plugin", n) else { return false };
     said(&std::mem::take(&mut ck.err));
     // ${p%/plugins/*}
-    let Some(i) = (0..p.len()).rev().find(|&i| p[i..].starts_with(b"/plugins/")) else { return false };
-    let d = p[..i].to_vec();
+    let d = if cfg!(windows) {
+        // (kit.ps1's: four Split-Path -Parent from SRC\plugins\NAME\.claude-plugin\plugin.json)
+        let Some(x) = bp(&p).ancestors().nth(4).map(crate::sh::pb) else { return false };
+        x
+    } else {
+        let Some(i) = (0..p.len()).rev().find(|&i| p[i..].starts_with(b"/plugins/")) else { return false };
+        p[..i].to_vec()
+    };
     let name = crate::check::src_name(&d).to_vec();
     let m = ck.machine.as_os_str().as_encoded_bytes().to_vec();
     let mut q = Ck::from_env();
@@ -312,17 +315,11 @@ fn signed(ck: &mut Ck, st: &State, n: &[u8]) -> bool {
     if crate::sync_files::approvals_broken(&m, &appr) {
         return false; // (an approvals line written wrong: nothing counts as signed)
     }
-    #[cfg(unix)]
     let sha = if !appr.is_empty() {
         let sg = q.yget(&m, b"signers").join(&b'\n');
         crate::sync_src::approved_for(appr, sg, &name)
     } else {
         signed_here(st, &name)
-    };
-    #[cfg(not(unix))]
-    let sha: Option<B> = {
-        let _ = (st, appr); // (Windows: kit.ps1's)
-        None
     };
     let Some(sha) = sha else { return false };
     let pl = cat(&[b"plugins/", n]);
@@ -330,17 +327,16 @@ fn signed(ck: &mut Ck, st: &State, n: &[u8]) -> bool {
         && Command::new("git").arg("-C").arg(os(&d)).args([os(b"status"), os(b"--porcelain"), os(b"--"), os(&pl)]).stdin(Stdio::null()).stderr(Stdio::null()).output().is_ok_and(|o| o.status.success() && o.stdout.is_empty())
 }
 /// plugin_signed's half with no approvals=: kit approve's list and key here, the list signed by that key; the commit for NAME
-#[cfg(unix)]
 fn signed_here(st: &State, name: &[u8]) -> Option<B> {
-    let f = cat(&[&st.get(b"sign", b"approvals"), b"/approved.txt"]);
+    let f = crate::sh::join(&st.get(b"sign", b"approvals"), b"approved.txt");
     let k = st.get(b"sign", b"key");
     let kp = cat(&[&k, b".pub"]);
     if !(crate::check::is_file(&f) && crate::check::is_file(&cat(&[&f, b".sig"])) && !k.is_empty() && crate::check::is_file(&kp)) {
         return None;
     }
     let pubk = std::fs::read(bp(&kp)).ok()?;
-    let t = crate::collect::mktemp_d("kit-signer")?;
-    let s = cat(&[&t, b"/s"]);
+    let t = crate::sh::pb(&crate::os::mktemp_d("kit-signer")?);
+    let s = crate::sh::join(&t, b"s");
     let ok = std::fs::write(bp(&s), cat(&[b"me namespaces=\"agentkit\" ", &chomp(pubk), b"\n"])).is_ok()
         && std::fs::File::open(bp(&f)).is_ok_and(|fi| {
             Command::new("ssh-keygen").args([os(b"-Y"), os(b"verify"), os(b"-f"), os(&s), os(b"-I"), os(b"me"), os(b"-n"), os(b"agentkit"), os(b"-s"), os(&cat(&[&f, b".sig"]))]).stdin(fi).stdout(Stdio::null()).stderr(Stdio::null()).status().is_ok_and(|x| x.success())
@@ -351,7 +347,7 @@ fn signed_here(st: &State, name: &[u8]) -> Option<B> {
     }
     // awk -v n=NAME 'NF == 2 && $1 == n { print $2; exit }' (the file read again, as bash does)
     let d = std::fs::read(bp(&f)).ok()?;
-    let sha = d.split(|&c| c == b'\n').find_map(|l| {
+    let sha = d.split(|&c| c == b'\n').map(|l| if cfg!(windows) { l.strip_suffix(b"\r").unwrap_or(l) } else { l }).find_map(|l| {
         let x: Vec<&[u8]> = l.split(|c| b" \t".contains(c)).filter(|w| !w.is_empty()).collect();
         (x.len() == 2 && x[0] == name).then(|| x[1].to_vec())
     })?;

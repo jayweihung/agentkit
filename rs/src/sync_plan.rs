@@ -18,11 +18,12 @@ fn bp(b: &[u8]) -> std::path::PathBuf {
 }
 /// here_short DIR PATH: inside DIR relative to it, else with ~ for the home folder
 fn here_short(here: &[u8], p: &[u8], home: &[u8]) -> B {
-    if let Some(r) = p.strip_prefix(&cat(&[here, b"/"])[..]) {
+    let sep: &[u8] = if cfg!(windows) { b"\\" } else { b"/" }; // (Windows: kit.ps1's Here-Short, its \\)
+    if let Some(r) = p.strip_prefix(&cat(&[here, sep])[..]) {
         return r.to_vec();
     }
-    if let Some(r) = p.strip_prefix(&cat(&[home, b"/"])[..]) {
-        return cat(&[b"~/", r]);
+    if let Some(r) = p.strip_prefix(&cat(&[home, sep])[..]) {
+        return cat(&[b"~", sep, r]);
     }
     p.to_vec()
 }
@@ -71,25 +72,26 @@ pub fn main(a: &[B]) -> i32 {
         let Ok(items) = crate::sync_dirs::dir_items(&mut ck, &conf, &d) else { return odd() };
         said(&mut ck);
         let sk = skills_of(&items);
-        if plan_in(&mut ck, &cat(&[&d, b"/.claude/skills"]), &cat(&[b"dir:", &d, b":skill"]), &sk).is_err() {
+        if plan_in(&mut ck, &crate::sh::join(&d, b".claude/skills"), &cat(&[b"dir:", &d, b":skill"]), &sk).is_err() {
             return odd();
         }
         let kd = cat(&[b"dir:", &d, b":skill.agents"]);
-        if (p.has_codex() || p.has_omp() || !st.list(&kd).is_empty()) && plan_in(&mut ck, &cat(&[&d, b"/.agents/skills"]), &kd, &sk).is_err() {
+        if (p.has_codex() || p.has_omp() || !st.list(&kd).is_empty()) && plan_in(&mut ck, &crate::sh::join(&d, b".agents/skills"), &kd, &sk).is_err() {
             return odd();
         }
     }
     let Ok(w) = ck.wanted() else { return odd() };
     said(&mut ck);
     let sk = skills_of(&w);
-    if plan_in(&mut ck, &cat(&[&p.claude_dir, b"/skills"]), b"skill", &sk).is_err() {
+    if plan_in(&mut ck, &crate::sh::join(&p.claude_dir, b"skills"), b"skill", &sk).is_err() {
         return odd();
     }
-    if (p.has_codex() || p.has_omp()) && plan_in(&mut ck, &cat(&[&p.home, b"/.agents/skills"]), b"skill.agents", &sk).is_err() {
+    if (p.has_codex() || p.has_omp()) && plan_in(&mut ck, &crate::sh::join(&p.home, b".agents/skills"), b"skill.agents", &sk).is_err() {
         return odd();
     }
     let text: B = rows.iter().map(|(d, a, n, s)| cat(&[d, b"\t", a.as_bytes(), b"\t", n, b"\t", s])).collect::<Vec<B>>().join(&b'\n');
-    let h = crate::list::cksum(&cat(&[&text, b"\n"])).0.to_string();
+    // (Windows: kit.ps1's Plan-Hash, the first 4 bytes of the SHA-256 as a UInt32 (little end first); each kit checks its own)
+    let h = if cfg!(windows) { let s = crate::sha::sha256(&cat(&[&text, b"\n"])); u32::from_le_bytes([s[0], s[1], s[2], s[3]]).to_string() } else { crate::list::cksum(&cat(&[&text, b"\n"])).0.to_string() };
     let put = |b: &[u8]| {
         let mut so = std::io::stdout().lock();
         let _ = so.write_all(b).and_then(|_| so.flush());
@@ -126,7 +128,7 @@ pub fn main(a: &[B]) -> i32 {
                 let Ok(f) = ck.find_item(b"skill", n) else { return odd() };
                 said(&mut ck);
                 let f = f.unwrap_or_default();
-                let dn = match f.iter().rposition(|&c| c == b'/') { Some(0) => b"/".to_vec(), Some(i) => f[..i].to_vec(), None => b".".to_vec() };
+                let dn = match f.iter().rposition(|&c| c == b'/' || (cfg!(windows) && c == b'\\')) { Some(0) => b"/".to_vec(), Some(i) => f[..i].to_vec(), None => b".".to_vec() };
                 if crate::sync_skills::dir_hash(&bp(&dn)) == *s {
                     continue;
                 }

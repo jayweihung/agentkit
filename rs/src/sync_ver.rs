@@ -216,7 +216,7 @@ fn wtids(d: &[u8]) -> R<HashMap<B, B>> {
 /// ver_targets : what each tool has from kit, (verkind, tool:kind:name, mark, file)
 fn targets(ck: &mut Ck, p: &Paths, st: &[u8]) -> R<Vec<[B; 4]>> {
     let (cx, om) = (p.has_codex(), p.has_omp());
-    let pr = cat(&[&p.conf, b"/plugins"]);
+    let pr = crate::sh::join(&p.conf, b"plugins");
     let mut o: Vec<[B; 4]> = Vec::new();
     for l in records(st) {
         let f: Vec<&[u8]> = l.split(|&c| c == b'\t').collect();
@@ -238,9 +238,9 @@ fn targets(ck: &mut Ck, p: &Paths, st: &[u8]) -> R<Vec<[B; 4]>> {
         let v = if s.is_empty() { b"ver".to_vec() } else { cat(&[b"dir:", s, b":ver"]) };
         let mut out = |t: &[u8], kk: &[u8], m: &[u8], path: B| o.push([v.clone(), cat(&[t, b":", kk, b":", f2]), m.to_vec(), path]);
         match k {
-            b"skill" => out(b"claude", b"skill", f3, cat(&[&if s.is_empty() { cat(&[&p.claude_dir, b"/skills"]) } else { cat(&[s, b"/.claude/skills"]) }, b"/", f2])),
+            b"skill" => out(b"claude", b"skill", f3, cat(&[&if s.is_empty() { crate::sh::join(&p.claude_dir, b"skills") } else { crate::sh::join(s, b".claude/skills") }, b"/", f2])),
             b"skill.agents" => {
-                let path = cat(&[&if s.is_empty() { cat(&[&p.home, b"/.agents/skills"]) } else { cat(&[s, b"/.agents/skills"]) }, b"/", f2]);
+                let path = cat(&[&if s.is_empty() { crate::sh::join(&p.home, b".agents/skills") } else { crate::sh::join(s, b".agents/skills") }, b"/", f2]);
                 if cx {
                     out(b"codex", b"skill", f3, path.clone());
                 }
@@ -249,12 +249,12 @@ fn targets(ck: &mut Ck, p: &Paths, st: &[u8]) -> R<Vec<[B; 4]>> {
                 }
             }
             b"mcp" => {
-                out(b"claude", b"mcp", b"=", if s.is_empty() { p.claude_json.clone() } else { cat(&[s, b"/.mcp.json"]) });
+                out(b"claude", b"mcp", b"=", if s.is_empty() { p.claude_json.clone() } else { crate::sh::join(s, b".mcp.json") });
                 if !s.is_empty() && om {
-                    out(b"omp", b"mcp", b"=", cat(&[s, b"/.mcp.json"]));
+                    out(b"omp", b"mcp", b"=", crate::sh::join(s, b".mcp.json"));
                 }
             }
-            b"mcp.omp" if s.is_empty() => out(b"omp", b"mcp", b"=", cat(&[&p.omp_dir, b"/mcp.json"])),
+            b"mcp.omp" if s.is_empty() => out(b"omp", b"mcp", b"=", crate::sh::join(&p.omp_dir, b"mcp.json")),
             b"mcp.claude" if s.is_empty() => out(b"claude", b"mcp", b"=", cat(&[&pr, b"/", f3, b"/.mcp.json"])),
             b"plugin.claude" | b"plugin.codex" | b"plugin.omp" => out(&k[7..], b"plugin", f3, cat(&[&pr, b"/", f2])),
             _ => {}
@@ -263,17 +263,17 @@ fn targets(ck: &mut Ck, p: &Paths, st: &[u8]) -> R<Vec<[B; 4]>> {
     let w = ck.wanted()?;
     let of = |pre: &[u8]| -> Vec<B> { w.iter().filter_map(|x| x.strip_prefix(pre).map(|y| y.to_vec())).collect() };
     for n in words(&of(b"rule:"))? {
-        o.push([b"ver".to_vec(), cat(&[b"claude:rule:", &n]), b"=".to_vec(), cat(&[&p.claude_dir, b"/CLAUDE.md"])]);
+        o.push([b"ver".to_vec(), cat(&[b"claude:rule:", &n]), b"=".to_vec(), crate::sh::join(&p.claude_dir, b"CLAUDE.md")]);
         if cx {
-            o.push([b"ver".to_vec(), cat(&[b"codex:rule:", &n]), b"=".to_vec(), cat(&[&p.codex_dir, b"/AGENTS.md"])]);
+            o.push([b"ver".to_vec(), cat(&[b"codex:rule:", &n]), b"=".to_vec(), crate::sh::join(&p.codex_dir, b"AGENTS.md")]);
         }
         if om {
-            o.push([b"ver".to_vec(), cat(&[b"omp:rule:", &n]), b"=".to_vec(), cat(&[&p.omp_dir, b"/AGENTS.md"])]);
+            o.push([b"ver".to_vec(), cat(&[b"omp:rule:", &n]), b"=".to_vec(), crate::sh::join(&p.omp_dir, b"AGENTS.md")]);
         }
     }
     if cx {
         for n in words(&of(b"mcp:"))? {
-            o.push([b"ver".to_vec(), cat(&[b"codex:mcp:", &n]), b"=".to_vec(), cat(&[&p.codex_dir, b"/config.toml"])]);
+            o.push([b"ver".to_vec(), cat(&[b"codex:mcp:", &n]), b"=".to_vec(), crate::sh::join(&p.codex_dir, b"config.toml")]);
         }
     }
     let marked = |f: &[u8], m: &[u8]| std::fs::read(bp(f)).is_ok_and(|d| has(&d, m));
@@ -285,7 +285,7 @@ fn targets(ck: &mut Ck, p: &Paths, st: &[u8]) -> R<Vec<[B; 4]>> {
         for k in words(&dir_items(ck, &p.conf, &d)?)? {
             let n = &k[k.iter().position(|&c| c == b':').map_or(0, |i| i + 1)..];
             if k.starts_with(b"rule:") {
-                let (c, a) = (cat(&[&d, b"/CLAUDE.md"]), cat(&[&d, b"/AGENTS.md"]));
+                let (c, a) = (crate::sh::join(&d, b"CLAUDE.md"), crate::sh::join(&d, b"AGENTS.md"));
                 if marked(&c, BEGIN_MARK) {
                     o.push([v.clone(), cat(&[b"claude:rule:", n]), b"=".to_vec(), c]);
                 }
@@ -299,7 +299,7 @@ fn targets(ck: &mut Ck, p: &Paths, st: &[u8]) -> R<Vec<[B; 4]>> {
                     o.push([v.clone(), cat(&[b"omp:rule:", n]), b"=".to_vec(), a]);
                 }
             } else if k.starts_with(b"mcp:") {
-                let t = cat(&[&d, b"/.codex/config.toml"]);
+                let t = crate::sh::join(&d, b".codex/config.toml");
                 if marked(&t, TOML_BEGIN) {
                     o.push([v.clone(), cat(&[b"codex:mcp:", n]), b"=".to_vec(), t]);
                 }
@@ -316,7 +316,7 @@ fn ver_row(f0: &[u8]) -> bool {
 /// ver_record
 fn record() -> R<()> {
     let p = Paths::from_env();
-    let stf = bp(&cat(&[&p.conf, b"/state.tsv"]));
+    let stf = bp(&crate::sh::join(&p.conf, b"state.tsv"));
     let Ok(st) = std::fs::read(&stf) else { return Ok(()) };
     let mut ck = Ck::from_env();
     let mut old: HashMap<(B, B), B> = HashMap::new();
@@ -340,7 +340,7 @@ fn record() -> R<()> {
             w.entry(k).or_insert(v);
         }
     }
-    let store = cat(&[&p.conf, b"/store"]);
+    let store = crate::sh::join(&p.conf, b"store");
     for (sub, ext, kind) in [(&b"rules"[..], &b".md"[..], &b"rule"[..]), (b"mcp", b".yaml", b"mcp")] {
         let mut fs: Vec<B> = std::fs::read_dir(bp(&cat(&[&store, b"/", sub]))).into_iter().flatten().flatten()
             .map(|e| e.file_name().into_encoded_bytes()).filter(|n| n.ends_with(ext) && n.first() != Some(&b'.')).collect();

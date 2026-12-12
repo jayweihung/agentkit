@@ -368,8 +368,12 @@ impl Ck {
         let k = crate::Kit::from_env();
         let env = |n: &str| std::env::var_os(n).map(|v| v.into_encoded_bytes()).filter(|v| !v.is_empty());
         let home = env("HOME").unwrap_or_default();
-        let src = env("AGENTKIT_SOURCES").unwrap_or_else(|| cat(&[&home, b"/agentkit"]));
+        let src = env("AGENTKIT_SOURCES").unwrap_or_else(|| crate::sh::join(&home, b"agentkit"));
         // KIT_LIB as unix/kit works it out from $0 (KIT_RS_SH): mcp.awk there
+        // (Windows: kit.ps1's KitLib, the folder of the kit.ps1 that handed this over)
+        #[cfg(windows)]
+        let lib = env("KIT_RS_PS1").and_then(|s| bp(&s).parent().map(|d| d.to_path_buf()));
+        #[cfg(unix)]
         let lib = env("KIT_RS_SH").and_then(|s| {
             let p = bp(&s);
             let d = p.parent().map(|d| if d.as_os_str().is_empty() { PathBuf::from(".") } else { d.to_path_buf() })?;
@@ -442,7 +446,7 @@ impl Ck {
             if s.is_empty() {
                 return Err("check-odd");
             }
-            let d = if is_url(&s) { cat(&[&self.src, b"/", src_name(&s)]) } else { s };
+            let d = if is_url(&s) { crate::sh::join(&self.src, src_name(&s)) } else { s };
             v.push(real_dir(&d).unwrap_or(d));
         }
         Ok(v)

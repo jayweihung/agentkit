@@ -46,7 +46,7 @@ pub fn main(raw: &[B]) -> i32 {
         crate::agents::hold(&l);
     }
     let c = run(raw, hook, held);
-    if held && c != 3 && c != 4 {
+    if held && (cfg!(windows) || (c != 3 && c != 4)) {
         let _ = std::fs::remove_dir(&l); // (sync_hook's trap)
     }
     c
@@ -58,6 +58,7 @@ fn run(raw: &[B], hook: bool, held: bool) -> i32 {
     let no_tell = raw.iter().any(|x| x == b"--no-tell");
     let a: Vec<B> = raw.iter().filter(|x| *x != b"--json" && *x != b"--no-tell").cloned().collect();
     crate::sh::json_out(json);
+    #[cfg(unix)]
     if json {
         // json_mode's exec 3>&1: sync-fetch's {"error": …} goes to fd 3 (sync_src.rs die), this one's stdout
         extern "C" {
@@ -158,10 +159,11 @@ fn cmd_sync(parts: &Parts, conf: &[u8], machine: &[u8], dry: bool, expect: Optio
     let mut _dry_dir: Option<Gone> = None;
     if dry {
         // dry_sources: the sources brought up to date in a copy, so the clones and machine.yaml stay as they are
-        let Some(t) = crate::collect::mktemp_d("kit-dry") else { return die(json, "error", "沒辦法開暫存資料夾".as_bytes()) };
+        let Some(t) = crate::os::mktemp_d("kit-dry").map(|d| d.into_os_string().into_encoded_bytes()) else { return die(json, "error", "沒辦法開暫存資料夾".as_bytes()) };
         _dry_dir = Some(Gone(t.clone()));
         let _ = std::fs::create_dir_all(p(&cat(&[&t, b"/src"])));
-        let cp = |from: &[u8], to: &[u8], a: &str| Command::new("cp").arg(a).arg(p(from)).arg(p(to)).status().is_ok_and(|s| s.success());
+        // (Windows: no cp; kit.ps1's Copy-Item -Recurse)
+        let cp = |from: &[u8], to: &[u8], a: &str| if cfg!(windows) { if a == "-p" { std::fs::copy(p(from), p(to)).is_ok() } else { crate::os::cp_r(&p(from), &p(to)) } } else { Command::new("cp").arg(a).arg(p(from)).arg(p(to)).status().is_ok_and(|s| s.success()) };
         for s in ck.yget(machine, b"sources") {
             if !is_url(&s) {
                 continue;
@@ -173,7 +175,7 @@ fn cmd_sync(parts: &Parts, conf: &[u8], machine: &[u8], dry: bool, expect: Optio
             }
         }
         crate::sync_files::said(&mut ck);
-        let ad = cat(&[&src, b"/.approvals"]);
+        let ad = crate::sh::join(&src, b".approvals");
         if is_dir(&ad) && !cp(&ad, &cat(&[&t, b"/src/.approvals"]), "-Rp") {
             return die(json, "error", "沒辦法複製核准紀錄".as_bytes());
         }
@@ -184,7 +186,15 @@ fn cmd_sync(parts: &Parts, conf: &[u8], machine: &[u8], dry: bool, expect: Optio
     }
     // ---- the sources (rs_fetch): 3, or kit-rs crashed: bash's (its rs_fetch asks kit-rs again, says why)
     let jo: &[u8] = if json { b"1" } else { b"" };
-    let f = parts.run(&[b"sync-fetch"], &[("KIT_INIT", b""), ("JSON_OUT", jo), ("KIT_RS_SRC", &src), ("KIT_RS_MACHINE", &mach), ("KIT_RS_APPROVALS", &ap), ("KIT_RS_SIGNERS", &sg)], None, false);
+    // (Windows: its {"error": …} in a file of its own, printed here: no fd 3 there)
+    let je = if cfg!(windows) && json { crate::os::mktemp_d("kit-json").map(|d| crate::sh::pb(&d.join("err"))) } else { None };
+    let f = parts.run(&[b"sync-fetch"], &[("KIT_INIT", b""), ("JSON_OUT", jo), ("KIT_RS_SRC", &src), ("KIT_RS_MACHINE", &mach), ("KIT_RS_APPROVALS", &ap), ("KIT_RS_SIGNERS", &sg), ("KIT_RS_JSONERR", je.as_deref().unwrap_or(b""))], None, false);
+    if let Some(e) = &je {
+        if let Ok(d) = std::fs::read(p(e)) {
+            crate::sh::put(false, &d);
+        }
+        let _ = std::fs::remove_dir_all(p(e).parent().unwrap_or(&p(e)));
+    }
     match f {
         Ok(_) => {}
         Err(1) => return 1,

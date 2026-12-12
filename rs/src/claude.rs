@@ -44,9 +44,24 @@ pub(crate) fn kit_path(lib: &Path) -> B {
         cat(&[lib.as_os_str().as_encoded_bytes(), b"/kit"])
     }
 }
+/// kit.ps1's Hook-Cmd (Windows): Windows PowerShell running the kit.ps1 next to kit-rs (KIT_RS_PS1), its path with /
+pub(crate) fn ps_hook_cmd(a: &[u8]) -> B {
+    let ps1: B = env("KIT_RS_PS1").into_iter().map(|c| if c == b'\\' { b'/' } else { c }).collect();
+    cat(&[b"powershell -NoProfile -ExecutionPolicy Bypass -File \"", &ps1, b"\" ", a])
+}
+/// what Claude's settings.json runs for kit ARGS: unix/kit's 'KIT' ARGS; Windows: kit.ps1's Claude-Cmd (the kit.cmd next to
+/// lib, its path with / and only of [A-Za-z0-9:/._-]), else its Hook-Cmd
+pub(crate) fn claude_cmd(lib: &Path, a: &[u8]) -> B {
+    if !cfg!(windows) {
+        return cat(&[b"'", &kit_path(lib), b"' ", a]);
+    }
+    let c: B = crate::sh::pb(&lib.parent().unwrap_or(lib).join("kit.cmd")).into_iter().map(|c| if c == b'\\' { b'/' } else { c }).collect();
+    let ok = lib.file_name().is_some_and(|n| n == "lib") && c.iter().all(|&x| x.is_ascii_alphanumeric() || b":/._-".contains(&x)) && bp(&c).is_file();
+    if ok { cat(&[&c, b" ", a]) } else { ps_hook_cmd(a) }
+}
 /// hook_json [ARGS TIMEOUT]
 pub(crate) fn hook_json(lib: &Path, args: &[u8], t: &[u8]) -> B {
-    let cmd = cat(&[b"'", &kit_path(lib), b"' ", args]);
+    let cmd = claude_cmd(lib, args);
     cat(&[b"{\"hooks\":[{\"type\":\"command\",\"command\":", &json_str(&cmd), b",\"timeout\":", t, b"}]}"])
 }
 /// json_get FILE PATH | tr -d CHARS ; nothing when the file is not there or not JSON to json.awk
@@ -176,8 +191,8 @@ fn run() -> R<()> {
     let lib = ck.lib.clone().ok_or("check-odd")?;
     let st = State::from_conf(&k.conf);
     let cd = env("CLAUDE_CONFIG_DIR");
-    let cdir = if cd.is_empty() { cat(&[&env("HOME"), b"/.claude"]) } else { cd };
-    let sf = bp(&cat(&[&cdir, b"/settings.json"]));
+    let cdir = if cd.is_empty() { crate::sh::join(&env("HOME"), b".claude") } else { cd };
+    let sf = bp(&crate::sh::join(&cdir, b"settings.json"));
     let force = !env("FORCE").is_empty();
     let compact = env("KIT_COMPACT");
     let quiet = !env("QUIET").is_empty();
@@ -260,7 +275,7 @@ fn run() -> R<()> {
         }
     }
     // the status line (only when there is none of your own; taken out by you: left out, kit sync --force puts it back)
-    let sj = cat(&[b"{\"type\":\"command\",\"command\":", &json_str(&cat(&[b"'", &kit_path(&lib), b"' statusline"])), b",\"padding\":0}"]);
+    let sj = cat(&[b"{\"type\":\"command\",\"command\":", &json_str(&claude_cmd(&lib, b"statusline")), b",\"padding\":0}"]);
     let sold = st.get(b"statusline", b"claude");
     let scur = get_tr(&sf, b"statusLine", b" \t\r\n");
     let mut snew = false;

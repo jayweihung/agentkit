@@ -53,18 +53,19 @@ impl Paths {
         let home = env("HOME");
         let conf = pb(&crate::Kit::from_env().conf);
         let cd = env("CLAUDE_CONFIG_DIR");
-        let (claude_dir, claude_json) = if cd.is_empty() { (cat(&[&home, b"/.claude"]), cat(&[&home, b"/.claude.json"])) } else { (cd.clone(), cat(&[&cd, b"/.claude.json"])) };
+        let j = crate::sh::join;
+        let (claude_dir, claude_json) = if cd.is_empty() { (j(&home, b".claude"), j(&home, b".claude.json")) } else { (cd.clone(), j(&cd, b".claude.json")) };
         let ch = env("CODEX_HOME");
-        let codex_dir = if ch.is_empty() { cat(&[&home, b"/.codex"]) } else { ch };
+        let codex_dir = if ch.is_empty() { j(&home, b".codex") } else { ch };
         let od = env("PI_CODING_AGENT_DIR");
-        let omp_dir = if od.is_empty() { cat(&[&home, b"/.omp/agent"]) } else { od };
+        let omp_dir = if od.is_empty() { j(&home, b".omp/agent") } else { od };
         Paths { home, conf, claude_dir, claude_json, codex_dir, omp_dir }
     }
     pub fn has_codex(&self) -> bool {
         is_dir(&self.codex_dir) || crate::sh::in_path("codex").is_some()
     }
     pub fn has_omp(&self) -> bool {
-        is_dir(&self.omp_dir) || is_dir(&cat(&[&self.home, b"/.omp"])) || crate::sh::in_path("omp").is_some()
+        is_dir(&self.omp_dir) || is_dir(&crate::sh::join(&self.home, b".omp")) || crate::sh::in_path("omp").is_some()
     }
 }
 
@@ -387,9 +388,10 @@ pub(crate) fn item_file_q(ck: &mut Ck, st: &State, conf: &[u8], k: &[u8], n: &[u
 }
 pub(crate) fn store_copy(st: &State, conf: &[u8], k: &[u8], n: &[u8], p: Option<B>, quiet: bool) -> R<Option<B>> {
     let Some(p) = p else { return Ok(None) };
-    let base = p.rsplit(|&c| c == b'/').next().unwrap_or(b"");
+    let base = p.rsplit(|&c| c == b'/' || (cfg!(windows) && c == b'\\')).next().unwrap_or(b"");
     let sub: &[u8] = if k == b"rule" { b"rules" } else { k };
-    let s = cat(&[conf, b"/store/", sub, b"/", base]);
+    let j = crate::sh::join;
+    let s = j(&j(&j(conf, b"store"), sub), base);
     if !is_file(&s) || takes(st, k, n) {
         let sp = bp(&s);
         let tmp = PathBuf::from(format!("{}.{}", sp.display(), std::process::id()));
@@ -399,7 +401,8 @@ pub(crate) fn store_copy(st: &State, conf: &[u8], k: &[u8], n: &[u8], p: Option<
             if !quiet {
                 // (bash: mkdir's or cp's words too)
                 use std::io::Write;
-                let _ = std::io::stderr().lock().write_all(&cat(&["kit: 沒辦法複製 ".as_bytes(), k, b" ", n, " 到 ".as_bytes(), conf, b"/store\n"]));
+                let to = if cfg!(windows) { j(&j(conf, b"store"), sub) } else { cat(&[conf, b"/store"]) }; // (kit.ps1: the kind's folder)
+                let _ = std::io::stderr().lock().write_all(&cat(&["kit: 沒辦法複製 ".as_bytes(), k, b" ", n, " 到 ".as_bytes(), &to, b"\n"]));
             }
             if !is_file(&s) {
                 return Ok(Some(p));
@@ -448,7 +451,7 @@ pub(crate) fn rules_body(ck: &mut Ck, st: &State, conf: &[u8], rules: &[B], impo
                 if c == b' ' {
                     e.push(b'\\');
                 }
-                e.push(c);
+                e.push(if cfg!(windows) && c == b'\\' { b'/' } else { c }); // (Windows: Claude reads @C:/…, kit.ps1's)
             }
             o.extend_from_slice(&cat(&[b"@", &e, b"\n"]));
         } else {
@@ -484,12 +487,12 @@ fn rules_run() -> R<()> {
     let skills = crate::check::bash_words(&skills.join(&b'\n'));
     let hint = py_hint(&mut ck, &p.conf, &skills)?;
     said(&mut ck);
-    let mut files: Vec<(B, bool)> = vec![(cat(&[&p.claude_dir, b"/CLAUDE.md"]), true)];
+    let mut files: Vec<(B, bool)> = vec![(crate::sh::join(&p.claude_dir, b"CLAUDE.md"), true)];
     if p.has_codex() {
-        files.push((cat(&[&p.codex_dir, b"/AGENTS.md"]), false));
+        files.push((crate::sh::join(&p.codex_dir, b"AGENTS.md"), false));
     }
     if p.has_omp() {
-        files.push((cat(&[&p.omp_dir, b"/AGENTS.md"]), false));
+        files.push((crate::sh::join(&p.omp_dir, b"AGENTS.md"), false));
     }
     let mut err = B::new();
     let mut writes = Vec::new();

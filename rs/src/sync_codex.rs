@@ -227,7 +227,7 @@ pub(crate) fn mcp_toml(ck: &mut Ck, st: &State, conf: &[u8], names: &[B], user: 
             continue;
         };
         // grep -qE "^[[:space:]]*\[mcp_servers\.\"?$n\"?[]. ]"
-        let mine = if !plain(n) {
+        let mine = if !plain(n) && cfg!(unix) {
             // (a name grep -E reads as a pattern: grep itself, its words in order)
             let pat = cat(&[b"^[[:space:]]*\\[mcp_servers\\.\"?", n, b"\"?[]. ]"]);
             let (ok, e) = pipe(&["grep", "-qE"], &[&pat], &cat(&[&user.join(&b'\n'), b"\n"]));
@@ -258,7 +258,7 @@ pub(crate) fn mcp_toml(ck: &mut Ck, st: &State, conf: &[u8], names: &[B], user: 
         let deny = required_deny(ck)?;
         o.err.extend_from_slice(&std::mem::take(&mut ck.err));
         let pre = cat(&[b"mcp__", n, b"__"]);
-        let ts: B = if plain(n) {
+        let ts: B = if plain(n) || cfg!(windows) {
             deny.iter().filter_map(|d| d.strip_prefix(&pre[..])).flat_map(|t| cat(&[t, b"\n"])).collect()
         } else {
             let (out, e) = pipe(&["sed", "-n"], &[&cat(&[b"s/^", &pre, b"//p"])], &deny.iter().flat_map(|d| cat(&[d, b"\n"])).collect::<B>());
@@ -362,7 +362,7 @@ fn run() -> R<()> {
     let mut si = B::new();
     crate::sync_files::read_in("sync-codex", &mut si);
     let names = crate::check::bash_words(&si);
-    let cfg = cat(&[&p.codex_dir, b"/config.toml"]);
+    let cfg = crate::sh::join(&p.codex_dir, b"config.toml");
     let ut = env("CODEX_USER_TOML");
     let user = crate::sync_files::toml_user(if ut.is_empty() { &cfg } else { &ut });
     let mut o = Out { err: B::new(), told: Vec::new(), st: State::from_conf(&bp(&p.conf)) };
@@ -388,7 +388,7 @@ fn run() -> R<()> {
         let r = sp(l);
         r.starts_with(b"[sandbox_workspace_write]") || r.starts_with(b"sandbox_workspace_write.")
     });
-    let note = cat(&[&p.conf, b"/notes"]);
+    let note = crate::sh::join(&p.conf, b"notes");
     if has_sand {
         if st.get(b"told", b"codex-sandbox").is_empty() {
             o.err.extend_from_slice(&cat(&["kit: Codex 的 config.toml 已經有自己的 sandbox_workspace_write：要讓 Codex 在沙箱裡也能 kit note，請在 writable_roots 加上 \"".as_bytes(), &note, b"\"\n"]));
@@ -414,7 +414,7 @@ fn run() -> R<()> {
     if let Some(d) = sand_dir {
         let _ = std::fs::create_dir_all(bp(&d));
     }
-    let lastf = cat(&[&p.conf, b"/codex-block.toml"]);
+    let lastf = crate::sh::join(&p.conf, b"codex-block.toml");
     let last = std::fs::read(bp(&lastf)).ok().filter(|_| is_file(&lastf));
     if let Some(n) = keep(&cfg, last.as_deref(), &blk) {
         if block_put(&cfg, &n) && env("QUIET").is_empty() {

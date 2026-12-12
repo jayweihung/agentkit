@@ -93,7 +93,7 @@ impl Parts {
     pub(crate) fn run(&self, a: &[&[u8]], envs: &[(&str, &[u8])], input: Option<&[u8]>, cap: bool) -> Result<B, i32> {
         let me = std::env::current_exe().map_err(|_| 4)?;
         let mut c = Command::new(me);
-        c.args(a.iter().map(|x| os(x))).env("FORCE", "");
+        c.args(a.iter().map(|x| os(x))).env("FORCE", "").env_remove("KIT_RS_LF");
         for (k, v) in &self.vars {
             c.env(k, os(v));
         }
@@ -104,10 +104,9 @@ impl Parts {
             c.stdin(Stdio::piped());
         }
         if cap {
-            c.stdout(Stdio::piped());
+            c.stdout(Stdio::piped()).env("KIT_RS_LF", "1");
         } else if self.json {
-            use std::os::fd::AsFd;
-            c.stdout(Stdio::from(std::io::stderr().as_fd().try_clone_to_owned().map_err(|_| 4)?));
+            c.stdout(crate::os::stderr_stdio().map_err(|_| 4)?);
         }
         let mut ch = c.spawn().map_err(|_| 4)?;
         if let Some(i) = input {
@@ -131,13 +130,13 @@ impl Parts {
         let pick = |k: &[u8]| -> B { want.split(|&c| c == b'\n').filter_map(|l| l.strip_prefix(k)).collect::<Vec<_>>().join(&b'\n') };
         let (skills, mcps, plugins) = (pick(b"skill:"), pick(b"mcp:"), pick(b"plugin:"));
         self.run(&[b"sync-rules"], &[], Some(&want), false)?;
-        self.run(&[b"sync-skills", &cat(&[&p.claude_dir, b"/skills"]), b"skill"], &[], Some(&skills), false)?;
+        self.run(&[b"sync-skills", &crate::sh::join(&p.claude_dir, b"skills"), b"skill"], &[], Some(&skills), false)?;
         self.run(&[b"sync-claude-mcp"], &[], Some(&mcps), false)?;
         if p.has_codex() || p.has_omp() {
-            self.run(&[b"sync-skills", &cat(&[&p.home, b"/.agents/skills"]), b"skill.agents"], &[], Some(&skills), false)?;
+            self.run(&[b"sync-skills", &crate::sh::join(&p.home, b".agents/skills"), b"skill.agents"], &[], Some(&skills), false)?;
         }
         if p.has_omp() {
-            self.run(&[b"sync-mcp-json", &cat(&[&p.omp_dir, b"/mcp.json"]), b"mcp.omp"], &[], Some(&mcps), false)?;
+            self.run(&[b"sync-mcp-json", &crate::sh::join(&p.omp_dir, b"mcp.json"), b"mcp.omp"], &[], Some(&mcps), false)?;
         }
         let plan = chomp(self.run(&[b"block-plan"], &[], None, true)?);
         let compact = chomp(self.run(&[b"sync-compact"], &[], None, true)?);
@@ -180,6 +179,12 @@ fn cd_pwd(d: &[u8]) -> Option<Option<B>> {
     let ph = std::fs::canonicalize(crate::sh::p(d)).ok()?;
     (crate::sh::pb(&ph) == l).then_some(Some(l))
 }
+/// Windows: SIGNERS' folder resolved (real_dir), its file name kept; None: no such folder
+fn win_signers(sg: &[u8]) -> Option<B> {
+    let sp = crate::sh::p(sg);
+    let d = sp.parent().map(crate::sh::pb).filter(|d| !d.is_empty()).unwrap_or(b".".to_vec());
+    Some(crate::sh::join(&real_dir(&d)?, &crate::sh::pb(std::path::Path::new(sp.file_name()?))))
+}
 /// dirname P, basename P
 fn dir_base(x: &[u8]) -> (B, B) {
     let t = &x[..x.iter().rposition(|&c| c != b'/').map_or(0, |i| i + 1)];
@@ -195,7 +200,7 @@ fn dir_base(x: &[u8]) -> (B, B) {
 }
 /// kit init SOURCE... [--approvals REPO --signers FILE] : 0, 1 (said), 3 (bash's: a name bash reads its own way), 4 (bash again)
 pub fn init_main(a: &[B]) -> i32 {
-    if a.iter().any(|x| x == b"-" || x.contains(&b'\n')) || !env("CDPATH").is_empty() {
+    if !cfg!(windows) && (a.iter().any(|x| x == b"-" || x.contains(&b'\n')) || !env("CDPATH").is_empty()) {
         return fallback("init-odd"); // (cd - , a source of two lines, CDPATH's cd: bash's own way)
     }
     // the words as bash's loop takes them (--approvals --signers: the second its value); its die after the lock
@@ -218,8 +223,11 @@ pub fn init_main(a: &[B]) -> i32 {
     }
     // (M_SIGNERS=$(cd "$(dirname F)" 2>/dev/null && printf …) || die; M_APPROVALS=$(cd R && pwd) || die: cd's own words, bash's)
     let both = bad.is_none() && !args.is_empty() && !ap.is_empty() && !sg.is_empty();
-    let sgp = if both { let (d, b) = dir_base(&sg); match cd_pwd(&d) { None => return fallback("init-odd"), Some(x) => x.map(|l| cat(&[&l, b"/", &b])) } } else { None };
-    let app = if both && sgp.is_some() && !is_url(&ap) { match cd_pwd(&ap) { Some(Some(l)) => Some(l), _ => return fallback("init-odd") } } else { None };
+    // (Windows, kit.ps1's: the signers file's folder resolved, its name kept; a local approvals repo resolved; one not found: said, refused)
+    let sgp = if !both { None } else if cfg!(windows) { win_signers(&sg) } else { let (d, b) = dir_base(&sg); match cd_pwd(&d) { None => return fallback("init-odd"), Some(x) => x.map(|l| cat(&[&l, b"/", &b])) } };
+    let app = if !both || sgp.is_none() || is_url(&ap) { None } else if cfg!(windows) {
+        match real_dir(&ap) { Some(d) => Some(d), None => return die(false, "error", &cat(&["找不到 ".as_bytes(), &ap])) }
+    } else { match cd_pwd(&ap) { Some(Some(l)) => Some(l), _ => return fallback("init-odd") } };
     let _l = match lock(false) {
         Ok(l) => l,
         Err(c) => return c,
@@ -234,7 +242,7 @@ pub fn init_main(a: &[B]) -> i32 {
         if ap.is_empty() || sg.is_empty() {
             return die(false, "error", "--approvals 和 --signers 要一起給".as_bytes());
         }
-        let Some(x) = sgp else { return die(false, "error", "找不到 ".as_bytes()) }; // (M_SIGNERS empty by then)
+        let Some(x) = sgp else { return die(false, "error", &cat(&["找不到 ".as_bytes(), if cfg!(windows) { &sg[..] } else { &b""[..] }])) }; // (M_SIGNERS empty by then; kit.ps1 names it)
         sg = x;
         if let Some(x) = app {
             ap = x;
@@ -248,18 +256,18 @@ pub fn init_main(a: &[B]) -> i32 {
         let s = if is_url(s) { s.clone() } else {
             match real_dir(s) {
                 Some(d) => d,
-                None => return die(false, "error", "找不到資料夾：".as_bytes()), // (bash's s=$(real_dir "$s") || die …$s: s empty by then)
+                None => return die(false, "error", &cat(&["找不到資料夾：".as_bytes(), if cfg!(windows) { s } else { b"" }])), // (bash's s=$(real_dir "$s") || die …$s: s empty by then; kit.ps1 names it)
             }
         };
         srcs.push(s);
     }
     let k = crate::Kit::from_env();
     let conf = crate::sh::pb(&k.conf);
-    let machine = cat(&[&conf, b"/machine.yaml"]);
+    let machine = crate::sh::join(&conf, b"machine.yaml");
     if !crate::sync_src::write_machine(&conf, &machine, &srcs, &[], &[], &ap, &sg) {
         return die(false, "error", &cat(&["沒辦法寫 ".as_bytes(), &machine]));
     }
-    let ks = { let x = env("AGENTKIT_SOURCES"); if x.is_empty() { cat(&[&env("HOME"), b"/agentkit"]) } else { x } };
+    let ks = { let x = env("AGENTKIT_SOURCES"); if x.is_empty() { crate::sh::join(&env("HOME"), b"agentkit") } else { x } };
     let parts = Parts { json: false, vars: Vec::new() };
     // rs_fetch: 0 done; 5: it stopped kit (said); else bash's (the whole of kit init again)
     let me = match std::env::current_exe() { Ok(m) => m, Err(_) => return 4 };
@@ -277,7 +285,7 @@ pub fn init_main(a: &[B]) -> i32 {
     let Ok(dirs) = ck.src_dirs() else { return 4 };
     for d in dirs {
         for kd in ["rule", "skill", "mcp", "plugin"] {
-            for x in ck.yget(&cat(&[&d, b"/kit.yaml"]), format!("recommended.{kd}s").as_bytes()) {
+            for x in ck.yget(&crate::sh::join(&d, b"kit.yaml"), format!("recommended.{kd}s").as_bytes()) {
                 let i = cat(&[kd.as_bytes(), b":", &x]);
                 if !x.is_empty() && i.iter().any(|c| !b" \t".contains(c)) && !rec.contains(&i) {
                     rec.push(i);
@@ -366,9 +374,20 @@ fn home_real() -> B {
 fn dir_root(d: &[u8]) -> Option<B> {
     let h = home_real();
     let d = real_dir(d)?;
+    if cfg!(windows) {
+        // (kit.ps1's Dir-Root: Split-Path -Parent up to the drive's top; -ne: case not minded)
+        let mut a = crate::sh::p(&d);
+        while a.parent().is_some() && !crate::sh::pb(&a).eq_ignore_ascii_case(&h) {
+            if a.join(".agentkit").is_file() {
+                return Some(crate::sh::pb(&a));
+            }
+            a = a.parent().unwrap_or(&a).to_path_buf();
+        }
+        return Some(d);
+    }
     let mut a = d.clone();
     while a != b"/" && a != h {
-        if crate::check::is_file(&cat(&[&a, b"/.agentkit"])) {
+        if crate::check::is_file(&crate::sh::join(&a, b".agentkit")) {
             return Some(a);
         }
         a = match a.iter().rposition(|&c| c == b'/') {
@@ -382,6 +401,22 @@ fn dir_root(d: &[u8]) -> Option<B> {
 /// dir_why_not DIR
 fn dir_why_not(d: &[u8]) -> &'static str {
     let h = home_real();
+    if cfg!(windows) {
+        // (kit.ps1's Dir-WhyNot: Is-RootDir, -eq and StartsWith with case not minded)
+        let root = crate::sh::p(d).parent().is_none_or(|p| p.as_os_str().is_empty());
+        if root || d.eq_ignore_ascii_case(&h) {
+            return "這是家目錄（或根目錄）：放在這裡等於整個帳號，請用「加到整個帳號」，或換一個資料夾";
+        }
+        let mut t = d.to_vec();
+        while t.last().is_some_and(|c| *c == b'\\' || *c == b'/') {
+            t.pop();
+        }
+        t.push(b'\\');
+        if h.len() >= t.len() && h[..t.len()].eq_ignore_ascii_case(&t) {
+            return "家目錄在這個資料夾裡面：放在這裡等於整個帳號，請換一個資料夾";
+        }
+        return "";
+    }
     if d == b"/" || d == h {
         return "這是家目錄（或根目錄）：放在這裡等於整個帳號，請用「加到整個帳號」，或換一個資料夾";
     }
@@ -405,7 +440,7 @@ pub fn add_rm_main(cmd: &[u8], raw: &[B]) -> i32 {
         return odd();
     }
     let conf = crate::sh::pb(&crate::Kit::from_env().conf);
-    let store = cat(&[&conf, b"/store"]);
+    let store = crate::sh::join(&conf, b"store");
     let mut gone: Vec<B> = Vec::new(); // kit add rule|mcp NAME: kit's copy of it goes first (rm -f "$STORE_DIR/rules/NAME".*)
     if verb == b"add" && a.len() >= 2 && (a[0] == b"rule" || a[0] == b"mcp") {
         let sd = cat(&[&store, b"/", if a[0] == b"rule" { b"rules" } else { b"mcp" }]);
@@ -443,12 +478,12 @@ pub fn add_rm_main(cmd: &[u8], raw: &[B]) -> i32 {
         }
     }
     let mut ck = Ck::from_env();
-    let machine = cat(&[&conf, b"/machine.yaml"]);
+    let machine = crate::sh::join(&conf, b"machine.yaml");
     if crate::check::is_file(&machine) && (ck.src_dirs().is_err() || ck.wanted().is_err() || !ck.err.is_empty()) {
         return odd();
     }
-    // (--tab: what tab_add_rm reads its own way: a name awk compares as a number, the tab's folder dir_root or dir_items would)
-    if let (Some(id), Some(n)) = (tab, rest.get(1)) {
+    // (--tab: what tab_add_rm reads its own way: a name awk compares as a number, the tab's folder dir_root or dir_items would; Windows: none, no awk or cd)
+    if let (false, Some(id), Some(n)) = (cfg!(windows), tab, rest.get(1)) {
         if std::str::from_utf8(n).ok().and_then(|x| x.trim().parse::<f64>().ok()).is_some() {
             return odd();
         }
@@ -594,6 +629,50 @@ fn tab_get(d: &[u8], k: &[u8]) -> B {
         (f.next() == Some(k)).then(|| f.next().unwrap_or(b"").to_vec())
     }).unwrap_or_default()
 }
+/// tab_copy TABDIR KIND NAME : this machine's copy of it into the tab; false: no source has it (kit.ps1's Tab-Copy on Windows)
+pub(crate) fn tab_copy(ck: &mut Ck, conf: &std::path::Path, t: &[u8], k: &[u8], n: &[u8]) -> bool {
+    use crate::sh::{join, p};
+    let Ok(Some(pi)) = ck.find_item(k, n) else { return false };
+    let cp = |a: &[u8], b: &[u8]| if cfg!(unix) { let _ = Command::new("cp").arg(p(a)).arg(p(b)).stdin(std::process::Stdio::null()).status(); } else { let _ = std::fs::copy(p(a), p(b)); };
+    let up = |x: &[u8]| p(x).parent().map(crate::sh::pb).unwrap_or(b".".to_vec());
+    match k {
+        b"skill" => {
+            let sk = join(t, b".claude/skills");
+            let _ = std::fs::create_dir_all(p(&sk));
+            let dst = join(&sk, n);
+            crate::os::rm_rf(&p(&dst));
+            crate::os::rm_rf(&p(&join(&join(t, b"hidden"), n)));
+            crate::os::cp_r(&p(&up(&pi)), &p(&dst));
+            crate::os::drop_caches(&p(&dst));
+            crate::sync_skills::link_deps(conf, n, &p(&dst));
+        }
+        b"rule" => {
+            let _ = std::fs::create_dir_all(p(&join(t, b"rules")));
+            cp(&pi, &join(&join(t, b"rules"), &cat(&[n, b".md"])));
+        }
+        b"mcp" => {
+            let md = join(t, b"mcp");
+            let _ = std::fs::create_dir_all(p(&md));
+            let pre = cat(&[n, b"."]);
+            if let Ok(rd) = std::fs::read_dir(p(&md)) {
+                for e in rd.flatten() {
+                    if e.file_name().as_encoded_bytes().starts_with(&pre) && !e.file_type().is_ok_and(|t| t.is_dir()) {
+                        let _ = std::fs::remove_file(e.path());
+                    }
+                }
+            }
+            let b = crate::sh::pb(std::path::Path::new(p(&pi).file_name().unwrap_or_default()));
+            cp(&pi, &join(&md, &b));
+        }
+        _ => {
+            let _ = std::fs::create_dir_all(p(&join(t, b"plugins")));
+            let dst = join(&join(t, b"plugins"), n);
+            crate::os::rm_rf(&p(&dst));
+            crate::os::cp_r(&p(&up(&up(&pi))), &p(&dst));
+        }
+    }
+    true
+}
 /// tab_add_rm add|rm ID KIND NAME : only that tab has it, or no longer (its copies in $KIT_CONF/tabs/ID, tab.tsv's item lines)
 fn tab_add_rm(json: bool, ck: &mut Ck, verb: &[u8], conf: &[u8], id: &[u8], k: &[u8], n: &[u8]) -> i32 {
     // tab_ok, in_name
@@ -606,11 +685,11 @@ fn tab_add_rm(json: bool, ck: &mut Ck, verb: &[u8], conf: &[u8], id: &[u8], k: &
     if n.is_empty() || n.contains(&b'/') || n.contains(&b'\\') || n.windows(2).any(|w| w == b"..") {
         return die(json, "bad_name", &cat(&["名字不能是空的，也不能有 /、\\ 或 ..：".as_bytes(), n]));
     }
-    let t = cat(&[conf, b"/tabs/", id]);
+    let t = crate::sh::join(&crate::sh::join(conf, b"tabs"), id);
     if std::fs::symlink_metadata(crate::sh::p(&t)).is_ok_and(|m| m.file_type().is_symlink()) {
         return die(json, "error", &cat(&["分頁資料夾 ".as_bytes(), &t, " 是連結，kit 不動它".as_bytes()]));
     }
-    let tf = cat(&[&t, b"/tab.tsv"]);
+    let tf = crate::sh::join(&t, b"tab.tsv");
     let Some(d) = crate::check::is_file(&tf).then(|| std::fs::read(crate::sh::p(&tf)).unwrap_or_default()) else {
         return die(json, "no_tab", &cat(&["沒有分頁 ".as_bytes(), id, "（kit open --tab 開過、還沒清掉的才有）".as_bytes()]));
     };
@@ -652,11 +731,15 @@ fn tab_add_rm(json: bool, ck: &mut Ck, verb: &[u8], conf: &[u8], id: &[u8], k: &
         if has_line(&acct, &i) {
             return die(json, "below", &cat(&["整個帳號已經有 ".as_bytes(), &i, "：這個分頁本來就讀得到".as_bytes()]));
         }
-        let fo = crate::agents::tab_folder(&tab_get(&d, b"dir")).unwrap_or_default();
+        let fo = if cfg!(windows) {
+            // (kit.ps1's Tab-Folder: Dir-Root of the folder the tab ran in, when it has its own .agentkit)
+            let td = tab_get(&d, b"dir");
+            dir_root(&td).filter(|r| !td.is_empty() && is_dir(&td) && crate::check::is_file(&crate::sh::join(r, b".agentkit"))).unwrap_or_default()
+        } else { crate::agents::tab_folder(&tab_get(&d, b"dir")).unwrap_or_default() };
         if !fo.is_empty() && crate::agents::dir_items(ck, &crate::sh::p(conf), &fo).is_some_and(|v| has_line(&v, &i)) {
             return die(json, "below", &cat(&[&fo, " 已經有 ".as_bytes(), &i, "：開在那裡的分頁本來就讀得到".as_bytes()]));
         }
-        if !crate::run::tab_copy(ck, &crate::sh::p(conf), &t, k, n) {
+        if !tab_copy(ck, &crate::sh::p(conf), &t, k, n) {
             return die(json, "error", &cat(&["沒辦法把 ".as_bytes(), &i, " 放進分頁 ".as_bytes(), id]));
         }
         item(b"tab");
@@ -670,12 +753,12 @@ fn tab_add_rm(json: bool, ck: &mut Ck, verb: &[u8], conf: &[u8], id: &[u8], k: &
         }
         item(b"");
         // tab_uncopy
-        for x in [&b"/.claude/skills/"[..], b"/hidden/", b"/plugins/"] {
-            crate::collect::rm_rf(&cat(&[&t, x, n]));
+        for x in [&b".claude/skills"[..], b"hidden", b"plugins"] {
+            crate::os::rm_rf(&crate::sh::p(&crate::sh::join(&crate::sh::join(&t, x), n)));
         }
-        let _ = std::fs::remove_file(crate::sh::p(&cat(&[&t, b"/rules/", n, b".md"])));
+        let _ = std::fs::remove_file(crate::sh::p(&crate::sh::join(&crate::sh::join(&t, b"rules"), &cat(&[n, b".md"]))));
         let pre = cat(&[n, b"."]);
-        if let Ok(r) = std::fs::read_dir(crate::sh::p(&cat(&[&t, b"/mcp"]))) {
+        if let Ok(r) = std::fs::read_dir(crate::sh::p(&crate::sh::join(&t, b"mcp"))) {
             for e in r.flatten().filter(|e| e.file_name().as_encoded_bytes().starts_with(&pre) && !e.file_type().is_ok_and(|x| x.is_dir())) {
                 let _ = std::fs::remove_file(e.path());
             }
@@ -698,7 +781,7 @@ fn dir_add_rm(json: bool, parts: &Parts, verb: &[u8], d: &[u8], root: Option<B>,
     if !why.is_empty() {
         return die(json, "error", &cat(&[&root, "：".as_bytes(), why.as_bytes()]));
     }
-    let af = cat(&[&root, b"/.agentkit"]);
+    let af = crate::sh::join(&root, b".agentkit");
     if crate::sync_dirs::odd_file(&af) {
         return die(json, "error", &cat(&[&af, " 不是一般的檔案（連結或資料夾），kit 不動它".as_bytes()]));
     }
@@ -721,7 +804,7 @@ fn dir_add_rm(json: bool, parts: &Parts, verb: &[u8], d: &[u8], root: Option<B>,
         }
         items.retain(|x| *x != i);
     }
-    let dl = cat(&[&p.conf, b"/dirs"]);
+    let dl = crate::sh::join(&p.conf, b"dirs");
     let was = [keep(&af), keep(&dl)];
     // dir_write: the folder's .agentkit (gone when nothing is left)
     if items.is_empty() {
@@ -770,7 +853,7 @@ fn dir_add_rm(json: bool, parts: &Parts, verb: &[u8], d: &[u8], root: Option<B>,
 // ---------- tell_after: each open agent here told what the change means for it ----------
 /// tell_ver : state.tsv's ver lines (the account's and each folder's), "KIND TAB NAME TAB VALUE"
 pub(crate) fn tell_ver(conf: &[u8]) -> Vec<B> {
-    let d = std::fs::read(crate::sh::p(&cat(&[conf, b"/state.tsv"]))).unwrap_or_default();
+    let d = std::fs::read(crate::sh::p(&crate::sh::join(conf, b"state.tsv"))).unwrap_or_default();
     let mut o = Vec::new();
     for l in crate::sync_files::records(&d) {
         let f: Vec<&[u8]> = l.split(|&c| c == b'\t').collect();
@@ -833,9 +916,9 @@ fn tell_rows(before: &[B], after: &[B]) -> Vec<[B; 5]> {
 
 /// plugin_hooks PLUGINDIR : it brings hooks (hooks/*.json, or plugin.json's hooks)
 fn plugin_hooks(d: &[u8]) -> bool {
-    let hd = cat(&[d, b"/hooks"]);
+    let hd = crate::sh::join(d, b"hooks");
     let any = std::fs::read_dir(crate::sh::p(&hd)).map(|r| r.filter_map(|e| e.ok()).any(|e| e.file_name().as_encoded_bytes().ends_with(b".json") && !e.file_name().as_encoded_bytes().starts_with(b".") && e.path().is_file())).unwrap_or(false);
-    any || std::fs::read(crate::sh::p(&cat(&[d, b"/.claude-plugin/plugin.json"]))).ok().and_then(|x| crate::json::Doc::parse(&x).ok()).and_then(|j| j.get(b"hooks", b".")).is_some()
+    any || std::fs::read(crate::sh::p(&crate::sh::join(d, b".claude-plugin/plugin.json"))).ok().and_then(|x| crate::json::Doc::parse(&x).ok()).and_then(|j| j.get(b"hooks", b".")).is_some()
 }
 
 fn tool_title(t: &[u8]) -> &'static str {

@@ -40,7 +40,9 @@ pub(crate) fn ver_ge(a: &[u8], b: &[u8]) -> bool {
 pub(crate) fn tool_version(p: &str) -> B {
     use std::io::Read;
     let wait = std::env::var("KIT_PROBE_WAIT").ok().and_then(|v| v.parse::<f64>().ok()).unwrap_or(5.0);
-    let Ok(mut ch) = Command::new("sh").arg("-c").arg("exec \"$0\" --version 2>&1").arg(p).stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::null()).spawn() else { return B::new() };
+    // (Windows: no sh; the program PATH and PATHEXT find, its stderr not read: its stdout)
+    let mut c = if cfg!(windows) { let Some(x) = crate::sh::in_path(p) else { return B::new() }; let mut c = Command::new(x); c.arg("--version"); c } else { let mut c = Command::new("sh"); c.arg("-c").arg("exec \"$0\" --version 2>&1").arg(p); c };
+    let Ok(mut ch) = c.stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::null()).spawn() else { return B::new() };
     let out = ch.stdout.take();
     let (tx, rx) = std::sync::mpsc::channel();
     std::thread::spawn(move || {
@@ -112,7 +114,7 @@ pub(crate) fn put(p: &Paths, st: &State, ck: &mut Ck, f: &[u8], names: &[B], dir
     let kind = kind.as_slice();
     let scope: &[u8] = if dir.is_some() { b"local" } else { b"user" };
     let mf = dir.map(crate::sync_dirs::claude_local);
-    let r = cat(&[&p.conf, b"/plugins"]);
+    let r = crate::sh::join(&p.conf, b"plugins");
     let d = cat(&[&r, b"/", pn]);
     let mut body: Vec<(B, B)> = Vec::new();
     let cur = std::fs::read(bp(f)).ok().filter(|_| is_file(f)).and_then(|x| crate::json::Doc::parse(&x).ok());
@@ -130,7 +132,7 @@ pub(crate) fn put(p: &Paths, st: &State, ck: &mut Ck, f: &[u8], names: &[B], dir
         }
         body.push((n.clone(), k));
     }
-    let ip = cat(&[&p.claude_dir, b"/plugins/installed_plugins.json"]);
+    let ip = crate::sh::join(&p.claude_dir, b"plugins/installed_plugins.json");
     let on = std::fs::read(bp(&ip)).is_ok_and(|x| crate::sh::index_of(&x, &cat(&[b"\"", &at, b"\""])).is_some());
     if body.is_empty() {
         if !on && st.list(kind).is_empty() && !is_dir(&d) {
@@ -156,15 +158,15 @@ pub(crate) fn put(p: &Paths, st: &State, ck: &mut Ck, f: &[u8], names: &[B], dir
     let inner: Vec<B> = body.iter().map(|(n, k)| cat(&[b"\"", n, b"\":", k])).collect();
     let new = cat(&[b"{\"mcpServers\":{", &inner.join(&b','), b"}}"]);
     {
-        if std::fs::create_dir_all(bp(&cat(&[&d, b"/.claude-plugin"]))).is_err() || !crate::os::chmod(&bp(&d), 0o700) {
+        if std::fs::create_dir_all(bp(&crate::sh::join(&d, b".claude-plugin"))).is_err() || !crate::os::chmod(&bp(&d), 0o700) {
             return Ok(false);
         }
     }
-    let mj = cat(&[&d, b"/.mcp.json"]);
+    let mj = crate::sh::join(&d, b".mcp.json");
     if std::fs::read(bp(&mj)).map(chomp).ok().as_deref() != Some(&new[..]) {
         let sum = crate::list::cksum(&new).0.to_string().into_bytes();
         let ok = crate::sync_files::put_whole(&bp(&mj), &cat(&[&new, b"\n"])).is_ok()
-            && crate::sync_files::put_whole(&bp(&cat(&[&d, b"/.claude-plugin/plugin.json"])), &cat(&[b"{\"name\":\"", pn, b"\",\"version\":\"", &sum, b"\",\"description\":\"kit: MCP servers for Claude\"}\n"])).is_ok();
+            && crate::sync_files::put_whole(&bp(&crate::sh::join(&d, b".claude-plugin/plugin.json")), &cat(&[b"{\"name\":\"", pn, b"\",\"version\":\"", &sum, b"\",\"description\":\"kit: MCP servers for Claude\"}\n"])).is_ok();
         if !ok {
             return Ok(false);
         }
@@ -228,15 +230,17 @@ fn run() -> R<()> {
     crate::sync_files::read_in("sync-claude-mcp", &mut si);
     let names = crate::check::bash_words(&si);
     let f = p.claude_json.clone();
-    let ok = mcp_ok(&p, &st);
+    // (Windows: kit.ps1 keeps Claude's MCP in ~/.claude.json, no kit-mcp plugin, no claude_mcp line)
+    let ok = !cfg!(windows) && mcp_ok(&p, &st);
     if ok && put(&p, &st, &mut ck, &f, &names, None)? {
         crate::sync_mcp::sync(&f, b"mcp", b"")?;
     } else {
         crate::sync_mcp::sync(&f, b"mcp", &si)?;
-        if !st.list(b"mcp.claude").is_empty() {
+        if !cfg!(windows) && !st.list(b"mcp.claude").is_empty() {
             put(&p, &st, &mut ck, &f, &[], None)?;
         }
     }
+    #[cfg(unix)]
     st.set(b"claude_mcp", b"account", Some(if ok && st.list(b"mcp").is_empty() { b"plugin" } else { b"config" }));
     // mcp_vars_warn: machine.yaml's and the yaml's errors said where bash reads them
     let said = |ck: &mut Ck| {

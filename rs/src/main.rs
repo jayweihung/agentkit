@@ -16,8 +16,19 @@ fn out_code(b: &[u8], c: i32) -> ! {
     std::process::exit(c)
 }
 
+/// exit C; Windows' own commands (KIT_RS_NOBACK): 3 or 4 (bash's, kit.ps1's) are 1, said already (task_w::fallback)
+fn own(c: i32) -> ! {
+    let back = std::env::var_os("KIT_RS_NOBACK").is_some_and(|v| !v.is_empty());
+    std::process::exit(if back && (c == 3 || c == 4) { 1 } else { c })
+}
+
 fn main() {
     let raw: Vec<Vec<u8>> = std::env::args_os().skip(1).map(|a| a.into_encoded_bytes()).collect();
+    // Windows: kit sync (but --hook with nothing due), init, add, rm, self-update are kit-rs.exe's alone (#291): what it would give
+    // back to kit.ps1 (3) or have kit.ps1 do again (4) is said and stops it (1), its parts the same (task_w::fallback)
+    if cfg!(windows) && raw.first().is_some_and(|x| matches!(x.as_slice(), b"sync" | b"init" | b"add" | b"rm" | b"remove" | b"self-update")) {
+        std::env::set_var("KIT_RS_NOBACK", "1");
+    }
     // (kit status's, kit office patrol's own forms of task list: below)
     let special = matches!(raw.iter().map(|x| x.as_slice()).collect::<Vec<_>>().as_slice(), [b"task", b"list", b"--patrol" | b"--autodone" | b"--status"] | [b"task", b"list", b"--status", b"--lite"]);
     if !raw.is_empty() && raw[0] == b"task" && !special && !(raw.len() >= 2 && matches!(raw[1].as_slice(), b"stopcheck" | b"sendcheck" | b"check-commit")) {
@@ -111,13 +122,11 @@ fn main() {
     if !raw.is_empty() && raw[0] == b"sync-plan" {
         std::process::exit(kit_rs::sync_plan::main(&raw[1..])); // kit sync --dry-run's words, --expect's hash (sync_plan.rs), for unix/kit's cmd_sync
     }
-    #[cfg(unix)]
     if !raw.is_empty() && raw[0] == b"init" {
-        std::process::exit(kit_rs::addrm::init_main(&raw[1..])); // handed over at the top of unix/kit (addrm.rs); 3, 4: bash's
+        own(kit_rs::addrm::init_main(&raw[1..])); // handed over at the top of unix/kit (addrm.rs); 3, 4: bash's
     }
-    #[cfg(unix)]
     if !raw.is_empty() && matches!(raw[0].as_slice(), b"add" | b"rm" | b"remove") {
-        std::process::exit(kit_rs::addrm::add_rm_main(&raw[0], &raw[1..])); // the same (addrm.rs), then tell_after; 3, 4: bash's
+        own(kit_rs::addrm::add_rm_main(&raw[0], &raw[1..])); // the same (addrm.rs), then tell_after; 3, 4: bash's
     }
     #[cfg(unix)]
     if !raw.is_empty() && matches!(raw[0].as_slice(), b"run" | b"open") {
@@ -141,9 +150,8 @@ fn main() {
     if !raw.is_empty() && raw[0] == b"uninstall" {
         std::process::exit(kit_rs::uninstall::main(&raw[1..])); // handed over at the top of unix/kit (uninstall.rs); 3: bash's
     }
-    #[cfg(unix)]
     if !raw.is_empty() && raw[0] == b"self-update" {
-        std::process::exit(kit_rs::self_up::main()); // handed over at the top of unix/kit (self_up.rs); 5: unix/kit ends 1; 3: bash's
+        own(kit_rs::self_up::main()); // handed over at the top of unix/kit (self_up.rs); 5: unix/kit ends 1; 3: bash's
     }
     #[cfg(unix)]
     if !raw.is_empty() && raw[0] == b"install-tool" {
@@ -153,7 +161,6 @@ fn main() {
     if !raw.is_empty() && raw[0] == b"install-deps" {
         std::process::exit(kit_rs::deps::main(&raw[1..])); // handed over at the top of unix/kit (deps.rs); 4, 6: unix/kit does kit sync's part after it; 3: bash's
     }
-    #[cfg(unix)]
     if raw.len() == 1 && raw[0] == b"sync-fetch" {
         std::process::exit(kit_rs::sync_src::fetch_main()); // kit sync's sources: fetched, then add_includes (sync_src.rs), for unix/kit's rs_fetch
     }
@@ -164,11 +171,10 @@ fn main() {
         std::process::exit(kit_rs::json::main(&raw[1..])); // unix/json.awk's reading, printing and ops (json.rs), for the tests and kit-rs itself
     }
     if !raw.is_empty() && raw[0] == b"sync" {
-        #[cfg(unix)]
         if raw.get(1).is_none_or(|x| x != b"--hook") {
-            std::process::exit(kit_rs::sync_run::main(&raw[1..])); // kit sync, handed over at the top of unix/kit (sync_run.rs); 3, 4: bash's
+            own(kit_rs::sync_run::main(&raw[1..])); // kit sync, handed over at the top of unix/kit (sync_run.rs); 3, 4: bash's
         }
-        std::process::exit(kit_rs::sync::hook_main(&raw[1..])); // kit sync --hook (sync.rs): a sync due started in the background; Windows: kit.ps1's
+        own(kit_rs::sync::hook_main(&raw[1..])); // kit sync --hook (sync.rs): a sync due started in the background; Windows: kit.ps1's
     }
     #[cfg(unix)]
     if !raw.is_empty() && matches!(raw[0].as_slice(), b"diff" | b"update") {

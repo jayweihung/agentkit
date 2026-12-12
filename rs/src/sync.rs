@@ -200,8 +200,8 @@ pub fn hook_main(a: &[B]) -> i32 {
     }
     let stamp = k.conf.join("last-sync");
     let due = k.conf.join("machine.yaml").is_file() && !(stamp.is_file() && !older_10min(&stamp, k.now));
-    if due && (cfg!(windows) || a.len() > 1) {
-        return crate::task_w::fallback(if cfg!(windows) { "win-sync" } else { "sync-odd" }); // (kit.ps1's; words after --hook: bash's)
+    if due && a.len() > 1 && !cfg!(windows) {
+        return crate::task_w::fallback("sync-odd"); // (words after --hook: bash's)
     }
     transcript_check();
     tab_session(&Sh::new(k.conf.clone()));
@@ -225,16 +225,24 @@ fn start_bg(k: &crate::Kit) {
     if std::fs::metadata(&log).is_ok_and(|m| m.is_file() && m.len() > 100000) {
         let _ = std::fs::rename(&log, k.conf.join("sync.log.old"));
     }
-    let sh = std::env::var_os("KIT_RS_SH").filter(|v| !v.is_empty());
+    // (Windows: this kit-rs again, on its own: Claude's hook does not wait for it; its words as they are, LF, as kit.ps1's Sync-Bg)
+    let sh = if cfg!(windows) { std::env::current_exe().ok().map(|x| x.into_os_string()) } else { std::env::var_os("KIT_RS_SH").filter(|v| !v.is_empty()) };
     let started = sh.zip(std::fs::OpenOptions::new().create(true).append(true).open(&log).ok()).is_some_and(|(sh, mut f)| {
         use std::io::Write;
-        let d = cmd_out("date", &["+%Y-%m-%d %H:%M:%S"]).unwrap_or_default();
-        let _ = f.write_all(&[b"== ".as_slice(), &d, b"\n"].concat());
+        let d = crate::sh::date(&["+%Y-%m-%d %H:%M:%S"]).unwrap_or_default();
+        let _ = f.write_all(&[b"== ".as_slice(), d.trim_end().as_bytes(), b"\n"].concat());
         let Ok(e) = f.try_clone() else { return false };
         let here = std::env::current_dir().unwrap_or_default();
-        std::process::Command::new(sh).args(["sync", "--hook-run"]).stdin(std::process::Stdio::null()).stdout(f).stderr(e)
-            .env("KIT_LOCKED", "1").env("KIT_HOOK_DIR", here).env("GIT_HTTP_LOW_SPEED_LIMIT", "1000").env("GIT_HTTP_LOW_SPEED_TIME", "20").env("NO_NAG", "1")
-            .spawn().is_ok()
+        let here = if cfg!(windows) { crate::check::real_dir(&crate::sh::pb(&here)).map(|x| crate::sh::p(&x)).unwrap_or(here) } else { here };
+        let mut c = std::process::Command::new(sh);
+        c.args(["sync", "--hook-run"]).stdin(std::process::Stdio::null()).stdout(f).stderr(e)
+            .env("KIT_LOCKED", "1").env("KIT_HOOK_DIR", here).env("GIT_HTTP_LOW_SPEED_LIMIT", "1000").env("GIT_HTTP_LOW_SPEED_TIME", "20").env("NO_NAG", "1").env("KIT_RS_LF", "all");
+        #[cfg(windows)]
+        {
+            use std::os::windows::process::CommandExt;
+            c.creation_flags(0x0000_0008 | 0x0000_0200); // DETACHED_PROCESS, CREATE_NEW_PROCESS_GROUP
+        }
+        c.spawn().is_ok()
     });
     if !started {
         let _ = std::fs::remove_dir(&lock);

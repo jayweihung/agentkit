@@ -19,7 +19,17 @@ fn warn(m: &[u8]) {
 }
 /// hook_cmd [ARGS]
 pub(crate) fn hook_cmd(lib: &std::path::Path, a: &[u8]) -> B {
+    if cfg!(windows) {
+        return crate::claude::ps_hook_cmd(a);
+    }
     cat(&[b"'", &kit_path(lib), b"' ", a])
+}
+/// Codex's hook entry (Hook-Json, not Claude's: Windows' kit.ps1 through PowerShell)
+fn codex_json(lib: &std::path::Path, a: &[u8], t: &[u8]) -> B {
+    if !cfg!(windows) {
+        return hook_json(lib, a, t);
+    }
+    cat(&[b"{\"hooks\":[{\"type\":\"command\",\"command\":", &crate::claude::json_str(&hook_cmd(lib, a)), b",\"timeout\":", t, b"}]}"])
 }
 /// json_arr : lines (not empty ones) -> ["a", "b"]
 fn json_arr(v: &[B]) -> B {
@@ -189,14 +199,14 @@ fn run() -> R<()> {
         }
     };
     // codex_hooks's edit
-    let hf = cat(&[&p.codex_dir, b"/hooks.json"]);
+    let hf = crate::sh::join(&p.codex_dir, b"hooks.json");
     let (mut ops, mut changed) = (B::new(), Vec::new());
     if codex {
         for e in [&b"SessionStart"[..], b"UserPromptSubmit", b"PreToolUse"] {
             let hj = match e {
-                b"SessionStart" => hook_json(&lib, b"sync --hook", b"10"),
-                b"UserPromptSubmit" => hook_json(&lib, b"handoff-hook", b"5"),
-                _ => cat(&[b"{\"matcher\":\"Bash|apply_patch\",", &hook_json(&lib, b"codex-guard", b"10")[1..]]),
+                b"SessionStart" => codex_json(&lib, b"sync --hook", b"10"),
+                b"UserPromptSubmit" => codex_json(&lib, b"handoff-hook", b"5"),
+                _ => cat(&[b"{\"matcher\":\"Bash|apply_patch\",", &codex_json(&lib, b"codex-guard", b"10")[1..]]),
             };
             let old = st.get(b"hook.codex", e);
             if hj == old {
@@ -235,7 +245,7 @@ fn run() -> R<()> {
         if !changed.is_empty() || st.get(b"told", b"codex-guard") == b"ask" {
             let (l, u) = own_hooks(&hooks_list(&p.home));
             if l > 0 && u == 0 {
-                let _ = std::fs::remove_file(bp(&cat(&[&p.conf, b"/notes/pending/codex-hooks"])));
+                let _ = std::fs::remove_file(bp(&crate::sh::join(&p.conf, b"notes/pending/codex-hooks")));
                 st.set(b"told", b"codex-guard", Some(b"1"));
             } else if !changed.is_empty() {
                 st.set(b"told", b"codex-guard", Some(if l > 0 { b"ask" } else { b"1" }));
@@ -244,10 +254,10 @@ fn run() -> R<()> {
         }
         // the team's tools.deny, kept for kit codex-guard
         said(&e_deny);
-        let rd = cat(&[&p.conf, b"/ctx/required-deny.txt"]);
+        let rd = crate::sh::join(&p.conf, b"ctx/required-deny.txt");
         let want = deny.join(&b'\n');
         if !(is_file(&rd) && std::fs::read(bp(&rd)).map(chomp).ok() == Some(want.clone())) {
-            let _ = std::fs::create_dir_all(bp(&cat(&[&p.conf, b"/ctx"])));
+            let _ = std::fs::create_dir_all(bp(&crate::sh::join(&p.conf, b"ctx")));
             // tmp + rename: a half-written list would hold back less than the team's deny (codex-guard reads it)
             crate::sync_files::clear_tmp(&bp(&rd), b".tmp.");
             let tmp = bp(&cat(&[&rd, format!(".tmp.{}", std::process::id()).as_bytes()]));
@@ -258,7 +268,7 @@ fn run() -> R<()> {
     }
     if let Some(js) = js {
         said(&e_deny);
-        let f = cat(&[&p.omp_dir, b"/hooks/pre/kit.js"]);
+        let f = crate::sh::join(&p.omp_dir, b"hooks/pre/kit.js");
         if omp_hook_put(&f, &js)? {
             st.set(b"hook.omp", b"kit.js", Some(b"1"));
         } else if st.get(b"told", b"omp-hook").is_empty() {
@@ -275,7 +285,7 @@ fn run() -> R<()> {
 
 /// omp_compact's reading: omp's compaction.thresholdPercent (yget | tr -d "\"' \r"; an error in config.yml: in ck.err)
 pub(crate) fn omp_cur(ck: &mut Ck, p: &Paths) -> B {
-    let v = ck.yget(&cat(&[&p.omp_dir, b"/config.yml"]), b"compaction.thresholdPercent").join(&b'\n');
+    let v = ck.yget(&crate::sh::join(&p.omp_dir, b"config.yml"), b"compaction.thresholdPercent").join(&b'\n');
     chomp(v.into_iter().filter(|c| !b"\"' \r".contains(c)).collect())
 }
 /// omp_compact COMPACT (omp at OB, its value now OCUR): the team's compact -> omp's compaction.thresholdPercent, written by
@@ -311,7 +321,8 @@ pub(crate) fn omp_compact(st: &State, ob: &std::path::Path, ocur: &[u8], compact
 
 /// kit_pending_ask ID TEXT : kit pending add ... --keep --no-task (its words to nowhere), then said
 pub(crate) fn pending_ask(id: &[u8], text: &[u8]) {
-    let sh = env("KIT_RS_SH");
+    // (Windows: this kit-rs, whose kit pending add it is there)
+    let sh = if cfg!(windows) { std::env::current_exe().map(|x| crate::sh::pb(&x)).unwrap_or_default() } else { env("KIT_RS_SH") };
     if !sh.is_empty() {
         let o = |b: &[u8]| unsafe { std::ffi::OsStr::from_encoded_bytes_unchecked(b) }.to_os_string();
         let _ = Command::new(o(&sh))

@@ -627,6 +627,25 @@ pub fn office_cut(x: &[u8], m: usize) -> B {
     o
 }
 
+/// a path from the top: / (Windows: [IO.Path]::IsPathRooted, kit.ps1's: / or \ first, or a drive)
+pub fn rooted(p: &[u8]) -> bool {
+    p.first() == Some(&b'/') || (cfg!(windows) && (p.first() == Some(&b'\\') || p.get(1) == Some(&b':')))
+}
+/// DIR/NAME (Windows: kit.ps1's Join-Path: every / a \\, one \\ between)
+pub fn join(d: &[u8], n: &[u8]) -> B {
+    if !cfg!(windows) {
+        return [d, b"/", n].concat();
+    }
+    let w = |x: &[u8]| -> B { x.iter().map(|&c| if c == b'/' { b'\\' } else { c }).collect() };
+    let mut a = w(d);
+    while a.len() > 1 && a.last() == Some(&b'\\') && !a.ends_with(b":\\") {
+        a.pop();
+    }
+    let b = w(n);
+    let b = b.strip_prefix(b"\\").unwrap_or(&b);
+    if a.ends_with(b"\\") { [&a[..], b].concat() } else { [&a[..], b"\\", b].concat() }
+}
+
 /// $PWD as bash has it (the logical path, when it is this folder), else the folder.
 pub fn pwd() -> B {
     let cur = std::env::current_dir().unwrap_or_default();
@@ -766,7 +785,10 @@ pub fn json_out(on: bool) {
 /// Windows: kit.ps1 ends each line with CR LF ([Console]::WriteLine) on stderr, and on stdout but for --json (json_out):
 /// the same here. Elsewhere B as it is.
 pub fn crlf(err: bool, b: &[u8]) -> std::borrow::Cow<'_, [u8]> {
-    if !cfg!(windows) || (!err && JSON_OUT.load(std::sync::atomic::Ordering::Relaxed)) {
+    // (KIT_RS_LF: a kit sync part whose stdout kit-rs reads itself, addrm.rs Parts)
+    // (KIT_RS_LF=all: both, the background sync's sync.log)
+    let lf = std::env::var_os("KIT_RS_LF");
+    if !cfg!(windows) || lf.as_deref() == Some("all".as_ref()) || (!err && (JSON_OUT.load(std::sync::atomic::Ordering::Relaxed) || lf.is_some())) {
         return std::borrow::Cow::Borrowed(b);
     }
     let mut o = Vec::with_capacity(b.len() + 16);

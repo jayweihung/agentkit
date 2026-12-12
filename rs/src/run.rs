@@ -497,48 +497,6 @@ fn dirname(x: &[u8]) -> B {
         None => b".".to_vec(),
     }
 }
-/// tab_copy TABDIR KIND NAME : this machine's copy of it into the tab; false: no source has it
-pub(crate) fn tab_copy(ck: &mut Ck, conf: &Path, t: &[u8], k: &[u8], n: &[u8]) -> bool {
-    let Ok(Some(pi)) = ck.find_item(k, n) else { return false };
-    match k {
-        b"skill" => {
-            let sk = cat(&[t, b"/.claude/skills"]);
-            let _ = std::fs::create_dir_all(p(&sk));
-            let dst = cat(&[&sk, b"/", n]);
-            rm_rf(&p(&dst));
-            rm_rf(&p(&cat(&[t, b"/hidden/", n])));
-            sh_ok(Command::new("cp").arg("-R").arg(os(&dirname(&pi))).arg(os(&dst)));
-            drop_caches(&dst);
-            crate::sync_skills::link_deps(conf, n, &p(&dst));
-        }
-        b"rule" => {
-            let _ = std::fs::create_dir_all(p(&cat(&[t, b"/rules"])));
-            sh_ok(Command::new("cp").arg(os(&pi)).arg(os(&cat(&[t, b"/rules/", n, b".md"]))));
-        }
-        b"mcp" => {
-            let md = cat(&[t, b"/mcp"]);
-            let _ = std::fs::create_dir_all(p(&md));
-            let pre = cat(&[n, b"."]);
-            if let Ok(rd) = std::fs::read_dir(p(&md)) {
-                for e in rd.flatten() {
-                    if e.file_name().as_encoded_bytes().starts_with(&pre) && !e.file_type().is_ok_and(|t| t.is_dir()) {
-                        let _ = std::fs::remove_file(e.path());
-                    }
-                }
-            }
-            let b = pi.rsplit(|&c| c == b'/').next().unwrap_or(&pi);
-            sh_ok(Command::new("cp").arg(os(&pi)).arg(os(&cat(&[&md, b"/", b]))));
-        }
-        _ => {
-            let _ = std::fs::create_dir_all(p(&cat(&[t, b"/plugins"])));
-            let dst = cat(&[t, b"/plugins/", n]);
-            rm_rf(&p(&dst));
-            let src = pi.strip_suffix(b"/.claude-plugin/plugin.json").unwrap_or(&pi);
-            sh_ok(Command::new("cp").arg("-R").arg(os(src)).arg(os(&dst)));
-        }
-    }
-    true
-}
 
 // ---------- the tool ----------
 /// the tool with kit-rs's own variables out of its environment
@@ -933,7 +891,7 @@ fn open_tab(k: &crate::Kit, tool: &str, agent: &[u8], id: &[u8], rest: &[B]) -> 
                     if bad_name(n) {
                         return bad_name_die(n);
                     }
-                    if tab_copy(&mut ck, conf, &t, kd, n) {
+                    if crate::addrm::tab_copy(&mut ck, conf, &t, kd, n) {
                         items.extend_from_slice(&cat(&[b"\nitem\t", kd, b"\t", n, b"\tagent"]));
                     } else {
                         warn(&cat(&[kd, b" ", n, " 不在任何來源裡：沒有放進來".as_bytes()]));
