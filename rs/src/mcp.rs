@@ -1688,7 +1688,7 @@ mod t {
             assert_eq!(s(&yaml_info(input.as_bytes(), name.as_bytes())), s(&want), "case {case}, name {name:?}:\n{input}");
         }
     }
-    /// kit new mcp --config's pastes, as unix/mcp.awk prints them (tests/sh/rs-gen.sh: 900 made-up ones against awk itself)
+    /// kit new mcp --config's pastes, as unix/mcp.awk prints them (tests/sh/rs-win.sh: 900 made-up ones against awk itself)
     #[test]
     fn paste_like_mcp_awk() {
         use super::paste;

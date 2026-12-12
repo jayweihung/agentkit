@@ -164,7 +164,7 @@ fn main() {
         std::process::exit(kit_rs::sync_files::rules_main()); // kit sync's CLAUDE.md, Codex's and omp's AGENTS.md (sync_files.rs), for unix/kit's apply_rules
     }
     if raw.len() == 5 && raw[0] == b"mcp-paste" {
-        // mcp.rs's paste: unix/mcp.awk -v mode=FORM -v name=NAME -v pin=PIN FILE's lines, for the tests (tests/sh/rs-gen.sh)
+        // mcp.rs's paste: unix/mcp.awk -v mode=FORM -v name=NAME -v pin=PIN FILE's lines, for the tests (tests/sh/rs-win.sh)
         let i = std::fs::read(String::from_utf8_lossy(&raw[4]).as_ref()).unwrap_or_default();
         let o = kit_rs::mcp::paste(&String::from_utf8_lossy(&raw[1]), &i, &raw[2], &raw[3]);
         let mut so = std::io::stdout().lock();

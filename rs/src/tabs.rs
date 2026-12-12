@@ -23,7 +23,7 @@ pub fn ps_lib() -> Option<PathBuf> {
     let f = std::env::var_os("KIT_RS_PS1").filter(|v| !v.is_empty()).map(PathBuf::from).or_else(|| std::env::current_exe().ok())?;
     f.parent().map(|p| p.to_path_buf())
 }
-/// what programs read (kit api), as unix/kit's KIT_API and kit.ps1's $script:KitApi (tests/sh/api.sh checks the three are the same)
+/// what programs read (kit api), as unix/kit's KIT_API and kit.ps1's $script:KitApi (tests/sh/rs-win.sh checks the three are the same)
 pub const KIT_API: &str = "1.69";
 /// KIT_VERSION, KIT_API of that unix/kit (KIT_API: kit-rs's own, the same); Windows: of ps_lib, as kit.ps1's
 pub fn version_api() -> Option<(B, B)> {
