@@ -6,7 +6,7 @@
 //! taken out, an edit json.awk refuses: its words, kit stops (5).
 use crate::card::B;
 use crate::check::{is_file, Ck};
-use crate::claude::{hook_json, kit_path, Edit};
+use crate::claude::{hook_json, Edit};
 use crate::items::State;
 use crate::sync_files::{bp, cat, chomp, env, Paths, R};
 use std::io::Write;
