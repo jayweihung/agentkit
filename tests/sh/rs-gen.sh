@@ -4,6 +4,8 @@
 # kit-rs built here (or $KIT_RS); no cargo: skipped. Each step twice from the same state, through unix/kit: bash alone (KIT_RS=off)
 # and with kit-rs (handed over first): their stdout, stderr, exit code and the whole state folder (kit's own and the sources in
 # it) the same. The next step goes on from bash's state. kit-rs's exit codes logged (a fake kit-rs in front of it).
+# a busy CI machine can take more than the default 5 s to answer node --version: bash and kit-rs then differ (as mcp.sh)
+export KIT_PROBE_WAIT=30
 RSD="$HERE/../rs"
 REV=$(cat "$HERE/../unix/.rev" 2>/dev/null || git -C "$HERE/.." rev-parse HEAD)
 if [ -n "${KIT_RS:-}" ] && [ -x "$KIT_RS" ]; then RS=$KIT_RS
