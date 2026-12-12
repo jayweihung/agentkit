@@ -260,7 +260,7 @@ json_str() { # quote a string for JSON
 # Python's caches (__pycache__/, .pyc, .pyo: written next to a skill's scripts when they run) are never part of a skill:
 # not hashed, not checked, not sent, not copied (only kit's own new copies lose them; your folders are never touched)
 CACHE_RE='(^|/)__pycache__(/|$)|\.py[co]$'
-not_cache() { grep -vE "$CACHE_RE"; return 0; }; tree_files() { local d=$1; shift; find "$d" -type d \( -name .git -o -name __pycache__ \) -prune -o -type f ! -name '*.py[co]' "$@" -print0 | LC_ALL=C sort -z; }   # not_cache: file names on stdin, without Python's caches; tree_files DIR [more of find's tests]: the files grep -r --exclude-dir=.git --exclude-dir=__pycache__ --exclude='*.py[co]' DIR reads, NUL after each, in byte order (grep -r's and find's: the file system's, ext4's not tmpfs's)
+not_cache() { grep -vE "$CACHE_RE"; return 0; }; tree_files() { local d=$1; shift; find -H "$d" -type d \( -name .git -o -name __pycache__ \) -prune -o -type f ! -name '*.py[co]' "$@" -print0 | LC_ALL=C sort -z; }   # not_cache: file names on stdin, without Python's caches; tree_files DIR [more of find's tests]: the files grep -r --exclude-dir=.git --exclude-dir=__pycache__ --exclude='*.py[co]' DIR reads, NUL after each, in byte order (grep -r's and find's: the file system's, ext4's not tmpfs's)
 drop_caches() { # drop_caches DIR : DIR is kit's new copy: no Python caches, and only you can write it (a umask 002 machine
     # made it group-writable: hooks that run only files that are yours, nvim-jay's, then never ran; a hook root runs must not be anyone's to change)
     find "$1" \( -name __pycache__ -o -name '*.py[co]' \) -prune -exec rm -rf {} +; chmod -R go-w "$1" 2>/dev/null || :
