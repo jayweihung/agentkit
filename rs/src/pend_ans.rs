@@ -402,8 +402,9 @@ fn card_done(d: &[u8]) -> bool {
 }
 
 /// what pend_accept moves: the open actions not jay's (owner: its --agent, else who wrote it), "k, agent, tab, after (renumbered),
-/// extra, wait, eta, owner, text" each
-fn moves(d: &[u8]) -> Vec<[B; 9]> {
+/// extra, wait, eta, owner, text" each; not the one that waited for this 驗收 (ID: its wait ask:ID, or 驗收 in its words: done
+/// with the card, #152 action 58), those in the second list
+fn moves(d: &[u8], id: &[u8]) -> (Vec<[B; 9]>, Vec<i64>) {
     let (mut k, mut a, mut b, mut tx, mut af, mut ex) = (0i64, HashMap::<i64, B>::new(), HashMap::<i64, B>::new(), HashMap::<i64, B>::new(), HashMap::<i64, B>::new(), HashMap::<i64, B>::new());
     let (mut w, mut e) = (HashMap::<i64, B>::new(), HashMap::<i64, B>::new());
     let mut open = std::collections::BTreeSet::new();
@@ -441,21 +442,23 @@ fn moves(d: &[u8]) -> Vec<[B; 9]> {
     }
     let g = |m: &HashMap<i64, B>, i: i64| m.get(&i).cloned().unwrap_or_default();
     let ow = |i: i64| [g(&ex, i), g(&a, i), g(&b, i)].into_iter().find(|x| !x.is_empty()).unwrap_or_default();
+    let acc: Vec<i64> = (1..=k).filter(|i| open.contains(i) && (g(&w, *i) == bb!("ask:", id) || crate::sh::index_of(&g(&tx, *i), "驗收".as_bytes()).is_some())).collect();
     let mut nw = HashMap::new();
     for i in 1..=k {
-        if open.contains(&i) && !ow(i).is_empty() && ow(i) != b"jay" {
+        if open.contains(&i) && !acc.contains(&i) && !ow(i).is_empty() && ow(i) != b"jay" {
             let m = nw.len() as i64 + 1;
             nw.insert(i, m);
         }
     }
-    (1..=k)
+    let mv = (1..=k)
         .filter(|i| nw.contains_key(i))
         .map(|i| {
             let af2: Vec<B> = g(&af, i).split(|&c| c == b',').filter_map(|x| nw.get(&(crate::awk::num(x) as i64)).map(|v| n(v))).collect();
             let (wt, et) = if w.contains_key(&i) { (g(&w, i), g(&e, i)) } else { (B::new(), B::new()) };
             [n(i), g(&a, i), g(&b, i), af2.join(&b","[..]), g(&ex, i), wt, et, ow(i), g(&tx, i)]
         })
-        .collect()
+        .collect();
+    (mv, acc)
 }
 
 /// pend_accept : (#259) jay answered 通過 to card N's 驗收 question ID: its open actions not his move to a new card 「#N 的後續：
@@ -463,7 +466,7 @@ fn moves(d: &[u8]) -> Vec<[B; 9]> {
 fn accept(r: &mut Run, id: &[u8]) -> R<()> {
     let (o, of) = (r.tn.clone(), r.tf.clone());
     let d = std::fs::read(&of).unwrap_or_default();
-    let x = moves(&d);
+    let (x, acc) = moves(&d, id);
     let (ch, tk) = r.tabs();
     let (mut m, mut c, mut w) = (B::new(), 0, Vec::<(B, B)>::new());
     if !x.is_empty() {
@@ -500,9 +503,15 @@ fn accept(r: &mut Run, id: &[u8]) -> R<()> {
     }
     r.tn = o.clone();
     r.tf = of;
+    let pf = bb!("站長驗收通過：", id, "（#", o, " 的驗收題）");
+    for k in &acc {
+        // (#152 action 58: the action that waited for this 驗收 is done now, not moved)
+        if !r.kit(&[b"task", b"act", &o, &n(k), b"done", b"--proof", &pf], &[("JSON_OUT", b""), ("QUIET", b"1"), ("KIT_TASKS_HERE", b"1")]) {
+            r.warn(bb!("#", o, " 的行動 #", n(k), " 沒標成做完（站長驗收通過 ", id, "）"));
+        }
+    }
     let mv = if m.is_empty() { B::new() } else { bb!("；還沒做完的 ", n(c), " 項搬到 #", m) };
     r.notice(&bb!("站長驗收通過，這張收了", mv), b"")?;
-    let pf = bb!("站長驗收通過：", id, "（#", o, " 的驗收題）");
     if !r.kit(&[b"task", b"done", &o, "站長驗收通過".as_bytes(), b"--proof", &pf, b"--all"], &[("JSON_OUT", b""), ("QUIET", b"1"), ("KIT_TASKS_HERE", b"1")]) {
         r.warn(bb!("#", o, " 沒收成（站長驗收通過 ", id, "）"));
         return Ok(());
@@ -735,9 +744,14 @@ mod t {
     #[test]
     fn small() {
         let c = b"1\tnew\tdev\tt7\tx\t\n2\tact\tdev\tt7\ta\t|\n3\tact\t\t\tb\t|jay\n4\tact\tdev\tt7\tc\t|\n5\tactdone\tdev\tt7\t\t3\n";
-        assert!(!moves(c).is_empty() && !card_done(c));
+        assert!(!moves(c, b"v1").0.is_empty() && !card_done(c));
         let c2 = b"1\tact\tdev\tt7\ta\t|jay\n2\tact\tjay\t\tb\t|\n3\tgive\t\t\t\t1|jay\n";
-        assert!(moves(c2).is_empty());
+        assert!(moves(c2, b"v1").0.is_empty());
+        // (#152 action 58) the one that waits for this 驗收 (ask:v1, or 驗收 in its words): not moved, done with the card
+        let c3 = "1\tact\tdev\tt7\t等站長驗收\t|\n2\twait\t\t\task:v1\t1|\n3\tact\tdev\tt7\t寫說明\t|\n4\tact\tdev\tt7\t等它\t|\n5\twait\t\t\task:v1\t3|\n".as_bytes();
+        let (m, a) = moves(c3, b"v1");
+        assert_eq!((m.len(), a), (1, vec![1, 3]));
+        assert_eq!(m[0][8], "寫說明".as_bytes());
         assert!(card_done(b"1\tdone\ta\tb\tc\t\n") && !card_done(b"1\tdone\ta\tb\tc\t\n2\tset\ta\tb\tdoing\tstate\n"));
         assert_eq!(cut200(&[b'a'; 300]).len(), 200);
     }
