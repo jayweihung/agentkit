@@ -9,6 +9,7 @@
 更新後要做：`kit self-update`、`kit sync`（Mac、Linux、Windows）。
 
 - **Mac 上的「編譯要排鎖」不再誤擋（#152）**：只擋 Mac 自己在指令開頭跑的編譯和長測試；寫在字串、heredoc、註解裡的，`grep`、`ps` 的參數，`ssh` 到別台跑的，都不擋。`lockf … mac-heavy.lock` 後面少了 `taskpolicy -b` 的照樣擋。
+- **編譯機上跑整套測試要排 `ci-heavy`（#314）**：`ssh` 到編譯機（`ssh home 'ssh …'` 兩層也算）跑整套測試（`tests/run.sh` 不帶段名或三段以上、`full*.sh`、`xargs -P`、`cargo nextest` 沒帶 `-E` 或名字、`pytest -n`），又沒包在 `ci-heavy run` 裡，會被擋下，提示改成 `ci-heavy run --task <這格的卡> -- <原本的指令>`。只跑一兩段、`cargo check`、單一測試檔不擋。
 - **任務卡有等級（#355）**：`kit task new … --level 緊急|優先|一般|不急`、`kit task set N level …`，沒寫是「一般」。「緊急」「優先」只有站長和主管能設；「優先」同時最多 3 張，第 4 張會被拒絕並列出那 3 張。任務清單、`kit task stopcheck`、Stop hook 的「先做」、巡邏都照 緊急 → 優先 → 一般 → 不急 排，同等級照時間。CI 或上線紅了沒人等的卡自動是「緊急」，目標超過範圍的卡是「優先」（#305）。`kit task list --json`、`kit task show --json` 多了 `level`（kit api 1.69）。
 - **驗收通過不再多開一張空的後續卡（#152）**：站長答「通過」時，等這個驗收的行動直接標成做完；只把其他還沒做的搬到後續卡，沒有要搬的就不開。
 - **`--wait ci:next@<repo>`（#152）**：還沒推、不知道 sha 時，等那個 repo 下一個推上去的 commit 的 CI 結果。CI 報結果時加 `--repo <repo>`（`kit event ci <sha> ok --repo agentkit`）就會叫醒。等別格某個行動做完用 `--wait act:<卡>#<行動>`（0.32.42 起就有）。

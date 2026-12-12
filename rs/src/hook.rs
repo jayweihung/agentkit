@@ -140,9 +140,41 @@ fn lockf_bare(r: &[u8]) -> bool {
     let tp = index_of(seg, b"taskpolicy").is_some_and(|j| (j + 10..seg.len()).any(|k| bl(seg[k]) && seg[k + 1..].starts_with(b"-b") && seg.get(k + 3).map_or(true, |&c| bl(c))));
     index_of(seg, b"mac-heavy.lock").is_some() && !tp && (1..seg.len()).any(|k| bl(seg[k - 1]) && heavy_core(&seg[k..]))
 }
-/// ci_heavy_hint CMD : ssh to the build machine running the whole of tests/run.sh (#314: it fills the disk's queue, CI's runs wait)
-fn ci_heavy_hint(cmd: &[u8]) -> bool {
-    cmd_starts(cmd, &mut |r| w(r, "ssh").is_some_and(|x| x.first().is_some_and(|&c| bl(c))) && index_of(r, b"home-ci-appbuild").is_some() && index_of(r, b"tests/run.sh").is_some())
+/// ci_heavy CMD : ssh to the build machines (home-ci-appbuild, home-ci-qtdev; through ssh home too) running a whole suite, not
+/// in ci-heavy run (#314 action 116: it fills the disk's queue, CI's runs wait): tests/run.sh with no section or three or more,
+/// full*.sh, xargs -P, cargo nextest with no -E and no filter, pytest -n. One or two sections, cargo check, one test file: fine.
+/// shortcut: only the ssh's own line (a heredoc fed to it not read); a shell parser if that is missed
+fn ci_heavy(cmd: &[u8]) -> bool {
+    cmd_starts(cmd, &mut |r| {
+        if !(w(r, "ssh").is_some_and(|x| x.first().is_some_and(|&c| bl(c))) && (index_of(r, b"home-ci-appbuild").is_some() || index_of(r, b"home-ci-qtdev").is_some())) {
+            return false;
+        }
+        // (its words; quotes and ; & | ( ) ` a ";" of their own: where a command ends)
+        let s: B = r.iter().flat_map(|&c| if b";&|()'\"`".contains(&c) { b" ; ".to_vec() } else { vec![c] }).collect();
+        let v: Vec<&[u8]> = s.split(|&c| bl(c)).filter(|x| !x.is_empty()).collect();
+        let after = |i: usize| v[i + 1..].iter().take_while(|x| **x != b";").copied().collect::<Vec<&[u8]>>();
+        let name = |x: &[u8]| x.first().is_some_and(u8::is_ascii_lowercase) && x.iter().all(|&c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == b'-');
+        let base = |x: &[u8]| x[x.iter().rposition(|&c| c == b'/').map_or(0, |p| p + 1)..].to_vec();
+        let wrap = v.windows(2).any(|p| p[0] == b"ci-heavy" && p[1] == b"run");
+        let suite = (0..v.len()).any(|i| {
+            let x = v[i];
+            if x == b"tests/run.sh" || x.ends_with(b"/tests/run.sh") {
+                let k = after(i).into_iter().filter(|y| name(y)).count();
+                k == 0 || k >= 3
+            } else if base(x).starts_with(b"full") && base(x).ends_with(b".sh") && base(x).len() >= 7 {
+                true
+            } else if x == b"xargs" {
+                after(i).into_iter().any(|y| y.starts_with(b"-P"))
+            } else if x == b"nextest" {
+                !after(i).into_iter().any(|y| y.starts_with(b"-E") || (!y.starts_with(b"-") && y != b"run" && !y.iter().all(u8::is_ascii_digit)))
+            } else if base(x) == b"pytest" {
+                after(i).into_iter().any(|y| y.starts_with(b"-n"))
+            } else {
+                false
+            }
+        });
+        suite && !wrap
+    })
 }
 
 // ---------- HC_SEND_AT: does the command run hc send where a command starts (not in quotes, a heredoc or a comment) ----------
@@ -501,10 +533,15 @@ pub(crate) fn sendcheck(kit: &Kit, sh: &Sh, claude: bool, hin: &[u8]) -> B {
     if mac_heavy(&cmd) {
         return deny("Mac 上的編譯和長測試要排鎖、只用省電核心：lockf -k ~/.cache/qt-app/mac-heavy.lock taskpolicy -b <這個指令>（cargo 加 -j 2，gradle 加 --max-workers=2；有 cd 就先 cd 再接 lockf）。12/10 半夜幾個一起跑，沒風扇的 Mac 過熱、WindowServer 沒回應，整台當機重開（ci-first）；能交給 CI 的就推 ci".as_bytes());
     }
+    if ci_heavy(&cmd) {
+        // (N: this tab's card, when it has one)
+        let (htab, hagent) = here(sh);
+        let m = mine(kit, sh, &htab, &hagent).unwrap_or_default();
+        let l: Vec<&[u8]> = m.split(|&c| c == b'\n').filter(|l| !l.is_empty()).collect();
+        let n: &[u8] = if l.len() == 1 { &l[0][..l[0].iter().position(|&c| c == b'\t').unwrap_or(l[0].len())] } else { b"N" };
+        return deny(&cat(&["編譯機上跑整套測試要排 ci-heavy，不然會跟 CI 搶硬碟、CI 的批次跟著變慢（#314）：遠端那段改成 ci-heavy run --task ".as_bytes(), n, " -- <原本的指令>（只跑一兩段、cargo check、單一測試檔不用排）；整套能交給 CI 的就推 ci".as_bytes()]));
+    }
     if !runs_hc_send(&cmd) {
-        if ci_heavy_hint(&cmd) {
-            return context("編譯機上的整套 tests/run.sh 會跟 CI 搶硬碟，CI 的批次跟著變慢（#314）：整套交給 CI（推 ci）；真的要手動跑，一次一份、-j 2，開跑前確認 home 沒有 app-ci 在跑（pgrep -fc \"ci/bin/app-ci \" 是 0）；之後改走 ci-heavy 排隊".as_bytes());
-        }
         return B::new();
     }
     let (htab, hagent) = here(sh);
@@ -913,7 +950,23 @@ mod t {
             "cat > x.sh <<'EOF'\ncargo build -j 2\nbash tests/run.sh\nEOF", "ssh home 'ssh -o BatchMode=yes home-ci-appbuild \"cd k && tests/run.sh -j 2\"'", "lockf -k ~/.cache/qt-app/mac-heavy.lock taskpolicy -b cargo build -j 2", "echo 'cargo build' # tests/run.sh"] {
             assert!(!heavy_here(c.as_bytes()), "{c}");
         }
-        assert!(ci_heavy_hint(b"ssh home 'ssh -o BatchMode=yes home-ci-appbuild \"cd k && tests/run.sh -j 2\"'") && !ci_heavy_hint(b"ssh home 'ssh home-ci-appbuild \"bash tests/sh/rs.sh\"'") && !ci_heavy_hint(b"echo 'ssh home-ci-appbuild tests/run.sh'"));
+        for (c, y) in [
+            (&b"ssh home 'ssh -o BatchMode=yes home-ci-appbuild \"cd k && tests/run.sh -j 2\"'"[..], true),
+            (b"ssh home 'ssh home-ci-appbuild \"bash tests/run.sh rs task task2\"'", true),
+            (b"ssh home-ci-qtdev 'cd q && ./full-test.sh'", true),
+            (b"ssh home-ci-qtdev 'ls t | xargs -P 4 -n 1 pytest'", true),
+            (b"ssh home-ci-appbuild 'cargo nextest run --workspace'", true),
+            (b"ssh home-ci-qtdev 'python -m pytest -n auto tests'", true),
+            (b"ssh home 'ssh home-ci-appbuild \"cd k && tests/run.sh -j 2 rs-addrm place\"'", false),
+            (b"ssh home-ci-appbuild 'ci-heavy run --task 5 -- tests/run.sh -j 2'", false),
+            (b"ssh home-ci-appbuild 'cargo check -j 4 && cargo nextest run -E test(x)'", false),
+            (b"ssh home-ci-qtdev 'pytest tests/test_a.py'", false),
+            (b"ssh home 'ssh home-ci-appbuild \"bash tests/sh/rs.sh\"'", false),
+            (b"ssh home 'cd k && tests/run.sh'", false),
+            (b"echo 'ssh home-ci-appbuild tests/run.sh'", false),
+        ] {
+            assert_eq!(ci_heavy(c), y, "{}", String::from_utf8_lossy(c));
+        }
         assert!(runs_hc_send(b"cd x && hc send t2 hi") && runs_hc_send(b"FOO=\"a b\" sudo hc send t2 x") && runs_hc_send(b"cat <<'EOF'\nhc send x\nEOF\nhc send t2 y"));
         assert!(!runs_hc_send(b"echo 'hc send t2'") && !runs_hc_send(b"cat <<EOF\nhc send t2 x\nEOF") && !runs_hc_send(b"x # hc send t2 y") && !runs_hc_send(b"hc send"));
         assert_eq!(tag_sends(b"cd x && hc send --key k t2 \"hi\"", b"[#c #5] "), Some(b"cd x && hc send --key k t2 \"[#c #5] hi\"".to_vec()));

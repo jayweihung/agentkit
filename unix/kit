@@ -5228,7 +5228,7 @@ HC_SEND_AWK='{ o = ""; s = $0                      # each "hc send [options] ADD
 # Does the command run hc send: only where a command starts (the start, a new line, ; & | ( ` $( && ||, then do else {; after
 # sudo env command exec, X=value), not in quotes, a heredoc's lines or a comment (--proof "...hc send...": not). A line at a time.
 # shortcut: xargs, bash -c '...', "$(...)" in double quotes not seen (only a card reminder missed); a full shell parser if it matters
-# (-v pr=1: each command's start printed, the rest of its line: mac_heavy, ci_heavy_hint)
+# (-v pr=1: each command's start printed, the rest of its line: mac_heavy, ci_heavy)
 HC_SEND_AT='{ s = $0; sub(/\r$/, "", s); L = length(s)
     if (hk < hn) { sub(/^\t+/, "", s); if (s == H[hk + 1]) hk++; next }   # (in a heredoc: only its end marker)
     if (!q && !b) st = 1; b = 0; i = 1
@@ -5262,9 +5262,21 @@ mac_heavy() { # mac_heavy CMD : succeeds when CMD runs a heavy job on the Mac it
         /^lockf[ \t]/ { s = $0; sub(/[;&|].*/, "", s); if (index(s, "mac-heavy.lock") && s !~ /taskpolicy.*[ \t]-b([ \t]|$)/ && s ~ inn) { f = 1; exit } }
         END { exit !f }'
 }
-ci_heavy_hint() { # ci_heavy_hint CMD : it runs ssh to the build machine with the whole of tests/run.sh (#314: CI's runs wait on its disk)
-    printf '%s' "$1" | LC_ALL=C awk -v pr=1 "$HC_SEND_AT" | LC_ALL=C awk '/^ssh[ \t]/ && index($0, "home-ci-appbuild") && index($0, "tests/run.sh") { f = 1; exit } END { exit !f }'
-}
+# ssh to the build machines (home-ci-appbuild, home-ci-qtdev; through ssh home too) running a whole suite not in ci-heavy run (#314
+# action 116: it fills the disk's queue, CI's runs wait): tests/run.sh with no section or three or more, full*.sh, xargs -P, cargo
+# nextest with no -E and no filter, pytest -n. shortcut: only the ssh's own line (a heredoc fed to it not read), as kit-rs's
+CI_HEAVY_AT='/^ssh[ \t]/ && (index($0, "home-ci-appbuild") || index($0, "home-ci-qtdev")) {
+    s = $0; gsub(/[;&|()\047"`]/, " ; ", s); n = split(s, w, /[ \t]+/); wrap = 0; suite = 0
+    for (i = 1; i <= n; i++) {
+        if (w[i] == "ci-heavy" && w[i + 1] == "run") wrap = 1
+        if (w[i] ~ /(^|\/)tests\/run\.sh$/) { k = 0; for (j = i + 1; j <= n && w[j] != ";"; j++) if (w[j] ~ /^[a-z][a-z0-9-]*$/) k++; if (k == 0 || k >= 3) suite = 1 }
+        else if (w[i] ~ /(^|\/)full[^\/]*\.sh$/) suite = 1
+        else if (w[i] == "xargs") { for (j = i + 1; j <= n && w[j] != ";"; j++) if (w[j] ~ /^-P/) suite = 1 }
+        else if (w[i] == "nextest") { k = 0; for (j = i + 1; j <= n && w[j] != ";"; j++) if (w[j] ~ /^-E/ || (w[j] !~ /^-/ && w[j] != "run" && w[j] !~ /^[0-9]+$/)) k = 1; if (!k) suite = 1 }
+        else if (w[i] ~ /(^|\/)pytest$/) { for (j = i + 1; j <= n && w[j] != ";"; j++) if (w[j] ~ /^-n/) suite = 1 } }
+    if (suite && !wrap) { f = 1; exit } }
+END { exit !f }'
+ci_heavy() { printf '%s' "$1" | LC_ALL=C awk -v pr=1 "$HC_SEND_AT" | LC_ALL=C awk "$CI_HEAVY_AT"; }   # ci_heavy CMD : it does (above)
 # The first hc send of a command: "ADDRESS TAB MESSAGE" (its quotes off; options skipped), the whole command one record
 HC_SEND_MSG='{ s = $0; if (!match(s, /(^|[;&|(`[:space:]])hc[ \t]+send[ \t]+/)) exit 1; s = substr(s, RSTART + RLENGTH)
     while (match(s, /^[^ \t]+[ \t]+/)) { t = substr(s, 1, RLENGTH); sub(/[ \t]+$/, "", t); s = substr(s, RLENGTH + 1)
@@ -5305,8 +5317,11 @@ task_sendcheck() { # task_sendcheck claude|deny INPUT : what the hook says about
     if mac_heavy "$cmd"; then
         printf '{"hookSpecificOutput": {"hookEventName": "PreToolUse", "permissionDecision": "deny", "permissionDecisionReason": %s}}\n' "$(json_s "Mac 上的編譯和長測試要排鎖、只用省電核心：lockf -k ~/.cache/qt-app/mac-heavy.lock taskpolicy -b <這個指令>（cargo 加 -j 2，gradle 加 --max-workers=2；有 cd 就先 cd 再接 lockf）。12/10 半夜幾個一起跑，沒風扇的 Mac 過熱、WindowServer 沒回應，整台當機重開（ci-first）；能交給 CI 的就推 ci")"; return 0
     fi
-    printf '%s' "$cmd" | LC_ALL=C awk "$HC_SEND_AT" || { ! ci_heavy_hint "$cmd" ||
-        printf '{"hookSpecificOutput": {"hookEventName": "PreToolUse", "additionalContext": %s}}\n' "$(json_s '編譯機上的整套 tests/run.sh 會跟 CI 搶硬碟，CI 的批次跟著變慢（#314）：整套交給 CI（推 ci）；真的要手動跑，一次一份、-j 2，開跑前確認 home 沒有 app-ci 在跑（pgrep -fc "ci/bin/app-ci " 是 0）；之後改走 ci-heavy 排隊')"; return 0; }
+    if ci_heavy "$cmd"; then
+        here_tab; x=$("$0" task mine 2>/dev/null); id=N; [ "$(printf '%s' "$x" | grep -c .)" != 1 ] || id=${x%%"$TAB"*}   # (N: this tab's card, when it has one)
+        printf '{"hookSpecificOutput": {"hookEventName": "PreToolUse", "permissionDecision": "deny", "permissionDecisionReason": %s}}\n' "$(json_s "編譯機上跑整套測試要排 ci-heavy，不然會跟 CI 搶硬碟、CI 的批次跟著變慢（#314）：遠端那段改成 ci-heavy run --task $id -- <原本的指令>（只跑一兩段、cargo check、單一測試檔不用排）；整套能交給 CI 的就推 ci")"; return 0
+    fi
+    printf '%s' "$cmd" | LC_ALL=C awk "$HC_SEND_AT" || return 0
     here_tab
     case $cmd in *"[#"*|*"[無卡]"*) send_log own; send_dup "$cmd"; return 0;; esac   # [#channel #N], [#channel] (a reply), [無卡] (said: no card): fine (kept: kit office metrics)
     printf '%s' "$cmd" | grep -qE '#[0-9]' && { send_log own; return 0; }
