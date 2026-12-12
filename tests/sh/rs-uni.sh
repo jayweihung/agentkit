@@ -6,7 +6,9 @@
 # what it asked of claude, codex and omp (fake ones, logged), and every file left in HOME (its type, mode, cksum, a link's
 # target; the main ones in full) compared. The user's own (CLAUDE.md, settings.json's deny rule and hook, ~/.claude.json's
 # server, Codex's config.toml and AGENTS.md, omp's, a skill of theirs) must be what is left. The cases kit-rs leaves to bash
-# (exit 3, uninstall-odd) are counted. kit-rs built here (or $KIT_RS); no cargo: skipped.
+# (exit 3, uninstall-odd) are counted. kit-rs built here (or $KIT_RS); no cargo: skipped. Bash's side of each case is kept in
+# tests/gold/rs-uni/ (lib.sh's gold, #357), not run: KIT_GOLD=update makes it again (unix/kit changed since: red); a file's
+# cksum and text taken with this run's folder and times taken out.
 RSD="$HERE/../rs"
 REV=$(cat "$HERE/../unix/.rev" 2>/dev/null || git -C "$HERE/.." rev-parse HEAD)
 if [ -n "${KIT_RS:-}" ] && [ -x "$KIT_RS" ]; then RS=$KIT_RS
@@ -16,6 +18,7 @@ elif command -v cargo >/dev/null 2>&1; then
     RS="$RSD/target/release/kit-rs"
 else echo "kit-rs: no cargo here: skipped"; finish; exit; fi
 unset KIT_RS KIT_RS_CHECK
+umask 022   # (the modes are in the gold)
 
 P="$T/un"; TPL="$T/untpl"; R="$T/unres"; FALL="$T/un.fall"; : > "$FALL"; mkdir -p "$R"
 H="$P/home"; C="$H/.config/agentkit"; FB="$P/bin"
@@ -78,27 +81,29 @@ odd_nul() { full; printf 'told\tx\0y\t1\n' >> "$C/state.tsv"; }
 odd_ro() { base; rm -f "$C/blocked.tsv"; chmod 555 "$H/.codex"; }   # (no plugins, nothing blocked: kit-rs's sync-plugins and sync-blocks, which bash runs too, say nothing on a config.toml they cannot write)
 odd_mcpjson() { full; printf 'not json\n' > "$H/.claude.json"; }
 
+nt() { sed -E -e "s#$T#T#g" -e 's/(^|[^0-9])1[78][0-9]{8}([^0-9]|$)/\1NOW\2/g'; }   # (this run's folder, times (the setup's kit sync): the same in the gold)
 dump() {
     { echo "== rc $(cat "$P/rc")"; echo "== stdout"; cat "$P/o"; echo "== stderr"; cat "$P/e"; echo "== tools"; cat "$P/tools.log" 2>/dev/null
       echo "== files"; ( cd "$P" && find home dots 2>/dev/null | LC_ALL=C sort | while IFS= read -r f; do
           if [ -L "$f" ]; then echo "L $f -> $(readlink "$f")"; elif [ -d "$f" ]; then echo "D $f $(ls -ld "$f" | cut -c1-10)"
-          else echo "F $f $(ls -l "$f" | cut -c1-10) $(cksum < "$f")"; fi; done | sed -E 's#^(F home/.config/agentkit/state.tsv) [-rwx]{10}#\1 (mode)#; s#(\.tsv|\.json|\.toml)\.[A-Za-z0-9]{6} #\1.XXXXXX #' )
+          else echo "F $f $(ls -l "$f" | cut -c1-10) $(nt < "$f" | cksum)"; fi; done | sed -E 's#^(F home/.config/agentkit/state.tsv) [-rwx]{10}#\1 (mode)#; s#^(F home/.config/agentkit/notes/pending/[^ ]*) .*#\1 (made by the setup: its time)#; s#(\.tsv|\.json|\.toml)\.[A-Za-z0-9]{6} #\1.XXXXXX #' )
       for f in .claude/CLAUDE.md .claude/settings.json .claude.json .codex/config.toml .codex/AGENTS.md .codex/hooks.json .omp/agent/AGENTS.md \
                .omp/agent/mcp.json .omp/agent/config.yml .config/agentkit/state.tsv .config/agentkit/dirs .config/agentkit/blocked.tsv; do
-          [ -e "$H/$f" ] && { echo "-- $f"; cat "$H/$f"; echo; }; done
+          [ -e "$H/$f" ] && { echo "-- $f"; nt < "$H/$f"; echo; }; done
     } > "$R/$1"
 }
 n_case=0; bad=""; ODDS=""
+side_() { local side=$1 name=$2 setup=$3 sf n0; shift 3   # side_ KIT_RS NAME SETUP ARGS... : one side of a case (from TPL), its dump printed
+    sf=$name-$([ "$side" = off ] && echo bash || echo rs)   # (not f: dump's loop)
+    chmod -R u+w "$P" 2>/dev/null; rm -rf "$P"; cp -Rp "$TPL" "$P"; [ "$setup" != odd_ro ] || chmod 555 "$H/.codex"
+    n0=$(grep -c '^uninstall-odd' "$FALL")
+    ( cd "$P" && HOME=$H KIT_RS=$side KIT_RS_LOG=$FALL KIT_LOCK_WAIT=$LW PATH="$FB:$PATH" "$KIT" uninstall "$@" > "$P/o" 2> "$P/e"; echo $? > "$P/rc" )
+    [ "$(grep -c '^uninstall-odd' "$FALL")" = "$n0" ] || ODDS="$ODDS $name"
+    chmod u+w "$H/.codex" 2>/dev/null; dump "$sf"; cat "$R/$sf"; }
 case_() {
     local name=$1 setup=$2 side; shift 2
     rm -rf "$P" "$TPL"; mkdir -p "$P"; LW=60; $setup; : > "$P/tools.log"; chmod u+w "$H/.codex" 2>/dev/null; cp -Rp "$P" "$TPL"
-    for side in off "$RS"; do
-        chmod -R u+w "$P" 2>/dev/null; rm -rf "$P"; cp -Rp "$TPL" "$P"; [ "$setup" != odd_ro ] || chmod 555 "$H/.codex"
-        n0=$(grep -c '^uninstall-odd' "$FALL")
-        ( cd "$P" && HOME=$H KIT_RS=$side KIT_RS_LOG=$FALL KIT_LOCK_WAIT=$LW PATH="$FB:$PATH" "$KIT" uninstall "$@" > "$P/o" 2> "$P/e"; echo $? > "$P/rc" )
-        [ "$(grep -c '^uninstall-odd' "$FALL")" = "$n0" ] || ODDS="$ODDS $name"
-        chmod u+w "$H/.codex" 2>/dev/null; dump "$name-$([ "$side" = off ] && echo bash || echo rs)"
-    done
+    gold @case side_ off "$name" "$setup" "$@" > "$R/$name-bash"; side_ "$RS" "$name" "$setup" "$@" > /dev/null   # (bash's: gold, #357)
     n_case=$((n_case + 1))
     # (odd_json: kit sync's sync_blocks stops at the settings.json json.awk cannot read, as bash's json_edit dies there; kit-rs
     # kept blocked.tsv true up to there, bash leaves it as it was and its mktemp copy: blocked.tsv not compared, the rest is)
