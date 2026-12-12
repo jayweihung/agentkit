@@ -195,7 +195,7 @@ fn sync_parts(conf: &Path) -> Result<(), ()> {
         Some(5) => return Ok(()),
         _ => return Err(()),
     }
-    let parts = crate::addrm::Parts { json: false };
+    let parts = crate::addrm::Parts { json: false, vars: Vec::new() };
     // apply_dirs: each folder with its own (sync-dir), one with nothing left out of the list
     let cb = pb(conf);
     for d in crate::sync_codex::dirs_registered(&cb) {
