@@ -672,10 +672,10 @@ start
 start
 == state
 
-@@gold ex.1 807
+@@gold ex.1 873
 == rc 0
 == stdout
-kit：已匯出 11 個檔案到 @T@/ex/out（版本 0.4.0+gitea.12）
+kit：已匯出 12 個檔案到 @T@/ex/out（版本 0.4.0+gitea.12）
 下一步（在公司）：在 Gitea 的 agentkit repo clone 裡，刪掉 .git 以外的舊檔案，
   放進這個資料夾的內容後 commit，訊息只寫：kit 0.4.0+gitea.12
 == stderr
@@ -687,6 +687,8 @@ kit：已匯出 11 個檔案到 @T@/ex/out（版本 0.4.0+gitea.12）
 ./VERSION -rw-r--r-- 227596197 15
 ./docs drwxr-xr-x 
 ./docs/guide.md -rw-r--r-- 63200946 6
+./rs drwxr-xr-x 
+./rs/Cargo.toml -rw-r--r-- 2101840348 26
 ./tests drwxr-xr-x 
 ./tests/t.sh -rwxr-xr-x 482404972 10
 ./unix drwxr-xr-x 
@@ -695,12 +697,12 @@ kit：已匯出 11 個檔案到 @T@/ex/out（版本 0.4.0+gitea.12）
 ./unix/mcp.awk -rw-r--r-- 2099058191 36489
 ./unix/yaml.awk -rw-r--r-- 1381007146 4140
 ./windows drwxr-xr-x 
-./windows/kit.ps1 -rw-r--r-- @PS1@
+./windows/kit.cmd -rw-r--r-- 3298888277 10
 
-@@gold ex.2 789
+@@gold ex.2 855
 == rc 0
 == stdout
-kit：已匯出 11 個檔案到 @T@/ex/out（版本 0.3.0）
+kit：已匯出 12 個檔案到 @T@/ex/out（版本 0.3.0）
 下一步（在公司）：在 Gitea 的 agentkit repo clone 裡，刪掉 .git 以外的舊檔案，
   放進這個資料夾的內容後 commit，訊息只寫：kit 0.3.0
 == stderr
@@ -712,6 +714,8 @@ kit：已匯出 11 個檔案到 @T@/ex/out（版本 0.3.0）
 ./VERSION -rw-r--r-- 2763317881 6
 ./docs drwxr-xr-x 
 ./docs/guide.md -rw-r--r-- 63200946 6
+./rs drwxr-xr-x 
+./rs/Cargo.toml -rw-r--r-- 2101840348 26
 ./tests drwxr-xr-x 
 ./tests/t.sh -rwxr-xr-x 482404972 10
 ./unix drwxr-xr-x 
@@ -720,12 +724,12 @@ kit：已匯出 11 個檔案到 @T@/ex/out（版本 0.3.0）
 ./unix/mcp.awk -rw-r--r-- 2099058191 36489
 ./unix/yaml.awk -rw-r--r-- 1381007146 4140
 ./windows drwxr-xr-x 
-./windows/kit.ps1 -rw-r--r-- @PS1@
+./windows/kit.cmd -rw-r--r-- 3298888277 10
 
-@@gold ex.3 881
+@@gold ex.3 947
 == rc 0
 == stdout
-kit：已匯出 10 個檔案到 @T@/ex/out（版本 0.3.0）
+kit：已匯出 11 個檔案到 @T@/ex/out（版本 0.3.0）
 下一步（在公司）：在 Gitea 的 agentkit repo clone 裡，刪掉 .git 以外的舊檔案，
   放進這個資料夾的內容後 commit，訊息只寫：kit 0.3.0
 == stderr
@@ -737,6 +741,8 @@ kit: docs/guide.md 在 git 裡有、資料夾裡沒有，跳過
 ./INSTALL.md -rw-r--r-- 2837517494 804
 ./README.md -rw-r--r-- 2665621642 14
 ./VERSION -rw-r--r-- 2763317881 6
+./rs drwxr-xr-x 
+./rs/Cargo.toml -rw-r--r-- 2101840348 26
 ./tests drwxr-xr-x 
 ./tests/t.sh -rwxr-xr-x 482404972 10
 ./unix drwxr-xr-x 
@@ -745,12 +751,12 @@ kit: docs/guide.md 在 git 裡有、資料夾裡沒有，跳過
 ./unix/mcp.awk -rw-r--r-- 2099058191 36489
 ./unix/yaml.awk -rw-r--r-- 1381007146 4140
 ./windows drwxr-xr-x 
-./windows/kit.ps1 -rw-r--r-- @PS1@
+./windows/kit.cmd -rw-r--r-- 3298888277 10
 
-@@gold ex.4 789
+@@gold ex.4 855
 == rc 0
 == stdout
-kit：已匯出 11 個檔案到 @T@/ex/out（版本 0.3.0）
+kit：已匯出 12 個檔案到 @T@/ex/out（版本 0.3.0）
 下一步（在公司）：在 Gitea 的 agentkit repo clone 裡，刪掉 .git 以外的舊檔案，
   放進這個資料夾的內容後 commit，訊息只寫：kit 0.3.0
 == stderr
@@ -762,6 +768,8 @@ kit：已匯出 11 個檔案到 @T@/ex/out（版本 0.3.0）
 ./VERSION -rw-r--r-- 2763317881 6
 ./docs drwxr-xr-x 
 ./docs/guide.md -rw-r--r-- 63200946 6
+./rs drwxr-xr-x 
+./rs/Cargo.toml -rw-r--r-- 2101840348 26
 ./tests drwxr-xr-x 
 ./tests/t.sh -rwxr-xr-x 482404972 10
 ./unix drwxr-xr-x 
@@ -770,7 +778,7 @@ kit：已匯出 11 個檔案到 @T@/ex/out（版本 0.3.0）
 ./unix/mcp.awk -rw-r--r-- 2099058191 36489
 ./unix/yaml.awk -rw-r--r-- 1381007146 4140
 ./windows drwxr-xr-x 
-./windows/kit.ps1 -rw-r--r-- @PS1@
+./windows/kit.cmd -rw-r--r-- 3298888277 10
 
 @@gold ex.5 231
 == rc 1
@@ -849,17 +857,17 @@ kit: @T@/ex/out 已經存在而且不是空的；請給一個新的資料夾
 kit: @T@/ex/fk 不是 git repo
 == out
 
-@@gold ex.14 119
+@@gold ex.14 117
 == rc 1
 == stdout
 == stderr
 kit: 找不到 kit 的原始碼（有 unix/kit 和 rs/Cargo.toml 的 git clone）
 == out
 
-@@gold ex.15 789
+@@gold ex.15 855
 == rc 0
 == stdout
-kit：已匯出 11 個檔案到 @T@/ex/out（版本 0.3.0）
+kit：已匯出 12 個檔案到 @T@/ex/out（版本 0.3.0）
 下一步（在公司）：在 Gitea 的 agentkit repo clone 裡，刪掉 .git 以外的舊檔案，
   放進這個資料夾的內容後 commit，訊息只寫：kit 0.3.0
 == stderr
@@ -871,6 +879,8 @@ kit：已匯出 11 個檔案到 @T@/ex/out（版本 0.3.0）
 ./VERSION -rw-r--r-- 2763317881 6
 ./docs drwxr-xr-x 
 ./docs/guide.md -rw-r--r-- 63200946 6
+./rs drwxr-xr-x 
+./rs/Cargo.toml -rw-r--r-- 2101840348 26
 ./tests drwxr-xr-x 
 ./tests/t.sh -rwxr-xr-x 482404972 10
 ./unix drwxr-xr-x 
@@ -879,7 +889,7 @@ kit：已匯出 11 個檔案到 @T@/ex/out（版本 0.3.0）
 ./unix/mcp.awk -rw-r--r-- 2099058191 36489
 ./unix/yaml.awk -rw-r--r-- 1381007146 4140
 ./windows drwxr-xr-x 
-./windows/kit.ps1 -rw-r--r-- @PS1@
+./windows/kit.cmd -rw-r--r-- 3298888277 10
 
 @@gold ex.16 98
 == rc 1
@@ -923,10 +933,10 @@ kit: 版本只能用英文、數字和 . + - _：a b
 kit: 版本只能用英文、數字和 . + - _：版
 == out
 
-@@gold ex.22 789
+@@gold ex.22 855
 == rc 0
 == stdout
-kit：已匯出 11 個檔案到 @T@/ex/out（版本 0.3.0）
+kit：已匯出 12 個檔案到 @T@/ex/out（版本 0.3.0）
 下一步（在公司）：在 Gitea 的 agentkit repo clone 裡，刪掉 .git 以外的舊檔案，
   放進這個資料夾的內容後 commit，訊息只寫：kit 0.3.0
 == stderr
@@ -938,6 +948,8 @@ kit：已匯出 11 個檔案到 @T@/ex/out（版本 0.3.0）
 ./VERSION -rw-r--r-- 2763317881 6
 ./docs drwxr-xr-x 
 ./docs/guide.md -rw-r--r-- 63200946 6
+./rs drwxr-xr-x 
+./rs/Cargo.toml -rw-r--r-- 2101840348 26
 ./tests drwxr-xr-x 
 ./tests/t.sh -rwxr-xr-x 482404972 10
 ./unix drwxr-xr-x 
@@ -946,7 +958,7 @@ kit：已匯出 11 個檔案到 @T@/ex/out（版本 0.3.0）
 ./unix/mcp.awk -rw-r--r-- 2099058191 36489
 ./unix/yaml.awk -rw-r--r-- 1381007146 4140
 ./windows drwxr-xr-x 
-./windows/kit.ps1 -rw-r--r-- @PS1@
+./windows/kit.cmd -rw-r--r-- 3298888277 10
 
 @@gold ex.23 129
 == rc 1
