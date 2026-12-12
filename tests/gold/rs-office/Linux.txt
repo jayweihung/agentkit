@@ -334,17 +334,16 @@ kit: 早報太長（最多 16000 bytes）
 == hc
 == state
 
-@@gold step.31 353
+@@gold step.31 259
 == o
 早報記下了（kit office report 看）
 == e
-@KIT@/tests/../unix/kit: line 5212: warning: command substitution: ignored null byte in input
 == c
 0
 == hc
 == state
 < f notes/tasks/report.txt 6c9a477d97c50d5e3784095183de86703fc22f99ebde2f99ee89f7a299c3837a
-> f notes/tasks/report.txt d825d5f26402bb760d9cd283e6ed8f00be994ebf1a353332bfabb324b560d2af
+> f notes/tasks/report.txt d45fe94b11117a9a3841665a586a76bc4205a95a21be1ed804f8cd9d85e4d045
 
 @@gold step.32 259
 == o
@@ -354,7 +353,7 @@ kit: 早報太長（最多 16000 bytes）
 0
 == hc
 == state
-< f notes/tasks/report.txt d825d5f26402bb760d9cd283e6ed8f00be994ebf1a353332bfabb324b560d2af
+< f notes/tasks/report.txt d45fe94b11117a9a3841665a586a76bc4205a95a21be1ed804f8cd9d85e4d045
 > f notes/tasks/report.txt ffa1af7b2a4cb0417c2cca172dfb07f2d25ce236f37f737d76b1aeb4d640d5a8
 
 @@gold step.33 342

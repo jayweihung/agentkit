@@ -534,24 +534,16 @@ approvals	serial	1
 == .approvals
 @C4@
 
-@@gold case.24 345
-== rc 0
+@@gold case.24 250
+== rc 1
 == machine.yaml
 # written by kit - use kit add / kit rm instead of editing
 sources:            # earlier sources win when names repeat
   - file://@T@/sc/up/A.git
-  - @T@/sc/localC
-  - file://@T@/sc/up/D.git
-  - file://@T@/sc/up/E.git
+  - ""
 added: []
 removed: []    # kit rm; sync will not add these back
 == state
-== A
-@C1@
-== D
-@C2@
-== E
-@C3@
 
 @@gold case.25 505
 == rc 1

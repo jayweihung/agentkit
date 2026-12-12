@@ -1508,11 +1508,11 @@ d work/w1/.claude/skills
 d work/w1/.claude/skills/s2
 f work/w1/.claude/skills/s2/SKILL.md 8371513110b1806d129cfff8383fb86e7cdce817b9d3ba017de3f8e0bfa5303a
 
-@@gold step.16 4852
+@@gold step.16 4851
 @@ o
 
 @@ e
-kit: skill src not found
+kit: skill s* not found
 
 @@ c
 0
@@ -4477,14 +4477,14 @@ d work/w1/.claude/skills
 d work/w1/.claude/skills/s2
 f work/w1/.claude/skills/s2/SKILL.md 8371513110b1806d129cfff8383fb86e7cdce817b9d3ba017de3f8e0bfa5303a
 
-@@gold step.38 13039
+@@gold step.38 12674
 @@ o
 
 @@ e
-@KIT@/tests/../unix/kit: line 7287: exec: claude: not found
+kit: 找不到 claude：PATH 上沒有它（裝好再開一個新的終端機）
 
 @@ c
-127
+1
 
 @@ s
 d conf
@@ -4496,7 +4496,7 @@ f conf/machine.yaml 04f0d5748021dc7a0d275c3b22a340b31cfb5623964ec01e834c6b8159fb
 d conf/notes
 d conf/run
 f conf/run/PID.ag c13cf05ed3424bd73328fa0f2c7e93a219de74ee2c16cfedfbb3fe719bd11036
-f conf/state.tsv 19eefcec37ec1f42170f5cc68fcff3a4b5bc5774a288c549d4d4a965aa692389
+f conf/state.tsv 80fdb9d680a8918cf1790b85d432410bd94cea63bcc908607bb60ac8053bfb4e
 d conf/store
 d conf/store/rules
 f conf/store/rules/r2.md bd7c97d889236914fd6262beae96ab9167cedfe7d32f048d19be6697e3cf7e73
@@ -4620,14 +4620,6 @@ f conf/tabs/t6/.claude/skills/s1/run.py cc42155088fca5730758db72b2a5bca33112a941
 f conf/tabs/t6/agent.md 9e8920f71ea53ebd459f94a9717b6941f8c04b3528796a2f224deac95f1dd824
 d conf/tabs/t6/rules
 f conf/tabs/t6/rules/r1.md f5fad73f05b9ab8bdfd743951d512adc040050809a919f982919ca8a56a3f732
-d conf/tabs/t7
-d conf/tabs/t7/.claude
-d conf/tabs/t7/.claude/skills
-d conf/tabs/t7/memory
-d conf/tabs/t7/run
-f conf/tabs/t7/run/mcp.json e93fc8db2b1bd77107fe6c758bca9545fa864cf7cce8ab93a7b2b93a1d566a7b
-f conf/tabs/t7/run/prompt.md e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855
-f conf/tabs/t7/tab.tsv 897e9185e0429ceaca3f0263b84d20f438a9f9d1dca3119486d39a994c7d632b
 d conf/tabs/tb
 d conf/tabs/tb/.claude
 d conf/tabs/tb/.claude/skills
@@ -4707,7 +4699,7 @@ d work/w1/.claude/skills
 d work/w1/.claude/skills/s2
 f work/w1/.claude/skills/s2/SKILL.md 8371513110b1806d129cfff8383fb86e7cdce817b9d3ba017de3f8e0bfa5303a
 
-@@gold step.39 12994
+@@gold step.39 12610
 @@ o
 
 @@ e
@@ -4725,7 +4717,7 @@ f conf/machine.yaml 04f0d5748021dc7a0d275c3b22a340b31cfb5623964ec01e834c6b8159fb
 d conf/notes
 d conf/run
 f conf/run/PID.ag c13cf05ed3424bd73328fa0f2c7e93a219de74ee2c16cfedfbb3fe719bd11036
-f conf/state.tsv 19eefcec37ec1f42170f5cc68fcff3a4b5bc5774a288c549d4d4a965aa692389
+f conf/state.tsv 80fdb9d680a8918cf1790b85d432410bd94cea63bcc908607bb60ac8053bfb4e
 d conf/store
 d conf/store/rules
 f conf/store/rules/r2.md bd7c97d889236914fd6262beae96ab9167cedfe7d32f048d19be6697e3cf7e73
@@ -4850,14 +4842,6 @@ f conf/tabs/t6/.claude/skills/s1/run.py cc42155088fca5730758db72b2a5bca33112a941
 f conf/tabs/t6/agent.md 9e8920f71ea53ebd459f94a9717b6941f8c04b3528796a2f224deac95f1dd824
 d conf/tabs/t6/rules
 f conf/tabs/t6/rules/r1.md f5fad73f05b9ab8bdfd743951d512adc040050809a919f982919ca8a56a3f732
-d conf/tabs/t7
-d conf/tabs/t7/.claude
-d conf/tabs/t7/.claude/skills
-d conf/tabs/t7/memory
-d conf/tabs/t7/run
-f conf/tabs/t7/run/mcp.json e93fc8db2b1bd77107fe6c758bca9545fa864cf7cce8ab93a7b2b93a1d566a7b
-f conf/tabs/t7/run/prompt.md e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855
-f conf/tabs/t7/tab.tsv 897e9185e0429ceaca3f0263b84d20f438a9f9d1dca3119486d39a994c7d632b
 d conf/tabs/tb
 d conf/tabs/tb/.claude
 d conf/tabs/tb/.claude/skills

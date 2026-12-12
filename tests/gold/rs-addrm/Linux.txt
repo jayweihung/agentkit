@@ -390,11 +390,10 @@ d work/w1/sub
 d work/w2
 d work/w3
 
-@@gold step.9 1860
+@@gold step.9 1792
 == o
 == e
-@KIT@/tests/../unix/kit: line 5784: cd: @T@/astate/nosuch: No such file or directory
-kit: 找不到 
+kit: 找不到 @T@/astate/nosuch
 == c
 1
 == state
@@ -1244,10 +1243,10 @@ d work/w1/sub
 d work/w2
 d work/w3
 
-@@gold step.20 3928
+@@gold step.20 3918
 == o
 == e
-kit: 找不到 rule skill:x（打 kit list 看有哪些）
+kit: 種類只能是 rule、skill、mcp、plugin
 == c
 1
 == state
@@ -5635,12 +5634,12 @@ d work/w1/sub
 d work/w2
 d work/w3
 
-@@gold step.61 6397
+@@gold step.61 6312
 == o
-kit：rule:r3 加到分頁 t3（只有這個分頁有）；重開這個分頁的 agent 才會換
 == e
+kit: 分頁 t3 記的資料夾不是完整路徑：work（tab.tsv 寫壞了？）；kit 不知道它開在哪，這次沒加
 == c
-0
+1
 == state
 d appr
 f appr/as 54c3199fe828a71ad234b019675f632386a48567d173b4676e4898e5b5a398ff
@@ -5686,9 +5685,7 @@ d conf/tabs/t2/plugins/p1/.claude-plugin
 f conf/tabs/t2/plugins/p1/.claude-plugin/plugin.json 3e327cca1effe585107dbdb6e54d97a65bef37df262827cd9cb798d739e3d5a2
 f conf/tabs/t2/tab.tsv 2b90f7cca28b6c7ef2c5659ef6a51131c92f184fc7253c59abc17ad0845f4cec
 d conf/tabs/t3
-d conf/tabs/t3/rules
-f conf/tabs/t3/rules/r3.md 09d2a941dca1835faf706e706a83452109b31abd2fb5bf3cee74f57b1bbc6406
-f conf/tabs/t3/tab.tsv cab0c0912257b670f470b36fd69169728d39d4357fa1819d6e469a73b6f77baa
+f conf/tabs/t3/tab.tsv 67a1fe293dab23ac074b3d5955e797c62df8f5aa9ef8736b59be03278150f321
 d home
 d home/.agents
 d home/.agents/skills
@@ -9366,10 +9363,10 @@ d work/w1/sub
 d work/w2
 d work/w3
 
-@@gold step.91 5085
+@@gold step.91 5075
 == o
 == e
-kit: 找不到 rule skill:x（打 kit list 看有哪些）
+kit: 種類只能是 rule、skill、mcp、plugin
 == c
 1
 == state

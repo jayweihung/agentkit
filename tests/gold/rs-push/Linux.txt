@@ -1171,15 +1171,12 @@ refs/heads/main
 refs/heads/main da5800018f8605a9e5c72a6afb1c0e15ebcda58c
 == curl
 
-@@gold case.39 793
+@@gold case.39 646
 == rc 1
 == stdout
 == stderr
-kit check: rules/a	b.md: 名字只能用小寫英文、數字和 -
-kit: kit check 有問題，什麼都沒送（改好再 kit push）
+kit: kit push 看不懂這個輸入（push-odd），什麼都沒改：名字或參數裡有換行、反斜線、萬用字元，或 machine.yaml、來源的 kit.yaml、讀到的檔案有 kit 讀不懂的地方（先打  kit check  看看）
 == progress
-work.json
-{"source": "work", "dry_run": true, "step": 2, "of": 6, "text": "沒送出", "started": T, "beat": T, "pid": P, "done": true, "result": {"sent": false, "pr_url": null, "error": "kit check 有問題，什麼都沒送（改好再 kit push）"}}
 == lock 
 == tmp 
 == @T@/pc/work

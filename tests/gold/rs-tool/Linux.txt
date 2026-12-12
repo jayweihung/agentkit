@@ -7303,14 +7303,12 @@ skill	both	x
 skill.agents	both	x
 dir:@T@/tl/proj:skill	both	x
 
-@@gold dcase.78 3797
-== rc 0
+@@gold dcase.78 2694
+== rc 1
 == stdout
-kit：在 @T@/tl/home/.config/agentkit/deps/packed 執行 npm ci --ignore-scripts --omit=dev --no-audit --no-fund（不跑套件自己的安裝程式）
-kit：packed 的 npm 套件裝好了
 == stderr
+kit: KIT_LOCK_WAIT 要是秒數（只有數字）
 == calls
-npm ci --ignore-scripts --omit=dev --no-audit --no-fund @ @T@/tl/home/.config/agentkit/deps/packed.new.XXXXXX
 == files
 home/
 home/.agents/
@@ -7324,7 +7322,6 @@ home/.agents/skills/nolock/SKILL.md 2399536031 38
 home/.agents/skills/nolock/package.json 649779789 14
 home/.agents/skills/packed/
 home/.agents/skills/packed/SKILL.md 3997907073 38
-home/.agents/skills/packed/node_modules -> @T@/tl/home/.config/agentkit/deps/packed/node_modules
 home/.agents/skills/packed/package-lock.json 1918157882 314
 home/.agents/skills/packed/package.json 973169688 53
 home/.agents/skills/pyskill/
@@ -7342,7 +7339,6 @@ home/.claude/skills/nolock/node_modules/
 home/.claude/skills/nolock/package.json 973169688 53
 home/.claude/skills/packed/
 home/.claude/skills/packed/SKILL.md 3997907073 38
-home/.claude/skills/packed/node_modules -> @T@/tl/home/.config/agentkit/deps/packed/node_modules
 home/.claude/skills/packed/package-lock.json 1918157882 314
 home/.claude/skills/packed/package.json 973169688 53
 home/.claude/skills/pyskill/
@@ -7350,16 +7346,6 @@ home/.claude/skills/pyskill/SKILL.md 674817152 39
 home/.claude/skills/pyskill/requirements.txt 1545458172 148
 home/.config/
 home/.config/agentkit/
-home/.config/agentkit/deps/
-home/.config/agentkit/deps/packed/
-home/.config/agentkit/deps/packed/.kit-src/
-home/.config/agentkit/deps/packed/.kit-src/package-lock.json 1918157882 314
-home/.config/agentkit/deps/packed/.kit-src/package.json 973169688 53
-home/.config/agentkit/deps/packed/node_modules/
-home/.config/agentkit/deps/packed/node_modules/left-pad/
-home/.config/agentkit/deps/packed/node_modules/left-pad/index.js 2192966820 2
-home/.config/agentkit/deps/packed/package-lock.json 1918157882 314
-home/.config/agentkit/deps/packed/package.json 973169688 53
 home/.config/agentkit/dirs 4086396731 10
 home/.config/agentkit/machine.yaml 2594836812 142
 home/.config/agentkit/state.tsv (below)
@@ -7376,7 +7362,6 @@ proj/.claude/skills/nolock/SKILL.md 2399536031 38
 proj/.claude/skills/nolock/package.json 973169688 53
 proj/.claude/skills/packed/
 proj/.claude/skills/packed/SKILL.md 3997907073 38
-proj/.claude/skills/packed/node_modules -> @T@/tl/home/.config/agentkit/deps/packed/node_modules
 proj/.claude/skills/packed/package-lock.json 1918157882 314
 proj/.claude/skills/packed/package.json 973169688 53
 proj/.claude/skills/pyskill/
@@ -7682,16 +7667,12 @@ skill	both	x
 skill.agents	both	x
 dir:@T@/tl/proj:skill	both	x
 
-@@gold dcase.82 3599
-== rc 0
+@@gold dcase.82 2741
+== rc 1
 == stdout
-kit：在 @T@/tl/home/.config/agentkit/pydeps/pyodd 執行 python3 -m venv venv，再用它的 python -m pip install --only-binary=:all: --no-input --disable-pip-version-check -r requirements.txt（只裝現成的 wheel，不跑套件的安裝程式）
-kit：pyodd 的 Python 套件裝好了
 == stderr
-grep: requirements.txt: binary file matches
+kit: kit 讀不懂這個 skill 或 MCP 的設定（上面有說的照著修）：什麼都沒裝
 == calls
-python3 -m venv venv @ @T@/tl/home/.config/agentkit/pydeps/pyodd
-venv-python -m pip install --only-binary=:all: --no-input --disable-pip-version-check -r requirements.txt @ @T@/tl/home/.config/agentkit/pydeps/pyodd
 == files
 home/
 home/.agents/
@@ -7731,14 +7712,6 @@ home/.config/
 home/.config/agentkit/
 home/.config/agentkit/dirs 4086396731 10
 home/.config/agentkit/machine.yaml 2594836812 142
-home/.config/agentkit/pydeps/
-home/.config/agentkit/pydeps/pyodd/
-home/.config/agentkit/pydeps/pyodd/.kit-src/
-home/.config/agentkit/pydeps/pyodd/.kit-src/requirements.txt 3473139353 16
-home/.config/agentkit/pydeps/pyodd/requirements.txt 3473139353 16
-home/.config/agentkit/pydeps/pyodd/venv/
-home/.config/agentkit/pydeps/pyodd/venv/bin/
-home/.config/agentkit/pydeps/pyodd/venv/bin/python 3600185351 287
 home/.config/agentkit/state.tsv (below)
 proj/
 proj/.agentkit 4294967295 0
@@ -7775,12 +7748,12 @@ skill	both	x
 skill.agents	both	x
 dir:@T@/tl/proj:skill	both	x
 
-@@gold dcase.83 2774
+@@gold dcase.83 2812
 == rc 1
 == stdout
 == stderr
 yaml: @T@/tl/home/.config/agentkit/machine.yaml:1: list must end with ]
-kit: 找不到 skill packed（打 kit list 看有哪些）
+kit: kit 讀不懂這個 skill 或 MCP 的設定（上面有說的照著修）：什麼都沒裝
 == calls
 == files
 home/
@@ -7857,12 +7830,12 @@ skill	both	x
 skill.agents	both	x
 dir:@T@/tl/proj:skill	both	x
 
-@@gold dcase.84 2736
-== rc 0
+@@gold dcase.84 2796
+== rc 1
 == stdout
-kit：mcp modd 不用另外裝套件
 == stderr
 yaml: @T@/tl/src/mcp/modd.yaml:2: list must end with ]
+kit: kit 讀不懂這個 skill 或 MCP 的設定（上面有說的照著修）：什麼都沒裝
 == calls
 == files
 home/
