@@ -196,7 +196,8 @@ assert d[\"acts\"][0][\"now\"][\"state\"]==\"done\" and d[\"acts\"][1][\"now\"][
 tk act "$z" "五" --agent qa2 >/dev/null 2>&1; pj=$( cd "$W" && TASK_ACTIDLE=0 AGENTKIT_CONFIG="$TK/conf" "$KIT" office patrol --json 2>/dev/null )
 check "office patrol: an action given and not moved for 30 min (TASK_ACTIDLE): act, 行動 #k 派了還沒動, to whose it is; one after others not done: not this one" 'printf "%s" "$pj" | mj /dev/stdin "x=[s for s in d[\"stuck\"] if s[\"id\"]==$z and s[\"why\"]==\"act\"]; assert [s[\"text\"] for s in x]==[\"五\"], x"'
 if [ -n "$PWSH" ]; then a=$(tk show "$z" --json 2>/dev/null); b=$(tp show "$z" --json 2>/dev/null); pk=$( cd "$W" && TASK_ACTIDLE=0 AGENTKIT_CONFIG="$TK/conf" "$PWSH" -NoProfile -File "$HERE/../windows/kit.ps1" office patrol --json 2>/dev/null )
-    check "kit.ps1 acts[].now, stuck, patrol act idle: the same" '[ -n "$a" ] && same "$a" "$b" && same "$pj" "$pk"'; fi
+    pst() { printf '%s' "$1" | python3 -c 'import json,sys; d=json.load(sys.stdin); d["stuck"]=sorted(d.get("stuck", []), key=lambda s: json.dumps(s, sort_keys=True)); print(json.dumps(d, ensure_ascii=False))'; }   # (kit-rs takes the 緊急 first, #355; kit.ps1 has no levels)
+    check "kit.ps1 acts[].now, stuck, patrol act idle: the same (the stuck in any order)" '[ -n "$a" ] && same "$a" "$b" && same "$(pst "$pj")" "$(pst "$pk")"'; fi
 # ---------- --wait deploy:N: woken by kit event pr N deployed only, not by its CI or merge (qt-app #50 #134) ----------
 dp=$(tk new "上線後驗" --json 2>/dev/null | mj /dev/stdin "print(d[\"id\"])"); tk act "$dp" "合併後" --agent dev --wait pr:4401 >/dev/null 2>&1; tk act "$dp" "上線後" --agent dev --wait deploy:4401 >/dev/null 2>&1
 ev "$KIT" event pr 4401 merged >/dev/null 2>&1; m1=$(grep -c "	met	" "$TD/$dp.tsv"); ev "$KIT" event pr 4401 deployed --note "批次 #9" >/dev/null 2>&1

@@ -139,12 +139,14 @@ goldk() { # goldk TZ NOW ARGS... : kit-rs's bytes for kit ARGS, their sha256 a l
     # what bash printed, the same bytes then; KIT_RS_GOLD=make: written there)
     # (KIT_RS_AS_BASH: bash's bytes, none of what kit-rs has that bash never had: stopcheck --json's asked, #341)
     local o h; o=$(cd "$T" && AGENTKIT_CONFIG=$C KIT_RS_AS_BASH=1 KIT_RS_NOW=$2 TZ=$1 PATH=$FX "$RS" "${@:3}" 2>/dev/null; echo ".$?"); o=${o//$T/T}   # (T: this run's folder)
-    h=$(printf '%s' "$o" | KH=$KH perl -0777 -pe 's/(?<![A-Za-z0-9.-])\Q$ENV{KH}\E(?![A-Za-z0-9.-])/H/g' | { sha256sum 2>/dev/null || shasum -a 256; } | cut -c1-64)
+    # (a card's level, #355: kit-rs's, bash never had it: taken out, the rest against bash's)
+    h=$(printf '%s' "$o" | KH=$KH perl -0777 -pe 's/(?<![A-Za-z0-9.-])\Q$ENV{KH}\E(?![A-Za-z0-9.-])/H/g; s/, "level": "(緊急|優先|一般|不急)"//g' | { sha256sum 2>/dev/null || shasum -a 256; } | cut -c1-64)
     printf '%s %s tab=%s %s\t%s\n' "$1" "$(($2 - B0))" "${KIT_TAB-}" "${*:3}" "$h" >> "$T/gold"
 }
-cmps() { # cmps TZ NOW ARGS... : kit status ARGS, bash alone and with kit-rs's tasks and pending, the same bytes
+u8() { python3 -c 'import sys; sys.stdout.buffer.write(sys.stdin.buffer.read().decode("utf-8", "replace").encode())'; }   # (bytes no UTF-8: U+FFFD, as kit-rs's JSON, #152)
+cmps() { # cmps TZ NOW ARGS... : kit status ARGS, bash alone and with kit-rs's tasks and pending, the same bytes (bash's bad bytes as kit-rs's U+FFFD)
     local a b
-    a=$(gold kb "$1" "$2" status "${@:3}")
+    a=$(gold kb "$1" "$2" status "${@:3}" | u8)
     b=$(cd "$T" && AGENTKIT_CONFIG=$C KIT_RS=$RS KIT_RS_NOW=$2 TZ=$1 PATH=$FX "$KIT" status "${@:3}" 2>/dev/null; echo .)
     nc=$((nc + 1)); [ "$a" = "$b" ] && return 0
     nd=$((nd + 1)); echo "  differs ($1, now $2): kit status ${*:3}"; RA=$a; RB=$b; check_diff RA RB
@@ -228,7 +230,7 @@ x=$(gold @tab eval 'cd "$T" && AGENTKIT_CONFIG=$TC KIT_RS=off "$KIT" tab list --
 rm "$TC/machine.yaml"; x=$(gold @tab eval 'cd "$T" && AGENTKIT_CONFIG=$TC KIT_RS=off "$KIT" tab list --json 2>&1'); y=$(cd "$T" && AGENTKIT_CONFIG=$TC KIT_RS=$RS "$KIT" tab list --json 2>&1); nc=$((nc + 1)); [ "$x" = "$y" ] || nd=$((nd + 1))
 check "kit tab list (kit-rs): the same bytes as bash ($nc compared, $nd differ)" '[ $nd = 0 ] && [ $nc = 6 ]'
 o=$(cd "$T" && AGENTKIT_CONFIG=$C TZ=UTC KIT_RS_NOW=$((B0 + 4000)) "$RS" task show 11 --json)
-check "kit-rs: cut UTF-8 and bad bytes kept as they are, the stuck line with the reply's time here" 'printf "%s" "$o" | grep -qF "等 t9 回（dev，t9 $(TZ=UTC date -r $((B0 + 703)) +%H:%M 2>/dev/null || TZ=UTC date -d @$((B0 + 703)) +%H:%M) 回了：" && LC_ALL=C grep -q "$(printf "\377\376")" <(AGENTKIT_CONFIG=$C "$RS" task show 5 --json)'
+check "kit-rs: cut UTF-8 kept, bad bytes U+FFFD in --json (#152: strict UTF-8), the stuck line with the reply's time here" 'printf "%s" "$o" | grep -qF "等 t9 回（dev，t9 $(TZ=UTC date -r $((B0 + 703)) +%H:%M 2>/dev/null || TZ=UTC date -d @$((B0 + 703)) +%H:%M) 回了：" && AGENTKIT_CONFIG=$C "$RS" task show 5 --json | grep -qF "\"text\": \"�� bad bytes �\"" && ! LC_ALL=C grep -q "$(printf "\377")" <(AGENTKIT_CONFIG=$C "$RS" task show 5 --json)'
 o=$(AGENTKIT_CONFIG=$C "$RS" task show 99 --json 2>/dev/null); r=$?
 e=$(AGENTKIT_CONFIG=$C "$RS" task frob 2>&1 >/dev/null); r2=$?
 check "kit-rs: no such card, a word kit task does not take: bash's words, exit 1" '[ $r = 1 ] && [ "$o" = "{\"error\": {\"code\": \"not_found\", \"message\": \"沒有任務 #99（打 kit task list 看有哪些）\"}}" ] && [ $r2 = 1 ] && [ "$e" = "kit: $(cat "$RSD/src/task_use.txt")" ]'

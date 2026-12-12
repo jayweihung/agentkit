@@ -2436,11 +2436,11 @@ deny	mcp__aXb__s	1
 claude_mcp	account	config
 W/conf/notes
 
-@@gold dr.1 1147
+@@gold dr.1 1148
   skill s1 → W/d1/.claude/skills
   mcp a → W/d1/.mcp.json
 kit: MCP a 要用環境變數 DR_TOKEN_UNSET，這台電腦還沒設定：設定好再重開 agent（只提醒這一次）
-  mcp a → claude（kit 的外掛 kit-mcp-da703d3：開著的 Claude 打 /reload-plugins 就生效）
+  mcp a → claude（kit 的外掛 kit-mcp-8839f83d：開著的 Claude 打 /reload-plugins 就生效）
   W/d1：Claude 信任這個資料夾了（kit 放的 MCP 開 Claude 就用，不會再問）
   plugin p1 → W/conf/plugins
   plugin p1 → claude（只有 W/d1）
@@ -2477,11 +2477,11 @@ kit: skill -x not found in any source
 kit: skill -x not found in any source
 .0
 
-@@gold dr.6 1147
+@@gold dr.6 1148
   skill s1 → W/d1/.claude/skills
   mcp a → W/d1/.mcp.json
 kit: MCP a 要用環境變數 DR_TOKEN_UNSET，這台電腦還沒設定：設定好再重開 agent（只提醒這一次）
-  mcp a → claude（kit 的外掛 kit-mcp-da703d3：開著的 Claude 打 /reload-plugins 就生效）
+  mcp a → claude（kit 的外掛 kit-mcp-8839f83d：開著的 Claude 打 /reload-plugins 就生效）
   W/d1：Claude 信任這個資料夾了（kit 放的 MCP 開 Claude 就用，不會再問）
   plugin p1 → W/conf/plugins
   plugin p1 → claude（只有 W/d1）
@@ -3319,14 +3319,38 @@ d conf/ctx
 d home
 d w
 
-@@gold gtree.26 123
+@@gold gtree.26 29
+d conf
+d conf/ctx
+d home
+d w
+
+@@gold gtree.27 29
+d conf
+d conf/ctx
+d home
+d w
+
+@@gold gtree.28 29
+d conf
+d conf/ctx
+d home
+d w
+
+@@gold gtree.29 29
+d conf
+d conf/ctx
+d home
+d w
+
+@@gold gtree.30 123
 d conf
 d conf/ctx
 f conf/ctx/claude-usage.json e45a6d5f1438a6673efbf9afdefa55de03b33f71d1bdbc4cce897245c565c785
 d home
 d w
 
-@@gold gtree.27 670
+@@gold gtree.31 670
 d conf
 d conf/ctx
 f conf/ctx/claude-usage.json e45a6d5f1438a6673efbf9afdefa55de03b33f71d1bdbc4cce897245c565c785
@@ -3343,7 +3367,7 @@ f home/.codex/sessions/2026/12/10/rollout-new.jsonl 4d6b2a794a462043a7046ec6c227
 f home/.codex/sessions/2026/12/10/rollout-old.jsonl 4ea86e3d2cdf02f2c806e91bd1fb7992ddc5c97f6f625ad6f0db244523ee8a73
 d w
 
-@@gold gtree.28 670
+@@gold gtree.32 670
 d conf
 d conf/ctx
 f conf/ctx/claude-usage.json e45a6d5f1438a6673efbf9afdefa55de03b33f71d1bdbc4cce897245c565c785
@@ -3360,7 +3384,7 @@ f home/.codex/sessions/2026/12/10/rollout-new.jsonl 008f9361019e9734dcd582084a18
 f home/.codex/sessions/2026/12/10/rollout-old.jsonl 4ea86e3d2cdf02f2c806e91bd1fb7992ddc5c97f6f625ad6f0db244523ee8a73
 d w
 
-@@gold gtree.29 670
+@@gold gtree.33 670
 d conf
 d conf/ctx
 f conf/ctx/claude-usage.json e45a6d5f1438a6673efbf9afdefa55de03b33f71d1bdbc4cce897245c565c785
@@ -3377,7 +3401,7 @@ f home/.codex/sessions/2026/12/10/rollout-new.jsonl cba15727a03172d00ed16022b3e8
 f home/.codex/sessions/2026/12/10/rollout-old.jsonl 4ea86e3d2cdf02f2c806e91bd1fb7992ddc5c97f6f625ad6f0db244523ee8a73
 d w
 
-@@gold gtree.30 670
+@@gold gtree.34 670
 d conf
 d conf/ctx
 f conf/ctx/claude-usage.json e45a6d5f1438a6673efbf9afdefa55de03b33f71d1bdbc4cce897245c565c785
@@ -3394,7 +3418,7 @@ f home/.codex/sessions/2026/12/10/rollout-new.jsonl f51bf1edc8bf3e44939fea711a75
 f home/.codex/sessions/2026/12/10/rollout-old.jsonl 4ea86e3d2cdf02f2c806e91bd1fb7992ddc5c97f6f625ad6f0db244523ee8a73
 d w
 
-@@gold gtree.31 773
+@@gold gtree.35 773
 d conf
 d conf/ctx
 f conf/ctx/claude-usage.json e45a6d5f1438a6673efbf9afdefa55de03b33f71d1bdbc4cce897245c565c785
@@ -3412,82 +3436,6 @@ f home/.codex/sessions/2026/12/10/rollout-new.jsonl f51bf1edc8bf3e44939fea711a75
 f home/.codex/sessions/2026/12/10/rollout-old.jsonl 4ea86e3d2cdf02f2c806e91bd1fb7992ddc5c97f6f625ad6f0db244523ee8a73
 d home/.omp
 d w
-
-@@gold gtree.32 833
-d conf
-d conf/ctx
-f conf/ctx/claude-usage.json e45a6d5f1438a6673efbf9afdefa55de03b33f71d1bdbc4cce897245c565c785
-f conf/decisions.log 92bbfd40510f080430e9a79364360b39ec7145e83c497ccfaa1b3bd7e8f8cd56
-d home
-d home/.codex
-d home/.codex/sessions
-d home/.codex/sessions/2026
-d home/.codex/sessions/2026/11
-d home/.codex/sessions/2026/11/01
-f home/.codex/sessions/2026/11/01/rollout-gone.jsonl a15ac97e0597b3e1ad6d4b87fd3ef650a104505046fe7756aa2ca903cc1eaefa
-d home/.codex/sessions/2026/12
-d home/.codex/sessions/2026/12/10
-f home/.codex/sessions/2026/12/10/rollout-new.jsonl f51bf1edc8bf3e44939fea711a75949a87c7a628e7a086f0ea6af219fd0b6d76
-f home/.codex/sessions/2026/12/10/rollout-old.jsonl 4ea86e3d2cdf02f2c806e91bd1fb7992ddc5c97f6f625ad6f0db244523ee8a73
-d w
-f w/two.pub 8e5643b488c8045421031e4cbd64b6448f4e3fc2ba129d0be2a08eb73b44a541
-
-@@gold gtree.33 833
-d conf
-d conf/ctx
-f conf/ctx/claude-usage.json e45a6d5f1438a6673efbf9afdefa55de03b33f71d1bdbc4cce897245c565c785
-f conf/decisions.log 92bbfd40510f080430e9a79364360b39ec7145e83c497ccfaa1b3bd7e8f8cd56
-d home
-d home/.codex
-d home/.codex/sessions
-d home/.codex/sessions/2026
-d home/.codex/sessions/2026/11
-d home/.codex/sessions/2026/11/01
-f home/.codex/sessions/2026/11/01/rollout-gone.jsonl a15ac97e0597b3e1ad6d4b87fd3ef650a104505046fe7756aa2ca903cc1eaefa
-d home/.codex/sessions/2026/12
-d home/.codex/sessions/2026/12/10
-f home/.codex/sessions/2026/12/10/rollout-new.jsonl f51bf1edc8bf3e44939fea711a75949a87c7a628e7a086f0ea6af219fd0b6d76
-f home/.codex/sessions/2026/12/10/rollout-old.jsonl 4ea86e3d2cdf02f2c806e91bd1fb7992ddc5c97f6f625ad6f0db244523ee8a73
-d w
-f w/two.pub 8e5643b488c8045421031e4cbd64b6448f4e3fc2ba129d0be2a08eb73b44a541
-
-@@gold gtree.34 833
-d conf
-d conf/ctx
-f conf/ctx/claude-usage.json e45a6d5f1438a6673efbf9afdefa55de03b33f71d1bdbc4cce897245c565c785
-f conf/decisions.log 92bbfd40510f080430e9a79364360b39ec7145e83c497ccfaa1b3bd7e8f8cd56
-d home
-d home/.codex
-d home/.codex/sessions
-d home/.codex/sessions/2026
-d home/.codex/sessions/2026/11
-d home/.codex/sessions/2026/11/01
-f home/.codex/sessions/2026/11/01/rollout-gone.jsonl a15ac97e0597b3e1ad6d4b87fd3ef650a104505046fe7756aa2ca903cc1eaefa
-d home/.codex/sessions/2026/12
-d home/.codex/sessions/2026/12/10
-f home/.codex/sessions/2026/12/10/rollout-new.jsonl f51bf1edc8bf3e44939fea711a75949a87c7a628e7a086f0ea6af219fd0b6d76
-f home/.codex/sessions/2026/12/10/rollout-old.jsonl 4ea86e3d2cdf02f2c806e91bd1fb7992ddc5c97f6f625ad6f0db244523ee8a73
-d w
-f w/two.pub 8e5643b488c8045421031e4cbd64b6448f4e3fc2ba129d0be2a08eb73b44a541
-
-@@gold gtree.35 833
-d conf
-d conf/ctx
-f conf/ctx/claude-usage.json e45a6d5f1438a6673efbf9afdefa55de03b33f71d1bdbc4cce897245c565c785
-f conf/decisions.log 92bbfd40510f080430e9a79364360b39ec7145e83c497ccfaa1b3bd7e8f8cd56
-d home
-d home/.codex
-d home/.codex/sessions
-d home/.codex/sessions/2026
-d home/.codex/sessions/2026/11
-d home/.codex/sessions/2026/11/01
-f home/.codex/sessions/2026/11/01/rollout-gone.jsonl a15ac97e0597b3e1ad6d4b87fd3ef650a104505046fe7756aa2ca903cc1eaefa
-d home/.codex/sessions/2026/12
-d home/.codex/sessions/2026/12/10
-f home/.codex/sessions/2026/12/10/rollout-new.jsonl f51bf1edc8bf3e44939fea711a75949a87c7a628e7a086f0ea6af219fd0b6d76
-f home/.codex/sessions/2026/12/10/rollout-old.jsonl 4ea86e3d2cdf02f2c806e91bd1fb7992ddc5c97f6f625ad6f0db244523ee8a73
-d w
-f w/two.pub 8e5643b488c8045421031e4cbd64b6448f4e3fc2ba129d0be2a08eb73b44a541
 
 @@gold gtree.36 833
 d conf
@@ -3736,7 +3684,83 @@ f home/.codex/sessions/2026/12/10/rollout-old.jsonl 4ea86e3d2cdf02f2c806e91bd1fb
 d w
 f w/two.pub 8e5643b488c8045421031e4cbd64b6448f4e3fc2ba129d0be2a08eb73b44a541
 
-@@gold gtree.49 1006
+@@gold gtree.49 833
+d conf
+d conf/ctx
+f conf/ctx/claude-usage.json e45a6d5f1438a6673efbf9afdefa55de03b33f71d1bdbc4cce897245c565c785
+f conf/decisions.log 92bbfd40510f080430e9a79364360b39ec7145e83c497ccfaa1b3bd7e8f8cd56
+d home
+d home/.codex
+d home/.codex/sessions
+d home/.codex/sessions/2026
+d home/.codex/sessions/2026/11
+d home/.codex/sessions/2026/11/01
+f home/.codex/sessions/2026/11/01/rollout-gone.jsonl a15ac97e0597b3e1ad6d4b87fd3ef650a104505046fe7756aa2ca903cc1eaefa
+d home/.codex/sessions/2026/12
+d home/.codex/sessions/2026/12/10
+f home/.codex/sessions/2026/12/10/rollout-new.jsonl f51bf1edc8bf3e44939fea711a75949a87c7a628e7a086f0ea6af219fd0b6d76
+f home/.codex/sessions/2026/12/10/rollout-old.jsonl 4ea86e3d2cdf02f2c806e91bd1fb7992ddc5c97f6f625ad6f0db244523ee8a73
+d w
+f w/two.pub 8e5643b488c8045421031e4cbd64b6448f4e3fc2ba129d0be2a08eb73b44a541
+
+@@gold gtree.50 833
+d conf
+d conf/ctx
+f conf/ctx/claude-usage.json e45a6d5f1438a6673efbf9afdefa55de03b33f71d1bdbc4cce897245c565c785
+f conf/decisions.log 92bbfd40510f080430e9a79364360b39ec7145e83c497ccfaa1b3bd7e8f8cd56
+d home
+d home/.codex
+d home/.codex/sessions
+d home/.codex/sessions/2026
+d home/.codex/sessions/2026/11
+d home/.codex/sessions/2026/11/01
+f home/.codex/sessions/2026/11/01/rollout-gone.jsonl a15ac97e0597b3e1ad6d4b87fd3ef650a104505046fe7756aa2ca903cc1eaefa
+d home/.codex/sessions/2026/12
+d home/.codex/sessions/2026/12/10
+f home/.codex/sessions/2026/12/10/rollout-new.jsonl f51bf1edc8bf3e44939fea711a75949a87c7a628e7a086f0ea6af219fd0b6d76
+f home/.codex/sessions/2026/12/10/rollout-old.jsonl 4ea86e3d2cdf02f2c806e91bd1fb7992ddc5c97f6f625ad6f0db244523ee8a73
+d w
+f w/two.pub 8e5643b488c8045421031e4cbd64b6448f4e3fc2ba129d0be2a08eb73b44a541
+
+@@gold gtree.51 833
+d conf
+d conf/ctx
+f conf/ctx/claude-usage.json e45a6d5f1438a6673efbf9afdefa55de03b33f71d1bdbc4cce897245c565c785
+f conf/decisions.log 92bbfd40510f080430e9a79364360b39ec7145e83c497ccfaa1b3bd7e8f8cd56
+d home
+d home/.codex
+d home/.codex/sessions
+d home/.codex/sessions/2026
+d home/.codex/sessions/2026/11
+d home/.codex/sessions/2026/11/01
+f home/.codex/sessions/2026/11/01/rollout-gone.jsonl a15ac97e0597b3e1ad6d4b87fd3ef650a104505046fe7756aa2ca903cc1eaefa
+d home/.codex/sessions/2026/12
+d home/.codex/sessions/2026/12/10
+f home/.codex/sessions/2026/12/10/rollout-new.jsonl f51bf1edc8bf3e44939fea711a75949a87c7a628e7a086f0ea6af219fd0b6d76
+f home/.codex/sessions/2026/12/10/rollout-old.jsonl 4ea86e3d2cdf02f2c806e91bd1fb7992ddc5c97f6f625ad6f0db244523ee8a73
+d w
+f w/two.pub 8e5643b488c8045421031e4cbd64b6448f4e3fc2ba129d0be2a08eb73b44a541
+
+@@gold gtree.52 833
+d conf
+d conf/ctx
+f conf/ctx/claude-usage.json e45a6d5f1438a6673efbf9afdefa55de03b33f71d1bdbc4cce897245c565c785
+f conf/decisions.log 92bbfd40510f080430e9a79364360b39ec7145e83c497ccfaa1b3bd7e8f8cd56
+d home
+d home/.codex
+d home/.codex/sessions
+d home/.codex/sessions/2026
+d home/.codex/sessions/2026/11
+d home/.codex/sessions/2026/11/01
+f home/.codex/sessions/2026/11/01/rollout-gone.jsonl a15ac97e0597b3e1ad6d4b87fd3ef650a104505046fe7756aa2ca903cc1eaefa
+d home/.codex/sessions/2026/12
+d home/.codex/sessions/2026/12/10
+f home/.codex/sessions/2026/12/10/rollout-new.jsonl f51bf1edc8bf3e44939fea711a75949a87c7a628e7a086f0ea6af219fd0b6d76
+f home/.codex/sessions/2026/12/10/rollout-old.jsonl 4ea86e3d2cdf02f2c806e91bd1fb7992ddc5c97f6f625ad6f0db244523ee8a73
+d w
+f w/two.pub 8e5643b488c8045421031e4cbd64b6448f4e3fc2ba129d0be2a08eb73b44a541
+
+@@gold gtree.53 1006
 d conf
 d conf/ctx
 f conf/ctx/claude-usage.json e45a6d5f1438a6673efbf9afdefa55de03b33f71d1bdbc4cce897245c565c785
@@ -3759,7 +3783,7 @@ f home/.config/herdr-app/sign/pub.txt bc171a0e5d87b8856397ac785bc26dc9907b09c71a
 d w
 f w/two.pub 8e5643b488c8045421031e4cbd64b6448f4e3fc2ba129d0be2a08eb73b44a541
 
-@@gold gtree.50 1006
+@@gold gtree.54 1006
 d conf
 d conf/ctx
 f conf/ctx/claude-usage.json e45a6d5f1438a6673efbf9afdefa55de03b33f71d1bdbc4cce897245c565c785
@@ -3782,7 +3806,7 @@ f home/.config/herdr-app/sign/pub.txt bc171a0e5d87b8856397ac785bc26dc9907b09c71a
 d w
 f w/two.pub 8e5643b488c8045421031e4cbd64b6448f4e3fc2ba129d0be2a08eb73b44a541
 
-@@gold gtree.51 762
+@@gold gtree.55 762
 d conf
 d conf/ctx
 f conf/ctx/claude-usage.json e45a6d5f1438a6673efbf9afdefa55de03b33f71d1bdbc4cce897245c565c785
@@ -3801,7 +3825,7 @@ d home/.config
 d w
 f w/two.pub 8e5643b488c8045421031e4cbd64b6448f4e3fc2ba129d0be2a08eb73b44a541
 
-@@gold gtree.52 848
+@@gold gtree.56 848
 d conf
 d conf/ctx
 f conf/ctx/claude-usage.json e45a6d5f1438a6673efbf9afdefa55de03b33f71d1bdbc4cce897245c565c785
@@ -3821,7 +3845,7 @@ d home/.config
 d w
 f w/two.pub 8e5643b488c8045421031e4cbd64b6448f4e3fc2ba129d0be2a08eb73b44a541
 
-@@gold gtree.53 848
+@@gold gtree.57 848
 d conf
 d conf/ctx
 f conf/ctx/claude-usage.json e45a6d5f1438a6673efbf9afdefa55de03b33f71d1bdbc4cce897245c565c785
@@ -3841,7 +3865,7 @@ d home/.config
 d w
 f w/two.pub 8e5643b488c8045421031e4cbd64b6448f4e3fc2ba129d0be2a08eb73b44a541
 
-@@gold gtree.54 848
+@@gold gtree.58 848
 d conf
 d conf/ctx
 f conf/ctx/claude-usage.json e45a6d5f1438a6673efbf9afdefa55de03b33f71d1bdbc4cce897245c565c785
@@ -3861,7 +3885,7 @@ d home/.config
 d w
 f w/two.pub 8e5643b488c8045421031e4cbd64b6448f4e3fc2ba129d0be2a08eb73b44a541
 
-@@gold gtree.55 848
+@@gold gtree.59 848
 d conf
 d conf/ctx
 f conf/ctx/claude-usage.json e45a6d5f1438a6673efbf9afdefa55de03b33f71d1bdbc4cce897245c565c785
@@ -5827,7 +5851,7 @@ json.awk: expected , or ]
 @@gold kb.1 18606
 {
   "kit": "@VER@",
-  "api": "1.68",
+  "api": "1.69",
   "user": "@U@",
   "at": 1796700100,
   "pending": [
@@ -5854,7 +5878,7 @@ json.awk: expected , or ]
 @@gold kb.2 14856
 {
   "kit": "@VER@",
-  "api": "1.68",
+  "api": "1.69",
   "user": "@U@",
   "at": 1796700100,
   "tasks": [
@@ -5874,7 +5898,7 @@ json.awk: expected , or ]
 @@gold kb.3 18582
 {
   "kit": "@VER@",
-  "api": "1.68",
+  "api": "1.69",
   "user": "@U@",
   "at": 1796704000,
   "pending": [
@@ -5901,7 +5925,7 @@ json.awk: expected , or ]
 @@gold kb.4 14832
 {
   "kit": "@VER@",
-  "api": "1.68",
+  "api": "1.69",
   "user": "@U@",
   "at": 1796704000,
   "tasks": [
@@ -5921,7 +5945,7 @@ json.awk: expected , or ]
 @@gold kb.5 18578
 {
   "kit": "@VER@",
-  "api": "1.68",
+  "api": "1.69",
   "user": "@U@",
   "at": 1796707300,
   "pending": [
@@ -5948,7 +5972,7 @@ json.awk: expected , or ]
 @@gold kb.6 14828
 {
   "kit": "@VER@",
-  "api": "1.68",
+  "api": "1.69",
   "user": "@U@",
   "at": 1796707300,
   "tasks": [
@@ -5968,7 +5992,7 @@ json.awk: expected , or ]
 @@gold kb.7 18563
 {
   "kit": "@VER@",
-  "api": "1.68",
+  "api": "1.69",
   "user": "@U@",
   "at": 1796790000,
   "pending": [
@@ -5995,7 +6019,7 @@ json.awk: expected , or ]
 @@gold kb.8 14813
 {
   "kit": "@VER@",
-  "api": "1.68",
+  "api": "1.69",
   "user": "@U@",
   "at": 1796790000,
   "tasks": [
@@ -6015,7 +6039,7 @@ json.awk: expected , or ]
 @@gold kb.9 18563
 {
   "kit": "@VER@",
-  "api": "1.68",
+  "api": "1.69",
   "user": "@U@",
   "at": 1797100000,
   "pending": [
@@ -6042,7 +6066,7 @@ json.awk: expected , or ]
 @@gold kb.10 14813
 {
   "kit": "@VER@",
-  "api": "1.68",
+  "api": "1.69",
   "user": "@U@",
   "at": 1797100000,
   "tasks": [
@@ -6062,7 +6086,7 @@ json.awk: expected , or ]
 @@gold kb.11 18606
 {
   "kit": "@VER@",
-  "api": "1.68",
+  "api": "1.69",
   "user": "@U@",
   "at": 1796700100,
   "pending": [
@@ -6089,7 +6113,7 @@ json.awk: expected , or ]
 @@gold kb.12 14856
 {
   "kit": "@VER@",
-  "api": "1.68",
+  "api": "1.69",
   "user": "@U@",
   "at": 1796700100,
   "tasks": [
@@ -6109,7 +6133,7 @@ json.awk: expected , or ]
 @@gold kb.13 18582
 {
   "kit": "@VER@",
-  "api": "1.68",
+  "api": "1.69",
   "user": "@U@",
   "at": 1796704000,
   "pending": [
@@ -6136,7 +6160,7 @@ json.awk: expected , or ]
 @@gold kb.14 14832
 {
   "kit": "@VER@",
-  "api": "1.68",
+  "api": "1.69",
   "user": "@U@",
   "at": 1796704000,
   "tasks": [
@@ -6156,7 +6180,7 @@ json.awk: expected , or ]
 @@gold kb.15 18578
 {
   "kit": "@VER@",
-  "api": "1.68",
+  "api": "1.69",
   "user": "@U@",
   "at": 1796707300,
   "pending": [
@@ -6183,7 +6207,7 @@ json.awk: expected , or ]
 @@gold kb.16 14828
 {
   "kit": "@VER@",
-  "api": "1.68",
+  "api": "1.69",
   "user": "@U@",
   "at": 1796707300,
   "tasks": [
@@ -6203,7 +6227,7 @@ json.awk: expected , or ]
 @@gold kb.17 18563
 {
   "kit": "@VER@",
-  "api": "1.68",
+  "api": "1.69",
   "user": "@U@",
   "at": 1796790000,
   "pending": [
@@ -6230,7 +6254,7 @@ json.awk: expected , or ]
 @@gold kb.18 14813
 {
   "kit": "@VER@",
-  "api": "1.68",
+  "api": "1.69",
   "user": "@U@",
   "at": 1796790000,
   "tasks": [
@@ -6250,7 +6274,7 @@ json.awk: expected , or ]
 @@gold kb.19 18563
 {
   "kit": "@VER@",
-  "api": "1.68",
+  "api": "1.69",
   "user": "@U@",
   "at": 1797100000,
   "pending": [
@@ -6277,7 +6301,7 @@ json.awk: expected , or ]
 @@gold kb.20 14813
 {
   "kit": "@VER@",
-  "api": "1.68",
+  "api": "1.69",
   "user": "@U@",
   "at": 1797100000,
   "tasks": [
@@ -6297,7 +6321,7 @@ json.awk: expected , or ]
 @@gold kb.21 18606
 {
   "kit": "@VER@",
-  "api": "1.68",
+  "api": "1.69",
   "user": "@U@",
   "at": 1796700100,
   "pending": [
@@ -6324,7 +6348,7 @@ json.awk: expected , or ]
 @@gold kb.22 14856
 {
   "kit": "@VER@",
-  "api": "1.68",
+  "api": "1.69",
   "user": "@U@",
   "at": 1796700100,
   "tasks": [
@@ -6344,7 +6368,7 @@ json.awk: expected , or ]
 @@gold kb.23 18582
 {
   "kit": "@VER@",
-  "api": "1.68",
+  "api": "1.69",
   "user": "@U@",
   "at": 1796704000,
   "pending": [
@@ -6371,7 +6395,7 @@ json.awk: expected , or ]
 @@gold kb.24 14832
 {
   "kit": "@VER@",
-  "api": "1.68",
+  "api": "1.69",
   "user": "@U@",
   "at": 1796704000,
   "tasks": [
@@ -6391,7 +6415,7 @@ json.awk: expected , or ]
 @@gold kb.25 18578
 {
   "kit": "@VER@",
-  "api": "1.68",
+  "api": "1.69",
   "user": "@U@",
   "at": 1796707300,
   "pending": [
@@ -6418,7 +6442,7 @@ json.awk: expected , or ]
 @@gold kb.26 14828
 {
   "kit": "@VER@",
-  "api": "1.68",
+  "api": "1.69",
   "user": "@U@",
   "at": 1796707300,
   "tasks": [
@@ -6438,7 +6462,7 @@ json.awk: expected , or ]
 @@gold kb.27 18563
 {
   "kit": "@VER@",
-  "api": "1.68",
+  "api": "1.69",
   "user": "@U@",
   "at": 1796790000,
   "pending": [
@@ -6465,7 +6489,7 @@ json.awk: expected , or ]
 @@gold kb.28 14813
 {
   "kit": "@VER@",
-  "api": "1.68",
+  "api": "1.69",
   "user": "@U@",
   "at": 1796790000,
   "tasks": [
@@ -6485,7 +6509,7 @@ json.awk: expected , or ]
 @@gold kb.29 18563
 {
   "kit": "@VER@",
-  "api": "1.68",
+  "api": "1.69",
   "user": "@U@",
   "at": 1797100000,
   "pending": [
@@ -6512,7 +6536,7 @@ json.awk: expected , or ]
 @@gold kb.30 14813
 {
   "kit": "@VER@",
-  "api": "1.68",
+  "api": "1.69",
   "user": "@U@",
   "at": 1797100000,
   "tasks": [
@@ -6560,7 +6584,7 @@ json.awk: expected , or ]
 @@gold kb.37 982
 {
   "kit": "@VER@",
-  "api": "1.68",
+  "api": "1.69",
   "user": "@U@",
   "at": 1796704000,
   "channels": [{"name": "empty", "repos": [], "agents": [], "configured": true, "tasks": {"new": 0, "doing": 0, "review": 0, "verify": 0, "done": 0}, "lead": "rev", "lead_tab": "t3"}, {"name": "herdr", "repos": [], "agents": [], "configured": false, "tasks": {"new": 1, "doing": 1, "review": 0, "verify": 0, "done": 0}, "lead": "rev", "lead_tab": "t3"}, {"name": "infra", "repos": [], "agents": [], "configured": false, "tasks": {"new": 0, "doing": 1, "review": 0, "verify": 0, "done": 0}, "lead": "rev", "lead_tab": "t3"}, {"name": "ops", "repos": [], "agents": ["rev", "dev"], "configured": true, "tasks": {"new": 0, "doing": 3, "review": 1, "verify": 0, "done": 1}, "lead": "t2", "lead_tab": "t2"}, {"name": "qt-app", "repos": ["qt-app", "herdr-jay"], "agents": ["dev", "t3"], "configured": true, "tasks": {"new": 0, "doing": 0, "review": 0, "verify": 0, "done": 0}, "lead": "dev", "lead_tab": "t2"}]
@@ -6570,7 +6594,7 @@ json.awk: expected , or ]
 @@gold kb.38 16406
 {
   "kit": "@VER@",
-  "api": "1.68",
+  "api": "1.69",
   "user": "@U@",
   "at": 1796704000,
   "tasks": [
@@ -7492,7 +7516,7 @@ hook	SubagentStop	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit' subage
 told	claude-mcp-json	1
 claude_mcp	account	plugin
 
-@@gold qxf.5 2086
+@@gold qxf.5 2084
 == home/.claude.json
 {
   "mcpServers": {
@@ -7504,7 +7528,7 @@ claude_mcp	account	plugin
 == conf/plugins/kit-mcp/.mcp.json
 {"mcpServers":{"a":{"command":"node","args":["a.js"],"env":{"T":"${QX_TOKEN_UNSET}"}},"pk":{"command":"node","args":["W/conf/mcp-deps/pk/node_modules/@x/pk/cli.js"]}}}
 == conf/plugins/kit-mcp/.claude-plugin/plugin.json
-{"name":"kit-mcp","version":"2226731258","description":"kit: MCP servers for Claude"}
+{"name":"kit-mcp","version":"53706171","description":"kit: MCP servers for Claude"}
 == conf/plugins/.claude-plugin/marketplace.json
 {"name":"kit","owner":{"name":"kit"},"plugins":[{"name":"kit-mcp","source":"./kit-mcp"}]}
 == home/tools.log
@@ -7536,7 +7560,7 @@ mcp.claude	a	kit-mcp
 mcp.claude	pk	kit-mcp
 claude_mcp	account	plugin
 
-@@gold qxf.6 2086
+@@gold qxf.6 2084
 == home/.claude.json
 {
   "mcpServers": {
@@ -7548,7 +7572,7 @@ claude_mcp	account	plugin
 == conf/plugins/kit-mcp/.mcp.json
 {"mcpServers":{"a":{"command":"node","args":["a.js"],"env":{"T":"${QX_TOKEN_UNSET}"}},"pk":{"command":"node","args":["W/conf/mcp-deps/pk/node_modules/@x/pk/cli.js"]}}}
 == conf/plugins/kit-mcp/.claude-plugin/plugin.json
-{"name":"kit-mcp","version":"2226731258","description":"kit: MCP servers for Claude"}
+{"name":"kit-mcp","version":"53706171","description":"kit: MCP servers for Claude"}
 == conf/plugins/.claude-plugin/marketplace.json
 {"name":"kit","owner":{"name":"kit"},"plugins":[{"name":"kit-mcp","source":"./kit-mcp"}]}
 == home/tools.log
@@ -7794,129 +7818,147 @@ mkdir: cannot create directory ‘’: No such file or directory
 已寫到 there.yaml
 .0
 
-@@gold rr.22 48
+@@gold rr.22 165
+kit: kit place 拿掉了（0.18.0）：開 agent 用  kit open <工具> --agent <名字>；放過的資料夾 kit sync 時變成普通資料夾，東西都留著
+.1
+
+@@gold rr.23 365
+kit: kit place 拿掉了（0.18.0）：開 agent 用  kit open <工具> --agent <名字>；放過的資料夾 kit sync 時變成普通資料夾，東西都留著
+{"error": {"code": "error", "message": "kit place 拿掉了（0.18.0）：開 agent 用  kit open <工具> --agent <名字>；放過的資料夾 kit sync 時變成普通資料夾，東西都留著"}}
+.1
+
+@@gold rr.24 365
+kit: kit place 拿掉了（0.18.0）：開 agent 用  kit open <工具> --agent <名字>；放過的資料夾 kit sync 時變成普通資料夾，東西都留著
+{"error": {"code": "error", "message": "kit place 拿掉了（0.18.0）：開 agent 用  kit open <工具> --agent <名字>；放過的資料夾 kit sync 時變成普通資料夾，東西都留著"}}
+.1
+
+@@gold rr.25 165
+kit: kit place 拿掉了（0.18.0）：開 agent 用  kit open <工具> --agent <名字>；放過的資料夾 kit sync 時變成普通資料夾，東西都留著
+.1
+
+@@gold rr.26 48
 {"claude": null, "codex": null, "omp": null}
 .0
 
-@@gold rr.23 48
+@@gold rr.27 48
 {"claude": null, "codex": null, "omp": null}
 .0
 
-@@gold rr.24 27
+@@gold rr.28 27
 kit: 用法：kit usage
 .1
 
-@@gold rr.25 27
+@@gold rr.29 27
 kit: 用法：kit usage
 .1
 
-@@gold rr.26 61
+@@gold rr.30 61
 {"claude": {"five_hour": 12}, "codex": null, "omp": null}
 .0
 
-@@gold rr.27 148
+@@gold rr.31 148
 {"claude": {"five_hour": 12}, "codex": {"at": null, "windows": [{"id": "primary", "pct": 99, "minutes": null, "resets_at": null}]}, "omp": null}
 .0
 
-@@gold rr.28 144
+@@gold rr.32 144
 {"claude": {"five_hour": 12}, "codex": {"at": null, "windows": [{"id": "primary", "pct": 0, "minutes": 5, "resets_at": null}]}, "omp": null}
 .0
 
-@@gold rr.29 61
+@@gold rr.33 61
 {"claude": {"five_hour": 12}, "codex": null, "omp": null}
 .0
 
-@@gold rr.30 233
+@@gold rr.34 233
 {"claude": {"five_hour": 12}, "codex": {"at": null, "windows": [{"id": "primary", "pct": 13, "minutes": 300, "resets_at": 1796703600000}, {"id": "secondary", "pct": 3, "minutes": 10080, "resets_at": 1797000000000}]}, "omp": null}
 .0
 
-@@gold rr.31 268
+@@gold rr.35 268
 {"claude": {"five_hour": 12}, "codex": {"at": null, "windows": [{"id": "primary", "pct": 13, "minutes": 300, "resets_at": 1796703600000}, {"id": "secondary", "pct": 3, "minutes": 10080, "resets_at": 1797000000000}]}, "omp": {"anthropic": {"at": 1, "windows": []}}}
 .0
 
-@@gold rr.32 234
+@@gold rr.36 234
 簽章不對：s3（1 小時前，mac1）改過的 → 不買
 沒有簽章：s4（1 天前，phone）沒簽的 → 下
 簽章不對：s6（剛剛，mac1）壞簽章 → 好
 簽過的決定 5 筆：對 2 筆，不對或沒簽 3 筆
 .1
 
-@@gold rr.33 382
+@@gold rr.37 382
 {"pinned": false, "checked": 5, "ok": 2, "bad": [{"id": "s3", "at": 1796700300000, "host": "mac1", "question": "改過的", "answer": "不買", "why": "bad"}, {"id": "s4", "at": 1796610000000, "host": "phone", "question": "沒簽的", "answer": "下", "why": "missing"}, {"id": "s6", "at": 1796704990000, "host": "mac1", "question": "壞簽章", "answer": "好", "why": "bad"}]}
 .1
 
-@@gold rr.34 382
+@@gold rr.38 382
 {"pinned": false, "checked": 5, "ok": 2, "bad": [{"id": "s3", "at": 1796700300000, "host": "mac1", "question": "改過的", "answer": "不買", "why": "bad"}, {"id": "s4", "at": 1796610000000, "host": "phone", "question": "沒簽的", "answer": "下", "why": "missing"}, {"id": "s6", "at": 1796704990000, "host": "mac1", "question": "壞簽章", "answer": "好", "why": "bad"}]}
 .1
 
-@@gold rr.35 234
+@@gold rr.39 234
 簽章不對：s3（1 小時前，mac1）改過的 → 不買
 沒有簽章：s4（1 天前，phone）沒簽的 → 下
 簽章不對：s6（剛剛，mac1）壞簽章 → 好
 簽過的決定 5 筆：對 2 筆，不對或沒簽 3 筆
 .1
 
-@@gold rr.36 649
+@@gold rr.40 649
 {"pinned": false, "checked": 5, "ok": 0, "bad": [{"id": "s1", "at": 1796700100000, "host": "mac1", "question": "要你同意：買 100 股", "answer": "買", "why": "bad"}, {"id": "s2", "at": 1796700200000, "host": "mac1", "question": "換金鑰 \x5C"引號\x5C" \x5C\x5C 反斜線", "answer": "好", "why": "bad"}, {"id": "s3", "at": 1796700300000, "host": "mac1", "question": "改過的", "answer": "不買", "why": "bad"}, {"id": "s4", "at": 1796610000000, "host": "phone", "question": "沒簽的", "answer": "下", "why": "missing"}, {"id": "s6", "at": 1796704990000, "host": "mac1", "question": "壞簽章", "answer": "好", "why": "bad"}]}
 .1
 
-@@gold rr.37 93
+@@gold rr.41 93
 kit: 讀不到 nope.pub
 {"error": {"code": "not_found", "message": "讀不到 nope.pub"}}
 .1
 
-@@gold rr.38 201
+@@gold rr.42 201
 kit: 公鑰的格式不對（要 herdr-sign pub 印的 base64，一行一把）
 {"error": {"code": "usage", "message": "公鑰的格式不對（要 herdr-sign pub 印的 base64，一行一把）"}}
-.1
-
-@@gold rr.39 79
-kit: 用法：kit decisions verify [--pub <公鑰 base64|@檔案>] [--json]
-.1
-
-@@gold rr.40 201
-kit: 公鑰的格式不對（要 herdr-sign pub 印的 base64，一行一把）
-{"error": {"code": "usage", "message": "公鑰的格式不對（要 herdr-sign pub 印的 base64，一行一把）"}}
-.1
-
-@@gold rr.41 79
-kit: 用法：kit decisions verify [--pub <公鑰 base64|@檔案>] [--json]
-.1
-
-@@gold rr.42 193
-kit: 用法：kit decisions verify [--pub <公鑰 base64|@檔案>] [--json]
-{"error": {"code": "usage", "message": "用法：kit decisions verify [--pub <公鑰 base64|@檔案>] [--json]"}}
 .1
 
 @@gold rr.43 79
 kit: 用法：kit decisions verify [--pub <公鑰 base64|@檔案>] [--json]
 .1
 
-@@gold rr.44 79
+@@gold rr.44 201
+kit: 公鑰的格式不對（要 herdr-sign pub 印的 base64，一行一把）
+{"error": {"code": "usage", "message": "公鑰的格式不對（要 herdr-sign pub 印的 base64，一行一把）"}}
+.1
+
+@@gold rr.45 79
 kit: 用法：kit decisions verify [--pub <公鑰 base64|@檔案>] [--json]
 .1
 
-@@gold rr.45 649
+@@gold rr.46 193
+kit: 用法：kit decisions verify [--pub <公鑰 base64|@檔案>] [--json]
+{"error": {"code": "usage", "message": "用法：kit decisions verify [--pub <公鑰 base64|@檔案>] [--json]"}}
+.1
+
+@@gold rr.47 79
+kit: 用法：kit decisions verify [--pub <公鑰 base64|@檔案>] [--json]
+.1
+
+@@gold rr.48 79
+kit: 用法：kit decisions verify [--pub <公鑰 base64|@檔案>] [--json]
+.1
+
+@@gold rr.49 649
 {"pinned": false, "checked": 5, "ok": 0, "bad": [{"id": "s1", "at": 1796700100000, "host": "mac1", "question": "要你同意：買 100 股", "answer": "買", "why": "bad"}, {"id": "s2", "at": 1796700200000, "host": "mac1", "question": "換金鑰 \x5C"引號\x5C" \x5C\x5C 反斜線", "answer": "好", "why": "bad"}, {"id": "s3", "at": 1796700300000, "host": "mac1", "question": "改過的", "answer": "不買", "why": "bad"}, {"id": "s4", "at": 1796610000000, "host": "phone", "question": "沒簽的", "answer": "下", "why": "missing"}, {"id": "s6", "at": 1796704990000, "host": "mac1", "question": "壞簽章", "answer": "好", "why": "bad"}]}
 .1
 
-@@gold rr.46 234
+@@gold rr.50 234
 簽章不對：s3（1 小時前，mac1）改過的 → 不買
 沒有簽章：s4（1 天前，phone）沒簽的 → 下
 簽章不對：s6（剛剛，mac1）壞簽章 → 好
 簽過的決定 5 筆：對 2 筆，不對或沒簽 3 筆
 .1
 
-@@gold rr.47 106
+@@gold rr.51 106
 kit: 沒有公鑰：給 --pub，或在釘了公鑰的伺服器上驗（/etc/herdr/decision-sign.pub）
 .1
 
-@@gold rr.48 248
+@@gold rr.52 248
 kit: 沒有公鑰：給 --pub，或在釘了公鑰的伺服器上驗（/etc/herdr/decision-sign.pub）
 {"error": {"code": "no-pub", "message": "沒有公鑰：給 --pub，或在釘了公鑰的伺服器上驗（/etc/herdr/decision-sign.pub）"}}
 .1
 
-@@gold rr.49 430
+@@gold rr.53 430
 kit: 用的是這台的 @T@/ra/home/.config/herdr-app/sign/pub.txt：沒有釘住（agent 改得到），只能當參考；要算數用伺服器上 root 釘住的 /etc/herdr/decision-sign.pub 驗
 簽章不對：s3（1 小時前，mac1）改過的 → 不買
 沒有簽章：s4（1 天前，phone）沒簽的 → 下
@@ -7924,37 +7966,37 @@ kit: 用的是這台的 @T@/ra/home/.config/herdr-app/sign/pub.txt：沒有釘�
 簽過的決定 5 筆：對 2 筆，不對或沒簽 3 筆
 .1
 
-@@gold rr.50 578
+@@gold rr.54 578
 kit: 用的是這台的 @T@/ra/home/.config/herdr-app/sign/pub.txt：沒有釘住（agent 改得到），只能當參考；要算數用伺服器上 root 釘住的 /etc/herdr/decision-sign.pub 驗
 {"pinned": false, "checked": 5, "ok": 2, "bad": [{"id": "s3", "at": 1796700300000, "host": "mac1", "question": "改過的", "answer": "不買", "why": "bad"}, {"id": "s4", "at": 1796610000000, "host": "phone", "question": "沒簽的", "answer": "下", "why": "missing"}, {"id": "s6", "at": 1796704990000, "host": "mac1", "question": "壞簽章", "answer": "好", "why": "bad"}]}
 .1
 
-@@gold rr.51 48
+@@gold rr.55 48
 （decisions.log 裡沒有要簽的決定）
 .0
 
-@@gold rr.52 55
+@@gold rr.56 55
 {"pinned": false, "checked": 1, "ok": 1, "bad": []}
 .0
 
-@@gold rr.53 175
+@@gold rr.57 175
 kit: 這台不能驗（沒有 herdr-sign，也沒有 openssl）
 {"error": {"code": "no-verifier", "message": "這台不能驗（沒有 herdr-sign，也沒有 openssl）"}}
 .1
 
-@@gold rr.54 227
+@@gold rr.58 227
 簽章不對：s8（20795 天前，mac1）八進位 → 好
 沒有簽章：s9（剛剛，mac1）太長 → 好
 簽章不對：s10（20795 天前，mac1）零 → 好
 簽過的決定 4 筆：對 1 筆，不對或沒簽 3 筆
 .1
 
-@@gold rr.55 367
+@@gold rr.59 367
 {"pinned": false, "checked": 4, "ok": 1, "bad": [{"id": "s8", "at": 123000, "host": "mac1", "question": "八進位", "answer": "好", "why": "bad"}, {"id": "s9", "at": 12345678901234567890123000, "host": "mac1", "question": "太長", "answer": "好", "why": "missing"}, {"id": "s10", "at": 0000, "host": "mac1", "question": "零", "answer": "好", "why": "bad"}]}
 .1
 
-@@gold rr.56 393
-@KIT@/tests/../unix/kit: line 3961: 1796705000 - 01796700001: value too great for base (error token is "01796700001")
+@@gold rr.60 393
+@KIT@/tests/../unix/kit: line 3985: 1796705000 - 01796700001: value too great for base (error token is "01796700001")
 簽章不對：s8（20795 天前，mac1）八進位 → 好
 沒有簽章：s9（剛剛，mac1）太長 → 好
 簽章不對：s10（20795 天前，mac1）零 → 好
@@ -9708,7 +9750,7 @@ t2	claude	dev	/w/a "q"	2 項
 .0
 
 @@gold tab.2 371
-{"kit": "@VER@", "api": "1.68", "tabs": [
+{"kit": "@VER@", "api": "1.69", "tabs": [
   {"tab": "a b", "tool": "omp", "agent": null, "dir": null, "made": 0, "live": false, "items": 0},
   {"tab": "t10", "tool": "codex", "agent": null, "dir": null, "made": 0, "live": false, "items": 0},
   {"tab": "t2", "tool": "claude", "agent": "dev", "dir": "/w/a \x5C"q\x5C"", "made": 1796700000, "live": true, "items": 2}
@@ -9724,7 +9766,7 @@ kit: 用法：kit tab list [--json] | kit tab show <分頁> [--json] | kit tab b
 .1
 
 @@gold tab.5 368
-{"kit": "@VER@", "api": "1.68", "tabs": [
+{"kit": "@VER@", "api": "1.69", "tabs": [
   {"tab": "a b", "tool": "omp", "agent": null, "dir": null, "made": 0, "live": false, "items": 0},
   {"tab": "t10", "tool": "codex", "agent": null, "dir": null, "made": 0, "live": false, "items": 0},
   {"tab": "t2", "tool": "claude", "agent": "dev", "dir": "/w/a \x5C"q\x5C"", "made": 1796700000, "live": true, "items": 2}

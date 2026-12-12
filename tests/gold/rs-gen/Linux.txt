@@ -1042,7 +1042,7 @@ kit: evil：third_party.lock 的網址或 commit 不能用（以 - 開頭，或�
 @@gold side.104 1674
 {
   "kit": "@VER@",
-  "api": "1.68",
+  "api": "1.69",
   "at": 1796700000,
   "skills": [
     {"source": "team", "name": "foo", "url": "file://@T@/gstate/up", "path": "skills/foo", "ref": "", "commit": "22c62a7b6c95bf82ab49fd7482a81ac7a7caf9b0", "now": "f80b90ac414dafee13101f5b4cc7304e3c77eabd", "state": "new"},
@@ -1064,7 +1064,7 @@ kit: evil：third_party.lock 的網址或 commit 不能用（以 - 開頭，或�
 @@gold side.105 1674
 {
   "kit": "@VER@",
-  "api": "1.68",
+  "api": "1.69",
   "at": 1796700000,
   "skills": [
     {"source": "team", "name": "foo", "url": "file://@T@/gstate/up", "path": "skills/foo", "ref": "", "commit": "22c62a7b6c95bf82ab49fd7482a81ac7a7caf9b0", "now": "f80b90ac414dafee13101f5b4cc7304e3c77eabd", "state": "new"},
@@ -1094,7 +1094,7 @@ kit: 只有維護者能用 collect／outdated（kit.yaml 的 maintainers）
 @@gold side.107 97
 {
   "kit": "@VER@",
-  "api": "1.68",
+  "api": "1.69",
   "at": 1796700000,
   "skills": []
 }
@@ -1126,7 +1126,7 @@ withkit 沒有 third_party.lock（還沒用 kit collect 收過東西）
 @@gold side.110 188
 {
   "kit": "@VER@",
-  "api": "1.68",
+  "api": "1.69",
   "at": 1796700000,
   "skills": []
 }
