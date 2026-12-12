@@ -55,11 +55,11 @@ esac
 # below) with that lock, its own now
 # kit collect (collect.rs) the same: a write, kit-rs's even with KIT_RS_CHECK; its --look's JSON (json_mode) kit-rs's own
 # kit diff and kit update (diff_up.rs) the same: kit update a write, kit-rs's even with KIT_RS_CHECK
-# kit usage, compact (rest.rs) the same: its words straight out, 3: bash's
+# kit usage, compact, ci-template (rest.rs) the same: its words straight out, 3: bash's
 RS_DEPS=
 case ${1:-}:${KIT_RS:-} in
     *:off) ;;
-    statusline:*|subagent-hook:*|handoff-hook:*|codex-guard:*|status:*|context:*|note:*|hold:*|self-update:*|approve:*|decisions:*|export-self:*|uninstall:*|install-tool:*|install-deps:*|collect:*|diff:*|update:*|usage:*|compact:*) RS_BIN=${KIT_RS:-$KIT_LIB/kit-rs}
+    statusline:*|subagent-hook:*|handoff-hook:*|codex-guard:*|status:*|context:*|note:*|hold:*|self-update:*|approve:*|decisions:*|export-self:*|uninstall:*|install-tool:*|install-deps:*|collect:*|diff:*|update:*|usage:*|compact:*|ci-template:*) RS_BIN=${KIT_RS:-$KIT_LIB/kit-rs}
         [ -x "$RS_BIN" ] && { RS_C=$(cat "$KIT_LIB/.rev" 2>/dev/null) || RS_C=$(git -C "$KIT_LIB" rev-parse HEAD 2>/dev/null); } &&
             [ -n "$RS_C" ] && [ "$("$RS_BIN" --commit 2>/dev/null)" = "$RS_C" ] || RS_BIN=
         if [ -z "$RS_BIN" ]; then :
@@ -69,7 +69,7 @@ case ${1:-}:${KIT_RS:-} in
             case $RS_C in 0|1) exit $RS_C;; 3) ;; 5) exit 1;; *) printf 'kit: kit-rs 做 self-update 時沒做完（結束碼 %s），改用 bash 再做一次\n' "$RS_C" >&2
                 RS_P=$(cat "$KIT_LIB/.install.pid" 2>/dev/null); case $RS_P in ''|*[!0-9]*) RS_P=;; esac; RS_N=0   # (the install.sh it ran, still running: waited for, 10 minutes at most)
                 while [ -n "$RS_P" ] && [ $RS_N -lt 600 ] && kill -0 "$RS_P" 2>/dev/null; do sleep 1; RS_N=$((RS_N + 1)); done; rm -f "$KIT_LIB/.install.pid";; esac
-        elif [ "$1" = approve ] || [ "$1" = decisions ] || [ "$1" = export-self ] || [ "$1" = uninstall ] || [ "$1" = collect ] || [ "$1" = diff ] || [ "$1" = update ] || [ "$1" = usage ] || [ "$1" = compact ]; then KIT_RS_SH=$0 KIT_LIB=$KIT_LIB KIT_RS_LIB=$KIT_LIB "$RS_BIN" "$@"; RS_C=$?; rs_unlock $RS_C; [ $RS_C = 3 ] || exit $RS_C; RS_TOP3=1
+        elif [ "$1" = approve ] || [ "$1" = decisions ] || [ "$1" = export-self ] || [ "$1" = uninstall ] || [ "$1" = collect ] || [ "$1" = diff ] || [ "$1" = update ] || [ "$1" = usage ] || [ "$1" = compact ] || [ "$1" = ci-template ]; then KIT_RS_SH=$0 KIT_LIB=$KIT_LIB KIT_RS_LIB=$KIT_LIB "$RS_BIN" "$@"; RS_C=$?; rs_unlock $RS_C; [ $RS_C = 3 ] || exit $RS_C; RS_TOP3=1
         elif [ "$1" = install-tool ] || [ "$1" = install-deps ]; then KIT_RS_SH=$0 KIT_RS_LIB=$KIT_LIB "$RS_BIN" "$@"; RS_C=$?; rs_unlock $RS_C
             case $RS_C:$1 in 3:*) ;; 4:install-deps|6:install-deps) RS_DEPS=$RS_C; [ -n "${KIT_LOCKED:-}" ] || KIT_LOCK_MINE=1; KIT_LOCKED=1;; *) exit $RS_C;; esac
         elif [ "$1" = handoff-hook ] || [ "$1" = codex-guard ]; then RS_IN=$(cat); KIT_RS_SH=$0 "$RS_BIN" "$@" <<< "$RS_IN"; RS_C=$?; [ $RS_C = 3 ] || exit $RS_C; exec <<< "$RS_IN"
@@ -9455,7 +9455,6 @@ cmd_export_self() {
 }
 cmd_ci_template() { # print (or write to FILE) the Gitea Actions workflow that runs kit check --ci on pull requests
     local f
-    rs_own ci-template "$@"
     for f in "$KIT_LIB/templates/gitea-kit-check.yaml" "$KIT_LIB/../templates/gitea-kit-check.yaml"; do
         [ -f "$f" ] || continue
         if [ -n "${1:-}" ]; then mkdir -p "$(dirname "$1")" && cp "$f" "$1" && say "已寫到 $1"; else cat "$f"; fi
