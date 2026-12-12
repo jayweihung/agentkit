@@ -4,6 +4,9 @@
 # kit-rs built here (or $KIT_RS); no cargo: skipped. Each step twice from the same state, through unix/kit: bash alone (KIT_RS=off)
 # and with kit-rs (handed over first): their stdout, stderr, exit code and the whole state folder (kit's own and the sources in
 # it) the same. The next step goes on from bash's state. kit-rs's exit codes logged (a fake kit-rs in front of it).
+# Bash's side of each step is kept in tests/gold/rs-gen/ (lib.sh's gold, #357), not run: its out, err, exit code and what it
+# changed in the state (gtree's lines, git's own folders and outdated --diff's download left out); the next step goes on from
+# kit-rs's state (the same as bash's when the step passed). KIT_GOLD=update makes it again (unix/kit changed since: red).
 # a busy CI machine can take more than the default 5 s to answer node --version: bash and kit-rs then differ (as mcp.sh)
 export KIT_PROBE_WAIT=30
 RSD="$HERE/../rs"
@@ -27,6 +30,8 @@ printf '#!/bin/sh\nprintf "a\\0b 1.2\\n"\n' > "$F/nulv"
 if /bin/date -d @0 +%s >/dev/null 2>&1; then DA='-d @$KIT_RS_NOW'; else DA='-r $KIT_RS_NOW'; fi
 printf '#!/bin/sh\ncase "$1" in +*) [ -n "$KIT_RS_NOW" ] && exec /bin/date %s "$@";; esac\nexec /bin/date "$@"\n' "$DA" > "$F/date"
 chmod +x "$F/kit-rs" "$F/nulv" "$F/date" "$FB"/*; : > "$T/rs-exit"
+# kit tools' node, git and python: fakes of their own (not this machine's: the same in the gold)
+TFB="$T/gtools"; mkdir -p "$TFB"; for x in "node v22.1.0" "git git version 2.40.1" "python3 Python 3.11.2" "python Python 3.11.2"; do printf '#!/bin/sh\necho "%s"\n' "${x#* }" > "$TFB/${x%% *}"; done; chmod +x "$TFB"/*
 
 # ---------- the state: two sources (one with descriptions-zh.txt, tools), machine.yaml ----------
 P="$T/gstate"; S0="$T/gstate0"; TS="$S0/src/team"; PS="$S0/src/plain"
@@ -82,7 +87,7 @@ mu() { printf '{"type":"tool_use","id":"x","name":"mcp__%s","input":{}}' "$1"; }
     printf '{"isSidechain":true,"message":{"content":[%s]},"type":"assistant","timestamp":"2026-11-13T04:00:00.000Z"}\n' "$(tu Read "$PTP/f.txt")"
 } > "$PD/$SID/subagents/agent-y.jsonl"
 touch -d '2026-11-13 05:00' "$PD/$SID/subagents/agent-y.jsonl" 2>/dev/null || touch -t 202611130500 "$PD/$SID/subagents/agent-y.jsonl"
-( cd "$PT" && git init -q && git add -A && git -c user.name=a -c user.email=a@a commit -qm x && git mv old.txt old2.txt && echo y >> b.txt && echo n > new.txt )
+( cd "$PT" && git init -q && git add -A && GIT_AUTHOR_DATE=@1796700000 GIT_COMMITTER_DATE=@1796700000 git -c user.name=a -c user.email=a@a commit -qm x && git mv old.txt old2.txt && echo y >> b.txt && echo n > new.txt )
 mkdir -p "$H/.codex/sessions/2026/11/13" "$PT/cx"; RO="$H/.codex/sessions/2026/11/13/rollout-2026-11-13T05-00-00-c9.jsonl"
 {   printf '{"timestamp":"2026-11-13T05:00:00.000Z","type":"session_meta","payload":{"id":"c9","cwd":"%s/cx"}}\n' "$PTP"
     printf '{"timestamp":"2026-11-13T05:00:00.200Z","type":"event_msg","payload":{"type":"user_message","message":"<environment_context>SECRET</environment_context>","kind":"environment_context"}}\n'
@@ -100,7 +105,7 @@ mkdir -p "$H/.codex/sessions/2026/11/13" "$PT/cx"; RO="$H/.codex/sessions/2026/1
 mkdir -p "$H/.omp/agent/sessions/z"; printf '{"type":"session","version":3,"id":"s8","cwd":"%s/om"}\n' "$PTP" > "$H/.omp/agent/sessions/z/s8.jsonl"
 # (kit outdated: an author's repo here, a lock with each case; a source whose maintainers are others)
 UP="$S0/up"; mkdir -p "$UP/skills/foo" "$UP/skills/bar"; echo v1 > "$UP/skills/foo/SKILL.md"; echo b1 > "$UP/skills/bar/SKILL.md"; echo MIT > "$UP/LICENSE"
-gc() { git -C "$UP" -c user.name=a -c user.email=a@a "$@"; }
+gc() { GIT_AUTHOR_DATE=@1796700000 GIT_COMMITTER_DATE=@1796700000 git -C "$UP" -c user.name=a -c user.email=a@a "$@"; }   # (fixed: the same commits each run)
 gc init -q; gc add -A; gc commit -qm v1; V1=$(gc rev-parse HEAD); gc tag v1tag
 echo n > "$UP/notes.txt"; gc add -A; gc commit -qm notes; echo v2 >> "$UP/skills/foo/SKILL.md"; gc add -A; gc commit -qm v2; V3=$(gc rev-parse HEAD)
 printf 'name: team\ncollect_sources: [file://%s/up, "file://%s/nothere/"]\n' "$P" "$P" > "$TS/kit.yaml"
@@ -246,7 +251,7 @@ STEPS=(
 "KIT_RS_NOW=1796700000|outdated|--to|plain|--json"
 "KIT_RS_NOW=1796700000;QUIET=1|outdated"
 "CD=work/withkit|outdated"
-"RM=conf/machine.yaml|outdated|--json"
+"RM=conf/machine.yaml;KIT_RS_NOW=1796700000|outdated|--json"
 "RM=conf/machine.yaml|outdated"
 "-|outdated|--to"
 "-|outdated|--file|x"
@@ -266,7 +271,7 @@ SIGPIPE=; ! command -v perl >/dev/null 2>&1 || SIGPIPE="perl -e \$SIG{PIPE}=q(DE
 runk() { # runk MODE I ENVS ARGS... : one step on a copy of $SR at $P (MODE b: bash alone; r: kit-rs), its out, err, code in $T/o.MODE, its state $T/s.MODE
     local m=$1 i=$2 e=$3 ev=() x cd="$T" path="$F:$FB:$PATH"; shift 3
     [ "$e" = - ] || IFS=';' read -r -a ev <<< "$e"
-    rm -rf "$P"; cp -R "$SR" "$P"
+    rm -rf "$P"; cp -R "$SR" "$P"; [ "$1" != tools ] || path="$TFB:$path"
     for x in ${ev[@]+"${ev[@]}"}; do case $x in
         RM=*) rm -f "$P/${x#RM=}";; PUT=*) : > "$P/${x#PUT=}";; CD=*) cd="$P/${x#CD=}";;
         BADZH=*) printf 'skill:s1\tdeadbeef0000\t舊的\r\nskill:s1\tbad\nrule:x\ty\n' > "$P/src/team/descriptions-zh.txt";;
@@ -279,19 +284,19 @@ runk() { # runk MODE I ENVS ARGS... : one step on a copy of $SR at $P (MODE b: b
         KIT_RS=$( [ $m = b ] && echo off || echo "$F/kit-rs") $SIGPIPE "$KIT" "$@" > "$T/o.$m" 2> "$T/e.$m"; echo $? > "$T/c.$m" )
     rm -rf "$T/s.$m"; mv "$P" "$T/s.$m"
 }
+GSUB+=(OUTD "$(printf '%s' "file://$P/up" | cksum | awk '{ print $1 }')" PDN "${PD##*/}")   # (PDN: Claude's folder for the work folder, named by its path)   # (outdated --diff's download, named by its URL's cksum)
+gt() { gtree "$1" | grep -vE '^. ([^ ]*/)?\.git(/| |$)|^. conf/cache/outdated/[^ /]+/'; }   # (git's own folders, outdated --diff's download: not kit's bytes)
+side() { # side MODE I ENVS ARGS... : runk, then its out, err, exit code and what it changed (G0: the state before, gt's)
+    local m=$1; runk "$@"; cat "$T/o.$m"; printf '\n@@err\n'; cat "$T/e.$m"; printf '\n@@rc %s\n@@state\n' "$(cat "$T/c.$m")"; diff <(printf '%s\n' "$G0") <(gt "$T/s.$m"); }
 nd=0; i=0
 for st in "${STEPS[@]}"; do
     i=$((i + 1)); IFS='|' read -r -a a <<< "$st"; e=${a[0]}; a=("${a[@]:1}")
     for x in "${!a[@]}"; do a[$x]=$(printf '%b' "${a[$x]}"); done   # (\t, \r in a step: the characters)
-    runk b $i "$e" "${a[@]}"; k0=$(wc -l < "$T/rs-exit"); runk r $i "$e" "${a[@]}"
+    G0=$(gt "$SR"); RA=$(gold side b $i "$e" "${a[@]}"); k0=$(wc -l < "$T/rs-exit"); RB=$(side r $i "$e" "${a[@]}")   # (bash's: gold)
     tail -n +$((k0 + 1)) "$T/rs-exit" | grep -qE "^[0-9]+ ${a[0]}( |$)" || echo "  step $i ($st): not kit-rs's"
-    if ! cmp -s "$T/o.b" "$T/o.r" || ! cmp -s "$T/e.b" "$T/e.r" || ! cmp -s "$T/c.b" "$T/c.r" || ! diff -r "$T/s.b" "$T/s.r" >/dev/null; then
-        nd=$((nd + 1)); echo "  step $i differs ($st):"
-        for x in o e c; do cmp -s "$T/$x.b" "$T/$x.r" || { echo "    $x: bash | kit-rs"; diff "$T/$x.b" "$T/$x.r" | head -n 8 | sed 's/^/      /'; }; done
-        diff -r "$T/s.b" "$T/s.r" | head -n 10 | sed 's/^/    /'
-    fi
-    for x in ${e//;/ }; do case $x in RM=*|PUT=*) x=${x#*=}; cp -p "$SR/$x" "$T/s.b/$x";; BADRULE=*) rm "$T/s.b/src/team/rules/latin1.md";; ROSTER=*) rm -r "$T/s.b/home/.claude/daemon";; ALLOW=*) cp -p "$SR/src/team/kit.yaml" "$T/s.b/src/team/kit.yaml";; esac; done   # (not left for the next steps)
-    rm -f "$FB/nulv"; rm -rf "$SR"; mv "$T/s.b" "$SR"
+    [ "$RA" = "$RB" ] || { nd=$((nd + 1)); echo "  step $i differs ($st): bash | kit-rs"; diff <(printf '%s\n' "$RA") <(printf '%s\n' "$RB") | head -n 20 | sed 's/^/    /'; }
+    for x in ${e//;/ }; do case $x in RM=*|PUT=*) x=${x#*=}; cp -p "$SR/$x" "$T/s.r/$x";; BADRULE=*) rm "$T/s.r/src/team/rules/latin1.md";; ROSTER=*) rm -r "$T/s.r/home/.claude/daemon";; ALLOW=*) cp -p "$SR/src/team/kit.yaml" "$T/s.r/src/team/kit.yaml";; esac; done   # (not left for the next steps)
+    rm -f "$FB/nulv"; rm -rf "$SR" "$T/s.b"; mv "$T/s.r" "$SR"
 done
 nb=$(awk '$1 == 3' "$T/rs-exit" | wc -l | tr -d ' ')
 echo "kit-rs describe, new, tools, files, used, outdated, list: ${#STEPS[@]} steps against bash, $nd differ; kit-rs said 3 to $nb"
@@ -300,7 +305,8 @@ check "kit-rs did them itself (but a rule bash greps its way, --look taken as a 
 check "kit describe by kit-rs: written for this very description, sorted, the others kept" 'grep -q "^skill:s1	[0-9a-f]\{12\}	又一次$" "$SR/src/team/descriptions-zh.txt" && grep -q "^rule:x	y$" "$SR/src/team/descriptions-zh.txt" && [ "$(LC_ALL=C sort "$SR/src/team/descriptions-zh.txt")" = "$(cat "$SR/src/team/descriptions-zh.txt")" ]'
 check "kit new --from by kit-rs: a skill's .md and (named in it) scripts/, not LICENSE, README, .git, links, caches; its hash in state.tsv" '[ -f "$SR/src/team/skills/sk/ref/more.md" ] && [ -f "$SR/src/team/skills/sk/scripts/go.sh" ] && [ ! -e "$SR/src/team/skills/sk/LICENSE" ] && [ ! -e "$SR/src/team/skills/sk/linked.md" ] && [ ! -e "$SR/src/team/skills/sk/scripts/__pycache__" ] && [ ! -e "$SR/src/plain/skills/plainsk/scripts" ] && grep -q "^from	skill:sk@$P/src/team	[0-9]" "$SR/conf/state.tsv"'
 check "kit new by kit-rs: the skeletons where kit.yaml is, in the first source, in --to's" '[ -f "$SR/src/team/skills/fresh/SKILL.md" ] && [ -f "$SR/src/plain/rules/p2.md" ] && [ -f "$SR/work/withkit/skills/local/SKILL.md" ] && grep -q "^description: （這個 MCP 做什麼" "$SR/src/team/mcp/fresh.yaml"'
-check "kit new mcp --config by kit-rs, a pip package: PyPI asked at KIT_PYPI_URL (its host lower case), not when allowed_hosts leaves it out" '[ "$(grep -c "pysrv/json" "$T/curl.log")" = 4 ] && grep -q "^-fsSL --max-time 20 http://PyPI.Test/pypi/pysrv/json$" "$T/curl.log" && grep -q "nopkg/json" "$T/curl.log"'
+NPY=4; [ $GOLD != read ] || NPY=2   # (bash's side read from the gold: kit-rs's two only)
+check "kit new mcp --config by kit-rs, a pip package: PyPI asked at KIT_PYPI_URL (its host lower case), not when allowed_hosts leaves it out" '[ "$(grep -c "pysrv/json" "$T/curl.log")" = $NPY ] && grep -q "^-fsSL --max-time 20 http://PyPI.Test/pypi/pysrv/json$" "$T/curl.log" && grep -q "nopkg/json" "$T/curl.log"'
 # kit files, kit used by kit-rs (the steps above: the same as bash): what they say
 rm -rf "$P"; cp -R "$SR" "$P"
 kr() { ( cd "$T" && HOME="$HP" AGENTKIT_CONFIG="$P/conf" PATH="$F:$FB:$PATH" KIT_RS="$F/kit-rs" "$KIT" "$@" 2>&1 ); }

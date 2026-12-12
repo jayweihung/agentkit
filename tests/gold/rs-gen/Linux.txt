@@ -1,0 +1,1319 @@
+@@gold side.1 236
+rule:security	Security rule  
+rule:tabby	tabs here 
+skill:crlf	CR LF one
+skill:s1	Does "one" thing
+mcp:m1	An MCP
+agent:helper	first of a list
+plugin:pg	A "plugin" with a \x5C and / slash
+rule:p1	Plain source rule
+
+@@err
+
+@@rc 0
+@@state
+
+@@gold side.2 297
+已寫好 skill:s1 的中文說明（@T@/gstate/src/team/descriptions-zh.txt；只給面板看，agent 還是讀原本的說明）。要給別台用：kit push --to team
+
+@@err
+
+@@rc 0
+@@state
+38a39
+> f src/team/descriptions-zh.txt 23670644c0455c9dee5302b8ef17cff1839a45f9be8a8e060cf405f0913750ad
+
+@@gold side.3 210
+rule:security	Security rule  
+rule:tabby	tabs here 
+skill:crlf	CR LF one
+mcp:m1	An MCP
+agent:helper	first of a list
+plugin:pg	A "plugin" with a \x5C and / slash
+rule:p1	Plain source rule
+
+@@err
+
+@@rc 0
+@@state
+
+@@gold side.4 399
+已寫好 skill:s1 的中文說明（@T@/gstate/src/team/descriptions-zh.txt；只給面板看，agent 還是讀原本的說明）。要給別台用：kit push --to team
+
+@@err
+
+@@rc 0
+@@state
+39c39
+< f src/team/descriptions-zh.txt 23670644c0455c9dee5302b8ef17cff1839a45f9be8a8e060cf405f0913750ad
+---
+> f src/team/descriptions-zh.txt 3bf21a6308826e52d6fb4d1a00b6ca119b9026e4821891f6eca8392116cb4cc7
+
+@@gold side.5 404
+已寫好 rule:security 的中文說明（@T@/gstate/src/team/descriptions-zh.txt；只給面板看，agent 還是讀原本的說明）。要給別台用：kit push --to team
+
+@@err
+
+@@rc 0
+@@state
+39c39
+< f src/team/descriptions-zh.txt 3bf21a6308826e52d6fb4d1a00b6ca119b9026e4821891f6eca8392116cb4cc7
+---
+> f src/team/descriptions-zh.txt 72fa543ff717b3249aa61c6ea51e812e1f29b729f318dbccad9f66e0a23e4807
+
+@@gold side.6 400
+已寫好 plugin:pg 的中文說明（@T@/gstate/src/team/descriptions-zh.txt；只給面板看，agent 還是讀原本的說明）。要給別台用：kit push --to team
+
+@@err
+
+@@rc 0
+@@state
+39c39
+< f src/team/descriptions-zh.txt 72fa543ff717b3249aa61c6ea51e812e1f29b729f318dbccad9f66e0a23e4807
+---
+> f src/team/descriptions-zh.txt b86e424a92b1a49f9b72b68c95ac425421ec9ac4593f224c7bc9323e65c4894f
+
+@@gold side.7 397
+已寫好 mcp:m1 的中文說明（@T@/gstate/src/team/descriptions-zh.txt；只給面板看，agent 還是讀原本的說明）。要給別台用：kit push --to team
+
+@@err
+
+@@rc 0
+@@state
+39c39
+< f src/team/descriptions-zh.txt b86e424a92b1a49f9b72b68c95ac425421ec9ac4593f224c7bc9323e65c4894f
+---
+> f src/team/descriptions-zh.txt 93c3aa4577eb51bd99336a0e4ba363c5fa915583b3e55acad34ab741f0ca39cd
+
+@@gold side.8 403
+已寫好 agent:helper 的中文說明（@T@/gstate/src/team/descriptions-zh.txt；只給面板看，agent 還是讀原本的說明）。要給別台用：kit push --to team
+
+@@err
+
+@@rc 0
+@@state
+39c39
+< f src/team/descriptions-zh.txt 93c3aa4577eb51bd99336a0e4ba363c5fa915583b3e55acad34ab741f0ca39cd
+---
+> f src/team/descriptions-zh.txt cc048850bdbbbc2034224c0f372f25c465b6c9dd21f53914355193048249805e
+
+@@gold side.9 401
+已寫好 skill:crlf 的中文說明（@T@/gstate/src/team/descriptions-zh.txt；只給面板看，agent 還是讀原本的說明）。要給別台用：kit push --to team
+
+@@err
+
+@@rc 0
+@@state
+39c39
+< f src/team/descriptions-zh.txt cc048850bdbbbc2034224c0f372f25c465b6c9dd21f53914355193048249805e
+---
+> f src/team/descriptions-zh.txt 2fa6e1075da9183b7a7129235416f7dafc1da663ab96dc8365b44d9f14d1fa83
+
+@@gold side.10 71
+rule:tabby	tabs here 
+rule:p1	Plain source rule
+
+@@err
+
+@@rc 0
+@@state
+
+@@gold side.11 229
+
+@@err
+
+@@rc 0
+@@state
+39c39
+< f src/team/descriptions-zh.txt 2fa6e1075da9183b7a7129235416f7dafc1da663ab96dc8365b44d9f14d1fa83
+---
+> f src/team/descriptions-zh.txt 0c412132596f2207f8ae3230622a9f7d15414da6308dfb448d3a896e2c5c7f12
+
+@@gold side.12 61
+
+@@err
+kit: rule:plain 沒有說明可以翻
+
+@@rc 1
+@@state
+
+@@gold side.13 61
+
+@@err
+kit: skill:nofm 沒有說明可以翻
+
+@@rc 1
+@@state
+
+@@gold side.14 57
+
+@@err
+kit: mcp:m2 沒有說明可以翻
+
+@@rc 1
+@@state
+
+@@gold side.15 79
+
+@@err
+kit: 找不到 skill:nosuch（kit 的來源裡沒有）
+
+@@rc 1
+@@state
+
+@@gold side.16 77
+
+@@err
+kit: 種類要是 rule、skill、mcp、agent、plugin
+
+@@rc 1
+@@state
+
+@@gold side.17 50
+
+@@err
+kit: 中文說明是空的
+
+@@rc 1
+@@state
+
+@@gold side.18 188
+
+@@err
+kit: 用法：kit describe --todo（還沒有中文說明的，一行一個：種類:名字 TAB 原本的說明）；kit describe <種類> <名字> "<中文說明>"
+
+@@rc 1
+@@state
+
+@@gold side.19 188
+
+@@err
+kit: 用法：kit describe --todo（還沒有中文說明的，一行一個：種類:名字 TAB 原本的說明）；kit describe <種類> <名字> "<中文說明>"
+
+@@rc 1
+@@state
+
+@@gold side.20 188
+
+@@err
+kit: 用法：kit describe --todo（還沒有中文說明的，一行一個：種類:名字 TAB 原本的說明）；kit describe <種類> <名字> "<中文說明>"
+
+@@rc 1
+@@state
+
+@@gold side.21 251
+rule:p1	Plain source rule
+
+@@err
+
+@@rc 0
+@@state
+57c57
+< f src/team/rules/security.md 31b87330e725fa2d33f7868cf577416890ac62c884a2f7f9be5afde4deb85b4e
+---
+> f src/team/rules/security.md e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855
+
+@@gold side.22 149
+rule:p1	Plain source rule
+
+@@err
+
+@@rc 0
+@@state
+55a56
+> f src/team/rules/latin1.md f44ddc404328fedad2dfc51c1cd95a83755838affeb37a96752636182c9af76f
+
+@@gold side.23 114
+
+@@err
+
+@@rc 0
+@@state
+2d1
+< f conf/machine.yaml 1368015d648592bdfdde6db778143293805bc1d577da632e3e0135dbad8ddc4c
+
+@@gold side.24 166
+
+@@err
+kit: 找不到 skill:s1（kit 的來源裡沒有）
+
+@@rc 1
+@@state
+2d1
+< f conf/machine.yaml 1368015d648592bdfdde6db778143293805bc1d577da632e3e0135dbad8ddc4c
+
+@@gold side.25 399
+已寫好 skill:s1 的中文說明（@T@/gstate/src/team/descriptions-zh.txt；只給面板看，agent 還是讀原本的說明）。要給別台用：kit push --to team
+
+@@err
+
+@@rc 0
+@@state
+39c39
+< f src/team/descriptions-zh.txt 0c412132596f2207f8ae3230622a9f7d15414da6308dfb448d3a896e2c5c7f12
+---
+> f src/team/descriptions-zh.txt fe94346dcd416d32c6343e2323ef733f4d234148a409e0f5a427fbe0d2255efa
+
+@@gold side.26 210
+rule:security	Security rule  
+rule:tabby	tabs here 
+skill:crlf	CR LF one
+mcp:m1	An MCP
+agent:helper	first of a list
+plugin:pg	A "plugin" with a \x5C and / slash
+rule:p1	Plain source rule
+
+@@err
+
+@@rc 0
+@@state
+
+@@gold side.27 290
+已建立 skills/fresh/SKILL.md（在 team），打開它寫內容
+
+@@err
+kit: kit check 有問題，送出前請先打  kit check  看看
+
+@@rc 0
+@@state
+61a62,63
+> d src/team/skills/fresh
+> f src/team/skills/fresh/SKILL.md e0f8529f9a936ed57fe9502e8b36e7512043897439fa04cbce109849e772bb27
+
+@@gold side.28 247
+已建立 rules/fresh.md（在 team），打開它寫內容
+
+@@err
+kit: kit check 有問題，送出前請先打  kit check  看看
+
+@@rc 0
+@@state
+55a56
+> f src/team/rules/fresh.md d03b3f7c860e50609530a23685b50772e356ad863328f52d3e92979faf151b66
+
+@@gold side.29 247
+已建立 mcp/fresh.yaml（在 team），打開它寫內容
+
+@@err
+kit: kit check 有問題，送出前請先打  kit check  看看
+
+@@rc 0
+@@state
+41a42
+> f src/team/mcp/fresh.yaml 21fc2610c44cb6da843d4f9efe471702a87ca4f9cf567e237f2452ff09392b02
+
+@@gold side.30 249
+已建立 agents/fresh.md（在 team），打開它寫內容
+
+@@err
+kit: kit check 有問題，送出前請先打  kit check  看看
+
+@@rc 0
+@@state
+37a38
+> f src/team/agents/fresh.md 25e6a3f796e89ff7f136702d9edf05505462c30f566f9f790723eaccc37f0fde
+
+@@gold side.31 84
+
+@@err
+kit: team 已經有 skill:fresh（要更新用 kit update）
+
+@@rc 1
+@@state
+
+@@gold side.32 81
+
+@@err
+kit: team 已經有 skill:s1（要更新用 kit update）
+
+@@rc 1
+@@state
+
+@@gold side.33 81
+
+@@err
+kit: plain 已經有 rule:p1（要更新用 kit update）
+
+@@rc 1
+@@state
+
+@@gold side.34 243
+已建立 rules/p2.md（在 plain），打開它寫內容
+
+@@err
+kit: kit check 有問題，送出前請先打  kit check  看看
+
+@@rc 0
+@@state
+28a29
+> f src/plain/rules/p2.md ddebff65b43ad8faada83d2b27f853f75da529202694e1c8d84f7b65b0c83934
+
+@@gold side.35 86
+
+@@err
+kit: 找不到 --to nosuch（要是來源名字或資料夾）
+
+@@rc 1
+@@state
+
+@@gold side.36 89
+
+@@err
+kit: 找不到 --to src/plain（要是來源名字或資料夾）
+
+@@rc 1
+@@state
+
+@@gold side.37 76
+
+@@err
+kit: 名字只能用小寫英文、數字和 -：Bad
+
+@@rc 1
+@@state
+
+@@gold side.38 114
+
+@@err
+kit: 用法：kit new rule|skill|mcp|agent <名字> [--from 本機資料夾] [--to 來源]
+
+@@rc 1
+@@state
+
+@@gold side.39 114
+
+@@err
+kit: 用法：kit new rule|skill|mcp|agent <名字> [--from 本機資料夾] [--to 來源]
+
+@@rc 1
+@@state
+
+@@gold side.40 51
+
+@@err
+kit: 多了一個參數：b
+
+@@rc 1
+@@state
+
+@@gold side.41 51
+
+@@err
+kit: 多了一個參數：a
+
+@@rc 1
+@@state
+
+@@gold side.42 52
+
+@@err
+kit: --to 後面要接來源
+
+@@rc 1
+@@state
+
+@@gold side.43 57
+
+@@err
+kit: --from 後面要接資料夾
+
+@@rc 1
+@@state
+
+@@gold side.44 239
+已建立 rules/a.md（在 team），打開它寫內容
+
+@@err
+kit: kit check 有問題，送出前請先打  kit check  看看
+
+@@rc 0
+@@state
+57a58
+> f src/team/rules/a.md 07c7bf48af0c252dee8051758b3acd1a25b9ad240f12f95347bffa0c2a55d95f
+
+@@gold side.45 328
+已建立 skills/local/SKILL.md（在 withkit），打開它寫內容
+
+@@err
+kit: kit check 有問題，送出前請先打  kit check  看看
+
+@@rc 0
+@@state
+103a104,106
+> d work/withkit/skills
+> d work/withkit/skills/local
+> f work/withkit/skills/local/SKILL.md 2def80cf35d1a10b768e5c776aa0333c3c5d8c017130854867982bf4e25a3da6
+
+@@gold side.46 172
+
+@@err
+kit: 還沒設定：先打  kit init <網址或資料夾>
+
+@@rc 1
+@@state
+2d1
+< f conf/machine.yaml 1368015d648592bdfdde6db778143293805bc1d577da632e3e0135dbad8ddc4c
+
+@@gold side.47 755
+已從 @T@/gfrom/sk 帶進 skills/sk/SKILL.md（在 team）
+記得刪掉暫存的資料夾：@T@/gfrom/sk
+
+@@err
+kit: 跳過 4 個檔案（只帶 .md、scripts/；不帶 LICENSE、README、.git）
+kit: kit check 有問題，送出前請先打  kit check  看看
+
+@@rc 0
+@@state
+2a3
+> f conf/state.tsv f11eb929649542cdae9f13b08cba52de86519784ad1f97b1b1cf5da51ca5e3e0
+72a74,79
+> d src/team/skills/sk
+> f src/team/skills/sk/SKILL.md 91db17700b3ec8843033dcb152aca72f480ae28c6554ec573413ac37f1c114af
+> d src/team/skills/sk/ref
+> f src/team/skills/sk/ref/more.md 8e54b0ca18020275e4aef1ca0eb5e197e066c065c1864817652a8a39c55402cd
+> d src/team/skills/sk/scripts
+> f src/team/skills/sk/scripts/go.sh cbc80bb5c0c0f8944bf73b3a429505ac5cde16644978bc9a1e74c5755f8ca556
+
+@@gold side.48 600
+已從 @T@/gfrom/plainsk 帶進 skills/plainsk/SKILL.md（在 plain）
+記得刪掉暫存的資料夾：@T@/gfrom/plainsk
+
+@@err
+kit: 跳過 1 個檔案（只帶 .md；不帶 LICENSE、README、.git）
+kit: kit check 有問題，送出前請先打  kit check  看看
+
+@@rc 0
+@@state
+3c3
+< f conf/state.tsv f11eb929649542cdae9f13b08cba52de86519784ad1f97b1b1cf5da51ca5e3e0
+---
+> f conf/state.tsv b8a2e540f77ea75be74f5f9657ec940dbe8d42304abadc87b58f161f02dc03f9
+31a32,33
+> d src/plain/skills/plainsk
+> f src/plain/skills/plainsk/SKILL.md 2bd56b2979d4adb05366ffef83b69beddcb663204c55a5654e267fe773b7ea60
+
+@@gold side.49 76
+
+@@err
+kit: @T@/gfrom/files 要是有 SKILL.md 的資料夾
+
+@@rc 1
+@@state
+
+@@gold side.50 477
+已從 @T@/gfrom/files/fr.md 帶進 rules/fr.md（在 team）
+記得刪掉暫存的資料夾：@T@/gfrom/files/fr.md
+
+@@err
+kit: kit check 有問題，送出前請先打  kit check  看看
+
+@@rc 0
+@@state
+3c3
+< f conf/state.tsv b8a2e540f77ea75be74f5f9657ec940dbe8d42304abadc87b58f161f02dc03f9
+---
+> f conf/state.tsv c6f7ced325f6202be99d7e5da7cf1af6e8f4bc2630b7c9d2cabcb029db1ffb9b
+62a63
+> f src/team/rules/fr.md 7560b54e504fa3aea82079310ee05a238b68cda1b537c685517bed612604f532
+
+@@gold side.51 467
+已從 @T@/gfrom/files 帶進 rules/fr2.md（在 team）
+記得刪掉暫存的資料夾：@T@/gfrom/files
+
+@@err
+kit: kit check 有問題，送出前請先打  kit check  看看
+
+@@rc 0
+@@state
+3c3
+< f conf/state.tsv c6f7ced325f6202be99d7e5da7cf1af6e8f4bc2630b7c9d2cabcb029db1ffb9b
+---
+> f conf/state.tsv ab7b389bba9586913ae4769acfbc40693b47d123a560c8d72a1bb398a88ba4a6
+63a64
+> f src/team/rules/fr2.md df9aa3fd716cc0bd438c44484272ed25b1e3ff98d1fb1ee0e20933e108b3800c
+
+@@gold side.52 68
+
+@@err
+kit: @T@/gfrom/files/mm.txt 要是 .yaml 檔
+
+@@rc 1
+@@state
+
+@@gold side.53 465
+已從 @T@/gfrom/files 帶進 mcp/mm.yaml（在 team）
+記得刪掉暫存的資料夾：@T@/gfrom/files
+
+@@err
+kit: kit check 有問題，送出前請先打  kit check  看看
+
+@@rc 0
+@@state
+3c3
+< f conf/state.tsv ab7b389bba9586913ae4769acfbc40693b47d123a560c8d72a1bb398a88ba4a6
+---
+> f conf/state.tsv 7a73ee65ef9f7c0cc87d4e6a1b182f13e27adb84816e67d223f046b718b14332
+49a50
+> f src/team/mcp/mm.yaml 12d0d6153c0a1c140be533f2fd729653347f51f4431d7bf24bcc02c4b88a8c0a
+
+@@gold side.54 97
+
+@@err
+kit: @T@/gfrom/files 要是一個 .md 檔（或有 ag2.md 的資料夾）
+
+@@rc 1
+@@state
+
+@@gold side.55 102
+
+@@err
+kit: @T@/gfrom/files/lk.md 要是一個 .md 檔（或有 lk.md 的資料夾）
+
+@@rc 1
+@@state
+
+@@gold side.56 53
+
+@@err
+kit: 找不到 @T@/gfrom/none
+
+@@rc 1
+@@state
+
+@@gold side.57 113
+
+@@err
+kit: --from 只吃本機的資料夾或檔案（先自己 git clone 到暫存資料夾）
+
+@@rc 1
+@@state
+
+@@gold side.58 57
+
+@@err
+kit: --from 後面要接資料夾
+
+@@rc 1
+@@state
+
+@@gold side.59 47
+
+@@err
+kit: 找不到 @T@/none
+
+@@rc 1
+@@state
+
+@@gold side.60 338
+{"error": {"code": "several_servers", "message": "貼上的設定有 2 個 MCP server，請在 kit new mcp 後面寫要哪一個的名字：GitHub Server、web", "servers": ["GitHub Server", "web"]}}
+
+@@err
+kit: 貼上的設定有 2 個 MCP server，請在 kit new mcp 後面寫要哪一個的名字：GitHub Server、web
+
+@@rc 1
+@@state
+
+@@gold side.61 713
+{"name": "github-server", "source": "team", "path": "@T@/gstate/src/team/mcp/github-server.yaml", "exists": false, "type": "stdio", "yaml": "# 用 kit new mcp --config 從貼上的設定建立。${名字} 是環境變數：值不放在這裡，每台電腦自己設定。\x5Cn# 要先設定的環境變數：GITHUB_TOKEN\x5Cncommand: npx\x5Cnargs:\x5Cn  - -y\x5Cn  - \x5C"@acme/server-gh@9.8.7\x5C"\x5Cnenv:\x5Cn  GITHUB_TOKEN: ${GITHUB_TOKEN}\x5Cn  LOG: info\x5Cn", "secrets": [{"where": "env.GITHUB_TOKEN", "var": "GITHUB_TOKEN"}], "vars": ["GITHUB_TOKEN"], "requires": ["node"], "packages": [{"kind": "npm", "package": "@acme/server-gh", "version": "9.8.7", "bad": ""}], "warnings": []}
+
+@@err
+
+@@rc 0
+@@state
+
+@@gold side.62 560
+已建立 mcp/github-server.yaml（在 team）
+  env.GITHUB_TOKEN 像是密碼或 token：檔案裡寫成 ${GITHUB_TOKEN}（值沒有寫進去）
+  每台電腦要先設定環境變數：GITHUB_TOKEN
+  套件 @acme/server-gh 固定在 9.8.7 版。先裝好（不然每次啟動時下載）：kit install-deps mcp github-server
+要用它：kit add mcp github-server
+
+@@err
+kit: kit check 有問題，送出前請先打  kit check  看看
+
+@@rc 0
+@@state
+47a48
+> f src/team/mcp/github-server.yaml ddb3cd82940955ac7bfa2ca19537625f4a34c9a30ce367c2d17e8fca9a59071a
+
+@@gold side.63 177
+
+@@err
+kit: 已經有 mcp:github-server（@T@/gstate/src/team/mcp/github-server.yaml）：換個名字（kit new mcp 新名字 --config …），或先刪掉它
+
+@@rc 1
+@@state
+
+@@gold side.64 712
+{"name": "github-server", "source": "team", "path": "@T@/gstate/src/team/mcp/github-server.yaml", "exists": true, "type": "stdio", "yaml": "# 用 kit new mcp --config 從貼上的設定建立。${名字} 是環境變數：值不放在這裡，每台電腦自己設定。\x5Cn# 要先設定的環境變數：GITHUB_TOKEN\x5Cncommand: npx\x5Cnargs:\x5Cn  - -y\x5Cn  - \x5C"@acme/server-gh@9.8.7\x5C"\x5Cnenv:\x5Cn  GITHUB_TOKEN: ${GITHUB_TOKEN}\x5Cn  LOG: info\x5Cn", "secrets": [{"where": "env.GITHUB_TOKEN", "var": "GITHUB_TOKEN"}], "vars": ["GITHUB_TOKEN"], "requires": ["node"], "packages": [{"kind": "npm", "package": "@acme/server-gh", "version": "9.8.7", "bad": ""}], "warnings": []}
+
+@@err
+
+@@rc 0
+@@state
+
+@@gold side.65 425
+已建立 mcp/web.yaml（在 plain）
+  headers.Authorization 像是密碼或 token：檔案裡寫成 ${WEB_TOKEN}（值沒有寫進去）
+  每台電腦要先設定環境變數：WEB_TOKEN
+要用它：kit add mcp web
+
+@@err
+kit: kit check 有問題，送出前請先打  kit check  看看
+
+@@rc 0
+@@state
+27a28,29
+> d src/plain/mcp
+> f src/plain/mcp/web.yaml bae23db35bb19c96db471feee441f95574539d8de404632adb9d38771bce3e4f
+
+@@gold side.66 216
+{"error": {"code": "not_found", "message": "貼上的設定裡沒有 nope：GitHub Server、web", "servers": ["GitHub Server", "web"]}}
+
+@@err
+kit: 貼上的設定裡沒有 nope：GitHub Server、web
+
+@@rc 1
+@@state
+
+@@gold side.67 460
+已建立 mcp/ranged.yaml（在 team）
+  套件 rng-srv 固定在 1.10.1 版。先裝好（不然每次啟動時下載）：kit install-deps mcp ranged
+要用它：kit add mcp ranged
+
+@@err
+kit: 套件 rng-srv 原本寫 @^1：固定在 1.10.1 版（符合 ^1 的最新版本）
+kit: kit check 有問題，送出前請先打  kit check  看看
+
+@@rc 0
+@@state
+53a54
+> f src/team/mcp/ranged.yaml 457a2ea36b9bec4f049d13cf3cdb3a88141d93071a96096eb2147b31de6ebb4d
+
+@@gold side.68 635
+{"name": "gone", "source": "team", "path": "@T@/gstate/src/team/mcp/gone.yaml", "exists": false, "type": "stdio", "yaml": "# 用 kit new mcp --config 從貼上的設定建立。${名字} 是環境變數：值不放在這裡，每台電腦自己設定。\x5Cncommand: npx\x5Cnargs:\x5Cn  - -y\x5Cn  - gone-srv@nope\x5Cn", "secrets": [], "vars": [], "requires": ["node"], "packages": [{"kind": "npm", "package": "gone-srv", "version": "", "bad": ""}], "warnings": ["查不到 gone-srv 符合 nope 的版本（沒網路，或沒有 npm？）：先不固定版本，照原本寫的 @nope 在每次啟動時下載"]}
+
+@@err
+
+@@rc 0
+@@state
+
+@@gold side.69 369
+已建立 mcp/tomly.yaml（在 team）
+  套件 tomly-srv 固定在 1.0.0 版。先裝好（不然每次啟動時下載）：kit install-deps mcp tomly
+要用它：kit add mcp tomly
+
+@@err
+kit: kit check 有問題，送出前請先打  kit check  看看
+
+@@rc 0
+@@state
+54a55
+> f src/team/mcp/tomly.yaml 827baba653d356ba48401fcad789d2d97f3edb6731cced0f9c2d70c308b57adc
+
+@@gold side.70 202
+{"error": {"code": "bad_config", "message": "JSON 讀不懂（是不是少了括號、逗號或引號？）"}}
+
+@@err
+kit: JSON 讀不懂（是不是少了括號、逗號或引號？）
+
+@@rc 1
+@@state
+
+@@gold side.71 53
+
+@@err
+kit: 貼上的內容是空的
+
+@@rc 1
+@@state
+
+@@gold side.72 170
+{"error": {"code": "bad_name", "message": "名字只能用小寫英文、數字和 -：Bad"}}
+
+@@err
+kit: 名字只能用小寫英文、數字和 -：Bad
+
+@@rc 1
+@@state
+
+@@gold side.73 191
+{"error": {"code": "no_source", "message": "找不到 --to nosuch（要是來源名字或資料夾）"}}
+
+@@err
+kit: 找不到 --to nosuch（要是來源名字或資料夾）
+
+@@rc 1
+@@state
+
+@@gold side.74 99
+
+@@err
+kit: 用法：kit new mcp [名字] --config 檔案|- [--to 來源] [--look]
+
+@@rc 1
+@@state
+
+@@gold side.75 478
+{"name": "pyone", "source": "team", "path": "@T@/gstate/src/team/mcp/pyone.yaml", "exists": false, "type": "stdio", "yaml": "# 用 kit new mcp --config 從貼上的設定建立。${名字} 是環境變數：值不放在這裡，每台電腦自己設定。\x5Cncommand: uvx\x5Cnargs:\x5Cn  - pysrv@3.1.4\x5Cn", "secrets": [], "vars": [], "requires": ["uv"], "packages": [{"kind": "pip", "package": "pysrv", "version": "3.1.4", "bad": ""}], "warnings": []}
+
+@@err
+
+@@rc 0
+@@state
+
+@@gold side.76 589
+{"name": "pytwo", "source": "team", "path": "@T@/gstate/src/team/mcp/pytwo.yaml", "exists": false, "type": "stdio", "yaml": "# 用 kit new mcp --config 從貼上的設定建立。${名字} 是環境變數：值不放在這裡，每台電腦自己設定。\x5Cncommand: uvx\x5Cnargs:\x5Cn  - nopkg\x5Cn", "secrets": [], "vars": [], "requires": ["uv"], "packages": [{"kind": "pip", "package": "nopkg", "version": "", "bad": ""}], "warnings": ["查不到 nopkg 的最新版本（沒網路，或沒有 curl？）：先不固定版本，每次啟動時下載最新的"]}
+
+@@err
+
+@@rc 0
+@@state
+
+@@gold side.77 830
+{"name": "pyone", "source": "team", "path": "@T@/gstate/src/team/mcp/pyone.yaml", "exists": false, "type": "stdio", "yaml": "# 用 kit new mcp --config 從貼上的設定建立。${名字} 是環境變數：值不放在這裡，每台電腦自己設定。\x5Cncommand: uvx\x5Cnargs:\x5Cn  - pysrv\x5Cn", "secrets": [], "vars": [], "requires": ["uv"], "packages": [{"kind": "pip", "package": "pysrv", "version": "", "bad": ""}], "warnings": ["查不到 pysrv 的最新版本（沒網路，或沒有 curl？）：先不固定版本，每次啟動時下載最新的"]}
+
+@@err
+kit: pypi.test 不在 allowed_hosts：不查最新版本
+
+@@rc 0
+@@state
+47c47
+< f src/team/kit.yaml b0be5cba2bd585809027f551a8485adf0615343101253ed67bfa5729fb551d77
+---
+> f src/team/kit.yaml adae58fa5e6efc76e9d30125640991d4195f49e073090899f4e17a9adf211840
+
+@@gold side.78 549
+已建立 mcp/pyone.yaml（在 team）
+  套件 pysrv 固定在 3.1.4 版。先裝好（不然每次啟動時下載）：kit install-deps mcp pyone
+要用它：kit add mcp pyone
+
+@@err
+kit: kit check 有問題，送出前請先打  kit check  看看
+
+@@rc 0
+@@state
+47c47
+< f src/team/kit.yaml b0be5cba2bd585809027f551a8485adf0615343101253ed67bfa5729fb551d77
+---
+> f src/team/kit.yaml 7e51e57738186ffe58cd0f879d99861f2d100096c5612e0906d1a82bdf2d4bbd
+53a54
+> f src/team/mcp/pyone.yaml 4bc87f841c3eddfc80efc835f8376ddfde9cd1113b5232b3d79c50bb07eefc7d
+
+@@gold side.79 229
+{"error": {"code": "usage", "message": "--look 要和 --config 一起用：kit new mcp [名字] --config 檔案 --look"}}
+
+@@err
+kit: --look 要和 --config 一起用：kit new mcp [名字] --config 檔案 --look
+
+@@rc 1
+@@state
+
+@@gold side.80 105
+{"error": {"code": "error", "message": "找不到 --look"}}
+
+@@err
+kit: 找不到 --look
+
+@@rc 1
+@@state
+
+@@gold side.81 229
+{"error": {"code": "usage", "message": "--look 要和 --config 一起用：kit new mcp [名字] --config 檔案 --look"}}
+
+@@err
+kit: --look 要和 --config 一起用：kit new mcp [名字] --config 檔案 --look
+
+@@rc 1
+@@state
+
+@@gold side.82 1917
+{"tool": "claude", "log": "@T@/gstate/home/.claude/projects/@PDN@/0a1b2c3d-9999-4444-3333-444455556666.jsonl", "dir": "@T@/gstate/work/pt", "files": [{"path": "@T@/gstate/work/pt/d.txt", "tag": "read", "exists": true}, {"path": "@T@/gstate/work/pt/f.txt", "tag": "read", "exists": true}, {"path": "@T@/gstate/home/x.txt", "tag": "write", "exists": false}, {"path": "@T@/gstate/work/pt/gone.txt", "tag": "write", "exists": false}, {"path": "@T@/gstate/work/pt/a.txt", "tag": "edit", "exists": true}, {"path": "@T@/gstate/work/pt/c.txt", "tag": "write", "exists": true}, {"path": "@T@/gstate/work/pt/e.txt", "tag": "read", "exists": true}, {"path": "@T@/gstate/work/pt/sub/nb.ipynb", "tag": "edit", "exists": false}, {"path": "@T@/gstate/work/pt/b.txt", "tag": "edit", "exists": true}], "turns": [{"n": 4, "at": "2026-11-13T04:00:00Z", "text": "line1 line2 end \x5Cu00e9\x5Cud83d\x5Cude00 第一第二第三第四第五第…", "files": [{"path": "@T@/gstate/work/pt/d.txt", "tag": "read", "exists": true}, {"path": "@T@/gstate/work/pt/f.txt", "tag": "read", "exists": true}]}, {"n": 2, "at": "2026-11-12T18:00:00Z", "text": "hc home/t1p：一二三四五六七八九十一二三四五六七八…", "files": [{"path": "@T@/gstate/home/x.txt", "tag": "write", "exists": false}, {"path": "@T@/gstate/work/pt/gone.txt", "tag": "write", "exists": false}, {"path": "@T@/gstate/work/pt/a.txt", "tag": "edit", "exists": true}]}, {"n": 1, "at": "2026-11-13T01:00:00Z", "text": "第一個 問題 請看 \x5C"q\x5C" 和 \x5C\x5C 這個", "files": [{"path": "@T@/gstate/work/pt/c.txt", "tag": "write", "exists": true}, {"path": "@T@/gstate/work/pt/e.txt", "tag": "read", "exists": true}, {"path": "@T@/gstate/work/pt/sub/nb.ipynb", "tag": "edit", "exists": false}, {"path": "@T@/gstate/work/pt/b.txt", "tag": "edit", "exists": true}, {"path": "@T@/gstate/work/pt/a.txt", "tag": "read", "exists": true}]}]}
+
+@@err
+
+@@rc 0
+@@state
+
+@@gold side.83 366
+@T@/gstate/work/pt/d.txt  read
+@T@/gstate/work/pt/f.txt  read
+@T@/gstate/home/x.txt  write（已經不在）
+@T@/gstate/work/pt/gone.txt  write（已經不在）
+@T@/gstate/work/pt/a.txt  edit
+@T@/gstate/work/pt/c.txt  write
+@T@/gstate/work/pt/e.txt  read
+@T@/gstate/work/pt/sub/nb.ipynb  edit（已經不在）
+@T@/gstate/work/pt/b.txt  edit
+
+@@err
+
+@@rc 0
+@@state
+
+@@gold side.84 2058
+{"tool": "claude", "log": "@T@/gstate/home/.claude/projects/@PDN@/0a1b2c3d-9999-4444-3333-444455556666.jsonl", "dir": "@T@/gstate/work/pt", "files": [{"path": "@T@/gstate/work/pt/d.txt", "tag": "read", "exists": true}, {"path": "@T@/gstate/work/pt/f.txt", "tag": "read", "exists": true}, {"path": "@T@/gstate/home/x.txt", "tag": "write", "exists": false}, {"path": "@T@/gstate/work/pt/gone.txt", "tag": "write", "exists": false}, {"path": "@T@/gstate/work/pt/a.txt", "tag": "edit", "exists": true}, {"path": "@T@/gstate/work/pt/c.txt", "tag": "write", "exists": true}, {"path": "@T@/gstate/work/pt/e.txt", "tag": "read", "exists": true}, {"path": "@T@/gstate/work/pt/sub/nb.ipynb", "tag": "edit", "exists": false}, {"path": "@T@/gstate/work/pt/b.txt", "tag": "edit", "exists": true}, {"path": "@T@/gstate/work/pt/old2.txt", "tag": "git", "exists": true}, {"path": "@T@/gstate/work/pt/new.txt", "tag": "git", "exists": true}], "turns": [{"n": 4, "at": "2026-11-13T04:00:00Z", "text": "line1 line2 end \x5Cu00e9\x5Cud83d\x5Cude00 第一第二第三第四第五第…", "files": [{"path": "@T@/gstate/work/pt/d.txt", "tag": "read", "exists": true}, {"path": "@T@/gstate/work/pt/f.txt", "tag": "read", "exists": true}]}, {"n": 2, "at": "2026-11-12T18:00:00Z", "text": "hc home/t1p：一二三四五六七八九十一二三四五六七八…", "files": [{"path": "@T@/gstate/home/x.txt", "tag": "write", "exists": false}, {"path": "@T@/gstate/work/pt/gone.txt", "tag": "write", "exists": false}, {"path": "@T@/gstate/work/pt/a.txt", "tag": "edit", "exists": true}]}, {"n": 1, "at": "2026-11-13T01:00:00Z", "text": "第一個 問題 請看 \x5C"q\x5C" 和 \x5C\x5C 這個", "files": [{"path": "@T@/gstate/work/pt/c.txt", "tag": "write", "exists": true}, {"path": "@T@/gstate/work/pt/e.txt", "tag": "read", "exists": true}, {"path": "@T@/gstate/work/pt/sub/nb.ipynb", "tag": "edit", "exists": false}, {"path": "@T@/gstate/work/pt/b.txt", "tag": "edit", "exists": true}, {"path": "@T@/gstate/work/pt/a.txt", "tag": "read", "exists": true}]}]}
+
+@@err
+
+@@rc 0
+@@state
+
+@@gold side.85 504
+{"tool": "claude", "log": "@T@/gstate/home/.claude/projects/@PDN@/0a1b2c3d-9999-4444-3333-444455556666.jsonl", "dir": "@T@/gstate/work/pt", "files": [{"path": "@T@/gstate/work/pt/d.txt", "tag": "read", "exists": true}, {"path": "@T@/gstate/work/pt/f.txt", "tag": "read", "exists": true}], "turns": [{"n": 0, "at": "", "text": "", "files": [{"path": "@T@/gstate/work/pt/d.txt", "tag": "read", "exists": true}, {"path": "@T@/gstate/work/pt/f.txt", "tag": "read", "exists": true}]}]}
+
+@@err
+
+@@rc 0
+@@state
+
+@@gold side.86 432
+{"tool": "claude", "log": "@T@/gstate/home/.claude/projects/@PDN@/0a1b2c3d-9999-4444-3333-444455556666.jsonl", "dir": "@T@/gstate/work/pt", "turn": 3, "skills": [{"name": "brainstorming", "count": 1, "turn": 3}, {"name": "pt-review", "plugin": "pt", "count": 1, "turn": 1}], "mcp": [{"name": "two", "count": 1, "turn": 3}, {"name": "srv", "count": 1, "turn": 3}, {"name": "kit-ping", "count": 1, "turn": 3}]}
+
+@@err
+
+@@rc 0
+@@state
+
+@@gold side.87 198
+MCP two  1 次，第 3 輪
+MCP srv  1 次，第 3 輪
+MCP kit-ping  1 次，第 3 輪
+skill brainstorming  1 次，第 3 輪
+skill pt-review（外掛 pt）  1 次，第 1 輪
+
+@@err
+
+@@rc 0
+@@state
+
+@@gold side.88 1748
+{"tool": "codex", "log": "@T@/gstate/home/.codex/sessions/2026/11/13/rollout-2026-11-13T05-00-00-c9.jsonl", "dir": "@T@/gstate/work/pt/cx", "files": [{"path": "@T@/gstate/work/pt/cx/m.txt", "tag": "edit", "exists": false}, {"path": "@T@/gstate/work/pt/cx/p.txt", "tag": "write", "exists": false}, {"path": "@T@/gstate/work/pt/cx/kind", "tag": "write", "exists": false}, {"path": "@T@/gstate/work/pt/cx/d.txt", "tag": "edit", "exists": false}, {"path": "@T@/gstate/work/pt/cx/g.txt", "tag": "write", "exists": false}, {"path": "@T@/gstate/work/pt/cx/nb.ipynb", "tag": "edit", "exists": false}, {"path": "@T@/gstate/work/pt/cx/sub/c2.txt", "tag": "edit", "exists": false}, {"path": "@T@/gstate/work/pt/cx/sub/c.txt", "tag": "edit", "exists": false}, {"path": "@T@/gstate/work/pt/cx/new.txt", "tag": "write", "exists": false}, {"path": "@T@/gstate/work/pt/cx/a.txt", "tag": "edit", "exists": false}], "turns": [{"n": 1, "at": "2026-11-13T05:00:01Z", "text": "fix it", "files": [{"path": "@T@/gstate/work/pt/cx/m.txt", "tag": "edit", "exists": false}, {"path": "@T@/gstate/work/pt/cx/p.txt", "tag": "write", "exists": false}, {"path": "@T@/gstate/work/pt/cx/kind", "tag": "write", "exists": false}, {"path": "@T@/gstate/work/pt/cx/d.txt", "tag": "edit", "exists": false}, {"path": "@T@/gstate/work/pt/cx/g.txt", "tag": "write", "exists": false}, {"path": "@T@/gstate/work/pt/cx/nb.ipynb", "tag": "edit", "exists": false}, {"path": "@T@/gstate/work/pt/cx/sub/c2.txt", "tag": "edit", "exists": false}, {"path": "@T@/gstate/work/pt/cx/sub/c.txt", "tag": "edit", "exists": false}, {"path": "@T@/gstate/work/pt/cx/new.txt", "tag": "write", "exists": false}, {"path": "@T@/gstate/work/pt/cx/a.txt", "tag": "edit", "exists": false}]}]}
+
+@@err
+
+@@rc 0
+@@state
+
+@@gold side.89 560
+@T@/gstate/work/pt/cx/m.txt  edit（已經不在）
+@T@/gstate/work/pt/cx/p.txt  write（已經不在）
+@T@/gstate/work/pt/cx/kind  write（已經不在）
+@T@/gstate/work/pt/cx/d.txt  edit（已經不在）
+@T@/gstate/work/pt/cx/g.txt  write（已經不在）
+@T@/gstate/work/pt/cx/nb.ipynb  edit（已經不在）
+@T@/gstate/work/pt/cx/sub/c2.txt  edit（已經不在）
+@T@/gstate/work/pt/cx/sub/c.txt  edit（已經不在）
+@T@/gstate/work/pt/cx/new.txt  write（已經不在）
+@T@/gstate/work/pt/cx/a.txt  edit（已經不在）
+
+@@err
+
+@@rc 0
+@@state
+
+@@gold side.90 386
+{"tool": "codex", "log": "@T@/gstate/home/.codex/sessions/2026/11/13/rollout-2026-11-13T05-00-00-c9.jsonl", "dir": "@T@/gstate/work/pt/cx", "turn": 2, "skills": [{"name": "foo", "count": 1, "turn": 1}, {"name": "pt-review", "plugin": "pt", "count": 1, "turn": 1}], "mcp": [{"name": "old-srv", "count": 1, "turn": 1}, {"name": "kit-ping", "count": 1, "turn": 1}]}
+
+@@err
+
+@@rc 0
+@@state
+
+@@gold side.91 399
+{"tool": "codex", "log": "", "dir": "@T@/gstate/work/pt/sub", "files": [{"path": "@T@/gstate/work/pt/b.txt", "tag": "git", "exists": true}, {"path": "@T@/gstate/work/pt/old2.txt", "tag": "git", "exists": true}, {"path": "@T@/gstate/work/pt/new.txt", "tag": "git", "exists": true}], "turns": [], "note": "找不到這個資料夾的 Codex 對話紀錄（~/.codex/sessions）"}
+
+@@err
+
+@@rc 0
+@@state
+
+@@gold side.92 167
+{"tool": "claude", "log": "", "dir": "@T@", "files": [], "turns": [], "note": "找不到這個 Claude 的對話紀錄（~/.claude/projects）"}
+
+@@err
+
+@@rc 0
+@@state
+
+@@gold side.93 135
+
+@@err
+kit: 找不到這個 Claude 的對話紀錄（~/.claude/projects）
+kit: 這次對話還沒用到 skill 或 MCP
+
+@@rc 0
+@@state
+
+@@gold side.94 180
+{"tool": "vim", "log": "", "dir": "@T@/gstate/work/pt", "files": [], "turns": [], "note": "不認得這種 agent：vim（只認得 claude、codex、omp）"}
+
+@@err
+
+@@rc 0
+@@state
+
+@@gold side.95 134
+
+@@err
+kit: 不認得這種 agent：vim（只認得 claude、codex、omp）
+kit: 沒有看到讀過或改過的檔案
+
+@@rc 0
+@@state
+
+@@gold side.96 255
+{"error": {"code": "usage", "message": "用法：kit files --pid <pid> [--tool claude|codex|omp] [--dir 資料夾] [--git] [--json]"}}
+
+@@err
+kit: 用法：kit files --pid <pid> [--tool claude|codex|omp] [--dir 資料夾] [--git] [--json]
+
+@@rc 1
+@@state
+
+@@gold side.97 120
+
+@@err
+kit: 用法：kit files --pid <pid> [--tool claude|codex|omp] [--dir 資料夾] [--git] [--json]
+
+@@rc 1
+@@state
+
+@@gold side.98 255
+{"error": {"code": "usage", "message": "用法：kit files --pid <pid> [--tool claude|codex|omp] [--dir 資料夾] [--git] [--json]"}}
+
+@@err
+kit: 用法：kit files --pid <pid> [--tool claude|codex|omp] [--dir 資料夾] [--git] [--json]
+
+@@rc 1
+@@state
+
+@@gold side.99 111
+
+@@err
+kit: 用法：kit used --pid <pid> [--tool claude|codex|omp] [--dir 資料夾] [--json]
+
+@@rc 1
+@@state
+
+@@gold side.100 111
+
+@@err
+kit: 用法：kit used --pid <pid> [--tool claude|codex|omp] [--dir 資料夾] [--json]
+
+@@rc 1
+@@state
+
+@@gold side.101 154
+{"tool": "omp", "log": "@T@/gstate/home/.omp/agent/sessions/z/s8.jsonl", "dir": "@T@/gstate/work/pt/om", "files": [], "turns": []}
+
+@@err
+
+@@rc 0
+@@state
+
+@@gold side.102 1460
+{"tool": "claude", "log": "@T@/gstate/home/.claude/projects/@PDN@/0a1b2c3d-9999-4444-3333-444455556666.jsonl", "dir": "", "files": [{"path": "@T@/gstate/work/pt/f.txt", "tag": "read", "exists": true}, {"path": "@T@/gstate/home/x.txt", "tag": "write", "exists": false}, {"path": "@T@/gstate/work/pt/gone.txt", "tag": "write", "exists": false}, {"path": "@T@/gstate/work/pt/a.txt", "tag": "edit", "exists": true}, {"path": "@T@/gstate/work/pt/e.txt", "tag": "read", "exists": true}], "turns": [{"n": 4, "at": "2026-11-13T04:00:00Z", "text": "line1 line2 end \x5Cu00e9\x5Cud83d\x5Cude00 第一第二第三第四第五第…", "files": [{"path": "@T@/gstate/work/pt/f.txt", "tag": "read", "exists": true}]}, {"n": 2, "at": "2026-11-12T18:00:00Z", "text": "hc home/t1p：一二三四五六七八九十一二三四五六七八…", "files": [{"path": "@T@/gstate/home/x.txt", "tag": "write", "exists": false}, {"path": "@T@/gstate/work/pt/gone.txt", "tag": "write", "exists": false}, {"path": "@T@/gstate/work/pt/a.txt", "tag": "edit", "exists": true}]}, {"n": 1, "at": "2026-11-13T01:00:00Z", "text": "第一個 問題 請看 \x5C"q\x5C" 和 \x5C\x5C 這個", "files": [{"path": "@T@/gstate/work/pt/e.txt", "tag": "read", "exists": true}, {"path": "@T@/gstate/work/pt/a.txt", "tag": "read", "exists": true}]}]}
+
+@@err
+
+@@rc 0
+@@state
+5a6,7
+> d home/.claude/daemon
+> f home/.claude/daemon/roster.json a2fea958726531e1993fde3b0ae1def1a915dd507bdba55045cb552aa602ab98
+
+@@gold side.103 599
+  foo：有新版本 22c62a7b6c95 → f80b90ac414d，打  kit collect foo  收新的
+  bar：最新（原作者改的是 repo 裡別的地方，f80b90ac414d）
+  tagged：最新（22c62a7b6c95）
+  whole：有新版本 22c62a7b6c95 → f80b90ac414d，打  kit collect whole  收新的
+kit：2 個有新版本
+
+@@err
+kit: baz：連不到 @T@/gstate/up
+kit: gone：連不到 @T@/gstate/nothere/x
+kit: na：example.com/x/y 已經不在 collect_sources，不檢查
+kit: evil：third_party.lock 的網址或 commit 不能用（以 - 開頭，或主機不在允許的清單），不檢查
+
+@@rc 0
+@@state
+
+@@gold side.104 1674
+{
+  "kit": "@VER@",
+  "api": "1.68",
+  "at": 1796700000,
+  "skills": [
+    {"source": "team", "name": "foo", "url": "file://@T@/gstate/up", "path": "skills/foo", "ref": "", "commit": "22c62a7b6c95bf82ab49fd7482a81ac7a7caf9b0", "now": "f80b90ac414dafee13101f5b4cc7304e3c77eabd", "state": "new"},
+    {"source": "team", "name": "bar", "url": "file://@T@/gstate/up", "path": "skills/bar", "ref": "", "commit": "22c62a7b6c95bf82ab49fd7482a81ac7a7caf9b0", "now": "f80b90ac414dafee13101f5b4cc7304e3c77eabd", "state": "latest"},
+    {"source": "team", "name": "baz", "url": "file://@T@/gstate/up.git", "path": "./skills/bar", "ref": "", "commit": "f80b90ac414dafee13101f5b4cc7304e3c77eabd", "now": "", "state": "unreachable"},
+    {"source": "team", "name": "tagged", "url": "file://@T@/gstate/up", "path": "skills/foo", "ref": "v1tag", "commit": "22c62a7b6c95bf82ab49fd7482a81ac7a7caf9b0", "now": "22c62a7b6c95bf82ab49fd7482a81ac7a7caf9b0", "state": "latest"},
+    {"source": "team", "name": "whole", "url": "file://@T@/gstate/up", "path": ".", "ref": "", "commit": "22c62a7b6c95bf82ab49fd7482a81ac7a7caf9b0", "now": "f80b90ac414dafee13101f5b4cc7304e3c77eabd", "state": "new"},
+    {"source": "team", "name": "gone", "url": "file://@T@/gstate/nothere/x", "path": "x", "ref": "", "commit": "abc", "now": "", "state": "unreachable"},
+    {"source": "team", "name": "na", "url": "https://example.com/x/y", "path": "x", "ref": "", "commit": "abc", "now": "", "state": "skipped"},
+    {"source": "team", "name": "evil", "url": "file://@T@/gstate/up", "path": "skills/foo", "ref": "", "commit": "--output=@T@/gstate/pwned-o", "now": "", "state": "skipped"}
+  ]
+}
+
+@@err
+
+@@rc 0
+@@state
+
+@@gold side.105 1674
+{
+  "kit": "@VER@",
+  "api": "1.68",
+  "at": 1796700000,
+  "skills": [
+    {"source": "team", "name": "foo", "url": "file://@T@/gstate/up", "path": "skills/foo", "ref": "", "commit": "22c62a7b6c95bf82ab49fd7482a81ac7a7caf9b0", "now": "f80b90ac414dafee13101f5b4cc7304e3c77eabd", "state": "new"},
+    {"source": "team", "name": "bar", "url": "file://@T@/gstate/up", "path": "skills/bar", "ref": "", "commit": "22c62a7b6c95bf82ab49fd7482a81ac7a7caf9b0", "now": "f80b90ac414dafee13101f5b4cc7304e3c77eabd", "state": "latest"},
+    {"source": "team", "name": "baz", "url": "file://@T@/gstate/up.git", "path": "./skills/bar", "ref": "", "commit": "f80b90ac414dafee13101f5b4cc7304e3c77eabd", "now": "", "state": "unreachable"},
+    {"source": "team", "name": "tagged", "url": "file://@T@/gstate/up", "path": "skills/foo", "ref": "v1tag", "commit": "22c62a7b6c95bf82ab49fd7482a81ac7a7caf9b0", "now": "22c62a7b6c95bf82ab49fd7482a81ac7a7caf9b0", "state": "latest"},
+    {"source": "team", "name": "whole", "url": "file://@T@/gstate/up", "path": ".", "ref": "", "commit": "22c62a7b6c95bf82ab49fd7482a81ac7a7caf9b0", "now": "f80b90ac414dafee13101f5b4cc7304e3c77eabd", "state": "new"},
+    {"source": "team", "name": "gone", "url": "file://@T@/gstate/nothere/x", "path": "x", "ref": "", "commit": "abc", "now": "", "state": "unreachable"},
+    {"source": "team", "name": "na", "url": "https://example.com/x/y", "path": "x", "ref": "", "commit": "abc", "now": "", "state": "skipped"},
+    {"source": "team", "name": "evil", "url": "file://@T@/gstate/up", "path": "skills/foo", "ref": "", "commit": "--output=@T@/gstate/pwned-o", "now": "", "state": "skipped"}
+  ]
+}
+
+@@err
+
+@@rc 0
+@@state
+
+@@gold side.106 99
+
+@@err
+kit: 只有維護者能用 collect／outdated（kit.yaml 的 maintainers）
+
+@@rc 1
+@@state
+
+@@gold side.107 97
+{
+  "kit": "@VER@",
+  "api": "1.68",
+  "at": 1796700000,
+  "skills": []
+}
+
+@@err
+
+@@rc 0
+@@state
+
+@@gold side.108 290
+
+@@err
+kit: baz：連不到 @T@/gstate/up
+kit: gone：連不到 @T@/gstate/nothere/x
+kit: na：example.com/x/y 已經不在 collect_sources，不檢查
+kit: evil：third_party.lock 的網址或 commit 不能用（以 - 開頭，或主機不在允許的清單），不檢查
+
+@@rc 0
+@@state
+
+@@gold side.109 95
+withkit 沒有 third_party.lock（還沒用 kit collect 收過東西）
+
+@@err
+
+@@rc 0
+@@state
+
+@@gold side.110 188
+{
+  "kit": "@VER@",
+  "api": "1.68",
+  "at": 1796700000,
+  "skills": []
+}
+
+@@err
+
+@@rc 0
+@@state
+2d1
+< f conf/machine.yaml 1368015d648592bdfdde6db778143293805bc1d577da632e3e0135dbad8ddc4c
+
+@@gold side.111 172
+
+@@err
+kit: 還沒設定：先打  kit init <網址或資料夾>
+
+@@rc 1
+@@state
+2d1
+< f conf/machine.yaml 1368015d648592bdfdde6db778143293805bc1d577da632e3e0135dbad8ddc4c
+
+@@gold side.112 52
+
+@@err
+kit: --to 後面要接來源
+
+@@rc 1
+@@state
+
+@@gold side.113 59
+
+@@err
+kit: --file 要跟 --diff 一起用
+
+@@rc 1
+@@state
+
+@@gold side.114 135
+
+@@err
+kit: 用法：kit outdated [--to 來源] [--json]，或 kit outdated --diff <名字> [--file <檔案>] [--json]
+
+@@rc 1
+@@state
+
+@@gold side.115 86
+
+@@err
+kit: 找不到 --to nosuch（要是來源名字或資料夾）
+
+@@rc 1
+@@state
+
+@@gold side.116 331
+foo：2026-12-08 的版本（22c62a7b6c95）→ 原作者 2026-12-08（f80b90ac414d）
+  2026-12-08  f80b90a  v2
+  M  +1 -0  SKILL.md
+看一個檔：kit outdated --diff foo --file <檔案>；要收新版：kit collect foo --to team
+
+@@err
+
+@@rc 0
+@@state
+1a2,4
+> d conf/cache
+> d conf/cache/outdated
+> d conf/cache/outdated/@OUTD@
+
+@@gold side.117 505
+ N rule:a
+ N rule:cn
+ N rule:fr
+ N rule:fr2
+ N rule:fresh
+ N rule:plain
+ N rule:security
+ N rule:tabby
+ N skill:crlf
+ N skill:fresh
+ N skill:nofm
+ N skill:s1
+ N skill:sk
+ N skill:zh
+ N mcp:fresh
+ N mcp:github-server
+ N mcp:m1
+ N mcp:m2
+ N mcp:mm
+ N mcp:pyone
+ N mcp:ranged
+ N mcp:tomly
+ N agent:fresh
+ N agent:helper
+ N plugin:pg
+ N plugin:pt
+ N rule:p1
+ N rule:p2
+ N skill:plainsk
+ N mcp:web
+
+* 在用   R 團隊必備   N 新的   agent 用  kit run <名字>  開
+寫到：Claude
+
+@@err
+
+@@rc 0
+@@state
+
+@@gold side.118 172
+
+@@err
+kit: 還沒設定：先打  kit init <網址或資料夾>
+
+@@rc 1
+@@state
+5d4
+< f conf/machine.yaml 1368015d648592bdfdde6db778143293805bc1d577da632e3e0135dbad8ddc4c
+
+@@gold side.119 397
+frob     1.2.3        brew install frob
+plainv   （沒有） python3 -m pip install --user --only-binary=:all: plainv-pkg
+twol     3.4.5        （這台沒有可以用的安裝方式）
+frob2    1.2.3        （這台沒有可以用的安裝方式）
+node     22.1.0       brew install node
+git      2.40.1       brew install git
+python   3.11.2       brew install python
+
+@@err
+
+@@rc 0
+@@state
+
+@@gold side.120 397
+frob     1.2.3        brew install frob
+plainv   （沒有） python3 -m pip install --user --only-binary=:all: plainv-pkg
+twol     3.4.5        （這台沒有可以用的安裝方式）
+frob2    1.2.3        （這台沒有可以用的安裝方式）
+node     22.1.0       brew install node
+git      2.40.1       brew install git
+python   3.11.2       brew install python
+
+@@err
+
+@@rc 0
+@@state
+
+@@gold side.121 478
+frob     1.2.3        （這台沒有可以用的安裝方式）
+plainv   （沒有） （這台沒有可以用的安裝方式）
+twol     3.4.5        （這台沒有可以用的安裝方式）
+frob2    1.2.3        （這台沒有可以用的安裝方式）
+node     22.1.0       （這台沒有可以用的安裝方式）
+git      2.40.1       （這台沒有可以用的安裝方式）
+python   3.11.2       （這台沒有可以用的安裝方式）
+
+@@err
+
+@@rc 0
+@@state
+
+@@gold side.122 235
+git      2.40.1       brew install git
+node     22.1.0       brew install node
+python   3.11.2       brew install python
+
+@@err
+
+@@rc 0
+@@state
+5d4
+< f conf/machine.yaml 1368015d648592bdfdde6db778143293805bc1d577da632e3e0135dbad8ddc4c
+
+@@gold side.123 607
+frob     1.2.3        brew install frob
+nulv     （沒有） （這台沒有可以用的安裝方式）
+plainv   （沒有） python3 -m pip install --user --only-binary=:all: plainv-pkg
+twol     3.4.5        （這台沒有可以用的安裝方式）
+frob2    1.2.3        （這台沒有可以用的安裝方式）
+node     22.1.0       brew install node
+git      2.40.1       brew install git
+python   3.11.2       brew install python
+
+@@err
+grep: (standard input): binary file matches
+
+@@rc 0
+@@state
+99a100
+> f src/team/tools/nulv.yaml 070644972589418e3bb670b4efcd096c61882499affc9f8e658179004877e622
+
