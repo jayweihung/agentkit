@@ -2,8 +2,9 @@
 //! marketplace (plugin_market), each tool installing or uninstalling them with its own plugin command (plugin_install,
 //! plugin_uninstall: Claude and omp; Codex uninstalls), what Codex put in kit's config.toml block moved out (codex_keep),
 //! a copy no tool or folder has any more taken away. The names as bash's for takes them (split, globbed), machine.yaml's
-//! errors said where bash reads it, a folder kit place put an agent in read as dir_items reads it. Worked out first: a
-//! plugin Codex is to install or still asks to trust (codex_plugin_trust: signed approvals, Codex's app-server) is exit 3.
+//! errors said where bash reads it, a folder kit place put an agent in read as dir_items reads it. Codex installing one:
+//! its hooks trusted through Codex's app-server only when the version is the signed one (codex_plugin_trust, plugin_signed),
+//! else a question for you.
 use crate::card::B;
 use crate::check::Ck;
 use crate::items::State;
@@ -11,7 +12,6 @@ use crate::sync_files::{bp, cat, chomp, env, is_dir, Paths, R};
 use std::io::Write;
 use std::process::{Command, Stdio};
 
-const C: &str = "sync-plugins";
 
 pub(crate) fn plain(n: &[u8]) -> bool {
     !n.is_empty() && n[0] != b'-' && !n.iter().any(|c| b" \t\n*?[".contains(c))
@@ -39,6 +39,10 @@ fn quiet(c: &mut Command) -> bool {
 }
 /// plugin_run TOOL ARGS... (DIR: run there): its words kept; not done: said, with its last two lines
 pub(crate) fn run_tool(dir: Option<&[u8]>, a: &[&[u8]]) -> bool {
+    run_said(dir, a).0
+}
+/// plugin_run, and what it said (PLUGIN_SAID)
+fn run_said(dir: Option<&[u8]>, a: &[&[u8]]) -> (bool, B) {
     // PLUGIN_SAID=$("$@" 2>&1): both streams in one, as they come
     let mut c = Command::new("sh");
     c.arg("-c").arg("exec \"$@\" 2>&1").arg("sh").args(a.iter().map(|x| os(x))).stdin(Stdio::null());
@@ -50,10 +54,10 @@ pub(crate) fn run_tool(dir: Option<&[u8]>, a: &[&[u8]]) -> bool {
         Ok(o) => (o.status.success(), o.stdout),
         Err(_) => (false, cat(&[a[0], b": command not found\n"])),
     };
-    if ok {
-        return true;
-    }
     let said = chomp(said);
+    if ok {
+        return (true, said);
+    }
     let ls: Vec<&[u8]> = said.split(|&c| c == b'\n').filter(|l| l.iter().any(|c| !b" \t".contains(c))).collect();
     let tail: B = ls[ls.len().saturating_sub(2)..].iter().flat_map(|l| cat(&[l, b" "])).collect();
     let mut h = cat(&[a[0], b" ", a[1], b" "]);
@@ -64,7 +68,7 @@ pub(crate) fn run_tool(dir: Option<&[u8]>, a: &[&[u8]]) -> bool {
         h.extend_from_slice(&cat(&[b" ", x]));
     }
     warn(&cat(&[&h, " 沒成功：".as_bytes(), &tail]));
-    false
+    (false, said)
 }
 pub(crate) fn chmod_gw(p: &[u8]) {
     let _ = Command::new("chmod").args(["-R", "go-w"]).arg(bp(p)).stdin(Stdio::null()).stderr(Stdio::null()).status();
@@ -163,18 +167,6 @@ fn run() -> R<()> {
         }
         copies.push((n.clone(), d, h, e));
     }
-    // Codex installing one (its hooks to trust: codex_plugin_trust, plugin_signed), or one it still asks to trust: bash's
-    if tools.contains(&"codex") {
-        for (n, h) in &after {
-            if !lines.contains(n) {
-                continue;
-            }
-            let pend = crate::check::is_file(&cat(&[&p.conf, b"/notes/pending/codex-hooks-", n]));
-            if st.get(b"plugin.codex", n) != *h || pend {
-                return Err(C);
-            }
-        }
-    }
     said(&e_dirs);
     for (n, d, h, e) in &copies {
         said(e);
@@ -221,7 +213,8 @@ fn run() -> R<()> {
                 continue;
             }
             let h = st.get(b"plugin", &n);
-            if st.get(&tk, &n) == h {
+            // installed: done, unless Codex still asks to trust its hooks and the version is signed by now
+            if st.get(&tk, &n) == h && !(*t == "codex" && crate::check::is_file(&cat(&[&p.conf, b"/notes/pending/codex-hooks-", &n])) && signed(&mut ck, &st, &n)) {
                 continue;
             }
             let id = cat(&[&n, b"@kit"]);
@@ -240,7 +233,15 @@ fn run() -> R<()> {
                     (quiet(Command::new("omp").args(["plugin", "marketplace", "update", "kit"])) || run_tool(None, &[b"omp", b"plugin", b"marketplace", b"add", &r]))
                         && run_tool(None, &[b"omp", b"plugin", b"install", &id, b"--scope", b"user", b"--force"])
                 }
-                _ => continue, // (Codex installing: bash's, checked above; never here)
+                _ => {
+                    run_tool(None, &[b"codex", b"plugin", b"marketplace", b"add", &r]) && {
+                        let (ok, said) = run_said(None, &[b"codex", b"plugin", b"add", &id]);
+                        ok && {
+                            codex_trust(&mut ck, &st, &p, &r, &n, &said);
+                            true
+                        }
+                    }
+                }
             };
             if ok {
                 st.set(&tk, &n, Some(&h));
@@ -293,4 +294,179 @@ fn run() -> R<()> {
     }
     market(&st, &r, &st.list(b"plugin"));
     Ok(())
+}
+
+/// plugin_signed NAME : the source's folder for it is what the signed approvals say (kit approve): this machine's approvals
+/// (machine.yaml approvals=), else, on the computer that signs, the approvals and key kit approve remembered (signed by that
+/// key); and nothing there changed since
+fn signed(ck: &mut Ck, st: &State, n: &[u8]) -> bool {
+    let Ok(Some(p)) = ck.find_item(b"plugin", n) else { return false };
+    said(&std::mem::take(&mut ck.err));
+    // ${p%/plugins/*}
+    let Some(i) = (0..p.len()).rev().find(|&i| p[i..].starts_with(b"/plugins/")) else { return false };
+    let d = p[..i].to_vec();
+    let name = crate::check::src_name(&d).to_vec();
+    let m = ck.machine.as_os_str().as_encoded_bytes().to_vec();
+    let mut q = Ck::from_env();
+    let appr = q.yget(&m, b"approvals").join(&b'\n'); // ($(yget "$MACHINE" approvals 2>/dev/null))
+    #[cfg(unix)]
+    let sha = if !appr.is_empty() {
+        let sg = q.yget(&m, b"signers").join(&b'\n');
+        crate::sync_src::approved_for(appr, sg, &name)
+    } else {
+        signed_here(st, &name)
+    };
+    #[cfg(not(unix))]
+    let sha: Option<B> = {
+        let _ = (st, appr); // (Windows: kit.ps1's)
+        None
+    };
+    let Some(sha) = sha else { return false };
+    let pl = cat(&[b"plugins/", n]);
+    quiet(Command::new("git").arg("-C").arg(os(&d)).args([os(b"diff"), os(b"--quiet"), os(&sha), os(b"--"), os(&pl)]))
+        && Command::new("git").arg("-C").arg(os(&d)).args([os(b"status"), os(b"--porcelain"), os(b"--"), os(&pl)]).stdin(Stdio::null()).stderr(Stdio::null()).output().is_ok_and(|o| o.status.success() && o.stdout.is_empty())
+}
+/// plugin_signed's half with no approvals=: kit approve's list and key here, the list signed by that key; the commit for NAME
+#[cfg(unix)]
+fn signed_here(st: &State, name: &[u8]) -> Option<B> {
+    let f = cat(&[&st.get(b"sign", b"approvals"), b"/approved.txt"]);
+    let k = st.get(b"sign", b"key");
+    let kp = cat(&[&k, b".pub"]);
+    if !(crate::check::is_file(&f) && crate::check::is_file(&cat(&[&f, b".sig"])) && !k.is_empty() && crate::check::is_file(&kp)) {
+        return None;
+    }
+    let t = crate::collect::mktemp_d("kit-signer")?;
+    let s = cat(&[&t, b"/s"]);
+    let pubk = std::fs::read(bp(&kp)).ok()?;
+    let ok = std::fs::write(bp(&s), cat(&[b"me namespaces=\"agentkit\" ", &chomp(pubk), b"\n"])).is_ok()
+        && std::fs::File::open(bp(&f)).is_ok_and(|fi| {
+            Command::new("ssh-keygen").args([os(b"-Y"), os(b"verify"), os(b"-f"), os(&s), os(b"-I"), os(b"me"), os(b"-n"), os(b"agentkit"), os(b"-s"), os(&cat(&[&f, b".sig"]))]).stdin(fi).stdout(Stdio::null()).stderr(Stdio::null()).status().is_ok_and(|x| x.success())
+        });
+    let _ = std::fs::remove_dir_all(bp(&t));
+    if !ok {
+        return None;
+    }
+    // awk -v n=NAME 'NF == 2 && $1 == n { print $2; exit }' (the file read again, as bash does)
+    let d = std::fs::read(bp(&f)).ok()?;
+    let sha = d.split(|&c| c == b'\n').find_map(|l| {
+        let x: Vec<&[u8]> = l.split(|c| b" \t".contains(c)).filter(|w| !w.is_empty()).collect();
+        (x.len() == 2 && x[0] == name).then(|| x[1].to_vec())
+    })?;
+    (!sha.is_empty()).then_some(sha)
+}
+/// codex_hooks_untrusted NAME < LINES : "KEY":{"trusted_hash":..,"trusted_content_hash":..} for NAME@kit's hooks Codex does
+/// not trust (untrusted or modified), joined by ,
+fn untrusted(n: &[u8], a: &[u8]) -> B {
+    let id = cat(&[b"\"pluginId\":\"", n, b"@kit\""]);
+    let ix = |s: &[u8], t: &[u8]| crate::sh::index_of(s, t);
+    let mut o: Vec<B> = Vec::new();
+    for l in a.split(|&c| c == b'\n') {
+        for p in split_on(l, b"{\"key\":").into_iter().skip(1) {
+            if ix(p, &id).is_none() || (ix(p, b"\"trustStatus\":\"untrusted\"").is_none() && ix(p, b"\"trustStatus\":\"modified\"").is_none()) {
+                continue;
+            }
+            let k = p.strip_prefix(b"\"").unwrap_or(p);
+            let k = &k[..k.iter().position(|&c| c == b'"').unwrap_or(k.len())];
+            let ch = b"\"currentHash\":\"";
+            let h = match (0..p.len()).rev().find(|&i| p[i..].starts_with(ch)) {
+                Some(i) => &p[i + ch.len()..],
+                None => p,
+            };
+            let h = &h[..h.iter().position(|&c| c == b'"').unwrap_or(h.len())];
+            let Some(sl) = h.iter().position(|&c| c == b'/') else { continue };
+            if k.is_empty() {
+                continue;
+            }
+            o.push(cat(&[b"\"", k, b"\":{\"trusted_hash\":\"", &h[..sl], b"\",\"trusted_content_hash\":\"", &h[sl + 1..], b"\"}"]));
+        }
+    }
+    o.join(&b',')
+}
+fn split_on<'a>(s: &'a [u8], t: &[u8]) -> Vec<&'a [u8]> {
+    let mut o = Vec::new();
+    let (mut st, mut i) = (0, 0);
+    while i + t.len() <= s.len() {
+        if &s[i..i + t.len()] == t {
+            o.push(&s[st..i]);
+            i += t.len();
+            st = i;
+        } else {
+            i += 1;
+        }
+    }
+    o.push(&s[st..]);
+    o
+}
+/// Codex's app-server, as bash's fifo talks to it: hooks/list (id 2); NAME@kit's untrusted ones trusted (config/batchWrite,
+/// id 3) and hooks/list again (id 4); each answer waited for 30 s. The last hooks/list answer, or nothing
+fn codex_hooks_trusted(home: &[u8], n: &[u8]) -> B {
+    use std::io::{BufRead, BufReader};
+    let Some(codex) = crate::sh::in_path("codex") else { return B::new() };
+    let Ok(mut ch) = Command::new(codex).arg("app-server").stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::null()).spawn() else { return B::new() };
+    let Some(mut inp) = ch.stdin.take() else { return B::new() };
+    let out = ch.stdout.take();
+    let (tx, rx) = std::sync::mpsc::channel::<B>();
+    std::thread::spawn(move || {
+        let Some(o) = out else { return };
+        for l in BufReader::new(o).split(b'\n').map_while(Result::ok) {
+            if tx.send(l).is_err() {
+                return;
+            }
+        }
+    });
+    let mut got: Vec<B> = Vec::new();
+    let wait = |i: u8, got: &mut Vec<B>| -> Option<B> {
+        let pre = format!("{{\"id\":{i},");
+        if let Some(l) = got.iter().find(|l| l.starts_with(pre.as_bytes())) {
+            return Some(l.clone());
+        }
+        let end = std::time::Instant::now() + std::time::Duration::from_secs(30);
+        while let Some(left) = end.checked_duration_since(std::time::Instant::now()) {
+            let Ok(l) = rx.recv_timeout(left) else { return None };
+            got.push(l.clone());
+            if l.starts_with(pre.as_bytes()) {
+                return Some(l);
+            }
+        }
+        None
+    };
+    let ver = crate::items::kit_version(&Ck::from_env().lib);
+    let list = |i: u8| cat(&[format!("{{\"jsonrpc\":\"2.0\",\"id\":{i},\"method\":\"hooks/list\",\"params\":{{\"cwds\":[").as_bytes(), &crate::sh::json_s(home), b"]}}\n"]);
+    let _ = inp.write_all(&cat(&[b"{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"initialize\",\"params\":{\"clientInfo\":{\"name\":\"kit\",\"version\":", &crate::sh::json_s(&ver), b"}}}\n{\"jsonrpc\":\"2.0\",\"method\":\"initialized\"}\n", &list(2)]));
+    let first = wait(2, &mut got);
+    let mut last = None;
+    if first.is_some() {
+        let w = untrusted(n, &got.join(&b'\n'));
+        if !w.is_empty() {
+            let _ = inp.write_all(&cat(&[b"{\"jsonrpc\":\"2.0\",\"id\":3,\"method\":\"config/batchWrite\",\"params\":{\"edits\":[{\"keyPath\":\"hooks.state\",\"mergeStrategy\":\"upsert\",\"value\":{", &w, b"}}]}}\n"]));
+            let _ = wait(3, &mut got);
+            let _ = inp.write_all(&list(4));
+            last = wait(4, &mut got);
+        }
+    }
+    drop(inp);
+    let _ = ch.kill();
+    let _ = ch.wait();
+    last.or(first).unwrap_or_default()
+}
+/// codex_plugin_trust NAME : after codex plugin add (SAID: what it said, naming Codex's copy): Codex trusts the hooks of a
+/// signed version, the same as kit's copy; else (or Codex would not) a question for you
+fn codex_trust(ck: &mut Ck, st: &State, p: &Paths, r: &[u8], n: &[u8], said_: &[u8]) {
+    let copy = said_.split(|&c| c == b'\n').filter_map(|l| l.strip_prefix(b"Installed plugin root: ")).last().map(|x| x.to_vec()).unwrap_or_default();
+    if !copy.is_empty() {
+        chmod_gw(&copy); // (Codex's copy, its hooks run from: no one else's to write)
+    }
+    let id = cat(&[b"codex-hooks-", n]);
+    let same = || quiet(Command::new("diff").args(["-rq", "-x", "__pycache__", "-x", "*.py[co]"]).arg(os(&cat(&[r, b"/", n]))).arg(os(&copy)));
+    if !signed(ck, st, n) || copy.is_empty() || !same() {
+        crate::sync_hooks::pending_ask(&id, &cat(&["要你同意：外掛 ".as_bytes(), n, " 的 hook 在 Codex 打 /hooks 信任一次（這個版本沒有簽章，kit 不自己信任）".as_bytes()]));
+        return;
+    }
+    let w = codex_hooks_trusted(&p.home, n);
+    if !w.is_empty() && untrusted(n, &w).is_empty() {
+        let _ = std::fs::remove_file(bp(&cat(&[&p.conf, b"/notes/pending/", &id])));
+        say(&cat(&["  外掛 ".as_bytes(), n, " 的 hook：Codex 已信任（簽過的版本）".as_bytes()]));
+        return;
+    }
+    crate::sync_hooks::pending_ask(&id, &cat(&["要你同意：外掛 ".as_bytes(), n, " 的 hook 在 Codex 打 /hooks 信任一次（kit 沒辦法讓 Codex 記住）".as_bytes()]));
 }

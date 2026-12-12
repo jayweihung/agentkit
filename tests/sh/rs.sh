@@ -784,14 +784,57 @@ er=0; for c in sync-plugins sync-blocks sync-blocks-omp; do
     esac
     : > "$T/fb.fall"; x=$(fb r "$RS"); y=$(gold fb b off); yf=$(gold fbf b)
     if [ $c = sync-plugins ]; then
-        [ "$x" = "$y" ] && [ "$(fbf r)" = "$yf" ] && grep -q "^$c	" "$T/fb.fall" || { er=$((er + 1)); printf '  kit sync %s:\n' $c; cat "$T/fb.fall"; diff <(printf '%s\n' "$x$(fbf r)") <(printf '%s\n' "$y$yf") | head -30; }
+        [ "$x" = "$y" ] && [ "$(fbf r)" = "$yf" ] && ! grep -q "^$c	" "$T/fb.fall" && grep -q "外掛 p 的 hook 在 Codex 打 /hooks 信任一次（這個版本沒有簽章" <<< "$x" || { er=$((er + 1)); printf '  kit sync %s:\n' $c; cat "$T/fb.fall"; diff <(printf '%s\n' "$x$(fbf r)") <(printf '%s\n' "$y$yf") | head -30; }
     else   # (sync-blocks: json.awk's, yaml.awk's and a subshell's words bash's own, kit-rs's its own: the exit code and files)
         [ "$(tail -n 1 <<< "$x")" = "$(tail -n 1 <<< "$y")" ] && [ "$(fbf r)" = "$yf" ] && ! grep -q "^sync-blocks" "$T/fb.fall" || { er=$((er + 1)); printf '  kit sync %s:\n' $c; cat "$T/fb.fall"; diff <(printf '%s\n' "$x$(fbf r)") <(printf '%s\n' "$y$yf") | head -30; }
         case $c in sync-blocks) grep -q "沒辦法更新 W/home/.claude/settings.json" <<< "$x" && [ "$(tail -n 1 <<< "$x")" = .1 ] || er=$((er + 1));; *) grep -q "disabledExtensions，請自己把 skill:fo 加進去" <<< "$x" || er=$((er + 1));; esac
     fi
     [ -z "${KIT_RS_LOG:-}" ] || cat "$T/fb.fall" >> "$KIT_RS_LOG"
 done
-check "kit sync: sync-plugins gives what bash does its own way back to bash (the same words and files); sync-blocks never does (a settings.json json.awk cannot read: kit stops, 1; a config.yml list kit cannot add to: said, kept for next time): bash's exit code and files" '[ $er = 0 ]'
+check "kit sync: Codex installing a plugin by kit-rs (not signed: a question), the same words and files as bash; sync-blocks never gives back to bash either (a settings.json json.awk cannot read: kit stops, 1; a config.yml list kit cannot add to: said, kept for next time): bash's exit code and files" '[ $er = 0 ]'
+
+# ---------- Codex installing a plugin (sync_plugins.rs codex_trust, plugin_signed): its hooks trusted through Codex's app-server
+# only for the version kit approve signed (the key and list kit approve keeps here); not signed, or changed since: a question.
+# A fake codex: plugin add copies kit's copy and names it, app-server answers hooks/list (untrusted until config/batchWrite) ----------
+CP="$T/cp"; mkdir -p "$CP/src/plugins/p/.claude-plugin" "$CP/bin" "$CP/key"; : > "$T/cp.fall"
+echo '{"name": "p"}' > "$CP/src/plugins/p/.claude-plugin/plugin.json"; printf 'name: src\nrequired:\n  plugins: [p]\n' > "$CP/src/kit.yaml"
+git -C "$CP/src" init -q; git -C "$CP/src" add -A; git -C "$CP/src" -c user.name=t -c user.email=t@t commit -qm v1
+ssh-keygen -q -t ed25519 -N '' -C me -f "$CP/key/k"; mkdir -p "$CP/appr"
+printf 'src %s\nserial: 1\n' "$(git -C "$CP/src" rev-parse HEAD)" > "$CP/appr/approved.txt"; ssh-keygen -Y sign -q -f "$CP/key/k" -n agentkit "$CP/appr/approved.txt"
+cat > "$CP/bin/codex" <<'SH'
+#!/bin/sh
+c=$AGENTKIT_CONFIG
+case "$1 $2" in
+    "plugin marketplace") exit 0;;
+    "plugin add") n=${3%@kit}; mkdir -p "$c/cxcopy"; rm -rf "$c/cxcopy/$n"; cp -R "$c/plugins/$n" "$c/cxcopy/$n"; echo "Installed plugin root: $c/cxcopy/$n"; exit 0;;
+esac
+[ "$1" = app-server ] || exit 0
+while IFS= read -r l; do case $l in
+    *'"method":"hooks/list"'*) i=$(printf '%s' "$l" | sed 's/.*"id":\([0-9]*\).*/\1/'); if [ -f "$c/cxtrust" ]; then s=trusted; else s=untrusted; fi
+        printf '{"id":%s,"result":{"data":[{"cwd":"/","hooks":[{"key":"pk1","source":"plugin","pluginId":"p@kit","command":"x","trustStatus":"%s","currentHash":"h1/h2"}]}]}}\n' "$i" "$s";;
+    *'"method":"config/batchWrite"'*) printf '%s\n' "$l" > "$c/cxtrust"; printf '{"id":3,"result":{}}\n';;
+esac; done
+SH
+chmod +x "$CP/bin/codex"
+cpk() { ( cd "$T" && PATH=$CP/bin:$PATH HOME=$CP/$1/home AGENTKIT_CONFIG=$CP/$1/conf KIT_RS=$2 KIT_RS_LOG=$T/cp.fall "$KIT" sync 2>&1; echo ".$?" ) | sed "s#$CP/$1#W#g"; }
+cpf() { ( cd "$CP/$1" && for f in conf/cxtrust conf/notes/pending/codex-hooks-p; do echo "== $f"; cat "$f" 2>/dev/null | grep -o 'pk1[^}]*}\|外掛 p 的 hook[^（]*'; done; grep '^plugin' conf/state.tsv ) | sed "s#$CP/$1#W#g"; }
+er=0; for step in 1 2 3; do
+    for w in $WB; do case $step in
+        1) rm -rf "$CP/$w"; mkdir -p "$CP/$w/home" "$CP/$w/conf"; printf 'sources:\n  - %s\n' "$CP/src" > "$CP/$w/conf/machine.yaml";;   # not signed here: a question
+        2) printf 'sign\tapprovals\t%s\nsign\tkey\t%s\n' "$CP/appr" "$CP/key/k" >> "$CP/$w/conf/state.tsv";;   # signed now: Codex asked again, trusts it
+        3) rm -rf "$CP/$w/conf/cxtrust"; printf 'plugin\tp\t1\nplugin.codex\tp\t1\n' >> "$CP/$w/conf/state.tsv"; echo x > "$CP/src/plugins/p/new.txt";;   # changed since it was signed: a question
+    esac; done
+    x=$(cpk r "$RS"); y=$(cpk b off)
+    [ "$x" = "$y" ] && [ "$(cpf r)" = "$(cpf b)" ] || { er=$((er + 1)); printf '  kit sync codex plugin step %s:\n' $step; diff <(printf '%s\n' "$x$(cpf r)") <(printf '%s\n' "$y$(cpf b)") | head -30; }
+    case $step in
+        1) grep -q "這個版本沒有簽章" <<< "$x" && [ ! -f "$CP/r/conf/cxtrust" ] || er=$((er + 1));;
+        2) grep -q "外掛 p 的 hook：Codex 已信任（簽過的版本）" <<< "$x" && grep -qF '"pk1":{"trusted_hash":"h1","trusted_content_hash":"h2"}' "$CP/r/conf/cxtrust" && [ ! -f "$CP/r/conf/notes/pending/codex-hooks-p" ] || er=$((er + 1));;
+        3) grep -q "這個版本沒有簽章" <<< "$x" && [ ! -f "$CP/r/conf/cxtrust" ] || er=$((er + 1));;
+    esac
+done
+rm -f "$CP/src/plugins/p/new.txt"
+check "kit sync: Codex installing a plugin by kit-rs: its hooks trusted (Codex's app-server) only for the version kit approve signed, else a question (not signed, changed since); the same words and files as bash, never bash's" '[ $er = 0 ] && ! grep -q "^sync-plugins" "$T/cp.fall"'
+[ -z "${KIT_RS_LOG:-}" ] || cat "$T/cp.fall" >> "$KIT_RS_LOG"
 
 # ---------- kit-rs killed after its N-th file (KIT_TEST=1 KIT_RS_TEST_PANIC_AFTER=N, each kit-rs part counts its own): bash
 # does the part again; never wider than bash alone (the deny rules, kit's hooks, what kit holds back all there), settings.json

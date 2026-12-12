@@ -89,6 +89,8 @@ pub(crate) struct Src {
     sub: bool,
     /// APPROVALS_STALE: the approvals repo could not be pulled (the list read is the last one; kit self-update stops on it)
     pub(crate) stale: std::cell::Cell<bool>,
+    /// 2>/dev/null: nothing it or git says shown (plugin_signed's read_approvals)
+    mute: bool,
 }
 
 impl Src {
@@ -108,6 +110,7 @@ impl Src {
             state: State::from_conf(&k.conf),
             sub: false,
             stale: std::cell::Cell::new(false),
+            mute: false,
         }
     }
     fn say(&self, m: &[u8]) {
@@ -117,7 +120,9 @@ impl Src {
         }
     }
     fn err(&self, b: &[u8]) {
-        let _ = std::io::stderr().lock().write_all(b);
+        if !self.mute {
+            let _ = std::io::stderr().lock().write_all(b);
+        }
     }
     fn warn(&self, m: &[u8]) {
         self.err(&cat(&[b"kit: ", m, b"\n"]));
@@ -173,6 +178,7 @@ impl Src {
         c.stdout(if cap { Stdio::piped() } else { Stdio::inherit() });
         c.stderr(match e {
             Err::Null => Stdio::null(),
+            Err::Show if self.mute => Stdio::null(),
             Err::Show => Stdio::inherit(),
             Err::Keep => Stdio::piped(),
         });
@@ -199,8 +205,9 @@ impl Src {
             c.env("GIT_SSH_COMMAND", "ssh -o BatchMode=yes");
         }
         c.env("GIT_TERMINAL_PROMPT", "0").env("GCM_INTERACTIVE", "never").env("GIT_LFS_SKIP_SMUDGE", "1");
-        c.stdin(Stdio::inherit()).stdout(Stdio::inherit()).stderr(match e {
+        c.stdin(Stdio::inherit()).stdout(if self.mute { Stdio::null() } else { Stdio::inherit() }).stderr(match e {
             Err::Null => Stdio::null(),
+            Err::Show if self.mute => Stdio::null(),
             Err::Show => Stdio::inherit(),
             Err::Keep => Stdio::piped(),
         });
@@ -483,6 +490,18 @@ impl Src {
     }
 }
 
+/// plugin_signed's half with approvals= (machine.yaml's APPROVALS and SIGNERS): read_approvals 2>/dev/null, then the
+/// commit approved for the source NAME; None: no good signed list or none for it (a die there only fails it)
+pub(crate) fn approved_for(approvals: B, signers: B, name: &[u8]) -> Option<B> {
+    let mut s = Src::for_self(approvals, signers);
+    s.mute = true;
+    s.sub = true;
+    s.read_approvals()?.iter().find_map(|l| {
+        let x = fields(l);
+        (x[0] == name).then(|| x[1].to_vec())
+    })
+}
+
 /// write_machine SOURCES ADDED REMOVED (unix/kit's, M_APPROVALS and M_SIGNERS given): false, not written
 pub(crate) fn write_machine(conf: &[u8], machine: &[u8], src: &[B], added: &[B], removed: &[B], approvals: &[u8], signers: &[u8]) -> bool {
     let list = |v: &[B]| -> B { v.iter().filter(|l| nf(l)).cloned().collect::<Vec<B>>().join(&b',').iter().flat_map(|&c| if c == b',' { b", ".to_vec() } else { vec![c] }).collect() };
@@ -530,6 +549,7 @@ pub fn fetch_main() -> i32 {
         state: State::from_conf(&k.conf),
         sub: false,
         stale: std::cell::Cell::new(false),
+        mute: false,
     };
     if !is_file(&s.machine) {
         let _ = s.die("not_init", "還沒設定：先打  kit init <網址或資料夾>".as_bytes()); // (need_init's)
