@@ -1984,15 +1984,15 @@ dirs_set() { # dirs_set DIR add|rm : the list of folders kit has to keep up to d
 # the files kit writes in a folder of its own, and the folders they are in: a link out of the folder (or to nothing) refused (#291
 # action 104: kit would write a file elsewhere; the account's files, often links to dotfiles, are followed as before)
 DIR_WRITES="CLAUDE.md AGENTS.md .mcp.json .mcp.json.kit-backup .claude .claude/settings.local.json .claude/settings.local.json.kit-backup .claude/skills .claude/rules .claude-plugin .agents .agents/skills .codex .codex/config.toml .omp .omp/hooks .omp/hooks/pre .omp/hooks/pre/kit.js .omp/plugins"
-dir_links_ok() { # dir_links_ok DIR [skip] : dies when one of DIR_WRITES there is a link out of DIR, or to nothing (skip: kit sync's,
-    # said, 1: that folder left as it is, the rest of kit sync done; t1h's review S1)
+dir_links_ok() { # dir_links_ok DIR [skip|quiet] : dies when one of DIR_WRITES there is a link out of DIR, or to nothing (skip: kit sync's,
+    # said, 1: that folder left as it is, the rest of kit sync done; t1h's review S1; quiet: 1, nothing said)
     local r f t d
     r=$(real_dir "$1") || return 0
     for f in $DIR_WRITES; do
         [ -L "$1/$f" ] || continue
         t=$(file_real "$1/$f"); d=$(real_dir "$(dirname "$t")") && [ -e "$t" ] && t=$d/$(basename "$t") || t=""
         case $t in "$r"/*) ;; *) [ -n "${2:-}" ] || die "$1/$f 是連到資料夾外面（或連不到）的連結，kit 不寫資料夾外面的檔：換成一般檔案或拿掉連結再試"
-            warn "$1/$f 是連到資料夾外面（或連不到）的連結，kit 不寫資料夾外面的檔：換成一般檔案或拿掉連結再試（kit sync 這次跳過這個資料夾，其他照做）"; return 1;; esac
+            [ "$2" = quiet ] || warn "$1/$f 是連到資料夾外面（或連不到）的連結，kit 不寫資料夾外面的檔：換成一般檔案或拿掉連結再試（kit sync 這次跳過這個資料夾，其他照做）"; return 1;; esac
     done
 }
 dir_odd() { [ -L "$1/$DIR_FILE" ] || { [ -e "$1/$DIR_FILE" ] && [ ! -f "$1/$DIR_FILE" ]; }; }   # dir_odd DIR : its .agentkit is there but not a plain file (a link, a folder): kit neither reads nor writes it
@@ -7905,7 +7905,11 @@ ver_record_sh() { # ver_record : after kit wrote the tools' files, the "ver" lin
     t=$(mktemp -d "${TMPDIR:-/tmp}/kit-verrec.XXXXXX") || return 0
     awk -F'\t' '$1 == "ver" || $1 ~ /^dir:.*:ver$/ { print $1 "\t" $2 "\t" $3 }' "$STATE" > "$t/old"
     [ -s "$t/old" ] || first=1
-    ver_targets > "$t/rows"
+    # (a folder kit sync left as it is, a link out of it: its files not written, its ver lines kept as they were; t1h's review)
+    while IFS= read -r x; do [ -n "$x" ] && [ -d "$x" ] && ! dir_links_ok "$x" quiet && printf 'dir:%s:ver\n' "$x"; done > "$t/skip" <<EOF
+$(dirs_registered)
+EOF
+    ver_targets | awk -F'\t' -v sf="$t/skip" 'BEGIN { while ((getline x < sf) > 0) sk[x] = 1 } !($1 in sk)' > "$t/rows"
     { ver_all | cut -f 2,4; for x in "$STORE_DIR"/rules/*.md "$STORE_DIR"/mcp/*.yaml; do   # rules, MCP: what kit's copy is
         [ -f "$x" ] || continue; h=$(git hash-object "$x" 2>/dev/null) || continue; k=${x#"$STORE_DIR/"}; k=${k%/*}; k=${k%s}
         printf '%s:%s\t%s\n' "$k" "$(basename "${x%.*}")" "${h:0:8}"; done; } > "$t/map"
@@ -7920,7 +7924,8 @@ ver_record_sh() { # ver_record : after kit wrote the tools' files, the "ver" lin
                 if (($3 == "=" && o[1] == w[k]) || ($3 != "=" && o[3] == $3)) { print $1 "\t" $2 "\t" old[$1, $2]; next } }
             print $1 "\t" $2 "\t" w[k] " " (first && mt[$4] != "" ? mt[$4] : now) " " $3 }' "$t/rows" > "$t/new"
     rows=$(mktemp "$STATE.XXXXXX") || die "沒辦法寫 $STATE"
-    { awk -F'\t' '!($1 == "ver" || $1 ~ /^dir:.*:ver$/)' "$STATE"; cat "$t/new"; } > "$rows" && mv -f "$rows" "$STATE"
+    { awk -F'\t' '!($1 == "ver" || $1 ~ /^dir:.*:ver$/)' "$STATE"; cat "$t/new"
+      awk -F'\t' -v sf="$t/skip" 'BEGIN { while ((getline x < sf) > 0) sk[x] = 1 } $1 in sk' "$STATE"; } > "$rows" && mv -f "$rows" "$STATE"
     rm -rf "$t"
 }
 # used_first TOOL LOG : "skill TAB seconds since 1970" of the first time that conversation read each skill (Codex and

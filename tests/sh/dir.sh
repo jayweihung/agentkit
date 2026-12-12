@@ -102,7 +102,15 @@ rm "$L/.mcp.json"; echo '# own' > "$L/own.md"; ln -s own.md "$L/CLAUDE.md"; kit 
 rm -f "$L/AGENTS.md"; ln -s "$T/outside.md" "$L/AGENTS.md"; cp "$L/own.md" "$T/own.keep"; cp "$HOME/.claude/CLAUDE.md" "$T/cm.keep"; rm -f "$HOME/.claude/CLAUDE.md"; o4=$(kit sync 2>&1); c4=$?; o5=$(KIT_RS=off kit sync 2>&1); c5=$?   # (bash's too)
 check "a folder's file a link out of it, or to nothing: add --dir refuses, said; nothing written there; a link inside: written (#291 action 104)" '[ $c1 = 1 ] && echo "$o1" | grep -qF "$L/CLAUDE.md 是連到資料夾外面" && [ $c2 = 1 ] && [ ! -e "$T/nothing.json" ] && [ $c3 = 0 ] && grep -q gerrit-flow "$L/own.md" && [ "$(cat "$T/outside.md")" = mine ] || { echo "$c1 $c2 $c3 $o1"; false; }'
 check "kit sync, a folder's file a link out of it: said, that folder skipped (its files as they were), the rest done (the account's CLAUDE.md written again), exit 0 (t1h's review S1)" '[ $c4 = 0 ] && echo "$o4" | grep -qF "$L/AGENTS.md 是連到資料夾外面" && echo "$o4" | grep -qF "kit sync 這次跳過這個資料夾" && cmp -s "$L/own.md" "$T/own.keep" && cmp -s "$HOME/.claude/CLAUDE.md" "$T/cm.keep" && [ "$(cat "$T/outside.md")" = mine ] && [ $c5 = 0 ] && echo "$o5" | grep -qF "AGENTS.md 是連到資料夾外面（或連不到）的連結，kit 不寫資料夾外面的檔：換成一般檔案或拿掉連結再試（kit sync 這次跳過這個資料夾，其他照做）" && cmp -s "$L/own.md" "$T/own.keep" || { echo "$c4 $o4 / $c5 $o5"; false; }'
-rm "$L/AGENTS.md"; kit rm --dir "$L" rule gerrit-flow >/dev/null 2>&1
+# (t1h's review of c5d8a73) the folder kit sync skipped: its ver lines kept as they were (its files not written), not the new
+# version of a rule the account has too; the account's: the new one (kit-rs's kit sync, then bash's)
+rm "$L/AGENTS.md"; kit add --dir "$L" rule security >/dev/null 2>&1; ln -s "$T/outside.md" "$L/.mcp.json"; ST5="$HOME/.config/agentkit/state.tsv"
+cp "$TEAM/rules/security.md" "$T/sec.keep"; cp "$L/AGENTS.md" "$T/ag.keep"; v0=$(grep "^dir:$L:ver	" "$ST5"); a0=$(grep "^ver	claude:rule:security	" "$ST5")
+echo "Changed security." >> "$TEAM/rules/security.md"; kit sync >/dev/null 2>&1; v1=$(grep "^dir:$L:ver	" "$ST5"); a1=$(grep "^ver	claude:rule:security	" "$ST5")
+echo "Changed again." >> "$TEAM/rules/security.md"; KIT_RS=off kit sync >/dev/null 2>&1; v2=$(grep "^dir:$L:ver	" "$ST5"); a2=$(grep "^ver	claude:rule:security	" "$ST5")
+check "kit sync, a folder skipped (a link out of it): its ver lines as they were, its AGENTS.md too; the account's rule: its new version (kit-rs, bash)" '[ -n "$v0" ] && printf "%s" "$v0" | grep -q "codex:rule:security" && [ "$v1" = "$v0" ] && [ "$v2" = "$v0" ] && cmp -s "$L/AGENTS.md" "$T/ag.keep" && [ -n "$a0" ] && [ "$a1" != "$a0" ] && [ "$a2" != "$a1" ] || { printf "%s\n--\n%s\n--\n%s\n--\n%s %s %s\n" "$v0" "$v1" "$v2" "$a0" "$a1" "$a2"; false; }'
+cp "$T/sec.keep" "$TEAM/rules/security.md"; rm "$L/.mcp.json"; kit rm --dir "$L" rule security >/dev/null 2>&1
+rm -f "$L/AGENTS.md"; kit rm --dir "$L" rule gerrit-flow >/dev/null 2>&1
 kit uninstall >/dev/null 2>&1
 check "uninstall: the folder exactly as before" 'cmp -s "$P/CLAUDE.md" "$T/p.claude" && cmp -s "$P/.mcp.json" "$T/p.mcp" && [ "$(cd "$P" && ls -A | LC_ALL=C sort | tr "\n" " ")" = ".mcp.json CLAUDE.md sub " ]'
 check "uninstall: Codex config byte-identical" 'cmp -s "$H5/.codex/config.toml" "$T/codex5.orig"'

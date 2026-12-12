@@ -325,7 +325,9 @@ fn record() -> R<()> {
         }
     }
     let first = !any_old;
-    let rows = targets(&mut ck, &p, &st)?;
+    // (a folder kit sync left as it is, a link out of it: its files not written, its ver lines kept as they were; t1h's review)
+    let skip: HashSet<B> = dirs_registered(&p.conf).into_iter().filter(|d| bp(d).is_dir() && crate::sync_dirs::links_out(d).is_some()).map(|d| cat(&[b"dir:", &d, b":ver"])).collect();
+    let rows: Vec<[B; 4]> = targets(&mut ck, &p, &st)?.into_iter().filter(|r| !skip.contains(&r[0])).collect();
     // what each item's version is: its source's working tree (the first source that has it), rules and MCP: kit's copy
     let mut w: HashMap<B, B> = HashMap::new();
     for d in ck.src_dirs_pub()? {
@@ -385,6 +387,11 @@ fn record() -> R<()> {
         }
     }
     out.extend_from_slice(&new);
+    for l in records(&st) {
+        if skip.contains(&l[..l.iter().position(|&c| c == b'\t').unwrap_or(l.len())]) {
+            out.extend_from_slice(&cat(&[l, b"\n"]));
+        }
+    }
     if !crate::items::State(stf.clone()).put(&out) {
         crate::sync_files::stop(&cat(&["沒辦法寫 ".as_bytes(), &crate::sh::pb(&stf)])); // (bash: mktemp || die)
     }

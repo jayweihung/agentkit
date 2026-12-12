@@ -2735,8 +2735,8 @@ function Link-Hop([string]$p) { # the path the link P points at (a relative one:
     if ($t -and -not [IO.Path]::IsPathRooted($t)) { $t = Join-Path (Split-Path $p) $t }
     $t
 }
-function Dir-LinksOk([string]$d, [switch]$Skip) { # dies when one of DirWrites in D is a link out of D, or to nothing (-Skip: kit
-    # sync's: said, $false: that folder left as it is, the rest of kit sync done; t1h's review S1)
+function Dir-LinksOk([string]$d, [switch]$Skip, [switch]$Quiet) { # dies when one of DirWrites in D is a link out of D, or to nothing
+    # (-Skip: kit sync's: said, $false: that folder left as it is, the rest of kit sync done; t1h's review S1; -Quiet: $false, nothing said)
     $r = Canon-Dir $d; $sep = [IO.Path]::DirectorySeparatorChar
     $cmp = if ($OnWindows) { [StringComparison]::OrdinalIgnoreCase } else { [StringComparison]::Ordinal }
     foreach ($f in $script:DirWrites) {
@@ -2753,6 +2753,7 @@ function Dir-LinksOk([string]$d, [switch]$Skip) { # dies when one of DirWrites i
         if ($t -and $n -lt 40 -and (Test-Path -LiteralPath $t)) { $ok = ((Canon-Dir (Split-Path $t)) + $sep + (Split-Path $t -Leaf)).StartsWith($r + $sep, $cmp) }
         if (-not $ok) {
             $m = "$p 是連到資料夾外面（或連不到）的連結，kit 不寫資料夾外面的檔：換成一般檔案或拿掉連結再試"
+            if ($Quiet) { return $false }
             if (-not $Skip) { Die $m }
             Warn "$m（kit sync 這次跳過這個資料夾，其他照做）"; return $false
         }
@@ -10212,6 +10213,8 @@ function Ver-Record { # after kit wrote the tools' files: the "ver" lines of sta
         else { $keep.Add($r) }
     }
     $first = $old.Count -eq 0
+    # (a folder kit sync left as it is, a link out of it: its files not written, its ver lines kept as they were; t1h's review)
+    $skip = New-Dict 'int'; foreach ($d in @(Dirs-Registered)) { if ((Test-Path -LiteralPath $d -PathType Container) -and -not (Dir-LinksOk $d -Quiet)) { $skip["dir:${d}:ver"] = 1 } }
     $w = (Ver-All)[1]; $now = [string](Unix-Now); $done = New-Dict 'int'
     foreach ($k in 'rule', 'mcp') {                           # rules, MCP: what kit's copy is, as git hashes it (core.autocrlf: without CR, like the source's id)
         $sd = Join-Path $script:StoreDir $(if ($k -ceq 'rule') { 'rules' } else { $k }); if (-not (Test-Path -LiteralPath $sd -PathType Container)) { continue }
@@ -10220,6 +10223,7 @@ function Ver-Record { # after kit wrote the tools' files: the "ver" lines of sta
         for ($j = 0; $j -lt $fs.Count; $j++) { $w["${k}:$([IO.Path]::GetFileNameWithoutExtension($fs[$j].Name))"] = @('', $hs[$j].Trim().Substring(0, 8)) }
     }
     foreach ($t in (Ver-Targets)) {
+        if ($skip.ContainsKey($t[0])) { continue }
         $key = $t[0] + "`t" + $t[1]; if ($done.ContainsKey($key)) { continue }; $done[$key] = 1
         $k = $t[1].Substring($t[1].IndexOf(':') + 1); $id = if ($w.ContainsKey($k)) { $w[$k][1] } else { '' }; if (-not $id) { continue }
         if ($old.ContainsKey($key)) {
@@ -10229,6 +10233,7 @@ function Ver-Record { # after kit wrote the tools' files: the "ver" lines of sta
         $at = $now; if ($first) { $mt = Ver-Mtime $t[3]; if ($mt) { $at = $mt } }
         $keep.Add("$key`t$id $at " + $t[2])
     }
+    foreach ($r in @(State-Rows)) { if ($skip.ContainsKey($r.Split("`t")[0])) { $keep.Add($r) } }
     $tf = Temp-Next $State
     Write-Text $tf (($keep | ForEach-Object { "$_`n" }) -join '')
     Swap-In $tf $State $false

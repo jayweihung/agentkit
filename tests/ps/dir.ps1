@@ -102,6 +102,7 @@ if ($linked) {
     Check 'add --dir: CLAUDE.md a link inside the folder: written' { $rc -eq 0 -and (ReadT "$FL/own.md").Contains('gerrit-flow') }
     # t1h's review S2: a link to a link in the folder that points out of it: followed to the end, refused; S1: kit sync says it, leaves
     # that folder as it is, does the rest (exit 0)
+    Kit add --dir $FL rule security
     Remove-Item -LiteralPath (Join-Path $FL 'CLAUDE.md') -Force; Copy-Item "$FL/own.md" "$T/own5.keep"
     [void](New-Item -ItemType SymbolicLink -Path (Join-Path $FL 'hop.md') -Target "$T/outside5")
     [void](New-Item -ItemType SymbolicLink -Path (Join-Path $FL 'CLAUDE.md') -Target (Join-Path $FL 'hop.md'))
@@ -109,7 +110,14 @@ if ($linked) {
     Check 'add --dir: CLAUDE.md a link to a link out of the folder: refused (followed to the end), the file it points to as it was' { $rc -ne 0 -and $out.Contains('是連到資料夾外面') -and (ReadT "$T/outside5") -ceq "mine`n" }
     Kit sync
     Check 'sync: that folder said and left as it is, the rest done, exit 0 (t1h''s review S1)' { $rc -eq 0 -and $out.Contains('kit sync 這次跳過這個資料夾') -and (ReadT "$T/outside5") -ceq "mine`n" -and (SameBytes "$T/own5.keep" "$FL/own.md") }
+    # (t1h's review of c5d8a73) that folder's ver lines as they were (its files not written), not the new version of a rule the account has too
+    $vl = { @((ReadT "$KC/state.tsv") -split "`n" | Where-Object { $_.StartsWith('dir:') -and $_.Contains("flink2:ver`t") }) -join "`n" }
+    $v0 = & $vl; Copy-Item "$TEAM/rules/security.md" "$T/sec5.keep"; W "$TEAM/rules/security.md" "Never paste secrets.`nChanged.`n"
+    Kit sync; $v1 = & $vl
+    Check 'sync: the skipped folder''s ver lines as they were, not its rule''s new version' { $v0.Contains('rule:security') -and $v1 -ceq $v0 }
+    Copy-Item "$T/sec5.keep" "$TEAM/rules/security.md" -Force
     Remove-Item -LiteralPath (Join-Path $FL 'CLAUDE.md'), (Join-Path $FL 'hop.md') -Force
+    Kit rm --dir $FL rule security
     Kit rm --dir $FL rule gerrit-flow
 }
 Remove-Item -LiteralPath $FL -Force -Recurse
