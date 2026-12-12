@@ -37,7 +37,7 @@ $words = @('task', 'task say', 'task new x', 'task stopcheck', 'task stopcheck -
     'describe x', 'new skill', 'tools', 'files', 'used', 'outdated', 'statusline', 'subagent-hook', 'note', 'context --pid', 'list',
     'list --json', 'list x', 'list --json x', 'sync', 'sync --hook', 'sync --hook x', 'sync x', 'add note', 'add task', 'rm tab', 'init',
     'run', 'open', 'self-update', 'Task say', 'LIST')
-$bad = New-Object System.Collections.Generic.List[string]; $got = @{}
+$bad = New-Object System.Collections.Generic.List[string]; $got = New-Object 'System.Collections.Generic.Dictionary[string,bool]' ([StringComparer]::Ordinal)   # (not @{}: its keys ignore case, Task say was task say)
 foreach ($s in $words) {
     $w = [string[]]@($s -split ' ')
     $k = [bool](Kit-Hands $w); $c = Cmd-Hands $w; $got[$s] = $k

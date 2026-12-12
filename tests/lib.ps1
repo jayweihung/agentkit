@@ -60,8 +60,7 @@ function Rs-Run([bool]$err, $a) { # kit-rs.exe A (its env as kit.cmd sets it): $
     if (-not ($script:RsExe -and $Kit -ceq $script:RepoKit -and (Rs-Hands $a))) { return $false }
     $keep = @{}; foreach ($k in 'HOME', 'AGENTKIT_CONFIG', 'KIT_RS_TOP', 'KIT_RS_PS1') { $keep[$k] = [Environment]::GetEnvironmentVariable($k) }
     if ($OnWindows) { $env:HOME = $env:USERPROFILE }; if (-not $env:AGENTKIT_CONFIG) { $env:AGENTKIT_CONFIG = Join-Path $env:HOME '.config/agentkit' }; Remove-Item env:KIT_RS_TOP -ErrorAction SilentlyContinue; $env:KIT_RS_PS1 = $Kit
-    $leg = $PSVersionTable.PSVersion -lt [version]'7.3' -or "$(Get-Variable PSNativeCommandArgumentPassing -ValueOnly -ErrorAction SilentlyContinue)" -ceq 'Legacy'
-    if ($leg) { $a = @($a | ForEach-Object { [regex]::Replace($_, '(\\*)"', '$1$1\"') }) }   # (a " inside an argument: as kit.ps1's handing over)
+    # (a " inside an argument: as it is, kit.cmd's way: a test calling Kit on PowerShell 5.1 writes it \" already, for kit.ps1's -File)
     try { $o = if ($err) { & $script:RsExe @a 2>&1 | ForEach-Object { "$_" } } else { & $script:RsExe @a 2>$null | ForEach-Object { "$_" } }; $r = $LASTEXITCODE }
     finally { foreach ($k in $keep.Keys) { [Environment]::SetEnvironmentVariable($k, $keep[$k]) } }
     if ($r -eq 3) { return $false }
@@ -171,8 +170,24 @@ function Task-Setup {
     [void](New-Item -ItemType Directory -Force -Path $Wd); & git -C $Wd init -q 2>$null
     W "$TK/conf/tabs/t7/tab.tsv" "agent`tdev`n"; W "$TK/conf/tabs/t8/tab.tsv" "agent`tqa`n"
     $FH = Join-Path $TK 'fakehc'
-    W "$FH/fake.ps1" "if (`$args -contains '--help') { [Console]::Out.WriteLine('--ttl'); exit 0 }; [IO.File]::AppendAllText((Join-Path `$env:FH 'log'), [regex]::new(' [0-2][0-9]:[0-5][0-9] ').Replace((`$args -join ' '), ' ', 1) + `"``n`"); [Console]::Out.WriteLine('{`"queued`":true}'); exit 0`n"
-    if ($OnWindows) { W "$FH/bin/hc.cmd" "@`"$Exe`" -NoProfile -ExecutionPolicy Bypass -File `"$FH\fake.ps1`" %*`r`n" }
+    # Windows: hc.cmd hands fake.ps1 its line as it got it (HC_RAW), split there as an exe's C runtime splits it (the real hc is
+    # hc.exe). (#291: kit-rs.exe calls a .cmd as Rust does, a " inside an argument written "", cmd.exe's own way that keeps & | quoted;
+    # powershell.exe -File splits that apart, an exe reads "" and kit.ps1's \" both as a ")
+    W "$FH/fake.ps1" (((@'
+$a = $args
+if ($env:HC_RAW) { $a = @(); $s = $env:HC_RAW; $cur = $null; $q = $false; $i = 0
+    while ($i -lt $s.Length) { $c = $s[$i]
+        if ($c -eq '\') { $n = 0; while ($i -lt $s.Length -and $s[$i] -eq '\') { $n++; $i++ }
+            if ($i -lt $s.Length -and $s[$i] -eq '"') { $cur = "$cur" + ('\' * [Math]::Floor($n / 2)); if ($n % 2) { $cur += '"'; $i++ } } else { $cur = "$cur" + ('\' * $n) }; continue }
+        if ($c -eq '"') { if ($q -and $i + 1 -lt $s.Length -and $s[$i + 1] -eq '"') { $cur = "$cur" + '"'; $i += 2; continue }; $q = -not $q; $cur = "$cur"; $i++; continue }
+        if (-not $q -and ($c -eq ' ' -or $c -eq "`t")) { if ($null -ne $cur) { $a += $cur; $cur = $null }; $i++; continue }
+        $cur = "$cur" + $c; $i++ }
+    if ($null -ne $cur) { $a += $cur } }
+if ($a -contains '--help') { [Console]::Out.WriteLine('--ttl'); exit 0 }
+[IO.File]::AppendAllText((Join-Path $env:FH 'log'), [regex]::new(' [0-2][0-9]:[0-5][0-9] ').Replace(($a -join ' '), ' ', 1) + "`n")
+[Console]::Out.WriteLine('{"queued":true}'); exit 0
+'@) -replace "`r", '') + "`n")
+    if ($OnWindows) { W "$FH/bin/hc.cmd" "@set HC_RAW=%*`r`n@`"$Exe`" -NoProfile -ExecutionPolicy Bypass -File `"$FH\fake.ps1`" %*`r`n" }
     else { W "$FH/bin/hc" "#!/bin/sh`nexec '$Exe' -NoProfile -File '$FH/fake.ps1' `"`$@`"`n"; & chmod +x "$FH/bin/hc" }
     $env:FH = $FH; $env:AGENTKIT_CONFIG = Join-Path $TK 'conf'; $noHc = $env:PATH; $withHc = (Join-Path $FH 'bin') + $sep + $env:PATH
     function J { $j = $null; try { $j = $script:out | ConvertFrom-Json } catch { }; $j }
