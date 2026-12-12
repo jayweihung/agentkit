@@ -1,8 +1,9 @@
 //! kit sync's "only through kit" (unix/kit's block_scan, block_plan, sync_blocks): the skills, MCP and plugins the tools load
 //! that are neither kit's nor the company's, turned off in each tool's own settings (files never deleted or moved);
 //! blocked.tsv keeps what kit wrote and what was there before, put back once the item is kit's or the company's.
-//! block-plan prints the plan (a reader); sync-blocks (KIT_PLAN: that plan) writes. What bash would say or do its own way
-//! (a settings file json.awk cannot read, a yaml with an error, a list kit cannot add to) is exit 3 before anything is written.
+//! block-plan prints the plan (a reader); sync-blocks (KIT_PLAN: that plan) writes. What bash says there in json.awk's,
+//! yaml.awk's or a subshell's own way (a settings file json.awk cannot read, a yaml with an error, a list kit cannot add to)
+//! kit-rs says in its own words, with bash's exit code (json_edit's stop: 5) and files.
 use crate::card::B;
 use crate::check::{is_file, Ck};
 use crate::claude::{json_str, Edit};
@@ -789,7 +790,7 @@ impl W<'_> {
             Some(v) => cat(&[op, b"\t", path, b"\t", v, b"\n"]),
             None => cat(&[op, b"\t", path, b"\n"]),
         };
-        Edit { f: bp(g), code: C }.apply_sep(&ops, KS)
+        Edit { f: bp(g), code: crate::claude::STOP }.apply_sep(&ops, KS) // (json_edit: a file it cannot edit stops kit)
     }
     fn prune(&self, g: &[u8], path: &[u8]) -> R<()> {
         if !is_file(g) {
@@ -797,7 +798,7 @@ impl W<'_> {
         }
         let v: B = jget(g, path, b"").into_iter().filter(|c| !b" \n".contains(c)).collect();
         if v == b"[]" || v == b"{}" {
-            Edit { f: bp(g), code: C }.apply(&cat(&[b"del\t", path, b"\n"]))?;
+            Edit { f: bp(g), code: crate::claude::STOP }.apply(&cat(&[b"del\t", path, b"\n"]))?;
         }
         Ok(())
     }
@@ -1024,6 +1025,7 @@ fn old_rows(bf: &[u8]) -> Vec<Vec<B>> {
 }
 /// what bash would do its own way, on PLAN's rows and blocked.tsv's: a settings file json.awk cannot read, a yaml with an
 /// error (said), a list kit cannot add to: Err before anything is written
+#[cfg(unix)]
 fn odd(plan: &[Vec<B>], old: &[Vec<B>], ck: &mut Ck) -> R<()> {
     for r in plan.iter().chain(old.iter()) {
         let g = r.get(6).cloned().unwrap_or_default();
@@ -1070,8 +1072,9 @@ fn sync_run() -> R<()> {
     let plan: Vec<Vec<B>> = crate::sh::lines(&plan_s).map(|l| read_tab(l, 7)).filter(|r| !r[0].is_empty()).collect();
     let bf = cat(&[&p.conf, b"/blocked.tsv"]);
     let old = old_rows(&bf);
-    let mut ck = Ck::from_env();
-    odd(&plan, &old, &mut ck)?;
+    // (a settings JSON json.awk cannot read: json_edit's words and stop, Edit's; a list kit cannot add to: said, that row
+    // kept for next time, as bash's subshell; a yaml error: said, after)
+    let ck = Ck::from_env();
     let _ = std::fs::create_dir_all(bp(&p.conf));
     let mut w = W { st: &st, ck };
     let has = |t: &[u8], k: &[u8], n: &[u8], g: &[u8]| plan.iter().any(|r| r[0] == t && r[1] == k && r[2] == n && r.get(6).map(|x| &x[..]) == Some(g));
@@ -1149,6 +1152,7 @@ fn sync_run() -> R<()> {
             }
         }
     }
+    crate::sync_files::said(&mut w.ck);
     let say = |m: B| {
         if env("QUIET").is_empty() {
             let mut so = std::io::stdout().lock();

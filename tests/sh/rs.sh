@@ -605,14 +605,14 @@ check "kit sync: CLAUDE.md, Codex's and omp's AGENTS.md by kit-rs, the same as b
 # what bash says there in the shell's or yaml.awk's own way (machine.yaml with an error, skill names it splits and globs, a
 # folder kit cannot write in: CLAUDE.md left as it was, settings.json stops kit), kit-rs says in its own words: the exit code
 # and the files the same, never bash's
-rum() { for w in r b; do printf 'sources:\n  - %s\n%b' "$RU/src" "$1" > "$RU/$w/my conf/machine.yaml"; done; }
+rum() { for w in $WB; do printf 'sources:\n  - %s\n%b' "$RU/src" "$1" > "$RU/$w/my conf/machine.yaml"; done; }
 er=0; for step in 1 2 3; do
-    case $step in 1) ruy 'r1' 'py'; rum 'added: [x\n';; 2) rum ''; ruy 'r2' '"p y", "p*"';; 3) ruy 'r1' ''; for w in r b; do chmod 555 "$RU/$w/home/.claude"; done;; esac
-    x=$(ru r "$RS"); y=$(ru b off)
-    [ "$(tail -n 1 <<< "$x")" = "$(tail -n 1 <<< "$y")" ] && [ "$(ruf r)" = "$(ruf b)" ] || { er=$((er + 1)); printf '  kit sync rules (own words) step %s:\n' $step; diff <(printf '%s\n' "$x$(ruf r)") <(printf '%s\n' "$y$(ruf b)") | head -40; }
+    case $step in 1) ruy 'r1' 'py'; rum 'added: [x\n';; 2) rum ''; ruy 'r2' '"p y", "p*"';; 3) ruy 'r1' ''; for w in $WB; do chmod 555 "$RU/$w/home/.claude"; done;; esac
+    x=$(ru r "$RS"); y=$(gold ru b off); yf=$(gold ruf b)
+    [ "$(tail -n 1 <<< "$x")" = "$(tail -n 1 <<< "$y")" ] && [ "$(ruf r)" = "$yf" ] || { er=$((er + 1)); printf '  kit sync rules (own words) step %s:\n' $step; diff <(printf '%s\n' "$x$(ruf r)") <(printf '%s\n' "$y$yf") | head -40; }
     case $step in 1) grep -q "machine.yaml:3:" <<< "$x" || er=$((er + 1));; 3) [ -w "$RU/r/home/.claude" ] || { [ "$(tail -n 1 <<< "$x")" = .1 ] && grep -q "沒辦法寫 W/home/.claude/CLAUDE.md" <<< "$x" || er=$((er + 1)); };; esac
 done
-for w in r b; do chmod 755 "$RU/$w/home/.claude"; done
+for w in $WB; do chmod 755 "$RU/$w/home/.claude"; done
 check "kit sync's rules and settings.json where bash says the shell's or yaml.awk's words (machine.yaml with an error, names split and globbed, a folder it cannot write in): kit-rs's own words, bash's exit code and files, never bash's" '[ $er = 0 ] && ! grep -q "^sync-" "$T/ru.fall"'
 [ -z "${KIT_RS_LOG:-}" ] || cat "$T/ru.fall" >> "$KIT_RS_LOG"
 
@@ -774,17 +774,24 @@ printf '#!/bin/sh\nexit 0\n' > "$FB/bin/omp"; chmod +x "$FB/bin/omp"
 fbf() { ( cd "$FB/$1" && for f in home/.codex/config.toml home/.claude/settings.json conf/blocked.tsv; do echo "== $f"; cat "$f" 2>/dev/null; done; grep -v '^ver	\|^seen	\|:ver	' conf/state.tsv ) | sed "s#$FB/$1#W#g"; }
 fb() { ( cd "$T" && PATH=$FB/bin:$PATH HOME=$FB/$1/home AGENTKIT_CONFIG=$FB/$1/conf KIT_RS=$2 KIT_RS_LOG=$T/fb.fall "$KIT" sync 2>&1; echo ".$?" ) | sed "s#$FB/$1#W#g"; }
 for w in $WB; do mkdir -p "$FB/$w/home/.codex" "$FB/$w/home/.omp/agent" "$FB/$w/conf"; printf 'sources:\n  - %s\n' "$FB/src" > "$FB/$w/conf/machine.yaml"; done
-er=0; for c in sync-plugins sync-blocks; do
+er=0; for c in sync-plugins sync-blocks sync-blocks-omp; do
     case $c in
         sync-plugins) for w in $WB; do rm -f "$FB/$w/home/.omp/agent/config.yml"; done; printf 'name: fb\nrequired:\n  plugins: [p]\n' > "$FB/src/kit.yaml"   # (Codex to install it)
             mkdir -p "$FB/src/plugins/p/.claude-plugin"; echo '{"name": "p"}' > "$FB/src/plugins/p/.claude-plugin/plugin.json"; printf '#!/bin/sh\nexit 0\n' > "$FB/bin/codex"; chmod +x "$FB/bin/codex";;
         sync-blocks) rm -f "$FB/bin/codex"; for w in $WB; do rm -f "$FB/$w/conf/office.conf"; mkdir -p "$FB/$w/home/.claude/skills/foreign"; printf -- '---\nname: foreign\n---\n' > "$FB/$w/home/.claude/skills/foreign/SKILL.md"; printf '{"x": [1,\n' > "$FB/$w/home/.claude/settings.json"; done;;
+        # (an omp skill to turn off in a config.yml whose disabledExtensions kit cannot add to: said, that row kept for next time)
+        sync-blocks-omp) for w in $WB; do rm -rf "$FB/$w/home/.claude/skills/foreign" "$FB/$w/home/.claude/settings.json" "$FB/$w/conf/blocked.tsv"; mkdir -p "$FB/$w/home/.omp/agent/skills/fo"; printf -- '---\nname: fo\n---\n' > "$FB/$w/home/.omp/agent/skills/fo/SKILL.md"; printf 'disabledExtensions: oops\nx: [1\n' > "$FB/$w/home/.omp/agent/config.yml"; done;;
     esac
     : > "$T/fb.fall"; x=$(fb r "$RS"); y=$(gold fb b off); yf=$(gold fbf b)
-    [ "$x" = "$y" ] && [ "$(fbf r)" = "$yf" ] && grep -q "^$c	" "$T/fb.fall" || { er=$((er + 1)); printf '  kit sync %s:\n' $c; cat "$T/fb.fall"; diff <(printf '%s\n' "$x$(fbf r)") <(printf '%s\n' "$y$yf") | head -30; }
+    if [ $c = sync-plugins ]; then
+        [ "$x" = "$y" ] && [ "$(fbf r)" = "$yf" ] && grep -q "^$c	" "$T/fb.fall" || { er=$((er + 1)); printf '  kit sync %s:\n' $c; cat "$T/fb.fall"; diff <(printf '%s\n' "$x$(fbf r)") <(printf '%s\n' "$y$yf") | head -30; }
+    else   # (sync-blocks: json.awk's, yaml.awk's and a subshell's words bash's own, kit-rs's its own: the exit code and files)
+        [ "$(tail -n 1 <<< "$x")" = "$(tail -n 1 <<< "$y")" ] && [ "$(fbf r)" = "$yf" ] && ! grep -q "^sync-blocks" "$T/fb.fall" || { er=$((er + 1)); printf '  kit sync %s:\n' $c; cat "$T/fb.fall"; diff <(printf '%s\n' "$x$(fbf r)") <(printf '%s\n' "$y$yf") | head -30; }
+        case $c in sync-blocks) grep -q "沒辦法更新 W/home/.claude/settings.json" <<< "$x" && [ "$(tail -n 1 <<< "$x")" = .1 ] || er=$((er + 1));; *) grep -q "disabledExtensions，請自己把 skill:fo 加進去" <<< "$x" || er=$((er + 1));; esac
+    fi
     [ -z "${KIT_RS_LOG:-}" ] || cat "$T/fb.fall" >> "$KIT_RS_LOG"
 done
-check "kit sync: each kit-rs part gives what bash does its own way back to bash (sync-plugins, -blocks), the same words and files" '[ $er = 0 ]'
+check "kit sync: sync-plugins gives what bash does its own way back to bash (the same words and files); sync-blocks never does (a settings.json json.awk cannot read: kit stops, 1; a config.yml list kit cannot add to: said, kept for next time): bash's exit code and files" '[ $er = 0 ]'
 
 # ---------- kit-rs killed after its N-th file (KIT_TEST=1 KIT_RS_TEST_PANIC_AFTER=N, each kit-rs part counts its own): bash
 # does the part again; never wider than bash alone (the deny rules, kit's hooks, what kit holds back all there), settings.json
