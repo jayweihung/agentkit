@@ -1123,7 +1123,9 @@ impl Col {
                 return self.die("error", &cat(&[&basename(&dir), " 的 third_party.lock 裡 ".as_bytes(), &arg, " 的網址 ".as_bytes(), &url, " 不對（不能以 - 開頭），什麼都沒收；請修好那一行".as_bytes()]));
             }
             let w = cat(&[b",", &skip, b","]);
-            if !skip.is_empty() && (has(&w, b",,") || has(&w, b",/") || has(&w, b"..")) {
+            // (Windows, as kit.ps1's: ,\ and : too: \x is the drive's top, C:x the drive's own folder: out of the plugin)
+            let win = cfg!(windows) && (has(&w, b",\\") || skip.contains(&b':'));
+            if !skip.is_empty() && (has(&w, b",,") || has(&w, b",/") || has(&w, b"..") || win) {
                 return self.die("error", &cat(&[&basename(&dir), " 的 third_party.lock 裡 ".as_bytes(), &arg, " 的 skip（".as_bytes(), &skip, "）不對（要是外掛裡的相對路徑：不能空、不能以 / 開頭、不能有 ..），什麼都沒收；請修好那一行".as_bytes()]));
             }
         }
@@ -1133,7 +1135,7 @@ impl Col {
         if rf.contains(&b'\\') {
             return self.no(&["分支或 tag 的名字不能有反斜線：".as_bytes(), &rf]);
         }
-        if !skip.is_empty() && skip.split(|&c| c == b',').any(|x| glob_ch(x) || x.ends_with(b"/") || has(x, b"//") || x.iter().any(|c| b"\\]^$".contains(c)) || x == b"." || x.starts_with(b"./") || has(x, b"/./") || x.ends_with(b"/.")) {
+        if !skip.is_empty() && skip.split(|&c| c == b',').any(|x| glob_ch(x) || x.ends_with(b"/") || has(x, b"//") || x.iter().any(|c| b"\\]^$".contains(c) || (cfg!(windows) && *c == b':')) || x == b"." || x.starts_with(b"./") || has(x, b"/./") || x.ends_with(b"/.")) {
             return self.no(&["不收的檔案或資料夾（".as_bytes(), &skip, "）要是外掛裡的相對路徑，不能有 * ? [ ] \\ ^ $、// 或 ./".as_bytes()]);
         }
         if path == b"." {

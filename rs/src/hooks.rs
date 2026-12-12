@@ -16,6 +16,11 @@ pub(crate) fn env(k: &str) -> B {
 fn stdin_all() -> B {
     let mut b = B::new();
     let _ = std::io::stdin().read_to_end(&mut b);
+    // (Windows: a UTF-8 BOM in front taken off, as kit.ps1's Read-Stdin: PowerShell pipes one in, and the JSON parser
+    // (json_at) then found no tool_input.command, so codex-guard let everything through)
+    if cfg!(windows) && b.starts_with(b"\xef\xbb\xbf") {
+        b.drain(..3);
+    }
     b
 }
 /// $(...): the new lines at the end taken off

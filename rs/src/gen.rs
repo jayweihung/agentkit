@@ -854,7 +854,7 @@ fn dir_hash(d: &[u8]) -> Option<B> {
 /// kit.ps1's Item-Hash (Windows): a skill's folder's Dir-Hash (each file's path and SHA-256, sorted; not a link, a Python cache,
 /// .DS_Store or a folder with kit's .kit-copy in it), else File-Hash: the first 16 hex digits of a SHA-256
 #[cfg(windows)]
-fn ps_item_hash(kind: &[u8], dst: &[u8]) -> Option<B> {
+pub(crate) fn ps_item_hash(kind: &[u8], dst: &[u8]) -> Option<B> {
     if kind != b"skill" {
         return std::fs::read(bp(dst)).ok().map(|d| crate::sha::hash16(&d).into_bytes());
     }

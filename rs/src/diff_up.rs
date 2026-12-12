@@ -97,11 +97,12 @@ fn enter(d: &[u8]) -> R<B> {
 }
 /// item_hash KIND FILE: a skill's folder's dir_hash, else the file's cksum
 fn item_hash(kind: &[u8], f: &[u8]) -> B {
-    if kind == b"skill" {
-        crate::sync_skills::dir_hash(&bp(&dirname(f)))
-    } else {
-        crate::list::cksum(&std::fs::read(bp(f)).unwrap_or_default()).0.to_string().into_bytes()
-    }
+    // (Windows: kit.ps1's Item-Hash, as kit new --from records it there (gen.rs), and kit.ps1's own kit new did)
+    #[cfg(windows)]
+    let h = crate::gen::ps_item_hash(kind, f).unwrap_or_default();
+    #[cfg(unix)]
+    let h = if kind == b"skill" { crate::sync_skills::dir_hash(&bp(&dirname(f))) } else { crate::list::cksum(&std::fs::read(bp(f)).unwrap_or_default()).0.to_string().into_bytes() };
+    h
 }
 /// diff ARGS, its output and words its own; its exit code (out: its stdout, else none). Windows (no diff there): git diff
 /// --no-index, as kit.ps1's (-u, -ru: its patch; -rq: --quiet; -x: none, the copy has no cache files)
