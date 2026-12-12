@@ -1,8 +1,8 @@
 //! kit sync's end (cmd_sync's part after apply_claude): kit's commit-msg hook in each channel repo here (commit_hooks_put),
 //! the relaunch question taken back when office.conf does not ask, what the sources have that is new told, all of it seen
-//! (seen_all, one state.tsv write), and once when a source wants a newer kit (version_nag). Worked out first: a channel
-//! list from another machine not kept in the last day (bash asks it there), a name bash splits or globs, a machine.yaml
-//! with an error is exit 3 (bash's).
+//! (seen_all, one state.tsv write), and once when a source wants a newer kit (version_nag). The words bash splits and globs
+//! (for r in $(…)) taken as it takes them, the yaml errors said each time bash reads the file, the channels' repos on
+//! another machine asked there (unix/kit channel list --json) as bash asks.
 use crate::card::B;
 use crate::check::Ck;
 use crate::items::State;
@@ -10,7 +10,6 @@ use crate::sync_files::{bp, cat, chomp, env, records, Paths, R};
 use std::io::Write;
 use std::process::{Command, Stdio};
 
-const C: &str = "sync-tail";
 const COMMIT_HOOK: &[u8] = br#"#!/bin/sh
 # kit: commit-msg (kit sync put it): the commit names a task card (kit task check-commit). The hook that was here before
 # kit came, commit-msg.pre-kit, runs first.
@@ -45,7 +44,7 @@ fn repo_names(k: &crate::Kit, sh: &crate::sh::Sh) -> R<Vec<B>> {
         let f = k.conf.join("cache/chan-repos");
         let fresh = std::fs::metadata(&f).and_then(|m| m.modified()).ok().and_then(|t| t.elapsed().ok()).is_some_and(|e| e.as_secs() < 1440 * 60);
         if !fresh {
-            return Err(C);
+            chan_repos_ask(&f);
         }
         std::fs::read(&f).unwrap_or_default()
     };
@@ -55,14 +54,39 @@ fn repo_names(k: &crate::Kit, sh: &crate::sh::Sh) -> R<Vec<B>> {
             seen.push(l.to_vec());
         }
     }
-    let mut o = Vec::new();
-    for l in seen {
-        if l.iter().any(|c| b"*?[".contains(c)) {
-            return Err(C);
-        }
-        o.extend(l.split(|c| b" \t".contains(c)).filter(|w| !w.is_empty()).map(|w| w.to_vec()));
+    Ok(crate::check::bash_words(&seen.join(&b'\n')))
+}
+
+/// "$0" channel list --json | grep -o '"repos": \[[^]]*\]' | sed … | grep -o '"[^"]*"' | tr -d '"' > F.$$ && mv -f F.$$ F
+fn chan_repos_ask(f: &std::path::Path) {
+    if let Some(d) = f.parent() {
+        let _ = std::fs::create_dir_all(d);
     }
-    Ok(o)
+    let sh = env("KIT_RS_SH");
+    let out = if sh.is_empty() { B::new() } else {
+        Command::new(bp(&sh)).args(["channel", "list", "--json"]).stderr(Stdio::null()).output().map(|o| o.stdout).unwrap_or_default()
+    };
+    let mut o = B::new();
+    for l in crate::sh::lines(&out) {
+        let mut i = 0;
+        while let Some(p) = l[i..].windows(10).position(|w| w == b"\"repos\": [") {
+            let a = i + p + 10;
+            let Some(e) = l[a..].iter().position(|&c| c == b']') else { break };
+            let m = &l[a..a + e];
+            let mut j = 0;
+            while let Some(q) = m[j..].iter().position(|&c| c == b'"') {
+                let s0 = j + q + 1;
+                let Some(r) = m[s0..].iter().position(|&c| c == b'"') else { break };
+                o.extend_from_slice(&cat(&[&m[s0..s0 + r], b"\n"]));
+                j = s0 + r + 1;
+            }
+            i = a + e + 1;
+        }
+    }
+    let t = std::path::PathBuf::from(format!("{}.{}", f.display(), std::process::id()));
+    if std::fs::write(&t, &o).is_ok() {
+        let _ = std::fs::rename(&t, f);
+    }
 }
 
 fn hooks_put(p: &Paths, names: &[B]) {
@@ -122,8 +146,10 @@ pub(crate) fn seen_all(st: &State, avail: &[B]) {
         }
         o.extend_from_slice(&cat(&[l, b"\n"]));
     }
-    for i in avail {
-        o.extend_from_slice(&cat(&[b"seen\t", i, b"\t1\n"]));
+    for (j, i) in avail.iter().enumerate() {
+        if !avail[j + 1..].contains(i) {
+            o.extend_from_slice(&cat(&[b"seen\t", i, b"\t1\n"])); // (one said twice: where its last state_set put it)
+        }
     }
     if let Some(dd) = st.0.parent() {
         let _ = std::fs::create_dir_all(dd);
@@ -151,27 +177,33 @@ fn run() -> R<()> {
     let st = State::from_conf(&k.conf);
     // worked out before anything is said or written
     let names = repo_names(&k, &sh)?;
-    let avail = ck.available()?;
-    if avail.iter().any(|i| i.iter().any(|c| b" \t\n*?[".contains(c))) {
-        return Err(C);
-    }
+    // for i in $(available): its words; machine.yaml's errors said at each of bash's reads (available twice, then version_nag's)
+    let avail = crate::check::bash_words(&ck.available()?.join(&b'\n'));
+    let e1 = std::mem::take(&mut ck.err);
     let nag = env("QUIET").is_empty() && env("NO_NAG").is_empty();
     let ver = crate::items::kit_version(&ck.lib);
     let need = if nag { ck.wanted_version(&ver)? } else { B::new() };
-    if !ck.err.is_empty() {
-        return Err(C);
-    }
+    let e2 = std::mem::take(&mut ck.err);
+    let warn = |e: &[u8]| {
+        if !e.is_empty() {
+            let mut o = std::io::stderr().lock();
+            let _ = o.write_all(e).and_then(|_| o.flush());
+        }
+    };
     hooks_put(&p, &names);
     if sh.office_get("relaunch") != b"ask" {
         let _ = std::fs::remove_file(k.conf.join("notes/pending/relaunch"));
     }
+    warn(&e1);
     let new: Vec<&B> = avail.iter().filter(|i| st.get(b"seen", i).is_empty()).collect();
     if !new.is_empty() {
         let l: B = new.iter().flat_map(|i| cat(&[b" ", i])).collect();
         say(&cat(&["kit：新：".as_bytes(), &l, "  （要用就 kit add <種類> <名字>）".as_bytes()]));
     }
     seen_all(&st, &avail);
+    warn(&e1);
     if nag {
+        warn(&e2);
         if need.is_empty() {
             if !st.get(b"nag", b"kit_version").is_empty() {
                 st.del(b"nag", b"kit_version");

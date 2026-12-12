@@ -241,6 +241,74 @@ pub(crate) fn coll_sort(v: &mut [B]) {
         v[i] = x;
     }
 }
+extern "C" {
+    fn fnmatch(p: *const std::ffi::c_char, s: *const std::ffi::c_char, flags: i32) -> i32;
+}
+#[cfg(target_os = "macos")]
+const LC_CTYPE: i32 = 2;
+#[cfg(not(target_os = "macos"))]
+const LC_CTYPE: i32 = 0;
+fn has_glob(w: &[u8]) -> bool {
+    w.iter().any(|c| b"*?[".contains(c))
+}
+/// one word's pathname expansion as bash does it (no nullglob, no dotglob, . and .. never): the matches in strcoll order;
+/// none: empty (the word stays as it is)
+fn glob_word(w: &[u8]) -> Vec<B> {
+    static L: std::sync::Once = std::sync::Once::new();
+    L.call_once(|| unsafe {
+        setlocale(LC_CTYPE, c"".as_ptr());
+    });
+    let abs = w.first() == Some(&b'/');
+    let parts: Vec<&[u8]> = w.split(|&c| c == b'/').filter(|p| !p.is_empty()).collect();
+    let mut have: Vec<B> = vec![if abs { b"/".to_vec() } else { B::new() }];
+    for (i, p) in parts.iter().enumerate() {
+        let last = i + 1 == parts.len();
+        let mut next = Vec::new();
+        for pre in &have {
+            if !has_glob(p) {
+                let x = cat(&[pre, p]);
+                if !last || std::fs::symlink_metadata(bp(&x)).is_ok() {
+                    next.push(if last { x } else { cat(&[&x, b"/"]) });
+                }
+                continue;
+            }
+            let Ok(cp) = std::ffi::CString::new(p.to_vec()) else { return Vec::new() };
+            let dir = if pre.is_empty() { b".".to_vec() } else { pre.clone() };
+            let Ok(r) = std::fs::read_dir(bp(&dir)) else { continue };
+            for e in r.filter_map(|e| e.ok()) {
+                let n = e.file_name().into_encoded_bytes();
+                if n.first() == Some(&b'.') && p.first() != Some(&b'.') {
+                    continue;
+                }
+                let Ok(cn) = std::ffi::CString::new(n.clone()) else { continue };
+                if unsafe { fnmatch(cp.as_ptr(), cn.as_ptr(), 0) } != 0 {
+                    continue;
+                }
+                if !last && !e.path().is_dir() {
+                    continue;
+                }
+                next.push(if last { cat(&[pre, &n]) } else { cat(&[pre, &n, b"/"]) });
+            }
+        }
+        have = next;
+    }
+    coll_sort(&mut have);
+    have
+}
+/// bash's for x in $V (V unquoted): the words split on blanks and new lines (IFS), each with * ? [ in it expanded against
+/// the files here (its matches; none: the word as it is)
+pub(crate) fn bash_words(s: &[u8]) -> Vec<B> {
+    let mut o = Vec::new();
+    for w in s.split(|c| b" \t\n".contains(c)).filter(|w| !w.is_empty()) {
+        let m = if has_glob(w) { glob_word(w) } else { Vec::new() };
+        if m.is_empty() {
+            o.push(w.to_vec());
+        } else {
+            o.extend(m);
+        }
+    }
+    o
+}
 /// "$d"/SUB/*SUFFIX (then REST after the *): the matches, in bash's order (not .names); bash keeps those [ -f ] (or a folder: dir)
 pub(crate) fn glob(d: &[u8], sub: &str, suffix: &str, rest: &str) -> Vec<B> {
     let dir = cat(&[d, b"/", sub.as_bytes()]);
