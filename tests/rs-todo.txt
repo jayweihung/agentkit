@@ -58,4 +58,4 @@ kit sync's sync_blocks (sync_blocks.rs), not given back to bash any more: a tool
 (Windows) [win-crlf] every command kit-rs.exe does: a line ends with LF, kit.ps1's [Console]::WriteLine with CR LF (seen with stdout or stderr redirected to a file; the same UTF-8 bytes otherwise, tests/ps/win-same.ps1's BothBytes): kit-rs.exe's
 (Windows) [win-push-bg] push --bg (kit.ps1's own: the Stop hook's push --auto --bg, its words in auto.log): kit.ps1's
 (Windows) [win-check-mcp] check, push and new's check (check_dirs): a folder checked with mcp/*.yaml in it (mcp_info runs unix/mcp.awk with awk, neither there): kit-rs.exe says 3 before a word, kit.ps1 does it
-(Windows) [win-sync] kit sync, and sync --hook with a sync due: kit.ps1's (its background sync, --bg)
+(Windows) [win-sync] sync --hook with a sync due: kit.ps1's (its background sync, --bg); kit sync itself is kit.ps1's too (sync_run.rs is built for unix only)
