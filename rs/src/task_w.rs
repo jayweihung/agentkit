@@ -1094,7 +1094,7 @@ impl<'a> Run<'a> {
             }
         }
         self.event(&[b"ask", o, b"replaced", b"--note", &bb!("換成 ", nw)], &[("KIT_EVENT_PROG", b"1"), ("JSON_OUT", b"")]);
-        let who: B = if !self.hagent.is_empty() { self.hagent.clone() } else if !self.htab.is_empty() { self.htab.clone() } else { "有人".into() };
+        let who: B = self.who_me();
         if !ot.is_empty() && !cell_same(&ot, &self.htab) && self.sh.hc_path().is_some() && self.sh.tell_tier("digest", &ot, &bb!("[題目換了] 你掛的 ", o, "（", ow, "）被 ", who, " 換成 ", nw, "，舊的收掉了；等它的行動改等 ", nw), Some(&bb!("pend:replaced:", o)), None) {
             return Ok((k, ot));
         }
@@ -2833,6 +2833,14 @@ impl<'a> Run<'a> {
         None
     }
 
+    /// Who did it, in a notice to another cell: the cell (home/t1d), not the agent's name (qt-app is a channel and a
+    /// sidebar name too: #152 action 73, read as another cell). KIT_RS_AS_BASH: bash's (the agent first)
+    fn who_me(&self) -> B {
+        let bash = std::env::var_os("KIT_RS_AS_BASH").is_some_and(|v| !v.is_empty());
+        let (a, b) = if bash { (&self.hagent, &self.htab) } else { (&self.htab, &self.hagent) };
+        if !a.is_empty() { a.clone() } else if !b.is_empty() { b.clone() } else { "有人".into() }
+    }
+
     // ---------- kit task act ----------
     fn act_cmd(&mut self) -> R<()> {
         let p1 = self.p1.clone();
@@ -3218,7 +3226,7 @@ impl<'a> Run<'a> {
             }
         }
         let (cw, cl): (B, Option<i64>) = if !w.is_empty() && w != self.htab { (w.clone(), Some(crate::awk::num(tt.get(&w).map(|v| v.as_slice()).unwrap_or(b"")) as i64)) } else { (B::new(), None) };
-        let who = if !self.hagent.is_empty() { self.hagent.clone() } else if !self.htab.is_empty() { self.htab.clone() } else { "有人".into() };
+        let who = self.who_me();
         if drop {
             let mut seen: Vec<B> = Vec::new();
             for (ag, t) in self.drop_told(k) {
@@ -4197,7 +4205,7 @@ impl<'a> Run<'a> {
         }
         let x = self.act_text(k);
         let ch = self.chan();
-        let who = if !self.hagent.is_empty() { self.hagent.clone() } else if !self.htab.is_empty() { self.htab.clone() } else { "有人".into() };
+        let who = self.who_me();
         let tag = self.tag(&ch);
         self.wake1(b"", &t, &bb!("告訴 ", wk, "：行動 #", n(k), " 在等它回"), &bb!(tag, " ", who, " 在等你回（行動 #", n(k), "）：", x, "（回答時：kit task say ", self.tn, " --kind reply --answers ", n(k), " \"…\"；只回進度不加 --answers）"), &bb!("task:", self.tn, ":ask:", n(k)))
     }
