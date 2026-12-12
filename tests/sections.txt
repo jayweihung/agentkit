@@ -111,3 +111,4 @@ rs rs-write rs-office rs-push rs-src rs-sec rs-uni rs-tool rs-col rs-upd rs-gen 
 rs-hooks : tests/sh/rs-hooks-gold.txt
 rs : tests/gold/rs/*
 rs-push : tests/gold/rs-push/*
+rs-src : tests/gold/rs-src/*

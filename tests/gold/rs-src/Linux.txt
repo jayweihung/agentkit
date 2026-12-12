@@ -1,0 +1,785 @@
+@@gold case.1 745
+== rc 0
+== stdout
+kit：加了來源 @T@/sc/localC（某個來源的 kit.yaml 引用它）
+kit：加了來源 file://@T@/sc/up/D.git（某個來源的 kit.yaml 引用它）
+kit：加了來源 file://@T@/sc/up/E.git（某個來源的 kit.yaml 引用它）
+  skill sa → @T@/sc/home/.claude/skills
+kit：新： rule:r-A skill:sa rule:r-c rule:r-D rule:r-E  （要用就 kit add <種類> <名字>）
+== stderr
+== machine.yaml
+# written by kit - use kit add / kit rm instead of editing
+sources:            # earlier sources win when names repeat
+  - file://@T@/sc/up/A.git
+  - @T@/sc/localC
+  - file://@T@/sc/up/D.git
+  - file://@T@/sc/up/E.git
+added: []
+removed: []    # kit rm; sync will not add these back
+== state
+== A
+@C1@
+== D
+@C2@
+== E
+@C3@
+
+@@gold case.2 776
+== rc 0
+== stdout
+{"kit": "@VER@", "agents": []}
+== stderr
+kit：加了來源 @T@/sc/localC（某個來源的 kit.yaml 引用它）
+kit：加了來源 file://@T@/sc/up/D.git（某個來源的 kit.yaml 引用它）
+kit：加了來源 file://@T@/sc/up/E.git（某個來源的 kit.yaml 引用它）
+  skill sa → @T@/sc/home/.claude/skills
+kit：新： rule:r-A skill:sa rule:r-c rule:r-D rule:r-E  （要用就 kit add <種類> <名字>）
+== machine.yaml
+# written by kit - use kit add / kit rm instead of editing
+sources:            # earlier sources win when names repeat
+  - file://@T@/sc/up/A.git
+  - @T@/sc/localC
+  - file://@T@/sc/up/D.git
+  - file://@T@/sc/up/E.git
+added: []
+removed: []    # kit rm; sync will not add these back
+== state
+== A
+@C1@
+== D
+@C2@
+== E
+@C3@
+
+@@gold case.3 729
+== rc 0
+== stdout
+kit：加了來源 @T@/sc/localC（某個來源的 kit.yaml 引用它）
+kit：加了來源 file://@T@/sc/up/D.git（某個來源的 kit.yaml 引用它）
+kit：加了來源 file://@T@/sc/up/E.git（某個來源的 kit.yaml 引用它）
+kit sync 會這樣改 skill（只看 skill；rule、MCP 等照常更新）：
+  home/.claude/skills/sa：新增
+清單的雜湊：@PLAN1@。要照這份做：kit sync --expect @PLAN1@（到時候清單變了就什麼都不改）
+== stderr
+== machine.yaml
+# written by kit - use kit add / kit rm instead of editing
+sources:            # earlier sources win when names repeat
+  - file://@T@/sc/up/A.git
+added: []
+removed: []    # kit rm; sync will not add these back
+== state
+
+@@gold case.4 365
+== rc 0
+== stdout
+== stderr
+== machine.yaml
+# written by kit - use kit add / kit rm instead of editing
+sources:            # earlier sources win when names repeat
+  - file://@T@/sc/up/A.git
+  - @T@/sc/localC
+  - file://@T@/sc/up/D.git
+  - file://@T@/sc/up/E.git
+added: []
+removed: []    # kit rm; sync will not add these back
+== state
+== A
+@C1@
+== D
+@C2@
+== E
+@C3@
+
+@@gold case.5 365
+== rc 0
+== stdout
+== stderr
+== machine.yaml
+# written by kit - use kit add / kit rm instead of editing
+sources:            # earlier sources win when names repeat
+  - file://@T@/sc/up/A.git
+  - @T@/sc/localC
+  - file://@T@/sc/up/D.git
+  - file://@T@/sc/up/E.git
+added: []
+removed: []    # kit rm; sync will not add these back
+== state
+== A
+@C1@
+== D
+@C3@
+== E
+@C4@
+
+@@gold case.6 603
+== rc 0
+== stdout
+== stderr
+kit: 沒辦法更新 A（@T@/sc/home/agentkit/A 有 1 個來源沒有的 commit，跟來源分岔了）
+    hint: 
+    hint: Disable this message with "git config advice.diverging false"
+    fatal: Not possible to fast-forward, aborting.
+== machine.yaml
+# written by kit - use kit add / kit rm instead of editing
+sources:            # earlier sources win when names repeat
+  - file://@T@/sc/up/A.git
+  - @T@/sc/localC
+  - file://@T@/sc/up/D.git
+  - file://@T@/sc/up/E.git
+added: []
+removed: []    # kit rm; sync will not add these back
+== state
+== A
+@C5@
+== D
+@C3@
+== E
+@C4@
+
+@@gold case.7 590
+== rc 0
+== stdout
+== stderr
+kit: 沒辦法更新 A（@T@/sc/home/agentkit/A 裡有自己改過、還沒送出的檔案；先送出或拿掉）
+    	rules/r-A.md
+    Please commit your changes or stash them before you merge.
+    Aborting
+== machine.yaml
+# written by kit - use kit add / kit rm instead of editing
+sources:            # earlier sources win when names repeat
+  - file://@T@/sc/up/A.git
+  - @T@/sc/localC
+  - file://@T@/sc/up/D.git
+  - file://@T@/sc/up/E.git
+added: []
+removed: []    # kit rm; sync will not add these back
+== state
+== A
+@C2@
+ M rules/r-A.md
+== D
+@C3@
+== E
+@C4@
+
+@@gold case.8 461
+== rc 1
+== stdout
+== stderr
+kit: 沒辦法 clone file://@T@/sc/up/missing.git，git 說：
+    
+    Please make sure you have the correct access rights
+    and the repository exists.
+== machine.yaml
+# written by kit - use kit add / kit rm instead of editing
+sources:            # earlier sources win when names repeat
+  - file://@T@/sc/up/A.git
+  - file://@T@/sc/up/missing.git
+added: []
+removed: []    # kit rm; sync will not add these back
+== state
+== A
+@C1@
+
+@@gold case.9 461
+== rc 1
+== stdout
+== stderr
+kit: 沒辦法 clone file://@T@/sc/up/missing.git，git 說：
+    
+    Please make sure you have the correct access rights
+    and the repository exists.
+== machine.yaml
+# written by kit - use kit add / kit rm instead of editing
+sources:            # earlier sources win when names repeat
+  - file://@T@/sc/up/A.git
+  - file://@T@/sc/up/missing.git
+added: []
+removed: []    # kit rm; sync will not add these back
+== state
+== A
+@C1@
+
+@@gold case.10 329
+== rc 1
+== stdout
+== stderr
+kit: 找不到來源資料夾：@T@/sc/nowhere
+== machine.yaml
+# written by kit - use kit add / kit rm instead of editing
+sources:            # earlier sources win when names repeat
+  - @T@/sc/nowhere
+  - file://@T@/sc/up/A.git
+added: []
+removed: []    # kit rm; sync will not add these back
+== state
+
+@@gold case.11 414
+== rc 1
+== stdout
+{"error": {"code": "error", "message": "找不到來源資料夾：@T@/sc/nowhere"}}
+== stderr
+kit: 找不到來源資料夾：@T@/sc/nowhere
+== machine.yaml
+# written by kit - use kit add / kit rm instead of editing
+sources:            # earlier sources win when names repeat
+  - @T@/sc/nowhere
+  - file://@T@/sc/up/A.git
+added: []
+removed: []    # kit rm; sync will not add these back
+== state
+
+@@gold case.12 386
+== rc 1
+== stdout
+== stderr
+kit: evil.example 不在允許的主機清單：gitea.example
+== machine.yaml
+# written by kit - use kit add / kit rm instead of editing
+sources:            # earlier sources win when names repeat
+  - file://@T@/sc/up/A.git
+  - https://evil.example/x.git
+added: []
+removed: []    # kit rm; sync will not add these back
+== state
+== A
+@C1@
+== D
+@C2@
+== E
+@C3@
+
+@@gold case.13 497
+== rc 1
+== stdout
+{"error": {"code": "host_not_allowed", "message": "evil.example 不在允許的主機清單：gitea.example"}}
+== stderr
+kit: evil.example 不在允許的主機清單：gitea.example
+== machine.yaml
+# written by kit - use kit add / kit rm instead of editing
+sources:            # earlier sources win when names repeat
+  - file://@T@/sc/up/A.git
+  - https://evil.example/x.git
+added: []
+removed: []    # kit rm; sync will not add these back
+== state
+== A
+@C1@
+== D
+@C2@
+== E
+@C3@
+
+@@gold case.14 1033
+== rc 0
+== stdout
+kit：A 換到核准的版本 @CS1@
+kit：加了來源 @T@/sc/localC（某個來源的 kit.yaml 引用它）
+kit：D 換到核准的版本 @CS2@
+kit：加了來源 file://@T@/sc/up/D.git（某個來源的 kit.yaml 引用它）
+kit：E 換到核准的版本 @CS3@
+kit：加了來源 file://@T@/sc/up/E.git（某個來源的 kit.yaml 引用它）
+  skill sa → @T@/sc/home/.claude/skills
+kit：新： rule:r-A skill:sa rule:r-c rule:r-D rule:r-E  （要用就 kit add <種類> <名字>）
+== stderr
+== machine.yaml
+# written by kit - use kit add / kit rm instead of editing
+sources:            # earlier sources win when names repeat
+  - file://@T@/sc/up/A.git
+  - @T@/sc/localC
+  - file://@T@/sc/up/D.git
+  - file://@T@/sc/up/E.git
+added: []
+removed: []    # kit rm; sync will not add these back
+# only signed, approved versions of the sources are used (kit approve)
+approvals: file://@T@/sc/up/appr.git
+signers: @T@/skey/allowed_signers
+== state
+approvals	serial	1
+== A
+@C1@
+== D
+@C2@
+== E
+@C3@
+== .approvals
+@C4@
+
+@@gold case.15 545
+== rc 0
+== stdout
+== stderr
+== machine.yaml
+# written by kit - use kit add / kit rm instead of editing
+sources:            # earlier sources win when names repeat
+  - file://@T@/sc/up/A.git
+  - @T@/sc/localC
+  - file://@T@/sc/up/D.git
+  - file://@T@/sc/up/E.git
+added: []
+removed: []    # kit rm; sync will not add these back
+# only signed, approved versions of the sources are used (kit approve)
+approvals: file://@T@/sc/up/appr.git
+signers: @T@/skey/allowed_signers
+== state
+approvals	serial	1
+== A
+@C2@
+== D
+@C3@
+== E
+@C4@
+== .approvals
+@C5@
+
+@@gold case.16 590
+== rc 1
+== stdout
+kit：A 換到核准的版本 @CS1@
+== stderr
+kit: F 還沒核准，不能用（先在簽核的機器上 kit approve）
+== machine.yaml
+# written by kit - use kit add / kit rm instead of editing
+sources:            # earlier sources win when names repeat
+  - file://@T@/sc/up/A.git
+  - file://@T@/sc/up/F.git
+added: []
+removed: []    # kit rm; sync will not add these back
+# only signed, approved versions of the sources are used (kit approve)
+approvals: file://@T@/sc/up/appr.git
+signers: @T@/skey/allowed_signers
+== state
+approvals	serial	1
+== A
+@C1@
+== .approvals
+@C5@
+
+@@gold case.17 702
+== rc 1
+== stdout
+{"error": {"code": "error", "message": "F 還沒核准，不能用（先在簽核的機器上 kit approve）"}}
+== stderr
+kit：A 換到核准的版本 @CS1@
+kit: F 還沒核准，不能用（先在簽核的機器上 kit approve）
+== machine.yaml
+# written by kit - use kit add / kit rm instead of editing
+sources:            # earlier sources win when names repeat
+  - file://@T@/sc/up/A.git
+  - file://@T@/sc/up/F.git
+added: []
+removed: []    # kit rm; sync will not add these back
+# only signed, approved versions of the sources are used (kit approve)
+approvals: file://@T@/sc/up/appr.git
+signers: @T@/skey/allowed_signers
+== state
+approvals	serial	1
+== A
+@C1@
+== .approvals
+@C5@
+
+@@gold case.18 959
+== rc 0
+== stdout
+== stderr
+kit: 核准紀錄的簽章不對，不換版本（有人改過 approved.txt？）
+kit: A 沒有有效的核准，繼續用現在的版本
+kit: 核准紀錄的簽章不對，不換版本（有人改過 approved.txt？）
+kit: D 沒有有效的核准，繼續用現在的版本
+kit: 核准紀錄的簽章不對，不換版本（有人改過 approved.txt？）
+kit: E 沒有有效的核准，繼續用現在的版本
+== machine.yaml
+# written by kit - use kit add / kit rm instead of editing
+sources:            # earlier sources win when names repeat
+  - file://@T@/sc/up/A.git
+  - @T@/sc/localC
+  - file://@T@/sc/up/D.git
+  - file://@T@/sc/up/E.git
+added: []
+removed: []    # kit rm; sync will not add these back
+# only signed, approved versions of the sources are used (kit approve)
+approvals: file://@T@/sc/up/appr.git
+signers: @T@/skey/allowed_signers
+== state
+approvals	serial	1
+== A
+@C2@
+== D
+@C3@
+== E
+@C4@
+== .approvals
+@C5@
+
+@@gold case.19 959
+== rc 0
+== stdout
+== stderr
+kit: 核准紀錄的簽章不對，不換版本（有人改過 approved.txt？）
+kit: A 沒有有效的核准，繼續用現在的版本
+kit: 核准紀錄的簽章不對，不換版本（有人改過 approved.txt？）
+kit: D 沒有有效的核准，繼續用現在的版本
+kit: 核准紀錄的簽章不對，不換版本（有人改過 approved.txt？）
+kit: E 沒有有效的核准，繼續用現在的版本
+== machine.yaml
+# written by kit - use kit add / kit rm instead of editing
+sources:            # earlier sources win when names repeat
+  - file://@T@/sc/up/A.git
+  - @T@/sc/localC
+  - file://@T@/sc/up/D.git
+  - file://@T@/sc/up/E.git
+added: []
+removed: []    # kit rm; sync will not add these back
+# only signed, approved versions of the sources are used (kit approve)
+approvals: file://@T@/sc/up/appr.git
+signers: @T@/skey/allowed_signers
+== state
+approvals	serial	1
+== A
+@C1@
+== D
+@C2@
+== E
+@C3@
+== .approvals
+@C4@
+
+@@gold case.20 526
+== rc 1
+== stdout
+== stderr
+kit: 找不到 signers 檔：@T@/sc/none
+kit: A 還沒核准，不能用（先在簽核的機器上 kit approve）
+== machine.yaml
+# written by kit - use kit add / kit rm instead of editing
+sources:            # earlier sources win when names repeat
+  - file://@T@/sc/up/A.git
+added: []
+removed: []    # kit rm; sync will not add these back
+# only signed, approved versions of the sources are used (kit approve)
+approvals: file://@T@/sc/up/appr.git
+signers: @T@/sc/none
+== state
+== .approvals
+@C4@
+
+@@gold case.21 586
+== rc 1
+== stdout
+== stderr
+kit: 核准紀錄比上次用的舊（serial 1 < 7），不換版本
+kit: A 還沒核准，不能用（先在簽核的機器上 kit approve）
+== machine.yaml
+# written by kit - use kit add / kit rm instead of editing
+sources:            # earlier sources win when names repeat
+  - file://@T@/sc/up/A.git
+added: []
+removed: []    # kit rm; sync will not add these back
+# only signed, approved versions of the sources are used (kit approve)
+approvals: file://@T@/sc/up/appr.git
+signers: @T@/skey/allowed_signers
+== state
+approvals	serial	7
+== .approvals
+@C4@
+
+@@gold case.22 1103
+== rc 0
+== stdout
+kit：A 換到核准的版本 @CS1@
+kit：加了來源 @T@/sc/localC（某個來源的 kit.yaml 引用它）
+kit：D 換到核准的版本 @CS2@
+kit：加了來源 file://@T@/sc/up/D.git（某個來源的 kit.yaml 引用它）
+kit：E 換到核准的版本 @CS3@
+kit：加了來源 file://@T@/sc/up/E.git（某個來源的 kit.yaml 引用它）
+  skill sa → @T@/sc/home/.claude/skills
+kit：新： rule:r-A skill:sa rule:r-c rule:r-D rule:r-E  （要用就 kit add <種類> <名字>）
+== stderr
+@KIT@/tests/../unix/kit: line 397: [: x7: integer expression expected
+== machine.yaml
+# written by kit - use kit add / kit rm instead of editing
+sources:            # earlier sources win when names repeat
+  - file://@T@/sc/up/A.git
+  - @T@/sc/localC
+  - file://@T@/sc/up/D.git
+  - file://@T@/sc/up/E.git
+added: []
+removed: []    # kit rm; sync will not add these back
+# only signed, approved versions of the sources are used (kit approve)
+approvals: file://@T@/sc/up/appr.git
+signers: @T@/skey/allowed_signers
+== state
+approvals	serial	1
+== A
+@C1@
+== D
+@C2@
+== E
+@C3@
+== .approvals
+@C4@
+
+@@gold case.23 837
+== rc 0
+== stdout
+== stderr
+kit: 核准紀錄的簽章不對，不換版本（有人改過 approved.txt？）
+kit: D 沒有有效的核准，繼續用現在的版本
+kit: 核准紀錄的簽章不對，不換版本（有人改過 approved.txt？）
+kit: E 沒有有效的核准，繼續用現在的版本
+== machine.yaml
+# written by kit - use kit add / kit rm instead of editing
+sources:            # earlier sources win when names repeat
+  - file://@T@/sc/up/A.git
+  - @T@/sc/localC
+  - file://@T@/sc/up/D.git
+  - file://@T@/sc/up/E.git
+added: []
+removed: []    # kit rm; sync will not add these back
+# only signed, approved versions of the sources are used (kit approve)
+approvals: file://@T@/sc/up/appr.git
+signers: @T@/skey/allowed_signers
+== state
+approvals	serial	1
+== A
+@C2@
+== D
+@C3@
+== E
+@C4@
+== .approvals
+@C5@
+ M approved.txt
+
+@@gold case.24 638
+== rc 0
+== stdout
+kit sync 會這樣改 skill（只看 skill；rule、MCP 等照常更新）：
+  home/.claude/skills/sa：你改過：跳過（--force 會先備份再換）
+清單的雜湊：@PLAN1@。要照這份做：kit sync --expect @PLAN1@（到時候清單變了就什麼都不改）
+== stderr
+== machine.yaml
+# written by kit - use kit add / kit rm instead of editing
+sources:            # earlier sources win when names repeat
+  - file://@T@/sc/up/A.git
+  - @T@/sc/localC
+  - file://@T@/sc/up/D.git
+  - file://@T@/sc/up/E.git
+added: []
+removed: []    # kit rm; sync will not add these back
+== state
+== A
+@C1@
+== D
+@C2@
+== E
+@C3@
+
+@@gold case.25 640
+== rc 0
+== stdout
+kit sync --force 會這樣改 skill（只看 skill；rule、MCP 等照常更新）：
+  home/.claude/skills/sa：你改過的先備份，再換新的
+清單的雜湊：@PLAN1@。要照這份做：kit sync --force --expect @PLAN1@（到時候清單變了就什麼都不改）
+== stderr
+== machine.yaml
+# written by kit - use kit add / kit rm instead of editing
+sources:            # earlier sources win when names repeat
+  - file://@T@/sc/up/A.git
+  - @T@/sc/localC
+  - file://@T@/sc/up/D.git
+  - file://@T@/sc/up/E.git
+added: []
+removed: []    # kit rm; sync will not add these back
+== state
+== A
+@C1@
+== D
+@C2@
+== E
+@C3@
+
+@@gold case.26 629
+== rc 0
+== stdout
+kit sync 會這樣改 skill（只看 skill；rule、MCP 等照常更新）：
+  home/.claude/skills/sa：固定在這一版（kit hold）：不換
+清單的雜湊：@PLAN1@。要照這份做：kit sync --expect @PLAN1@（到時候清單變了就什麼都不改）
+== stderr
+== machine.yaml
+# written by kit - use kit add / kit rm instead of editing
+sources:            # earlier sources win when names repeat
+  - file://@T@/sc/up/A.git
+  - @T@/sc/localC
+  - file://@T@/sc/up/D.git
+  - file://@T@/sc/up/E.git
+added: []
+removed: []    # kit rm; sync will not add these back
+== state
+== A
+@C2@
+== D
+@C3@
+== E
+@C4@
+
+@@gold case.27 365
+== rc 0
+== stdout
+== stderr
+== machine.yaml
+# written by kit - use kit add / kit rm instead of editing
+sources:            # earlier sources win when names repeat
+  - file://@T@/sc/up/A.git
+  - @T@/sc/localC
+  - file://@T@/sc/up/D.git
+  - file://@T@/sc/up/E.git
+added: []
+removed: []    # kit rm; sync will not add these back
+== state
+== A
+@C1@
+== D
+@C3@
+== E
+@C4@
+
+@@gold case.28 639
+== rc 0
+== stdout
+kit sync 會這樣改 skill（只看 skill；rule、MCP 等照常更新）：
+  home/.claude/skills/sa：不再要了，但你改過：留著，之後歸你
+清單的雜湊：@PLAN1@。要照這份做：kit sync --expect @PLAN1@（到時候清單變了就什麼都不改）
+== stderr
+== machine.yaml
+# written by kit - use kit add / kit rm instead of editing
+sources:            # earlier sources win when names repeat
+  - file://@T@/sc/up/A.git
+  - @T@/sc/localC
+  - file://@T@/sc/up/D.git
+  - file://@T@/sc/up/E.git
+added: []
+removed: []    # kit rm; sync will not add these back
+== state
+== A
+@C2@
+== D
+@C3@
+== E
+@C4@
+
+@@gold case.29 637
+== rc 0
+== stdout
+kit sync --force 會這樣改 skill（只看 skill；rule、MCP 等照常更新）：
+  home/.claude/skills/sa：你改過的先備份，再拿掉
+清單的雜湊：@PLAN1@。要照這份做：kit sync --force --expect @PLAN1@（到時候清單變了就什麼都不改）
+== stderr
+== machine.yaml
+# written by kit - use kit add / kit rm instead of editing
+sources:            # earlier sources win when names repeat
+  - file://@T@/sc/up/A.git
+  - @T@/sc/localC
+  - file://@T@/sc/up/D.git
+  - file://@T@/sc/up/E.git
+added: []
+removed: []    # kit rm; sync will not add these back
+== state
+== A
+@C2@
+== D
+@C3@
+== E
+@C4@
+
+@@gold case.30 365
+== rc 0
+== stdout
+== stderr
+== machine.yaml
+# written by kit - use kit add / kit rm instead of editing
+sources:            # earlier sources win when names repeat
+  - file://@T@/sc/up/A.git
+  - @T@/sc/localC
+  - file://@T@/sc/up/D.git
+  - file://@T@/sc/up/E.git
+added: []
+removed: []    # kit rm; sync will not add these back
+== state
+== A
+@C1@
+== D
+@C3@
+== E
+@C4@
+
+@@gold case.31 539
+== rc 1
+== stdout
+== stderr
+kit: skill 的清單跟 --dry-run 那時候不一樣了（來源更新了，或你改了某個 skill）：什麼都沒改。再打一次  kit sync --dry-run  看新的清單
+== machine.yaml
+# written by kit - use kit add / kit rm instead of editing
+sources:            # earlier sources win when names repeat
+  - file://@T@/sc/up/A.git
+  - @T@/sc/localC
+  - file://@T@/sc/up/D.git
+  - file://@T@/sc/up/E.git
+added: []
+removed: []    # kit rm; sync will not add these back
+== state
+== A
+@C1@
+== D
+@C3@
+== E
+@C4@
+
+@@gold case.32 758
+== rc 1
+== stdout
+{"error": {"code": "plan-changed", "message": "skill 的清單跟 --dry-run 那時候不一樣了（來源更新了，或你改了某個 skill）：什麼都沒改。再打一次  kit sync --dry-run  看新的清單"}}
+== stderr
+kit: skill 的清單跟 --dry-run 那時候不一樣了（來源更新了，或你改了某個 skill）：什麼都沒改。再打一次  kit sync --dry-run  看新的清單
+== machine.yaml
+# written by kit - use kit add / kit rm instead of editing
+sources:            # earlier sources win when names repeat
+  - file://@T@/sc/up/A.git
+  - @T@/sc/localC
+  - file://@T@/sc/up/D.git
+  - file://@T@/sc/up/E.git
+added: []
+removed: []    # kit rm; sync will not add these back
+== state
+== A
+@C1@
+== D
+@C3@
+== E
+@C4@
+
+@@gold case.33 584
+== rc 0
+== stdout
+kit sync 會這樣改 skill（只看 skill；rule、MCP 等照常更新）：
+  （沒有要改的）
+清單的雜湊：@PLAN1@。要照這份做：kit sync --expect @PLAN1@（到時候清單變了就什麼都不改）
+== stderr
+== machine.yaml
+# written by kit - use kit add / kit rm instead of editing
+sources:            # earlier sources win when names repeat
+  - file://@T@/sc/up/A.git
+  - @T@/sc/localC
+  - file://@T@/sc/up/D.git
+  - file://@T@/sc/up/E.git
+added: []
+removed: []    # kit rm; sync will not add these back
+== state
+== A
+@C1@
+== D
+@C2@
+== E
+@C3@
+

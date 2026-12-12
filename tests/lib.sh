@@ -110,6 +110,11 @@ gold() { local _gt=$1 _gn _gf _gr; case $1 in @*) _gt=${1#@}; shift;; esac   # (
         *) "$@";;
     esac; }
 gtree() { gold_pl tree "$1"; }
+# gold_commits REPO... : their commits (each one's HEAD and refs, first parents; this run's paths or keys in them) added to GSUB
+# as @Cn@, the first 12 as @CSn@, numbered in that order (the same each run)
+gold_commits() { local x i=0 cs=(); for x in $(for x; do [ -e "$x/.git" ] || [ -f "$x/HEAD" ] || continue
+        git -C "$x" rev-list --first-parent HEAD $(git -C "$x" for-each-ref --format='%(refname)') 2>/dev/null; done | awk '!s[$0]++'); do
+        i=$((i + 1)); GSUB+=(C$i "$x"); cs+=(CS$i "${x:0:12}"); done; GSUB+=(${cs[@]+"${cs[@]}"}); }
 gold_end() { local s; s=$(cd "$HERE/../unix" && { sha256sum kit json.awk yaml.awk mcp.awk 2>/dev/null || shasum -a 256 kit json.awk yaml.awk mcp.awk; })
     case $GOLD in
         update) [ -n "$(ls "$GT/new" 2>/dev/null)" ] || return 0; mkdir -p "$GOLD_DIR" && gold_pl pack "$GT/new" > "$GOLD_DIR/$GOS.txt" && printf '%s\n' "$s" > "$GOLD_DIR/$GOS-kit.txt" &&

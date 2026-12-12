@@ -4,6 +4,9 @@
 # Each case is set up from nothing twice in the same folders (fixed commit dates: the same commits), then kit sync run once by
 # bash (KIT_RS=off) and once with kit-rs; its stdout, stderr and exit code, machine.yaml, state.tsv's approvals line and each
 # clone's commit and status compared. kit-rs built here (or $KIT_RS); no cargo: skipped.
+# Bash's side is kept in tests/gold/rs-src/ (lib.sh's gold, #357), not run: KIT_GOLD=update makes it again (unix/kit changed
+# since: red). kit-rs's side runs first: the commits and the plan's hash (this run's paths and key in them): @Cn@, @PLANn@.
+# A case's kit sync and kit approve before it: kit-rs's (the same as bash's: the cases here, rs-sec).
 RSD="$HERE/../rs"
 REV=$(cat "$HERE/../unix/.rev" 2>/dev/null || git -C "$HERE/.." rev-parse HEAD)
 if [ -n "${KIT_RS:-}" ] && [ -x "$KIT_RS" ]; then RS=$KIT_RS
@@ -47,7 +50,7 @@ ks() { HOME=$H KIT_RS=$1 KIT_RS_LOG=$FALL "$KIT" sync "${@:2}"; }
 appr() { mkdir -p "$P/w/appr"; git -C "$P/w/appr" init -q; git -C "$P/w/appr" commit -q --allow-empty -m start; git clone -q --bare "$P/w/appr" "$P/up/appr.git"
     git -C "$P/w/appr" remote add origin "$P/up/appr.git"
     for s in A D E; do git clone -q "$P/up/$s.git" "$P/sign/$s"; done
-    KIT_RS=off "$KIT" approve "$P/w/appr" "$P/sign/A" "$P/sign/D" "$P/sign/E" --key "$K/key" --yes >/dev/null 2>&1
+    KIT_RS=$RS "$KIT" approve "$P/w/appr" "$P/sign/A" "$P/sign/D" "$P/sign/E" --key "$K/key" --yes >/dev/null 2>&1
     git -C "$P/w/appr" push -q origin HEAD 2>/dev/null; APPR=1 machine "file://$P/up/A.git"; }
 state() {
     # (XC=1: what bash says there is the shell's or yaml.awk's own, at each read; kit-rs says it its way: the code and files only)
@@ -56,20 +59,24 @@ state() {
       for d in "$H/agentkit"/* "$H/agentkit/.approvals"; do [ -d "$d" ] || continue; echo "== ${d##*/}"; git -C "$d" rev-parse HEAD 2>&1; git -C "$d" status --porcelain 2>&1; done
     } > "$R/$1"
 }
-n_case=0; bad=""
+side_() { local side=$1 name=$2 setup=$3 a=() x; shift 3   # side_ KIT_RS NAME SETUP ARGS... : one side of a case, its state printed
+    rm -rf "$P"; mkdir -p "$P"; unset APPR SIGNERS SWAP_FROM SWAP_TO; base; $setup
+    for x; do [ "$x" = @HASH ] && x=$(cat "$P/hash"); a+=("$x"); done
+    ( cd "$P" && ks "$side" "${a[@]}" > "$P/o" 2> "$P/e"; echo $? > "$P/rc" )
+    x=$name-$([ "$side" = off ] && echo bash || echo rs); state "$x"; cat "$R/$x"; }
+n_case=0; bad=""; GS0=("${GSUB[@]}")
 case_() {
-    local name=$1 setup=$2 side; shift 2
-    for side in off "$RS"; do
-        rm -rf "$P"; mkdir -p "$P"; unset APPR SIGNERS SWAP_FROM SWAP_TO; base; $setup
-        local a=() x; for x; do [ "$x" = @HASH ] && x=$(cat "$P/hash"); a+=("$x"); done
-        ( cd "$P" && ks "$side" "${a[@]}" > "$P/o" 2> "$P/e"; echo $? > "$P/rc" )
-        state "$name-$([ "$side" = off ] && echo bash || echo rs)"
-    done
+    local name=$1 setup=$2 x i=0; shift 2
+    side_ "$RS" "$name" "$setup" "$@" > /dev/null
+    # (the commits (kit.yaml's paths, the approvals' signature in them) and the plan's hash (its paths): this run's, @Cn@, @PLANn@)
+    GSUB=("${GS0[@]}"); gold_commits "$P"/up/*.git "$P"/w/* "$P"/sign/* "$H"/agentkit/* "$H"/agentkit/.approvals
+    for x in $({ sed -n 's/.*清單的雜湊：\([0-9]*\)。.*/\1/p' "$R/$name-rs"; cat "$P/hash" 2>/dev/null; } | awk 'NF && !s[$0]++'); do i=$((i + 1)); GSUB+=(PLAN$i "$x"); done
+    gold @case side_ off "$name" "$setup" "$@" > "$R/$name-bash"   # (bash's: gold, #357)
     n_case=$((n_case + 1))
     cmp -s "$R/$name-bash" "$R/$name-rs" || { bad="$bad $name"; echo "  $name (kit sync $*):"; diff "$R/$name-bash" "$R/$name-rs" | head -n 30; }
 }
 none() { :; }
-synced() { ( cd "$P" && ks off >/dev/null 2>&1 ); }
+synced() { ( cd "$P" && ks "$RS" >/dev/null 2>&1 ); }
 newer() { synced; upc A "v2 of A"; upc E "v2 of E"; }
 diverged() { synced; upc A "v2 of A"; echo mine >> "$H/agentkit/A/rules/r-A.md"; git -C "$H/agentkit/A" commit -qam mine; }
 dirty() { synced; upc A "v2 of A"; echo mine >> "$H/agentkit/A/rules/r-A.md"; }
