@@ -656,7 +656,8 @@ fn win(t: &mut Ctx) {
 
 /// a junction LINK to TARGET (mklink /J: no admin needed)
 fn junction(t: &Ctx, link: &Path, target: &Path) {
-    let o = t.run("cmd", &["/c", "mklink", "/J", &link.display().to_string(), &target.display().to_string()]);
+    let s = |p: &Path| p.display().to_string().replace('/', "\\"); // (mklink takes a / for a switch)
+    let o = t.run("cmd", &["/c", "mklink", "/J", &s(link), &s(target)]);
     if o.rc != 0 {
         // (not made: the steps after it would test nothing)
         t.fail_one(&format!("mklink /J {}: {}", link.display(), o.text()));

@@ -282,6 +282,7 @@ fn win(t: &mut Ctx) {
     let pd = kc.join("notes/pending");
     // (the runner's exe as hc: hc doc keeps its stdin in $FH/doc)
     crate::fake::place(&t.bin(), "hc", "hc-doc", "").unwrap();
+    std::fs::create_dir_all(&fh).unwrap();
     t.env("FH", &fh);
     let r1 = t.kit(&["pending", "add", "--no-task", "t", "要你同意：上線新版", "--id", "q1", "--keep", "--choice", "好", "--then", "新版會在 5 分鐘內上線"]);
     t.kit(&["pending", "add", "--no-task", "t", "要你看：沒寫按了之後", "--id", "q2", "--keep", "--choice", "好"]);
