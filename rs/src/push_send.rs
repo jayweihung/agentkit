@@ -1231,7 +1231,7 @@ fn pr_open(p: &mut Push, tok: &[u8], api: &[u8], owner_repo: &[u8], items: &[(&'
     code
 }
 
-/// curl C with LINE on its stdin (its -H @-), the line wiped after; its stdout (the HTTP code)
+/// curl C with LINE on its stdin (its -H @-: the token never in a file or on the command line); its stdout (the HTTP code)
 fn curl_stdin(p: &mut Push, mut c: Command, line: &[u8]) -> B {
     let ch = c.stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::null()).spawn();
     let o = ch.and_then(|mut ch| {
