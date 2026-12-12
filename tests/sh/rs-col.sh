@@ -215,6 +215,9 @@ extcolon() { printf '{"name": "up", "omp": {"extensions": ["./a:b/i.js"]}}\n' > 
 case_ odd_extcolon extcolon "file://$U/plug"
 cpfail() { plugagain; mkdir -p "$P/bin"; printf '#!/bin/sh\necho "cp: no room" >&2\nexit 1\n' > "$P/bin/cp"; chmod 755 "$P/bin/cp"; }
 case_ odd_cpfail cpfail up
+# a collect stopped half way (only up.kit-old, no up): the old one put back first, never taken away (t1h on 253c212)
+halfway() { cpfail; mv "$S/plugins/up" "$S/plugins/up.kit-old"; }
+case_ odd_halfway halfway up
 globsrc() { printf 'name: src\ncollect_sources: [file://%s/*]\n' "$U" > "$S/kit.yaml"; }
 case_ odd_glob globsrc "file://$U/foo"
 # a folder it cannot write (the source, its skills/, a skill there to replace, the kept downloads), a yaml error: said, stopped
@@ -228,6 +231,7 @@ if [ "$(id -u)" != 0 ]; then
     rodst() { again; chmod 555 "$S/skills/foo/scripts"; }; case_ odd_rodst rodst foo; case_ odd_rodst_url rodst "file://$U/foo"
     rocache() { mkdir -p "$C/cache/collect"; chmod 555 "$C/cache/collect"; }; case_ odd_rocache rocache "file://$U/foo"
     rodates() { dates; chmod 555 "$S"; }; case_ odd_rodates rodates --dates
+    halfro() { plugagain; mv "$S/plugins/up" "$S/plugins/up.kit-old"; chmod 555 "$S/plugins"; }; case_ odd_halfro halfro up
 else echo "skip: root (every folder writable to it)"; fi
 
 check "kit collect: kit-rs the same as bash in all $n_case cases (words, exit code, the files, the lock, kept downloads, TMPDIR)" '[ -z "$bad" ]'
@@ -245,7 +249,9 @@ check "kit collect: package.json extensions with a \\ or a :, a cp -R that fails
     for c in odd_extbs odd_extcolon; do r $c | grep -q "^== rc 1" && ! r $c | grep -q "已收" && ! r $c | grep -q "^up	" && ! r $c | grep -q "^./plugins/up/" || { echo "  $c"; exit 1; }; done &&
     r odd_extbs | grep -qF "extensions 指到的資料夾名字不行" && r odd_extcolon | grep -qF "extensions 指到的資料夾名字不行：a:b" &&
     r odd_cpfail | grep -q "^== rc 1" && ! r odd_cpfail | grep -q "已收" && r odd_cpfail | grep -qF "沒辦法複製到" && r odd_cpfail | grep -qF "（原本的沒動）" &&
-    r odd_cpfail | grep -q "^./plugins/up/hooks/a.json " && r odd_cpfail | grep -q "^up	" && ! r odd_cpfail | grep -q "^./plugins/up.kit-new"'
+    r odd_cpfail | grep -q "^./plugins/up/hooks/a.json " && r odd_cpfail | grep -q "^up	" && ! r odd_cpfail | grep -q "^./plugins/up.kit-new" &&
+    r odd_halfway | grep -q "^== rc 1" && r odd_halfway | grep -qF "沒辦法複製到" && r odd_halfway | grep -q "^./plugins/up/hooks/a.json " && ! r odd_halfway | grep -q "^./plugins/up.kit-old" &&
+    { [ "$(id -u)" = 0 ] || { r odd_halfro | grep -q "^== rc 1" && r odd_halfro | grep -qF "kit: 沒辦法寫 $S/plugins" && r odd_halfro | grep -q "^./plugins/up.kit-old/hooks/a.json "; }; }'
 check "kit collect by kit-rs: the skill's text files, links, binaries, dot folders and caches left out (said), files that run named, the lock line" '
     r skill | grep -q "^== rc 0" && r skill | grep -qF "kit: 跳過非文字檔 logo.png" && r skill | grep -qF "kit: 跳過捷徑 link.md" && r skill | grep -qF "kit: 跳過非文字檔 nl.txt" &&
     r skill | grep -qF "會執行的檔案，送出前請看過：scripts/run.sh tool" && r skill | grep -q "^./skills/foo/empty.txt " && ! r skill | grep -qE "pyc|node_modules|hidden|\.github" &&

@@ -2265,7 +2265,53 @@ f71e95f08514896d723b7e16d088398f0691e063
 ls: cannot access 'victim': No such file or directory
 ls: cannot access 'pwned': No such file or directory
 
-@@gold case.89 307
+@@gold case.89 1637
+== rc 1
+== stdout
+從 @T@/col/up/plug 下載…
+== stderr
+kit: 跳過非文字檔 bin.dat
+cp: no room
+cp: no room
+kit: 沒辦法複製到 @T@/col/src/plugins/up.kit-new，沒有收（原本的沒動）
+== src
+. drwxr-xr-x
+./kit.yaml -rw-r--r-- 2754720270 45
+./plugins drwxr-xr-x
+./plugins/up drwxr-xr-x
+./plugins/up/.claude-plugin drwxr-xr-x
+./plugins/up/.claude-plugin/plugin.json -rw-r--r-- 48040593 125
+./plugins/up/.mcp.json -rw-r--r-- 3586053867 3
+./plugins/up/LICENSE -rw-r--r-- 3536717234 63
+./plugins/up/agents drwxr-xr-x
+./plugins/up/agents/a.md -rw-r--r-- 2418082923 2
+./plugins/up/commands drwxr-xr-x
+./plugins/up/commands/c.md -rw-r--r-- 2475711845 2
+./plugins/up/hooks drwxr-xr-x
+./plugins/up/hooks/a.json -rw-r--r-- 3586053867 3
+./plugins/up/hooks/run.js -rw-r--r-- 1126097974 6
+./plugins/up/omp-ext drwxr-xr-x
+./plugins/up/omp-ext/x.js -rw-r--r-- 1592785977 4
+./plugins/up/package.json -rw-r--r-- 2719779792 119
+./plugins/up/pi-ext drwxr-xr-x
+./plugins/up/pi-ext/index.js -rw-r--r-- 3017835378 6
+./plugins/up/skills drwxr-xr-x
+./plugins/up/skills/one drwxr-xr-x
+./plugins/up/skills/one/SKILL.md -rw-r--r-- 1386811564 38
+./third_party.lock -rw-r--r-- 3046854120 221
+== src2
+== lock
+# third_party.lock - written by kit collect; name url path ref commit license date [skip] [upstream-date]
+up	file://@T@/col/up/plug	.	-	8f48f3ca620214f55dee4ec13bdd98a39f3e6b40	MIT	@DAY@	hooks/band.json,hooks/band	2023-11-14
+== cache
+8f48f3ca620214f55dee4ec13bdd98a39f3e6b40
+f71e95f08514896d723b7e16d088398f0691e063
+== tmp
+== outside
+ls: cannot access 'victim': No such file or directory
+ls: cannot access 'pwned': No such file or directory
+
+@@gold case.90 307
 == rc 1
 == stdout
 == stderr
@@ -2281,7 +2327,7 @@ kit: @T@/col/up/foo 不在 collect_sources（src/kit.yaml），不能收
 ls: cannot access 'victim': No such file or directory
 ls: cannot access 'pwned': No such file or directory
 
-@@gold case.90 1035
+@@gold case.91 1035
 == rc 0
 == stdout
 {"source": "src", "dir": "@T@/col/src", "push": "pr", "url": "file://@T@/col/up/foo", "ref": "", "id": "@T@/col/up/foo", "commit": "ab9ffa3da3db2e82491ac2938f4908e736e9469a", "allowed": true, "can_allow": false, "skills": [
@@ -2306,7 +2352,7 @@ ab9ffa3da3db2e82491ac2938f4908e736e9469a
 ls: cannot access 'victim': No such file or directory
 ls: cannot access 'pwned': No such file or directory
 
-@@gold case.91 559
+@@gold case.92 559
 == rc 1
 == stdout
 == stderr
@@ -2327,7 +2373,7 @@ kit: 有一份 yaml 寫壞了（上面說是哪一份），先修好再收
 ls: cannot access 'victim': No such file or directory
 ls: cannot access 'pwned': No such file or directory
 
-@@gold case.92 264
+@@gold case.93 264
 == rc 1
 == stdout
 == stderr
@@ -2343,7 +2389,7 @@ kit: 沒辦法寫 @T@/col/src
 ls: cannot access 'victim': No such file or directory
 ls: cannot access 'pwned': No such file or directory
 
-@@gold case.93 291
+@@gold case.94 291
 == rc 1
 == stdout
 == stderr
@@ -2355,36 +2401,6 @@ kit: 沒辦法寫 @T@/col/src/skills
 == src2
 == lock
 == cache
-== tmp
-== outside
-ls: cannot access 'victim': No such file or directory
-ls: cannot access 'pwned': No such file or directory
-
-@@gold case.94 993
-== rc 1
-== stdout
-== stderr
-kit: 沒辦法換掉 @T@/col/src/skills/foo（裡面有不能寫的資料夾）
-== src
-. drwxr-xr-x
-./kit.yaml -rw-r--r-- 2754720270 45
-./skills drwxr-xr-x
-./skills/foo drwxr-xr-x
-./skills/foo/LICENSE -rw-r--r-- 3536717234 63
-./skills/foo/SKILL.md -rw-r--r-- 3367265300 72
-./skills/foo/empty.txt -rw-r--r-- 4294967295 0
-./skills/foo/scripts dr-xr-xr-x
-./skills/foo/scripts/run.sh -rw-r--r-- 343717043 8
-./skills/foo/sub drwxr-xr-x
-./skills/foo/sub/s.md -rw-r--r-- 2384106773 2
-./skills/foo/tool -rwxr-xr-x 1501752681 10
-./third_party.lock -rw-r--r-- 1890421994 205
-== src2
-== lock
-# third_party.lock - written by kit collect; name url path ref commit license date [skip] [upstream-date]
-foo	file://@T@/col/up/foo	skills/foo	-	ab9ffa3da3db2e82491ac2938f4908e736e9469a	MIT	@DAY@	-	2023-11-14
-== cache
-ab9ffa3da3db2e82491ac2938f4908e736e9469a
 == tmp
 == outside
 ls: cannot access 'victim': No such file or directory
@@ -2420,7 +2436,37 @@ ab9ffa3da3db2e82491ac2938f4908e736e9469a
 ls: cannot access 'victim': No such file or directory
 ls: cannot access 'pwned': No such file or directory
 
-@@gold case.96 296
+@@gold case.96 993
+== rc 1
+== stdout
+== stderr
+kit: 沒辦法換掉 @T@/col/src/skills/foo（裡面有不能寫的資料夾）
+== src
+. drwxr-xr-x
+./kit.yaml -rw-r--r-- 2754720270 45
+./skills drwxr-xr-x
+./skills/foo drwxr-xr-x
+./skills/foo/LICENSE -rw-r--r-- 3536717234 63
+./skills/foo/SKILL.md -rw-r--r-- 3367265300 72
+./skills/foo/empty.txt -rw-r--r-- 4294967295 0
+./skills/foo/scripts dr-xr-xr-x
+./skills/foo/scripts/run.sh -rw-r--r-- 343717043 8
+./skills/foo/sub drwxr-xr-x
+./skills/foo/sub/s.md -rw-r--r-- 2384106773 2
+./skills/foo/tool -rwxr-xr-x 1501752681 10
+./third_party.lock -rw-r--r-- 1890421994 205
+== src2
+== lock
+# third_party.lock - written by kit collect; name url path ref commit license date [skip] [upstream-date]
+foo	file://@T@/col/up/foo	skills/foo	-	ab9ffa3da3db2e82491ac2938f4908e736e9469a	MIT	@DAY@	-	2023-11-14
+== cache
+ab9ffa3da3db2e82491ac2938f4908e736e9469a
+== tmp
+== outside
+ls: cannot access 'victim': No such file or directory
+ls: cannot access 'pwned': No such file or directory
+
+@@gold case.97 296
 == rc 1
 == stdout
 == stderr
@@ -2436,7 +2482,7 @@ kit: 沒辦法寫 @T@/col/home/.config/agentkit/cache/collect
 ls: cannot access 'victim': No such file or directory
 ls: cannot access 'pwned': No such file or directory
 
-@@gold case.97 930
+@@gold case.98 930
 == rc 1
 == stdout
 == stderr
@@ -2461,6 +2507,47 @@ kit: 沒辦法寫 @T@/col/src
 foo	file://@T@/col/up/foo	skills/foo	-	ab9ffa3da3db2e82491ac2938f4908e736e9469a	MIT	@DAY@
 == cache
 ab9ffa3da3db2e82491ac2938f4908e736e9469a
+== tmp
+== outside
+ls: cannot access 'victim': No such file or directory
+ls: cannot access 'pwned': No such file or directory
+
+@@gold case.99 1620
+== rc 1
+== stdout
+== stderr
+kit: 沒辦法寫 @T@/col/src/plugins
+== src
+. drwxr-xr-x
+./kit.yaml -rw-r--r-- 2754720270 45
+./plugins dr-xr-xr-x
+./plugins/up.kit-old drwxr-xr-x
+./plugins/up.kit-old/.claude-plugin drwxr-xr-x
+./plugins/up.kit-old/.claude-plugin/plugin.json -rw-r--r-- 48040593 125
+./plugins/up.kit-old/.mcp.json -rw-r--r-- 3586053867 3
+./plugins/up.kit-old/LICENSE -rw-r--r-- 3536717234 63
+./plugins/up.kit-old/agents drwxr-xr-x
+./plugins/up.kit-old/agents/a.md -rw-r--r-- 2418082923 2
+./plugins/up.kit-old/commands drwxr-xr-x
+./plugins/up.kit-old/commands/c.md -rw-r--r-- 2475711845 2
+./plugins/up.kit-old/hooks drwxr-xr-x
+./plugins/up.kit-old/hooks/a.json -rw-r--r-- 3586053867 3
+./plugins/up.kit-old/hooks/run.js -rw-r--r-- 1126097974 6
+./plugins/up.kit-old/omp-ext drwxr-xr-x
+./plugins/up.kit-old/omp-ext/x.js -rw-r--r-- 1592785977 4
+./plugins/up.kit-old/package.json -rw-r--r-- 2719779792 119
+./plugins/up.kit-old/pi-ext drwxr-xr-x
+./plugins/up.kit-old/pi-ext/index.js -rw-r--r-- 3017835378 6
+./plugins/up.kit-old/skills drwxr-xr-x
+./plugins/up.kit-old/skills/one drwxr-xr-x
+./plugins/up.kit-old/skills/one/SKILL.md -rw-r--r-- 1386811564 38
+./third_party.lock -rw-r--r-- 3046854120 221
+== src2
+== lock
+# third_party.lock - written by kit collect; name url path ref commit license date [skip] [upstream-date]
+up	file://@T@/col/up/plug	.	-	8f48f3ca620214f55dee4ec13bdd98a39f3e6b40	MIT	@DAY@	hooks/band.json,hooks/band	2023-11-14
+== cache
+8f48f3ca620214f55dee4ec13bdd98a39f3e6b40
 == tmp
 == outside
 ls: cannot access 'victim': No such file or directory

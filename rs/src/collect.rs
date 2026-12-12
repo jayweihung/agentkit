@@ -551,6 +551,39 @@ impl Col {
             }
         }
     }
+    /// OUT copied in DST's place (a skill's or a plugin's folder): beside it first (DST.kit-new), then the one there moved aside
+    /// (DST.kit-old) and taken away only once the new one is in. A DST.kit-old with no DST (a collect stopped half way) is
+    /// the only copy: put back first, never taken away. Whatever cannot be done said, with where the old one is
+    fn swap_in(&mut self, out: &[u8], dst: &[u8]) -> R<()> {
+        let there = |x: &[u8]| std::fs::symlink_metadata(bp(x)).is_ok();
+        let (new, old) = (cat(&[dst, b".kit-new"]), cat(&[dst, b".kit-old"]));
+        if !there(dst) && there(&old) && std::fs::rename(bp(&old), bp(dst)).is_err() {
+            return self.no(&["上次收到一半，舊的在 ".as_bytes(), &old, "，放不回 ".as_bytes(), dst, "：沒有收，請先把它改回來".as_bytes()]);
+        }
+        rm_rf(&new);
+        if !self.run("cp", &[b"-R", out, &new]) {
+            rm_rf(&new);
+            return self.no(&["沒辦法複製到 ".as_bytes(), &new, "，沒有收（原本的沒動）".as_bytes()]);
+        }
+        rm_rf(&old); // (DST there: an old one left beside it is not the only copy)
+        let had = there(dst);
+        if had && std::fs::rename(bp(dst), bp(&old)).is_err() {
+            rm_rf(&new);
+            return self.no(&["沒辦法換掉 ".as_bytes(), dst, "，沒有收（原本的沒動）".as_bytes()]);
+        }
+        if std::fs::rename(bp(&new), bp(dst)).is_err() {
+            rm_rf(&new);
+            if had && std::fs::rename(bp(&old), bp(dst)).is_err() {
+                return self.no(&["沒辦法換上 ".as_bytes(), dst, "，沒有收；原本的在 ".as_bytes(), &old, "，放不回去，請把它改回 ".as_bytes(), dst]);
+            }
+            return self.no(&["沒辦法換上 ".as_bytes(), dst, "，沒有收（原本的沒動）".as_bytes()]);
+        }
+        rm_rf(&old);
+        if there(&old) {
+            self.warn(&cat(&["收好了，但舊的 ".as_bytes(), &old, " 刪不掉，請自己刪".as_bytes()]));
+        }
+        Ok(())
+    }
     /// mktemp -d "${TMPDIR:-/tmp}/PRE.XXXXXX"
     fn mktemp(&mut self, pre: &str) -> R<B> {
         match mktemp_d(pre) {
@@ -1380,29 +1413,7 @@ impl Col {
             self.run("cp", &[&lic, &cat(&[&out, b"/", &lb])]);
         }
         let _ = std::fs::create_dir_all(bp(&cat(&[&dir, b"/skills"])));
-        // copied beside it first: the one collected before stays till this one is all there (cp said why it could not)
-        let new = cat(&[&dst, b".kit-new"]);
-        rm_rf(&new);
-        if !self.run("cp", &[b"-R", &out, &new]) {
-            rm_rf(&new);
-            return self.no(&["沒辦法複製到 ".as_bytes(), &new, "，沒有收（原本的沒動）".as_bytes()]);
-        }
-        // the one there moved aside first, taken away only once the new one is in its place (put back when it cannot be)
-        let old = cat(&[&dst, b".kit-old"]);
-        rm_rf(&old);
-        let had = std::fs::symlink_metadata(bp(&dst)).is_ok();
-        if had && std::fs::rename(bp(&dst), bp(&old)).is_err() {
-            rm_rf(&new);
-            return self.no(&["沒辦法換掉 ".as_bytes(), &dst, "，沒有收（原本的沒動）".as_bytes()]);
-        }
-        if std::fs::rename(bp(&new), bp(&dst)).is_err() {
-            rm_rf(&new);
-            if had {
-                let _ = std::fs::rename(bp(&old), bp(&dst));
-            }
-            return self.no(&["沒辦法換上 ".as_bytes(), &dst, "，沒有收（原本的沒動）".as_bytes()]);
-        }
-        rm_rf(&old);
+        self.swap_in(&out, &dst)?;
         let line = cat(&[&name, b"\t", &cx.url, b"\t", if cx.path.is_empty() { b"." } else { &cx.path }, b"\t", if cx.rf.is_empty() { b"-" } else { &cx.rf }, b"\t", &cx.sha, b"\t", kind.as_bytes(), b"\t", &today(), b"\t-\t", &commit_day(&cx.repo, &cx.sha)]);
         self.lock_set(&dir, &line);
         if let Some(t) = self.tmp.take() {
@@ -1602,29 +1613,7 @@ impl Col {
         }
         rm_rf(&cat(&[&out, b"/.claude-plugin/marketplace.json"])); // the author's own list (where to download it): kit has its own
         let _ = std::fs::create_dir_all(bp(&cat(&[&dir, b"/plugins"])));
-        // copied beside it first: the one collected before stays till this one is all there (cp said why it could not)
-        let new = cat(&[&dst, b".kit-new"]);
-        rm_rf(&new);
-        if !self.run("cp", &[b"-R", &out, &new]) {
-            rm_rf(&new);
-            return self.no(&["沒辦法複製到 ".as_bytes(), &new, "，沒有收（原本的沒動）".as_bytes()]);
-        }
-        // the one there moved aside first, taken away only once the new one is in its place (put back when it cannot be)
-        let old = cat(&[&dst, b".kit-old"]);
-        rm_rf(&old);
-        let had = std::fs::symlink_metadata(bp(&dst)).is_ok();
-        if had && std::fs::rename(bp(&dst), bp(&old)).is_err() {
-            rm_rf(&new);
-            return self.no(&["沒辦法換掉 ".as_bytes(), &dst, "，沒有收（原本的沒動）".as_bytes()]);
-        }
-        if std::fs::rename(bp(&new), bp(&dst)).is_err() {
-            rm_rf(&new);
-            if had {
-                let _ = std::fs::rename(bp(&old), bp(&dst));
-            }
-            return self.no(&["沒辦法換上 ".as_bytes(), &dst, "，沒有收（原本的沒動）".as_bytes()]);
-        }
-        rm_rf(&old);
+        self.swap_in(&out, &dst)?;
         let line = cat(&[
             &n, b"\t", &cx.url, b"\t", if cx.path.is_empty() { b"." } else { &cx.path }, b"\t", if cx.rf.is_empty() { b"-" } else { &cx.rf }, b"\t", &cx.sha, b"\t", kind.as_bytes(), b"\t",
             &today(), b"\t", if cx.skip.is_empty() { b"-" } else { &cx.skip }, b"\t", &commit_day(&cx.repo, &cx.sha),
