@@ -5,6 +5,7 @@ use crate::task_w::fallback;
 use std::path::PathBuf;
 
 /// KIT_LIB as unix/kit works it out from $0 (KIT_RS_SH): its folder, else the folder of what it links to
+#[cfg(not(windows))]
 fn kit_lib() -> Option<PathBuf> {
     let s = std::env::var_os("KIT_RS_SH").filter(|v| !v.is_empty())?;
     let p = PathBuf::from(s);
@@ -15,16 +16,27 @@ fn kit_lib() -> Option<PathBuf> {
     let l = std::fs::read_link(&p).ok().map(|t| if t.is_absolute() { t } else { d.join(t) }).unwrap_or(p);
     l.parent().map(|d| d.to_path_buf())
 }
-/// KIT_VERSION, KIT_API of that unix/kit
+/// (Windows) kit.ps1's $KitLib: the folder of the kit.ps1 that kit.cmd or it handed this over beside (KIT_RS_PS1), else
+/// kit-rs.exe's own (lib\ of an installed kit, both there)
+#[cfg(windows)]
+pub fn ps_lib() -> Option<PathBuf> {
+    let f = std::env::var_os("KIT_RS_PS1").filter(|v| !v.is_empty()).map(PathBuf::from).or_else(|| std::env::current_exe().ok())?;
+    f.parent().map(|p| p.to_path_buf())
+}
+/// KIT_VERSION, KIT_API of that unix/kit (KIT_API: built in, build.rs checks it is unix/kit's and kit.ps1's); Windows: of
+/// ps_lib, as kit.ps1's
 pub fn version_api() -> Option<(B, B)> {
+    #[cfg(windows)]
+    let lib = ps_lib()?;
+    #[cfg(not(windows))]
     let lib = kit_lib()?;
     let mut v = std::fs::read(lib.join("VERSION")).or_else(|_| std::fs::read(lib.join("../VERSION"))).unwrap_or_else(|_| b"dev".to_vec());
+    #[cfg(windows)]
+    v.retain(|&c| c != b'\r'); // (kit.ps1's .Trim(): a CR LF file's CR too)
     while v.last() == Some(&b'\n') {
         v.pop();
     }
-    let me = std::fs::read(std::env::var_os("KIT_RS_SH")?).ok()?;
-    let api = lines(&me).find_map(|l| l.strip_prefix(b"KIT_API=").map(|x| x.to_vec()))?;
-    Some((v, api))
+    Some((v, env!("KIT_API").as_bytes().to_vec()))
 }
 
 /// tab_get TABDIR KEY : the first KEY line's value
@@ -58,6 +70,16 @@ pub fn list_main(a: &[&str]) -> i32 {
     }
     let k = crate::Kit::from_env();
     if !k.conf.join("machine.yaml").is_file() {
+        #[cfg(windows)]
+        {
+            // (kit.ps1's Need-Init; bash's own words elsewhere)
+            sh::put(true, "kit: 還沒設定：先打  kit init <網址或資料夾>\n".as_bytes());
+            if json {
+                sh::put(false, "{\"error\": {\"code\": \"not_init\", \"message\": \"還沒設定：先打  kit init <網址或資料夾>\"}}\n".as_bytes());
+            }
+            return 1;
+        }
+        #[cfg(not(windows))]
         return fallback("tab-odd");
     }
     let Some((ver, api)) = (if json { version_api() } else { Some((B::new(), B::new())) }) else { return fallback("tab-odd") };

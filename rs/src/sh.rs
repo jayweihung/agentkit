@@ -541,6 +541,14 @@ pub fn in_path(n: &str) -> Option<PathBuf> {
     let names = if cfg!(windows) { pathext_names(n, std::env::var("PATHEXT").ok().as_deref()) } else { vec![n.to_string()] };
     first_in(std::env::split_paths(&path), &names, |f| f.metadata().is_ok_and(|m| m.is_file() && m.permissions().mode() & 0o111 != 0))
 }
+/// (Windows) kit.ps1's Prog-Path, Py-Path: NAME (EXACT: that file name only, else with PATHEXT's endings) on PATH, not in a
+/// WindowsApps folder (the Store's stubs)
+#[cfg(windows)]
+pub fn in_path_app(n: &str, exact: bool) -> Option<PathBuf> {
+    let path = std::env::var_os("PATH")?;
+    let names = if exact { vec![n.to_string()] } else { pathext_names(n, std::env::var("PATHEXT").ok().as_deref()) };
+    first_in(std::env::split_paths(&path).filter(|d| !d.to_string_lossy().to_ascii_lowercase().contains("windowsapps")), &names, |f| f.is_file())
+}
 /// (Windows) NAME with each PATHEXT ending in its order (none set: .COM;.EXE;.BAT;.CMD), as cmd and kit.ps1 look
 fn pathext_names(n: &str, pathext: Option<&str>) -> Vec<String> {
     pathext.filter(|p| !p.is_empty()).unwrap_or(".COM;.EXE;.BAT;.CMD").split(';').filter(|e| !e.is_empty()).map(|e| format!("{n}{}", e.to_ascii_lowercase())).collect()

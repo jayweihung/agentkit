@@ -44,7 +44,30 @@ pub fn fallback(code: &str) -> i32 {
             let _ = writeln!(o, "{code}\t{}", a.join(" "));
         }
     }
+    #[cfg(windows)]
+    if let Some(c) = win_refuse(code) {
+        return c;
+    }
     3
+}
+/// (Windows) kit-rs.exe says no kit.ps1 for these any more (#291: kit.ps1 goes): what bash would read in its own way is an
+/// input kit does not take: said, exit 1, nothing written (each of these falls back before it writes or says anything)
+#[cfg(windows)]
+fn win_refuse(code: &str) -> Option<i32> {
+    let arg = |i: usize| std::env::args_os().nth(i).map(|x| x.to_string_lossy().into_owned()).unwrap_or_default();
+    let a1 = arg(1);
+    let ok = matches!(code, "tab-odd" | "agents-odd" | "describe-odd" | "new-odd" | "tools-odd" | "outdated-odd") || (code == "office-usage" && a1 == "channel");
+    if !ok {
+        return None;
+    }
+    let cmd = if code == "office-usage" { format!("channel {}", arg(2)) } else { a1 };
+    let m = format!("kit {cmd} 看不懂這個輸入（{code}），什麼都沒改：名字或參數裡有換行、反斜線、萬用字元，或 machine.yaml、來源的 kit.yaml、讀到的檔案有 kit 讀不懂的地方（先打  kit check  看看）");
+    crate::sh::put(true, format!("kit: {m}\n").as_bytes());
+    if std::env::args_os().any(|x| x == "--json" || x == "--look") {
+        let j = crate::sh::json_s(m.as_bytes());
+        crate::sh::put(false, &[&b"{\"error\": {\"code\": \"odd\", \"message\": "[..], &j, b"}}\n"].concat());
+    }
+    Some(1)
 }
 pub(crate) type R<T> = Result<T, Stop>;
 /// kit's error words M (JSON: the error on stdout too), exit code 1 (bash's die_c)

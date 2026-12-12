@@ -238,13 +238,14 @@ pub fn describe_main(a: &[B]) -> i32 {
         o.extend_from_slice(&l);
         o.push(b'\n');
     }
+    let unwritten = || die(&cat(&["寫不進 ".as_bytes(), &f]));
     if std::fs::write(bp(&tmp), &o).is_err() {
         let _ = std::fs::remove_file(bp(&tmp));
-        return die(&cat(&["寫不進 ".as_bytes(), &f]));
+        return unwritten();
     }
     if std::fs::rename(bp(&tmp), bp(&f)).is_err() {
         let _ = std::fs::remove_file(bp(&tmp));
-        return die(&cat(&["寫不進 ".as_bytes(), &f]));
+        return unwritten();
     }
     say(&cat(&[
         "已寫好 ".as_bytes(),
@@ -352,10 +353,7 @@ pub fn new_main(a: &[B]) -> i32 {
         if kind != b"mcp" || from.is_some() {
             return die_j(json, "usage", "用法：kit new mcp [名字] --config 檔案|- [--to 來源] [--look]".as_bytes(), b"");
         }
-        #[cfg(unix)]
         return mcp_new_config(&mut ck, &name, &c, &to, look);
-        #[cfg(not(unix))]
-        return { let _ = c; fallback("new-odd") };
     }
     if look {
         return die_j(json, "usage", "--look 要和 --config 一起用：kit new mcp [名字] --config 檔案 --look".as_bytes(), b"");
@@ -440,16 +438,21 @@ fn ver_top(o: &[u8]) -> B {
     }
     best
 }
-#[cfg(unix)]
+/// npm view PKG version (30 seconds at most): the highest version it says
 fn npm_view(stage: &std::path::Path, pkg: &[u8]) -> B {
+    #[cfg(unix)]
     use std::os::unix::process::CommandExt;
+    #[cfg(unix)]
     extern "C" {
         fn kill(pid: i32, sig: i32) -> i32;
     }
-    if sh::in_path("npm").is_none() {
-        return B::new();
-    }
-    let Ok(mut c) = Command::new("npm").arg("view").arg(bp(pkg)).arg("version").current_dir(stage).stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::null()).process_group(0).spawn() else { return B::new() };
+    let Some(npm) = sh::in_path("npm") else { return B::new() };
+    let mut c = Command::new(if cfg!(windows) { npm } else { PathBuf::from("npm") }); // (Windows: npm.cmd, PATHEXT's)
+    c.arg("view").arg(bp(pkg)).arg("version").current_dir(stage).stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::null());
+    #[cfg(unix)]
+    c.process_group(0);
+    let Ok(mut c) = c.spawn() else { return B::new() };
+    #[cfg(unix)]
     let pid = c.id() as i32;
     let mut so = c.stdout.take();
     let rd = std::thread::spawn(move || {
@@ -466,9 +469,14 @@ fn npm_view(stage: &std::path::Path, pkg: &[u8]) -> B {
             break;
         }
         if std::time::Instant::now() >= end {
-            unsafe { kill(-pid, 15) };
-            std::thread::sleep(std::time::Duration::from_secs(1));
-            unsafe { kill(-pid, 9) };
+            #[cfg(unix)]
+            {
+                unsafe { kill(-pid, 15) };
+                std::thread::sleep(std::time::Duration::from_secs(1));
+                unsafe { kill(-pid, 9) };
+            }
+            #[cfg(windows)]
+            let _ = c.kill();
             let _ = c.wait();
             break;
         }
@@ -494,7 +502,6 @@ fn url_host(u: &[u8]) -> B {
     s[..e].to_ascii_lowercase()
 }
 /// mcp_latest npm|pip PKG[@RANGE] : its newest version (matching RANGE); empty when kit cannot tell; None: a source's yaml it cannot read (ck.bad)
-#[cfg(unix)]
 fn mcp_latest(ck: &mut Ck, stage: &std::path::Path, kind: &[u8], pkg: &[u8], err: &mut B) -> Option<B> {
     let v = match kind {
         b"npm" => npm_view(stage, pkg),
@@ -546,8 +553,11 @@ fn mcp_latest(ck: &mut Ck, stage: &std::path::Path, kind: &[u8], pkg: &[u8], err
             .unwrap_or_default(),
     )
 }
-/// mcp.awk -v mode=FORM -v name=NAME [-v pin=V] IN : its lines (as $(...) has them)
+/// mcp.awk -v mode=FORM -v name=NAME [-v pin=V] IN : its lines (as $(...) has them); Windows: mcp.rs's, the same
 fn mcp_awk(lib: &std::path::Path, form: &str, name: &[u8], pin: Option<&[u8]>, input: &std::path::Path) -> Option<B> {
+    if cfg!(windows) {
+        return Some(chomp(crate::mcp::paste(form, &std::fs::read(input).ok()?, name, pin.unwrap_or_default())));
+    }
     let mut c = Command::new("awk");
     c.env("LC_ALL", "C").arg("-f").arg(lib.join("mcp.awk")).args(["-v", &format!("mode={form}"), "-v"]).arg(bp(&cat(&[b"name=", name])));
     if let Some(p) = pin {
@@ -583,20 +593,22 @@ fn mcp_paste_err(out: &[u8], json: bool) -> Option<i32> {
     let code = if code.is_empty() { "error".to_string() } else { String::from_utf8_lossy(&code).into_owned() };
     Some(die_j(json, &code, &msg, &extra))
 }
-#[cfg(unix)]
 fn mcp_new_config(ck: &mut Ck, name: &[u8], config: &[u8], to: &[u8], look: bool) -> i32 {
     let json = look;
     if !name.is_empty() && !sh::valid_name(name) {
         return die_j(json, "bad_name", &cat(&["名字只能用小寫英文、數字和 -：".as_bytes(), name]), b"");
     }
-    let Some(lib) = ck.lib.clone() else { return die_j(json, "no-kit", "找不到 kit 的 mcp.awk：先跑 kit self-update".as_bytes(), b"") };
+    // (Windows: no mcp.awk, mcp.rs's paste reads it)
+    let lib = if cfg!(windows) { PathBuf::new() } else {
+        let Some(lib) = ck.lib.clone() else { return die_j(json, "no-kit", "找不到 kit 的 mcp.awk：先跑 kit self-update".as_bytes(), b"") };
+        lib
+    };
     // new and 0700, never one already there: the paste may hold a token
     let Some(tmp) = crate::os::mktemp_d("kit-mcp") else { return die_j(json, "no-write", "開不了暫存資料夾".as_bytes(), b"") };
     let r = mcp_new_in(ck, &lib, &tmp, name, config, to, json);
     let _ = std::fs::remove_dir_all(&tmp);
     r
 }
-#[cfg(unix)]
 fn mcp_new_in(ck: &mut Ck, lib: &std::path::Path, tmp: &std::path::Path, name: &[u8], config: &[u8], to: &[u8], json: bool) -> i32 {
     // the paste (a BOM off its first line, each line ending in a new line), from stdin or the file
     let raw = if config == b"-" {
@@ -952,8 +964,7 @@ fn put_err(b: &[u8]) {
 fn new_check(ck: &mut Ck, dir: &[u8]) {
     let bad = match ck.check_dirs(&[dir.to_vec()]) {
         Ok(()) => ck.probs > 0,
-        // (Windows: the kit.ps1 that handed this over says it, KIT_RS_PS1)
-        Err(_) if cfg!(windows) && !env("KIT_RS_PS1").is_empty() => !crate::hooks::kit_cmd(&[b"check", dir]).env("KIT_RS", "off").status().is_ok_and(|s| s.success()),
+        // (a source kit check cannot read: a problem)
         Err(_) => true,
     };
     if bad {
@@ -964,6 +975,9 @@ fn new_check(ck: &mut Ck, dir: &[u8]) {
 // ---------- kit tools ----------
 /// tool_os: KIT_OS, else uname -s
 fn tool_os() -> B {
+    if cfg!(windows) {
+        return b"windows".to_vec(); // (kit.ps1's Tool-Os)
+    }
     let k = env("KIT_OS");
     if !k.is_empty() {
         return k;
@@ -1061,6 +1075,52 @@ mod probe {
     }
 }
 
+#[cfg(windows)]
+mod probe {
+    use super::*;
+    use std::io::Read;
+    use std::os::windows::process::CommandExt;
+    pub fn clt_stub(_: &[u8], _: &[u8]) -> bool {
+        false
+    }
+    /// kit.ps1's Tool-Version: what PROGRAM --version says, stdout then stderr (4 KB of each at most), given up after
+    /// KIT_PROBE_WAIT seconds (it killed then); a program that does not start: nothing
+    pub fn version(p: &[u8]) -> Option<B> {
+        let w = String::from_utf8_lossy(&env("KIT_PROBE_WAIT")).into_owned();
+        let ms = if !w.is_empty() && w.bytes().all(|c| c.is_ascii_digit()) { w.parse::<u64>().unwrap_or(5).saturating_mul(1000) } else { 5000 };
+        let Ok(mut c) = Command::new(bp(p)).arg("--version").stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::piped()).creation_flags(0x0800_0000).spawn() else { return Some(B::new()) };
+        let read = |r: Option<Box<dyn Read + Send>>| {
+            let (tx, rx) = std::sync::mpsc::channel();
+            std::thread::spawn(move || {
+                let mut out = B::new();
+                if let Some(mut r) = r {
+                    let mut buf = [0u8; 4096];
+                    while out.len() < 4096 {
+                        match r.read(&mut buf[..4096 - out.len()]) {
+                            Ok(0) | Err(_) => break,
+                            Ok(n) => out.extend_from_slice(&buf[..n]),
+                        }
+                    }
+                }
+                let _ = tx.send(out);
+            });
+            rx
+        };
+        let (o, e) = (read(c.stdout.take().map(|x| Box::new(x) as Box<dyn Read + Send>)), read(c.stderr.take().map(|x| Box::new(x) as Box<dyn Read + Send>)));
+        let end = std::time::Instant::now() + std::time::Duration::from_millis(ms);
+        let mut so = o.recv_timeout(end.saturating_duration_since(std::time::Instant::now())).ok();
+        if !matches!(c.try_wait(), Ok(Some(_))) {
+            let _ = c.kill();
+        }
+        let _ = c.wait();
+        let sec = std::time::Duration::from_secs(1);
+        if so.is_none() {
+            so = o.recv_timeout(sec).ok();
+        }
+        Some(cat(&[&so.unwrap_or_default(), &e.recv_timeout(sec).unwrap_or_default()]))
+    }
+}
+
 /// clt_stub PATH (prog_path's): a Mac's install stub for git or python3
 pub fn clt_stub_pub(p: &[u8]) -> bool {
     #[cfg(unix)]
@@ -1098,7 +1158,7 @@ fn first_version(s: &[u8]) -> B {
 
 /// tool_cache's, for a program kit has a recipe for: its title (else its name), the version here (empty: none), kit's install
 /// and upgrade commands (tool_argv's words joined; empty: no way to install it here)
-#[cfg(unix)]
+#[cfg_attr(windows, allow(dead_code))] // (title, upg: list --json's, not on Windows)
 pub(crate) struct Tc {
     pub name: B,
     pub title: B,
@@ -1107,10 +1167,12 @@ pub(crate) struct Tc {
     pub upg: B,
 }
 /// tool_cache : each program kit has a recipe for (tool_names: the sources' tools/*.yaml, then kit's own; once each, a good
-/// name), looked at once, and the recipes skipped (a yaml error: the words for it); None: no lib beside kit-rs, or machine.yaml
+/// name), looked at once, and the recipes skipped (a yaml error: the words for it); None: no lib beside kit-rs, (Windows: kit.ps1's lib folder), or machine.yaml
 /// or a source it cannot read (ck.bad says why)
-#[cfg(unix)]
 pub(crate) fn tool_cache(ck: &mut Ck) -> Option<(Vec<Tc>, Vec<B>)> {
+    #[cfg(windows)]
+    let lib = sh::pb(&crate::tabs::ps_lib()?);
+    #[cfg(not(windows))]
     let lib = sh::pb(&ck.lib.clone()?);
     let e0 = ck.err.len();
     let mut skipped: Vec<B> = Vec::new();
@@ -1167,9 +1229,12 @@ pub(crate) fn tool_cache(ck: &mut Ck) -> Option<(Vec<Tc>, Vec<B>)> {
             if !bin_ok(b) {
                 continue;
             }
+            #[cfg(windows)]
+            let Some(p) = sh::in_path_app(&String::from_utf8_lossy(b), false) else { continue };
+            #[cfg(not(windows))]
             let Some(p) = sh::in_path(&String::from_utf8_lossy(b)) else { continue };
             let p = sh::pb(&p);
-            if !p.starts_with(b"/") || probe::clt_stub(&os, &p) {
+            if (!cfg!(windows) && !p.starts_with(b"/")) || probe::clt_stub(&os, &p) {
                 continue;
             }
             let Some(out) = probe::version(&p) else { continue };
@@ -1192,18 +1257,22 @@ pub(crate) fn tool_cache(ck: &mut Ck) -> Option<(Vec<Tc>, Vec<B>)> {
             }
             let ok = match m {
                 b"brew" | b"scoop" | b"winget" => sh::in_path(&String::from_utf8_lossy(m)).is_some(),
-                b"apt" => sh::cmd_out("id", &["-u"]).is_some_and(|u| u == b"0") && sh::in_path("apt-get").is_some(),
+                b"apt" => !cfg!(windows) && sh::cmd_out("id", &["-u"]).is_some_and(|u| u == b"0") && sh::in_path("apt-get").is_some(),
+                #[cfg(windows)]
+                b"pip" => sh::in_path_app("python.exe", true).is_some(),
+                #[cfg(not(windows))]
                 b"pip" => sh::in_path("python3").is_some_and(|p| !probe::clt_stub(&os, &sh::pb(&p))),
                 _ => false,
             };
             if !ok {
                 continue;
             }
+            let py: &[u8] = if cfg!(windows) { b"python" } else { b"python3" };
             let acc: &[&[u8]] = &[b"--accept-source-agreements", b"--accept-package-agreements"];
             let (i, u): (Vec<&[u8]>, Vec<&[u8]>) = match m {
                 b"brew" => (vec![b"brew", b"install", p], vec![b"brew", b"upgrade", p]),
                 b"apt" => (vec![b"apt-get", b"install", b"-y", p], vec![b"apt-get", b"install", b"-y", p]),
-                b"pip" => (vec![b"python3", b"-m", b"pip", b"install", b"--user", b"--only-binary=:all:", p], vec![b"python3", b"-m", b"pip", b"install", b"--user", b"--only-binary=:all:", b"--upgrade", p]),
+                b"pip" => (vec![py, b"-m", b"pip", b"install", b"--user", b"--only-binary=:all:", p], vec![py, b"-m", b"pip", b"install", b"--user", b"--only-binary=:all:", b"--upgrade", p]),
                 b"winget" => ([&[&b"winget"[..], b"install", b"--id", p, b"-e", b"--scope", b"user"][..], acc].concat(), [&[&b"winget"[..], b"upgrade", b"--id", p, b"-e"][..], acc].concat()),
                 _ => (vec![b"scoop", b"install", p], vec![b"scoop", b"update", p]),
             };
@@ -1218,11 +1287,10 @@ pub(crate) fn tool_cache(ck: &mut Ck) -> Option<(Vec<Tc>, Vec<B>)> {
 }
 
 /// kit tools : each program kit has a recipe for, the version here, kit's install command
-#[cfg(unix)]
 pub fn tools_main(a: &[B]) -> i32 {
     let _ = a; // (cmd_tools takes no words: any are left as they are)
     let mut ck = Ck::from_env();
-    if ck.lib.is_none() {
+    if if cfg!(windows) { crate::tabs::ps_lib().is_none() } else { ck.lib.is_none() } {
         return die("找不到 kit 的程式資料夾：先跑 kit self-update".as_bytes());
     }
     let Some((tc, skipped)) = tool_cache(&mut ck) else { return die(&ck.bad()) };
@@ -1231,17 +1299,15 @@ pub fn tools_main(a: &[B]) -> i32 {
     }
     let mut o = B::new();
     for t in tc {
-        let pad = |s: &[u8], w: usize| -> B { cat(&[s, &vec![b' '; w.saturating_sub(s.len())]]) };
+        // (bash's printf %-Ns: bytes; kit.ps1's -f {0,-N}: characters)
+        let wide = |s: &[u8]| if cfg!(windows) { String::from_utf8_lossy(s).encode_utf16().count() } else { s.len() };
+        let pad = |s: &[u8], w: usize| -> B { cat(&[s, &vec![b' '; w.saturating_sub(wide(s))]]) };
         let h = if t.have.is_empty() { "（沒有）".as_bytes().to_vec() } else { t.have };
         let c = if t.inst.is_empty() { "（這台沒有可以用的安裝方式）".as_bytes().to_vec() } else { t.inst };
         o.extend_from_slice(&cat(&[&pad(&t.name, 8), b" ", &pad(&h, 12), b" ", &c, b"\n"]));
     }
     put(false, &o);
     0
-}
-#[cfg(not(unix))]
-pub fn tools_main(_: &[B]) -> i32 {
-    fallback("tools-odd")
 }
 
 // ---------- kit outdated ----------
@@ -1695,11 +1761,19 @@ fn awk_j(s: &[u8]) -> B {
 /// outdated_diff NAME TO FILE JSON : what the author changed in collected NAME's folder since it was collected: the commits
 /// that touched it and its files (+/- lines), or with FILE that file's diff. A partial clone kept COLLECT_KEEP minutes under
 /// $KIT_CONF/cache/outdated (its history since then without file contents, then only the contents the diff needs)
-#[cfg(not(unix))]
-fn outdated_diff(_: &[u8], _: &[u8], _: &[u8], _: bool) -> i32 {
-    fallback("outdated-odd") // (kit.ps1's)
+/// rm -rf P
+fn rm_rf(p: &[u8]) {
+    let q = bp(p);
+    match std::fs::symlink_metadata(&q) {
+        Ok(m) if m.is_dir() => {
+            let _ = std::fs::remove_dir_all(&q);
+        }
+        Ok(_) => {
+            let _ = std::fs::remove_file(&q);
+        }
+        Err(_) => {}
+    }
 }
-#[cfg(unix)]
 fn outdated_diff(name: &[u8], to: &[u8], file: &[u8], json: bool) -> i32 {
     // (a name awk -v reads its own way or compares as a number)
     if name.contains(&b'\\') || std::str::from_utf8(name).ok().and_then(|s| s.trim().parse::<f64>().ok()).is_some() {
@@ -1769,7 +1843,7 @@ fn outdated_diff(name: &[u8], to: &[u8], file: &[u8], json: bool) -> i32 {
         // find C -mindepth 1 -maxdepth 1 -mmin +COLLECT_KEEP -exec rm -rf {} +
         for e in r.filter_map(|e| e.ok()) {
             if std::fs::symlink_metadata(e.path()).and_then(|m| m.modified()).is_ok_and(|t| tnow.duration_since(t).is_ok_and(|x| x.as_secs_f64() > 3600.0)) {
-                crate::collect::rm_rf(&sh::pb(&e.path()));
+                rm_rf(&sh::pb(&e.path()));
             }
         }
     }
@@ -1784,7 +1858,7 @@ fn outdated_diff(name: &[u8], to: &[u8], file: &[u8], json: bool) -> i32 {
     };
     let ok = |x: Option<std::process::Output>| x.is_some_and(|x| x.status.success());
     let quiet = |a: &[&str]| Command::new("git").args(a).stderr(Stdio::inherit()).stdout(Stdio::null()).status().is_ok_and(|s| s.success());
-    if !crate::collect::is_dir(&g) {
+    if !bp(&g).is_dir() {
         let gx = gs.to_str().map(|s| s.to_owned());
         let made = std::fs::create_dir_all(bp(&c)).is_ok()
             && gx.as_deref().is_some_and(|gx| {
@@ -1796,7 +1870,7 @@ fn outdated_diff(name: &[u8], to: &[u8], file: &[u8], json: bool) -> i32 {
                     && quiet(&["-C", gx, "config", "remote.origin.partialclonefilter", "blob:none"])
             });
         if !made {
-            crate::collect::rm_rf(&g);
+            rm_rf(&g);
             return die_j(json, "error", &cat(&["沒辦法在 ".as_bytes(), &c, " 開暫存的 repo".as_bytes()]), b"");
         }
     }

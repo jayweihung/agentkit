@@ -55,6 +55,9 @@ fn json_arr(v: &[B]) -> B {
 
 /// the folder a tab ran in, kit's own for it (dir_root: the nearest at or above it with .agentkit, not / or home); None: bash's way
 pub(crate) fn tab_folder(dir: &[u8]) -> Option<B> {
+    if cfg!(windows) {
+        return Some(tab_folder_win(dir));
+    }
     if !dir.starts_with(b"/") {
         return None; // (no dir, a relative one: cd's own way)
     }
@@ -75,6 +78,24 @@ pub(crate) fn tab_folder(dir: &[u8]) -> Option<B> {
     }
     // (the folder itself home or /: dir_root gives it, tab_folder looks there)
     Some(if is_file(&cat(&[&d0, b"/.agentkit"])) { d0 } else { B::new() })
+}
+/// (Windows) kit.ps1's Tab-Folder: none, or not a folder: no folder's own; Dir-Root: the nearest one with .agentkit up to the
+/// drive's root or home, else the folder itself if it has one
+fn tab_folder_win(dir: &[u8]) -> B {
+    if dir.is_empty() || !bp(dir).is_dir() {
+        return B::new();
+    }
+    let d = real_dir(dir).unwrap_or_else(|| dir.to_vec());
+    let home = env("HOME");
+    let h = real_dir(&home).unwrap_or(home);
+    let mut a = bp(&d);
+    while let Some(p) = a.parent().filter(|p| !p.as_os_str().is_empty() && sh::pb(&a) != h).map(|p| p.to_path_buf()) {
+        if a.join(".agentkit").is_file() {
+            return sh::pb(&a);
+        }
+        a = p;
+    }
+    if is_file(&cat(&[&d, b"/.agentkit"])) { d } else { B::new() }
 }
 /// dir_lines DIR : its .agentkit's (not:)kind:name lines, each once
 fn dir_lines(d: &[u8], marks: bool) -> Vec<B> {
@@ -488,7 +509,7 @@ pub fn tab_bind_main(a: &[B]) -> i32 {
             }
         }
     }
-    if sets.iter().any(|(_, v)| v.contains(&b'\\') || v.contains(&b'\n')) {
+    if sets.iter().any(|(_, v)| (!cfg!(windows) && v.contains(&b'\\')) || v.contains(&b'\n')) { // (Windows: a folder's \ as it is, kit.ps1's)
         return fallback("tab-odd");
     }
     let sh0 = sh::Sh::new(k.conf.clone());
