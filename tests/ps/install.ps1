@@ -136,7 +136,7 @@ foreach ($l in "$([char]0xFEFF)approvals: C:/none", 'approvals : C:/none', '  ap
     if ($x.rc -ne 1 -or ($x.out -replace '\s', '') -notmatch '核准紀錄沒有這一版|讀不出值') { $apBad += " [$l] $($x.rc)" } }
 if ($null -eq $ac) { Remove-Item env:AGENTKIT_CONFIG } else { $env:AGENTKIT_CONFIG = $ac }
 if ($OnWindows -and $script:RsExe) {
-    $nv = { param($x) $x -creplace '0\.1\.[0-9]+', 'V' -creplace '[0-9a-f]{12}', 'C' }
+    $nv = { param($x) $x -creplace '0\.1\.[0-9]+', 'V' -creplace '[0-9a-f]{40}', 'C' -creplace '[0-9a-f]{12}', 'C' }   # (40: the -Rev of the words saying how to put kit-rs.exe back)
     Check "self-update by kit-rs.exe: a kit-rs.exe of that commit is put in, over an older one too ($($r0 -replace '\s+', ' '))" { $r0.Contains('kit：kit-rs 放好了（kit-rs-windows-x86_64，sha256 對過SHA256SUMS）') -and $s0 -ceq $c0 -and $s1 -ceq $c1 -and $c0 -cne $c1 }
     $si = New-Object Diagnostics.ProcessStartInfo $script:RsExe, '--commit'; $si.UseShellExecute = $false; $si.RedirectStandardOutput = $true
     $p = [Diagnostics.Process]::Start($si); $x = $p.StandardOutput.ReadToEnd(); $p.WaitForExit()
