@@ -52,7 +52,7 @@ if defined KIT_CODEX_ONLY set "KIT_RS_DENY=1"
 if defined KIT_CODEX_DENY set "KIT_RS_DENY=1"
 if exist "%KIT_RS_C%\machine.yaml" if not exist "%KIT_RS_C%\ctx\required-deny.txt" set "KIT_RS_DENY=1"
 if exist "%KIT_RS_C%\machine.yaml" if exist "%KIT_RS_C%\ctx\required-deny.txt" for %%f in ("%KIT_RS_C%\ctx\required-deny.txt") do if not "%%~zf"=="0" set "KIT_RS_DENY=1"
-if defined KIT_RS_DENY echo {"hookSpecificOutput": {"hookEventName": "PreToolUse", "permissionDecision": "deny", "permissionDecisionReason": "kit 少了這一版的 kit-rs.exe（跑 windows/install.ps1 裝回來）；工具限制查不了，先不准"}}
+if defined KIT_RS_DENY echo {"hookSpecificOutput": {"hookEventName": "PreToolUse", "permissionDecision": "deny", "permissionDecisionReason": "kit 少了這一版的 kit-rs.exe（跑 kit version 看怎麼裝回來）；工具限制查不了，先不准"}}
 goto badend
 :badsay
 >&2 echo kit: 少了這一版的 kit-rs.exe（不見了、壞了，或不是這一版）：跑  powershell -NoProfile -ExecutionPolicy Bypass -File "%~dp0lib\install.ps1" -Repo "%KIT_RS_REPO%" -Rev %KIT_RS_REV%  裝回來；還是不行就找 kit 的負責格

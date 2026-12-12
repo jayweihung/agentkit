@@ -145,7 +145,7 @@ task:check-commit)
 statusline:*) echo "kit：$m"; exit 0;;
 codex-guard:*)
     g=; if [ -n "${KIT_CODEX_ONLY:-}${KIT_CODEX_DENY:-}" ]; then g=1; elif [ -f "$c/machine.yaml" ]; then if [ ! -f "$c/ctx/required-deny.txt" ]; then g=1; elif [ -s "$c/ctx/required-deny.txt" ]; then g=1; fi; fi
-    if [ -n "$g" ]; then echo '{"hookSpecificOutput": {"hookEventName": "PreToolUse", "permissionDecision": "deny", "permissionDecisionReason": "kit 少了這一版的 kit-rs.exe（跑 windows/install.ps1 裝回來）；工具限制查不了，先不准"}}'; fi
+    if [ -n "$g" ]; then echo '{"hookSpecificOutput": {"hookEventName": "PreToolUse", "permissionDecision": "deny", "permissionDecisionReason": "kit 少了這一版的 kit-rs.exe（跑 kit version 看怎麼裝回來）；工具限制查不了，先不准"}}'; fi
     exit 0;;
 esac
 echo "kit: $m" >&2
