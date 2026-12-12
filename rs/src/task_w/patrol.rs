@@ -1216,6 +1216,12 @@ fn repeat(r: &mut Run, rp: &[u8]) -> i32 {
 }
 
 /// rca_check: cards stuck in one channel RCA_MIN or more, each RCA_AGE or longer: a card for the supervisor to find the cause
+/// the patrol lines rca does not count as stuck: a question for jay (ask; jaywait: an action waiting on one, #335), a time
+/// come, an event not wired, split work, an action handed out, a repeat, a tab held (#365: the patrol filters these before rca,
+/// rca skips them itself too)
+fn rca_skip(why: &[u8]) -> bool {
+    matches!(why, b"ask" | b"jaywait" | b"held" | b"timeup" | b"unwired" | b"splitx" | b"assigned" | b"repeat")
+}
 fn rca(r: &mut Run, out: &[u8]) -> i32 {
     let (ob, ok) = r.sh.boss();
     if !ok {
@@ -1249,7 +1255,7 @@ fn rca(r: &mut Run, out: &[u8]) -> i32 {
     for l in lines(out) {
         let f: Vec<&[u8]> = l.split(|&c| c == US).collect();
         let (id, why, s3) = (fd(&f, 0), fd(&f, 1), fd(&f, 2));
-        if id.is_empty() || rcards.contains(&id) || matches!(why, b"ask" | b"timeup" | b"unwired" | b"splitx" | b"assigned" | b"repeat") || (now as f64) - awk::num(s3) < age as f64 {
+        if id.is_empty() || rcards.contains(&id) || rca_skip(why) || (now as f64) - awk::num(s3) < age as f64 {
             continue;
         }
         let k = ch_of
@@ -1614,5 +1620,27 @@ mod t {
         assert_eq!(rd(b"1\x1f\x1f", 2), vec![b"1".to_vec(), b"".to_vec()]);
         assert_eq!(card_no("[#ops #12] 開工：x".as_bytes()), b"12".to_vec());
         assert_eq!(card_no(b"[#ops] x"), b"-".to_vec());
+    }
+    #[test]
+    fn rca_not_on_jaywait_or_held() {
+        for w in [&b"jaywait"[..], b"held", b"ask", b"timeup", b"unwired", b"splitx", b"assigned", b"repeat"] {
+            assert!(rca_skip(w), "{}", s(w));
+        }
+        for w in [&b"idle"[..], b"act", b"overdue", b"meet", b"user", b"no_agent", b"unreachable", b"goal_overdue"] {
+            assert!(!rca_skip(w), "{}", s(w));
+        }
+        // three cards of one channel, long ago, each only waiting on jay or held: no root-cause card, nothing kept
+        let d = crate::os::mktemp_d("kit-rca-test").unwrap();
+        let td = d.join("notes/tasks");
+        std::fs::create_dir_all(&td).unwrap();
+        for n in 1..=3 {
+            std::fs::write(td.join(format!("{n}.tsv")), format!("1\tnew\t\t\t卡 {n}\tqt-app\n1\ttake\tdev\tt7\t\t\n")).unwrap();
+        }
+        let sh = Sh::new(d.clone());
+        let mut r = Run::new(&sh, true, true);
+        let out = "1\x1fjaywait\x1f1\x1f要你決定\n2\x1fheld\x1f1\x1f停著\n3\x1fjaywait\x1f1\x1f要你按\n";
+        assert_eq!(rca(&mut r, out.as_bytes()), 0);
+        assert!(!td.join("rca.tsv").exists() && !td.join("4.tsv").exists());
+        std::fs::remove_dir_all(&d).unwrap();
     }
 }
