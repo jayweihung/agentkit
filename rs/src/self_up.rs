@@ -60,7 +60,7 @@ fn die(m: &[u8]) -> ! {
     }
     std::process::exit(1)
 }
-/// PROG ARGS: stdout taken (its new lines at the end off), stderr shown or not
+/// PROG ARGS: stdout taken (its new lines at the end off; Windows: CR LF too, as kit-rs.exe's own), stderr shown or not
 fn run(prog: &[u8], a: &[&[u8]], show: bool) -> (bool, B) {
     let mut c = Command::new(bp(prog));
     for x in a {
@@ -68,7 +68,13 @@ fn run(prog: &[u8], a: &[&[u8]], show: bool) -> (bool, B) {
     }
     c.stdin(Stdio::inherit()).stderr(if show { Stdio::inherit() } else { Stdio::null() });
     match c.output() {
-        Ok(o) => (o.status.success(), chomp(o.stdout)),
+        Ok(o) => {
+            let mut v = chomp(o.stdout);
+            while cfg!(windows) && matches!(v.last(), Some(b'\r' | b'\n')) {
+                v.pop();
+            }
+            (o.status.success(), v)
+        }
         Err(_) => (false, B::new()),
     }
 }

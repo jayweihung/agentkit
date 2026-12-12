@@ -253,7 +253,12 @@ fn main() {
         }
     }
     match a.as_slice() {
-        ["--commit"] => out(format!("{}\n", env!("KIT_COMMIT")).as_bytes()),
+        // LF on Windows too, not out()'s CR LF: the kit-rs.exe installed asks the new one this before it puts it in, and those of
+        // a6030b8 and 55b1f57 take only the LF off (the CR left: never the commit, no self-update on Windows)
+        ["--commit"] => {
+            let _ = std::io::stdout().write_all(concat!(env!("KIT_COMMIT"), "\n").as_bytes());
+            std::process::exit(0)
+        }
         // kit office patrol's and mine's (unix/kit's TASK_AWK patrol, autodone): TASK_IDLE, TASK_ACTIDLE, TASK_EVS, TASK_DOWN (down_win: from TAB to), TASK_MINE
         ["task", "list", "--patrol"] => {
             let env = |k: &str| std::env::var(k).unwrap_or_default();

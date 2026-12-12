@@ -75,10 +75,11 @@ Check 'self-update installs upstream''s commit, counts the clone''s own, leaves 
 # record's (here SHA256SUMS: no approvals) and it saying that commit itself; else none, and why
 $pa = $env:PROCESSOR_ARCHITECTURE; if (-not $OnWindows) { $env:PROCESSOR_ARCHITECTURE = 'AMD64' }
 Check 'self-update: no ~/src/kit-rs.git: no kit-rs.exe, why said' { -not (Test-Path (Join-Path $T 'inst3/lib/kit-rs.exe')) -and ($OnWindows -eq $false -or $o.Contains('kit：沒放 kit-rs（這台的 ~/src/kit-rs.git 沒有 kit-rs（CI 還沒放過）），照舊全用 PowerShell')) }
-function RsUp([string]$sum) {   # upstream one commit on; ~/src/kit-rs.git's kit-rs built from it (a file that is no exe), SHA256SUMS: SUM ('' its real one)
+function RsUp([string]$sum, [switch]$real) {   # upstream one commit on; ~/src/kit-rs.git's kit-rs built from it (a file that is no exe; -real: a small exe that says that commit, CR LF after it), SHA256SUMS: SUM ('' its real one)
     W (Join-Path $R 'VERSION') "0.1.$((Get-Random) % 1000 + 2)`n"; G -C $R commit -qam vx
     $kw = Join-Path $T "kw$(Get-Random)"; $kb = Join-Path $H 'src/kit-rs.git'; Remove-Item -Recurse -Force -LiteralPath $kb -ErrorAction SilentlyContinue
     W "$kw/COMMIT" "$(G -C $R rev-parse HEAD)`n"; W "$kw/kit-rs-windows-x86_64" "not an exe`n"
+    if ($real) { $xe = Join-Path $T "says$(Get-Random).exe"; Add-Type -OutputType ConsoleApplication -OutputAssembly $xe -TypeDefinition "public class S$(Get-Random) { public static void Main() { System.Console.Write(`"$(G -C $R rev-parse HEAD)\r\n`"); } }"; Copy-Item -Force -LiteralPath $xe -Destination "$kw/kit-rs-windows-x86_64" }
     if (-not $sum) { $sum = ([BitConverter]::ToString([Security.Cryptography.SHA256]::Create().ComputeHash([IO.File]::ReadAllBytes("$kw/kit-rs-windows-x86_64")))).Replace('-', '').ToLowerInvariant() }
     W "$kw/SHA256SUMS" "$sum  kit-rs-windows-x86_64`n"
     G init -q --bare $kb; G --git-dir=$kb --work-tree=$kw add -A; G --git-dir=$kb --work-tree=$kw commit -qm built; G --git-dir=$kb branch -f kit-rs HEAD
@@ -96,7 +97,9 @@ function RsIns([string]$c) {   # install.ps1 run by hand (no -Quiet) at commit C
     @{ out = $x; rc = $r; before = $b; after = (ReadT (Join-Path $T 'inst3/lib/.rev')).Trim() }
 }
 # (#291) self-update by kit-rs.exe too: the same words but for the version and commit each new upstream has (compared below)
-if ($OnWindows -and $script:RsExe) { $script:RsSelf = $true; try { RsUp ('0' * 64); $r1 = $o; RsUp ''; $r2 = $o } finally { $script:RsSelf = $false } }
+if ($OnWindows -and $script:RsExe) { $script:RsSelf = $true; try {
+    RsUp '' -real; $r0 = $o; $c0 = "$(G -C $R rev-parse HEAD)"; $p0 = Join-Path $T 'inst3/lib/kit-rs.exe'; $s0 = if (Test-Path -LiteralPath $p0) { "$(& $p0 --commit)".Trim() } else { '' }; RsUp '' -real; $s1 = "$(& $p0 --commit)".Trim(); $c1 = "$(G -C $R rev-parse HEAD)"
+    RsUp ('0' * 64); $r1 = $o; RsUp ''; $r2 = $o } finally { $script:RsSelf = $false } }
 RsUp ('0' * 64); $o1 = $o; $i1 = RsIns "$(G -C $R rev-parse HEAD)"; RsUp ''; $o2 = $o; $hc = "$(G -C $R rev-parse HEAD)"; $i2 = RsIns $hc; $i3 = RsIns $v1; $i4 = RsIns $hc
 # machine.yaml's approvals written another way (a BOM, a space before the colon, indented, quoted): never taken as none
 $ac = $env:AGENTKIT_CONFIG; $env:AGENTKIT_CONFIG = Join-Path $T 'apcfg'; [void](New-Item -ItemType Directory -Force -Path $env:AGENTKIT_CONFIG); $apBad = ''
@@ -106,6 +109,10 @@ foreach ($l in "$([char]0xFEFF)approvals: C:/none", 'approvals : C:/none', '  ap
 if ($null -eq $ac) { Remove-Item env:AGENTKIT_CONFIG } else { $env:AGENTKIT_CONFIG = $ac }
 if ($OnWindows -and $script:RsExe) {
     $nv = { param($x) $x -creplace '0\.1\.[0-9]+', 'V' -creplace '[0-9a-f]{12}', 'C' }
+    Check "self-update by kit-rs.exe: a kit-rs.exe of that commit is put in, over an older one too ($($r0 -replace '\s+', ' '))" { $r0.Contains('kit：kit-rs 放好了（kit-rs-windows-x86_64，sha256 對過SHA256SUMS）') -and $s0 -ceq $c0 -and $s1 -ceq $c1 -and $c0 -cne $c1 }
+    $si = New-Object Diagnostics.ProcessStartInfo $script:RsExe, '--commit'; $si.UseShellExecute = $false; $si.RedirectStandardOutput = $true
+    $p = [Diagnostics.Process]::Start($si); $x = $p.StandardOutput.ReadToEnd(); $p.WaitForExit()
+    Check 'kit-rs.exe --commit: 40 letters and LF, no CR (an older kit-rs.exe, updating to it, takes only the LF off)' { $x -cmatch '\A[0-9a-f]{40}\n\z' }
     Check 'self-update by kit-rs.exe: the words kit.ps1 says (not placed, why), its old kit-rs.exe kept' { (& $nv $r1) -ceq (& $nv $o1) -and (& $nv $r2) -ceq (& $nv $o2) -and -not (Get-ChildItem (Join-Path $T 'inst3/lib') -Filter 'kit-rs.new*') }
 }
 if ($null -eq $pa) { Remove-Item env:PROCESSOR_ARCHITECTURE -ErrorAction SilentlyContinue } else { $env:PROCESSOR_ARCHITECTURE = $pa }
