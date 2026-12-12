@@ -93,10 +93,11 @@ GSUB=(KIT "$(cd "$HERE/.." && pwd)" T "$T" TB "${T##*/}" H "$(hostname -s 2>/dev
 # and folders, a line each in name order, a file's sha256 of its normalized bytes (diff -r's view: links followed; a pipe:
 # x, not opened; gold normalizes the names); pack: DIR's files into one text file (a "@@gold NAME BYTES" line before each;
 # a byte not UTF-8 text, CR, \ as \xHH), unpack: back into DIR
+# (the host name H: not after a / either, so a host called home leaves /home/ in a path alone; home/t1 still @H@/t1)
 gold_pl() { perl -MDigest::SHA=sha256_hex -MFile::Find -e '
     my ($m, $d, @kv) = @ARGV; my @s; binmode STDIN; binmode STDOUT; local $/;
     while (@kv) { my ($n, $v) = splice(@kv, 0, 2); push @s, [$n, $v] if length $v }
-    sub nm { my $x = shift; for (@s) { my ($n, $v) = @$_; if ($n =~ /^(H|U|VER|PID)$/) { $x =~ s/(?<![A-Za-z0-9.-])\Q$v\E(?![A-Za-z0-9.-])/\@$n\@/g } else { $x =~ s/\Q$v\E/\@$n\@/g } } $x }
+    sub nm { my $x = shift; for (@s) { my ($n, $v) = @$_; if ($n eq "H") { $x =~ s/(?<![A-Za-z0-9.\/-])\Q$v\E(?![A-Za-z0-9.-])/\@$n\@/g } elsif ($n =~ /^(U|VER|PID)$/) { $x =~ s/(?<![A-Za-z0-9.-])\Q$v\E(?![A-Za-z0-9.-])/\@$n\@/g } else { $x =~ s/\Q$v\E/\@$n\@/g } } $x }
     if ($m eq "norm") { print nm(scalar <STDIN>) } elsif ($m eq "den") { my $x = <STDIN> // ""; for (@s) { my ($n, $v) = @$_; $x =~ s/\@\Q$n\E\@/$v/g } print $x }
     elsif ($m eq "pack") { my $u = qr/[\x09\x0A\x20-\x5B\x5D-\x7E]|[\xC2-\xDF][\x80-\xBF]|\xE0[\xA0-\xBF][\x80-\xBF]|[\xE1-\xEC\xEE\xEF][\x80-\xBF]{2}|\xED[\x80-\x9F][\x80-\xBF]|\xF0[\x90-\xBF][\x80-\xBF]{2}|[\xF1-\xF3][\x80-\xBF]{3}|\xF4[\x80-\x8F][\x80-\xBF]{2}/;
         opendir(my $h, $d) or die; for my $f (sort { my ($x, $i) = $a =~ /^(.*)\.(\d+)$/; my ($y, $j) = $b =~ /^(.*)\.(\d+)$/; $x cmp $y || $i <=> $j } grep { !/^\./ } readdir $h) {
