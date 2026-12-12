@@ -2,6 +2,7 @@
 //! #291 D1): kit-rs.exe's alone, never a 3. An input it does not take (a \ in a name, a folder where a file goes): exit 1, said,
 //! nothing written.
 use crate::ctx::{Ctx, Out};
+use std::path::Path;
 
 /// S is P all through: § in P one digit or more, … anything (also nothing), the rest as it is
 pub fn like(s: &str, p: &str) -> bool {
@@ -31,6 +32,7 @@ pub fn run(t: &mut Ctx) {
     if !t.win() {
         return t.skip("Windows only");
     }
+    assert!(like_works());
     let (team, c) = (t.dir().join("team"), t.home().join(".config/agentkit"));
     let s = t.team();
     t.kit(&["init", &s]);
@@ -111,7 +113,7 @@ pub fn run(t: &mut Ctx) {
     let at = |n: &str| t.dir().join(n).display().to_string();
     let (pj, pt, pl, bad) = (at("p.json"), at("p.txt"), at("p.toml"), at("bad.toml"));
     let mcp = |n: &str| team.join("mcp").join(n);
-    t.w(pj.as_ref(), r#"{"mcpServers": {"zz": {"command": "npx", "args": ["-y", "@scope/pkg@1.2.3"], "env": {"API_KEY": "sk-abcdefgh12345"}}}}"#);
+    t.w(Path::new(&pj), r#"{"mcpServers": {"zz": {"command": "npx", "args": ["-y", "@scope/pkg@1.2.3"], "env": {"API_KEY": "sk-abcdefgh12345"}}}}"#);
     let zy = format!("{hdr}\n# 要先設定的環境變數：API_KEY\ncommand: npx\nargs:\n  - -y\n  - \"@scope/pkg@1.2.3\"\nenv:\n  API_KEY: ${{API_KEY}}\n");
     let o = t.kit_out(&["new", "mcp", "--config", &pj, "--to", "team", "--look"]);
     let zj = zy.replace('\\', "\\\\").replace('"', "\\\"").replace('\n', "\\n");
@@ -127,16 +129,16 @@ pub fn run(t: &mut Ctx) {
     let o = t.kit(&["new", "mcp", "--config", &pj, "--to", "team"]);
     own(t, "new mcp --config: one already there", &o, o.rc == 1 && o.has("已經有 mcp:zz"));
     let _ = std::fs::remove_file(mcp("zz.yaml"));
-    t.w(pt.as_ref(), "claude mcp add yy -e TOKEN=ghp_abcdefgh12345678 -- uvx yy-server==0.3.0\n");
+    t.w(Path::new(&pt), "claude mcp add yy -e TOKEN=ghp_abcdefgh12345678 -- uvx yy-server==0.3.0\n");
     let o = t.kit(&["new", "mcp", "--config", &pt, "--to", "team"]);
     let ok = o.rc == 0 && t.read(&mcp("yy.yaml")) == format!("{hdr}\n# 要先設定的環境變數：TOKEN\ncommand: uvx\nargs:\n  - yy-server==0.3.0\nenv:\n  TOKEN: ${{TOKEN}}\n");
     own(t, "new mcp --config (claude mcp add, written)", &o, ok);
     let _ = std::fs::remove_file(mcp("yy.yaml"));
-    t.w(pl.as_ref(), "[mcp_servers.ww]\nurl = \"https://h.example/mcp\"\nbearer_token_env_var = \"WW_TOKEN\"\n");
+    t.w(Path::new(&pl), "[mcp_servers.ww]\nurl = \"https://h.example/mcp\"\nbearer_token_env_var = \"WW_TOKEN\"\n");
     let o = t.kit_out(&["new", "mcp", "--config", &pl, "--to", "team", "--look"]);
     let ok = o.rc == 0 && o.has("\"name\": \"ww\"") && o.has("\"type\": \"http\"") && o.has(r#"headers:\n  Authorization: \"Bearer ${WW_TOKEN}\"\n"#);
     own(t, "new mcp --config (config.toml, --look)", &o, ok);
-    t.w(bad.as_ref(), "[[x]]\n");
+    t.w(Path::new(&bad), "[[x]]\n");
     let o = t.kit(&["new", "mcp", "--config", &bad, "--to", "team"]);
     own(t, "new mcp --config: a config.toml it cannot read", &o, o.rc == 1 && o.text() == "kit: config.toml 的 [[ ]] kit 看不懂" && !mcp("x.yaml").exists());
     let o = t.kit_out(&["new", "skill", "zz", "--from", "--look"]);
@@ -175,8 +177,7 @@ pub fn run(t: &mut Ctx) {
     own(t, "channel reply: an option it does not take, its usage", &o, o.rc == 1 && o.has("用法：kit channel list"));
 }
 
-#[test]
-fn like_matches() {
-    assert!(like("{\"api\": \"1.69\"}", "{\"api\": \"§.§\"}") && like("abc", "a…c") && like("ac", "a…c"));
-    assert!(!like("{\"api\": \"1.x\"}", "{\"api\": \"§.§\"}") && !like("abcd", "a…c") && !like("a", "a§"));
+/// (the runner has no #[test]s of its own)
+fn like_works() -> bool {
+    like("{\"api\": \"1.69\"}", "{\"api\": \"§.§\"}") && like("abc", "a…c") && like("ac", "a…c") && !like("{\"api\": \"1.x\"}", "{\"api\": \"§.§\"}") && !like("abcd", "a…c") && !like("a", "a§")
 }
