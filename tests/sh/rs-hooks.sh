@@ -236,6 +236,21 @@ oh() { # oh b|r SESSION : kit handoff-hook on that omp session, a state folder o
     printf '{"session_id":"om-%s","transcript_path":"%s/agent/sessions/%s.jsonl","prompt":"hi"}' "$2" "$OM" "$2" |
         ( cd "$T" && env -u HC_TERMINAL_ID -u KIT_TAB -u CLAUDECODE AGENTKIT_CONFIG="$c" PI_CODING_AGENT_DIR="$OM/agent" KIT_RS="$([ "$1" = b ] && echo off || echo "$F/kit-rs")" "$KIT" handoff-hook 2>&1; echo ".$?" )
 }
+# codex-guard with no required-deny.txt: the team's rules there but not read are denied, not let through: a source line
+# machine.yaml has empty (- and - ""), machine.yaml with a yaml error, a source's kit.yaml or required-deny.txt there but not
+# readable (a folder in its place: read fails, as when locked or no permission), a kit.yaml with a yaml error
+cgr() { printf '%s' '{"tool_name":"Bash","tool_input":{"command":"git push origin main"}}' | AGENTKIT_CONFIG="$T/cg" "$F/kit-rs" codex-guard 2>&1; echo ".$?"; }
+cgm() { rm -rf "$T/cg" "$T/cgs"; mkdir -p "$T/cg/ctx" "$T/cgs"; printf 'required:\n  tools:\n    deny:\n      - Bash(rm:*)\n' > "$T/cgs/kit.yaml"; printf 'sources:\n  - %s\n%sadded: []\n' "$T/cgs" "$1" > "$T/cg/machine.yaml"; }
+cg=""
+for y in '  -\n' '  - ""\n' 'not yaml here\n'; do cgm "$(printf "$y")
+"; cg="$cg$(cgr)|"; done
+cgm ""; rm -f "$T/cgs/kit.yaml"; mkdir "$T/cgs/kit.yaml"; cg="$cg$(cgr)|"
+cgm ""; printf 'required:\n  oops\n bad: [\n' > "$T/cgs/kit.yaml"; cg="$cg$(cgr)|"
+cgm ""; mkdir "$T/cg/ctx/required-deny.txt"; cg="$cg$(cgr)|"
+cgm ""; c0=$(cgr)
+CGD='{"hookSpecificOutput": {"hookEventName": "PreToolUse", "permissionDecision": "deny", "permissionDecisionReason": "kit: the team'"'"'s tool rules (required.tools.deny: ctx/required-deny.txt, machine.yaml or a source'"'"'s kit.yaml) cannot be read, so nothing runs until it is fixed: run kit check"}}
+.0|'
+check "codex-guard, no required-deny.txt: an empty source line (- and - \"\"), machine.yaml or a kit.yaml with a yaml error, a kit.yaml or required-deny.txt there but not readable: denied, not let through; all read: let through" '[ "$cg" = "$CGD$CGD$CGD$CGD$CGD$CGD" ] && [ "$c0" = ".0" ] || { echo "got: $cg / $c0" >&2; false; }'
 od=""; for x in a b c; do y=$(gold @omp oh b $x); z=$(oh r $x); [ "$y" = "$z" ] && [ -n "${z%.0}" ] || od="$od $x"; done
 check "handoff-hook, omp sessions (usage and what came after, a snapshot less a rewrite, compacted): kit-rs the bytes bash printed, none left to bash" '[ -z "$od" ] && ! grep -q "^3 handoff-hook" "$T/rs-exit" || { echo "differ:$od" >&2; false; }'
 

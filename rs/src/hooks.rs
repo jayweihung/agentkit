@@ -1801,8 +1801,9 @@ pub fn codex_guard_main() -> i32 {
     let my = kit.conf.join("machine.yaml");
     let deny = if let Some(d) = rdx {
         chomp(d)
-    } else if cfg!(windows) && !matches!(there(&my), Ok(None)) {
-        // (kit.ps1's Required-Deny: each source's kit.yaml; Codex runs kit.ps1, which hands this over after nothing read: no 3)
+    } else if !matches!(there(&my), Ok(None)) {
+        // required_deny: each source's kit.yaml required.tools.deny, once each (kit sync keeps it in ctx/required-deny.txt):
+        // machine.yaml or a kit.yaml there but not read, a yaml error, a source line it cannot use (an empty one: - or - ""): cannot
         if there(&my).is_err() {
             return cannot();
         }
@@ -1815,25 +1816,13 @@ pub fn codex_guard_main() -> i32 {
                 return cannot();
             }
             for x in ck.yget(&ky, b"required.tools.deny") {
-                if !v.contains(&x) {
+                if x.iter().any(|c| !matches!(c, b' ' | b'\t')) && !v.contains(&x) {
                     v.push(x);
                 }
             }
         }
         if !ck.err.is_empty() {
             return cannot();
-        }
-        v.join(&b'\n')
-    } else if kit.conf.join("machine.yaml").is_file() {
-        // required_deny: each source's kit.yaml required.tools.deny, once each (kit sync keeps it in ctx/required-deny.txt; its errors nowhere)
-        let mut ck = crate::check::Ck::from_env();
-        let mut v: Vec<B> = Vec::new();
-        for d in ck.src_dirs_pub().unwrap_or_default() {
-            for l in ck.yget(&cat(&[&d, b"/kit.yaml"]), b"required.tools.deny") {
-                if l.iter().any(|c| !matches!(c, b' ' | b'\t')) && !v.contains(&l) {
-                    v.push(l);
-                }
-            }
         }
         chomp(v.join(&b'\n'))
     } else {
