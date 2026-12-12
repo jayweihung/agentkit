@@ -679,6 +679,7 @@ pub fn answered(data: &[u8], now: f64) -> B {
         }
         o.push(b'"');
     };
+    let more = std::env::var_os("KIT_RS_AS_BASH").is_none_or(|v| v.is_empty());
     let mut l: Vec<B> = Vec::new();
     for ln in lines {
         let f: Vec<&[u8]> = ln.split(|&c| c == b'\t').collect();
@@ -703,6 +704,14 @@ pub fn answered(data: &[u8], now: f64) -> B {
         o.extend_from_slice(b", \"agent\": ");
         qn(&mut o, fi(7));
         o.extend_from_slice(if fi(9).is_empty() { b", \"signed\": false" } else { b", \"signed\": true" });
+        if more {
+            // (#282: the task and the signature, so a backend can check a --sign answer itself: dec_msg is id, task (null: -),
+            // question, answer, at / 1000, host; not KIT_RS_AS_BASH, bash has none)
+            o.extend_from_slice(b", \"task\": ");
+            o.extend_from_slice(if digits(fi(8)) { fi(8) } else { b"null" });
+            o.extend_from_slice(b", \"sig\": ");
+            qn(&mut o, fi(9));
+        }
         o.extend_from_slice(b", \"from\": ");
         qn(&mut o, fi(10));
         o.extend_from_slice(b", \"by\": ");
@@ -718,4 +727,17 @@ pub fn answered(data: &[u8], now: f64) -> B {
         o.extend_from_slice(x);
     }
     o
+}
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn answered_task_sig() {
+        let d = b"1000\tdbw-1\t\xe5\x95\x8f\t\xe6\x98\xaf\th\tt2\tdev\t282\tSIG=\tphone\tjay\n1001\tq2\tQ\tA\th\t\t\t\t\tdesktop\t\n";
+        let o = String::from_utf8(super::answered(d, 2000.0)).unwrap();
+        if std::env::var_os("KIT_RS_AS_BASH").is_none_or(|v| v.is_empty()) {
+            assert!(o.contains("\"signed\": false, \"task\": null, \"sig\": null, \"from\": \"desktop\""), "{o}");
+            assert!(o.contains("\"signed\": true, \"task\": 282, \"sig\": \"SIG=\", \"from\": \"phone\""), "{o}");
+        }
+    }
 }
