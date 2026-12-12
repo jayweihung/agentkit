@@ -41,6 +41,10 @@ check "note: a reused pid (other start) is not shown" 'printf "%s" "$out" | mj /
 kill $SP 2>/dev/null; wait $SP 2>/dev/null
 note_sh "$NT/bin/claude" "$KIT" note "z" >/dev/null 2>&1
 check "note: notes of gone processes cleared on the next write" '[ ! -e "$NT/conf/notes/$SP" ]'
+# what bash said itself: kit-rs's own now, never given back (#357): a pid that is gone, a notes folder that cannot be made (a file there)
+mkdir -p "$NT/cf2"; : > "$NT/cf2/notes"; : > "$NT/fall"
+o1=$(KIT_RS_LOG=$NT/fall note_sh "$KIT" note --pid $SP "x" 2>&1); r1=$?; o2=$(cd "$NT/w" && KIT_RS_LOG=$NT/fall AGENTKIT_CONFIG="$NT/cf2" "$NT/bin/claude" "$KIT" note "x" 2>&1); r2=$?
+check "note: a pid that is gone, a notes folder it cannot write: said by kit-rs, exit 1" '[ $r1 = 1 ] && echo "$o1" | grep -qF "沒有這個程序：$SP" && [ $r2 = 1 ] && echo "$o2" | grep -qF "寫不進 $NT/cf2/notes" && [ ! -s "$NT/fall" ]'
 # Codex's sandbox: no ps, so the note goes under its thread; found for the Codex's pid through its newest rollout
 TID=01a1d92c-3657-7dc0-8a16-10aed8cdcde4; mkdir -p "$NT/w2" "$HOME/.codex/sessions/2026/11/14"
 rm -f "$NT/cx"; (cd "$NT/w2" && CODEX_THREAD_ID=$TID AGENTKIT_CONFIG="$NT/conf" "$KIT" note --json "沙箱裡寫的" > "$NT/cx" 2>/dev/null &)

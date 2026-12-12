@@ -130,16 +130,6 @@ fn codex_thread_of(pid: &[u8]) -> Option<B> {
     let t = n[n.len().saturating_sub(36)..].to_vec();
     (!t.is_empty() && t.iter().all(|&c| c.is_ascii_digit() || (b'a'..=b'f').contains(&c) || c == b'-')).then_some(t)
 }
-/// what bash says itself (pid not alive, a notes folder it cannot write): its words here on Windows (no kit.ps1 to hand it to),
-/// bash's elsewhere
-fn odd(json: bool, code: &str, m: &[u8]) -> i32 {
-    if cfg!(windows) {
-        die(json, code, m)
-    } else {
-        fallback("note-other")
-    }
-}
-
 struct N {
     kit: Kit,
     sh: Sh,
@@ -523,7 +513,7 @@ pub fn main(args: &[B]) -> i32 {
         return 0;
     }
     if pid.is_empty() && sess.is_none() {
-        return odd(json, "usage", NUSE.as_bytes()); // (--dir goes with --history)
+        return die(json, "usage", NUSE.as_bytes()); // (--dir goes with --history)
     }
     let key = match &sess {
         Some(x) => cat(&[b"codex-", x]),
@@ -608,7 +598,7 @@ pub fn main(args: &[B]) -> i32 {
         }
         let live = if sess.is_none() { live_pids() } else { Vec::new() };
         if sess.is_none() && !live.contains(&num_key(&pid)) {
-            return odd(json, "no-agent", &cat(&["沒有這個程序：".as_bytes(), &pid]));
+            return die(json, "no-agent", &cat(&["沒有這個程序：".as_bytes(), &pid]));
         }
         if tool.is_empty() {
             tool = guess_tool(&pid);
@@ -621,7 +611,7 @@ pub fn main(args: &[B]) -> i32 {
         let tn_given = tk.as_ref().map(|t| num_key(t));
         if let Some(t) = tn_given.as_ref().filter(|_| !far) {
             if std::fs::metadata(st.kit.task_dir().join(format!("{}.tsv", s(t)))).map_or(true, |m| !m.is_file() || m.len() == 0) {
-                return odd(json, "not_found", &cat(&["沒有任務 #".as_bytes(), t, "（打 kit task list 看有哪些）".as_bytes()]));
+                return die(json, "not_found", &cat(&["沒有任務 #".as_bytes(), t, "（打 kit task list 看有哪些）".as_bytes()]));
             }
         }
         st.here_tab(if up { None } else { Some(&pid) });
@@ -635,7 +625,7 @@ pub fn main(args: &[B]) -> i32 {
         let wr = st.nd.is_dir() && crate::sync_skills::writable(&pb(&st.nd)); // ([ -w ]; Windows: a file made there, the read-only attribute is not what stops it)
         let nw = || cat(&["寫不進 ".as_bytes(), &pb(&st.nd)]);
         if !wr {
-            return odd(json, "no-write", &cat(&[&nw(), "（Codex 的沙箱：kit sync 會把它加到 config.toml 的 writable_roots，Codex 要重開）".as_bytes()]));
+            return die(json, "no-write", &cat(&[&nw(), "（Codex 的沙箱：kit sync 會把它加到 config.toml 的 writable_roots，Codex 要重開）".as_bytes()]));
         }
         // notes of processes that are gone (history keeps them); Codex threads: a week
         if let Ok(r) = std::fs::read_dir(&st.nd) {
@@ -658,7 +648,7 @@ pub fn main(args: &[B]) -> i32 {
         let f = st.nd.join(s(&key));
         let tmp = st.nd.join(format!("{}.tmp", s(&key)));
         if std::fs::write(&tmp, &body).is_err() || std::fs::rename(&tmp, &f).is_err() {
-            return odd(json, "no-write", &nw());
+            return die(json, "no-write", &nw());
         }
         let tu: B = text.iter().map(|&c| if c == b'\n' { US } else { c }).collect();
         let hf = st.nd.join("history.tsv");

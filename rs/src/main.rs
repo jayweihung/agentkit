@@ -223,7 +223,7 @@ fn main() {
         Some(b"codex-guard") => std::process::exit(kit_rs::hooks::codex_guard_main()), // Codex's PreToolUse hook; 3: no ctx/required-deny.txt
         Some(b"hold") => std::process::exit(kit_rs::hold::main(&raw[1..])), // state.tsv's held (hold.rs); 3: bash says why
         Some(b"context") => std::process::exit(kit_rs::hooks::context_main(&raw[1..])), // the Kit panel's, each agent; 3 (unix): --detail, another user's agent, a Claude found another way (Windows: all of it here, ctx_detail.rs)
-        Some(b"note") => std::process::exit(kit_rs::note::main(&raw[1..])), // kit note (note.rs); 3: the cards elsewhere, bash's errors (Windows: said here)
+        Some(b"note") => std::process::exit(kit_rs::note::main(&raw[1..])), // kit note (note.rs); 3: Windows only, the cards elsewhere
         Some(b"status") => std::process::exit(kit_rs::status::main(&raw[1..])), // kit status --json (status.rs)
         _ => {}
     }
