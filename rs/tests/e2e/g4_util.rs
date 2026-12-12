@@ -380,3 +380,22 @@ pub fn umask022() {
         unsafe { umask(0o022) };
     }
 }
+
+/// what the runner wrote before umask022 (Ctx's fixture sources and the user's own files, under the runner's umask): as if
+/// written under 022 (no group or other write), as lib.sh's were
+#[cfg(unix)]
+pub fn as_umask022(p: &Path) {
+    use std::os::unix::fs::PermissionsExt;
+    let Ok(m) = std::fs::symlink_metadata(p) else { return };
+    if m.file_type().is_symlink() {
+        return;
+    }
+    let _ = std::fs::set_permissions(p, std::fs::Permissions::from_mode(m.permissions().mode() & !0o022));
+    if m.is_dir() {
+        for e in std::fs::read_dir(p).into_iter().flatten().flatten() {
+            as_umask022(&e.path());
+        }
+    }
+}
+#[cfg(not(unix))]
+pub fn as_umask022(_: &Path) {}
