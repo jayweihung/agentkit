@@ -13,6 +13,14 @@ path = "src/lib.rs"
 name = "kit-rs"
 path = "src/main.rs"
 
+# the end-to-end tests (tests/e2e/main.rs: its own runner, the sections of tests/sections.txt): cargo test --release --test e2e -- [args];
+# not in a plain cargo test (test = false: that is the unit tests, rs/ alone)
+[[test]]
+name = "e2e"
+path = "tests/e2e/main.rs"
+harness = false
+test = false
+
 [dependencies]
 
 [profile.release]
