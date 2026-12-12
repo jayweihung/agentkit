@@ -853,7 +853,7 @@ kit: @T@/ex/fk 不是 git repo
 == rc 1
 == stdout
 == stderr
-kit: 找不到 kit 的原始碼（有 unix/kit 和 windows/kit.ps1 的 git clone）
+kit: 找不到 kit 的原始碼（有 unix/kit 和 rs/Cargo.toml 的 git clone）
 == out
 
 @@gold ex.15 789

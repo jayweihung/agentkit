@@ -70,9 +70,9 @@ fn git(a: &[&[u8]]) -> (bool, B) {
     }
 }
 
-/// kit_repo: the clone kit was installed from (.repo), else the folder above KIT_LIB that has unix/kit and windows/kit.ps1
+/// kit_repo: the clone kit was installed from (.repo), else the folder above KIT_LIB that has unix/kit and rs/Cargo.toml (kit-rs's source)
 fn kit_repo(lib: &[u8]) -> Option<B> {
-    let ok = |d: &[u8]| is_file(&cat(&[d, b"/unix/kit"])) && is_file(&cat(&[d, b"/windows/kit.ps1"]));
+    let ok = |d: &[u8]| is_file(&cat(&[d, b"/unix/kit"])) && is_file(&cat(&[d, b"/rs/Cargo.toml"]));
     let d = std::fs::read(bp(&cat(&[lib, b"/.repo"]))).map(chomp).unwrap_or_default();
     #[cfg(windows)]
     let d = d.strip_suffix(b"\r").map(<[u8]>::to_vec).unwrap_or(d); // (kit.ps1's Trim(): a .repo written with CR LF)
@@ -169,7 +169,7 @@ pub fn main(a: &[B]) -> i32 {
     if ver.iter().any(|&c| !(c.is_ascii_alphanumeric() || b".+_-".contains(&c))) {
         return die(&cat(&["版本只能用英文、數字和 . + - _：".as_bytes(), &ver]));
     }
-    let Some(repo) = kit_repo(&lib) else { return die("找不到 kit 的原始碼（有 unix/kit 和 windows/kit.ps1 的 git clone）".as_bytes()) };
+    let Some(repo) = kit_repo(&lib) else { return die("找不到 kit 的原始碼（有 unix/kit 和 rs/Cargo.toml 的 git clone）".as_bytes()) };
     if !git(&[b"-C", &repo, b"rev-parse", b"--git-dir"]).0 {
         return die(&cat(&[&repo, " 不是 git repo".as_bytes()]));
     }
