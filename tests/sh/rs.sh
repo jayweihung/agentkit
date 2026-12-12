@@ -606,14 +606,14 @@ er=0; for step in 1 2 3 4; do
 done
 check "kit sync: CLAUDE.md, Codex's and omp's AGENTS.md by kit-rs, the same as bash's (import with a blank in the path, inline, the python line, CRLF, a begin with no end, a rule missing, taken out)" '[ $er = 0 ] && ! grep -q "^sync-" "$T/ru.fall" && grep -q "找不到結束標記" <<< "$all" && grep -q "rule ghost not found" <<< "$all" && [ ! -e "$RU/r/home/.omp/agent/AGENTS.md" ]'
 # what bash says there in the shell's or yaml.awk's own way (machine.yaml with an error, skill names it splits and globs, a
-# folder kit cannot write in: CLAUDE.md left as it was, settings.json stops kit), kit-rs says in its own words: the exit code
+# folder kit cannot write in: CLAUDE.md said and left as it was), kit-rs says in its own words: the exit code
 # and the files the same, never bash's
 rum() { for w in $WB; do printf 'sources:\n  - %s\n%b' "$RU/src" "$1" > "$RU/$w/my conf/machine.yaml"; done; }
 er=0; for step in 1 2 3; do
-    case $step in 1) ruy 'r1' 'py'; rum 'added: [x\n';; 2) rum ''; ruy 'r2' '"p y", "p*"';; 3) ruy 'r1' ''; for w in $WB; do rm -f "$RU/$w/home/.claude/settings.json"; chmod 555 "$RU/$w/home/.claude"; done;; esac
+    case $step in 1) ruy 'r1' 'py'; rum 'added: [x\n';; 2) rum ''; ruy 'r2' '"p y", "p*"';; 3) ruy 'r1' ''; for w in $WB; do chmod 555 "$RU/$w/home/.claude"; done;; esac
     x=$(ru r "$RS"); y=$(gold ru b off); yf=$(gold ruf b)
     [ "$(tail -n 1 <<< "$x")" = "$(tail -n 1 <<< "$y")" ] && [ "$(ruf r)" = "$yf" ] || { er=$((er + 1)); printf '  kit sync rules (own words) step %s:\n' $step; diff <(printf '%s\n' "$x$(ruf r)") <(printf '%s\n' "$y$yf") | head -40; }
-    case $step in 1) grep -q "machine.yaml:3:" <<< "$x" || er=$((er + 1));; 3) [ -w "$RU/r/home/.claude" ] || { [ "$(tail -n 1 <<< "$x")" = .1 ] && grep -q "沒辦法寫 W/home/.claude/CLAUDE.md" <<< "$x" && grep -q "沒辦法寫 W/home/.claude/settings.json" <<< "$x" || er=$((er + 1)); };; esac
+    case $step in 1) grep -q "machine.yaml:3:" <<< "$x" || er=$((er + 1));; 3) [ -w "$RU/r/home/.claude" ] || grep -q "沒辦法寫 W/home/.claude/CLAUDE.md" <<< "$x" || er=$((er + 1));; esac   # (settings.json: written or not as there is a claude in PATH; the exit code compared above)
 done
 for w in $WB; do chmod 755 "$RU/$w/home/.claude"; done
 check "kit sync's rules and settings.json where bash says the shell's or yaml.awk's words (machine.yaml with an error, names split and globbed, a folder it cannot write in): kit-rs's own words, bash's exit code and files, never bash's" '[ $er = 0 ] && ! grep -q "^sync-" "$T/ru.fall"'

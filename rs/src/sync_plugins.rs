@@ -309,6 +309,9 @@ fn signed(ck: &mut Ck, st: &State, n: &[u8]) -> bool {
     let m = ck.machine.as_os_str().as_encoded_bytes().to_vec();
     let mut q = Ck::from_env();
     let appr = q.yget(&m, b"approvals").join(&b'\n'); // ($(yget "$MACHINE" approvals 2>/dev/null))
+    if crate::sync_files::approvals_broken(&m, &appr) {
+        return false; // (an approvals line written wrong: nothing counts as signed)
+    }
     #[cfg(unix)]
     let sha = if !appr.is_empty() {
         let sg = q.yget(&m, b"signers").join(&b'\n');
@@ -335,9 +338,9 @@ fn signed_here(st: &State, name: &[u8]) -> Option<B> {
     if !(crate::check::is_file(&f) && crate::check::is_file(&cat(&[&f, b".sig"])) && !k.is_empty() && crate::check::is_file(&kp)) {
         return None;
     }
+    let pubk = std::fs::read(bp(&kp)).ok()?;
     let t = crate::collect::mktemp_d("kit-signer")?;
     let s = cat(&[&t, b"/s"]);
-    let pubk = std::fs::read(bp(&kp)).ok()?;
     let ok = std::fs::write(bp(&s), cat(&[b"me namespaces=\"agentkit\" ", &chomp(pubk), b"\n"])).is_ok()
         && std::fs::File::open(bp(&f)).is_ok_and(|fi| {
             Command::new("ssh-keygen").args([os(b"-Y"), os(b"verify"), os(b"-f"), os(&s), os(b"-I"), os(b"me"), os(b"-n"), os(b"agentkit"), os(b"-s"), os(&cat(&[&f, b".sig"]))]).stdin(fi).stdout(Stdio::null()).stderr(Stdio::null()).status().is_ok_and(|x| x.success())

@@ -377,6 +377,7 @@ git_err() { # git_err FILE : the last lines git wrote there, for the message (no
 # approved.txt.sig is an ssh signature (namespace agentkit) checked against the signers file.
 APPROVED=""; APPROVED_READ=""; APPROVALS_STALE=""   # STALE: the approvals repo could not be updated (the list read is the last one)
 approvals_dir() { printf '%s/.approvals\n' "$KIT_SRC"; }
+approvals_broken() { [ -z "$M_APPROVALS" ] && [ -f "$MACHINE" ] && grep -q '^approvals:' "$MACHINE"; }   # an approvals line whose value cannot be read: never taken as none
 read_approvals() { # sets APPROVED ("name sha" lines); returns 1 when there is no valid signed list
     [ -n "$APPROVED_READ" ] && { [ -n "$APPROVED" ]; return; }
     APPROVED_READ=1
@@ -442,6 +443,7 @@ fetch_source() { # clone or fast-forward one source
     is_url "$s" || { [ -d "$s" ] || die "找不到來源資料夾：$s"; return 0; }
     check_host "$s"
     d=$(src_dir "$s")
+    approvals_broken && die "machine.yaml 的 approvals 讀不出值（那一行寫壞了？）：不換來源的版本；修好 machine.yaml 再 kit sync"
     [ -n "$M_APPROVALS" ] && { fetch_approved "$s" "$d"; return 0; }
     local err; err=$(mktemp "${TMPDIR:-/tmp}/kit-git.XXXXXX")
     if [ -d "$d/.git" ]; then
@@ -954,6 +956,7 @@ plugin_signed() { # plugin_signed NAME : the source's folder for it is what the 
     # machine's approvals (kit init --approvals), else, on the computer that signs, the approvals and key kit approve
     # remembered (signed by that key)
     local p d sha f k s ok=0; p=$(find_item plugin "$1") || return 1; d=${p%/plugins/*}
+    approvals_broken && return 1   # (an approvals line written wrong: nothing counts as signed)
     if [ -n "$M_APPROVALS" ]; then
         read_approvals 2>/dev/null || return 1
         sha=$(approved_sha "$(src_name "$d")") || return 1

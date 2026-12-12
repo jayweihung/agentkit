@@ -94,6 +94,8 @@ badmachine() { synced; printf 'added: [x\n' >> "$C/machine.yaml"; }
 swapped() { appr; synced; upc A "unapproved"; sed "s/^A .*/A $(git -C "$P/w/A" rev-parse HEAD)/" "$P/w/appr/approved.txt" > "$P/forged.txt"
     export SWAP_FROM=$P/forged.txt SWAP_TO=$H/agentkit/.approvals/approved.txt; }
 oddserial() { appr; mkdir -p "$C"; printf 'approvals\tserial\tx7\n' > "$C/state.tsv"; }
+# (an approvals line written wrong, its value not read: kit stops, no source moved to an unsigned commit; bash's too)
+badappr() { appr; synced; upc A "unapproved"; git -C "$P/sign/A" rev-parse HEAD > "$R/badappr-v1"; sed -i.b 's#^approvals: .*#approvals: [oops#' "$C/machine.yaml"; rm -f "$C/machine.yaml.b"; }
 emptysrc() { machine "file://$P/up/A.git" '""'; }
 badsync() { printf 'added: [x\n' >> "$C/machine.yaml"; }
 
@@ -121,6 +123,8 @@ case_ older older
 XC=1 case_ oddserial oddserial
 XC=1 case_ oddserial-json oddserial --json
 XC=1 case_ emptysrc emptysrc
+XC=1 case_ badappr badappr
+check "kit sync: machine.yaml's approvals line written wrong: kit stops (1), A stays at its approved commit, bash and kit-rs" 'grep -q "^== rc 1" "$R/badappr-bash" && grep -q "^== rc 1" "$R/badappr-rs" && grep -qx "$(cat "$R/badappr-v1")" "$R/badappr-rs"'
 XC=1 case_ badsync badsync
 case_ swapped swapped
 V1=$(git -C "$P/sign/A" rev-parse HEAD)

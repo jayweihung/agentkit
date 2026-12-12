@@ -412,6 +412,10 @@ impl Src {
         }
         let _ = self.check_host(s);
         let d = self.src_dir(s);
+        if crate::sync_files::approvals_broken(&self.machine, &self.approvals) {
+            let _ = self.die("error", crate::sync_files::APPROVALS_BROKEN.as_bytes());
+            return;
+        }
         if !self.approvals.is_empty() {
             return self.fetch_approved(s, &d);
         }
@@ -490,13 +494,18 @@ impl Src {
     }
 }
 
-/// plugin_signed's half with approvals= (machine.yaml's APPROVALS and SIGNERS): read_approvals 2>/dev/null, then the
-/// commit approved for the source NAME; None: no good signed list or none for it (a die there only fails it)
+/// plugin_signed's half with approvals= (machine.yaml's APPROVALS and SIGNERS): read_approvals 2>/dev/null, once a run (as
+/// bash's APPROVED_READ: the approvals repo pulled once), then the commit approved for the source NAME; None: no good signed
+/// list or none for it (a die there only fails it)
 pub(crate) fn approved_for(approvals: B, signers: B, name: &[u8]) -> Option<B> {
-    let mut s = Src::for_self(approvals, signers);
-    s.mute = true;
-    s.sub = true;
-    s.read_approvals()?.iter().find_map(|l| {
+    static READ: std::sync::OnceLock<Option<Vec<B>>> = std::sync::OnceLock::new();
+    let ap = READ.get_or_init(|| {
+        let mut s = Src::for_self(approvals, signers);
+        s.mute = true;
+        s.sub = true;
+        s.read_approvals()
+    });
+    ap.as_ref()?.iter().find_map(|l| {
         let x = fields(l);
         (x[0] == name).then(|| x[1].to_vec())
     })
