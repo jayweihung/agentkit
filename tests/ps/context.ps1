@@ -34,6 +34,12 @@ if (-not $OnWindows) {
     W "$FB8/claude" "#!/bin/sh`necho `$`$ > '$T/cpid7'`n'$Exe' -NoProfile -File '$Kit' statusline < '$T/sl7.json'`n"; & chmod +x "$FB8/claude"
     $o = & "$FB8/claude"; $cp7 = "$(ReadT "$T/cpid7")".Trim()
     Check 'statusline: under claude, the numbers kept for that process' { "$o".Trim() -eq 'Opus 5.5 · context 35%（139k / 400k）' -and (Test-Path "$H/.config/agentkit/ctx/claude-$cp7.json") }
+} elseif ($script:RsExe) {
+    # kit-rs.exe (#291) under a claude.exe (cmd.exe copied), through a cmd as Claude runs kit.cmd: the claude found in one
+    # look at every process (no WMI), its numbers kept
+    W "$T/sl7.json" $sl; $FB8 = Join-Path $T 'fakebin8'; [void](New-Item -ItemType Directory -Force -Path $FB8); Copy-Item (Join-Path $env:SystemRoot 'System32\cmd.exe') "$FB8\claude.exe"
+    $p7 = Start-Process -FilePath "$FB8\claude.exe" -ArgumentList '/d', '/c', "cmd /d /c `"`"$script:RsExe`" statusline < `"$T\sl7.json`" > `"$T\sl7.out`"`"" -PassThru -NoNewWindow -Wait
+    Check 'statusline (kit-rs.exe): under claude.exe, the numbers kept for that process' { (ReadT "$T/sl7.out").Trim() -eq 'Opus 5.5 · context 35%（139k / 400k）' -and (Test-Path "$H/.config/agentkit/ctx/claude-$($p7.Id).json") }
 }
 # Claude: a reply Claude Code made itself ("<synthetic>") does not count; past the window -> 100 %
 $PC = Join-Path $T 'ctxclaude'; [void](New-Item -ItemType Directory -Force -Path $PC); $PC = (Resolve-Path $PC).ProviderPath

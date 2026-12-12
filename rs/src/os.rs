@@ -176,6 +176,102 @@ mod win {
         }
     }
 
+    /// Every process: (pid, its parent, its program's file name in lower case), one Toolhelp snapshot (kit.ps1: Win32_Process)
+    pub fn procs() -> Vec<(u32, u32, String)> {
+        let mut v = Vec::new();
+        unsafe {
+            let h = CreateToolhelp32Snapshot(2, 0);
+            if h == -1 {
+                return v;
+            }
+            let mut e: Entry = std::mem::zeroed();
+            e.size = std::mem::size_of::<Entry>() as u32;
+            let mut ok = Process32FirstW(h, &mut e);
+            while ok != 0 {
+                let n = e.exe.iter().position(|&c| c == 0).unwrap_or(e.exe.len());
+                v.push((e.pid, e.ppid, String::from_utf16_lossy(&e.exe[..n]).to_lowercase()));
+                ok = Process32NextW(h, &mut e);
+            }
+            CloseHandle(h);
+        }
+        v
+    }
+    #[link(name = "ntdll")]
+    extern "system" {
+        fn NtQueryInformationProcess(h: isize, class: u32, buf: *mut u64, len: u32, got: *mut u32) -> i32;
+    }
+    /// P's command line (ProcessCommandLineInformation, Windows 8.1 on); None: gone, or not let in
+    pub fn cmdline(p: u32) -> Option<String> {
+        unsafe {
+            let h = OpenProcess(0x1000, 0, p);
+            if h == 0 {
+                return None;
+            }
+            let mut buf = vec![0u64; 512];
+            let mut got = 0u32;
+            let mut st = NtQueryInformationProcess(h, 60, buf.as_mut_ptr(), (buf.len() * 8) as u32, &mut got);
+            if st < 0 && got as usize > buf.len() * 8 {
+                buf = vec![0u64; (got as usize).div_ceil(8)];
+                st = NtQueryInformationProcess(h, 60, buf.as_mut_ptr(), (buf.len() * 8) as u32, &mut got);
+            }
+            CloseHandle(h);
+            if st < 0 {
+                return None;
+            }
+            // a UNICODE_STRING (Length in bytes, MaximumLength, Buffer) and the text after it, in BUF
+            let n = (buf[0] & 0xffff) as usize / 2;
+            let at = buf[1] as *const u16;
+            let (lo, hi) = (buf.as_ptr() as usize, buf.as_ptr() as usize + buf.len() * 8);
+            if n == 0 || (at as usize) < lo || at as usize + n * 2 > hi {
+                return None;
+            }
+            Some(String::from_utf16_lossy(std::slice::from_raw_parts(at, n)))
+        }
+    }
+
+    extern "system" {
+        fn ReadProcessMemory(h: isize, at: usize, buf: *mut u8, n: usize, got: *mut usize) -> i32;
+    }
+    /// kit.ps1's Win-Peb P $true: P's start environment, VAR=value a line (its PEB's ProcessParameters, the 64-bit offsets); None: not read
+    pub fn proc_env(p: u32) -> Option<Vec<u8>> {
+        unsafe {
+            let h = OpenProcess(0x1010, 0, p); // PROCESS_QUERY_LIMITED_INFORMATION | PROCESS_VM_READ
+            if h == 0 {
+                return None;
+            }
+            let read = |at: usize, n: usize| -> Option<Vec<u8>> {
+                let mut b = vec![0u8; n];
+                let mut got = 0usize;
+                (ReadProcessMemory(h, at, b.as_mut_ptr(), n, &mut got) != 0 && got == n).then_some(b)
+            };
+            let u64_at = |at: usize| read(at, 8).map(|b| u64::from_le_bytes(b.try_into().unwrap()) as usize);
+            let mut pbi = [0u64; 6]; // PROCESS_BASIC_INFORMATION: PebBaseAddress at 8
+            let r = (|| {
+                if NtQueryInformationProcess(h, 0, pbi.as_mut_ptr(), 48, std::ptr::null_mut()) != 0 {
+                    return None;
+                }
+                let pp = u64_at(pbi[1] as usize + 0x20)?; // PEB.ProcessParameters
+                let (ea, n) = (u64_at(pp + 0x80)?, u64_at(pp + 0x3f0)?); // .Environment, .EnvironmentSize
+                if n == 0 || n > 4 << 20 {
+                    return None;
+                }
+                let b = read(ea, n)?;
+                let w: Vec<u16> = b.chunks_exact(2).map(|c| u16::from_le_bytes([c[0], c[1]])).collect();
+                let mut o = Vec::new();
+                for l in w.split(|&c| c == 0) {
+                    if l.is_empty() {
+                        break;
+                    }
+                    o.extend_from_slice(String::from_utf16_lossy(l).as_bytes());
+                    o.push(b'\n');
+                }
+                Some(o)
+            })();
+            CloseHandle(h);
+            r
+        }
+    }
+
     /// kit.ps1's Proc-Alive (Get-Process -Id P): there, and running (another account's, not let in: there too)
     pub fn proc_alive(pid: u32) -> bool {
         unsafe {

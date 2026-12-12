@@ -49,14 +49,15 @@ $old = Join-Path $lib 'herdr'   # panel files kit 0.2 kept in its own folder (no
 if (Test-Path -LiteralPath $old) { Remove-Item -LiteralPath $old -Recurse -Force }
 Copy-Item -LiteralPath (Join-Path $src 'windows\kit.cmd') -Destination (Join-Path $dest 'kit.cmd') -Force
 # Git Bash (the shell Claude Code runs commands in on Windows) finds kit.exe by name, not kit.cmd: a sh kit for it. kit task
-# list|show|mine|act|say|set|new, task stopcheck --json, pending --json, pending add|done, event, channel list|show (#291):
+# list|show|mine|act|say|set|new|sendcheck, task stopcheck --json, pending --json, pending add|done, event, channel list|show,
+# statusline, subagent-hook, handoff-hook, sync --hook (#291):
 # lib/kit-rs.exe of this commit, no
 # PowerShell (as kit.cmd)
 $shKit = @'
 #!/bin/sh
 d=${0%/*}/lib
 h=; case ${1:-}${2:-} in *:*) ;; *)   # (a colon in the first two words: never handed over, the match below joins them with colons)
-case $#:$1:${2:-}:${3:-} in *:task:list:*|*:task:show:*|*:task:mine:*|*:task:act:*|*:task:say:*|*:task:set:*|*:task:new:*|*:channel:list:*|*:channel:show:*|3:task:stopcheck:--json|2:pending:--json:|*:pending:add:*|*:pending:done:*|*:event:?*:*) h=1;; esac;; esac
+case $#:$1:${2:-}:${3:-} in *:task:list:*|*:task:show:*|*:task:mine:*|*:task:act:*|*:task:say:*|*:task:set:*|*:task:new:*|*:task:sendcheck:*|*:channel:list:*|*:channel:show:*|3:task:stopcheck:--json|2:pending:--json:|*:pending:add:*|*:pending:done:*|*:event:?*:*|*:statusline:*|*:subagent-hook:*|*:handoff-hook:*|2:sync:--hook:) h=1;; esac;; esac
 case $h in 1)
     r=; if [ -z "${KIT_RS:-}${KIT_RS_CHECK:-}" ]; then if [ -f "$d/kit-rs.exe" ]; then r=$(cat "$d/.rev" 2>/dev/null); fi; fi   # (if, not and-or lists: tests/ps/code.ps1 keeps PowerShell 7 syntax out of this file)
     if [ -n "$r" ]; then if [ "$("$d/kit-rs.exe" --commit 2>/dev/null)" = "$r" ]; then

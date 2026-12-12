@@ -466,6 +466,7 @@ pub fn sendcheck_main(args: &[B]) -> i32 {
     let hin = chomp(hin);
     let kit = Kit::from_env();
     let sh = Sh::new(kit.conf.clone());
+    crate::sh::json_out(true); // (Windows: its JSON ends in LF, as kit.ps1's)
     put(false, &sendcheck(&kit, &sh, claude, &hin));
     0
 }
@@ -558,6 +559,9 @@ fn here(sh: &Sh) -> (B, B) {
 /// tab_of_parents : the KIT_TAB or HC_TERMINAL_ID of the nearest parent on a terminal that has one (12 at most, from the
 /// parent of the unix/kit that ran this)
 pub(crate) fn top_of_parents() -> B {
+    if cfg!(windows) {
+        return B::new(); // (no terminal of a parent to read there, as kit.ps1's Here-Tab: the environment's own)
+    }
     let me = crate::os::parent_id() as i64;
     let mut p = if env("KIT_RS_SH").is_empty() { me } else { cmd_out("ps", &["-o", "ppid=", "-p", &me.to_string()]).map_or(0, |v| crate::awk::num(&v) as i64) };
     let mut i = 0;
@@ -584,8 +588,7 @@ pub(crate) fn top_of_parents() -> B {
 /// another machine: unix/kit task mine (it asks there); none: it could not
 fn mine(kit: &Kit, sh: &Sh, htab: &[u8], hagent: &[u8]) -> Option<B> {
     if far_cards(sh) {
-        let k = std::env::var_os("KIT_RS_SH").filter(|v| !v.is_empty()).unwrap_or_else(|| "kit".into());
-        let o = std::process::Command::new(k).args(["task", "mine"]).stdin(std::process::Stdio::null()).stderr(std::process::Stdio::null()).output().ok()?;
+        let o = crate::hooks::kit_cmd(&[b"task", b"mine"]).stdout(std::process::Stdio::piped()).output().ok()?; // (Windows: KIT_RS_PS1's)
         return o.status.success().then(|| chomp(o.stdout));
     }
     let hhave = if far_tab(htab) { env("KIT_TAB_TASK") } else { sh.tab_get(htab, b"task") };

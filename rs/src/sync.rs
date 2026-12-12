@@ -22,6 +22,13 @@ fn bash_ppid() -> i64 {
 }
 /// ps -o comm= -p P, its last part after /
 fn comm(p: i64) -> B {
+    #[cfg(windows)]
+    {
+        // (kit.ps1's Proc-Name: Get-Process's name, no .exe)
+        let e = crate::os::procs().into_iter().find(|x| x.0 as i64 == p).map(|x| x.2).unwrap_or_default();
+        return e.strip_suffix(".exe").unwrap_or(&e).as_bytes().to_vec();
+    }
+    #[allow(unreachable_code)]
     let c = cmd_out("ps", &["-o", "comm=", "-p", &p.to_string()]).unwrap_or_default();
     c[c.iter().rposition(|&x| x == b'/').map_or(0, |i| i + 1)..].to_vec()
 }
@@ -62,7 +69,9 @@ fn transcript_check() {
     }
     use std::io::Write;
     let mut o = std::io::stdout().lock();
-    let _ = o.write_all(NO_TRANSCRIPT.as_bytes()).and_then(|_| o.flush());
+    // (Windows: kit.ps1's words, how to start it again there)
+    let t = if cfg!(windows) { NO_TRANSCRIPT.replace("env -u CLAUDE_CODE_CHILD_SESSION CLAUDE_CODE_FORCE_SESSION_PERSISTENCE=1 claude", "$env:CLAUDE_CODE_FORCE_SESSION_PERSISTENCE='1'; claude").replace("\n", "\r\n") } else { NO_TRANSCRIPT.to_string() };
+    let _ = o.write_all(t.as_bytes()).and_then(|_| o.flush());
 }
 
 /// IFS= read -r -t 2 -d '' : stdin up to a NUL or its end, 2 seconds at most (what came by then)
@@ -98,6 +107,13 @@ fn read_stdin() -> B {
 /// herdr_state idle : Herdr told (OSC 7501) on the terminal of the first parent that has one
 fn herdr_idle() {
     if env("CLAUDECODE") != b"1" {
+        return;
+    }
+    if cfg!(windows) {
+        // (Claude's hooks run in a hidden console there: hc report, as kit.ps1's Herdr-State)
+        if !env("HC_TERMINAL_ID").is_empty() {
+            let _ = Sh::new(crate::Kit::from_env().conf).hc(&[b"report", b"idle", b"--app", b"claude-code"]);
+        }
         return;
     }
     // (tab_of_parents: none with KIT_TAB_PARENTS=0 or KIT_TASKS_HERE)

@@ -1,12 +1,19 @@
 @echo off
 rem kit for Windows: runs lib\kit.ps1 (kept out of PATH so PowerShell never runs the .ps1 directly). Works from cmd and PowerShell.
 rem kit task list|show|mine|act|say|set|new ..., kit task stopcheck --json, kit pending --json, kit pending add|done ...,
-rem kit event ..., kit channel list|show ... (#291; as kit.ps1 hands them over): lib\kit-rs.exe of this commit (kit self-update put it there) without starting PowerShell; not there,
-rem not this commit's, or it said 3: kit.ps1
+rem kit event ..., kit channel list|show ..., kit statusline, subagent-hook, handoff-hook, kit sync --hook, kit task sendcheck
+rem (#291; Claude's status line and hooks run this file, as kit.ps1 hands them over): lib\kit-rs.exe of this commit (kit
+rem self-update put it there) without starting PowerShell; not there, not this commit's, or it said 3: kit.ps1 (handoff-hook: only an
+rem omp session's says 3, and omp runs kit.ps1 itself)
 setlocal
 if defined KIT_RS goto ps
 if defined KIT_RS_CHECK goto ps
 if not exist "%~dp0lib\kit-rs.exe" goto ps
+if "%~1"=="statusline" goto rs
+if "%~1"=="subagent-hook" goto rs
+if "%~1"=="handoff-hook" goto rs
+if "%~1"=="sync" if "%~2"=="--hook" if "%~3"=="" goto rs
+if "%~1"=="task" if "%~2"=="sendcheck" goto rs
 if "%~1"=="task" if "%~2"=="list" goto rs
 if "%~1"=="task" if "%~2"=="show" goto rs
 if "%~1"=="task" if "%~2"=="mine" goto rs

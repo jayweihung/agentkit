@@ -365,7 +365,37 @@ fn agent_of(x: &[u8]) -> Option<B> {
     None
 }
 
+/// Windows (no ps; kit.ps1's Claude-Pid, Agent-Pid): (pid, ppid, its program's file name, the word after it in its command
+/// line, its last part after / or \); that word only for node and bun (node cli.js: a Claude), one command line each
+#[cfg(windows)]
+pub fn ps_table() -> Vec<(i64, i64, B, B)> {
+    let base = |x: &str| x.rsplit(['/', '\\']).next().unwrap_or("").as_bytes().to_vec();
+    let word2 = |c: &str| -> B {
+        let (mut w, mut cur, mut q) = (Vec::new(), String::new(), false);
+        for ch in c.chars() {
+            match ch {
+                '"' => q = !q,
+                ' ' | '\t' if !q => {
+                    if !cur.is_empty() {
+                        w.push(std::mem::take(&mut cur));
+                    }
+                }
+                _ => cur.push(ch),
+            }
+        }
+        w.push(cur);
+        w.get(1).map_or(B::new(), |x| base(x))
+    };
+    crate::os::procs()
+        .into_iter()
+        .map(|(p, pp, exe)| {
+            let w2 = if matches!(exe.as_str(), "node.exe" | "bun.exe") { crate::os::cmdline(p).map_or(B::new(), |c| word2(&c)) } else { B::new() };
+            (p as i64, pp as i64, exe.into_bytes(), w2)
+        })
+        .collect()
+}
 /// ps -A -o pid= -o ppid= -o args=: (pid, ppid, the first two words of its command, their last part after /)
+#[cfg(unix)]
 pub fn ps_table() -> Vec<(i64, i64, B, B)> {
     let o = cmd_out("ps", &["-A", "-o", "pid=", "-o", "ppid=", "-o", "args="]).or_else(|| cmd_out("ps", &["-o", "pid,ppid,args"])).unwrap_or_default();
     let base = |x: &[u8]| x[x.iter().rposition(|&c| c == b'/').map_or(0, |i| i + 1)..].to_vec();
@@ -438,6 +468,9 @@ pub fn proc_start(p: &[u8]) -> B {
 
 /// proc_cwd PID : its folder (/proc, else lsof)
 pub fn proc_cwd(p: &[u8]) -> B {
+    if cfg!(windows) {
+        return B::new(); // (kit.ps1's Proc-Cwd: not read there)
+    }
     let d = PathBuf::from(format!("/proc/{}", s(p)));
     if d.is_dir() {
         return std::fs::read_link(d.join("cwd")).map(|x| pb(&x)).unwrap_or_default();
@@ -458,13 +491,20 @@ pub fn proc_up(mut p: i64) -> B {
 
 /// proc_env PID : its start environment, VAR=value a line
 pub fn proc_env(p: &[u8]) -> B {
-    if let Ok(e) = std::fs::read(format!("/proc/{}/environ", s(p))) {
-        return e.iter().map(|&c| if c == 0 { b'\n' } else { c }).collect();
+    #[cfg(windows)]
+    {
+        s(p).parse::<u32>().ok().and_then(crate::os::proc_env).unwrap_or_default() // (kit.ps1's Proc-Env there)
     }
-    let a = cmd_out("ps", &["-ww", "-p", &s(p), "-o", "command="]).unwrap_or_default();
-    let e = cmd_out("ps", &["-E", "-ww", "-p", &s(p), "-o", "command="]).unwrap_or_default();
-    let r = e.strip_prefix(a.as_slice()).unwrap_or(&e);
-    r.iter().map(|&c| if c == b' ' { b'\n' } else { c }).collect()
+    #[cfg(unix)]
+    {
+        if let Ok(e) = std::fs::read(format!("/proc/{}/environ", s(p))) {
+            return e.iter().map(|&c| if c == 0 { b'\n' } else { c }).collect();
+        }
+        let a = cmd_out("ps", &["-ww", "-p", &s(p), "-o", "command="]).unwrap_or_default();
+        let e = cmd_out("ps", &["-E", "-ww", "-p", &s(p), "-o", "command="]).unwrap_or_default();
+        let r = e.strip_prefix(a.as_slice()).unwrap_or(&e);
+        r.iter().map(|&c| if c == b' ' { b'\n' } else { c }).collect()
+    }
 }
 
 /// The lines awk reads (the last one too when it has no new line).

@@ -242,7 +242,8 @@ fn tty_of(p: i64) -> B {
 }
 /// tab_of_parents : the KIT_TAB or HC_TERMINAL_ID of the nearest parent on a terminal that has one
 pub(crate) fn tab_of_parents() -> B {
-    if env("KIT_TAB_PARENTS") == b"0" || !env("KIT_TASKS_HERE").is_empty() {
+    // (Windows: no terminal of a parent to read, as kit.ps1's Here-Tab: the environment's own)
+    if cfg!(windows) || env("KIT_TAB_PARENTS") == b"0" || !env("KIT_TASKS_HERE").is_empty() {
         return B::new();
     }
     let mut p = kit_ppid();
@@ -275,6 +276,13 @@ impl Top {
 
 /// herdr_state STATE : Claude's state to Herdr (OSC 7501 on the terminal of the first parent that has one)
 fn herdr_state(st: &str, top: &mut Top) {
+    if cfg!(windows) {
+        // (Claude's hooks run in a hidden console there: hc report, as kit.ps1's Herdr-State; an older hc: nothing)
+        if env("CLAUDECODE") == b"1" && !env("HC_TERMINAL_ID").is_empty() {
+            let _ = Sh::new(Kit::from_env().conf).hc(&[b"report", st.as_bytes(), b"--app", b"claude-code"]);
+        }
+        return;
+    }
     if env("CLAUDECODE") != b"1" || (env("HC_TERMINAL_ID").is_empty() && top.get().is_empty()) {
         return;
     }
@@ -311,6 +319,7 @@ fn put_file(dir: &Path, tmp: &str, name: &str, b: &[u8]) {
 
 /// kit statusline : what Claude's statusLine runs (stdin: what Claude hands over)
 pub fn statusline_main() -> i32 {
+    crate::sh::json_out(true); // (Windows: the line ends in LF, as kit.ps1's)
     let mut j = B::new();
     let raw = stdin_all();
     for l in lines(&raw) {
@@ -496,11 +505,19 @@ fn sub_state(d: &[u8]) -> &'static [u8] {
     }
 }
 
-/// unix/kit ARGS (KIT_RS_SH), its words not kept
-fn kit_cmd(args: &[&[u8]]) -> Command {
+/// unix/kit ARGS (KIT_RS_SH), its words not kept; Windows: the kit.ps1 that handed this over (KIT_RS_PS1: kit there is a
+/// .cmd Command::new does not find)
+pub(crate) fn kit_cmd(args: &[&[u8]]) -> Command {
     use crate::os::OsStrExt;
     let k = std::env::var_os("KIT_RS_SH").filter(|v| !v.is_empty()).unwrap_or_else(|| "kit".into());
-    let mut c = Command::new(k);
+    let mut c = match std::env::var_os("KIT_RS_PS1").filter(|v| cfg!(windows) && !v.is_empty()) {
+        Some(ps1) => {
+            let mut c = Command::new("powershell");
+            c.args(["-NoProfile", "-ExecutionPolicy", "Bypass", "-File"]).arg(ps1);
+            c
+        }
+        None => Command::new(k),
+    };
     for a in args {
         c.arg(std::ffi::OsStr::from_bytes(a));
     }
@@ -761,6 +778,7 @@ fn card_tag(b: &[u8]) -> Option<usize> {
 
 /// kit handoff-hook : Claude's (and Codex's) UserPromptSubmit: the context nearly full, a new thing's card, as one context
 pub fn handoff_main() -> i32 {
+    crate::sh::json_out(true); // (Windows: its JSON ends in LF, as kit.ps1's)
     let inp = chomp(stdin_all());
     let kit = Kit::from_env();
     let ctx = kit.conf.join("ctx");

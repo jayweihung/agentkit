@@ -2390,8 +2390,8 @@ function Sync-Plugins($names) { # wanted plugins -> kit's copies (the folders' t
     [void](Plugin-Market @(State-List 'plugin'))
 }
 
-function Hook-Json([string]$args1 = 'sync --hook', [string]$timeout = '10') { # a hook entry kit adds to settings.json (default: SessionStart's)
-    '{"hooks":[{"type":"command","command":' + (Json-Str (Hook-Cmd $args1)) + ',"timeout":' + $timeout + '}]}'
+function Hook-Json([string]$args1 = 'sync --hook', [string]$timeout = '10', [bool]$claude = $false) { # a hook entry kit adds to settings.json (default: SessionStart's; CLAUDE: Claude's, Claude-Cmd)
+    '{"hooks":[{"type":"command","command":' + (Json-Str $(if ($claude) { Claude-Cmd $args1 } else { Hook-Cmd $args1 })) + ',"timeout":' + $timeout + '}]}'
 }
 
 # Codex: ~/.codex/hooks.json takes Claude's hook format. kit sync --hook when Codex starts, kit handoff-hook before
@@ -2491,6 +2491,12 @@ function Hook-Cmd([string]$args1 = 'sync --hook') {
     $exe = if ($PSVersionTable.PSEdition -eq 'Desktop') { 'powershell' } else { 'pwsh' }
     "$exe -NoProfile -ExecutionPolicy Bypass -File `"$($PSCommandPath.Replace('\', '/'))`" $args1"
 }
+function Claude-Cmd([string]$args1) { # what Claude's settings.json runs (#291): the kit.cmd next to lib, which hands what kit-rs.exe does to it
+    # without starting PowerShell (Claude runs it in Git Bash: the path in quotes, / as Hook-Cmd's); none (kit.ps1 not installed): Hook-Cmd's
+    $c = Join-Path (Split-Path -Parent $KitLib) 'kit.cmd'
+    if ($OnWindows -and (Split-Path -Leaf $KitLib) -ceq 'lib' -and (Test-Path -LiteralPath $c -PathType Leaf)) { return "`"$($c.Replace('\', '/'))`" $args1" }
+    Hook-Cmd $args1
+}
 function Omp-HookJs([string]$sync, $only, $deny, [string]$handoff = '', [string]$send = '') { # the module (SYNC, HANDOFF, SEND: the commands, or ''; ONLY, DENY: names / rules)
     $t = $null
     foreach ($f in @((Join-Path $KitLib 'templates/omp-hook.txt'), (Join-Path (Split-Path -Parent $KitLib) 'templates/omp-hook.txt'))) { if (Test-Path -LiteralPath $f -PathType Leaf) { $t = $f; break } }
@@ -2538,9 +2544,7 @@ function Omp-LimitsWarn($only, $deny) { # what kit's omp module cannot apply, on
 }
 
 function Statusline-Json { # the statusLine kit puts in settings.json
-    $exe = if ($PSVersionTable.PSEdition -eq 'Desktop') { 'powershell' } else { 'pwsh' }
-    $cmd = "$exe -NoProfile -ExecutionPolicy Bypass -File `"$($PSCommandPath.Replace('\', '/'))`" statusline"
-    '{"type":"command","command":' + (Json-Str $cmd) + ',"padding":0}'
+    '{"type":"command","command":' + (Json-Str (Claude-Cmd 'statusline')) + ',"padding":0}'
 }
 function Flat-Json([string]$s) { if ($null -eq $s) { '' } else { $s -replace '[ \t\r\n]', '' } }
 
@@ -2589,27 +2593,27 @@ function Apply-All {
     # set of what is left (hooks.Stop: kit task stopcheck --hook); hc send to another tab names the card (hooks.PreToolUse
     # on Bash: kit task sendcheck --hook); a sub-agent done -> kit event on subagent-<its id> done (hooks.SubagentStop:
     # kit subagent-hook). Each is replaced when its command changes.
-    $hj = Hook-Json; $old = State-Get 'hook' 'SessionStart'
+    $hj = Hook-Json 'sync --hook' '10' $true; $old = State-Get 'hook' 'SessionStart'
     if ($hj -ne $old) {
         if ($old) { $ops.Add(@('rmjson', 'hooks.SessionStart', $old)) }
         $ops.Add(@('addjson', 'hooks.SessionStart', $hj))
     }
-    $hj2 = Hook-Json 'handoff-hook' '5'; $old2 = State-Get 'hook' 'UserPromptSubmit'
+    $hj2 = Hook-Json 'handoff-hook' '5' $true; $old2 = State-Get 'hook' 'UserPromptSubmit'
     if ($hj2 -ne $old2) {
         if ($old2) { $ops.Add(@('rmjson', 'hooks.UserPromptSubmit', $old2)) }
         $ops.Add(@('addjson', 'hooks.UserPromptSubmit', $hj2))
     }
-    $hj3 = Hook-Json 'task stopcheck --hook' '10'; $old3 = State-Get 'hook' 'Stop'
+    $hj3 = Hook-Json 'task stopcheck --hook' '10' $true; $old3 = State-Get 'hook' 'Stop'
     if ($hj3 -ne $old3) {
         if ($old3) { $ops.Add(@('rmjson', 'hooks.Stop', $old3)) }
         $ops.Add(@('addjson', 'hooks.Stop', $hj3))
     }
-    $hj4 = '{"matcher":"Bash",' + (Hook-Json 'task sendcheck --hook' '10').Substring(1); $old4 = State-Get 'hook' 'PreToolUse'
+    $hj4 = '{"matcher":"Bash",' + (Hook-Json 'task sendcheck --hook' '10' $true).Substring(1); $old4 = State-Get 'hook' 'PreToolUse'
     if ($hj4 -ne $old4) {
         if ($old4) { $ops.Add(@('rmjson', 'hooks.PreToolUse', $old4)) }
         $ops.Add(@('addjson', 'hooks.PreToolUse', $hj4))
     }
-    $hj5 = Hook-Json 'subagent-hook' '10'; $old5 = State-Get 'hook' 'SubagentStop'
+    $hj5 = Hook-Json 'subagent-hook' '10' $true; $old5 = State-Get 'hook' 'SubagentStop'
     if ($hj5 -ne $old5) {
         if ($old5) { $ops.Add(@('rmjson', 'hooks.SubagentStop', $old5)) }
         $ops.Add(@('addjson', 'hooks.SubagentStop', $hj5))
@@ -13232,13 +13236,15 @@ kit - 管理 AI 寫程式工具的 rule、skill、MCP 和 agent
 $cmd = if ($args.Count -gt 0) { [string]$args[0] } else { '' }
 $rest = if ($args.Count -gt 1) { @($args[1..($args.Count - 1)]) } else { @() }
 # kit task list|show|mine|act|say|set|new ..., kit task stopcheck --json, kit pending --json, kit pending add|done ..., kit event ...,
-# kit channel list|show ... (#291; the same in
+# kit channel list|show ..., kit statusline, subagent-hook, sync --hook, task sendcheck (#291; the same in
 # kit.cmd, the sh kit install.ps1 writes, tests/lib.ps1): kit-rs.exe of this commit does them (next to kit.ps1, put there
 # by kit self-update; tests: KIT_RS), as unix/kit hands them to kit-rs. Not there, not this commit's, or it said 3 (cards
-# on another machine, no tab here): kit.ps1's own below. KIT_RS=off: never
+# on another machine, no tab here): kit.ps1's own below. KIT_RS=off: never. Not handoff-hook (kit.cmd's only): kit-rs says 3 to an
+# omp session's after it read stdin, and omp runs this file
 $rsa = @($args | ForEach-Object { [string]$_ })
 function Rs-Hands($a) { $n = @($a).Count; $j = @($a) -join "`t"
-    ($n -ge 2 -and $a[0] -ceq 'task' -and $a[1] -cin 'list', 'show', 'mine', 'act', 'say', 'set', 'new') -or $j -ceq "task`tstopcheck`t--json" -or $j -ceq "pending`t--json" -or ($n -ge 2 -and $a[0] -ceq 'channel' -and $a[1] -cin 'list', 'show') -or ($n -ge 2 -and $a[0] -ceq 'pending' -and $a[1] -cin 'add', 'done') -or ($n -ge 1 -and $a[0] -ceq 'event') }
+    ($n -ge 2 -and $a[0] -ceq 'task' -and $a[1] -cin 'list', 'show', 'mine', 'act', 'say', 'set', 'new', 'sendcheck') -or $j -ceq "task`tstopcheck`t--json" -or $j -ceq "pending`t--json" -or ($n -ge 2 -and $a[0] -ceq 'channel' -and $a[1] -cin 'list', 'show') -or ($n -ge 2 -and $a[0] -ceq 'pending' -and $a[1] -cin 'add', 'done') -or ($n -ge 1 -and $a[0] -ceq 'event') -or
+    ($n -ge 1 -and $a[0] -cin 'statusline', 'subagent-hook') -or $j -ceq "sync`t--hook" }
 if ($env:KIT_RS -cne 'off' -and -not $env:KIT_RS_CHECK -and (Rs-Hands $rsa)) {
     $rsb = if ($env:KIT_RS) { $env:KIT_RS } else { Join-Path $KitLib 'kit-rs.exe' }
     $rsf = Join-Path $KitLib '.rev'
