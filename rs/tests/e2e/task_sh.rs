@@ -28,13 +28,13 @@ pub fn back(t: &mut Ctx, x: &Tk) {
 /// PATH="DIR:$PATH" (another fake hc first)
 pub fn path_first(t: &mut Ctx, d: &Path) {
     let sep = if t.win() { ";" } else { ":" };
-    let p = format!("{}{sep}{}{sep}{}", d.display(), t.bin().display(), std::env::var("PATH").unwrap_or_default());
+    let p = format!("{}{sep}{}{sep}{}{sep}{}", d.display(), t.bin().display(), t.fakes().display(), std::env::var("PATH").unwrap_or_default());
     t.env("PATH", p);
 }
 /// PATH as it was (the section's bin first)
 pub fn path_back(t: &mut Ctx) {
     let sep = if t.win() { ";" } else { ":" };
-    let p = format!("{}{sep}{}", t.bin().display(), std::env::var("PATH").unwrap_or_default());
+    let p = format!("{}{sep}{}{sep}{}", t.bin().display(), t.fakes().display(), std::env::var("PATH").unwrap_or_default());
     t.env("PATH", p);
 }
 /// KIT_TAB=TAB kit ARGS 2>&1 (TAB "": no KIT_TAB)

@@ -744,9 +744,9 @@ fn sh(t: &mut Ctx, x: &Tk) {
         v.extend_from_slice(a);
         let sys: Vec<std::path::PathBuf> = std::env::split_paths(&std::env::var_os("PATH").unwrap_or_default()).collect();
         let p = |first: Vec<std::path::PathBuf>| std::env::join_paths(first.into_iter().chain(sys.iter().cloned())).unwrap_or_default();
-        t.env("PATH", p(vec![rh.clone(), t.bin()]));
+        t.env("PATH", p(vec![rh.clone(), t.bin(), t.fakes()]));
         let o = t.kit2(&v); // (2>&1 >/dev/null: its stderr)
-        t.env("PATH", p(vec![t.bin()]));
+        t.env("PATH", p(vec![t.bin(), t.fakes()]));
         o
     };
     let k1 = rhp2(t, &["act", &q, "等沒人送的", "--wait", "ask:nobody-key"]);
@@ -834,13 +834,13 @@ fn sh(t: &mut Ctx, x: &Tk) {
 }
 
 /// PATH="$RH:$PATH" tk ARGS (2>&1): the hc in RH (one that knows machine ls and home/t77) before any other; PATH back to
-/// ctx's (bin, then the runner's)
+/// ctx's (bin, fakes, then the runner's)
 fn rhk(t: &mut Ctx, rh: &std::path::Path, a: &[&str]) -> Out {
     let sys: Vec<std::path::PathBuf> = std::env::split_paths(&std::env::var_os("PATH").unwrap_or_default()).collect();
     let p = |first: Vec<std::path::PathBuf>| std::env::join_paths(first.into_iter().chain(sys.iter().cloned())).unwrap_or_default();
-    t.env("PATH", p(vec![rh.to_path_buf(), t.bin()]));
+    t.env("PATH", p(vec![rh.to_path_buf(), t.bin(), t.fakes()]));
     let o = tk(t, a);
-    t.env("PATH", p(vec![t.bin()]));
+    t.env("PATH", p(vec![t.bin(), t.fakes()]));
     o
 }
 
@@ -917,7 +917,7 @@ fn ps(t: &mut Ctx, x: &Tk) {
     let _ = std::fs::copy(sr.join("System32").join("whoami.exe"), hx.join("hc.exe"));
     let n0 = t.hc_log().len();
     let sys = std::env::var_os("PATH").unwrap_or_default();
-    let p = [x.fhc.join("bin"), t.bin()].into_iter().chain(std::env::split_paths(&sys)).chain([hx.clone()]);
+    let p = [x.fhc.join("bin"), t.bin(), t.fakes()].into_iter().chain(std::env::split_paths(&sys)).chain([hx.clone()]);
     t.env("PATH", std::env::join_paths(p).unwrap_or_default()); // ($withHc, then the folder with hc.exe)
     tko(t, &["say", "1", "PATH 的順序", "--json"]);
     path_back(t);
@@ -1169,9 +1169,9 @@ fn ps(t: &mut Ctx, x: &Tk) {
         &[&r1, &o3, &r2, &o4, &r5],
     );
 }
-/// PATH back to ctx's (bin, then the runner's: the fake hc off)
+/// PATH back to ctx's (bin, fakes, then the runner's: the fake hc off)
 fn path_back(t: &mut Ctx) {
     let sys = std::env::var_os("PATH").unwrap_or_default();
-    let p = std::iter::once(t.bin()).chain(std::env::split_paths(&sys));
+    let p = [t.bin(), t.fakes()].into_iter().chain(std::env::split_paths(&sys));
     t.env("PATH", std::env::join_paths(p).unwrap_or_default());
 }

@@ -42,10 +42,10 @@ fn lines_of(p: &Path) -> Vec<String> {
 fn line(o: &str, l: &str) -> bool {
     o.lines().any(|x| x == l)
 }
-/// PATH ctx's (bin, then the runner's) with FIRST before it
+/// PATH ctx's (bin, fakes, then the runner's) with FIRST before it
 fn path_with(t: &mut Ctx, first: &[PathBuf]) {
     let sys = std::env::var_os("PATH").unwrap_or_default();
-    let p = first.iter().cloned().chain([t.bin()]).chain(std::env::split_paths(&sys));
+    let p = first.iter().cloned().chain([t.bin(), t.fakes()]).chain(std::env::split_paths(&sys));
     t.env("PATH", std::env::join_paths(p).unwrap_or_default());
 }
 /// PATH="DIR:$PATH" kit ARGS (ERR: 2>&1, else 2>/dev/null); PATH back to ctx's after
