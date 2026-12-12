@@ -207,7 +207,7 @@ fn main() {
         std::process::exit(kit_rs::gen::main(&raw)); // kit describe, new, tools, outdated (gen.rs); 3: bash's
     }
     if !raw.is_empty() && matches!(raw[0].as_slice(), b"files" | b"used") {
-        std::process::exit(if raw[0] == b"files" { kit_rs::files::files_main(&raw[1..]) } else { kit_rs::files::used_main(&raw[1..]) }); // (files.rs); 3: omp, bash's
+        std::process::exit(if raw[0] == b"files" { kit_rs::files::files_main(&raw[1..]) } else { kit_rs::files::used_main(&raw[1..]) }); // (files.rs); 3 (unix): omp, bash's (Windows: all of it here)
     }
     // Claude's status line and hooks (hooks.rs): what they hand over on stdin, their words straight out
     match raw.first().map(|x| x.as_slice()) {
@@ -216,7 +216,7 @@ fn main() {
         Some(b"handoff-hook") => std::process::exit(kit_rs::hooks::handoff_main()),
         Some(b"codex-guard") => std::process::exit(kit_rs::hooks::codex_guard_main()), // Codex's PreToolUse hook; 3: no ctx/required-deny.txt
         Some(b"hold") => std::process::exit(kit_rs::hold::main(&raw[1..])), // state.tsv's held (hold.rs); 3: bash says why
-        Some(b"context") => std::process::exit(kit_rs::hooks::context_main(&raw[1..])), // the Kit panel's, each agent: 3 but a Claude with kit's status line
+        Some(b"context") => std::process::exit(kit_rs::hooks::context_main(&raw[1..])), // the Kit panel's, each agent; 3 (unix): --detail, another user's agent, a Claude found another way (Windows: all of it here, ctx_detail.rs)
         Some(b"note") => std::process::exit(kit_rs::note::main(&raw[1..])), // kit note (note.rs); 3: the cards elsewhere, bash's errors (Windows: said here)
         Some(b"status") => std::process::exit(kit_rs::status::main(&raw[1..])), // kit status --json (status.rs)
         _ => {}

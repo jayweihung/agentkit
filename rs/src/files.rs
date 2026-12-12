@@ -382,6 +382,7 @@ struct Scan<'a> {
     last: B,
     touched: bool,
     rows: &'a mut Vec<Row>,
+    mcps: &'a [B],
 }
 impl Scan<'_> {
     fn tno(&self) -> B {
@@ -502,6 +503,85 @@ impl Scan<'_> {
             self.last = raw.to_vec();
             self.touched = false;
         }
+    }
+    /// omp (kit.ps1's Files-Scan, Used-Line): its user messages start turns; read, write, edit calls (an edit's hashline [path#hash]
+    /// lines too); kit used: skill://NAME or .../skills/NAME/SKILL.md it read, mcp__ tools it called
+    fn omp(&mut self, l: &[u8]) {
+        let calls = |l: &[u8]| -> Vec<B> {
+            let mut v = Vec::new();
+            let mut s = l;
+            while let Some(i) = idx(s, b"{\"type\":\"toolCall\"") {
+                s = &s[i + 18..];
+                v.push(idx(s, b"{\"type\":\"toolCall\"").map_or(s, |j| &s[..j]).to_vec());
+            }
+            v
+        };
+        let arg_path = |seg: &[u8]| idx(seg, b"\"arguments\":{").map(|k| unesc(&strv(&seg[k + 12..], b"path")));
+        if self.used && has(l, b"\"role\":\"assistant\"") && has(l, b"{\"type\":\"toolCall\"") {
+            for seg in calls(l) {
+                let n = strv(&seg, b"name");
+                let p = arg_path(&seg).unwrap_or_default();
+                let u: Option<(&[u8], B)> = if n == b"read" && p.starts_with(b"skill://") {
+                    let x = &p[8..];
+                    let x = &x[..x.iter().position(|c| b"/:?#".contains(c)).unwrap_or(x.len())];
+                    (!x.is_empty()).then(|| (&b"skill"[..], x.to_vec()))
+                } else if n == b"read" && omp_skill(&p).is_some() {
+                    omp_skill(&p).map(|x| (&b"skill"[..], x))
+                } else if let Some(x) = n.strip_prefix(b"mcp__") {
+                    Some((&b"mcp"[..], omp_mcp(x, self.mcps)))
+                } else if n == b"write" && p.starts_with(b"xd://mcp__") {
+                    Some((&b"mcp"[..], omp_mcp(&p[10..], self.mcps)))
+                } else {
+                    None
+                };
+                if let Some((k, x)) = u {
+                    let tn = self.tno();
+                    self.row(T0, &[&tn, k, &x]);
+                }
+            }
+        }
+        if has(l, b"\"type\":\"message\"") {
+            let pre = b"\"message\":{\"role\":\"user\",\"content\":";
+            if let Some(k) = idx(l, pre) {
+                self.turn(T0, &firstts(l), &msgtext(&l[k + pre.len()..]));
+                return;
+            }
+        }
+        if !has(l, b"\"role\":\"assistant\"") || !has(l, b"{\"type\":\"toolCall\"") {
+            return;
+        }
+        for seg in calls(l) {
+            let n = strv(&seg, b"name");
+            if !matches!(n.as_slice(), b"read" | b"edit" | b"write") {
+                continue;
+            }
+            let Some(mut p) = arg_path(&seg) else { continue };
+            if n == b"read" {
+                // :[0-9][0-9,-]*$ (the lines it read)
+                if let Some(c) = p.iter().rposition(|&c| c == b':') {
+                    let r = &p[c + 1..];
+                    if r.first().is_some_and(u8::is_ascii_digit) && r.iter().all(|&x| x.is_ascii_digit() || x == b',' || x == b'-') {
+                        p.truncate(c);
+                    }
+                }
+            }
+            self.omp_out(&n, &p);
+            if n != b"edit" {
+                continue;
+            }
+            let k = idx(&seg, b"\"arguments\":{").unwrap_or(0);
+            for x in hashlines(&strv(&seg[k + 12..], b"input")) {
+                self.omp_out(b"edit", &unesc(&x));
+            }
+        }
+    }
+    fn omp_out(&mut self, g: &[u8], p: &[u8]) {
+        // (a URI, skill:// xd:// …: not a file)
+        let s = p.iter().take_while(|c| c.is_ascii_alphanumeric() || b"+.-".contains(c)).count();
+        if p.first().is_some_and(u8::is_ascii_alphabetic) && s >= 2 && p[s..].starts_with(b"://") {
+            return;
+        }
+        self.out(g, p);
     }
     fn codex(&mut self, l: &[u8]) {
         let call = has(l, b"\"type\":\"custom_tool_call\"") || has(l, b"\"type\":\"function_call\"");
@@ -637,6 +717,54 @@ fn mcp_names(l: &[u8]) -> Vec<B> {
             }
             v.push(x);
         }
+    }
+    v
+}
+/// [/\\]skills[/\\]([^/\\]+)[/\\]SKILL\.md(:[0-9,-]*)?$ : the name (kit.ps1's UsedOmpSkillRx)
+fn omp_skill(p: &[u8]) -> Option<B> {
+    let sep = |c: u8| c == b'/' || c == b'\\';
+    (0..p.len()).find_map(|i| {
+        if !sep(p[i]) || !p[i + 1..].starts_with(b"skills") || !p.get(i + 7).is_some_and(|&c| sep(c)) {
+            return None;
+        }
+        let st = i + 8;
+        let k = p[st..].iter().take_while(|&&c| !sep(c)).count();
+        let e = st + k;
+        let r = p.get(e + 1..)?;
+        let r = r.strip_prefix(b"SKILL.md").filter(|_| k > 0 && sep(p[e]))?;
+        (r.is_empty() || (r[0] == b':' && r[1..].iter().all(|&c| c.is_ascii_digit() || c == b',' || c == b'-'))).then(|| p[st..e].to_vec())
+    })
+}
+/// Used-OmpMcp: the server of an omp tool name (after mcp__): the longest MCP server it starts with, else up to its last _
+fn omp_mcp(x: &[u8], mcps: &[B]) -> B {
+    let low = |b: &[u8]| String::from_utf8_lossy(b).to_lowercase();
+    let lx = low(x);
+    let mut best: Option<(&B, String)> = None;
+    for m in mcps {
+        let u: String = low(m).chars().flat_map(|c| std::iter::repeat_n(if c.is_ascii_lowercase() || c.is_ascii_digit() || c == '_' { c } else { '_' }, if c.is_ascii() { 1 } else { c.len_utf16() })).collect();
+        if !u.is_empty() && lx.starts_with(&format!("{u}_")) && best.as_ref().is_none_or(|b| u.len() > b.1.len()) {
+            best = Some((m, u));
+        }
+    }
+    match best {
+        Some((m, _)) => m.clone(),
+        None => x[..x.iter().rposition(|&c| c == b'_').unwrap_or(x.len())].to_vec(),
+    }
+}
+/// (?:^|\\n)\[([^\]]+)#[0-9A-Za-z]+\]\\n in an omp edit's input (still escaped): each [path#hash] line's path
+fn hashlines(x: &[u8]) -> Vec<B> {
+    let mut v = Vec::new();
+    let mut q = 0;
+    while q <= x.len() {
+        let hit = (q..x.len()).find_map(|i| {
+            let b = if i == 0 && x[0] == b'[' { 1 } else if x[i..].starts_with(b"\\n[") { i + 3 } else { return None };
+            let c = b + x[b..].iter().position(|&c| c == b']')?;
+            let h = b + x[b..c].iter().rposition(|&c| c == b'#')?;
+            (h > b && h + 1 < c && x[h + 1..c].iter().all(u8::is_ascii_alphanumeric) && x[c + 1..].starts_with(b"\\n")).then(|| (x[b..h].to_vec(), c + 3))
+        });
+        let Some((p, end)) = hit else { break };
+        v.push(p);
+        q = end - 2;
     }
     v
 }
@@ -777,14 +905,17 @@ fn used_line(tool: &[u8], l: &[u8]) -> bool {
             from += p + 1;
         }
         false
+    } else if tool == b"omp" {
+        [&b"\"role\":\"user\""[..], b"skill://", b"SKILL.md", b"mcp__"].iter().any(|w| has(l, w))
     } else {
         [&b"\"user_message\""[..], b"\"UserMessage\"", b"SKILL.md", b"\"McpToolCall\"", b"\"mcp_tool_call_end\""].iter().any(|w| has(l, w))
     }
 }
 
-/// files_rows TOOL LOG [used]: every row of the log (Claude: and its sub-agents'), sorted as sort -t TAB -k1,1 -k2,2n -k3,3n; None: bash's
-fn files_rows(tool: &[u8], log: &Path, used: bool) -> Option<Vec<B>> {
-    if !matches!(tool, b"claude" | b"codex") || !log.is_file() {
+/// files_rows TOOL LOG [used] [MCPS]: every row of the log (Claude: and its sub-agents'), sorted as sort -t TAB -k1,1 -k2,2n -k3,3n;
+/// None (unix): bash's. MCPS: omp's MCP servers (kit used)
+fn files_rows(tool: &[u8], log: &Path, used: bool, mcps: &[B]) -> Option<Vec<B>> {
+    if !matches!(tool, b"claude" | b"codex" | b"omp") || (tool == b"omp" && !cfg!(windows)) || !log.is_file() {
         return Some(Vec::new());
     }
     let mut fs: Vec<PathBuf> = vec![log.to_path_buf()];
@@ -806,7 +937,9 @@ fn files_rows(tool: &[u8], log: &Path, used: bool) -> Option<Vec<B>> {
         if v.is_empty() {
             8388608
         } else if v.iter().all(u8::is_ascii_digit) {
-            std::str::from_utf8(&v).ok()?.parse().ok()?
+            std::str::from_utf8(&v).ok().and_then(|x| x.parse().ok()).or(cfg!(windows).then_some(8388608))?
+        } else if cfg!(windows) {
+            8388608 // (kit.ps1's $CtxTail: KIT_CTX_TAIL only when it is digits)
         } else {
             return None; // ([ "$n" -gt 0 ]: the shell's own error)
         }
@@ -820,11 +953,11 @@ fn files_rows(tool: &[u8], log: &Path, used: bool) -> Option<Vec<B>> {
         i += 1;
         let main = f == log;
         let Ok(data) = std::fs::read(&f) else { continue };
-        if data.contains(&0) {
-            return None; // (awk, grep: a binary file)
+        if data.contains(&0) && !cfg!(windows) {
+            return None; // (awk, grep: a binary file; kit.ps1 reads its lines as they are)
         }
         let (body, cut): (&[u8], bool) = if !used && tail > 0 && data.len() as u64 > tail { (&data[data.len() - tail as usize..], true) } else { (&data[..], false) };
-        let mut sc = Scan { fi: i, main, used, r: 0, tn: 0, t: B::new(), last: B::new(), touched: false, rows: &mut rows };
+        let mut sc = Scan { fi: i, main, used, r: 0, tn: 0, t: B::new(), last: B::new(), touched: false, rows: &mut rows, mcps };
         let lines: Vec<&[u8]> = sh::lines(body).collect();
         for (n, l) in lines.into_iter().enumerate() {
             if cut && n == 0 {
@@ -833,10 +966,10 @@ fn files_rows(tool: &[u8], log: &Path, used: bool) -> Option<Vec<B>> {
             if used && !used_line(tool, l) {
                 continue;
             }
-            if tool == b"claude" {
-                sc.claude(l);
-            } else {
-                sc.codex(l);
+            match tool {
+                b"claude" => sc.claude(l),
+                b"codex" => sc.codex(l),
+                _ => sc.omp(l),
             }
         }
     }
@@ -852,7 +985,7 @@ pub(crate) fn used_chunk(tool: &[u8], body: &[u8], fi: usize, main: bool) -> Opt
         return None;
     }
     let mut rows: Vec<Row> = Vec::new();
-    let mut sc = Scan { fi, main, used: true, r: 0, tn: 0, t: B::new(), last: B::new(), touched: false, rows: &mut rows };
+    let mut sc = Scan { fi, main, used: true, r: 0, tn: 0, t: B::new(), last: B::new(), touched: false, rows: &mut rows, mcps: &[] };
     for l in sh::lines(body) {
         if !used_line(tool, l) {
             continue;
@@ -886,7 +1019,15 @@ pub(crate) fn agent(pid: &[u8], tool: B, dir: B) -> Option<Agent> {
     let (mut log, mut note) = (B::new(), B::new());
     match tool.as_slice() {
         b"claude" => {
-            log = claude_where(pid, &dir)?;
+            #[cfg(unix)]
+            {
+                log = claude_where(pid, &dir)?;
+            }
+            #[cfg(windows)]
+            {
+                // (kit.ps1's Claude-Where: the daemon's roster, its folder's newest since it started, a folder past ASCII)
+                log = crate::hooks::claude_where(pid, &dir).map(|w| w.2).unwrap_or_default();
+            }
             if log.is_empty() {
                 note = "找不到這個 Claude 的對話紀錄（~/.claude/projects）".as_bytes().to_vec();
             }
@@ -895,16 +1036,24 @@ pub(crate) fn agent(pid: &[u8], tool: B, dir: B) -> Option<Agent> {
             Some(f) => log = sh::pb(&f),
             None => note = "找不到這個資料夾的 Codex 對話紀錄（~/.codex/sessions）".as_bytes().to_vec(),
         },
+        #[cfg(unix)]
         b"omp" => return None,
+        #[cfg(windows)]
+        b"omp" => match crate::open::omp_session(&sh::p(&crate::ctx_detail::omp_home()), pid, &dir, crate::Kit::from_env().now as i64).filter(|f| f.is_file()) {
+            Some(f) => log = sh::pb(&f),
+            None => note = "找不到這個 omp 的 session（~/.omp/agent/sessions）".as_bytes().to_vec(),
+        },
         b"" => note = "看不出是哪種 agent（用 --tool claude|codex|omp 指定）".as_bytes().to_vec(),
         _ => note = cat(&["不認得這種 agent：".as_bytes(), &tool, "（只認得 claude、codex、omp）".as_bytes()]),
     }
     Some(Agent { tool, dir, log, note })
 }
+#[cfg(unix)]
 fn mangle(cwd: &[u8]) -> Option<B> {
     cwd.is_ascii().then(|| cwd.iter().map(|&c| if c.is_ascii_alphanumeric() { c } else { b'-' }).collect())
 }
 /// claude_where PID DIR : its transcript (empty: none); None: bash's way (the daemon's roster, the folder's newest)
+#[cfg(unix)]
 fn claude_where(pid: &[u8], dir: &[u8]) -> Option<B> {
     let cd = crate::hooks::claude_dir();
     let cdb = sh::pb(&cd);
@@ -962,7 +1111,7 @@ fn files_git(dir: &[u8]) -> Option<Vec<B>> {
         o.status.success().then_some(o.stdout)
     };
     let Some(top) = run(&["rev-parse", "--show-toplevel"]).map(crate::hooks::chomp).filter(|t| !t.is_empty()) else { return Some(Vec::new()) };
-    if top.contains(&b'\n') {
+    if top.contains(&b'\n') && !cfg!(windows) {
         return None;
     }
     let st = run(&["status", "--porcelain", "-z", "--ignore-submodules=all"]).unwrap_or_default();
@@ -971,8 +1120,8 @@ fn files_git(dir: &[u8]) -> Option<Vec<B>> {
     let recs: Vec<&[u8]> = st.split(|&c| c == 0).collect();
     let n = if st.ends_with(&[0]) { recs.len() - 1 } else { recs.len() };
     for r in &recs[..n] {
-        if r.contains(&b'\n') {
-            return None;
+        if r.contains(&b'\n') && !cfg!(windows) {
+            return None; // (kit.ps1 takes the name as git gives it)
         }
         if skip {
             skip = false;
@@ -1075,7 +1224,7 @@ pub fn files_main(a: &[B]) -> i32 {
         Err(c) => return c,
     };
     let Some(ag) = agent(&pid, tool, dir) else { return fallback("files-other") };
-    let Some(rows) = files_rows(&ag.tool, &sh::p(&ag.log), false) else { return fallback("files-other") };
+    let Some(rows) = files_rows(&ag.tool, &sh::p(&ag.log), false, &[]) else { return fallback("files-other") };
     let gits = if git {
         match files_git(&ag.dir) {
             Some(v) => v,
@@ -1217,7 +1366,17 @@ pub fn files_main(a: &[B]) -> i32 {
 /// used_plugin NAME : the kit plugin (in any source) whose skills/ has a skill NAME; Err: bash's (its sources' errors said)
 fn used_plugin(n: &[u8]) -> Result<B, ()> {
     let mut ck = Ck::from_env();
-    let ds = ck.src_dirs_pub().map_err(|_| ())?;
+    let ds = ck.src_dirs_pub();
+    if cfg!(windows) {
+        // (kit.ps1's Src-Dirs: what it has to say about a source said, the others looked in)
+        put(true, &ck.err);
+        ck.err.clear();
+    }
+    let ds = match ds {
+        Ok(d) => d,
+        Err(_) if cfg!(windows) => return Ok(B::new()),
+        Err(_) => return Err(()),
+    };
     if !ck.err.is_empty() {
         return Err(());
     }
@@ -1238,7 +1397,11 @@ pub fn used_main(a: &[B]) -> i32 {
         Err(c) => return c,
     };
     let Some(ag) = agent(&pid, tool, dir) else { return fallback("files-other") };
-    let Some(rows) = files_rows(&ag.tool, &sh::p(&ag.log), true) else { return fallback("files-other") };
+    #[cfg(windows)]
+    let mcps = if ag.tool == b"omp" { crate::ctx_detail::omp_mcp_names(&ag.dir) } else { Vec::new() };
+    #[cfg(unix)]
+    let mcps: Vec<B> = Vec::new();
+    let Some(rows) = files_rows(&ag.tool, &sh::p(&ag.log), true, &mcps) else { return fallback("files-other") };
     // USED_SUM over the rows (cut -f 4-): the last turn, each skill and MCP server: count, last turn; the last used first
     let (mut cur, mut top) = (0i64, 0i64);
     let mut o: Vec<(B, B)> = Vec::new();
@@ -1340,5 +1503,15 @@ mod t {
         assert_eq!(mcp_names(br#""type":"tool_use","id":"x","name":"mcp__plugin_kit-mcp-ab12_srv__go""#), vec![b"srv".to_vec()]);
         assert_eq!(abs(b"./sub/./c.txt", b"/p/", b"/h"), b"/p/sub/c.txt");
         assert_eq!(abs(b"C:\\Work\\X.txt", b"", b""), b"C:/Work/X.txt");
+    }
+    #[test]
+    fn omp_bits() {
+        assert_eq!(omp_skill(b"/h/.omp/skills/pt-review/SKILL.md:1-20"), Some(b"pt-review".to_vec()));
+        assert_eq!(omp_skill(b"C:\\h\\skills\\a\\SKILL.md"), Some(b"a".to_vec()));
+        assert_eq!(omp_skill(b"/h/skills/a/SKILL.md.bak"), None);
+        let m = vec![b"kit".to_vec(), b"kit-ping".to_vec()];
+        assert_eq!(omp_mcp(b"kit_ping_go", &m), b"kit-ping");
+        assert_eq!(omp_mcp(b"other_srv_go", &m), b"other_srv");
+        assert_eq!(hashlines(br"[a.txt#ab12]\nx\n[b/c.txt#Z9]\ny"), vec![b"a.txt".to_vec(), b"b/c.txt".to_vec()]);
     }
 }

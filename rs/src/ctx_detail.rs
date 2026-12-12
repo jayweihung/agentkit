@@ -35,7 +35,7 @@ pub(crate) fn claude_home() -> B {
 fn codex_home() -> B {
     env_or("CODEX_HOME", join(&uhome(), b".codex"))
 }
-fn omp_home() -> B {
+pub(crate) fn omp_home() -> B {
     env_or("PI_CODING_AGENT_DIR", join(&join(&uhome(), b".omp"), b"agent"))
 }
 fn ctx_dir() -> PathBuf {
@@ -1702,7 +1702,7 @@ fn omp_skill_files(dir: &[u8]) -> Vec<B> {
     o
 }
 /// Omp-McpNames: the MCP servers omp has there (its own, the folder's, the folder's Codex ones)
-fn omp_mcp_names(dir: &[u8]) -> Vec<B> {
+pub(crate) fn omp_mcp_names(dir: &[u8]) -> Vec<B> {
     let mut mcp = Vec::new();
     let mut mf = vec![join(&omp_home(), b"mcp.json")];
     if !dir.is_empty() {
