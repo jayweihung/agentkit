@@ -8,7 +8,6 @@ use crate::card::Here;
 use crate::sh::*;
 use crate::task_w::{awk_v, str_of, Run};
 use crate::Kit;
-use std::io::Read;
 
 fn env(k: &str) -> B {
     std::env::var_os(k).map(|v| v.into_encoded_bytes()).unwrap_or_default()
@@ -573,12 +572,7 @@ pub fn sendcheck_main(args: &[B]) -> i32 {
         [a] if a == b"--deny" => false,
         _ => return die("用法：kit task sendcheck --hook|--deny".as_bytes()),
     };
-    let mut hin = B::new();
-    let _ = std::io::stdin().read_to_end(&mut hin);
-    if cfg!(windows) && hin.starts_with(b"\xef\xbb\xbf") {
-        hin.drain(..3); // (a UTF-8 BOM PowerShell pipes in, as hooks' stdin_all and kit.ps1's Read-Stdin)
-    }
-    let hin = chomp(hin);
+    let hin = chomp(crate::hooks::stdin_all());
     let kit = Kit::from_env();
     let sh = Sh::new(kit.conf.clone());
     crate::sh::json_out(true); // (Windows: its JSON ends in LF, as kit.ps1's)

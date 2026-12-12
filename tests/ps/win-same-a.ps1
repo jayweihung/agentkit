@@ -176,14 +176,34 @@ if ($script:RsExe) {
     # what Codex sent and kit cannot read (on purpose not as kit.ps1: it let it through): denied as 讀不懂, each; another tool: let
     # through; a machine surely without tools.only and tools.deny: let through all the same
     $cgno = '"permissionDecision": "deny", "permissionDecisionReason": "kit: codex-guard 讀不懂 Codex 送來的內容（'
-    foreach ($x in @(@('不是 JSON', 'not json'), @('沒有 tool_name', '{"tool_input":{"command":"ls"}}'), @('沒有 tool_input.command', '{"tool_name":"Bash","tool_input":{}}'),
-            @('tool_input.command 不是字串', '{"tool_name":"Bash","tool_input":{"command":5}}'), @('tool_input.command 是空的', '{"tool_name":"apply_patch","tool_input":{"command":""}}'))) {
+    foreach ($x in @(@('不是 JSON 物件', 'not json'), @('不是 JSON 物件', '[]'), @('沒有 tool_name', '{}'), @('沒有 tool_name', '{"tool_input":{"command":"git push"}}'),
+            @('沒有 tool_name', '{"tool_name":5,"tool_input":{"command":"git push"}}'), @('沒有 tool_input.command', '{"tool_name":"Bash","tool_input":{}}'),
+            @('tool_input.command 不是字串', '{"tool_name":"Bash","tool_input":{"command":5}}'), @('tool_input.command 不是字串', '{"tool_name":"Bash","tool_input":{"command":null}}'),
+            @('tool_input.command 是空的', '{"tool_name":"apply_patch","tool_input":{"command":""}}'))) {
         $w = $x[0]; $o = RsIn $x[1] codex-guard
-        Check "codex-guard: $w`: denied (kit-rs.exe)" { $o.Contains("$cgno$w），不讓它執行") }
+        Check "codex-guard: $w ($($x[1])): denied (kit-rs.exe)" { $o.Contains("$cgno$w），不讓它執行") }
     }
     Check 'codex-guard: another tool (Read): let through (kit-rs.exe)' { -not (RsIn '{"tool_name":"Read","tool_input":{"path":"x"}}' codex-guard).Contains('"deny"') }
     $c0 = $env:AGENTKIT_CONFIG; $e0 = Join-Path $T 'cg0'; [void](New-Item -ItemType Directory -Force -Path $e0)
     try { $env:AGENTKIT_CONFIG = $e0; Check 'codex-guard: no tools.only, no tools.deny here: not JSON let through (kit-rs.exe)' { -not (RsIn 'not json' codex-guard).Contains('"deny"') } } finally { $env:AGENTKIT_CONFIG = $c0 }
+    # a UTF-8 BOM in front, its bytes written as they are (PowerShell's pipe would choose its own): read past it, as kit.ps1's
+    # Read-Stdin (before, codex-guard and sendcheck read nothing and let it all through)
+    function RsBytes([byte[]]$b) { $keep = @{}; foreach ($k in 'HOME', 'KIT_RS_PS1') { $keep[$k] = [Environment]::GetEnvironmentVariable($k) }; $env:HOME = $env:USERPROFILE; $env:KIT_RS_PS1 = $Kit
+        try { $si = New-Object Diagnostics.ProcessStartInfo $script:RsExe; $si.Arguments = ($args | ForEach-Object { '"' + $_ + '"' }) -join ' '; $si.UseShellExecute = $false
+            $si.RedirectStandardInput = $true; $si.RedirectStandardOutput = $true; $si.RedirectStandardError = $true; $si.StandardOutputEncoding = New-Object Text.UTF8Encoding $false
+            $pr = [Diagnostics.Process]::Start($si); $pr.StandardInput.BaseStream.Write($b, 0, $b.Length); $pr.StandardInput.Close()
+            $o = $pr.StandardOutput.ReadToEnd(); [void]$pr.StandardError.ReadToEnd(); $pr.WaitForExit(); $o } finally { foreach ($k in $keep.Keys) { [Environment]::SetEnvironmentVariable($k, $keep[$k]) } } }
+    $bomOf = { param($s) [byte[]](@(0xEF, 0xBB, 0xBF) + [Text.Encoding]::UTF8.GetBytes($s)) }
+    W $rd "Bash(git push:*)`n"
+    $o = RsBytes (& $bomOf '{"tool_name":"Bash","tool_input":{"command":"ls && git push origin"}}') codex-guard
+    Check 'codex-guard: a BOM in front, git push: denied by tools.deny, not as 讀不懂 (kit-rs.exe)' { $o.Contains('kit: Bash(git push:*) is not allowed (tools.deny)') }
+    $o = RsBytes (& $bomOf '{"tool_name":"Bash","tool_input":{"command":"git status"}}') codex-guard
+    Check 'codex-guard: a BOM in front, git status: not denied (kit-rs.exe)' { -not $o.Contains('"deny"') }
+    Remove-Item -LiteralPath $rd
+    foreach ($m in '--deny', '--hook') {
+        $o = RsBytes (& $bomOf '{"tool_name":"Bash","tool_input":{"command":"claude plugin install foo"}}') task sendcheck $m
+        Check "task sendcheck $m`: a BOM in front, claude plugin install: denied (kit-rs.exe)" { $o.Contains('"deny"') }
+    }
     $m1 = ReadT $MY; W $MY ($m1 + "not yaml here`n")
     Check 'codex-guard: machine.yaml with an error: denied' { (RsIn $ls codex-guard).Contains($no) }
     W $MY $m1; $ky0 = ReadT "$TEAM/kit.yaml"; W "$TEAM/kit.yaml" ($ky0 + "  oops`n bad: [`n")

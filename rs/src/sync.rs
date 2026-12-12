@@ -102,7 +102,7 @@ fn read_stdin() -> B {
     });
     let _ = rx.recv_timeout(std::time::Duration::from_secs(2));
     let g = buf.lock().unwrap();
-    g.clone()
+    crate::hooks::no_bom(g.clone())
 }
 
 /// herdr_state idle : Herdr told (OSC 7501) on the terminal of the first parent that has one

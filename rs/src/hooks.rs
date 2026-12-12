@@ -13,15 +13,19 @@ use std::process::{Command, Stdio};
 pub(crate) fn env(k: &str) -> B {
     std::env::var_os(k).map(|v| v.into_encoded_bytes()).unwrap_or_default()
 }
-fn stdin_all() -> B {
-    let mut b = B::new();
-    let _ = std::io::stdin().read_to_end(&mut b);
-    // (Windows: a UTF-8 BOM in front taken off, as kit.ps1's Read-Stdin: PowerShell pipes one in, and the JSON parser
-    // (json_at) then found no tool_input.command, so codex-guard let everything through)
+/// what a hook read on stdin, a UTF-8 BOM in front taken off on Windows, as kit.ps1's Read-Stdin (PowerShell pipes one in: a
+/// JSON parser that met it read nothing, and codex-guard, sendcheck let everything through)
+pub(crate) fn no_bom(mut b: B) -> B {
     if cfg!(windows) && b.starts_with(b"\xef\xbb\xbf") {
         b.drain(..3);
     }
     b
+}
+/// a hook's stdin, all of it (no_bom): codex-guard, handoff-hook, subagent-hook, task stopcheck --hook, task sendcheck
+pub(crate) fn stdin_all() -> B {
+    let mut b = B::new();
+    let _ = std::io::stdin().read_to_end(&mut b);
+    no_bom(b)
 }
 /// $(...): the new lines at the end taken off
 pub(crate) fn chomp(mut b: B) -> B {
@@ -1944,13 +1948,16 @@ pub fn codex_guard_main() -> i32 {
     // tool_name, a shell command or patch whose tool_input.command is missing, not a string or empty. Said no to, unless
     // this machine surely has no tools.only and no tools.deny (then nothing to hold back: let through, so a Codex that changes
     // its format does not stop everyone without limits); rules that cannot be read say no as always (cannot, below)
-    let ok_json = crate::json::Doc::parse(&inp).is_ok();
-    let tool = if ok_json { str_of(b"tool_name", &inp) } else { B::new() };
+    // (a JSON object at the top: [] or a bare string or number is not what Codex sends)
+    let ok_json = inp.iter().find(|c| !c.is_ascii_whitespace()) == Some(&b'{') && crate::json::Doc::parse(&inp).is_ok();
+    // (tool_name at the top and a string: one in tool_input, a number, null: none)
+    let tn = if ok_json { crate::hook::json_at(&inp, &[b"tool_name"]) } else { B::new() };
+    let tool = if tn.iter().find(|c| !c.is_ascii_whitespace()) == Some(&b'"') { crate::hook::json_unq(&tn) } else { B::new() };
     let raw = crate::hook::json_at(&inp, &[b"tool_input", b"command"]);
     let unread: Option<&str> = if inp.iter().all(|c| c.is_ascii_whitespace()) {
         Some("空的") // (json.rs takes nothing for a document)
     } else if !ok_json {
-        Some("不是 JSON")
+        Some("不是 JSON 物件")
     } else if tool.is_empty() {
         Some("沒有 tool_name")
     } else if tool != b"Bash" && tool != b"apply_patch" {

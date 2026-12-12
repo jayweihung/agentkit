@@ -8,7 +8,6 @@
 use crate::card::{Card, Here, B};
 use crate::sh::*;
 use crate::Kit;
-use std::io::Read;
 use std::path::PathBuf;
 
 const US: u8 = 0x1f;
@@ -49,7 +48,7 @@ pub fn main(args: &[B]) -> i32 {
     }
     let mut hin = B::new();
     if hook {
-        let _ = std::io::stdin().read_to_end(&mut hin);
+        hin = crate::hooks::stdin_all();
         side(&kit, &sh, &hin);
     }
     let (htab, hagent) = sh.here_tab();
