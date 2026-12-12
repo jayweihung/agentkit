@@ -1667,6 +1667,6 @@ mod t {
         assert_eq!(super::url_id(b"https://u@git.example.org/a/b.git/"), b"git.example.org/a/b");
         assert_eq!(super::url_id(b"git@git.example.org:a/b.git"), b"git.example.org/a/b");
         assert_eq!(super::url_id(b"file:///tmp/up"), b"/tmp/up");
-        assert!(pkg_ok(b"brew", b"node@20") && !pkg_ok(b"apt", b"node@20") && pkg_ok(b"scoop", b"extras/x") && !pkg_ok(b"brew", b"u/t/x"));
+        assert!(super::pkg_ok(b"brew", b"node@20") && !super::pkg_ok(b"apt", b"node@20") && super::pkg_ok(b"scoop", b"extras/x") && !super::pkg_ok(b"brew", b"u/t/x"));
     }
 }
