@@ -283,7 +283,7 @@ fn run() -> R<()> {
             continue;
         }
         if crate::items::name_out(&n) {
-            warn(&cat(&["state.tsv 裡的 plugin「".as_bytes(), &n, "」不是 plugin 的名字（.、.. 或有 /），沒有刪（".as_bytes(), &r, "）".as_bytes()])); // (rm -rf would reach out)
+            warn(&cat(&["state.tsv 裡的 plugin「".as_bytes(), &n, "」不是 plugin 的名字（空的、.、.. 或有 /），沒有刪（".as_bytes(), &r, "）".as_bytes()])); // (rm -rf would reach out)
             continue;
         }
         if [&b"claude"[..], b"codex", b"omp"].iter().all(|t| st.get(&cat(&[b"plugin.", t]), &n).is_empty()) {

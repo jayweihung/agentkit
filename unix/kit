@@ -1076,7 +1076,7 @@ sync_plugins_sh() { # (sync_plugins's, bash)
     has_codex && QUIET=1 codex_keep "$(cat "$CODEX_LAST" 2>/dev/null)"
     for n in $(state_list plugin); do        # kit's copy goes once no tool and no folder has it any more
         printf '%s\n' "$all" | grep -qxF -- "$n" && continue
-        case $n in .|..|*/*) warn "state.tsv 裡的 plugin「$n」不是 plugin 的名字（.、.. 或有 /），沒有刪（${r}）"; continue;; esac   # (rm -rf would reach out)
+        case $n in ''|.|..|*/*) warn "state.tsv 裡的 plugin「$n」不是 plugin 的名字（空的、.、.. 或有 /），沒有刪（${r}）"; continue;; esac   # (rm -rf would reach out)
         ok=1; for t in claude codex omp; do [ -z "$(state_get "plugin.$t" "$n")" ] || ok=0; done
         [ $ok = 1 ] && { rm -rf "${r:?}/$n"; state_del plugin "$n"; kit_pending_done "codex-hooks-$n"; }
     done

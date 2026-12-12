@@ -485,9 +485,9 @@ check "kit sync: deny rules with blanks and * kept one a line (not \"removed den
 # a skill or plugin name in state.tsv that reaches out of its folder (an old kit's): nothing out there deleted or moved (--force:
 # drop's backup is a mv, remove's an rm -rf), said; kit-rs as bash
 for w in r b; do mkdir -p "$CS/$w/home/.claude/out" "$CS/$w/conf/pout"; echo keep > "$CS/$w/home/.claude/out/f"; echo keep > "$CS/$w/conf/pout/f"
-    printf 'skill\t../out\t1\nskill\t../gone\t1\nplugin\t../pout\t1\n' >> "$CS/$w/conf/state.tsv"; done
+    printf 'skill\t../out\t1\nskill\t../gone\t1\nplugin\t../pout\t1\nplugin\t\t1\n' >> "$CS/$w/conf/state.tsv"; mkdir -p "$CS/$w/conf/plugins"; echo keep > "$CS/$w/conf/plugins/f"; done
 x=$(cs r "$RS" --force); y=$(cs b off --force)
-check "kit sync --force: a skill or plugin name with .. in state.tsv (an old kit's) takes nothing out of the skills or plugins folder, said; kit-rs as bash" '[ "$x" = "$y" ] && grep -q "state.tsv 裡的 skill「../out」" <<< "$x" && grep -q "state.tsv 裡的 skill「../gone」" <<< "$x" && grep -q "state.tsv 裡的 plugin「../pout」" <<< "$x" && ( for w in r b; do [ -f "$CS/$w/home/.claude/out/f" ] && [ -f "$CS/$w/conf/pout/f" ] || exit 1; done )'
+check "kit sync --force: a skill or plugin name with .. or empty in state.tsv (an old kit's) takes nothing out of the skills or plugins folder, said; kit-rs as bash" '[ "$x" = "$y" ] && grep -q "state.tsv 裡的 skill「../out」" <<< "$x" && grep -q "state.tsv 裡的 skill「../gone」" <<< "$x" && grep -q "state.tsv 裡的 plugin「../pout」" <<< "$x" && ( for w in r b; do [ -f "$CS/$w/home/.claude/out/f" ] && [ -f "$CS/$w/conf/pout/f" ] && [ -f "$CS/$w/conf/plugins/f" ] || exit 1; done )'
 for w in r b; do rm -rf "$CS/$w/conf/state.tsv"; printf '{"permissions": ' > "$CS/$w/home/.claude/settings.json"; done; x=$(cs r "$RS"); y=$(cs b off)
 check "kit sync: a settings.json json.awk cannot read: kit-rs as bash (json.awk's words, it stops, nothing changed), never bash's" '[ "$x" = "$y" ] && [ "$(csf r)" = "$(csf b)" ] && ! grep -q "^sync-claude" "$T/cs.fall" && grep -q "json.awk:" <<< "$x" && grep -q "沒辦法更新 W/home/.claude/settings.json（檔案沒有被改動）" <<< "$x" && grep -q "^\.1$" <<< "$x"'
 # json.awk's words for it: run in a folder of kit-rs's own, new (an old one with the name is never used) and 0700 (the snapshot may
