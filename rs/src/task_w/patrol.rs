@@ -477,20 +477,11 @@ impl Run<'_> {
             }
             c.status().ok().and_then(|s| s.code()).unwrap_or(1)
         };
-        // (Windows: as kit.cmd runs kit: this kit-rs.exe, it said 3: the kit.ps1 that handed this over)
-        if direct || cfg!(windows) {
-            let c = run(Command::new(std::env::current_exe().map(|p| p.into_os_string()).unwrap_or_default()));
-            if c != 3 {
-                return c;
-            }
+        // (Windows: as kit.cmd runs kit: this kit-rs.exe)
+        if direct {
+            return run(Command::new(std::env::current_exe().map(|p| p.into_os_string()).unwrap_or_default()));
         }
-        if cfg!(windows) {
-            let Some(ps1) = std::env::var_os("KIT_RS_PS1").filter(|v| !v.is_empty()) else { return 3 };
-            let mut c = Command::new("powershell");
-            c.args(["-NoProfile", "-ExecutionPolicy", "Bypass", "-File"]).arg(ps1);
-            return run(c);
-        }
-        run(Command::new(std::env::var_os("KIT_RS_SH").filter(|v| !v.is_empty()).unwrap_or_else(|| "kit".into())))
+        run(crate::hooks::kit_self())
     }
 }
 

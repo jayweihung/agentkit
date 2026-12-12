@@ -535,19 +535,20 @@ fn sub_state(d: &[u8]) -> (&'static [u8], Vec<(B, B)>) {
     (if back || run.is_empty() { b"done" } else { b"paused" }, left)
 }
 
-/// unix/kit ARGS (KIT_RS_SH), its words not kept; Windows: the kit.ps1 that handed this over (KIT_RS_PS1: kit there is a
-/// .cmd Command::new does not find)
+/// kit itself: unix/kit (KIT_RS_SH, else kit on PATH); Windows: this kit-rs.exe (kit there is a .cmd Command::new does not
+/// find; kit.cmd's HOME and AGENTKIT_CONFIG are this process's already)
+pub(crate) fn kit_self() -> Command {
+    if cfg!(windows) {
+        if let Ok(me) = std::env::current_exe() {
+            return Command::new(me);
+        }
+    }
+    Command::new(std::env::var_os("KIT_RS_SH").filter(|v| !v.is_empty()).unwrap_or_else(|| "kit".into()))
+}
+/// kit ARGS (kit_self), its words not kept
 pub(crate) fn kit_cmd(args: &[&[u8]]) -> Command {
     use crate::os::OsStrExt;
-    let k = std::env::var_os("KIT_RS_SH").filter(|v| !v.is_empty()).unwrap_or_else(|| "kit".into());
-    let mut c = match std::env::var_os("KIT_RS_PS1").filter(|v| cfg!(windows) && !v.is_empty()) {
-        Some(ps1) => {
-            let mut c = Command::new("powershell");
-            c.args(["-NoProfile", "-ExecutionPolicy", "Bypass", "-File"]).arg(ps1);
-            c
-        }
-        None => Command::new(k),
-    };
+    let mut c = kit_self();
     for a in args {
         c.arg(std::ffi::OsStr::from_bytes(a));
     }

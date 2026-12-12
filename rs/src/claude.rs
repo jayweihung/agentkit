@@ -44,20 +44,19 @@ pub(crate) fn kit_path(lib: &Path) -> B {
         cat(&[lib.as_os_str().as_encoded_bytes(), b"/kit"])
     }
 }
-/// kit.ps1's Hook-Cmd (Windows): Windows PowerShell running the kit.ps1 next to kit-rs (KIT_RS_PS1), its path with /
-pub(crate) fn ps_hook_cmd(a: &[u8]) -> B {
-    let ps1: B = env("KIT_RS_PS1").into_iter().map(|c| if c == b'\\' { b'/' } else { c }).collect();
-    cat(&[b"powershell -NoProfile -ExecutionPolicy Bypass -File \"", &ps1, b"\" ", a])
-}
-/// what Claude's settings.json runs for kit ARGS: unix/kit's 'KIT' ARGS; Windows: kit.ps1's Claude-Cmd (the kit.cmd next to
-/// lib, its path with / and only of [A-Za-z0-9:/._-]), else its Hook-Cmd
+/// what Claude's, Codex's and omp's hooks run for kit ARGS: unix/kit's 'KIT' ARGS; Windows: the kit.cmd next to lib, its path
+/// with / and not quoted (Git Bash, PowerShell and cmd.exe all run it so; a quoted one followed by words is a syntax error in
+/// PowerShell), when only of [A-Za-z0-9:/._-]; else Windows PowerShell calling it (' doubled inside its '…')
 pub(crate) fn claude_cmd(lib: &Path, a: &[u8]) -> B {
     if !cfg!(windows) {
         return cat(&[b"'", &kit_path(lib), b"' ", a]);
     }
     let c: B = crate::sh::pb(&lib.parent().unwrap_or(lib).join("kit.cmd")).into_iter().map(|c| if c == b'\\' { b'/' } else { c }).collect();
-    let ok = lib.file_name().is_some_and(|n| n == "lib") && c.iter().all(|&x| x.is_ascii_alphanumeric() || b":/._-".contains(&x)) && bp(&c).is_file();
-    if ok { cat(&[&c, b" ", a]) } else { ps_hook_cmd(a) }
+    if c.iter().all(|&x| x.is_ascii_alphanumeric() || b":/._-".contains(&x)) {
+        return cat(&[&c, b" ", a]);
+    }
+    let q: B = c.iter().flat_map(|&x| if x == b'\'' { vec![x, x] } else { vec![x] }).collect();
+    cat(&[b"powershell -NoProfile -ExecutionPolicy Bypass -Command \"& '", &q, b"' ", a, b"\""])
 }
 /// hook_json [ARGS TIMEOUT]
 pub(crate) fn hook_json(lib: &Path, args: &[u8], t: &[u8]) -> B {

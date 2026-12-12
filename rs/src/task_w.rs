@@ -1880,18 +1880,7 @@ impl<'a> Run<'a> {
     /// kit(), its stderr this one's when ERR (and not silent)
     fn kit_io(&self, args: &[&[u8]], envs: &[(&str, &[u8])], err: bool) -> bool {
         use crate::os::OsStrExt;
-        let k = std::env::var_os("KIT_RS_SH").filter(|v| !v.is_empty()).unwrap_or_else(|| "kit".into());
-        // (the kit.ps1 that handed this over, KIT_RS_PS1: on Windows kit is a .cmd Command::new does not find; elsewhere
-        // (kit.ps1 under pwsh, its tests) the kit on PATH is not that one; unix/kit's KIT_RS_SH first there)
-        let ps1 = std::env::var_os("KIT_RS_PS1").filter(|v| !v.is_empty() && (cfg!(windows) || std::env::var_os("KIT_RS_SH").is_none_or(|s| s.is_empty())));
-        let mut c = match ps1 {
-            Some(ps1) => {
-                let mut c = Command::new(if cfg!(windows) { "powershell" } else { "pwsh" });
-                c.args(["-NoProfile", "-ExecutionPolicy", "Bypass", "-File"]).arg(ps1);
-                c
-            }
-            None => Command::new(k),
-        };
+        let mut c = crate::hooks::kit_self();
         for a in args {
             c.arg(std::ffi::OsStr::from_bytes(a));
         }

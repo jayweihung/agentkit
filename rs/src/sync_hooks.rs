@@ -19,10 +19,7 @@ fn warn(m: &[u8]) {
 }
 /// hook_cmd [ARGS]
 pub(crate) fn hook_cmd(lib: &std::path::Path, a: &[u8]) -> B {
-    if cfg!(windows) {
-        return crate::claude::ps_hook_cmd(a);
-    }
-    cat(&[b"'", &kit_path(lib), b"' ", a])
+    crate::claude::claude_cmd(lib, a)
 }
 /// Codex's hook entry (Hook-Json, not Claude's: Windows' kit.ps1 through PowerShell)
 fn codex_json(lib: &std::path::Path, a: &[u8], t: &[u8]) -> B {

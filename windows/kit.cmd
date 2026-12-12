@@ -1,38 +1,34 @@
 @echo off
-rem kit for Windows: runs lib\kit.ps1 (kept out of PATH so PowerShell never runs the .ps1 directly). Works from cmd and PowerShell.
-rem kit with no word, kit task ..., kit event, list, ls, channel, office, pending with any words, kit tab, agents, agent, check, push,
-rem describe, new, tools, files, used, outdated, statusline, subagent-hook, handoff-hook, codex-guard, sync, note, context, status, hold,
-rem decisions, approve, init, add, rm, self-update, compact, usage, diff, update, collect, ci-template, api, version, help, run, open,
-rem place, export-self, uninstall, install-tool, install-deps (#291; Claude's
-rem status line and hooks run this file):
-rem lib\kit-rs.exe of this commit (kit self-update put it there) without starting PowerShell; not there, not this commit's, or it
-rem said 3: kit.ps1 (omp's and Codex's hooks run kit.ps1, which hands handoff-hook and codex-guard over the same way)
+rem kit for Windows: runs lib\kit-rs.exe (KIT_RS: that one) of the commit installed, without starting PowerShell (#291: kit is
+rem kit-rs.exe only, no kit.ps1 any more). Not there, cut off, or of another commit: says how to put it back. Works from cmd and
+rem PowerShell; Claude's, Codex's and omp's hooks and status line run this file.
 setlocal
-if defined KIT_RS goto ps
-if defined KIT_RS_CHECK goto ps
-if not exist "%~dp0lib\kit-rs.exe" goto ps
-if "%~1"=="" goto rs
-if "%~1"=="task" if not "%~2"=="" goto rs
-for %%c in (event list channel office pending) do if "%~1"=="%%c" goto rs
-for %%c in (tab agents agent check push describe new tools files used outdated statusline subagent-hook handoff-hook note context status hold decisions approve codex-guard sync init add rm remove self-update ls compact usage diff update collect ci-template api version --version help -h --help run open place export-self uninstall install-tool install-deps) do if "%~1"=="%%c" goto rs
-goto ps
-:rs
+set "KIT_RS_X=%~dp0lib\kit-rs.exe"
+if defined KIT_RS set "KIT_RS_X=%KIT_RS%"
 set "KIT_RS_REV="
 set "KIT_RS_HAS="
 for /f "usebackq delims=" %%r in ("%~dp0lib\.rev") do if not defined KIT_RS_REV set "KIT_RS_REV=%%r"
+if not defined KIT_RS_REV goto bad
+if not exist "%KIT_RS_X%" goto bad
 rem one cut off: cmd cannot start it, asks Windows' shell to, and waits for ever on a box nobody sees (#291). So its size first:
 rem lib\kit-rs.size ("commit bytes", install.ps1's); another commit's, or none: not looked at
-if exist "%~dp0lib\kit-rs.size" for /f "usebackq tokens=1,2" %%a in ("%~dp0lib\kit-rs.size") do if "%%a"=="%KIT_RS_REV%" for %%f in ("%~dp0lib\kit-rs.exe") do if not "%%~zf"=="%%b" goto ps
-for /f "delims=" %%c in ('call "%~dp0lib\kit-rs.exe" --commit 2^>nul') do if not defined KIT_RS_HAS set "KIT_RS_HAS=%%c"
-if not defined KIT_RS_REV goto ps
-if not "%KIT_RS_HAS%"=="%KIT_RS_REV%" goto ps
+if not defined KIT_RS if exist "%~dp0lib\kit-rs.size" for /f "usebackq tokens=1,2" %%a in ("%~dp0lib\kit-rs.size") do if "%%a"=="%KIT_RS_REV%" for %%f in ("%KIT_RS_X%") do if not "%%~zf"=="%%b" goto bad
+for /f "delims=" %%c in ('call "%KIT_RS_X%" --commit 2^>nul') do if not defined KIT_RS_HAS set "KIT_RS_HAS=%%c"
+if not "%KIT_RS_HAS%"=="%KIT_RS_REV%" goto bad
 set "HOME=%USERPROFILE%"
 if not defined AGENTKIT_CONFIG set "AGENTKIT_CONFIG=%USERPROFILE%/.config/agentkit"
 set "KIT_RS_TOP="
+rem (kit-rs.exe reads lib\ from it: the name is kit.ps1's, gone)
 set "KIT_RS_PS1=%~dp0lib\kit.ps1"
-"%~dp0lib\kit-rs.exe" %*
-if not "%ERRORLEVEL%"=="3" exit /b %ERRORLEVEL%
-:ps
-endlocal
-"%SystemRoot%\System32\WindowsPowerShell\v1.0\powershell.exe" -NoProfile -ExecutionPolicy Bypass -File "%~dp0lib\kit.ps1" %*
+"%KIT_RS_X%" %*
 exit /b %ERRORLEVEL%
+:bad
+set "KIT_RS_REPO="
+for /f "usebackq delims=" %%r in ("%~dp0lib\.repo") do if not defined KIT_RS_REPO set "KIT_RS_REPO=%%r"
+rem (its words in UTF-8: the console's code page for that line only)
+set "KIT_RS_CP="
+for /f "tokens=*" %%p in ('chcp') do for %%q in (%%p) do set "KIT_RS_CP=%%q"
+chcp 65001 >nul 2>nul
+>&2 echo kit: 少了這一版的 kit-rs.exe（不見了、壞了，或不是這一版）：跑  powershell -NoProfile -ExecutionPolicy Bypass -File "%KIT_RS_REPO%\windows\install.ps1"  裝回來；還是不行就找 kit 的負責格
+if defined KIT_RS_CP chcp %KIT_RS_CP% >nul 2>nul
+exit /b 1

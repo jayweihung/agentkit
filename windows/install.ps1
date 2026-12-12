@@ -3,8 +3,8 @@
 #   ... install.ps1 -Rev <commit>   that commit's files instead (kit self-update: what upstream has, not this clone's HEAD)
 #   ... install.ps1 -Repo <clone>   of that clone, not the one this file is in (kit self-update runs the new version's own install.ps1)
 #   ... install.ps1 -Quiet          kit self-update's way to run it: says nothing and leaves kit-rs.exe to kit self-update
-# kit-rs.exe of the same commit goes there too, when ~/src/kit-rs.git has it (#291: a kit whose kit-rs.exe broke is mended by
-# running this again).
+# kit-rs.exe of the same commit goes there too, from ~/src/kit-rs.git: kit is kit-rs.exe only (#291, no kit.ps1 any more), so a kit
+# whose kit-rs.exe broke is mended by running this again.
 # Files go to %LOCALAPPDATA%\Programs\agentkit; that folder is added to the
 # user's PATH so "kit" works in cmd, PowerShell and Git Bash (new windows).
 # This file must stay UTF-8 with BOM (Windows PowerShell 5.1 reads it as ANSI otherwise).
@@ -99,7 +99,13 @@ if (-not $Quiet -and $onWindows -and $rsC) {
     }
     $ErrorActionPreference = 'Stop'
 }
-Copy-Item -LiteralPath (Join-Path $src 'windows\kit.ps1') -Destination (Join-Path $lib 'kit.ps1') -Force
+# (as unix/install.sh's KIT_NEEDS_RS: a kit already there is not changed into one that cannot run; -Quiet: kit self-update places it next)
+$rsHas = $false; $x = Join-Path $lib 'kit-rs.exe'
+if (-not $rsOk -and $rsC -and (Test-Path -LiteralPath $x)) { $ErrorActionPreference = 'Continue'; try { $rsHas = "$(& $x --commit 2>$null)".Trim() -ceq $rsC } catch { }; $ErrorActionPreference = 'Stop' }
+if (-not ($rsOk -or $rsHas -or $Quiet) -and (Test-Path -LiteralPath (Join-Path $dest 'kit.cmd'))) {
+    Stop-Rs "$(if ($rsWhy) { $rsWhy } else { '不知道是哪個 commit' })：沒有 kit-rs.exe，kit 不能用"
+}
+Remove-Item -LiteralPath (Join-Path $lib 'kit.ps1') -Force -ErrorAction SilentlyContinue   # (#291: kit.cmd runs kit-rs.exe only)
 Copy-Item -LiteralPath (Join-Path $src 'VERSION') -Destination (Join-Path $lib 'VERSION') -Force
 New-Item -ItemType Directory -Force -Path (Join-Path $lib 'templates') | Out-Null
 Copy-Item -Path (Join-Path $src 'templates\*') -Destination (Join-Path $lib 'templates') -Force
@@ -114,27 +120,17 @@ function Put-Same([string]$f, [byte[]]$b) { # F's bytes B: not written when they
     [IO.File]::WriteAllBytes("$f.new", $b); Move-Item -LiteralPath "$f.new" -Destination $f -Force
 }
 Put-Same (Join-Path $dest 'kit.cmd') ([IO.File]::ReadAllBytes((Join-Path $src 'windows\kit.cmd')))
-# Git Bash (the shell Claude Code runs commands in on Windows) finds kit.exe by name, not kit.cmd: a sh kit for it. What kit.cmd
-# hands over (#291: kit task ... but stopcheck other than --json, pending, event, channel list|show|reply|set|join|leave|say, office
-# mine|patrol|say|report|metrics, tab, agents, agent, check, push, describe, new, tools, files, used, outdated, list, list --json,
-# statusline, subagent-hook, handoff-hook, sync --hook, note, context; the first word first, so a later word never matches):
-# lib/kit-rs.exe of this commit, no PowerShell (as kit.cmd)
+# Git Bash (the shell Claude Code runs commands in on Windows) finds kit.exe by name, not kit.cmd: a sh kit for it, as kit.cmd:
+# lib/kit-rs.exe (KIT_RS: that one) while it says the commit installed, else how to put it back (#291: no kit.ps1 any more)
 $shKit = @'
 #!/bin/sh
 d=${0%/*}/lib
-h=; case ${1:-}${2:-} in *:*) ;; *)   # (a colon in the first two words: never handed over)
-case ${1:-} in
-"") case $# in 0) h=1;; esac;;
-task) case $# in 1) ;; *) h=1;; esac;;
-event|list|channel|office|pending|tab|agents|agent|check|push|describe|new|tools|files|used|outdated|statusline|subagent-hook|handoff-hook|note|context|status|hold|decisions|approve|codex-guard|sync|init|add|rm|remove|self-update|ls|compact|usage|diff|update|collect|ci-template|api|version|--version|help|-h|--help|run|open|place|export-self|uninstall|install-tool|install-deps) h=1;;
-esac;; esac
-case $h in 1)
-    r=; if [ -z "${KIT_RS:-}${KIT_RS_CHECK:-}" ]; then if [ -f "$d/kit-rs.exe" ]; then r=$(cat "$d/.rev" 2>/dev/null); fi; fi   # (if, not and-or lists: tests/ps/code.ps1 keeps PowerShell 7 syntax out of this file)
-    if [ -n "$r" ]; then if [ "$("$d/kit-rs.exe" --commit 2>/dev/null)" = "$r" ]; then
-        unset KIT_RS_TOP; HOME=$USERPROFILE AGENTKIT_CONFIG=${AGENTKIT_CONFIG:-$USERPROFILE/.config/agentkit} KIT_RS_PS1=$(cygpath -w "$d/kit.ps1") "$d/kit-rs.exe" "$@"; c=$?; if [ $c != 3 ]; then exit $c; fi
-    fi; fi;;
-esac
-exec powershell.exe -NoProfile -ExecutionPolicy Bypass -File "$(cygpath -w "$d/kit.ps1")" "$@"
+x=${KIT_RS:-$d/kit-rs.exe}; r=$(cat "$d/.rev" 2>/dev/null)
+if [ -n "$r" ]; then if [ "$("$x" --commit 2>/dev/null)" = "$r" ]; then   # (if, not and-or lists: tests/ps/code.ps1 keeps PowerShell 7 syntax out of this file)
+    unset KIT_RS_TOP; HOME=$USERPROFILE AGENTKIT_CONFIG=${AGENTKIT_CONFIG:-$USERPROFILE/.config/agentkit} KIT_RS_PS1=$(cygpath -w "$d/kit.ps1") exec "$x" "$@"
+fi; fi
+echo "kit: 少了這一版的 kit-rs.exe（不見了、壞了，或不是這一版）：跑  powershell -NoProfile -ExecutionPolicy Bypass -File \"$(cat "$d/.repo" 2>/dev/null)\\windows\\install.ps1\"  裝回來；還是不行就找 kit 的負責格" >&2
+exit 1
 '@
 Put-Same (Join-Path $dest 'kit') ((New-Object Text.UTF8Encoding $false).GetBytes(($shKit -replace "`r`n", "`n") + "`n"))
 [IO.File]::WriteAllText((Join-Path $lib '.repo'), $repo, (New-Object Text.UTF8Encoding $false))   # where kit self-update pulls from

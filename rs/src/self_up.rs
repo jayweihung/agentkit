@@ -245,9 +245,9 @@ impl Up {
             let _ = std::fs::remove_file(bp(&t));
             if !cfg!(windows) {
                 let _ = std::fs::remove_file(bp(&kr));
-            } // (Windows: the old kit-rs.exe kept: kit.cmd runs it only while it says the commit installed, kit.ps1 else)
+            } // (Windows: the old kit-rs.exe kept: kit.cmd runs it only while it says the commit installed, else says how to put it back)
             st.set(b"rs", b"why", Some(&why));
-            say(&cat(&["kit：沒放 kit-rs（".as_bytes(), &why, if cfg!(windows) { "），照舊全用 PowerShell".as_bytes() } else if !std::fs::read(bp(&j(&self.lib, b"kit"))).is_ok_and(|k| k.split(|&c| c == b'\n').any(|l| l == b"KIT_NEEDS_RS=1")) { "），照舊全用 bash".as_bytes() } else { "）：kit 沒有它不能用，到 clone 裡跑 sh unix/install.sh 看怎麼裝回來".as_bytes() }]));
+            say(&cat(&["kit：沒放 kit-rs（".as_bytes(), &why, if cfg!(windows) { "）：kit 沒有它不能用，到 clone 裡跑 windows\\install.ps1 看怎麼裝回來".as_bytes() } else if !std::fs::read(bp(&j(&self.lib, b"kit"))).is_ok_and(|k| k.split(|&c| c == b'\n').any(|l| l == b"KIT_NEEDS_RS=1")) { "），照舊全用 bash".as_bytes() } else { "）：kit 沒有它不能用，到 clone 裡跑 sh unix/install.sh 看怎麼裝回來".as_bytes() }]));
             Err(why)
         }
     }
