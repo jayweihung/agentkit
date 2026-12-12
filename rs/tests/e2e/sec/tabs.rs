@@ -1,0 +1,578 @@
+//! kit open --tab, kit add|rm --tab, kit tab: each terminal its own rules, skills, MCP, plugins (kit 0.17.0, kit api 1.22)
+//! (tests/sh/tabs.sh, tests/ps/tabs.ps1). A program that shows terminals starts each through kit open with the terminal's id:
+//! the tab has its own copy of what its agent had (--agent) and what was added to it (kit add --tab); what the account or the
+//! folder already has is left out. The sh side's steps (its "sh:" run; the "ps:" run was kit.ps1's) on Linux and macOS; the
+//! ps side's own (what Windows does its own way: no exec, the tool a .cmd, Windows' quoting) on Windows.
+use crate::ctx::{json_keys, Ctx, Out};
+#[path = "../kit_sh.rs"]
+mod kit_sh;
+use kit_sh::{kit_sh, kit_sh_out};
+use std::collections::BTreeMap;
+use std::path::{Path, PathBuf};
+
+/// a JSON string's text (its quotes off, \ escapes read); anything else as it is
+fn uq(v: &str) -> String {
+    let Some(s) = v.strip_prefix('"').and_then(|x| x.strip_suffix('"')) else { return v.to_string() };
+    let (mut o, mut c) = (String::new(), s.chars());
+    while let Some(x) = c.next() {
+        if x != '\\' {
+            o.push(x);
+            continue;
+        }
+        match c.next() {
+            Some('n') => o.push('\n'),
+            Some('t') => o.push('\t'),
+            Some('r') => o.push('\r'),
+            Some('b') => o.push('\u{8}'),
+            Some('f') => o.push('\u{c}'),
+            Some('u') => {
+                let h: String = c.by_ref().take(4).collect();
+                let mut n = u32::from_str_radix(&h, 16).unwrap_or(0xFFFD);
+                if (0xD800..0xDC00).contains(&n) && c.as_str().starts_with("\\u") {
+                    let l: String = c.by_ref().skip(2).take(4).collect();
+                    n = 0x10000 + ((n - 0xD800) << 10) + (u32::from_str_radix(&l, 16).unwrap_or(0xDC00) - 0xDC00);
+                }
+                o.push(char::from_u32(n).unwrap_or('\u{FFFD}'));
+            }
+            Some(y) => o.push(y),
+            None => {}
+        }
+    }
+    o
+}
+/// the value at PATH (keys joined by ".") of JSON J: a string's text, anything else its JSON; None: not there
+fn jv(j: &str, path: &str) -> Option<String> {
+    let d = kit_rs::json::Doc::parse(j.as_bytes()).ok()?;
+    let v = d.get(path.as_bytes(), b".")?;
+    let v = String::from_utf8_lossy(&v);
+    Some(uq(v.strip_suffix('\n').unwrap_or(&v)))
+}
+/// the array at KEYS of JSON J: each element's leaves (keys below it joined by "."; strings without their quotes), in order;
+/// None: not JSON or nothing there
+fn objs(j: &str, keys: &[&str]) -> Option<Vec<BTreeMap<String, String>>> {
+    let d = kit_rs::json::Doc::parse(j.as_bytes()).ok()?;
+    let mut r: BTreeMap<usize, BTreeMap<String, String>> = BTreeMap::new();
+    let mut there = false;
+    for l in String::from_utf8_lossy(&d.leaves()).lines() {
+        let mut p: Vec<&str> = l.split('\t').collect();
+        let Some(v) = p.pop() else { continue };
+        if p.len() < keys.len() || p[..keys.len()] != *keys {
+            continue;
+        }
+        there = true;
+        if let Some(i) = p.get(keys.len()).and_then(|x| x.parse::<usize>().ok()) {
+            r.entry(i).or_default().insert(p[keys.len() + 1..].join("."), uq(v));
+        }
+    }
+    there.then(|| r.into_values().collect())
+}
+fn m(kv: &[(&str, &str)]) -> BTreeMap<String, String> {
+    kv.iter().map(|(k, v)| (k.to_string(), v.to_string())).collect()
+}
+/// the array of strings at KEY of a flat map (KEY.1, KEY.2 …; "[]": none); None: no KEY
+fn strs(x: &BTreeMap<String, String>, key: &str) -> Option<Vec<String>> {
+    if x.get(key).map(String::as_str) == Some("[]") {
+        return Some(vec![]);
+    }
+    let v: Vec<String> = (1..).map_while(|i| x.get(&format!("{key}.{i}")).cloned()).collect();
+    (!v.is_empty()).then_some(v)
+}
+/// grep -qx
+fn line(s: &str, l: &str) -> bool {
+    s.split('\n').any(|x| x == l)
+}
+/// PATH: DIRS, then the section's bin, then the runner's PATH (what Ctx starts with); no DIRS: back to that
+fn path_pre(t: &mut Ctx, dirs: &[&Path]) {
+    let rest = std::env::var_os("PATH").unwrap_or_default();
+    let p = std::env::join_paths(dirs.iter().map(|d| d.to_path_buf()).chain([t.bin(), t.fakes()]).chain(std::env::split_paths(&rest))).unwrap_or_default();
+    t.env("PATH", p);
+}
+/// KIT_DRY_RUN=1 kit ARGS (Linux, Mac: through unix/kit, as before: kit-rs gives an open or run here back to bash,
+/// tests/rs-todo.txt [open-odd])
+fn dry(t: &mut Ctx, args: &[&str]) -> Out {
+    t.env("KIT_DRY_RUN", "1");
+    let o = if t.win() { t.kit(args) } else { kit_sh(t, args) };
+    t.unenv("KIT_DRY_RUN");
+    o
+}
+
+pub fn run(t: &mut Ctx) {
+    if t.win() {
+        return win(t);
+    }
+    let tag = "sh";
+    let d = t.dir();
+    let (s, w, fb) = (d.join(format!("src-{tag}")), d.join(format!("work-{tag}")), d.join(format!("fake-{tag}")));
+    t.set_home(&format!("home-{tag}"));
+    let h = t.home();
+    for x in [h.join(".codex"), w.clone(), fb.clone()] {
+        let _ = std::fs::create_dir_all(x);
+    }
+    for n in ["ta", "tb", "tc"] {
+        t.w(&s.join("skills").join(n).join("SKILL.md"), format!("---\nname: {n}\ndescription: skill {n}\n---\n{n} body\n"));
+    }
+    t.w(&s.join("rules/ra.md"), "Rule RA.\n");
+    t.w(&s.join("mcp/ma.yaml"), "command: echo\nargs:\n  - ma\n");
+    t.w(&s.join("plugins/pa/.claude-plugin/plugin.json"), "{\"name\": \"pa\", \"description\": \"p\"}\n");
+    t.w(&s.join("agents/hello.md"), "---\nname: hello\ndescription: h\nrules: [ra]\nskills: [ta]\nmcp: [ma]\ntools:\n  only: [Read]\n---\nYou are hello.\n");
+    let fc = fb.join("claude");
+    t.w(&fc, format!("#!/bin/sh\nprintf \"%s|%s|%s\\n\" \"$KIT_TAB\" \"$$\" \"$*\" > \"{}/args\"\n", fb.display()));
+    t.run("chmod", &["755", &fc.to_string_lossy()]);
+    let tb = h.join(".config/agentkit/tabs");
+    let tbs = |x: &str| tb.join(x).display().to_string();
+    let (ss, ws) = (s.to_string_lossy().into_owned(), w.to_string_lossy().into_owned());
+    t.kit(&["init", &ss]);
+    t.kit(&["add", "skill", "tb"]);
+    t.kit(&["add", "--dir", &ws, "skill", "tc"]);
+    t.cd(&w);
+    let o = dry(t, &["open", "claude", "--agent", "hello", "--tab", "t1"]);
+    let pr = t.read(&tb.join("t1/run/prompt.md"));
+    t.check(
+        &format!("{tag}: open --agent --tab: the tab gets the agent's skill, rule, MCP; Claude reads them from it, memory in it"),
+        tb.join("t1/.claude/skills/ta/SKILL.md").is_file()
+            && line(&t.read(&tb.join("t1/rules/ra.md")), "Rule RA.")
+            && tb.join("t1/mcp/ma.yaml").is_file()
+            && tb.join("t1/agent.md").is_file()
+            && line(o.text(), "--add-dir")
+            && line(o.text(), &tbs("t1"))
+            && pr.contains("Rule RA.")
+            && pr.contains("You are hello.")
+            && o.has("autoMemoryDirectory")
+            && o.has(&tbs("t1/memory"))
+            && line(o.text(), "Read")
+            && t.read(&tb.join("t1/run/mcp.json")).contains("\"ma\""),
+        &[&o, &pr],
+    );
+    let tt = |t: &Ctx, x: &str| t.read(&tb.join(x).join("tab.tsv"));
+    let t1 = tt(t, "t1");
+    t.check(
+        &format!("{tag}: tab.tsv: the agent, the tool, the folder, what came from the agent"),
+        line(&t1, "agent\thello") && line(&t1, "tool\tclaude") && t1.split('\n').any(|l| l.starts_with("dir\t")) && line(&t1, "item\tskill\tta\tagent") && line(&t1, "item\tmcp\tma\tagent"),
+        &[&t1],
+    );
+    let (a1, a2) = (t.kit(&["add", "--tab", "t1", "skill", "tb"]), t.kit(&["add", "--tab", "t1", "skill", "tc"]));
+    t.check(
+        &format!("{tag}: add --tab: not what the account has, nor the folder"),
+        a1.rc != 0 && a1.has("整個帳號已經有") && a2.rc != 0 && a2.has("已經有 skill:tc") && !tt(t, "t1").contains("item\tskill\ttb"),
+        &[&a1, &a2],
+    );
+    let a3 = t.kit(&["add", "--tab", "t1", "plugin", "pa"]);
+    let o = dry(t, &["open", "claude", "--tab", "t1"]);
+    t.check(
+        &format!("{tag}: add --tab plugin: the tab's copy, --plugin-dir; said it needs a restart"),
+        tb.join("t1/plugins/pa/.claude-plugin/plugin.json").is_file() && line(&tt(t, "t1"), "item\tplugin\tpa\ttab") && line(o.text(), "--plugin-dir") && line(o.text(), &tbs("t1/plugins/pa")) && a3.has("重開"),
+        &[&a3, &o],
+    );
+    let sj = kit_sh_out(t, &["tab", "show", "t1", "--json"]).text().to_string();
+    let items: BTreeMap<(String, String), BTreeMap<String, String>> = objs(&sj, &["items"])
+        .unwrap_or_default()
+        .into_iter()
+        .map(|x| ((x.get("kind").cloned().unwrap_or_default(), x.get("name").cloned().unwrap_or_default()), x))
+        .collect();
+    let it = |k: &str, n: &str, f: &str| items.get(&(k.to_string(), n.to_string())).and_then(|x| x.get(f)).cloned().unwrap_or_default();
+    t.check(
+        &format!("{tag}: tab show --json: the tab's (from, restart), the folder's, the account's"),
+        jv(&sj, "tab").as_deref() == Some("t1")
+            && jv(&sj, "tool").as_deref() == Some("claude")
+            && jv(&sj, "agent").as_deref() == Some("hello")
+            && jv(&sj, "live").as_deref() == Some("false")
+            && it("skill", "ta", "from") == "agent"
+            && it("skill", "ta", "restart") == "false"
+            && it("plugin", "pa", "from") == "tab"
+            && it("plugin", "pa", "restart") == "true"
+            && objs(&sj, &["folder", "items"]) == Some(vec![m(&[("kind", "skill"), ("name", "tc")])])
+            && objs(&sj, &["account"]).unwrap_or_default().contains(&m(&[("kind", "skill"), ("name", "tb")])),
+        &[&sj],
+    );
+    t.kit(&["add", "skill", "ta"]);
+    dry(t, &["open", "claude", "--tab", "t1"]);
+    let sj2 = kit_sh_out(t, &["tab", "show", "t1", "--json"]).text().to_string();
+    let below: Vec<String> = objs(&sj2, &["items"]).unwrap_or_default().iter().filter(|x| x.get("name").map(String::as_str) == Some("ta")).map(|x| x.get("below").cloned().unwrap_or_else(|| "<none>".into())).collect();
+    t.check(
+        &format!("{tag}: the account gets the tab's skill too: the tab leaves its copy out (hidden/), says so"),
+        !tb.join("t1/.claude/skills/ta").exists() && tb.join("t1/hidden/ta/SKILL.md").is_file() && below == ["account"],
+        &[&sj2],
+    );
+    t.kit(&["rm", "skill", "ta"]);
+    dry(t, &["open", "claude", "--tab", "t1"]);
+    t.check(
+        &format!("{tag}: ... and takes it back when the account no longer has it"),
+        tb.join("t1/.claude/skills/ta/SKILL.md").is_file() && !tb.join("t1/hidden/ta").exists(),
+        &[&tt(t, "t1")],
+    );
+    t.kit(&["rm", "--tab", "t1", "plugin", "pa"]);
+    t.check(
+        &format!("{tag}: rm --tab: the copy and the line go"),
+        !tb.join("t1/plugins/pa").exists() && !tt(t, "t1").contains("item\tplugin\tpa"),
+        &[&tt(t, "t1")],
+    );
+    t.env("MYTAB", "t2");
+    dry(t, &["open", "codex", "--tab-env", "MYTAB"]);
+    t.kit(&["add", "--tab", "t2", "skill", "ta"]);
+    let o = dry(t, &["open", "codex", "--tab-env", "MYTAB", "--", "resume", "x1"]);
+    t.unenv("MYTAB");
+    let t2 = tt(t, "t2");
+    let nt: Vec<&str> = o.text().split('\n').filter(|l| !l.starts_with("tab=")).collect();
+    t.check(
+        &format!("{tag}: a plain tab (--tab-env): starts empty; Codex gets its skill listed, the tool's own arguments after"),
+        line(&t2, "agent\t")
+            && line(&t2, "item\tskill\tta\ttab")
+            && t.read(&tb.join("t2/run/prompt.md")).contains(&tbs("t2/.claude/skills/ta/SKILL.md"))
+            && o.text().split('\n').any(|l| l.starts_with("developer_instructions="))
+            && nt[nt.len().saturating_sub(2)..].join(" ") == "resume x1",
+        &[&o, &t2],
+    );
+    let o = dry(t, &["open", "omp", "--agent", "hello", "--tab", "t3"]);
+    t.check(
+        &format!("{tag}: omp: its skills folder is the tab's, the agent's tools"),
+        t.read(&tb.join("t3/run/omp.yml")).contains(&tbs("t3/.claude/skills")) && line(o.text(), "--append-system-prompt") && line(o.text(), "read"),
+        &[&o],
+    );
+    let lj = t.kit_out(&["tab", "list", "--json"]).text().to_string();
+    let tabs: BTreeMap<String, BTreeMap<String, String>> = objs(&lj, &["tabs"]).unwrap_or_default().into_iter().map(|x| (x.get("tab").cloned().unwrap_or_default(), x)).collect();
+    let tf = |x: &str, k: &str| tabs.get(x).and_then(|m| m.get(k)).cloned();
+    t.check(
+        &format!("{tag}: tab list --json: every tab, its agent, not running"),
+        tabs.keys().collect::<Vec<_>>() == ["t1", "t2", "t3"]
+            && tf("t1", "agent").as_deref() == Some("hello")
+            && tf("t2", "agent").as_deref() == Some("null")
+            && tf("t3", "tool").as_deref() == Some("omp")
+            && tf("t1", "live").is_some_and(|v| matches!(v.as_str(), "false" | "null" | "0")),
+        &[&lj],
+    );
+    path_pre(t, &[fb.as_path()]);
+    kit_sh(t, &["open", "claude", "--tab", "t9", "--", "--resume", "x2"]);
+    path_pre(t, &[]);
+    let args = t.read(&fb.join("args"));
+    let args = args.trim_end_matches('\n');
+    let mut f3 = args.splitn(3, '|');
+    let (kt, kp, ka) = (f3.next().unwrap_or(""), f3.next().unwrap_or(""), f3.next().unwrap_or(""));
+    let want = format!("--add-dir {} ", tbs("t9"));
+    t.check(
+        &format!("{tag}: open runs the tool with KIT_TAB, the tab's arguments, its own last"),
+        kt == "t9" && ka.find(&want).is_some_and(|i| ka[i + want.len()..].ends_with("--resume x2")),
+        &[&args.to_string()],
+    );
+    let t9 = tt(t, "t9");
+    let pid: Vec<&str> = t9.split('\n').filter_map(|l| l.strip_prefix("pid\t")).collect();
+    t.check(
+        &format!("{tag}: the tool is kit's own process (exec): the tab's pid is the tool's"),
+        pid.join("\n") == kp,
+        &[&t9, &args.to_string()],
+    );
+    let (b1, b2, b3) = (t.kit(&["open", "claude", "--tab", "../x"]), t.kit(&["open", "vim", "--tab", "t1"]), t.kit(&["add", "--tab", "nope", "skill", "ta"]));
+    t.check(
+        &format!("{tag}: refused: a tab id with / or .., another tool, a tab that is not there"),
+        b1.rc != 0 && b2.rc != 0 && b3.rc != 0 && b3.has("沒有分頁 nope") && !h.join(".config/agentkit/x").exists(),
+        &[&b1, &b2, &b3],
+    );
+    t.kit(&["tab", "rm", "t2"]);
+    t.kit(&["tab", "keep", "t1"]);
+    t.check(
+        &format!("{tag}: tab rm: that one; tab keep: the others not running go"),
+        !tb.join("t2").exists() && !tb.join("t3").exists() && !tb.join("t9").exists() && tb.join("t1/tab.tsv").is_file(),
+        &[&tt(t, "t1")],
+    );
+    // an agent with plugins (kit 0.19.0): kit open --tab and kit run bring them; agents --json, kit agent, kit check know the key
+    let pl = s.join("agents/pl.md");
+    t.w(&pl, "---\nname: pl\ndescription: p\nplugins: [pa]\n---\nYou are pl.\n");
+    let o = dry(t, &["open", "claude", "--agent", "pl", "--tab", "t4"]);
+    t.check(
+        &format!("{tag}: open --agent --tab: the agent's plugin, the tab's copy, --plugin-dir"),
+        tb.join("t4/plugins/pa/.claude-plugin/plugin.json").is_file() && line(&tt(t, "t4"), "item\tplugin\tpa\tagent") && line(o.text(), "--plugin-dir") && line(o.text(), &tbs("t4/plugins/pa")),
+        &[&o],
+    );
+    let o = dry(t, &["run", "pl"]);
+    t.check(
+        &format!("{tag}: kit run: the agent's plugin from its source, --plugin-dir"),
+        line(o.text(), "--plugin-dir") && line(o.text(), &s.join("plugins/pa").display().to_string()),
+        &[&o],
+    );
+    let aj = t.kit_out(&["agents", "--json"]).text().to_string();
+    let ag: BTreeMap<String, BTreeMap<String, String>> = objs(&aj, &["agents"]).unwrap_or_default().into_iter().map(|x| (x.get("name").cloned().unwrap_or_default(), x)).collect();
+    let avail = jv(&aj, "available.plugin").map(|v| v.split_whitespace().collect::<String>());
+    t.check(
+        &format!("{tag}: agents --json: the agent's plugins, the plugins there are"),
+        ag.get("pl").and_then(|x| strs(x, "plugins")) == Some(vec!["pa".to_string()]) && ag.get("hello").and_then(|x| strs(x, "plugins")) == Some(vec![]) && avail.as_deref() == Some("[\"pa\"]"),
+        &[&aj],
+    );
+    let gp = |t: &Ctx| t.read(&pl).split('\n').filter(|l| l.starts_with("plugins:")).collect::<Vec<_>>().join("\n");
+    t.kit(&["agent", "pl", "rm", "plugin", "pa"]);
+    let g1 = gp(t);
+    t.kit(&["agent", "pl", "add", "plugin", "pa"]);
+    let g2 = gp(t);
+    let b1 = t.kit(&["agent", "pl", "add", "plugin", "nope"]);
+    t.check(
+        &format!("{tag}: kit agent add|rm plugin: the plugins list; only a plugin a source has"),
+        g1 == "plugins: []" && g2 == "plugins: [pa]" && b1.rc != 0 && b1.has("找不到 plugin:nope"),
+        &[&g1, &g2, &b1],
+    );
+    t.w(&pl, "---\nname: pl\ndescription: p\nplugins: [nope]\n---\nYou are pl.\n");
+    let b1 = t.kit(&["check", &ss]);
+    t.check(&format!("{tag}: kit check: an agent's plugin no source has"), b1.has("agents/pl.md: 找不到 plugin:nope"), &[&b1]);
+    let _ = std::fs::remove_file(&pl);
+    t.kit(&["tab", "rm", "t4"]);
+    // kit tab bind (kit 0.21.0, kit api 1.26): a tab is an agent from now on; Claude's memory is the agent's, the tab's joins it
+    let mh = h.join(".config/agentkit/memory/hello");
+    t.w(&tb.join("t1/memory/a.md"), "tab\n");
+    t.w(&tb.join("t1/memory/b.md"), "tab\n");
+    t.w(&mh.join("b.md"), "agent\n");
+    let o1 = t.kit(&["tab", "bind", "hello", "--tab", "t1"]);
+    let o2 = t.kit(&["tab", "bind", "nope", "--tab", "t1"]);
+    t.unenv("HC_TERMINAL_ID");
+    t.unenv("KIT_TAB");
+    let o3 = t.kit(&["tab", "bind", "hello"]);
+    let o = dry(t, &["open", "claude", "--tab", "t1"]);
+    let bj = kit_sh_out(t, &["tab", "show", "t1", "--json"]).text().to_string();
+    t.check(
+        &format!("{tag}: tab bind: the agent in tab.tsv and show --json (no role); its memory the agent's, the tab's added (the agent's own kept)"),
+        o1.rc == 0
+            && line(&tt(t, "t1"), "agent\thello")
+            && jv(&bj, "agent").as_deref() == Some("hello")
+            && !json_keys(&bj, "").iter().any(|k| k == "role")
+            && o.has(&mh.display().to_string())
+            && line(&t.read(&mh.join("a.md")), "tab")
+            && line(&t.read(&mh.join("b.md")), "agent")
+            && tb.join("t1/memory/a.md").is_file(),
+        &[&o1, &bj, &o],
+    );
+    t.check(
+        &format!("{tag}: tab bind: refused for an agent kit does not have, or no tab known"),
+        o2.rc != 0 && o2.has("找不到 agent nope") && o3.rc != 0 && o3.has("不知道是哪一格"),
+        &[&o2, &o3],
+    );
+    // kit tab resume (kit 0.32.7, kit api 1.54): only its shell left: the tab's Claude conversation typed back into it (a fake hc)
+    let hd = d.join(format!("hc-{tag}"));
+    t.w(&hd.join("fg"), "{\"foreground\":{\"name\":\"zsh\"}}\n");
+    t.w(&hd.join("log"), "");
+    let hs = hd.display().to_string();
+    t.w(& &hd.join("hc"),
+        format!("#!/bin/sh\ncase \"$1\" in get) [ ! -f \"{hs}/gone\" ] || exit 3; cat \"{hs}/fg\";; send) printf \"%s\\n\" \"$*\" >> \"{hs}/log\"; printf \"%s\" \"${{HC_TERMINAL_ID:-}}\" >> \"{hs}/from\";; esac\n"),
+    );
+    t.run("chmod", &["755", &hd.join("hc").to_string_lossy()]);
+    dry(t, &["open", "claude", "--tab", "t7"]);
+    dry(t, &["open", "codex", "--tab", "t8"]);
+    let res = |t: &mut Ctx, a: &[&str], tab: Option<&str>| -> Out {
+        path_pre(t, &[hd.as_path()]);
+        if let Some(x) = tab {
+            t.env("HC_TERMINAL_ID", x);
+        }
+        let o = if a.contains(&"--json") { t.kit_out(a) } else { t.kit(a) };
+        t.unenv("HC_TERMINAL_ID");
+        path_pre(t, &[]);
+        o
+    };
+    let o1 = res(t, &["tab", "resume", "t7", "--json"], None);
+    t.w(&tb.join("t7/tab.tsv"), tt(t, "t7") + "session\tabc-1\n");
+    t.w(&tb.join("t8/tab.tsv"), tt(t, "t8") + "session\tx1\n");
+    let o2 = res(t, &["tab", "resume", "t7", "--json"], Some("t99"));
+    let l2 = t.read(&hd.join("log")).trim_end_matches('\n').to_string();
+    t.w(&hd.join("fg"), "{\"foreground\":{\"name\":\"claude\"}}\n");
+    let o3 = res(t, &["tab", "resume", "t7", "--json"], None);
+    t.w(&hd.join("gone"), "");
+    let o4 = res(t, &["tab", "resume", "t7", "--json"], None);
+    let _ = std::fs::remove_file(hd.join("gone"));
+    let o5 = res(t, &["tab", "resume", "t8", "--json"], None);
+    let o6 = res(t, &["tab", "resume", "m1/t7"], None);
+    let dir7: Vec<String> = tt(t, "t7").split('\n').filter_map(|l| l.strip_prefix("dir\t")).map(String::from).collect();
+    let tail = " && kit open claude --tab-env HC_TERMINAL_ID -- --resume abc-1";
+    let typed = jv(o2.text(), "typed").unwrap_or_default();
+    t.check(
+        &format!("{tag}: tab resume: only a shell left: cd <the folder it last ran in> && kit open claude --tab-env HC_TERMINAL_ID -- --resume <its session> typed there (hc send --force, sent as no tab even from one: hc would wrap it in <hc from=…>; #223: not wherever the shell is); the JSON"),
+        o2.rc == 0
+            && t.read(&hd.join("from")).is_empty()
+            && l2 == format!("send --force t7 cd '{}'{tail}", dir7.join("\n"))
+            && jv(o2.text(), "tab").as_deref() == Some("t7")
+            && jv(o2.text(), "tool").as_deref() == Some("claude")
+            && jv(o2.text(), "session").as_deref() == Some("abc-1")
+            && typed.starts_with("cd ")
+            && typed.ends_with(tail),
+        &[&o2, &l2],
+    );
+    let code = |o: &Out| jv(o.text(), "error.code").unwrap_or_default();
+    t.check(
+        &format!("{tag}: tab resume refused, nothing typed: no session, not Claude (no_session); its agent runs (live); Herdr has no such tab (not_found); another machine's tab (usage)"),
+        code(&o1) == "no_session" && code(&o5) == "no_session" && code(&o3) == "live" && code(&o4) == "not_found" && o6.rc != 0 && o6.has("hc exec --on m1") && t.read(&hd.join("log")).trim_end_matches('\n') == l2,
+        &[&o1, &o5, &o3, &o4, &o6],
+    );
+    t.w(&hd.join("fg"), "{\"argv\":[\"/bin/zsh\",\"-lic\",\"x\",\"/bin/zsh\",\"kit\",\"open\",\"claude\",\"--tab-env\",\"HC_TERMINAL_ID\",\"--\",\"--resume\",\"from-argv-1\"],\"foreground\":{\"name\":\"zsh\",\"argv\":[\"/bin/zsh\",\"-li\"]}}\n");
+    dry(t, &["open", "claude", "--tab", "t9"]);
+    t.w(&hd.join("log"), "");
+    let o7 = res(t, &["tab", "resume", "t9", "--json"], None);
+    let l7 = t.read(&hd.join("log"));
+    t.check(
+        &format!("{tag}: tab resume, no session kept (kit 0.32.14): the --resume <id> the tab was started with (hc get --json argv) typed there"),
+        l7.split('\n').any(|l| l.ends_with(" && kit open claude --tab-env HC_TERMINAL_ID -- --resume from-argv-1")) && jv(o7.text(), "session").as_deref() == Some("from-argv-1"),
+        &[&l7, &o7],
+    );
+    let t9: String = tt(t, "t9").split_inclusive('\n').map(|l| if l.starts_with("dir\t") { format!("dir\t{}\n", h.display()) } else { l.to_string() }).collect();
+    t.w(&tb.join("t9/tab.tsv"), t9);
+    t.w(&hd.join("log"), "");
+    res(t, &["tab", "resume", "t9"], None);
+    let l8 = t.read(&hd.join("log")).trim_end_matches('\n').to_string();
+    t.check(
+        &format!("{tag}: tab resume: the folder kit kept is the home folder (or gone): no cd, typed as before"),
+        l8 == "send --force t9 kit open claude --tab-env HC_TERMINAL_ID -- --resume from-argv-1",
+        &[&l8],
+    );
+    t.kit(&["tab", "rm", "t7", "t8", "t9"]);
+    // kit agent NAME delete (kit 0.21.0): the file out of its source; git rm when git has it
+    t.w(&s.join("agents/gone.md"), "---\nname: gone\ndescription: g\n---\nx\n");
+    t.w(&s.join("agents/kept.md"), "---\nname: kept\ndescription: k\n---\nx\n");
+    let (o1, o2, o3) = (t.kit(&["agent", "gone", "delete"]), t.kit(&["agent", "nope", "delete"]), t.kit(&["agent", "../hello", "delete"]));
+    t.git(&s, &["init", "-q"]);
+    t.git(&s, &["add", "agents/kept.md"]);
+    t.git(&s, &["-c", "user.email=t@t", "-c", "user.name=t", "commit", "-qm", "k"]);
+    let o4 = t.kit(&["agent", "kept", "delete"]);
+    let st = t.git(&s, &["status", "--porcelain"]);
+    t.check(
+        &format!("{tag}: agent delete: an untracked file goes; git rm when tracked; refused for none or a bad name"),
+        o1.rc == 0
+            && !s.join("agents/gone.md").exists()
+            && o2.rc != 0
+            && o2.has("找不到 agent nope")
+            && o3.rc != 0
+            && s.join("agents/hello.md").is_file()
+            && o4.rc == 0
+            && !s.join("agents/kept.md").exists()
+            && st.split('\n').any(|l| l.starts_with("D  agents/kept.md"))
+            && o4.has("kit push"),
+        &[&o1, &o2, &o3, &o4, &st],
+    );
+    t.cd(t.dir());
+}
+
+/// tests/ps/tabs.ps1: what Windows does its own way: no exec (kit starts the tool and waits), the tool found as a .cmd, the
+/// memory folder passed through Windows' quoting
+fn win(t: &mut Ctx) {
+    t.set_home("home-tabs");
+    let d = t.dir();
+    let (s, wk, fb) = (d.join("src-tabs"), d.join("work tabs"), d.join("fake-tabs"));
+    for n in ["ta", "tb"] {
+        t.w(&s.join("skills").join(n).join("SKILL.md"), format!("---\nname: {n}\ndescription: skill {n}\n---\n{n} body\n"));
+    }
+    t.w(&s.join("rules/ra.md"), "Rule RA.\n");
+    t.w(&s.join("mcp/ma.yaml"), "command: echo\nargs:\n  - ma\n");
+    t.w(&s.join("agents/hello.md"), "---\nname: hello\ndescription: h\nrules: [ra]\nskills: [ta]\nmcp: [ma]\n---\nYou are hello.\n");
+    let h = t.home();
+    for x in [wk.clone(), h.join(".codex")] {
+        let _ = std::fs::create_dir_all(x);
+    }
+    // shortcut: .cmd fakes starting PowerShell (as tests/ps had them), not the runner's exe as a fake; upgrade with fake.rs
+    let ps: PathBuf = std::env::var_os("SystemRoot").map(|r| Path::new(&r).join("System32/WindowsPowerShell/v1.0/powershell.exe")).unwrap_or_else(|| "powershell.exe".into());
+    // the fake Claude writes its KIT_TAB and every argument on a line of its own
+    t.w(&fb.join("fake.ps1"), format!("[IO.File]::WriteAllText('{}/args', ((@($env:KIT_TAB) + $args) -join \"`n\"))\nexit 3\n", fb.display()));
+    t.w(&fb.join("claude.cmd"), format!("@\"{}\" -NoProfile -ExecutionPolicy Bypass -File \"{}\\fake.ps1\" %*\r\n", ps.display(), fb.display()));
+    let ss = s.to_string_lossy().into_owned();
+    t.kit(&["init", &ss]);
+    t.kit(&["add", "skill", "tb"]);
+    let tb = h.join(".config/agentkit/tabs");
+    // (kit names its folders with / or \ as it joined them: compared with \ for both)
+    let sl = |x: &str| x.replace('/', "\\");
+    let tbs = |x: &str| sl(&tb.join(x).display().to_string());
+    t.cd(&wk);
+    path_pre(t, &[fb.as_path()]);
+    t.env("MYTAB", "t1");
+    let o = t.kit(&["open", "claude", "--agent", "hello", "--tab-env", "MYTAB", "--", "--resume", "x1"]);
+    path_pre(t, &[]);
+    t.unenv("MYTAB");
+    let ar = t.read(&fb.join("args"));
+    let a: Vec<&str> = ar.split('\n').collect();
+    t.check(
+        "tabs: open: the tool's exit code; KIT_TAB; the tab's folder (--add-dir); the tool's own last",
+        o.rc == 3 && a[0] == "t1" && a.iter().any(|x| sl(x) == tbs("t1")) && a.len() >= 2 && a[a.len() - 2] == "--resume" && a[a.len() - 1] == "x1",
+        &[&o, &ar],
+    );
+    let i = a.iter().position(|x| *x == "--settings");
+    let mem = i.and_then(|i| a.get(i + 1)).and_then(|x| jv(x, "autoMemoryDirectory")).unwrap_or_default();
+    t.check(
+        "tabs: Claude's memory in the tab, the JSON whole through Windows' quoting",
+        i.is_some_and(|i| i > 0) && sl(&mem) == tbs("t1/memory"),
+        &[&ar, &mem],
+    );
+    t.check(
+        "tabs: the agent's skill, rule, MCP copied into the tab",
+        tb.join("t1/.claude/skills/ta/SKILL.md").exists() && tb.join("t1/rules/ra.md").exists() && tb.join("t1/mcp/ma.yaml").exists(),
+        &[&tb],
+    );
+    let o1 = t.kit(&["add", "--tab", "t1", "skill", "tb"]);
+    let o = t.kit(&["add", "--tab", "t1", "skill", "ta"]);
+    t.check(
+        "tabs: add --tab: not one the account has; one it already has: said",
+        o1.rc != 0 && o1.has("整個帳號已經有") && o.rc == 0 && o.has("已經有"),
+        &[&o1, &o],
+    );
+    let sj = t.kit_out(&["tab", "show", "t1", "--json"]);
+    let n_items = objs(sj.text(), &["items"]).unwrap_or_default().len();
+    let n_tb = objs(sj.text(), &["account"]).unwrap_or_default().iter().filter(|x| x.get("name").map(String::as_str) == Some("tb")).count();
+    let live = |o: &Out| jv(o.text(), "live").is_some_and(|v| !matches!(v.as_str(), "false" | "null" | "0"));
+    t.check(
+        "tabs: tab show --json: the agent's items, the account's; not running",
+        sj.rc == 0 && jv(sj.text(), "agent").as_deref() == Some("hello") && !live(&sj) && n_items == 3 && n_tb == 1,
+        &[&sj],
+    );
+    // a pid Windows gave to another process since (here: the runner's own) is not the tab's tool: its start time differs
+    let tf = tb.join("t1/tab.tsv");
+    let me = std::process::id();
+    let own = t.run(&ps.to_string_lossy(), &["-NoProfile", "-Command", &format!("(Get-Process -Id {me}).StartTime.ToUniversalTime().ToString('yyyy-MM-ddTHH:mm:ss.fffZ')")]); // kit's Proc-Start
+    let own = own.text().trim().to_string();
+    let base: Vec<String> = t.read(&tf).split('\n').filter(|l| !l.is_empty() && !l.starts_with("pid\t") && !l.starts_with("start\t")).map(String::from).collect();
+    let base = base.join("\n");
+    t.w(&tf, format!("{base}\npid\t{me}\nstart\t1\n"));
+    let l1 = live(&t.kit_out(&["tab", "show", "t1", "--json"]));
+    t.w(&tf, format!("{base}\npid\t{me}\nstart\t{own}\n"));
+    let l2 = live(&t.kit_out(&["tab", "show", "t1", "--json"]));
+    t.w(&tf, format!("{base}\npid\t{me}\n"));
+    let l3 = live(&t.kit_out(&["tab", "show", "t1", "--json"]));
+    t.check(
+        "tabs: live: the pid and its start time (a pid given to a new process is not running; a tab from before 0.18.1, no start: the pid alone)",
+        !l1 && l2 && l3,
+        &[&l1, &l2, &l3, &own],
+    );
+    t.w(&tf, format!("{base}\n"));
+    // kit tab resume (#223): the line typed into a Windows tab's shell (Windows PowerShell 5.1: no &&) goes to the folder it
+    // last ran in, then on to Claude only if that worked; a fake hc keeps what it was sent
+    let fh = d.join("fakehc-tabs");
+    let dq = d.join("it's \u{2019}here\u{201A}");
+    let _ = std::fs::create_dir_all(&dq);
+    let fhs = fh.display().to_string();
+    t.w(& &fh.join("fake.ps1"),
+        format!("if ($args[0] -ceq 'get') {{ [Console]::Out.WriteLine('{{\"foreground\":{{\"name\":\"powershell.exe\"}}}}') }} elseif ($args[0] -ceq 'send') {{ [IO.File]::WriteAllText('{fhs}/sent', [string]$args[-1]); [IO.File]::WriteAllText('{fhs}/from', [string]$env:HC_TERMINAL_ID) }}\nexit 0\n"),
+    );
+    t.w(&fh.join("bin/hc.cmd"), format!("@\"{}\" -NoProfile -ExecutionPolicy Bypass -File \"{fhs}\\fake.ps1\" %*\r\n", ps.display()));
+    t.w(&tb.join("t2/tab.tsv"), format!("tool\tclaude\nsession\tabc-1\ndir\t{}\n", dq.display()));
+    path_pre(t, &[fh.join("bin").as_path()]);
+    t.env("HC_TERMINAL_ID", "t99");
+    let o = t.kit(&["tab", "resume", "t2"]);
+    t.unenv("HC_TERMINAL_ID");
+    path_pre(t, &[]);
+    let (s2, f2) = (t.read(&fh.join("sent")), t.read(&fh.join("from")));
+    let q: String = dq.display().to_string().chars().flat_map(|c| if c == '\'' || ('\u{2018}'..='\u{201B}').contains(&c) { vec![c, c] } else { vec![c] }).collect();
+    let want = format!("Set-Location -LiteralPath '{q}'; if ($?) {{ kit open claude --tab-env HC_TERMINAL_ID -- --resume abc-1 }}");
+    // (tests/ps also parsed the line with PowerShell's parser: the line is the one wanted, byte for byte, which parses)
+    t.check(
+        "tabs: tab resume: in the folder it last ran in, Claude only if that worked; on Windows a line its PowerShell parses; sent as no tab, or hc wraps it in <hc from=…> (#223)",
+        o.rc == 0 && s2 == want && f2.is_empty(),
+        &[&o, &s2, &want, &f2],
+    );
+    // a tab's folder that is a link (#291): kit open --tab and kit add --tab stop, the tool not started, nothing written through it
+    let el = d.join("elsewhere-tab");
+    t.w(&el.join("tab.tsv"), "agent\t\nmade\t1\n");
+    let tl = tb.join("tl");
+    t.run("cmd", &["/c", "mklink", "/J", &tl.to_string_lossy(), &el.to_string_lossy()]);
+    let _ = std::fs::remove_file(fb.join("args"));
+    path_pre(t, &[fb.as_path()]);
+    let oo = t.kit(&["open", "claude", "--agent", "hello", "--tab", "tl"]);
+    path_pre(t, &[]);
+    let o = t.kit(&["add", "--tab", "tl", "skill", "tb"]);
+    let n_el = std::fs::read_dir(&el).map(|r| r.count()).unwrap_or(0);
+    t.check(
+        "tabs: a tab folder that is a link: open --tab and add --tab refused, said why; the tool not started, nothing written through it",
+        oo.rc != 0 && oo.has("是連結") && !fb.join("args").exists() && o.rc != 0 && o.has("是連結") && t.read(&el.join("tab.tsv")) == "agent\t\nmade\t1\n" && n_el == 1,
+        &[&oo, &o, &n_el],
+    );
+    let _ = std::fs::remove_dir(&tl); // (the link only)
+    let o = t.kit(&["tab", "rm", "t1"]);
+    t.check("tabs: tab rm: its folder goes", o.rc == 0 && !tb.join("t1").exists(), &[&o]);
+    t.cd(t.dir());
+}

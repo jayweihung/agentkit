@@ -1,0 +1,277 @@
+//! kit_version told once, ci-template, kit run (dry run: claude, codex, omp), and the sync Claude's SessionStart hook starts in the
+//! background (tests/sh/hook.sh, tests/ps/hook.ps1).
+use super::codex::{toml, Tv};
+use crate::ctx::{Ctx, Out};
+#[path = "../kit_sh.rs"]
+mod kit_sh;
+use std::path::{Path, PathBuf};
+use std::time::{Duration, Instant};
+
+/// kit run AGENT: through unix/kit on Linux and Mac, as before (kit-rs gives a run whose tool is not on PATH back to bash:
+/// tests/rs-todo.txt [open-odd])
+fn kr(t: &Ctx, a: &[&str]) -> Out {
+    if t.win() { t.kit(a) } else { kit_sh::kit_sh(t, a) }
+}
+fn jget(f: &Path, path: &str) -> Option<String> {
+    let d = kit_rs::json::Doc::parse(&std::fs::read(f).ok()?).ok()?;
+    d.get(path.as_bytes(), b"").map(|v| String::from_utf8_lossy(&v).trim_end_matches('\n').to_string())
+}
+#[cfg(unix)]
+fn chmod(p: &Path, m: u32) {
+    use std::os::unix::fs::PermissionsExt;
+    let _ = std::fs::set_permissions(p, std::fs::Permissions::from_mode(m));
+}
+#[cfg(not(unix))]
+fn chmod(_: &Path, _: u32) {}
+/// the output's lines (a CR at the end off)
+fn lines(o: &Out) -> Vec<&str> {
+    o.lines().map(|l| l.trim_end_matches('\r')).collect()
+}
+/// what follows KEY on the first line that starts with it ("" when none)
+fn after(o: &Out, key: &str) -> String {
+    o.lines().find_map(|l| l.trim_end_matches('\r').strip_prefix(key)).unwrap_or("").to_string()
+}
+/// lib.ps1's Untoml: a TOML string kit.ps1's way for one argument, read back
+fn untoml(v: &str) -> String {
+    let v = v.replace("\\\"", "\"");
+    let v = v.trim_matches('"');
+    let mut o = String::new();
+    let mut r = v;
+    while let Some(i) = r.find("\\u") {
+        o.push_str(&r[..i]);
+        match r.get(i + 2..i + 6).and_then(|h| u32::from_str_radix(h, 16).ok()).and_then(char::from_u32) {
+            Some(c) if r[i + 2..i + 6].bytes().all(|b| b.is_ascii_digit() || (b'A'..=b'F').contains(&b)) => {
+                o.push(c);
+                r = &r[i + 6..];
+            }
+            _ => {
+                o.push_str("\\u");
+                r = &r[i + 2..];
+            }
+        }
+    }
+    o + r
+}
+/// the folder a kit run's dry run made (its tmp= line)
+fn tmp_of(o: &Out) -> PathBuf {
+    PathBuf::from(after(o, "tmp="))
+}
+
+pub fn run(t: &mut Ctx) {
+    let team = t.team();
+    let tp = t.dir().join("team");
+    t.kit(&["init", &team]);
+    t.kit(&["add", "skill", "gerrit-review"]);
+    t.kit(&["add", "mcp", "gerrit"]);
+    // ---------- kit_version: tell once when the team wants a newer kit ----------
+    let ky0 = t.read(&tp.join("kit.yaml"));
+    let team_version = |t: &Ctx, v: &str| t.w(&tp.join("kit.yaml"), format!("{}\nkit_version: {v}\n", ky0.trim_end_matches('\n')));
+    let kc = t.home().join(".config/agentkit");
+    let state_nag = |t: &Ctx| t.read(&kc.join("state.tsv")).lines().filter(|l| l.split('\t').next() == Some("nag")).count();
+    team_version(&*t, "9.9.0");
+    let o = t.kit(&["sync"]);
+    t.check("old kit: sync tells the user", o.has(&format!("團隊要 kit 9.9.0 以上，你的是 {}。請打  kit self-update", t.ver())), &[&o]);
+    let (o1, o2) = (t.kit(&["sync"]), t.kit(&["list"]));
+    t.check("old kit: told only once", !o1.has("團隊要") && !o2.has("團隊要"), &[&o1, &o2]);
+    team_version(&*t, "9.10.1");
+    let o = t.kit(&["list"]);
+    t.check("team version changed: list tells again (numbers, not text)", o.has("團隊要 kit 9.10.1 以上"), &[&o]);
+    // a kit with no VERSION of its own (a dev build): kit-rs handed over from a copy of kit's folder (unix/kit's, kit.ps1's)
+    let dev = t.dir().join("dev");
+    let repo = t.repo();
+    if t.win() {
+        t.w(&dev.join("windows/kit.ps1"), "");
+        t.env("KIT_RS_PS1", dev.join("windows/kit.ps1"));
+    } else {
+        let du = dev.join("unix");
+        std::fs::create_dir_all(&du).unwrap();
+        for e in std::fs::read_dir(repo.join("unix")).into_iter().flatten().flatten() {
+            if e.path().is_file() {
+                let _ = std::fs::copy(e.path(), du.join(e.file_name()));
+            }
+        }
+        if !du.join("json.awk").exists() {
+            t.w(&du.join("json.awk"), ""); // (kit-rs takes a folder with json.awk as kit's; unix/ gone: an empty one)
+        }
+        t.env("KIT_RS_SH", du.join("kit"));
+        t.env("KIT_RS_LIB", &du);
+        t.env("KIT_LIB", &du);
+    }
+    team_version(&*t, "9.6.0");
+    let o = t.kit(&["sync"]);
+    t.check("dev build (no VERSION) is not told", !o.has("團隊要"), &[&o]);
+    t.w(&dev.join("VERSION"), "9.6.0+local\n");
+    let o = t.kit(&["sync"]);
+    t.check("+build part ignored", !o.has("團隊要"), &[&o]);
+    t.w(&dev.join("VERSION"), "9.5.9\n");
+    let o = t.kit(&["sync"]);
+    t.check("older patch level is told", o.has("團隊要 kit 9.6.0 以上，你的是 9.5.9"), &[&o]);
+    t.w(&dev.join("VERSION"), "9.6.0\n");
+    t.kit(&["sync"]);
+    let n = state_nag(&*t);
+    t.check("new enough: note forgotten", n == 0, &[&n]);
+    if t.win() {
+        t.env("KIT_RS_PS1", repo.join("windows").join("kit.ps1"));
+    } else {
+        let u = repo.join("unix");
+        t.env("KIT_RS_SH", u.join("kit"));
+        t.env("KIT_RS_LIB", &u);
+        t.env("KIT_LIB", &u);
+    }
+    // kit_version 9.6.0 stays for the background sync below
+
+    // ---------- ci-template ----------
+    let tf = repo.join("templates/gitea-kit-check.yaml");
+    let tmpl = t.read(&tf).replace('\r', "");
+    let o = t.kit_out(&["ci-template"]);
+    t.check("ci-template prints the template", o.text() == tmpl.trim_end_matches('\n') && (!t.win() || o.rc == 0), &[&o]);
+    let cf = t.dir().join("ci/.gitea/workflows/kit-check.yaml");
+    t.kit_out(&["ci-template", &cf.to_string_lossy()]);
+    let same = std::fs::read(&cf).ok() == std::fs::read(&tf).ok() && cf.exists();
+    t.check("ci-template writes a file", same, &[&t.read(&cf)]);
+
+    // ---------- run (dry run: show the claude command) ----------
+    t.env("KIT_DRY_RUN", "1");
+    let o = kr(t, &["run", "gerrit", "--model", "sonnet"]);
+    let (l, tmp) = (lines(&o), tmp_of(&o));
+    t.check("run passes --tools", l.contains(&"Read,Grep,Glob"), &[&o]);
+    t.check("run passes deny", l.contains(&"mcp__gerrit__submit_change"), &[&o]);
+    t.check("run keeps user args", l.contains(&"sonnet"), &[&o]);
+    t.check("run skill in temp dir", tmp.join(".claude/skills/gerrit-review/SKILL.md").is_file(), &[&o]);
+    let p = t.read(&tmp.join("prompt.md"));
+    t.check("run prompt has rule and body", p.contains("Only comment") && p.contains("Gerrit helper") && !p.lines().any(|l| l.starts_with("name:")), &[&p]);
+    let m = t.read(&tmp.join("mcp.json"));
+    t.check(
+        "run mcp json valid",
+        kit_rs::json::Doc::parse(m.as_bytes()).is_ok() && m.contains("gerrit-mcp-server") && jget(&tmp.join("mcp.json"), "mcpServers.gerrit.command").as_deref() == Some("\"uvx\""),
+        &[&m],
+    );
+    let _ = std::fs::remove_dir_all(&tmp);
+
+    let o = kr(t, &["run", "gerrit", "--tool", "codex", "exec"]);
+    let (l, tmp) = (lines(&o), tmp_of(&o));
+    let (dev_i, srv) = (after(&o, "developer_instructions="), after(&o, "mcp_servers.gerrit="));
+    if !t.win() {
+        let sk = format!("{}/skills/gerrit-review/SKILL.md", tmp.display());
+        t.check(
+            "codex run: instructions have rule, body, skill path",
+            dev_i.contains("Only comment") && dev_i.contains("Gerrit helper") && dev_i.contains(&sk),
+            &[&dev_i],
+        );
+        // (python's tomllib before)
+        let d = toml(&format!("a = {dev_i}\nb = {srv}\n"));
+        let ok = d.is_some_and(|d| d.get(&["b", "command"]).and_then(Tv::s) == Some("uvx") && d.get(&["b", "default_tools_approval_mode"]).and_then(Tv::s) == Some("approve"));
+        t.check("codex run: values are valid TOML", ok, &[&dev_i, &srv]);
+        t.check(
+            "codex run: what kit codex-guard cannot hold back, said",
+            o.has("Codex 的 tools.only 只管得到 shell（Bash）和改檔（Edit、Write）：Codex 其他的內建工具照樣能用") && o.has("tools.only 沒有 Bash：Codex 讀檔、找檔也是用 shell，所以在 Codex 裡也不能讀檔"),
+            &[&o],
+        );
+        t.unenv("KIT_DRY_RUN");
+        let cx = t.bin().join("codex");
+        t.w(&cx, format!("#!/bin/sh\nprintf \"%s|%s\\n\" \"$KIT_CODEX_ONLY\" \"$KIT_CODEX_DENY\" > \"{}/cxenv\"\n", t.dir().display()));
+        chmod(&cx, 0o755);
+        kr(t, &["run", "gerrit", "--tool", "codex"]);
+        let _ = std::fs::remove_file(&cx);
+        t.env("KIT_DRY_RUN", "1");
+        let e = t.read(&t.dir().join("cxenv"));
+        t.check(
+            "codex run: the agent's tools.only and tools.deny in that Codex's environment (for kit codex-guard)",
+            e.trim_end_matches('\n') == "Read,Grep,Glob|mcp__gerrit__submit_change",
+            &[&e],
+        );
+        t.check("codex run: deny -> disabled_tools", srv.contains("disabled_tools=[\"submit_change\"]"), &[&srv]);
+        t.check("codex run: env not expanded", srv.contains("${HOME}/.config/gerrit"), &[&srv]);
+    } else {
+        // (each argument as Codex gets it: kit-rs.exe starts codex itself, the C runtime's quoting Rust's)
+        let (dev_i, srv) = (dev_i.replace("\\\"", "\""), srv.replace("\\\"", "\""));
+        let safe = dev_i.len() >= 2 && dev_i.starts_with('"') && dev_i.ends_with('"') && !dev_i[1..dev_i.len() - 1].contains(|c: char| c == '"' || c.is_whitespace());
+        t.check("codex run: one safe argument (no space or bare quote)", safe && !srv.is_empty() && !srv.contains(char::is_whitespace), &[&dev_i, &srv]);
+        let p = t.read(&tmp.join("prompt.md"));
+        t.check("codex run: instructions decode to the prompt", untoml(&dev_i) == p, &[&dev_i, &p]);
+        let sk = tmp.join("skills").join("gerrit-review").join("SKILL.md");
+        t.check("codex run: instructions list skill path", untoml(&dev_i).contains(&*sk.to_string_lossy()), &[&dev_i]);
+        t.check(
+            "codex run: deny -> disabled_tools, env kept",
+            srv.contains("default_tools_approval_mode=\"approve\"") && srv.contains("disabled_tools=[\"submit_change\"]") && untoml(&srv).contains("${HOME}/.config/gerrit"),
+            &[&srv],
+        );
+    }
+    t.check("codex run: warns tools.only, keeps user args", o.has("tools.only") && l.contains(&"exec"), &[&o]);
+    let _ = std::fs::remove_dir_all(&tmp);
+
+    let o = kr(t, &["run", "gerrit", "--tool", "omp"]);
+    let (l, tmp) = (lines(&o), tmp_of(&o));
+    let sk = tmp.join("skills").to_string_lossy().into_owned();
+    let sk = if t.win() { sk.replace('\\', "\\\\") } else { sk };
+    t.check(
+        "omp run: config overlay points at skills",
+        t.read(&tmp.join("omp.yml")).contains(&sk) && tmp.join("skills/gerrit-review/SKILL.md").is_file(),
+        &[&o, &t.read(&tmp.join("omp.yml"))],
+    );
+    t.check(
+        "omp run: prompt + tools.only as omp's tools (Grep: grep, ast_grep; Glob: glob, find)",
+        l.contains(&"--append-system-prompt") && l.contains(&"read,grep,ast_grep,glob,find"),
+        &[&o],
+    );
+    let js = t.read(&tmp.join("kit-tools.js"));
+    let line_is = |p: &Path| t.win() || l.contains(&&*p.to_string_lossy());
+    t.check(
+        "omp run: tools.deny through kit's hook module (--extension)",
+        l.contains(&"--extension") && line_is(&tmp.join("kit-tools.js")) && js.contains("const DENY = [\"mcp__gerrit__submit_change\"];") && js.contains("const SYNC = null;") && (t.win() || !o.has("不能禁用")),
+        &[&o, &js],
+    );
+    let pm = tmp.join("omp-plugin/.mcp.json");
+    let mcp_ok = if t.win() { t.read(&pm).contains("\"gerrit\"") } else { jget(&pm, "mcpServers.gerrit.command").as_deref() == Some("\"uvx\"") };
+    t.check(
+        "omp run: the agent's MCP in a plugin folder's .mcp.json (--plugin-dir), nothing to warn",
+        l.contains(&"--plugin-dir") && line_is(&tmp.join("omp-plugin")) && mcp_ok && tmp.join("omp-plugin/.claude-plugin/plugin.json").is_file() && !o.has("kit add mcp"),
+        &[&o, &t.read(&pm)],
+    );
+    let _ = std::fs::remove_dir_all(&tmp);
+    t.unenv("KIT_DRY_RUN");
+    let o = t.kit(&["run", "gerrit", "--tool", "vim"]);
+    t.check("run rejects unknown tool", o.rc != 0, &[&o]);
+
+    // ---------- auto sync when Claude starts ----------
+    let sj = t.home().join(".claude/settings.json");
+    let ss = jget(&sj, "hooks.SessionStart").unwrap_or_default();
+    if !t.win() {
+        t.check("SessionStart hook added", ss.contains("sync --hook"), &[&ss]);
+        let n = ss.lines().filter(|l| l.contains("sync --hook")).count();
+        t.check("hook added once", n == 1, &[&ss]);
+    }
+    let sk = tp.join("skills/gerrit-review/SKILL.md");
+    t.w(&sk, t.read(&sk) + "hook change\n");
+    let st = Instant::now();
+    let o = t.kit(&["sync", "--hook"]);
+    let took = st.elapsed();
+    // (sh: date +%s, a second at most; Windows: 8 s, starting a process there is slow)
+    let max = if t.win() { Duration::from_secs(8) } else { Duration::from_secs(2) };
+    t.check("hook returns at once, exit 0", o.rc == 0 && took < max, &[&o, &format!("{took:?}")]);
+    // the background sync may not have taken the lock yet, and a busy machine takes a while: wait for it done and logged (60 s at most)
+    let logged = |t: &Ctx| t.read(&kc.join("sync.log")).lines().any(|l| l.starts_with("== "));
+    for _ in 0..120 {
+        if !kc.join("sync.lock").exists() && logged(&*t) {
+            break;
+        }
+        std::thread::sleep(Duration::from_millis(500));
+    }
+    std::thread::sleep(Duration::from_millis(300));
+    let hs = t.home().join(".claude/skills/gerrit-review/SKILL.md");
+    t.check(
+        "hook synced in the background: what this machine has stays (kit 0.13.0: kit sync typed brings it)",
+        !kc.join("sync.lock").exists() && logged(&*t) && !t.read(&hs).contains("hook change"),
+        &[&t.read(&kc.join("sync.log"))],
+    );
+    t.check("hook logs", logged(&*t), &[&t.read(&kc.join("sync.log"))]);
+    let n = state_nag(&*t);
+    t.check("hook: kit_version not told in the background", !t.read(&kc.join("sync.log")).contains("團隊要") && n == 0, &[&t.read(&kc.join("sync.log")), &n]);
+    t.w(&sk, t.read(&sk) + "second change\n");
+    t.kit(&["sync", "--hook"]);
+    std::thread::sleep(Duration::from_secs(2));
+    t.check("hook runs at most every 10 minutes", !t.read(&hs).contains("second change"), &[&t.read(&hs)]);
+    let o = t.kit(&["sync"]);
+    t.check("hook: kit_version told at the next sync", o.has("團隊要 kit 9.6.0 以上"), &[&o]);
+    t.w(&tp.join("kit.yaml"), &ky0);
+}
