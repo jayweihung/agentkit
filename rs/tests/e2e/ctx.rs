@@ -167,13 +167,16 @@ pub struct Ctx {
     pass: Cell<u32>,
     fail: Cell<u32>,
     out: RefCell<String>,
+    keep: Cell<bool>,
 }
 
 static N: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
 
 impl Ctx {
     /// section NAME's: a new folder under the temp folder (links resolved, as kit names source folders: macOS' /var is
-    /// /private/var), its home with the user's own files, the fixture sources, a bin first on PATH with a fake hc
+    /// /private/var), its home with the user's own files, the fixture sources; PATH: bin() first (a section's own programs),
+    /// then fakes/ (the runner's exe as hc that knows of no terminal; unix: as codex and claude where there are real ones,
+    /// lib.sh's; Windows: the folders with a real codex or omp left out, lib.ps1's), then the runner's PATH
     pub fn new(name: &str, repo: &Path, kit_rs: &Path, steps: bool) -> std::io::Result<Ctx> {
         let n = N.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
         let d = std::env::temp_dir().join(format!("kit-e2e.{name}.{}.{n}", std::process::id()));
@@ -186,18 +189,27 @@ impl Ctx {
                 env.insert(OsString::from(k), v);
             }
         }
-        let mut t = Ctx { name: name.into(), repo: repo.into(), kit_rs: kit_rs.into(), home: dir.join("home"), cwd: dir.clone(), dir, env, steps, gold: RefCell::new(None), gold_new: RefCell::new(BTreeMap::new()), pass: Cell::new(0), fail: Cell::new(0), out: RefCell::new(String::new()) };
-        let bin = t.bin();
+        let mut t = Ctx { name: name.into(), repo: repo.into(), kit_rs: kit_rs.into(), home: dir.join("home"), cwd: dir.clone(), dir, env, steps, gold: RefCell::new(None), gold_new: RefCell::new(BTreeMap::new()), pass: Cell::new(0), fail: Cell::new(0), out: RefCell::new(String::new()), keep: Cell::new(false) };
+        let (bin, fakes) = (t.bin(), t.fakes());
         std::fs::create_dir_all(&bin)?;
         // Herdr's hc here is never asked (kit add / rm / sync tell the open agents through it): this one knows of no terminal
+        crate::fake::place(&fakes, "hc", "hc-none", "")?;
+        let sys = std::env::var_os("PATH").unwrap_or_default();
         if cfg!(windows) {
-            t.w(&bin.join("hc.cmd"), "@exit /b 1\r\n");
+            // (Codex, omp are only written when found: hidden, lib.ps1's)
+            let hide = |d: &Path| ["codex", "codex.cmd", "codex.exe", "omp", "omp.exe"].iter().any(|f| d.join(f).exists());
+            let sys = std::env::join_paths(std::env::split_paths(&sys).filter(|d| !hide(d))).unwrap_or_default();
+            t.env.insert("PATH".into(), std::env::join_paths([bin, fakes].into_iter().chain(std::env::split_paths(&sys))).unwrap_or_default());
         } else {
-            t.w(&bin.join("hc"), "#!/bin/sh\nexit 1\n");
-            chmod(&bin.join("hc"), 0o755);
+            // a Codex installed here: this one says it trusts kit's hooks; a Claude: older than kit's MCP plugin wants (lib.sh's)
+            if crate::fake::which("codex", &sys).is_some() {
+                crate::fake::place(&fakes, "codex", "codex-trusted", "")?;
+            }
+            if let Some(c) = crate::fake::which("claude", &sys) {
+                crate::fake::place(&fakes, "claude", "claude-old", &c.to_string_lossy())?;
+            }
+            t.env.insert("PATH".into(), std::env::join_paths([bin, fakes].into_iter().chain(std::env::split_paths(&sys))).unwrap_or_default());
         }
-        let path = std::env::join_paths(std::iter::once(bin).chain(std::env::split_paths(&std::env::var_os("PATH").unwrap_or_default()))).unwrap_or_default();
-        t.env.insert("PATH".into(), path);
         // (lib.sh, lib.ps1: kit looks at neither the caller's Herdr tab and Claude nor above this process, and sends nothing)
         for (k, v) in [("KIT_TAB_PARENTS", "0"), ("KIT_TRANSCRIPT_CHECK", "0"), ("KIT_PUSH_AUTO", "0")] {
             t.env.insert(k.into(), v.into());
@@ -236,6 +248,10 @@ impl Ctx {
     /// the first folder on PATH (fake programs: a .cmd on Windows, a script elsewhere)
     pub fn bin(&self) -> PathBuf {
         self.dir.join("bin")
+    }
+    /// the runner's fakes every section has (on PATH after bin())
+    pub fn fakes(&self) -> PathBuf {
+        self.dir.join("fakes")
     }
     /// the team source (kit init's argument)
     pub fn team(&self) -> String {
@@ -424,6 +440,20 @@ impl Ctx {
     pub fn kit(&self, args: &[&str]) -> Out {
         self.kit_with(None, None, true, args)
     }
+    /// kit ARGS (2>&1), stopped after SECS seconds: then exit 124 (lib.sh's capped; killed any other way: 124 too)
+    pub fn kit_capped(&self, secs: u64, args: &[&str]) -> Out {
+        run_cap(self.kit_cmd(None, args), None, true, Some(std::time::Duration::from_secs(secs)))
+    }
+    /// PROG ARGS (2>&1) the same way
+    pub fn run_capped(&self, secs: u64, prog: &str, args: &[&str]) -> Out {
+        let mut c = self.cmd(Path::new(prog));
+        c.args(args);
+        run_cap(c, None, true, Some(std::time::Duration::from_secs(secs)))
+    }
+    /// the section's folder kept after it (the runner's --keep, when it failed)
+    pub fn keep_dir(&self) {
+        self.keep.set(true);
+    }
     /// kit ARGS's stdout alone (2>/dev/null: what programs read)
     pub fn kit_out(&self, args: &[&str]) -> Out {
         self.kit_with(None, None, false, args)
@@ -459,9 +489,9 @@ impl Ctx {
         }
         o
     }
-    /// kit ARGS with PATH only DIRS and the fake hc's folder (a program not found)
+    /// kit ARGS with PATH only DIRS, bin() and the fake hc's folder (a program not found)
     pub fn kit_path(&self, dirs: &[&Path], args: &[&str]) -> Out {
-        let p = std::env::join_paths(dirs.iter().map(|d| d.to_path_buf()).chain([self.bin()])).unwrap_or_default();
+        let p = std::env::join_paths(dirs.iter().map(|d| d.to_path_buf()).chain([self.bin(), self.fakes()])).unwrap_or_default();
         self.kit_with(Some(p), None, true, args)
     }
     fn kit_with(&self, path: Option<OsString>, input: Option<&str>, err: bool, args: &[&str]) -> Out {
@@ -524,14 +554,7 @@ impl Ctx {
         self.w(&tk.join("conf/tabs/t8/tab.tsv"), "agent\tqa\n");
         let fh = tk.join("fakehc");
         self.w(&fh.join("log"), "");
-        if cfg!(windows) {
-            self.w(&fh.join("fake.ps1"), FAKE_HC_PS1);
-            let ps = std::env::var_os("SystemRoot").map(|r| PathBuf::from(r).join("System32/WindowsPowerShell/v1.0/powershell.exe")).unwrap_or_else(|| "powershell.exe".into());
-            self.w(&fh.join("bin/hc.cmd"), format!("@set HC_RAW=%*\r\n@\"{}\" -NoProfile -ExecutionPolicy Bypass -File \"{}\" %*\r\n", ps.display(), fh.join("fake.ps1").display()));
-        } else {
-            self.w(&fh.join("bin/hc"), FAKE_HC_SH.replace("@LOG@", &fh.join("log").to_string_lossy()));
-            chmod(&fh.join("bin/hc"), 0o755);
-        }
+        crate::fake::place(&fh.join("bin"), "hc", "hc-task", &fh.to_string_lossy()).expect("fake hc");
         self.env("FH", &fh);
         self.env("AGENTKIT_CONFIG", tk.join("conf"));
         self.env("TASK_ACTMANY", "1000");
@@ -565,17 +588,7 @@ impl Ctx {
     /// the machine
     pub fn hc_there(&mut self) {
         let fh = self.dir.join("fakehc");
-        if cfg!(windows) {
-            self.w(&fh.join("fake.ps1"), "[IO.File]::AppendAllText((Join-Path $env:FH 'log'), ((@($args) | ForEach-Object { [string]$_ }) -join '|') + \"`n\", (New-Object Text.UTF8Encoding $false)); if ($env:FHRC) { [Console]::Error.WriteLine('no route'); exit [int]$env:FHRC }; $i = [array]::IndexOf(@($args), '--'); [Console]::Out.WriteLine('there: ' + ((@($args)[($i + 2)..($args.Count - 1)]) -join ' ')); exit 0\n");
-            let ps = std::env::var_os("SystemRoot").map(|r| PathBuf::from(r).join("System32/WindowsPowerShell/v1.0/powershell.exe")).unwrap_or_else(|| "powershell.exe".into());
-            self.w(&fh.join("bin/hc.cmd"), format!("@\"{}\" -NoProfile -ExecutionPolicy Bypass -File \"{}\" %*\r\n", ps.display(), fh.join("fake.ps1").display()));
-        } else {
-            self.w(
-                &fh.join("bin/hc"),
-                "#!/bin/sh\n( IFS='|'; printf '%s\\n' \"$*\" ) >> \"$FH/log\"\n[ -z \"${FHRC:-}\" ] || { echo 'no route' >&2; exit \"$FHRC\"; }\nk=1 i=0; for a; do i=$((i + 1)); [ \"$a\" = -- ] && { k=$((i + 1)); break; }; done\nshift $k 2>/dev/null || set --; echo \"there: $*\"\n",
-            );
-            chmod(&fh.join("bin/hc"), 0o755);
-        }
+        crate::fake::place(&fh.join("bin"), "hc", "hc-there", "").expect("fake hc");
         self.env("FH", &fh);
         let p = self.env.get(OsStr::new("PATH")).cloned().unwrap_or_default();
         let p = std::env::join_paths(std::iter::once(fh.join("bin")).chain(std::env::split_paths(&p))).unwrap_or_default();
@@ -645,12 +658,18 @@ impl Ctx {
 
 impl Drop for Ctx {
     fn drop(&mut self) {
-        let _ = std::fs::remove_dir_all(&self.dir);
+        if !self.keep.get() {
+            let _ = std::fs::remove_dir_all(&self.dir);
+        }
     }
 }
 
 /// C run: its stdout, and stderr into the same pipe (2>&1) when ERR, else thrown away; INPUT its stdin (none: nothing)
-fn run(mut c: Command, input: Option<&str>, err: bool) -> Out {
+fn run(c: Command, input: Option<&str>, err: bool) -> Out {
+    run_cap(c, input, err, None)
+}
+/// ... stopped after CAP: rc 124 (as killed by a signal), what it wrote till then (its children still writing: 2 s more)
+fn run_cap(mut c: Command, input: Option<&str>, err: bool, cap: Option<std::time::Duration>) -> Out {
     let (mut r, w) = match std::io::pipe() {
         Ok(p) => p,
         Err(e) => return Out { rc: -1, text: format!("(pipe: {e})") },
@@ -674,9 +693,35 @@ fn run(mut c: Command, input: Option<&str>, err: bool) -> Out {
             let _ = si.write_all(i.as_bytes());
         });
     }
-    let mut b = Vec::new();
-    let _ = r.read_to_end(&mut b);
-    let rc = ch.wait().ok().and_then(|s| s.code()).unwrap_or(-1);
+    let (b, rc) = match cap {
+        None => {
+            let mut b = Vec::new();
+            let _ = r.read_to_end(&mut b);
+            (b, ch.wait().ok().and_then(|s| s.code()).unwrap_or(-1))
+        }
+        Some(cap) => {
+            let (tx, rx) = std::sync::mpsc::channel();
+            std::thread::spawn(move || {
+                let mut b = Vec::new();
+                let _ = r.read_to_end(&mut b);
+                let _ = tx.send(b);
+            });
+            let end = std::time::Instant::now() + cap;
+            let st = loop {
+                match ch.try_wait() {
+                    Ok(Some(st)) => break Some(st),
+                    Ok(None) if std::time::Instant::now() < end => std::thread::sleep(std::time::Duration::from_millis(20)),
+                    _ => {
+                        let _ = ch.kill();
+                        let _ = ch.wait();
+                        break None;
+                    }
+                }
+            };
+            let rc = st.and_then(|s| s.code()).filter(|&c| c < 128).unwrap_or(124);
+            (rx.recv_timeout(if st.is_some() { cap.max(std::time::Duration::from_secs(10)) } else { std::time::Duration::from_secs(2) }).unwrap_or_default(), rc)
+        }
+    };
     let mut text = String::from_utf8_lossy(&b).replace("\r\n", "\n");
     while text.ends_with('\n') {
         text.pop();
@@ -692,30 +737,6 @@ fn chmod(p: &Path, m: u32) {
 #[cfg(not(unix))]
 fn chmod(_: &Path, _: u32) {}
 
-// shortcut: the fake hc is a script (sh; Windows a .cmd starting PowerShell), not the runner's exe as a fake (fake.rs, design 3);
-// upgrade when the task sections' time on Windows matters
-// task_setup's fake hc (lib.sh's): --help says --ttl, ls its ls.json, the rest logged ("HH:MM " out) and {"queued":true}
-const FAKE_HC_SH: &str = r#"#!/bin/sh
-case "$*" in *--help) echo "--ttl"; exit 0;; esac
-case $1 in ls) cat "$(dirname "$0")/../ls.json" 2>/dev/null || echo {}; exit;; esac
-printf "%s\n" "$*" | sed -E "s/ [0-2][0-9]:[0-5][0-9] / /" >> '@LOG@'
-echo '{"queued":true}'
-"#;
-// lib.ps1's (and ls, as lib.sh's): hc.cmd hands it its line as it got it (HC_RAW), split as an exe's C runtime splits it (the real hc is hc.exe)
-const FAKE_HC_PS1: &str = r#"$a = $args
-if ($env:HC_RAW) { $a = @(); $s = $env:HC_RAW; $cur = $null; $q = $false; $i = 0
-    while ($i -lt $s.Length) { $c = $s[$i]
-        if ($c -eq '\') { $n = 0; while ($i -lt $s.Length -and $s[$i] -eq '\') { $n++; $i++ }
-            if ($i -lt $s.Length -and $s[$i] -eq '"') { $cur = "$cur" + ('\' * [Math]::Floor($n / 2)); if ($n % 2) { $cur += '"'; $i++ } } else { $cur = "$cur" + ('\' * $n) }; continue }
-        if ($c -eq '"') { if ($q -and $i + 1 -lt $s.Length -and $s[$i + 1] -eq '"') { $cur = "$cur" + '"'; $i += 2; continue }; $q = -not $q; $cur = "$cur"; $i++; continue }
-        if (-not $q -and ($c -eq ' ' -or $c -eq "`t")) { if ($null -ne $cur) { $a += $cur; $cur = $null }; $i++; continue }
-        $cur = "$cur" + $c; $i++ }
-    if ($null -ne $cur) { $a += $cur } }
-if ($a -contains '--help') { [Console]::Out.WriteLine('--ttl'); exit 0 }
-if ($a.Count -gt 0 -and $a[0] -ceq 'ls') { $f = Join-Path $env:FH 'ls.json'; if (Test-Path -LiteralPath $f) { [Console]::Out.Write([IO.File]::ReadAllText($f)) } else { [Console]::Out.WriteLine('{}') }; exit 0 }
-[IO.File]::AppendAllText((Join-Path $env:FH 'log'), [regex]::new(' [0-2][0-9]:[0-5][0-9] ').Replace(($a -join ' '), ' ', 1) + "`n")
-[Console]::Out.WriteLine('{"queued":true}'); exit 0
-"#;
 
 /// V's text in a gold file: \ CR and the other control characters but TAB and LF as \xHH
 fn esc(v: &str) -> String {

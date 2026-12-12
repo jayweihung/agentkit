@@ -3,7 +3,7 @@
 //! tests/run.sh and tests/run.ps1 run it (tests/sh/<name>.sh with bash; on Windows tests/ps/<name>.ps1 with PowerShell). The
 //! output is theirs, so CI reads it as before: a line a section as it ends, each section's lines with [name] in front (FAIL:
 //! [name] ...), the slowest, and last "kit: N passed, M failed" ("kit.ps1: ..." on Windows).
-//!   cargo test --release --test e2e -- [<section>...] [-j N] [--list] [--steps] [--rs] [--changed [<base>]] [--compare]
+//!   cargo test --release --test e2e -- [<section>...] [-j N] [--list] [--steps] [--rs] [--keep] [--changed [<base>]] [--compare]
 //!     -j N     N sections at once (the default: one per core)
 //!     --list   the sections, a line each, nothing run (with --changed: those it picks, why on stderr)
 //!     --changed [<base>]  the sections that test what changed since <base> (default: where this branch left master), uncommitted
@@ -11,11 +11,13 @@
 //!     --compare  each section named run both ways, the old script (KIT_TEST_STEPS=1) and the Rust one, with the same kit-rs:
 //!              their step names (ok: / FAIL:) sorted and compared; exit 0 only when the same
 //!     --steps  a passed step said too ("ok: NAME"; the old scripts: KIT_TEST_STEPS=1)
+//!     --keep   a Rust section that failed: its folder kept, its path said ("kept: …")
 //!     --rs     a section with both a Rust file and an old script: the Rust one (else the old one, until it is taken away)
 //! KIT_RS: the kit-rs to test (else the one cargo built with this runner). Run from the repo, rs/ or anywhere below (cargo
 //! runs it in rs/); a runner exe on its own (Windows) from the repo's root.
 mod changed;
 mod ctx;
+mod fake;
 mod sec {
     include!(concat!(env!("OUT_DIR"), "/e2e_sections.rs"));
 }
@@ -45,15 +47,20 @@ struct Opt {
     jobs: usize,
     steps: bool,
     rs: bool,
+    keep: bool,
 }
 
 fn usage() -> ! {
-    eprintln!("用法：cargo test --release --test e2e -- [<section>...] [-j N] [--list] [--steps] [--rs] [--changed [<base>]] [--compare]");
+    eprintln!("用法：cargo test --release --test e2e -- [<section>...] [-j N] [--list] [--steps] [--rs] [--keep] [--changed [<base>]] [--compare]");
     std::process::exit(2)
 }
 
 fn main() {
-    let mut opt = Opt { jobs: std::thread::available_parallelism().map(|n| n.get()).unwrap_or(4), steps: std::env::var_os("KIT_TEST_STEPS").is_some_and(|v| v == "1"), rs: false };
+    // started as one of a section's fakes (hc, codex, claude: fake.rs), not as the runner
+    if let Some(rc) = fake::run() {
+        std::process::exit(rc);
+    }
+    let mut opt = Opt { jobs: std::thread::available_parallelism().map(|n| n.get()).unwrap_or(4), steps: std::env::var_os("KIT_TEST_STEPS").is_some_and(|v| v == "1"), rs: false, keep: false };
     let (mut sel, mut list, mut changed, mut base, mut compare) = (Vec::<String>::new(), false, false, None::<String>, false);
     let repo = repo();
     let names = sections(&repo, false);
@@ -65,6 +72,7 @@ fn main() {
             "--list" => list = true,
             "--steps" => opt.steps = true,
             "--rs" => opt.rs = true,
+            "--keep" => opt.keep = true,
             "--compare" => compare = true,
             "--changed" => {
                 changed = true;
@@ -271,6 +279,10 @@ fn run_rust(s: &str, f: fn(&mut ctx::Ctx), repo: &Path, kit_rs: &Path, o: &Path,
                 t.fail_one(&format!("section stopped before its end: {}", PANIC.with(|p| p.borrow().replace('\n', " "))));
             }
             t.gold_end();
+            if opt.keep && t.result().1 > 0 {
+                t.keep_dir();
+                t.say(&format!("kept: {}", t.dir().display()));
+            }
             let (p, f, out) = t.result();
             format!("{out}{LABEL}: {p} passed, {f} failed\n")
         }
@@ -404,7 +416,7 @@ fn fallbacks(repo: &Path, all: &BTreeMap<String, Kind>, run: &[String], o: &Path
 /// sorted and compared, a name in one only said. 0: the same for all
 fn compare_all(repo: &Path, kit_rs: &Path, sel: &[String]) -> i32 {
     let o = std::env::temp_dir().join(format!("kit-e2e-cmp.{}", std::process::id()));
-    let opt = Opt { jobs: 1, steps: true, rs: true };
+    let opt = Opt { jobs: 1, steps: true, rs: true, keep: false };
     let mut bad = 0;
     std::panic::set_hook(Box::new(|i| PANIC.with(|p| *p.borrow_mut() = i.to_string())));
     for s in sel {
