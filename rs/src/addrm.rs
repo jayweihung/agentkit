@@ -464,6 +464,10 @@ fn acct_add_rm(json: bool, parts: &Parts, ck: &mut Ck, verb: &[u8], conf: &[u8],
             }
         }
     }
+    let ap = chomp(ck.yget(machine, b"approvals").join(&b'\n'));
+    if crate::sync_files::approvals_broken(machine, &ap) {
+        return die(json, "error", crate::sync_files::APPROVALS_BROKEN_W.as_bytes());
+    }
     let mut added = ck.yget(machine, b"added");
     let mut removed = ck.yget(machine, b"removed");
     for n in names {
@@ -479,7 +483,6 @@ fn acct_add_rm(json: bool, parts: &Parts, ck: &mut Ck, verb: &[u8], conf: &[u8],
         }
     }
     let ms = ck.yget(machine, b"sources");
-    let ap = chomp(ck.yget(machine, b"approvals").join(&b'\n'));
     let sg = chomp(ck.yget(machine, b"signers").join(&b'\n'));
     let was = [keep(machine)];
     if !crate::sync_src::write_machine(conf, machine, &ms, &added, &removed, &ap, &sg) {

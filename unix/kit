@@ -7059,6 +7059,7 @@ add_includes() { # add sources that a source includes but machine.yaml does not 
         # skip includes that are already a source (same URL, or the same folder as a clone)
         more=$(includes | while IFS= read -r s; do src_dirs | grep -qxF "$(src_dir "$s")" || printf '%s\n' "$s"; done | grep -vxF -f <(m_sources; echo '##none##'))
         [ -n "$more" ] || return 0
+        approvals_broken && die "machine.yaml 的 approvals 讀不出值（那一行寫壞了？）：先不改 machine.yaml（重寫會弄丟那一行）；修好它再試"
         write_machine "$(m_sources; printf '%s\n' "$more")" "$(m_added)" "$(m_removed)"
         while IFS= read -r s; do
             fetch_source "$s"
@@ -8378,6 +8379,7 @@ cmd_add_rm() {
         find_item "$k" "$n" > /dev/null || die "找不到 $k:${n}（打 kit list 看有哪些）"
     done
     [ "$verb" = add ] || for n in "$@"; do required_items | grep -qxF "$k:$n" && die "$k:$n 是團隊必備，拿不掉"; done
+    approvals_broken && die "machine.yaml 的 approvals 讀不出值（那一行寫壞了？）：先不改 machine.yaml（重寫會弄丟那一行）；修好它再試"
     added=$(m_added); removed=$(m_removed)
     for n in "$@"; do
         i="$k:$n"
@@ -8937,6 +8939,7 @@ cmd_self_update() { # reinstall kit: the approved commit (approvals), else what 
     local url; url=$(git -C "$repo" remote get-url origin 2>/dev/null) && check_host "$url"
     local before rev="" up="" ahead=0 now
     before=$(cat "$KIT_LIB/.rev" 2>/dev/null) || before=$(git -C "$repo" rev-parse HEAD 2>/dev/null)
+    approvals_broken && die "machine.yaml 的 approvals 讀不出值（那一行寫壞了？）：不更新 kit；修好 machine.yaml 再 kit self-update"
     if [ -n "$M_APPROVALS" ]; then
         [ -n "$url" ] || die "$repo 沒有 origin"
         local sha; read_approvals   # here, not in the $( ) below: APPROVALS_STALE must reach this shell

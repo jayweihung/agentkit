@@ -254,6 +254,9 @@ pub fn main() -> i32 {
         None => u.src.git(&[b"-C", &repo, b"rev-parse", b"HEAD"], E::Null).1,
     };
     let (mut rev, mut up, mut ahead) = (B::new(), B::new(), b"0".to_vec());
+    if !approvals && crate::sync_files::approvals_broken(&m, b"") {
+        die("machine.yaml 的 approvals 讀不出值（那一行寫壞了？）：不更新 kit；修好 machine.yaml 再 kit self-update".as_bytes());
+    }
     if approvals {
         if url.is_empty() {
             die(&cat(&[&repo, " 沒有 origin".as_bytes()]));

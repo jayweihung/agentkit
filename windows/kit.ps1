@@ -473,6 +473,9 @@ function M-Approvals { # machine.yaml's approvals (kit init --approvals; '' when
     }
     $script:MAppr
 }
+function Approvals-Broken { # an approvals line whose value cannot be read (written wrong): never taken as none, as unix/kit's approvals_broken
+    -not (M-Approvals) -and (Test-Path -LiteralPath $Machine -PathType Leaf) -and [bool](Select-String -LiteralPath $Machine -Pattern '^approvals:' -CaseSensitive -Quiet)
+}
 function Write-Machine($sources, $added, $removed) {
     Ensure-Dir $KitConf
     $t = "# written by kit - use kit add / kit rm instead of editing`n"
@@ -597,6 +600,7 @@ function Fetch-Source([string]$s) { # clone or fast-forward one source
     if (-not (Is-Url $s)) { if (-not (Test-Path -LiteralPath $s -PathType Container)) { Die "找不到來源資料夾：$s" }; return }
     Check-Host $s
     $d = Src-Dir $s
+    if (Approvals-Broken) { Die 'machine.yaml 的 approvals 讀不出值（那一行寫壞了？）：不換來源的版本；修好 machine.yaml 再 kit sync' }
     if (M-Approvals) { Fetch-Approved $s $d; return }
     if (Test-Path -LiteralPath (Join-Path $d '.git')) {
         $o = @(Git-Safe -C $d pull --ff-only --quiet --no-recurse-submodules)
@@ -2241,6 +2245,7 @@ function Plugin-Signed([string]$n) { # the source's folder for it is what the si
     # approvals (kit init --approvals), else, on the computer that signs, the approvals and key kit approve remembered (signed by that key)
     $p = Find-Item 'plugin' $n; if (-not $p) { return $false }
     $d = Split-Path -Parent (Split-Path -Parent (Split-Path -Parent (Split-Path -Parent $p)))
+    if (Approvals-Broken) { return $false }   # (an approvals line written wrong: nothing counts as signed)
     if (M-Approvals) {
         $script:WarnOff = $true; try { $sha = Approved-Sha (Src-Name $d) } finally { $script:WarnOff = $false }
     } else {
@@ -9169,6 +9174,7 @@ function Add-Includes([bool]$quietly = $false) { # add sources that a source inc
         # skip includes that are already a source (same URL, or the same folder as a clone)
         $more = @(@(Includes) | Where-Object { $_ -and $have -notcontains $_ -and $dirs -notcontains (Src-Dir $_) })
         if ($more.Count -eq 0) { return }
+        if (Approvals-Broken) { Die 'machine.yaml 的 approvals 讀不出值（那一行寫壞了？）：先不改 machine.yaml（重寫會弄丟那一行）；修好它再試' }
         Write-Machine (Uniq (@($have) + @($more))) @(M-Added) @(M-Removed)
         foreach ($s in $more) {
             Fetch-Source $s
@@ -10649,6 +10655,7 @@ function Cmd-AddRm([string]$verb, $rest) {
         if (-not (Find-Item $k $n)) { Die "找不到 ${k}:${n}（打 kit list 看有哪些）" }
     }
     if ($verb -ne 'add') { $req = Kit-Items 'required'; foreach ($n in $names) { if ($req -contains "${k}:$n") { Die "${k}:$n 是團隊必備，拿不掉" } } }
+    if (Approvals-Broken) { Die 'machine.yaml 的 approvals 讀不出值（那一行寫壞了？）：先不改 machine.yaml（重寫會弄丟那一行）；修好它再試' }
     $added = @(M-Added); $removed = @(M-Removed)
     foreach ($n in $names) {
         $i = "${k}:$n"
@@ -11209,6 +11216,7 @@ function Cmd-SelfUpdate { # reinstall kit: the approved commit (approvals), else
     $rf = Join-Path $KitLib '.rev'
     $before = if (Test-Path -LiteralPath $rf -PathType Leaf) { (Read-Text $rf).Trim() } else { "$(Git-Q -C $repo rev-parse HEAD)".Trim() }
     $rev = ''; $up = ''; $ahead = '0'
+    if (Approvals-Broken) { Die 'machine.yaml 的 approvals 讀不出值（那一行寫壞了？）：不更新 kit；修好 machine.yaml 再 kit self-update' }
     if (M-Approvals) {
         if (-not $url) { Die "$repo 沒有 origin" }
         $sha = Approved-Sha (Src-Name $url); if (-not $sha) { Die "kit 本身（$(Src-Name $url)）沒有有效的核准，不更新" }

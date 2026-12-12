@@ -24,6 +24,12 @@ check "machine.yaml keeps approvals and signers" 'grep -q "^approvals: file://" 
 out=$(rk sync 2>&1)
 check "unapproved new commit is not used" '[ "$(git -C "$RH/agentkit/srcA" rev-parse HEAD)" = "$v1" ] && grep -q "v1" "$RH/agentkit/srcA/rules/ar.md"'
 rk add skill nothing >/dev/null 2>&1
+M="$RH/.config/agentkit/machine.yaml"; cp "$M" "$T/m.ok"; er=0
+for x in '' ' [oops'; do   # an approvals line written wrong: kit add (rm: the same check) does not write machine.yaml without it, kit sync stops
+    sed "s#^approvals: .*#approvals:$x#" "$T/m.ok" > "$M"; cp "$M" "$T/m.bad"
+    for a in 'add rule ar' sync; do out=$(rk $a 2>&1); c=$?; [ $c = 1 ] && grep -q "approvals 讀不出值" <<< "$out" && cmp -s "$M" "$T/m.bad" || { er=$((er + 1)); echo "  kit $a (approvals:$x): $c $out"; }; done
+done; cp "$T/m.ok" "$M"
+check "an approvals line written wrong: kit add and sync stop, machine.yaml as it was" '[ $er = 0 ]'
 check "add/rm keep the approvals setting" 'grep -q "^approvals: " "$RH/.config/agentkit/machine.yaml"'
 out=$(kit approve "$SA/appr-work" "$SA/work/srcA" --key "$SA/key" --yes 2>&1)
 check "approve shows what changed" 'echo "$out" | grep -q "v2" && echo "$out" | grep -q "rules/ar.md"'

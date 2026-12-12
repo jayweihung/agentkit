@@ -463,6 +463,10 @@ impl Src {
     }
     /// write_machine SOURCES ADDED REMOVED
     fn write_machine(&self, src: &[B], added: &[B], removed: &[B]) {
+        if crate::sync_files::approvals_broken(&self.machine, &self.approvals) {
+            let _ = self.die("error", crate::sync_files::APPROVALS_BROKEN_W.as_bytes());
+            return;
+        }
         if !write_machine(&self.conf, &self.machine, src, added, removed, &self.approvals, &self.signers) {
             let _ = self.die("error", &cat(&["沒辦法寫 ".as_bytes(), &self.machine]));
         }

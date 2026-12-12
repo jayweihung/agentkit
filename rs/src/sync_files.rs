@@ -331,6 +331,8 @@ pub(crate) fn approvals_broken(machine: &[u8], approvals: &[u8]) -> bool {
     approvals.is_empty() && std::fs::read(bp(machine)).is_ok_and(|d| d.split(|&c| c == b'\n').any(|l| l.starts_with(b"approvals:")))
 }
 pub(crate) const APPROVALS_BROKEN: &str = "machine.yaml 的 approvals 讀不出值（那一行寫壞了？）：不換來源的版本；修好 machine.yaml 再 kit sync";
+/// and before machine.yaml is written again (write_machine leaves such a line out: no approvals from then on)
+pub(crate) const APPROVALS_BROKEN_W: &str = "machine.yaml 的 approvals 讀不出值（那一行寫壞了？）：先不改 machine.yaml（重寫會弄丟那一行）；修好它再試";
 /// a file kit sync could not write, said (it goes on, the file as it was)
 pub(crate) fn cant_write(f: &[u8]) {
     use std::io::Write;

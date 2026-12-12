@@ -103,6 +103,8 @@ swapped() { appr; synced; upc A "unapproved"; sed "s/^A .*/A $(git -C "$P/w/A" r
 oddserial() { appr; mkdir -p "$C"; printf 'approvals\tserial\tx7\n' > "$C/state.tsv"; }
 # (an approvals line written wrong, its value not read: kit stops, no source moved to an unsigned commit; bash's too)
 badappr() { appr; synced; upc A "unapproved"; git -C "$P/sign/A" rev-parse HEAD > "$R/badappr-v1"; sed -i.b 's#^approvals: .*#approvals: [oops#' "$C/machine.yaml"; rm -f "$C/machine.yaml.b"; }
+# (the same with a source that is a folder, nothing to fetch, and an include to add: machine.yaml not written again)
+badappr_inc() { machine "$P/w/A"; printf 'approvals:\n' >> "$C/machine.yaml"; }
 emptysrc() { machine "file://$P/up/A.git" '""'; }
 badsync() { printf 'added: [x\n' >> "$C/machine.yaml"; }
 
@@ -132,6 +134,8 @@ XC=1 case_ oddserial-json oddserial --json
 XC=1 case_ emptysrc emptysrc
 XC=1 case_ badappr badappr
 check "kit sync: machine.yaml's approvals line written wrong: kit stops (1), A stays at its approved commit, bash and kit-rs" 'grep -q "^== rc 1" "$R/badappr-bash" && grep -q "^== rc 1" "$R/badappr-rs" && grep -qx "$(cat "$R/badappr-v1")" "$R/badappr-rs"'
+case_ badappr_inc badappr_inc
+check "kit sync: an approvals line written wrong and an include to add: kit stops (1), the line still there, bash and kit-rs" '( for x in bash rs; do grep -q "^== rc 1" "$R/badappr_inc-$x" && grep -q "先不改 machine.yaml" "$R/badappr_inc-$x" && grep -qx "approvals:" "$R/badappr_inc-$x" || exit 1; done )'
 XC=1 case_ badsync badsync
 case_ swapped swapped
 V1=$(git -C "$P/sign/A" rev-parse HEAD)
