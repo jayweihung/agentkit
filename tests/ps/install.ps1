@@ -2,10 +2,10 @@
 # install.ps1 adds its folder to the real user PATH (HKCU\Environment): put it back as it was, or every run leaves a
 # Temp\kit-test.*\inst behind there (win-build had 18 of them, 11/29)
 # One at a time on a machine (two CI runs side by side, #314: the second kept the first one's Temp folder as 「as it was」): a lock file in
-# the real Temp, held to this section's end; 3 minutes, then the section skipped
+# the real Temp, held to this section's end; 10 minutes, then the section skipped
 $pathKey = $null; $pathWas = $null; $pathKind = $null; $pathLock = $null
-if ($OnWindows) { for ($i = 0; $i -lt 360 -and -not $pathLock; $i++) { try { $pathLock = [IO.File]::Open((Join-Path ([IO.Path]::GetTempPath()) 'kit-test-userpath.lock'), 'OpenOrCreate', 'ReadWrite', 'None') } catch { Start-Sleep -Milliseconds 500 } } }
-# not had in 3 minutes (another run of this section holds it): every install.ps1 here writes the user PATH, so none of it runs (#314:
+if ($OnWindows) { for ($i = 0; $i -lt 1200 -and -not $pathLock; $i++) { try { $pathLock = [IO.File]::Open((Join-Path ([IO.Path]::GetTempPath()) 'kit-test-userpath.lock'), 'OpenOrCreate', 'ReadWrite', 'None') } catch { Start-Sleep -Milliseconds 500 } } }
+# not had in 10 minutes (another run of this section holds it): every install.ps1 here writes the user PATH, so none of it runs (#314:
 # two runs side by side put back each other's PATH, a Temp\kit-test.*\inst left in it); said, not red
 if ($OnWindows -and -not $pathLock) { [Console]::WriteLine('skip: install.ps1 (another run of this section holds kit-test-userpath.lock: the user PATH is not written without it)'); Done }
 if ($OnWindows) { $pathKey = [Microsoft.Win32.Registry]::CurrentUser.OpenSubKey('Environment', $true)
