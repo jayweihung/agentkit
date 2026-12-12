@@ -38,8 +38,11 @@ pub fn mktemp_d(pre: &str) -> Option<std::path::PathBuf> {
     const AL: &[u8] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789";
     (0..100u64).find_map(|n| {
         let mut x = seed.wrapping_add(n.wrapping_mul(0x9e3779b97f4a7c15)).wrapping_mul(6364136223846793005);
-        let mut d = tmp().into_os_string();
-        d.push(format!("/{pre}."));
+        // (Windows: Join-Path's \, as kit.ps1 names its temporary folders; elsewhere mktemp's TMPDIR/PRE as it is)
+        let mut d = if cfg!(windows) { tmp().join(format!("{pre}.")).into_os_string() } else { tmp().into_os_string() };
+        if !cfg!(windows) {
+            d.push(format!("/{pre}."));
+        }
         for _ in 0..6 {
             d.push((AL[(x % AL.len() as u64) as usize] as char).to_string());
             x /= AL.len() as u64;

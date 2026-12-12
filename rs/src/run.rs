@@ -324,6 +324,54 @@ fn arg_toml(s: &[u8]) -> B {
     o.push(b'"');
     o
 }
+/// (Windows) an inline TOML value as kit.ps1 builds it for one argument: each "string" in it as arg_toml (its escapes read
+/// first), the blanks between its parts left out
+fn arg_inline(v: &[u8]) -> B {
+    let mut o = B::new();
+    let mut i = 0;
+    while i < v.len() {
+        let c = v[i];
+        if c == b' ' || c == b'\t' {
+            i += 1;
+            continue;
+        }
+        if c != b'"' {
+            o.push(c);
+            i += 1;
+            continue;
+        }
+        let mut s = B::new();
+        i += 1;
+        while i < v.len() && v[i] != b'"' {
+            if v[i] == b'\\' && i + 1 < v.len() {
+                i += 1;
+                match v[i] {
+                    b'n' => s.push(b'\n'),
+                    b't' => s.push(b'\t'),
+                    b'r' => s.push(b'\r'),
+                    b'u' if i + 4 < v.len() => {
+                        let h = std::str::from_utf8(&v[i + 1..i + 5]).ok().and_then(|h| u32::from_str_radix(h, 16).ok()).and_then(char::from_u32);
+                        match h {
+                            Some(ch) => {
+                                let mut b = [0u8; 4];
+                                s.extend_from_slice(ch.encode_utf8(&mut b).as_bytes());
+                                i += 4;
+                            }
+                            None => s.extend_from_slice(b"\\u"),
+                        }
+                    }
+                    x => s.push(x),
+                }
+            } else {
+                s.push(v[i]);
+            }
+            i += 1;
+        }
+        i += 1;
+        o.extend_from_slice(&arg_toml(&s));
+    }
+    o
+}
 /// fm_body FILE (awk's: each line after the frontmatter, CR off, a new line after each)
 fn fm_body(f: &[u8]) -> B {
     let d = std::fs::read(p(f)).unwrap_or_default();
@@ -423,8 +471,8 @@ fn launch_args(tool: &str, out: &[u8], skdir: &[u8], l: &L, conf: &Path, lib: &P
     if tool == "codex" && !l.skills.is_empty() {
         pr.extend_from_slice("\n## Skills\nSkills you have. Before doing a task one of them covers, read its SKILL.md and follow it.\n".as_bytes());
         for n in &l.skills {
-            let d = cat(&[skdir, b"/", n, b"/"]);
-            let (fm, _) = fm_of(&cat(&[&d, b"/SKILL.md"]));
+            let d = if cfg!(windows) { cat(&[&crate::sh::join(skdir, n), b"\\"]) } else { cat(&[skdir, b"/", n, b"/"]) };
+            let (fm, _) = fm_of(&cat(&[&d, b"SKILL.md"]));
             let desc: Vec<&[u8]> = fm.iter().filter_map(|x| x.strip_prefix(b"description\t")).map(|v| v.split(|&c| c == b'\t').next().unwrap_or(b"")).collect();
             pr.extend_from_slice(&cat(&[b"- ", n, b": ", &chomp(desc.join(&b'\n')), b" (", &d, b"SKILL.md)\n"]));
         }
@@ -452,7 +500,7 @@ fn launch_args(tool: &str, out: &[u8], skdir: &[u8], l: &L, conf: &Path, lib: &P
     }
     match tool {
         "claude" => {
-            let sk = skdir.strip_suffix(b"/.claude/skills").unwrap_or(skdir);
+            let sk = skdir.strip_suffix(b"/.claude/skills").or_else(|| skdir.strip_suffix(b"\\.claude\\skills").filter(|_| cfg!(windows))).unwrap_or(skdir);
             la.extend([b"--add-dir".to_vec(), sk.to_vec(), b"--append-system-prompt-file".to_vec(), prf.clone(), b"--mcp-config".to_vec(), cat(&[out, b"/mcp.json"])]);
             if !l.only.is_empty() {
                 la.extend([b"--tools".to_vec(), l.only.clone()]);
@@ -468,7 +516,7 @@ fn launch_args(tool: &str, out: &[u8], skdir: &[u8], l: &L, conf: &Path, lib: &P
             }
         }
         "codex" => {
-            la.extend([b"-c".to_vec(), cat(&[b"developer_instructions=", &arg_toml(&chomp(pr))])]);
+            la.extend([b"-c".to_vec(), cat(&[b"developer_instructions=", &arg_toml(&if cfg!(windows) { pr.clone() } else { chomp(pr) })])]);
             let st = State::from_conf(conf);
             let mut o = crate::sync_codex::Out::new(State::from_conf(conf));
             for (n, f) in &l.mcp {
@@ -494,7 +542,9 @@ fn launch_args(tool: &str, out: &[u8], skdir: &[u8], l: &L, conf: &Path, lib: &P
                     k.pop();
                     k = cat(&[&k, b", disabled_tools=[", &t.join(&b", "[..]), b"]}"]);
                 }
-                la.extend([b"-c".to_vec(), cat(&[b"mcp_servers.", &crate::sync_codex::toml_key(n), b"=", &k])]);
+                // (Windows: as kit.ps1's, one argument with no blank: each string as Arg-TomlStr, no spaces between)
+                let (k, key) = if cfg!(windows) { (arg_inline(&k), arg_inline(&crate::sync_codex::toml_key(n))) } else { (k, crate::sync_codex::toml_key(n)) };
+                la.extend([b"-c".to_vec(), cat(&[b"mcp_servers.", &key, b"=", &k])]);
             }
             for k in &o.told {
                 st.set(b"told", k, Some(b"1"));
@@ -859,7 +909,8 @@ fn open_temp(k: &crate::Kit, tool: &str, name: &[u8], rest: &[B]) -> i32 {
         }
         l.body = ag.f.clone();
     }
-    let skdir = cat(&[&tmp, if tool == "claude" { &b"/.claude/skills"[..] } else { b"/skills" }]);
+    // (Windows: \ between its parts, as kit.ps1's Join-Path: the skill paths it puts in the prompt and omp.yml)
+    let skdir = if cfg!(windows) { crate::sh::join(&tmp, if tool == "claude" { b".claude\\skills" } else { b"skills" }) } else { cat(&[&tmp, if tool == "claude" { &b"/.claude/skills"[..] } else { b"/skills" }]) };
     let _ = std::fs::create_dir_all(p(&skdir));
     if let Some(ag) = &ag {
         for kd in [&b"skill"[..], b"rule", b"mcp", b"plugin"] {

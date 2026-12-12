@@ -453,7 +453,8 @@ fn codex_hooks_trusted(home: &[u8], n: &[u8]) -> B {
 /// codex_plugin_trust NAME : after codex plugin add (SAID: what it said, naming Codex's copy): Codex trusts the hooks of a
 /// signed version, the same as kit's copy; else (or Codex would not) a question for you
 fn codex_trust(ck: &mut Ck, st: &State, p: &Paths, r: &[u8], n: &[u8], said_: &[u8]) {
-    let copy = said_.split(|&c| c == b'\n').filter_map(|l| l.strip_prefix(b"Installed plugin root: ")).last().map(|x| x.to_vec()).unwrap_or_default();
+    // (a CR at the end off: Codex on Windows says it with CRLF, kit.ps1's TrimEnd)
+    let copy = said_.split(|&c| c == b'\n').map(|l| if cfg!(windows) { l.strip_suffix(b"\r").unwrap_or(l) } else { l }).filter_map(|l| l.strip_prefix(b"Installed plugin root: ")).last().map(|x| x.to_vec()).unwrap_or_default();
     if !copy.is_empty() {
         chmod_gw(&copy); // (Codex's copy, its hooks run from: no one else's to write)
     }
