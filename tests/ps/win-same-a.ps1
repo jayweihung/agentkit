@@ -188,11 +188,11 @@ if ($script:RsExe) {
     try { $env:AGENTKIT_CONFIG = $e0; Check 'codex-guard: no tools.only, no tools.deny here: not JSON let through (kit-rs.exe)' { -not (RsIn 'not json' codex-guard).Contains('"deny"') } } finally { $env:AGENTKIT_CONFIG = $c0 }
     # a UTF-8 BOM in front, its bytes written as they are (PowerShell's pipe would choose its own): read past it, as kit.ps1's
     # Read-Stdin (before, codex-guard and sendcheck read nothing and let it all through)
-    function RsBytes([byte[]]$b) { $keep = @{}; foreach ($k in 'HOME', 'KIT_RS_PS1') { $keep[$k] = [Environment]::GetEnvironmentVariable($k) }; $env:HOME = $env:USERPROFILE; $env:KIT_RS_PS1 = $Kit
-        try { $si = New-Object Diagnostics.ProcessStartInfo $script:RsExe; $si.Arguments = ($args | ForEach-Object { '"' + $_ + '"' }) -join ' '; $si.UseShellExecute = $false
-            $si.RedirectStandardInput = $true; $si.RedirectStandardOutput = $true; $si.RedirectStandardError = $true; $si.StandardOutputEncoding = New-Object Text.UTF8Encoding $false
-            $pr = [Diagnostics.Process]::Start($si); $pr.StandardInput.BaseStream.Write($b, 0, $b.Length); $pr.StandardInput.Close()
-            $o = $pr.StandardOutput.ReadToEnd(); [void]$pr.StandardError.ReadToEnd(); $pr.WaitForExit(); $o } finally { foreach ($k in $keep.Keys) { [Environment]::SetEnvironmentVariable($k, $keep[$k]) } } }
+    function RsBytes([byte[]]$b) { # kit-rs.exe ARGS with exactly these bytes on stdin: from a file through cmd's < (a Process's StandardInput writer
+        # adds its own UTF-8 BOM when the console's input is UTF-8, before or after what is written)
+        $f = Join-Path $T 'stdin.bin'; [IO.File]::WriteAllBytes($f, $b); $q = (@($args) | ForEach-Object { '"' + $_ + '"' }) -join ' '
+        $keep = @{}; foreach ($k in 'HOME', 'KIT_RS_PS1') { $keep[$k] = [Environment]::GetEnvironmentVariable($k) }; $env:HOME = $env:USERPROFILE; $env:KIT_RS_PS1 = $Kit
+        try { $o = & cmd /c "`"`"$($script:RsExe)`" $q <`"$f`" 2>nul`""; ((@($o) | ForEach-Object { "$_" }) -join "`n") } finally { foreach ($k in $keep.Keys) { [Environment]::SetEnvironmentVariable($k, $keep[$k]) } } }
     $bomOf = { param($s) [byte[]](@(0xEF, 0xBB, 0xBF) + [Text.Encoding]::UTF8.GetBytes($s)) }
     W $rd "Bash(git push:*)`n"
     $o = RsBytes (& $bomOf '{"tool_name":"Bash","tool_input":{"command":"ls && git push origin"}}') codex-guard
