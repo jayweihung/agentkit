@@ -150,11 +150,8 @@ impl Src {
         v
     }
     fn src_dirs(&self) -> Vec<B> {
-        let mut c = self.ck();
-        // shortcut: an empty source line (said 3 for when it started): none here
-        let v = c.src_dirs_pub().unwrap_or_default();
-        self.err(&c.err);
-        v
+        // (an empty source line: none; bash's cd "" is the folder it runs in or fails, as its version has it: said once, fetch_main)
+        self.m(b"sources").into_iter().filter(|s| !s.is_empty()).map(|s| self.src_dir(&s)).collect()
     }
     fn src_dir(&self, s: &[u8]) -> B {
         let d = if is_url(s) { cat(&[&self.src, b"/", crate::check::src_name(s)]) } else { s.to_vec() };
@@ -331,7 +328,11 @@ impl Src {
         }
         // [ "$serial" -lt "$old" ] (old: digits, looked at first)
         let num = |s: &[u8]| { let s = &s[s.iter().position(|&c| c != b'0').unwrap_or(s.len())..]; (s.len(), s.to_vec()) };
-        if !old.is_empty() && num(&serial) < num(&old) {
+        // (old not a number, or either past 18 digits: [ ]'s own error in bash, then not older; said in kit-rs's words)
+        let int = |s: &[u8]| std::str::from_utf8(s).ok().and_then(|x| x.trim_ascii().parse::<i64>().ok());
+        if !old.is_empty() && (int(&old).is_none() || int(&serial).is_none()) {
+            self.warn(&cat(&["state.tsv 的 approvals serial（".as_bytes(), &old, "）或核准紀錄的 serial（".as_bytes(), &serial, "）不是能比大小的數字，當成不比上次舊".as_bytes()]));
+        } else if !old.is_empty() && int(&serial) < int(&old) {
             self.warn(&cat(&["核准紀錄比上次用的舊（serial ".as_bytes(), &serial, b" < ", &old, "），不換版本".as_bytes()]));
             return None;
         }
@@ -505,18 +506,25 @@ pub(crate) fn write_machine(conf: &[u8], machine: &[u8], src: &[B], added: &[B],
 
 /// kit-rs sync-fetch (unix/kit's rs_fetch): each source fetched, then add_includes
 pub fn fetch_main() -> i32 {
-    let odd = || crate::task_w::fallback("sync-src");
-    let (machine, src) = (env("KIT_RS_MACHINE"), env("KIT_RS_SRC"));
-    if machine.is_empty() || src.is_empty() {
-        return odd();
-    }
     let k = crate::Kit::from_env();
+    let ck = Ck::from_env();
+    // KIT_RS_*: what unix/kit has (its MACHINE, KIT_SRC, M_APPROVALS and M_SIGNERS); none (not from unix/kit): kit-rs's own
+    let given = |n: &str| std::env::var_os(n).map(|v| v.into_encoded_bytes());
+    let machine = given("KIT_RS_MACHINE").filter(|v| !v.is_empty()).unwrap_or_else(|| ck.machine.as_os_str().as_encoded_bytes().to_vec());
+    let src = given("KIT_RS_SRC").filter(|v| !v.is_empty()).unwrap_or_else(|| ck.src.clone());
+    let mval = |key: &[u8]| {
+        let mut c = Ck::from_env();
+        c.machine = bp(&machine);
+        c.yget(&machine, key).join(&b'\n') // ($(yget "$MACHINE" approvals 2>/dev/null))
+    };
+    let approvals = given("KIT_RS_APPROVALS").unwrap_or_else(|| mval(b"approvals"));
+    let signers = given("KIT_RS_SIGNERS").unwrap_or_else(|| mval(b"signers"));
     let mut s = Src {
         machine,
         src,
         conf: k.conf.as_os_str().as_encoded_bytes().to_vec(),
-        approvals: env("KIT_RS_APPROVALS"),
-        signers: env("KIT_RS_SIGNERS"),
+        approvals,
+        signers,
         json: !env("JSON_OUT").is_empty(),
         quiet: !env("QUIET").is_empty(),
         init: !env("KIT_INIT").is_empty(),
@@ -524,15 +532,15 @@ pub fn fetch_main() -> i32 {
         sub: false,
         stale: std::cell::Cell::new(false),
     };
-    // what bash reads in its own way, before anything: machine.yaml with an error or an empty source line, a serial kept
-    // that is not a number ([ -lt ]'s own words)
-    let mut c = s.ck();
-    if !is_file(&s.machine) || c.src_dirs_pub().is_err() || !c.err.is_empty() {
-        return odd();
+    if !is_file(&s.machine) {
+        let _ = s.die("not_init", "還沒設定：先打  kit init <網址或資料夾>".as_bytes()); // (need_init's)
+        return 5;
     }
-    let old = s.state.get(b"approvals", b"serial");
-    if !old.iter().all(u8::is_ascii_digit) || old.len() > 18 {
-        return odd();
+    // machine.yaml with an error: its errors said where it is read (yaml.awk's file:line), the rest done as bash does
+    let mut c = s.ck();
+    let m = s.machine.clone();
+    if c.yget(&m, b"sources").iter().any(|x| x.is_empty()) {
+        s.warn(&cat(&[&s.machine, " 的 sources 有一行是空的：跳過那一行".as_bytes()]));
     }
     for x in s.m(b"sources") {
         if !x.is_empty() {

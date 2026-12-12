@@ -50,7 +50,8 @@ appr() { mkdir -p "$P/w/appr"; git -C "$P/w/appr" init -q; git -C "$P/w/appr" co
     KIT_RS=off "$KIT" approve "$P/w/appr" "$P/sign/A" "$P/sign/D" "$P/sign/E" --key "$K/key" --yes >/dev/null 2>&1
     git -C "$P/w/appr" push -q origin HEAD 2>/dev/null; APPR=1 machine "file://$P/up/A.git"; }
 state() {
-    { echo "== rc $(cat "$P/rc")"; echo "== stdout"; cat "$P/o"; echo "== stderr"; sed 's#kit-dry\.[A-Za-z0-9]*#kit-dry.X#g' "$P/e"; echo "== machine.yaml"; cat "$C/machine.yaml" 2>/dev/null
+    # (XC=1: what bash says there is the shell's or yaml.awk's own, at each read; kit-rs says it its way: the code and files only)
+    { echo "== rc $(cat "$P/rc")"; [ -n "${XC:-}" ] || { echo "== stdout"; cat "$P/o"; echo "== stderr"; sed 's#kit-dry\.[A-Za-z0-9]*#kit-dry.X#g' "$P/e"; }; echo "== machine.yaml"; cat "$C/machine.yaml" 2>/dev/null
       echo "== state"; grep '^approvals' "$C/state.tsv" 2>/dev/null
       for d in "$H/agentkit"/* "$H/agentkit/.approvals"; do [ -d "$d" ] || continue; echo "== ${d##*/}"; git -C "$d" rev-parse HEAD 2>&1; git -C "$d" status --porcelain 2>&1; done
     } > "$R/$1"
@@ -93,6 +94,8 @@ badmachine() { synced; printf 'added: [x\n' >> "$C/machine.yaml"; }
 swapped() { appr; synced; upc A "unapproved"; sed "s/^A .*/A $(git -C "$P/w/A" rev-parse HEAD)/" "$P/w/appr/approved.txt" > "$P/forged.txt"
     export SWAP_FROM=$P/forged.txt SWAP_TO=$H/agentkit/.approvals/approved.txt; }
 oddserial() { appr; mkdir -p "$C"; printf 'approvals\tserial\tx7\n' > "$C/state.tsv"; }
+emptysrc() { machine "file://$P/up/A.git" '""'; }
+badsync() { printf 'added: [x\n' >> "$C/machine.yaml"; }
 
 case_ first none
 case_ first-json none --json
@@ -115,7 +118,10 @@ case_ forged forged
 case_ badkey badkey
 case_ nosigners nosigners
 case_ older older
-case_ oddserial oddserial
+XC=1 case_ oddserial oddserial
+XC=1 case_ oddserial-json oddserial --json
+XC=1 case_ emptysrc emptysrc
+XC=1 case_ badsync badsync
 case_ swapped swapped
 V1=$(git -C "$P/sign/A" rev-parse HEAD)
 check "kit sync: approved.txt swapped after its signature was checked: the list read is the one checked (bash and kit-rs), A stays at its approved commit" 'grep -qx "A $(sed -n "s/^A //p" "$P/forged.txt")" "$H/agentkit/.approvals/approved.txt" && ( for f in "$R/swapped-bash" "$R/swapped-rs"; do grep -qx "$V1" "$f" && ! grep -q "A 換到核准的版本" "$f" || exit 1; done )'
@@ -131,9 +137,15 @@ case_ expect-bad-json hashed --expect 123 --json
 case_ regdir regdir --dry-run
 case_ regdir2 regdir2 --dry-run
 case_ oddnames oddnames --dry-run
-case_ badmachine badmachine --dry-run
+XC=1 case_ badmachine badmachine --dry-run
 check "kit sync's sources: kit-rs the same as bash in all $n_case cases (fetched, the approved commits, the includes added, its words)" '[ -z "$bad" ]'
-check "kit sync's sources: kit-rs did them (the includes' chain added, the approved commit taken), bash only where it gives it back (a serial not a number, machine.yaml with an error)" 'grep -q "加了來源 file://$P/up/E.git" "$R/first-rs" && grep -q "換到核准的版本" "$R/signed-rs" && [ "$(grep -c "^sync-src" "$FALL")" = 2 ]'
+check "kit sync's sources: kit-rs did them all (the includes' chain added, the approved commit taken; a serial not a number, machine.yaml with an error or an empty source line: its own words, bash's exit code and files), never bash's" 'grep -q "加了來源 file://$P/up/E.git" "$R/first-rs" && grep -q "換到核准的版本" "$R/signed-rs" && [ "$(grep -c "^sync-src" "$FALL")" = 0 ]'
+# kit-rs sync-fetch run by itself (no KIT_RS_MACHINE, KIT_RS_SRC, KIT_RS_APPROVALS from unix/kit): machine.yaml's, as unix/kit has them
+rm -rf "$P"; mkdir -p "$P"; base; ( cd "$P" && HOME=$H KIT_RS=off "$KIT" sync >/dev/null 2>&1 ); cp "$C/machine.yaml" "$T/m.bash"
+rm -rf "$P"; mkdir -p "$P"; base; ( cd "$P" && HOME=$H "$RS" sync-fetch > "$P/o" 2> "$P/e"; echo $? > "$P/rc" )
+check "kit-rs sync-fetch with nothing from unix/kit: the sources fetched and the includes added as kit sync does" '[ "$(cat "$P/rc")" = 0 ] && cmp -s "$C/machine.yaml" "$T/m.bash" && [ -d "$H/agentkit/E/.git" ]'
+rm -rf "$P"; mkdir -p "$P/h"; x=$(cd "$P" && HOME=$P/h "$RS" sync-fetch 2>&1; echo ".$?")
+check "kit-rs sync-fetch not set up: need_init's words, exit 5 (unix/kit: 1)" '[ "$x" = "$(printf "kit: 還沒設定：先打  kit init <網址或資料夾>\n.5")" ]'
 check "kit sync --dry-run and --expect: kit-rs's list and hash (a skill you changed, one held, one not wanted any more, a folder of its own, names split and globbed, machine.yaml with an error), never bash's" 'grep -q "你改過：跳過" "$R/modified-rs" && grep -q "固定在這一版" "$R/held-rs" && grep -q "不再要了，但你改過" "$R/gone-rs" && grep -q "^== rc 0" "$R/expect-rs" && grep -q "plan-changed" "$R/expect-bad-json-rs" && grep -q "proj/.claude/skills/sa" "$R/regdir2-rs" && grep -q "/x：來源裡找不到" "$R/oddnames-rs" && [ "$(grep -c "^sync-plan" "$FALL")" = 0 ]'
 check "kit sync's sources: a forged list and another key refused by kit-rs too (the source stays)" 'grep -q "簽章不對" "$R/forged-rs" && grep -q "簽章不對" "$R/badkey-rs"'
 [ -z "${KIT_RS_LOG:-}" ] || cat "$FALL" >> "$KIT_RS_LOG"
