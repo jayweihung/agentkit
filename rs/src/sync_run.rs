@@ -38,14 +38,21 @@ fn odd(conf: &[u8], machine: &[u8]) -> bool {
 /// kit-rs sync ARGS
 pub fn main(raw: &[B]) -> i32 {
     let hook = raw.first().is_some_and(|x| x == b"--hook-run");
-    let c = run(raw, hook);
-    if hook && c != 3 && c != 4 {
-        let _ = std::fs::remove_dir(crate::Kit::from_env().conf.join("sync.lock")); // (sync_hook's trap)
+    // sync --hook's lock (KIT_LOCKED): given back when kit-rs is stopped or panics (agents.rs hold) or ends but with 3 or 4
+    // (bash's then); none: taken here as kit sync takes it
+    let held = hook && !env("KIT_LOCKED").is_empty();
+    let l = crate::Kit::from_env().conf.join("sync.lock");
+    if held {
+        crate::agents::hold(&l);
+    }
+    let c = run(raw, hook, held);
+    if held && c != 3 && c != 4 {
+        let _ = std::fs::remove_dir(&l); // (sync_hook's trap)
     }
     c
 }
 
-fn run(raw: &[B], hook: bool) -> i32 {
+fn run(raw: &[B], hook: bool, held: bool) -> i32 {
     // json_mode; --json, --no-tell out (tell_after's)
     let json = raw.iter().any(|x| x == b"--json");
     let no_tell = raw.iter().any(|x| x == b"--no-tell");
@@ -64,7 +71,7 @@ fn run(raw: &[B], hook: bool) -> i32 {
     if (!hook && a.first().is_some_and(|x| x == b"--hook")) || !env("TELL_TIER").is_empty() || odd(&conf, &machine) {
         return fallback("sync-odd"); // (sync --json --hook, tell_send's tiers: bash's)
     }
-    let _l = if hook { None } else {
+    let _l = if held { None } else {
         match lock(json) {
             Ok(l) => Some(l),
             Err(c) => return c,

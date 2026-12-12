@@ -880,7 +880,7 @@ extern "C" fn on_stop(s: i32) {
     }
     unsafe { _exit(128 + s) }
 }
-fn hold(l: &Path) {
+pub(crate) fn hold(l: &Path) {
     static ONCE: std::sync::Once = std::sync::Once::new();
     ONCE.call_once(|| {
         let prev = std::panic::take_hook();

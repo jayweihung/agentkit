@@ -445,6 +445,23 @@ check "kit sync --hook: not set up, synced just now: kit-rs, the same as bash (n
 touch -t 202001010000 "$SY/last-sync"; x=$(sy "$RS"); for i in $(seq 60); do [ ! -d "$SY/sync.lock" ] && grep -q "^== " "$SY/sync.log" 2>/dev/null && break; sleep 0.5; done
 check "kit sync --hook: a sync due: kit-rs takes the lock, touches last-sync and starts kit sync in the background (kit-rs's, never bash's), its words in sync.log, the lock given back" '[ "$x" = ".0" ] && [ ! -s "$T/sy.fall" ] && [ -n "$(find "$SY/last-sync" -mmin -5)" ] && [ ! -d "$SY/sync.lock" ] && grep -q "^== 20" "$SY/sync.log"'
 [ -z "${KIT_RS_LOG:-}" ] || cat "$T/sy.fall" >> "$KIT_RS_LOG"
+# sync --hook's background sync on its lock (KIT_LOCKED): stopped (the terminal closed: HUP, or TERM) while git pulls a source,
+# the lock given back; with no KIT_LOCKED: taken as kit sync takes it, another kit's never taken away (t1h M1, M2 on ef7b4ef)
+LK="$T/lk"; mkdir -p "$LK/conf" "$LK/src/lk/.git" "$LK/bin"; printf 'name: lk\nallowed_hosts: [gitea.example]\n' > "$LK/src/lk/kit.yaml"
+printf 'sources:\n  - https://gitea.example/x/lk.git\n' > "$LK/conf/machine.yaml"
+printf '#!/bin/sh\ncase "$*" in *pull*) : > "%s/pulling"; sleep 30;; *) exec "%s" "$@";; esac\n' "$LK" "$(command -v git)" > "$LK/bin/git"; chmod +x "$LK/bin/git"
+er=0
+for s in HUP TERM; do
+    rm -f "$LK/pulling"; mkdir "$LK/conf/sync.lock"
+    ( cd "$T" && exec python3 -c 'import os, sys; os.setsid(); os.execvp(sys.argv[1], sys.argv[1:])' env PATH="$LK/bin:$PATH" AGENTKIT_CONFIG="$LK/conf" AGENTKIT_SOURCES="$LK/src" KIT_RS="$RS" KIT_LOCKED=1 "$KIT" sync --hook-run ) > /dev/null 2>&1 & p=$!
+    for i in $(seq 60); do [ -f "$LK/pulling" ] && break; sleep 0.5; done
+    kill -s $s -- -$p 2>/dev/null; wait $p 2>/dev/null
+    [ -f "$LK/pulling" ] && [ ! -d "$LK/conf/sync.lock" ] || { er=$((er + 1)); echo "  $s: the lock left, or git never pulled"; }
+done
+rm -f "$LK/pulling"; mkdir "$LK/conf/sync.lock"
+x=$( cd "$T" && PATH="$LK/bin:$PATH" AGENTKIT_CONFIG="$LK/conf" AGENTKIT_SOURCES="$LK/src" KIT_RS="$RS" KIT_LOCK_WAIT=1 "$KIT" sync --hook-run 2>&1; echo ".$?" )
+check "kit sync --hook-run: on sync --hook's lock, stopped by HUP or TERM while git pulls, the lock given back; with no KIT_LOCKED another kit's lock is not taken or taken away (busy, 1)" '[ $er = 0 ] && grep -q "另一個 kit 正在跑" <<< "$x" && [ "$(tail -n 1 <<< "$x")" = .1 ] && [ -d "$LK/conf/sync.lock" ] && [ ! -f "$LK/pulling" ]'
+rmdir "$LK/conf/sync.lock"
 
 # ---------- kit list, the text one (rs/src/list.rs on rs/src/items.rs: available, wanted, required, find_item, state.tsv) ----------
 LB="$T/ltbase"; LT="$T/ltsrc"; mkdir -p "$LB" "$LT/mcp" "$LT/rules" "$LT/agents"; : > "$T/lt.fall"
