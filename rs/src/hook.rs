@@ -63,7 +63,7 @@ fn s1(r: &[u8]) -> Option<&[u8]> {
 }
 /// ([[:space:]]|$)
 fn end(r: Option<&[u8]>) -> bool {
-    r.is_some_and(|r| r.first().map_or(true, |&c| sp(c)))
+    r.is_some_and(|r| r.first().map_or(true, |&c| sp(c) || c == b')'))   // (x=$(… tests/run.sh): its ) ends the word too)
 }
 /// a word of X then ([[:space:]]|$)
 fn one_of(r: Option<&[u8]>, xs: &[&str]) -> bool {
@@ -120,18 +120,29 @@ fn grep_lines(cmd: &[u8], core: &dyn Fn(&[u8]) -> bool) -> bool {
     cmd.split(|&c| c == b'\n').any(|l| at_start(l, core))
 }
 
-/// mac_heavy CMD : a heavy job on the Mac without the lock and taskpolicy -b
+/// mac_heavy CMD : a heavy job run on the Mac itself (a command's start: cargo build, tests/run.sh, …) without the lock and
+/// taskpolicy -b (#152: a word in a string, a heredoc, grep's or ssh's arguments is no job here); lockf … mac-heavy.lock …
+/// with no taskpolicy -b before the job: the efficiency cores missing
 fn mac_heavy(cmd: &[u8]) -> bool {
     let u = env("KIT_UNAME");
     let mac = if u.is_empty() { std::env::consts::OS == "macos" } else { u == b"Darwin" };
-    if !mac {
+    mac && heavy_here(cmd)
+}
+fn heavy_here(cmd: &[u8]) -> bool {
+    cmd_starts(cmd, &mut |r| heavy_core(r) || lockf_bare(r))
+}
+/// lockf … mac-heavy.lock … JOB with no taskpolicy … -b (the command up to its first ; & |)
+fn lockf_bare(r: &[u8]) -> bool {
+    if !w(r, "lockf").is_some_and(|x| x.first().is_some_and(|&c| bl(c))) {
         return false;
     }
-    if let Some(i) = index_of(cmd, b"mac-heavy.lock") {
-        let r = &cmd[i + 14..];
-        return !index_of(r, b"taskpolicy").is_some_and(|j| index_of(&r[j + 10..], b"-b").is_some());
-    }
-    grep_lines(cmd, &heavy_core)
+    let seg = &r[..r.iter().position(|c| b";&|".contains(c)).unwrap_or(r.len())];
+    let tp = index_of(seg, b"taskpolicy").is_some_and(|j| (j + 10..seg.len()).any(|k| bl(seg[k]) && seg[k + 1..].starts_with(b"-b") && seg.get(k + 3).map_or(true, |&c| bl(c))));
+    index_of(seg, b"mac-heavy.lock").is_some() && !tp && (1..seg.len()).any(|k| bl(seg[k - 1]) && heavy_core(&seg[k..]))
+}
+/// ci_heavy_hint CMD : ssh to the build machine running the whole of tests/run.sh (#314: it fills the disk's queue, CI's runs wait)
+fn ci_heavy_hint(cmd: &[u8]) -> bool {
+    cmd_starts(cmd, &mut |r| w(r, "ssh").is_some_and(|x| x.first().is_some_and(|&c| bl(c))) && index_of(r, b"home-ci-appbuild").is_some() && index_of(r, b"tests/run.sh").is_some())
 }
 
 // ---------- HC_SEND_AT: does the command run hc send where a command starts (not in quotes, a heredoc or a comment) ----------
@@ -192,6 +203,17 @@ fn marker(r: &[u8]) -> usize {
 
 /// HC_SEND_AT over the command's lines (awk's: the last one with no new line too)
 fn runs_hc_send(cmd: &[u8]) -> bool {
+    cmd_starts(cmd, &mut |r| {
+        w(r, "hc").is_some_and(|x| {
+            let n = run(x, bl);
+            n > 0 && x[n..].starts_with(b"send") && x.get(n + 4).is_some_and(|&c| bl(c))
+        })
+    })
+}
+
+/// HC_SEND_AT's walk (awk -v pr=1: each start printed): F at each place a command starts, not in quotes, a heredoc or a
+/// comment, its leading sudo, env, VAR=x taken off (the rest of that line, 1000 bytes at most); true: F said so at one
+fn cmd_starts(cmd: &[u8], f: &mut dyn FnMut(&[u8]) -> bool) -> bool {
     let (mut q, mut b, mut st) = (0u8, false, false);
     let (mut h, mut hk, mut nh): (Vec<B>, usize, Vec<B>) = (Vec::new(), 0, Vec::new());
     for l in lines(cmd) {
@@ -244,11 +266,8 @@ fn runs_hc_send(cmd: &[u8]) -> bool {
                     }
                     r = &r[n..];
                 }
-                if let Some(x) = w(r, "hc") {
-                    let n = run(x, bl);
-                    if n > 0 && x[n..].starts_with(b"send") && x.get(n + 4).is_some_and(|&c| bl(c)) {
-                        return true;
-                    }
+                if f(r) {
+                    return true;
                 }
             }
             if c == b'\\' {
@@ -483,6 +502,9 @@ pub(crate) fn sendcheck(kit: &Kit, sh: &Sh, claude: bool, hin: &[u8]) -> B {
         return deny("Mac 上的編譯和長測試要排鎖、只用省電核心：lockf -k ~/.cache/qt-app/mac-heavy.lock taskpolicy -b <這個指令>（cargo 加 -j 2，gradle 加 --max-workers=2；有 cd 就先 cd 再接 lockf）。12/10 半夜幾個一起跑，沒風扇的 Mac 過熱、WindowServer 沒回應，整台當機重開（ci-first）；能交給 CI 的就推 ci".as_bytes());
     }
     if !runs_hc_send(&cmd) {
+        if ci_heavy_hint(&cmd) {
+            return context("編譯機上的整套 tests/run.sh 會跟 CI 搶硬碟，CI 的批次跟著變慢（#314）：整套交給 CI（推 ci）；真的要手動跑，一次一份、-j 2，開跑前確認 home 沒有 app-ci 在跑（pgrep -fc \"ci/bin/app-ci \" 是 0）；之後改走 ci-heavy 排隊".as_bytes());
+        }
         return B::new();
     }
     let (htab, hagent) = here(sh);
@@ -882,6 +904,16 @@ mod t {
         for c in ["echo cargo build", "cargo builds", "pwsh x; tests/a", "gradlewx", "nodejs tests/"] {
             assert!(!grep_lines(c.as_bytes(), &heavy_core), "{c}");
         }
+        // #152: run here (a command's start, under sudo or env), the lock without taskpolicy -b: heavy; named in a string, a heredoc,
+        // grep's, ps's or ssh's arguments, under lockf … taskpolicy -b: not
+        for c in ["cd rs && cargo build -q", "env X=1 cargo test", "x=$(bash tests/run.sh)", "lockf -k ~/.cache/qt-app/mac-heavy.lock cargo build", "lockf -k ~/.cache/qt-app/mac-heavy.lock taskpolicy -b cargo build && cargo test"] {
+            assert!(heavy_here(c.as_bytes()), "{c}");
+        }
+        for c in ["kit task act 3 \"lockf -k ~/.cache/qt-app/mac-heavy.lock taskpolicy -b cargo build 之後\" --agent t1", "grep -n mac-heavy.lock ~/x", "ps ax | grep 'mac-heavy.lock'",
+            "cat > x.sh <<'EOF'\ncargo build -j 2\nbash tests/run.sh\nEOF", "ssh home 'ssh -o BatchMode=yes home-ci-appbuild \"cd k && tests/run.sh -j 2\"'", "lockf -k ~/.cache/qt-app/mac-heavy.lock taskpolicy -b cargo build -j 2", "echo 'cargo build' # tests/run.sh"] {
+            assert!(!heavy_here(c.as_bytes()), "{c}");
+        }
+        assert!(ci_heavy_hint(b"ssh home 'ssh -o BatchMode=yes home-ci-appbuild \"cd k && tests/run.sh -j 2\"'") && !ci_heavy_hint(b"ssh home 'ssh home-ci-appbuild \"bash tests/sh/rs.sh\"'") && !ci_heavy_hint(b"echo 'ssh home-ci-appbuild tests/run.sh'"));
         assert!(runs_hc_send(b"cd x && hc send t2 hi") && runs_hc_send(b"FOO=\"a b\" sudo hc send t2 x") && runs_hc_send(b"cat <<'EOF'\nhc send x\nEOF\nhc send t2 y"));
         assert!(!runs_hc_send(b"echo 'hc send t2'") && !runs_hc_send(b"cat <<EOF\nhc send t2 x\nEOF") && !runs_hc_send(b"x # hc send t2 y") && !runs_hc_send(b"hc send"));
         assert_eq!(tag_sends(b"cd x && hc send --key k t2 \"hi\"", b"[#c #5] "), Some(b"cd x && hc send --key k t2 \"[#c #5] hi\"".to_vec()));

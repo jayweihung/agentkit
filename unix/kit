@@ -5228,6 +5228,7 @@ HC_SEND_AWK='{ o = ""; s = $0                      # each "hc send [options] ADD
 # Does the command run hc send: only where a command starts (the start, a new line, ; & | ( ` $( && ||, then do else {; after
 # sudo env command exec, X=value), not in quotes, a heredoc's lines or a comment (--proof "...hc send...": not). A line at a time.
 # shortcut: xargs, bash -c '...', "$(...)" in double quotes not seen (only a card reminder missed); a full shell parser if it matters
+# (-v pr=1: each command's start printed, the rest of its line: mac_heavy, ci_heavy_hint)
 HC_SEND_AT='{ s = $0; sub(/\r$/, "", s); L = length(s)
     if (hk < hn) { sub(/^\t+/, "", s); if (s == H[hk + 1]) hk++; next }   # (in a heredoc: only its end marker)
     if (!q && !b) st = 1; b = 0; i = 1
@@ -5237,7 +5238,7 @@ HC_SEND_AT='{ s = $0; sub(/\r$/, "", s); L = length(s)
         if (st && (c == " " || c == "\t")) { i++; continue }
         if (st) { st = 0; r = substr(s, i, 1000)
             while (match(r, /^((sudo|env|command|exec|then|do|else|[{])[ \t]+|[A-Za-z_][A-Za-z0-9_]*=("([^"\\]|\\.)*"|\047[^\047]*\047|[^ \t;&|()"\047]*)[ \t]+)/)) r = substr(r, RLENGTH + 1)
-            if (r ~ /^hc[ \t]+send[ \t]/) { f = 1; exit } }
+            if (pr) print r; else if (r ~ /^hc[ \t]+send[ \t]/) { f = 1; exit } }
         if (c == "\\") { i++; if (i > L) b = 1 }
         else if (c == "\047" || c == "\"") q = c
         else if (c == "#" && (i == 1 || substr(s, i - 1, 1) ~ /[ \t;&|(]/)) break
@@ -5248,14 +5249,21 @@ HC_SEND_AT='{ s = $0; sub(/\r$/, "", s); L = length(s)
         i++ }
     if (np) { hn = np; hk = 0; np = 0 } }
 END { exit !f }'
-PLUGIN_INSTALL_RE='(^|[;&|(`]|then |do )[[:space:]]*(claude[[:space:]]+(plugin[[:space:]]+(install|add|marketplace[[:space:]]+add)|mcp[[:space:]]+add)|codex[[:space:]]+plugin[[:space:]]+add|omp[[:space:]]+(plugin|skill)[[:space:]]+install)([[:space:]]|$)'   # (as kit.ps1's)
+PLUGIN_INSTALL_RE='(^|[;&|(`]|then |do )[[:space:]]*(claude[[:space:]]+(plugin[[:space:]]+(install|add|marketplace[[:space:]]+add)|mcp[[:space:]]+add)|codex[[:space:]]+plugin[[:space:]]+add|omp[[:space:]]+(plugin|skill)[[:space:]]+install)([[:space:])]|$)'   # (as kit.ps1's)
 # a heavy job on the Mac (builds, long test runs) started as a command (12/10 03:10: several at once, load 23-28, the fanless Mac
 # overheated, WindowServer stopped answering and the Mac panicked; ci-first): only under the lock on the efficiency cores
-MAC_HEAVY_RE='(^|[;&|(`]|then |do )[[:space:]]*((cargo[[:space:]]+(build|test|run|check|clippy|bench|install)|(\./)?gradlew?|xcodebuild|npm[[:space:]]+run[[:space:]]+build|(bash[[:space:]]+)?(\./)?tests/run\.sh)([[:space:]]|$)|pwsh[[:space:]][^;&|]*tests/|node[[:space:]]+tests/)'
-mac_heavy() { # mac_heavy CMD : succeeds when CMD starts a heavy job on the Mac without the lock and taskpolicy -b
+MAC_HEAVY_CORE='((cargo[[:space:]]+(build|test|run|check|clippy|bench|install)|(\./)?gradlew?|xcodebuild|npm[[:space:]]+run[[:space:]]+build|(bash[[:space:]]+)?(\./)?tests/run\.sh)([[:space:])]|$)|pwsh[[:space:]][^;&|]*tests/|node[[:space:]]+tests/)'
+mac_heavy() { # mac_heavy CMD : succeeds when CMD runs a heavy job on the Mac itself (a command's start) without the lock and taskpolicy -b
+    # (#152: a word in a string, a heredoc, grep's, ps's or ssh's arguments is no job here; lockf … mac-heavy.lock with no taskpolicy -b: refused)
     [ "${KIT_UNAME:-$(uname -s)}" = Darwin ] || return 1
-    case $1 in *mac-heavy.lock*taskpolicy*-b*) return 1;; *mac-heavy.lock*) return 0;; esac   # (the lock alone: the cores too)
-    printf '%s\n' "$1" | grep -qE "$MAC_HEAVY_RE"
+    printf '%s' "$1" | LC_ALL=C awk -v pr=1 "$HC_SEND_AT" | KIT_HV="$MAC_HEAVY_CORE" LC_ALL=C awk '
+        BEGIN { at = "^" ENVIRON["KIT_HV"]; inn = "[ \t]" ENVIRON["KIT_HV"] }
+        $0 ~ at { f = 1; exit }
+        /^lockf[ \t]/ { s = $0; sub(/[;&|].*/, "", s); if (index(s, "mac-heavy.lock") && s !~ /taskpolicy.*[ \t]-b([ \t]|$)/ && s ~ inn) { f = 1; exit } }
+        END { exit !f }'
+}
+ci_heavy_hint() { # ci_heavy_hint CMD : it runs ssh to the build machine with the whole of tests/run.sh (#314: CI's runs wait on its disk)
+    printf '%s' "$1" | LC_ALL=C awk -v pr=1 "$HC_SEND_AT" | LC_ALL=C awk '/^ssh[ \t]/ && index($0, "home-ci-appbuild") && index($0, "tests/run.sh") { f = 1; exit } END { exit !f }'
 }
 # The first hc send of a command: "ADDRESS TAB MESSAGE" (its quotes off; options skipped), the whole command one record
 HC_SEND_MSG='{ s = $0; if (!match(s, /(^|[;&|(`[:space:]])hc[ \t]+send[ \t]+/)) exit 1; s = substr(s, RSTART + RLENGTH)
@@ -5297,7 +5305,8 @@ task_sendcheck() { # task_sendcheck claude|deny INPUT : what the hook says about
     if mac_heavy "$cmd"; then
         printf '{"hookSpecificOutput": {"hookEventName": "PreToolUse", "permissionDecision": "deny", "permissionDecisionReason": %s}}\n' "$(json_s "Mac 上的編譯和長測試要排鎖、只用省電核心：lockf -k ~/.cache/qt-app/mac-heavy.lock taskpolicy -b <這個指令>（cargo 加 -j 2，gradle 加 --max-workers=2；有 cd 就先 cd 再接 lockf）。12/10 半夜幾個一起跑，沒風扇的 Mac 過熱、WindowServer 沒回應，整台當機重開（ci-first）；能交給 CI 的就推 ci")"; return 0
     fi
-    printf '%s' "$cmd" | LC_ALL=C awk "$HC_SEND_AT" || return 0
+    printf '%s' "$cmd" | LC_ALL=C awk "$HC_SEND_AT" || { ! ci_heavy_hint "$cmd" ||
+        printf '{"hookSpecificOutput": {"hookEventName": "PreToolUse", "additionalContext": %s}}\n' "$(json_s '編譯機上的整套 tests/run.sh 會跟 CI 搶硬碟，CI 的批次跟著變慢（#314）：整套交給 CI（推 ci）；真的要手動跑，一次一份、-j 2，開跑前確認 home 沒有 app-ci 在跑（pgrep -fc "ci/bin/app-ci " 是 0）；之後改走 ci-heavy 排隊')"; return 0; }
     here_tab
     case $cmd in *"[#"*|*"[無卡]"*) send_log own; send_dup "$cmd"; return 0;; esac   # [#channel #N], [#channel] (a reply), [無卡] (said: no card): fine (kept: kit office metrics)
     printf '%s' "$cmd" | grep -qE '#[0-9]' && { send_log own; return 0; }
