@@ -461,13 +461,14 @@ fn npm_view(stage: &std::path::Path, pkg: &[u8]) -> B {
     #[cfg(unix)]
     let pid = c.id() as i32;
     let mut so = c.stdout.take();
-    let rd = std::thread::spawn(move || {
+    let (tx, rx) = std::sync::mpsc::channel();
+    std::thread::spawn(move || {
         let mut v = B::new();
         if let Some(s) = so.as_mut() {
             use std::io::Read;
             let _ = s.read_to_end(&mut v);
         }
-        v
+        let _ = tx.send(v);
     });
     let end = std::time::Instant::now() + std::time::Duration::from_secs(30);
     loop {
@@ -482,13 +483,22 @@ fn npm_view(stage: &std::path::Path, pkg: &[u8]) -> B {
                 unsafe { kill(-pid, 9) };
             }
             #[cfg(windows)]
-            let _ = c.kill();
+            kill_tree(&mut c);
             let _ = c.wait();
             break;
         }
         std::thread::sleep(std::time::Duration::from_millis(50));
     }
-    ver_top(&rd.join().unwrap_or_default())
+    // (Windows: a process npm.cmd started may still hold its output: not waited for past a second)
+    let v = if cfg!(windows) { rx.recv_timeout(std::time::Duration::from_secs(1)).unwrap_or_default() } else { rx.recv().unwrap_or_default() };
+    ver_top(&v)
+}
+/// (Windows) the process and the ones it started (npm.cmd's cmd.exe, its node): taskkill /T, then it
+#[cfg(windows)]
+fn kill_tree(c: &mut std::process::Child) {
+    use std::os::windows::process::CommandExt;
+    let _ = Command::new("taskkill").args(["/T", "/F", "/PID", &c.id().to_string()]).stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null()).creation_flags(0x0800_0000).status();
+    let _ = c.kill();
 }
 /// url_host : a URL's host, lower case
 fn url_host(u: &[u8]) -> B {
@@ -1116,7 +1126,7 @@ mod probe {
         let end = std::time::Instant::now() + std::time::Duration::from_millis(ms);
         let mut so = o.recv_timeout(end.saturating_duration_since(std::time::Instant::now())).ok();
         if !matches!(c.try_wait(), Ok(Some(_))) {
-            let _ = c.kill();
+            super::kill_tree(&mut c);
         }
         let _ = c.wait();
         let sec = std::time::Duration::from_secs(1);

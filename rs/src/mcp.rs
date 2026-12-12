@@ -1688,123 +1688,20 @@ mod t {
             assert_eq!(s(&yaml_info(input.as_bytes(), name.as_bytes())), s(&want), "case {case}, name {name:?}:\n{input}");
         }
     }
-    /// kit new mcp --config's pastes (json: json.awk's leaves; cmd; toml), names and pins: the same lines as awk -f unix/mcp.awk
+    /// kit new mcp --config's pastes, as unix/mcp.awk prints them (tests/sh/rs-gen.sh: 900 made-up ones against awk itself)
     #[test]
-    fn paste_same_as_awk() {
-        use std::io::Write;
-        let lib = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../unix/mcp.awk");
-        if !lib.is_file() || std::process::Command::new("awk").arg("BEGIN{}").status().is_err() {
-            return;
-        }
-        let mut r: u64 = 4242;
-        let mut next = |n: usize| {
-            r = r.wrapping_mul(6364136223846793005).wrapping_add(1442695040888963407);
-            ((r >> 33) as usize) % n
-        };
-        let toks: &[&str] = &[
-            "claude", "claude", "codex", "mcp", "mcp", "add", "add", "add-json", "--", "-e", "--env", "FOO=bar", "API_KEY=sk-abcdefgh12345", "-H", "--header", "Authorization: Bearer abc", "X-Api-Key: zzz", "-t", "--transport", "http", "sse",
-            "stdio", "weird", "-s", "user", "--scope=project", "--client-id", "cid", "--client-secret", "--url", "https://h.io/mcp?token=AbC123xyzQwErTy12345", "--bearer-token-env-var", "TOK", "npx", "-y", "@scope/pkg@^1.2", "pkg@latest",
-            "uvx", "--from", "srv[cli]==1.0", "srv@2", "node", "x.js", "'quoted arg'", "\"dq $HOME x\"", "$env:PATH", "%APPDATA%", "${X:-y}", "$(rm)", "a;b", "`x`", "\\ ", "my-srv", "My_Srv", "https://u:pw@h.io/x", "--api-key",
-            "AbC123xyzQwErTy12345XX", "C:\\bin\\claude.exe", "/usr/bin/codex", "$", ">", "--weird", "--env=A=1", "--header=X: y", "--transport=sse", "-p", "--package=@a/b@1.2.3", "\"unclosed", "'unclosed", "\"a\\\"b\"", "x$", "$9",
-        ];
-        let tomls: &[&str] = &[
-            "[mcp_servers.x]", "[mcp_servers.\"y z\"]", "command = \"npx\"", "args = [\"-y\", \"pkg@1.0.0\", 'x']", "args = [\"--api-key\", \"AbC123xyzQwErTy12345XX\"]", "env = { API_KEY = \"sk-abcdefgh12345\", B = \"1\" }", "url = \"https://h/x\"",
-            "env_vars = [\"A\", \"B\"]", "http_headers = { Authorization = \"Bearer x\" }", "env_http_headers = { X = \"Y\" }", "bearer_token_env_var = \"T\"", "enabled = false", "startup_timeout_sec = 10", "mcp_servers.z.command = \"uvx\"",
-            "mcp_servers.z.args = [\"srv==1.0\"]", "[[x]]", "a = \"\"\"", "s = \"unterminated", "k = @", "[mcp_servers.x.env]", "API_TOKEN = \"ghp_abcdefgh12345678\"", "# c", "x.y = 'lit\\n'", "q = \"\\u00e9\\t\"", "arr = [1, 2,", "t = { a = 1",
-            "", "  ", "[mcp_servers.w]", "command = 'docker'", "args = [ # c\n 'run', ]", "type = \"http\"", "[other]", "command = \"x\"", "[mcp_servers.x", "= 1", "url = \"https://a:b@h/p\"",
-        ];
-        let vals: &[&str] = &[
-            "\"npx\"", "\"uvx\"", "\"node\"", "\"-y\"", "\"@scope/srv@^1.2\"", "\"pkg@next\"", "\"srv[x]==1.0\"", "\"--api-key\"", "\"AbC123xyzQwErTy12345XX\"", "\"https://h.io/x?api_key=zz\"", "\"sk-abcdefgh12345\"", "\"${HOME}/x\"",
-            "\"a\\nb\"", "\"\\u00e9\\ud83d\\ude00\"", "\"Bearer abc\"", "true", "5", "null", "\"stdio\"", "\"http\"", "\"streamable-http\"", "\"bogus\"", "\"it's \\\"q\\\"\"", "\"\"", "\"x:\"", "\"yes\"", "\"1.5\"", "\"--x=y\"",
-        ];
-        let keys: &[&str] = &["command", "command", "args", "args", "env", "headers", "type", "url", "serverUrl", "transport", "disabled", "description", "timeout", "cwd", "x"];
-        let json = |next: &mut dyn FnMut(usize) -> usize| -> String {
-            let srv = |next: &mut dyn FnMut(usize) -> usize| -> String {
-                let mut f = Vec::new();
-                for _ in 0..1 + next(6) {
-                    let k = keys[next(keys.len())];
-                    let v = match k {
-                        "args" | "command" if next(3) > 0 => format!("[{}]", (0..next(4)).map(|_| vals[next(vals.len())]).collect::<Vec<_>>().join(", ")),
-                        "env" | "headers" => format!("{{{}}}", (0..next(3)).map(|i| format!("\"{}\": {}", ["API_KEY", "Authorization", "X-Token", "bad key", "B", "Cookie"][(i + next(6)) % 6], vals[next(vals.len())])).collect::<Vec<_>>().join(", ")),
-                        "x" => "{\"a\": 1}".to_string(),
-                        _ => vals[next(vals.len())].to_string(),
-                    };
-                    f.push(format!("\"{k}\": {v}"));
-                }
-                format!("{{{}}}", f.join(", "))
-            };
-            let names = ["x", "my-srv", "My Srv", "y_z"];
-            match next(3) {
-                0 => srv(next),
-                1 => format!("{{\"mcpServers\": {{{}}}}}", (0..1 + next(2)).map(|i| format!("\"{}\": {}", names[(i + next(4)) % 4], srv(next))).collect::<Vec<_>>().join(", ")),
-                _ => format!("{{{}}}", (0..1 + next(2)).map(|i| format!("\"{}\": {}", names[(i + next(4)) % 4], srv(next))).collect::<Vec<_>>().join(", ")),
-            }
-        };
-        let mut seen = std::collections::HashMap::new(); // (each form: how many gave a yaml, a package pinned, an error)
-        for case in 0..3000 {
-            let form = ["json", "cmd", "toml"][case % 3];
-            let pkgs = ["npx -y @scope/pkg@^1.2", "npx pkg@latest --api-key AbC123xyzQwErTy12345XX", "uvx srv@2", "uvx --from srv[cli]==1.0 srv", "node x.js", "npx --package=@a/b next-bin", "https://h.io/mcp?token=AbC123xyzQwErTy12345"];
-            let good = next(2) == 0;
-            let input: Vec<u8> = match form {
-                "json" if good => {
-                    let (c, a): (&str, &[&str]) = [("npx", &["-y", "pkg@^1.2", "--token", "AbC123xyzQwErTy12345XX"][..]), ("uvx", &["--from", "srv==1.0", "srv"]), ("npx", &["@s/p@next"]), ("node", &["x.js"])][next(4)];
-                    let srv = format!("{{\"command\": \"{c}\", \"args\": [{}], \"env\": {{\"API_KEY\": \"sk-abcdefgh12345\", \"B\": \"${{X:-ghp_abcdefgh12345678}}\"}}}}", a.iter().map(|x| format!("\"{x}\"")).collect::<Vec<_>>().join(", "));
-                    crate::json::Doc::parse(format!("{{\"mcpServers\": {{\"x\": {srv}}}}}").as_bytes()).unwrap().leaves()
-                }
-                "cmd" if good => {
-                    let opts = ["-e API_KEY=sk-abcdefgh12345", "-e A=1 B=2", "-H \"Authorization: Bearer abc\"", "-t sse", "-s user", "--client-id cid", ""];
-                    let p = pkgs[next(pkgs.len())];
-                    if next(3) == 0 {
-                        format!("codex mcp add my-srv --env API_KEY=sk-abcdefgh12345 -- {p}\n").into_bytes()
-                    } else {
-                        format!("claude mcp add My_Srv {} {} -- {p}\n", opts[next(opts.len())], opts[next(opts.len())]).into_bytes()
-                    }
-                }
-                "toml" if good => {
-                    let a = ["[\"-y\", \"pkg@^1\"]", "['srv@2']", "[\"--api-key\", \"AbC123xyzQwErTy12345XX\"]"][next(3)];
-                    let c = ["npx", "uvx", "node"][next(3)];
-                    format!("[mcp_servers.x]\ncommand = \"{c}\"\nargs = {a}\nenv = {{ API_KEY = \"sk-abcdefgh12345\" }}\n{}", tomls[next(tomls.len())]).into_bytes()
-                }
-                "json" => match crate::json::Doc::parse(json(&mut next).as_bytes()) {
-                    Ok(d) => d.leaves(),
-                    Err(_) => continue,
-                },
-                "cmd" => {
-                    let mut t = String::new();
-                    for _ in 0..1 + next(3) {
-                        let mut l: Vec<&str> = Vec::new();
-                        if next(2) == 0 {
-                            l.extend(["claude", "mcp", "add"]);
-                        } else if next(2) == 0 {
-                            l.extend(["codex", "mcp", "add"]);
-                        }
-                        for _ in 0..next(9) {
-                            l.push(toks[next(toks.len())]);
-                        }
-                        t += &l.join(" ");
-                        t += ["\n", " \\\n", "\n", "^\n", "\r\n"][next(5)];
-                    }
-                    t.into_bytes()
-                }
-                _ => (0..1 + next(8)).map(|_| format!("{}\n", tomls[next(tomls.len())])).collect::<String>().into_bytes(),
-            };
-            let name = ["", "", "x", "my-srv", "y-z", "Bad_N", "9a"][next(7)];
-            let pin = ["", "", "1.2.3"][next(3)];
-            let mut c = std::process::Command::new("awk").env("LC_ALL", "C").arg("-f").arg(&lib).args(["-v", &format!("mode={form}"), "-v", &format!("name={name}"), "-v", &format!("pin={pin}")]).stdin(std::process::Stdio::piped()).stdout(std::process::Stdio::piped()).spawn().unwrap();
-            c.stdin.take().unwrap().write_all(&input).unwrap();
-            let want = c.wait_with_output().unwrap().stdout;
-            assert_eq!(s(&super::paste(form, &input, name.as_bytes(), pin.as_bytes())), s(&want), "case {case}, {form}, name {name:?}, pin {pin:?}:\n{}", String::from_utf8_lossy(&input));
-            let w = s(&want);
-            for (k, hit) in [("yaml", w.contains("\nY\t")), ("pin", w.contains("\nW\t套件")), ("secret", w.contains("\nX\t")), ("error", w.starts_with("E\t"))] {
-                *seen.entry((form, k)).or_insert(0) += hit as usize;
-            }
-        }
-        for f in ["json", "cmd", "toml"] {
-            for k in ["yaml", "secret", "error"] {
-                assert!(seen.get(&(f, k)).copied().unwrap_or(0) >= 20, "{f} {k}: {seen:?}");
-            }
-        }
-        assert!(seen.get(&("cmd", "pin")).copied().unwrap_or(0) >= 5, "{seen:?}");
+    fn paste_like_mcp_awk() {
+        use super::paste;
+        let h = "Y\t# 用 kit new mcp --config 從貼上的設定建立。${名字} 是環境變數：值不放在這裡，每台電腦自己設定。\n";
+        let j = "mcpServers\tMy Srv\tcommand\t\"npx\"\nmcpServers\tMy Srv\targs\t1\t\"-y\"\nmcpServers\tMy Srv\targs\t2\t\"pkg@^1.2\"\nmcpServers\tMy Srv\targs\t3\t\"--token\"\nmcpServers\tMy Srv\targs\t4\t\"AbC123xyzQwErTy12345XX\"\nmcpServers\tMy Srv\tenv\tAPI_KEY\t\"sk-abcdefgh12345\"\n";
+        assert_eq!(
+            s(&paste("json", j.as_bytes(), b"", b"1.4.0")),
+            format!("N\tmy-srv\nT\tstdio\nR\tnode\nG\t^1.2\nP\tnpm\tpkg\t1.4.0\t2\t\t3\t\nX\tenv.API_KEY\tAPI_KEY\nX\targs[4]\tMY_SRV_TOKEN\nV\tMY_SRV_TOKEN\nV\tAPI_KEY\n{h}Y\t# 要先設定的環境變數：MY_SRV_TOKEN、API_KEY\nY\tcommand: npx\nY\targs:\nY\t  - -y\nY\t  - pkg@1.4.0\nY\t  - --token\nY\t  - ${{MY_SRV_TOKEN}}\nY\tenv:\nY\t  API_KEY: ${{API_KEY}}\nW\t套件 pkg 原本寫 @^1.2：固定在 1.4.0 版（符合 ^1.2 的最新版本）\n")
+        );
+        assert_eq!(
+            s(&paste("cmd", b"codex mcp add docs --env DOCS_TOKEN=$env:DOCS_TOKEN -- node C:\\tools\\docs.js\n", b"", b"")),
+            format!("N\tdocs\nT\tstdio\nR\tnode\nV\tDOCS_TOKEN\n{h}Y\t# 要先設定的環境變數：DOCS_TOKEN\nY\tcommand: node\nY\targs:\nY\t  - 'C:\\tools\\docs.js'\nY\tenv:\nY\t  DOCS_TOKEN: ${{DOCS_TOKEN}}\n")
+        );
+        assert_eq!(s(&paste("toml", b"[[x]]\n", b"", b"")), "E\tbad_config\tconfig.toml 的 [[ ]] kit 看不懂\n");
     }
-
 }

@@ -4,6 +4,8 @@ Kit init $TEAM
 # #291 Windows D1: tab, agents, agent, describe, new (mcp --config too), tools, outdated, channel's words: kit-rs.exe's alone on
 # Windows (kit.ps1 goes): what it says checked against what is written here, never a 3. What bash reads in its own way (a \ in a
 # name, a folder where a file goes): kit-rs.exe says it does not take it (exit 1, the code in its words), nothing written.
+# (Windows without kit-rs.exe of this commit, KIT_RS: red, not skipped: kit.cmd has nothing else for these once kit.ps1 goes)
+if ($OnWindows) { Check 'kit-rs.exe of this commit there (KIT_RS)' { [bool]$script:RsExe } }
 function Own([string]$label, [bool]$err, [scriptblock]$ok) { # kit-rs.exe ARGS alone: not a 3, OK true of $out, $rc
     if (-not $script:RsExe) { return }
     $own = Rs-Run $err @($args)
