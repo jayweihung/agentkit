@@ -22,7 +22,7 @@ W "$C/tabs/t5/tab.tsv" "tool`tclaude`nagent`tgerrit`ndir`t$PJ\sub`nmade`t1700000
 Own 'tab list --json, one' $false { $rc -eq 0 -and $out.Contains('{"tab": "t5", "tool": "claude", "agent": "gerrit", "dir": ') -and $out.Contains('"made": 1700000000, "live": false, "items": 1}') } tab list --json
 Own 'tab list (text)' $true { $rc -eq 0 -and $out -ceq "t5`tclaude`tgerrit`t$PJ\sub`t1 項（沒在跑）" } tab list
 Own 'tab show --json: the folder''s own found above its folder (a Windows path)' $false {
-    $rc -eq 0 -and $out -cmatch "^\{`"kit`": `"$Ver`", $Api, `"tab`": `"t5`"" -and $out -cmatch '"folder": \{"dir": "[^"]*\\\\proj", "items": \["skill:gerrit-workflow"\]\}' } tab show t5 --json
+    $rc -eq 0 -and $out -cmatch "^\{`"kit`": `"$Ver`", $Api, `"tab`": `"t5`"" -and $out -cmatch '"folder": \{"dir": "[^"]*\\\\proj", "items": \[\{"kind": "skill", "name": "gerrit-workflow"\}\]\}' } tab show t5 --json
 Own 'tab show (text)' $true { $rc -eq 0 -and $out -cmatch '(?m)^.*\\proj 的（kit add --dir 改）：$' -and $out.Contains("  skill:gerrit-workflow") -and $out.Contains('分頁 t5：claude，從 agent gerrit 開，在 ') } tab show t5
 W "$C/tabs/t6/tab.tsv" "tool`tcodex`ndir`t$T\nowhere`n"
 Own 'tab show: its folder gone, no folder''s own' $false { $rc -eq 0 -and $out.Contains('"folder": {"dir": null, "items": []}') } tab show t6 --json
