@@ -119,3 +119,4 @@ rs-tool : tests/gold/rs-tool/*
 rs-col : tests/gold/rs-col/*
 rs-uni : tests/gold/rs-uni/*
 rs-gen : tests/gold/rs-gen/*
+rs-run : tests/gold/rs-run/*
