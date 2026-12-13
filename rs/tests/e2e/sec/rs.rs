@@ -3893,6 +3893,7 @@ fn part_a(s: &mut S, t: &mut Ctx) {
     );
     let o = s.r(&tdir, &[("AGENTKIT_CONFIG", &cs)], &["task", "show", "99", "--json"], How::Out);
     let e = s.r(&tdir, &[("AGENTKIT_CONFIG", &cs)], &["task", "frob"], How::Err);
+    let e5 = s.r(&tdir, &[("AGENTKIT_CONFIG", &cs)], &["task", "act", "--help"], How::Err);
     let (e2, e3, e4) = (
         s.r(&tdir, &[("AGENTKIT_CONFIG", &cs)], &["task", "shwo", "1"], How::Err),
         s.r(&tdir, &[("AGENTKIT_CONFIG", &cs)], &["task", "282"], How::Err),
@@ -3904,7 +3905,8 @@ fn part_a(s: &mut S, t: &mut Ctx) {
             && e.rc == 1 && lossy(trim(&e.o)).starts_with("kit: kit task 沒有 frob：子指令：new list show ")
             && e2.rc == 1 && lossy(trim(&e2.o)).starts_with("kit: kit task 沒有 shwo：是不是 kit task show？子指令：")
             && e3.rc == 1 && lossy(trim(&e3.o)).starts_with("kit: 看任務要寫 kit task show 282（")
-            && e4.rc == 1 && lossy(trim(&e4.o)) == "kit: 用法：kit task show <編號> [--all] [--act K] [--json]",
-        &[&o.s(), &e.s(), &e2.s(), &e3.s(), &e4.s()],
+            && e4.rc == 1 && lossy(trim(&e4.o)) == "kit: 用法：kit task show <編號> [--all] [--act K] [--json]"
+            && e5.rc == 1 && lossy(trim(&e5.o)).lines().last().is_some_and(|l| l.starts_with("  --wait 例：ci:3328e69（CI 綠）")),
+        &[&o.s(), &e.s(), &e2.s(), &e3.s(), &e4.s(), &e5.s()],
     );
 }

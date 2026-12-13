@@ -73,7 +73,9 @@ fn short_use(sub: &[u8]) -> B {
     let sub = String::from_utf8_lossy(sub).to_string();
     let mine: Vec<&String> = forms.iter().filter(|f| name(f) == sub).collect();
     if !mine.is_empty() {
-        return format!("用法：{}", mine.iter().map(|f| f.trim()).collect::<Vec<_>>().join("\n  ")).into_bytes();
+        // (#377 痛點 3: each --wait kind with one example)
+        let ex = if mine.iter().any(|f| f.contains("--wait")) { "\n  --wait 例：ci:3328e69（CI 綠）、scratch:3328e69、review:3328e69、ci:next@agentkit、pr:12、deploy:12、ask:home/t1h 或題名、on:build-done、act:#3 或 act:291#5、time:15:30、time:明天 09:00" } else { "" };
+        return format!("用法：{}{ex}", mine.iter().map(|f| f.trim()).collect::<Vec<_>>().join("\n  ")).into_bytes();
     }
     if sub.is_empty() || sub.starts_with('-') {
         return USE.trim_end().as_bytes().to_vec();
