@@ -115,6 +115,24 @@ pub fn run(t: &mut Ctx) {
         std::fs::read_link(&kit).ok() == Some(kl.join("kit-rs")) && is_exe(&kl.join("kit-rs")) && kl.join("kit-gone.sh").is_file() && !kl.join("kit").exists() && !kl.join("json.awk").exists() && o.has(&format!("kit {}", t.ver())),
         &[&o],
     );
+    // an older kit (~/.local/bin/kit its launcher) and install.sh stopping halfway (its templates folder a file): kit still runs;
+    // the launcher goes only once the link is kit-rs (t1h on 6405f9c)
+    let _ = std::fs::remove_file(&kit);
+    t.w(&kl.join("kit"), "#!/bin/sh\necho older kit\n");
+    chmod(&kl.join("kit"), 0o755);
+    #[cfg(unix)]
+    let _ = std::os::unix::fs::symlink(kl.join("kit"), &kit);
+    let _ = std::fs::remove_dir_all(kl.join("templates"));
+    t.w(&kl.join("templates"), "");
+    let o = sh_bare(t, &[&ins_sh]);
+    let still = t.run(&ks, &["--version"]);
+    let _ = std::fs::remove_file(kl.join("templates"));
+    t.check(
+        "install.sh stopping halfway (its templates folder a file) leaves an older kit working: its launcher kept until the link is kit-rs",
+        o.rc != 0 && still.has("older kit") && kl.join("kit").is_file(),
+        &[&o, &still],
+    );
+    sh_bare(t, &[&ins_sh]);
     let added = |t: &Ctx, f: &Path| t.read(&f).lines().filter(|l| l.contains("added by agentkit")).count();
     let n = added(&*t, &home.join(".bashrc"));
     t.check("install adds PATH once", n == 1, &[&n]);

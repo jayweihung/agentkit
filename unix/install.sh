@@ -95,7 +95,6 @@ fi
 [ -n "$RS$QUIET" ] || { [ -n "$C" ] && [ "$("$DEST/kit-rs" --commit 2>/dev/null)" = "$C" ]; } ||
     stop "${why:-不知道是哪個 commit}：沒有 kit-rs，kit 不能用。有 Rust 就自己編：cd $REPO/rs && KIT_COMMIT=$C cargo build --release && mkdir -p $DEST && cp target/release/kit-rs $DEST/，再跑一次"
 cp "$SRC/unix/kit-gone.sh" "$DEST/kit-gone.sh"   # (the status line's and Codex's hook when kit cannot run)
-rm -f "$DEST/kit" "$DEST/json.awk" "$DEST/yaml.awk" "$DEST/mcp.awk"   # (an older kit's: its bash launcher, its awk)
 cp "$SRC/VERSION" "$DEST/VERSION"
 mkdir -p "$DEST/templates"
 for f in "$SRC"/templates/*; do cp "$f" "$DEST/templates/"; done
@@ -106,6 +105,8 @@ REV=${REV:-$(git -C "$REPO" rev-parse -q --verify HEAD 2>/dev/null || true)}
 if [ -n "$REV" ]; then printf '%s\n' "$REV" > "$DEST/.rev"; else rm -f "$DEST/.rev"; fi   # the commit installed (kit self-update)
 [ -z "$RS" ] || mv -f "$DEST/kit-rs.new" "$DEST/kit-rs"
 ln -sf "$DEST/kit-rs" "$BIN/kit"
+# an older kit's bash launcher and awk: only now, ~/.local/bin/kit no longer pointing at it (a stop above keeps kit working)
+rm -f "$DEST/kit" "$DEST/json.awk" "$DEST/yaml.awk" "$DEST/mcp.awk"
 
 # put ~/.local/bin on PATH if it is not there yet
 case ":$PATH:" in

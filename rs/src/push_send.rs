@@ -412,7 +412,7 @@ impl Push {
             }
             // left by a kit that was killed: older than 10 minutes
             let old = std::fs::symlink_metadata(&lock).is_ok_and(|m| m.is_dir() && (now_s() as i64 - m.mtime()) > 600);
-            if (old && std::fs::remove_dir(&lock).is_ok()) || crate::agents::lock_dead(&lock) {
+            if crate::agents::lock_stale(&lock, old) {
                 continue;
             }
             i += 1;

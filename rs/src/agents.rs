@@ -843,6 +843,14 @@ pub(crate) fn lock_dead(l: &Path) -> bool {
             return false;
         }
         let t = l.with_file_name(format!("sync.lock.rs.{}", std::process::id()));
+        // a mark older than the lock is not its holder's (left by a kit before this rule): it goes, the lock stays
+        let mt = |f: &Path| f.metadata().and_then(|x| x.modified()).ok();
+        if mt(&m).zip(mt(l)).is_some_and(|(a, b)| a < b) {
+            if std::fs::rename(&m, &t).is_ok() {
+                let _ = std::fs::remove_file(&t);
+            }
+            return false;
+        }
         if std::fs::rename(&m, &t).is_err() {
             return false;
         }
@@ -852,6 +860,30 @@ pub(crate) fn lock_dead(l: &Path) -> bool {
         }
         let _ = std::fs::remove_file(&t);
         std::fs::remove_dir(l).is_ok()
+    }
+    #[cfg(not(unix))]
+    {
+        let _ = l;
+        false
+    }
+}
+/// lock_stale LOCK OLD : a lock left behind taken away, true: its sync.lock.rs names a dead process (lock_dead), or OLD (the
+/// caller's 10 minutes) and no live kit's mark. Every taker goes through it, so a mark never outlives its lock (#372)
+pub(crate) fn lock_stale(l: &Path, old: bool) -> bool {
+    if lock_dead(l) {
+        return true;
+    }
+    old && !mark_live(l) && std::fs::remove_dir(l).is_ok()
+}
+/// mark_live LOCK : its sync.lock.rs names a running process
+fn mark_live(l: &Path) -> bool {
+    #[cfg(unix)]
+    {
+        extern "C" {
+            fn kill(p: i32, s: i32) -> i32;
+        }
+        let p = std::fs::read_to_string(l.with_file_name("sync.lock.rs")).ok().and_then(|x| x.trim().parse::<i32>().ok()).filter(|&p| p > 1);
+        p.is_some_and(|p| unsafe { kill(p, 0) } == 0 || std::io::Error::last_os_error().raw_os_error() == Some(1))
     }
     #[cfg(not(unix))]
     {
@@ -873,7 +905,7 @@ pub(crate) fn take_lock(conf: &Path) -> Result<Option<PathBuf>, i32> {
     let mut i = 0;
     while std::fs::create_dir(&l).is_err() {
         let old = l.metadata().and_then(|m| m.modified()).ok().and_then(|t| t.elapsed().ok()).is_some_and(|d| d.as_secs() > 600);
-        if (old && std::fs::remove_dir(&l).is_ok()) || lock_dead(&l) {
+        if lock_stale(&l, old) {
             continue;
         }
         i += 1;
@@ -1200,4 +1232,56 @@ fn fm_set_list(f: &[u8], key: &[u8], v: &[u8]) -> std::io::Result<()> {
     std::fs::rename(&tmp, bp(f)).inspect_err(|_| {
         let _ = std::fs::remove_file(&tmp);
     })
+}
+
+#[cfg(all(test, unix))]
+mod lock_t {
+    use super::lock_stale;
+    use std::time::{Duration, SystemTime};
+    // a pid no longer running: a child waited for
+    fn dead() -> u32 {
+        let mut c = std::process::Command::new("true").spawn().unwrap();
+        let p = c.id();
+        c.wait().unwrap();
+        p
+    }
+    fn age(f: &std::path::Path, s: u64) {
+        let t = SystemTime::now() - Duration::from_secs(s);
+        std::fs::File::open(f).unwrap().set_modified(t).unwrap();
+    }
+    #[test]
+    fn stale_lock_taken_with_its_mark_first() {
+        let d = crate::os::mktemp_d("kit-lock-t").unwrap();
+        let (l, m) = (d.join("sync.lock"), d.join("sync.lock.rs"));
+        // old lock, dead holder's mark (t1h on 6405f9c): taken, the mark with it; the next taker's fresh lock (no mark yet) is not
+        std::fs::create_dir(&l).unwrap();
+        std::fs::write(&m, format!("{}\n", dead())).unwrap();
+        age(&l, 1200);
+        age(&m, 1190);
+        assert!(lock_stale(&l, true));
+        assert!(!l.exists() && !m.exists());
+        std::fs::create_dir(&l).unwrap();
+        assert!(!lock_stale(&l, false));
+        assert!(l.is_dir());
+        // a dead mark older than the lock is not its holder's: the mark goes, the lock stays
+        std::fs::write(&m, format!("{}\n", dead())).unwrap();
+        age(&m, 60);
+        assert!(!lock_stale(&l, false));
+        assert!(l.is_dir() && !m.exists());
+        // a dead holder's mark, newer than the lock: taken
+        std::fs::write(&m, format!("{}\n", dead())).unwrap();
+        assert!(lock_stale(&l, false));
+        assert!(!l.exists() && !m.exists());
+        // old, but a live kit's mark: kept
+        std::fs::create_dir(&l).unwrap();
+        std::fs::write(&m, format!("{}\n", std::process::id())).unwrap();
+        age(&l, 1200);
+        assert!(!lock_stale(&l, true));
+        assert!(l.is_dir() && m.is_file());
+        // old, no mark (a kit before marks, Windows): taken
+        std::fs::remove_file(&m).unwrap();
+        assert!(lock_stale(&l, true));
+        assert!(!l.exists());
+        let _ = std::fs::remove_dir_all(&d);
+    }
 }

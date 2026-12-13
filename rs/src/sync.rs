@@ -201,8 +201,8 @@ pub fn hook_main() -> i32 {
 /// kit sync --hook-run in the background, its words in sync.log after a "== time" line
 fn start_bg(k: &crate::Kit) {
     let (lock, log) = (k.conf.join("sync.lock"), k.conf.join("sync.log"));
-    if lock.is_dir() && (older_10min(&lock, k.now) || crate::agents::lock_dead(&lock)) {
-        let _ = std::fs::remove_dir(&lock);
+    if lock.is_dir() {
+        crate::agents::lock_stale(&lock, older_10min(&lock, k.now));
     }
     if std::fs::create_dir(&lock).is_err() {
         return;
