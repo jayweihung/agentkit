@@ -123,6 +123,21 @@ pub fn run(t: &mut Ctx) {
     let s = s.join(" ");
     t.check("stopcheck: what is left on 緊急 cards first, 不急 last", s == "1 3 2", &[&so]);
 
+    // (#300 action 4) giving a cell its 21st open action (every card): said, still given; giving oneself one: not
+    for i in 0..17 {
+        let o = tk(t, "", false, &["act", "3", &format!("多的 {i}"), "--agent", "dev"]);
+        if i == 16 {
+            t.check("act --agent: 20 open actions: no word of the load", o.rc == 0 && !o.has("手上還有"), &[&o]);
+        }
+    }
+    let o21 = tk(t, "", false, &["act", "3", "第 21 件", "--agent", "dev"]);
+    let os = tk(t, "t7", false, &["act", "3", "自己的", "--agent", "dev"]);
+    t.check(
+        "act --agent: the 21st open action of a cell: 提醒 how many and what to do, still given; one given to oneself: no word",
+        o21.rc == 0 && o21.has("提醒：dev 手上還有 21 件沒做完的行動") && os.rc == 0 && !os.has("手上還有"),
+        &[&o21, &os],
+    );
+
     // the cards kit opens itself (#305 ③): a CI red no one waits for 緊急
     t.kit(&["event", "ci", "9a9a9a9", "fail", "--channel", "web"]);
     let c = cards(&td).last().copied().unwrap_or(0);

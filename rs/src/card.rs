@@ -1009,6 +1009,23 @@ impl Card {
             .collect()
     }
 
+    /// (#300 action 4) its open actions, a card not done: (J, whom its wake goes to, waiting for something still to come, when
+    /// it last moved: given, a word from whom it is for, its wait met, set or changed, its words changed)
+    pub fn open_acts(&self, c: &Ctx) -> Vec<(usize, (B, B), bool, f64)> {
+        if self.since.is_empty() || self.st == b"done" {
+            return Vec::new();
+        }
+        let st = self.state(c);
+        (1..=self.ci.len())
+            .filter(|&j| st.nst[j] != b"done")
+            .map(|j| {
+                let k = |l: &Line| key(l.e.split(|&c| c == b'|').next().unwrap_or(b""));
+                let mv = self.lines.iter().filter(|l| matches!(l.k.as_slice(), b"retext" | b"wait" | b"after") && k(l) == Some(j as i64)).map(Line::tn).fold(st.nsi[j], f64::max);
+                (j, self.wto(self.ci[j - 1]), st.nst[j] == b"waiting", mv)
+            })
+            .collect()
+    }
+
     /// (#274) the keys of this card's waits KD:<key> not met, of actions not done, whose key begins with PRE; a done card: none
     pub fn open_waits(&self, kd: &[u8], pre: &[u8]) -> Vec<B> {
         if self.since.is_empty() || self.st == b"done" {

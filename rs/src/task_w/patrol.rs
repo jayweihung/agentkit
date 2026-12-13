@@ -401,6 +401,14 @@ fn no_design(r: &Run, v: Vec<(B, (B, B))>) {
     tell_once(r, "no-design", v, "巡邏：這些卡很多格在做（4 格以上或 8 項以上行動），卻沒有附設計稿或說明頁，別格只看得到零散的話：", "。把設計、架構或方案寫成一頁附上：kit task say <卡> \"設計稿\" --page <檔>（會釘在卡最上面，別台的格用 kit task design <卡> 拿）；一天提醒一次");
 }
 
+/// (#300 action 4) open actions not waiting for anything still to come, not moved for 3 days (KIT_ACT_STALE, seconds): each cell
+/// told once a day (its key: whom and the day), all of its in one notice, to go on or drop them; no one saw the old ones
+fn act_stale(r: &Run, k: &crate::Kit) {
+    let (now, age, day) = (r.sh.now() as f64, num_env("KIT_ACT_STALE", 3 * 86400) as f64, n(r.sh.now() / 86400));
+    let v: Vec<(B, B, (B, B))> = k.open_acts().into_iter().filter(|x| !x.3 && now - x.4 >= age).map(|(c, j, w, _, _)| (bb!(w.0, "/", w.1, ":", day), bb!("#", c, " 行動 ", n(j)), w)).collect();
+    tell_once(r, "act-stale", v, "巡邏：這幾件超過 3 天沒動：", "。還要做就照常做或改等別的，不做了 kit task act N K drop --why \"…\"；一天提醒一次");
+}
+
 /// each (key, words, whom) not told yet: its cell told once, all of its in one notice; notes/stuck/NAME keeps the keys told
 fn tell_once(r: &Run, name: &str, v: Vec<(B, B, (B, B))>, head: &str, tail: &str) {
     if !r.hc_here() {
@@ -649,6 +657,7 @@ pub fn patrol_main(args: &[B]) -> i32 {
         ask_left(&r, k.ask_left());
         jay_wait(&r, k.jay_waits());
         no_design(&r, k.no_design());
+        act_stale(&r, &k);
     }
     if json {
         let mut js = B::new();

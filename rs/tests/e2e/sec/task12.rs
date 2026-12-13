@@ -661,6 +661,25 @@ pub fn run(t: &mut Ctx) {
         r1.rc == 0 && r1.has("沒有記等待") && to(&q1, "t30", "第一次") && r2.rc != 0 && r2.has("已經請 t30 審") && r3.rc == 0 && v.has("記下審查") && r4.rc != 0 && r4.has("已經給過") && r5.rc == 0,
         &[&r1, &q1, &r2, &r3, &v, &r4, &r5],
     );
+    // (#300 action 4) open actions not moved for 3 days (here 0 s): their cell told once a day, all in one notice; one waiting for
+    // a question still asked: not (the newest card is listed first, so its actions are in the first 8)
+    let sn = kt(t, "t3", &["task", "new", "放久的"]);
+    let sc: String = sn.text().split('#').nth(1).unwrap_or("").chars().take_while(char::is_ascii_digit).collect();
+    kt(t, "t3", &["task", "act", &sc, "放著沒動的", "--agent", "t30"]);
+    kt(t, "t3", &["task", "act", &sc, "等 b 題的", "--agent", "t30", "--wait", "ask:q365b"]);
+    sends(t);
+    t.env("KIT_ACT_STALE", "0");
+    let p1 = t.kit(&["office", "patrol"]);
+    let z1 = sends(t);
+    let p2 = t.kit(&["office", "patrol"]);
+    let z2 = sends(t);
+    t.unenv("KIT_ACT_STALE");
+    let st = |s: &str| s.lines().filter(|l| l.contains(" t30 ") && l.contains("超過 3 天沒動")).map(String::from).collect::<Vec<_>>();
+    t.check(
+        "#300 action 4: open actions not moved for 3 days: their cell told once a day, in one notice (drop --why); one waiting for an asked question: not",
+        !sc.is_empty() && st(&z1).len() == 1 && st(&z1)[0].contains(&format!("#{sc} 行動 1")) && !st(&z1)[0].contains(&format!("#{sc} 行動 2")) && st(&z1)[0].contains("drop --why") && st(&z2).is_empty(),
+        &[&sn, &p1, &z1, &p2, &z2],
+    );
     back(t, &x);
 
     // ---------- #365 action 11: an event no action waits for, its PR or commit named in an action not done: that card, no new one ----------

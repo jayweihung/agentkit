@@ -3600,6 +3600,7 @@ impl<'a> Run<'a> {
             let tx = self.act_text(k);
             self.unqueue(&[bb!("task:", self.tn, ":act:", n(k))]);
             self.add(b"give", &tx, &bb!(n(k), "|", to), None, b"")?;
+            self.load_warn(&to);
             let ch = self.chan();
             let tag = self.tag(&ch);
             self.wake1(&to, b"", &bb!("行動 #", n(k), " 改給 ", to), &bb!(tag, " 行動 #", n(k), " 改給你了：", tx), &bb!("task:", self.tn, ":act:", n(k)))?;
@@ -3622,6 +3623,17 @@ impl<'a> Run<'a> {
         Ok(())
     }
 
+    /// (#300 action 4) TO given an action: the actions it has not done on every card not done, over 20 said (still given); none
+    /// to oneself (who gives does not see how busy the other is)
+    fn load_warn(&self, to: &[u8]) {
+        if as_bash() || to.is_empty() || cell_same(to, &self.htab) || to == self.hagent.as_slice() {
+            return;
+        }
+        let no = crate::Kit::from_env().open_acts().iter().filter(|x| cell_same(if x.2 .0.is_empty() { &x.2 .1 } else { &x.2 .0 }, to)).count();
+        if no > 20 {
+            self.warn(bb!("提醒：", to, " 手上還有 ", n(no), " 件沒做完的行動；急的先 kit task set ", self.tn, " level 優先，或改派給別格"));
+        }
+    }
     /// K --text TEXT: the words of action K are TEXT now (#377: a review's new sha took a drop and a new one); whose it is, told
     fn act_retext(&mut self, k: i64) -> R<()> {
         if self.act_done(k) {
@@ -3862,6 +3874,7 @@ impl<'a> Run<'a> {
         if as_bash() && no > many || !as_bash() && no == many + 1 && !said_today() {
             self.warn(bb!("提醒：任務 #", self.tn, " 已有 ", n(no), " 個沒做完的行動；跟這張卡不同的事，請 kit task new 另開一張（一件事一張卡，#90）"));
         }
+        self.load_warn(&to);
         // the taker hands a piece out: its open split-work meeting (task_split) is settled
         let mut sm = None;
         if !to.is_empty() && !self.htab.is_empty() {

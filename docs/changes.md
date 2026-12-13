@@ -9,6 +9,8 @@
 更新後要做：`kit self-update`、`kit sync`（Mac、Linux、Windows）。Windows 上開著的 Codex、omp 要關掉重開（它們的 hook 還叫舊的 `lib\kit.ps1`，`kit sync` 改寫後才叫 `kit.cmd`），Codex 會再問一次要不要信任 kit 的 hook（在 Codex 裡 `/hooks` 按信任）。
 
 - **要站長簽章的題由 root 清單決定（#297）**：除了原本的 `real-`、`key-`、`secret-`、`dbw-`、`del-`、`money-`、`sec-`，root 可以在 `/etc/herdr/sign-prefixes` 一行寫一個前綴（例如 `prod-`）再加；檔和資料夾都要是 root 的、別人寫不了，kit 才讀。名字是這些前綴的題，就算題目檔裡沒寫要簽（例如有人直接寫進 pending 資料夾），`kit status --json` 也顯示 `sign: true`，沒簽的回答一律不收。
+- **派工時說對方手上多少件（#300）**：`kit task act N "…" --agent <格>`（新行動或 `act N K --agent` 改派）時，那一格在所有沒做完的卡上還沒做完的行動超過 20 件，印一行「提醒：<格> 手上還有 N 件沒做完的行動；急的先 kit task set N level 優先，或改派給別格」。照樣記下、照樣送；派給自己不提醒。
+- **巡邏列出放了 3 天沒動的行動（#300）**：`kit office patrol` 把超過 3 天沒動（沒有新訊息、沒改等待、沒改文字）又還沒做完的行動，照負責的格合成一則送去：「這幾件超過 3 天沒動：#卡 行動 K …」，還要做就照常做或改等別的，不做了就 `kit task act N K drop --why …`。同一格一天只送一次；在等的東西還沒到的（例如 `--wait ask:…` 站長還沒答）不算沒動。
 - **「已有 N 個沒做完的行動」少跳（#377）**：長卡做完一項又加一項、在門檻上下來回時，同一張卡一天只提醒一次（記在任務資料夾的 `<N>.many`）。
 - **kit 開的格不再開在家目錄（#296）**：`kit open claude|codex|omp --tab <分頁>` 在家目錄（`/Users/<你>`、`/home/<你>`、`%USERPROFILE%`）開時，改在 `~/agents/<分頁>` 開（沒有就建，權限 0700），並說一聲。在家目錄 Claude 開起來會掃整個家目錄（Mac 一直跳「想要取用其他 App 的資料」），也不記信任、每次重開都問。接回舊對話（`--resume`、`--continue`、Codex 的 `resume`）照舊在原本的資料夾，對話不會斷；之前開在家目錄的格，下次全新開時才換過去。`~/agents` 或 `~/agents/<分頁>` 是捷徑（連結）時不開、說為什麼。新資料夾第一次開，Claude 會問一次要不要信任。
 - **審查格卡住改派備援，回來後改回去（#275）**：審查格停在提示（權限、信任、選項這類等人按的畫面，hc 顯示 blocked）或沒在跑超過 `KIT_REVIEW_STUCK` 分鐘（也可以寫在 `office.conf` 的 `reviewer.stuck=`，預設 10），`kit office patrol` 把派給它、還沒做完的行動改派給備援，在卡上寫一句（寫原本給誰），被改派的格照常被叫醒。審查格回來（不再停在提示）後，**還沒做完、而且還在備援手上的**改回給審查格，卡上寫一句、兩格都告訴；已經做完、或之後有人手動改給別格的，不動。審查格和備援照 `office.conf` 的 `reviewer=`、`reviewer.backup=`；沒設就照核准名單（`approvers=`）上角色 reviewer 和 security 的那一格（不照格自己綁的名字）；找不到就不做。審查格在別台的，這台的巡邏看不到它的畫面，不動。

@@ -221,6 +221,12 @@ impl Kit {
         self.task_files().into_iter().filter_map(|(n, d)| Card::from_bytes(&n, &d).no_design().map(|w| (n, w))).collect()
     }
 
+    /// (#300 action 4) Card::open_acts of every card: (card, J, whom, waiting, when it last moved)
+    pub fn open_acts(&self) -> Vec<(B, usize, (B, B), bool, f64)> {
+        let c = self.ctx();
+        self.task_files().into_iter().flat_map(|(n, d)| Card::from_bytes(&n, &d).open_acts(&c).into_iter().map(move |(j, w, wt, t)| (n.clone(), j, w, wt, t))).collect()
+    }
+
     /// TASK_AWK's autodone over every card (kit office patrol, #259): "id US proof" lines.
     pub fn task_autodone(&self) -> B {
         let c = self.ctx();
