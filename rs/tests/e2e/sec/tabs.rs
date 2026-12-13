@@ -611,6 +611,21 @@ fn home_dir(t: &mut Ctx, tb: &Path, p: &str) {
             && c3.rc == 0 && line(c3.text(), "-r") && line(c3.text(), "s7") && !c3.has("另一個帳號"),
         &[&c1, &c2, &c3],
     );
+    // kit open without --tab, in a folder named in Chinese and 𝄞 (two UTF-16 units): Claude's folder a - for each unit, as Claude names it
+    let zh = back.join("對話𝄞");
+    let _ = std::fs::create_dir_all(&zh);
+    let pz = h.join(".claude").join("projects").join(format!("{}-----", sl(&back).chars().map(|c| if c.is_ascii_alphanumeric() { c } else { '-' }).collect::<String>()));
+    let _ = std::fs::create_dir_all(&pz);
+    t.w(pz.join("s8.jsonl"), "{\"type\":\"session-owner\",\"accountUuid\":\"acct-old\",\"sessionId\":\"s8\"}\n");
+    t.cd(&zh);
+    let c4 = dry(t, &["open", "claude", "--", "--resume", "s8"]);
+    t.cd(&h);
+    t.check(
+        &format!("{p}kit open claude --resume ID in a folder named in Chinese (#436): Claude's folder found (a - per UTF-16 unit), another account's: a new one"),
+        c4.rc == 0 && !c4.has("--resume") && c4.has("另一個帳號"),
+        &[&c4],
+    );
+    let _ = std::fs::remove_dir_all(&zh);
     let _ = std::fs::remove_dir_all(h.join(".claude/projects"));
     t.kit(&["tab", "rm", "hm1"]);
     t.w(&cj, &cj0);

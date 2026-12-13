@@ -1150,8 +1150,9 @@ fn fresh_if_other(tool: &str, here: &[u8], rest: &[B]) -> Vec<B> {
     }
     let ps = crate::sync_files::Paths::from_env();
     let now: B = crate::json::Doc::parse(&std::fs::read(p(&ps.claude_json)).unwrap_or_default()).ok().and_then(|d| d.get(b"oauthAccount.accountUuid", b"")).unwrap_or_default().into_iter().filter(|&c| c != b'"' && c != b'\n').collect();
-    // Claude's folder of HERE: each character not a letter or digit a - (shortcut: Claude shortens paths past 200 characters; those not looked at)
-    let pd = p(&ps.claude_dir).join("projects").join(p(&here.iter().map(|&c| if c.is_ascii_alphanumeric() { c } else { b'-' }).collect::<B>()));
+    // Claude's folder of HERE: each UTF-16 unit not an ASCII letter or digit a - (shortcut: Claude shortens paths past 200 characters; those not looked at)
+    let slug: String = String::from_utf8_lossy(here).chars().flat_map(|c| std::iter::repeat(if c.is_ascii_alphanumeric() { c } else { '-' }).take(c.len_utf16())).collect();
+    let pd = p(&ps.claude_dir).join("projects").join(slug);
     let (mut drop, mut f) = (vec![false; rest.len()], None);
     let mut i = 0;
     while i < rest.len() {
