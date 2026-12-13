@@ -835,6 +835,18 @@ pub fn run(t: &mut Ctx) {
             && (g5.rc != 0 || g5.text().contains("沒送到 nobody363")),
         &[&g1, &gl, &g2, &g3, &g4, &gl2, &g5],
     );
+    // (#297 action 111) hc does not take it for a tab that is there (a root cell): an action for that cell, once
+    let no = t.task_dir().join("fakehc/refuse");
+    let _ = std::fs::write(&no, "");
+    let w1 = at_hc(t, "t8", &["task", "say", &rn, "幫我看紀錄", "--to", "home/t2"]);
+    let w2 = at_hc(t, "t8", &["task", "say", &rn, "再一句", "--to", "home/t2"]);
+    let _ = std::fs::remove_file(&no);
+    let wc = tk(t, &["show", &rn]);
+    t.check(
+        "say --to a cell hc does not take it for: an action of that cell with the words, one only",
+        w1.text().contains("改記成它的行動 #5") && !w2.text().contains("改記成它的行動") && wc.text().contains("幫我看紀錄（home/t2") && n_kind(&x.card(&rn), "act") == 5,
+        &[&w1, &w2, &wc],
+    );
     // (#377 action 6) a second version sent for review: the review given for the first goes to it
     let ra = new_id(t, &["再送審"]);
     let (v1, v2, v3) = ("a1".repeat(20), "b2".repeat(20), "c3".repeat(20));

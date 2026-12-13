@@ -135,6 +135,35 @@ fn herdr_idle() {
     }
 }
 
+/// (#308) what a summary loses, given back after Claude's compact (SessionStart's stdout goes into its context): this tab's
+/// actions due, its last 3 notes, the commits here that are on no remote
+fn after_compact() -> B {
+    let kit = |a: &[&[u8]]| crate::hooks::kit_cmd(a).stdout(std::process::Stdio::piped()).output().map(|o| o.stdout).unwrap_or_default();
+    let notes = kit(&[b"note", b"--history"]);
+    // (a note: "<when>（who）", then its lines two spaces in)
+    let end = notes.split_inclusive(|&c| c == b'\n').scan(0, |n, l| {
+        *n += !l.starts_with(b"  ") as usize;
+        (*n <= 3).then_some(l.len())
+    });
+    let notes = if notes.starts_with("（".as_bytes()) { &[] } else { &notes[..end.sum()] }; // （… 還沒有人寫過進度）
+    let git = cmd_out("git", &["log", "--oneline", "-n", "10", "HEAD", "--not", "--remotes"]).unwrap_or_default();
+    back_words(&[("輪到你的行動（kit task stopcheck）", &kit(&[b"task", b"stopcheck"])), ("最近的進度（kit note）", notes), ("這個資料夾還沒推的 commit", &git)])
+}
+/// each part that has something, under its name; nothing at all: nothing
+fn back_words(v: &[(&str, &[u8])]) -> B {
+    let mut o = B::new();
+    for (h, x) in v {
+        let x = x.trim_ascii_end();
+        if !x.is_empty() {
+            if o.is_empty() {
+                o.extend_from_slice("（kit：對話剛壓縮過，下面是現在查到的，跟摘要不同時以這裡為準）\n".as_bytes());
+            }
+            o.extend_from_slice(&[b"\n", h.as_bytes(), "：\n".as_bytes(), x, b"\n"].concat());
+        }
+    }
+    o
+}
+
 /// tab_session : the session_id of Claude's SessionStart JSON (stdin) in the tab.tsv of the tab whose agent this claude is
 fn tab_session(sh: &Sh) {
     let mut id = env("KIT_TAB");
@@ -165,6 +194,9 @@ fn tab_session(sh: &Sh) {
     let j = read_stdin();
     if crate::task_w::str_of(b"source", &j) != b"compact" {
         herdr_idle();
+    } else {
+        use std::io::Write;
+        let _ = std::io::stdout().lock().write_all(&after_compact());
     }
     let s = crate::task_w::str_of(b"session_id", &j);
     if s.is_empty() || s.iter().any(|&c| !(c.is_ascii_alphanumeric() || c == b'_' || c == b'-')) {
@@ -277,4 +309,15 @@ pub fn compact_main() -> i32 {
         crate::sh::put(true, &["kit: kit.yaml 的 compact 要是 1 到 99 的整數（對話用到幾 % 就壓縮），".as_bytes(), &v, " 不算：kit 不動各工具的設定\n".as_bytes()].concat());
     }
     0
+}
+
+#[cfg(test)]
+mod t {
+    #[test]
+    fn after_compact_says_only_what_there_is() {
+        assert!(super::back_words(&[("甲", b""), ("乙", b"\n")]).is_empty());
+        let o = super::back_words(&[("甲", b""), ("乙", b"x\n")]);
+        let o = String::from_utf8(o).unwrap();
+        assert!(o.starts_with("（kit：") && o.ends_with("\n乙：\nx\n") && !o.contains('甲'));
+    }
 }

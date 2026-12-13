@@ -589,7 +589,7 @@ pub(crate) fn sendcheck(kit: &Kit, sh: &Sh, claude: bool, hin: &[u8]) -> B {
         return deny("裝外掛、MCP、skill 只能走 kit：別人寫的用 kit collect <原作者 repo> --to <來源> 再 kit add plugin|skill <名字>，MCP 用 kit new mcp --config；直接裝會讓每個開著的 Claude 停下來問要不要開（#246 12/9）".as_bytes());
     }
     if mac_heavy(&cmd) {
-        return deny("Mac 上的編譯和長測試要排鎖、只用省電核心：lockf -k ~/.cache/qt-app/mac-heavy.lock taskpolicy -b <這個指令>（cargo 加 -j 2，gradle 加 --max-workers=2；有 cd 就先 cd 再接 lockf）。12/10 半夜幾個一起跑，沒風扇的 Mac 過熱、WindowServer 沒回應，整台當機重開（ci-first）；能交給 CI 的就推 ci".as_bytes());
+        return deny("Mac 上的編譯和長測試要排鎖、只用省電核心：lockf -k ~/.cache/qt-app/mac-heavy.lock taskpolicy -b <這個指令>（cargo 加 -j 2，gradle 加 --max-workers=2；有 cd 就先 cd 再接 lockf）。12/10 半夜幾個一起跑，沒風扇的 Mac 過熱、WindowServer 沒回應，整台當機重開（ci-first）；能交給 CI 的就推 ci，Linux 能跑的送編譯機（ssh home 'ssh -o BatchMode=yes home-ci-appbuild …'）".as_bytes());
     }
     if ci_heavy(&cmd) {
         // (N: this tab's card, when it has one)

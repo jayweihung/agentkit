@@ -1964,6 +1964,20 @@ impl<'a> Run<'a> {
         }
         Ok(())
     }
+    /// (#297 action 111) TAB is there and hc did not take TX (a root cell): an action for it here, as its stopcheck and timer
+    /// read the card; one of it open here already: that is enough
+    fn owed(&mut self, t: &[u8], tx: &[u8]) {
+        if self.task_open().iter().any(|x| cell_same(&x.1, t)) {
+            return;
+        }
+        let x = bb!("回 ", self.who_me(), "：", office_cut(tx, 80));
+        let mut sub = Run::new(self.sh, true, true);
+        sub.told = true;
+        let j = self.count_acts() + 1;
+        if sub.task(&[b"act".to_vec(), self.tn.clone(), x, b"--agent".to_vec(), t.to_vec()]).is_ok() {
+            self.warn(bb!("改記成它的行動 #", n(j), "，它看卡就看得到"));
+        }
+    }
     /// kit event ARGS as bash runs cmd_event in a subshell (its words not kept; ENVS: the caller's KIT_EVENT_*), here (ev.rs);
     /// what is not done here: unix/kit's kit event. false: it failed
     pub(crate) fn event(&self, args: &[&[u8]], envs: &[(&str, &[u8])]) -> bool {
@@ -2674,6 +2688,9 @@ impl<'a> Run<'a> {
                     self.warn(bb!("沒送到 ", t, "（話已經記在任務 #", self.tn, " 了）"));
                     if !uq {
                         self.to_boss(&t, &bb!(self.tag(&ch), " ", x), &key)?;
+                        if !to.is_empty() && !as_bash() && self.hc_here() && !self.sh.tab_gone(&t) {
+                            self.owed(&t, &tx);
+                        }
                     }
                 }
             }

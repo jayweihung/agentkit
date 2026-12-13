@@ -61,6 +61,10 @@ pub fn run() -> Option<i32> {
             }
             let line = if cfg!(windows) { no_time(&j) } else { j.split('\n').map(no_time).collect::<Vec<_>>().join("\n") };
             append(&Path::new(arg).join("log"), &format!("{line}\n"));
+            if args.first().map(String::as_str) == Some("send") && Path::new(arg).join("refuse").exists() {
+                let _ = write!(std::io::stderr(), "refused: a root terminal{nl}");
+                return Some(1);
+            }
             out(&format!("{{\"queued\":true}}{nl}"));
             0
         }
