@@ -1074,9 +1074,10 @@ impl<'a> Run<'a> {
         if !fyi && bh.is_empty() && !pg.is_empty() && (ch.is_empty() || ch == ["做好了".as_bytes().to_vec()]) && stp.iter().all(|t| t[3].is_empty()) && !(starts("要你看") || has_("http://") || has_("https://")) && (starts("要你") || starts("請你")) {
             return tl("usage", "把要他按的連結做成 --step \"…\" --open <網址>，不要叫他去說明頁裡找");
         }
-        if ["real-", "key-", "secret-", "dbw-", "del-", "money-", "sec-"].iter().any(|x| id.starts_with(x.as_bytes())) && !sign {
-            let pre = &id[..id.iter().position(|&c| c == b'-').unwrap()];
-            return die("usage", bb!(pre, "- 開頭的題目要站長本人答：加 --sign（指紋簽章）。這些前綴是真錢（real-）、金鑰密碼（key-、secret-）、正式資料庫寫入（dbw-）、刪找不回的資料（del-）、花錢（money-）、放寬資安（sec-）"));
+        if let Some(pre) = crate::pending::sign_prefixes().iter().find(|x| id.starts_with(x)).filter(|_| !sign) {
+            let pre = &pre[..pre.len() - 1];
+            let root = if crate::pending::SIGN_BUILTIN.iter().any(|x| x.as_bytes() == bb!(pre, "-")) { B::new() } else { bb!("；", pre, "- 是 root 在 ", crate::pending::SIGN_LIST, " 加的") };
+            return die("usage", bb!(pre, "- 開頭的題目要站長本人答：加 --sign（指紋簽章）。這些前綴是真錢（real-）、金鑰密碼（key-、secret-）、正式資料庫寫入（dbw-）、刪找不回的資料（del-）、花錢（money-）、放寬資安（sec-）", root));
         }
         let mut auto = B::new();
         if !df.is_empty() {

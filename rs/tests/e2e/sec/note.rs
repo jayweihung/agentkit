@@ -471,6 +471,21 @@ pub fn run(t: &mut Ctx) {
                 && jp(&so(&o2))["error"]["code"].s() == "usage",
             &[&o, &o2],
         );
+        // (#297 H3) a key- question written straight to the folder without its sign line: needs the signature all the same
+        let raw = String::from_utf8_lossy(&std::fs::read(pd.join("s1")).unwrap_or_default()).replace("\n\tsign", "");
+        std::fs::write(pd.join("key-raw"), &raw).unwrap();
+        let o = kin_path_out(t, &w, &fh_path, &["pending", "answer", "key-raw", "買", "--json"]);
+        let st = jp(&so(&t.kit_out(&["status", "--json"])));
+        t.check(
+            "a question named key-… with no sign line in its file (written there by hand): sign true in status --json, answered without --sig: need-sig, kept",
+            !raw.contains("\tsign")
+                && item(&st, "key-raw")["sign"] == J::Bool(true)
+                && o.rc != 0
+                && jp(&so(&o))["error"]["code"].s() == "need-sig"
+                && pd.join("key-raw").exists(),
+            &[&o],
+        );
+        let _ = std::fs::remove_file(pd.join("key-raw"));
         let r1 = ko(t, &["pending", "sign-message", "s1", "買", "--at", &a0s, "--host", "mac1"]);
         let sm = so(&r1);
         let o = ko(t, &["pending", "sign-message", "s1", " 買 ", "--at", &a0s, "--host", "mac1", "--json"]);

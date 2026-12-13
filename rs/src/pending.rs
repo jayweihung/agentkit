@@ -34,8 +34,54 @@ pub struct Item {
     pub notask: B,
 }
 
-/// pend_read's fields of one file's bytes (its process not looked at: `alive` does that).
+/// (#297 H3) the questions only jay's signature answers: their names start with one of these, plus what root lists in
+/// SIGN_LIST (one prefix a line, like `real-`), read only when root owns it and its folder and neither is writable here.
+/// A question that matches needs the signature however it was written (its `\tsign` line or not).
+pub const SIGN_BUILTIN: [&str; 7] = ["real-", "key-", "secret-", "dbw-", "del-", "money-", "sec-"];
+pub const SIGN_LIST: &str = "/etc/herdr/sign-prefixes";
+/// the prefixes a list's bytes give: a line of letters, digits and `_` ending in `-` (spaces around it dropped); the rest not
+pub fn sign_list_parse(d: &[u8]) -> Vec<B> {
+    d.split(|&c| c == b'\n')
+        .map(|l| l.trim_ascii())
+        .filter(|l| l.len() >= 2 && l.ends_with(b"-") && l[..l.len() - 1].iter().all(|&c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == b'_'))
+        .map(<[u8]>::to_vec)
+        .collect()
+}
+/// the prefixes here: SIGN_BUILTIN and root's SIGN_LIST (once a run)
+pub fn sign_prefixes() -> &'static [B] {
+    static P: std::sync::OnceLock<Vec<B>> = std::sync::OnceLock::new();
+    P.get_or_init(|| {
+        let mut v: Vec<B> = SIGN_BUILTIN.iter().map(|x| x.as_bytes().to_vec()).collect();
+        #[cfg(unix)]
+        {
+            use crate::os::MetadataExt;
+            let f = Path::new(SIGN_LIST);
+            let dir = f.parent().unwrap_or(Path::new("/"));
+            let root = |x: &Path| std::fs::symlink_metadata(x).is_ok_and(|m| m.uid() == 0);
+            if f.is_file() && root(f) && !writable(f) && root(dir) && !writable(dir) {
+                for x in sign_list_parse(&std::fs::read(f).unwrap_or_default()) {
+                    if !v.contains(&x) {
+                        v.push(x);
+                    }
+                }
+            }
+        }
+        v
+    })
+}
+/// question ID needs jay's signature by its name
+pub fn needs_sign(id: &[u8]) -> bool {
+    sign_prefixes().iter().any(|x| id.starts_with(x))
+}
+
+/// pend_read's fields of one file's bytes (its process not looked at: `alive` does that); a name root's list (or kit's own)
+/// says needs a signature: sign
 pub fn parse(id: &[u8], data: &[u8]) -> Item {
+    let mut p = parse_file(id, data);
+    p.sign |= needs_sign(id);
+    p
+}
+fn parse_file(id: &[u8], data: &[u8]) -> Item {
     let mut p = Item { id: id.to_vec(), ..Default::default() };
     let data: B = data.iter().copied().filter(|&c| c != 0).collect(); // (bash's read drops NUL bytes)
     let mut d: &[u8] = &data;
@@ -732,6 +778,12 @@ pub fn answered(data: &[u8], now: f64) -> B {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn sign_list_lines() {
+        let v = super::sign_list_parse(b"# root's list\nprod-\n  ops_x- \nBad-\nno\n-\nrm -rf\nkey-\n");
+        assert_eq!(v, [b"prod-".to_vec(), b"ops_x-".to_vec(), b"key-".to_vec()]);
+        assert!(super::needs_sign(b"real-buy") && super::needs_sign(b"sec-fw") && !super::needs_sign(b"accept-1"));
+    }
     #[test]
     fn answered_task_sig() {
         let d = b"1000\tdbw-1\t\xe5\x95\x8f\t\xe6\x98\xaf\th\tt2\tdev\t282\tSIG=\tphone\tjay\n1001\tq2\tQ\tA\th\t\t\t\t\tdesktop\t\n";
