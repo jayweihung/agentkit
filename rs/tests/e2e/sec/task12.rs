@@ -353,7 +353,7 @@ pub fn run(t: &mut Ctx) {
     b.s(&grep_c(&rd(&ea.join("log")), "輪到你了").to_string());
     back(t, &x);
     let ed1 = shn(&b.get());
-    let ed0 = "  這張卡還沒人接：記成 t1 接（做它的行動）\n任務 #1 的行動 #1 收掉了（不做：需求取消，站長說不要了，改用新做法）：舊做法\n  行動 #2 在等 #1，#1 收掉了不會叫醒它：改接別的行動用 kit task act 1 2 --after <行動>\n  行動 #3 在等 #1，#1 收掉了不會叫醒它：改接別的行動用 kit task act 1 3 --after <行動>\n行動 #2：接著甲（t1，等 #1，在等：#1 已取消，要改接）\n任務 #1 的行動 #3 改等 #4 做完：接著乙\nkit: 行動不能等自己（它是 #3）\nrc=1\n1\n1";
+    let ed0 = "  這張卡還沒人接：記成 t1 接（做它的行動）\n任務 #1 的行動 #1 收掉了（不做：需求取消，站長說不要了，改用新做法）：舊做法\n  這項寫的事移到哪了？還要有人做：開一項給接手的格（kit task act 1 \"…\" --agent <格>）；已經在別項：卡上說一句（kit task say 1 \"移到 #M\"）；真的沒人要做就不用管\n  行動 #2 在等 #1，#1 收掉了不會叫醒它：改接別的行動用 kit task act 1 2 --after <行動>\n  行動 #3 在等 #1，#1 收掉了不會叫醒它：改接別的行動用 kit task act 1 3 --after <行動>\n行動 #2：接著甲（t1，等 #1，在等：#1 已取消，要改接）\n任務 #1 的行動 #3 改等 #4 做完：接著乙\nkit: 行動不能等自己（它是 #3）\nrc=1\n1\n1";
     t.check("a drop wakes no one --after it, says who waits and how to re-point; show: 在等：#1 已取消，要改接; act N K --after J re-points, J done wakes K (#152 action 59)", same(&ed1, ed0), &[&ed1]);
 
     // ---------- #152 action 63: an action given to the owner is refused; <machine>/<tab> that machine lacks, another has ----------

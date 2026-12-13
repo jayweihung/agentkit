@@ -3430,6 +3430,10 @@ impl<'a> Run<'a> {
         if !self.json {
             if drop {
                 self.say(bb!("任務 #", self.tn, " 的行動 #", n(k), " 收掉了（", tpf, "）：", tx));
+                // (#377 C: what it said goes somewhere, or is said to need no one)
+                if !self.wy.windows(2).any(|w| w[0] == b'#' && w[1].is_ascii_digit()) {
+                    self.say(bb!("  這項寫的事移到哪了？還要有人做：開一項給接手的格（kit task act ", self.tn, " \"…\" --agent <格>）；已經在別項：卡上說一句（kit task say ", self.tn, " \"移到 #M\"）；真的沒人要做就不用管"));
+                }
                 for j in self.after_waiters(k) {
                     self.say(bb!("  行動 #", n(j), " 在等 #", n(k), "，#", n(k), " 收掉了不會叫醒它：改接別的行動用 kit task act ", self.tn, " ", n(j), " --after <行動>"));
                 }
