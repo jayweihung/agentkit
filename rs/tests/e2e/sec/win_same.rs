@@ -10,16 +10,21 @@ pub fn shown(t: &Ctx, o: &Out2, after: &str) -> String {
     let pid = std::process::id().to_string();
     // (paths first: the section's folder has this process's id in its name)
     let s = t.gold_norm(&format!("rc {}\n-- out\n{}\n-- err\n{}\n-- after\n{after}\n", o.rc, o.out.replace("\r\n", "\n"), o.err.replace("\r\n", "\n")));
-    // (the id as a word of its own, not inside a longer number)
-    let (mut r, mut s) = (String::new(), s.as_str());
-    while let Some(i) = s.find(&pid) {
-        let j = i + pid.len();
-        let digit = |c: Option<char>| c.is_some_and(|c| c.is_ascii_digit());
-        r += &s[..i];
-        r += if digit(s[..i].chars().last()) || digit(s[j..].chars().next()) { &pid } else { "<PID>" };
-        s = &s[j..];
+    no_now(&whole(&s, &pid, "<PID>"))
+}
+/// S with the number N as TO where it is a word of its own, not inside a longer number (a pid's digits can be in a time)
+pub fn whole(s: &str, n: &str, to: &str) -> String {
+    let digit = |c: Option<char>| c.is_some_and(|c| c.is_ascii_digit());
+    let (mut r, mut at) = (String::new(), 0);
+    for (i, _) in s.match_indices(n) {
+        let j = i + n.len();
+        if !digit(s[..i].chars().next_back()) && !digit(s[j..].chars().next()) {
+            r += &s[at..i];
+            r += to;
+            at = j;
+        }
     }
-    no_now(&(r + s))
+    r + &s[at..]
 }
 /// S with the times of this run (10 digits, or 13 with ms, within the last hour) as <T>, a day (kit push's branch: 20261213) as <DAY>; a time the
 /// test wrote itself stays
@@ -45,10 +50,10 @@ fn no_now(s: &str) -> String {
     }
     r + l
 }
-/// S with the number after WORD as TO, wherever that number is
+/// S with the number after WORD as TO, wherever that whole number is
 pub fn no_num(s: &str, word: &str, to: &str) -> String {
     let n: String = s.split_once(word).map_or("", |x| x.1).chars().take_while(char::is_ascii_digit).collect();
-    if n.is_empty() { s.into() } else { s.replace(&n, to) }
+    if n.is_empty() { s.into() } else { whole(s, &n, to) }
 }
 /// the gold of one run, under the name the old file gave it
 pub fn same(t: &mut Ctx, label: &str, o: &Out2, after: &str) {
@@ -90,6 +95,8 @@ pub fn rm(p: &Path) {
 }
 
 pub fn run(t: &mut Ctx) {
+    // (a push's id inside a time stays: 1797153412300 with pid 1534 was cut in two, and no <T>)
+    assert_eq!(no_num("{\"pid\": 1534, \"at\": 1797153412300} 1534", "\"pid\": ", "P"), "{\"pid\": P, \"at\": 1797153412300} P");
     if !t.win() {
         return t.skip("Windows only");
     }
