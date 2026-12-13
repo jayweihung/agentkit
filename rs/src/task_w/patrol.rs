@@ -1939,7 +1939,7 @@ mod t {
     #[test]
     fn pr_keys() {
         assert_eq!(pr_key(b"pr/jay-w/agent.kit/12@3328e69"), Some((&b"jay-w/agent.kit"[..], &b"12"[..], &b"3328e69"[..])));
-        for k in [&b"pr/12@3328e69"[..], b"pr/o/r/012@3328e69", b"pr/o/r/12@332", b"pr/o/r/12@xyz1234", b"pr/o/r/x/12@3328e69", b"pr/o/.r/12@3328e69", b"pr/o/r/12", b"3328e69"] {
+        for k in [&b"pr/12@3328e69"[..], b"pr/o/r/012@3328e69", b"pr/o/r/12@332", b"pr/o/r/12@xyz1234", b"pr/o/r/x/12@3328e69", b"pr/o/.r/12@3328e69", b"pr/-o/r/12@3328e69", b"pr/o/r/12", b"3328e69"] {
             assert_eq!(pr_key(k), None, "{}", s(k));
         }
         assert_eq!(super::super::ev::pr_short(b"pr/o/r/12@3328e69aa0b1"), b"pr/o/r/12@3328e69".to_vec());

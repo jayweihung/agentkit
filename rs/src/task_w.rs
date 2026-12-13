@@ -456,7 +456,7 @@ fn pr_key(k: &[u8]) -> Option<(&[u8], &[u8], &[u8])> {
     let a = k.iter().rposition(|&c| c == b'@')?;
     let (l, sha) = (&k[..a], &k[a + 1..]);
     let f: Vec<&[u8]> = l.split(|&c| c == b'/').collect();
-    let ok = |x: &[u8], m: usize, ext: &[u8]| !x.is_empty() && x.len() <= m && x[0] != b'.' && x.iter().all(|&c| c.is_ascii_alphanumeric() || c == b'-' || ext.contains(&c));
+    let ok = |x: &[u8], m: usize, ext: &[u8]| !x.is_empty() && x.len() <= m && x[0] != b'.' && x[0] != b'-' && x.iter().all(|&c| c.is_ascii_alphanumeric() || c == b'-' || ext.contains(&c));
     (f.len() == 3 && ok(f[0], 39, b"") && ok(f[1], 100, b"._") && digits(f[2]) && f[2][0] != b'0' && f[2].len() <= 9 && (7..=40).contains(&sha.len()) && sha.iter().all(u8::is_ascii_hexdigit))
         .then(|| (&l[..l.len() - f[2].len() - 1], f[2], sha))
 }
@@ -4757,7 +4757,9 @@ impl<'a> Run<'a> {
             return Ok(());
         }
         let ev = self.td.join("events.tsv");
-        if !matches!(self.wkind.as_slice(), b"ci" | b"scratch" | b"review") || !ev.is_file() {
+        // (#274, t1h) ci:pr/: not from events.tsv (a red one rerun on GitHub, same sha, is red there still); the patrol
+        // judges it from GitHub as it is now, within a round
+        if !matches!(self.wkind.as_slice(), b"ci" | b"scratch" | b"review") || self.wkey.starts_with(b"pr/") || !ev.is_file() {
             return Ok(());
         }
         let e = std::fs::read(&ev).unwrap_or_default();
@@ -4772,15 +4774,14 @@ impl<'a> Run<'a> {
         if r != b"ok" && r != b"fail" {
             return Ok(());
         }
-        let pk = self.wkey.starts_with(b"pr/"); // (#274 ci:pr/…@<sha>: its sha's first 7; no @next)
-        let k7 = if pk { ev::pr_short(&self.wkey) } else { self.wkey[..self.wkey.len().min(7)].to_vec() };
+        let k7 = self.wkey[..self.wkey.len().min(7)].to_vec();
         self.add(b"met", &bb!("設等待前就到了：", self.wkind, " ", k7, " ", event_word(&r), "（", wait_hm(&t), "）"), &bb!(n(k), "|", r), None, b"")?;
         if self.wkind == b"review" && r == b"ok" {
             let wk2 = self.wkey.clone();
             self.add(b"set", &bb!(wk2, tree(&wk2)), b"reviewed", None, b"")?;
         }
         self.wsay = bb!("；已經", event_word(&r), "了（", wait_hm(&t), "），不用等，現在就做");
-        if r == b"fail" && matches!(self.wkind.as_slice(), b"ci" | b"scratch") && !pk {
+        if r == b"fail" && matches!(self.wkind.as_slice(), b"ci" | b"scratch") {
             self.wsay = bb!(self.wsay, "（重跑同一個 sha：--wait ", self.wkind, ":", k7, "@next 等下一次結果）");
         }
         Ok(())
