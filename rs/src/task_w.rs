@@ -1508,6 +1508,15 @@ impl<'a> Run<'a> {
     fn chan(&self) -> B {
         self.tabs().0
     }
+    /// (#385) agent_tab for an action on this card: a role on the approvers' list for more than one tab goes to the one that
+    /// may approve this card's channel (the card read only then)
+    pub(crate) fn atab(&self, a: &[u8]) -> Option<B> {
+        if self.sh.many_tabs(a) {
+            self.sh.agent_tab_in(a, &self.chan())
+        } else {
+            self.sh.agent_tab(a)
+        }
+    }
     /// [#ch #N] or [#N]
     fn tag(&self, ch: &[u8]) -> B {
         if ch.is_empty() {
@@ -1761,7 +1770,7 @@ impl<'a> Run<'a> {
         let t = if x.contains(&b'/') || (x.first() == Some(&b't') && x.get(1).is_some_and(u8::is_ascii_digit)) {
             x.to_vec()
         } else {
-            match self.sh.agent_tab(x) {
+            match self.atab(x) {
                 Some(t) => t,
                 None => return false,
             }
@@ -2010,7 +2019,7 @@ impl<'a> Run<'a> {
             if ok && (f[1] == b"act" || f[1] == b"give") {
                 let x = after_bar(fd(&f, 5));
                 if !x.is_empty() {
-                    if let Some(t) = self.sh.agent_tab(x) {
+                    if let Some(t) = self.atab(x) {
                         ts.push(t);
                     }
                 } else if f[1] == b"act" && !f[3].is_empty() {
@@ -2085,7 +2094,7 @@ impl<'a> Run<'a> {
         self.wtab = self.sh.now_tab(t);
         self.wok = false;
         if self.wtab.is_empty() && !ag.is_empty() {
-            self.wtab = self.sh.agent_tab(ag).unwrap_or_default();
+            self.wtab = self.atab(ag).unwrap_or_default();
         }
         if !nt.is_empty() {
             self.notice(nt, ag)?;
@@ -2862,7 +2871,7 @@ impl<'a> Run<'a> {
             let (ch, took) = self.tabs();
             if !to.is_empty() {
                 for x in to.split(|&c| c == b',').filter(|x| !x.is_empty()) {
-                    let t = took.iter().find(|(t, a)| a == x && !t.is_empty()).map(|(t, _)| t.clone()).or_else(|| self.sh.agent_tab(x));
+                    let t = took.iter().find(|(t, a)| a == x && !t.is_empty()).map(|(t, _)| t.clone()).or_else(|| self.atab(x));
                     if let Some(t) = t.filter(|t| !t.is_empty()) {
                         tabs.push(t);
                     } else if !uq && !as_bash() {
@@ -2874,7 +2883,7 @@ impl<'a> Run<'a> {
                 for (t, a) in &took {
                     if !t.is_empty() {
                         tabs.push(t.clone());
-                    } else if let Some(t) = self.sh.agent_tab(a) {
+                    } else if let Some(t) = self.atab(a) {
                         tabs.push(t);
                     }
                 }
@@ -2904,7 +2913,7 @@ impl<'a> Run<'a> {
                     }
                 }
                 let (wt, wa) = w.unwrap_or_default();
-                let t = if !wt.is_empty() { Some(wt) } else if !wa.is_empty() { self.sh.agent_tab(&wa) } else { None };
+                let t = if !wt.is_empty() { Some(wt) } else if !wa.is_empty() { self.atab(&wa) } else { None };
                 if let Some(t) = t.filter(|t| !t.is_empty()) {
                     tabs.push(t);
                 }
@@ -3387,7 +3396,7 @@ impl<'a> Run<'a> {
             return false;
         }
         let mut ok = vec![rv, self.sh.office_get("reviewer.backup")];
-        let tabs: Vec<B> = ok.iter().filter_map(|x| self.sh.agent_tab(x)).collect();
+        let tabs: Vec<B> = ok.iter().filter_map(|x| self.atab(x)).collect();
         ok.extend(tabs);
         ok.extend(self.task_open().into_iter().filter(|x| !x.2.starts_with(b"review:") && review_ask(&x.3)).map(|x| x.1));
         ok.iter().any(|x| same(x))
@@ -3428,7 +3437,7 @@ impl<'a> Run<'a> {
             return B::new();
         }
         // the whole 「machine/tab」, never the name or a part of it
-        let full = |x: &B| if x.is_empty() || far_tab(x) { x.clone() } else { bb!(mine, "/", self.sh.agent_tab(x).unwrap_or_else(|| x.clone())) };
+        let full = |x: &B| if x.is_empty() || far_tab(x) { x.clone() } else { bb!(mine, "/", self.sh.agent_tab_in(x, &what).unwrap_or_else(|| x.clone())) };
         let me = who.iter().find(|x| !x.is_empty()).map(full).unwrap_or_default();
         let Some(r) = rows.iter().find(|w| w[0] == me.as_slice()) else {
             return bb!(me, " 不在核准清單（", at, "）上");
@@ -3461,7 +3470,7 @@ impl<'a> Run<'a> {
                 continue;
             }
             let known = far_tab(&a)
-                || self.sh.agent_tab(&a).is_some()
+                || self.atab(&a).is_some()
                 || has(&bb!(" ", self.sh.ask_agents()), &bb!(" ", a, " "))
                 || (a.starts_with(b"t") && a.get(1).is_some_and(u8::is_ascii_digit) && self.hc_here() && self.sh.hc(&[b"get", &a, b"--json"]).0);
             if !known {
@@ -3477,7 +3486,7 @@ impl<'a> Run<'a> {
             }
             let x = self.count_acts() + 1;
             let mut sub = Run::new(self.sh, true, true);
-            sub.told = self.sh.agent_tab(&a).is_some_and(|t| sent.contains(&t));
+            sub.told = self.atab(&a).is_some_and(|t| sent.contains(&t));
             let args = vec![b"act".to_vec(), self.tn.clone(), office_cut(tx, 300), b"--agent".to_vec(), a.clone()];
             if sub.task(&args).is_err() {
                 continue;
@@ -3527,7 +3536,7 @@ impl<'a> Run<'a> {
                     self.reach_or_die(&k, true)?;
                 }
                 let known = self.pd.join(p(&k)).exists()
-                    || self.sh.agent_tab(&k).is_some()
+                    || self.atab(&k).is_some()
                     || has(&bb!(" ", self.sh.ask_agents()), &bb!(" ", k, " "))
                     || (self.hc_here() && self.sh.hc(&[b"get", &k, b"--json"]).0);
                 if !known {
@@ -3737,7 +3746,7 @@ impl<'a> Run<'a> {
         };
         let Some(k) = sha(tx) else { return Ok(()) };
         let same = |x: &[u8]| x.starts_with(&k) || (x.len() >= 7 && k.starts_with(x));
-        let to_tab = self.sh.agent_tab(to).unwrap_or_else(|| to.to_vec());
+        let to_tab = self.atab(to).unwrap_or_else(|| to.to_vec());
         let d = self.data();
         let k8 = &k[..k.len().min(8)];
         if lines(&d).any(|l| matches!(fields(l), (f, true) if f[1] == b"set" && fd(&f, 5) == b"reviewed" && same(f[4]) && cell_same(f[3], &to_tab))) {
@@ -4280,7 +4289,7 @@ impl<'a> Run<'a> {
             self.add(b"set", b"1", b"byowner", None, b"")?;
         }
         if !to.is_empty() {
-            let t = self.sh.agent_tab(&to).unwrap_or_default();
+            let t = self.atab(&to).unwrap_or_default();
             self.add(b"take", b"", b"", Some((&to, &t)), b"")?;
             if !t.is_empty() {
                 self.take_tab(&t, &self.tn.clone());
@@ -5143,7 +5152,7 @@ impl<'a> Run<'a> {
         if let Some(&j) = g.first() {
             self.warn(bb!("提醒：行動 #", n(j), " 是給 ", wk, " 的，它標完成不算回答；要等它做完那項，改成 kit task act ", self.tn, " ", n(k), " --wait act:#", n(j)));
         }
-        let t = match self.sh.agent_tab(&wk) {
+        let t = match self.atab(&wk) {
             Some(t) => t,
             None => {
                 if wk.first() == Some(&b't') && wk.get(1).is_some_and(u8::is_ascii_digit) {

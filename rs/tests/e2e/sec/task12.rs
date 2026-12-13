@@ -542,6 +542,45 @@ pub fn run(t: &mut Ctx) {
         !sh1.contains(" t51 ") && h1.has("reviewer 不在核准名單上") && !sh2.contains("給兩格的") && h2.has("核准名單上 auditor 有 2 格") && !sh3.contains(" t52 ") && h3.has("讀不到核准名單"),
         &[&h1, &sh1, &h2, &sh2, &h3, &sh3],
     );
+    // (#385 second version: a reviewer a channel) a role on the list for more than one tab: to the one that may approve the
+    // card's channel (the list's old channel name as it is now); two that may, none that may, no card's channel: to neither,
+    // each says which tabs; one tab for it: that tab, whatever it may approve (as before)
+    t.w(&c6.join("office.conf"), format!("approvers={}\nchannel.herdr.agents=t3\nchannel.qt-app.agents=t3\nchannel.ops.agents=t3\nchannel.orderline.to=qt-app\n", c6.join("roles").display()));
+    t.w(&c6.join("roles"), "far/t7 reviewer setup,herdr,security\nfar/t8 reviewer orderline\n");
+    let num = |o: &crate::ctx::Out| o.text().split("開了任務 #").nth(1).map(|x| x.chars().take_while(char::is_ascii_digit).collect::<String>()).unwrap_or_default();
+    let (n1, n2, n3) = (kt(t, "t3", &["task", "new", "審 herdr", "--channel", "herdr"]), kt(t, "t3", &["task", "new", "審 qt-app", "--channel", "qt-app"]), kt(t, "t3", &["task", "new", "審 ops", "--channel", "ops"]));
+    let (ch, cq, co) = (num(&n1), num(&n2), num(&n3));
+    sends(t);
+    let r1 = kt(t, "t3", &["task", "act", &ch, "審頻道 herdr 的", "--agent", "reviewer"]);
+    let r2 = kt(t, "t3", &["task", "act", &cq, "審頻道 qt-app 的", "--agent", "reviewer"]);
+    let sr = sends(t);
+    t.check(
+        "#385: reviewer on the list for two tabs, each for other channels: an action on a card goes to the one that may approve its channel (an old channel name on the list counts as the new one)",
+        !ch.is_empty() && !cq.is_empty() && to(&sr, "far/t7", "審頻道 herdr 的") && to(&sr, "far/t8", "審頻道 qt-app 的") && !to(&sr, "far/t8", "審頻道 herdr 的") && !to(&sr, "far/t7", "審頻道 qt-app 的") && !sr.contains(" t51 "),
+        &[&n1, &n2, &r1, &r2, &sr],
+    );
+    let r3 = kt(t, "t3", &["task", "act", &co, "沒人能審的頻道", "--agent", "reviewer"]);
+    let r4 = kt(t, "t3", &["task", "act", "1", "沒頻道的卡", "--agent", "reviewer"]);
+    t.w(&c6.join("roles"), "far/t7 reviewer setup,herdr\nfar/t8 reviewer herdr,qt-app\n");
+    let r5 = kt(t, "t3", &["task", "act", &ch, "兩格都能審的", "--agent", "reviewer"]);
+    let sn = sends(t);
+    t.check(
+        "#385: reviewer on the list for two tabs: none that may approve the card's channel, a card with no channel, or both that may: to neither, saying which tabs and what channel",
+        !sn.contains("沒人能審的頻道") && !sn.contains("沒頻道的卡") && !sn.contains("兩格都能審的") && !sn.contains(" t51 ")
+            && r3.has("核准名單上 reviewer 有 2 格（far/t7、far/t8），沒有一格能核准 #ops")
+            && r4.has("核准名單上 reviewer 有 2 格（far/t7、far/t8），這裡沒有卡的頻道")
+            && r5.has("核准名單上 reviewer 有 2 格能核准 #herdr（far/t7、far/t8）"),
+        &[&n3, &r3, &r4, &r5, &sn],
+    );
+    t.w(&c6.join("roles"), "far/t7 reviewer setup\n");
+    let r6 = kt(t, "t3", &["task", "act", &cq, "單格照舊", "--agent", "reviewer"]);
+    let r7 = kt(t, "t3", &["task", "act", "1", "單格沒頻道", "--agent", "reviewer"]);
+    let s1g = sends(t);
+    t.check(
+        "#385: reviewer on the list for one tab: that tab, whatever channel it may approve, on a card with a channel or none (as before)",
+        to(&s1g, "far/t7", "單格照舊") && to(&s1g, "far/t7", "單格沒頻道") && !s1g.contains(" t51 "),
+        &[&r6, &r7, &s1g],
+    );
     let _ = std::fs::remove_file(c6.join("office.conf"));
     let h4 = kt(t, "t3", &["task", "act", "1", "沒設名單的審查", "--agent", "reviewer"]);
     let sh4 = sends(t);

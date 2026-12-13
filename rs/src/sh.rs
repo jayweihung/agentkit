@@ -56,7 +56,19 @@ pub struct Sh {
     tell_old: Cell<bool>,
     moves: OnceCell<Vec<(B, B)>>,
     host: OnceCell<B>,
-    listed: OnceCell<Option<Vec<(B, B)>>>,
+    listed: OnceCell<Option<Vec<Role>>>,
+}
+
+/// (#385) a line of the approvers' list: 「<machine>/<tab> <role> <what>,<what>」
+#[derive(Clone)]
+struct Role {
+    role: B,
+    /// its address, a tab here as only its name (addr_here)
+    tab: B,
+    /// as the list writes it
+    at: B,
+    /// what it may approve (a channel's name, as it is now: chan_moves; or setup)
+    may: Vec<B>,
 }
 
 /// the channels office.conf says went into another (channel.OLD.to=NEW, kit channel set OLD --to NEW; #385): OLD -> NEW
@@ -153,16 +165,48 @@ impl Sh {
     /// (#385) the tab of AGENT when the list of who may approve (office.conf approvers=, as task_w.rs not_approver last read it)
     /// names that role: what the list says, whatever tab calls itself so (kit tab bind takes any name)
     fn listed(&self, a: &[u8]) -> Option<B> {
-        let m: Vec<&(B, B)> = self.roles().iter().flatten().filter(|x| x.0 == a).collect();
-        (m.len() == 1).then(|| m[0].1.clone())
+        self.listed_in(a, b"")
     }
     /// (#275) the one tab the approvers' list names for ROLE (reviewer, security), never a tab that bound the name itself (a tab
     /// can bind any name: the patrol must not hand reviews to it); none listed, two, or no list: None
     pub fn role_tab(&self, role: &[u8]) -> Option<B> {
-        self.listed(role)
+        self.listed_in(role, b"")
     }
-    /// the approvers' list as (role, tab) lines; None: office.conf names one that can't be read (or is empty)
-    fn roles(&self) -> &Option<Vec<(B, B)>> {
+    /// the same for an action on a card of channel CH: a role on the list for more than one tab goes to the one that may
+    /// approve CH (only one of them may); one tab for it: that tab, whatever it may approve (as before)
+    fn listed_in(&self, a: &[u8], ch: &[u8]) -> Option<B> {
+        let m = self.role_tabs(a);
+        match m.len() {
+            1 => Some(m[0].tab.clone()),
+            0 => None,
+            _ => {
+                let h = self.may_in(&m, ch);
+                (h.len() == 1).then(|| h[0].tab.clone())
+            }
+        }
+    }
+    /// the list's lines for role A
+    fn role_tabs(&self, a: &[u8]) -> Vec<&Role> {
+        self.roles().iter().flatten().filter(|x| x.role == a).collect()
+    }
+    /// those of M that may approve channel CH (as it is now); none when no channel
+    fn may_in<'a>(&self, m: &[&'a Role], ch: &[u8]) -> Vec<&'a Role> {
+        if ch.is_empty() {
+            return Vec::new();
+        }
+        let c = self.chan_to(ch);
+        m.iter().copied().filter(|x| x.may.iter().any(|w| *w == c)).collect()
+    }
+    /// a channel's name as it is now (one that went into another: that one; channel.OLD.to=NEW)
+    fn chan_to(&self, c: &[u8]) -> B {
+        chan_moves(&self.conf).remove(c).unwrap_or_else(|| c.to_vec())
+    }
+    /// role A is on the approvers' list for more than one tab: which one depends on the card's channel
+    pub fn many_tabs(&self, a: &[u8]) -> bool {
+        !a.is_empty() && self.role_tabs(&self.addr_here(a)).len() > 1
+    }
+    /// the approvers' list as lines; None: office.conf names one that can't be read (or is empty)
+    fn roles(&self) -> &Option<Vec<Role>> {
         self.listed.get_or_init(|| {
             let at = self.office_get("approvers");
             if at.is_empty() {
@@ -174,25 +218,52 @@ impl Sh {
                 None => p(&at),
             };
             let d = std::fs::read(f).ok().filter(|d| !d.is_empty())?;
-            Some(lines(&d).map(crate::awk::words).filter(|w| w.len() >= 3 && !w[0].starts_with(b"#")).map(|w| (w[1].to_vec(), self.addr_here(w[0]))).collect())
+            let mv = chan_moves(&self.conf);
+            Some(
+                lines(&d)
+                    .map(crate::awk::words)
+                    .filter(|w| w.len() >= 3 && !w[0].starts_with(b"#"))
+                    .map(|w| Role {
+                        role: w[1].to_vec(),
+                        tab: self.addr_here(w[0]),
+                        at: w[0].to_vec(),
+                        may: w[2].split(|&c| c == b',').filter(|x| !x.is_empty()).map(|x| mv.get(x).cloned().unwrap_or_else(|| x.to_vec())).collect(),
+                    })
+                    .collect(),
+            )
         })
     }
     /// (#385, t10v) why AGENT is not given to whatever tab bound its name: with an approvers' list, a role on it named for
     /// more than one tab, or one of the roles that approve or hold root (HELD) not on it or the list unreadable. Only the list
     /// says where those go: a tab can bind any name.
     pub fn held(&self, a: &[u8]) -> Option<B> {
+        self.held_in(a, b"")
+    }
+    /// the same for an action on a card of channel CH (empty: not on a card): a role on the list for more than one tab is
+    /// held unless exactly one of them may approve CH
+    fn held_in(&self, a: &[u8], ch: &[u8]) -> Option<B> {
         const HELD: [&[u8]; 3] = [b"reviewer", b"security", b"server-root"];
         // no list set: the three still not to whatever tab bound the name (a tab can bind any name; t10v); the rest as before
         if self.office_get("approvers").is_empty() {
             return HELD.contains(&a).then(|| cat(&["沒設核准名單（office.conf 的 approvers=），".as_bytes(), a, " 不照格自己綁的角色派；要給它就寫那格的位址（像 home/t1h）".as_bytes()]));
         }
-        let Some(v) = self.roles() else {
+        if self.roles().is_none() {
             return HELD.contains(&a).then(|| cat(&["讀不到核准名單（office.conf 的 approvers=），".as_bytes(), a, " 只照名單派，不改照格自己綁的角色；請 home/t2 看名單".as_bytes()]));
-        };
-        match v.iter().filter(|x| x.0 == a).count() {
+        }
+        let m = self.role_tabs(a);
+        let all = |v: &[&Role]| v.iter().map(|x| x.at.clone()).collect::<Vec<B>>().join("、".as_bytes());
+        match m.len() {
             0 if HELD.contains(&a) => Some(cat(&[a, " 不在核准名單上，不照格自己綁的角色派；要給它就寫那格的位址（像 home/t1h）".as_bytes()])),
             0 | 1 => None,
-            n => Some(cat(&["核准名單上 ".as_bytes(), a, format!(" 有 {n} 格，不知道給哪一格；請 t10v 在名單上留一格").as_bytes()])),
+            n if ch.is_empty() => Some(cat(&["核准名單上 ".as_bytes(), a, format!(" 有 {n} 格（").as_bytes(), &all(&m), "），這裡沒有卡的頻道，不知道給哪一格；要給它就寫那格的位址".as_bytes()])),
+            n => {
+                let c = self.chan_to(ch);
+                match self.may_in(&m, ch) {
+                    h if h.len() == 1 => None,
+                    h if h.is_empty() => Some(cat(&["核准名單上 ".as_bytes(), a, format!(" 有 {n} 格（").as_bytes(), &all(&m), "），沒有一格能核准 #".as_bytes(), &c, "，不知道給哪一格；請 t10v 在名單上給 #".as_bytes(), &c, " 留一格".as_bytes()])),
+                    h => Some(cat(&["核准名單上 ".as_bytes(), a, format!(" 有 {} 格能核准 #", h.len()).as_bytes(), &c, "（".as_bytes(), &all(&h), "），不知道給哪一格；請 t10v 在名單上給 #".as_bytes(), &c, " 只留一格".as_bytes()])),
+                }
+            }
         }
     }
 
@@ -319,7 +390,8 @@ impl Sh {
                     Some((t, a, run))
                 })
                 .collect();
-            // (#385: a role on the approvers' list: where the list says, or nowhere)
+            // (#385: a role on the approvers' list: where the list says, or nowhere; one listed for more than one tab, whose
+            // one depends on a card's channel: not moved)
             let to = |a: &[u8], run: Option<bool>| match self.listed(a) {
                 None if self.held(a).is_none() => tabs.iter().find(|x| x.1 == a && x.2 == run).map(|x| x.0.clone()),
                 t => t,
@@ -391,14 +463,19 @@ impl Sh {
     /// task_agent_tab AGENT : the first tab (by name) bound to that agent, one whose tool runs before one that ended (#386); none:
     /// AGENT itself when it is a tab (ended: its agent's now).
     pub fn agent_tab(&self, a0: &[u8]) -> Option<B> {
+        self.agent_tab_in(a0, b"")
+    }
+    /// (#385) agent_tab for an action on a card of channel CH: a role on the approvers' list for more than one tab goes to the
+    /// one of them that may approve CH (agent_tab: held, as when none or two may)
+    pub fn agent_tab_in(&self, a0: &[u8], ch: &[u8]) -> Option<B> {
         if a0.is_empty() {
             return None;
         }
         let a = self.addr_here(a0);
-        if let Some(t) = self.listed(&a) {
+        if let Some(t) = self.listed_in(&a, ch) {
             return Some(t);
         }
-        if let Some(why) = self.held(&a) {
+        if let Some(why) = self.held_in(&a, ch) {
             use std::io::Write;
             let _ = writeln!(std::io::stderr(), "kit: {}", s(&why));
             return None;

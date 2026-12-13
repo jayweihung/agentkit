@@ -385,7 +385,7 @@ fn tell_card(r: &Run, pi: &Item, id: &[u8], text: &[u8], pfrom: &[u8]) {
     for a in o.into_values().filter(|a| !a.is_empty()) {
         if a.contains(&b'/') {
             ts.push(a);
-        } else if let Some(t) = r.sh.agent_tab(&a) {
+        } else if let Some(t) = r.sh.agent_tab_in(&a, &ch) {
             ts.push(t);
         }
     }
@@ -569,7 +569,7 @@ fn accept(r: &mut Run, id: &[u8]) -> R<()> {
             continue;
         }
         seen.push(ow);
-        let t = if ow.contains(&b'/') { Some(ow.clone()) } else { r.sh.agent_tab(ow) };
+        let t = if ow.contains(&b'/') { Some(ow.clone()) } else { r.atab(ow) };
         let Some(t) = t else { continue };
         if t == r.htab {
             continue;

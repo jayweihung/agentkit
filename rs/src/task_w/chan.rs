@@ -64,7 +64,7 @@ fn reply(r: &mut Run, nm: &[u8], p2: &[u8], w3: &[u8]) -> R<()> {
     let cr = n(r.chan_msgs(nm).len());
     let mut t = msg.2.clone();
     if t.is_empty() {
-        t = r.sh.agent_tab(&msg.1).unwrap_or_default();
+        t = r.sh.agent_tab_in(&msg.1, nm).unwrap_or_default();
     }
     if t == r.htab {
         t.clear();
@@ -339,7 +339,7 @@ fn chan_cmd(r: &mut Run, sub: &[u8], args: &[B]) -> R<()> {
     let me: B = if !r.hagent.is_empty() { r.hagent.clone() } else if !r.htab.is_empty() { r.htab.clone() } else { "使用者".as_bytes().to_vec() };
     let key = bb!("chan:", nm, ":", id);
     for a in &names {
-        let Some(t) = r.sh.agent_tab(a) else {
+        let Some(t) = r.sh.agent_tab_in(a, &nm) else {
             if *a == cl {
                 r.warn(bb!("負責 #", nm, " 的 ", cl, " 沒有格子：記下了，沒送（kit tab bind，或 kit channel set ", nm, " --lead …）"));
             } else {

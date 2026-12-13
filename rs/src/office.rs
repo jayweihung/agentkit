@@ -967,7 +967,7 @@ pub fn show_main(a: &[&str]) -> i32 {
         o.extend_from_slice(b", \"lead\": ");
         o.extend_from_slice(&sh::json_s(&cl));
         o.extend_from_slice(b", \"lead_tab\": ");
-        match sh.agent_tab(&cl).filter(|t| !t.is_empty()) {
+        match sh.agent_tab_in(&cl, nm.as_bytes()).filter(|t| !t.is_empty()) {
             Some(t) => o.extend_from_slice(&sh::json_s(&t)),
             None => o.extend_from_slice(b"null"),
         }

@@ -1936,7 +1936,7 @@ fn nudge(r: &mut Run, idle: i64, out: &[u8]) -> i32 {
         if r.chan_add(ch, b"nudge", &w, id).is_err() {
             continue;
         }
-        let t = r.sh.agent_tab(&a);
+        let t = r.sh.agent_tab_in(&a, ch);
         match t {
             Some(t) if r.hc_here() && r.sh.tell_tier("digest", &t, &w, Some(&bb!("chan:", ch, ":", id)), Some(&s(&ttl))) => r.say(bb!("#", ch, " 的問題 #", id, "：提醒 ", a, "（", t, "）")),
             _ => r.warn(bb!("#", ch, " 的問題 #", id, "：沒送到 ", a)),

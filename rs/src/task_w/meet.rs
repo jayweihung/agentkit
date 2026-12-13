@@ -296,7 +296,7 @@ impl<'a> Run<'a> {
         let xe: &[u8] = if ["。", "！", "？"].iter().any(|e| topic.ends_with(e.as_bytes())) { b"" } else { "。".as_bytes() };
         let (mut ms, mut ml) = (B::new(), B::new());
         for g in agents {
-            let t = tabs.iter().find(|(t, a)| a == g && !t.is_empty()).map(|x| x.0.clone()).or_else(|| self.sh.agent_tab(g)).unwrap_or_default();
+            let t = tabs.iter().find(|(t, a)| a == g && !t.is_empty()).map(|x| x.0.clone()).or_else(|| self.sh.agent_tab_in(g, &ch)).unwrap_or_default();
             let mut ok = false;
             if !t.is_empty() && t != self.htab {
                 let chs = if ch.is_empty() { B::new() } else { bb!(ch, " #") };
@@ -341,7 +341,7 @@ impl<'a> Run<'a> {
         let k = bb!("task:", self.tn, ":", t0, ":", n(nr));
         self.unqueue(std::slice::from_ref(&k));
         for a in ex.split(|&c| c == b',').filter(|a| a.iter().any(|&c| !is_space(c))) {
-            let t = if a.contains(&b'/') { Some(a.to_vec()) } else { self.sh.agent_tab(a) };
+            let t = if a.contains(&b'/') { Some(a.to_vec()) } else { self.atab(a) };
             if let Some(t) = t {
                 self.sh.hc_code(&[b"unqueue", &t, b"--key", &k]);
             }
@@ -388,7 +388,7 @@ impl<'a> Run<'a> {
         let cr = self.chan_msgs(ch).len();
         let mut t = msg.2.clone();
         if t.is_empty() {
-            t = self.sh.agent_tab(&msg.1).unwrap_or_default();
+            t = self.sh.agent_tab_in(&msg.1, ch).unwrap_or_default();
         }
         if t == self.htab || t.is_empty() {
             return Ok(());
