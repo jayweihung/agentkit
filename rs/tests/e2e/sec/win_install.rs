@@ -30,21 +30,46 @@ mod win {
     /// this account's PATH in the registry, put back (its kind too) when this goes, however the section ends; the lock held till then
     struct UserPath {
         file: PathBuf,
-        _lock: std::fs::File,
+        _lock: Held,
+    }
+    extern "system" {
+        fn CreateMutexW(attr: *const u8, owner: i32, name: *const u16) -> isize;
+        fn WaitForSingleObject(h: isize, ms: u32) -> u32;
+        fn ReleaseMutex(h: isize) -> i32;
+        fn CloseHandle(h: isize) -> i32;
+    }
+    /// the machine's one lock on this account's PATH: a named mutex, not a file: CI's two slots each get their own TEMP and
+    /// LOCALAPPDATA (kit-tmp, kit-tmp.2), so a file there was two locks and the PATH of one run was written over by the other
+    struct Held(isize);
+    impl Held {
+        fn take() -> Option<Held> {
+            let name: Vec<u16> = "Global\\kit-test-userpath".encode_utf16().chain([0]).collect();
+            let h = unsafe { CreateMutexW(std::ptr::null(), 0, name.as_ptr()) };
+            if h == 0 {
+                return None;
+            }
+            // 0: ours; 0x80: the run that had it ended without letting go, ours now
+            match unsafe { WaitForSingleObject(h, 600_000) } {
+                0 | 0x80 => Some(Held(h)),
+                _ => {
+                    unsafe { CloseHandle(h) };
+                    None
+                }
+            }
+        }
+    }
+    impl Drop for Held {
+        fn drop(&mut self) {
+            unsafe {
+                ReleaseMutex(self.0);
+                CloseHandle(self.0);
+            }
+        }
     }
     const KEY: &str = "$ErrorActionPreference='Stop'; $k=[Microsoft.Win32.Registry]::CurrentUser.OpenSubKey('Environment',$true); $n=[Microsoft.Win32.RegistryValueOptions]::DoNotExpandEnvironmentNames";
     impl UserPath {
         fn keep(dir: &Path) -> Option<UserPath> {
-            use std::os::windows::fs::OpenOptionsExt;
-            // in the account's own folder, not TEMP: CI's two slots each have their own TEMP (kit-tmp, kit-tmp.2) and both change this account's PATH
-            let f = std::env::var_os("LOCALAPPDATA").map(PathBuf::from).unwrap_or_else(std::env::temp_dir).join("kit-test-userpath.lock");
-            let lock = (0..1200).find_map(|_| {
-                let l = std::fs::OpenOptions::new().write(true).create(true).truncate(false).share_mode(0).open(&f).ok();
-                if l.is_none() {
-                    std::thread::sleep(std::time::Duration::from_millis(500));
-                }
-                l
-            })?;
+            let lock = Held::take()?;
             let file = dir.join("user-path.txt");
             let ok = ps(&format!("{KEY}; $v=$k.GetValue('Path',$null,$n); [IO.File]::WriteAllText('{}', $(if ($null -eq $v) {{ '-' }} else {{ \"$($k.GetValueKind('Path'))`n$v\" }}))", file.display()));
             ok.then_some(UserPath { file, _lock: lock })
