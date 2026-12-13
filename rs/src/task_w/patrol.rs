@@ -394,6 +394,13 @@ fn jay_wait(r: &Run, v: Vec<(B, usize, f64, (B, B))>) {
     tell_once(r, "jay-wait", v, "巡邏：這些行動在等站長，可是沒有掛題，他的清單上看不到：", "。要他答就 kit pending add \"要你同意：…\" --task <卡>，行動改 --wait ask:<題>；不用等他就改等別的，只提醒這一次");
 }
 
+/// (#371) a card many work on (more than 3 on it, or 8 actions) with no page: its taker told once a day to pin a design on it
+fn no_design(r: &Run, v: Vec<(B, (B, B))>) {
+    let day = n(r.sh.now() / 86400);
+    let v: Vec<(B, B, (B, B))> = v.into_iter().map(|x| (bb!(x.0, ":", day), bb!("#", x.0), x.1)).collect();
+    tell_once(r, "no-design", v, "巡邏：這些卡很多格在做（4 格以上或 8 項以上行動），卻沒有附設計稿或說明頁，別格只看得到零散的話：", "。把設計、架構或方案寫成一頁附上：kit task say <卡> \"設計稿\" --page <檔>（會釘在卡最上面，別台的格用 kit task design <卡> 拿）；一天提醒一次");
+}
+
 /// each (key, words, whom) not told yet: its cell told once, all of its in one notice; notes/stuck/NAME keeps the keys told
 fn tell_once(r: &Run, name: &str, v: Vec<(B, B, (B, B))>, head: &str, tail: &str) {
     if !r.hc_here() {
@@ -641,6 +648,7 @@ pub fn patrol_main(args: &[B]) -> i32 {
         on_stale(&r, k.on_alone(None));
         ask_left(&r, k.ask_left());
         jay_wait(&r, k.jay_waits());
+        no_design(&r, k.no_design());
     }
     if json {
         let mut js = B::new();

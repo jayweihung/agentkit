@@ -218,6 +218,11 @@ impl Kit {
         v
     }
 
+    /// (#371) Card::no_design of every card: (card, whom)
+    pub fn no_design(&self) -> Vec<(B, (B, B))> {
+        self.task_files().into_iter().filter_map(|(n, d)| Card::from_bytes(&n, &d).no_design().map(|w| (n, w))).collect()
+    }
+
     /// TASK_AWK's autodone over every card (kit office patrol, #259): "id US proof" lines.
     pub fn task_autodone(&self) -> B {
         let c = self.ctx();

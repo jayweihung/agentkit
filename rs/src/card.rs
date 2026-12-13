@@ -101,6 +101,7 @@ pub struct Card {
     lp: B,
     pgs: B,
     pgu: HashSet<B>,
+    dsg: usize, // (#371) its newest page line: the design pinned on top
     dp: HashMap<i64, B>,
     st: B,
     ti: B,
@@ -292,6 +293,66 @@ fn af(e: &[u8]) -> &[u8] {
         &[]
     }
 }
+/// a page's title as the cards show it: its file's name without .html (a web one's: its last part, no ?query)
+fn page_title(x: &[u8]) -> B {
+    let web = starts(x, b"http://") || starts(x, b"https://");
+    let mut t = x.to_vec();
+    if web {
+        if let Some(p) = t.iter().position(|&c| c == b'?' || c == b'#') {
+            t.truncate(p);
+        }
+        while t.last() == Some(&b'/') {
+            t.pop();
+        }
+    }
+    if let Some(p) = t.iter().rposition(|&c| c == b'/') {
+        t.drain(..=p);
+    }
+    if !web {
+        if t.ends_with(b".html") {
+            t.truncate(t.len() - 5);
+        } else if t.ends_with(b".htm") {
+            t.truncate(t.len() - 4);
+        }
+    }
+    t
+}
+/// (#371) an html page's <title> (its first 64 KB read; spaces and new lines one space; at most 200 bytes); none: no title
+pub fn html_title(f: &std::path::Path) -> Option<B> {
+    use std::io::Read;
+    let mut b = Vec::new();
+    std::fs::File::open(f).ok()?.take(65536).read_to_end(&mut b).ok()?;
+    let lo = b.to_ascii_lowercase();
+    let i = crate::sh::index_of(&lo, b"<title")?;
+    let s = i + lo[i..].iter().position(|&c| c == b'>')? + 1;
+    let e = s + crate::sh::index_of(&lo[s..], b"</title")?;
+    let mut t = B::new();
+    for w in b[s..e].split(|c| c.is_ascii_whitespace()).filter(|w| !w.is_empty()) {
+        if !t.is_empty() {
+            t.push(b' ');
+        }
+        t.extend_from_slice(w);
+    }
+    if t.len() > 200 {
+        let mut k = 200;
+        while k > 0 && (t[k] & 0xc0) == 0x80 {
+            k -= 1;
+        }
+        t.truncate(k);
+    }
+    (!t.is_empty()).then_some(t)
+}
+
+/// (#371) the design pinned on a card: its newest page (title: the kept copy's <title>, else as pages has it; path: the copy kept
+/// on the cards' machine, else as pages has it; url: a web one's; machine: another machine's file not kept here)
+pub struct Design {
+    pub title: B,
+    pub path: B,
+    pub url: B,
+    pub machine: B,
+    pub at: B,
+}
+
 fn ax(e: &[u8]) -> &[u8] {
     let p = index(e, b"|");
     if p == 0 {
@@ -416,6 +477,7 @@ impl Card {
             lp: B::new(),
             pgs: B::new(),
             pgu: HashSet::new(),
+            dsg: 0,
             dp: HashMap::new(),
             st: b"new".to_vec(),
             ti: B::new(),
@@ -532,28 +594,11 @@ impl Card {
                 }
             }
             b"page" => {
+                self.dsg = i;
                 if !self.pgu.contains(x) {
                     self.pgu.insert(x.to_vec());
                     let web = starts(x, b"http://") || starts(x, b"https://");
-                    let mut t = x.to_vec();
-                    if web {
-                        if let Some(p) = t.iter().position(|&c| c == b'?' || c == b'#') {
-                            t.truncate(p);
-                        }
-                        while t.last() == Some(&b'/') {
-                            t.pop();
-                        }
-                    }
-                    if let Some(p) = t.iter().rposition(|&c| c == b'/') {
-                        t.drain(..=p);
-                    }
-                    if !web {
-                        if t.ends_with(b".html") {
-                            t.truncate(t.len() - 5);
-                        } else if t.ends_with(b".htm") {
-                            t.truncate(t.len() - 4);
-                        }
-                    }
+                    let t = page_title(x);
                     let o = &mut self.pgs;
                     if !o.is_empty() {
                         o.extend_from_slice(b", ");
@@ -770,6 +815,46 @@ impl Card {
             }
         }
         Some((self.ch.clone(), v))
+    }
+
+    /// (#371) the design pinned on top: its newest page line (a kept copy: the 7th field); none: no page on it
+    pub fn design(&self) -> Option<Design> {
+        if self.dsg == 0 {
+            return None;
+        }
+        let l = self.l(self.dsg);
+        let web = starts(&l.x, b"http://") || starts(&l.x, b"https://");
+        let kept = crate::sh::p(&l.pf);
+        if !l.pf.is_empty() && kept.is_file() {
+            let title = html_title(&kept).unwrap_or_else(|| page_title(&l.pf));
+            return Some(Design { title, path: l.pf.clone(), url: B::new(), machine: B::new(), at: l.t.clone() });
+        }
+        let path = if web { B::new() } else if l.e.is_empty() { crate::sh::page_here(&l.x) } else { l.x.clone() };
+        Some(Design { title: page_title(&l.x), path, url: if web { l.x.clone() } else { B::new() }, machine: l.e.clone(), at: l.t.clone() })
+    }
+
+    /// (#371) a card not done with more than 3 on it (its takers, whom its actions are given to) or 8 actions or more, and no page:
+    /// whom to ask for one (its first taker: agent, tab); none: not such a card, or no one on it
+    pub fn no_design(&self) -> Option<(B, B)> {
+        if self.since.is_empty() || self.st == b"done" || self.dsg > 0 {
+            return None;
+        }
+        let mut who: HashSet<B> = HashSet::new();
+        for &j in self.on.values() {
+            let l = self.l(j);
+            who.insert(if l.a.is_empty() { l.b.clone() } else { l.a.clone() });
+        }
+        for &i in &self.ci {
+            let (a, t) = self.wto(i);
+            if !a.is_empty() || !t.is_empty() {
+                who.insert(if a.is_empty() { t } else { a });
+            }
+        }
+        if who.len() <= 3 && self.ci.len() < 8 {
+            return None;
+        }
+        let l = self.ord.iter().find_map(|k| self.on.get(k)).map(|&j| self.l(j))?;
+        Some((l.a.clone(), l.b.clone()))
     }
 
     /// #377 B: each open action that waits for on:<key>, and the texts of the open actions that don't
@@ -1947,7 +2032,24 @@ impl Card {
         if !hide {
             o.extend_from_slice(&self.pgs);
         }
-        s(&mut o, "], \"private\": ");
+        s(&mut o, "], \"design\": ");
+        match self.design().filter(|_| !hide) {
+            None => s(&mut o, "null"),
+            Some(d) => {
+                s(&mut o, "{\"title\": ");
+                q(&mut o, &d.title);
+                s(&mut o, ", \"path\": ");
+                qn(&mut o, &d.path);
+                s(&mut o, ", \"url\": ");
+                qn(&mut o, &d.url);
+                s(&mut o, ", \"machine\": ");
+                qn(&mut o, &d.machine);
+                s(&mut o, ", \"at\": ");
+                o.extend_from_slice(&d.at);
+                s(&mut o, "000}");
+            }
+        }
+        s(&mut o, ", \"private\": ");
         s(&mut o, if self.pv { "true" } else { "false" });
         s(&mut o, ", \"asks\": [");
         o.extend_from_slice(&ak);
@@ -2369,6 +2471,41 @@ mod t {
         assert!(!is_tab(b"home/jay"));
         assert!(sc(b"home/t2", b"t2"));
         assert!(!sc(b"hometo2", b"t2"));
+    }
+    #[test]
+    fn design() {
+        let d = std::env::temp_dir().join(format!("kit-design-{}", std::process::id()));
+        std::fs::create_dir_all(&d).unwrap();
+        let f = d.join("a.html");
+        std::fs::write(&f, "<HTML><Title id=x>\n 架構\n  v2 </title>").unwrap();
+        assert_eq!(html_title(&f).as_deref(), Some("架構 v2".as_bytes()));
+        std::fs::write(&f, "<p>no title</p>").unwrap();
+        assert_eq!(html_title(&f), None);
+        std::fs::write(&f, "<title>稿</title>").unwrap();
+        let kept = f.to_string_lossy();
+        let c = Card::from_bytes(b"1", format!("1\tnew\tdev\tt2\t卡\tweb\n2\tpage\tdev\tt2\t/x/old.html\t\t{kept}\n3\tpage\tdev\tt2\t/y/b.html\tfar1\n").as_bytes());
+        let g = c.design().unwrap();
+        assert_eq!((g.title, g.path, g.machine, g.at), (b"b".to_vec(), b"/y/b.html".to_vec(), b"far1".to_vec(), b"3".to_vec()));
+        let c = Card::from_bytes(b"1", format!("1\tnew\tdev\tt2\t卡\tweb\n2\tpage\tdev\tt2\t/x/old.html\t\t{kept}\n").as_bytes());
+        let g = c.design().unwrap();
+        assert_eq!((g.title, g.path, g.machine), ("稿".as_bytes().to_vec(), kept.as_bytes().to_vec(), B::new()));
+        assert!(Card::from_bytes(b"1", b"1\tnew\tdev\tt2\tc\tweb\n").design().is_none());
+        let _ = std::fs::remove_dir_all(&d);
+        // no page: asked when more than 3 on it or 8 actions; its first taker
+        let mut l = "1\tnew\tdev\tt2\t卡\tweb\n1\ttake\tdev\tt2\t\t\n".to_string();
+        for a in ["a", "b"] {
+            l += &format!("2\tact\tdev\tt2\t做\t|{a}\n");
+        }
+        assert_eq!(Card::from_bytes(b"1", l.as_bytes()).no_design(), None);
+        l += "2\tact\tdev\tt2\t做\t|c\n";
+        assert_eq!(Card::from_bytes(b"1", l.as_bytes()).no_design(), Some((b"dev".to_vec(), b"t2".to_vec())));
+        assert_eq!(Card::from_bytes(b"1", format!("{l}3\tpage\tdev\tt2\thttps://x/d\t\n").as_bytes()).no_design(), None);
+        let mut m = "1\tnew\tdev\tt2\t卡\tweb\n1\ttake\tdev\tt2\t\t\n".to_string();
+        for _ in 0..8 {
+            m += "2\tact\tdev\tt2\t做\t|\n";
+        }
+        assert!(Card::from_bytes(b"1", m.as_bytes()).no_design().is_some());
+        assert_eq!(Card::from_bytes(b"1", format!("{m}3\tdone\tdev\tt2\t好\t\n").as_bytes()).no_design(), None);
     }
 }
 

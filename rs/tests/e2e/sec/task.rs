@@ -471,7 +471,7 @@ fn sh(t: &mut Ctx, x: &Tk) {
     let t3 = st.at("tasks").find("id", 3.0);
     t.check(
         "task show --json, status --json: acts after asks (status: none for a private one)",
-        k.get(13..15) == Some(&["asks".to_string(), "acts".to_string()][..])
+        k.get(14..16) == Some(&["asks".to_string(), "acts".to_string()][..])
             && a.arr().iter().all(|x| x.keys_are(ACT))
             && a.arr().iter().map(|x| x.at("done").t()).collect::<Vec<_>>() == [true, true, true, false, false]
             && a.arr().iter().all(|x| matches!(x.at("done"), J::Bool(_)))
@@ -546,7 +546,7 @@ fn sh(t: &mut Ctx, x: &Tk) {
     let m = j.at("meets");
     t.check(
         "task show --json: meets after acts; replies: the agents asked that said a reply after it (each once; a patrol line not)",
-        j.keys().get(14..16) == Some(&["acts".to_string(), "meets".to_string()][..])
+        j.keys().get(15..17) == Some(&["acts".to_string(), "meets".to_string()][..])
             && m.arr().iter().all(|x| x.keys_are(MEET))
             && m.at("0.at").n() > 1e12
             && m.arr().len() == 2

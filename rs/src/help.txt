@@ -59,6 +59,8 @@ kit - 管理 AI 寫程式工具的 rule、skill、MCP 和 agent
   kit task shot <編號> <截圖名> [--base64|--path]
                                     卡上的截圖（--shot 附的 png、jpg、webp、gif，一張最多 5 MB，存在放卡片那台）：印 base64（預設）或路徑。
                                     附圖前遮掉金鑰、帳號號碼、個資畫面；kit 不檢查圖的內容
+  kit task design <編號> [--path|--cat]
+                                    卡最上面釘的設計稿（最新一份 --page，2 MB 以內的檔在放卡那台存一份，同名是新版）：印標題和路徑；--cat：印內容
   kit task set <編號> state|channel|title|goal|verify|why|bounds <值>   改狀態（new、doing、review、verify、done）、頻道、標題、目標、怎麼驗證、為什麼、邊界（不做什麼）
   kit task set <編號> sent|reviewed|live [sha|--file 檔|--read repo或檔] [--from sha] [--machine 機器]
                                     送審、審查 OK、實際裝的 sha（沒給：這個資料夾 git 的 HEAD；live 每台一筆，沒給 --machine：這台；--read：kit 自己讀，--on 機器：在那台讀；--from：squash 前審過的 PR head）

@@ -3170,6 +3170,43 @@ pub fn has(s: &[u8], w: &str) -> bool {
     s.windows(w.len().max(1)).any(|x| x == w.as_bytes())
 }
 /// S with its trailing new lines taken off, as $(…) gives it
+/// S without its cards' "design" (#371: kit-rs's, bash never printed it): `, "design": null` or `, "design": {...}`
+pub fn undesign(s: &[u8]) -> Vec<u8> {
+    let k = b", \"design\": ";
+    let mut o = Vec::new();
+    let mut i = 0;
+    while i < s.len() {
+        if !s[i..].starts_with(k) {
+            o.push(s[i]);
+            i += 1;
+            continue;
+        }
+        let mut j = i + k.len();
+        if s[j..].starts_with(b"null") {
+            j += 4;
+        } else {
+            let (mut d, mut q) = (0, false);
+            while j < s.len() {
+                let c = s[j];
+                j += 1;
+                match c {
+                    b'\\' if q => j += 1,
+                    b'"' => q = !q,
+                    b'{' if !q => d += 1,
+                    b'}' if !q => {
+                        d -= 1;
+                        if d == 0 {
+                            break;
+                        }
+                    }
+                    _ => {}
+                }
+            }
+        }
+        i = j;
+    }
+    o
+}
 pub fn trim(s: &[u8]) -> &[u8] {
     let mut e = s.len();
     while e > 0 && s[e - 1] == b'\n' {
@@ -3650,8 +3687,8 @@ fn part_a(s: &mut S, t: &mut Ctx) {
             env.push(("HC_TERMINAL_ID", ""));
         }
         let o = s.r(&tdir, &env, args, How::Out);
-        let o = rep(&o.dot_rc(), ps(&tdir).as_bytes(), b"T");
-        // (this machine's name as H: not after or before a letter, digit, . or -; a card's level, #355: kit-rs's, bash never had it)
+        let o = undesign(&rep(&o.dot_rc(), ps(&tdir).as_bytes(), b"T"));
+        // (this machine's name as H: not after or before a letter, digit, . or -; a card's level, #355, and design, #371: kit-rs's, bash never had them)
         let w = |c: u8| c.is_ascii_alphanumeric() || c == b'.' || c == b'-';
         let hb = host.as_bytes();
         let mut x = Vec::new();
@@ -3693,7 +3730,7 @@ fn part_a(s: &mut S, t: &mut Ctx) {
                 nc += 1;
                 // (bash's bad bytes as kit-rs's U+FFFD: u8)
                 let w = lossy(&s.g.next("kb")).into_bytes();
-                if trim(&w) != trim(&o.dot()) {
+                if trim(&w) != trim(&undesign(&o.dot())) {
                     nd += 1;
                     why += &format!("\n  differs ({z}, now {now}): kit {}", a.join(" "));
                 }
@@ -3823,7 +3860,7 @@ fn part_a(s: &mut S, t: &mut Ctx) {
         let ns = (B0 + 4000).to_string();
         let o = s.kh(&tdir, &[("AGENTKIT_CONFIG", &cs), ("KIT_RS_NOW", &ns), ("TZ", "UTC"), ("PATH", &fxp)], a, How::Out, None);
         nc += 1;
-        if trim(lossy(&s.g.next("kb")).as_bytes()) != trim(&o.dot()) {
+        if trim(lossy(&s.g.next("kb")).as_bytes()) != trim(&undesign(&o.dot())) {
             nd += 1;
             why += &format!("\n  differs: kit {}", a.join(" "));
         }

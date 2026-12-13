@@ -71,7 +71,7 @@ pub fn run(t: &mut Ctx) {
     b.s(&j.at("tasks").arr().iter().map(|c| format!("{}:{}:{}", c.at("id").n() as i64, py(c.at("for_you")), py(c.at("for_you_why")))).collect::<Vec<_>>().join(" "));
     let j = jp(&t.kit_out(&["task", "show", "5", "--json"]));
     let k: Vec<String> = j.keys().into_iter().filter(|k| k != "level").collect();
-    b.s(&format!("{} {} {}", py(j.at("for_you")), py(j.at("for_you_why")), k.get(18..21.min(k.len())).unwrap_or(&[]).join(",")));
+    b.s(&format!("{} {} {}", py(j.at("for_you")), py(j.at("for_you_why")), k.get(19..22.min(k.len())).unwrap_or(&[]).join(",")));
     for l in t.kit_out(&["task", "list"]).lines() {
         b.s(l.split('（').next().unwrap_or(""));
     }
@@ -309,6 +309,117 @@ kit: 任務 #1 沒有這張截圖：1-say-x.png";
         "#79 far cards: a proof with nothing to check on its machine: KIT_PROOF_WEAK=1 on hc exec; the cards' machine: the card's --page named: nothing said; else 提醒 (back on stderr), counted there",
         w1.rc == 0 && !w1.has("提醒") && w2.rc == 0 && w2.has("只寫一句話不算驗證") && nw == 2 && pw.lines().count() == 1 && pw.contains("\tfar1/t5\t"),
         &[&w1, &w2, &lg, &pw],
+    );
+
+    // #371 the design pinned on a card: a --page kept on the cards' machine (<N>.pages/<name>), the same name its new version, over
+    // 2 MB only its path (said); kit task design; show --json's and status --json's design; far cards: its bytes go along; the
+    // patrol asks a card many work on with no page for one, once a day
+    fresh(&sc);
+    fresh(&sw);
+    t.w(&fs.join("log"), "");
+    sub(t, &x, &sc, &sw, true);
+    t.w(&sc.join("tabs/t4/tab.tsv"), "agent\tdev\n");
+    t.env("KIT_TAB", "t4");
+    let pg = ss.join("pg371");
+    let arch = pg.join("arch.html");
+    let ps = |p: &Path| p.display().to_string();
+    t.w(&arch, "<html><head><title> 架構 v1 </title></head></html>\n");
+    t.kit(&["task", "new", "大架構"]);
+    let a1 = t.kit(&["task", "say", "1", "設計稿", "--page", &ps(&arch)]);
+    t.w(&arch, "<title>架構\n v2</title>\n");
+    let a2 = t.kit(&["task", "say", "1", "第二版", "--page", &ps(&arch)]);
+    let kept = sc.join("notes/tasks/1.pages/arch.html");
+    let j = jp(&t.kit_out(&["task", "show", "1", "--json"]));
+    let sj = jp(&t.kit_out(&["status", "--json"]));
+    let dz = t.kit_out(&["task", "design", "1"]);
+    let dp = t.kit_out(&["task", "design", "1", "--path"]);
+    let dc = t.kit_out(&["task", "design", "1", "--cat"]);
+    let d = j.at("design");
+    t.check(
+        "#371 --page: kept on the cards' machine as <N>.pages/<name>, the same name its new version; show --json and status --json: design (its <title>, the copy's path); kit task design: 設計稿：<title> and the path, --path, --cat",
+        a1.rc == 0
+            && a2.rc == 0
+            && t.read(&kept) == "<title>架構\n v2</title>\n"
+            && d.at("title").is_s("架構 v2")
+            && d.at("path").is_s(&ps(&kept))
+            && d.at("url").null()
+            && d.at("machine").null()
+            && d.at("at").n() > 1e12
+            && j.at("pages").arr().len() == 1
+            && sj.at("tasks").find("id", 1.0).at("design.title").is_s("架構 v2")
+            && dz.text() == format!("設計稿：架構 v2\n{}", ps(&kept))
+            && dp.text() == ps(&kept)
+            && dc.text() == "<title>架構\n v2</title>",
+        &[&a1, &a2, &dz, &dp, &dc],
+    );
+    let mut bg = b"<title>big</title>".to_vec();
+    bg.resize(2097153, b' ');
+    t.w(&pg.join("big.html"), bg);
+    let a3 = t.kit(&["task", "say", "1", "大的", "--page", &ps(&pg.join("big.html"))]);
+    let d3 = t.kit_out(&["task", "design", "1", "--path"]);
+    let c3 = t.kit(&["task", "design", "1", "--cat"]);
+    t.kit(&["task", "new", "沒附的"]);
+    let n2 = t.kit(&["task", "design", "2"]);
+    t.check(
+        "#371 --page over 2 MB: not kept, said, its path the design's (--cat: the file itself, it is on the cards' machine); a card with no page: not_found",
+        a3.rc == 0
+            && a3.has("--page 超過 2 MB，沒在卡上存一份，只記路徑")
+            && !sc.join("notes/tasks/1.pages/big.html").exists()
+            && d3.text() == ps(&pg.join("big.html"))
+            && c3.rc == 0
+            && c3.text().starts_with("<title>big</title>")
+            && n2.rc == 1
+            && n2.has("任務 #2 還沒有設計稿"),
+        &[&a3, &d3, &c3, &n2],
+    );
+    // the patrol: card 2 taken by t4, 8 actions, no page: t4 asked once a day; card 1 (pages on it) not
+    t.kit(&["task", "take", "2"]);
+    for i in 0..8 {
+        t.kit(&["task", "act", "2", &format!("做第 {i} 件")]);
+    }
+    x.log_clear();
+    t.kit(&["office", "patrol"]);
+    t.kit(&["office", "patrol"]);
+    let asked = |t: &Ctx| t.hc_log().into_iter().filter(|l| l.starts_with("send ") && l.contains("沒有附設計稿")).collect::<Vec<_>>();
+    let p1 = asked(t);
+    t.env("KIT_RS_NOW", (now() + 86400).to_string());
+    t.kit(&["office", "patrol"]);
+    t.unenv("KIT_RS_NOW");
+    let p2 = asked(t);
+    t.check(
+        "#371 patrol: a card with 8 actions and no page: its taker asked to pin a design once a day (not again the same day; again the next); a card with a page: not",
+        p1.len() == 1 && p1[0].contains(" t4 ") && p1[0].contains("#2") && !p1[0].contains("#1") && p2.len() == 2,
+        &[&p1.join("\n"), &p2.join("\n")],
+    );
+    // far cards: the page's bytes on hc exec -i, kept on the cards' machine; kit task design from there
+    t.unenv("KIT_TAB");
+    let fp = ss.join("farpg/草稿 1.html");
+    t.w(&fp, "<title>遠端稿</title>\n");
+    t.w(&fs.join("log"), "");
+    t.env("AGENTKIT_CONFIG", ss.join("far"));
+    t.env("HC_TERMINAL_ID", "t5");
+    t.env("FARK", t.kit_rs());
+    t.path_first(&[&fs]);
+    let f1 = t.kit(&["task", "say", "1", "遠端稿", "--page", &ps(&fp)]);
+    let fz = t.kit_out(&["task", "design", "1"]);
+    let fc = t.kit_out(&["task", "design", "1", "--cat"]);
+    t.unenv("HC_TERMINAL_ID");
+    t.unenv("FARK");
+    back(t, &x);
+    let fk = sc.join("notes/tasks/1.pages/草稿 1.html");
+    let lg = rd(&fs.join("log"));
+    t.env("AGENTKIT_CONFIG", &sc);
+    let fj = jp(&t.kit_out(&["task", "show", "1", "--json"]));
+    t.env("AGENTKIT_CONFIG", &x.conf);
+    t.check(
+        "#371 far cards: --page's bytes go on hc exec -i (KIT_SHOT_IN=1), kept on the cards' machine; its line keeps <machine>:<path>; kit task design there",
+        f1.rc == 0
+            && t.read(&fk) == "<title>遠端稿</title>\n"
+            && lg.lines().any(|l| l.starts_with("exec --on store --timeout 60 -i --env KIT_TASKS_HERE=1 --env KIT_SHOT_IN=1 ") && l.contains(" -- kit task say 1 遠端稿 --page far1:"))
+            && fz.text() == format!("設計稿：遠端稿\n{}", ps(&fk))
+            && fc.text() == "<title>遠端稿</title>"
+            && fj.at("pages").arr().iter().any(|p| p.at("machine").is_s("far1") && p.at("path").is_s(&ps(&fp))),
+        &[&f1, &fz, &fc, &lg],
     );
 
     // #261 --wait ci:<sha> on a rerun, ci:<sha>@next

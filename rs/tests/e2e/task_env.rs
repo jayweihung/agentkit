@@ -5,7 +5,7 @@
 use crate::ctx::{Ctx, Out};
 use std::path::{Path, PathBuf};
 
-pub const CARD: &[&str] = &["id", "title", "channel", "state", "level", "agents", "tabs", "since", "at", "last", "said", "pages", "private", "asks", "acts", "meets", "asking", "shas", "stuck", "stuck_you", "for_you", "for_you_why"];
+pub const CARD: &[&str] = &["id", "title", "channel", "state", "level", "agents", "tabs", "since", "at", "last", "said", "pages", "design", "private", "asks", "acts", "meets", "asking", "shas", "stuck", "stuck_you", "for_you", "for_you_why"];
 pub const MEET: &[&str] = &["m", "topic", "with", "open", "at", "replies", "step", "members", "options", "conclusion"];
 pub const ACT: &[&str] = &["k", "text", "agent", "after", "done", "proof", "at", "wait", "now"];
 pub const EV: &[&str] = &["at", "kind", "agent", "tab", "text", "extra"];

@@ -179,6 +179,7 @@ impl<'a> Run<'a> {
                 args.extend([b"--how".to_vec(), how]);
             }
         }
+        let mut pgl = B::new(); // (#371) the pages' lines on stdin
         if su == b"say" && !self.pg.is_empty() {
             // a page here: this machine's, there
             let x = std::mem::take(&mut args);
@@ -193,12 +194,21 @@ impl<'a> Run<'a> {
             }
             let me = self.sh.office_get("machine");
             for t in self.pg.clone() {
-                let keep = t.starts_with(b"http://") || t.starts_with(b"https://") || mach_path(&t);
+                let keep = t.starts_with(b"http://") || t.starts_with(b"https://") || mach_path(&t) || as_bash();
+                if !keep {
+                    // (#371) its bytes along on stdin, kept on the cards' machine (over 2 MB: only its path, said here)
+                    let f = p(&t);
+                    match f.metadata() {
+                        Ok(m) if m.is_file() && m.len() > PAGE_MAX => self.warn(bb!("--page 超過 2 MB，沒在卡上存一份，只記路徑：", t)),
+                        Ok(m) if m.is_file() => pgl.extend_from_slice(&bb!(me, ":", t, "\t", meet::b64(&std::fs::read(&f).unwrap_or_default()), "\n")),
+                        _ => {}
+                    }
+                }
                 args.extend([b"--page".to_vec(), if keep { t } else { bb!(me, ":", t) }]);
             }
         }
         let mut tfi: Option<PathBuf> = None;
-        if !self.shots.is_empty() {
+        if !self.shots.is_empty() || !pgl.is_empty() {
             // the images here: their bytes on hc exec's stdin (base64, a line each), their names in the words
             let x = std::mem::take(&mut args);
             let mut k = 0;
@@ -225,6 +235,7 @@ impl<'a> Run<'a> {
                 body.extend_from_slice(&meet::b64(&std::fs::read(p(sp)).unwrap_or_default()));
                 body.push(b'\n');
             }
+            body.extend_from_slice(&pgl);
             let _ = std::fs::write(&f, &body);
             pre.extend(args);
             args = pre;

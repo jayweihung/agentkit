@@ -61,6 +61,8 @@ const USE: &str = include_str!("task_use.txt");
 const PEND_MAX: usize = 300;
 const TASK_MAX: usize = 1500;
 const SHOT_MAX: u64 = 5242880;
+/// (#371) a --page kept on the cards' machine (<N>.pages) up to this; a bigger one: only its path, as before
+const PAGE_MAX: u64 = 2097152;
 const PROOF_HOW: &str = "要附查得到的證據：commit（repo@sha 也行）、#號碼（PR、CI 那一輪，owner/repo#PR 也行）、網址、或檔案路徑（截圖、CI 日誌；別台的寫 機器:/路徑），例如 --proof \"跑了 X，看到 Y：abc1234 CI 綠\"";
 const DROP_HOW: &str = "寫為什麼不做、別人看得懂能判斷的，例如 --why \"跟 #3 重複，那邊做了\" 或 --why \"需求取消：站長 12/9 在 #herdr 說不要了\"";
 
@@ -541,6 +543,8 @@ pub struct Run<'a> {
     /// --shot bytes sent from another machine (KIT_SHOT_IN=1): the folder they are put in, stdin's lines, how many taken
     shin: Option<(PathBuf, B)>,
     shn: usize,
+    /// (#371) --page bytes sent from another machine: (the --page as it came, <machine>:<path>; its bytes)
+    pgin: Vec<(B, B)>,
     /// TASK_ON, or --on's machine: where task_far sends it (empty: office.conf's tasks=)
     ton: B,
     /// what the cards' machine printed last (task_far's TFO)
@@ -1452,6 +1456,7 @@ impl<'a> Run<'a> {
             sact: None,
             shin: None,
             shn: 0,
+            pgin: Vec::new(),
             ton: env("TASK_ON"),
             tfo: B::new(),
         }
@@ -1774,6 +1779,15 @@ impl<'a> Run<'a> {
                 if m == self.sh.office_get("machine") {
                     pth = after_colon(&pth).to_vec();
                 } else {
+                    if env("KIT_SHOT_IN") == b"1" && !env("KIT_TASKS_HERE").is_empty() {
+                        // (#371) sent by task_far: its bytes on stdin, after its name and a tab
+                        self.stdin_in()?;
+                        let k = bb!(pth, "\t");
+                        let l = self.shin.as_ref().map(|x| x.1.split(|&c| c == b'\n').find(|l| l.starts_with(&k)).map(|l| l[k.len()..].to_vec())).unwrap_or_default();
+                        if let Some(x) = l.and_then(|l| meet::unb64(&l)) {
+                            self.pgin.push((pth.clone(), x));
+                        }
+                    }
                     self.pg.push(pth);
                     return Ok(());
                 }
@@ -1794,19 +1808,60 @@ impl<'a> Run<'a> {
         }
         Ok(())
     }
+    /// what task_far sent on stdin (KIT_SHOT_IN=1): a --shot's base64 a line each, then a --page's "<machine>:<path> TAB base64"
+    fn stdin_in(&mut self) -> R<()> {
+        if self.shin.is_none() {
+            use std::io::Read;
+            let Some(d) = crate::os::mktemp_d("kit-shot") else { return die("no-write", "寫不進暫存檔".into()) };
+            let mut b = B::new();
+            let _ = std::io::stdin().read_to_end(&mut b);
+            self.shin = Some((d, b));
+        }
+        Ok(())
+    }
+    /// (#371) page_keep PAGE : a --page file kept on the cards' machine as <N>.pages/<its name> (the same name: its new version),
+    /// the copy's path; a web one, another machine's not sent along, over PAGE_MAX, a name not kept, as_bash: none (said when too big)
+    fn page_keep(&mut self, x: &[u8]) -> B {
+        if as_bash() {
+            return B::new();
+        }
+        let b = if let Some((_, b)) = self.pgin.iter().find(|y| y.0 == x) {
+            b.clone()
+        } else if !mach_path(x) && !x.starts_with(b"http://") && !x.starts_with(b"https://") {
+            let f = p(x);
+            match f.metadata() {
+                Ok(m) if m.is_file() && m.len() > PAGE_MAX => {
+                    self.warn(bb!("--page 超過 2 MB，沒在卡上存一份，只記路徑：", x));
+                    return B::new();
+                }
+                Ok(m) if m.is_file() => std::fs::read(&f).unwrap_or_default(),
+                _ => return B::new(),
+            }
+        } else {
+            return B::new();
+        };
+        let lp = last_part(x);
+        let nm = if cfg!(windows) { lp.rsplit(|&c| c == b'\\').next().unwrap_or(lp) } else { lp };
+        if b.is_empty() || nm.is_empty() || nm[0] == b'.' || nm.iter().any(|&c| c < 0x20 || c == b'\\' || c == b':') {
+            return B::new();
+        }
+        let d = self.td.join(format!("{}.pages", s(&self.tn)));
+        let (dst, tmp) = (d.join(p(nm)), d.join(format!(".page.{}", std::process::id())));
+        // (a new name over the old: one who reads it never gets half of it)
+        if std::fs::create_dir_all(&d).is_err() || std::fs::write(&tmp, &b).is_err() || std::fs::rename(&tmp, &dst).is_err() {
+            let _ = std::fs::remove_file(&tmp);
+            self.warn(bb!("--page 沒存到卡上（寫不進 ", pb(&d), "），只記路徑：", x));
+            return B::new();
+        }
+        pb(&dst)
+    }
     /// shot_arg FILE
     fn shot_arg(&mut self, v: &[u8]) -> R<()> {
         let mut pth = v.to_vec();
         if env("KIT_SHOT_IN") == b"1" && !env("KIT_TASKS_HERE").is_empty() {
             // sent by task_far: V is its name, its bytes the next base64 line on stdin
             let nw = || die::<()>("no-write", "寫不進暫存檔".into());
-            if self.shin.is_none() {
-                use std::io::Read;
-                let Some(d) = crate::os::mktemp_d("kit-shot") else { return nw() };
-                let mut b = B::new();
-                let _ = std::io::stdin().read_to_end(&mut b);
-                self.shin = Some((d, b));
-            }
+            self.stdin_in()?;
             self.shn += 1;
             let (d, b) = self.shin.as_ref().unwrap();
             let dn = d.join(self.shn.to_string());
@@ -2143,7 +2198,7 @@ impl<'a> Run<'a> {
                         }
                         continue;
                     }
-                    (b"shot", b"--base64" | b"--path") => {
+                    (b"shot", b"--base64" | b"--path") | (b"design", b"--path" | b"--cat") => {
                         sm = x[2..].to_vec();
                         continue;
                     }
@@ -2371,6 +2426,7 @@ impl<'a> Run<'a> {
             }
             b"goal" => self.goal_cmd(&og, &od, &ow),
             b"shot" => self.shot_cmd(&sm),
+            b"design" => self.design_cmd(&sm),
             b"meet" => {
                 // (a meeting's agents: "a,b," as bash reads them, its trailing commas gone)
                 let w = wi.iter().rposition(|&c| c != b',').map_or(&wi[..0], |e| &wi[..e + 1]).to_vec();
@@ -2703,10 +2759,15 @@ impl<'a> Run<'a> {
             if x.starts_with(b"http://") || x.starts_with(b"https://") {
                 self.add(b"page", &x, b"", None, b"")?;
             } else if mach_path(&x) {
-                self.add(b"page", after_colon(&x), before_colon(&x), None, b"")?;
+                let k = self.page_keep(&x);
+                self.add(b"page", after_colon(&x), before_colon(&x), None, &k)?;
             } else if !x.is_empty() {
-                self.add(b"page", &x, b"", None, b"")?;
+                let k = self.page_keep(&x);
+                self.add(b"page", &x, b"", None, &k)?;
             }
+        }
+        if let Some((d, _)) = self.shin.take() {
+            let _ = std::fs::remove_dir_all(d);
         }
         if kx == b"reply" {
             self.ask_met(&tx, &to);

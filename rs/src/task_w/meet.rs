@@ -128,6 +128,33 @@ impl<'a> Run<'a> {
         Ok(())
     }
 
+    // ---------- kit task design (#371) ----------
+    /// kit task design N [--path|--cat]: the design pinned on the card (its newest page): 設計稿：<title> and where it is; --path:
+    /// where only; --cat: the copy kept here (on the cards' machine), its bytes
+    pub(super) fn design_cmd(&mut self, sm: &[u8]) -> R<()> {
+        if self.np != 1 {
+            return usage();
+        }
+        let p1 = self.p1.clone();
+        self.task_n(&p1)?;
+        let Some(d) = crate::card::Card::from_bytes(&self.tn, &self.data()).design() else {
+            return die("not_found", bb!("任務 #", self.tn, " 還沒有設計稿（附一份：kit task say ", self.tn, " \"設計稿\" --page <檔>）"));
+        };
+        let at = if !d.url.is_empty() { d.url.clone() } else if !d.machine.is_empty() { bb!(d.machine, ":", d.path) } else { d.path.clone() };
+        match sm {
+            b"cat" => {
+                let f = p(&d.path);
+                match std::fs::read(&f) {
+                    Ok(b) if d.url.is_empty() && d.machine.is_empty() && f.is_file() => put(false, &b),
+                    _ => return die("not_found", bb!("任務 #", self.tn, " 的設計稿沒有存在放卡那台：", at)),
+                }
+            }
+            b"path" => put(false, &bb!(at, "\n")),
+            _ => put(false, &bb!("設計稿：", d.title, "\n", at, "\n")),
+        }
+        Ok(())
+    }
+
     // ---------- kit task meet ----------
     /// the last meeting of the card not closed yet
     fn meet_open(&self) -> Option<i64> {
