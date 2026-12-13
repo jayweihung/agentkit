@@ -535,6 +535,21 @@ pub fn run(t: &mut Ctx) {
         card.contains("巡邏：far/t1h 不在了，同一個 agent 現在在 far/t9") && to(&sp2, "far/t9", "改給你") && !sp2.contains("t21 不在了") && t.read(&cf).contains("channel.c437.agents=t3,t30,t21,far/t9\n"),
         &[&p2, &sp2, &card],
     );
+    // office.conf a link: the channels not changed (the link kept), what was told still noted: the supervisor told once
+    #[cfg(unix)]
+    {
+        let real = e6.join("office.real");
+        let _ = std::fs::rename(&cf, &real);
+        let _ = std::os::unix::fs::symlink(&real, &cf);
+        let _ = std::fs::remove_file(c6.join("notes/stuck/cell-moved"));
+        let (q1, q2) = (t.kit(&["office", "patrol"]), t.kit(&["office", "patrol"]));
+        let sq = sends(t);
+        let told = sq.lines().filter(|l| l.contains(" t3 ") && l.contains("t21 不在了")).count();
+        let still = std::fs::symlink_metadata(&cf).is_ok_and(|m| m.file_type().is_symlink());
+        let _ = std::fs::remove_file(&cf);
+        let _ = std::fs::rename(&real, &cf);
+        t.check("#437: office.conf a link: left a link, the supervisor told once in two patrols", told == 1 && still, &[&q1, &q2, &sq]);
+    }
     let o7 = kt(t, "t30", &["task", "say", "1", "給遠端舊格", "--to", "far/t1h"]);
     let s7 = sends(t);
     let far = t.read(&c6.join("tabs/.far"));

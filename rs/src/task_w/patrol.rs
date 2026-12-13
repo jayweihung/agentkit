@@ -1562,10 +1562,8 @@ fn cell_moved(r: &mut Run) -> i32 {
     }
     // the channels' members: the old cell's place taken by the new one (office.conf read again: what another kit wrote since kept;
     // a link not replaced by a file)
-    if std::fs::symlink_metadata(&cf).is_ok_and(|m| m.file_type().is_symlink()) {
-        return 0;
-    }
-    let conf = std::fs::read(&cf).unwrap_or_default();
+    let link = std::fs::symlink_metadata(&cf).is_ok_and(|m| m.file_type().is_symlink());
+    let conf = if link { B::new() } else { std::fs::read(&cf).unwrap_or_default() };
     let mut o = B::new();
     let mut ch = false;
     for l in lines(&conf) {
