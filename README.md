@@ -124,6 +124,7 @@ agent 檔的開頭可以寫 `rules:`、`skills:`、`mcp:`、`plugins:`（0.19.0 
 - 每個分頁各自的東西都是加的那時候這台的那一版，`kit sync` 不換；要新的就開一個新分頁。
 - Claude 的記憶也放在分頁裡（`--settings` 的 `autoMemoryDirectory`），分頁清掉就沒了。Codex、omp 的記憶照它們自己的設定。
 - 同一個分頁再開一次（例如關掉 Claude 再 `kit open claude --tab t12 -- --resume <id>` 接回對話）拿回同一份。
+- 接回的 Claude 對話是別的帳號的（#436）：`kit open claude`（有沒有 `--tab` 都一樣）帶 `-c`／`--continue`／`-r <id>`／`--resume <id>` 時，看那段對話最後一行 `session-owner` 的帳號；跟現在登入的（`~/.claude.json` 的 `oauthAccount.accountUuid`）不一樣，就拿掉這幾個參數開新對話，印一行說舊的在哪，不會停在「This session belongs to another account」等人按。
 - 開著時加了東西：Claude 的技能下一句就讀得到，其他（規則、MCP、外掛；Codex、omp 的技能）要重開那個 agent。
 - macOS、Linux：kit 最後把自己換成工具（exec），畫面程式看到的就是工具本身。Windows 沒有 exec，kit 開工具、等它結束。
 - 沒給分頁名稱（或 `--tab-env` 的變數是空的）：跟 `kit run` 一樣用一個暫時的資料夾，工具結束就刪。

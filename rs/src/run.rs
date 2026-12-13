@@ -884,7 +884,7 @@ fn open_temp(k: &crate::Kit, tool: &str, name: &[u8], rest: &[B]) -> i32 {
         gone(&tmp);
         return back();
     };
-    let args: Vec<B> = la.into_iter().chain(rest.iter().cloned()).collect();
+    let args: Vec<B> = la.into_iter().chain(fresh_if_other(tool, &std::env::current_dir().map(|d| pb(&d)).unwrap_or_default(), rest)).collect();
     if dry {
         print_dry(tool, &args, &cat(&[b"tmp=", &tmp]));
         return 0;
@@ -1076,7 +1076,7 @@ fn open_tab(k: &crate::Kit, tool: &str, agent: &[u8], id: &[u8], rest: &[B]) -> 
     }
     rm_rf(&p(&cat(&[&t, b"/run"])));
     let Some(la) = launch_args(tool, &cat(&[&t, b"/run"]), &cat(&[&t, b"/.claude/skills"]), &l, conf, &lib()) else { return back() };
-    let args: Vec<B> = la.into_iter().chain(rest.iter().cloned()).collect();
+    let args: Vec<B> = la.into_iter().chain(fresh_if_other(tool, &here, rest)).collect();
     if !env("KIT_DRY_RUN").is_empty() {
         print_dry(tool, &args, &cat(&[b"tab=", &t]));
         return 0;
@@ -1140,6 +1140,49 @@ fn resumes(tool: &str, rest: &[B]) -> bool {
         "codex" => x == b"resume",
         _ => matches!(x.as_slice(), b"-r" | b"--resume" | b"-c" | b"--continue") || x.starts_with(b"--resume=") || (tool == "omp" && (x == b"--session" || x.starts_with(b"--session="))),
     })
+}
+/// (#436) Claude sent back (-c, --continue, -r ID, --resume ID) to a conversation another account had (its last
+/// session-owner line; the login changed since) stops at "This session belongs to another account", which only a person
+/// answers: those arguments dropped (a new conversation), said. Else REST as it is
+fn fresh_if_other(tool: &str, here: &[u8], rest: &[B]) -> Vec<B> {
+    if tool != "claude" || !resumes(tool, rest) {
+        return rest.to_vec();
+    }
+    let ps = crate::sync_files::Paths::from_env();
+    let now: B = crate::json::Doc::parse(&std::fs::read(p(&ps.claude_json)).unwrap_or_default()).ok().and_then(|d| d.get(b"oauthAccount.accountUuid", b"")).unwrap_or_default().into_iter().filter(|&c| c != b'"' && c != b'\n').collect();
+    // Claude's folder of HERE: each character not a letter or digit a - (shortcut: Claude shortens paths past 200 characters; those not looked at)
+    let pd = p(&ps.claude_dir).join("projects").join(p(&here.iter().map(|&c| if c.is_ascii_alphanumeric() { c } else { b'-' }).collect::<B>()));
+    let (mut drop, mut f) = (vec![false; rest.len()], None);
+    let mut i = 0;
+    while i < rest.len() {
+        let x = rest[i].as_slice();
+        if x == b"-c" || x == b"--continue" {
+            drop[i] = true;
+            let js = std::fs::read_dir(&pd).map(|r| r.flatten().filter(|e| e.path().extension().is_some_and(|x| x == "jsonl")).collect::<Vec<_>>()).unwrap_or_default();
+            f = js.into_iter().max_by_key(|e| e.metadata().and_then(|m| m.modified()).ok()).map(|e| e.path());
+        } else if (x == b"-r" || x == b"--resume") && rest.get(i + 1).is_some_and(|v| !v.starts_with(b"-")) {
+            (drop[i], drop[i + 1]) = (true, true);
+            i += 1;
+            f = Some(pd.join(p(&cat(&[&rest[i], b".jsonl"]))));
+        } else if let Some(id) = x.strip_prefix(b"--resume=") {
+            drop[i] = true;
+            f = Some(pd.join(p(&cat(&[id, b".jsonl"]))));
+        }
+        i += 1;
+    }
+    let d = f.as_ref().and_then(|f| std::fs::read(f).ok()).unwrap_or_default();
+    let (k, so) = (b"\"accountUuid\":\"", b"\"type\":\"session-owner\"");
+    let owner = lines(&d).filter(|l| l.windows(so.len()).any(|w| w == so)).last().and_then(|l| {
+        let s = l.windows(k.len()).position(|w| w == k)? + k.len();
+        Some(l[s..].split(|&c| c == b'"').next()?.to_vec())
+    });
+    match (owner, f) {
+        (Some(o), Some(f)) if !now.is_empty() && o != now => {
+            put(true, &cat(&["kit：要接回的 Claude 對話是另一個帳號的（之後換了登入），接回去會停在要人按的提示：改開新對話（舊的在 ".as_bytes(), &pb(&f), "）\n".as_bytes()]));
+            rest.iter().zip(drop).filter(|(_, d)| !d).map(|(x, _)| x.clone()).collect()
+        }
+        _ => rest.to_vec(),
+    }
 }
 /// (#296) mkdir D, 0700 (Windows: as it comes); then D a folder, not a link, or the words why not. Ok(true): this kit made it
 fn own_dir(d: &[u8]) -> Result<bool, B> {

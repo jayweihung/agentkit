@@ -594,6 +594,24 @@ fn home_dir(t: &mut Ctx, tb: &Path, p: &str) {
         o10.rc == 0 && trusted(t, &a1),
         &[&o10, &t.read(&cj)],
     );
+    // (#436) back to a conversation another account had (session-owner): a new one, said; the same account: back as asked
+    let pj = h.join(".claude/projects").join(sl(&a1).chars().map(|c| if c.is_ascii_alphanumeric() { c } else { '-' }).collect::<String>());
+    let _ = std::fs::create_dir_all(&pj);
+    t.w(&cj, "{\"oauthAccount\":{\"accountUuid\":\"acct-now\"}}\n");
+    let own = |t: &Ctx, a: &str| t.w(pj.join("s7.jsonl"), format!("{{\"type\":\"user\"}}\n{{\"type\":\"session-owner\",\"accountUuid\":\"{a}\",\"sessionId\":\"s7\"}}\n"));
+    own(t, "acct-old");
+    let c1 = dry(t, &["open", "claude", "--tab", "hm1", "--", "--continue"]);
+    let c2 = dry(t, &["open", "claude", "--tab", "hm1", "--", "--resume", "s7", "--model", "x"]);
+    own(t, "acct-now");
+    let c3 = dry(t, &["open", "claude", "--tab", "hm1", "--", "-r", "s7"]);
+    t.check(
+        &format!("{p}kit open claude --continue/--resume ID of another account's conversation (#436): a new one, said; the same account: resumed"),
+        c1.rc == 0 && !c1.has("--continue") && c1.has("另一個帳號")
+            && c2.rc == 0 && !c2.has("--resume") && !line(c2.text(), "s7") && c2.has("--model")
+            && c3.rc == 0 && line(c3.text(), "-r") && line(c3.text(), "s7") && !c3.has("另一個帳號"),
+        &[&c1, &c2, &c3],
+    );
+    let _ = std::fs::remove_dir_all(h.join(".claude/projects"));
     t.kit(&["tab", "rm", "hm1"]);
     t.w(&cj, &cj0);
     if cj_new {
