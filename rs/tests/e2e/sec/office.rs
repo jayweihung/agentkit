@@ -610,6 +610,27 @@ fn unix(t: &mut Ctx) {
             && t.read(&lg).is_empty(),
         &[&p, &o2],
     );
+    // (#150) office.conf patrol_nudge=M: the patrol without --nudge (the Kit mod's) nudges too, once in M minutes
+    let (ocf, stamp) = (conf.join("office.conf"), td.join(".patrol-nudge"));
+    let oc0 = std::fs::read(&ocf).ok();
+    app(t, &ocf, "\npatrol_nudge=30\n");
+    t.w(&f("22"), format!("{o}\tnew\t\t\t沒人動\toffice\n{o}\ttake\tdev\tt7\t\t\n"));
+    t.w(&lg, "");
+    okh(t, at, &fhc, &["office", "patrol"]);
+    let n1 = cat(t, &lg);
+    t.w(&f("23"), format!("{o}\tnew\t\t\t也沒人動\toffice\n{o}\ttake\tdev\tt7\t\t\n"));
+    t.w(&lg, "");
+    okh(t, at, &fhc, &["office", "patrol"]);
+    t.check(
+        "office patrol, patrol_nudge=30: nudges without --nudge (a stamp in notes/tasks); again within 30 minutes: not",
+        n1.contains("task:22:patrol") && stamp.is_file() && !t.read(&lg).contains("task:23:"),
+        &[&n1],
+    );
+    match oc0 {
+        Some(b) => t.w(&ocf, b),
+        None => drop(std::fs::remove_file(&ocf)),
+    }
+    let _ = std::fs::remove_file(&stamp);
 
     // ---------- kit channel: a channel is a project, the repos it covers and its members (kit 0.30.0, kit api 1.37) ----------
     let ch = of.join("chan");

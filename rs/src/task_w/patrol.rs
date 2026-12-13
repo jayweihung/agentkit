@@ -736,7 +736,13 @@ pub fn patrol_main(args: &[B]) -> i32 {
         }
     }
     if !nudge {
-        return 0;
+        // (#150) patrol_nudge=M in office.conf, the cards here: the patrol without --nudge (the Kit mod's) nudges too, once in M minutes
+        let m = sh.office_get("patrol_nudge");
+        let stamp = sh.conf.join("notes/tasks/.patrol-nudge");
+        let due = digits(&m) && n10(&m) > 0 && sh.office_get("tasks").is_empty() && !stamp.metadata().and_then(|x| x.modified()).is_ok_and(|t| t.elapsed().is_ok_and(|d| d.as_secs() < n10(&m) as u64 * 60));
+        if !due || std::fs::write(&stamp, b"").is_err() {
+            return 0;
+        }
     }
     run(b"nudge", &n(idle), Some(&bb!(out, "\n")), quiet)
 }
