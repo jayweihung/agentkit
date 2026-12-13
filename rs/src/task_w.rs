@@ -375,6 +375,24 @@ fn nw(s: &[u8]) -> B {
     t
 }
 
+/// like: how alike two nw'd texts are (Dice over character pairs, 0..1); their digits differ: 0 (修 1 and 修 2 are two things)
+fn like(a: &[u8], b: &[u8]) -> f64 {
+    let (a, b) = (String::from_utf8_lossy(a).to_lowercase(), String::from_utf8_lossy(b).to_lowercase());
+    let dg = |s: &str| s.chars().filter(char::is_ascii_digit).collect::<String>();
+    if dg(&a) != dg(&b) {
+        return 0.0;
+    }
+    let pairs = |s: &str| {
+        let c: Vec<char> = s.chars().collect();
+        c.windows(2).map(|w| (w[0], w[1])).collect::<std::collections::HashSet<_>>()
+    };
+    let (x, y) = (pairs(&a), pairs(&b));
+    if x.len() < 3 || y.len() < 3 {
+        return 0.0;
+    }
+    2.0 * x.intersection(&y).count() as f64 / (x.len() + y.len()) as f64
+}
+
 /// wait_key's regexes, by hand: re2 ([01]?[0-9]|2[0-3]):([0-5][0-9])
 fn hhmm(x: &[u8]) -> Option<(i64, i64)> {
     let c = x.iter().position(|&c| c == b':')?;
@@ -3211,6 +3229,14 @@ impl<'a> Run<'a> {
         if !t.is_empty() {
             if let Some((j, o, _, _)) = self.task_open().into_iter().find(|x| nw(&x.3) == t) {
                 self.warn(bb!("提醒：任務 #", self.tn, " 的行動 #", n(j), " 已經有了（", if o.is_empty() { "沒指定給誰".as_bytes().to_vec() } else { o }, " 的），一樣的事不用再開；還是記下了"));
+            } else {
+                // (#377 A: wording alike, not the same: the open ones listed, the most alike first)
+                let mut l: Vec<(f64, i64, B)> = self.task_open().into_iter().map(|x| (like(&t, &nw(&x.3)), x.0, x.3)).filter(|x| x.0 >= 0.6).collect();
+                l.sort_by(|a, b| b.0.total_cmp(&a.0));
+                if !l.is_empty() {
+                    let ls: Vec<B> = l.iter().take(3).map(|(_, j, x)| bb!("#", n(*j), "「", x, "」")).collect();
+                    self.warn(bb!("提醒：任務 #", self.tn, " 有字面相像、還沒做完的行動：", ls.join("、".as_bytes()), "；是同一件事就收掉新的這項（kit task act ", self.tn, " ", n(nk + 1), " drop --why \"跟 #", n(l[0].1), " 重複\"）；還是記下了"));
+                }
             }
         }
         self.add(b"act", &tx, &bb!(ks, "|", to), None, b"")?;
@@ -4485,6 +4511,11 @@ mod t {
         assert!(why_left("不做了了".as_bytes()).is_empty());
         assert_eq!(why_left("跟 #3 重複，那邊做了".as_bytes()), "跟#3重複那邊做了".as_bytes());
         assert!(mach_path(b"mac:/a/b") && mach_path(b"ab:C:x") && !mach_path(b"m:/a") && !mach_path(b"/a:/b"));
+        // (#377 A) alike, other digits, unrelated
+        let l = |a: &str, b: &str| like(&nw(a.as_bytes()), &nw(b.as_bytes()));
+        assert!(l("kit task show 摺疊做完的行動", "kit task show 要摺疊做完的行動") >= 0.6);
+        assert_eq!(l("修 parser 加測試", "修 parser 加測試 2"), 0.0);
+        assert!(l("審 setup 662", "推 herdr-core 到 jay/main") < 0.6);
         assert_eq!(hhmm(b"9:05"), Some((9, 5)));
         assert_eq!(hhmm(b"24:00"), None);
         assert_eq!(Run::ymd(b"2026-12-10 15:30"), Some((2026, 12, 10, 15, 30)));

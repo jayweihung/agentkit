@@ -773,6 +773,15 @@ pub fn run(t: &mut Ctx) {
         has_line(&w1, &format!("kit: 提醒：任務 #{du} 的行動 #1 已經有了（dev 的），一樣的事不用再開；還是記下了")) && w2.is_empty() && w3.is_empty() && n_kind(&duf, "act") == 4,
         &[&w1, &w2, &w3],
     );
+    // (#377 A) wording alike: the open one listed
+    let lk = new_id(t, &["相像的行動"]);
+    at(t, "t7", &["task", "act", &lk, "kit task show 摺疊做完的行動"]);
+    let (_, w4) = err(t, &["task", "act", &lk, "kit task show 要摺疊做完的行動"]);
+    t.check(
+        "act: wording alike an open action (#377 A): 提醒 lists it, the drop to run; added still",
+        has_line(&w4, &format!("kit: 提醒：任務 #{lk} 有字面相像、還沒做完的行動：#1「kit task show 摺疊做完的行動」；是同一件事就收掉新的這項（kit task act {lk} 2 drop --why \"跟 #1 重複\"）；還是記下了")),
+        &[&w4],
+    );
     let n0 = wc_l(&duf);
     let e1 = tk(t, &["act", &du, "4", "補一句"]);
     let r2 = tk(t, &["act", &du, "9", "個檔案要改"]).rc;
