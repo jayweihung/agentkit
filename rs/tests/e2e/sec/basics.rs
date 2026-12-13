@@ -45,6 +45,10 @@ pub fn run(t: &mut Ctx) {
     // ---------- init ----------
     let o = t.kit(&["init", &t.team()]);
     t.check("init exit 0", o.rc == 0, &[&o]);
+    t.env("KIT_OFF", "1");
+    let (b, o) = (hsnap(&h), t.kit(&["sync"]));
+    t.check("KIT_OFF=1: kit does nothing, exit 1", o.rc == 1 && o.has("KIT_OFF=1") && hsnap(&h) == b, &[&o]);
+    t.unenv("KIT_OFF");
     let m = t.read(&my);
     t.check("include pulled third-party", m.contains(&*tp.to_string_lossy()), &[&m]);
     t.check("recommended added", m.contains("added: [rule:coding-style, skill:gerrit-workflow]"), &[&m]);

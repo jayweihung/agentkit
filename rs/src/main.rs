@@ -42,6 +42,12 @@ fn main() {
         }
     }
     let raw: Vec<Vec<u8>> = std::env::args_os().skip(1).map(|a| a.into_encoded_bytes()).collect();
+    // KIT_OFF=1: a test that must not reach the real kit, whatever PATH it ends up with (#150: a setup test ran app-ci, which
+    // puts ~/.local/bin first, and opened actions on real cards). Nothing is read or written
+    if std::env::var_os("KIT_OFF").is_some_and(|v| v == "1") {
+        eprintln!("kit：KIT_OFF=1（在測試裡），沒有做");
+        std::process::exit(1);
+    }
     // (kit status's, kit office patrol's own forms of task list: below)
     let special = matches!(raw.iter().map(|x| x.as_slice()).collect::<Vec<_>>().as_slice(), [b"task", b"list", b"--patrol" | b"--autodone" | b"--status"] | [b"task", b"list", b"--status", b"--lite"]);
     if !raw.is_empty() && raw[0] == b"task" && !special && !(raw.len() >= 2 && matches!(raw[1].as_slice(), b"stopcheck" | b"sendcheck" | b"check-commit")) {
