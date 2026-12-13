@@ -680,19 +680,38 @@ pub fn recheck_main(args: &[B]) -> i32 {
     }
     let every = { let e = env("KIT_RECHECK_EVERY"); if digits(&e) { n10(&e).max(1) } else { 5 } };
     let end = sh.now() + sec;
-    loop {
+    // one loop per question (t1h on 345cd3f: 做好了 pressed again started another): .recheck-<id> holds its end; a lock
+    // whose end is past (that loop died) does not count. A single check (no --for) takes none
+    let lock = r.pd.join(crate::sh::p(&bb!(".recheck-", id)));
+    if sec > 0 {
+        if std::fs::read(&lock).is_ok_and(|v| digits(&v) && n10(&v) > sh.now()) {
+            put(false, &bb!(id, " 已經有一支在重查\n"));
+            return 0;
+        }
+        let _ = std::fs::write(&lock, end.to_string());
+    }
+    let rc = loop {
         match patrol::check_answer(&mut r, &p) {
             Ok(w) => {
                 put(false, &bb!(id, " 檢查過了（", w, "）：當成站長答「做好了」\n"));
-                return 0;
+                break 0;
             }
             Err(why) if sh.now() + every > end => {
                 put(true, &bb!("kit: 還沒好：", why, "\n"));
-                return 1;
+                break 1;
             }
             Err(_) => std::thread::sleep(std::time::Duration::from_secs(every as u64)),
         }
+        // answered meanwhile (another loop, the patrol, him): nothing left to check
+        if !crate::pending::ids(&r.pd).contains(&id) {
+            put(false, &bb!(id, " 已經答掉了，不再查\n"));
+            break 0;
+        }
+    };
+    if sec > 0 {
+        let _ = std::fs::remove_file(&lock);
     }
+    rc
 }
 
 /// kit pending notify ID [--json] (#291 step 4): the question's notice in Herdr again, under a new id; 3: not its

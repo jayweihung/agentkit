@@ -8,6 +8,7 @@
 
 更新後要做：`kit self-update`。
 
+- **按好幾次「做好了」不會開好幾支重查（#433）**：同一題只有一支在背景重查；題目在別的地方答掉了，重查就停，不會一直跑到 10 分鐘。
 - **`kit open --tab <名字>` 開的格，說明頁的進度看得到了（#385）**：`kit note --page` 寫的 status.json 改放在 Herdr 格子編號的資料夾（跟說明頁、回覆 hook 找的一樣），不再放在分頁名字的資料夾，站長在旁邊看得到、hook 也不會一直說沒進度。
 - **測試叫不到真的 kit（#150）**：環境變數 `KIT_OFF=1` 時 kit 什麼都不做、結束碼 1：測試裡就算 PATH 被改過，也叫不到真的 kit、不會動到真的任務卡；kit 以 hook 身分跑（`--hook`、`*-hook`、Codex 的 `codex-guard`）時不認它，守門不會因為環境裡有它就放行。
 - **Windows 的 kit 測試不再看到測試外面的 agent（#431）**：kit-rs 往上找自己在哪個 agent 底下（`kit pending add`、`kit note`、`kit agents`、hook 找 Claude）時，`KIT_PROC_TOP` 指的就是 kit 自己算的那一層（Windows 上是啟動 kit-rs.exe 的程序）也會停，不再往上找；之前在 agent 格裡手動跑測試，會找到外面真的 `claude.exe`（`win-same-c` 的「pending add, no agent above」因此紅）。

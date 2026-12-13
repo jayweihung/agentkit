@@ -240,6 +240,18 @@ pub fn run(t: &mut Ctx) {
         !jp(&t.kit_out(&["pending", "--json"])).at("pending").arr().iter().any(|p| p.at("id").is_s("re433c"))
     });
     t.check("pending answer 做好了 not passed yet: kit rechecks on its own, the question goes once its check passes, no patrol (#433)", a6 != 0 && gone6, &[&a6, &gone6]);
+    // (t1h on 345cd3f) one recheck loop per question: a lock whose end is ahead: 0, not run; one whose end is past (that loop
+    // died): runs. Answered meanwhile (here the check itself takes the question away): it stops, the lock gone
+    let pd = x.conf.join("notes/pending");
+    t.kit(&["pending", "add", "--by-hand", "t", "--no-task", "t", "要你做：送四把", "--id", "re433d", "--keep", "--step", "按同意", "--check", &format!("rm -f '{}'; exit 1", pd.join("re433d").display())]);
+    t.w(&pd.join(".recheck-re433d"), "99999999999");
+    let l1 = t.kit2(&["pending", "recheck", "re433d", "--for", "10"]);
+    let still = jp(&t.kit_out(&["pending", "--json"])).at("pending").arr().iter().any(|p| p.at("id").is_s("re433d"));
+    t.w(&pd.join(".recheck-re433d"), "1");
+    t.env("KIT_RECHECK_EVERY", "1");
+    let l2 = t.kit2(&["pending", "recheck", "re433d", "--for", "10"]);
+    let s7 = format!("{}|{}|{}|{}|{}|{}", l1.rc, l1.out.trim(), still, l2.rc, l2.out.trim(), pd.join(".recheck-re433d").exists());
+    t.check("pending recheck --for: one loop per question (a live lock: not run; a past one: runs); answered meanwhile: stops, lock gone (#433)", s7 == "0|re433d 已經有一支在重查|true|0|re433d 已經答掉了，不再查|false", &[&s7]);
     t.check("pending recheck: the check run now; not yet: 1 with why; passed: answered from check, 0, the question gone (#433)", s5 == "1|kit: 還沒好：還沒收到|0|re433 檢查過了（做好了）：當成站長答「做好了」|false", &[&s5]);
     t.check(
         "pending add --step/--copy/--note/--open/--check: steps and check in its JSON, 做好了 its choice (要你做／請你 too, not one with choices); 做好了 checked first: refused with why while not done; the patrol runs the check: passed, answered 做好了 from check, the waiting action woken; pending done (taken back, not answered) does not wake: still waiting (#198; 0.32.40)",
