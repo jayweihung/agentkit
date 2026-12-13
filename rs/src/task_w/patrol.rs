@@ -1488,12 +1488,13 @@ fn cell_moved(r: &mut Run) -> i32 {
     }
     let cf = sh.conf.join("office.conf");
     let conf = std::fs::read(&cf).unwrap_or_default();
-    let chans: Vec<(B, Vec<B>)> = lines(&conf).filter_map(|l| {
+    let chan_of = |l: &[u8]| -> Option<(B, Vec<B>)> {
         let l = l.strip_suffix(b"\r").unwrap_or(l);
         let x = l.strip_prefix(b"channel.")?;
         let i = crate::sh::index_of(x, b".agents=")?;
         Some((x[..i].to_vec(), x[i + 8..].split(|&c| c == b',').map(|w| w.to_vec()).collect()))
-    }).collect();
+    };
+    let chans: Vec<(B, Vec<B>)> = lines(&conf).filter_map(chan_of).collect();
     let mut cells: Vec<B> = uses.iter().map(|x| x.1.clone()).chain(chans.iter().flat_map(|x| x.1.iter().filter_map(|w| cell(w)))).collect();
     cells.sort();
     cells.dedup();
@@ -1529,7 +1530,7 @@ fn cell_moved(r: &mut Run) -> i32 {
             }
             let ch: Vec<&[u8]> = chans.iter().filter(|x| x.1.iter().any(|w| cell(w).as_ref() == Some(a))).map(|x| &x.0[..]).collect();
             let what: Vec<B> = mine.iter().map(|x| bb!("#", x.0, " ", x.2)).chain(ch.iter().map(|c| bb!("頻道 ", c, " 的成員"))).collect();
-            let w = bb!("巡邏：", a, " 不在了，沒有同一個 agent 的新格接手；還等它的：", what.join("、".as_bytes()), "。請改派（新格用 kit open … --tab-env HC_TERMINAL_ID 開，kit 會自己搬過去）（#437）");
+            let w = bb!("巡邏：", a, " 不在了，沒有同一個 agent 的新格接手；還等它的：", what.join("、".as_bytes()), "。請改派（在 Herdr 的格裡用 kit open … --agent <名字> 開新格，kit 會自己搬過去）（#437）");
             for c in cards {
                 r.on_card(c);
                 let _ = r.add(b"notice", &w, b"", Some((b"", b"")), b"");
@@ -1559,20 +1560,25 @@ fn cell_moved(r: &mut Run) -> i32 {
             r.say(bb!("任務 #", c, "：", a, " 的 ", done.join("、".as_bytes()), " 改給 ", nt));
         }
     }
-    // the channels' members: the old cell's place taken by the new one
+    // the channels' members: the old cell's place taken by the new one (office.conf read again: what another kit wrote since kept;
+    // a link not replaced by a file)
+    if std::fs::symlink_metadata(&cf).is_ok_and(|m| m.file_type().is_symlink()) {
+        return 0;
+    }
+    let conf = std::fs::read(&cf).unwrap_or_default();
     let mut o = B::new();
     let mut ch = false;
     for l in lines(&conf) {
         let mut l = l.to_vec();
-        if let Some((nm, ag)) = chans.iter().find(|x| l.starts_with(&bb!("channel.", x.0, ".agents="))) {
+        if let Some((nm, ag)) = chan_of(&l) {
             let mut v: Vec<B> = Vec::new();
-            for w in ag {
+            for w in &ag {
                 let w = cell(w).and_then(|a| gone.iter().find(|x| x.0 == a && !x.1.is_empty())).map_or(w.clone(), |x| x.1.clone());
                 if !v.contains(&w) {
                     v.push(w);
                 }
             }
-            if v != *ag {
+            if v != ag {
                 l = bb!("channel.", nm, ".agents=", v.join(&b','), if l.ends_with(b"\r") { "\r" } else { "" });
                 r.say(bb!("頻道 ", nm, " 的成員：", ag.join(&b','), " → ", v.join(&b',')));
                 ch = true;

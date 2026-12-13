@@ -127,7 +127,7 @@ agent 檔的開頭可以寫 `rules:`、`skills:`、`mcp:`、`plugins:`（0.19.0 
 - 接回的 Claude 對話是別的帳號的（#436）：`kit open claude`（有沒有 `--tab` 都一樣）帶 `-c`／`--continue`／`-r <id>`／`--resume <id>` 時，看那段對話最後一行 `session-owner` 的帳號；跟現在登入的（`~/.claude.json` 的 `oauthAccount.accountUuid`）不一樣，就拿掉這幾個參數開新對話，印一行說舊的在哪，不會停在「This session belongs to another account」等人按。
 - 開著時加了東西：Claude 的技能下一句就讀得到，其他（規則、MCP、外掛；Codex、omp 的技能）要重開那個 agent。
 - macOS、Linux：kit 最後把自己換成工具（exec），畫面程式看到的就是工具本身。Windows 沒有 exec，kit 開工具、等它結束。
-- 沒給分頁名稱（或 `--tab-env` 的變數是空的）：跟 `kit run` 一樣用一個暫時的資料夾，工具結束就刪。在 Herdr 的格子裡（有 `HC_TERMINAL_ID`）帶了 `--agent`（或 `kit run <agent>`）時，kit 把這一格記成那個 agent 的（`tab.tsv` 的 `temp 1`，之後 `--tab` 開時重做成完整的分頁），巡邏才認得它是那個 agent 的新格（#437）；那一格已經記成別的 agent 的就不動。
+- 沒給分頁名稱（或 `--tab-env` 的變數是空的）：跟 `kit run` 一樣用一個暫時的資料夾，工具結束就刪。在 Herdr 的格子裡（有 `HC_TERMINAL_ID`）帶了 `--agent`（或 `kit run <agent>`）時，kit 把這一格記成那個 agent 的（`tab.tsv` 的 `temp 1`，之後 `--tab` 開時重做成完整的分頁），巡邏才認得它是那個 agent 的新格（#437）；那一格已經記成別的 agent 的就不動；試跑（`KIT_DRY_RUN`）也會記。
 - 在家目錄開（`kit open claude --tab <分頁>`）：kit 改在 `~/agents/<分頁>` 開，自己建的這個資料夾（權限 0700、是你的、不是捷徑）在 `~/.claude.json` 設成 Claude 信任的，背景開的格不會停在「要不要信任這個資料夾」；`kit tab rm` 把這個信任改回原來的樣子（資料夾留著，同名再開會再信任）。
   Windows 沒有權限位元和擁有者可以比，只看是不是 kit 建的、不是捷徑。
 
