@@ -217,13 +217,13 @@ rc 0
 -- after
 
 
-@@gold same: list --json --fields bad 391
+@@gold same: list --json --fields bad 143
 rc 1
 -- out
-{"error": {"code": "usage", "message": "--fields 沒有這一塊：nope（有 summary、kit、sources、tools、claude_mcp、items、items.<欄位>、blocked、kit_version_wanted、sign、here）"}}
+{"error": {"code": "usage", "message": "--fields 沒有這一塊：nope"}}
 
 -- err
-kit: --fields 沒有這一塊：nope（有 summary、kit、sources、tools、claude_mcp、items、items.<欄位>、blocked、kit_version_wanted、sign、here）
+kit: --fields 沒有這一塊：nope
 
 -- after
 
