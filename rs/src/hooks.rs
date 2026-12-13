@@ -224,6 +224,9 @@ fn claude_pid() -> Option<i64> {
     let t = ps_table();
     let top = s(&env("KIT_PROC_TOP")).parse::<i64>().unwrap_or(0);
     let me = kit_pid();
+    if me == top {
+        return None; // (ME the top itself, Windows' kit_pid in a test: nothing above it looked at)
+    }
     let mut p = t.iter().find(|x| x.0 == me)?.1;
     for _ in 0..8 {
         if p <= 1 {

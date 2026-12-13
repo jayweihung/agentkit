@@ -4,6 +4,12 @@
 更新：`kit self-update`，再 `kit sync`；終端機程式整個關掉重開。
 **每台跑 agent 的電腦或主機都要更新**（例如連到的 Linux），不然那台的 agent 用不到新功能。
 
+## 下一版（還沒出版）
+
+更新後要做：`kit self-update`（Windows）。
+
+- **Windows 的 kit 測試不再看到測試外面的 agent（#431）**：kit-rs 往上找自己在哪個 agent 底下（`kit pending add`、`kit note`、`kit agents`、hook 找 Claude）時，`KIT_PROC_TOP` 指的就是 kit 自己算的那一層（Windows 上是啟動 kit-rs.exe 的程序）也會停，不再往上找；之前在 agent 格裡手動跑測試，會找到外面真的 `claude.exe`（`win-same-c` 的「pending add, no agent above」因此紅）。
+
 ## 0.32.53（2026-12-14）
 
 更新後要做：`kit self-update`、`kit sync`（Mac、Linux、Windows）。Windows 上開著的 Codex、omp 要關掉重開（它們的 hook 還叫舊的 `lib\kit.ps1`，`kit sync` 改寫後才叫 `kit.cmd`），Codex 會再問一次要不要信任 kit 的 hook（在 Codex 裡 `/hooks` 按信任）。

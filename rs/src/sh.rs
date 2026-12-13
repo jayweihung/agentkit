@@ -756,7 +756,7 @@ pub fn agent_pid(me: i64) -> Option<(i64, &'static str)> {
             _ => None,
         }
     };
-    let mut p = up(me).unwrap_or(0);
+    let mut p = if me == top { 0 } else { up(me).unwrap_or(0) }; // (ME the top itself, Windows' kit_pid in a test: nothing above it looked at)
     for _ in 0..12 {
         if p <= 1 {
             break;
