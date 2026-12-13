@@ -925,7 +925,7 @@ fn sh(t: &mut Ctx, x: &Tk) {
     let none = |o: &Out| jp(o).at("matched").is("[]") && jp(o).at("posted").null();
     t.check(
         "--wait on:<name>: no eta by default (--eta given: kept); kit event on <name>: the whole name meets it (met, woken); a part of it does not; bad names refused",
-        o1.text() == format!("任務 #{h} 記下行動 #3：部署完再測（等 on:deploy-web，預計 5 分鐘內）")
+        o1.text() == format!("kit: 提醒：沒有哪項沒做完的行動提到 deploy-web，等於沒人會發 on:deploy-web；給會做完那件事的格加一項：kit task act {h} \"做完跑 kit event on deploy-web done\" --agent <格>，不然這項會一直等\n任務 #{h} 記下行動 #3：部署完再測（等 on:deploy-web，預計 5 分鐘內）")
             && wl == "on:core-upgrade 2:none\non:deploy-web 3:300"
             && jp(&o2).is(&format!(r#"{{"kind":"on","key":"core-upgrade","result":"done","matched":[{{"id":{h},"k":2,"agent":"ci6","tab":"t6","sent":true}}],"posted":null,"opened":false}}"#))
             && l.iter().any(|x| x.contains(&format!(" t6 [#my-repo #{h}] 等的事到了：on core-upgrade done（升好了） → 行動 #2：升級完就驗")))
@@ -1272,7 +1272,7 @@ fn ps(t: &mut Ctx, x: &Tk) {
     let l = t.hc_log().join("\n");
     t.check(
         "--wait on:<name>: no eta by default; kit event on <name>: the whole name meets it (met, woken), a part does not; bad names refused",
-        o1.text() == format!("任務 #{h} 記下行動 #3：部署完再測（等 on:deploy-web，預計 5 分鐘內）")
+        o1.text() == format!("kit: 提醒：沒有哪項沒做完的行動提到 deploy-web，等於沒人會發 on:deploy-web；給會做完那件事的格加一項：kit task act {h} \"做完跑 kit event on deploy-web done\" --agent <格>，不然這項會一直等\n任務 #{h} 記下行動 #3：部署完再測（等 on:deploy-web，預計 5 分鐘內）")
             && wl == "on:core-upgrade 2:none,on:deploy-web 3:300"
             && j2.at("matched").arr().len() == 1
             && j2.at("matched.0.k").is_n(2.0)

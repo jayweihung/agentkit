@@ -66,7 +66,7 @@ const DROP_HOW: &str = "寫為什麼不做、別人看得懂能判斷的，例�
 
 /// kit task's usage for what was typed (#377: the whole 1,600 bytes on one line hid the part asked for): that subcommand's
 /// forms, one a line; a word it does not take: the nearest one and the list; nothing typed: all of it
-fn short_use(sub: &[u8]) -> B {
+pub(crate) fn short_use(sub: &[u8]) -> B {
     let body = USE.trim_end().trim_start_matches("用法：");
     let forms: Vec<String> = body.split(" | kit task ").enumerate().map(|(i, f)| if i == 0 { f.to_string() } else { format!("kit task {f}") }).collect();
     let name = |f: &str| f.split(' ').nth(2).unwrap_or("").to_string();

@@ -1503,14 +1503,14 @@ fn win(t: &mut Ctx) {
         &[&p],
     );
     let p = ok(t, at, &["office", "patrol"]);
-    t.check("office patrol: one line each", p.text() == "#7 很久沒有動靜（3 小時前起）：卡住的\n#7 等的行動都做完了還沒開始（3 小時前起）：二", &[&p]);
+    t.check("office patrol: one line each", p.text() == "#7 很久沒有動靜（3 小時前起）：卡住的\n#7 等的行動都做完了還沒開始（3 小時前起）：二\n等站長答才能收的卡：\n  #7 q1「要你決定」（3 小時前起，沒有期限：要站長本人答）", &[&p]);
     // #286: patrol did not run for ~3 h (the Mac down): not counted, nothing stuck; the gap in down.tsv
     t.w(&conf.join("patrol.beat"), format!("{}\n", o + 60));
     let p = ok(t, at, &["office", "patrol"]);
     let dw = t.read(&conf.join("down.tsv"));
     t.check(
         "office patrol: the hours patrol did not run are not counted: nothing stuck; down.tsv has the gap",
-        p.text() == "（沒有卡住的任務）" && dw.split('\t').next() == Some(&*(o + 60).to_string()),
+        p.text() == "（沒有卡住的任務）\n等站長答才能收的卡：\n  #7 q1「要你決定」（3 小時前起，沒有期限：要站長本人答）" && dw.split('\t').next() == Some(&*(o + 60).to_string()),
         &[&p, &dw],
     );
     let _ = std::fs::remove_file(conf.join("down.tsv"));

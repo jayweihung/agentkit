@@ -1,7 +1,7 @@
 //! kit-rs's writes (tests/sh/rs-write.sh; #291): kit task, kit pending, kit event, kit channel reply, kit office patrol by kit-rs leave
 //! the very bytes bash left. One run of steps, each at a fixed time (KIT_RS_NOW) in one of three time zones, a fake hc that logs
 //! what it is asked; after each: the sha256 of its stdout, stderr, exit code, the hc log and the whole state folder against
-//! tests/sh/rs-write-gold.txt (from when bash and kit-rs were checked the same, byte for byte; rs-write-gold-305.txt: the steps whose
+//! tests/sh/rs-write-gold.txt (from when bash and kit-rs were checked the same, byte for byte; #377: 25 steps anew, their words and hc asks changed on purpose; rs-write-gold-305.txt: the steps whose
 //! hc log changed on purpose). Some steps again on hcs with and without the tiers (#305); then what only kit-rs does (#335, #341,
 //! #348, #351), its own checks. Linux and macOS (bash's gold).
 use crate::ctx::{json, json_keys, Ctx};

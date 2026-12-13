@@ -776,11 +776,11 @@ fn sh(t: &mut Ctx, x: &Tk) {
     let k3 = rhp2(t, &["act", &q, "等掛的題", "--wait", "ask:q-confirm-8"]);
     let k4 = rhp2(t, &["act", &q, "等這格", "--wait", "ask:t9"]);
     t.check(
-        "task act --wait ask:<key> not a pending here, not a tab or agent: refused (kit 0.32.40, t1j); a pending here, a tab: taken, no word (kit 0.32.10; the tab itself is told, 9858d8c)",
+        "task act --wait ask:<key> not a pending here, not a tab or agent: refused (kit 0.32.40, t1j); a pending here: taken, no word; a tab: taken, told of the action given to it (kit 0.32.10, #377; the tab itself is told, 9858d8c)",
         k1.rc != 0
             && k1.err.trim_end_matches('\n') == "kit: ask:nobody-key 不是待答的題（kit pending），也不是叫得到的格或 agent：等不到。等站長答題先 kit pending add --id nobody-key 掛題；等別台的格寫 ask:機器/格子"
             && k3.err.is_empty()
-            && !k4.err.contains("提醒")
+            && k4.err.contains("kit: 提醒：行動 #1 是給 t9 的，它標完成不算回答")
             && !k4.err.contains("等不到"),
         &[&k1.err, &k3.err, &k4.err],
     );
