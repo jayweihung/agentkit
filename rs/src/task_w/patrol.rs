@@ -137,7 +137,7 @@ fn part<'a>(sh: &'a Sh, r: &mut Run<'a>, name: &[u8], a1: &[u8], inp: Option<&[u
                 if !digits(&f[0]) {
                     continue;
                 }
-                if r.kit_sub(&[b"task", b"done", &f[0], "內部卡做完自動收".as_bytes(), b"--proof", &f[1]], &[("QUIET", b"1")], false, false) == 0 {
+                if r.kit_sub(&[b"task", b"done", &f[0], "內部卡做完自動收".as_bytes(), b"--proof", &f[1]], &[("QUIET", b"1"), ("KIT_AUTODONE", b"1")], false, false) == 0 {
                     r.say(bb!("任務 #", f[0], " 自動收了：", f[1]));
                 }
             }

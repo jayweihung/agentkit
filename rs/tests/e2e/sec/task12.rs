@@ -44,12 +44,12 @@ pub fn run(t: &mut Ctx) {
     let mut pv = String::new();
     let pfs = ["站長答 accept-251：通過", "看了 run 48309121273 全綠", "寫在 home:notes/x.md", "kit 0.32.43 出版了", "v1.2 released", "寫在說明頁 1210-0000-證據頁.html，請看", "kit 0.32.43 好了，答 accept-999", "做好了，沒問題"];
     for (i, pf) in pfs.iter().enumerate() {
-        pv += &format!("{} ", grep_c(t.kit(&["task", "act", "1", &(i + 1).to_string(), "done", "--proof", pf]).text(), "提醒"));
+        pv += &format!("{} ", grep_c(t.kit(&["task", "act", "1", &(i + 1).to_string(), "done", "--proof", pf]).text(), "只寫一句話不算驗證"));
     }
-    pv += &grep_c(t.kit(&["task", "act", "1", "9", "done", "--proof", "截了圖看過", "--shot", "a.png"]).text(), "提醒").to_string();
+    pv += &grep_c(t.kit(&["task", "act", "1", "9", "done", "--proof", "截了圖看過", "--shot", "a.png"]).text(), "只寫一句話不算驗證").to_string();
     back(t, &x);
     t.check(
-        "--proof: an answered question's id, a GitHub run id, <machine>:<path>, a version and 出版/released, a page's file name, --shot are evidence; a version alone, an unanswered id, words: 提醒 (#79 action 29)",
+        "--proof: an answered question's id, a GitHub run id, <machine>:<path>, a version and 出版/released, a page's file name, --shot are evidence; a version alone, an unanswered id, words: refused (#79 action 29)",
         pv == "0 0 0 0 0 0 1 1 0",
         &[&pv],
     );
@@ -140,10 +140,10 @@ pub fn run(t: &mut Ctx) {
     kt(t, "t2", &["task", "act", "1", "八", "--wait", &format!("ci:{}", &l40[..8])]);
     t.kit(&["event", "ci", l40, "ok"]);
     t.w(&ek.join("log"), "");
-    kt(t, "t2", &["task", "act", "1", &j7.to_string(), "done", "--proof", "x"]);
+    kt(t, "t2", &["task", "act", "1", &j7.to_string(), "done", "--proof", "#1 過"]);
     let u1 = rd(&ek.join("log"));
-    kt(t, "t2", &["task", "act", "1", &(j7 + 1).to_string(), "done", "--proof", "x"]);
-    kt(t, "t2", &["task", "act", "1", &(j7 + 2).to_string(), "done", "--proof", "x"]);
+    kt(t, "t2", &["task", "act", "1", &(j7 + 1).to_string(), "done", "--proof", "#1 過"]);
+    kt(t, "t2", &["task", "act", "1", &(j7 + 2).to_string(), "done", "--proof", "#1 過"]);
     back(t, &x);
     let u2 = rd(&ek.join("log"));
     let uq = |s: &str| s.lines().filter(|l| l.starts_with("unqueue ") && l.contains(&format!("--key task:1:event:ci:{l40}"))).count();
@@ -610,8 +610,8 @@ pub fn run(t: &mut Ctx) {
     let a1 = an(&kt(t, "t3", &["task", "act", "1", "等題 a", "--agent", "t41", "--wait", "ask:q365a"]).text());
     let a2 = an(&kt(t, "t3", &["task", "act", "1", "等題 b", "--agent", "t41", "--wait", "ask:q365b"]).text());
     kt(t, "t3", &["task", "act", "1", "也等題 b", "--agent", "t30", "--wait", "ask:q365b"]);
-    kt(t, "t41", &["task", "act", "1", &a1, "done", "--proof", "不用了"]);
-    kt(t, "t41", &["task", "act", "1", &a2, "done", "--proof", "不用了"]);
+    kt(t, "t41", &["task", "act", "1", &a1, "done", "--proof", "不用了，見 #1"]);
+    kt(t, "t41", &["task", "act", "1", &a2, "done", "--proof", "不用了，見 #1"]);
     sends(t);
     let k1 = t.kit(&["office", "patrol"]);
     let w1 = sends(t);

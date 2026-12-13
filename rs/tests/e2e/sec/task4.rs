@@ -402,9 +402,9 @@ pub fn run(t: &mut Ctx) {
         &[&p1, &n1, &o7, &s5],
     );
 
-    // ---------- --proof evidence: a commit (its CI here: red, still running; one green: enough), #N, a URL or machine:/path (form only), a file here (it has to be there); short of it: 提醒 on stderr, the done goes on (kit 0.32.9) ----------
+    // ---------- --proof evidence: a commit (its CI here: red, still running; one green: enough), #N, a URL or machine:/path (form only), a file here (it has to be there), another machine's (home ~/x); short of it: refused, said on stderr, counted (#79) ----------
     let v = new_id(t, &["證據"]);
-    for i in 1..=24 {
+    for i in 1..=27 {
         tk(t, &["act", &v, &format!("a{i}")]);
     }
     append(&td.join("events.tsv"), b"1\tci\tabc1234def0\tfail\tx\t\t\n2\tci\t5e51a0fc0f\tok\tx\t\t\n3\tci\t77aa001beef\trunning\tx\t\t\n4\tci\tc0ffee1aa\tfail\tx\t\t\n5\tci\tc0ffee1aa\trunning\tx\t\t\n6\tscratch\td00d1e5aa\tok\tx\t\t\n7\tci\td00d1e5aa\trunning\tx\t\t\n");
@@ -444,11 +444,20 @@ pub fn run(t: &mut Ctx) {
     g79 += &pv(t, "20", "看了 order-pick 對").1;
     g79 += &pv(t, "21", "照 design-79.html 改好").1;
     let (_, v22) = pv(t, "22", "照設計稿改好");
+    // (#79) a path right after a machine kit knows (tabs/.far's): that machine's file, not looked for here; another word: looked for
+    t.w(&x.conf.join("tabs/.far"), "home/t2\tci79\trun\n");
+    let mut gfar = String::new();
+    gfar += &pv(t, "23", "裝好 home ~/nope-79/a").1;
+    gfar += &pv(t, "24", "放上 home 的 ~/nope-79/b").1;
+    gfar += &pv(t, "25", "換好（home /usr/local/bin/nope-79）").1;
+    gfar += &pv(t, "26", "寫在 home:~/nope-79/c").1;
+    let (q27, v27) = pv(t, "27", "裝好 nowhere ~/nope-79/a");
+    let _ = std::fs::remove_file(x.conf.join("tabs/.far"));
     let n1 = n_kind(&x.card(&v), "actdone");
-    let p1 = "kit: 提醒（之後會擋下）：只寫一句話不算驗證：";
+    let p1 = "kit: 只寫一句話不算驗證：";
     t.check(
-        "task act K done --proof: one sentence, a red or running commit, a file not there: 提醒 (says what counts), done anyway; a green commit, repo@sha, a file there, owner/repo#N, a URL, machine:/path, C:/path, another machine's file: nothing said; empty: usage",
-        q1 == 0
+        "task act K done --proof: one sentence, a red or running commit, a file not there: refused (says what counts), not done; a green commit, repo@sha, a file there, owner/repo#N, a URL, machine:/path, C:/path, another machine's file: nothing said; empty: usage",
+        q1 != 0
             && v1.starts_with(p1)
             && v1[p1.len()..].contains("commit")
             && v2.contains("abc1234 CI 是紅的")
@@ -457,19 +466,24 @@ pub fn run(t: &mut Ctx) {
             && v5.contains("只寫一句話不算驗證")
             && gs.is_empty()
             && e0.rc != 0
-            && n1 == 21,
+            && n1 == 18,
         &[&v1, &v2, &v3, &v4, &v5, &gs, &e0, &n1],
     );
     t.check(
-        "task act K done --proof (#79): CI as it is now (red, then a rerun: running), only the shas a clause says are green (綠, 全過, green; scratch's green too); a sha256, a sha all digits, home：/path (fullwidth colon), a --shot's or --page's name on the card: nothing said; a sentence: 提醒",
+        "task act K done --proof (#79): home ~/x, home 的 ~/x, home /x, home:~/x (home a machine kit knows): another machine's file, not looked for here; nowhere ~/x: looked for, refused",
+        gfar.is_empty() && q27 != 0 && v27.contains("檔案找不到：") && v27.contains("nope-79/a"),
+        &[&gfar, &v27],
+    );
+    t.check(
+        "task act K done --proof (#79): CI as it is now (red, then a rerun: running), only the shas a clause says are green (綠, 全過, green; scratch's green too); a sha256, a sha all digits, home：/path (fullwidth colon), a --shot's or --page's name on the card: nothing said; a sentence: refused",
         v14.contains("c0ffee1 CI 還在跑") && !v14.contains("紅") && g79.is_empty() && v22.contains("只寫一句話不算驗證"),
         &[&v14, &g79, &v22],
     );
     let pw: Vec<String> = file_lines(&td.join("proof-warn.tsv")).into_iter().filter(|l| l.split('\t').nth(1) == Some(v.as_str())).collect();
     let pwj = pw.join("\n");
     t.check(
-        "task act K done --proof short of evidence: each 提醒 also counted in tasks/proof-warn.tsv (time, card, tab, what, the proof) to see before PROOF_BLOCK (#79)",
-        pw.len() == 7 && pw.iter().any(|l| l.split('\t').nth(4) == Some("測過") && l.contains("只寫一句話不算驗證")),
+        "task act K done --proof short of evidence: each refusal counted in tasks/proof-warn.tsv (time, card, tab, what, the proof; #79)",
+        pw.len() == 8 && pw.iter().any(|l| l.split('\t').nth(4) == Some("測過") && l.contains("只寫一句話不算驗證")),
         &[&pwj],
     );
 

@@ -814,7 +814,7 @@ fn ps(t: &mut Ctx, x: &Tk) {
     let bad = x.tk.join("bad.png");
     t.w(&bad, "not an image");
     let (imgs, bads) = (img.to_string_lossy().into_owned(), bad.to_string_lossy().into_owned());
-    let r1 = tk(t, &["act", &u, "1", "done", "--proof", "看了 /etc/hosts", "--shot", &imgs]);
+    let r1 = tk(t, &["act", &u, "1", "done", "--proof", "看了截圖", "--shot", &imgs]);
     let o2 = tk(t, &["say", &u, "畫面", "--shot", &bads]);
     let r3 = tk(t, &["say", &u, "畫面", "--shot", &imgs]);
     let j = show(t, &u);

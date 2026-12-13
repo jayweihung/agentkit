@@ -285,6 +285,13 @@ fn said_green(x: &[u8]) -> Vec<B> {
 fn blank(x: &[u8]) -> bool {
     x.iter().all(|c| matches!(c, b' ' | b'\t' | b'\r' | b'\n'))
 }
+/// word_before S : the name S ends with (spaces and a 的 after it skipped): home of "裝在 home 的 "
+fn word_before(s: &[u8]) -> &[u8] {
+    let te = |s: &[u8]| s.len() - s.iter().rev().take_while(|&&c| is_space(c)).count();
+    let s = &s[..te(s)];
+    let s = s.strip_suffix("的".as_bytes()).map_or(s, |x| &x[..te(x)]);
+    &s[s.iter().rposition(|&c| !(c.is_ascii_alphanumeric() || b"._-".contains(&c))).map_or(0, |k| k + 1)..]
+}
 fn is_space(c: u8) -> bool {
     matches!(c, b' ' | b'\t' | b'\n' | 0x0b | 0x0c | b'\r')
 }
@@ -2606,8 +2613,13 @@ impl<'a> Run<'a> {
     }
 
     // ---------- proof, why ----------
-    fn proof_no(&self, m: B) {
-        self.warn(bb!("提醒（之後會擋下）：", m));
+    /// proof_no M : refused, said; counted in proof-warn.tsv (time, card, tab, what, the proof) to see how many are refused (#79)
+    fn proof_no(&self, m: B) -> R<()> {
+        // shortcut: kit's own marks (patrol autodone, a goal back under, jay's 驗收, CI green for an action) say what kit saw, not
+        // an agent's claim: not refused; an env anyone can set, move it in-process if agents start using it
+        if env("KIT_AUTODONE") == b"1" {
+            return Ok(());
+        }
         let mut tab = env("KIT_TAB");
         if tab.is_empty() {
             tab = env("HC_TERMINAL_ID");
@@ -2617,6 +2629,11 @@ impl<'a> Run<'a> {
         let l: B = bb!(n(self.sh.now()), "\t", tn, "\t", tab, "\t", m, "\t", pl, "\n").into_iter().filter(|&c| c != b'\r').collect();
         use std::io::Write as _;
         let _ = std::fs::OpenOptions::new().append(true).create(true).open(self.td.join("proof-warn.tsv")).and_then(|mut f| f.write_all(&l));
+        die("usage", m)
+    }
+    /// far_machine W : W is another machine kit knows (tabs/.far's, hc machine ls): a path after it is that machine's file (#79)
+    fn far_machine(&self, w: &[u8]) -> bool {
+        !w.is_empty() && w != self.sh.this_machine() && (self.sh.far().iter().any(|f| f.0.split(|&c| c == b'/').next() == Some(w)) || self.machines().iter().any(|m| m.0 == w))
     }
     fn proof_blank(&self) -> R<()> {
         if blank(&self.pf) {
@@ -2630,7 +2647,7 @@ impl<'a> Run<'a> {
         if far_tab(&env("KIT_TAB")) {
             // the cards here, the proof checked on its machine: nothing found there, then the card's attachments (#79)
             if env("KIT_PROOF_WEAK") == b"1" && !self.proof_att(&self.pf) {
-                self.proof_no(bb!("只寫一句話不算驗證：", PROOF_HOW));
+                return self.proof_no(bb!("只寫一句話不算驗證：", PROOF_HOW));
             }
             return Ok(());
         }
@@ -2701,9 +2718,9 @@ impl<'a> Run<'a> {
                         pp.pop();
                     }
                 }
-                if !p(&pp).exists() {
-                    self.proof_no(bb!("--proof 裡的檔案找不到：", pp, "（證據要是真的在的檔案；別台的寫 機器:/路徑）"));
-                    return Ok(());
+                // home ~/x, home 的 /x: the word before it another machine: its file, not looked for here (#79)
+                if !p(&pp).exists() && !self.far_machine(word_before(&line[..i])) {
+                    return self.proof_no(bb!("--proof 裡的檔案找不到：", pp, "（證據要是真的在的檔案；別台的寫 機器:/路徑）"));
                 }
                 i = e;
             }
@@ -2713,7 +2730,7 @@ impl<'a> Run<'a> {
             if env("KIT_TASKS_HERE").is_empty() && (!self.ton.is_empty() || !self.sh.office_get("tasks").is_empty()) {
                 self.pweak = true;
             } else if !self.proof_att(&t) {
-                self.proof_no(bb!("只寫一句話不算驗證：", PROOF_HOW));
+                return self.proof_no(bb!("只寫一句話不算驗證：", PROOF_HOW));
             }
         }
         Ok(())
@@ -2822,7 +2839,7 @@ impl<'a> Run<'a> {
                 }
             }
             if !g && !b.is_empty() {
-                self.proof_no(bb!("還不能標做完：", b, "；綠了再標"));
+                self.proof_no(bb!("還不能標做完：", b, "；綠了再標"))?;
             }
         }
         self.task_text(&self.pf, PEND_MAX, true)
@@ -5322,6 +5339,9 @@ mod t {
         assert!(why_left("不做了了".as_bytes()).is_empty());
         assert_eq!(why_left("跟 #3 重複，那邊做了".as_bytes()), "跟#3重複那邊做了".as_bytes());
         assert!(mach_path(b"mac:/a/b") && mach_path(b"ab:C:x") && !mach_path(b"m:/a") && !mach_path(b"/a:/b"));
+        for (s, w) in [(" 裝好 home", "home"), ("放上 home  的 ", "home"), ("(win-build ", "win-build"), ("截圖 ", ""), ("首頁的", "")] {
+            assert_eq!(word_before(s.as_bytes()), w.as_bytes(), "{s}");
+        }
         // (#79) a sha: 7 or more hex with a digit (sha256, all digits too); green: only the ones its clause says are
         let sha256 = "d379fe51bbfb80b6560db99a59e84c650482062a96ea3001ea19ac79df21c324";
         assert_eq!(proof_shas(format!("Kit 1.106（8560169）、{sha256}、defaced、abc123、run 2026").as_bytes()), vec![b"8560169".to_vec(), sha256.as_bytes().to_vec()]);

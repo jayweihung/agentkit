@@ -949,7 +949,7 @@ impl<'a> Run<'a> {
                 }
                 for k in a.split(|&c| c == b',').filter(|k| !k.is_empty()) {
                     let pr = bb!("CI ", dk, " 全綠（", pf, " 寫 Action: ", k, "）");
-                    if !self.kit(&[b"task", b"act", &t, k, b"done", b"--proof", &pr], &[("KIT_TAB", b""), ("HC_TERMINAL_ID", b""), ("KIT_TAB_PARENTS", b"0"), ("QUIET", b"1"), ("JSON_OUT", b"")]) {
+                    if !self.kit(&[b"task", b"act", &t, k, b"done", b"--proof", &pr], &[("KIT_TAB", b""), ("HC_TERMINAL_ID", b""), ("KIT_TAB_PARENTS", b"0"), ("QUIET", b"1"), ("JSON_OUT", b""), ("KIT_AUTODONE", b"1")]) {
                         continue;
                     }
                     md = true;

@@ -203,7 +203,7 @@ howto-h6";
     let hint = kt(t, "t1", &["task", "act", "1", "看手機", "--wait", "ask:t2"]);
     kt(t, "t1", &["task", "act", "1", "看平板", "--wait", "ask:t2"]);
     kt(t, "t1", &["task", "act", "1", "看桌機", "--agent", "t3", "--wait", "ask:t2"]);
-    kt(t, "t2", &["task", "act", "1", "1", "done", "--proof", "做好了"]);
+    kt(t, "t2", &["task", "act", "1", "1", "done", "--proof", "做好了 #1"]);
     b.s(&mt("done"));
     kt(t, "t2", &["task", "say", "1", "還在改"]);
     b.s(&mt("progress"));

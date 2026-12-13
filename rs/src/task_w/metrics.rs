@@ -627,7 +627,7 @@ pub(crate) fn goals_check(r: &mut Run) {
             }
         } else if a == "close" {
             let pf = bb!(lb, " 從 ", wait_hm(&s0), " 起 ≤ ", mx, "（現在 ", v, "；", pb(&f), "）");
-            if r.kit_sub_io(&[b"task", b"done", &c, "目標數字回到上限內 2 小時，kit 自動結卡".as_bytes(), b"--proof", &pf, b"--all"], &[("QUIET", b"1"), ("-JSON_OUT", b"")], false, true, false) == 0 {
+            if r.kit_sub_io(&[b"task", b"done", &c, "目標數字回到上限內 2 小時，kit 自動結卡".as_bytes(), b"--proof", &pf, b"--all"], &[("QUIET", b"1"), ("-JSON_OUT", b""), ("KIT_AUTODONE", b"1")], false, true, false) == 0 {
                 r.say(bb!(lb, " 從 ", wait_hm(&s0), " 起 ≤ ", mx, "：任務 #", c, " 做完了"));
                 c.clear();
             }

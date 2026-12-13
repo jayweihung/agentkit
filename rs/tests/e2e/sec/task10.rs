@@ -306,8 +306,8 @@ kit: 任務 #1 沒有這張截圖：1-say-x.png";
     let nw = lg.lines().filter(|l| l.contains(" --env KIT_PROOF_WEAK=1 ")).count();
     let pw = rd(&sc.join("notes/tasks/proof-warn.tsv"));
     t.check(
-        "#79 far cards: a proof with nothing to check on its machine: KIT_PROOF_WEAK=1 on hc exec; the cards' machine: the card's --page named: nothing said; else 提醒 (back on stderr), counted there",
-        w1.rc == 0 && !w1.has("提醒") && w2.rc == 0 && w2.has("只寫一句話不算驗證") && nw == 2 && pw.lines().count() == 1 && pw.contains("\tfar1/t5\t"),
+        "#79 far cards: a proof with nothing to check on its machine: KIT_PROOF_WEAK=1 on hc exec; the cards' machine: the card's --page named: nothing said; else refused (back on stderr, exit 1), counted there",
+        w1.rc == 0 && !w1.has("提醒") && w2.rc != 0 && w2.has("只寫一句話不算驗證") && !w2.has("提醒") && nw == 2 && pw.lines().count() == 1 && pw.contains("\tfar1/t5\t"),
         &[&w1, &w2, &lg, &pw],
     );
 

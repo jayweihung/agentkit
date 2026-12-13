@@ -545,13 +545,13 @@ fn accept(r: &mut Run, id: &[u8]) -> R<()> {
     let pf = bb!("站長驗收通過：", id, "（#", o, " 的驗收題）");
     for k in &acc {
         // (#152 action 58: the action that waited for this 驗收 is done now, not moved)
-        if !r.kit(&[b"task", b"act", &o, &n(k), b"done", b"--proof", &pf], &[("JSON_OUT", b""), ("QUIET", b"1"), ("KIT_TASKS_HERE", b"1")]) {
+        if !r.kit(&[b"task", b"act", &o, &n(k), b"done", b"--proof", &pf], &[("JSON_OUT", b""), ("QUIET", b"1"), ("KIT_TASKS_HERE", b"1"), ("KIT_AUTODONE", b"1")]) {
             r.warn(bb!("#", o, " 的行動 #", n(k), " 沒標成做完（站長驗收通過 ", id, "）"));
         }
     }
     let mv = if m.is_empty() { B::new() } else { bb!("；還沒做完的 ", n(c), " 項搬到 #", m) };
     r.notice(&bb!("站長驗收通過，這張收了", mv), b"")?;
-    if !r.kit(&[b"task", b"done", &o, "站長驗收通過".as_bytes(), b"--proof", &pf, b"--all"], &[("JSON_OUT", b""), ("QUIET", b"1"), ("KIT_TASKS_HERE", b"1")]) {
+    if !r.kit(&[b"task", b"done", &o, "站長驗收通過".as_bytes(), b"--proof", &pf, b"--all"], &[("JSON_OUT", b""), ("QUIET", b"1"), ("KIT_TASKS_HERE", b"1"), ("KIT_AUTODONE", b"1")]) {
         r.warn(bb!("#", o, " 沒收成（站長驗收通過 ", id, "）"));
         return Ok(());
     }

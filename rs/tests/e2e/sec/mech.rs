@@ -79,7 +79,7 @@ pub fn run(t: &mut Ctx) {
     t.kit(&["task", "new", "大卡"]);
     t.kit(&["task", "act", "1", &"做".repeat(100)]);
     t.kit(&["task", "act", "1", "還沒做"]);
-    t.kit(&["task", "act", "1", "1", "done", "--proof", "跑了 tests/sh/mech.sh 看到全過"]);
+    t.kit(&["task", "act", "1", "1", "done", "--proof", "跑了 tests/sh/mech.sh 看到全過 #1"]);
     let s1 = t.kit_out(&["status", "--json", "--fields", "tasks"]);
     let s2 = t.kit_out(&["status", "--json", "--fields", "tasks", "--lite"]);
     let l = leaves(s2.text());
@@ -188,7 +188,7 @@ pub fn run(t: &mut Ctx) {
     l1.push(sends(&*t));
     ke(t, &t7, false, &["task", "act", &c, "等 PR", "--wait", "pr:4711"]);
     t.kit(&["event", "pr", "4711", "merged"]);
-    ke(t, &t7, false, &["task", "act", &c, "2", "done", "--proof", "合了"]);
+    ke(t, &t7, false, &["task", "act", &c, "2", "done", "--proof", "合了 #4711"]);
     t.w(&log, "");
     let e = t.kit(&["event", "pr", "4711", "fail"]);
     l1.extend(e.lines().last().map(String::from));

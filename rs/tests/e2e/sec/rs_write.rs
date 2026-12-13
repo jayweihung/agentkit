@@ -788,6 +788,22 @@ pub fn run(t: &mut Ctx) {
             None => l.to_string(),
         }
     };
+    if std::env::var("KIT_GOLD").as_deref() == Ok("update") {
+        // this run's lines kept as the gold; a #305 step keeps the gold's hc (it has to differ from what kit-rs sends now)
+        let old_hc = |l: &str| l.split_once(" hc ").and_then(|(_, r)| r.split(' ').next()).map(String::from);
+        let ng: String = wgold
+            .iter()
+            .enumerate()
+            .map(|(k, l)| {
+                let n = l.split('\t').next().unwrap_or("");
+                match (rx305.iter().any(|x| x == n), gl.get(k).and_then(|g| old_hc(g)), old_hc(l)) {
+                    (true, Some(o), Some(c)) => format!("{}\n", l.replacen(&format!(" hc {c} "), &format!(" hc {o} "), 1)),
+                    _ => format!("{l}\n"),
+                }
+            })
+            .collect();
+        std::fs::write(t.repo().join("tests/gold/rs-write/rs-write-gold.txt"), ng).unwrap();
+    }
     let gs: Vec<&str> = rx305.iter().filter(|n| gl.iter().any(|g| g.split_once('\t').is_some_and(|(gn, _)| gn == n.as_str()) && wgold.contains(&g.to_string()))).map(String::as_str).collect();
     let mut gd = Vec::new();
     for k in 0..gl.len().max(wgold.len()) {
