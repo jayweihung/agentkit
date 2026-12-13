@@ -942,7 +942,7 @@ fn review_fallback(r: &mut Run) -> i32 {
         }
         let x = lines(&md).map(|l| { let p: Vec<&[u8]> = l.split(|&c| c == b'\t').collect(); bb!("#", fd(&p, 0), " 行動 ", fd(&p, 1)) }).collect::<Vec<_>>().join("、".as_bytes());
         let _ = std::fs::remove_file(&m);
-        if !r.sh.tell_tier("digest", &t, &bb!("你停住的時候，kit 把要你審的改給 ", bk, "：", x, "。回來了就看卡上，還要補的直接在卡上說"), Some(b"review-back"), None) {
+        if !r.sh.tell_tier("digest", &t, &bb!("你停住的時候，kit 把要你審的改給 ", bk, "：", x, "。回來了就看卡上，還要補的直接在卡上說"), Some(format!("review-back:{now}").as_bytes()), None) {
             r.warn(bb!("沒送到 ", rv, "（審查改給 ", bk, " 的事）"));
         }
         return 0;

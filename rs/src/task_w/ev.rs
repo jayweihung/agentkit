@@ -728,12 +728,17 @@ impl<'a> Run<'a> {
             }
             gw.push(h);
         }
-        // the actions of one card woken in one tab: one message (one key: the event's, a newer one of it replaces it)
-        let mut gs: Vec<(usize, Vec<i64>, B, B)> = Vec::new(); // (its first in gw, the actions, channel, "#j：text；…")
+        // the actions of one card woken in one tab: one message (one key: the event's, a newer one of it replaces it). Grouped by
+        // the tab it goes to, however each was given (--agent, the tab that wrote it): two messages to one tab under one key, hc
+        // keeps the last (t1h on 930f151); sent as the last of them
+        let dst = |h: &Hit| if h.t.is_empty() { self.sh.agent_tab(&h.ag).unwrap_or_default() } else { h.t.clone() };
+        let ds: Vec<B> = gw.iter().map(dst).collect();
+        let mut gs: Vec<(usize, Vec<i64>, B, B)> = Vec::new(); // (the last of it in gw, the actions, channel, "#j：text；…")
         for (i, h) in gw.iter().enumerate() {
             let x = bb!("#", n(h.j), "：", h.x);
-            match gs.iter_mut().find(|g| gw[g.0].id == h.id && gw[g.0].ag == h.ag && gw[g.0].t == h.t) {
+            match gs.iter_mut().find(|g| gw[g.0].id == h.id && if ds[i].is_empty() { ds[g.0].is_empty() && gw[g.0].ag == h.ag && gw[g.0].t == h.t } else { ds[g.0] == ds[i] }) {
                 Some(g) => {
+                    g.0 = i;
                     g.1.push(h.j);
                     g.2 = h.ch.clone();
                     g.3 = bb!(g.3, "；", x);

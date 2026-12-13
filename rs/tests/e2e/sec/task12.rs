@@ -111,6 +111,24 @@ pub fn run(t: &mut Ctx) {
         lk.lines().any(|l| l.starts_with("send --json --digest --key task:1:event:ci:bcdef12") && l.contains(" --ttl 21600 t2 ")),
         &[&lk],
     );
+    // three actions of one card wait on one event, given three ways (the tab's own, --agent qa: that tab's agent, --agent t2)
+    // and all go to t2: one message under the key, all three in it (three under one key: hc keeps only the last, t1h on 930f151)
+    sub(t, &x, &tc, &tw, false);
+    t.path_first(&[&ek.join("bin")]);
+    t.w(&tc.join("tabs/t2/tab.tsv"), "agent\tqa\n");
+    t.w(&ek.join("log"), "");
+    kt(t, "t2", &["task", "act", "1", "甲", "--wait", "ci:cdef123"]);
+    kt(t, "t1", &["task", "act", "1", "乙", "--agent", "qa", "--wait", "ci:cdef123"]);
+    kt(t, "t1", &["task", "act", "1", "丙", "--agent", "t2", "--wait", "ci:cdef123"]);
+    t.kit(&["event", "ci", "cdef123", "ok"]);
+    back(t, &x);
+    let lk = rd(&ek.join("log"));
+    let sl: Vec<&str> = lk.lines().filter(|l| l.contains("--key task:1:event:ci:cdef123")).collect();
+    t.check(
+        "one card's actions woken by one event that all go to one tab (given three ways): one message under the key, all three in it",
+        sl.len() == 1 && ["甲", "乙", "丙"].iter().all(|w| sl[0].contains(w)) && sl[0].contains(" t2 "),
+        &[&lk],
+    );
     // (kit-rs: a meeting called --now, #305)
     let _ = std::fs::remove_dir_all(&tc);
     let _ = std::fs::remove_dir_all(&tw);

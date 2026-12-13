@@ -13,6 +13,7 @@
 - **`kit sync`、`add`、`rm` 從 agent 的格裡跑時，`/reload-plugins` 真的會執行（#377）**：以前它用那一格的身分送，Herdr 把它包成「某格傳來的訊息」，收到的 agent 只看到一段文字、不會重新載入，每格還多一輪對話。現在照 Kit 面板的做法、不帶格的身分送，直接打進輸入列。
 - **`kit task show` 大卡變短（#377）**：做完的行動超過 10 個時不列出來，只說「N 個做完的行動沒列」；討論串超過 40 則時只列最近 30 則。小卡照舊全印。`--all` 全部印；新的 `--act K`（`--act 8` 或 `--act #8`）只印那一項行動。
 - **叫醒通知不再遲到、重複（#377）**：等的事到了、用「通知」級別送的叫醒，現在帶著自己的 key 排隊（要 hc 的 `send --digest` 接受 `--key`，Herdr core 下一版）：同一件事再來一次會取代前一則，不會收兩則；行動在送進去之前已經標做完、或改等別的，kit 會把它撤回，不會在處理完之後才收到。舊的 hc 照舊送。
+- **叫醒通知不再遲到、重複（#377）**：等的事到了、用「通知」級別送的叫醒，現在帶著自己的 key 排隊（要 hc 的 `send --digest` 接受 `--key`，Herdr core 下一版）：同一件事再來一次會取代前一則，不會收兩則；同一張卡幾項行動等同一件事、最後都送到同一格（不管是自己開的還是 --agent 派的），合成一則，不會互相蓋掉；行動在送進去之前已經標做完、或改等別的，kit 會把它撤回，不會在處理完之後才收到。舊的 hc 照舊送。
 - **Windows 的 kit 只剩新版 kit（kit-rs.exe），舊版 kit.ps1 拿掉了（#291）**：`kit.cmd` 和 Git Bash 的 `kit` 直接跑 `lib\kit-rs.exe`；它不在、壞了或不是裝的這一版，就說要跑 kit 自己留的那份 `lib\install.ps1`（帶 `-Repo`、`-Rev`，裝回同一版；clone 的可能比較舊）裝回來，結束碼 1（不再退回 PowerShell）。`install.ps1` 不再放 `kit.ps1`，舊的 `lib\kit.ps1` 由下一次 `kit sync` 改寫完 hook 後清掉；Git 的 commit 檢查、狀態列、Codex 的守門在少了 kit-rs.exe 時照 Mac／Linux 的做法（commit 放行、狀態列說怎麼裝回、有工具限制才先不准）；kit 已經裝著、這次又放不了 kit-rs.exe 時停下來，kit 維持原樣（`-Quiet`，也就是 `kit self-update` 跑的，照舊交給 self-update 放）。Codex、omp 的 hook 跟 Claude 一樣改叫 `kit.cmd`，下次 `kit sync` 會改寫。
 - **`kit self-update` 用要更新到的那一版自己的安裝程式（#291）**：不再用 clone 裡可能很舊的 `install.sh`／`install.ps1`。
 - **`kit export-self` 認 kit 原始碼改看 `unix/install.sh` 和 `rs/Cargo.toml`（#291、#372）**：不再靠 `windows/kit.ps1`、`unix/kit`。
