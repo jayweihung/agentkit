@@ -1041,7 +1041,8 @@ fn ps(t: &mut Ctx, x: &Tk) {
     let (j1, j3) = (show(t, "1"), show(t, "3"));
     t.check(
         "pending answer: an answer line in the task; answered, done: not in asks",
-        r1.rc == 0 && has(&c1, "\t好，上吧\ta1\n") && j1.at("asks").arr().is_empty() && j3.at("asks").arr().is_empty(),
+        // (#300) jay's answer is marked a decision (this one runs on Windows only)
+        r1.rc == 0 && has(&c1, "\t好，上吧\ta1\tdecision\n") && j1.at("asks").arr().is_empty() && j3.at("asks").arr().is_empty(),
         &[&r1],
     );
     x.log_clear();
