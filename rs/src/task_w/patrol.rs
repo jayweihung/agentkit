@@ -159,11 +159,10 @@ fn part<'a>(sh: &'a Sh, r: &mut Run<'a>, name: &[u8], a1: &[u8], inp: Option<&[u
                 let l = p.chkres.split(|&c| c == b'\t').nth(1).unwrap_or(b"");
                 let l = l.strip_suffix(b"000").unwrap_or(l);
                 let l = if digits(l) { n10(l) } else { 0 };
-                if sh.now() - l < sec || crate::pend_ans::pend_check(r, &p).is_err() {
+                if sh.now() - l < sec {
                     continue;
                 }
-                if r.kit_sub(&[b"pending", b"answer", &p.id, b"--", "做好了".as_bytes()], &[("KIT_ANSWER_FROM", b"check"), ("-KIT_TASKS_HERE", b"")], false, false) == 0 {
-                    let w: &[u8] = if p.chkwhat.is_empty() { "做好了".as_bytes() } else { &p.chkwhat };
+                if let Ok(w) = check_answer(r, &p) {
                     r.say(bb!(p.id, " 檢查過了（", w, "）：當成你答「做好了」"));
                 }
             }
@@ -2087,4 +2086,13 @@ mod t {
         assert!(!td.join("rca.tsv").exists() && !td.join("4.tsv").exists());
         std::fs::remove_dir_all(&d).unwrap();
     }
+}
+
+/// check_answer : P's --check run now; passed: answered 做好了 from check, what it found; Err: why not (a partial one: its progress)
+pub(crate) fn check_answer(r: &mut Run, p: &crate::pending::Item) -> Result<B, B> {
+    crate::pend_ans::pend_check(r, p)?;
+    if r.kit_sub(&[b"pending", b"answer", &p.id, b"--", "做好了".as_bytes()], &[("KIT_ANSWER_FROM", b"check"), ("-KIT_TASKS_HERE", b"")], false, false) != 0 {
+        return Err("檢查過了，答「做好了」卻沒成功".as_bytes().to_vec());
+    }
+    Ok(if p.chkwhat.is_empty() { "做好了".as_bytes().to_vec() } else { p.chkwhat.clone() })
 }

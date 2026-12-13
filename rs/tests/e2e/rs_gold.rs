@@ -55,7 +55,7 @@ pub fn cmd(t: &Ctx, prog: impl AsRef<OsStr>) -> Command {
     }
     let path = std::env::join_paths([t.bin(), t.fakes()].into_iter().chain(std::env::split_paths(&std::env::var_os("PATH").unwrap_or_default()))).unwrap_or_default();
     c.env("PATH", path).env("HOME", t.home()).current_dir(t.dir());
-    for (k, v) in [("KIT_TAB_PARENTS", "0"), ("KIT_TRANSCRIPT_CHECK", "0"), ("KIT_PUSH_AUTO", "0")] {
+    for (k, v) in [("KIT_TAB_PARENTS", "0"), ("KIT_TRANSCRIPT_CHECK", "0"), ("KIT_PUSH_AUTO", "0"), ("KIT_RECHECK_SEC", "0")] {
         c.env(k, v);
     }
     c.env("KIT_PROC_TOP", std::process::id().to_string());

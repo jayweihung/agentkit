@@ -278,6 +278,7 @@ fn answer(r: &mut Run, sm: bool, a: &[B]) -> R<()> {
     if !pi.check.is_empty() && text == "做好了".as_bytes() && pfrom != b"check" {
         // (#198: 做好了 checked first; not passed: the question stays)
         if let Err(why) = pend_check(r, &pi) {
+            recheck_bg(&id);
             return die("check-failed", bb!("還沒好：", why, "（題目留著，好了再按一次）"));
         }
     }
@@ -677,6 +678,10 @@ pub(crate) fn pend_check(r: &Run, pi: &Item) -> Result<(), B> {
     if rc == 0 {
         res(b"ok", b"");
         Ok(())
+    } else if rc == 10 && !last.is_empty() {
+        // #433: exit 10 is part of it done (a question pressed on each machine): its last line the progress, kept as partial
+        res(b"partial", &why);
+        Err(why)
     } else {
         res(b"fail", &why);
         Err(why)
@@ -838,4 +843,21 @@ mod t {
         assert!(card_done(b"1\tdone\ta\tb\tc\t\n") && !card_done(b"1\tdone\ta\tb\tc\t\n2\tset\ta\tb\tdoing\tstate\n"));
         assert_eq!(cut200(&[b'a'; 300]).len(), 200);
     }
+}
+
+/// recheck_bg ID (#433): his 做好了 not passed yet (the third of three still on its way): kit pending recheck ID --for
+/// KIT_RECHECK_SEC (600; 0: not) on its own, every 5 s, so the question goes once it is done, not at the next patrol
+pub(crate) fn recheck_bg(id: &[u8]) {
+    let sec = std::env::var("KIT_RECHECK_SEC").ok().and_then(|v| v.parse::<u64>().ok()).unwrap_or(600);
+    if sec == 0 {
+        return;
+    }
+    let mut c = std::process::Command::new(crate::hooks::kit_exe());
+    c.args(["pending", "recheck"]).arg(String::from_utf8_lossy(id).as_ref()).args(["--for", &sec.to_string()]);
+    c.stdin(std::process::Stdio::null()).stdout(std::process::Stdio::null()).stderr(std::process::Stdio::null()).env("QUIET", "1");
+    #[cfg(unix)]
+    std::os::unix::process::CommandExt::process_group(&mut c, 0);
+    #[cfg(windows)]
+    std::os::windows::process::CommandExt::creation_flags(&mut c, 0x0000_0008 | 0x0000_0200); // DETACHED_PROCESS, CREATE_NEW_PROCESS_GROUP
+    let _ = c.spawn();
 }

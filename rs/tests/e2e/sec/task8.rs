@@ -211,6 +211,36 @@ pub fn run(t: &mut Ctx) {
     t.unenv("HC_TERMINAL_ID");
     let st = out.join("\n");
     let want = "copy-before-step refused\ncheck-what-alone refused\ndo198 ['做好了'] [('到終端機貼上', 'touch flag', '建一個空檔', None), ('看說明', None, None, 'https://example.com/do.html')] flag 檔在不在 None\ndo198b ['做好了'] [] None None\ndo198c ['A', 'B'] [] None None\nkit: 還沒好：還沒有 flag 檔（題目留著，好了再按一次）\nrc=1\n[('fail', '還沒有 flag 檔')]\ndo198 檢查過了（flag 檔在不在）：當成你答「做好了」\ndo198\t做好了\tcheck\n[kit 檢查過了] 要你做：建 flag：做好了\n['doing']\n['doing', 'waiting']";
+    // #433: a check that exits 3 is part done: its last line the progress, check_result partial (not fail), the question stays
+    t.kit(&["pending", "add", "--by-hand", "t", "--no-task", "t", "要你做：按三台", "--id", "do433", "--keep", "--step", "每台按一次", "--check", "echo 2/3 已到，再按一次給 Mac; exit 10"]);
+    let o = t.kit2(&["pending", "answer", "do433", "做好了"]);
+    let pj = jp(&t.kit_out(&["pending", "--json"]));
+    let p433: Vec<String> = pj.at("pending").arr().iter().filter(|p| p.at("id").is_s("do433")).map(|p| format!("({}, {})", repr(p.at("check_result.state")), repr(p.at("check_result.why")))).collect();
+    t.kit(&["pending", "done", "do433"]);
+    let s433 = format!("{} rc={} [{}]", o.err.trim(), o.rc, p433.join(", "));
+    t.check("pending --check exit 10: part done, kept as partial with its last line, the question stays (#433)", s433 == "kit: 還沒好：2/3 已到，再按一次給 Mac（題目留著，好了再按一次） rc=1 [('partial', '2/3 已到，再按一次給 Mac')]", &[&s433]);
+    // #433: kit pending recheck runs the check now: not yet, 1; once it passes, answered 做好了 from check, 0
+    let f5 = x.tk.join("re433-flag");
+    t.kit(&["pending", "add", "--by-hand", "t", "--no-task", "t", "要你做：送金鑰", "--id", "re433", "--keep", "--step", "按同意", "--check", &format!("test -f '{}' || {{ echo 還沒收到; exit 1; }}", f5.display())]);
+    let r1 = t.kit2(&["pending", "recheck", "re433"]);
+    t.w(&f5, "");
+    let r2 = t.kit2(&["pending", "recheck", "re433", "--for", "10"]);
+    let left = jp(&t.kit_out(&["pending", "--json"])).at("pending").arr().iter().any(|p| p.at("id").is_s("re433"));   // not .has: the answered list names it too
+    let s5 = format!("{}|{}|{}|{}|{}", r1.rc, r1.err.trim(), r2.rc, r2.out.trim(), left);
+    // #433: his 做好了 not passed yet: kit rechecks on its own (KIT_RECHECK_SEC; 0 in the tests but here), the question goes once done
+    let f6 = x.tk.join("re433c-flag");
+    t.kit(&["pending", "add", "--by-hand", "t", "--no-task", "t", "要你做：送三把", "--id", "re433c", "--keep", "--step", "按同意", "--check", &format!("test -f '{}'", f6.display())]);
+    t.env("KIT_RECHECK_SEC", "30");
+    t.env("KIT_RECHECK_EVERY", "1");
+    let a6 = t.kit2(&["pending", "answer", "re433c", "做好了"]).rc;
+    t.env("KIT_RECHECK_SEC", "0");
+    t.w(&f6, "");
+    let gone6 = (0..40).any(|_| {
+        std::thread::sleep(std::time::Duration::from_millis(500));
+        !jp(&t.kit_out(&["pending", "--json"])).at("pending").arr().iter().any(|p| p.at("id").is_s("re433c"))
+    });
+    t.check("pending answer 做好了 not passed yet: kit rechecks on its own, the question goes once its check passes, no patrol (#433)", a6 != 0 && gone6, &[&a6, &gone6]);
+    t.check("pending recheck: the check run now; not yet: 1 with why; passed: answered from check, 0, the question gone (#433)", s5 == "1|kit: 還沒好：還沒收到|0|re433 檢查過了（做好了）：當成站長答「做好了」|false", &[&s5]);
     t.check(
         "pending add --step/--copy/--note/--open/--check: steps and check in its JSON, 做好了 its choice (要你做／請你 too, not one with choices); 做好了 checked first: refused with why while not done; the patrol runs the check: passed, answered 做好了 from check, the waiting action woken; pending done (taken back, not answered) does not wake: still waiting (#198; 0.32.40)",
         st == want,

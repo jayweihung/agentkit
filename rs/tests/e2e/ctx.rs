@@ -218,7 +218,7 @@ impl Ctx {
         }
         t.path0 = t.env.get(OsStr::new("PATH")).cloned().unwrap_or_default();
         // (lib.sh, lib.ps1: kit looks at neither the caller's Herdr tab and Claude nor above this process, and sends nothing)
-        for (k, v) in [("KIT_TAB_PARENTS", "0"), ("KIT_TRANSCRIPT_CHECK", "0"), ("KIT_PUSH_AUTO", "0")] {
+        for (k, v) in [("KIT_TAB_PARENTS", "0"), ("KIT_TRANSCRIPT_CHECK", "0"), ("KIT_PUSH_AUTO", "0"), ("KIT_RECHECK_SEC", "0")] {
             t.env.insert(k.into(), v.into());
         }
         t.env.insert("KIT_PROC_TOP".into(), std::process::id().to_string().into());

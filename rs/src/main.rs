@@ -80,6 +80,9 @@ fn main() {
     if raw.len() >= 2 && raw[0] == b"pending" && raw[1] == b"add" {
         std::process::exit(kit_rs::task_w::add_main(&raw[2..]));
     }
+    if raw.len() >= 2 && raw[0] == b"pending" && raw[1] == b"recheck" {
+        std::process::exit(kit_rs::task_w::recheck_main(&raw[2..]));
+    }
     if raw.len() >= 2 && raw[0] == b"pending" && raw[1] == b"notify" {
         std::process::exit(kit_rs::task_w::notify_main(&raw[2..]));
     }

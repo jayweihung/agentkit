@@ -388,7 +388,7 @@ pub fn pend_far(sh: &Sh, sub: &[u8], args: &[B]) -> Option<i32> {
         let id = loop {
             match args.get(i)?.as_slice() {
                 b"--json" => i += 1,
-                b"--sig" | b"--at" | b"--host" | b"--from" => i += 2,
+                b"--sig" | b"--at" | b"--host" | b"--from" | b"--for" => i += 2,
                 b"--" => return None,
                 x => break x,
             }

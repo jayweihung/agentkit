@@ -635,6 +635,59 @@ pub fn pending_main(args: &[B]) -> i32 {
     }
 }
 
+/// kit pending recheck ID [--for SEC] (#433): its --check run now, not at the next patrol (a program that just did its
+/// part, the App right after 打開: again every KIT_RECHECK_EVERY s, 5, for SEC); passed: answered 做好了, 0; 1: not yet
+pub fn recheck_main(args: &[B]) -> i32 {
+    let conf = match std::env::var_os("AGENTKIT_CONFIG").filter(|v| !v.is_empty()) {
+        Some(v) => PathBuf::from(v),
+        None => PathBuf::from(std::env::var_os("HOME").unwrap_or_default()).join(".config/agentkit"),
+    };
+    let sh = Sh::new(conf);
+    if let Some(c) = far::pend_far(&sh, b"recheck", args) {
+        return c;
+    }
+    let (mut id, mut sec) = (B::new(), 0i64);
+    let mut i = 0;
+    while i < args.len() {
+        match args[i].as_slice() {
+            b"--for" if args.get(i + 1).is_some_and(|v| digits(v)) => {
+                sec = n10(&args[i + 1]);
+                i += 1;
+            }
+            x if id.is_empty() && !x.starts_with(b"-") => id = x.to_vec(),
+            _ => {
+                put(true, "kit: 用法：kit pending recheck <題名> [--for 秒]\n".as_bytes());
+                return 1;
+            }
+        }
+        i += 1;
+    }
+    let mut r = Run::new(&sh, !env("QUIET").is_empty(), false);
+    let Some(p) = crate::pending::read_all(&r.pd.clone()).into_iter().find(|p| p.id == id) else {
+        put(true, &bb!("kit: 沒有 ", id, " 這題（答過了或題名打錯）\n"));
+        return 1;
+    };
+    if p.check.is_empty() || p.sign {
+        put(true, &bb!("kit: ", id, if p.sign { " 要站長簽章，不自動答" } else { " 沒有 --check，沒東西可查" }, "\n"));
+        return 1;
+    }
+    let every = { let e = env("KIT_RECHECK_EVERY"); if digits(&e) { n10(&e).max(1) } else { 5 } };
+    let end = sh.now() + sec;
+    loop {
+        match patrol::check_answer(&mut r, &p) {
+            Ok(w) => {
+                put(false, &bb!(id, " 檢查過了（", w, "）：當成站長答「做好了」\n"));
+                return 0;
+            }
+            Err(why) if sh.now() + every > end => {
+                put(true, &bb!("kit: 還沒好：", why, "\n"));
+                return 1;
+            }
+            Err(_) => std::thread::sleep(std::time::Duration::from_secs(every as u64)),
+        }
+    }
+}
+
 /// kit pending notify ID [--json] (#291 step 4): the question's notice in Herdr again, under a new id; 3: not its
 pub fn notify_main(args: &[B]) -> i32 {
     let conf = match std::env::var_os("AGENTKIT_CONFIG").filter(|v| !v.is_empty()) {
@@ -1057,8 +1110,10 @@ impl<'a> Run<'a> {
         }
         if !fyi && bh.is_empty() && (!stp.is_empty() || !sy.is_empty() || starts("要你做")) {
             let mut x: Vec<String> = Vec::new();
-            if stp.len() > 2 {
-                x.push(format!("{} 步", stp.len()));
+            // #433: 「同一連結按三次」 is three steps for him, not one
+            let ns: usize = if stp.is_empty() { times(&text) } else { stp.iter().map(|t| times(&t[0])).sum() };
+            if ns > 2 {
+                x.push(format!("{} 步", ns));
             }
             if !sy.is_empty() || stp.iter().any(|t| !t[1].is_empty()) {
                 x.push("要他貼指令".into());
@@ -5392,4 +5447,31 @@ fn ok_shas(tx: &[u8]) -> Vec<B> {
         }
     }
     o
+}
+
+/// times T : the N of 「按 N 次」 in a step text (三次, 3 次, 3次), the biggest one, at least 1 (#433)
+fn times(t: &[u8]) -> usize {
+    let c: Vec<char> = String::from_utf8_lossy(t).chars().collect();
+    let mut n = 1;
+    for (i, &k) in c.iter().enumerate() {
+        if k != '次' {
+            continue;
+        }
+        let mut j = i;
+        while j > 0 && c[j - 1] == ' ' {
+            j -= 1;
+        }
+        let e = j;
+        while j > 0 && (c[j - 1].is_ascii_digit() || "一二兩三四五六七八九十".contains(c[j - 1])) {
+            j -= 1;
+        }
+        let w: String = c[j..e].iter().collect();
+        let v = w.parse::<usize>().ok().or_else(|| match w.as_str() {
+            "一" => Some(1), "二" | "兩" => Some(2), "三" => Some(3), "四" => Some(4), "五" => Some(5),
+            "六" => Some(6), "七" => Some(7), "八" => Some(8), "九" => Some(9), "十" => Some(10),
+            _ => None,
+        });
+        n = n.max(v.unwrap_or(1));
+    }
+    n
 }

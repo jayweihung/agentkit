@@ -307,6 +307,13 @@ pub fn run(t: &mut Ctx) {
         h1.rc != 0 && in_order(h1.text(), &["3 步", "要他貼指令", "要他限時貼回", "--by-hand"]) && rh2 == 0 && rh3 == 0 && rh4 != 0 && gp.join("h248b").exists() && !gp.join("h248a").exists(),
         &[&h1, &rh2, &rh3, &rh4],
     );
+    let n1 = t.kit(&["pending", "add", "--no-task", "t", "--keep", "--id", "n433a", "要你做：三台授權", "--step", "同一個連結按三次", "--open", "https://example.test/ok"]);
+    let rn2 = t.kit(&["pending", "add", "--no-task", "t", "--keep", "--id", "n433b", "要你做：授權", "--step", "打開連結按一次", "--open", "https://example.test/ok"]).rc;
+    t.check(
+        "pending add: one step saying 按三次 counts as 3 steps, refused; 按一次: posted (#433)",
+        n1.rc != 0 && n1.has("3 步") && !gp.join("n433a").exists() && rn2 == 0,
+        &[&n1, &rn2],
+    );
     let ev = gtd.join("events.tsv");
     t.kit(&["pending", "add", "--no-task", "t", "--keep", "--id", "w251a", "要你同意：a"]);
     t.kit(&["pending", "done", "w251a"]);
