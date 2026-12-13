@@ -148,6 +148,10 @@ fn tell_tier_env() -> &'static str {
         _ => "",
     }
 }
+/// KIT_RS_AS_BASH: what bash left is compared with, none of what kit-rs added
+fn as_bash() -> bool {
+    std::env::var_os("KIT_RS_AS_BASH").is_some_and(|v| !v.is_empty())
+}
 fn cell_same(a: &[u8], b: &[u8]) -> bool {
     let cut = |x: &[u8]| -> B { after_slash(x).to_vec() };
     !a.is_empty() && !b.is_empty() && (a == b || cut(a) == b || a == cut(b).as_slice())
@@ -177,6 +181,15 @@ fn replace_all(s: &[u8], f: &[u8], t: &[u8]) -> B {
             o.push(s[i]);
             i += 1;
         }
+    }
+    o
+}
+/// S with each whole hex run that is OLD (either may be the shorter, 7 at least) as NEW, no longer than the run was
+fn resha(s: &[u8], old: &[u8], new: &[u8]) -> B {
+    let mut o = B::new();
+    for r in s.chunk_by(|a, b| a.is_ascii_hexdigit() == b.is_ascii_hexdigit()) {
+        let same = r.len() >= 7 && (r.starts_with(old) || old.starts_with(r));
+        o.extend_from_slice(if same { &new[..new.len().min(r.len())] } else { r });
     }
     o
 }
@@ -1919,14 +1932,16 @@ impl<'a> Run<'a> {
         }
         o
     }
-    /// task_wake1 AGENT TAB NOTICE MESSAGE KEY : a notice line, then the message over hc (6 hours at most); wtab, wok
+    /// task_wake1 AGENT TAB NOTICE MESSAGE KEY : a notice line (empty: none), then the message over hc (6 hours at most); wtab, wok
     fn wake1(&mut self, ag: &[u8], t: &[u8], nt: &[u8], msg: &[u8], key: &[u8]) -> R<()> {
         self.wtab = self.sh.now_tab(t);
         self.wok = false;
         if self.wtab.is_empty() && !ag.is_empty() {
             self.wtab = self.sh.agent_tab(ag).unwrap_or_default();
         }
-        self.notice(nt, ag)?;
+        if !nt.is_empty() {
+            self.notice(nt, ag)?;
+        }
         if !self.wtab.is_empty() {
             if self.hc_here() && self.sh.tell_tier(self.tier, &self.wtab, msg, Some(key), Some("21600")) {
                 self.wok = true;
@@ -2584,7 +2599,7 @@ impl<'a> Run<'a> {
                     let t = took.iter().find(|(t, a)| a == x && !t.is_empty()).map(|(t, _)| t.clone()).or_else(|| self.sh.agent_tab(x));
                     if let Some(t) = t.filter(|t| !t.is_empty()) {
                         tabs.push(t);
-                    } else if !uq {
+                    } else if !uq && !as_bash() {
                         fail = true;
                         self.warn(bb!("沒送到 ", x, "：找不到它的格子（話已經記在任務 #", self.tn, " 了）"));
                     }
@@ -3078,7 +3093,7 @@ impl<'a> Run<'a> {
     /// Who did it, in a notice to another cell: the cell (home/t1d), not the agent's name (qt-app is a channel and a
     /// sidebar name too: #152 action 73, read as another cell). KIT_RS_AS_BASH: bash's (the agent first)
     fn who_me(&self) -> B {
-        let bash = std::env::var_os("KIT_RS_AS_BASH").is_some_and(|v| !v.is_empty());
+        let bash = as_bash();
         let (a, b) = if bash { (&self.hagent, &self.htab) } else { (&self.htab, &self.hagent) };
         if !a.is_empty() { a.clone() } else if !b.is_empty() { b.clone() } else { "有人".into() }
     }
@@ -3414,11 +3429,12 @@ impl<'a> Run<'a> {
             self.askwho(nk + 1)?;
             self.onwho();
         }
-        // (#363) another cell's, waiting for nothing: told now (it was only on the card, seen when that cell looked)
+        // (#363, not KIT_RS_AS_BASH) another cell's, waiting for nothing: told now (it was only on the card, seen when that cell
+        // looked); no line of its own: the act line says whose
         let mut tell = B::new();
-        if !to.is_empty() && !self.told && self.wt.is_empty() && !cell_same(&to, &self.htab) && to != self.hagent && k.iter().all(|v| self.act_done(*v)) {
+        if !as_bash() && !to.is_empty() && !self.told && self.wt.is_empty() && !cell_same(&to, &self.htab) && to != self.hagent && k.iter().all(|v| self.act_done(*v)) {
             let ch = self.chan();
-            self.wake1(&to, b"", &bb!("行動 #", n(nk + 1), " 派給 ", to), &bb!(self.tag(&ch), " 行動 #", n(nk + 1), " 派給你了：", tx), &bb!("task:", self.tn, ":act:", n(nk + 1)))?;
+            self.wake1(&to, b"", b"", &bb!(self.tag(&ch), " 行動 #", n(nk + 1), " 派給你了：", tx), &bb!("task:", self.tn, ":act:", n(nk + 1)))?;
             tell = if self.wok { bb!("（送給 ", self.wtab, "）") } else { "（沒送到）".into() };
         }
         if self.json {
@@ -4538,8 +4554,8 @@ impl<'a> Run<'a> {
         Ok(())
     }
     /// (#377 action 6) action K waited for review OLD, now NEW (a second version): the review another cell was given for OLD is
-    /// for NEW, its words changed, or when it is done (要改) a new one to the same cell. None: nothing names OLD, or NEW is
-    /// named already (given by hand). -> (whose, its number)
+    /// for NEW, its words changed, or when it is done (要改) a new one to the same cell. None: nothing names OLD, OLD was given
+    /// 給過 (NEW is something else), or NEW is named already (given by hand). -> (whose, its number)
     fn review_again(&self, k: i64, old: &[u8], new: &[u8]) -> Option<(B, i64)> {
         if old.len() < 7 || new.len() < 7 || old[..7] == new[..7] {
             return None;
@@ -4549,6 +4565,9 @@ impl<'a> Run<'a> {
         for l in lines(&d) {
             let (f, ok) = fields(l);
             let e = fd(&f, 5);
+            if ok && f[1] == b"set" && e == b"reviewed" && f[4].starts_with(&old[..7]) {
+                return None;
+            }
             if ok && f[1] == b"act" {
                 let x = after_bar(e);
                 acts.push((if x.is_empty() { B::new() } else { x.to_vec() }, f[4].to_vec()));
@@ -4564,7 +4583,7 @@ impl<'a> Run<'a> {
         let mine = acts.get(k as usize - 1).map(|a| a.0.clone()).unwrap_or_default();
         let me = |a: &[u8]| a.is_empty() || a == mine || a == self.hagent || a == self.htab;
         let (i, (a, x)) = acts.iter().enumerate().rev().find(|(i, a)| *i as i64 + 1 != k && !me(&a.0) && has(&a.1, &old[..7]))?;
-        let t = replace_all(&replace_all(x, old, new), &old[..7], &new[..7]);
+        let t = resha(x, old, new);
         let j = i as i64 + 1;
         let (j, args) = if self.act_done(j) {
             (acts.len() as i64 + 1, vec![b"act".to_vec(), self.tn.clone(), t, b"--agent".to_vec(), a.clone()])

@@ -859,6 +859,21 @@ pub fn run(t: &mut Ctx) {
             && n_kind(&raf, "retext") == 1,
         &[&s2, &o2, &s3, &o3, &s4],
     );
+    // waited for by 7 letters, named in full: the whole sha changes, no old tail; OLD given 給過: NEW is something else
+    let rb = new_id(t, &["再送審二"]);
+    at_hc(t, "t8", &["task", "act", &rb, "改好送審"]);
+    at_hc(t, "t8", &["task", "act", &rb, &format!("審 {v1}：看看"), "--agent", "dev"]);
+    at_hc(t, "t8", &["task", "act", &rb, "1", "--wait", &format!("review:{}", &v1[..7])]);
+    at_hc(t, "t8", &["task", "act", &rb, "1", "--wait", &format!("review:{v2}")]);
+    let b2 = tk(t, &["show", &rb, "--act", "2"]);
+    let be = t.kit(&["event", "review", &v2, "ok"]);
+    let b3 = at_hc(t, "t8", &["task", "act", &rb, "1", "--wait", &format!("review:{v3}")]);
+    let rbf = x.card(&rb);
+    t.check(
+        "act K --wait review:NEW: a review waited for by 7 letters has its full sha changed whole; after 給過 no review is given for NEW",
+        b2.text().contains(&format!("審 {v2}：看看")) && b3.rc == 0 && !b3.text().contains("也換成") && n_kind(&rbf, "act") == 2 && n_kind(&rbf, "retext") == 1,
+        &[&b2, &be, &b3, &rbf],
+    );
     let rq = new_id(t, &["誰問的"]);
     at(t, "t7", &["task", "take", &rq]);
     at(t, "t8", &["task", "say", &rq, "這要怎麼做？"]);
