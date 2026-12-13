@@ -43,8 +43,10 @@ fn main() {
     }
     let raw: Vec<Vec<u8>> = std::env::args_os().skip(1).map(|a| a.into_encoded_bytes()).collect();
     // KIT_OFF=1: a test that must not reach the real kit, whatever PATH it ends up with (#150: a setup test ran app-ci, which
-    // puts ~/.local/bin first, and opened actions on real cards). Nothing is read or written
-    if std::env::var_os("KIT_OFF").is_some_and(|v| v == "1") {
+    // puts ~/.local/bin first, and opened actions on real cards). Nothing is read or written. Not as a hook (`--hook`,
+    // `*-hook`, Codex's `codex-guard`): Claude only blocks on exit 2, so KIT_OFF=1 in an agent's own environment would turn kit's guards off
+    let hook = raw.iter().any(|a| a == b"--hook") || raw.first().is_some_and(|a| a.ends_with(b"-hook") || a == b"codex-guard");
+    if !hook && std::env::var_os("KIT_OFF").is_some_and(|v| v == "1") {
         eprintln!("kit：KIT_OFF=1（在測試裡），沒有做");
         std::process::exit(1);
     }

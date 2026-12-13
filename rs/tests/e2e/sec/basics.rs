@@ -48,6 +48,8 @@ pub fn run(t: &mut Ctx) {
     t.env("KIT_OFF", "1");
     let (b, o) = (hsnap(&h), t.kit(&["sync"]));
     t.check("KIT_OFF=1: kit does nothing, exit 1", o.rc == 1 && o.has("KIT_OFF=1") && hsnap(&h) == b, &[&o]);
+    let (o, o2, o3) = (t.kit(&["task", "stopcheck", "--hook"]), t.kit(&["handoff-hook"]), t.kit(&["codex-guard"]));
+    t.check("KIT_OFF=1: a hook (--hook, *-hook, codex-guard) still runs (Claude only blocks on exit 2)", ![&o, &o2, &o3].iter().any(|x| x.has("KIT_OFF=1")), &[&o, &o2, &o3]);
     t.unenv("KIT_OFF");
     let m = t.read(&my);
     t.check("include pulled third-party", m.contains(&*tp.to_string_lossy()), &[&m]);
