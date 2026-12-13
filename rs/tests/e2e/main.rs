@@ -124,6 +124,14 @@ fn main() {
     if sel.is_empty() {
         sel = all.keys().cloned().collect();
     }
+    // win-build (#371): 3+ sections by hand go through win-manual.ps1, which pauses them while CI runs
+    if cfg!(windows) && sel.len() >= 3 && std::env::var_os("HERDR_CI_JOB").is_none() && Path::new("C:/Users/build/bin/ci-job.ps1").is_file() {
+        let me = std::env::current_exe().map(|p| p.display().to_string()).unwrap_or_else(|_| "e2e.exe".into());
+        let args: Vec<String> = std::env::args().skip(1).collect();
+        // (cd first: the runner finds tests/sections.txt from the folder it runs in, and win-manual.ps1 runs it there)
+        eprintln!("{LABEL}: 這台的 CI 也在跑，手動跑 3 段以上請改用：\n  cd '{}'; powershell -NoProfile -ExecutionPolicy Bypass -File C:/Users/build/bin/win-manual.ps1 -Name e2e {me} {}", repo.display(), args.join(" "));
+        std::process::exit(2);
+    }
     // each once, the slowest first
     let mut run: Vec<String> = SLOW.split(' ').filter(|s| sel.iter().any(|x| x == s)).map(String::from).collect();
     for s in sel {
