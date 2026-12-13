@@ -127,6 +127,7 @@ kit - 管理 AI 寫程式工具的 rule、skill、MCP 和 agent
   kit run <agent> [--tool codex|omp] [參數]   開一個做好的 agent（預設用 Claude）
   kit open claude|codex|omp [--agent <名字>] [--tab <分頁> | --tab-env <變數>] [-- 參數]
                                     開工具，這個分頁自己一份規則、技能、MCP、外掛、記憶（--agent：一開始放那個 agent 的）
+                                    在家目錄開（--tab）：改在 ~/agents/<分頁> 開；接回舊對話（--resume）照舊在原本的資料夾
   kit add|rm --tab <分頁> <種類> <名字>   只改這個分頁（下面的資料夾或帳號已經有的不加）
   kit tab list|show <分頁> [--json]   有哪些分頁、一個分頁三層各有什麼
   kit tab bind <agent> [--tab <分頁>]  這格從現在起是這個 agent：進度、要你同意的事、Claude 的記憶跟著 agent，換格子還在

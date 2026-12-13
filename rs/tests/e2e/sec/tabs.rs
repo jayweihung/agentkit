@@ -406,6 +406,7 @@ pub fn run(t: &mut Ctx) {
         &[&l8],
     );
     t.kit(&["tab", "rm", "t7", "t8", "t9"]);
+    home_dir(t, &tb, "sh: ");
     // kit agent NAME delete (kit 0.21.0): the file out of its source; git rm when git has it
     t.w(&s.join("agents/gone.md"), "---\nname: gone\ndescription: g\n---\nx\n");
     t.w(&s.join("agents/kept.md"), "---\nname: kept\ndescription: k\n---\nx\n");
@@ -430,6 +431,92 @@ pub fn run(t: &mut Ctx) {
         &[&o1, &o2, &o3, &o4, &st],
     );
     t.cd(t.dir());
+}
+
+/// a folder's permission bits (Windows: none kept, 0o700 taken as said)
+fn mode(p: &Path) -> u32 {
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        std::fs::symlink_metadata(p).map(|m| m.permissions().mode() & 0o777).unwrap_or(0)
+    }
+    #[cfg(not(unix))]
+    {
+        let _ = p;
+        0o700
+    }
+}
+/// L a link to TO (unix: a symlink; Windows: a junction, mklink /J): false when none was made
+fn link_dir(t: &Ctx, to: &Path, l: &Path) -> bool {
+    #[cfg(unix)]
+    {
+        let _ = t;
+        std::os::unix::fs::symlink(to, l).is_ok()
+    }
+    #[cfg(not(unix))]
+    {
+        t.run("cmd", &["/c", "mklink", "/J", &l.to_string_lossy(), &to.to_string_lossy()]).rc == 0
+    }
+}
+/// (#296) kit open --tab in the home folder: a fresh start in ~/agents/<tab> (made 0700, said); a resume stays where its
+/// conversation is (the home folder tab.tsv kept; ~/agents/<tab> when kept there); ~/agents/<tab> a link: refused, the tool not
+/// started. TB: the tabs' folder; P: the tag in front of the step names
+fn home_dir(t: &mut Ctx, tb: &Path, p: &str) {
+    let h = t.home();
+    let back = t.dir();
+    t.cd(&h);
+    let tt = |t: &Ctx, x: &str| t.read(&tb.join(x).join("tab.tsv"));
+    // (Windows: kit names its folders with \ as it joins them, compared with \ for both)
+    let sl = |x: &Path| if cfg!(windows) { x.display().to_string().replace('/', "\\") } else { x.display().to_string() };
+    let dir_of = |s: &str| s.split('\n').filter_map(|l| l.strip_prefix("dir\t")).map(|x| if cfg!(windows) { x.replace('/', "\\") } else { x.to_string() }).collect::<Vec<_>>().join("\n");
+    let (ag, a1) = (h.join("agents"), h.join("agents").join("hm1"));
+    let o1 = dry(t, &["open", "claude", "--tab", "hm1"]);
+    t.check(
+        &format!("{p}home folder (#296): a fresh start goes to ~/agents/<tab>, made 0700, said; tab.tsv keeps that folder"),
+        o1.rc == 0 && a1.is_dir() && mode(&a1) == 0o700 && mode(&ag) == 0o700 && o1.has("改在") && o1.has(&sl(&a1)) && dir_of(&tt(t, "hm1")) == sl(&a1),
+        &[&o1, &tt(t, "hm1")],
+    );
+    // a tab kept in the home folder (opened there before): a resume stays (Claude keeps its conversations by folder)
+    t.w(&tb.join("hm2/tab.tsv"), format!("agent\t\nmade\t1\ntool\tclaude\ndir\t{}\n", h.display()));
+    let o2 = dry(t, &["open", "claude", "--tab", "hm2", "--", "--resume", "s1"]);
+    let o3 = dry(t, &["open", "codex", "--tab", "hm3", "--", "resume", "s2"]);
+    let o4 = dry(t, &["open", "omp", "--tab", "hm5", "--", "--continue"]);
+    t.check(
+        &format!("{p}home folder (#296): a resume (claude --resume, codex resume, omp --continue) stays in the home folder; no ~/agents/<tab> made"),
+        o2.rc == 0 && o3.rc == 0 && o4.rc == 0
+            && dir_of(&tt(t, "hm2")) == sl(&h) && dir_of(&tt(t, "hm3")) == sl(&h) && dir_of(&tt(t, "hm5")) == sl(&h)
+            && !ag.join("hm2").exists() && !ag.join("hm3").exists() && !ag.join("hm5").exists()
+            && !o2.has("改在"),
+        &[&o2, &o3, &o4, &tt(t, "hm2")],
+    );
+    let o5 = dry(t, &["open", "claude", "--tab", "hm1", "--", "--resume", "s3"]);
+    t.check(
+        &format!("{p}home folder (#296): a resume of a tab kept in ~/agents/<tab>, started from the home folder: back in that folder"),
+        o5.rc == 0 && o5.has("接回對話") && dir_of(&tt(t, "hm1")) == sl(&a1),
+        &[&o5, &tt(t, "hm1")],
+    );
+    let o6 = dry(t, &["open", "claude", "--tab", "hm2"]);
+    t.check(
+        &format!("{p}home folder (#296): a tab kept in the home folder, started fresh: moves to ~/agents/<tab>"),
+        o6.rc == 0 && ag.join("hm2").is_dir() && dir_of(&tt(t, "hm2")) == sl(&ag.join("hm2")),
+        &[&o6, &tt(t, "hm2")],
+    );
+    let el = t.dir().join("elsewhere-hm");
+    let _ = std::fs::create_dir_all(&el);
+    if !link_dir(t, &el, &ag.join("hm4")) {
+        t.fail_one(&format!("{p}home folder (#296): no link made at {}", ag.join("hm4").display()));
+    }
+    let o7 = dry(t, &["open", "claude", "--tab", "hm4"]);
+    let n_el = std::fs::read_dir(&el).map(|r| r.count()).unwrap_or(9);
+    t.check(
+        &format!("{p}home folder (#296): ~/agents/<tab> a link: refused, said why; the tab not made, nothing written through the link"),
+        o7.rc != 0 && o7.has("捷徑") && !tb.join("hm4/tab.tsv").exists() && n_el == 0,
+        &[&o7, &n_el],
+    );
+    let _ = std::fs::remove_dir(ag.join("hm4")); // (Windows: the junction only)
+    let _ = std::fs::remove_file(ag.join("hm4"));
+    t.kit(&["tab", "rm", "hm1", "hm2", "hm3", "hm5"]);
+    t.cd(back);
 }
 
 /// tests/ps/tabs.ps1: what Windows does its own way: no exec (kit starts the tool and waits), the tool found as a .cmd, the
@@ -560,6 +647,7 @@ fn win(t: &mut Ctx) {
         &[&oo, &o, &n_el],
     );
     let _ = std::fs::remove_dir(&tl); // (the link only)
+    home_dir(t, &tb, "tabs: ");
     let o = t.kit(&["tab", "rm", "t1"]);
     t.check("tabs: tab rm: its folder goes", o.rc == 0 && !tb.join("t1").exists(), &[&o]);
     t.cd(t.dir());

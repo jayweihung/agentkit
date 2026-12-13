@@ -939,7 +939,19 @@ fn open_tab(k: &crate::Kit, tool: &str, agent: &[u8], id: &[u8], rest: &[B]) -> 
         return die(&cat(&["分頁資料夾 ".as_bytes(), &t, " 是連結，kit 不動它".as_bytes()]));
     }
     let new = !is_file(&cat(&[&t, b"/tab.tsv"]));
-    let here = std::env::current_dir().map(|d| pb(&d)).unwrap_or_default();
+    let mut here = std::env::current_dir().map(|d| pb(&d)).unwrap_or_default();
+    // (#296) not in the home folder: the tool goes where home_move says, before anything below reads the folder
+    match home_move(tool, id, &here, &sh.tab_get(id, b"dir"), rest) {
+        Err(m) => return die(&m),
+        Ok(None) => {}
+        Ok(Some((d, m))) => {
+            if let Err(e) = std::env::set_current_dir(p(&d)) {
+                return die(&cat(&[&d, b": ", e.to_string().as_bytes()]));
+            }
+            put(true, &cat(&[&m, b"\n"]));
+            here = d;
+        }
+    }
     let mut ck = Ck::from_env();
     let Some(ag) = (if new { agent_of(&mut ck, agent) } else { Some(None) }) else { return back_ck(&ck) };
     let acct = ck.wanted().ok();
@@ -1091,6 +1103,65 @@ fn open_tab(k: &crate::Kit, tool: &str, agent: &[u8], id: &[u8], rest: &[B]) -> 
         }
         rc
     }
+}
+/// (#296) A and B the same folder (both there, links resolved; Windows: letters' case aside)
+fn same_dir(a: &[u8], b: &[u8]) -> bool {
+    let c = |x: &[u8]| if x.is_empty() { None } else { std::fs::canonicalize(p(x)).ok() };
+    match (c(a), c(b)) {
+        (Some(x), Some(y)) if cfg!(windows) => x.as_os_str().eq_ignore_ascii_case(y.as_os_str()),
+        (Some(x), Some(y)) => x == y,
+        _ => false,
+    }
+}
+/// (#296) the tool's own arguments go back to a conversation it had (Claude, omp: -r, --resume, -c, --continue; omp's
+/// --session; Codex: resume)
+fn resumes(tool: &str, rest: &[B]) -> bool {
+    rest.iter().any(|x| match tool {
+        "codex" => x == b"resume",
+        _ => matches!(x.as_slice(), b"-r" | b"--resume" | b"-c" | b"--continue") || x.starts_with(b"--resume=") || (tool == "omp" && (x == b"--session" || x.starts_with(b"--session="))),
+    })
+}
+/// (#296) mkdir D, 0700 (Windows: as it comes); then D a folder, not a link, or the words why not
+fn own_dir(d: &[u8]) -> Result<(), B> {
+    if std::fs::symlink_metadata(p(d)).is_err() {
+        #[cfg_attr(not(unix), allow(unused_mut))]
+        let mut b = std::fs::DirBuilder::new();
+        #[cfg(unix)]
+        std::os::unix::fs::DirBuilderExt::mode(&mut b, 0o700);
+        let _ = b.create(p(d)); // (made meanwhile: looked at below as one there before)
+    }
+    match std::fs::symlink_metadata(p(d)) {
+        Ok(m) if m.file_type().is_symlink() => Err(cat(&[d, " 是捷徑（連結）：kit 不跟著它開。拿掉那個捷徑，或在別的資料夾開這一格".as_bytes()])),
+        Ok(m) if m.is_dir() => Ok(()),
+        Ok(_) => Err(cat(&[d, " 不是資料夾：kit 沒辦法在那裡開這一格".as_bytes()])),
+        Err(e) => Err(cat(&["沒辦法建 ".as_bytes(), d, b": ", e.to_string().as_bytes()])),
+    }
+}
+/// (#296) kit open --tab ID in the home folder: Claude reads all of it as it starts (on macOS other apps' data too: "wants to
+/// access data from other apps") and never keeps its trust there. A fresh start goes to ~/agents/ID (made 0700; a link there:
+/// refused, Err the words). Going back to a conversation (resumes) stays where it was had (Claude keeps them by folder): KEPT,
+/// the folder tab.tsv has, when that is ~/agents/ID; else the home folder as before. Ok(None): stay in HERE;
+/// Ok(Some((folder, what to say)))
+fn home_move(tool: &str, id: &[u8], here: &[u8], kept: &[u8], rest: &[B]) -> Result<Option<(B, B)>, B> {
+    let mut home = env("HOME");
+    if cfg!(windows) && home.is_empty() {
+        home = env("USERPROFILE"); // (kit.cmd sets HOME from it; kit-rs.exe started some other way)
+    }
+    if !same_dir(here, &home) {
+        return Ok(None);
+    }
+    let top = crate::sh::join(&home, b"agents");
+    let d = crate::sh::join(&top, id);
+    if resumes(tool, rest) {
+        if !same_dir(kept, &d) {
+            return Ok(None);
+        }
+        own_dir(&d)?; // (there: same_dir found it; a link refused)
+        return Ok(Some((d.clone(), cat(&["kit：接回對話：回到這一格上次開的資料夾 ".as_bytes(), &d]))));
+    }
+    own_dir(&top)?;
+    own_dir(&d)?;
+    Ok(Some((d.clone(), cat(&["kit：這一格開在家目錄（".as_bytes(), here, "），改在 ".as_bytes(), &d, " 開：在家目錄 Claude 開起來會掃整個家目錄（Mac 會跳「想要取用其他 App 的資料」），也不記信任。接回舊對話（--resume）照舊在家目錄".as_bytes()]))))
 }
 #[cfg(unix)]
 use crate::agents::tab_folder;
