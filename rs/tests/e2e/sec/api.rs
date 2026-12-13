@@ -68,8 +68,12 @@ pub fn run(t: &mut Ctx) {
     t.w(&lib.join(".rev"), "deadbeefcafe0123\n");
     let o = bare(t, Some(&lib), |t| t.kit(&["version"]));
     let o2 = bare(t, Some(&lib), |t| t.kit(&["--version"]));
-    let want = format!("kit {} (deadbee)", t.read(&t.repo().join("VERSION")).lines().next().unwrap_or(""));
-    t.check("kit-rs version, --version: VERSION in kit's folder, the commit's first 7", o.rc == 0 && o.text() == want && o2.text() == o.text(), &[&o, &o2]);
+    // (then the running kit-rs's own commit, #422; not the commit installed: said)
+    let k = env!("KIT_COMMIT");
+    let k7 = &k[..k.len().min(7)];
+    let note = if k.len() >= 7 && k != "unknown" && k7 != "deadbee" { "（kit-rs 不是裝的這一版：跑 kit self-update）" } else { "" };
+    let want = format!("kit {} (deadbee) kit-rs {k7}{note}", t.read(&t.repo().join("VERSION")).lines().next().unwrap_or(""));
+    t.check("kit-rs version, --version: VERSION in kit's folder, the commit's first 7, the running kit-rs's own", o.rc == 0 && o.text() == want && o2.text() == o.text(), &[&o, &o2]);
     let o = bare(t, None, |t| t.kit(&["nosuchcmd"]));
     let k = t.kit(&["nosuchcmd"]);
     t.check(

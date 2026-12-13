@@ -80,11 +80,12 @@ pub fn run(t: &mut Ctx) {
     let krsd = d.join("krs");
     let krf = krsd.join(format!("kit-rs-{rp}"));
     let real = t.kit_rs().to_string_lossy().into_owned();
-    let krs_in = |t: &Ctx, h: &Path, c: &str, sum: Option<&str>| {
+    // (BODY: the lines it has between saying C and running the real one)
+    let krs_in = |t: &Ctx, h: &Path, c: &str, sum: Option<&str>, body: &str| {
         let kb = h.join("src/kit-rs.git");
         let _ = std::fs::remove_dir_all(&krsd);
         t.w(&krsd.join("COMMIT"), format!("{c}\n"));
-        t.w(&krf, format!("#!/bin/sh\n[ \"$1\" = --commit ] && {{ echo {c}; exit 0; }}\nKIT_RS_LIB=$HOME/.local/share/agentkit; export KIT_RS_LIB\nexec \"{real}\" \"$@\"\n"));
+        t.w(&krf, format!("#!/bin/sh\n[ \"$1\" = --commit ] && {{ echo {c}; exit 0; }}\n{body}KIT_RS_LIB=$HOME/.local/share/agentkit; export KIT_RS_LIB\nexec \"{real}\" \"$@\"\n"));
         chmod(&krf, 0o755);
         let sum = sum.map(String::from).unwrap_or_else(|| s256(&krf));
         t.w(&krsd.join("SHA256SUMS"), format!("{sum}  kit-rs-{rp}\n"));
@@ -95,7 +96,7 @@ pub fn run(t: &mut Ctx) {
         t.git_commit(&krsd, "kit-rs");
         t.git(&krsd, &["push", "-q", "-f", &kb.to_string_lossy(), "HEAD:refs/heads/kit-rs"]);
     };
-    let krs = |t: &Ctx, c: &str, sum: Option<&str>| krs_in(t, &home, c, sum);
+    let krs = |t: &Ctx, c: &str, sum: Option<&str>| krs_in(t, &home, c, sum, "");
     let kb = home.join("src/kit-rs.git");
     let kbs = kb.to_string_lossy().into_owned();
     let v1 = t.git(&r, &["rev-parse", "HEAD"]);
@@ -316,6 +317,58 @@ pub fn run(t: &mut Ctx) {
     t.run(&ks, &["self-update"]);
     let (v, c) = (ver(&*t), t.run(&krs_s, &["--commit"]));
     t.check("self-update to a version whose kit-rs is there: updated, kit-rs placed", v.has("kit 0.1.2") && c.text() == kn, &[&v, &c]);
+    // (#422) every self-update's end in <conf>/state/self-update.json (CI's kit-versions reads it); kit as it was kept first
+    // (.prev, kit-rs.prev) and put back when the new kit-rs does not run once in place
+    let conf = t.getenv("AGENTKIT_CONFIG").map(PathBuf::from).unwrap_or_else(|| home.join(".config/agentkit"));
+    let res = |t: &Ctx| t.read(&conf.join("state/self-update.json"));
+    let jv = |j: &str, k: &str| crate::ctx::json(j, k);
+    let j = res(&*t);
+    t.check(
+        "self-update's result file: ok, the commit asked for, the one installed and what its kit-rs says, the version, when",
+        jv(&j, "result") == "ok" && jv(&j, "want") == kn && jv(&j, "have") == kn && jv(&j, "kit_rs") == kn && jv(&j, "version") == "0.1.2" && jv(&j, "why").is_empty() && jv(&j, "at").ends_with('Z') && !jv(&j, "epoch").is_empty(),
+        &[&j],
+    );
+    t.w(&r.join("VERSION"), "0.1.3\n");
+    t.git(&r, &["-c", "user.name=t", "-c", "user.email=t@t", "commit", "-qam", "a kit-rs that breaks once in place"]);
+    let kb = t.git(&r, &["rev-parse", "HEAD"]);
+    // (it runs as kit-rs.new, where it is checked, not as kit-rs: as one that needs what only the place it was checked in has)
+    krs_in(&*t, &home, &kb, None, "case $0 in */kit-rs) echo broken in place >&2; exit 7;; esac\n");
+    let o = t.run(&ks, &["self-update"]);
+    let (v, c, j) = (ver(&*t), t.run(&krs_s, &["--commit"]), res(&*t));
+    t.check(
+        "self-update, the new kit-rs placed but not running there: kit-rs.prev and kit's files put back (the version before, whole), exit 1, why said; result failed",
+        o.rc == 1
+            && v.has("kit 0.1.2")
+            && rev(&*t) == kn
+            && c.text() == kn
+            && kl.join("kit-rs.prev").is_file()
+            && kl.join(".prev/.rev").is_file()
+            && !kl.join("kit-rs.back").exists()
+            && o.has("新的 kit-rs 放上去後跑不起來（--version 結束碼 7：broken in place）；kit-rs 換回 kit-rs.prev：kit 換回原本的 0.1.2")
+            && jv(&j, "result") == "failed"
+            && jv(&j, "want") == kb
+            && jv(&j, "have") == kn
+            && jv(&j, "kit_rs") == kn
+            && jv(&j, "before") == kn
+            && jv(&j, "why").contains("跑不起來"),
+        &[&o, &v, &c, &j],
+    );
+    // one that does not run anywhere: refused before anything is changed
+    krs_in(&*t, &home, &kb, None, "[ \"$1\" = --version ] && exit 9\n");
+    let o = t.run(&ks, &["self-update"]);
+    let (v, j) = (ver(&*t), res(&*t));
+    t.check(
+        "self-update, a new kit-rs whose --version fails: not gone to (exit 1), kit as it was; result failed with why",
+        o.rc == 1 && v.has("kit 0.1.2") && rev(&*t) == kn && o.has("在這台跑不起來（--version 結束碼 9）") && jv(&j, "result") == "failed" && jv(&j, "want") == kb && jv(&j, "have") == kn && jv(&j, "why").contains("不更新到"),
+        &[&o, &v, &j],
+    );
+    // kit --version: this kit-rs's own commit after the one installed (here the real one runs behind the fake: they differ, said)
+    t.check(
+        "kit --version: the version, the commit installed and the running kit-rs's own commit",
+        v.lines().next().is_some_and(|l| l.starts_with(&format!("kit 0.1.2 ({}) kit-rs ", &kn[..7]))),
+        &[&v],
+    );
+    t.git(&r, &["reset", "-q", "--hard", "HEAD~1"]);
     t.git(&r, &["reset", "-q", "--hard", "HEAD~1"]);
     krs(&*t, &kc, None);
     t.run(&ks, &["self-update"]); // (back to 0.1.1, for what follows)
@@ -326,7 +379,7 @@ pub fn run(t: &mut Ctx) {
     krs(&*t, &uh, None);
     let o = t.run(&ks, &["self-update"]);
     let v_ok = v.lines().any(|l| {
-        l.strip_prefix("kit 0.1.1 (").and_then(|x| x.strip_suffix(')')).is_some_and(|h| h.len() == 7 && h.bytes().all(|c| c.is_ascii_digit() || (b'a'..=b'f').contains(&c)))
+        l.strip_prefix("kit 0.1.1 (").and_then(|x| x.split_once(") kit-rs ")).is_some_and(|(h, _)| h.len() == 7 && h.bytes().all(|c| c.is_ascii_digit() || (b'a'..=b'f').contains(&c)))
     });
     let v9 = ver(&*t);
     t.check(
@@ -338,7 +391,7 @@ pub fn run(t: &mut Ctx) {
     // a new Mac: zsh, no startup files at all
     t.set_home("home2");
     let h2 = t.home();
-    krs_in(&*t, &h2, &uh, None);
+    krs_in(&*t, &h2, &uh, None, "");
     t.env("SHELL", "/bin/zsh");
     sh_bare(t, &[&ins_sh]);
     t.check("zsh user without rc gets ~/.zshrc", t.read(&h2.join(".zshrc")).contains("added by agentkit"), &[]);
@@ -353,7 +406,7 @@ pub fn run(t: &mut Ctx) {
     }
     t.set_home("home3");
     let h3 = t.home();
-    krs_in(&*t, &h3, &uh, None);
+    krs_in(&*t, &h3, &uh, None, "");
     t.env("SHELL", "/bin/bash");
     sh_bare(t, &[&ins_sh]);
     if t.mac() {

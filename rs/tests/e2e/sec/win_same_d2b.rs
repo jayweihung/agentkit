@@ -46,7 +46,11 @@ pub fn run(t: &mut Ctx) {
     for w in ["version", "--version"] {
         let o = t.kit(&[w]);
         let hex = |h: &str| h.len() == 7 && h.bytes().all(|b| matches!(b, b'0'..=b'9' | b'a'..=b'f'));
-        let ok = o.text().strip_prefix(&format!("kit {v}")).is_some_and(|r| r.is_empty() || r.strip_prefix(" (").and_then(|r| r.strip_suffix(')')).is_some_and(hex));
+        // ([ (commit installed)] kit-rs <its own commit>[, said when they differ], #422)
+        let ok = o.text().strip_prefix(&format!("kit {v}")).is_some_and(|r| {
+            let r = r.strip_prefix(" (").and_then(|r| r.split_once(')')).map_or(Some(r), |(h, r)| hex(h).then_some(r));
+            r.and_then(|r| r.strip_prefix(" kit-rs ")).is_some_and(|k| k.chars().take(7).count() == 7)
+        });
         own(t, w, &o, o.rc == 0 && ok);
     }
     for w in [Some("help"), Some("-h"), Some("--help"), None] {

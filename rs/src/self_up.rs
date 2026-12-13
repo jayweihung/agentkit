@@ -50,11 +50,216 @@ fn say(m: &[u8]) {
 fn warn(m: &[u8]) {
     let _ = std::io::stderr().lock().write_all(&cat(&[b"kit: ", m, b"\n"]));
 }
-/// die (no --json here): said, kit's lock given back (taken in main; process::exit runs no Drop), kit ends 1
+/// die (no --json here): said, kept as failed in the result file, kit's lock given back (taken in main; process::exit runs no
+/// Drop), kit ends 1
 fn die(m: &[u8]) -> ! {
+    end_as("failed", m)
+}
+/// die, nothing tried (office.conf's hold=, no approval for kit yet, another kit running): kept as skipped
+fn skip(m: &[u8]) -> ! {
+    end_as("skipped", m)
+}
+fn end_as(kind: &str, m: &[u8]) -> ! {
+    result(kind, m);
     warn(m);
     crate::agents::let_held_go();
     std::process::exit(1)
+}
+
+// ---------- what a self-update ended in (#422): <conf>/state/self-update.json, written at every end ----------
+// (CI's kit-versions reads it: a machine that did not take a version says why, not only an exit code)
+struct Res {
+    conf: PathBuf,
+    lib: B,
+    before: B,
+    want: B,
+}
+static RES: std::sync::Mutex<Option<Res>> = std::sync::Mutex::new(None);
+fn res_want(w: &[u8]) {
+    if let Ok(mut g) = RES.lock() {
+        if let Some(r) = g.as_mut() {
+            r.want = w.to_vec();
+        }
+    }
+}
+/// the kit-rs in kit's folder: what it says it is (--commit; none: "")
+fn rs_says(lib: &[u8]) -> B {
+    let kr = crate::sh::join(lib, if cfg!(windows) { b"kit-rs.exe" } else { b"kit-rs" });
+    if !bp(&kr).is_file() {
+        return B::new();
+    }
+    Command::new(bp(&kr)).arg("--commit").stdin(Stdio::null()).stderr(Stdio::null()).output().ok().filter(|o| o.status.success()).map(|o| o.stdout.trim_ascii().to_vec()).unwrap_or_default()
+}
+/// SECS since 1970 as UTC's YYYY-MM-DDTHH:MM:SSZ
+fn utc(secs: u64) -> String {
+    let (d, s) = ((secs / 86400) as i64, secs % 86400);
+    // (days to a civil date: Howard Hinnant's)
+    let z = d + 719468;
+    let era = z.div_euclid(146097);
+    let doe = z - era * 146097;
+    let yoe = (doe - doe / 1460 + doe / 36524 - doe / 146096) / 365;
+    let doy = doe - (365 * yoe + yoe / 4 - yoe / 100);
+    let mp = (5 * doy + 2) / 153;
+    let day = doy - (153 * mp + 2) / 5 + 1;
+    let m = if mp < 10 { mp + 3 } else { mp - 9 };
+    let y = yoe + era * 400 + i64::from(m <= 2);
+    format!("{y:04}-{m:02}-{day:02}T{:02}:{:02}:{:02}Z", s / 3600, s / 60 % 60, s % 60)
+}
+/// the result file: result ok|skipped|failed, why, want (the commit asked for; "" not known yet), have (kit's .rev now),
+/// version (its VERSION now), kit_rs (what the kit-rs in kit's folder says it is, asked now), before (.rev when it started),
+/// at, epoch. Written whole and moved in: a reader never sees half of one
+fn result(kind: &str, why: &[u8]) {
+    let Some((conf, lib, before, want)) = RES.lock().ok().and_then(|g| g.as_ref().map(|r| (r.conf.clone(), r.lib.clone(), r.before.clone(), r.want.clone()))) else { return };
+    let rd = |n: &[u8]| read(&cat(&[&lib, b"/", n])).map(|v| v.trim_ascii().to_vec()).unwrap_or_default();
+    let now = crate::Kit::from_env().now.max(0.0) as u64;
+    let j = crate::sh::json_s;
+    let o = cat(&[
+        b"{\"result\": ",
+        &j(kind.as_bytes()),
+        b", \"why\": ",
+        &j(why),
+        b", \"want\": ",
+        &j(&want),
+        b", \"have\": ",
+        &j(&rd(b".rev")),
+        b", \"version\": ",
+        &j(&rd(b"VERSION")),
+        b", \"kit_rs\": ",
+        &j(&rs_says(&lib)),
+        b", \"before\": ",
+        &j(&before),
+        b", \"at\": ",
+        &j(utc(now).as_bytes()),
+        b", \"epoch\": ",
+        now.to_string().as_bytes(),
+        b"}\n",
+    ]);
+    let d = conf.join("state");
+    let (f, t) = (d.join("self-update.json"), d.join(format!("self-update.json.{}", std::process::id())));
+    if std::fs::create_dir_all(&d).is_ok() && std::fs::write(&t, &o).is_ok() && std::fs::rename(&t, &f).is_err() {
+        let _ = std::fs::remove_file(&t);
+    }
+}
+
+// ---------- the version before, kept while kit is installed again (#422) ----------
+// kit's folder's own files in <lib>/.prev, kit-rs itself as kit-rs.prev (Windows: kit-rs.prev.exe) beside it: put back when
+// the install, or the new kit-rs, does not go in, so kit is the version before as a whole (never a new .rev or VERSION with
+// the old kit-rs: Windows' kit.cmd then runs no kit at all). Kept after, until the next self-update
+fn prev_rs(lib: &[u8]) -> PathBuf {
+    bp(&crate::sh::join(lib, if cfg!(windows) { b"kit-rs.prev.exe" } else { b"kit-rs.prev" }))
+}
+/// a file of kit's folder install.sh, install.ps1 write (kit-rs itself and its .new, .old, .prev, the backup: not)
+fn ours(n: &[u8]) -> bool {
+    !(n == b"kit-rs" || n == b"kit-rs.exe" || n.starts_with(b".prev") || n.starts_with(b"install.new") || [&b"kit-rs.new"[..], b"kit-rs.old", b"kit-rs.prev", b"kit-rs.back"].iter().any(|p| n.starts_with(p)))
+}
+fn cp_r(from: &std::path::Path, to: &std::path::Path) -> std::io::Result<()> {
+    if from.is_dir() {
+        std::fs::create_dir_all(to)?;
+        for e in std::fs::read_dir(from)? {
+            let e = e?;
+            cp_r(&e.path(), &to.join(e.file_name()))?;
+        }
+        Ok(())
+    } else {
+        std::fs::copy(from, to).map(|_| ())
+    }
+}
+fn rm(p: &std::path::Path) {
+    let _ = if std::fs::symlink_metadata(p).is_ok_and(|m| m.is_dir()) { std::fs::remove_dir_all(p) } else { std::fs::remove_file(p) };
+}
+/// kit's folder as it is now kept (<lib>/.prev, kit-rs.prev); Err: not kept (then nothing is changed)
+fn keep_prev(lib: &[u8]) -> std::io::Result<()> {
+    let l = bp(lib);
+    let tmp = l.join(".prev.tmp");
+    rm(&tmp);
+    std::fs::create_dir_all(&tmp)?;
+    for e in std::fs::read_dir(&l)? {
+        let e = e?;
+        let n = e.file_name();
+        if ours(n.as_encoded_bytes()) {
+            cp_r(&e.path(), &tmp.join(&n))?;
+        }
+    }
+    let (kr, pr) = (bp(&crate::sh::join(lib, if cfg!(windows) { b"kit-rs.exe" } else { b"kit-rs" })), prev_rs(lib));
+    if kr.is_file() {
+        // (a copy: the one running is read, never moved; Windows lets a running .exe be read)
+        let t = l.join(if cfg!(windows) { "kit-rs.prev.tmp.exe" } else { "kit-rs.prev.tmp" });
+        std::fs::copy(&kr, &t)?;
+        std::fs::rename(&t, &pr)?;
+    } else {
+        rm(&pr);
+    }
+    rm(&l.join(".prev"));
+    std::fs::rename(&tmp, l.join(".prev"))
+}
+/// kit's folder's own files put back as .prev has them (those the new version added: gone); .rev last
+fn back_lib(lib: &[u8]) -> bool {
+    let (l, p) = (bp(lib), bp(lib).join(".prev"));
+    let Ok(kept) = std::fs::read_dir(&p).map(|r| r.flatten().map(|e| e.file_name()).collect::<Vec<_>>()) else { return false };
+    for e in std::fs::read_dir(&l).into_iter().flatten().flatten() {
+        let n = e.file_name();
+        if ours(n.as_encoded_bytes()) && !kept.contains(&n) {
+            rm(&e.path());
+        }
+    }
+    let mut ok = true;
+    let mut v = kept;
+    v.sort_by_key(|n| n == ".rev");
+    for n in v {
+        rm(&l.join(&n));
+        ok &= cp_r(&p.join(&n), &l.join(&n)).is_ok();
+    }
+    ok
+}
+/// kit-rs.prev put back as kit-rs (none kept: false, the new one left)
+fn back_rs(lib: &[u8]) -> bool {
+    let (kr, pr) = (bp(&crate::sh::join(lib, if cfg!(windows) { b"kit-rs.exe" } else { b"kit-rs" })), prev_rs(lib));
+    if !pr.is_file() {
+        return false;
+    }
+    let t = bp(&crate::sh::join(lib, &if cfg!(windows) { format!("kit-rs.back.{}.exe", std::process::id()).into_bytes() } else { b"kit-rs.back".to_vec() }));
+    if std::fs::copy(&pr, &t).is_err() {
+        let _ = std::fs::remove_file(&t);
+        return false;
+    }
+    // (Windows: the new one is not running (it was only asked), but a virus scan may hold it a moment: tried 5 times)
+    for i in 0..5 {
+        if cfg!(windows) {
+            let _ = std::fs::remove_file(&kr);
+        }
+        if std::fs::rename(&t, &kr).is_ok() {
+            return true;
+        }
+        if i < 4 {
+            std::thread::sleep(std::time::Duration::from_secs(1));
+        }
+    }
+    let _ = std::fs::remove_file(&t);
+    false
+}
+/// kit's files put back from .prev (back_lib), then die: WHY, and the version kit is now
+/// (WHOLE: kit had a kit-rs that ran as the commit installed, kept in .prev; else nothing to go back to, kit left as it is now)
+fn back(lib: &[u8], whole: bool, why: &[u8]) -> ! {
+    if !whole {
+        die(why);
+    }
+    let ok = back_lib(lib);
+    let v = read(&cat(&[lib, b"/VERSION"])).map(|v| v.trim_ascii().to_vec()).unwrap_or_default();
+    let r = read(&cat(&[lib, b"/.rev"])).map(|v| v.trim_ascii().to_vec()).unwrap_or_default();
+    let how: &[u8] = if ok { "：kit 換回原本的 ".as_bytes() } else { "：kit 沒能整個換回（.prev 放不回去），現在是 ".as_bytes() };
+    die(&cat(&[why, how, &v, "（".as_bytes(), cut12(&r), "）".as_bytes()]))
+}
+/// P --version: Ok when it runs and ends 0; Err(its exit code and first line on stderr)
+fn runs(p: &[u8]) -> Result<(), B> {
+    match Command::new(bp(p)).arg("--version").stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::piped()).output() {
+        Ok(o) if o.status.success() => Ok(()),
+        Ok(o) => {
+            let e = o.stderr.split(|&c| c == b'\n').next().unwrap_or(b"");
+            let e = e.strip_suffix(b"\r").unwrap_or(e);
+            Err(cat(&["--version 結束碼 ".as_bytes(), o.status.code().map_or("?".into(), |c| c.to_string()).as_bytes(), if e.is_empty() { b"" } else { "：".as_bytes() }, e]))
+        }
+        Err(e) => Err(cat(&["--version 跑不起來：".as_bytes(), e.to_string().as_bytes()])),
+    }
 }
 /// PROG ARGS: stdout taken (its new lines at the end off; Windows: CR LF too, as kit-rs.exe's own), stderr shown or not
 fn run(prog: &[u8], a: &[&[u8]], show: bool) -> (bool, B) {
@@ -209,6 +414,12 @@ impl Up {
                 }
             }
         }
+        // (#422) it says the commit; it has to run too (kit --version: what kit is asked after it is placed)
+        if why.is_empty() {
+            if let Err(e) = runs(&t) {
+                why = cat(&[&f, " 在這台跑不起來（".as_bytes(), &e, "）".as_bytes()]);
+            }
+        }
         if check {
             let _ = std::fs::remove_file(bp(&t));
             return if why.is_empty() { Ok(()) } else { Err(why) };
@@ -293,6 +504,11 @@ pub fn main() -> i32 {
     // KIT_LIB: status.rs's kit_lib; Windows: the folder of the kit.ps1 next to kit-rs.exe (kit.cmd's KIT_RS_PS1)
     std::env::set_var("KIT_RS_DIE1", "1");
     let lib = if cfg!(windows) { bp(&env("KIT_RS_PS1")).parent().map(|d| crate::sh::pb(d)).unwrap_or_default() } else { crate::sh::pb(&crate::status::kit_lib()) };
+    // (#422) every end from here on kept in <conf>/state/self-update.json (result(): die, skip, the end)
+    if let Ok(mut g) = RES.lock() {
+        let before = read(&cat(&[&lib, b"/.rev"])).map(|v| v.trim_ascii().to_vec()).unwrap_or_default();
+        *g = Some(Res { conf: crate::Kit::from_env().conf, lib: lib.clone(), before, want: B::new() });
+    }
     if lib.is_empty() {
         return odd();
     }
@@ -338,12 +554,13 @@ pub fn main() -> i32 {
             warn(&cat(&["office.conf 的 hold= 看不懂（寫 HH:MM-HH:MM，可加 1-5），當成在時段裡（不重開、不更新）：".as_bytes(), &h]));
         }
         if inside {
-            die(&cat(&["現在在 office.conf 的 hold=".as_bytes(), &h, " 裡（例如盤中）：不更新 kit，時段過了再跑（真的要現在更新：KIT_HOLD_OK=1）".as_bytes()]));
+            skip(&cat(&["現在在 office.conf 的 hold=".as_bytes(), &h, " 裡（例如盤中）：不更新 kit，時段過了再跑（真的要現在更新：KIT_HOLD_OK=1）".as_bytes()]));
         }
     }
     // one kit self-update at a time (kit's sync.lock, waited for): two at once checked out, installed and wrote kit-rs over
     // each other (12/13 win-build: four at once, one read a kit-rs.new.exe another had just taken away)
     if let Err(c) = crate::agents::take_lock(&k.conf) {
+        result("skipped", "另一個 kit 正在跑，這次沒更新".as_bytes());
         return c;
     }
     let Some(repo) = repo_file.map(|x| if cfg!(windows) { x.trim_ascii().to_vec() } else { chomp(x) }) else { die(format!("不知道 kit 是從哪個 clone 裝的；請到 clone 裡 git pull 後重跑 {inst}").as_bytes()) };
@@ -356,6 +573,7 @@ pub fn main() -> i32 {
         let prev = std::panic::take_hook();
         std::panic::set_hook(Box::new(move |i| {
             prev(i);
+            result("failed", "kit-rs 做 self-update 時當掉了".as_bytes());
             eprintln!("kit: kit-rs 做 self-update 時當掉了。換新版：git -C {r} fetch && s=$(git -C {r} show '@{{u}}:unix/install.sh') && sh -c \"$s\" sh --repo {r} --rev '@{{u}}'");
         }));
     }
@@ -383,7 +601,8 @@ pub fn main() -> i32 {
         }
         u.approved = u.src.read_approvals(); // (here, once: a stale pull must be known)
         let n = src_name(&url).to_vec();
-        let Some(sha) = u.approved_sha(&n) else { die(&cat(&["kit 本身（".as_bytes(), &n, "）沒有有效的核准，不更新".as_bytes()])) };
+        let Some(sha) = u.approved_sha(&n) else { skip(&cat(&["kit 本身（".as_bytes(), &n, "）沒有有效的核准，不更新".as_bytes()])) };
+        res_want(&sha);
         // an old list says nothing about newer approvals: a failure, not "already the latest" (a schedule reads the code)
         if u.src.stale.get() {
             die(&cat(&["沒辦法更新核准紀錄，不知道有沒有新核准的版本；kit 維持 ".as_bytes(), &u.version()]));
@@ -418,11 +637,21 @@ pub fn main() -> i32 {
     let head = if rev.is_empty() { b"HEAD".to_vec() } else { rev.clone() };
     let (ok, to) = run(b"git", &[b"-C", &repo, b"rev-parse", b"-q", b"--verify", &cat(&[&head, b"^{commit}"])], false);
     let to = if ok { to } else { B::new() };
+    if !to.is_empty() {
+        res_want(&to);
+    }
     let needs = |to: &[u8]| !cfg!(windows) || run(b"git", &[b"-C", &repo, b"show", &cat(&[to, b":unix/kit"])], false).1.split(|&c| c == b'\n').any(|l| l.starts_with(b"KIT_NEEDS_RS=1"));
     if !to.is_empty() && to != before && needs(&to) {
         if let Err(why) = u.place(&to, true) {
             die(&cat(&["不更新到 ".as_bytes(), cut12(&to), "：那一版的 kit task、kit pending 只有新版 kit（kit-rs），可是它的 kit-rs 放不上來（".as_bytes(), &why, "）；kit 維持 ".as_bytes(), &u.version(), "（".as_bytes(), cut12(&before), "）".as_bytes()]));
         }
+    }
+    // (#422) kit as it is now kept first (.prev, kit-rs.prev): what goes wrong from here puts it back, never half a version. Only
+    // a whole kit (its kit-rs says the commit installed): one already without a kit-rs that runs has nothing to go back to (the
+    // .prev of the last whole one kept), it goes on to the new version as before
+    let whole = !before.is_empty() && rs_says(&lib) == before;
+    if let Err(e) = if whole { keep_prev(&lib) } else { Ok(()) } {
+        die(&cat(&["留不了舊版的備份（".as_bytes(), &crate::sh::join(&lib, b".prev"), "：".as_bytes(), e.to_string().as_bytes(), "）：不更新 kit；kit 維持 ".as_bytes(), &u.version()]));
     }
     let mut a: Vec<&[u8]> = vec![&repo, b"/unix/install.sh"];
     let mut ins = if cfg!(windows) { crate::sh::join(&repo, b"windows/install.ps1") } else { a.concat() };
@@ -446,12 +675,12 @@ pub fn main() -> i32 {
     let ok = Command::new(if cfg!(windows) { "powershell" } else { "sh" }).args(a.iter().map(|x| bp(x))).status().is_ok_and(|s| s.success());
     let _ = std::fs::remove_file(bp(&own));
     if !ok {
-        die("重新安裝失敗".as_bytes());
+        back(&lib, whole, "重新安裝失敗".as_bytes());
     }
     let now = std::fs::read(bp(&cat(&[&lib, b"/.rev"]))).ok().map(|x| if cfg!(windows) { x.trim_ascii().to_vec() } else { chomp(x) }).unwrap_or_default();
     if !rev.is_empty() && now != rev {
         let r = if cfg!(windows) { "-Rev" } else { "--rev" };
-        die(&cat(&[&repo, format!(" 的 {inst} 太舊，不認得 {r}（裝的不是 ").as_bytes(), &up, format!("）；請到 clone 裡 git pull 後重跑 {inst}").as_bytes()]));
+        back(&lib, whole, &cat(&[&repo, format!(" 的 {inst} 太舊，不認得 {r}（裝的不是 ").as_bytes(), &up, format!("）；請到 clone 裡 git pull 後重跑 {inst}").as_bytes()]));
     }
     if !before.is_empty() && before == now {
         say(&cat(&["kit：已經是最新（".as_bytes(), &u.version(), "，".as_bytes(), cut12(&now), "）".as_bytes()]));
@@ -462,8 +691,21 @@ pub fn main() -> i32 {
         say(&cat(&["     裝的是 ".as_bytes(), &up, " 那一版；本機 clone 比它多 ".as_bytes(), &ahead, " 個 commit 沒裝".as_bytes()]));
     }
     if !now.is_empty() {
-        let _ = u.place(&now, false);
+        // (#422) kit-rs not put in: kit's files back as they were (Windows' kit.cmd runs no kit-rs.exe that is not .rev's);
+        // put in but it does not run, or says another commit: kit-rs.prev back too. Either: failed, exit 1
+        if let Err(why) = u.place(&now, false) {
+            back(&lib, whole, &cat(&["kit-rs 沒換成（".as_bytes(), &why, "）".as_bytes()]));
+        }
+        let kr = crate::sh::join(&lib, if cfg!(windows) { b"kit-rs.exe" } else { b"kit-rs" });
+        let says = rs_says(&lib);
+        let bad = if says != now { Some(cat(&["說它是 ".as_bytes(), if says.is_empty() { "（什麼都沒說）".as_bytes() } else { cut12(&says) }, "，不是 ".as_bytes(), cut12(&now)])) } else { runs(&kr).err() };
+        if let Some(e) = bad {
+            let rs_back = whole && back_rs(&lib);
+            crate::items::State::from_conf(&k.conf).set(b"rs", b"why", Some(&cat(&["新的 kit-rs 跑不起來：".as_bytes(), &e])));
+            back(&lib, whole, &cat(&["新的 kit-rs 放上去後跑不起來（".as_bytes(), &e, if rs_back { "）；kit-rs 換回 kit-rs.prev".as_bytes() } else { "）；kit-rs 沒換回".as_bytes() }]));
+        }
     }
+    result("ok", b"");
     crate::agents::let_held_go();
     0
 }

@@ -61,8 +61,14 @@ pub fn main(a: &[B]) -> i32 {
             let l = crate::status::kit_lib();
             let v = crate::items::kit_version(&Some(l.clone()));
             let r = std::fs::read(l.join(".rev")).map(|r| r.trim_ascii().to_vec()).unwrap_or_default();
+            // then this kit-rs's own commit (#422: built in, not read from a file; a self-update that swapped only half of kit
+            // shows two commits, said)
+            let k = env!("KIT_COMMIT").as_bytes();
+            let k7 = &k[..k.len().min(7)];
+            let odd = r.len() >= 7 && k.len() >= 7 && k != b"unknown" && &r[..7] != k7;
             let r = if r.len() >= 7 { cat(&[b" (", &r[..7], b")"]) } else { B::new() };
-            put(false, &cat(&[b"kit ", &v, &r, b"\n"]));
+            let note: &[u8] = if odd { "（kit-rs 不是裝的這一版：跑 kit self-update）".as_bytes() } else { b"" };
+            put(false, &cat(&[b"kit ", &v, &r, b" kit-rs ", k7, note, b"\n"]));
             0
         }
         b"" | b"help" | b"-h" | b"--help" => {

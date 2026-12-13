@@ -334,6 +334,15 @@ mod win {
             r0.has("kit：kit-rs 放好了（kit-rs-windows-x86_64，sha256 對過SHA256SUMS）") && s0 == c0 && s1 == c1 && c0 != c1,
             &[&r0, &s0, &c0, &r1, &s1, &c1],
         );
+        // (#422) every self-update's end in <conf>\state\self-update.json; the kit-rs.exe it replaced kept as kit-rs.prev.exe
+        let rf = t.home().join(".config").join("agentkit").join("state").join("self-update.json");
+        let j1 = t.read(&rf);
+        let jv = |j: &str, k: &str| crate::ctx::json(j, k);
+        t.check(
+            "self-update's result file: ok, the commit asked for, installed and its kit-rs.exe's; the one before kept as kit-rs.prev.exe",
+            r1.rc == 0 && jv(&j1, "result") == "ok" && jv(&j1, "want") == c1 && jv(&j1, "have") == c1 && jv(&j1, "kit_rs") == c1 && jv(&j1, "before") == c0 && says(t, &l3.join("kit-rs.prev.exe")) == c0,
+            &[&r1, &j1],
+        );
         t.git(&u.dev, &["checkout", "-q", "--", "windows/install.ps1"]);
         let x = t.kit2(&["--commit"]).out;
         t.check("kit-rs.exe --commit: 40 letters and LF, no CR (an older kit-rs.exe, updating to it, takes only the LF off)", x.len() == 41 && x.ends_with('\n') && x[..40].bytes().all(|c| matches!(c, b'0'..=b'9' | b'a'..=b'f')), &[&x]);
@@ -352,15 +361,22 @@ mod win {
         let no_exe = b"not an exe\n";
         let o1 = u.next(t, Some(no_exe), &"0".repeat(64));
         let h1 = u.head(t);
+        let j2 = t.read(&rf);
+        t.check(
+            "self-update, its kit-rs.exe not placed: result failed, the commit asked for, kit's (the one before) and why",
+            jv(&j2, "result") == "failed" && jv(&j2, "want") == h1 && jv(&j2, "have") == c1 && jv(&j2, "kit_rs") == c1 && jv(&j2, "why").contains("kit-rs 沒換成"),
+            &[&o1, &j2],
+        );
         let i1 = u.by_hand(t, &h1);
         let o2 = u.next(t, Some(no_exe), "");
         let hc = u.head(t);
         let (i2, i3, i4) = (u.by_hand(t, &hc), u.by_hand(t, &v1), u.by_hand(t, &hc));
-        let old = says(t, &x3); // (the older kit-rs.exe stays: kit.cmd does not run it, says how to have this version's)
+        let old = says(t, &x3); // (the older kit-rs.exe stays, and kit's files are put back to its version: kit.cmd runs it, #422)
         let o = t.run(&s(&u.inst.join("kit.cmd")), &["version"]);
         t.check(
-            "self-update: kit-rs whose sha256 is not SHA256SUMS', or that does not run: not placed, why said; the older one stays, kit.cmd does not run it",
-            o.rc == 1 && o.has("少了這一版的 kit-rs.exe") && o1.has("kit：沒放 kit-rs（kit-rs-windows-x86_64 的 sha256 ")
+            "self-update: kit-rs whose sha256 is not SHA256SUMS', or that does not run: not placed, why said, exit 1; kit's files put back to the version before (its .rev), kit.cmd runs the older one",
+            o.rc == 0 && t.read(&l3.join(".rev")).trim() == c1 && o1.rc == 1 && o2.rc == 1 && o1.has("：kit 換回原本的 ") && o2.has("：kit 換回原本的 ")
+                && o1.has("kit：沒放 kit-rs（kit-rs-windows-x86_64 的 sha256 ")
                 && o1.has(" 跟SHA256SUMS的 000000000000 不一樣）：kit 沒有它不能用")
                 && o2.has("kit：沒放 kit-rs（kit-rs-windows-x86_64 在這台跑不起來，或說它不是這一版）：kit 沒有它不能用")
                 && old == c1
@@ -399,11 +415,18 @@ mod win {
         t.w(&l3.join("kit-rs.size"), format!("{} 5000\r\n", t.read(&l3.join(".rev")).trim()));
         let o = t.run_capped(60, &s(&u.inst.join("kit.cmd")), &["note", "--history"]);
         std::fs::remove_file(&x3).unwrap();
-        t.check("install.ps1 writes kit-rs.size (commit, bytes), -Quiet too; kit.cmd does not start a kit-rs.exe cut off, and ends", sz == format!("{hc} {}", no_exe.len()) && o.rc == 1, &[&sz, &o]);
+        // (the self-updates above went back to c1: its kit-rs.size, install.ps1's by hand, back too)
+        t.check("install.ps1 writes kit-rs.size (commit, bytes); kit.cmd does not start a kit-rs.exe cut off, and ends", sz == format!("{c1} {}", exe.len()) && o.rc == 1, &[&sz, &o]);
 
         // two at once (four read, ran and took away each other's kit-rs.new.exe, 12/13): one waits for the other (kit's lock), each its
         // own kit-rs.new.PID.exe
-        u.next(t, Some(no_exe), "");
+        let o = u.next(t, Some(no_exe), "");
+        let sz = t.read(&l3.join("kit-rs.size")).trim().to_string();
+        t.check(
+            "self-update with no kit-rs.exe there before (nothing whole to go back to): kit goes on to the new version as before, install.ps1 -Quiet's kit-rs.size too; exit 1",
+            o.rc == 1 && sz == format!("{} {}", u.head(t), no_exe.len()) && t.read(&l3.join(".rev")).trim() == u.head(t) && o.has("kit-rs 沒換成（") && !o.has("換回原本的"),
+            &[&o, &sz],
+        );
         let two = d.join("two.ps1");
         t.w(&two, "param($x, $d)\n$p = foreach ($n in 1, 2) { $q = Start-Process -PassThru -NoNewWindow $x self-update -RedirectStandardOutput \"$d\\two$n.out\" -RedirectStandardError \"$d\\two$n.err\"; $null = $q.Handle; $q }\n$p | ForEach-Object { $_.WaitForExit(); \"rc $($_.ExitCode)\" }\n");
         t.env("AGENTKIT_HOME", &u.inst);
@@ -413,7 +436,7 @@ mod win {
         let cf = t.home().join(".config/agentkit");
         t.check(
             "self-update twice at once: each said why kit-rs is not placed (the file it ran was its own), none read away by the other; no kit-rs.new*, no sync.lock left",
-            o.text() == "rc 0\nrc 0"
+            o.text() == "rc 1\nrc 1"
                 && w.iter().all(|w| w.contains("kit：沒放 kit-rs（kit-rs-windows-x86_64 在這台跑不起來，或說它不是這一版）") && !w.contains("讀不了") && !w.contains("沒有這個檔"))
                 && no_new(&l3)
                 && !cf.join("sync.lock").exists()
