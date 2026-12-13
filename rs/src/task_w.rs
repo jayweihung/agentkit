@@ -3361,7 +3361,18 @@ impl<'a> Run<'a> {
     /// (#385) the same review of the same cell asked twice (the first sha TX names): given 給過 already, or still open: refused,
     /// which one said (#297, #329: the second read it all again)
     fn review_twice(&self, tx: &[u8], to: &[u8]) -> R<()> {
-        let sha = |x: &[u8]| -> Option<B> { x.split(|c| !c.is_ascii_alphanumeric()).find(|w| (7..=64).contains(&w.len()) && w.iter().all(u8::is_ascii_hexdigit) && w.iter().any(u8::is_ascii_digit)).map(<[u8]>::to_ascii_lowercase) };
+        let sha = |x: &[u8]| -> Option<B> {
+            let at = |w: &[u8]| w.as_ptr() as usize - x.as_ptr() as usize;
+            let mut it = x.split(|c| !c.is_ascii_alphanumeric()).filter(|w| (7..=64).contains(&w.len()) && w.iter().all(u8::is_ascii_hexdigit) && w.iter().any(u8::is_ascii_digit));
+            let w = it.next()?;
+            // 「A..B」「A...B」: what is to be reviewed is the range's end (t1h)
+            let e = at(w) + w.len();
+            let w = match it.next() {
+                Some(v) if x[e..].starts_with(b"..") && (at(v) == e + 2 || (at(v) == e + 3 && x[e..].starts_with(b"..."))) => v,
+                _ => w,
+            };
+            Some(w.to_ascii_lowercase())
+        };
         let Some(k) = sha(tx) else { return Ok(()) };
         let same = |x: &[u8]| x.starts_with(&k) || (x.len() >= 7 && k.starts_with(x));
         let to_tab = self.sh.agent_tab(to).unwrap_or_else(|| to.to_vec());

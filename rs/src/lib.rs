@@ -194,6 +194,22 @@ impl Kit {
             .collect()
     }
 
+    /// (#365 action 10) the open cards' done actions whose question (ask:K) no open action waits for any more: (card, J, K, whom)
+    pub fn ask_left(&self) -> Vec<(B, usize, B, (B, B))> {
+        let (mut d, mut o) = (Vec::new(), Vec::new());
+        for (n, x) in self.task_files() {
+            let (a, b) = Card::from_bytes(&n, &x).ask_waits();
+            d.extend(a.into_iter().map(|(j, k, w)| (n.clone(), j, k, w)));
+            o.extend(b);
+        }
+        d.into_iter().filter(|x| !o.contains(&x.2)).collect()
+    }
+
+    /// (#365 action 6) Card::jay_waits of every card: (card, J, whom)
+    pub fn jay_waits(&self) -> Vec<(B, usize, f64, (B, B))> {
+        self.task_files().into_iter().flat_map(|(n, d)| Card::from_bytes(&n, &d).jay_waits().into_iter().map(move |(j, t, w)| (n.clone(), j, t, w))).collect()
+    }
+
     /// TASK_AWK's autodone over every card (kit office patrol, #259): "id US proof" lines.
     pub fn task_autodone(&self) -> B {
         let c = self.ctx();

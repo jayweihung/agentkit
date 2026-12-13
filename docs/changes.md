@@ -8,6 +8,10 @@
 
 更新後要做：`kit self-update`、`kit sync`（Mac、Linux、Windows）。Windows 上開著的 Codex、omp 要關掉重開（它們的 hook 還叫舊的 `lib\kit.ps1`，`kit sync` 改寫後才叫 `kit.cmd`），Codex 會再問一次要不要信任 kit 的 hook（在 Codex 裡 `/hooks` 按信任）。
 
+- **等站長卻沒掛題的行動，巡邏提醒去掛題（#365）**：行動等 `on:jay-…`、或寫著「等站長」卻不是等一個題，站長的清單上看不到。`kit office patrol` 告訴那一格一次：`kit pending add "要你同意：…" --task <卡>`，行動改 `--wait ask:<題>`。
+- **行動做完了、它等的題還掛著，巡邏提醒一次（#365）**：卡上的行動做完了，它 `--wait ask:<題>` 等的題還在站長的清單上、也沒有別的行動在等，`kit office patrol` 告訴那一格一次（同一格的合成一則）：不用答了就 `kit pending done <題>`。
+- **沒設核准名單時，審查、資安、root 也不照格自己綁的角色派（#385）**：`office.conf` 沒有 `approvers=` 時，`--agent reviewer|security|server-root` 一樣不送給自己綁了這個名字的格，說「沒設核准名單」，要給就寫那格的位址。
+- **「審 A..B」算審 B（#377）**：派審查時寫範圍，kit 看範圍尾端的 sha 判斷是不是已經審過、已經派過，不再拿開頭那個舊的擋下。
 - **一格停在 Claude 登入畫面，巡邏掛題請你登入（#150）**：換帳號後，做到一半的格會停在「Paste code here」登入畫面一直不動。巡邏看到就掛一題「要你登入：<機器/格> …」，附 `hc attach <格>` 的步驟；登入好、畫面不見了，題自己收掉。
 - **收卡不再收掉別張卡在等的題（#377）**：`kit task done` 收卡時，卡上沒回的題如果還有別張開著的卡有行動在等（`--wait ask:<題>`），那題留著，並說是哪張卡在等；其他沒回的題照舊跟著收。
 - **審查、資安、root 的角色只照核准名單派（#385）**：`--agent reviewer|security|server-root` 只送到 home 上 root 管的核准名單寫的那一格；名單上沒有、讀不到名單，不改送給自己綁了這個角色的格；名單上同一個角色有兩格也不送。三種都會說為什麼，要給就寫那格的位址。

@@ -293,6 +293,54 @@ fn on_stale(r: &Run, w: Vec<crate::card::OnWait>) {
     let _ = std::fs::write(&f, o);
 }
 
+/// (#365 action 10) a done action whose question to jay is still on his list, no open action waiting for it: the cell told once
+/// (all of its in one notice) to take it back if it is not needed (sec-root-gate-633v4, #297 action 181 stayed for days)
+fn ask_left(r: &Run, v: Vec<(B, usize, B, (B, B))>) {
+    let v = v.into_iter().filter(|x| x.2.iter().all(|&c| c.is_ascii_alphanumeric() || b"._-".contains(&c)) && r.pd.join(s(&x.2)).is_file());
+    let v: Vec<(B, B, (B, B))> = v.map(|x| (bb!(x.0, ":", x.1.to_string(), ":", x.2), bb!("#", x.0, " 行動 ", x.1.to_string(), "（", x.2, "）"), x.3)).collect();
+    tell_once(r, "ask-left", v, "巡邏：這些行動做完了，它們等的題還掛在站長的清單上，也沒有別的行動在等：", "。不用他答了就 kit pending done <題>；還要他答就留著，只提醒這一次");
+}
+
+/// (#365 action 6) an open action waiting for jay's yes with no question for it (on:jay-*, 「等站長」): he never sees it; the cell
+/// told once to ask him (kit pending add … --task N) and wait for that (--wait ask:<題>)
+fn jay_wait(r: &Run, v: Vec<(B, usize, f64, (B, B))>) {
+    // half an hour first (KIT_JAY_WAIT, seconds): a cell often asks right after it writes the action
+    let (now, age) = (r.sh.now() as f64, num_env("KIT_JAY_WAIT", 1800) as f64);
+    let v: Vec<(B, B, (B, B))> = v.into_iter().filter(|x| now - x.2 >= age).map(|x| (bb!(x.0, ":", x.1.to_string()), bb!("#", x.0, " 行動 ", x.1.to_string()), x.3)).collect();
+    tell_once(r, "jay-wait", v, "巡邏：這些行動在等站長，可是沒有掛題，他的清單上看不到：", "。要他答就 kit pending add \"要你同意：…\" --task <卡>，行動改 --wait ask:<題>；不用等他就改等別的，只提醒這一次");
+}
+
+/// each (key, words, whom) not told yet: its cell told once, all of its in one notice; notes/stuck/NAME keeps the keys told
+fn tell_once(r: &Run, name: &str, v: Vec<(B, B, (B, B))>, head: &str, tail: &str) {
+    if !r.hc_here() {
+        return;
+    }
+    let f = r.sh.conf.join("notes/stuck").join(name);
+    let old = std::fs::read(&f).unwrap_or_default();
+    let old: Vec<&[u8]> = lines(&old).collect();
+    let mut keep: Vec<B> = v.iter().map(|x| x.0.clone()).filter(|k| old.contains(&&k[..])).collect();
+    let mut by: std::collections::BTreeMap<B, Vec<&(B, B, (B, B))>> = Default::default();
+    for x in v.iter().filter(|x| !old.contains(&&x.0[..])) {
+        let t = r.sh.agent_tab(&x.2 .0).unwrap_or_else(|| x.2 .1.clone());
+        if !t.is_empty() {
+            by.entry(t).or_default().push(x);
+        }
+    }
+    for (t, v) in by {
+        let l: Vec<B> = v.iter().take(8).map(|x| x.1.clone()).collect();
+        let more = if v.len() > 8 { bb!("…共 ", n(v.len()), " 項") } else { B::new() };
+        if r.sh.tell_tier("digest", &t, &bb!(head, l.join("、".as_bytes()), more, tail), Some(name.as_bytes()), None) {
+            keep.extend(v.into_iter().map(|x| x.0.clone()));
+        }
+    }
+    if keep.is_empty() {
+        let _ = std::fs::remove_file(&f);
+        return;
+    }
+    let _ = std::fs::create_dir_all(r.sh.conf.join("notes/stuck"));
+    let _ = std::fs::write(&f, keep.iter().flat_map(|k| bb!(k, "\n")).collect::<B>());
+}
+
 /// (#385) tabs/.far (Sh::far): which agent runs in which tab on each other machine, where the cards are, every 10 minutes; a
 /// machine that did not answer keeps its lines
 fn far_read(r: &Run) {
@@ -504,6 +552,8 @@ pub fn patrol_main(args: &[B]) -> i32 {
     let onn = k.on_nobody(None); // (#377 B)
     if env("KIT_RS_AS_BASH").is_empty() {
         on_stale(&r, k.on_alone(None));
+        ask_left(&r, k.ask_left());
+        jay_wait(&r, k.jay_waits());
     }
     if json {
         let mut js = B::new();

@@ -177,8 +177,9 @@ impl Sh {
     /// says where those go: a tab can bind any name.
     pub fn held(&self, a: &[u8]) -> Option<B> {
         const HELD: [&[u8]; 3] = [b"reviewer", b"security", b"server-root"];
+        // no list set: the three still not to whatever tab bound the name (a tab can bind any name; t10v); the rest as before
         if self.office_get("approvers").is_empty() {
-            return None;
+            return HELD.contains(&a).then(|| cat(&["沒設核准名單（office.conf 的 approvers=），".as_bytes(), a, " 不照格自己綁的角色派；要給它就寫那格的位址（像 home/t1h）".as_bytes()]));
         }
         let Some(v) = self.roles() else {
             return HELD.contains(&a).then(|| cat(&["讀不到核准名單（office.conf 的 approvers=），".as_bytes(), a, " 只照名單派，不改照格自己綁的角色；請 home/t2 看名單".as_bytes()]));

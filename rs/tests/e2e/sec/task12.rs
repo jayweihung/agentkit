@@ -490,7 +490,7 @@ pub fn run(t: &mut Ctx) {
     let fl = fh.join("far.json");
     fake(t, &fh, &format!("#!/bin/sh\ncase \"$*\" in *--help) echo \"--ttl\"; exit 0;; \"machine ls --json\") echo '{{\"machines\": [{{\"name\": \"far\", \"state\": \"connected\"}}]}}'; exit 0;; \"exec --on far \"*\" kit tab list --json\") cat \"{}\"; exit 0;; esac\ncase \"$1\" in get) echo '{{\"finished_ms\":null}}'; exit 0;; ls) exit 0;; esac\nprintf '%s\\n' \"$*\" >> \"{}/log\"\necho '{{\"queued\":true}}'\n", fl.display(), fh.display()));
     let list = |t: &Ctx, id: &str| {
-        t.w(&fl, format!("{{\"tabs\": [{{\"tab\": \"{id}\", \"agent\": \"reviewer\", \"live\": true}}, {{\"tab\": \"t2\", \"agent\": null, \"live\": false}}]}}\n"));
+        t.w(&fl, format!("{{\"tabs\": [{{\"tab\": \"{id}\", \"agent\": \"designer\", \"live\": true}}, {{\"tab\": \"t2\", \"agent\": null, \"live\": false}}]}}\n"));
         if let Ok(h) = std::fs::OpenOptions::new().append(true).open(c6.join("tabs/.far")) {
             let _ = h.set_modified(std::time::UNIX_EPOCH); // (read again)
         }
@@ -498,7 +498,7 @@ pub fn run(t: &mut Ctx) {
     };
     let p1 = list(t, "t1h");
     sends(t);
-    let o6 = kt(t, "t30", &["task", "act", "1", "照角色派的", "--agent", "reviewer"]);
+    let o6 = kt(t, "t30", &["task", "act", "1", "照角色派的", "--agent", "designer"]);
     let s6 = sends(t);
     let p2 = list(t, "t9");
     sends(t);
@@ -534,6 +534,9 @@ pub fn run(t: &mut Ctx) {
         &[&h1, &sh1, &h2, &sh2, &h3, &sh3],
     );
     let _ = std::fs::remove_file(c6.join("office.conf"));
+    let h4 = kt(t, "t3", &["task", "act", "1", "沒設名單的審查", "--agent", "reviewer"]);
+    let sh4 = sends(t);
+    t.check("#385 (t10v): no approvers= set: reviewer still not to the tab that bound the name; it says to write that tab's address", !sh4.contains(" t51 ") && h4.has("沒設核准名單"), &[&h4, &sh4]);
     let host = String::from_utf8_lossy(&std::process::Command::new("hostname").arg("-s").output().unwrap().stdout).to_string();
     let o8 = kt(t, "t3", &["task", "say", "1", "用主機名叫", "--to", &format!("{}/t30", host.trim().to_lowercase())]);
     let s8 = sends(t);
@@ -552,6 +555,43 @@ pub fn run(t: &mut Ctx) {
     t.unenv("KIT_ON_STALE");
     let nag = |s: &str| s.lines().filter(|l| l.contains("never-comes") && l.contains(" t41 ")).count();
     t.check("#365: on:<name> waited for a day that no open action sends: the cell that waits told once, not of one an action sends", nag(&u1) == 1 && nag(&u2) == 0 && !u1.contains("will-come"), &[&g1, &u1, &g2, &u2]);
+    // (#365 action 10) a done action whose question is still open, no open action waiting for it: its cell told once; one still waited for: not
+    let an = |o: &str| o.split("行動 #").nth(1).map(|x| x.chars().take_while(char::is_ascii_digit).collect::<String>()).unwrap_or_default();
+    let q1 = kt(t, "t3", &["pending", "add", "--id", "q365a", "要你決定：留著的", "--no-task", "t"]);
+    kt(t, "t3", &["pending", "add", "--id", "q365b", "要你決定：還有人等", "--no-task", "t"]);
+    let a1 = an(&kt(t, "t3", &["task", "act", "1", "等題 a", "--agent", "t41", "--wait", "ask:q365a"]).text());
+    let a2 = an(&kt(t, "t3", &["task", "act", "1", "等題 b", "--agent", "t41", "--wait", "ask:q365b"]).text());
+    kt(t, "t3", &["task", "act", "1", "也等題 b", "--agent", "t30", "--wait", "ask:q365b"]);
+    kt(t, "t41", &["task", "act", "1", &a1, "done", "--proof", "不用了"]);
+    kt(t, "t41", &["task", "act", "1", &a2, "done", "--proof", "不用了"]);
+    sends(t);
+    let k1 = t.kit(&["office", "patrol"]);
+    let w1 = sends(t);
+    let k2 = t.kit(&["office", "patrol"]);
+    let w2 = sends(t);
+    let left = |s: &str| s.lines().filter(|l| l.contains("q365a") && l.contains(" t41 ")).count();
+    t.check(
+        "#365 action 10: a done action's question still on jay's list, no open action waiting for it: its cell told once (kit pending done); one another action still waits for: not",
+        !a1.is_empty() && left(&w1) == 1 && left(&w2) == 0 && !w1.contains("q365b"),
+        &[&q1, &k1, &w1, &k2, &w2],
+    );
+    // (#365 action 6) waiting for jay with no question for it: its cell told once, both in one notice; one waiting for an ask: not
+    kt(t, "t3", &["task", "act", "1", "等站長親口答應再做", "--agent", "t30"]);
+    kt(t, "t3", &["task", "act", "1", "上線", "--agent", "t30", "--wait", "on:jay-ok-up"]);
+    kt(t, "t3", &["task", "act", "1", "等站長答 b 題", "--agent", "t30", "--wait", "ask:q365b"]);
+    sends(t);
+    t.env("KIT_JAY_WAIT", "0");
+    let j1 = t.kit(&["office", "patrol"]);
+    let v1 = sends(t);
+    let j2 = t.kit(&["office", "patrol"]);
+    let v2 = sends(t);
+    t.unenv("KIT_JAY_WAIT");
+    let jw = |s: &str| s.lines().filter(|l| l.contains(" t30 ") && l.contains("沒有掛題")).map(String::from).collect::<Vec<_>>();
+    t.check(
+        "#365 action 6: an action waiting for jay (on:jay-*, 「等站長」) with no question: its cell told once, both in one notice, to ask him (kit pending add); one waiting for a question: not",
+        jw(&v1).len() == 1 && jw(&v1)[0].matches("#1 行動 ").count() == 2 && jw(&v2).is_empty(),
+        &[&j1, &v1, &j2, &v2],
+    );
 
     // ---------- #385: the same review of the same cell asked once; the one asked does not wait for its own verdict ----------
     kt(t, "t3", &["task", "new", "送審一次"]);
@@ -566,6 +606,8 @@ pub fn run(t: &mut Ctx) {
     kt(t, "t30", &["task", "act", "2", "2", "done", "--proof", &format!("{sha} 給過")]);
     let r4 = kt(t, "t3", &["task", "act", "2", &format!("再審 {sha}"), "--agent", "t30"]);
     let r5 = kt(t, "t3", &["task", "act", "2", "審 9876543fedcba", "--agent", "t30"]);
+    let r6 = kt(t, "t3", &["task", "act", "2", &format!("審 {sha}..1234567abcdef0"), "--agent", "t30"]);
+    t.check("#377 (t1h): 「審 A..B」 is a review of B: A already passed does not refuse it", r6.rc == 0, &[&r6]);
     t.check(
         "#385: a review asked of a cell twice: refused while open, and once it said 給過 (another cell, another sha: taken); waiting review: on the action that asks for it: not written, the cell told at once",
         r1.rc == 0 && r1.has("沒有記等待") && to(&q1, "t30", "第一次") && r2.rc != 0 && r2.has("已經請 t30 審") && r3.rc == 0 && v.has("記下審查") && r4.rc != 0 && r4.has("已經給過") && r5.rc == 0,

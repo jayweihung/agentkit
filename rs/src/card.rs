@@ -791,6 +791,40 @@ impl Card {
         (w, t)
     }
 
+    /// (#365 action 10) the asks its actions waited for: (done ones: J, the question, whom its wake went to; the open ones' questions)
+    pub fn ask_waits(&self) -> (Vec<(usize, B, (B, B))>, Vec<B>) {
+        let (mut d, mut o) = (Vec::new(), Vec::new());
+        if self.since.is_empty() || self.st == b"done" {
+            return (d, o);
+        }
+        for j in 1..=self.ci.len() {
+            let Some(k) = self.wk.get(&(j as i64)).filter(|k| wkd(&k.key) == b"ask") else { continue };
+            if self.dn.contains_key(&(j as i64)) {
+                d.push((j, wky(&k.key).to_vec(), self.wto(self.ci[j - 1])));
+            } else {
+                o.push(wky(&k.key).to_vec());
+            }
+        }
+        (d, o)
+    }
+
+    /// (#365 action 6) its open actions that wait for jay's yes with no question on his list: on:jay-*, or 「等站長」 in its words and
+    /// not waiting for an ask: (J, since when, whom its wake goes to)
+    pub fn jay_waits(&self) -> Vec<(usize, f64, (B, B))> {
+        if self.since.is_empty() || self.st == b"done" {
+            return Vec::new();
+        }
+        (1..=self.ci.len())
+            .filter(|&j| !self.dn.contains_key(&(j as i64)))
+            .filter(|&j| {
+                let w = self.wk.get(&(j as i64)).filter(|k| k.met.is_none());
+                let (kd, ky) = w.map_or((&b""[..], &b""[..]), |k| (wkd(&k.key), wky(&k.key)));
+                (kd == b"on" && ky.starts_with(b"jay")) || (kd != b"ask" && index(&self.l(self.ci[j - 1]).x, "等站長".as_bytes()) > 0)
+            })
+            .map(|j| (j, self.wk.get(&(j as i64)).map_or(self.l(self.ci[j - 1]).tn(), |k| k.since), self.wto(self.ci[j - 1])))
+            .collect()
+    }
+
     /// (#365 action 11) an action not done whose text names PR #PN, or a sha (7 digits or more) KEY begins with; a done card: none
     pub fn names(&self, pn: &[u8], key: &[u8]) -> bool {
         if self.since.is_empty() || self.st == b"done" {
