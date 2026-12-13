@@ -4,7 +4,7 @@
 
 use super::*;
 
-const USE: &str = "用法：kit event ci|scratch|pr|deploy|review|ask|on|act <鍵> <結果> [--note \"說明\"] [--task 編號] [--channel 頻道] [--pr 號碼] [--covers sha,sha] [--action 行動,行動] [--into sha] [--repo 名字] [--json]";
+const USE: &str = "用法：kit event ci|scratch|pr|deploy|review|ask|on|act <鍵> <結果> [--note \"說明\"] [--task 編號] [--channel 頻道] [--pr 號碼] [--covers sha,sha] [--action 行動,行動] [--into sha] [--repo 名字] [--by 帳號] [--json]";
 /// the action kit gives the supervisor on a card it opened for a red
 const EVENT_AUTO_ACT: &str = "看誰該修、派下去（CI 紅沒人在等）";
 
@@ -429,13 +429,13 @@ impl<'a> Run<'a> {
         Ok(())
     }
 
-    /// kit event KIND KEY RESULT [--note …] [--task N] [--channel C] [--pr N] [--covers SHA,…] [--action K,…] [--into SHA] [--repo R] [--json]:
+    /// kit event KIND KEY RESULT [--note …] [--task N] [--channel C] [--pr N] [--covers SHA,…] [--action K,…] [--into SHA] [--repo R] [--by WHO] [--json]:
     /// a line in events.tsv, then each open action waiting for it met (or progress) and woken; none: said where it belongs
     pub(super) fn event_cmd(&mut self, a: &[B], o: &Opt) -> R<()> {
         let u = || die::<()>("usage", USE.into());
         let json = self.json;
         let (mut kd, mut ky, mut rs, mut note, mut tk, mut ec, mut pn, mut cv, mut ac, mut iv) = (B::new(), B::new(), B::new(), B::new(), B::new(), B::new(), B::new(), B::new(), B::new(), B::new());
-        let (mut nx, mut np, mut rp) = ("", 0, B::new());
+        let (mut nx, mut np, mut rp, mut by) = ("", 0, B::new(), B::new());
         for x in a {
             if !nx.is_empty() {
                 let v = x.clone();
@@ -447,6 +447,7 @@ impl<'a> Run<'a> {
                     "covers" => cv = v,
                     "action" => ac = v,
                     "repo" => rp = v,
+                    "by" => by = v,
                     _ => iv = v,
                 }
                 nx = "";
@@ -462,6 +463,7 @@ impl<'a> Run<'a> {
                 b"--action" => nx = "action",
                 b"--into" => nx = "into",
                 b"--repo" => nx = "repo",
+                b"--by" => nx = "by",
                 _ if x.first() == Some(&b'-') => return u(),
                 _ => {
                     match np {
@@ -890,7 +892,9 @@ impl<'a> Run<'a> {
                         self.say(bb!("  沒有行動在等：開了任務 #", self.tn, "，PR 已經合併了，收了：", ecp));
                     }
                 } else {
-                    let (ob, ok) = self.sh.boss();
+                    // (#365-12) a bot's PR red no one waits for: the channel's pipeline cell (channel.<ch>.pipeline=), else the supervisor
+                    let pl = if by.ends_with(b"[bot]") { self.sh.office_get(&format!("channel.{}.pipeline", s(&ec))) } else { B::new() };
+                    let (ob, ok) = if valid_name(&pl) { (pl.clone(), true) } else { self.sh.boss() };
                     let (ob, t) = if ok {
                         let t = self.sh.agent_tab(&ob).unwrap_or_default();
                         self.add(b"take", b"", b"", Some((&ob, &t)), b"")?;
@@ -912,7 +916,7 @@ impl<'a> Run<'a> {
                         }
                     }
                     if !json {
-                        self.say(bb!("  沒有行動在等：開了任務 #", self.tn, if ob.is_empty() { B::new() } else { bb!("，交給主管 ", ob) }));
+                        self.say(bb!("  沒有行動在等：開了任務 #", self.tn, if ob.is_empty() { B::new() } else { bb!(if pl == ob { "，交給管線格 " } else { "，交給主管 " }, ob) }));
                     }
                 }
             } else if !ec.is_empty() {

@@ -635,4 +635,20 @@ pub fn run(t: &mut Ctx) {
         [&n1, &n2, &n3].iter().all(|o| o.has("記在任務 #1")) && no && n4.has("開了任務 #2") && two,
         &[&n1, &n2, &n3, &n4],
     );
+
+    // ---------- #365 action 12: a bot's red no one waits for: the channel's pipeline cell, not the supervisor ----------
+    let eb = t.dir().join("ev365b");
+    let (bc, bw) = (eb.join("conf"), eb.join("w"));
+    fresh(&eb);
+    sub(t, &x, &bc, &bw, true);
+    t.w(&bc.join("office.conf"), "channel.ops.pipeline=ci\n");
+    let b1 = t.kit(&["event", "ci", "1111aaa", "fail", "--channel", "ops", "--by", "renovate[bot]"]);
+    let b2 = t.kit(&["event", "ci", "2222bbb", "fail", "--channel", "ops", "--by", "alice"]);
+    let b3 = t.kit(&["event", "ci", "3333ccc", "fail", "--channel", "split", "--by", "renovate[bot]"]);
+    back(t, &x);
+    t.check(
+        "#365: a bot's red no one waits for goes to channel.<ch>.pipeline=; a person's, or a channel with none: the supervisor",
+        b1.has("交給管線格 ci") && b2.has("交給主管") && b3.has("交給主管"),
+        &[&b1, &b2, &b3],
+    );
 }
