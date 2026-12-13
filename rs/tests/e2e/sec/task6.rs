@@ -111,9 +111,11 @@ pub fn run(t: &mut Ctx) {
         "記下審查：abcdef12 要改 → 叫醒 rv（行動 1）",
         "（讀錯了、其實給過：被叫醒的格重新 kit task act 2 <行動> --wait review:abcdef12，審查的格再說一次「abcdef12 給過」）",
         "記在任務 #3 了（送給 t31）",
+        "沒記成審查：話裡的 sha 對到不只一個（在等的：abcdef12、1234567a）；寫成「<sha> 給過」或「<sha> 要改：…」",
         "記在任務 #4 了（送給 t31）",
         "記在任務 #4 了（送給 t31）",
         "記在任務 #4 了（送給 t31）",
+        "沒記成審查：認出 abcdef12，但是問句（有「嗎」或問號）；寫成「abcdef12 給過」或「abcdef12 要改：…」",
         "記在任務 #5 了",
         "記下審查：abcdef12 給過 → 叫醒 rv（行動 1）",
         "記在任務 #6 了（送給 t31）",
@@ -135,7 +137,7 @@ pub fn run(t: &mut Ctx) {
     ]
     .join("\n");
     t.check(
-        "task say \"<sha> 給過\": the one action waiting review:<sha> woken (met, reviewed), \"要改\": fail; two shas, no verdict, kit's patrol (過了預計時間), a question (可以合嗎？), already reviewed, notice: nothing; kind hc too (from: who sent it); --json: no extra line",
+        "task say \"<sha> 給過\": the one action waiting review:<sha> woken (met, reviewed), \"要改\": fail; two shas or a question (可以合嗎？): says why not taken; no verdict word, kit's patrol (過了預計時間), already reviewed, notice: nothing; kind hc too (from: who sent it); --json: no extra line",
         rv1 == rv0,
         &[&rv1],
     );

@@ -2891,8 +2891,8 @@ impl<'a> Run<'a> {
         } else if !q && (["給過", "通過", "可以"].iter().any(|f| clean_word(tx, f.as_bytes())) || tx.windows(4).any(|w| w.eq_ignore_ascii_case(b"lgtm"))) {
             b"ok"
         } else {
-            if self.reviewer_ok(who, &k, &o) {
-                return bb!("沒記成審查：認出 ", &k[..k.len().min(8)], "，但", if q { "是問句（有「嗎」或問號）" } else { "沒看到「給過」或「要改」" }, "；寫成「", &k[..k.len().min(8)], " 給過」或「", &k[..k.len().min(8)], " 要改：…」");
+            if verdict && self.reviewer_ok(who, &k, &o) {
+                return bb!("沒記成審查：認出 ", &k[..k.len().min(8)], "，但", if q { "是問句（有「嗎」或問號）" } else { "認不出是給過還是要改" }, "；寫成「", &k[..k.len().min(8)], " 給過」或「", &k[..k.len().min(8)], " 要改：…」");
             }
             return B::new();
         };
