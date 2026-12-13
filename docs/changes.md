@@ -8,7 +8,7 @@
 
 更新後要做：`kit self-update`、`kit sync`（Mac、Linux、Windows）。Windows 上開著的 Codex、omp 要關掉重開（它們的 hook 還叫舊的 `lib\kit.ps1`，`kit sync` 改寫後才叫 `kit.cmd`），Codex 會再問一次要不要信任 kit 的 hook（在 Codex 裡 `/hooks` 按信任）。
 
-- **格關掉、換了位址重開，寄到舊位址的也送得到（#386）**：`kit tab keep`、`kit tab rm` 收掉一格時記下它是哪個 agent（`tabs/.was`）；之後寫著舊格號的行動、等的事、`kit task say --to <舊格>`、`kit task stopcheck` 都算這個 agent 現在的格，`kit tab show <舊格> --json` 也答現在那格。沒有別格接手時不再排進結束的格裡等：說「沒送到」，並改送主管請他改派。這一版裝上以前就收掉的格沒有記到，要自己在 `tabs/.was` 補一行（`<舊格>`、tab、`<agent>`）。說明頁的資料夾搬到新格後，任務和等你的題目給的說明頁路徑（`--json` 的 `pages`）也跟著指到現在的位置。
+- **格關掉、換了位址重開，寄到舊位址的也送得到（#386）**：`kit tab keep`、`kit tab rm` 收掉一格時記下它是哪個 agent（`tabs/.was`）；之後寫著舊格號的行動、等的事、`kit task say --to <舊格>`、`kit task stopcheck` 都算這個 agent 現在的格，`kit tab show <舊格> --json` 也答現在那格。沒有別格接手時不再排進結束的格裡等：說「沒送到」，並改送主管請他改派。這一版裝上以前就收掉的格沒有記到，要自己在 `tabs/.was` 補一行（`<舊格>`、tab、`<agent>`）。只限同一台：別台的卡上寫的 `<機器>/<舊格>` 不會轉。說明頁的資料夾搬到新格後，任務和等你的題目給的說明頁路徑（`--json` 的 `pages`）也跟著指到現在的位置。
 - **`tests/run.sh` 拿掉了（#372）**：kit 的測試直接跑 Rust 寫的 runner：`cd rs && cargo test -r --test e2e -- [參數]`（`--changed`、`--list`、段名、`-j N` 照舊）；CI 已經直接叫它。
 - **Windows 的 kit 只剩新版 kit（kit-rs.exe），舊版 kit.ps1 拿掉了（#291）**：`kit.cmd` 和 Git Bash 的 `kit` 直接跑 `lib\kit-rs.exe`；它不在、壞了或不是裝的這一版，就說要跑 kit 自己留的那份 `lib\install.ps1`（帶 `-Repo`、`-Rev`，裝回同一版；clone 的可能比較舊）裝回來，結束碼 1（不再退回 PowerShell）。`install.ps1` 不再放 `kit.ps1`，舊的 `lib\kit.ps1` 由下一次 `kit sync` 改寫完 hook 後清掉；Git 的 commit 檢查、狀態列、Codex 的守門在少了 kit-rs.exe 時照 Mac／Linux 的做法（commit 放行、狀態列說怎麼裝回、有工具限制才先不准）；kit 已經裝著、這次又放不了 kit-rs.exe 時停下來，kit 維持原樣（`-Quiet`，也就是 `kit self-update` 跑的，照舊交給 self-update 放）。Codex、omp 的 hook 跟 Claude 一樣改叫 `kit.cmd`，下次 `kit sync` 會改寫。
 - **`kit self-update` 用要更新到的那一版自己的安裝程式（#291）**：不再用 clone 裡可能很舊的 `install.sh`／`install.ps1`。

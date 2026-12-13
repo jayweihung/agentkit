@@ -196,8 +196,8 @@ impl Sh {
         }
         v
     }
-    /// (#386) moves : (a tab that ended, the tab its agent runs in now) of each: taken away (.was), or its tool ended and
-    /// another tab of its agent runs
+    /// (#386) moves : (a tab that ended, the tab its agent runs in now) of each: taken away (.was), or its terminal
+    /// ended (its tool alone may be starting again there) and another tab of its agent runs
     fn moves(&self) -> &[(B, B)] {
         self.moves.get_or_init(|| {
             // (tab, agent, whether its tool runs: None, no pid known)
@@ -212,7 +212,7 @@ impl Sh {
                 })
                 .collect();
             let to = |a: &[u8], run: Option<bool>| tabs.iter().find(|x| x.1 == a && x.2 == run).map(|x| x.0.clone());
-            let mut v: Vec<(B, B)> = tabs.iter().filter(|x| x.2 == Some(false)).filter_map(|x| Some((x.0.clone(), to(&x.1, Some(true))?))).collect();
+            let mut v: Vec<(B, B)> = tabs.iter().filter(|x| x.2 == Some(false)).filter_map(|x| Some((x.0.clone(), to(&x.1, Some(true))?))).filter(|x| self.ended(&x.0)).collect();
             v.extend(self.was().into_iter().filter_map(|(t, a)| Some((t, to(&a, Some(true)).or_else(|| to(&a, None))?))));
             v
         })
@@ -232,9 +232,17 @@ impl Sh {
         if !self.was().iter().any(|x| x.0 == a) && (!lines(&d).any(|l| l.starts_with(b"pid\t")) || crate::agents::tab_alive(&d)) {
             return false;
         }
-        let (ok, o, _) = self.hc(&[b"get", &a, b"--json"]);
+        self.ended(&a)
+    }
+    /// hc says the terminal TAB finished, or has none of that name (not: hc itself did not answer)
+    fn ended(&self, t: &[u8]) -> bool {
+        let (ok, o, e) = self.hc(&[b"get", t, b"--json"]);
         let k = b"\"finished_ms\":";
-        !ok || index_of(&o, k).is_some_and(|i| o[i + k.len()..].iter().find(|c| **c != b' ').is_some_and(u8::is_ascii_digit))
+        if ok {
+            index_of(&o, k).is_some_and(|i| o[i + k.len()..].iter().find(|c| **c != b' ').is_some_and(u8::is_ascii_digit))
+        } else {
+            [&o, &e].iter().any(|x| index_of(x, b"\"not_found\"").is_some())
+        }
     }
     /// (#386) moved CARD : a card's lines, each tab that ended (who wrote it, whom an action is for) as its agent's tab now
     pub fn moved(&self, d: B) -> B {

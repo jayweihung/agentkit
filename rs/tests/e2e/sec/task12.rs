@@ -418,5 +418,12 @@ pub fn run(t: &mut Ctx) {
     t.check("#386: a tab's pages folder moved: the card's and the question's page say where the file is now", pa.rc == 0 && before.has("t20/1213-0000-搬家頁.html") && shown.has(mv) && asked.has(mv), &[&pa, &before, &shown, &asked]);
     let (sh1, sh2) = (t.kit(&["tab", "show", "t20", "--json"]), t.kit(&["tab", "show", "t21", "--json"]));
     t.check("#386: kit tab show <the old tab> --json: the tab its agent is in now; none took over: no_tab", sh1.rc == 0 && sh1.has("\"tab\": \"t30\"") && sh2.rc == 1 && sh2.has("no_tab"), &[&sh1, &sh2]);
+    // two tabs of one agent: the tool of one starts again (no pid runs), its terminal open: still its own
+    tab(t, "t40", "pair", "999999999");
+    tab(t, "t41", "pair", "0");
+    sends(t);
+    let o5 = kt(t, "t3", &["task", "say", "1", "給重開中的", "--to", "t40"]);
+    let s5 = sends(t);
+    t.check("#386: a tab whose tool is starting again, its terminal open, another tab of the same agent: what is sent to it stays its own", to(&s5, "t40", "給重開中的") && !s5.contains(" t41 "), &[&o5, &s5]);
     back(t, &x);
 }
