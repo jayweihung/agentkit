@@ -372,6 +372,13 @@ kit: 任務 #1 沒有這張截圖：1-say-x.png";
             && n2.has("任務 #2 還沒有設計稿"),
         &[&a3, &d3, &c3, &n2],
     );
+    t.w(&pg.join("creds.env"), "TOKEN=x\n");
+    let a4 = t.kit(&["task", "say", "1", "附錯", "--page", &ps(&pg.join("creds.env"))]);
+    t.check(
+        "#371 --page of a kind that is no page (an .env): not kept on the card, said, only its path",
+        a4.rc == 0 && a4.has("--page 只在卡上存 html、md、txt、pdf、svg 和圖，這個只記路徑") && !sc.join("notes/tasks/1.pages/creds.env").exists(),
+        &[&a4],
+    );
     // the patrol: card 2 taken by t4, 8 actions, no page: t4 asked once a day; card 1 (pages on it) not
     t.kit(&["task", "take", "2"]);
     for i in 0..8 {

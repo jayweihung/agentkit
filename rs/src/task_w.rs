@@ -63,6 +63,8 @@ const TASK_MAX: usize = 1500;
 const SHOT_MAX: u64 = 5242880;
 /// (#371) a --page kept on the cards' machine (<N>.pages) up to this; a bigger one: only its path, as before
 const PAGE_MAX: u64 = 2097152;
+/// (#371) the kinds of --page a copy of is kept on the card (by the name's end, any case)
+const PAGE_KINDS: [&[u8]; 11] = [b".html", b".htm", b".md", b".txt", b".pdf", b".svg", b".png", b".jpg", b".jpeg", b".gif", b".webp"];
 const PROOF_HOW: &str = "要附查得到的證據：commit（repo@sha 也行）、#號碼（PR、CI 那一輪，owner/repo#PR 也行）、網址、或檔案路徑（截圖、CI 日誌；別台的寫 機器:/路徑），例如 --proof \"跑了 X，看到 Y：abc1234 CI 綠\"";
 const DROP_HOW: &str = "寫為什麼不做、別人看得懂能判斷的，例如 --why \"跟 #3 重複，那邊做了\" 或 --why \"需求取消：站長 12/9 在 #herdr 說不要了\"";
 
@@ -1825,9 +1827,21 @@ impl<'a> Run<'a> {
         if as_bash() {
             return B::new();
         }
+        let lp = last_part(x);
+        let nm = if cfg!(windows) { lp.rsplit(|&c| c == b'\\').next().unwrap_or(lp) } else { lp };
+        // (reviewer's note a on 19c4f53d) a copy stays on the card for anyone who can read it: only pages and pictures are
+        // kept; anything else (an .env or a config picked by mistake) only its path
+        let lo = nm.to_ascii_lowercase();
+        if !PAGE_KINDS.iter().any(|k| lo.ends_with(k)) {
+            if !x.starts_with(b"http://") && !x.starts_with(b"https://") {
+                self.warn(bb!("--page 只在卡上存 html、md、txt、pdf、svg 和圖，這個只記路徑：", x));
+            }
+            return B::new();
+        }
         let b = if let Some((_, b)) = self.pgin.iter().find(|y| y.0 == x) {
             b.clone()
-        } else if !mach_path(x) && !x.starts_with(b"http://") && !x.starts_with(b"https://") {
+        } else if env("KIT_TASKS_HERE").is_empty() && !mach_path(x) && !x.starts_with(b"http://") && !x.starts_with(b"https://") {
+            // (reviewer's note b) asked from another machine: only the bytes it sent; a path is that machine's, not one here
             let f = p(x);
             match f.metadata() {
                 Ok(m) if m.is_file() && m.len() > PAGE_MAX => {
@@ -1840,8 +1854,6 @@ impl<'a> Run<'a> {
         } else {
             return B::new();
         };
-        let lp = last_part(x);
-        let nm = if cfg!(windows) { lp.rsplit(|&c| c == b'\\').next().unwrap_or(lp) } else { lp };
         if b.is_empty() || nm.is_empty() || nm[0] == b'.' || nm.iter().any(|&c| c < 0x20 || c == b'\\' || c == b':') {
             return B::new();
         }
