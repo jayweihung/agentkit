@@ -92,6 +92,25 @@ pub fn run(t: &mut Ctx) {
         o5 == "label t1 task=1\nlabel t1 task=2,1\nlabel t1 task=2\nsend --json --digest\nsend --json --now\nsend --json --digest\nlabel t1 task=",
         &[&o5],
     );
+    // (#377) an hc whose digest takes a key: an event's wake sent --digest under its key and ttl, so a newer one replaces it
+    // and kit's unqueue (the action done, or waiting for something else) takes it back before it goes in
+    let ek = t.dir().join("ev377");
+    fake(t, &ek.join("bin"), &format!("#!/bin/sh\ncase \"$*\" in *--help) echo \"--ttl --queue --digest --now K=V With queue or digest\"; exit 0;; esac\ncase $1 in ls|get) echo \"{{}}\"; exit 0;; esac\nprintf \"%s\\n\" \"$*\" >> \"{}/log\"\necho \"{{\\\"queued\\\":true}}\"\n", ek.display()));
+    let _ = std::fs::remove_dir_all(&tc);
+    let _ = std::fs::remove_dir_all(&tw);
+    t.w(&ek.join("log"), "");
+    sub(t, &x, &tc, &tw, false);
+    t.path_first(&[&ek.join("bin")]);
+    kt(t, "t1", &["task", "new", "一"]);
+    kt(t, "t2", &["task", "act", "1", "等綠", "--wait", "ci:bcdef12"]);
+    t.kit(&["event", "ci", "bcdef12", "ok"]);
+    back(t, &x);
+    let lk = rd(&ek.join("log"));
+    t.check(
+        "an hc whose digest takes a key (#377): the event's wake sent --digest --key task:N:event:ci:<sha> --ttl 21600",
+        lk.lines().any(|l| l.starts_with("send --json --digest --key task:1:event:ci:bcdef12") && l.contains(" --ttl 21600 t2 ")),
+        &[&lk],
+    );
     // (kit-rs: a meeting called --now, #305)
     let _ = std::fs::remove_dir_all(&tc);
     let _ = std::fs::remove_dir_all(&tw);

@@ -432,7 +432,18 @@ impl Sh {
             }
         }
         if !tier.is_empty() && self.hc_has("send", &format!("--{tier}")) {
-            let (ok, _, e) = self.hc_as(&[b"send", b"--json", format!("--{tier}").as_bytes(), to, &m], raw);
+            let tf = format!("--{tier}");
+            let mut a: Vec<&[u8]> = vec![b"send", b"--json", tf.as_bytes()];
+            // a digest under its key (an hc whose help says "With queue or digest"): a newer wake replaces it, kit's unqueue takes it back
+            // when the action is done or waits for something else (#377: wakes came late and twice)
+            if tier == "digest" && key.is_some_and(|k| !k.is_empty()) && self.hc_has("send", "With queue or digest") {
+                a.extend([b"--key".as_slice(), k.as_slice()]);
+                if let Some(x) = &t {
+                    a.extend([b"--ttl".as_slice(), x.as_bytes()]);
+                }
+            }
+            a.extend([to, &m]);
+            let (ok, _, e) = self.hc_as(&a, raw);
             if ok || index_of(&e, b"unexpected argument").is_none() {
                 return ok;
             } // (its help names the tier, its send does not take it: as an hc without tiers)
