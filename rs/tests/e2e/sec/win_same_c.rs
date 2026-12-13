@@ -133,8 +133,14 @@ pub fn run(t: &mut Ctx) {
         t.w(&hd.join(f), x);
     }
     let hd = s(&hd);
-    go(t, "list --json --dir", &["list", "--json", "--dir", &hd]);
-    go(t, "list --json --dir --pid (not an agent)", &["list", "--json", "--dir", &hd, "--pid", &pid]);
+    // (the section's folder is under the build account's own profile, Temp: --dir walks up to that account's .claude too; its
+    // items, which change with what that machine has, left out, so the gold is only what the test wrote)
+    let mine = hd.replace('\\', "\\\\");
+    for (label, args) in [("list --json --dir", vec!["list", "--json", "--dir", &hd]), ("list --json --dir --pid (not an agent)", vec!["list", "--json", "--dir", &hd, "--pid", &pid])] {
+        let mut o = t.kit2(&args);
+        o.out = o.out.lines().filter(|l| !l.contains("\"scope\": \"dir\"") || l.contains(&mine)).map(|l| format!("{l}\n")).collect();
+        same(t, label, &o, "");
+    }
     go(t, "list --json --dir missing", &["list", "--json", "--dir", &s(&d.join("nohere"))]);
     // a git source: version ids, a change kit push would send (dirty_since, changed)
     // (at a time of its own: list --json shows its day)

@@ -100,7 +100,7 @@ kit: 用法：kit list --json [--dir 資料夾] [--pid 程式編號] [--fields �
 -- after
 
 
-@@gold same: list --json --dir 7382
+@@gold same: list --json --dir 6883
 rc 0
 -- out
 {
@@ -131,7 +131,6 @@ rc 0
     {"scope": "dir", "kind": "rule", "name": "CLAUDE.md", "path": "@T@\x5C\x5Chere\x5C\x5CCLAUDE.md", "tools": "claude", "description": "here rule"},
     {"scope": "dir", "kind": "skill", "name": "hs", "path": "@T@\x5C\x5Chere\x5C\x5C.claude\x5C\x5Cskills\x5C\x5Chs\x5C\x5CSKILL.md", "tools": "claude omp", "description": "here skill"},
     {"scope": "dir", "kind": "rule", "name": "AGENTS.md", "path": "@T@\x5C\x5Chere\x5C\x5CAGENTS.md", "tools": "codex omp", "description": ""},
-    {"scope": "dir", "kind": "skill", "name": "humanizer", "path": "C:\x5C\x5CUsers\x5C\x5C@U@\x5C\x5C.claude\x5C\x5Cskills\x5C\x5Chumanizer\x5C\x5CSKILL.md", "tools": "claude omp", "description": "Rewrite AI-sounding text so it reads like the writer without changing what it says. Use when editing or reviewing prose for AI tells: not-X-but-Y contrasts, one-line closers, staged openers, forced triads, dashes everywhere, inflated claims, sales language, stock AI words, bold labels, or filler."},
     {"scope": "dir", "kind": "mcp", "name": "hm", "path": "@T@\x5C\x5Chere\x5C\x5C.mcp.json", "tools": "claude omp", "description": ""},
     {"scope": "user", "kind": "skill", "name": "my-own", "path": "@T@\x5C\x5Chome\x5C\x5C.claude\x5C\x5Cskills\x5C\x5Cmy-own\x5C\x5CSKILL.md", "tools": "claude", "description": ""}
   ]}
@@ -142,7 +141,7 @@ rc 0
 -- after
 
 
-@@gold same: list --json --dir --pid (not an agent) 7592
+@@gold same: list --json --dir --pid (not an agent) 7093
 rc 0
 -- out
 {
@@ -173,7 +172,6 @@ rc 0
     {"scope": "dir", "kind": "rule", "name": "CLAUDE.md", "path": "@T@\x5C\x5Chere\x5C\x5CCLAUDE.md", "tools": "claude", "description": "here rule"},
     {"scope": "dir", "kind": "skill", "name": "hs", "path": "@T@\x5C\x5Chere\x5C\x5C.claude\x5C\x5Cskills\x5C\x5Chs\x5C\x5CSKILL.md", "tools": "claude omp", "description": "here skill"},
     {"scope": "dir", "kind": "rule", "name": "AGENTS.md", "path": "@T@\x5C\x5Chere\x5C\x5CAGENTS.md", "tools": "codex omp", "description": ""},
-    {"scope": "dir", "kind": "skill", "name": "humanizer", "path": "C:\x5C\x5CUsers\x5C\x5C@U@\x5C\x5C.claude\x5C\x5Cskills\x5C\x5Chumanizer\x5C\x5CSKILL.md", "tools": "claude omp", "description": "Rewrite AI-sounding text so it reads like the writer without changing what it says. Use when editing or reviewing prose for AI tells: not-X-but-Y contrasts, one-line closers, staged openers, forced triads, dashes everywhere, inflated claims, sales language, stock AI words, bold labels, or filler."},
     {"scope": "dir", "kind": "mcp", "name": "hm", "path": "@T@\x5C\x5Chere\x5C\x5C.mcp.json", "tools": "claude omp", "description": ""},
     {"scope": "user", "kind": "skill", "name": "my-own", "path": "@T@\x5C\x5Chome\x5C\x5C.claude\x5C\x5Cskills\x5C\x5Cmy-own\x5C\x5CSKILL.md", "tools": "claude", "description": ""}
   ]}
