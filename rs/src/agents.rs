@@ -878,18 +878,21 @@ pub(crate) fn lock_dead(l: &Path) -> bool {
 /// whatever its mark says (a pid reused after a reboot). Every taker goes through it, so a mark never outlives its lock (#372)
 pub(crate) fn lock_stale(l: &Path, old: bool) -> bool {
     #[cfg(unix)]
-    let _g = {
-        use std::os::unix::io::AsRawFd;
-        extern "C" {
-            fn flock(fd: i32, op: i32) -> i32;
-        }
+    {
         // takers queue on the lock's folder itself: no file of its own left (a queue file removed would let two lock different ones)
         let Ok(f) = std::fs::File::open(l.parent().unwrap_or(Path::new("."))) else { return false };
-        if unsafe { flock(f.as_raw_fd(), 2 | 4) } != 0 {
+        if f.try_lock().is_err() {
             return false;
         }
-        f
-    };
+        let r = stale_gone(l, old);
+        // said, not left to the close: a child another thread is starting holds the descriptor too until its exec
+        let _ = f.unlock();
+        r
+    }
+    #[cfg(not(unix))]
+    stale_gone(l, old)
+}
+fn stale_gone(l: &Path, old: bool) -> bool {
     if lock_dead(l) {
         return true;
     }
