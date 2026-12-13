@@ -474,6 +474,17 @@ rc=1
         &[&v1],
     );
 
+    // ---------- #377 B: --wait on:<name> no other open action names: said then, and the patrol lists it ----------
+    let w1 = t.kit(&["task", "act", "2", "等沒人發的", "--wait", "on:nobody-y"]);
+    t.kit(&["task", "act", "2", "做完跑 kit event on nobody-z done"]);
+    let w2 = t.kit(&["task", "act", "2", "等有人發的", "--wait", "on:nobody-z"]);
+    let pj = t.kit_out(&["office", "patrol", "--json"]);
+    t.check(
+        "--wait on:<name> no open action names (#377 B): 提醒 then; the patrol's on_nobody lists it, not one an action names",
+        w1.has("提醒：沒有哪項沒做完的行動提到 nobody-y") && !w2.has("提醒：沒有哪項") && pj.text().contains("等 on:nobody-y：等沒人發的") && !pj.text().contains("on:nobody-z"),
+        &[&w1, &w2, &pj],
+    );
+
     // ---------- this kit older than the newest signed one: stopcheck says so (t1d6: a Mac on 0.32.33 a day) ----------
     // (a kit installed from a clone: its folder's .repo, its VERSION above it; kit-rs told its folder, KIT_RS_LIB)
     let (inst, ks, appr, kc) = (td0.join("inst"), td0.join("ksrc"), td0.join("appr"), td0.join("kc"));

@@ -176,6 +176,21 @@ impl Kit {
         o
     }
 
+    /// #377 B: "#N 行動 #j 等 on:KEY：text" for each open action waiting for an on: event no other open action names
+    /// (whoever will send it writes kit event on KEY there); key: only that one, a line when nobody names it
+    pub fn on_nobody(&self, key: Option<&[u8]>) -> Vec<B> {
+        let (mut w, mut t) = (Vec::new(), Vec::new());
+        for (n, d) in self.task_files() {
+            let (a, b) = Card::from_bytes(&n, &d).on_waits();
+            w.extend(a.into_iter().map(|(j, k, x)| (n.clone(), j, k, x)));
+            t.extend(b);
+        }
+        w.into_iter()
+            .filter(|(_, _, k, _)| key.is_none_or(|y| y == k.as_slice()) && !t.iter().any(|x| x.windows(k.len()).any(|s| s == k.as_slice())))
+            .map(|(n, j, k, x)| [b"#", &n[..], format!(" 行動 #{j} 等 on:").as_bytes(), &k, "：".as_bytes(), &x].concat())
+            .collect()
+    }
+
     /// TASK_AWK's autodone over every card (kit office patrol, #259): "id US proof" lines.
     pub fn task_autodone(&self) -> B {
         let c = self.ctx();

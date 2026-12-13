@@ -370,6 +370,7 @@ pub fn patrol_main(args: &[B]) -> i32 {
     }
     let co = chomp(chan_scan(&mk(quiet), idle * 60));
     let r = mk(quiet);
+    let onn = k.on_nobody(None); // (#377 B)
     if json {
         let mut js = B::new();
         for l in out.split(|&c| c == b'\n') {
@@ -404,7 +405,8 @@ pub fn patrol_main(args: &[B]) -> i32 {
         let Some(f3) = f3 else { return 1 };
         let us = if !lim.is_empty() { bb!(", \"usage\": [", lim.iter().map(|(a, t)| bb!("{\"cell\": ", json_s(a), ", \"resets\": ", json_s(t), "}")).collect::<Vec<_>>().join(&b", "[..]), "]") } else { B::new() };
         let ac = if acct.is_empty() { B::new() } else { bb!(", \"account\": [", acct.iter().map(|a| json_s(a)).collect::<Vec<_>>().join(&b", "[..]), "]") };
-        f3.put(&bb!("{\"stuck\": [", js, "], \"unwired\": ", ua, ", \"repeats\": [", rj, "]", us, ac, "}\n"));
+        let on = if onn.is_empty() { B::new() } else { bb!(", \"on_nobody\": [", onn.iter().map(|x| json_s(x)).collect::<Vec<_>>().join(&b", "[..]), "]") };
+        f3.put(&bb!("{\"stuck\": [", js, "], \"unwired\": ", ua, ", \"repeats\": [", rj, "]", us, ac, on, "}\n"));
     } else {
         if out.is_empty() && co.is_empty() {
             r.say("（沒有卡住的任務）".as_bytes().to_vec());
@@ -431,6 +433,9 @@ pub fn patrol_main(args: &[B]) -> i32 {
         }
         if !uw.is_empty() {
             r.say(bb!("還沒接上的事件：", uw.split(|&c| c == b'\n').collect::<Vec<_>>().join("、".as_bytes()), "（有行動在等，kit event 卻從沒收過這種）"));
+        }
+        if !onn.is_empty() {
+            r.say(bb!("等 on: 卻沒人會發（沒有別的行動提到它；給會做完那件事的格加一項「做完跑 kit event on 名字 done」）：", onn.join("；".as_bytes())));
         }
     }
     if !nudge {

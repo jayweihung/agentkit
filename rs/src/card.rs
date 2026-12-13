@@ -762,6 +762,25 @@ impl Card {
         Some((self.ch.clone(), v))
     }
 
+    /// #377 B: (j, key, text) of each open action that waits for on:<key>, and the texts of the open actions that don't
+    pub fn on_waits(&self) -> (Vec<(usize, B, B)>, Vec<B>) {
+        let (mut w, mut t) = (Vec::new(), Vec::new());
+        if self.since.is_empty() || self.st == b"done" {
+            return (w, t);
+        }
+        for j in 1..=self.ci.len() {
+            if self.dn.contains_key(&(j as i64)) {
+                continue;
+            }
+            let x = self.l(self.ci[j - 1]).x.clone();
+            match self.wk.get(&(j as i64)).filter(|k| k.met.is_none() && wkd(&k.key) == b"on") {
+                Some(k) => w.push((j, wky(&k.key).to_vec(), x)),
+                None => t.push(x),
+            }
+        }
+        (w, t)
+    }
+
     /// TASK_AWK's event (TASK_EVK, TASK_EVKEY), a card of many: some action not done waits for it, not met (a key not a sha: the
     /// whole key); a done card or one with no new line: none
     pub fn waits_on(&self, kd: &[u8], key: &[u8]) -> bool {

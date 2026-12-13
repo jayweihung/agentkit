@@ -3039,6 +3039,7 @@ impl<'a> Run<'a> {
             }
             self.task_wait(k)?;
             self.askwho(k)?;
+            self.onwho();
             self.autotake(k)?;
             if self.json {
                 self.out_json(bb!("{\"id\": ", self.tn, ", \"k\": ", n(k), "}"));
@@ -3264,6 +3265,7 @@ impl<'a> Run<'a> {
         if !self.wt.is_empty() {
             self.task_wait(nk + 1)?;
             self.askwho(nk + 1)?;
+            self.onwho();
         }
         if self.json {
             self.out_json(bb!("{\"id\": ", self.tn, ", \"k\": ", n(nk + 1), "}"));
@@ -4361,6 +4363,14 @@ impl<'a> Run<'a> {
         Ok(())
     }
     /// task_askwho K : action K waits ask:<a tab or agent>: that one told who waits for its reply
+    /// #377 B: on:<key> that no open action names: nobody will send it
+    fn onwho(&self) {
+        if self.wkind != b"on" || crate::Kit::from_env().on_nobody(Some(&self.wkey)).is_empty() {
+            return;
+        }
+        let k = &self.wkey;
+        self.warn(bb!("提醒：沒有哪項沒做完的行動提到 ", k, "，等於沒人會發 on:", k, "；給會做完那件事的格加一項：kit task act ", self.tn, " \"做完跑 kit event on ", k, " done\" --agent <格>，不然這項會一直等"));
+    }
     fn askwho(&mut self, k: i64) -> R<()> {
         if self.wkind != b"ask" || self.pd.join(p(&self.wkey)).exists() {
             return Ok(());
