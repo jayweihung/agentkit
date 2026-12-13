@@ -57,11 +57,12 @@ esac
 exit 0
 "##;
 
-// unix/kit ARGS one shell below the one KIT_PROC_TOP names, as the old steps' unix/kit in a ( cd ... ) under the section's bash:
-// what kit pending add keeps of the processes above it (a pid each, written N) the same
+// kit ARGS one shell below the one KIT_PROC_TOP names, as the old steps' unix/kit in a ( cd ... ) under the section's bash:
+// what kit pending add keeps of the processes above it (a pid each, written N) the same. RSX: kit-rs's exit codes logged
+// there by that shell (no wrapper process between it and kit-rs: one more above kit)
 const CHAIN: &str = r##"#!/bin/sh
 KIT_PROC_TOP=$$; export KIT_PROC_TOP
-sh -c '"$0" "$@"; exit $?' "$@"
+sh -c '"$0" "$@"; s=$?; [ -z "${RSX:-}" ] || [ "$1" = --commit ] || echo "$s $1 $2" >> "$RSX"; exit $s' "$@"
 exit $?
 "##;
 
@@ -471,7 +472,8 @@ impl W {
                 ("TZ", ZS[i % 3]),
                 ("PATH", &path),
                 // (kit-rs's exit codes logged: the wrapper, as the old section's)
-                ("KIT_RS", &if m == "r" { self.td.join("wfake/kit-rs") } else { self.rs.clone() }.display().to_string()),
+                ("KIT_RS", &self.rs.display().to_string()),
+                ("RSX", &if m == "r" { self.td.join("rs-exit").display().to_string() } else { String::new() }),
             ],
         );
         let mut ca = vec![self.kit_sh.as_str()];
@@ -899,7 +901,7 @@ pub fn run(t: &mut Ctx) {
     let p = td.join("wstate");
     g::rm_rf(&p);
     g::cp_r(&s0, &p);
-    let e = set(&base, &[("KIT_TAB", "t8"), ("AGENTKIT_CONFIG", &p.display().to_string()), ("HCLOG", &td.join("hc.x").display().to_string()), ("PATH", &fx), ("KIT_RS_SH", "/nonexistent")]);
+    let e = set(&base, &[("KIT_TAB", "t8"), ("AGENTKIT_CONFIG", &p.display().to_string()), ("HCLOG", &td.join("hc.x").display().to_string()), ("PATH", &fx), ("KIT_RS", "/nonexistent")]);
     let rs = t.kit_rs();
     exec(&rs, &["task", "say", "7", &format!("{} 給過", &h64[..8])], &files, &e, None);
     let n8 = grep_c(&rd(&p.join("notes/tasks/events.tsv")), "	review	");
@@ -930,7 +932,7 @@ pub fn run(t: &mut Ctx) {
     nb_env.remove("KIT_RS_AS_BASH");
     let hj = td.join("hc.j");
     t.w(&hj, "");
-    let e = set(&nb_env, &[("AGENTKIT_CONFIG", &p.display().to_string()), ("HCLOG", &hj.display().to_string()), ("PATH", &fx), ("KIT_RS_SH", "/nonexistent"), ("KIT_RS_NOW", &tt(20000))]);
+    let e = set(&nb_env, &[("AGENTKIT_CONFIG", &p.display().to_string()), ("HCLOG", &hj.display().to_string()), ("PATH", &fx), ("KIT_RS", "/nonexistent"), ("KIT_RS_NOW", &tt(20000))]);
     let jw_patrol = exec(&rs, &["task", "list", "--patrol"], &files, &e, None).all();
     let jw_mine = exec(&rs, &["office", "mine"], &files, &e, None).all();
     exec(&rs, &["pending", "done", "jq1"], &files, &set(&e, &[("KIT_TAB", "t8")]), None);
@@ -975,7 +977,7 @@ pub fn run(t: &mut Ctx) {
     g::cp_r(&p, &pb);
     let hw = td.join("hc.w");
     t.w(&hw, "");
-    let e = set(&nb_env, &[("HCLOG", &hw.display().to_string()), ("PATH", &fx), ("KIT_RS_SH", "/nonexistent"), ("KIT_RS_NOW", &tt(20000)), ("AGENTKIT_CONFIG", &p.display().to_string())]);
+    let e = set(&nb_env, &[("HCLOG", &hw.display().to_string()), ("PATH", &fx), ("KIT_RS", "/nonexistent"), ("KIT_RS_NOW", &tt(20000)), ("AGENTKIT_CONFIG", &p.display().to_string())]);
     let w41_patrol = exec(&rs, &["task", "list", "--patrol"], &files, &e, None).all();
     let w41 = exec(&rs, &["office", "patrol", "--json"], &files, &e, None);
     let eb = set(&e, &[("AGENTKIT_CONFIG", &pb.display().to_string()), ("KIT_RS_AS_BASH", "1")]);
@@ -1040,14 +1042,14 @@ pub fn run(t: &mut Ctx) {
     t.w(&p.join("notes/tasks/24.tsv"), card(&[&[&s(n0 - 10000), "new", "qa", "t8", "t8 的卡", "herdr"], &[&s(n0 - 10000), "take", "qa", "t8", "", ""], &[&s(n0 - 10000), "act", "qa", "t8", "t8 自己的事", "|"]]));
     let hu = td.join("hc.u");
     let fl_path = format!("{}:{fx}", fl.display());
-    let pe = set(&nb_env, &[("HCLOG", &hu.display().to_string()), ("HS", &hs.display().to_string()), ("PATH", &fl_path), ("KIT_RS_SH", "/nonexistent"), ("AGENTKIT_CONFIG", &p.display().to_string())]);
+    let pe = set(&nb_env, &[("HCLOG", &hu.display().to_string()), ("HS", &hs.display().to_string()), ("PATH", &fl_path), ("KIT_RS", "/nonexistent"), ("AGENTKIT_CONFIG", &p.display().to_string())]);
     let pl = |now: i64, args: &[&str]| -> Ran {
         std::fs::write(&hu, "").unwrap();
         let mut a = vec!["office", "patrol"];
         a.extend_from_slice(args);
         exec(&rs, &a, &files, &set(&pe, &[("KIT_RS_NOW", &now.to_string())]), None)
     };
-    let pbe = |now: i64| set(&nb_env, &[("HCLOG", &td.join("hc.ub").display().to_string()), ("HS", &hs.display().to_string()), ("PATH", &fl_path), ("KIT_RS_SH", "/nonexistent"), ("AGENTKIT_CONFIG", &pb.display().to_string()), ("KIT_RS_NOW", &now.to_string()), ("KIT_RS_AS_BASH", "1")]);
+    let pbe = |now: i64| set(&nb_env, &[("HCLOG", &td.join("hc.ub").display().to_string()), ("HS", &hs.display().to_string()), ("PATH", &fl_path), ("KIT_RS", "/nonexistent"), ("AGENTKIT_CONFIG", &pb.display().to_string()), ("KIT_RS_NOW", &now.to_string()), ("KIT_RS_AS_BASH", "1")]);
     g::rm_rf(&pb);
     g::cp_r(&p, &pb);
     let u1 = String::from_utf8_lossy(&pl(n0, &["--json", "--nudge"]).out).into_owned();
@@ -1157,7 +1159,7 @@ pub fn run(t: &mut Ctx) {
     fg6("zsh");
     t.w(&hs.join("read-t6"), acs);
     let hr = td.join("hc.r");
-    let re = set(&nb_env, &[("HCLOG", &hr.display().to_string()), ("HS", &hs.display().to_string()), ("PATH", &fl_path), ("KIT_RS_SH", "/nonexistent"), ("AGENTKIT_CONFIG", &p.display().to_string())]);
+    let re = set(&nb_env, &[("HCLOG", &hr.display().to_string()), ("HS", &hs.display().to_string()), ("PATH", &fl_path), ("KIT_RS", "/nonexistent"), ("AGENTKIT_CONFIG", &p.display().to_string())]);
     let tr6at = |now: i64| exec(&rs, &["tab", "resume", "t6", "--json"], &files, &set(&re, &[("KIT_RS_NOW", &now.to_string())]), None).o();
     let forced = || grep_c(&rd(&hr), "^send --force t6 ");
     let code = |r: &str| json(r, "error.code");
@@ -1213,7 +1215,7 @@ pub fn run(t: &mut Ctx) {
     script(t, &fa.join("hc"), HC_A);
     g::rm_rf(&p);
     g::cp_r(&s0, &p);
-    let e = set(&base, &[("AGENTKIT_CONFIG", &p.display().to_string()), ("PATH", &format!("{}:{}", fa.display(), base["PATH"])), ("KIT_RS_SH", &kit_sh)]);
+    let e = set(&base, &[("AGENTKIT_CONFIG", &p.display().to_string()), ("PATH", &format!("{}:{}", fa.display(), base["PATH"]))]);
     let at_ls = exec(&rs, &["office", "hc-ls"], &files, &e, None).all();
     let at_open = exec(&rs, &["agents", "--open", "--json"], &files, &e, None).all();
     t.check(

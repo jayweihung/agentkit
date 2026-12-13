@@ -131,7 +131,7 @@ D home drwxr-xr-x
 D home/.config drwxr-xr-x
 D home/.config/agentkit drwxr-xr-x
 
-@@gold case.3 5859
+@@gold case.3 5938
 == rc 1
 == stdout
 == stderr
@@ -176,7 +176,7 @@ F home/.config/agentkit/machine.yaml -rw-r--r-- 2844578338 285
 D home/.config/agentkit/notes drwxr-xr-x
 D home/.config/agentkit/notes/pending drwxr-xr-x
 F home/.config/agentkit/notes/pending/codex-hooks (made by the setup: its time)
-F home/.config/agentkit/state.tsv (mode) 1055564294 2000
+F home/.config/agentkit/state.tsv (mode) 3976851021 2079
 D home/.config/agentkit/store drwxr-xr-x
 D home/.config/agentkit/store/mcp drwxr-xr-x
 F home/.config/agentkit/store/mcp/gerrit.yaml -rw-r--r-- 3565884583 197
@@ -265,17 +265,17 @@ compaction:
 
 -- .config/agentkit/state.tsv
 told	claude-mcp-json	1
-hook.codex	SessionStart	{"hooks":[{"type":"command","command":"'KIT/unix/kit' sync --hook","timeout":10}]}
-hook.codex	UserPromptSubmit	{"hooks":[{"type":"command","command":"'KIT/unix/kit' handoff-hook","timeout":5}]}
-hook.codex	PreToolUse	{"matcher":"Bash|apply_patch","hooks":[{"type":"command","command":"'KIT/unix/kit' codex-guard","timeout":10}]}
+hook.codex	SessionStart	{"hooks":[{"type":"command","command":"'KIT/unix/kit-rs' sync --hook","timeout":10}]}
+hook.codex	UserPromptSubmit	{"hooks":[{"type":"command","command":"'KIT/unix/kit-rs' handoff-hook","timeout":5}]}
+hook.codex	PreToolUse	{"matcher":"Bash|apply_patch","hooks":[{"type":"command","command":"sh 'KIT/unix/kit-gone.sh' 'KIT/unix/kit-rs' codex-guard","timeout":10}]}
 told	codex-guard	1
-statusline	claude	{"type":"command","command":"'KIT/unix/kit' statusline","padding":0}
+statusline	claude	{"type":"command","command":"sh 'KIT/unix/kit-gone.sh' 'KIT/unix/kit-rs' statusline","padding":0}
 deny	mcp__gerrit__submit_change	1
-hook	SessionStart	{"hooks":[{"type":"command","command":"'KIT/unix/kit' sync --hook","timeout":10}]}
-hook	UserPromptSubmit	{"hooks":[{"type":"command","command":"'KIT/unix/kit' handoff-hook","timeout":5}]}
-hook	Stop	{"hooks":[{"type":"command","command":"'KIT/unix/kit' task stopcheck --hook","timeout":10}]}
-hook	PreToolUse	{"matcher":"Bash","hooks":[{"type":"command","command":"'KIT/unix/kit' task sendcheck --hook","timeout":10}]}
-hook	SubagentStop	{"hooks":[{"type":"command","command":"'KIT/unix/kit' subagent-hook","timeout":10}]}
+hook	SessionStart	{"hooks":[{"type":"command","command":"'KIT/unix/kit-rs' sync --hook","timeout":10}]}
+hook	UserPromptSubmit	{"hooks":[{"type":"command","command":"'KIT/unix/kit-rs' handoff-hook","timeout":5}]}
+hook	Stop	{"hooks":[{"type":"command","command":"'KIT/unix/kit-rs' task stopcheck --hook","timeout":10}]}
+hook	PreToolUse	{"matcher":"Bash","hooks":[{"type":"command","command":"'KIT/unix/kit-rs' task sendcheck --hook","timeout":10}]}
+hook	SubagentStop	{"hooks":[{"type":"command","command":"'KIT/unix/kit-rs' subagent-hook","timeout":10}]}
 seen	rule:coding-style	1
 seen	rule:gerrit-flow	1
 seen	rule:security	1
@@ -304,7 +304,7 @@ ver	codex:mcp:gerrit	0685dc37 NOW =
 compact	claude	80
 
 
-@@gold case.4 5621
+@@gold case.4 5700
 == rc 1
 == stdout
 == stderr
@@ -349,7 +349,7 @@ F home/.config/agentkit/machine.yaml -rw-r--r-- 2844578338 285
 D home/.config/agentkit/notes drwxr-xr-x
 D home/.config/agentkit/notes/pending drwxr-xr-x
 F home/.config/agentkit/notes/pending/codex-hooks (made by the setup: its time)
-F home/.config/agentkit/state.tsv (mode) 1055564294 2000
+F home/.config/agentkit/state.tsv (mode) 3976851021 2079
 D home/.config/agentkit/store drwxr-xr-x
 D home/.config/agentkit/store/mcp drwxr-xr-x
 F home/.config/agentkit/store/mcp/gerrit.yaml -rw-r--r-- 3565884583 197
@@ -432,17 +432,17 @@ compaction:
 
 -- .config/agentkit/state.tsv
 told	claude-mcp-json	1
-hook.codex	SessionStart	{"hooks":[{"type":"command","command":"'KIT/unix/kit' sync --hook","timeout":10}]}
-hook.codex	UserPromptSubmit	{"hooks":[{"type":"command","command":"'KIT/unix/kit' handoff-hook","timeout":5}]}
-hook.codex	PreToolUse	{"matcher":"Bash|apply_patch","hooks":[{"type":"command","command":"'KIT/unix/kit' codex-guard","timeout":10}]}
+hook.codex	SessionStart	{"hooks":[{"type":"command","command":"'KIT/unix/kit-rs' sync --hook","timeout":10}]}
+hook.codex	UserPromptSubmit	{"hooks":[{"type":"command","command":"'KIT/unix/kit-rs' handoff-hook","timeout":5}]}
+hook.codex	PreToolUse	{"matcher":"Bash|apply_patch","hooks":[{"type":"command","command":"sh 'KIT/unix/kit-gone.sh' 'KIT/unix/kit-rs' codex-guard","timeout":10}]}
 told	codex-guard	1
-statusline	claude	{"type":"command","command":"'KIT/unix/kit' statusline","padding":0}
+statusline	claude	{"type":"command","command":"sh 'KIT/unix/kit-gone.sh' 'KIT/unix/kit-rs' statusline","padding":0}
 deny	mcp__gerrit__submit_change	1
-hook	SessionStart	{"hooks":[{"type":"command","command":"'KIT/unix/kit' sync --hook","timeout":10}]}
-hook	UserPromptSubmit	{"hooks":[{"type":"command","command":"'KIT/unix/kit' handoff-hook","timeout":5}]}
-hook	Stop	{"hooks":[{"type":"command","command":"'KIT/unix/kit' task stopcheck --hook","timeout":10}]}
-hook	PreToolUse	{"matcher":"Bash","hooks":[{"type":"command","command":"'KIT/unix/kit' task sendcheck --hook","timeout":10}]}
-hook	SubagentStop	{"hooks":[{"type":"command","command":"'KIT/unix/kit' subagent-hook","timeout":10}]}
+hook	SessionStart	{"hooks":[{"type":"command","command":"'KIT/unix/kit-rs' sync --hook","timeout":10}]}
+hook	UserPromptSubmit	{"hooks":[{"type":"command","command":"'KIT/unix/kit-rs' handoff-hook","timeout":5}]}
+hook	Stop	{"hooks":[{"type":"command","command":"'KIT/unix/kit-rs' task stopcheck --hook","timeout":10}]}
+hook	PreToolUse	{"matcher":"Bash","hooks":[{"type":"command","command":"'KIT/unix/kit-rs' task sendcheck --hook","timeout":10}]}
+hook	SubagentStop	{"hooks":[{"type":"command","command":"'KIT/unix/kit-rs' subagent-hook","timeout":10}]}
 seen	rule:coding-style	1
 seen	rule:gerrit-flow	1
 seen	rule:security	1
@@ -1459,7 +1459,7 @@ compaction:
   thresholdPercent: 80
 
 
-@@gold case.13 11464
+@@gold case.13 11622
 == rc 1
 == stdout
 == stderr
@@ -1482,7 +1482,7 @@ F home/.claude.json.kit-backup -rw-r--r-- 912189494 90
 F home/.claude/CLAUDE.md -rw-r--r-- 570696760 206
 D home/.claude/plugins drwxr-xr-x
 F home/.claude/plugins/installed_plugins.json -rw-r--r-- 2703638872 53
-F home/.claude/settings.json -rw-r--r-- 3880816802 1680
+F home/.claude/settings.json -rw-r--r-- 3374611122 1724
 F home/.claude/settings.json.kit-backup -rw-r--r-- 2908233332 268
 D home/.claude/skills drwxr-xr-x
 D home/.claude/skills/gerrit-review drwxr-xr-x
@@ -1497,7 +1497,7 @@ F home/.claude/skills/npxed/SKILL.md -rw-r--r-- 3661787910 37
 D home/.codex drwxr-xr-x
 F home/.codex/AGENTS.md -rw-r--r-- 232285763 181
 F home/.codex/config.toml -rw-r--r-- 1344011171 539
-F home/.codex/hooks.json -rw-r--r-- 2605739431 685
+F home/.codex/hooks.json -rw-r--r-- 1173048106 720
 D home/.config drwxr-xr-x
 D home/.config/agentkit drwxr-xr-x
 F home/.config/agentkit/blocked.tsv -rw-r--r-- 3362370255 923
@@ -1515,7 +1515,7 @@ F home/.config/agentkit/plugins/demo/.claude-plugin/plugin.json -rw-r--r-- 59706
 D home/.config/agentkit/plugins/kit-mcp drwxr-xr-x
 D home/.config/agentkit/plugins/kit-mcp/.claude-plugin drwxr-xr-x
 F home/.config/agentkit/plugins/kit-mcp/.claude-plugin/plugin.json -rw-r--r-- 2789307164 19
-F home/.config/agentkit/state.tsv (mode) 1324554919 2347
+F home/.config/agentkit/state.tsv (mode) 3365269230 2426
 D home/.config/agentkit/store drwxr-xr-x
 D home/.config/agentkit/store/mcp drwxr-xr-x
 F home/.config/agentkit/store/mcp/gerrit.yaml -rw-r--r-- 3565884583 197
@@ -1529,7 +1529,7 @@ F home/.omp/agent/AGENTS.md -rw-r--r-- 1196796261 179
 F home/.omp/agent/config.yml -rw-r--r-- 2936547357 107
 D home/.omp/agent/hooks drwxr-xr-x
 D home/.omp/agent/hooks/pre drwxr-xr-x
-F home/.omp/agent/hooks/pre/kit.js -rw-r--r-- 1251592958 4963
+F home/.omp/agent/hooks/pre/kit.js -rw-r--r-- 1782042120 4972
 F home/.omp/agent/mcp.json -rw-r--r-- 1105972881 386
 F home/.omp/agent/mcp.json.kit-backup -rw-r--r-- 3818100756 70
 -- .claude/CLAUDE.md
@@ -1564,7 +1564,7 @@ Be brief.
         "hooks": [
           {
             "type": "command",
-            "command": "'KIT/unix/kit' sync --hook",
+            "command": "'KIT/unix/kit-rs' sync --hook",
             "timeout": 10
           }
         ]
@@ -1575,7 +1575,7 @@ Be brief.
         "hooks": [
           {
             "type": "command",
-            "command": "'KIT/unix/kit' handoff-hook",
+            "command": "'KIT/unix/kit-rs' handoff-hook",
             "timeout": 5
           }
         ]
@@ -1586,7 +1586,7 @@ Be brief.
         "hooks": [
           {
             "type": "command",
-            "command": "'KIT/unix/kit' task stopcheck --hook",
+            "command": "'KIT/unix/kit-rs' task stopcheck --hook",
             "timeout": 10
           }
         ]
@@ -1598,7 +1598,7 @@ Be brief.
         "hooks": [
           {
             "type": "command",
-            "command": "'KIT/unix/kit' task sendcheck --hook",
+            "command": "'KIT/unix/kit-rs' task sendcheck --hook",
             "timeout": 10
           }
         ]
@@ -1609,7 +1609,7 @@ Be brief.
         "hooks": [
           {
             "type": "command",
-            "command": "'KIT/unix/kit' subagent-hook",
+            "command": "'KIT/unix/kit-rs' subagent-hook",
             "timeout": 10
           }
         ]
@@ -1627,7 +1627,7 @@ Be brief.
   ],
   "statusLine": {
     "type": "command",
-    "command": "'KIT/unix/kit' statusline",
+    "command": "sh 'KIT/unix/kit-gone.sh' 'KIT/unix/kit-rs' statusline",
     "padding": 0
   },
   "env": {
@@ -1699,7 +1699,7 @@ Use 4 spaces.
         "hooks": [
           {
             "type": "command",
-            "command": "'KIT/unix/kit' sync --hook",
+            "command": "'KIT/unix/kit-rs' sync --hook",
             "timeout": 10
           }
         ]
@@ -1710,7 +1710,7 @@ Use 4 spaces.
         "hooks": [
           {
             "type": "command",
-            "command": "'KIT/unix/kit' handoff-hook",
+            "command": "'KIT/unix/kit-rs' handoff-hook",
             "timeout": 5
           }
         ]
@@ -1722,7 +1722,7 @@ Use 4 spaces.
         "hooks": [
           {
             "type": "command",
-            "command": "'KIT/unix/kit' codex-guard",
+            "command": "sh 'KIT/unix/kit-gone.sh' 'KIT/unix/kit-rs' codex-guard",
             "timeout": 10
           }
         ]
@@ -1776,17 +1776,17 @@ skill	gerrit-workflow	2838561853
 told	claude-mcp-json	1
 skill.agents	gerrit-workflow	2838561853
 made	T/un/home/.codex/hooks.json	1
-hook.codex	SessionStart	{"hooks":[{"type":"command","command":"'KIT/unix/kit' sync --hook","timeout":10}]}
-hook.codex	UserPromptSubmit	{"hooks":[{"type":"command","command":"'KIT/unix/kit' handoff-hook","timeout":5}]}
-hook.codex	PreToolUse	{"matcher":"Bash|apply_patch","hooks":[{"type":"command","command":"'KIT/unix/kit' codex-guard","timeout":10}]}
+hook.codex	SessionStart	{"hooks":[{"type":"command","command":"'KIT/unix/kit-rs' sync --hook","timeout":10}]}
+hook.codex	UserPromptSubmit	{"hooks":[{"type":"command","command":"'KIT/unix/kit-rs' handoff-hook","timeout":5}]}
+hook.codex	PreToolUse	{"matcher":"Bash|apply_patch","hooks":[{"type":"command","command":"sh 'KIT/unix/kit-gone.sh' 'KIT/unix/kit-rs' codex-guard","timeout":10}]}
 told	codex-guard	1
-statusline	claude	{"type":"command","command":"'KIT/unix/kit' statusline","padding":0}
+statusline	claude	{"type":"command","command":"sh 'KIT/unix/kit-gone.sh' 'KIT/unix/kit-rs' statusline","padding":0}
 deny	mcp__gerrit__submit_change	1
-hook	SessionStart	{"hooks":[{"type":"command","command":"'KIT/unix/kit' sync --hook","timeout":10}]}
-hook	UserPromptSubmit	{"hooks":[{"type":"command","command":"'KIT/unix/kit' handoff-hook","timeout":5}]}
-hook	Stop	{"hooks":[{"type":"command","command":"'KIT/unix/kit' task stopcheck --hook","timeout":10}]}
-hook	PreToolUse	{"matcher":"Bash","hooks":[{"type":"command","command":"'KIT/unix/kit' task sendcheck --hook","timeout":10}]}
-hook	SubagentStop	{"hooks":[{"type":"command","command":"'KIT/unix/kit' subagent-hook","timeout":10}]}
+hook	SessionStart	{"hooks":[{"type":"command","command":"'KIT/unix/kit-rs' sync --hook","timeout":10}]}
+hook	UserPromptSubmit	{"hooks":[{"type":"command","command":"'KIT/unix/kit-rs' handoff-hook","timeout":5}]}
+hook	Stop	{"hooks":[{"type":"command","command":"'KIT/unix/kit-rs' task stopcheck --hook","timeout":10}]}
+hook	PreToolUse	{"matcher":"Bash","hooks":[{"type":"command","command":"'KIT/unix/kit-rs' task sendcheck --hook","timeout":10}]}
+hook	SubagentStop	{"hooks":[{"type":"command","command":"'KIT/unix/kit-rs' subagent-hook","timeout":10}]}
 seen	rule:coding-style	1
 seen	rule:gerrit-flow	1
 seen	rule:security	1
@@ -1837,7 +1837,7 @@ codex	mcp	cxmine	account	-	T/un/home/.codex/config.toml	T/un/home/.codex/config.
 omp	mcp	ompmine	account	-	T/un/home/.omp/agent/mcp.json	T/un/home/.omp/agent/mcp.json	none
 
 
-@@gold case.14 11496
+@@gold case.14 11654
 == rc 1
 == stdout
 == stderr
@@ -1861,7 +1861,7 @@ F home/.claude.json.kit-backup -rw-r--r-- 912189494 90
 F home/.claude/CLAUDE.md -rw-r--r-- 570696760 206
 D home/.claude/plugins drwxr-xr-x
 F home/.claude/plugins/installed_plugins.json -rw-r--r-- 2703638872 53
-F home/.claude/settings.json -rw-r--r-- 3880816802 1680
+F home/.claude/settings.json -rw-r--r-- 3374611122 1724
 F home/.claude/settings.json.kit-backup -rw-r--r-- 2908233332 268
 D home/.claude/skills drwxr-xr-x
 D home/.claude/skills/gerrit-review drwxr-xr-x
@@ -1876,7 +1876,7 @@ F home/.claude/skills/npxed/SKILL.md -rw-r--r-- 3661787910 37
 D home/.codex drwxr-xr-x
 F home/.codex/AGENTS.md -rw-r--r-- 232285763 181
 F home/.codex/config.toml -rw-r--r-- 1344011171 539
-F home/.codex/hooks.json -rw-r--r-- 2605739431 685
+F home/.codex/hooks.json -rw-r--r-- 1173048106 720
 D home/.config drwxr-xr-x
 D home/.config/agentkit drwxr-xr-x
 F home/.config/agentkit/blocked.tsv -rw-r--r-- 3362370255 923
@@ -1894,7 +1894,7 @@ F home/.config/agentkit/plugins/demo/.claude-plugin/plugin.json -rw-r--r-- 59706
 D home/.config/agentkit/plugins/kit-mcp drwxr-xr-x
 D home/.config/agentkit/plugins/kit-mcp/.claude-plugin drwxr-xr-x
 F home/.config/agentkit/plugins/kit-mcp/.claude-plugin/plugin.json -rw-r--r-- 2789307164 19
-F home/.config/agentkit/state.tsv (mode) 1324554919 2347
+F home/.config/agentkit/state.tsv (mode) 3365269230 2426
 D home/.config/agentkit/store drwxr-xr-x
 D home/.config/agentkit/store/mcp drwxr-xr-x
 F home/.config/agentkit/store/mcp/gerrit.yaml -rw-r--r-- 3565884583 197
@@ -1908,7 +1908,7 @@ F home/.omp/agent/AGENTS.md -rw-r--r-- 1196796261 179
 F home/.omp/agent/config.yml -rw-r--r-- 2936547357 107
 D home/.omp/agent/hooks drwxr-xr-x
 D home/.omp/agent/hooks/pre drwxr-xr-x
-F home/.omp/agent/hooks/pre/kit.js -rw-r--r-- 1251592958 4963
+F home/.omp/agent/hooks/pre/kit.js -rw-r--r-- 1782042120 4972
 F home/.omp/agent/mcp.json -rw-r--r-- 1105972881 386
 F home/.omp/agent/mcp.json.kit-backup -rw-r--r-- 3818100756 70
 -- .claude/CLAUDE.md
@@ -1943,7 +1943,7 @@ Be brief.
         "hooks": [
           {
             "type": "command",
-            "command": "'KIT/unix/kit' sync --hook",
+            "command": "'KIT/unix/kit-rs' sync --hook",
             "timeout": 10
           }
         ]
@@ -1954,7 +1954,7 @@ Be brief.
         "hooks": [
           {
             "type": "command",
-            "command": "'KIT/unix/kit' handoff-hook",
+            "command": "'KIT/unix/kit-rs' handoff-hook",
             "timeout": 5
           }
         ]
@@ -1965,7 +1965,7 @@ Be brief.
         "hooks": [
           {
             "type": "command",
-            "command": "'KIT/unix/kit' task stopcheck --hook",
+            "command": "'KIT/unix/kit-rs' task stopcheck --hook",
             "timeout": 10
           }
         ]
@@ -1977,7 +1977,7 @@ Be brief.
         "hooks": [
           {
             "type": "command",
-            "command": "'KIT/unix/kit' task sendcheck --hook",
+            "command": "'KIT/unix/kit-rs' task sendcheck --hook",
             "timeout": 10
           }
         ]
@@ -1988,7 +1988,7 @@ Be brief.
         "hooks": [
           {
             "type": "command",
-            "command": "'KIT/unix/kit' subagent-hook",
+            "command": "'KIT/unix/kit-rs' subagent-hook",
             "timeout": 10
           }
         ]
@@ -2006,7 +2006,7 @@ Be brief.
   ],
   "statusLine": {
     "type": "command",
-    "command": "'KIT/unix/kit' statusline",
+    "command": "sh 'KIT/unix/kit-gone.sh' 'KIT/unix/kit-rs' statusline",
     "padding": 0
   },
   "env": {
@@ -2078,7 +2078,7 @@ Use 4 spaces.
         "hooks": [
           {
             "type": "command",
-            "command": "'KIT/unix/kit' sync --hook",
+            "command": "'KIT/unix/kit-rs' sync --hook",
             "timeout": 10
           }
         ]
@@ -2089,7 +2089,7 @@ Use 4 spaces.
         "hooks": [
           {
             "type": "command",
-            "command": "'KIT/unix/kit' handoff-hook",
+            "command": "'KIT/unix/kit-rs' handoff-hook",
             "timeout": 5
           }
         ]
@@ -2101,7 +2101,7 @@ Use 4 spaces.
         "hooks": [
           {
             "type": "command",
-            "command": "'KIT/unix/kit' codex-guard",
+            "command": "sh 'KIT/unix/kit-gone.sh' 'KIT/unix/kit-rs' codex-guard",
             "timeout": 10
           }
         ]
@@ -2155,17 +2155,17 @@ skill	gerrit-workflow	2838561853
 told	claude-mcp-json	1
 skill.agents	gerrit-workflow	2838561853
 made	T/un/home/.codex/hooks.json	1
-hook.codex	SessionStart	{"hooks":[{"type":"command","command":"'KIT/unix/kit' sync --hook","timeout":10}]}
-hook.codex	UserPromptSubmit	{"hooks":[{"type":"command","command":"'KIT/unix/kit' handoff-hook","timeout":5}]}
-hook.codex	PreToolUse	{"matcher":"Bash|apply_patch","hooks":[{"type":"command","command":"'KIT/unix/kit' codex-guard","timeout":10}]}
+hook.codex	SessionStart	{"hooks":[{"type":"command","command":"'KIT/unix/kit-rs' sync --hook","timeout":10}]}
+hook.codex	UserPromptSubmit	{"hooks":[{"type":"command","command":"'KIT/unix/kit-rs' handoff-hook","timeout":5}]}
+hook.codex	PreToolUse	{"matcher":"Bash|apply_patch","hooks":[{"type":"command","command":"sh 'KIT/unix/kit-gone.sh' 'KIT/unix/kit-rs' codex-guard","timeout":10}]}
 told	codex-guard	1
-statusline	claude	{"type":"command","command":"'KIT/unix/kit' statusline","padding":0}
+statusline	claude	{"type":"command","command":"sh 'KIT/unix/kit-gone.sh' 'KIT/unix/kit-rs' statusline","padding":0}
 deny	mcp__gerrit__submit_change	1
-hook	SessionStart	{"hooks":[{"type":"command","command":"'KIT/unix/kit' sync --hook","timeout":10}]}
-hook	UserPromptSubmit	{"hooks":[{"type":"command","command":"'KIT/unix/kit' handoff-hook","timeout":5}]}
-hook	Stop	{"hooks":[{"type":"command","command":"'KIT/unix/kit' task stopcheck --hook","timeout":10}]}
-hook	PreToolUse	{"matcher":"Bash","hooks":[{"type":"command","command":"'KIT/unix/kit' task sendcheck --hook","timeout":10}]}
-hook	SubagentStop	{"hooks":[{"type":"command","command":"'KIT/unix/kit' subagent-hook","timeout":10}]}
+hook	SessionStart	{"hooks":[{"type":"command","command":"'KIT/unix/kit-rs' sync --hook","timeout":10}]}
+hook	UserPromptSubmit	{"hooks":[{"type":"command","command":"'KIT/unix/kit-rs' handoff-hook","timeout":5}]}
+hook	Stop	{"hooks":[{"type":"command","command":"'KIT/unix/kit-rs' task stopcheck --hook","timeout":10}]}
+hook	PreToolUse	{"matcher":"Bash","hooks":[{"type":"command","command":"'KIT/unix/kit-rs' task sendcheck --hook","timeout":10}]}
+hook	SubagentStop	{"hooks":[{"type":"command","command":"'KIT/unix/kit-rs' subagent-hook","timeout":10}]}
 seen	rule:coding-style	1
 seen	rule:gerrit-flow	1
 seen	rule:security	1
@@ -2336,7 +2336,7 @@ compaction:
   thresholdPercent: 80
 
 
-@@gold case.16 6276
+@@gold case.16 6355
 == rc 1
 == stdout
 == stderr
@@ -2379,7 +2379,7 @@ F home/.config/agentkit/machine.yaml -rw-r--r-- 2844578338 285
 D home/.config/agentkit/notes drwxr-xr-x
 D home/.config/agentkit/notes/pending drwxr-xr-x
 F home/.config/agentkit/notes/pending/codex-hooks (made by the setup: its time)
-F home/.config/agentkit/state.tsv (mode) 2535295398 2504
+F home/.config/agentkit/state.tsv (mode) 1513700427 2583
 D home/.config/agentkit/store drwxr-xr-x
 D home/.config/agentkit/store/mcp drwxr-xr-x
 F home/.config/agentkit/store/mcp/gerrit.yaml -rw-r--r-- 3565884583 197
@@ -2467,17 +2467,17 @@ compaction:
 
 -- .config/agentkit/state.tsv
 told	claude-mcp-json	1
-hook.codex	SessionStart	{"hooks":[{"type":"command","command":"'KIT/unix/kit' sync --hook","timeout":10}]}
-hook.codex	UserPromptSubmit	{"hooks":[{"type":"command","command":"'KIT/unix/kit' handoff-hook","timeout":5}]}
-hook.codex	PreToolUse	{"matcher":"Bash|apply_patch","hooks":[{"type":"command","command":"'KIT/unix/kit' codex-guard","timeout":10}]}
+hook.codex	SessionStart	{"hooks":[{"type":"command","command":"'KIT/unix/kit-rs' sync --hook","timeout":10}]}
+hook.codex	UserPromptSubmit	{"hooks":[{"type":"command","command":"'KIT/unix/kit-rs' handoff-hook","timeout":5}]}
+hook.codex	PreToolUse	{"matcher":"Bash|apply_patch","hooks":[{"type":"command","command":"sh 'KIT/unix/kit-gone.sh' 'KIT/unix/kit-rs' codex-guard","timeout":10}]}
 told	codex-guard	1
-statusline	claude	{"type":"command","command":"'KIT/unix/kit' statusline","padding":0}
+statusline	claude	{"type":"command","command":"sh 'KIT/unix/kit-gone.sh' 'KIT/unix/kit-rs' statusline","padding":0}
 deny	mcp__gerrit__submit_change	1
-hook	SessionStart	{"hooks":[{"type":"command","command":"'KIT/unix/kit' sync --hook","timeout":10}]}
-hook	UserPromptSubmit	{"hooks":[{"type":"command","command":"'KIT/unix/kit' handoff-hook","timeout":5}]}
-hook	Stop	{"hooks":[{"type":"command","command":"'KIT/unix/kit' task stopcheck --hook","timeout":10}]}
-hook	PreToolUse	{"matcher":"Bash","hooks":[{"type":"command","command":"'KIT/unix/kit' task sendcheck --hook","timeout":10}]}
-hook	SubagentStop	{"hooks":[{"type":"command","command":"'KIT/unix/kit' subagent-hook","timeout":10}]}
+hook	SessionStart	{"hooks":[{"type":"command","command":"'KIT/unix/kit-rs' sync --hook","timeout":10}]}
+hook	UserPromptSubmit	{"hooks":[{"type":"command","command":"'KIT/unix/kit-rs' handoff-hook","timeout":5}]}
+hook	Stop	{"hooks":[{"type":"command","command":"'KIT/unix/kit-rs' task stopcheck --hook","timeout":10}]}
+hook	PreToolUse	{"matcher":"Bash","hooks":[{"type":"command","command":"'KIT/unix/kit-rs' task sendcheck --hook","timeout":10}]}
+hook	SubagentStop	{"hooks":[{"type":"command","command":"'KIT/unix/kit-rs' subagent-hook","timeout":10}]}
 seen	rule:coding-style	1
 seen	rule:gerrit-flow	1
 seen	rule:security	1
@@ -2639,7 +2639,7 @@ compaction:
   thresholdPercent: 80
 
 
-@@gold case.18 9816
+@@gold case.18 9930
 == rc 1
 == stdout
 == stderr
@@ -2677,7 +2677,7 @@ F home/.claude/skills/npxed/SKILL.md -rw-r--r-- 3661787910 37
 D home/.codex drwxr-xr-x
 F home/.codex/AGENTS.md -rw-r--r-- 232285763 181
 F home/.codex/config.toml -rw-r--r-- 1344011171 539
-F home/.codex/hooks.json -rw-r--r-- 2605739431 685
+F home/.codex/hooks.json -rw-r--r-- 1173048106 720
 D home/.config drwxr-xr-x
 D home/.config/agentkit drwxr-xr-x
 F home/.config/agentkit/blocked.tsv -rw-r--r-- 3362370255 923
@@ -2695,7 +2695,7 @@ F home/.config/agentkit/plugins/demo/.claude-plugin/plugin.json -rw-r--r-- 59706
 D home/.config/agentkit/plugins/kit-mcp drwxr-xr-x
 D home/.config/agentkit/plugins/kit-mcp/.claude-plugin drwxr-xr-x
 F home/.config/agentkit/plugins/kit-mcp/.claude-plugin/plugin.json -rw-r--r-- 2789307164 19
-F home/.config/agentkit/state.tsv (mode) 1324554919 2347
+F home/.config/agentkit/state.tsv (mode) 3365269230 2426
 D home/.config/agentkit/store drwxr-xr-x
 D home/.config/agentkit/store/mcp drwxr-xr-x
 F home/.config/agentkit/store/mcp/gerrit.yaml -rw-r--r-- 3565884583 197
@@ -2708,7 +2708,7 @@ F home/.omp/agent/AGENTS.md -rw-r--r-- 1196796261 179
 F home/.omp/agent/config.yml -rw-r--r-- 2936547357 107
 D home/.omp/agent/hooks drwxr-xr-x
 D home/.omp/agent/hooks/pre drwxr-xr-x
-F home/.omp/agent/hooks/pre/kit.js -rw-r--r-- 1251592958 4963
+F home/.omp/agent/hooks/pre/kit.js -rw-r--r-- 1782042120 4972
 F home/.omp/agent/mcp.json -rw-r--r-- 1105972881 386
 F home/.omp/agent/mcp.json.kit-backup -rw-r--r-- 3818100756 70
 -- .claude/CLAUDE.md
@@ -2787,7 +2787,7 @@ Use 4 spaces.
         "hooks": [
           {
             "type": "command",
-            "command": "'KIT/unix/kit' sync --hook",
+            "command": "'KIT/unix/kit-rs' sync --hook",
             "timeout": 10
           }
         ]
@@ -2798,7 +2798,7 @@ Use 4 spaces.
         "hooks": [
           {
             "type": "command",
-            "command": "'KIT/unix/kit' handoff-hook",
+            "command": "'KIT/unix/kit-rs' handoff-hook",
             "timeout": 5
           }
         ]
@@ -2810,7 +2810,7 @@ Use 4 spaces.
         "hooks": [
           {
             "type": "command",
-            "command": "'KIT/unix/kit' codex-guard",
+            "command": "sh 'KIT/unix/kit-gone.sh' 'KIT/unix/kit-rs' codex-guard",
             "timeout": 10
           }
         ]
@@ -2864,17 +2864,17 @@ skill	gerrit-workflow	2838561853
 told	claude-mcp-json	1
 skill.agents	gerrit-workflow	2838561853
 made	T/un/home/.codex/hooks.json	1
-hook.codex	SessionStart	{"hooks":[{"type":"command","command":"'KIT/unix/kit' sync --hook","timeout":10}]}
-hook.codex	UserPromptSubmit	{"hooks":[{"type":"command","command":"'KIT/unix/kit' handoff-hook","timeout":5}]}
-hook.codex	PreToolUse	{"matcher":"Bash|apply_patch","hooks":[{"type":"command","command":"'KIT/unix/kit' codex-guard","timeout":10}]}
+hook.codex	SessionStart	{"hooks":[{"type":"command","command":"'KIT/unix/kit-rs' sync --hook","timeout":10}]}
+hook.codex	UserPromptSubmit	{"hooks":[{"type":"command","command":"'KIT/unix/kit-rs' handoff-hook","timeout":5}]}
+hook.codex	PreToolUse	{"matcher":"Bash|apply_patch","hooks":[{"type":"command","command":"sh 'KIT/unix/kit-gone.sh' 'KIT/unix/kit-rs' codex-guard","timeout":10}]}
 told	codex-guard	1
-statusline	claude	{"type":"command","command":"'KIT/unix/kit' statusline","padding":0}
+statusline	claude	{"type":"command","command":"sh 'KIT/unix/kit-gone.sh' 'KIT/unix/kit-rs' statusline","padding":0}
 deny	mcp__gerrit__submit_change	1
-hook	SessionStart	{"hooks":[{"type":"command","command":"'KIT/unix/kit' sync --hook","timeout":10}]}
-hook	UserPromptSubmit	{"hooks":[{"type":"command","command":"'KIT/unix/kit' handoff-hook","timeout":5}]}
-hook	Stop	{"hooks":[{"type":"command","command":"'KIT/unix/kit' task stopcheck --hook","timeout":10}]}
-hook	PreToolUse	{"matcher":"Bash","hooks":[{"type":"command","command":"'KIT/unix/kit' task sendcheck --hook","timeout":10}]}
-hook	SubagentStop	{"hooks":[{"type":"command","command":"'KIT/unix/kit' subagent-hook","timeout":10}]}
+hook	SessionStart	{"hooks":[{"type":"command","command":"'KIT/unix/kit-rs' sync --hook","timeout":10}]}
+hook	UserPromptSubmit	{"hooks":[{"type":"command","command":"'KIT/unix/kit-rs' handoff-hook","timeout":5}]}
+hook	Stop	{"hooks":[{"type":"command","command":"'KIT/unix/kit-rs' task stopcheck --hook","timeout":10}]}
+hook	PreToolUse	{"matcher":"Bash","hooks":[{"type":"command","command":"'KIT/unix/kit-rs' task sendcheck --hook","timeout":10}]}
+hook	SubagentStop	{"hooks":[{"type":"command","command":"'KIT/unix/kit-rs' subagent-hook","timeout":10}]}
 seen	rule:coding-style	1
 seen	rule:gerrit-flow	1
 seen	rule:security	1
@@ -2925,7 +2925,7 @@ codex	mcp	cxmine	account	-	T/un/home/.codex/config.toml	T/un/home/.codex/config.
 omp	mcp	ompmine	account	-	T/un/home/.omp/agent/mcp.json	T/un/home/.omp/agent/mcp.json	none
 
 
-@@gold case.19 11464
+@@gold case.19 11622
 == rc 1
 == stdout
 == stderr
@@ -2948,7 +2948,7 @@ F home/.claude.json.kit-backup -rw-r--r-- 912189494 90
 F home/.claude/CLAUDE.md -rw-r--r-- 570696760 206
 D home/.claude/plugins drwxr-xr-x
 F home/.claude/plugins/installed_plugins.json -rw-r--r-- 2703638872 53
-F home/.claude/settings.json -rw-r--r-- 3880816802 1680
+F home/.claude/settings.json -rw-r--r-- 3374611122 1724
 F home/.claude/settings.json.kit-backup -rw-r--r-- 2908233332 268
 D home/.claude/skills drwxr-xr-x
 D home/.claude/skills/gerrit-review drwxr-xr-x
@@ -2963,7 +2963,7 @@ F home/.claude/skills/npxed/SKILL.md -rw-r--r-- 3661787910 37
 D home/.codex drwxr-xr-x
 F home/.codex/AGENTS.md -rw-r--r-- 232285763 181
 F home/.codex/config.toml -rw-r--r-- 1344011171 539
-F home/.codex/hooks.json -rw-r--r-- 2605739431 685
+F home/.codex/hooks.json -rw-r--r-- 1173048106 720
 D home/.config drwxr-xr-x
 D home/.config/agentkit drwxr-xr-x
 F home/.config/agentkit/blocked.tsv -rw-r--r-- 3362370255 923
@@ -2981,7 +2981,7 @@ F home/.config/agentkit/plugins/demo/.claude-plugin/plugin.json -rw-r--r-- 59706
 D home/.config/agentkit/plugins/kit-mcp drwxr-xr-x
 D home/.config/agentkit/plugins/kit-mcp/.claude-plugin drwxr-xr-x
 F home/.config/agentkit/plugins/kit-mcp/.claude-plugin/plugin.json -rw-r--r-- 2789307164 19
-F home/.config/agentkit/state.tsv (mode) 2328850806 2358
+F home/.config/agentkit/state.tsv (mode) 1247512047 2437
 D home/.config/agentkit/store drwxr-xr-x
 D home/.config/agentkit/store/mcp drwxr-xr-x
 F home/.config/agentkit/store/mcp/gerrit.yaml -rw-r--r-- 3565884583 197
@@ -2994,7 +2994,7 @@ F home/.omp/agent/AGENTS.md -rw-r--r-- 1196796261 179
 F home/.omp/agent/config.yml -rw-r--r-- 2936547357 107
 D home/.omp/agent/hooks drwxr-xr-x
 D home/.omp/agent/hooks/pre drwxr-xr-x
-F home/.omp/agent/hooks/pre/kit.js -rw-r--r-- 1251592958 4963
+F home/.omp/agent/hooks/pre/kit.js -rw-r--r-- 1782042120 4972
 F home/.omp/agent/mcp.json -rw-r--r-- 1105972881 386
 F home/.omp/agent/mcp.json.kit-backup -rw-r--r-- 3818100756 70
 -- .claude/CLAUDE.md
@@ -3029,7 +3029,7 @@ Be brief.
         "hooks": [
           {
             "type": "command",
-            "command": "'KIT/unix/kit' sync --hook",
+            "command": "'KIT/unix/kit-rs' sync --hook",
             "timeout": 10
           }
         ]
@@ -3040,7 +3040,7 @@ Be brief.
         "hooks": [
           {
             "type": "command",
-            "command": "'KIT/unix/kit' handoff-hook",
+            "command": "'KIT/unix/kit-rs' handoff-hook",
             "timeout": 5
           }
         ]
@@ -3051,7 +3051,7 @@ Be brief.
         "hooks": [
           {
             "type": "command",
-            "command": "'KIT/unix/kit' task stopcheck --hook",
+            "command": "'KIT/unix/kit-rs' task stopcheck --hook",
             "timeout": 10
           }
         ]
@@ -3063,7 +3063,7 @@ Be brief.
         "hooks": [
           {
             "type": "command",
-            "command": "'KIT/unix/kit' task sendcheck --hook",
+            "command": "'KIT/unix/kit-rs' task sendcheck --hook",
             "timeout": 10
           }
         ]
@@ -3074,7 +3074,7 @@ Be brief.
         "hooks": [
           {
             "type": "command",
-            "command": "'KIT/unix/kit' subagent-hook",
+            "command": "'KIT/unix/kit-rs' subagent-hook",
             "timeout": 10
           }
         ]
@@ -3092,7 +3092,7 @@ Be brief.
   ],
   "statusLine": {
     "type": "command",
-    "command": "'KIT/unix/kit' statusline",
+    "command": "sh 'KIT/unix/kit-gone.sh' 'KIT/unix/kit-rs' statusline",
     "padding": 0
   },
   "env": {
@@ -3164,7 +3164,7 @@ Use 4 spaces.
         "hooks": [
           {
             "type": "command",
-            "command": "'KIT/unix/kit' sync --hook",
+            "command": "'KIT/unix/kit-rs' sync --hook",
             "timeout": 10
           }
         ]
@@ -3175,7 +3175,7 @@ Use 4 spaces.
         "hooks": [
           {
             "type": "command",
-            "command": "'KIT/unix/kit' handoff-hook",
+            "command": "'KIT/unix/kit-rs' handoff-hook",
             "timeout": 5
           }
         ]
@@ -3187,7 +3187,7 @@ Use 4 spaces.
         "hooks": [
           {
             "type": "command",
-            "command": "'KIT/unix/kit' codex-guard",
+            "command": "sh 'KIT/unix/kit-gone.sh' 'KIT/unix/kit-rs' codex-guard",
             "timeout": 10
           }
         ]
@@ -3241,17 +3241,17 @@ skill	gerrit-workflow	2838561853
 told	claude-mcp-json	1
 skill.agents	gerrit-workflow	2838561853
 made	T/un/home/.codex/hooks.json	1
-hook.codex	SessionStart	{"hooks":[{"type":"command","command":"'KIT/unix/kit' sync --hook","timeout":10}]}
-hook.codex	UserPromptSubmit	{"hooks":[{"type":"command","command":"'KIT/unix/kit' handoff-hook","timeout":5}]}
-hook.codex	PreToolUse	{"matcher":"Bash|apply_patch","hooks":[{"type":"command","command":"'KIT/unix/kit' codex-guard","timeout":10}]}
+hook.codex	SessionStart	{"hooks":[{"type":"command","command":"'KIT/unix/kit-rs' sync --hook","timeout":10}]}
+hook.codex	UserPromptSubmit	{"hooks":[{"type":"command","command":"'KIT/unix/kit-rs' handoff-hook","timeout":5}]}
+hook.codex	PreToolUse	{"matcher":"Bash|apply_patch","hooks":[{"type":"command","command":"sh 'KIT/unix/kit-gone.sh' 'KIT/unix/kit-rs' codex-guard","timeout":10}]}
 told	codex-guard	1
-statusline	claude	{"type":"command","command":"'KIT/unix/kit' statusline","padding":0}
+statusline	claude	{"type":"command","command":"sh 'KIT/unix/kit-gone.sh' 'KIT/unix/kit-rs' statusline","padding":0}
 deny	mcp__gerrit__submit_change	1
-hook	SessionStart	{"hooks":[{"type":"command","command":"'KIT/unix/kit' sync --hook","timeout":10}]}
-hook	UserPromptSubmit	{"hooks":[{"type":"command","command":"'KIT/unix/kit' handoff-hook","timeout":5}]}
-hook	Stop	{"hooks":[{"type":"command","command":"'KIT/unix/kit' task stopcheck --hook","timeout":10}]}
-hook	PreToolUse	{"matcher":"Bash","hooks":[{"type":"command","command":"'KIT/unix/kit' task sendcheck --hook","timeout":10}]}
-hook	SubagentStop	{"hooks":[{"type":"command","command":"'KIT/unix/kit' subagent-hook","timeout":10}]}
+hook	SessionStart	{"hooks":[{"type":"command","command":"'KIT/unix/kit-rs' sync --hook","timeout":10}]}
+hook	UserPromptSubmit	{"hooks":[{"type":"command","command":"'KIT/unix/kit-rs' handoff-hook","timeout":5}]}
+hook	Stop	{"hooks":[{"type":"command","command":"'KIT/unix/kit-rs' task stopcheck --hook","timeout":10}]}
+hook	PreToolUse	{"matcher":"Bash","hooks":[{"type":"command","command":"'KIT/unix/kit-rs' task sendcheck --hook","timeout":10}]}
+hook	SubagentStop	{"hooks":[{"type":"command","command":"'KIT/unix/kit-rs' subagent-hook","timeout":10}]}
 seen	rule:coding-style	1
 seen	rule:gerrit-flow	1
 seen	rule:security	1
@@ -3303,7 +3303,7 @@ codex	mcp	cxmine	account	-	T/un/home/.codex/config.toml	T/un/home/.codex/config.
 omp	mcp	ompmine	account	-	T/un/home/.omp/agent/mcp.json	T/un/home/.omp/agent/mcp.json	none
 
 
-@@gold case.20 11395
+@@gold case.20 11553
 == rc 1
 == stdout
 == stderr
@@ -3326,7 +3326,7 @@ F home/.claude.json.kit-backup -rw-r--r-- 912189494 90
 F home/.claude/CLAUDE.md -rw-r--r-- 570696760 206
 D home/.claude/plugins drwxr-xr-x
 F home/.claude/plugins/installed_plugins.json -rw-r--r-- 2703638872 53
-F home/.claude/settings.json -rw-r--r-- 3880816802 1680
+F home/.claude/settings.json -rw-r--r-- 3374611122 1724
 F home/.claude/settings.json.kit-backup -rw-r--r-- 2908233332 268
 D home/.claude/skills drwxr-xr-x
 D home/.claude/skills/gerrit-review drwxr-xr-x
@@ -3341,7 +3341,7 @@ F home/.claude/skills/npxed/SKILL.md -rw-r--r-- 3661787910 37
 D home/.codex drwxr-xr-x
 F home/.codex/AGENTS.md -rw-r--r-- 232285763 181
 F home/.codex/config.toml -rw-r--r-- 1344011171 539
-F home/.codex/hooks.json -rw-r--r-- 2605739431 685
+F home/.codex/hooks.json -rw-r--r-- 1173048106 720
 D home/.config drwxr-xr-x
 D home/.config/agentkit drwxr-xr-x
 F home/.config/agentkit/blocked.tsv -rw-r--r-- 3362370255 923
@@ -3359,7 +3359,7 @@ F home/.config/agentkit/plugins/demo/.claude-plugin/plugin.json -rw-r--r-- 59706
 D home/.config/agentkit/plugins/kit-mcp drwxr-xr-x
 D home/.config/agentkit/plugins/kit-mcp/.claude-plugin drwxr-xr-x
 F home/.config/agentkit/plugins/kit-mcp/.claude-plugin/plugin.json -rw-r--r-- 2789307164 19
-F home/.config/agentkit/state.tsv (mode) 1324554919 2347
+F home/.config/agentkit/state.tsv (mode) 3365269230 2426
 D home/.config/agentkit/store drwxr-xr-x
 D home/.config/agentkit/store/mcp drwxr-xr-x
 F home/.config/agentkit/store/mcp/gerrit.yaml -rw-r--r-- 3565884583 197
@@ -3372,7 +3372,7 @@ F home/.omp/agent/AGENTS.md -rw-r--r-- 1196796261 179
 F home/.omp/agent/config.yml -rw-r--r-- 3635079435 15
 D home/.omp/agent/hooks drwxr-xr-x
 D home/.omp/agent/hooks/pre drwxr-xr-x
-F home/.omp/agent/hooks/pre/kit.js -rw-r--r-- 1251592958 4963
+F home/.omp/agent/hooks/pre/kit.js -rw-r--r-- 1782042120 4972
 F home/.omp/agent/mcp.json -rw-r--r-- 1105972881 386
 F home/.omp/agent/mcp.json.kit-backup -rw-r--r-- 3818100756 70
 -- .claude/CLAUDE.md
@@ -3407,7 +3407,7 @@ Be brief.
         "hooks": [
           {
             "type": "command",
-            "command": "'KIT/unix/kit' sync --hook",
+            "command": "'KIT/unix/kit-rs' sync --hook",
             "timeout": 10
           }
         ]
@@ -3418,7 +3418,7 @@ Be brief.
         "hooks": [
           {
             "type": "command",
-            "command": "'KIT/unix/kit' handoff-hook",
+            "command": "'KIT/unix/kit-rs' handoff-hook",
             "timeout": 5
           }
         ]
@@ -3429,7 +3429,7 @@ Be brief.
         "hooks": [
           {
             "type": "command",
-            "command": "'KIT/unix/kit' task stopcheck --hook",
+            "command": "'KIT/unix/kit-rs' task stopcheck --hook",
             "timeout": 10
           }
         ]
@@ -3441,7 +3441,7 @@ Be brief.
         "hooks": [
           {
             "type": "command",
-            "command": "'KIT/unix/kit' task sendcheck --hook",
+            "command": "'KIT/unix/kit-rs' task sendcheck --hook",
             "timeout": 10
           }
         ]
@@ -3452,7 +3452,7 @@ Be brief.
         "hooks": [
           {
             "type": "command",
-            "command": "'KIT/unix/kit' subagent-hook",
+            "command": "'KIT/unix/kit-rs' subagent-hook",
             "timeout": 10
           }
         ]
@@ -3470,7 +3470,7 @@ Be brief.
   ],
   "statusLine": {
     "type": "command",
-    "command": "'KIT/unix/kit' statusline",
+    "command": "sh 'KIT/unix/kit-gone.sh' 'KIT/unix/kit-rs' statusline",
     "padding": 0
   },
   "env": {
@@ -3542,7 +3542,7 @@ Use 4 spaces.
         "hooks": [
           {
             "type": "command",
-            "command": "'KIT/unix/kit' sync --hook",
+            "command": "'KIT/unix/kit-rs' sync --hook",
             "timeout": 10
           }
         ]
@@ -3553,7 +3553,7 @@ Use 4 spaces.
         "hooks": [
           {
             "type": "command",
-            "command": "'KIT/unix/kit' handoff-hook",
+            "command": "'KIT/unix/kit-rs' handoff-hook",
             "timeout": 5
           }
         ]
@@ -3565,7 +3565,7 @@ Use 4 spaces.
         "hooks": [
           {
             "type": "command",
-            "command": "'KIT/unix/kit' codex-guard",
+            "command": "sh 'KIT/unix/kit-gone.sh' 'KIT/unix/kit-rs' codex-guard",
             "timeout": 10
           }
         ]
@@ -3616,17 +3616,17 @@ skill	gerrit-workflow	2838561853
 told	claude-mcp-json	1
 skill.agents	gerrit-workflow	2838561853
 made	T/un/home/.codex/hooks.json	1
-hook.codex	SessionStart	{"hooks":[{"type":"command","command":"'KIT/unix/kit' sync --hook","timeout":10}]}
-hook.codex	UserPromptSubmit	{"hooks":[{"type":"command","command":"'KIT/unix/kit' handoff-hook","timeout":5}]}
-hook.codex	PreToolUse	{"matcher":"Bash|apply_patch","hooks":[{"type":"command","command":"'KIT/unix/kit' codex-guard","timeout":10}]}
+hook.codex	SessionStart	{"hooks":[{"type":"command","command":"'KIT/unix/kit-rs' sync --hook","timeout":10}]}
+hook.codex	UserPromptSubmit	{"hooks":[{"type":"command","command":"'KIT/unix/kit-rs' handoff-hook","timeout":5}]}
+hook.codex	PreToolUse	{"matcher":"Bash|apply_patch","hooks":[{"type":"command","command":"sh 'KIT/unix/kit-gone.sh' 'KIT/unix/kit-rs' codex-guard","timeout":10}]}
 told	codex-guard	1
-statusline	claude	{"type":"command","command":"'KIT/unix/kit' statusline","padding":0}
+statusline	claude	{"type":"command","command":"sh 'KIT/unix/kit-gone.sh' 'KIT/unix/kit-rs' statusline","padding":0}
 deny	mcp__gerrit__submit_change	1
-hook	SessionStart	{"hooks":[{"type":"command","command":"'KIT/unix/kit' sync --hook","timeout":10}]}
-hook	UserPromptSubmit	{"hooks":[{"type":"command","command":"'KIT/unix/kit' handoff-hook","timeout":5}]}
-hook	Stop	{"hooks":[{"type":"command","command":"'KIT/unix/kit' task stopcheck --hook","timeout":10}]}
-hook	PreToolUse	{"matcher":"Bash","hooks":[{"type":"command","command":"'KIT/unix/kit' task sendcheck --hook","timeout":10}]}
-hook	SubagentStop	{"hooks":[{"type":"command","command":"'KIT/unix/kit' subagent-hook","timeout":10}]}
+hook	SessionStart	{"hooks":[{"type":"command","command":"'KIT/unix/kit-rs' sync --hook","timeout":10}]}
+hook	UserPromptSubmit	{"hooks":[{"type":"command","command":"'KIT/unix/kit-rs' handoff-hook","timeout":5}]}
+hook	Stop	{"hooks":[{"type":"command","command":"'KIT/unix/kit-rs' task stopcheck --hook","timeout":10}]}
+hook	PreToolUse	{"matcher":"Bash","hooks":[{"type":"command","command":"'KIT/unix/kit-rs' task sendcheck --hook","timeout":10}]}
+hook	SubagentStop	{"hooks":[{"type":"command","command":"'KIT/unix/kit-rs' subagent-hook","timeout":10}]}
 seen	rule:coding-style	1
 seen	rule:gerrit-flow	1
 seen	rule:security	1
@@ -3677,7 +3677,7 @@ codex	mcp	cxmine	account	-	T/un/home/.codex/config.toml	T/un/home/.codex/config.
 omp	mcp	ompmine	account	-	T/un/home/.omp/agent/mcp.json	T/un/home/.omp/agent/mcp.json	none
 
 
-@@gold case.21 11596
+@@gold case.21 11754
 == rc 1
 == stdout
 == stderr
@@ -3700,7 +3700,7 @@ F home/.claude.json.kit-backup -rw-r--r-- 912189494 90
 F home/.claude/CLAUDE.md -rw-r--r-- 570696760 206
 D home/.claude/plugins drwxr-xr-x
 F home/.claude/plugins/installed_plugins.json -rw-r--r-- 2703638872 53
-F home/.claude/settings.json -rw-r--r-- 3880816802 1680
+F home/.claude/settings.json -rw-r--r-- 3374611122 1724
 F home/.claude/settings.json.kit-backup -rw-r--r-- 2908233332 268
 D home/.claude/skills drwxr-xr-x
 D home/.claude/skills/gerrit-review drwxr-xr-x
@@ -3715,7 +3715,7 @@ F home/.claude/skills/npxed/SKILL.md -rw-r--r-- 3661787910 37
 D home/.codex drwxr-xr-x
 F home/.codex/AGENTS.md -rw-r--r-- 232285763 181
 F home/.codex/config.toml -rw-r--r-- 1344011171 539
-F home/.codex/hooks.json -rw-r--r-- 2605739431 685
+F home/.codex/hooks.json -rw-r--r-- 1173048106 720
 D home/.config drwxr-xr-x
 D home/.config/agentkit drwxr-xr-x
 F home/.config/agentkit/blocked.tsv -rw-r--r-- 2636108295 991
@@ -3733,7 +3733,7 @@ F home/.config/agentkit/plugins/demo/.claude-plugin/plugin.json -rw-r--r-- 59706
 D home/.config/agentkit/plugins/kit-mcp drwxr-xr-x
 D home/.config/agentkit/plugins/kit-mcp/.claude-plugin drwxr-xr-x
 F home/.config/agentkit/plugins/kit-mcp/.claude-plugin/plugin.json -rw-r--r-- 2789307164 19
-F home/.config/agentkit/state.tsv (mode) 1324554919 2347
+F home/.config/agentkit/state.tsv (mode) 3365269230 2426
 D home/.config/agentkit/store drwxr-xr-x
 D home/.config/agentkit/store/mcp drwxr-xr-x
 F home/.config/agentkit/store/mcp/gerrit.yaml -rw-r--r-- 3565884583 197
@@ -3746,7 +3746,7 @@ F home/.omp/agent/AGENTS.md -rw-r--r-- 1196796261 179
 F home/.omp/agent/config.yml -rw-r--r-- 2936547357 107
 D home/.omp/agent/hooks drwxr-xr-x
 D home/.omp/agent/hooks/pre drwxr-xr-x
-F home/.omp/agent/hooks/pre/kit.js -rw-r--r-- 1251592958 4963
+F home/.omp/agent/hooks/pre/kit.js -rw-r--r-- 1782042120 4972
 F home/.omp/agent/mcp.json -rw-r--r-- 1105972881 386
 F home/.omp/agent/mcp.json.kit-backup -rw-r--r-- 3818100756 70
 F home/bad.json -rw-r--r-- 3540306032 3
@@ -3782,7 +3782,7 @@ Be brief.
         "hooks": [
           {
             "type": "command",
-            "command": "'KIT/unix/kit' sync --hook",
+            "command": "'KIT/unix/kit-rs' sync --hook",
             "timeout": 10
           }
         ]
@@ -3793,7 +3793,7 @@ Be brief.
         "hooks": [
           {
             "type": "command",
-            "command": "'KIT/unix/kit' handoff-hook",
+            "command": "'KIT/unix/kit-rs' handoff-hook",
             "timeout": 5
           }
         ]
@@ -3804,7 +3804,7 @@ Be brief.
         "hooks": [
           {
             "type": "command",
-            "command": "'KIT/unix/kit' task stopcheck --hook",
+            "command": "'KIT/unix/kit-rs' task stopcheck --hook",
             "timeout": 10
           }
         ]
@@ -3816,7 +3816,7 @@ Be brief.
         "hooks": [
           {
             "type": "command",
-            "command": "'KIT/unix/kit' task sendcheck --hook",
+            "command": "'KIT/unix/kit-rs' task sendcheck --hook",
             "timeout": 10
           }
         ]
@@ -3827,7 +3827,7 @@ Be brief.
         "hooks": [
           {
             "type": "command",
-            "command": "'KIT/unix/kit' subagent-hook",
+            "command": "'KIT/unix/kit-rs' subagent-hook",
             "timeout": 10
           }
         ]
@@ -3845,7 +3845,7 @@ Be brief.
   ],
   "statusLine": {
     "type": "command",
-    "command": "'KIT/unix/kit' statusline",
+    "command": "sh 'KIT/unix/kit-gone.sh' 'KIT/unix/kit-rs' statusline",
     "padding": 0
   },
   "env": {
@@ -3917,7 +3917,7 @@ Use 4 spaces.
         "hooks": [
           {
             "type": "command",
-            "command": "'KIT/unix/kit' sync --hook",
+            "command": "'KIT/unix/kit-rs' sync --hook",
             "timeout": 10
           }
         ]
@@ -3928,7 +3928,7 @@ Use 4 spaces.
         "hooks": [
           {
             "type": "command",
-            "command": "'KIT/unix/kit' handoff-hook",
+            "command": "'KIT/unix/kit-rs' handoff-hook",
             "timeout": 5
           }
         ]
@@ -3940,7 +3940,7 @@ Use 4 spaces.
         "hooks": [
           {
             "type": "command",
-            "command": "'KIT/unix/kit' codex-guard",
+            "command": "sh 'KIT/unix/kit-gone.sh' 'KIT/unix/kit-rs' codex-guard",
             "timeout": 10
           }
         ]
@@ -3994,17 +3994,17 @@ skill	gerrit-workflow	2838561853
 told	claude-mcp-json	1
 skill.agents	gerrit-workflow	2838561853
 made	T/un/home/.codex/hooks.json	1
-hook.codex	SessionStart	{"hooks":[{"type":"command","command":"'KIT/unix/kit' sync --hook","timeout":10}]}
-hook.codex	UserPromptSubmit	{"hooks":[{"type":"command","command":"'KIT/unix/kit' handoff-hook","timeout":5}]}
-hook.codex	PreToolUse	{"matcher":"Bash|apply_patch","hooks":[{"type":"command","command":"'KIT/unix/kit' codex-guard","timeout":10}]}
+hook.codex	SessionStart	{"hooks":[{"type":"command","command":"'KIT/unix/kit-rs' sync --hook","timeout":10}]}
+hook.codex	UserPromptSubmit	{"hooks":[{"type":"command","command":"'KIT/unix/kit-rs' handoff-hook","timeout":5}]}
+hook.codex	PreToolUse	{"matcher":"Bash|apply_patch","hooks":[{"type":"command","command":"sh 'KIT/unix/kit-gone.sh' 'KIT/unix/kit-rs' codex-guard","timeout":10}]}
 told	codex-guard	1
-statusline	claude	{"type":"command","command":"'KIT/unix/kit' statusline","padding":0}
+statusline	claude	{"type":"command","command":"sh 'KIT/unix/kit-gone.sh' 'KIT/unix/kit-rs' statusline","padding":0}
 deny	mcp__gerrit__submit_change	1
-hook	SessionStart	{"hooks":[{"type":"command","command":"'KIT/unix/kit' sync --hook","timeout":10}]}
-hook	UserPromptSubmit	{"hooks":[{"type":"command","command":"'KIT/unix/kit' handoff-hook","timeout":5}]}
-hook	Stop	{"hooks":[{"type":"command","command":"'KIT/unix/kit' task stopcheck --hook","timeout":10}]}
-hook	PreToolUse	{"matcher":"Bash","hooks":[{"type":"command","command":"'KIT/unix/kit' task sendcheck --hook","timeout":10}]}
-hook	SubagentStop	{"hooks":[{"type":"command","command":"'KIT/unix/kit' subagent-hook","timeout":10}]}
+hook	SessionStart	{"hooks":[{"type":"command","command":"'KIT/unix/kit-rs' sync --hook","timeout":10}]}
+hook	UserPromptSubmit	{"hooks":[{"type":"command","command":"'KIT/unix/kit-rs' handoff-hook","timeout":5}]}
+hook	Stop	{"hooks":[{"type":"command","command":"'KIT/unix/kit-rs' task stopcheck --hook","timeout":10}]}
+hook	PreToolUse	{"matcher":"Bash","hooks":[{"type":"command","command":"'KIT/unix/kit-rs' task sendcheck --hook","timeout":10}]}
+hook	SubagentStop	{"hooks":[{"type":"command","command":"'KIT/unix/kit-rs' subagent-hook","timeout":10}]}
 seen	rule:coding-style	1
 seen	rule:gerrit-flow	1
 seen	rule:security	1
@@ -4056,7 +4056,7 @@ omp	mcp	ompmine	account	-	T/un/home/.omp/agent/mcp.json	T/un/home/.omp/agent/mcp
 claude	skill	z	folder	T/un/home	T/un/home/z	T/un/home/bad.json	none
 
 
-@@gold case.22 11459
+@@gold case.22 11618
 == rc 1
 == stdout
 == stderr
@@ -4079,7 +4079,7 @@ F home/.claude.json.kit-backup -rw-r--r-- 912189494 90
 F home/.claude/CLAUDE.md -rw-r--r-- 570696760 206
 D home/.claude/plugins drwxr-xr-x
 F home/.claude/plugins/installed_plugins.json -rw-r--r-- 2703638872 53
-F home/.claude/settings.json -rw-r--r-- 3880816802 1680
+F home/.claude/settings.json -rw-r--r-- 3374611122 1724
 F home/.claude/settings.json.kit-backup -rw-r--r-- 2908233332 268
 D home/.claude/skills drwxr-xr-x
 D home/.claude/skills/gerrit-review drwxr-xr-x
@@ -4094,7 +4094,7 @@ F home/.claude/skills/npxed/SKILL.md -rw-r--r-- 3661787910 37
 D home/.codex drwxr-xr-x
 F home/.codex/AGENTS.md -rw-r--r-- 232285763 181
 F home/.codex/config.toml -rw-r--r-- 1344011171 539
-F home/.codex/hooks.json -rw-r--r-- 2605739431 685
+F home/.codex/hooks.json -rw-r--r-- 1173048106 720
 D home/.config drwxr-xr-x
 D home/.config/agentkit drwxr-xr-x
 F home/.config/agentkit/blocked.tsv -rw-r--r-- 3362370255 923
@@ -4112,7 +4112,7 @@ F home/.config/agentkit/plugins/demo/.claude-plugin/plugin.json -rw-r--r-- 59706
 D home/.config/agentkit/plugins/kit-mcp drwxr-xr-x
 D home/.config/agentkit/plugins/kit-mcp/.claude-plugin drwxr-xr-x
 F home/.config/agentkit/plugins/kit-mcp/.claude-plugin/plugin.json -rw-r--r-- 2789307164 19
-F home/.config/agentkit/state.tsv (mode) 726069793 2358
+F home/.config/agentkit/state.tsv (mode) 3956410040 2437
 D home/.config/agentkit/store drwxr-xr-x
 D home/.config/agentkit/store/mcp drwxr-xr-x
 F home/.config/agentkit/store/mcp/gerrit.yaml -rw-r--r-- 3565884583 197
@@ -4125,7 +4125,7 @@ F home/.omp/agent/AGENTS.md -rw-r--r-- 1196796261 179
 F home/.omp/agent/config.yml -rw-r--r-- 2936547357 107
 D home/.omp/agent/hooks drwxr-xr-x
 D home/.omp/agent/hooks/pre drwxr-xr-x
-F home/.omp/agent/hooks/pre/kit.js -rw-r--r-- 1251592958 4963
+F home/.omp/agent/hooks/pre/kit.js -rw-r--r-- 1782042120 4972
 F home/.omp/agent/mcp.json -rw-r--r-- 1105972881 386
 F home/.omp/agent/mcp.json.kit-backup -rw-r--r-- 3818100756 70
 -- .claude/CLAUDE.md
@@ -4160,7 +4160,7 @@ Be brief.
         "hooks": [
           {
             "type": "command",
-            "command": "'KIT/unix/kit' sync --hook",
+            "command": "'KIT/unix/kit-rs' sync --hook",
             "timeout": 10
           }
         ]
@@ -4171,7 +4171,7 @@ Be brief.
         "hooks": [
           {
             "type": "command",
-            "command": "'KIT/unix/kit' handoff-hook",
+            "command": "'KIT/unix/kit-rs' handoff-hook",
             "timeout": 5
           }
         ]
@@ -4182,7 +4182,7 @@ Be brief.
         "hooks": [
           {
             "type": "command",
-            "command": "'KIT/unix/kit' task stopcheck --hook",
+            "command": "'KIT/unix/kit-rs' task stopcheck --hook",
             "timeout": 10
           }
         ]
@@ -4194,7 +4194,7 @@ Be brief.
         "hooks": [
           {
             "type": "command",
-            "command": "'KIT/unix/kit' task sendcheck --hook",
+            "command": "'KIT/unix/kit-rs' task sendcheck --hook",
             "timeout": 10
           }
         ]
@@ -4205,7 +4205,7 @@ Be brief.
         "hooks": [
           {
             "type": "command",
-            "command": "'KIT/unix/kit' subagent-hook",
+            "command": "'KIT/unix/kit-rs' subagent-hook",
             "timeout": 10
           }
         ]
@@ -4223,7 +4223,7 @@ Be brief.
   ],
   "statusLine": {
     "type": "command",
-    "command": "'KIT/unix/kit' statusline",
+    "command": "sh 'KIT/unix/kit-gone.sh' 'KIT/unix/kit-rs' statusline",
     "padding": 0
   },
   "env": {
@@ -4295,7 +4295,7 @@ Use 4 spaces.
         "hooks": [
           {
             "type": "command",
-            "command": "'KIT/unix/kit' sync --hook",
+            "command": "'KIT/unix/kit-rs' sync --hook",
             "timeout": 10
           }
         ]
@@ -4306,7 +4306,7 @@ Use 4 spaces.
         "hooks": [
           {
             "type": "command",
-            "command": "'KIT/unix/kit' handoff-hook",
+            "command": "'KIT/unix/kit-rs' handoff-hook",
             "timeout": 5
           }
         ]
@@ -4318,7 +4318,7 @@ Use 4 spaces.
         "hooks": [
           {
             "type": "command",
-            "command": "'KIT/unix/kit' codex-guard",
+            "command": "sh 'KIT/unix/kit-gone.sh' 'KIT/unix/kit-rs' codex-guard",
             "timeout": 10
           }
         ]
@@ -4372,17 +4372,17 @@ skill	gerrit-workflow	2838561853
 told	claude-mcp-json	1
 skill.agents	gerrit-workflow	2838561853
 made	T/un/home/.codex/hooks.json	1
-hook.codex	SessionStart	{"hooks":[{"type":"command","command":"'KIT/unix/kit' sync --hook","timeout":10}]}
-hook.codex	UserPromptSubmit	{"hooks":[{"type":"command","command":"'KIT/unix/kit' handoff-hook","timeout":5}]}
-hook.codex	PreToolUse	{"matcher":"Bash|apply_patch","hooks":[{"type":"command","command":"'KIT/unix/kit' codex-guard","timeout":10}]}
+hook.codex	SessionStart	{"hooks":[{"type":"command","command":"'KIT/unix/kit-rs' sync --hook","timeout":10}]}
+hook.codex	UserPromptSubmit	{"hooks":[{"type":"command","command":"'KIT/unix/kit-rs' handoff-hook","timeout":5}]}
+hook.codex	PreToolUse	{"matcher":"Bash|apply_patch","hooks":[{"type":"command","command":"sh 'KIT/unix/kit-gone.sh' 'KIT/unix/kit-rs' codex-guard","timeout":10}]}
 told	codex-guard	1
-statusline	claude	{"type":"command","command":"'KIT/unix/kit' statusline","padding":0}
+statusline	claude	{"type":"command","command":"sh 'KIT/unix/kit-gone.sh' 'KIT/unix/kit-rs' statusline","padding":0}
 deny	mcp__gerrit__submit_change	1
-hook	SessionStart	{"hooks":[{"type":"command","command":"'KIT/unix/kit' sync --hook","timeout":10}]}
-hook	UserPromptSubmit	{"hooks":[{"type":"command","command":"'KIT/unix/kit' handoff-hook","timeout":5}]}
-hook	Stop	{"hooks":[{"type":"command","command":"'KIT/unix/kit' task stopcheck --hook","timeout":10}]}
-hook	PreToolUse	{"matcher":"Bash","hooks":[{"type":"command","command":"'KIT/unix/kit' task sendcheck --hook","timeout":10}]}
-hook	SubagentStop	{"hooks":[{"type":"command","command":"'KIT/unix/kit' subagent-hook","timeout":10}]}
+hook	SessionStart	{"hooks":[{"type":"command","command":"'KIT/unix/kit-rs' sync --hook","timeout":10}]}
+hook	UserPromptSubmit	{"hooks":[{"type":"command","command":"'KIT/unix/kit-rs' handoff-hook","timeout":5}]}
+hook	Stop	{"hooks":[{"type":"command","command":"'KIT/unix/kit-rs' task stopcheck --hook","timeout":10}]}
+hook	PreToolUse	{"matcher":"Bash","hooks":[{"type":"command","command":"'KIT/unix/kit-rs' task sendcheck --hook","timeout":10}]}
+hook	SubagentStop	{"hooks":[{"type":"command","command":"'KIT/unix/kit-rs' subagent-hook","timeout":10}]}
 seen	rule:coding-style	1
 seen	rule:gerrit-flow	1
 seen	rule:security	1
@@ -4434,7 +4434,7 @@ codex	mcp	cxmine	account	-	T/un/home/.codex/config.toml	T/un/home/.codex/config.
 omp	mcp	ompmine	account	-	T/un/home/.omp/agent/mcp.json	T/un/home/.omp/agent/mcp.json	none
 
 
-@@gold case.23 11106
+@@gold case.23 11264
 == rc 1
 == stdout
 == stderr
@@ -4457,7 +4457,7 @@ F home/.claude.json.kit-backup -rw-r--r-- 912189494 90
 F home/.claude/CLAUDE.md -rw-r--r-- 570696760 206
 D home/.claude/plugins drwxr-xr-x
 F home/.claude/plugins/installed_plugins.json -rw-r--r-- 2703638872 53
-F home/.claude/settings.json -rw-r--r-- 3880816802 1680
+F home/.claude/settings.json -rw-r--r-- 3374611122 1724
 F home/.claude/settings.json.kit-backup -rw-r--r-- 2908233332 268
 D home/.claude/skills drwxr-xr-x
 D home/.claude/skills/gerrit-review drwxr-xr-x
@@ -4472,7 +4472,7 @@ F home/.claude/skills/npxed/SKILL.md -rw-r--r-- 3661787910 37
 D home/.codex drwxr-xr-x
 F home/.codex/AGENTS.md -rw-r--r-- 232285763 181
 F home/.codex/config.toml -rw-r--r-- 1344011171 539
-F home/.codex/hooks.json -rw-r--r-- 2605739431 685
+F home/.codex/hooks.json -rw-r--r-- 1173048106 720
 D home/.config drwxr-xr-x
 D home/.config/agentkit drwxr-xr-x
 F home/.config/agentkit/blocked.tsv -rw-r--r-- 3362370255 923
@@ -4490,7 +4490,7 @@ F home/.config/agentkit/plugins/demo/.claude-plugin/plugin.json -rw-r--r-- 59706
 D home/.config/agentkit/plugins/kit-mcp drwxr-xr-x
 D home/.config/agentkit/plugins/kit-mcp/.claude-plugin drwxr-xr-x
 F home/.config/agentkit/plugins/kit-mcp/.claude-plugin/plugin.json -rw-r--r-- 2789307164 19
-F home/.config/agentkit/state.tsv (mode) 1324554919 2347
+F home/.config/agentkit/state.tsv (mode) 3365269230 2426
 D home/.config/agentkit/store drwxr-xr-x
 D home/.config/agentkit/store/mcp drwxr-xr-x
 F home/.config/agentkit/store/mcp/gerrit.yaml -rw-r--r-- 3565884583 197
@@ -4503,7 +4503,7 @@ F home/.omp/agent/AGENTS.md -rw-r--r-- 1196796261 179
 F home/.omp/agent/config.yml -rw-r--r-- 2936547357 107
 D home/.omp/agent/hooks drwxr-xr-x
 D home/.omp/agent/hooks/pre drwxr-xr-x
-F home/.omp/agent/hooks/pre/kit.js -rw-r--r-- 1251592958 4963
+F home/.omp/agent/hooks/pre/kit.js -rw-r--r-- 1782042120 4972
 F home/.omp/agent/mcp.json -rw-r--r-- 1105972881 386
 F home/.omp/agent/mcp.json.kit-backup -rw-r--r-- 3818100756 70
 -- .claude/CLAUDE.md
@@ -4538,7 +4538,7 @@ Be brief.
         "hooks": [
           {
             "type": "command",
-            "command": "'KIT/unix/kit' sync --hook",
+            "command": "'KIT/unix/kit-rs' sync --hook",
             "timeout": 10
           }
         ]
@@ -4549,7 +4549,7 @@ Be brief.
         "hooks": [
           {
             "type": "command",
-            "command": "'KIT/unix/kit' handoff-hook",
+            "command": "'KIT/unix/kit-rs' handoff-hook",
             "timeout": 5
           }
         ]
@@ -4560,7 +4560,7 @@ Be brief.
         "hooks": [
           {
             "type": "command",
-            "command": "'KIT/unix/kit' task stopcheck --hook",
+            "command": "'KIT/unix/kit-rs' task stopcheck --hook",
             "timeout": 10
           }
         ]
@@ -4572,7 +4572,7 @@ Be brief.
         "hooks": [
           {
             "type": "command",
-            "command": "'KIT/unix/kit' task sendcheck --hook",
+            "command": "'KIT/unix/kit-rs' task sendcheck --hook",
             "timeout": 10
           }
         ]
@@ -4583,7 +4583,7 @@ Be brief.
         "hooks": [
           {
             "type": "command",
-            "command": "'KIT/unix/kit' subagent-hook",
+            "command": "'KIT/unix/kit-rs' subagent-hook",
             "timeout": 10
           }
         ]
@@ -4601,7 +4601,7 @@ Be brief.
   ],
   "statusLine": {
     "type": "command",
-    "command": "'KIT/unix/kit' statusline",
+    "command": "sh 'KIT/unix/kit-gone.sh' 'KIT/unix/kit-rs' statusline",
     "padding": 0
   },
   "env": {
@@ -4655,7 +4655,7 @@ Use 4 spaces.
         "hooks": [
           {
             "type": "command",
-            "command": "'KIT/unix/kit' sync --hook",
+            "command": "'KIT/unix/kit-rs' sync --hook",
             "timeout": 10
           }
         ]
@@ -4666,7 +4666,7 @@ Use 4 spaces.
         "hooks": [
           {
             "type": "command",
-            "command": "'KIT/unix/kit' handoff-hook",
+            "command": "'KIT/unix/kit-rs' handoff-hook",
             "timeout": 5
           }
         ]
@@ -4678,7 +4678,7 @@ Use 4 spaces.
         "hooks": [
           {
             "type": "command",
-            "command": "'KIT/unix/kit' codex-guard",
+            "command": "sh 'KIT/unix/kit-gone.sh' 'KIT/unix/kit-rs' codex-guard",
             "timeout": 10
           }
         ]
@@ -4732,17 +4732,17 @@ skill	gerrit-workflow	2838561853
 told	claude-mcp-json	1
 skill.agents	gerrit-workflow	2838561853
 made	T/un/home/.codex/hooks.json	1
-hook.codex	SessionStart	{"hooks":[{"type":"command","command":"'KIT/unix/kit' sync --hook","timeout":10}]}
-hook.codex	UserPromptSubmit	{"hooks":[{"type":"command","command":"'KIT/unix/kit' handoff-hook","timeout":5}]}
-hook.codex	PreToolUse	{"matcher":"Bash|apply_patch","hooks":[{"type":"command","command":"'KIT/unix/kit' codex-guard","timeout":10}]}
+hook.codex	SessionStart	{"hooks":[{"type":"command","command":"'KIT/unix/kit-rs' sync --hook","timeout":10}]}
+hook.codex	UserPromptSubmit	{"hooks":[{"type":"command","command":"'KIT/unix/kit-rs' handoff-hook","timeout":5}]}
+hook.codex	PreToolUse	{"matcher":"Bash|apply_patch","hooks":[{"type":"command","command":"sh 'KIT/unix/kit-gone.sh' 'KIT/unix/kit-rs' codex-guard","timeout":10}]}
 told	codex-guard	1
-statusline	claude	{"type":"command","command":"'KIT/unix/kit' statusline","padding":0}
+statusline	claude	{"type":"command","command":"sh 'KIT/unix/kit-gone.sh' 'KIT/unix/kit-rs' statusline","padding":0}
 deny	mcp__gerrit__submit_change	1
-hook	SessionStart	{"hooks":[{"type":"command","command":"'KIT/unix/kit' sync --hook","timeout":10}]}
-hook	UserPromptSubmit	{"hooks":[{"type":"command","command":"'KIT/unix/kit' handoff-hook","timeout":5}]}
-hook	Stop	{"hooks":[{"type":"command","command":"'KIT/unix/kit' task stopcheck --hook","timeout":10}]}
-hook	PreToolUse	{"matcher":"Bash","hooks":[{"type":"command","command":"'KIT/unix/kit' task sendcheck --hook","timeout":10}]}
-hook	SubagentStop	{"hooks":[{"type":"command","command":"'KIT/unix/kit' subagent-hook","timeout":10}]}
+hook	SessionStart	{"hooks":[{"type":"command","command":"'KIT/unix/kit-rs' sync --hook","timeout":10}]}
+hook	UserPromptSubmit	{"hooks":[{"type":"command","command":"'KIT/unix/kit-rs' handoff-hook","timeout":5}]}
+hook	Stop	{"hooks":[{"type":"command","command":"'KIT/unix/kit-rs' task stopcheck --hook","timeout":10}]}
+hook	PreToolUse	{"matcher":"Bash","hooks":[{"type":"command","command":"'KIT/unix/kit-rs' task sendcheck --hook","timeout":10}]}
+hook	SubagentStop	{"hooks":[{"type":"command","command":"'KIT/unix/kit-rs' subagent-hook","timeout":10}]}
 seen	rule:coding-style	1
 seen	rule:gerrit-flow	1
 seen	rule:security	1
@@ -5045,7 +5045,7 @@ compaction:
   thresholdPercent: 80
 
 
-@@gold case.26 9642
+@@gold case.26 9800
 == rc 1
 == stdout
 == stderr
@@ -5066,7 +5066,7 @@ D home/.claude drwxr-xr-x
 F home/.claude.json -rw-r--r-- 2040508422 349
 F home/.claude.json.kit-backup -rw-r--r-- 912189494 90
 F home/.claude/CLAUDE.md -rw-r--r-- 570696760 206
-F home/.claude/settings.json -rw-r--r-- 1574256333 1604
+F home/.claude/settings.json -rw-r--r-- 1883052784 1648
 F home/.claude/settings.json.kit-backup -rw-r--r-- 2908233332 268
 D home/.claude/skills drwxr-xr-x
 D home/.claude/skills/gerrit-review drwxr-xr-x
@@ -5081,7 +5081,7 @@ F home/.claude/skills/npxed/SKILL.md -rw-r--r-- 3661787910 37
 D home/.codex drwxr-xr-x
 F home/.codex/AGENTS.md -rw-r--r-- 232285763 181
 F home/.codex/config.toml -rw-r--r-- 1344011171 539
-F home/.codex/hooks.json -rw-r--r-- 2605739431 685
+F home/.codex/hooks.json -rw-r--r-- 1173048106 720
 D home/.config drwxr-xr-x
 D home/.config/agentkit drwxr-xr-x
 F home/.config/agentkit/codex-block.toml -rw-r--r-- 3538305865 408
@@ -5091,7 +5091,7 @@ F home/.config/agentkit/machine.yaml -rw-r--r-- 2844578338 285
 D home/.config/agentkit/notes drwxr-xr-x
 D home/.config/agentkit/notes/pending drwxr-xr-x
 F home/.config/agentkit/notes/pending/codex-hooks (made by the setup: its time)
-F home/.config/agentkit/state.tsv (mode) 1231003107 2207
+F home/.config/agentkit/state.tsv (mode) 3839899573 2286
 D home/.config/agentkit/store drwxr-xr-x
 D home/.config/agentkit/store/mcp drwxr-xr-x
 F home/.config/agentkit/store/mcp/gerrit.yaml -rw-r--r-- 3565884583 197
@@ -5104,7 +5104,7 @@ F home/.omp/agent/AGENTS.md -rw-r--r-- 1196796261 179
 F home/.omp/agent/config.yml -rw-r--r-- 2936547357 107
 D home/.omp/agent/hooks drwxr-xr-x
 D home/.omp/agent/hooks/pre drwxr-xr-x
-F home/.omp/agent/hooks/pre/kit.js -rw-r--r-- 1251592958 4963
+F home/.omp/agent/hooks/pre/kit.js -rw-r--r-- 1782042120 4972
 F home/.omp/agent/mcp.json -rw-r--r-- 1105972881 386
 F home/.omp/agent/mcp.json.kit-backup -rw-r--r-- 3818100756 70
 -- .claude/CLAUDE.md
@@ -5139,7 +5139,7 @@ Be brief.
         "hooks": [
           {
             "type": "command",
-            "command": "'KIT/unix/kit' sync --hook",
+            "command": "'KIT/unix/kit-rs' sync --hook",
             "timeout": 10
           }
         ]
@@ -5150,7 +5150,7 @@ Be brief.
         "hooks": [
           {
             "type": "command",
-            "command": "'KIT/unix/kit' handoff-hook",
+            "command": "'KIT/unix/kit-rs' handoff-hook",
             "timeout": 5
           }
         ]
@@ -5161,7 +5161,7 @@ Be brief.
         "hooks": [
           {
             "type": "command",
-            "command": "'KIT/unix/kit' task stopcheck --hook",
+            "command": "'KIT/unix/kit-rs' task stopcheck --hook",
             "timeout": 10
           }
         ]
@@ -5173,7 +5173,7 @@ Be brief.
         "hooks": [
           {
             "type": "command",
-            "command": "'KIT/unix/kit' task sendcheck --hook",
+            "command": "'KIT/unix/kit-rs' task sendcheck --hook",
             "timeout": 10
           }
         ]
@@ -5184,7 +5184,7 @@ Be brief.
         "hooks": [
           {
             "type": "command",
-            "command": "'KIT/unix/kit' subagent-hook",
+            "command": "'KIT/unix/kit-rs' subagent-hook",
             "timeout": 10
           }
         ]
@@ -5202,7 +5202,7 @@ Be brief.
   ],
   "statusLine": {
     "type": "command",
-    "command": "'KIT/unix/kit' statusline",
+    "command": "sh 'KIT/unix/kit-gone.sh' 'KIT/unix/kit-rs' statusline",
     "padding": 0
   }
 }
@@ -5271,7 +5271,7 @@ Use 4 spaces.
         "hooks": [
           {
             "type": "command",
-            "command": "'KIT/unix/kit' sync --hook",
+            "command": "'KIT/unix/kit-rs' sync --hook",
             "timeout": 10
           }
         ]
@@ -5282,7 +5282,7 @@ Use 4 spaces.
         "hooks": [
           {
             "type": "command",
-            "command": "'KIT/unix/kit' handoff-hook",
+            "command": "'KIT/unix/kit-rs' handoff-hook",
             "timeout": 5
           }
         ]
@@ -5294,7 +5294,7 @@ Use 4 spaces.
         "hooks": [
           {
             "type": "command",
-            "command": "'KIT/unix/kit' codex-guard",
+            "command": "sh 'KIT/unix/kit-gone.sh' 'KIT/unix/kit-rs' codex-guard",
             "timeout": 10
           }
         ]
@@ -5348,17 +5348,17 @@ skill	gerrit-workflow	2838561853
 told	claude-mcp-json	1
 skill.agents	gerrit-workflow	2838561853
 made	T/un/home/.codex/hooks.json	1
-hook.codex	SessionStart	{"hooks":[{"type":"command","command":"'KIT/unix/kit' sync --hook","timeout":10}]}
-hook.codex	UserPromptSubmit	{"hooks":[{"type":"command","command":"'KIT/unix/kit' handoff-hook","timeout":5}]}
-hook.codex	PreToolUse	{"matcher":"Bash|apply_patch","hooks":[{"type":"command","command":"'KIT/unix/kit' codex-guard","timeout":10}]}
+hook.codex	SessionStart	{"hooks":[{"type":"command","command":"'KIT/unix/kit-rs' sync --hook","timeout":10}]}
+hook.codex	UserPromptSubmit	{"hooks":[{"type":"command","command":"'KIT/unix/kit-rs' handoff-hook","timeout":5}]}
+hook.codex	PreToolUse	{"matcher":"Bash|apply_patch","hooks":[{"type":"command","command":"sh 'KIT/unix/kit-gone.sh' 'KIT/unix/kit-rs' codex-guard","timeout":10}]}
 told	codex-guard	1
-statusline	claude	{"type":"command","command":"'KIT/unix/kit' statusline","padding":0}
+statusline	claude	{"type":"command","command":"sh 'KIT/unix/kit-gone.sh' 'KIT/unix/kit-rs' statusline","padding":0}
 deny	mcp__gerrit__submit_change	1
-hook	SessionStart	{"hooks":[{"type":"command","command":"'KIT/unix/kit' sync --hook","timeout":10}]}
-hook	UserPromptSubmit	{"hooks":[{"type":"command","command":"'KIT/unix/kit' handoff-hook","timeout":5}]}
-hook	Stop	{"hooks":[{"type":"command","command":"'KIT/unix/kit' task stopcheck --hook","timeout":10}]}
-hook	PreToolUse	{"matcher":"Bash","hooks":[{"type":"command","command":"'KIT/unix/kit' task sendcheck --hook","timeout":10}]}
-hook	SubagentStop	{"hooks":[{"type":"command","command":"'KIT/unix/kit' subagent-hook","timeout":10}]}
+hook	SessionStart	{"hooks":[{"type":"command","command":"'KIT/unix/kit-rs' sync --hook","timeout":10}]}
+hook	UserPromptSubmit	{"hooks":[{"type":"command","command":"'KIT/unix/kit-rs' handoff-hook","timeout":5}]}
+hook	Stop	{"hooks":[{"type":"command","command":"'KIT/unix/kit-rs' task stopcheck --hook","timeout":10}]}
+hook	PreToolUse	{"matcher":"Bash","hooks":[{"type":"command","command":"'KIT/unix/kit-rs' task sendcheck --hook","timeout":10}]}
+hook	SubagentStop	{"hooks":[{"type":"command","command":"'KIT/unix/kit-rs' subagent-hook","timeout":10}]}
 seen	rule:coding-style	1
 seen	rule:gerrit-flow	1
 seen	rule:security	1

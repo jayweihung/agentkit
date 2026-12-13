@@ -403,7 +403,7 @@ pub fn run(c: &mut Ctx) {
     c.w(&k.join("allowed_signers"), format!("jay namespaces=\"agentkit\" {}\n", c.read(&k.join("key.pub")).trim_end_matches('\n')));
     let p = t.join("sc");
     let h = p.join("home");
-    let u = S { c, cf: h.join(".config/agentkit"), h, r: t.join("sres"), fall: t.join("src.fall"), k, kit: s(&c.repo().join("unix/kit")), rs: s(&c.kit_rs()), p };
+    let u = S { c, cf: h.join(".config/agentkit"), h, r: t.join("sres"), fall: t.join("src.fall"), k, kit: s(&c.kit_sh()), rs: s(&c.kit_rs()), p };
     let _ = std::fs::create_dir_all(&u.r);
     c.w(&u.fall, "");
     let gs0 = g.subs.clone();

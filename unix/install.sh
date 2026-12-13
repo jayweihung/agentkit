@@ -4,8 +4,8 @@
 #   sh unix/install.sh --rev <commit>   that commit's files instead (kit self-update: what upstream has, not this clone's HEAD)
 #   sh install.sh --repo <clone> ...    of that clone, not the one this file is in (kit self-update runs the new version's own install.sh)
 #   sh unix/install.sh --quiet    kit self-update's way to run it: says nothing and leaves kit-rs to kit self-update
-# Files go to ~/.local/share/agentkit, the command to ~/.local/bin/kit. kit-rs of the same commit goes there too, when
-# ~/src/kit-rs.git has it (#291: a kit whose kit-rs broke is mended by running this again).
+# Files go to ~/.local/share/agentkit, kit-rs of the same commit (from ~/src/kit-rs.git) with them; ~/.local/bin/kit links
+# to it: kit is kit-rs (#372: a kit whose kit-rs broke is mended by running this again). No kit-rs of this commit: stopped.
 set -eu
 QUIET=; REV=; REPO=
 while [ $# -gt 0 ]; do
@@ -22,7 +22,7 @@ REPO=$(cd "${REPO:-$(dirname "$0")/..}" && pwd)
 DEST=${AGENTKIT_HOME:-$HOME/.local/share/agentkit}
 BIN=$HOME/.local/bin
 
-for t in bash awk git; do
+for t in awk git; do
     command -v "$t" >/dev/null 2>&1 || { echo "install: 找不到 ${t}，請先裝好" >&2; exit 1; }
 done
 # on a Mac without the developer tools, /usr/bin/git is only a stub that pops up an installer
@@ -45,12 +45,13 @@ elif [ -n "$(git -C "$REPO" status --porcelain --untracked-files=no 2>/dev/null 
 fi
 # kit-rs (#291), checked before anything of kit is changed: the one ~/src/kit-rs.git (CI keeps it there) has of this very commit,
 # on its kit-rs branch or a version's tag kit-rs-<commit>. Its sha256 has to be the signed approved.txt's (machine.yaml has
-# approvals:), else its SHA256SUMS'; then it has to say this commit itself. Wrong: stopped, kit left as it was. None of this
-# commit: an older kit (bash) without it, said why; one that is kit-rs's only: stopped, or (no kit here yet) how to build it. Put there again even when one is there already: that one may be what is broken
+# approvals:), else its SHA256SUMS'; then it has to say this commit itself. Wrong, or none of this commit: stopped, kit left
+# as it was (a kit-rs of this commit already there, one built by hand: kept). Put there again even when one is there already:
+# that one may be what is broken
 C=${REV:-$(git -C "$REPO" rev-parse -q --verify HEAD 2>/dev/null || true)}; RS=
 stop() { rm -f "$DEST/kit-rs.new"; echo "install: $1。停在這裡，kit 沒有動" >&2; exit 1; }
 sum() { if command -v sha256sum >/dev/null 2>&1; then sha256sum; else shasum -a 256; fi | cut -d' ' -f1; }
-signed() { # signed NAME : what the approved.txt says of NAME, its signature checked (as unix/kit's read_approvals; no pull)
+signed() { # signed NAME : what the approved.txt says of NAME, its signature checked (as kit's read_approvals; no pull)
     case $A in *://*|*@*:*) d=${AGENTKIT_SOURCES:-$HOME/agentkit}/.approvals;; /*|./*|../*) d=$A;; *:*) d=${AGENTKIT_SOURCES:-$HOME/agentkit}/.approvals;; *) d=$A;; esac
     tr -d '\r' < "$d/approved.txt" > "$K/f" 2>/dev/null && tr -d '\r' < "$d/approved.txt.sig" > "$K/f.sig" 2>/dev/null || return 0
     w=$(ssh-keygen -Y find-principals -s "$K/f.sig" -f "$S" 2>/dev/null | head -n 1)
@@ -91,10 +92,10 @@ if [ -z "$QUIET" ] && [ -n "$C" ]; then
         [ "$("$DEST/kit-rs.new" --commit 2>/dev/null)" = "$C" ] || stop "$f 在這台跑不起來，或說它不是這一版"
     fi
 fi
-need=; ! grep -q '^KIT_NEEDS_RS=1' "$SRC/unix/kit" || need=1   # (a kit that is kit-rs's only)
-[ -z "$need" ] || [ -n "$RS$QUIET" ] || [ ! -e "$DEST/kit" ] || stop "${why:-不知道是哪個 commit}：沒有 kit-rs，kit 不能用"
-cp "$SRC/unix/kit" "$DEST/kit.new" && mv "$DEST/kit.new" "$DEST/kit"
-rm -f "$DEST/json.awk" "$DEST/yaml.awk" "$DEST/mcp.awk"   # (an older kit's: kit-rs reads JSON and YAML itself)
+[ -n "$RS$QUIET" ] || { [ -n "$C" ] && [ "$("$DEST/kit-rs" --commit 2>/dev/null)" = "$C" ]; } ||
+    stop "${why:-不知道是哪個 commit}：沒有 kit-rs，kit 不能用。有 Rust 就自己編：cd $REPO/rs && KIT_COMMIT=$C cargo build --release && mkdir -p $DEST && cp target/release/kit-rs $DEST/，再跑一次"
+cp "$SRC/unix/kit-gone.sh" "$DEST/kit-gone.sh"   # (the status line's and Codex's hook when kit cannot run)
+rm -f "$DEST/kit" "$DEST/json.awk" "$DEST/yaml.awk" "$DEST/mcp.awk"   # (an older kit's: its bash launcher, its awk)
 cp "$SRC/VERSION" "$DEST/VERSION"
 mkdir -p "$DEST/templates"
 for f in "$SRC"/templates/*; do cp "$f" "$DEST/templates/"; done
@@ -103,9 +104,8 @@ rm -rf "$DEST/herdr"     # panel files kit 0.2 kept in its own folder (nothing o
 printf '%s\n' "$REPO" > "$DEST/.repo"      # where kit self-update pulls from
 REV=${REV:-$(git -C "$REPO" rev-parse -q --verify HEAD 2>/dev/null || true)}
 if [ -n "$REV" ]; then printf '%s\n' "$REV" > "$DEST/.rev"; else rm -f "$DEST/.rev"; fi   # the commit installed (kit self-update)
-chmod 755 "$DEST/kit"
 [ -z "$RS" ] || mv -f "$DEST/kit-rs.new" "$DEST/kit-rs"
-ln -sf "$DEST/kit" "$BIN/kit"
+ln -sf "$DEST/kit-rs" "$BIN/kit"
 
 # put ~/.local/bin on PATH if it is not there yet
 case ":$PATH:" in
@@ -131,7 +131,5 @@ case ":$PATH:" in
         ;;
 esac
 
-if [ -n "$RS" ]; then say "kit-rs 也放好了（sha256 對過${rec}）"; elif [ -n "$need" ] && [ -z "$QUIET" ]; then
-    say "kit $(cat "$DEST/VERSION") 的檔案放好了，可是沒有 kit-rs（${why:-不知道是哪個 commit}），kit 還不能用。有 Rust 就自己編：cd $REPO/rs && KIT_COMMIT=$C cargo build --release && cp target/release/kit-rs $DEST/"; exit 0
-elif [ -n "${why:-}" ]; then say "沒放 kit-rs（${why}）"; fi
+if [ -n "$RS" ]; then say "kit-rs 也放好了（sha256 對過${rec}）"; elif [ -n "${why:-}" ]; then say "沒放 kit-rs（${why}）：這裡那支是同一版的，留著"; fi
 say "kit $(cat "$DEST/VERSION") 裝好了。下一步：kit init <團隊來源的網址>"

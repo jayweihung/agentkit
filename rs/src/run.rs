@@ -77,6 +77,7 @@ extern "C" {
 /// trap 'exit 130' INT TERM HUP, on_exit: the lock given back
 #[cfg(unix)]
 extern "C" fn on_stop(_: i32) {
+    crate::agents::unmark();
     let p = HELD.swap(std::ptr::null_mut(), std::sync::atomic::Ordering::SeqCst);
     if !p.is_null() {
         unsafe { rmdir(p) };
@@ -114,6 +115,8 @@ fn traps(h: usize) {
     }
 }
 fn unlock() {
+    #[cfg(unix)]
+    crate::agents::unmark();
     let x = HELD.swap(std::ptr::null_mut(), std::sync::atomic::Ordering::SeqCst);
     if !x.is_null() {
         let c = unsafe { std::ffi::CString::from_raw(x) };
@@ -130,7 +133,7 @@ fn lock_soft(conf: &Path) -> bool {
     let mut i = 0;
     while std::fs::create_dir(&l).is_err() {
         let old = l.metadata().and_then(|m| m.modified()).ok().and_then(|t| t.elapsed().ok()).is_some_and(|d| d.as_secs() > 600);
-        if old && std::fs::remove_dir(&l).is_ok() {
+        if (old && std::fs::remove_dir(&l).is_ok()) || crate::agents::lock_dead(&l) {
             continue;
         }
         i += 1;
@@ -142,6 +145,7 @@ fn lock_soft(conf: &Path) -> bool {
     if let Ok(c) = std::ffi::CString::new(pb(&l)) {
         HELD.store(c.into_raw(), std::sync::atomic::Ordering::SeqCst);
     }
+    crate::agents::lock_mark(&l);
     true
 }
 
@@ -614,9 +618,7 @@ fn dirname(x: &[u8]) -> B {
 fn tool_cmd(path: &Path, args: &[B]) -> Command {
     let mut c = Command::new(path);
     c.args(args.iter().map(|x| os(x)));
-    for k in ["KIT_RS_SH", "KIT_RS_LIB", "KIT_RS_PID"] {
-        c.env_remove(k);
-    }
+    c.env_remove("KIT_RS_LIB").env_remove("KIT_RS_PID");
     c
 }
 fn print_dry(tool: &str, args: &[B], last: &[u8]) {

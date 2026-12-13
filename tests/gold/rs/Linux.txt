@@ -41,7 +41,7 @@ kit：這些已經刪掉了，不用再擋：
 @@gold bx.3 3
 .0
 
-@@gold bxf.1 5511
+@@gold bxf.1 5640
 == home/.claude/settings.json
 {
   "skillOverrides": {
@@ -65,7 +65,7 @@ kit：這些已經刪掉了，不用再擋：
         "hooks": [
           {
             "type": "command",
-            "command": "'@KIT@/unix/kit' sync --hook",
+            "command": "'@KIT@/unix/kit-rs' sync --hook",
             "timeout": 10
           }
         ]
@@ -76,7 +76,7 @@ kit：這些已經刪掉了，不用再擋：
         "hooks": [
           {
             "type": "command",
-            "command": "'@KIT@/unix/kit' handoff-hook",
+            "command": "'@KIT@/unix/kit-rs' handoff-hook",
             "timeout": 5
           }
         ]
@@ -87,7 +87,7 @@ kit：這些已經刪掉了，不用再擋：
         "hooks": [
           {
             "type": "command",
-            "command": "'@KIT@/unix/kit' task stopcheck --hook",
+            "command": "'@KIT@/unix/kit-rs' task stopcheck --hook",
             "timeout": 10
           }
         ]
@@ -99,7 +99,7 @@ kit：這些已經刪掉了，不用再擋：
         "hooks": [
           {
             "type": "command",
-            "command": "'@KIT@/unix/kit' task sendcheck --hook",
+            "command": "'@KIT@/unix/kit-rs' task sendcheck --hook",
             "timeout": 10
           }
         ]
@@ -110,7 +110,7 @@ kit：這些已經刪掉了，不用再擋：
         "hooks": [
           {
             "type": "command",
-            "command": "'@KIT@/unix/kit' subagent-hook",
+            "command": "'@KIT@/unix/kit-rs' subagent-hook",
             "timeout": 10
           }
         ]
@@ -119,7 +119,7 @@ kit：這些已經刪掉了，不用再擋：
   },
   "statusLine": {
     "type": "command",
-    "command": "'@KIT@/unix/kit' statusline",
+    "command": "sh '@KIT@/unix/kit-gone.sh' '@KIT@/unix/kit-rs' statusline",
     "padding": 0
   }
 }
@@ -207,21 +207,21 @@ codex	mcp	pc	folder	W/proj	W/proj/.codex/config.toml	W/proj/.codex/config.toml	n
 claude	mcp	pm	folder	W/proj	W/home/.claude.json	W/home/.claude/settings.json	none
 claude_mcp	account	config
 made	W/home/.codex/hooks.json	1
-hook.codex	SessionStart	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit' sync --hook","timeout":10}]}
-hook.codex	UserPromptSubmit	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit' handoff-hook","timeout":5}]}
-hook.codex	PreToolUse	{"matcher":"Bash|apply_patch","hooks":[{"type":"command","command":"'@KIT@/unix/kit' codex-guard","timeout":10}]}
+hook.codex	SessionStart	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' sync --hook","timeout":10}]}
+hook.codex	UserPromptSubmit	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' handoff-hook","timeout":5}]}
+hook.codex	PreToolUse	{"matcher":"Bash|apply_patch","hooks":[{"type":"command","command":"sh '@KIT@/unix/kit-gone.sh' '@KIT@/unix/kit-rs' codex-guard","timeout":10}]}
 told	codex-guard	1
 hook.omp	kit.js	1
 made	W/home/.claude/settings.json	1
 made	W/proj/.claude/settings.local.json	1
-statusline	claude	{"type":"command","command":"'@KIT@/unix/kit' statusline","padding":0}
-hook	SessionStart	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit' sync --hook","timeout":10}]}
-hook	UserPromptSubmit	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit' handoff-hook","timeout":5}]}
-hook	Stop	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit' task stopcheck --hook","timeout":10}]}
-hook	PreToolUse	{"matcher":"Bash","hooks":[{"type":"command","command":"'@KIT@/unix/kit' task sendcheck --hook","timeout":10}]}
-hook	SubagentStop	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit' subagent-hook","timeout":10}]}
+statusline	claude	{"type":"command","command":"sh '@KIT@/unix/kit-gone.sh' '@KIT@/unix/kit-rs' statusline","padding":0}
+hook	SessionStart	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' sync --hook","timeout":10}]}
+hook	UserPromptSubmit	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' handoff-hook","timeout":5}]}
+hook	Stop	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' task stopcheck --hook","timeout":10}]}
+hook	PreToolUse	{"matcher":"Bash","hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' task sendcheck --hook","timeout":10}]}
+hook	SubagentStop	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' subagent-hook","timeout":10}]}
 
-@@gold bxf.2 5278
+@@gold bxf.2 5407
 == home/.claude/settings.json
 {
   "skillOverrides": {
@@ -244,7 +244,7 @@ hook	SubagentStop	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit' subage
         "hooks": [
           {
             "type": "command",
-            "command": "'@KIT@/unix/kit' sync --hook",
+            "command": "'@KIT@/unix/kit-rs' sync --hook",
             "timeout": 10
           }
         ]
@@ -255,7 +255,7 @@ hook	SubagentStop	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit' subage
         "hooks": [
           {
             "type": "command",
-            "command": "'@KIT@/unix/kit' handoff-hook",
+            "command": "'@KIT@/unix/kit-rs' handoff-hook",
             "timeout": 5
           }
         ]
@@ -266,7 +266,7 @@ hook	SubagentStop	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit' subage
         "hooks": [
           {
             "type": "command",
-            "command": "'@KIT@/unix/kit' task stopcheck --hook",
+            "command": "'@KIT@/unix/kit-rs' task stopcheck --hook",
             "timeout": 10
           }
         ]
@@ -278,7 +278,7 @@ hook	SubagentStop	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit' subage
         "hooks": [
           {
             "type": "command",
-            "command": "'@KIT@/unix/kit' task sendcheck --hook",
+            "command": "'@KIT@/unix/kit-rs' task sendcheck --hook",
             "timeout": 10
           }
         ]
@@ -289,7 +289,7 @@ hook	SubagentStop	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit' subage
         "hooks": [
           {
             "type": "command",
-            "command": "'@KIT@/unix/kit' subagent-hook",
+            "command": "'@KIT@/unix/kit-rs' subagent-hook",
             "timeout": 10
           }
         ]
@@ -298,7 +298,7 @@ hook	SubagentStop	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit' subage
   },
   "statusLine": {
     "type": "command",
-    "command": "'@KIT@/unix/kit' statusline",
+    "command": "sh '@KIT@/unix/kit-gone.sh' '@KIT@/unix/kit-rs' statusline",
     "padding": 0
   }
 }
@@ -381,22 +381,22 @@ omp	mcp	fm	folder	W/proj	W/proj/.mcp.json	W/home/.omp/agent/mcp.json	none
 codex	mcp	pc	folder	W/proj	W/proj/.codex/config.toml	W/proj/.codex/config.toml	none
 claude	mcp	pm	folder	W/proj	W/home/.claude.json	W/home/.claude/settings.json	none
 made	W/home/.codex/hooks.json	1
-hook.codex	SessionStart	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit' sync --hook","timeout":10}]}
-hook.codex	UserPromptSubmit	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit' handoff-hook","timeout":5}]}
-hook.codex	PreToolUse	{"matcher":"Bash|apply_patch","hooks":[{"type":"command","command":"'@KIT@/unix/kit' codex-guard","timeout":10}]}
+hook.codex	SessionStart	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' sync --hook","timeout":10}]}
+hook.codex	UserPromptSubmit	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' handoff-hook","timeout":5}]}
+hook.codex	PreToolUse	{"matcher":"Bash|apply_patch","hooks":[{"type":"command","command":"sh '@KIT@/unix/kit-gone.sh' '@KIT@/unix/kit-rs' codex-guard","timeout":10}]}
 told	codex-guard	1
 made	W/home/.claude/settings.json	1
 made	W/proj/.claude/settings.local.json	1
-statusline	claude	{"type":"command","command":"'@KIT@/unix/kit' statusline","padding":0}
-hook	SessionStart	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit' sync --hook","timeout":10}]}
-hook	UserPromptSubmit	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit' handoff-hook","timeout":5}]}
-hook	Stop	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit' task stopcheck --hook","timeout":10}]}
-hook	PreToolUse	{"matcher":"Bash","hooks":[{"type":"command","command":"'@KIT@/unix/kit' task sendcheck --hook","timeout":10}]}
-hook	SubagentStop	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit' subagent-hook","timeout":10}]}
+statusline	claude	{"type":"command","command":"sh '@KIT@/unix/kit-gone.sh' '@KIT@/unix/kit-rs' statusline","padding":0}
+hook	SessionStart	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' sync --hook","timeout":10}]}
+hook	UserPromptSubmit	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' handoff-hook","timeout":5}]}
+hook	Stop	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' task stopcheck --hook","timeout":10}]}
+hook	PreToolUse	{"matcher":"Bash","hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' task sendcheck --hook","timeout":10}]}
+hook	SubagentStop	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' subagent-hook","timeout":10}]}
 claude_mcp	account	config
 hook.omp	kit.js	1
 
-@@gold bxf.3 5278
+@@gold bxf.3 5407
 == home/.claude/settings.json
 {
   "skillOverrides": {
@@ -419,7 +419,7 @@ hook.omp	kit.js	1
         "hooks": [
           {
             "type": "command",
-            "command": "'@KIT@/unix/kit' sync --hook",
+            "command": "'@KIT@/unix/kit-rs' sync --hook",
             "timeout": 10
           }
         ]
@@ -430,7 +430,7 @@ hook.omp	kit.js	1
         "hooks": [
           {
             "type": "command",
-            "command": "'@KIT@/unix/kit' handoff-hook",
+            "command": "'@KIT@/unix/kit-rs' handoff-hook",
             "timeout": 5
           }
         ]
@@ -441,7 +441,7 @@ hook.omp	kit.js	1
         "hooks": [
           {
             "type": "command",
-            "command": "'@KIT@/unix/kit' task stopcheck --hook",
+            "command": "'@KIT@/unix/kit-rs' task stopcheck --hook",
             "timeout": 10
           }
         ]
@@ -453,7 +453,7 @@ hook.omp	kit.js	1
         "hooks": [
           {
             "type": "command",
-            "command": "'@KIT@/unix/kit' task sendcheck --hook",
+            "command": "'@KIT@/unix/kit-rs' task sendcheck --hook",
             "timeout": 10
           }
         ]
@@ -464,7 +464,7 @@ hook.omp	kit.js	1
         "hooks": [
           {
             "type": "command",
-            "command": "'@KIT@/unix/kit' subagent-hook",
+            "command": "'@KIT@/unix/kit-rs' subagent-hook",
             "timeout": 10
           }
         ]
@@ -473,7 +473,7 @@ hook.omp	kit.js	1
   },
   "statusLine": {
     "type": "command",
-    "command": "'@KIT@/unix/kit' statusline",
+    "command": "sh '@KIT@/unix/kit-gone.sh' '@KIT@/unix/kit-rs' statusline",
     "padding": 0
   }
 }
@@ -556,18 +556,18 @@ omp	mcp	fm	folder	W/proj	W/proj/.mcp.json	W/home/.omp/agent/mcp.json	none
 codex	mcp	pc	folder	W/proj	W/proj/.codex/config.toml	W/proj/.codex/config.toml	none
 claude	mcp	pm	folder	W/proj	W/home/.claude.json	W/home/.claude/settings.json	none
 made	W/home/.codex/hooks.json	1
-hook.codex	SessionStart	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit' sync --hook","timeout":10}]}
-hook.codex	UserPromptSubmit	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit' handoff-hook","timeout":5}]}
-hook.codex	PreToolUse	{"matcher":"Bash|apply_patch","hooks":[{"type":"command","command":"'@KIT@/unix/kit' codex-guard","timeout":10}]}
+hook.codex	SessionStart	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' sync --hook","timeout":10}]}
+hook.codex	UserPromptSubmit	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' handoff-hook","timeout":5}]}
+hook.codex	PreToolUse	{"matcher":"Bash|apply_patch","hooks":[{"type":"command","command":"sh '@KIT@/unix/kit-gone.sh' '@KIT@/unix/kit-rs' codex-guard","timeout":10}]}
 told	codex-guard	1
 made	W/home/.claude/settings.json	1
 made	W/proj/.claude/settings.local.json	1
-statusline	claude	{"type":"command","command":"'@KIT@/unix/kit' statusline","padding":0}
-hook	SessionStart	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit' sync --hook","timeout":10}]}
-hook	UserPromptSubmit	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit' handoff-hook","timeout":5}]}
-hook	Stop	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit' task stopcheck --hook","timeout":10}]}
-hook	PreToolUse	{"matcher":"Bash","hooks":[{"type":"command","command":"'@KIT@/unix/kit' task sendcheck --hook","timeout":10}]}
-hook	SubagentStop	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit' subagent-hook","timeout":10}]}
+statusline	claude	{"type":"command","command":"sh '@KIT@/unix/kit-gone.sh' '@KIT@/unix/kit-rs' statusline","padding":0}
+hook	SessionStart	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' sync --hook","timeout":10}]}
+hook	UserPromptSubmit	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' handoff-hook","timeout":5}]}
+hook	Stop	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' task stopcheck --hook","timeout":10}]}
+hook	PreToolUse	{"matcher":"Bash","hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' task sendcheck --hook","timeout":10}]}
+hook	SubagentStop	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' subagent-hook","timeout":10}]}
 claude_mcp	account	config
 hook.omp	kit.js	1
 
@@ -902,7 +902,7 @@ json.awk: unexpected end
 kit: 沒辦法更新 W/home/.claude/settings.json（檔案沒有被改動）
 .1
 
-@@gold csf.1 2332
+@@gold csf.1 2424
 == home/.claude/settings.json
 {
   "permissions": {
@@ -923,7 +923,7 @@ kit: 沒辦法更新 W/home/.claude/settings.json（檔案沒有被改動）
         "hooks": [
           {
             "type": "command",
-            "command": "'@KIT@/unix/kit' sync --hook",
+            "command": "'@KIT@/unix/kit-rs' sync --hook",
             "timeout": 10
           }
         ]
@@ -934,7 +934,7 @@ kit: 沒辦法更新 W/home/.claude/settings.json（檔案沒有被改動）
         "hooks": [
           {
             "type": "command",
-            "command": "'@KIT@/unix/kit' handoff-hook",
+            "command": "'@KIT@/unix/kit-rs' handoff-hook",
             "timeout": 5
           }
         ]
@@ -945,7 +945,7 @@ kit: 沒辦法更新 W/home/.claude/settings.json（檔案沒有被改動）
         "hooks": [
           {
             "type": "command",
-            "command": "'@KIT@/unix/kit' task stopcheck --hook",
+            "command": "'@KIT@/unix/kit-rs' task stopcheck --hook",
             "timeout": 10
           }
         ]
@@ -957,7 +957,7 @@ kit: 沒辦法更新 W/home/.claude/settings.json（檔案沒有被改動）
         "hooks": [
           {
             "type": "command",
-            "command": "'@KIT@/unix/kit' task sendcheck --hook",
+            "command": "'@KIT@/unix/kit-rs' task sendcheck --hook",
             "timeout": 10
           }
         ]
@@ -968,7 +968,7 @@ kit: 沒辦法更新 W/home/.claude/settings.json（檔案沒有被改動）
         "hooks": [
           {
             "type": "command",
-            "command": "'@KIT@/unix/kit' subagent-hook",
+            "command": "'@KIT@/unix/kit-rs' subagent-hook",
             "timeout": 10
           }
         ]
@@ -977,7 +977,7 @@ kit: 沒辦法更新 W/home/.claude/settings.json（檔案沒有被改動）
   },
   "statusLine": {
     "type": "command",
-    "command": "'@KIT@/unix/kit' statusline",
+    "command": "sh '@KIT@/unix/kit-gone.sh' '@KIT@/unix/kit-rs' statusline",
     "padding": 0
   }
 }
@@ -989,16 +989,16 @@ kit: 沒辦法更新 W/home/.claude/settings.json（檔案沒有被改動）
 == conf/state.tsv
 claude_mcp	account	config
 compact	claude	70
-statusline	claude	{"type":"command","command":"'@KIT@/unix/kit' statusline","padding":0}
+statusline	claude	{"type":"command","command":"sh '@KIT@/unix/kit-gone.sh' '@KIT@/unix/kit-rs' statusline","padding":0}
 deny	mcp__gerrit__submit	1
 deny	Read(./secret.txt)	1
-hook	SessionStart	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit' sync --hook","timeout":10}]}
-hook	UserPromptSubmit	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit' handoff-hook","timeout":5}]}
-hook	Stop	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit' task stopcheck --hook","timeout":10}]}
-hook	PreToolUse	{"matcher":"Bash","hooks":[{"type":"command","command":"'@KIT@/unix/kit' task sendcheck --hook","timeout":10}]}
-hook	SubagentStop	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit' subagent-hook","timeout":10}]}
+hook	SessionStart	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' sync --hook","timeout":10}]}
+hook	UserPromptSubmit	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' handoff-hook","timeout":5}]}
+hook	Stop	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' task stopcheck --hook","timeout":10}]}
+hook	PreToolUse	{"matcher":"Bash","hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' task sendcheck --hook","timeout":10}]}
+hook	SubagentStop	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' subagent-hook","timeout":10}]}
 
-@@gold csf.2 2332
+@@gold csf.2 2424
 == home/.claude/settings.json
 {
   "permissions": {
@@ -1019,7 +1019,7 @@ hook	SubagentStop	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit' subage
         "hooks": [
           {
             "type": "command",
-            "command": "'@KIT@/unix/kit' sync --hook",
+            "command": "'@KIT@/unix/kit-rs' sync --hook",
             "timeout": 10
           }
         ]
@@ -1030,7 +1030,7 @@ hook	SubagentStop	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit' subage
         "hooks": [
           {
             "type": "command",
-            "command": "'@KIT@/unix/kit' handoff-hook",
+            "command": "'@KIT@/unix/kit-rs' handoff-hook",
             "timeout": 5
           }
         ]
@@ -1041,7 +1041,7 @@ hook	SubagentStop	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit' subage
         "hooks": [
           {
             "type": "command",
-            "command": "'@KIT@/unix/kit' task stopcheck --hook",
+            "command": "'@KIT@/unix/kit-rs' task stopcheck --hook",
             "timeout": 10
           }
         ]
@@ -1053,7 +1053,7 @@ hook	SubagentStop	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit' subage
         "hooks": [
           {
             "type": "command",
-            "command": "'@KIT@/unix/kit' task sendcheck --hook",
+            "command": "'@KIT@/unix/kit-rs' task sendcheck --hook",
             "timeout": 10
           }
         ]
@@ -1064,7 +1064,7 @@ hook	SubagentStop	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit' subage
         "hooks": [
           {
             "type": "command",
-            "command": "'@KIT@/unix/kit' subagent-hook",
+            "command": "'@KIT@/unix/kit-rs' subagent-hook",
             "timeout": 10
           }
         ]
@@ -1073,7 +1073,7 @@ hook	SubagentStop	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit' subage
   },
   "statusLine": {
     "type": "command",
-    "command": "'@KIT@/unix/kit' statusline",
+    "command": "sh '@KIT@/unix/kit-gone.sh' '@KIT@/unix/kit-rs' statusline",
     "padding": 0
   }
 }
@@ -1084,17 +1084,17 @@ hook	SubagentStop	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit' subage
 }
 == conf/state.tsv
 compact	claude	70
-statusline	claude	{"type":"command","command":"'@KIT@/unix/kit' statusline","padding":0}
+statusline	claude	{"type":"command","command":"sh '@KIT@/unix/kit-gone.sh' '@KIT@/unix/kit-rs' statusline","padding":0}
 deny	mcp__gerrit__submit	1
 deny	Read(./secret.txt)	1
-hook	SessionStart	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit' sync --hook","timeout":10}]}
-hook	UserPromptSubmit	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit' handoff-hook","timeout":5}]}
-hook	Stop	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit' task stopcheck --hook","timeout":10}]}
-hook	PreToolUse	{"matcher":"Bash","hooks":[{"type":"command","command":"'@KIT@/unix/kit' task sendcheck --hook","timeout":10}]}
-hook	SubagentStop	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit' subagent-hook","timeout":10}]}
+hook	SessionStart	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' sync --hook","timeout":10}]}
+hook	UserPromptSubmit	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' handoff-hook","timeout":5}]}
+hook	Stop	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' task stopcheck --hook","timeout":10}]}
+hook	PreToolUse	{"matcher":"Bash","hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' task sendcheck --hook","timeout":10}]}
+hook	SubagentStop	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' subagent-hook","timeout":10}]}
 claude_mcp	account	config
 
-@@gold csf.3 2159
+@@gold csf.3 2251
 == home/.claude/settings.json
 {
   "permissions": {
@@ -1112,7 +1112,7 @@ claude_mcp	account	config
         "hooks": [
           {
             "type": "command",
-            "command": "'@KIT@/unix/kit' sync --hook",
+            "command": "'@KIT@/unix/kit-rs' sync --hook",
             "timeout": 10
           }
         ]
@@ -1123,7 +1123,7 @@ claude_mcp	account	config
         "hooks": [
           {
             "type": "command",
-            "command": "'@KIT@/unix/kit' handoff-hook",
+            "command": "'@KIT@/unix/kit-rs' handoff-hook",
             "timeout": 5
           }
         ]
@@ -1134,7 +1134,7 @@ claude_mcp	account	config
         "hooks": [
           {
             "type": "command",
-            "command": "'@KIT@/unix/kit' task stopcheck --hook",
+            "command": "'@KIT@/unix/kit-rs' task stopcheck --hook",
             "timeout": 10
           }
         ]
@@ -1146,7 +1146,7 @@ claude_mcp	account	config
         "hooks": [
           {
             "type": "command",
-            "command": "'@KIT@/unix/kit' task sendcheck --hook",
+            "command": "'@KIT@/unix/kit-rs' task sendcheck --hook",
             "timeout": 10
           }
         ]
@@ -1157,7 +1157,7 @@ claude_mcp	account	config
         "hooks": [
           {
             "type": "command",
-            "command": "'@KIT@/unix/kit' subagent-hook",
+            "command": "'@KIT@/unix/kit-rs' subagent-hook",
             "timeout": 10
           }
         ]
@@ -1166,7 +1166,7 @@ claude_mcp	account	config
   },
   "statusLine": {
     "type": "command",
-    "command": "'@KIT@/unix/kit' statusline",
+    "command": "sh '@KIT@/unix/kit-gone.sh' '@KIT@/unix/kit-rs' statusline",
     "padding": 0
   }
 }
@@ -1176,15 +1176,15 @@ claude_mcp	account	config
   "env": {"X": "1"}
 }
 == conf/state.tsv
-statusline	claude	{"type":"command","command":"'@KIT@/unix/kit' statusline","padding":0}
-hook	SessionStart	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit' sync --hook","timeout":10}]}
-hook	UserPromptSubmit	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit' handoff-hook","timeout":5}]}
-hook	Stop	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit' task stopcheck --hook","timeout":10}]}
-hook	PreToolUse	{"matcher":"Bash","hooks":[{"type":"command","command":"'@KIT@/unix/kit' task sendcheck --hook","timeout":10}]}
-hook	SubagentStop	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit' subagent-hook","timeout":10}]}
+statusline	claude	{"type":"command","command":"sh '@KIT@/unix/kit-gone.sh' '@KIT@/unix/kit-rs' statusline","padding":0}
+hook	SessionStart	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' sync --hook","timeout":10}]}
+hook	UserPromptSubmit	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' handoff-hook","timeout":5}]}
+hook	Stop	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' task stopcheck --hook","timeout":10}]}
+hook	PreToolUse	{"matcher":"Bash","hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' task sendcheck --hook","timeout":10}]}
+hook	SubagentStop	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' subagent-hook","timeout":10}]}
 claude_mcp	account	config
 
-@@gold csf.4 1987
+@@gold csf.4 2017
 == home/.claude/settings.json
 {
   "permissions": {
@@ -1202,7 +1202,7 @@ claude_mcp	account	config
         "hooks": [
           {
             "type": "command",
-            "command": "'@KIT@/unix/kit' sync --hook",
+            "command": "'@KIT@/unix/kit-rs' sync --hook",
             "timeout": 10
           }
         ]
@@ -1213,7 +1213,7 @@ claude_mcp	account	config
         "hooks": [
           {
             "type": "command",
-            "command": "'@KIT@/unix/kit' handoff-hook",
+            "command": "'@KIT@/unix/kit-rs' handoff-hook",
             "timeout": 5
           }
         ]
@@ -1224,7 +1224,7 @@ claude_mcp	account	config
         "hooks": [
           {
             "type": "command",
-            "command": "'@KIT@/unix/kit' task stopcheck --hook",
+            "command": "'@KIT@/unix/kit-rs' task stopcheck --hook",
             "timeout": 10
           }
         ]
@@ -1236,7 +1236,7 @@ claude_mcp	account	config
         "hooks": [
           {
             "type": "command",
-            "command": "'@KIT@/unix/kit' task sendcheck --hook",
+            "command": "'@KIT@/unix/kit-rs' task sendcheck --hook",
             "timeout": 10
           }
         ]
@@ -1247,7 +1247,7 @@ claude_mcp	account	config
         "hooks": [
           {
             "type": "command",
-            "command": "'@KIT@/unix/kit' subagent-hook",
+            "command": "'@KIT@/unix/kit-rs' subagent-hook",
             "timeout": 10
           }
         ]
@@ -1261,15 +1261,15 @@ claude_mcp	account	config
   "env": {"X": "1"}
 }
 == conf/state.tsv
-hook	SessionStart	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit' sync --hook","timeout":10}]}
-hook	UserPromptSubmit	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit' handoff-hook","timeout":5}]}
-hook	Stop	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit' task stopcheck --hook","timeout":10}]}
-hook	PreToolUse	{"matcher":"Bash","hooks":[{"type":"command","command":"'@KIT@/unix/kit' task sendcheck --hook","timeout":10}]}
-hook	SubagentStop	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit' subagent-hook","timeout":10}]}
+hook	SessionStart	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' sync --hook","timeout":10}]}
+hook	UserPromptSubmit	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' handoff-hook","timeout":5}]}
+hook	Stop	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' task stopcheck --hook","timeout":10}]}
+hook	PreToolUse	{"matcher":"Bash","hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' task sendcheck --hook","timeout":10}]}
+hook	SubagentStop	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' subagent-hook","timeout":10}]}
 claude_mcp	account	config
 told	statusline-removed	1
 
-@@gold csf.5 2095
+@@gold csf.5 2125
 == home/.claude/settings.json
 {
   "permissions": {
@@ -1289,7 +1289,7 @@ told	statusline-removed	1
         "hooks": [
           {
             "type": "command",
-            "command": "'@KIT@/unix/kit' sync --hook",
+            "command": "'@KIT@/unix/kit-rs' sync --hook",
             "timeout": 10
           }
         ]
@@ -1300,7 +1300,7 @@ told	statusline-removed	1
         "hooks": [
           {
             "type": "command",
-            "command": "'@KIT@/unix/kit' handoff-hook",
+            "command": "'@KIT@/unix/kit-rs' handoff-hook",
             "timeout": 5
           }
         ]
@@ -1311,7 +1311,7 @@ told	statusline-removed	1
         "hooks": [
           {
             "type": "command",
-            "command": "'@KIT@/unix/kit' task stopcheck --hook",
+            "command": "'@KIT@/unix/kit-rs' task stopcheck --hook",
             "timeout": 10
           }
         ]
@@ -1323,7 +1323,7 @@ told	statusline-removed	1
         "hooks": [
           {
             "type": "command",
-            "command": "'@KIT@/unix/kit' task sendcheck --hook",
+            "command": "'@KIT@/unix/kit-rs' task sendcheck --hook",
             "timeout": 10
           }
         ]
@@ -1334,7 +1334,7 @@ told	statusline-removed	1
         "hooks": [
           {
             "type": "command",
-            "command": "'@KIT@/unix/kit' subagent-hook",
+            "command": "'@KIT@/unix/kit-rs' subagent-hook",
             "timeout": 10
           }
         ]
@@ -1348,17 +1348,17 @@ told	statusline-removed	1
   "env": {"X": "1"}
 }
 == conf/state.tsv
-hook	SessionStart	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit' sync --hook","timeout":10}]}
-hook	UserPromptSubmit	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit' handoff-hook","timeout":5}]}
-hook	Stop	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit' task stopcheck --hook","timeout":10}]}
-hook	PreToolUse	{"matcher":"Bash","hooks":[{"type":"command","command":"'@KIT@/unix/kit' task sendcheck --hook","timeout":10}]}
-hook	SubagentStop	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit' subagent-hook","timeout":10}]}
+hook	SessionStart	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' sync --hook","timeout":10}]}
+hook	UserPromptSubmit	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' handoff-hook","timeout":5}]}
+hook	Stop	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' task stopcheck --hook","timeout":10}]}
+hook	PreToolUse	{"matcher":"Bash","hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' task sendcheck --hook","timeout":10}]}
+hook	SubagentStop	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' subagent-hook","timeout":10}]}
 told	statusline-removed	1
 claude_mcp	account	config
 deny	Bash(git push --force)	1
 deny	Bash(rm -rf *)	1
 
-@@gold csf.6 2095
+@@gold csf.6 2125
 == home/.claude/settings.json
 {
   "permissions": {
@@ -1378,7 +1378,7 @@ deny	Bash(rm -rf *)	1
         "hooks": [
           {
             "type": "command",
-            "command": "'@KIT@/unix/kit' sync --hook",
+            "command": "'@KIT@/unix/kit-rs' sync --hook",
             "timeout": 10
           }
         ]
@@ -1389,7 +1389,7 @@ deny	Bash(rm -rf *)	1
         "hooks": [
           {
             "type": "command",
-            "command": "'@KIT@/unix/kit' handoff-hook",
+            "command": "'@KIT@/unix/kit-rs' handoff-hook",
             "timeout": 5
           }
         ]
@@ -1400,7 +1400,7 @@ deny	Bash(rm -rf *)	1
         "hooks": [
           {
             "type": "command",
-            "command": "'@KIT@/unix/kit' task stopcheck --hook",
+            "command": "'@KIT@/unix/kit-rs' task stopcheck --hook",
             "timeout": 10
           }
         ]
@@ -1412,7 +1412,7 @@ deny	Bash(rm -rf *)	1
         "hooks": [
           {
             "type": "command",
-            "command": "'@KIT@/unix/kit' task sendcheck --hook",
+            "command": "'@KIT@/unix/kit-rs' task sendcheck --hook",
             "timeout": 10
           }
         ]
@@ -1423,7 +1423,7 @@ deny	Bash(rm -rf *)	1
         "hooks": [
           {
             "type": "command",
-            "command": "'@KIT@/unix/kit' subagent-hook",
+            "command": "'@KIT@/unix/kit-rs' subagent-hook",
             "timeout": 10
           }
         ]
@@ -1437,17 +1437,17 @@ deny	Bash(rm -rf *)	1
   "env": {"X": "1"}
 }
 == conf/state.tsv
-hook	SessionStart	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit' sync --hook","timeout":10}]}
-hook	UserPromptSubmit	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit' handoff-hook","timeout":5}]}
-hook	Stop	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit' task stopcheck --hook","timeout":10}]}
-hook	PreToolUse	{"matcher":"Bash","hooks":[{"type":"command","command":"'@KIT@/unix/kit' task sendcheck --hook","timeout":10}]}
-hook	SubagentStop	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit' subagent-hook","timeout":10}]}
+hook	SessionStart	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' sync --hook","timeout":10}]}
+hook	UserPromptSubmit	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' handoff-hook","timeout":5}]}
+hook	Stop	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' task stopcheck --hook","timeout":10}]}
+hook	PreToolUse	{"matcher":"Bash","hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' task sendcheck --hook","timeout":10}]}
+hook	SubagentStop	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' subagent-hook","timeout":10}]}
 told	statusline-removed	1
 deny	Bash(git push --force)	1
 deny	Bash(rm -rf *)	1
 claude_mcp	account	config
 
-@@gold csf.7 1987
+@@gold csf.7 2017
 == home/.claude/settings.json
 {
   "permissions": {
@@ -1465,7 +1465,7 @@ claude_mcp	account	config
         "hooks": [
           {
             "type": "command",
-            "command": "'@KIT@/unix/kit' sync --hook",
+            "command": "'@KIT@/unix/kit-rs' sync --hook",
             "timeout": 10
           }
         ]
@@ -1476,7 +1476,7 @@ claude_mcp	account	config
         "hooks": [
           {
             "type": "command",
-            "command": "'@KIT@/unix/kit' handoff-hook",
+            "command": "'@KIT@/unix/kit-rs' handoff-hook",
             "timeout": 5
           }
         ]
@@ -1487,7 +1487,7 @@ claude_mcp	account	config
         "hooks": [
           {
             "type": "command",
-            "command": "'@KIT@/unix/kit' task stopcheck --hook",
+            "command": "'@KIT@/unix/kit-rs' task stopcheck --hook",
             "timeout": 10
           }
         ]
@@ -1499,7 +1499,7 @@ claude_mcp	account	config
         "hooks": [
           {
             "type": "command",
-            "command": "'@KIT@/unix/kit' task sendcheck --hook",
+            "command": "'@KIT@/unix/kit-rs' task sendcheck --hook",
             "timeout": 10
           }
         ]
@@ -1510,7 +1510,7 @@ claude_mcp	account	config
         "hooks": [
           {
             "type": "command",
-            "command": "'@KIT@/unix/kit' subagent-hook",
+            "command": "'@KIT@/unix/kit-rs' subagent-hook",
             "timeout": 10
           }
         ]
@@ -1524,15 +1524,15 @@ claude_mcp	account	config
   "env": {"X": "1"}
 }
 == conf/state.tsv
-hook	SessionStart	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit' sync --hook","timeout":10}]}
-hook	UserPromptSubmit	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit' handoff-hook","timeout":5}]}
-hook	Stop	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit' task stopcheck --hook","timeout":10}]}
-hook	PreToolUse	{"matcher":"Bash","hooks":[{"type":"command","command":"'@KIT@/unix/kit' task sendcheck --hook","timeout":10}]}
-hook	SubagentStop	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit' subagent-hook","timeout":10}]}
+hook	SessionStart	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' sync --hook","timeout":10}]}
+hook	UserPromptSubmit	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' handoff-hook","timeout":5}]}
+hook	Stop	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' task stopcheck --hook","timeout":10}]}
+hook	PreToolUse	{"matcher":"Bash","hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' task sendcheck --hook","timeout":10}]}
+hook	SubagentStop	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' subagent-hook","timeout":10}]}
 told	statusline-removed	1
 claude_mcp	account	config
 
-@@gold csf.8 2217
+@@gold csf.8 2309
 == home/.claude/settings.json
 {
   "permissions": {
@@ -1550,7 +1550,7 @@ claude_mcp	account	config
         "hooks": [
           {
             "type": "command",
-            "command": "'@KIT@/unix/kit' sync --hook",
+            "command": "'@KIT@/unix/kit-rs' sync --hook",
             "timeout": 10
           }
         ]
@@ -1561,7 +1561,7 @@ claude_mcp	account	config
         "hooks": [
           {
             "type": "command",
-            "command": "'@KIT@/unix/kit' handoff-hook",
+            "command": "'@KIT@/unix/kit-rs' handoff-hook",
             "timeout": 5
           }
         ]
@@ -1572,7 +1572,7 @@ claude_mcp	account	config
         "hooks": [
           {
             "type": "command",
-            "command": "'@KIT@/unix/kit' task stopcheck --hook",
+            "command": "'@KIT@/unix/kit-rs' task stopcheck --hook",
             "timeout": 10
           }
         ]
@@ -1584,7 +1584,7 @@ claude_mcp	account	config
         "hooks": [
           {
             "type": "command",
-            "command": "'@KIT@/unix/kit' task sendcheck --hook",
+            "command": "'@KIT@/unix/kit-rs' task sendcheck --hook",
             "timeout": 10
           }
         ]
@@ -1595,7 +1595,7 @@ claude_mcp	account	config
         "hooks": [
           {
             "type": "command",
-            "command": "'@KIT@/unix/kit' subagent-hook",
+            "command": "'@KIT@/unix/kit-rs' subagent-hook",
             "timeout": 10
           }
         ]
@@ -1604,7 +1604,7 @@ claude_mcp	account	config
   },
   "statusLine": {
     "type": "command",
-    "command": "'@KIT@/unix/kit' statusline",
+    "command": "sh '@KIT@/unix/kit-gone.sh' '@KIT@/unix/kit-rs' statusline",
     "padding": 0
   }
 }
@@ -1614,17 +1614,17 @@ claude_mcp	account	config
   "env": {"X": "1"}
 }
 == conf/state.tsv
-hook	SessionStart	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit' sync --hook","timeout":10}]}
-hook	UserPromptSubmit	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit' handoff-hook","timeout":5}]}
-hook	Stop	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit' task stopcheck --hook","timeout":10}]}
-hook	PreToolUse	{"matcher":"Bash","hooks":[{"type":"command","command":"'@KIT@/unix/kit' task sendcheck --hook","timeout":10}]}
-hook	SubagentStop	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit' subagent-hook","timeout":10}]}
+hook	SessionStart	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' sync --hook","timeout":10}]}
+hook	UserPromptSubmit	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' handoff-hook","timeout":5}]}
+hook	Stop	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' task stopcheck --hook","timeout":10}]}
+hook	PreToolUse	{"matcher":"Bash","hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' task sendcheck --hook","timeout":10}]}
+hook	SubagentStop	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' subagent-hook","timeout":10}]}
 skill	../out	1
 skill	../gone	1
 plugin	../pout	1
 plugin		1
 claude_mcp	account	config
-statusline	claude	{"type":"command","command":"'@KIT@/unix/kit' statusline","padding":0}
+statusline	claude	{"type":"command","command":"sh '@KIT@/unix/kit-gone.sh' '@KIT@/unix/kit-rs' statusline","padding":0}
 
 @@gold csf.9 210
 == home/.claude/settings.json
@@ -1739,7 +1739,7 @@ kit: W/conf/store/mcp/bad.yaml has no command
 kit: mcp gold not found in any source
 .0
 
-@@gold cxf.1 3053
+@@gold cxf.1 3136
 == home/.codex/config.toml
 # agentkit:top:begin (managed by kit, do not edit)
 project_root_markers = [".git", ".agentkit"]
@@ -1832,23 +1832,23 @@ told	var:B	1
 told	codex-mcp:h:header:X-Mix	1
 told	codex-mcp:s:sse	1
 made	W/home/.codex/hooks.json	1
-hook.codex	SessionStart	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit' sync --hook","timeout":10}]}
-hook.codex	UserPromptSubmit	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit' handoff-hook","timeout":5}]}
-hook.codex	PreToolUse	{"matcher":"Bash|apply_patch","hooks":[{"type":"command","command":"'@KIT@/unix/kit' codex-guard","timeout":10}]}
+hook.codex	SessionStart	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' sync --hook","timeout":10}]}
+hook.codex	UserPromptSubmit	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' handoff-hook","timeout":5}]}
+hook.codex	PreToolUse	{"matcher":"Bash|apply_patch","hooks":[{"type":"command","command":"sh '@KIT@/unix/kit-gone.sh' '@KIT@/unix/kit-rs' codex-guard","timeout":10}]}
 told	codex-guard	1
 compact	claude	70
-statusline	claude	{"type":"command","command":"'@KIT@/unix/kit' statusline","padding":0}
+statusline	claude	{"type":"command","command":"sh '@KIT@/unix/kit-gone.sh' '@KIT@/unix/kit-rs' statusline","padding":0}
 deny	mcp__a__danger	1
 deny	mcp__a__two three	1
 deny	Read	1
-hook	SessionStart	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit' sync --hook","timeout":10}]}
-hook	UserPromptSubmit	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit' handoff-hook","timeout":5}]}
-hook	Stop	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit' task stopcheck --hook","timeout":10}]}
-hook	PreToolUse	{"matcher":"Bash","hooks":[{"type":"command","command":"'@KIT@/unix/kit' task sendcheck --hook","timeout":10}]}
-hook	SubagentStop	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit' subagent-hook","timeout":10}]}
+hook	SessionStart	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' sync --hook","timeout":10}]}
+hook	UserPromptSubmit	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' handoff-hook","timeout":5}]}
+hook	Stop	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' task stopcheck --hook","timeout":10}]}
+hook	PreToolUse	{"matcher":"Bash","hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' task sendcheck --hook","timeout":10}]}
+hook	SubagentStop	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' subagent-hook","timeout":10}]}
 W/conf/notes
 
-@@gold cxf.2 2986
+@@gold cxf.2 3069
 == home/.codex/config.toml
 model = "x"
 
@@ -1934,20 +1934,20 @@ told	var:B	1
 told	codex-mcp:h:header:X-Mix	1
 told	codex-mcp:s:sse	1
 made	W/home/.codex/hooks.json	1
-hook.codex	SessionStart	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit' sync --hook","timeout":10}]}
-hook.codex	UserPromptSubmit	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit' handoff-hook","timeout":5}]}
-hook.codex	PreToolUse	{"matcher":"Bash|apply_patch","hooks":[{"type":"command","command":"'@KIT@/unix/kit' codex-guard","timeout":10}]}
+hook.codex	SessionStart	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' sync --hook","timeout":10}]}
+hook.codex	UserPromptSubmit	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' handoff-hook","timeout":5}]}
+hook.codex	PreToolUse	{"matcher":"Bash|apply_patch","hooks":[{"type":"command","command":"sh '@KIT@/unix/kit-gone.sh' '@KIT@/unix/kit-rs' codex-guard","timeout":10}]}
 told	codex-guard	1
 compact	claude	70
-statusline	claude	{"type":"command","command":"'@KIT@/unix/kit' statusline","padding":0}
+statusline	claude	{"type":"command","command":"sh '@KIT@/unix/kit-gone.sh' '@KIT@/unix/kit-rs' statusline","padding":0}
 deny	mcp__a__danger	1
 deny	mcp__a__two three	1
 deny	Read	1
-hook	SessionStart	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit' sync --hook","timeout":10}]}
-hook	UserPromptSubmit	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit' handoff-hook","timeout":5}]}
-hook	Stop	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit' task stopcheck --hook","timeout":10}]}
-hook	PreToolUse	{"matcher":"Bash","hooks":[{"type":"command","command":"'@KIT@/unix/kit' task sendcheck --hook","timeout":10}]}
-hook	SubagentStop	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit' subagent-hook","timeout":10}]}
+hook	SessionStart	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' sync --hook","timeout":10}]}
+hook	UserPromptSubmit	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' handoff-hook","timeout":5}]}
+hook	Stop	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' task stopcheck --hook","timeout":10}]}
+hook	PreToolUse	{"matcher":"Bash","hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' task sendcheck --hook","timeout":10}]}
+hook	SubagentStop	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' subagent-hook","timeout":10}]}
 dir:W/proj:trust	claude	none
 claude_mcp	account	config
 told	codex-sandbox	1
@@ -1955,7 +1955,7 @@ told	codex-markers	1
 told	compact-codex	1
 W/conf/notes
 
-@@gold cxf.3 2497
+@@gold cxf.3 2580
 == home/.codex/config.toml
 model = "x"
 
@@ -2019,19 +2019,19 @@ told	var:B	1
 told	codex-mcp:h:header:X-Mix	1
 told	codex-mcp:s:sse	1
 made	W/home/.codex/hooks.json	1
-hook.codex	SessionStart	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit' sync --hook","timeout":10}]}
-hook.codex	UserPromptSubmit	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit' handoff-hook","timeout":5}]}
-hook.codex	PreToolUse	{"matcher":"Bash|apply_patch","hooks":[{"type":"command","command":"'@KIT@/unix/kit' codex-guard","timeout":10}]}
+hook.codex	SessionStart	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' sync --hook","timeout":10}]}
+hook.codex	UserPromptSubmit	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' handoff-hook","timeout":5}]}
+hook.codex	PreToolUse	{"matcher":"Bash|apply_patch","hooks":[{"type":"command","command":"sh '@KIT@/unix/kit-gone.sh' '@KIT@/unix/kit-rs' codex-guard","timeout":10}]}
 told	codex-guard	1
-statusline	claude	{"type":"command","command":"'@KIT@/unix/kit' statusline","padding":0}
+statusline	claude	{"type":"command","command":"sh '@KIT@/unix/kit-gone.sh' '@KIT@/unix/kit-rs' statusline","padding":0}
 deny	mcp__a__danger	1
 deny	mcp__a__two three	1
 deny	Read	1
-hook	SessionStart	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit' sync --hook","timeout":10}]}
-hook	UserPromptSubmit	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit' handoff-hook","timeout":5}]}
-hook	Stop	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit' task stopcheck --hook","timeout":10}]}
-hook	PreToolUse	{"matcher":"Bash","hooks":[{"type":"command","command":"'@KIT@/unix/kit' task sendcheck --hook","timeout":10}]}
-hook	SubagentStop	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit' subagent-hook","timeout":10}]}
+hook	SessionStart	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' sync --hook","timeout":10}]}
+hook	UserPromptSubmit	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' handoff-hook","timeout":5}]}
+hook	Stop	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' task stopcheck --hook","timeout":10}]}
+hook	PreToolUse	{"matcher":"Bash","hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' task sendcheck --hook","timeout":10}]}
+hook	SubagentStop	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' subagent-hook","timeout":10}]}
 dir:W/proj:trust	claude	none
 told	codex-sandbox	1
 told	codex-markers	1
@@ -2039,7 +2039,7 @@ told	compact-codex	1
 claude_mcp	account	config
 W/conf/notes
 
-@@gold cxf.4 2466
+@@gold cxf.4 2549
 == home/.codex/config.toml
 model = "x"
 
@@ -2101,19 +2101,19 @@ told	var:B	1
 told	codex-mcp:h:header:X-Mix	1
 told	codex-mcp:s:sse	1
 made	W/home/.codex/hooks.json	1
-hook.codex	SessionStart	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit' sync --hook","timeout":10}]}
-hook.codex	UserPromptSubmit	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit' handoff-hook","timeout":5}]}
-hook.codex	PreToolUse	{"matcher":"Bash|apply_patch","hooks":[{"type":"command","command":"'@KIT@/unix/kit' codex-guard","timeout":10}]}
+hook.codex	SessionStart	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' sync --hook","timeout":10}]}
+hook.codex	UserPromptSubmit	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' handoff-hook","timeout":5}]}
+hook.codex	PreToolUse	{"matcher":"Bash|apply_patch","hooks":[{"type":"command","command":"sh '@KIT@/unix/kit-gone.sh' '@KIT@/unix/kit-rs' codex-guard","timeout":10}]}
 told	codex-guard	1
-statusline	claude	{"type":"command","command":"'@KIT@/unix/kit' statusline","padding":0}
+statusline	claude	{"type":"command","command":"sh '@KIT@/unix/kit-gone.sh' '@KIT@/unix/kit-rs' statusline","padding":0}
 deny	mcp__a__danger	1
 deny	mcp__a__two three	1
 deny	Read	1
-hook	SessionStart	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit' sync --hook","timeout":10}]}
-hook	UserPromptSubmit	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit' handoff-hook","timeout":5}]}
-hook	Stop	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit' task stopcheck --hook","timeout":10}]}
-hook	PreToolUse	{"matcher":"Bash","hooks":[{"type":"command","command":"'@KIT@/unix/kit' task sendcheck --hook","timeout":10}]}
-hook	SubagentStop	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit' subagent-hook","timeout":10}]}
+hook	SessionStart	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' sync --hook","timeout":10}]}
+hook	UserPromptSubmit	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' handoff-hook","timeout":5}]}
+hook	Stop	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' task stopcheck --hook","timeout":10}]}
+hook	PreToolUse	{"matcher":"Bash","hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' task sendcheck --hook","timeout":10}]}
+hook	SubagentStop	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' subagent-hook","timeout":10}]}
 dir:W/proj:trust	claude	none
 told	codex-sandbox	1
 told	codex-markers	1
@@ -2121,7 +2121,7 @@ told	compact-codex	1
 claude_mcp	account	config
 W/conf/notes
 
-@@gold cxf.5 2686
+@@gold cxf.5 2769
 == home/.codex/config.toml
 model = "x"
 
@@ -2185,16 +2185,16 @@ told	var:B	1
 told	codex-mcp:h:header:X-Mix	1
 told	codex-mcp:s:sse	1
 made	W/home/.codex/hooks.json	1
-hook.codex	SessionStart	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit' sync --hook","timeout":10}]}
-hook.codex	UserPromptSubmit	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit' handoff-hook","timeout":5}]}
-hook.codex	PreToolUse	{"matcher":"Bash|apply_patch","hooks":[{"type":"command","command":"'@KIT@/unix/kit' codex-guard","timeout":10}]}
+hook.codex	SessionStart	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' sync --hook","timeout":10}]}
+hook.codex	UserPromptSubmit	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' handoff-hook","timeout":5}]}
+hook.codex	PreToolUse	{"matcher":"Bash|apply_patch","hooks":[{"type":"command","command":"sh '@KIT@/unix/kit-gone.sh' '@KIT@/unix/kit-rs' codex-guard","timeout":10}]}
 told	codex-guard	1
-statusline	claude	{"type":"command","command":"'@KIT@/unix/kit' statusline","padding":0}
-hook	SessionStart	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit' sync --hook","timeout":10}]}
-hook	UserPromptSubmit	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit' handoff-hook","timeout":5}]}
-hook	Stop	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit' task stopcheck --hook","timeout":10}]}
-hook	PreToolUse	{"matcher":"Bash","hooks":[{"type":"command","command":"'@KIT@/unix/kit' task sendcheck --hook","timeout":10}]}
-hook	SubagentStop	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit' subagent-hook","timeout":10}]}
+statusline	claude	{"type":"command","command":"sh '@KIT@/unix/kit-gone.sh' '@KIT@/unix/kit-rs' statusline","padding":0}
+hook	SessionStart	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' sync --hook","timeout":10}]}
+hook	UserPromptSubmit	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' handoff-hook","timeout":5}]}
+hook	Stop	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' task stopcheck --hook","timeout":10}]}
+hook	PreToolUse	{"matcher":"Bash","hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' task sendcheck --hook","timeout":10}]}
+hook	SubagentStop	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' subagent-hook","timeout":10}]}
 dir:W/proj:trust	claude	none
 told	codex-sandbox	1
 told	codex-markers	1
@@ -2208,7 +2208,7 @@ deny	mcp__a.b__q r	1
 deny	mcp__aXb__s	1
 W/conf/notes
 
-@@gold cxf.6 2668
+@@gold cxf.6 2751
 == home/.codex/config.toml
 model = "x"
 
@@ -2272,16 +2272,16 @@ told	var:B	1
 told	codex-mcp:h:header:X-Mix	1
 told	codex-mcp:s:sse	1
 made	W/home/.codex/hooks.json	1
-hook.codex	SessionStart	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit' sync --hook","timeout":10}]}
-hook.codex	UserPromptSubmit	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit' handoff-hook","timeout":5}]}
-hook.codex	PreToolUse	{"matcher":"Bash|apply_patch","hooks":[{"type":"command","command":"'@KIT@/unix/kit' codex-guard","timeout":10}]}
+hook.codex	SessionStart	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' sync --hook","timeout":10}]}
+hook.codex	UserPromptSubmit	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' handoff-hook","timeout":5}]}
+hook.codex	PreToolUse	{"matcher":"Bash|apply_patch","hooks":[{"type":"command","command":"sh '@KIT@/unix/kit-gone.sh' '@KIT@/unix/kit-rs' codex-guard","timeout":10}]}
 told	codex-guard	1
-statusline	claude	{"type":"command","command":"'@KIT@/unix/kit' statusline","padding":0}
-hook	SessionStart	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit' sync --hook","timeout":10}]}
-hook	UserPromptSubmit	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit' handoff-hook","timeout":5}]}
-hook	Stop	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit' task stopcheck --hook","timeout":10}]}
-hook	PreToolUse	{"matcher":"Bash","hooks":[{"type":"command","command":"'@KIT@/unix/kit' task sendcheck --hook","timeout":10}]}
-hook	SubagentStop	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit' subagent-hook","timeout":10}]}
+statusline	claude	{"type":"command","command":"sh '@KIT@/unix/kit-gone.sh' '@KIT@/unix/kit-rs' statusline","padding":0}
+hook	SessionStart	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' sync --hook","timeout":10}]}
+hook	UserPromptSubmit	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' handoff-hook","timeout":5}]}
+hook	Stop	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' task stopcheck --hook","timeout":10}]}
+hook	PreToolUse	{"matcher":"Bash","hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' task sendcheck --hook","timeout":10}]}
+hook	SubagentStop	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' subagent-hook","timeout":10}]}
 dir:W/proj:trust	claude	none
 told	codex-sandbox	1
 told	codex-markers	1
@@ -2361,7 +2361,7 @@ kit: 要你同意：在 Codex 打 /hooks 信任 kit 的 hook（kit sync、contex
 kit：新： rule:r1 rule:r2 skill:s1 mcp:a agent:ag plugin:p1  （要用就 kit add <種類> <名字>）
 .0
 
-@@gold drf.1 3681
+@@gold drf.1 3764
 == d1/.agentkit
 rule:r2
 skill:s1
@@ -2471,22 +2471,22 @@ dir:W/d2:skill	s1	1573048581
 dir:W/d2:skill.agents	s1	1573048581
 claude_mcp	account	plugin
 made	W/home/.codex/hooks.json	1
-hook.codex	SessionStart	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit' sync --hook","timeout":10}]}
-hook.codex	UserPromptSubmit	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit' handoff-hook","timeout":5}]}
-hook.codex	PreToolUse	{"matcher":"Bash|apply_patch","hooks":[{"type":"command","command":"'@KIT@/unix/kit' codex-guard","timeout":10}]}
+hook.codex	SessionStart	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' sync --hook","timeout":10}]}
+hook.codex	UserPromptSubmit	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' handoff-hook","timeout":5}]}
+hook.codex	PreToolUse	{"matcher":"Bash|apply_patch","hooks":[{"type":"command","command":"sh '@KIT@/unix/kit-gone.sh' '@KIT@/unix/kit-rs' codex-guard","timeout":10}]}
 told	codex-guard	1
 hook.omp	kit.js	1
-statusline	claude	{"type":"command","command":"'@KIT@/unix/kit' statusline","padding":0}
+statusline	claude	{"type":"command","command":"sh '@KIT@/unix/kit-gone.sh' '@KIT@/unix/kit-rs' statusline","padding":0}
 deny	mcp__a__x	1
 deny	WebFetch	1
 deny	Bash(rm -rf:*)	1
-hook	SessionStart	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit' sync --hook","timeout":10}]}
-hook	UserPromptSubmit	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit' handoff-hook","timeout":5}]}
-hook	Stop	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit' task stopcheck --hook","timeout":10}]}
-hook	PreToolUse	{"matcher":"Bash","hooks":[{"type":"command","command":"'@KIT@/unix/kit' task sendcheck --hook","timeout":10}]}
-hook	SubagentStop	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit' subagent-hook","timeout":10}]}
+hook	SessionStart	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' sync --hook","timeout":10}]}
+hook	UserPromptSubmit	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' handoff-hook","timeout":5}]}
+hook	Stop	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' task stopcheck --hook","timeout":10}]}
+hook	PreToolUse	{"matcher":"Bash","hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' task sendcheck --hook","timeout":10}]}
+hook	SubagentStop	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' subagent-hook","timeout":10}]}
 
-@@gold drf.2 3608
+@@gold drf.2 3691
 == d1/.agentkit
 rule:r2
 skill:s1
@@ -2588,25 +2588,25 @@ told	codex-mcp:a:env:T	1
 dir:W/d2:skill	s1	1573048581
 dir:W/d2:skill.agents	s1	1573048581
 made	W/home/.codex/hooks.json	1
-hook.codex	SessionStart	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit' sync --hook","timeout":10}]}
-hook.codex	UserPromptSubmit	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit' handoff-hook","timeout":5}]}
-hook.codex	PreToolUse	{"matcher":"Bash|apply_patch","hooks":[{"type":"command","command":"'@KIT@/unix/kit' codex-guard","timeout":10}]}
+hook.codex	SessionStart	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' sync --hook","timeout":10}]}
+hook.codex	UserPromptSubmit	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' handoff-hook","timeout":5}]}
+hook.codex	PreToolUse	{"matcher":"Bash|apply_patch","hooks":[{"type":"command","command":"sh '@KIT@/unix/kit-gone.sh' '@KIT@/unix/kit-rs' codex-guard","timeout":10}]}
 told	codex-guard	1
-statusline	claude	{"type":"command","command":"'@KIT@/unix/kit' statusline","padding":0}
+statusline	claude	{"type":"command","command":"sh '@KIT@/unix/kit-gone.sh' '@KIT@/unix/kit-rs' statusline","padding":0}
 deny	mcp__a__x	1
 deny	WebFetch	1
 deny	Bash(rm -rf:*)	1
-hook	SessionStart	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit' sync --hook","timeout":10}]}
-hook	UserPromptSubmit	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit' handoff-hook","timeout":5}]}
-hook	Stop	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit' task stopcheck --hook","timeout":10}]}
-hook	PreToolUse	{"matcher":"Bash","hooks":[{"type":"command","command":"'@KIT@/unix/kit' task sendcheck --hook","timeout":10}]}
-hook	SubagentStop	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit' subagent-hook","timeout":10}]}
+hook	SessionStart	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' sync --hook","timeout":10}]}
+hook	UserPromptSubmit	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' handoff-hook","timeout":5}]}
+hook	Stop	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' task stopcheck --hook","timeout":10}]}
+hook	PreToolUse	{"matcher":"Bash","hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' task sendcheck --hook","timeout":10}]}
+hook	SubagentStop	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' subagent-hook","timeout":10}]}
 told	claude-mcp-json	1
 dir:W/d1:allow	a	1
 claude_mcp	account	config
 hook.omp	kit.js	1
 
-@@gold drf.3 2840
+@@gold drf.3 2923
 == d1/.agentkit
 rule:r2
 == d1/CLAUDE.md
@@ -2663,24 +2663,24 @@ told	codex-mcp:a:env:T	1
 dir:W/d2:skill	s1	1573048581
 dir:W/d2:skill.agents	s1	1573048581
 made	W/home/.codex/hooks.json	1
-hook.codex	SessionStart	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit' sync --hook","timeout":10}]}
-hook.codex	UserPromptSubmit	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit' handoff-hook","timeout":5}]}
-hook.codex	PreToolUse	{"matcher":"Bash|apply_patch","hooks":[{"type":"command","command":"'@KIT@/unix/kit' codex-guard","timeout":10}]}
+hook.codex	SessionStart	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' sync --hook","timeout":10}]}
+hook.codex	UserPromptSubmit	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' handoff-hook","timeout":5}]}
+hook.codex	PreToolUse	{"matcher":"Bash|apply_patch","hooks":[{"type":"command","command":"sh '@KIT@/unix/kit-gone.sh' '@KIT@/unix/kit-rs' codex-guard","timeout":10}]}
 told	codex-guard	1
-statusline	claude	{"type":"command","command":"'@KIT@/unix/kit' statusline","padding":0}
+statusline	claude	{"type":"command","command":"sh '@KIT@/unix/kit-gone.sh' '@KIT@/unix/kit-rs' statusline","padding":0}
 deny	mcp__a__x	1
 deny	WebFetch	1
 deny	Bash(rm -rf:*)	1
-hook	SessionStart	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit' sync --hook","timeout":10}]}
-hook	UserPromptSubmit	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit' handoff-hook","timeout":5}]}
-hook	Stop	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit' task stopcheck --hook","timeout":10}]}
-hook	PreToolUse	{"matcher":"Bash","hooks":[{"type":"command","command":"'@KIT@/unix/kit' task sendcheck --hook","timeout":10}]}
-hook	SubagentStop	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit' subagent-hook","timeout":10}]}
+hook	SessionStart	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' sync --hook","timeout":10}]}
+hook	UserPromptSubmit	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' handoff-hook","timeout":5}]}
+hook	Stop	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' task stopcheck --hook","timeout":10}]}
+hook	PreToolUse	{"matcher":"Bash","hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' task sendcheck --hook","timeout":10}]}
+hook	SubagentStop	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' subagent-hook","timeout":10}]}
 told	claude-mcp-json	1
 claude_mcp	account	config
 hook.omp	kit.js	1
 
-@@gold drf.4 2608
+@@gold drf.4 2691
 == d1/.agentkit
 == d1/CLAUDE.md
 == d1/AGENTS.md
@@ -2726,24 +2726,24 @@ told	codex-mcp:a:env:T	1
 dir:W/d2:skill	s1	1573048581
 dir:W/d2:skill.agents	s1	1573048581
 made	W/home/.codex/hooks.json	1
-hook.codex	SessionStart	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit' sync --hook","timeout":10}]}
-hook.codex	UserPromptSubmit	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit' handoff-hook","timeout":5}]}
-hook.codex	PreToolUse	{"matcher":"Bash|apply_patch","hooks":[{"type":"command","command":"'@KIT@/unix/kit' codex-guard","timeout":10}]}
+hook.codex	SessionStart	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' sync --hook","timeout":10}]}
+hook.codex	UserPromptSubmit	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' handoff-hook","timeout":5}]}
+hook.codex	PreToolUse	{"matcher":"Bash|apply_patch","hooks":[{"type":"command","command":"sh '@KIT@/unix/kit-gone.sh' '@KIT@/unix/kit-rs' codex-guard","timeout":10}]}
 told	codex-guard	1
-statusline	claude	{"type":"command","command":"'@KIT@/unix/kit' statusline","padding":0}
+statusline	claude	{"type":"command","command":"sh '@KIT@/unix/kit-gone.sh' '@KIT@/unix/kit-rs' statusline","padding":0}
 deny	mcp__a__x	1
 deny	WebFetch	1
 deny	Bash(rm -rf:*)	1
-hook	SessionStart	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit' sync --hook","timeout":10}]}
-hook	UserPromptSubmit	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit' handoff-hook","timeout":5}]}
-hook	Stop	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit' task stopcheck --hook","timeout":10}]}
-hook	PreToolUse	{"matcher":"Bash","hooks":[{"type":"command","command":"'@KIT@/unix/kit' task sendcheck --hook","timeout":10}]}
-hook	SubagentStop	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit' subagent-hook","timeout":10}]}
+hook	SessionStart	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' sync --hook","timeout":10}]}
+hook	UserPromptSubmit	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' handoff-hook","timeout":5}]}
+hook	Stop	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' task stopcheck --hook","timeout":10}]}
+hook	PreToolUse	{"matcher":"Bash","hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' task sendcheck --hook","timeout":10}]}
+hook	SubagentStop	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' subagent-hook","timeout":10}]}
 told	claude-mcp-json	1
 claude_mcp	account	config
 hook.omp	kit.js	1
 
-@@gold drf.5 2849
+@@gold drf.5 2932
 == d1/.agentkit
 rule:r2
 skill:-x
@@ -2801,24 +2801,24 @@ told	codex-mcp:a:env:T	1
 dir:W/d2:skill	s1	1573048581
 dir:W/d2:skill.agents	s1	1573048581
 made	W/home/.codex/hooks.json	1
-hook.codex	SessionStart	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit' sync --hook","timeout":10}]}
-hook.codex	UserPromptSubmit	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit' handoff-hook","timeout":5}]}
-hook.codex	PreToolUse	{"matcher":"Bash|apply_patch","hooks":[{"type":"command","command":"'@KIT@/unix/kit' codex-guard","timeout":10}]}
+hook.codex	SessionStart	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' sync --hook","timeout":10}]}
+hook.codex	UserPromptSubmit	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' handoff-hook","timeout":5}]}
+hook.codex	PreToolUse	{"matcher":"Bash|apply_patch","hooks":[{"type":"command","command":"sh '@KIT@/unix/kit-gone.sh' '@KIT@/unix/kit-rs' codex-guard","timeout":10}]}
 told	codex-guard	1
-statusline	claude	{"type":"command","command":"'@KIT@/unix/kit' statusline","padding":0}
+statusline	claude	{"type":"command","command":"sh '@KIT@/unix/kit-gone.sh' '@KIT@/unix/kit-rs' statusline","padding":0}
 deny	mcp__a__x	1
 deny	WebFetch	1
 deny	Bash(rm -rf:*)	1
-hook	SessionStart	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit' sync --hook","timeout":10}]}
-hook	UserPromptSubmit	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit' handoff-hook","timeout":5}]}
-hook	Stop	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit' task stopcheck --hook","timeout":10}]}
-hook	PreToolUse	{"matcher":"Bash","hooks":[{"type":"command","command":"'@KIT@/unix/kit' task sendcheck --hook","timeout":10}]}
-hook	SubagentStop	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit' subagent-hook","timeout":10}]}
+hook	SessionStart	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' sync --hook","timeout":10}]}
+hook	UserPromptSubmit	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' handoff-hook","timeout":5}]}
+hook	Stop	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' task stopcheck --hook","timeout":10}]}
+hook	PreToolUse	{"matcher":"Bash","hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' task sendcheck --hook","timeout":10}]}
+hook	SubagentStop	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' subagent-hook","timeout":10}]}
 told	claude-mcp-json	1
 claude_mcp	account	config
 hook.omp	kit.js	1
 
-@@gold drf.6 2851
+@@gold drf.6 2934
 == d1/.agentkit
 rule:r2
 skill:g*zz
@@ -2876,19 +2876,19 @@ told	codex-mcp:a:env:T	1
 dir:W/d2:skill	s1	1573048581
 dir:W/d2:skill.agents	s1	1573048581
 made	W/home/.codex/hooks.json	1
-hook.codex	SessionStart	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit' sync --hook","timeout":10}]}
-hook.codex	UserPromptSubmit	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit' handoff-hook","timeout":5}]}
-hook.codex	PreToolUse	{"matcher":"Bash|apply_patch","hooks":[{"type":"command","command":"'@KIT@/unix/kit' codex-guard","timeout":10}]}
+hook.codex	SessionStart	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' sync --hook","timeout":10}]}
+hook.codex	UserPromptSubmit	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' handoff-hook","timeout":5}]}
+hook.codex	PreToolUse	{"matcher":"Bash|apply_patch","hooks":[{"type":"command","command":"sh '@KIT@/unix/kit-gone.sh' '@KIT@/unix/kit-rs' codex-guard","timeout":10}]}
 told	codex-guard	1
-statusline	claude	{"type":"command","command":"'@KIT@/unix/kit' statusline","padding":0}
+statusline	claude	{"type":"command","command":"sh '@KIT@/unix/kit-gone.sh' '@KIT@/unix/kit-rs' statusline","padding":0}
 deny	mcp__a__x	1
 deny	WebFetch	1
 deny	Bash(rm -rf:*)	1
-hook	SessionStart	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit' sync --hook","timeout":10}]}
-hook	UserPromptSubmit	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit' handoff-hook","timeout":5}]}
-hook	Stop	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit' task stopcheck --hook","timeout":10}]}
-hook	PreToolUse	{"matcher":"Bash","hooks":[{"type":"command","command":"'@KIT@/unix/kit' task sendcheck --hook","timeout":10}]}
-hook	SubagentStop	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit' subagent-hook","timeout":10}]}
+hook	SessionStart	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' sync --hook","timeout":10}]}
+hook	UserPromptSubmit	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' handoff-hook","timeout":5}]}
+hook	Stop	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' task stopcheck --hook","timeout":10}]}
+hook	PreToolUse	{"matcher":"Bash","hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' task sendcheck --hook","timeout":10}]}
+hook	SubagentStop	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' subagent-hook","timeout":10}]}
 told	claude-mcp-json	1
 claude_mcp	account	config
 hook.omp	kit.js	1
@@ -2918,7 +2918,7 @@ yaml: W/home/.omp/agent/config.yml:2: list must end with ]
 kit: 你拿掉了 kit 放的 statusLine：kit 不會再加回來，畫面程式看 Claude 的 context 用量改從對話紀錄估（要加回來：kit sync --force）
 .0
 
-@@gold fbf.1 2578
+@@gold fbf.1 2707
 == home/.codex/config.toml
 # agentkit:begin (managed by kit, do not edit)
 [sandbox_workspace_write]
@@ -2932,7 +2932,7 @@ writable_roots = ["W/conf/notes"]
         "hooks": [
           {
             "type": "command",
-            "command": "'@KIT@/unix/kit' sync --hook",
+            "command": "'@KIT@/unix/kit-rs' sync --hook",
             "timeout": 10
           }
         ]
@@ -2943,7 +2943,7 @@ writable_roots = ["W/conf/notes"]
         "hooks": [
           {
             "type": "command",
-            "command": "'@KIT@/unix/kit' handoff-hook",
+            "command": "'@KIT@/unix/kit-rs' handoff-hook",
             "timeout": 5
           }
         ]
@@ -2954,7 +2954,7 @@ writable_roots = ["W/conf/notes"]
         "hooks": [
           {
             "type": "command",
-            "command": "'@KIT@/unix/kit' task stopcheck --hook",
+            "command": "'@KIT@/unix/kit-rs' task stopcheck --hook",
             "timeout": 10
           }
         ]
@@ -2966,7 +2966,7 @@ writable_roots = ["W/conf/notes"]
         "hooks": [
           {
             "type": "command",
-            "command": "'@KIT@/unix/kit' task sendcheck --hook",
+            "command": "'@KIT@/unix/kit-rs' task sendcheck --hook",
             "timeout": 10
           }
         ]
@@ -2977,7 +2977,7 @@ writable_roots = ["W/conf/notes"]
         "hooks": [
           {
             "type": "command",
-            "command": "'@KIT@/unix/kit' subagent-hook",
+            "command": "'@KIT@/unix/kit-rs' subagent-hook",
             "timeout": 10
           }
         ]
@@ -2986,29 +2986,29 @@ writable_roots = ["W/conf/notes"]
   },
   "statusLine": {
     "type": "command",
-    "command": "'@KIT@/unix/kit' statusline",
+    "command": "sh '@KIT@/unix/kit-gone.sh' '@KIT@/unix/kit-rs' statusline",
     "padding": 0
   }
 }
 == conf/blocked.tsv
 claude_mcp	account	config
 made	W/home/.codex/hooks.json	1
-hook.codex	SessionStart	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit' sync --hook","timeout":10}]}
-hook.codex	UserPromptSubmit	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit' handoff-hook","timeout":5}]}
-hook.codex	PreToolUse	{"matcher":"Bash|apply_patch","hooks":[{"type":"command","command":"'@KIT@/unix/kit' codex-guard","timeout":10}]}
+hook.codex	SessionStart	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' sync --hook","timeout":10}]}
+hook.codex	UserPromptSubmit	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' handoff-hook","timeout":5}]}
+hook.codex	PreToolUse	{"matcher":"Bash|apply_patch","hooks":[{"type":"command","command":"sh '@KIT@/unix/kit-gone.sh' '@KIT@/unix/kit-rs' codex-guard","timeout":10}]}
 told	codex-guard	1
 hook.omp	kit.js	1
 plugin	p	791491929
 plugin.codex	p	791491929
 plugin.omp	p	791491929
-statusline	claude	{"type":"command","command":"'@KIT@/unix/kit' statusline","padding":0}
-hook	SessionStart	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit' sync --hook","timeout":10}]}
-hook	UserPromptSubmit	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit' handoff-hook","timeout":5}]}
-hook	Stop	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit' task stopcheck --hook","timeout":10}]}
-hook	PreToolUse	{"matcher":"Bash","hooks":[{"type":"command","command":"'@KIT@/unix/kit' task sendcheck --hook","timeout":10}]}
-hook	SubagentStop	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit' subagent-hook","timeout":10}]}
+statusline	claude	{"type":"command","command":"sh '@KIT@/unix/kit-gone.sh' '@KIT@/unix/kit-rs' statusline","padding":0}
+hook	SessionStart	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' sync --hook","timeout":10}]}
+hook	UserPromptSubmit	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' handoff-hook","timeout":5}]}
+hook	Stop	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' task stopcheck --hook","timeout":10}]}
+hook	PreToolUse	{"matcher":"Bash","hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' task sendcheck --hook","timeout":10}]}
+hook	SubagentStop	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' subagent-hook","timeout":10}]}
 
-@@gold fbf.2 1461
+@@gold fbf.2 1544
 == home/.codex/config.toml
 # agentkit:begin (managed by kit, do not edit)
 [sandbox_workspace_write]
@@ -3019,23 +3019,23 @@ writable_roots = ["W/conf/notes"]
 == conf/blocked.tsv
 claude	skill	foreign	account	-	W/home/.claude/skills/foreign	W/home/.claude/settings.json	none
 made	W/home/.codex/hooks.json	1
-hook.codex	SessionStart	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit' sync --hook","timeout":10}]}
-hook.codex	UserPromptSubmit	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit' handoff-hook","timeout":5}]}
-hook.codex	PreToolUse	{"matcher":"Bash|apply_patch","hooks":[{"type":"command","command":"'@KIT@/unix/kit' codex-guard","timeout":10}]}
+hook.codex	SessionStart	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' sync --hook","timeout":10}]}
+hook.codex	UserPromptSubmit	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' handoff-hook","timeout":5}]}
+hook.codex	PreToolUse	{"matcher":"Bash|apply_patch","hooks":[{"type":"command","command":"sh '@KIT@/unix/kit-gone.sh' '@KIT@/unix/kit-rs' codex-guard","timeout":10}]}
 told	codex-guard	1
 plugin	p	791491929
 plugin.codex	p	791491929
 plugin.omp	p	791491929
-statusline	claude	{"type":"command","command":"'@KIT@/unix/kit' statusline","padding":0}
-hook	SessionStart	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit' sync --hook","timeout":10}]}
-hook	UserPromptSubmit	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit' handoff-hook","timeout":5}]}
-hook	Stop	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit' task stopcheck --hook","timeout":10}]}
-hook	PreToolUse	{"matcher":"Bash","hooks":[{"type":"command","command":"'@KIT@/unix/kit' task sendcheck --hook","timeout":10}]}
-hook	SubagentStop	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit' subagent-hook","timeout":10}]}
+statusline	claude	{"type":"command","command":"sh '@KIT@/unix/kit-gone.sh' '@KIT@/unix/kit-rs' statusline","padding":0}
+hook	SessionStart	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' sync --hook","timeout":10}]}
+hook	UserPromptSubmit	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' handoff-hook","timeout":5}]}
+hook	Stop	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' task stopcheck --hook","timeout":10}]}
+hook	PreToolUse	{"matcher":"Bash","hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' task sendcheck --hook","timeout":10}]}
+hook	SubagentStop	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' subagent-hook","timeout":10}]}
 claude_mcp	account	config
 hook.omp	kit.js	1
 
-@@gold fbf.3 1293
+@@gold fbf.3 1345
 == home/.codex/config.toml
 # agentkit:begin (managed by kit, do not edit)
 [sandbox_workspace_write]
@@ -3044,18 +3044,18 @@ writable_roots = ["W/conf/notes"]
 == home/.claude/settings.json
 == conf/blocked.tsv
 made	W/home/.codex/hooks.json	1
-hook.codex	SessionStart	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit' sync --hook","timeout":10}]}
-hook.codex	UserPromptSubmit	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit' handoff-hook","timeout":5}]}
-hook.codex	PreToolUse	{"matcher":"Bash|apply_patch","hooks":[{"type":"command","command":"'@KIT@/unix/kit' codex-guard","timeout":10}]}
+hook.codex	SessionStart	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' sync --hook","timeout":10}]}
+hook.codex	UserPromptSubmit	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' handoff-hook","timeout":5}]}
+hook.codex	PreToolUse	{"matcher":"Bash|apply_patch","hooks":[{"type":"command","command":"sh '@KIT@/unix/kit-gone.sh' '@KIT@/unix/kit-rs' codex-guard","timeout":10}]}
 told	codex-guard	1
 plugin	p	791491929
 plugin.codex	p	791491929
 plugin.omp	p	791491929
-hook	SessionStart	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit' sync --hook","timeout":10}]}
-hook	UserPromptSubmit	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit' handoff-hook","timeout":5}]}
-hook	Stop	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit' task stopcheck --hook","timeout":10}]}
-hook	PreToolUse	{"matcher":"Bash","hooks":[{"type":"command","command":"'@KIT@/unix/kit' task sendcheck --hook","timeout":10}]}
-hook	SubagentStop	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit' subagent-hook","timeout":10}]}
+hook	SessionStart	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' sync --hook","timeout":10}]}
+hook	UserPromptSubmit	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' handoff-hook","timeout":5}]}
+hook	Stop	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' task stopcheck --hook","timeout":10}]}
+hook	PreToolUse	{"matcher":"Bash","hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' task sendcheck --hook","timeout":10}]}
+hook	SubagentStop	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' subagent-hook","timeout":10}]}
 claude_mcp	account	config
 hook.omp	kit.js	1
 told	statusline-removed	1
@@ -3842,7 +3842,7 @@ json.awk: unexpected end
 kit: 沒辦法更新 W/home/.codex/hooks.json（檔案沒有被改動）
 .1
 
-@@gold hxf.1 7090
+@@gold hxf.1 7219
 == home/.codex/hooks.json
 {
   "hooks": {
@@ -3851,7 +3851,7 @@ kit: 沒辦法更新 W/home/.codex/hooks.json（檔案沒有被改動）
         "hooks": [
           {
             "type": "command",
-            "command": "'@KIT@/unix/kit' sync --hook",
+            "command": "'@KIT@/unix/kit-rs' sync --hook",
             "timeout": 10
           }
         ]
@@ -3862,7 +3862,7 @@ kit: 沒辦法更新 W/home/.codex/hooks.json（檔案沒有被改動）
         "hooks": [
           {
             "type": "command",
-            "command": "'@KIT@/unix/kit' handoff-hook",
+            "command": "'@KIT@/unix/kit-rs' handoff-hook",
             "timeout": 5
           }
         ]
@@ -3874,7 +3874,7 @@ kit: 沒辦法更新 W/home/.codex/hooks.json（檔案沒有被改動）
         "hooks": [
           {
             "type": "command",
-            "command": "'@KIT@/unix/kit' codex-guard",
+            "command": "sh '@KIT@/unix/kit-gone.sh' '@KIT@/unix/kit-rs' codex-guard",
             "timeout": 10
           }
         ]
@@ -3893,9 +3893,9 @@ kit: 沒辦法更新 W/home/.codex/hooks.json（檔案沒有被改動）
 // kit task sendcheck --deny (omp cannot change the command: refused, told what to write).
 import { spawn, spawnSync } from "node:child_process";
 
-const SYNC = "'@KIT@/unix/kit' sync --hook";
-const HANDOFF = "'@KIT@/unix/kit' handoff-hook";
-const SEND = "'@KIT@/unix/kit' task sendcheck --deny";
+const SYNC = "'@KIT@/unix/kit-rs' sync --hook";
+const HANDOFF = "'@KIT@/unix/kit-rs' handoff-hook";
+const SEND = "'@KIT@/unix/kit-rs' task sendcheck --deny";
 const ONLY = [];
 const DENY = ["mcp__a__x", "Read"];
 
@@ -3977,23 +3977,23 @@ Read
 == conf/state.tsv
 claude_mcp	account	config
 made	W/home/.codex/hooks.json	1
-hook.codex	SessionStart	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit' sync --hook","timeout":10}]}
-hook.codex	UserPromptSubmit	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit' handoff-hook","timeout":5}]}
-hook.codex	PreToolUse	{"matcher":"Bash|apply_patch","hooks":[{"type":"command","command":"'@KIT@/unix/kit' codex-guard","timeout":10}]}
+hook.codex	SessionStart	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' sync --hook","timeout":10}]}
+hook.codex	UserPromptSubmit	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' handoff-hook","timeout":5}]}
+hook.codex	PreToolUse	{"matcher":"Bash|apply_patch","hooks":[{"type":"command","command":"sh '@KIT@/unix/kit-gone.sh' '@KIT@/unix/kit-rs' codex-guard","timeout":10}]}
 told	codex-guard	ask
 hook.omp	kit.js	1
 compact	omp	70
 compact	claude	70
-statusline	claude	{"type":"command","command":"'@KIT@/unix/kit' statusline","padding":0}
+statusline	claude	{"type":"command","command":"sh '@KIT@/unix/kit-gone.sh' '@KIT@/unix/kit-rs' statusline","padding":0}
 deny	mcp__a__x	1
 deny	Read	1
-hook	SessionStart	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit' sync --hook","timeout":10}]}
-hook	UserPromptSubmit	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit' handoff-hook","timeout":5}]}
-hook	Stop	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit' task stopcheck --hook","timeout":10}]}
-hook	PreToolUse	{"matcher":"Bash","hooks":[{"type":"command","command":"'@KIT@/unix/kit' task sendcheck --hook","timeout":10}]}
-hook	SubagentStop	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit' subagent-hook","timeout":10}]}
+hook	SessionStart	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' sync --hook","timeout":10}]}
+hook	UserPromptSubmit	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' handoff-hook","timeout":5}]}
+hook	Stop	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' task stopcheck --hook","timeout":10}]}
+hook	PreToolUse	{"matcher":"Bash","hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' task sendcheck --hook","timeout":10}]}
+hook	SubagentStop	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' subagent-hook","timeout":10}]}
 
-@@gold hxf.2 7088
+@@gold hxf.2 7217
 == home/.codex/hooks.json
 {
   "hooks": {
@@ -4002,7 +4002,7 @@ hook	SubagentStop	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit' subage
         "hooks": [
           {
             "type": "command",
-            "command": "'@KIT@/unix/kit' sync --hook",
+            "command": "'@KIT@/unix/kit-rs' sync --hook",
             "timeout": 10
           }
         ]
@@ -4013,7 +4013,7 @@ hook	SubagentStop	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit' subage
         "hooks": [
           {
             "type": "command",
-            "command": "'@KIT@/unix/kit' handoff-hook",
+            "command": "'@KIT@/unix/kit-rs' handoff-hook",
             "timeout": 5
           }
         ]
@@ -4025,7 +4025,7 @@ hook	SubagentStop	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit' subage
         "hooks": [
           {
             "type": "command",
-            "command": "'@KIT@/unix/kit' codex-guard",
+            "command": "sh '@KIT@/unix/kit-gone.sh' '@KIT@/unix/kit-rs' codex-guard",
             "timeout": 10
           }
         ]
@@ -4044,9 +4044,9 @@ hook	SubagentStop	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit' subage
 // kit task sendcheck --deny (omp cannot change the command: refused, told what to write).
 import { spawn, spawnSync } from "node:child_process";
 
-const SYNC = "'@KIT@/unix/kit' sync --hook";
-const HANDOFF = "'@KIT@/unix/kit' handoff-hook";
-const SEND = "'@KIT@/unix/kit' task sendcheck --deny";
+const SYNC = "'@KIT@/unix/kit-rs' sync --hook";
+const HANDOFF = "'@KIT@/unix/kit-rs' handoff-hook";
+const SEND = "'@KIT@/unix/kit-rs' task sendcheck --deny";
 const ONLY = [];
 const DENY = ["mcp__a__x", "Read"];
 
@@ -4127,24 +4127,24 @@ mcp__a__x
 Read
 == conf/state.tsv
 made	W/home/.codex/hooks.json	1
-hook.codex	SessionStart	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit' sync --hook","timeout":10}]}
-hook.codex	UserPromptSubmit	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit' handoff-hook","timeout":5}]}
-hook.codex	PreToolUse	{"matcher":"Bash|apply_patch","hooks":[{"type":"command","command":"'@KIT@/unix/kit' codex-guard","timeout":10}]}
+hook.codex	SessionStart	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' sync --hook","timeout":10}]}
+hook.codex	UserPromptSubmit	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' handoff-hook","timeout":5}]}
+hook.codex	PreToolUse	{"matcher":"Bash|apply_patch","hooks":[{"type":"command","command":"sh '@KIT@/unix/kit-gone.sh' '@KIT@/unix/kit-rs' codex-guard","timeout":10}]}
 compact	omp	70
 compact	claude	70
-statusline	claude	{"type":"command","command":"'@KIT@/unix/kit' statusline","padding":0}
+statusline	claude	{"type":"command","command":"sh '@KIT@/unix/kit-gone.sh' '@KIT@/unix/kit-rs' statusline","padding":0}
 deny	mcp__a__x	1
 deny	Read	1
-hook	SessionStart	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit' sync --hook","timeout":10}]}
-hook	UserPromptSubmit	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit' handoff-hook","timeout":5}]}
-hook	Stop	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit' task stopcheck --hook","timeout":10}]}
-hook	PreToolUse	{"matcher":"Bash","hooks":[{"type":"command","command":"'@KIT@/unix/kit' task sendcheck --hook","timeout":10}]}
-hook	SubagentStop	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit' subagent-hook","timeout":10}]}
+hook	SessionStart	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' sync --hook","timeout":10}]}
+hook	UserPromptSubmit	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' handoff-hook","timeout":5}]}
+hook	Stop	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' task stopcheck --hook","timeout":10}]}
+hook	PreToolUse	{"matcher":"Bash","hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' task sendcheck --hook","timeout":10}]}
+hook	SubagentStop	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' subagent-hook","timeout":10}]}
 claude_mcp	account	config
 told	codex-guard	1
 hook.omp	kit.js	1
 
-@@gold hxf.3 2123
+@@gold hxf.3 2243
 == home/.codex/hooks.json
 {
   "hooks": {
@@ -4153,7 +4153,7 @@ hook.omp	kit.js	1
         "hooks": [
           {
             "type": "command",
-            "command": "'@KIT@/unix/kit' sync --hook",
+            "command": "'@KIT@/unix/kit-rs' sync --hook",
             "timeout": 10
           }
         ]
@@ -4164,7 +4164,7 @@ hook.omp	kit.js	1
         "hooks": [
           {
             "type": "command",
-            "command": "'@KIT@/unix/kit' handoff-hook",
+            "command": "'@KIT@/unix/kit-rs' handoff-hook",
             "timeout": 5
           }
         ]
@@ -4176,7 +4176,7 @@ hook.omp	kit.js	1
         "hooks": [
           {
             "type": "command",
-            "command": "'@KIT@/unix/kit' codex-guard",
+            "command": "sh '@KIT@/unix/kit-gone.sh' '@KIT@/unix/kit-rs' codex-guard",
             "timeout": 10
           }
         ]
@@ -4196,17 +4196,17 @@ mcp__a__x
 Read
 == conf/state.tsv
 made	W/home/.codex/hooks.json	1
-hook.codex	SessionStart	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit' sync --hook","timeout":10}]}
-hook.codex	UserPromptSubmit	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit' handoff-hook","timeout":5}]}
-hook.codex	PreToolUse	{"matcher":"Bash|apply_patch","hooks":[{"type":"command","command":"'@KIT@/unix/kit' codex-guard","timeout":10}]}
-statusline	claude	{"type":"command","command":"'@KIT@/unix/kit' statusline","padding":0}
+hook.codex	SessionStart	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' sync --hook","timeout":10}]}
+hook.codex	UserPromptSubmit	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' handoff-hook","timeout":5}]}
+hook.codex	PreToolUse	{"matcher":"Bash|apply_patch","hooks":[{"type":"command","command":"sh '@KIT@/unix/kit-gone.sh' '@KIT@/unix/kit-rs' codex-guard","timeout":10}]}
+statusline	claude	{"type":"command","command":"sh '@KIT@/unix/kit-gone.sh' '@KIT@/unix/kit-rs' statusline","padding":0}
 deny	mcp__a__x	1
 deny	Read	1
-hook	SessionStart	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit' sync --hook","timeout":10}]}
-hook	UserPromptSubmit	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit' handoff-hook","timeout":5}]}
-hook	Stop	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit' task stopcheck --hook","timeout":10}]}
-hook	PreToolUse	{"matcher":"Bash","hooks":[{"type":"command","command":"'@KIT@/unix/kit' task sendcheck --hook","timeout":10}]}
-hook	SubagentStop	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit' subagent-hook","timeout":10}]}
+hook	SessionStart	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' sync --hook","timeout":10}]}
+hook	UserPromptSubmit	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' handoff-hook","timeout":5}]}
+hook	Stop	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' task stopcheck --hook","timeout":10}]}
+hook	PreToolUse	{"matcher":"Bash","hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' task sendcheck --hook","timeout":10}]}
+hook	SubagentStop	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' subagent-hook","timeout":10}]}
 told	codex-guard	1
 hook.omp	kit.js	1
 claude_mcp	account	config
@@ -4214,7 +4214,7 @@ told	omp-hook	1
 told	compact-omp	1
 compact	claude	60
 
-@@gold hxf.4 7055
+@@gold hxf.4 7184
 == home/.codex/hooks.json
 {
   "hooks": {
@@ -4223,7 +4223,7 @@ compact	claude	60
         "hooks": [
           {
             "type": "command",
-            "command": "'@KIT@/unix/kit' sync --hook",
+            "command": "'@KIT@/unix/kit-rs' sync --hook",
             "timeout": 10
           }
         ]
@@ -4234,7 +4234,7 @@ compact	claude	60
         "hooks": [
           {
             "type": "command",
-            "command": "'@KIT@/unix/kit' handoff-hook",
+            "command": "'@KIT@/unix/kit-rs' handoff-hook",
             "timeout": 5
           }
         ]
@@ -4246,7 +4246,7 @@ compact	claude	60
         "hooks": [
           {
             "type": "command",
-            "command": "'@KIT@/unix/kit' codex-guard",
+            "command": "sh '@KIT@/unix/kit-gone.sh' '@KIT@/unix/kit-rs' codex-guard",
             "timeout": 10
           }
         ]
@@ -4265,9 +4265,9 @@ compact	claude	60
 // kit task sendcheck --deny (omp cannot change the command: refused, told what to write).
 import { spawn, spawnSync } from "node:child_process";
 
-const SYNC = "'@KIT@/unix/kit' sync --hook";
-const HANDOFF = "'@KIT@/unix/kit' handoff-hook";
-const SEND = "'@KIT@/unix/kit' task sendcheck --deny";
+const SYNC = "'@KIT@/unix/kit-rs' sync --hook";
+const HANDOFF = "'@KIT@/unix/kit-rs' handoff-hook";
+const SEND = "'@KIT@/unix/kit-rs' task sendcheck --deny";
 const ONLY = [];
 const DENY = ["mcp__a__x", "Read"];
 
@@ -4346,24 +4346,24 @@ mcp__a__x
 Read
 == conf/state.tsv
 made	W/home/.codex/hooks.json	1
-hook.codex	SessionStart	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit' sync --hook","timeout":10}]}
-hook.codex	UserPromptSubmit	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit' handoff-hook","timeout":5}]}
-hook.codex	PreToolUse	{"matcher":"Bash|apply_patch","hooks":[{"type":"command","command":"'@KIT@/unix/kit' codex-guard","timeout":10}]}
-statusline	claude	{"type":"command","command":"'@KIT@/unix/kit' statusline","padding":0}
+hook.codex	SessionStart	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' sync --hook","timeout":10}]}
+hook.codex	UserPromptSubmit	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' handoff-hook","timeout":5}]}
+hook.codex	PreToolUse	{"matcher":"Bash|apply_patch","hooks":[{"type":"command","command":"sh '@KIT@/unix/kit-gone.sh' '@KIT@/unix/kit-rs' codex-guard","timeout":10}]}
+statusline	claude	{"type":"command","command":"sh '@KIT@/unix/kit-gone.sh' '@KIT@/unix/kit-rs' statusline","padding":0}
 deny	mcp__a__x	1
 deny	Read	1
-hook	SessionStart	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit' sync --hook","timeout":10}]}
-hook	UserPromptSubmit	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit' handoff-hook","timeout":5}]}
-hook	Stop	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit' task stopcheck --hook","timeout":10}]}
-hook	PreToolUse	{"matcher":"Bash","hooks":[{"type":"command","command":"'@KIT@/unix/kit' task sendcheck --hook","timeout":10}]}
-hook	SubagentStop	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit' subagent-hook","timeout":10}]}
+hook	SessionStart	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' sync --hook","timeout":10}]}
+hook	UserPromptSubmit	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' handoff-hook","timeout":5}]}
+hook	Stop	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' task stopcheck --hook","timeout":10}]}
+hook	PreToolUse	{"matcher":"Bash","hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' task sendcheck --hook","timeout":10}]}
+hook	SubagentStop	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' subagent-hook","timeout":10}]}
 told	codex-guard	1
 told	omp-hook	1
 told	compact-omp	1
 claude_mcp	account	config
 hook.omp	kit.js	1
 
-@@gold hxf.5 7070
+@@gold hxf.5 7199
 == home/.codex/hooks.json
 {
   "hooks": {
@@ -4372,7 +4372,7 @@ hook.omp	kit.js	1
         "hooks": [
           {
             "type": "command",
-            "command": "'@KIT@/unix/kit' sync --hook",
+            "command": "'@KIT@/unix/kit-rs' sync --hook",
             "timeout": 10
           }
         ]
@@ -4383,7 +4383,7 @@ hook.omp	kit.js	1
         "hooks": [
           {
             "type": "command",
-            "command": "'@KIT@/unix/kit' handoff-hook",
+            "command": "'@KIT@/unix/kit-rs' handoff-hook",
             "timeout": 5
           }
         ]
@@ -4395,7 +4395,7 @@ hook.omp	kit.js	1
         "hooks": [
           {
             "type": "command",
-            "command": "'@KIT@/unix/kit' codex-guard",
+            "command": "sh '@KIT@/unix/kit-gone.sh' '@KIT@/unix/kit-rs' codex-guard",
             "timeout": 10
           }
         ]
@@ -4414,9 +4414,9 @@ hook.omp	kit.js	1
 // kit task sendcheck --deny (omp cannot change the command: refused, told what to write).
 import { spawn, spawnSync } from "node:child_process";
 
-const SYNC = "'@KIT@/unix/kit' sync --hook";
-const HANDOFF = "'@KIT@/unix/kit' handoff-hook";
-const SEND = "'@KIT@/unix/kit' task sendcheck --deny";
+const SYNC = "'@KIT@/unix/kit-rs' sync --hook";
+const HANDOFF = "'@KIT@/unix/kit-rs' handoff-hook";
+const SEND = "'@KIT@/unix/kit-rs' task sendcheck --deny";
 const ONLY = [];
 const DENY = ["mcp__a__x", "Read"];
 
@@ -4496,24 +4496,24 @@ mcp__a__x
 Read
 == conf/state.tsv
 made	W/home/.codex/hooks.json	1
-hook.codex	SessionStart	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit' sync --hook","timeout":10}]}
-hook.codex	UserPromptSubmit	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit' handoff-hook","timeout":5}]}
-hook.codex	PreToolUse	{"matcher":"Bash|apply_patch","hooks":[{"type":"command","command":"'@KIT@/unix/kit' codex-guard","timeout":10}]}
-statusline	claude	{"type":"command","command":"'@KIT@/unix/kit' statusline","padding":0}
+hook.codex	SessionStart	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' sync --hook","timeout":10}]}
+hook.codex	UserPromptSubmit	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' handoff-hook","timeout":5}]}
+hook.codex	PreToolUse	{"matcher":"Bash|apply_patch","hooks":[{"type":"command","command":"sh '@KIT@/unix/kit-gone.sh' '@KIT@/unix/kit-rs' codex-guard","timeout":10}]}
+statusline	claude	{"type":"command","command":"sh '@KIT@/unix/kit-gone.sh' '@KIT@/unix/kit-rs' statusline","padding":0}
 deny	mcp__a__x	1
 deny	Read	1
-hook	SessionStart	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit' sync --hook","timeout":10}]}
-hook	UserPromptSubmit	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit' handoff-hook","timeout":5}]}
-hook	Stop	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit' task stopcheck --hook","timeout":10}]}
-hook	PreToolUse	{"matcher":"Bash","hooks":[{"type":"command","command":"'@KIT@/unix/kit' task sendcheck --hook","timeout":10}]}
-hook	SubagentStop	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit' subagent-hook","timeout":10}]}
+hook	SessionStart	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' sync --hook","timeout":10}]}
+hook	UserPromptSubmit	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' handoff-hook","timeout":5}]}
+hook	Stop	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' task stopcheck --hook","timeout":10}]}
+hook	PreToolUse	{"matcher":"Bash","hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' task sendcheck --hook","timeout":10}]}
+hook	SubagentStop	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' subagent-hook","timeout":10}]}
 told	codex-guard	1
 told	omp-hook	1
 told	compact-omp	1
 claude_mcp	account	config
 hook.omp	kit.js	1
 
-@@gold hxf.6 6020
+@@gold hxf.6 6075
 == home/.codex/hooks.json
 {"hooks": [1,
 == home/.omp/agent/hooks/pre/kit.js
@@ -4527,9 +4527,9 @@ hook.omp	kit.js	1
 // kit task sendcheck --deny (omp cannot change the command: refused, told what to write).
 import { spawn, spawnSync } from "node:child_process";
 
-const SYNC = "'@KIT@/unix/kit' sync --hook";
-const HANDOFF = "'@KIT@/unix/kit' handoff-hook";
-const SEND = "'@KIT@/unix/kit' task sendcheck --deny";
+const SYNC = "'@KIT@/unix/kit-rs' sync --hook";
+const HANDOFF = "'@KIT@/unix/kit-rs' handoff-hook";
+const SEND = "'@KIT@/unix/kit-rs' task sendcheck --deny";
 const ONLY = [];
 const DENY = ["mcp__a__x", "Read"];
 
@@ -4608,14 +4608,14 @@ mcp__a__x
 Read
 == conf/state.tsv
 made	W/home/.codex/hooks.json	1
-statusline	claude	{"type":"command","command":"'@KIT@/unix/kit' statusline","padding":0}
+statusline	claude	{"type":"command","command":"sh '@KIT@/unix/kit-gone.sh' '@KIT@/unix/kit-rs' statusline","padding":0}
 deny	mcp__a__x	1
 deny	Read	1
-hook	SessionStart	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit' sync --hook","timeout":10}]}
-hook	UserPromptSubmit	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit' handoff-hook","timeout":5}]}
-hook	Stop	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit' task stopcheck --hook","timeout":10}]}
-hook	PreToolUse	{"matcher":"Bash","hooks":[{"type":"command","command":"'@KIT@/unix/kit' task sendcheck --hook","timeout":10}]}
-hook	SubagentStop	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit' subagent-hook","timeout":10}]}
+hook	SessionStart	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' sync --hook","timeout":10}]}
+hook	UserPromptSubmit	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' handoff-hook","timeout":5}]}
+hook	Stop	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' task stopcheck --hook","timeout":10}]}
+hook	PreToolUse	{"matcher":"Bash","hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' task sendcheck --hook","timeout":10}]}
+hook	SubagentStop	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' subagent-hook","timeout":10}]}
 told	codex-guard	1
 told	omp-hook	1
 told	compact-omp	1
@@ -10524,7 +10524,7 @@ kit: plugin ghost not found in any source
   removed plugin p1 ← omp
 .0
 
-@@gold pxf.1 2141
+@@gold pxf.1 2187
 conf/plugins
 conf/plugins/.agents
 conf/plugins/.agents/plugins
@@ -10556,14 +10556,14 @@ plugin	p1	622470228
 plugin	bad	3301183015
 plugin.claude	p1	622470228
 plugin.omp	p1	622470228
-statusline	claude	{"type":"command","command":"'@KIT@/unix/kit' statusline","padding":0}
-hook	SessionStart	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit' sync --hook","timeout":10}]}
-hook	UserPromptSubmit	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit' handoff-hook","timeout":5}]}
-hook	Stop	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit' task stopcheck --hook","timeout":10}]}
-hook	PreToolUse	{"matcher":"Bash","hooks":[{"type":"command","command":"'@KIT@/unix/kit' task sendcheck --hook","timeout":10}]}
-hook	SubagentStop	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit' subagent-hook","timeout":10}]}
+statusline	claude	{"type":"command","command":"sh '@KIT@/unix/kit-gone.sh' '@KIT@/unix/kit-rs' statusline","padding":0}
+hook	SessionStart	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' sync --hook","timeout":10}]}
+hook	UserPromptSubmit	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' handoff-hook","timeout":5}]}
+hook	Stop	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' task stopcheck --hook","timeout":10}]}
+hook	PreToolUse	{"matcher":"Bash","hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' task sendcheck --hook","timeout":10}]}
+hook	SubagentStop	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' subagent-hook","timeout":10}]}
 
-@@gold pxf.2 2649
+@@gold pxf.2 2695
 conf/plugins
 conf/plugins/.agents
 conf/plugins/.agents/plugins
@@ -10602,19 +10602,19 @@ omp plugin install bad@kit --scope user --force
 omp plugin marketplace update kit
 omp plugin install p1@kit --scope user --force
 plugin	bad	3301183015
-statusline	claude	{"type":"command","command":"'@KIT@/unix/kit' statusline","padding":0}
-hook	SessionStart	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit' sync --hook","timeout":10}]}
-hook	UserPromptSubmit	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit' handoff-hook","timeout":5}]}
-hook	Stop	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit' task stopcheck --hook","timeout":10}]}
-hook	PreToolUse	{"matcher":"Bash","hooks":[{"type":"command","command":"'@KIT@/unix/kit' task sendcheck --hook","timeout":10}]}
-hook	SubagentStop	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit' subagent-hook","timeout":10}]}
+statusline	claude	{"type":"command","command":"sh '@KIT@/unix/kit-gone.sh' '@KIT@/unix/kit-rs' statusline","padding":0}
+hook	SessionStart	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' sync --hook","timeout":10}]}
+hook	UserPromptSubmit	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' handoff-hook","timeout":5}]}
+hook	Stop	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' task stopcheck --hook","timeout":10}]}
+hook	PreToolUse	{"matcher":"Bash","hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' task sendcheck --hook","timeout":10}]}
+hook	SubagentStop	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' subagent-hook","timeout":10}]}
 claude_mcp	account	config
 hook.omp	kit.js	1
 plugin	p1	2182453430
 plugin.claude	p1	2182453430
 plugin.omp	p1	2182453430
 
-@@gold pxf.3 2025
+@@gold pxf.3 2071
 conf/plugins
 conf/plugins/.agents
 conf/plugins/.agents/plugins
@@ -10647,16 +10647,16 @@ omp plugin marketplace update kit
 omp plugin install p1@kit --scope user --force
 claude plugin uninstall p1@kit --scope user
 omp plugin uninstall p1@kit --scope user
-statusline	claude	{"type":"command","command":"'@KIT@/unix/kit' statusline","padding":0}
-hook	SessionStart	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit' sync --hook","timeout":10}]}
-hook	UserPromptSubmit	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit' handoff-hook","timeout":5}]}
-hook	Stop	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit' task stopcheck --hook","timeout":10}]}
-hook	PreToolUse	{"matcher":"Bash","hooks":[{"type":"command","command":"'@KIT@/unix/kit' task sendcheck --hook","timeout":10}]}
-hook	SubagentStop	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit' subagent-hook","timeout":10}]}
+statusline	claude	{"type":"command","command":"sh '@KIT@/unix/kit-gone.sh' '@KIT@/unix/kit-rs' statusline","padding":0}
+hook	SessionStart	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' sync --hook","timeout":10}]}
+hook	UserPromptSubmit	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' handoff-hook","timeout":5}]}
+hook	Stop	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' task stopcheck --hook","timeout":10}]}
+hook	PreToolUse	{"matcher":"Bash","hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' task sendcheck --hook","timeout":10}]}
+hook	SubagentStop	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' subagent-hook","timeout":10}]}
 claude_mcp	account	config
 hook.omp	kit.js	1
 
-@@gold pxf.4 2025
+@@gold pxf.4 2071
 conf/plugins
 conf/plugins/.agents
 conf/plugins/.agents/plugins
@@ -10689,16 +10689,16 @@ omp plugin marketplace update kit
 omp plugin install p1@kit --scope user --force
 claude plugin uninstall p1@kit --scope user
 omp plugin uninstall p1@kit --scope user
-statusline	claude	{"type":"command","command":"'@KIT@/unix/kit' statusline","padding":0}
-hook	SessionStart	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit' sync --hook","timeout":10}]}
-hook	UserPromptSubmit	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit' handoff-hook","timeout":5}]}
-hook	Stop	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit' task stopcheck --hook","timeout":10}]}
-hook	PreToolUse	{"matcher":"Bash","hooks":[{"type":"command","command":"'@KIT@/unix/kit' task sendcheck --hook","timeout":10}]}
-hook	SubagentStop	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit' subagent-hook","timeout":10}]}
+statusline	claude	{"type":"command","command":"sh '@KIT@/unix/kit-gone.sh' '@KIT@/unix/kit-rs' statusline","padding":0}
+hook	SessionStart	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' sync --hook","timeout":10}]}
+hook	UserPromptSubmit	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' handoff-hook","timeout":5}]}
+hook	Stop	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' task stopcheck --hook","timeout":10}]}
+hook	PreToolUse	{"matcher":"Bash","hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' task sendcheck --hook","timeout":10}]}
+hook	SubagentStop	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' subagent-hook","timeout":10}]}
 claude_mcp	account	config
 hook.omp	kit.js	1
 
-@@gold pxf.5 2674
+@@gold pxf.5 2720
 conf/plugins
 conf/plugins/.agents
 conf/plugins/.agents/plugins
@@ -10741,19 +10741,19 @@ claude plugin install p1@kit --scope user
 claude plugin update p1@kit --scope user -y
 omp plugin marketplace update kit
 omp plugin install p1@kit --scope user --force
-statusline	claude	{"type":"command","command":"'@KIT@/unix/kit' statusline","padding":0}
-hook	SessionStart	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit' sync --hook","timeout":10}]}
-hook	UserPromptSubmit	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit' handoff-hook","timeout":5}]}
-hook	Stop	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit' task stopcheck --hook","timeout":10}]}
-hook	PreToolUse	{"matcher":"Bash","hooks":[{"type":"command","command":"'@KIT@/unix/kit' task sendcheck --hook","timeout":10}]}
-hook	SubagentStop	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit' subagent-hook","timeout":10}]}
+statusline	claude	{"type":"command","command":"sh '@KIT@/unix/kit-gone.sh' '@KIT@/unix/kit-rs' statusline","padding":0}
+hook	SessionStart	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' sync --hook","timeout":10}]}
+hook	UserPromptSubmit	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' handoff-hook","timeout":5}]}
+hook	Stop	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' task stopcheck --hook","timeout":10}]}
+hook	PreToolUse	{"matcher":"Bash","hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' task sendcheck --hook","timeout":10}]}
+hook	SubagentStop	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' subagent-hook","timeout":10}]}
 claude_mcp	account	config
 hook.omp	kit.js	1
 plugin	p1	2182453430
 plugin.claude	p1	2182453430
 plugin.omp	p1	2182453430
 
-@@gold pxf.6 3140
+@@gold pxf.6 3186
 conf/plugins
 conf/plugins/.agents
 conf/plugins/.agents/plugins
@@ -10804,12 +10804,12 @@ omp plugin marketplace update kit
 omp plugin install p1@kit --scope project --force
 claude plugin uninstall p1@kit --scope user
 omp plugin uninstall p1@kit --scope user
-statusline	claude	{"type":"command","command":"'@KIT@/unix/kit' statusline","padding":0}
-hook	SessionStart	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit' sync --hook","timeout":10}]}
-hook	UserPromptSubmit	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit' handoff-hook","timeout":5}]}
-hook	Stop	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit' task stopcheck --hook","timeout":10}]}
-hook	PreToolUse	{"matcher":"Bash","hooks":[{"type":"command","command":"'@KIT@/unix/kit' task sendcheck --hook","timeout":10}]}
-hook	SubagentStop	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit' subagent-hook","timeout":10}]}
+statusline	claude	{"type":"command","command":"sh '@KIT@/unix/kit-gone.sh' '@KIT@/unix/kit-rs' statusline","padding":0}
+hook	SessionStart	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' sync --hook","timeout":10}]}
+hook	UserPromptSubmit	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' handoff-hook","timeout":5}]}
+hook	Stop	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' task stopcheck --hook","timeout":10}]}
+hook	PreToolUse	{"matcher":"Bash","hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' task sendcheck --hook","timeout":10}]}
+hook	SubagentStop	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' subagent-hook","timeout":10}]}
 plugin	p1	2182453430
 made	W/proj/.claude/settings.local.json	1
 dir:W/proj:plugin.claude	p1	2182453430
@@ -10857,21 +10857,21 @@ permissions	deny	"Read(./.env)"
 permissions	deny	"WebFetch"
 permissions	deny	"mcp__a__x"
 
-@@gold pzl.2 766
-hooks	PreToolUse	hooks	1	command	"'@KIT@/unix/kit' task sendcheck --hook"
+@@gold pzl.2 781
+hooks	PreToolUse	hooks	1	command	"'@KIT@/unix/kit-rs' task sendcheck --hook"
 hooks	PreToolUse	hooks	1	timeout	10
 hooks	PreToolUse	hooks	1	type	"command"
 hooks	PreToolUse	matcher	"Bash"
-hooks	SessionStart	hooks	1	command	"'@KIT@/unix/kit' sync --hook"
+hooks	SessionStart	hooks	1	command	"'@KIT@/unix/kit-rs' sync --hook"
 hooks	SessionStart	hooks	1	timeout	10
 hooks	SessionStart	hooks	1	type	"command"
-hooks	Stop	hooks	1	command	"'@KIT@/unix/kit' task stopcheck --hook"
+hooks	Stop	hooks	1	command	"'@KIT@/unix/kit-rs' task stopcheck --hook"
 hooks	Stop	hooks	1	timeout	10
 hooks	Stop	hooks	1	type	"command"
-hooks	SubagentStop	hooks	1	command	"'@KIT@/unix/kit' subagent-hook"
+hooks	SubagentStop	hooks	1	command	"'@KIT@/unix/kit-rs' subagent-hook"
 hooks	SubagentStop	hooks	1	timeout	10
 hooks	SubagentStop	hooks	1	type	"command"
-hooks	UserPromptSubmit	hooks	1	command	"'@KIT@/unix/kit' handoff-hook"
+hooks	UserPromptSubmit	hooks	1	command	"'@KIT@/unix/kit-rs' handoff-hook"
 hooks	UserPromptSubmit	hooks	1	timeout	5
 hooks	UserPromptSubmit	hooks	1	type	"command"
 
@@ -10910,7 +10910,7 @@ yaml: @T@/qx/src/mcp/b.yaml:1: list must end with ]
 yaml: @T@/qx/src/mcp/b.yaml:1: list must end with ]
 .0
 
-@@gold qxf.1 1456
+@@gold qxf.1 1502
 == home/.claude.json
 {"mcpServers": {"mine": {"command": "own"}}}
 == conf/plugins/kit-mcp/.mcp.json
@@ -10929,14 +10929,14 @@ mcp.claude	a	kit-mcp
 claude_mcp	account	plugin
 told	var:QX_TOKEN_UNSET	1
 made	W/home/.claude/settings.json	1
-statusline	claude	{"type":"command","command":"'@KIT@/unix/kit' statusline","padding":0}
-hook	SessionStart	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit' sync --hook","timeout":10}]}
-hook	UserPromptSubmit	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit' handoff-hook","timeout":5}]}
-hook	Stop	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit' task stopcheck --hook","timeout":10}]}
-hook	PreToolUse	{"matcher":"Bash","hooks":[{"type":"command","command":"'@KIT@/unix/kit' task sendcheck --hook","timeout":10}]}
-hook	SubagentStop	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit' subagent-hook","timeout":10}]}
+statusline	claude	{"type":"command","command":"sh '@KIT@/unix/kit-gone.sh' '@KIT@/unix/kit-rs' statusline","padding":0}
+hook	SessionStart	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' sync --hook","timeout":10}]}
+hook	UserPromptSubmit	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' handoff-hook","timeout":5}]}
+hook	Stop	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' task stopcheck --hook","timeout":10}]}
+hook	PreToolUse	{"matcher":"Bash","hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' task sendcheck --hook","timeout":10}]}
+hook	SubagentStop	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' subagent-hook","timeout":10}]}
 
-@@gold qxf.2 1475
+@@gold qxf.2 1521
 == home/.claude.json
 {
   "mcpServers": {
@@ -10967,17 +10967,17 @@ claude plugin uninstall kit-mcp@kit --scope user
 skipped	W/home/.claude.json#mcp.mine	1
 told	var:QX_TOKEN_UNSET	1
 made	W/home/.claude/settings.json	1
-statusline	claude	{"type":"command","command":"'@KIT@/unix/kit' statusline","padding":0}
-hook	SessionStart	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit' sync --hook","timeout":10}]}
-hook	UserPromptSubmit	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit' handoff-hook","timeout":5}]}
-hook	Stop	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit' task stopcheck --hook","timeout":10}]}
-hook	PreToolUse	{"matcher":"Bash","hooks":[{"type":"command","command":"'@KIT@/unix/kit' task sendcheck --hook","timeout":10}]}
-hook	SubagentStop	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit' subagent-hook","timeout":10}]}
+statusline	claude	{"type":"command","command":"sh '@KIT@/unix/kit-gone.sh' '@KIT@/unix/kit-rs' statusline","padding":0}
+hook	SessionStart	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' sync --hook","timeout":10}]}
+hook	UserPromptSubmit	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' handoff-hook","timeout":5}]}
+hook	Stop	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' task stopcheck --hook","timeout":10}]}
+hook	PreToolUse	{"matcher":"Bash","hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' task sendcheck --hook","timeout":10}]}
+hook	SubagentStop	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' subagent-hook","timeout":10}]}
 told	claude-mcp-json	1
 mcp	a	1284736947
 claude_mcp	account	config
 
-@@gold qxf.3 1743
+@@gold qxf.3 1789
 == home/.claude.json
 {
   "mcpServers": {
@@ -11005,17 +11005,17 @@ claude plugin update kit-mcp@kit --scope user -y
 skipped	W/home/.claude.json#mcp.mine	1
 told	var:QX_TOKEN_UNSET	1
 made	W/home/.claude/settings.json	1
-statusline	claude	{"type":"command","command":"'@KIT@/unix/kit' statusline","padding":0}
-hook	SessionStart	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit' sync --hook","timeout":10}]}
-hook	UserPromptSubmit	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit' handoff-hook","timeout":5}]}
-hook	Stop	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit' task stopcheck --hook","timeout":10}]}
-hook	PreToolUse	{"matcher":"Bash","hooks":[{"type":"command","command":"'@KIT@/unix/kit' task sendcheck --hook","timeout":10}]}
-hook	SubagentStop	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit' subagent-hook","timeout":10}]}
+statusline	claude	{"type":"command","command":"sh '@KIT@/unix/kit-gone.sh' '@KIT@/unix/kit-rs' statusline","padding":0}
+hook	SessionStart	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' sync --hook","timeout":10}]}
+hook	UserPromptSubmit	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' handoff-hook","timeout":5}]}
+hook	Stop	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' task stopcheck --hook","timeout":10}]}
+hook	PreToolUse	{"matcher":"Bash","hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' task sendcheck --hook","timeout":10}]}
+hook	SubagentStop	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' subagent-hook","timeout":10}]}
 told	claude-mcp-json	1
 mcp.claude	a	kit-mcp
 claude_mcp	account	plugin
 
-@@gold qxf.4 1559
+@@gold qxf.4 1605
 == home/.claude.json
 {
   "mcpServers": {
@@ -11042,16 +11042,16 @@ claude plugin uninstall kit-mcp@kit --scope user
 skipped	W/home/.claude.json#mcp.mine	1
 told	var:QX_TOKEN_UNSET	1
 made	W/home/.claude/settings.json	1
-statusline	claude	{"type":"command","command":"'@KIT@/unix/kit' statusline","padding":0}
-hook	SessionStart	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit' sync --hook","timeout":10}]}
-hook	UserPromptSubmit	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit' handoff-hook","timeout":5}]}
-hook	Stop	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit' task stopcheck --hook","timeout":10}]}
-hook	PreToolUse	{"matcher":"Bash","hooks":[{"type":"command","command":"'@KIT@/unix/kit' task sendcheck --hook","timeout":10}]}
-hook	SubagentStop	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit' subagent-hook","timeout":10}]}
+statusline	claude	{"type":"command","command":"sh '@KIT@/unix/kit-gone.sh' '@KIT@/unix/kit-rs' statusline","padding":0}
+hook	SessionStart	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' sync --hook","timeout":10}]}
+hook	UserPromptSubmit	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' handoff-hook","timeout":5}]}
+hook	Stop	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' task stopcheck --hook","timeout":10}]}
+hook	PreToolUse	{"matcher":"Bash","hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' task sendcheck --hook","timeout":10}]}
+hook	SubagentStop	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' subagent-hook","timeout":10}]}
 told	claude-mcp-json	1
 claude_mcp	account	plugin
 
-@@gold qxf.5 2086
+@@gold qxf.5 2132
 == home/.claude.json
 {
   "mcpServers": {
@@ -11084,18 +11084,18 @@ claude plugin update kit-mcp@kit --scope user -y
 skipped	W/home/.claude.json#mcp.mine	1
 told	var:QX_TOKEN_UNSET	1
 made	W/home/.claude/settings.json	1
-statusline	claude	{"type":"command","command":"'@KIT@/unix/kit' statusline","padding":0}
-hook	SessionStart	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit' sync --hook","timeout":10}]}
-hook	UserPromptSubmit	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit' handoff-hook","timeout":5}]}
-hook	Stop	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit' task stopcheck --hook","timeout":10}]}
-hook	PreToolUse	{"matcher":"Bash","hooks":[{"type":"command","command":"'@KIT@/unix/kit' task sendcheck --hook","timeout":10}]}
-hook	SubagentStop	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit' subagent-hook","timeout":10}]}
+statusline	claude	{"type":"command","command":"sh '@KIT@/unix/kit-gone.sh' '@KIT@/unix/kit-rs' statusline","padding":0}
+hook	SessionStart	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' sync --hook","timeout":10}]}
+hook	UserPromptSubmit	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' handoff-hook","timeout":5}]}
+hook	Stop	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' task stopcheck --hook","timeout":10}]}
+hook	PreToolUse	{"matcher":"Bash","hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' task sendcheck --hook","timeout":10}]}
+hook	SubagentStop	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' subagent-hook","timeout":10}]}
 told	claude-mcp-json	1
 mcp.claude	a	kit-mcp
 mcp.claude	pk	kit-mcp
 claude_mcp	account	plugin
 
-@@gold qxf.6 2086
+@@gold qxf.6 2132
 == home/.claude.json
 {
   "mcpServers": {
@@ -11128,12 +11128,12 @@ claude plugin update kit-mcp@kit --scope user -y
 skipped	W/home/.claude.json#mcp.mine	1
 told	var:QX_TOKEN_UNSET	1
 made	W/home/.claude/settings.json	1
-statusline	claude	{"type":"command","command":"'@KIT@/unix/kit' statusline","padding":0}
-hook	SessionStart	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit' sync --hook","timeout":10}]}
-hook	UserPromptSubmit	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit' handoff-hook","timeout":5}]}
-hook	Stop	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit' task stopcheck --hook","timeout":10}]}
-hook	PreToolUse	{"matcher":"Bash","hooks":[{"type":"command","command":"'@KIT@/unix/kit' task sendcheck --hook","timeout":10}]}
-hook	SubagentStop	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit' subagent-hook","timeout":10}]}
+statusline	claude	{"type":"command","command":"sh '@KIT@/unix/kit-gone.sh' '@KIT@/unix/kit-rs' statusline","padding":0}
+hook	SessionStart	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' sync --hook","timeout":10}]}
+hook	UserPromptSubmit	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' handoff-hook","timeout":5}]}
+hook	Stop	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' task stopcheck --hook","timeout":10}]}
+hook	PreToolUse	{"matcher":"Bash","hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' task sendcheck --hook","timeout":10}]}
+hook	SubagentStop	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' subagent-hook","timeout":10}]}
 told	claude-mcp-json	1
 mcp.claude	a	kit-mcp
 mcp.claude	pk	kit-mcp
@@ -12060,7 +12060,7 @@ kit: 沒辦法刪掉 skill s4（W/home/.claude/skills）
   removed skill s4 ← W/home/.claude/skills
 .0
 
-@@gold skf.1 2031
+@@gold skf.1 2077
 conf/backups: conf/backups:
 drwxr-xr-x skills
  
@@ -12123,14 +12123,14 @@ skill.agents	s2	2451393796
 skill.agents	f1	2451393796
 skill.agents	dp	64867671
 hook.omp	kit.js	1
-statusline	claude	{"type":"command","command":"'@KIT@/unix/kit' statusline","padding":0}
-hook	SessionStart	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit' sync --hook","timeout":10}]}
-hook	UserPromptSubmit	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit' handoff-hook","timeout":5}]}
-hook	Stop	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit' task stopcheck --hook","timeout":10}]}
-hook	PreToolUse	{"matcher":"Bash","hooks":[{"type":"command","command":"'@KIT@/unix/kit' task sendcheck --hook","timeout":10}]}
-hook	SubagentStop	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit' subagent-hook","timeout":10}]}
+statusline	claude	{"type":"command","command":"sh '@KIT@/unix/kit-gone.sh' '@KIT@/unix/kit-rs' statusline","padding":0}
+hook	SessionStart	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' sync --hook","timeout":10}]}
+hook	UserPromptSubmit	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' handoff-hook","timeout":5}]}
+hook	Stop	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' task stopcheck --hook","timeout":10}]}
+hook	PreToolUse	{"matcher":"Bash","hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' task sendcheck --hook","timeout":10}]}
+hook	SubagentStop	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' subagent-hook","timeout":10}]}
 
-@@gold skf.2 2031
+@@gold skf.2 2077
 conf/backups: conf/backups:
 drwxr-xr-x skills
  
@@ -12189,18 +12189,18 @@ skill	dp	64867671
 skill.agents	s1	611505425
 skill.agents	f1	2451393796
 skill.agents	dp	64867671
-statusline	claude	{"type":"command","command":"'@KIT@/unix/kit' statusline","padding":0}
-hook	SessionStart	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit' sync --hook","timeout":10}]}
-hook	UserPromptSubmit	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit' handoff-hook","timeout":5}]}
-hook	Stop	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit' task stopcheck --hook","timeout":10}]}
-hook	PreToolUse	{"matcher":"Bash","hooks":[{"type":"command","command":"'@KIT@/unix/kit' task sendcheck --hook","timeout":10}]}
-hook	SubagentStop	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit' subagent-hook","timeout":10}]}
+statusline	claude	{"type":"command","command":"sh '@KIT@/unix/kit-gone.sh' '@KIT@/unix/kit-rs' statusline","padding":0}
+hook	SessionStart	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' sync --hook","timeout":10}]}
+hook	UserPromptSubmit	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' handoff-hook","timeout":5}]}
+hook	Stop	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' task stopcheck --hook","timeout":10}]}
+hook	PreToolUse	{"matcher":"Bash","hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' task sendcheck --hook","timeout":10}]}
+hook	SubagentStop	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' subagent-hook","timeout":10}]}
 skill	s2	3386518420
 claude_mcp	account	config
 skill.agents	s2	3386518420
 hook.omp	kit.js	1
 
-@@gold skf.3 2142
+@@gold skf.3 2188
 conf/backups: conf/backups:
 drwxr-xr-x skills
  
@@ -12263,19 +12263,19 @@ skill	dp	64867671
 skill.agents	s1	611505425
 skill.agents	f1	2451393796
 skill.agents	dp	64867671
-statusline	claude	{"type":"command","command":"'@KIT@/unix/kit' statusline","padding":0}
-hook	SessionStart	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit' sync --hook","timeout":10}]}
-hook	UserPromptSubmit	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit' handoff-hook","timeout":5}]}
-hook	Stop	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit' task stopcheck --hook","timeout":10}]}
-hook	PreToolUse	{"matcher":"Bash","hooks":[{"type":"command","command":"'@KIT@/unix/kit' task sendcheck --hook","timeout":10}]}
-hook	SubagentStop	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit' subagent-hook","timeout":10}]}
+statusline	claude	{"type":"command","command":"sh '@KIT@/unix/kit-gone.sh' '@KIT@/unix/kit-rs' statusline","padding":0}
+hook	SessionStart	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' sync --hook","timeout":10}]}
+hook	UserPromptSubmit	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' handoff-hook","timeout":5}]}
+hook	Stop	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' task stopcheck --hook","timeout":10}]}
+hook	PreToolUse	{"matcher":"Bash","hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' task sendcheck --hook","timeout":10}]}
+hook	SubagentStop	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' subagent-hook","timeout":10}]}
 skill	s2	3386518420
 skill.agents	s2	3386518420
 skill	s1	611505425
 claude_mcp	account	config
 hook.omp	kit.js	1
 
-@@gold skf.4 1918
+@@gold skf.4 1964
 conf/backups: conf/backups:
 drwxr-xr-x skills
  
@@ -12329,17 +12329,17 @@ skipped	W/home/.claude/skills/f1	1
 skill	dp	64867671
 skill.agents	f1	2451393796
 skill.agents	dp	64867671
-statusline	claude	{"type":"command","command":"'@KIT@/unix/kit' statusline","padding":0}
-hook	SessionStart	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit' sync --hook","timeout":10}]}
-hook	UserPromptSubmit	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit' handoff-hook","timeout":5}]}
-hook	Stop	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit' task stopcheck --hook","timeout":10}]}
-hook	PreToolUse	{"matcher":"Bash","hooks":[{"type":"command","command":"'@KIT@/unix/kit' task sendcheck --hook","timeout":10}]}
-hook	SubagentStop	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit' subagent-hook","timeout":10}]}
+statusline	claude	{"type":"command","command":"sh '@KIT@/unix/kit-gone.sh' '@KIT@/unix/kit-rs' statusline","padding":0}
+hook	SessionStart	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' sync --hook","timeout":10}]}
+hook	UserPromptSubmit	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' handoff-hook","timeout":5}]}
+hook	Stop	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' task stopcheck --hook","timeout":10}]}
+hook	PreToolUse	{"matcher":"Bash","hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' task sendcheck --hook","timeout":10}]}
+hook	SubagentStop	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' subagent-hook","timeout":10}]}
 claude_mcp	account	config
 hook.omp	kit.js	1
 made	W/home/.omp/agent/config.yml	1
 
-@@gold skf.5 1918
+@@gold skf.5 1964
 conf/backups: conf/backups:
 drwxr-xr-x skills
  
@@ -12393,17 +12393,17 @@ skipped	W/home/.claude/skills/f1	1
 skill	dp	64867671
 skill.agents	f1	2451393796
 skill.agents	dp	64867671
-statusline	claude	{"type":"command","command":"'@KIT@/unix/kit' statusline","padding":0}
-hook	SessionStart	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit' sync --hook","timeout":10}]}
-hook	UserPromptSubmit	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit' handoff-hook","timeout":5}]}
-hook	Stop	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit' task stopcheck --hook","timeout":10}]}
-hook	PreToolUse	{"matcher":"Bash","hooks":[{"type":"command","command":"'@KIT@/unix/kit' task sendcheck --hook","timeout":10}]}
-hook	SubagentStop	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit' subagent-hook","timeout":10}]}
+statusline	claude	{"type":"command","command":"sh '@KIT@/unix/kit-gone.sh' '@KIT@/unix/kit-rs' statusline","padding":0}
+hook	SessionStart	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' sync --hook","timeout":10}]}
+hook	UserPromptSubmit	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' handoff-hook","timeout":5}]}
+hook	Stop	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' task stopcheck --hook","timeout":10}]}
+hook	PreToolUse	{"matcher":"Bash","hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' task sendcheck --hook","timeout":10}]}
+hook	SubagentStop	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' subagent-hook","timeout":10}]}
 made	W/home/.omp/agent/config.yml	1
 claude_mcp	account	config
 hook.omp	kit.js	1
 
-@@gold skf.6 1860
+@@gold skf.6 1906
 conf/backups: conf/backups:
 drwxr-xr-x skills
  
@@ -12454,12 +12454,12 @@ home/.claude/skills/s1: home/.claude/skills/s1:
 home/.claude/skills/s2: home/.claude/skills/s2:
 -rw-r--r-- SKILL.md
 skipped	W/home/.claude/skills/f1	1
-statusline	claude	{"type":"command","command":"'@KIT@/unix/kit' statusline","padding":0}
-hook	SessionStart	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit' sync --hook","timeout":10}]}
-hook	UserPromptSubmit	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit' handoff-hook","timeout":5}]}
-hook	Stop	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit' task stopcheck --hook","timeout":10}]}
-hook	PreToolUse	{"matcher":"Bash","hooks":[{"type":"command","command":"'@KIT@/unix/kit' task sendcheck --hook","timeout":10}]}
-hook	SubagentStop	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit' subagent-hook","timeout":10}]}
+statusline	claude	{"type":"command","command":"sh '@KIT@/unix/kit-gone.sh' '@KIT@/unix/kit-rs' statusline","padding":0}
+hook	SessionStart	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' sync --hook","timeout":10}]}
+hook	UserPromptSubmit	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' handoff-hook","timeout":5}]}
+hook	Stop	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' task stopcheck --hook","timeout":10}]}
+hook	PreToolUse	{"matcher":"Bash","hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' task sendcheck --hook","timeout":10}]}
+hook	SubagentStop	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' subagent-hook","timeout":10}]}
 skill	s1	611505425
 skill	s2	3386518420
 claude_mcp	account	config
@@ -12467,7 +12467,7 @@ skill.agents	s1	611505425
 skill.agents	s2	3386518420
 hook.omp	kit.js	1
 
-@@gold skf.7 1545
+@@gold skf.7 1591
 conf/backups: conf/backups:
 drwxr-xr-x skills
  
@@ -12505,17 +12505,17 @@ lrwxrwxrwx W/conf/deps/dp/node_modules
 home/.claude/skills/f1: home/.claude/skills/f1:
 -rw-r--r-- x
 skipped	W/home/.claude/skills/f1	1
-statusline	claude	{"type":"command","command":"'@KIT@/unix/kit' statusline","padding":0}
-hook	SessionStart	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit' sync --hook","timeout":10}]}
-hook	UserPromptSubmit	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit' handoff-hook","timeout":5}]}
-hook	Stop	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit' task stopcheck --hook","timeout":10}]}
-hook	PreToolUse	{"matcher":"Bash","hooks":[{"type":"command","command":"'@KIT@/unix/kit' task sendcheck --hook","timeout":10}]}
-hook	SubagentStop	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit' subagent-hook","timeout":10}]}
+statusline	claude	{"type":"command","command":"sh '@KIT@/unix/kit-gone.sh' '@KIT@/unix/kit-rs' statusline","padding":0}
+hook	SessionStart	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' sync --hook","timeout":10}]}
+hook	UserPromptSubmit	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' handoff-hook","timeout":5}]}
+hook	Stop	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' task stopcheck --hook","timeout":10}]}
+hook	PreToolUse	{"matcher":"Bash","hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' task sendcheck --hook","timeout":10}]}
+hook	SubagentStop	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' subagent-hook","timeout":10}]}
 skill	dp	64867671
 claude_mcp	account	config
 hook.omp	kit.js	1
 
-@@gold skf.8 2215
+@@gold skf.8 2261
 conf/backups: conf/backups:
 drwxr-xr-x skills
  
@@ -12578,12 +12578,12 @@ home/.claude/skills/s3: home/.claude/skills/s3:
 home/.claude/skills/s4: home/.claude/skills/s4:
 -rw-r--r-- SKILL.md
 skipped	W/home/.claude/skills/f1	1
-statusline	claude	{"type":"command","command":"'@KIT@/unix/kit' statusline","padding":0}
-hook	SessionStart	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit' sync --hook","timeout":10}]}
-hook	UserPromptSubmit	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit' handoff-hook","timeout":5}]}
-hook	Stop	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit' task stopcheck --hook","timeout":10}]}
-hook	PreToolUse	{"matcher":"Bash","hooks":[{"type":"command","command":"'@KIT@/unix/kit' task sendcheck --hook","timeout":10}]}
-hook	SubagentStop	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit' subagent-hook","timeout":10}]}
+statusline	claude	{"type":"command","command":"sh '@KIT@/unix/kit-gone.sh' '@KIT@/unix/kit-rs' statusline","padding":0}
+hook	SessionStart	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' sync --hook","timeout":10}]}
+hook	UserPromptSubmit	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' handoff-hook","timeout":5}]}
+hook	Stop	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' task stopcheck --hook","timeout":10}]}
+hook	PreToolUse	{"matcher":"Bash","hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' task sendcheck --hook","timeout":10}]}
+hook	SubagentStop	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' subagent-hook","timeout":10}]}
 skill	dp	64867671
 skill	s3	582120214
 skill	s4	551256794
@@ -12593,7 +12593,7 @@ skill.agents	s3	582120214
 skill.agents	s4	551256794
 hook.omp	kit.js	1
 
-@@gold skf.9 2105
+@@gold skf.9 2151
 conf/backups: conf/backups:
 drwxr-xr-x skills
  
@@ -12652,12 +12652,12 @@ home/.claude/skills/s3: home/.claude/skills/s3:
 home/.claude/skills/s4: home/.claude/skills/s4:
 -rw-r--r-- SKILL.md
 skipped	W/home/.claude/skills/f1	1
-statusline	claude	{"type":"command","command":"'@KIT@/unix/kit' statusline","padding":0}
-hook	SessionStart	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit' sync --hook","timeout":10}]}
-hook	UserPromptSubmit	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit' handoff-hook","timeout":5}]}
-hook	Stop	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit' task stopcheck --hook","timeout":10}]}
-hook	PreToolUse	{"matcher":"Bash","hooks":[{"type":"command","command":"'@KIT@/unix/kit' task sendcheck --hook","timeout":10}]}
-hook	SubagentStop	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit' subagent-hook","timeout":10}]}
+statusline	claude	{"type":"command","command":"sh '@KIT@/unix/kit-gone.sh' '@KIT@/unix/kit-rs' statusline","padding":0}
+hook	SessionStart	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' sync --hook","timeout":10}]}
+hook	UserPromptSubmit	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' handoff-hook","timeout":5}]}
+hook	Stop	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' task stopcheck --hook","timeout":10}]}
+hook	PreToolUse	{"matcher":"Bash","hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' task sendcheck --hook","timeout":10}]}
+hook	SubagentStop	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' subagent-hook","timeout":10}]}
 skill	dp	64867671
 skill	s3	582120214
 skill	s4	551256794
@@ -12666,7 +12666,7 @@ claude_mcp	account	config
 skill.agents	s3	419000564
 hook.omp	kit.js	1
 
-@@gold skf.10 2002
+@@gold skf.10 2048
 conf/backups: conf/backups:
 drwxr-xr-x skills
  
@@ -12721,12 +12721,12 @@ home/.claude/skills/f1: home/.claude/skills/f1:
 home/.claude/skills/s3: home/.claude/skills/s3:
 -rw-r--r-- SKILL.md
 skipped	W/home/.claude/skills/f1	1
-statusline	claude	{"type":"command","command":"'@KIT@/unix/kit' statusline","padding":0}
-hook	SessionStart	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit' sync --hook","timeout":10}]}
-hook	UserPromptSubmit	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit' handoff-hook","timeout":5}]}
-hook	Stop	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit' task stopcheck --hook","timeout":10}]}
-hook	PreToolUse	{"matcher":"Bash","hooks":[{"type":"command","command":"'@KIT@/unix/kit' task sendcheck --hook","timeout":10}]}
-hook	SubagentStop	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit' subagent-hook","timeout":10}]}
+statusline	claude	{"type":"command","command":"sh '@KIT@/unix/kit-gone.sh' '@KIT@/unix/kit-rs' statusline","padding":0}
+hook	SessionStart	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' sync --hook","timeout":10}]}
+hook	UserPromptSubmit	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' handoff-hook","timeout":5}]}
+hook	Stop	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' task stopcheck --hook","timeout":10}]}
+hook	PreToolUse	{"matcher":"Bash","hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' task sendcheck --hook","timeout":10}]}
+hook	SubagentStop	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' subagent-hook","timeout":10}]}
 skill	dp	64867671
 skill.agents	dp	64867671
 skill.agents	s3	419000564
@@ -12854,7 +12854,7 @@ json.awk: unexpected end
 kit: 沒辦法更新 W/home/.claude.json（檔案沒有被改動）
 .1
 
-@@gold smf.1 2014
+@@gold smf.1 2060
 == home/.claude.json
 {
   "mcpServers": {
@@ -12925,12 +12925,12 @@ mcp.omp	h	1369545458
 mcp.omp	mine	1939252466
 hook.omp	kit.js	1
 made	W/home/.claude/settings.json	1
-statusline	claude	{"type":"command","command":"'@KIT@/unix/kit' statusline","padding":0}
-hook	SessionStart	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit' sync --hook","timeout":10}]}
-hook	UserPromptSubmit	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit' handoff-hook","timeout":5}]}
-hook	Stop	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit' task stopcheck --hook","timeout":10}]}
-hook	PreToolUse	{"matcher":"Bash","hooks":[{"type":"command","command":"'@KIT@/unix/kit' task sendcheck --hook","timeout":10}]}
-hook	SubagentStop	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit' subagent-hook","timeout":10}]}
+statusline	claude	{"type":"command","command":"sh '@KIT@/unix/kit-gone.sh' '@KIT@/unix/kit-rs' statusline","padding":0}
+hook	SessionStart	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' sync --hook","timeout":10}]}
+hook	UserPromptSubmit	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' handoff-hook","timeout":5}]}
+hook	Stop	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' task stopcheck --hook","timeout":10}]}
+hook	PreToolUse	{"matcher":"Bash","hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' task sendcheck --hook","timeout":10}]}
+hook	SubagentStop	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' subagent-hook","timeout":10}]}
 W/conf/store:
 mcp
 
@@ -12941,7 +12941,7 @@ h.yaml
 mine.yaml
 nocmd.yaml
 
-@@gold smf.2 2014
+@@gold smf.2 2060
 == home/.claude.json
 {
   "mcpServers": {
@@ -13010,12 +13010,12 @@ mcp.omp	a	(its home in it)
 mcp.omp	h	1369545458
 mcp.omp	mine	1939252466
 made	W/home/.claude/settings.json	1
-statusline	claude	{"type":"command","command":"'@KIT@/unix/kit' statusline","padding":0}
-hook	SessionStart	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit' sync --hook","timeout":10}]}
-hook	UserPromptSubmit	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit' handoff-hook","timeout":5}]}
-hook	Stop	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit' task stopcheck --hook","timeout":10}]}
-hook	PreToolUse	{"matcher":"Bash","hooks":[{"type":"command","command":"'@KIT@/unix/kit' task sendcheck --hook","timeout":10}]}
-hook	SubagentStop	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit' subagent-hook","timeout":10}]}
+statusline	claude	{"type":"command","command":"sh '@KIT@/unix/kit-gone.sh' '@KIT@/unix/kit-rs' statusline","padding":0}
+hook	SessionStart	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' sync --hook","timeout":10}]}
+hook	UserPromptSubmit	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' handoff-hook","timeout":5}]}
+hook	Stop	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' task stopcheck --hook","timeout":10}]}
+hook	PreToolUse	{"matcher":"Bash","hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' task sendcheck --hook","timeout":10}]}
+hook	SubagentStop	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' subagent-hook","timeout":10}]}
 claude_mcp	account	config
 hook.omp	kit.js	1
 W/conf/store:
@@ -13028,7 +13028,7 @@ h.yaml
 mine.yaml
 nocmd.yaml
 
-@@gold smf.3 1398
+@@gold smf.3 1444
 == home/.claude.json
 {
   "mcpServers": {
@@ -13063,12 +13063,12 @@ told	var:TOKEN	1
 told	var:T	1
 mcp.omp	mine	1939252466
 made	W/home/.claude/settings.json	1
-statusline	claude	{"type":"command","command":"'@KIT@/unix/kit' statusline","padding":0}
-hook	SessionStart	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit' sync --hook","timeout":10}]}
-hook	UserPromptSubmit	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit' handoff-hook","timeout":5}]}
-hook	Stop	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit' task stopcheck --hook","timeout":10}]}
-hook	PreToolUse	{"matcher":"Bash","hooks":[{"type":"command","command":"'@KIT@/unix/kit' task sendcheck --hook","timeout":10}]}
-hook	SubagentStop	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit' subagent-hook","timeout":10}]}
+statusline	claude	{"type":"command","command":"sh '@KIT@/unix/kit-gone.sh' '@KIT@/unix/kit-rs' statusline","padding":0}
+hook	SessionStart	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' sync --hook","timeout":10}]}
+hook	UserPromptSubmit	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' handoff-hook","timeout":5}]}
+hook	Stop	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' task stopcheck --hook","timeout":10}]}
+hook	PreToolUse	{"matcher":"Bash","hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' task sendcheck --hook","timeout":10}]}
+hook	SubagentStop	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' subagent-hook","timeout":10}]}
 mcp	h	753408177
 claude_mcp	account	config
 mcp.omp	h	753408177
@@ -13083,7 +13083,7 @@ h.yaml
 mine.yaml
 nocmd.yaml
 
-@@gold smf.4 1140
+@@gold smf.4 1186
 == home/.claude.json
 {
   "mcpServers": {
@@ -13106,12 +13106,12 @@ skipped	W/home/.claude.json#mcp.mine	1
 told	var:TOKEN	1
 told	var:T	1
 made	W/home/.claude/settings.json	1
-statusline	claude	{"type":"command","command":"'@KIT@/unix/kit' statusline","padding":0}
-hook	SessionStart	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit' sync --hook","timeout":10}]}
-hook	UserPromptSubmit	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit' handoff-hook","timeout":5}]}
-hook	Stop	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit' task stopcheck --hook","timeout":10}]}
-hook	PreToolUse	{"matcher":"Bash","hooks":[{"type":"command","command":"'@KIT@/unix/kit' task sendcheck --hook","timeout":10}]}
-hook	SubagentStop	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit' subagent-hook","timeout":10}]}
+statusline	claude	{"type":"command","command":"sh '@KIT@/unix/kit-gone.sh' '@KIT@/unix/kit-rs' statusline","padding":0}
+hook	SessionStart	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' sync --hook","timeout":10}]}
+hook	UserPromptSubmit	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' handoff-hook","timeout":5}]}
+hook	Stop	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' task stopcheck --hook","timeout":10}]}
+hook	PreToolUse	{"matcher":"Bash","hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' task sendcheck --hook","timeout":10}]}
+hook	SubagentStop	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' subagent-hook","timeout":10}]}
 claude_mcp	account	config
 hook.omp	kit.js	1
 W/conf/store:
@@ -13124,7 +13124,7 @@ h.yaml
 mine.yaml
 nocmd.yaml
 
-@@gold smf.5 1210
+@@gold smf.5 1256
 == home/.claude.json
 {
   "mcpServers": {
@@ -13150,12 +13150,12 @@ skipped	W/home/.claude.json#mcp.mine	1
 told	var:TOKEN	1
 told	var:T	1
 made	W/home/.claude/settings.json	1
-statusline	claude	{"type":"command","command":"'@KIT@/unix/kit' statusline","padding":0}
-hook	SessionStart	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit' sync --hook","timeout":10}]}
-hook	UserPromptSubmit	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit' handoff-hook","timeout":5}]}
-hook	Stop	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit' task stopcheck --hook","timeout":10}]}
-hook	PreToolUse	{"matcher":"Bash","hooks":[{"type":"command","command":"'@KIT@/unix/kit' task sendcheck --hook","timeout":10}]}
-hook	SubagentStop	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit' subagent-hook","timeout":10}]}
+statusline	claude	{"type":"command","command":"sh '@KIT@/unix/kit-gone.sh' '@KIT@/unix/kit-rs' statusline","padding":0}
+hook	SessionStart	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' sync --hook","timeout":10}]}
+hook	UserPromptSubmit	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' handoff-hook","timeout":5}]}
+hook	Stop	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' task stopcheck --hook","timeout":10}]}
+hook	PreToolUse	{"matcher":"Bash","hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' task sendcheck --hook","timeout":10}]}
+hook	SubagentStop	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' subagent-hook","timeout":10}]}
 claude_mcp	account	config
 mcp.omp	mine	1939252466
 hook.omp	kit.js	1
@@ -13169,7 +13169,7 @@ h.yaml
 mine.yaml
 nocmd.yaml
 
-@@gold smf.6 1700
+@@gold smf.6 1746
 == home/.claude.json
 {
   "mcpServers": {
@@ -13218,12 +13218,12 @@ skipped	W/home/.claude.json#mcp.mine	1
 told	var:TOKEN	1
 told	var:T	1
 made	W/home/.claude/settings.json	1
-statusline	claude	{"type":"command","command":"'@KIT@/unix/kit' statusline","padding":0}
-hook	SessionStart	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit' sync --hook","timeout":10}]}
-hook	UserPromptSubmit	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit' handoff-hook","timeout":5}]}
-hook	Stop	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit' task stopcheck --hook","timeout":10}]}
-hook	PreToolUse	{"matcher":"Bash","hooks":[{"type":"command","command":"'@KIT@/unix/kit' task sendcheck --hook","timeout":10}]}
-hook	SubagentStop	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit' subagent-hook","timeout":10}]}
+statusline	claude	{"type":"command","command":"sh '@KIT@/unix/kit-gone.sh' '@KIT@/unix/kit-rs' statusline","padding":0}
+hook	SessionStart	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' sync --hook","timeout":10}]}
+hook	UserPromptSubmit	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' handoff-hook","timeout":5}]}
+hook	Stop	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' task stopcheck --hook","timeout":10}]}
+hook	PreToolUse	{"matcher":"Bash","hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' task sendcheck --hook","timeout":10}]}
+hook	SubagentStop	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' subagent-hook","timeout":10}]}
 mcp	pk	(its home in it)
 mcp	a	(its home in it)
 claude_mcp	account	config
@@ -13241,7 +13241,7 @@ mine.yaml
 nocmd.yaml
 pk.yaml
 
-@@gold smf.7 1340
+@@gold smf.7 1386
 == home/.claude.json
 {
   "mcpServers": {
@@ -13274,12 +13274,12 @@ skipped	W/home/.claude.json#mcp.mine	1
 told	var:TOKEN	1
 told	var:T	1
 made	W/home/.claude/settings.json	1
-statusline	claude	{"type":"command","command":"'@KIT@/unix/kit' statusline","padding":0}
-hook	SessionStart	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit' sync --hook","timeout":10}]}
-hook	UserPromptSubmit	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit' handoff-hook","timeout":5}]}
-hook	Stop	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit' task stopcheck --hook","timeout":10}]}
-hook	PreToolUse	{"matcher":"Bash","hooks":[{"type":"command","command":"'@KIT@/unix/kit' task sendcheck --hook","timeout":10}]}
-hook	SubagentStop	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit' subagent-hook","timeout":10}]}
+statusline	claude	{"type":"command","command":"sh '@KIT@/unix/kit-gone.sh' '@KIT@/unix/kit-rs' statusline","padding":0}
+hook	SessionStart	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' sync --hook","timeout":10}]}
+hook	UserPromptSubmit	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' handoff-hook","timeout":5}]}
+hook	Stop	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' task stopcheck --hook","timeout":10}]}
+hook	PreToolUse	{"matcher":"Bash","hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' task sendcheck --hook","timeout":10}]}
+hook	SubagentStop	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' subagent-hook","timeout":10}]}
 mcp	a	(its home in it)
 mcp.omp	a	(its home in it)
 claude_mcp	account	config
@@ -13295,7 +13295,7 @@ mine.yaml
 nocmd.yaml
 pk.yaml
 
-@@gold smf.8 1264
+@@gold smf.8 1310
 == home/.claude.json
 {
   "mcpServers": {
@@ -13328,19 +13328,19 @@ skipped	W/home/.claude.json#mcp.mine	1
 told	var:TOKEN	1
 told	var:T	1
 made	W/home/.claude/settings.json	1
-statusline	claude	{"type":"command","command":"'@KIT@/unix/kit' statusline","padding":0}
-hook	SessionStart	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit' sync --hook","timeout":10}]}
-hook	UserPromptSubmit	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit' handoff-hook","timeout":5}]}
-hook	Stop	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit' task stopcheck --hook","timeout":10}]}
-hook	PreToolUse	{"matcher":"Bash","hooks":[{"type":"command","command":"'@KIT@/unix/kit' task sendcheck --hook","timeout":10}]}
-hook	SubagentStop	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit' subagent-hook","timeout":10}]}
+statusline	claude	{"type":"command","command":"sh '@KIT@/unix/kit-gone.sh' '@KIT@/unix/kit-rs' statusline","padding":0}
+hook	SessionStart	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' sync --hook","timeout":10}]}
+hook	UserPromptSubmit	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' handoff-hook","timeout":5}]}
+hook	Stop	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' task stopcheck --hook","timeout":10}]}
+hook	PreToolUse	{"matcher":"Bash","hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' task sendcheck --hook","timeout":10}]}
+hook	SubagentStop	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' subagent-hook","timeout":10}]}
 mcp	a	(its home in it)
 mcp.omp	a	(its home in it)
 claude_mcp	account	config
 hook.omp	kit.js	1
 W/conf/store
 
-@@gold smf.9 1182
+@@gold smf.9 1228
 == home/.claude.json
 {"mcpServers": [1,
 == home/.claude.json.kit-backup
@@ -13362,12 +13362,12 @@ skipped	W/home/.claude.json#mcp.mine	1
 told	var:TOKEN	1
 told	var:T	1
 made	W/home/.claude/settings.json	1
-statusline	claude	{"type":"command","command":"'@KIT@/unix/kit' statusline","padding":0}
-hook	SessionStart	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit' sync --hook","timeout":10}]}
-hook	UserPromptSubmit	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit' handoff-hook","timeout":5}]}
-hook	Stop	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit' task stopcheck --hook","timeout":10}]}
-hook	PreToolUse	{"matcher":"Bash","hooks":[{"type":"command","command":"'@KIT@/unix/kit' task sendcheck --hook","timeout":10}]}
-hook	SubagentStop	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit' subagent-hook","timeout":10}]}
+statusline	claude	{"type":"command","command":"sh '@KIT@/unix/kit-gone.sh' '@KIT@/unix/kit-rs' statusline","padding":0}
+hook	SessionStart	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' sync --hook","timeout":10}]}
+hook	UserPromptSubmit	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' handoff-hook","timeout":5}]}
+hook	Stop	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' task stopcheck --hook","timeout":10}]}
+hook	PreToolUse	{"matcher":"Bash","hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' task sendcheck --hook","timeout":10}]}
+hook	SubagentStop	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' subagent-hook","timeout":10}]}
 mcp	a	(its home in it)
 mcp.omp	a	(its home in it)
 claude_mcp	account	config
@@ -13619,7 +13619,7 @@ d:
 home/.claude:
 grep: conf/state.tsv: No such file or directory
 
-@@gold swf.16 836
+@@gold swf.16 882
 
 cat: d/.agentkit: No such file or directory
 d:
@@ -13636,38 +13636,14 @@ home/.claude/skills/s1:
 SKILL.md
 skill	s1	1573048581
 claude_mcp	account	config
-statusline	claude	{"type":"command","command":"'@KIT@/unix/kit' statusline","padding":0}
-hook	SessionStart	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit' sync --hook","timeout":10}]}
-hook	UserPromptSubmit	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit' handoff-hook","timeout":5}]}
-hook	Stop	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit' task stopcheck --hook","timeout":10}]}
-hook	PreToolUse	{"matcher":"Bash","hooks":[{"type":"command","command":"'@KIT@/unix/kit' task sendcheck --hook","timeout":10}]}
-hook	SubagentStop	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit' subagent-hook","timeout":10}]}
+statusline	claude	{"type":"command","command":"sh '@KIT@/unix/kit-gone.sh' '@KIT@/unix/kit-rs' statusline","padding":0}
+hook	SessionStart	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' sync --hook","timeout":10}]}
+hook	UserPromptSubmit	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' handoff-hook","timeout":5}]}
+hook	Stop	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' task stopcheck --hook","timeout":10}]}
+hook	PreToolUse	{"matcher":"Bash","hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' task sendcheck --hook","timeout":10}]}
+hook	SubagentStop	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' subagent-hook","timeout":10}]}
 
-@@gold swf.17 836
-
-cat: d/.agentkit: No such file or directory
-d:
-
-home/.claude:
-CLAUDE.md
-settings.json
-skills
-
-home/.claude/skills:
-s1
-
-home/.claude/skills/s1:
-SKILL.md
-skill	s1	1573048581
-statusline	claude	{"type":"command","command":"'@KIT@/unix/kit' statusline","padding":0}
-hook	SessionStart	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit' sync --hook","timeout":10}]}
-hook	UserPromptSubmit	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit' handoff-hook","timeout":5}]}
-hook	Stop	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit' task stopcheck --hook","timeout":10}]}
-hook	PreToolUse	{"matcher":"Bash","hooks":[{"type":"command","command":"'@KIT@/unix/kit' task sendcheck --hook","timeout":10}]}
-hook	SubagentStop	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit' subagent-hook","timeout":10}]}
-claude_mcp	account	config
-
-@@gold swf.18 836
+@@gold swf.17 882
 
 cat: d/.agentkit: No such file or directory
 d:
@@ -13683,15 +13659,15 @@ s1
 home/.claude/skills/s1:
 SKILL.md
 skill	s1	1573048581
-statusline	claude	{"type":"command","command":"'@KIT@/unix/kit' statusline","padding":0}
-hook	SessionStart	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit' sync --hook","timeout":10}]}
-hook	UserPromptSubmit	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit' handoff-hook","timeout":5}]}
-hook	Stop	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit' task stopcheck --hook","timeout":10}]}
-hook	PreToolUse	{"matcher":"Bash","hooks":[{"type":"command","command":"'@KIT@/unix/kit' task sendcheck --hook","timeout":10}]}
-hook	SubagentStop	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit' subagent-hook","timeout":10}]}
+statusline	claude	{"type":"command","command":"sh '@KIT@/unix/kit-gone.sh' '@KIT@/unix/kit-rs' statusline","padding":0}
+hook	SessionStart	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' sync --hook","timeout":10}]}
+hook	UserPromptSubmit	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' handoff-hook","timeout":5}]}
+hook	Stop	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' task stopcheck --hook","timeout":10}]}
+hook	PreToolUse	{"matcher":"Bash","hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' task sendcheck --hook","timeout":10}]}
+hook	SubagentStop	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' subagent-hook","timeout":10}]}
 claude_mcp	account	config
 
-@@gold swf.19 836
+@@gold swf.18 882
 
 cat: d/.agentkit: No such file or directory
 d:
@@ -13707,15 +13683,39 @@ s1
 home/.claude/skills/s1:
 SKILL.md
 skill	s1	1573048581
-statusline	claude	{"type":"command","command":"'@KIT@/unix/kit' statusline","padding":0}
-hook	SessionStart	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit' sync --hook","timeout":10}]}
-hook	UserPromptSubmit	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit' handoff-hook","timeout":5}]}
-hook	Stop	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit' task stopcheck --hook","timeout":10}]}
-hook	PreToolUse	{"matcher":"Bash","hooks":[{"type":"command","command":"'@KIT@/unix/kit' task sendcheck --hook","timeout":10}]}
-hook	SubagentStop	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit' subagent-hook","timeout":10}]}
+statusline	claude	{"type":"command","command":"sh '@KIT@/unix/kit-gone.sh' '@KIT@/unix/kit-rs' statusline","padding":0}
+hook	SessionStart	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' sync --hook","timeout":10}]}
+hook	UserPromptSubmit	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' handoff-hook","timeout":5}]}
+hook	Stop	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' task stopcheck --hook","timeout":10}]}
+hook	PreToolUse	{"matcher":"Bash","hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' task sendcheck --hook","timeout":10}]}
+hook	SubagentStop	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' subagent-hook","timeout":10}]}
 claude_mcp	account	config
 
-@@gold swf.20 1006
+@@gold swf.19 882
+
+cat: d/.agentkit: No such file or directory
+d:
+
+home/.claude:
+CLAUDE.md
+settings.json
+skills
+
+home/.claude/skills:
+s1
+
+home/.claude/skills/s1:
+SKILL.md
+skill	s1	1573048581
+statusline	claude	{"type":"command","command":"sh '@KIT@/unix/kit-gone.sh' '@KIT@/unix/kit-rs' statusline","padding":0}
+hook	SessionStart	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' sync --hook","timeout":10}]}
+hook	UserPromptSubmit	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' handoff-hook","timeout":5}]}
+hook	Stop	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' task stopcheck --hook","timeout":10}]}
+hook	PreToolUse	{"matcher":"Bash","hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' task sendcheck --hook","timeout":10}]}
+hook	SubagentStop	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' subagent-hook","timeout":10}]}
+claude_mcp	account	config
+
+@@gold swf.20 1052
 
 W/d
 # kit：這個資料夾自己的規則、skill、MCP、外掛。只有在這裡（含子資料夾）開的 agent 會讀到，整個帳號和別的資料夾不受影響。
@@ -13730,12 +13730,12 @@ settings.json
 skills
 
 home/.claude/skills:
-statusline	claude	{"type":"command","command":"'@KIT@/unix/kit' statusline","padding":0}
-hook	SessionStart	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit' sync --hook","timeout":10}]}
-hook	UserPromptSubmit	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit' handoff-hook","timeout":5}]}
-hook	Stop	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit' task stopcheck --hook","timeout":10}]}
-hook	PreToolUse	{"matcher":"Bash","hooks":[{"type":"command","command":"'@KIT@/unix/kit' task sendcheck --hook","timeout":10}]}
-hook	SubagentStop	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit' subagent-hook","timeout":10}]}
+statusline	claude	{"type":"command","command":"sh '@KIT@/unix/kit-gone.sh' '@KIT@/unix/kit-rs' statusline","padding":0}
+hook	SessionStart	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' sync --hook","timeout":10}]}
+hook	UserPromptSubmit	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' handoff-hook","timeout":5}]}
+hook	Stop	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' task stopcheck --hook","timeout":10}]}
+hook	PreToolUse	{"matcher":"Bash","hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' task sendcheck --hook","timeout":10}]}
+hook	SubagentStop	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' subagent-hook","timeout":10}]}
 claude_mcp	account	config
 
 @@gold sy.1 3
@@ -13807,7 +13807,7 @@ kit: W/home/code/repo3：commit-msg 鉤子在 git 裡（W/home/code/repo3/hk/com
 @@gold tx.6 3
 .0
 
-@@gold txf.1 1440
+@@gold txf.1 2155
 -rwxr-xr-x repo2/.git/hooks/commit-msg
 -rw-r--r-- repo2/.git/hooks/commit-msg.pre-kit
 -rwxr-xr-x repo2/.git/hooks/commit-msg.sample
@@ -13819,23 +13819,28 @@ total 4
 -rw-r--r-- commit-msg
 #!/bin/sh
 # kit: commit-msg (kit sync put it): the commit names a task card (kit task check-commit). The hook that was here before
-# kit came, commit-msg.pre-kit, runs first.
+# kit came, commit-msg.pre-kit, runs first. A kit that cannot run (not there, broken): a check of the flow, not a gate, so
+# the commit is let through and kept in unchecked-commits.tsv, for kit task stopcheck to check once kit is back.
 if [ -x "$0.pre-kit" ]; then "$0.pre-kit" "$@"; r=$?; if [ $r != 0 ]; then exit $r; fi; fi
-if command -v kit >/dev/null 2>&1; then exec kit task check-commit "$1"; fi
-if command -v kit.cmd >/dev/null 2>&1; then exec kit.cmd task check-commit "$1"; fi
+k=kit; command -v kit >/dev/null 2>&1 || k=$HOME/.local/bin/kit
+"$k" task check-commit "$1" && exit 0
+r=$?; [ $r -gt 2 ] || exit $r
+c=${AGENTKIT_CONFIG:-$HOME/.config/agentkit}; mkdir -p "$c" 2>/dev/null
+printf '%s\t%s\t%s\t%s\t%s\n' "$(date +%s)" "$(git rev-parse --show-toplevel 2>/dev/null || pwd)" "$(sed -n '/^[^#]/{p;q;}' "$1" 2>/dev/null | tr '\t' ' ')" "kit 不能用（結束碼 ${r}）" "${KIT_TAB:-${HC_TERMINAL_ID:-$(id -un 2>/dev/null)}}" >> "$c/unchecked-commits.tsv" 2>/dev/null
+echo "kit: kit 不能用（結束碼 ${r}）：這次沒檢查任務，commit 放行；到 kit 的 clone 跑 sh unix/install.sh 裝回來" >&2
 exit 0
 claude_mcp	account	config
-statusline	claude	{"type":"command","command":"'@KIT@/unix/kit' statusline","padding":0}
-hook	SessionStart	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit' sync --hook","timeout":10}]}
-hook	UserPromptSubmit	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit' handoff-hook","timeout":5}]}
-hook	Stop	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit' task stopcheck --hook","timeout":10}]}
-hook	PreToolUse	{"matcher":"Bash","hooks":[{"type":"command","command":"'@KIT@/unix/kit' task sendcheck --hook","timeout":10}]}
-hook	SubagentStop	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit' subagent-hook","timeout":10}]}
+statusline	claude	{"type":"command","command":"sh '@KIT@/unix/kit-gone.sh' '@KIT@/unix/kit-rs' statusline","padding":0}
+hook	SessionStart	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' sync --hook","timeout":10}]}
+hook	UserPromptSubmit	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' handoff-hook","timeout":5}]}
+hook	Stop	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' task stopcheck --hook","timeout":10}]}
+hook	PreToolUse	{"matcher":"Bash","hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' task sendcheck --hook","timeout":10}]}
+hook	SubagentStop	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' subagent-hook","timeout":10}]}
 seen	rule:r	1
 seen	rule:s	1
 nag	kit_version	99.1.0 @VER@
 
-@@gold txf.2 1454
+@@gold txf.2 2169
 -rwxr-xr-x repo2/.git/hooks/commit-msg
 -rw-r--r-- repo2/.git/hooks/commit-msg.pre-kit
 -rwxr-xr-x repo2/.git/hooks/commit-msg.sample
@@ -13847,24 +13852,29 @@ total 4
 -rw-r--r-- commit-msg
 #!/bin/sh
 # kit: commit-msg (kit sync put it): the commit names a task card (kit task check-commit). The hook that was here before
-# kit came, commit-msg.pre-kit, runs first.
+# kit came, commit-msg.pre-kit, runs first. A kit that cannot run (not there, broken): a check of the flow, not a gate, so
+# the commit is let through and kept in unchecked-commits.tsv, for kit task stopcheck to check once kit is back.
 if [ -x "$0.pre-kit" ]; then "$0.pre-kit" "$@"; r=$?; if [ $r != 0 ]; then exit $r; fi; fi
-if command -v kit >/dev/null 2>&1; then exec kit task check-commit "$1"; fi
-if command -v kit.cmd >/dev/null 2>&1; then exec kit.cmd task check-commit "$1"; fi
+k=kit; command -v kit >/dev/null 2>&1 || k=$HOME/.local/bin/kit
+"$k" task check-commit "$1" && exit 0
+r=$?; [ $r -gt 2 ] || exit $r
+c=${AGENTKIT_CONFIG:-$HOME/.config/agentkit}; mkdir -p "$c" 2>/dev/null
+printf '%s\t%s\t%s\t%s\t%s\n' "$(date +%s)" "$(git rev-parse --show-toplevel 2>/dev/null || pwd)" "$(sed -n '/^[^#]/{p;q;}' "$1" 2>/dev/null | tr '\t' ' ')" "kit 不能用（結束碼 ${r}）" "${KIT_TAB:-${HC_TERMINAL_ID:-$(id -un 2>/dev/null)}}" >> "$c/unchecked-commits.tsv" 2>/dev/null
+echo "kit: kit 不能用（結束碼 ${r}）：這次沒檢查任務，commit 放行；到 kit 的 clone 跑 sh unix/install.sh 裝回來" >&2
 exit 0
-statusline	claude	{"type":"command","command":"'@KIT@/unix/kit' statusline","padding":0}
-hook	SessionStart	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit' sync --hook","timeout":10}]}
-hook	UserPromptSubmit	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit' handoff-hook","timeout":5}]}
-hook	Stop	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit' task stopcheck --hook","timeout":10}]}
-hook	PreToolUse	{"matcher":"Bash","hooks":[{"type":"command","command":"'@KIT@/unix/kit' task sendcheck --hook","timeout":10}]}
-hook	SubagentStop	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit' subagent-hook","timeout":10}]}
+statusline	claude	{"type":"command","command":"sh '@KIT@/unix/kit-gone.sh' '@KIT@/unix/kit-rs' statusline","padding":0}
+hook	SessionStart	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' sync --hook","timeout":10}]}
+hook	UserPromptSubmit	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' handoff-hook","timeout":5}]}
+hook	Stop	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' task stopcheck --hook","timeout":10}]}
+hook	PreToolUse	{"matcher":"Bash","hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' task sendcheck --hook","timeout":10}]}
+hook	SubagentStop	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' subagent-hook","timeout":10}]}
 nag	kit_version	99.1.0 @VER@
 claude_mcp	account	config
 seen	rule:r	1
 seen	rule:s	1
 seen	rule:t	1
 
-@@gold txf.3 1425
+@@gold txf.3 2140
 -rwxr-xr-x repo2/.git/hooks/commit-msg
 -rw-r--r-- repo2/.git/hooks/commit-msg.pre-kit
 -rwxr-xr-x repo2/.git/hooks/commit-msg.sample
@@ -13876,23 +13886,28 @@ total 4
 -rw-r--r-- commit-msg
 #!/bin/sh
 # kit: commit-msg (kit sync put it): the commit names a task card (kit task check-commit). The hook that was here before
-# kit came, commit-msg.pre-kit, runs first.
+# kit came, commit-msg.pre-kit, runs first. A kit that cannot run (not there, broken): a check of the flow, not a gate, so
+# the commit is let through and kept in unchecked-commits.tsv, for kit task stopcheck to check once kit is back.
 if [ -x "$0.pre-kit" ]; then "$0.pre-kit" "$@"; r=$?; if [ $r != 0 ]; then exit $r; fi; fi
-if command -v kit >/dev/null 2>&1; then exec kit task check-commit "$1"; fi
-if command -v kit.cmd >/dev/null 2>&1; then exec kit.cmd task check-commit "$1"; fi
+k=kit; command -v kit >/dev/null 2>&1 || k=$HOME/.local/bin/kit
+"$k" task check-commit "$1" && exit 0
+r=$?; [ $r -gt 2 ] || exit $r
+c=${AGENTKIT_CONFIG:-$HOME/.config/agentkit}; mkdir -p "$c" 2>/dev/null
+printf '%s\t%s\t%s\t%s\t%s\n' "$(date +%s)" "$(git rev-parse --show-toplevel 2>/dev/null || pwd)" "$(sed -n '/^[^#]/{p;q;}' "$1" 2>/dev/null | tr '\t' ' ')" "kit 不能用（結束碼 ${r}）" "${KIT_TAB:-${HC_TERMINAL_ID:-$(id -un 2>/dev/null)}}" >> "$c/unchecked-commits.tsv" 2>/dev/null
+echo "kit: kit 不能用（結束碼 ${r}）：這次沒檢查任務，commit 放行；到 kit 的 clone 跑 sh unix/install.sh 裝回來" >&2
 exit 0
-statusline	claude	{"type":"command","command":"'@KIT@/unix/kit' statusline","padding":0}
-hook	SessionStart	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit' sync --hook","timeout":10}]}
-hook	UserPromptSubmit	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit' handoff-hook","timeout":5}]}
-hook	Stop	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit' task stopcheck --hook","timeout":10}]}
-hook	PreToolUse	{"matcher":"Bash","hooks":[{"type":"command","command":"'@KIT@/unix/kit' task sendcheck --hook","timeout":10}]}
-hook	SubagentStop	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit' subagent-hook","timeout":10}]}
+statusline	claude	{"type":"command","command":"sh '@KIT@/unix/kit-gone.sh' '@KIT@/unix/kit-rs' statusline","padding":0}
+hook	SessionStart	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' sync --hook","timeout":10}]}
+hook	UserPromptSubmit	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' handoff-hook","timeout":5}]}
+hook	Stop	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' task stopcheck --hook","timeout":10}]}
+hook	PreToolUse	{"matcher":"Bash","hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' task sendcheck --hook","timeout":10}]}
+hook	SubagentStop	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' subagent-hook","timeout":10}]}
 claude_mcp	account	config
 seen	rule:r	1
 seen	rule:s	1
 seen	rule:t	1
 
-@@gold txf.4 1463
+@@gold txf.4 2178
 -rwxr-xr-x repo2/.git/hooks/commit-msg
 -rw-r--r-- repo2/.git/hooks/commit-msg.pre-kit
 -rwxr-xr-x repo2/.git/hooks/commit-msg.sample
@@ -13904,17 +13919,22 @@ total 4
 -rw-r--r-- commit-msg
 #!/bin/sh
 # kit: commit-msg (kit sync put it): the commit names a task card (kit task check-commit). The hook that was here before
-# kit came, commit-msg.pre-kit, runs first.
+# kit came, commit-msg.pre-kit, runs first. A kit that cannot run (not there, broken): a check of the flow, not a gate, so
+# the commit is let through and kept in unchecked-commits.tsv, for kit task stopcheck to check once kit is back.
 if [ -x "$0.pre-kit" ]; then "$0.pre-kit" "$@"; r=$?; if [ $r != 0 ]; then exit $r; fi; fi
-if command -v kit >/dev/null 2>&1; then exec kit task check-commit "$1"; fi
-if command -v kit.cmd >/dev/null 2>&1; then exec kit.cmd task check-commit "$1"; fi
+k=kit; command -v kit >/dev/null 2>&1 || k=$HOME/.local/bin/kit
+"$k" task check-commit "$1" && exit 0
+r=$?; [ $r -gt 2 ] || exit $r
+c=${AGENTKIT_CONFIG:-$HOME/.config/agentkit}; mkdir -p "$c" 2>/dev/null
+printf '%s\t%s\t%s\t%s\t%s\n' "$(date +%s)" "$(git rev-parse --show-toplevel 2>/dev/null || pwd)" "$(sed -n '/^[^#]/{p;q;}' "$1" 2>/dev/null | tr '\t' ' ')" "kit 不能用（結束碼 ${r}）" "${KIT_TAB:-${HC_TERMINAL_ID:-$(id -un 2>/dev/null)}}" >> "$c/unchecked-commits.tsv" 2>/dev/null
+echo "kit: kit 不能用（結束碼 ${r}）：這次沒檢查任務，commit 放行；到 kit 的 clone 跑 sh unix/install.sh 裝回來" >&2
 exit 0
-statusline	claude	{"type":"command","command":"'@KIT@/unix/kit' statusline","padding":0}
-hook	SessionStart	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit' sync --hook","timeout":10}]}
-hook	UserPromptSubmit	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit' handoff-hook","timeout":5}]}
-hook	Stop	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit' task stopcheck --hook","timeout":10}]}
-hook	PreToolUse	{"matcher":"Bash","hooks":[{"type":"command","command":"'@KIT@/unix/kit' task sendcheck --hook","timeout":10}]}
-hook	SubagentStop	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit' subagent-hook","timeout":10}]}
+statusline	claude	{"type":"command","command":"sh '@KIT@/unix/kit-gone.sh' '@KIT@/unix/kit-rs' statusline","padding":0}
+hook	SessionStart	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' sync --hook","timeout":10}]}
+hook	UserPromptSubmit	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' handoff-hook","timeout":5}]}
+hook	Stop	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' task stopcheck --hook","timeout":10}]}
+hook	PreToolUse	{"matcher":"Bash","hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' task sendcheck --hook","timeout":10}]}
+hook	SubagentStop	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' subagent-hook","timeout":10}]}
 claude_mcp	account	config
 seen	rule:a	1
 seen	b	1
@@ -13923,7 +13943,7 @@ seen	rule:r	1
 seen	rule:s	1
 seen	rule:t	1
 
-@@gold txf.5 1463
+@@gold txf.5 2178
 -rwxr-xr-x repo2/.git/hooks/commit-msg
 -rw-r--r-- repo2/.git/hooks/commit-msg.pre-kit
 -rwxr-xr-x repo2/.git/hooks/commit-msg.sample
@@ -13935,17 +13955,22 @@ total 4
 -rw-r--r-- commit-msg
 #!/bin/sh
 # kit: commit-msg (kit sync put it): the commit names a task card (kit task check-commit). The hook that was here before
-# kit came, commit-msg.pre-kit, runs first.
+# kit came, commit-msg.pre-kit, runs first. A kit that cannot run (not there, broken): a check of the flow, not a gate, so
+# the commit is let through and kept in unchecked-commits.tsv, for kit task stopcheck to check once kit is back.
 if [ -x "$0.pre-kit" ]; then "$0.pre-kit" "$@"; r=$?; if [ $r != 0 ]; then exit $r; fi; fi
-if command -v kit >/dev/null 2>&1; then exec kit task check-commit "$1"; fi
-if command -v kit.cmd >/dev/null 2>&1; then exec kit.cmd task check-commit "$1"; fi
+k=kit; command -v kit >/dev/null 2>&1 || k=$HOME/.local/bin/kit
+"$k" task check-commit "$1" && exit 0
+r=$?; [ $r -gt 2 ] || exit $r
+c=${AGENTKIT_CONFIG:-$HOME/.config/agentkit}; mkdir -p "$c" 2>/dev/null
+printf '%s\t%s\t%s\t%s\t%s\n' "$(date +%s)" "$(git rev-parse --show-toplevel 2>/dev/null || pwd)" "$(sed -n '/^[^#]/{p;q;}' "$1" 2>/dev/null | tr '\t' ' ')" "kit 不能用（結束碼 ${r}）" "${KIT_TAB:-${HC_TERMINAL_ID:-$(id -un 2>/dev/null)}}" >> "$c/unchecked-commits.tsv" 2>/dev/null
+echo "kit: kit 不能用（結束碼 ${r}）：這次沒檢查任務，commit 放行；到 kit 的 clone 跑 sh unix/install.sh 裝回來" >&2
 exit 0
-statusline	claude	{"type":"command","command":"'@KIT@/unix/kit' statusline","padding":0}
-hook	SessionStart	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit' sync --hook","timeout":10}]}
-hook	UserPromptSubmit	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit' handoff-hook","timeout":5}]}
-hook	Stop	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit' task stopcheck --hook","timeout":10}]}
-hook	PreToolUse	{"matcher":"Bash","hooks":[{"type":"command","command":"'@KIT@/unix/kit' task sendcheck --hook","timeout":10}]}
-hook	SubagentStop	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit' subagent-hook","timeout":10}]}
+statusline	claude	{"type":"command","command":"sh '@KIT@/unix/kit-gone.sh' '@KIT@/unix/kit-rs' statusline","padding":0}
+hook	SessionStart	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' sync --hook","timeout":10}]}
+hook	UserPromptSubmit	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' handoff-hook","timeout":5}]}
+hook	Stop	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' task stopcheck --hook","timeout":10}]}
+hook	PreToolUse	{"matcher":"Bash","hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' task sendcheck --hook","timeout":10}]}
+hook	SubagentStop	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' subagent-hook","timeout":10}]}
 claude_mcp	account	config
 seen	rule:a	1
 seen	b	1
@@ -13954,7 +13979,7 @@ seen	rule:r	1
 seen	rule:s	1
 seen	rule:t	1
 
-@@gold txf.6 1463
+@@gold txf.6 2178
 -rwxr-xr-x repo2/.git/hooks/commit-msg
 -rw-r--r-- repo2/.git/hooks/commit-msg.pre-kit
 -rwxr-xr-x repo2/.git/hooks/commit-msg.sample
@@ -13966,17 +13991,22 @@ total 4
 -rw-r--r-- commit-msg
 #!/bin/sh
 # kit: commit-msg (kit sync put it): the commit names a task card (kit task check-commit). The hook that was here before
-# kit came, commit-msg.pre-kit, runs first.
+# kit came, commit-msg.pre-kit, runs first. A kit that cannot run (not there, broken): a check of the flow, not a gate, so
+# the commit is let through and kept in unchecked-commits.tsv, for kit task stopcheck to check once kit is back.
 if [ -x "$0.pre-kit" ]; then "$0.pre-kit" "$@"; r=$?; if [ $r != 0 ]; then exit $r; fi; fi
-if command -v kit >/dev/null 2>&1; then exec kit task check-commit "$1"; fi
-if command -v kit.cmd >/dev/null 2>&1; then exec kit.cmd task check-commit "$1"; fi
+k=kit; command -v kit >/dev/null 2>&1 || k=$HOME/.local/bin/kit
+"$k" task check-commit "$1" && exit 0
+r=$?; [ $r -gt 2 ] || exit $r
+c=${AGENTKIT_CONFIG:-$HOME/.config/agentkit}; mkdir -p "$c" 2>/dev/null
+printf '%s\t%s\t%s\t%s\t%s\n' "$(date +%s)" "$(git rev-parse --show-toplevel 2>/dev/null || pwd)" "$(sed -n '/^[^#]/{p;q;}' "$1" 2>/dev/null | tr '\t' ' ')" "kit 不能用（結束碼 ${r}）" "${KIT_TAB:-${HC_TERMINAL_ID:-$(id -un 2>/dev/null)}}" >> "$c/unchecked-commits.tsv" 2>/dev/null
+echo "kit: kit 不能用（結束碼 ${r}）：這次沒檢查任務，commit 放行；到 kit 的 clone 跑 sh unix/install.sh 裝回來" >&2
 exit 0
-statusline	claude	{"type":"command","command":"'@KIT@/unix/kit' statusline","padding":0}
-hook	SessionStart	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit' sync --hook","timeout":10}]}
-hook	UserPromptSubmit	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit' handoff-hook","timeout":5}]}
-hook	Stop	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit' task stopcheck --hook","timeout":10}]}
-hook	PreToolUse	{"matcher":"Bash","hooks":[{"type":"command","command":"'@KIT@/unix/kit' task sendcheck --hook","timeout":10}]}
-hook	SubagentStop	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit' subagent-hook","timeout":10}]}
+statusline	claude	{"type":"command","command":"sh '@KIT@/unix/kit-gone.sh' '@KIT@/unix/kit-rs' statusline","padding":0}
+hook	SessionStart	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' sync --hook","timeout":10}]}
+hook	UserPromptSubmit	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' handoff-hook","timeout":5}]}
+hook	Stop	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' task stopcheck --hook","timeout":10}]}
+hook	PreToolUse	{"matcher":"Bash","hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' task sendcheck --hook","timeout":10}]}
+hook	SubagentStop	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' subagent-hook","timeout":10}]}
 claude_mcp	account	config
 seen	rule:a	1
 seen	b	1
@@ -13993,7 +14023,7 @@ kit: kit.yaml 的 compact 要是 1 到 99 的整數（對話用到幾 % 就壓�
 kit：完成。打  kit list  看有哪些
 .0
 
-@@gold vif.1 898
+@@gold vif.1 944
 # written by kit - use kit add / kit rm instead of editing
 sources:            # earlier sources win when names repeat
   - @T@/vr/src
@@ -14002,12 +14032,12 @@ removed: []    # kit rm; sync will not add these back
 skill	s1	2953629756
 mcp	m	3866488056
 claude_mcp	account	config
-statusline	claude	{"type":"command","command":"'@KIT@/unix/kit' statusline","padding":0}
-hook	SessionStart	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit' sync --hook","timeout":10}]}
-hook	UserPromptSubmit	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit' handoff-hook","timeout":5}]}
-hook	Stop	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit' task stopcheck --hook","timeout":10}]}
-hook	PreToolUse	{"matcher":"Bash","hooks":[{"type":"command","command":"'@KIT@/unix/kit' task sendcheck --hook","timeout":10}]}
-hook	SubagentStop	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit' subagent-hook","timeout":10}]}
+statusline	claude	{"type":"command","command":"sh '@KIT@/unix/kit-gone.sh' '@KIT@/unix/kit-rs' statusline","padding":0}
+hook	SessionStart	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' sync --hook","timeout":10}]}
+hook	UserPromptSubmit	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' handoff-hook","timeout":5}]}
+hook	Stop	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' task stopcheck --hook","timeout":10}]}
+hook	PreToolUse	{"matcher":"Bash","hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' task sendcheck --hook","timeout":10}]}
+hook	SubagentStop	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' subagent-hook","timeout":10}]}
 
 @@gold vr.1 674
   skill s1 → W/d/.claude/skills
@@ -14038,7 +14068,7 @@ kit: kit.yaml 的 compact 要是 1 到 99 的整數（對話用到幾 % 就壓�
 kit：新： skill:s 2  （要用就 kit add <種類> <名字>）
 .0
 
-@@gold vrf.1 2555
+@@gold vrf.1 2638
 dir:W/d:ver	claude:mcp:m2	570564c1 T =
 dir:W/d:ver	claude:rule:r2	9a6c8d12 T =
 dir:W/d:ver	claude:skill:s1	90116b16 T 2953629756
@@ -14077,17 +14107,17 @@ skill.agents	s1	2953629756
 mcp.omp	m	3866488056
 mcp.omp	m2	3866488056
 made	W/home/.codex/hooks.json	1
-hook.codex	SessionStart	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit' sync --hook","timeout":10}]}
-hook.codex	UserPromptSubmit	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit' handoff-hook","timeout":5}]}
-hook.codex	PreToolUse	{"matcher":"Bash|apply_patch","hooks":[{"type":"command","command":"'@KIT@/unix/kit' codex-guard","timeout":10}]}
+hook.codex	SessionStart	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' sync --hook","timeout":10}]}
+hook.codex	UserPromptSubmit	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' handoff-hook","timeout":5}]}
+hook.codex	PreToolUse	{"matcher":"Bash|apply_patch","hooks":[{"type":"command","command":"sh '@KIT@/unix/kit-gone.sh' '@KIT@/unix/kit-rs' codex-guard","timeout":10}]}
 told	codex-guard	1
 hook.omp	kit.js	1
-statusline	claude	{"type":"command","command":"'@KIT@/unix/kit' statusline","padding":0}
-hook	SessionStart	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit' sync --hook","timeout":10}]}
-hook	UserPromptSubmit	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit' handoff-hook","timeout":5}]}
-hook	Stop	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit' task stopcheck --hook","timeout":10}]}
-hook	PreToolUse	{"matcher":"Bash","hooks":[{"type":"command","command":"'@KIT@/unix/kit' task sendcheck --hook","timeout":10}]}
-hook	SubagentStop	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit' subagent-hook","timeout":10}]}
+statusline	claude	{"type":"command","command":"sh '@KIT@/unix/kit-gone.sh' '@KIT@/unix/kit-rs' statusline","padding":0}
+hook	SessionStart	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' sync --hook","timeout":10}]}
+hook	UserPromptSubmit	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' handoff-hook","timeout":5}]}
+hook	Stop	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' task stopcheck --hook","timeout":10}]}
+hook	PreToolUse	{"matcher":"Bash","hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' task sendcheck --hook","timeout":10}]}
+hook	SubagentStop	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' subagent-hook","timeout":10}]}
 <!-- agentkit:begin (managed by kit, do not edit) -->
 @W/conf/store/rules/r2.md
 <!-- agentkit:end -->
@@ -14104,7 +14134,7 @@ hook	SubagentStop	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit' subage
 @W/conf/store/rules/r2.md
 <!-- agentkit:end -->
 
-@@gold vrf.2 2581
+@@gold vrf.2 2664
 dir:W/d:ver	claude:mcp:m2	570564c1 T =
 dir:W/d:ver	claude:rule:r2	9a6c8d12 T =
 dir:W/d:ver	claude:skill:s1	90116b16 T 2953629756
@@ -14142,16 +14172,16 @@ skill.agents	s1	2953629756
 mcp.omp	m	3866488056
 mcp.omp	m2	3866488056
 made	W/home/.codex/hooks.json	1
-hook.codex	SessionStart	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit' sync --hook","timeout":10}]}
-hook.codex	UserPromptSubmit	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit' handoff-hook","timeout":5}]}
-hook.codex	PreToolUse	{"matcher":"Bash|apply_patch","hooks":[{"type":"command","command":"'@KIT@/unix/kit' codex-guard","timeout":10}]}
+hook.codex	SessionStart	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' sync --hook","timeout":10}]}
+hook.codex	UserPromptSubmit	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' handoff-hook","timeout":5}]}
+hook.codex	PreToolUse	{"matcher":"Bash|apply_patch","hooks":[{"type":"command","command":"sh '@KIT@/unix/kit-gone.sh' '@KIT@/unix/kit-rs' codex-guard","timeout":10}]}
 told	codex-guard	1
-statusline	claude	{"type":"command","command":"'@KIT@/unix/kit' statusline","padding":0}
-hook	SessionStart	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit' sync --hook","timeout":10}]}
-hook	UserPromptSubmit	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit' handoff-hook","timeout":5}]}
-hook	Stop	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit' task stopcheck --hook","timeout":10}]}
-hook	PreToolUse	{"matcher":"Bash","hooks":[{"type":"command","command":"'@KIT@/unix/kit' task sendcheck --hook","timeout":10}]}
-hook	SubagentStop	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit' subagent-hook","timeout":10}]}
+statusline	claude	{"type":"command","command":"sh '@KIT@/unix/kit-gone.sh' '@KIT@/unix/kit-rs' statusline","padding":0}
+hook	SessionStart	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' sync --hook","timeout":10}]}
+hook	UserPromptSubmit	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' handoff-hook","timeout":5}]}
+hook	Stop	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' task stopcheck --hook","timeout":10}]}
+hook	PreToolUse	{"matcher":"Bash","hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' task sendcheck --hook","timeout":10}]}
+hook	SubagentStop	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' subagent-hook","timeout":10}]}
 dir:W/d:trust	claude	none
 claude_mcp	account	config
 hook.omp	kit.js	1
@@ -14171,7 +14201,7 @@ hook.omp	kit.js	1
 @W/conf/store/rules/r2.md
 <!-- agentkit:end -->
 
-@@gold vrf.3 2581
+@@gold vrf.3 2664
 dir:W/d:ver	claude:mcp:m2	570564c1 T =
 dir:W/d:ver	claude:rule:r2	9a6c8d12 T =
 dir:W/d:ver	claude:skill:s1	90116b16 T 1746264427
@@ -14205,16 +14235,16 @@ mcp	m2	3866488056
 mcp.omp	m	3866488056
 mcp.omp	m2	3866488056
 made	W/home/.codex/hooks.json	1
-hook.codex	SessionStart	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit' sync --hook","timeout":10}]}
-hook.codex	UserPromptSubmit	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit' handoff-hook","timeout":5}]}
-hook.codex	PreToolUse	{"matcher":"Bash|apply_patch","hooks":[{"type":"command","command":"'@KIT@/unix/kit' codex-guard","timeout":10}]}
+hook.codex	SessionStart	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' sync --hook","timeout":10}]}
+hook.codex	UserPromptSubmit	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' handoff-hook","timeout":5}]}
+hook.codex	PreToolUse	{"matcher":"Bash|apply_patch","hooks":[{"type":"command","command":"sh '@KIT@/unix/kit-gone.sh' '@KIT@/unix/kit-rs' codex-guard","timeout":10}]}
 told	codex-guard	1
-statusline	claude	{"type":"command","command":"'@KIT@/unix/kit' statusline","padding":0}
-hook	SessionStart	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit' sync --hook","timeout":10}]}
-hook	UserPromptSubmit	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit' handoff-hook","timeout":5}]}
-hook	Stop	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit' task stopcheck --hook","timeout":10}]}
-hook	PreToolUse	{"matcher":"Bash","hooks":[{"type":"command","command":"'@KIT@/unix/kit' task sendcheck --hook","timeout":10}]}
-hook	SubagentStop	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit' subagent-hook","timeout":10}]}
+statusline	claude	{"type":"command","command":"sh '@KIT@/unix/kit-gone.sh' '@KIT@/unix/kit-rs' statusline","padding":0}
+hook	SessionStart	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' sync --hook","timeout":10}]}
+hook	UserPromptSubmit	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' handoff-hook","timeout":5}]}
+hook	Stop	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' task stopcheck --hook","timeout":10}]}
+hook	PreToolUse	{"matcher":"Bash","hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' task sendcheck --hook","timeout":10}]}
+hook	SubagentStop	{"hooks":[{"type":"command","command":"'@KIT@/unix/kit-rs' subagent-hook","timeout":10}]}
 dir:W/d:trust	claude	none
 dir:W/d:skill	s1	1746264427
 dir:W/d:skill.agents	s1	1746264427

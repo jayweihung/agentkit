@@ -503,7 +503,7 @@ impl Col {
         for x in a {
             c.arg(unsafe { std::ffi::OsStr::from_encoded_bytes_unchecked(x) });
         }
-        c.env_remove("KIT_RS_SH").env_remove("KIT_RS_PID").env_remove("KIT_LIB");
+        c.env_remove("KIT_RS_PID").env_remove("KIT_LIB");
         c
     }
     /// $(git ARGS 2>/dev/null): ok, its stdout (new lines at the end off)

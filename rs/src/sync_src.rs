@@ -185,7 +185,7 @@ impl Src {
         for x in a {
             c.arg(unsafe { std::ffi::OsStr::from_encoded_bytes_unchecked(x) });
         }
-        c.env_remove("KIT_RS_SH").env_remove("KIT_RS_SRC").env_remove("KIT_RS_MACHINE").env_remove("KIT_RS_APPROVALS").env_remove("KIT_RS_SIGNERS");
+        c.env_remove("KIT_RS_SRC").env_remove("KIT_RS_MACHINE").env_remove("KIT_RS_APPROVALS").env_remove("KIT_RS_SIGNERS");
         c.stdout(if cap { Stdio::piped() } else { Stdio::inherit() });
         c.stderr(match e {
             Err::Null => Stdio::null(),
@@ -211,7 +211,7 @@ impl Src {
         for x in a {
             c.arg(unsafe { std::ffi::OsStr::from_encoded_bytes_unchecked(x) });
         }
-        c.env_remove("KIT_RS_SH").env_remove("KIT_RS_SRC").env_remove("KIT_RS_MACHINE").env_remove("KIT_RS_APPROVALS").env_remove("KIT_RS_SIGNERS");
+        c.env_remove("KIT_RS_SRC").env_remove("KIT_RS_MACHINE").env_remove("KIT_RS_APPROVALS").env_remove("KIT_RS_SIGNERS");
         if env("GIT_SSH_COMMAND").is_empty() && self.git(&[b"config", b"core.sshCommand"], Err::Null).1.is_empty() {
             c.env("GIT_SSH_COMMAND", "ssh -o BatchMode=yes");
         }

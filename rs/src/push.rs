@@ -362,12 +362,11 @@ pub(crate) fn send_files(d: &[u8]) -> Vec<B> {
 }
 
 /// kit push --auto [--force] [--json] (push_auto): what agents left in the sources sent, at most every 10 minutes; each
-/// one sent by unix/kit's own kit push --to (KIT_RS_SH), as bash does; Windows: by kit-rs.exe itself (kit.ps1's words dropped
-/// as there: its stderr nowhere).
+/// one sent by kit's own kit push --to (Windows: kit.ps1's words dropped as there: its stderr nowhere).
 /// BG (Windows, kit.ps1's Push-AutoBg starts it): its words in push/auto.log, kept under 100 kB, after a "== time" line
 fn auto_main(force: bool, json: bool, bg: bool) -> i32 {
     use std::io::Write;
-    let sh = if cfg!(windows) { std::env::current_exe().ok().map(|x| x.into_os_string()) } else { std::env::var_os("KIT_RS_SH").filter(|v| !v.is_empty()) };
+    let sh = Some(crate::hooks::kit_exe());
     let Some(sh) = sh else { return die_now(json, "error", "找不到 kit 自己".as_bytes()) };
     let k = crate::Kit::from_env();
     let mut ck = crate::check::Ck::from_env();
@@ -479,10 +478,11 @@ fn auto_main(force: bool, json: bool, bg: bool) -> i32 {
         } else {
             let o = td.as_ref().and_then(|_| std::fs::File::create(&tmp).ok()).and_then(|f| {
                 let mut c = std::process::Command::new(&sh);
+                c.env_remove("KIT_RS_PID");
                 if cfg!(windows) {
-                    c.env_remove("KIT_RS_PID").stderr(std::process::Stdio::null());
+                    c.stderr(std::process::Stdio::null());
                 }
-                c.args(["push", "--to"]).arg(&dp).arg("--json").env_remove("KIT_RS_SH").stdin(std::process::Stdio::null()).stdout(f).status().ok()
+                c.args(["push", "--to"]).arg(&dp).arg("--json").stdin(std::process::Stdio::null()).stdout(f).status().ok()
             });
             let _ = o;
             let t = td.as_ref().and_then(|_| std::fs::read(&tmp).ok()).unwrap_or_default();

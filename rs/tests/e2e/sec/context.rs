@@ -535,7 +535,7 @@ done
     let full = r#"{"tool": "claude", "used": 250000, "window": 200000, "pct": 100, "source": "transcript", "model": "claude-sonnet-4-5"}"#;
     let out = cx(t, &["--pid", "1", "--tool", "claude", "--dir", &p8s]);
     t.check("context: past the window -> 100 %", out == full, &[&out]);
-    let o = t.run_capped(10, &ps(&t.repo().join("unix/kit")), &["context", "--pid"]); // (words kit-rs does not take: bash, rs-todo [context-other])
+    let o = t.run_capped(10, &ps(&t.kit_sh()), &["context", "--pid"]); // (words kit-rs does not take: bash, rs-todo [context-other])
     t.check("context: --pid with nothing after it -> how to use it (not a hang)", o.rc == 1 && o.has("用法：kit context"), &[&o]);
     let gone = kctx.join("claude-999999.json");
     t.w(&gone, "{}\n");
@@ -697,7 +697,9 @@ echo '{"session_id":"s-7","prompt":"hi"}' | sh -c "'{K}' handoff-hook; exit \$?"
                 rm(&e.path());
             }
         }
-        cp(&kjs, &d.join("ompacct.mjs"));
+        // (its kit: the library's kit-rs, here repo/unix's, which tests have not: the test's own kit instead)
+        let kj = std::fs::read_to_string(&kjs).unwrap_or_default().replace(&format!("{}/unix/kit-rs", t.repo().display()), &t.kit_sh().display().to_string());
+        t.w(&d.join("ompacct.mjs"), &kj);
         t.w(&d.join("ompho.mjs"), "const m = await import(process.argv[2]); const h = {}; m.default({ on: (e, f) => { h[e] = f; } });\nconst r = await h.before_agent_start({}, { sessionManager: { getSessionFile: () => process.argv[3] } });\nconsole.log(r?.message?.customType + \" \" + String(r?.message?.content ?? \"\").includes(\"85% full\"));\n");
         let out = t.run("node", &[&ps(&d.join("ompho.mjs")), &ps(&d.join("ompacct.mjs")), &ps(&osh)]).text().to_string();
         t.check("omp module: before each prompt it runs handoff-hook and tells the model", out == "kit-handoff true", &[&out]);

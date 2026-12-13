@@ -808,15 +808,12 @@ pub fn agents_main(a: &[B]) -> i32 {
 }
 
 /// take_lock : one kit at a time changes the sources (kit agent) or the tools' files (kit init, add, rm): $KIT_CONF/sync.lock, waited for; Err: busy (said)
-/// sync.lock.rs: unix/kit's pid (the parent) once kit-rs has kit's lock: kit-rs dies holding it (a crash, a kill), unix/kit
-/// takes the lock away (rs_unlock) instead of every kit waiting 10 minutes. Every way the lock is let go (let_go, on_stop,
-/// the panic hook) takes the mark away first: a mark left behind would let unix/kit remove the next kit's lock
+/// sync.lock.rs: this kit's pid once it has kit's lock: it dies holding it (a crash, SIGKILL), the next kit takes the lock
+/// away (lock_dead) instead of every kit waiting 10 minutes. Every way the lock is let go (let_go, on_stop, the panic hook)
+/// takes the mark away first: a mark left behind could name a pid gone while the next kit holds the lock
 pub(crate) fn lock_mark(l: &Path) {
     #[cfg(unix)]
     {
-        extern "C" {
-            fn getppid() -> i32;
-        }
         let m = l.with_file_name("sync.lock.rs");
         if let Ok(c) = std::ffi::CString::new(sh::pb(&m)) {
             let old = MARK.swap(c.into_raw(), std::sync::atomic::Ordering::SeqCst);
@@ -824,10 +821,43 @@ pub(crate) fn lock_mark(l: &Path) {
                 drop(unsafe { std::ffi::CString::from_raw(old) });
             }
         }
-        let _ = std::fs::write(&m, format!("{}\n", unsafe { getppid() }));
+        let _ = std::fs::write(&m, format!("{}\n", std::process::id()));
     }
     #[cfg(not(unix))]
     let _ = l;
+}
+/// lock_dead LOCK : its sync.lock.rs names a process no longer running (a kit killed holding it): taken away, true. The mark
+/// is renamed first, so of two kits that see it only one takes the lock away; a mark of a live kit put back. No mark (a kit
+/// before it wrote one, Windows): false, the callers' own rule (older than 10 minutes) is left
+pub(crate) fn lock_dead(l: &Path) -> bool {
+    #[cfg(unix)]
+    {
+        extern "C" {
+            fn kill(p: i32, s: i32) -> i32;
+        }
+        let m = l.with_file_name("sync.lock.rs");
+        let pid = |f: &Path| std::fs::read_to_string(f).ok().and_then(|x| x.trim().parse::<i32>().ok()).filter(|&p| p > 1);
+        let Some(p) = pid(&m) else { return false };
+        // (EPERM: running, as another user)
+        if unsafe { kill(p, 0) } == 0 || std::io::Error::last_os_error().raw_os_error() == Some(1) {
+            return false;
+        }
+        let t = l.with_file_name(format!("sync.lock.rs.{}", std::process::id()));
+        if std::fs::rename(&m, &t).is_err() {
+            return false;
+        }
+        if pid(&t) != Some(p) {
+            let _ = std::fs::rename(&t, &m);
+            return false;
+        }
+        let _ = std::fs::remove_file(&t);
+        std::fs::remove_dir(l).is_ok()
+    }
+    #[cfg(not(unix))]
+    {
+        let _ = l;
+        false
+    }
 }
 /// kit's lock let go (its sync.lock.rs first): as let_go
 #[cfg_attr(not(unix), allow(dead_code))]
@@ -843,7 +873,7 @@ pub(crate) fn take_lock(conf: &Path) -> Result<Option<PathBuf>, i32> {
     let mut i = 0;
     while std::fs::create_dir(&l).is_err() {
         let old = l.metadata().and_then(|m| m.modified()).ok().and_then(|t| t.elapsed().ok()).is_some_and(|d| d.as_secs() > 600);
-        if old && std::fs::remove_dir(&l).is_ok() {
+        if (old && std::fs::remove_dir(&l).is_ok()) || lock_dead(&l) {
             continue;
         }
         i += 1;
@@ -890,12 +920,17 @@ extern "C" {
     fn _exit(c: i32) -> !;
     fn signal(sig: i32, h: usize) -> usize;
 }
+/// the mark lock_mark wrote taken away (a signal handler's too: nothing but unlink)
 #[cfg(unix)]
-extern "C" fn on_stop(s: i32) {
+pub(crate) fn unmark() {
     let m = MARK.swap(std::ptr::null_mut(), std::sync::atomic::Ordering::SeqCst);
     if !m.is_null() {
         unsafe { unlink(m) };
     }
+}
+#[cfg(unix)]
+extern "C" fn on_stop(s: i32) {
+    unmark();
     let p = HELD.swap(std::ptr::null_mut(), std::sync::atomic::Ordering::SeqCst);
     if !p.is_null() {
         unsafe { rmdir(p) };

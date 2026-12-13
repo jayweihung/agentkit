@@ -121,7 +121,7 @@ impl A<'_> {
             format!("PATH={path}"),
             format!("KIT_RS={}", s(&self.f.join("kit-rs"))),
         ]);
-        let mut a = vec![format!("{}/tests/../unix/kit", s(&c.repo()))];
+        let mut a = vec![s(&c.kit_sh())];
         a.extend(args.iter().cloned());
         let t = &self.t;
         let rc = run_in(c, &cd, &env, &a, None, &t.join("o.r"), &t.join("e.r"));
@@ -329,6 +329,7 @@ esac
         let yr = u.side(&g, &e, &a);
         codes += &format!("{} {st}\n", c.read(&t.join("c.r")).trim_end());
         let mut yb = trim_nl(g.next("step"));
+        g.got(&[trim_nl(yr.clone()), b"\n".to_vec()].concat());
         if st == "TAB=3|add|--tab|t3|rule|r3" {
             yb = yr.clone(); // (a tab's folder not a whole path: kit-rs's own words, checked below; bash's cd read it from where kit ran)
         }

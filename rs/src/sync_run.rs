@@ -43,10 +43,11 @@ pub fn main(raw: &[B]) -> i32 {
     let l = crate::Kit::from_env().conf.join("sync.lock");
     if held {
         crate::agents::hold(&l);
+        crate::agents::lock_mark(&l); // (killed: the next kit takes it away, lock_dead)
     }
     let c = run(raw, hook, held);
     if held {
-        let _ = std::fs::remove_dir(&l); // (sync_hook's trap)
+        crate::agents::let_go(&l); // (sync_hook's trap)
     }
     c
 }

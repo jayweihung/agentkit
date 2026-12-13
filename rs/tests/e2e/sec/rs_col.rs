@@ -289,7 +289,7 @@ pub fn run(t: &mut Ctx) {
         wr: td.join("colrs"),
         codes: td.join("col.codes"),
         fall: fall.clone(),
-        kit: t.repo().join("unix/kit"),
+        kit: t.kit_sh(),
         day,
         me: me.clone(),
         cwd: None,

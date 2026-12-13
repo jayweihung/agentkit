@@ -49,9 +49,9 @@ pub fn set(e: &Env, kv: &[(&str, &str)]) -> Env {
     }
     e
 }
-/// unix/kit as the old sections named it ($HERE/../unix/kit: bash's own words say that path)
+/// kit as the agents run it (ctx.rs kit_sh: kit-rs, KIT_RS's)
 pub fn unix_kit(t: &Ctx) -> String {
-    format!("{}/tests/../unix/kit", t.repo().display())
+    t.kit_sh().display().to_string()
 }
 
 /// PROG ARGS in DIR with ENV only, stdin from IN (None: nothing): g::run_in with a stdin (the Stop hook's input)

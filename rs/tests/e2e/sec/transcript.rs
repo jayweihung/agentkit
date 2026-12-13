@@ -6,7 +6,7 @@ use std::path::{Path, PathBuf};
 
 /// INNER (a shell's line; Windows: a .cmd's) run by the fake claude FC, its stdout and stderr. Unix: under an sh of its own, so
 /// the claude's parent ($PPID, the tab's pid) is not the runner (KIT_PROC_TOP); kit-rs straight under the claude, as kit is
-/// now (no unix/kit between: KIT_RS_SH unset, else kit-rs looks above its parent)
+/// now
 fn fcl(t: &Ctx, fc: &Path, inner: &str) -> Out {
     let c = fc.display().to_string();
     if t.win() {
@@ -14,7 +14,6 @@ fn fcl(t: &Ctx, fc: &Path, inner: &str) -> Out {
         t.w(&f, format!("{inner}\r\n"));
         return t.run(&c, &["/d", "/c", &f.display().to_string()]);
     }
-    let inner = format!("unset KIT_RS_SH; {inner}");
     if t.mac() {
         t.run("sh", &["-c", "\"$0\" \"$1\"; :", &c, &inner])
     } else {
@@ -93,7 +92,7 @@ fn ts(t: &mut Ctx, fc: &Path, th: &Path, sid: &str, pid: &str, nest: bool) -> St
                 ("$PPID".to_string(), format!("'{}' -c", fc.display()))
             };
             let je = j.replace('"', "\\\"");
-            fcl(t, fc, &format!("{}{in2} \"unset KIT_RS_SH; printf '%s' '{je}' | '{k}' sync --hook; :\"", w(&up)));
+            fcl(t, fc, &format!("{}{in2} \"printf '%s' '{je}' | '{k}' sync --hook; :\"", w(&up)));
         }
     }
     t.unenv("KIT_TAB");

@@ -2,7 +2,7 @@
 //! codes. The files git tracks in kit's own clone (kit_repo), copied from its working folder (not .github, CHANGELOG, LICENSE,
 //! private-words.txt; never a link or a submodule), INSTALL.md and VERSION added, then scanned: no executables or archives,
 //! text only, no GitHub, none of the private words (in a file or a file's name). Any problem: the folder made is taken away.
-//! unix/kit hands it over at its top (KIT_RS_LIB: its KIT_LIB; Windows: kit-rs.exe's own folder, kit.ps1's KitLib). Exit 0;
+//! kit's folder: status.rs's kit_lib (Windows: kit-rs.exe's own folder, kit.ps1's KitLib). Exit 0;
 //! 1: stopped (said).
 use crate::card::B;
 use crate::check::{binary, grep_files, has_ci, Ck};
@@ -70,9 +70,9 @@ fn git(a: &[&[u8]]) -> (bool, B) {
     }
 }
 
-/// kit_repo: the clone kit was installed from (.repo), else the folder above KIT_LIB that has unix/kit and rs/Cargo.toml (kit-rs's source)
+/// kit_repo: the clone kit was installed from (.repo), else the folder above KIT_LIB that has unix/install.sh and rs/Cargo.toml (kit-rs's source)
 fn kit_repo(lib: &[u8]) -> Option<B> {
-    let ok = |d: &[u8]| is_file(&cat(&[d, b"/unix/kit"])) && is_file(&cat(&[d, b"/rs/Cargo.toml"]));
+    let ok = |d: &[u8]| is_file(&cat(&[d, b"/unix/install.sh"])) && is_file(&cat(&[d, b"/rs/Cargo.toml"]));
     let d = std::fs::read(bp(&cat(&[lib, b"/.repo"]))).map(chomp).unwrap_or_default();
     #[cfg(windows)]
     let d = d.strip_suffix(b"\r").map(<[u8]>::to_vec).unwrap_or(d); // (kit.ps1's Trim(): a .repo written with CR LF)
@@ -139,7 +139,7 @@ fn full_dir(d: &[u8]) -> Option<B> {
 }
 
 pub fn main(a: &[B]) -> i32 {
-    let lib = if cfg!(windows) { crate::tool::kit_lib().into_os_string().into_encoded_bytes() } else { std::env::var_os("KIT_RS_LIB").map(|v| v.into_encoded_bytes()).unwrap_or_default() };
+    let lib = crate::tool::kit_lib().into_os_string().into_encoded_bytes();
     if lib.is_empty() {
         return die("找不到 kit 的程式資料夾：先跑 kit self-update".as_bytes());
     }
@@ -169,7 +169,7 @@ pub fn main(a: &[B]) -> i32 {
     if ver.iter().any(|&c| !(c.is_ascii_alphanumeric() || b".+_-".contains(&c))) {
         return die(&cat(&["版本只能用英文、數字和 . + - _：".as_bytes(), &ver]));
     }
-    let Some(repo) = kit_repo(&lib) else { return die("找不到 kit 的原始碼（有 unix/kit 和 rs/Cargo.toml 的 git clone）".as_bytes()) };
+    let Some(repo) = kit_repo(&lib) else { return die("找不到 kit 的原始碼（有 unix/install.sh 和 rs/Cargo.toml 的 git clone）".as_bytes()) };
     if !git(&[b"-C", &repo, b"rev-parse", b"--git-dir"]).0 {
         return die(&cat(&[&repo, " 不是 git repo".as_bytes()]));
     }

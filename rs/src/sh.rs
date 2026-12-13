@@ -435,8 +435,8 @@ pub fn agent_pid(me: i64) -> Option<(i64, &'static str)> {
 }
 
 /// tab_of_parents : the KIT_TAB or HC_TERMINAL_ID of the nearest parent on a terminal that has one (sudo claude, su, a
-/// script the tab ran: the env lost it, the tab's own shell above still has it, #152), 12 at most from whoever ran kit (the
-/// unix/kit that ran this: KIT_RS_SH, its parent), looked up once (KIT_RS_TOP: unix/kit's already). None with
+/// script the tab ran: the env lost it, the tab's own shell above still has it, #152), 12 at most from whoever ran kit (this
+/// one's parent), looked up once (KIT_RS_TOP: given already). None with
 /// KIT_TAB_PARENTS=0, KIT_TASKS_HERE (asked from another machine), on Windows (as kit.ps1's Here-Tab), or none found (ssh, cron)
 pub fn tab_of_parents() -> B {
     static TOP: std::sync::OnceLock<B> = std::sync::OnceLock::new();
@@ -448,8 +448,7 @@ pub fn tab_of_parents() -> B {
         return t.into_encoded_bytes();
     }
     TOP.get_or_init(|| {
-        let me = crate::os::parent_id() as i64;
-        let mut p = if env("KIT_RS_SH").is_empty() { me } else { proc_ppid(me) };
+        let mut p = crate::os::parent_id() as i64;
         let mut i = 0;
         while i < 12 && p > 1 {
             let t: B = cmd_out("ps", &["-o", "tty=", "-p", &p.to_string()]).unwrap_or_default().into_iter().filter(|&c| c != b' ').collect();

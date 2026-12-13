@@ -59,7 +59,7 @@ fn kit_any(t: &mut Ctx, args: &[&str]) -> Out {
 /// KIT_RS_BACK: a tool not on PATH); kit install-deps: kit-rs ends a done install 4 (or 6), unix/kit does kit sync's part and lets
 /// the lock go (kit-rs alone: sync.lock left, the next kit waits for it)
 fn kd(t: &Ctx, args: &[&str]) -> Out {
-    t.run(&t.repo().join("unix/kit").display().to_string(), args)
+    t.run(&t.kit_sh().display().to_string(), args)
 }
 /// the old nd: an item's needs as python printed them ("" when there is no such item)
 fn nd(j: &Option<J>, name: &str) -> String {

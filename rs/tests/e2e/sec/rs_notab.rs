@@ -69,8 +69,8 @@ pub fn run(c: &mut Ctx) {
     // (lib.sh's KIT_TAB_PARENTS=0: this section is the one that looks; kit-rs run straight)
     c.unenv("KIT_TAB_PARENTS");
     c.unenv("KIT_RS");
-    // (kit-rs run straight, not through unix/kit: none of what unix/kit hands it; KIT_RS_SH would have it look above its parent)
-    for k in ["KIT_RS_SH", "KIT_RS_LIB", "KIT_LIB"] {
+    // (kit-rs run straight: kit's folder its own)
+    for k in ["KIT_RS_LIB", "KIT_LIB"] {
         c.unenv(k);
     }
     let t = c.dir();
@@ -108,9 +108,9 @@ pub fn run(c: &mut Ctx) {
     c.check("task new, the tab only a parent has: done by kit-rs, written as t7 (dev)", rc == 0 && first == "new|dev|t7", &[&rc, &first]);
     let (_, _, rc) = n.onpty("t7", &a(&["task", "say", "1", "從父格說"]));
     c.check("task say, the tab only a parent has: t7 (dev)", rc == 0 && last("1", 2, 5) == "reply|dev|t7|從父格說", &[&rc, &last("1", 2, 5)]);
-    let kit = s(&c.repo().join("unix/kit"));
-    let (_, _, rc) = n.onpty("t7", &["env".into(), format!("KIT_RS={rs}"), kit, "task".into(), "say".into(), "1".into(), "經過".into(), "unix/kit".into()]);
-    c.check("task say through unix/kit (KIT_RS_SH: its parent's parent looked at): t7", rc == 0 && last("1", 2, 5) == "reply|dev|t7|經過 unix/kit", &[&rc, &last("1", 2, 5)]);
+    let kit = s(&c.kit_sh());
+    let (_, _, rc) = n.onpty("t7", &["env".into(), format!("KIT_RS={rs}"), kit, "task".into(), "say".into(), "1".into(), "經過".into(), "kit".into()]);
+    c.check("task say through kit (the link to kit-rs, ctx.rs kit_sh): t7", rc == 0 && last("1", 2, 5) == "reply|dev|t7|經過 kit", &[&rc, &last("1", 2, 5)]);
     let mut v = vec!["env".to_string(), "KIT_TAB_PARENTS=0".into()];
     v.extend(a(&["task", "say", "1", "不找父格"]));
     let (_, _, rc) = n.onpty("t7", &v);

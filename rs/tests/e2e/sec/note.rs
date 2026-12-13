@@ -10,9 +10,8 @@ mod jv {
 }
 use jv::{jf, jp, kin, kin_out, kin_path, kin_path_out, run_in, J};
 
-/// kit-rs as unix/kit runs it ($0 ARGS…): from a bash of its own, its $$ in KIT_RS_PID. With KIT_RS_SH (Ctx's) kit-rs takes
-/// its parent for that bash and looks for the agent above it: a fake agent's kit needs one between them
-const LAUNCH: &str = "KIT_RS_PID=$$ \"$0\" \"$@\"; exit $?";
+/// kit-rs from a shell of its own (as a hook's command runs it): kit-rs looks for the agent above whoever ran it
+const LAUNCH: &str = "\"$0\" \"$@\"; exit $?";
 
 /// the text of a run (kin_out's, kit_out's: its stdout alone)
 fn so(o: &Out) -> &str {

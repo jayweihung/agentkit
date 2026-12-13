@@ -150,11 +150,10 @@ pub(crate) fn src_dir(src: &[u8]) -> PathBuf {
     let d0 = if is_url(src) { ksrc.join(p(&basename(src, b".git"))) } else { p(src) };
     std::fs::canonicalize(&d0).ok().filter(|x| x.is_dir()).unwrap_or(d0)
 }
-/// KIT_LIB: unix/kit's folder (KIT_RS_LIB, else KIT_RS_SH's); Windows: kit.ps1's $KitLib, the folder of the kit.ps1 that
-/// handed this over (KIT_RS_PS1), else kit-rs.exe's own (lib\ of an installed kit)
+/// KIT_LIB: kit's folder, the one this kit-rs is in (~/.local/bin/kit links to it: the link followed); Windows: kit.ps1's
+/// $KitLib, the folder of the kit.ps1 that handed this over (KIT_RS_PS1), else kit-rs.exe's own (lib\ of an installed kit).
+/// KIT_RS_LIB first, when it is given (a test's)
 pub(crate) fn kit_lib() -> PathBuf {
-    // (Windows: KIT_RS_LIB first too, when it is given: kit.cmd and kit.ps1 never set it, a test does)
-    #[cfg(windows)]
     if let Some(d) = std::env::var_os("KIT_RS_LIB").filter(|v| !v.is_empty()) {
         return PathBuf::from(d);
     }
@@ -162,9 +161,8 @@ pub(crate) fn kit_lib() -> PathBuf {
     if let Some(d) = std::env::var_os("KIT_RS_PS1").filter(|v| !v.is_empty()).map(PathBuf::from).or_else(|| std::env::current_exe().ok()).and_then(|f| f.parent().map(|p| p.to_path_buf())) {
         return d;
     }
-    std::env::var_os("KIT_RS_LIB").filter(|v| !v.is_empty()).map(PathBuf::from).unwrap_or_else(|| {
-        std::env::var_os("KIT_RS_SH").map(PathBuf::from).and_then(|f| f.parent().map(|p| p.to_path_buf())).unwrap_or_default()
-    })
+    let e = std::env::current_exe().unwrap_or_default();
+    std::fs::canonicalize(&e).unwrap_or(e).parent().map(|p| p.to_path_buf()).unwrap_or_default()
 }
 
 struct St {
@@ -759,7 +757,7 @@ fn sign_pending(n: &[u8], d: &Path, a: &[u8]) -> B {
     ])
 }
 
-/// kit office patrol|mine --json (unix/kit, KIT_RS_SH): its output, else nothing
+/// kit office patrol|mine --json (kit itself): its output, else nothing
 fn office_json(w: &[u8], lite: bool) -> B {
     use crate::os::OsStrExt;
     if cfg!(windows) {
@@ -772,8 +770,7 @@ fn office_json(w: &[u8], lite: bool) -> B {
         let h = c.output().ok().map(|o| o.stdout.trim_ascii().to_vec()).unwrap_or_default();
         return if h.starts_with(b"{\"error\"") { B::new() } else { h };
     }
-    let k = std::env::var_os("KIT_RS_SH").filter(|v| !v.is_empty()).unwrap_or_else(|| "kit".into());
-    let mut c = Command::new(k);
+    let mut c = crate::hooks::kit_self();
     c.arg("office").arg(std::ffi::OsStr::from_bytes(w)).arg("--json").stdin(Stdio::null()).stderr(Stdio::null());
     if lite {
         c.env("TASK_LITE", "1");

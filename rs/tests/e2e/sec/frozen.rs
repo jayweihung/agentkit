@@ -1,4 +1,4 @@
-//! the repo's own files: unix/kit only starts kit-rs, tests/sections.txt well formed, the files of rs/ with
+//! the repo's own files: unix/kit only a mark for older kits' self-update, tests/sections.txt well formed, the files of rs/ with
 //! a line of their own used by main.rs alone, no conflict markers. Linux and Mac only.
 use crate::ctx::Ctx;
 use std::path::{Path, PathBuf};
@@ -24,9 +24,17 @@ pub fn run(t: &mut Ctx) {
         return t.skip("Linux and Mac only");
     }
     let r = t.repo();
-    // ---------- unix/kit only starts kit-rs (#357): nothing of kit comes back into bash ----------
-    let n = t.read(r.join("unix/kit")).lines().filter(|l| !l.trim_start().is_empty() && !l.trim_start().starts_with('#')).count();
-    t.check(&format!("unix/kit only starts kit-rs: {n} lines of code (at most 60)"), n <= 60, &[]);
+    // ---------- unix/kit is not kit (#372: ~/.local/bin/kit is kit-rs): only KIT_NEEDS_RS=1, which an older kit's self-update
+    // reads to place the new version's kit-rs first; not a program ----------
+    let code: Vec<String> = t.read(r.join("unix/kit")).lines().filter(|l| !l.trim_start().is_empty() && !l.trim_start().starts_with('#')).map(String::from).collect();
+    #[cfg(unix)]
+    let x = {
+        use std::os::unix::fs::PermissionsExt;
+        std::fs::metadata(r.join("unix/kit")).is_ok_and(|m| m.permissions().mode() & 0o111 != 0)
+    };
+    #[cfg(not(unix))]
+    let x = false;
+    t.check("unix/kit: only KIT_NEEDS_RS=1, not a program", code == ["KIT_NEEDS_RS=1"] && !x, &[&code.join("\n")]);
     let sec = t.read(&r.join("tests/sections.txt"));
     // ---------- tests/sections.txt: every line has its " : " (one left as "x :", its patterns on the next line: run.sh lost their
     // sections, run.ps1 -Changed stopped) ----------

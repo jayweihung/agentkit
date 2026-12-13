@@ -19,7 +19,7 @@ pub fn run(t: &mut Ctx) {
                 s.get(j).is_some_and(|&c| !(b' '..=b'~').contains(&c))
             })
         };
-        let files: Vec<String> = ["unix/kit", "unix/install.sh"].iter().filter_map(|f| std::fs::read(r.join(f)).ok().filter(|b| b.split(|&c| c == b'\n').any(bad)).map(|_| f.to_string())).collect();
+        let files: Vec<String> = ["unix/kit-gone.sh", "unix/install.sh"].iter().filter_map(|f| std::fs::read(r.join(f)).ok().filter(|b| b.split(|&c| c == b'\n').any(bad)).map(|_| f.to_string())).collect();
         t.check("no $var directly before non-ASCII (bash 3.2 reads it as part of the name)", files.is_empty(), &[&files.join(" ")]);
         return;
     }

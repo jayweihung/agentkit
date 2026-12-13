@@ -53,11 +53,11 @@ fn newer_in(p: &Path, t: (i64, i64)) -> bool {
 /// list_cached's file: cache/list-<key>.json
 fn cache_file(conf: &Path, here: &[B; 3]) -> PathBuf {
     // the key: --dir, --pid, --tool, PATH, HOME, CLAUDE_CONFIG_DIR, the AGENTKIT_ and KIT_ variables (env | grep | sort),
-    // (KIT_RS_SH, KIT_RS_PID, KIT_RS_LIB: what unix/kit gives kit-rs only)
+    // (KIT_RS_LIB: a test's; KIT_RS_PID: main.rs's)
     let mut k = cat(&[&here[0], b"|", &here[1], b"|", &here[2], b"|", &envb("PATH"), b"|", &envb("HOME"), b"|", &envb("CLAUDE_CONFIG_DIR"), b"\n"]);
     let mut ev: Vec<B> = Vec::new();
     for (n, v) in std::env::vars_os() {
-        if n == "KIT_RS_SH" || n == "KIT_RS_PID" || n == "KIT_RS_LIB" {
+        if n == "KIT_RS_LIB" || n == "KIT_RS_PID" {
             continue;
         }
         let l = cat(&[n.as_encoded_bytes(), b"=", v.as_encoded_bytes()]);
@@ -326,7 +326,7 @@ fn work_out(k: &crate::Kit, f: &Path, here: &[B; 3]) -> Result<B, i32> {
     let ps = crate::sync_files::Paths::from_env();
     let mut w = cat(&[&h_now(&k.conf), b"\n"]);
     let mut r = |x: &[u8]| w.extend_from_slice(&cat(&[b"r ", x, b"\n"]));
-    r(&envb("KIT_RS_SH"));
+    r(&crate::hooks::kit_exe().into_encoded_bytes());
     r(&cat(&[&ps.claude_dir, b"/skills"]));
     r(&cat(&[&ps.home, b"/.agents/skills"]));
     for x in ck.src_dirs().unwrap_or_default() {

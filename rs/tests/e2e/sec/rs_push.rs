@@ -142,7 +142,7 @@ impl U<'_> {
         e.extend(env.iter().map(|x| x.to_string()));
         let mut l = String::from("exec env");
         e.iter().for_each(|x| l += &format!(" {}", sq(x)));
-        l += &format!(" {} push", sq(&s(&self.c.repo().join("unix/kit"))));
+        l += &format!(" {} push", sq(&s(&self.c.kit_sh())));
         args.iter().for_each(|x| l += &format!(" {}", sq(x)));
         let go = self.t.join("push-go.sh");
         self.c.w(&go, l + "\n");

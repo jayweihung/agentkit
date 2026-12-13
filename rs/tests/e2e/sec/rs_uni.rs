@@ -31,7 +31,7 @@ impl U<'_> {
     }
     /// kit as the user runs it in the case's folder (unix/kit, kit-rs its), the fake tools first
     fn kh(&self, args: &[&str]) {
-        let mut a = vec![s(&self.c.repo().join("unix/kit"))];
+        let mut a = vec![s(&self.c.kit_sh())];
         a.extend(args.iter().map(|x| x.to_string()));
         let n = self.p.join(".kh");
         let env = [format!("HOME={}", s(&self.h)), self.path(), format!("KIT_RS={}", s(&self.c.kit_rs()))];
@@ -414,6 +414,7 @@ pub fn run(c: &mut Ctx) {
         cp_r(&u.p, &u.tpl);
         let want = g.next("case");
         let (_, got) = u.side(sname, args);
+        g.got(&got);
         n_case += 1;
         if want != got {
             bad += &format!(" {name}");
@@ -562,16 +563,23 @@ pub fn run(c: &mut Ctx) {
         badodd.is_empty() && !fall.lines().any(|l| l.starts_with("uninstall-odd")),
         &[&badodd.join(" "), &fall],
     );
-    // kit-rs dying while it holds kit's lock (KIT_RS_TEST_PANIC_AFTER: killed after its first write): unix/kit (the launcher)
-    // takes the lock (and kit-rs's sync.lock.rs) away; one held by another kit (its sync.lock.rs another pid) stays
-    let kit = s(&c.repo().join("unix/kit"));
+    // kit-rs killed (SIGKILL: nothing let go) while it holds kit's lock (KIT_RS_TEST_PANIC_AFTER: after its first write): the
+    // lock and its sync.lock.rs (the dead kit's pid) left; the next kit takes them away (lock_dead), not busy for 10 minutes.
+    // One held by another kit (its sync.lock.rs a live pid) stays
+    let kit = s(&c.kit_sh());
     let ks = format!("KIT_RS={}", s(&c.kit_rs()));
     let (o, e) = (t.join("lk.o"), t.join("lk.e"));
     rm_rf(&u.p);
     let _ = std::fs::create_dir_all(&u.p);
     full(&u);
     let rc = run_in(c, &u.p, &[format!("HOME={}", s(&u.h)), ks.clone(), "KIT_TEST=1".into(), "KIT_RS_TEST_PANIC_AFTER=1".into(), u.path()], &[kit.clone(), "uninstall".into()], None, &o, &e);
-    c.check("kit uninstall: kit-rs dead holding kit's lock (abort): unix/kit takes the lock away", rc > 128 && !u.cf.join("sync.lock").exists() && !u.cf.join("sync.lock.rs").exists(), &[&rc, &c.read(&e)]);
+    let left = u.cf.join("sync.lock").is_dir() && u.cf.join("sync.lock.rs").is_file();
+    let rc2 = run_in(c, &u.p, &[format!("HOME={}", s(&u.h)), ks.clone(), "KIT_LOCK_WAIT=0".into(), u.path()], &[kit.clone(), "uninstall".into()], None, &o, &e);
+    c.check(
+        "kit uninstall: kit-rs killed holding kit's lock: the next kit takes the lock (and the dead one's sync.lock.rs) away",
+        rc > 128 && left && !c.read(&e).contains("另一個 kit 正在跑") && !u.cf.join("sync.lock").exists() && !u.cf.join("sync.lock.rs").exists(),
+        &[&rc, &rc2, &left, &c.read(&e)],
+    );
     rm_rf(&u.p);
     let _ = std::fs::create_dir_all(&u.p);
     full(&u);

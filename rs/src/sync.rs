@@ -9,17 +9,10 @@ use std::path::Path;
 fn env(k: &str) -> B {
     std::env::var_os(k).map(|v| v.into_encoded_bytes()).unwrap_or_default()
 }
-fn num(b: &[u8]) -> i64 {
-    crate::awk::num(b) as i64
-}
 
-/// bash's $PPID: the parent of the unix/kit that ran this (KIT_RS_SH), else this one's parent
+/// whoever ran kit: this one's parent
 fn bash_ppid() -> i64 {
-    let me = crate::os::parent_id() as i64;
-    if env("KIT_RS_SH").is_empty() {
-        return me;
-    }
-    cmd_out("ps", &["-o", "ppid=", "-p", &me.to_string()]).map_or(0, |v| num(&v))
+    crate::os::parent_id() as i64
 }
 /// ps -o comm= -p P, its last part after /
 fn comm(p: i64) -> B {
@@ -205,10 +198,10 @@ pub fn hook_main() -> i32 {
 }
 
 /// sync_hook's background sync: kit's lock (none: another sync is running), last-sync touched, sync.log kept short, then
-/// unix/kit sync --hook-run in the background, its words in sync.log after a "== time" line
+/// kit sync --hook-run in the background, its words in sync.log after a "== time" line
 fn start_bg(k: &crate::Kit) {
     let (lock, log) = (k.conf.join("sync.lock"), k.conf.join("sync.log"));
-    if lock.is_dir() && older_10min(&lock, k.now) {
+    if lock.is_dir() && (older_10min(&lock, k.now) || crate::agents::lock_dead(&lock)) {
         let _ = std::fs::remove_dir(&lock);
     }
     if std::fs::create_dir(&lock).is_err() {
@@ -219,7 +212,7 @@ fn start_bg(k: &crate::Kit) {
         let _ = std::fs::rename(&log, k.conf.join("sync.log.old"));
     }
     // (Windows: this kit-rs again, on its own: Claude's hook does not wait for it; its words as they are, LF, as kit.ps1's Sync-Bg)
-    let sh = if cfg!(windows) { std::env::current_exe().ok().map(|x| x.into_os_string()) } else { std::env::var_os("KIT_RS_SH").filter(|v| !v.is_empty()) };
+    let sh = Some(crate::hooks::kit_exe());
     let started = sh.zip(std::fs::OpenOptions::new().create(true).append(true).open(&log).ok()).is_some_and(|(sh, mut f)| {
         use std::io::Write;
         let d = crate::sh::date(&["+%Y-%m-%d %H:%M:%S"]).unwrap_or_default();

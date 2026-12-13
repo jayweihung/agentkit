@@ -749,7 +749,7 @@ pub fn run(t: &mut Ctx) {
         h,
         p: p.clone(),
         sys: td.join("sys"),
-        kit: t.repo().join("unix/kit"),
+        kit: t.kit_sh(),
         rs: t.kit_rs(),
         fall: fall.clone(),
         id,
@@ -819,6 +819,7 @@ pub fn run(t: &mut Ctx) {
     for (name, setup, args) in tool {
         let gold = gd.next("case");
         let got = x.side(t, *setup, args);
+        gd.got(&got);
         n_case += 1;
         if gold != got {
             bad += &format!(" {name}");
@@ -971,6 +972,7 @@ pub fn run(t: &mut Ctx) {
     for (name, setup, args) in &deps {
         let gold = gd.next("dcase");
         let got = x.dside(t, *setup, args);
+        gd.got(&got);
         n_case += 1;
         if gold != got {
             bad += &format!(" {name}");

@@ -1,10 +1,10 @@
 //! kit self-update in Rust (#291): unix/kit's cmd_self_update and rs_place, the same words, git calls and files. kit is
 //! installed again from its clone (the approved commit with signed approvals: the list read and its signature checked by
-//! sync_src.rs's Src, as kit sync does; else what the clone's upstream has, else its HEAD), never to a version whose kit task
-//! is kit-rs's only (KIT_NEEDS_RS=1) unless that version's kit-rs can be placed; then the kit-rs of the commit installed is
+//! sync_src.rs's Src, as kit sync does; else what the clone's upstream has, else its HEAD), never to a version whose kit-rs
+//! cannot be placed; then the kit-rs of the commit installed is
 //! placed only when it was built from that commit, its sha256 (worked out here) is the record's (approvals: the signed
 //! approved.txt's kit-rs line naming the commit; else ~/src/kit-rs.git's SHA256SUMS) and it says that commit itself.
-//! unix/kit hands it over at its top (KIT_RS_LIB: its KIT_LIB). Exit 0; 1: stopped (said).
+//! kit's folder: status.rs's kit_lib. Exit 0; 1: stopped (said).
 use crate::card::B;
 use crate::check::{src_name, Ck};
 use crate::sync_src::{Err as E, Src};
@@ -242,15 +242,12 @@ impl Up {
             say(&cat(&["kit：kit-rs 放好了（".as_bytes(), &f, "，sha256 對過".as_bytes(), rec, "）".as_bytes()]));
             Ok(())
         } else {
-            let _ = std::fs::remove_file(bp(&t));
-            if !cfg!(windows) {
-                let _ = std::fs::remove_file(bp(&kr));
-            } // (Windows: the old kit-rs.exe kept: kit.cmd runs it only while it says the commit installed, else says how to put it back)
+            let _ = std::fs::remove_file(bp(&t)); // (the kit-rs there kept: an older kit-rs still runs, none does not)
             // (Windows: this version's own lib\install.ps1 with the clone and the commit: the clone's may be older, self-update never moves it)
             let repo = read(&cat(&[&self.lib, b"/.repo"])).map(|v| v.trim_ascii().to_vec()).unwrap_or_default();
             let win_fix = cat(&["）：kit 沒有它不能用，跑  powershell -NoProfile -ExecutionPolicy Bypass -File \"".as_bytes(), &crate::sh::join(&self.lib, b"install.ps1"), b"\" -Repo \"", &repo, b"\" -Rev ", c1, "  裝回來".as_bytes()]);
             st.set(b"rs", b"why", Some(&why));
-            say(&cat(&["kit：沒放 kit-rs（".as_bytes(), &why, if cfg!(windows) { &win_fix[..] } else if !std::fs::read(bp(&j(&self.lib, b"kit"))).is_ok_and(|k| k.split(|&c| c == b'\n').any(|l| l == b"KIT_NEEDS_RS=1")) { "），照舊全用 bash".as_bytes() } else { "）：kit 沒有它不能用，到 clone 裡跑 sh unix/install.sh 看怎麼裝回來".as_bytes() }]));
+            say(&cat(&["kit：沒放 kit-rs（".as_bytes(), &why, if cfg!(windows) { &win_fix[..] } else { "）：kit 沒有它不能用，到 clone 裡跑 sh unix/install.sh 看怎麼裝回來".as_bytes() }]));
             Err(why)
         }
     }
@@ -293,9 +290,9 @@ fn file_hash(p: &[u8]) -> B {
 /// kit-rs self-update (unix/kit's cmd_self_update)
 pub fn main() -> i32 {
     let odd = || -> i32 { die("machine.yaml、state.tsv 或 kit 的 .repo、.rev 讀不懂：不更新 kit（kit check、kit status 看哪裡寫壞了）".as_bytes()) };
-    // KIT_LIB: unix/kit's (KIT_RS_LIB); Windows: the folder of the kit.ps1 next to kit-rs.exe (kit.cmd's KIT_RS_PS1)
+    // KIT_LIB: status.rs's kit_lib; Windows: the folder of the kit.ps1 next to kit-rs.exe (kit.cmd's KIT_RS_PS1)
     std::env::set_var("KIT_RS_DIE1", "1");
-    let lib = if cfg!(windows) { bp(&env("KIT_RS_PS1")).parent().map(|d| crate::sh::pb(d)).unwrap_or_default() } else { env("KIT_RS_LIB") };
+    let lib = if cfg!(windows) { bp(&env("KIT_RS_PS1")).parent().map(|d| crate::sh::pb(d)).unwrap_or_default() } else { crate::sh::pb(&crate::status::kit_lib()) };
     if lib.is_empty() {
         return odd();
     }
@@ -340,6 +337,18 @@ pub fn main() -> i32 {
     let Some(repo) = repo_file.map(|x| if cfg!(windows) { x.trim_ascii().to_vec() } else { chomp(x) }) else { die(format!("不知道 kit 是從哪個 clone 裝的；請到 clone 裡 git pull 後重跑 {inst}").as_bytes()) };
     if !bp(&cat(&[&repo, b"/.git"])).is_dir() {
         die(&cat(&["找不到 clone：".as_bytes(), &repo]));
+    }
+    // kit-rs crashing here: how to have a newer one without it
+    if !cfg!(windows) {
+        let r = String::from_utf8_lossy(&repo).into_owned();
+        let prev = std::panic::take_hook();
+        std::panic::set_hook(Box::new(move |i| {
+            prev(i);
+            eprintln!("kit: kit-rs 做 self-update 時當掉了。換新版：git -C {r} fetch && s=$(git -C {r} show '@{{u}}:unix/install.sh') && sh -c \"$s\" sh --repo {r} --rev '@{{u}}'");
+        }));
+    }
+    if env("KIT_TEST") == b"1" && !env("KIT_RS_TEST_SELF_UPDATE_PANIC").is_empty() {
+        panic!("KIT_RS_TEST_SELF_UPDATE_PANIC: a test's crash");
     }
     let approvals = !appr.is_empty();
     let mut u = Up { lib: lib.clone(), src: Src::for_self(appr, sign), approved: None, approvals };
@@ -392,17 +401,15 @@ pub fn main() -> i32 {
     } else if !approvals {
         say(&cat(&["kit：".as_bytes(), &repo, " 現在的分支沒有 upstream，裝的是本機的 HEAD（可能有還沒過 CI 的 commit）".as_bytes()]));
     }
-    // (#291) a version whose kit task, kit pending are kit-rs's only: not gone to without its kit-rs; kit as it is, why said
+    // (#291) kit is kit-rs: a version is not gone to without its kit-rs; kit as it is, why said. Windows: only a version whose
+    // unix/kit says KIT_NEEDS_RS=1 (kit.cmd runs kit-rs.exe only while it says the commit installed, else says how to put it back)
     let head = if rev.is_empty() { b"HEAD".to_vec() } else { rev.clone() };
     let (ok, to) = run(b"git", &[b"-C", &repo, b"rev-parse", b"-q", b"--verify", &cat(&[&head, b"^{commit}"])], false);
     let to = if ok { to } else { B::new() };
-    // (Windows too: kit.cmd runs kit-rs.exe only while it says the commit installed; nothing else there for kit task, sync…)
-    if !to.is_empty() && to != before {
-        let k = run(b"git", &[b"-C", &repo, b"show", &cat(&[&to, b":unix/kit"])], false).1;
-        if k.split(|&c| c == b'\n').any(|l| l.starts_with(b"KIT_NEEDS_RS=1")) {
-            if let Err(why) = u.place(&to, true) {
-                die(&cat(&["不更新到 ".as_bytes(), cut12(&to), "：那一版的 kit task、kit pending 只有新版 kit（kit-rs），可是它的 kit-rs 放不上來（".as_bytes(), &why, "）；kit 維持 ".as_bytes(), &u.version(), "（".as_bytes(), cut12(&before), "）".as_bytes()]));
-            }
+    let needs = |to: &[u8]| !cfg!(windows) || run(b"git", &[b"-C", &repo, b"show", &cat(&[to, b":unix/kit"])], false).1.split(|&c| c == b'\n').any(|l| l.starts_with(b"KIT_NEEDS_RS=1"));
+    if !to.is_empty() && to != before && needs(&to) {
+        if let Err(why) = u.place(&to, true) {
+            die(&cat(&["不更新到 ".as_bytes(), cut12(&to), "：那一版的 kit task、kit pending 只有新版 kit（kit-rs），可是它的 kit-rs 放不上來（".as_bytes(), &why, "）；kit 維持 ".as_bytes(), &u.version(), "（".as_bytes(), cut12(&before), "）".as_bytes()]));
         }
     }
     let mut a: Vec<&[u8]> = vec![&repo, b"/unix/install.sh"];

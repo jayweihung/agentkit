@@ -31,7 +31,7 @@ pub fn json_str(x: &[u8]) -> B {
     o.push(b'"');
     o
 }
-/// the kit the tools run: ~/.local/bin/kit, else KIT_LIB's
+/// the kit the tools run: ~/.local/bin/kit, else KIT_LIB's kit-rs
 pub(crate) fn kit_path(lib: &Path) -> B {
     let k = cat(&[&env("HOME"), b"/.local/bin/kit"]);
     let ex = std::fs::metadata(bp(&k)).is_ok_and(|m| {
@@ -41,15 +41,18 @@ pub(crate) fn kit_path(lib: &Path) -> B {
     if ex {
         k
     } else {
-        cat(&[lib.as_os_str().as_encoded_bytes(), b"/kit"])
+        cat(&[lib.as_os_str().as_encoded_bytes(), b"/kit-rs"])
     }
 }
-/// what Claude's, Codex's and omp's hooks run for kit ARGS: unix/kit's 'KIT' ARGS; Windows: the kit.cmd next to lib, its path
-/// with / and not quoted (Git Bash, PowerShell and cmd.exe all run it so; a quoted one followed by words is a syntax error in
-/// PowerShell), when only of [A-Za-z0-9:/._-]; else Windows PowerShell calling it (' doubled inside its '…')
+/// what Claude's, Codex's and omp's hooks run for kit ARGS: 'KIT' ARGS; statusline and codex-guard through kit-gone.sh (lib's), which
+/// says what to do when kit cannot run (Claude's status line: how to put it back; Codex: no, where there are tool limits);
+/// Windows: the kit.cmd next to lib, its path with / and not quoted (Git Bash, PowerShell and cmd.exe all run it so; a quoted
+/// one followed by words is a syntax error in PowerShell), when only of [A-Za-z0-9:/._-]; else Windows PowerShell calling it
+/// (' doubled inside its '…')
 pub(crate) fn claude_cmd(lib: &Path, a: &[u8]) -> B {
     if !cfg!(windows) {
-        return cat(&[b"'", &kit_path(lib), b"' ", a]);
+        let k = cat(&[b"'", &kit_path(lib), b"' ", a]);
+        return if a == b"statusline" || a == b"codex-guard" { cat(&[b"sh '", lib.as_os_str().as_encoded_bytes(), b"/kit-gone.sh' ", &k]) } else { k };
     }
     let c: B = crate::sh::pb(&lib.parent().unwrap_or(lib).join("kit.cmd")).into_iter().map(|c| if c == b'\\' { b'/' } else { c }).collect();
     if c.iter().all(|&x| x.is_ascii_alphanumeric() || b":/._-".contains(&x)) {

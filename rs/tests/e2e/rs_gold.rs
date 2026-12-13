@@ -314,6 +314,10 @@ pub struct Gold {
     files: BTreeMap<String, Vec<u8>>,
     n: BTreeMap<String, u32>,
     pub subs: Vec<(String, String)>,
+    /// KIT_GOLD=update: the file, what this run got for each next() (got), the last one's name
+    file: PathBuf,
+    new: BTreeMap<String, Vec<u8>>,
+    last: String,
 }
 /// uname -s's name for this OS (the gold's file)
 fn os_name() -> &'static str {
@@ -358,16 +362,25 @@ impl Gold {
             ("U".into(), u),
             ("VER".into(), ver),
         ];
-        Some(Gold { files: unpack(&b), n: BTreeMap::new(), subs })
+        Some(Gold { files: unpack(&b), n: BTreeMap::new(), subs, file: f, new: BTreeMap::new(), last: String::new() })
     }
     /// gold [@TAG] …: the next one of TAG, its @NAME@ given back this run's values
     pub fn next(&mut self, tag: &str) -> Vec<u8> {
         let n = self.n.entry(tag.to_string()).or_insert(0);
         *n += 1;
         let f = format!("{tag}.{n}");
+        self.last = f.clone();
         match self.files.get(&f) {
             Some(b) => self.den(b),
             None => format!("(no gold {f}: KIT_GOLD=update makes it)\n").into_bytes(),
+        }
+    }
+    /// KIT_GOLD=update: GOT, what this run gave for the last next(), kept as the gold (nm's), written when the Gold goes: a
+    /// tag got this run has only what it got (one past the cases run now: gone)
+    pub fn got(&mut self, got: &[u8]) {
+        if std::env::var("KIT_GOLD").as_deref() == Ok("update") {
+            let v = self.nm(got);
+            self.new.insert(self.last.clone(), v);
         }
     }
     /// gold_pl den: each @NAME@ its value (GSUB's order; empty values left out)
@@ -510,4 +523,58 @@ pub fn diff(t: &Ctx, a: &[u8], b: &[u8]) -> String {
 /// the folder T's paths are in, as text
 pub fn s(p: &Path) -> String {
     p.to_string_lossy().into_owned()
+}
+
+impl Drop for Gold {
+    fn drop(&mut self) {
+        if self.new.is_empty() {
+            return;
+        }
+        let tag = |k: &str| k.rsplit_once('.').map(|x| x.0.to_string()).unwrap_or_default();
+        let tags: std::collections::BTreeSet<String> = self.new.keys().map(|k| tag(k)).collect();
+        let b = std::fs::read(&self.file).unwrap_or_default();
+        let mut o: Vec<u8> = Vec::new();
+        let pack = |o: &mut Vec<u8>, k: &str, v: &[u8]| {
+            let mut e = Vec::new();
+            for &c in v {
+                if c == b'\\' || c == b'\r' || c == 0x7f || (c < 0x20 && c != b'\t' && c != b'\n') {
+                    e.extend(format!("\\x{c:02X}").into_bytes());
+                } else {
+                    e.push(c);
+                }
+            }
+            o.extend(format!("@@gold {k} {}\n", e.len()).into_bytes());
+            o.extend(e);
+            o.push(b'\n');
+        };
+        // the file's own order; the tags got this run: their entries where the first one was, in the order got
+        let mut i = 0;
+        let mut done = std::collections::BTreeSet::new();
+        while b[i..].starts_with(b"@@gold ") {
+            let Some(nl) = b[i..].iter().position(|&c| c == b'\n') else { break };
+            let head = String::from_utf8_lossy(&b[i + 7..i + nl]).into_owned();
+            let Some((name, len)) = head.rsplit_once(' ') else { break };
+            let Ok(len) = len.parse::<usize>() else { break };
+            let end = (i + nl + 1 + len + 1).min(b.len());
+            let tg = tag(name);
+            if tags.contains(&tg) {
+                if done.insert(tg.clone()) {
+                    let mut ks: Vec<&String> = self.new.keys().filter(|k| tag(k) == tg).collect();
+                    ks.sort_by_key(|k| k.rsplit_once('.').and_then(|x| x.1.parse::<u32>().ok()).unwrap_or(0));
+                    for k in ks {
+                        pack(&mut o, k, &self.new[k]);
+                    }
+                }
+            } else {
+                o.extend_from_slice(&b[i..end]);
+            }
+            i = end;
+        }
+        for tg in tags.iter().filter(|t| !done.contains(*t)) {
+            for (k, v) in self.new.iter().filter(|(k, _)| tag(k) == *tg) {
+                pack(&mut o, k, v);
+            }
+        }
+        let _ = std::fs::write(&self.file, o);
+    }
 }

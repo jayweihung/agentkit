@@ -10,13 +10,29 @@ use crate::sync_files::{bp, cat, chomp, env, records, Paths, R};
 use std::io::Write;
 use std::process::{Command, Stdio};
 
-const COMMIT_HOOK: &[u8] = br#"#!/bin/sh
+const COMMIT_HOOK: &[u8] = if cfg!(windows) {
+    br#"#!/bin/sh
 # kit: commit-msg (kit sync put it): the commit names a task card (kit task check-commit). The hook that was here before
 # kit came, commit-msg.pre-kit, runs first.
 if [ -x "$0.pre-kit" ]; then "$0.pre-kit" "$@"; r=$?; if [ $r != 0 ]; then exit $r; fi; fi
 if command -v kit >/dev/null 2>&1; then exec kit task check-commit "$1"; fi
 if command -v kit.cmd >/dev/null 2>&1; then exec kit.cmd task check-commit "$1"; fi
-exit 0"#;
+exit 0"#
+} else {
+    r#"#!/bin/sh
+# kit: commit-msg (kit sync put it): the commit names a task card (kit task check-commit). The hook that was here before
+# kit came, commit-msg.pre-kit, runs first. A kit that cannot run (not there, broken): a check of the flow, not a gate, so
+# the commit is let through and kept in unchecked-commits.tsv, for kit task stopcheck to check once kit is back.
+if [ -x "$0.pre-kit" ]; then "$0.pre-kit" "$@"; r=$?; if [ $r != 0 ]; then exit $r; fi; fi
+k=kit; command -v kit >/dev/null 2>&1 || k=$HOME/.local/bin/kit
+"$k" task check-commit "$1" && exit 0
+r=$?; [ $r -gt 2 ] || exit $r
+c=${AGENTKIT_CONFIG:-$HOME/.config/agentkit}; mkdir -p "$c" 2>/dev/null
+printf '%s\t%s\t%s\t%s\t%s\n' "$(date +%s)" "$(git rev-parse --show-toplevel 2>/dev/null || pwd)" "$(sed -n '/^[^#]/{p;q;}' "$1" 2>/dev/null | tr '\t' ' ')" "kit 不能用（結束碼 ${r}）" "${KIT_TAB:-${HC_TERMINAL_ID:-$(id -un 2>/dev/null)}}" >> "$c/unchecked-commits.tsv" 2>/dev/null
+echo "kit: kit 不能用（結束碼 ${r}）：這次沒檢查任務，commit 放行；到 kit 的 clone 跑 sh unix/install.sh 裝回來" >&2
+exit 0"#
+        .as_bytes()
+};
 
 fn say(m: &[u8]) {
     if env("QUIET").is_empty() {
@@ -63,7 +79,7 @@ fn chan_repos_ask(f: &std::path::Path) {
         let _ = std::fs::create_dir_all(d);
     }
     // (Windows: this kit-rs, whose kit channel list it is there)
-    let sh = if cfg!(windows) { std::env::current_exe().map(|x| crate::sh::pb(&x)).unwrap_or_default() } else { env("KIT_RS_SH") };
+    let sh = crate::hooks::kit_exe().into_encoded_bytes();
     let out = if sh.is_empty() { B::new() } else {
         Command::new(bp(&sh)).args(["channel", "list", "--json"]).env("KIT_RS_LF", "1").stderr(Stdio::null()).output().map(|o| o.stdout).unwrap_or_default()
     };
@@ -113,7 +129,10 @@ fn hooks_put(p: &Paths, names: &[B]) {
                 }
             };
             let h = j(&hd, b"commit-msg");
-            if std::fs::read(bp(&h)).is_ok_and(|x| crate::sh::lines(&x).any(|l| l.starts_with(b"# kit: commit-msg"))) {
+            let now = std::fs::read(bp(&h)).ok();
+            // kit's own already: an older kit's put over (the one before kit stays in .pre-kit), quietly
+            let ours = now.as_ref().is_some_and(|x| crate::sh::lines(x).any(|l| l.starts_with(b"# kit: commit-msg")));
+            if ours && (cfg!(windows) || now.as_ref().is_some_and(|x| x.as_slice() == cat(&[COMMIT_HOOK, b"\n"]).as_slice())) {
                 continue;
             }
             let exists = std::path::Path::new(&bp(&h)).exists();
@@ -124,11 +143,11 @@ fn hooks_put(p: &Paths, names: &[B]) {
             if std::fs::create_dir_all(bp(&hd)).is_err() {
                 continue;
             }
-            if exists && std::fs::rename(bp(&h), bp(&cat(&[&h, b".pre-kit"]))).is_err() {
+            if exists && !ours && std::fs::rename(bp(&h), bp(&cat(&[&h, b".pre-kit"]))).is_err() {
                 continue;
             }
             let ok = std::fs::write(bp(&h), cat(&[COMMIT_HOOK, b"\n"])).is_ok() && (cfg!(windows) || Command::new("chmod").arg("+x").arg(bp(&h)).stdin(Stdio::null()).status().is_ok_and(|s| s.success()));
-            if ok {
+            if ok && !ours {
                 say(&cat(&["kit：".as_bytes(), r, " 的 commit 要對到任務卡（commit-msg 鉤子：".as_bytes(), &h, "）".as_bytes()]));
             }
         }

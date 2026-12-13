@@ -629,7 +629,7 @@ pub fn run(t: &mut Ctx) {
     let outd = kit_rs::list::cksum(format!("file://{pp}/up").as_bytes()).0.to_string();
     gd.subs.push(("OUTD".into(), outd));
     gd.subs.push(("PDN".into(), pdn.clone()));
-    let gen = Gen { t_dir: td.clone(), p: p.clone(), sr: sr.clone(), f: f.clone(), fb: fb.clone(), tfb, kit: t.repo().join("unix/kit"), pid, sid: SID, ptp: ptp.clone(), pd_name: pdn, home: t.home() };
+    let gen = Gen { t_dir: td.clone(), p: p.clone(), sr: sr.clone(), f: f.clone(), fb: fb.clone(), tfb, kit: t.kit_sh(), pid, sid: SID, ptp: ptp.clone(), pd_name: pdn, home: t.home() };
     let mut nd = 0;
     for (i, (e, a)) in steps.iter().enumerate() {
         let i = i + 1;

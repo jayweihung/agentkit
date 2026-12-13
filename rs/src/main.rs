@@ -1,5 +1,5 @@
-//! kit-rs: what unix/kit runs instead of its own bash for a few commands (it checks --commit first): reads, kit task say/act/new/take/set/done, kit task stopcheck, kit pending add/done/notify and kit event.
-//! Nothing is given back to bash any more (#357): what kit does not take is said, exit 1.
+//! kit-rs: all of kit (~/.local/bin/kit links to it; Windows: kit.cmd runs it). There is no launcher in front of it any more:
+//! what is not taken is said, exit 1.
 use kit_rs::Kit;
 use std::io::Write;
 
@@ -25,6 +25,22 @@ fn own(c: i32) -> ! {
 }
 
 fn main() {
+    // the kit process an agent ran (hooks.rs kit_pid): this one; a kit-rs this one runs directly (current_exe) keeps it
+    #[cfg(unix)]
+    if std::env::var_os("KIT_RS_PID").is_none_or(|v| v.is_empty()) {
+        std::env::set_var("KIT_RS_PID", std::process::id().to_string());
+    }
+    // ssh without a login shell (CI's kit sync) has no ~/.local/bin on PATH: hc (and kit) live there
+    #[cfg(unix)]
+    {
+        let b = std::path::Path::new(&std::env::var_os("HOME").unwrap_or_default()).join(".local/bin");
+        let p = std::env::var_os("PATH").unwrap_or_default();
+        if !std::env::split_paths(&p).any(|d| d == b) {
+            if let Ok(n) = std::env::join_paths(std::iter::once(b).chain(std::env::split_paths(&p))) {
+                std::env::set_var("PATH", n);
+            }
+        }
+    }
     let raw: Vec<Vec<u8>> = std::env::args_os().skip(1).map(|a| a.into_encoded_bytes()).collect();
     // (kit status's, kit office patrol's own forms of task list: below)
     let special = matches!(raw.iter().map(|x| x.as_slice()).collect::<Vec<_>>().as_slice(), [b"task", b"list", b"--patrol" | b"--autodone" | b"--status"] | [b"task", b"list", b"--status", b"--lite"]);

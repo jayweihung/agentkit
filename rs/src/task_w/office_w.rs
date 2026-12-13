@@ -23,7 +23,7 @@ pub fn main(sub: &[u8], args: &[B]) -> i32 {
     let json = pre.clone().any(|a| a == b"--json");
     let raw = sub == b"metrics" && pre.clone().any(|a| a == b"--raw");
     if env("KIT_RS_PID").is_empty() {
-        std::env::set_var("KIT_RS_PID", crate::os::parent_id().to_string()); // (unix/kit's $$)
+        std::env::set_var("KIT_RS_PID", crate::os::parent_id().to_string()); // (Windows: kit.cmd; unix: main.rs set it)
     }
     let mut r = Run::new(&sh, !env("QUIET").is_empty(), false);
     r.json = json;

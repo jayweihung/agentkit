@@ -412,7 +412,7 @@ impl Push {
             }
             // left by a kit that was killed: older than 10 minutes
             let old = std::fs::symlink_metadata(&lock).is_ok_and(|m| m.is_dir() && (now_s() as i64 - m.mtime()) > 600);
-            if old && std::fs::remove_dir(&lock).is_ok() {
+            if (old && std::fs::remove_dir(&lock).is_ok()) || crate::agents::lock_dead(&lock) {
                 continue;
             }
             i += 1;
@@ -438,7 +438,7 @@ impl Push {
         for a in args {
             c.arg(unsafe { std::ffi::OsStr::from_encoded_bytes_unchecked(a) });
         }
-        c.env_remove("KIT_RS_PID").env_remove("KIT_RS_SH");
+        c.env_remove("KIT_RS_PID");
         c
     }
     /// git_safe's environment: no prompts, no LFS downloads; ssh in batch mode unless one is set

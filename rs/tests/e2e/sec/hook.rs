@@ -69,7 +69,7 @@ pub fn run(t: &mut Ctx) {
     team_version(&*t, "9.10.1");
     let o = t.kit(&["list"]);
     t.check("team version changed: list tells again (numbers, not text)", o.has("團隊要 kit 9.10.1 以上"), &[&o]);
-    // a kit with no VERSION of its own (a dev build): kit-rs handed over from a copy of kit's folder (unix/kit's, kit.ps1's)
+    // a kit with no VERSION of its own (a dev build): kit-rs given a copy of kit's folder (KIT_RS_LIB; Windows: kit.ps1's)
     let dev = t.dir().join("dev");
     let repo = t.repo();
     if t.win() {
@@ -83,10 +83,6 @@ pub fn run(t: &mut Ctx) {
                 let _ = std::fs::copy(e.path(), du.join(e.file_name()));
             }
         }
-        if !du.join("kit").exists() {
-            t.w(&du.join("kit"), ""); // (kit-rs takes a folder with kit itself in it as kit's; unix/ gone: an empty one)
-        }
-        t.env("KIT_RS_SH", du.join("kit"));
         t.env("KIT_RS_LIB", &du);
         t.env("KIT_LIB", &du);
     }
@@ -107,7 +103,6 @@ pub fn run(t: &mut Ctx) {
         t.env("KIT_RS_PS1", repo.join("windows").join("kit.ps1"));
     } else {
         let u = repo.join("unix");
-        t.env("KIT_RS_SH", u.join("kit"));
         t.env("KIT_RS_LIB", &u);
         t.env("KIT_LIB", &u);
     }

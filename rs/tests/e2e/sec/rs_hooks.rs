@@ -232,7 +232,7 @@ pub fn run(c: &mut Ctx) {
         t: t.clone(),
         f: f.clone(),
         path: format!("{}:{}:{}", s(&f), s(&c.bin()), std::env::var("PATH").unwrap_or_default()),
-        kit: s(&c.repo().join("unix/kit")),
+        kit: s(&c.kit_sh()),
     };
 
     // ---------- the state folder: a card waiting on a sub-agent, a Codex rollout, an omp session ----------
@@ -588,7 +588,7 @@ pub fn run(c: &mut Ctx) {
     c.w(&tr.join("b4.jsonl"), lines(&[u, v, a]));
     let mut sb = HashMap::new();
     for x in ["b1", "b2", "b3", "b4"] {
-        let env = vec![format!("AGENTKIT_CONFIG={}", s(&sr)), format!("HOME={}/home", s(&sr)), "KIT_RS_SH=/nonexistent".into()];
+        let env = vec![format!("AGENTKIT_CONFIG={}", s(&sr)), format!("HOME={}/home", s(&sr)), "KIT_RS=/nonexistent".into()];
         let input = format!("{{\"agent_id\":\"{x}\",\"agent_type\":\"x\",\"agent_transcript_path\":\"{trs}/{x}.jsonl\"}}");
         sb.insert(x, String::from_utf8_lossy(&h.run2(&env, &[s(&c.kit_rs()), "subagent-hook".into()], input.as_bytes()).0).into_owned());
     }

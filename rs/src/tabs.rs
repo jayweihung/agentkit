@@ -1,20 +1,9 @@
 //! kit tab list (#291): the tabs kit opened ($KIT_CONF/tabs/<id>/tab.tsv), the bytes unix/kit's cmd_tab list prints.
 
 use crate::sh::{self, json_s, lines, B};
+#[cfg(windows)]
 use std::path::PathBuf;
 
-/// KIT_LIB as unix/kit works it out from $0 (KIT_RS_SH): its folder, else the folder of what it links to
-#[cfg(not(windows))]
-fn kit_lib() -> Option<PathBuf> {
-    let s = std::env::var_os("KIT_RS_SH").filter(|v| !v.is_empty())?;
-    let p = PathBuf::from(s);
-    let d = p.parent().map(|d| if d.as_os_str().is_empty() { PathBuf::from(".") } else { d.to_path_buf() })?;
-    if crate::check::kit_in(&d) {
-        return Some(d);
-    }
-    let l = std::fs::read_link(&p).ok().map(|t| if t.is_absolute() { t } else { d.join(t) }).unwrap_or(p);
-    l.parent().map(|d| d.to_path_buf())
-}
 /// (Windows) kit.ps1's $KitLib: the folder of the kit.ps1 that kit.cmd or it handed this over beside (KIT_RS_PS1), else
 /// kit-rs.exe's own (lib\ of an installed kit, both there)
 #[cfg(windows)]
@@ -24,13 +13,12 @@ pub fn ps_lib() -> Option<PathBuf> {
 }
 /// what programs read (kit api), as unix/kit's KIT_API and kit.ps1's $script:KitApi (tests/sh/rs-win.sh checks the three are the same)
 pub const KIT_API: &str = "1.69";
-/// KIT_VERSION (beside the unix/kit that ran this, else beside kit-rs; Windows: ps_lib), KIT_API
+/// KIT_VERSION (in kit's folder, status.rs's kit_lib; Windows: ps_lib), KIT_API
 pub fn version_api() -> (B, B) {
     #[cfg(windows)]
-    let lib = ps_lib();
+    let lib = ps_lib().unwrap_or_default();
     #[cfg(not(windows))]
-    let lib = kit_lib().or_else(|| std::env::current_exe().ok()?.parent().map(|d| d.to_path_buf()));
-    let lib = lib.unwrap_or_default();
+    let lib = crate::status::kit_lib();
     let mut v = std::fs::read(lib.join("VERSION")).or_else(|_| std::fs::read(lib.join("../VERSION"))).unwrap_or_else(|_| b"dev".to_vec());
     #[cfg(windows)]
     v.retain(|&c| c != b'\r'); // (kit.ps1's .Trim(): a CR LF file's CR too)

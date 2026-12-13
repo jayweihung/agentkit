@@ -195,8 +195,8 @@ fn sh(t: &mut Ctx, x: &Tk) {
     t.env("PATH", "/usr/bin:/bin");
     t.env("HC_TERMINAL_ID", "t5");
     t.env("AGENTKIT_CONFIG", &f.far);
-    // (the launcher's step: unix/kit puts ~/.local/bin on PATH before it hands over to kit-rs (KIT_RS); kit-rs alone does not)
-    let out = t.run(&t.repo().join("unix/kit").to_string_lossy(), &["task", "show", &n, "--json"]);
+    // (kit-rs puts ~/.local/bin on PATH itself, first thing: no launcher before it)
+    let out = t.run(&t.kit_rs().to_string_lossy(), &["task", "show", &n, "--json"]);
     t.unenv("HC_TERMINAL_ID");
     t.env("AGENTKIT_CONFIG", &x.conf);
     t.path_reset();

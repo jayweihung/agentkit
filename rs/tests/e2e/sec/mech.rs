@@ -476,9 +476,8 @@ rc=1
     );
 
     // ---------- this kit older than the newest signed one: stopcheck says so (t1d6: a Mac on 0.32.33 a day) ----------
-    // (a kit installed from a clone: its folder's .repo, its VERSION above it; kit-rs told its folder as unix/kit told it)
+    // (a kit installed from a clone: its folder's .repo, its VERSION above it; kit-rs told its folder, KIT_RS_LIB)
     let (inst, ks, appr, kc) = (td0.join("inst"), td0.join("ksrc"), td0.join("appr"), td0.join("kc"));
-    t.w(&inst.join("unix/kit"), "#!/bin/sh\n");
     t.w(&inst.join("VERSION"), t.read(&t.repo().join("VERSION")));
     let head = t.git(&t.repo(), &["rev-parse", "HEAD"]);
     t.w(&inst.join("unix/.rev"), format!("{head}\n"));
@@ -492,11 +491,11 @@ rc=1
     let u = t.repo().join("unix");
     t.cd(&td0);
     t.env("AGENTKIT_CONFIG", &kc);
-    for (k, v) in [("KIT_RS_SH", inst.join("unix/kit")), ("KIT_RS_LIB", inst.join("unix")), ("KIT_LIB", inst.join("unix"))] {
+    for (k, v) in [("KIT_RS_LIB", inst.join("unix")), ("KIT_LIB", inst.join("unix"))] {
         t.env(k, v);
     }
     let b1 = t.kit(&["task", "stopcheck"]);
-    for (k, v) in [("KIT_RS_SH", u.join("kit")), ("KIT_RS_LIB", u.clone()), ("KIT_LIB", u.clone())] {
+    for (k, v) in [("KIT_RS_LIB", u.clone()), ("KIT_LIB", u.clone())] {
         t.env(k, v);
     }
     let want = format!("這台 kit {}，最新 99.0.0：kit self-update", t.ver());

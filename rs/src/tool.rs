@@ -94,13 +94,13 @@ pub(crate) fn is_x(p: &[u8]) -> bool {
     is_file(p)
 }
 
-/// a command as bash runs it: what unix/kit gave kit-rs alone (KIT_RS_SH, KIT_RS_LIB) not passed on
+/// a command as bash runs it: kit-rs's own variables (KIT_RS_LIB: a test's, KIT_RS_PID) not passed on
 pub(crate) fn cmd(prog: &[u8]) -> Command {
     // (Windows: a bare name as Get-Command finds it, a .cmd too, which Command::new alone does not look for)
     #[cfg(windows)]
     let prog = &if prog.iter().any(|c| b"/\\:".contains(c)) { prog.to_vec() } else { cmd_v(prog).unwrap_or_else(|| prog.to_vec()) };
     let mut c = Command::new(bp(prog));
-    c.env_remove("KIT_RS_SH").env_remove("KIT_RS_LIB").env_remove("KIT_RS_PID");
+    c.env_remove("KIT_RS_LIB").env_remove("KIT_RS_PID");
     c
 }
 /// "$@" (in DIR: ( cd DIR && "$@" )): its words straight out, the terminal's stdin; true: it ended 0

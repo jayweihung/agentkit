@@ -10,11 +10,10 @@ fn chmod(p: &Path, m: u32) {
 }
 #[cfg(not(unix))]
 fn chmod(_: &Path, _: u32) {}
-/// kit's folder LIB as its launcher gives it to kit-rs (unix/kit: KIT_RS_SH, KIT_RS_LIB, KIT_LIB; Windows: KIT_RS_LIB, a test's)
+/// kit's folder LIB given to kit-rs (KIT_RS_LIB, a test's)
 fn lib(t: &mut Ctx, l: &Path) {
     t.env("KIT_RS_LIB", l);
     if !t.win() {
-        t.env("KIT_RS_SH", l.join("kit"));
         t.env("KIT_LIB", l);
     }
 }
@@ -46,7 +45,7 @@ pub fn run(t: &mut Ctx) {
     // ---------- export-self (a fake kit repo; the private word list of this HOME is still set) ----------
     let (fk, ex, ex2) = (t.dir().join("fakekit"), t.dir().join("export"), t.dir().join("export2"));
     for (f, s) in [
-        ("unix/kit", "#!/bin/sh\n"),
+        ("unix/install.sh", "#!/bin/sh\n"),
         ("windows/kit.cmd", "@echo off\n"),
         ("rs/Cargo.toml", "[package]\nname = \"kit-rs\"\n"),
         ("VERSION", "0.3.0\n"),
@@ -62,7 +61,7 @@ pub fn run(t: &mut Ctx) {
     ] {
         t.w(&fk.join(f), s);
     }
-    chmod(&fk.join("unix/kit"), 0o755);
+    chmod(&fk.join("unix/install.sh"), 0o755);
     t.git(&fk, &["init", "-q"]);
     t.git(&fk, &["config", "core.autocrlf", "false"]);
     let commit = |t: &Ctx| {
@@ -83,12 +82,12 @@ pub fn run(t: &mut Ctx) {
     #[cfg(unix)]
     let exe = {
         use std::os::unix::fs::PermissionsExt;
-        std::fs::metadata(ex.join("unix/kit")).is_ok_and(|m| m.is_file() && m.permissions().mode() & 0o111 != 0)
+        std::fs::metadata(ex.join("unix/install.sh")).is_ok_and(|m| m.is_file() && m.permissions().mode() & 0o111 != 0)
     };
     #[cfg(not(unix))]
-    let exe = ex.join("unix/kit").exists();
+    let exe = ex.join("unix/install.sh").exists();
     t.check(
-        "export-self keeps tests, .gitattributes, .gitignore, kit",
+        "export-self keeps tests, .gitattributes, .gitignore, install.sh (its mode)",
         ex.join("tests/t.sh").is_file() && ex.join(".gitattributes").is_file() && ex.join(".gitignore").is_file() && exe && ex.join("windows/kit.cmd").is_file(),
         &[],
     );

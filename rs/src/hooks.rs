@@ -39,9 +39,10 @@ pub(crate) fn claude_dir() -> PathBuf {
         None => PathBuf::from(std::env::var_os("HOME").unwrap_or_default()).join(".claude"),
     }
 }
-/// unix/kit's $$: the bash that ran this (KIT_RS_PID, else this one's parent)
+/// the kit process the agent ran: KIT_RS_PID (main.rs: the outermost kit-rs, which a kit-rs it ran itself inherits), else this
+/// one (Windows: kit.cmd's, this one's parent)
 pub(crate) fn kit_pid() -> i64 {
-    s(&env("KIT_RS_PID")).parse::<i64>().unwrap_or(crate::os::parent_id() as i64)
+    s(&env("KIT_RS_PID")).parse::<i64>().unwrap_or(if cfg!(windows) { crate::os::parent_id() } else { std::process::id() } as i64)
 }
 
 // ---------- awk's match() on what Claude hands over (LC_ALL=C), [ \t\r\n] its blanks ----------
@@ -218,7 +219,7 @@ pub(crate) fn setting_window(model: &[u8]) -> B {
 }
 
 // ---------- processes ----------
-/// claude_pid : the Claude above unix/kit's parent (8 at most)
+/// claude_pid : the Claude above kit's parent (8 at most)
 fn claude_pid() -> Option<i64> {
     let t = ps_table();
     let top = s(&env("KIT_PROC_TOP")).parse::<i64>().unwrap_or(0);
@@ -236,7 +237,7 @@ fn claude_pid() -> Option<i64> {
     }
     None
 }
-/// unix/kit's $PPID
+/// the parent of the kit process (kit_pid)
 fn kit_ppid() -> i64 {
     cmd_out("ps", &["-o", "ppid=", "-p", &kit_pid().to_string()]).map(|v| n(&v) as i64).unwrap_or(0)
 }
@@ -535,15 +536,27 @@ fn sub_state(d: &[u8]) -> (&'static [u8], Vec<(B, B)>) {
     (if back || run.is_empty() { b"done" } else { b"paused" }, left)
 }
 
-/// kit itself: unix/kit (KIT_RS_SH, else kit on PATH); Windows: this kit-rs.exe (kit there is a .cmd Command::new does not
-/// find; kit.cmd's HOME and AGENTKIT_CONFIG are this process's already)
-pub(crate) fn kit_self() -> Command {
+/// kit itself: KIT_RS (a test's kit-rs), else the kit-rs in kit's folder (this one replaced by kit self-update while it runs:
+/// the new one), else this one; Windows: this kit-rs.exe (kit there is a .cmd Command::new does not find; kit.cmd's HOME and
+/// AGENTKIT_CONFIG are this process's already)
+pub(crate) fn kit_exe() -> std::ffi::OsString {
+    let me = || std::env::current_exe().map(|x| x.into_os_string()).unwrap_or_else(|_| "kit".into());
     if cfg!(windows) {
-        if let Ok(me) = std::env::current_exe() {
-            return Command::new(me);
-        }
+        return me();
     }
-    Command::new(std::env::var_os("KIT_RS_SH").filter(|v| !v.is_empty()).unwrap_or_else(|| "kit".into()))
+    if let Some(k) = std::env::var_os("KIT_RS").filter(|v| !v.is_empty()) {
+        return k;
+    }
+    let k = crate::status::kit_lib().join("kit-rs");
+    if k.is_file() { k.into_os_string() } else { me() }
+}
+/// (a kit run as a command is its own kit process, as unix/kit's $$ was: KIT_RS_PID not passed on; Windows: passed on, as before)
+pub(crate) fn kit_self() -> Command {
+    let mut c = Command::new(kit_exe());
+    if cfg!(unix) {
+        c.env_remove("KIT_RS_PID");
+    }
+    c
 }
 /// kit ARGS (kit_self), its words not kept
 pub(crate) fn kit_cmd(args: &[&[u8]]) -> Command {

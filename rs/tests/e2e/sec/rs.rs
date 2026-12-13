@@ -63,7 +63,7 @@ mod b {
     }
     /// "$KIT" ARGS 2>ERRF (KIT_RS=$RS unless ENV says): its stdout and exit code
     fn kf(s: &mut S, cwd: &Path, env: &[(&str, &str)], args: &[&str], errf: &Path) -> R {
-        let (rs, kit, ef) = (ps(&s.rs), ps(&s.kit.join("unix/kit")), ps(errf));
+        let (rs, kit, ef) = (ps(&s.rs), ps(&s.t.join("kitbin/kit")), ps(errf));
         let mut e: Vec<(&str, &str)> = vec![("KIT_RS", rs.as_str())];
         e.extend_from_slice(env);
         e.push(("KIT_TEST_ERRF", ef.as_str()));
@@ -301,28 +301,21 @@ mod b {
             &[&format!("compact on a folder: {rr_dir}"), &ro, &lossy(&romp2)],
         );
 
-        // ---------- unix/kit: kit-rs of this commit only; none (another one, none at all): what to run to have it back, nothing done ----------
-        let oldrs = s.p("oldrs");
-        exe(&oldrs, "#!/bin/sh\n[ \"$1\" = --commit ] && { echo 0000000; exit 0; }\necho \"{\\\"tasks\\\": [\\\"wrong\\\"]}\"\n");
+        // ---------- kit-gone.sh (Claude's status line, Codex's PreToolUse hook run kit through it): kit as it is; kit-rs not there
+        // (KIT_RS=off: the kit link to nothing) or broken: what to run to have it back ----------
+        let gone = ps(&s.kit.join("unix/kit-gone.sh"));
+        let ksh = ps(&s.t.join("kitbin/kit"));
         let nr = std::fs::read_to_string(s.kit.join("unix/.repo")).map(|x| x.trim_end().to_string()).unwrap_or_else(|_| ps(&s.kit));
-        let nr = format!("s=$(git -C {nr} show {rev}:unix/install.sh) && sh -c \"$s\" sh --repo {nr} --rev {rev}");
-        let nm = format!("kit 少了它的 kit-rs（不見了、壞了，或不是這一版）：跑  {nr}  裝回來；還是不行就找 kit 的負責格");
-        let x = lossy(&s.k(&tdir, &[("AGENTKIT_CONFIG", &cs), ("KIT_RS", &ps(&oldrs))], &["task", "list"]).dot_rc());
-        let j = lossy(&s.kh(&tdir, &[("AGENTKIT_CONFIG", &cs), ("KIT_RS", "off")], &["pending", "--json"], How::Out, None).dot_rc());
-        let g0 = s.gtree(&c);
-        let mut nw = String::new();
-        for a in ["pending", "task stopcheck", "event on x done", "subagent-hook", "channel say ops x", "new rule x", "add rule x", "sync", "sync --hook", "push", "self-update", "run dev", "open claude", "uninstall", "--version", ""] {
-            let w = lossy(&s.k(&tdir, &[("AGENTKIT_CONFIG", &cs), ("KIT_RS", "off"), ("KIT_TAB", "t2")], &words(a)).dot_rc());
-            if w != x {
-                nw += &format!(" [{a}: {w}]");
-            }
-        }
-        let w = lossy(&s.k(&tdir, &[("AGENTKIT_CONFIG", &cs), ("KIT_RS", "off")], &["statusline"]).dot_rc());
-        let g1 = s.gtree(&c);
+        let gr = std::fs::read_to_string(s.kit.join("unix/.rev")).map(|x| x.trim_end().to_string()).unwrap_or_else(|_| "HEAD".into());
+        let nr = format!("s=$(git -C {nr} show {gr}:unix/install.sh) && sh -c \"$s\" sh --repo {nr} --rev {gr}");
+        let sl = |s: &mut S, k: &str| lossy(&s.x(Path::new("sh"), &tdir, &[("AGENTKIT_CONFIG", &cs), ("KIT_RS", k)], &[&gone, &ksh, "statusline"], How::Out, None).dot_rc());
+        let w = sl(s, "off");
+        let w0 = sl(s, &rss);
+        let w1 = lossy(&s.r(&tdir, &[("AGENTKIT_CONFIG", &cs)], &["statusline"], How::Out).dot_rc());
         t.check(
-            &format!("unix/kit with no kit-rs, or one of another commit: what to run said, exit 1 (--json: the error as JSON too), nothing written; statusline: said in the line{nw}"),
-            nw.is_empty() && x == format!("kit: {nm}\n.1") && j == format!("{{\"error\": {{\"code\": \"no-kit-rs\", \"message\": \"{}\"}}}}\n.1", nm.replace('"', "\\\"")) && g1 == g0 && w == format!("kit：少了 kit-rs，跑 {nr}\n.0"),
-            &[&x, &j, &w],
+            "kit-gone.sh statusline: kit's own line while kit runs; kit-rs not there: what to run said in the line",
+            w == format!("kit：kit-rs 不能用（結束碼 127），跑 {nr}\n.0") && w0 == w1,
+            &[&w, &w0, &w1],
         );
         // Codex's PreToolUse hook with no kit-rs: refused while there are (or may be: required-deny.txt not written yet) tool limits; none: let through
         let cg = s.p("cgconf");
@@ -331,7 +324,7 @@ mod b {
         let cgr = |s: &mut S, env: &[(&str, &str)]| {
             let mut e = vec![("AGENTKIT_CONFIG", cgs.as_str()), ("KIT_RS", "off")];
             e.extend_from_slice(env);
-            lossy(&s.kh(&tdir, &e, &["codex-guard"], How::Out, None).dot_rc())
+            lossy(&s.x(Path::new("sh"), &tdir, &e, &[&gone, &ksh, "codex-guard"], How::Out, None).dot_rc())
         };
         let a = cgr(s, &[]);
         wr(&cg.join("machine.yaml"), "");
@@ -347,11 +340,12 @@ mod b {
         let h = crate::ctx::jp(b.strip_suffix(".0").unwrap_or(""));
         let h = &h["hookSpecificOutput"];
         t.check(
-            "kit codex-guard with no kit-rs, or one that crashes: refused where tools are limited (the account's, the agent's, not known yet), let through where none is (kit not set up, no limit)",
+            "kit-gone.sh codex-guard with no kit-rs, or one that crashes: refused where tools are limited (the account's, the agent's, not known yet), let through where none is (kit not set up, no limit)",
             a == ".0" && c3 == ".0" && b == d && b == e && b == f && h["permissionDecision"].s() == "deny" && h["permissionDecisionReason"].s().contains("install.sh"),
             &[&a, &b, &c3, &d, &e, &f],
         );
         // the words kit channel does not take: kit-rs says them itself (bash's before)
+        let g0 = s.gtree(&c);
         let mut nw = String::new();
         for (a, m) in [
             ("channel reply --json", "用法：kit channel list"),
@@ -380,27 +374,41 @@ mod b {
         }
         let g1 = s.gtree(&c);
         t.check(&format!("kit channel by kit-rs: words it does not take: usage (JSON too), exit 1, nothing written{nw}"), nw.is_empty() && g1 == g0, &[&lossy(&g0), &lossy(&g1)]);
-        // kit task check-commit (git's commit-msg hook): kit-rs not there or broken (it dies): a warning, the commit let through, kept in
-        // unchecked-commits.tsv with its tab; kit-rs back: kit task stopcheck checks this tab's, another tab's left, one added meanwhile kept
+        // git's commit-msg hook (kit sync puts it, sync_tail.rs COMMIT_HOOK): kit not there or broken (it dies): a warning, the
+        // commit let through, kept in unchecked-commits.tsv with its tab; kit-rs back: kit task stopcheck checks this tab's,
+        // another tab's left, one added meanwhile kept
         let ur = s.p("ucrepo");
         let urs = ps(&ur);
         let _ = Command::new("git").args(["init", "-q", &urs]).status();
+        let st = rds(&s.kit.join("rs/src/sync_tail.rs"));
+        let hk = st.split("r#\"#!/bin/sh\n").nth(2).and_then(|x| x.split("\"#").next()).unwrap_or("").to_string();
+        let hook = s.p("commit-msg");
+        exe(&hook, format!("#!/bin/sh\n{hk}\n"));
+        let hooks = ps(&hook);
+        let kpath = format!("{}:{fxp}", ps(&s.t.join("kitbin")));
         let rscrash = s.p("rscrash");
         exe(&rscrash, format!("#!/bin/sh\n[ \"$1\" = --commit ] && {{ echo {rev}; exit 0; }}\nexit 139\n"));
         wr(&s.p("cm-none"), "no card here\n");
         wr(&s.p("cm-one"), "has a card\n\nTask: 1\n");
         wr(&s.p("cm-other"), "other tab\n");
         let (cmn, cmo, cmx) = (ps(&s.p("cm-none")), ps(&s.p("cm-one")), ps(&s.p("cm-other")));
-        let cc = lossy(&s.k(&ur, &[("AGENTKIT_CONFIG", &cs), ("KIT_TAB", "t3"), ("KIT_RS", "off")], &["task", "check-commit", &cmn]).dot_rc());
-        let cx = lossy(&s.k(&ur, &[("AGENTKIT_CONFIG", &cs), ("KIT_TAB", "t3"), ("KIT_RS", &ps(&rscrash))], &["task", "check-commit", &cmo]).dot_rc());
-        s.k(&ur, &[("AGENTKIT_CONFIG", &cs), ("KIT_TAB", "t2"), ("KIT_RS", "off")], &["task", "check-commit", &cmx]);
-        let cr = s.k(&ur, &[("AGENTKIT_CONFIG", &cs)], &["task", "check-commit", &cmn]).rc;
+        let ch = |s: &mut S, env: &[(&str, &str)], m: &str| {
+            let mut e = vec![("AGENTKIT_CONFIG", cs.as_str()), ("PATH", kpath.as_str())];
+            e.extend_from_slice(env);
+            s.x(Path::new("sh"), &ur, &e, &[&hooks, m], How::Both, None)
+        };
+        let last = |r: &R| format!("{}.{}", lossy(&r.o).lines().last().unwrap_or(""), r.rc);
+        let cc = last(&ch(s, &[("KIT_TAB", "t3"), ("KIT_RS", "off")], &cmn));
+        let cx = lossy(&ch(s, &[("KIT_TAB", "t3"), ("KIT_RS", &ps(&rscrash))], &cmo).dot_rc());
+        ch(s, &[("KIT_TAB", "t2"), ("KIT_RS", "off")], &cmx);
+        let cr = ch(s, &[], &cmn).rc;
         let uc = c.join("unchecked-commits.tsv");
         let ucut: Vec<String> = rds(&uc).lines().map(|l| l.split_once('\t').map(|x| x.1).unwrap_or("").to_string()).collect();
-        let want = format!("{urs}\tno card here\t沒有這一版的 kit-rs\tt3\n{urs}\thas a card\tkit-rs 壞了（結束碼 139）\tt3\n{urs}\tother tab\t沒有這一版的 kit-rs\tt2");
+        let want = format!("{urs}\tno card here\tkit 不能用（結束碼 127）\tt3\n{urs}\thas a card\tkit 不能用（結束碼 139）\tt3\n{urs}\tother tab\tkit 不能用（結束碼 127）\tt2");
+        let say = |n: u32| format!("kit: kit 不能用（結束碼 {n}）：這次沒檢查任務，commit 放行；到 kit 的 clone 跑 sh unix/install.sh 裝回來");
         t.check(
-            "kit task check-commit with no kit-rs, or one that dies: warned, let through (exit 0), kept in unchecked-commits.tsv with its tab; with kit-rs: no card refused",
-            cc == format!("kit: {nm}；這次沒檢查任務，commit 放行\n.0") && cx == cc && cr == 1 && ucut.join("\n") == want,
+            "git's commit-msg hook with no kit, or one that dies: warned, let through (exit 0), kept in unchecked-commits.tsv with its tab; with kit: no card refused",
+            !hk.is_empty() && cc == format!("{}.0", say(127)) && cx == format!("{}\n.0", say(139)) && cr == 1 && ucut.join("\n") == want,
             &[&cc, &cx, &cr.to_string(), &ucut.join("\n")],
         );
         for f in [&cmn, &cmo, &cmx] {
@@ -439,7 +447,7 @@ mod b {
         // ---------- unix/kit hands the reads to kit-rs before it reads the rest of itself (#291); the cards elsewhere: kit-rs forwards them ----------
         let rswl = s.p("rsw.log");
         let rsw = s.p("rsw");
-        exe(&rsw, format!("#!/bin/sh\n[ \"$1\" = --commit ] || echo \"${{KIT_RS_SH:+early}} $*\" >> \"{l}\"\n\"{rss}\" \"$@\"; s=$?\n[ \"$1\" = --commit ] || echo \"exit $s\" >> \"{l}\"\nexit $s\n", l = ps(&rswl)));
+        exe(&rsw, format!("#!/bin/sh\n[ \"$1\" = --commit ] || echo \"early $*\" >> \"{l}\"\n\"{rss}\" \"$@\"; s=$?\n[ \"$1\" = --commit ] || echo \"exit $s\" >> \"{l}\"\nexit $s\n", l = ps(&rswl)));
         let rsws = ps(&rsw);
         let now4 = (B0 + 4000).to_string();
         let mut er = 0;
@@ -456,7 +464,7 @@ mod b {
         }
         rm(&c.join("patrol.beat"));
         rm(&c.join("down.tsv"));
-        t.check("unix/kit: task list, show, stopcheck --json, pending (--json), office mine: kit-rs, once", er == 0, &[&why]);
+        t.check("kit: task list, show, stopcheck --json, pending (--json), office mine: kit-rs, once", er == 0, &[&why]);
         // the rest of kit pending, kit ls and list's words it does not take: kit-rs's at once too (#357); tasks=: pending's writes are
         // kit-rs's there, nothing written here; kit's own (KIT_TASKS_HERE: kit_pending_ask) here
         let ew = |s: &mut S, a: &[&str]| -> Vec<u8> {
@@ -518,7 +526,7 @@ mod b {
         wr(&c.join("office.conf"), &okeep);
         let g1 = s.gtree(&c.join("notes/pending"));
         t.check(
-            "unix/kit: pending list, --lines, done, notify, answer, undo, sign-message and odd words, ls, list's odd words: kit-rs at once; with tasks= too (forwarded, nothing written here), kit's own question stays here",
+            "kit: pending list, --lines, done, notify, answer, undo, sign-message and odd words, ls, list's odd words: kit-rs at once; with tasks= too (forwarded, nothing written here), kit's own question stays here",
             er == 0 && g1 == g0,
             &[&why],
         );
@@ -780,7 +788,7 @@ mod c {
         wr(&ls.join("machine.yaml"), format!("sources:\n  - {}\n", ps(&ck2)));
         wr(&lw.join("ls.fall"), "");
         let (rsl, rlog) = (lw.join("rsl"), lw.join("rsl.log"));
-        exe(&rsl, format!("#!/bin/sh\n[ \"$1\" = --commit ] && {{ echo {}; exit 0; }}\necho \"${{KIT_RS_SH:+early}} $*\" >> \"{}\"\n\"{}\" \"$@\"; s=$?\necho \"exit $s\" >> \"{}\"\nexit $s\n", s.rev, ps(&rlog), ps(&s.rs), ps(&rlog)));
+        exe(&rsl, format!("#!/bin/sh\n[ \"$1\" = --commit ] && {{ echo {}; exit 0; }}\necho \"early $*\" >> \"{}\"\n\"{}\" \"$@\"; s=$?\necho \"exit $s\" >> \"{}\"\nexit $s\n", s.rev, ps(&rlog), ps(&s.rs), ps(&rlog)));
         let (lss, fall, rsls) = (ps(&ls), ps(&lw.join("ls.fall")), ps(&rsl));
         let lj = |s: &mut S, a: &[&str]| -> Vec<u8> {
             let mut v = vec!["list", "--json"];
@@ -1151,15 +1159,15 @@ mod c {
         let (conf, src) = (ps(&lk.join("conf")), ps(&lk.join("src")));
         let (pulling, lock) = (lk.join("pulling"), lk.join("conf/sync.lock"));
         let sleep = |ms| std::thread::sleep(std::time::Duration::from_millis(ms));
-        // unix/kit sync --hook-run in the background, as the old section's ( cd T && … "$KIT" sync --hook-run ) &
+        // kit sync --hook-run in the background, as the old section's ( cd T && … "$KIT" sync --hook-run ) &
         let bg = |s: &S, krs: &Path, setsid: bool| {
-            let mut c = super::g::cmd(t, s.kit.join("unix/kit"));
+            let mut c = super::g::cmd(t, s.t.join("kitbin/kit"));
             c.args(["sync", "--hook-run"]).current_dir(&s.t).env("HOME", s.t.join("home")).env("PATH", &path).env("AGENTKIT_CONFIG", &conf).env("AGENTKIT_SOURCES", &src).env("KIT_RS", krs).env("KIT_LOCKED", "1");
             c.stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null());
             if setsid {
                 c.process_group(0);
             }
-            c.spawn().expect("unix/kit")
+            c.spawn().expect("kit")
         };
         let mut why = String::new();
         let mut er = 0;
@@ -1179,14 +1187,14 @@ mod c {
                 if !lock.is_dir() {
                     break;
                 }
-                sleep(250); // (unix/kit gone at once, kit-rs a moment after)
+                sleep(250);
             }
             if !(pulling.exists() && !lock.is_dir()) {
                 er += 1;
                 why += &format!("\n  {name}: the lock left, or git never pulled");
             }
         }
-        // kit-rs alone stopped by TERM (it gave the lock back) and another kit taking the lock right after: unix/kit leaves that one
+        // kit-rs stopped by TERM (it gave the lock back) and another kit taking the lock right after: that one left
         let (lrs, rspid) = (lk.join("rs"), lk.join("rspid"));
         exe(&lrs, format!("#!/bin/sh\n\"{}\" \"$@\" & echo $! > \"{}\"; wait $!; c=$?; [ \"$2\" != --hook-run ] || mkdir \"{}\"; exit $c\n", ps(&s.rs), ps(&rspid), ps(&lock)));
         rm(&pulling);
@@ -2143,7 +2151,7 @@ mod e {
         let tt = s.t.clone();
         // ox ARGS: ( cd T && HOME AGENTKIT_CONFIG kit ARGS 2>ox.err; echo ".$?" )
         let oxr = |s: &mut S, a: &[&str]| -> String {
-            let (kit, rs) = (ps(&s.kit.join("unix/kit")), ps(&s.rs));
+            let (kit, rs) = (ps(&s.t.join("kitbin/kit")), ps(&s.rs));
             let mut v = vec!["-c", "f=$KIT_TEST_ERRF; unset KIT_TEST_ERRF; exec \"$0\" \"$@\" 2>\"$f\"", kit.as_str()];
             v.extend_from_slice(a);
             lossy(&s.x(Path::new("/bin/sh"), &tt, &[("KIT_RS", rs.as_str()), ("HOME", &h), ("AGENTKIT_CONFIG", &c), ("KIT_TEST_ERRF", &ef)], &v, How::Out, None).dot_rc())
@@ -3414,20 +3422,19 @@ impl S {
         let _ = std::fs::remove_file(&f);
         R { rc, o: b }
     }
-    /// "$KIT" ARGS with KIT_RS=$RS (the old section's kit-rs side: unix/kit, which hands kit-rs what it does), in CWD; ENV's
-    /// KIT_RS (off, a wrapper) wins
+    /// "$KIT" ARGS with KIT_RS=$RS (kit as the agents run it, ctx.rs kit_sh), in CWD; ENV's KIT_RS (off, a wrapper) wins
     pub fn kh(&mut self, cwd: &Path, env: &[(&str, &str)], args: &[&str], how: How, input: Option<&[u8]>) -> R {
         let rs = ps(&self.rs);
         let mut all: Vec<(&str, &str)> = vec![("KIT_RS", rs.as_str())];
         all.extend_from_slice(env);
-        let kit = self.kit.join("unix/kit");
+        let kit = self.t.join("kitbin/kit");
         self.x(&kit, cwd, &all, args, how, input)
     }
     /// "$KIT" ARGS (KIT_RS=$RS), 2>&1
     pub fn k(&mut self, cwd: &Path, env: &[(&str, &str)], args: &[&str]) -> R {
         self.kh(cwd, env, args, How::Both, None)
     }
-    /// "$RS" ARGS: kit-rs itself, nothing of unix/kit's
+    /// "$RS" ARGS: kit-rs itself, kit's folder its own (no KIT_RS_LIB)
     pub fn r(&mut self, cwd: &Path, env: &[(&str, &str)], args: &[&str], how: How) -> R {
         let rs = self.rs.clone();
         self.x(&rs, cwd, env, args, how, None)
@@ -3918,7 +3925,7 @@ fn part_a(s: &mut S, t: &mut Ctx) {
             why += &format!("\n  differs: kit {}{}", v.join(" "), s.g.take());
         }
     }
-    let o = s.r(&tdir, &[("AGENTKIT_CONFIG", &tcs), ("KIT_RS_SH", &ps(&s.kit.join("unix/kit")))], &["tab", "list", "--json"], How::Out);
+    let o = s.r(&tdir, &[("AGENTKIT_CONFIG", &tcs), ("KIT_RS_LIB", &ps(&s.kit.join("unix")))], &["tab", "list", "--json"], How::Out);
     nc += 1;
     if !s.g.eq("tab", &o.o) {
         nd += 1;

@@ -291,7 +291,7 @@ impl Sec {
         self.reset();
         self.base(t);
         setup(self, t);
-        let mut c = self.c(t, self.kl.join("kit"));
+        let mut c = self.c(t, &self.wr);
         c.arg("self-update")
             .current_dir(&self.p)
             .env("HOME", &self.h)
@@ -318,7 +318,7 @@ impl Sec {
     /// kit status --json (self, approvals, pending, sources) by KIT_RS, 2>&1, "rc N" after it, no "at" line, the new lines at
     /// its end taken off
     fn stj(&self, t: &Ctx) -> String {
-        let mut c = self.c(t, self.kl.join("kit"));
+        let mut c = self.c(t, &self.wr);
         c.args(["status", "--json", "--fields", "self,approvals,pending,sources"])
             .current_dir(&self.p)
             .env("HOME", &self.h)
@@ -370,9 +370,9 @@ impl Sec {
         self.git(t, &a, &["fetch", "-q", "origin"]);
         self.git(t, &a, &["branch", "-q", "-u", "origin/main"]);
     }
-    /// unix/kit approve ARGS (KIT_RS: kit-rs) as akit runs it
+    /// kit approve ARGS (KIT_RS: kit-rs; ctx.rs kit_sh) as akit runs it
     fn akit(&self, t: &Ctx, args: &[&str]) -> Command {
-        let mut c = self.c(t, self.repo.join("unix/kit"));
+        let mut c = self.c(t, t.kit_sh());
         c.env("HOME", &self.ah).env("AGENTKIT_CONFIG", &self.ac).env("KIT_RS_LOG", &self.fall).env("KIT_RS", &self.rs).arg("approve").args(args).current_dir(&self.ap);
         c
     }
@@ -431,7 +431,9 @@ impl Sec {
             mkdir(d);
         }
         w(self.eh.join(".config/agentkit/private-words.txt"), "# mine\nTopSecretName\n");
-        let _ = std::fs::copy(self.repo.join("unix/kit"), fk.join("unix/kit"));
+        // (not the repo's own: its every change would be a new gold)
+        w(fk.join("unix/install.sh"), "#!/bin/sh\n");
+        chmod(fk.join("unix/install.sh"), 0o755);
         w(fk.join("windows/kit.cmd"), "@echo off\n");
         w(fk.join("rs/Cargo.toml"), "[package]\nname = \"kit-rs\"\n");
         w(fk.join("VERSION"), "0.3.0\n");
@@ -456,7 +458,6 @@ impl Sec {
     fn e_inst(&mut self) {
         let i = self.ep.join("inst");
         mkdir(&i);
-        let _ = std::fs::copy(self.repo.join("unix/kit"), i.join("kit"));
         w(i.join(".repo"), format!("{}\n", s(&self.fk)));
         w(i.join(".rev"), "0123abc\n");
         self.kx = i.join("kit");
@@ -478,7 +479,7 @@ impl Sec {
     fn eside(&mut self, t: &Ctx, setup: ESetup, args: &[&str], cdpath: bool) -> Vec<u8> {
         rm_rf(&self.ep);
         mkdir(&self.ep);
-        self.kx = self.fk.join("unix/kit");
+        self.kx = self.fk.join("unix/kit-rs");
         self.ebase(t);
         setup(self, t);
         let kd = self.kx.parent().unwrap().to_path_buf();
@@ -486,8 +487,8 @@ impl Sec {
             Ok(b) => String::from_utf8_lossy(&b).trim_end_matches('\n').to_string(),
             Err(_) => self.gout(t, &kd, &["rev-parse", "HEAD"]),
         };
-        let mut c = self.c(t, &self.kx);
-        c.arg("export-self").args(args).current_dir(&self.ep).env("HOME", &self.eh).env("KIT_RS", &self.ew).env("EXPECT_C", ec).env("KIT_RS_LOG", &self.fall);
+        let mut c = self.c(t, &self.ew);
+        c.arg("export-self").args(args).current_dir(&self.ep).env("HOME", &self.eh).env("KIT_RS", &self.ew).env("KIT_RS_LIB", &kd).env("EXPECT_C", ec).env("KIT_RS_LOG", &self.fall);
         if cdpath {
             c.env("CDPATH", &self.ep);
         }
@@ -886,7 +887,8 @@ pub fn run(t: &mut Ctx) {
         kx: PathBuf::new(),
     };
     // kit-rs as the one CI would place for the commit installed: says that commit (.rev), does the rest as the kit-rs built here
-    w(&x.wr, format!("#!/bin/sh\n[ \"$*\" = --commit ] && {{ cat \"{}/.rev\"; exit 0; }}\nexec \"{}\" \"$@\"\n", s(&x.kl), s(&x.rs)));
+    // in the installed kit's folder (~/.local/bin/kit, a link to it)
+    w(&x.wr, format!("#!/bin/sh\n[ \"$*\" = --commit ] && {{ cat \"{k}/.rev\"; exit 0; }}\nKIT_RS_LIB={k}; export KIT_RS_LIB\nexec \"{}\" \"$@\"\n", s(&x.rs), k = s(&x.kl)));
     chmod(&x.wr, 0o755);
     // an ssh-keygen that, once a signature checks out, swaps approved.txt for SWAP_FROM (a list nobody signed)
     w(x.sk.join("ssh-keygen"), format!("#!/bin/sh\n\"{}\" \"$@\"; s=$?\n[ \"$1 $2 $s\" != \"-Y verify 0\" ] || [ ! -f \"${{SWAP_FROM:-/nonexistent}}\" ] || cp \"$SWAP_FROM\" \"$SWAP_TO\"\nexit $s\n", s(&skg)));
@@ -972,6 +974,7 @@ pub fn run(t: &mut Ctx) {
         }
         gd.subs = subs;
         let gold = gd.next("su");
+        gd.got(&got);
         n_case += 1;
         if gold != got {
             bad += &format!(" {name}");
@@ -1006,9 +1009,11 @@ pub fn run(t: &mut Ctx) {
         has("newer", &format!("kit：kit-rs 放好了（kit-rs-{rp}，sha256 對過SHA256SUMS）")) && rc("newer", 0) && has("signed", "sha256 對過核准紀錄") && line("signed", &k2),
         &[&r("newer"), &r("signed")],
     );
-    let l1: Vec<&str> = ["newer_nokrs", "other", "badsum", "nosum", "nofile", "lies", "other_uname", "signed_rsline", "signed_nosha", "signed_badsha", "signed_changed"]
+    // (#372: every version needs its kit-rs, one an older kit's unix/kit marks KIT_NEEDS_RS=0 too: the *0 cases)
+    let l1: Vec<&str> = ["newer_nokrs", "newer0_nokrs", "other", "other0", "badsum", "badsum0", "nosum", "nofile", "lies", "lies0", "other_uname", "signed_rsline", "signed_nosha", "signed_badsha", "signed_badsha0", "signed_changed"]
         .into_iter()
-        .filter(|c| !(rc(c, 1) && has(c, &format!("kit: 不更新到 {k2s}：")) && ver(c, "0.1.0")))
+        // (a *0 case's version is its own commit, not k2: the gold has which)
+        .filter(|c| !(rc(c, 1) && (has(c, &format!("kit: 不更新到 {k2s}：")) || c.contains('0') && starts(c, "kit: 不更新到 ")) && ver(c, "0.1.0")))
         .collect();
     t.check("kit self-update by kit-rs: a version that needs kit-rs is not gone to without its own kit-rs (each reason said), kit as it was, exit 1", l1.is_empty(), &[&l1.join(" ")]);
     t.check(
@@ -1023,15 +1028,6 @@ pub fn run(t: &mut Ctx) {
             && has("signed_rsline", &format!("核准紀錄沒有這一版的 kit-rs-{rp}"))
             && has("nosum", &format!("kit-rs 的 SHA256SUMS 沒有 kit-rs-{rp}")),
         &[&r("badsum"), &r("other"), &r("lies")],
-    );
-    t.check(
-        "kit self-update by kit-rs: a version that does not need kit-rs: updated, kit-rs not placed (the old one taken away), why kept in state.tsv",
-        has("other0", "沒放 kit-rs（~/src/kit-rs.git 的 kit-rs 是 111111111111 編的，不是這一版），照舊全用 bash")
-            && !starts("other0", "kit-rs ")
-            && starts("other0", "rs\twhy\t")
-            && rc("badsum0", 0)
-            && has("signed_badsha0", &format!("沒放 kit-rs（kit-rs-{rp} 的 sha256 ")),
-        &[&r("other0"), &r("badsum0"), &r("signed_badsha0")],
     );
     let l2: Vec<&str> = ["forged", "badkey", "older", "nosigners", "stale", "signed_nokit", "noorigin", "notfound", "broken", "broken_odd", "bom", "bom_broken", "appr_quote", "appr_space", "appr_indent"]
         .into_iter()
@@ -1071,10 +1067,7 @@ pub fn run(t: &mut Ctx) {
     t.check("kit self-update by kit-rs: kit's lock (sync.lock, sync.lock.rs) given back however it ends: updated, held, a host not allowed (Src::die, t1h on 785bca2), no clone", lk.is_empty(), &[&lk.join("; ")]);
     let fl = rds(&fall);
     t.check("kit self-update: none refused as an input kit does not take (machine.yaml with an error, a serial kept that is not a number: done, or said why)", fl.is_empty(), &[&fl]);
-    // a kit-rs that crashes in kit self-update: said, with how to have a newer kit without it, which then does; kit as it was till then
-    let cr = td.join("rscrash");
-    w(&cr, format!("#!/bin/sh\n[ \"$*\" = --commit ] && {{ cat \"{}/.rev\"; exit 0; }}\nexit 101\n", s(&x.kl)));
-    chmod(&cr, 0o755);
+    // kit-rs crashing (a panic) in kit self-update: said, with how to have a newer kit without it, which then does; kit as it was till then
     x.reset();
     x.base(t);
     newer(&mut x, t);
@@ -1082,8 +1075,8 @@ pub fn run(t: &mut Ctx) {
     let env = |c: &mut Command| {
         c.current_dir(&x.p).env("HOME", &x.h).env("AGENTKIT_CONFIG", &x.c).env("AGENTKIT_SOURCES", x.h.join("agentkit"));
     };
-    let mut c = x.c(t, x.kl.join("kit"));
-    c.arg("self-update").env("KIT_RS", &cr);
+    let mut c = x.c(t, &x.wr);
+    c.arg("self-update").env("KIT_TEST", "1").env("KIT_RS_TEST_SELF_UPDATE_PANIC", "1");
     env(&mut c);
     let (crc, mut out) = {
         let r = run_in(c, &td.join(".o"));
@@ -1109,8 +1102,8 @@ pub fn run(t: &mut Ctx) {
     kc.arg("--commit");
     let kc = capture(kc);
     t.check(
-        "kit self-update, kit-rs crashed: said (its exit code), kit as it was; the line it says puts the newer kit and its kit-rs there (no such script there: that line fails, not 0)",
-        crc == 101 && no != 0 && out == format!("kit: kit-rs 做 self-update 時當掉了（結束碼 101）。換新版：{how}") && v1 == v0 && rds(x.kl.join("VERSION")) == "0.1.1\n" && kc == x.k2,
+        "kit self-update, kit-rs crashed: said, kit as it was; the line it says puts the newer kit and its kit-rs there (no such script there: that line fails, not 0)",
+        crc > 128 && no != 0 && out.ends_with(&format!("kit: kit-rs 做 self-update 時當掉了。換新版：{how}")) && v1 == v0 && rds(x.kl.join("VERSION")) == "0.1.1\n" && kc == x.k2,
         &[&crc.to_string(), &out, &v1, &kc],
     );
 
@@ -1133,6 +1126,7 @@ pub fn run(t: &mut Ctx) {
         gd.subs = subs;
         let got = x.stj(t);
         let gold = String::from_utf8_lossy(&gd.next("st")).trim_end_matches('\n').to_string();
+        gd.got(format!("{got}\n").as_bytes());
         n_st += 1;
         if got != gold {
             bad_st += &format!(" {name}");
@@ -1169,11 +1163,11 @@ pub fn run(t: &mut Ctx) {
             How::Plain => x.akit(t, args),
             How::Setsid => {
                 let mut c = x.c(t, "setsid");
-                c.args(["-w", "bash", "-c", "HOME=$0 AGENTKIT_CONFIG=$1 KIT_RS_LOG=$2 \"$3\" approve \"${@:4}\""]).arg(&x.ah).arg(&x.ac).arg(&x.fall).arg(x.repo.join("unix/kit")).args(args);
+                c.args(["-w", "bash", "-c", "HOME=$0 AGENTKIT_CONFIG=$1 KIT_RS_LOG=$2 \"$3\" approve \"${@:4}\""]).arg(&x.ah).arg(&x.ac).arg(&x.fall).arg(t.kit_sh()).args(args);
                 c
             }
             How::Tty(_) => {
-                let mut w_ = vec!["env".to_string(), format!("HOME={}", s(&x.ah)), format!("AGENTKIT_CONFIG={}", s(&x.ac)), format!("KIT_RS_LOG={}", s(&x.fall)), s(&x.repo.join("unix/kit")), "approve".into()];
+                let mut w_ = vec!["env".to_string(), format!("HOME={}", s(&x.ah)), format!("AGENTKIT_CONFIG={}", s(&x.ac)), format!("KIT_RS_LOG={}", s(&x.fall)), s(&t.kit_sh()), "approve".into()];
                 w_.extend(args.iter().map(|a| a.to_string()));
                 let line: String = w_.iter().map(|a| format!("{} ", q(a))).collect();
                 let mut c = x.c(t, "script");
@@ -1213,6 +1207,7 @@ pub fn run(t: &mut Ctx) {
         subs.push(("SIG".into(), x.sig_ck()));
         gd.subs = subs;
         let gold = gd.next("ap");
+        gd.got(&got);
         na += 1;
         if gold != got {
             abad += &format!(" {name}");
@@ -1428,6 +1423,7 @@ pub fn run(t: &mut Ctx) {
         subs.extend(gold_commits(t, GENV, std::slice::from_ref(&x.fk)));
         gd.subs = subs;
         let gold = gd.next("ex");
+        gd.got(&got);
         ne += 1;
         if gold != got {
             ebad += &format!(" {name}");
@@ -1466,7 +1462,7 @@ pub fn run(t: &mut Ctx) {
     x.ebase(t);
     e_emptysrc(&mut x, t);
     let mut c = x.c(t, &x.rs);
-    c.args(["export-self", &out]).current_dir(&x.ep).env("HOME", &x.eh).env("KIT_RS_LOG", &fall).env("KIT_RS_SH", x.fk.join("unix/kit")).env("KIT_RS_LIB", x.fk.join("unix"));
+    c.args(["export-self", &out]).current_dir(&x.ep).env("HOME", &x.eh).env("KIT_RS_LOG", &fall).env("KIT_RS_LIB", x.fk.join("unix"));
     let erc = quiet(c);
     t.check("kit export-self by kit-rs: private words it cannot work out: stopped before the folder is made (none left)", erc == 1 && std::fs::symlink_metadata(x.ep.join("out")).is_err(), &[&erc]);
     t.check(&format!("kit export-self: kit-rs the same as bash in all {ne} cases (words, exit code, the folder: each file and its mode)"), ebad.is_empty(), &[&ebad]);

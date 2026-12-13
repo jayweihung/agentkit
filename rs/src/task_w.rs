@@ -1,7 +1,7 @@
 //! kit task in Rust: say, act, new, take, set, done, list, show, mine, page, meet, goal, shot (stopcheck: stop.rs): the same lines
 //! appended to the same card file (a plain append, as bash's >>), the same hc messages, the same words on stdout and stderr and
 //! the same exit code as unix/kit's cmd_task. What it does not do itself (kit event: an ask answered, a review's verdict) it
-//! runs as bash does, through kit event (KIT_RS_SH, the unix/kit that ran this).
+//! runs as bash does, through kit event (kit itself again, hooks.rs kit_self).
 
 use crate::card::Card;
 use crate::sh::*;
@@ -982,7 +982,7 @@ impl<'a> Run<'a> {
                 rpl = B::new();
             }
         }
-        let me = s(&env("KIT_RS_PID")).parse::<i64>().unwrap_or(crate::os::parent_id() as i64); // (unix/kit's $$, rs_run)
+        let me = crate::hooks::kit_pid();
         if !id.is_empty() {
             if id.len() > 64 || id[0] == b'.' || !id.iter().all(|&c| c.is_ascii_alphanumeric() || b"._-".contains(&c)) {
                 return usage();
@@ -1871,7 +1871,7 @@ impl<'a> Run<'a> {
     pub(crate) fn event(&self, args: &[&[u8]], envs: &[(&str, &[u8])]) -> bool {
         self.event_run(args, &ev::opt(envs))
     }
-    /// unix/kit ARGS (KIT_RS_SH: the one that ran this), its words not kept
+    /// kit ARGS (hooks.rs kit_self), its words not kept
     pub(crate) fn kit(&self, args: &[&[u8]], envs: &[(&str, &[u8])]) -> bool {
         self.kit_io(args, envs, false)
     }

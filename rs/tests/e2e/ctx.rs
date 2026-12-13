@@ -1,5 +1,5 @@
 //! What a Rust section runs in (tests/lib.sh and tests/lib.ps1's part): its own throwaway folder and home, the fixture
-//! sources and the user's own files, the checks, kit-rs run with the environment its launcher (unix/kit, kit.cmd) gives it.
+//! sources and the user's own files, the checks, kit-rs run as ~/.local/bin/kit runs it (Windows: with kit.cmd's environment).
 //! The runner's own environment and folder are never changed (the sections run in threads of one process): each program a
 //! section starts gets the section's environment table and folder.
 #![allow(dead_code)] // (helpers for the sections: not every one used by those written so far)
@@ -217,19 +217,28 @@ impl Ctx {
             t.env.insert(k.into(), v.into());
         }
         t.env.insert("KIT_PROC_TOP".into(), std::process::id().to_string().into());
-        // tests/run.sh exports it (herdr-ci.ps1 for tests/run.ps1): kit-rs's own calls back to unix/kit (kit task goal, task done…)
-        // find this kit-rs (unix/kit's rs_ok). run.sh's KIT_RS_CHECK, KIT_RS_LOG are a few old sections' only
+        // tests/run.sh exports it (herdr-ci.ps1 for tests/run.ps1): kit-rs's own calls back to kit (kit task goal, task done…)
+        // find this kit-rs (hooks.rs kit_exe). run.sh's KIT_RS_CHECK, KIT_RS_LOG are a few old sections' only
         t.env.insert("KIT_RS".into(), kit_rs.into());
         // run.sh's KIT_RS_AS_BASH for these (kit-rs as bash's: what only kit-rs does left out where the two were compared)
         if matches!(name, "rs" | "rs-write" | "rs-office" | "rs-hooks" | "rs-gen" | "rs-addrm" | "rs-run") {
             t.env.insert("KIT_RS_AS_BASH".into(), "1".into());
         }
         if !cfg!(windows) {
-            // unix/kit hands kit-rs these
+            // kit's folder: the repo's unix/ (its .rev, templates/ and VERSION above it), not the one this kit-rs was built in
             let u = t.repo.join("unix");
-            t.env.insert("KIT_RS_SH".into(), u.join("kit").into());
             t.env.insert("KIT_RS_LIB".into(), u.clone().into());
             t.env.insert("KIT_LIB".into(), u.into());
+            // kit as a program (kit_sh): ~/.local/bin/kit is a link to kit-rs; here a script that becomes it (exec), KIT_RS's
+            // (a section's wrapper) else this one, in the repo's unix/ unless KIT_RS_LIB says another
+            let k = t.kit_sh();
+            std::fs::create_dir_all(t.dir.join("kitbin"))?;
+            std::fs::write(&k, format!("#!/bin/sh\nKIT_RS_LIB=${{KIT_RS_LIB:-{u}}}; export KIT_RS_LIB\nexec \"${{KIT_RS:-{r}}}\" \"$@\"\n", u = t.repo.join("unix").display(), r = t.kit_rs.display()))?;
+            #[cfg(unix)]
+            {
+                use std::os::unix::fs::PermissionsExt;
+                std::fs::set_permissions(&k, std::fs::Permissions::from_mode(0o755))?;
+            }
         } else {
             t.env.insert("KIT_RS_PS1".into(), t.repo.join("windows").join("kit.ps1").into());
         }
@@ -275,6 +284,11 @@ impl Ctx {
     /// the kit-rs this run tests
     pub fn kit_rs(&self) -> PathBuf {
         self.kit_rs.clone()
+    }
+    /// kit as the agents run it (unix: ~/.local/bin/kit, a link to kit-rs): a script in the section's folder that execs KIT_RS
+    /// (else kit_rs()), kit's folder the repo's unix/ unless KIT_RS_LIB says another
+    pub fn kit_sh(&self) -> PathBuf {
+        self.dir.join("kitbin/kit")
     }
     /// the repo's root (tests/, unix/, windows/)
     pub fn repo(&self) -> PathBuf {
@@ -532,16 +546,8 @@ impl Ctx {
         o
     }
     fn kit_cmd(&self, path: Option<OsString>, args: &[&str]) -> Command {
-        // unix: kit-rs under a shell, as under unix/kit (agent → bash unix/kit → kit-rs): KIT_RS_SH set, kit-rs takes its parent
-        // for unix/kit and looks for the agent and the tab above that (sh.rs tab_of_parents, note's agent). Windows: kit-rs.exe
-        // straight, as lib.ps1's Rs-Run ran it (kit.cmd's environment: below)
-        let mut c = if cfg!(windows) {
-            self.cmd(&self.kit_rs)
-        } else {
-            let mut c = self.cmd(Path::new("/bin/sh")); // (not found on PATH: kit_path gives one without it)
-            c.args(["-c", "KIT_RS_PID=$$ \"$0\" \"$@\"; exit $?"]).arg(&self.kit_rs);
-            c
-        };
+        // kit-rs straight, as ~/.local/bin/kit runs it (Windows: as lib.ps1's Rs-Run ran it, kit.cmd's environment: below)
+        let mut c = self.cmd(&self.kit_rs);
         c.args(args);
         if let Some(p) = path {
             c.env("PATH", p);

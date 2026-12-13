@@ -1,19 +1,18 @@
-//! kit api, the errors programs read, help; kit-rs alone (no unix/kit's environment: what kit.cmd hands kit-rs.exe) as
-//! kit (tests/sh/api.sh; Linux and Mac only, as before)
+//! kit api, the errors programs read, help; kit-rs alone (kit's folder its own, no KIT_RS_LIB: what kit.cmd hands kit-rs.exe)
+//! as kit (tests/sh/api.sh; Linux and Mac only, as before)
 use crate::ctx::{Ctx, Out};
 
-const LAUNCHER: [&str; 3] = ["KIT_RS_SH", "KIT_RS_LIB", "KIT_LIB"];
-/// F run with kit-rs alone ("$KIT_RS" ARGS in the sh section: unix/kit's KIT_RS_SH, KIT_RS_LIB, KIT_LIB not there), KIT_RS_SH SH if given
-fn bare(t: &mut Ctx, sh: Option<&std::path::Path>, f: impl Fn(&Ctx) -> Out) -> Out {
+const LIB: [&str; 2] = ["KIT_RS_LIB", "KIT_LIB"];
+/// F run with kit-rs alone (no KIT_RS_LIB, KIT_LIB: kit's folder the one kit-rs is in), kit's folder LIB if given
+fn bare(t: &mut Ctx, lib: Option<&std::path::Path>, f: impl Fn(&Ctx) -> Out) -> Out {
     let u = t.repo().join("unix");
-    for k in LAUNCHER {
+    for k in LIB {
         t.unenv(k);
     }
-    if let Some(s) = sh {
-        t.env("KIT_RS_SH", s);
+    if let Some(l) = lib {
+        t.env("KIT_RS_LIB", l);
     }
     let o = f(&*t);
-    t.env("KIT_RS_SH", u.join("kit"));
     t.env("KIT_RS_LIB", &u);
     t.env("KIT_LIB", &u);
     o
@@ -64,15 +63,14 @@ pub fn run(t: &mut Ctx) {
         let n = if w.is_empty() { "(no word)" } else { w };
         t.check(&format!("kit-rs {n}: unix/kit's usage, the same bytes"), o.rc == 0 && o.text() == k.text(), &[&o, &k]);
     }
-    // (a kit installed as unix/kit was: its folder's VERSION and .rev; the sh section compared with that unix/kit's bash too, gone)
+    // (an installed kit: its folder's VERSION and .rev)
     let lib = t.dir().join("lib");
-    t.w(&lib.join("kit"), "#!/bin/sh\n");
     t.w(&lib.join("VERSION"), t.read(&t.repo().join("VERSION")));
     t.w(&lib.join(".rev"), "deadbeefcafe0123\n");
-    let o = bare(t, Some(&lib.join("kit")), |t| t.kit(&["version"]));
-    let o2 = bare(t, Some(&lib.join("kit")), |t| t.kit(&["--version"]));
+    let o = bare(t, Some(&lib), |t| t.kit(&["version"]));
+    let o2 = bare(t, Some(&lib), |t| t.kit(&["--version"]));
     let want = format!("kit {} (deadbee)", t.read(&t.repo().join("VERSION")).lines().next().unwrap_or(""));
-    t.check("kit-rs version, --version: VERSION next to unix/kit, the commit's first 7", o.rc == 0 && o.text() == want && o2.text() == o.text(), &[&o, &o2]);
+    t.check("kit-rs version, --version: VERSION in kit's folder, the commit's first 7", o.rc == 0 && o.text() == want && o2.text() == o.text(), &[&o, &o2]);
     let o = bare(t, None, |t| t.kit(&["nosuchcmd"]));
     let k = t.kit(&["nosuchcmd"]);
     t.check(

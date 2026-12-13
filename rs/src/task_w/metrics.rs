@@ -644,7 +644,7 @@ pub(crate) fn goals_check(r: &mut Run) {
 
 /// commit_repos : (name, folder) of each channel repo (kit channel's repos=) found here (~/NAME, ~/src/NAME, ~/code/NAME, ~/git/NAME,
 /// ~/projects/NAME). The cards on another machine (tasks=): its channels, asked once a day ($KIT_CONF/cache/chan-repos, kit
-/// channel list --json through unix/kit, KIT_RS_SH; none: this kit-rs's own)
+/// channel list --json by kit itself)
 pub(crate) fn commit_repos(sh: &Sh) -> Vec<(B, B)> {
     let home = std::env::var_os("HOME").map(|v| v.into_encoded_bytes()).unwrap_or_default();
     let mut ls: Vec<B> = Vec::new();
@@ -657,7 +657,7 @@ pub(crate) fn commit_repos(sh: &Sh) -> Vec<(B, B)> {
         let f = sh.conf.join("cache/chan-repos");
         let fresh = f.metadata().and_then(|m| m.modified()).ok().and_then(|t| t.elapsed().ok()).is_some_and(|d| d.as_secs() < 1440 * 60);
         if !fresh {
-            let k = std::env::var_os("KIT_RS_SH").filter(|v| !v.is_empty()).map(PathBuf::from).or_else(|| std::env::current_exe().ok()).unwrap_or_default();
+            let k = crate::hooks::kit_exe();
             let _ = std::fs::create_dir_all(sh.conf.join("cache"));
             let o = Command::new(&k).args(["channel", "list", "--json"]).stdin(Stdio::null()).stderr(Stdio::null()).output().map(|o| o.stdout).unwrap_or_default();
             let mut w = B::new();

@@ -88,23 +88,22 @@ fn rk(t: &mut Ctx, out: bool, a: &[&str]) -> Out {
     t.set_home("home");
     o
 }
-/// rk, through unix/kit (it starts kit-rs); Windows' kit-rs.exe says its own words
+/// rk, through kit (ctx.rs kit_sh, read by bash); Windows' kit-rs.exe says its own words
 fn rk_sh(t: &mut Ctx, a: &[&str]) -> Out {
     t.set_home("roothome");
-    let k = t.repo().join("unix/kit").to_string_lossy().into_owned();
+    let k = t.kit_sh().to_string_lossy().into_owned();
     let o = t.run("bash", &[&[k.as_str()][..], a].concat());
     t.set_home("home");
     o
 }
-/// a program as root, with the environment a person's shell has (not the KIT_RS_* unix/kit hands kit-rs)
+/// a program as root, with the environment a person's shell has (not the test's KIT_RS_LIB)
 fn root_run(t: &mut Ctx, prog: &str, a: &[&str]) -> Out {
     t.set_home("roothome");
-    for k in ["KIT_RS_SH", "KIT_RS_LIB", "KIT_LIB"] {
+    for k in ["KIT_RS_LIB", "KIT_LIB"] {
         t.unenv(k);
     }
     let o = t.run(prog, a);
     let u = t.repo().join("unix");
-    t.env("KIT_RS_SH", u.join("kit"));
     t.env("KIT_RS_LIB", &u);
     t.env("KIT_LIB", &u);
     t.set_home("home");
@@ -433,16 +432,17 @@ pub fn run(t: &mut Ctx) {
     t.w(&aw.join("approved.txt"), format!("{at}kit-rs {kc}\nkit-rs-{rp} {ks}\n"));
     t.kit(&["approve", &s(&aw), &s(&ks_dir), "--key", &s(&key), "--yes"]);
     t.git(&aw, &["push", "-q", "origin", "HEAD"]);
-    let (kit_l, krs_l) = (s(&kl.join("kit")), kl.join("kit-rs"));
+    let krs_l = kl.join("kit-rs");
     let kv = |t: &Ctx| t.run(&s(&krs_l), &["--commit"]).text().to_string();
-    // (the kit-rs built here, of the commit installed: unix/kit runs only a kit-rs of its .rev's commit)
+    // (the installed kit: the kit-rs built here, in the installed kit's folder; the kit-rs placed below are only names)
     let any = t.dir().join("kit-rs-any");
-    t.w(&any, format!("#!/bin/sh\n[ \"$1\" = --commit ] && exec cat \"{}/.rev\"\nexec \"{}\" \"$@\"\n", s(&kl), s(&t.kit_rs())));
+    t.w(&any, format!("#!/bin/sh\n[ \"$1\" = --commit ] && exec cat \"{k}/.rev\"\nKIT_RS_LIB={k}; export KIT_RS_LIB\nexec \"{}\" \"$@\"\n", s(&t.kit_rs()), k = s(&kl)));
     chmod(&any, 0o755);
+    let any_s = s(&any);
     let rk2 = |t: &mut Ctx| {
         let real = t.kit_rs();
         t.env("KIT_RS", &any);
-        let o = root_run(t, &kit_l, &["self-update"]);
+        let o = root_run(t, &any_s, &["self-update"]);
         t.env("KIT_RS", real);
         o
     };

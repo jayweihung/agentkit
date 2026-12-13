@@ -101,7 +101,7 @@ pub fn run(t: &mut Ctx) {
 
     // ---------- export-self ----------
     let fr = t.dir().join("fakerepo");
-    for (f, s) in [("unix/kit", "#!/bin/sh\n"), ("rs/Cargo.toml", "[package]\n"), ("README.md", "hello\n"), ("LICENSE", "MIT\n")] {
+    for (f, s) in [("unix/install.sh", "#!/bin/sh\n"), ("rs/Cargo.toml", "[package]\n"), ("README.md", "hello\n"), ("LICENSE", "MIT\n")] {
         t.w(&fr.join(f), s);
     }
     t.git(&fr, &["init", "-q"]);
@@ -109,12 +109,12 @@ pub fn run(t: &mut Ctx) {
     let exp = |n: &str| t.dir().join(n);
     let (e1, e2, e3) = (exp("exp"), exp("exp2"), exp("exp3"));
     let s = |p: &Path| p.to_string_lossy().replace('\\', "/");
-    t.env("KIT_RS_LIB", fr.join("lib")); // (kit's folder: the repo is the first one above it with unix/kit and rs/Cargo.toml)
+    t.env("KIT_RS_LIB", fr.join("lib")); // (kit's folder: the repo is the first one above it with unix/install.sh and rs/Cargo.toml)
     let o = t.kit(&["export-self", &s(&e1), "--version", "1.2.3"]);
     let v = t.read(&e1.join("VERSION"));
     t.check(
         "own: export-self: the tracked files (no LICENSE), INSTALL.md, VERSION; said",
-        o.rc == 0 && o.has("已匯出 5 個檔案") && v == "1.2.3\n" && e1.join("unix/kit").exists() && e1.join("INSTALL.md").exists() && !e1.join("LICENSE").exists(),
+        o.rc == 0 && o.has("已匯出 5 個檔案") && v == "1.2.3\n" && e1.join("unix/install.sh").exists() && e1.join("INSTALL.md").exists() && !e1.join("LICENSE").exists(),
         &[&o, &v],
     );
     let o = t.kit(&["export-self", &s(&e1)]);

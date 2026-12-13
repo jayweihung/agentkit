@@ -786,7 +786,7 @@ fn take_lock(conf: &Path) -> Result<Option<PathBuf>, i32> {
     let mut i = 0;
     while std::fs::create_dir(&l).is_err() {
         let old = l.metadata().and_then(|m| m.modified()).ok().and_then(|t| t.elapsed().ok()).is_some_and(|d| d.as_secs() > 600);
-        if old && std::fs::remove_dir(&l).is_ok() {
+        if (old && std::fs::remove_dir(&l).is_ok()) || crate::agents::lock_dead(&l) {
             continue;
         }
         i += 1;

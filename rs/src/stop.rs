@@ -238,10 +238,10 @@ fn side(kit: &Kit, sh: &Sh, hin: &[u8]) {
 
 /// push_auto_bg : unix/kit's kit push --auto in the background (its words in push/auto.log, kept under 100 kB, after a
 /// "== time" line), at most every 10 minutes (push/auto.stamp); never waited for. shortcut: no unix/kit that ran this
-/// (KIT_RS_SH): not started
+/// (no kit to run): not started
 #[cfg(unix)]
 fn push_auto_bg(kit: &Kit) {
-    let k = env("KIT_RS_SH");
+    let k = crate::hooks::kit_exe().into_encoded_bytes();
     if env("KIT_PUSH_AUTO") == b"0" || k.is_empty() || !kit.conf.join("machine.yaml").is_file() {
         return;
     }
@@ -259,9 +259,8 @@ fn push_auto_bg(kit: &Kit) {
     let (Ok(o), Ok(e)) = (f.try_clone(), f.try_clone()) else { return };
     let _ = std::process::Command::new(p(&k))
         .args(["push", "--auto"])
-        .env_remove("KIT_RS_SH")
-        .env_remove("KIT_RS_PID")
         .env_remove("KIT_RS_TOP")
+        .env_remove("KIT_RS_PID")
         .stdin(std::process::Stdio::null())
         .stdout(o)
         .stderr(e)
@@ -351,9 +350,8 @@ fn unchecked_redo(kit: &Kit, sh: &Sh) -> B {
         let o = std::process::Command::new(&rs)
             .args([std::ffi::OsStr::new("task"), std::ffi::OsStr::new("check-commit"), tmp.as_os_str()])
             .current_dir(p(r))
-            .env_remove("KIT_RS_SH")
-            .env_remove("KIT_RS_PID")
             .env_remove("KIT_RS_TOP")
+            .env_remove("KIT_RS_PID")
             .stdin(std::process::Stdio::null())
             .stdout(std::process::Stdio::null())
             .output();

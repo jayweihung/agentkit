@@ -404,7 +404,7 @@ fn unix(t: &mut Ctx) {
     let fb = d.join("fakebin");
     wx(t, &fb.join("claude"), "#!/bin/sh\n\"$FAKE_KIT\" list --json --dir \"$PWD\" --pid $PPID > \"$FAKE_OUT\" 2>&1\n");
     t.env("PATH", with(&fb));
-    t.env("FAKE_KIT", t.repo().join("unix/kit")); // (the old one's $KIT: --pid of a Claude is bash's, rs-todo [list-json])
+    t.env("FAKE_KIT", t.kit_sh()); // (the old one's $KIT: --pid of a Claude is bash's, rs-todo [list-json])
     t.env("FAKE_OUT", d.join("fake.json"));
     let o = t.kit(&["run", "gerrit"]); // (rs-todo [open-odd])
     t.env("PATH", &path0);

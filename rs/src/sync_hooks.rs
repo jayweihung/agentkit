@@ -319,7 +319,7 @@ pub(crate) fn omp_compact(st: &State, ob: &std::path::Path, ocur: &[u8], compact
 /// kit_pending_ask ID TEXT : kit pending add ... --keep --no-task (its words to nowhere), then said
 pub(crate) fn pending_ask(id: &[u8], text: &[u8]) {
     // (Windows: this kit-rs, whose kit pending add it is there)
-    let sh = if cfg!(windows) { std::env::current_exe().map(|x| crate::sh::pb(&x)).unwrap_or_default() } else { env("KIT_RS_SH") };
+    let sh = crate::hooks::kit_exe().into_encoded_bytes();
     if !sh.is_empty() {
         let o = |b: &[u8]| unsafe { std::ffi::OsStr::from_encoded_bytes_unchecked(b) }.to_os_string();
         let _ = Command::new(o(&sh))

@@ -253,7 +253,7 @@ pub fn patrol_main(args: &[B]) -> i32 {
     };
     let sh = Sh::new(conf);
     if env("KIT_RS_PID").is_empty() {
-        std::env::set_var("KIT_RS_PID", crate::os::parent_id().to_string()); // (unix/kit's $$, as rs_did gives it)
+        std::env::set_var("KIT_RS_PID", crate::os::parent_id().to_string()); // (Windows: kit.cmd; unix: main.rs set it)
     }
     let mut quiet = !env("QUIET").is_empty();
     let f3 = json.then(crate::os::out_to_err);

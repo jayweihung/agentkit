@@ -155,7 +155,7 @@ impl R<'_> {
             format!("KIT_RS_LOG={}", s(&t.join("fall"))),
             format!("KIT_RS={}", s(&c.kit_rs())),
         ]);
-        let mut a = vec![format!("{}/tests/../unix/kit", s(&c.repo()))];
+        let mut a = vec![s(&c.kit_sh())];
         a.extend(args.iter().cloned());
         let rc = run_in(c, &cd, &env, &a, None, &t.join("o.r"), &t.join("e.r"));
         c.w(&t.join("c.r"), format!("{rc}\n"));
@@ -273,7 +273,7 @@ exit ${FAKE_RC:-0}
     c.w(&p.join("tmp/real1/.kit-pid"), "999999\n");
     ln_s("real1", &p.join("tmp/kit-run.link1"));
     let ps = s(&p);
-    let kit = format!("{}/tests/../unix/kit", s(&c.repo()));
+    let kit = s(&c.kit_sh());
     let path0 = c.run("printenv", &["PATH"]).text().to_string();
     let benv = vec![
         "-u".to_string(),
@@ -374,6 +374,7 @@ exit ${FAKE_RC:-0}
         }
         fall_all += &fall;
         let yr = r.rpack(&g);
+        g.got(&yr);
         if yb != yr {
             nd += 1;
             c.say(&format!("  step {i} differs ({st}): bash | kit-rs\n{}", first_diff(&yb, &yr)));
