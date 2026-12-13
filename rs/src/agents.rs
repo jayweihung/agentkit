@@ -258,6 +258,7 @@ pub fn tab_main(sub: &[u8], a: &[B]) -> i32 {
                 let d = std::fs::read(t.join("tab.tsv"));
                 if t.is_dir() && std::fs::remove_dir_all(&t).is_ok() {
                     d.iter().for_each(|d| sh0.tab_was(id, d));
+                    crate::run::untrust_cell(id);
                     n += 1;
                 }
             }
@@ -277,6 +278,7 @@ pub fn tab_main(sub: &[u8], a: &[B]) -> i32 {
                 }
                 if std::fs::remove_dir_all(&t).is_ok() {
                     d.iter().for_each(|d| sh0.tab_was(&id, d));
+                    crate::run::untrust_cell(&id);
                     n += 1;
                 }
             }

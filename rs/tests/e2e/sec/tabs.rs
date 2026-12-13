@@ -498,6 +498,14 @@ fn home_dir(t: &mut Ctx, tb: &Path, p: &str) {
         o0.rc == 0 && o0.has(&sl(&a6)) && !trusted(t, &a6),
         &[&o0, &t.read(&cj)],
     );
+    // a ~/.claude.json that is not JSON: left as it is, byte for byte; the tool opens all the same
+    t.w(&cj, "{ not json\n");
+    let o8 = dry(t, &["open", "claude", "--tab", "hm7"]);
+    t.check(
+        &format!("{p}home folder (#425): ~/.claude.json not JSON: left byte for byte, nothing trusted; opened in ~/agents/<tab> all the same"),
+        o8.rc == 0 && o8.has(&sl(&ag.join("hm7"))) && std::fs::read(&cj).ok().as_deref() == Some(&b"{ not json\n"[..]),
+        &[&o8, &t.read(&cj)],
+    );
     t.w(&cj, &cj0);
     t.check(
         &format!("{p}home folder (#296): a fresh start goes to ~/agents/<tab>, made 0700, said; tab.tsv keeps that folder"),
@@ -528,6 +536,19 @@ fn home_dir(t: &mut Ctx, tb: &Path, p: &str) {
         trusted(t, &a1),
         &[&o5, &t.read(&cj)],
     );
+    // opened to others since (0755): not trusted
+    #[cfg(unix)]
+    {
+        let _ = std::fs::set_permissions(&a1, std::os::unix::fs::PermissionsExt::from_mode(0o755));
+        t.w(&cj, &cj0);
+        let o = dry(t, &["open", "claude", "--tab", "hm1", "--", "--resume", "s4"]);
+        t.check(
+            &format!("{p}home folder (#425): ~/agents/<tab> kit made, now 0755: opened there, not trusted"),
+            o.rc == 0 && o.has("接回對話") && !trusted(t, &a1),
+            &[&o, &t.read(&cj)],
+        );
+        let _ = std::fs::set_permissions(&a1, std::os::unix::fs::PermissionsExt::from_mode(0o700));
+    }
     let o6 = dry(t, &["open", "claude", "--tab", "hm2"]);
     t.check(
         &format!("{p}home folder (#296): a tab kept in the home folder, started fresh: moves to ~/agents/<tab>"),
@@ -553,7 +574,28 @@ fn home_dir(t: &mut Ctx, tb: &Path, p: &str) {
     );
     let _ = std::fs::remove_dir(ag.join("hm4")); // (Windows: the junction only)
     let _ = std::fs::remove_file(ag.join("hm4"));
-    t.kit(&["tab", "rm", "hm1", "hm2", "hm3", "hm5", "hm6"]);
+    // kit tab rm: the trust kit gave ~/agents/<tab> taken back, and kit's record of making it; the user's own entries kept
+    let k = |x: &Path| x.display().to_string().replace('\\', "/");
+    t.w(&cj, format!("{{\"projects\":{{\"{}\":{{\"hasTrustDialogAccepted\":true}}}}}}\n", k(&a6)));
+    let o9 = dry(t, &["open", "claude", "--tab", "hm1", "--", "--resume", "s5"]);
+    let was = trusted(t, &a1);
+    let _ = std::fs::remove_dir_all(ag.join("hm2")); // (a folder gone: its record goes too)
+    t.kit(&["tab", "rm", "hm1", "hm2", "hm3", "hm5", "hm6", "hm7"]);
+    let st = t.read(&tb.parent().unwrap().join("state.tsv"));
+    let rec = |x: &str| st.lines().any(|l| l.starts_with("agents-dir\t") && l.contains(x));
+    t.check(
+        &format!("{p}home folder (#425): kit tab rm: ~/agents/<tab>'s trust kit added gone from ~/.claude.json; its agents-dir record kept while the folder is (gone with it); the user's own trust kept"),
+        was && !trusted(t, &a1) && !t.read(&cj).contains(&k(&a1)) && trusted(t, &a6) && rec("hm1") && !rec("hm2"),
+        &[&o9, &t.read(&cj), &st],
+    );
+    let o10 = dry(t, &["open", "claude", "--tab", "hm1"]);
+    t.check(
+        &format!("{p}home folder (#425): the tab opened again by the same name after kit tab rm: ~/agents/<tab> trusted again"),
+        o10.rc == 0 && trusted(t, &a1),
+        &[&o10, &t.read(&cj)],
+    );
+    t.kit(&["tab", "rm", "hm1"]);
+    t.w(&cj, &cj0);
     if cj_new {
         let _ = std::fs::remove_file(&cj);
         let _ = std::fs::remove_file(h.join(".claude.json.kit-backup"));

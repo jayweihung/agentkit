@@ -306,8 +306,7 @@ fn claude_deny(st: &State, d: &[u8], rules: &[B]) -> R<()> {
 }
 /// dir_claude_trust DIR : ~/.claude.json trusts the folder while kit has MCP allowed in it; what was there before put back after
 fn claude_trust(p: &Paths, st: &State, d: &[u8]) -> R<()> {
-    let on = !st.list(&dk(d, b"allow")).is_empty() || !st.list(&dk(d, b"off")).is_empty();
-    trust(p, st, d, b"claude", on, "：Claude 信任這個資料夾了（kit 放的 MCP 開 Claude 就用，不會再問）".as_bytes())
+    trust(p, st, d, b"claude", mcp_on(st, d), "：Claude 信任這個資料夾了（kit 放的 MCP 開 Claude 就用，不會再問）".as_bytes())
 }
 /// (#425) kit open's: Claude trusts DIR, a cell's folder kit made (what was there before kept as claude_trust keeps it); a
 /// ~/.claude.json that is not JSON left alone (the tool opens all the same)
@@ -316,6 +315,28 @@ pub(crate) fn open_trust(d: &[u8]) {
     if doc(&p.claude_json).is_some() {
         let _ = trust(&p, &State::from_conf(&bp(&p.conf)), d, b"cell", true, b"");
     }
+}
+/// (#425) kit tab rm's: the trust open_trust gave DIR taken back (what was there before put back); while kit has MCP allowed
+/// there claude_trust keeps it, and puts that back when the MCP goes
+pub(crate) fn close_trust(d: &[u8]) {
+    let p = Paths::from_env();
+    let st = State::from_conf(&bp(&p.conf));
+    let kt = dk(d, b"trust");
+    let was = st.get(&kt, b"cell");
+    if was.is_empty() {
+        return; // (open_trust found it trusted already: nothing of kit's to take back)
+    }
+    if mcp_on(&st, d) {
+        if st.get(&kt, b"claude").is_empty() {
+            st.set(&kt, b"claude", Some(&was));
+        }
+        st.del(&kt, b"cell");
+    } else if doc(&p.claude_json).is_some() {
+        let _ = trust(&p, &st, d, b"cell", false, b"");
+    }
+}
+fn mcp_on(st: &State, d: &[u8]) -> bool {
+    !st.list(&dk(d, b"allow")).is_empty() || !st.list(&dk(d, b"off")).is_empty()
 }
 /// ~/.claude.json trusts DIR while ON; what was there before (kept as KEY in dir:DIR:trust) put back when not; SAY: said after
 /// DIR when it trusts it (empty: nothing)

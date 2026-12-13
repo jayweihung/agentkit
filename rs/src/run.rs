@@ -1183,6 +1183,19 @@ fn home_move(tool: &str, id: &[u8], here: &[u8], kept: &[u8], rest: &[B]) -> Res
     trust_cell(&d, made);
     Ok(Some((d.clone(), cat(&["kit：這一格開在家目錄（".as_bytes(), here, "），改在 ".as_bytes(), &d, " 開：在家目錄 Claude 開起來會掃整個家目錄（Mac 會跳「想要取用其他 App 的資料」），也不記信任。接回舊對話（--resume）照舊在家目錄".as_bytes()]))))
 }
+/// (#425) kit tab rm ID: the trust trust_cell gave ~/agents/ID taken back (what was there before put back), and kit's record
+/// of making it
+pub(crate) fn untrust_cell(id: &[u8]) {
+    let d = crate::sh::join(&crate::sh::join(&home(), b"agents"), id);
+    let st = crate::items::State::from_conf(&crate::Kit::from_env().conf);
+    if !st.get(b"agents-dir", &d).is_empty() {
+        crate::sync_dirs::close_trust(&d); // (trust_cell trusts only a folder recorded)
+        // the folder kept (tab rm leaves it): kit's record too, so the tab opened again by that name is trusted again (t1h)
+        if std::fs::symlink_metadata(p(&d)).is_err() {
+            st.del(b"agents-dir", &d);
+        }
+    }
+}
 /// (#425) Claude trusts ~/agents/ID (a cell started in the background never stops at "Do you trust this folder"), only when
 /// kit made it (now: MADE, or recorded before), it is 0700 (Windows: no modes), the user's own and not a link
 fn trust_cell(d: &[u8], made: bool) {
