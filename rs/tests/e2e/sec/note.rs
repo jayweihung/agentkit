@@ -732,6 +732,12 @@ pub fn run(t: &mut Ctx) {
         o1.rc == 0 && jp(&so(&o1))["file"].s().ends_with("/.pages/t9/status.json") && d9["by"].s() == "kit" && d9["waiting"] == jp("[]") && o2.rc != 0,
         &[&o1, &o2],
     );
+    let o = ago(t, &["KIT_TAB=t8", "HC_TERMINAL_ID=t7"], &["note", "--page", "--json"]);
+    t.check(
+        "note --page: in a `kit open --tab <name>` cell, the page folder is Herdr's terminal id (what agent-page shows), not KIT_TAB",
+        o.rc == 0 && jp(&so(&o))["file"].s().ends_with("/.pages/t7/status.json") && !ap.join(".pages/t8").exists(),
+        &[&o],
+    );
     k(t, &["pending", "done", "f2"]);
     k(t, &["pending", "done", "r1"]);
 }

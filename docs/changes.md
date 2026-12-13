@@ -8,6 +8,7 @@
 
 更新後要做：`kit self-update`。
 
+- **`kit open --tab <名字>` 開的格，說明頁的進度看得到了（#385）**：`kit note --page` 寫的 status.json 改放在 Herdr 格子編號的資料夾（跟說明頁、回覆 hook 找的一樣），不再放在分頁名字的資料夾，站長在旁邊看得到、hook 也不會一直說沒進度。
 - **測試叫不到真的 kit（#150）**：環境變數 `KIT_OFF=1` 時 kit 什麼都不做、結束碼 1：測試裡就算 PATH 被改過，也叫不到真的 kit、不會動到真的任務卡；kit 以 hook 身分跑（`--hook`、`*-hook`、Codex 的 `codex-guard`）時不認它，守門不會因為環境裡有它就放行。
 - **Windows 的 kit 測試不再看到測試外面的 agent（#431）**：kit-rs 往上找自己在哪個 agent 底下（`kit pending add`、`kit note`、`kit agents`、hook 找 Claude）時，`KIT_PROC_TOP` 指的就是 kit 自己算的那一層（Windows 上是啟動 kit-rs.exe 的程序）也會停，不再往上找；之前在 agent 格裡手動跑測試，會找到外面真的 `claude.exe`（`win-same-c` 的「pending add, no agent above」因此紅）。
 - **kit 自己建的 `~/agents/<分頁>`，Claude 直接信任（#425）**：`kit open claude --tab <分頁>` 從家目錄開、kit 改在 `~/agents/<分頁>` 開時，kit 在 `~/.claude.json` 把這個資料夾設成信任，背景開的格不會再停在「要不要信任這個資料夾」。只信任 kit 自己建的（這次建的，或之前建時有記下來的）、權限 0700、是你的、不是捷徑的資料夾；家目錄、你自己建的或挑的資料夾一律不碰。原本那一格的設定（之前有沒有信任）kit 有記下來，跟 `kit add --dir` 放 MCP 時一樣。

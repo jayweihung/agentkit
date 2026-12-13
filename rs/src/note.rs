@@ -205,7 +205,9 @@ impl N {
         if self.htab.is_empty() || far_tab(&self.htab) || !b.is_dir() {
             return None;
         }
-        let d = b.join(if b.join("main.js").is_file() { ".pages" } else { "pages" }).join(s(&self.htab));
+        // the folder is Herdr's terminal id, as agent-page and the reply hook look for it (a `kit open --tab <name>` cell's KIT_TAB is not)
+        let hid = env("HC_TERMINAL_ID");
+        let d = b.join(if b.join("main.js").is_file() { ".pages" } else { "pages" }).join(s(if tab_ok(&hid) { &hid } else { &self.htab }));
         let np = d.join("status.json");
         if !force && np.is_file() && index_of(&std::fs::read(&np).unwrap_or_default(), b"\"by\": \"kit\"").is_none() {
             return None;
