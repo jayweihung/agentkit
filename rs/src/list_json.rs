@@ -814,14 +814,13 @@ fn cglob(d: &[u8], sub: &str, suffix: &str, rest: &str) -> Vec<B> {
 fn non_empty(f: &[u8]) -> bool {
     std::fs::metadata(bp(f)).is_ok_and(|m| m.len() > 0)
 }
-/// here_short DIR F : inside DIR relative to it, else with ~ for the home folder (~/x; Windows ~\x)
+/// here_short DIR F : inside DIR relative to it, else with ~ for the home folder (~/x; Windows ~\x, DIR and home whatever their case)
 fn here_short(dir: &[u8], f: &[u8], home: &[u8]) -> B {
-    let sep = crate::list_os::SEP;
-    if let Some(r) = f.strip_prefix(&cat(&[dir, sep])[..]) {
+    if let Some(r) = crate::list_os::rest_in(f, dir) {
         return r.to_vec();
     }
-    if let Some(r) = f.strip_prefix(&cat(&[home, sep])[..]) {
-        return cat(&[b"~", sep, r]);
+    if let Some(r) = crate::list_os::rest_in(f, home) {
+        return cat(&[b"~", crate::list_os::SEP, r]);
     }
     f.to_vec()
 }

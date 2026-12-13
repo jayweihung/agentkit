@@ -49,6 +49,15 @@ pub(crate) fn within(a: &[u8], d: &[u8]) -> bool {
         [a, b"/"].concat().starts_with(&[d, b"/"].concat())
     }
 }
+/// F inside folder D: the rest of F after D and a separator (Windows: whatever the case, / or \)
+pub(crate) fn rest_in<'a>(f: &'a [u8], d: &[u8]) -> Option<&'a [u8]> {
+    if cfg!(windows) {
+        let n = norm(d);
+        (f.len() > n.len() && is_sep(f[n.len()]) && norm(&f[..n.len()]) == n).then(|| &f[n.len() + 1..])
+    } else {
+        f.strip_prefix(d).and_then(|r| r.strip_prefix(b"/"))
+    }
+}
 /// PATH's folders in order (blank ones and repeats left out)
 pub(crate) fn path_dirs() -> Vec<B> {
     let mut v: Vec<B> = Vec::new();
@@ -153,6 +162,9 @@ mod t {
             assert!(within(b"C:\\Users\\x\\p", b"c:\\users\\X") && !within(b"C:\\Users\\xy", b"C:\\Users\\x"));
             assert_eq!(base(b"C:\\a/b\\c"), b"c");
             assert_eq!(project_keys(b"C:\\a\\b"), vec![b"C:\\a\\b".to_vec(), b"C:/a/b".to_vec()]);
+            assert_eq!(rest_in(b"C:\\Users\\X\\.claude/a", b"c:/users/x\\"), Some(&b".claude/a"[..]));
+            assert_eq!(rest_in(b"C:\\Users\\Xy\\a", b"C:\\Users\\X"), None);
+            assert_eq!(rest_in(b"C:\\Users\\X", b"C:\\Users\\X"), None);
         } else {
             assert_eq!(dirname(b"/a/b"), b"/a");
             assert_eq!(dirname(b"/a"), b"/");
@@ -161,6 +173,10 @@ mod t {
             assert!(within(b"/h/x", b"/h") && within(b"/h", b"/h") && !within(b"/hx", b"/h"));
             assert_eq!(base(b"/a/b\\c"), b"b\\c");
             assert_eq!(project_keys(b"/a/b"), vec![b"/a/b".to_vec()]);
+            assert_eq!(rest_in(b"/h/x/y", b"/h"), Some(&b"x/y"[..]));
+            assert_eq!(rest_in(b"/H/x", b"/h"), None);
+            assert_eq!(rest_in(b"/hx", b"/h"), None);
+            assert_eq!(rest_in(b"/h", b"/h"), None);
         }
         assert_eq!(ep_secs(b"2026-11-13T04:00:01.250Z"), Some(1794542401));
     }
