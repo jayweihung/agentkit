@@ -8,6 +8,7 @@
 
 更新後要做：`kit self-update`、`kit sync`（Mac、Linux、Windows）。Windows 上開著的 Codex、omp 要關掉重開（它們的 hook 還叫舊的 `lib\kit.ps1`，`kit sync` 改寫後才叫 `kit.cmd`），Codex 會再問一次要不要信任 kit 的 hook（在 Codex 裡 `/hooks` 按信任）。
 
+- **提醒少一點（#377）**：`kit event on <名字>` 沒有行動在等時，只列名字很像的（可能拼錯），不再列出所有在等的。一張任務沒做完的行動太多時，只在剛超過的那次提醒，之後每加一項不再說。`kit task act <任務> <行動> drop --why` 超過 300 bytes 時照收，卡上記前面一段、全文另存（跟 `--proof` 一樣），不再退回。`kit task say --to <格> --kind notice` 會說只記在卡上、沒有送（行為不變）；`--kind fyi` 送不到時不再替對方開行動。
 - **叫醒的訊息改短（#377）**：「等的事到了」「等的時間到了」裡的行動文字超過 40 個字時，只寫前 20 個字，後面附 `kit task show <任務> --act <行動>` 看全文；40 個字以內照舊。
 - **行動可以改文字（#377）**：`kit task act <任務> <行動> --text "新的文字"`。不是自己的那項會告訴負責的格；原本的文字記在卡上。做完的不能改。
 - **第二版送審，審查跟著換（#377）**：同一個行動從 `--wait review:<舊 sha>` 改等 `review:<新 sha>` 時，派給別格、寫著舊 sha 的那項審查會換成新 sha；已經收掉的就照樣再派一項給同一格。已經有寫新 sha 的就不動。

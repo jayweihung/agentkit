@@ -358,6 +358,10 @@ rc=1
     let mut g1: Vec<String> = Vec::new();
     g1.extend(t.kit(&["task", "say", "1", &format!("{}尾", "長".repeat(533))]).lines().map(String::from));
     g1.extend(t.kit(&["task", "act", "1", "1", "done", "--proof", &format!("看了 /etc/hosts {}", "證".repeat(130))]).lines().map(String::from));
+    t.kit(&["task", "new", "收掉長的"]);
+    t.kit(&["task", "act", "2", "不做的"]);
+    let dl = t.kit(&["task", "act", "2", "1", "drop", "--why", &format!("跟 #1 重複{}尾", "，那邊做了".repeat(30))]);
+    let dc = t.kit(&["task", "show", "2", "--all"]);
     back(&mut *t);
     let card = std::fs::read(lgd.join("c/notes/tasks/1.tsv")).unwrap_or_default();
     // (cut -f2,5 | LC_ALL=C awk '{ print $1, length($2), substr($2, length($2) - 17) }': bytes)
@@ -379,6 +383,12 @@ rc=1
             && g1.iter().any(|l| l.strip_prefix("notice 4").and_then(|r| r.strip_suffix(" 證證證證證證")).is_some_and(|d| d.len() == 2 && d.bytes().all(|c| c.is_ascii_digit())))
             && proof_ok,
         &[&g1s],
+    );
+
+    t.check(
+        "drop --why over 300 bytes: kept cut, the whole a notice after it",
+        dl.text().contains("--why 超過 300 bytes：") && dc.text().contains("…（全文另存）") && dc.text().contains("收掉的理由全文：") && dc.text().contains("那邊做了尾"),
+        &[&dl, &dc],
     );
 
     // ---------- kit task say --to several (t1d6) ----------
@@ -466,12 +476,13 @@ rc=1
     // ---------- kit event on <name> with no action waiting: the on: names cards wait for (t1p: spelled another way) ----------
     t.kit(&["task", "act", "2", "等背景", "--wait", "on:build-x"]);
     let v1 = t.kit(&["event", "on", "buildx", "done"]);
+    let v2 = t.kit(&["event", "on", "other-thing", "done"]);
     t.check(
-        "event on <name> no one waits for: the on: names waiting listed (#N 行動 k)",
+        "event on <name> no one waits for: a name like it that is waited for said (#N 行動 k), others not",
         v1.lines().any(|l| {
-            l.strip_prefix("  卡上正在等的 on: build-x（#2 行動 ").is_some_and(|r| r.trim_start_matches(|c: char| c.is_ascii_digit()).starts_with("）（名字不一樣就是拼錯了"))
-        }),
-        &[&v1],
+            l.strip_prefix("  名字很像、正在等的 on: build-x（#2 行動 ").is_some_and(|r| r.trim_start_matches(|c: char| c.is_ascii_digit()).starts_with("）（拼錯的話"))
+        }) && !v2.text().contains("正在等的 on:"),
+        &[&v1, &v2],
     );
 
     // ---------- #377 B: --wait on:<name> no other open action names: said then, and the patrol lists it ----------

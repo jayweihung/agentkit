@@ -196,7 +196,7 @@ impl<'a> Run<'a> {
     }
 
     /// on_waits : the on:<name> waits not met on cards not done, "name（#N 行動 k）" 、 between, newest cards first, 10 at most
-    fn on_waits(&self) -> B {
+    fn on_waits(&self, name: &[u8]) -> B {
         let mut o = B::new();
         let mut c = 0;
         for (id, d) in self.cards() {
@@ -233,7 +233,7 @@ impl<'a> Run<'a> {
                 continue;
             }
             for j in 1..=k {
-                if let Some(x) = w.get(&j).filter(|_| !dd.contains(&j)) {
+                if let Some(x) = w.get(&j).filter(|x| !dd.contains(&j) && alike(x, name)) {
                     c += 1;
                     if c <= 10 {
                         o.extend_from_slice(&bb!(if c > 1 { "、" } else { "" }, x, "（#", id, " 行動 ", n(j), "）"));
@@ -831,8 +831,10 @@ impl<'a> Run<'a> {
         } else if js.is_empty() {
             // none waited: said where it belongs, not only kept
             if kd == b"on" && !json {
-                let x = self.on_waits();
-                self.say(bb!("  卡上正在等的 on: ", if x.is_empty() { "（沒有）".as_bytes().to_vec() } else { bb!(x, "（名字不一樣就是拼錯了，照卡上的再送一次）") }));
+                let x = self.on_waits(&wkey);
+                if !x.is_empty() {
+                    self.say(bb!("  名字很像、正在等的 on: ", x, "（拼錯的話，照卡上的再送一次）"));
+                }
             }
             let mut x = bb!("事件：", kd, " ", dk, " ", w, if note.is_empty() { b" ".to_vec() } else { bb!("（", note, "）") }, "— 沒有行動在等");
             if !tk.is_empty() && !std::fs::metadata(self.td.join(format!("{}.tsv", n10(&tk)))).is_ok_and(|m| m.len() > 0) {

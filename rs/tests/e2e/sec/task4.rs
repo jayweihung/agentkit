@@ -583,15 +583,17 @@ pub fn run(t: &mut Ctx) {
     }
     t.env("TASK_ACTMANY", "2");
     let (_, w2) = err(t, &["task", "act", &yc, "事 3"]);
+    let (_, w4) = err(t, &["task", "act", &yc, "事 3b"]);
     t.env("TASK_ACTMANY", "1000");
     tk(t, &["act", &yc, "1", "done", "--proof", "x: #1"]);
+    tk(t, &["act", &yc, "4", "done", "--proof", "x: #1"]);
     t.env("TASK_ACTMANY", "3");
     let (_, w3) = err(t, &["task", "act", &yc, "事 4"]);
     t.env("TASK_ACTMANY", "1000");
     t.check(
-        "task act: more open actions than TASK_ACTMANY: reminded to open a new card; a done one not counted",
-        w2.contains("已有 3 個沒做完的行動；跟這張卡不同的事，請 kit task new") && w3.is_empty(),
-        &[&w2, &w3],
+        "task act: more open actions than TASK_ACTMANY: reminded once to open a new card; a done one not counted",
+        w2.contains("已有 3 個沒做完的行動；跟這張卡不同的事，請 kit task new") && w4.is_empty() && w3.is_empty(),
+        &[&w2, &w3, &w4],
     );
 
     // a question kept with --task answered: the card's takers and the ones with an action on it hear the answer and where it was given, not only the one who asked (home/t2, #95)
@@ -838,14 +840,23 @@ pub fn run(t: &mut Ctx) {
     // (#297 action 111) hc does not take it for a tab that is there (a root cell): an action for that cell, once
     let no = t.task_dir().join("fakehc/refuse");
     let _ = std::fs::write(&no, "");
+    let w0 = at_hc(t, "t8", &["task", "say", &rn, "裝好了", "--to", "home/t2", "--kind", "fyi"]);
     let w1 = at_hc(t, "t8", &["task", "say", &rn, "幫我看紀錄", "--to", "home/t2"]);
     let w2 = at_hc(t, "t8", &["task", "say", &rn, "再一句", "--to", "home/t2"]);
     let _ = std::fs::remove_file(&no);
     let wc = tk(t, &["show", &rn]);
     t.check(
-        "say --to a cell hc does not take it for: an action of that cell with the words, one only",
-        w1.text().contains("改記成它的行動 #5") && !w2.text().contains("改記成它的行動") && wc.text().contains("幫我看紀錄（home/t2") && n_kind(&x.card(&rn), "act") == 5,
-        &[&w1, &w2, &wc],
+        "say --to a cell hc does not take it for: an action of that cell with the words, one only; a fyi: none",
+        !w0.text().contains("改記成它的行動") && w1.text().contains("改記成它的行動 #5") && !w2.text().contains("改記成它的行動") && wc.text().contains("幫我看紀錄（home/t2") && n_kind(&x.card(&rn), "act") == 5,
+        &[&w0, &w1, &w2, &wc],
+    );
+    // (#377 action 46) a notice is kept, never sent: --to with it says so
+    let nt = at_hc(t, "t8", &["task", "say", &rn, "只是記一下", "--to", "dev", "--kind", "notice"]);
+    let nj = at_hc(t, "t8", &["task", "say", &rn, "只是記一下二", "--to", "dev", "--kind", "notice", "--json"]);
+    t.check(
+        "say --to with --kind notice: says it was only kept on the card, sent false",
+        nt.text().contains("（只記在卡上，沒有送給 dev；要送用 --kind fyi）") && nj.text().contains("\"sent\": false"),
+        &[&nt, &nj],
     );
     // (#152 action 77) given on a second after it was done (two cells at once): done all the same, the card can be closed
     let rg = new_id(t, &["做完又改派"]);

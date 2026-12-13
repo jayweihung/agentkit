@@ -146,7 +146,8 @@ fn after_compact() -> B {
         (*n <= 3).then_some(l.len())
     });
     let notes = if notes.starts_with("（".as_bytes()) { &[] } else { &notes[..end.sum()] }; // （… 還沒有人寫過進度）
-    let git = cmd_out("git", &["log", "--oneline", "-n", "10", "HEAD", "--not", "--remotes"]).unwrap_or_default();
+    // (a folder with no remote has nothing to push to: none listed)
+    let git = cmd_out("git", &["remote"]).filter(|r| !r.is_empty()).and_then(|_| cmd_out("git", &["log", "--oneline", "-n", "10", "HEAD", "--not", "--remotes"])).unwrap_or_default();
     back_words(&[("輪到你的行動（kit task stopcheck）", &kit(&[b"task", b"stopcheck"])), ("最近的進度（kit note）", notes), ("這個資料夾還沒推的 commit", &git)])
 }
 /// each part that has something, under its name; nothing at all: nothing

@@ -406,6 +406,13 @@ fn like(a: &[u8], b: &[u8]) -> f64 {
     2.0 * x.intersection(&y).count() as f64 / (x.len() + y.len()) as f64
 }
 
+/// Names of kit event on that may be one misspelled: one in the other, or most letter pairs shared (digits not looked at)
+fn alike(a: &[u8], b: &[u8]) -> bool {
+    let (a, b) = (nw(a).to_ascii_lowercase(), nw(b).to_ascii_lowercase());
+    let bare = |x: &[u8]| -> B { x.iter().copied().filter(|c| !c.is_ascii_digit()).collect() };
+    !a.is_empty() && !b.is_empty() && (index_of(&a, &b).is_some() || index_of(&b, &a).is_some() || like(&bare(&a), &bare(&b)) >= 0.5)
+}
+
 /// wait_key's regexes, by hand: re2 ([01]?[0-9]|2[0-3]):([0-5][0-9])
 fn hhmm(x: &[u8]) -> Option<(i64, i64)> {
     let c = x.iter().position(|&c| c == b':')?;
@@ -1842,7 +1849,7 @@ impl<'a> Run<'a> {
             return Ok(());
         }
         self.notice(t, b"")?;
-        let w = if what == "--proof" { format!("--proof 超過 {PEND_MAX} bytes") } else { format!("超過 {what} bytes") };
+        let w = if what.starts_with("--") { format!("{what} 超過 {PEND_MAX} bytes") } else { format!("超過 {what} bytes") };
         self.warn(bb!(w, "：卡上記前面一段（…（全文另存）），全文另存成卡上一則"));
         Ok(())
     }
@@ -2526,7 +2533,7 @@ impl<'a> Run<'a> {
         if why_left(&self.wy).len() < 10 {
             return die("usage", bb!("原因太短或太空泛：「", self.wy, "」。", DROP_HOW));
         }
-        self.task_text(&self.wy, PEND_MAX, false).map(|_| ())
+        Ok(())
     }
 
     // ---------- kit task say ----------
@@ -2689,7 +2696,7 @@ impl<'a> Run<'a> {
                     self.warn(bb!("沒送到 ", t, "（話已經記在任務 #", self.tn, " 了）"));
                     if !uq {
                         self.to_boss(&t, &bb!(self.tag(&ch), " ", x), &key)?;
-                        if !to.is_empty() && !as_bash() && self.hc_here() && !self.sh.tab_gone(&t) {
+                        if !to.is_empty() && kind == b"reply" && !as_bash() && self.hc_here() && !self.sh.tab_gone(&t) {
                             self.owed(&t, &tx);
                         }
                     }
@@ -2735,7 +2742,13 @@ impl<'a> Run<'a> {
             let m = if !sent.is_empty() { bb!("送給 ", to, " 了，等 ", to, " 回") } else { bb!("沒送到 ", to, "（", if !tabs.is_empty() { "hc 沒收" } else { "它沒有格子" }, "）") };
             self.say(bb!("記在任務 #", self.tn, " 了，", m, if fb.is_empty() { B::new() } else { bb!("，改送主管 ", fb) }));
         } else {
-            let m = if sent.is_empty() { B::new() } else { bb!("（送給 ", sent.join("、".as_bytes()), "）") };
+            let m = if sys && kx != b"hc" && !to.is_empty() && !as_bash() {
+                bb!("（只記在卡上，沒有送給 ", to, "；要送用 --kind fyi）")
+            } else if sent.is_empty() {
+                B::new()
+            } else {
+                bb!("（送給 ", sent.join("、".as_bytes()), "）")
+            };
             self.say(bb!("記在任務 #", self.tn, " 了", m));
         }
         if !self.json && !rv.is_empty() {
@@ -3414,7 +3427,8 @@ impl<'a> Run<'a> {
         }
         let no = self.open_count();
         let many: usize = s(&env("TASK_ACTMANY")).parse().unwrap_or(8);
-        if no > many {
+        // said when it goes past MANY, not with every one after
+        if no == many + 1 || (as_bash() && no > many) {
             self.warn(bb!("提醒：任務 #", self.tn, " 已有 ", n(no), " 個沒做完的行動；跟這張卡不同的事，請 kit task new 另開一張（一件事一張卡，#90）"));
         }
         // the taker hands a piece out: its open split-work meeting (task_split) is settled
@@ -3490,7 +3504,7 @@ impl<'a> Run<'a> {
         if self.act_done(k) {
             return die("exists", bb!("任務 #", self.tn, " 的行動 #", n(k), " 已經做完了"));
         }
-        let (tpf, tpfull) = if drop { (self.task_text(&self.pf, PEND_MAX, false)?.0, B::new()) } else { self.task_proof()? };
+        let (tpf, tpfull) = if drop { self.task_text(&self.pf, PEND_MAX, true)? } else { self.task_proof()? };
         if far_tab(&self.htab) {
             // another machine's tab: only an action given to it
             let d = self.data();
@@ -3524,7 +3538,7 @@ impl<'a> Run<'a> {
         let tx = self.act_text(k);
         let (ha, ht) = (self.hagent.clone(), self.htab.clone());
         self.add(b"actdone", &tx, &n(k), Some((&ha, &ht)), &tpf)?;
-        self.task_full(&bb!("行動 #", n(k), " 的驗證全文：", tpfull), "--proof")?;
+        self.task_full(&bb!("行動 #", n(k), if drop { " 收掉的理由全文：" } else { " 的驗證全文：" }, tpfull), if drop { "--why" } else { "--proof" })?;
         self.task_shots(&n(k))?;
         self.autotake(k)?;
         let mut keys = vec![bb!("task:", self.tn, ":act:", n(k))];
