@@ -123,11 +123,34 @@ pub fn run(t: &mut Ctx) {
     t.kit(&["event", "ci", "cdef123", "ok"]);
     back(t, &x);
     let lk = rd(&ek.join("log"));
-    let sl: Vec<&str> = lk.lines().filter(|l| l.contains("--key task:1:event:ci:cdef123")).collect();
+    let sl: Vec<&str> = lk.lines().filter(|l| l.starts_with("send ") && l.contains("--key task:1:event:ci:cdef123")).collect();
     t.check(
         "one card's actions woken by one event that all go to one tab (given three ways): one message under the key, all three in it",
         sl.len() == 1 && ["甲", "乙", "丙"].iter().all(|w| sl[0].contains(w)) && sl[0].contains(" t2 "),
         &[&lk],
+    );
+    // one commit waited on as 7, 8 and 40 long shas (t1h on 58a4547): one done does not take back the wake the others still
+    // wait on; the last one done does
+    let l40 = "e1f2a3b4c5d6e7f8a9b0c1d2e3f4a5b6c7d8e9f0";
+    sub(t, &x, &tc, &tw, false);
+    t.path_first(&[&ek.join("bin")]);
+    kt(t, "t2", &["task", "act", "1", "七", "--wait", &format!("ci:{}", &l40[..7])]);
+    let j7 = 5; // (1 等綠, 2–4 甲乙丙)
+    kt(t, "t2", &["task", "act", "1", "四十", "--wait", &format!("ci:{l40}")]);
+    kt(t, "t2", &["task", "act", "1", "八", "--wait", &format!("ci:{}", &l40[..8])]);
+    t.kit(&["event", "ci", l40, "ok"]);
+    t.w(&ek.join("log"), "");
+    kt(t, "t2", &["task", "act", "1", &j7.to_string(), "done", "--proof", "x"]);
+    let u1 = rd(&ek.join("log"));
+    kt(t, "t2", &["task", "act", "1", &(j7 + 1).to_string(), "done", "--proof", "x"]);
+    kt(t, "t2", &["task", "act", "1", &(j7 + 2).to_string(), "done", "--proof", "x"]);
+    back(t, &x);
+    let u2 = rd(&ek.join("log"));
+    let uq = |s: &str| s.lines().filter(|l| l.starts_with("unqueue ") && l.contains(&format!("--key task:1:event:ci:{l40}"))).count();
+    t.check(
+        "one commit waited on as a 7, a 40 and an 8 long sha: one done keeps the wake the others wait on, the last done takes it back",
+        uq(&u1) == 0 && uq(&u2) >= 1,
+        &[&u1, &u2],
     );
     // (kit-rs: a meeting called --now, #305)
     let _ = std::fs::remove_dir_all(&tc);

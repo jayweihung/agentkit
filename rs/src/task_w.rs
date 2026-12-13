@@ -1824,30 +1824,26 @@ impl<'a> Run<'a> {
                 m.push(x.clone());
             }
         }
-        if !all {
-            for (k, x) in &w {
-                if !ks.contains(k) && !dn.contains(k) {
-                    m.retain(|y| y != x);
-                }
-            }
-        }
+        // the other actions not done: an event one of them waits on too keeps its wake (matched as the event is: a 7, 8 or
+        // 40 long sha of one commit, t1h on 58a4547)
+        let rest: Vec<&B> = if all { Vec::new() } else { w.iter().filter(|(k, _)| !ks.contains(k) && !dn.contains(k)).map(|(_, x)| x).collect() };
         let ev = self.td.join("events.tsv");
         if m.is_empty() || !ev.is_file() {
             return Vec::new();
         }
+        let hit = |x: &[u8], k2: &[u8], k3: &[u8]| {
+            let c = x.iter().position(|&c| c == b':').unwrap_or(x.len());
+            let (kd, y) = (&x[..c], if c < x.len() { &x[c + 1..] } else { &x[..0] });
+            k2 == kd && if matches!(kd, b"ci" | b"scratch" | b"review") { crate::awk::index(k3, y) == 1 || crate::awk::index(y, k3) == 1 } else { k3 == y }
+        };
         let e = std::fs::read(&ev).unwrap_or_default();
         let mut o = Vec::new();
         let mut seen = std::collections::HashSet::new();
         for l in lines(&e) {
             let f: Vec<&[u8]> = l.split(|&c| c == b'\t').collect();
             let (k2, k3) = (fd(&f, 1), fd(&f, 2));
-            for x in &m {
-                let c = x.iter().position(|&c| c == b':').unwrap_or(x.len());
-                let (kd, y) = (&x[..c], if c < x.len() { &x[c + 1..] } else { &x[..0] });
-                let hit = k2 == kd && if matches!(kd, b"ci" | b"scratch" | b"review") { crate::awk::index(k3, y) == 1 || crate::awk::index(y, k3) == 1 } else { k3 == y };
-                if hit && seen.insert(bb!(k2, ":", k3)) {
-                    o.push(bb!("task:", self.tn, ":event:", k2, ":", k3));
-                }
+            if m.iter().any(|x| hit(x, k2, k3)) && !rest.iter().any(|x| hit(x, k2, k3)) && seen.insert(bb!(k2, ":", k3)) {
+                o.push(bb!("task:", self.tn, ":event:", k2, ":", k3));
             }
         }
         o
