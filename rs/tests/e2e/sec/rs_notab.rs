@@ -39,12 +39,14 @@ impl N<'_> {
         let d = self.c.dir();
         let sh = d.join("onpty.sh");
         let o = s(&self.o);
-        self.c.w(&sh, format!("#!/bin/sh\nunset KIT_TAB; KIT_PROC_TOP=$$; export KIT_PROC_TOP; \"$@\" > \"{o}.out\" 2> \"{o}.err\"; echo $? > \"{o}.rc\"\n"));
+        // (macOS: ps shows no environment of the system's own /bin/sh; the bash on PATH is Homebrew's)
+        let sh0 = if self.c.mac() { "bash" } else { "sh" };
+        self.c.w(&sh, format!("#!/usr/bin/env {sh0}\nunset KIT_TAB; KIT_PROC_TOP=$$; export KIT_PROC_TOP; \"$@\" > \"{o}.out\" 2> \"{o}.err\"; echo $? > \"{o}.rc\"\n"));
         chmod(&sh, 0o755);
         let cmd = std::iter::once(s(&sh)).chain(argv.iter().cloned()).map(|x| sq(&x)).collect::<Vec<_>>().join(" ");
         let mut a: Vec<String> = vec!["-u".into(), "HC_TERMINAL_ID".into(), format!("KIT_TAB={tab}"), "script".into(), "-q".into()];
         if self.c.mac() {
-            a.extend(["/dev/null".into(), "sh".into(), "-c".into(), cmd]);
+            a.extend(["/dev/null".into(), sh0.into(), "-c".into(), cmd]);
         } else {
             a.extend(["-e".into(), "-c".into(), cmd, "/dev/null".into()]);
         }
@@ -192,7 +194,8 @@ pub fn run(c: &mut Ctx) {
     let _ = std::fs::create_dir_all(&ap);
     let tt = cf.join("tabs/t7/tab.tsv");
     c.w(&tt, c.read(&tt) + "task\t5\n");
-    let mut sp = std::process::Command::new("sleep").arg("60").env("KIT_TAB", "t7").spawn().expect("sleep");
+    // (bash, not sleep: macOS, as above)
+    let mut sp = std::process::Command::new("bash").args(["-c", "read x"]).env("KIT_TAB", "t7").stdin(std::process::Stdio::piped()).spawn().expect("bash");
     let spid = sp.id().to_string();
     c.w(&hclog, "");
     let (o, e, rc) = n.notab(&t, &[], &a(&["note", "--pid", &spid, "做到一半"]));

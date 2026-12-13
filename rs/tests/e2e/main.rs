@@ -419,7 +419,8 @@ fn fallbacks(repo: &Path, all: &BTreeMap<String, Kind>, run: &[String], o: &Path
         matches!(s, "rs" | "rs-write" | "rs-office" | "rs-push" | "rs-src" | "rs-sec" | "rs-uni" | "rs-tool" | "rs-col" | "rs-upd" | "rs-gen" | "rs-addrm" | "rs-run" | "list-json" | "api")
             || s.strip_prefix("task").is_some_and(|d| d.bytes().all(|c| c.is_ascii_digit()))
     };
-    if run.iter().filter(|s| rf(s)).count() != all.keys().filter(|s| rf(s)).count() {
+    // (macOS: most of them have no gold there)
+    if cfg!(target_os = "macos") || run.iter().filter(|s| rf(s)).count() != all.keys().filter(|s| rf(s)).count() {
         return (0, 0);
     }
     let mut n = BTreeMap::<String, u32>::new();

@@ -549,6 +549,9 @@ pub fn run(t: &mut Ctx) {
     if t.win() {
         return t.skip("Linux and macOS only (bash's gold, tests/sh/rs-write.sh)");
     }
+    if t.mac() {
+        return t.skip("Linux's gold (hostname -s, no key pinned in /etc/herdr)");
+    }
     selfcheck();
     let td = t.dir();
     let ts = td.display().to_string();

@@ -651,7 +651,7 @@ done
     let fbh = d.join("fbh/claude");
     script(t, &fbh, &x(r#"#!/bin/sh
 echo "{\"pid\": $$, \"session\": \"s-7\", \"used\": $USED, \"window\": 1000000, \"model\": \"claude-opus-5-5\"}" > "$HOME/.config/agentkit/ctx/claude-$$.json"
-echo '{"session_id":"s-7","prompt":"hi"}' | sh -c "'{K}' handoff-hook"
+echo '{"session_id":"s-7","prompt":"hi"}' | sh -c "'{K}' handoff-hook; exit \$?"
 "#, &[("{K}", krs.as_str())]));
     let ho = |t: &mut Ctx, used: &str| {
         t.env("USED", used);

@@ -26,7 +26,7 @@ fn json_str(s: &str) -> String {
 /// time.mktime((Y, M, D, h, m, 0, …)): local time, as date reads it
 fn mktime(t: &Ctx, s: &str) -> i64 {
     let o = t.run("date", &["-d", s, "+%s"]);
-    let o = if o.rc == 0 { o } else { t.run("date", &["-j", "-f", "%Y-%m-%d %H:%M", s, "+%s"]) };
+    let o = if o.rc == 0 { o } else { t.run("date", &["-j", "-f", "%Y-%m-%d %H:%M:%S", &format!("{s}:00"), "+%s"]) };
     o.text().trim().parse().unwrap_or(0)
 }
 /// sq TAB [--json]: kit task stopcheck as TAB with the fake hc, stdout

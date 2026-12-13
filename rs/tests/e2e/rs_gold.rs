@@ -8,9 +8,13 @@ use std::ffi::OsStr;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 
+#[cfg(target_os = "macos")]
+type Mode = u16;
+#[cfg(all(unix, not(target_os = "macos")))]
+type Mode = u32;
 #[cfg(unix)]
 extern "C" {
-    fn umask(m: u32) -> u32;
+    fn umask(m: Mode) -> Mode;
     fn kill(pid: i32, sig: i32) -> i32;
     fn getuid() -> u32;
 }

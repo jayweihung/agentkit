@@ -170,9 +170,7 @@ pub fn run(t: &mut Ctx) {
             o.rc == 0 && aw.join("approved.txt.sig").exists() && has_line(&at, "serial: 1") && at.lines().any(|l| l.starts_with("srcA ")),
             &[&o, &at],
         );
-        if t.run("git", &["-C", &s(&aw), "push", "-q", "origin", "HEAD:master"]).rc != 0 {
-            t.git(&aw, &["push", "-q", "origin", "HEAD"]);
-        }
+        t.git(&aw, &["push", "-q", "origin", "HEAD"]);
     } else {
         appr_sign(t, &aw, &key, &format!("serial: 1\nsrcA {v1}\n"));
         t.git(&aw, &["add", "-A"]);
