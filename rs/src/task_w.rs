@@ -3431,8 +3431,11 @@ impl<'a> Run<'a> {
             return bb!("讀不到核准清單 ", at, "，也沒有上次的副本：等讀得到再說一次「", say_cut(k), " 給過」");
         };
         let rows: Vec<Vec<&[u8]>> = lines(&d).map(crate::awk::words).filter(|w| w.len() >= 3 && !w[0].starts_with(b"#")).collect();
-        let what = if k.len() == 64 { b"setup".to_vec() } else { self.chan() };
-        let may = |w: &[&[u8]]| w[2].split(|&c| c == b',').any(|x| x == what.as_slice());
+        // old channel names (channel.X.to=) read as the new one on both sides, as the routing does (t10v on 596a2b7)
+        let mv = crate::sh::chan_moves(&self.sh.conf);
+        let now = |c: &[u8]| mv.get(c).cloned().unwrap_or_else(|| c.to_vec());
+        let what = if k.len() == 64 { b"setup".to_vec() } else { now(&self.chan()) };
+        let may = |w: &[&[u8]]| w[2].split(|&c| c == b',').any(|x| now(x) == what);
         if what.is_empty() || !rows.iter().any(|w| may(w)) {
             return B::new();
         }

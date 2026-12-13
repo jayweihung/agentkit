@@ -245,6 +245,16 @@ pub fn run(t: &mut Ctx) {
     ];
     t.check("approvers= : who may approve what; not the author's role, not over another's 要改 (#385)", ap == want, &[&ap.join("\n")]);
 
+    // the list's old channel name (channel.X.to=) counts as the new one, as the routing reads it (t10v on 596a2b7)
+    fresh(t, &rv);
+    t.w(&list, "m1/t6 reviewer setup,herdr\nm1/t8 reviewer orderline\n");
+    t.w(&rv.join("conf/office.conf"), &format!("machine=m1\napprovers={}\nchannel.qt-app.agents=t3\nchannel.orderline.to=qt-app\n", list.display()));
+    as_(t, "KIT_TAB", "t3", &["task", "new", "單 1", "--channel", "qt-app"]);
+    as_(t, "KIT_TAB", "t3", &["task", "act", "1", "送審", "--wait", "review:abcdef1234"]);
+    as_(t, "KIT_TAB", "t3", &["task", "act", "1", "審", "--agent", "t8"]);
+    let mv = both(t, "t8", &["task", "say", "1", "abcdef12 給過"]);
+    t.check("approvers= : a list line with the old channel name passes the new channel's card (#385)", mv.lines().any(|l| l == "記下審查：abcdef12 給過 → 叫醒 t3（行動 1）"), &[&mv]);
+
     // 「<sha> 給過（…），對。不過請確認」 ok (#305: 不過 is "but"); 「<sha> 看了，還不過」 fail; a question, waited for, asked for, 給過前, 不會給過: no verdict
     fresh(t, &rv);
     for i in 1..=8 {
