@@ -364,7 +364,9 @@ fn tell_card(r: &Run, pi: &Item, id: &[u8], text: &[u8], pfrom: &[u8]) {
             b"give" => {
                 let mut g = x.split(|&c| c == b'|');
                 let j = crate::awk::num(g.next().unwrap_or_default()) as i64;
-                o.insert(j, g.next().unwrap_or_default().to_vec());
+                if let Some(x) = o.get_mut(&j) {
+                    *x = g.next().unwrap_or_default().to_vec(); // (done already: stays done)
+                }
             }
             b"actdone" => {
                 o.remove(&(crate::awk::num(x) as i64));

@@ -1503,8 +1503,9 @@ impl<'a> Run<'a> {
                     o.insert(tx.len() as i64, if !x.is_empty() { x.to_vec() } else if !f[2].is_empty() { f[2].to_vec() } else { f[3].to_vec() });
                 }
                 b"give" => {
-                    if let Some(j) = j {
-                        o.insert(j, pbar(e, 2).to_vec());
+                    // (given on after it was done, a second apart: still done, as act_done and card.rs read it)
+                    if let Some(x) = j.and_then(|j| o.get_mut(&j)) {
+                        *x = pbar(e, 2).to_vec();
                     }
                 }
                 b"wait" => {

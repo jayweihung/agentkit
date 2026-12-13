@@ -847,6 +847,14 @@ pub fn run(t: &mut Ctx) {
         w1.text().contains("改記成它的行動 #5") && !w2.text().contains("改記成它的行動") && wc.text().contains("幫我看紀錄（home/t2") && n_kind(&x.card(&rn), "act") == 5,
         &[&w1, &w2, &wc],
     );
+    // (#152 action 77) given on a second after it was done (two cells at once): done all the same, the card can be closed
+    let rg = new_id(t, &["做完又改派"]);
+    at_hc(t, "t8", &["task", "act", &rg, "一件事"]);
+    at_hc(t, "t8", &["task", "act", &rg, "1", "done", "--proof", "看過 #1"]);
+    let gf = x.card(&rg);
+    let _ = std::fs::write(&gf, std::fs::read_to_string(&gf).unwrap_or_default() + "1800000000\tgive\t\tt8\t改派\t1|dev\n");
+    let gd = at_hc(t, "t8", &["task", "done", &rg, "沒事", "--proof", "看過 #1"]);
+    t.check("task done: an action given on after it was done is done, the card closes", gd.rc == 0 && n_kind(&gf, "give") == 1, &[&gd]);
     // (#377 action 6) a second version sent for review: the review given for the first goes to it
     let ra = new_id(t, &["再送審"]);
     let (v1, v2, v3) = ("a1".repeat(20), "b2".repeat(20), "c3".repeat(20));

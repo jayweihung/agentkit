@@ -1004,6 +1004,7 @@ fn review_fallback(r: &mut Run) -> i32 {
         let data = r.data();
         let mut dn = false;
         let mut o: std::collections::BTreeMap<i64, B> = Default::default();
+        let mut gone: Vec<i64> = Vec::new(); // done: given on after, it stays done
         let mut a = 0;
         for l in lines(&data) {
             let (f, ok) = fields(l);
@@ -1023,11 +1024,12 @@ fn review_fallback(r: &mut Run) -> i32 {
                         }
                     }
                 }
-                b"give" => {
+                b"give" if !gone.contains(&j) => {
                     o.insert(j, e.split(|&c| c == b'|').nth(1).unwrap_or(b"").to_vec());
                 }
                 b"actdone" => {
                     o.remove(&j);
+                    gone.push(j);
                 }
                 _ => {}
             }
