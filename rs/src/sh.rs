@@ -369,7 +369,7 @@ impl Sh {
         }
     }
     /// .was's: (tab, its agent) of each tab taken away and not back, its last line
-    fn was(&self) -> Vec<(B, B)> {
+    pub(crate) fn was(&self) -> Vec<(B, B)> {
         let d = std::fs::read(self.conf.join("tabs/.was")).unwrap_or_default();
         let mut v: Vec<(B, B)> = Vec::new();
         for l in lines(&d) {
@@ -433,7 +433,7 @@ impl Sh {
         self.ended(&a)
     }
     /// hc says the terminal TAB finished, or has none of that name (not: hc itself did not answer)
-    fn ended(&self, t: &[u8]) -> bool {
+    pub(crate) fn ended(&self, t: &[u8]) -> bool {
         let (ok, o, e) = self.hc(&[b"get", t, b"--json"]);
         let k = b"\"finished_ms\":";
         if ok {
@@ -460,6 +460,10 @@ impl Sh {
                     if let Some(i) = f[5].iter().position(|&c| c == b'|') {
                         f[5] = cat(&[&f[5][..=i], &self.now_tab(&f[5][i + 1..])]);
                     }
+                }
+                // (#437) a meeting's seats: the new tab's reply counts for the old one's
+                if f.len() >= 6 && f[1] == b"meet" {
+                    f[5] = f[5].split(|&c| c == b',').map(|g| self.now_tab(g)).collect::<Vec<_>>().join(&b',');
                 }
                 f.join(&b'\t')
             })

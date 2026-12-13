@@ -497,7 +497,7 @@ pub fn run(t: &mut Ctx) {
 
     // ---------- #385: the tabs of another machine: an agent's name finds its tab there, and its new one when that tab is gone ----------
     let fl = fh.join("far.json");
-    fake(t, &fh, &format!("#!/bin/sh\ncase \"$*\" in *--help) echo \"--ttl\"; exit 0;; \"machine ls --json\") echo '{{\"machines\": [{{\"name\": \"far\", \"state\": \"connected\"}}]}}'; exit 0;; \"exec --on far \"*\" kit tab list --json\") cat \"{}\"; exit 0;; esac\ncase \"$1\" in get) echo '{{\"finished_ms\":null}}'; exit 0;; ls) exit 0;; esac\nprintf '%s\\n' \"$*\" >> \"{}/log\"\necho '{{\"queued\":true}}'\n", fl.display(), fh.display()));
+    fake(t, &fh, &format!("#!/bin/sh\ncase \"$*\" in *--help) echo \"--ttl\"; exit 0;; \"machine ls --json\") echo '{{\"machines\": [{{\"name\": \"far\", \"state\": \"connected\"}}]}}'; exit 0;; \"exec --on far \"*\" kit tab list --json\") cat \"{}\"; exit 0;; esac\ncase \"$1 $2\" in \"get t20\"|\"get t21\") echo '{{\"finished_ms\":179}}'; exit 0;; esac\ncase \"$1\" in get) echo '{{\"finished_ms\":null}}'; exit 0;; ls) exit 0;; esac\nprintf '%s\\n' \"$*\" >> \"{}/log\"\necho '{{\"queued\":true}}'\n", fl.display(), fh.display()));
     let list = |t: &Ctx, id: &str| {
         t.w(&fl, format!("{{\"tabs\": [{{\"tab\": \"{id}\", \"agent\": \"designer\", \"live\": true}}, {{\"tab\": \"t2\", \"agent\": null, \"live\": false}}]}}\n"));
         if let Ok(h) = std::fs::OpenOptions::new().append(true).open(c6.join("tabs/.far")) {
@@ -505,12 +505,36 @@ pub fn run(t: &mut Ctx) {
         }
         t.kit(&["office", "patrol"])
     };
+    // (#437) a meeting with the old tab and the one no tab took over, a channel with them
+    kt(t, "t3", &["task", "meet", "1", "換格要不要搬", "--with", "t20,t21"]);
+    let cf = c6.join("office.conf");
+    t.w(&cf, format!("{}channel.c437.agents=t3,t20,t21,far/t1h\n", t.read(&cf)));
     let p1 = list(t, "t1h");
-    sends(t);
+    let sp1 = sends(t);
+    let rp = kt(t, "t30", &["task", "say", "1", "要搬", "--kind", "reply"]);
+    let (card, sh1) = (t.read(&c6.join("notes/tasks/1.tsv")), kt(t, "t3", &["task", "show", "1"]));
+    t.check(
+        "#437: the patrol: a cell gone, its agent in another tab: its open actions given there (told), the card says so, its meeting seat answered from the new tab, the channel's member changed; one no tab took over: the supervisor told at once, the card says what waits on it",
+        card.contains("巡邏：t20 不在了，同一個 agent 現在在 t30：行動 #2、會議 #1 的席位 改由 t30 接")
+            && card.lines().any(|l| l.split('\t').nth(1) == Some("give") && l.ends_with("|t30"))
+            && to(&sp1, "t30", "改給你")
+            && card.contains("巡邏：t21 不在了，沒有同一個 agent 的新格接手；還等它的：#1 行動 #3、#1 會議 #1、頻道 c437 的成員")
+            && to(&sp1, "t3", "t21 不在了")
+            && sh1.has("回了 1/2")
+            && t.read(&cf).contains("channel.c437.agents=t3,t30,t21,far/t1h\n"),
+        &[&p1, &sp1, &rp, &sh1, &card],
+    );
     let o6 = kt(t, "t30", &["task", "act", "1", "照角色派的", "--agent", "designer"]);
     let s6 = sends(t);
+    kt(t, "t3", &["task", "act", "1", "給遠端舊格的", "--agent", "far/t1h"]);
     let p2 = list(t, "t9");
-    sends(t);
+    let sp2 = sends(t);
+    let card = t.read(&c6.join("notes/tasks/1.tsv"));
+    t.check(
+        "#437: another machine's cell gone, its agent in another tab there: the actions given to it go there, the channel too; the supervisor not told twice of one",
+        card.contains("巡邏：far/t1h 不在了，同一個 agent 現在在 far/t9") && to(&sp2, "far/t9", "改給你") && !sp2.contains("t21 不在了") && t.read(&cf).contains("channel.c437.agents=t3,t30,t21,far/t9\n"),
+        &[&p2, &sp2, &card],
+    );
     let o7 = kt(t, "t30", &["task", "say", "1", "給遠端舊格", "--to", "far/t1h"]);
     let s7 = sends(t);
     let far = t.read(&c6.join("tabs/.far"));

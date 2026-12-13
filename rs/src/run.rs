@@ -885,6 +885,9 @@ fn open_temp(k: &crate::Kit, tool: &str, name: &[u8], rest: &[B]) -> i32 {
         return back();
     };
     let args: Vec<B> = la.into_iter().chain(fresh_if_other(tool, &std::env::current_dir().map(|d| pb(&d)).unwrap_or_default(), rest)).collect();
+    if !name.is_empty() {
+        note_tab(k, name, tool);
+    }
     if dry {
         print_dry(tool, &args, &cat(&[b"tmp=", &tmp]));
         return 0;
@@ -921,6 +924,28 @@ fn open_temp(k: &crate::Kit, tool: &str, name: &[u8], rest: &[B]) -> i32 {
     }
     rc
 }
+/// (#437) kit open --agent NAME / kit run NAME in a Herdr terminal (HC_TERMINAL_ID), no tab given: the tab noted as NAME's (kit tab
+/// list, so the patrol where the cards are sees it: what was given to NAME's old cell follows it here); marked temp, so kit open
+/// --tab makes it whole later; one kit has for another agent left as it is
+fn note_tab(k: &crate::Kit, name: &[u8], tool: &str) {
+    let id = env("HC_TERMINAL_ID");
+    let sh = crate::sh::Sh::new(k.conf.clone());
+    let d = sh.tab_dir(&id);
+    if id.is_empty() || crate::agents::tab_bad(&id).is_some() || std::fs::symlink_metadata(&d).is_ok_and(|m| m.file_type().is_symlink()) {
+        return;
+    }
+    let f = d.join("tab.tsv");
+    if !f.is_file() {
+        if std::fs::create_dir_all(&d).is_err() || std::fs::write(&f, cat(&[b"agent\t", name, b"\nmade\t", (k.now as i64).to_string().as_bytes(), b"\ntemp\t1\n"])).is_err() {
+            return;
+        }
+    } else if sh.tab_get(&id, b"agent") != name {
+        return;
+    }
+    sh.tab_set(&id, b"tool", tool.as_bytes());
+    sh.tab_set(&id, b"dir", &std::env::current_dir().map(|d| pb(&d)).unwrap_or_default());
+    sh.tab_set(&id, b"pid", std::process::id().to_string().as_bytes());
+}
 #[cfg(unix)]
 extern "C" {
     fn geteuid() -> u32;
@@ -950,7 +975,11 @@ fn open_tab(k: &crate::Kit, tool: &str, agent: &[u8], id: &[u8], rest: &[B]) -> 
     if std::fs::symlink_metadata(p(&t)).is_ok_and(|m| m.file_type().is_symlink()) {
         return die(&cat(&["分頁資料夾 ".as_bytes(), &t, " 是連結，kit 不動它".as_bytes()]));
     }
-    let new = !is_file(&cat(&[&t, b"/tab.tsv"]));
+    // (#437) a tab kit open --agent noted for now (note_tab): made whole, its agent kept
+    let temp = sh.tab_get(id, b"temp") == b"1";
+    let ka = if temp && agent.is_empty() { sh.tab_get(id, b"agent") } else { agent.to_vec() };
+    let agent = &ka[..];
+    let new = !is_file(&cat(&[&t, b"/tab.tsv"])) || temp;
     let mut here = std::env::current_dir().map(|d| pb(&d)).unwrap_or_default();
     // (#296) not in the home folder: the tool goes where home_move says, before anything below reads the folder
     match home_move(tool, id, &here, &sh.tab_get(id, b"dir"), rest) {

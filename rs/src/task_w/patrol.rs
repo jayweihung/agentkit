@@ -564,6 +564,7 @@ pub fn patrol_main(args: &[B]) -> i32 {
     super::metrics::goals_check(&mut mk(quiet));
     if env("KIT_RS_AS_BASH").is_empty() {
         far_read(&mk(true));
+        cell_moved(&mut mk(quiet));
     }
     #[cfg(unix)]
     let (lim, acct) = {
@@ -1433,6 +1434,161 @@ fn review_fallback(r: &mut Run) -> i32 {
             }
             r.say(bb!("任務 #", nb, " 行動 #", kb, "：", rv, " 停住了，改給 ", bk, " 審"));
         }
+    }
+    0
+}
+
+/// (#437) cell_moved: where the cards are, a cell (an address, a tab of kit's here) named by a card's open action, a meeting not
+/// closed or a channel's agents= that is gone: its agent in another tab now (Sh::now_tab): the actions given there (kit task act N
+/// K --agent NEW, which tells it), each card told, the channel's agents= changed (a meeting's seats read as the new tab: Sh::moved);
+/// none took over: the supervisor told at once which wait on it, once a cell (notes/stuck/cell-moved)
+fn cell_moved(r: &mut Run) -> i32 {
+    let sh = r.sh;
+    if !sh.office_get("tasks").is_empty() || !r.hc_here() {
+        return 0;
+    }
+    let mut ids: Vec<i64> = std::fs::read_dir(&r.td).map(|it| it.flatten().filter_map(|e| {
+        let nm = e.file_name().into_encoded_bytes();
+        let id = nm.strip_suffix(b".tsv")?.to_vec();
+        (digits(&id) && id[0] != b'0').then(|| n10(&id))
+    }).collect()).unwrap_or_default();
+    ids.sort();
+    // (a tab here: one kit has, or had (kit tab keep took it away: .was); not an agent's name)
+    let was: Vec<B> = sh.was().into_iter().map(|x| x.0).collect();
+    let cell = |w: &[u8]| -> Option<B> {
+        let a = sh.addr_here(w);
+        (!a.is_empty() && !a.contains(&b',') && (far_tab(&a) || (valid_name(&a) && (sh.tab_dir(&a).join("tab.tsv").is_file() || was.contains(&a))))).then_some(a)
+    };
+    // (card, cell, what: 行動 #k or 會議 #m, k of an action)
+    let mut uses: Vec<(B, B, B, Option<B>)> = Vec::new();
+    for id in ids {
+        let c = n(id);
+        let raw = std::fs::read(r.td.join(format!("{id}.tsv"))).unwrap_or_default();
+        let Some(o) = open_owners(&raw) else { continue };
+        for (k, w) in o {
+            if let Some(a) = cell(&w) {
+                uses.push((c.clone(), a, bb!("行動 #", n(k)), Some(n(k))));
+            }
+        }
+        let (mut m, mut seats, mut shut): (i64, Vec<(i64, B)>, Vec<i64>) = (0, Vec::new(), Vec::new());
+        for l in lines(&raw) {
+            let (f, ok) = fields(l);
+            if ok && f[1] == b"meet" {
+                m += 1;
+                seats.push((m, fd(&f, 5).to_vec()));
+            } else if ok && f[1] == b"meetend" {
+                shut.push(n10(fd(&f, 5)));
+            }
+        }
+        for (m, g) in seats.into_iter().filter(|x| !shut.contains(&x.0)) {
+            for a in g.split(|&c| c == b',').filter_map(|w| cell(w)) {
+                uses.push((c.clone(), a, bb!("會議 #", n(m)), None));
+            }
+        }
+    }
+    let cf = sh.conf.join("office.conf");
+    let conf = std::fs::read(&cf).unwrap_or_default();
+    let chans: Vec<(B, Vec<B>)> = lines(&conf).filter_map(|l| {
+        let l = l.strip_suffix(b"\r").unwrap_or(l);
+        let x = l.strip_prefix(b"channel.")?;
+        let i = crate::sh::index_of(x, b".agents=")?;
+        Some((x[..i].to_vec(), x[i + 8..].split(|&c| c == b',').map(|w| w.to_vec()).collect()))
+    }).collect();
+    let mut cells: Vec<B> = uses.iter().map(|x| x.1.clone()).chain(chans.iter().flat_map(|x| x.1.iter().filter_map(|w| cell(w)))).collect();
+    cells.sort();
+    cells.dedup();
+    let far = sh.far();
+    // (cell, its agent's tab now; empty: none)
+    let gone: Vec<(B, B)> = cells.into_iter().filter_map(|a| {
+        let nt = sh.now_tab(&a);
+        if nt != a {
+            return Some((a, nt));
+        }
+        let known = far.iter().find(|x| x.0 == a).map(|x| x.2.clone());
+        (known.as_deref() == Some(b"gone") || (known.is_none() && sh.ended(&a))).then(|| (a, B::new()))
+    }).collect();
+    let sf = sh.conf.join("notes/stuck/cell-moved");
+    if gone.is_empty() {
+        let _ = std::fs::remove_file(&sf); // (one back: told again if it goes again)
+        return 0;
+    }
+    let seen = std::fs::read(&sf).unwrap_or_default();
+    let env: [(&str, &[u8]); 4] = [("QUIET", b"1"), ("KIT_TAB", b""), ("HC_TERMINAL_ID", b""), ("KIT_TAB_PARENTS", b"0")];
+    let (ob, bok) = sh.boss();
+    let mut kept = B::new();
+    for (a, nt) in &gone {
+        let line = bb!(a, "\t", if nt.is_empty() { &b"-"[..] } else { nt }, "\n");
+        let new = !lines(&seen).any(|l| bb!(l, "\n") == line);
+        kept.extend_from_slice(&line);
+        let mine: Vec<&(B, B, B, Option<B>)> = uses.iter().filter(|x| x.1 == *a).collect();
+        let mut cards: Vec<&B> = mine.iter().map(|x| &x.0).collect();
+        cards.dedup();
+        if nt.is_empty() {
+            if !new {
+                continue;
+            }
+            let ch: Vec<&[u8]> = chans.iter().filter(|x| x.1.iter().any(|w| cell(w).as_ref() == Some(a))).map(|x| &x.0[..]).collect();
+            let what: Vec<B> = mine.iter().map(|x| bb!("#", x.0, " ", x.2)).chain(ch.iter().map(|c| bb!("頻道 ", c, " 的成員"))).collect();
+            let w = bb!("巡邏：", a, " 不在了，沒有同一個 agent 的新格接手；還等它的：", what.join("、".as_bytes()), "。請改派（新格用 kit open … --tab-env HC_TERMINAL_ID 開，kit 會自己搬過去）（#437）");
+            for c in cards {
+                r.on_card(c);
+                let _ = r.add(b"notice", &w, b"", Some((b"", b"")), b"");
+            }
+            let t = if bok { sh.agent_tab(&ob) } else { None };
+            match t {
+                Some(t) if t != *a && sh.tell_tier("digest", &t, &w, Some(&bb!("cell-gone:", a)), None) => r.say(bb!(a, " 不在了，沒有新格接手：報給 ", ob)),
+                _ => r.warn(bb!(a, " 不在了，沒有新格接手：沒報到主管 ", ob)),
+            }
+            continue;
+        }
+        for c in cards {
+            let mut done: Vec<B> = Vec::new();
+            for x in mine.iter().filter(|x| x.0 == *c) {
+                match &x.3 {
+                    Some(k) if r.kit_sub(&[b"task", b"act", c, k, b"--agent", nt], &env, false, true) == 0 => done.push(x.2.clone()),
+                    Some(k) => r.warn(bb!("任務 #", c, " 行動 #", k, " 沒改給 ", nt)),
+                    None if new => done.push(bb!(x.2, " 的席位")),
+                    None => {}
+                }
+            }
+            if done.is_empty() {
+                continue;
+            }
+            r.on_card(c);
+            let _ = r.add(b"notice", &bb!("巡邏：", a, " 不在了，同一個 agent 現在在 ", nt, "：", done.join("、".as_bytes()), " 改由 ", nt, " 接（#437）"), b"", Some((b"", b"")), b"");
+            r.say(bb!("任務 #", c, "：", a, " 的 ", done.join("、".as_bytes()), " 改給 ", nt));
+        }
+    }
+    // the channels' members: the old cell's place taken by the new one
+    let mut o = B::new();
+    let mut ch = false;
+    for l in lines(&conf) {
+        let mut l = l.to_vec();
+        if let Some((nm, ag)) = chans.iter().find(|x| l.starts_with(&bb!("channel.", x.0, ".agents="))) {
+            let mut v: Vec<B> = Vec::new();
+            for w in ag {
+                let w = cell(w).and_then(|a| gone.iter().find(|x| x.0 == a && !x.1.is_empty())).map_or(w.clone(), |x| x.1.clone());
+                if !v.contains(&w) {
+                    v.push(w);
+                }
+            }
+            if v != *ag {
+                l = bb!("channel.", nm, ".agents=", v.join(&b','), if l.ends_with(b"\r") { "\r" } else { "" });
+                r.say(bb!("頻道 ", nm, " 的成員：", ag.join(&b','), " → ", v.join(&b',')));
+                ch = true;
+            }
+        }
+        o.extend_from_slice(&bb!(l, "\n"));
+    }
+    if ch {
+        let tmp = sh.conf.join(format!("office.conf.{}", std::process::id()));
+        if std::fs::write(&tmp, &o).and_then(|_| std::fs::rename(&tmp, &cf)).is_err() {
+            let _ = std::fs::remove_file(&tmp);
+            r.warn("頻道成員沒改到：寫不進 office.conf".into());
+        }
+    }
+    if std::fs::create_dir_all(sh.conf.join("notes/stuck")).is_ok() {
+        let _ = std::fs::write(&sf, kept);
     }
     0
 }

@@ -627,6 +627,25 @@ fn home_dir(t: &mut Ctx, tb: &Path, p: &str) {
     );
     let _ = std::fs::remove_dir_all(&zh);
     let _ = std::fs::remove_dir_all(h.join(".claude/projects"));
+    // (#437) kit open --agent without --tab in a Herdr terminal: the tab noted as the agent's (temp, so --tab makes it whole); a
+    // tab kit has for another agent (hm1: none) left as it is
+    let hm1 = tt(t, "hm1");
+    t.env("HC_TERMINAL_ID", "hm7");
+    let n1 = dry(t, &["open", "claude", "--agent", "hello"]);
+    let r1 = tt(t, "hm7");
+    t.env("HC_TERMINAL_ID", "hm1");
+    let n2 = dry(t, &["open", "claude", "--agent", "hello"]);
+    t.unenv("HC_TERMINAL_ID");
+    let n3 = dry(t, &["open", "claude", "--tab", "hm7"]);
+    let r3 = tt(t, "hm7");
+    t.check(
+        &format!("{p}kit open --agent in a Herdr terminal, no --tab (#437): the tab noted as the agent's, for now; --tab later: made whole; another's tab not touched"),
+        n1.rc == 0 && line(&r1, "agent\thello") && line(&r1, "temp\t1") && line(&r1, "tool\tclaude") && r1.contains("\npid\t")
+            && n2.rc == 0 && tt(t, "hm1") == hm1
+            && n3.rc == 0 && line(&r3, "agent\thello") && !r3.contains("temp\t") && tb.join("hm7").join("agent.md").is_file(),
+        &[&n1, &r1, &n2, &n3, &r3],
+    );
+    t.kit(&["tab", "rm", "hm7"]);
     t.kit(&["tab", "rm", "hm1"]);
     t.w(&cj, &cj0);
     if cj_new {
