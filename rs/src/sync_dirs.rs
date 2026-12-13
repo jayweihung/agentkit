@@ -306,10 +306,24 @@ fn claude_deny(st: &State, d: &[u8], rules: &[B]) -> R<()> {
 }
 /// dir_claude_trust DIR : ~/.claude.json trusts the folder while kit has MCP allowed in it; what was there before put back after
 fn claude_trust(p: &Paths, st: &State, d: &[u8]) -> R<()> {
+    let on = !st.list(&dk(d, b"allow")).is_empty() || !st.list(&dk(d, b"off")).is_empty();
+    trust(p, st, d, b"claude", on, "：Claude 信任這個資料夾了（kit 放的 MCP 開 Claude 就用，不會再問）".as_bytes())
+}
+/// (#425) kit open's: Claude trusts DIR, a cell's folder kit made (what was there before kept as claude_trust keeps it); a
+/// ~/.claude.json that is not JSON left alone (the tool opens all the same)
+pub(crate) fn open_trust(d: &[u8]) {
+    let p = Paths::from_env();
+    if doc(&p.claude_json).is_some() {
+        let _ = trust(&p, &State::from_conf(&bp(&p.conf)), d, b"cell", true, b"");
+    }
+}
+/// ~/.claude.json trusts DIR while ON; what was there before (kept as KEY in dir:DIR:trust) put back when not; SAY: said after
+/// DIR when it trusts it (empty: nothing)
+fn trust(p: &Paths, st: &State, d: &[u8], key: &[u8], on: bool, say: &[u8]) -> R<()> {
     let cj = &p.claude_json;
     let k = b"\x1c";
     let kt = dk(d, b"trust");
-    let was = st.get(&kt, b"claude");
+    let was = st.get(&kt, key);
     // (Claude on Windows names a folder with / (C:/Users/...), as kit.ps1's Dir-ClaudeTrust)
     let dd: B = if cfg!(windows) { d.iter().map(|&c| if c == b'\\' { b'/' } else { c }).collect() } else { d.to_vec() };
     let pp = cat(&[b"projects", k, &dd]);
@@ -317,14 +331,16 @@ fn claude_trust(p: &Paths, st: &State, d: &[u8]) -> R<()> {
     if !crate::check::is_file(cj) {
         return Ok(());
     }
-    if !st.list(&dk(d, b"allow")).is_empty() || !st.list(&dk(d, b"off")).is_empty() {
+    if on {
         let v = jget(cj, &ht, k);
         if v != b"true" {
             edit(cj, &cat(&[b"set\t", &ht, b"\ttrue\n"]), k)?;
             if was.is_empty() {
-                st.set(&kt, b"claude", Some(if v.is_empty() { b"none" } else { &v }));
+                st.set(&kt, key, Some(if v.is_empty() { b"none" } else { &v }));
             }
-            say_q(&cat(&[b"  ", d, "：Claude 信任這個資料夾了（kit 放的 MCP 開 Claude 就用，不會再問）".as_bytes()]));
+            if !say.is_empty() {
+                say_q(&cat(&[b"  ", d, say]));
+            }
         }
     } else if !was.is_empty() {
         let op = if was == b"none" { cat(&[b"del\t", &ht, b"\n"]) } else { cat(&[b"set\t", &ht, b"\t", &was, b"\n"]) };
@@ -333,7 +349,7 @@ fn claude_trust(p: &Paths, st: &State, d: &[u8]) -> R<()> {
             edit(cj, &cat(&[b"del\t", &pp, b"\n"]), k)?; // an entry only kit made
             prune_empty(cj, &[b"projects"]);
         }
-        st.del(&kt, b"claude");
+        st.del(&kt, key);
     }
     Ok(())
 }

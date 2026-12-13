@@ -1121,18 +1121,19 @@ fn resumes(tool: &str, rest: &[B]) -> bool {
         _ => matches!(x.as_slice(), b"-r" | b"--resume" | b"-c" | b"--continue") || x.starts_with(b"--resume=") || (tool == "omp" && (x == b"--session" || x.starts_with(b"--session="))),
     })
 }
-/// (#296) mkdir D, 0700 (Windows: as it comes); then D a folder, not a link, or the words why not
-fn own_dir(d: &[u8]) -> Result<(), B> {
+/// (#296) mkdir D, 0700 (Windows: as it comes); then D a folder, not a link, or the words why not. Ok(true): this kit made it
+fn own_dir(d: &[u8]) -> Result<bool, B> {
+    let mut made = false;
     if std::fs::symlink_metadata(p(d)).is_err() {
         #[cfg_attr(not(unix), allow(unused_mut))]
         let mut b = std::fs::DirBuilder::new();
         #[cfg(unix)]
         std::os::unix::fs::DirBuilderExt::mode(&mut b, 0o700);
-        let _ = b.create(p(d)); // (made meanwhile: looked at below as one there before)
+        made = b.create(p(d)).is_ok(); // (made meanwhile: looked at below as one there before)
     }
     match std::fs::symlink_metadata(p(d)) {
         Ok(m) if m.file_type().is_symlink() => Err(cat(&[d, " 是捷徑（連結）：kit 不跟著它開。拿掉那個捷徑，或在別的資料夾開這一格".as_bytes()])),
-        Ok(m) if m.is_dir() => Ok(()),
+        Ok(m) if m.is_dir() => Ok(made),
         Ok(_) => Err(cat(&[d, " 不是資料夾：kit 沒辦法在那裡開這一格".as_bytes()])),
         Err(e) => Err(cat(&["沒辦法建 ".as_bytes(), d, b": ", e.to_string().as_bytes()])),
     }
@@ -1156,12 +1157,32 @@ fn home_move(tool: &str, id: &[u8], here: &[u8], kept: &[u8], rest: &[B]) -> Res
         if !same_dir(kept, &d) {
             return Ok(None);
         }
-        own_dir(&d)?; // (there: same_dir found it; a link refused)
+        let made = own_dir(&d)?; // (there: same_dir found it; a link refused)
+        trust_cell(&d, made);
         return Ok(Some((d.clone(), cat(&["kit：接回對話：回到這一格上次開的資料夾 ".as_bytes(), &d]))));
     }
     own_dir(&top)?;
-    own_dir(&d)?;
+    let made = own_dir(&d)?;
+    trust_cell(&d, made);
     Ok(Some((d.clone(), cat(&["kit：這一格開在家目錄（".as_bytes(), here, "），改在 ".as_bytes(), &d, " 開：在家目錄 Claude 開起來會掃整個家目錄（Mac 會跳「想要取用其他 App 的資料」），也不記信任。接回舊對話（--resume）照舊在家目錄".as_bytes()]))))
+}
+/// (#425) Claude trusts ~/agents/ID (a cell started in the background never stops at "Do you trust this folder"), only when
+/// kit made it (now: MADE, or recorded before), it is 0700 (Windows: no modes), the user's own and not a link
+fn trust_cell(d: &[u8], made: bool) {
+    let st = crate::items::State::from_conf(&crate::Kit::from_env().conf);
+    if made {
+        st.set(b"agents-dir", d, Some(b"1"));
+    }
+    #[cfg(unix)]
+    let me = unsafe { geteuid() };
+    #[cfg(windows)]
+    let me = u32::MAX; // (os.rs's uid there: no owner to compare)
+    let ok = std::fs::symlink_metadata(p(d)).is_ok_and(|m| {
+        m.is_dir() && !m.file_type().is_symlink() && crate::os::MetadataExt::uid(&m) == me && (cfg!(windows) || crate::os::PermissionsExt::mode(&m.permissions()) & 0o777 == 0o700)
+    });
+    if ok && !st.get(b"agents-dir", d).is_empty() {
+        crate::sync_dirs::open_trust(d);
+    }
 }
 #[cfg(unix)]
 use crate::agents::tab_folder;
