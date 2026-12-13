@@ -3893,10 +3893,18 @@ fn part_a(s: &mut S, t: &mut Ctx) {
     );
     let o = s.r(&tdir, &[("AGENTKIT_CONFIG", &cs)], &["task", "show", "99", "--json"], How::Out);
     let e = s.r(&tdir, &[("AGENTKIT_CONFIG", &cs)], &["task", "frob"], How::Err);
-    let use_ = format!("kit: {}", lossy(trim(&rd(&s.kit.join("rs/src/task_use.txt")))));
+    let (e2, e3, e4) = (
+        s.r(&tdir, &[("AGENTKIT_CONFIG", &cs)], &["task", "shwo", "1"], How::Err),
+        s.r(&tdir, &[("AGENTKIT_CONFIG", &cs)], &["task", "282"], How::Err),
+        s.r(&tdir, &[("AGENTKIT_CONFIG", &cs)], &["task", "show", "--help"], How::Err),
+    );
     t.check(
-        "kit-rs: no such card, a word kit task does not take: bash's words, exit 1",
-        o.rc == 1 && lossy(trim(&o.o)) == "{\"error\": {\"code\": \"not_found\", \"message\": \"沒有任務 #99（打 kit task list 看有哪些）\"}}" && e.rc == 1 && lossy(trim(&e.o)) == use_,
-        &[&o.s(), &e.s()],
+        "kit-rs: no such card; a word kit task does not take: the list and the nearest one, a number: kit task show N; a subcommand's --help: only its forms (#377), exit 1",
+        o.rc == 1 && lossy(trim(&o.o)) == "{\"error\": {\"code\": \"not_found\", \"message\": \"沒有任務 #99（打 kit task list 看有哪些）\"}}"
+            && e.rc == 1 && lossy(trim(&e.o)).starts_with("kit: kit task 沒有 frob：子指令：new list show ")
+            && e2.rc == 1 && lossy(trim(&e2.o)).starts_with("kit: kit task 沒有 shwo：是不是 kit task show？子指令：")
+            && e3.rc == 1 && lossy(trim(&e3.o)).starts_with("kit: 看任務要寫 kit task show 282（")
+            && e4.rc == 1 && lossy(trim(&e4.o)) == "kit: 用法：kit task show <編號> [--all] [--act K] [--json]",
+        &[&o.s(), &e.s(), &e2.s(), &e3.s(), &e4.s()],
     );
 }

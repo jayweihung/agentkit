@@ -139,7 +139,7 @@ pub fn run(t: &mut Ctx) {
     let o = t.kit(&["task", "stopcheck"]);
     own(t, "task stopcheck (text)", &o, o.rc == 0 && o.text() == left);
     let o = t.kit(&["task", "stopcheck", "--bogus"]);
-    own(t, "task stopcheck --bogus: kit task's usage", &o, o.rc == 1 && o.text().starts_with("kit: 用法：kit task new "));
+    own(t, "task stopcheck --bogus: kit task stopcheck's usage (#377)", &o, o.rc == 1 && o.text().starts_with("kit: 用法：kit task stopcheck "));
     let o = t.kit_in("{}\n", &["task", "stopcheck", "--hook", "--json"]);
     let ok = o.rc == 0 && o.text().starts_with("{\"decision\": \"block\", \"reason\": \"這格還有任務上的事沒做完：") && o.has(&left);
     own(t, "task stopcheck --hook --json: blocked once, as JSON", &o, ok);

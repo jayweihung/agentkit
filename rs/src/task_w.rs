@@ -64,6 +64,44 @@ const SHOT_MAX: u64 = 5242880;
 const PROOF_HOW: &str = "要附查得到的證據：commit（repo@sha 也行）、#號碼（PR、CI 那一輪，owner/repo#PR 也行）、網址、或檔案路徑（截圖、CI 日誌；別台的寫 機器:/路徑），例如 --proof \"跑了 X，看到 Y：abc1234 CI 綠\"";
 const DROP_HOW: &str = "寫為什麼不做、別人看得懂能判斷的，例如 --why \"跟 #3 重複，那邊做了\" 或 --why \"需求取消：站長 12/9 在 #herdr 說不要了\"";
 
+/// kit task's usage for what was typed (#377: the whole 1,600 bytes on one line hid the part asked for): that subcommand's
+/// forms, one a line; a word it does not take: the nearest one and the list; nothing typed: all of it
+fn short_use(sub: &[u8]) -> B {
+    let body = USE.trim_end().trim_start_matches("用法：");
+    let forms: Vec<String> = body.split(" | kit task ").enumerate().map(|(i, f)| if i == 0 { f.to_string() } else { format!("kit task {f}") }).collect();
+    let name = |f: &str| f.split(' ').nth(2).unwrap_or("").to_string();
+    let sub = String::from_utf8_lossy(sub).to_string();
+    let mine: Vec<&String> = forms.iter().filter(|f| name(f) == sub).collect();
+    if !mine.is_empty() {
+        return format!("用法：{}", mine.iter().map(|f| f.trim()).collect::<Vec<_>>().join("\n  ")).into_bytes();
+    }
+    if sub.is_empty() || sub.starts_with('-') {
+        return USE.trim_end().as_bytes().to_vec();
+    }
+    let mut names: Vec<String> = forms.iter().map(|f| name(f)).collect();
+    names.dedup();
+    if sub.bytes().all(|c| c.is_ascii_digit()) {
+        return format!("看任務要寫 kit task show {sub}（子指令：{}）", names.join(" ")).into_bytes();
+    }
+    let dist = |a: &str, b: &str| {
+        let (a, b): (Vec<char>, Vec<char>) = (a.chars().collect(), b.chars().collect());
+        let mut d: Vec<usize> = (0..=b.len()).collect();
+        for i in 1..=a.len() {
+            let mut p = d[0];
+            d[0] = i;
+            for j in 1..=b.len() {
+                let t = d[j];
+                d[j] = (d[j] + 1).min(d[j - 1] + 1).min(p + usize::from(a[i - 1] != b[j - 1]));
+                p = t;
+            }
+        }
+        d[b.len()]
+    };
+    let near = names.iter().min_by_key(|n| dist(&sub, n)).filter(|n| dist(&sub, n) <= 2);
+    let hint = near.map_or(String::new(), |n| format!("是不是 kit task {n}？"));
+    format!("kit task 沒有 {sub}：{hint}子指令：{}（kit task <子指令> --help 看它的用法）", names.join(" ")).into_bytes()
+}
+
 fn usage<T>() -> R<T> {
     die("usage", USE.as_bytes().to_vec())
 }
@@ -448,6 +486,7 @@ pub fn main(args: &[B]) -> i32 {
         Ok(()) => 0,
         Err(Stop::Exit(c)) => c,
         Err(Stop::Die(c, m)) => {
+            let m = if c == "usage" && m == USE.as_bytes() { short_use(args.first().map_or(&b""[..], |a| a)) } else { m };
             put(true, &bb!("kit: ", m, "\n"));
             if r.json {
                 put(false, &bb!("{\"error\": {\"code\": ", json_s(c.as_bytes()), ", \"message\": ", json_s(&m), "}}\n"));
