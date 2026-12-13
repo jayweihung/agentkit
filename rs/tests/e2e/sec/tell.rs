@@ -88,6 +88,7 @@ pub fn run(t: &mut Ctx) {
     t.w(& &hc,
         r#"#!/bin/sh
 printf '%s\n' "$*" >> "$FH/log"
+case "$1 $*" in "send "*" /reload-plugins") printf '%s\n' "from=${HC_TERMINAL_ID-}" >> "$FH/from";; esac
 case $1 in
   ls) cat "$FH/ls.json";;
   get) cat "$FH/get-$2.json" 2>/dev/null || exit 1;;
@@ -143,7 +144,9 @@ exit 0
         &[&lg],
     );
     let ae = t.dir().join(format!("{tag}-a.err"));
+    t.env("HC_TERMINAL_ID", "t7"); // kit run from an agent's terminal (#377)
     let o = kit_err(t, &ae, &["add", "skill", "ts", "--json"]);
+    t.unenv("HC_TERMINAL_ID");
     let a = agents(o.text());
     let mut ks: Vec<&String> = a.keys().collect();
     ks.sort();
@@ -162,6 +165,12 @@ exit 0
         &format!("{tag}: kit add: hc send --queue --key reload, once, and said on stderr"),
         sends(t, "send") == 1 && line(&t.read(&log), "send --json --queue --key reload t3 /reload-plugins") && ee.contains("已排隊告訴 t3"),
         &[&t.read(&log), &ee],
+    );
+    let fr = t.read(&fh.join("from"));
+    t.check(
+        &format!("{tag}: kit add from an agent's terminal: /reload-plugins sent not as that terminal (hc types it as is, not in its <hc from=…> wrapper)"),
+        fr == "from=\n",
+        &[&fr],
     );
     t.w(&log, "");
     t.kit(&["add", "rule", "tr"]);

@@ -349,10 +349,18 @@ impl Sh {
 
     /// hc ARGS... </dev/null : (ok, stdout, stderr)
     pub fn hc(&self, args: &[&[u8]]) -> (bool, B, B) {
+        self.hc_as(args, false)
+    }
+    /// hc ARGS..., `anon`: not as this terminal (no HC_TERMINAL_ID), so a send is typed as is, not in hc's `<hc from=…>`
+    /// wrapper, as the Kit panel sends it: a /command wrapped is only text to the agent (#377)
+    fn hc_as(&self, args: &[&[u8]], anon: bool) -> (bool, B, B) {
         let Some(h) = self.hc_path() else { return (false, B::new(), B::new()) };
         let mut c = Command::new(h);
         for a in args {
             c.arg(std::ffi::OsStr::from_bytes(a));
+        }
+        if anon {
+            c.env_remove("HC_TERMINAL_ID");
         }
         match c.stdin(Stdio::null()).output() {
             Ok(o) => (o.status.success(), o.stdout, o.stderr),
@@ -411,7 +419,8 @@ impl Sh {
         if self.tab_gone(to) {
             return false;
         }
-        let k: B = if text == b"/reload-plugins" { b"reload".to_vec() } else { key.map(|k| k.to_vec()).filter(|k| !k.is_empty()).unwrap_or_else(|| cat(&[b"reload:", text])) };
+        let raw = text == b"/reload-plugins";
+        let k: B = if raw { b"reload".to_vec() } else { key.map(|k| k.to_vec()).filter(|k| !k.is_empty()).unwrap_or_else(|| cat(&[b"reload:", text])) };
         let m: B = match key.filter(|k| !k.is_empty()) {
             Some(_) => cat(&[date(&["+%H:%M"]).unwrap_or_default().as_bytes(), b" ", text]),
             None => text.to_vec(),
@@ -423,7 +432,7 @@ impl Sh {
             }
         }
         if !tier.is_empty() && self.hc_has("send", &format!("--{tier}")) {
-            let (ok, _, e) = self.hc(&[b"send", b"--json", format!("--{tier}").as_bytes(), to, &m]);
+            let (ok, _, e) = self.hc_as(&[b"send", b"--json", format!("--{tier}").as_bytes(), to, &m], raw);
             if ok || index_of(&e, b"unexpected argument").is_none() {
                 return ok;
             } // (its help names the tier, its send does not take it: as an hc without tiers)
@@ -436,7 +445,7 @@ impl Sh {
             }
             a.push(to);
             a.push(&m);
-            let (ok, o, e) = self.hc(&a);
+            let (ok, o, e) = self.hc_as(&a, raw);
             let o = cat(&[&o, &e]);
             if ok && index_of(&o, b"\"queued\":true").is_some() {
                 return true;
@@ -447,7 +456,7 @@ impl Sh {
                 return false;
             }
         }
-        self.hc_code(&[b"send", b"--json", b"--if", b"idle", to, &m]) == 0
+        self.hc_as(&[b"send", b"--json", b"--if", b"idle", to, &m], raw).0
     }
 }
 
