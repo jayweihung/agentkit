@@ -261,6 +261,23 @@ fn runs(p: &[u8]) -> Result<(), B> {
         Err(e) => Err(cat(&["--version 跑不起來：".as_bytes(), e.to_string().as_bytes()])),
     }
 }
+/// (#370) the signed record behind what this clone has had from origin for over an hour (signed and not brought to this
+/// machine, or not signed): origin's branch is not in the approved commit, and its reflog says when this clone first had
+/// it. (origin's tip, minutes since); None: in step, newer than an hour, or not known (no reflog)
+fn lagging(repo: &[u8], sha: &[u8]) -> Option<(B, u64)> {
+    let (_, r) = run(b"git", &[b"-C", repo, b"symbolic-ref", b"-q", b"refs/remotes/origin/HEAD"], false);
+    let r = if r.is_empty() { b"refs/remotes/origin/master".to_vec() } else { r };
+    let (ok, tip) = run(b"git", &[b"-C", repo, b"rev-parse", b"-q", b"--verify", &cat(&[&r, b"^{commit}"])], false);
+    // (an approved commit not here at all: said as before, 找不到核准的版本)
+    let known = run(b"git", &[b"-C", repo, b"cat-file", b"-e", &cat(&[sha, b"^{commit}"])], false).0;
+    if !ok || !known || tip.is_empty() || tip == sha || run(b"git", &[b"-C", repo, b"merge-base", b"--is-ancestor", &tip, sha], false).0 {
+        return None;
+    }
+    let (_, g) = run(b"git", &[b"-C", repo, b"log", b"-g", b"-1", b"--date=unix", b"--format=%gd", &r], false);
+    let t: u64 = std::str::from_utf8(&g).ok()?.rsplit_once('{')?.1.trim_end_matches('}').parse().ok()?;
+    let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).ok()?.as_secs();
+    (now >= t + 3600).then(|| (tip, (now - t) / 60))
+}
 /// PROG ARGS: stdout taken (its new lines at the end off; Windows: CR LF too, as kit-rs.exe's own), stderr shown or not
 fn run(prog: &[u8], a: &[&[u8]], show: bool) -> (bool, B) {
     let mut c = Command::new(bp(prog));
@@ -581,6 +598,7 @@ pub fn main() -> i32 {
         panic!("KIT_RS_TEST_SELF_UPDATE_PANIC: a test's crash");
     }
     let approvals = !appr.is_empty();
+    let appr_at = appr.clone();
     let mut u = Up { lib: lib.clone(), src: Src::for_self(appr, sign), approved: None, approvals };
     let (ok, url, _) = u.src.git(&[b"-C", &repo, b"remote", b"get-url", b"origin"], E::Null);
     if ok {
@@ -609,6 +627,22 @@ pub fn main() -> i32 {
         }
         if !u.src.git_safe(&[b"-C", &repo, b"fetch", b"-q", b"--no-recurse-submodules", b"origin"], E::Show).0 {
             die(&cat(&["沒辦法 fetch ".as_bytes(), &repo]));
+        }
+        // (#370) a record that origin has moved past for over an hour: not "already the latest" (svc-gpu's copy of the record
+        // was never brought up to date and it said so for every new version)
+        if let Some((tip, min)) = lagging(&repo, &sha) {
+            die(&cat(&[
+                "核准紀錄過時：origin 的 ".as_bytes(),
+                cut12(&tip),
+                format!(" 這台 {min} 分鐘前就拿到了，核准紀錄（").as_bytes(),
+                &appr_at,
+                "）的 ".as_bytes(),
+                &n,
+                " 還停在 ".as_bytes(),
+                cut12(&sha),
+                "（簽了還沒送到這台，或還沒簽）。更新：讓這份核准紀錄跟簽章那份一樣新（推過來或 pull），再跑 kit self-update；kit 維持 ".as_bytes(),
+                &u.version(),
+            ]));
         }
         if !run(b"git", &[b"-C", &repo, b"-c", b"advice.detachedHead=false", b"checkout", b"-q", b"-f", b"--detach", &sha], true).0 {
             die(&cat(&["找不到核准的版本 ".as_bytes(), &sha]));

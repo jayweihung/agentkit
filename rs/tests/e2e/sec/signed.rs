@@ -543,4 +543,36 @@ pub fn run(t: &mut Ctx) {
         v == kc && o.has(&format!("kit-rs 放好了（kit-rs-{rp}，sha256 對過核准紀錄）")),
         &[&o, &v],
     );
+    // (#370) the record behind origin: a new commit not signed yet (just fetched here) is not installed, as before; one this
+    // clone has had for over an hour (origin's reflog) is "核准紀錄過時", exit 1, said how to bring it up, never "已經是最新"
+    let cl = rh.join("src/agentkit");
+    let next = |t: &Ctx, m: &str| {
+        t.w(&ks_dir.join("NEXT"), format!("{m}\n"));
+        t.git(&ks_dir, &["add", "-A"]);
+        t.git(&ks_dir, &["commit", "-qm", m]);
+        t.git(&ks_dir, &["push", "-q", &s(&ak_git), "HEAD:refs/heads/master"]);
+    };
+    next(t, "k2");
+    let o = rk2(t);
+    let v = kv(t);
+    t.check("approvals: origin has a commit not signed yet, fetched just now: kit stays at the signed one, not stale", o.rc == 0 && v == kc && !o.has("核准紀錄過時"), &[&o, &v]);
+    next(t, "k3");
+    let old = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_secs() - 7200;
+    let f = std::process::Command::new("git").args(["-C", &s(&cl), "fetch", "-q", "origin"]).env("GIT_COMMITTER_DATE", format!("{old} +0000")).status();
+    let o = rk2(t);
+    let (v, j) = (kv(t), t.read(&rh.join(".config/agentkit/state/self-update.json")));
+    t.check(
+        "approvals: origin past the signed record for over an hour (this clone's reflog): 核准紀錄過時, exit 1, how to bring it up; result file failed",
+        f.is_ok_and(|x| x.success())
+            && o.rc == 1
+            && v == kc
+            && o.has("核准紀錄過時：origin 的 ")
+            && o.has(" 分鐘前就拿到了")
+            && o.has(&format!("還停在 {}", &kc[..12]))
+            && o.has("再跑 kit self-update")
+            && !o.has("已經是最新")
+            && j.contains("\"result\": \"failed\"")
+            && j.contains("核准紀錄過時"),
+        &[&o, &v, &j],
+    );
 }
