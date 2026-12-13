@@ -1,4 +1,4 @@
-# Which test sections cover which change: tests/run.sh --changed and tests/run.ps1 -Changed read this (each suite runs
+# Which test sections cover which change: the test runner's --changed (rs/tests/e2e) and tests/run.ps1 -Changed read this (each suite runs
 # the sections of these names it has). A changed file, or a changed function of unix/kit, that no
 # line here names runs every section, so only what is used by one family of commands alone is listed (helpers shared
 # with kit sync and the rest are not: a change there runs everything).
