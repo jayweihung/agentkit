@@ -259,6 +259,10 @@ fn run_rust(s: &str, f: Sec, repo: &Path, kit_rs: &Path, o: &Path, opt: &Opt) {
                 t.fail_one(&format!("section stopped before its end: {}", PANIC.with(|p| p.borrow().replace('\n', " "))));
             }
             t.gold_end();
+            // #431: most reds of a section with saved outputs are a change on purpose its gold was not brought along with
+            if t.result().1 > 0 && repo.join("tests/gold").join(s).is_dir() && std::env::var_os("KIT_GOLD").is_none() {
+                t.say(&format!("hint: {s} checks against tests/gold/{s}/: if the output changed on purpose, KIT_GOLD=update runs it again and keeps what it gives (see the diff before committing)"));
+            }
             if opt.keep && t.result().1 > 0 {
                 t.keep_dir();
                 t.say(&format!("kept: {}", t.dir().display()));
