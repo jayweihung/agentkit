@@ -1657,38 +1657,7 @@ mod t {
         assert_eq!(s(&o), "T\thttp\nX\theaders.Authorization\tMCP_9Z_TOKEN\nX\turl\tMCP_9Z_PASSWORD\nX\turl\tMCP_9Z_TOKEN_2\nV\tMCP_9Z_TOKEN\nV\tMCP_9Z_PASSWORD\nV\tMCP_9Z_TOKEN_2\n");
         assert_eq!(s(&yaml_info(b"", b"Bad_N")), "E\tbad_name\t名字只能用小寫英文、數字和 -：Bad_N\n");
     }
-    /// the same lines as awk -f unix/mcp.awk, for many made-up yaml files (where awk is: not on Windows)
-    #[test]
-    fn same_as_awk() {
-        use std::io::Write;
-        let lib = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../unix/mcp.awk");
-        if !lib.is_file() || std::process::Command::new("awk").arg("BEGIN{}").status().is_err() {
-            return;
-        }
-        let keys: &[&str] = &["command", "type", "url", "args[]", "args[]", "args[]", "args[]", "env.API_KEY", "env.apiToken", "env.DB_URL", "env.PATH_X", "headers.Authorization", "headers.Cookie", "headers.X-Api-Key", "headers.X-Author", "not_secret[]", "description"];
-        let vals: &[&str] = &[
-            "npx", "uvx", "uv", "tool", "run", "python3.11", "C:\\bin\\NPX.CMD", "docker", "-y", "-p", "--package=@a/b@1.2.3", "@modelcontextprotocol/server-x@latest", "pkg@~1.2", "Bad_Pkg", "--from", "mcp-srv[cli]==1.0", "x@2.0", "--python=3.11", "--weird",
-            "--api-key", "--token=abcdEFGH1234ijklMNOP", "KEY=sk-abcdefgh12345", "https://user:pa55@host.io/p/0123456789abcdef0123456789abcdef?api_key=zz&x=1#f", "http://tok3nABCdef456GHIjkl789@h/x", "${HOME}", "${A:-sk_live_1234567890}", "${B:-plain}", "${C",
-            "Bearer abc", "token  xyz", "AcmeCorpProduction2024", "aB3dE6gH9jK2mN5pQ8rS", "/usr/bin/x", "true", "1.2", "", "env.API_KEY", "args[2]", "url", "http", "stdio", "sse", "a b", "ghp_short", "eyJhbGciOiJIUzI1NiJ9xx",
-        ];
-        let mut r: u64 = 12345;
-        let mut next = |n: usize| {
-            r = r.wrapping_mul(6364136223846793005).wrapping_add(1442695040888963407);
-            ((r >> 33) as usize) % n
-        };
-        for case in 0..1500 {
-            let mut input = String::new();
-            for _ in 0..1 + next(9) {
-                input += &format!("{}\t{}\n", keys[next(keys.len())], vals[next(vals.len())]);
-            }
-            let name = ["x", "my-mcp", "9a", "Bad_N", ""][next(5)];
-            let mut c = std::process::Command::new("awk").env("LC_ALL", "C").arg("-f").arg(&lib).args(["-v", "mode=yaml", "-v", &format!("name={name}")]).stdin(std::process::Stdio::piped()).stdout(std::process::Stdio::piped()).spawn().unwrap();
-            c.stdin.take().unwrap().write_all(input.as_bytes()).unwrap();
-            let want = c.wait_with_output().unwrap().stdout;
-            assert_eq!(s(&yaml_info(input.as_bytes(), name.as_bytes())), s(&want), "case {case}, name {name:?}:\n{input}");
-        }
-    }
-    /// kit new mcp --config's pastes, as unix/mcp.awk prints them (tests/sh/rs-win.sh: 900 made-up ones against awk itself)
+    /// kit new mcp --config's pastes, as unix/mcp.awk printed them
     #[test]
     fn paste_like_mcp_awk() {
         use super::paste;

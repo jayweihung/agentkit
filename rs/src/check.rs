@@ -366,13 +366,18 @@ pub struct Ck {
     pub probs: usize,
 }
 
+/// unix/kit's test for its folder: kit itself there (not ~/.local/bin's link to it)
+#[cfg(not(windows))]
+pub(crate) fn kit_in(d: &Path) -> bool {
+    std::fs::symlink_metadata(d.join("kit")).is_ok_and(|m| m.is_file())
+}
 impl Ck {
     pub fn from_env() -> Ck {
         let k = crate::Kit::from_env();
         let env = |n: &str| std::env::var_os(n).map(|v| v.into_encoded_bytes()).filter(|v| !v.is_empty());
         let home = env("HOME").unwrap_or_default();
         let src = env("AGENTKIT_SOURCES").unwrap_or_else(|| crate::sh::join(&home, b"agentkit"));
-        // KIT_LIB as unix/kit works it out from $0 (KIT_RS_SH): mcp.awk there
+        // KIT_LIB as unix/kit works it out from $0 (KIT_RS_SH): the folder its own kit (not a link to it) is in
         // (Windows: kit.ps1's KitLib, the folder of the kit.ps1 that handed this over)
         #[cfg(windows)]
         let lib = env("KIT_RS_PS1").and_then(|s| bp(&s).parent().map(|d| d.to_path_buf()));
@@ -380,7 +385,7 @@ impl Ck {
         let lib = env("KIT_RS_SH").and_then(|s| {
             let p = bp(&s);
             let d = p.parent().map(|d| if d.as_os_str().is_empty() { PathBuf::from(".") } else { d.to_path_buf() })?;
-            if d.join("json.awk").is_file() {
+            if kit_in(&d) {
                 // KIT_LIB=$(cd "$(dirname "$0")" && pwd): the logical path, . and .. taken off as bash's cd does
                 let full = if d.is_absolute() { pb(&d) } else { cat(&[&crate::sh::pwd(), b"/", &pb(&d)]) };
                 let mut v: Vec<&[u8]> = Vec::new();
@@ -394,9 +399,9 @@ impl Ck {
                     }
                 }
                 let l = bp(&cat(&[b"/", &v.join(&b'/')]));
-                return Some(if l.join("json.awk").is_file() { l } else { d });
+                return Some(if kit_in(&l) { l } else { d });
             }
-            std::fs::canonicalize(&p).ok()?.parent().map(|d| d.to_path_buf()).filter(|d| d.join("json.awk").is_file())
+            std::fs::canonicalize(&p).ok()?.parent().map(|d| d.to_path_buf()).filter(|d| kit_in(d))
         });
         Ck {
             machine: k.conf.join("machine.yaml"),
@@ -684,14 +689,7 @@ impl Ck {
                     _ => self.problem(&cat(&[&rel, ": type 只能是 stdio、http 或 sse".as_bytes()])),
                 }
                 // a secret written in the source (the value is never printed): it goes in an environment variable
-                let xs = match self.mcp_x(&f, &n) {
-                    Ok(x) => x,
-                    Err(_) if cfg!(windows) => return Err("check-mcp"),
-                    Err(_) => {
-                        self.problem(&cat(&[&rel, ": 沒辦法檢查有沒有寫進密碼（找不到 kit 的 mcp.awk，或跑不了 awk）：先跑 kit self-update".as_bytes()]));
-                        Vec::new()
-                    }
-                };
+                let xs = self.mcp_x(&f, &n)?;
                 for x in xs {
                     // while IFS=TAB read -r w v
                     let t = |s: &[u8]| -> B { let a = s.iter().position(|&c| c != b'\t').unwrap_or(s.len()); let e = s.iter().rposition(|&c| c != b'\t').map_or(a, |i| i + 1); s[a..e.max(a)].to_vec() };

@@ -63,9 +63,10 @@ if [ -z "$QUIET" ] && [ -n "$C" ]; then
     case $(uname -s)-$(uname -m) in Linux-x86_64) f=kit-rs-linux-x86_64;; Darwin-arm64) f=kit-rs-darwin-aarch64;; *) f=; why="這台（$(uname -s) $(uname -m)）沒有 kit-rs";; esac
     if [ -f "$CONF/machine.yaml" ]; then
         bom=$(printf '\357\273\277')
-        y() { LC_ALL=C sed "1s/^$bom//" "$CONF/machine.yaml" | LC_ALL=C awk -f "$SRC/unix/yaml.awk" 2>/dev/null | awk -F'\t' -v k="$1" '$1 == k { sub(/^[^\t]*\t/, ""); print; exit }'; }
+        # a top-level KEY: VALUE's value as kit reads it (" # comment" off, quotes off; a list, a block, a map: none)
+        y() { LC_ALL=C sed "1s/^$bom//" "$CONF/machine.yaml" | LC_ALL=C awk -v k="$1" '{ sub(/\r$/, "") } $0 ~ "^" k "[ \t]*:" { v = substr($0, index($0, ":") + 1); sub(/[ \t]#.*/, "", v); gsub(/^[ \t]+|[ \t]+$/, "", v); q = substr(v, 1, 1); if (length(v) >= 2 && (q == "\"" || q == "'"'"'") && substr(v, length(v), 1) == q) v = substr(v, 2, length(v) - 2); else if (v ~ /^[[{|>&*"'"'"']/) v = ""; print v; exit }'; }
         A=$(y approvals); S=$(y signers)
-        # (a key written some way yaml.awk does not read: indented, quoted, a space before the colon, UTF-16: never taken as none)
+        # (a key written some way y does not read: indented, quoted, UTF-16: never taken as none)
         [ -n "$A" ] || ! LC_ALL=C tr -d '\000' < "$CONF/machine.yaml" | LC_ALL=C grep -qE '^[^A-Za-z0-9#]*approvals["'"'"']?[[:space:]]*:' || stop "machine.yaml 的 approvals 讀不出值（那一行寫壞了？）"
     fi
     if [ -z "$why" ]; then
@@ -92,7 +93,8 @@ if [ -z "$QUIET" ] && [ -n "$C" ]; then
 fi
 need=; ! grep -q '^KIT_NEEDS_RS=1' "$SRC/unix/kit" || need=1   # (a kit that is kit-rs's only)
 [ -z "$need" ] || [ -n "$RS$QUIET" ] || [ ! -e "$DEST/kit" ] || stop "${why:-不知道是哪個 commit}：沒有 kit-rs，kit 不能用"
-for f in kit json.awk yaml.awk mcp.awk; do cp "$SRC/unix/$f" "$DEST/$f.new" && mv "$DEST/$f.new" "$DEST/$f"; done
+cp "$SRC/unix/kit" "$DEST/kit.new" && mv "$DEST/kit.new" "$DEST/kit"
+rm -f "$DEST/json.awk" "$DEST/yaml.awk" "$DEST/mcp.awk"   # (an older kit's: kit-rs reads JSON and YAML itself)
 cp "$SRC/VERSION" "$DEST/VERSION"
 mkdir -p "$DEST/templates"
 for f in "$SRC"/templates/*; do cp "$f" "$DEST/templates/"; done

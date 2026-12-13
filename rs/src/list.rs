@@ -561,10 +561,9 @@ fn is_x(p: &Path) -> bool {
     std::fs::metadata(p).is_ok_and(|m| m.permissions().mode() & 0o111 != 0)
 }
 /// mcp_npm_bin PKGDIR [BIN] : the file its package.json "bin" names (BIN, or its own name, or the only one)
-fn npm_bin(lib: &Path, dir: &[u8], want: &[u8]) -> Option<B> {
-    // (Windows: no awk; json.rs's leaves, as kit.ps1's Json-LeavesOf: not JSON, none)
-    let o = if cfg!(windows) { crate::json::Doc::parse(&std::fs::read(bp(&cat(&[dir, b"/package.json"]))).ok()?).ok()?.leaves() } else { Command::new("awk").env("LC_ALL", "C").arg("-f").arg(lib.join("json.awk")).args(["-v", "leaves=1"]).arg(bp(&cat(&[dir, b"/package.json"])))
-        .stdin(Stdio::null()).stderr(Stdio::null()).output().map(|o| o.stdout).unwrap_or_default() };
+fn npm_bin(dir: &[u8], want: &[u8]) -> Option<B> {
+    // (json.rs's leaves, as json.awk's -v leaves=1: not JSON, none)
+    let o = crate::json::Doc::parse(&std::fs::read(bp(&cat(&[dir, b"/package.json"]))).ok()?).ok()?.leaves();
     let own = dir.rsplit(|&c| c == b'/').next().unwrap_or(dir);
     let (mut s, mut kv): (B, Vec<(B, B)>) = (B::new(), Vec::new());
     for l in crate::sh::lines(&o) {
@@ -598,11 +597,11 @@ fn npm_bin(lib: &Path, dir: &[u8], want: &[u8]) -> Option<B> {
     bp(&p).is_file().then_some(p)
 }
 /// mcp_installed NAME KIND PACKAGE VERSION BIN : kit installed exactly this
-pub(crate) fn mcp_installed(conf: &Path, lib: &Path, f: &[B]) -> bool {
-    installed_bin(conf, lib, f).is_some()
+pub(crate) fn mcp_installed(conf: &Path, f: &[B]) -> bool {
+    installed_bin(conf, f).is_some()
 }
 /// mcp_installed's output: the program to run, when kit installed exactly this
-pub(crate) fn installed_bin(conf: &Path, lib: &Path, f: &[B]) -> Option<B> {
+pub(crate) fn installed_bin(conf: &Path, f: &[B]) -> Option<B> {
     let g = |i: usize| f.get(i).cloned().unwrap_or_default();
     let (n, kind, pkg, ver, bin) = (g(0), g(1), g(2), g(3), g(4));
     let st = cat(&[conf.as_os_str().as_encoded_bytes(), b"/mcp-deps/", &n]);
@@ -634,7 +633,7 @@ pub(crate) fn installed_bin(conf: &Path, lib: &Path, f: &[B]) -> Option<B> {
             if !(bp(&cat(&[&st, b"/node_modules"])).is_dir() && read(b"/.kit-src/package.json") == cat(&[b"{\"name\": \"kit-mcp-", &n, b"\", \"private\": true, \"dependencies\": {", &js(&pkg), b": ", &js(&ver), b"}}"])) {
                 return None;
             }
-            npm_bin(lib, &cat(&[&st, b"/node_modules/", &pkg]), &bin)
+            npm_bin(&cat(&[&st, b"/node_modules/", &pkg]), &bin)
         }
         b"pip" if cfg!(windows) => {
             // (kit.ps1's Venv-Python, Venv-Bin: venv\\Scripts\\NAME.exe)
@@ -661,7 +660,6 @@ pub fn text_main() -> i32 {
         let _ = std::io::stderr().lock().write_all("kit: 還沒設定：先打  kit init <網址或資料夾>\n".as_bytes()); // (need_init)
         return 1;
     }
-    let lib = ck.lib.clone().unwrap_or_default();
     let st = crate::items::State::from_conf(&k.conf);
     let (Ok(want), Ok(req), Ok(all)) = (ck.wanted(), ck.required_items(), ck.available()) else { return odd_src(&ck) };
     let quiet = std::env::var_os("QUIET").is_some_and(|v| !v.is_empty());
@@ -701,7 +699,7 @@ pub fn text_main() -> i32 {
         let mut f: Vec<B> = pl.splitn(7, |&c| c == b'\t').map(|x| x.to_vec()).collect();
         f.resize(7, B::new());
         let (kind, pkg, ver, bin, bad) = (&f[0], &f[1], &f[2], &f[4], &f[6]);
-        if kind.is_empty() || mcp_installed(&k.conf, &lib, &[n.clone(), kind.clone(), pkg.clone(), ver.clone(), bin.clone()]) {
+        if kind.is_empty() || mcp_installed(&k.conf, &[n.clone(), kind.clone(), pkg.clone(), ver.clone(), bin.clone()]) {
             continue;
         }
         if !ver.is_empty() && bad.is_empty() {

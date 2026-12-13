@@ -568,19 +568,6 @@ fn mcp_latest(ck: &mut Ck, stage: &std::path::Path, kind: &[u8], pkg: &[u8], err
             .unwrap_or_default(),
     )
 }
-/// mcp.awk -v mode=FORM -v name=NAME [-v pin=V] IN : its lines (as $(...) has them); Windows: mcp.rs's, the same
-fn mcp_awk(lib: &std::path::Path, form: &str, name: &[u8], pin: Option<&[u8]>, input: &std::path::Path) -> Option<B> {
-    if cfg!(windows) {
-        return Some(chomp(crate::mcp::paste(form, &std::fs::read(input).ok()?, name, pin.unwrap_or_default())));
-    }
-    let mut c = Command::new("awk");
-    c.env("LC_ALL", "C").arg("-f").arg(lib.join("mcp.awk")).args(["-v", &format!("mode={form}"), "-v"]).arg(bp(&cat(&[b"name=", name])));
-    if let Some(p) = pin {
-        c.arg("-v").arg(bp(&cat(&[b"pin=", p])));
-    }
-    let o = c.arg(input).stdin(Stdio::null()).stderr(Stdio::inherit()).output().ok()?;
-    Some(chomp(o.stdout))
-}
 /// mcp_paste_err OUT : mcp.awk stopped (an E line): kit stops with its code (the servers' names too)
 fn mcp_paste_err(out: &[u8], json: bool) -> Option<i32> {
     if !out.starts_with(b"E\t") {
@@ -613,18 +600,13 @@ fn mcp_new_config(ck: &mut Ck, name: &[u8], config: &[u8], to: &[u8], look: bool
     if !name.is_empty() && !sh::valid_name(name) {
         return die_j(json, "bad_name", &cat(&["名字只能用小寫英文、數字和 -：".as_bytes(), name]), b"");
     }
-    // (Windows: no mcp.awk, mcp.rs's paste reads it)
-    let lib = if cfg!(windows) { PathBuf::new() } else {
-        let Some(lib) = ck.lib.clone() else { return die_j(json, "no-kit", "找不到 kit 的 mcp.awk：先跑 kit self-update".as_bytes(), b"") };
-        lib
-    };
     // new and 0700, never one already there: the paste may hold a token
     let Some(tmp) = crate::os::mktemp_d("kit-mcp") else { return die_j(json, "no-write", "開不了暫存資料夾".as_bytes(), b"") };
-    let r = mcp_new_in(ck, &lib, &tmp, name, config, to, json);
+    let r = mcp_new_in(ck, &tmp, name, config, to, json);
     let _ = std::fs::remove_dir_all(&tmp);
     r
 }
-fn mcp_new_in(ck: &mut Ck, lib: &std::path::Path, tmp: &std::path::Path, name: &[u8], config: &[u8], to: &[u8], json: bool) -> i32 {
+fn mcp_new_in(ck: &mut Ck, tmp: &std::path::Path, name: &[u8], config: &[u8], to: &[u8], json: bool) -> i32 {
     // the paste (a BOM off its first line, each line ending in a new line), from stdin or the file
     let raw = if config == b"-" {
         let mut v = B::new();
@@ -657,24 +639,16 @@ fn mcp_new_in(ck: &mut Ck, lib: &std::path::Path, tmp: &std::path::Path, name: &
         })
         .flat_map(|l| l.iter().copied().filter(|c| !b" \t\r".contains(c)))
         .next();
-    let input = tmp.join("in");
-    let form = match first {
+    let (form, input) = match first {
         None => return die_j(json, "bad_config", "貼上的內容是空的".as_bytes(), b""),
         Some(b'{') => {
             let Ok(d) = crate::json::Doc::parse(&paste) else { return die_j(json, "bad_config", "JSON 讀不懂（是不是少了括號、逗號或引號？）".as_bytes(), b"") };
-            if std::fs::write(&input, d.leaves()).is_err() {
-                return die_j(json, "no-write", "寫不進暫存資料夾".as_bytes(), b"");
-            }
-            "json"
+            ("json", d.leaves())
         }
-        Some(c) => {
-            if std::fs::write(&input, &paste).is_err() {
-                return die_j(json, "no-write", "寫不進暫存資料夾".as_bytes(), b"");
-            }
-            if c == b'[' { "toml" } else { "cmd" }
-        }
+        Some(c) => (if c == b'[' { "toml" } else { "cmd" }, paste),
     };
-    let Some(mut out) = mcp_awk(lib, form, name, None, &input) else { return die_j(json, "no-awk", "跑不了 awk，讀不懂貼上的設定".as_bytes(), b"") };
+    // (mcp.rs's paste: what mcp.awk -v mode=FORM -v name=NAME [-v pin=V] printed, as $(...) has it)
+    let mut out = chomp(crate::mcp::paste(form, &input, name, b""));
     if let Some(c) = mcp_paste_err(&out, json) {
         return c;
     }
@@ -693,8 +667,7 @@ fn mcp_new_in(ck: &mut Ck, lib: &std::path::Path, tmp: &std::path::Path, name: &
         let Some(v) = mcp_latest(ck, tmp, &kind, &q, &mut err) else { return die_j(json, "bad_yaml", &ck.bad(), b"") };
         put(true, &std::mem::take(&mut err));
         if !v.is_empty() {
-            let Some(o2) = mcp_awk(lib, form, name, Some(&v), &input) else { return die_j(json, "no-awk", "跑不了 awk，讀不懂貼上的設定".as_bytes(), b"") };
-            out = o2;
+            out = chomp(crate::mcp::paste(form, &input, name, &v));
             if let Some(c) = mcp_paste_err(&out, json) {
                 return c;
             }

@@ -104,9 +104,7 @@ pub(crate) fn mcp_run(f: &[u8], l: &[B], e: &Option<B>, conf: &std::path::Path, 
     let pf: Vec<B> = pl.split(|&c| c == b'\t').map(|x| x.to_vec()).collect();
     let g = |i: usize| pf.get(i).cloned().unwrap_or_default();
     if !g(0).is_empty() {
-        // (Windows: no unix/kit to find mcp.awk by; kit-rs.exe's own folder, which npm_bin needs no awk in)
-        let lib = ck.lib.clone().or_else(|| cfg!(windows).then(crate::tool::kit_lib)).ok_or("check-odd")?;
-        if let Some(x) = crate::list::installed_bin(conf, &lib, &[name.to_vec(), g(0), g(1), g(2), g(4)]) {
+        if let Some(x) = crate::list::installed_bin(conf, &[name.to_vec(), g(0), g(1), g(2), g(4)]) {
             let first = crate::awk::num(&g(5)) as i64;
             let mut run = Vec::new();
             if g(0) == b"npm" {

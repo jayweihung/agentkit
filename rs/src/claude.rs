@@ -97,29 +97,11 @@ impl Edit {
         Doc::parse(&out).ok()?;
         Some(out)
     }
-    /// json_edit's stop when json.awk refuses the edit of D (its own words: json.awk run on it as bash runs it), then bash's die
+    /// json_edit's stop when json.awk refuses the edit of D: its words (json.rs's, as json.awk said them), then bash's die
     pub fn refuse(&self, d: &[u8], ops: &[u8], sep: &[u8]) -> ! {
-        use std::process::{Command, Stdio};
-        // a folder of its own (0700, a new name, never one already there: the snapshot may hold tokens), as bash's mktemp;
-        // none made: json.awk not run, only the die
-        let lib = Ck::from_env().lib;
-        #[cfg(unix)]
-        let t = lib.as_ref().and_then(|_| crate::collect::mktemp_d("kit-rs-refuse")).map(|x| bp(&x));
-        #[cfg(not(unix))]
-        let t: Option<PathBuf> = None; // (no json.awk on Windows)
-        if let (Some(lib), Some(t)) = (lib, t) {
-            if std::fs::write(t.join("snap"), d).is_ok() && std::fs::write(t.join("ops"), ops).is_ok() {
-                let awk = |a: &[&std::ffi::OsStr], out: &Path| {
-                    std::fs::File::create(out).ok().is_some_and(|o| {
-                        Command::new("awk").env("LC_ALL", "C").arg("-f").arg(lib.join("json.awk")).args(a).stdin(Stdio::null()).stdout(o).status().is_ok_and(|s| s.success())
-                    })
-                };
-                let (v1, v2) = (cat(&[b"ops=", &crate::sh::pb(&t.join("ops"))]), cat(&[b"sep=", sep]));
-                if awk(&["-v".as_ref(), bp(&v1).as_os_str(), "-v".as_ref(), bp(&v2).as_os_str(), t.join("snap").as_os_str()], &t.join("tmp")) {
-                    awk(&[t.join("tmp").as_os_str()], &t.join("null"));
-                }
-            }
-            let _ = std::fs::remove_dir_all(&t);
+        let r = Doc::parse(d).and_then(|mut x| x.apply_ops(ops, sep).and_then(|_| Doc::parse(&x.to_bytes())));
+        if let Err(m) = r {
+            eprintln!("json.awk: {m}");
         }
         crate::sync_files::stop(&cat(&["沒辦法更新 ".as_bytes(), self.f.as_os_str().as_encoded_bytes(), "（檔案沒有被改動）".as_bytes()]))
     }

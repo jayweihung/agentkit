@@ -9,7 +9,7 @@ fn kit_lib() -> Option<PathBuf> {
     let s = std::env::var_os("KIT_RS_SH").filter(|v| !v.is_empty())?;
     let p = PathBuf::from(s);
     let d = p.parent().map(|d| if d.as_os_str().is_empty() { PathBuf::from(".") } else { d.to_path_buf() })?;
-    if d.join("json.awk").is_file() {
+    if crate::check::kit_in(&d) {
         return Some(d);
     }
     let l = std::fs::read_link(&p).ok().map(|t| if t.is_absolute() { t } else { d.join(t) }).unwrap_or(p);

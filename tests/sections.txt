@@ -5,7 +5,6 @@
 #   <sections> : <files, or FILE:FUNCTION; * and ? match anything>   (a line starting with a space goes on)
 #   "-" for no section; "always" for every change
 export-self code : always
-- : tests/json_test.sh
 export-self : *.md docs/* LICENSE
 install hook : templates/gitea-kit-check.yaml
 install review code rs-sec : unix/install.sh

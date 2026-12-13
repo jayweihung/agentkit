@@ -727,10 +727,9 @@ impl D {
             return self.die(&cat(&["mcp ".as_bytes(), n, " 的套件 ".as_bytes(), pkg, " 沒有固定版本：kit 只裝固定的版本（在 mcp/".as_bytes(), n, ".yaml 寫成 ".as_bytes(), pkg, "@版本）".as_bytes()]));
         }
         let s = cat(&[&self.conf, b"/mcp-deps/", n]);
-        let lib = crate::tool::kit_lib();
         let conf = bp(&self.conf);
         let key = [n.to_vec(), kind.clone(), pkg.clone(), ver.clone(), bin.clone()];
-        if crate::list::mcp_installed(&conf, &lib, &key) {
+        if crate::list::mcp_installed(&conf, &key) {
             say(&cat(&["kit：mcp ".as_bytes(), n, " 的套件已經裝好了（".as_bytes(), pkg, b" ", ver, "）".as_bytes()]));
         } else {
             let t = crate::os::tmp().into_os_string().into_encoded_bytes(); // (${TMPDIR:-/tmp}; Windows: TMPDIR, else %TEMP%)
@@ -763,7 +762,7 @@ impl D {
             if self.dry {
                 return Ok(0);
             }
-            if !crate::list::mcp_installed(&conf, &lib, &key) {
+            if !crate::list::mcp_installed(&conf, &key) {
                 let b: &[u8] = if bin.is_empty() { "package.json 的 bin".as_bytes() } else { bin };
                 return self.die(&cat(&["裝好了，但找不到 ".as_bytes(), pkg, " 要跑的程式（".as_bytes(), b, "）：照樣在啟動時下載".as_bytes()]));
             }

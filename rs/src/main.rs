@@ -155,16 +155,8 @@ fn main() {
     if raw.len() == 1 && raw[0] == b"sync-rules" {
         std::process::exit(kit_rs::sync_files::rules_main()); // kit sync's CLAUDE.md, Codex's and omp's AGENTS.md (sync_files.rs), for unix/kit's apply_rules
     }
-    if raw.len() == 5 && raw[0] == b"mcp-paste" {
-        // mcp.rs's paste: unix/mcp.awk -v mode=FORM -v name=NAME -v pin=PIN FILE's lines, for the tests (tests/sh/rs-win.sh)
-        let i = std::fs::read(String::from_utf8_lossy(&raw[4]).as_ref()).unwrap_or_default();
-        let o = kit_rs::mcp::paste(&String::from_utf8_lossy(&raw[1]), &i, &raw[2], &raw[3]);
-        let mut so = std::io::stdout().lock();
-        let _ = so.write_all(&o).and_then(|_| so.flush());
-        std::process::exit(0);
-    }
     if !raw.is_empty() && raw[0] == b"json-awk" {
-        std::process::exit(kit_rs::json::main(&raw[1..])); // unix/json.awk's reading, printing and ops (json.rs), for the tests and kit-rs itself
+        std::process::exit(kit_rs::json::main(&raw[1..])); // json.rs's reading, printing and ops (once unix/json.awk's), for the tests
     }
     if !raw.is_empty() && raw[0] == b"sync" {
         if raw.get(1).is_none_or(|x| x != b"--hook") {

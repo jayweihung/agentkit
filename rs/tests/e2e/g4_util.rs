@@ -1,4 +1,4 @@
-//! What g4's rs-* sections (rs-upd, rs-uni, rs-addrm, rs-run, rs-src, rs-push, rs-hooks, rs-notab, rs-win) share on top of
+//! What g4's rs-* sections (rs-upd, rs-uni, rs-addrm, rs-run, rs-src, rs-push, rs-hooks, rs-notab) share on top of
 //! rs_gold.rs (lib.sh's gold, the state lists' modes and cksum: one copy for all the rs-* sections): programs run through sh
 //! with env's words, the old sections' small shell idioms. A section takes it in with  #[path = "../g4_util.rs"] mod util;
 #![allow(dead_code)]

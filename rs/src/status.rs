@@ -118,22 +118,18 @@ pub(crate) fn url_safe(u: &[u8]) -> B {
     u.to_vec()
 }
 
-/// yaml.awk F (LIB's, as bash runs it): its lines and what it said on stderr; Windows: no awk there, check.rs's yaml.awk in
-/// Rust (kit.ps1's Yaml-Lines reads the same lines)
-fn yaml_of(f: &Path, lib: &Path) -> (B, B) {
-    if cfg!(windows) {
-        let (l, e) = crate::check::yaml(&pb(f), &std::fs::read(f).unwrap_or_default(), false);
-        return (l.iter().flat_map(|x| [&x[..], b"\n"].concat()).collect(), e.unwrap_or_default());
-    }
-    Command::new("awk").env("LC_ALL", "C").arg("-f").arg(lib.join("yaml.awk")).arg(f).stdin(Stdio::null()).output().map_or((B::new(), B::new()), |o| (o.stdout, o.stderr))
+/// yaml.awk F's lines and what it said on stderr: check.rs's yaml.awk in Rust (kit.ps1's Yaml-Lines reads the same lines)
+fn yaml_of(f: &Path) -> (B, B) {
+    let (l, e) = crate::check::yaml(&pb(f), &std::fs::read(f).unwrap_or_default(), false);
+    (l.iter().flat_map(|x| [&x[..], b"\n"].concat()).collect(), e.unwrap_or_default())
 }
-/// yget machine.yaml KEY (yaml.awk in LIB, as bash runs it): its values, a line each, and what it said on stderr
-pub(crate) fn yget(conf: &Path, lib: &Path, k: &[u8]) -> (B, B) {
+/// yget machine.yaml KEY (yaml.awk's lines): its values, a line each, and what it said on stderr
+pub(crate) fn yget(conf: &Path, k: &[u8]) -> (B, B) {
     let f = conf.join("machine.yaml");
     if !f.is_file() {
         return (B::new(), B::new());
     }
-    let (out, err) = yaml_of(&f, lib);
+    let (out, err) = yaml_of(&f);
     let mut v = B::new();
     for l in lines(&out) {
         let t = l.iter().position(|&c| c == b'\t');
@@ -196,7 +192,7 @@ impl St {
             if !f.is_file() {
                 return (B::new(), B::new());
             }
-            yaml_of(&f, &self.lib)
+            yaml_of(&f)
         });
         let mut v = B::new();
         for l in lines(out) {

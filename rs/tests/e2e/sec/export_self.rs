@@ -47,9 +47,6 @@ pub fn run(t: &mut Ctx) {
     let (fk, ex, ex2) = (t.dir().join("fakekit"), t.dir().join("export"), t.dir().join("export2"));
     for (f, s) in [
         ("unix/kit", "#!/bin/sh\n"),
-        ("unix/json.awk", "# json\n"),
-        ("unix/yaml.awk", "# yaml\n"),
-        ("unix/mcp.awk", "# mcp\n"),
         ("windows/kit.cmd", "@echo off\n"),
         ("rs/Cargo.toml", "[package]\nname = \"kit-rs\"\n"),
         ("VERSION", "0.3.0\n"),

@@ -1139,4 +1139,4 @@ kit 會記住這次用的核准紀錄和金鑰（0.6.8 起），之後只要給�
     tests/run.sh context mcp          只跑這幾段（tests/run.sh --list 看有哪些）
     ... tests\run.ps1 -Changed [<base>]、tests\run.ps1 context mcp、-List   （Windows 版一樣）
 
-哪些改動對到哪些段寫在 `tests/sections.txt`；對不到的（共用的函式、json.awk、runner 本身 `rs/tests/e2e/` 底下段以外的檔）就全部跑。全部跑一次留到最後、要送出之前。
+哪些改動對到哪些段寫在 `tests/sections.txt`；對不到的（共用的函式、runner 本身 `rs/tests/e2e/` 底下段以外的檔）就全部跑。全部跑一次留到最後、要送出之前。

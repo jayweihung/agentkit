@@ -282,7 +282,6 @@ fn needs_of(raw: &[B]) -> Vec<(B, B)> {
 struct L<'a> {
     ck: &'a mut Ck,
     conf: B,
-    lib: PathBuf,
     tc: HashMap<B, crate::gen::Tc>,
     reqs: Vec<B>,       // KIT_REQS: "SOURCE/kit.yaml:" and its requires. lines
     fm: Option<Vec<B>>, // KIT_FM: the last skill's frontmatter
@@ -429,7 +428,7 @@ impl L<'_> {
         if !kind.is_empty() {
             let s = cat(&[&self.conf, b"/mcp-deps/", n]);
             let conf = bp(&self.conf);
-            let ok = crate::list::mcp_installed(&conf, &self.lib, &[n.to_vec(), kind.clone(), pkg.clone(), ver.clone(), bin.clone()]);
+            let ok = crate::list::mcp_installed(&conf, &[n.to_vec(), kind.clone(), pkg.clone(), ver.clone(), bin.clone()]);
             let had = is_dir(&cat(&[&s, b"/node_modules"])) || is_dir(&cat(&[&s, b"/venv"]));
             if fl[6].is_empty() && ver.is_empty() {
                 bad = cat(&["沒有固定版本：kit 只裝固定的版本（寫成 ".as_bytes(), pkg, "@版本）".as_bytes()]);
@@ -503,7 +502,6 @@ pub(crate) struct Out {
 pub(crate) fn work(ck: &mut Ck, now_ms: i64, here: &[B; 3]) -> Option<Out> {
     let k = crate::Kit::from_env();
     let conf = crate::sh::pb(&k.conf);
-    let lib = ck.lib.clone()?;
     let st = crate::items::State::from_conf(&k.conf);
     let srcs = ck.src_dirs().ok()?;
     let want = ck.wanted().ok()?;
@@ -721,7 +719,7 @@ pub(crate) fn work(ck: &mut Ck, now_ms: i64, here: &[B; 3]) -> Option<Out> {
         cm = b"config".to_vec();
     }
     out.extend_from_slice(&cat(&[b"\n  ],\n  \"tools\": [", &tools, b"],\n  \"claude_mcp\": \"", &cm, b"\",\n  \"items\": ["]));
-    let mut l = L { ck, conf: conf.clone(), lib: lib.clone(), tc, reqs, fm: None };
+    let mut l = L { ck, conf: conf.clone(), tc, reqs, fm: None };
     // each item; a Chinese description only when written for this very description (desc_zh_fill: one git hashes them all)
     let mut parts: Vec<(B, Option<(usize, B)>, B)> = Vec::new(); // (up to its description, (desc's n, HASH TAB 中文), the rest)
     let mut descs: Vec<B> = Vec::new();

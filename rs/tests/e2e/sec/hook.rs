@@ -83,8 +83,8 @@ pub fn run(t: &mut Ctx) {
                 let _ = std::fs::copy(e.path(), du.join(e.file_name()));
             }
         }
-        if !du.join("json.awk").exists() {
-            t.w(&du.join("json.awk"), ""); // (kit-rs takes a folder with json.awk as kit's; unix/ gone: an empty one)
+        if !du.join("kit").exists() {
+            t.w(&du.join("kit"), ""); // (kit-rs takes a folder with kit itself in it as kit's; unix/ gone: an empty one)
         }
         t.env("KIT_RS_SH", du.join("kit"));
         t.env("KIT_RS_LIB", &du);

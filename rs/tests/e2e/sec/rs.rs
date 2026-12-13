@@ -1112,22 +1112,6 @@ mod c {
             ok && !fl.lines().any(|l| l.starts_with("sync-claude")) && has(&x, "json.awk:") && has(&x, "沒辦法更新 W/home/.claude/settings.json（檔案沒有被改動）") && lines_has(&x, ".1"),
             &[&lossy(&x), &fl, &s.g.take()],
         );
-        // json.awk's words for it: run in a folder of kit-rs's own, new and 0700, taken away after (an awk in front logs the folder)
-        let rt = s.p("rt");
-        md(&rt.join("kit-rs-refuse.decoy"));
-        chmod(&rt.join("kit-rs-refuse.decoy"), 0o777);
-        let rtl = format!("{}.log", ps(&rt));
-        exe(&s.p("fa/awk"), format!("#!/bin/sh\nfor a; do l=$a; done\ncase $l in \"{}\"/kit-rs-refuse.*/*) ls -ld \"${{l%/*}}\" >> \"{rtl}\";; esac\nexec \"{}\" \"$@\"\n", ps(&rt), ps(&which("awk").expect("awk"))));
-        let path = format!("{}:{}", ps(&s.p("fa")), s.path);
-        let o = s.k(&tdir, &[("HOME", &rh), ("AGENTKIT_CONFIG", &rc), ("TMPDIR", &ps(&rt)), ("PATH", &path)], &["sync"]);
-        let x = o.dot_rc();
-        let log = rds(Path::new(&rtl));
-        let left: Vec<String> = std::fs::read_dir(&rt).map(|r| r.flatten().map(|e| e.file_name().to_string_lossy().into_owned()).filter(|n| n.starts_with("kit-rs-refuse.")).collect()).unwrap_or_default();
-        t.check(
-            "kit sync: json.awk's words for a settings.json it refuses: in a new 0700 folder of kit-rs's (not one there already), taken away after; kit stops the same",
-            has(&x, "json.awk:") && lines_has(&x, ".1") && !log.is_empty() && log.lines().all(|l| l.starts_with("drwx------")) && !log.contains("decoy") && left == ["kit-rs-refuse.decoy"] && std::fs::read_dir(rt.join("kit-rs-refuse.decoy")).map(|mut r| r.next().is_none()).unwrap_or(false),
-            &[&lossy(&x), &log, &left.join(" ")],
-        );
         // a temp path put together anywhere but os.rs (tmp, mktemp_d) is a name someone else can guess (tests left out)
         fn rsfiles(d: &Path, o: &mut Vec<std::path::PathBuf>) {
             for e in std::fs::read_dir(d).into_iter().flatten().flatten() {

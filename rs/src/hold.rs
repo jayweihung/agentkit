@@ -1,7 +1,7 @@
 //! kit hold KIND NAME [--off] in Rust (#291): state.tsv's held line, (kit-rs's only, its bash went, #357).
 
 use crate::sh::*;
-use crate::status::{kit_lib, src_dir, yget};
+use crate::status::{src_dir, yget};
 use crate::task_w::stop;
 use crate::Kit;
 use std::path::Path;
@@ -54,7 +54,7 @@ pub fn main(args: &[B]) -> i32 {
     if crate::items::name_out(n) {
         return nf(); // (one that reaches out of its kind's folder)
     }
-    let (src, _) = yget(&kit.conf, &kit_lib(), b"sources");
+    let (src, _) = yget(&kit.conf, b"sources");
     // (Windows: \ between, canonicalize's \\?\ path takes no /)
     let rel: B = if cfg!(windows) { rel.iter().map(|&c| if c == b'/' { b'\\' } else { c }).collect() } else { rel };
     let found = src.split(|&c| c == b'\n').filter(|x| !x.is_empty()).any(|x| p(&cat(&[&pb(&src_dir(x)), &rel])).is_file());

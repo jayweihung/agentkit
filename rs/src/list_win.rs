@@ -518,7 +518,7 @@ impl L {
             let mut pk: Vec<B> = pl.split(|&c| c == b'\t').map(|x| x.to_vec()).collect();
             pk.resize(7, B::new());
             let s = join(&join(&self.conf, b"mcp-deps"), n);
-            let ok = !pk[2].is_empty() && crate::list::installed_bin(&bp(&self.conf), Path::new(""), &[n.to_vec(), pk[0].clone(), pk[1].clone(), pk[2].clone(), pk[4].clone()]).is_some();
+            let ok = !pk[2].is_empty() && crate::list::installed_bin(&bp(&self.conf), &[n.to_vec(), pk[0].clone(), pk[1].clone(), pk[2].clone(), pk[4].clone()]).is_some();
             let had = is_d(&join(&s, b"node_modules")) || is_d(&join(&s, b"venv"));
             let mut bad = pk[6].clone();
             if bad.is_empty() && pk[2].is_empty() {

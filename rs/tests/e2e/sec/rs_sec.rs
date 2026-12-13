@@ -431,9 +431,7 @@ impl Sec {
             mkdir(d);
         }
         w(self.eh.join(".config/agentkit/private-words.txt"), "# mine\nTopSecretName\n");
-        for f in ["kit", "json.awk", "yaml.awk", "mcp.awk"] {
-            let _ = std::fs::copy(self.repo.join("unix").join(f), fk.join("unix").join(f));
-        }
+        let _ = std::fs::copy(self.repo.join("unix/kit"), fk.join("unix/kit"));
         w(fk.join("windows/kit.cmd"), "@echo off\n");
         w(fk.join("rs/Cargo.toml"), "[package]\nname = \"kit-rs\"\n");
         w(fk.join("VERSION"), "0.3.0\n");
@@ -458,9 +456,7 @@ impl Sec {
     fn e_inst(&mut self) {
         let i = self.ep.join("inst");
         mkdir(&i);
-        for f in ["kit", "json.awk", "yaml.awk", "mcp.awk"] {
-            let _ = std::fs::copy(self.repo.join("unix").join(f), i.join(f));
-        }
+        let _ = std::fs::copy(self.repo.join("unix/kit"), i.join("kit"));
         w(i.join(".repo"), format!("{}\n", s(&self.fk)));
         w(i.join(".rev"), "0123abc\n");
         self.kx = i.join("kit");
