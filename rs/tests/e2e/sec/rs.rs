@@ -3732,6 +3732,7 @@ fn part_a(s: &mut S, t: &mut Ctx) {
                 nc += 1;
                 // (bash's bad bytes as kit-rs's U+FFFD: u8)
                 let w = lossy(&s.g.next("kb")).into_bytes();
+                s.g.gold.got(&undesign(&o.dot()));
                 if trim(&w) != trim(&undesign(&o.dot())) {
                     nd += 1;
                     why += &format!("\n  differs ({z}, now {now}): kit {}", a.join(" "));
@@ -3745,6 +3746,9 @@ fn part_a(s: &mut S, t: &mut Ctx) {
         }
     }
     let rg = s.kit.join("tests/gold/rs/rs-gold.txt");
+    if std::env::var("KIT_GOLD").as_deref() == Ok("update") {
+        wr(&rg, lines.as_bytes());
+    }
     let want = rds(&rg);
     let ng = lines.lines().count();
     let gd: Vec<String> = want.lines().zip(lines.lines()).filter(|(a, b)| a != b).take(10).map(|(a, b)| format!("< {a}\n> {b}")).collect();
@@ -3848,7 +3852,9 @@ fn part_a(s: &mut S, t: &mut Ctx) {
         let ns = now.to_string();
         let o = s.r(&tdir, &[("AGENTKIT_CONFIG", &cs), ("KIT_RS_NOW", &ns), ("TZ", "UTC"), ("PATH", &fxp)], args, How::Out);
         *nc += 1;
-        if !s.g.eq("kb", &o.dot()) {
+        let ok = s.g.eq("kb", &o.dot());
+        s.g.gold.got(&o.dot());
+        if !ok {
             *nd += 1;
             *why += &format!("\n  differs (UTC, now {now}): kit {}{}", args.join(" "), s.g.take());
         }
@@ -3862,7 +3868,9 @@ fn part_a(s: &mut S, t: &mut Ctx) {
         let ns = (B0 + 4000).to_string();
         let o = s.kh(&tdir, &[("AGENTKIT_CONFIG", &cs), ("KIT_RS_NOW", &ns), ("TZ", "UTC"), ("PATH", &fxp)], a, How::Out, None);
         nc += 1;
-        if trim(lossy(&s.g.next("kb")).as_bytes()) != trim(&undesign(&o.dot())) {
+        let w = lossy(&s.g.next("kb"));
+        s.g.gold.got(&undesign(&o.dot()));
+        if trim(w.as_bytes()) != trim(&undesign(&o.dot())) {
             nd += 1;
             why += &format!("\n  differs: kit {}", a.join(" "));
         }

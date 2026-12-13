@@ -585,6 +585,30 @@ pub fn run(t: &mut Ctx) {
         ok,
         &[&pj],
     );
+    // (#300) its --wait came and its owner said nothing since: 還沒動 from then, the patrol tells it; a word from it after: doing
+    let mz = new_id(t, &["等到了沒動"]);
+    tk(t, &["act", &mz, "等 CI 後做", "--agent", "qa", "--wait", "ci:abd9e02"]);
+    t.kit(&["event", "ci", "abd9e02", "ok"]);
+    let m0 = show(t, &mz);
+    let mzn: f64 = mz.parse().unwrap();
+    let mst = |p: &Out| jp(p).at("stuck").arr().iter().filter(|s| s.at("id").is_n(mzn) && s.at("why").is_s("act")).map(|s| s.at("text").s().to_string()).collect::<Vec<_>>();
+    t.env("TASK_ACTIDLE", "0");
+    let p0 = t.kit_out(&["office", "patrol", "--json"]);
+    t.env("KIT_TAB", "qa");
+    tk(t, &["say", &mz, "收到，在做"]);
+    t.unenv("KIT_TAB");
+    let p1 = t.kit_out(&["office", "patrol", "--json"]);
+    t.unenv("TASK_ACTIDLE");
+    let m1 = show(t, &mz);
+    t.check(
+        "an action whose --wait came, its owner silent since: idle (還沒動) and the patrol's act; once it says something: doing, not told",
+        m0.at("acts.0.now.state").is_s("idle")
+            && m0.at("stuck").s().starts_with("行動 #1 還沒動（qa，")
+            && mst(&p0) == ["等 CI 後做"]
+            && m1.at("acts.0.now.state").is_s("doing")
+            && mst(&p1).is_empty(),
+        &[&p0, &p1],
+    );
 
     // ---------- --wait deploy:N: woken by kit event pr N deployed only, not by its CI or merge (qt-app #50 #134) ----------
     let dp = new_id(t, &["上線後驗"]);

@@ -2008,9 +2008,11 @@ impl Card {
                 nwk[j] = cat(&[b"after:", &xs]);
                 nxd[j] = xd;
             } else if nl2[j] > 0 || w.map_or(false, |w| w.met.is_some()) {
-                nst[j] = b"doing";
                 let wm = w.and_then(|w| w.met.as_ref()).map_or(0.0, |m| m.0);
-                nsi[j] = if nl2[j] > 0 && self.l(nl2[j]).tn() > wm { self.l(nl2[j]).tn() } else { wm };
+                let lt = if nl2[j] > 0 { self.l(nl2[j]).tn() } else { 0.0 };
+                // #300: its wait came and its owner said nothing since: not moved, from then (the patrol's 派了還沒動)
+                nst[j] = if wm > 0.0 && lt < wm { b"idle" } else { b"doing" };
+                nsi[j] = lt.max(wm);
             } else {
                 nst[j] = b"idle";
                 nsi[j] = jt0;
