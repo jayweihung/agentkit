@@ -41,6 +41,23 @@ pub struct Sh {
     moves: OnceCell<Vec<(B, B)>>,
 }
 
+/// the channels office.conf says went into another (channel.OLD.to=NEW, kit channel set OLD --to NEW; #385): OLD -> NEW
+pub fn chan_moves(conf: &Path) -> std::collections::BTreeMap<B, B> {
+    let d = std::fs::read(conf.join("office.conf")).unwrap_or_default();
+    let mut m = std::collections::BTreeMap::new();
+    for l in lines(&d) {
+        let l = l.strip_suffix(b"\r").unwrap_or(l);
+        let Some(r) = l.strip_prefix(b"channel.") else { continue };
+        let Some(e) = r.iter().position(|&c| c == b'.') else { continue };
+        if let Some(to) = r[e..].strip_prefix(b".to=") {
+            if valid_name(&r[..e]) && valid_name(to) {
+                m.entry(r[..e].to_vec()).or_insert(to.to_vec());
+            }
+        }
+    }
+    m
+}
+
 impl Sh {
     pub fn new(conf: PathBuf) -> Sh {
         Sh {

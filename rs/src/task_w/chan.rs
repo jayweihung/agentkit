@@ -87,7 +87,7 @@ fn reply(r: &mut Run, nm: &[u8], p2: &[u8], w3: &[u8]) -> R<()> {
     Ok(())
 }
 
-pub const CUSE: &str = "用法：kit channel list [--agent agent] [--json] | kit channel set <頻道> [--repo repo]... [--agent agent]... [--lead agent] [--json] | kit channel join|leave <頻道> --agent agent... [--json] | kit channel say <頻道> \"一句話\" [--file 路徑]... [--for 格子] [--json] | kit channel reply <頻道> <訊息編號> \"回答\" [--json] | kit channel show <頻道> [--limit 則數] [--json]";
+pub const CUSE: &str = "用法：kit channel list [--agent agent] [--json] | kit channel set <頻道> [--repo repo]... [--agent agent]... [--lead agent] [--json] | kit channel set <舊頻道> --to <併進的頻道> [--json] | kit channel join|leave <頻道> --agent agent... [--json] | kit channel say <頻道> \"一句話\" [--file 路徑]... [--for 格子] [--json] | kit channel reply <頻道> <訊息編號> \"回答\" [--json] | kit channel show <頻道> [--limit 則數] [--json]";
 fn cusage<T>() -> R<T> {
     die("usage", CUSE.as_bytes().to_vec())
 }
@@ -142,6 +142,7 @@ fn chan_cmd(r: &mut Run, sub: &[u8], args: &[B]) -> R<()> {
     let (mut nm, mut w2) = (B::new(), B::new());
     let (mut rp, mut ag, mut ld, mut fl, mut fo) = (B::new(), B::new(), B::new(), B::new(), B::new());
     let (mut ra, mut lg) = (false, false);
+    let mut to: Option<B> = None;
     let who_ok = |x: &[u8]| Run::task_who(x);
     let mut i = 0;
     while i < args.len() {
@@ -194,6 +195,15 @@ fn chan_cmd(r: &mut Run, sub: &[u8], args: &[B]) -> R<()> {
                     i += 1;
                     continue;
                 }
+                (b"set", b"--to") => {
+                    let x = next.unwrap_or_default();
+                    if args.get(i).is_none() || !(valid_name(&x) || x == b"-") {
+                        return die("usage", bb!("--to 只能是頻道名稱（- 是取消）：", x));
+                    }
+                    to = Some(x);
+                    i += 1;
+                    continue;
+                }
                 (b"set", b"--lead") => {
                     let x = next.unwrap_or_default();
                     if args.get(i).is_none() || !who_ok(&x) {
@@ -240,6 +250,17 @@ fn chan_cmd(r: &mut Run, sub: &[u8], args: &[B]) -> R<()> {
             return cusage();
         }
         let k = crate::Kit { conf: r.sh.conf.clone(), now: 0.0 };
+        if let Some(to) = to {
+            if ra || lg {
+                return die("usage", "--to 不能跟 --repo、--agent、--lead 一起給".into());
+            }
+            return chan_to(r, &k, &nm, &to);
+        }
+        if sub != b"set" {
+            nm = r.chan_now(nm);
+        } else if let Some(t) = crate::sh::chan_moves(&k.conf).get(&nm) {
+            return die("moved", bb!("#", nm, " 併進 #", t, " 了：設定 #", t, "；要分開用，先 kit channel set ", nm, " --to -"));
+        }
         let x = crate::office::chan_conf(&k).get(&nm).cloned();
         let [xr, xa, xl] = x.clone().unwrap_or_default();
         let mut cur = xa;
@@ -291,6 +312,7 @@ fn chan_cmd(r: &mut Run, sub: &[u8], args: &[B]) -> R<()> {
         return cusage();
     }
     let (tx, _) = r.task_text(&w2, TASK_MAX, false)?;
+    nm = r.chan_now(nm);
     let k = crate::Kit { conf: r.sh.conf.clone(), now: 0.0 };
     let cl = crate::office::chan_lead(&k, r.sh, &nm);
     // (the names split at blanks)
@@ -443,8 +465,45 @@ fn chan_send(r: &Run, t: &[u8], m: &[u8], key: &[u8], tier: &str) -> B {
     }
 }
 
+/// kit channel set OLD --to NEW : OLD's name is NEW's from now on (its repos, members, lead go: NEW has its own); - : no more.
+/// Not while OLD has a card not done (it would stay under a name no screen lists)
+fn chan_to(r: &mut Run, k: &crate::Kit, nm: &[u8], to: &[u8]) -> R<()> {
+    let mv = crate::sh::chan_moves(&k.conf);
+    let off = to == b"-";
+    if off && !mv.contains_key(nm) {
+        return die("not_found", bb!("#", nm, " 沒有併進別的頻道"));
+    }
+    if !off {
+        if to == nm || mv.contains_key(to) || mv.values().any(|v| v == nm) {
+            return die("usage", bb!("不能把 #", nm, " 併進 #", to, "：要併進一個還在用的頻道，自己也不能是別的頻道併進來的地方"));
+        }
+        if !crate::office::chan_conf(k).contains_key(to) {
+            return die("not_found", bb!("沒有頻道 #", to, "（打 kit channel list 看有哪些）"));
+        }
+        let open: Vec<B> = k.task_files().into_iter().filter(|(id, d)| crate::card::Card::from_bytes(id, d).chan().is_some_and(|(c, st)| c == nm && st != b"done")).map(|(id, _)| bb!("#", id)).collect();
+        if !open.is_empty() {
+            return die("open", bb!("#", nm, " 還有沒做完的任務：", open.join("、".as_bytes()), "。先搬過去（kit task set <編號> channel ", to, "）再併"));
+        }
+    }
+    conf_put(r, nm, &if off { B::new() } else { bb!("channel.", nm, ".to=", to, "\n") }, &[b"repos=", b"agents=", b"lead=", b"to="])?;
+    if r.json {
+        r.out_json(bb!("{\"name\": ", json_s(nm), ", \"to\": ", if off { b"null".to_vec() } else { json_s(to) }, "}"));
+    } else {
+        r.say(if off { bb!("#", nm, " 不再併進別的頻道") } else { bb!("#", nm, " 併進 #", to, " 了：之後寫 #", nm, " 的都算 #", to) });
+    }
+    Ok(())
+}
+
 /// kit channel set|join|leave : office.conf's channel.NAME lines (the other lines kept as they are; no LEAD: no lead= line)
 fn chan_put(r: &Run, nm: &[u8], rp: &[u8], ag: &[u8], ld: &[u8]) -> R<()> {
+    let mut o = bb!("channel.", nm, ".repos=", rp, "\nchannel.", nm, ".agents=", ag, "\n");
+    if !ld.is_empty() {
+        o.extend_from_slice(&bb!("channel.", nm, ".lead=", ld, "\n"));
+    }
+    conf_put(r, nm, &o, &[b"repos=", b"agents=", b"lead="])
+}
+/// office.conf with channel NM's KEYS lines out, NEW at its end
+fn conf_put(r: &Run, nm: &[u8], new: &[u8], keys: &[&[u8]]) -> R<()> {
     let f = r.sh.conf.join("office.conf");
     let _ = std::fs::create_dir_all(&r.sh.conf);
     let mut o = B::new();
@@ -452,16 +511,13 @@ fn chan_put(r: &Run, nm: &[u8], rp: &[u8], ag: &[u8], ld: &[u8]) -> R<()> {
         let pf = bb!("channel.", nm, ".");
         for l in lines(&d) {
             let x = l.strip_suffix(b"\r").unwrap_or(l);
-            if [&b"repos="[..], b"agents=", b"lead="].iter().any(|k| x.starts_with(&bb!(pf, k))) {
+            if keys.iter().any(|k| x.starts_with(&bb!(pf, k))) {
                 continue;
             }
             o.extend_from_slice(&bb!(l, "\n"));
         }
     }
-    o.extend_from_slice(&bb!("channel.", nm, ".repos=", rp, "\nchannel.", nm, ".agents=", ag, "\n"));
-    if !ld.is_empty() {
-        o.extend_from_slice(&bb!("channel.", nm, ".lead=", ld, "\n"));
-    }
+    o.extend_from_slice(new);
     let tmp = PathBuf::from(format!("{}.{}", f.display(), std::process::id()));
     if std::fs::write(&tmp, &o).and_then(|_| std::fs::rename(&tmp, &f)).is_err() {
         let _ = std::fs::remove_file(&tmp);

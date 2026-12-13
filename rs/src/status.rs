@@ -230,13 +230,14 @@ impl St {
             }
         }
         let get = |n: &[u8], f: &[u8]| vals.iter().find(|(k, _)| k.0 == n && k.1 == f).map(|x| x.1.clone()).unwrap_or_default();
-        let mut cc: Vec<B> = seen.iter().map(|(n, _)| cat(&[n, b"\t", &get(n, b"repos"), b"\t", &get(n, b"agents"), b"\t", &get(n, b"lead")])).collect();
+        let mv = crate::sh::chan_moves(&self.kit.conf);
+        let mut cc: Vec<B> = seen.iter().filter(|(n, _)| !mv.contains_key(n)).map(|(n, _)| cat(&[n, b"\t", &get(n, b"repos"), b"\t", &get(n, b"agents"), b"\t", &get(n, b"lead")])).collect();
         cc.sort();
         // the records chan_list's awk reads: c (conf), t (each card's channel and state), l (each lead's tab)
         let mut recs: Vec<B> = cc.iter().map(|l| cat(&[b"c\t", l])).collect();
         for (n, d) in self.kit.task_files() {
             if let Some((ch, st)) = Card::from_bytes(&n, &d).chan() {
-                recs.push(cat(&[b"t\t", &ch, b"\t", &st]));
+                recs.push(cat(&[b"t\t", mv.get(ch).map_or(ch, |x| x), b"\t", &st]));
             }
         }
         let mut leads: Vec<B> = Vec::new();

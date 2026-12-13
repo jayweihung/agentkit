@@ -3625,10 +3625,13 @@ impl<'a> Run<'a> {
     }
     fn new_cmd(&mut self, w0: &[u8]) -> R<()> {
         let (tx, _) = self.task_text(w0, PEND_MAX, false)?;
-        let (ch, to, fm) = (self.ch.clone(), self.to.clone(), self.fm.clone());
+        let (mut ch, to, fm) = (self.ch.clone(), self.to.clone(), self.fm.clone());
         if !ch.is_empty() && !valid_name(&ch) {
             return die("usage", bb!("頻道名稱只能有小寫英文字母、數字、-：", ch));
         }
+        // (--from-msg: the number of a message in the old one's log)
+        let log = ch.clone();
+        ch = self.chan_now(ch);
         if !to.is_empty() {
             Self::who_or_die(&to)?;
             self.reach_or_die(&to, false)?;
@@ -3639,7 +3642,7 @@ impl<'a> Run<'a> {
         } else if ch.is_empty() {
             return die("usage", "--from-msg 要跟 --channel 一起給（哪個頻道的訊息）".into());
         } else {
-            Some(self.chan_msg(&ch, &fm)?)
+            Some(self.chan_msg(&log, &fm)?)
         };
         let lvl = self.lvl.clone();
         if !lvl.is_empty() {
@@ -3752,6 +3755,16 @@ impl<'a> Run<'a> {
             }
         }
         r
+    }
+    /// a channel a person or an agent names: the one it went into (said once), else itself (#385)
+    pub(crate) fn chan_now(&self, nm: B) -> B {
+        match crate::sh::chan_moves(&self.sh.conf).remove(&nm) {
+            Some(to) => {
+                self.warn(bb!("#", nm, " 併進 #", to, " 了：算在 #", to));
+                to
+            }
+            None => nm,
+        }
     }
     /// chan_conf : (name, repos, agents) of each channel office.conf names (a key twice: the first)
     fn chan_conf(&self) -> Vec<(B, B, B)> {
@@ -3908,7 +3921,7 @@ impl<'a> Run<'a> {
                 if !valid_name(&w2) {
                     return die("usage", bb!("頻道名稱只能有小寫英文字母、數字、-：", w2));
                 }
-                w2
+                self.chan_now(w2)
             }
             b"title" => self.task_text(&w2, PEND_MAX, false)?.0,
             b"goal" | b"verify" | b"why" | b"bounds" => self.task_text(&w2, TASK_MAX, false)?.0,

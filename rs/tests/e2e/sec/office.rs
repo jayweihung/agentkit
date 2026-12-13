@@ -1641,6 +1641,46 @@ fn win(t: &mut Ctx) {
         t.read(&occ).contains("channel.herdr.repos=herdr-jay\nchannel.herdr.agents=dev\nchannel.herdr.lead=boss\n") && psj(&jp(o.text())["channels"], &["name", "lead"]) == "herdr:boss,other:boss,qt-app:t7f",
         &[&o],
     );
+    // kit channel set OLD --to NEW (#385): what names the old channel is the new one's; put back after, so the checks below stay as they were
+    {
+        let before = t.read(&occ);
+        let no = oj(t, kc, &["channel", "set", "other", "--to", "herdr", "--json"]); // (a card not done is still in it)
+        ok(t, kc, &["channel", "set", "old", "--repo", "old", "--agent", "dev"]);
+        let bad = oj(t, kc, &["channel", "set", "old", "--to", "nope", "--json"]);
+        let mv = ok(t, kc, &["channel", "set", "old", "--to", "herdr"]);
+        let moved = t.read(&occ);
+        let again = oj(t, kc, &["channel", "set", "old", "--repo", "x", "--json"]);
+        let loopy = oj(t, kc, &["channel", "set", "herdr", "--to", "old", "--json"]);
+        let nw = oj(t, kc, &["task", "new", "寫舊頻道的", "--channel", "old", "--json"]);
+        let id = jp(nw.text())["id"].s().to_string();
+        let id = if id.is_empty() { nw.text().split("\"id\": ").nth(1).unwrap_or("").chars().take_while(|c| c.is_ascii_digit()).collect() } else { id };
+        let st = ok(t, kc, &["task", "set", &id, "channel", "old"]);
+        let jo = oj(t, kc, &["channel", "join", "old", "--agent", "t7f", "--json"]);
+        let (cl, ss) = (oj(t, kc, &["channel", "list", "--json"]), oj(t, kc, &["status", "--json"]));
+        t.check(
+            "channel set --to: new tasks, task set channel, join that name the old one are the new one's; neither list has it",
+            mv.rc == 0
+                && moved.contains("channel.old.to=herdr\n")
+                && !moved.contains("channel.old.repos=")
+                && jp(nw.text())["channel"].s() == "herdr"
+                && st.text().contains("channel 改成：herdr")
+                && jp(jo.text())["name"].s() == "herdr"
+                && t.read(&occ).contains("channel.herdr.agents=dev,t7f\n")
+                && psj(&jp(cl.text())["channels"], &["name"]) == "herdr,other,qt-app"
+                && jp(ss.text())["channels"] == jp(cl.text())["channels"],
+            &[&mv, &moved, &nw, &st, &jo, &cl, &ss],
+        );
+        let code = |o: &Out| jp(o.text())["error"]["code"].s().to_string();
+        t.check(
+            "channel set --to: refused with a card not done in it, to no channel, back to one that went into it; the old one is not set by mistake",
+            code(&no) == "open" && code(&bad) == "not_found" && code(&loopy) == "usage" && code(&again) == "moved",
+            &[&no, &bad, &loopy, &again],
+        );
+        let un = ok(t, kc, &["channel", "set", "old", "--to", "-"]);
+        t.check("channel set --to -: the old name is its own again", un.rc == 0 && !t.read(&occ).contains("channel.old."), &[&un]);
+        let _ = std::fs::remove_file(chc.join(format!("notes/tasks/{id}.tsv")));
+        t.w(&occ, &before);
+    }
     t.w(&chc.join("tabs/t9/tab.tsv"), "agent\tt7f\n");
     t.w(&chc.join("tabs/t3/tab.tsv"), "agent\tdev\n");
     let chl = chc.join("notes/channels");

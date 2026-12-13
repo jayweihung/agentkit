@@ -107,6 +107,8 @@ kit - 管理 AI 寫程式工具的 rule、skill、MCP 和 agent
                                     頻道（專案）：各管哪些 repo、有哪些成員、各狀態幾張任務（只在任務上出現的也列；--agent：它在的頻道）
   kit channel set <頻道> [--repo repo]... [--agent agent]... [--lead agent] [--json]
                                     設定一個頻道（整個換掉）：它管的 repo、成員（agent、格子或 機器/格子）；--lead：誰負責回（只給它：其他不動；沒設：第一個成員，沒有成員：主管）
+  kit channel set <舊頻道> --to <頻道> [--json]
+                                    舊頻道併進另一個：之後寫舊名字的都算新的、列表不再列它（舊的要先沒有沒做完的任務；--to -：取消）
   kit channel join|leave <頻道> --agent agent... [--json]
                                     加入、離開頻道
   kit channel say <頻道> "一句話" [--for 格子] [--json]

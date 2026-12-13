@@ -663,7 +663,8 @@ fn qd(o: &mut B, s: &[u8]) {
 pub fn chan_list(k: &Kit, json: bool, who: &[u8]) -> Vec<B> {
     let sh = sh::Sh::new(k.conf.clone());
     let boss = sh.boss().0;
-    let conf = chan_conf(k);
+    let (mut conf, mv) = (chan_conf(k), sh::chan_moves(&k.conf));
+    conf.retain(|c, _| !mv.contains_key(c));
     let first = |s: &[u8]| s.split(|&c| c == b',').next().unwrap_or(b"").to_vec();
     let mut lt: HashMap<B, B> = HashMap::new();
     if json {
@@ -682,6 +683,7 @@ pub fn chan_list(k: &Kit, json: bool, who: &[u8]) -> Vec<B> {
     for (id, d) in k.task_files() {
         let c = crate::card::Card::from_bytes(&id, &d);
         if let Some((ch, st)) = c.chan() {
+            let ch = mv.get(ch).map_or(ch, |x| x);
             if !ch.is_empty() {
                 s.insert(ch.to_vec());
                 *n.entry((ch.to_vec(), st.to_vec())).or_default() += 1;
@@ -954,6 +956,9 @@ pub fn show_main(a: &[&str]) -> i32 {
     let k = Kit::from_env();
     let sh = sh::Sh::new(k.conf.clone());
     let cl = chan_lead(&k, &sh, nm.as_bytes());
+    if let Some(to) = sh::chan_moves(&k.conf).get(nm.as_bytes()) {
+        sh::put(true, &["kit: #".as_bytes(), nm.as_bytes(), " 併進 #".as_bytes(), to, " 了：這是它以前的訊息，新的看 kit channel show ".as_bytes(), to, b"\n"].concat());
+    }
     let d = std::fs::read(k.conf.join("notes/channels").join(format!("{nm}.tsv"))).unwrap_or_default();
     let x = chan_msgs(&d, json, lim, k.now as i64);
     let o = if json {
