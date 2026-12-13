@@ -868,12 +868,30 @@ pub(crate) fn lock_dead(l: &Path) -> bool {
     }
 }
 /// lock_stale LOCK OLD : a lock left behind taken away, true: its sync.lock.rs names a dead process (lock_dead), or OLD (the
-/// caller's 10 minutes) and no live kit's mark. Every taker goes through it, so a mark never outlives its lock (#372)
+/// caller's 10 minutes, looked at again here, in turn: another may have just taken it) and no live kit's mark, or past an hour
+/// whatever its mark says (a pid reused after a reboot). Every taker goes through it, so a mark never outlives its lock (#372)
 pub(crate) fn lock_stale(l: &Path, old: bool) -> bool {
+    #[cfg(unix)]
+    let _g = {
+        use std::os::unix::io::AsRawFd;
+        extern "C" {
+            fn flock(fd: i32, op: i32) -> i32;
+        }
+        // takers queue on the lock's folder itself: no file of its own left (a queue file removed would let two lock different ones)
+        let Ok(f) = std::fs::File::open(l.parent().unwrap_or(Path::new("."))) else { return false };
+        if unsafe { flock(f.as_raw_fd(), 2 | 4) } != 0 {
+            return false;
+        }
+        f
+    };
     if lock_dead(l) {
         return true;
     }
-    old && !mark_live(l) && std::fs::remove_dir(l).is_ok()
+    let age = l.metadata().and_then(|m| m.modified()).ok().and_then(|t| t.elapsed().ok()).map_or(0, |d| d.as_secs());
+    old && age > 600 && (age > 3600 || !mark_live(l)) && {
+        let _ = std::fs::remove_file(l.with_file_name("sync.lock.rs"));
+        std::fs::remove_dir(l).is_ok()
+    }
 }
 /// mark_live LOCK : its sync.lock.rs names a running process
 fn mark_live(l: &Path) -> bool {
@@ -1282,6 +1300,44 @@ mod lock_t {
         std::fs::remove_file(&m).unwrap();
         assert!(lock_stale(&l, true));
         assert!(!l.exists());
+        // over an hour, its mark's pid alive (taken by another program after a reboot): taken anyway
+        std::fs::create_dir(&l).unwrap();
+        std::fs::write(&m, format!("{}\n", std::process::id())).unwrap();
+        age(&l, 4000);
+        assert!(lock_stale(&l, true));
+        assert!(!l.exists() && !m.exists());
+        // old but just made again (the caller's OLD from before another took it, t1h on 848f6d3): kept
+        std::fs::create_dir(&l).unwrap();
+        assert!(!lock_stale(&l, true));
+        assert!(l.is_dir());
+        let _ = std::fs::remove_dir_all(&d);
+    }
+    #[test]
+    fn many_takers_one_holder() {
+        // 16 kits at once, each sure the old lock is stale (OLD true), each then taking it: one mkdir wins, a round
+        let d = crate::os::mktemp_d("kit-lock-m").unwrap();
+        let l = d.join("sync.lock");
+        for _ in 0..30 {
+            let _ = std::fs::remove_dir(&l);
+            std::fs::create_dir(&l).unwrap();
+            std::fs::write(d.join("sync.lock.rs"), format!("{}\n", dead())).unwrap();
+            age(&l, 1200);
+            let go = std::sync::Arc::new(std::sync::Barrier::new(16));
+            let won: usize = (0..16)
+                .map(|_| {
+                    let (l, go) = (l.clone(), go.clone());
+                    std::thread::spawn(move || {
+                        go.wait();
+                        lock_stale(&l, true);
+                        std::fs::create_dir(&l).is_ok() as usize
+                    })
+                })
+                .collect::<Vec<_>>()
+                .into_iter()
+                .map(|h| h.join().unwrap())
+                .sum();
+            assert_eq!(won, 1);
+        }
         let _ = std::fs::remove_dir_all(&d);
     }
 }
