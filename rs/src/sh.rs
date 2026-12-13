@@ -9,6 +9,22 @@ use std::process::{Command, Stdio};
 
 pub type B = Vec<u8>;
 
+/// (#377) the act lines of a card with the words its retext lines (text NEW, extra K) gave them since
+fn retexted(d: B) -> B {
+    if index_of(&d, b"\tretext\t").is_none() {
+        return d;
+    }
+    let mut ls: Vec<Vec<B>> = d.split(|&c| c == b'\n').map(|l| l.split(|&c| c == b'\t').map(|x| x.to_vec()).collect()).collect();
+    let acts: Vec<usize> = (0..ls.len()).filter(|&i| ls[i].len() >= 6 && ls[i][1] == b"act").collect();
+    for i in 0..ls.len() {
+        if ls[i].len() >= 6 && ls[i][1] == b"retext" {
+            if let Some(&a) = s(&ls[i][5]).parse::<usize>().ok().and_then(|k| acts.get(k.checked_sub(1)?)) {
+                ls[a][4] = ls[i][4].clone();
+            }
+        }
+    }
+    ls.iter().map(|f| f.join(&b'\t')).collect::<Vec<B>>().join(&b'\n')
+}
 pub fn s(b: &[u8]) -> String {
     String::from_utf8_lossy(b).into_owned()
 }
@@ -261,8 +277,10 @@ impl Sh {
             [&o, &e].iter().any(|x| index_of(x, b"\"not_found\"").is_some())
         }
     }
-    /// (#386) moved CARD : a card's lines, each tab that ended (who wrote it, whom an action is for) as its agent's tab now
+    /// a card's lines as they read now: an action whose words were changed has the last ones (retext: NEW, K; the file is only
+    /// ever added to), and (#386) each tab that ended (who wrote it, whom an action is for) is its agent's tab now
     pub fn moved(&self, d: B) -> B {
+        let d = retexted(d);
         if self.moves().is_empty() {
             return d;
         }

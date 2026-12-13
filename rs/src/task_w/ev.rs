@@ -735,7 +735,7 @@ impl<'a> Run<'a> {
         let ds: Vec<B> = gw.iter().map(dst).collect();
         let mut gs: Vec<(usize, Vec<i64>, B, B)> = Vec::new(); // (the last of it in gw, the actions, channel, "#j：text；…")
         for (i, h) in gw.iter().enumerate() {
-            let x = bb!("#", n(h.j), "：", h.x);
+            let x = bb!("#", n(h.j), "：", self.brief(&h.x, &n(h.j)));
             match gs.iter_mut().find(|g| gw[g.0].id == h.id && if ds[i].is_empty() { ds[g.0].is_empty() && gw[g.0].ag == h.ag && gw[g.0].t == h.t } else { ds[g.0] == ds[i] }) {
                 Some(g) => {
                     g.0 = i;

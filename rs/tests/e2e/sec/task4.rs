@@ -791,6 +791,74 @@ pub fn run(t: &mut Ctx) {
         e1.rc != 0 && in_order(e1.text(), &[&format!("行動 #4 已經有了：kit task act {du} 4 後面只能接 done --proof"), "整句加引號"]) && dl == "act\t9 個檔案要改" && r2 == 0 && wc_l(&duf) == n0 + 1,
         &[&e1, &dl],
     );
+    // (#377 action 12) K --text: the words of an open action changed: whose it is told, the old ones on the card
+    let rt = new_id(t, &["改字"]);
+    tk(t, &["act", &rt, "審 aaaa1111", "--agent", "dev"]);
+    tk(t, &["act", &rt, "第二項"]);
+    tk(t, &["act", &rt, "2", "done", "--proof", "測過#1"]);
+    x.log_clear();
+    let r1 = at_hc(t, "t8", &["task", "act", &rt, "1", "--text", "審 bbbb2222"]);
+    let (rl, rtf) = (log(t), x.card(&rt));
+    let sh = tk(t, &["show", &rt, "--act", "1"]);
+    let sj = tk(t, &["show", &rt, "--json"]);
+    let nr = wc_l(&rtf);
+    let bad: Vec<bool> = [["2", "做完的"], ["9", "沒有這項"], ["1", "審 bbbb2222"], ["1", "123"]].iter().map(|b| tk(t, &["act", &rt, b[0], "--text", b[1]]).rc != 0).collect();
+    t.check(
+        "act K --text: the action reads with its new words (show, --json), whose it is told, the old ones a line of the card; not a done one, one not there, the same words, only digits",
+        r1.rc == 0
+            && rl.contains(&format!("#{rt}] 行動 #1 改了文字：審 bbbb2222"))
+            && sh.text().contains("審 bbbb2222")
+            && !sh.text().lines().any(|l| l.starts_with("行動 #1") && l.contains("aaaa1111"))
+            && sj.text().contains("\"text\": \"審 bbbb2222\"")
+            && std::fs::read_to_string(&rtf).unwrap_or_default().contains("行動 #1 改了文字，原本是：審 aaaa1111")
+            && bad.iter().all(|b| *b)
+            && wc_l(&rtf) == nr,
+        &[&r1, &rl, &sh, &format!("{bad:?}")],
+    );
+    // (#363) a new action for another cell: it is told now, unless the action waits for something; a name with no tab is said
+    let rn = new_id(t, &["派事"]);
+    x.log_clear();
+    let g1 = at_hc(t, "t8", &["task", "act", &rn, "做這個", "--agent", "dev"]);
+    let gl = log(t);
+    x.log_clear();
+    let g2 = at_hc(t, "t8", &["task", "act", &rn, "之後做", "--agent", "dev", "--after", "1"]);
+    let g3 = at_hc(t, "t8", &["task", "act", &rn, "綠了做", "--agent", "dev", "--wait", "ci:abd9e02"]);
+    let g4 = at_hc(t, "t8", &["task", "act", &rn, "自己做"]);
+    let gl2 = log(t);
+    let g5 = at_hc(t, "t8", &["task", "say", &rn, "看一下", "--to", "nobody363"]);
+    t.check(
+        "act --agent another cell: told at once, the answer says to which tab; waiting (--after, --wait) or one's own: not; say --to a name with no tab says so",
+        g1.text().contains("（送給 ")
+            && gl.contains(&format!("#{rn}] 行動 #1 派給你了：做這個"))
+            && [&g2, &g3, &g4].iter().all(|g| g.rc == 0 && !g.text().contains("送給"))
+            && !gl2.contains("派給你了")
+            && (g5.rc != 0 || g5.text().contains("沒送到 nobody363")),
+        &[&g1, &gl, &g2, &g3, &g4, &gl2, &g5],
+    );
+    // (#377 action 6) a second version sent for review: the review given for the first goes to it
+    let ra = new_id(t, &["再送審"]);
+    let (v1, v2, v3) = ("a1".repeat(20), "b2".repeat(20), "c3".repeat(20));
+    at_hc(t, "t8", &["task", "act", &ra, "改好送審"]);
+    at_hc(t, "t8", &["task", "act", &ra, &format!("審 {v1}（a1a1a1a）：看看"), "--agent", "dev"]);
+    at_hc(t, "t8", &["task", "act", &ra, "1", "--wait", &format!("review:{v1}")]);
+    let s2 = at_hc(t, "t8", &["task", "act", &ra, "1", "--wait", &format!("review:{v2}")]);
+    let o2 = tk(t, &["show", &ra, "--act", "2"]);
+    tk(t, &["act", &ra, "2", "done", "--proof", "要改 b2b2b2b"]);
+    let s3 = at_hc(t, "t8", &["task", "act", &ra, "1", "--wait", &format!("review:{v3}")]);
+    let o3 = tk(t, &["show", &ra, "--act", "3"]);
+    let s4 = at_hc(t, "t8", &["task", "act", &ra, "1", "--wait", &format!("review:{v3}")]);
+    let raf = x.card(&ra);
+    t.check(
+        "act K --wait review:NEW after review:OLD: the open review of OLD has NEW in its words; a done one: a new one to the same cell; the same sha again: nothing",
+        s2.text().contains("dev 的審查也換成這個 sha 了（行動 #2）")
+            && o2.text().contains(&format!("審 {v2}（b2b2b2b）：看看"))
+            && s3.text().contains("dev 的審查也換成這個 sha 了（行動 #3）")
+            && o3.text().contains(&format!("審 {v3}（c3c3c3c）：看看（dev"))
+            && !s4.text().contains("也換成")
+            && n_kind(&raf, "act") == 3
+            && n_kind(&raf, "retext") == 1,
+        &[&s2, &o2, &s3, &o3, &s4],
+    );
     let rq = new_id(t, &["誰問的"]);
     at(t, "t7", &["task", "take", &rq]);
     at(t, "t8", &["task", "say", &rq, "這要怎麼做？"]);

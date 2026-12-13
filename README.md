@@ -475,6 +475,7 @@ agent 停下來等你點頭（例如要你同意才能裝、才能上線）時�
     kit task done <編號> "下次怎麼改" --proof "跑了什麼、看到什麼" [--all]   做完了，記一句下次怎麼做更好；一定要附驗證（0.32.8 起；0.32.9 起要附證據：commit、#號碼、網址、檔案）；還有沒做完的行動就擋下，--all 一起關（0.32.14 起）
     kit task goal <編號> --owner agent --due HH:MM|"YYYY-MM-DD HH:MM" --when "完成條件"   目標卡：誰負責到完成、期限、怎樣算達成（0.32.8 起）
     kit task act <編號> "行動" [--agent agent] [--after 行動編號]... [--json]    記一個行動（0.25.0 起）
+    kit task act <編號> <行動編號> --text "新的文字" [--json]                 改行動的文字，不是自己的會告訴負責的格（0.32.53 起）
     kit task act <編號> <行動編號> --agent agent [--json]                   改派：還沒做完的行動改給別人（0.32.7 起）
     kit task check-commit <commit 訊息檔>                                       commit 要對到任務卡（git 的 commit-msg 鉤子；0.32.2 起）
     kit task act <編號> <行動編號> done --proof "跑了什麼、看到什麼" [--shot 圖檔]... [--json]   行動做完了，叫醒等它的行動；一定要附驗證（0.32.8 起；0.32.9 起要附證據：commit、#號碼、網址、檔案）

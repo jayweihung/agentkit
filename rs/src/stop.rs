@@ -532,12 +532,19 @@ fn said_nudge(json: bool, kit: &Kit, sh: &Sh, h: &Here, hin: &[u8]) -> bool {
 /// a line that asks jay (等你、要你 …), None neither. An id named: not with a letter, digit or _ right before or after it
 fn said_kind(m: &[u8], ids: &[B]) -> Option<bool> {
     let w = |c: Option<&u8>| c.is_some_and(|c| c.is_ascii_alphanumeric() || *c == b'_');
-    let cues = ["等你", "要你", "請你", "你要", "你按", "你決定", "你簽"];
+    // (#377: 「不用你處理」 said somewhere: only a line that asks him outright is one; a thing for later 「到時…給你決定」 is not)
+    let has = |x: &[u8], t: &str| index_of(x, t.as_bytes());
+    let cues: &[&str] = &["等你", "要你", "請你", "你要", "你按", "你決定", "你簽"];
+    let cues = if ["不用你處理", "不用你做", "不需要你"].iter().any(|t| has(m, t).is_some()) { &cues[..3] } else { cues };
+    let later = |x: &[u8]| ["到時", "之後", "以後", "排在最後"].iter().any(|t| has(x, t).is_some());
     let (mut ask, mut short) = (false, false);
     let mut seen: Vec<&[u8]> = Vec::new();
     for ln in m.split(|&c| c == b'\n') {
-        if cues.iter().any(|c| index_of(ln, c.as_bytes()).is_some()) {
-            ask = true;
+        for st in s(ln).split(['。', '！', '？', '；']) {
+            // (the word before the cue: 「按了之後會上線」 still asks now)
+            let st = ["沒有要你", "不需要你", "不要你"].iter().fold(st.to_string(), |x, t| x.replace(t, ""));
+            let st = st.as_bytes();
+            ask |= cues.iter().filter_map(|c| has(st, c)).min().is_some_and(|i| !later(&st[..i]));
         }
         let mut c: i64 = -1;
         for id in ids.iter().filter(|x| !x.is_empty()) {
@@ -757,6 +764,13 @@ mod t {
         assert_eq!(said_kind("還差一步：q1".as_bytes(), &ids), Some(true));
         assert_eq!(said_kind("版本 q10x、xq1 都測過了。".as_bytes(), &ids), None);
         assert_eq!(said_kind("要你決定要不要上線 A 版".as_bytes(), &ids), Some(false));
+        // (#377 action 26: two that were blocked though nothing was asked of him now)
+        assert_eq!(said_kind("清單只能用審過的安裝腳本改，並由你按指紋同意。\n這件不用你處理。".as_bytes(), &ids), None);
+        assert_eq!(said_kind("root 要不要開第二格，主管定為排在最後，到時把利弊寫給你決定。".as_bytes(), &ids), None);
+        assert_eq!(said_kind("做完了，沒有要你做的事，也不需要你按什麼。".as_bytes(), &ids), None);
+        assert_eq!(said_kind("A 不用你處理。\nB 要你決定。".as_bytes(), &ids), Some(false));
+        assert_eq!(said_kind("請你按通過，按了之後會上線。".as_bytes(), &ids), Some(false));
+        assert_eq!(said_kind("之後會再修。你按一下通過。".as_bytes(), &ids), Some(false));
         assert_eq!(ifs_read(b"1\t/r\t\tw\tt3", 5), vec![b"1".to_vec(), b"/r".to_vec(), b"w".to_vec(), b"t3".to_vec(), B::new()]);
         assert_eq!(ifs_read(b"1\t/r\tl\tw\tt3\tx", 5)[4], b"t3\tx".to_vec());
     }

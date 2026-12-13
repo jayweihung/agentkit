@@ -398,16 +398,16 @@ fn sh(t: &mut Ctx, x: &Tk) {
     tt(t, "t7", &["take", &m]);
     tk(t, &["act", &m, "合併", "--agent", "dev", "--wait", "ci:aaaa1110"]);
     tk(t, &["act", &m, "部署", "--agent", "dev", "--wait", "ci:aaaa1110"]);
-    tk(t, &["act", &m, "通知", "--agent", "qa", "--wait", "ci:aaaa1110"]);
+    tk(t, &["act", &m, "通知大家這一版已經裝好了，順便看各台的版本有沒有一樣，不一樣的記在卡上，再找那一台的格問原因", "--agent", "qa", "--wait", "ci:aaaa1110"]);
     t.w(&rlog, "");
     let out = pk(t, &rh, false, &["event", "ci", "aaaa1110", "fail", "--json"]);
     let rl = lines_of(&rlog);
     let mt: Vec<String> = jp(&out).at("matched").arr().iter().map(|e| format!("{}:{}:{}", e.at("k").n(), e.at("tab").s(), e.at("sent").t())).collect();
     let pre = format!("send --json --queue --key task:{m}:event:ci:aaaa1110 --ttl 21600 t7 ");
     let post = format!(" [#tq #{m}] 等的事到了：ci aaaa111 紅 → 行動 #1：合併；#2：部署");
-    let post8 = format!(" [#tq #{m}] 等的事到了：ci aaaa111 紅 → 行動 #3：通知");
+    let post8 = format!(" [#tq #{m}] 等的事到了：ci aaaa111 紅 → 行動 #3：通知大家這一版已經裝好了，順便看各台的版…（kit task show {m} --act 3）");
     t.check(
-        "event: the actions it wakes in one tab: one message (the key of the event, 6 hours at most), HH:MM in front; each still in matched",
+        "event: the actions it wakes in one tab: one message (the key of the event, 6 hours at most), HH:MM in front; each still in matched; a long text its first 20 characters and where the rest is",
         mt == ["1:t7:true", "2:t7:true", "3:t8:true"]
             && rl.iter().filter(|l| l.starts_with("send ")).count() == 2
             && rl.iter().any(|l| l.strip_prefix(&pre).and_then(|r| r.strip_suffix(&post)).is_some_and(hhmm))

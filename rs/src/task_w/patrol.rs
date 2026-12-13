@@ -1207,7 +1207,7 @@ fn timeup(r: &mut Run, out: &[u8]) -> i32 {
         let who: &[u8] = if !ag.is_empty() { ag } else if !t.is_empty() { t } else { "你".as_bytes() };
         let chs = if ch.is_empty() { B::new() } else { bb!(ch, " #") };
         let hm = wait_hm(k);
-        let msg = bb!("[#", chs, r.tn, "] 等的時間到了（", hm, "）→ 行動 #", j, "：", x);
+        let msg = bb!("[#", chs, r.tn, "] 等的時間到了（", hm, "）→ 行動 #", j, "：", r.brief(x, j));
         let key = bb!("task:", r.tn, ":act:", j);
         if r.wake1(ag, t, &bb!("事件：time ", hm, " 到了 → 叫醒 ", who, "（行動 ", j, "）"), &msg, &key).is_err() {
             return 1;

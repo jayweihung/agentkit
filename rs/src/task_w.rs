@@ -413,6 +413,7 @@ pub struct Run<'a> {
     pub(crate) json: bool,
     quiet: bool,
     silent: bool,
+    told: bool, // act: who it is for has just got these words (say_act): no wake
     pub(crate) htab: B,
     pub(crate) hagent: B,
     pub(crate) tn: B,
@@ -434,6 +435,7 @@ pub struct Run<'a> {
     aft: Vec<B>,
     wt: B,
     eta: B,
+    ntx: B, // act K --text
     pf: B,
     wy: B,
     ch: B,
@@ -1327,6 +1329,7 @@ impl<'a> Run<'a> {
             json: false,
             quiet,
             silent,
+            told: false,
             htab: B::new(),
             hagent: B::new(),
             tn: B::new(),
@@ -1347,6 +1350,7 @@ impl<'a> Run<'a> {
             aft: Vec::new(),
             wt: B::new(),
             eta: B::new(),
+            ntx: B::new(),
             pf: B::new(),
             wy: B::new(),
             ch: B::new(),
@@ -1410,6 +1414,14 @@ impl<'a> Run<'a> {
             bb!("[#", self.tn, "]")
         } else {
             bb!("[#", ch, " #", self.tn, "]")
+        }
+    }
+    /// action K's text X in a wake: its first 20 characters, then where the whole of it is (#377: the tab has read it before)
+    fn brief(&self, x: &[u8], k: &[u8]) -> B {
+        let c = s(x);
+        match c.char_indices().nth(20) {
+            Some((i, _)) if c.chars().count() > 40 => bb!(&x[..i], "…（kit task show ", self.tn, " --act ", k, "）"),
+            _ => x.to_vec(),
         }
     }
     /// the text of action K
@@ -2116,7 +2128,7 @@ impl<'a> Run<'a> {
                         self.shot_arg(&v)?;
                         continue;
                     }
-                    (b"say", b"--to" | b"--kind" | b"--answers") | (b"act", b"--agent" | b"--after" | b"--wait" | b"--eta") => {
+                    (b"say", b"--to" | b"--kind" | b"--answers") | (b"act", b"--agent" | b"--after" | b"--wait" | b"--eta" | b"--text") => {
                         let v = arg(&mut it)?;
                         match x.as_slice() {
                             b"--answers" => {
@@ -2127,6 +2139,7 @@ impl<'a> Run<'a> {
                             }
                             b"--wait" => self.wt = v,
                             b"--eta" => self.eta = v,
+                            b"--text" => self.ntx = v,
                             b"--kind" => self.kind = v,
                             b"--to" => {
                                 let a = self.sh.addr_here(&v);
@@ -2571,6 +2584,9 @@ impl<'a> Run<'a> {
                     let t = took.iter().find(|(t, a)| a == x && !t.is_empty()).map(|(t, _)| t.clone()).or_else(|| self.sh.agent_tab(x));
                     if let Some(t) = t.filter(|t| !t.is_empty()) {
                         tabs.push(t);
+                    } else if !uq {
+                        fail = true;
+                        self.warn(bb!("沒送到 ", x, "：找不到它的格子（話已經記在任務 #", self.tn, " 了）"));
                     }
                 }
             } else {
@@ -2663,7 +2679,7 @@ impl<'a> Run<'a> {
         }
         let mut aa: Option<(B, i64)> = None;
         if matches!(kx, b"reply" | b"fyi") {
-            aa = self.say_act(&tx);
+            aa = self.say_act(&tx, &sent);
         }
         if self.json {
             let to_arr = {
@@ -3027,7 +3043,7 @@ impl<'a> Run<'a> {
         B::new()
     }
     /// task_say_act : what was said waits for or asks a cell (等 <它> 審|回、請 <它>、給 <它> 審) with no open action here: an action for it
-    fn say_act(&self, tx: &[u8]) -> Option<(B, i64)> {
+    fn say_act(&self, tx: &[u8], sent: &[B]) -> Option<(B, i64)> {
         for a in said_names(tx) {
             if cell_same(&a, &self.htab) || (!self.hagent.is_empty() && a == self.hagent) {
                 continue;
@@ -3049,6 +3065,7 @@ impl<'a> Run<'a> {
             }
             let x = self.count_acts() + 1;
             let mut sub = Run::new(self.sh, true, true);
+            sub.told = self.sh.agent_tab(&a).is_some_and(|t| sent.contains(&t));
             let args = vec![b"act".to_vec(), self.tn.clone(), office_cut(tx, 300), b"--agent".to_vec(), a.clone()];
             if sub.task(&args).is_err() {
                 continue;
@@ -3161,12 +3178,48 @@ impl<'a> Run<'a> {
             } else {
                 self.say(bb!("任務 #", self.tn, " 的行動 #", n(k), " 改給 ", to, "：", tx, if self.wok { bb!("（送給 ", self.wtab, "）") } else { "（沒送到）".into() }));
             }
+        } else if !self.ntx.is_empty() {
+            if !(np == 2 && !dd && p2d && self.wt.is_empty() && self.to.is_empty() && self.aft.is_empty()) {
+                return usage();
+            }
+            if !in_range(&p2) {
+                return die("not_found", bb!("任務 #", self.tn, " 沒有行動 #", p2));
+            }
+            self.act_retext(n10(&p2))?;
         } else {
             self.act_new(nk)?;
         }
         Ok(())
     }
 
+    /// K --text TEXT: the words of action K are TEXT now (#377: a review's new sha took a drop and a new one); whose it is, told
+    fn act_retext(&mut self, k: i64) -> R<()> {
+        if self.act_done(k) {
+            return die("exists", bb!("任務 #", self.tn, " 的行動 #", n(k), " 已經做完了"));
+        }
+        let (tx, _) = self.task_text(&self.ntx.clone(), TASK_MAX, false)?;
+        let old = self.act_text(k);
+        if digits(&tx) || tx == old {
+            return die("usage", bb!("行動 #", n(k), " 要改成的文字", if tx == old { "跟現在一樣" } else { "只有數字" }, "：", tx));
+        }
+        self.add(b"retext", &tx, &n(k), None, b"")?;
+        let nt = bb!("行動 #", n(k), " 改了文字，原本是：", old);
+        self.wok = false;
+        let ag = self.task_open().into_iter().find(|x| x.0 == k).map(|x| x.1).unwrap_or_default();
+        if ag.is_empty() || ag == self.hagent || ag == self.htab {
+            self.notice(&nt, b"")?;
+        } else {
+            let ch = self.chan();
+            let m = bb!(self.tag(&ch), " 行動 #", n(k), " 改了文字：", tx);
+            self.wake1(&ag, b"", &nt, &m, &bb!("task:", self.tn, ":act:", n(k)))?;
+        }
+        if self.json {
+            self.out_json(bb!("{\"id\": ", self.tn, ", \"k\": ", n(k), ", \"sent\": ", if self.wok { "true" } else { "false" }, "}"));
+        } else {
+            self.say(bb!("任務 #", self.tn, " 的行動 #", n(k), " 改成：", tx, if self.wok { bb!("（告訴 ", self.wtab, " 了）") } else { B::new() }));
+        }
+        Ok(())
+    }
     /// K --after J: action K waits for J now (one it waited for dropped, #152 action 59)
     fn act_after(&mut self, nk: i64, p2: &[u8]) -> R<()> {
         if !(p2.len() <= 9 && n10(p2) >= 1 && n10(p2) <= nk) {
@@ -3259,7 +3312,7 @@ impl<'a> Run<'a> {
         let (np, p2, dd) = (self.np, self.p2.clone(), self.dd);
         if np >= 3 && !dd && digits(&p2) && !(p2.len() > 9 || n10(&p2) < 1 || n10(&p2) > nk) {
             let v = n(n10(&p2));
-            return die("usage", bb!("行動 #", v, " 已經有了：kit task act ", self.tn, " ", v, " 後面只能接 done --proof \"跑了什麼、看到什麼\"、--wait 種類:鍵 或 --agent 格；要開新行動，整句加引號"));
+            return die("usage", bb!("行動 #", v, " 已經有了：kit task act ", self.tn, " ", v, " 後面只能接 done --proof \"跑了什麼、看到什麼\"、--wait 種類:鍵、--agent 格、--text \"新的文字\"；要開新行動，整句加引號"));
         }
         let (tx, _) = self.task_text(&self.w1, TASK_MAX, false)?;
         if digits(&tx) {
@@ -3361,12 +3414,19 @@ impl<'a> Run<'a> {
             self.askwho(nk + 1)?;
             self.onwho();
         }
+        // (#363) another cell's, waiting for nothing: told now (it was only on the card, seen when that cell looked)
+        let mut tell = B::new();
+        if !to.is_empty() && !self.told && self.wt.is_empty() && !cell_same(&to, &self.htab) && to != self.hagent && k.iter().all(|v| self.act_done(*v)) {
+            let ch = self.chan();
+            self.wake1(&to, b"", &bb!("行動 #", n(nk + 1), " 派給 ", to), &bb!(self.tag(&ch), " 行動 #", n(nk + 1), " 派給你了：", tx), &bb!("task:", self.tn, ":act:", n(nk + 1)))?;
+            tell = if self.wok { bb!("（送給 ", self.wtab, "）") } else { "（沒送到）".into() };
+        }
         if self.json {
             self.out_json(bb!("{\"id\": ", self.tn, ", \"k\": ", n(nk + 1), "}"));
         } else {
             let a = if ks.is_empty() { B::new() } else { bb!("（等 #", replace_all(&ks, b",", "、#".as_bytes()), " 做完）") };
             let w = if self.wt.is_empty() { B::new() } else { bb!("（等 ", self.wait_show(&bb!(self.wkind, ":", self.wkey)), self.wsay, "）") };
-            self.say(bb!("任務 #", self.tn, " 記下行動 #", n(nk + 1), "：", tx, a, w));
+            self.say(bb!("任務 #", self.tn, " 記下行動 #", n(nk + 1), "：", tx, a, w, tell));
             if let Some(j) = dup {
                 self.say(bb!("（行動 #", n(j), " 是 kit 從你剛說的話補給 ", to, " 的，跟這項重複：收掉了）"));
             }
@@ -4407,6 +4467,7 @@ impl<'a> Run<'a> {
                 m = true;
             }
         }
+        let rv0 = w.strip_prefix(b"review:").map(|x| x.to_vec()).unwrap_or_default();
         let om = if m && !w.is_empty() { w } else { B::new() };
         let wk = bb!(self.wkind, ":", self.wkey);
         self.add_at(Some(now), b"wait", &wk, &bb!(n(k), "|", dl), None, b"")?;
@@ -4423,6 +4484,9 @@ impl<'a> Run<'a> {
             self.add(b"set", &bb!(wk2, tree(&wk2)), b"sent", None, b"")?;
             if !self.rvf.is_empty() {
                 self.notice(&bb!("送審的檔 ", self.rvf, " 的 sha256 是 ", wk2, "：審的格回「", wk2, " 給過」（整串 64 碼）才算過（#275）"), b"")?;
+            }
+            if let Some((a, j)) = self.review_again(k, &rv0, &wk2) {
+                self.wsay = bb!(self.wsay, "；", a, " 的審查也換成這個 sha 了（行動 #", n(j), "）");
             }
         }
         if self.wkind == b"act" {
@@ -4472,6 +4536,42 @@ impl<'a> Run<'a> {
             self.wsay = bb!(self.wsay, "（重跑同一個 sha：--wait ", self.wkind, ":", k7, "@next 等下一次結果）");
         }
         Ok(())
+    }
+    /// (#377 action 6) action K waited for review OLD, now NEW (a second version): the review another cell was given for OLD is
+    /// for NEW, its words changed, or when it is done (要改) a new one to the same cell. None: nothing names OLD, or NEW is
+    /// named already (given by hand). -> (whose, its number)
+    fn review_again(&self, k: i64, old: &[u8], new: &[u8]) -> Option<(B, i64)> {
+        if old.len() < 7 || new.len() < 7 || old[..7] == new[..7] {
+            return None;
+        }
+        let d = self.data();
+        let mut acts: Vec<(B, B)> = Vec::new(); // (whose, its words)
+        for l in lines(&d) {
+            let (f, ok) = fields(l);
+            let e = fd(&f, 5);
+            if ok && f[1] == b"act" {
+                let x = after_bar(e);
+                acts.push((if x.is_empty() { B::new() } else { x.to_vec() }, f[4].to_vec()));
+            } else if ok && f[1] == b"give" {
+                if let Some(a) = k0(pbar(e, 1)).and_then(|j| acts.get_mut((j as usize).wrapping_sub(1))) {
+                    a.0 = pbar(e, 2).to_vec();
+                }
+            }
+        }
+        if acts.iter().enumerate().any(|(i, a)| i as i64 + 1 != k && has(&a.1, &new[..7])) {
+            return None;
+        }
+        let mine = acts.get(k as usize - 1).map(|a| a.0.clone()).unwrap_or_default();
+        let me = |a: &[u8]| a.is_empty() || a == mine || a == self.hagent || a == self.htab;
+        let (i, (a, x)) = acts.iter().enumerate().rev().find(|(i, a)| *i as i64 + 1 != k && !me(&a.0) && has(&a.1, &old[..7]))?;
+        let t = replace_all(&replace_all(x, old, new), &old[..7], &new[..7]);
+        let j = i as i64 + 1;
+        let (j, args) = if self.act_done(j) {
+            (acts.len() as i64 + 1, vec![b"act".to_vec(), self.tn.clone(), t, b"--agent".to_vec(), a.clone()])
+        } else {
+            (j, vec![b"act".to_vec(), self.tn.clone(), n(j), b"--text".to_vec(), t])
+        };
+        Run::new(self.sh, true, true).task(&args).ok().map(|()| (a.clone(), j))
     }
     /// task_askwho K : action K waits ask:<a tab or agent>: that one told who waits for its reply
     /// #377 B: on:<key> that no open action names: nobody will send it
