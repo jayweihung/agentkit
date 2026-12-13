@@ -91,6 +91,35 @@ fn commit_trail(sha: &[u8]) -> (B, B) {
     (ct, act_list(&tr("Action")).0)
 }
 
+/// (#308) a cell's address as kit takes it from git or another machine: <machine>/<tab>, or a tab's name
+fn cell_ok(x: &[u8]) -> bool {
+    far_tab(x) || (!x.is_empty() && x.len() <= 64 && x[0].is_ascii_alphanumeric() && x.iter().all(|&c| c.is_ascii_alphanumeric() || c == b'_' || c == b'-'))
+}
+
+/// (#308) commit_cells SHA : the cells that pushed it, git here: its Herdr: <machine>/<tab> lines, the CI git's refs/by/<sha>/<tab>
+/// (the Mac's push hook: a tab there, as the cards' machine calls it) and refs/by-h/<sha>/<tab> (home's: home/<tab>, app-ci 351)
+fn commit_cells(sha: &[u8]) -> Vec<B> {
+    let mut o: Vec<B> = Vec::new();
+    let tr = cmd_out("git", &["log", "-1", "--format=%(trailers:key=Herdr,valueonly)", &s(sha), "--"]).unwrap_or_default();
+    o.extend(lines(&tr).map(|l| l.iter().filter(|&&c| c != b' ' && c != b'\r').copied().collect::<B>()).filter(|l| far_tab(l)));
+    let full = cmd_out("git", &["rev-parse", "--verify", "-q", &format!("{}^{{commit}}", s(sha))]).unwrap_or_default();
+    let full: B = full.iter().filter(|c| !c.is_ascii_whitespace()).copied().collect();
+    if full.len() == 40 && full.iter().all(u8::is_ascii_hexdigit) {
+        let f = s(&full);
+        let rs = cmd_out("git", &["for-each-ref", "--format=%(refname)", &format!("refs/by/{f}/"), &format!("refs/by-h/{f}/")]).unwrap_or_default();
+        for l in lines(&rs) {
+            if let Some(t) = l.strip_prefix(format!("refs/by/{f}/").as_bytes()).filter(|t| cell_ok(t) && !t.contains(&b'/')) {
+                o.push(t.to_vec());
+            } else if let Some(t) = l.strip_prefix(format!("refs/by-h/{f}/").as_bytes()).filter(|t| cell_ok(t) && !t.contains(&b'/')) {
+                o.push(bb!("home/", t));
+            }
+        }
+    }
+    let mut seen = std::collections::HashSet::new();
+    o.retain(|x| seen.insert(x.clone()));
+    o
+}
+
 /// sed 's/.*[Tt]ask: *\([0-9][0-9]*\).*/\1/p' | head -n 1 : the last "Task: N" of the first line that has one
 fn task_in(note: &[u8]) -> B {
     for l in note.split(|&c| c == b'\n') {
@@ -433,6 +462,85 @@ impl<'a> Run<'a> {
         Ok(())
     }
 
+    /// (#308) does OWNER (an action's: its agent, else who wrote it) name CELL (an address here, addr_here'd): the same address,
+    /// the tab OWNER moved to, or CELL's tab here bound to that agent
+    fn owns(&self, owner: &[u8], cell: &[u8]) -> bool {
+        let o = self.sh.addr_here(owner);
+        !o.is_empty() && (o == cell || self.sh.now_tab(&o) == cell || (!far_tab(cell) && self.sh.tab_get(cell, b"agent") == o))
+    }
+
+    /// (#308 action 3) merge_hint KIND RESULT KEY CARD CELLS WOKE : a commit or PR merged or live; each cell that pushed it with
+    /// actions on CARD (not done) it owns, not waiting for anything, not woken by this event (WOKE) nor ever waiting for it: told to mark
+    /// them (kit task act N K done), each action once a day a cell (the notice on the card says which); nothing marked here
+    fn merge_hint(&mut self, kd: &[u8], rs: &[u8], wkey: &[u8], card: &[u8], cells: &[B], woke: &[(B, i64)]) -> R<()> {
+        self.tn = card.to_vec();
+        self.tf = self.td.join(format!("{}.tsv", s(card)));
+        if card_done(&self.data()) {
+            return Ok(());
+        }
+        let (word, what) = match kd {
+            b"ci" => ("已上線", first7(wkey).to_vec()),
+            _ if rs == b"merged" => ("已合併", bb!("PR #", wkey)),
+            _ => ("已上線", bb!("PR #", wkey)),
+        };
+        let open = self.task_open();
+        let ch = self.chan();
+        // the actions that ever waited for this event (pr N and deploy N: one PR): told when it came, not again
+        let mut waited: Vec<i64> = Vec::new();
+        for l in lines(&self.data()) {
+            let f: Vec<&[u8]> = l.split(|&c| c == b'\t').collect();
+            if fd(&f, 1) != b"wait" {
+                continue;
+            }
+            let w = fd(&f, 4);
+            let p = w.iter().position(|&c| c == b':').unwrap_or(0);
+            let (wk, wy) = (&w[..p], &w[(p + 1).min(w.len())..]);
+            if (wk == kd || (matches!(kd, b"pr" | b"deploy") && matches!(wk, b"pr" | b"deploy"))) && key_is(kd, wy, wkey) {
+                waited.extend(k0(pbar(fd(&f, 5), 1)));
+            }
+        }
+        let mut seen: Vec<B> = Vec::new();
+        for c0 in cells {
+            let c = self.sh.addr_here(c0);
+            if c.is_empty() || seen.contains(&c) {
+                continue;
+            }
+            seen.push(c.clone());
+            // told of it in the last day: a notice 「提示 <cell> 標行動：#K、#J（…）」
+            let pre = bb!("提示 ", c, " 標行動：");
+            let now = self.sh.now() as f64;
+            let mut told: Vec<i64> = Vec::new();
+            for l in lines(&self.data()) {
+                let f: Vec<&[u8]> = l.split(|&c| c == b'\t').collect();
+                if fd(&f, 1) != b"notice" || now - crate::awk::num(fd(&f, 0)) >= 86400.0 {
+                    continue;
+                }
+                let Some(r) = fd(&f, 4).strip_prefix(pre.as_slice()) else { continue };
+                let r = &r[..r.windows(3).position(|w| w == "（".as_bytes()).unwrap_or(r.len())];
+                told.extend(r.split(|c| !c.is_ascii_digit()).filter(|w| !w.is_empty() && w.len() <= 4).map(n10));
+            }
+            let ks: Vec<&(i64, B, B, B)> = open.iter().filter(|(k, ow, w, _)| w.is_empty() && !told.contains(k) && !waited.contains(k) && !woke.iter().any(|(i, j)| *i == card && j == k) && self.owns(ow, &c)).collect();
+            if ks.is_empty() {
+                continue;
+            }
+            let kl: Vec<B> = ks.iter().map(|x| bb!("#", n(x.0))).collect();
+            let xs: Vec<B> = ks.iter().map(|x| bb!("#", n(x.0), "：", self.brief(&x.3, &n(x.0)))).collect();
+            let nt = bb!(pre, kl.join("、".as_bytes()), "（", what, " ", word, "）");
+            let how = if ks.len() > 1 { bb!("做完的就 kit task act ", card, " <行動> done --proof '…'") } else { bb!("做完就 kit task act ", card, " ", n(ks[0].0), " done --proof '…'") };
+            let msg = bb!(self.tag(&ch), " #", card, " ", word, "（", what, "），你的行動還沒標：", xs.join("；".as_bytes()), "。", how, "（只是提示，沒有幫你標；還要做就照常做）");
+            let key = bb!("task:", card, ":hint:", c);
+            self.tier = "digest";
+            let r = self.wake1(b"", &c, &nt, &msg, &key);
+            self.tier = "";
+            r?;
+            if !self.json {
+                let sent = if self.wok { bb!("（送給 ", self.wtab, "）") } else { "（沒送到）".into() };
+                self.say(bb!("  提示 ", c, "：任務 #", card, " 行動 ", kl.join("、".as_bytes()), " 還沒標", sent));
+            }
+        }
+        Ok(())
+    }
+
     /// kit event KIND KEY RESULT [--note …] [--task N] [--channel C] [--pr N] [--covers SHA,…] [--action K,…] [--into SHA] [--repo R] [--by WHO] [--json]:
     /// a line in events.tsv, then each open action waiting for it met (or progress) and woken; none: said where it belongs
     pub(super) fn event_cmd(&mut self, a: &[B], o: &Opt) -> R<()> {
@@ -595,6 +703,16 @@ impl<'a> Run<'a> {
                 ta = ca;
             }
         }
+        // (#308 action 3) merged or live: the cells that pushed it (the commit's Herdr:, refs/by; a PR's: its note's), told of their
+        // actions left open on its card (only told, nothing marked)
+        let live = !o.sub
+            && env("KIT_RS_AS_BASH").is_empty()
+            && ((kd == b"ci" && rs == b"ok" && !wkey.starts_with(b"pr/") && !wkey.starts_with(b"next@")) || (kd == b"pr" && matches!(rs.as_slice(), b"merged" | b"deployed")) || (kd == b"deploy" && rs == b"deployed"));
+        let mut cells: Vec<B> = Vec::new();
+        if live && kd == b"ci" {
+            let fw = if env("KIT_TASKS_HERE").is_empty() { B::new() } else { env("KIT_EVENT_CELLS") };
+            cells = if fw.is_empty() { commit_cells(&wkey) } else { fw.split(|&c| c == b',').filter(|x| cell_ok(x)).map(|x| x.to_vec()).collect() };
+        }
         if env("KIT_TASKS_HERE").is_empty() && !self.sh.office_get("tasks").is_empty() {
             // the cards are on another machine: kit event there (task_far), the commit's Task:, Action: read here with it
             let mut fa = vec![b"event".to_vec()];
@@ -605,6 +723,7 @@ impl<'a> Run<'a> {
             if !ta.is_empty() {
                 fa.extend([b"--action".to_vec(), ta]);
             }
+            self.fcells = cells.join(&b","[..]);
             let o = self.task_far(&fa, None)?;
             if !o.is_empty() {
                 put(false, &bb!(o, "\n"));
@@ -838,6 +957,16 @@ impl<'a> Run<'a> {
                         self.say(bb!("  任務 #", n(n10(&t)), " 行動 #", k, " 做完了（commit 寫 Action: ", k, "，CI 綠）"));
                     }
                 }
+            }
+        }
+        if live {
+            if kd != b"ci" {
+                cells.extend(cells_in(&note));
+            }
+            let card = [tk.clone(), task_in(&note)].into_iter().find(|c| digits(c) && c.len() <= 9 && std::fs::metadata(self.td.join(format!("{}.tsv", n10(c)))).is_ok_and(|m| m.len() > 0));
+            if let Some(c) = card.filter(|_| !cells.is_empty()) {
+                let woke: Vec<(B, i64)> = gw.iter().map(|h| (h.id.clone(), h.j)).collect();
+                self.merge_hint(&kd, &rs, &wkey, &n(n10(&c)), &cells, &woke)?;
             }
         }
         let (mut po, mut op): (B, bool) = (b"null".to_vec(), false);

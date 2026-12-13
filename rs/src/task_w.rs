@@ -557,6 +557,8 @@ pub struct Run<'a> {
     dec: bool,
     rpl: B,
     hlt: B,
+    /// (#308) kit event: the cells that pushed the commit, read here, sent to the cards' machine (KIT_EVENT_CELLS)
+    fcells: B,
 }
 
 #[derive(Default)]
@@ -1471,6 +1473,7 @@ impl<'a> Run<'a> {
             dec: false,
             rpl: B::new(),
             hlt: B::new(),
+            fcells: B::new(),
         }
     }
 

@@ -660,4 +660,71 @@ pub fn run(t: &mut Ctx) {
         b1.has("交給管線格 ci") && b2.has("交給主管") && b3.has("交給主管"),
         &[&b1, &b2, &b3],
     );
+
+    // ---------- #308 action 3: merged or live (ci ok, pr merged|deployed): the pushing cells told of their actions left open, once a day ----------
+    let eh = t.dir().join("ev308");
+    fresh(&eh);
+    let (hc8, hw, fh8) = (eh.join("conf"), eh.join("w"), eh.join("hc"));
+    let tab8 = |t: &Ctx, n: &str, a: &str| t.w(&hc8.join("tabs").join(n).join("tab.tsv"), format!("agent\t{a}\npid\t0\n"));
+    t.w(&hc8.join("machine.yaml"), "name: here\n");
+    tab8(t, "t3", "boss");
+    tab8(t, "t20", "dev");
+    tab8(t, "t21", "qa");
+    fake(t, &fh8, &format!("#!/bin/sh\ncase \"$*\" in *--help) echo \"--ttl\"; exit 0;; esac\ncase \"$1\" in get) echo '{{\"finished_ms\":null}}'; exit 0;; esac\nprintf '%s\\n' \"$*\" >> \"{}/log\"\necho '{{\"queued\":true}}'\n", fh8.display()));
+    sub(t, &x, &hc8, &hw, false);
+    t.path_first(&[&fh8]);
+    t.git(&hw, &["init", "-q"]);
+    kt(t, "t3", &["task", "new", "上線提示"]);
+    let ah = |t: &mut Ctx, a: &[&str]| {
+        let mut v = vec!["task", "act", "1"];
+        v.extend_from_slice(a);
+        kt(t, "t3", &v);
+    };
+    ah(t, &["改 parser", "--agent", "dev"]); // 1: dev's (t20 pushed it): told
+    ah(t, &["等別的", "--agent", "t20", "--wait", "on:later308"]); // 2: waits for something else: not
+    ah(t, &["qa 的", "--agent", "t21"]); // 3: t21 did not push the commit
+    ah(t, &["遠端的", "--agent", "far/t9"]); // 4: the commit's Herdr: far/t9: told
+    ah(t, &["做完的", "--agent", "t20"]); // 5: done: not
+    kt(t, "t20", &["task", "act", "1", "5", "done", "--proof", "測過 #1"]);
+    let hs = {
+        t.git(&hw, &["-c", "user.name=t", "-c", "user.email=t@t", "commit", "-q", "--allow-empty", "-m", "fix\n\nTask: 1\nHerdr: far/t9"]);
+        t.git(&hw, &["rev-parse", "HEAD"])
+    };
+    t.git(&hw, &["update-ref", &format!("refs/by/{hs}/t20"), &hs]);
+    ah(t, &["等這個 commit 綠", "--agent", "t20", "--wait", &format!("ci:{}", &hs[..7])]); // 6: woken by it: not told twice
+    let sends8 = |t: &Ctx| -> String { let l = t.read(&fh8.join("log")); t.w(&fh8.join("log"), ""); l.lines().filter(|l| l.starts_with("send ")).collect::<Vec<_>>().join("\n") };
+    sends8(t);
+    let h1 = t.kit(&["event", "ci", &hs, "ok"]);
+    let q1 = sends8(t);
+    let h2 = t.kit(&["event", "ci", &hs, "ok"]);
+    let q2 = sends8(t);
+    let h3 = t.kit(&["event", "ci", &hs, "fail"]);
+    let q3 = sends8(t);
+    let c8 = t.read(hc8.join("notes/tasks/1.tsv"));
+    let line = |s: &str, tb: &str| s.lines().filter(|l| l.contains(&format!(" {tb} ")) && l.contains("還沒標")).map(String::from).collect::<Vec<_>>();
+    let (l20, l9) = (line(&q1, "t20"), line(&q1, "far/t9"));
+    let s7 = &hs[..7];
+    t.check(
+        "#308: ci <sha> ok: the cells that pushed it (refs/by tab, Herdr: line) told of their actions open on its Task: card, not waiting, not woken by it, not done (only told); again the same day: not; red: not",
+        l20.len() == 1
+            && l20[0].contains(&format!("#1 已上線（{s7}），你的行動還沒標：#1：改 parser。做完就 kit task act 1 1 done --proof"))
+            && !l20[0].contains("#2：") && !l20[0].contains("#5：") && !l20[0].contains("#6：")
+            && l9.len() == 1 && l9[0].contains("#4：遠端的")
+            && line(&q1, "t21").is_empty()
+            && h1.has("提示 t20：任務 #1 行動 #1 還沒標（送給 t20）")
+            && c8.contains(&format!("提示 t20 標行動：#1（{s7} 已上線）"))
+            && !c8.lines().any(|l| l.split('\t').nth(1) == Some("actdone") && l.split('\t').nth(5) == Some("1"))
+            && !q2.contains("還沒標") && !h2.has("提示 ")
+            && !q3.contains("還沒標"),
+        &[&h1, &q1, &h2, &q2, &h3, &q3, &c8],
+    );
+    let p1 = t.kit(&["event", "pr", "77", "merged", "--task", "1", "--note", "t21 的 PR"]);
+    let rq = sends8(t);
+    let r1 = line(&rq, "t21");
+    t.check(
+        "#308: pr N merged: the cells its note names told the same way (已合併（PR #N）)",
+        r1.len() == 1 && r1[0].contains("#1 已合併（PR #77），你的行動還沒標：#3：qa 的") && p1.has("提示 t21"),
+        &[&p1, &rq],
+    );
+    back(t, &x);
 }

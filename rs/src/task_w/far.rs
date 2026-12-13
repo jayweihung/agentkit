@@ -125,6 +125,7 @@ impl<'a> Run<'a> {
         env_arg("KIT_TAB_TASK", &tk);
         env_arg("KIT_REPO", &rp);
         env_arg("KIT_PROOF_WEAK", if self.pweak { &b"1"[..] } else { b"" });
+        env_arg("KIT_EVENT_CELLS", &self.fcells); // (#308: an env, so a kit there that does not know it runs the event still)
         c.args(["--", "kit"]);
         for a in args {
             c.arg(std::ffi::OsStr::from_bytes(a));
