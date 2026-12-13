@@ -375,7 +375,7 @@ pub fn patrol_main(args: &[B]) -> i32 {
         out = out.split(|&c| c == b'\n').filter(&keep).collect::<Vec<_>>().join(&b'\n');
         hd = hd.split(|&c| c == b'\n').filter(&keep).collect::<Vec<_>>().join(&b'\n');
     }
-    let jy = jay_close(&k, &pick(&out, &[b"jaywait"], false), sh.now()); // (#377 D)
+    let jy = jay_close(&k, &pick(&out, &[b"jaywait"], false), sh.now() as f64); // (#377 D)
     out = pick(&out, &[b"timeup", b"unwired", b"splitx", b"assigned", b"repeat", b"held", b"jaywait"], true);
     if !as_.is_empty() {
         let h = sh.hc_learned();
