@@ -1148,6 +1148,17 @@ pub fn run(t: &mut Ctx) {
         arr(&a1, "account") == ["t7"] && !json_keys(&a1, "").is_empty() && !recs(&a1, "stuck").iter().any(|x| id_is(x, "25")) && a1q.contains("要你按：rsm/t7 的 Claude 停在換帳號的提示") && a1q.contains("hc attach t7") && !ha1.contains("--key task:25:patrol") && !p.join("notes/pending/acct-rsm-t7").exists(),
         &[&a1, &a1q, &ha1],
     );
+    // an account switch: a resumed session's sign-in screen (Paste code here): the same question, its steps say sign in
+    t.w(&hs.join("read-t7"), "  Login\n\n  Browser didn't open? Use the URL below to sign in (c to copy)\n\nhttps://claude.ai/oauth/authorize?code=x\n\n  Paste code here if prompted\n  >\n");
+    pl(n0 + 120, &[]);
+    let lq = rd(&p.join("notes/pending/acct-rsm-t7"));
+    g::rm_rf(&hs.join("read-t7"));
+    pl(n0 + 180, &[]);
+    t.check(
+        "an agent at Claude's sign-in screen (after an account switch): a question for jay to sign in there (hc attach <it>); the screen gone: taken back",
+        lq.contains("要你登入：rsm/t7 的 Claude 停在登入畫面") && lq.contains("hc attach t7") && lq.contains("照畫面登入") && !p.join("notes/pending/acct-rsm-t7").exists(),
+        &[&lq],
+    );
     append(&p.join("tabs/t6/tab.tsv"), "tool\tclaude\nsession\tabc-1\n");
     let fg6 = |n: &str| t.w(&hs.join("get-t6"), format!("{{\"foreground\": {{\"name\": \"{n}\"}}}}\n"));
     fg6("zsh");

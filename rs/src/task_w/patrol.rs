@@ -947,8 +947,9 @@ fn usage(r: &mut Run, ls: &[u8]) -> (Vec<(B, B)>, Vec<B>) {
     for (i, x) in rd.iter().enumerate() {
         if let Some(sc) = scr.get(i).cloned().flatten() {
             let id = acct_id(r.sh, &x.0);
-            if acct_screen(&sc) {
-                if !r.pd.join(s(&id)).is_file() && !acct_ask(r, &x.0) {
+            let lg = login_screen(&sc);
+            if lg || acct_screen(&sc) {
+                if !r.pd.join(s(&id)).is_file() && !acct_ask(r, &x.0, lg) {
                     r.warn(bb!("沒掛成 ", id, " 的題（", x.0, " 停在換帳號的提示）"));
                 }
                 acct.push(x.0.clone());
@@ -1036,10 +1037,15 @@ pub(crate) fn acct_screen(t: &[u8]) -> bool {
     [&b"Started as"[..], b"Logged in as", b"Exit Claude Code"].iter().all(|w| starts(w))
 }
 
+/// Claude's sign-in screen (after an account switch: the session's login is gone), only jay can sign in
+pub(crate) fn login_screen(t: &[u8]) -> bool {
+    index_of(t, b"Paste code here").is_some() && index_of(t, b"/oauth/authorize").is_some()
+}
+
 /// acct_ask from outside the patrol (kit tab resume): asked once (a question already there: true)
 pub(crate) fn acct_ask_once(sh: &Sh, a: &[u8]) -> bool {
     let r = Run::new(sh, true, false);
-    r.pd.join(s(&acct_id(sh, a))).is_file() || acct_ask(&r, a)
+    r.pd.join(s(&acct_id(sh, a))).is_file() || acct_ask(&r, a, false)
 }
 
 /// the address with its machine (this one's: machine=), as jay reads it
@@ -1057,10 +1063,14 @@ pub(crate) fn acct_id(sh: &Sh, a: &[u8]) -> B {
 }
 
 /// (#348 action 2) 等站長：換帳號: a question for jay (not a key- or sec- one), how: attach to that agent and choose there; true: asked
-pub(crate) fn acct_ask(r: &Run, a: &[u8]) -> bool {
+pub(crate) fn acct_ask(r: &Run, a: &[u8], login: bool) -> bool {
     let (id, full, at) = (acct_id(r.sh, a), cell_full(r.sh, a), bb!("hc attach ", a));
-    let t = bb!("要你按：", full, " 的 Claude 停在換帳號的提示（開的帳號跟現在登入的不同），要你選帳號");
-    let args: Vec<&[u8]> = vec![b"pending", b"add", b"--keep", b"--id", &id, &t, b"--no-task", "一格停在換帳號的提示，不屬於哪張卡".as_bytes(), b"--by-hand", "選哪個帳號只能站長決定".as_bytes(), b"--step", "在任一個終端機貼上這行，接到那一格".as_bytes(), b"--copy", &at, b"--step", "看畫面選要用的帳號（不要選 Exit：會掉回 shell）".as_bytes(), b"--step", "按 Ctrl+\\ 離開，回到原本的終端機；那格動了這題會自己收掉".as_bytes(), b"--then", "那格接著做，這題自己收掉".as_bytes()];
+    let (t, how): (B, &str) = if login {
+        (bb!("要你登入：", full, " 的 Claude 停在登入畫面（換帳號後要重新登入）"), "照畫面登入（瀏覽器同意後把整段代碼貼回）")
+    } else {
+        (bb!("要你按：", full, " 的 Claude 停在換帳號的提示（開的帳號跟現在登入的不同），要你選帳號"), "看畫面選要用的帳號（不要選 Exit：會掉回 shell）")
+    };
+    let args: Vec<&[u8]> = vec![b"pending", b"add", b"--keep", b"--id", &id, &t, b"--no-task", "一格停在換帳號的提示，不屬於哪張卡".as_bytes(), b"--by-hand", "選哪個帳號只能站長決定".as_bytes(), b"--step", "在任一個終端機貼上這行，接到那一格".as_bytes(), b"--copy", &at, b"--step", how.as_bytes(), b"--step", "按 Ctrl+\\ 離開，回到原本的終端機；那格動了這題會自己收掉".as_bytes(), b"--then", "那格接著做，這題自己收掉".as_bytes()];
     r.kit_sub(&args, &[("QUIET", b"1")], false, true) == 0
 }
 
