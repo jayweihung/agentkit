@@ -557,6 +557,8 @@ pub fn run(t: &mut Ctx) {
     let v = kv(t);
     t.check("approvals: origin has a commit not signed yet, fetched just now: kit stays at the signed one, not stale", o.rc == 0 && v == kc && !o.has("核准紀錄過時"), &[&o, &v]);
     next(t, "k3");
+    // (this clone's first move past the record two hours ago: its reflog so far, k2 just now, dropped)
+    t.git(&cl, &["reflog", "expire", "--expire=all", "refs/remotes/origin/master"]);
     let old = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_secs() - 7200;
     let f = std::process::Command::new("git").args(["-C", &s(&cl), "fetch", "-q", "origin"]).env("GIT_COMMITTER_DATE", format!("{old} +0000")).status();
     let o = rk2(t);
@@ -574,5 +576,20 @@ pub fn run(t: &mut Ctx) {
             && j.contains("\"result\": \"failed\"")
             && j.contains("核准紀錄過時"),
         &[&o, &v, &j],
+    );
+    // (t1h) a new push since (its reflog entry just now): still stale, the first move past the record counts, not the last
+    next(t, "k4");
+    let f = t.run("git", &["-C", &s(&cl), "fetch", "-q", "origin"]);
+    let o = rk2(t);
+    t.check("approvals: a new push since, fetched just now: still 核准紀錄過時 (the first move past the record counts)", f.rc == 0 && o.rc == 1 && o.has("核准紀錄過時：origin 的 "), &[&f, &o]);
+    // (t1h) installed W, approved X, origin at Y for over an hour: X installed as before, not stale
+    let w = t.git(&ks_dir, &["rev-parse", "HEAD~1"]);
+    t.w(&kl.join(".rev"), format!("{w}\n"));
+    let o = rk2(t);
+    let (v, r) = (kv(t), t.read(&kl.join(".rev")));
+    t.check(
+        "approvals: installed not the approved one, origin past the record for over an hour: the approved one installed, not stale",
+        o.rc == 0 && v == kc && r.trim() == kc && o.has("kit：已更新到") && !o.has("核准紀錄過時"),
+        &[&o, &v, &r],
     );
 }

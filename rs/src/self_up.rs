@@ -263,7 +263,7 @@ fn runs(p: &[u8]) -> Result<(), B> {
 }
 /// (#370) the signed record behind what this clone has had from origin for over an hour (signed and not brought to this
 /// machine, or not signed): origin's branch is not in the approved commit, and its reflog says when this clone first had
-/// it. (origin's tip, minutes since); None: in step, newer than an hour, or not known (no reflog)
+/// a commit past it. (origin's tip, minutes since); None: in step, newer than an hour, or not known (no reflog)
 fn lagging(repo: &[u8], sha: &[u8]) -> Option<(B, u64)> {
     let (_, r) = run(b"git", &[b"-C", repo, b"symbolic-ref", b"-q", b"refs/remotes/origin/HEAD"], false);
     let r = if r.is_empty() { b"refs/remotes/origin/master".to_vec() } else { r };
@@ -273,8 +273,18 @@ fn lagging(repo: &[u8], sha: &[u8]) -> Option<(B, u64)> {
     if !ok || !known || tip.is_empty() || tip == sha || run(b"git", &[b"-C", repo, b"merge-base", b"--is-ancestor", &tip, sha], false).0 {
         return None;
     }
-    let (_, g) = run(b"git", &[b"-C", repo, b"log", b"-g", b"-1", b"--date=unix", b"--format=%gd", &r], false);
-    let t: u64 = std::str::from_utf8(&g).ok()?.rsplit_once('{')?.1.trim_end_matches('}').parse().ok()?;
+    // the first move past the approved commit, not the last (t1h: one new push an hour, and the last is never an hour old):
+    // reflog newest first, the oldest entry still not in the approved commit
+    let (_, g) = run(b"git", &[b"-C", repo, b"log", b"-g", b"--date=unix", b"--format=%H %gd", &r], false);
+    let mut first = None;
+    for l in std::str::from_utf8(&g).ok()?.lines() {
+        let (h, d) = l.split_once(' ')?;
+        if h.as_bytes() == sha || run(b"git", &[b"-C", repo, b"merge-base", b"--is-ancestor", h.as_bytes(), sha], false).0 {
+            break;
+        }
+        first = Some(d.rsplit_once('{')?.1.trim_end_matches('}').parse::<u64>().ok()?);
+    }
+    let t = first?;
     let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).ok()?.as_secs();
     (now >= t + 3600).then(|| (tip, (now - t) / 60))
 }
@@ -629,8 +639,9 @@ pub fn main() -> i32 {
             die(&cat(&["沒辦法 fetch ".as_bytes(), &repo]));
         }
         // (#370) a record that origin has moved past for over an hour: not "already the latest" (svc-gpu's copy of the record
-        // was never brought up to date and it said so for every new version)
-        if let Some((tip, min)) = lagging(&repo, &sha) {
+        // was never brought up to date and it said so for every new version). Only when what is installed is already the
+        // approved one: a newer approved version is still installed (t1h: installed W, approved X, origin at Y goes to X)
+        if let Some((tip, min)) = if before == sha { lagging(&repo, &sha) } else { None } {
             die(&cat(&[
                 "核准紀錄過時：origin 的 ".as_bytes(),
                 cut12(&tip),
