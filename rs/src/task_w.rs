@@ -265,8 +265,11 @@ fn said_green(x: &[u8]) -> Vec<B> {
     let mut o: Vec<B> = Vec::new();
     for cl in t.split(|&c| matches!(c, b',' | b';' | b'\n')) {
         let lo = cl.to_ascii_lowercase();
-        if ["綠", "全過", "都過", "green", "pass"].iter().any(|w| index_of(&lo, w.as_bytes()).is_some()) {
-            for s in proof_shas(cl) {
+        // 「CI 過了」也算說綠；「審過了」是審查，不算（t1h 審 28301bc 附註 1）
+        let past = index_of(&lo, "過了".as_bytes()).is_some() && index_of(&lo, "審過了".as_bytes()).is_none();
+        if past || ["綠", "全過", "都過", "ci 過", "ci過", "green", "pass"].iter().any(|w| index_of(&lo, w.as_bytes()).is_some()) {
+            // events.tsv 的 sha 是小寫（附註 2）
+            for s in proof_shas(cl).into_iter().map(|s| s.to_ascii_lowercase()) {
                 if !o.contains(&s) {
                     o.push(s);
                 }
@@ -4896,6 +4899,7 @@ mod t {
         let sha256 = "d379fe51bbfb80b6560db99a59e84c650482062a96ea3001ea19ac79df21c324";
         assert_eq!(proof_shas(format!("Kit 1.106（8560169）、{sha256}、defaced、abc123、run 2026").as_bytes()), vec![b"8560169".to_vec(), sha256.as_bytes().to_vec()]);
         assert_eq!(said_green("t1h 給過 abc1234；ci 5e51a0f 全綠、讀 c369fa1d，def5678 CI green，5e51a0f 綠".as_bytes()), vec![b"5e51a0f".to_vec(), b"def5678".to_vec()]);
+        assert_eq!(said_green("ABC1234F CI 過了；t1h 審過了 9a8b7c6；c0ffee12 ci過".as_bytes()), vec![b"abc1234f".to_vec(), b"c0ffee12".to_vec()]);
         // (#377 A) alike, other digits, unrelated
         let l = |a: &str, b: &str| like(&nw(a.as_bytes()), &nw(b.as_bytes()));
         assert!(l("kit task show 摺疊做完的行動", "kit task show 要摺疊做完的行動") >= 0.6);
