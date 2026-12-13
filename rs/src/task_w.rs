@@ -4354,6 +4354,22 @@ impl<'a> Run<'a> {
             return Ok(());
         }
         let wk = self.wkey.clone();
+        // (#377) an open action here given to the one asked: its being done is not an answer; waiting for it is act:#K
+        let d = self.data();
+        let mut c = 0;
+        let mut g: Vec<i64> = Vec::new();
+        for l in lines(&d) {
+            let (f, ok) = fields(l);
+            if ok && f[1] == b"act" {
+                c += 1;
+                if c != k && cell_same(after_bar(fd(&f, 5)), &wk) && !self.act_done(c) {
+                    g.push(c);
+                }
+            }
+        }
+        if let Some(&j) = g.first() {
+            self.warn(bb!("提醒：行動 #", n(j), " 是給 ", wk, " 的，它標完成不算回答；要等它做完那項，改成 kit task act ", self.tn, " ", n(k), " --wait act:#", n(j)));
+        }
         let t = match self.sh.agent_tab(&wk) {
             Some(t) => t,
             None => {

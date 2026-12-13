@@ -193,7 +193,7 @@ howto-h6";
     let mut b = Buf::default();
     kt(t, "t1", &["task", "new", "首頁"]);
     kt(t, "t1", &["task", "act", "1", "改手機", "--agent", "t2"]);
-    kt(t, "t1", &["task", "act", "1", "看手機", "--wait", "ask:t2"]);
+    let hint = kt(t, "t1", &["task", "act", "1", "看手機", "--wait", "ask:t2"]);
     kt(t, "t1", &["task", "act", "1", "看平板", "--wait", "ask:t2"]);
     kt(t, "t1", &["task", "act", "1", "看桌機", "--agent", "t3", "--wait", "ask:t2"]);
     kt(t, "t2", &["task", "act", "1", "1", "done", "--proof", "做好了"]);
@@ -217,6 +217,11 @@ howto-h6";
         "ask:<cell>: not met by that cell closing its own action, nor a reply with neither --answers nor --to; met by --answers K, --to the action's owner or who set the wait (#152 action 64); ask:<this machine>/<tab> is that tab",
         o8 == "done: \nprogress: \nanswers: 2|answered \nto-owner: 2|answered 4|answered \nto-waiter: 2|answered 4|answered 3|answered \nalias: 2|answered 4|answered 3|answered 5|answered ",
         &[&o8],
+    );
+    t.check(
+        "ask:<cell> set while an open action here is given to that cell: told its being done is no answer, act:#K waits for it (#377)",
+        hint.has("提醒：行動 #1 是給 t2 的，它標完成不算回答；要等它做完那項，改成 kit task act 1 2 --wait act:#1"),
+        &[&hint],
     );
 
     // ---------- #152 action 65: the same ask:<cell> set again within the hour: not told again; set again after its answer: said ----------
