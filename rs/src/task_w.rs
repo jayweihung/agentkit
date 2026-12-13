@@ -251,12 +251,29 @@ fn shot_base(pth: &[u8]) -> B {
     }
     b
 }
-/// proof_shas : the words that look like a commit (7 to 40 hex, a digit and a letter a-f in it)
+/// proof_shas : the words that look like a sha (7 or more hex with a digit: a commit, a file's sha256, one all digits; #79)
 fn proof_shas(x: &[u8]) -> Vec<B> {
-    x.split(|c| !c.is_ascii_alphanumeric())
-        .filter(|w| w.len() >= 7 && w.len() <= 40 && w.iter().all(|c| c.is_ascii_digit() || (b'a'..=b'f').contains(c)) && w.iter().any(u8::is_ascii_digit) && w.iter().any(|c| (b'a'..=b'f').contains(c)))
-        .map(|w| w.to_vec())
-        .collect()
+    x.split(|c| !c.is_ascii_alphanumeric()).filter(|w| w.len() >= 7 && w.iter().all(u8::is_ascii_hexdigit) && w.iter().any(u8::is_ascii_digit)).map(|w| w.to_vec()).collect()
+}
+/// said_green : the shas the proof says are green (綠, 全過, 都過, green, pass in the same clause), each once; others (a review's
+/// sha, a commit read) are not CI's to judge (#79)
+fn said_green(x: &[u8]) -> Vec<B> {
+    let mut t = x.to_vec();
+    for c in ["，", "；", "。", "、"] {
+        t = replace_all(&t, c.as_bytes(), b",");
+    }
+    let mut o: Vec<B> = Vec::new();
+    for cl in t.split(|&c| matches!(c, b',' | b';' | b'\n')) {
+        let lo = cl.to_ascii_lowercase();
+        if ["綠", "全過", "都過", "green", "pass"].iter().any(|w| index_of(&lo, w.as_bytes()).is_some()) {
+            for s in proof_shas(cl) {
+                if !o.contains(&s) {
+                    o.push(s);
+                }
+            }
+        }
+    }
+    o
 }
 fn blank(x: &[u8]) -> bool {
     x.iter().all(|c| matches!(c, b' ' | b'\t' | b'\r' | b'\n'))
@@ -452,6 +469,8 @@ pub struct Run<'a> {
     dd: bool,
     pg: Vec<B>,
     shots: Vec<B>,
+    /// proof_ev found nothing here, the cards far: their machine looks at the card's attachments (#79)
+    pweak: bool,
     shb: Vec<B>,
     to: B,
     kind: B,
@@ -1367,6 +1386,7 @@ impl<'a> Run<'a> {
             dd: false,
             pg: Vec::new(),
             shots: Vec::new(),
+            pweak: false,
             shb: Vec::new(),
             to: B::new(),
             kind: b"reply".to_vec(),
@@ -2368,20 +2388,37 @@ impl<'a> Run<'a> {
         Ok(())
     }
     /// proof_ev : the proof points at something someone can check (else said)
-    fn proof_ev(&self) -> R<()> {
+    fn proof_ev(&mut self) -> R<()> {
         self.proof_blank()?;
         if far_tab(&env("KIT_TAB")) {
+            // the cards here, the proof checked on its machine: nothing found there, then the card's attachments (#79)
+            if env("KIT_PROOF_WEAK") == b"1" && !self.proof_att(&self.pf) {
+                self.proof_no(bb!("只寫一句話不算驗證：", PROOF_HOW));
+            }
             return Ok(());
         }
-        let pf = &self.pf;
-        let mut ok = !proof_shas(pf).is_empty();
+        let pw = |c: u8| c.is_ascii_alphanumeric() || b"._-".contains(&c);
+        // <machine>：/path, <machine>：~/path (a fullwidth colon) is <machine>:/path: another machine's file, not looked for here (#79)
+        let (pf, fc) = (&self.pf, "：".as_bytes());
+        let mut nf = B::new();
+        let mut i = 0;
+        while i < pf.len() {
+            if pf[i..].starts_with(fc) && i > 0 && pw(pf[i - 1]) && pf.get(i + fc.len()).is_some_and(|c| b"/~".contains(c)) {
+                nf.push(b':');
+                i += fc.len();
+            } else {
+                nf.push(pf[i]);
+                i += 1;
+            }
+        }
+        let mut ok = !proof_shas(&nf).is_empty();
         // #[0-9]+ | [A-Za-z0-9._-]:/
-        for i in 0..pf.len() {
-            if (pf[i] == b'#' && pf.get(i + 1).is_some_and(u8::is_ascii_digit)) || ((pf[i].is_ascii_alphanumeric() || b"._-".contains(&pf[i])) && pf[i + 1..].starts_with(b":/")) {
+        for i in 0..nf.len() {
+            if (nf[i] == b'#' && nf.get(i + 1).is_some_and(u8::is_ascii_digit)) || (pw(nf[i]) && nf[i + 1..].starts_with(b":/")) {
                 ok = true;
             }
         }
-        let mut t = pf.clone();
+        let mut t = nf.clone();
         for x in ["（", "）", "，", "。", "、", "；", "：", "「", "」"] {
             t = replace_all(&t, x.as_bytes(), b" ");
         }
@@ -2434,10 +2471,32 @@ impl<'a> Run<'a> {
                 i = e;
             }
         }
-        if !ok && !self.proof_more(pf, &t) {
-            self.proof_no(bb!("只寫一句話不算驗證：", PROOF_HOW));
+        if !ok && !self.proof_more(&nf, &t) {
+            // the cards on another machine: its attachments looked at there (KIT_PROOF_WEAK, task_far)
+            if env("KIT_TASKS_HERE").is_empty() && (!self.ton.is_empty() || !self.sh.office_get("tasks").is_empty()) {
+                self.pweak = true;
+            } else if !self.proof_att(&t) {
+                self.proof_no(bb!("只寫一句話不算驗證：", PROOF_HOW));
+            }
         }
         Ok(())
+    }
+    /// proof_att T : T names a file attached to this card (a --page's file name, a --shot's; with or without its extension, 5 or
+    /// more characters; #79)
+    fn proof_att(&self, t: &[u8]) -> bool {
+        let d = std::fs::read(self.td.join(format!("{}.tsv", n10(&self.p1)))).unwrap_or_default();
+        let hit = lines(&d).any(|l| {
+            let f: Vec<&[u8]> = l.split(|&c| c == b'\t').collect();
+            let x = fd(&f, 4);
+            let nm = match fd(&f, 1) {
+                b"page" if !(x.starts_with(b"http://") || x.starts_with(b"https://")) => x.rsplit(|&c| c == b'/' || c == b'\\').next().unwrap_or(x),
+                b"shot" => x.splitn(3, |&c| c == b'-').nth(2).unwrap_or(x), // <time>-<K or say>-<its name>
+                _ => return false,
+            };
+            let stem = &nm[..nm.iter().rposition(|&c| c == b'.').unwrap_or(nm.len())];
+            [nm, stem].iter().any(|w| w.len() >= 5 && index_of(t, w).is_some())
+        });
+        hit
     }
     /// the other evidence proof_ev takes (#79 action 29): a --shot, a GitHub run id (run 48309121273), <machine>:<path>, a version and
     /// 出版/released, a page's file name (agent-page), an answered question's id (decisions.log). T: PF with its fullwidth punctuation spaces
@@ -2503,23 +2562,25 @@ impl<'a> Run<'a> {
         if e.is_file() {
             let ev = std::fs::read(&e).unwrap_or_default();
             let (mut g, mut b) = (false, B::new());
-            for sh in proof_shas(&self.pf) {
-                let (mut t, mut q) = (B::new(), false);
+            for sh in said_green(&self.pf) {
+                // its state now, from the newest word on it (ci or scratch): a rerun after red is running; after green, still green
+                let mut st: &[u8] = b"";
                 for l in lines(&ev) {
                     let f: Vec<&[u8]> = l.split(|&c| c == b'\t').collect();
-                    if fd(&f, 1) == b"ci" && crate::awk::index(fd(&f, 2), &sh) == 1 {
+                    if matches!(fd(&f, 1), b"ci" | b"scratch") && crate::awk::index(fd(&f, 2), &sh) == 1 {
                         match fd(&f, 3) {
-                            b"ok" | b"fail" => t = fd(&f, 3).to_vec(),
-                            b"queued" | b"running" => q = true,
+                            b"ok" => st = b"ok",
+                            b"fail" => st = b"fail",
+                            b"queued" | b"running" if st != b"ok" => st = b"run",
                             _ => {}
                         }
                     }
                 }
                 let sep: &[u8] = if b.is_empty() { b"" } else { "、".as_bytes() };
-                match (t.as_slice(), q) {
-                    (b"ok", _) => g = true,
-                    (b"fail", _) => b = bb!(b, sep, sh, " CI 是紅的"),
-                    (b"", true) => b = bb!(b, sep, sh, " CI 還在跑（等它：--wait ci:", sh, "）"),
+                match st {
+                    b"ok" => g = true,
+                    b"fail" => b = bb!(b, sep, sh, " CI 是紅的"),
+                    b"run" => b = bb!(b, sep, sh, " CI 還在跑（等它：--wait ci:", sh, "）"),
                     _ => {}
                 }
             }
@@ -4831,6 +4892,10 @@ mod t {
         assert!(why_left("不做了了".as_bytes()).is_empty());
         assert_eq!(why_left("跟 #3 重複，那邊做了".as_bytes()), "跟#3重複那邊做了".as_bytes());
         assert!(mach_path(b"mac:/a/b") && mach_path(b"ab:C:x") && !mach_path(b"m:/a") && !mach_path(b"/a:/b"));
+        // (#79) a sha: 7 or more hex with a digit (sha256, all digits too); green: only the ones its clause says are
+        let sha256 = "d379fe51bbfb80b6560db99a59e84c650482062a96ea3001ea19ac79df21c324";
+        assert_eq!(proof_shas(format!("Kit 1.106（8560169）、{sha256}、defaced、abc123、run 2026").as_bytes()), vec![b"8560169".to_vec(), sha256.as_bytes().to_vec()]);
+        assert_eq!(said_green("t1h 給過 abc1234；ci 5e51a0f 全綠、讀 c369fa1d，def5678 CI green，5e51a0f 綠".as_bytes()), vec![b"5e51a0f".to_vec(), b"def5678".to_vec()]);
         // (#377 A) alike, other digits, unrelated
         let l = |a: &str, b: &str| like(&nw(a.as_bytes()), &nw(b.as_bytes()));
         assert!(l("kit task show 摺疊做完的行動", "kit task show 要摺疊做完的行動") >= 0.6);

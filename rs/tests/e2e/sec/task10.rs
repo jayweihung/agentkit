@@ -283,6 +283,34 @@ kit: 任務 #1 沒有這張截圖：1-say-x.png";
     let want = format!("  這張卡還沒人接：記成 dev5 接（做它的行動）\n任務 #1 的行動 #2 做完了：二\n記在任務 #1 了\nkit: --shot 不是圖檔（內容不是 png、jpg、webp、gif）：{}/img/d.png\nrc=1\nT-2-a_b.png\nT-say-c.GIF\na same there\nc same there\nshot back here\n1\nnothing here", ss.display());
     t.check("#234 far cards (tasks=): the image goes on hc exec -i (KIT_SHOT_IN=1) with its name, kept on the cards machine byte for byte; a non-image refused here; task shot comes back", same(&f1, &want), &[&f1, &want]);
 
+    // #79 far cards: a proof with nothing to check here goes with KIT_PROOF_WEAK=1; the cards' machine looks at the card's attachments
+    fresh(&sc);
+    fresh(&sw);
+    t.w(&fs.join("log"), "");
+    sub(t, &x, &sc, &sw, false);
+    t.kit(&["task", "new", "遠端證據"]);
+    t.kit(&["task", "act", "1", "一", "--agent", "far1/t5"]);
+    t.kit(&["task", "act", "1", "二", "--agent", "far1/t5"]);
+    t.w(&ss.join("design-79.html"), "x");
+    t.kit(&["task", "say", "1", "設計稿", "--page", &ss.join("design-79.html").display().to_string()]);
+    t.env("AGENTKIT_CONFIG", ss.join("far"));
+    t.env("HC_TERMINAL_ID", "t5");
+    t.env("FARK", t.kit_rs());
+    t.path_first(&[&fs]);
+    let w1 = t.kit(&["task", "act", "1", "1", "done", "--proof", "照 design-79 改好"]);
+    let w2 = t.kit(&["task", "act", "1", "2", "done", "--proof", "測過"]);
+    t.unenv("HC_TERMINAL_ID");
+    t.unenv("FARK");
+    back(t, &x);
+    let lg = rd(&fs.join("log"));
+    let nw = lg.lines().filter(|l| l.contains(" --env KIT_PROOF_WEAK=1 ")).count();
+    let pw = rd(&sc.join("notes/tasks/proof-warn.tsv"));
+    t.check(
+        "#79 far cards: a proof with nothing to check on its machine: KIT_PROOF_WEAK=1 on hc exec; the cards' machine: the card's --page named: nothing said; else 提醒 (back on stderr), counted there",
+        w1.rc == 0 && !w1.has("提醒") && w2.rc == 0 && w2.has("只寫一句話不算驗證") && nw == 2 && pw.lines().count() == 1 && pw.contains("\tfar1/t5\t"),
+        &[&w1, &w2, &lg, &pw],
+    );
+
     // #261 --wait ci:<sha> on a rerun, ci:<sha>@next
     fresh(&sc);
     fresh(&sw);

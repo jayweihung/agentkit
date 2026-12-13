@@ -8,6 +8,7 @@
 
 更新後要做：`kit self-update`、`kit sync`（Mac、Linux、Windows）。Windows 上開著的 Codex、omp 要關掉重開（它們的 hook 還叫舊的 `lib\kit.ps1`，`kit sync` 改寫後才叫 `kit.cmd`），Codex 會再問一次要不要信任 kit 的 hook（在 Codex 裡 `/hooks` 按信任）。
 
+- **`--proof` 少誤判（#79）**：CI 只查證據裡說「綠、全過、都過、green、pass」的那個 commit（同一句裡的；審過、讀過的 sha 不查），看它現在的狀態（紅了又重跑算還在跑；試跑 scratch 綠也算綠）。`home：/路徑`（全形冒號）當成別台的檔，不在這台找。7 碼以上的十六進位都算證據（sha256 的 64 碼、全是數字的 sha 也算）。卡上附過的檔（`--page`、`--shot`）寫到檔名（有沒有副檔名都行）也算；卡在別台時由放卡那台看。還是只提醒、不擋。
 - **等站長卻沒掛題的行動，巡邏提醒去掛題（#365）**：行動等 `on:jay-…`、或寫著「等站長」卻不是等一個題，站長的清單上看不到。`kit office patrol` 告訴那一格一次：`kit pending add "要你同意：…" --task <卡>`，行動改 `--wait ask:<題>`。
 - **行動做完了、它等的題還掛著，巡邏提醒一次（#365）**：卡上的行動做完了，它 `--wait ask:<題>` 等的題還在站長的清單上、也沒有別的行動在等，`kit office patrol` 告訴那一格一次（同一格的合成一則）：不用答了就 `kit pending done <題>`。
 - **沒設核准名單時，審查、資安、root 也不照格自己綁的角色派（#385）**：`office.conf` 沒有 `approvers=` 時，`--agent reviewer|security|server-root` 一樣不送給自己綁了這個名字的格，說「沒設核准名單」，要給就寫那格的位址。

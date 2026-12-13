@@ -397,16 +397,16 @@ pub fn run(t: &mut Ctx) {
 
     // ---------- --proof evidence: a commit (its CI here: red, still running; one green: enough), #N, a URL or machine:/path (form only), a file here (it has to be there); short of it: 提醒 on stderr, the done goes on (kit 0.32.9) ----------
     let v = new_id(t, &["證據"]);
-    for i in 1..=20 {
+    for i in 1..=24 {
         tk(t, &["act", &v, &format!("a{i}")]);
     }
-    append(&td.join("events.tsv"), b"1\tci\tabc1234def0\tfail\tx\t\t\n2\tci\t5e51a0fc0f\tok\tx\t\t\n3\tci\t77aa001beef\trunning\tx\t\t\n");
+    append(&td.join("events.tsv"), b"1\tci\tabc1234def0\tfail\tx\t\t\n2\tci\t5e51a0fc0f\tok\tx\t\t\n3\tci\t77aa001beef\trunning\tx\t\t\n4\tci\tc0ffee1aa\tfail\tx\t\t\n5\tci\tc0ffee1aa\trunning\tx\t\t\n6\tscratch\td00d1e5aa\tok\tx\t\t\n7\tci\td00d1e5aa\trunning\tx\t\t\n");
     t.w(&x.tk.join("shot.png"), "");
     let tkd = x.tk.display().to_string();
     let pv = |t: &mut Ctx, k: &str, p: &str| err(t, &["task", "act", &v, k, "done", "--proof", p]);
     let (q1, v1) = pv(t, "1", "測過");
-    let (_, v2) = pv(t, "2", "跑了 abc1234");
-    let (_, v3) = pv(t, "3", "看 77aa001");
+    let (_, v2) = pv(t, "2", "跑了 abc1234 綠");
+    let (_, v3) = pv(t, "3", "看 77aa001 全過");
     let (_, v4) = pv(t, "4", &format!("截圖 {tkd}/nope.png"));
     let (_, v5) = pv(t, "5", "打 /exit 接回");
     let mut gs = String::new();
@@ -421,6 +421,22 @@ pub fn run(t: &mut Ctx) {
     gs += &pv(t, "12", "截圖 /far/x/a.png").1;
     t.unenv("KIT_TAB");
     let e0 = tk(t, &["act", &v, "13", "done", "--proof", " "]);
+    // (#79) CI now (a rerun after red: running), only the commit it says is green (a scratch run's green counts); a sha256, a
+    // sha all digits, <machine>：/path, a file attached to the card (--shot, --page): evidence
+    let (_, v14) = pv(t, "14", "c0ffee1 重跑綠了");
+    let mut g79 = String::new();
+    g79 += &pv(t, "15", "d00d1e5 試跑全綠").1;
+    g79 += &pv(t, "16", "t1h 給過 abc1234，讀了 77aa001").1;
+    g79 += &pv(t, "17", "裝好：home：/usr/local/bin/nope-79").1;
+    g79 += &pv(t, "18", "對過 sha256 d379fe51bbfb80b6560db99a59e84c650482062a96ea3001ea19ac79df21c324").1;
+    g79 += &pv(t, "19", "Kit 1.106（8560169）已推").1;
+    t.w(&x.tk.join("order-pick.gif"), "GIF89a-79");
+    t.w(&x.tk.join("design-79.html"), "x");
+    tk(t, &["say", &v, "圖", "--shot", &x.tk.join("order-pick.gif").display().to_string()]);
+    tk(t, &["say", &v, "設計稿", "--page", &x.tk.join("design-79.html").display().to_string()]);
+    g79 += &pv(t, "20", "看了 order-pick 對").1;
+    g79 += &pv(t, "21", "照 design-79.html 改好").1;
+    let (_, v22) = pv(t, "22", "照設計稿改好");
     let n1 = n_kind(&x.card(&v), "actdone");
     let p1 = "kit: 提醒（之後會擋下）：只寫一句話不算驗證：";
     t.check(
@@ -434,14 +450,19 @@ pub fn run(t: &mut Ctx) {
             && v5.contains("只寫一句話不算驗證")
             && gs.is_empty()
             && e0.rc != 0
-            && n1 == 12,
+            && n1 == 21,
         &[&v1, &v2, &v3, &v4, &v5, &gs, &e0, &n1],
+    );
+    t.check(
+        "task act K done --proof (#79): CI as it is now (red, then a rerun: running), only the shas a clause says are green (綠, 全過, green; scratch's green too); a sha256, a sha all digits, home：/path (fullwidth colon), a --shot's or --page's name on the card: nothing said; a sentence: 提醒",
+        v14.contains("c0ffee1 CI 還在跑") && !v14.contains("紅") && g79.is_empty() && v22.contains("只寫一句話不算驗證"),
+        &[&v14, &g79, &v22],
     );
     let pw: Vec<String> = file_lines(&td.join("proof-warn.tsv")).into_iter().filter(|l| l.split('\t').nth(1) == Some(v.as_str())).collect();
     let pwj = pw.join("\n");
     t.check(
         "task act K done --proof short of evidence: each 提醒 also counted in tasks/proof-warn.tsv (time, card, tab, what, the proof) to see before PROOF_BLOCK (#79)",
-        pw.len() == 5 && pw.iter().any(|l| l.split('\t').nth(4) == Some("測過") && l.contains("只寫一句話不算驗證")),
+        pw.len() == 7 && pw.iter().any(|l| l.split('\t').nth(4) == Some("測過") && l.contains("只寫一句話不算驗證")),
         &[&pwj],
     );
 

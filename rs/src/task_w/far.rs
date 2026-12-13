@@ -124,6 +124,7 @@ impl<'a> Run<'a> {
         env_arg("KIT_AGENT", &self.hagent);
         env_arg("KIT_TAB_TASK", &tk);
         env_arg("KIT_REPO", &rp);
+        env_arg("KIT_PROOF_WEAK", if self.pweak { &b"1"[..] } else { b"" });
         c.args(["--", "kit"]);
         for a in args {
             c.arg(std::ffi::OsStr::from_bytes(a));
