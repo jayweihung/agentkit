@@ -1219,11 +1219,90 @@ pub(crate) fn acct_ask(r: &Run, a: &[u8], login: bool) -> bool {
     r.kit_sub(&args, &[("QUIET", b"1")], false, true) == 0
 }
 
-/// review_fallback: office.conf reviewer= stopped at a prompt or not live KIT_REVIEW_STUCK minutes: its open actions here given to
-/// reviewer.backup=, said on each card; told which went when it is live again (#275)
+/// (#275) the reviewer and its backup: office.conf reviewer= and reviewer.backup= when set, else the one tab the approvers' list
+/// names for the role reviewer, and for security (never a tab that bound the name itself: kit tab bind takes any name). Either
+/// not found: none (the patrol does nothing; no cell is written in here)
+fn review_pair(sh: &Sh) -> Option<(B, B)> {
+    let pick = |k: &str, role: &[u8]| -> B {
+        let v = sh.office_get(k);
+        if v.is_empty() {
+            sh.role_tab(role).unwrap_or_default()
+        } else {
+            v
+        }
+    };
+    let (rv, bk) = (pick("reviewer", b"reviewer"), pick("reviewer.backup", b"security"));
+    (!rv.is_empty() && !bk.is_empty() && !cell_same(&rv, &bk)).then_some((rv, bk))
+}
+/// (#275) the minutes the reviewer may sit at a prompt: KIT_REVIEW_STUCK, else office.conf reviewer.stuck=, else 10
+fn review_min(sh: &Sh) -> i64 {
+    let e = env("KIT_REVIEW_STUCK");
+    if !e.is_empty() {
+        return n10(&e);
+    }
+    let c = sh.office_get("reviewer.stuck");
+    if !c.is_empty() && digits(&c) {
+        n10(&c)
+    } else {
+        10
+    }
+}
+/// (#275) notes/stuck/review-moved's lines: (card, action, whose it was, whom kit gave it). A line of before (card TAB action):
+/// the reviewer's and the backup's of now (only the reviewer's were ever moved)
+fn moved_rows(md: &[u8], rv: &[u8], bk: &[u8]) -> Vec<(B, B, B, B)> {
+    let or = |x: &[u8], d: &[u8]| if x.is_empty() { d.to_vec() } else { x.to_vec() };
+    lines(md)
+        .filter_map(|l| {
+            let p: Vec<&[u8]> = l.split(|&c| c == b'\t').collect();
+            let (c, k) = (fd(&p, 0), fd(&p, 1));
+            (!c.is_empty() && digits(c) && !k.is_empty() && digits(k)).then(|| (c.to_vec(), k.to_vec(), or(fd(&p, 2), rv), or(fd(&p, 3), bk)))
+        })
+        .collect()
+}
+/// (#275) a card's open actions with an owner named on them: (action, whose); None: the card is done
+fn open_owners(data: &[u8]) -> Option<std::collections::BTreeMap<i64, B>> {
+    let mut dn = false;
+    let mut o: std::collections::BTreeMap<i64, B> = Default::default();
+    let mut gone: Vec<i64> = Vec::new(); // done: given on after, it stays done
+    let mut a = 0;
+    for l in lines(data) {
+        let (f, ok) = fields(l);
+        if !ok {
+            continue;
+        }
+        let e = fd(&f, 5);
+        let j = awk::num(e.split(|&c| c == b'|').next().unwrap_or(b"")) as i64;
+        match f[1] {
+            b"done" => dn = true,
+            b"set" if e == b"state" => dn = f[4] == b"done",
+            b"act" => {
+                a += 1;
+                if let Some(i) = e.iter().position(|&c| c == b'|') {
+                    if i + 1 < e.len() {
+                        o.insert(a, e[i + 1..].to_vec());
+                    }
+                }
+            }
+            b"give" if !gone.contains(&j) => {
+                o.insert(j, e.split(|&c| c == b'|').nth(1).unwrap_or(b"").to_vec());
+            }
+            b"actdone" => {
+                o.remove(&j);
+                gone.push(j);
+            }
+            _ => {}
+        }
+    }
+    (!dn).then_some(o)
+}
+
+/// review_fallback: the reviewer (review_pair) stopped at a prompt (hc: blocked, what start_stuck reads too) or not live
+/// review_min minutes: its open actions here given to the backup, said on each card, each one's owner kept in
+/// notes/stuck/review-moved; live again: the ones still open and still the backup's given back (one given on by hand, or done,
+/// left as it is), said on each card, both cells told (#275)
 fn review_fallback(r: &mut Run) -> i32 {
-    let (rv, bk) = (r.sh.office_get("reviewer"), r.sh.office_get("reviewer.backup"));
-    if rv.is_empty() || bk.is_empty() || cell_same(&rv, &bk) || !r.hc_here() {
+    let Some((rv, bk)) = review_pair(r.sh) else { return 0 };
+    if !r.hc_here() {
         return 0;
     }
     let d = r.sh.conf.join("notes/stuck");
@@ -1232,22 +1311,71 @@ fn review_fallback(r: &mut Run) -> i32 {
     }
     let (f, m, now) = (d.join("review-stuck"), d.join("review-moved"), r.sh.now());
     let t = r.sh.agent_tab(&rv).unwrap_or_else(|| r.sh.addr_here(&rv));
+    if far_tab(&t) {
+        // another machine's tab: its screen is not seen from here (hc get would fail: read as stuck, all moved for nothing)
+        return 0;
+    }
+    // an action the reviewer has: given to it by its address, its tab, or the role name the list gives it
+    let sh = r.sh;
+    let is_rv = |w: &[u8]| cell_same(w, &rv) || cell_same(w, &t) || (!w.contains(&b'/') && sh.role_tab(w).is_some_and(|x| cell_same(&x, &t)));
     let mut st = B::new();
     for (k, v) in leaves(&r.sh.hc(&[b"get", &t, b"--json"]).1) {
         if (k.len() == 2 && k[0] == b"status" && k[1] == b"state") || (k.len() == 1 && k[0] == b"status") {
             st = v.into_iter().filter(|&c| c != b'"').collect();
         }
     }
-    if st != b"blocked" && crate::office::tab_states(&[&s(&rv)]).ends_with(b"\tlive\n") {
+    let env: [(&str, &[u8]); 4] = [("QUIET", b"1"), ("KIT_TAB", b""), ("HC_TERMINAL_ID", b""), ("KIT_TAB_PARENTS", b"0")];
+    if st != b"blocked" && crate::office::tab_states(&[&s(&t)]).ends_with(b"\tlive\n") {
         let _ = std::fs::remove_file(&f);
         let md = std::fs::read(&m).unwrap_or_default();
         if md.is_empty() {
             return 0;
         }
-        let x = lines(&md).map(|l| { let p: Vec<&[u8]> = l.split(|&c| c == b'\t').collect(); bb!("#", fd(&p, 0), " 行動 ", fd(&p, 1)) }).collect::<Vec<_>>().join("、".as_bytes());
+        let rows = moved_rows(&md, &rv, &bk);
         let _ = std::fs::remove_file(&m);
-        if !r.sh.tell_tier("digest", &t, &bb!("你停住的時候，kit 把要你審的改給 ", bk, "：", x, "。回來了就看卡上，還要補的直接在卡上說"), Some(format!("review-back:{now}").as_bytes()), None) {
+        let (mut went, mut back, mut left) = (Vec::<B>::new(), Vec::<B>::new(), Vec::<B>::new());
+        let mut told: Vec<(B, B)> = Vec::new(); // (backup, what went back from it)
+        for (c, k, from, to) in rows {
+            let lb = bb!("#", c, " 行動 ", k);
+            went.push(lb.clone());
+            r.on_card(&c);
+            let own = if r.tf.is_file() { open_owners(&r.data()).and_then(|o| o.get(&n10(&k)).cloned()) } else { None };
+            // only what kit moved and nobody moved on since: still the backup's, not done
+            if !own.is_some_and(|w| cell_same(&w, &to)) {
+                left.push(lb);
+                continue;
+            }
+            if r.kit_sub(&[b"task", b"act", &c, &k, b"--agent", &from], &env, false, true) != 0 {
+                r.warn(bb!("任務 #", c, " 行動 #", k, " 沒改回給 ", from));
+                left.push(lb);
+                continue;
+            }
+            r.on_card(&c);
+            let _ = r.add(b"notice", &bb!("巡邏：審查格 ", from, " 回來了，行動 #", k, " 改回給它（它停住時 kit 改給 ", to, " 的，還沒做完）（#275）"), b"", Some((b"", b"")), b"");
+            r.say(bb!("任務 #", c, " 行動 #", k, "：", from, " 回來了，改回給它審"));
+            back.push(lb.clone());
+            match told.iter_mut().find(|x| x.0 == to) {
+                Some(x) => x.1 = bb!(x.1, "、", lb),
+                None => told.push((to.clone(), lb)),
+            }
+        }
+        let j = |v: &[B]| v.join("、".as_bytes());
+        let mut w = bb!("你停住的時候，kit 把要你審的改給 ", bk, "：", j(&went), "。");
+        if !back.is_empty() {
+            w = bb!(w, "還沒做完的改回給你了：", j(&back), "。");
+        }
+        if !left.is_empty() {
+            w = bb!(w, j(&left), " 已經做完或改給別格，不動。");
+        }
+        w = bb!(w, "回來了就看卡上，還要補的直接在卡上說");
+        if !r.sh.tell_tier("digest", &t, &w, Some(format!("review-back:{now}").as_bytes()), None) {
             r.warn(bb!("沒送到 ", rv, "（審查改給 ", bk, " 的事）"));
+        }
+        for (to, x) in told {
+            let tt = r.sh.agent_tab(&to).unwrap_or_else(|| r.sh.addr_here(&to));
+            if !r.sh.tell_tier("digest", &tt, &bb!("審查格 ", rv, " 回來了，kit 把 ", x, " 改回給它，你不用審了（審到一半、有要說的，直接在卡上說）"), Some(format!("review-back:{now}").as_bytes()), None) {
+                r.warn(bb!("沒送到 ", to, "（審查改回給 ", rv, " 的事）"));
+            }
         }
         return 0;
     }
@@ -1258,7 +1386,7 @@ fn review_fallback(r: &mut Run) -> i32 {
     let x = std::fs::read(&f).unwrap_or_default();
     let x = x.strip_suffix(b"\n").unwrap_or(&x);
     let x = if digits(x) { n10(x) } else { now };
-    let rmin = num_env("KIT_REVIEW_STUCK", 10);
+    let rmin = review_min(r.sh);
     if now - x < rmin * 60 {
         return 0;
     }
@@ -1271,57 +1399,22 @@ fn review_fallback(r: &mut Run) -> i32 {
     for id in ids {
         let nb = n(id);
         r.on_card(&nb);
-        let data = r.data();
-        let mut dn = false;
-        let mut o: std::collections::BTreeMap<i64, B> = Default::default();
-        let mut gone: Vec<i64> = Vec::new(); // done: given on after, it stays done
-        let mut a = 0;
-        for l in lines(&data) {
-            let (f, ok) = fields(l);
-            if !ok {
-                continue;
-            }
-            let e = fd(&f, 5);
-            let j = awk::num(e.split(|&c| c == b'|').next().unwrap_or(b"")) as i64;
-            match f[1] {
-                b"done" => dn = true,
-                b"set" if e == b"state" => dn = f[4] == b"done",
-                b"act" => {
-                    a += 1;
-                    if let Some(i) = e.iter().position(|&c| c == b'|') {
-                        if i + 1 < e.len() {
-                            o.insert(a, e[i + 1..].to_vec());
-                        }
-                    }
-                }
-                b"give" if !gone.contains(&j) => {
-                    o.insert(j, e.split(|&c| c == b'|').nth(1).unwrap_or(b"").to_vec());
-                }
-                b"actdone" => {
-                    o.remove(&j);
-                    gone.push(j);
-                }
-                _ => {}
-            }
-        }
-        if dn {
-            continue;
-        }
+        let Some(o) = open_owners(&r.data()) else { continue };
         // shortcut: awk's for (i in o) order is its own; here by number (one action a card, as a rule)
-        let ks: Vec<i64> = o.iter().filter(|(_, w)| cell_same(w, &rv)).map(|(k, _)| *k).collect();
-        for k in ks {
+        let ks: Vec<(i64, B)> = o.into_iter().filter(|(_, w)| is_rv(w)).collect();
+        for (k, w) in ks {
             let kb = n(k);
-            let env: [(&str, &[u8]); 4] = [("QUIET", b"1"), ("KIT_TAB", b""), ("HC_TERMINAL_ID", b""), ("KIT_TAB_PARENTS", b"0")];
             if r.kit_sub(&[b"task", b"act", &nb, &kb, b"--agent", &bk], &env, false, true) != 0 {
                 r.warn(bb!("任務 #", nb, " 行動 #", kb, " 沒改給 ", bk));
                 continue;
             }
             r.on_card(&nb);
-            let _ = r.add(b"notice", &bb!("巡邏：審查格 ", rv, " 停在提示或沒在跑超過 ", n(rmin), " 分鐘，行動 #", kb, " 改給備援 ", bk, "（#275）"), b"", Some((b"", b"")), b"");
+            let _ = r.add(b"notice", &bb!("巡邏：審查格 ", rv, " 停在提示或沒在跑超過 ", n(rmin), " 分鐘，行動 #", kb, " 改給備援 ", bk, "（原本給 ", w, "，它回來後還沒做完就改回去）（#275）"), b"", Some((b"", b"")), b"");
             {
                 use std::io::Write as _;
+                // whose it was kept, so only what kit moved goes back, and to that very name
                 if let Ok(mut h) = std::fs::OpenOptions::new().append(true).create(true).open(&m) {
-                    let _ = h.write_all(&bb!(nb, "\t", kb, "\n"));
+                    let _ = h.write_all(&bb!(nb, "\t", kb, "\t", w, "\t", bk, "\n"));
                 }
             }
             r.say(bb!("任務 #", nb, " 行動 #", kb, "：", rv, " 停住了，改給 ", bk, " 審"));
@@ -1909,6 +2002,17 @@ fn chan_lead(r: &Run, ch: &[u8]) -> B {
 #[cfg(test)]
 mod t {
     use super::*;
+    #[test]
+    fn review_moved() {
+        // (#275) review-moved: whose it was and whom kit gave it; a line of before (card, action) the reviewer's and the backup's
+        let m = moved_rows(b"12\t3\tm1/t3\tt9\n7\t1\n\nx\t1\n", b"t3", b"qa");
+        assert_eq!(m, vec![(b"12".to_vec(), b"3".to_vec(), b"m1/t3".to_vec(), b"t9".to_vec()), (b"7".to_vec(), b"1".to_vec(), b"t3".to_vec(), b"qa".to_vec())]);
+        // the owners of the open actions: given on, done (and given on after: still done); the card done: none
+        let c = "1\tnew\ta\tt1\t卡\t\n2\tact\ta\tt1\t審 x\t|t3\n3\tact\ta\tt1\t自己的\t\n4\tact\ta\tt1\t第三\t|t2\n5\tgive\t\t\t審 x\t1|t9\n6\tactdone\ta\tt1\t第三\t3\n7\tgive\t\t\t第三\t3|t5\n";
+        let o = open_owners(c.as_bytes()).unwrap();
+        assert_eq!(o.into_iter().collect::<Vec<_>>(), vec![(1, b"t9".to_vec())]);
+        assert!(open_owners(format!("{c}8\tset\ta\tt1\tdone\tstate\n").as_bytes()).is_none());
+    }
     #[test]
     fn read_us() {
         assert_eq!(rd(b"1\x1f2\x1f", 3), vec![b"1".to_vec(), b"2".to_vec(), b"".to_vec()]);

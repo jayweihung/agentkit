@@ -528,6 +528,8 @@ pub struct Run<'a> {
     flags: Vec<&'static str>,
     split: B,
     rvf: B,
+    /// (#275) <machine>:<whole path> of the file sent for review (--wait review:<file>), kept on its sent line
+    rvp: B,
     // a wait (wait_spec), a wake (task_wake1)
     wkind: B,
     wkey: B,
@@ -1446,6 +1448,7 @@ impl<'a> Run<'a> {
             flags: Vec::new(),
             split: B::new(),
             rvf: B::new(),
+            rvp: B::new(),
             wkind: B::new(),
             wkey: B::new(),
             weta: None,
@@ -2381,6 +2384,14 @@ impl<'a> Run<'a> {
                         }
                     };
                     self.rvf = last_part(x).to_vec();
+                    // (#275) where it is, so a 給過 can be checked against the file as it is then (a tab or new line in the
+                    // path: not kept, the card is TSV)
+                    // (Windows: not canonicalize, its \\?\ in front)
+                    let ab = if cfg!(windows) { std::env::current_dir().map(|d| d.join(p(x))) } else { std::fs::canonicalize(p(x)) };
+                    let ab = ab.map(|q| q.into_os_string().into_encoded_bytes()).unwrap_or_default();
+                    if !h.is_empty() && !ab.is_empty() && !ab.iter().any(|&c| c == b'\t' || c == b'\n' || c == b'\r') {
+                        self.rvp = bb!(self.sh.this_machine(), ":", ab);
+                    }
                     self.wt = bb!("review:", &h[..h.len().min(64)]);
                     for k in 0..args.len().saturating_sub(1) {
                         if args[k] == b"--wait" {
@@ -3114,9 +3125,14 @@ impl<'a> Run<'a> {
     }
     /// task_review_met SPEAKER : the words name the one sha an open action waits review:<it> for and say it passed or not: kit event review; the line to say
     fn review_met(&self, tx: &[u8], speaker: &[u8], who: &[B]) -> B {
+        self.review_read(tx, speaker, who, false).0
+    }
+    /// review_met's work; DRY: nothing recorded (kit task act K done reads its --proof first). -> (the line to say, refused for
+    /// its sha: a 給過 of a sha not waited for, or of a file changed since it was sent, #275)
+    fn review_read(&self, tx: &[u8], speaker: &[u8], who: &[B], dry: bool) -> (B, bool) {
         let o: Vec<(i64, B, B, B)> = self.task_open().into_iter().filter(|x| x.2.starts_with(b"review:")).collect();
         if o.is_empty() {
-            return B::new();
+            return (B::new(), false);
         }
         let ws: Vec<B> = o.iter().flat_map(|x| x.2.get(7..).unwrap_or(b"").split(|&c| is_space(c)).filter(|w| !w.is_empty()).map(|w| w.to_vec()).collect::<Vec<_>>()).collect();
         let mut kk: Vec<B> = Vec::new();
@@ -3124,8 +3140,7 @@ impl<'a> Run<'a> {
             let w: B = w.iter().map(|&c| if (b'A'..=b'F').contains(&c) { c + 32 } else { c }).collect();
             if w.len() >= 7 && w.len() <= 64 && w.iter().all(|c| c.is_ascii_digit() || (b'a'..=b'f').contains(c)) {
                 for x in &ws {
-                    // (a file sent for review: its whole sha256 only)
-                    if (if x.len() == 64 { *x == w } else { x.starts_with(&w) || w.starts_with(x) }) && !kk.contains(x) {
+                    if sha_hit(x, &w) && !kk.contains(x) {
                         kk.push(x.clone());
                     }
                 }
@@ -3133,18 +3148,24 @@ impl<'a> Run<'a> {
         }
         // (#377 痛點 8) a reviewer's line not taken as a review: which check it missed (others: nothing said, as before)
         let verdict = ["給過", "通過", "可以", "要改", "沒過", "不給過"].iter().any(|f| has(tx, f.as_bytes())) || tx.windows(4).any(|w| w.eq_ignore_ascii_case(b"lgtm"));
+        let pat = "巡邏：".as_bytes();
+        let patrol = tx.starts_with(pat) || (tx.starts_with(b"[") && has(tx, &bb!("] ", pat)));
         if kk.len() != 1 {
             let w0 = o[0].2.get(7..).unwrap_or(b"").to_vec();
+            // (#275) 「<sha> 給過」 of a sha no action here waits for: refused, which is which said
+            let g: Vec<B> = ok_shas(tx).into_iter().filter(|w| w.iter().any(u8::is_ascii_digit)).collect();
+            if kk.is_empty() && !g.is_empty() && !patrol && self.reviewer_ok(who, &w0, &o) {
+                return (self.sha_wrong(&g[0], &o), true);
+            }
             if verdict && self.reviewer_ok(who, &w0, &o) {
                 let all: Vec<&[u8]> = ws.iter().map(|w| &w[..w.len().min(8)]).collect();
-                return bb!("沒記成審查：", if kk.is_empty() { "話裡沒有卡上在等審的 sha" } else { "話裡的 sha 對到不只一個" }, "（在等的：", all.join("、".as_bytes()), "）；寫成「<sha> 給過」或「<sha> 要改：…」");
+                return (bb!("沒記成審查：", if kk.is_empty() { "話裡沒有卡上在等審的 sha" } else { "話裡的 sha 對到不只一個" }, "（在等的：", all.join("、".as_bytes()), "）；寫成「<sha> 給過」或「<sha> 要改：…」"), false);
             }
-            return B::new();
+            return (B::new(), false);
         }
         let k = kk.remove(0);
-        let pat = "巡邏：".as_bytes();
-        if tx.starts_with(pat) || (tx.starts_with(b"[") && has(tx, &bb!("] ", pat))) {
-            return B::new();
+        if patrol {
+            return (B::new(), false);
         }
         // (#305, t1h 12/11) a pass read wrong is worse than a fail read wrong: a question (嗎 ？ ?) is never a pass; 給過 / 通過 / 可以
         // count only where nothing in their clause waits for or asks it (等 請 待 要 才 會 能 先 不 沒 未 before, 前 後 嗎 再 才 right after);
@@ -3159,9 +3180,9 @@ impl<'a> Run<'a> {
             b"ok"
         } else {
             if verdict && self.reviewer_ok(who, &k, &o) {
-                return bb!("沒記成審查：認出 ", &k[..k.len().min(8)], "，但", if q { "是問句（有「嗎」或問號）" } else { "認不出是給過還是要改" }, "；寫成「", &k[..k.len().min(8)], " 給過」或「", &k[..k.len().min(8)], " 要改：…」");
+                return (bb!("沒記成審查：認出 ", &k[..k.len().min(8)], "，但", if q { "是問句（有「嗎」或問號）" } else { "認不出是給過還是要改" }, "；寫成「", &k[..k.len().min(8)], " 給過」或「", &k[..k.len().min(8)], " 要改：…」"), false);
             }
-            return B::new();
+            return (B::new(), false);
         };
         let d = self.data();
         for l in lines(&d) {
@@ -3169,21 +3190,24 @@ impl<'a> Run<'a> {
             if ok && f[1] == b"set" && fd(&f, 5) == b"reviewed" {
                 let s1 = crate::awk::words(f[4]).first().copied().unwrap_or(b"");
                 if crate::awk::index(s1, &k) == 1 || crate::awk::index(&k, s1) == 1 {
-                    return B::new();
+                    return (B::new(), false);
                 }
             }
         }
         if !self.reviewer_ok(who, &k, &o) {
-            return bb!("沒記成審查：", speaker, " 不是審查的格（office.conf 的 reviewer=、reviewer.backup=，或卡上「審…」的行動派給的格），或是在等這個審查的人");
+            return (bb!("沒記成審查：", speaker, " 不是審查的格（office.conf 的 reviewer=、reviewer.backup=，或卡上「審…」的行動派給的格），或是在等這個審查的人"), false);
         }
         if res == b"ok" {
             let no = self.not_approver(who, &k, &o);
             if !no.is_empty() {
-                return bb!("沒記成審查：", no);
+                return (bb!("沒記成審查：", no), false);
+            }
+            if let Some(m) = self.file_moved(&k, &o) {
+                return (m, true);
             }
         }
-        if !self.event(&[b"review", &k, res, b"--note", &office_cut(tx, 200)], &[("QUIET", b"1"), ("KIT_EVENT_CARD", &self.tn), ("KIT_EVENT_FROM", speaker)]) {
-            return B::new();
+        if dry || !self.event(&[b"review", &k, res, b"--note", &office_cut(tx, 200)], &[("QUIET", b"1"), ("KIT_EVENT_CARD", &self.tn), ("KIT_EVENT_FROM", speaker)]) {
+            return (B::new(), false);
         }
         let rk = bb!("review:", k);
         let w: Vec<B> = o.iter().filter(|x| x.2 == rk).map(|x| bb!(if x.1.is_empty() { "你".as_bytes().to_vec() } else { x.1.clone() }, "（行動 ", n(x.0), "）")).collect();
@@ -3192,7 +3216,73 @@ impl<'a> Run<'a> {
             // (#305) a 要改 read wrong: what puts it right
             m.extend_from_slice(&bb!("\n（讀錯了、其實給過：被叫醒的格重新 kit task act ", self.tn, " <行動> --wait review:", &k[..k.len().min(8)], "，審查的格再說一次「", &k[..k.len().min(8)], " 給過」）"));
         }
-        m
+        (m, false)
+    }
+    /// (#275) the file sent for review K (its sent line's <machine>:<path>, this machine's) is not K now: why its 給過 is refused;
+    /// none: the same, not kept, another machine's, or gone (nothing to read it by: K itself stands)
+    fn file_moved(&self, k: &[u8], o: &[(i64, B, B, B)]) -> Option<B> {
+        let d = self.data();
+        let loc = lines(&d).filter_map(|l| {
+            let (f, ok) = fields(l);
+            (ok && f[1] == b"set" && fd(&f, 5) == b"sent" && crate::awk::words(f[4]).first().is_some_and(|x| *x == k) && !fd(&f, 6).is_empty()).then(|| fd(&f, 6).to_vec())
+        }).last()?;
+        let i = loc.iter().position(|&c| c == b':')?;
+        let (m, path) = (&loc[..i], &loc[i + 1..]);
+        if self.sh.addr_here(&bb!(m, "/x")) != b"x" {
+            return None;
+        }
+        let fh = std::fs::metadata(p(path)).ok().filter(|m| m.is_file()).and_then(|_| std::fs::File::open(p(path)).ok())?;
+        let h = sha256_of(fh);
+        let now = &h[..h.len().min(64)];
+        if now.len() != 64 || now == k {
+            return None;
+        }
+        let j = o.iter().find(|x| x.2.get(7..) == Some(k)).map(|x| n(x.0)).unwrap_or_else(|| "<行動>".as_bytes().to_vec());
+        Some(bb!("沒記成審查：", last_part(path), " 送審後改過了：送審時 sha256 ", &k[..8], "…，現在 ", &now[..8], "…。給過的是送審時那版，不是現在這版；送審的格重送（kit task act ", self.tn, " ", j, " --wait review:", path, "），審查的格看過新版再說「", &now[..8], " 給過」"))
+    }
+    /// (#275) G, a sha said 給過, is none an open action waits review: for: which waits for which, and when G was sent before
+    /// (a version the file had then), that it changed since; how to put it right
+    fn sha_wrong(&self, g: &[u8], o: &[(i64, B, B, B)]) -> B {
+        let d = self.data();
+        let g8 = &g[..g.len().min(8)];
+        // each review key the card waited for or sent, in order: G an old one of them
+        let (mut old, mut name): (Vec<B>, Vec<(B, B)>) = (Vec::new(), Vec::new());
+        for l in lines(&d) {
+            let (f, ok) = fields(l);
+            if !ok {
+                continue;
+            }
+            if f[1] == b"wait" {
+                if let Some(x) = f[4].strip_prefix(b"review:") {
+                    old.push(x.to_vec());
+                }
+            } else if f[1] == b"set" && fd(&f, 5) == b"sent" {
+                let x = crate::awk::words(f[4]).first().map(|x| x.to_vec()).unwrap_or_default();
+                if let Some(i) = fd(&f, 6).iter().position(|&c| c == b':') {
+                    name.push((x.clone(), last_part(&fd(&f, 6)[i + 1..]).to_vec()));
+                }
+                old.push(x);
+            }
+        }
+        let mut w: Vec<B> = Vec::new();
+        for x in o {
+            let k = x.2.get(7..).unwrap_or(b"");
+            let nm = name.iter().rev().find(|y| y.0 == k).map(|y| bb!("，", y.1, " 送審時的 sha256")).unwrap_or_default();
+            w.push(bb!("行動 #", n(x.0), " 等 ", &k[..k.len().min(8)], nm));
+        }
+        let k0 = o[0].2.get(7..).unwrap_or(b"");
+        let k8 = &k0[..k0.len().min(8)];
+        let was = old.iter().any(|x| x.as_slice() != k0 && sha_hit(x, g));
+        let j = n(o[0].0);
+        bb!(
+            "沒記成審查：給過的 ", g8, " 對不上卡上在等審的 sha（", w.join("；".as_bytes()), "）。",
+            if was { bb!(g8, " 是之前送審的那版，之後改了、重送成 ", k8, "。") } else { B::new() },
+            if k0.len() == 64 {
+                bb!("審的是現在這版：看過再說「", k8, " 給過」；給過的那版才對：送審的格把檔案弄回那版重送（kit task act ", self.tn, " ", j, " --wait review:<檔>）")
+            } else {
+                bb!("審的是 ", k8, "：看過再說「", k8, " 給過」；要審的其實是 ", g8, "：送審的格重送（kit task act ", self.tn, " ", j, " --wait review:", g8, "）")
+            }
+        )
     }
     /// (#152) who may say on the card that review K passed or not, once office.conf names a reviewer: it, reviewer.backup=, or
     /// a cell given an open action here starting 審 or 再審 (one not waiting review: itself); never the one whose open action
@@ -3769,9 +3859,20 @@ impl<'a> Run<'a> {
                 return die("usage", bb!("別台的格只能標派給自己的行動：行動 #", n(k), " 是 ", if o.is_empty() { "沒指定給誰".as_bytes().to_vec() } else { o }, " 的"));
             }
         }
+        // (#275) a reviewer's 「<sha> 給過」 in --proof: the same as said on the card (review_met); a sha no action waits for,
+        // or a file changed since it was sent: refused, the action not done
+        let rwho = [self.htab.clone(), self.hagent.clone()];
+        let rsp = if self.hagent.is_empty() { self.htab.clone() } else { self.hagent.clone() };
+        if !drop {
+            let (m, bad) = self.review_read(&self.pf, &rsp, &rwho, true);
+            if bad {
+                return die("usage", bb!(m, "（行動 #", n(k), " 沒標做完）"));
+            }
+        }
         let tx = self.act_text(k);
         let (ha, ht) = (self.hagent.clone(), self.htab.clone());
         self.add(b"actdone", &tx, &n(k), Some((&ha, &ht)), &tpf)?;
+        let rmet = if drop { B::new() } else { self.review_met(&self.pf.clone(), &rsp, &rwho) };
         self.task_full(&bb!("行動 #", n(k), if drop { " 收掉的理由全文：" } else { " 的驗證全文：" }, tpfull), if drop { "--why" } else { "--proof" })?;
         self.task_shots(&n(k))?;
         self.autotake(k)?;
@@ -3849,6 +3950,10 @@ impl<'a> Run<'a> {
                 }
             } else {
                 self.say(bb!("任務 #", self.tn, " 的行動 #", n(k), " 做完了：", tx));
+                // (only a review it recorded: the rest is for words said on the card)
+                if rmet.starts_with("記下審查".as_bytes()) {
+                    self.say(rmet);
+                }
             }
         }
         let mut a = B::new();
@@ -4812,9 +4917,12 @@ impl<'a> Run<'a> {
         let tree = tree_sp;
         if self.wkind == b"review" {
             let wk2 = self.wkey.clone();
-            self.add(b"set", &bb!(wk2, tree(&wk2)), b"sent", None, b"")?;
+            // (#275) a file's: where it is, after the sha (card.rs reads a set line's first fields only)
+            let loc = if wk2.len() == 64 { self.rvp.clone() } else { B::new() };
+            self.add(b"set", &bb!(wk2, tree(&wk2)), b"sent", None, &loc)?;
             if !self.rvf.is_empty() {
-                self.notice(&bb!("送審的檔 ", self.rvf, " 的 sha256 是 ", wk2, "：審的格回「", wk2, " 給過」（整串 64 碼）才算過（#275）"), b"")?;
+                let k8 = &wk2[..wk2.len().min(8)];
+                self.notice(&bb!("送審的檔 ", self.rvf, " 的 sha256 是 ", wk2, "：審的格回「", k8, " 給過」（前 8 碼以上或整串 64 碼）才算過；給過的是別的 sha、或給過前檔案又改了，kit 會擋下（#275）"), b"")?;
             }
             if let Some((a, j)) = self.review_again(k, &rv0, &wk2) {
                 self.wsay = bb!(self.wsay, "；", a, " 的審查也換成這個 sha 了（行動 #", n(j), "）");
@@ -5058,6 +5166,18 @@ mod t {
         }
         assert!(clean_word("看過了，可以合".as_bytes(), "可以".as_bytes()) && !clean_word("改好才可以合".as_bytes(), "可以".as_bytes()));
     }
+    #[test]
+    fn review_sha_said() {
+        // (#275) a file's sha256 by 8 or more of its start, never 7 or one that goes on; a commit's by a prefix either way
+        let f = b"2d711642b726b04401627ca9fbac32f5c8530fb1903cc4db02258717921a4881";
+        assert!(sha_hit(f, b"2d711642") && sha_hit(f, b"2d711642b726") && sha_hit(f, f));
+        assert!(!sha_hit(f, b"2d71164") && !sha_hit(f, b"2d711643") && !sha_hit(f, &[&f[..], b"0"].concat()));
+        assert!(sha_hit(b"3328e69", b"3328e69aa0") && sha_hit(b"3328e69aa0", b"3328e69") && !sha_hit(b"3328e69", b"3328e6a"));
+        // the shas said 給過 of, lower case: 「<sha> 給過」「給過 <sha>」, not one only near it, not one waited for or asked
+        assert_eq!(ok_shas("t3：2D711642 給過，ci 5e51a0f 全綠".as_bytes()), vec![b"2d711642".to_vec()]);
+        assert_eq!(ok_shas("給過 aaaa1111bbbb，再看 cccc2222dd".as_bytes()), vec![b"aaaa1111bbbb".to_vec()]);
+        assert!(ok_shas("等 t3 給過 82571fa4 再合".as_bytes()).is_empty() && ok_shas("給過".as_bytes()).is_empty());
+    }
 }
 
 /// (#305) the clause that ends at byte P of TX (from the last ， 。 ； , ; ！ ! or line start)
@@ -5095,8 +5215,22 @@ fn clean_at(tx: &[u8], p: usize, w: usize) -> bool {
 fn clean_word(tx: &[u8], w: &[u8]) -> bool {
     tx.windows(w.len()).enumerate().any(|(i, x)| x == w && clean_at(tx, i, w.len()))
 }
+/// (#275) W, a sha someone wrote, names X, one an action waits review:<it> for: a file's sha256 (all 64) by its first 8 or more,
+/// a commit's by a prefix either way (7 or more)
+fn sha_hit(x: &[u8], w: &[u8]) -> bool {
+    if x.len() == 64 {
+        w.len() >= 8 && x.starts_with(w)
+    } else {
+        x.starts_with(w) || w.starts_with(x)
+    }
+}
 /// (#305) TX says 「<sha> 給過」 or 「給過 <sha>」 (spaces between allowed), that 給過 clean_at, of a sha that is K or a prefix either way
 fn explicit_ok(tx: &[u8], k: &[u8]) -> bool {
+    ok_shas(tx).iter().any(|w| k.starts_with(w) || w.starts_with(k))
+}
+/// (#275) the shas TX says 給過 of (explicit_ok's 「<sha> 給過」 or 「給過 <sha>」), lower case, as they come
+fn ok_shas(tx: &[u8]) -> Vec<B> {
+    let mut o = Vec::new();
     let g = "給過".as_bytes();
     let mut i = 0;
     while i < tx.len() {
@@ -5109,23 +5243,20 @@ fn explicit_ok(tx: &[u8], k: &[u8]) -> bool {
             i += 1;
         }
         let w: B = tx[s..i].iter().map(|c| c.to_ascii_lowercase()).collect();
-        if w.len() < 7 || w.len() > 64 || !w.iter().all(|c| c.is_ascii_hexdigit()) || !(k.starts_with(&w) || w.starts_with(k)) {
+        if w.len() < 7 || w.len() > 64 || !w.iter().all(|c| c.is_ascii_hexdigit()) {
             continue;
         }
         let mut a = i;
         while a < tx.len() && tx[a] == b' ' {
             a += 1;
         }
-        if tx[a..].starts_with(g) && clean_at(tx, a, g.len()) {
-            return true;
-        }
         let mut b = s;
         while b > 0 && tx[b - 1] == b' ' {
             b -= 1;
         }
-        if tx[..b].ends_with(g) && clean_at(tx, b - g.len(), g.len()) {
-            return true;
+        if (tx[a..].starts_with(g) && clean_at(tx, a, g.len())) || (tx[..b].ends_with(g) && clean_at(tx, b - g.len(), g.len())) {
+            o.push(w);
         }
     }
-    false
+    o
 }

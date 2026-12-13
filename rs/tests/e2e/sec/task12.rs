@@ -209,9 +209,10 @@ pub fn run(t: &mut Ctx) {
         b.s("no file: refused");
     }
     let h = "2d711642b726b04401627ca9fbac32f5c8530fb1903cc4db02258717921a4881"; // (printf x | shasum -a 256)
-    let set_sent = |l: &str| l.find("\tset\t").is_some_and(|i| l.ends_with(&format!("\t{h}\tsent")) && l.len() - (h.len() + 6) >= i + 5);
+    // (#275: where the file is kept after it, this machine's)
+    let set_sent = |l: &str| l.find("\tset\t").is_some_and(|i| l.contains(&format!("\t{h}\tsent\t")) && l.ends_with("/a.html") && l.find(&format!("\t{h}\t")).is_some_and(|j| j >= i + 5));
     b.s(&rd(&c3).lines().filter(|l| set_sent(l)).count().to_string());
-    b.s(&grep_c(&rd(&c3), &format!("回「{h} 給過」")).to_string());
+    b.s(&grep_c(&rd(&c3), &format!("回「{} 給過」", &h[..8])).to_string());
     kt(t, "t9", &["task", "say", "3", "給過"]);
     kt(t, "t9", &["task", "say", "3", &format!("{} 給過", &h[..8])]);
     kt(t, "t9", &["task", "say", "3", &format!("{h} 給過")]);
@@ -240,7 +241,7 @@ pub fn run(t: &mut Ctx) {
     let ea1 = b.get();
     let ea0 = "1\nreply: 0\n1 2|done\n2 1|done\nno card: refused\n2 1|done\n2 2|drop\n2 3|done\nno file: refused\n1\n1\n3 1|ok\nno msg ok ok ok ok ";
     t.check(
-        "--wait act:<card>#<action> (act:#K this card): 等 #N 行動 k 做完; a reply does not meet it, its done (done) or drop (drop) does, one done before the wait now; no such action: refused; --wait review:<file>: its whole sha256 sent on the card, only a 給過 naming all 64 (not 8) passes; 要你按 with only a page: refused, --by-hand, --step --open, choices, 要你看: posted",
+        "--wait act:<card>#<action> (act:#K this card): 等 #N 行動 k 做完; a reply does not meet it, its done (done) or drop (drop) does, one done before the wait now; no such action: refused; --wait review:<file>: its whole sha256 sent on the card, a 給過 naming 8 or more of it passes (#275); 要你按 with only a page: refused, --by-hand, --step --open, choices, 要你看: posted",
         same(&ea1, ea0),
         &[&ea1],
     );
@@ -304,6 +305,7 @@ pub fn run(t: &mut Ctx) {
     kt(t, "t1", &["task", "new", "審 PR"]);
     kt(t, "t1", &["task", "act", "1", "請 t2 審 abc1234", "--agent", "t2"]);
     kt(t, "t1", &["task", "act", "1", "自己的"]);
+    kt(t, "t1", &["task", "act", "1", "請 t2 審 def5678", "--agent", "t2"]);
     t.kit(&["office", "patrol"]);
     b.s(&format!("live: {}", gives()));
     t.w(&ea.join("blocked"), "");
@@ -321,14 +323,20 @@ pub fn run(t: &mut Ctx) {
     }
     t.kit(&["office", "patrol"]);
     b.s(&format!("again: {}", gives()));
+    // one of them given on by hand while the reviewer is away: left where it is when the reviewer is back
+    kt(t, "t1", &["task", "act", "1", "3", "--agent", "t5"]);
     let _ = std::fs::remove_file(ea.join("blocked"));
     t.kit(&["office", "patrol"]);
     t.kit(&["office", "patrol"]);
-    b.s(&rd(&ea.join("log")).lines().filter(|l| l.starts_with("send ") && seq(l, &["review-back", " t2 ", "改給 t9：#1 行動 1"])).count().to_string());
+    b.s(&rd(&c1).lines().filter(|l| l.contains("\tgive\t")).skip(3).map(|l| l.split('\t').nth(5).unwrap_or("").to_string()).collect::<Vec<_>>().join(" "));
+    b.s(&rd(&c1).lines().filter(|l| l.contains("\tnotice\t") && l.contains("巡邏：審查格 t2 回來了，行動 #1 改回給它")).count().to_string());
+    let lg = rd(&ea.join("log"));
+    b.s(&lg.lines().filter(|l| l.starts_with("send ") && seq(l, &["review-back", " t2 ", "改給 t9：#1 行動 1、#1 行動 3", "改回給你了：#1 行動 1。", "#1 行動 3 已經做完或改給別格"])).count().to_string());
+    b.s(&lg.lines().filter(|l| l.starts_with("send ") && seq(l, &["review-back", " t9 ", "kit 把 #1 行動 1 改回給它"])).count().to_string());
     t.unenv("KIT_REVIEW_STUCK");
     back(t, &x);
     let eb1 = b.get();
-    t.check("reviewer= stuck past KIT_REVIEW_STUCK: patrol gives its open action (not others) to reviewer.backup=, a notice on the card, once; back live: told once (#275)", eb1 == "live: 0\nfirst seen: 0\n1|t9\nnotice\nagain: 1\n1", &[&eb1]);
+    t.check("reviewer= stuck past KIT_REVIEW_STUCK: patrol gives its open actions (not others) to reviewer.backup=, a notice on the card, once; back live: the ones still the backup's given back (one given on by hand left), a notice, both told once (#275)", eb1 == "live: 0\nfirst seen: 0\n1|t9\nnotice\n3|t9\nnotice\nagain: 2\n1|t2\n1\n1\n1", &[&eb1]);
 
     // ---------- #152 action 59: a dropped action does not wake the ones --after it; act N K --after J re-points ----------
     reset();

@@ -891,20 +891,35 @@ pub fn run(t: &mut Ctx) {
         grep(&evs, "	act	5#1	done	") && grep(&c1, "	met	.*設等待前就做完了：#1 行動 1 做完") && grep(&c1, "	met	.*設等待前就做完了：#1 行動 5 做完	.*|drop$"),
         &[&c1],
     );
-    // a 64-hex review key (a file's sha256): an 8-hex 給過 does not meet it, all 64 do (kit-rs alone)
+    // a 64-hex review key (a file's sha256): 7 hex do not meet it, 8 do (#275); a 給過 of another sha, or of the file changed since it
+    // was sent (its sent line says where it is, this machine's): refused, which is which said (kit-rs alone)
     let p = td.join("wstate");
     g::rm_rf(&p);
     g::cp_r(&s0, &p);
     let e = set(&base, &[("KIT_TAB", "t8"), ("AGENTKIT_CONFIG", &p.display().to_string()), ("HCLOG", &td.join("hc.x").display().to_string()), ("PATH", &fx), ("KIT_RS", "/nonexistent")]);
     let rs = t.kit_rs();
+    let c7f = p.join("notes/tasks/7.tsv");
+    std::fs::write(&c7f, format!("{}{}\tset\tdev\tt7\t{h64}\tsent\trsm:{}\n", rd(&c7f), tt(68), files.join("審.html").display())).unwrap();
+    let nrev = || grep_c(&rd(&p.join("notes/tasks/events.tsv")), "	review	");
+    t.w(&files.join("審.html"), "y");
+    let ch = exec(&rs, &["task", "say", "7", &format!("{} 給過", &h64[..8])], &files, &e, None);
+    let nch = nrev();
+    t.w(&files.join("審.html"), "x");
+    let wr = exec(&rs, &["task", "say", "7", "deadbeef12 給過"], &files, &e, None);
+    exec(&rs, &["task", "say", "7", &format!("{} 給過", &h64[..7])], &files, &e, None);
+    let n7 = nrev();
     exec(&rs, &["task", "say", "7", &format!("{} 給過", &h64[..8])], &files, &e, None);
-    let n8 = grep_c(&rd(&p.join("notes/tasks/events.tsv")), "	review	");
-    exec(&rs, &["task", "say", "7", &format!("{h64} 給過")], &files, &e, None);
-    let (ev7, c7) = (rd(&p.join("notes/tasks/events.tsv")), rd(&p.join("notes/tasks/7.tsv")));
+    let (ev7, c7) = (rd(&p.join("notes/tasks/events.tsv")), rd(&c7f));
+    let (cho, wro) = (String::from_utf8_lossy(&ch.out).to_string(), String::from_utf8_lossy(&wr.out).to_string());
     t.check(
-        "a review key of 64 (a file's sha256): an 8-hex 給過 does not meet it, all 64 do",
-        n8 == 0 && grep(&ev7, &format!("	review	{h64}	ok	{h64} 給過	qa	t8	")) && grep(&c7, &format!("	met	qa	t8	{h64} 給過	1|ok$")),
-        &[&ev7, &c7],
+        "a review key of 64 (a file's sha256): 7 hex do not meet it, 8 do; a 給過 of another sha, or of the file changed since it was sent: refused, which sha is which said (#275)",
+        nch == 0
+            && cho.contains(&format!("審.html 送審後改過了：送審時 sha256 {}…，現在 ", &h64[..8]))
+            && wro.contains(&format!("給過的 deadbeef 對不上卡上在等審的 sha（行動 #1 等 {}，審.html 送審時的 sha256）", &h64[..8]))
+            && n7 == 0
+            && grep(&ev7, &format!("	review	{h64}	ok	{} 給過	qa	t8	", &h64[..8]))
+            && grep(&c7, &format!("	met	qa	t8	{} 給過	1|ok$", &h64[..8])),
+        &[&cho, &wro, &ev7, &c7],
     );
     t.check(
         "the shots copied, the proof warnings kept, the nested act from 等 home/t5 審",

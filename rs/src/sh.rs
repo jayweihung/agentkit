@@ -156,6 +156,11 @@ impl Sh {
         let m: Vec<&(B, B)> = self.roles().iter().flatten().filter(|x| x.0 == a).collect();
         (m.len() == 1).then(|| m[0].1.clone())
     }
+    /// (#275) the one tab the approvers' list names for ROLE (reviewer, security), never a tab that bound the name itself (a tab
+    /// can bind any name: the patrol must not hand reviews to it); none listed, two, or no list: None
+    pub fn role_tab(&self, role: &[u8]) -> Option<B> {
+        self.listed(role)
+    }
     /// the approvers' list as (role, tab) lines; None: office.conf names one that can't be read (or is empty)
     fn roles(&self) -> &Option<Vec<(B, B)>> {
         self.listed.get_or_init(|| {

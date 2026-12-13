@@ -194,8 +194,8 @@ pub fn run(t: &mut Ctx) {
     as_(t, "KIT_TAB", "t3", &["task", "act", "3", "送審", "--wait", "review:fedcba9876"]);
     let (n1, n2) = (both(t, "t6", &["task", "say", "3", "1234567 給過"]), both(t, "t6", &["task", "say", "3", "fedcba98 可以合嗎"]));
     t.check(
-        "a reviewer's line not taken as a review (#377): the sha not one waited for / a question: said which, how to write it",
-        n1.lines().any(|l| l == "沒記成審查：話裡沒有卡上在等審的 sha（在等的：fedcba98）；寫成「<sha> 給過」或「<sha> 要改：…」")
+        "a reviewer's line not taken as a review (#377): the sha not one waited for (#275: which is which, how to send it again) / a question: said which, how to write it",
+        n1.lines().any(|l| l == "沒記成審查：給過的 1234567 對不上卡上在等審的 sha（行動 #1 等 fedcba98）。審的是 fedcba98：看過再說「fedcba98 給過」；要審的其實是 1234567：送審的格重送（kit task act 3 1 --wait review:1234567）")
             && n2.lines().any(|l| l == "沒記成審查：認出 fedcba98，但是問句（有「嗎」或問號）；寫成「fedcba98 給過」或「fedcba98 要改：…」"),
         &[&n1, &n2],
     );
